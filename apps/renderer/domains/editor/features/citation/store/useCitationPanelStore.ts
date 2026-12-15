@@ -68,6 +68,9 @@ export const useCitationPanelStore = defineStore('citationPanel', () => {
   /** 面板是否可见 */
   const visible = ref(false)
 
+  /** 面板显式打开计数：用于已打开期间再次触发打开时把焦点拉回面板输入 */
+  const focusRequestVersion = ref(0)
+
   /** 当前激活的 Tab */
   const activeTab = ref<CitationPanelTab>('kb')
 
@@ -131,6 +134,7 @@ export const useCitationPanelStore = defineStore('citationPanel', () => {
     visible.value = true
     activeTab.value = tab
     insertSyntax.value = syntax
+    focusRequestVersion.value += 1
   }
 
   /** 关闭面板 */
@@ -324,6 +328,7 @@ export const useCitationPanelStore = defineStore('citationPanel', () => {
   return {
     // State
     visible,
+    focusRequestVersion,
     activeTab,
     insertSyntax,
     availableKbs,

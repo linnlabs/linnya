@@ -162,19 +162,20 @@ export async function runProbeCommand(parsed) {
     return (await import('./probeSourceLedger.mjs')).readProbeSourceLedger();
   }
   if (command === 'seed') {
-    if (positionals.length !== 1) usage('seed 需要 s2 或 s4');
-    const size = oneOf(positionals[0], ['s2', 's4'], '种子规模');
+    if (positionals.length !== 1) usage('seed 需要 s2、s4、editor、chat 或 slides');
+    const size = oneOf(positionals[0], ['s2', 's4', 'editor', 'chat', 'slides'], '种子规模');
     const projects = numberOption(values.projects ?? (size === 's4' ? '240' : '3'), '--projects',
       { min: 2, max: 500, integer: true });
-    return (await import('./probeSyntheticSeed.mjs')).createSyntheticSeed(values.name, size, projects);
+    return (await import('./probeSyntheticSeed.mjs')).createSyntheticSeed(values.name, size, projects, connectProbePage);
   }
   if (command === 'explore') {
-    if (positionals.length !== 1 || !values.from) usage('explore 需要试点 sidebar / overview / settings 和 --from 合成种子');
-    const pilot = oneOf(positionals[0], ['sidebar', 'overview', 'settings'], '试点');
+    if (positionals.length !== 1 || !values.from) usage('explore 需要试点 sidebar / overview / settings / editor / chat / slides 和 --from 合成种子');
+    const pilot = oneOf(positionals[0], ['sidebar', 'overview', 'settings', 'editor', 'chat', 'slides'], '试点');
+    if (values['checks-only'] && !['editor', 'chat', 'slides'].includes(pilot)) usage('--checks-only 只适用于编辑器、对话和演示稿专项复跑');
     const maxActions = numberOption(values['max-actions'] ?? '650', '--max-actions', { min: 1, max: 1500, integer: true });
     const maxSeconds = numberOption(values['max-seconds'] ?? '420', '--max-seconds', { min: 1, max: 1800, integer: true });
     return (await import('./probeExplorer.mjs')).runProbeExplorer({
-      pilot, name: values.name, from: values.from, maxActions, maxSeconds, connect: connectProbePage,
+      pilot, name: values.name, from: values.from, maxActions, maxSeconds, checksOnly: values['checks-only'], connect: connectProbePage,
     });
   }
   if (command === 'compare-exploration') {

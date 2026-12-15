@@ -20,7 +20,7 @@ export async function renderMarkdownClipboardHtml(params: {
   if (!imported.docJson) throw new Error('[clipboard] Markdown 内容解析结果为空')
   const doc = schema.nodeFromJSON(imported.docJson)
   doc.check()
-  // 与编辑器块复制同一设置：转义交给 prosemirror-markdown 做一次，再叠加导出用的转义会多出反斜杠。
-  const serializer = createMarkdownSerializer({ escapeSpecialChars: false })
+  // 这份 Markdown 马上要再解析成 HTML，必须转义：不转义时，正文里字面的 *、行首的“1.”会变成真的格式。
+  const serializer = createMarkdownSerializer()
   return renderClipboardDocumentHtml(doc, serializer, document, CLIPBOARD_FORMULA_ATOMS)
 }

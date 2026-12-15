@@ -1,6 +1,6 @@
 // apps/renderer/shared/utils/markdownSerializer.ts
 import { MarkdownSerializer, MarkdownSerializerState } from 'prosemirror-markdown'
-import { Mark as ProseMirrorMark, Node as ProsemirrorNode } from 'prosemirror-model'
+import { Fragment, Mark as ProseMirrorMark, Node as ProsemirrorNode } from 'prosemirror-model'
 import {
   serializeMarkdownImage,
   MarkdownAnnotationsSchema,
@@ -12,11 +12,18 @@ import {
 
 // 类型定义
 type NodeSerializer = (state: MarkdownSerializerState, node: ProsemirrorNode, parent: ProsemirrorNode, index: number) => void
+type MarkBoundaryResolver = (
+  state: MarkdownSerializerState,
+  mark: ProseMirrorMark,
+  parent: ProsemirrorNode,
+  index: number,
+) => string
 type MarkSerializer = {
-  open: string | ((state: MarkdownSerializerState, mark: ProseMirrorMark) => string)
-  close: string | ((state: MarkdownSerializerState, mark: ProseMirrorMark) => string)
+  open: string | MarkBoundaryResolver
+  close: string | MarkBoundaryResolver
   mixable?: boolean
   expelEnclosingWhitespace?: boolean
+  escape?: boolean
 }
 
 /**
@@ -31,6 +38,7 @@ type MarkSerializer = {
 type LineBreakStyle = 'newline'
 
 type MarkdownSerializerOptionsLike = {
+  escapeSpecialChars?: boolean
   lineBreakStyle?: LineBreakStyle
   labels?: MarkdownSerializerLabels
 }
@@ -43,6 +51,35 @@ type MarkdownSerializerStateLike = MarkdownSerializerState & {
 function getLineBreakStyle(state: MarkdownSerializerState): LineBreakStyle | undefined {
   const s = state as unknown as MarkdownSerializerStateLike
   return s.options?.lineBreakStyle
+}
+
+function shouldEscapeText(state: MarkdownSerializerState, node: ProsemirrorNode): boolean {
+  const s = state as unknown as MarkdownSerializerStateLike
+  // 行内代码里反斜杠是字面内容，任何设置下都不转义。
+  return s.options?.escapeSpecialChars !== false && !hasInlineCodeMark(node)
+}
+
+/** 竖线在单元格里是列分隔符，行内代码和不转义模式下也必须写成 \|，否则这一行会多出一列。 */
+function escapeCellPipes(text: string): string {
+  return text.replace(/\|/g, '\\|')
+}
+
+/**
+ * 单元格只能占一行，文字里的换行先压成空格。
+ * prosemirror-markdown 遇到最内层的行内代码会直接拼出反引号和原文，不经过 text 序列化，所以它的竖线要在这里处理。
+ */
+function prepareCellContent(cell: ProsemirrorNode): ProsemirrorNode {
+  const children: ProsemirrorNode[] = []
+  cell.forEach(child => {
+    if (!child.isText || !child.text) {
+      children.push(child)
+      return
+    }
+    const flattened = child.text.replace(/\r\n?|\n/g, ' ')
+    const text = isInnermostInlineCodeNode(child) ? escapeCellPipes(flattened) : flattened
+    children.push(text === child.text ? child : cell.type.schema.text(text, child.marks))
+  })
+  return cell.copy(Fragment.fromArray(children))
 }
 
 function getNodesBag(state: MarkdownSerializerState): Record<string, unknown> {
@@ -87,6 +124,68 @@ function normalizeSerializeOptions(options: unknown): Record<string, unknown> {
 function hasEmptyMarkdownAnnotationTarget(node: ProsemirrorNode): boolean {
   const child = node.firstChild
   return child?.type.name === 'baseBlock' && child.content.size === 0
+}
+
+function hasInlineCodeMark(node: ProsemirrorNode): boolean {
+  return node.marks.some(mark => mark.type.name === 'code')
+}
+
+function isInnermostInlineCodeNode(node: ProsemirrorNode): boolean {
+  const lastMark = node.marks[node.marks.length - 1]
+  return node.isText && lastMark?.type.name === 'code'
+}
+
+/**
+ * 为当前行内代码段计算 CommonMark 安全反引号围栏与首尾空格填充。
+ *
+ * - 当 `code` 是最内层 mark 时，prosemirror-markdown 逐节点触发 open/close，直接读取该节点文本；
+ * - 当 `code` 外还叠有 revisionMark 等透传 mark 时，跨相邻同组节点连续打开/关闭，需要汇总整段文本，
+ *   确保 open 与 close 算出相同长度的反引号围栏。
+ */
+function readInlineCodeSpanContent(parent: ProsemirrorNode, index: number, side: 'open' | 'close'): string {
+  const anchorIndex = side === 'open' ? index : index - 1
+  if (anchorIndex < 0 || anchorIndex >= parent.childCount) return ''
+  const anchor = parent.child(anchorIndex)
+  if (!hasInlineCodeMark(anchor)) return ''
+  if (isInnermostInlineCodeNode(anchor)) {
+    return anchor.text ?? ''
+  }
+
+  let start = anchorIndex
+  while (start > 0) {
+    const prev = parent.child(start - 1)
+    if (!hasInlineCodeMark(prev) || isInnermostInlineCodeNode(prev)) break
+    start -= 1
+  }
+  let end = anchorIndex
+  while (end + 1 < parent.childCount) {
+    const next = parent.child(end + 1)
+    if (!hasInlineCodeMark(next) || isInnermostInlineCodeNode(next)) break
+    end += 1
+  }
+  let combined = ''
+  for (let i = start; i <= end; i += 1) {
+    combined += parent.child(i).text ?? ''
+  }
+  return combined
+}
+
+function computeInlineCodeDelimiter(content: string, side: 'open' | 'close'): string {
+  // code span 内反斜杠不是转义：必须选用严格长于正文反引号序列的 delimiter，避免插入字面反斜杠。
+  const longest = (content.match(/`+/g) ?? []).reduce((length, run) => Math.max(length, run.length), 0)
+  const fence = '`'.repeat(longest + 1)
+  const needsPadding =
+    /^`|`$/.test(content) || (/^ .* $/.test(content) && /[^ ]/.test(content))
+  if (!needsPadding) return fence
+  return side === 'open' ? `${fence} ` : ` ${fence}`
+}
+
+function selectCodeBlockFence(language: string, content: string): string {
+  // 反引号 info string 禁止包含反引号，语言含反引号时改用 tilde 围栏；围栏长度严格大于正文中最长同类序列。
+  const marker = language.includes('`') ? '~' : '`'
+  const runs = content.match(marker === '`' ? /`+/g : /~+/g) ?? []
+  const fenceLength = runs.reduce((length, run) => Math.max(length, run.length + 1), 3)
+  return marker.repeat(fenceLength)
 }
 
 function renderListItem(state: MarkdownSerializerState, node: ProsemirrorNode, continueList: boolean) {
@@ -175,7 +274,8 @@ const nodes: { [key: string]: NodeSerializer } = {
 
     // 根据 level 属性生成对应数量的 '#'
     state.write(state.repeat('#', node.attrs.level) + ' ')
-    state.renderInline(node)
+    // “## ”之后不再是行首，“1. 背景”这类标题不需要写成“1\\. 背景”。
+    state.renderInline(node, false)
 
     if (lineBreakStyle === 'newline') {
       // "newline" 模式：使用字面量分隔符
@@ -199,18 +299,20 @@ const nodes: { [key: string]: NodeSerializer } = {
   },
   codeBlock(state, node) {
     const lineBreakStyle = getLineBreakStyle(state)
+    const language = typeof node.attrs.language === 'string' ? node.attrs.language : ''
+    const fence = selectCodeBlockFence(language, node.textContent)
 
     if (lineBreakStyle === 'newline') {
       // "newline" 模式：所有内容都在一行，包括代码块
-      state.write('```' + (node.attrs.language || '') + '\\n')
+      state.write(fence + language + '\\n')
       state.write(node.textContent.replace(/\n/g, '\\n')) // 将代码中的换行也转为字面量
-      state.write('\\n```\\n\\n')
+      state.write('\\n' + fence + '\\n\\n')
     } else {
       // 标准模式
-      state.write('```' + (node.attrs.language || '') + '\n')
+      state.write(fence + language + '\n')
       state.text(node.textContent, false)
       state.ensureNewLine()
-      state.write('```')
+      state.write(fence)
       state.closeBlock(node)
     }
   },
@@ -279,10 +381,9 @@ const nodes: { [key: string]: NodeSerializer } = {
     const originalHardBreakSerializer = nodesBag['hardBreak']
 
     nodesBag['text'] = (currentState: MarkdownSerializerState, textNode: ProsemirrorNode) => {
-      if (textNode.text) {
-        // Replace any newline characters with a space.
-        currentState.text(textNode.text.replace(/\r\n?|\n/g, ' '))
-      }
+      if (!textNode.text) return
+      const text = shouldEscapeText(currentState, textNode) ? currentState.esc(textNode.text) : textNode.text
+      currentState.text(escapeCellPipes(text), false)
     }
 
     nodesBag['hardBreak'] = (currentState: MarkdownSerializerState, _node: ProsemirrorNode) => {
@@ -290,7 +391,8 @@ const nodes: { [key: string]: NodeSerializer } = {
       currentState.write('<br>')
     }
 
-    state.renderInline(node)
+    // 单元格不是块的开头，“- ”“1. ”在这里没有列表含义，不按行首规则转义。
+    state.renderInline(prepareCellContent(node), false)
 
     // Restore the original serializers to not affect other parts of the document.
     nodesBag['text'] = originalTextSerializer
@@ -401,8 +503,14 @@ const marks: { [key: string]: MarkSerializer } = {
   bold: { open: '**', close: '**', mixable: true, expelEnclosingWhitespace: true },
   // 斜体（对应 tiptap 的 mark 名称：italic）
   italic: { open: '*', close: '*', mixable: true, expelEnclosingWhitespace: true },
-  // 行内代码
-  code: { open: '`', close: '`', mixable: true, expelEnclosingWhitespace: true },
+  // 行内代码：不转义内部字符、不把代码内空格挤出反引号，并按正文自动选择足够长的反引号围栏
+  code: {
+    open: (_state, _mark, parent, index) =>
+      computeInlineCodeDelimiter(readInlineCodeSpanContent(parent, index, 'open'), 'open'),
+    close: (_state, _mark, parent, index) =>
+      computeInlineCodeDelimiter(readInlineCodeSpanContent(parent, index, 'close'), 'close'),
+    escape: false,
+  },
   // 删除线
   strike: { open: '~~', close: '~~', mixable: true, expelEnclosingWhitespace: true },
   link: {
@@ -438,33 +546,18 @@ const marks: { [key: string]: MarkSerializer } = {
 
 // 导出设置类型
 export interface MarkdownExportSettings {
+  /** 默认 true，结果可以无损读回。false 只用于给人看的纯文本剪贴板，不能再按 Markdown 解析。 */
   escapeSpecialChars?: boolean
   lineBreakStyle?: 'standard' | 'newline'
   labels?: MarkdownSerializerLabels
 }
 
+/** 正文里字面写出的标签和实体（`<b>`、`&amp;`）。库默认不转义它们，读回时会变成格式或别的字符；后端序列化也转义这两类。 */
+const LITERAL_HTML_PATTERN = /<(?=[!/?a-zA-Z])|&(?=(?:#\d+|#x[\da-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);)/g
+
 // 创建具有设置的序列化器工厂函数
 export function createMarkdownSerializer(settings: MarkdownExportSettings = {}) {
-  const { escapeSpecialChars = true, lineBreakStyle = 'standard' } = settings
-
-  // 创建带有特殊字符转义功能的文本处理函数
-  const escapeText = (text: string) => {
-    if (!escapeSpecialChars) return text
-
-    return text
-      .replace(/\\/g, '\\\\') // 反斜杠
-      .replace(/\*/g, '\\*') // 星号
-      .replace(/_/g, '\\_') // 下划线
-      .replace(/#/g, '\\#') // 井号
-      .replace(/\[/g, '\\[') // 左方括号
-      .replace(/\]/g, '\\]') // 右方括号
-      .replace(/\(/g, '\\(') // 左圆括号
-      .replace(/\)/g, '\\)') // 右圆括号
-      .replace(/`/g, '\\`') // 反引号
-      .replace(/~/g, '\\~') // 波浪号
-      .replace(/>/g, '\\>') // 大于号
-      .replace(/\|/g, '\\|') // 竖线
-  }
+  const { lineBreakStyle = 'standard' } = settings
 
   // 修改节点序列化规则以支持设置
   const customNodes = { ...nodes }
@@ -480,14 +573,13 @@ export function createMarkdownSerializer(settings: MarkdownExportSettings = {}) 
     }
   }
 
-  // 重写文本节点以支持转义
+  // 转义只由 prosemirror-markdown 做一次：它只转有 Markdown 含义的字符，并处理行首的“# ”“- ”“1. ”。
+  // 在这里再叠一层自写的替换会得到两层反斜杠，或漏掉行首规则，使正文在重新打开后变成标题或列表。
   customNodes.text = (state: MarkdownSerializerState, node: ProsemirrorNode) => {
-    if (node.text) {
-      state.text(escapeText(node.text))
-    }
+    if (node.text) state.text(node.text, shouldEscapeText(state, node))
   }
 
-  const serializer = new MarkdownSerializer(customNodes, marks)
+  const serializer = new MarkdownSerializer(customNodes, marks, { escapeExtraCharacters: LITERAL_HTML_PATTERN })
 
   // 包装 serialize 方法以应用最终处理
   const originalSerialize = serializer.serialize.bind(serializer)

@@ -6,7 +6,7 @@ const escape = run => run.action('复原 · 关闭浮层', 'press', undefined, {
 
 function describe(candidate) {
   const { entry, operation } = candidate;
-  return `${operation} · ${entry.name || entry.menuValue || entry.context.placeholder || entry.role}`.slice(0, 96);
+  return `${operation} · ${entry.name || entry.menuValue || entry.context.placeholder || entry.context.editorLabel || entry.role}`.slice(0, 96);
 }
 
 function stateId(scene, choices) {
@@ -17,16 +17,19 @@ function stateId(scene, choices) {
 async function perform(run, target, current, restoration) {
   const { operation, entry } = target;
   const label = describe(target);
-  if (!entry.at && !entry.context.row) await run.reveal({ selector: entry.selector });
+  if (!entry.at && !entry.context.row) {
+    const revealed = await run.reveal({ selector: entry.selector }, label);
+    if (revealed) current = revealed.after;
+  }
   const options = { current, restoration };
-  if (operation === 'fill') return run.fill(label, { entry }, sampleInput(entry), options);
+  if (operation === 'fill') return run.fill(entry.context.editorTarget ? `${label} → ${sampleInput(entry)}` : label, { entry }, sampleInput(entry), options);
   if (operation === 'contextmenu') return run.action(label, 'click', { entry }, { ...options, button: 'right' });
   if (operation === 'drag') return run.action(label, 'drag', { entry }, { ...options, by: [12, 0], steps: 4 });
   if (operation === 'scroll') return run.action(label, 'scroll', { entry }, { ...options, dx: 0, dy: 160 });
-  return run.action(label, operation, { entry }, options);
+  return run.action(label, operation, { entry }, { ...options, retains: entry.context.editorRepeated });
 }
 
-export async function exploreFrontier(run, { pilot, seed, inventory, frontier, queue: work, branch }) {
+export async function exploreFrontier(run, { pilot, seed, inventory, frontier, queue: work, branch, enter }) {
   run.startFrontier();
   const catalog = new Map(inventory.map(row => [row.id, row]));
   const choices = scene => frontierCandidates(scene, pilot, catalog);
@@ -72,6 +75,7 @@ export async function exploreFrontier(run, { pilot, seed, inventory, frontier, q
   }
 
   async function landing() {
+    if (enter) await enter();
     if (pilot === 'overview') {
       await run.openOverview(seed.primary.id);
       await run.match('Boolean(document.querySelector(".project-overview"))', '概览就绪');
@@ -181,7 +185,7 @@ export async function exploreFrontier(run, { pilot, seed, inventory, frontier, q
           }
           break;
         }
-        if (candidate.operation === 'fill' && !candidate.entry.context.createProject) {
+        if (candidate.operation === 'fill' && !candidate.entry.context.createProject && !candidate.entry.context.editorTarget) {
           const field = next.get(job.key);
           if (usable(field) && field.entry.at) {
             scene = (await run.fill('复原 · 输入前的值', { entry: field.entry }, candidate.entry.context.value ?? '',
@@ -209,5 +213,33 @@ export async function exploreFrontier(run, { pilot, seed, inventory, frontier, q
       target: label, ids, reason: destructive ? 'requires-disposable-fork' : 'budget',
     }));
     for (const item of frontier.pending) run.coverage.exercise(item.ids, { blocked: item.reason });
+  }
+}
+
+// 前置动作由试点提供，复原、预算和破坏性动作的分叉边界由同一条队列决定。
+export async function exploreSurfaces(run, options, check, surfaces) {
+  const { queue, frontier } = options;
+  run.startFrontier();
+  queue.surface ??= 0;
+  while (queue.surface < surfaces.length) {
+    const { label, enter, region } = surfaces[queue.surface];
+    run.setRegion(region, label);
+    let completed = false;
+    await check(label, async () => {
+      await exploreFrontier(run, { ...options, enter });
+      completed = true;
+    });
+    if (!completed) {
+      // 前置入口消失时不要在下一个界面消费这批旧目标，也不能循环重开同一页直到耗尽预算。
+      for (const job of queue.pending.values()) {
+        queue.blocked.set(job.key, { target: job.label, ids: job.ids, reason: 'restore-missing' });
+        run.coverage.exercise(job.ids, { blocked: 'restore-missing' });
+      }
+      queue.pending.clear();
+    }
+    const last = frontier.attempts.at(-1);
+    if (!queue.pending.size) queue.surface++;
+    queue.moreSurfaces = queue.surface < surfaces.length;
+    if (last?.destructive && last.branch === options.branch && last.outcome) return;
   }
 }

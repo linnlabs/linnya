@@ -93,8 +93,18 @@ export function createDocumentReferenceNodeView(
         ? resolveCurrentEditorMessage('editor.documentReference.block.missing')
         : block.label;
     const text = blockLabel ? `${documentLabel} › ${blockLabel}` : documentLabel;
-    // 文档名超过引用的最大宽度时截中间，保留结尾的版本号或所引的小节名；读屏用完整的 aria-label。
-    renderMiddleTruncateText(label, text);
+    // 段落引用与带段首摘录的标签属于句段摘要（且末尾可能已带“…”），走末尾省略以避免与中间截断叠加成两处省略号；
+    // 整篇文档名、纯小节标题与缺失状态仍使用中间截断，保留结尾的版本号或小节名；读屏用完整的 aria-label。
+    const useEndEllipsis =
+      reachable &&
+      block?.status === 'found' &&
+      blockLabel.length > 0 &&
+      (block.kind === 'block' || /…[）)]?$/u.test(blockLabel));
+    if (useEndEllipsis) {
+      label.textContent = text;
+    } else {
+      renderMiddleTruncateText(label, text);
+    }
     dom.setAttribute('aria-label', text);
     if (reachable && block?.status === 'missing') dom.dataset.blockStatus = 'missing';
     else delete dom.dataset.blockStatus;

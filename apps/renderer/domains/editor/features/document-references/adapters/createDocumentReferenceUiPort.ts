@@ -13,6 +13,7 @@ import {
 import { mountDocumentPreview, readDocumentPreview } from '@plugin/renderer/documentPreview';
 import {
   readReferenceBlockLabel,
+  readReferenceBlockRange,
   readReferenceOutline,
   readWorkspaceReferenceRoots,
   type ReferenceRootSummary,
@@ -159,7 +160,9 @@ export function createDocumentReferenceUiPort(): DocumentReferenceUiPort {
     async resolveBlock(documentId, blockId) {
       const structure = await readStructure(documentId);
       const label = readReferenceBlockLabel(structure.roots, blockId, structure.title);
-      return label === null ? { status: 'missing' } : { status: 'found', label };
+      if (label === null) return { status: 'missing' };
+      const kind = readReferenceBlockRange(structure.roots, blockId)?.kind;
+      return kind ? { status: 'found', label, kind } : { status: 'found', label };
     },
     async readOutline(documentId) {
       const structure = await readStructure(documentId);

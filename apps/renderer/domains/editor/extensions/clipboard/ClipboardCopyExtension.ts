@@ -187,7 +187,7 @@ function handleCopyLikeEvent(editor: Editor, view: EditorView, event: Event, isC
     // 因此这里需要在 copy 时主动生成一份“可粘贴到外部”的参考文献 HTML。
     const bibliographyHtml = sliceContainsNodeType(slice, 'bibliographyBlock') ? buildBibliographyHtml(view) : ''
     // 内部富复制标记：供表格粘贴清洗器识别内部来源，避免误删表格外正文
-    clipboardData.setData('text/html', `<div data-linnya-copy-scope="1">${renderClipboardDocumentHtml(projection.doc, projection.createSerializer(), view.dom.ownerDocument)}${bibliographyHtml}</div>`)
+    clipboardData.setData('text/html', `<div data-linnya-copy-scope="1">${renderClipboardDocumentHtml(projection.doc, projection.createHtmlSourceSerializer(), view.dom.ownerDocument)}${bibliographyHtml}</div>`)
     clipboardData.setData('text/plain', projection.markdown)
     // 非标准，但不少应用会读取
     clipboardData.setData('text/markdown', projection.markdown)

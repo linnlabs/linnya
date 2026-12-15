@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import Database from 'better-sqlite3';
@@ -15,6 +15,15 @@ export function requireSyntheticClone(session) {
   // 对话状态和看板只写工作副本。原始种子与删除筛选专项都要保持最初的文件集合和空筛选状态。
   if (!session.dataClone || realpathSync(session.workspaceDb) !== realpathSync(instanceWorkspaceDb(session.root))) {
     throw new ProbeError('FIXTURE_FAILED', '夹具只允许写入当前合成种子分叉');
+  }
+}
+
+// 种子是开发探针的分离目录：受管图片字节与开发数据准入标记归 AppData，探索器只克隆 Workspace。
+// 种子里有图片时须把这两项一并带进分叉，否则引用图片的文档在首次保存时报图片存储不可用。绝不复制 profile 或凭据。
+export function copySeedAppData(clone) {
+  requireSyntheticClone(clone);
+  for (const name of ['.linnya-development-data.json', 'ConversationAttachments']) {
+    cpSync(join(clone.dataClone.source, '..', '_dev_data', name), join(clone.root, '_dev_data', name), { recursive: true });
   }
 }
 

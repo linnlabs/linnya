@@ -140,8 +140,8 @@ export const CitationInlineTriggerExtension = Extension.create({
         },
         render: renderer,
         command: ({ editor, range, props }: any) => {
-          // 删除 \cite... 触发文本
-          editor.chain().focus().deleteRange(range).run()
+          // 删除 \cite... 触发文本时不调用 focus()，避免 rAF 延迟聚焦把焦点从刚打开的引用面板抢回正文
+          editor.chain().deleteRange(range).run()
           props.command()
         },
       }),
@@ -171,9 +171,9 @@ export const CitationInlineTriggerExtension = Extension.create({
         },
         render: renderer,
         command: ({ editor, range, props }: any) => {
-          // 删除 "[@"：range.from 指向 '@'，需要额外删掉前面的 '['
+          // 删除 "[@"：range.from 指向 '@'，需要额外删掉前面的 '['；不调用 focus() 避免抢走引用面板焦点
           const from = Math.max(0, range.from - 1)
-          editor.chain().focus().deleteRange({ from, to: range.to }).run()
+          editor.chain().deleteRange({ from, to: range.to }).run()
           props.command()
         },
       }),
@@ -201,8 +201,9 @@ export const CitationInlineTriggerExtension = Extension.create({
         },
         render: renderer,
         command: ({ editor, range, props }: any) => {
+          // 不调用 focus()，避免鼠标点击建议项时 rAF 延迟聚焦把焦点从引用面板抢回正文
           const from = Math.max(0, range.from - 1)
-          editor.chain().focus().deleteRange({ from, to: range.to }).run()
+          editor.chain().deleteRange({ from, to: range.to }).run()
           props.command()
         },
       }),

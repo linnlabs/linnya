@@ -17,10 +17,90 @@ const requirements = {
 };
 const external = new Set(['external-account', 'external-network', 'local-runtime', 'native-file', 'requires-model', 'permission']);
 
+function editorPrecondition(row) {
+  const { file, conditions = [] } = row;
+  if (file.endsWith('/ChartReadingOptions.vue') || file.endsWith('/ChartDataTable.vue')) {
+    return ['unmounted', 'ChartSurface 只装配图例与绘图区，数据表读模型用于复制，这个 Vue 视图未挂载', true];
+  }
+  if (file.includes('/AudioBlock/')) return ['unmounted', '音频块是暂停注册的参考实现，生产编辑器 schema 不接纳', true];
+  if (file.includes('/DocumentSettings/')) return ['outside-pilot', '挂在应用设置页签，文档工作区没有此入口', true];
+  if (file.includes('/table-ai-mode/') || file.endsWith('/TableAiContext.vue')) {
+    return ['outside-pilot', '在对话输入框的表格填充上下文中挂载，属于对话表面', true];
+  }
+  if (conditions.some(value => value.includes('debugPanelVisible'))) return ['development', '仅开发调试面板挂载', true];
+  if (/ReviewDashboard|ReviewMessageCard/u.test(file) || conditions.includes('historyCount > 0')) {
+    return ['requires-model', '需要运行审阅生成带审阅角色的结果，合成普通批注不等于审阅结果', true];
+  }
+  if (file.includes('/blockChromeHost/')) return ['content', '需要进入大文档虚拟渲染路径的对应块状态'];
+  if (file.includes('/CitationKbTab') || conditions.some(value => value.includes('knowledge_base'))) {
+    return ['content', '需要有检索内容的知识库及来源，普通手工引用不具备这个前置'];
+  }
+  if (file.includes('/Revision/') || conditions.some(value => value.includes('revision'))) return ['content', '需要对应类型的待审修订及可操作选区'];
+  if (conditions.length) return ['context', `界面条件：${conditions.join('、')}`];
+  return undefined;
+}
+
+function slidesPrecondition(row) {
+  const { file, conditions = [] } = row;
+  if (file.includes('/slides/src/renderer/tool-cards/')) {
+    return ['outside-pilot', '对话里 Slides 工具调用的结果卡片，挂在对话时间线而不是文稿界面，须由对话试点回放 PPT 工具产生', true];
+  }
+  if (file.endsWith('/TemplateList.vue')) return ['unmounted', '模板列表只引入了样式，当前文稿界面和插件入口都没有挂载它', true];
+  // 交给 AI 的提交沿 SlideStage → DeckViewer → SlidesView → SlidesPage 逐层转发，只有模型运行会触发。
+  if (row.bindings?.every(binding => binding.argument === 'source-edit-submit')) return ['requires-model', '交给 AI 修改需要启动模型运行', true];
+  if (file.endsWith('/PresentationReadonlyPreview.vue')) {
+    return ['content', '只读预览挂在项目概览看板的预览抽屉和对话输入的文档引用上，分别需要单选字段和已配置模型'];
+  }
+  if (conditions.some(value => value.includes('deckError'))) return ['content', '需要读取文稿失败的状态'];
+  if (conditions.some(value => /manualEditError|manualEditNotice/u.test(value))) return ['content', '需要人工保存失败或改稿提示'];
+  if (conditions.some(value => value.includes('state.earlier.length'))) return ['content', '需要超过首屏数量的历史版本'];
+  if (conditions.some(value => value.includes('row.mention'))) return ['content', '需要引用文稿某一页或段落的反向链接'];
+  if (conditions.length) return ['context', `界面条件：${conditions.join('、')}`];
+  return undefined;
+}
+
+// DOM 事件日志保留这些回调，但图片自行解码或阻止父标题折叠都不能代替用户操作。
+export function passiveChatBinding({ file, tag, bindings }) {
+  if (tag === 'img' && bindings.every(binding => ['load', 'error'].includes(binding.argument))) return '图片加载或失败是资源通知，预览、复制与下载独立记账';
+  if (tag === 'span' && (file.endsWith('/SubrunTracePanel.vue') || file.endsWith('/SidebarChatList.vue')) &&
+      bindings.every(binding => binding.argument === 'click' && binding.modifiers.includes('stop'))) {
+    return '操作栏包装只阻止冒泡，实际按钮独立计数';
+  }
+  if ((file.endsWith('/ConversationReferenceChip.vue') && tag === 'component') ||
+      (file.endsWith('/ConversationHost.vue') && tag === 'views.ConversationView')) {
+    return '仅报告预览就绪、布局或分页请求，用户动作在对应按钮或视口记账';
+  }
+  return undefined;
+}
+
 function precondition(row, limits) {
   const reason = row.reason;
   const file = row.file ?? '';
   const conditions = row.conditions ?? [];
+  if (row.id === 'menu:chat:full_access' || row.id === 'menu:chat:allow_for_conversation') return ['permission', '不确认完全访问或长期命令授权', true];
+  if (file.includes('/conversation/')) {
+    if (file.includes('/virtualizer-spike/') || file.endsWith('FixturePage.vue')) return ['development', '独立回归夹具，正式对话页不挂载', true];
+    const passive = passiveChatBinding(row);
+    if (passive) return ['passive', passive, true];
+    if (file.includes('/subrun-collection/')) return ['unmounted', '当前对话没有挂载历史多子任务容器，单任务使用 SubrunProgressCard', true];
+    if (file.endsWith('/SubrunCard.vue') || file.includes('/UiCardGroup')) return ['unmounted', '仅由未装配的分组容器或插件合同提供，本轮主对话用进度卡和只读详情', true];
+    if (file.endsWith('/WorkspaceRefLink.vue')) return ['unmounted', '插件专用引用组件，正式对话使用 ConversationReferenceNode', true];
+    if (file.endsWith('/CommandApprovalPanel.vue') && row.tag === 'CustomSelect') return ['permission', '此下拉只有允许整个会话的授权项，单次允许由另一按钮处理', true];
+    if (file.endsWith('/ToolCallsMessage.vue') && row.tag === 'ToolErrorCard' && conditions.includes('!isErrorCollapsed')) {
+      return ['unmounted', '折叠错误中的动作要求保留错误展示且同时有修复操作，当前唯一的生图修复操作使用单层卡', true];
+    }
+    if (file.includes('/subrun-')) return ['content', '需要带有展开式历史搜索过程的记录，单任务进度标题固定展开'];
+  }
+  if (/^packages\/plugins\/slides\/|^apps\/renderer\/domains\/(?:document-history|document-references)\//u.test(file)) {
+    const slides = slidesPrecondition(row);
+    if (slides?.[2]) return slides;
+    if (slides && !limits.exhausted && !row.visible) return slides;
+  }
+  if (file.startsWith('apps/renderer/domains/editor/')) {
+    const editor = editorPrecondition(row);
+    if (editor?.[2] || reason === 'requires-library') return editor;
+    if (editor && !reason && !limits.exhausted && !row.visible) return editor;
+  }
   if (external.has(reason)) return [reason, requirements[reason], true];
   // 仅排除能从挂载点、事件合同或隔离策略独立判定的前置。没有尝试完、复原失败、配额用完仍在分母里。
   if (row.bindings?.every(binding => /^(before-|after-|enter|leave|display-change|busy$)/u.test(binding.argument))) {

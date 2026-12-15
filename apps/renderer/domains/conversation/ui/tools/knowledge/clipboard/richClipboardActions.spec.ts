@@ -167,6 +167,23 @@ describe('Conversation rich copy and save-as citation metadata', () => {
     assertPreservedSnapshots(reloaded);
   });
 
+  it('回答里转义过的字面符号复制到外部后仍是文字，不变成标题、列表或强调', async () => {
+    const { html } = await copyToStubClipboard([
+      '\\# 不是标题',
+      '',
+      '2026\\. 年度计划',
+      '',
+      '文件名 \\*\\*a\\*\\* 与 \\<div> 标签',
+    ].join('\n'));
+    const copied = new DOMParser().parseFromString(html, 'text/html');
+    expect(copied.querySelector('h1, ol, strong')).toBeNull();
+    expect([...copied.querySelectorAll('p')].map(p => p.textContent)).toEqual([
+      '# 不是标题',
+      '2026. 年度计划',
+      '文件名 **a** 与 <div> 标签',
+    ]);
+  });
+
   it('缺少来源快照的引用按原文复制，不伪造引用节点', async () => {
     const { html, missing } = await copyToStubClipboard('已知 [@Abc234] 与未知 [@Zz9999]');
     expect(missing).toBe(1);
