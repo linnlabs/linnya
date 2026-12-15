@@ -69,7 +69,37 @@ tilde，相对当前激活容器最多三个前导空格；closing fence 必须�
 修改行内规则后，从仓库根运行 `cargo test --manifest-path packages/parser-wasm/Cargo.toml --locked`，
 再执行 `pnpm run build:wasm`。真实后端导入回归见
 [`importMarkdownStrongEmphasis.test.ts`](../../src/domains/markdown/features/normalization/__tests__/importMarkdownStrongEmphasis.test.ts)，
-通过 `pnpm test -- src/domains/markdown/features/normalization` 验证其导入、块规划与存储 schema 合同。
+通过 `pnpm exec vitest run src/domains/markdown/features/normalization` 验证其导入、块规划与存储 schema 合同。
+
+### 中日韩文字与强调边界
+
+正文、表格单元格、流式块与 HTML 输出通过 `inline_options` 共用
+[`markdown-cjk-friendly`](https://github.com/tats-u/markdown-cjk-friendly) 的分隔符规则。
+在中日韩文字与标点相邻处，星号可以包住带标点的文字、代码或链接，双波浪线能在「旧价：」后闭合。
+词内下划线仍按原规则处理。解析器直接对原文配对，不插入空格或零宽字符。
+
+[共享用例表](./fixtures/cjk-emphasis.json) 只记录 `markdown`、可见 `text` 和 `ranges`。
+每个范围用 `mark` 表示 `bold`、`italic` 或 `strike`，`start` 和 `end` 为可见文字中从零开始的 UTF-16 偏移，左闭右开。
+重叠范围表示多种样式同时生效。该表放在解析包的测试夹具目录，工作区、画布与对话的测试可直接读取 JSON，
+无需加载 WASM 或互相引入解析器实现。夹具不进入运行时导出或安装包。
+
+### pulldown-cmark 版本与升级
+
+crates.io 的 0.13.6 尚无 `ENABLE_CJK_FRIENDLY_EMPHASIS`。Cargo 固定到
+[上游提交 92aeb745de81519b303f0bc9a6e30ccdf9912bd2](https://github.com/pulldown-cmark/pulldown-cmark/commit/92aeb745de81519b303f0bc9a6e30ccdf9912bd2)，
+它属于 [PR #1059](https://github.com/pulldown-cmark/pulldown-cmark/pull/1059) 的提交历史，包含中文删除线闭合修复，
+也保留 `foo~~bar:~~baz` 的字面写法。合并后的主线会把这段英文识别为删除线。
+固定提交避免维护第三方源码副本。`pulldown-cmark` 和 `pulldown-cmark-escape` 均按
+[MIT](https://github.com/pulldown-cmark/pulldown-cmark/blob/92aeb745de81519b303f0bc9a6e30ccdf9912bd2/LICENSE) 授权，
+由[发布清单](../../scripts/release/definitions/sourceDependencyBom.ts) 补充署名。两端构建均传递 `--locked`，首次拉取需要访问 GitHub。
+
+已知差异集中在转义星号紧挨另一颗星号，以及词内星号包住下划线强调的写法。
+例如 `x*_body_*y` 中的外层星号也会参与配对，CommonMark 参考实现则保留这两颗星号。
+
+0.14.0 发布后，将 [Cargo.toml](./Cargo.toml) 的 Git 来源和提交号换为 crates.io 版本，更新并提交
+[Cargo.lock](./Cargo.lock)，确认两个 crate 都已切回注册表。核对许可证并更新发布清单来源，重新生成
+[第三方许可清单](../../THIRD_PARTY_NOTICES.txt)。在干净检出中重跑上述 Rust、WASM 和导入测试，
+重点核对双波浪线、英文边界和正文写出再读。若正式版仍有不兼容变化，保留已验证的官方提交并跟进上游。
 
 ## 发布状态
 

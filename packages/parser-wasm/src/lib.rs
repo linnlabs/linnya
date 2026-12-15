@@ -19,7 +19,6 @@ mod inline;
 mod streaming;
 mod table;
 
-use crate::inline::parse_inline_markdown_to_fragments;
 use crate::model::{BlockEvent, BlockType, ContentFragment, Mark};
 
 // --------- Regex 定义 ---------
@@ -123,20 +122,20 @@ impl StreamingParser {
 #[wasm_bindgen]
 pub fn parse_markdown(markdown_input: &str, mode: &str) -> Result<JsValue, JsValue> {
     if mode == "html" {
-        let mut options = PulldownOptions::empty();
-        options.insert(PulldownOptions::ENABLE_STRIKETHROUGH);
-        options.insert(PulldownOptions::ENABLE_TABLES);
-        options.insert(PulldownOptions::ENABLE_TASKLISTS);
-        let mut html_output = String::new();
-        let parser = PulldownParser::new_ext(markdown_input, options);
-        pulldown_html::push_html(&mut html_output, parser);
-        Ok(JsValue::from_str(&html_output))
+        Ok(JsValue::from_str(&render_markdown_html(markdown_input)))
     } else if mode == "blocks" {
         let events = legacy_parse_lines_to_block_events(markdown_input);
         serde_wasm_bindgen::to_value(&events).map_err(|e| e.into())
     } else {
         Err(JsValue::from_str("Invalid mode specified. Use 'html' or 'blocks'."))
     }
+}
+
+fn render_markdown_html(markdown_input: &str) -> String {
+    let options = inline::inline_options() | PulldownOptions::ENABLE_TABLES;
+    let mut output = String::new();
+    pulldown_html::push_html(&mut output, PulldownParser::new_ext(markdown_input, options));
+    output
 }
 
 fn legacy_parse_lines_to_block_events(markdown_input: &str) -> Vec<BlockEvent> {
@@ -218,12 +217,32 @@ mod tests {
         assert_eq!(events[3].list_level, Some(1));
     }
 
-    // 内联解析测试骨架：验证粗体 + 斜体 + 代码不会产生空片段
     #[test]
-    fn inline_parse_basic_marks() {
-        let input = "**bold** *italic* `code`";
-        let fragments = crate::inline::parse_inline_markdown_to_fragments(input);
-        assert!(!fragments.is_empty());
-        // 这里不做更细粒度断言，只验证不会产生空的结果，后续可以再扩充
+    fn html_closes_cjk_marks_without_relaxing_english_punctuation() {
+        let input = "**注意：**用*`code`*命令，~~旧价：~~新价。foo~~bar:~~baz";
+        assert_eq!(
+            render_markdown_html(input),
+            "<p><strong>注意：</strong>用<em><code>code</code></em>命令，<del>旧价：</del>新价。foo~~bar:~~baz</p>\n"
+        );
+    }
+
+    #[test]
+    fn streamed_cjk_emphasis_matches_blocks_at_every_character_boundary() {
+        let input = "- 他说***“可以”***然后走了\n- ~~旧价：~~新价\n\n葛\u{e0100}**`code`**字";
+        let expected = legacy_parse_lines_to_block_events(input);
+        let strike = expected[1].structured_content.as_ref().unwrap();
+        assert_eq!(strike[0].text.as_deref(), Some("旧价："));
+        assert_eq!(strike[0].marks[0].r#type, "strike");
+        assert!(strike[1].marks.is_empty());
+
+        // 流式切分可以落在变体选择符之前、连续星号之间或闭合符与下一个汉字之间。
+        let expected = serde_json::to_value(expected).unwrap();
+        for (split, _) in input.char_indices() {
+            let mut core = streaming::StreamingParserCore::new();
+            let mut events = core.process_chunk(&input[..split]);
+            events.extend(core.process_chunk(&input[split..]));
+            events.extend(core.finalize_parsing());
+            assert_eq!(serde_json::to_value(events).unwrap(), expected, "split {split}");
+        }
     }
 }

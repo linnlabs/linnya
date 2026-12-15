@@ -16,6 +16,7 @@ import {
   FLUENT_SYSTEM_ICONS_NOTICE,
   MODELS_DEV_CATALOG_NOTICE,
   NAPI_RS_CANVAS_NATIVE_NOTICE_EVIDENCE,
+  PULLDOWN_CMARK_NOTICE,
   type SourceDependencySupplementalNotice,
 } from '../definitions/sourceDependencyBom';
 import { REVIEWED_PACKAGE_LEGAL_EVIDENCE } from '../definitions/reviewedPackageLegalEvidence';
@@ -104,6 +105,7 @@ export function generateSourceDependencyBom(
       CRAFT_AGENTS_OAUTH_NOTICE,
       MODELS_DEV_CATALOG_NOTICE,
       FLUENT_SYSTEM_ICONS_NOTICE,
+      PULLDOWN_CMARK_NOTICE,
       napiCanvasNativeNotice,
     ],
     unknownLicenseEvidence: ROOT_DEPENDENCY_LICENSE_EVIDENCE,

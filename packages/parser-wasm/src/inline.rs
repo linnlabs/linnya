@@ -29,6 +29,13 @@ fn project_active_marks(mark_stack: &[Mark]) -> Vec<Mark> {
     active_marks
 }
 
+/// HTML 和正文必须在分隔符配对时使用同一套邻接规则，否则事件投影时已无法纠正错配。
+pub(crate) fn inline_options() -> PulldownOptions {
+    PulldownOptions::ENABLE_CJK_FRIENDLY_EMPHASIS
+        | PulldownOptions::ENABLE_STRIKETHROUGH
+        | PulldownOptions::ENABLE_TASKLISTS
+}
+
 /// 使用 pulldown-cmark 将一段 markdown 文本解析为内联片段序列。
 /// 这里只处理行内级元素（粗体、斜体、链接、删除线、代码、行内公式等），
 /// 块级结构（表格、标题、列表等）由外层块解析器负责。
@@ -41,10 +48,7 @@ pub(crate) fn parse_inline_markdown_to_fragments(markdown_text: &str) -> Vec<Con
     // 不能在入栈时去重：内层结束后，外层相同样式仍应继续生效。
     let mut current_marks: Vec<Mark> = Vec::new();
 
-    let mut options = PulldownOptions::empty();
-    options.insert(PulldownOptions::ENABLE_STRIKETHROUGH);
-    options.insert(PulldownOptions::ENABLE_TASKLISTS); // Task lists are also inline
-    options.insert(PulldownOptions::ENABLE_MATH); // RESTORED: Confirmed ENABLE_MATH is correct for 0.13.0
+    let options = inline_options() | PulldownOptions::ENABLE_MATH;
 
     // 在行内片段前放置不参与任何 CommonMark 语法的私有区哨兵 + 空格，
     // 防止行首的 `1. `、`- `、`> `、`# ` 等块级前缀在标题/表格单元/引用等行内解析中被吞掉。
