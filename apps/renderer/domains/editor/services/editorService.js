@@ -27,7 +27,6 @@ import {
 import {
   prepareInitialRenderVirtualizationState,
   resetRenderVirtualizationBlockHeightCache,
-  resetRootBlockRuntimeRegistry,
   shouldEnableVirtualRootBlockRendering,
 } from '../features/RenderVirtualization/internal';
 import { resetOutlinePresence } from '../features/outline/store/useOutlineRuntimeState';
@@ -77,7 +76,8 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
       setLargeDocumentShellModeForOwner(editor, getFlag('autoRootBlockShellForLargeDocuments') && rootBlockCount >= LARGE_DOCUMENT_ROOT_BLOCK_THRESHOLD);
       setVirtualRootBlockRenderingActiveForOwner(editor, virtual.enabled);
       resetRenderVirtualizationBlockHeightCache(editor);
-      resetRootBlockRuntimeRegistry(editor);
+      // 中文说明：direct-state 原子换态会原地复用同 blockId 的 RootBlock NodeView（大文档裸 DOM 与小文档 Vue 视图皆然），
+      // 它们的运行时句柄由各自创建/改 id/销毁生命周期维护，不能在换态前整表清空，否则复用块的 BlockChromeHost 无法找到挂载锚点。
       resetOutlinePresence();
       setDocInfo({ rootBlockCount });
       loadEditorDocumentContent({ editor, content, enableVirtualRootBlockRendering: virtual.enabled });

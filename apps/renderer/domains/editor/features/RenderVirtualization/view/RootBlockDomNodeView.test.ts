@@ -113,6 +113,25 @@ describe('createRootBlockDomNodeView', () => {
     expect(events).toEqual([])
   })
 
+  it('re-registers runtime handle when reused in place after registry reset', () => {
+    const view = createRootBlockDomNodeView(createRootBlockNode('block-a'), {
+      getPos: () => 3,
+      runtimeRegistryOwner: owner,
+    })
+    resetRootBlockRuntimeRegistry(owner)
+    expect(getRootBlockRuntimeRegistry(owner).getHydrated('block-a')).toBeNull()
+
+    const decorations = [
+      { spec: { [ROOT_BLOCK_RENDER_MODE_SPEC_KEY]: 'hydrated' } },
+    ] as unknown as Decoration[]
+    const updated = view.update?.(createRootBlockNode('block-a'), decorations, DecorationSet.empty)
+
+    expect(updated).toBe(true)
+    const restored = getRootBlockRuntimeRegistry(owner).getHydrated('block-a')
+    expect(restored?.getDom()).toBe(view.dom)
+    expect(restored?.getPos()).toBe(3)
+  })
+
   it('asks ProseMirror to rebuild when render mode becomes placeholder', () => {
     const view = createRootBlockDomNodeView(createRootBlockNode('block-a'), {
       runtimeRegistryOwner: owner,
