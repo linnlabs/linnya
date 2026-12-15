@@ -182,7 +182,7 @@
 
 ## 项目会话里的命令
 
-`linnya-base --help` 列出三组命令、可用参数、视图与操作文件的 JSON 示例和失败回执的读法。`read structure` 读取本表绑定和布局修订。`structure view-add`、`view-update`、`view-delete` 以该修订为前提。`read view` 取单个视图与布局修订，`read groups` 列出当前视图的组键与计数，`read find` 分页返回命中行号。`read rows`、`read find` 可用 `--group-key` 指定返回的 JSON 组键。`read rows` 分页读取指定视图，`read row` 按稳定行 ID 取已绑定列。`write delete` 把行移入回收站。活动窗口随即移除这行，`read row` 仍可按 ID 读取其 `inTrash`、值、位置和新版本。`write restore` 用该版本恢复原行。移动修改手动行序，显式排序的视图仍按列值排序。数据命令由当前 App 的 CLI bridge 传入项目和执行者身份。独立程序可查看帮助。
+`linnya-base --help` 列出三组命令、可用参数、视图与操作文件的 JSON 示例和失败回执的读法。`read structure` 读取本表绑定和布局修订。`structure view-add`、`view-update`、`view-delete` 以该修订为前提。`read view` 取单个视图与布局修订，`read groups` 列出当前视图的组键与计数，`read find` 分页返回命中行号，`matches` 另给每个命中的行 ID 和标题。`read rows`、`read find` 可用 `--group-key` 指定返回的 JSON 组键。`read rows` 分页读取指定视图，`read row` 按稳定行 ID 取已绑定列。`write delete` 把行移入回收站。活动窗口随即移除这行，`read row` 仍可按 ID 读取其 `inTrash`、值、位置和新版本。`write restore` 用该版本恢复原行。移动修改手动行序，显式排序的视图仍按列值排序。数据命令由当前 App 的 CLI bridge 传入项目和执行者身份。独立程序可查看帮助。
 
 视图规格、补丁、新行和批量操作从 `conversation:/` 文件读取。`write batch` 默认在 500 项以内一次原子提交，超过 500 项或显式 `--mode chunked` 时使用宿主的 `writeSemanticRecordChunks`。它每批至多写 50 项，批间释放写锁并等待至少 5 毫秒。导入先校验文件与列值，输入错误在首次写入前返回。开始分批后，每次等待结束都会再核对表归属、字段绑定和追加位置。发生业务拒绝时返回失败项下标和首个未提交下标，已提交的前缀保留。单批成功返回按输入顺序排列的行 ID 与版本，大文件分批成功返回批数和总项数。每个已提交批次向订阅中的页面推送一次变更集合。
 
@@ -254,7 +254,7 @@ CLI 在其 Host 调用范围内为语义记录端口登记实际写入。批量�
 
 `status` 角色绑定到带类别的单选列后，任务命令按选项类别识别待办、进行中、待审核、完成和取消。释放、放回待办和退回回到这一行最近一次领取前的那个待办选项（同一类别可以有“待分诊”“可开工”等几个选项，不会被冲回第一个）；那个选项已删除或改到别的类别、或这次领取没有记录时，取待办类别排序中的第一个选项。其他目标类别选用该列排序中的第一个选项。可选角色 `assignee` 用执行者，`inputs`、`outputs`、`prerequisites` 用关系，`due` 用日期，`priority` 用单选，`instructions` 用文本。删掉状态角色后，行和值保留，表退出任务查询。旧表需要能唯一确定其角色所属的标签。
 
-Agent 用 `write add` 或 `write batch` 登记。任务命令以行 ID、内容版本和宿主交付的对话身份工作。`task next` 先看指派，接着按优先选项的排列、到期日和行 ID 定序。前置必须是活动、已完成的任务；另一条进行中任务已占用的产出文档会挡住领取。`task mine` 返回当前领取对话和最后活动时间；经过一段时间不会自动释放任务。`task waiting` 按当前项目列出待审核行，以及带退回活动且交给人的待办行。这几个列表的每条任务带标题 `title` 和状态、优先级的选项名 `statusName`、`priorityName`，`roles` 里仍是原值；说明超过 300 字截断，全文用 `read row`。
+Agent 用 `write add` 或 `write batch` 登记。任务命令以行 ID、内容版本和宿主交付的对话身份工作。`task next` 先看指派，接着按优先选项的排列、到期日和行 ID 定序。前置必须是活动、已完成的任务；另一条进行中任务已占用的产出文档会挡住领取。`task mine` 返回当前领取对话和最后活动时间；经过一段时间不会自动释放任务。`task waiting` 按当前项目列出待审核行，以及带退回活动且交给人的待办行。这几个列表的每条任务带标题 `title` 和状态、优先级的选项名 `statusName`、`priorityName`，`roles` 里仍是原值；标题超过 200 字、说明超过 300 字截断，全文用 `read row`。
 
 `task next` 没有候选时返回 `task: null`，并用 `reason`、`blocked`（按失败码的数量和一条示例说明）、`inProgress`、`inReview` 说明待办为什么都领不了，提示 Agent 结束本轮而不是轮询；说明由 [noCandidate.ts](./src/backend/features/tasks/functions/noCandidate.ts) 生成。领取、释放与交付按表、对话和幂等键保存原回执。回执记下执行线：主 Agent 的各次根运行（含外部终端命令）算同一条线，每个子运行各算一条；宿主仍只认对话，执行线只用来让同一对话里并行的子 Agent 互不交付、放弃对方领的任务，主 Agent 用 `task takeover` 显式接手后才能处理子 Agent 领的任务（规则见 [taskRules.ts](./src/backend/features/tasks/functions/taskRules.ts)）。同一个幂等键被本对话另一条执行线用过时返回 `idempotency_conflict`，不把别人的回执当成自己的。领取回执带依据、产出和最近退回意见；依据和产出里的活动目标附可读信息：文档给 `title` 和 `locator`（`workspace:/` 地址），表记录给 `title`、所在表 `table`（ID、名称、地址）和按列名的 `fields` 显示文字，单格超过 1000 字截断。回收、悬空或不可见的目标只给身份和状态。展开见 [handoffTargets.ts](./src/backend/features/tasks/handoffTargets.ts)；提交保存交付说明，供人审核时读取。SQLite 集成用例和生产 CLI 共用记录端口的 `readCaller`、`claim` 和 `release`；三份同版本请求只成功一份。
 
@@ -331,7 +331,7 @@ AI 列从依据列的列头菜单创建：文字类列可建文字或图片生�
 
 ### CSV 交换
 
-空表引导中的「导入 CSV」直接打开文件选择与预览弹窗，也可以从表文档右上角的菜单导入或导出。选择「导出 CSV」或 `linnya-base csv export TABLE [--view VIEW]`。导出固定筛选、排序及可见列顺序，分页中如果视图或记录版本变化就停止并提示重试。文件以 UTF-8 BOM 开头。CLI 将它写到当前会话并返回定位符，导入也接受无 BOM 的文件。导入已有表时先选文件预览，或用 `csv preview TABLE --file conversation:/rows.csv`。按目标表的列名精确匹配，预检给出字段类型、前 20 行、无效格总数及前 20 个问题。已匹配表头可以改映到本表另一列或跳过。未知表头可以新建文字、数字、日期、单选或多选列，选择项从文件值生成。Agent 从 CLI 导入任务表时，预检还按导入时的同一套任务规则逐行检查：填了到期或优先级（由人设置）、状态不是待办选项的行算作问题，给出行号和列；这两列留空、状态留空都可以，状态取待办。界面上的人导入不受这些规则限制。勾选跳过坏行后只导入可解析的整行，完成清单逐行给出含表头在内的记录序号及原因。语法损坏或列数不齐的文件仍须先修正。重复表头及列数不一致会报错。CSV 表头与目标列名不同的情况下，CLI 预检和导入均可传 `--fields '{"原表头":"目标字段ID"}'`。目标 ID 为 `null` 表示跳过。`--create-types` 接收表头到新列类型的 JSON 映射，`--percent-plain` 指定写进百分比列的表头里不带 % 的数怎么读（见下表“百分比”）。`--skip-invalid` 返回 `skipped` 清单，`committed` 只计实际写入；CLI 导入的回执还用 `created` 按 CSV 行号列出这次调用新写的行 ID，供随后建关联；相同文件、选项与幂等键可继续未完成的批次。
+空表引导中的「导入 CSV」直接打开文件选择与预览弹窗，也可以从表文档右上角的菜单导入或导出。选择「导出 CSV」或 `linnya-base csv export TABLE [--view VIEW]`。导出固定筛选、排序及可见列顺序，分页中如果视图或记录版本变化就停止并提示重试。文件以 UTF-8 BOM 开头。CLI 将它写到当前会话并返回定位符，导入也接受无 BOM 的文件。导入已有表时先选文件预览，或用 `csv preview TABLE --file conversation:/rows.csv`。按目标表的列名精确匹配，预检给出字段类型、前 20 行、无效格总数及前 20 个问题。已匹配表头可以改映到本表另一列或跳过。未知表头可以新建文字、数字、日期、单选或多选列，选择项从文件值生成。Agent 从 CLI 导入任务表时，预检还按导入时的同一套任务规则逐行检查：填了到期或优先级（由人设置）、状态不是待办选项的行算作问题，给出行号和列；这两列留空、状态留空都可以，状态取待办。界面上的人导入不受这些规则限制。勾选跳过坏行后只导入可解析的整行，完成清单逐行给出含表头在内的记录序号及原因。语法损坏或列数不齐的文件仍须先修正。重复表头及列数不一致会报错。CSV 表头与目标列名不同的情况下，CLI 预检和导入均可传 `--fields '{"原表头":"目标字段ID"}'`。目标 ID 为 `null` 表示跳过。`--create-types` 接收表头到新列类型的 JSON 映射，`--percent-plain` 指定写进百分比列的表头里不带 % 的数怎么读（见下表“百分比”）。`--skip-invalid` 返回 `skipped` 清单，`committed` 只计实际写入；CLI 导入的回执还用 `created` 按 CSV 行号列出这次调用新写的行 ID，供随后建关联，超过 500 行时只给首尾各 10 行和 `createdTotal`、`createdOmitted`，免得一万行的清单撑满 Agent 的上下文；CLI 预检的示例单格超过 200 字截断；相同文件、选项与幂等键可继续未完成的批次。
 
 | 列 | CSV 表示 |
 | --- | --- |

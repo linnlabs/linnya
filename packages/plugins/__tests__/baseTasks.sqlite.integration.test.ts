@@ -1474,7 +1474,7 @@ it('reports rows left in progress without a claimant or in review without a deli
 });
 
 // 任务列表要让 Agent 不再读行就知道是哪件事，又不能被几千字的说明撑满上下文。
-it('lists tasks with their titles and option names and shortens long instructions', async ({
+it('lists tasks with their titles and option names and shortens long titles and instructions', async ({
   onTestFinished,
 }) => {
   const p = await tasks();
@@ -1491,7 +1491,8 @@ it('lists tasks with their titles and option names and shortens long instruction
     .object({ result: z.array(z.object({ rowId: z.string(), roles: z.record(z.string(), z.unknown()) }).passthrough()) })
     .parse(await p.cli(['task', 'list', p.table]));
   expect(listed.result).toMatchObject([
-    { rowId, title: long, statusName: '排队', priorityName: '紧急' },
+    // 这张表的标题列就是说明列：标题给前 200 字，说明给前 300 字，结尾同一个截断标记。
+    { rowId, title: `${'序'.repeat(200)}…（已截断）`, statusName: '排队', priorityName: '紧急' },
   ]);
   const instructions = listed.result[0].roles.instructions;
   expect(instructions).toBe(`${'序'.repeat(300)}…（已截断）`);

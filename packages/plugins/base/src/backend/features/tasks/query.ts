@@ -25,6 +25,7 @@ import {
 } from './functions/taskRules';
 import { latestPageReviews } from './reviews';
 import { describeNoCandidate } from './functions/noCandidate';
+import { clipAgentText } from '../../shared/clipAgentText';
 
 export function taskScope(
   db: PluginSqliteDatabasePort,
@@ -104,9 +105,14 @@ export type TaskListing = 'list' | 'next' | 'mine' | 'waiting';
  * 一张表几十条任务、每条几千字说明时，整份列表会撑满 Agent 的上下文。
  */
 const listedInstructionsLimit = 300;
+/** 标题一般很短；偶有把整段说明写进标题列的表，列表里同样只给开头。 */
+const listedTitleLimit = 200;
+function clipTitle(title: string | undefined) {
+  return title === undefined ? null : clipAgentText(title, listedTitleLimit);
+}
 function listedRoleValue(role: string, value: SemanticRecordValue | null) {
-  return role === 'instructions' && typeof value === 'string' && value.length > listedInstructionsLimit
-    ? `${value.slice(0, listedInstructionsLimit)}…（已截断）`
+  return role === 'instructions' && typeof value === 'string'
+    ? clipAgentText(value, listedInstructionsLimit)
     : value;
 }
 function optionName(col: TaskBindings['status'] | undefined, value: SemanticRecordValue | undefined) {
@@ -210,7 +216,7 @@ export function queryTasks(
                 rowId: row.id,
                 version: row.revision,
                 // 标题和选项名让 Agent 不用再读行就知道是哪件事；roles 里仍是选项 ID，供后续命令使用。
-                title: recordTitle(row, fields.titleId) ?? null,
+                title: clipTitle(recordTitle(row, fields.titleId)),
                 status,
                 statusName: optionName(fields.status, fieldValue(row, fields.status)),
                 priorityName: optionName(fields.roles.priority, fieldValue(row, fields.roles.priority)),

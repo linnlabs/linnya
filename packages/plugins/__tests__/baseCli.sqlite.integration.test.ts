@@ -643,7 +643,18 @@ it('round-trips a saved review query, group windows and search offsets through t
       '--limit',
       '1',
     ];
-    expect(await p.command(find)).toMatchObject({ indices: [0] });
+    // 命中项带行 ID 和标题，Agent 不用再按行号读一遍才知道是哪一行。
+    expect(await p.command(find)).toMatchObject({
+      indices: [0],
+      matches: [{ index: 0, rowId: expect.any(String), title: '货箱' }],
+    });
+    expect(await p.command(['read', 'find', table, '货', '--field', title])).toMatchObject({
+      // 货签金额 1，被视图筛掉，不在命中里。
+      matches: [
+        { index: 0, title: '货箱' },
+        { index: 1, title: '货架' },
+      ],
+    });
     expect(await p.command([...find, '--start', '1'])).toMatchObject({ indices: [1] });
     expect(await p.command([...find, '--start', '2'])).toMatchObject({ indices: [] });
   } finally {

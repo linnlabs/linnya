@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { link, open, readFile, unlink, writeFile } from 'node:fs/promises';
 import { formatConversationFileLocator } from '@app/schemas/file-locator';
-import { relationTitles } from '../../../backend/features/rowWindow/relationTitles';
+import { relationTitles, titleField } from '../../../backend/features/rowWindow/relationTitles';
 import { readStale } from '../../../backend/features/generation/selection';
 import { actOnTask } from '../../../backend/features/tasks/actions';
 import { TaskFailure } from '../../../backend/features/tasks/functions/resolveTaskBindings';
@@ -38,6 +38,7 @@ import { writeRowBatch } from '../../../backend/features/recordWrites/batch';
 import { resolveColumn } from '../../../backend/features/recordWrites/prepareChange';
 import type { BaseCommand } from './parse';
 import { withDisplayText } from './readableRows';
+import { findMatches } from './findMatches';
 import {
   createAgentChangeRecorder,
   reviewedRecordPort,
@@ -330,15 +331,18 @@ export async function executeBaseCommand(
           throw new Error(
             '此视图没有可查找的可见文本或网址列，请用 --field 指定表中的文本或网址列。'
           );
+        const found = await runtime.source.find(scoped, {
+          columnIds,
+          text: command.text,
+          fromIndex: command.fromIndex,
+          limit: command.limit,
+        });
+        const titleColumnId = titleField(runtime.layoutFor(table).columns);
         return {
           ok: true as const,
           result: {
-            ...(await runtime.source.find(scoped, {
-              columnIds,
-              text: command.text,
-              fromIndex: command.fromIndex,
-              limit: command.limit,
-            })),
+            ...found,
+            matches: await findMatches(runtime.source, scoped, found.indices, titleColumnId),
             ...notices,
           },
         };

@@ -23,6 +23,7 @@ import { createChangePreparation } from '../recordWrites/prepareChange';
 import { taskBindings } from '../tasks/bindings';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
 import { guardAgentWrite } from '../tasks/functions/taskRules';
+import { clipSampleRows, summarizeCreated, type CreatedRow } from './agentReceipt';
 
 type Runtime = ReturnType<BaseRowsFor>;
 export const csvMigration: PluginMigrationDefinition = {
@@ -168,7 +169,7 @@ export function previewCsv(
       .filter(csvImportable)
       .map(c => ({ fieldId: c.columnId, label: c.label ?? c.columnId, type: c.type })),
     count: rows.length,
-    sample: rows.slice(0, 20),
+    sample: agent ? clipSampleRows(rows.slice(0, 20)) : rows.slice(0, 20),
     issues,
     invalidCells,
     columns: planned.map(({ name, match, column, proposed }, j) => ({
@@ -328,8 +329,8 @@ export async function importCsv(
   let failedRow = committed + 2;
   // Agent 导入后常要给新行建关联；回执按文件行号给出这次写入的行 ID，免得再整表读一遍。
   // 界面导入用不上，不收集（大文件的 ID 清单不该常驻在任务状态里）。
-  const created: { row: number; id: string }[] = [];
-  const withCreated = cli ? { created } : {};
+  const created: CreatedRow[] = [];
+  const createdReceipt = () => (cli ? summarizeCreated(created) : {});
   try {
     const items = valid.slice(committed).map(entry => {
       failedRow = entry.row;
@@ -360,18 +361,18 @@ export async function importCsv(
         ok: false as const,
         committed: saved.parse(read()).committed,
         ...receipt,
-        ...withCreated,
+        ...createdReceipt(),
         message: result.message,
         failedRow:
           result.failedIndex === null ? null : valid[state.committed + result.failedIndex].row,
       };
-    return { ok: true as const, committed, ...receipt, ...withCreated };
+    return { ok: true as const, committed, ...receipt, ...createdReceipt() };
   } catch (error) {
     return {
       ok: false as const,
       committed: saved.parse(read()).committed,
       ...receipt,
-      ...withCreated,
+      ...createdReceipt(),
       failedRow,
       message: errorToString(error),
     };
