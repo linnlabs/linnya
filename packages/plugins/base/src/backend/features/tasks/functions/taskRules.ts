@@ -29,6 +29,16 @@ export function optionFor(bindings: TaskBindings, category: Category) {
     throw new TaskFailure('missing_status_option', `状态列缺少 ${category} 类别的选项。`);
   return option.id;
 }
+/**
+ * 回到待办（释放、放回待办、退回）时用的选项：同一类别可以有几个选项（例如“待分诊”“可开工”），
+ * 一律退到第一个会把分诊结果冲掉，所以回到领取前的那个选项。领取前的选项已删除或改到别的类别时，
+ * 才取待办类别的第一个选项。
+ */
+export function todoOptionToRestore(bindings: TaskBindings, claimedFrom: string | null) {
+  if (claimedFrom !== null && bindings.status.options?.some(o => o.id === claimedFrom && o.category === 'todo'))
+    return claimedFrom;
+  return optionFor(bindings, 'todo');
+}
 export function categoryOf(bindings: TaskBindings, row: SemanticRecord) {
   return bindings.status.options?.find(o => o.id === row.values[bindings.status.columnId])
     ?.category;
@@ -105,7 +115,9 @@ export function transition(
   row: SemanticRecord,
   caller: TaskCaller,
   /** 当前领取所在的执行线；交付和放弃只认这条线。 */
-  holderLine: string
+  holderLine: string,
+  /** 最近一次领取前的状态选项，回到待办时用；没有领取记录时为 null。 */
+  claimedFrom: string | null
 ) {
   const category = categoryOf(bindings, row);
   if (action === 'claim') return optionFor(bindings, 'doing');
@@ -118,7 +130,9 @@ export function transition(
           ? '这条任务由本对话里的子 Agent 领取，只有它能交付或放弃；要接着做，先用 task takeover 接手。'
           : '这条任务不是你这个子 Agent 领取的（由主 Agent 或其他子 Agent 持有），只有持有者能交付或放弃。'
       );
-    return optionFor(bindings, action === 'submit' ? 'review' : 'todo');
+    return action === 'submit'
+      ? optionFor(bindings, 'review')
+      : todoOptionToRestore(bindings, claimedFrom);
   }
   if (caller.kind !== 'user')
     throw new TaskFailure(
@@ -128,13 +142,17 @@ export function transition(
   if (action === 'reclaim' || action === 'cancel') {
     if (category !== 'doing')
       throw new TaskFailure('not_in_progress', '只有进行中的任务可以放回待办或取消。');
-    return optionFor(bindings, action === 'reclaim' ? 'todo' : 'canceled');
+    return action === 'reclaim'
+      ? todoOptionToRestore(bindings, claimedFrom)
+      : optionFor(bindings, 'canceled');
   }
   if (row.claimedByConversationId)
     throw new TaskFailure('already_claimed', '请先由领取对话交付，仍被领取的行不能审核。');
   if (category !== 'review')
     throw new TaskFailure('not_in_review', '只有待审核的任务可以通过或退回。');
-  return optionFor(bindings, action === 'approve' ? 'done' : 'todo');
+  return action === 'approve'
+    ? optionFor(bindings, 'done')
+    : todoOptionToRestore(bindings, claimedFrom);
 }
 
 /** 普通格子与批量命令也受同一状态约定约束，否则可以跳过审核或替其他对话写回。 */

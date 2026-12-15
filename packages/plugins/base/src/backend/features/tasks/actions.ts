@@ -1,7 +1,7 @@
 import { readDocumentSourceKey } from '@plugin/backend/documentHistory';
 import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
-import { createHolderReader, replayHandoff, saveHandoff } from './handoffs';
+import { createHolderReader, readClaimedFrom, replayHandoff, saveHandoff } from './handoffs';
 import { claimEndSummary } from '../../../shared/features/tasks/claimEndNotice';
 import { recordTitle } from '../rowWindow/relationTitles';
 import { describeHandoffTargets } from './handoffTargets';
@@ -115,7 +115,17 @@ export function actOnTask(
       saveHandoff(db, table, agent.conversationId, request, saved);
       return saved;
     }
-    const status = transition(action, fields, row, caller, holderLine);
+    const status = transition(
+      action,
+      fields,
+      row,
+      caller,
+      holderLine,
+      readClaimedFrom(db, table, rowId)
+    );
+    // 领取前的待办选项（例如“可开工”），之后释放、放回待办或退回时回到它。
+    const before = row.values[fields.status.columnId];
+    const claimedFrom = action === 'claim' && typeof before === 'string' ? before : undefined;
     if (row.revision !== revision)
       throw new TaskFailure('revision_conflict', `任务已变更，当前版本 ${row.revision}。`);
     // 领取结束标记只能由当前版本的显式领取清除。先领取再写进行中，二者仍共用外层事务。
@@ -176,7 +186,7 @@ export function actOnTask(
         }),
         returnNote: last?.action === 'return' ? last.note : null,
       };
-      saveHandoff(db, table, caller.conversationId, request, saved);
+      saveHandoff(db, table, caller.conversationId, request, saved, claimedFrom);
       return saved;
     }
     const version = result.receipt.revision;

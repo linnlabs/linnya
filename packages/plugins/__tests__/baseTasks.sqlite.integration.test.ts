@@ -1302,3 +1302,48 @@ it('lets only the claiming subagent deliver within one conversation, makes the m
   p.db.prepare('UPDATE conversations SET project_id = NULL').run();
   expect(await handler()).toMatchObject({ kind: 'delivered', conversationTitle: null });
 });
+
+// 同一类别常有几个选项（待分诊、可开工）；释放、退回若一律退到类别第一项，分诊结果就被冲掉了。
+it('returns released and returned tasks to the todo option they were claimed from', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const statusOptions = () => p.layout().columns.find(c => c.columnId === p.roles.status)?.options ?? [];
+  const setOptions = (options: readonly { id?: string; name: string; category?: 'todo' }[]) => {
+    const res = changeColumn(p.db, p.projectId, {
+      kind: 'options',
+      containerId: p.table,
+      expectedLayoutRevision: p.layout().revision,
+      columnId: p.roles.status,
+      options,
+    });
+    assert(res.ok, JSON.stringify(res));
+  };
+  const [first, ...rest] = statusOptions();
+  assert(first);
+  setOptions([first, { name: '可开工', category: 'todo' }, ...rest]);
+  const ready = statusOptions().find(o => o.name === '可开工')?.id;
+  assert(ready);
+  const version = z.object({ result: z.object({ version: z.number() }) });
+  const act = async (argv: string[]) => version.parse(await p.cli(argv)).result.version;
+
+  const rowId = p.seed({ [p.roles.status]: ready });
+  let rev = await act(['task', 'claim', p.table, rowId, '1', 'claim-1']);
+  rev = await act(['task', 'release', p.table, rowId, String(rev), 'release-1']);
+  expect(p.records.read(rowId)?.values[p.roles.status]).toBe(ready);
+
+  rev = await act(['task', 'claim', p.table, rowId, String(rev), 'claim-2']);
+  rev = await act(['task', 'submit', p.table, rowId, String(rev), 'submit-2', '初稿']);
+  expect(
+    p.ui({ action: 'return', table: p.table, rowId, revision: rev, key: 'return-2', note: '补引文' })
+  ).toMatchObject({ ok: true });
+  expect(p.records.read(rowId)?.values[p.roles.status]).toBe(ready);
+
+  // 领取期间“可开工”被删掉：没有原选项可回，才退到待办类别的第一项。
+  rev = p.records.read(rowId)?.revision ?? 0;
+  rev = await act(['task', 'claim', p.table, rowId, String(rev), 'claim-3']);
+  setOptions(statusOptions().filter(o => o.id !== ready));
+  await act(['task', 'release', p.table, rowId, String(rev), 'release-3']);
+  expect(p.records.read(rowId)?.values[p.roles.status]).toBe(p.todo);
+});

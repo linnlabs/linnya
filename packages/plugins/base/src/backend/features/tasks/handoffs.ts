@@ -125,7 +125,9 @@ export function saveHandoff(
   table: string,
   conversation: string,
   request: TaskAction,
-  result: HandoffReceipt
+  result: HandoffReceipt,
+  /** 领取前的状态选项，只存不回给 Agent：回执 schema 不含它，重放时自然去掉。 */
+  claimedFrom?: string
 ) {
   db.prepare(
     'INSERT INTO base_task_handoffs(table_id,conversation_id,intent,row_id,from_version,version,action,note,receipt_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)'
@@ -138,9 +140,23 @@ export function saveHandoff(
     result.version,
     result.action,
     result.note,
-    JSON.stringify(result),
+    JSON.stringify(claimedFrom === undefined ? result : { ...result, claimedFrom }),
     Date.now()
   );
+}
+
+/**
+ * 这一行最近一次领取前的状态选项。释放、放回待办、退回都据此回到原来的待办选项。
+ * 宿主直接建立的领取、本功能之前的领取都没有记录，返回 null，由规则退到待办类别第一项。
+ */
+export function readClaimedFrom(db: PluginSqliteDatabasePort, table: string, rowId: string) {
+  const raw = db
+    .prepare(
+      `SELECT json_extract(receipt_json,'$.claimedFrom') AS claimedFrom FROM base_task_handoffs
+      WHERE table_id=? AND row_id=? AND action='claim' ORDER BY version DESC, rowid DESC LIMIT 1`
+    )
+    .get(table, rowId);
+  return raw === undefined ? null : z.object({ claimedFrom: z.string().nullable() }).parse(raw).claimedFrom;
 }
 export function submissionNotes(
   db: PluginSqliteDatabasePort,
