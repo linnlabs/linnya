@@ -65,7 +65,7 @@ if (import.meta.env.DEV && import.meta.env.MODE !== 'test') {
  * @param {import('vue').Ref<object|null>} options.annotationStoreInstance - 批注存储实例的 Ref
  * @param {import('vue').Ref<object|null>} options.layoutManagerInstance - 布局管理器实例的 Ref
  * @param {import('vue').Ref<Function|null>} options.cleanupBlockEventHandler - 块事件处理器清理函数的 Ref
- * @param {Function} options.handleCreateAnnotationWithContent - 创建带内容批注的处理函数
+ * @param {(blockId: string) => void} options.handleCreateAnnotationRequest - 快捷键、段落菜单请求给某段写批注时的处理函数
  * @param {Function} options.onReadyCallback - 编辑器准备就绪后的回调函数
  * @returns {Editor}
  */
@@ -77,7 +77,7 @@ export function createEditor({
   annotationStoreInstance,
   layoutManagerInstance,
   cleanupBlockEventHandler,
-  handleCreateAnnotationWithContent,
+  handleCreateAnnotationRequest,
   onReadyCallback,
   findReplaceStore
 }) {
@@ -267,10 +267,9 @@ export function createEditor({
       const units = countTextUnitsZhEn(initialText);
       editorDocumentSettings.setCharacterCount(units);
 
-      // 设置事件总线监听器
-      if (createdEditor.eventBus) {
-        createdEditor.eventBus.on('create-annotation-with-content', handleCreateAnnotationWithContent);
-      }
+      createdEditor.on('requestAnnotationCreate', ({ blockId }) => {
+        handleCreateAnnotationRequest(blockId);
+      });
 
       // 为了保持兼容性，仍然检查并调用回调
       if (typeof onReadyCallback === 'function') {

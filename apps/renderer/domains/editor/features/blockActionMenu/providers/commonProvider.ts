@@ -12,7 +12,7 @@
 import type { BlockMenuProvider, BlockMenuContext } from '../types';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { TextSelection } from 'prosemirror-state';
-import { remapPastedAnnotations } from '../../Annotation/runtime';
+import { annotationCreateShortcutLabel, remapPastedAnnotations } from '../../Annotation/runtime';
 import {
   BulletListIcon,
   CommentAddIcon,
@@ -42,33 +42,6 @@ import { openMarkdownSourceDialog } from '../../external-markdown';
 import { copyDocumentBlockReference } from '../../document-references';
 import { readMarkdownDocumentSessionId } from '../../document-session';
 import { editorNoteExtraction } from '../../note-extraction';
-
-/**
- * 用于安全访问批注创建能力的类型声明（避免 any 断言）
- */
-type AnnotationTrigger = (blockId: string) => void;
-
-interface AppInstanceWithAnnotationTrigger {
-  config?: {
-    globalProperties?: {
-      $triggerAnnotationCreate?: AnnotationTrigger;
-    };
-  };
-}
-
-function hasEditorAnnotationTrigger(
-  editor: BlockMenuContext['editor']
-): editor is BlockMenuContext['editor'] & { triggerAnnotationCreate: AnnotationTrigger } {
-  const maybe = editor as unknown as { triggerAnnotationCreate?: unknown };
-  return typeof maybe.triggerAnnotationCreate === 'function';
-}
-
-function getGlobalAnnotationTrigger(): AnnotationTrigger | null {
-  const maybeWindow = window as unknown as { __APP_INSTANCE__?: unknown };
-  const appInstance = maybeWindow.__APP_INSTANCE__ as AppInstanceWithAnnotationTrigger | undefined;
-  const trigger = appInstance?.config?.globalProperties?.$triggerAnnotationCreate;
-  return typeof trigger === 'function' ? trigger : null;
-}
 
 /**
  * 检测是否为 Mac 系统
@@ -164,39 +137,9 @@ const duplicateBlock = (ctx: BlockMenuContext) => {
   }
 };
 
-/**
- * 添加批注
- * 注意：需要与批注系统集成
- */
-const addAnnotation = (ctx: BlockMenuContext) => {
-  try {
-    const { editor, rootBlockNode } = ctx;
-    const blockId = rootBlockNode.attrs.id;
-
-    // 尝试多种方式访问批注创建函数（参考 AnnotationKeys.js 的实现）
-    let createAnnotationFn: AnnotationTrigger | null = null;
-
-    // 方式 1：从 editor 实例获取（如果扩展注入了 triggerAnnotationCreate）
-    if (hasEditorAnnotationTrigger(editor)) {
-      createAnnotationFn = editor.triggerAnnotationCreate;
-    } else {
-      // 方式 2：从全局应用实例获取（__APP_INSTANCE__.config.globalProperties.$triggerAnnotationCreate）
-      createAnnotationFn = getGlobalAnnotationTrigger();
-    }
-
-    if (createAnnotationFn) {
-      createAnnotationFn(blockId);
-
-      if (import.meta.env?.DEV) {
-        console.log('[CommonProvider] 成功调用批注创建函数，blockId:', blockId);
-      }
-    } else {
-      console.error('[CommonProvider] 添加批注失败: 无法访问批注创建函数。请确保 $triggerAnnotationCreate 已正确挂载。');
-    }
-    
-  } catch (error) {
-    console.error('[CommonProvider] 添加批注失败:', error);
-  }
+/** 添加批注：由拥有当前 Editor 的 EditorContext 处理，已有批注时怎么办也由它统一决定。 */
+const addAnnotation = ({ editor, rootBlockNode }: BlockMenuContext) => {
+  editor.emit('requestAnnotationCreate', { blockId: rootBlockNode.attrs.id });
 };
 
 // 定义可“转换为”的文本与结构块类型
@@ -698,7 +641,7 @@ export const commonProvider: BlockMenuProvider = {
         id: 'add-annotation',
         label: editorMessage('editor.blockMenu.addAnnotation'),
         iconComponent: CommentAddIcon,
-        shortcut: isMacOS ? '⌘⌥M' : 'Ctrl+Alt+M',
+        shortcut: annotationCreateShortcutLabel(isMacOS),
         action: addAnnotation,
         disabled: hasAnnotations,
       },

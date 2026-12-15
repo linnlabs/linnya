@@ -299,7 +299,9 @@ Annotation/
 │   ├── PanelFinder.js
 │   └── AnnoLayoutManager.js
 ├── definitions/
-│   └── annotationLayout.ts         # 摆法、尺寸常量、图标状态
+│   ├── annotationLayout.ts         # 摆法、尺寸常量、图标状态
+│   ├── annotationEditorEvents.ts   # 快捷键、段落菜单经 Editor 事件请求新建批注
+│   └── annotationShortcut.ts       # 新建批注的按键与菜单标注
 ├── functions/
 │   └── resolveAnnotationLayout.ts  # 摆法判断、列宽分档、图标状态
 ├── ui/

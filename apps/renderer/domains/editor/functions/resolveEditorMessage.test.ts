@@ -40,8 +40,6 @@ describe('resolveEditorMessage', () => {
       .toBe('无法加载图片，请确认文件仍可访问。');
     expect(editorMessage('editor.slash.toast.imageFlowFailed', { message: 'dialog rejected' }))
       .toBe('插入图片流程出错，请稍后重试。');
-    expect(editorMessage('editor.annotation.toast.createFailed', { message: 'missing panel' }))
-      .toBe('创建批注失败，请稍后重试。');
     expect(editorMessage('editor.tableBlock.alert.aiFillFailed', { message: 'selection lost' }))
       .toBe('执行 AI 填充时出错，请稍后重试。');
     expect(editorMessage('editor.service.loadFileFailed', { errorMessage: 'ENOENT: demo.md' }))

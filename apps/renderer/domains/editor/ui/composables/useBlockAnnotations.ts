@@ -123,11 +123,8 @@ export function useBlockAnnotations(options: UseBlockAnnotationsOptions): UseBlo
     // 获取块ID
     const blockId = currentRootBlockId.value;
 
-    // 检查是否有新建面板与此块关联
-    const newPanel = document.querySelector(`.annotation-panel[data-block-id="${blockId}"][data-is-new="true"]`);
-
-    // 如果有关联的批注或者新建批注面板，则高亮显示块和批注面板
-    if ((hasAnnotations.value || newPanel) && blockId) {
+    // 正在写的草稿也在批注列表里，不用另外找新建面板。
+    if (hasAnnotations.value && blockId) {
       highlightState.highlightBlock(blockId);
     }
   };
@@ -146,11 +143,7 @@ export function useBlockAnnotations(options: UseBlockAnnotationsOptions): UseBlo
     // 获取块ID
     const blockId = currentRootBlockId.value;
 
-    // 检查是否有新建面板与此块关联
-    const newPanel = document.querySelector(`.annotation-panel[data-block-id="${blockId}"][data-is-new="true"]`);
-
-    // 如果有关联的批注或者新建批注面板，清除高亮
-    if ((hasAnnotations.value || newPanel) && blockId) {
+    if (hasAnnotations.value && blockId) {
       highlightState.clearBlockHighlight(blockId);
     }
   };

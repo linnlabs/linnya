@@ -32,8 +32,7 @@ export function createAnnotationHighlightState() {
     panels.forEach(panel => {
       panel.classList.add('annotation-highlight-panel');
       
-      // 记录批注面板ID（只针对已确认的批注面板，新建面板没有annotation-id）
-      if (panel.dataset.annotationId && panel.dataset.isNew !== 'true') {
+      if (panel.dataset.annotationId) {
         highlightedPanelId.value = panel.dataset.annotationId;
       }
     });

@@ -1,5 +1,6 @@
 import { Extension } from '@tiptap/core';
 import { handleAnnotationCreate } from '../keyboard/AnnotationKeys';
+import { ANNOTATION_CREATE_KEYS } from '../definitions/annotationShortcut';
 import { PositionUtils } from '../../../extensions/position/PositionUtils';
 // import { useAnnotationStore } from '../useAnnotationStore'; // AnnotationStore 会从 editor 实例获取
 
@@ -14,15 +15,8 @@ export const AnnotationKeyboardExtension = Extension.create({
       return;
     }
 
-    // 快捷键定义 (macOS: Cmd+Option+A, Win/Linux: Ctrl+Alt+M)
-    // KeyboardRegistry 的 matchKey 会处理 Mod (Cmd/Ctrl)
-    // 我们需要为 Alt (Option on Mac) 单独处理或确保 KeyboardRegistry 支持
-    // 暂时使用一个通用的键组合，稍后根据 KeyboardRegistry 的能力调整
-    // 或者让 AnnotationKeys.js 内部自己判断 دقیق的修饰键组合
-    const keys = ['Mod-Alt-A', 'Ctrl-Alt-M']; // 两个平台的快捷键
-
     this.editor.storage.keyboardRegistry.register({
-      keys: keys, // 传递一个数组，让 KeyboardRegistry 尝试匹配任何一个
+      keys: [...ANNOTATION_CREATE_KEYS],
       handler: (context) => {
         const posUtils = new PositionUtils(context.editor);
         return handleAnnotationCreate({
