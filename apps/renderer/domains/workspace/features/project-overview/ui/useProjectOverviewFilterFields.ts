@@ -1,5 +1,6 @@
 import { computed, type Ref } from 'vue';
 import type { CustomSelectOption } from '@linnya/renderer-ui';
+import { AppsIcon } from '@linnya/renderer-ui/icons';
 import type { LinnyaLocale } from '@app/localization';
 import type { ProjectFieldCondition, ProjectOverviewField, ProjectSavedFilter } from '@app/schemas';
 import type { WorkspaceMessageResolver } from '@/domains/workspace/definitions/workspaceMessages';
@@ -59,7 +60,7 @@ export function useProjectOverviewFilterFields(input: {
       .map(nodeType => ({ nodeType, presentation: presentation.documentType(nodeType) }))
       .sort((left, right) => left.presentation.label.localeCompare(right.presentation.label, input.currentLocale.value));
     return [
-      { value: ALL, text: workspaceMessage('workspace.projectOverview.filter.typeAll') },
+      { value: ALL, text: workspaceMessage('workspace.projectOverview.filter.typeAll'), iconComponent: AppsIcon },
       { isSeparator: true },
       ...types.map(type => ({
         value: type.nodeType,

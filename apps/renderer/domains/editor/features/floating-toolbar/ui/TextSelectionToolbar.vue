@@ -90,7 +90,7 @@
               clearable
               autofocus
               :placeholder="editorMessage('editor.floatingToolbar.linkPlaceholder')"
-              @keydown.enter.stop.prevent="applyLink(close)"
+              @keydown.enter="applyLinkOnEnter($event, close)"
             />
             <BaseButton
               type="button"
@@ -347,6 +347,14 @@ const prepareLinkPanel = () => {
 };
 
 // 先关面板再改文档：关闭会把焦点还给触发按钮，放在后面会把编辑器刚拿回的焦点抢走。
+const applyLinkOnEnter = (event, close) => {
+  // 拼音选字时的回车是上屏，不能拿组字中的地址去应用。
+  if (event.isComposing) return;
+  event.preventDefault();
+  event.stopPropagation();
+  applyLink(close);
+};
+
 const applyLink = (close) => {
   const normalized = normalizeLinkUrl(linkDraft.value);
   if (normalized === null) {

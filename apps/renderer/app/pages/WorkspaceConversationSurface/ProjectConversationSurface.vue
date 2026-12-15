@@ -23,9 +23,16 @@
       >
         {{ conversationMessage(chip.messageKey) }}
       </button>
-      <span v-if="knowledgeAssociationAvailable" class="project-chat-suggestion-divider" aria-hidden="true" />
+      <span
+        v-if="knowledgeAssociationAvailable"
+        ref="suggestionDividerRef"
+        class="project-chat-suggestion-divider"
+        :class="{ 'is-hidden': isKnowledgeChipWrapped }"
+        aria-hidden="true"
+      />
       <button
         v-if="knowledgeAssociationAvailable"
+        ref="knowledgeChipRef"
         class="project-chat-suggestion-chip"
         type="button"
         @click="handleOpenKnowledgeBaseManager"
@@ -37,7 +44,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { useResizeObserver } from '@vueuse/core';
 import { useNavigationScope } from '@/app/navigation';
 import { useWorkspaceProjectsStore} from '@/domains/workspace/store';
 import { useApplicationSurface } from '@/app/plugins/composables';
@@ -78,6 +86,18 @@ interface ProjectSuggestionChip {
   readonly messageKey: ConversationMessageKey;
   readonly prompt: string;
 }
+
+const suggestionDividerRef = ref<HTMLSpanElement | null>(null);
+const knowledgeChipRef = ref<HTMLButtonElement | null>(null);
+const isKnowledgeChipWrapped = ref(false);
+// 分隔线只在两组同处一行时有意义；知识库按钮换行后它会孤零零留在上一行末尾。
+// 用 visibility 隐藏而不移除，避免隐藏本身又改变换行结果。
+useResizeObserver(() => suggestionDividerRef.value?.parentElement, () => {
+  const lastSuggestion = suggestionDividerRef.value?.previousElementSibling;
+  isKnowledgeChipWrapped.value = lastSuggestion instanceof HTMLElement
+    && knowledgeChipRef.value !== null
+    && knowledgeChipRef.value.offsetTop !== lastSuggestion.offsetTop;
+});
 
 const projectId = computed(() => navigationScope.currentProjectId);
 const currentProject = computed(() => {

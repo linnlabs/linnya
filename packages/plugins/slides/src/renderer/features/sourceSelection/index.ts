@@ -26,12 +26,6 @@ export {
   resolveSourceSelectionPromptAnchor,
   type SourceSelectionPromptAnchor,
 } from './functions/sourceSelectionPromptAnchor';
-export {
-  resolveSourceSelectionAvailability,
-  formatSourceSelectionUnavailableReason,
-  type SourceSelectionAvailability,
-  type SourceSelectionUnavailableReason,
-} from './functions/sourceSelectionAvailability';
 export { useSlideSourceSelectionInteraction } from './orchestration/useSlideSourceSelectionInteraction';
 export { useSlidesSourceSelectionStore } from './store/slidesSourceSelectionStore';
 export { default as SourceSelectionPromptPopover } from './ui/SourceSelectionPromptPopover.vue';

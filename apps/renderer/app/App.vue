@@ -31,6 +31,8 @@ import { createWorkspaceContext } from './layout/orchestration/workspaceContext'
 import { registerWorkspaceContextPort } from '@/shared/ports/workspaceContextPort';
 import { createWorkspaceDocumentExport } from './layout/orchestration/workspaceDocumentExport';
 import { registerWorkspaceDocumentExportPort } from '@/shared/ports/workspaceDocumentExportPort';
+import { createMarkdownClipboardHtml } from './layout/orchestration/markdownClipboardHtml';
+import { registerMarkdownClipboardHtmlPort } from '@/shared/ports/markdownClipboardHtmlPort';
 import { createWorkspaceReferenceContent } from './layout/orchestration/workspaceReferenceContent';
 import { registerWorkspaceReferenceContentPort } from '@/shared/ports/workspaceReferenceContentPort';
 import { createWorkspaceMutationEffects } from './layout/orchestration/workspaceMutationEffects';
@@ -78,6 +80,7 @@ enabledPluginsStore.seedFromRegisteredRendererPlugins();
 registerWorkspaceNavigationPort(createWorkspaceNavigation());
 registerWorkspaceContextPort(createWorkspaceContext());
 registerWorkspaceDocumentExportPort(createWorkspaceDocumentExport());
+registerMarkdownClipboardHtmlPort(createMarkdownClipboardHtml());
 registerWorkspaceReferenceContentPort(createWorkspaceReferenceContent());
 registerWorkspaceMutationEffectsPort(createWorkspaceMutationEffects());
 const workspaceNodeDeletion = createWorkspaceNodeDeletion();

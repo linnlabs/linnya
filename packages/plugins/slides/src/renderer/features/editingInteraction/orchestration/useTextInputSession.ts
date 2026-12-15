@@ -70,13 +70,34 @@ export function useTextInputSession(submission: Pick<ManualEditSubmissionPort, '
    * 否则构建持续失败时再写一次仍会失败，离开文稿的保存屏障会一直拒绝。
    */
   function discardRestoredDraft(elementId: string): void {
-    const remaining = store.textDrafts.filter(entry => entry.target.elementId !== elementId);
+    dropTextDrafts(entry => entry.target.elementId === elementId);
+    logSlidesVerbose('EditingInteraction', 'text_draft_restored', { elementId });
+  }
+
+  /**
+   * 用户在失败横幅里明确放弃：只丢掉写入失败后保留的文字，不写入、不再确认。
+   * 构建持续失败或对象已被删除（草稿再也打不开）时，这是离开文稿的出路。
+   * 正在排队保存的文字和其他对象上的输入不受影响。
+   */
+  function discardFailedDrafts(): void {
+    const failed = store.textDrafts.filter(entry => entry.status === 'failed');
+    if (!failed.length) return;
+    const session = store.textSession;
+    // 正在重新编辑的正是失败草稿：直接收起输入，不能结束输入时把它再提交一遍。
+    if (session.phase === 'editing' && failed.some(entry => entry.target.elementId === session.target.elementId)) {
+      store.setTextSession({ phase: 'idle' });
+    }
+    dropTextDrafts(entry => entry.status === 'failed');
+    logSlidesVerbose('EditingInteraction', 'text_drafts_discarded', { elementIds: failed.map(entry => entry.target.elementId) });
+  }
+
+  function dropTextDrafts(dropped: (entry: TextDraftPresentation) => boolean): void {
+    const remaining = store.textDrafts.filter(entry => !dropped(entry));
     store.setTextDrafts(remaining);
     // 失败提示写着“未保存文字已保留”，最后一份草稿作废后一并撤下；已写入待刷新时的提示要留着。
     if (!remaining.some(entry => entry.status === 'failed') && manual.submission.phase !== 'awaiting_frame') {
       manual.setError(null);
     }
-    logSlidesVerbose('EditingInteraction', 'text_draft_restored', { elementId });
   }
 
   function cancel(): void { store.setTextSession({ phase: 'idle' }); }
@@ -109,7 +130,7 @@ export function useTextInputSession(submission: Pick<ManualEditSubmissionPort, '
     }
     store.setTextSession({ ...session, target: next });
   }
-  return { target, sessionId, draft, composing, selectAll, open, requestCommit, cancel, beginComposition, endComposition,
+  return { target, sessionId, draft, composing, selectAll, open, requestCommit, cancel, discardFailedDrafts, beginComposition, endComposition,
     handleEscape, handleCommitShortcut, reconcileTarget };
 }
 

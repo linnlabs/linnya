@@ -25,9 +25,9 @@ import { findCitationInMessages } from '../../../features/citation-presentation'
 import { useConversationLocalization } from '../../useConversationLocalization';
 import ConversationAnswerActions from '../../components/ConversationAnswerActions.vue';
 import {
-  copyRenderedAnswersToClipboard,
+  copyAnswersToClipboard,
   exportAnswersAsDocument,
-  useRenderedAnswerTransfer,
+  readAnswerCitationSources,
 } from '../../tools/knowledge/clipboard';
 
 type SaveStatus = 'saved' | 'saving' | 'empty' | 'failed';
@@ -39,7 +39,6 @@ const props = defineProps<{
 }>();
 
 const { conversationMessage } = useConversationLocalization();
-const renderedAnswerTransfer = useRenderedAnswerTransfer();
 const { feedback: showCopiedText, show: showCopied } = useActionFeedback(false);
 const { feedback: showSavedText, show: showSaveStatus, resetAfter: resetSaveStatusAfter } = useActionFeedback(false);
 const isSavingAsDocument = ref(false);
@@ -60,35 +59,18 @@ function resetTransientStatus(): void {
 async function copyAnswers(): Promise<void> {
   const answers = props.answers;
   if (answers.length === 0) return;
-  try {
-    const result = await renderedAnswerTransfer.withRenderedAnswers({ answers }, session => (
-      copyRenderedAnswersToClipboard({
-        containerEl: session.containerEl,
-        plainText: session.plainText,
-        copyScope: props.variant === 'card' ? 'card-answer' : 'turn-answer',
-        answerMessageIds: session.answerMessageIds,
-        findCitationByRef: (runtimeTurnId, ref) => (
-          findCitationInMessages(answers, runtimeTurnId, ref)
-        ),
-        generateCitationId: () => globalThis.crypto.randomUUID(),
-        conversationMessage,
-      })
-    ));
-    if (!result.success) {
-      console.error('[ConversationVisualRowActions] 复制失败', { error: result.error });
-      return;
-    }
-    showCopied(true, 2000);
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') return;
-    throw error;
+  const result = await copyAnswersToClipboard({
+    sources: readAnswerCitationSources(answers),
+    copyScope: props.variant === 'card' ? 'card-answer' : 'turn-answer',
+    findCitationByRef: (runtimeTurnId, ref) => findCitationInMessages(answers, runtimeTurnId, ref),
+    generateCitationId: () => globalThis.crypto.randomUUID(),
+    conversationMessage,
+  });
+  if (!result.success) {
+    console.error('[ConversationVisualRowActions] 复制失败', { error: result.error });
+    return;
   }
-}
-
-function readAnswerTurnId(message: BaseMessage): string | undefined {
-  if (message.type === 'summarization_progress') return undefined;
-  const turnId = message.metadata?.turn_id;
-  return typeof turnId === 'string' && turnId.trim().length > 0 ? turnId.trim() : undefined;
+  showCopied(true, 2000);
 }
 
 async function saveAsDocument(): Promise<void> {
@@ -97,12 +79,8 @@ async function saveAsDocument(): Promise<void> {
   savedStatus.value = 'saving';
   showSaveStatus(true);
   try {
-    // 直接消费回答源 Markdown 与依赖快照，不再经离屏渲染 DOM 抽取 HTML。
     const result = await exportAnswersAsDocument({
-      sources: props.answers.map(answer => ({
-        content: answer.content,
-        turnId: readAnswerTurnId(answer),
-      })),
+      sources: readAnswerCitationSources(props.answers),
       findCitationByRef: (runtimeTurnId, ref) => (
         findCitationInMessages(props.answers, runtimeTurnId, ref)
       ),

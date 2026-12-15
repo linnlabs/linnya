@@ -1436,3 +1436,26 @@ describe('CustomSelect 搜索', () => {
     expect(searchInput().getAttribute('aria-controls')).toBe(listbox?.id);
   });
 });
+
+describe('CustomSelect 选项图标', () => {
+  it('选项来自响应式状态时，渲染图标不产生 Vue 告警', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const Icon = { render: () => h('svg', { class: 'reactive-option-icon' }) };
+    const options = ref([{ value: 'a', text: '标题', iconComponent: Icon, rightIconComponent: Icon }]);
+    const warnings: string[] = [];
+    const app = createApp({
+      render: () => h(CustomSelect, { modelValue: null, semanticRole: 'menu', options: options.value }),
+    });
+    app.config.warnHandler = message => warnings.push(message);
+    app.mount(host);
+    host.querySelector<HTMLElement>('[aria-expanded]')?.click();
+    await nextTick();
+    await nextTick();
+
+    expect(document.querySelectorAll('.reactive-option-icon')).toHaveLength(2);
+    expect(warnings).toEqual([]);
+    app.unmount();
+    host.remove();
+  });
+});

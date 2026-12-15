@@ -3,6 +3,8 @@ import { storeToRefs } from 'pinia';
 import { useLocalization } from '@app/localization';
 import { requireRendererAiInvocationPort } from '@plugin/renderer/aiInvocationPort';
 import { slidesApi } from '../../../services/slidesApi';
+import { readFailureDetail } from '../../../shared/failureDetail';
+import { warnSlides } from '../../../shared/diagnosticLogging';
 import { useSlidesStore } from '../../documentRuntime';
 import {
   buildSlidesElementAiEditContext,
@@ -69,7 +71,9 @@ export function useSlidesElementAiEditWorkflow() {
         userQuote: context.userQuote,
       });
     } catch (error) {
-      setWorkflowError(error instanceof Error ? error.message : message('slides.elementAiEdit.error.sendFailed'));
+      // 读取源码或发送消息的原文不随界面语言切换：只给说明，原文进诊断日志。
+      warnSlides('ElementAiEdit', 'send failed', { detail: readFailureDetail(error) });
+      setWorkflowError(message('slides.elementAiEdit.error.sendFailed'));
       return false;
     } finally {
       isSubmitting.value = false;

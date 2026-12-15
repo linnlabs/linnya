@@ -158,6 +158,21 @@ describe('durable retry notices, live/reload/control boundaries', () => {
     expect(h.read()).toEqual([notice]);
     h.db.close();
   });
+  it('一次都没重试就失败的请求不显示 0 次重试计数', () => {
+    const h = setup();
+    h.append(routeRuntimeEvent(RuntimeEvent.parse({
+      type: 'llm_retry', id: 'no-retry-failed', version: 1, timestamp: 3000,
+      conversation_id: conversationId, turn_id: 'turn-retry', retry_id: 'retry-invalid',
+      status: 'failed', category: 'other', attempt: 0, max_retries: 3, total_attempts: 1,
+      started_at: 1000, delay_ms: 0, error: 'PRIVATE PROVIDER BODY', error_code: 'llm.provider_http_400',
+    }), { run_id: runId, lane: 'foreground', visibility: 'conversation' }));
+    const notice = h.read()[0];
+    if (notice?.type !== 'execution_notice') throw new Error('Expected notice');
+    const display = projectExecutionNoticePresentation(notice.metadata, 9000, key => key, false);
+    expect(display).toMatchObject({ active: false, failed: true });
+    expect(display.text).not.toContain('(0/3)');
+    h.db.close();
+  });
   it('waiting is already readable; success preserves its position and rebuild exactly matches live', () => {
     const h = setup();
     const state = createInitialProjectionState(conversation);

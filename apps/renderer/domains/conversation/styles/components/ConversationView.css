@@ -8,16 +8,6 @@
   height: 100%;
 }
 
-/* 复制/转存时复用真实消息组件；离屏但保留布局，抽取完成后立即卸载。 */
-.conversation-answer-render-host {
-  position: fixed;
-  top: 0;
-  left: -100000px;
-  visibility: hidden;
-  pointer-events: none;
-  contain: layout style paint;
-}
-
 .conversation-view-wrapper .conversation-view {
   flex: 1;
   overflow-y: auto;

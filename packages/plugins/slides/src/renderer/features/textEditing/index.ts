@@ -15,3 +15,4 @@ export { default as TextDraftPreview } from './ui/TextDraftPreview.vue';
 export type { InlineTextSelection } from './definitions/richTextEditor';
 
 export { resolveTextEditingStyleBase } from './functions/resolveTextEditingStyleBase';
+export { TEXT_SESSION_CONTROL_ATTRIBUTE } from './definitions/textSessionControl';

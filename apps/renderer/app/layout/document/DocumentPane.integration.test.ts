@@ -104,6 +104,8 @@ describe('DocumentPane 底部浮层预留空间', () => {
 
     // 收起态没有居中命令条，但右下底栏存在，必须写入实测高度供 --document-pane-bottom-reserve 使用。
     expect(body?.style.getPropertyValue('--document-pane-bottom-dock-height')).toBe('32px');
+    // 同一个高度也交给布局状态，文档栏之外的全局通知条靠它叠到底栏上方。
+    expect(layoutStore.documentPaneBottomDockHeight).toBe(32);
 
     // 展开居中命令条后，取居中命令条与右下底栏两者中的较高值。
     editorSettings.menuBarVisible = true;

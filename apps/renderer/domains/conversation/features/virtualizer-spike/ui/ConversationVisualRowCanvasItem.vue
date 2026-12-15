@@ -19,8 +19,8 @@
     <ConversationAnswerActions
       v-if="isTerminalAnswerRow"
       variant="turn"
-      copy-title="Copy rendered answer"
-      save-title="Verify rendered export"
+      copy-title="Copy answer source"
+      save-title="Record save request"
       copied-text="Copied"
       saved-status-text="Saved"
       :show-copied-text="false"

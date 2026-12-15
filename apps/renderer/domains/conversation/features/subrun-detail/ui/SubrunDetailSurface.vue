@@ -13,9 +13,9 @@
         role="alert"
       >
         <p>{{ conversationMessage('conversation.tool.subrunDetail.loadFailed') }}</p>
-        <button type="button" @click="loadTrace">
+        <BaseButton @click="loadTrace">
           {{ conversationMessage('conversation.tool.subrunTrace.retry') }}
-        </button>
+        </BaseButton>
       </div>
       <ConversationMessageCanvas
         v-else-if="detailMessages.length > 0"
@@ -30,6 +30,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, provide } from 'vue';
+import { BaseButton } from '@linnya/renderer-ui';
 import { useRunExecutionActivity, resolveToolExecutionActivity, executionActivity, SUBRUN_EXECUTION_SCOPE_KEY } from '../../../shared/execution-presentation';
 
 import { ConversationMessageCanvas } from '../../../ui/messageCanvas';

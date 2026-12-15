@@ -17,7 +17,7 @@
     @mousedown.prevent
     :class="{
       'is-block-placement': placement === 'block',
-      'is-block-top-right-placement': placement === 'block-top-right',
+      'is-block-header-placement': placement === 'block-header',
     }"
     @mouseenter="handleMouseEnter"
     @mouseleave="handleMouseLeave"
@@ -68,8 +68,8 @@ const props = withDefaults(defineProps<{
   insertCount?: number
   /** 删除数量 */
   deleteCount?: number
-  /** block：块底；block-top-right：块内右上角；absolute：由 editor 级 overlay 传入绝对坐标。 */
-  placement?: 'block' | 'block-top-right' | 'absolute'
+  /** block：块底；block-header：块顶部的修订状态行居中；absolute：由 editor 级 overlay 传入绝对坐标。 */
+  placement?: 'block' | 'block-header' | 'absolute'
 }>(), {
   placement: 'block',
 })

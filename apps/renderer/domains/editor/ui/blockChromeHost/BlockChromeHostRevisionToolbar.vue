@@ -7,7 +7,7 @@
     <RevisionToolbar
       :editor="props.editor"
       v-if="revisionSummary.hasPendingRevision"
-      placement="block-top-right"
+      placement="block-header"
       :visible="true"
       :block-id="props.blockId"
       :position="{ top: 0, left: 0 }"

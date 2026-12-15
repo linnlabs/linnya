@@ -8,6 +8,11 @@ import type {
 import { registerSlidesDocumentSaveParticipant } from '../../documentRuntime';
 import { runPresentationExport } from './presentationExportWorkflow';
 import { usePresentationExportStore } from '../store/presentationExportStore';
+import { registerMessageCatalogs, useLocalizationStore } from '@/app/localization';
+import { SlidesIpcError } from '@plugin/slides/shared/ipc';
+import { PRESENTATION_EXPORT_MESSAGES } from '../definitions/presentationExportMessages';
+import { describePresentationExportFailure } from '../functions/describePresentationExportFailure';
+import { usePresentationExportMessages } from '../ui/usePresentationExportMessages';
 
 const requestTargetMock = vi.hoisted(() => vi.fn());
 const exportPresentationMock = vi.hoisted(() => vi.fn());
@@ -94,7 +99,7 @@ describe('runPresentationExport', () => {
     expect(exportPresentationMock).toHaveBeenCalledOnce();
   });
 
-  it('保存失败时不导出旧 revision，并在弹窗显示真实错误', async () => {
+  it('保存屏障拒绝时不导出旧 revision，照原样显示写给用户的说明，没有错误日志', async () => {
     const store = usePresentationExportStore();
     store.open('pptx');
     unregister = registerSlidesDocumentSaveParticipant({ readDocumentId: () => 'deck-1',
@@ -104,6 +109,29 @@ describe('runPresentationExport', () => {
     expect(exportPresentationMock).not.toHaveBeenCalled();
     expect(store.activeDialog).toBe('pptx');
     expect(showNotificationMock).toHaveBeenCalledWith('导出失败：Unsaved text', 'error', 4000);
+    expect(store.failure).toEqual({ reason: 'save_blocked', explanation: 'Unsaved text' });
+  });
+
+  it('后台导出失败时按界面语言给简短说明，原文只进错误日志', async () => {
+    registerMessageCatalogs(PRESENTATION_EXPORT_MESSAGES);
+    const store = usePresentationExportStore();
+    for (const [locale, text, notice] of [
+      ['zh-CN', '导出失败，请重试', '导出失败，原因见导出窗口。'],
+      ['en-US', 'Export failed. Try again', 'Export failed. See the export window for details.'],
+    ] as const) {
+      useLocalizationStore().setCurrentLocale(locale);
+      store.open('pptx');
+      requestTargetMock.mockResolvedValueOnce({ status: 'selected', target: { token: 'target', fileName: 'Deck.pptx' } });
+      exportPresentationMock.mockRejectedValueOnce(new SlidesIpcError('演示文稿不存在。', 'internal', false));
+      await runPresentationExport('pptx');
+      const description = store.failure && describePresentationExportFailure(store.failure, usePresentationExportMessages());
+      expect(description?.text).toContain(text);
+      expect(description?.text).not.toContain('演示文稿不存在');
+      expect(description?.log).toBe('SlidesIpcError: 演示文稿不存在。');
+      expect(showNotificationMock).toHaveBeenLastCalledWith(notice, 'error', 4000);
+      expect(store.activeDialog).toBe('pptx');
+      store.close();
+    }
   });
 
   it('图片导出只接纳本次导出的页级进度，并在完成后取消订阅', async () => {

@@ -10,9 +10,16 @@
   >
     <div class="slides-export-modal">
       <slot />
-      <p v-if="errorMessage" class="slides-export-modal__error">
-        {{ errorMessage }}
-      </p>
+      <template v-if="failure">
+        <p class="slides-export-modal__error">
+          {{ failure.text }}
+        </p>
+        <!-- 原文语言不随界面切换，只放进可复制的错误日志。 -->
+        <SlidesDraftFailureLog
+          v-if="failure.log"
+          :log="failure.log"
+        />
+      </template>
     </div>
 
     <template #footer>
@@ -39,6 +46,8 @@ import type { PresentationExportUiFormat } from '../definitions/presentationExpo
 import { runPresentationExport } from '../orchestration/presentationExportWorkflow';
 import { usePresentationExportStore } from '../store/presentationExportStore';
 import { usePresentationExportMessages } from './usePresentationExportMessages';
+import { describePresentationExportFailure } from '../functions/describePresentationExportFailure';
+import { SlidesDraftFailureLog } from '../../documentBuildFailure';
 
 const props = defineProps<{
   readonly format: PresentationExportUiFormat;
@@ -47,7 +56,8 @@ const props = defineProps<{
 
 const message = usePresentationExportMessages();
 const exportStore = usePresentationExportStore();
-const { activeDialog, errorMessage, isExporting } = storeToRefs(exportStore);
+const { activeDialog, failure: exportFailure, isExporting } = storeToRefs(exportStore);
+const failure = computed(() => exportFailure.value ? describePresentationExportFailure(exportFailure.value, message) : null);
 const isVisible = computed(() => activeDialog.value === props.format);
 
 function close(): void {

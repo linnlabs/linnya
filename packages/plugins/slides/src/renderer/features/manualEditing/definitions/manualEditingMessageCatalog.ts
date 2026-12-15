@@ -19,6 +19,7 @@ export type ManualEditingMessageKey =
   | 'slides.manualEditing.error.commandReused'
   | 'slides.manualEditing.error.staleBase'
   | 'slides.manualEditing.error.saveFailed'
+  | 'slides.manualEditing.error.copyFailed'
   | 'slides.manualEditing.error.presentationRefreshFailed'
   | 'slides.manualEditing.error.buildImageUnavailable'
   | 'slides.manualEditing.error.buildEnvironmentUnavailable'
@@ -29,6 +30,7 @@ export type ManualEditingMessageKey =
   | 'slides.manualEditing.error.validationDocumentMissing'
   | 'slides.manualEditing.error.validationHistoryEmpty'
   | 'slides.manualEditing.refreshPresentation'
+  | 'slides.manualEditing.discardUnsavedText'
   | 'slides.manualEditing.notice.dismiss'
   | 'slides.manualEditing.notice.nonStatic'
   | 'slides.manualEditing.notice.suspendedEdits'
@@ -70,6 +72,7 @@ export const MANUAL_EDITING_MESSAGE_FALLBACKS = {
   'slides.manualEditing.error.draftPresent': 'AI 编辑产生了待修复草稿，已刷新当前文稿。',
   'slides.manualEditing.error.commandReused': '编辑请求身份发生冲突，请重新操作。',
   'slides.manualEditing.error.staleBase': '文稿已被其他操作更新，已刷新到最新版本。',
+  'slides.manualEditing.error.copyFailed': '复制失败，请重新复制。',
   'slides.manualEditing.error.saveFailed': '保存人工编辑失败。',
   'slides.manualEditing.error.presentationRefreshFailed': '修改已保存，但画面刷新失败。可重试刷新，或继续选择和编辑。',
   'slides.manualEditing.error.buildImageUnavailable': '文稿里有图片无法读取，这次修改没有保存。',
@@ -81,6 +84,7 @@ export const MANUAL_EDITING_MESSAGE_FALLBACKS = {
   'slides.manualEditing.error.validationDocumentMissing': '找不到这份演示文稿，这次修改没有保存。',
   'slides.manualEditing.error.validationHistoryEmpty': '当前没有可撤销或重做的修改。',
   'slides.manualEditing.refreshPresentation': '重试刷新',
+  'slides.manualEditing.discardUnsavedText': '放弃未保存的文字',
   'slides.manualEditing.notice.dismiss': '关闭提示',
   'slides.manualEditing.notice.nonStatic': '无法{action}。请让 AI 先将源码中的页面列表改为静态列表。',
   'slides.manualEditing.notice.suspendedEdits': '部分人工修改因原对象或生成逻辑变化未应用。请让 AI 检查源码及历史，恢复需要的修改。',
@@ -117,6 +121,7 @@ const MANUAL_EDITING_EN_US_MESSAGES = {
   'slides.manualEditing.error.draftPresent': 'An AI edit has an unresolved draft. The presentation was refreshed.',
   'slides.manualEditing.error.commandReused': 'The edit request identity conflicted. Please try the edit again.',
   'slides.manualEditing.error.staleBase': 'Another operation updated the presentation. The latest version was loaded.',
+  'slides.manualEditing.error.copyFailed': 'Copy failed. Please copy again.',
   'slides.manualEditing.error.saveFailed': 'Failed to save the manual edit.',
   'slides.manualEditing.error.presentationRefreshFailed': 'Changes saved, but the preview refresh failed. Retry refreshing or continue editing.',
   'slides.manualEditing.error.buildImageUnavailable': 'An image in this presentation cannot be read. This edit was not saved.',
@@ -128,6 +133,7 @@ const MANUAL_EDITING_EN_US_MESSAGES = {
   'slides.manualEditing.error.validationDocumentMissing': 'This presentation could not be found. This edit was not saved.',
   'slides.manualEditing.error.validationHistoryEmpty': 'There is nothing to undo or redo.',
   'slides.manualEditing.refreshPresentation': 'Retry refresh',
+  'slides.manualEditing.discardUnsavedText': 'Discard unsaved text',
   'slides.manualEditing.notice.dismiss': 'Dismiss',
   'slides.manualEditing.notice.nonStatic': 'Cannot {action}. Ask AI to make the slide list static in the source code first.',
   'slides.manualEditing.notice.suspendedEdits': 'Some manual edits were not applied because the original objects or the generation logic changed. Ask AI to check the source and history and restore the edits you need.',

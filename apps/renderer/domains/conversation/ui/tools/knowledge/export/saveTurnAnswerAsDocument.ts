@@ -9,7 +9,9 @@
  * - conversation domain 只通过 workspaceDocumentExportPort 表达“把源 Markdown 另存为文档”的意图。
  */
 
-import type { ConversationCitation } from '@app/schemas'
+import MarkdownIt from 'markdown-it'
+import { formatAgentTimestamp, type ConversationCitation } from '@app/schemas'
+import { projectMarkdownCitationTokens } from '@linnya/citation-domain/markdown-reference'
 import {
   collectAnswerMarkdownCitationHydration,
   type AnswerMarkdownCitationSource,
@@ -49,34 +51,34 @@ export interface SaveTurnAnswerAsDocumentResult {
   }
 }
 
+const titleParser = new MarkdownIt()
+
 /**
  * 从回答内容中提取文档标题
  *
  * 策略（按优先级）：
- * 1. 报告第一行 `# 标题`（若存在）
- * 2. 兜底：`Deep Research 报告 - YYYY-MM-DD HHmm`
+ * 1. 回答里的第一个标题，任意级别（模型常从二、三级标题写起）；代码块里的 `#` 注释不是标题
+ * 2. 兜底：`回答 - YYYY-MM-DD HHmm`（本地时间）
  */
 function extractDocumentTitle(
   answerContent: string,
   conversationMessage: ConversationMessageResolver
 ): string {
-  // 尝试提取 Markdown 一级标题
-  const lines = answerContent.trim().split('\n')
-  for (const line of lines) {
-    const trimmed = line.trim()
-    if (trimmed.startsWith('# ')) {
-      const title = trimmed.substring(2).trim()
-      if (title) return title
-    }
+  const tokens = titleParser.parse(answerContent, {})
+  const headingIndex = tokens.findIndex(token => token.type === 'heading_open')
+  if (headingIndex >= 0) {
+    // 标题里的引用标记是正文来源，不应进入文件名。
+    const title = projectMarkdownCitationTokens({
+      markdown: tokens[headingIndex + 1].content,
+      resolveRef: () => '',
+    }).trim()
+    if (title) return title
   }
 
-  // 兜底：使用时间戳
-  const now = new Date()
-  const dateStr = now.toISOString().slice(0, 10) // YYYY-MM-DD
-  const timeStr = now.toTimeString().slice(0, 5).replace(':', '') // HHmm
+  const stamp = formatAgentTimestamp(Date.now())
   return conversationMessage('conversation.turn.saveAsDocument.defaultTitle', {
-    date: dateStr,
-    time: timeStr,
+    date: stamp.slice(0, 10),
+    time: `${stamp.slice(11, 13)}${stamp.slice(14, 16)}`,
   })
 }
 

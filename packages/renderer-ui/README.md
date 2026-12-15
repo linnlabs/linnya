@@ -246,6 +246,7 @@ Alert 与 portal menu 同为 2100，视觉前后仍由同层 DOM 顺序决定；
 2. 遮罩点击只给最上面一层：按下和松开都在遮罩本身，且按下那一刻本层在最上面，才算点了遮罩。弹窗里开着下拉或日期面板时，第一次点遮罩只关面板；在弹窗里按下、拖到遮罩上松开不关闭。“按下那一刻”在 window 捕获阶段记录，所以按下即关闭的面板也不会连带关闭弹窗。
 3. 焦点只由最上面的模态层管理：打开时把焦点移进来（业务已经放好就不动），Tab 在弹窗里循环，焦点落到被盖住的内容上时拉回来，关闭后还给打开前的位置。由菜单项打开的弹窗，“打开前的位置”是菜单的触发器：`CustomSelect` 在执行选项动作前先把焦点放回触发器（WAI-ARIA 菜单按钮的约定；菜单是自管开关的手动模式时，触发器是 `externalTriggerRef`），否则弹窗记下的是随菜单卸载的选项按钮，关闭后焦点落到页面上。“被盖住”看 DOM 顺序：弹窗里打开的下拉、日期面板挂在 body 上、排在弹窗之后，自己管焦点。
 4. `AlertDialog` 的 Enter 只在它位于最上面时响应，默认执行确认，`defaultAction: 'cancel'` 改为默认取消；挂载时就可见的确认框同样响应。
+5. 输入法组字中的按键（`KeyboardEvent.isComposing`）归输入法：浮层栈、`AlertDialog`、`CustomSelect` 面板与 `ToolbarMenuButton` 都不处理。业务自己监听 Enter / Esc 的输入框按同样的判断跳过，拼音选字时按回车或 Esc 不能提交、检索或关闭。
 
 业务不得再各自监听 document 的 Escape、写 Tab 循环，或用 `@click.self` 关闭模态浮层。`useModalFocus` 自 3.16.0 起弃用：它只管焦点，Escape 对它透明、也不处理遮罩，下一个 major 删除。
 
@@ -304,9 +305,9 @@ Alert 与 portal menu 同为 2100，视觉前后仍由同层 DOM 顺序决定；
 
 ## 通知展示
 
-`NotificationBar` 是无状态的通知 presentation，由 `visible`、`message`、`type`、数值 `right` 和可选 `position`（默认 `fixed` 贴窗口底角，`container` 贴最近定位容器底部）控制，并支持可选 `#actions` 插槽在右侧放置撤回/关闭等行内操作。它保留 success/error/info/warning 的原有字符图标、DOM class、过渡和 status 1000 层级；长提示折行（最宽 360px，带操作时最宽 480px，图标对齐首行、续行与首行文字左对齐，最多 4 行后省略），单行提示的尺寸与原来一致，不读取 Pinia，不创建 timer，也不在卸载时触发关闭。
+`NotificationBar` 是无状态的通知 presentation，由 `visible`、`message`、`type`、数值 `right`、可选 `bottom`（自 3.39.0，避开底部常驻控件）和可选 `position`（默认 `fixed` 贴窗口底角，`container` 贴最近定位容器底部）控制，并支持可选 `#actions` 插槽在右侧放置撤回/关闭等行内操作。它保留 success/error/info/warning 的原有字符图标、DOM class、过渡和 status 1000 层级；长提示折行（最宽 360px，带操作时最宽 480px，图标对齐首行、续行与首行文字左对齐，最多 4 行后省略），单行提示的尺寸与原来一致，不读取 Pinia，不创建 timer，也不在卸载时触发关闭。
 
-Host notification feature 负责当前通知状态、自动关闭 orchestration 和 CharacterCount 避让位置；插件通过 Host workspace runtime 提交通知时也进入同一个 owner。独立 package consumer 可以直接渲染展示组件，但 package 不提供全局 toast queue 或业务错误解释。
+Host notification feature 负责当前通知状态、自动关闭 orchestration 和避让位置；插件通过 Host workspace runtime 提交通知时也进入同一个 owner。独立 package consumer 可以直接渲染展示组件，但 package 不提供全局 toast queue 或业务错误解释。
 
 文本输入控件把传入的普通 `class` / `style` 应用在组件根节点。业务 owner 如需在保持控件行为与结构不变的前提下调整原生 `input` / `textarea`，只能通过 `control-class` 传入自己的命名空间 class；`.tt-text-field__*` 等 package 内部 selector 不是扩展 API。`applyTextareaAutoResize` 供确实不能使用 `CustomTextarea` 的原生 textarea 场景复用，不包含业务状态和滚动策略之外的编排。
 

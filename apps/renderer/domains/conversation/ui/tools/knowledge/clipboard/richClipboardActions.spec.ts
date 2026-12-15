@@ -2,53 +2,29 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Editor } from '@tiptap/core';
+import { createPinia, setActivePinia } from 'pinia';
 import StarterKit from '@tiptap/starter-kit';
 import type { ConversationCitation } from '@app/schemas';
 import { CitationNode } from '../../../../../editor/features/citation/nodes/CitationNode';
 import { registerWorkspaceDocumentExportPort } from '../../../../../../shared/ports/workspaceDocumentExportPort';
+import { registerMarkdownClipboardHtmlPort } from '../../../../../../shared/ports/markdownClipboardHtmlPort';
+import { createMarkdownClipboardHtml } from '../../../../../../app/layout/orchestration/markdownClipboardHtml';
 import {
-  copyRenderedAnswersToClipboard,
+  copyAnswersToClipboard,
   exportAnswersAsDocument,
-  extractRenderedAnswerHtml,
 } from './richClipboardActions';
 import { workspaceMarkdownSchemaLite } from 'src/domains/markdown';
 import { importMarkdownToDocJson } from '@/domains/editor/services/markdownConversion';
+
+// 复制走真实的无文档编辑器 schema；扩展注册表会连带加载 IPC 网关，这里给一个桌面接口替身。
+vi.hoisted(() => {
+  Object.assign(window, { electronAPI: {} });
+});
 
 vi.mock('@/domains/editor/services/markdownRuntime/parser', async () => {
   const { parseMarkdownToBlocksInNode } = await import('src/domains/markdown/features/normalization');
   return { parseMarkdownToBlockEvents: parseMarkdownToBlocksInNode };
 });
-
-function appendAnswer(container: HTMLElement, messageId: string, text: string): void {
-  const message = document.createElement('div');
-  message.className = 'message-type-final_answer';
-  message.dataset.conversationMessageId = messageId;
-  const renderer = document.createElement('div');
-  renderer.className = 'markstream-message-renderer';
-  const paragraph = document.createElement('p');
-  paragraph.textContent = text;
-  renderer.appendChild(paragraph);
-  message.appendChild(renderer);
-  container.appendChild(message);
-}
-
-describe('extractRenderedAnswerHtml', () => {
-  it('extracts only the terminal final answer selected by the action row', () => {
-    const container = document.createElement('div');
-    appendAnswer(container, 'answer-old', 'old answer');
-    appendAnswer(container, 'answer-current', 'current answer');
-
-    const html = extractRenderedAnswerHtml({
-      containerEl: container,
-      copyScope: 'turn-answer',
-      answerMessageIds: ['answer-current'],
-    });
-
-    expect(html).toContain('current answer');
-    expect(html).not.toContain('old answer');
-  });
-});
-
 
 const editors: Editor[] = [];
 
@@ -70,21 +46,6 @@ const citationSnapshots: ConversationCitation[] = [
     docTitle: '知识库原件', snippet: '块级原文',
   },
 ];
-
-function createCitationAnswer(): HTMLElement {
-  const container = document.createElement('div');
-  appendAnswer(container, 'answer-current', '正文');
-  const paragraph = container.querySelector('p');
-  if (!paragraph) throw new Error('answer paragraph missing');
-  for (const citation of citationSnapshots) {
-    const node = document.createElement('span');
-    node.dataset.citationRef = citation.ref;
-    node.dataset.turnId = 'turn-1';
-    node.textContent = `[${citation.index}]`;
-    paragraph.appendChild(node);
-  }
-  return container;
-}
 
 function createEditor(): Editor {
   const editor = new Editor({ extensions: [StarterKit, CitationNode] });
@@ -121,42 +82,114 @@ function readBlobText(blob: Blob): Promise<string> {
   });
 }
 
+async function copyToStubClipboard(content: string): Promise<{ plain: string; html: string; missing: number }> {
+  const written: Array<Record<string, Blob>> = [];
+  class ClipboardItemStub {
+    constructor(readonly items: Record<string, Blob>) {}
+  }
+  vi.stubGlobal('ClipboardItem', ClipboardItemStub);
+  vi.stubGlobal('ClipboardEvent', Event);
+  vi.stubGlobal('navigator', {
+    userAgent: navigator.userAgent,
+    platform: navigator.platform,
+    clipboard: {
+      write: async (items: ClipboardItemStub[]) => {
+        written.push(...items.map(item => item.items));
+      },
+    },
+  });
+  setActivePinia(createPinia());
+  registerMarkdownClipboardHtmlPort(createMarkdownClipboardHtml());
+  const result = await copyAnswersToClipboard({
+    sources: [{ content, turnId: 'turn-1' }],
+    copyScope: 'turn-answer',
+    findCitationByRef: (_turnId, ref) => citationSnapshots.find(item => item.ref === ref) ?? null,
+    generateCitationId: () => crypto.randomUUID(),
+    conversationMessage: key => key,
+  });
+  expect(result).toMatchObject({ success: true, wroteHtml: true });
+  expect(written).toHaveLength(1);
+  return {
+    plain: await readBlobText(written[0]['text/plain']),
+    html: await readBlobText(written[0]['text/html']),
+    missing: result.hydrationStats?.missing.length ?? 0,
+  };
+}
+
 describe('Conversation rich copy and save-as citation metadata', () => {
   const findCitationByRef = (_turnId: string, ref: string) => (
     citationSnapshots.find(citation => citation.ref === ref) ?? null
   );
 
-  it('富复制的实际 HTML 粘贴后保留全部作者、刊名和知识库 ID，Editor JSON 重载后仍完整', async () => {
-    const clipboardItems: Array<Record<string, Blob>> = [];
-    class ClipboardItemStub {
-      constructor(readonly items: Record<string, Blob>) {}
-    }
-    vi.stubGlobal('ClipboardItem', ClipboardItemStub);
-    vi.stubGlobal('ClipboardEvent', Event);
-    vi.stubGlobal('navigator', {
-      userAgent: navigator.userAgent,
-      platform: navigator.platform,
-      clipboard: {
-        write: async (items: ClipboardItemStub[]) => {
-          clipboardItems.push(...items.map(item => item.items));
-        },
-      },
-    });
+  it('富复制由回答源 Markdown 生成：代码、公式、表格和文件链接保持原样，不带任何界面文字', async () => {
+    const source = [
+      '### 潮位记录',
+      '',
+      '| 站点 | 水位 |',
+      '| --- | --- |',
+      '| 北岸 | 3 |',
+      '',
+      '```js',
+      'const levels = [3, 5]',
+      '```',
+      '',
+      '$$',
+      '\\frac{a_1}{b_2} \\{x\\}',
+      '$$',
+      '',
+      '行内公式 $E_{k}=mc^2$ 与示例 `[@Abc234]`。',
+      '',
+      '[打开手册](workspace:/潮位手册.md)',
+    ].join('\n');
 
-    const result = await copyRenderedAnswersToClipboard({
-      containerEl: createCitationAnswer(), plainText: '正文 [@Abc234] [@Def567]',
-      copyScope: 'turn-answer', findCitationByRef, generateCitationId: () => crypto.randomUUID(),
-      conversationMessage: key => key,
-    });
-    expect(result).toMatchObject({ success: true, wroteHtml: true, hydrationStats: { hydrated: 2 } });
-    expect(clipboardItems).toHaveLength(1);
-    const html = await readBlobText(clipboardItems[0]['text/html']);
+    const { plain, html } = await copyToStubClipboard(source);
+
+    expect(plain).toBe(source);
+    const copied = new DOMParser().parseFromString(html, 'text/html');
+    expect(copied.querySelector('[data-linnya-copy-scope="turn-answer"] table td')?.textContent).toBe('北岸');
+    expect(copied.querySelector('pre > code.language-js')?.textContent).toBe('const levels = [3, 5]\n');
+    expect(copied.querySelector('div[data-type="latexBlock"] pre > code')?.textContent).toBe('\\frac{a_1}{b_2} \\{x\\}');
+    expect(copied.querySelector('span[data-type="inlineLatex"]')?.textContent).toBe('$E_{k}=mc^2$');
+    const link = copied.querySelector('a');
+    expect([link?.textContent, decodeURI(link?.getAttribute('href') ?? '')]).toEqual(['打开手册', 'workspace:/潮位手册.md']);
+    // 行内代码里的引用写法是示例文字，不能变成引用节点。
+    expect(copied.querySelector('[data-type="citation"]')).toBeNull();
+  });
+
+  it('富复制的实际 HTML 粘贴后保留全部作者、刊名和知识库 ID，Editor JSON 重载后仍完整', async () => {
+    const { html, missing } = await copyToStubClipboard('正文 [@Abc234] [@Def567]');
+    expect(missing).toBe(0);
     const target = createEditor();
     expect(target.view.pasteHTML(html)).toBe(true);
     assertPreservedSnapshots(target);
     const reloaded = createEditor();
     reloaded.commands.setContent(structuredClone(target.getJSON()));
     assertPreservedSnapshots(reloaded);
+  });
+
+  it('回答里转义过的字面符号复制到外部后仍是文字，不变成标题、列表或强调', async () => {
+    const { html } = await copyToStubClipboard([
+      '\\# 不是标题',
+      '',
+      '2026\\. 年度计划',
+      '',
+      '文件名 \\*\\*a\\*\\* 与 \\<div> 标签',
+    ].join('\n'));
+    const copied = new DOMParser().parseFromString(html, 'text/html');
+    expect(copied.querySelector('h1, ol, strong')).toBeNull();
+    expect([...copied.querySelectorAll('p')].map(p => p.textContent)).toEqual([
+      '# 不是标题',
+      '2026. 年度计划',
+      '文件名 **a** 与 <div> 标签',
+    ]);
+  });
+
+  it('缺少来源快照的引用按原文复制，不伪造引用节点', async () => {
+    const { html, missing } = await copyToStubClipboard('已知 [@Abc234] 与未知 [@Zz9999]');
+    expect(missing).toBe(1);
+    const copied = new DOMParser().parseFromString(html, 'text/html');
+    expect(copied.querySelectorAll('[data-type="citation"]')).toHaveLength(1);
+    expect(copied.body.textContent).toContain('与未知 [@Zz9999]');
   });
 
   it('另存操作把源 Markdown 与完整引用快照交给 Workspace port，按真实导入链解析后不丢元数据', async () => {

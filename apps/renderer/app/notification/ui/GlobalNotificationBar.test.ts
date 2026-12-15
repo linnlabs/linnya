@@ -21,10 +21,10 @@ afterEach(() => {
 });
 
 describe('GlobalNotificationBar', () => {
-  it('把 Host store 状态和布局预留宽度投影到纯展示组件', async () => {
+  it('把 Host store 状态和布局避让位置投影到纯展示组件', async () => {
     host = document.createElement('div');
     document.body.appendChild(host);
-    mountedApp = createApp(GlobalNotificationBar, { reservedTrailingWidth: 54 });
+    mountedApp = createApp(GlobalNotificationBar, { reservedTrailingWidth: 54, bottom: 56 });
     mountedApp.use(createPinia());
     mountedApp.mount(host);
     const store = useNotificationStore();
@@ -34,6 +34,7 @@ describe('GlobalNotificationBar', () => {
 
     const bar = host.querySelector<HTMLElement>('.notification-bar');
     expect(bar?.style.right).toBe('74px');
+    expect(bar?.style.bottom).toBe('56px');
     expect(bar?.classList.contains('notification-type-success')).toBe(true);
     expect(bar?.querySelector('.notification-content')?.textContent?.trim()).toBe('导出完成');
   });

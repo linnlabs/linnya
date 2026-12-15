@@ -1,15 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { useSlidesStore } from '../features/documentRuntime';
 import { useSlidesDocumentRuntime } from '../features/documentRuntime/orchestration/useSlidesDocumentRuntime';
 import { makePresentationView } from '../../shared/presentationViewSnapshot/testing/viewFixture';
 import { ViewVersionMismatchError } from '../features/documentRuntime/definitions/viewVersionMismatchError';
-import { DOCUMENT_RUNTIME_MESSAGES } from '../features/documentRuntime/definitions/documentRuntimeMessages';
-import {
-  registerMessageCatalogs,
-  unregisterMessageCatalogOwner,
-  useLocalizationStore,
-} from '@/app/localization';
 
 const read = vi.hoisted(() => vi.fn());
 vi.mock('../features/documentRuntime/orchestration/readPresentationView', () => ({ readPresentationView: read }));
@@ -21,7 +15,6 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 
 describe('document snapshot installation', () => {
   beforeEach(() => { setActivePinia(createPinia()); read.mockReset(); });
-  afterEach(() => { unregisterMessageCatalogOwner(DOCUMENT_RUNTIME_MESSAGES.owner); });
   it('installs navigation and model together, preserving the latest user selection during refresh', async () => {
     const next = deferred<ReturnType<typeof candidate>>();
     read.mockResolvedValueOnce(candidate()).mockReturnValueOnce(next.promise);
@@ -45,18 +38,20 @@ describe('document snapshot installation', () => {
     expect(store.renderModel?.version).toBe(1); expect(store.deckError).toBeNull();
     await runtime.refreshDeck('deck', 2); expect(store.renderModel?.version).toBe(2);
   });
-  it('explains a frontend and backend version mismatch in the interface language on open and on refresh', async () => {
-    registerMessageCatalogs(DOCUMENT_RUNTIME_MESSAGES);
-    useLocalizationStore().setCurrentLocale('en-US');
-    const explanation = 'The Slides preview and backend versions do not match.';
+  it('records why opening failed and keeps the original text for the error log, independent of the interface language', async () => {
     const runtime = useSlidesDocumentRuntime(); const store = useSlidesStore();
     read.mockRejectedValueOnce(new ViewVersionMismatchError(2, 1));
     await runtime.loadDeck('deck');
-    expect(store.deckError).toContain(explanation);
+    expect(store.deckError).toEqual({ reason: 'view_version_mismatch', detail: expect.stringContaining('expected 2, received 1') });
+    read.mockRejectedValueOnce(new Error('演示文稿不存在。'));
+    await runtime.loadDeck('deck');
+    expect(store.deckError).toEqual({ reason: 'unexpected', detail: 'Error: 演示文稿不存在。' });
+    // 刷新失败不改写已显示的文稿，类型化的原因原样交给调用方。
     read.mockResolvedValueOnce(candidate()).mockRejectedValueOnce(new ViewVersionMismatchError(2, 1));
     await runtime.loadDeck('deck');
-    await expect(runtime.refreshDeck('deck', 2)).rejects.toThrow(explanation);
+    await expect(runtime.refreshDeck('deck', 2)).rejects.toBeInstanceOf(ViewVersionMismatchError);
     expect(store.renderModel?.version).toBe(1);
+    expect(store.deckError).toBeNull();
   });
   it('coalesces version events with command refreshes after a complete revision is installed', async () => {
     const next = deferred<ReturnType<typeof candidate>>();

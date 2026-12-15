@@ -13,7 +13,6 @@ import {
   findSourceElementsForSelection,
   selectSourceTargets,
 } from './renderNodeSourceSelection';
-import { resolveSourceSelectionAvailability } from './sourceSelectionAvailability';
 import {
   resolveSourceElementClickSelection,
   resolveSourceMarqueeSelection,
@@ -165,80 +164,6 @@ describe('sourceSelection render-node functions', () => {
     );
 
     expect(hit?.summary).toBe('text="Quarterly growth"');
-  });
-});
-
-describe('sourceSelection availability', () => {
-  it('reports why source selection mode cannot be enabled', () => {
-    const slide = {
-      slideId: 's1',
-      index: 0,
-      layoutKey: 'freeform',
-      background: {},
-      elements: [
-        shape('a', box({ x: 0, y: 0, w: 1, h: 1 }), 0),
-      ],
-    };
-
-    const availability = resolveSourceSelectionAvailability({
-      renderModel: {
-        presentationId: 'deck-1',
-        title: 'Deck',
-        version: 1,
-        sourceKind: 'generated',
-        slideSize: { width: 10, height: 5.625, unit: 'in' },
-        slides: [slide],
-        capabilities: {
-          hasSemanticRender: true,
-          hasReferencePreview: false,
-          hasHitTest: true,
-          hasSelection: true,
-          canEditSourceSelection: true,
-        },
-      },
-      currentSlideRender: slide,
-      currentSlideKonvaCompatible: true,
-    });
-
-    expect(availability.canEnableMode).toBe(false);
-    expect(availability.reason).toBe('no-source-backed-elements');
-    expect(availability.selectableElementCount).toBe(0);
-  });
-
-  it('allows source selection mode when the current Konva slide has source-backed elements', () => {
-    const slide = {
-      slideId: 's1',
-      index: 0,
-      layoutKey: 'freeform',
-      background: {},
-      elements: [
-        shape('a', box({ x: 0, y: 0, w: 1, h: 1 }), 0, SPAN_1),
-      ],
-    };
-
-    const availability = resolveSourceSelectionAvailability({
-      renderModel: {
-        presentationId: 'deck-1',
-        title: 'Deck',
-        version: 1,
-        sourceKind: 'generated',
-        slideSize: { width: 10, height: 5.625, unit: 'in' },
-        slides: [slide],
-        capabilities: {
-          hasSemanticRender: true,
-          hasReferencePreview: false,
-          hasHitTest: true,
-          hasSelection: true,
-          canEditSourceSelection: true,
-        },
-      },
-      currentSlideRender: slide,
-      currentSlideKonvaCompatible: true,
-    });
-
-    expect(availability.canEnableMode).toBe(true);
-    expect(availability.reason).toBeNull();
-    expect(availability.selectableElementCount).toBe(1);
   });
 });
 

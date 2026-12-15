@@ -12,7 +12,7 @@
       v-if="latexStore.isPanelVisible"
       class="latex-input-panel"
       :style="panelStyle"
-      @keydown.esc.prevent="handleCancel"
+      @keydown.esc="handleEscapeKey"
     >
       <div class="latex-panel-main-content">
         <textarea
@@ -47,6 +47,7 @@ import { NodeFinder } from '../../../extensions/position/NodeFinder';
 import SymbolPalette from './SymbolPalette.vue';
 import LatexBlockPreview from './LatexBlockPreview.vue';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
+import { useIsBlockActionMenuOpen } from '../../../features/blockActionMenu/readModel';
 import { applyTextareaAutoResize, BaseButton, DropdownTransition, useAnchoredPosition, useFrameBatch } from '@linnya/renderer-ui';
 
 // --- Store and Editor ---
@@ -106,7 +107,16 @@ const handleInsertSymbol = (symbolData) => {
   });
 };
 
+const handleEscapeKey = (event) => {
+  // 拼音选字时按 Esc 是取消候选，不是放弃公式。
+  if (event.isComposing) return;
+  event.preventDefault();
+  handleCancel();
+};
+
 const handleEnterKey = (event) => {
+  // 组字中的回车是上屏，这时提交会丢掉正在输入的文字。
+  if (event.isComposing) return;
   if (!event.shiftKey) {
     // 只按了 Enter：阻止默认换行并提交
     event.preventDefault(); 
@@ -182,6 +192,12 @@ const handleClickOutside = (event) => {
     handleSubmit();
   }
 };
+
+// 面板层级高于块菜单。右键手柄打开菜单时没有外部点击事件，这里按与点击面板外部相同的结果收尾：提交并关闭。
+const blockActionMenuOpen = useIsBlockActionMenuOpen();
+watch(blockActionMenuOpen, (open) => {
+  if (open && latexStore.isPanelVisible) void handleSubmit();
+});
 
 // --- Utilities ---
 const autoResizeTextarea = () => {
