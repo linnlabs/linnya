@@ -1,6 +1,7 @@
 import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import {
   acceptsColumnFormat,
+  duplicateColumnInUseCode,
   duplicateColumnInUseMessage,
 } from '../../../shared/features/columnManagement/messages';
 import { isDeepStrictEqual } from 'node:util';
@@ -242,7 +243,7 @@ function mutate(
           );
         }))
     )
-      throw new ColumnFailure('undo_conflict', duplicateColumnInUseMessage);
+      throw new ColumnFailure(duplicateColumnInUseCode, duplicateColumnInUseMessage);
     return {
       layout: next,
       result: {

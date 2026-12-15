@@ -1,4 +1,4 @@
-import { duplicateColumnInUseMessage } from '../../../../shared/features/columnManagement/messages';
+import { duplicateColumnInUseCode } from '../../../../shared/features/columnManagement/messages';
 import {
   COLUMN_STRUCTURE_MESSAGES_EN,
   COLUMN_STRUCTURE_MESSAGES_ZH,
@@ -473,10 +473,16 @@ export function resolveGridText(
   return interpolateGridMessage(message, params);
 }
 
-export function formatColumnUndoConflict(translate: GridTranslateFn, reason: string): string {
+type ColumnUndoConflict = 'undo_conflict' | typeof duplicateColumnInUseCode;
+
+export function isColumnUndoConflict(code: string): code is ColumnUndoConflict {
+  return code === 'undo_conflict' || code === duplicateColumnInUseCode;
+}
+
+export function formatColumnUndoConflict(translate: GridTranslateFn, code: ColumnUndoConflict): string {
   return formatGridMessage(
     translate,
-    reason === duplicateColumnInUseMessage
+    code === duplicateColumnInUseCode
       ? 'base.grid.column.duplicateInUse'
       : 'base.grid.column.undoConflictFallback'
   );

@@ -101,8 +101,8 @@ function createHeaderMenuHarness(opts?: { readonly undoConflict?: boolean }) {
         if (opts?.undoConflict) {
           return {
             ok: false,
-            code: 'undo_conflict',
-            message: duplicateColumnInUseMessage,
+            code: 'duplicate_column_in_use',
+            message: 'Another view uses this copy.',
           };
         }
         layoutRevision += 1;
@@ -431,7 +431,7 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     expect(harness.columnsRef.value.find(c => c.id === 'c_note')?.label).toBe('补充备注');
   });
 
-  it('surfaces a clear error notice when undoing a duplicated column hits undo_conflict', async () => {
+  it('surfaces a clear error notice when undoing a duplicated column hits duplicate_column_in_use', async () => {
     cleanups.push(stubGeometry());
     const harness = createHeaderMenuHarness({ undoConflict: true });
     const host = document.createElement('div');

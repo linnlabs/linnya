@@ -129,8 +129,8 @@ function createHarness(options?: {
         if (options?.undoConflictOnSecondUndo && mutation.changeId === 'chg_conflict') {
           return {
             ok: false as const,
-            code: 'undo_conflict',
-            message: duplicateColumnInUseMessage,
+            code: 'duplicate_column_in_use',
+            message: 'Another view uses this copy.',
           };
         }
         const snap = columnSnapshots.get(mutation.changeId);
@@ -434,7 +434,7 @@ describe('BaseGrid toolbar in-place batch bar and unified undo stack', () => {
     expect(host.querySelector('[data-delete-undo-notice]')).toBeNull();
   });
 
-  it('routes column mutations through toolbar undo stack, skips delete confirmation, and handles undo_conflict without deadlocking', async () => {
+  it('routes column mutations through toolbar undo stack, skips delete confirmation, and handles duplicate_column_in_use without deadlocking', async () => {
     cleanups.push(stubGeometry());
     const harness = createHarness({ undoConflictOnSecondUndo: true });
     const host = document.createElement('div');
@@ -509,14 +509,14 @@ describe('BaseGrid toolbar in-place batch bar and unified undo stack', () => {
     expect(harness.columnsRef.value.find(c => c.id === 'c_note')?.label).toBe('详细备注');
     expect(host.querySelector('[data-delete-undo-notice]')).toBeNull();
 
-    // 3. 复制列（随后撤销会命中 undo_conflict）
+    // 3. 复制列（随后撤销会命中 duplicate_column_in_use）
     await openMenu('c_note');
     document.querySelector<HTMLElement>('.base-grid__menu-opt--action-duplicate')!.click();
     await flushUi();
     expect(harness.columnsRef.value).toHaveLength(4);
     expect(host.querySelector('[data-delete-undo-notice]')).toBeNull();
 
-    // 4. 点击工具条撤销按钮：命中 undo_conflict，明确报错误浮层，且不卡死撤销栈
+    // 4. 点击工具条撤销按钮：命中 duplicate_column_in_use，明确报错误浮层，且不卡死撤销栈
     const toolbarUndoBtn = host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="undo"]')!;
     expect(toolbarUndoBtn.disabled).toBe(false);
     toolbarUndoBtn.click();

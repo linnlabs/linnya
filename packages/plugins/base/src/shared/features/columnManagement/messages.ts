@@ -34,7 +34,8 @@ import type {
   BaseColumnChangeResult,
 } from '../../definitions/columnOperations';
 
-// 同一错误码也用于改名和改类型。CLI 保留可读原因，界面只为副本被引用的情况提示移除引用。
+// 界面用错误码选择本地化提示，CLI 直接展示说明。
+export const duplicateColumnInUseCode = 'duplicate_column_in_use';
 export const duplicateColumnInUseMessage = '其他设置仍在使用副本列，请先移除对此列的引用。';
 
 const id = z.string().min(1),
