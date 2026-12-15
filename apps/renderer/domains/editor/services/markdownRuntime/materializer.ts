@@ -8,6 +8,7 @@ import {
   admitMarkdownImageEvent,
   hydrateMarkdownImage,
   readMarkdownImageReference,
+  type MarkdownAnnotation,
   type MarkdownImageAttrs,
 } from '@app/schemas'
 
@@ -214,7 +215,37 @@ export function blockEventsToDocJson(
   }
 
   const rootBlocks: unknown[] = []
+  const pendingLeadingAnnotations: MarkdownAnnotation[] = []
   let chartOrdinal = 0
+
+  const buildEmptyBaseRootJson = (): Record<string, unknown> => {
+    const baseBlockType = schema.nodes.baseBlock
+    if (!baseBlockType) {
+      throw new Error('[MarkdownImport] 当前 Schema 不支持空 BaseBlock 批注锚点')
+    }
+    const root = buildRootBlock(
+      baseBlockType.create({ id: generateBlockId(), blockType: 'base' }),
+      schema
+    )
+    if (!root) {
+      throw new Error('[MarkdownImport] 无法创建空 BaseBlock 批注锚点')
+    }
+    return root.toJSON() as Record<string, unknown>
+  }
+
+  // 文首 HTML 注释在首个正式块就位时按原顺序挂到该块，与后端导入规则保持一致。
+  const appendRootBlock = (rootJson: unknown): void => {
+    if (rootBlocks.length === 0 && pendingLeadingAnnotations.length > 0 && isPlainObject(rootJson)) {
+      const targetAttrs = isPlainObject(rootJson.attrs) ? rootJson.attrs : {}
+      const existing = MarkdownAnnotationsSchema.parse(targetAttrs.annotations ?? [])
+      rootJson.attrs = {
+        ...targetAttrs,
+        annotations: [...pendingLeadingAnnotations, ...existing],
+      }
+      pendingLeadingAnnotations.length = 0
+    }
+    rootBlocks.push(rootJson)
+  }
 
   for (const [eventIndex, event] of blockEvents.entries()) {
     const typeName = normalizeBlockTypeName(event.block_type)
@@ -226,7 +257,7 @@ export function blockEventsToDocJson(
       if (!imageType) throw new Error('[MarkdownImport] 当前 Schema 不支持图片')
       const root = buildRootBlock(imageType.create(options.copyImages ? { ...attrs, id: generateBlockId() } : attrs), schema)
       if (!root) throw new Error('[MarkdownImport] 无法创建图片根块')
-      rootBlocks.push(root.toJSON())
+      appendRootBlock(root.toJSON())
       continue
     }
     const rawFallback =
@@ -234,40 +265,28 @@ export function blockEventsToDocJson(
 
     if (typeName === 'HtmlComment') {
       if (rawFallback && isMarkdownEmptyBlockAnnotationAnchorComment(rawFallback)) {
-        const baseBlockType = schema.nodes.baseBlock
-        if (!baseBlockType) {
-          throw new Error('[MarkdownImport] 当前 Schema 不支持空 BaseBlock 批注锚点')
-        }
-        const root = buildRootBlock(
-          baseBlockType.create({ id: generateBlockId(), blockType: 'base' }),
-          schema
-        )
-        if (!root) {
-          throw new Error('[MarkdownImport] 无法创建空 BaseBlock 批注锚点')
-        }
-        rootBlocks.push(root.toJSON())
+        appendRootBlock(buildEmptyBaseRootJson())
         continue
-      }
-      const target = rootBlocks[rootBlocks.length - 1]
-      if (!isPlainObject(target)) {
-        throw new Error('[MarkdownImport] Annotation comment 前没有可绑定的目标块')
       }
       if (!rawFallback) {
         throw new Error('[MarkdownImport] HtmlComment 缺少原始内容')
+      }
+      const annotation = admitMarkdownAnnotationComment(rawFallback, {
+        id: generateannotationId(),
+        author: 'User',
+        timestamp: new Date().toISOString(),
+        meta: { source: 'manual' },
+      })
+      const target = rootBlocks[rootBlocks.length - 1]
+      if (!isPlainObject(target)) {
+        pendingLeadingAnnotations.push(annotation)
+        continue
       }
       const targetAttrs = isPlainObject(target.attrs) ? target.attrs : {}
       const previousAnnotations = MarkdownAnnotationsSchema.parse(targetAttrs.annotations ?? [])
       target.attrs = {
         ...targetAttrs,
-        annotations: [
-          ...previousAnnotations,
-          admitMarkdownAnnotationComment(rawFallback, {
-            id: generateannotationId(),
-            author: 'User',
-            timestamp: new Date().toISOString(),
-            meta: { source: 'manual' },
-          }),
-        ],
+        annotations: [...previousAnnotations, annotation],
       }
       continue
     }
@@ -285,7 +304,7 @@ export function blockEventsToDocJson(
           )
           const root = buildRootBlock(tableNode, schema)
           if (root) {
-            rootBlocks.push(root.toJSON())
+            appendRootBlock(root.toJSON())
             continue
           }
         }
@@ -306,7 +325,7 @@ export function blockEventsToDocJson(
       if (!root) {
         throw new Error('[MarkdownImport] 当前 Schema 不支持 rootBlock，无法物化独立公式')
       }
-      rootBlocks.push(root.toJSON())
+      appendRootBlock(root.toJSON())
       continue
     }
 
@@ -322,7 +341,7 @@ export function blockEventsToDocJson(
         schema
       )
       if (!root) throw new Error('[MarkdownImport] 无法创建水平分割线根块')
-      rootBlocks.push(root.toJSON())
+      appendRootBlock(root.toJSON())
       continue
     }
 
@@ -340,7 +359,7 @@ export function blockEventsToDocJson(
           schema
         )
         if (!root) throw new Error('[MarkdownImport] 无法创建图表根块')
-        rootBlocks.push(root.toJSON())
+        appendRootBlock(root.toJSON())
         continue
       } catch (error) {
         if (!options.invalidChartAsCode || !isMarkdownChartSpecInvalidError(error)) throw error
@@ -361,7 +380,7 @@ export function blockEventsToDocJson(
         )
         const root = buildRootBlock(codeNode, schema)
         if (root) {
-          rootBlocks.push(root.toJSON())
+          appendRootBlock(root.toJSON())
           continue
         }
       }
@@ -382,7 +401,7 @@ export function blockEventsToDocJson(
         )
         const root = buildRootBlock(node, schema)
         if (root) {
-          rootBlocks.push(root.toJSON())
+          appendRootBlock(root.toJSON())
           continue
         }
       }
@@ -397,7 +416,7 @@ export function blockEventsToDocJson(
         )
         const root = buildRootBlock(node, schema)
         if (root) {
-          rootBlocks.push(root.toJSON())
+          appendRootBlock(root.toJSON())
           continue
         }
       }
@@ -430,7 +449,7 @@ export function blockEventsToDocJson(
         )
         const root = buildRootBlock(node, schema)
         if (root) {
-          rootBlocks.push(root.toJSON())
+          appendRootBlock(root.toJSON())
           continue
         }
       }
@@ -444,9 +463,13 @@ export function blockEventsToDocJson(
       )
       const root = buildRootBlock(node, schema)
       if (root) {
-        rootBlocks.push(root.toJSON())
+        appendRootBlock(root.toJSON())
       }
     }
+  }
+
+  if (rootBlocks.length === 0 && pendingLeadingAnnotations.length > 0) {
+    appendRootBlock(buildEmptyBaseRootJson())
   }
 
   return rootBlocks.length > 0 ? { type: 'doc', content: rootBlocks } : null

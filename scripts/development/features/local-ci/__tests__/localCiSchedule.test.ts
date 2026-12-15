@@ -14,9 +14,13 @@ import {
 import { buildLocalCiPlan, isLocalCiWorkflow, type ParsedWorkflow } from '../functions/buildLocalCiPlan';
 import {
   buildLocalCiPreflightPlan,
+  buildLocalCiPreflightPlanFromWorkflows,
+  LOCAL_CI_PREFLIGHT_CANVAS_GUARD_STEP,
   LOCAL_CI_PREFLIGHT_JOBS,
   LOCAL_CI_PREFLIGHT_LOAD_SENSITIVE_SKIP,
+  touchesCanvasPlugin,
 } from '../functions/buildLocalCiPreflightPlan';
+import { localCiLaneInputKey } from '../functions/localCiLaneReuse';
 import {
   pickLocalCiStarts,
   resolveLocalCiParallelism,
@@ -145,6 +149,77 @@ describe('仓库工作流的调度声明', () => {
     expect(merged[0]!.command).toContain(`--changed ${base}`);
     // 插件自己的测试脚本不改写。
     expect(executed.filter(step => step.command?.includes('--changed')).every(step => step.name === 'Run tests without external credentials')).toBe(true);
+  });
+
+  it('预检在改动涉及画布插件时加跑 guard:canvas 且不拉入整条画布回归，未改到时不加跑', () => {
+    const base = '0123456789abcdef0123456789abcdef01234567';
+
+    // 未改到画布插件（含前缀相近路径和包外 Host 测试）时不加入 guard:canvas。
+    const nonCanvasFiles = [
+      'apps/renderer/app/index.ts',
+      'packages/plugins/slides/src/index.ts',
+      'packages/plugins/canvas-extra/src/index.ts',
+      'packages/plugins/__tests__/canvas/canvasHost.test.ts',
+    ];
+    expect(touchesCanvasPlugin(nonCanvasFiles)).toBe(false);
+    const withoutCanvas = buildLocalCiPreflightPlanFromWorkflows(workflows, { base, changedFiles: nonCanvasFiles });
+    expect(new Set(withoutCanvas.steps.filter(step => step.command && !step.localSkip).map(step => step.job))).toEqual(
+      new Set(['architecture', 'packages', 'test-shards']),
+    );
+    expect(withoutCanvas.steps.some(step => step.name === LOCAL_CI_PREFLIGHT_CANVAS_GUARD_STEP)).toBe(false);
+
+    // 改动落在 packages/plugins/canvas/ 下时，只追加 Install dependencies（与 ci.yml 去重）与 guard:canvas。
+    expect(touchesCanvasPlugin(['packages\\plugins\\canvas\\src\\renderer\\page\\CanvasView.vue'])).toBe(true);
+    const withCanvas = buildLocalCiPreflightPlanFromWorkflows(workflows, {
+      base,
+      changedFiles: ['apps/renderer/app/index.ts', 'packages/plugins/canvas/src/renderer/page/CanvasView.vue'],
+    });
+    const canvasSteps = withCanvas.steps.filter(step => step.workflow === 'canvas-regression.yml');
+    expect(canvasSteps.map(step => step.name)).toEqual(['Install dependencies', LOCAL_CI_PREFLIGHT_CANVAS_GUARD_STEP]);
+    expect(canvasSteps[1]!.command).toBe('pnpm exec tsx packages/plugins/canvas/scripts/guard.ts');
+    expect(withCanvas.skippedJobs).toEqual([]);
+
+    // 装依赖步骤与 ci.yml 同指纹，运行期自动去重；guard:canvas 为已声明的 static 步骤。
+    const archInstall = withCanvas.steps.find(step => step.job === 'architecture' && step.name === 'Install dependencies')!;
+    expect(localCiStepFingerprint(canvasSteps[0]!)).toBe(localCiStepFingerprint(archInstall));
+    const canvasLane = buildLocalCiLanes(withCanvas, { testWorkers: 12 }).find(lane => lane.label.includes('Canvas Regression'))!;
+    expect(canvasLane.units.map(unit => [withCanvas.steps[unit.steps[0]!]!.name, unit.kind, unit.declared])).toEqual([
+      ['Install dependencies', 'build', true],
+      [LOCAL_CI_PREFLIGHT_CANVAS_GUARD_STEP, 'static', true],
+    ]);
+
+    // 精简后的画布预检线输入键必须与完整画布回归线不同，不能冒充全量通过记录被复用。
+    const fullCanvasPlan = buildLocalCiPlan(workflows, { workflows: ['canvas-regression.yml'], jobs: ['deterministic'] });
+    const fullCanvasLane = buildLocalCiLanes(fullCanvasPlan, { testWorkers: 12 })[0]!;
+    const toolchain = { node: 'v24.0.0', platform: 'darwin', release: '25.0.0', arch: 'arm64' };
+    expect(localCiLaneInputKey(withCanvas, canvasLane, { tree: 'tree-1', toolchain })).not.toBe(
+      localCiLaneInputKey(fullCanvasPlan, fullCanvasLane, { tree: 'tree-1', toolchain }),
+    );
+
+    // 显式传 --workflow / --job 时尊重调用方筛选，不强行追加画布回归步骤。
+    const explicitCiOnly = buildLocalCiPreflightPlanFromWorkflows(workflows, {
+      base,
+      changedFiles: ['packages/plugins/canvas/src/renderer/page/CanvasView.vue'],
+      filter: { workflows: ['ci'] },
+    });
+    expect(explicitCiOnly.steps.some(step => step.workflow === 'canvas-regression.yml')).toBe(false);
+    const explicitArchOnly = buildLocalCiPreflightPlanFromWorkflows(workflows, {
+      base,
+      changedFiles: ['packages/plugins/canvas/src/renderer/page/CanvasView.vue'],
+      filter: { jobs: ['architecture'] },
+    });
+    expect(new Set(explicitArchOnly.steps.filter(step => step.command && !step.localSkip).map(step => step.job))).toEqual(
+      new Set(['architecture']),
+    );
+
+    // 工作流里找不到目标步骤时明确报错，避免静默漏跑。
+    const withoutCanvasWorkflow = workflows.filter(item => item.file !== 'canvas-regression.yml');
+    expect(() =>
+      buildLocalCiPreflightPlanFromWorkflows(withoutCanvasWorkflow, {
+        base,
+        changedFiles: ['packages/plugins/canvas/src/renderer/page/CanvasView.vue'],
+      }),
+    ).toThrow(LOCAL_CI_PREFLIGHT_CANVAS_GUARD_STEP);
   });
 
   it('常规与真实 CLI 两组各合并全部分片，真实进程独占且仅用一个 worker', () => {

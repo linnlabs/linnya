@@ -8,6 +8,10 @@ import {
 import { InlineDocumentReferenceAttrsSchema, type JsonValue } from '@app/schemas';
 import { assertMarkdownDocument } from './assertMarkdownDocument';
 import { renderMarkdownMathematics } from './renderMarkdownMathematics';
+import {
+  guardReadonlyTaskCheckbox,
+  READONLY_TASK_CHECKBOX_ATTRIBUTES,
+} from './readonlyTaskCheckbox';
 
 const TABLE_CELL_MIN_WIDTH = 25;
 
@@ -179,7 +183,18 @@ const readonlyNodes: Record<string, NodeSpec> = {
       return [
         'li',
         { 'data-checked': checked, 'data-type': 'taskItem' },
-        ['label', ['input', { type: 'checkbox', checked: checked ? 'checked' : null }], ['span']],
+        [
+          'label',
+          [
+            'input',
+            {
+              type: 'checkbox',
+              checked: checked ? 'checked' : null,
+              ...READONLY_TASK_CHECKBOX_ATTRIBUTES,
+            },
+          ],
+          ['span'],
+        ],
         ['div', 0],
       ];
     },
@@ -324,6 +339,11 @@ export function createMarkdownDocumentFragment(
   }
   const fragment = document.createDocumentFragment();
   readonlyDomSerializer.serializeFragment(node.content, { document }, fragment);
+  for (const checkbox of fragment.querySelectorAll<HTMLInputElement>(
+    "ul[data-type='taskList'] input[type='checkbox'][aria-readonly='true']"
+  )) {
+    guardReadonlyTaskCheckbox(checkbox, () => true);
+  }
   renderMarkdownMathematics(fragment);
   return fragment;
 }

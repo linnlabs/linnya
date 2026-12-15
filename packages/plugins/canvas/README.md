@@ -161,4 +161,4 @@ Agent几何动效只消费正式增量中每张卡最后一次来源；用户提
 
 同文档多表面分别保留历史/引用定位注册。Host动作没有view参数时选择最近注册且仍存活的表面，关闭后恢复前一个。正文摘要预算维持UTF-16长度上限，按完整grapheme截断；完整正文不变。
 
-开发构建的 backend、计算 worker 和 render preload 由 `tsup.plugin.config.ts` 一起生成；单独执行 `build:backend` 也会恢复 preload。渲染 Worker 页面仍由独立 Vite 配置生成，`package.json` 的 `linnya.development.requiredOutputs` 声明探针启动前必须齐全的制品。
+开发构建的 backend、计算 worker 和 render preload 由 `tsup.plugin.config.ts` 一起生成；单独执行 `build:backend` 也会恢复 preload。插件 renderer 与渲染 Worker 页面由各自独立 Vite 配置生成，并与 backend、CLI 一起声明在 `package.json` 的 `linnya.development.requiredOutputs` 中，供探针启动前校验齐全与新鲜度。

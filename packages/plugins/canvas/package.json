@@ -31,6 +31,8 @@
         "dist/backend/canvas-computation-worker.cjs",
         "dist/backend/render-worker-preload.cjs",
         "dist/cli/canvas-cli.cjs",
+        "dist/renderer/index.js",
+        "dist/renderer/renderer-stylesheets.json",
         "dist/render-worker/worker.html"
       ]
     }

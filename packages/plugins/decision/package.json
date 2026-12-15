@@ -8,7 +8,10 @@
   "linnya": {
     "development": {
       "backendLoading": "disk",
-      "backendWatchConfig": "tsup.plugin.config.ts"
+      "backendWatchConfig": "tsup.plugin.config.ts",
+      "requiredOutputs": [
+        "dist/backend/index.cjs"
+      ]
     }
   },
   "exports": {

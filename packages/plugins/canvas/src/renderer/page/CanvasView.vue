@@ -436,7 +436,7 @@ const selectionSummary = computed(() =>
   canvasSelectionSummary(surface.value?.selectedCards.value ?? [])
 );
 // 适应视图、定位与显露要躲开浮在舞台上的命令条与底栏；两者高度随按钮换行、状态提示与审阅条变化，用时现量。
-// 命令条在画布打开后才渲染，量不到就是还没有、不占地方。
+// 首次打开时先等命令条与底栏挂入 DOM 再通过 chromeReady 放行首帧定位，确保一次量到真实遮挡高度。
 function readChromeInsets(stageElement: HTMLElement) {
   const box = (selector: string) =>
     surfaceRoot.value?.querySelector(selector)?.getBoundingClientRect() ?? null;
@@ -591,6 +591,7 @@ const keydown = (event: KeyboardEvent) => {
   else if (pageShortcut === 'converse') void addToConversation();
   else shortcutsVisible.value = true;
 };
+let finishChromeReady: (() => void) | null = null;
 onMounted(async () => {
   const session = getActiveFileSession(),
     host = stage.value,
@@ -600,6 +601,12 @@ onMounted(async () => {
     failure.value = t('canvas.error.noDocumentToOpen');
     return;
   }
+  const chromeReady = new Promise<void>(resolve => {
+    finishChromeReady = () => {
+      finishChromeReady = null;
+      resolve();
+    };
+  });
   try {
     page = openCanvasPage(
       session.documentId,
@@ -610,6 +617,7 @@ onMounted(async () => {
         staging: rasterHost,
         descriptionId,
         readChromeInsets: () => readChromeInsets(host),
+        chromeReady,
       },
       {
         run,
@@ -623,10 +631,19 @@ onMounted(async () => {
     const opened = await page.ready;
     if (!opened) return;
     parts.value = opened;
-    await opened.review.refresh();
+    try {
+      await opened.review.refresh();
+    } finally {
+      await nextTick();
+      finishChromeReady?.();
+    }
   } catch (error) {
+    finishChromeReady?.();
     report(error);
   }
 });
-onBeforeUnmount(() => page?.dispose());
+onBeforeUnmount(() => {
+  finishChromeReady?.();
+  page?.dispose();
+});
 </script>

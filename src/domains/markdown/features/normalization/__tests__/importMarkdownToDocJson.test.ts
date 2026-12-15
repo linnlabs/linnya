@@ -41,13 +41,38 @@ describe('importMarkdownToDocJson', () => {
     ]);
   });
 
-  it('rejects an annotation comment without a target block', async () => {
-    const fakeParser = async (): Promise<WasmBlockEventLike[]> => [
-      { block_type: 'HtmlComment', raw_content_fallback: '<!-- orphan -->' }
-    ];
+  it('binds leading HTML comments to the first formal block in order', async () => {
+    const result = await importMarkdownToDocJson(
+      '<!-- generated header -->\n<!-- second note -->\n\n# 标题\n\n<!-- after title -->'
+    );
 
-    await expect(importMarkdownToDocJson('ignored', fakeParser))
-      .rejects.toThrow('前没有可绑定的目标块');
+    expect(result.docJson?.content).toHaveLength(1);
+    expect(result.docJson?.content[0]?.content?.[0]?.type).toBe('headingBlock');
+    const annotations = result.docJson?.content[0]?.attrs?.annotations as Array<{ content: string }>;
+    expect(annotations.map(item => item.content)).toEqual([
+      'generated header',
+      'second note',
+      'after title',
+    ]);
+  });
+
+  it('imports a comment-only document as an empty baseBlock carrying the annotations', async () => {
+    const result = await importMarkdownToDocJson('<!-- only comment -->\n<!-- second comment -->');
+
+    expect(result.docJson?.content).toHaveLength(1);
+    expect(result.docJson?.content[0]?.content?.[0]?.type).toBe('baseBlock');
+    expect(result.docJson?.content[0]?.content?.[0]?.content ?? []).toEqual([]);
+    const annotations = result.docJson?.content[0]?.attrs?.annotations as Array<{ content: string }>;
+    expect(annotations.map(item => item.content)).toEqual(['only comment', 'second comment']);
+  });
+
+  it('keeps rejecting malformed or unsupported linnya-annotation comments at document start', async () => {
+    await expect(
+      importMarkdownToDocJson('<!-- linnya-annotation:v1\n{invalid json}\n-->\n\n正文')
+    ).rejects.toThrow('canonical JSON 无效');
+    await expect(
+      importMarkdownToDocJson('<!-- linnya-annotation:v2\n{}\n-->')
+    ).rejects.toThrow('不支持的 profile');
   });
 
   it('round-trips an annotation bound to an empty root block', async () => {

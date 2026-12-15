@@ -2,7 +2,7 @@ import { createTimer } from '@linnya/renderer-ui';
 import { nextTick, watch } from 'vue';
 import type { CanvasCard, CanvasElement } from '@plugin/canvas/shared';
 import type { CanvasKernel, CanvasAppearance } from '../kernel';
-import type { CanvasDocumentSession } from '../features/canvasDocument';
+import type { CanvasDocumentProjection, CanvasDocumentSession } from '../features/canvasDocument';
 import type { useCanvasPreferencesStore } from '../features/materialSetting';
 import type { CanvasSurfacePorts, CanvasViewportSize } from '../definitions/canvasSurface';
 import { canvasProjectionMotion } from '../functions/canvasProjectionMotion';
@@ -10,6 +10,60 @@ import { installCanvasResolutionObserver } from './installCanvasResolutionObserv
 
 /** 尺寸停止变化这么久后，让 kernel 把绘图缓冲收回到精确尺寸。 */
 const RESIZE_SETTLE_MS = 200;
+
+function installCanvasSnapshotProjection(options: {
+  readonly session: Pick<CanvasDocumentSession, 'state'>;
+  readonly kernel: Pick<CanvasKernel, 'setElements'>;
+  readonly raster: { refresh(): void };
+  readonly ports: Pick<CanvasSurfacePorts, 'refreshReferences'>;
+  readonly report: (failure: unknown) => void;
+  readonly beforeFirstElements?: (elements: readonly CanvasElement[]) => void;
+  readonly waitForFirstElements?: Promise<void>;
+}) {
+  let installed = false,
+    disposed = false,
+    waitingForFirst = Boolean(options.waitForFirstElements),
+    pending: CanvasDocumentProjection | null = null;
+  const project = (projection: CanvasDocumentProjection) => {
+    const snapshot = projection.snapshot;
+    if (!installed) {
+      installed = true;
+      options.beforeFirstElements?.(snapshot.elements);
+    }
+    options.kernel.setElements(snapshot.elements, canvasProjectionMotion(projection));
+    options.raster.refresh();
+    const cards = snapshot.elements.filter(
+      (element): element is CanvasCard => element.type !== 'edge'
+    );
+    void options.ports.refreshReferences?.(cards).catch(options.report);
+  };
+  if (options.waitForFirstElements) {
+    void options.waitForFirstElements.then(() => {
+      waitingForFirst = false;
+      if (disposed || !pending) return;
+      const next = pending;
+      pending = null;
+      project(next);
+    });
+  }
+  const stop = watch(
+    options.session.state.projection,
+    projection => {
+      if (!projection) return;
+      if (!installed && waitingForFirst) {
+        pending = projection;
+        return;
+      }
+      project(projection);
+    },
+    { flush: 'sync' }
+  );
+  return () => {
+    disposed = true;
+    pending = null;
+    stop();
+  };
+}
 
 /** 已提交场景、当前身份、主题与窗口尺寸共同投影到kernel；不承担用户提交。 */
 export function installCanvasDisplayProjection(options: {
@@ -26,11 +80,11 @@ export function installCanvasDisplayProjection(options: {
   readonly report: (failure: unknown) => void;
   readonly refreshEditorInk?: () => void;
   readonly beforeFirstElements?: (elements: readonly CanvasElement[]) => void;
+  readonly waitForFirstElements?: Promise<void>;
   readonly viewportChanged: (size: CanvasViewportSize) => void;
 }) {
   let scheduled = false,
-    disposed = false,
-    installed = false;
+    disposed = false;
   const stopContent = options.ports.subscribeContent?.(failure => {
     if (failure) {
       options.report(failure);
@@ -53,24 +107,7 @@ export function installCanvasDisplayProjection(options: {
       options.raster.refresh();
     });
   });
-  const stopSnapshot = watch(
-    options.session.state.projection,
-    projection => {
-      if (!projection) return;
-      const snapshot = projection.snapshot;
-      if (!installed) {
-        installed = true;
-        options.beforeFirstElements?.(snapshot.elements);
-      }
-      options.kernel.setElements(snapshot.elements, canvasProjectionMotion(projection));
-      options.raster.refresh();
-      const cards = snapshot.elements.filter(
-        (element): element is CanvasCard => element.type !== 'edge'
-      );
-      void options.ports.refreshReferences?.(cards).catch(options.report);
-    },
-    { flush: 'sync' }
-  );
+  const stopSnapshot = installCanvasSnapshotProjection(options);
   const appearance = () => {
     options.kernel.setAppearance(options.readAppearance());
     options.refreshEditorInk?.();

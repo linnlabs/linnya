@@ -65,6 +65,29 @@ describe('markdownBlockPlanner', () => {
     }]);
   });
 
+  it('binds leading HTML comments to block 0 and keeps comment-only documents round-trippable', async () => {
+    const withBody = await planMarkdownBlocks('<!-- auto-generated -->\n\n# 标题');
+    expect(withBody.bodyBlocks).toEqual(['# 标题']);
+    expect(withBody.annotationComments).toEqual([
+      {
+        targetBlockIndex: 0,
+        parsed: { kind: 'plain', draft: { content: 'auto-generated' } },
+      },
+    ]);
+
+    const commentOnly = await planMarkdownBlocks('<!-- 仅有注释 -->');
+    expect(commentOnly.bodyBlocks).toEqual(['']);
+    expect(commentOnly.annotationComments).toEqual([
+      {
+        targetBlockIndex: 0,
+        parsed: { kind: 'plain', draft: { content: '仅有注释' } },
+      },
+    ]);
+    const second = await planMarkdownBlocks(commentOnly.blocks.join('\n\n'));
+    expect(second.bodyBlocks).toEqual(['']);
+    expect(second.annotationComments).toHaveLength(1);
+  });
+
   it('preserves the empty body slot used by an annotation anchor', async () => {
     const annotation = {
       id: 'annotation-empty',

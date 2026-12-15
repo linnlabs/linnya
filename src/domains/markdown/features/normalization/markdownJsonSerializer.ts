@@ -30,8 +30,11 @@ import {
 import { escapePipeTableCell } from '../../shared/functions/pipeTableRow';
 import {
   escapeMarkdownBlockStart,
+  formatListItemInlineMarkdown,
   protectMarkdownLeadingWhitespace,
   protectQuoteLeadingWhitespace,
+  selectMarkdownHardBreakToken,
+  type MarkdownInlineHardBreakNeighbor,
 } from '../../shared/functions/markdownBlockStart';
 
 type JsonRecord = Record<string, unknown>;
@@ -214,6 +217,7 @@ type InlineSerializeContext = {
    * - false：对普通文本做转义
    */
   inCodeBlock: boolean;
+  blockType?: string;
   projectInlineText?: MarkdownInlineTextProjector;
   projectInlineNode?: MarkdownInlineNodeProjector;
 };
@@ -286,7 +290,22 @@ function renderInlineSegments(segments: readonly InlineSegment[], depth = 0): st
   return result;
 }
 
-function projectInlineSegments(node: unknown, ctx: InlineSerializeContext): InlineSegment[] {
+function toHardBreakNeighbors(children: readonly unknown[]): MarkdownInlineHardBreakNeighbor[] {
+  return children.map(child => {
+    const childNode = asNode(child);
+    const childType = getType(childNode);
+    if (childType === 'hardBreak') return { kind: 'hardBreak' };
+    if (childType === 'text') return { kind: 'text', text: getText(childNode) ?? '' };
+    return { kind: 'atom' };
+  });
+}
+
+function projectInlineSegments(
+  node: unknown,
+  ctx: InlineSerializeContext,
+  siblings?: readonly MarkdownInlineHardBreakNeighbor[],
+  siblingIndex?: number,
+): InlineSegment[] {
   const n = asNode(node);
   if (!n) return [];
 
@@ -318,10 +337,13 @@ function projectInlineSegments(node: unknown, ctx: InlineSerializeContext): Inli
     return [segment(hasInlineCodeMark ? escapeInlineCodeText(t) : escapeText(t), marks)];
   }
 
-  // 硬换行
+  // 硬换行：在不安全的单行块、空白邻接或块首尾位置使用 <br>，保证单轮导出后再导入稳定。
   if (type === 'hardBreak') {
-    // 标准 Markdown：两个空格 + 换行
-    return [segment('  \n', getMarks(n))];
+    const token =
+      siblings && typeof siblingIndex === 'number'
+        ? selectMarkdownHardBreakToken(ctx.blockType ?? '', siblings, siblingIndex)
+        : '<br>';
+    return [segment(token, getMarks(n))];
   }
 
   // 行内 LaTeX：$...$
@@ -333,7 +355,12 @@ function projectInlineSegments(node: unknown, ctx: InlineSerializeContext): Inli
   }
 
   // 默认：递归渲染子内容
-  return getContent(n).flatMap(child => projectInlineSegments(child, ctx));
+  const children = getContent(n);
+  const childNeighbors = toHardBreakNeighbors(children);
+  const childCtx: InlineSerializeContext = type && !ctx.blockType ? { ...ctx, blockType: type } : ctx;
+  return children.flatMap((child, index) =>
+    projectInlineSegments(child, childCtx, childNeighbors, index)
+  );
 }
 
 function serializeInline(node: unknown, ctx: InlineSerializeContext): string {
@@ -466,7 +493,7 @@ function serializeBlockChild(
       ? `${Math.max(0, Math.floor(start))}${sourceMarker === ')' ? ')' : '.'} `
       : `${sourceMarker === '+' || sourceMarker === '*' ? sourceMarker : '-'} `;
     const indent = repeat('  ', Math.max(0, Math.floor(level)));
-    const inline = protectMarkdownLeadingWhitespace(
+    const inline = formatListItemInlineMarkdown(
       serializeInline(node, { inCodeBlock: false, projectInlineText, projectInlineNode })
     );
 

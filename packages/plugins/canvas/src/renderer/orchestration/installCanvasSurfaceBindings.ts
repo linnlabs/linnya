@@ -1,3 +1,7 @@
+import { watch, type Ref } from 'vue';
+import type { CanvasCamera, CanvasElement } from '@plugin/canvas/shared';
+import type { CanvasKernel } from '../kernel';
+import type { CanvasViewportInsets } from '../kernel/navigation';
 import { registerCanvasSaveParticipant } from '../features/canvasDocument';
 import { createCanvasViewMemory, resolveCanvasOpeningCamera } from '../features/viewMemory';
 import { createCanvasRestoreDraftParticipants } from './createCanvasRestoreDraftParticipants';
@@ -9,6 +13,55 @@ import { installCanvasSurfaceClipboard } from './installCanvasSurfaceClipboard';
 import { installCanvasSurfaceDoubleClick } from './installCanvasSurfaceDoubleClick';
 
 import type { CanvasSurfaceBindingsOptions } from './definitions/canvasSurfaceComposition';
+
+function createCanvasOpeningCameraBinder(input: {
+  readonly documentId: string;
+  readonly camera: Readonly<Ref<CanvasCamera>>;
+  readonly kernel: Pick<CanvasKernel, 'canvas' | 'setCamera' | 'readCamera'>;
+  readonly setCamera: (value: CanvasCamera) => void;
+  readonly readChromeInsets?: () => CanvasViewportInsets;
+  readonly chromeReady?: Promise<void>;
+}) {
+  const remembered = createCanvasViewMemory(input.documentId).read();
+  // 有保存视角的文档直接落位；首次打开且页面提供浮层就绪信号时，等命令条与底栏挂入 DOM 量到真实遮挡高度再定位。
+  const waitForChrome = !remembered ? input.chromeReady : undefined;
+  let userMovedCamera = false,
+    applyingOpeningCamera = false;
+  const stopCameraTrack = waitForChrome
+    ? watch(
+        input.camera,
+        () => {
+          if (!applyingOpeningCamera) userMovedCamera = true;
+        },
+        { flush: 'sync' }
+      )
+    : null;
+  return {
+    waitForChrome,
+    isApplyingOpeningCamera: () => applyingOpeningCamera,
+    beforeFirstElements(elements: readonly CanvasElement[]) {
+      stopCameraTrack?.();
+      if (userMovedCamera) return;
+      const opening = resolveCanvasOpeningCamera(
+        remembered,
+        elements,
+        { width: input.kernel.canvas.clientWidth, height: input.kernel.canvas.clientHeight },
+        input.readChromeInsets?.()
+      );
+      if (!opening) return;
+      applyingOpeningCamera = true;
+      try {
+        input.kernel.setCamera(opening);
+        input.setCamera(input.kernel.readCamera());
+      } finally {
+        applyingOpeningCamera = false;
+      }
+    },
+    dispose() {
+      stopCameraTrack?.();
+    },
+  };
+}
 
 /** 安装 DOM、显示投影及 Host 订阅；返回各自清理句柄，保留关闭顺序。 */
 export function installCanvasSurfaceBindings({
@@ -44,8 +97,15 @@ export function installCanvasSurfaceBindings({
     setDirty,
     refresh: refreshView,
   });
-  const openingMemory = createCanvasViewMemory(options.documentId);
-  const stopDisplay = installCanvasDisplayProjection({
+  const openingCamera = createCanvasOpeningCameraBinder({
+    documentId: options.documentId,
+    camera,
+    kernel,
+    setCamera: state.setCamera,
+    readChromeInsets: options.readChromeInsets,
+    chromeReady: options.chromeReady,
+  });
+  const stopDisplayProjection = installCanvasDisplayProjection({
     host: options.host,
     session,
     kernel,
@@ -55,20 +115,14 @@ export function installCanvasSurfaceBindings({
     ports,
     report,
     refreshEditorInk: projection.refreshInk,
-    beforeFirstElements: elements => {
-      const opening = resolveCanvasOpeningCamera(
-        openingMemory.read(),
-        elements,
-        { width: kernel.canvas.clientWidth, height: kernel.canvas.clientHeight },
-        options.readChromeInsets?.()
-      );
-      if (opening) {
-        kernel.setCamera(opening);
-        state.setCamera(kernel.readCamera());
-      }
-    },
+    beforeFirstElements: openingCamera.beforeFirstElements,
+    waitForFirstElements: openingCamera.waitForChrome,
     viewportChanged: state.setViewport,
   });
+  const stopDisplay = () => {
+    openingCamera.dispose();
+    stopDisplayProjection();
+  };
   const stopDoubleClick = installCanvasSurfaceDoubleClick({
     host: options.host,
     kernel,
@@ -127,5 +181,6 @@ export function installCanvasSurfaceBindings({
     draftParticipants,
     changedDraft,
     removeHistory,
+    isApplyingOpeningCamera: openingCamera.isApplyingOpeningCamera,
   };
 }

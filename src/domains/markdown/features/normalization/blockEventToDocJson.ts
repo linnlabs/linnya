@@ -244,7 +244,31 @@ export function convertBlockEventsToDocJson(
   }
 
   const rootBlocks: ProseMirrorJsonNode[] = [];
+  const pendingLeadingAnnotations: MarkdownAnnotation[] = [];
   let chartOrdinal = 0;
+
+  const buildEmptyBaseRootBlock = (): ProseMirrorJsonNode =>
+    buildRootBlock({
+      type: 'baseBlock',
+      attrs: {
+        id: generateEditorBlockId(),
+        blockType: 'base',
+      },
+      content: [],
+    });
+
+  // 首个正式块出现前收集到的文首 HTML 注释按原顺序绑定到第一个正式块，避免丢弃注释或中断导入。
+  const appendRootBlock = (rootBlock: ProseMirrorJsonNode): void => {
+    if (rootBlocks.length === 0 && pendingLeadingAnnotations.length > 0) {
+      const existing = MarkdownAnnotationsSchema.parse(rootBlock.attrs?.annotations ?? []);
+      rootBlock.attrs = {
+        ...(rootBlock.attrs ?? {}),
+        annotations: [...pendingLeadingAnnotations, ...existing],
+      };
+      pendingLeadingAnnotations.length = 0;
+    }
+    rootBlocks.push(rootBlock);
+  };
 
   for (const [eventIndex, event] of blockEvents.entries()) {
     if (!event || typeof event.block_type !== 'string') continue;
@@ -252,7 +276,7 @@ export function convertBlockEventsToDocJson(
     const blockTypeName = normalizeBlockTypeName(event.block_type);
     const image = admitMarkdownImageEvent(event);
     if (image) {
-      rootBlocks.push(buildRootBlock({
+      appendRootBlock(buildRootBlock({
         type: 'imageBlock',
         attrs: { ...image, id: readMarkdownImageReference(image.src) ?? generateEditorBlockId(), blockType: 'image' },
       }));
@@ -264,22 +288,16 @@ export function convertBlockEventsToDocJson(
 
     if (blockTypeName === 'HtmlComment') {
       if (rawFallback && isMarkdownEmptyBlockAnnotationAnchorComment(rawFallback)) {
-        rootBlocks.push(buildRootBlock({
-          type: 'baseBlock',
-          attrs: {
-            id: generateEditorBlockId(),
-            blockType: 'base',
-          },
-          content: [],
-        }));
+        appendRootBlock(buildEmptyBaseRootBlock());
         continue;
-      }
-      const target = rootBlocks[rootBlocks.length - 1];
-      if (!target) {
-        throw new Error('[MarkdownImport] Annotation comment 前没有可绑定的目标块');
       }
       if (!rawFallback) {
         throw new Error('[MarkdownImport] HtmlComment 缺少原始内容');
+      }
+      const target = rootBlocks[rootBlocks.length - 1];
+      if (!target) {
+        pendingLeadingAnnotations.push(admitAnnotationComment(rawFallback, 0));
+        continue;
       }
       const previousAnnotations = MarkdownAnnotationsSchema.parse(
         target.attrs?.annotations ?? []
@@ -295,7 +313,7 @@ export function convertBlockEventsToDocJson(
     if (blockTypeName === 'TableBlock' && isRecord(event.attrs)) {
       const tableRows = buildTableRowsFromModel(event.attrs);
       if (tableRows.length > 0) {
-        rootBlocks.push(
+        appendRootBlock(
           buildRootBlock({
             type: 'table',
             attrs: {
@@ -311,7 +329,7 @@ export function convertBlockEventsToDocJson(
     }
 
     if (blockTypeName === 'LatexBlock') {
-      rootBlocks.push(
+      appendRootBlock(
         buildRootBlock({
           type: 'latexBlock',
           attrs: {
@@ -325,7 +343,7 @@ export function convertBlockEventsToDocJson(
     }
 
     if (blockTypeName === 'HorizontalRuleBlock') {
-      rootBlocks.push(
+      appendRootBlock(
         buildRootBlock({
           type: 'horizontalRuleBlock',
           attrs: {
@@ -347,7 +365,7 @@ export function convertBlockEventsToDocJson(
           blockIndex: eventIndex + 1,
         });
       }
-      rootBlocks.push(
+      appendRootBlock(
         buildRootBlock({
           type: 'chartBlock',
           attrs: {
@@ -363,7 +381,7 @@ export function convertBlockEventsToDocJson(
     if (blockTypeName === 'CodeBlock') {
       const codeContent: ProseMirrorJsonNode[] =
         rawFallback && rawFallback.length > 0 ? [{ type: 'text', text: rawFallback }] : [];
-      rootBlocks.push(
+      appendRootBlock(
         buildRootBlock({
           type: 'codeBlock',
           attrs: {
@@ -381,7 +399,7 @@ export function convertBlockEventsToDocJson(
 
     if (blockTypeName === 'HeadingBlock') {
       const level = readNumber(event.level);
-      rootBlocks.push(
+      appendRootBlock(
         buildRootBlock({
           type: 'headingBlock',
           attrs: {
@@ -396,7 +414,7 @@ export function convertBlockEventsToDocJson(
     }
 
     if (blockTypeName === 'QuoteBlock') {
-      rootBlocks.push(
+      appendRootBlock(
         buildRootBlock({
           type: 'quoteBlock',
           attrs: {
@@ -411,7 +429,7 @@ export function convertBlockEventsToDocJson(
 
     if (blockTypeName === 'ListItemBlock') {
       const level = readNumber(event.list_level) ?? readNumber(event.level) ?? 0;
-      rootBlocks.push(
+      appendRootBlock(
         buildRootBlock({
           type: 'listItemBlock',
           attrs: {
@@ -429,7 +447,7 @@ export function convertBlockEventsToDocJson(
       continue;
     }
 
-    rootBlocks.push(
+    appendRootBlock(
       buildRootBlock({
         type: 'baseBlock',
         attrs: {
@@ -439,6 +457,11 @@ export function convertBlockEventsToDocJson(
         content: inlineNodes
       })
     );
+  }
+
+  // 整篇文档仅有注释时，复用空文档的空 baseBlock 承载批注，后续导出会自动补齐空块锚点并稳定往返。
+  if (rootBlocks.length === 0 && pendingLeadingAnnotations.length > 0) {
+    appendRootBlock(buildEmptyBaseRootBlock());
   }
 
   return rootBlocks.length > 0

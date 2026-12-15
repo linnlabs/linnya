@@ -1,14 +1,22 @@
-import type {
-  AnyExtension,
-  JSONContent,
-  MarkdownParseHelpers,
-  MarkdownRendererHelpers,
-  MarkdownToken,
-  MarkdownTokenizer,
-  RenderContext,
+import {
+  mergeAttributes,
+  type AnyExtension,
+  type JSONContent,
+  type MarkdownParseHelpers,
+  type MarkdownRendererHelpers,
+  type MarkdownToken,
+  type MarkdownTokenizer,
+  type RenderContext,
 } from '@tiptap/core';
+import { TaskItem } from '@tiptap/extension-list';
+import { Plugin } from '@tiptap/pm/state';
 import { isRecord } from '@linnya/foundation';
 import { splitInlineTokensIntoBlocks } from './portableImageBlocks';
+import {
+  guardReadonlyTaskCheckbox,
+  READONLY_TASK_CHECKBOX_ATTRIBUTES,
+  syncReadonlyTaskCheckbox,
+} from '../functions/readonlyTaskCheckbox';
 
 /**
  * 用无副作用的空块级分词器覆盖上游 `OrderedList` / `TaskList` 自带的行扫描分词器：
@@ -316,6 +324,82 @@ function renderPortableListItem(
 
   return output;
 }
+
+export const PortableTaskItem = TaskItem.configure({ nested: true }).extend({
+  // 静态 HTML 序列化与只读 DOM 共用同一复选框属性，交互编辑由下面的 NodeView 接管。
+  renderHTML({ node, HTMLAttributes }) {
+    return [
+      'li',
+      mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, { 'data-type': this.name }),
+      [
+        'label',
+        [
+          'input',
+          {
+            type: 'checkbox',
+            checked: node.attrs.checked ? 'checked' : null,
+            ...READONLY_TASK_CHECKBOX_ATTRIBUTES,
+          },
+        ],
+        ['span'],
+      ],
+      ['div', 0],
+    ];
+  },
+  addNodeView() {
+    const parentNodeView = this.parent?.();
+    if (!parentNodeView) return null;
+    return props => {
+      const view = parentNodeView(props);
+      if (!view) return view;
+      const isReadonly = () =>
+        !props.editor.options.editable || (Boolean(props.view) && !props.view.editable);
+      const checkbox =
+        view.dom instanceof Element
+          ? view.dom.querySelector<HTMLInputElement>("label > input[type='checkbox']")
+          : null;
+      if (checkbox) {
+        syncReadonlyTaskCheckbox(checkbox, isReadonly());
+        guardReadonlyTaskCheckbox(checkbox, isReadonly);
+      }
+      return view;
+    };
+  },
+  addProseMirrorPlugins() {
+    const parentPlugins = this.parent?.() ?? [];
+    const editor = this.editor;
+    const syncPlugin = new Plugin({
+      view: editorView => {
+        const syncAll = () => {
+          const readonly = !editor.options.editable || !editorView.editable;
+          for (const checkbox of editorView.dom.querySelectorAll<HTMLInputElement>(
+            "ul[data-type='taskList'] > li > label > input[type='checkbox']",
+          )) {
+            syncReadonlyTaskCheckbox(checkbox, readonly);
+          }
+        };
+        syncAll();
+        const observer =
+          typeof MutationObserver === 'function' ? new MutationObserver(syncAll) : null;
+        observer?.observe(editorView.dom, {
+          attributes: true,
+          attributeFilter: ['contenteditable'],
+        });
+        return {
+          update: syncAll,
+          destroy: () => observer?.disconnect(),
+        };
+      },
+    });
+    return [...parentPlugins, syncPlugin];
+  },
+  parseMarkdown(token: MarkdownToken, helpers: MarkdownParseHelpers) {
+    return parsePortableTaskItem(token, helpers);
+  },
+  renderMarkdown(node: JSONContent, helpers: MarkdownRendererHelpers, ctx: RenderContext) {
+    return renderPortableListItem(node, helpers, ctx);
+  },
+});
 
 /**
  * 统一配置便携文档中的有序列表、无序列表、列表项、任务列表与任务项：
