@@ -99,15 +99,21 @@ export type ViewSettings = Partial<
     | 'frozenColumnCount'
   >
 >;
-const viewPatch = editableView.omit({ id: true }).partial();
+/** 视图的新顺序：全部视图 ID。 */
+export const viewOrderSchema = z.array(id);
+/** 视图修改至少要改一项；命令行的视图文件也按它校验。 */
+export const viewPatchSchema = editableView
+  .omit({ id: true })
+  .partial()
+  .refine(v => Object.keys(v).length > 0, '至少要改一项');
 export const viewChangeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('add'), view: editableView }),
   z.strictObject({
     kind: z.literal('update'),
     id,
-    patch: viewPatch.refine(v => Object.keys(v).length > 0),
+    patch: viewPatchSchema,
   }),
-  z.strictObject({ kind: z.literal('reorder'), ids: z.array(id) }),
+  z.strictObject({ kind: z.literal('reorder'), ids: viewOrderSchema }),
   z.strictObject({ kind: z.literal('remove'), id }),
   z.strictObject({ kind: z.literal('duplicate'), id, newId: id, name }),
 ]);

@@ -44,6 +44,8 @@ export const newOption = z.strictObject({
   color: z.enum(SEMANTIC_OPTION_COLORS).nullish(),
 });
 export const fieldOption = newOption.extend({ id });
+/** 整列选项的新顺序与内容：带 id 的是保留的旧选项，不带的是新加的。 */
+export const optionsPatch = z.array(newOption.extend({ id: id.optional() }));
 const target = z.strictObject({ containerId: id, columnId: id, tagId: id.optional() });
 export const typeTarget = target.extend({ type }) satisfies z.ZodType<BaseColumnTypeTarget>;
 export const confirmation = z.object({
@@ -110,11 +112,7 @@ export const mutation = z.discriminatedUnion('kind', [
   target.extend({ kind: z.literal('format'), settings: columnFormat, ...version }),
   target.extend({ kind: z.literal('duplicate'), viewId: id, allowSimilar: z.boolean().optional(), ...version }),
   target.extend({ kind: z.literal('remove'), ...version }),
-  target.extend({
-    kind: z.literal('options'),
-    options: z.array(newOption.extend({ id: id.optional() })),
-    ...version,
-  }),
+  target.extend({ kind: z.literal('options'), options: optionsPatch, ...version }),
   typeTarget.extend({ kind: z.literal('confirm'), confirmation, ...relationTarget, ...version }),
   z.strictObject({ kind: z.literal('undo'), containerId: id, changeId: id, ...version }),
 ]) satisfies z.ZodType<BaseColumnMutation>;

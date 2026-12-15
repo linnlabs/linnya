@@ -383,6 +383,52 @@ function mutate(
     changed: true,
   };
 }
+type ColumnCreate = Extract<Mutation, { kind: 'create' }>;
+/** 批量建列的一列：与单列 column-add 的规格相同，表和版本由整批给出。 */
+export type ColumnCreateSpec = Omit<ColumnCreate, 'kind' | 'containerId' | 'expectedLayoutRevision'>;
+/**
+ * 一次建多列：同一个写事务、只升一次布局版本、只记一条文档变更。字段端口与布局共用一个 SQLite 连接，
+ * 任何一列失败整批回滚，不会留下半批字段。每列仍走单列建列的同一套规则；位置锚点、生成输入只能引用
+ * 已有的列，因为同批新列的 ID 要建出来才有。失败说明前加上是第几列，调用方改那一项后整批重送。
+ */
+export function createColumns(
+  db: PluginSqliteDatabasePort,
+  projectId: string,
+  request: { containerId: string; expectedLayoutRevision: number; columns: readonly ColumnCreateSpec[] },
+  recordChange?: BackendPluginDocumentChangeRecorder
+): BaseCommandReceipt<{ columns: { columnId: string; name: string }[]; revision: number }> {
+  let failing: number | undefined;
+  const receipt = columnReceipt(() => {
+    const saved = commitLayout(
+      db,
+      projectId,
+      request.containerId,
+      request.expectedLayoutRevision,
+      layout => {
+        const created: { columnId: string; name: string }[] = [];
+        let next = layout;
+        for (const [i, spec] of request.columns.entries()) {
+          failing = i;
+          const step = mutate(db, projectId, next, {
+            ...spec,
+            kind: 'create',
+            containerId: request.containerId,
+            expectedLayoutRevision: request.expectedLayoutRevision,
+          });
+          next = step.layout;
+          created.push({ columnId: step.result.columnId, name: spec.name });
+        }
+        failing = undefined;
+        return { layout: next, result: created, changed: true };
+      },
+      recordChange
+    );
+    return { columns: saved.result, revision: saved.layout.revision };
+  });
+  if (receipt.ok || failing === undefined) return receipt;
+  const spec = request.columns[failing];
+  return { ...receipt, message: `第 ${failing + 1} 列「${spec.name}」：${receipt.message}` };
+}
 export function applyColumnMutation(
   db: PluginSqliteDatabasePort,
   projectId: string,
@@ -405,7 +451,7 @@ export function applyColumnMutation(
     requireBaseProject(db, request.containerId, projectId);
     const layout = documentLayout(readStoredContent(db, request.containerId));
     if (layout.revision !== request.expectedLayoutRevision)
-      throw new LayoutRevisionConflict(layout.revision);
+      throw new LayoutRevisionConflict(request.expectedLayoutRevision, layout.revision);
     if (request.kind === 'undo') {
       const change = readColumnChange(db, request.containerId, request.changeId);
       if (change.local_only || change.is_duplicate) return save();

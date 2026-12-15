@@ -21,13 +21,22 @@ import {
   type TaskCaller,
 } from '../../../backend/features/tasks/functions/taskRules';
 import { executeColumnMessage } from '../../../backend/features/columnManagement/executeMessage';
+import { changeColumn, createColumns } from '../../../backend/features/columnManagement/manageColumns';
+import { createSpec } from '../../../shared/features/columnManagement/messages';
+import { createSpecs } from '../columns/parse';
 import { parseFileLocator } from '@app/schemas/file-locator';
 import type { BackendPluginCliExecutionContext } from '@plugin/backend/pluginCli';
 import { resolveWorkspaceDocumentPath } from '@plugin/backend/workspaceDocumentProjection';
 import { z } from 'zod';
 import { baseDatabase } from '../../../backend/adapters/baseHost';
 import { requireBaseProject, readLayout } from '../../../backend/features/baseDocument/content';
-import { viewChangeSchema } from '../../../backend/features/baseDocument/layout';
+import {
+  newViewSchema,
+  viewOrderSchema,
+  viewPatchSchema,
+  type ViewChange,
+} from '../../../shared/features/baseDocument/layout';
+import { readFileContent, readJson } from '../arguments/readArguments';
 import { editLayout } from '../../../backend/features/baseDocument/editLayout';
 import { viewProjection } from '../../../backend/features/baseDocument/columns';
 import type { BaseRowsFor } from '../../../backend/features/rowWindow/runtime';
@@ -50,7 +59,8 @@ async function readInput(
 ): Promise<unknown> {
   if (!context.stageConversationFile) throw new Error('当前宿主没有交付会话文件读取能力。');
   const staged = await context.stageConversationFile(locator);
-  return JSON.parse(await readFile(staged.file.path, { encoding: 'utf8', signal: context.signal }));
+  const text = await readFile(staged.file.path, { encoding: 'utf8', signal: context.signal });
+  return readJson(`文件 ${locator}`, text);
 }
 export async function executeBaseCommand(
   command: BaseCommand,
@@ -195,6 +205,34 @@ export async function executeBaseCommand(
     };
   const file = command.file !== undefined ? await readInput(context, command.file) : undefined;
   context.signal.throwIfAborted();
+  if (command.kind === 'columnAdd') {
+    const allowSimilar = command.allowSimilar ? { allowSimilar: true } : {};
+    const target = { containerId: table, expectedLayoutRevision: command.expectedLayoutRevision };
+    if (!Array.isArray(file))
+      return changeColumn(
+        db,
+        projectId,
+        {
+          ...readFileContent(command.file, createSpec, file),
+          ...allowSimilar,
+          kind: 'create',
+          ...target,
+        },
+        context.recordDocumentChange
+      );
+    return createColumns(
+      db,
+      projectId,
+      {
+        ...target,
+        columns: readFileContent(command.file, createSpecs, file).map(spec => ({
+          ...spec,
+          ...allowSimilar,
+        })),
+      },
+      context.recordDocumentChange
+    );
+  }
   if (command.kind === 'column') {
     const message = command.message(table, file);
     return executeColumnMessage(
@@ -222,20 +260,26 @@ export async function executeBaseCommand(
     command.kind === 'viewReorder' ||
     command.kind === 'viewDelete'
   ) {
-    let change;
+    let change: ViewChange;
     switch (command.kind) {
       case 'viewAdd':
-        change = { kind: 'add', view: newView(readLayout(db, table), file) };
+        change = {
+          kind: 'add',
+          view: newView(readLayout(db, table), readFileContent(command.file, newViewSchema, file)),
+        };
         break;
       case 'viewUpdate':
         change = {
           kind: 'update',
           id: command.viewId,
-          patch: command.file === undefined ? { coverColumnId: undefined } : file,
+          patch:
+            command.file === undefined
+              ? { coverColumnId: undefined }
+              : readFileContent(command.file, viewPatchSchema, file),
         };
         break;
       case 'viewReorder':
-        change = { kind: 'reorder', ids: file };
+        change = { kind: 'reorder', ids: readFileContent(command.file, viewOrderSchema, file) };
         break;
       case 'viewDelete':
         change = { kind: 'remove', id: command.viewId };
@@ -246,7 +290,7 @@ export async function executeBaseCommand(
       projectId,
       table,
       command.revision,
-      viewChangeSchema.parse(change),
+      change,
       context.recordDocumentChange
     );
     return {
@@ -262,7 +306,7 @@ export async function executeBaseCommand(
         {
           containerId: table,
           columnId: resolveColumn(runtime.layoutFor(table), command.columnId).columnId,
-          ...setColumnInput.parse(file),
+          ...readFileContent(command.file, setColumnInput, file),
         },
         { kind: 'cli', conversationId: context.conversationId },
         context.signal
@@ -403,7 +447,7 @@ export async function executeBaseCommand(
       return writeRowBatch(
         runtime,
         table,
-        z.array(z.unknown()).parse(file),
+        readFileContent(command.file, z.array(z.unknown()), file),
         command.mode,
         context.signal,
         cli

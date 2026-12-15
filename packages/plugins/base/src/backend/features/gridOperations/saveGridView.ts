@@ -17,7 +17,7 @@ export function saveGridView(
     layout = readLayout(db, containerId);
   try {
     if (layout.revision !== expectedLayoutRevision)
-      throw new LayoutRevisionConflict(layout.revision);
+      throw new LayoutRevisionConflict(expectedLayoutRevision, layout.revision);
     const view = layout.views.find(v => v.id === request.viewId);
     if (!view && (request.viewId !== null || layout.views.length))
       return { ok: false, code: 'view_unavailable', message: '目标视图已变化。' };

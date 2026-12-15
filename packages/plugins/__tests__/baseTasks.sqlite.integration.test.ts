@@ -114,6 +114,7 @@ async function tasks() {
         code: z.string().optional(),
         result: z.unknown().optional(),
         message: z.string().optional(),
+        failure: z.unknown().optional(),
       })
       .parse(JSON.parse(result.stdout));
   }
@@ -1499,5 +1500,22 @@ it('lists tasks with their titles and option names and shortens long titles and 
   expect(listed.result[0].roles.status).toBe(p.todo);
   expect(await p.cli(['read', 'row', p.table, rowId])).toMatchObject({
     result: { cells: { [p.roles.instructions]: long } },
+  });
+});
+
+it('names the human-set column when an agent fills due or priority from the command line', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const priorities = p.layout().columns.find(c => c.columnId === p.roles.priority)?.options;
+  assert(priorities?.[0]);
+  const rowId = p.seed({ [p.roles.status]: p.todo, [p.roles.instructions]: '第七章' });
+  const priority = JSON.stringify(priorities[0].id);
+  expect(await p.cli(['write', 'set', p.table, rowId, '1', p.roles.priority, priority])).toMatchObject({
+    ok: false,
+    code: 'human_field',
+    message: expect.stringContaining('「级别」'),
+    failure: { kind: 'human_field', fieldId: p.roles.priority },
   });
 });

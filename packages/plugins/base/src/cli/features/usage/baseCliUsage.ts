@@ -47,6 +47,7 @@ structure column-roles TABLE 布局revision --file conversation:/roles.json [--t
 roles.json 示例：{"status":"状态字段ID","assignee":"执行者字段ID","due":null}。省略的角色保留，null 解除。改绑后有进行中却没有领取者、待审核却没有交付记录的行时，回执的 result.strandedTasks 给出两类行数和说明；改绑照常生效，请告诉用户在界面处理这些行。删列回执的 removedBindings 列出失效角色。
 read column-preview TABLE FIELD 目标列类型 [--tag 标签ID]
 structure column-add TABLE 布局revision --file conversation:/column.json [--allow-similar]
+column.json 是一列的规格对象，回执给 columnId、changeId 和新 revision；要一次建多列，写成 1–100 个规格的数组，整批在一次事务里建完、只升一次 revision，回执的 columns 按文件顺序给出每列的 columnId 和 name。任一列失败整批不建，说明以“第 N 列「名称」”开头，改那一项后用原 revision 整批重送。同批新列不能互相引用（位置锚点、生成依据），要引用就分两次建。--allow-similar 对整批生效。
 structure column-duplicate TABLE FIELD 布局revision VIEW [--tag 标签ID] [--allow-similar]
 复制字段定义、格式、生成设置与所有活动行的值，返回可整体撤回的 changeId。自动编号列的副本不照抄号码，按表里现在的行序从 1 重新编号。目标视图在来源列右侧插入，其他视图末尾追加；不会触发生成。
 structure column-format TABLE FIELD 布局revision --file conversation:/format.json
@@ -94,6 +95,14 @@ cells.json 示例：{"供应商":"甲","报价":12.5,"阶段":"待审"}。键用
 rows.json 是操作数组，例如 [{"op":"add","cells":{"price":12}},{"op":"add","cells":{"price":8}}]。已有行可写 {"op":"set","rowId":"行ID","revision":1,"cells":{"price":10}}、{"op":"delete","rowId":"行ID","revision":1} 或 {"op":"move","rowId":"行ID","revision":1,"positionKey":"0000000005"}。新增默认追加，也可指定 positionKey。位置键为非空字符串，按字节顺序排列，同键按行 ID 排。
 auto 在 1–500 项时整批提交，超过 500 项分批。atomic 超过 500 项会拒绝整批。chunked 每批最多 50 项，批间至少 5 毫秒。一批中任一项失败整批回滚；分批失败保留前面已提交的批次。失败回执的 committed 为已提交项数，failedIndex 和 firstUncommitted 从 0 起算。firstUncommitted 为数字时，修正后从该下标重送。若为 null，先核对结果；宿主未确认这一批的提交状态。版本冲突先重读行。移动只更新行序，回执中的行内容版本可保持原值。单批成功回执按文件顺序返回 ID 和版本，大批量返回计数，可按视图读回。
 `;
+/** 一条命令在总说明里的用法行；参数出错时随说明给出，调用方不必再翻整份说明。 */
+export function commandUsage(argv: readonly string[]) {
+  const prefix = argv.slice(0, 2).join(' ') + ' ';
+  // 说明正文也可能以命令名开头（如“read view 返回…”），用法行总在它前面，取第一行。
+  return usage
+    .split('\n')
+    .find(line => line.split(' / ').some(form => (form + ' ').startsWith(prefix)));
+}
 export function baseCliHelp(argv: readonly string[]): BackendPluginCliResult | undefined {
   if (argv.length === 0 || (argv.length === 1 && argv[0] === '--help'))
     return { exitCode: 0, stdout: usage, stderr: '' };

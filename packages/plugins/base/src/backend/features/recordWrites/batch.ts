@@ -14,6 +14,8 @@ import {
 import { ZodError } from 'zod';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { InputFailure, createChangePreparation } from './prepareChange';
+import { writeFailureMessage } from './writeFailureMessage';
+import { readableIssues } from '../inputIssues/readableIssues';
 
 export type BatchMode = 'auto' | 'atomic' | 'chunked';
 export const atomicRowLimit = 500;
@@ -43,7 +45,7 @@ export async function writeRowBatch(
   ) => ({
     ok: false as const,
     code: failure.kind,
-    message: 'message' in failure ? failure.message : `记录写入失败（${failure.kind}）。`,
+    message: 'message' in failure ? failure.message : writeFailureMessage(failure),
     committed,
     batches,
     firstUncommitted,
@@ -162,7 +164,10 @@ export async function writeRowBatch(
         fieldId: error.fieldId,
       });
     if (error instanceof ZodError)
-      return rejected(preparingIndex, { kind: 'invalid_input', message: error.message });
+      return rejected(preparingIndex, {
+        kind: 'invalid_input',
+        message: readableIssues(error.issues),
+      });
     return rejected(null, { kind: 'preparation_failed', message: errorToString(error) });
   }
   return {

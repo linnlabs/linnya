@@ -24,9 +24,20 @@ import {
 } from './content';
 import { layoutSchema, applyViewChange, type ViewChange, type BaseColumn } from './layout';
 
+/**
+ * 布局版本对不上有两种原因，说法和下一步不同：比当前旧是别处先改了表，重新读取再改；
+ * 比当前新不可能来自界面，只会是命令行调用方把版本号取错了，说成“别处改过”会误导它去反复刷新。
+ */
 export class LayoutRevisionConflict extends Error {
-  constructor(readonly currentRevision: number) {
-    super('表格刚在别处被修改，请刷新后再试。');
+  constructor(
+    readonly expectedRevision: number,
+    readonly currentRevision: number
+  ) {
+    super(
+      expectedRevision > currentRevision
+        ? `提交的表格版本 ${expectedRevision} 比当前版本 ${currentRevision} 还新，版本号可能取错了；请重新读取表格结构，用当前版本重试。`
+        : `表格刚在别处被修改（这次基于版本 ${expectedRevision}，当前版本 ${currentRevision}），请重新读取后再试。`
+    );
   }
 }
 type LayoutEdit = ViewChange | { kind: 'bind'; columns: readonly BaseColumn[] };
@@ -75,7 +86,8 @@ export function commitLayout<T>(
   const saved = createWorkspaceWriteTransaction(db, () => {
     requireBaseProject(db, id, projectId);
     const layout = documentLayout(readStoredContent(db, id));
-    if (layout.revision !== expectedRevision) throw new LayoutRevisionConflict(layout.revision);
+    if (layout.revision !== expectedRevision)
+      throw new LayoutRevisionConflict(expectedRevision, layout.revision);
     const { layout: updated, result, changed } = mutate(layout);
     if (!changed) return { layout, result };
     const next = storedLayoutSchema.parse({ ...updated, revision: layout.revision + 1 });
