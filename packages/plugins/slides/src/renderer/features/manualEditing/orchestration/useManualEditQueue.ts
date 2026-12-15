@@ -121,9 +121,14 @@ export function useManualEditQueue(ports: ManualEditQueuePorts): ManualEditSubmi
       }
     } catch (error) {
       if (requestEpoch === epoch) {
-        // 提交通道本身出错（不是后台给出的结果）：原文不随界面语言切换，只进诊断日志。
+        // 提交通道本身出错（不是后台给出的结果）：优先显示后台稳定说明键，否则给通用说明，原文只进诊断日志。
         warnSlides('ManualEditQueue', 'submit failed', { commandId, detail: readFailureDetail(error) });
-        fail(entry, commandId, ports.message('slides.manualEditing.error.saveFailed'));
+        fail(
+          entry,
+          commandId,
+          ports.resolveBackendFailureMessage?.(error)
+            ?? ports.message('slides.manualEditing.error.saveFailed'),
+        );
       }
     } finally {
       finish(null);

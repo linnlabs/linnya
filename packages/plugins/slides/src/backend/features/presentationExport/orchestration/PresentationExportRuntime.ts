@@ -4,6 +4,7 @@ import {
   type PresentationExportRequest,
   type PresentationExportResult,
 } from '@plugin/slides/shared';
+import { classifyExportArtifactCommitError } from '../definitions/presentationExportErrors';
 import type { PresentationExportRuntimePorts } from '../definitions/presentationExportPorts';
 import { buildPresentationImageArchive } from '../functions/buildPresentationImageArchive';
 import { createPresentationExportRasterProfile } from '../functions/createPresentationExportRasterProfile';
@@ -17,13 +18,18 @@ export class PresentationExportRuntime {
   async export(request: PresentationExportRequest): Promise<PresentationExportResult> {
     const bytes = await this.buildArtifact(request);
     const artifact = PRESENTATION_EXPORT_ARTIFACTS[request.format];
-    const committed = await this.ports.commitArtifact({
-      pluginId: SLIDES_PLUGIN_ID,
-      targetToken: request.targetToken,
-      extension: artifact.extension,
-      mediaType: artifact.mediaType,
-      bytes,
-    });
+    let committed;
+    try {
+      committed = await this.ports.commitArtifact({
+        pluginId: SLIDES_PLUGIN_ID,
+        targetToken: request.targetToken,
+        extension: artifact.extension,
+        mediaType: artifact.mediaType,
+        bytes,
+      });
+    } catch (error) {
+      throw classifyExportArtifactCommitError(error) ?? error;
+    }
     return {
       format: request.format,
       fileName: committed.fileName,

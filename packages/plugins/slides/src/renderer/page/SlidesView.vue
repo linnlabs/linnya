@@ -16,6 +16,8 @@
 <script setup lang="ts">
 import { useSlidesDocumentRuntime } from '../features/documentRuntime';
 import { watch } from 'vue';
+import { useLocalization } from '@app/localization';
+import { resolveSlidesBackendFailureMessage } from '../shared/backendFailureMessages';
 import { createElementClipboard, provideElementClipboard } from '../features/elementClipboard';
 import { createEditingCommands, provideEditingCommands } from '../features/editingCommands';
 import { storeToRefs } from 'pinia';
@@ -58,6 +60,7 @@ const slidesUiStore = useSlidesUiStore();
 const presentationExportStore = usePresentationExportStore();
 const editingInteractionStore = useSlidesEditingInteractionStore();
 const { manualEditingMessage } = useManualEditingLocalization();
+const { message: translate } = useLocalization();
 
 const documentRuntime = useSlidesDocumentRuntime();
 watch(documentRuntime.presentedRevision, revision => {
@@ -73,6 +76,7 @@ const manualEditSubmission = useManualEditQueue({
   preparePresentation: prepareSlidesPresentation,
   refreshDocument: refreshSlidesDocumentPresentation,
   message: manualEditingMessage,
+  resolveBackendFailureMessage: error => resolveSlidesBackendFailureMessage(error, translate),
   trace: manualEditPresentationTrace,
 });
 provideManualEditSubmission(manualEditSubmission);

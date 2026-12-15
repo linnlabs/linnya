@@ -5,7 +5,6 @@ import {
   SlidesCopyObjectsSchema,
   SlidesImportImageSchema,
 } from '@plugin/slides/shared/ipcCommands';
-import { SlidesIpcError } from '@plugin/slides/shared/ipc';
 import type {
   SlidesInsertedObject,
   SlidesImportedImage,
@@ -30,7 +29,6 @@ import type {
   SlidesManualEditHistoryStatus,
   SlidesManualEditCommandResult,
 } from '@plugin/slides/shared';
-import * as z from 'zod';
 import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import {
   readBackendPluginRendererContext,
@@ -42,13 +40,13 @@ import {
   parsePresentationExportRequest,
   parseSlidesSourceSlicesPayload,
   parseSlidesTemplateImportPayload,
-  readSlidesIpcErrorMessage,
   SLIDES_IPC,
   SLIDES_IPC_CHANNELS,
   SLIDES_PLUGIN_ID,
   type OperationResult,
   type SlidesIpcChannel,
 } from './contracts';
+import { createSlidesIpcOperationFailure } from './slidesIpcOperationFailure';
 
 export interface SlidesSourceSlicesForAiEditInput {
   readonly presentationId: string;
@@ -119,17 +117,7 @@ function registerSlidesResultHandler<T>(
       try {
         return toOperationResult(await handler(payload, readBackendPluginRendererContext(event)));
       } catch (error) {
-        return {
-          success: false,
-          error: readSlidesIpcErrorMessage(error),
-          code:
-            error instanceof SlidesIpcError
-              ? error.code
-              : error instanceof z.ZodError
-                ? 'validation'
-                : 'internal',
-          retryable: error instanceof SlidesIpcError && error.retryable,
-        };
+        return createSlidesIpcOperationFailure(error, channel);
       }
     }
   );

@@ -22,7 +22,10 @@ import type {
  * 人工编辑、导出和工具查询的 IPC 出口；一致快照读取由 documentRuntime 拥有。
  */
 
-import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
+import {
+  invokeRendererPluginIpc,
+  type RendererPluginIpcResult,
+} from '@plugin/renderer/pluginIpcClient';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
 import { logSlidesVerbose } from '../shared/diagnosticLogging';
 import {
@@ -30,7 +33,6 @@ import {
   SlidesIpcError,
   SLIDES_PLUGIN_ID,
   SLIDES_PUSH_EVENTS,
-  type OperationResult,
   type SlidesIpcChannel,
 } from '@plugin/slides/shared/ipc';
 import type {
@@ -52,9 +54,15 @@ import type {
 } from '../types/api';
 
 
-function unwrapSlidesIpcResult<T>(result: OperationResult<T>, channel: SlidesIpcChannel): T {
+function unwrapSlidesIpcResult<T>(
+  result: RendererPluginIpcResult<T>,
+  channel: SlidesIpcChannel,
+): T {
   if (!result.success) {
-    throw new SlidesIpcError(result.error, result.code ?? 'transport', result.retryable === true);
+    throw new SlidesIpcError(result.error, {
+      failureKind: result.failureKind,
+      ...(result.userMessage ? { userMessage: result.userMessage } : {}),
+    });
   }
   if (result.data === undefined) {
     throw new Error(`[slidesApi] ${channel} returned no data.`);

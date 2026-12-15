@@ -86,9 +86,9 @@ describe('submitManualEdit', () => {
     });
   });
 
-  it('retries an explicitly retryable failure with the same idempotent command', async () => {
+  it('retries a delivery_unknown IPC failure once with the same idempotent command', async () => {
     const submit = vi.fn()
-      .mockRejectedValueOnce(new SlidesIpcError('temporarily busy', 'busy', true))
+      .mockRejectedValueOnce(new SlidesIpcError('IPC response lost', { failureKind: 'delivery_unknown' }))
       .mockImplementationOnce(async command => ({
         status: 'committed' as const,
         commandId: command.commandId,
@@ -106,9 +106,9 @@ describe('submitManualEdit', () => {
   });
   it.each([
     new Error('invoke failed'),
-    new SlidesIpcError('invalid command', 'validation', false),
-    new SlidesIpcError('database unavailable', 'internal', false),
-  ])('does not repeat a non-retryable failure: %s', async error => {
+    new SlidesIpcError('invalid command', { failureKind: 'application' }),
+    new SlidesIpcError('database unavailable', { failureKind: 'application' }),
+  ])('does not repeat an application or untyped failure: %s', async error => {
     const submit = vi.fn().mockRejectedValue(error);
     await expect(submitManualEdit(input, {
       createCommandId: () => 'c8356051-a487-4cd3-863f-47db0079f991', submit,

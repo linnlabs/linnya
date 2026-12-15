@@ -40,6 +40,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { storeToRefs } from 'pinia';
+import { useLocalization } from '@app/localization';
 import { ActionButtons } from '@linnya/renderer-ui';
 import { Modal } from '@linnya/renderer-ui';
 import type { PresentationExportUiFormat } from '../definitions/presentationExportUi';
@@ -55,9 +56,12 @@ const props = defineProps<{
 }>();
 
 const message = usePresentationExportMessages();
+const { message: translate } = useLocalization();
 const exportStore = usePresentationExportStore();
 const { activeDialog, failure: exportFailure, isExporting } = storeToRefs(exportStore);
-const failure = computed(() => exportFailure.value ? describePresentationExportFailure(exportFailure.value, message) : null);
+const failure = computed(() =>
+  exportFailure.value ? describePresentationExportFailure(exportFailure.value, message, translate) : null,
+);
 const isVisible = computed(() => activeDialog.value === props.format);
 
 function close(): void {

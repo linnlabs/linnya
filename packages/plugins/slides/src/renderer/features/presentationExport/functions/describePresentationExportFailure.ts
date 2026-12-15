@@ -1,3 +1,7 @@
+import {
+  resolveSlidesBackendFailureMessageByKey,
+  type SlidesLocalizationTranslate,
+} from '../../../shared/backendFailureMessages';
 import type { PresentationExportFailure } from '../definitions/presentationExportFailure';
 import type { PresentationExportMessageResolver } from '../definitions/presentationExportMessages';
 
@@ -13,12 +17,25 @@ export interface PresentationExportFailureDescription {
 export function describePresentationExportFailure(
   failure: PresentationExportFailure,
   message: PresentationExportMessageResolver,
+  translate: SlidesLocalizationTranslate,
 ): PresentationExportFailureDescription {
   if (failure.reason === 'save_blocked') {
     return {
       text: failure.explanation,
       notice: message('slides.export.notice.failed', { reason: failure.explanation }),
       log: null,
+    };
+  }
+  if (failure.reason === 'backend_message') {
+    const text = resolveSlidesBackendFailureMessageByKey(
+      failure.messageKey,
+      translate,
+      failure.messageParams,
+    );
+    return {
+      text,
+      notice: message('slides.export.notice.failed', { reason: text }),
+      log: failure.detail,
     };
   }
   return {

@@ -17,4 +17,6 @@ export interface ManualEditQueuePorts extends SubmitManualEditPorts {
   readonly readSnapshot: () => ManualEditQueueSnapshot;
   readonly refreshDocument: (documentId: string, expectedVersion?: number) => Promise<void>;
   readonly message: ManualEditingMessageResolver;
+  /** IPC 失败附带后台稳定说明键时优先翻译；未提供时回退到通用保存失败文案。 */
+  readonly resolveBackendFailureMessage?: (error: unknown) => string | null;
 }

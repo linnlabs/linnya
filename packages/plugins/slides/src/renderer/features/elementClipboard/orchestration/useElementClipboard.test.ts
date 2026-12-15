@@ -13,6 +13,8 @@ import { provideElementClipboard, useElementClipboard } from '../ports/elementCl
 import { slidesApi } from '../../../services/slidesApi';
 import { useSlidesManualSubmissionStore } from '../../manualEditing/submission';
 import { MANUAL_EDITING_MESSAGE_CATALOG } from '../../manualEditing/definitions/manualEditingMessageCatalog';
+import { SLIDES_BACKEND_FAILURE_MESSAGES } from '../../../shared/backendFailureMessages';
+import { SlidesIpcError } from '@plugin/slides/shared/ipc';
 import { registerMessageCatalogs, useLocalizationStore } from '@/app/localization';
 
 const copied: SlidesInsertedObject = { kind: 'shape', editKey: 'badge', geometry: 'rect', fill: '#2563EB', content: '', box: { x: 1, y: 1, w: 2, h: 1 } };
@@ -74,15 +76,25 @@ describe('useElementClipboard', () => {
   it('explains a failed copy in the interface language and keeps the backend text out of the banner', async () => {
     const { clipboard, manual } = mountClipboard();
     registerMessageCatalogs(MANUAL_EDITING_MESSAGE_CATALOG);
+    registerMessageCatalogs(SLIDES_BACKEND_FAILURE_MESSAGES);
     useLocalizationStore().setCurrentLocale('en-US');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.mocked(slidesApi.copyObjects).mockRejectedValueOnce(new Error('文稿已变化，请重新复制。'));
     manual.selectTargets([{ elementId: 'badge', nodeKind: 'shape', targetKind: 'shape', capabilities: ['copy'], authoringRef: { slideKey: 'overview', editKey: 'badge' }, authoringAncestorRefs: [], bounds: { x: 1, y: 1, w: 2, h: 1 }, polygon: [], translationElementIds: ['badge'] }]);
+
+    vi.mocked(slidesApi.copyObjects).mockRejectedValueOnce(new SlidesIpcError('文稿已变化，请重新复制。', {
+      failureKind: 'application',
+      userMessage: { key: 'slides.backendError.copyDocumentChanged', diagnostic: '文稿已变化，请重新复制。' },
+    }));
+    expect(await clipboard.copy()).toBe(false);
+    expect(useSlidesManualSubmissionStore().notice).toContain('changed while copying');
+    expect(useSlidesManualSubmissionStore().notice).not.toContain('文稿已变化');
+
+    vi.mocked(slidesApi.copyObjects).mockRejectedValueOnce(new Error('unexpected backend error'));
     expect(await clipboard.copy()).toBe(false);
     expect(useSlidesManualSubmissionStore().notice).toBe('Copy failed. Please copy again.');
     expect(useSlidesElementClipboardStore().content).toBeNull();
     // 原文没有丢：进了诊断日志。
-    expect(warn).toHaveBeenCalledWith('slides.element_clipboard.warning', expect.objectContaining({ detail: 'Error: 文稿已变化，请重新复制。' }));
+    expect(warn).toHaveBeenCalledWith('slides.element_clipboard.warning', expect.objectContaining({ detail: 'Error: unexpected backend error' }));
     warn.mockRestore();
   });
 });

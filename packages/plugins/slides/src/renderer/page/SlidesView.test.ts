@@ -56,13 +56,13 @@ it('keeps a committed operation and the old complete view when refreshing fails,
   expect(manual.submission.phase).toBe('idle'); expect(submit).toHaveBeenCalledTimes(1);
 });
 
-it('keeps one structure selection intent across an explicitly retryable failure', async () => {
+it('keeps one structure selection intent across a delivery_unknown IPC retry', async () => {
   read.mockResolvedValueOnce(candidate(1)).mockResolvedValueOnce(candidate(2));
   const runtime = useSlidesDocumentRuntime();
   let confirm!: (value: unknown) => void;
   submit.mockImplementationOnce(async () => {
     void runtime.refreshDeck('deck', 2);
-    throw new SlidesIpcError('busy', 'busy', true);
+    throw new SlidesIpcError('IPC response lost', { failureKind: 'delivery_unknown' });
   }).mockImplementationOnce(() => new Promise(resolve => { confirm = resolve; }));
   await runtime.loadDeck('deck'); const host = mount(); host.querySelector<HTMLElement>('.duplicate')?.click(); await flush();
   expect(useSlidesStore().renderModel?.version).toBe(1);
