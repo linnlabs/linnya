@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { canvasPluginMigrations } from '../../../persistence/migrations';
-import { initializeCanvasDocument, readCanvasSnapshot, type CanvasCommitActor } from '../../canvasCommit';
+import {
+  CANVAS_CHANGE_LOG_LIMIT,
+  initializeCanvasDocument,
+  readCanvasSnapshot,
+  type CanvasCommitActor,
+} from '../../canvasCommit';
 import { createCanvasHistoryRuntime } from '../../../orchestration/history/createCanvasHistoryRuntime';
 import { readCanvasAgentGroups } from '..';
 import { createCanvasPlainTextDocument, type CanvasAgentCommitResult } from '../../../../shared';
@@ -110,13 +115,54 @@ describe('Canvas durable Agent change groups', () => {
     f.apply('A', update('red', 3)); f.withdraw(group.id); expect(f.elements[0]).toMatchObject({ color: 'red', x: 20 }); f.database.close();
   });
   it('survives reload and 512-row journal trimming, then releases group-only deletion guards on completion', () => {
-    const f = fixture(); f.commit([add, add]); f.apply('A', [{ op: 'delete', id: 'c1', baseRevision: 1 }]);
-    for (let i = 0; i < 513; i++) f.apply('B', [{ op: 'update', id: 'c2', baseRevision: i + 1, patch: { color: i % 2 ? 'yellow' : 'green' } }]);
-    expect(f.database.prepare('SELECT count(*) AS n FROM canvas_changes').get()).toEqual({ n: 512 });
-    f.restart(); const group = f.history.listGroups('doc', 1).find(group => group.conversationId === 'A'); if (!group) throw new Error('missing group');
-    f.withdraw(group.id); expect(f.elements.some(element => element.id === 'c1')).toBe(true);
-    f.apply('A', [{ op: 'delete', id: 'c1', baseRevision: f.elements.find(card => card.id === 'c1')?.revision }]); f.history.releaseView('view'); f.history.closeGroup({ documentId: 'doc', groupId: group.id });
-    expect(f.database.prepare('SELECT count(*) AS n FROM canvas_history_guards').get()).toEqual({ n: 0 }); f.database.close();
+    const f = fixture();
+    try {
+      f.commit([add, add]);
+      f.apply('A', [{ op: 'delete', id: 'c1', baseRevision: 1 }]);
+      const paint = (baseRevision: number, color: string) =>
+        f.apply('B', [{ op: 'update', id: 'c2', baseRevision, patch: { color } }]);
+      paint(1, 'green');
+
+      // 只用 B 的真实日志补齐中间序号。A 的删除、跨过裁剪边界的提交和持久组都由正式流程产生。
+      const fill = f.database.prepare(`
+        INSERT INTO canvas_changes (node_id, sequence, source_json, changes_json, created_at)
+        SELECT node_id, ?, source_json, changes_json, created_at
+        FROM canvas_changes WHERE node_id = 'doc' AND sequence = 3
+      `);
+      f.database.transaction(() => {
+        for (let sequence = 4; sequence < CANVAS_CHANGE_LOG_LIMIT; sequence++) fill.run(sequence);
+        f.database.prepare("UPDATE canvas_documents SET sequence = ? WHERE node_id = 'doc'")
+          .run(CANVAS_CHANGE_LOG_LIMIT - 1);
+      })();
+
+      const journal = f.database.prepare(
+        "SELECT count(*) AS n, min(sequence) AS first FROM canvas_changes WHERE node_id = 'doc'"
+      );
+      paint(2, 'yellow');
+      expect(journal.get()).toEqual({ n: 512, first: 1 });
+      paint(3, 'green');
+      expect(journal.get()).toEqual({ n: 512, first: 2 });
+      paint(4, 'yellow');
+      expect(journal.get()).toEqual({ n: 512, first: 3 });
+      paint(5, 'green');
+      expect(journal.get()).toEqual({ n: 512, first: 4 });
+
+      f.restart();
+      const group = f.history.listGroups('doc', 1).find(group => group.conversationId === 'A');
+      if (!group) throw new Error('missing group');
+      f.withdraw(group.id);
+      const restored = f.elements.find(card => card.id === 'c1');
+      if (!restored) throw new Error('missing restored card');
+      expect(f.elements.find(card => card.id === 'c2')?.color).toBe('green');
+      f.apply('A', [{ op: 'delete', id: 'c1', baseRevision: restored.revision }]);
+      f.history.releaseView('view');
+      const guards = f.database.prepare('SELECT element_id FROM canvas_history_guards');
+      expect(guards.all()).toEqual([{ element_id: 'c1' }]);
+      f.history.closeGroup({ documentId: 'doc', groupId: group.id });
+      expect(guards.all()).toEqual([]);
+    } finally {
+      f.database.close();
+    }
   });
   it('groups child runs by conversation and makes request retries independent of run and view', () => {
     const f = fixture(); const first = f.apply('A', [add], 'same', 'parent'); expect(f.apply('A', [add], 'same', 'child')).toEqual(first);
