@@ -63,11 +63,13 @@ function isRecordLike(value: unknown): value is RecordLike {
   return typeof value === 'object' && value !== null
 }
 
+/**
+ * 子节点只按 `type` 认：渲染各分支自己检查要读的字段，从不读子节点的 `raw`。
+ * 不能再要求 `raw`：上游在流式中给“网址还没写完的链接”产出的节点没有 `raw`（与它声明的类型不符），
+ * 按 `raw` 过滤会让链接文字在打字过程中整段消失。
+ */
 function isParsedNodeLike(value: unknown): value is ParsedNode {
-  if (!isRecordLike(value)) return false
-  const type = value.type
-  const raw = value.raw
-  return typeof type === 'string' && typeof raw === 'string'
+  return isRecordLike(value) && typeof value.type === 'string'
 }
 
 function getChildren(value: unknown): ParsedNode[] {
