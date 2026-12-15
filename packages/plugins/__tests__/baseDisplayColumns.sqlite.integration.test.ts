@@ -119,6 +119,60 @@ it('numbers existing rows when an auto-number column is added, numbers new rows 
   }
 }, 60000);
 
+it('duplicates an auto-number column as a new sequence numbered from 1 in the current row order, keeping prefix and digits', async () => {
+  const p = await displayFixture();
+  try {
+    const { db, tableId, command, addColumn, addRow, readRow } = p;
+    const name = await addColumn({ name: '名称', type: 'text' });
+    const first = await addRow({ [name]: '甲' });
+    const second = await addRow({ [name]: '乙' });
+    const contract = await addColumn({ name: '编号', type: 'autonumber', settings: { prefix: 'HT-', digits: 4 } });
+    const third = await addRow({ [name]: '丙' });
+    // 把“丙”拖到最上面：原列号码不动（甲 1、乙 2、丙 3），表里的行序变成 丙、甲、乙。
+    await command(['write', 'move', tableId, third.id, String((await readRow(third.id)).version), '!']);
+
+    const viewId = 'numbers';
+    editLayout(db, p.projectId, tableId, readLayout(db, tableId).revision, {
+      kind: 'add',
+      view: {
+        id: viewId,
+        name: '编号',
+        type: 'grid',
+        rowHeight: 36,
+        visibleColumns: [{ columnId: name }, { columnId: contract }],
+        filter: { kind: 'all', terms: [] },
+        order: { hasSort: false, sorts: [] },
+        group: null,
+      },
+    });
+    const { columnId: copy } = created.parse(
+      await command(['structure', 'column-duplicate', tableId, contract, p.revision(), viewId])
+    );
+    const numbers = async (columnId: string) =>
+      Promise.all([third, first, second].map(async row => (await readRow(row.id)).cells[columnId]));
+    expect(await numbers(contract)).toEqual([3, 1, 2]);
+    // 副本是一列新的编号，按现在的行序从 1 编，不照抄原号码。
+    expect(await numbers(copy)).toEqual([1, 2, 3]);
+    expect((await readRow(third.id)).presentation?.[copy]?.text).toBe('HT-0001');
+    expect(readLayout(db, tableId).columns.find(c => c.columnId === copy)).toMatchObject({
+      type: 'autonumber',
+      settings: { prefix: 'HT-', digits: 4 },
+    });
+
+    // 之后新增的行在两列各取下一个号；副本同样只由宿主分配，手写拒绝。
+    const fourth = await addRow({ [name]: '丁' });
+    expect((await readRow(fourth.id)).cells).toMatchObject({ [contract]: 4, [copy]: 4 });
+    await command(
+      ['write', 'set', tableId, fourth.id, String((await readRow(fourth.id)).version), copy, '9'],
+      undefined,
+      1
+    );
+    expect((await readRow(fourth.id)).cells[copy]).toBe(4);
+  } finally {
+    await p.close();
+  }
+});
+
 it('stores what people type in the six writable display columns in one canonical form, retypes same-storage columns without touching values and round-trips them through CSV', async () => {
   const p = await displayFixture();
   try {

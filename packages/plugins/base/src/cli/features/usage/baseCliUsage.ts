@@ -48,7 +48,7 @@ roles.json 示例：{"status":"状态字段ID","assignee":"执行者字段ID","d
 read column-preview TABLE FIELD 目标列类型 [--tag 标签ID]
 structure column-add TABLE 布局revision --file conversation:/column.json [--allow-similar]
 structure column-duplicate TABLE FIELD 布局revision VIEW [--tag 标签ID] [--allow-similar]
-复制字段定义、格式、生成设置与所有活动行的值，返回可整体撤回的 changeId。目标视图在来源列右侧插入，其他视图末尾追加；不会触发生成。
+复制字段定义、格式、生成设置与所有活动行的值，返回可整体撤回的 changeId。自动编号列的副本不照抄号码，按表里现在的行序从 1 重新编号。目标视图在来源列右侧插入，其他视图末尾追加；不会触发生成。
 structure column-format TABLE FIELD 布局revision --file conversation:/format.json
 完整替换列的显示设置，传 {} 恢复默认，键不属于该列类型时整份拒绝。数字可设 decimalPlaces（0–20）、useGrouping、abbreviate（大数缩写，界面按语言写万/亿或 K/M/B，命令行读出仍是完整数字）、prefix、suffix；文字可设 multiline；货币可设 currency（${BASE_CURRENCY_CODES.join('/')}，默认 CNY）、decimalPlaces（默认按币种，日元、韩元 0 位，其余 2 位）与 useGrouping（默认 true）；百分比可设 decimalPlaces 与 percentDisplay（number/bar）；评分可设 ratingMax（3–10，默认 5，调低时已有的超限分数原样保留、界面按数字显示）与 ratingIcon（star/dot）；自动编号可设 prefix 与 digits（补零位数 1–10）；日期可设 dateFormat（standard/slash/long/us/eu/relative，默认 standard 即 YYYY-MM-DD）；日期时间可设 dateFormat 与 timeFormat（24h/12h）；网址可设 urlDisplay（full/domain）；颜色可设 colorDisplay（swatch_text/swatch）；周期可设 recurrenceDisplay（rule/next）。这些都只改界面显示，数据、筛选、排序、read 读出的值及 CSV 原值不变。
 structure column-display TABLE FIELD 布局revision symbol_text|tag  设置本表单选、多选或状态列的图形加文字或标签外观，read structure 读取 choiceDisplay。

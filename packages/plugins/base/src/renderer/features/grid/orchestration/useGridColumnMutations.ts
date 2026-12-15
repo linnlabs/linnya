@@ -138,6 +138,9 @@ export function useGridColumnMutations(options: GridColumnMutationsOptions) {
         ]
       : [];
     finishCommittedColumnMutation(receipt.result, copyLabel, undoSteps);
+    // 自动编号的副本不照抄号码，而是按现在的行序重新编号；不说一声，用户会以为两列号码一一对应。
+    if (column.type === 'autonumber')
+      showNotice(formatGridMessage(translate, 'base.grid.column.duplicateRenumbered', { column: copyLabel }));
     options.onColumnDuplicated?.(receipt.result.columnId);
     return true;
   }

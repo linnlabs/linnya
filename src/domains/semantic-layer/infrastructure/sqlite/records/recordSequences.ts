@@ -21,12 +21,17 @@ export function allocateRecordNumbers(
   return Object.fromEntries(rows.map(row => [row.field_id, row.last_number]));
 }
 
-/** 初建编号列时连同已回收的行一起编号，恢复行时无需再分配。快照按页读取，保留引用与领取状态。 */
+/**
+ * 初建编号列时连同已回收的行一起编号，恢复行时无需再分配。快照按页读取，保留引用与领取状态。
+ * 新建编号列按记录创建先后编号；复制编号列（order 为 position）按表里的手动行序从 1 重编，
+ * 副本是一列新的编号，不照抄原号码（原列可能有永久删除留下的空号）。
+ */
 export function initializeRecordSequence(
   db: Database.Database,
   tagId: string,
   fieldId: string,
-  at: number
+  at: number,
+  order: 'created' | 'position' = 'created'
 ) {
   const container = db
     .prepare<
@@ -40,16 +45,16 @@ export function initializeRecordSequence(
       `
     SELECT r.id, (SELECT recorded_at FROM semantic_published_versions WHERE object_kind='record'
       AND object_id=r.id ORDER BY revision LIMIT 1) AS first_at FROM semantic_records r WHERE container_id=?
+      ORDER BY r.position_key,r.id
   `
     )
     .all(container.container_id);
-  const created = readRecordCreations(
-    db,
-    existing.map(row => row.id)
-  );
-  const rows = existing.map(row => {
-    const birth = created.get(row.id);
-    return { id: row.id, at: birth?.at ?? row.first_at, order: birth?.order ?? 0 };
+  const created = order === 'created' ? readRecordCreations(db, existing.map(row => row.id)) : null;
+  const rows = existing.map((row, position) => {
+    const birth = created?.get(row.id);
+    return created
+      ? { id: row.id, at: birth?.at ?? row.first_at, order: birth?.order ?? 0 }
+      : { id: row.id, at: 0, order: position };
   });
   rows.sort((a, b) => a.at - b.at || a.order - b.order || a.id.localeCompare(b.id));
   db.prepare(

@@ -92,6 +92,7 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.column.editSave': '保存',
   'base.grid.column.copyName': '{column} 副本',
   'base.grid.column.duplicateUnavailable': '当前无法复制列。',
+  'base.grid.column.duplicateRenumbered': '“{column}”是一列新的自动编号：按表里现在的行序从 1 重新编号，前缀和位数照原列。',
   'base.grid.column.duplicateInUse': duplicateColumnInUseMessage,
   'base.grid.column.undoConflictFallback': '此列在该操作后已被修改，无法撤销该操作。',
   'base.grid.column.operationsUnavailable': '当前无法修改列。',
@@ -550,6 +551,8 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.column.editSave': 'Save',
   'base.grid.column.copyName': 'Copy of {column}',
   'base.grid.column.duplicateUnavailable': 'Column duplication is unavailable here.',
+  'base.grid.column.duplicateRenumbered':
+    '“{column}” is a new auto-number column, numbered from 1 in the table’s current row order. Prefix and digits follow the original.',
   'base.grid.column.duplicateInUse':
     'Other settings still use the duplicated column. Remove those references first.',
   'base.grid.column.undoConflictFallback': 'This column has been modified since the operation, which cannot be undone.',
