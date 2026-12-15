@@ -1,7 +1,8 @@
 <template>
   <AnnotationHandle
+    :block-id="blockId"
     :annotations="annotationSummary.annotations"
-    @create-annotation="handleCreateAnnotation"
+    @activate="handleActivate"
   />
 </template>
 
@@ -11,7 +12,7 @@
  *
  * 中文说明：
  * - 这里只迁移右侧批注按钮这一层轻 UI；
- * - 创建批注仍走 EditorContext 提供的 Annotation 编排；
+ * - 创建批注仍走 EditorContext 提供的 Annotation 编排，开关卡片走批注摆法状态；
  * - 批注面板、重叠避让、持久化不进入 BlockChromeHost，避免 Host 变重。
  */
 
@@ -19,6 +20,7 @@ import { computed, inject, onBeforeUnmount, ref, watch, type Ref } from 'vue';
 import AnnotationHandle from '../../features/Annotation/ui/AnnotationHandle.vue';
 import highlightState from '../../features/Annotation/AnnoHighlightState';
 import {
+  ANNOTATION_PRESENTATION_KEY,
   ANNOTATION_RUNTIME_STORE_KEY,
   TRIGGER_ANNOTATION_CREATE_KEY,
 } from '../../features/Annotation/definitions/injectionKeys';
@@ -42,6 +44,7 @@ const annotationStore = inject<Ref<AnnotationRuntimeStoreLike | null | undefined
   emptyAnnotationStore
 );
 const triggerAnnotationCreate = inject(TRIGGER_ANNOTATION_CREATE_KEY, null);
+const annotationPresentation = inject(ANNOTATION_PRESENTATION_KEY, null);
 
 const currentBlockId = computed(() => props.blockId);
 const annotationSummary = useAnnotationHandleSummary(currentBlockId, annotationStore);
@@ -65,12 +68,14 @@ onBeforeUnmount(() => {
   props.rootBlockOuterElement?.removeAttribute('data-has-annotations');
 });
 
-async function handleCreateAnnotation(event: MouseEvent): Promise<void> {
+async function handleActivate(event: MouseEvent): Promise<void> {
   const startedAt = readAnnotationPerfNowMs();
   event.preventDefault();
   event.stopPropagation();
 
+  // 已有批注：卡片模式下开关该段卡片，列模式下批注就在旁边，不响应。
   if (annotationSummary.value.hasAnnotations) {
+    annotationPresentation?.toggleBlock(props.blockId);
     publishAnnotationInteractionPerf({
       kind: 'annotation-click',
       blockId: props.blockId,

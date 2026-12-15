@@ -25,12 +25,6 @@ export const AnnotationKeyboardExtension = Extension.create({
       keys: keys, // 传递一个数组，让 KeyboardRegistry 尝试匹配任何一个
       handler: (context) => {
         const posUtils = new PositionUtils(context.editor);
-        const annotationStore = context.editor.annotationStore; // 从 editor 实例获取
-
-        if (!annotationStore) {
-          console.error('[AnnotationKeyboardExtension] AnnotationStore not found on editor instance.');
-          return false; // 或者 true 如果我们想阻止默认行为即使出错了
-        }
         return handleAnnotationCreate({
           view: context.view, // handleAnnotationCreate 实际上不需要 view
           event: context.event,
@@ -38,7 +32,6 @@ export const AnnotationKeyboardExtension = Extension.create({
           editor: context.editor, // 传递 editor 实例
           // 传递实例化后的工具或 store，或者适配 handleAnnotationCreate
           getPosUtils: () => posUtils, 
-          getAnnotationStore: () => annotationStore,
           debugLog: (...args) => { if (/* dev_flag */ false) console.debug('[AnnoKeyboardExtension->handleAnnotationCreate]', ...args); },
         });
       },

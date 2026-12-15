@@ -45,6 +45,8 @@ export interface ResolveBlockChromeHostSurfaceTargetsInput {
   shouldRender: boolean;
   renderPlans: readonly BlockChromeRenderPlan[];
   hydratedRevisionIndicatorBlockIds: readonly string[];
+  /** 卡片模式下常驻批注图标、且已水合的块；只挂批注图标，不带其他 chrome。 */
+  hydratedPinnedAnnotationHandleBlockIds: readonly string[];
   getRuntimeHandle: (blockId: string) => RootBlockRuntimeHandle | null;
 }
 
@@ -111,17 +113,29 @@ export function resolveBlockChromeHostSurfaceTargets(
     }];
   });
 
-  const annotationHandleTargets = resolveBlockChromeRenderTargets({
-    plans: filterPlansBySurface(input.renderPlans, 'annotation-handle'),
-    getRuntimeHandle: input.getRuntimeHandle,
-  }).flatMap((target): BlockChromeHostSurfaceTarget[] => {
+  const annotationHandlePlans = filterPlansBySurface(input.renderPlans, 'annotation-handle');
+  const plannedAnnotationHandleBlockIds = new Set(annotationHandlePlans.map((plan) => plan.blockId));
+  const annotationHandleAnchors = [
+    ...resolveBlockChromeRenderTargets({
+      plans: annotationHandlePlans,
+      getRuntimeHandle: input.getRuntimeHandle,
+    }).map((target) => ({ blockId: target.plan.blockId, anchorElement: target.anchorElement })),
+    // 常驻图标与 active chrome 的图标 key 相同，块被悬停时复用同一个组件，不重挂。
+    ...input.hydratedPinnedAnnotationHandleBlockIds
+      .filter((blockId) => !plannedAnnotationHandleBlockIds.has(blockId))
+      .flatMap((blockId) => {
+        const anchorElement = input.getRuntimeHandle(blockId)?.getChromeAnchor() ?? null;
+        return anchorElement ? [{ blockId, anchorElement }] : [];
+      }),
+  ];
+  const annotationHandleTargets = annotationHandleAnchors.flatMap((target): BlockChromeHostSurfaceTarget[] => {
     const mountElement = resolveRootBlockElement(target.anchorElement);
     if (!mountElement) return [];
 
     return [{
       kind: 'annotation-handle',
-      key: createSurfaceKey('annotation-handle', target.plan.blockId, mountElement),
-      blockId: target.plan.blockId,
+      key: createSurfaceKey('annotation-handle', target.blockId, mountElement),
+      blockId: target.blockId,
       mountElement,
       rootBlockOuterElement: resolveRootBlockOuterElement(mountElement),
     }];

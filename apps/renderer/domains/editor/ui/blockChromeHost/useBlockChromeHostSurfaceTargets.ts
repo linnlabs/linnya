@@ -17,6 +17,7 @@ import {
 export function useBlockChromeHostSurfaceTargets(params: {
   editor: Editor
   activeChromeBlocks: ComputedRef<readonly ActiveChromeBlock[]>
+  pinnedAnnotationHandleBlockIds: ComputedRef<ReadonlySet<string>>
   renderVirtualizationEngine: RenderVirtualizationEngine | null
 }): {
   surfaceTargets: ComputedRef<BlockChromeHostSurfaceTarget[]>
@@ -63,6 +64,12 @@ export function useBlockChromeHostSurfaceTargets(params: {
     return hydratedBlockIds.value.filter((blockId) => pendingBlockIds.has(blockId))
   })
 
+  const hydratedPinnedAnnotationHandleBlockIds = computed<readonly string[]>(() => {
+    const pinnedBlockIds = params.pinnedAnnotationHandleBlockIds.value
+    if (pinnedBlockIds.size === 0) return []
+    return hydratedBlockIds.value.filter((blockId) => pinnedBlockIds.has(blockId))
+  })
+
   const shouldRenderHostSurfaces = computed(() => {
     void runtimeVersion.value
     return getFlag('blockChromeLayerEnabled') && shouldUseVirtualRootBlockRenderingForOwner(params.editor)
@@ -74,6 +81,7 @@ export function useBlockChromeHostSurfaceTargets(params: {
       shouldRender: shouldRenderHostSurfaces.value,
       renderPlans: renderPlans.value,
       hydratedRevisionIndicatorBlockIds: hydratedRevisionIndicatorBlockIds.value,
+      hydratedPinnedAnnotationHandleBlockIds: hydratedPinnedAnnotationHandleBlockIds.value,
       getRuntimeHandle: (blockId) => getHydratedRootBlockRuntimeHandle(blockId, params.editor),
     })
   })

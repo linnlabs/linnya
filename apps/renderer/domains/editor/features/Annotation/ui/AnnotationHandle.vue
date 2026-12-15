@@ -1,76 +1,99 @@
 <!--
- * src/renderer/features/Annotation/ui/AnnotationHandle.vue
- * 作用: 批注手柄组件，根据批注状态动态显示不同的SVG图标。
+ * AnnotationHandle.vue
+ * 段落右侧的批注入口按钮：没有批注时是“添加批注”，有批注时显示状态与条数。
+ *
+ * 中文说明：
+ * - 用原生 button，键盘能聚焦、Enter/空格触发，读屏能读出“3 条批注”或“添加批注”；
+ * - 卡片模式下有批注的段落常驻显示，并作为卡片的对齐锚点登记到批注摆法状态；
+ * - 点击后做什么由外层（小文档的 BlockChrome、大文档的 Host）决定，这里只负责呈现。
 -->
 <template>
-  <div
+  <button
+    ref="handleRef"
+    type="button"
     class="annotation-handle"
+    :class="{
+      'is-pinned': isPinned,
+      'is-open': isOpen,
+      'is-resolved': summary.status === 'resolved',
+      'has-count': summary.count >= 2,
+    }"
     data-annotation-handle="true"
-    @click="handleClick"
+    contenteditable="false"
+    :aria-label="editorMessage(labelKey, { count: summary.count })"
+    :aria-expanded="isPopoverMode ? isOpen : undefined"
+    @click="emit('activate', $event)"
   >
     <component
       :is="currentIcon"
       class="annotation-icon"
+      aria-hidden="true"
     />
-  </div>
+    <span
+      v-if="summary.count >= 2"
+      class="annotation-handle__count"
+      aria-hidden="true"
+    >{{ summary.count }}</span>
+  </button>
 </template>
 
 <script setup lang="ts">
-import { computed, inject } from 'vue';
-import { AnnotationState } from '../commands/AnnoStateCommands';
-import { CommentAddIcon } from '@linnya/renderer-ui/icons';
-import { CommentIcon } from '@linnya/renderer-ui/icons';
-import { CommentCheckmarkIcon } from '@linnya/renderer-ui/icons';
-
-interface AnnotationHandleItem {
-  readonly state?: string | null;
-}
-
-interface AnnotationStateContract {
-  readonly RESOLVED: string;
-}
+import { computed, inject, onBeforeUnmount, shallowRef, watch } from 'vue';
+import { CommentAddIcon, CommentCheckmarkIcon, CommentIcon } from '@linnya/renderer-ui/icons';
+import { ANNOTATION_PRESENTATION_KEY } from '../definitions/injectionKeys';
+import {
+  resolveAnnotationHandleLabelKey,
+  summarizeAnnotationHandle,
+  type AnnotationHandleSummaryInput,
+} from '../functions/resolveAnnotationLayout';
+import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 
 const props = withDefaults(defineProps<{
-  readonly annotations?: readonly AnnotationHandleItem[];
+  readonly blockId: string | null;
+  readonly annotations?: readonly AnnotationHandleSummaryInput[];
 }>(), {
   annotations: () => [],
 });
 
 const emit = defineEmits<{
-  'create-annotation': [event: MouseEvent];
+  activate: [event: MouseEvent];
 }>();
 
-// 尝试从父组件注入 AnnotationState
-const injectedAnnotationState = inject<AnnotationStateContract | null>('AnnotationState', null);
-const stateContract: AnnotationStateContract = injectedAnnotationState || AnnotationState;
+const { editorMessage } = useEditorLocalization();
+const presentation = inject(ANNOTATION_PRESENTATION_KEY, null);
+const handleRef = shallowRef<HTMLButtonElement | null>(null);
 
-const status = computed(() => {
-  if (!props.annotations || props.annotations.length === 0) {
-    return 'none'; // 没有批注
-  }
-  const allResolved = props.annotations.every(
-    annotation => annotation.state === stateContract.RESOLVED
-  );
-  if (allResolved) {
-    return 'resolved'; // 所有批注都已解决
-  }
-  return 'active'; // 有活动的或未解决的批注
-});
+const summary = computed(() => summarizeAnnotationHandle(props.annotations));
+const labelKey = computed(() => resolveAnnotationHandleLabelKey(summary.value));
+const isPopoverMode = computed(() => presentation?.mode.value === 'popover');
+const isOpen = computed(() => !!props.blockId && presentation?.openBlockId.value === props.blockId);
+// 卡片模式下批注列被收起，有批注的段落只能靠这个图标找到批注，所以常驻显示。
+const isPinned = computed(() => isPopoverMode.value && (summary.value.count > 0 || isOpen.value));
 
 const currentIcon = computed(() => {
-  switch (status.value) {
+  switch (summary.value.status) {
     case 'none':
       return CommentAddIcon;
     case 'resolved':
       return CommentCheckmarkIcon;
-    case 'active':
     default:
       return CommentIcon;
   }
 });
 
-const handleClick = (event: MouseEvent) => {
-  // 总是触发创建新批注的事件，并传递原始事件对象
-  emit('create-annotation', event);
-};
-</script> 
+// 卡片对齐的是图标本身；同一段的图标可能因水合、换挂载点重建，按元素登记与注销。
+let unregisterHandle: (() => void) | null = null;
+watch(
+  [() => props.blockId, handleRef],
+  ([blockId, element]) => {
+    unregisterHandle?.();
+    unregisterHandle = blockId && element && presentation ? presentation.registerHandle(blockId, element) : null;
+  },
+  { immediate: true, flush: 'post' }
+);
+
+onBeforeUnmount(() => {
+  unregisterHandle?.();
+  unregisterHandle = null;
+});
+</script>

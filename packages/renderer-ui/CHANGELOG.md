@@ -2,6 +2,10 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.39.1 - 2026-12-15
+
+- 点击外部关闭改按点击时的事件路径判断：浮层里的按钮在自己的点击处理里被换掉（如“编辑”换成输入框）时，不再因为点击冒泡到 document 时它已离开 DOM 而误关浮层。`BaseDropdown`、`CustomSelect` 等共用 `useOutsideClick` 的浮层都受益，调用方无需改动。
+
 ## 3.39.0 - 2026-12-15
 
 - 输入法组字中的按键不再当成操作：浮层栈不再因拼音选字时的 Esc 关闭弹窗或下拉，`AlertDialog` 不再因组字回车执行默认操作，`ToolbarMenuButton` 与 `CustomSelect` 面板里的输入框组字时按 Esc 不关菜单。调用方无需改动。

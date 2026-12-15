@@ -197,11 +197,17 @@ Shell pending 投影必须串行执行。该流程归属 Revision 编排层，�
 Editor 级虚拟化 wiring 统一收口在 `ui/runtime/setupEditorVirtualizationRuntime.ts`：
 
 - 创建 `BlockVisibilityManager` 和 `RenderVirtualizationEngine`；
-- 在 editor ready 后安装 Shell visibility bridge 与 Revision pending projection bridge；
-- 在 `.editor-shell` scroll root ready 后统一 `resetObserver()` 并触发 `scroll-root-ready` refresh；
+- 用 `ui/runtime/resolveEditorScrollRoot.ts` 按当前 Editor 自己的 DOM 往上找最近的 `.editor-shell` 作为滚动容器，engine、visibility manager 和 `EditorContext.vue` 的滚动监听、定位都从返回的 `getScrollRoot()` 取；
+- 在 scroll root ready 后统一 `resetObserver()` 并触发 `scroll-root-ready` refresh；
 - 组件卸载时按同一入口释放 bridge、engine 和 visibility manager。
 
-`EditorContext.vue` 只负责提供 editor / scrollRoot 生命周期，并把 runtime 返回的 `renderVirtualizationEngine`、`blockVisibilityManager` 继续通过 InjectionKey 暴露给子组件。不要在 `EditorContext.vue` 或其他 UI 组件里重新创建第二套 engine、visibility manager 或 pending projection bridge。
+滚动容器规则：
+
+- 不用全局 `document.querySelector('.editor-shell')`。工作台外层还有一个同名但不滚动的 `.editor-shell`，文档顺序在前，全局查询拿到的是它；engine 在 Editor 挂进文档之前就会装一次滚动监听，曾因此绑到外层，长文档（超过虚拟化阈值）滚动后正文一直是空白占位。
+- Editor 还没挂进文档时 `getScrollRoot()` 返回 null，不兜底；`viewportTracker.install()` 每次以 `getScrollRoot()` 当前值为准，容器变了就从旧容器摘下监听、挂到新容器。
+- 回归测试：`integration/renderVirtualization.integration.test.ts` 按工作台的真实层级（外层同名 shell、正文后挂载）验证滚动后视口补齐；`controller/viewportTracker.test.ts` 验证容器变化后监听跟着换。
+
+`EditorContext.vue` 只负责提供 editor 生命周期，并把 runtime 返回的 `renderVirtualizationEngine`、`blockVisibilityManager` 继续通过 InjectionKey 暴露给子组件。不要在 `EditorContext.vue` 或其他 UI 组件里重新创建第二套 engine、visibility manager 或 pending projection bridge。
 
 ## 调试入口
 

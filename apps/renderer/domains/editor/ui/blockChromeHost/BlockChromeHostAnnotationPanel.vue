@@ -1,10 +1,11 @@
 <template>
   <Teleport
-    v-if="isMounted && panelPresence.hasPanels && panelMountElement"
+    v-if="isColumnMode && isMounted && panelPresence.hasPanels && panelMountElement"
     :to="panelMountElement"
   >
     <AnnotationPanel />
   </Teleport>
+  <AnnotationPopover v-else-if="!isColumnMode && panelPresence.hasPanels" />
 </template>
 
 <script setup lang="ts">
@@ -14,13 +15,17 @@
  * 中文说明：
  * - Host 只接管“批注面板应该挂到 annotation-layer”这个 surface 归属；
  * - 面板内部的编辑、删除、AI 动作、布局避让和持久化仍全部留在 Annotation feature；
- * - 没有批注时不常驻挂载 AnnotationPanel，减少空面板的全局监听和响应式订阅。
+ * - 没有批注时不常驻挂载 AnnotationPanel，减少空面板的全局监听和响应式订阅；
+ * - 窗格放不下批注列时改挂段落卡片（AnnotationPopover），两者共用同一份批注与操作，
+ *   切换摆法时正在写的草稿留在 store 里，换个地方接着显示。
  */
 
 import { computed, inject, nextTick, onMounted, ref, watch, type Ref } from 'vue';
 import AnnotationPanel from '../../features/Annotation/ui/AnnotationPanel.vue';
+import AnnotationPopover from '../../features/Annotation/ui/AnnotationPopover.vue';
 import {
   ANNOTATION_PANEL_POSITION_MANAGER_KEY,
+  ANNOTATION_PRESENTATION_KEY,
   ANNOTATION_RUNTIME_STORE_KEY,
 } from '../../features/Annotation/definitions/injectionKeys';
 import {
@@ -34,6 +39,8 @@ const annotationStore = inject<Ref<AnnotationRuntimeStoreLike | null | undefined
   emptyAnnotationStore
 );
 const panelPositionManager = inject(ANNOTATION_PANEL_POSITION_MANAGER_KEY, ref(null));
+const presentation = inject(ANNOTATION_PRESENTATION_KEY, null);
+const isColumnMode = computed(() => presentation?.mode.value !== 'popover');
 
 const isMounted = ref(false);
 const panelPresence = useAnnotationPanelPresence(annotationStore);
@@ -49,9 +56,9 @@ onMounted(() => {
 });
 
 watch(
-  [isMounted, () => panelPresence.value.panelCount, panelMountElement],
-  async ([mounted, panelCount, mountElement]) => {
-    if (!mounted || panelCount === 0 || !mountElement) return;
+  [isMounted, () => panelPresence.value.panelCount, panelMountElement, isColumnMode],
+  async ([mounted, panelCount, mountElement, columnMode]) => {
+    if (!mounted || panelCount === 0 || !mountElement || !columnMode) return;
 
     // Teleport 的面板 DOM 在下一轮更新后才进入 owner layer；此时做一次全量布局，
     // 可覆盖首屏恢复持久化批注和稍后创建首个 draft 两种挂载时序。
