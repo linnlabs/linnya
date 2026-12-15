@@ -83,3 +83,31 @@ it('每个编辑器用自己的 Markdown 分词：建了又销毁的编辑器不
   // 原先每建一个编辑器，全局单例上就多一批分词函数，并经它们永久留住整个编辑器和它所在的界面。
   expect(marked.defaults.extensions).toBeNull();
 });
+
+it('含图片与多段换行的表格在浏览器编辑器和只读 DOM 间往返一致且与 Node 解析同源', async () => {
+  const { Editor } = await import('@tiptap/core');
+  const { createMarkdownDocumentExtensions, serializeMarkdownDocument } = await import('../index');
+  const source = [
+    '| 图示 | 说明 |',
+    '| --- | --- |',
+    '| 单元格1<br>![图 A \\| B](asset:img-1 "标 \\| 题") | 第一行<br>第二行 |',
+  ].join('\n');
+  const parsed = parseMarkdownDocument(source);
+  const editor = new Editor({ extensions: createMarkdownDocumentExtensions(), content: source, contentType: 'markdown' });
+  try {
+    expect(editor.getJSON()).toEqual(parsed);
+    const exported = editor.getMarkdown();
+    expect(parseMarkdownDocument(exported)).toEqual(parsed);
+    expect(serializeMarkdownDocument(editor.getJSON())).toBe(exported);
+
+    const host = document.createElement('article');
+    host.append(createMarkdownDocumentFragment(parsed, document));
+    const img = host.querySelector('td img');
+    expect(img?.getAttribute('src')).toBe('asset:img-1');
+    expect(img?.getAttribute('alt')).toBe('图 A | B');
+    expect(img?.getAttribute('title')).toBe('标 | 题');
+    expect(host.querySelectorAll('td')[1]?.querySelectorAll('p')).toHaveLength(2);
+  } finally {
+    editor.destroy();
+  }
+});

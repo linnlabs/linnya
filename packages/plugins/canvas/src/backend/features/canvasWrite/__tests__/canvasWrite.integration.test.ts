@@ -5,7 +5,8 @@ import { CanvasTextDocumentSchema, CanvasSnapshotSchema, createCanvasPlainTextDo
 import { CanvasCliBatchSchema } from '../../../../shared/cli/definitions/canvasCli';
 import { canvasPluginMigrations } from '../../../persistence/migrations';
 import { initializeCanvasDocument, readCanvasSnapshot, commitCanvasOperations } from '../../canvasCommit';
-import { prepareCanvasWrite, type CanvasWritePorts } from '../index';
+import { projectCanvasCardBody } from '../../canvasProjection';
+import { normalizeCanvasInlineImages, prepareCanvasWrite, type CanvasWritePorts } from '../index';
 
 it('measures a 300-card batch once and places against the final transaction state without overlaps', async () => {
   const db = new Database(':memory:'); db.exec('CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY)');
@@ -108,4 +109,92 @@ it('CLI原位改线保留身份和端点，样式后写生效但不覆盖用户�
       ]) }, ports)).rejects.toMatchObject({ code: 'wrong_element_type', operation: 1 });
     expect(readCanvasSnapshot(db, 'canvas')).toEqual(latest);
   } finally { db.close(); }
+});
+
+it('含表格单元格图片的文字卡经投影写出、读回与再次提交保持内容与受管图片一致', async () => {
+  const db = new Database(':memory:');
+  try {
+    db.exec('CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY)');
+    for (const migration of canvasPluginMigrations) migration.up(db);
+    db.prepare('INSERT INTO workspace_nodes VALUES (?)').run('canvas');
+    initializeCanvasDocument(db, 'canvas');
+
+    const preparedAssets = new Map<string, string>([
+      ['conversation:/diagram.png', 'asset-diagram'],
+      ['asset:asset-diagram', 'asset-diagram'],
+    ]);
+    const ports: CanvasWritePorts = {
+      parseText: async text =>
+        normalizeCanvasInlineImages(CanvasTextDocumentSchema.parse(parseMarkdownDocument(text)), async source => {
+          const assetId = preparedAssets.get(source);
+          if (!assetId) throw new Error(`unexpected image source: ${source}`);
+          return { assetId };
+        }),
+      resolveDocument: async () => { throw new Error('unused'); },
+      prepareImage: async () => { throw new Error('unused'); },
+      measure: async cards => cards.map(card => ({ ref: card.ref, height: 160 })),
+    };
+
+    const actor = { viewId: 'agent', source: { kind: 'agent' as const, conversationId: 'chat', runId: 'run' } };
+    const created = await prepareCanvasWrite(
+      {
+        snapshot: readCanvasSnapshot(db, 'canvas'),
+        dryRun: false,
+        signal: new AbortController().signal,
+        operations: CanvasCliBatchSchema.parse([{
+          op: 'add',
+          type: 'text',
+          text: '| 图示 | 备注 |\n| --- | --- |\n| 单元格1<br>![图 A \\| B](conversation:/diagram.png "说明 \\| 1") | 第一行<br>第二行 |',
+        }]),
+      },
+      ports,
+    );
+    commitCanvasOperations({
+      database: db,
+      actor,
+      now: 1,
+      request: { documentId: 'canvas', requestId: 'add-table-image', operations: created.operations },
+    });
+
+    const firstSnapshot = readCanvasSnapshot(db, 'canvas');
+    expect(firstSnapshot.integrity).toBeUndefined();
+    const firstCard = firstSnapshot.elements[0];
+    expect(firstCard?.type).toBe('text');
+    if (!firstCard || firstCard.type !== 'text') throw new Error('expected text card');
+
+    const exportedFirst = projectCanvasCardBody(firstCard, { documentPaths: new Map() });
+    expect(exportedFirst).toContain('单元格1<br>![图 A \\| B](asset:asset-diagram "说明 \\| 1")');
+    expect(exportedFirst).toContain('第一行<br>第二行');
+
+    const roundTripped = await prepareCanvasWrite(
+      {
+        snapshot: firstSnapshot,
+        dryRun: false,
+        signal: new AbortController().signal,
+        operations: CanvasCliBatchSchema.parse([{
+          op: 'update',
+          id: firstCard.id,
+          revision: firstCard.revision,
+          text: exportedFirst,
+        }]),
+      },
+      ports,
+    );
+    commitCanvasOperations({
+      database: db,
+      actor,
+      now: 2,
+      request: { documentId: 'canvas', requestId: 'roundtrip-table-image', operations: roundTripped.operations },
+    });
+
+    const secondSnapshot = readCanvasSnapshot(db, 'canvas');
+    expect(secondSnapshot.integrity).toBeUndefined();
+    const secondCard = secondSnapshot.elements[0];
+    expect(secondCard?.type).toBe('text');
+    if (!secondCard || secondCard.type !== 'text') throw new Error('expected text card');
+    expect(secondCard.data.content).toEqual(firstCard.data.content);
+    expect(projectCanvasCardBody(secondCard, { documentPaths: new Map() })).toBe(exportedFirst);
+  } finally {
+    db.close();
+  }
 });

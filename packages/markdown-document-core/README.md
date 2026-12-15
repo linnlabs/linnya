@@ -18,7 +18,7 @@
 
 节点沿用官方 `inlineMath` / `blockMath`，公式属性为 `latex`。行内样式包括 underline、highlight、textStyle（仅 color）、subscript、superscript；不开放字体或字号属性。JSON 准入同时检查未知属性、公式/颜色值类型与 ProseMirror 内容结构。
 
-Markdown 使用 `++下划线++`、`==高亮==`、`~下标~`、`^上标^`、`$行内公式$` 与独立 `$$` 公式块。颜色使用官方 shortcode 形式 `[textStyle color="%23C00"]正文[/textStyle]` / `[highlight color="yellow"]正文[/highlight]`，属性值按 URI 编码转义；没有颜色的 highlight 仍输出 `==正文==`。这些 handlers 不经过 HTML/DOMParser，因此 Node 与 Renderer 解析一致。空或换行的行内公式用 `[inlineMath latex="…"]` 显式表示，公式里的 `\$` 保留为 TeX 转义，不误当结束符。普通 Markdown 强调、链接、代码、列表与表格规则继续复用官方扩展。
+Markdown 使用 `++下划线++`、`==高亮==`、`~下标~`、`^上标^`、`$行内公式$` 与独立 `$$` 公式块。颜色使用官方 shortcode 形式 `[textStyle color="%23C00"]正文[/textStyle]` / `[highlight color="yellow"]正文[/highlight]`，属性值按 URI 编码转义；没有颜色的 highlight 仍输出 `==正文==`。这些 handlers 不经过 HTML/DOMParser，因此 Node 与 Renderer 解析一致。空或换行的行内公式用 `[inlineMath latex="…"]` 显式表示，公式里的 `\$` 保留为 TeX 转义，不误当结束符。便携表格（`PortableTableKit`）在官方表格扩展基础上统一转义单元格内竖线，并在纯 token 层拆分单元格内的 `<br>` 多段内容与块级图片，使含图片和多段换行的表格在 Node 与 Renderer 下都能无损往返且不触发 `paragraph` 内容约束错误。普通 Markdown 强调、链接、代码与列表规则继续复用官方扩展。
 
 交互公式与只读 DOM 使用同一 KaTeX 信任、错误与 displayMode 配置，禁止 TeX 授予 HTML/链接权限。只读 fragment 会生成真实排版 DOM，调用方加载 `style.css` 即同时带上对应公式字体；不创建 Editor 或 NodeView。HTML 源文仍保持原有只读原文行为。
 
