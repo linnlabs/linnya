@@ -14,7 +14,7 @@ import type { ActiveGenerationBatch, ActiveGenerationDialog } from '../orchestra
 import BaseGridGenerationBar from './BaseGridGenerationBar.vue';
 import BaseGridGenerationCellBadge from './BaseGridGenerationCellBadge.vue';
 import BaseGridGenerationDialog from './BaseGridGenerationDialog.vue';
-import { clickFreshControl } from '../testing/clickFreshControl';
+import { clickFreshControl } from '../__tests__/clickFreshControl';
 
 const STUB_SOURCE: BaseRowWindowSource = {
   async readWindow() {

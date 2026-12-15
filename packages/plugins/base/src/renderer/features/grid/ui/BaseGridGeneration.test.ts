@@ -14,7 +14,7 @@ import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTyp
 import { appendAssetsToValue, parseAssetsValue } from '../functions/cellValueParsing';
 import type { GenerationKind } from '../functions/gridGeneration';
 import BaseGrid from './BaseGrid.vue';
-import { clickFreshControl } from '../testing/clickFreshControl';
+import { clickFreshControl } from '../__tests__/clickFreshControl';
 
 function createGenerationGridFixture(options?: {
   readonly totalRows?: number;
