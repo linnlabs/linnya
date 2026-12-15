@@ -47,12 +47,23 @@ describe('useElementClipboard', () => {
   it('duplicates the selection without replacing what the user copied', async () => {
     const { clipboard, intents, manual } = mountClipboard();
     const store = useSlidesElementClipboardStore();
-    const earlier = { documentId: 'deck', objects: [{ ...copied, editKey: 'earlier' }] };
+    const earlier = { documentId: 'deck', objects: [{ ...copied, editKey: 'earlier', box: { x: 5, y: 3, w: 2, h: 1 } }] };
     store.write(earlier);
     manual.selectTargets([{ elementId: 'badge', nodeKind: 'shape', targetKind: 'shape', capabilities: ['copy'], authoringRef: { slideKey: 'overview', editKey: 'badge' }, authoringAncestorRefs: [], bounds: { x: 1, y: 1, w: 2, h: 1 }, polygon: [], translationElementIds: ['badge'] }]);
     await clipboard.duplicate();
     expect(insertedBoxes(intents)).toEqual([1.2]);
     expect(intents[0]?.clipboardAction).toBe('duplicate');
     expect(store.content).toBe(earlier);
+  });
+
+  it('does not land the first paste on a duplicate made from the copied object', async () => {
+    const { clipboard, intents, manual } = mountClipboard();
+    const store = useSlidesElementClipboardStore();
+    store.write({ documentId: 'deck', objects: [copied] });
+    manual.selectTargets([{ elementId: 'badge', nodeKind: 'shape', targetKind: 'shape', capabilities: ['copy'], authoringRef: { slideKey: 'overview', editKey: 'badge' }, authoringAncestorRefs: [], bounds: { x: 1, y: 1, w: 2, h: 1 }, polygon: [], translationElementIds: ['badge'] }]);
+    await clipboard.duplicate();
+    clipboard.paste(); clipboard.paste();
+    expect(insertedBoxes(intents).map(x => x?.toFixed(4))).toEqual(['1.2000', '1.4000', '1.6000']);
+    expect(intents.map(intent => intent.clipboardAction)).toEqual(['duplicate', 'paste', 'paste']);
   });
 });

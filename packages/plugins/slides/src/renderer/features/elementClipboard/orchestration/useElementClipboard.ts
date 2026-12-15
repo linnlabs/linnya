@@ -9,8 +9,7 @@ import { slidesApi } from '../../../services/slidesApi';
 import { useSlidesElementClipboardStore } from '../store/slidesElementClipboardStore';
 import type { SlideClipboardContent } from '../definitions/elementClipboard';
 import type { SlidesInsertedObject } from '@plugin/slides/shared/authoringEditing';
-
-const PASTE_OFFSET = 0.2;
+import { advanceClipboardPastPlacedObjects, offsetForPaste } from '../functions/clipboardPlacement';
 
 /** 同稿会话剪贴板保存完整作者值；粘贴每次生成新身份，切稿即清空。 */
 export function createElementClipboard(submission: ManualEditSubmissionPort) {
@@ -53,8 +52,7 @@ export function createElementClipboard(submission: ManualEditSubmissionPort) {
   }
   function pasteContent(content: SlideClipboardContent, clipboardAction: 'paste' | 'duplicate'): readonly SlidesInsertedObject[] | null {
     if (text.requestCommit() === 'blocked') return null;
-    const objects = content.objects.map(object => ({ ...object, editKey: `inserted-${crypto.randomUUID()}`,
-      box: { ...object.box, x: object.box.x + PASTE_OFFSET, y: object.box.y + PASTE_OFFSET } }));
+    const objects = offsetForPaste(content.objects);
     const documentId = slides.currentDeckId;
     const index = slides.currentSlideIndex;
     const previousSelection = manualSelection.selectedTargets.map(target => target.elementId).join('\0');
@@ -76,7 +74,12 @@ export function createElementClipboard(submission: ManualEditSubmissionPort) {
   }
   async function duplicate(): Promise<void> {
     const content = await readSelection();
-    if (content && canInsert.value) pasteContent(content, 'duplicate');
+    if (!content || !canInsert.value) return;
+    const objects = pasteContent(content, 'duplicate');
+    const copied = clipboard.content;
+    if (!objects || !copied) return;
+    const advanced = advanceClipboardPastPlacedObjects(copied, content.documentId, objects);
+    if (advanced) clipboard.write(advanced);
   }
   function handleClipboardShortcut(event: KeyboardEvent): void {
     if (!editingEnabled.value || !ownsDocumentShortcut(event) || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
