@@ -153,7 +153,9 @@ function inspectScene(within, geometryWithin, checkOverflow) {
     .map(element => {
       // 目录和代码工具条本来就浮在正文之上。只比较同一层的控件，标题按文字范围而非整行布局盒计。
       // 移除键覆盖渐隐的标签尾部，图片悬浮操作覆盖预览，无模型引导覆盖整个输入区。保留同层按钮间的检查，另验证实际命中和改序。
-      const plane = chat ? element.closest('.ai-assistant-quote-preview__pill-close,.ai-assistant-input__model-setup-overlay,.conversation-image-edit__preview,.conversation-image-draft-item__preview') : editor && element.closest('.outline-sidebar,.outline-toggle-button,.code-block-controls,.document-pane__footer-end,.editor-command-bar,[data-editor-floating-toolbar]');
+      // 展开的审阅详情会临时盖住状态栏和边缘提示。常驻审阅条仍要与方向按钮比较，收起详情也不会移走它。
+      const plane = geometryWithin === '.linnya-canvas' ? element.closest('.canvas-agent-review-panel') :
+        chat ? element.closest('.ai-assistant-quote-preview__pill-close,.ai-assistant-input__model-setup-overlay,.conversation-image-edit__preview,.conversation-image-draft-item__preview') : editor && element.closest('.outline-sidebar,.outline-toggle-button,.code-block-controls,.document-pane__footer-end,.editor-command-bar,[data-editor-floating-toolbar]');
       // 斜杠刚插入的空标题只有占位换行，文字范围宽度为零，需要量承接输入的标题本身。
       if (!editor || element.matches('button') || !element.textContent.trim()) return { element, plane, box: bounds(element) };
       const range = document.createRange();

@@ -488,6 +488,12 @@ async function approval({ run, open, click, elements, searchFocus }, session, pr
   await click('恢复其中一张卡', '.canvas-review-target .linnya-ui-button');
   const restored = elements('dense').length;
   run.check('business-assertion', '只恢复一张删除卡', restored === 101, { restored });
+  // 收起临时详情再看常驻审阅条是否还挡住方向提示。完成组只改审阅元数据，栈顶仍是刚才的单卡恢复。
+  await click('收起删除详情', '.canvas-agent-review-summary');
+  await click('完成审阅');
+  await click('重做撤回');
+  const reapplied = elements('dense').length;
+  run.check('undo-redo', '完成审阅后只重做单卡撤回', restored === 101 && reapplied === 100, { restored, reapplied });
 }
 
 async function gestures({ run, open, key, point, view, elements }) {
