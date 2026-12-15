@@ -53,8 +53,6 @@ export const useUIStore = defineStore('ui', {
     // 编辑器实例版本号。真实 editor 实例不能放进 Pinia state：
     // 大文档下任何 UI mutation 都可能被 Pinia/Vue Devtools 快照遍历，导致 renderer 卡死。
     editorInstanceVersion: 0,
-    // 文件下拉菜单状态
-    isFileDropdownOpen: false,
     // 导出设置模态框状态
     exportSettingsModalVisible: false,
     currentExportType: null as string | null, // 'txt', 'pdf', 'docx', etc.
@@ -173,13 +171,6 @@ export const useUIStore = defineStore('ui', {
       return currentEditorInstance;
     },
 
-    // +++ 新增：设置文件下拉菜单状态 +++
-    setFileDropdownOpen(isOpen: boolean) {
-      if (this.isFileDropdownOpen !== isOpen) {
-        this.isFileDropdownOpen = isOpen;
-      }
-    },
-    
     // ++ 新增：设置导出设置模态框可见性和类型 ++
     setExportSettingsVisible(visible: boolean, type: string | null = null) {
       console.log(`[UIStore] Setting export settings visibility: ${visible}, type: ${type}`);

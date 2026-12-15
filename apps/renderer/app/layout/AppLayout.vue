@@ -18,7 +18,6 @@
   <div
     class="app-layout"
     :class="{
-      'file-dropdown-is-open': uiStore.isFileDropdownOpen,
       'block-hover-enabled': editorDocumentSettings.blockHoverEnabled,
       'app-layout--sidebar-animating': isSidebarAnimating,
       'app-layout--sidebar-collapsed': !uiStore.sidebarVisible,
