@@ -226,6 +226,8 @@ function retryNotice(status: 'waiting' | 'retrying' | 'failed', executionId: str
     total_attempts: 1,
     started_at: 1,
     delay_ms: 0,
+    error: 'Too Many Requests',
+    error_code: 'llm.rate_limited',
   };
 }
 
