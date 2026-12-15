@@ -30,6 +30,7 @@ import {
 import { escapePipeTableCell } from '../../shared/functions/pipeTableRow';
 import {
   escapeMarkdownBlockStart,
+  formatListItemInlineMarkdown,
   protectMarkdownLeadingWhitespace,
   protectQuoteLeadingWhitespace,
   selectMarkdownHardBreakToken,
@@ -492,7 +493,7 @@ function serializeBlockChild(
       ? `${Math.max(0, Math.floor(start))}${sourceMarker === ')' ? ')' : '.'} `
       : `${sourceMarker === '+' || sourceMarker === '*' ? sourceMarker : '-'} `;
     const indent = repeat('  ', Math.max(0, Math.floor(level)));
-    const inline = protectMarkdownLeadingWhitespace(
+    const inline = formatListItemInlineMarkdown(
       serializeInline(node, { inCodeBlock: false, projectInlineText, projectInlineNode })
     );
 

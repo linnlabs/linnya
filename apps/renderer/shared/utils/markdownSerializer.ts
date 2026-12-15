@@ -13,10 +13,12 @@ import {
   compareMarkdownInlineMarkPriority,
   escapeMarkdownBlockStart,
   escapePipeTableCell,
+  formatListItemInlineMarkdown,
   getMarkdownInlineMarkPriority,
   protectMarkdownLeadingWhitespace,
   protectQuoteLeadingWhitespace,
   selectMarkdownHardBreakToken,
+  unescapeLeadingTaskListPrefix,
   type MarkdownInlineHardBreakNeighbor,
 } from '@linnya/markdown-domain/editing'
 
@@ -404,9 +406,9 @@ function renderListItem(state: MarkdownSerializerState, node: ProsemirrorNode, c
   }
 
   if (lineBreakStyle === 'newline') {
-    state.renderInline(node)
+    renderProtectedInline(state, node, true, unescapeLeadingTaskListPrefix)
   } else {
-    renderProtectedInline(state, node, true, protectMarkdownLeadingWhitespace)
+    renderProtectedInline(state, node, true, formatListItemInlineMarkdown)
   }
 
   if (lineBreakStyle === 'newline') {

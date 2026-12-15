@@ -361,4 +361,33 @@ describe('Markdown canonical projection round-trip', () => {
       expect(semantics(secondDoc), sample).toEqual(semantics(firstDoc));
     }
   });
+
+  it('preserves task list bracket prefixes in bullet and ordered lists while keeping paragraph brackets escaped', async () => {
+    const markdown = [
+      '- [ ] 待办事项',
+      '- [x] 已完成事项',
+      '- [X] 大写已完成',
+      '  - [ ] 嵌套任务与 **重点**',
+      '- [ ] 检查 \\[字段\\]',
+      '- \\[a\\] 普通方括号',
+      '',
+      '1. [ ] 编号待办',
+      '2) [x] 括号完成',
+      '3. [X] 编号大写',
+      '',
+      '&#91; \\] 普通段落保持转义',
+      '',
+      '&#91;x\\] 普通段落同样转义',
+    ].join('\n');
+
+    const first = (await importMarkdownToDocJson(markdown)).docJson;
+    if (!first) throw new Error('Missing parsed task-list document');
+    const exported = project(first.content);
+
+    expect(exported).toBe(markdown);
+
+    const second = (await importMarkdownToDocJson(exported)).docJson;
+    expect(second && semantics(second)).toEqual(semantics(first));
+    expect(second && project(second.content)).toBe(exported);
+  });
 });

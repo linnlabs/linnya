@@ -631,4 +631,57 @@ describe('markdownSerializer', () => {
       expect(secondOutput, sample).toBe(firstOutput);
     }
   });
+
+  it('writes list-item task prefixes without backslashes consistently with backend while escaping paragraphs', async () => {
+    const markdown = [
+      '- [ ] 待办事项',
+      '- [x] 已完成事项',
+      '- [X] 大写已完成',
+      '  - [ ] 嵌套任务',
+      '- [ ] 检查 \\[字段\\]',
+      '- \\[a\\] 普通方括号',
+      '',
+      '1. [ ] 编号待办',
+      '2) [x] 括号完成',
+      '3. [X] 编号大写',
+      '',
+      '&#91; \\] 普通段落',
+      '',
+      '&#91;x\\] 普通段落二',
+    ].join('\n');
+
+    const first = await importMarkdownToDocJson(markdown);
+    if (!first.docJson) throw new Error('Missing parsed task-list document');
+    const backendExport = serializeMarkdownBlocks(flattenMarkdownDocumentBlocks(first.docJson));
+    const frontendExport = createMarkdownSerializer().serialize(
+      workspaceMarkdownSchemaLite.nodeFromJSON(first.docJson),
+    );
+
+    expect(frontendExport).toBe(markdown);
+    expect(frontendExport).toBe(backendExport);
+
+    // 不带空格的 [ ]、前导空格或字面反斜杠不按任务前缀放行，避免误写语义。
+    const { doc, rootBlock, listItemBlock, baseBlock } = workspaceMarkdownSchemaLite.nodes;
+    const edgeDoc = doc.createChecked(null, [
+      rootBlock.createChecked({ id: 'r-no-space' }, listItemBlock.createChecked({ id: 'l-1', listType: 'bullet', level: 0, marker: '-' }, workspaceMarkdownSchemaLite.text('[ ]'))),
+      rootBlock.createChecked({ id: 'r-leading-ws' }, listItemBlock.createChecked({ id: 'l-2', listType: 'bullet', level: 0, marker: '-' }, workspaceMarkdownSchemaLite.text(' [ ] 前有空格'))),
+      rootBlock.createChecked({ id: 'r-escaped' }, listItemBlock.createChecked({ id: 'l-3', listType: 'bullet', level: 0, marker: '-' }, workspaceMarkdownSchemaLite.text('\\[ \\] 字面反斜杠'))),
+      rootBlock.createChecked({ id: 'r-para' }, baseBlock.createChecked({ id: 'b-1' }, workspaceMarkdownSchemaLite.text('[ ] 普通段落'))),
+    ]);
+    const edgeFrontend = createMarkdownSerializer().serialize(edgeDoc);
+    const edgeBackend = serializeMarkdownBlocks(flattenMarkdownDocumentBlocks(edgeDoc.toJSON()));
+    expect(edgeFrontend).toBe(edgeBackend);
+    expect(edgeFrontend).toContain('- \\[ \\]');
+    expect(edgeFrontend).toContain('- &#x20;\\[ \\] 前有空格');
+    expect(edgeFrontend).toContain('- \\\\\\[ \\\\\\] 字面反斜杠');
+    expect(edgeFrontend).toContain('&#91; \\] 普通段落');
+
+    const reimportedEdge = await importMarkdownToDocJson(edgeFrontend);
+    if (!reimportedEdge.docJson) throw new Error('Missing reimported edge document');
+    const texts: string[] = [];
+    workspaceMarkdownSchemaLite.nodeFromJSON(reimportedEdge.docJson).descendants(node => {
+      if (node.isTextblock) texts.push(node.textContent);
+    });
+    expect(texts).toEqual(['[ ]', ' [ ] 前有空格', '\\[ \\] 字面反斜杠', '[ ] 普通段落']);
+  });
 });

@@ -4,9 +4,11 @@ export { assertProseMirrorJsonMatchesSchema } from './features/normalization/fun
 export { escapePipeTableCell, hasUnescapedPipe, splitPipeTableRow } from './shared/functions/pipeTableRow';
 export {
   escapeMarkdownBlockStart,
+  formatListItemInlineMarkdown,
   protectMarkdownLeadingWhitespace,
   protectQuoteLeadingWhitespace,
   selectMarkdownHardBreakToken,
+  unescapeLeadingTaskListPrefix,
   type MarkdownInlineHardBreakNeighbor,
 } from './shared/functions/markdownBlockStart';
 export {

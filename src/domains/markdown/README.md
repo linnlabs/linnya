@@ -128,7 +128,7 @@ current Markdown 投影按连续 mark 范围输出强调，Citation atom 与相�
 ## 文本投影与精确编辑
 
 普通括号、句中井号/大于号、词内下划线不再无条件加反斜杠；字面强调、链接、
-行首结构和代码仍按实际 Markdown 语义保护。行内代码使用足够长的 delimiter，
+行首结构和代码仍按实际 Markdown 语义保护。无序与有序列表项开头的 `[ ]`、`[x]`、`[X]`（后接空白）在前后端序列化器中均原样写出不加反斜杠，普通段落里的 `[ ]` 仍按既有规则转义。行内代码使用足够长的 delimiter，
 不在 code span 内插入会成为正文的反斜杠。新导入列表的编号和 marker 来自 parser
 `attrs.start/marker`（有序起始号含 0），表格列对齐进入已有 cell `align`；旧 JSON 未保存的样式不能恢复。
 

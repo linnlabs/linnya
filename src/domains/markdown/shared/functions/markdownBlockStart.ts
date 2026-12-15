@@ -68,6 +68,24 @@ export function protectMarkdownLeadingWhitespace(text: string): string {
 }
 
 /**
+ * 还原列表项开头任务列表前缀（`[ ]`、`[x]`、`[X]`，后接空白）的方括号转义。
+ *
+ * 原因：Workspace 文档暂未拆分独立任务列表节点，列表中原本的 `- [ ] 任务` / `1. [x] 任务`
+ * 经普通文本转义会变成 `- \[ \] 任务`，导致外部 Markdown 工具无法继续识别为任务列表；
+ * 仅在列表项开头放行这三种前缀，普通段落里的 `[ ]` 仍保持转义。
+ */
+export function unescapeLeadingTaskListPrefix(text: string): string {
+  return text.replace(/^\\\[([ xX])\\\](?=[ \t])/, '[$1]');
+}
+
+/**
+ * 列表项正文的写出保护：先保护行首空白，再保留项首任务列表前缀不加反斜杠。
+ */
+export function formatListItemInlineMarkdown(text: string): string {
+  return unescapeLeadingTaskListPrefix(protectMarkdownLeadingWhitespace(text));
+}
+
+/**
  * 保护普通段落（`baseBlock`）行首的所有块级语法触发前缀（空白、块公式、标题、引用、列表、分割线），
  * 供前后端序列化器共用，确保任何编辑器段落写出后再读保持块类型与原文不变。
  */
