@@ -26,7 +26,8 @@ export function markdownInlineWrappers(
 ): readonly InlineWrapper[] {
   const wrappers: InlineWrapper[] = [];
   for (const { type, attrs } of marks) {
-    if (type === 'link' && isRecord(attrs) && typeof attrs.href === 'string' && attrs.href.trim()) {
+    // 空目标也是合法 Markdown 链接。过滤空串会让 [string]() 再读时变成普通文字。
+    if (type === 'link' && isRecord(attrs) && typeof attrs.href === 'string') {
       const href = escapeLinkHref(attrs.href);
       const title = typeof attrs.title === 'string' && attrs.title ? ` "${attrs.title.replace(/"/g, '\\"')}"` : '';
       wrappers.push({ type, target: `${href}${title}` });
