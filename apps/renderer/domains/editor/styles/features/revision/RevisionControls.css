@@ -5,11 +5,18 @@
   margin-top: var(--space-1);
 }
 
-/* Host 路径贴在当前 rootBlock 右上角，避免依赖 editor 级 overlay 反复量坐标。 */
-.revision-toolbar.is-block-top-right-placement {
-  top: 4px !important;
-  left: auto !important;
+/*
+ * Host 路径贴在当前 rootBlock 顶部的修订状态行上，避免依赖 editor 级 overlay 反复量坐标。
+ * 状态行左端是增删字数、右端是修订时间，工具栏居中落在两者之间；不能靠右（会盖住时间），
+ * 也不挪到块底：长文里大块的底部常在视口外，指针移过去时还会先经过下一块。
+ * 工具栏比状态行高约 11px，上移一档让超出部分分在行的上下两侧，不压到正文首行。
+ */
+.revision-toolbar.is-block-header-placement {
+  top: calc(-1 * var(--space-1)) !important;
+  left: 0 !important;
   right: 0;
+  width: max-content;
+  margin-inline: auto;
 }
 
 .revision-toolbar .toolbar-btn {
