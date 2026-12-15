@@ -103,7 +103,7 @@
             }"
             @click="copyCommandAndOutput"
           >
-            <CopyIcon />
+            <CopyIcon :copied="copyFeedback === 'copied'" />
           </IconButton>
         </div>
       </div>
