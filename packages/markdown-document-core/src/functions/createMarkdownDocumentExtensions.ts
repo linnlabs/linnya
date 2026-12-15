@@ -6,7 +6,7 @@ import { ManagedImage } from '../definitions/managedImage';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { PortableTableKit } from '../definitions/portableTable';
 import { configurePortableImageBlocks } from '../definitions/portableImageBlocks';
-import { PortableSubscript, PortableSuperscript, PortableTextStyle, PortableColor, PortableHighlight } from '../definitions/portableMarks';
+import { configurePortableNestedMarks, PortableSubscript, PortableSuperscript, PortableTextStyle, PortableColor, PortableHighlight } from '../definitions/portableMarks';
 import { PortableInlineMath, PortableBlockMath } from '../definitions/portableMathematics';
 import { DocumentReferenceNode } from '../definitions/documentReference';
 import { createIsolatedMarked } from './createIsolatedMarked';
@@ -58,5 +58,5 @@ export function createMarkdownDocumentExtensions(overrides: Extensions = []): Ex
     Markdown.configure({ marked: createIsolatedMarked(), markedOptions: { gfm: true } }),
   ];
   const names = new Set(base.map(extension => extension.name));
-  return [...base.map(extension => replacements.get(extension.name) ?? extension), ...overrides.filter(extension => !names.has(extension.name))];
+  return [...base.map(extension => replacements.get(extension.name) ?? configurePortableNestedMarks(extension)), ...overrides.filter(extension => !names.has(extension.name))];
 }

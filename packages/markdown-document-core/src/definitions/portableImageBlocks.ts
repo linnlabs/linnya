@@ -16,6 +16,11 @@ const INLINE_ANCHOR_CLOSE_HTML = /^<\/a\s*>$/i;
 const HTML_ATTR_PATTERN =
   /([a-zA-Z_:][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
+/** 超出 Unicode 范围的数字实体按原文保留；直接转换会抛 RangeError，让整篇文档打不开。 */
+function decodeNumericEntity(code: number, source: string): string {
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : source;
+}
+
 function decodeBasicHtmlEntities(value: string): string {
   return value.replace(
     /&(amp|quot|lt|gt|apos|#39|#(\d+)|#x([0-9a-fA-F]+));/gi,
@@ -26,14 +31,8 @@ function decodeBasicHtmlEntities(value: string): string {
       if (lower === 'lt') return '<';
       if (lower === 'gt') return '>';
       if (lower === 'apos' || lower === '#39') return "'";
-      if (dec) {
-        const code = Number.parseInt(dec, 10);
-        return Number.isFinite(code) ? String.fromCodePoint(code) : match;
-      }
-      if (hex) {
-        const code = Number.parseInt(hex, 16);
-        return Number.isFinite(code) ? String.fromCodePoint(code) : match;
-      }
+      if (dec) return decodeNumericEntity(Number.parseInt(dec, 10), match);
+      if (hex) return decodeNumericEntity(Number.parseInt(hex, 16), match);
       return match;
     },
   );

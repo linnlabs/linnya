@@ -464,3 +464,21 @@ it('按写法与所在位置矩阵稳定往返全部图片形态，并保留链�
     content: [{ type: 'image', attrs: { src: 'asset:bad', linkHref: 123 } }],
   })).toThrow();
 });
+
+it('同类强调互相嵌套时只留一层，非法实体按原文保留，整篇仍能打开并稳定往返', () => {
+  const cases: readonly (readonly [string, string])[] = [
+    ['_外 *内* 外_', '*外 内 外*'],
+    ['**外 __内__ 外**', '**外 内 外**'],
+    ['~~外 ~~内~~ 外~~', '~~外 内 外~~'],
+    // 中间隔着链接或另一种强调时同样成立。
+    ['_前 [文 *内*](https://example.com) 后_', '*前 [文 内](https://example.com) 后*'],
+    ['_前 **粗 *内* 粗** 后_', '*前 **粗 内 粗** 后*'],
+    ['| 列 |\n| --- |\n| _外 *内* 外_ |', '| *外 内 外* |'],
+    ['字 <img src="https://example.com/a.png" alt="&#99999999;&#x41;"> 尾', '![&#99999999;A](https://example.com/a.png)'],
+  ];
+  for (const [source, expected] of cases) {
+    const exported = serializeMarkdownDocument(parseMarkdownDocument(source));
+    expect(exported, source).toContain(expected);
+    expect(serializeMarkdownDocument(parseMarkdownDocument(exported)), source).toBe(exported);
+  }
+});
