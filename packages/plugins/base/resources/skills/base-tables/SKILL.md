@@ -12,12 +12,14 @@ metadata:
 1. **建空表。** 先用 `list_files` 确认项目中没有同名文件，再用 `write_file` 传 `{"locator":"workspace:/选题库.base","content":""}`。已有表直接读。在受管 Shell 运行 `linnya-base read structure 'workspace:/选题库.base'`，取 `result.tableId`、`revision`、`columns` 和 `views`。在同一次 Shell 调用里可以顺序运行多条命令；每次解析 JSON 回执，只有 `ok: true` 才能用它的 revision 执行下一步。所有表数据都用 `linnya-base` 写入。写操作的 Shell 需要 `requires_write_access: true`。
 2. **建列。** 新表自带“标题”文本列和“表格”视图，从结构取其 ID。只有早期创建的零列表才需先建一个 `text` 列。把 `{"type":"status","name":"状态","options":[{"name":"待写","category":"todo","color":"gray"},{"name":"写作中","category":"doing","color":"blue"},{"name":"已发布","category":"done","color":"green"}]}` 写入当前会话目录的 `column.json`。运行 `linnya-base structure column-add TABLE REV --file conversation:/column.json`，再建下一列时用成功回执的新 `revision`。要建好几列时，把规格写成数组放进同一个文件，一次调用全部建好，回执的 `columns` 按顺序给出各列 ID；任一列失败整批不建，按说明改那一列后用原 `revision` 重送。多选列可用 `{"type":"multi_select","name":"标签","options":[{"name":"科技"},{"name":"财经"}]}`，日期用 `date`，备注用 `text`。不同普通表可各建“状态”和“标签”，分别使用各自结构里的字段和选项 ID。遇到 `name_conflict`，先读本表结构，复用符合需求的列或另选本表内的名称。遇到 `similar_name`，确认要保留两个近名列后再加 `--allow-similar`。完整规格可查 `linnya-base structure column-add --help`。
 3. **填行。** 格子的键直接用本表列名，单选、状态的值用选项名，多选用选项名数组，不必先换成 ID。把 `[{"op":"add","cells":{"标题":"候鸟观察","标签":["科技","生活"]}}]` 写入 `rows.json`，运行 `linnya-base write batch TABLE --mode atomic --file conversation:/rows.json`。从 `result.receipts` 取各行的 `id` 和 `revision`。列名或选项名对不上时，回执会列出现有的列或选项，照着改正后重送。
-4. **改值。** `read row TABLE ROW` 返回当前 `version`；`read rows` 和 `read row` 的 `columnLabels` 给出字段 ID 对应的列名，选项格的选项名在 `presentation`。单格用 `write set TABLE ROW VERSION 列名 JSON值`。一次改状态和领取人或多个标签，用上述批量命令，操作改为 `{"op":"set","rowId":"行ID","revision":1,"cells":{"状态":"写作中","领取者":"当前执行者名称"}}`，把 `1` 换成读到的版本。遇 `revision_conflict` 先重读评估，已有他人领取就停止。普通状态列可自由编辑；绑定状态角色的任务表返回 `task_action_required` 时使用 `base-tasks` 技能。返回 `agent_edit_disabled` 时这一列被人设为不允许 Agent 编辑（`read structure` 的 `agentLockedColumns` 事先列出），去掉这一列重试并告诉用户哪一列要他来填，不要改名、删列或换一列绕过。
+4. **改值。** `read row TABLE ROW` 返回当前 `version`。单行和分页读取默认都不返回逐格来源，需要核对谁写入时加 `--sources`；`read rows` 和 `read row` 的 `columnLabels` 给出字段 ID 对应的列名，选项格的选项名在 `presentation`。单格用 `write set TABLE ROW VERSION 列名 JSON值`。一次改状态和领取人或多个标签，用上述批量命令，操作改为 `{"op":"set","rowId":"行ID","revision":1,"cells":{"状态":"写作中","领取者":"当前执行者名称"}}`，把 `1` 换成读到的版本。遇 `revision_conflict` 先重读评估，已有他人领取就停止。普通状态列可自由编辑；绑定状态角色的任务表返回 `task_action_required` 时使用 `base-tasks` 技能。返回 `agent_edit_disabled` 时这一列被人设为不允许 Agent 编辑（`read structure` 的 `agentLockedColumns` 事先列出），去掉这一列重试并告诉用户哪一列要他来填，不要改名、删列或换一列绕过。
 5. **视图与验收。** 只要求建表填行时，默认表格就能打开和读写，核对后即可交付。需要看板时，用 `structure view-add TABLE REV --file conversation:/view.json`，规格为 `{"id":"board","name":"进度","type":"kanban","filter":{"kind":"all","terms":[]},"group":{"columnId":"状态字段ID"},"order":{"hasSort":false,"sorts":[]},"rowHeight":36}`。`read rows TABLE [--view VIEW]` 核对实际值、`read groups` 核对分列数量。按当前视图汇总用 `read statistics TABLE --view VIEW`。
 
 向用户汇报建表、建列、填行或改值的结果时，表 ID、行 ID 和 revision 只取自这一轮读到的 `ok: true` 回执；命令没执行或失败时如实说还没做成，不要凭推测给出这些值。
 
 ## 在 Linnya 外的终端里操作（外部 Agent）
+
+用源码仓库启动时先用 `node --version` 确认 Node.js `>=24.18.0 <25`。`pnpm -s linnya:cli` 启动失败但没有输出时去掉 `-s` 看原因。安装版自带运行环境。
 
 上面的步骤按 Linnya 内置 Agent 的受管 Shell 写。从终端用 `linnya` 命令操作时，按下面改写，命令和失败码不变：
 
@@ -25,7 +27,7 @@ metadata:
 - **读回执。** 先看外层 `ok`。成功时 `linnya-base` 的 JSON 回执是 `tool.payload.data.stdout` 这个字符串，要再解析一次，再看它的 `ok`；插件命令失败时外层 `ok: false`，退出码不为 0，插件回执在 `tool.payload.error`。
 - **文件。** 受管 Shell 里写进会话目录的 `column.json`、`rows.json`、CSV，外部 Agent 写成本机文件，用 `--input-file 绝对路径` 带上：Linnya 先把它放到会话目录的 `conversation:/inputs/<文件名>`，`argv` 里的 `--file` 就写这个地址。一次调用带一个文件。相对路径按 `linnya` 进程的工作目录解析，不一定是你的 Shell 目录；读不到时报错会写出解析后的完整路径，改用绝对路径即可。
 - **会话续用。** 只给 `--project` 时，同一调用方 30 分钟内用过、此刻空闲的工具会话会被续用，回执里 `conversation_reused` 为 `true`，之前放进 `conversation:/inputs/` 的文件还在。隔了 30 分钟以上、那段会话正忙或加了 `--new-session` 时会开新会话，新会话里找不到之前的文件（`READ_FILE_NOT_FOUND`）。要接着用同一批文件，传 `--conversation` 加上回执里的 `conversation_id`，或者重新用 `--input-file` 带上。
-- **一次建多列。** 数据来自表格文件时，不要逐列 `column-add`：把数据存成 CSV（第一行是列名），先 `csv preview TABLE --file conversation:/inputs/文件名.csv --create-types '{"篇幅":"number","标签":"multi_select","截稿":"date","优先":"select"}'`，核对 `columns[].type` 和 `issues`；再 `csv import TABLE --file 同一地址 --revision 预检revision --key 幂等键 --create 篇幅 --create 标签 --create 截稿 --create 优先 --create-types 同一份JSON`，一次调用就建好这些列并写入全部行。多选格写 JSON 名称数组，如 `["科技","生活"]`；选项从文件值收集。
+- **一次建多列。** 数据来自表格文件时，不要逐列 `column-add`：把数据存成 CSV（第一行是列名），先 `csv preview TABLE --file conversation:/inputs/文件名.csv --create-types '{"篇幅":"number","标签":"multi_select","截稿":"date","优先":"select"}'`，核对 `columns[].type` 和 `issues`（最多 20 个问题，`issuesTotal` 是总数，`issuesTruncated` 为真时还有未列出的问题）；再 `csv import TABLE --file 同一地址 --revision 预检revision --key 幂等键 --create 篇幅 --create 标签 --create 截稿 --create 优先 --create-types 同一份JSON`，一次调用就建好这些列并写入全部行。多选格写 JSON 名称数组，如 `["科技","生活"]`；选项从文件值收集。
 
 按需查看 `linnya-base <命令> --help`：
 

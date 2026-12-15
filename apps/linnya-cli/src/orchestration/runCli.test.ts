@@ -307,7 +307,7 @@ describe('runCli', () => {
                 turn_id: 'turn-1',
                 sort_seq: 2,
                 timestamp: 3,
-                content: status === 'success' ? 'ok' : 'failed',
+                content: status === 'success' ? 'command result' : 'failed with details',
                 merge_key: 'tool:run-1:call-1',
                 presentation: null,
                 run_id: 'run-1',
@@ -319,7 +319,11 @@ describe('runCli', () => {
                   status,
                   phase: 'complete',
                   args: storedToolArgs,
-                  data: { exit_code: status === 'success' ? 0 : 1 },
+                  data: {
+                    exit_code: status === 'success' ? 0 : 1,
+                    argv: storedToolArgs.argv,
+                    stdout: status === 'success' ? 'command result\n' : '',
+                  },
                   started_at: 2,
                   completed_at: 3,
                 },
@@ -391,7 +395,17 @@ describe('runCli', () => {
         })).resolves.toBe(status === 'success' ? 0 : 8);
         const omittedPrinted = status === 'success' ? omittedOutput.stdout() : omittedOutput.stderr();
         expect(omittedPrinted).not.toContain('整份画布操作批次_');
-        expect(JSON.parse(omittedPrinted).tool.payload).not.toHaveProperty('args');
+        const omitted = JSON.parse(omittedPrinted).tool;
+        expect(omitted.payload).not.toHaveProperty('args');
+        expect(omitted.payload.data).not.toHaveProperty('argv');
+        expect(omittedPrinted).not.toContain('workspace:/a.canvas');
+        expect(JSON.parse(printed).tool.payload.data.argv).toEqual(storedToolArgs.argv);
+        if (status === 'success') {
+          expect(omitted.payload.data.stdout).toBe('command result\n');
+          expect(omitted).not.toHaveProperty('content');
+        } else {
+          expect(omitted.content).toBe('failed with details');
+        }
       } finally {
         await rm(directory, { recursive: true, force: true });
       }

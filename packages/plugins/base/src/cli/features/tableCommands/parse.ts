@@ -114,8 +114,13 @@ export function parseBaseCommand(argv: readonly string[]) {
       return { kind: 'backlinks', table, rowId } as const;
     }
     case 'read row': {
-      const [table, rowId] = readPositionals(z.tuple([id, id]), args);
-      return { kind: 'row', table, rowId } as const;
+      const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { sources: { type: 'boolean' } },
+      });
+      const [table, rowId] = readPositionals(z.tuple([id, id]), positionals);
+      return { kind: 'row', table, rowId, sources: values.sources === true } as const;
     }
     case 'read view': {
       const [table, viewId] = readPositionals(z.tuple([id, id]), args);

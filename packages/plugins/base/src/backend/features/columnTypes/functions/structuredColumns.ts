@@ -89,7 +89,7 @@ function recurrenceText({ schedule, nextAt }: z.infer<typeof recurrence>): strin
 export const structuredColumns = {
   relation: defineColumnType('relation', {
     schema: relation,
-    expected: '各不重复的关联记录或文档',
+    expected: '各不重复的关联记录或文档，例如 {"kind":"relation","targets":[{"kind":"record","id":"行ID"}]}，关联文档时目标用 {"kind":"document","id":"文档ID"}',
 
     accepts: ({ targets }) =>
       new Set(targets.map(t => JSON.stringify([t.kind, t.id]))).size === targets.length,

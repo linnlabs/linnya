@@ -6,8 +6,8 @@
  */
 export const AGENT_TEXT_CLIP_MARK = '…（已截断）';
 
-export function clipAgentText(text: string, limit: number): string {
+export function clipAgentText(text: string, limit: number, hint = ''): string {
   if (text.length <= limit) return text;
   const end = /[\uD800-\uDBFF]/.test(text[limit - 1] ?? '') ? limit - 1 : limit;
-  return `${text.slice(0, end)}${AGENT_TEXT_CLIP_MARK}`;
+  return `${text.slice(0, end)}${AGENT_TEXT_CLIP_MARK}${hint}`;
 }

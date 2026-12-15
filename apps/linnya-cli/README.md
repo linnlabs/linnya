@@ -24,7 +24,7 @@ Workspace 是整套数据的运行边界，可包含多个 Project。`runtime st
 
 ## 1. 运行前提
 
-- 仓库开发使用项目声明的 Node.js 24；App
+- 仓库开发先用 `node --version` 核对 Node.js `>=24.18.0 <25`。`pnpm -s linnya:cli` 启动失败而没有输出时，去掉 `-s` 再看启动错误。App
   Server 始终使用仓库准备并校验过的固定 headless Node。
 - 普通命令需要 Linnya Desktop 或 `linnya runtime start`
   已为目标 Workspace 启动 Backend。
@@ -423,7 +423,8 @@ pnpm linnya:cli tools call write_file \
 `--args-file <path>` 从 UTF-8 JSON 文件读取整个工具参数对象，与 `--args-json`
 互斥，适合大型 deck.js。所有 `--*-json` 选项都有对应的 `--*-file PATH`，两者互斥、解析规则相同；
 Windows PowerShell 会去掉内联 JSON 参数里的双引号，在那里一律用文件写法。`--omit-args`
-只省略 CLI 回显中的工具入参，保留结果和诊断；不修改 App 历史。结果含 error 级文档诊断时也返回退出码
+省略终端回显的 `tool.payload.args`，对 `plugin_cli` 和 `core_cli` 也省略 `tool.payload.data.argv`。
+这两个工具使用该选项时，若 `tool.content` 只是 `tool.payload.data.stdout` 去尾部空白后的文字，或与 `tool.payload.error` 相同，终端只给结构化字段。额外诊断照常保留。命令自身输出的文字不会脱敏。App 的工具卡和历史不变。结果含 error 级文档诊断时也返回退出码
 `8`，即使源码保存成功。
 
 `tools call`

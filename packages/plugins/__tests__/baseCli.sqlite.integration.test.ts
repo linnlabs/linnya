@@ -514,7 +514,8 @@ it('retains per-cell authors and values across trash and versioned restore throu
       false,
       actor
     );
-    const detail = () => p.command(['read', 'row', table, id]);
+    expect(await p.command(['read', 'row', table, id])).not.toHaveProperty('sources');
+    const detail = () => p.command(['read', 'row', table, id, '--sources']);
     const sources = {
       [first]: { kind: 'run', runId, toolCallId: actor.toolCallId },
       [second]: null,
@@ -1080,7 +1081,7 @@ it('copies ordinary, relation, asset and generated cells next to the original th
     });
     expect(records.read(id)?.values[serial.id]).toBe(1);
     expect(records.read(copy.rowId)?.values).toEqual({ ...records.read(id)?.values, [serial.id]: 3 });
-    expect(await p.command(['read', 'row', table, copy.rowId])).toMatchObject({
+    expect(await p.command(['read', 'row', table, copy.rowId, '--sources'])).toMatchObject({
       sources: { [generated]: source, [title]: { kind: 'user' } },
     });
     expect(records.readCellSource(id, title)).toMatchObject({ kind: 'run', runId: 'source-run' });

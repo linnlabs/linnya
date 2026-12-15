@@ -110,12 +110,12 @@ export type TaskListing = 'list' | 'next' | 'mine' | 'waiting';
 const listedInstructionsLimit = 300;
 /** 标题一般很短；偶有把整段说明写进标题列的表，列表里同样只给开头。 */
 const listedTitleLimit = 200;
-function clipTitle(title: string | undefined) {
-  return title === undefined ? null : clipAgentText(title, listedTitleLimit);
+function clipTitle(title: string | undefined, hint: string) {
+  return title === undefined ? null : clipAgentText(title, listedTitleLimit, hint);
 }
-function listedRoleValue(role: string, value: SemanticRecordValue | null) {
+function listedRoleValue(role: string, value: SemanticRecordValue | null, hint: string) {
   return role === 'instructions' && typeof value === 'string'
-    ? clipAgentText(value, listedInstructionsLimit)
+    ? clipAgentText(value, listedInstructionsLimit, hint)
     : value;
 }
 function optionName(
@@ -213,6 +213,7 @@ export function queryTasks(
                 o => o.id === fieldValue(row, fields.roles.priority)
               ) ?? -1;
             const due = fieldValue(row, fields.roles.due);
+            const hint = mode === 'next' ? ` 全文请用 linnya-base read row ${id} ${row.id}` : '';
             results.push({
               assignmentRank: assigned ? 0 : 1,
               priority: priority < 0 ? Infinity : priority,
@@ -222,7 +223,7 @@ export function queryTasks(
                 rowId: row.id,
                 version: row.revision,
                 // 标题和选项名让 Agent 不用再读行就知道是哪件事；roles 里仍是选项 ID，供后续命令使用。
-                title: clipTitle(recordTitle(row, fields.titleId)),
+                title: clipTitle(recordTitle(row, fields.titleId), hint),
                 status,
                 statusName: optionName(fields.status, fieldValue(row, fields.status)),
                 priorityName: optionName(
@@ -235,7 +236,7 @@ export function queryTasks(
                 roles: Object.fromEntries(
                   Object.entries(fields.roles).map(([role, col]) => [
                     role,
-                    listedRoleValue(role, fieldValue(row, col) ?? null),
+                    listedRoleValue(role, fieldValue(row, col) ?? null, hint),
                   ])
                 ),
                 lastReview: review,

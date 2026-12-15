@@ -20,7 +20,7 @@ import {
 import { createBundledCliRuntimeLauncher } from '../adapters/bundledCliRuntimeLauncher';
 import { detectCliExecutor } from '../functions/detectCliExecutor';
 import { parseCliInvocation } from '../functions/parseCliInvocation';
-import { summarizeEchoedToolArgs } from '../functions/summarizeEchoedToolArgs';
+import { printedToolMessage } from '../functions/summarizeEchoedToolArgs';
 import { exitCodeForError, projectCliError } from '../functions/projectCliError';
 import { createConversationControlConnection } from './createConversationControlConnection';
 import { reportApprovalNeedingUser } from './reportApprovalNeedingUser';
@@ -124,7 +124,8 @@ export function linnyaCliUsage(): string {
     '  --args-file PATH            Read the tool arguments object from a UTF-8 JSON file.',
     '  --input-file PATH           plugin_cli only: send a local UTF-8 file as conversation:/inputs/<file name>.',
     '                              Mutually exclusive with input_files in args; printed input_files show name and bytes, not text.',
-    '  --omit-args                 Leave the tool arguments out of the printed result; the conversation keeps them.',
+    '  --omit-args                 Omit arguments from printed results, including command argv. The conversation keeps them.',
+    '                              For plugin_cli and core_cli, read stdout or error in the payload when content repeats it.',
     '  --interval MS               How often to check for the result (default 250).',
     '  --timeout MS                How long to wait for the result (default 60000); the call keeps running after it.',
     '  --executor NAME             Caller label shown in the conversation (defaults to auto-detected Claude Code / Codex).',
@@ -268,10 +269,7 @@ export async function runCli(
         now: options.now,
         sleep: options.sleep,
       });
-      // 裁剪只影响此次 CLI 输出，不能改写 durable 工具卡或移除错误证据。
-      const { args } = result.tool.payload;
-      const echoedArgs = invocation.omitArgs || !args ? undefined : summarizeEchoedToolArgs(args);
-      const outputResult = { ...result, tool: { ...result.tool, payload: { ...result.tool.payload, args: echoedArgs } } };
+      const outputResult = { ...result, tool: printedToolMessage(result.tool, invocation.omitArgs) };
       const output = serialize(outputResult, invocation.pretty);
       if (result.ok) {
         io.write(output);

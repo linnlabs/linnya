@@ -21,10 +21,10 @@ csv import TABLE [--match 列] --file conversation:/rows.csv --revision 预检re
 csv export TABLE [--view VIEW]
 预检和导入都加 --match 列，按已有普通文本列精确匹配来新增或更新，createdCount、updatedCount、conflictCount 按行计数。--key 仍是导入幂等键。
 表头默认按目标表的列名匹配。要改映已匹配列或指定异名列，预检和导入都传 --fields '{"CSV表头":"目标字段ID"}'，把目标 ID 设为 null 会跳过该表头，其余列仍按名称匹配。
-预检返回按名称匹配的字段、前 20 行（sample 单格超过 200 字截断）及错误数。--create-types '{"数量":"number","标签":"multi_select"}' 可为未知表头指定 text、number、date、select、multi_select。选项从文件值收集，多选用 JSON 名称数组。--create 仍可新建文本列。写进百分比列的 CSV 列里，带 % 的格子按百分数读；预检的 columns[].plainPercentCells 大于 0 表示有不带 % 的数，导入前必须用 --percent-plain '{"占比":"percent"}' 指定按百分数（25 即 25%），或用 "fraction" 指定按小数（0.25 即 25%），不指定会拒绝导入。导入任务表时，预检按导入的同一套任务规则检查每一行：写了禁止编辑的列、违反任务或领取规则的行算作问题，issues 给出行号、CSV 列和原因。--skip-invalid 跳过整行，result.skipped 给出源行号和原因；默认遇到坏格停止。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数，created 按 CSV 行号（含表头计）列出这次调用新写的行 ID；续写时只列这次写入的行。超过 500 行时 created 只给首尾各 10 行，另给 createdTotal 与省略数 createdOmitted，中间的行用 read rows 按行序读。外部终端经 linnya tools call 传文件时单次请求有大小上限（linnya doctor 的 limits.max_request_bytes），超限时把 CSV 按行切成几份，每份带表头、各用一个幂等键导入。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
+预检返回按名称匹配的字段、前 20 行（sample 单格超过 200 字截断）及前 20 个问题 issues。issuesTotal 是问题总数，issuesTruncated 表示是否还有未列出的问题。--create-types '{"数量":"number","标签":"multi_select"}' 可为未知表头指定 text、number、date、select、multi_select。选项从文件值收集，多选用 JSON 名称数组。--create 仍可新建文本列。写进百分比列的 CSV 列里，带 % 的格子按百分数读；预检的 columns[].plainPercentCells 大于 0 表示有不带 % 的数，导入前必须用 --percent-plain '{"占比":"percent"}' 指定按百分数（25 即 25%），或用 "fraction" 指定按小数（0.25 即 25%），不指定会拒绝导入。导入任务表时，预检按导入的同一套任务规则检查每一行：写了禁止编辑的列、违反任务或领取规则的行算作问题，issues 给出行号、CSV 列和原因。--skip-invalid 跳过整行，result.skipped 给出源行号和原因；默认遇到坏格停止。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数，created 按 CSV 行号（含表头计）列出这次调用新写的行 ID；续写时只列这次写入的行。超过 500 行时 created 只给首尾各 10 行，另给 createdTotal 与省略数 createdOmitted，中间的行用 read rows 按行序读。外部终端经 linnya tools call 传文件时单次请求有大小上限（linnya doctor 的 limits.max_request_bytes），超限时把 CSV 按行切成几份，每份带表头、各用一个幂等键导入。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
 
 task list TABLE [--view VIEW] / task next TABLE [--view VIEW]
-列出符合当前执行者的待办，next 取第一条。没有可领的任务时 next 返回 {task:null, reason, blocked, inProgress, inReview}：reason 说明几条还在等人分诊、几条被前置、指派或产出挡住，几条进行中、待审核，blocked 按失败码给数量和一条示例。这时不要轮询等待，结束本轮并把原因告诉用户。先按指派，再按优先选项顺序、到期日、行 ID。前置未完成、产出文档正在使用、已领取的任务均不会入选。具名 Agent 指派按宿主提供的当前 Agent ID 匹配；外部终端使用外部执行者身份。list、next、mine、waiting 的每条任务带 title、statusName、priorityName（选项显示名）；roles 仍是原值（选项 ID）。标题超过 200 字、说明超过 300 字截断并以“…（已截断）”结尾，全文用 read row。
+列出符合当前执行者的待办，next 取第一条。没有可领的任务时 next 返回 {task:null, reason, blocked, inProgress, inReview}：reason 说明几条还在等人分诊、几条被前置、指派或产出挡住，几条进行中、待审核，blocked 按失败码给数量和一条示例。这时不要轮询等待，结束本轮并把原因告诉用户。先按指派，再按优先选项顺序、到期日、行 ID。前置未完成、产出文档正在使用、已领取的任务均不会入选。具名 Agent 指派按宿主提供的当前 Agent ID 匹配；外部终端使用外部执行者身份。list、next、mine、waiting 的每条任务带 title、statusName、priorityName（选项显示名）；roles 仍是原值（选项 ID）。标题超过 200 字、说明超过 300 字截断，全文用 read row。next 在截断处给出带表和行 ID 的补读命令。
 task mine / task waiting
 mine 返回当前可信对话正在处理的行、最后活动时间。waiting 返回本项目待审核及退回给用户的待办。普通表没有任务结果。
 task claim TABLE ROW 行version 幂等键
@@ -46,10 +46,10 @@ read statistics TABLE [--view VIEW]
 read groups TABLE [--view VIEW]
 read find TABLE 搜索文字 [--view VIEW] [--field FIELD ...] [--group-key JSON] [--start 0] [--limit 50]
 read view 返回视图配置、失效引用和表 revision。日期/时刻的 group.dateUnit 可设 day、week、month；组键分别为本地 YYYY-MM-DD、ISO 周 YYYY-Www（周一起算）、YYYY-MM，空值用 null。groups 返回当前分组列的 groups 与 version；多选行可以属于多个组。--group-key 传返回的原始 JSON 键，例如 '"open"'、42 或 null。find 默认在可见的文本、网址、电话、邮箱、颜色列中查子串，重复 --field 可指定查找列（列名或字段 ID）；indices 为当前视图或组内从零起的行号；matches 按同一顺序给每个命中的 index、rowId、行 version 和标题（超过 200 字截断）。用最后命中序号加一作为下一页的 --start，少于 limit 个即末页。比较 version，水位变化时从头查。
-read row TABLE ROW
+read row TABLE ROW [--sources]
 read backlinks TABLE [ROW]  省略 ROW 查引用表文档的来源。fieldLabel 为来源列名，source 给出可打开的项目、表和行。
 backlinks 返回引用目标行的来源记录 ID 和 fieldId，省略 ROW 查询表文档。read rows 与 read row 的原值见 cells（按字段 ID），columnLabels 给出各字段 ID 的列名；选项、关系、执行者等与原值不同的显示文字见 presentation。逐个读取关系目标用该格的 relationItems（kind、id、title），标题可能含顿号，不能拆分 text 还原目标。
-省略 --view 使用第一个视图，无视图时按手动顺序取所有绑定列。下一页原样传回 nextCursor，null 是末页。更改表、筛选或排序后从行号重新读。read row 返回 positionKey 和 inTrash，也可按 ID 读回收行。read rows 默认不带每格来源，加 --sources 才带；read row 总带。sources 按所读字段列出当前来源：user、带 runId 的 run、带批次与模型的 generation，null 表示没有可读来源。来源可带宿主写入的 Unix 毫秒 writtenAt；旧来源可没有时刻。
+省略 --view 使用第一个视图，无视图时按手动顺序取所有绑定列。下一页原样传回 nextCursor，null 是末页。更改表、筛选或排序后从行号重新读。read row 返回 positionKey 和 inTrash，也可按 ID 读回收行。read rows 和 read row 默认不带每格来源，加 --sources 才带。sources 按所读字段列出当前来源：user、带 runId 的 run、带批次与模型的 generation，null 表示没有可读来源。来源可带宿主写入的 Unix 毫秒 writtenAt；旧来源可没有时刻。
 
 read column-tags TABLE
 read column-roles TABLE [--tag 标签ID]
@@ -85,7 +85,7 @@ patch.json 只写修改项，例如 {"name":"待复核","rowHeight":56}。列宽
 所有列支持 empty/not_empty。文本、网址、电话、邮箱支持 equals/not_equals/contains/not_contains，颜色支持 contains/not_contains；数字、货币、百分比（按小数，0.25 即 25%）、评分、自动编号（按号码）、日期、时刻支持 equals/not_equals/gt/lt/between。以上单值条件使用 value。勾选用 checked（false 含空）或 equals（false 不含空）。单选、状态支持 equals；这两类和多选均支持 any_of/none_of 并传 optionIds 数组。关系用 references 并传 target:{kind,id}；执行者用 actor_is 并传 actor:{kind,id}，external 仅传 kind。图片只支持空值判断。文件支持 contains（按文件名找）；按第一个文件的文件名排序，不能分组。周期支持 gt/lt（value 为下次时刻的 Unix 毫秒）与 due（asOf 为 Unix 毫秒；保存的视图在查询开始时取当前时刻）。周期可排序，空时刻排最后。关系可分组，--group-key 原样传回组键；目标不可用时键为 {"kind":"unavailable"}。多选、颜色不能排序，执行者与附件不能排序或分组。
 
 read generation-stale TABLE FIELD [--view VIEW] [--offset 0] [--limit 100]
-AI 列配置在 read structure 的 columns[].generation。用 read row 读取结果和 sources；read generation-stale 每页扫描 1–500 行，使用 nextOffset 续查，返回 inputsChanged 和 settingsChanged。命令行可准备输入列，生成结果列只读。开始或重试生成必须由人在表格界面确认，命令行会收到 user_interface_required。
+AI 列配置在 read structure 的 columns[].generation。用 read row TABLE ROW --sources 读取结果和 sources；read generation-stale 每页扫描 1–500 行，使用 nextOffset 续查，返回 inputsChanged 和 settingsChanged。命令行可准备输入列，生成结果列只读。开始或重试生成必须由人在表格界面确认，命令行会收到 user_interface_required。
 
 write set-column TABLE FIELD --file conversation:/changes.json
 FIELD 可用字段 ID 或列名。文件含 rows（1–500 个 {rowId,expectedVersion}）和 value。多选提交完整的选项名或 ID 数组；版本冲突时整批未写，rowId 指明冲突行。任务表状态角色列使用任务命令。
@@ -104,7 +104,7 @@ write batch TABLE --file conversation:/rows.json [--mode auto|atomic|chunked]
 cells.json 示例：{"供应商":"甲","报价":12.5,"阶段":"待审"}。键用字段 ID 或本表列名，列名重名时须用 ID。数字与布尔值使用 JSON 原类型，文本使用双引号，null 清格。单选和状态用选项名或 ID，多选用名称或 ID 列表；名称找不到时回执列出现有选项。日期用 YYYY-MM-DD，时刻带时区。货币写数字，也认 "¥1,234.50"；百分比写小数 0.25 或带百分号的 "25%"；评分写 0 到上限的整数，也认 "4/5"；电话写文字；邮箱须有 @ 和带点的域名；颜色写 "#1F6FEB"、"#abc" 或 "rgb(31,111,235)"，几种颜色用逗号分开或写成数组，不收带透明度的写法。自动编号由系统在新增行时分配，写入和清空都会被拒绝。read rows 的 presentation 给出 "1234.50 CNY"、"25%"、"4/5"、"HT-0012" 这类显示文字。
 关系列用 {"kind":"relation","targets":[{"kind":"document","id":"目标ID"}]}（亦可引用 record）；图片用 {"kind":"assets","assetIds":["图片ID"],"selectedAssetId":null}；文件列写本机绝对路径，多个用字符串数组，例如 ["/Users/me/合同/报价单.pdf"]，不收相对路径和 ~ 开头的路径，写入后在界面上显示“等你确认”，Agent 打不开也读不到这些文件；执行者用 {"kind":"actor","actor":{"kind":"external"}} 或带 id 的 user/agent；周期用 {"kind":"schedule","schedule":{"kind":"daily","time":"09:00"},"nextAt":null}，亦支持 weekdays、weekly（weekdays 为升序 1–7）、monthly（day 为 1–28 或 last），不重复时 schedule 为 null。亦支持 once、hourly、cron 时间表；有效性与最短间隔由宿主检验。宿主计算 nextAt，读回的是保存后的时刻。附件须是本项目已登记的资产，agent ID 须已注册。
 普通表可自由改状态。要同时登记状态和领取者，把两个字段放在同一个 op:set 的 cells 中，共用一个行版本；同版本的另一笔写入会返回 revision_conflict。绑定状态角色的任务表需用 task 命令。
-rows.json 是操作数组，例如 [{"op":"add","cells":{"price":12}},{"op":"add","cells":{"price":8}}]。已有行可写 {"op":"set","rowId":"行ID","revision":1,"cells":{"price":10}}、{"op":"delete","rowId":"行ID","revision":1} 或 {"op":"move","rowId":"行ID","revision":1,"positionKey":"0000000005"}。新增默认追加，也可指定 positionKey。位置键为非空字符串，按字节顺序排列，同键按行 ID 排。
+write batch 的 rows.json 是操作数组，op 可选 add、set、delete、restore、move，例如 [{"op":"add","cells":{"price":12}},{"op":"add","cells":{"price":8}}]。已有行可写 {"op":"set","rowId":"行ID","revision":1,"cells":{"price":10}}、{"op":"delete","rowId":"行ID","revision":1} 或 {"op":"move","rowId":"行ID","revision":1,"positionKey":"0000000005"}。新增默认追加，也可指定 positionKey。位置键为非空字符串，按字节顺序排列，同键按行 ID 排。
 auto 在 1–500 项时整批提交，超过 500 项分批。atomic 超过 500 项会拒绝整批。chunked 每批最多 50 项，批间至少 5 毫秒。一批中任一项失败整批回滚；分批失败保留前面已提交的批次。失败回执的 committed 为已提交项数，failedIndex 和 firstUncommitted 从 0 起算。firstUncommitted 为数字时，修正后从该下标重送。若为 null，先核对结果；宿主未确认这一批的提交状态。版本冲突先重读行。移动只更新行序，回执中的行内容版本可保持原值。单批成功回执按文件顺序返回 ID 和版本，大批量返回计数，可按视图读回。
 `;
 /** 一条命令在总说明里的用法行；参数出错时随说明给出，调用方不必再翻整份说明。 */

@@ -97,6 +97,8 @@ it('previews the same matched CSV updates, inserts and conflicts as strict and s
   expect(await command(['csv', 'preview', ...args])).toMatchObject({
     ...counts,
     invalidCells: 4,
+    issuesTotal: 4,
+    issuesTruncated: false,
     issues: [{ row: 4 }, { row: 5 }, { row: 6 }, { row: 7 }],
   });
   const load = ['csv', 'import', ...args, '--key', 'test-csv', '--revision', String(revision)];
@@ -117,4 +119,37 @@ it('previews the same matched CSV updates, inserts and conflicts as strict and s
   expect(await command(['read', 'find', table, '新增'])).toMatchObject({
     matches: [{ version: 1 }],
   });
+});
+
+it('reports the full CSV issue count and gives usable examples to correct batch and relation inputs', async ({
+  onTestFinished,
+}) => {
+  const p = await attachProjectCli(await taskTable());
+  onTestFinished(p.close);
+  const { command, table, locator } = p;
+  await writeFile(join(p.directory, 'invalid.csv'), '交期\n' + '不是日期\n'.repeat(23));
+  expect(
+    await command(['csv', 'preview', table, '--file', 'conversation:/invalid.csv'])
+  ).toMatchObject({
+    issuesTotal: 23,
+    issuesTruncated: true,
+    issues: expect.objectContaining({ length: 20 }),
+  });
+  const batch = ['write', 'batch', table, '--file', locator];
+  const failure = z.object({
+    message: z.string(),
+    failedIndex: z.number(),
+    committed: z.literal(0),
+  });
+  const op = failure.parse(await command(batch, [{ op: 'update', cells: {} }], 1));
+  for (const name of ['add', 'set', 'delete', 'restore', 'move'])
+    expect(op.message).toContain(name);
+  const row = p.seed({ [p.roles.instructions]: '序言', [p.roles.status]: p.todo });
+  const add = (value: unknown) => [{ op: 'add', cells: { 依赖章节: value } }];
+  const relation = failure.parse(await command(batch, add([row]), 1));
+  expect(relation.message).toContain('"targets"');
+  expect(relation.message).toContain('"record"');
+  expect(
+    await command(batch, add({ kind: 'relation', targets: [{ kind: 'record', id: row }] }))
+  ).toMatchObject({ committed: 1 });
 });

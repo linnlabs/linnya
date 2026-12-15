@@ -229,7 +229,7 @@ it('trials a row, confirms six rows, retries only the provider failure and regen
     previous = s.records.read(row);
   assert(previous);
   expect(previous.values[columnId]).toBe('成稿 场景 2');
-  expect(await s.cli(['read', 'row', s.tableId, row])).toMatchObject({
+  expect(await s.cli(['read', 'row', s.tableId, row, '--sources'])).toMatchObject({
     result: { sources: { [columnId]: { kind: 'generation', batchId: all.batchId } } },
   });
   expect(

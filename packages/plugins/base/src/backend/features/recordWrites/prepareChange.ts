@@ -95,7 +95,14 @@ export function createChangePreparation(
   // 每批用同一份字段选项解析所有输入，避免每一格都向宿主重新读取定义。
   const contexts = new Map<string, ReturnType<typeof columnContext>>();
   return (raw: unknown): SemanticRecordChange => {
-    const item = operation.parse(raw);
+    const parsed = operation.safeParse(raw);
+    if (!parsed.success) {
+      // 判别键不匹配时 schema 没有分支详情，直接从命令定义列出允许的操作。
+      if (parsed.error.issues.some(issue => issue.path[0] === 'op'))
+        throw new InputFailure('invalid_input', `op 只能是 ${operation.options.map(o => o.shape.op.value).join('、')}。`);
+      throw parsed.error;
+    }
+    const item = parsed.data;
     const row = item.op === 'add' ? null : runtime.access.records.read(item.rowId);
     if (item.op !== 'add') {
       if (!row || row.containerId !== table)

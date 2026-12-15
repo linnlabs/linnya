@@ -45,7 +45,7 @@ import { readFileContent, readJson } from '../arguments/readArguments';
 import { editLayout } from '../../../backend/features/baseDocument/editLayout';
 import { viewProjection } from '../../../backend/features/baseDocument/columns';
 import type { BaseRowsFor } from '../../../backend/features/rowWindow/runtime';
-import { projectRow } from '../../../backend/features/rowWindow/presentation';
+import { projectRow, projectRowValues } from '../../../backend/features/rowWindow/presentation';
 import { setColumnValues } from '../../../backend/features/gridOperations/setColumnValues';
 import { setColumnInput } from '../../../shared/features/gridOperations/messages';
 import { writeRowBatch } from '../../../backend/features/recordWrites/batch';
@@ -148,24 +148,30 @@ export async function executeBaseCommand(
     const staged = await context.stageConversationFile(command.file);
     const text = await readFile(staged.file.path, { encoding: 'utf8', signal: context.signal });
     const runtime = rowsFor(db, projectId);
-    if (command.kind === 'csvPreview')
+    if (command.kind === 'csvPreview') {
+      const preview = previewCsv(
+        db,
+        projectId,
+        runtime,
+        table,
+        text,
+        {
+          match: command.match,
+          fields: command.fields,
+          createTypes: command.createTypes,
+          percentPlain: command.percentPlain,
+        },
+        cli
+      );
       return {
         ok: true as const,
-        result: previewCsv(
-          db,
-          projectId,
-          runtime,
-          table,
-          text,
-          {
-            match: command.match,
-            fields: command.fields,
-            createTypes: command.createTypes,
-            percentPlain: command.percentPlain,
-          },
-          cli
-        ),
+        result: {
+          ...preview,
+          issuesTotal: preview.invalidCells,
+          issuesTruncated: preview.issues.length < preview.invalidCells,
+        },
       };
+    }
     const result = await importCsv(
       db,
       projectId,
@@ -435,22 +441,23 @@ export async function executeBaseCommand(
               code: 'record_unavailable',
               message: '目标行已不在这张表。',
             };
+          // 只在追溯来源时查询每格的写入者。清格也有来源，要和格值在同一个读事务里取。
+          const { access } = runtime;
+          const { columns } = layout;
+          const title = relationTitles(db, access.records);
+          const detail = command.sources
+            ? projectRow(
+                row,
+                columns,
+                access,
+                title,
+                access.records.readCellSources(table, [row.id], columns.map(c => c.columnId))
+              )
+            : { ...projectRowValues(row, columns, access, title), inTrash: row.inTrash };
           const {
             columnLabels,
             rows: [projected],
-          } = withDisplayText(
-            [
-              projectRow(
-                row,
-                layout.columns,
-                runtime.access,
-                relationTitles(db, runtime.access.records),
-                runtime.access.records.readCellSources(table, [row.id], layout.columns.map(c => c.columnId))
-              ),
-            ],
-            layout.columns,
-            runtime.access
-          );
+          } = withDisplayText([detail], columns, access);
           // 任务行带上交付说明、退回意见和通过时留的话，Agent 不用另找交接历史。
           // 回收站里的行也能读，但它已不是活动任务，没有交接历史可给。
           const notes = !row.inTrash && taskBindings(db, projectId, table, layout)
