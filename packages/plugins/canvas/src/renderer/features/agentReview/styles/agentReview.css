@@ -51,13 +51,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 位置由统一定位给（fixed 坐标）；宽度按内容定，标题不再被挤到最小宽度里换行。 */
 .canvas-review-popover {
-  display: none;
-  position: absolute;
-  top: var(--space-1-5);
-  right: 0;
   z-index: 1;
   box-sizing: border-box;
+  width: max-content;
   min-width: 180px;
   max-width: 280px;
   padding: var(--space-2);
@@ -67,10 +65,6 @@
   color: var(--color-text-primary);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
-}
-.canvas-review-indicator:hover .canvas-review-popover,
-.canvas-review-indicator:focus-within .canvas-review-popover {
-  display: block;
 }
 .canvas-review-popover p {
   margin: 0 0 var(--space-1);

@@ -47,6 +47,7 @@
       :markers="markers"
       :directions="edgeReviewHints"
       :readonly="readonly"
+      :stage="stage"
       @reveal="revealReview"
     />
     <CanvasConnectionControls
