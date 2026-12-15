@@ -185,7 +185,7 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.optionCategory.none': '无类别',
   'base.grid.optionCategory.todo': '待办',
   'base.grid.optionCategory.doing': '进行中',
-  'base.grid.optionCategory.review': '待确认',
+  'base.grid.optionCategory.review': '待审核',
   'base.grid.optionCategory.done': '已完成',
   'base.grid.optionCategory.canceled': '已取消',
   'base.grid.optionColor.none': '默认颜色',
