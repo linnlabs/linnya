@@ -31,6 +31,20 @@ export function readStaticSlideListNotice(
   return action && message('slides.manualEditing.notice.nonStatic', { action: message(action) });
 }
 
+// 构建失败的 summary 是给模型读的英文原文，界面按稳定 code 的类别给出本地化说明，不解析 summary。
+const IMAGE_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
+  'slides.asset.local_source_unavailable',
+  'slides.asset.store_unavailable',
+  'slides.svg.source_unavailable',
+  'slides.svg.store_unavailable',
+]);
+
+function buildFailureMessage(code: string): ManualEditingMessageKey {
+  if (IMAGE_UNAVAILABLE_CODES.has(code)) return 'slides.manualEditing.error.buildImageUnavailable';
+  if (code.startsWith('slides.environment.')) return 'slides.manualEditing.error.buildEnvironmentUnavailable';
+  return 'slides.manualEditing.error.buildFailed';
+}
+
 export function readManualEditErrorMessage(
   outcome: SubmitManualEditOutcome,
   message: ManualEditingMessageResolver,
@@ -41,8 +55,9 @@ export function readManualEditErrorMessage(
     case 'snapshot_unavailable':
       return message('slides.manualEditing.error.snapshotUnavailable');
     case 'validation_failed':
-    case 'build_failed':
       return outcome.message;
+    case 'build_failed':
+      return message(buildFailureMessage(outcome.code));
     case 'conflict':
       if (outcome.reason === 'draft_present') return message('slides.manualEditing.error.draftPresent');
       if (outcome.reason === 'command_reused') return message('slides.manualEditing.error.commandReused');

@@ -20,6 +20,9 @@ export type ManualEditingMessageKey =
   | 'slides.manualEditing.error.staleBase'
   | 'slides.manualEditing.error.saveFailed'
   | 'slides.manualEditing.error.presentationRefreshFailed'
+  | 'slides.manualEditing.error.buildImageUnavailable'
+  | 'slides.manualEditing.error.buildEnvironmentUnavailable'
+  | 'slides.manualEditing.error.buildFailed'
   | 'slides.manualEditing.refreshPresentation'
   | 'slides.manualEditing.notice.dismiss'
   | 'slides.manualEditing.notice.nonStatic'
@@ -63,6 +66,9 @@ export const MANUAL_EDITING_MESSAGE_FALLBACKS = {
   'slides.manualEditing.error.staleBase': '文稿已被其他操作更新，已刷新到最新版本。',
   'slides.manualEditing.error.saveFailed': '保存人工编辑失败。',
   'slides.manualEditing.error.presentationRefreshFailed': '修改已保存，但画面刷新失败。可重试刷新，或继续选择和编辑。',
+  'slides.manualEditing.error.buildImageUnavailable': '文稿里有图片无法读取，这次修改没有保存。',
+  'slides.manualEditing.error.buildEnvironmentUnavailable': '编译服务暂时不可用，这次修改没有保存，请稍后再试。',
+  'slides.manualEditing.error.buildFailed': '文稿重新编译失败，这次修改没有保存。',
   'slides.manualEditing.refreshPresentation': '重试刷新',
   'slides.manualEditing.notice.dismiss': '关闭提示',
   'slides.manualEditing.notice.nonStatic': '无法{action}。请让 AI 先将源码中的页面列表改为静态列表。',
@@ -101,6 +107,9 @@ const MANUAL_EDITING_EN_US_MESSAGES = {
   'slides.manualEditing.error.staleBase': 'Another operation updated the presentation. The latest version was loaded.',
   'slides.manualEditing.error.saveFailed': 'Failed to save the manual edit.',
   'slides.manualEditing.error.presentationRefreshFailed': 'Changes saved, but the preview refresh failed. Retry refreshing or continue editing.',
+  'slides.manualEditing.error.buildImageUnavailable': 'An image in this presentation cannot be read. This edit was not saved.',
+  'slides.manualEditing.error.buildEnvironmentUnavailable': 'The build service is temporarily unavailable. This edit was not saved; try again shortly.',
+  'slides.manualEditing.error.buildFailed': 'The presentation failed to rebuild. This edit was not saved.',
   'slides.manualEditing.refreshPresentation': 'Retry refresh',
   'slides.manualEditing.notice.dismiss': 'Dismiss',
   'slides.manualEditing.notice.nonStatic': 'Cannot {action}. Ask AI to make the slide list static in the source code first.',

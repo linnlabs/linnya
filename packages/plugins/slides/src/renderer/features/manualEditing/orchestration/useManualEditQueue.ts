@@ -152,6 +152,10 @@ export function useManualEditQueue(ports: ManualEditQueuePorts): ManualEditSubmi
 
   function flush(): Promise<void> {
     const requestEpoch = epoch;
+    // 调用时已没有待写修改：之前的失败已经撤回预览并显示过原因，没有东西可以再落盘。
+    // 若仍用旧失败拒绝，构建持续失败（例如受管图片缺失）时文稿永远无法切走；
+    // 失败后保留的文字草稿由文稿保存参与者单独拦截。
+    if (store.queue.length === 0 && store.submission.phase !== 'submitting') return Promise.resolve();
     return new Promise<void>((resolve, reject) => {
       const inspect = (): boolean => {
         if (requestEpoch !== epoch) {
