@@ -206,6 +206,8 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/* 编辑限制说明与多选计数同属浮条里的辅助文字，不继承浮条根上的正文字号。 */
+.slides-element-property-toolbar .slides-element-property-toolbar__note,
 .slides-element-property-toolbar .slides-element-property-toolbar__count {
   padding: 0 var(--space-1);
   color: var(--color-text-secondary);
