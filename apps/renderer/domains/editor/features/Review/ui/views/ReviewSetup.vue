@@ -134,6 +134,7 @@ import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { EditIcon } from '@linnya/renderer-ui/icons';
+import { PersonIcon } from '@linnya/renderer-ui/icons';
 import type { ReviewAnnotation } from '../../types/reviewAnnotation';
 import { useEditorLocalization } from '../../../../ui/useEditorLocalization';
 import { readReviewAgentName } from '../../functions/reviewAgentPresentation';
@@ -231,7 +232,7 @@ const agentOptions = computed<CustomSelectOption[]>(() => {
   // 系统角色分组
   options.push({ isGroup: true, label: editorMessage('editor.review.setup.systemAgentsGroup') });
   system.forEach((agent) => {
-    options.push({ text: readAgentName(agent), value: agent.id });
+    options.push({ text: readAgentName(agent), value: agent.id, iconComponent: PersonIcon });
   });
 
   // 两组之间加分隔线（与 ModelConfig 的分组体验一致）
@@ -240,7 +241,7 @@ const agentOptions = computed<CustomSelectOption[]>(() => {
   // 自定义角色分组
   options.push({ isGroup: true, label: editorMessage('editor.review.setup.customAgentsGroup') });
   custom.forEach((agent) => {
-    options.push({ text: readAgentName(agent), value: agent.id });
+    options.push({ text: readAgentName(agent), value: agent.id, iconComponent: PersonIcon });
   });
   // “新建”固定放在自定义角色组里最后
   options.push({
