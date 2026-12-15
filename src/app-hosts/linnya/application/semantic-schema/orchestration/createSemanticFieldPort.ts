@@ -33,7 +33,8 @@ export function createSemanticFieldPort(db: Database.Database, projectId: string
     toType,
     confirmation,
     run,
-    numberToText
+    numberToText,
+    targetTagId
   ) => {
     requireField(fieldId);
     const stale = () => ({ kind: 'preview_stale' }) as const;
@@ -60,7 +61,8 @@ export function createSemanticFieldPort(db: Database.Database, projectId: string
             return { kind: 'changed' as const, changeId: change.id };
           })
         ),
-      numberToText
+      numberToText,
+      targetTagId
     );
   };
   const withUndo: SemanticFieldPort['withUndo'] = (id, run) => {
@@ -104,9 +106,9 @@ export function createSemanticFieldPort(db: Database.Database, projectId: string
         samples: samples.flatMap(({ ref, from, to }) => ref.kind === 'conversation' ? [] : [{ object: { kind: ref.kind, id: ref.id }, from, to }]) };
     }).deferred,
     withTypeConfirmation, withUndo,
-    confirmType(fieldId, toType, confirmation, numberToText) {
+    confirmType(fieldId, toType, confirmation, numberToText, targetTagId) {
       try {
-        return withTypeConfirmation(fieldId, toType, confirmation, commit => commit(), numberToText);
+        return withTypeConfirmation(fieldId, toType, confirmation, commit => commit(), numberToText, targetTagId);
       } catch (error) {
         if (error instanceof SemanticLayerError && error.code==='revision_conflict') return {kind:'preview_stale'};
         throw error;

@@ -32,8 +32,8 @@ export const createSemanticFieldPort: typeof Contract.createSemanticFieldPort = 
     rename: bind(fields.rename),
     setBindings: bind(fields.setBindings),
     updateOptions: bind(fields.updateOptions),
-    withTypeConfirmation: (field, type, confirmation, run, numberToText) =>
-      fields.withTypeConfirmation(field, type, confirmation, commit => run(bind(commit)), numberToText),
+    withTypeConfirmation: (field, type, confirmation, run, numberToText, targetTagId) =>
+      fields.withTypeConfirmation(field, type, confirmation, commit => run(bind(commit)), numberToText, targetTagId),
     withUndo: (change, run) => fields.withUndo(change, commit => run(bind(commit))),
     confirmType: bind(fields.confirmType),
     undo: bind(fields.undo),

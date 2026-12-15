@@ -44,12 +44,17 @@ export interface SemanticFieldPort {
   updateOptions(fieldId: string, options: readonly SemanticFieldOptionInput[]): SemanticFieldChange;
   /** 数字改文字时可提供纯格式函数，适用于工作区全部已填值和标签默认值。确认时须传同一规则。 */
   previewType(fieldId: string, toType: SemanticFieldStorageType, numberToText?: SemanticNumberToText): SemanticFieldTypePreview;
-  confirmType(fieldId: string, toType: SemanticFieldStorageType, confirmation: SemanticFieldConfirmation, numberToText?: SemanticNumberToText):
+  /**
+   * 改成 object_refs 时可给 targetTagId，与新建字段的同名参数同一校验：须是活动标签，别的目标类型给了就拒绝。
+   * 省略时改出的关系字段不限目标。目标不改变值的转换结果，所以预览不需要它。
+   */
+  confirmType(fieldId: string, toType: SemanticFieldStorageType, confirmation: SemanticFieldConfirmation, numberToText?: SemanticNumberToText,
+    targetTagId?: string):
     | { readonly kind: 'changed'; readonly changeId: string }
     | { readonly kind: 'preview_stale' };
-  /** 先准备列值与快照，再在调用方的布局写事务内消费提交函数。 */
+  /** 先准备列值与快照，再在调用方的布局写事务内消费提交函数。targetTagId 同 confirmType。 */
   withTypeConfirmation<T>(fieldId: string, toType: SemanticFieldStorageType, confirmation: SemanticFieldConfirmation,
-    run: (commit: () => ReturnType<SemanticFieldPort['confirmType']>) => T, numberToText?: SemanticNumberToText): T;
+    run: (commit: () => ReturnType<SemanticFieldPort['confirmType']>) => T, numberToText?: SemanticNumberToText, targetTagId?: string): T;
   withUndo<T>(changeId: string, run: (commit: () => ReturnType<SemanticFieldPort['undo']>) => T): T;
   /** 同时撤回这批定义、受影响的值和仍可恢复的保存筛选。 */
   undo(changeId: string): { readonly savedFiltersSkipped: number };

@@ -57,7 +57,7 @@ function arrange() {
     set(row.id, values);
     return row.id;
   }
-  return { assetId, collection, book, fields, otherTag: fieldFacade.createSemanticFieldPort(db, project, other), add, read, set, db, projects, project, workspace, layer, tag };
+  return { assetId, collection, book, fields, otherTag: fieldFacade.createSemanticFieldPort(db, project, other), otherTagId: other, add, read, set, db, projects, project, workspace, layer, tag };
 }
 
 afterEach(()=>unregisterDocumentTypeBackendHook('field-contract'));
@@ -106,6 +106,30 @@ it('共享字段统计其他项目但只展示本项目样例；中途失败整�
   fields.undo(change.changeId);
   expect(filters.listAll()[0].filter.definition).toEqual(filter.definition);
   expect(layer.readObject(library, write.ref).values[id]).toBe('尚未公开');
+});
+
+it('改型时选的关系目标也走撤回链：目标标签删除后，撤回离开关系的那次改型报目标不可用，恢复标签后整条链可撤回', () => {
+  const { fields, add, read, layer } = arrange();
+  const target = layer.defineTag({ name: '任务' }).id;
+  const { id } = fields.create({ name: '前置', valueType: 'text' });
+  const row = add({ [id]: '写大纲' });
+  const toRelation = fields.confirmType(id, 'object_refs', fields.previewType(id, 'object_refs'), undefined, target);
+  assert(toRelation.kind === 'changed');
+  expect(fields.list()[0]).toMatchObject({ valueType: 'object_refs', targetTagId: target });
+  const toText = fields.confirmType(id, 'text', fields.previewType(id, 'text'));
+  assert(toText.kind === 'changed');
+  expect(fields.list()[0].targetTagId).toBeUndefined();
+
+  const removal = layer.deleteTag(target);
+  expect(() => fields.undo(toText.changeId)).toThrow('原关系目标标签已不可用');
+  expect(fields.list()[0]).toMatchObject({ valueType: 'text' });
+  layer.undoChange(removal.id);
+  fields.undo(toText.changeId);
+  expect(fields.list()[0]).toMatchObject({ valueType: 'object_refs', targetTagId: target });
+  fields.undo(toRelation.changeId);
+  expect(fields.list()[0]).toMatchObject({ valueType: 'text' });
+  expect(fields.list()[0].targetTagId).toBeUndefined();
+  expect(read(row).values[id]).toBe('写大纲');
 });
 
 it('限定标签的跨容器引用在历史恢复后仍保留已清空的身份，改来源不改目标版本', () => {

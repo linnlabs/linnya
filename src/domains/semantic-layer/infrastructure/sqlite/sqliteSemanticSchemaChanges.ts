@@ -34,6 +34,7 @@ import {
   assertEditedValueCanRevert,
   reconstructLegacySchemaChangeValue,
   translateSchemaChangeValue,
+  validateRelationTag,
 } from '@app/schemas/semantic-field-values';
 import {
   type SemanticOptionInput,
@@ -424,7 +425,8 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     toType: SemanticValueType,
     expectedImpact: string | undefined,
     finish: (commit: () => SemanticSchemaChange) => T,
-    numberToText?: SemanticNumberToText
+    numberToText?: SemanticNumberToText,
+    targetTagId?: string
   ): T {
     return withRetypePlan(
       db,
@@ -432,6 +434,8 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
       false,
       () => {
         const property = editableType(idOrName);
+        // 与新建字段同一条校验。准备阶段读到的标签在提交前若被删改，定义水位会变，提交时整批报冲突。
+        validateRelationTag(toType, targetTagId, id => context.tags().some(tag => tag.id === id));
         const { stage, preview } = planRetypeValues(
           db,
           property,
@@ -447,7 +451,9 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
           write: (edited, token) => {
             const at = now();
             registerOptionCreators(db, property.id, property.options, preview.toOptions, actor());
-            if (toType !== 'object_refs' && property.targetTagId)
+            // 改成关系时写入调用方选的目标，省略即不限目标；离开关系时去掉原目标。
+            if (targetTagId !== undefined) setRelationTarget(property.id, targetTagId);
+            else if (toType !== 'object_refs' && property.targetTagId)
               setRelationTarget(property.id, null);
             writeOptions(property.id, toType, preview.toOptions);
             const defaults = rewriteDefaults(property.id, value => {
@@ -472,6 +478,8 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
                   options: property.options,
                   targetTagId: property.targetTagId,
                 },
+                // 撤回只需 from 一侧的目标。目标只随改型变化，没有单独改目标的入口，
+                // 之后若有人再改型，类型或选项的比对已能发现，所以 to 一侧不记目标。
                 to: { valueType: toType, options: preview.toOptions },
                 historyToken: token,
                 defaults,
