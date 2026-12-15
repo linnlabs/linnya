@@ -61,6 +61,7 @@ export interface EditColumnDraftPatch {
   readonly prefix?: string;
   readonly suffix?: string;
   readonly typeSettings?: BaseColumnFormat;
+  readonly agentEditable?: boolean;
 }
 
 const props = withDefaults(
@@ -133,6 +134,11 @@ const choiceOptionsColumnType = computed<'select' | 'multi_select' | 'status' | 
   if (isChangingType.value) return null;
   return isOptionEditableColumnType(props.dialog.column.type) ? props.dialog.column.type : null;
 });
+
+// 列权限只在不改类型时显示（改类型这一次只提交类型与名称）；AI 生成列本来就不能由 Agent 直接写。
+const showAgentAccess = computed(() => !isChangingType.value && !props.dialog.column.generation);
+// 绑成验收门的列由门推出“不允许”，解绑前不能单独放开。
+const accessLockedByGate = computed(() => props.dialog.column.agentLock === 'approvalGate');
 
 const modalWidth = computed(() => (choiceOptionsColumnType.value ? '580px' : '460px'));
 
@@ -519,6 +525,34 @@ function onNameKeydown(event: KeyboardEvent): void {
           />
         </div>
       </template>
+
+      <div
+        v-if="showAgentAccess"
+        class="base-grid__dialog-section"
+        data-edit-section="access"
+      >
+        <div class="base-grid__format-switch-row">
+          <span class="base-grid__dialog-field-label">
+            {{ tGrid('base.grid.column.access.agentEditableLabel') }}
+          </span>
+          <Switch
+            :model-value="dialog.agentEditable"
+            :disabled="dialog.busy || accessLockedByGate"
+            :ariaLabel="tGrid('base.grid.column.access.agentEditableLabel')"
+            data-edit-col-agent-editable="true"
+            @update:model-value="val => emit('update:draft', { agentEditable: val })"
+          />
+        </div>
+        <p class="base-grid__dialog-hint">
+          {{
+            tGrid(
+              accessLockedByGate
+                ? 'base.grid.column.access.approvalGateHint'
+                : 'base.grid.column.access.agentEditableHint'
+            )
+          }}
+        </p>
+      </div>
 
       <p
         v-if="dialog.error && !dialog.previewStale"

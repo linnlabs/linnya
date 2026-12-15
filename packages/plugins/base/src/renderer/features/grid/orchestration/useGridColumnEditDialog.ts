@@ -70,6 +70,8 @@ export interface GridActiveColumnDialog extends ColumnFormatDraft {
    * 改了上限就要重新数。
    */
   readonly ratingCap: GridRatingCapCheck | null;
+  /** 开关的草稿。绑成验收门的列总是 false 且不可改，见 BaseGridColumn.agentLock。 */
+  readonly agentEditable: boolean;
   readonly busy: boolean;
   readonly error: string | null;
 }
@@ -94,6 +96,7 @@ export type GridColumnEditDraftPatch = Partial<
   ColumnFormatDraft & {
     readonly draftName: string;
     readonly choiceDisplay: BaseChoiceDisplay;
+    readonly agentEditable: boolean;
   }
 >;
 
@@ -140,8 +143,8 @@ function optionDraftsChanged(
 }
 
 /**
- * 编辑列对话框：列名、改类型预览与确认、格式、选项与显示方式。
- * 保存时按“改类型 → 改名 → 格式 → 显示方式 → 选项”的顺序逐项提交，任何一步失败就停在对话框里显示原因，
+ * 编辑列对话框：列名、改类型预览与确认、格式、选项与显示方式、列权限。
+ * 保存时按“改类型 → 改名 → 格式 → 显示方式 → 选项 → 列权限”的顺序逐项提交，任何一步失败就停在对话框里显示原因，
  * 已成功的步骤照常记撤销。
  */
 export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
@@ -179,6 +182,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       relationChoice: null,
       ...columnFormatDraftOf(column),
       ratingCap: null,
+      agentEditable: column.agentLock === undefined,
       ...(preset ?? {}),
       busy: false,
       error: null,
@@ -476,7 +480,18 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       normalizedOptions = normalized.options;
     }
 
-    if (!typeChanged && !nameChanged && !nextFormat && !displayChanged && !normalizedOptions) {
+    // 列权限没有撤回批次：开关本身就是撤回方式。AI 生成列不接受这个设置，对话框里也不显示开关。
+    const accessChanged =
+      !typeChanged && !col.generation && dialog.agentEditable !== (col.agentLock === undefined);
+
+    if (
+      !typeChanged &&
+      !nameChanged &&
+      !nextFormat &&
+      !displayChanged &&
+      !normalizedOptions &&
+      !accessChanged
+    ) {
       activeDialog.value = null;
       return true;
     }
@@ -627,6 +642,21 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
           operation: 'options',
         });
       }
+    }
+
+    // 6. 列权限
+    if (accessChanged) {
+      const receipt = await options.mutations.applyColumnMutation({
+        kind: 'agentAccess',
+        containerId: options.containerId.value,
+        columnId: currentColumn.id,
+        ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+        agentEditable: dialog.agentEditable,
+        expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+      });
+      if (!receipt.ok) return failWith(resolveGridText(translate, receipt.message));
+      options.updateLayoutRevision(receipt.result.revision);
+      latestResult = receipt.result;
     }
 
     if (latestResult) {

@@ -120,6 +120,10 @@ export const COLUMN_STRUCTURE_MESSAGES_ZH = {
   'base.grid.column.format.textSingleLine': '单行',
   'base.grid.column.format.textMultiLine': '多行',
   'base.grid.column.format.textLinesHint': '采用单行设置时，文字的显示与编辑均限制为一行。',
+  'base.grid.column.access.agentEditableLabel': '允许 Agent 编辑',
+  'base.grid.column.access.agentEditableHint': '关闭后，Agent 不可修改此列的内容和设置。',
+  'base.grid.column.access.approvalGateHint': '验收结果仅可由用户填写。',
+  'base.grid.column.access.headerLocked': '仅用户可编辑',
 } as const;
 
 export const COLUMN_STRUCTURE_MESSAGES_EN: Readonly<
@@ -245,4 +249,9 @@ export const COLUMN_STRUCTURE_MESSAGES_EN: Readonly<
   'base.grid.column.format.textMultiLine': 'Multi-line',
   'base.grid.column.format.textLinesHint':
     'The single-line setting limits text to one line in both display and editing.',
+  'base.grid.column.access.agentEditableLabel': 'Allow Agent edits',
+  'base.grid.column.access.agentEditableHint':
+    'When off, Agents cannot change the values or settings of this column.',
+  'base.grid.column.access.approvalGateHint': 'Only users can record the approval result.',
+  'base.grid.column.access.headerLocked': 'Editable by users only',
 };

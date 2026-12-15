@@ -1,5 +1,6 @@
 import type { BaseColumn, BaseLayout } from '../../../shared/features/baseDocument/layout';
 import type { BaseView } from '../../../shared/definitions/view';
+import { agentLockReason } from '../../../shared/features/agentAccess/columnAccess';
 import { defaultColumnWidth } from '../grid';
 
 /**
@@ -15,6 +16,7 @@ export function gridColumns(layout: BaseLayout, visible: readonly BaseColumn[], 
   const project = (col: BaseColumn) => {
     const label = col.label ?? col.columnId;
     const storedWidth = widths.get(col.columnId);
+    const agentLock = agentLockReason(layout, col);
     return {
       id: col.columnId,
       label,
@@ -27,6 +29,8 @@ export function gridColumns(layout: BaseLayout, visible: readonly BaseColumn[], 
       choiceDisplay: col.choiceDisplay,
       options: col.options,
       generation: col.generation,
+      ...(agentLock ? { agentLock } : {}),
+      ...(col.unique ? { unique: col.unique } : {}),
     };
   };
   return {

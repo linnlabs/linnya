@@ -54,6 +54,17 @@
   white-space: nowrap;
 }
 
+.base-grid__header-lock {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+}
+
+.base-grid__header-lock svg {
+  width: 12px;
+  height: 12px;
+}
+
 .base-grid__header-sort-icon {
   flex: 0 0 auto;
   width: 12px;

@@ -6,6 +6,7 @@ import {
   ArrowSortIcon,
   ChevronIcon,
   LoadingIcon,
+  PersonIcon,
   StopCircleIcon,
 } from '@linnya/renderer-ui/icons';
 import {
@@ -334,6 +335,16 @@ function onHeaderDoubleClick(event: MouseEvent): void {
           />
           <span class="base-grid__header-title">
             <span class="base-grid__header-label">{{ entry.column.label }}</span>
+            <span
+              v-if="entry.column.agentLock"
+              class="base-grid__header-lock"
+              role="img"
+              :aria-label="tGrid('base.grid.column.access.headerLocked')"
+              :data-linnya-tooltip="tGrid('base.grid.column.access.headerLocked')"
+              :data-header-agent-lock="entry.column.agentLock"
+            >
+              <PersonIcon aria-hidden="true" />
+            </span>
             <ArrowSortIcon
               v-if="getSortDirection(entry.column.id)"
               :direction="getSortDirection(entry.column.id) === 'asc' ? 'up' : 'down'"
@@ -501,6 +512,16 @@ function onHeaderDoubleClick(event: MouseEvent): void {
           />
           <span class="base-grid__header-title">
             <span class="base-grid__header-label">{{ entry.column.label }}</span>
+            <span
+              v-if="entry.column.agentLock"
+              class="base-grid__header-lock"
+              role="img"
+              :aria-label="tGrid('base.grid.column.access.headerLocked')"
+              :data-linnya-tooltip="tGrid('base.grid.column.access.headerLocked')"
+              :data-header-agent-lock="entry.column.agentLock"
+            >
+              <PersonIcon aria-hidden="true" />
+            </span>
             <ArrowSortIcon
               v-if="getSortDirection(entry.column.id)"
               :direction="getSortDirection(entry.column.id) === 'asc' ? 'up' : 'down'"

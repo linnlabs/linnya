@@ -264,6 +264,8 @@ CLI 在其 Host 调用范围内为语义记录端口登记实际写入。批量�
 
 每一列可以设“允许 Agent 编辑”，默认允许，只在关掉时存进布局（列上的 `agentEditable: false`），对所有表的所有列生效。关掉后，Agent（内置对话和外部命令行都算）不能写这一列的值，也不能改名、改类型、改选项、改格式、改显示方式、删除或撤回这一列上的更改；新建行时这一列留空即可，复制行时这一列不带过去。人的操作、AI 生成列的写回和任务命令自己写状态不受影响；AI 生成列本来就不能由 Agent 直接写，不设这一项。判断收在 [columnAccess.ts](./src/shared/features/agentAccess/columnAccess.ts)，记录写入经 [agentGuard.ts](./src/backend/features/recordWrites/agentGuard.ts)（单格、批量、整列设值、CSV 预检与导入、关联新建），改列经 [agentColumnAccess.ts](./src/backend/features/columnManagement/agentColumnAccess.ts)。挡下时返回 `agent_edit_disabled`，说明写列名和“由人在界面里改”，并带 `fieldId`。
 
+界面上的开关在编辑列对话框底部；改类型时不显示（这一次只提交类型与名称），AI 生成列不显示。不允许 Agent 编辑的列在列头列名后带一个人形小图标，悬停提示“仅用户可编辑”；绑成验收门的列开关为关且不可改，说明写“验收结果仅可由用户填写”。开关本身就是撤回方式，不进表格撤销历史。
+
 列权限只能由界面上的人改（`columnOperations.apply` 的 `kind: 'agentAccess'`），命令行 `structure column-access` 返回 `user_interface_required`，否则 Agent 能自己给自己放权。`read structure` 的 `agentLockedColumns` 列出当前不允许 Agent 编辑的列和原因（`setting` 是人关掉的，`approvalGate` 是绑成验收门的），Agent 事先就知道哪些列不能写。复制表时设置跟着列走；列删除后设置留在布局里，撤回删除时一起回来。
 
 ## 任务行与审核

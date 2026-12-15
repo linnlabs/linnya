@@ -12,6 +12,7 @@ import type {
   BaseSort,
   BaseView,
 } from '@plugin/base/shared';
+import type { BaseAgentLockReason } from '../../../../shared/features/agentAccess/columnAccess';
 import type { ReferenceImageField } from '../../../../shared/features/generation/messages';
 import type { BaseGridTaskPort } from './taskTypes';
 
@@ -69,6 +70,10 @@ export interface BaseGridColumn {
     readonly revision: number;
     readonly settings: BaseGenerationSettings;
   };
+  /** Agent 不能编辑这一列的原因（关掉了列权限，或绑成了验收门）；允许编辑时不带。 */
+  readonly agentLock?: BaseAgentLockReason;
+  /** 开启了“不允许重复”；只有活动布局带这个标志。 */
+  readonly unique?: true;
 }
 
 /**
