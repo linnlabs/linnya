@@ -23,9 +23,9 @@ export {
 } from './functions/sourceSelectionGeometry';
 export { resolveSlidePointerPoint } from './functions/slidePointerPoint';
 export {
-  resolveSourceSelectionPromptPosition,
-  type SourceSelectionPromptPosition,
-} from './functions/sourceSelectionPromptPosition';
+  resolveSourceSelectionPromptAnchor,
+  type SourceSelectionPromptAnchor,
+} from './functions/sourceSelectionPromptAnchor';
 export {
   resolveSourceSelectionAvailability,
   formatSourceSelectionUnavailableReason,

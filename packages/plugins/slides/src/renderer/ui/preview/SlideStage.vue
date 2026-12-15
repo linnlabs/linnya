@@ -76,7 +76,7 @@
           <SourceSelectionPromptPopover
             v-if="showAiPrompt"
             :targets="aiTargets"
-            :position="sourcePromptPosition"
+            :anchor="sourcePromptAnchor"
             :disabled="sourceEditBusy"
             @submit="handleSourceEditSubmit"
             @cancel="closeAiPrompt"
@@ -469,8 +469,9 @@ const { handleStageBlankPointerDown, handleStagePointerDown, handleStagePointerM
   focusCanvas: () => { if (!textEditorTarget.value) scrollHostRef.value?.focus({ preventScroll: true }); },
 });
 
-const { aiTargets, canAskAi, showAiPrompt, openAiPrompt, closeAiPrompt, sourcePromptPosition, handleSourceEditSubmit } = useStageAiPrompt({
-  manualSelectedTargets, displayedSlide, selectedSourceTargets, canSelectSourceElements, stageOverlayGeometryRevision, canvasShellRef, renderScale, actualSlideSize, preparingSlideVisuals, activeSlideId,
+const { aiTargets, canAskAi, showAiPrompt, openAiPrompt, closeAiPrompt, sourcePromptAnchor, handleSourceEditSubmit } = useStageAiPrompt({
+  manualSelectedTargets, displayedSlide, selectedSourceTargets, canSelectSourceElements, stageOverlayGeometryRevision, canvasShellRef, renderScale, preparingSlideVisuals, activeSlideId,
+  stageViewportRef: scrollHostRef, reservedTop: stageReservedTop,
   finishText: submitTextEdit,
   clearSourceSelection: resetSourceSelection,
   focusCanvas: () => scrollHostRef.value?.focus({ preventScroll: true }),

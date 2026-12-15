@@ -5,7 +5,7 @@ import { createApp, nextTick } from 'vue';
 import SourceSelectionPromptPopover from './SourceSelectionPromptPopover.vue';
 import type {
   SourceSelectableElement,
-  SourceSelectionPromptPosition,
+  SourceSelectionPromptAnchor,
 } from '..';
 
 vi.mock('@linnya/renderer-ui/icons', () => ({
@@ -28,10 +28,10 @@ const TARGET: SourceSelectableElement = {
   summary: 'shape rect',
 };
 
-const POSITION: SourceSelectionPromptPosition = {
-  leftPx: 120,
-  topPx: 160,
-  placement: 'below',
+const ANCHOR: SourceSelectionPromptAnchor = {
+  selection: { left: 100, top: 100, width: 200, height: 80 },
+  viewport: { width: 800, height: 600 },
+  stageOrigin: { left: 0, top: 0 },
 };
 
 const mountedApps: Array<() => void> = [];
@@ -50,7 +50,7 @@ function mountPrompt(handlers: {
   document.body.append(host);
   const app = createApp(SourceSelectionPromptPopover, {
     targets: [TARGET],
-    position: POSITION,
+    anchor: ANCHOR,
     disabled: false,
     onSubmit: handlers.onSubmit,
     onCancel: handlers.onCancel,
