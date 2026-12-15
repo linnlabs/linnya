@@ -401,8 +401,10 @@ it('lists stranded rows one by one and lets a person put them back or return the
   expect(waiting().rows.map(r => r.rowId).sort()).toEqual([unclaimed, undelivered].sort());
   expect(waiting().total).toBe(2);
   // 命令行的 task waiting 与项目窗口用同一条规则。
-  const listed = await p.cli(['task', 'waiting']);
-  expect(listed.result.map((row: { rowId: string }) => row.rowId).sort()).toEqual([unclaimed, undelivered].sort());
+  const listed = z
+    .object({ result: z.array(z.object({ rowId: z.string() }).passthrough()) })
+    .parse(await p.cli(['task', 'waiting']));
+  expect(listed.result.map(row => row.rowId).sort()).toEqual([unclaimed, undelivered].sort());
   expect(p.ui({ table: p.table, rowId: unclaimed, revision: p.records.read(unclaimed)?.revision, key: 'back', action: 'reclaim' })).toMatchObject({
     ok: true,
   });
