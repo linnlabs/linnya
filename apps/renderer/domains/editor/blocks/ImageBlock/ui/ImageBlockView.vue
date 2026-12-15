@@ -179,6 +179,7 @@ import {
   RENDER_VIRTUALIZATION_KEEP_ALIVE_PORT_KEY,
 } from '../../../features/RenderVirtualization';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
+import { useIsBlockActionMenuOpen } from '../../../features/blockActionMenu/readModel';
 
 const props = defineProps(nodeViewProps);
 const renderVirtualizationKeepAlivePort = inject(RENDER_VIRTUALIZATION_KEEP_ALIVE_PORT_KEY, null);
@@ -332,6 +333,12 @@ const openResizeModal = () => {
 const closeResizeModal = () => {
   isResizeModalOpen.value = false;
 };
+
+// 草稿面板层级高于块菜单；后打开的菜单要能整个看见，所以菜单一打开就收起面板（等同取消）。
+const blockActionMenuOpen = useIsBlockActionMenuOpen();
+watch(blockActionMenuOpen, (open) => {
+  if (open) closeResizeModal();
+});
 
 const handleResizeConfirm = ({ width, height }) => {
   if (!captionEditable.value) return;

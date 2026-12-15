@@ -47,6 +47,7 @@ import { NodeFinder } from '../../../extensions/position/NodeFinder';
 import SymbolPalette from './SymbolPalette.vue';
 import LatexBlockPreview from './LatexBlockPreview.vue';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
+import { useIsBlockActionMenuOpen } from '../../../features/blockActionMenu/readModel';
 import { applyTextareaAutoResize, BaseButton, DropdownTransition, useAnchoredPosition, useFrameBatch } from '@linnya/renderer-ui';
 
 // --- Store and Editor ---
@@ -182,6 +183,12 @@ const handleClickOutside = (event) => {
     handleSubmit();
   }
 };
+
+// 面板层级高于块菜单。右键手柄打开菜单时没有外部点击事件，这里按与点击面板外部相同的结果收尾：提交并关闭。
+const blockActionMenuOpen = useIsBlockActionMenuOpen();
+watch(blockActionMenuOpen, (open) => {
+  if (open && latexStore.isPanelVisible) void handleSubmit();
+});
 
 // --- Utilities ---
 const autoResizeTextarea = () => {
