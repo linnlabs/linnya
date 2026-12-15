@@ -324,4 +324,37 @@ describe('UniqueIdsExtension 粘贴与去重身份管理', () => {
 
     expect(transformed.content.firstChild?.attrs.id).toBe('formula-move')
   })
+
+  it('剪切一段再粘贴到别处时保留编号，指向这一段的引用不会断；再粘贴一次才为副本换新编号', () => {
+    const paragraph = (rootId: string, baseId: string, formulaId: string) => ({
+      type: 'rootBlock',
+      attrs: { id: rootId },
+      content: [{
+        type: 'baseBlock',
+        attrs: { id: baseId },
+        content: [{ type: 'inlineLatex', attrs: { id: formulaId, latexSource: 'a+b' } }],
+      }],
+    })
+    const instance = createEditor({
+      type: 'doc',
+      content: [paragraph('root-cut', 'base-cut', 'formula-cut'), paragraph('root-stay', 'base-stay', 'formula-stay')],
+    })
+    const first = instance.state.doc.child(0)
+    const slice = new Slice(Fragment.from(first), 0, 0)
+    instance.view.dispatch(instance.state.tr.delete(0, first.nodeSize))
+
+    const pasteAtEnd = () => {
+      const pasted = runTransformPasted(instance, slice)
+      instance.view.dispatch(instance.state.tr.insert(instance.state.doc.content.size, pasted.content))
+    }
+    pasteAtEnd()
+    expect(collectIdsByType(instance, 'rootBlock')).toEqual(['root-stay', 'root-cut'])
+    expect(collectIdsByType(instance, 'inlineLatex')).toEqual(['formula-stay', 'formula-cut'])
+
+    pasteAtEnd()
+    const rootIds = collectIdsByType(instance, 'rootBlock')
+    expect(rootIds.slice(0, 2)).toEqual(['root-stay', 'root-cut'])
+    expect(new Set(rootIds).size).toBe(3)
+    expect(new Set(collectIdsByType(instance, 'inlineLatex')).size).toBe(3)
+  })
 })
