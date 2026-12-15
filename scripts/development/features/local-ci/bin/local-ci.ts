@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
-import { resolveMergeBase } from '../../../orchestration/readWorkingCopyChanges';
+import { readCommittedChanges, readWorkingCopyChanges } from '../../../orchestration/readWorkingCopyChanges';
 import {
   LOCAL_CI_DEFAULT_CONCURRENCY,
   LOCAL_CI_DEFAULT_LOAD_SENSITIVE_CONCURRENCY,
@@ -12,7 +12,10 @@ import {
 } from '../definitions/localCiSchedule';
 import { buildLocalCiLanes } from '../functions/buildLocalCiLanes';
 import { buildLocalCiPlan, type ParsedWorkflow } from '../functions/buildLocalCiPlan';
-import { buildLocalCiPreflightPlan, LOCAL_CI_PREFLIGHT_JOBS } from '../functions/buildLocalCiPreflightPlan';
+import {
+  buildLocalCiPreflightPlanFromWorkflows,
+  LOCAL_CI_PREFLIGHT_CANVAS_GUARD_STEP,
+} from '../functions/buildLocalCiPreflightPlan';
 import { localCiLaneInputKey, localCiLaneStepKeys, selectLocalCiLaneReuse, summarizeLocalCiLanes } from '../functions/localCiLaneReuse';
 import type { LocalCiLaneReuse, LocalCiToolchain } from '../definitions/localCiReuse';
 import { readLocalCiReuseSources } from '../orchestration/readLocalCiReuseSources';
@@ -46,7 +49,7 @@ const USAGE = `用法：pnpm run ci:local [选项]
   --job <任务 id>       只跑这个任务（可重复，如 architecture）
   --working-copy        把 Git 可见的未提交改动带入临时检出，用于开发期快速检查
   --changed <ref>       预检：只跑 lint、架构门禁、包检查和受改动影响的公共测试（与 <ref> 的共同祖先比较），
-                        跳过负载敏感与端到端步骤；不产生合入回执
+                        改动涉及画布插件时加跑 guard:canvas；跳过负载敏感与端到端步骤；不产生合入回执
   --in-place            直接在当前目录跑（含未提交改动，但会受本地残留影响）
   --keep                保留临时干净检出，便于排查
   --no-reuse            不复用之前在同一份代码上通过的执行线，全部重新执行
@@ -179,13 +182,25 @@ export async function runLocalCi(repositoryRoot: string, argv: readonly string[]
 }
 
 async function executeLocalCi(repositoryRoot: string, options: Options, fullScope: boolean, commit?: string): Promise<number> {
-  const preflightBase = options.changed ? resolveMergeBase(repositoryRoot, options.changed) : undefined;
-  const fullPlan = buildLocalCiPlan(readWorkflows(repositoryRoot), {
-    workflows: options.workflows,
-    jobs: preflightBase && options.jobs.length === 0 ? [...LOCAL_CI_PREFLIGHT_JOBS] : options.jobs,
-  });
-  const plan = preflightBase ? buildLocalCiPreflightPlan(fullPlan, preflightBase) : fullPlan;
-  if (preflightBase) console.log(`预检：与 ${options.changed} 的共同祖先 ${preflightBase.slice(0, 9)} 比较，只跑受影响的公共测试；合入 main 仍需全量 ci:local`);
+  const workflows = readWorkflows(repositoryRoot);
+  const preflightChanges = options.changed
+    ? (options.workingCopy || options.inPlace
+      ? readWorkingCopyChanges(repositoryRoot, options.changed)
+      : readCommittedChanges(repositoryRoot, options.changed))
+    : undefined;
+  const plan = preflightChanges
+    ? buildLocalCiPreflightPlanFromWorkflows(workflows, {
+      base: preflightChanges.base,
+      changedFiles: preflightChanges.files,
+      filter: { workflows: options.workflows, jobs: options.jobs },
+    })
+    : buildLocalCiPlan(workflows, { workflows: options.workflows, jobs: options.jobs });
+  if (preflightChanges) {
+    const canvasExtra = plan.steps.some(step => step.name === LOCAL_CI_PREFLIGHT_CANVAS_GUARD_STEP && !step.localSkip)
+      ? '，并因改动涉及画布插件加跑 guard:canvas'
+      : '';
+    console.log(`预检：与 ${options.changed} 的共同祖先 ${preflightChanges.base.slice(0, 9)} 比较，只跑受影响的公共测试${canvasExtra}；合入 main 仍需全量 ci:local`);
+  }
   const parallelism = resolveLocalCiParallelism({
     cores: os.availableParallelism(),
     headroom: LOCAL_CI_TEST_WORKER_HEADROOM,

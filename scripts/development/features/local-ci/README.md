@@ -84,9 +84,10 @@ GitHub 的 macOS 测试分片（2 个 worker）比本机慢 4–5 倍，本机 1
 
 `--changed <ref>` 是开发期的快速检查，不是全量的替代：
 
-- 只跑 `ci.yml` 的 `architecture`、`packages`、`test-shards` 三个任务：全仓 lint 与架构门禁、公共包和插件检查、公共测试。
-- 公共测试加 `--changed <共同祖先>`，由 Vitest 按模块依赖图只选依赖了改动文件的测试；改动文件按当前提交与 `<ref>` 的共同祖先比较，含未提交和未跟踪文件。
-- 负载敏感步骤（真实 CLI 进程等）、Canvas 回归、对话实跑和平台构建不跑。
+- 默认跑 `ci.yml` 的 `architecture`、`packages`、`test-shards` 三个任务：全仓 lint 与架构门禁、公共包和插件检查、公共测试。
+- 改动文件落在 `packages/plugins/canvas/` 下、且未用 `--workflow` / `--job` 缩小范围时，额外从 `canvas-regression.yml` 的 `deterministic` 任务挑出 `Check Canvas architecture and frame closure`（即 `guard:canvas`，仅几秒）及其前置 `Install dependencies`（同轮与 `ci.yml` 自动去重），不拉入整条画布回归。未改动画布插件时不加入这一步。
+- 公共测试加 `--changed <共同祖先>`，由 Vitest 按模块依赖图只选依赖了改动文件的测试。判断改动文件范围时，默认干净检出只看 `<共同祖先>..HEAD` 的已提交改动；带 `--working-copy` 或 `--in-place` 时包含未提交和未跟踪文件，与本次实际受检内容一致。
+- 负载敏感步骤（真实 CLI 进程等）、画布其余回归步骤（构建、Host 持久化、像素与绘制探针、隔离产物）、对话实跑和平台构建不跑。
 
 Vitest 的依赖图看不到子进程里加载的代码、按路径运行时读取的文件，所以预检可能漏掉这类测试。它的运行 `fullScope` 为假，不满足 main 门禁；合入前仍要跑一轮全量。计划改写见 `functions/buildLocalCiPreflightPlan.ts`。
 
