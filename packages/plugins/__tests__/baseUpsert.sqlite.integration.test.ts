@@ -435,7 +435,7 @@ it('skips only protected task cells, leaves blocked-only rows intact and counts 
   const args = [table, '--file', 'conversation:/sync.csv', '--match', '编号'];
   await writeFile(
     join(p.directory, 'sync.csv'),
-    '编号,交付环节,级别,提纲\n甲,排队,紧急,补充说明\n乙,定稿,,待审核\n丙,定稿,,\n丁,定稿,,新增'
+    '编号,交付环节,级别,提纲\n甲,排队,紧急,补充说明\n乙,定稿,,待审核\n丙,定稿,,\n丁,定稿,,新增\n戊,不存在,错误,不应写入'
   );
   const load = [
     'csv',
@@ -451,7 +451,7 @@ it('skips only protected task cells, leaves blocked-only rows intact and counts 
     matchedCount: 3,
     changedCount: 2,
     createdCount: 1,
-    conflictCount: 0,
+    conflictCount: 1,
     approvalRequiredCount: 3,
     skippedCells: expect.arrayContaining([
       {
@@ -489,7 +489,7 @@ it('skips only protected task cells, leaves blocked-only rows intact and counts 
     expect(await command([...load, '--skip-invalid'])).toMatchObject({
       ...result,
       committed: 3,
-      skipped: [{ row: 4, matchValue: '丙' }],
+      skipped: [{ row: 4, matchValue: '丙' }, { row: 6, matchValue: '戊' }],
     });
   expect(records.read(held)).toMatchObject({
     claimedByConversationId: 'editor',

@@ -387,7 +387,7 @@ export async function importCsv(
         };
       const last = skipped[skipped.length - 1];
       if (last?.row === issue.row)
-        skipped[skipped.length - 1] = { row: issue.row, reason: `${last.reason}；${reason}` };
+        skipped[skipped.length - 1] = { ...last, reason: `${last.reason}；${reason}` };
       else
         skipped.push({
           row: issue.row,
