@@ -13,6 +13,7 @@ import type {
 } from '../base/src/shared/definitions/columnOperations';
 import type { BaseCommandReceipt } from '../base/src/shared/definitions/view';
 import { baseWorkspace } from './fixtures/baseProject';
+import { acceptsColumnFormat } from '../base/src/shared/features/columnManagement/messages';
 
 function ok<T>(receipt: BaseCommandReceipt<T>) {
   assert(receipt.ok, JSON.stringify(receipt));
@@ -55,6 +56,15 @@ function createSpec(type: BaseColumnTypeId) {
 }
 
 it('accepts exactly the display format keys each of the 21 column types declares and rejects every other key', async ({ onTestFinished }) => {
+  // 21 种类型 × 16 个键的整张取舍表只由共享规则 acceptsColumnFormat 决定，直接对它逐格核对；
+  // 早先把 315 个被拒的组合都走一遍真实写入，耗时八成花在逐次打开布局事务再回滚上，没有多验证任何分支。
+  for (const type of BASE_COLUMN_TYPE_IDS) {
+    const allowed: readonly string[] = BASE_COLUMN_FORMAT_KEYS[type];
+    for (const key of FORMAT_KEYS)
+      expect(acceptsColumnFormat(type, { [key]: SAMPLE_FORMAT[key] }), `${type}.${key}`).toBe(allowed.includes(key));
+  }
+
+  // 真实写入路径每种类型走一遍：允许的键都能存下并读回，改格式和建列各带一个不属于本类型的键都被拒。
   const p = await baseWorkspace();
   onTestFinished(p.close);
   const { db, projectId, tableId: containerId } = p;
@@ -66,19 +76,20 @@ it('accepts exactly the display format keys each of the 21 column types declares
       apply({ kind: 'create', containerId, viewId: null, expectedLayoutRevision: revision(), ...createSpec(type) })
     );
     const allowed: readonly string[] = BASE_COLUMN_FORMAT_KEYS[type];
-    for (const key of FORMAT_KEYS) {
+    for (const key of FORMAT_KEYS.filter(k => allowed.includes(k))) {
       const settings: BaseColumnFormat = { [key]: SAMPLE_FORMAT[key] };
       const receipt = apply({ kind: 'format', containerId, columnId, expectedLayoutRevision: revision(), settings });
-      if (allowed.includes(key)) {
-        expect(receipt, `${type}.${key}`).toMatchObject({ ok: true });
-        expect(readLayout(db, containerId).columns.find(c => c.columnId === columnId)?.settings).toEqual(settings);
-      } else {
-        expect(receipt, `${type}.${key}`).toMatchObject({ ok: false, code: 'invalid_definition' });
-      }
+      expect(receipt, `${type}.${key}`).toMatchObject({ ok: true });
+      expect(readLayout(db, containerId).columns.find(c => c.columnId === columnId)?.settings).toEqual(settings);
     }
-    // 建列时带上不属于本类型的键同样被拒，不会先建出列再丢掉设置。
     const foreignKey = FORMAT_KEYS.find(key => !allowed.includes(key));
     assert(foreignKey);
+    const foreign: BaseColumnFormat = { [foreignKey]: SAMPLE_FORMAT[foreignKey] };
+    expect(
+      apply({ kind: 'format', containerId, columnId, expectedLayoutRevision: revision(), settings: foreign }),
+      `${type}.${foreignKey}`
+    ).toMatchObject({ ok: false, code: 'invalid_definition' });
+    // 建列时带上不属于本类型的键同样被拒，不会先建出列再丢掉设置。
     expect(
       apply({
         kind: 'create',
@@ -87,7 +98,7 @@ it('accepts exactly the display format keys each of the 21 column types declares
         expectedLayoutRevision: revision(),
         ...createSpec(type),
         name: `列 ${type} 二`,
-        settings: { [foreignKey]: SAMPLE_FORMAT[foreignKey] },
+        settings: foreign,
       })
     ).toMatchObject({ ok: false, code: 'invalid_definition' });
   }
