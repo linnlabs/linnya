@@ -1,6 +1,7 @@
 
 import { Node, mergeAttributes } from '@tiptap/core'
 import { NODE_GROUPS } from '../../../extensions/core/schema'
+import { formatRootBlockSurfaceColorStyleText } from '../../../shared/rootBlockDomContract'
 
 /**
  * RootBlockHistory 扩展
@@ -99,12 +100,17 @@ export const RootBlockHistory = Node.create({
   // 核心区别：不使用 addNodeView()
   // 而是直接依靠 renderHTML 输出符合 .root-block-outer / .root-block 结构的 DOM
   
-  renderHTML({ HTMLAttributes }) {
+  renderHTML({ HTMLAttributes, node }) {
     // 结构必须完全匹配 Block.css / block-layout.css 的选择器
     // .root-block-outer (data-node-type="rootBlockOuter")
     //   -> .root-block (data-node-type="rootBlock")
     //      -> content (0)
-    
+    // 历史快照独立还原自身记录的块颜色变量，不继承外层当前块的颜色。
+    const surfaceColorStyle = formatRootBlockSurfaceColorStyleText({
+      backgroundColor: node.attrs.backgroundColor,
+      textColor: node.attrs.textColor,
+    })
+
     return ['div', 
       mergeAttributes(
         { 
@@ -116,7 +122,8 @@ export const RootBlockHistory = Node.create({
       ['div', 
         { 
           class: 'root-block', 
-          'data-node-type': 'rootBlock' 
+          'data-node-type': 'rootBlock',
+          ...(surfaceColorStyle ? { style: surfaceColorStyle } : {}),
         }, 
         0
       ]

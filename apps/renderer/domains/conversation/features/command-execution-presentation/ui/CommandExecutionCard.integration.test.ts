@@ -7,6 +7,7 @@ import { CommandProcessHandleSchema, PtyTerminalScreenProjectionSchema } from '@
 import type { ToolCardPresentation } from '@linnya/plugin-host-contract/renderer/toolUi';
 
 import type { CommandExecutionPresentationData } from '../definitions/commandExecutionPresentation';
+import { projectCommandExecutionPresentation } from '../functions/projectCommandExecutionPresentation';
 import { useCommandCardControlStore } from '../store/commandCardControlStore';
 
 const cancelCommand = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
@@ -26,6 +27,11 @@ vi.mock('../../../ui/useConversationLocalization', () => ({
       }
       if (key === 'conversation.tool.command.state.running') return '运行中';
       if (key === 'conversation.tool.command.state.completed') return '已结束';
+      if (key === 'conversation.tool.command.state.rejected') return '未执行';
+      if (key === 'conversation.tool.command.outputEmpty') return '无输出';
+      if (key === 'conversation.tool.command.outputEmptyRunning') return '暂无输出';
+      if (key === 'conversation.tool.command.outputUnavailable') return '输出不可用';
+      if (key === 'conversation.tool.command.rejection.approval_denied') return '未获批准，命令未执行';
       if (key === 'conversation.tool.command.terminal') return '终端输出';
       if (key === 'conversation.tool.command.outputIncomplete') return '完整输出不完整';
       if (key === 'conversation.tool.command.auditIncomplete') return '审计记录不完整';
@@ -344,6 +350,171 @@ describe('CommandExecutionCard', () => {
     container.querySelector<HTMLButtonElement>('.command-execution-card__copy')?.click();
     await vi.waitFor(() => {
       expect(writeClipboardText).toHaveBeenCalledWith('$ printf durable\ndurable');
+    });
+    app.unmount();
+  });
+
+  it('拒绝命令后卡片显示本地化说明，不展示写给 Agent 的英文说明', async () => {
+    const projected = projectCommandExecutionPresentation({
+      sourceToolName: 'shell',
+      uiKey: 'shell',
+      args: { command: 'mv a.txt b.txt', interactive: false },
+      status: 'success',
+      phase: 'complete',
+      result: {
+        data: {
+          status: 'rejected',
+          code: 'approval_denied',
+          presentationText: 'The command was not approved.',
+        },
+        observation: 'command_control: {}\n\nmessage:\nThe command was not approved.',
+      },
+    });
+    const presentation: ToolCardPresentation<CommandExecutionPresentationData> = {
+      uiKey: 'shell',
+      status: 'success',
+      phase: 'complete',
+      ...projected,
+    };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp(CommandExecutionCard, { presentation });
+    app.use(createPinia());
+    app.mount(container);
+    await nextTick();
+
+    expect(container.querySelector('.command-execution-card__output')).toBeNull();
+    expect(container.querySelector('.command-execution-card__empty')?.textContent?.trim()).toBe(
+      '未获批准，命令未执行',
+    );
+    expect(container.textContent).not.toContain('The command was not approved');
+
+    container.querySelector<HTMLButtonElement>('.command-execution-card__copy')?.click();
+    await vi.waitFor(() => {
+      expect(writeClipboardText).toHaveBeenCalledWith('$ mv a.txt b.txt');
+    });
+    app.unmount();
+  });
+
+  it('无输出的已完成命令与运行中命令按结构化状态显示本地化文案，真实输出包含 (no output) 字样时原样保留', async () => {
+    const completedEmpty = projectCommandExecutionPresentation({
+      sourceToolName: 'shell',
+      uiKey: 'shell',
+      args: { command: 'touch a.txt && mv a.txt b.txt', interactive: false },
+      status: 'success',
+      phase: 'complete',
+      result: {
+        data: {
+          status: 'completed',
+          presentationText: '(no output)',
+          terminal: { outcome: 'exited', exitCode: 0, signal: null },
+          command_output_store: {
+            mode: 'pipe',
+            stdout: { status: 'not_created', reason: 'empty' },
+            stderr: { status: 'not_created', reason: 'empty' },
+          },
+          display: {
+            mode: 'pipe',
+            coverage: 'complete',
+            outputPhase: 'closed',
+            textProjection: 'available',
+          },
+        },
+        observation: 'command_control: {}\n\noutput:\n(no output)',
+      },
+    });
+    const runningEmpty = projectCommandExecutionPresentation({
+      sourceToolName: 'shell',
+      uiKey: 'shell',
+      args: { command: 'read -r station && sleep 25', interactive: true },
+      status: 'success',
+      phase: 'complete',
+      result: {
+        data: {
+          status: 'running',
+          presentationText: '(no output)',
+          processHandle: CommandProcessHandleSchema.parse(
+            'command_process_00000000-0000-4000-8000-000000000099',
+          ),
+          nextCursor: 0,
+          display: {
+            mode: 'pty',
+            coverage: 'complete',
+            outputPhase: 'open',
+            textProjection: 'available',
+            hasOutput: false,
+          },
+        },
+        observation: 'command_control: {}\n\noutput:\n(no output)',
+      },
+    });
+    const literalOutput = projectCommandExecutionPresentation({
+      sourceToolName: 'shell',
+      uiKey: 'shell',
+      args: { command: 'printf "(no output)"', interactive: false },
+      status: 'success',
+      phase: 'complete',
+      result: {
+        data: {
+          status: 'completed',
+          presentationText: 'stdout:\n(no output)',
+          terminal: { outcome: 'exited', exitCode: 0, signal: null },
+          display: {
+            mode: 'pipe',
+            coverage: 'complete',
+            outputPhase: 'closed',
+            textProjection: 'available',
+            hasOutput: true,
+          },
+        },
+        observation: 'command_control: {}\n\noutput:\nstdout:\n(no output)',
+      },
+    });
+
+    const Root = defineComponent(() => () => h('div', [
+      h('section', { class: 'case-completed-empty' }, [
+        h(CommandExecutionCard, {
+          presentation: { uiKey: 'shell', status: 'success', phase: 'complete', ...completedEmpty },
+        }),
+      ]),
+      h('section', { class: 'case-running-empty' }, [
+        h(CommandExecutionCard, {
+          presentation: { uiKey: 'shell', status: 'success', phase: 'complete', ...runningEmpty },
+        }),
+      ]),
+      h('section', { class: 'case-literal-output' }, [
+        h(CommandExecutionCard, {
+          presentation: { uiKey: 'shell', status: 'success', phase: 'complete', ...literalOutput },
+        }),
+      ]),
+    ]));
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp(Root);
+    app.use(createPinia());
+    app.mount(container);
+    await nextTick();
+
+    const completedSection = container.querySelector('.case-completed-empty')!;
+    expect(completedSection.querySelector('.command-execution-card__output')).toBeNull();
+    expect(completedSection.querySelector('.command-execution-card__empty')?.textContent?.trim()).toBe('无输出');
+    expect(completedSection.textContent).not.toContain('(no output)');
+
+    const runningSection = container.querySelector('.case-running-empty')!;
+    expect(runningSection.querySelector('.command-execution-card__output')).toBeNull();
+    expect(runningSection.querySelector('.command-execution-card__empty')?.textContent?.trim()).toBe('暂无输出');
+    expect(runningSection.textContent).not.toContain('(no output)');
+
+    const literalSection = container.querySelector('.case-literal-output')!;
+    expect(literalSection.querySelector('.command-execution-card__empty')).toBeNull();
+    expect(literalSection.querySelector('.command-execution-card__output')?.textContent).toBe(
+      'stdout:\n(no output)',
+    );
+
+    completedSection.querySelector<HTMLButtonElement>('.command-execution-card__copy')?.click();
+    await vi.waitFor(() => {
+      expect(writeClipboardText).toHaveBeenCalledWith('$ touch a.txt && mv a.txt b.txt');
     });
     app.unmount();
   });

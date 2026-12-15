@@ -8,9 +8,16 @@ import { CitationNode } from '../../../../../editor/features/citation/nodes/Cita
 import { registerWorkspaceDocumentExportPort } from '../../../../../../shared/ports/workspaceDocumentExportPort';
 import {
   copyRenderedAnswersToClipboard,
-  exportRenderedAnswersAsDocument,
+  exportAnswersAsDocument,
   extractRenderedAnswerHtml,
 } from './richClipboardActions';
+import { workspaceMarkdownSchemaLite } from 'src/domains/markdown';
+import { importMarkdownToDocJson } from '@/domains/editor/services/markdownConversion';
+
+vi.mock('@/domains/editor/services/markdownRuntime/parser', async () => {
+  const { parseMarkdownToBlocksInNode } = await import('src/domains/markdown/features/normalization');
+  return { parseMarkdownToBlockEvents: parseMarkdownToBlocksInNode };
+});
 
 function appendAnswer(container: HTMLElement, messageId: string, text: string): void {
   const message = document.createElement('div');
@@ -152,30 +159,48 @@ describe('Conversation rich copy and save-as citation metadata', () => {
     assertPreservedSnapshots(reloaded);
   });
 
-  it('另存操作把同一完整 HTML 交给 Workspace port，按真实 setContent 保存路径解析后不丢元数据', async () => {
-    const saved = createEditor();
+  it('另存操作把源 Markdown 与完整引用快照交给 Workspace port，按真实导入链解析后不丢元数据', async () => {
     const names: string[] = [];
+    const snapshots: Record<string, unknown>[] = [];
     registerWorkspaceDocumentExportPort({
-      async saveHtmlAsMarkdownDocument(params) {
+      async saveMarkdownAsDocument(params) {
         names.push(params.name);
-        // app-level 导出用例使用同一个 Editor setContent 入口；此处隔离存储与导航副作用。
-        saved.commands.setContent(params.html);
+        // app-level 导出用例使用同一个 importMarkdownToDocJson 入口；此处隔离存储与导航副作用。
+        const imported = await importMarkdownToDocJson({
+          markdown: params.markdown,
+          schema: workspaceMarkdownSchemaLite,
+          citationHydration: params.citationHydration,
+          generateCitationId: params.generateCitationId,
+        });
+        expect(imported.docJson).not.toBeNull();
+        const doc = workspaceMarkdownSchemaLite.nodeFromJSON(imported.docJson);
+        doc.check();
+        doc.descendants(node => {
+          if (node.type.name === 'citationNode') snapshots.push(node.attrs);
+        });
         return { success: true, documentId: 'saved-document' };
       },
     });
-    const result = await exportRenderedAnswersAsDocument({
-      containerEl: createCitationAnswer(), plainText: '# 独立文档\n正文 [@Abc234] [@Def567]',
-      copyScope: 'turn-answer', findCitationByRef, generateCitationId: () => crypto.randomUUID(),
+    const result = await exportAnswersAsDocument({
+      sources: [{ content: '# 独立文档\n\n正文 [@Abc234] [@Def567]', turnId: 'turn-1' }],
+      findCitationByRef,
+      generateCitationId: () => crypto.randomUUID(),
       conversationMessage: key => key,
     });
     expect(result).toMatchObject({
-      success: true, documentId: 'saved-document', extractedHtml: true,
+      success: true, documentId: 'saved-document',
       hydrationStats: { total: 2, hydrated: 2, missing: [] },
     });
     expect(names).toEqual(['独立文档']);
-    assertPreservedSnapshots(saved);
-    const reloaded = createEditor();
-    reloaded.commands.setContent(structuredClone(saved.getJSON()));
-    assertPreservedSnapshots(reloaded);
+    expect(snapshots).toHaveLength(2);
+    expect(snapshots[0]).toMatchObject({
+      ref: 'Abc234', sourceType: 'web', sourceId: 'https://example.com/article',
+      url: 'https://example.com/article', title: '文章标题', snippet: '取得时的来源原文',
+      authors: ['Alice', 'Bob', 'Carol'], containerTitle: 'Journal of Examples', date: '2026-01-02',
+    });
+    expect(snapshots[1]).toMatchObject({
+      ref: 'Def567', sourceType: 'knowledge_base', sourceId: 'document-1',
+      kbId: 'knowledge-1', blockId: 'block-1', title: '知识库原件', snippet: '块级原文',
+    });
   });
 });

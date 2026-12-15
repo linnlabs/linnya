@@ -331,6 +331,7 @@ import type {
 } from '../definitions/selectMenu';
 import { adjustInlineNumberValue, findSelectedOption, normalizeInlineNumberValue } from '../functions/selectOptionValue';
 import { filterSelectOptions } from '../functions/filterSelectOptions';
+import { loadSearchPinyin } from '../../text-search';
 import DropdownTransition from './DropdownTransition.vue';
 import { useDropdown } from '../composables/useDropdown';
 import { useDropdownPanelPosition } from '../composables/useDropdownPanelPosition';
@@ -811,6 +812,8 @@ function confirmInlineNumber(option: CustomSelectOption<Value>) {
 watch(computedIsOpen, (newValue, oldValue) => {
   // 每次打开都从完整列表开始。放在打开时清空：关闭时清空会让列表在退场动画里突然变回全长。
   if (newValue && !oldValue) searchQuery.value = '';
+  // 带搜索的菜单打开时就开始加载拼音读音表，用户开始输入时通常已就绪；没就绪时筛选结果会在加载完成后自动补上。
+  if (newValue && !oldValue && props.searchable) void loadSearchPinyin();
   if (newValue && !oldValue && !props.manualMode && props.autoFocusOption) {
     void nextTick(focusOpenedPanel);
   }

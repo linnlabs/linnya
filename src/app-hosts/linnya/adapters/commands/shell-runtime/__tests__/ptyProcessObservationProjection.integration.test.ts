@@ -2,7 +2,10 @@ import { ProcessOutputCursorSchema } from '@app/schemas/commands';
 import { describe, expect, it } from 'vitest';
 
 import type { ProcessOutputObservationWindow } from '../../../../../../domains/commands';
-import { projectProcessObservationText } from '../functions/projectShellToolRuntimeResult';
+import {
+  projectProcessObservationDisplay,
+  projectProcessObservationText,
+} from '../functions/projectShellToolRuntimeResult';
 
 describe('PTY process observation Agent projection', () => {
   it('使用 terminal 标签且保留省略事实，不把合流屏幕冒充 stdout', () => {
@@ -54,5 +57,43 @@ describe('PTY process observation Agent projection', () => {
       'stdout:\n\nfirst line\nsecond line\n\nstderr:\n\nElectron diagnostic',
     );
     expect(projected).toBe(projected.trim());
+  });
+
+  it('无输出时 Agent 观察仍保持 (no output)，而 display.hasOutput 明确标记为 false', () => {
+    const emptyPipe: ProcessOutputObservationWindow = {
+      mode: 'pipe',
+      coverage: 'complete',
+      requestedCursor: ProcessOutputCursorSchema.parse(0),
+      availableAfterCursor: ProcessOutputCursorSchema.parse(0),
+      nextCursor: ProcessOutputCursorSchema.parse(0),
+      outputPhase: 'closed',
+      textProjection: 'available',
+      stdout: '',
+      stderr: '',
+      currentLogicalLines: {
+        stdout: { text: '', omittedCharacters: 0 },
+        stderr: { text: '', omittedCharacters: 0 },
+      },
+    };
+    const emptyPty: ProcessOutputObservationWindow = {
+      mode: 'pty',
+      coverage: 'complete',
+      requestedCursor: ProcessOutputCursorSchema.parse(0),
+      availableAfterCursor: ProcessOutputCursorSchema.parse(0),
+      nextCursor: ProcessOutputCursorSchema.parse(0),
+      outputPhase: 'open',
+      textProjection: 'available',
+    };
+    const literalPlaceholderPipe: ProcessOutputObservationWindow = {
+      ...emptyPipe,
+      stdout: '(no output)\n',
+    };
+
+    expect(projectProcessObservationText(emptyPipe)).toBe('(no output)');
+    expect(projectProcessObservationDisplay(emptyPipe).hasOutput).toBe(false);
+    expect(projectProcessObservationText(emptyPty)).toBe('(no output)');
+    expect(projectProcessObservationDisplay(emptyPty).hasOutput).toBe(false);
+    expect(projectProcessObservationText(literalPlaceholderPipe)).toBe('stdout:\n(no output)');
+    expect(projectProcessObservationDisplay(literalPlaceholderPipe).hasOutput).toBe(true);
   });
 });

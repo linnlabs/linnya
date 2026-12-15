@@ -114,8 +114,18 @@
   overflow-wrap: anywhere;
 }
 
-.chart-edit-modal__series-type {
+/* CustomSelect 默认 width: 100%，在表格列头 flex 行里会撑满整格并把系列名输入框挤出单元格；
+   改为按内容宽度收缩，使类型按钮与系列名输入框在同一列头内完整可见且可点。 */
+.chart-edit-modal .chart-edit-modal__series-type {
+  width: auto;
   flex-shrink: 0;
+}
+
+.chart-edit-modal .chart-edit-modal__series-type .chart-edit-modal__series-type-trigger {
+  min-width: 0;
+  height: var(--control-height-sm);
+  /* variant="minimal" 的默认右内边距为 20px，而默认箭头距右 10px、宽 14px；右侧留 28px 避免文案贴住箭头。 */
+  padding-right: calc(var(--space-6) + var(--space-1));
 }
 
 .chart-edit-modal__diagnostic {

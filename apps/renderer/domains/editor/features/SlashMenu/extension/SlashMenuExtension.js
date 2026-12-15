@@ -1,4 +1,5 @@
 import { Extension, findParentNode } from '@tiptap/core'
+import { loadSearchPinyin } from '@linnya/renderer-ui'
 import Suggestion, { exitSuggestion } from '@tiptap/suggestion'
 import { VueRenderer } from '@tiptap/vue-3'
 import { TextSelection, NodeSelection } from 'prosemirror-state'
@@ -39,7 +40,9 @@ export const SlashMenuExtension = Extension.create({
 
   addProseMirrorPlugins() {
     // --- 在这里定义 items 和 render --- 
-    const items = ({ query }) => {
+    const items = async ({ query }) => {
+      // 拼音读音表按需加载：Suggestion 支持异步 items，第一次打开时等它就绪，拼音查询从第一个字起就有结果。
+      if (query) await loadSearchPinyin()
       const editorMessage = resolveCurrentEditorMessage;
       const { items: allItems, groupOrder } = createSlashMenuItems(editorMessage);
 

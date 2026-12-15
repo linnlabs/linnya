@@ -18,6 +18,8 @@
     :class="[ROOT_BLOCK_DOM_CLASSES.outer, contentBlockClass]"
     :data-node-type="ROOT_BLOCK_DOM_NODE_TYPES.outer"
     :data-id="currentBlockId || undefined"
+    :data-background-color="currentBackgroundColor || undefined"
+    :data-text-color="currentTextColor || undefined"
     v-bind="contentBlockAttributes"
   >
     <div
@@ -83,7 +85,7 @@ import {
   ROOT_BLOCK_DOM_NODE_TYPES,
   getRootBlockContentClass,
   resolveRootBlockContentAttributes,
-  resolveRootBlockColorStyle,
+  resolveRootBlockSurfaceColorStyle,
 } from '../shared/rootBlockDomContract';
 import {
   useBlockViewRuntimeHandle,
@@ -133,10 +135,23 @@ const contentBlockClass = computed(() => {
 
 const contentBlockAttributes = computed(() => resolveRootBlockContentAttributes(props.node.firstChild));
 
+const currentBackgroundColor = computed(() => (
+  typeof props.node.attrs.backgroundColor === 'string' && props.node.attrs.backgroundColor.length > 0
+    ? props.node.attrs.backgroundColor
+    : null
+));
+
+const currentTextColor = computed(() => (
+  typeof props.node.attrs.textColor === 'string' && props.node.attrs.textColor.length > 0
+    ? props.node.attrs.textColor
+    : null
+));
+
+// 通过自定义变量下发块颜色，避免 .root-block 直接铺底把历史对比标题栏与时间轴一起染色。
 const blockColorStyle = computed(() => {
-  return resolveRootBlockColorStyle({
-    backgroundColor: props.node.attrs.backgroundColor,
-    textColor: props.node.attrs.textColor,
+  return resolveRootBlockSurfaceColorStyle({
+    backgroundColor: currentBackgroundColor.value,
+    textColor: currentTextColor.value,
   });
 });
 

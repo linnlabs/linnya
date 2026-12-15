@@ -20,7 +20,7 @@ export async function confirmInvalidChartPaste(
   const insertAsCode = await confirm({
     title: editorMessage('editor.chart.paste.invalidTitle'),
     message: editorMessage('editor.chart.paste.invalidMessage'),
-    sections: [{ title: editorMessage('editor.chart.paste.issuesTitle'), items: listChartIssues(error) }],
+    sections: [{ title: editorMessage('editor.chart.paste.issuesTitle'), items: listChartIssues(error, editorMessage) }],
     confirmText: editorMessage('editor.chart.paste.asCode'),
     cancelText: editorMessage('editor.chart.paste.cancel'),
     width: '520px',

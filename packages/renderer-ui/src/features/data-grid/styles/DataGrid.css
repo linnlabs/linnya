@@ -129,8 +129,11 @@
 }
 
 .linnya-ui-data-grid__column-header .linnya-ui-data-grid__input {
-  flex: 1 1 auto;
-  padding-left: 0;
+  /* 列头可能包含删除按钮或额外控件；width 设为 auto 才能让 field-sizing: content 参与列宽计算，不被 width: 100% 挤出格子。 */
+  flex: 1 0 auto;
+  width: auto;
+  min-width: 4rem;
+  padding-left: var(--space-1);
   font-weight: var(--font-weight-medium);
 }
 

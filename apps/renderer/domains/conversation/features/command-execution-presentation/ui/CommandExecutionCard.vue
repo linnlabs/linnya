@@ -13,9 +13,17 @@
       >
         <PtyTerminalScreen :screen="ptyScreen" />
       </div>
-      <pre v-else-if="data.observation" class="command-execution-card__output" data-linnya-scrollbar="small">{{
-        data.observation
-      }}</pre>
+      <pre
+        v-else-if="outputPresentation.kind === 'output'"
+        class="command-execution-card__output"
+        data-linnya-scrollbar="small"
+      >{{ outputPresentation.text }}</pre>
+      <div
+        v-else-if="outputPresentation.kind === 'empty'"
+        class="command-execution-card__empty"
+      >
+        {{ conversationMessage(outputPresentation.messageKey, outputPresentation.params) }}
+      </div>
 
       <div
         v-if="
@@ -126,6 +134,7 @@ import {
   formatCommandExecutionDuration,
   projectCommandClipboardText,
   projectCommandIncompleteReasonKeys,
+  resolveCommandExecutionOutputPresentation,
 } from '../functions/projectCommandExecutionDetails';
 import PtyTerminalScreen from './PtyTerminalScreen.vue';
 import CommandProtectedInputDialog from './CommandProtectedInputDialog.vue';
@@ -179,6 +188,7 @@ const commandText = computed(
 const ptyScreen = computed(() =>
   data.value.display?.mode === 'pty' ? (data.value.display.screen ?? null) : null
 );
+const outputPresentation = computed(() => resolveCommandExecutionOutputPresentation(data.value));
 const canCancel = computed(() => {
   const source = data.value;
   return (
@@ -321,8 +331,10 @@ const copyButtonTitle = computed(() => {
 });
 async function copyCommandAndOutput(): Promise<void> {
   try {
+    const clipboardOutput =
+      outputPresentation.value.kind === 'output' ? outputPresentation.value.text : '';
     await navigator.clipboard.writeText(
-      projectCommandClipboardText(commandText.value, data.value.observation)
+      projectCommandClipboardText(commandText.value, clipboardOutput)
     );
     showCopyFeedback('copied', 2000);
   } catch (error: unknown) {

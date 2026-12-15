@@ -53,7 +53,8 @@ export const InlineLatexNode = Node.create({
       },
       id: {
         default: null,
-        parseHTML: element => element.getAttribute('data-node-id'),
+        // 粘贴或拖放缺少 data-node-id 的行内公式时补齐唯一 ID，保证落盘后仍可点击打开编辑面板。
+        parseHTML: element => element.getAttribute('data-node-id') || generateBlockId(),
         renderHTML: attributes => {
           if (!attributes.id) {
             return {}
@@ -67,13 +68,15 @@ export const InlineLatexNode = Node.create({
   parseHTML() {
     return [
       {
-        tag: `span[data-type="${this.name}"][data-node-id]`,
+        // 不强制要求 data-node-id，避免无预设 id 的行内公式在剪贴板或拖放 HTML 往返时丢失。
+        tag: `span[data-type="${this.name}"]`,
       },
     ]
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['span', mergeAttributes(HTMLAttributes, { 'data-type': this.name }), 0]
+    // 行内公式是无子内容的 atom/leaf 节点，ProseMirror 禁止在 leaf 节点的 DOMOutputSpec 中声明内容洞 0。
+    return ['span', mergeAttributes(HTMLAttributes, { 'data-type': this.name })]
   },
 
   addNodeView() {

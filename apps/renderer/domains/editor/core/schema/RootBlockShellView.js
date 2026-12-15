@@ -20,7 +20,10 @@ import {
   publishRootBlockNodeViewMounted,
   publishRootBlockNodeViewUnmounted,
 } from '../../features/RenderVirtualization/state/nodeViewLifecycle';
-import { applyRootBlockContentAttributes } from '../../shared/rootBlockDomContract';
+import {
+  applyRootBlockContentAttributes,
+  applyRootBlockSurfaceColorStyle,
+} from '../../shared/rootBlockDomContract';
 
 function setOptionalAttribute(el, name, value) {
   if (value === null || value === undefined || value === false || value === '') {
@@ -41,25 +44,6 @@ function clearContainsClass(el) {
 function getContentBlockClass(node) {
   const firstChild = node.firstChild;
   return firstChild ? `contains-${firstChild.type.name}` : '';
-}
-
-function applyBlockColorStyle(rootBlockEl, attrs) {
-  const bgColor = typeof attrs.backgroundColor === 'string' ? attrs.backgroundColor : null;
-  const textColor = typeof attrs.textColor === 'string' ? attrs.textColor : null;
-  const blockBgTokenPrefix = '--block-bg-';
-  const blockTextTokenPrefix = '--block-text-';
-
-  if (bgColor) {
-    rootBlockEl.style.backgroundColor = `var(${blockBgTokenPrefix}${bgColor.replace('_bg', '')})`;
-  } else {
-    rootBlockEl.style.removeProperty('background-color');
-  }
-
-  if (textColor) {
-    rootBlockEl.style.color = `var(${blockTextTokenPrefix}${textColor.replace('_text', '')})`;
-  } else {
-    rootBlockEl.style.removeProperty('color');
-  }
 }
 
 function isMutationInsideContentDom(mutation, contentDOM) {
@@ -89,7 +73,7 @@ function syncShellDom(shell, node) {
   if (contentClass) shell.dom.classList.add(contentClass);
 
   shell.rootBlockEl.setAttribute('data-node-type', 'rootBlock');
-  applyBlockColorStyle(shell.rootBlockEl, attrs);
+  applyRootBlockSurfaceColorStyle(shell.rootBlockEl, attrs);
 }
 
 function publishMounted(shell, node, owner) {

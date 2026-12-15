@@ -21,14 +21,19 @@ function singleLineText(maxLength: number) {
     .max(maxLength)
     .refine(value => value.trim().length > 0 && !CONTROL_CHARACTERS.test(value), {
       message: 'must be non-blank single-line text',
+      params: { diagnosticDetailKind: 'invalid_single_line_text' },
     });
 }
 
 const label = singleLineText(MARKDOWN_CHART_LIMITS.maxLabelLength);
 const finite = z.number().finite();
-const hexColor = z.string().regex(HEX_COLOR, 'must be a #RRGGBB color');
+const hexColor = z.string().refine(value => HEX_COLOR.test(value), {
+  message: 'must be a #RRGGBB color',
+  params: { diagnosticDetailKind: 'invalid_hex_color' },
+});
 const numberFormat = z.string().refine(isSupportedChartNumberFormat, {
   message: 'must be General or a simple format such as 0.0, #,##0, 0.0% or 0.0"unit"',
+  params: { diagnosticDetailKind: 'invalid_number_format' },
 });
 
 export const MarkdownChartCategoryAxisSchema = z

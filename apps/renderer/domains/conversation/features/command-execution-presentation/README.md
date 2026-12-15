@@ -25,7 +25,7 @@ command-execution-presentation/
 ## 3. 卡片产品合同
 
 - 尚无进程启动事实时标题使用“准备运行 …”；审批 pending 使用“等待审批 …”或“正在处理审批 …”，关闭执行动画。运行中使用“正在运行 …”，完成后使用“已运行 …”；命令过长由后端提供安全摘要，UI 不自行截断 shell 语义。
-- 终端小窗口只显示 text projection 或 PTY screen projection；不把 ANSI、HTML、SVG 或 artifact 路径直接插入 DOM。
+- 终端小窗口只显示真实命令输出的 text projection 或 PTY screen projection；被拒绝（`rejected` + `rejectionCode`）、无输出（`display.hasOutput === false` 或 `command_output_store` 空态）与输出不可用均按结构化状态展示本地化说明，不把 Host 写给 Agent 的英文观察文本直接当作终端输出，也不靠匹配英文字符串判断。不把 ANSI、HTML、SVG 或 artifact 路径直接插入 DOM。
 - 完成状态、耗时、复制按钮位于卡片底部；退出码是内部事实，不作为主视觉字段，但可在需要诊断的详情中展示。
 - 复制动作组合命令和当前可读取的输出正文，失败时显示普通错误，不改变执行终态。
 - Shell / Process 卡从运行开始就默认折叠，拒绝或运行失败也不自动展开；用户可随时手动展开查看实时或 durable 输出。

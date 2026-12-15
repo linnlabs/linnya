@@ -12,6 +12,7 @@
 import type { ConversationCitation } from '@app/schemas'
 import {
   projectConversationCitationsToEditorHtml,
+  type AnswerMarkdownCitationSource,
   type ConversationCitationEditorProjectionStats,
 } from '../../../../features/citation-presentation'
 import {
@@ -173,68 +174,22 @@ export async function copyRenderedAnswersToClipboard(
 }
 
 // ============================================================================
-// 另存为工作区文档（复用 saveTurnAnswerAsDocument）
+// 另存为工作区文档（从源 Markdown 直接导入，不经渲染 DOM）
 // ============================================================================
 
-export interface ExportRenderedAnswersAsDocumentParams {
-  /** 容器元素（用于抽取渲染 HTML） */
-  containerEl: HTMLElement | null
-  /** 纯文本内容（用于标题推导） */
-  plainText: string
-  /** 复制片段 scope（复用抽取函数） */
-  copyScope: string
-  answerMessageIds?: readonly string[]
+export interface ExportAnswersAsDocumentParams {
+  /** 回答源 Markdown 片段（每条 final_answer 的原始内容与 turnId） */
+  readonly sources: readonly AnswerMarkdownCitationSource[]
   /** 引用查找函数（注入以避免直接依赖 store） */
-  findCitationByRef: (turnId: string, ref: string) => ConversationCitation | null
+  readonly findCitationByRef: (turnId: string, ref: string) => ConversationCitation | null
   /** 生成 citationId（每次导出生成新的 CitationNode 实例） */
-  generateCitationId: () => string
+  readonly generateCitationId: () => string
   /** 对话域文案解析器（由 UI 按当前语言注入） */
-  conversationMessage: ConversationMessageResolver
+  readonly conversationMessage: ConversationMessageResolver
 }
 
-export interface ExportRenderedAnswersAsDocumentResult extends SaveTurnAnswerAsDocumentResult {
-  /** 仅用于诊断：是否成功抽取到渲染 HTML */
-  extractedHtml: boolean
-}
-
-export async function exportRenderedAnswersAsDocument(
-  params: ExportRenderedAnswersAsDocumentParams
-): Promise<ExportRenderedAnswersAsDocumentResult> {
-  const {
-    containerEl,
-    plainText,
-    copyScope,
-    answerMessageIds,
-    findCitationByRef,
-    generateCitationId,
-    conversationMessage,
-  } = params
-
-  const content = plainText
-  if (!content || !content.trim()) {
-    return {
-      success: false,
-      error: conversationMessage('conversation.turn.export.noContent'),
-      extractedHtml: false,
-    }
-  }
-
-  const renderedHtml = extractRenderedAnswerHtml({ containerEl, copyScope, answerMessageIds })
-  if (!renderedHtml.trim()) {
-    return {
-      success: false,
-      error: conversationMessage('conversation.turn.export.renderedHtmlMissing'),
-      extractedHtml: false,
-    }
-  }
-
-  const result = await saveTurnAnswerAsDocument({
-    answerContent: content,
-    renderedHtml,
-    findCitationByRef,
-    generateCitationId,
-    conversationMessage,
-  })
-
-  return { ...result, extractedHtml: true }
+export async function exportAnswersAsDocument(
+  params: ExportAnswersAsDocumentParams
+): Promise<SaveTurnAnswerAsDocumentResult> {
+  return saveTurnAnswerAsDocument(params)
 }

@@ -118,6 +118,20 @@
 .root-block.history-side-by-side-mode > .content {
   grid-column: 1 / 2;
   grid-row: 2;
+  /* 两侧高度不同时当前块正文按自身内容高度贴顶，不把块背景色拉进下方空白网格。 */
+  align-self: start;
+}
+
+/* 历史对比壳（标题栏、右侧历史面板、时间轴）阻断外层块颜色变量继承，不随当前块染色。 */
+.root-block.history-side-by-side-mode > .block-history-side-by-side-header,
+.root-block.history-side-by-side-mode > .root-block-history-panel,
+.root-block.history-side-by-side-mode > [data-root-block-history-mount] > .root-block-history-panel,
+.root-block.history-side-by-side-mode > [data-root-block-shell-history-mount] > .root-block-history-panel,
+.root-block.history-side-by-side-mode > .history-timeline,
+.root-block.history-side-by-side-mode > [data-root-block-history-mount] > .history-timeline,
+.root-block.history-side-by-side-mode > [data-root-block-shell-history-mount] > .history-timeline {
+  --root-block-bg: initial;
+  --root-block-text: initial;
 }
 
 .root-block.history-side-by-side-mode > .root-block-history-panel,
@@ -161,4 +175,7 @@
   width: 100% !important;
   max-width: none !important;
   margin: 0 !important;
+  /* 历史只读快照没有中间 .content 壳，由其内部 .root-block 消费快照自己的块颜色变量。 */
+  background-color: var(--root-block-bg, transparent);
+  color: var(--root-block-text, inherit);
 }

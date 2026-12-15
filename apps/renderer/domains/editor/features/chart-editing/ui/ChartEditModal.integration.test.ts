@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { createApp, h, nextTick, type App } from 'vue'
 import { createPinia } from 'pinia'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -12,10 +14,20 @@ vi.mock('../../../ui/useEditorLocalization', () => ({
 }))
 
 let app: App | undefined
-afterEach(() => { app?.unmount(); document.body.replaceChildren() })
+afterEach(() => { app?.unmount(); document.head.replaceChildren(); document.body.replaceChildren() })
 
-async function openChart() {
-  const initial = evaluateChartSource('{"chartType":"bar","categories":["A","B"],"series":[{"name":"S","values":[1,2]}]}')
+function loadModalGridCss(): void {
+  const style = document.createElement('style')
+  style.textContent = [
+    readFileSync(resolve(__dirname, '../../../../../../../packages/renderer-ui/src/features/select-menu/styles/CustomSelect.css'), 'utf8'),
+    readFileSync(resolve(__dirname, '../../../../../../../packages/renderer-ui/src/features/data-grid/styles/DataGrid.css'), 'utf8'),
+    readFileSync(resolve(__dirname, '../../../styles/blocks/chart/ChartEditModal.css'), 'utf8'),
+  ].join('\n')
+  document.head.appendChild(style)
+}
+
+async function openChart(source = '{"chartType":"bar","categories":["A","B"],"series":[{"name":"S","values":[1,2]}]}') {
+  const initial = evaluateChartSource(source)
   if (initial.kind !== 'valid') throw new Error('invalid chart fixture')
   const cancel = vi.fn(), confirm = vi.fn()
   app = createApp({ render: () => h(ChartEditModal, { spec: initial.spec, onCancel: cancel, onConfirm: confirm }) })
@@ -72,4 +84,45 @@ it('未改动时 Esc 可以退出，有待修格时仍能主动取消', async ()
   await pasteMixedRows()
   action('cancel').click()
   expect(cancel).toHaveBeenCalledTimes(2)
+})
+
+it('组合图数据表列头展示系列类型文案且类型选择器按内容收缩、不把系列名输入框挤出列宽', async () => {
+  loadModalGridCss()
+  const comboSource = JSON.stringify({
+    chartType: 'combo',
+    categories: ['类别 A', '类别 B'],
+    series: [
+      { name: '系列 A', chartType: 'bar', values: [32, 48] },
+      { name: '系列 B', chartType: 'line', axis: 'secondary', values: [12, 18] },
+    ],
+    secondaryValueAxis: { title: '指标 Y' },
+  })
+  const { confirm } = await openChart(comboSource)
+
+  const typeSelects = Array.from(document.querySelectorAll<HTMLElement>('.chart-edit-modal__series-type'))
+  expect(typeSelects).toHaveLength(2)
+
+  // 类型选择器触发按钮应显示当前系列类型文案，而不是只留箭头空白。
+  const triggerLabels = typeSelects.map(select => select.querySelector('.selected-value')?.textContent?.trim())
+  expect(triggerLabels).toEqual(['editor.chart.type.bar', 'editor.chart.type.line'])
+
+  // 类型选择器不得保留 CustomSelect 默认的 width: 100%，否则在列头 flex 容器中会把系列名输入框推出单元格。
+  for (const select of typeSelects) {
+    expect(getComputedStyle(select).width).toBe('auto')
+  }
+
+  // 列头系列名输入框应按内容参与列宽（width: auto），不能用 width: 100% 抵消 field-sizing: content，且可直接修改并保存。
+  const firstHeaderInput = cell(-1, 0)
+  const secondHeaderInput = cell(-1, 1)
+  expect(getComputedStyle(firstHeaderInput).width).toBe('auto')
+  expect(firstHeaderInput.value).toBe('系列 A')
+  expect(secondHeaderInput.value).toBe('系列 B')
+
+  firstHeaderInput.value = '营收'
+  firstHeaderInput.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  action('save').click()
+  expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+    series: expect.arrayContaining([expect.objectContaining({ name: '营收', chartType: 'bar' })]),
+  }))
 })

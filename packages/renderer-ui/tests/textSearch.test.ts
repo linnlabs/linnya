@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { matchesSearchQuery, matchSearchText } from '../src';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadSearchPinyin, matchesSearchQuery, matchSearchText } from '../src';
 
 describe('搜索相关度与原文高亮', () => {
+  beforeAll(() => loadSearchPinyin());
+
   it('同一查询按完全相同、开头、包含、拼音、子序列排序', () => {
     const results = ['邮箱', 'yx', 'y-x', 'myYX', 'YX 地址'].map(text => ({
       text,
@@ -24,13 +26,23 @@ describe('搜索相关度与原文高亮', () => {
     expect(matchSearchText('①', '1')).toBeNull();
   });
 
-  it('全拼、首字母和混合拼音定位同一段汉字，多音字的任一读音都能命中', () => {
-    for (const query of ['youxiang', 'YX', 'ｙｏｕｘ']) {
+  it('全拼、首字母和两者混打定位同一段汉字，多音字只认词里的读音', () => {
+    for (const query of ['youxiang', 'YX', 'ｙｏｕｘ', 'youx', 'yxiang']) {
       expect(matchSearchText('收件邮箱地址', query)?.ranges).toEqual([{ start: 2, end: 4 }]);
     }
-    for (const query of ['hang', 'xing']) {
-      expect(matchSearchText('行高', query)?.ranges).toEqual([{ start: 0, end: 1 }]);
-    }
+    expect(matchSearchText('行高', 'hang')?.ranges).toEqual([{ start: 0, end: 1 }]);
+    expect(matchSearchText('行高', 'xing')).toBeNull();
+    // “期”另有 jī 的读音，但“日期”里读 qī
+    for (const query of ['j', 'ji', 'rj']) expect(matchesSearchQuery(['日期'], query)).toBe(false);
+    for (const query of ['rq', 'riqi', 'rqi', 'riq']) expect(matchesSearchQuery(['日期'], query)).toBe(true);
+    expect(matchesSearchQuery(['绿色'], 'lvse')).toBe(true);
+  });
+
+  it('拼音从某个汉字开头起算，不从英文单词中间起步跨进汉字', () => {
+    expect(matchesSearchQuery(['AI 写作'], 'xz')).toBe(true);
+    expect(matchesSearchQuery(['AI 写作'], 'ix')).toBe(false);
+    expect(matchesSearchQuery(['LaTeX 公式'], 'xg')).toBe(false);
+    expect(matchesSearchQuery(['文件'], 'jian')).toBe(true);
   });
 
   it('前文含大小写展开、组合重音和韩文时，拼音与文字命中都指向原文', () => {
@@ -61,5 +73,28 @@ describe('搜索相关度与原文高亮', () => {
       { start: 0, end: 1 }, { start: 4, end: 6 }, { start: 8, end: 9 },
     ]);
     expect(matchesSearchQuery(['邮件箱'], 'yx', { subsequence: true })).toBe(false);
+  });
+
+  it('看不见的别名只按词首、至少两个字符命中，汉字查询照常', () => {
+    const number = { aliases: ['Number', 'number'] };
+    const checkbox = { aliases: ['Checkbox', 'checkbox'] };
+    expect(matchesSearchQuery(['数字'], 'b', number)).toBe(false);
+    expect(matchesSearchQuery(['复选框'], 'b', checkbox)).toBe(false);
+    expect(matchesSearchQuery(['数字'], 'n', number)).toBe(false);
+    expect(matchesSearchQuery(['数字'], 'nu', number)).toBe(true);
+    expect(matchesSearchQuery(['复选框'], 'box', checkbox)).toBe(false);
+    expect(matchesSearchQuery(['复选框'], 'check', checkbox)).toBe(true);
+    // 看得见的文字仍按包含和拼音命中
+    expect(matchesSearchQuery(['货币'], 'b', { aliases: ['Currency'] })).toBe(true);
+    // 分隔符、小写转大写和连续汉字的第一个字都算词首
+    expect(matchesSearchQuery(['多选'], 'select', { aliases: ['multi_select'] })).toBe(true);
+    expect(matchesSearchQuery(['代码块'], 'block', { aliases: ['codeBlock'] })).toBe(true);
+    expect(matchesSearchQuery(['代码块'], 'lock', { aliases: ['codeBlock'] })).toBe(false);
+    expect(matchesSearchQuery(['Formula'], 'gongshi', { aliases: ['LaTeX 公式'] })).toBe(true);
+    expect(matchesSearchQuery(['Formula'], 'shi', { aliases: ['LaTeX 公式'] })).toBe(false);
+    expect(matchesSearchQuery(['Citation'], '文献', { aliases: ['参考文献'] })).toBe(true);
+    // 跳字也要从词首起步
+    expect(matchesSearchQuery(['代码块'], 'cblk', { subsequence: true, aliases: ['codeBlock'] })).toBe(true);
+    expect(matchesSearchQuery(['代码块'], 'ock', { subsequence: true, aliases: ['codeBlock'] })).toBe(false);
   });
 });

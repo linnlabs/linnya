@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
+import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table';
+import { CellSelection } from '@tiptap/pm/tables';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick } from 'vue';
 import { FloatingToolbar, ToolbarMenuButton } from '@linnya/renderer-ui';
 import { FloatingToolbarExtension, SUPPRESS_FLOATING_TOOLBAR_META } from '../FloatingToolbarExtension';
-import { registerCommonToolbarProvider } from '../registry';
+import { registerBlockToolbarProvider, registerCommonToolbarProvider } from '../registry';
 import { floatingToolbarService } from '../service';
 import FloatingToolbarContainer from './FloatingToolbarContainer.vue';
 
@@ -170,4 +172,151 @@ it('正文已聚焦时带抑制标记的程序化定位不弹出浮条，后续�
   editor.commands.setTextSelection({ from: 2, to: 6 });
   await nextTick();
   expect(floatingToolbarService.state.isOpen).toBe(true);
+});
+
+function createRect(left, top, width, height) {
+  return {
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+    width,
+    height,
+    x: left,
+    y: top,
+    toJSON: () => ({}),
+  };
+}
+
+function mountTableToolbarFixture({ editorRect, tableRect, cellRects }) {
+  const pane = document.createElement('section');
+  pane.className = 'document-pane';
+  const shell = document.createElement('div');
+  shell.className = 'document-surface__editor-shell editor-shell';
+  const editorHost = document.createElement('div');
+  const toolbarHost = document.createElement('div');
+  shell.append(editorHost);
+  pane.append(shell);
+  document.body.append(pane, toolbarHost);
+
+  vi.spyOn(pane, 'getBoundingClientRect').mockReturnValue(editorRect);
+  vi.spyOn(shell, 'getBoundingClientRect').mockReturnValue(editorRect);
+
+  registerBlockToolbarProvider('table', {
+    name: 'table-placement-integration',
+    shouldShow: ({ editor }) => editor.state.selection instanceof CellSelection,
+    getItems: () => [{
+      id: 'table-actions',
+      component: defineComponent({
+        setup: () => () => h('button', 'AI 填充'),
+      }),
+    }],
+  });
+
+  const editor = new Editor({
+    element: editorHost,
+    extensions: [StarterKit, Table, TableRow, TableHeader, TableCell, FloatingToolbarExtension],
+    content: '<table><tbody><tr><th>测站</th><th>温度</th></tr><tr><td>北岸</td><td>23</td></tr><tr><td>南岸</td><td>21</td></tr></tbody></table>',
+  });
+
+  const tableEl = editor.view.dom.querySelector('table');
+  const domCells = Array.from(editor.view.dom.querySelectorAll('th, td'));
+  if (!tableEl || domCells.length !== cellRects.length) {
+    throw new Error('Unexpected table DOM in test fixture');
+  }
+  vi.spyOn(tableEl, 'getBoundingClientRect').mockReturnValue(tableRect);
+  domCells.forEach((cellEl, index) => {
+    vi.spyOn(cellEl, 'getBoundingClientRect').mockReturnValue(cellRects[index]);
+  });
+
+  const app = createApp({ render: () => h(FloatingToolbarContainer) });
+  app.mount(toolbarHost);
+  dispose = () => {
+    app.unmount();
+    editor.destroy();
+    pane.remove();
+    toolbarHost.remove();
+  };
+
+  // 找到所有单元格在 ProseMirror 文档中的起始位置，供构造真实 CellSelection。
+  const cellPositions = [];
+  editor.state.doc.descendants((node, pos) => {
+    if (node.type.name === 'tableHeader' || node.type.name === 'tableCell') {
+      cellPositions.push(pos);
+    }
+  });
+  editor.view.dom.focus();
+  return { editor, cellPositions };
+}
+
+it('表格贴近编辑区顶部时选中表头行、整列或表头单元格，工具条翻到选区下方且不进入标签栏区域', async () => {
+  // 模拟顶部标签栏占 y=0..36，编辑区从 y=36 开始，表格首行紧贴编辑区顶部（y=52）。
+  const editorRect = createRect(260, 36, 660, 864);
+  const tableRect = createRect(300, 52, 200, 108);
+  const cellRects = [
+    createRect(300, 52, 100, 36),
+    createRect(400, 52, 100, 36),
+    createRect(300, 88, 100, 36),
+    createRect(400, 88, 100, 36),
+    createRect(300, 124, 100, 36),
+    createRect(400, 124, 100, 36),
+  ];
+  const { editor, cellPositions } = mountTableToolbarFixture({ editorRect, tableRect, cellRects });
+
+  // 1) 选中表头行（第 0 行）：上方放不下，应翻到表头行下方（>= 88），绝不进入标签栏（top >= editorRect.top）。
+  editor.view.dispatch(editor.state.tr.setSelection(
+    CellSelection.create(editor.state.doc, cellPositions[0], cellPositions[1]),
+  ));
+  await nextTick();
+  expect(floatingToolbarService.state.isOpen).toBe(true);
+  expect(floatingToolbarService.state.position.top).toBeGreaterThanOrEqual(cellRects[0].bottom);
+  expect(floatingToolbarService.state.position.top).toBeGreaterThanOrEqual(editorRect.top);
+
+  // 2) 选中整列（第 0 列）：上方同样放不下，应翻到整列选区下方（>= 160）。
+  editor.view.dispatch(editor.state.tr.setSelection(
+    CellSelection.create(editor.state.doc, cellPositions[0], cellPositions[4]),
+  ));
+  await nextTick();
+  expect(floatingToolbarService.state.position.top).toBeGreaterThanOrEqual(cellRects[4].bottom);
+  expect(floatingToolbarService.state.position.top).toBeGreaterThanOrEqual(editorRect.top);
+
+  // 3) 仅选中单个表头单元格：同样不能盖住标签栏，应放到选区下方。
+  editor.view.dispatch(editor.state.tr.setSelection(
+    CellSelection.create(editor.state.doc, cellPositions[0], cellPositions[0]),
+  ));
+  await nextTick();
+  expect(floatingToolbarService.state.position.top).toBeGreaterThanOrEqual(cellRects[0].bottom);
+  expect(floatingToolbarService.state.position.top).toBeGreaterThanOrEqual(editorRect.top);
+});
+
+it('上方空间充足时工具条留在表上方，表顶滚出视口时优先贴选区上方，横向收拢在编辑区内', async () => {
+  const editorRect = createRect(260, 36, 660, 864);
+  const tableRect = createRect(300, 220, 620, 108);
+  const cellRects = [
+    createRect(300, 220, 310, 36),
+    createRect(610, 220, 310, 36),
+    createRect(300, 256, 310, 36),
+    createRect(610, 256, 310, 36),
+    createRect(300, 292, 310, 36),
+    createRect(610, 292, 310, 36),
+  ];
+  const { editor, cellPositions } = mountTableToolbarFixture({ editorRect, tableRect, cellRects });
+
+  // 表上方空间充足：选中第 2 行时工具条仍停在整张表上方，避免遮住表头。
+  editor.view.dispatch(editor.state.tr.setSelection(
+    CellSelection.create(editor.state.doc, cellPositions[2], cellPositions[3]),
+  ));
+  await nextTick();
+  expect(floatingToolbarService.state.isOpen).toBe(true);
+  expect(floatingToolbarService.state.position.top).toBeLessThan(tableRect.top);
+  expect(floatingToolbarService.state.position.top).toBeGreaterThanOrEqual(editorRect.top);
+
+  // 选中靠右单元格时，工具条不能越出编辑区右沿。
+  editor.view.dispatch(editor.state.tr.setSelection(
+    CellSelection.create(editor.state.doc, cellPositions[1], cellPositions[1]),
+  ));
+  await nextTick();
+  expect(floatingToolbarService.state.isOpen).toBe(true);
+  expect(floatingToolbarService.state.position.left + 210).toBeLessThanOrEqual(editorRect.right);
+  expect(floatingToolbarService.state.position.left).toBeGreaterThanOrEqual(editorRect.left);
 });

@@ -1,7 +1,68 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
-import { ROOT_BLOCK_CONTENT_ATTRS, resolveRootBlockContentAttributes } from '@linnya/markdown-document-core/workspace-presentation'
+import {
+  ROOT_BLOCK_CONTENT_ATTRS,
+  resolveRootBlockColorStyle,
+  resolveRootBlockContentAttributes,
+  type RootBlockColorAttributes,
+} from '@linnya/markdown-document-core/workspace-presentation'
 export { resolveRootBlockColorStyle, applyRootBlockColorStyle, resolveRootBlockContentAttributes } from '@linnya/markdown-document-core/workspace-presentation'
 export type { RootBlockColorAttributes } from '@linnya/markdown-document-core/workspace-presentation'
+
+// 编辑器内把块颜色写成自定义变量挂在 .root-block 上，由正文容器 .content 与代码块表面按需消费；
+// 这样 .root-block 自身保持透明，进入历史对比模式时标题栏、右侧对比面板与时间轴不会继承外层块颜色。
+export const ROOT_BLOCK_COLOR_CSS_VARS = {
+  background: '--root-block-bg',
+  text: '--root-block-text',
+} as const
+
+export function resolveRootBlockSurfaceColorStyle(
+  attrs: RootBlockColorAttributes
+): Record<string, string> {
+  const colorStyle = resolveRootBlockColorStyle(attrs)
+  const surfaceStyle: Record<string, string> = {}
+
+  if (colorStyle.backgroundColor) {
+    surfaceStyle[ROOT_BLOCK_COLOR_CSS_VARS.background] = colorStyle.backgroundColor
+  }
+  if (colorStyle.color) {
+    surfaceStyle[ROOT_BLOCK_COLOR_CSS_VARS.text] = colorStyle.color
+  }
+
+  return surfaceStyle
+}
+
+export function applyRootBlockSurfaceColorStyle(
+  rootBlockEl: HTMLElement,
+  attrs: RootBlockColorAttributes
+): void {
+  const surfaceStyle = resolveRootBlockSurfaceColorStyle(attrs)
+  const bgValue = surfaceStyle[ROOT_BLOCK_COLOR_CSS_VARS.background]
+  const textValue = surfaceStyle[ROOT_BLOCK_COLOR_CSS_VARS.text]
+
+  // 清理历史路径可能残留在 .root-block 上的直接颜色属性，避免铺满 chrome 区域。
+  rootBlockEl.style.removeProperty('background-color')
+  rootBlockEl.style.removeProperty('color')
+
+  if (bgValue) {
+    rootBlockEl.style.setProperty(ROOT_BLOCK_COLOR_CSS_VARS.background, bgValue)
+  } else {
+    rootBlockEl.style.removeProperty(ROOT_BLOCK_COLOR_CSS_VARS.background)
+  }
+
+  if (textValue) {
+    rootBlockEl.style.setProperty(ROOT_BLOCK_COLOR_CSS_VARS.text, textValue)
+  } else {
+    rootBlockEl.style.removeProperty(ROOT_BLOCK_COLOR_CSS_VARS.text)
+  }
+}
+
+export function formatRootBlockSurfaceColorStyleText(
+  attrs: RootBlockColorAttributes
+): string | undefined {
+  const entries = Object.entries(resolveRootBlockSurfaceColorStyle(attrs))
+  if (entries.length === 0) return undefined
+  return entries.map(([name, value]) => `${name}: ${value}`).join('; ')
+}
 
 // RootBlock DOM 是虚拟化、旧 Vue NodeView、schema 序列化和 Host chrome 的共同契约。
 // 这些字符串必须集中维护，避免某条渲染路径悄悄漂移后只在大文档或小文档里回归。
