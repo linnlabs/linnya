@@ -65,7 +65,7 @@
             :running-label="stateText"
             compact
           />
-          <span v-else class="command-execution-card__status" :class="`is-${data.state}`">
+          <span v-else class="command-execution-card__status" :class="`is-${outcome}`">
             {{ footerStatusText }}
           </span>
           <IconButton
@@ -103,7 +103,7 @@
             }"
             @click="copyCommandAndOutput"
           >
-            <CopyIcon />
+            <CopyIcon :copied="copyFeedback === 'copied'" />
           </IconButton>
         </div>
       </div>
@@ -136,6 +136,7 @@ import {
   projectCommandIncompleteReasonKeys,
   resolveCommandExecutionOutputPresentation,
 } from '../functions/projectCommandExecutionDetails';
+import { resolveCommandExecutionOutcome } from '../functions/resolveCommandExecutionOutcome';
 import PtyTerminalScreen from './PtyTerminalScreen.vue';
 import CommandProtectedInputDialog from './CommandProtectedInputDialog.vue';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
@@ -303,8 +304,15 @@ watch(canSubmitProtectedInput, available => {
 const stateText = computed(() =>
   conversationMessage(`conversation.tool.command.state.${data.value.state}`)
 );
+const outcome = computed(() => resolveCommandExecutionOutcome(data.value));
 const footerStatusText = computed(() => {
   const terminal = data.value.terminal;
+  if (terminal?.outcome === 'exited' && terminal.exitCode) {
+    return conversationMessage('conversation.tool.command.exitedWithCode', { code: terminal.exitCode });
+  }
+  if (terminal?.outcome === 'exited' && terminal.signal !== null) {
+    return conversationMessage('conversation.tool.command.exitedBySignal', { signal: terminal.signal });
+  }
   if (!terminal || terminal.outcome === 'exited') return stateText.value;
   if (terminal.outcome === 'runtime_failure') {
     return conversationMessage('conversation.tool.command.runtimeFailure');

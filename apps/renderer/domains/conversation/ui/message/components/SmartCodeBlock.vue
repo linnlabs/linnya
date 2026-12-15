@@ -13,7 +13,8 @@
         :data-linnya-tooltip="conversationMessage(copied ? 'conversation.code.copied' : 'conversation.code.copy')"
         :aria-label="conversationMessage('conversation.code.copy')"
       >
-        <CopyIcon />
+        <!-- 按下按钮后悬浮提示会被收起，复制结果必须画在按钮里。 -->
+        <CopyIcon :copied="copied" />
       </button>
     </div>
 

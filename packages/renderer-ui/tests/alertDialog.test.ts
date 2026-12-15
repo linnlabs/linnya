@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref, type App } from 'vue';
 import {
   AlertDialog,
@@ -199,5 +199,20 @@ describe('resolveAlertDialogDangerousAction', () => {
       title: '普通操作',
       isDangerousAction: false,
     })).toBe(false);
+  });
+});
+
+describe('AlertDialog 与输入法', () => {
+  it('组字中的回车只上屏，不执行默认确认', async () => {
+    const confirm = vi.fn();
+    mount(() => h(AlertDialog, {
+      visible: true, title: '重命名', message: '输入新名称', isConfirmation: true, onConfirm: confirm,
+    }));
+    await nextTick();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+    expect(confirm).not.toHaveBeenCalled();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(confirm).toHaveBeenCalledTimes(1);
   });
 });

@@ -27,11 +27,15 @@
           >
             {{ conversationMessage('conversation.input.image.uploading') }}
           </span>
+          <!-- 缩略图只标出失败；整句原因写在附件区下方的提示行和悬浮提示里。 -->
           <span
             v-else-if="item.status === 'failed'"
             class="conversation-image-draft-item__status is-error"
+            role="img"
+            :aria-label="conversationMessage(resolveImageAttachmentErrorMessage(item.errorCode))"
+            :data-linnya-tooltip="conversationMessage(resolveImageAttachmentErrorMessage(item.errorCode))"
           >
-            {{ conversationMessage(resolveImageAttachmentErrorMessage(item.errorCode)) }}
+            <DocumentErrorIcon />
           </span>
         </button>
 
@@ -76,7 +80,7 @@
 import { ref } from 'vue';
 import { ImagePreviewModal, useImagePreviewSource } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
-import { RefreshIcon } from '@linnya/renderer-ui/icons';
+import { DocumentErrorIcon, RefreshIcon } from '@linnya/renderer-ui/icons';
 import type { ConversationImageDraftItem } from '../definitions/conversationImageAttachmentDraft';
 import { resolveImageAttachmentErrorMessage } from '../functions/resolveImageAttachmentErrorMessage';
 import { useConversationLocalization } from '../../../ui/useConversationLocalization';

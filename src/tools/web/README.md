@@ -687,7 +687,7 @@ composition 必须显式传同一 `cacheRuntime`。`WebReadTool` 原样传递读
 - `apps/renderer/domains/conversation/ui/tools/webread/functions/projectWebReadPresentation.test.ts`（仅历史 Resource Web 事件回放）
 - `scripts/benchmark/web-reliability/statistics.test.ts`
 - `scripts/benchmark/web-reliability/read-evaluation.test.ts`
-- [会话中的网页与知识库引用复制到编辑器的回归测试](../../../apps/renderer/domains/conversation/features/citation-presentation/__tests__/projectConversationCitationsToEditorHtml.spec.ts)
+- [会话中的网页与知识库引用复制到编辑器的回归测试](../../../apps/renderer/domains/conversation/ui/tools/knowledge/clipboard/richClipboardActions.spec.ts)
 
 不纳入本次验收：浏览器交互式检索、用户侧独立“深度研究”入口、旧 Deep Research 的恢复。
 

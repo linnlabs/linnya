@@ -47,7 +47,9 @@ export function projectExecutionNoticePresentation(
           ? `${reason} · ${resolveMessage('conversation.retry.interrupted')}`
           : reason;
   return {
-    text: `${status} (${retry.attempt}/${retry.max_retries})`,
+    // attempt 是当前这类错误已经重试的次数。一次都没重试就失败（如参数错误）时写
+    // “0/3” 会让人以为还会再试，所以只在真的重试过时带计数。
+    text: retry.attempt > 0 ? `${status} (${retry.attempt}/${retry.max_retries})` : status,
     active,
     failed: retry.status === 'exhausted' || retry.status === 'failed',
     ...(!unsettled || active

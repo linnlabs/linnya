@@ -6,7 +6,7 @@
  */
 
 import { onNextFrame } from '@linnya/renderer-ui'
-import { AutoFitWidthIcon, CheckmarkIcon } from '@linnya/renderer-ui/icons'
+import { AutoFitWidthIcon, CheckmarkIcon, TableEditIcon } from '@linnya/renderer-ui/icons'
 import {
   readWorkspaceTableStyle,
   readWorkspaceTableWide,
@@ -105,7 +105,12 @@ export const tableBlockMenuProvider: BlockMenuProvider = {
     const isWide = readWorkspaceTableWide(ctx.contentBlockNode.attrs['tableWide'])
     return [
       { id: 'separator-table-1', type: 'separator', label: '' },
-      { id: 'table-style', label: resolveCurrentEditorMessage('editor.tableBlock.style.menu'), children: styles },
+      {
+        id: 'table-style',
+        label: resolveCurrentEditorMessage('editor.tableBlock.style.menu'),
+        iconComponent: TableEditIcon,
+        children: styles,
+      },
       {
         id: 'table-wide',
         label: resolveCurrentEditorMessage('editor.tableBlock.wide.toggle'),

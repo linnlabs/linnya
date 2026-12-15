@@ -19,6 +19,6 @@ export {
   type ChartDataTableModel,
 } from './functions/chartDataTable'
 
-export { plotHeightOf } from '@linnya/markdown-document-core/workspace-charts'
+export { hasSecondaryValueAxis, plotHeightOf } from '@linnya/markdown-document-core/workspace-charts'
 export { resolveLegendPosition } from '@linnya/markdown-document-core/workspace-charts'
 export { renderChartPrintImage } from './orchestration/renderChartPrintImage'

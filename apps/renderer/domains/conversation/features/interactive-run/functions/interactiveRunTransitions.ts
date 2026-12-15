@@ -27,8 +27,9 @@ function projectInteractiveRunEvent(
   event: SSEEvent
 ): InteractiveRunSnapshot | undefined {
   if (event.lane === 'auxiliary' || event.visibility === 'none') return current;
-  // 重试通知只展示事实，不能把已暂停/结算的运行重新变成 running。
-  if (event.type === 'llm_retry') return current;
+  // 重试通知只展示事实，不能把已暂停/结算的运行重新变成 running；只有还在等新 transport
+  // 第一条事实时，它才能证明本次执行已经开跑（首轮请求就被限流时，之前不会有任何其他事件）。
+  if (event.type === 'llm_retry' && !provesExecutionStarted(current, event)) return current;
   if (
     current?.executionId &&
     event.execution_id &&
@@ -124,6 +125,18 @@ function projectInteractiveRunEvent(
     status: 'running',
     pendingInteraction: current?.pendingInteraction,
   };
+}
+
+function provesExecutionStarted(
+  current: InteractiveRunSnapshot | undefined,
+  event: Extract<SSEEvent, { type: 'llm_retry' }>
+): boolean {
+  if (event.status !== 'waiting' && event.status !== 'retrying') return false;
+  return (
+    current?.status === 'starting' ||
+    current?.status === 'submitting' ||
+    current?.status === 'continuing'
+  );
 }
 
 export function isInteractiveRunBusy(snapshot: InteractiveRunSnapshot | undefined): boolean {

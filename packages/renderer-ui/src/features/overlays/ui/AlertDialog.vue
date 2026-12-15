@@ -146,7 +146,7 @@ const onCancel = (): void => {
 // Escape 由内层 Modal 在浮层栈里处理，每次按键只关闭一次；这里只处理 Enter 的默认操作。
 // 焦点已经移到“取消”等按钮上时，Enter 按的是那个按钮；上面还叠着别的弹窗或面板时不响应。
 const handleKeyDown = (event: KeyboardEvent): void => {
-  if (event.key !== 'Enter' || !modalRef.value?.isTopmost()) return;
+  if (event.key !== 'Enter' || event.isComposing || !modalRef.value?.isTopmost()) return;
   if (event.target instanceof Element && event.target.closest('.modal-container button')) return;
   event.preventDefault();
   if (props.isConfirmation && props.defaultAction === 'cancel') onCancel();

@@ -119,6 +119,15 @@
   margin: 0 auto;
 }
 
+/*
+ * 窄窗格里两侧空列缩到 0，正文左侧只剩列间距加根块自身留白（共 40px），
+ * 放不下挂在根块左外侧的版本柄和拖拽柄（合计伸出 50px），版本柄会被侧栏与分隔线热区盖住。
+ * 只给左列保底：右侧批注按钮伸出 32px，现有留白已够，不必对称多占正文宽度。
+ */
+.main-flow.main-flow--editor {
+  grid-template-columns: minmax(var(--space-4), 1fr) minmax(0, 1000px) 1fr;
+}
+
 /* === 全尺寸容器 (非 Grid 布局) === */
 .full-size-container {
   width: 100%;

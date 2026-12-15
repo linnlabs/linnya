@@ -7,7 +7,6 @@
     :height-px="totalHeight"
     :measure-element="measureElement"
     :active-run-ids="activeRunIds"
-    :answer-render-width-px="answerRenderWidthPx"
     :trailing-status="trailingStatus"
     shows-run-document-changes
     @edit-message="$emit('edit-message', $event)"
@@ -46,11 +45,9 @@ const props = withDefaults(defineProps<{
   timelinePositions: TanstackConversationTimelinePosition[];
   measureElement: MeasureElement;
   activeRunIds?: readonly string[];
-  answerRenderWidthPx?: number;
   trailingStatus?: ConversationMessageCanvasTrailingStatus | null;
 }>(), {
   activeRunIds: () => [],
-  answerRenderWidthPx: 720,
   trailingStatus: null,
 });
 

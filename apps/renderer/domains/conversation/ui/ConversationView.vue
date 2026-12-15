@@ -35,7 +35,6 @@
               :timeline-positions="virtualTimelinePositions"
               :measure-element="measureVirtualElement"
               :active-run-ids="assistantStore.activeConversationRunIds"
-              :answer-render-width-px="committedContentWidthPx"
               :trailing-status="runStatusRow"
               @layout-change="handleVirtualTurnLayoutChange"
               @edit-message="handleEditMessage"

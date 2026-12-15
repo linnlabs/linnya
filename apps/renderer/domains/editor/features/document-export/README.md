@@ -13,3 +13,5 @@
 图表图片中的题注和说明排在绘图区、图例及量尺脚注之后；替换 figure 时去掉原 DOM 题注，避免 PDF 重复。普通图片的 HTML 序列化保留独立 figcaption，空题注不输出占位。
 
 `parseMarkdownDocumentForExport` 供 Workspace 批量导出使用：用与编辑器相同的 extension registry 构建生产 schema（首次导出时才加载并缓存），再走打开文档时的同一严格解析。它不依赖活动编辑器，没有打开任何文档时也能导出；未知属性或结构不合法时抛出，由调用方把这一篇记为失败。
+
+`renderMarkdownClipboardHtml` 供“按内容复制”使用：把一段 Markdown 源码按同一份生产 schema 解析，再走编辑器块复制的 HTML 渲染，得到可贴进外部应用的语义 HTML。引用节点带完整来源快照；公式不经 Markdown 二次渲染（反斜杠和下划线会被吃掉），按源码输出并标上节点类型，粘回编辑器时仍是公式节点。调用方经 `shared/ports/markdownClipboardHtmlPort` 取用，不直接依赖编辑器内部。

@@ -208,7 +208,7 @@ function handlePanelEscape(e: KeyboardEvent) {
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && store.visible) {
+  if (e.key === 'Escape' && !e.isComposing && store.visible) {
     store.close()
   }
 }

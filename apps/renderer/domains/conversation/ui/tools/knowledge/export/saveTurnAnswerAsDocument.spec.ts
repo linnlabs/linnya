@@ -216,4 +216,26 @@ describe('回答另存为文档（源 Markdown 生成）', () => {
     expect(citationRefs).toEqual(['iz8bq6']);
     expect(savedPlainText).toContain('与未知 [@Zz9999]');
   });
+
+  it('用回答里的第一个标题命名文档，任意级别都算；代码块注释和引用标记不进文件名', async () => {
+    const names: string[] = [];
+    registerWorkspaceDocumentExportPort({
+      async saveMarkdownAsDocument(params) {
+        names.push(params.name);
+        return { success: true, documentId: 'saved' };
+      },
+    });
+    const save = (content: string) => exportAnswersAsDocument({
+      sources: [{ content, turnId: 'turn-1' }],
+      findCitationByRef: () => null,
+      generateCitationId: () => crypto.randomUUID(),
+      conversationMessage: (key, params) => `${key}|${params?.date}|${params?.time}`,
+    });
+
+    await save('```sh\n# 安装依赖\n```\n\n### **潮位** 记录 [@iz8bq6]\n\n正文');
+    await save('只有正文，没有标题。');
+
+    expect(names[0]).toBe('潮位 记录');
+    expect(names[1]).toMatch(/^conversation\.turn\.saveAsDocument\.defaultTitle \d{4}-\d{2}-\d{2} \d{4}$/);
+  });
 });
