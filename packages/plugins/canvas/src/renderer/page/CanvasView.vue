@@ -204,7 +204,7 @@
       @close="imagePreview = null"
     />
     <CanvasImageEditingControls v-if="imageEditing" :editor="imageEditing" />
-    <CanvasTreeDropOverlay :hint="dropHint" :camera="camera" />
+    <CanvasTreeDropOverlay :hint="dropHint" :camera="camera" :stage="stage" />
     <div class="canvas-bottom-dock">
       <!-- 底边离屏提示放在底栏最上面：底栏随状态、小地图和审阅条换行向上长，提示跟着让开，不会被盖住或点到底栏按钮。 -->
       <CanvasReviewDirectionHint
