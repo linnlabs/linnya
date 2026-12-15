@@ -38,6 +38,44 @@ const schema = new Schema({
 });
 
 describe('markdownSerializer', () => {
+  it.each([
+    { before: 'foo', body: 'bar:', after: 'baz', styles: ['bold'], expected: '<strong>bar:</strong>' },
+    { before: 'foo', body: '“中文”', after: 'bar', styles: ['italic'], expected: '<em>“中文”</em>' },
+    { before: '100', body: '%', after: '增长', styles: ['strike'], expected: '<del>%</del>' },
+    { before: '中文', body: '100%', after: 'off', styles: ['bold'], expected: '<strong>100%</strong>' },
+    { before: 'foo', body: 'code', after: 'bar', styles: ['bold', 'code'], expected: '<strong>`code`</strong>' },
+    { before: '前', body: '注意：', after: '请', styles: ['bold', 'italic'], expected: '***注意：***' },
+    { before: '用', body: 'code', after: '命令', styles: ['bold', 'code'], expected: '**`code`**' },
+    { before: '看', body: '*字*', after: '后', styles: ['bold'], expected: '**\\*字\\***' },
+  ])('前后端写出并读回 $before $body $after 的完整样式', async ({ before, body, after, styles, expected }) => {
+    const { nodes, marks } = workspaceMarkdownSchemaLite;
+    const content = [
+      workspaceMarkdownSchemaLite.text(before),
+      workspaceMarkdownSchemaLite.text(body, styles.map(type => marks[type].create())),
+      workspaceMarkdownSchemaLite.text(after),
+    ];
+    const doc = nodes.doc.createChecked(null, nodes.rootBlock.createChecked({ id: 'r-emphasis' }, nodes.baseBlock.createChecked({ id: 'b-emphasis' }, content)));
+    const frontend = createMarkdownSerializer().serialize(doc);
+    const backend = serializeMarkdownBlocks(flattenMarkdownDocumentBlocks(doc.toJSON(), { skipBlockRefs: true }));
+    expect(frontend).toBe(before + expected + after);
+    expect(backend).toBe(frontend);
+    const { docJson } = await importMarkdownToDocJson(backend);
+    expect(docJson?.content[0].content?.[0].content).toEqual(content.map(node => node.toJSON()));
+  });
+
+  it.each([
+    '**正文 [链接](url) 继续**', '前**a**<em>~~b~~</em>后', '前**甲***乙*后',
+    '*甲[乙**丙**](url)**丁***<strong>戊</strong>', '**甲*乙***<em>丙</em>',
+  ])(
+    '连续范围内的链接、空格和相邻样式稳定往返 %s', async source => {
+      const { docJson } = await importMarkdownToDocJson(source);
+      if (!docJson) throw new Error('未导入正文');
+      const doc = workspaceMarkdownSchemaLite.nodeFromJSON(docJson);
+      expect(createMarkdownSerializer().serialize(doc)).toBe(source);
+      expect(serializeMarkdownBlocks(flattenMarkdownDocumentBlocks(docJson, { skipBlockRefs: true }))).toBe(source);
+    },
+  );
+
   it('uses language-neutral default labels when no domain labels are provided', () => {
     const doc = schema.nodes.doc.create(null, [
       schema.nodes.bibliographyBlock.create(),

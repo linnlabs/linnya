@@ -24,9 +24,11 @@ import {
   encodeMarkdownAnnotationComment,
 } from '@app/schemas';
 import {
-  getMarkdownInlineMarkPriority,
-  type MarkdownSyntaxMarkName,
-} from '../../shared/functions/markdownMarkPriority';
+  escapeLinkHref,
+  markdownInlineWrappers,
+  renderMarkdownInlineSegments,
+  type MarkdownInlineSegment,
+} from '../../shared/functions/renderMarkdownInlineSegments';
 import { escapePipeTableCell } from '../../shared/functions/pipeTableRow';
 import {
   escapeMarkdownBlockStart,
@@ -161,47 +163,6 @@ function escapeInlineCodeText(text: string): string {
   return text;
 }
 
-function escapeLinkHref(href: string): string {
-  // 只做必要转义：括号会破坏 Markdown link 的 url 部分
-  return href.replace(/([()])/g, '\\$1');
-}
-
-type MarkWrapper = {
-  type: MarkdownSyntaxMarkName;
-  open: string;
-  close: string;
-  priority: number;
-  expelWhitespace?: boolean;
-};
-
-function getMarkWrapper(mark: JsonMark): MarkWrapper | null {
-  const type = typeof mark.type === 'string' ? mark.type : null;
-  if (!type) return null;
-  const priority = getMarkdownInlineMarkPriority(type);
-  if (priority === null) return null;
-
-  // 优先级与前端序列化器共用：链接最外、强调居中、行内代码最内，避免反引号吞掉外层语法。
-  if (type === 'link') {
-    const attrs = isRecord(mark.attrs) ? (mark.attrs as JsonRecord) : {};
-    const href = getStringAttr(attrs, 'href');
-    if (!href || href.trim().length === 0) return null;
-    const safeHref = escapeLinkHref(href);
-    const title = getStringAttr(attrs, 'title');
-    const titlePart = title && title.length > 0 ? ` "${title.replace(/"/g, '\\"')}"` : '';
-    return { type: 'link', open: '[', close: `](${safeHref}${titlePart})`, priority };
-  }
-
-  if (type === 'bold') return { type: 'bold', open: '**', close: '**', priority, expelWhitespace: true };
-  if (type === 'italic') return { type: 'italic', open: '*', close: '*', priority, expelWhitespace: true };
-  if (type === 'strike') return { type: 'strike', open: '~~', close: '~~', priority, expelWhitespace: true };
-  if (type === 'code') return { type: 'code', open: '`', close: '`', priority };
-
-  // 其他 marks（例如 textColor/highlight/underline）暂不导出为 Markdown 语法：
-  // - 这是导出能力的缺失，而不是“猜测性修复”；
-  // - 仍会通过纯文本输出保留可读性。
-  return null;
-}
-
 function extractPlainText(node: unknown): string {
   const n = asNode(node);
   if (!n) return '';
@@ -234,60 +195,8 @@ function toPublicMarks(marks: readonly JsonMark[]): readonly MarkdownInlineMark[
   });
 }
 
-interface InlineSegment {
-  readonly text: string;
-  readonly wrappers: readonly MarkWrapper[];
-}
-
-function segment(text: string, marks: readonly JsonMark[]): InlineSegment {
-  return {
-    text,
-    wrappers: marks.map(getMarkWrapper).filter((wrapper): wrapper is MarkWrapper => wrapper !== null)
-      .sort((left, right) => left.priority - right.priority),
-  };
-}
-
-/** 同一强调范围可能被 Citation atom 或其他 marks 切开，不能逐 node 关开 **。 */
-function renderInlineSegments(segments: readonly InlineSegment[], depth = 0): string {
-  let result = '';
-  for (let index = 0; index < segments.length;) {
-    const current = segments[index];
-    const wrapper = current.wrappers[depth];
-    if (!wrapper) {
-      result += current.text;
-      index += 1;
-      continue;
-    }
-    let end = index + 1;
-    while (end < segments.length) {
-      const next = segments[end].wrappers[depth];
-      if (!next || next.open !== wrapper.open || next.close !== wrapper.close) break;
-      end += 1;
-    }
-    const content = renderInlineSegments(segments.slice(index, end), depth + 1);
-    if (wrapper.type === 'code') {
-      // code span 中反斜杠不是转义：用更长 delimiter，避免改写字面代码。
-      const longest = (content.match(/`+/g) ?? []).reduce((length, run) => Math.max(length, run.length), 0);
-      const fence = '`'.repeat(longest + 1);
-      const padding = /^`|`$/.test(content) || (/^ .* $/.test(content) && /[^ ]/.test(content)) ? ' ' : '';
-      result += `${fence}${padding}${content}${padding}${fence}`;
-      index = end;
-      continue;
-    }
-    if (!wrapper.expelWhitespace) {
-      result += `${wrapper.open}${content}${wrapper.close}`;
-      index = end;
-      continue;
-    }
-    // CommonMark 强调 delimiter 不能紧贴范围内的首尾空白；把空白留在范围外。
-    // 连续加粗正文 + Citation 的内部空白仍留在同一个范围内。
-    const leading = content.match(/^\s*/)?.[0] ?? '';
-    const trailing = content.slice(leading.length).match(/\s*$/)?.[0] ?? '';
-    const body = content.slice(leading.length, content.length - trailing.length);
-    result += body ? `${leading}${wrapper.open}${body}${wrapper.close}${trailing}` : content;
-    index = end;
-  }
-  return result;
+function segment(text: string, marks: readonly JsonMark[]): MarkdownInlineSegment {
+  return { text, wrappers: markdownInlineWrappers(marks) };
 }
 
 function toHardBreakNeighbors(children: readonly unknown[]): MarkdownInlineHardBreakNeighbor[] {
@@ -305,7 +214,7 @@ function projectInlineSegments(
   ctx: InlineSerializeContext,
   siblings?: readonly MarkdownInlineHardBreakNeighbor[],
   siblingIndex?: number,
-): InlineSegment[] {
+): MarkdownInlineSegment[] {
   const n = asNode(node);
   if (!n) return [];
 
@@ -364,7 +273,7 @@ function projectInlineSegments(
 }
 
 function serializeInline(node: unknown, ctx: InlineSerializeContext): string {
-  return renderInlineSegments(projectInlineSegments(node, ctx));
+  return renderMarkdownInlineSegments(projectInlineSegments(node, ctx));
 }
 
 function prefixEveryLine(text: string, prefix: string): string {
