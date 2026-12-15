@@ -61,7 +61,7 @@ export function taskScope(
   }
   function claimProblem(row: SemanticRecord, fields: TaskBindings, caller: TaskCaller) {
     const problem = candidateProblem(fields, row, caller, owner =>
-      describeClaim(db, project, row, owner)
+      describeClaim(db, project, row, owner, caller)
     );
     if (problem) return problem;
     const before = fields.roles.prerequisites;
