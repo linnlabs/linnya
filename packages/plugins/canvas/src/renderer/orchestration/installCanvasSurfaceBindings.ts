@@ -64,10 +64,12 @@ export function installCanvasSurfaceBindings({
     report,
     refreshEditorInk: projection.refreshInk,
     beforeFirstElements: elements => {
-      const opening = resolveCanvasOpeningCamera(openingMemory.read(), elements, {
-        width: kernel.canvas.clientWidth,
-        height: kernel.canvas.clientHeight,
-      });
+      const opening = resolveCanvasOpeningCamera(
+        openingMemory.read(),
+        elements,
+        { width: kernel.canvas.clientWidth, height: kernel.canvas.clientHeight },
+        options.readChromeInsets?.()
+      );
       if (opening) {
         kernel.setCamera(opening);
         state.setCamera(kernel.readCamera());

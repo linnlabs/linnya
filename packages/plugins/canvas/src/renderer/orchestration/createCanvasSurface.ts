@@ -1,6 +1,7 @@
 import type { CanvasSurfaceOptions, CanvasSurfacePorts } from '../definitions/canvasSurface';
 import type { CanvasSurfaceRendering } from './definitions/canvasSurfaceComposition';
 import { createPixiCanvasKernel, type CanvasKernel, type CanvasKernelIntent } from '../kernel';
+import { NO_CANVAS_VIEWPORT_INSETS } from '../kernel/navigation';
 import { canvasKernelText } from '../features/localization';
 import { createCanvasSurfaceRendering } from './createCanvasSurfaceRendering';
 import { createCanvasSurfaceCommands } from './createCanvasSurfaceCommands';
@@ -93,6 +94,7 @@ async function assembleCanvasSurface(
       await selection.connections.select(id);
       return selection.connections.selected.value?.id === id;
     },
+    readInsets: options.readChromeInsets ?? (() => NO_CANVAS_VIEWPORT_INSETS),
   });
   const dispatch = createCanvasSurfaceIntentHandler({
     base,

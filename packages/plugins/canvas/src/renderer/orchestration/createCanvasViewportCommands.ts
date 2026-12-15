@@ -81,15 +81,20 @@ export function createCanvasViewportCommands(options: CanvasViewportCommandsOpti
         camera: options.kernel.readCamera(),
         width: options.kernel.canvas.clientWidth,
         height: options.kernel.canvas.clientHeight,
+        insets: options.readInsets(),
       })
     );
     update();
   };
   const fly = (rectangles: readonly CanvasRectangle[], recordHistory = true) => {
-    const camera = canvasFitCamera(rectangles, {
-      width: options.kernel.canvas.clientWidth,
-      height: options.kernel.canvas.clientHeight,
-    });
+    const camera = canvasFitCamera(
+      rectangles,
+      {
+        width: options.kernel.canvas.clientWidth,
+        height: options.kernel.canvas.clientHeight,
+      },
+      options.readInsets()
+    );
     if (camera) {
       if (recordHistory && !camerasClose(options.kernel.readCamera(), camera))
         history.push(options.kernel.readCamera());
@@ -154,7 +159,15 @@ export function createCanvasViewportCommands(options: CanvasViewportCommandsOpti
       if (cards.length) {
         history.push(options.kernel.readCamera());
         options.kernel.finishTransitions(cards.map(card => card.id));
-        options.kernel.fit(cards);
+        const camera = canvasFitCamera(
+          cards,
+          {
+            width: options.kernel.canvas.clientWidth,
+            height: options.kernel.canvas.clientHeight,
+          },
+          options.readInsets()
+        );
+        if (camera) options.kernel.setCamera(camera);
         update();
       }
     },

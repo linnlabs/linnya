@@ -312,6 +312,7 @@ import { CanvasLayoutControls } from '../features/layoutCommands';
 import { CANVAS_RESIZE_EDGES } from '../features/cardResizing';
 import {
   CanvasCommandBar,
+  canvasChromeInsets,
   CanvasSelectionBar,
   CanvasStatusArea,
   CanvasZoomControls,
@@ -434,6 +435,17 @@ const colorMenuOptions = computed(() => canvasColorMenuOptions());
 const selectionSummary = computed(() =>
   canvasSelectionSummary(surface.value?.selectedCards.value ?? [])
 );
+// 适应视图、定位与显露要躲开浮在舞台上的命令条与底栏；两者高度随按钮换行、状态提示与审阅条变化，用时现量。
+// 命令条在画布打开后才渲染，量不到就是还没有、不占地方。
+function readChromeInsets(stageElement: HTMLElement) {
+  const box = (selector: string) =>
+    surfaceRoot.value?.querySelector(selector)?.getBoundingClientRect() ?? null;
+  return canvasChromeInsets({
+    stage: stageElement.getBoundingClientRect(),
+    top: box('.canvas-command-dock'),
+    bottom: box('.canvas-bottom-dock'),
+  });
+}
 const statusItems = computed(() =>
   canvasStatusItems({
     surface: surface.value,
@@ -597,6 +609,7 @@ onMounted(async () => {
         editor: editorElement,
         staging: rasterHost,
         descriptionId,
+        readChromeInsets: () => readChromeInsets(host),
       },
       {
         run,

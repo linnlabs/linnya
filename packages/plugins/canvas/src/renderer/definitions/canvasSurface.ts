@@ -19,6 +19,7 @@ import type { CanvasCardContentIdentity } from '../features/cardMedia';
 import type { CanvasRasterMemory } from '../features/rasterMemory';
 import type { CanvasArrangementPort } from '../features/layoutCommands';
 import type { CanvasRestoredMessage } from './canvasHistoryRestoration';
+import type { CanvasViewportInsets } from '../kernel/navigation';
 export type CanvasViewportSize = Pick<CanvasRectangle, 'width' | 'height'>;
 
 export interface CanvasSurfaceOptions {
@@ -27,6 +28,8 @@ export interface CanvasSurfaceOptions {
   readonly stagingHost: HTMLElement;
   readonly documentId: string;
   readonly descriptionId?: string;
+  /** 页面上浮在舞台四边的界面此刻盖住多少；不给时视为没有浮层（例如测试里的裸舞台）。 */
+  readonly readChromeInsets?: () => CanvasViewportInsets;
 }
 export interface CanvasSurfacePorts {
   readonly document: CanvasDocumentPort;

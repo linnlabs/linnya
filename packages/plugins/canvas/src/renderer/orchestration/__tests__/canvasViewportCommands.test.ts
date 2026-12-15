@@ -4,6 +4,7 @@ import { CanvasElementSchema, type CanvasCamera } from '@plugin/canvas/shared';
 import { createCanvasViewportCommands } from '../createCanvasViewportCommands';
 import { createCanvasDraftDiscard } from '../createCanvasDraftDiscard';
 import { describeCanvasSelection } from '../../features/accessibility';
+import { NO_CANVAS_VIEWPORT_INSETS } from '../../kernel/navigation';
 const identity = {
   schemaVersion: 1,
   revision: 1,
@@ -28,8 +29,7 @@ it('搜索线标签可定位真实线几何并选择线，删除后的旧结果�
   });
   let camera: CanvasCamera = { x: 0, y: 0, zoom: 1 },
     elements = [edge];
-  const fit = vi.fn(),
-    animateCamera = vi.fn(),
+  const animateCamera = vi.fn(),
     finishTransitions = vi.fn(),
     selectEdge = vi.fn(async () => true),
     select = vi.fn(async () => true);
@@ -38,7 +38,6 @@ it('搜索线标签可定位真实线几何并选择线，删除后的旧结果�
   const viewport = createCanvasViewportCommands({
     kernel: {
       canvas,
-      fit,
       animateCamera,
       finishTransitions,
       readCamera: () => camera,
@@ -64,12 +63,12 @@ it('搜索线标签可定位真实线几何并选择线，删除后的旧结果�
     elements: () => elements,
     select,
     selectEdge,
+    readInsets: () => NO_CANVAS_VIEWPORT_INSETS,
   });
   await viewport.focusElements([edge.id]);
   expect(selectEdge).toHaveBeenCalledWith('e1');
   expect(select).not.toHaveBeenCalled();
   expect(animateCamera).toHaveBeenCalledWith({ zoom: 1, x: 244.5, y: 249.5 }, 320);
-  expect(fit).not.toHaveBeenCalled();
   elements = [];
   viewport.locate([edge.id]);
   expect(animateCamera).toHaveBeenCalledOnce();
@@ -137,9 +136,6 @@ it('定位或适应选区前记录原视角，返回原视角后可平滑恢复�
     },
   });
   let camera: CanvasCamera = { x: 12, y: 34, zoom: 1 };
-  const fit = vi.fn(() => {
-    camera = { x: -500, y: -300, zoom: 1 };
-  });
   const animateCamera = vi.fn((next: CanvasCamera) => {
     camera = next;
   });
@@ -148,7 +144,6 @@ it('定位或适应选区前记录原视角，返回原视角后可平滑恢复�
   const viewport = createCanvasViewportCommands({
     kernel: {
       canvas,
-      fit,
       animateCamera,
       finishTransitions: vi.fn(),
       readCamera: () => camera,
@@ -164,6 +159,7 @@ it('定位或适应选区前记录原视角，返回原视角后可平滑恢复�
     elements: () => [card],
     select: vi.fn(async () => true),
     selectEdge: vi.fn(async () => true),
+    readInsets: () => NO_CANVAS_VIEWPORT_INSETS,
   });
   expect(viewport.canGoBack.value).toBe(false);
   viewport.locate([card.id]);
@@ -177,4 +173,65 @@ it('定位或适应选区前记录原视角，返回原视角后可平滑恢复�
   viewport.goBack();
   expect(camera).toEqual({ x: 12, y: 34, zoom: 1 });
   expect(viewport.canGoBack.value).toBe(false);
+});
+it('适应视图与键盘显露把卡片放在顶部命令条和底栏之间，不落到它们下面', () => {
+  // 一列竖排的树：适应视图前后都要整列可见；底栏因审阅条和树状键盘提示加高到 110px。
+  const column = [0, 1, 2, 3, 4].map(index =>
+    CanvasElementSchema.parse({
+      ...identity,
+      id: `c${index + 1}`,
+      type: 'text',
+      x: 0,
+      y: index * 160,
+      width: 240,
+      height: 120,
+      parentId: null,
+      data: {
+        contentVersion: 1,
+        content: {
+          type: 'doc',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: `第 ${index} 层` }] }],
+        },
+        heightMode: 'auto',
+      },
+    })
+  );
+  const cards = column.flatMap(element => (element.type === 'text' ? [element] : []));
+  const insets = { top: 60, right: 0, bottom: 110, left: 0 };
+  let camera: CanvasCamera = { x: 0, y: 0, zoom: 1 };
+  const canvas = document.createElement('canvas');
+  Object.defineProperties(canvas, { clientWidth: { value: 800 }, clientHeight: { value: 600 } });
+  const viewport = createCanvasViewportCommands({
+    kernel: {
+      canvas,
+      animateCamera: vi.fn(),
+      finishTransitions: vi.fn(),
+      readCamera: () => camera,
+      setCamera: value => {
+        camera = value;
+      },
+      readEdgeGeometry: () => null,
+    },
+    setCamera: () => {},
+    refresh: () => {},
+    cards: () => cards,
+    selected: () => [],
+    elements: () => column,
+    select: vi.fn(async () => true),
+    selectEdge: vi.fn(async () => true),
+    readInsets: () => insets,
+  });
+  const screenTop = (card: { y: number }) => card.y * camera.zoom + camera.y,
+    screenBottom = (card: { y: number; height: number }) =>
+      (card.y + card.height) * camera.zoom + camera.y;
+  viewport.fit();
+  expect(Math.min(...cards.map(screenTop))).toBeGreaterThanOrEqual(insets.top);
+  expect(Math.max(...cards.map(screenBottom))).toBeLessThanOrEqual(600 - insets.bottom);
+
+  // 放大后用键盘走到最下面一张：只平移到它露出底栏之上，不停在底栏下面。
+  camera = { x: 0, y: 0, zoom: 1 };
+  viewport.reveal('c5');
+  expect(screenBottom(cards[4])).toBeLessThanOrEqual(600 - insets.bottom);
+  viewport.reveal('c1');
+  expect(screenTop(cards[0])).toBeGreaterThanOrEqual(insets.top);
 });
