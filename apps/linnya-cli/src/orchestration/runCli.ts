@@ -20,6 +20,7 @@ import {
 import { createBundledCliRuntimeLauncher } from '../adapters/bundledCliRuntimeLauncher';
 import { detectCliExecutor } from '../functions/detectCliExecutor';
 import { parseCliInvocation } from '../functions/parseCliInvocation';
+import { summarizeEchoedToolArgs } from '../functions/summarizeEchoedToolArgs';
 import { exitCodeForError, projectCliError } from '../functions/projectCliError';
 import { createConversationControlConnection } from './createConversationControlConnection';
 import { reportApprovalNeedingUser } from './reportApprovalNeedingUser';
@@ -114,6 +115,19 @@ export function linnyaCliUsage(): string {
     '  audit level changes the connected source Host default for new runs; restart resets it to startup configuration. Packaged builds never provide audit.',
     '  Source CLI connects only to its own checkout; doctor reports its directory, branch and current default audit level.',
     '  Every --*-json option has a --*-file PATH form that reads UTF-8 JSON. Use the file form in Windows PowerShell, which strips the double quotes inside inline JSON.',
+    '',
+    'tools call options:',
+    '  --conversation ID           Run in this conversation; it keeps its own project.',
+    '  --project ID                Reuse your recent CLI tool conversation in this project, or start one.',
+    '  --new-session               With --project, always start a new conversation (cannot combine with --conversation).',
+    '  --args-json JSON            The tool arguments object (default {}; mutually exclusive with --args-file).',
+    '  --args-file PATH            Read the tool arguments object from a UTF-8 JSON file.',
+    '  --input-file PATH           plugin_cli only: send a local UTF-8 file as conversation:/inputs/<file name>.',
+    '                              Mutually exclusive with input_files in args; printed input_files show name and bytes, not text.',
+    '  --omit-args                 Leave the tool arguments out of the printed result; the conversation keeps them.',
+    '  --interval MS               How often to check for the result (default 250).',
+    '  --timeout MS                How long to wait for the result (default 60000); the call keeps running after it.',
+    '  --executor NAME             Caller label shown in the conversation (defaults to auto-detected Claude Code / Codex).',
     '',
     formatLinnyaCommandOverview('terminal'),
     '',
@@ -255,9 +269,9 @@ export async function runCli(
         sleep: options.sleep,
       });
       // 裁剪只影响此次 CLI 输出，不能改写 durable 工具卡或移除错误证据。
-      const outputResult = invocation.omitArgs
-        ? { ...result, tool: { ...result.tool, payload: { ...result.tool.payload, args: undefined } } }
-        : result;
+      const { args } = result.tool.payload;
+      const echoedArgs = invocation.omitArgs || !args ? undefined : summarizeEchoedToolArgs(args);
+      const outputResult = { ...result, tool: { ...result.tool, payload: { ...result.tool.payload, args: echoedArgs } } };
       const output = serialize(outputResult, invocation.pretty);
       if (result.ok) {
         io.write(output);

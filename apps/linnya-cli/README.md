@@ -453,6 +453,9 @@ Agent 使用同一工具时完全一致。CLI 会等待 run 和工具卡都完�
 - 插件命令要读的输入文件用参数 `input_files: [{"name": "batch.json", "text": "..."}]` 交给 Linnya（最多 8 份 UTF-8 文本），
   或用便捷写法 `--input-file PATH`：CLI 读本机这份文件，按文件名填进 `input_files`。Linnya 在命令运行前把它写到
   会话目录 `inputs/<文件名>`（同名替换），argv 里按 `conversation:/inputs/<文件名>` 引用。写输入文件需要运行不是只读档位。
+  `tools call` 在终端回显 `tool.payload.args.input_files` 时，会把合规条目的 `text` 换成 UTF-8 字节数（`{ name, bytes }`），
+  避免整份输入文件刷屏；这只影响本次 CLI 输出，App 历史里持久化的工具卡不变，`--omit-args` 仍完全省略 `args`。
+  形状不合规的 `input_files` 原样保留作为错误证据。
 - 插件改动记录里的执行者就是 `--executor`（或自动识别）报的名称，例如画布改动组显示“Claude Code · CLI”。
 
 Slides 的无模型交稿流程：`write_file` 写 `.slides` 源码（回执带编译诊断）→ `plugin_cli` 运行
