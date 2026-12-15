@@ -4,13 +4,10 @@ import type {
   GridCellEditorRegistration,
   GridCellEditorRegistry,
 } from '../definitions/cellEditorRegistry';
-import {
-  BASE_GRID_DEFAULT_COLUMN_WIDTH,
-  type BaseGridColumn,
-  type BaseGridTableSource,
-} from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import { BASE_GRID_TASK_ACTION_COLUMN_WIDTH } from '../definitions/taskTypes';
 import { resolveCellEditorRegistration } from '../functions/cellEditors';
+import { BASE_GRID_DEFAULT_COLUMN_WIDTH } from '../functions/defaultColumnWidth';
 import {
   BASE_GRID_ACTION_COLUMN_WIDTH,
   DEFAULT_COLUMN_OVERSCAN,

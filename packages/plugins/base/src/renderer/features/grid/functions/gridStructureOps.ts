@@ -1,5 +1,6 @@
 import { clamp } from '@linnya/foundation';
 import type { BaseGridOperations, BaseSort } from '@plugin/base/shared';
+import { estimateCellTextWidth, headerFitWidth } from './defaultColumnWidth';
 import type { GridGroupSection } from './gridGrouping';
 import {
   defaultGridMessageTranslate,
@@ -77,26 +78,18 @@ export function clampColumnWidth(width: number): number {
 
 /**
  * 依据已加载行的展示文本估算列宽自适应值：
- * 仅遍历当前缓存样本，避免触发整表读取；中文等宽字符按双倍宽度近似，最终钳制到 [64, 480]。
+ * 仅遍历当前缓存样本，避免触发整表读取；文字宽度与列头所需宽度和默认列宽共用同一套估算，最终钳制到 [64, 480]。
  */
 export function estimateAutoFitColumnWidth(
   headerLabel: string,
   loadedDisplayValues: readonly string[]
 ): number {
-  const measureLinePx = (line: string): number => {
-    let units = 0;
-    for (const ch of line) {
-      units += ch.charCodeAt(0) > 0x7f ? 13 : 7.5;
-    }
-    return units;
-  };
-
-  // 表头留出操作按钮与左右内边距的余量。
-  let maxPx = measureLinePx(headerLabel) + 40;
+  // 列头要放下类型图标、整个列名和菜单按钮。
+  let maxPx = headerFitWidth(headerLabel);
   for (const text of loadedDisplayValues) {
     if (!text) continue;
     for (const line of text.split('\n')) {
-      const linePx = measureLinePx(line) + 24;
+      const linePx = estimateCellTextWidth(line) + 24;
       if (linePx > maxPx) maxPx = linePx;
     }
   }

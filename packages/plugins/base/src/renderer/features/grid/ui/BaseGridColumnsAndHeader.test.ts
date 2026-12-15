@@ -7,7 +7,7 @@ import BaseGrid from './BaseGrid.vue';
 import BaseGridViewToolbar from './BaseGridViewToolbar.vue';
 
 const COLUMNS: readonly BaseGridColumn[] = [
-  { id: 'c_title', label: '标题', type: 'text', width: 160 },
+  { id: 'c_title', label: '标题', type: 'text', width: 160, storedWidth: 160 },
   { id: 'c_num', label: '金额', type: 'number', width: 120 },
   { id: 'c_date', label: '截止日期', type: 'date', width: 130 },
   { id: 'c_rel', label: '关联', type: 'relation', width: 140 },
@@ -248,6 +248,8 @@ describe('header column type icons, column menu query shortcuts, and visible col
         columnId: 'c_title',
         width: 160,
       });
+      // 没调过宽的列只写身份，默认宽留给类型和格式推导。
+      expect(emittedLayouts[emittedLayouts.length - 1]?.[1]).toEqual({ columnId: 'c_rel' });
     } finally {
       app.unmount();
       host.remove();

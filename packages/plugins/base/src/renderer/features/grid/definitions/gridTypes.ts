@@ -17,7 +17,6 @@ export type BaseGridDateGroupUnit = NonNullable<NonNullable<BaseView['group']>['
 
 export { BASE_ROW_HEIGHTS as BASE_GRID_ROW_HEIGHTS } from '@plugin/base/shared';
 export const BASE_GRID_HEADER_HEIGHT = 32;
-export const BASE_GRID_DEFAULT_COLUMN_WIDTH = 140;
 
 export interface BaseGridRelationCandidate {
   readonly kind: 'record' | 'document';
@@ -49,7 +48,13 @@ export interface BaseGridColumn {
   readonly id: string;
   readonly label: string;
   readonly type: BaseColumnTypeId;
+  /** 实际显示的宽度：视图里存了就用存的，否则按类型和格式推导（`defaultColumnWidth`）。 */
   readonly width: number;
+  /**
+   * 视图里保存的宽度，只有用户拖过或自适应过的列才有。写回视图（拖宽、拖序、隐藏、恢复）只写这一项：
+   * 把推导出的默认宽写进去，这一列以后就不再跟着类型和格式变了。
+   */
+  readonly storedWidth?: number;
   readonly readonly?: boolean;
   readonly settings?: BaseColumnFormat;
   readonly tagId?: string;
