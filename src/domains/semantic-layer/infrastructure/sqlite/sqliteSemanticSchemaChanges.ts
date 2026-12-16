@@ -452,6 +452,8 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
             const at = now();
             registerOptionCreators(db, property.id, property.options, preview.toOptions, actor());
             // 改成关系时写入调用方选的目标，省略即不限目标；离开关系时去掉原目标。
+            const nextTargetTagId =
+              toType === 'object_refs' ? (targetTagId ?? property.targetTagId ?? null) : null;
             if (targetTagId !== undefined) setRelationTarget(property.id, targetTagId);
             else if (toType !== 'object_refs' && property.targetTagId)
               setRelationTarget(property.id, null);
@@ -478,9 +480,10 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
                   options: property.options,
                   targetTagId: property.targetTagId,
                 },
-                // 撤回只需 from 一侧的目标。目标只随改型变化，没有单独改目标的入口，
-                // 之后若有人再改型，类型或选项的比对已能发现，所以 to 一侧不记目标。
-                to: { valueType: toType, options: preview.toOptions },
+                // 改型记录改后实际写入的关系目标。关系之间可以换目标后再改回同一类型，
+                // 只比类型或选项发现不了，撤回更早的改型就会覆盖后来选的关联表；旧记录没有这个字段，
+                // 撤回时仍按原来的类型与选项规则处理。
+                to: { valueType: toType, options: preview.toOptions, targetTagId: nextTargetTagId },
                 historyToken: token,
                 defaults,
               },
@@ -540,6 +543,14 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
           throw new SemanticLayerError(
             'undo_conflict',
             `“${property.name}”之后又改过选项，先撤回后来的改动`
+          );
+        if (
+          undo.to.targetTagId !== undefined &&
+          (property.targetTagId ?? null) !== undo.to.targetTagId
+        )
+          throw new SemanticLayerError(
+            'undo_conflict',
+            `“${property.name}”之后又改过关联目标，先撤回后来的改动`
           );
         const target = undo.from.targetTagId;
         if (target && !context.tags().some(tag => tag.id === target))
