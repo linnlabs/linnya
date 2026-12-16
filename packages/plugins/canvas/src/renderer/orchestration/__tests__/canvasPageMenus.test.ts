@@ -68,8 +68,8 @@ it('空白菜单粘贴先关闭菜单并回到画布，再按右键位置触发�
   const f = fixture();
   const order: string[] = [];
   f.close.mockImplementation(() => { order.push('close'); });
-  f.triggerPaste.mockImplementation(async (point: { x: number; y: number }) => {
-    order.push(`trigger:${point.x},${point.y}`);
+  f.triggerPaste.mockImplementation(async point => {
+    order.push(`trigger:${point?.x},${point?.y}`);
   });
   f.context.value = { point: { x: 120, y: 80 }, id: null, edgeId: null };
   await f.command('paste');
