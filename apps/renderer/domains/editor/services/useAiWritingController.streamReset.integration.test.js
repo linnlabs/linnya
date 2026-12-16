@@ -9,6 +9,7 @@ import { PromptKeys } from '@app/schemas'
 import { OneShotGenerationError } from '@app/model-inference'
 import { useNotificationStore } from '@/app/notification'
 import { useAiSettingsStore } from '@/shared/stores/aiSettings'
+import { openAiWritingPrompt } from '../features/AiWriting/orchestration/openAiWritingPrompt'
 
 /*
  * 真实的 tiptap 编辑器、StreamingMarkdown 插件、queueProcessor、流式处理器、aiSettings store 与写作控制器；
@@ -19,7 +20,7 @@ const mocks = vi.hoisted(() => ({
   script: [],
   /** 非空时让 streamOneShot 抛出该错误，验证失败后的清理与自动补全恢复。 */
   failure: null,
-  /** 自定义一次 streamOneShot 执行体（用于模拟并发重叠写作）。 */
+  /** 自定义一次 streamOneShot 执行体（用于模拟尚未结束的写作）。 */
   customStream: null,
   /** 记录写作流执行期间看到的 isProgrammaticallyDisabled 值。 */
   disabledDuringStream: null,
@@ -225,50 +226,37 @@ describe('AI 写作遇到模型重试撤回正文', () => {
     expect(notifications.message).toBe('暂无可用模型，请先在设置中添加或配置模型。')
     expect(notifications.type).toBe('error')
 
-    // 普通网络/流错误同样必须恢复自动补全
+    // 其他失败同样提示原因，不展示技术文字，并恢复自动补全
+    await write(editor, 4, [], new OneShotGenerationError('upstream 429: raw body', {
+      kind: 'provider',
+      code: 'provider_quota_exhausted',
+      purpose: PromptKeys.WRITING,
+    }))
+    expect(notifications.message).toBe('模型额度不足，AI 生成未完成。请检查额度或更换模型。')
     await write(editor, 4, [], new Error('provider failed'))
+    expect(notifications.message).toBe('AI 生成失败，请稍后重试。')
     expect(mocks.disabledDuringStream).toBe(true)
     expect(aiSettings.isProgrammaticallyDisabled).toBe(false)
   })
 
-  it('写作途中再次触发写作时，先结束的一次不会提前解除后一次的自动补全暂停', async () => {
+  it('写作进行中从任何入口都不能再打开输入条，结束后恢复', async () => {
     const editor = await createEditor([root('before', '前文')])
-    const aiSettings = useAiSettingsStore()
-    const editorRef = shallowRef(editor)
-    const { handlers, initializeParser } = useStreamingHandlers(editorRef, {
-      wasmStreamingParser: null,
-      aiError: ref(null),
-    })
-    const { handleAiPromptSubmit } = useAiWritingController({
-      editor: editorRef,
-      uiStore: { aiPromptTriggerPos: 4, hideAiPrompt: vi.fn() },
-      handlers,
-      initializeParser,
-      message: key => key,
-    })
+    const notifications = useNotificationStore()
+    const uiStore = { showAiPrompt: vi.fn() }
+    const request = { position: { top: 0 }, targetBlockId: 'before', triggerPos: 4 }
+    let finish
+    mocks.customStream = () => new Promise(resolve => { finish = resolve })
 
-    const resolvers = []
-    mocks.customStream = () =>
-      new Promise((resolve, reject) => {
-        resolvers.push({ resolve, reject })
-      })
+    const writing = write(editor, 4, [])
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+    openAiWritingPrompt(uiStore, request)
+    expect(uiStore.showAiPrompt).not.toHaveBeenCalled()
+    expect(notifications.message).toBe('AI 正在写作，完成后才能再次发起。')
 
-    const firstRun = handleAiPromptSubmit({ prompt: '第一次写作' })
-    await vi.waitFor(() => expect(resolvers).toHaveLength(1))
-    expect(aiSettings.isProgrammaticallyDisabled).toBe(true)
-
-    const secondRun = handleAiPromptSubmit({ prompt: '第二次写作' })
-    await vi.waitFor(() => expect(resolvers).toHaveLength(2))
-    expect(aiSettings.isProgrammaticallyDisabled).toBe(true)
-
-    // 先结束第一次（模拟失败结束）：第二次仍在进行，自动补全必须保持暂停。
-    resolvers[0].reject(new Error('first failed'))
-    await firstRun
-    expect(aiSettings.isProgrammaticallyDisabled).toBe(true)
-
-    // 第二次也完成后，自动补全才恢复。
-    resolvers[1].resolve('第二次完成')
-    await secondRun
-    expect(aiSettings.isProgrammaticallyDisabled).toBe(false)
+    finish('写完了')
+    await writing
+    openAiWritingPrompt(uiStore, request)
+    expect(uiStore.showAiPrompt).toHaveBeenCalledWith(request)
+    expect(blockTexts(editor)).toEqual(['前文', '写完了'])
   })
 })

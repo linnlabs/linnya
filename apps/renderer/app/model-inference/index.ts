@@ -9,6 +9,7 @@ export {
   type OneShotRequestOptions,
   type OneShotStreamOptions,
 } from './definitions/oneShotGeneration';
+export { describeOneShotFailure } from './functions/describeOneShotFailure';
 export {
   streamAgentRun,
   type AgentRunCallbacks,

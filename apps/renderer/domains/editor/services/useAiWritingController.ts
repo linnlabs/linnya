@@ -7,9 +7,10 @@ import type { Ref } from 'vue'
 import type { Editor } from '@tiptap/vue-3'
 import { PositionUtils } from '../extensions/position/PositionUtils'
 import { PromptKeys } from '@app/schemas'
-import { isOneShotModelUnavailableError, streamOneShot } from '@app/model-inference'
+import { describeOneShotFailure, OneShotGenerationError, streamOneShot } from '@app/model-inference'
 import { useNotificationStore } from '@/app/notification'
 import { useAiSettingsStore } from '@/shared/stores/aiSettings'
+import { useAiWritingStore } from '../features/AiWriting/store/aiWritingStore'
 import type { StreamingHandlers } from './useStreamingHandlers'
 import type { StreamingStateSnapshot } from '../extensions/clipboard/markdown/StreamingMarkdownCommands'
 import type { StreamingWriteCheckpoint } from '../features/AiWriting/functions/streamingWriteCheckpoint'
@@ -128,9 +129,11 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
     // 隐藏AI提示框
     uiStore.hideAiPrompt()
 
-    // 写作期间暂停自动补全，防止增量写入触发补全干扰；通过引用计数释放函数确保
-    // 写作途中再次触发写作时，先结束的一次不会提前解除仍在进行中的暂停状态。
-    const releaseAutocompletePause = useAiSettingsStore().acquireProgrammaticAutocompleteDisable()
+    // 从提交起就占用写作状态，三个入口据此不再打开输入条；同时暂停自动补全，防止增量写入触发补全。
+    const aiWriting = useAiWritingStore()
+    const aiSettings = useAiSettingsStore()
+    aiWriting.setWriting(true)
+    aiSettings.setProgrammaticAutocompleteDisabled(true)
     let streamSteps: Promise<void> = Promise.resolve()
     let streamStarted = false
 
@@ -147,6 +150,7 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
       // 初始化 WASM StreamingParser
       const initialized = await initializeParser()
       if (!initialized) {
+        useNotificationStore().show(describeOneShotFailure(null), 'error')
         return
       }
 
@@ -241,14 +245,10 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
       await streamSteps
     } catch (error: unknown) {
       console.error(`[编辑器] AI 写作请求失败: ${getErrorMessage(error, message)}`, error)
-      if (isOneShotModelUnavailableError(error)) {
-        useNotificationStore().show(error.message, 'error')
-      }
+      const errorMessage = describeOneShotFailure(error)
+      useNotificationStore().show(errorMessage, 'error')
       if (streamStarted) {
-        const errorMessage = isOneShotModelUnavailableError(error)
-          ? error.message
-          : message('editor.aiWriting.error.streamRequestFailed')
-        const errorCode = isOneShotModelUnavailableError(error) ? error.code : 'api_error'
+        const errorCode = error instanceof OneShotGenerationError ? error.code : 'api_error'
         inOrder(async () => {
           await handlers.onError(errorMessage, errorCode)
           await handlers.onStreamEnd(false, errorMessage)
@@ -257,7 +257,8 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
         await streamSteps
       }
     } finally {
-      releaseAutocompletePause()
+      aiSettings.setProgrammaticAutocompleteDisabled(false)
+      aiWriting.setWriting(false)
     }
   }
 

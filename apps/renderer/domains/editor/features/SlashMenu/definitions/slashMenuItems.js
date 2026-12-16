@@ -14,6 +14,7 @@ import {
 import { PositionUtils } from '../../../extensions/position/PositionUtils'
 import { useUIStore } from '../../../../../shared/stores/ui'
 import { pickEmbedAndInsertImage } from '../../../blocks/ImageBlock/orchestration/embedAndInsertImage'
+import { openAiWritingPrompt } from '../../AiWriting/orchestration/openAiWritingPrompt'
 import { createChartSlashItems } from '../../../blocks/ChartBlock/menu/chartSlashItems'
 
 /**
@@ -147,7 +148,7 @@ export function createSlashMenuItems(editorMessage) {
         };
         
         // 显示 AI 写作输入框
-        uiStore.showAiPrompt({
+        openAiWritingPrompt(uiStore, {
           position,
           targetBlockId: rootBlockId,
           triggerPos: from,

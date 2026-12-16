@@ -18,6 +18,7 @@
   - 最终返回 `result.text`（已经过后端按用途整理）；
   - 收到 `failure`、未收到终态事件即断开，或终态后又出现事件都抛出 `OneShotGenerationError`；
   - 用户取消统一抛出 `AbortError`。
+- **失败说明**：给用户看的原因用 `describeOneShotFailure(error)` 取得，它按稳定的分类和错误码给出当前语言的原因与下一步（额度、限流、密钥、断网、模型不可用、内容过滤）。`error.message` 可能是技术文字，只用于日志。
 
 ## 独立 Agent 流（`streamAgentRun`）
 

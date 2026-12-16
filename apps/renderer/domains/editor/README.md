@@ -794,7 +794,8 @@ const { handlers, initializeParser } = useStreamingHandlers(editor, streamingSta
 ### `services/useAiWritingController.ts`
 - 封装 AI 提示提交逻辑
 - 简化为编辑器内“写作/续写”单一路径（不再提供 Agent 模式）
-- 处理流式写入与错误（仅影响编辑器内生成）
+- 处理流式写入与错误（仅影响编辑器内生成）；任何失败都通过全局通知写明原因与下一步，原因由 `@app/model-inference` 的 `describeOneShotFailure` 按稳定错误码给出
+- 同一时间全应用只进行一次写作：流式解析器全应用共用。`features/AiWriting/store` 记录进行状态，空格、快捷键、斜杠菜单都经 `openAiWritingPrompt` 打开输入条，写作中只提示
 - 分片、撤回与收尾按到达顺序逐个处理；模型重试撤回正文时，用 `features/AiWriting/functions/streamingWriteCheckpoint.ts` 把文档换回写作开始时（只替换比对出的变化段，不进撤销记录），再换新解析器接收重试后的分片
 
 **API:**

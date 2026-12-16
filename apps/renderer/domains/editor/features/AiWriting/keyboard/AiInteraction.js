@@ -4,6 +4,7 @@
  * 
  * 提供处理 AI 交互相关快捷键的函数。
  */
+import { openAiWritingPrompt } from '../orchestration/openAiWritingPrompt';
 
 /**
  * 处理空 BaseBlock 中的空格键，用于触发 AI Writing。
@@ -58,7 +59,7 @@ export function handleSpaceForAI({ view, event, $cursor, getPosUtils, getUIStore
         top: blockRect.bottom + 5,
     };
 
-    uiStore.showAiPrompt({
+    openAiWritingPrompt(uiStore, {
       position,
       targetBlockId: rootBlockId,
       triggerPos: triggerPos
@@ -124,7 +125,7 @@ export function handleCtrlJ({ view, event, $cursor, getPosUtils, getUIStore, deb
   };
 
   const uiStore = getUIStore();
-  uiStore.showAiPrompt({ 
+  openAiWritingPrompt(uiStore, { 
       position, 
       targetBlockId: rootBlockId,
       triggerPos: $cursor.pos 

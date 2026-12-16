@@ -75,6 +75,7 @@ describe('AI 写作快捷键大小写无关匹配', () => {
   });
 
   it('handleCtrlJ 在大写锁定（event.key === "J"）下仍触发 AI 提示框，且不误拦带 Shift/Alt 的组合键', () => {
+    setActivePinia(createPinia());
     createRootBlockDom('rb-j-1');
     const showAiPrompt = vi.fn();
     const posUtils = {
