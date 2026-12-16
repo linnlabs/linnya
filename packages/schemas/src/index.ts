@@ -14,6 +14,7 @@ export * from './text-metrics';
 export * from './model-inference';
 export * from './model-purpose-snapshot';
 export * from './document-ocr';
+export * from './one-shot-generation';
 export * from './transcription';
 export * from './provider-outbound-audit';
 export * from './provider-catalog';
