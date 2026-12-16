@@ -4,7 +4,7 @@ import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEd
 import { openExternalUrl } from '@/shared/utils/openExternalUrl'
 
 import { markdownImagePlaceholder } from './markdownPlaceholders'
-import './markdownHtmlDisplay.css'
+import '../styles/markdownHtmlDisplay.css'
 
 const tags = [
   'a', 'abbr', 'article', 'aside', 'b', 'blockquote', 'br', 'caption', 'center', 'cite', 'code',

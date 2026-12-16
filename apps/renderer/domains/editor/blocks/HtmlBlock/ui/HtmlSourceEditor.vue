@@ -14,6 +14,8 @@ import { BaseButton } from '@linnya/renderer-ui'
 import type { EditorMessageKey } from '../../../definitions/editorMessages'
 import { useEditorLocalization } from '../../../ui/useEditorLocalization'
 
+import '../styles/HtmlSourceEditor.css'
+
 defineProps<{
   code: Editor
   failure: EditorMessageKey | null
@@ -22,20 +24,3 @@ defineProps<{
 }>()
 const { editorMessage } = useEditorLocalization()
 </script>
-
-<style>
-[data-node-type="htmlBlock"]:has(> .html-source-editor) > .markdown-workspace-html { display: none; }
-/* 单语言的源码框没有语言菜单，悬停时也要保留 HTML 标签。 */
-.html-source-editor .code-block-outer:hover .language-display { opacity: 1; }
-.html-source-editor .text-file-editor-control { outline: none; }
-.html-source-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
-  color: var(--color-error-text);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-}
-</style>
