@@ -1,6 +1,7 @@
 import type { MessageCatalogContribution } from '@app/localization';
 
 export const EDITOR_MESSAGE_FALLBACKS = {
+  'editor.image.remote': '远程图片',
   'editor.figureCaption.edit': '编辑题注',
   'editor.figureCaption.description': '编辑图注说明',
   'editor.figureCaption.invalid': '请输入不超过 {limit} 字的单行文字。',
@@ -927,6 +928,7 @@ export const EDITOR_MESSAGE_CATALOG: MessageCatalogContribution = {
   catalogs: {
     'zh-CN': EDITOR_MESSAGE_FALLBACKS,
     'en-US': {
+      'editor.image.remote': 'Remote image',
       'editor.figureCaption.edit': 'Edit caption',
       'editor.figureCaption.description': 'Edit figure note',
       'editor.figureCaption.invalid': 'Enter one line of at most {limit} characters.',

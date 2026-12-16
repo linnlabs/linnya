@@ -1,5 +1,9 @@
 import DOMPurify from 'dompurify'
+import { createRemoteImagePlaceholder, remoteImageUrl } from '@/shared/utils/remoteImage'
+import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage'
 import { openExternalUrl } from '@/shared/utils/openExternalUrl'
+
+import './markdownHtmlDisplay.css'
 
 const tags = [
   'a', 'abbr', 'article', 'aside', 'b', 'blockquote', 'br', 'caption', 'center', 'cite', 'code',
@@ -42,7 +46,7 @@ export function sanitizeMarkdownHtml(source: string, mode: 'workspace' | 'file')
   purifier ??= createDisplayPurifier()
   const fragment = purifier.sanitize(source, {
     ALLOWED_TAGS: tags,
-    ALLOWED_ATTR: mode === 'file' ? [...attributes, 'src'] : attributes,
+    ALLOWED_ATTR: [...attributes, 'src'],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
     RETURN_DOM_FRAGMENT: true,
@@ -50,8 +54,17 @@ export function sanitizeMarkdownHtml(source: string, mode: 'workspace' | 'file')
   // DOMPurify 无法建立安全文档时返回 null，显示空片段，禁止回退到原始 HTML。
   if (!fragment) return document.createDocumentFragment()
   // 进入页面前替换，图片、srcset、视频、背景都没有发起请求的机会。
-  if (mode === 'workspace') {
-    for (const image of fragment.querySelectorAll('img')) image.replaceWith(image.alt)
+  for (const image of fragment.querySelectorAll('img')) {
+    const src = image.getAttribute('src')
+    const url = remoteImageUrl(src)
+    if (url) {
+      const label = image.alt.trim() || resolveCurrentEditorMessage('editor.image.remote')
+      // 有外层链接时沿用原链接，不嵌套两个可聚焦的链接。
+      image.replaceWith(image.closest('a[href]') ? label : createRemoteImagePlaceholder(document, url, label))
+    } else if (!src || (mode === 'workspace' && !/^data:image\//i.test(src))) {
+      // 工作区 HTML 不解析相对文件路径；内嵌图片不需要访问网络。
+      image.replaceWith(image.alt)
+    }
   }
   return fragment
 }

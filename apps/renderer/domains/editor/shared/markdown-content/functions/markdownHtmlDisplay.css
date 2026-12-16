@@ -1,0 +1,10 @@
+.remote-image-placeholder {
+  color: var(--color-text-link);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: var(--space-0-5);
+}
+
+.remote-image-placeholder:hover {
+  color: var(--color-text-link-hover);
+}

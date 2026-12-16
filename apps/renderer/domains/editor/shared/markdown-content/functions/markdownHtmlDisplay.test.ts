@@ -15,7 +15,7 @@ it('保留排版和折叠，隔离页面样式、表单与远程资源，链接�
     <video poster="https://example.org/poster"><source src="https://example.org/video"></video></div>`
   for (const mode of ['workspace', 'file'] as const) {
     const dom = renderMarkdownHtmlBlock(source, mode, document)
-    expect(dom.querySelector('style,form,input,button,iframe,video,source,[srcset],[id],[class],[data-id],[target]')).toBeNull()
+    expect(dom.querySelector('style,form,input,button,iframe,video,source,[srcset],[id],.toolbar,[data-id],[target]')).toBeNull()
     expect(dom.querySelector('details[open] td[colspan="2"][rowspan="3"][width="20"]')?.textContent).toBe('内容')
     expect(dom.querySelector('td')?.style.textAlign).toBe('center')
     expect(dom.innerHTML).not.toMatch(/fixed|background|javascript/)
@@ -24,9 +24,22 @@ it('保留排版和折叠，隔离页面样式、表单与远程资源，链接�
     dom.querySelector('b')?.dispatchEvent(click)
     expect(click.defaultPrevented).toBe(true)
     expect(openExternalUrl).toHaveBeenCalledWith('https://example.org/')
-    if (mode === 'workspace') {
-      expect(dom.querySelector('[src]')).toBeNull()
-      expect(dom.textContent).toContain('替代')
-    } else expect(dom.querySelector('img')?.src).toBe('https://example.org/image')
+    expect(dom.querySelector('[src]')).toBeNull()
+    const placeholder = dom.querySelector<HTMLElement>('[role=link]')
+    expect(placeholder?.textContent).toBe('替代')
+    placeholder?.click()
+    expect(openExternalUrl).toHaveBeenCalledWith('https://example.org/image')
+  }
+})
+
+it('协议相对图片进入浏览器，内嵌图片保留，徽章只有一层链接', () => {
+  const src = 'data:image/png;base64,iVBORw0KGgo='
+  for (const mode of ['workspace', 'file'] as const) {
+    const dom = renderMarkdownHtmlBlock(`<img src="${src}"><img src="//example.org/x" alt="示例">
+      <a href="https://example.org/docs"><img alt="文档" src="https://example.org/badge"></a>`, mode, document)
+    expect(Array.from(dom.querySelectorAll('img'), image => image.src)).toEqual([src])
+    dom.querySelector<HTMLElement>('[role=link]')?.click()
+    expect(openExternalUrl).toHaveBeenCalledWith('https://example.org/x')
+    expect(dom.querySelector('a')?.innerHTML).toBe('文档')
   }
 })
