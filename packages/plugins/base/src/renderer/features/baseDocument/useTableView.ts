@@ -320,9 +320,8 @@ export function useTableView() {
       refresh(change: BaseTableChange) {
         const samePositions = updates.invalidate(change);
         if (change.rows?.length && (query.sorts.length || (samePositions && !filtersRows))) {
-          // 排序窗口合并成一次通知；手动窗口可用行版本跳过已由本地回执更新的写入。
-          const rows = query.sorts.length ? change.rows.slice(0, 1) : change.rows;
-          for (const row of rows) for (const notify of listeners) notify(row);
+          // 同一事务改到的每条记录都要通知订阅者（详情按行订阅）；窗口重读由网格订阅者自行合并。
+          for (const row of change.rows) for (const notify of listeners) notify(row);
         } else windowRevision.value++;
       },
       actionTarget: {
