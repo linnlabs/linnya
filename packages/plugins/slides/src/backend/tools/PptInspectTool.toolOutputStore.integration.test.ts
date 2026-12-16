@@ -91,7 +91,7 @@ function makeLongDiagnosisCoordinator(findingCount: number): PresentationToolCoo
       slideId: 'slide-1',
       index: 0,
       layoutKey: 'consulting',
-      background: { color: '#FFFFFF' },
+      background: { paint: { type: 'solid', color: '#FFFFFF' } },
       elements: [],
     }],
     capabilities: {

@@ -319,6 +319,7 @@ export type {
   SlidesManualTranslationOnlyEdit,
   SlidesManualTranslationOnlyEditKind,
   SlidesManualVisualSize,
+  SlidesInsertedObject,
 } from './authoringEditing';
 export type {
   AbsolutePositionBox,

@@ -194,8 +194,8 @@ describe('slides-design runnable examples (closed loop)', () => {
     if (!Array.isArray(richText?.content)) {
       throw new Error('media-and-paint rich text was not compiled as runs');
     }
-    expect(richText.content[0]?.style).toMatchObject({ bold: true, color: '#141A20' });
-    expect(richText.content[2]?.style).toMatchObject({ bold: true, color: '#B4552F' });
+    expect(richText.content[0] && 'style' in richText.content[0] ? richText.content[0].style : undefined).toMatchObject({ bold: true, color: '#141A20' });
+    expect(richText.content[2] && 'style' in richText.content[2] ? richText.content[2].style : undefined).toMatchObject({ bold: true, color: '#B4552F' });
 
     const table = input.slides[5]?.elements.find((element) => element.type === 'table');
     expect(table?.rows?.[1]?.[0]).toMatchObject({ text: '交付', rowspan: 2 });
@@ -214,7 +214,7 @@ describe('slides-design runnable examples (closed loop)', () => {
     if (!richDeckText || richDeckText.type !== 'text' || !Array.isArray(richDeckText.content)) {
       throw new Error('media-and-paint rich-text runs were lost before DeckSpec');
     }
-    expect(richDeckText.content[0]?.style).toMatchObject({ bold: true, color: '#141A20' });
+    expect(richDeckText.content[0] && 'style' in richDeckText.content[0] ? richDeckText.content[0].style : undefined).toMatchObject({ bold: true, color: '#141A20' });
 
     const tableSlide = deckSpec.slides[5]?.spec;
     if (!tableSlide || tableSlide.type !== 'structured') {
@@ -598,7 +598,7 @@ async function executeAndCompileSource(
     inputs: { SLIDE_W: 10, SLIDE_H: 5.625, CHART_PRESETS: [] },
   });
   if (!result.success) {
-    throw new Error(`${sourceLabel} sandbox execution failed: ${result.error.message}`);
+    throw new Error(`${sourceLabel} sandbox execution failed: ${result.error?.message ?? 'unknown error'}`);
   }
 
   const payload = readPptComposeRawPayload(result.value);
@@ -650,7 +650,7 @@ function makeHarness({ deckSource }: { deckSource: string }): ExampleHarness {
     deckSpec,
     deckSource,
     sourceHash: 'source-hash-1',
-    pptxBuffer: Buffer.from('pptx'),
+    pptxArtifact: { state: 'ready', revisionId: 'version-1', buffer: Buffer.from('pptx') },
     title: 'Skill Example Smoke Deck',
     slideCount: 1,
     layout: '16x9',
@@ -664,6 +664,7 @@ function makeHarness({ deckSource }: { deckSource: string }): ExampleHarness {
 
   const buildFromSource = vi.fn(async (_input: { nodeId: string; source: string }) => ({
     versionId: 'version-2',
+    versionNumber: 2,
     deckSpec,
     pptxBuffer: Buffer.from('pptx'),
     diagnostics: [],
@@ -672,6 +673,7 @@ function makeHarness({ deckSource }: { deckSource: string }): ExampleHarness {
   const buildNewPresentation = vi.fn(async (_input: { source: string; projectId: string }) => ({
     nodeId: 'deck-new',
     versionId: 'version-new',
+    versionNumber: 1,
     deckSpec,
     pptxBuffer: Buffer.from('pptx'),
     diagnostics: [],

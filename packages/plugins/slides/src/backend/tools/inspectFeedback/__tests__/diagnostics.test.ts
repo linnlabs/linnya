@@ -8,8 +8,8 @@ import type {
 import type { AestheticLintReport } from '../../../engine/quality/AestheticLint.js';
 import {
   classifyDiagnosticPriority,
-  type QualityDiagnosticDraft,
 } from '../../../engine/quality/definitions';
+import type { LayoutLintIssue } from '../../../engine/quality/definitions/layoutLint';
 import { collectFindings, evaluateQualityAnalysis } from '../diagnostics.js';
 import { buildSceneGraph } from '../sceneGraph.js';
 import {
@@ -18,7 +18,7 @@ import {
 } from '../../../features/presentationInspection';
 import { buildSlidesCliInspectionReport } from '../../../features/presentationCli/functions/buildSlidesCliInspectionReport';
 
-function makeAnalysis(drafts: readonly QualityDiagnosticDraft[] = []): AestheticLintReport {
+function makeAnalysis(drafts: readonly LayoutLintIssue[] = []): AestheticLintReport {
   return {
     layout: { issueCount: drafts.length, issues: [...drafts] },
     aesthetic: [],
@@ -106,7 +106,7 @@ describe('collectFindings', () => {
     const first = sceneGraph[0].rootNode.children[0];
     const second = sceneGraph[0].rootNode.children[1];
     if (!first || !second) throw new Error('fixture nodes missing');
-    const draft: QualityDiagnosticDraft = {
+    const draft: LayoutLintIssue = {
       code: 'element_overlap',
       severity: 'warning',
       confidence: 'medium',
@@ -147,7 +147,7 @@ describe('collectFindings', () => {
   });
 
   it('节点级 finding 无法关联当前 snapshot 时直接拒绝', () => {
-    const draft: QualityDiagnosticDraft = {
+    const draft: LayoutLintIssue = {
       code: 'zero_sized_renderable',
       severity: 'warning',
       confidence: 'high',
@@ -323,14 +323,17 @@ function makeCrowdedChartRenderModel(): PresentationRenderModel {
     title: 'Chart diagnostics',
     version: 1,
     sourceKind: 'generated',
-    slideSize: { width: 10, height: 5.625 },
+    slideSize: { width: 10, height: 5.625, unit: 'in' },
     slides: [{
+      slideId: 'slide-1',
       index: 0,
+      layoutKey: 'blank',
+      background: { paint: { type: 'none' } },
       elements: [{
         id: 'chart-crowded',
         kind: 'chart',
         chartType: 'doughnut',
-        box: { x: 2, y: 2, w: 4, h: 0.7 },
+        box: { x: 2, y: 2, w: 4, h: 0.7, unit: 'in' },
         zIndex: 1,
         sourceSpan: { startLine: 90, endLine: 104 },
         categories: Array.from({ length: 12 }, (_, index) => `部件${index + 1}`),
@@ -347,6 +350,12 @@ function makeCrowdedChartRenderModel(): PresentationRenderModel {
         },
       }],
     }],
+    capabilities: {
+      hasSemanticRender: true,
+      hasReferencePreview: false,
+      hasHitTest: true,
+      hasSelection: true,
+    },
   };
 }
 
@@ -392,7 +401,7 @@ function makeOverflowRenderModel(advanceSource: TextLayoutResult['advanceSource'
         kind: 'text',
         box: { x: 1, y: 1, w: 1.2, h: 0.2, unit: 'in' },
         zIndex: 0,
-        paragraphs: [{ runs: [{ text: 'Deep Canopy', fontSize: 24, bold: true }] }],
+        paragraphs: [{ runs: [{ text: 'Deep Canopy', fontSize: 24, fontWeight: 'bold' }] }],
         padding: { left: 0, right: 0, top: 0, bottom: 0 },
         sourceSpan: { startLine: 10, endLine: 12 },
         layout: {

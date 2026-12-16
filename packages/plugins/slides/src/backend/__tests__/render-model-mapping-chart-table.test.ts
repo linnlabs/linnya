@@ -29,7 +29,6 @@ describe('图表映射完整性', () => {
       valueAxis: { min: 0, max: 100, majorUnit: 20 },
       secondaryValueAxis: { title: 'Ratio', min: 0, max: 1, majorUnit: 0.25, showGridlines: false, numberFormat: '0%' },
       dataLabelContent: 'value',
-      showDataLabels: true,
       data: {
         categories: ['Jan', 'Feb', 'Mar'],
         series: [{
@@ -44,7 +43,14 @@ describe('图表映射完整性', () => {
       },
     });
     const percentBar = baseChartElement({
-      stacking: 'percent', showDataLabels: true, dataLabelContent: 'value',
+      stacking: 'percent', dataLabelContent: 'value',
+      data: {
+        categories: ['Q1', 'Q2', 'Q3'],
+        series: [
+          { name: 'Revenue', labels: ['Q1', 'Q2', 'Q3'], values: [10, 20, 30], showDataLabels: true },
+          { name: 'Profit', labels: ['Q1', 'Q2', 'Q3'], values: [5, 10, 15], showDataLabels: true },
+        ],
+      },
       valueAxis: { majorUnit: 0.25, numberFormat: '0%' },
     });
     const slide = renderSlide([combo, percentBar]);
@@ -393,14 +399,16 @@ describe('表格映射完整性', () => {
     // 表头单元格
     const headerCell = node.cells.find((c) => c.row === 0 && c.col === 0);
     expect(headerCell).toBeDefined();
-    expect(headerCell!.paragraphs[0]!.runs[0]!.text).toBe('Name');
-    expect(headerCell!.paragraphs[0]!.runs[0]!.fontWeight).toBe('bold');
+    const headerRun = headerCell!.paragraphs[0]!.runs[0]!;
+    expect(headerRun && 'text' in headerRun ? headerRun.text : undefined).toBe('Name');
+    expect(headerRun && 'text' in headerRun ? headerRun.fontWeight : undefined).toBe('bold');
     expect(headerCell!.fill).toBe('#F2F2F2');
 
     // 数据单元格
     const dataCell = node.cells.find((c) => c.row === 1 && c.col === 0);
     expect(dataCell).toBeDefined();
-    expect(dataCell!.paragraphs[0]!.runs[0]!.text).toBe('Alpha');
+    const dataRun = dataCell!.paragraphs[0]!.runs[0]!;
+    expect(dataRun && 'text' in dataRun ? dataRun.text : undefined).toBe('Alpha');
   });
 
   it('无 headers 时 headerRows 为 undefined', () => {
@@ -425,8 +433,9 @@ describe('表格映射完整性', () => {
     }], 'table');
 
     const cell = node.cells[0]!;
-    expect(cell.paragraphs[0]!.runs[0]!.fontWeight).toBe('bold');
-    expect(cell.paragraphs[0]!.runs[0]!.color).toBe('#FF0000');
+    const styledRun = cell.paragraphs[0]!.runs[0]!;
+    expect(styledRun && 'text' in styledRun ? styledRun.fontWeight : undefined).toBe('bold');
+    expect(styledRun && 'text' in styledRun ? styledRun.color : undefined).toBe('#FF0000');
     expect(cell.fill).toBe('#EEEEFF');
   });
 

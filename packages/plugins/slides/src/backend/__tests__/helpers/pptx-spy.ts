@@ -48,8 +48,10 @@ export function createSpiedPptx(): SpiedPptxResult {
   const slideCaptures: CapturedElement[][] = [];
 
   const origAddSlide = pptx.addSlide.bind(pptx);
-  pptx.addSlide = (...args: Parameters<typeof pptx.addSlide>) => {
-    const slide = origAddSlide(...args);
+  function addSpiedSlide(props?: PptxGenJS.AddSlideProps): PptxGenJS.Slide;
+  function addSpiedSlide(masterName?: string): PptxGenJS.Slide;
+  function addSpiedSlide(input?: PptxGenJS.AddSlideProps | string): PptxGenJS.Slide {
+    const slide = typeof input === 'string' ? origAddSlide(input) : origAddSlide(input);
     const captures: CapturedElement[] = [];
     slideCaptures.push(captures);
 
@@ -60,7 +62,8 @@ export function createSpiedPptx(): SpiedPptxResult {
     wrapSlideMethod(slide, 'addShape', captures);
 
     return slide;
-  };
+  }
+  pptx.addSlide = addSpiedSlide;
 
   return { pptx, slideCaptures };
 }

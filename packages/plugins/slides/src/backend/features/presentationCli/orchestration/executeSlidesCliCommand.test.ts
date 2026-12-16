@@ -124,7 +124,7 @@ function createPort(
         title: 'Deck',
         versionId: 'version-uuid-7',
         versionNumber: 7,
-        sourceKind: 'generated',
+        sourceKind: 'generated' as const,
       },
       requestedSlideNumbers: [1],
       slides: [{ slideNumber: 1, relativePath: 'slide-001.jpg' }],
@@ -240,10 +240,12 @@ describe('executeSlidesCliCommand', () => {
 
   it('未知 inspection 故障使用 internal error，不伪装成 presentation unavailable', async () => {
     const reportUnexpected = vi.fn();
-    const port = createPort();
-    port.inspectPresentation = vi.fn(async () => {
-      throw new Error('SQLITE_ERROR at /private/workspace.sqlite');
-    });
+    const port: SlidesCliExecutionPort = {
+      ...createPort(),
+      inspectPresentation: vi.fn(async () => {
+        throw new Error('SQLITE_ERROR at /private/workspace.sqlite');
+      }),
+    };
     const result = await executeSlidesCliCommand({
       kind: 'inspect',
       presentationId: 'missing',
@@ -259,14 +261,16 @@ describe('executeSlidesCliCommand', () => {
   });
 
   it('unresolved draft 保留专用 code、build failure 与文件工具恢复动作', async () => {
-    const port = createPort();
-    port.inspectPresentation = vi.fn(async () => {
-      throw new SlidesCliError(
+    const port: SlidesCliExecutionPort = {
+      ...createPort(),
+      inspectPresentation: vi.fn(async () => {
+        throw new SlidesCliError(
         'slides.cli.unresolved_draft',
         SlidesCliExitCode.PRESENTATION_UNAVAILABLE,
-        'inspect refused the old compiled checkpoint because this deck has an unresolved deck.js draft; build_failure_code=slides.asset.store_unavailable. Use read_file to inspect the pending source, then edit_file or write_file according to that failure.',
-      );
-    });
+          'inspect refused the old compiled checkpoint because this deck has an unresolved deck.js draft; build_failure_code=slides.asset.store_unavailable. Use read_file to inspect the pending source, then edit_file or write_file according to that failure.',
+        );
+      }),
+    };
 
     const result = await executeSlidesCliCommand({
       kind: 'inspect',
@@ -282,14 +286,16 @@ describe('executeSlidesCliCommand', () => {
   });
 
   it('截图渲染失败返回 render exit code', async () => {
-    const port = createPort();
-    port.renderScreenshots = vi.fn(async () => {
-      throw new SlidesScreenshotError(
-        'slides.screenshot.render_failed',
-        'Slide render failed',
-        1,
-      );
-    });
+    const port: SlidesCliExecutionPort = {
+      ...createPort(),
+      renderScreenshots: vi.fn(async () => {
+        throw new SlidesScreenshotError(
+          'slides.screenshot.render_failed',
+          'Slide render failed',
+          1,
+        );
+      }),
+    };
 
     const result = await executeSlidesCliCommand({
       kind: 'render',
@@ -310,13 +316,15 @@ describe('executeSlidesCliCommand', () => {
   });
 
   it('输出冲突返回 output exit code', async () => {
-    const port = createPort();
-    port.renderScreenshots = vi.fn(async () => {
-      throw new SlidesScreenshotError(
-        'slides.screenshot.output_conflict',
-        'Screenshot output already exists',
-      );
-    });
+    const port: SlidesCliExecutionPort = {
+      ...createPort(),
+      renderScreenshots: vi.fn(async () => {
+        throw new SlidesScreenshotError(
+          'slides.screenshot.output_conflict',
+          'Screenshot output already exists',
+        );
+      }),
+    };
 
     const result = await executeSlidesCliCommand({
       kind: 'render',

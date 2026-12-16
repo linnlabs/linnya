@@ -67,8 +67,8 @@ function usableContentHeight(node: TextRenderNode): number {
 function linePlainText(layout: TextLayoutResult): string {
   return layout.lines
     .flatMap((line) => line.slices)
-    .filter((slice) => slice.isBulletMarker !== true)
-    .map((slice) => slice.text)
+    .filter((slice) => slice.kind !== 'inlineBox' && slice.isBulletMarker !== true)
+    .map((slice) => (slice.kind === 'inlineBox' ? '' : slice.text))
     .join('');
 }
 
@@ -85,7 +85,8 @@ describe('render geometry exhaustive', () => {
       const layout = requireTextLayout(node);
 
       expect(layout.lines.length).toBeGreaterThan(1);
-      expect(linePlainText(layout)).toBe(node.paragraphs[0]!.runs[0]!.text);
+      const firstRun = node.paragraphs[0]!.runs[0]!;
+      expect(linePlainText(layout)).toBe('text' in firstRun ? firstRun.text : '');
       // resize-shape 策略下 box 已扩展，字号保持不变。
       expect(layout.appliedFontScale).toBe(1);
       expect(layout.requiredHeightInches).toBeLessThanOrEqual(node.box.h + FLOAT_EPSILON);
@@ -107,7 +108,7 @@ describe('render geometry exhaustive', () => {
       const layout = requireTextLayout(node);
 
       expect(layout.lines.length).toBeGreaterThan(3);
-      expect(layout.lines.some((line) => line.slices.some((slice) => slice.isBulletMarker === true))).toBe(true);
+      expect(layout.lines.some((line) => line.slices.some((slice) => slice.kind !== 'inlineBox' && slice.isBulletMarker === true))).toBe(true);
       // resize-shape 策略下字号保持不变，box 已按内容高度扩展。
       expect(layout.appliedFontScale).toBe(1);
       expect(layout.requiredHeightInches).toBeLessThanOrEqual(node.box.h + FLOAT_EPSILON);

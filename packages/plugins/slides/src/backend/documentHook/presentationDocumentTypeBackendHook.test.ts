@@ -12,11 +12,11 @@ function makeRuntime(): SlidesDocumentHookRuntime {
       nodeId: 'slides-empty',
       versionId: 'version-empty',
     })),
-    writeSource: vi.fn(async () => ({
+    writeSource: vi.fn<SlidesDocumentHookRuntime['writeSource']>(async () => ({
       presentationId: 'slides-from-source',
       versionId: 'version-from-source',
       versionNumber: 2,
-      buildStatus: 'ready',
+      buildStatus: 'ready' as const,
       diagnostics: [
         {
           phase: 'structure',
@@ -29,8 +29,8 @@ function makeRuntime(): SlidesDocumentHookRuntime {
         },
       ],
     })),
-    readSource: vi.fn(async () => ({
-      type: 'text',
+    readSource: vi.fn<SlidesDocumentHookRuntime['readSource']>(async () => ({
+      type: 'text' as const,
       file: {
         presentationId: 'slides-from-source',
         title: 'Source Deck',
@@ -269,7 +269,10 @@ describe('createPresentationDocumentTypeBackendHook.readProjectCharCount', () =>
           db: {
             prepare: sql => ({
               get: (...params: readonly unknown[]) => db.prepare(sql).get(...params),
+              all: () => [],
+              run: () => undefined,
             }),
+            transaction: fn => ({ immediate: fn }),
           },
           projectId: 'project-1',
         })

@@ -86,7 +86,7 @@ describe('CodegenDeckBuilder structured failure facts', () => {
   });
 
   it('PPTX 物化与 revision commit 失败不会伪装成 source 错误', async () => {
-    const failureLogger = { error: vi.fn() };
+    const failureLogger = { error: vi.fn<(message: string, details?: Readonly<Record<string, unknown>>) => void>() };
     const materializationBuilder = createBuilder({
       assembleError: new Error('private path'),
       failureLogger,
@@ -189,7 +189,7 @@ function createBuilder(
     readonly sandboxResult?: SandboxExecutionResult;
     readonly assembleError?: Error;
     readonly commitError?: Error;
-    readonly failureLogger?: { error: ReturnType<typeof vi.fn> };
+    readonly failureLogger?: { error: (message: string, details?: Readonly<Record<string, unknown>>) => void };
   } = {}
 ): CodegenDeckBuilder {
   const presentationRepo: Pick<
@@ -208,7 +208,7 @@ function createBuilder(
       deckSource: SOURCE,
       sourceHash: 'source-hash-1',
       deckSpec: { title: 'Deck', slides: [] },
-      pptxBuffer: Buffer.from('pptx-1'),
+      pptxArtifact: { state: 'ready' as const, revisionId: 'revision-1', buffer: Buffer.from('pptx-1') },
       title: 'Deck',
       slideCount: 0,
       createdAt: 1,

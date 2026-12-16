@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Database from 'better-sqlite3';
 import { SLIDES_PLUGIN_META } from '@plugin/slides/shared';
 import {
   requirePresentationCoordinator,
@@ -33,8 +34,19 @@ vi.mock('../coordinator', () => ({
   getSharedPptCoordinator: coordinatorFactoryMock.getSharedPptCoordinator,
 }));
 
+const databases: Database.Database[] = [];
+afterEach(() => {
+  for (const db of databases.splice(0)) db.close();
+});
+
+function createDatabase(): Database.Database {
+  const db = new Database(':memory:');
+  databases.push(db);
+  return db;
+}
+
 function createContext() {
-  const db = { prepare: vi.fn() };
+  const db = createDatabase();
   return {
     db,
     context: {
@@ -128,8 +140,8 @@ describe('decorateSlidesToolContext', () => {
   });
 
   it('派生复制后的 binding 会重新绑定到派生 context', async () => {
-    const sourceDb = { id: 'source-db' };
-    const targetDb = { id: 'target-db' };
+    const sourceDb = createDatabase();
+    const targetDb = createDatabase();
     const sourceContext = {
       databaseService: { getDb: () => sourceDb },
     };

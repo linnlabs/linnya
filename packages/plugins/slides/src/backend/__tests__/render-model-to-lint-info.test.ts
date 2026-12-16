@@ -9,14 +9,27 @@ import { renderModelToLintInfo } from '../engine/quality/renderModelToLintInfo.j
 
 function makeModel(elements: PresentationRenderModel['slides'][number]['elements']): PresentationRenderModel {
   return {
-    slideSize: { width: 10, height: 5.625 },
+    presentationId: 'deck-1',
+    title: 'Deck',
+    version: 1,
+    sourceKind: 'generated',
+    slideSize: { width: 10, height: 5.625, unit: 'in' },
     slides: [
       {
+        slideId: 'slide-1',
         index: 0,
+        layoutKey: 'blank',
+        background: { paint: { type: 'none' } },
         elements,
       },
     ],
-  } as PresentationRenderModel;
+    capabilities: {
+      hasSemanticRender: true,
+      hasReferencePreview: false,
+      hasHitTest: true,
+      hasSelection: true,
+    },
+  };
 }
 
 describe('renderModelToLintInfo - color & fit channels', () => {
@@ -25,7 +38,7 @@ describe('renderModelToLintInfo - color & fit channels', () => {
       {
         id: 'i1',
         kind: 'image',
-        box: { x: 0, y: 0, w: 10, h: 5.625 },
+        box: { x: 0, y: 0, w: 10, h: 5.625, unit: 'in' },
         assetRef: { type: 'external', url: 'https://example.com/x.png' },
         zIndex: 3,
         opacity: 0.45,
@@ -48,13 +61,13 @@ describe('renderModelToLintInfo - color & fit channels', () => {
       {
         id: 'component-1',
         kind: 'group',
-        box: { x: 1, y: 1, w: 4, h: 2 },
+        box: { x: 1, y: 1, w: 4, h: 2, unit: 'in' },
         children: [
           {
             id: 'component-bg',
             kind: 'shape',
             geometry: { type: 'preset', name: 'rect' },
-            box: { x: 1, y: 1, w: 4, h: 2 },
+            box: { x: 1, y: 1, w: 4, h: 2, unit: 'in' },
           },
           {
             id: 'component-label',
@@ -271,8 +284,9 @@ describe('renderModelToLintInfo - color & fit channels', () => {
     const info = renderModelToLintInfo(makeModel([{
       id: 'chart-1',
       kind: 'chart',
+      zIndex: 0,
       chartType: 'doughnut',
-      box: { x: 1, y: 1, w: 4, h: 3 },
+      box: { x: 1, y: 1, w: 4, h: 3, unit: 'in' },
       categories: ['执行器', '减速器', '传感器'],
       series: [{ name: 'BOM', values: [40, 35, 25] }],
       palette: ['#1F4F8A'],
@@ -316,7 +330,8 @@ describe('renderModelToLintInfo - color & fit channels', () => {
     const info = renderModelToLintInfo(makeModel([{
       id: 'table-1',
       kind: 'table',
-      box: { x: 1, y: 2, w: 4, h: 1 },
+      zIndex: 0,
+      box: { x: 1, y: 2, w: 4, h: 1, unit: 'in' },
       columns: [1.5, 2.5],
       rows: [1],
       cells: [{

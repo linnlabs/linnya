@@ -12,12 +12,17 @@ describe('intrinsic text materialization', () => {
   afterEach(() => defaultTextMeasureService.resetAdapters());
 
   it('大字、字距和右锚点使用最终字形宽度落库，且不改固定宽度正文', async () => {
+    const advancesFor = (request: Parameters<NonNullable<Parameters<typeof defaultTextMeasureService.configureAdapters>[0]['clusterAdvanceProvider']>['measureClusterAdvancesWithSource']>[0]) =>
+      request.clusters.map(() =>
+        request.style.fontSizePt / 72 * (request.style.bold ? 0.9 : 0.7)
+        + (request.style.letterSpacingPt ?? 0) / 72);
     defaultTextMeasureService.configureAdapters({ clusterAdvanceProvider: {
       kind: 'harfbuzz',
+      measureClusterAdvances(request) {
+        return advancesFor(request);
+      },
       measureClusterAdvancesWithSource(request) {
-        return { source: 'harfbuzz', advances: request.clusters.map(() =>
-          request.style.fontSizePt / 72 * (request.style.bold ? 0.9 : 0.7)
-          + (request.style.letterSpacingPt ?? 0) / 72) };
+        return { source: 'harfbuzz', advances: advancesFor(request) };
       },
     } });
     const compiled = compileFlexInput({ title: 'Intrinsic', layout: { width: 10, height: 6, unit: 'in' }, slides: [{

@@ -42,7 +42,7 @@ describe('Slides history retention transactions', () => {
     runtime = new PresentationHistoryRuntime({ history, documents, scope,
       compile,
       render: async (documentId, version) => ({ presentationId: documentId, title: 'History', version: version.order,
-        sourceKind: 'generated', slideSize: { width: 13.333333, height: 7.5 }, slides: [],
+        sourceKind: 'generated', slideSize: { width: 13.333333, height: 7.5, unit: 'in' }, slides: [],
         capabilities: { hasSemanticRender: true, hasReferencePreview: false, hasHitTest: true, hasSelection: true } }),
       assemble: async () => Buffer.from('pptx'), release, reportFailure: () => undefined,
     });

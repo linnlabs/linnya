@@ -34,6 +34,11 @@ function baseContract(overrides: Partial<TextLayoutContract> = {}): TextLayoutCo
   };
 }
 
+function sliceText(slice: ReturnType<typeof layoutTextNode>['lines'][number]['slices'][number]): string {
+  if (!('text' in slice)) throw new Error('expected text slice');
+  return slice.text;
+}
+
 function layoutInput(overrides: Partial<TextLayoutInput> = {}): TextLayoutInput {
   return {
     defaultFontFamily: 'Arial',
@@ -107,7 +112,7 @@ describe('layoutTextNode', () => {
       axisAdvanceProvider,
     );
 
-    expect(result.lines.map((line) => line.slices.map((slice) => slice.text).join('')))
+    expect(result.lines.map((line) => line.slices.map(sliceText).join('')))
       .toEqual(['8', '0']);
     for (const line of result.lines) {
       const slice = line.slices[0];
@@ -282,7 +287,7 @@ describe('layoutTextNode', () => {
       hiddenLineCount: 2,
     });
     expect(result.lines).toHaveLength(1);
-    expect(result.lines[0]?.slices.map((slice) => slice.text).join('')).toMatch(/…$/u);
+    expect(result.lines[0]?.slices.map(sliceText).join('')).toMatch(/…$/u);
   });
 
   it('resolves horizontal no-wrap ellipsis before the renderer', () => {
@@ -298,7 +303,7 @@ describe('layoutTextNode', () => {
     );
 
     expect(result.overflow.horizontal).toBe(true);
-    expect(result.lines[0]?.slices.map((slice) => slice.text).join('')).toMatch(/…$/u);
+    expect(result.lines[0]?.slices.map(sliceText).join('')).toMatch(/…$/u);
     expect(result.lines[0]?.slices.reduce(
       (right, slice) => Math.max(right, slice.x + slice.width),
       0,

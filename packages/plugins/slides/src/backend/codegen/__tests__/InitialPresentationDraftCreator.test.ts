@@ -22,7 +22,7 @@ function makeDocument(): PresentationDocumentRecord {
     deckSource: 'const slide = createSlide();',
     sourceHash: 'shell-hash',
     deckSpec: DECK_SPEC,
-    pptxBuffer: Buffer.from('pptx'),
+    pptxArtifact: { state: 'ready' as const, revisionId: 'version-1', buffer: Buffer.from('pptx') },
     title: 'broken.slides',
     slideCount: 1,
     layout: '16x9',
@@ -38,7 +38,7 @@ function makeHarness(options: { readonly draftFails?: boolean } = {}) {
     versionId: document.currentRevisionId,
     versionNumber: document.currentRevision,
     deckSpec: DECK_SPEC,
-    pptxBuffer: document.pptxBuffer,
+    pptxBuffer: Buffer.from('pptx'),
     diagnostics: [],
     parseWarnings: [],
   }));

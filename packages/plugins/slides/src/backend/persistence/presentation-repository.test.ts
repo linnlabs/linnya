@@ -291,10 +291,9 @@ describe('PresentationRepository current materialization and source revisions', 
       origin: 'codegen',
     });
 
-    const revisionColumns = db.prepare('PRAGMA table_info(presentation_revisions)').all()
-      .map((column) => Reflect.get(column, 'name'));
-    expect(revisionColumns).not.toContain('deck_spec_json');
-    expect(revisionColumns).not.toContain('pptx_buffer');
+    const revisionColumns = db.prepare('PRAGMA table_info(presentation_revisions)').all();
+    expect(revisionColumns).not.toContainEqual(expect.objectContaining({ name: 'deck_spec_json' }));
+    expect(revisionColumns).not.toContainEqual(expect.objectContaining({ name: 'pptx_buffer' }));
   });
 
   it('延迟 artifact 的新 revision 不暴露旧 PPTX，并以 current revision CAS 附着', async () => {

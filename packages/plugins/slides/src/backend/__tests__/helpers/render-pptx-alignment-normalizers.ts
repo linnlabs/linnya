@@ -139,19 +139,20 @@ function resolveVisibleImageFrame(
 function normalizeTextNode(node: TextRenderNode): NormalizedTextProps {
   const firstRun = node.paragraphs?.[0]?.runs?.[0];
   if (!firstRun) return {};
+  const textRun = 'text' in firstRun ? firstRun : undefined;
   const firstParagraph = node.paragraphs?.[0];
 
   return {
-    fontSize: firstRun.fontSize,
-    fontFamily: normalizeFontFamily(firstRun.fontFamily),
-    bold: firstRun.fontWeight === 'bold' ? true : undefined,
-    italic: firstRun.fontStyle === 'italic' ? true : undefined,
-    underline: firstRun.underline,
-    color: normalizeColor(firstRun.color),
+    fontSize: textRun?.fontSize,
+    fontFamily: normalizeFontFamily(textRun?.fontFamily),
+    bold: textRun?.fontWeight === 'bold' ? true : undefined,
+    italic: textRun?.fontStyle === 'italic' ? true : undefined,
+    underline: textRun?.underline,
+    color: normalizeColor(textRun?.color),
     // PPTX spy 只能看到声明值，无法看到 PowerPoint autofit 后的有效字号；
     // 因此这里也比较段落声明，不能用已经 shrink 的最终 line.height 制造假差异。
-    lineSpacingPt: resolveDeclaredLineSpacingPt(firstParagraph?.lineSpacing, firstRun.fontSize),
-    charSpacingPt: firstRun.letterSpacing,
+    lineSpacingPt: resolveDeclaredLineSpacingPt(firstParagraph?.lineSpacing, textRun?.fontSize),
+    charSpacingPt: textRun?.letterSpacing,
     align: node.paragraphs?.[0]?.align,
     valign: node.verticalAlign,
   };
@@ -159,8 +160,9 @@ function normalizeTextNode(node: TextRenderNode): NormalizedTextProps {
 
 function resolveDeclaredLineSpacingPt(
   lineSpacing: TextRenderNode['paragraphs'][number]['lineSpacing'],
-  fontSizePt: number,
-): number {
+  fontSizePt: number | undefined,
+): number | undefined {
+  if (fontSizePt === undefined) return undefined;
   if (lineSpacing?.kind === 'exactPt') return lineSpacing.value;
   return fontSizePt * (lineSpacing?.value ?? DEFAULT_TEXT_LINE_SPACING_MULTIPLE);
 }
@@ -206,7 +208,7 @@ function normalizeShapeNode(node: ShapeRenderNode): NormalizedShapeProps {
 function normalizeTableNode(node: TableRenderNode): NormalizedTableProps {
   const firstCellRun = node.cells?.[0]?.paragraphs?.[0]?.runs?.[0];
   return {
-    fontSize: firstCellRun?.fontSize,
+    fontSize: firstCellRun && 'text' in firstCellRun ? firstCellRun.fontSize : undefined,
     colW: node.columns,
     rowH: node.rows,
   };

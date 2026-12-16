@@ -79,7 +79,7 @@ describe('Slides backend contribution contract', () => {
     expect(manifestToolNames).toEqual(registeredToolNames);
     expect(decoratorToolNames).toEqual(registeredToolNames);
     for (const decorator of slidesBackendPlugin.toolContextDecorators ?? []) {
-      expect(decorator.copyBinding).toBeUndefined();
+      expect('copyBinding' in decorator ? decorator.copyBinding : undefined).toBeUndefined();
     }
 
     const registeredToolNameSet = new Set(registeredToolNames);
@@ -94,7 +94,7 @@ describe('Slides backend contribution contract', () => {
     const registeredToolNames = new Set(instantiateToolNames(slidesBackendPlugin.toolClasses));
     const manifestToolNames = new Set(slidesToolManifest.allNames);
 
-    expect(slidesToolManifest.legacyEditNames).toBeUndefined();
+    expect('legacyEditNames' in slidesToolManifest ? slidesToolManifest.legacyEditNames : undefined).toBeUndefined();
     for (const toolName of RETIRED_EDIT_TOOL_NAMES) {
       expect(registeredToolNames.has(toolName)).toBe(false);
       expect(manifestToolNames.has(toolName)).toBe(false);

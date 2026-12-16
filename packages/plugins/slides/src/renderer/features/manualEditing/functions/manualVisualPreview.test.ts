@@ -86,7 +86,7 @@ describe('manual visual preview', () => {
       kind: 'image',
       box: { x: 1, y: 1, w: 2, h: 1, unit: 'in' },
       zIndex: 1,
-      asset: { type: 'url', value: 'asset://hero' },
+      assetRef: { type: 'external', url: 'asset://hero' },
     };
     const sizePreview = createManualVisualPreview(image, {
       op: 'set_visual_size',

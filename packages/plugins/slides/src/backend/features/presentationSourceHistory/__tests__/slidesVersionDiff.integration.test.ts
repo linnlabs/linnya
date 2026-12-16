@@ -1,7 +1,6 @@
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DeckSpec } from '@plugin/slides/shared';
-import { DocumentVersionDiffError } from 'src/domains/document-history';
 import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
 import { WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/node-text-snapshot.schema';
 import {
@@ -69,11 +68,18 @@ describe('slidesDocumentVersionDiffCapability (real SQLite + RevisionScope)', ()
       scope,
       compile: async () => deck,
       render: async () => ({
-        version: 1,
+        presentationId: 'deck',
         title: 'Aurora',
-        slideSize: { widthPx: 1280, heightPx: 720 },
+        version: 1,
+        sourceKind: 'generated',
+        slideSize: { width: 10, height: 5.625, unit: 'in' },
         slides: [],
-        fonts: [],
+        capabilities: {
+          hasSemanticRender: true,
+          hasReferencePreview: false,
+          hasHitTest: true,
+          hasSelection: true,
+        },
       }),
       assemble: async () => Buffer.from('pptx'),
       release: () => undefined,
@@ -181,12 +187,12 @@ describe('slidesDocumentVersionDiffCapability (real SQLite + RevisionScope)', ()
       documentId: 'deck',
       from: { kind: 'order', order: 99 },
       to: { kind: 'current' },
-    })).rejects.toMatchObject<Partial<DocumentVersionDiffError>>({ code: 'version_not_found' });
+    })).rejects.toMatchObject({ code: 'version_not_found' });
 
     await expect(runtime.resolveAndReadDiffPair({
       documentId: 'deck',
       from: { kind: 'order', order: 3 },
       to: { kind: 'order', order: 2 },
-    })).rejects.toMatchObject<Partial<DocumentVersionDiffError>>({ code: 'invalid_version_range' });
+    })).rejects.toMatchObject({ code: 'invalid_version_range' });
   });
 });

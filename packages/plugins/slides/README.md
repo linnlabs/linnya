@@ -256,7 +256,7 @@ host 不复制 presentation 字段。
 
 ## 测试入口
 
-- 插件类型检查：`pnpm --dir packages/plugins/slides run typecheck`
+- 插件类型检查：`pnpm --dir packages/plugins/slides run typecheck`（生产源码用 `tsconfig.json`，包内测试用 `tsconfig.tests.json` 单独纳入同一命令）
 - Slides 插件测试：`pnpm run test:plugin:slides`
 - 本地验收 harness：`pnpm --dir packages/plugins/slides run harness`
 - 构建：`pnpm --dir packages/plugins/slides run build`

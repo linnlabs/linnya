@@ -62,7 +62,7 @@ describe('PptPresentationQueryService derived read sources', () => {
           layoutName: 'Imported layout',
           elements: [{
             name: 'Imported title',
-            type: 'text',
+            type: 'text' as const,
             text: 'Read from OOXML',
             position: { x: 1, y: 1, w: 8, h: 1 },
           }],

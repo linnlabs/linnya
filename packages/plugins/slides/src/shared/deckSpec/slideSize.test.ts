@@ -43,6 +43,7 @@ describe('slide size shared contract', () => {
     });
 
     expect(normalized).toEqual({ width: 10, height: 5.625, unit: 'in' });
+    if (typeof normalized === 'string') throw new Error('expected custom layout');
     expect(resolveSlideSizeInches(normalized)).toEqual({ width: 10, height: 5.625 });
     expect(toSlideSizeEmu(resolveSlideSizeInches(normalized))).toEqual({
       cx: 9_144_000,

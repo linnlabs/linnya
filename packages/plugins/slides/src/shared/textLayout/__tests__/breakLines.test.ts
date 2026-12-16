@@ -22,8 +22,13 @@ function paragraph(text: string): RenderParagraph {
   };
 }
 
+function sliceText(slice: ReturnType<typeof breakParagraphIntoLines>[number]['slices'][number]): string {
+  if (!('text' in slice)) throw new Error('expected text slice');
+  return slice.text;
+}
+
 function lineTexts(lines: ReturnType<typeof breakParagraphIntoLines>): string[] {
-  return lines.map((line) => line.slices.map((slice) => slice.text).join(''));
+  return lines.map((line) => line.slices.map(sliceText).join(''));
 }
 
 describe('breakParagraphIntoLines', () => {
@@ -103,7 +108,7 @@ describe('breakParagraphIntoLines', () => {
       resolveStyle,
     );
 
-    expect(lines[0]?.slices.map((slice) => slice.text).join('')).toBe('aa ');
+    expect(lines[0]?.slices.map(sliceText).join('')).toBe('aa ');
     expect(lines[0]?.width).toBe(0.2);
   });
 

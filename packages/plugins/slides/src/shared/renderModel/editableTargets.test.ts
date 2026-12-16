@@ -53,7 +53,7 @@ function renderModel(elements: RenderNode[]): PresentationRenderModel {
         index: 0,
         layoutKey: 'default',
         background: {
-          color: '#FFFFFF',
+          paint: { type: 'solid', color: '#FFFFFF' },
         },
         elements,
       },

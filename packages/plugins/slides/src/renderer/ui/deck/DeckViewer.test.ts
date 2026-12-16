@@ -202,10 +202,11 @@ describe('DeckViewer document transition', () => {
     expect(enabled.value).toBe(true);
 
     installTestPresentation({ buildState: {
-      ...slidesStore.documentBuildState,
       state: 'ready',
+      presentationId: 'deck-1',
       versionId: 'revision-3',
       versionNumber: 3,
+      sourceHash: 'a'.repeat(64),
     } });
     await nextTick();
     expect(enabled.value).toBe(false);

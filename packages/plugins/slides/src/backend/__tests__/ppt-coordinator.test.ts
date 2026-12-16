@@ -4,10 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PptCoordinator } from '@plugin/slides/backend-coordinator';
 import type {
   PresentationDocumentRecord,
-  PresentationDraftRepositoryPort,
   PresentationRepositoryPort,
   WorkspacePresentationPort,
 } from '@plugin/slides/backend-coordinator';
+import type { PresentationDraftRepositoryPort } from '../persistence';
 import type { DeckSpec } from '@plugin/slides/shared';
 import { DECK_LAYOUT_VERSION } from '@plugin/slides/shared/deckSpec';
 import type {
@@ -100,6 +100,7 @@ describe('PptCoordinator', () => {
         deckSpec,
         title: deckSpec.title,
       })),
+      getPresentationViewSource: vi.fn(async () => null),
       getPresentationRenderSource: vi.fn(async () => ({
         nodeId: 'node-1',
         currentRevisionId: 'revision-7',
@@ -115,7 +116,7 @@ describe('PptCoordinator', () => {
         deckSource: makeDocument().deckSource,
         deckSpec,
         title: deckSpec.title,
-        artifact: { state: 'ready', revisionId: 'revision-7', buffer: Buffer.from('stored-pptx') },
+        artifact: { state: 'ready' as const, revisionId: 'revision-7', buffer: Buffer.from('stored-pptx') },
       })),
       savePresentationPptxArtifact: vi.fn(async () => true),
       getPresentationLayoutState: vi.fn(async () => ({ currentRevisionId: 'revision-7', layoutVersion: DECK_LAYOUT_VERSION })),
@@ -295,6 +296,8 @@ describe('PptCoordinator', () => {
         pptxBuffer: Buffer.from('pptx'),
       })),
       buildDeckSpecFromSource: vi.fn(async () => recoveredDeckSpec),
+      commitManualEditFromSource: vi.fn(),
+      commitManualEditFromProjectedDeckSpec: vi.fn(),
     };
     const codegenBuilderFactory = vi.fn(() => codegenBuilder);
     coordinator = new PptCoordinator(

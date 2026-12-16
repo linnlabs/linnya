@@ -7,7 +7,8 @@ import { RenderModelMapper } from '../../../engine/parser/RenderModelMapper';
 import { applyTextLayoutToRenderModel } from '../../../engine/text/renderModelTextLayout';
 import { projectEditingPreviewNode } from '../../../../renderer/features/editingPreview';
 import { isSlideRenderModel } from '@plugin/slides/shared/renderModel';
-import type { DeckSpec, SlidesManualEditOperation } from '@plugin/slides/shared';
+import type { DeckSpec } from '@plugin/slides/shared';
+import type { SlidesManualEditSourceOperation } from '../definitions/manualEditSourceOperation';
 import { CodegenDeckBuilder } from '../../../codegen/CodegenDeckBuilder';
 import { pptComposeProfile } from '../../../sandbox/pptComposeProfile';
 import { createInProcessPresentationBuildExecution } from '../../presentationBuildExecution';
@@ -46,7 +47,7 @@ compose({ title: 'Projection equivalence', slides: [slide] });`;
   expect(projectManualEditToDeckSpec(deck, { op: 'set_text_width', targetKind: 'text', target: { slideKey: 'page', editKey: 'flow-text' }, width: 2 })).toEqual({ kind: 'requires_full_compile' });
   expect(projectManualEditToDeckSpec(deck, { op: 'set_visual_size', targetKind: 'shape', target: { slideKey: 'page', editKey: 'shape' }, visualSize: { width: 3, height: 2 }, translationDelta: { dx: 1 / 96, dy: 0 } })).toEqual({ kind: 'requires_full_compile' });
   const initialSource = source;
-  const operations: SlidesManualEditOperation[] = [
+  const operations: SlidesManualEditSourceOperation[] = [
     { op: 'set_text_width', targetKind: 'text', target: { slideKey: 'page', editKey: 'clamped-text' }, width: 0.5 },
     { op: 'set_text_width', targetKind: 'text', target: { slideKey: 'page', editKey: 'clamped-text' }, width: 8 },
     { op: 'set_text_width', targetKind: 'text', target: { slideKey: 'page', editKey: 'auto-text' }, width: 1.2345 },

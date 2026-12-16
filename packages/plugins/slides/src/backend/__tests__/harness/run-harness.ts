@@ -153,7 +153,7 @@ async function lintLayout(pptxPath: string): Promise<void> {
   const report = layoutLinter.lint(info);
   console.log(`Layout findings: ${report.issueCount}`);
   for (const issue of report.issues) {
-    console.log(`[${issue.severity}] slide ${issue.slideNumber} ${issue.code}: ${issue.message}`);
+    console.log(`[${issue.severity}] slide ${issue.slides.join(',')} ${issue.code}: ${JSON.stringify(issue.evidence)}`);
   }
 }
 

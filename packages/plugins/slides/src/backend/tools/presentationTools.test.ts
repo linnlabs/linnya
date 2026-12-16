@@ -133,17 +133,22 @@ function makeMockCodegenPresentationService(
       replaceAll: false,
       slideCount: version.slideCount,
       parseWarnings: [],
+      diagnostics: [],
     })),
     write: vi.fn(async () => ({
       type: 'update' as const,
+      changed: true,
+      buildStatus: 'ready' as const,
       presentationId: version.nodeId,
       title: version.title,
       versionId: 'v-write',
+      versionNumber: version.versionNumber,
       source: version.deckSource ?? '',
       structuredPatch: [],
       originalSource: version.deckSource ?? '',
       slideCount: version.slideCount,
       parseWarnings: [],
+      diagnostics: [],
     })),
     grep: vi.fn(async () => ({
       presentationId: version.nodeId,
@@ -189,7 +194,7 @@ function makeMockRenderModel(): PresentationRenderModel {
         slideId: 's1',
         index: 0,
         layoutKey: 'structured',
-        background: { color: '#FFFFFF' },
+        background: { paint: { type: 'solid', color: '#FFFFFF' } },
         elements: [
           {
             id: 's1-generated-0',
@@ -262,9 +267,11 @@ function buildMinimalToolFeedback(
       layoutKey: slide.layoutKey,
       elementCount: countRenderableNodes(slide.elements),
       background: {
-        ...(slide.background.color ? { color: slide.background.color } : {}),
-        ...(slide.background.gradient ? { gradient: slide.background.gradient } : {}),
-        ...(!slide.background.gradient && slide.background.imageSrc ? { imageSrc: slide.background.imageSrc } : {}),
+        ...(slide.background.paint.type === 'solid' ? { color: slide.background.paint.color } : {}),
+        ...(slide.background.paint.type === 'linear' || slide.background.paint.type === 'radial'
+          ? { gradient: slide.background.paint } : {}),
+        ...(slide.background.paint.type !== 'linear' && slide.background.paint.type !== 'radial'
+          && slide.background.imageSrc ? { imageSrc: slide.background.imageSrc } : {}),
       },
       editableTargets: [...(editableTargetsBySlide.get(slideNumber) ?? [])],
       slideTools: buildSlideTools(renderModel.sourceKind),
@@ -354,7 +361,7 @@ function readNodeStyle(node: RenderNode): Record<string, unknown> | undefined {
 
 function readNodeContent(node: RenderNode): Record<string, unknown> | undefined {
   if (node.kind === 'text') {
-    return { text: node.paragraphs.flatMap((paragraph) => paragraph.runs.map((run) => run.text)).join(' ') };
+    return { text: node.paragraphs.flatMap((paragraph) => paragraph.runs.map((run) => ('text' in run ? run.text : ''))).join(' ') };
   }
   if (node.kind === 'image') {
     return {
@@ -401,7 +408,7 @@ function buildMinimalFindings(
               nodeId: node.id,
               kind: node.kind,
               label: node.kind === 'text'
-                ? node.paragraphs.flatMap((paragraph) => paragraph.runs.map((run) => run.text)).join(' ')
+                ? node.paragraphs.flatMap((paragraph) => paragraph.runs.map((run) => ('text' in run ? run.text : ''))).join(' ')
                 : node.id,
               finalBox: node.box,
               zIndex: node.zIndex,
@@ -462,7 +469,7 @@ function roundRatio(value: number): number {
 
 function makeMockCoordinator() {
   const codegenService = makeMockCodegenPresentationService();
-  const getRenderModel = vi.fn(async () => makeMockRenderModel());
+  const getRenderModel = vi.fn(async (_presentationId: string) => makeMockRenderModel());
   const getCodegenPresentationService = vi.fn(() => codegenService);
   const inspectPresentation = vi.fn(async (request: Parameters<PresentationToolCoordinatorPort['inspectPresentation']>[0]) => {
     const renderModel = await getRenderModel(request.presentationId);
@@ -525,8 +532,6 @@ function makeMockCoordinator() {
     createEmptyPresentation: vi.fn(async () => ({ nodeId: 'node-1', versionId: 'v-1' })),
     getRenderModel,
     inspectPresentation,
-    directCompose: vi.fn(async () => ({ nodeId: 'node-1', versionId: 'v-1' })),
-    edit: vi.fn(async () => ({ versionId: 'v-edit', createdElementIds: [] })),
     export: vi.fn(async () => ({ buffer: Buffer.from('fake-pptx-content'), fileName: 'Test_Deck.pptx' })),
     getSourceKind: vi.fn(async () => 'generated' as const),
     getCodegenPresentationService,
@@ -678,7 +683,7 @@ describe('PptInspectTool', () => {
           slideId: 's2',
           index: 0,
           layoutKey: 'imported',
-          background: { color: '#FFFFFF' },
+          background: { paint: { type: 'solid', color: '#FFFFFF' } },
           elements: [
             {
               id: 'internal-id',
@@ -793,7 +798,7 @@ describe('PptInspectTool', () => {
         slideId: 's1',
         index: 0,
         layoutKey: 'freeform',
-        background: { color: '#FFFFFF' },
+        background: { paint: { type: 'solid', color: '#FFFFFF' } },
         elements: [{
           id: 's1-freeform-0',
           kind: 'group' as const,
@@ -855,7 +860,7 @@ describe('PptInspectTool', () => {
         slideId: 's1',
         index: 0,
         layoutKey: 'freeform',
-        background: { color: '#FFFFFF' },
+        background: { paint: { type: 'solid', color: '#FFFFFF' } },
         elements: [{
           id: 's1-freeform-0',
           kind: 'image' as const,
@@ -929,11 +934,7 @@ describe('PptInspectTool', () => {
         index: 0,
         layoutKey: 'freeform',
         background: {
-          color: '#101820',
-          imageSrc: 'data:image/svg+xml;base64,AAAA',
-          imageFit: 'stretch' as const,
-          gradient: {
-            source: 'gradient' as const,
+          paint: {
             type: 'linear' as const,
             angle: 135,
             stops: [
@@ -941,6 +942,8 @@ describe('PptInspectTool', () => {
               { color: '#2A9D8F', position: 1 },
             ],
           },
+          imageSrc: 'data:image/svg+xml;base64,AAAA',
+          imageFit: 'stretch' as const,
         },
         elements: [{
           id: 'gradient-card',
@@ -950,16 +953,12 @@ describe('PptInspectTool', () => {
           visible: true,
           geometry: { type: 'preset', name: 'rect' } as const,
           fill: {
-            type: 'gradient' as const,
-            gradient: {
-              source: 'gradient' as const,
-              type: 'linear' as const,
-              angle: 45,
-              stops: [
-                { color: '#0F2747', position: 0 },
-                { color: '#F97316', position: 1 },
-              ],
-            },
+            type: 'linear' as const,
+            angle: 45,
+            stops: [
+              { color: '#0F2747', position: 0 },
+              { color: '#F97316', position: 1 },
+            ],
           },
         }],
       }],
@@ -980,16 +979,12 @@ describe('PptInspectTool', () => {
     expectInspectDataToBeSlim(result.data);
     expect(buildMinimalToolFeedback('pres-gradient', '1', renderModel, new Map())
       .sceneGraph[0].rootNode.children[0].style?.fill).toEqual({
-      type: 'gradient',
-      gradient: {
-        source: 'gradient',
-        type: 'linear',
-        angle: 45,
-        stops: [
-          { color: '#0F2747', position: 0 },
-          { color: '#F97316', position: 1 },
-        ],
-      },
+      type: 'linear',
+      angle: 45,
+      stops: [
+        { color: '#0F2747', position: 0 },
+        { color: '#F97316', position: 1 },
+      ],
     });
   });
 });
@@ -1046,7 +1041,10 @@ describe('PptInspectTool diagnostic findings', () => {
       kind: 'inspect',
       presentationId: 'pres-1',
       request: { selection: { kind: 'all' }, includeHeuristics: false },
-    }, coordinator);
+    }, {
+      inspectPresentation: coordinator.inspectPresentation,
+      renderScreenshots: vi.fn(),
+    });
     const toolResult = JSON.parse(await tool.run(
       { presentation_id: 'pres-1' },
       makeContext(coordinator),

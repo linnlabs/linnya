@@ -27,7 +27,7 @@ const model: PresentationRenderModel = {
       sourceSpan: { startLine: 3, endLine: 3 },
       authoringRef: { slideKey: 'overview', editKey: 'hero', targetKind: 'image' },
       authoringEdit: { capabilities: ['translate'] },
-      src: 'data:image/png;base64,AA==',
+      assetRef: { type: 'data', dataUri: 'data:image/png;base64,AA==' },
     }],
   }],
 };

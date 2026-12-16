@@ -97,7 +97,7 @@ function click(wrapper: HTMLElement, pointerId: number, clientX: number, clientY
 }
 
 function createInteraction(
-  submitOperation: ReturnType<typeof vi.fn>,
+  submitOperation: (intent: ManualEditIntent) => void,
   currentSlide: SlideRenderModel = slide,
   gates: { readonly canSelect?: boolean; readonly canMutate?: boolean; readonly writable?: boolean } = {},
 ) {
@@ -163,7 +163,7 @@ describe('useSlideEditingInteraction', () => {
   });
 
   it('leaves rich text, form controls and IME keys to their owning surface', () => {
-    const { interaction, wrapper } = createInteraction(vi.fn());
+    const { interaction, wrapper } = createInteraction(vi.fn<(intent: ManualEditIntent) => void>());
     wrapper.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1, clientX: 144, clientY: 144 }));
     wrapper.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1, clientX: 144, clientY: 144 }));
     const input = document.createElement('div'); input.contentEditable = 'true'; input.setAttribute('contenteditable', 'true');
@@ -212,7 +212,7 @@ describe('useSlideEditingInteraction', () => {
   });
 
   it('hovers only real author targets and leaves the slide background inactive', () => {
-    const { interaction, wrapper } = createInteraction(vi.fn());
+    const { interaction, wrapper } = createInteraction(vi.fn<(intent: ManualEditIntent) => void>());
 
     wrapper.dispatchEvent(new PointerEvent('pointermove', {
       bubbles: true, pointerId: 1, clientX: 48, clientY: 48,
@@ -304,7 +304,7 @@ describe('useSlideEditingInteraction', () => {
   });
 
   it('selects a Frame first and enters its child on the next click', () => {
-    const { interaction, wrapper } = createInteraction(vi.fn(), frameSlide);
+    const { interaction, wrapper } = createInteraction(vi.fn<(intent: ManualEditIntent) => void>(), frameSlide);
 
     for (let click = 0; click < 2; click += 1) {
       wrapper.dispatchEvent(new PointerEvent('pointerdown', {
@@ -325,7 +325,7 @@ describe('useSlideEditingInteraction', () => {
   });
 
   it('switches directly between children of the selected Frame', () => {
-    const { interaction, wrapper } = createInteraction(vi.fn(), siblingSlide);
+    const { interaction, wrapper } = createInteraction(vi.fn<(intent: ManualEditIntent) => void>(), siblingSlide);
     for (let click = 0; click < 2; click += 1) {
       wrapper.dispatchEvent(new PointerEvent('pointerdown', {
         bubbles: true, button: 0, pointerId: click + 1, clientX: 144, clientY: 144,
@@ -347,7 +347,7 @@ describe('useSlideEditingInteraction', () => {
   });
 
   it('switches directly to a sibling after the selected child starts a style revision', () => {
-    const { interaction, wrapper } = createInteraction(vi.fn(), siblingSlide);
+    const { interaction, wrapper } = createInteraction(vi.fn<(intent: ManualEditIntent) => void>(), siblingSlide);
     for (let click = 0; click < 2; click += 1) {
       wrapper.dispatchEvent(new PointerEvent('pointerdown', {
         bubbles: true, button: 0, pointerId: click + 1, clientX: 144, clientY: 144,
@@ -642,7 +642,7 @@ describe('useSlideEditingInteraction', () => {
   });
 
   it('reselects the authoring targets an undo asks to reveal, at their own level', async () => {
-    const { interaction } = createInteraction(vi.fn(), tripleSlide);
+    const { interaction } = createInteraction(vi.fn<(intent: ManualEditIntent) => void>(), tripleSlide);
     useSlidesManualSelectionStore().requestReveal({ targets: [
       { slideKey: 'overview', editKey: 'card1Label' }, { slideKey: 'overview', editKey: 'card1Note' }, { slideKey: 'overview', editKey: 'gone' },
     ] });
@@ -665,7 +665,7 @@ describe('useSlideEditingInteraction', () => {
   });
 
   it('opens a newly inserted text box for input with its placeholder selected', async () => {
-    const { interaction } = createInteraction(vi.fn());
+    const { interaction } = createInteraction(vi.fn<(intent: ManualEditIntent) => void>());
     useSlidesManualSelectionStore().requestReveal({ targets: [{ editKey: 'headline' }], editText: true });
     await nextTick();
     expect(interaction.selectedTarget.value?.authoringRef.editKey).toBe('headline');

@@ -56,7 +56,7 @@ it('batches cold loads against one immutable snapshot even when another revision
   view = makePresentationView('deck', 1, 100);
   if (!view.renderModel) throw new Error('Missing fixture');
   for (const slide of view.renderModel.slides) {
-    const node = slide.elements[0]; if (node.kind === 'text') node.paragraphs[0].runs[0].text += 'x'.repeat(4_000);
+    const node = slide.elements[0]; if (node.kind === 'text') { const run = node.paragraphs[0].runs[0]; if (run && 'text' in run) run.text += 'x'.repeat(4_000); }
   }
   const expected = view.renderModel; connect();
   const original = invoke.getMockImplementation();
@@ -141,7 +141,9 @@ it('editing the text on one photo page resends only that page, never the photos'
   const next = photoDeck(2);
   const text = next.renderModel?.slides[0].elements[0];
   if (text?.kind !== 'text') throw new Error('Missing fixture text');
-  text.paragraphs[0].runs[0].text = 'Edited caption';
+  const run = text.paragraphs[0].runs[0];
+  if (!run || !('text' in run)) throw new Error('Missing fixture text run');
+  run.text = 'Edited caption';
   view = next;
   const second = await readPresentationView('deck', first.blocks, first.pages);
   expect(second.installed.renderModel).toEqual(view.renderModel);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Context } from 'konva/lib/Context';
+import { Shape } from 'konva/lib/Shape';
 import type { ImageRenderNode } from '../../../../../types/render';
 import { INCHES_TO_PX } from '../../../../../shared/constants';
 import type { LoadedRenderImage } from '../../../../renderImageResources';
@@ -106,18 +107,22 @@ describe('imageBuilder 遮罩与阴影', () => {
           { type: 'lineTo', x: 0, y: 10 },
           { type: 'close' },
         ],
+        closed: true,
       },
     });
     const width = 4 * INCHES_TO_PX;
     const height = 2 * INCHES_TO_PX;
     // 1:1 原图放进 2:1 盒子：cover 取原图中间的 100×50。
     const config = buildMaskedImageShapeConfig(node, resolveRenderImageMask(node)!, loaded(100, 100));
+    if (!('fillPatternScaleX' in config) || !('fillPatternScaleY' in config)) {
+      throw new Error('Expected image pattern fill config');
+    }
     expect(config).toMatchObject({ x: 0, y: 0, width, height, fillPatternX: width, fillPatternOffsetY: 25 });
     expect(config.fillPatternScaleX).toBeCloseTo(-width / 100);
     expect(config.fillPatternScaleY).toBeCloseTo(height / 50);
 
     const { calls, context } = recordPath();
-    config.sceneFunc(context, {} as Parameters<typeof config.sceneFunc>[1]);
+    config.sceneFunc(context, new Shape({}));
     expect(calls).toEqual([
       'beginPath()',
       `moveTo(${Math.round(width * 10) / 10},0)`,
@@ -131,19 +136,21 @@ describe('imageBuilder 遮罩与阴影', () => {
   it('图片还没加载时，遮罩形状用占位色填，轮廓不变', () => {
     const node = createImageNode({ maskShape: 'circle' });
     const config = buildMaskedImageShapeConfig(node, resolveRenderImageMask(node)!, null);
+    if (!('fillRule' in config)) throw new Error('Expected masked placeholder config');
     expect(config).not.toHaveProperty('fillPatternImage');
     expect(config).toHaveProperty('fill');
 
     const { calls, context } = recordPath();
-    config.sceneFunc(context, {} as Parameters<typeof config.sceneFunc>[1]);
+    config.sceneFunc(context, new Shape({}));
     expect(calls[1]).toMatch(/^ellipse\(/);
   });
 
   it('roundRect 遮罩用圆弧角，与 PowerPoint roundRect 一致', () => {
     const node = createImageNode({ maskShape: { type: 'preset', name: 'roundRect' } });
     const config = buildMaskedImageShapeConfig(node, resolveRenderImageMask(node)!, loaded(400, 200));
+    if (!('fillPatternScaleX' in config)) throw new Error('Expected image pattern fill config');
     const { calls, context } = recordPath();
-    config.sceneFunc(context, {} as Parameters<typeof config.sceneFunc>[1]);
+    config.sceneFunc(context, new Shape({}));
     expect(calls.filter((call) => call.startsWith('arcTo'))).toHaveLength(4);
   });
 });

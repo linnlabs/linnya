@@ -214,7 +214,7 @@ describe('useReadySlideVisualResources', () => {
     const targetSlide = ref<SlideRenderModel | null>(slide);
     const allSlides = ref<readonly SlideRenderModel[]>([slide]);
     const failure = new Error('visual preparation failed');
-    let rejectPreparation: ((error: Error) => void) | null = null;
+    const preparation = { reject: null as ((error: Error) => void) | null };
     const scope = effectScope();
     let maybeController: ReadySlideVisualResourcesController | null = null;
     scope.run(() => {
@@ -222,14 +222,14 @@ describe('useReadySlideVisualResources', () => {
         targetSlide,
         allSlides,
         loadResources: () => new Promise((_, reject) => {
-          rejectPreparation = reject;
+          preparation.reject = (error: Error) => reject(error);
         }),
         prewarmAdjacent: false,
       });
     });
     const controller = requireController(maybeController);
 
-    rejectPreparation?.(failure);
+    preparation.reject?.(failure);
     await Promise.resolve();
     await nextTick();
 

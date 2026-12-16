@@ -171,7 +171,7 @@ describe('incremental thumbnail lifecycle', () => {
     const original = model([page('#FFFFFF', [group])]);
     const changedIdentity = model([page('#FFFFFF', [{ ...group, id: 'new-group', children: [
       { ...shape, id: 'new-shape', sourceSpan: { startLine: 20, endLine: 23 },
-        innerText: { ...text, id: 'new-text', authoringRef: { slideKey: 'copy', editKey: 'title' } } },
+        innerText: { ...text, id: 'new-text', authoringRef: { slideKey: 'copy', editKey: 'title', targetKind: 'text' } } },
     ] }])]);
     const key = (value: PresentationRenderModel) => createSlideThumbnailSources(value)[0]?.contentKey;
     expect(key(changedIdentity)).toBe(key(original));

@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Database from 'better-sqlite3';
 
 import {
   activateSharedPptCoordinatorRuntime,
@@ -26,14 +27,25 @@ vi.mock('../features/presentationBuildExecution/orchestration/sharedPresentation
   getSharedPresentationBuildExecution: () => buildExecutionMock.executor,
 }));
 
+const databases: Database.Database[] = [];
+function createDb(): Database.Database {
+  const db = new Database(':memory:');
+  databases.push(db);
+  return db;
+}
+
 describe('getSharedPptCoordinator', () => {
+  afterEach(() => {
+    for (const db of databases.splice(0)) db.close();
+  });
+
   beforeEach(async () => {
     vi.resetAllMocks();
     await deactivateSharedPptCoordinatorRuntime();
   });
 
   it('同一个 Database 对象只创建一个 Slides coordinator', () => {
-    const db = { prepare: vi.fn() };
+    const db = createDb();
     const coordinator = { getCodegenPresentationService: vi.fn() };
     coordinatorFactoryMock.createPptCoordinator.mockReturnValue(coordinator);
     activateSharedPptCoordinatorRuntime();
@@ -47,7 +59,7 @@ describe('getSharedPptCoordinator', () => {
   });
 
   it('coordinator 已被其他入口创建后仍可绑定 conversation resolver', () => {
-    const db = { prepare: vi.fn() };
+    const db = createDb();
     const coordinator = { bindConversationFilePathResolver: vi.fn() };
     const resolver = { resolveRelativePath: vi.fn() };
     coordinatorFactoryMock.createPptCoordinator.mockReturnValue(coordinator);
@@ -60,8 +72,8 @@ describe('getSharedPptCoordinator', () => {
   });
 
   it('不同 Database 对象不会共享 coordinator 状态', () => {
-    const firstDb = { prepare: vi.fn() };
-    const secondDb = { prepare: vi.fn() };
+    const firstDb = createDb();
+    const secondDb = createDb();
     const firstCoordinator = { id: 'first' };
     const secondCoordinator = { id: 'second' };
     coordinatorFactoryMock.createPptCoordinator
@@ -75,14 +87,14 @@ describe('getSharedPptCoordinator', () => {
   });
 
   it('runtime 未启用时拒绝创建共享 coordinator', () => {
-    const db = { prepare: vi.fn() };
+    const db = createDb();
 
     expect(() => getSharedPptCoordinator(db)).toThrow('Slides coordinator runtime is not active.');
     expect(coordinatorFactoryMock.createPptCoordinator).not.toHaveBeenCalled();
   });
 
   it('runtime 停用时卸载已缓存的 coordinator', async () => {
-    const db = { prepare: vi.fn() };
+    const db = createDb();
     const firstCoordinator = { id: 'first' };
     const secondCoordinator = { id: 'second' };
     coordinatorFactoryMock.createPptCoordinator

@@ -30,6 +30,8 @@ describe('submitManualEdit', () => {
       revision: 4, history: { revisionId: 'revision-4', undoDepth: 1, redoDepth: 0 },
     }));
     const trace = {
+      recordQueued: vi.fn(),
+      recordQueueSettled: vi.fn(),
       begin: vi.fn(),
       recordTransportRetry: vi.fn(),
       recordResponse: vi.fn(),
@@ -72,7 +74,7 @@ describe('submitManualEdit', () => {
     const conflict = await submitManualEdit(input, {
       createCommandId: () => 'c8356051-a487-4cd3-863f-47db0079f991',
       submit: vi.fn(async () => ({
-        status: 'conflict', commandId: 'id', documentId: 'deck-1', reason: 'stale_base',
+        status: 'conflict' as const, commandId: 'id', documentId: 'deck-1', reason: 'stale_base' as const,
       })),
     });
     expect(conflict.status).toBe('conflict');
@@ -80,8 +82,8 @@ describe('submitManualEdit', () => {
     await submitManualEdit(input, {
       createCommandId: () => 'c8356051-a487-4cd3-863f-47db0079f991',
       submit: vi.fn(async () => ({
-        status: 'validation_failed', commandId: 'id', documentId: 'deck-1',
-        code: 'operation_invalid', message: 'Invalid operation',
+        status: 'validation_failed' as const, commandId: 'id', documentId: 'deck-1',
+        code: 'operation_invalid' as const, message: 'Invalid operation',
       })),
     });
   });

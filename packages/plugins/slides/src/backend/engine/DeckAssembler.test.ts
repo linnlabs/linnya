@@ -33,11 +33,11 @@ describe('DeckAssembler image materialization', () => {
         },
       ],
     };
-    let compiledDeck: DeckSpec | null = null;
+    const compiledDecks: DeckSpec[] = [];
     const structuredCompiler: StructuredCompilerPort = {
       compileSlide() {},
       async compileDeck(input) {
-        compiledDeck = input;
+        compiledDecks.push(input);
         return Buffer.from('pptx');
       },
     };
@@ -58,6 +58,7 @@ describe('DeckAssembler image materialization', () => {
     expect(deckSpec.slides[0].spec.elements[0]).toMatchObject({
       src: '/tmp/author-source.png',
     });
+    const compiledDeck = compiledDecks[0];
     if (!compiledDeck) throw new Error('structured compiler was not called');
     expect(compiledDeck.slides[0].spec.elements[0]).toMatchObject({
       src: { kind: 'data_uri', dataUri: 'data:image/png;base64,AAAA' },

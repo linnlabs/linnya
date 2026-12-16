@@ -31,7 +31,7 @@ function makeDocument(
     deckSpec,
     deckSource: overrides.deckSource ?? 'compose({ title: "Deck", slides: [] });',
     sourceHash: 'source-hash-1',
-    pptxBuffer: Buffer.from('pptx'),
+    pptxArtifact: { state: 'ready' as const, revisionId: 'revision-1', buffer: Buffer.from('pptx') },
     title: 'Deck',
     slideCount: 1,
     createdAt: 1,

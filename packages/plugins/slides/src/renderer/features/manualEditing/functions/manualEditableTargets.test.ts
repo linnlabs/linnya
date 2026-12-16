@@ -60,9 +60,19 @@ describe('manual editable targets', () => {
         paragraphs: [{ runs: [{
           kind: 'formula',
           projection: {
-            source: 'x', display: 'inline', align: 'left',
-            svg: '<svg/>', viewBox: { minX: 0, minY: 0, width: 1, height: 1 },
-            contentHash: 'hash', altText: 'x', baselineRatio: 0.8,
+            canonicalSvg: '<svg/>',
+            contentHash: 'hash',
+            viewBox: { x: 0, y: 0, width: 1, height: 1 },
+            contentViewBox: { x: 0, y: 0, width: 1, height: 1 },
+            metrics: {
+              advanceWidth: 1,
+              ascent: 0.8,
+              descent: 0.2,
+              inkBounds: { x: 0, y: 0, width: 1, height: 1 },
+              nativeEnvelope: { ascentEm: 0.8, descentEm: 0.2 },
+            },
+            altText: 'x',
+            align: 'center',
           },
         }] }],
         authoringEdit: { capabilities: ['translate'], text: { kind: 'rich_text' } },

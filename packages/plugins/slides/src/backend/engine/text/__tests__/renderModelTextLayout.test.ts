@@ -41,7 +41,7 @@ function makeRenderModel(textNode: TextRenderNode): PresentationRenderModel {
       slideId: 'slide-1',
       index: 0,
       layoutKey: 'blank',
-      background: { color: '#FFFFFF' },
+      background: { paint: { type: 'solid', color: '#FFFFFF' } },
       elements: [
         textNode,
         {
@@ -78,8 +78,8 @@ describe('renderModelTextLayout', () => {
     expect(textNode.layout?.lines.length).toBeGreaterThan(1);
     const restoredText = textNode.layout?.lines
       .flatMap((line) => line.slices)
-      .filter((slice) => slice.isBulletMarker !== true)
-      .map((slice) => slice.text)
+      .filter((slice) => slice.kind !== 'inlineBox' && slice.isBulletMarker !== true)
+      .map((slice) => (slice.kind === 'inlineBox' ? '' : slice.text))
       .join('');
     expect(restoredText).toBe('aaa bbb');
     expect(textNode.layout?.lines[0]?.slices[0]).toEqual(
@@ -118,7 +118,7 @@ describe('renderModelTextLayout', () => {
     expect(shape?.kind).toBe('shape');
     if (shape?.kind === 'shape') {
       expect(shape.innerText?.layout?.lines.map((line) =>
-        line.slices.map((slice) => slice.text).join(''),
+        line.slices.map((slice) => ('text' in slice ? slice.text : '')).join(''),
       )).toEqual(['inner']);
     }
   });
@@ -264,7 +264,7 @@ it('carries exact resize measurements through the codec and matches the committe
 it('matches a freshly mapped generated shape across default font and compact padding thresholds', async () => {
   const { buildGeneratedShapeTextNode } = await import('../../parser/render-model/RenderModelText');
   const content = 'AVAV Shape';
-  const create = (w: number, h: number) => buildGeneratedShapeTextNode({ id: 'shape-inner', zIndex: 0,
+  const create = (w: number, h: number) => buildGeneratedShapeTextNode({ id: 'shape-inner', zIndex: 0, visible: true,
     box: { x: 0, y: 0, w, h, unit: 'in' } }, content, {}, 'Arial', undefined);
   const model = makeRenderModel(makeTextNode());
   const shape = model.slides[0].elements.find(node => node.kind === 'shape');
@@ -289,7 +289,7 @@ it('matches a freshly mapped generated shape across default font and compact pad
 
 it('builds generated shape text from styled runs and splits paragraphs on run newlines', async () => {
   const { buildGeneratedShapeTextNode } = await import('../../parser/render-model/RenderModelText');
-  const node = buildGeneratedShapeTextNode({ id: 'seal-inner', zIndex: 0, box: { x: 0, y: 0, w: 1, h: 1, unit: 'in' } }, [
+  const node = buildGeneratedShapeTextNode({ id: 'seal-inner', zIndex: 0, visible: true, box: { x: 0, y: 0, w: 1, h: 1, unit: 'in' } }, [
     { text: '茶', style: { fontFamily: 'Xingkai SC', fontSize: 20, color: '#EFE7D9' } },
     { text: '\nfine', style: { color: '#123456' } },
   ], { color: '#000000' }, 'Arial', undefined);

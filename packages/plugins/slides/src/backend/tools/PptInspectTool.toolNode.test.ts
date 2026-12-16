@@ -31,7 +31,7 @@ describe('PptInspectTool ToolNode admission', () => {
     const tool = new InspectToolWithPublicAdmission();
     const executeTool = vi.fn();
     const observationPreview: ObservationPreviewPort = {
-      truncateObservation: vi.fn(async ({ text }) => ({ truncated: false, preview: text })),
+      truncateObservation: vi.fn(async ({ text }) => ({ truncated: false as const, preview: text })),
     };
     const node = new ToolNode({
       toolRuntime: {

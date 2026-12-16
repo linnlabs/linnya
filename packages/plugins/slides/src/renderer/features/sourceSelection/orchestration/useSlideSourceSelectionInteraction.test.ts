@@ -35,7 +35,7 @@ function makeSlideRender(): SlideRenderModel {
     slideId: 's1',
     index: 0,
     layoutKey: 'freeform',
-    background: {},
+    background: { paint: { type: 'none' } },
     elements: [
       shape('a', box({ x: 1, y: 1, w: 1, h: 1 }), 1),
       shape('b', box({ x: 3, y: 1, w: 1, h: 1 }), 2),
@@ -48,7 +48,7 @@ function makeSlideRenderWithIds(ids: readonly string[]): SlideRenderModel {
     slideId: 's1',
     index: 0,
     layoutKey: 'freeform',
-    background: {},
+    background: { paint: { type: 'none' } },
     elements: ids.map((id, index) =>
       shape(id, box({ x: 1 + index * 2, y: 1, w: 1, h: 1 }), index + 1)),
   };

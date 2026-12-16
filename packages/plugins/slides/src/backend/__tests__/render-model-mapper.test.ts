@@ -77,7 +77,7 @@ describe('RenderModelMapper', () => {
     if (table.kind !== 'table') throw new Error('Expected generated table');
     expect(table.columns.reduce((sum, width) => sum + width, 0)).toBeCloseTo(table.box.w, 8);
     expect(table.rows.reduce((sum, height) => sum + height, 0)).toBeCloseTo(table.box.h, 8);
-    expect(table.cells.flatMap(cell => cell.paragraphs.flatMap(paragraph => paragraph.runs.map(run => run.text))))
+    expect(table.cells.flatMap(cell => cell.paragraphs.flatMap(paragraph => paragraph.runs.map(run => ('text' in run ? run.text : '')))))
       .toEqual(['Region', 'Growth', 'NA', '18%']);
   });
 
@@ -349,8 +349,8 @@ describe('RenderModelMapper', () => {
             data: {
               categories: ['A', 'B'],
               series: [
-                { name: 's1', values: [1, 2] },
-                { name: 's2', values: [3, 4] },
+                { name: 's1', labels: ['A', 'B'], values: [1, 2] },
+                { name: 's2', labels: ['A', 'B'], values: [3, 4] },
               ],
             },
           }],

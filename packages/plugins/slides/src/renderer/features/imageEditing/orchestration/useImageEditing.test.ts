@@ -30,7 +30,7 @@ function mountImageEditing() {
   const Child = defineComponent({ setup() { editing = useImageEditing(); return () => null; } });
   createApp(defineComponent({ setup() {
     provideManualEditSubmission({
-      enqueue: intent => { intents.push(intent); return { clientOperationId: 'op', settled: Promise.resolve({ status: 'presented' }) }; },
+      enqueue: intent => { intents.push(intent); return { clientOperationId: 'op', settled: Promise.resolve({ status: 'presented', commandId: 'command-1', revision: 1 }) }; },
       flush: async () => {}, refreshPresentation: async () => {},
     });
     return () => h(Child);

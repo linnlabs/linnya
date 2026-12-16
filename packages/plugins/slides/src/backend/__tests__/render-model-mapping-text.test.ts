@@ -1,8 +1,14 @@
 /** DeckSpec → RenderModel 文本映射完整性测试。 */
 
 import { describe, expect, it } from 'vitest';
-import type { TextStyle } from '@plugin/slides/shared';
+import type { RenderParagraph, RenderTextRun, TextStyle } from '@plugin/slides/shared';
 import { BOX, getNode, renderDeck } from './helpers/render-model-mapping-harness.js';
+
+function firstTextRun(paragraph: RenderParagraph | undefined): RenderTextRun {
+  const run = paragraph?.runs[0];
+  if (!run || !('text' in run)) throw new Error('expected text run');
+  return run;
+}
 
 // ─── 第一部分：文本类元素映射 ──────────────────────────────────────────────
 
@@ -28,7 +34,7 @@ describe('文本映射完整性', () => {
         position: BOX,
       }], 'text');
 
-      const run = node.paragraphs[0]!.runs[0]!;
+      const run = firstTextRun(node.paragraphs[0]);
       expect(run.text).toBe('Test Title');
       expect(run.fontFamily).toBe('Georgia');
       expect(run.fontSize).toBe(16);
@@ -47,7 +53,7 @@ describe('文本映射完整性', () => {
         position: BOX,
       }], 'text');
 
-      const run = node.paragraphs[0]!.runs[0]!;
+      const run = firstTextRun(node.paragraphs[0]);
       expect(run.fontSize).toBe(16);
       expect(run.fontWeight).toBe('bold');
       expect(node.paragraphs[0]!.lineSpacing).toEqual({ kind: 'exactPt', value: 24 });
@@ -72,7 +78,7 @@ describe('文本映射完整性', () => {
         position: BOX,
       }], 'text');
 
-      const run = node.paragraphs[0]!.runs[0]!;
+      const run = firstTextRun(node.paragraphs[0]);
       // fontFamily 回退到 theme.minor
       expect(run.fontFamily).toBeTruthy();
       expect(node.paragraphs[0]!.lineSpacing).toBeUndefined();
@@ -97,7 +103,7 @@ describe('文本映射完整性', () => {
           position: BOX,
         }], 'text');
 
-        expect(node.paragraphs[0]!.runs[0]!.fontSize).toBe(fontSize);
+        expect(firstTextRun(node.paragraphs[0]).fontSize).toBe(fontSize);
         expect(node.paragraphs[0]!.lineSpacing).toEqual(lineSpacing);
       });
     }
@@ -129,12 +135,12 @@ describe('文本映射完整性', () => {
       expect(node.paragraphs.length).toBeGreaterThanOrEqual(2);
       // 每段有 bullet
       for (const para of node.paragraphs) {
-        if (para.runs[0]?.text) {
+        if (firstTextRun(para).text) {
           expect(para.bullet).toBeDefined();
         }
       }
       // lineSpacing 正确保留为段落级语义
-      expect(node.paragraphs.find((p) => p.runs[0]?.text === 'First point')?.lineSpacing)
+      expect(node.paragraphs.find((p) => firstTextRun(p).text === 'First point')?.lineSpacing)
         .toEqual({ kind: 'exactPt', value: 15 });
     });
 
@@ -150,7 +156,7 @@ describe('文本映射完整性', () => {
       }], 'text');
 
       expect(node.paragraphs.length).toBeGreaterThanOrEqual(2);
-      const numberedPara = node.paragraphs.find((p) => p.runs[0]?.text === 'Step one');
+      const numberedPara = node.paragraphs.find((p) => firstTextRun(p).text === 'Step one');
       expect(numberedPara?.bullet).toBeDefined();
       expect(numberedPara?.bullet?.type).toBe('decimal');
     });

@@ -63,6 +63,9 @@ export function createAgentPathCoordinator(db: Database.Database, placeholderIma
   const images = new Map<string, PluginDocumentImageAsset>();
   const svgs = new Map<string, PluginDocumentSvgAsset>();
   const documentImageAssetRuntime: PluginDocumentImageAssetRuntimePort = {
+    async prepareImageBytes(input) {
+      return remember(images, await imageAsset(`image-${images.size + 1}`, Buffer.from(input.bytes)));
+    },
     async adoptLocalImage(input) {
       return remember(images, await imageAsset(`image-${images.size + 1}`, fs.readFileSync(input.sourcePath)));
     },
@@ -84,7 +87,7 @@ export function createAgentPathCoordinator(db: Database.Database, placeholderIma
     async adoptCanonicalSvg(input) {
       return remember(svgs, {
         assetId: `svg-${svgs.size + 1}`,
-        mediaType: 'image/svg+xml',
+        mediaType: 'image/svg+xml' as const,
         byteLength: Buffer.byteLength(input.canonicalSvg, 'utf8'),
         sha256: input.contentHash,
         canonicalSvg: input.canonicalSvg,

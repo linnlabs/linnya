@@ -28,12 +28,12 @@ const model: PresentationRenderModel = {
   title: 'Current',
   version: 1,
   sourceKind: 'generated',
-  slideSize: { width: 10, height: 7.5 },
+  slideSize: { width: 10, height: 7.5, unit: 'in' },
   slides: Array.from({ length: 3 }, (_, index) => ({
     slideId: `s${index}`,
     index,
     layoutKey: 'freeform',
-    background: { paint: { kind: 'solid', color: '#FFFFFF' } },
+    background: { paint: { type: 'solid', color: '#FFFFFF' } },
     elements: [],
   })),
   capabilities: {

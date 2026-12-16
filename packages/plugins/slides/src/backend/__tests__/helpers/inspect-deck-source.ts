@@ -25,7 +25,7 @@ export async function executeDeckSource(stem: string, source: string) {
     source,
     inputs: { SLIDE_W: 10, SLIDE_H: 5.625, CHART_PRESETS: [] },
   });
-  if (!result.success) throw new Error(`${stem} sandbox execution failed: ${result.error.message}`);
+  if (!result.success) throw new Error(`${stem} sandbox execution failed: ${result.error?.message ?? 'unknown error'}`);
   const payload = readPptComposeRawPayload(result.value);
   if (!payload || !isFlexComposeInput(payload.rawPayload)) throw new Error(`${stem} is not a Flex compose payload`);
   return payload.rawPayload;

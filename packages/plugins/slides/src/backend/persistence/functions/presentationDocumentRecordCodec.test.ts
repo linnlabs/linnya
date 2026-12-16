@@ -22,7 +22,9 @@ describe('parseStoredDeckSpec line-spacing admission', () => {
     const deck = parseStoredDeckSpec(storedJson);
     const slide = deck.slides[0]?.spec;
 
-    expect(slide?.elements[0]?.style?.lineSpacing)
+    const element = slide?.elements[0];
+    const style = element && 'style' in element ? element.style : undefined;
+    expect(style && 'lineSpacing' in style ? style.lineSpacing : undefined)
       .toEqual({ kind: 'multiple', value: 1.18 });
     expect(storedJson).toContain('"lineSpacing":1.18');
   });

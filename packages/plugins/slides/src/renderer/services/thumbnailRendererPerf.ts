@@ -9,11 +9,11 @@ export interface ThumbnailBenchmarkSummary {
 
 export interface ThumbnailRendererBenchmarkOptions {
   renderer: (
-    slide: SlideRenderModel,
+    slide: Pick<SlideRenderModel, 'slideId'>,
     slideSize: RenderSlideSize,
     thumbWidth: number,
   ) => Promise<unknown>;
-  slides: readonly SlideRenderModel[];
+  slides: readonly Pick<SlideRenderModel, 'slideId'>[];
   slideSize: RenderSlideSize;
   thumbWidth: number;
   iterations?: number;

@@ -33,7 +33,7 @@ function buildChartCase(
           chartStyle: { fontFamily: 'Arial', axisLabelFontSize: 8, legendFontSize: 10 },
           data: {
             categories,
-            series: [{ name: 'Samples', values: categories.map((_, index) => index + 1) }],
+            series: [{ name: 'Samples', labels: categories, values: categories.map((_, index) => index + 1) }],
           },
           options: { showLegend: true, legendPos: 'b', ...(chartType === 'bar' ? { barDir: 'bar' } : {}) },
         }],

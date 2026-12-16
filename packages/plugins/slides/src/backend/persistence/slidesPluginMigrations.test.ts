@@ -198,10 +198,10 @@ describe('slidesPluginMigrations', () => {
       expect(tableNames(db)).toContain('presentation_manual_edit_receipts');
       const foreignKeys = db.prepare(
         'PRAGMA foreign_key_list(presentation_manual_edit_receipts)',
-      ).all().map(row => Reflect.get(row, 'table'));
+      ).all();
       expect(foreignKeys).toEqual(expect.arrayContaining([
-        'presentation_documents',
-        'presentation_revisions',
+        expect.objectContaining({ table: 'presentation_documents' }),
+        expect.objectContaining({ table: 'presentation_revisions' }),
       ]));
     } finally {
       db.close();

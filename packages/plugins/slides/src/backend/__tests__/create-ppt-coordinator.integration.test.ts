@@ -133,6 +133,11 @@ describe('createPptCoordinator — image source resolver integration', () => {
     let ownedReadCount = 0;
     let sourceAvailable = true;
     const documentImageAssetRuntime: PluginDocumentImageAssetRuntimePort = {
+      async prepareImageBytes(input) {
+        const asset = createTestDocumentImageAsset('asset-prepared', Buffer.from(input.bytes));
+        managedAssets.set(asset.assetId, asset);
+        return asset;
+      },
       async adoptLocalImage(input) {
         localAdoptionCount += 1;
         const bytes = fs.readFileSync(input.sourcePath);

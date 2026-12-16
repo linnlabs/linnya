@@ -20,7 +20,7 @@ export interface TextLineMetrics {
 
 export function measureLineMetrics(
   paragraph: RenderParagraph,
-  line: BrokenLine,
+  line: Pick<BrokenLine, 'slices' | 'width'>,
   fontScale: number,
   lineSpacingReduction: number = 0,
   fontMetricsProvider?: FontMetricsProvider,

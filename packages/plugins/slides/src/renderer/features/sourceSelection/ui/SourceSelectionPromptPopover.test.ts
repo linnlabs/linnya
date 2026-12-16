@@ -17,15 +17,16 @@ vi.mock('@linnya/renderer-ui/icons', () => ({
 
 const TARGET: SourceSelectableElement = {
   elementId: 'shape-1',
-  slideId: 's1',
   kind: 'shape',
   sourceSpan: { startLine: 10, endLine: 12 },
+  bounds: { x: 1, y: 1, w: 1, h: 1 },
   polygon: [
     { x: 1, y: 1 },
     { x: 2, y: 1 },
     { x: 2, y: 2 },
     { x: 1, y: 2 },
   ],
+  zPath: [0],
   summary: 'shape rect',
 };
 

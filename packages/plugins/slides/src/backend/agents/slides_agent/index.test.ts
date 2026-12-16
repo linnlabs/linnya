@@ -108,6 +108,7 @@ describe('slides agent element selection context', () => {
 
   it('keeps element selection source fences after the slides_agent context manager pass', async () => {
     const slidesAgent = SLIDES_AGENT_DEFINITION;
+    if (!slidesAgent.config) throw new Error('Expected slides agent config');
     const contextPolicy = contextManager.mergeContextPolicy({
       hostFallback: LINNYA_CONTEXT_POLICY_FALLBACK,
       agentSpec: slidesAgent.config.contextPolicy,
