@@ -555,10 +555,24 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     let lastUndoChangeId: string | null = null;
     const recordedUndoSteps: TableUndoStep[] = [];
     let currentColumn = col;
+    let currentDrafts = dialog.drafts;
+
+    const flushCommittedSteps = (): void => {
+      if (!latestResult || recordedUndoSteps.length === 0) return;
+      const steps = recordedUndoSteps.splice(0);
+      options.mutations.finishCommittedColumnMutation(
+        { ...latestResult, changeId: lastUndoChangeId },
+        trimmedName,
+        steps
+      );
+    };
 
     const failWith = (message: string, extra?: Partial<GridActiveColumnDialog>): false => {
+      // 失败前已经提交的步骤立即进入撤销历史并刷新行窗口；重试时本地基线已经包含它们。
+      flushCommittedSteps();
       activeDialog.value = {
         ...dialog,
+        drafts: currentDrafts,
         column: currentColumn,
         busy: false,
         error: message,
@@ -617,7 +631,12 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
         });
       }
       // 后续步骤只用列 ID 和标签，任务用途由刷新后的布局带回。
-      currentColumn = { ...currentColumn, type: target.type };
+      const { taskRole: _previousTaskRole, ...columnWithoutTaskRole } = currentColumn;
+      currentColumn = {
+        ...columnWithoutTaskRole,
+        type: target.type,
+        ...(target.taskRole ? { taskRole: target.taskRole } : {}),
+      };
     }
 
     // 2. 重命名
@@ -662,6 +681,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       if (!committed.ok) return failWith(committed.message);
       latestResult = committed.result;
       recordedUndoSteps.push(committed.undoStep);
+      currentColumn = { ...currentColumn, settings: nextFormat };
     }
 
     // 4. 选项显示方式
@@ -674,6 +694,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       if (!committed.ok) return failWith(committed.message);
       latestResult = committed.result;
       recordedUndoSteps.push(committed.undoStep);
+      currentColumn = { ...currentColumn, choiceDisplay: dialog.choiceDisplay };
     }
 
     // 5. 选项列表
@@ -700,6 +721,21 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
           operation: 'options',
         });
       }
+      const savedOptions = receipt.result.options;
+      const nextOptions = savedOptions ?? normalizedOptions;
+      currentColumn = {
+        ...currentColumn,
+        ...(nextOptions ? { options: nextOptions } : {}),
+        ...(receipt.result.unclaimableOptionIds !== undefined
+          ? { unclaimableOptionIds: receipt.result.unclaimableOptionIds }
+          : {}),
+      };
+      if (savedOptions && savedOptions.length === currentDrafts.length) {
+        currentDrafts = currentDrafts.map((draft, index) => {
+          const savedId = savedOptions[index]?.id;
+          return !draft.id && savedId ? { ...draft, id: savedId } : draft;
+        });
+      }
     }
 
     // 6. 列权限
@@ -715,6 +751,10 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       if (!receipt.ok) return failWith(resolveGridText(translate, receipt.message));
       options.updateLayoutRevision(receipt.result.revision);
       latestResult = receipt.result;
+      const { agentLock: _previousAgentLock, ...columnWithoutLock } = currentColumn;
+      currentColumn = dialog.agentEditable
+        ? columnWithoutLock
+        : { ...columnWithoutLock, agentLock: 'setting' };
     }
 
     // 7. 不允许重复。已有重复时开启失败，留在对话框里列出重复的值，由人处理后再开。
