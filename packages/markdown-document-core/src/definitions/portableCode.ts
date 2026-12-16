@@ -124,7 +124,7 @@ function needsGuardedInlineRendering(content: readonly JSONContent[]): boolean {
 /**
  * 统一渲染段落、标题、列表项、任务项与表格单元格中的行内子节点：
  * - 含反引号、首尾空白或外层标记不一致的行内代码按 CommonMark §6.1 生成安全围栏；
- * - 行内公式与下划线/无色高亮/上下标先用无冲突哨兵占住边界，等相邻文本与代码围栏就位后，
+ * - 行内公式与强调/下划线/无色高亮/上下标先用无冲突哨兵占住边界，等相邻文本与代码围栏就位后，
  *   再按与分词器共用的同一套边界函数决定输出短写法还是显式形态，避免短写法写出后读不回来。
  */
 export function renderPortableInlineChildren(

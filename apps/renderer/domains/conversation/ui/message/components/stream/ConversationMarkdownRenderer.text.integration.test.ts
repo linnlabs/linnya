@@ -3,6 +3,7 @@
 import { createApp, defineComponent, h, nextTick, ref, type App, type PropType } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import emphasisCases from '../../../../../../../../packages/parser-wasm/fixtures/cjk-emphasis.json';
 import ConversationMarkdownRenderer from './ConversationMarkdownRenderer';
 
 // 公式与代码块组件换成只显示原文的替身：这里验证的是“哪些文字成了公式、哪些保持原文”，
@@ -85,6 +86,26 @@ describe('ConversationMarkdownRenderer text fidelity', () => {
     const { root } = mountRenderer(markdown, false);
     await settle();
     return root;
+  }
+
+  // stream-markdown-parser 1.2.36 额外识别了这四处强调。仍按共用表断言，上游修正时由 fails 提醒移除对应记录。
+  const upstreamDifferences = new Set(['**“好”**ok', '**“好”\ufe0e**ok', 'foo**🙂**bar', 'foo~~bar:~~baz']);
+  for (const { markdown, text, ranges } of emphasisCases) {
+    it(`强调范围 ${markdown}`, { fails: upstreamDifferences.has(markdown) }, async () => {
+      const root = await renderFinished(markdown);
+      expect(root.textContent).toBe(text);
+      // 用 DOM Range 的文本长度定位，避免同字重复或强调内嵌链接、代码时误判。
+      for (const [mark, selector] of Object.entries({ bold: 'strong', italic: 'em', strike: 's, del' })) {
+        const actual = [...root.querySelectorAll(selector)].map(element => {
+          const prefix = document.createRange();
+          prefix.selectNodeContents(root);
+          prefix.setEndBefore(element);
+          const start = prefix.toString().length;
+          return { mark, start, end: start + (element.textContent ?? '').length };
+        });
+        expect(actual).toEqual(ranges.filter(range => range.mark === mark));
+      }
+    });
   }
 
   it('shows CJK bold and strikethrough next to full-width punctuation without leftover markers', async () => {

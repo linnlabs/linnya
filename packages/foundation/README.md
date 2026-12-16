@@ -24,6 +24,9 @@
 | `clamp(value, min, max)` | 把数值限制在范围内 |
 | `sleep(milliseconds)` | 等待若干毫秒 |
 | `errorToString(error)` | 原样提取错误消息或转为字符串；不生成业务文案 |
+| `markdownEmphasisFlanking`、`canUseMarkdownEmphasis`、`wrapMarkdownEmphasis` | 按 [Markdown CJK 规则](https://github.com/tats-u/markdown-cjk-friendly) 判断星号和双波浪线能否开闭，并按需写出成对行内标签。传入已转义的正文和左右语法上下文；空串代表行边界。 |
+
+JavaScript 的 Unicode 属性支持标点、符号与韩文脚本，不支持东亚宽度。宽度区间取自 [Unicode 17](https://www.unicode.org/Public/17.0.0/ucd/EastAsianWidth.txt)，合并 W/F/H，去掉默认 Emoji 呈现和已由韩文脚本覆盖的字符。升级 Unicode 时要与解析器的字符分类一起核对。
 
 
 ## 构建接入

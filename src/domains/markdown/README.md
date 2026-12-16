@@ -119,6 +119,8 @@ AI 修改正文不会授予颜色创作能力。未改文字上的用户颜色�
 [edit-preservation](features/edit-preservation/README.md) 在 Pending 预览与接受时统一保留；
 新增或替换的字素使用默认呈现，不从相邻文字推断强调。字号仍由内容角色决定，题注默认比正文小一级。
 
+编辑器导出与后端 JSON 写出通过 [editing](./editing.ts) 公开的 [连续范围写出](./shared/functions/renderMarkdownInlineSegments.ts) 共用语法排序、链接目标与代码围栏。强调覆盖整个链接及邻文时包住链接，等长时链接在外，行内代码始终在最内层。只有完整范围两端的空白移到分隔符外。转义、代码围栏与相邻内容确定后，由 [Foundation](../../../packages/foundation/README.md#已有能力) 判断星号或双波浪线能否配对；不能配对时才用成对无属性的 `strong`、`em`、`del`，不插入空格或零宽字符。要在正文展示这些标签的字面写法时使用行内代码或转义。
+
 current Markdown 投影按连续 mark 范围输出强调，Citation atom 与相邻文本共同参与范围计算。
 来源 projector 只返回 atom 的 canonical 正文 token，不吞掉其 marks；范围内的空白与范围外空白分别保留，
 避免 `**正文 [@ref]**` 在接受 pending 后退化成 `**正文 **[@ref]`。
