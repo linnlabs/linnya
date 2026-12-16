@@ -1,0 +1,128 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2024",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "paths": {
+      "@app/schemas": [
+        "packages/schemas/src/index.ts"
+      ],
+      "@app/schemas/*": [
+        "packages/schemas/src/*"
+      ],
+      "@app/localization": [
+        "apps/renderer/app/localization/index.ts"
+      ],
+      "@app/*": [
+        "apps/renderer/app/*"
+      ],
+      "@/*": [
+        "apps/renderer/*"
+      ],
+      "@plugin/backend/*": [
+        "packages/plugin-host-contract/backend/*.ts"
+      ],
+      "@plugin/backend/worker/*": [
+        "packages/plugin-host-contract/backend/worker/*.ts"
+      ],
+      "@plugin/renderer/*": [
+        "packages/plugin-host-contract/renderer/*.ts"
+      ],
+      "@plugin/knowledge/shared": [
+        "packages/plugins/knowledge/src/shared/index.ts"
+      ],
+      "@plugin/knowledge/renderer": [
+        "packages/plugins/knowledge/src/renderer/index.ts"
+      ],
+      "@linnya/foundation": [
+        "packages/foundation/src/index.ts"
+      ],
+      "@linnya/plugin-host-contract": [
+        "packages/plugin-host-contract/index.ts"
+      ],
+      "@linnya/plugin-host-contract/backend": [
+        "packages/plugin-host-contract/backend/index.ts"
+      ],
+      "@linnya/plugin-host-contract/backend/*": [
+        "packages/plugin-host-contract/backend/*.ts"
+      ],
+      "@linnya/plugin-host-contract/renderer": [
+        "packages/plugin-host-contract/renderer/index.ts"
+      ],
+      "@linnya/plugin-host-contract/renderer/*": [
+        "packages/plugin-host-contract/renderer/*.ts"
+      ],
+      "@linnya/color-core": [
+        "packages/color-core/src/index.ts"
+      ],
+      "@linnya/color-core/palette": [
+        "packages/color-core/src/palette/index.ts"
+      ],
+      "@linnya/text-diff-core": [
+        "packages/text-diff-core/src/index.ts"
+      ],
+      "@linnya/text-measurement-core": [
+        "packages/text-measurement-core/src/index.ts"
+      ],
+      "@shared/*": [
+        "src/shared/*",
+        "apps/renderer/shared/*"
+      ],
+      "@core/*": [
+        "src/core/*"
+      ],
+      "@infra/*": [
+        "src/infra/*"
+      ],
+      "@parsers/*": [
+        "src/features/parsers/*"
+      ],
+      "@task-queue/*": [
+        "src/infra/task-queue/*"
+      ],
+      "@tools/*": [
+        "src/tools/*"
+      ],
+      "@transcription/*": [
+        "src/features/transcription/*"
+      ],
+      "@linnya/markdown-domain/editing": [
+        "src/domains/markdown/editing.ts"
+      ],
+      "@linnya/provider-catalog": [
+        "packages/provider-catalog/src/index.ts"
+      ],
+      "@linnya/provider-catalog/runtime-bindings": [
+        "packages/provider-catalog/src/runtime-bindings.ts"
+      ],
+      "@plugin/backend/documentTypeBackendHook": [
+        "src/plugin-sdk/backend/documentTypeBackendHook.ts"
+      ],
+      "@plugin/backend/pluginIpcRuntime": [
+        "src/plugin-sdk/backend/pluginIpcRuntime.ts"
+      ]
+    },
+    "allowImportingTsExtensions": true,
+    "types": [
+      "node",
+      "vite/client",
+      "electron"
+    ],
+    "declaration": false
+  },
+  "include": [
+    "src/**/*.test.ts",
+    "src/**/__tests__/**/*.ts",
+    "../../../src/**/*.d.ts",
+    "../../../apps/renderer/env.d.ts",
+    "../../../apps/renderer/types/*.d.ts",
+    "../../../apps/renderer/shims-vue.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
+}
