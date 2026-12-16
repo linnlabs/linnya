@@ -92,10 +92,10 @@ describe('启动失败对话框', () => {
       errorMessage: 'Database migration failed at v70 -> v71',
       context: CONTEXT,
     });
-    expect(view.headline).toBe('数据升级没有完成');
+    expect(view.headline).toBe('数据升级未完成');
     expect(view.detail).toContain('v70 → v71');
-    expect(view.detail).toContain('这一步已经回滚，之前完成的步骤保留');
-    expect(view.detail).not.toContain('没有改动');
+    expect(view.detail).toContain('该步骤已回滚，此前完成的步骤已保留');
+    expect(view.detail).not.toContain('未被修改');
     expect(view.diagnostics).toContain('migration: v70 -> v71');
   });
 
@@ -110,9 +110,9 @@ describe('启动失败对话框', () => {
       errorMessage: 'file is not a database',
       context: CONTEXT,
     });
-    expect(newer.detail.startsWith('原数据没有改动。')).toBe(true);
-    expect(corrupt.detail).not.toContain('没有改动');
-    expect(corrupt.detail).toContain('不要删除、移动或覆盖数据目录');
+    expect(newer.detail.startsWith('原数据未被修改。')).toBe(true);
+    expect(corrupt.detail).not.toContain('未被修改');
+    expect(corrupt.detail).toContain('请勿删除、移动或覆盖数据目录');
   });
 
   it('Main 自身的启动失败没有类别：按原因未知说明，附上错误文案并把主目录写成 ~', async () => {

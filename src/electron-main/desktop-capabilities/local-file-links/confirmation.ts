@@ -34,14 +34,14 @@ export function describeLocalFileLinksConfirmation(
     const more = count - VISIBLE_PATHS;
     const folder = commonParent(filePaths, windows ? path.win32 : path.posix);
     if (chinese) {
-      lines.push('……以及另外 ' + more + ' 个' + (folder ? '，都在 ' + folder + ' 里' : ''));
+      lines.push('……以及另外 ' + more + ' 个' + (folder ? '，均位于 ' + folder : ''));
     } else {
       lines.push('…and ' + more + ' more' + (folder ? ' in ' + folder : ''));
     }
   }
   const fileManager = windows ? 'File Explorer' : 'Finder';
   const note = chinese
-    ? '文件只会在你点击时打开或在' + (windows ? '文件资源管理器' : '访达') + '中显示。'
+    ? '文件仅在点击时打开或在' + (windows ? '文件资源管理器' : '访达') + '中显示。'
     : 'Files open or show in ' + fileManager + ' only when you click them.';
   return {
     type: 'question',
@@ -50,9 +50,9 @@ export function describeLocalFileLinksConfirmation(
     cancelId: 0,
     noLink: true,
     message: chinese
-      ? '允许“' + name + '”检查和打开' + (count === 1 ? '这个本机文件？' : '这 ' + count + ' 个本机文件？')
-      : 'Allow “' + name + '” to check and open ' +
-        (count === 1 ? 'this file' : 'these ' + count + ' files') + ' on your computer?',
+      ? '“' + name + '”请求检查并打开' + (count === 1 ? '该本机文件' : '以下 ' + count + ' 个本机文件')
+      : '“' + name + '” requests access to check and open ' +
+        (count === 1 ? 'this local file' : 'these ' + count + ' local files'),
     detail: [...lines, '', note].join('\n'),
   };
 }

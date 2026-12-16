@@ -28,7 +28,7 @@ const COPIES: Readonly<Record<'zh' | 'en', DataUpgradeWindowCopy>> = Object.free
   zh: Object.freeze({
     language: 'zh-CN',
     title: '正在升级数据',
-    detail: '数据较多时可能需要几分钟，请不要关闭 Linnya',
+    detail: '数据量较大时可能需要数分钟，请勿关闭 Linnya。',
   }),
   en: Object.freeze({
     language: 'en',

@@ -84,8 +84,8 @@ describe('本机文件链接原生确认', () => {
     await expect(confirm()).resolves.toMatchObject({ value: { state: 'processed', accepted: locators } });
     await expect(confirm()).resolves.toMatchObject({ value: { state: 'processed', accepted: locators } });
     expect(mocks.messageBox).toHaveBeenCalledExactlyOnceWith(windowFixture, expect.objectContaining({
-      message: '允许“示例插件”检查和打开这 2 个本机文件？',
-      detail: [files[1], files[2], '', '文件只会在你点击时打开或在' + zhFileManager + '中显示。'].join('\n'),
+      message: '“示例插件”请求检查并打开以下 2 个本机文件',
+      detail: [files[1], files[2], '', '文件仅在点击时打开或在' + zhFileManager + '中显示。'].join('\n'),
     }));
   });
 
@@ -99,10 +99,10 @@ describe('本机文件链接原生确认', () => {
     })).resolves.toEqual({ ok: true, value: { state: 'canceled' } });
     expect(mocks.messageBox).toHaveBeenCalledExactlyOnceWith(windowFixture, {
       type: 'question', noLink: true, buttons: ['取消', '允许'], defaultId: 0, cancelId: 0,
-      message: '允许“示例插件”检查和打开这 128 个本机文件？',
+      message: '“示例插件”请求检查并打开以下 128 个本机文件',
       detail: [
-        ...files.slice(0, 8), '……以及另外 120 个，都在 ' + folder + ' 里', '',
-        '文件只会在你点击时打开或在' + zhFileManager + '中显示。',
+        ...files.slice(0, 8), '……以及另外 120 个，均位于 ' + folder, '',
+        '文件仅在点击时打开或在' + zhFileManager + '中显示。',
       ].join('\n'),
     });
   });
@@ -130,7 +130,7 @@ describe('本机文件链接原生确认', () => {
       .resolves.toEqual({ ok: true, value: { state: 'canceled' } });
     expect(mocks.messageBox).toHaveBeenCalledExactlyOnceWith(windowFixture, {
       type: 'question', noLink: true, buttons: ['Cancel', 'Allow'], defaultId: 0, cancelId: 0,
-      message: 'Allow “示例插件” to check and open this file on your computer?',
+      message: '“示例插件” requests access to check and open this local file',
       detail: pdf + '\n\nFiles open or show in ' + fileManager + ' only when you click them.',
     });
   });
@@ -138,7 +138,7 @@ describe('本机文件链接原生确认', () => {
   it('不同磁盘上的文件省略共同目录，Windows 英文用 File Explorer', () => {
     const files = Array.from({ length: 8 }, (_, index) => 'C:\\docs\\' + index + '.pdf').concat('D:\\other.pdf');
     const options = describeLocalFileLinksConfirmation(files, { id: 'sample', name: 'Example' }, 'en-US', 'win32');
-    expect(options.message).toBe('Allow “Example” to check and open these 9 files on your computer?');
+    expect(options.message).toBe('“Example” requests access to check and open these 9 local files');
     expect(options.detail).toBe([
       ...files.slice(0, 8), '…and 1 more', '', 'Files open or show in File Explorer only when you click them.',
     ].join('\n'));

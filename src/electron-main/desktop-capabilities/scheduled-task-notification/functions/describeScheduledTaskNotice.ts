@@ -16,20 +16,20 @@ export function describeScheduledTaskNotice(event: ScheduledTaskNotification, ch
         title: event.task_name,
         body: event.interrupted
           ? text('应用重启后批准已失效，点击查看', 'The approval expired after a restart. Click to review')
-          : text('等你批准命令', 'Waiting for you to approve a command'),
+          : text('等待批准命令', 'Awaiting command approval'),
       };
     case 'failed':
-      return { title: event.task_name, body: text('没有完成，点击查看原因', 'Did not finish. Click to see why') };
+      return { title: event.task_name, body: text('运行未完成，点击查看原因', 'Run did not complete. Click to view details') };
     case 'auto_paused':
       return {
         title: event.task_name,
         body: event.cause === 'failures'
           ? text('连续失败，已自动暂停', 'Paused after several failures in a row')
-          : text('14 天没有看过结果，已自动暂停', 'Paused because results went unread for 14 days'),
+          : text('连续 14 天未查看结果，已自动暂停', 'Paused because results remained unread for 14 days'),
       };
     case 'catch_up':
       return {
-        title: text('正在补跑定时任务', 'Catching up on scheduled tasks'),
+        title: text('正在补执行定时任务', 'Catching up on scheduled tasks'),
         body: text(`${event.task_count} 个错过的任务`, `${event.task_count} missed tasks`),
       };
   }

@@ -44,10 +44,10 @@ it('窗口不在前台时发系统通知：标题是对话名，正文说在等�
     desktop.locale = 'en-US';
     notifications.notify(event);
     expect(desktop.notices.map(notice => notice.options)).toEqual([
-      { title: '发布方案', body: '等你批准命令（Codex 发起）' },
+      { title: '发布方案', body: '等待批准命令（Codex 发起）' },
       // 调用方没报名称时用入口名。
-      { title: '未命名对话', body: '等你回答（Linnya CLI 发起）' },
-      { title: '发布方案', body: 'Waiting for you to approve a command (started by Codex)' },
+      { title: '未命名对话', body: '等待回复（Linnya CLI 发起）' },
+      { title: '发布方案', body: 'Awaiting command approval (started by Codex)' },
     ]);
 
     desktop.notices[0]?.handlers.get('click')?.();

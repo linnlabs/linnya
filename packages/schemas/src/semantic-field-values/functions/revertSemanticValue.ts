@@ -29,6 +29,6 @@ export function assertEditedValueCanRevert(
   name: string, objectId: string, current: SemanticValue, restored: SemanticValue | undefined,
 ): void {
   if (restored === undefined || (Array.isArray(current) && Array.isArray(restored) && current.length !== restored.length)) {
-    throw new SemanticLayerError('undo_conflict', `“${name}”后来填写的值无法按原定义完整保留，先处理该值再撤回`, { objectId });
+    throw new SemanticLayerError('undo_conflict', `“${name}”后续填写的值无法按原定义完整保留，处理该值后才能撤回`, { objectId });
   }
 }
