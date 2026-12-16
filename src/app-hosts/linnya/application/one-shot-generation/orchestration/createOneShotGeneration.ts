@@ -12,10 +12,11 @@ const logger = getLogger('OneShotGeneration');
 const MAX_RETRIES = 2;
 
 function report(event: OneShotFailure, startedAt: number, request?: OneShotGenerationRequest, error?: unknown) {
+  const unexpected = error === undefined ? undefined : describeUnexpectedError(error);
   logger.warn('一次性生成失败', {
     purpose: request?.purpose, modelId: request?.modelId, kind: event.kind, code: event.code,
     durationMs: Date.now() - startedAt,
-    ...(error === undefined ? {} : { unexpected: describeUnexpectedError(error) }),
+    ...(unexpected ? { unexpected } : {}),
   });
   return event;
 }
