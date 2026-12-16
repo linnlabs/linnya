@@ -106,7 +106,7 @@ describe('一轮回复末尾的改动清单', () => {
 
     const tail = host.querySelector('.conversation-visual-row__tail');
     const note = tail?.querySelector('.conversation-visual-row__tail-line > .run-document-changes-note');
-    expect(note?.textContent?.replace(/\s+/g, ' ').trim()).toBe('改了 2 份文档·1 份待审阅');
+    expect(note?.textContent?.replace(/\s+/g, ' ').trim()).toBe('已修改 2 份文档·1 份待审阅');
     // 时长改由终态折叠行“已工作 x 分 x 秒”表达，回答下方不再重复。
     expect(tail?.textContent).not.toContain('18m 40s');
     expect(tail?.querySelector('.run-document-changes-list')).toBeNull();
@@ -146,7 +146,7 @@ describe('一轮回复末尾的改动清单', () => {
     port.list.mockResolvedValue({ items: [report], truncated: false });
     const host = await mountTail({ durationMs: 0 });
     const note = host.querySelector('.run-document-changes-note') as HTMLButtonElement;
-    expect(note.textContent?.replace(/\s+/g, ' ').trim()).toBe('改了《市场调研报告》·4 处待审阅');
+    expect(note.textContent?.replace(/\s+/g, ' ').trim()).toBe('已修改《市场调研报告》·4 处待审阅');
     expect(note.querySelector('.run-document-changes-note__chevron')).toBeNull();
     note.click();
     await settle();

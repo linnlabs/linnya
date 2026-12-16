@@ -72,7 +72,7 @@ describe('resolveConversationMessage', () => {
     expect(resolveConversationMessage(
       'conversation.flow.missingProjectForSend',
       (_key, fallback) => fallback,
-    )).toBe('当前版本会话必须依附项目：缺少 projectId，已中止发送。');
+    )).toBe('当前对话未关联项目，已中止发送。');
 
     expect(resolveConversationMessage(
       'conversation.flow.deepResearch.weeklyLimitReached',
@@ -98,7 +98,7 @@ describe('resolveConversationMessage', () => {
     expect(resolveConversationMessage(
       'conversation.flow.conversationExecutionFailed',
       (_key, fallback) => fallback,
-    )).toBe('Conversation 执行失败');
+    )).toBe('对话执行失败');
 
     expect(resolveConversationMessage(
       'conversation.flow.agentExecutionFailed',
