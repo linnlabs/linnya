@@ -474,9 +474,8 @@ PACKAGES
 - safer-buffer@2.1.2 — MIT — https://github.com/ChALkeR/safer-buffer — sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==
 - sax@1.4.1 — ISC — https://github.com/isaacs/sax-js — sha512-+aWOz7yVScEGoKNd4PA10LZ8sk0A/z5+nXQG5giUO5rprX9jgYsTdov9qCchZiPIZezbZH+jRut8nPodFAX4Jg==
 - saxes@6.0.0 — ISC — https://github.com/lddubeau/saxes — sha512-xAg7SOnEhrm5zI3puOOKyy1OMcMlIJZYNJY7xLBwSze0UjhPLnWfj2GF2EpT0jmzaJKIWKHLsaSSajf35bcYnA==
-- semver@6.3.1 — ISC — https://github.com/npm/node-semver — sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==
-- semver@7.7.3 — ISC — https://github.com/npm/node-semver — sha512-SdsKMrI9TdgjdweUSR9MweHA4EJ8YxHn8DFaDisvhVlUOe4BF1tLD7GAj0lIqWVl+dPb/rExr0Btby5loQm20Q==
-- semver@7.8.5 — ISC — https://github.com/npm/node-semver — sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==
+- semver@6.3.2 — ISC — https://github.com/npm/node-semver — sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==
+- semver@7.8.6 — ISC — https://github.com/npm/node-semver — sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==
 - send@1.2.0 — MIT — https://github.com/pillarjs/send — sha512-uaW0WwXKpL9blXE2o0bRhoL2EGXIrZxQ2ZQ4mgcfoBxdFmQold+qWsD2jLrfZ0trjKL6vOw0j//eAwcALFjKSw==
 - serve-static@2.2.0 — MIT — https://github.com/expressjs/serve-static — sha512-61g9pCh0Vnh7IutZjtLGGpTA355+OPn2TyDv/6ivP2h/AdAVX9azsoxmg2/M6nZeQZNYBEwIcsne1mJd9oQItQ==
 - set-blocking@2.0.0 — ISC — https://github.com/yargs/set-blocking — sha512-KiKBS8AnWGEyLzofFfmvKwpdPzqiy16LvQfK3yv/fVH7Bj13/wl3JSR1J+rfgRE9q7xUJK4qvgS8raSOeLUehw==
@@ -6362,7 +6361,7 @@ modification. This license may not be modified without the express written
 permission of its copyright owner.
 
 ----- LICENSE 4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b -----
-Applies to: color-support@1.1.3, nopt@5.0.0, npmlog@5.0.1, once@1.4.0, rimraf@3.0.2, semver@6.3.1, semver@7.7.3, semver@7.8.5, wrappy@1.0.2
+Applies to: color-support@1.1.3, nopt@5.0.0, npmlog@5.0.1, once@1.4.0, rimraf@3.0.2, semver@6.3.2, semver@7.8.6, wrappy@1.0.2
 Installed file names: LICENSE
 
 The ISC License
