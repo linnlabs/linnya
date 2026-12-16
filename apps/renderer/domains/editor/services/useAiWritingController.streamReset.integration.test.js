@@ -5,31 +5,55 @@ import StarterKit from '@tiptap/starter-kit'
 import { createPinia, setActivePinia } from 'pinia'
 import { ref, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PromptKeys } from '@app/schemas'
+import { OneShotGenerationError } from '@/app/model-inference/definitions/oneShotGeneration'
+import { useNotificationStore } from '@/app/notification'
+import { useAiSettingsStore } from '@/shared/stores/aiSettings'
 
 /*
- * 真实的 tiptap 编辑器、StreamingMarkdown 插件、queueProcessor、流式处理器与写作控制器；
- * 只把网络（generateTextStream）和 WASM 解析换成脚本：每个分片解析成一段正文。
+ * 真实的 tiptap 编辑器、StreamingMarkdown 插件、queueProcessor、流式处理器、aiSettings store 与写作控制器；
+ * 只把网络（streamOneShot）和 WASM 解析换成脚本：每个分片解析成一段正文。
  */
 const mocks = vi.hoisted(() => ({
   /** 字符串是一个正文分片，'reset' 是一次撤回。 */
   script: [],
+  /** 非空时让 streamOneShot 抛出该错误，验证失败后的清理与自动补全恢复。 */
+  failure: null,
+  /** 记录写作流执行期间看到的 isProgrammaticallyDisabled 值。 */
+  disabledDuringStream: null,
+  /** 记录最近一次 streamOneShot 收到的调用参数。 */
+  lastCall: null,
+  context: { context_before: '上文内容', context_after: '下文内容' },
 }))
 
 vi.mock('@tiptap/vue-3', () => ({ VueNodeViewRenderer: vi.fn(() => vi.fn()) }))
-vi.mock('@app/model-inference', () => ({
-  determineModelId: () => 'scripted-model',
-  // 同一轮同步发出全部回调：最坏的到达顺序，撤回紧跟在还没解析完的分片后面。
-  generateTextStream: async (_payload, callbacks) => {
-    callbacks.onOpen?.()
-    for (const step of mocks.script) {
-      if (step === 'reset') callbacks.onTextReset?.()
-      else callbacks.onTextChunk?.(step)
-    }
-    callbacks.onStreamEnd?.()
-  },
-}))
+vi.mock('@app/model-inference', async importOriginal => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    // 同一轮同步发出全部回调：最坏的到达顺序，撤回紧跟在还没解析完的分片后面。
+    streamOneShot: async (purpose, input, options) => {
+      mocks.lastCall = { purpose, input, options }
+      mocks.disabledDuringStream = useAiSettingsStore().isProgrammaticallyDisabled
+      if (mocks.failure) {
+        throw mocks.failure
+      }
+      let finalText = ''
+      for (const step of mocks.script) {
+        if (step === 'reset') {
+          finalText = ''
+          options?.onReset?.()
+        } else {
+          finalText += step
+          options?.onDelta?.(step)
+        }
+      }
+      return finalText
+    },
+  }
+})
 vi.mock('../features/AiWriting/config/contextConfig', () => ({
-  getWritingStructuredContext: async () => ({ context_before: '', context_after: '' }),
+  getWritingStructuredContext: async () => mocks.context,
 }))
 vi.mock('../../../shared/services/markdownService', () => ({
   initializeNewStreamingParser: async () => ({}),
@@ -108,10 +132,14 @@ function blockTexts(editor) {
   return texts
 }
 
-async function write(editor, triggerPos, script) {
+async function write(editor, triggerPos, script, failure = null) {
   mocks.script = script
+  mocks.failure = failure
+  mocks.disabledDuringStream = null
+  mocks.lastCall = null
   const editorRef = shallowRef(editor)
-  const { handlers, initializeParser } = useStreamingHandlers(editorRef, { wasmStreamingParser: null, aiError: ref(null) })
+  const aiError = ref(null)
+  const { handlers, initializeParser } = useStreamingHandlers(editorRef, { wasmStreamingParser: null, aiError })
   const { handleAiPromptSubmit } = useAiWritingController({
     editor: editorRef,
     uiStore: { aiPromptTriggerPos: triggerPos, hideAiPrompt: vi.fn() },
@@ -120,12 +148,19 @@ async function write(editor, triggerPos, script) {
     message: key => key,
   })
   await handleAiPromptSubmit({ prompt: '写一段' })
-  // 流式写入在后台排队处理，等插件回到空闲即全部落定。
   await vi.waitFor(() => expect(STREAMING_PLUGIN_KEY.getState(editor.state)?.isActiveStream).toBe(false))
+  return { aiError }
 }
 
-beforeEach(() => setActivePinia(createPinia()))
-afterEach(() => editors.splice(0).forEach(editor => editor.destroy()))
+beforeEach(() => {
+  setActivePinia(createPinia())
+  mocks.context = { context_before: '上文内容', context_after: '下文内容' }
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+})
+afterEach(() => {
+  editors.splice(0).forEach(editor => editor.destroy())
+  vi.restoreAllMocks()
+})
 
 describe('AI 写作遇到模型重试撤回正文', () => {
   it('在空块里写：作废的段落被撤回，重试后的内容仍填进原来的空块，后文不受影响', async () => {
@@ -133,6 +168,14 @@ describe('AI 写作遇到模型重试撤回正文', () => {
 
     await write(editor, 2, ['作废的段落', '作废的第二段', 'reset', '重试的段落', '第二段'])
 
+    expect(mocks.lastCall?.purpose).toBe(PromptKeys.WRITING)
+    expect(mocks.lastCall?.input).toEqual({
+      instruction: '写一段',
+      contextBefore: '上文内容',
+      contextAfter: '下文内容',
+    })
+    expect(mocks.disabledDuringStream).toBe(true)
+    expect(useAiSettingsStore().isProgrammaticallyDisabled).toBe(false)
     expect(blockTexts(editor)).toEqual(['重试的段落', '第二段', '后文'])
     expect(editor.state.doc.firstChild?.attrs['id']).toBe('empty')
   })
@@ -151,5 +194,34 @@ describe('AI 写作遇到模型重试撤回正文', () => {
     await write(editor, 4, ['同一句', 'reset', '同一句'])
 
     expect(blockTexts(editor)).toEqual(['前文', '同一句'])
+  })
+
+  it('写作失败后恢复自动补全、退出生成态；无可用模型时通过通知展示明确提示', async () => {
+    const editor = await createEditor([root('before', '前文')])
+    const aiSettings = useAiSettingsStore()
+    const notifications = useNotificationStore()
+
+    const modelUnavailable = new OneShotGenerationError('暂无可用模型，请先在设置中添加或配置模型。', {
+      kind: 'model_unavailable',
+      code: 'one_shot.model_not_configured',
+      purpose: PromptKeys.WRITING,
+    })
+
+    const { aiError } = await write(editor, 4, [], modelUnavailable)
+
+    expect(mocks.disabledDuringStream).toBe(true)
+    expect(aiSettings.isProgrammaticallyDisabled).toBe(false)
+    expect(STREAMING_PLUGIN_KEY.getState(editor.state)?.isActiveStream).toBe(false)
+    expect(aiError.value).toEqual({
+      message: '暂无可用模型，请先在设置中添加或配置模型。',
+      code: 'one_shot.model_not_configured',
+    })
+    expect(notifications.message).toBe('暂无可用模型，请先在设置中添加或配置模型。')
+    expect(notifications.type).toBe('error')
+
+    // 普通网络/流错误同样必须恢复自动补全
+    await write(editor, 4, [], new Error('provider failed'))
+    expect(mocks.disabledDuringStream).toBe(true)
+    expect(aiSettings.isProgrammaticallyDisabled).toBe(false)
   })
 })

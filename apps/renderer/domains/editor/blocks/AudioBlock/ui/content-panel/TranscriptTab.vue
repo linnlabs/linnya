@@ -78,6 +78,7 @@ import { ref, computed, onBeforeUnmount, provide, watch } from 'vue'
 import { useEditor, EditorContent } from '@tiptap/vue-3'
 import { useAudioContentStore, useAudioRuntimeStore, useAudioEditorsStore } from '../../store/index.js'
 import { useNotificationStore } from '@/app/notification'
+import { isOneShotModelUnavailableError } from '@app/model-inference'
 import { useFindReplaceStore } from '../../../../features/FindReplace/store/useFindReplaceStore.js'
 import { CopyIcon } from '@linnya/renderer-ui/icons';
 import { TranslateIcon } from '@linnya/renderer-ui/icons';
@@ -315,6 +316,7 @@ const selectLanguage = async (langCode) => {
     2000
   )
   
+  let errorReported = false
   try {
     // 动态导入翻译服务
     const { translateTranscript } = await import('../../services/audioContentAiService.js')
@@ -324,7 +326,7 @@ const selectLanguage = async (langCode) => {
       { segments },
       lang?.serviceLabel || langCode,
       {
-        onTextChunk: (chunk) => {
+        onTextChunk: () => {
           // 实时翻译进度（静默处理）
         },
         onStreamEnd: (translatedSegments) => {
@@ -344,11 +346,14 @@ const selectLanguage = async (langCode) => {
         },
         onError: (error) => {
           console.error('❌ [TranscriptTab] 翻译失败:', error)
+          errorReported = true
           isTranslating.value = false
           notificationStore.show(
-            editorMessage('editor.audioBlock.toast.translationFailed'),
+            isOneShotModelUnavailableError(error)
+              ? error.message
+              : editorMessage('editor.audioBlock.toast.translationFailed'),
             'error',
-            3000
+            isOneShotModelUnavailableError(error) ? 4000 : 3000
           )
         }
       }
@@ -356,11 +361,15 @@ const selectLanguage = async (langCode) => {
   } catch (error) {
     console.error('❌ [TranscriptTab] 翻译服务加载失败:', error)
     isTranslating.value = false
-    notificationStore.show(
-      editorMessage('editor.audioBlock.toast.translationFailed'),
-      'error',
-      3000
-    )
+    if (!errorReported && error?.name !== 'AbortError') {
+      notificationStore.show(
+        isOneShotModelUnavailableError(error)
+          ? error.message
+          : editorMessage('editor.audioBlock.toast.translationFailed'),
+        'error',
+        isOneShotModelUnavailableError(error) ? 4000 : 3000
+      )
+    }
   }
 }
 

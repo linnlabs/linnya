@@ -13,8 +13,8 @@
 
 ## AI 调用入口与 Prompt Key（重要）
 
-- **调用入口**：统一使用 `POST /api/v1/conversation/next`（你们的“简单链路”同样走该端点）
-  - 参考：`apps/renderer/app/model-inference/orchestration/unifiedApiService.js`
+- **调用入口**：统一使用 `POST /api/v1/conversation/next`（独立 Agent 流）
+  - 参考：`apps/renderer/app/model-inference/orchestration/streamAgentConversation.ts`
 - **不传历史**：简单链路通过 `options.persist=false` + 不传/传空 `options.conversationHistory` 来实现
 - **Review Prompt Key**：`REVIEW: 'review'`（已在后端注册，见 `src/prompts/types.ts`）
 
@@ -102,7 +102,7 @@ Review 必须走 Agent 模式（`options.mode='agent'`），因为：
   - 审阅开始前强制保存当前文档，确保后端读取到同一份正式版本
   - 通过 `reviewDocumentChunker.ts` 从 editor 导出全文 `document_fragment`，按块分段（chunk）
   - 以 **Agent 模式**顺序执行：角色 × chunk
-    - 入口：`generateTextStream(...)` → `POST /api/v1/conversation/next`
+    - 入口：`streamAgentRun(...)` → `POST /api/v1/conversation/next`
     - 必须：`mode='agent'` + `prompt_key='review'` + `enableTools=true`
     - 每段都携带：
       - `document_fragment`（DocumentView 协议，包含 document_id、当前 document_version 与 `[#ref]`）
@@ -210,7 +210,7 @@ Review 列表完全来自当前编辑器文档中的批注。
   - 从 `useUIStore().getEditor()` 获取编辑器实例（所见即所得）
   - 审阅开始前保存文档
   - 通过 `reviewDocumentChunker.ts` 分段导出 `document_fragment`
-  - 顺序调用 `generateTextStream`（Agent 模式）触发后端工具创建文档版本
+  - 顺序调用 `streamAgentRun`（Agent 模式）触发后端工具创建文档版本
   - 每段结束后读取最新文档，只合并新增批注
 
 ### ReviewDashboard（结果页）

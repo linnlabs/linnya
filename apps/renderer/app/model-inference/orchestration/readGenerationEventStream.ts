@@ -1,15 +1,16 @@
 import {
-  createServerSentEventFrameParser,
   validateSSEEvent,
   type SSEEvent,
   type ServerSentEventFrame,
 } from '@linnlabs/linnkit/contracts';
+import { errorToString } from '@linnya/foundation';
 import {
   GenerationStreamError,
   type GenerationErrorEvent,
   type GenerationTransportEndEvent,
 } from '../definitions/generationStream';
 import { resolveGenerationStreamFailure } from '../functions/resolveGenerationStreamFailure';
+import { readServerSentEventFrames } from './readServerSentEventFrames';
 
 /**
  * Linnya 自有的会话事件，不在 Linnkit 的 SSE 合同里；生成请求不消费它，读到直接跳过。
@@ -20,19 +21,16 @@ const IGNORED_LINNYA_EVENTS = new Set(['user_input_committed']);
 /**
  * 读完一条 /conversation/next 的 SSE 响应，按顺序把已校验的事件交给 onEvent。
  *
- * 分帧交给 Linnkit 的 parser：event 行和 data 行可能落在不同的网络分块里，逐块拆行会丢事件名。
- * 读完后按收尾事实判断成败，失败时抛 GenerationStreamError；取消时抛 AbortError。
+ * 分帧与流读取复用 readServerSentEventFrames；读完后按收尾事实判断成败，
+ * 失败时抛 GenerationStreamError；取消时抛 AbortError。
  */
 export async function readGenerationEventStream(
   body: ReadableStream<Uint8Array>,
   onEvent: (event: SSEEvent) => void,
   signal?: AbortSignal | null,
 ): Promise<void> {
-  const reader = body.getReader();
-  const parser = createServerSentEventFrameParser();
   let firstError: GenerationErrorEvent | undefined;
   let transportEnd: GenerationTransportEndEvent | undefined;
-  let reachedEnd = false;
 
   const dispatch = (frame: ServerSentEventFrame): void => {
     const eventName = frame.event ?? 'message';
@@ -42,7 +40,7 @@ export async function readGenerationEventStream(
       payload = JSON.parse(frame.data);
     } catch (error) {
       throw new GenerationStreamError(
-        `Invalid SSE JSON payload for event=${eventName}: ${error instanceof Error ? error.message : String(error)}`,
+        `Invalid SSE JSON payload for event=${eventName}: ${errorToString(error)}`,
         'protocol',
       );
     }
@@ -68,27 +66,7 @@ export async function readGenerationEventStream(
     onEvent(event);
   };
 
-  try {
-    while (true) {
-      // 调用方按 AbortError 区分“用户取消”与失败；signal 带自定义 reason 时 throwIfAborted 会抛那个 reason，所以显式构造。
-      if (signal?.aborted) throw new DOMException('Request aborted by user', 'AbortError');
-      const { done, value } = await reader.read();
-      if (done) {
-        parser.finish().forEach(dispatch);
-        reachedEnd = true;
-        break;
-      }
-      parser.feed(value).forEach(dispatch);
-    }
-  } finally {
-    if (!reachedEnd) {
-      // 取消或协议错误后收回连接；收回失败不能盖过原来的错误，只记一条。
-      await reader.cancel().catch((cleanupError: unknown) => {
-        console.warn('[UnifiedAPI] 取消未读完的 SSE reader 失败:', cleanupError);
-      });
-    }
-    reader.releaseLock();
-  }
+  await readServerSentEventFrames(body, dispatch, signal);
 
   const failure = resolveGenerationStreamFailure({ firstError, transportEnd });
   if (failure) throw failure;
