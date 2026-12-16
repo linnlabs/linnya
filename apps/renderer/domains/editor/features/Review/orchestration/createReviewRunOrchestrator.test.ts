@@ -147,6 +147,15 @@ it('每段合并新增批注，后续角色使用新版本，撤销和重做正�
   expect(editor.state.doc.child(0).attrs.annotations).toEqual([review]);
 });
 
+it('审阅开始时同步带入的新段落也在审阅范围内', async () => {
+  const { read, stream, startReview } = await setup(blocksContent(['b1']));
+  read.mockReset().mockResolvedValue({ success: true,
+    data: { versionNumber: 2, pendingRevisions: [], content: blocksContent(['b1', 'b2']) } });
+  await startReview();
+  expect(stream.mock.calls[0]?.[0].documentFragment).toContain('块2');
+  expect(stream.mock.calls[0]?.[0].documentFragment).toContain('document_version: 2');
+});
+
 it('两段之间删除后续段的块，后续请求不包含被删块', async () => {
   const ids = Array.from({ length: 82 }, (_, index) => `b${index + 1}`);
   const documentContent = blocksContent(ids);

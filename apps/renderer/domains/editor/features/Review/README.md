@@ -4,7 +4,7 @@
 
 ## 执行与批注
 
-[运行编排](./orchestration/createReviewRunOrchestrator.ts)在审阅前保存文档。开始时[分段器](./utils/reviewDocumentChunker.ts)只按完整根块的块数和字符数规则决定哪些根块身份分在一段；每次发送前再按上一次 `syncMarkdownDocumentSession` 返回的版本，用当前编辑器正文重新导出这一组块并把版本号直接写入 DocumentView。已删除的块跳过，期间新增的块不审也不重新分组；整组块都被删光时不发请求，仍计入完成进度。各角色依次审阅各段，每次通过 [独立 Agent 流](../../../../app/model-inference/README.md)调用审阅 Agent，隔离对话历史。片段携带文档身份、版本和块引用。角色提示词由[后端](../../../../../../src/app-hosts/linnya/agent-registry/agents/review/)提供。
+[运行编排](./orchestration/createReviewRunOrchestrator.ts)在审阅前保存并同步文档。同步后[分段器](./utils/reviewDocumentChunker.ts)只按完整根块的块数和字符数规则决定哪些根块身份分在一段；每次发送前再按上一次 `syncMarkdownDocumentSession` 返回的版本，用当前编辑器正文重新导出这一组块并把版本号直接写入 DocumentView。已删除的块跳过，期间新增的块不审也不重新分组；整组块都被删光时不发请求，仍计入完成进度。各角色依次审阅各段，每次通过 [独立 Agent 流](../../../../app/model-inference/README.md)调用审阅 Agent，隔离对话历史。片段携带文档身份、版本和块引用。角色提示词由[后端](../../../../../../src/app-hosts/linnya/agent-registry/agents/review/)提供。
 
 [批注工具](../../../../../../src/domains/markdown/tools/create-annotations/MarkdownCreateAnnotationsTool.ts)校验版本，将引用解析为根块身份，把批注及审阅运行标识写入新文档版本。每段结束时由[文档会话](../document-session/README.md)的 `syncMarkdownDocumentSession` 同步新增批注并返回版本，正文、撤销历史和批注草稿保留，下一段携带该版本。
 

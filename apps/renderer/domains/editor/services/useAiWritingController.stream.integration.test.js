@@ -208,6 +208,14 @@ describe('AI 写作流式插入与并发编辑', () => {
     expect(editor.state.selection.head).toBe(findTextPos(editor, '乙') + '乙'.length)
   })
 
+  it('生成内容后面还有正文时，光标停在生成内容末尾而不是下一段开头', async () => {
+    const editor = await createEditor([root('before', '前文'), root('tail', '后文')])
+    await write(editor, 4, ['甲\n\n', '乙'])
+
+    expect(blockTexts(editor)).toEqual(['前文', '甲', '乙', '后文'])
+    expect(editor.state.selection.head).toBe(findTextPos(editor, '乙') + '乙'.length)
+  })
+
   it('在首段前文打字后，后续段落插入与结束都不改选区，继续输入落在用户位置', async () => {
     const editor = await createEditor([root('before', '前文'), root('tail', '后文')])
     let userSelection = { from: 0, to: 0 }

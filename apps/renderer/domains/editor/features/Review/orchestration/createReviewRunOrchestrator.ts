@@ -106,9 +106,10 @@ export function createReviewRunOrchestrator(
       if (runStatus(run) !== 'running') return;
       if (!saved) throw new ReviewWorkflowError('save_before_review_failed', '审阅前保存文档失败');
 
-      const groups = await groupReviewDocumentChunks({ editor, config: getReviewContextConfig() });
-      if (runStatus(run) !== 'running') return;
+      // 先同步再分组：同步可能带入外部刚写入的段落，它们也属于本次审阅范围。
       let version = await syncVersion(run);
+      if (runStatus(run) !== 'running') return;
+      const groups = await groupReviewDocumentChunks({ editor, config: getReviewContextConfig() });
       if (runStatus(run) !== 'running') return;
 
       const totalCalls = selectedAgents.length * groups.length;
