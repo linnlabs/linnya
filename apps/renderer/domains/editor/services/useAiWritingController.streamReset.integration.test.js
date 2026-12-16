@@ -278,6 +278,14 @@ describe('AI 写作遇到模型重试撤回正文与并发编辑', () => {
     expect(blockTexts(editor2)).toEqual(['前文', '同一句'])
   })
 
+  it('最后一个增量是 "<" 时也能完整写入文档末尾', async () => {
+    const editor = await createEditor([root('before', '前文')])
+
+    await write(editor, 4, ['条件满足 x ', '<'])
+
+    expect(blockTexts(editor)).toEqual(['前文', '条件满足 x <'])
+  })
+
   it('写作时用户在上方和下方打字后发生重试：两处手工修改都保留，光标留在用户打字处', async () => {
     const editor = await createEditor([
       root('above', '上方原文'),
