@@ -196,12 +196,13 @@ export function enhanceDevPresetForR8(params: {
         const unclaimable = stored.unclaimableOptionIds(assigned);
         columns = columns.map(col => {
           if (col.id !== mutation.columnId) return col;
-          const { unclaimableOptionIds: _old, ...rest } = col;
-          return {
-            ...rest,
+          const next: { -readonly [Key in keyof BaseGridColumn]: BaseGridColumn[Key] } = {
+            ...col,
             options: assigned,
-            ...(unclaimable.length ? { unclaimableOptionIds: unclaimable } : {}),
           };
+          if (unclaimable.length) next.unclaimableOptionIds = unclaimable;
+          else delete next.unclaimableOptionIds;
+          return next;
         });
         params.onColumnsChanged(columns);
         return {

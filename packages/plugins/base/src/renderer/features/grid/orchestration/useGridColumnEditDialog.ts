@@ -631,12 +631,13 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
         });
       }
       // 后续步骤只用列 ID 和标签，任务用途由刷新后的布局带回。
-      const { taskRole: _previousTaskRole, ...columnWithoutTaskRole } = currentColumn;
-      currentColumn = {
-        ...columnWithoutTaskRole,
+      const nextColumn: { -readonly [Key in keyof BaseGridColumn]: BaseGridColumn[Key] } = {
+        ...currentColumn,
         type: target.type,
-        ...(target.taskRole ? { taskRole: target.taskRole } : {}),
       };
+      if (target.taskRole) nextColumn.taskRole = target.taskRole;
+      else delete nextColumn.taskRole;
+      currentColumn = nextColumn;
     }
 
     // 2. 重命名
@@ -751,10 +752,12 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       if (!receipt.ok) return failWith(resolveGridText(translate, receipt.message));
       options.updateLayoutRevision(receipt.result.revision);
       latestResult = receipt.result;
-      const { agentLock: _previousAgentLock, ...columnWithoutLock } = currentColumn;
-      currentColumn = dialog.agentEditable
-        ? columnWithoutLock
-        : { ...columnWithoutLock, agentLock: 'setting' };
+      const nextColumn: { -readonly [Key in keyof BaseGridColumn]: BaseGridColumn[Key] } = {
+        ...currentColumn,
+      };
+      if (dialog.agentEditable) delete nextColumn.agentLock;
+      else nextColumn.agentLock = 'setting';
+      currentColumn = nextColumn;
     }
 
     // 7. 不允许重复。已有重复时开启失败，留在对话框里列出重复的值，由人处理后再开。
