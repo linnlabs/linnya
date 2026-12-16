@@ -23,9 +23,6 @@ export function createHandlerNames(db: PluginSqliteDatabasePort, project: string
   }
   return {
     agentName,
-    agent(agentId: string | null) {
-      return agentName(agentId) ?? agentId;
-    },
     title(conversationId: string) {
       if (!titles.has(conversationId))
         titles.set(

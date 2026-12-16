@@ -457,6 +457,27 @@ it('matches a named assignee using the registered agent of the current run', asy
   ).toBeUndefined();
   // 没有名称或说明时，目录会把 ID 作为显示名，不应把这个占位值写成署名。
   list.mockReturnValue([{ id: 'default', displayName: 'default', assignable: true }]);
+  const unnamed = p.seed({ [p.roles.status]: p.todo });
+  expect(
+    await p.cli([
+      'task',
+      'claim',
+      p.table,
+      unnamed,
+      String(p.records.read(unnamed)?.revision),
+      'claim-unnamed',
+    ], 'owner')
+  ).toMatchObject({ ok: true });
+  const claimedPage = await p.rowsFor(p.db, p.projectId, true).source.readWindow({
+    containerId: p.table,
+    sorts: [],
+    columnIds: [],
+    window: { kind: 'range', start: 0, limit: 10 },
+  });
+  expect(claimedPage.rows.find(item => item.rowId === unnamed)?.task?.handler).toMatchObject({
+    kind: 'claimed',
+    agentLabel: null,
+  });
   const review = p.seed({ [p.roles.status]: p.review });
   expect(await p.cli(['task', 'return', p.table, review, '1', 'check', '补充资料'], 'owner')).toMatchObject({
     result: { authorLabel: 'owner' },
@@ -960,6 +981,9 @@ it('shows project assignees and agent table creators by name and keeps the recor
   expect(window().find(row => row.rowId === agent)?.assignee).toEqual({
     label: 'base.management.unknownAssignee',
   });
+  expect(readManagementTables(p.db, p.projectId, p.records).find(t => t.id === p.table)?.creator).toBe(
+    'base.creator.run'
+  );
 });
 
 it('duplicates a claimed task into the first todo option without transferring its claim or history', async ({

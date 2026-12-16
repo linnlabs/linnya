@@ -258,7 +258,7 @@ export function readManagementTables(
             doing: read ? read('doing', 0, 0).total : null,
             waiting: read ? read('waiting', 0, 0).total : null,
             updated: lastWritten[id] ?? null,
-            creator: creatorLabel(db, id, names.agent),
+            creator: creatorLabel(db, id, names.agentName),
           },
         ];
       });
