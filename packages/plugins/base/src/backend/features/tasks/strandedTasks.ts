@@ -58,6 +58,11 @@ export function countStrandedTasks(
   table: string,
   bindings: TaskBindings
 ): BaseStrandedTasks | null {
+  const assigneeColumn = bindings.roles.assignee;
+  const fieldIds = [
+    bindings.status.columnId,
+    ...(assigneeColumn ? [assigneeColumn.columnId] : []),
+  ];
   function rows(category: 'doing' | 'review') {
     const optionIds =
       bindings.status.options?.filter(o => o.category === category).map(o => o.id) ?? [];
@@ -67,9 +72,9 @@ export function countStrandedTasks(
       sort: { kind: 'manual' },
       where: [{ kind: 'any_of', fieldId: bindings.status.columnId, optionIds }],
     };
-    return [...scanRecordPages(records, query, [])].flatMap(page => page.rows);
+    return [...scanRecordPages(records, query, fieldIds)].flatMap(page => page.rows);
   }
-  const assignee = (row: SemanticRecord) => assignedTo(fieldValue(row, bindings.roles.assignee));
+  const assignee = (row: SemanticRecord) => assignedTo(fieldValue(row, assigneeColumn));
   const doing = rows('doing').filter(
     row =>
       strandedKind('doing', !!row.claimedByConversationId, false, assignee(row)) === 'unclaimed'

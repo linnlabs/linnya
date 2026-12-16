@@ -1394,6 +1394,10 @@ it('reports rows left in progress without a claimant or in review without a deli
   expect(rebind(null)).toMatchObject({ ok: true });
   p.seed({ [p.roles.status]: p.doing });
   p.seed({ [p.roles.status]: p.review });
+  // 负责人是用户时本人执行，不算无人领取或无交付。
+  const me = { kind: 'actor', actor: { kind: 'user', id: 'local' } } as const;
+  p.seed({ [p.roles.status]: p.doing, [p.roles.assignee]: me });
+  p.seed({ [p.roles.status]: p.review, [p.roles.assignee]: me });
   p.seed({ [p.roles.status]: p.todo });
   const delivered = p.seed({ [p.roles.status]: p.todo });
   const rebound = rebind(p.roles.status);
