@@ -606,10 +606,10 @@ describe('PluginStoreView', () => {
     expect(api.plugins.getDetail).toHaveBeenCalledWith('slides');
     expect(mounted.host.textContent).toContain('介绍');
     expect(mounted.host.textContent).toContain('用于规划、生成和修复演示文稿。');
-    expect(mounted.host.textContent).toContain('技能');
+    expect(mounted.host.textContent).toContain('Skill');
     expect(mounted.host.textContent).toContain('slides-design');
     expect(mounted.host.textContent).toContain('PPT 设计与 deck.js 生成技能。');
-    expect(mounted.host.textContent).toContain('智能体');
+    expect(mounted.host.textContent).toContain('Agent');
     expect(mounted.host.textContent).toContain('Slides Agent');
   });
 

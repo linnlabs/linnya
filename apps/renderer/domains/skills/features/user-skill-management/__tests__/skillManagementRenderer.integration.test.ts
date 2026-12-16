@@ -198,7 +198,7 @@ describe('Skill 设置页', () => {
     expect(heading?.querySelector('.skills-tag')?.textContent).toBe(source === 'builtin' ? '内置' : '插件');
     expect(document.body.querySelector('.skills-detail-summary .skills-tag')).toBeNull();
     expect(document.body.querySelectorAll('.skills-detail-footer button')).toHaveLength(0);
-    expect(document.body.textContent).toContain('内置与插件 Skill 均为只读。');
+    expect(document.body.textContent).toContain('内置与插件 Skill 为只读。');
     button('关闭').click(); await flush();
     // 弹窗关闭后先播放离场动画，结束才卸载内容。
     await vi.waitFor(() => expect(document.body.querySelector('.skills-detail')).toBeNull());
