@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { NodeSelection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/vue-3';
 import { createMarkdownFileEditor } from './functions/createMarkdownFileEditor';
 
@@ -50,11 +51,16 @@ describe('独立 Markdown 文件编辑', () => {
     expect(Array.from(view.dom.querySelectorAll('[role=link]'), link => link.textContent)).toEqual(['状态', '远程图片']);
     expect(Array.from(view.dom.querySelectorAll('img'), image => image.src)).toEqual(['data:image/png;base64,AAAA']);
     expect(session.readContent()).toBe(content);
-    editor.commands.setNodeSelection(0);
-    const copy = view.serializeForClipboard(editor.state.selection.content());
     // jsdom 没有 ClipboardEvent，粘贴的 HTML 仍走 ProseMirror 自己的剪贴板解析。
     vi.stubGlobal('ClipboardEvent', Event);
-    expect(view.pasteHTML(copy.dom.innerHTML)).toBe(true);
+    const original = editor.state.doc;
+    original.forEach((node, pos) => {
+      if (node.type.name !== 'image') return;
+      view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
+      const copy = view.serializeForClipboard(view.state.selection.content());
+      expect(view.pasteHTML(copy.dom.innerHTML)).toBe(true);
+      expect(view.state.doc.nodeAt(pos)?.eq(node)).toBe(true);
+    });
     expect(editor.getMarkdown()).toContain(badge);
     expect(session.readContent()).toBe(content);
   });

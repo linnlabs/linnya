@@ -1,7 +1,8 @@
 import { Node } from '@tiptap/core'
 import { Plugin } from '@tiptap/pm/state'
-import { restoreDetachedHtmlDraft } from './htmlSourceEditing'
+import { restoreDetachedHtmlDraft } from './htmlSourceDraft'
 import { generateBlockId } from '../../../../shared/utils/idUtils'
+import { watchMarkdownPlaceholders } from '../../shared/markdown-content/functions/markdownPlaceholders'
 import { renderMarkdownHtmlBlock } from '../../shared/markdown-content/functions/markdownHtmlDisplay'
 
 /** 历史、编辑器和打印共用显示规则。没有 contentDOM，展开折叠等 DOM 变化不能写入文档。 */
@@ -37,6 +38,7 @@ export const HtmlBlock = Node.create({
       dom.dataset.blockType = node.attrs.blockType
       return {
         dom,
+        destroy: watchMarkdownPlaceholders(dom),
         stopEvent: event => event.target instanceof Element && !!event.target.closest('summary,a,[role=link],.html-source-editor'),
       }
     }

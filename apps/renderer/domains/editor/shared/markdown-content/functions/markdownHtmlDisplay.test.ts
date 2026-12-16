@@ -40,6 +40,7 @@ it('协议相对图片进入浏览器，内嵌图片保留，徽章只有一层�
     expect(Array.from(dom.querySelectorAll('img'), image => image.src)).toEqual([src])
     dom.querySelector<HTMLElement>('[role=link]')?.click()
     expect(openExternalUrl).toHaveBeenCalledWith('https://example.org/x')
-    expect(dom.querySelector('a')?.innerHTML).toBe('文档')
+    expect(dom.querySelector('a')?.textContent).toBe('文档')
+    expect(dom.querySelector('a [role=link]')).toBeNull()
   }
 })

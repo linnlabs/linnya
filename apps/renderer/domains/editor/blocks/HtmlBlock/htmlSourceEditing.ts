@@ -1,36 +1,15 @@
 import type { Editor } from '@tiptap/core'
-import type { EditorView } from '@tiptap/pm/view'
 import { VueRenderer } from '@tiptap/vue-3'
 import { markRaw, nextTick, toRaw } from 'vue'
 import { isMarkdownChartSpecInvalidError, MarkdownImageInvalidError } from '@app/schemas'
 import type { EditorMessageKey } from '../../definitions/editorMessages'
-import { getBlockPosIndex } from '../../extensions/position/blockPosIndex'
 import { applyRenderVirtualizationKeepAliveCommand } from '../../features/RenderVirtualization'
 import { createTextFileEditor } from '../../features/text-file-editing'
 import { resolveCurrentEditorMessage } from '../../functions/resolveCurrentEditorMessage'
 import { serializeEditorMutation } from '../../shared/orchestration/serializeEditorMutation'
 import { commitHtmlBlockSource, readHtmlBlockSource } from './htmlBlockSource'
 import HtmlSourceEditor from './ui/HtmlSourceEditor.vue'
-import { htmlSourceDrafts } from './htmlSourceDraft'
-
-function blockView(view: EditorView, rootId: string) {
-  const pos = getBlockPosIndex(view.state.doc).get(rootId)
-  if (pos === undefined || view.state.doc.nodeAt(pos)?.firstChild?.type.name !== 'htmlBlock') return null
-  const dom = view.nodeDOM(pos + 1)
-  return dom instanceof HTMLElement ? dom : null
-}
-
-/** ProseMirror 完成视图更新后，外部快照替换的块重新接回草稿。原块已删除时仍保留复制和放弃入口。 */
-export function restoreDetachedHtmlDraft(editor: Editor, view: EditorView) {
-  const draft = htmlSourceDrafts.get(editor)
-  if (!draft || view.dom.contains(draft.element)) return
-  const target = blockView(view, draft.rootId)
-  if (target) target.append(draft.element)
-  else if (!draft.element.isConnected) {
-    view.dom.after(draft.element)
-    void draft.submit()
-  }
-}
+import { htmlBlockView, htmlSourceDrafts } from './htmlSourceDraft'
 
 export async function editHtmlSource(instance: Editor, rootId: string): Promise<void> {
   const editor = toRaw(instance)
@@ -40,7 +19,7 @@ export async function editHtmlSource(instance: Editor, rootId: string): Promise<
     return
   }
   const original = readHtmlBlockSource(editor, rootId)
-  const host = blockView(editor.view, rootId)
+  const host = htmlBlockView(editor.view, rootId)
   if (original === null || !host) return
   const code = createTextFileEditor({
     content: original, label: resolveCurrentEditorMessage('editor.htmlBlock.edit'),

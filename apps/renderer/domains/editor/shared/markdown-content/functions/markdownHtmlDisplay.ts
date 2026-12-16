@@ -1,8 +1,9 @@
 import DOMPurify from 'dompurify'
-import { createRemoteImagePlaceholder, remoteImageUrl } from '@/shared/utils/remoteImage'
+import { remoteImageUrl } from '@/shared/utils/remoteImage'
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage'
 import { openExternalUrl } from '@/shared/utils/openExternalUrl'
 
+import { markdownImagePlaceholder } from './markdownPlaceholders'
 import './markdownHtmlDisplay.css'
 
 const tags = [
@@ -58,9 +59,7 @@ export function sanitizeMarkdownHtml(source: string, mode: 'workspace' | 'file')
     const src = image.getAttribute('src')
     const url = remoteImageUrl(src)
     if (url) {
-      const label = image.alt.trim() || resolveCurrentEditorMessage('editor.image.remote')
-      // 有外层链接时沿用原链接，不嵌套两个可聚焦的链接。
-      image.replaceWith(image.closest('a[href]') ? label : createRemoteImagePlaceholder(document, url, label))
+      image.replaceWith(markdownImagePlaceholder(url, image.alt, !!image.closest('a[href]')))
     } else if (!src || (mode === 'workspace' && !/^data:image\//i.test(src))) {
       // 工作区 HTML 不解析相对文件路径；内嵌图片不需要访问网络。
       image.replaceWith(image.alt)
