@@ -363,9 +363,9 @@ export async function registerPluginsHandlers(input: {
         }
         const db = getDb();
         const knownPlugins = listKnownPluginMetas();
-        // 安装前的运行事实：插件未处于安装状态时，进程里即使还登记着旧版本，它的运行效果也已撤下。
+        // 同一插件的写操作已串行，安装前的数据库事实可保留；共享注册表可能在下载期间被其它插件重建。
         const wasInstalled = getService().getInstalledRecord(pluginId)?.installed === true;
-        const registeredVersion = listRegisteredBackendPluginMetas().find(meta => meta.id === pluginId)?.version;
+        const readRegisteredBackendVersion = () => backendPluginRegistry.listMeta().find(meta => meta.id === pluginId)?.version;
         assertBackendPluginCanDeactivate(pluginId);
         const scopedLifecycle = isTrustedKnowledgeResourceSource(pluginId);
         const controller = new AbortController();
@@ -380,7 +380,7 @@ export async function registerPluginsHandlers(input: {
             installRuntimes: createOfficialRuntimeInstaller(pluginId, userPluginRoot, source),
             // 官方来源只有已验签 catalog；不随包的官方插件首次安装时按下载内容登记。
             allowCatalogListedPlugins: true,
-            readRegisteredBackendVersion: () => backendPluginRegistry.listMeta().find(meta => meta.id === pluginId)?.version,
+            readRegisteredBackendVersion,
             appVersion: input.applicationVersion,
             rendererUiVersion: RENDERER_UI_VERSION,
             knownPlugins,
@@ -415,29 +415,28 @@ export async function registerPluginsHandlers(input: {
         if (remoteWork.stopped) return result;
         // 安装前打开过详情会缓存“未安装”时的资料摘要；与随包安装一致，安装后立即失效。
         invalidatePluginDataSummary(pluginId);
-        // 没有在运行的旧代码时可直接按新 artifact 登记、不必重启：本次运行从未加载过该插件（首次安装），
-        // 或卸载后重新安装了不同版本（旧版本仍在登记表里，但运行效果已撤下，继续沿用会让模块与目录不一致）。
-        const firstLoad = result.status === 'installed'
-          && (registeredVersion === undefined || (!wasInstalled && registeredVersion !== result.version));
         return transitionRuntime(async () => {
           let registeredNow = false;
-          if (firstLoad) {
-            try {
-              resetBackendPluginRegistrationForRuntimeChange();
-              ensureBuiltinBackendPluginsRegistered({ applicationVersion: input.applicationVersion, requireComplete: true });
-              registeredNow = listRegisteredBackendPluginMetas().some(meta => meta.id === pluginId && meta.version === result.version);
-            } catch (error) {
-              // 安装已经提交；登记失败只意味着需要重启，下次启动会从 active artifact 注册。
-              logger.error('[plugins:installFromRemote] installed but registration refresh failed:', error);
-            }
-          }
           if (result.status === 'installed') {
-            // 下载期间其它插件可能刷新共享注册表。在运行态队列内读取实际版本，冷启动恢复会重新核对新贡献。
-            const serving = backendPluginRegistry.listMeta().find(meta => meta.id === pluginId);
+            // 同版重装也可能丢失卸载后残留的登记，必须等轮到本次切换时再判断。
+            // 只有缺少登记或卸载后换版才需要重建；在线升级仍保留正在服务的旧后端。
+            let servingVersion = readRegisteredBackendVersion();
+            const needsRegistration = servingVersion === undefined || (!wasInstalled && servingVersion !== result.version);
+            if (needsRegistration) {
+              try {
+                resetBackendPluginRegistrationForRuntimeChange();
+                ensureBuiltinBackendPluginsRegistered({ applicationVersion: input.applicationVersion, requireComplete: true });
+                servingVersion = readRegisteredBackendVersion();
+                registeredNow = servingVersion === result.version;
+              } catch (error) {
+                // 安装已经提交；登记失败只意味着需要重启，下次启动会从 active artifact 注册。
+                logger.error('[plugins:installFromRemote] installed but registration refresh failed:', error);
+              }
+            }
             let registration: 'unavailable' | 'pending-restart' | undefined;
             if (isPluginRuntimeEnabled(pluginId)) {
-              if (!serving || (firstLoad && !registeredNow)) registration = 'unavailable';
-              else if (serving.version !== result.version) registration = 'pending-restart';
+              if (needsRegistration && !registeredNow) registration = 'unavailable';
+              else if (servingVersion !== result.version) registration = 'pending-restart';
             }
             await reconcileRunsForPluginChange(pluginId, '安装/升级', {
               preserveUnscoped: scopedLifecycle, registration,
