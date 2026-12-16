@@ -13,7 +13,7 @@ import { validateSkillExposureConfig } from 'src/features/skills/agentSkillExpos
 
 /**
  * 当前阶段：AgentDefinition 已全部收口到 agents/<agent> 目录；
- * single_turn 能力通过 tools-disabled agent 表达，不再保留 chat 注册表。
+ * 一次性用途单独登记在 one_shot，不进入这份 Agent 清单。
  *
  * 中文说明：
  * - 这里延迟读取静态定义清单，只读取“插件能贡献什么”；

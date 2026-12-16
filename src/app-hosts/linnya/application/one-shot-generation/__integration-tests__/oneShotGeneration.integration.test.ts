@@ -1,0 +1,158 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createScriptedInferenceHarness, type ScriptedInferenceScript } from '@linnlabs/linnkit/testkit';
+import type { CanonicalLlmUsage } from '@linnlabs/linnkit/contracts';
+import type { OneShotGenerationRequest } from '@app/schemas';
+import { DatabaseService } from 'src/electron-main/services/database';
+import { TextGenerationFailure } from 'src/domains/model-inference';
+import { modelCatalog } from 'src/domains/model-catalog';
+import { Logger } from 'src/shared/logger';
+import { createWorkspaceOneShotGeneration, type OneShotProgress } from '..';
+
+const modelId = 'scripted-test-model';
+const request: OneShotGenerationRequest = {
+  modelId, purpose: 'writing', input: { instruction: '私有指令', contextBefore: '前', contextAfter: '后' },
+};
+const usage: CanonicalLlmUsage = {
+  inputTokens: 10, outputTokens: 4, reasoningTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 1,
+  source: 'provider-response-usage', confidence: 'actual',
+};
+let directory: string;
+let database: DatabaseService;
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), 'linnya-one-shot-'));
+  database = new DatabaseService(join(directory, 'workspace.sqlite'));
+  database.initialize();
+  vi.spyOn(modelCatalog, 'getModel').mockReturnValue(undefined);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  database.close();
+  rmSync(directory, { recursive: true, force: true });
+});
+
+function open(script: ScriptedInferenceScript) {
+  const ai = createScriptedInferenceHarness(script);
+  const generation = createWorkspaceOneShotGeneration(database.getDb(), ai.getInferencePort());
+  return { ai, ...generation };
+}
+
+function totals() {
+  return database.getDb().prepare('SELECT * FROM one_shot_usage ORDER BY purpose').all();
+}
+
+describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
+  it('五种用途按结构化数据组装消息和整理正文，不创建会话、运行或历史', async () => {
+    const cases: Array<{ request: OneShotGenerationRequest; output: string; result: string; data: string[] }> = [
+      {
+        request: { modelId, purpose: 'autocomplete', input: {
+          contextBefore: '前文', contextAfter: '后文', completionLengthHint: '半句',
+          intent: { key: 'list_next_item', confidence: 0.9 }, recentRejections: [{ suggestionText: '不要重复' }],
+          behaviorSummary: { totalEvents: 2, totalInsertedChars: 7, totalDeletedChars: 1 },
+        } },
+        output: '思考： 补全\n\n\n段落 ', result: '补全\n\n段落', data: ['前文', '后文', '半句', '90%', '不要重复', 'Inserted: 7'],
+      },
+      { request, output: '  正文\n', result: '  正文\n', data: ['前', '私有指令', '后'] },
+      {
+        request: { modelId, purpose: 'translation', input: { text: '00:12 Bear', targetLanguage: '中文', glossary: { Bear: '小熊' } } },
+        output: '翻译如下：00:12 小熊', result: '00:12 小熊', data: ['00:12 Bear', '中文', 'Bear → 小熊'],
+      },
+      {
+        request: { modelId, purpose: 'audio_summary', input: { transcript: '00:01 会议', userNotes: '关注时间' } },
+        output: 'Here is the summary: 会议纪要', result: '会议纪要', data: ['00:01 会议', '<user_notes>\n关注时间'],
+      },
+      {
+        request: { modelId, purpose: 'conversation_title', reasoningEffort: 'off', input: { userText: '开通\n  知识库' } },
+        output: '标题：“知识库配置。”\n额外说明', result: '知识库配置', data: ['<user_message>\n开通 知识库'],
+      },
+    ];
+    const { ai, runOneShot } = open(cases.map(({ output }) => ({ contentChunks: [output], canonicalUsage: usage })));
+    for (const [index, item] of cases.entries()) {
+      expect(await runOneShot(item.request)).toEqual({ type: 'result', text: item.result, truncated: false });
+      const call = ai.getCalls()[index];
+      expect(call?.request.tools).toEqual([]);
+      const user = call?.messages.find(m => m.role === 'user');
+      const block = user?.content[0];
+      if (block?.type !== 'text') throw new Error('未收到用户文本');
+      for (const value of item.data) expect(block.text).toContain(value);
+    }
+    expect(ai.getCalls()[cases.length - 1]?.request.sampling.reasoning_effort).toBe('none');
+    expect(totals()).toHaveLength(5);
+    for (const row of totals()) expect(row).toMatchObject({ calls: 1, successes: 1, known_cost_usd: null, unpriced_calls: 1 });
+    for (const table of ['conversations', 'runs', 'events', 'engine_checkpoints', 'agent_run_costs']) {
+      expect(database.getDb().prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
+    }
+  });
+
+  it('跨分片过滤思考，失败后清空旧正文，重试成功并分别累计实际用量和费用', async () => {
+    vi.mocked(modelCatalog.getModel).mockReturnValue({
+      id: modelId, model_name: modelId, catalog_source: 'user', capabilities: ['chat'],
+      ui_visibility: ['user'], display_name: 'Test', description: '',
+      token_pricing: { currency: 'USD', unit: 'per_1m_tokens', input: 10, output: 20, cacheRead: 1, cacheWrite: 5, reasoning: 30 },
+    });
+    const { ai, streamOneShot } = open([
+      { contentChunks: ['旧<thi', 'nk>隐藏'], canonicalUsage: usage,
+        throwAfterEvents: new TextGenerationFailure('transport', 'stream_closed', true, '私有正文') },
+      { thoughtDeltas: ['隐藏推理'], contentChunks: ['新<T', 'HINK>隐藏</th', 'ink>文<think>隐藏</think>本', '<', '3<think>截断'],
+        canonicalUsage: usage, finishReason: 'length' },
+    ]);
+    const progress: OneShotProgress[] = [];
+    const terminal = await streamOneShot(request, event => progress.push(event));
+    expect(progress).toEqual([
+      { type: 'delta', text: '旧' }, { type: 'reset' }, { type: 'delta', text: '新' },
+      { type: 'delta', text: '文本' }, { type: 'delta', text: '<3' },
+    ]);
+    expect(terminal).toEqual({ type: 'result', text: '新文本<3', truncated: true });
+    expect(new Set(ai.getCalls().map(call => call.request.invocation.trace_id)).size).toBe(1);
+    expect(totals()).toMatchObject([{
+      purpose: 'writing', model_id: modelId, calls: 2, successes: 1, failures: 1, cancellations: 0,
+      input_tokens: 20, output_tokens: 8, cache_read_tokens: 6, cache_write_tokens: 2, reasoning_tokens: 4,
+      known_cost_usd: expect.closeTo(0.000496, 9), unpriced_calls: 0,
+    }]);
+  });
+
+  it('只有可重试的失败最多再请求两次，没有显示过文字就不重置，失败日志不含正文', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+    const { ai, streamOneShot } = open(() => ({ failure: { kind: 'provider', code: 'busy', retryable: true } }));
+    const progress = vi.fn();
+    expect(await streamOneShot(request, progress)).toMatchObject({ type: 'failure', kind: 'provider', code: 'busy' });
+    expect(ai.getCalls()).toHaveLength(3);
+    expect(progress).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      purpose: request.purpose, modelId, code: 'busy', kind: 'provider', durationMs: expect.any(Number),
+    }));
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(request.input.instruction);
+    expect(totals()).toMatchObject([{ calls: 3, failures: 3, unpriced_calls: 3 }]);
+  });
+
+  it('拒绝无效输入或未配置的模型，不记作上游调用', async () => {
+    const { runOneShot } = createWorkspaceOneShotGeneration(database.getDb());
+    expect(await runOneShot({ ...request, input: { ...request.input, instruction: ' ' } })).toMatchObject({ kind: 'invalid_request' });
+    expect(await runOneShot(request)).toMatchObject({ kind: 'model_unavailable', code: 'inference.model_not_found' });
+    expect(totals()).toEqual([]);
+  });
+
+  it('内容过滤与供应商拒绝均以失败收尾，不交付完整结果或重试', async () => {
+    const { runOneShot, ai } = open([
+      { finishReason: 'content_filter', canonicalUsage: usage },
+      { failure: { kind: 'provider', code: 'invalid_prompt', retryable: false } },
+    ]);
+    expect(await runOneShot(request)).toMatchObject({ type: 'failure', kind: 'content_filter' });
+    expect(await runOneShot(request)).toMatchObject({ type: 'failure', kind: 'provider', code: 'invalid_prompt' });
+    expect(ai.getCalls()).toHaveLength(2);
+    expect(totals()).toMatchObject([{ failures: 2, input_tokens: 10, unpriced_calls: 2 }]);
+  });
+
+  it('取消进行中的补全中止推理，已报告的用量仍入账，取消后不重试', async () => {
+    const controller = new AbortController();
+    const { ai, streamOneShot } = open([{ contentChunks: ['建议'], canonicalUsage: usage }]);
+    const terminal = await streamOneShot({
+      modelId, purpose: 'autocomplete', input: { contextBefore: '上文', contextAfter: '', completionLengthHint: '一句' },
+    }, () => controller.abort(), controller.signal);
+    expect(terminal).toMatchObject({ type: 'failure', code: 'request_aborted' });
+    expect(ai.getCalls()[0]?.request.signal?.aborted).toBe(true);
+    expect(totals()).toMatchObject([{ calls: 1, cancellations: 1, failures: 0, input_tokens: 10, unpriced_calls: 1 }]);
+  });
+});

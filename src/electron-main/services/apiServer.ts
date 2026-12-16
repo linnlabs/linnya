@@ -6,6 +6,7 @@ import type { Server } from 'http';
 import { randomBytes, randomUUID } from 'crypto';
 import {
   CONVERSATION_CONTROL_SCHEMA_VERSION,
+  ONE_SHOT_GENERATION_PATH,
   CONVERSATION_CONTROL_TOKEN_HEADER,
   ConversationControlErrorResponseSchema,
 } from '@app/schemas';
@@ -37,7 +38,7 @@ function isLargePayloadRoute(req: Request): boolean {
     return false;
   }
 
-  if (req.path === '/api/v1/conversation/next') {
+  if (req.path === '/api/v1/conversation/next' || req.path === ONE_SHOT_GENERATION_PATH) {
     return true;
   }
 

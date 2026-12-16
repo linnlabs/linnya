@@ -1,32 +1,21 @@
 import type { AgentInvokeRequest } from 'src/app-hosts/linnya/context/agent/contracts';
-import { buildPrompt } from '../../../prompt.builder';
-import { hideThinkTagChunk, SingleTurnAgentTask, stripThinkAndReasoning } from '../shared/task';
-import { AUDIO_SUMMARY_SINGLE_TURN_PROMPT } from './prompt';
+import { audioSummary } from '../../../one_shot/audio_summary';
+import { hideThinkTagChunk, SingleTurnAgentTask } from '../shared/task';
 
 export class AudioSummarySingleTurnAgentTask extends SingleTurnAgentTask {
   readonly name = 'AudioSummarySingleTurnAgentTask';
 
   protected buildSystemPrompt(): string {
-    return buildPrompt(AUDIO_SUMMARY_SINGLE_TURN_PROMPT, {});
+    return audioSummary.systemPrompt();
   }
 
   protected buildUserMessage(request: AgentInvokeRequest): string {
-    const prompt = request.query;
-    if (prompt.includes('<audio_transcript>')) {
-      return prompt;
-    }
-
-    const audioTranscript = request.context_before || prompt;
-    return `<audio_transcript>\n${audioTranscript.trim()}\n</audio_transcript>`;
+    if (request.query.includes('<audio_transcript>')) return request.query;
+    return audioSummary.userMessage({ transcript: (request.context_before || request.query).trim() });
   }
 
   processResponse(rawResponse: string): string {
-    return stripThinkAndReasoning(rawResponse)
-      .replace(/^Here is the summary[:：]?\s*/gim, '')
-      .replace(/^纪要如下[:：]?\s*/gim, '')
-      .replace(/^摘要如下[:：]?\s*/gim, '')
-      .replace(/^The summary is[:：]?\s*/gim, '')
-      .trim();
+    return audioSummary.processResponse(rawResponse);
   }
 
   processStreamChunk(chunk: string): string {

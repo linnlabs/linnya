@@ -1,7 +1,7 @@
 # Agent Registry 模块架构文档
 
 > 核心：`agent-registry` 是 Linnya 后端 Agent 的产品层注册中心。
-> 它不拥有 runtime 协议，也不拥有 host 装配；它只负责声明“有哪些 agent/chat/internal 定义，以及这些定义如何接到产品主链里”。
+> 它不拥有 runtime 协议，也不拥有 host 装配；它只负责声明 Agent 与一次性用途的产品定义。
 >
 > 当前真实 owner：
 > `src/app-hosts/linnya/agent-registry/`
@@ -35,7 +35,7 @@ admission 前把它转换为正式 `host_tool_call`，固定 `yield_after_batch`
 
 持久恢复严格比较当前 definition 与原 descriptor 的工具、模型、Skill、插件和版本。不为已撤回的研究交接协议返回旧配置绕过比较；不兼容的暂停任务保持原身份和历史，明确拒绝续跑，不能静默换用新能力。
 
-定义可用 `internal: true` 声明宿主内部的辅助 Agent（单轮写作/标题/翻译/批注等、批量收尾、表格填充、审阅批注）。
+定义可用 `internal: true` 声明宿主内部的辅助 Agent（对话批注、批量收尾、表格填充、审阅批注）。
 它们的运行可能挂在某个对话上，但不是对话里“谁回复了、派出了谁”的答案；读取合同经
 `listInternalAgentIds()`（按全部已注册定义计算，不看插件是否启用）排除它们。该标记不影响执行、恢复或权限，
 新增此类辅助 Agent 时必须一并声明。
@@ -319,6 +319,7 @@ src/app-hosts/linnya/agent-registry/
 │   ├── table_ai_fill/
 │   ├── writing/
 │   └── ...
+├── one_shot/
 ├── internals/
 │   ├── index.ts
 │   ├── ingestion/
@@ -340,9 +341,10 @@ src/app-hosts/linnya/agent-registry/
     `knowledge_search(deep_search=true)` 内部的 `deep_search`
     Agent 承担，不再维护两者之间的重复研究子 Agent
 - `agents/single_turn/*`
-  - 面向无状态单轮任务的产品定义，例如自动补全、翻译和新对话标题生成
-  - 这类任务仍通过统一 agent
-    registry 注册；前端请求应显式传入已解析的辅助模型 ID
+  - 写入对话的批注仍是 Agent。迁移期间保留另外五个旧 Agent 入口，它们复用一次性定义的提示词，待界面全部切换后移除。
+- [`one_shot/`](./one_shot/index.ts)
+  - 自动补全、AI 写作、翻译、音频纪要和对话标题各自拥有固定说明、用户数据拼装与结果整理。映射类型要求逐项实现[用途及其输入](../../../../packages/schemas/src/one-shot-generation/purposes.ts)。
+  - [统一执行器](../application/one-shot-generation/README.md)负责推理、重试、取消与计量。新增用途遵循 [AI 调用规范](../../../../docs/development/ai-calls.md)。
 - `internals/*`
   - 宿主内部使用、但仍通过统一 prompt/definition 体系管理的定义
 - `builtin/*`

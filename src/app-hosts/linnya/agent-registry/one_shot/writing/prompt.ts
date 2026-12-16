@@ -1,5 +1,5 @@
-import type { PromptTemplate } from '../../../prompt.types';
-import { PromptKeys, PromptType } from '../../../prompt.types';
+import type { PromptTemplate } from '../../prompt.types';
+import { PromptKeys, PromptType } from '../../prompt.types';
 
 export const WRITING_SINGLE_TURN_PROMPT: PromptTemplate = {
   id: PromptKeys.WRITING,
