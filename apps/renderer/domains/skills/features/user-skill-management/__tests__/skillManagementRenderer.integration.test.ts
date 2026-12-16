@@ -121,7 +121,7 @@ describe('Skill 设置页', () => {
   it('按来源分组并显示每个 Skill 的描述；没有自己的 Skill 时给出引导', async () => {
     backend({ skills: [bundled] }); await mount();
     expect(container.textContent).toContain('我的 Skill');
-    expect(container.textContent).toContain('还没有自己的 Skill');
+    expect(container.textContent).toContain('暂无自定义 Skill');
     expect(container.textContent).toContain('deep-research');
     expect(container.textContent).toContain('Research and write');
   });
@@ -198,7 +198,7 @@ describe('Skill 设置页', () => {
     expect(heading?.querySelector('.skills-tag')?.textContent).toBe(source === 'builtin' ? '内置' : '插件');
     expect(document.body.querySelector('.skills-detail-summary .skills-tag')).toBeNull();
     expect(document.body.querySelectorAll('.skills-detail-footer button')).toHaveLength(0);
-    expect(document.body.textContent).toContain('内置和插件skill处于只读状态。');
+    expect(document.body.textContent).toContain('内置与插件 Skill 均为只读。');
     button('关闭').click(); await flush();
     // 弹窗关闭后先播放离场动画，结束才卸载内容。
     await vi.waitFor(() => expect(document.body.querySelector('.skills-detail')).toBeNull());
