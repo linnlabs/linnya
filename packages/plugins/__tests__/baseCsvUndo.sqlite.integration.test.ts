@@ -745,5 +745,6 @@ describe('CSV 导入撤销与重做（SQLite 全链路）', () => {
     assert(imported.ok);
     expect(imported.committed).toBe(count);
     expect(imported.undo).toBeUndefined();
-  });
+    // 必须真写入 5001 条才能越过上限，负载高的机器会超过默认 5 秒。
+  }, 30_000);
 });
