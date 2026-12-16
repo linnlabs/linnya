@@ -4,13 +4,15 @@ import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/loca
 import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
 import { createApp, h, nextTick } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
-import { BaseGrid } from '../../grid';
-import type {
-  BaseGridColumn,
-  BaseGridTableSource,
-  BaseGridTaskNoteEntry,
-  BaseGridTaskPort,
-  BaseGridTaskRowState,
+import {
+  BaseGrid,
+  TASK_MESSAGES_EN,
+  type BaseGridColumn,
+  type BaseGridTableSource,
+  type BaseGridTaskNoteEntry,
+  type BaseGridTaskPort,
+  type BaseGridTaskRowState,
+  type TaskMessageKey,
 } from '../../grid';
 import BaseRecordDetailPanel from './BaseRecordDetailPanel.vue';
 
@@ -357,5 +359,49 @@ describe('BaseRecordDetailPanel task notes', () => {
         '交付后，产出文档有修改，请核对交付说明。'
       );
     });
+  });
+
+  it('任务留言署名按 authorKind 和 authorLabel 显示，随界面语言切换用户与无名 Agent', async () => {
+    const now = Date.now();
+    const notes: readonly BaseGridTaskNoteEntry[] = [
+      { id: 'n1', kind: 'approve', note: '已核对通过', createdAt: now - 10_000, authorKind: 'user', authorLabel: null },
+      { id: 'n2', kind: 'return', note: 'Agent 退回重改', createdAt: now - 20_000, authorKind: 'agent', authorLabel: '审校 Agent' },
+      { id: 'n3', kind: 'release', note: '未登记名称交接', createdAt: now - 30_000, authorKind: 'agent', authorLabel: null },
+    ];
+    const readAuthors = async (translate?: (key: string) => string) => {
+      const { table, columns } = createDetailNotesFixture({ asyncNotes: notes });
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const app = createApp({
+        render: () =>
+          h(BaseRecordDetailPanel, {
+            table,
+            tableRows: readRowsByQuery(table.source),
+            rowId: 'r_notes',
+            columns,
+            ...(translate ? { translate } : {}),
+          }),
+      });
+      app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
+      try {
+        app.mount(host);
+        await nextTick();
+        await new Promise(resolve => globalThis.setTimeout(resolve, 30));
+        return Array.from(
+          host.querySelectorAll<HTMLElement>('.base-detail-task__note-author'),
+          el => el.textContent?.trim()
+        );
+      } finally {
+        app.unmount();
+        host.remove();
+      }
+    };
+
+    expect(await readAuthors()).toEqual(['用户', '审校 Agent', 'Agent']);
+    const enTranslate = (key: string) =>
+      Object.prototype.hasOwnProperty.call(TASK_MESSAGES_EN, key)
+        ? TASK_MESSAGES_EN[key as TaskMessageKey]
+        : key;
+    expect(await readAuthors(enTranslate)).toEqual(['User', '审校 Agent', 'Agent']);
   });
 });

@@ -61,6 +61,7 @@ export type {
 } from './definitions/taskTypes';
 export {
   TASK_NOTES_DEFAULT_VISIBLE_LIMIT,
+  formatTaskNoteAuthor,
   sortAndSliceTaskNotes,
   splitHandoffNotes,
 } from './functions/taskNotes';

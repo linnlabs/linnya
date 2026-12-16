@@ -5,6 +5,7 @@ import {
   defaultTaskTranslate,
   formatTaskLastActivity,
   formatTaskMessage,
+  formatTaskNoteAuthor,
   sortAndSliceTaskNotes,
   type BaseGridTaskNoteEntry,
   type BaseGridTaskNoteKind,
@@ -44,7 +45,12 @@ watch(
 );
 
 const sliced = computed(() => sortAndSliceTaskNotes(props.notes));
-const displayed = computed(() => (expanded.value ? sliced.value.all : sliced.value.recent));
+const displayed = computed(() =>
+  (expanded.value ? sliced.value.all : sliced.value.recent).map(entry => ({
+    entry,
+    author: formatTaskNoteAuthor(entry, props.translate),
+  }))
+);
 
 function tTask(key: TaskMessageKey, params?: Readonly<Record<string, string | number>>): string {
   return formatTaskMessage(props.translate, key, params);
@@ -64,7 +70,7 @@ function tTask(key: TaskMessageKey, params?: Readonly<Record<string, string | nu
     <slot name="banner" />
     <ul class="base-detail-task__notes-list">
       <li
-        v-for="entry in displayed"
+        v-for="{ entry, author } in displayed"
         :key="entry.id"
         class="base-detail-task__note-item"
         data-detail-task-note-item="true"
@@ -83,8 +89,8 @@ function tTask(key: TaskMessageKey, params?: Readonly<Record<string, string | nu
           >
             {{ tTask(NOTE_KIND_LABELS[entry.kind]) }}
           </span>
-          <span v-if="entry.authorLabel" class="base-detail-task__note-author">
-            {{ entry.authorLabel }}
+          <span v-if="author" class="base-detail-task__note-author">
+            {{ author }}
           </span>
           <span v-if="entry.createdAt !== null" class="base-detail-task__note-time">
             {{ formatTaskLastActivity(entry.createdAt, translate) }}

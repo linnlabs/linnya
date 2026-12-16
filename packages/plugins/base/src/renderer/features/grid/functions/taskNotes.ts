@@ -1,3 +1,5 @@
+import type { GridTranslateFn } from '../definitions/gridMessages';
+import { defaultTaskTranslate, formatTaskMessage } from '../definitions/taskMessages';
 import type { BaseGridTaskNoteEntry } from '../definitions/taskTypes';
 
 export const TASK_NOTES_DEFAULT_VISIBLE_LIMIT = 3;
@@ -62,4 +64,23 @@ export function splitHandoffNotes(notes: readonly BaseGridTaskNoteEntry[] | unde
   const handoff: BaseGridTaskNoteEntry[] = [];
   for (const entry of notes ?? []) (entry.kind === 'release' ? handoff : review).push(entry);
   return { review, handoff };
+}
+
+/**
+ * 留言署名由后端的 `authorKind` 与真实名称 `authorLabel` 决定，不再按退回/交付类型反推身份：
+ * 用户按界面语言显示“用户”，具名 Agent/外部执行者显示登记名称，无名 Agent 显示“Agent”。
+ */
+export function formatTaskNoteAuthor(
+  entry: Pick<BaseGridTaskNoteEntry, 'authorKind' | 'authorLabel'>,
+  translate: GridTranslateFn = defaultTaskTranslate
+): string | null {
+  if (entry.authorKind === 'user') {
+    return formatTaskMessage(translate, 'base.grid.task.noteAuthorUser');
+  }
+  const label = entry.authorLabel?.trim();
+  if (label) return label;
+  if (entry.authorKind === 'agent') {
+    return formatTaskMessage(translate, 'base.grid.task.noteAuthorAgent');
+  }
+  return null;
 }
