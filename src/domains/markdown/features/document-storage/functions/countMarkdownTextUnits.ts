@@ -1,3 +1,4 @@
+import { countTextUnitsZhEn } from '@app/schemas';
 import type { MarkdownDocJson, ProseMirrorJsonNode } from '../../normalization/runtime';
 
 /**
@@ -8,7 +9,10 @@ export function countMarkdownTextUnits(document: MarkdownDocJson): number {
   let total = 0;
 
   const visit = (node: ProseMirrorJsonNode): void => {
-    if (typeof node.text === 'string') {
+    // HTML 没有 text 子节点。与编辑器 renderText 同口径读取源码，不统计净化后的 DOM。
+    if (node.type === 'htmlBlock' && typeof node.attrs?.source === 'string') {
+      total += countTextUnitsZhEn(node.attrs.source);
+    } else if (typeof node.text === 'string') {
       total += countTextUnits(node.text);
     }
 

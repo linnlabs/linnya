@@ -30,8 +30,8 @@ export interface ConversationCommandPermissionPersistencePort {
   materializeConversation(target: ConversationPermissionTarget, createdAt: number): void;
   /** 写入变更事实并在同一事务里投影成时间线记录行。 */
   writeChange(conversationId: string, change: ConversationCommandPermissionChange): void;
-  savePendingReduction(update: CommandPermissionSettingsUpdateV1, changedCount: number): void;
-  readPendingReduction(): { update: CommandPermissionSettingsUpdateV1; changedCount: number } | undefined;
+  savePendingReduction(update: CommandPermissionSettingsUpdateV1, changedCount: number, scheduledTaskCount?: number): void;
+  readPendingReduction(): { update: CommandPermissionSettingsUpdateV1; changedCount: number; scheduledTaskCount: number } | undefined;
   clearPendingReduction(): void;
   transact<T>(write: () => T): T;
 }

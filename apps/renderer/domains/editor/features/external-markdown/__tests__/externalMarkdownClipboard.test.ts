@@ -6,6 +6,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MarkdownAnnotationsSchema, MarkdownImageAttrsSchema } from '@app/schemas'
+import { HtmlBlock } from '../../../blocks/HtmlBlock/HtmlBlock'
 import { BaseBlock } from '../../../blocks/BaseBlock'
 import { ImageBlock } from '../../../blocks/ImageBlock/ImageBlock'
 import { RevisionMark } from '../../../extensions/revision/RevisionMark'
@@ -40,7 +41,7 @@ class ClipboardTestEvent extends Event {
 
 const Root = Node.create({
   name: 'rootBlock',
-  content: 'baseBlock|imageBlock',
+  content: 'baseBlock|imageBlock|htmlBlock',
   addAttributes: () => ({ id: { default: null }, annotations: { default: [] } }),
   parseHTML: () => [{ tag: 'div[data-root]' }],
   renderHTML: () => ['div', { 'data-root': '' }, 0],
@@ -91,7 +92,7 @@ function createEditor(content: object[]): Editor {
     extensions: [
       Document.extend({ content: 'rootBlock+' }),
       StarterKit.configure({ document: false, trailingNode: false }),
-      Root, BaseBlock, ImageBlock, RevisionMark, ClipboardCopyExtension, ClipboardListener,
+      Root, BaseBlock, HtmlBlock, ImageBlock, RevisionMark, ClipboardCopyExtension, ClipboardListener,
     ],
     content: { type: 'doc', content },
   })
@@ -244,4 +245,20 @@ describe('复制给外部应用与 Linnya 内部粘贴分开', () => {
     expect(markdownSourceDialogState.markdown).toBe('第二段，新说法。')
     expect(markdownSourceDialogState.summary).toEqual({ blocks: 1, pendingBlocks: 1, images: 0, missingImages: 0, annotations: 1 })
   })
+})
+
+it('HTML 块对外写出原始 Markdown 和净化后的 HTML，内部粘回保留源码', () => {
+  const source = '<div>\n<style>body{opacity:0}</style><img src="https://example.org" alt="图">\n</div>  '
+  const editor = createEditor([{ type: 'rootBlock', attrs: { id: 'html' }, content: [{ type: 'htmlBlock', attrs: { source } }] }])
+  editor.commands.setNodeSelection(1)
+  const copied = copy(editor)
+  expect(copied.values.get('text/markdown')).toBe(source)
+  expect(copied.values.get('text/html')).toContain('图')
+  expect(copied.values.get('text/html')).not.toMatch(/example.org|opacity/)
+  const target = createEditor([{ type: 'rootBlock', attrs: { id: 'target' }, content: [paragraph([text('目标')])] }])
+  target.commands.setTextSelection(4)
+  const paste = new ClipboardTestEvent('paste', { cancelable: true })
+  for (const [type, value] of copied.values) paste.values.set(type, value)
+  target.view.dom.dispatchEvent(paste)
+  expect(target.state.doc.lastChild?.firstChild?.attrs.source).toBe(source)
 })

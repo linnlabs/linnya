@@ -17,6 +17,8 @@ export interface PlannedMarkdownBlocks {
   readonly blocks: string[];
   /** 不含 Annotation comment 的正文块，用于 Revision diff。 */
   readonly bodyBlocks: string[];
+  /** HTML 中的引用写法只是示例。保留空位以便按原根块下标接纳链接。 */
+  readonly citationBlocks: string[];
   readonly listSeparators: readonly ('tight' | 'loose' | null)[];
   readonly text: string;
   /** comment 与其目标块的规划结果；这里只保存 draft/canonical 事实，不生成业务身份。 */
@@ -44,6 +46,7 @@ export async function planMarkdownBlocks(
       docJson: null,
       blocks: [],
       bodyBlocks: [],
+      citationBlocks: [],
       listSeparators: [],
       text: '',
       annotationComments: [],
@@ -76,6 +79,7 @@ export async function planMarkdownBlocks(
       docJson: null,
       blocks: [],
       bodyBlocks: [],
+      citationBlocks: [],
       listSeparators: [],
       text: '',
       annotationComments,
@@ -93,6 +97,7 @@ export async function planMarkdownBlocks(
     docJson,
     blocks,
     bodyBlocks,
+    citationBlocks: bodyProjection.map(block => block.html ? '' : block.text),
     listSeparators: bodyProjection.map(block => block.listSeparatorBefore ?? null),
     text: serializeMarkdownBlocks(flattenMarkdownDocumentBlocks(docJson)),
     annotationComments,

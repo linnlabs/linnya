@@ -14,7 +14,7 @@ export function confirmPermissionLevelExpansion(
   const prefix = level === 'standard'
     ? 'settings.commandPermission.confirmExpansion.standard'
     : 'settings.commandPermission.confirmExpansion.fullAccess';
-  const limitsWriteLocations = standardPermissionLimitsWriteLocations(navigator.userAgent);
+  const limitsWriteLocations = standardPermissionLimitsWriteLocations();
 
   return confirm({
     title: options.title ?? settingsMessage(`${prefix}.title`),

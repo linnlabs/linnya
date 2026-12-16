@@ -64,20 +64,21 @@ export class SqliteConversationCommandPermissions implements ConversationCommand
     this.projectChange(fact);
   }
 
-  savePendingReduction(update: CommandPermissionSettingsUpdateV1, changedCount: number): void {
+  savePendingReduction(update: CommandPermissionSettingsUpdateV1, changedCount: number, scheduledTaskCount = 0): void {
     this.db.prepare(`
-      INSERT INTO pending_command_permission_reduction (singleton, update_json, changed_count)
-      VALUES (1, ?, ?)
-    `).run(JSON.stringify(update), changedCount);
+      INSERT INTO pending_command_permission_reduction (singleton, update_json, changed_count, scheduled_task_count)
+      VALUES (1, ?, ?, ?)
+    `).run(JSON.stringify(update), changedCount, scheduledTaskCount);
   }
 
   readPendingReduction() {
-    const row = this.db.prepare<[], { update_json: string; changed_count: number }>(`
-      SELECT update_json, changed_count FROM pending_command_permission_reduction WHERE singleton = 1
+    const row = this.db.prepare<[], { update_json: string; changed_count: number; scheduled_task_count: number }>(`
+      SELECT update_json, changed_count, scheduled_task_count FROM pending_command_permission_reduction WHERE singleton = 1
     `).get();
     return row && {
       update: CommandPermissionSettingsUpdateV1Schema.parse(JSON.parse(row.update_json)),
       changedCount: row.changed_count,
+      scheduledTaskCount: row.scheduled_task_count,
     };
   }
 

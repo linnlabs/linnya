@@ -375,7 +375,7 @@ export async function configureRoutes(
   if (modelsFailure) {
     // 注册表没有加载成功：不做启动刷新，也不让任何入口读写半加载的配置。
     const unavailable = respondCapabilityUnavailable(
-      `模型相关功能暂不可用：${modelsFailure.message}。重新启动 Linnya 后会再试一次。`
+      `模型相关功能暂不可用：${modelsFailure.message}。重新启动 Linnya 后将自动重试。`
     );
     for (const routePath of MODEL_CAPABILITY_ROUTE_PATHS) app.use(routePath, unavailable);
     logger.warn('⚠️ 模型配置没有加载成功，模型相关入口返回不可用');

@@ -50,6 +50,19 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); });
 
 describe('正式 Workspace 用户预览', () => {
+  it('跨宿主的只读预览完整显示 HTML 源码，不把正文交给浏览器加载', async () => {
+    const source = '<div>\n<style>body{opacity:0}</style><img src="https://example.org/test">\n</div>  ';
+    const content = WorkspaceMarkdownPreviewSchema.parse({
+      format: 'workspace-markdown',
+      document: { type: 'doc', content: [root('html', 'htmlBlock', { source, blockType: 'html' })] },
+      images: {}, references: {},
+    });
+    const preview = await createWorkspaceMarkdownPreview({ content, document, widthPx: 320, theme: 'light', signal: new AbortController().signal });
+    expect(preview.element.querySelector('pre')?.textContent).toBe(source);
+    expect(preview.element.querySelector('style,img')).toBeNull();
+    preview.dispose();
+  });
+
   it('只读预览输出表格样式，默认样式不写属性', async () => {
     const cell = { type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'tableCellContentBlock', content: [text('格')] }] }] };
     const content = WorkspaceMarkdownPreviewSchema.parse({

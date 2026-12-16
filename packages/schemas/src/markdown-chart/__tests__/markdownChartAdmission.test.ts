@@ -22,6 +22,7 @@ function find(
 ) {
   const hit = diagnostics.find(item => item.code === code && item.path === path);
   expect(hit, `${code} at ${path} in ${JSON.stringify(diagnostics)}`).toBeDefined();
+  if (!hit) throw new Error(`${code} at ${path} missing from diagnostics`);
   return hit;
 }
 

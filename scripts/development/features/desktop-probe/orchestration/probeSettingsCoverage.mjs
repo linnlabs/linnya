@@ -210,7 +210,7 @@ export async function exerciseSettingsCoverage(run, check, session) {
     await click('查看合成对话的命令权限', tab('command-permission'));
     const readonly = (await run.scene()).entries.find(entry => entry.at && entry.role === 'radio' && entry.name.startsWith('只读'));
     await click('打开调低单独权限的确认层', { entry: readonly });
-    await run.match('Boolean(document.querySelector("[role=alertdialog]")?.innerText.includes("单独设置的档位"))', '调低权限确认出现');
+    await run.match('Boolean(document.querySelector("[role=alertdialog]")?.innerText.includes("单独设置的权限档位"))', '调低权限确认出现');
     await press('退出调低权限的确认层', 'Escape');
   });
 

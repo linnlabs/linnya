@@ -234,15 +234,18 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
       return store.list().filter(task => compareCommandPermissionLevels(task.permission_level, level) > 0)
         .map(task => ({ id: `scheduled-task:${task.id}`, revision: task.revision, createdAt: task.created_at }));
     },
-    reducePermissions(level: CommandPermissionLevel): void {
+    reducePermissions(level: CommandPermissionLevel): number {
       const now = ports.now();
+      let changed = 0;
       store.transaction(() => {
         for (const task of store.list()) {
           if (compareCommandPermissionLevels(task.permission_level, level) > 0) {
             store.write({ ...task, permission_level: level, updated_at: now, revision: task.revision + 1 });
+            changed += 1;
           }
         }
       });
+      return changed;
     },
     publish: ports.publish,
   };

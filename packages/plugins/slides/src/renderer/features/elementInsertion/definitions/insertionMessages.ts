@@ -4,7 +4,7 @@ export const INSERTION_MESSAGES = {
   'slides.insert.image': '图片', 'slides.insert.label': '插入', 'slides.insert.placeholder': '输入文字',
   'slides.insert.failed': '图片导入失败，请重试。', 'slides.insert.changed': '文稿已变化，请在目标页重新插入图片。',
   'slides.insert.imageLimit': '请选择不超过 20 MB 的 PNG、JPEG 或 WebP 图片。',
-  'slides.insert.imageUnreadable': '无法读取这张图片，请换一张再试。',
+  'slides.insert.imageUnreadable': '无法读取该图片，请更换图片后重试。',
 } as const;
 export const INSERTION_MESSAGE_CATALOG: MessageCatalogContribution = { owner: 'slides-element-insertion', catalogs: {
   'zh-CN': INSERTION_MESSAGES,

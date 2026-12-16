@@ -60,14 +60,16 @@ export type PendingTableParseResult =
 export type PendingTopLevelBlockParseResult =
   | {
       status: 'single-block'
+      event: BlockEventLike
       block: PendingCanonicalBlock
     }
   | {
       status: 'table'
+      event: BlockEventLike
       model: PendingTableModel
     }
   | {
-      // 没有行内内容的整块（水平分割线与独立公式）：节点由 markdownRuntime 物化，
+      // 没有行内内容的整块（HTML、水平分割线与独立公式）：节点由 markdownRuntime 物化，
       // 调用方整块替换目标内容，不经过行内投影或文本 diff。
       status: 'atomic-block'
       event: BlockEventLike
@@ -127,9 +129,9 @@ function isTableModelEvent(event: BlockEventLike): event is BlockEventLike & { a
   return event?.block_type === 'TableBlock' && isRecord(event.attrs)
 }
 
-/** 没有行内内容、由 materializer 整块物化的块事件（水平分割线与独立公式）。 */
+/** 没有行内内容、由 materializer 整块物化的块事件（HTML、水平分割线与独立公式）。 */
 function isAtomicBlockEvent(event: BlockEventLike): boolean {
-  return event.block_type === 'HorizontalRuleBlock' || event.block_type === 'LatexBlock'
+  return event.block_type === 'HtmlBlock' || event.block_type === 'HorizontalRuleBlock' || event.block_type === 'LatexBlock'
 }
 
 export function isIgnorableBlockEvent(event: BlockEventLike): boolean {
@@ -357,6 +359,7 @@ export async function classifyPendingMarkdownTopLevelBlock(
   if (isTableModelEvent(event)) {
     return {
       status: 'table',
+      event,
       model: event.attrs,
     }
   }
@@ -379,6 +382,7 @@ export async function classifyPendingMarkdownTopLevelBlock(
 
   return {
     status: 'single-block',
+    event,
     block,
   }
 }

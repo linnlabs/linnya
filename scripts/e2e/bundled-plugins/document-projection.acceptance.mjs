@@ -111,7 +111,7 @@ try {
     const sidebar = (await run('eval', `document.querySelector('aside .project-files-panel').innerText`)).value;
     evidence.json('canvas-left-project', { projectId: other.id, name: other.name, sidebar });
     await run('shot', '--selector', 'aside');
-    assert.match(sidebar, /还没有文件/);
+    assert.match(sidebar, /暂无文件/);
     assert.doesNotMatch(sidebar, /计划\.md|未命名画布/);
   });
 } catch (error) {

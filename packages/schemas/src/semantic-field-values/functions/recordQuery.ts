@@ -120,7 +120,7 @@ export function validateRecordCondition(field: RecordQueryField, term: SemanticR
       if (type === 'actor') return;
       break;
   }
-  invalidRecordQuery('该字段不支持这个条件或条件参数无效');
+  invalidRecordQuery('该字段不支持此条件或条件参数无效');
 }
 
 /** 旧数组即全部满足。根下只接一层子组，空的交集为真，空的并集为假。 */

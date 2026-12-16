@@ -18,7 +18,7 @@ export function findWorkspaceDefinition<T extends { id: string; name: string; lo
   const global = scope === 'workspace' ? named.filter(item => !item.localName) : [];
   const candidates = global.length ? global : named;
   if (candidates.length > 1)
-    throw new SemanticLayerError('name_conflict', `有多个字段叫“${raw}”，请指定字段 ID`, {
+    throw new SemanticLayerError('name_conflict', `存在多个名为“${raw}”的字段，请指定字段 ID`, {
       candidates: candidates.map(({ id, name }) => ({ id, name })),
     });
   const field = candidates[0];

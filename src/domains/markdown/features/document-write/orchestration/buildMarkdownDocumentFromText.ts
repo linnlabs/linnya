@@ -46,7 +46,7 @@ export async function buildMarkdownDocumentFromText(params: {
   // 与 pending 使用同一块级语法边界。标题、列表等也能中断段落，不能用原始全文
   // 中的另一处反引号决定本块引用是否属于代码。
   const citationHydration = await admitMarkdownCitationHydration(
-    flattenMarkdownDocumentBlocks(normalizedContent).map(block => block.text),
+    flattenMarkdownDocumentBlocks(normalizedContent).filter(block => !block.html).map(block => block.text),
     params.resolveCitationSources,
   );
 

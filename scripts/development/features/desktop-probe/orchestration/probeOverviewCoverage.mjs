@@ -66,8 +66,8 @@ export async function exerciseSavedFilterEdits(run, projectId) {
   await click('切换已保存筛选的布局', { name: '看板', role: 'button' });
   await click('打开看板分列选项', css('.project-overview-toolbar button[aria-label^="分列"]'));
   await click('选择真实单选分列字段', { name: '进度', role: 'menuitem' });
-  await click('打开更改筛选的另存为', { name: '另存为新的', role: 'button' });
-  await key('取消另存为新的筛选', 'Escape');
+  await click('打开更改筛选的另存为', { name: '另存为新筛选', role: 'button' });
+  await key('取消另存为新筛选', 'Escape');
   await click('保存已固定筛选的修改', { name: '保存修改', role: 'button' });
   await click('再次打开 Agent 建议', css(`${saved} .project-overview__saved-suggest button`));
   // 建议列表由传送浮层单独挂载。焦点移到实际选项，Escape 才会经过列表内的关闭监听。

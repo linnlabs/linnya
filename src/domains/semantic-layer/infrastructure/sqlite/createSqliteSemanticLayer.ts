@@ -312,7 +312,7 @@ export function createSqliteSemanticLayer(
       throw new SemanticLayerError('outside_project', '文档不在当前项目内');
     }
     if (document.nodeType === 'folder') {
-      throw new SemanticLayerError('unsupported_kind', '文件夹不能打标签');
+      throw new SemanticLayerError('unsupported_kind', '文件夹不支持添加标签');
     }
     return { ...document, containerId:record?.container_id ?? ref.id };
   }
@@ -334,7 +334,7 @@ export function createSqliteSemanticLayer(
         throw new SemanticLayerError('claim_revoked', '该对话对这条记录的领取已被用户收回', { currentRevision: current.revision });
       }
       if (current.revision !== write.expectedRevision) {
-        throw new SemanticLayerError('revision_conflict', '对象已被改过，请重新读取后再写', {
+        throw new SemanticLayerError('revision_conflict', '对象已发生变更，请重新读取后再写入', {
           currentRevision: current.revision, expectedRevision: write.expectedRevision,
         });
       }

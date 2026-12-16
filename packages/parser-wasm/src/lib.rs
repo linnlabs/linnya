@@ -33,8 +33,6 @@ static QUOTE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[ \t]*>[ \t]*(?P<conte
 static LIST_ITEM_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^(?P<indent>[ \t]*)(?P<marker>[-*+]|\d+[.)])[ \t]+(?P<content>.*)").unwrap());
 static HR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[ \t]*(?:-{3,}|_{3,}|\*{3,})[ \t]*$").unwrap());
-static HTML_COMMENT_START_RE: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"(?m)^[ ]{0,3}<!--").unwrap());
 // LaTeX Block: For $$...$$ or \\[...\]
 // Using (?s) for DOTALL to match across newlines.
 // Using non-greedy .*? for the content.

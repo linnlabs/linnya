@@ -212,7 +212,7 @@ export function compileSemanticQuery(query: SemanticQuery, definitions: Semantic
       if (shadowed) {
         throw new SemanticLayerError(
           'reserved_name',
-          `字段“${shadowed.name}”与内建字段 ${builtin} 同名，查询分不清是哪一个；先给这个字段改名再查`,
+          `字段“${shadowed.name}”与内建字段 ${builtin} 重名，无法区分；重命名该字段后才能查询`,
           { property: shadowed.name, builtin },
         );
       }

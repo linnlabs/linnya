@@ -13,7 +13,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.addModel.modelKind.imageGeneration': '图片生成',
   'settings.addModel.capability.modelId': '模型 ID',
   'settings.addModel.capability.layoutModelIdHint':
-    '此接口的模型由服务地址决定；ID用于本地标识，不会作为 model 参数发送。',
+    '此接口的模型由服务地址决定；ID 用于本地标识，不会作为 model 参数发送。',
   'settings.addModel.capability.modelIdHint':
     '填写服务商提供的模型 ID；这类接口通常不提供模型列表。',
   'settings.addModel.capability.cancelHint':
@@ -59,7 +59,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
     '本机连接已不存在。请删除该供应商后重新添加。',
   'settings.modelPicker.removeProvider': '删除供应商',
   'settings.modelPicker.removeProvider.confirm':
-    '将删除该供应商的配置、凭据及其已启用模型，之后可以重新添加。是否继续？',
+    '将删除该供应商的配置、凭据及其已启用模型，后续可重新添加。',
   'settings.modelPicker.removeProvider.failed': '删除供应商失败，请稍后重试。',
   'settings.modelPicker.modelsRemovedSyncFailed':
     '模型已删除，但列表同步失败，请重新打开模型管理。',
@@ -74,15 +74,15 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.tabs.externalAgents':
     '外部 Agent',
   'settings.agentSkill.loading':
-    '正在读取安装情况...',
+    '正在读取安装状态...',
   'settings.agentSkill.unavailable':
-    '暂时读不到安装情况，请稍后重试。',
+    '暂无法读取安装状态，请稍后重试。',
   'settings.agentSkill.retry':
     '重试',
   'settings.agentSkill.prompt.title':
-    '让你的 Agent 使用 Linnya',
+    '在外部 Agent 中使用 Linnya',
   'settings.agentSkill.prompt.description':
-    '把下面这段话发给你的 Agent（Claude Code、Codex 或其他能在这台电脑上运行命令的 Agent），它会自己把 Linnya 技能存好。之后对它说“用 Linnya 做一份……”即可。',
+    '将下方提示词发送给支持在本机运行命令的外部 Agent（如 Claude Code、Codex），Agent 会自动保存 Linnya Skill。配置完成后即可直接让它使用 Linnya 处理任务。',
   'settings.agentSkill.prompt.copy':
     '复制提示词',
   'settings.agentSkill.prompt.copied':
@@ -90,37 +90,37 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.agentSkill.prompt.text':
     '我装了 Linnya，想让你能用它。\n\n请运行下面这条命令，把它输出的全部内容保存成你自己的技能，名字叫 linnya；你没有技能功能的话，保存成长期规则或记忆。以后我说“用 Linnya 做……”时照它来。\n\n{command}',
   'settings.agentSkill.entryUnavailable':
-    '这台电脑上还没有 Linnya 的命令入口，上面的命令暂时运行不了。入口由安装版 Linnya 启动时自动创建，从源码运行时没有。',
+    '本机尚未创建 Linnya 命令入口，上述命令暂无法运行。入口由安装版 Linnya 启动时自动创建，源码运行模式不提供。',
   'settings.agentSkill.install.title':
     '一键安装',
   'settings.agentSkill.install.description':
-    '直接装进下面这些 Agent 的技能目录，效果与发提示词相同。Linnya 升级后这里会提示更新。',
+    '直接安装到以下 Agent 的 Skill 目录，效果与发送提示词一致。Linnya 升级后可在此处更新。',
   'settings.agentSkill.state.missing':
     '未安装',
   'settings.agentSkill.state.notDetected':
-    '这台电脑上没有找到 {agent}',
+    '本机未检测到 {agent}',
   'settings.agentSkill.state.current':
     '已安装',
   'settings.agentSkill.state.outdated':
     '有新版本',
   'settings.agentSkill.state.modified':
-    '你改过这份技能，Linnya 不会覆盖它',
+    '此 Skill 已被本地修改，Linnya 不会自动覆盖',
   'settings.agentSkill.action.install':
     '安装',
   'settings.agentSkill.action.update':
     '更新',
   'settings.agentSkill.installFailed':
-    '没能装进 {agent}：写不了 {path}。',
+    '未能安装至 {agent}：无法写入 {path}。',
   'settings.agentSkill.trust.title':
-    '装之前要知道的',
+    '安装前须知',
   'settings.agentSkill.trust.access':
-    '装了技能的 Agent 通过这台电脑上的 linnya 命令操作 Linnya，能读写你所有项目里的内容，也能让 Linnya 里的 Agent 干活（会用你在 Linnya 配置的模型）。',
+    '安装此 Skill 后，外部 Agent 将通过本机 linnya 命令操作 Linnya，可读写全部项目内容，并调用 Linnya 内置 Agent 执行任务（消耗当前配置的模型额度）。',
   'settings.agentSkill.trust.review':
-    '它改文档正文时，改动先列为待确认，由你逐处接受或拒绝；演示稿的改动直接生效，可以在历史里退回。',
+    '对文档正文的修改将标记为待确认修订，需逐项接受或拒绝；对演示文稿的修改直接生效，可通过版本历史恢复。',
   'settings.agentSkill.trust.approval':
-    '它在 Linnya 里运行命令需要批准时，默认只有你能批准，可在“命令权限”里调整。',
+    '外部 Agent 在 Linnya 中执行需审批命令时，默认仅限你在应用内批准，可在“命令权限”中调整。',
   'settings.agentSkill.trust.sameUser':
-    '以你的账号在这台电脑上运行的任何程序都能调用这条命令，Linnya 分不出是哪一个。只把它交给你信任的 Agent。',
+    '以你的系统账户在本机运行的任何程序都能调用这条命令，Linnya 无法区分调用来源。请只交给可信任的 Agent。',
   'settings.tabs.skills': 'Skill',
   'settings.commandPermission.title': '命令权限',
   'settings.commandPermission.loading': '正在读取命令权限...',
@@ -132,14 +132,14 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.commandPermission.status.saveFailed': '无法更新命令权限设置。',
   'settings.commandPermission.confirmExpansion.standard.title': '开启标准权限',
   'settings.commandPermission.confirmExpansion.standard.message':
-    'Linnya 将能够在无需逐条许可的情况下，在这台计算机上运行普通命令、访问互联网，以及在允许范围内创建和编辑文件。\n\nLinnya 会拦截常见高风险命令并等待您的审批，但无法识别所有脚本和外部工具行为。\n\n这包括但不限于：',
+    'Linnya 将能够在无需逐条许可的情况下，在这台计算机上运行普通命令、访问互联网，以及在允许范围内创建和编辑文件。\n\nLinnya 会拦截常见高风险命令并等待你的审批，但无法识别所有脚本和外部工具行为。\n\n这包括但不限于：',
   'settings.commandPermission.confirmExpansion.standard.messageWithoutWriteBoundary':
-    'Linnya 将能够在无需逐条许可的情况下，在这台计算机上运行普通命令、访问互联网，以及创建和编辑文件。在这台计算机上，标准权限不限制写入位置：命令可以修改您的账户能修改的任何文件。\n\nLinnya 会拦截常见高风险命令并等待您的审批，但无法识别所有脚本和外部工具行为。\n\n这包括但不限于：',
+    'Linnya 将能够在无需逐条许可的情况下，在这台计算机上运行普通命令、访问互联网，以及创建和编辑文件。在这台计算机上，标准权限不限制写入位置：命令可以修改你的账户能修改的任何文件。\n\nLinnya 会拦截常见高风险命令并等待你的审批，但无法识别所有脚本和外部工具行为。\n\n这包括但不限于：',
   'settings.commandPermission.confirmExpansion.standard.files.title': '文件和文件夹',
   'settings.commandPermission.confirmExpansion.standard.files.scope':
     '读取文件，以及在允许范围内创建或修改文件',
   'settings.commandPermission.confirmExpansion.standard.files.scopeWithoutWriteBoundary':
-    '读取文件，以及创建或修改您的账户能修改的任何文件',
+    '读取文件，以及创建或修改你的账户能修改的任何文件',
   'settings.commandPermission.confirmExpansion.standard.files.riskyOperations':
     '常见的上传、删除、剪切或移动操作会等待审批',
   'settings.commandPermission.confirmExpansion.standard.commands.title': '终端命令',
@@ -151,7 +151,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
     '仍可能带来敏感数据丢失、泄露、提示词注入等风险。',
   'settings.commandPermission.confirmExpansion.fullAccess.title': '开启完全访问',
   'settings.commandPermission.confirmExpansion.fullAccess.message':
-    'Linnya 将能够在未经您许可的情况下，在这台计算机上运行任何命令、访问互联网、创建和编辑文件。\n\n这包括但不限于：',
+    'Linnya 将能够在未经你许可的情况下，在这台计算机上运行任何命令、访问互联网、创建和编辑文件。\n\n这包括但不限于：',
   'settings.commandPermission.confirmExpansion.fullAccess.files.title': '文件和文件夹',
   'settings.commandPermission.confirmExpansion.fullAccess.files.operations':
     '读取、创建、修改、上传或删除文件',
@@ -169,13 +169,15 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.commandPermission.confirmExpansion.confirm': '接受风险，确认开启',
   'settings.commandPermission.confirmExpansion.cancel': '取消',
   'settings.commandPermission.level.title': '权限级别',
-  'settings.commandPermission.reduction.title': '单独设置的档位要一起调低吗？',
-  'settings.commandPermission.reduction.message': '有 {count} 个对话单独设的档位高于新的全局设置“{level}”。\n\n要把它们一起调到“{level}”吗？不调的话，它们仍按原来的档位运行。',
-  'settings.commandPermission.reduction.messageWithTasks': '有 {count} 个对话和 {taskCount} 个定时任务单独设的档位高于新的全局设置“{level}”。\n\n要把它们一起调到“{level}”吗？不调的话，它们仍按原来的档位运行。',
-  'settings.commandPermission.reduction.messageTasksOnly': '有 {taskCount} 个定时任务设的档位高于新的全局设置“{level}”。\n\n要把它们一起调到“{level}”吗？不调的话，它们仍按原来的档位运行。',
-  'settings.commandPermission.reduction.apply': '一起调到{level}',
-  'settings.commandPermission.reduction.globalOnly': '只改全局设置',
+  'settings.commandPermission.reduction.title': '同步调低单独设置的权限档位',
+  'settings.commandPermission.reduction.message': '有 {count} 个对话单独设置的权限档位高于新的全局设置“{level}”。\n\n可一并调整为“{level}”；保持不变则继续按原档位运行。',
+  'settings.commandPermission.reduction.messageWithTasks': '有 {count} 个对话和 {taskCount} 个定时任务单独设置的权限档位高于新的全局设置“{level}”。\n\n可一并调整为“{level}”；保持不变则继续按原档位运行。',
+  'settings.commandPermission.reduction.messageTasksOnly': '有 {taskCount} 个定时任务设置的权限档位高于新的全局设置“{level}”。\n\n可一并调整为“{level}”；保持不变则继续按原档位运行。',
+  'settings.commandPermission.reduction.apply': '一并调整为{level}',
+  'settings.commandPermission.reduction.globalOnly': '仅修改全局设置',
   'settings.commandPermission.reduction.partial': '已调低 {count} 个对话，全局档位保存失败。再次选择目标档位可重试。',
+  'settings.commandPermission.reduction.partialWithTasks': '已调低 {count} 个对话和 {taskCount} 个定时任务，全局档位保存失败。再次选择目标档位可重试。',
+  'settings.commandPermission.reduction.partialTasksOnly': '已调低 {taskCount} 个定时任务，全局档位保存失败。再次选择目标档位可重试。',
   'settings.commandPermission.level.readOnly': '只读',
   'settings.commandPermission.level.readOnlyDescription':
     '默认只允许读取；超出权限的操作需要批准。',
@@ -190,11 +192,11 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.commandPermission.externalApproval.title': '命令审批',
   'settings.commandPermission.externalApproval.label': '允许命令行代为批准命令',
   'settings.commandPermission.externalApproval.description':
-    '关闭时，通过 linnya 命令行操作 Linnya 的外部 Agent 只能查看和拒绝待审批的命令，批准由你在对话里完成。',
+    '关闭时，通过 linnya 命令行操作 Linnya 的外部 Agent 仅可查看或拒绝待审批命令，批准操作须由你在对话中完成。',
   'settings.commandPermission.externalApproval.saved': '已更新，立即生效。',
   'settings.commandPermission.confirmExpansion.externalApproval.title': '允许命令行代为批准命令',
   'settings.commandPermission.confirmExpansion.externalApproval.message':
-    '开启后，通过 linnya 命令行连接这台电脑上 Linnya 的程序和外部 Agent 都能替你批准命令，命令可能在你看到之前就已运行。立即生效，可随时关闭。',
+    '开启后，通过 linnya 命令行连接本机 Linnya 的程序和外部 Agent 都能代你批准命令，命令可能在你查看前就已执行。设置立即生效，可随时关闭。',
   'settings.storageSpace.title': '存储空间',
   'settings.storageSpace.loading': '正在读取存储空间...',
   'settings.storageSpace.unavailable': '暂时无法读取存储空间，请稍后重试。',
@@ -250,9 +252,9 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.webRead.render.label': 'Linnya 默认',
   'settings.webRead.reader.title': '第三方网页解析',
   'settings.webRead.reader.metaso.name': '秘塔网页解析',
-  'settings.webRead.reader.metaso.description': '可以把网页解析交给秘塔处理。',
+  'settings.webRead.reader.metaso.description': '使用秘塔服务解析网页内容。',
   'settings.webRead.reader.jina.name': 'Jina 网页解析',
-  'settings.webRead.reader.jina.description': '可以把网页解析交给 Jina 处理。',
+  'settings.webRead.reader.jina.description': '使用 Jina 服务解析网页内容。',
   'settings.webRead.credential.title': 'API 凭证',
   'settings.webRead.apiKey.label': 'API Key',
   'settings.webRead.apiKey.placeholder': '请输入 API Key',
@@ -314,7 +316,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelConfig.auxiliary.selectTitle': '选择辅助模型',
   'settings.modelConfig.auxiliary.default.primaryModel': '使用主模型',
   'settings.modelConfig.auxiliary.documentSpecificHint':
-    '文档专用 AI 功能在各个插件或文档设置里进行配置。',
+    '文档专用 AI 功能请在对应插件或文档设置中配置。',
   'settings.modelConfig.other.title': '其他模型',
   'settings.modelConfig.auxiliary.purposes.autocomplete.label': '自动补全',
   'settings.modelConfig.auxiliary.purposes.autocomplete.description':
@@ -339,7 +341,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
     '用于新对话首次发送后自动生成标题；默认“使用主模型”，会随主模型变化。',
   'settings.modelConfig.auxiliary.purposes.knowledgeGraphExtraction.label': '知识图谱抽取',
   'settings.modelConfig.auxiliary.purposes.knowledgeGraphExtraction.description':
-    '知识库开启图谱构建后用它抽取图谱：上传时记在任务里，补建旧文档、继续解析的新页也用当前选择。没有默认模型，不选则不建图谱。',
+    '知识库开启图谱构建后使用此模型抽取图谱：新上传文档会记录当前选择，补建旧文档以及继续解析的新页面也采用当前配置。无默认模型，未选择时不构建图谱。',
   'settings.modelConfig.imageGeneration.label': '图片生成模型',
   'settings.modelConfig.imageGeneration.placeholder': '请选择图片生成模型',
   'settings.modelConfig.imageGeneration.selectTitle': '选择图片生成模型',
@@ -348,7 +350,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelConfig.embedding.placeholder': '请选择知识库嵌入模型',
   'settings.modelConfig.embedding.selectTitle': '选择知识库嵌入模型',
   'settings.modelConfig.embedding.description':
-    '用于新文档向量化与语义检索。已建索引的知识库会继续按索引出身模型检索。',
+    '用于新文档向量化与语义检索。已建索引的知识库将继续使用构建索引时的模型检索。',
   'settings.modelConfig.embedding.editConfirm.title': '修改嵌入模型',
   'settings.modelConfig.embedding.editConfirm.message':
     '这次修改会改变 {count} 个知识库的向量来源。保存后，请在知识库中使用“重建检索索引”，原文和关联会保留。受影响：{names}',
@@ -357,7 +359,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelConfig.embedding.editConfirm.confirm': '保存配置',
   'settings.modelConfig.embedding.changeConfirm.title': '切换知识库嵌入模型',
   'settings.modelConfig.embedding.changeConfirm.message':
-    '当前已有 {count} 个知识库使用其它嵌入模型建立索引。切换后，请在这些知识库中使用“重建检索索引”，原文和关联会保留。受影响：{names}',
+    '当前已有 {count} 个知识库使用其他嵌入模型建立索引。切换后，请在这些知识库中使用“重建检索索引”，原文和关联会保留。受影响：{names}',
   'settings.modelConfig.embedding.changeConfirm.confirm': '继续切换',
   'settings.modelConfig.embedding.changeConfirm.cancel': '取消',
   'settings.modelConfig.rerank.label': '知识库重排模型',
@@ -457,31 +459,31 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelPicker.editCustomProvider.apiKeyPlaceholder': '留空沿用当前 Key',
   'settings.modelPicker.editCustomProvider.failed': '保存供应商设置失败，请稍后重试。',
   'settings.modelPicker.removeCustomProvider.confirm':
-    '确定删除自定义模型供应商“{providerName}”及其下 {count} 个模型吗？仅由这些模型使用的 API Key 会一并清除，此操作无法撤销。',
+    '将删除自定义模型供应商“{providerName}”及其下的 {count} 个模型，并清除仅由这些模型使用的 API Key。此操作无法撤销。',
   'settings.modelPicker.replaceApiKey': '更新 API Key',
   'settings.modelPicker.invalid.title': '配置无效（{count}）',
   'settings.modelPicker.invalid.sourceCount': '{count} 个无效',
   'settings.modelPicker.invalid.flag': '配置无效',
   'settings.modelPicker.invalid.description.repairable':
-    '启动时没有通过检查，已停用，对话里选不到。刷新会按 {providerName} 最新的模型定义重新生成，也可以直接删除。',
-  'settings.modelPicker.invalid.description.disabled': '启动时没有通过检查，已停用，对话里选不到。',
+    '启动校验未通过，已停用且无法在对话中选择。可点击刷新按 {providerName} 最新定义重新生成，或直接删除。',
+  'settings.modelPicker.invalid.description.disabled': '启动校验未通过，已停用且无法在对话中选择。',
   'settings.modelPicker.invalid.description.removeOnly':
-    '启动时没有通过检查，已停用，对话里选不到。可以删除后重新添加。',
+    '启动校验未通过，已停用且无法在对话中选择。可删除后重新添加。',
   'settings.modelPicker.invalid.repair': '刷新修复',
   'settings.modelPicker.invalid.remove': '删除 {modelName}',
   'settings.modelPicker.invalid.reason.multiple_routes':
-    '旧版本留下的配置，同时写了不止一种调用方式',
-  'settings.modelPicker.invalid.reason.route_endpoint_mismatch': '调用方式与它所用的连接设置对不上',
-  'settings.modelPicker.invalid.reason.endpoint_missing': '找不到它所用的连接',
-  'settings.modelPicker.invalid.reason.invalid_route': '调用方式的设置缺失或格式不对',
+    '旧版本遗留配置，同时声明了多种调用方式',
+  'settings.modelPicker.invalid.reason.route_endpoint_mismatch': '调用方式与所关联的连接配置不匹配',
+  'settings.modelPicker.invalid.reason.endpoint_missing': '未找到所关联的连接配置',
+  'settings.modelPicker.invalid.reason.invalid_route': '调用方式配置缺失或格式无效',
   'settings.modelPicker.invalid.reason.credential_declaration':
-    '用的是旧版本的密钥写法，当前版本不再支持',
-  'settings.modelPicker.invalid.reason.invalid_structure': '这条配置的格式不对',
-  'settings.modelPicker.invalid.reason.unexpected': '检查这条配置时出错',
+    '使用了旧版本密钥声明格式，当前版本不再支持',
+  'settings.modelPicker.invalid.reason.invalid_structure': '该配置条目格式无效',
+  'settings.modelPicker.invalid.reason.unexpected': '校验该配置时发生错误',
   'settings.modelPicker.unassigned.group': '其他',
   'settings.modelPicker.unassigned.title': '未归类的配置',
   'settings.modelPicker.unassigned.description':
-    '它们原来所属的供应商已经删除，但配置、连接和 API Key 还留在本机。删除后会一并清除。',
+    '原所属供应商已删除，但其配置、连接和 API Key 仍保留在本机。删除后将一并清除。',
   'settings.modelPicker.removeProvider.invalidSection':
     '另有 {count} 个配置无效的模型也会一并删除（含原配置和连接）',
   'settings.modelPicker.removeCustomProvider.invalidSection':
@@ -498,7 +500,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.addModel.ollama.empty': '请先刷新或检查 URL',
   'settings.addModel.ollama.urlRequired': '请输入 Ollama 服务 URL。',
   'settings.addModel.ollama.noModels':
-    'Ollama 服务连接成功，但未找到任何已下载的模型。\n请确认您已使用 `ollama pull <model_name>` 下载模型。',
+    'Ollama 服务连接成功，但未找到任何已下载的模型。\n请确认你已使用 `ollama pull <model_name>` 下载模型。',
   'settings.addModel.ollama.connectionFailed':
     '无法连接到指定的 Ollama 服务地址，\n请检查服务是否正在运行且 URL 正确。',
   'settings.addModel.ollama.connectionTarget': '\n目标: ({target})。',
@@ -547,8 +549,8 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelDetails.delete': '删除模型',
   'settings.modelDetails.save': '保存并关闭',
   'settings.modelDetails.saving': '保存中...',
-  'settings.modelDetails.confirmDelete': '确定要删除模型“{modelName}”吗？此操作无法撤销。',
-  'settings.modelDetails.scheduledTasksUseModel': '有 {count} 个定时任务指定了这个模型。删除后，它们下一次运行会记为失败并通知你，不会自动换成别的模型。',
+  'settings.modelDetails.confirmDelete': '将永久删除模型“{modelName}”，此操作无法撤销。',
+  'settings.modelDetails.scheduledTasksUseModel': '有 {count} 个定时任务指定了这个模型。删除后，它们的下次运行会记为失败并通知你，不会自动切换到其他模型。',
   'settings.modelDetails.deleteFailed': '删除模型失败',
   'settings.modelDetails.displayNameRequired': '自定义名称不能为空。',
   'settings.modelDetails.modelNameRequired': '模型名称不能为空。',
@@ -557,7 +559,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelDetails.updateFailed': '更新模型失败',
   'settings.about.release.title': 'Linnya v{version}',
   'settings.about.release.note.scheduledTasks':
-    '新增定时任务：到点自动新建对话交给 Agent 去做，结果按项目归入对话并标出未读。',
+    '新增定时任务：按计划时间自动新建对话并由 Agent 执行，结果按项目归入对话并标记未读。',
   'settings.about.release.note.pluginStore':
     '自由画布随包提供并默认启用；开放插件商店，官方插件可远程安装、更新、卸载和重装。',
   'settings.about.release.note.knowledgePlugin':
@@ -571,9 +573,9 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.about.release.note.modelSetup':
     '在线模型与 API 凭据由用户自行配置，当前不提供 Linnya Cloud 模型服务。',
   'settings.about.contact.title': '联系我们',
-  'settings.about.contact.intro': '产品目前仍处于内测阶段，功能和体验会持续优化中。',
+  'settings.about.contact.intro': '产品目前仍处于内测阶段，功能与体验将持续优化。',
   'settings.about.contact.feedbackGuidance':
-    '使用过程中遇到任何 Bug、卡顿、崩溃或建议，欢迎随时反馈；如果方便，请附上复现步骤、截图/录屏与系统版本，便于我们快速定位问题。',
+    '使用过程中如遇故障、卡顿、崩溃或有改进建议，欢迎随时反馈；如有条件，请附上复现步骤、截图或录屏及系统版本，以便快速定位问题。',
   'settings.about.contact.emailLabel': '反馈邮箱',
   'settings.about.contact.websiteLabel': '官方网站',
   'settings.about.contact.tutorialLabel': '教程',
@@ -653,7 +655,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
         'The local connection is missing. Delete the Provider and add it again.',
       'settings.modelPicker.removeProvider': 'Delete Provider',
       'settings.modelPicker.removeProvider.confirm':
-        'This will delete the Provider configuration, credential, and activated models. You can add the Provider again afterward. Continue?',
+        'This will delete the provider configuration, credentials, and enabled models. You can add the provider again afterward.',
       'settings.modelPicker.removeProvider.failed': 'Provider deletion failed. Try again later.',
       'settings.modelPicker.modelsRemovedSyncFailed':
         'Models were deleted, but the list could not be updated. Reopen model management.',
@@ -674,9 +676,9 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.agentSkill.retry':
         'Retry',
       'settings.agentSkill.prompt.title':
-        'Let your agent use Linnya',
+        'Use Linnya in external agents',
       'settings.agentSkill.prompt.description':
-        'Send the text below to your agent (Claude Code, Codex, or any agent that can run commands on this computer). It saves the Linnya skill by itself. After that, just ask it to "make ... in Linnya".',
+        'Send the prompt below to an external agent that can run commands on this computer (such as Claude Code or Codex). The agent will save the Linnya skill automatically, allowing it to work with Linnya.',
       'settings.agentSkill.prompt.copy':
         'Copy prompt',
       'settings.agentSkill.prompt.copied':
@@ -688,7 +690,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.agentSkill.install.title':
         'One-click install',
       'settings.agentSkill.install.description':
-        'Installs straight into the skill folders of these agents. Same result as sending the prompt. After Linnya is upgraded, an update is offered here.',
+        'Installs directly into the skill directories of the agents below, with the same effect as sending the prompt. Updates appear here when Linnya is upgraded.',
       'settings.agentSkill.state.missing':
         'Not installed',
       'settings.agentSkill.state.notDetected':
@@ -698,7 +700,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.agentSkill.state.outdated':
         'Update available',
       'settings.agentSkill.state.modified':
-        'You edited this skill, so Linnya will not overwrite it',
+        'Locally modified; Linnya will not overwrite it',
       'settings.agentSkill.action.install':
         'Install',
       'settings.agentSkill.action.update':
@@ -706,15 +708,15 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.agentSkill.installFailed':
         'Could not install into {agent}: {path} is not writable.',
       'settings.agentSkill.trust.title':
-        'Before you install',
+        'Before installing',
       'settings.agentSkill.trust.access':
-        'An agent with the skill works in Linnya through the linnya command on this computer. It can read and write everything in all your projects, and it can put Linnya agents to work (using the models you configured in Linnya).',
+        'An agent with this skill operates Linnya through the local linnya command. It can read and write content across all projects and run Linnya agents using your configured models.',
       'settings.agentSkill.trust.review':
-        'Its edits to document text are listed as pending changes for you to accept or reject one by one. Edits to slide decks take effect at once and can be rolled back from history.',
+        'Edits to document text appear as pending revisions to accept or reject individually. Edits to presentations take effect immediately and can be restored from version history.',
       'settings.agentSkill.trust.approval':
         'When a command it runs in Linnya needs approval, only you can approve it by default. You can change that under Command permissions.',
       'settings.agentSkill.trust.sameUser':
-        'Any program running under your account on this computer can call this command, and Linnya cannot tell them apart. Only hand it to agents you trust.',
+        'Any program running under your system account on this computer can invoke this command, and Linnya cannot distinguish between callers. Share it only with trusted agents.',
       'settings.tabs.skills': 'Skills',
       'settings.commandPermission.title': 'Command permissions',
       'settings.commandPermission.loading': 'Loading command permissions...',
@@ -766,13 +768,15 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.commandPermission.confirmExpansion.confirm': 'Accept risk and enable',
       'settings.commandPermission.confirmExpansion.cancel': 'Cancel',
       'settings.commandPermission.level.title': 'Permission level',
-      'settings.commandPermission.reduction.title': 'Lower permissions for individual conversations too?',
-      'settings.commandPermission.reduction.message': '{count} conversations have an individual setting higher than the new global setting “{level}”.\n\nLower them to “{level}” as well? If not, they keep running at their current level.',
-      'settings.commandPermission.reduction.messageWithTasks': '{count} conversations and {taskCount} scheduled tasks have an individual setting higher than the new global setting “{level}”.\n\nLower them to “{level}” as well? If not, they keep running at their current level.',
-      'settings.commandPermission.reduction.messageTasksOnly': '{taskCount} scheduled tasks have a setting higher than the new global setting “{level}”.\n\nLower them to “{level}” as well? If not, they keep running at their current level.',
+      'settings.commandPermission.reduction.title': 'Lower custom permission levels',
+      'settings.commandPermission.reduction.message': '{count} conversations have a custom permission level higher than the new global setting “{level}”.\n\nYou can lower them to “{level}” as well; otherwise they continue running at their current level.',
+      'settings.commandPermission.reduction.messageWithTasks': '{count} conversations and {taskCount} scheduled tasks have a custom permission level higher than the new global setting “{level}”.\n\nYou can lower them to “{level}” as well; otherwise they continue running at their current level.',
+      'settings.commandPermission.reduction.messageTasksOnly': '{taskCount} scheduled tasks have a permission level higher than the new global setting “{level}”.\n\nYou can lower them to “{level}” as well; otherwise they continue running at their current level.',
       'settings.commandPermission.reduction.apply': 'Lower all to {level}',
       'settings.commandPermission.reduction.globalOnly': 'Change global setting only',
       'settings.commandPermission.reduction.partial': 'Lowered {count} conversations. The global setting could not be saved. Select the target level again to retry.',
+      'settings.commandPermission.reduction.partialWithTasks': 'Lowered {count} conversations and {taskCount} scheduled tasks. The global setting could not be saved. Select the target level again to retry.',
+      'settings.commandPermission.reduction.partialTasksOnly': 'Lowered {taskCount} scheduled tasks. The global setting could not be saved. Select the target level again to retry.',
       'settings.commandPermission.level.readOnly': 'Read only',
       'settings.commandPermission.level.readOnlyDescription':
         'Read access is allowed by default; other operations require approval.',
@@ -856,9 +860,9 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.webRead.render.label': 'Linnya default',
       'settings.webRead.reader.title': 'Third-party page parsing',
       'settings.webRead.reader.metaso.name': 'Metaso page parsing',
-      'settings.webRead.reader.metaso.description': 'Let Metaso handle page parsing.',
+      'settings.webRead.reader.metaso.description': 'Use Metaso to parse web pages.',
       'settings.webRead.reader.jina.name': 'Jina page parsing',
-      'settings.webRead.reader.jina.description': 'Let Jina handle page parsing.',
+      'settings.webRead.reader.jina.description': 'Use Jina to parse web pages.',
       'settings.webRead.credential.title': 'API credentials',
       'settings.webRead.apiKey.label': 'API key',
       'settings.webRead.apiKey.placeholder': 'Enter API key',
@@ -1073,7 +1077,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.modelPicker.editCustomProvider.failed':
         'Saving provider settings failed. Try again later.',
       'settings.modelPicker.removeCustomProvider.confirm':
-        'Delete the custom provider "{providerName}" and its {count} models? API keys used only by these models are removed as well. This cannot be undone.',
+        'This will delete the custom provider "{providerName}" and its {count} models, along with API keys used only by them. This action cannot be undone.',
       'settings.modelPicker.replaceApiKey': 'Update API key',
       'settings.modelPicker.invalid.title': 'Invalid configuration ({count})',
       'settings.modelPicker.invalid.sourceCount': '{count} invalid',
@@ -1095,7 +1099,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.modelPicker.invalid.reason.invalid_route':
         'Its call settings are missing or malformed',
       'settings.modelPicker.invalid.reason.credential_declaration':
-        'It stores the API key in an old way that is no longer supported',
+        'Uses a legacy API key format that is no longer supported',
       'settings.modelPicker.invalid.reason.invalid_structure':
         'This configuration entry is malformed',
       'settings.modelPicker.invalid.reason.unexpected': 'Checking this configuration failed',
@@ -1177,7 +1181,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.modelDetails.delete': 'Delete model',
       'settings.modelDetails.save': 'Save and close',
       'settings.modelDetails.saving': 'Saving...',
-      'settings.modelDetails.confirmDelete': 'Delete model "{modelName}"? This cannot be undone.',
+      'settings.modelDetails.confirmDelete': 'This will permanently delete model "{modelName}". This action cannot be undone.',
       'settings.modelDetails.scheduledTasksUseModel': '{count} scheduled tasks use this model. After it is deleted, their next run is recorded as failed and you are notified; they do not switch to another model.',
       'settings.modelDetails.deleteFailed': 'Failed to delete model',
       'settings.modelDetails.displayNameRequired': 'Display name is required.',
@@ -1188,7 +1192,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.modelDetails.updateFailed': 'Failed to update model',
       'settings.about.release.title': 'Linnya v{version}',
       'settings.about.release.note.scheduledTasks':
-        'New scheduled tasks start a conversation for the Agent at the set time. Results land in the project and are marked unread.',
+        'New scheduled tasks start a conversation for the Agent on schedule. Results are saved in the project and marked unread.',
       'settings.about.release.note.pluginStore':
         'The free-form canvas is bundled and enabled. The plugin store is open: install, update, uninstall and reinstall official plugins remotely.',
       'settings.about.release.note.knowledgePlugin':
@@ -1205,7 +1209,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.about.contact.intro':
         'The product is still in beta, and both features and experience will continue to improve.',
       'settings.about.contact.feedbackGuidance':
-        'If you run into bugs, lag, crashes, or have suggestions, please send feedback anytime. Reproduction steps, screenshots or recordings, and your system version help us locate issues faster.',
+        'If you encounter bugs, lag, crashes, or have suggestions, please send feedback. Reproduction steps, screenshots or recordings, and your system version help us locate issues faster.',
       'settings.about.contact.emailLabel': 'Feedback email',
       'settings.about.contact.websiteLabel': 'Website',
       'settings.about.contact.tutorialLabel': 'Tutorials',

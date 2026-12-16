@@ -1,3 +1,4 @@
+export { isMarkdownHtmlBlock, projectOutsideMarkdownHtml } from './markdownHtmlSource';
 export {
   importMarkdownToDocJsonSync,
   importMarkdownToDocJson,

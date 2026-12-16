@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { deltaEOK, isLinearRgbInGamut, maxSrgbChroma, oklabToLinearRgb, oklchToOklab, oklchToRgb, rgbToOklab, rgbToOklch, type RgbChannels } from './colorSpace.js'
+import type { RgbChannels } from '../definitions/color.js'
+import { deltaEOK, isLinearRgbInGamut, maxSrgbChroma, oklabToLinearRgb, oklchToOklab, oklchToRgb, rgbToOklab, rgbToOklch } from './colorSpace.js'
 
 describe('sRGB ↔ OKLCH', () => {
   it('已知值：黑、白、中性灰没有彩度，红的色相在 29° 附近', () => {

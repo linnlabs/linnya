@@ -27,9 +27,9 @@ const COPIES: Readonly<Record<'zh' | 'en', DialogCopy>> = Object.freeze({
     title: 'Linnya 启动失败',
     copiedNotice: '诊断信息已复制。',
     buttons: ['重新启动', '复制诊断信息', '退出'] as const,
-    unchanged: '原数据没有改动。',
+    unchanged: '原数据未被修改。',
     migrationStep: (from: number, to: number) =>
-      `数据升级停在 v${from} → v${to} 这一步：这一步已经回滚，之前完成的步骤保留。`,
+      `数据升级停在 v${from} → v${to}：此步骤已回滚，之前完成的步骤已保留。`,
     errorLabel: '错误：',
     reasons: Object.freeze({
       disk_full: {
@@ -57,16 +57,16 @@ const COPIES: Readonly<Record<'zh' | 'en', DialogCopy>> = Object.freeze({
         action: '当前版本无法打开它。请安装最新版 Linnya。',
       },
       migration_failed: {
-        headline: '数据升级没有完成',
-        action: '重新启动会从这一步重试；如果仍然失败，请复制诊断信息发给我们，等待修正版。',
+        headline: '数据升级未完成',
+        action: '重新启动将从这一步重试；若仍失败，请复制诊断信息发送给我们，等待修复版本。',
       },
       corrupt: {
         headline: '数据文件已损坏',
-        action: 'Linnya 读到的数据库文件不完整或已损坏。请不要删除、移动或覆盖数据目录，复制诊断信息发给我们。',
+        action: '读取到的数据库文件不完整或已损坏。请勿删除、移动或覆盖数据目录，并复制诊断信息发送给我们。',
       },
       unknown: {
         headline: 'Linnya 启动失败',
-        action: '请复制诊断信息发给我们。',
+        action: '请复制诊断信息发送给我们。',
       },
     }),
   }),
@@ -104,12 +104,12 @@ const COPIES: Readonly<Record<'zh' | 'en', DialogCopy>> = Object.freeze({
         action: 'This version cannot open it. Install the latest Linnya.',
       },
       migration_failed: {
-        headline: 'The data upgrade did not finish',
-        action: 'Restarting retries this step. If it still fails, copy the diagnostics and send them to us, then wait for a fixed version.',
+        headline: 'The data upgrade did not complete',
+        action: 'Restarting retries this step. If it still fails, copy the diagnostics and send them to us, then wait for a fix.',
       },
       corrupt: {
         headline: 'The data file is damaged',
-        action: 'The database file Linnya read is incomplete or damaged. Do not delete, move, or overwrite the data folder. Copy the diagnostics and send them to us.',
+        action: 'The database file is incomplete or damaged. Do not delete, move, or overwrite the data folder. Copy the diagnostics and send them to us.',
       },
       unknown: {
         headline: 'Linnya could not start',

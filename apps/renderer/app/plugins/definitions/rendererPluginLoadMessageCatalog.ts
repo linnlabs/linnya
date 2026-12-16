@@ -17,9 +17,9 @@ export const RENDERER_PLUGIN_LOAD_MESSAGE_CATALOG: MessageCatalogContribution = 
   catalogs: {
     'zh-CN': RENDERER_PLUGIN_LOAD_MESSAGE_FALLBACKS,
     'en-US': {
-      'plugins.runtimeLoad.failed.single': 'The "{pluginName}" plugin failed to load. Its documents can\'t be opened for now.',
-      'plugins.runtimeLoad.failed.multiple': '{count} plugins failed to load: {pluginNames}. Their documents can\'t be opened for now.',
-      'plugins.runtimeLoad.failed.generic': 'Plugins failed to load. Their documents can\'t be opened for now.',
+      'plugins.runtimeLoad.failed.single': 'The "{pluginName}" plugin failed to load. Its documents are temporarily unavailable.',
+      'plugins.runtimeLoad.failed.multiple': '{count} plugins failed to load: {pluginNames}. Their documents are temporarily unavailable.',
+      'plugins.runtimeLoad.failed.generic': 'Plugins failed to load. Their documents are temporarily unavailable.',
       'plugins.runtimeLoad.pluginNameSeparator': ', ',
       'plugins.runtimeLoad.action.retry': 'Retry',
       'plugins.runtimeLoad.action.retrying': 'Retrying…',

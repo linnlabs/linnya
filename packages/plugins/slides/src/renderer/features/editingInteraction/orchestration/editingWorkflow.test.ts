@@ -377,7 +377,7 @@ describe('editing interaction + real submission queue', () => {
     w.failBuild(0, 'slides.asset.store_unavailable');
     await expect(ticket.settled).resolves.toMatchObject({ status: 'failed' });
     await expect(switching).resolves.toBe(false);
-    expect(w.store.errorMessage).toContain('图片无法读取');
+    expect(w.store.errorMessage).toContain('无法读取的图片');
     expect(w.store.errorMessage).not.toContain('managed image store');
     // 失败已撤回预览且没有保留文字，再次切稿不能被同一个旧失败一直挡住。
     await expect(slidesFileHandler.save?.({ reason: 'view-switch', session })).resolves.toBe(true);
@@ -390,8 +390,8 @@ describe('editing interaction + real submission queue', () => {
   });
 
   it.each([
-    ['zh-CN', 'compose_ambiguous', '请让 AI 整理源码'],
-    ['en-US', 'compose_ambiguous', 'Ask AI to tidy up'],
+    ['zh-CN', 'compose_ambiguous', '请先由 AI 规范源码结构'],
+    ['en-US', 'compose_ambiguous', 'Ask AI to normalize the source code'],
     ['en-US', 'operation_invalid', 'Select it again'],
   ] as const)('校验失败按 %s 界面语言说明原因（%s），不显示后台原文', async (locale, code, expected) => {
     registerMessageCatalogs(MANUAL_EDITING_MESSAGE_CATALOG);

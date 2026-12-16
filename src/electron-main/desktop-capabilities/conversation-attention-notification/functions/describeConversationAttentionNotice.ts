@@ -11,7 +11,7 @@ export function describeConversationAttentionNotice(event: ConversationAttention
   return {
     title: event.conversation_title?.trim() || (chinese ? '未命名对话' : 'Untitled conversation'),
     body: chinese
-      ? `${approval ? '等你批准命令' : '等你回答'}（${who} 发起）`
-      : `${approval ? 'Waiting for you to approve a command' : 'Waiting for your answer'} (started by ${who})`,
+      ? `${approval ? '正在等待你批准命令' : '正在等待你回答'}（${who} 发起）`
+      : `${approval ? 'Awaiting your approval' : 'Awaiting your answer'} (started by ${who})`,
   };
 }

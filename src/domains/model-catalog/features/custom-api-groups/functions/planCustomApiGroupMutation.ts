@@ -32,7 +32,7 @@ export function planCustomApiGroupMutation(
   // 未通过准入的条目仍原样保存在 user_models.json，新增同 ID 会在文件里写出两条。
   const assertNotHeldByUnadmitted = (id: string) => {
     if (unadmitted.some(entry => entry.id === id)) {
-      throw new Error(`模型 ID ${id} 已被已停用的用户模型占用，请先修复或删除那一条`);
+      throw new Error(`模型 ID ${id} 已被已停用的用户模型占用，请先修复或删除该条目`);
     }
   };
   const requireMember = (id: string, group: CustomApiGroup) => {

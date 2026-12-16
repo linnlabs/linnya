@@ -68,6 +68,25 @@ export async function readMarkdownDocumentView(params: {
     maxChars: params.request.maxChars,
     preFlattenedBlocks: viewBlocks,
   });
+  // 切片可能始于 HTML 中段。按真实根块范围扫描，不能对带 ref 和 XML 外壳的字符串再猜块边界。
+  const window = view.presentationWindow;
+  const projectWindow = (project: (text: string) => string, html: (text: string) => string) => {
+    let cursor = 0;
+    const parts: string[] = [];
+    for (const range of window.blockRanges) {
+      const start = Math.max(0, range.contentOffset - window.startOffset);
+      const end = Math.min(window.text.length, range.endOffset - window.startOffset);
+      const text = window.text.slice(start, end);
+      parts.push(window.text.slice(cursor, start), range.block.html ? html(text) : project(text));
+      cursor = end;
+    }
+    return parts.join('') + window.text.slice(cursor);
+  };
+  const presentation = (text: string) => buildMarkdownReadPresentation({
+    window: { ...window, text },
+    viewMode: params.request.viewMode,
+    viewLabel: params.request.viewMode === 'preview' ? '修订稿' : '原文',
+  });
   const data: WorkspaceDocumentReadData = {
     documentId: params.request.documentId,
     docType: 'markdown',
@@ -75,20 +94,20 @@ export async function readMarkdownDocumentView(params: {
     truncatedByChars: view.truncatedByChars,
     totalTextLength: view.totalTextLength,
     nextOffset: view.nextOffset,
-    presentation: buildMarkdownReadPresentation({
-      window: view.presentationWindow,
-      viewMode: params.request.viewMode,
-      viewLabel: params.request.viewMode === 'preview' ? '修订稿' : '原文',
-    }),
+    presentation: presentation(window.text),
     details: { ...(pendingDiffs.length > 0 ? { pendingDiffs } : {}), documentReferences: { sourceKey: createMarkdownFileWriteSourceKey({ content, pendings, versionNumber: new MarkdownDocumentVersionReader(params.readDb).getLatest(params.request.documentId)?.version_number ?? null }), bindings: references.bindings, unprojectableReferenceIds: references.unprojectableReferenceIds } },
     ...imageData,
   };
   return {
     data,
     primaryObservation: view.documentViewText,
+    projectCitations: project => {
+      const body = projectWindow(project, source => source);
+      return { primaryObservation: view.renderBody(body), presentation: presentation(body) };
+    },
     trailingObservations: imagesObservation ? [imagesObservation] : [],
     citationWindow: {
-      bodyWindow: view.bodyWindowText,
+      bodyWindow: projectWindow(text => text, () => '\n'),
       projection: citationRead.citationProjection,
     },
   };

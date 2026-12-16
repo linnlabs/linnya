@@ -11,6 +11,7 @@ import {
   type CommandApprovalReplyResultV1,
   type CommandApprovalReplySubmissionV1,
 } from '@app/schemas/commands';
+import { useLocalizationStore } from '@/app/localization';
 import { ensureConversationLocalizationRegistered } from '../../../registrations/ensureConversationLocalizationRegistered';
 import { commandApprovalGateway, type CommandApprovalGateway } from '../infrastructure/commandApprovalGateway';
 import {
@@ -128,6 +129,33 @@ it('挂载审批页时无 Vue 警告，待审批命令可见且卸载后停止�
   }
   expect(unsubscribe).toHaveBeenCalledTimes(1);
   expect(useCommandApprovalProjectionStore().pageState).toBe('idle');
+});
+
+it('记住命令前缀在英文界面不使用中文全角冒号', async () => {
+  ensureConversationLocalizationRegistered();
+  const current = snapshot({ ticket: 'page-en-colon', rememberable: true });
+  const subscribe = vi.spyOn(commandApprovalGateway, 'subscribe').mockReturnValue(vi.fn());
+  const open = vi.spyOn(commandApprovalGateway, 'openPage').mockResolvedValue(opened(current));
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  useLocalizationStore(pinia).setCurrentLocale('en-US');
+  const host = document.createElement('div');
+  const app = createApp({
+    render: () => [
+      h(CommandApprovalPageOwner),
+      h(CommandApprovalPanel, { conversationId: 'conversation-renderer' }),
+    ],
+  });
+  app.use(pinia);
+  try {
+    app.mount(host);
+    await vi.waitFor(() => expect(host.textContent).toContain('Command remembered for this conversation:'));
+    expect(host.textContent).not.toContain('：');
+  } finally {
+    app.unmount();
+    open.mockRestore();
+    subscribe.mockRestore();
+  }
 });
 
 describe('command approval renderer orchestration', () => {

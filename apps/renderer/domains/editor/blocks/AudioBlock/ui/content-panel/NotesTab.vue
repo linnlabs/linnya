@@ -15,8 +15,8 @@
           class="toolbar-button" 
           @click="editor?.chain().focus().toggleBold().run()"
           :class="{ 'is-active': editor?.isActive('bold') }"
-          :data-linnya-tooltip="editorMessage('editor.audioBlock.action.bold')"
-          :aria-label="editorMessage('editor.audioBlock.action.bold')"
+          :data-linnya-tooltip="editorMessage('editor.audioBlock.action.bold', { shortcut: boldShortcut })"
+          :aria-label="editorMessage('editor.audioBlock.action.bold', { shortcut: boldShortcut })"
         >
           <BoldIcon />
         </button>
@@ -24,8 +24,8 @@
           class="toolbar-button" 
           @click="editor?.chain().focus().toggleItalic().run()"
           :class="{ 'is-active': editor?.isActive('italic') }"
-          :data-linnya-tooltip="editorMessage('editor.audioBlock.action.italic')"
-          :aria-label="editorMessage('editor.audioBlock.action.italic')"
+          :data-linnya-tooltip="editorMessage('editor.audioBlock.action.italic', { shortcut: italicShortcut })"
+          :aria-label="editorMessage('editor.audioBlock.action.italic', { shortcut: italicShortcut })"
         >
           <ItalicIcon />
         </button>
@@ -84,11 +84,16 @@ import { HeadingIcon } from '@linnya/renderer-ui/icons';
 import { ClockIcon } from '@linnya/renderer-ui/icons';
 import { SubEditorFindReplaceExtension } from './SubEditorFindReplaceExtension.js';
 import { useHistoryTime } from '@app/localization';
+import { isMacPlatform } from '@/shared/utils/platform';
 import { useEditorLocalization } from '../../../../ui/useEditorLocalization';
 
 const props = defineProps({
   blockId: { type: String, required: true }
 });
+
+const isMac = isMacPlatform();
+const boldShortcut = isMac ? '⌘B' : 'Ctrl+B';
+const italicShortcut = isMac ? '⌘I' : 'Ctrl+I';
 
 const contentStore = useAudioContentStore();
 const contentActions = useAudioContentActions();

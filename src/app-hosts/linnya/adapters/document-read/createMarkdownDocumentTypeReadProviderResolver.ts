@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3';
 import {
   createMarkdownReadDatabase,
   readMarkdownDocumentView,
+  type MarkdownDocumentReadProjection,
 } from '../../../../domains/markdown';
 import type {
   WorkspaceDocumentTypeReadProviderResolver,
@@ -12,6 +13,7 @@ import { buildDocumentCitationWindowOutput } from '../../../../features/workspac
 /** 永久内建 Markdown DocumentView provider；不进入插件注册或 ToolContext。 */
 export function createMarkdownDocumentTypeReadProviderResolver(params: {
   readonly db: Database.Database;
+  readonly onProjection?: (view: MarkdownDocumentReadProjection) => void;
 }): WorkspaceDocumentTypeReadProviderResolver {
   const store = createMarkdownDocumentStore(params.db);
   const readDb = createMarkdownReadDatabase(params.db);
@@ -27,6 +29,7 @@ export function createMarkdownDocumentTypeReadProviderResolver(params: {
               readDb,
               store,
             });
+            params.onProjection?.(projection);
             const citationWindow = projection.citationWindow
               ? buildDocumentCitationWindowOutput(projection.citationWindow)
               : null;
