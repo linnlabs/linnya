@@ -1,7 +1,10 @@
 import { Logger } from '@plugin/backend/loggingRuntime';
 import { registerKnowledgeToolRuntime } from './tools/runtime/knowledgeToolRuntime';
 import { KnowledgePreparationFailure } from './runtime/definitions/knowledgePreparationFailure';
-import type { PluginBackendContribution } from '@plugin/backend/pluginContribution';
+import type {
+  BackendPluginRuntimeDeactivationReason,
+  PluginBackendContribution,
+} from '@plugin/backend/pluginContribution';
 import { knowledgeManifest, knowledgePluginMeta } from '../shared';
 import { knowledgePluginMigrations } from './database';
 import { knowledgeToolClasses } from './tools';
@@ -49,7 +52,7 @@ const contribution = {
         enterTool: () => requireRuntime().toolRuntime.enterTool(),
       });
     },
-    async deactivate(reason) {
+    async deactivate(reason?: BackendPluginRuntimeDeactivationReason) {
       await runtime?.stop(reason);
       // 收尾失败保留 owner，下一次操作可以继续等待，不能遗失仍活跃的资源。
       runtime = undefined;
