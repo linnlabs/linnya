@@ -34,7 +34,7 @@ export const PANEL_MESSAGES = defineCanvasMessages(
     'canvas.settings.shape': '卡片形状',
     'canvas.settings.shapeHint': '圆角：细描边、轻投影；直角：无描边、贴地阴影',
     'canvas.settings.overview': '远景显示',
-    'canvas.settings.overviewHint': '缩小至正文不可读时卡片的显示方式',
+    'canvas.settings.overviewHint': '缩小至正文不可读时的显示方式',
     'canvas.settings.grid': '点阵底纹',
     'canvas.settings.gridHint': '在画布背景上显示点阵，方便判断位置和间距',
     'canvas.settings.controls': '操作',
@@ -128,7 +128,7 @@ export const PANEL_MESSAGES = defineCanvasMessages(
     'canvas.settings.shapeHint':
       'Rounded: thin outline, soft shadow. Square: no outline, flat contact shadow.',
     'canvas.settings.overview': 'Zoomed-out display',
-    'canvas.settings.overviewHint': 'Card display mode when zoomed out beyond readable text',
+    'canvas.settings.overviewHint': 'Card display when zoomed out past readable text',
     'canvas.settings.grid': 'Dot grid',
     'canvas.settings.gridHint':
       'Show a dot grid on the canvas background to help judge position and spacing',
