@@ -26,6 +26,7 @@ import { buildScheduledTasksPreloadApi } from './modules/scheduled-tasks-preload
 import { buildConversationAttentionPreloadApi } from './modules/conversation-attention-preload';
 import { buildAgentSkillSetupPreloadApi } from './modules/agent-skill-setup-preload';
 import { buildProjectOverviewPreloadApi } from './modules/project-overview-preload';
+import { buildWindowPastePreloadApi } from './modules/window-paste-preload';
 
 // 向渲染进程暴露安全的 API（保持 window.electronAPI 的字段与行为不变）
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -52,6 +53,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ...buildConversationFileLinkPreloadApi(ipcRenderer),
   ...buildConversationRunDocumentChangesPreloadApi(ipcRenderer),
   ...buildProjectOverviewPreloadApi(ipcRenderer),
+  ...buildWindowPastePreloadApi(ipcRenderer),
   scheduledTasks: buildScheduledTasksPreloadApi(ipcRenderer),
   conversationAttention: buildConversationAttentionPreloadApi(ipcRenderer),
   agentSkillSetup: buildAgentSkillSetupPreloadApi(ipcRenderer),

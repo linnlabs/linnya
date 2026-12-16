@@ -22,7 +22,7 @@ export interface CanvasPageCommandSurface
     Surface['actions'],
     'duplicate' | 'lock' | 'layer' | 'align' | 'distribute'
   >;
-  readonly clipboard: Pick<Surface['clipboard'], 'copy' | 'cut' | 'paste'>;
+  readonly clipboard: Pick<Surface['clipboard'], 'copy' | 'cut' | 'paste' | 'triggerPaste'>;
   readonly connections: Pick<
     Surface['connections'],
     'selected' | 'patch' | 'reverse' | 'beginLabel'
