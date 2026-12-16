@@ -5,7 +5,7 @@ import { isRecord } from '@linnya/foundation';
  * @brief 智能错误分类器 - 用于判断错误类型和重试策略
  * 
  * @description
- * 提供统一的错误分类逻辑，帮助各个模块（LlmCaller、ChatService等）
+ * 提供统一的错误分类逻辑，帮助调用方
  * 智能判断错误是否应该重试，以及使用什么样的重试策略。
  * 
  * 设计原则：

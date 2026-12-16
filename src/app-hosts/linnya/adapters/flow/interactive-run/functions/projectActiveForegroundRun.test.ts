@@ -22,11 +22,11 @@ function createRun(overrides: Partial<RunSnapshot>): RunSnapshot {
 }
 
 describe('projectActiveForegroundRun', () => {
-  it('只投影唯一 foreground run，不把并行 auxiliary 标题当成正文', () => {
+  it('只投影唯一 foreground run，不把并行的辅助运行当成正文', () => {
     const response = projectActiveForegroundRun('conversation-1', [
       createRun({
-        runId: RunIdSchema.parse('run-title'),
-        metadata: { lane: 'auxiliary', turnId: 'title-turn' },
+        runId: RunIdSchema.parse('run-auxiliary'),
+        metadata: { lane: 'auxiliary', turnId: 'auxiliary-turn' },
       }),
       createRun({}),
     ]);

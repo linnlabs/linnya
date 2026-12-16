@@ -301,9 +301,9 @@ export const ConversationOptions = z.object({
   fences: z.array(ContextFenceInjection).optional(),
   /** 当前段落 */
   current_paragraph: z.string().optional(),
-  /** 当前块内容（旧编辑器单轮任务仍使用，host 会映射为 AgentInvokeRequest.currentBlockContent） */
+  /** 当前块内容（研究入口需识别隐式编辑器上下文，Host 映射为 AgentInvokeRequest.currentBlockContent） */
   current_block_content: z.string().optional(),
-  /** 可用文档列表（项目文件文本列表，仅 Agent 模式使用） */
+  /** 可用文档列表（项目文件文本列表） */
   document_list: z.string().optional(),
   /** 提示词模板键：跨端 wire contract 只要求 string，是否已注册由 app-host 校验。 */
   promptKey: z.string().optional(),
@@ -334,7 +334,7 @@ export const ConversationOptions = z.object({
   truncateFromMessageId: z.string().optional(),
   /** 截断原因 */
   truncateReason: z.enum(['regenerate', 'edit']).optional(),
-  /** 🔥 是否持久化到历史对话（默认true，设为false用于临时任务如自动补全） */
+  /** 是否写入对话历史，默认开启。独立文档审阅关闭此项。 */
   persist: z.boolean().optional(),
   /**
    * 🔥 仅持久化（不执行）
@@ -394,78 +394,6 @@ export const ConversationOptions = z.object({
    * - 后端会把该字段落到事件 metadata 中。
    */
   activity: ConversationActivityBindingSchema.optional(),
-
-  // ============================================================================
-  // Autocomplete（自动补全）扩展字段：按 promptKey='autocomplete' 使用
-  // - 这些字段必须在 options schema 声明，否则 Zod 会 strip 掉，后端无法读取
-  // ============================================================================
-
-  /** 补全长度提示（如 "Output exactly 1 short sentence."） */
-  completionLengthHint: z.string().optional(),
-  completion_length_hint: z.string().optional(),
-
-  /** 最近被拒绝的建议列表（最多2条，用于避免重复建议） */
-  recentRejections: z
-    .array(
-      z.object({
-        /** 被拒绝的建议文本 */
-        suggestionText: z.string(),
-        /** 用户拒绝后继续输入的文本（可选） */
-        userContinuedWith: z.string().optional(),
-      })
-    )
-    .optional(),
-  recent_rejections: z
-    .array(
-      z.object({
-        suggestionText: z.string(),
-        userContinuedWith: z.string().optional(),
-      })
-    )
-    .optional(),
-
-  intentKey: z
-    .enum([
-      'continue_paragraph',
-      'list_next_item',
-      'bridge_to_suffix_delimiter',
-      'rewrite_after_large_delete',
-      'structure_editing',
-    ])
-    .optional(),
-  intent_key: z
-    .enum([
-      'continue_paragraph',
-      'list_next_item',
-      'bridge_to_suffix_delimiter',
-      'rewrite_after_large_delete',
-      'structure_editing',
-    ])
-    .optional(),
-  intentConfidence: z.number().optional(),
-  intent_confidence: z.number().optional(),
-  intentConstraints: z.array(z.string()).optional(),
-  intent_constraints: z.array(z.string()).optional(),
-  behaviorSummary: z
-    .object({
-      totalEvents: z.number(),
-      totalInsertedChars: z.number(),
-      totalDeletedChars: z.number(),
-      recentDeletedChars: z.number().optional(),
-      hasLargeRecentDelete: z.boolean().optional(),
-      typingSpeedCps: z.number().optional(),
-    })
-    .optional(),
-  behavior_summary: z
-    .object({
-      totalEvents: z.number(),
-      totalInsertedChars: z.number(),
-      totalDeletedChars: z.number(),
-      recentDeletedChars: z.number().optional(),
-      hasLargeRecentDelete: z.boolean().optional(),
-      typingSpeedCps: z.number().optional(),
-    })
-    .optional(),
 });
 
 export type ConversationOptions = z.infer<typeof ConversationOptions>;

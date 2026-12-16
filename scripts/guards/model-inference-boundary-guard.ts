@@ -5,8 +5,8 @@
  * Provider SDK 只能存在于 Linnya Host capability 与正式 provider adapter package。旧 codec、
  * integration registry 与宽 AIEngine 已物理删除，本门禁阻止它们以兼容层名义回流。
  *
- * AI 调用入口另由 INFERENCE-28/29/30 约束：文字生成端口只能在一次性执行器与推理适配器内取得
- * 或调用，界面生成请求必须由对应 owner 发起，业务代码不得直接 fetch 供应商模型接口。
+ * AI 调用入口另由 INFERENCE-28/29/30 约束：文字生成端口只能在一次性执行器、推理适配器
+ * 与 Agent 运行时装配内取得或调用，界面生成请求必须由对应 owner 发起，业务代码不得直接 fetch 供应商模型接口。
  * 规则分析使用 AST，注释与普通字符串不算；迁移期存量登记在
  * scripts/guards/model-inference-boundary/definitions/aiCallLegacyAllowlist.ts，只减不增。
  */

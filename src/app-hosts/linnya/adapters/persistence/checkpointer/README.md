@@ -45,4 +45,4 @@ EventStore 保存正式事实，RunRegistry 保存生命周期，Descriptor 保�
 相邻 SQLite contract 测试覆盖持久读取、身份隔离、单 run 清理与保护范围。
 Flow 的 `flow.durable-continuation.integration.test.ts` 穿过真实 SQLite、
 正式 npm Graph、生产 Audit off 装配，验证进程崩溃、审批窗口、工具提交、原 child 与预算连续性。
-`flow.auxiliary-run-settlement.integration.test.ts` 用同一装配验证不落库的单轮与带工具多步运行结束后记为完成且不留断点。
+`flow.auxiliary-run-settlement.integration.test.ts` 用同一装配验证不写入对话历史的无工具与带工具 Agent 运行结束后记为完成且不留断点。

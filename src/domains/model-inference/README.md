@@ -26,7 +26,7 @@
 
 本 domain 不读取 Model Catalog，不创建 Provider SDK 实例，也不访问 credential。App Host 在 `src/app-hosts/linnya/adapters/inference/` 实现这些 port；retry、fallback、索引重建和并发属于调用方业务流程，每次 Host 调用只执行一个 attempt。
 
-[一次性文字生成](../../app-hosts/linnya/application/one-shot-generation/README.md)统一拥有用途、结果整理、重试和记账。Host 的 `StreamingTextGenerationPort` 为原有 `TextGenerationPort` 增加正文与用量回调，插件继续依赖 `generate`。两种方法共用单次推理和终态校验。
+[一次性文字生成](../../app-hosts/linnya/application/one-shot-generation/README.md)统一拥有用途、结果整理、重试和记账。Host 的 `StreamingTextGenerationPort` 为原有 `TextGenerationPort` 增加正文与用量回调，插件已有的调用继续依赖 `generate`。新增调用先看 [AI 调用规范](../../../docs/development/ai-calls.md)，不直接取用端口。两种方法共用单次推理和终态校验。
 
 Text Generation 只支持当前真实消费者需要的 system/user 文本与图片输入，不提前加入工具调用或 Assistant continuation。Agent 继续使用 Linnkit `CanonicalInferencePort`，不能反向改用这里的窄 port。
 

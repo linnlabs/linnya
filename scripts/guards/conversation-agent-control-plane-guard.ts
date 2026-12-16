@@ -5,7 +5,7 @@
  * - metadata.promptKey 不得重新成为 Renderer read model 控制面；
  * - conversationAgentChoices contribution 不得暴露内部 promptKey。
  *
- * 一次性运行、subrun 和 Host admission 后的 promptKey 是合法执行参数，本守卫不会全仓禁用它。
+ * 批注等内部 Agent、subrun 和 Host admission 后的 promptKey 是合法执行参数，本守卫不会全仓禁用它。
  */
 import fs from 'node:fs';
 import path from 'node:path';

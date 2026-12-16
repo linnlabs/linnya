@@ -7,7 +7,7 @@
 不暴露 parser registry、模型目录、凭据或用户数据根。主线程 SDK 按需加载解析实现，注册插件时不加载 PDF/Office 依赖。
 
 `ParsedBlock`、PDF 诊断和三项操作的类型由
-[`documentParsingRuntime`](../../../packages/plugin-host-contract/backend/documentParsingRuntime.ts) 唯一定义；旧 parser 类型入口重导出，保留现有 Host 消费。图片和 PDF 提示词正文属于 `definitions/`，Host Agent Prompt 登记引用同一正文。
+[`documentParsingRuntime`](../../../packages/plugin-host-contract/backend/documentParsingRuntime.ts) 唯一定义；旧 parser 类型入口重导出，保留现有 Host 消费。图片和 PDF 提示词正文属于 `definitions/`，Host 的内部提示词登记（`agent-registry/internals/`）引用同一正文。
 
 调用方必须冻结模型、文件身份与本次任务临时目录。SDK 不自行选择默认模型，也不偷偷换模型：
 

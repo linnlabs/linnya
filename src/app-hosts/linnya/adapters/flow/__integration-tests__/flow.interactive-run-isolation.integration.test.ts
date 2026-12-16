@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ConversationInteractionResponseRequest, ConversationNextRequest } from '@app/schemas';
+import { PromptKeys, type ConversationInteractionResponseRequest, type ConversationNextRequest } from '@app/schemas';
 import { FlowOrchestrator } from 'src/app-hosts/linnya/adapters/flow/flow.orchestrator';
 import { FlowIncomingEventPreparer } from 'src/app-hosts/linnya/adapters/flow/incoming-events/orchestration/prepareFlowIncomingEventBatch';
 import {
@@ -221,7 +221,7 @@ describe('Flow interactive run isolation', () => {
     const foregroundSse: Parameters<SSESink>[0][] = [];
     await orchestrator.next(
       createUserRequest(conversationId, 'turn-ppt', '帮我创建一个产品发布 PPT', {
-        promptKey: 'conversation_title',
+        promptKey: PromptKeys.DEFAULT,
         model_id: 'test-model',
         run_lane: 'foreground',
         event_visibility: 'conversation',
@@ -256,8 +256,8 @@ describe('Flow interactive run isolation', () => {
     });
 
     await orchestrator.next(
-      createUserRequest(conversationId, 'turn-title', '帮我创建一个产品发布 PPT', {
-        promptKey: 'conversation_title',
+      createUserRequest(conversationId, 'turn-annotation', '解释产品发布流程', {
+        promptKey: PromptKeys.ANNOTATION,
         model_id: 'test-model',
         run_lane: 'auxiliary',
         event_visibility: 'none',
@@ -267,8 +267,8 @@ describe('Flow interactive run isolation', () => {
       { persist: false }
     );
 
-    const afterTitle = await orchestrator.getActiveForegroundRun(conversationId);
-    expect(afterTitle.run).toMatchObject({
+    const afterAnnotation = await orchestrator.getActiveForegroundRun(conversationId);
+    expect(afterAnnotation.run).toMatchObject({
       run_id: foregroundRunId,
       status: 'awaiting_user',
       pending_interaction: {
@@ -379,7 +379,7 @@ describe('Flow interactive run isolation', () => {
       kind: 'resume',
       expectedCheckpointRevision: 7,
     });
-    expect(invocations[2]?.request.promptKey).toBe('conversation_title');
+    expect(invocations[2]?.request.promptKey).toBe(PromptKeys.DEFAULT);
     const resumeExecutionId = invocations[2]?.hostPorts.sequencer.getExecutionId();
     expect(resumedSse.filter(event => event.type === 'tool_output')).toEqual([
       expect.objectContaining({

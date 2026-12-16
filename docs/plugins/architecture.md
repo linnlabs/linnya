@@ -87,12 +87,12 @@ graph TB
 
 | 模块 | 路径 | 职责 |
 | --- | --- | --- |
-| renderer 注册表 | `apps/renderer/app/plugins/registry.ts` | 管理已注册的 renderer contribution（pluginMeta、documentType、toolCard、documentActionMenu、documentRuntimeLoader、conversationWorkflow）；模块级 `Map`，非响应式 |
+| renderer 注册表 | `apps/renderer/app/plugins/registry.ts` | 管理已注册的 renderer contribution（pluginMeta、documentType、toolCard、documentActionMenu、documentRuntimeLoader、conversationAgentChoice 等）；模块级 `Map`，非响应式 |
 | 文档类型注册表 | `apps/renderer/app/plugins/documentTypeRegistry.ts` | documentType 的多键索引（按 activeDocumentType、nodeType、createRequestType、fileSessionType 查找）；普通 `Map`，非响应式 |
 | 响应式查询层 | `apps/renderer/app/plugins/composables.ts` | 桥接非响应式 registry 与 Vue 响应式系统的 composable 集合 |
 | Pinia Store | `apps/renderer/app/plugins/enabledPluginsStore.ts` | 管理插件启用态的响应式状态；经 Desktop data gateway 读取 App Server 的 SQLite 状态；提供安装/卸载/启停的 action |
 | 运行时加载器 | `apps/renderer/app/plugins/loader/runtimeRendererPluginLoader.ts` | 动态 import 插件 renderer 入口 → 校验 contribution → 注册到 registry → 注入 CSS → 激活 |
-| 内置插件 | `apps/renderer/app/plugins/builtin/` | 同步注册 platform 插件（文档/表格的 documentType、工具卡、对话工作流）；安装宿主模块到 `globalThis` |
+| 内置插件 | `apps/renderer/app/plugins/builtin/` | 同步注册 platform 插件（文档/表格的 documentType、工具卡、对话 Agent 选择）；安装宿主模块到 `globalThis` |
 
 ---
 
@@ -222,9 +222,9 @@ graph TB
 
     subgraph "Renderer Process"
         Pinia["enabledPluginsStore (Pinia)<br/>states: PluginStateView[]<br/>enabledPluginIds: Set&lt;PluginId&gt;"]
-        RegistryMap["renderer registry (Map)<br/>pluginMetas<br/>documentTypes<br/>toolCards<br/>conversationWorkflows"]
+        RegistryMap["renderer registry (Map)<br/>pluginMetas<br/>documentTypes<br/>toolCards<br/>conversationAgentChoices"]
         Revision["rendererPluginRegistryRevision (ref)"]
-        Composables["composables (ComputedRef)<br/>useDocumentTypeAvailabilityByNodeType<br/>useToolCards<br/>useConversationWorkflows<br/>..."]
+        Composables["composables (ComputedRef)<br/>useDocumentTypeAvailabilityByNodeType<br/>useToolCards<br/>useConversationAgentChoices<br/>..."]
         VueComponents["Vue 组件"]
     end
 

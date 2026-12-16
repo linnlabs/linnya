@@ -177,11 +177,11 @@ describe('SqliteCheckpointer contract', () => {
     db.close();
   });
 
-  it('同一 conversation 的 foreground 与 auxiliary run 使用独立 checkpoint，清理标题 run 不影响等待中的正文 run', async () => {
+  it('同一 conversation 的 foreground 与 auxiliary run 使用独立 checkpoint，清理辅助 run 不影响等待中的正文 run', async () => {
     const db = freshDb();
     const checkpointer = new SqliteCheckpointer(db);
     const foregroundRunId = 'run-foreground-ppt';
-    const titleRunId = 'run-auxiliary-title';
+    const auxiliaryRunId = 'run-auxiliary';
 
     await checkpointer.save(
       foregroundRunId,
@@ -200,7 +200,7 @@ describe('SqliteCheckpointer contract', () => {
       })
     );
     await checkpointer.save(
-      titleRunId,
+      auxiliaryRunId,
       createEngineState({
         nodeId: 'answer',
         schemaVersion: 1,
@@ -211,14 +211,14 @@ describe('SqliteCheckpointer contract', () => {
       nodeId: 'wait_user',
       schemaVersion: 1,
     });
-    await expect(checkpointer.load(titleRunId)).resolves.toMatchObject({
+    await expect(checkpointer.load(auxiliaryRunId)).resolves.toMatchObject({
       nodeId: 'answer',
       schemaVersion: 1,
     });
 
-    await checkpointer.clear(titleRunId);
+    await checkpointer.clear(auxiliaryRunId);
 
-    await expect(checkpointer.load(titleRunId)).resolves.toBeNull();
+    await expect(checkpointer.load(auxiliaryRunId)).resolves.toBeNull();
     await expect(checkpointer.load(foregroundRunId)).resolves.toMatchObject({
       nodeId: 'wait_user',
       local: {

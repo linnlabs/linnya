@@ -14,34 +14,6 @@ import type { FlowConversationAdmissionInput } from '../flow.persistence';
 type GraphExecutor = runtimeKernel.graph.GraphExecutor;
 
 /**
- * 创建 Mock ChatService（已废弃，保留用于测试兼容性）
- * @deprecated Chat 模式已整合进统一的 Flow 架构
- */
-export function createMockChatService() {
-  return {
-    processConversationStream: vi.fn().mockResolvedValue({
-      conversation_id: 'test_conv',
-      events: [],
-    }),
-  };
-}
-
-/**
- * 创建 Mock AgentService
- */
-export function createMockAgentService() {
-  return {
-    invoke: vi.fn().mockResolvedValue({
-      conversation_id: 'test_conv',
-      stepCount: 1,
-    }),
-    continue: vi.fn().mockResolvedValue(undefined),
-    processAndValidateRequest: vi.fn(),
-    determineModelId: vi.fn().mockReturnValue('gpt-4'),
-  };
-}
-
-/**
  * 创建 Mock GraphExecutor
  */
 export function createMockGraphExecutor() {

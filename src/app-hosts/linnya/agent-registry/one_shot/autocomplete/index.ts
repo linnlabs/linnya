@@ -1,8 +1,7 @@
 import type { OneShotInput } from '@app/schemas';
-import { buildPrompt } from '../../prompt.builder';
 import type { OneShotDefinition } from '../definitions';
 import { dataTag } from '../shared/dataTag';
-import { AUTOCOMPLETE_SINGLE_TURN_PROMPT } from './prompt';
+import { AUTOCOMPLETE_PROMPT } from './prompt';
 import { stripThinkAndReasoning } from '../shared/stripThinkAndReasoning';
 
 type Intent = NonNullable<OneShotInput<'autocomplete'>['intent']>;
@@ -16,7 +15,7 @@ const intentDescriptions: Record<Intent['key'], string> = {
 
 export const autocomplete: OneShotDefinition<'autocomplete'> = {
   systemPrompt() {
-    return buildPrompt(AUTOCOMPLETE_SINGLE_TURN_PROMPT, {});
+    return AUTOCOMPLETE_PROMPT;
   },
   userMessage({ contextBefore, contextAfter, completionLengthHint, recentRejections, intent, behaviorSummary }) {
     let message = [

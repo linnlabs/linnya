@@ -1,12 +1,11 @@
-import { buildPrompt } from '../../prompt.builder';
 import type { OneShotDefinition } from '../definitions';
 import { dataTag } from '../shared/dataTag';
-import { AUDIO_SUMMARY_SINGLE_TURN_PROMPT } from './prompt';
+import { AUDIO_SUMMARY_PROMPT } from './prompt';
 import { stripThinkAndReasoning } from '../shared/stripThinkAndReasoning';
 
 export const audioSummary: OneShotDefinition<'audio_summary'> = {
   systemPrompt() {
-    return buildPrompt(AUDIO_SUMMARY_SINGLE_TURN_PROMPT, {});
+    return AUDIO_SUMMARY_PROMPT;
   },
   userMessage({ transcript, userNotes }) {
     const sections = [dataTag('audio_transcript', transcript)];

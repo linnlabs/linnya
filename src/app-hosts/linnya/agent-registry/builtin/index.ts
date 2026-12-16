@@ -3,8 +3,8 @@
  * @description 内置 AgentRegistry 初始化入口
  *
  * 使用方式：
- * - Flow 链路在启动时（或首次请求时）调用一次 ensureBuiltinAgentIntegrationsRegistered()
- * - 后续请求不需要重复 import/register 具体业务 extender/enricher
+ * - HistoryBuilder 和 RunBootstrapper 分别请求注册扩展器与增强器。
+ * - 两处共享定义清单，具体扩展随 Agent 声明，调用方不引入业务定义。
  */
 
 import type { AgentRegistryDependencies } from '../types';

@@ -1,12 +1,16 @@
+import { once } from 'node:events';
 import { promises as fs } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createServerSentEventFrameParser } from '@linnlabs/linnkit/contracts';
+import type { CanonicalInferencePort } from '@linnlabs/linnkit/ports';
 import {
   CONVERSATION_CONTROL_BRIDGE_PATH,
   ONE_SHOT_GENERATION_PATH,
   OneShotGenerationEventSchema,
+  type OneShotGenerationEvent,
   CONVERSATION_CONTROL_TOKEN_HEADER,
   ConversationControlConnectionDescriptorSchema,
 } from '@app/schemas';
@@ -85,6 +89,54 @@ function createRouteDependencies(): RouteDependencies {
   };
 }
 
+async function openOneShotServer(inference: CanonicalInferencePort) {
+  const { DatabaseService } = await import('./database');
+  const { createWorkspaceOneShotGeneration } = await import('src/app-hosts/linnya/application/one-shot-generation');
+  const { createOneShotGenerationRouter } = await import('../routes/oneShotGenerationRouter');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'linnya-one-shot-http-'));
+  temporaryRoots.push(root);
+  const database = new DatabaseService(path.join(root, 'workspace.sqlite'));
+  database.initialize();
+  const server = new ApiServer();
+  startedServers.push(server);
+  server.setupMiddleware();
+  const port = await server.start(0);
+  const url = `http://127.0.0.1:${port}${ONE_SHOT_GENERATION_PATH}`;
+  const db = database.getDb();
+  vi.mocked(configureRoutes).mockImplementation(async app => {
+    app.use(createOneShotGenerationRouter(createWorkspaceOneShotGeneration(db, inference)));
+    return { conversationRoutesMounted: false, conversationControlBridgeMounted: false };
+  });
+  await server.configureRoutes(createRouteDependencies());
+  const body = JSON.stringify({ purpose: 'conversation_title', modelId: 'scripted-test-model', input: { userText: '安排日程' } });
+  const post = (payload: string, token = server.getToken(), signal?: AbortSignal) => fetch(url, {
+    method: 'POST', headers: { 'x-api-token': token, 'content-type': 'application/json' }, body: payload, signal,
+  });
+  return { server, database, db, body, post };
+}
+
+async function readOneShotEvents(response: Response, until?: 'delta' | 'reset') {
+  expect(response.headers.get('content-type')).toContain('text/event-stream');
+  if (!response.body) throw new Error('缺少 SSE 响应体');
+  const reader = response.body.getReader();
+  const parser = createServerSentEventFrameParser();
+  const events: OneShotGenerationEvent[] = [];
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      for (const frame of done ? parser.finish() : parser.feed(value)) {
+        const event = OneShotGenerationEventSchema.parse(JSON.parse(frame.data));
+        expect(frame.event).toBe(event.type);
+        events.push(event);
+        if (event.type === until) return events;
+      }
+      if (done) return events;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 describe('ApiServer lifecycle', () => {
   it('有连接一直不结束时仍及时关停，给后续收口留出时间', async () => {
     const server = new ApiServer();
@@ -129,19 +181,7 @@ describe('ApiServer lifecycle', () => {
   });
 
   it('一次性生成只接收已鉴权的请求，以唯一 SSE 终态收尾，断开响应会取消模型', async () => {
-    const { DatabaseService } = await import('./database');
     const { createScriptedInferenceHarness } = await import('@linnlabs/linnkit/testkit');
-    const { createWorkspaceOneShotGeneration } = await import('src/app-hosts/linnya/application/one-shot-generation');
-    const { createOneShotGenerationRouter } = await import('../routes/oneShotGenerationRouter');
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'linnya-one-shot-http-'));
-    temporaryRoots.push(root);
-    const database = new DatabaseService(path.join(root, 'workspace.sqlite'));
-    database.initialize();
-    const server = new ApiServer();
-    startedServers.push(server);
-    server.setupMiddleware();
-    const port = await server.start(0);
-    const url = `http://127.0.0.1:${port}${ONE_SHOT_GENERATION_PATH}`;
     const ai = createScriptedInferenceHarness([
       { contentChunks: ['<thi', 'nk>隐藏</think>标题：', '日程安排'] },
       { failure: { kind: 'provider', code: 'provider_rejected', retryable: false } },
@@ -149,27 +189,9 @@ describe('ApiServer lifecycle', () => {
         request.signal?.addEventListener('abort', () => resolve(), { once: true });
       }) },
     ]);
-    const db = database.getDb();
-    vi.mocked(configureRoutes).mockImplementation(async app => {
-      app.use(createOneShotGenerationRouter(createWorkspaceOneShotGeneration(db, ai.getInferencePort())));
-      return { conversationRoutesMounted: false, conversationControlBridgeMounted: false };
-    });
+    const { server, database, db, body, post } = await openOneShotServer(ai.getInferencePort());
     try {
-      await server.configureRoutes(createRouteDependencies());
-      const body = JSON.stringify({ purpose: 'conversation_title', modelId: 'scripted-test-model', input: { userText: '安排日程' } });
-      const post = (payload: string, token = server.getToken(), signal?: AbortSignal) => fetch(url, {
-        method: 'POST', headers: { 'x-api-token': token, 'content-type': 'application/json' }, body: payload, signal,
-      });
-      const read = async (payload: string) => {
-        const response = await post(payload);
-        expect(response.headers.get('content-type')).toContain('text/event-stream');
-        return (await response.text()).trim().split('\n\n').map(frame => {
-          const [name, data] = frame.split('\n');
-          const event = OneShotGenerationEventSchema.parse(JSON.parse(data.slice(6)));
-          expect(name).toBe(`event: ${event.type}`);
-          return event;
-        });
-      };
+      const read = async (payload: string) => readOneShotEvents(await post(payload));
       expect((await post(body, 'wrong')).status).toBe(401);
       expect(await read('{')).toMatchObject([{ type: 'failure', kind: 'invalid_request' }]);
       expect(await read(body)).toEqual([
@@ -187,6 +209,43 @@ describe('ApiServer lifecycle', () => {
         expect(db.prepare('SELECT * FROM one_shot_usage').get()).toMatchObject({ calls: 3, successes: 1, failures: 1, cancellations: 1 });
       });
     } finally {
+      await server.stop();
+      database.close();
+    }
+  });
+
+  it.each(['delta', 'reset'] as const)('收到 %s 后断开 SSE，立即停止当前推理或退避，按实际请求计量', async until => {
+    const calls: AbortSignal[] = [];
+    const { server, database, db, body, post } = await openOneShotServer({
+      async *stream(request) {
+        const signal = request.signal;
+        if (!signal) throw new Error('推理请求缺少取消信号');
+        calls.push(signal);
+        yield { type: 'answer_delta', text: '未完成' };
+        if (until === 'reset') {
+          yield { type: 'failure', kind: 'transport', code: 'stream_closed', retryable: true };
+        } else {
+          await once(signal, 'abort');
+          yield { type: 'failure', kind: 'aborted', code: 'request_aborted', retryable: false };
+        }
+      },
+    });
+    const controller = new AbortController();
+    try {
+      const events = await readOneShotEvents(await post(body, server.getToken(), controller.signal), until);
+      // 由 HTTP 客户端读到 reset 再断开，此时服务端已离开发帧回调，正在等待重试。
+      controller.abort();
+      const delta = { type: 'delta', text: '未完成' };
+      expect(events).toEqual(until === 'reset' ? [delta, { type: 'reset' }] : [delta]);
+      await vi.waitFor(() => {
+        expect(calls[0]?.aborted).toBe(true);
+        expect(db.prepare('SELECT calls, failures, cancellations FROM one_shot_usage').all()).toEqual([
+          { calls: 1, failures: until === 'reset' ? 1 : 0, cancellations: until === 'reset' ? 0 : 1 },
+        ]);
+      });
+      expect(calls).toHaveLength(1);
+    } finally {
+      controller.abort();
       await server.stop();
       database.close();
     }

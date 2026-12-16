@@ -2,7 +2,7 @@
  * @file src/app-hosts/linnya/agent-registry/prompt.builder.ts
  *
  * @description
- * 提示词构建器（从 `agent-registry/prompts/builder.ts` 上移）。
+ * 提示词模板构建器：提取变量、填充模板。
  */
 
 import type { PromptTemplate, TemplateVariables } from './prompt.types';

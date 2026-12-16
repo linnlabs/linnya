@@ -21,7 +21,7 @@ function report(event: OneShotFailure, startedAt: number, request?: OneShotGener
   return event;
 }
 
-export function createOneShotGeneration({ text, record }: OneShotDependencies): OneShotGenerationUseCase {
+export function createOneShotGeneration({ text, getModelReasoning, record }: OneShotDependencies): OneShotGenerationUseCase {
   async function streamOneShot(
     input: unknown,
     onProgress: (event: OneShotProgress) => void,
@@ -37,7 +37,7 @@ export function createOneShotGeneration({ text, record }: OneShotDependencies): 
     if (!text) return report(failure('model_unavailable', 'catalog_unavailable'), start, request);
     try {
       const traceId = randomUUID();
-      const { generation, processResponse } = prepareGeneration(request, signal);
+      const { generation, processResponse } = prepareGeneration(request, getModelReasoning(modelId), signal);
       for (let retry = 0; ; retry++) {
         signal?.throwIfAborted();
         const startedAt = Date.now();
@@ -61,9 +61,13 @@ export function createOneShotGeneration({ text, record }: OneShotDependencies): 
             },
           });
           signal?.throwIfAborted();
-          event = reply.finishReason === 'content_filter'
-            ? failure('content_filter', 'content_filter')
-            : { type: 'result', text: processResponse(visible.result()), truncated: reply.finishReason === 'length' };
+          if (reply.finishReason === 'content_filter') {
+            event = failure('content_filter', 'content_filter');
+          } else {
+            const { text: answer, tail } = visible.finish();
+            if (tail) onProgress({ type: 'delta', text: tail });
+            event = { type: 'result', text: processResponse(answer), truncated: reply.finishReason === 'length' };
+          }
         } catch (error) {
           cause = error;
           ({ event, retryable, cancelled } = classifyFailure(error, signal));
@@ -74,7 +78,15 @@ export function createOneShotGeneration({ text, record }: OneShotDependencies): 
           record({ startedAt, purpose, modelId, usage,
             outcome: event.type === 'result' ? 'success' : cancelled ? 'cancelled' : 'failure' });
         }
-        if (event.type === 'result' || cancelled) return event;
+        if (event.type === 'result' || cancelled) {
+          // 用量表只按天累计，单次调用的耗时与用量靠这一行日志查。失败另由 report 记录。
+          logger.info('一次性调用结束', {
+            purpose, modelId, outcome: cancelled ? 'cancelled' : 'success',
+            retries: retry, durationMs: Date.now() - startedAt,
+            inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens,
+          });
+          return event;
+        }
         report(event, startedAt, request, cause);
         if (!retryable || retry >= MAX_RETRIES) return event;
         if (emitted) onProgress({ type: 'reset' });

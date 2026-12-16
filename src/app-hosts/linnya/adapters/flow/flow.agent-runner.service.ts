@@ -1,9 +1,9 @@
 /**
  * @file src/app-hosts/linnya/adapters/flow/flow.agent-runner.service.ts
- * @description Agent模式运行服务（Agent Runner Service）
+ * @description Agent 运行服务（Agent Runner Service）
  *
  * 功能 (What):
- * 完整地执行一次 "Agent 模式" 的对话流程，包括：
+ * 完整地执行一次 Agent 运行，包括：
  * - 使用 GraphExecutor 驱动状态图执行
  * - 通过 RuntimeEvent publisher 统一发布与持久化运行事实
  * - 处理摘要回调

@@ -8,6 +8,22 @@
 
 ---
 
+## 先判断是否需要 Agent
+
+请求 AI 之前，先按 [AI 调用规范](../../../../docs/development/ai-calls.md)确定类型。本文只详细说明第一类。
+
+| 要做的事 | 类型 | 去哪里看 |
+| --- | --- | --- |
+| 使用工具、运行多轮、读取对话历史，或需要暂停与继续 | Agent，定义放在 `agents/` | 本文的[新增一个 agent 时](#新增一个-agent-时) |
+| 给出一段数据、取回一段文字，不用工具，也不读历史 | 一次性调用，定义放在 [`one_shot/`](./one_shot/index.ts)，不注册为 Agent | [发起调用](../../../../docs/development/ai-calls.md#2-发起一次性调用)与[新增用途](../../../../docs/development/ai-calls.md#3-新增一种一次性用途) |
+| 图片生成、向量、重排、文档识别、语音转写 | 专用模型能力 | [类型对照表](../../../../docs/development/ai-calls.md#1-先判断属于哪一类) |
+
+一次性用途可以看作最轻的一类 Agent：有固定说明和输入规则，没有工具、多轮和历史。它的定义因此与 Agent 一起放在本目录，便于集中管理提示词，但不注册为 Agent，也不进入 Agent 列表。早期的 Agent 模式与 Chat 模式已取消，由上表的分类代替。
+
+没有工具不等于一次性调用。对话批注没有工具，但结果写入对话，仍是 Agent。文档审阅不产生对话，但要用工具写批注，同样是 Agent，运行方式见 [Flow 的独立运行](../adapters/flow/README.md#21-无对话的独立运行)。
+
+---
+
 ## 模块定位
 
 持久运行输入通过 `freezeAgentRunInput.ts`
@@ -37,8 +53,7 @@ admission 前把它转换为正式 `host_tool_call`，固定 `yield_after_batch`
 
 定义可用 `internal: true` 声明宿主内部的辅助 Agent（对话批注、批量收尾、表格填充、审阅批注）。
 它们的运行可能挂在某个对话上，但不是对话里“谁回复了、派出了谁”的答案；读取合同经
-`listInternalAgentIds()`（按全部已注册定义计算，不看插件是否启用）排除它们。该标记不影响执行、恢复或权限，
-新增此类辅助 Agent 时必须一并声明。
+`listInternalAgentIds()` 排除它们。该查询覆盖已停用插件的定义，并保留旧版五种内部文字任务的历史身份，避免旧标题等记录出现在回复者列表中。历史身份不参与运行期注册。新增内部 Agent 时声明该标记，执行、恢复和权限仍按各自的规则处理。
 
 定义可用 `newRunUnavailableReason`
 停止接收新的根运行。Flow 在 start 准备时调用 registry 的接纳规则并返回
@@ -51,7 +66,7 @@ Agent 定义的稳定 ID 在登记时必须唯一，同一贡献内也不能重�
 
 `agent-registry` 负责三件事：
 
-1. 声明产品可用的 `AgentDefinition / ChatDefinition / internal definition`
+1. 声明产品可用的 Agent、一次性用途和内部任务
 2. 把 prompt、task、integrations、tool whitelist、model policy、step
    policy 内聚到定义本身
 3. 让主链通过“注册式分发”拿配置，而不是在 flow、child-run、tool、skills 等位置散落硬编码分支
@@ -92,7 +107,7 @@ host-adapters 提供的是：
 而 `agent-registry` 提供的是：
 
 - 这个产品有哪些 agent
-- 每个 agent/chat/internal key 对应什么 prompt / task / integrations
+- 各 Agent 的提示词、任务与扩展点，以及各一次性用途的输入拼装和结果整理
 - 每个定义允许哪些工具
 - 默认模型、stepPolicy、系统提醒、技能暴露等产品规则
 
@@ -147,17 +162,9 @@ promptKey / mode
 - SSE 发射
 - history persistence
 
-### 一次 Chat 请求的数据流
+### 一次性文字生成的数据流
 
-```text
-promptKey
-  -> chats/index.ts 聚合定义
-  -> chat/tasks/index.ts 分发 task
-  -> context-manager/chat 构建上下文
-  -> host flow / runtime 执行
-```
-
-`chat` 的本质也是注册式分发，只是定义树位于 `chats/*`。
+[执行器](../application/one-shot-generation/README.md)校验用途和输入后，通过 [one_shot](./one_shot/index.ts) 获取系统说明、用户消息和结果整理函数。执行器调用文字推理端口，过滤思考内容，再按用途整理最终正文。这个过程不进入 Agent 注册、历史构建或 Graph。
 
 ### 一次 Child-run 的数据流
 
@@ -244,7 +251,7 @@ DTO 不维护另一份默认值。root runner 把 HistoryBuilder 已解析的
 `PromptKeys` 常量，避免散落字符串。
 插件 key 由插件自己的 shared contract 声明，并通过 app-host
 registry 贡献注册。请求 schema 只校验 `promptKey`
-是字符串；真正“有没有这个能力”的判断在 agent/chat registry。
+是字符串。Agent 请求以运行期注册表为准。一次性调用的 `purpose` 则由共享合同枚举。
 
 ### 4. integrations 是产品声明，不是宿主装配
 
@@ -261,7 +268,7 @@ registry 贡献注册。请求 schema 只校验 `promptKey`
 
 ### 5. 一个 definition 目录应尽量自洽
 
-对单个 agent/chat 而言，优先内聚：
+对单个 Agent 而言，优先内聚：
 
 - `index.ts`
 - `prompt.ts`
@@ -303,21 +310,16 @@ src/app-hosts/linnya/agent-registry/
 │   ├── index.ts
 │   ├── __tests__/
 │   ├── default/
-│   ├── deep_search/
-│   ├── slides_agent/
+│   ├── legacyAgentDefinitions.ts
+│   ├── deep_web_search/
 │   ├── review/
 │   ├── subagent_document_editor/
 │   ├── subagent_general/
 │   ├── project_planning/
 │   ├── single_turn/
 │   │   ├── annotation/
-│   │   ├── audio_summary/
-│   │   ├── autocomplete/
-│   │   ├── conversation_title/
-│   │   ├── translation/
-│   │   └── writing/
+│   │   └── shared/
 │   ├── table_ai_fill/
-│   ├── writing/
 │   └── ...
 ├── one_shot/
 ├── internals/
@@ -335,13 +337,13 @@ src/app-hosts/linnya/agent-registry/
 ### 目录职责
 
 - `agents/*`
-  - 面向 `mode=agent` 的产品定义
+  - 各 Agent 的产品定义
   - 顶层场景 agent 与 task 子 agent 可以共存，但职责必须明确分开
   - 通用研究委派由 `subagent_general` 承担；Knowledge 多轮检索由
     `knowledge_search(deep_search=true)` 内部的 `deep_search`
     Agent 承担，不再维护两者之间的重复研究子 Agent
 - `agents/single_turn/*`
-  - 写入对话的批注仍是 Agent。迁移期间保留另外五个旧 Agent 入口，它们复用一次性定义的提示词，待界面全部切换后移除。
+  - 批注写入对话，使用无工具的 `annotation` Agent。其基类只组装本次消息，不读取历史。
 - [`one_shot/`](./one_shot/index.ts)
   - 自动补全、AI 写作、翻译、音频纪要和对话标题各自拥有固定说明、用户数据拼装与结果整理。映射类型要求逐项实现[用途及其输入](../../../../packages/schemas/src/one-shot-generation/purposes.ts)。
   - [统一执行器](../application/one-shot-generation/README.md)负责推理、重试、取消与计量。新增用途遵循 [AI 调用规范](../../../../docs/development/ai-calls.md)。
@@ -409,7 +411,7 @@ src/app-hosts/linnya/agent-registry/
 
 ### 新增一个 agent 时
 
-优先按这个顺序做：
+先[确认它确实需要 Agent](#先判断是否需要-agent)，再按这个顺序做：
 
 1. 在 `agents/<name>/` 新建目录
 2. 放 `prompt.ts`
@@ -436,19 +438,9 @@ src/app-hosts/linnya/agent-registry/
 
 到处散落条件分支。
 
-### 新增一个 chat task 时
+### 新增一次性用途
 
-优先在：
-
-- `chats/<promptKey>/`
-
-下内聚：
-
-- `prompt.ts`
-- `task.ts`
-- `index.ts`
-
-不要把 chat 规则写回 `context-manager/chat/tasks/index.ts` 之外的分发链路。
+按 [AI 调用规范](../../../../docs/development/ai-calls.md#3-新增一种一次性用途)登记输入、请求、用途定义和模型策略。需要写入对话、使用工具或多轮执行时，按上文登记 Agent。
 
 ### 何时该用 `GenericAgentTask`
 

@@ -71,7 +71,7 @@ export class FlowOrchestrator {
    * 构造函数
    *
    * @param {HistoryHandlerService} historyHandler - 历史处理服务，负责事件截断和追加
-   * @param {AgentRunnerService} agentRunner - Agent模式运行服务（现在同时处理 Chat 和 Agent 模式）
+   * @param {AgentRunnerService} agentRunner - Agent 运行服务
    * @param {EventPersistenceCoordinator} persistenceCoordinator - 事件持久化协调器
    */
   constructor(

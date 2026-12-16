@@ -30,7 +30,7 @@
   metadata 至少用一个 fake plugin doc
   type 验证：Host 不在 hook 前用核心类型白名单拦截。
 - renderer contribution 必须有失败回滚测试：注册中途失败不留半注册 document
-  type/tool card/workflow；`activate()` 抛错不留 CSS 和贡献残影；`deactivate()`
+  type/tool card/Agent 选择；`activate()` 抛错不留 CSS 和贡献残影；`deactivate()`
   清理 port/cache。
 - `plugin:invoke` 必须覆盖 typed
   diagnostic：missing、disabled、permission_denied、missing_handler、crash、validation。

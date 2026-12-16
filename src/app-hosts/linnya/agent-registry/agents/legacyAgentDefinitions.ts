@@ -12,7 +12,7 @@ import systemBatchSummarizerAgent from './system_batch_summarizer';
 import tableAiFillAgent from './table_ai_fill';
 import generalSubagent from './subagent_general';
 import documentEditorSubagent from './subagent_document_editor';
-import { singleTurnAgentDefinitions } from './single_turn';
+import annotationAgent from './single_turn/annotation';
 
 /**
  * 内置 AgentDefinition raw list。
@@ -35,7 +35,7 @@ export const legacyBuiltinAgentDefinitions = [
   reviewAgent,
   systemBatchSummarizerAgent,
   tableAiFillAgent,
-  ...singleTurnAgentDefinitions,
+  annotationAgent,
   generalSubagent,
   documentEditorSubagent,
 ] as const;

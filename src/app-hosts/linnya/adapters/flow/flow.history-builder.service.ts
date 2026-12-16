@@ -111,7 +111,7 @@ function resolveFixedModelIdFromPolicy(policy: AgentConfiguration['modelPolicy']
 /**
  * 历史记录构建器类
  *
- * 功能 (What): 提供静态方法，将统一的历史记录翻译成不同模式所需的请求格式
+ * 功能 (What): 提供静态方法，从历史记录和本次输入构建 Agent 请求
  */
 export class HistoryBuilder {
   static buildForContextEstimate(
@@ -127,7 +127,7 @@ export class HistoryBuilder {
   // ===========================================
 
   /**
-   * 构建 Agent/Chat 统一请求
+   * 构建 Agent 请求
    *
    * 功能 (What): 构建 GraphExecutor 需要的 AgentInvokeRequest 格式
    *
@@ -165,7 +165,7 @@ export class HistoryBuilder {
     if (agentRequest) {
       /**
        * 中文备注（避免误判）：
-       * - 这里的 conversationHistory 是“显式注入给 context-manager 的 AiMessage[]”（chat 模式才会用到）；
+       * - 这里的 conversationHistory 是“显式注入给 context-manager 的 AiMessage[]”；
        * - agent 流程的“历史上下文”主要来自 RuntimeEvent[]（EventStore 回放），并不等价于 conversationHistory；
        * - 因此旧日志里的 historyCount=0 容易被误解成“没有历史”，实际上只是“没有显式注入 AiMessage 历史”。
        */
@@ -179,7 +179,7 @@ export class HistoryBuilder {
         newEventCount,
       });
     } else {
-      logger.warn('[HistoryBuilder] Agent 模式构建失败: 未找到用户输入');
+      logger.warn('[HistoryBuilder] 构建 Agent 上下文失败: 未找到用户输入');
     }
 
     return agentRequest;
@@ -245,7 +245,7 @@ export class HistoryBuilder {
     const resolvedPromptKey = options?.promptKey || PromptKeys.DEFAULT;
 
     // ✅ 收口：统一在 AgentRegistry 中注册所有 HistoryBuilder 扩展器（幂等）
-    // 新增业务字段透传时，只需要在 agent-registry/builtin/builtin-agent-definitions.ts 增加定义即可。
+    // 业务字段由对应 AgentDefinition 的 historyBuilderExtenders 声明。
     ensureBuiltinHistoryBuilderExtendersRegistered();
 
     function findAgentDefinition(promptKey: string): AgentDefinition | undefined {
@@ -253,7 +253,7 @@ export class HistoryBuilder {
     }
 
     // 🔥 权威来源：工具白名单由后端 AgentRegistry 定义决定；调用方允许“收缩工具集”（只能变少，不能扩权）
-    // 🔥 不再 fallback default——未注册的 key 必须直接暴露（schema 层已做枚举约束）
+    // wire 允许插件自定义字符串，运行期按注册定义解析 promptKey。
     const agentDef = findAgentDefinition(resolvedPromptKey);
     const requestedAvailableTools = normalizeAvailableTools(options?.availableTools);
     const enableTools =

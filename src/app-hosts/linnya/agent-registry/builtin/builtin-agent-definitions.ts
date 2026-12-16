@@ -2,9 +2,8 @@
  * @file src/app-hosts/linnya/agent-registry/builtin/builtin-agent-definitions.ts
  * @description 内置 AgentDefinition 清单
  *
- * 约定：
- * - Agent 定义统一来自 src/app-hosts/linnya/agent-registry/agents/<agent>/index.ts
- *   并由 `src/app-hosts/linnya/agent-registry/agents/index.ts` 统一聚合（与 tools 的 index.ts 模式一致）
+ * 平台定义由 agents/legacyAgentDefinitions.ts 提供，随 platform 与其他插件贡献一起读取。
+ * agents/index.ts 只用于测试和诊断，不能在启动前触发运行期解析。
  */
 
 import type { AgentDefinition } from '../types';
@@ -12,7 +11,6 @@ import { getAllRegisteredAgentDefinitionsForStaticCatalog } from 'src/app-hosts/
 import { validateSkillExposureConfig } from 'src/features/skills/agentSkillExposure';
 
 /**
- * 当前阶段：AgentDefinition 已全部收口到 agents/<agent> 目录；
  * 一次性用途单独登记在 one_shot，不进入这份 Agent 清单。
  *
  * 中文说明：

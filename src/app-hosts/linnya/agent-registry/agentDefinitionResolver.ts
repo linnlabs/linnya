@@ -1,3 +1,4 @@
+import { PromptKeys } from './prompt.types';
 import type { AgentDefinition } from './types';
 import {
   getAllRegisteredAgentDefinitionsForStaticCatalog,
@@ -22,14 +23,20 @@ export function listRegisteredAgentPromptKeys(): string[] {
   return listRegisteredAgentDefinitions().map(definition => definition.promptKey);
 }
 
-/**
- * 声明为 `internal` 的 Agent ID。按全部已注册定义计算，不看插件是否启用：
- * 插件停用后，它留在对话里的内部运行仍不算对话的 Agent。
- */
+// 老库的 runs 仍可能记录这些内部身份。名单只用于读历史，不随新增的一次性用途扩展。
+const retiredInternalAgentIds = [
+  PromptKeys.AUTOCOMPLETE,
+  PromptKeys.WRITING,
+  PromptKeys.TRANSLATION,
+  PromptKeys.AUDIO_SUMMARY,
+  PromptKeys.CONVERSATION_TITLE,
+];
+
+/** 统计对话参与者时，同时排除已退役和已停用插件留下的内部运行。 */
 export function listInternalAgentIds(): ReadonlySet<string> {
-  return new Set(
-    getAllRegisteredAgentDefinitionsForStaticCatalog()
-      .filter(definition => definition.internal === true)
-      .map(definition => definition.id)
-  );
+  const ids = new Set<string>(retiredInternalAgentIds);
+  for (const definition of getAllRegisteredAgentDefinitionsForStaticCatalog()) {
+    if (definition.internal) ids.add(definition.id);
+  }
+  return ids;
 }

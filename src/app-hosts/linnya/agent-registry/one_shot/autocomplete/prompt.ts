@@ -1,10 +1,4 @@
-import type { PromptTemplate } from '../../prompt.types';
-import { PromptKeys, PromptType } from '../../prompt.types';
-
-export const AUTOCOMPLETE_SINGLE_TURN_PROMPT: PromptTemplate = {
-  id: PromptKeys.AUTOCOMPLETE,
-  type: PromptType.AGENT,
-  content: `<role>
+export const AUTOCOMPLETE_PROMPT = `<role>
 You are a high-precision Fill-In-the-Middle (FIM) Completion Engine.
 </role>
 
@@ -26,9 +20,4 @@ You will receive:
 - <prefix>: The immutable text BEFORE the cursor.
 - <suffix>: The immutable text AFTER the cursor.
 - <completion_length>: The target length of your output.
-- <rejected_suggestions>: Bad examples to avoid.`,
-  variables: [],
-  description: '自动补全提示词模板（single_turn FIM 模式）',
-};
-
-export default AUTOCOMPLETE_SINGLE_TURN_PROMPT;
+- <rejected_suggestions>: Bad examples to avoid.`;

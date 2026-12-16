@@ -21,11 +21,11 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 - 界面：从 `@app/model-inference` 调用 `runOneShot`（等完整结果）或 `streamOneShot`（边生成边显示）。
 - 后端：调用 [`application/one-shot-generation`](../../src/app-hosts/linnya/application/one-shot-generation/README.md) 的同名能力。
 
-收到 `reset` 时丢掉此前的分片。最终文字以 `result` 为准，它已经按用途整理过。调用方取消后，模型请求随之中止。
+收到 `reset` 时丢掉此前的分片。成功结束时，保留的 `delta` 拼接起来就是按用途整理前的完整可见正文，末尾暂存的可见字符也会在 `result` 前发出。最终文字以整理过的 `result.text` 为准。调用方取消后，模型请求随之中止。
 
 ## 3. 新增一种一次性用途
 
-1. 在 `one-shot-generation/purposes.ts` 增加用途键和结构化输入，在 `wire.ts` 登记对应请求。输入只含数据。
+1. 在 [`packages/schemas/src/one-shot-generation/`](../../packages/schemas/src/one-shot-generation/purposes.ts) 的 `purposes.ts` 增加用途键和结构化输入，在 `wire.ts` 登记对应请求。输入只含数据。
 2. 在 `agent-registry/one_shot/<用途>/` 写定义：固定说明、怎样把输入拼成用户消息、怎样整理结果。
 3. 在 [`model-configuration`](../../apps/renderer/domains/model-configuration/README.md) 的 `AUXILIARY_MODEL_PURPOSE_REGISTRY`（`apps/renderer/domains/model-configuration/features/purpose-model-bindings/definitions/modelPurposes.ts`）登记默认模型策略与思考强度策略，并在设置页的用途文案里补名称和说明。
 4. 测试覆盖真实业务：正常结果、失败、取消，以及这个用途特有的整理规则。
@@ -38,13 +38,16 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 
 每种用途的默认模型策略（未单独选模型时沿用主模型还是必须先选定）、思考强度策略（沿用主模型当前档位还是取所选模型支持的最弱档），以及用户的显式选择，均归 [`model-configuration`](../../apps/renderer/domains/model-configuration/README.md) 拥有（策略登记在 `AUXILIARY_MODEL_PURPOSE_REGISTRY`，选择持久化在 Pinia id `models` 下），不放入 `@app/schemas`。
 
-界面请求只在 Renderer 统一入口（`@app/model-inference`）通过 `model-configuration` 的公开入口解析一次，向 Host 发送已选模型和思考档位。后端调用由装配方提供已解析的模型。业务代码不读模型设置，不写模型名，不写“没有就换另一个”的判断。没有可用模型时明确报错，由界面引导用户去设置。
+界面请求只在 Renderer 统一入口（`@app/model-inference`）通过 `model-configuration` 的公开入口解析一次，向 Host 发送已选模型和请求的思考档位。后端调用由装配方提供已解析的模型。业务代码不读模型设置，不写模型名，不写“没有就换另一个”的判断。没有可用模型时明确报错，由界面引导用户去设置。
+
+沿用主模型的档位可能超出目标模型的能力。一次性调用只在[后端请求准备阶段](../../src/app-hosts/linnya/application/one-shot-generation/functions/prepareGeneration.ts)通过 Linnkit 的 `resolveEffectiveEffort` 按目标模型裁剪，不改写用户选择。返回 `null` 时不发送思考参数，返回 `off` 时才映射为端口的 `none`。
 
 ## 5. 用量与诊断
 
 - Agent 的用量按运行记账。对话运行使用 `agent_run_costs`，文档审阅等[无对话的独立运行](../../src/app-hosts/linnya/adapters/flow/README.md#21-无对话的独立运行)使用 `standalone_agent_run_costs`。
-- 一次性调用的用量由统一入口自动记录，写入 `one_shot_usage`，按本地日期、用途和模型累计次数、成败、取消、token 和已知美元费用。每次模型请求都计入，包括重试。缺价或没有实际用量的请求另计未计价次数，不保存提示词和回复内容。
-- 每次推理失败写一条结构化日志，含用途、模型、错误类别、错误码和耗时。拒绝未通过校验的输入时不记录原始字段。日志和用量均不含提示词、回复、文件路径或密钥。
+- 一次性调用的用量由统一入口自动记录，写入 `one_shot_usage`，按本地日期、用途和模型累计次数、成败、取消、token 和已知美元费用。每次模型请求都计入，包括重试。缺价或没有实际用量的请求另计未计价次数，不保存提示词和回复内容。累计表查不到单次调用，单次的用途、模型、耗时和 token 看日志。
+- 一次性调用不产生运行事件。Agent 的事件用来显示对话、展示工具步骤和中断后继续，一问一答没有这些步骤，结果直接写回文档或标题。
+- 每次推理失败写一条结构化日志，含用途、模型、错误类别、错误码和耗时。一次性调用遇到未归类异常时，只在 `unexpected` 中额外记录安全的错误类型和可用的稳定错误码，不记录异常消息。拒绝未通过校验的输入时不记录原始字段。日志和用量均不含提示词、回复、文件路径或密钥。
 
 ## 6. 门禁
 
@@ -73,4 +76,4 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 | 有哪些模型、能力与凭据 | [Model Catalog](../../src/domains/model-catalog/README.md) |
 | 用户怎样为用途选模型 | [Model Configuration](../../apps/renderer/domains/model-configuration/README.md) |
 | 界面侧入口 | [Renderer 模型请求装配](../../apps/renderer/app/model-inference/README.md) |
-| 插件怎样使用模型 | [插件文档](../plugins/README.md) |
+| 插件怎样使用模型 | [插件 AI 交互](../plugins/guides/12-ai-interaction.md#先选择入口) |

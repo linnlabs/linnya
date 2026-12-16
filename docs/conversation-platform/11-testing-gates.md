@@ -223,8 +223,8 @@ services/orchestration/projectionCommitPipeline.ts Vue live slot 的唯一提交
 
 `guard:conversation-agent-control-plane` 检查两类回流：`AGENT-CONTROL-01` 拦截属性访问、可选链、
 方括号、解构、对象字面量与 metadata merge 中的 `promptKey`；`AGENT-CONTROL-02` 拦截
-`conversationAgentChoices` contribution 重新声明 `promptKey`。它不误伤 one-shot 调用和 subrun
-worker 的内部执行键。该 guard 与命名 guard 分工明确：前者锁字段所有权，后者锁业务概念命名。
+`conversationAgentChoices` contribution 重新声明 `promptKey`。它不误伤内部 Agent 和 subrun
+worker 的执行键。该 guard 与命名 guard 分工明确：前者锁字段所有权，后者锁业务概念命名。
 
 `guard:conversation-tool-presentation` 用 TypeScript AST 检查两类迁移清单：`.baseline/conversation-tool-presentation-cards.txt` 锁实体卡只能接收 presentation；`.baseline/conversation-tool-presentation-header-only.txt` 锁共享空内容组件的注册项必须声明 projector 且不得恢复 raw title resolver。实体卡清单必须同时包含插件完整 `SubrunCard`、Host 父进度 `SubrunProgressCard` 与 batch adapter `SubrunBatchCollection`，不能把 child-run 展示误记为“迁移面为零”；它们与 Questionnaire、Document、Knowledge、TaskState、AgentTodo、ToolOutputRead、WorkspaceDocumentView、Web、Skill、ImageGeneration、SharedMemory 等正式卡共同受 AST 门禁。header-only 清单包含 live 项 `list_files / read_file / write_file / edit_file / grep / assemble_documents` 和历史只读 `assemble_evidence / evidence_resolve`。门禁还会扫描 `apps/renderer` 里同时声明 `component` 与 `presentation`、且不是 `layout.hideContent` 的工具注册，组件文件（直接导入、`defineAsyncComponent` 懒加载，或经功能目录 `index.ts` 的 `export { default as X }`）不在实体卡清单里就失败，认不出组件来源也失败；插件自带的卡片不在这一扫描范围。后续新增工具仍必须进入对应清单；产品正式退役则必须在同一切片同步删除注册、组件、测试、清单和 baseline。未同步 baseline 的删除或恢复 raw payload 都会失败；全域 reactive parse/throw 由下一条独立 guard 负责。
 

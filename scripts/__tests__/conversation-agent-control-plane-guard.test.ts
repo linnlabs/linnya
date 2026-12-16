@@ -55,11 +55,11 @@ describe('Conversation Agent control-plane guard', () => {
     ]);
   });
 
-  it('允许显式 selected Agent 控制面与一次性 promptKey', () => {
+  it('允许显式 selected Agent 控制面与内部 Agent 的 promptKey', () => {
     const source = [
       'const selectedAgentId = conversation.selectedAgentId;',
       'const request = { options: { selected_agent_id: selectedAgentId } };',
-      'const oneShot = { promptKey: PromptKeys.ANNOTATION };',
+      'const annotation = { promptKey: PromptKeys.ANNOTATION };',
       'const worker = { subrunWorkers: [{ promptKey: "research_worker" }] };',
     ].join('\n');
     expect(analyzeConversationAgentControlPlane(CONVERSATION_FILE, source)).toEqual([]);

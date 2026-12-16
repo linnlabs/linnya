@@ -13,20 +13,21 @@
 // =============================================================================
 
 export const PromptKeys = {
-  // ---- 通用（Chat + Agent 共用） ----
+  // ---- 对话与内部 Agent ----
   /** 默认对话 / 默认 Agent */
   DEFAULT: 'default',
-  /** AI 写作 */
-  WRITING: 'writing',
   /** 批注 */
   ANNOTATION: 'annotation',
-  /** 自动补全 */
-  AUTOCOMPLETE: 'autocomplete',
   /** 表格 AI 填充 */
   TABLE_AI_FILL: 'table_ai_fill',
   /** 系统发起 batch 的收尾 Agent（无工具，只负责总结） */
   SYSTEM_BATCH_SUMMARIZER: 'system_batch_summarizer',
-  /** 对话活动 batch/subrun 端到端 Spike（显式环境开关启用） */
+
+  // ---- 一次性文字生成（沿用已保存的用途键） ----
+  /** AI 写作 */
+  WRITING: 'writing',
+  /** 自动补全 */
+  AUTOCOMPLETE: 'autocomplete',
   /** 通用翻译 */
   TRANSLATION: 'translation',
   /** 音频转录纪要/摘要 */
@@ -113,13 +114,8 @@ export function isRetiredDeepResearchAgentId(agentIdOrPromptKey: string): boolea
 // =============================================================================
 
 export const DEFAULT_PROMPT_KEY = PromptKeys.DEFAULT;
-export const WRITING_PROMPT_KEY = PromptKeys.WRITING;
 export const ANNOTATION_PROMPT_KEY = PromptKeys.ANNOTATION;
-export const AUTOCOMPLETE_PROMPT_KEY = PromptKeys.AUTOCOMPLETE;
 export const TABLE_AI_FILL_PROMPT_KEY = PromptKeys.TABLE_AI_FILL;
 export const AGENT_DEFAULT_PROMPT_KEY = PromptKeys.AGENT_DEFAULT;
 export const REVIEW_PROMPT_KEY = PromptKeys.REVIEW;
 export const PROJECT_PLANNING_PROMPT_KEY = PromptKeys.PROJECT_PLANNING;
-export const TRANSLATION_PROMPT_KEY = PromptKeys.TRANSLATION;
-export const AUDIO_SUMMARY_PROMPT_KEY = PromptKeys.AUDIO_SUMMARY;
-export const CONVERSATION_TITLE_PROMPT_KEY = PromptKeys.CONVERSATION_TITLE;

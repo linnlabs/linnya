@@ -86,7 +86,7 @@ conversationState.conversations（Vue 响应式）  ← UI 唯一订阅面
 conversation.messages.splice(index + 1);
 
 // ✅ 正确：通过投影系统处理
-assistantStore.truncateProjectionStateAfterMessage(conversationId, messageId);
+useConversationProjectionActions().truncateProjectionStateAfterMessage(conversationId, messageId);
 ```
 
 ### 3.1 提交管线

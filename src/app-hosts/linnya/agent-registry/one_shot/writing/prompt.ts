@@ -1,10 +1,4 @@
-import type { PromptTemplate } from '../../prompt.types';
-import { PromptKeys, PromptType } from '../../prompt.types';
-
-export const WRITING_SINGLE_TURN_PROMPT: PromptTemplate = {
-  id: PromptKeys.WRITING,
-  type: PromptType.AGENT,
-  content: `<role>
+export const WRITING_PROMPT = `<role>
 你是一个专注的文档编辑AI，任务是根据用户提供的上下文和请求，在指定位置生成内容。
 </role>
 
@@ -25,9 +19,4 @@ export const WRITING_SINGLE_TURN_PROMPT: PromptTemplate = {
 
 当前时间: {current_time}
 
-你将接收到"<context_before>"前文上下文、"<user_request>"具体指令和"<context_after>"后文上下文，请据此生成合适的内容。`,
-  variables: ['current_time'],
-  description: '写作/续写提示词模板，专用于编辑器AI提示功能，基于成熟的文档编辑AI设计',
-};
-
-export default WRITING_SINGLE_TURN_PROMPT;
+你将接收到"<context_before>"前文上下文、"<user_request>"具体指令和"<context_after>"后文上下文，请据此生成合适的内容。`;

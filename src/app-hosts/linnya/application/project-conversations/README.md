@@ -5,8 +5,7 @@
 （路由见 `src/features/project-conversations`）：占用测量要读对话工作目录，这个端口只在 HTTP 装配层可用。
 
 - 列表：对话持久化里属于本项目的对话。Agent 分两项：回复过的 Agent 取自根运行（`kind = agent` 且没有父运行），
-  按 Agent 去重、最近回复的在前；当前选用的 Agent 取自对话。Agent 注册为 `internal` 的运行（标题生成、单轮写作、
-  批量收尾等）不算；默认 Agent 与未记录 Agent 的运行都写作 `null`（`toReadModelAgentId`）。概念区分见
+  按 Agent 去重、最近回复的在前；当前选用的 Agent 取自对话。[内部身份查询](../../agent-registry/agentDefinitionResolver.ts)同时排除注册为 `internal` 的运行和旧库中标题生成、单轮写作等已退役的内部运行。默认 Agent 与未记录 Agent 的运行都写作 `null`（`toReadModelAgentId`）。概念区分见
   [产品模型总览 §5.2](../../../../../docs/product-model-overview.md#52-agent-自由注册)。轮次是用户消息数。置顶在前，再按最近活动。
 - 发起入口 `origin`：读自对话 metadata（只有 Linnya CLI 的工具调用创建的对话带 `linnya_cli`，读取经事件库的 `readConversationOrigin`，与对话历史合同同一个口径）。CLI 的工具调用是没有模型的 Host 工具运行，运行记录里的 Agent 是默认 Agent，但并没有 Agent 回复；所以带 `origin` 的对话 `replied_agent_ids` 恒为空，由 `origin` 说明这是 Linnya CLI 在用，不会显示成“Linnya Agent”。代价：用户在界面里接着这个对话向某个 Agent 提问，那次回复也不计入回复过的 Agent（目前 CLI 只用于开发与评测，没有为此引入按运行区分的标记）。
 - 派出的子 Agent：详情里按 Agent 计子运行次数（含多层子运行），次数多的在前，同样不算内部 Agent。子 Agent 还没有面向用户的名字，界面目前只显示合计的“子任务 N 次”。
