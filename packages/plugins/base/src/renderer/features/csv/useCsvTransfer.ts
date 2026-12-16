@@ -1,4 +1,3 @@
-import { csvMapping } from './csvPresentation';
 import { computed, onScopeDispose, ref, shallowRef } from 'vue';
 import { errorToString, sleep } from '@linnya/foundation';
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
@@ -19,17 +18,34 @@ import {
   type BaseCsvSkippedRow,
 } from '../../../shared/definitions/csv';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
+import {
+  csvImportCounts,
+  csvMapping,
+  csvMatchTargets,
+  type CsvImportFailureSource,
+  type CsvRowCounts,
+} from './csvPresentation';
+
+export interface UseCsvTransferOptions {
+  readonly formatSummary?: (counts: CsvRowCounts) => string;
+  readonly formatFailure?: (result: CsvImportFailureSource) => string;
+}
+
 export function useCsvTransfer(
   props: { containerId: string; viewId?: string },
-  label: (key: string) => string
+  label: (key: string) => string,
+  options?: UseCsvTransferOptions
 ) {
   const mode = ref<'import' | 'export'>(),
     preview = shallowRef<BaseCsvPreview>(),
     initial = shallowRef<BaseCsvPreview>(),
     choices = shallowRef<Record<string, string>>({}),
     percentReadings = shallowRef<Record<string, BaseCsvPercentReading>>({}),
+    // 按哪一列匹配已有记录；null 表示不匹配，全部新增。
+    matchField = ref<string | null>(null),
     skipInvalid = ref(false),
     skipped = shallowRef<readonly BaseCsvSkippedRow[]>([]),
+    importResult = shallowRef<CsvRowCounts | null>(null),
     writing = ref(false),
     mappingValid = ref(false),
     busy = ref(false),
@@ -45,7 +61,8 @@ export function useCsvTransfer(
       preview.value?.columns.some(c => c.plainPercentCells > 0 && !percentReadings.value[c.name]) ??
       false
   );
-  const mapping = () => csvMapping(choices.value, percentReadings.value, initial.value);
+  const mapping = () =>
+    csvMapping(choices.value, percentReadings.value, initial.value, matchField.value);
   let text = '',
     key = '',
     generation = 0;
@@ -65,7 +82,9 @@ export function useCsvTransfer(
     initial.value = undefined;
     choices.value = {};
     percentReadings.value = {};
+    matchField.value = null;
     skipped.value = [];
+    importResult.value = null;
     skipInvalid.value = false;
     mappingValid.value = false;
     error.value = '';
@@ -87,7 +106,9 @@ export function useCsvTransfer(
     initial.value = undefined;
     choices.value = {};
     percentReadings.value = {};
+    matchField.value = null;
     skipped.value = [];
+    importResult.value = null;
     skipInvalid.value = false;
     mappingValid.value = false;
     busy.value = true;
@@ -106,17 +127,15 @@ export function useCsvTransfer(
       if (ticket === generation) busy.value = false;
     }
   }
-  async function setChoice(name: string, value: unknown) {
-    if (typeof value !== 'string' || importing.value || committed.value > 0) return;
-    choices.value = { ...choices.value, [name]: value };
+  async function refresh() {
     const ticket = ++generation;
     error.value = '';
+    // 切换匹配列或修改映射后问题清单会改变，需重新确认是否跳过。
+    skipInvalid.value = false;
     mappingValid.value = false;
     busy.value = true;
     try {
-      const result = csvPreview.parse(
-        await invoke('preview', { text, ...mapping() })
-      );
+      const result = csvPreview.parse(await invoke('preview', { text, ...mapping() }));
       if (ticket === generation) {
         preview.value = result;
         mappingValid.value = true;
@@ -127,6 +146,25 @@ export function useCsvTransfer(
     } finally {
       if (ticket === generation) busy.value = false;
     }
+  }
+  async function setChoice(name: string, value: unknown) {
+    if (typeof value !== 'string' || importing.value || committed.value > 0) return;
+    choices.value = { ...choices.value, [name]: value };
+    // 匹配列被改映到别处或跳过后不能继续用于匹配，回到全部新增。
+    const field = matchField.value;
+    if (
+      field &&
+      initial.value &&
+      !csvMatchTargets(initial.value, choices.value).some(t => t.fieldId === field)
+    ) {
+      matchField.value = null;
+    }
+    await refresh();
+  }
+  async function setMatch(value: unknown) {
+    if (importing.value || committed.value > 0) return;
+    matchField.value = typeof value === 'string' && value ? value : null;
+    await refresh();
   }
   /** 读法不改变哪些格子读得出，不必重新预检；换一个幂等键，免得和上一次未完成的导入撞摘要。 */
   function setPercentReading(name: string, value: unknown) {
@@ -167,7 +205,10 @@ export function useCsvTransfer(
         });
         if (answer.status === 'cancelled') return;
         const result = exportedCsv.parse(
-          await transfer('export', crypto.randomUUID(), { viewId: props.viewId, targetToken: answer.target.token })
+          await transfer('export', crypto.randomUUID(), {
+            viewId: props.viewId,
+            targetToken: answer.target.token,
+          })
         );
         summary.value = `${result.fileName} · ${result.count} ${label('rows')}`;
         if (result.unresolvedAssetIds.length)
@@ -189,10 +230,16 @@ export function useCsvTransfer(
         committed.value = result.committed;
         skipped.value = result.skipped;
         if (!result.ok) {
-          error.value = `${result.committed} / ${result.total} · ${result.message}`;
+          error.value = options?.formatFailure
+            ? options.formatFailure(result)
+            : `${result.committed} / ${result.total} · ${result.message}`;
           return;
         }
-        summary.value = `${result.committed} / ${result.total} ${label('rows')}`;
+        const counts = csvImportCounts(result);
+        importResult.value = counts;
+        summary.value = options?.formatSummary
+          ? options.formatSummary(counts)
+          : `${result.committed} / ${result.total} ${label('rows')}`;
       }
       if (!skipped.value.length) mode.value = undefined;
     } catch (e) {
@@ -242,8 +289,11 @@ export function useCsvTransfer(
     percentReadings,
     percentPending,
     setPercentReading,
+    matchField,
+    setMatch,
     skipInvalid,
     skipped,
+    importResult,
     setChoice,
     mappingValid,
     busy,

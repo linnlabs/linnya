@@ -7,13 +7,32 @@ import {
   CustomSelect,
   Modal,
 } from '@linnya/renderer-ui';
-import { useLocalization } from '@app/localization';
-import { gridMessage } from '../localization/messages';
+import { useHistoryTime, useLocalization } from '@app/localization';
+import type { BaseCsvSkippedRow } from '../../../shared/definitions/csv';
+import { baseText, gridMessage } from '../localization/messages';
+import type { CsvMessageKey } from './csvMessages';
+import {
+  csvColumnRows,
+  csvCountParts,
+  csvCountSummaryText,
+  csvImportFailureText,
+  csvIssueKey,
+  csvIssueText,
+  csvMatchTargets,
+  csvPreviewCounts,
+  csvSkippedIssues,
+  csvUnlistedIssueCount,
+  type CsvIssueFormatContext,
+} from './csvPresentation';
 import { useCsvTransfer } from './useCsvTransfer';
-import { csvColumnRows } from './csvPresentation';
+
 const props = defineProps<{ containerId: string; viewId?: string }>();
 const { t } = useLocalization();
+const { historyTime } = useHistoryTime();
 const label = (key: string) => t(gridMessage(`base.csv.${key}`));
+const text = (key: CsvMessageKey, params?: Readonly<Record<string, string | number>>) =>
+  t(params ? { ...baseText(key), params } : baseText(key));
+
 const {
   mode,
   preview,
@@ -22,14 +41,16 @@ const {
   percentReadings,
   percentPending,
   setPercentReading,
+  matchField,
+  setMatch,
   skipInvalid,
   skipped,
+  importResult,
   setChoice,
   mappingValid,
   busy,
   importing,
   error,
-  summary,
   committed,
   fileName,
   start,
@@ -37,7 +58,11 @@ const {
   run,
   cancel,
   dismiss,
-} = useCsvTransfer(props, label);
+} = useCsvTransfer(props, label, {
+  formatSummary: counts => csvCountSummaryText(counts, text, 'result'),
+  formatFailure: result => csvImportFailureText(result, issueFormatContext.value),
+});
+
 const fileInput = ref<HTMLInputElement | null>(null);
 const columnRows = computed(() =>
   initial.value
@@ -50,11 +75,62 @@ const columnRows = computed(() =>
 const plainPercentCells = computed(
   () => new Map((preview.value?.columns ?? []).map(c => [c.name, c.plainPercentCells]))
 );
+/** 当前映射下每个 CSV 源表头对应的目标列类型，供 invalid_cell 生成本地化格式说明。 */
+const columnTypes = computed(
+  () => new Map((preview.value?.columns ?? []).map(c => [c.name, c.type]))
+);
+const issueFormatContext = computed<CsvIssueFormatContext>(() => ({
+  text,
+  columnTypeLabel(columnName) {
+    const type = columnTypes.value.get(columnName);
+    return type ? t(gridMessage(`base.grid.columnType.${type}`)) : undefined;
+  },
+  formatTime(timestamp) {
+    return historyTime(timestamp);
+  },
+}));
 const percentReadingOptions = computed(() => [
   { value: 'percent', text: label('percentAsPercent') },
   { value: 'fraction', text: label('percentAsFraction') },
 ]);
-const completed = computed(() => !!summary.value && !!skipped.value.length);
+const matchTargets = computed(() =>
+  initial.value ? csvMatchTargets(initial.value, choices.value) : []
+);
+const matchOptions = computed(() => [
+  { value: '', text: text('base.csv.matchNone') },
+  ...matchTargets.value.map(target => ({
+    value: target.fieldId,
+    text: target.unique
+      ? `${target.label} · ${text('base.csv.matchUnique')}`
+      : target.label,
+  })),
+]);
+/**
+ * 选中匹配列后显示更新规则说明；若该列允许重复，补充说明一对多时会跳过。
+ */
+const matchHint = computed(() => {
+  const chosen = matchTargets.value.find(target => target.fieldId === matchField.value);
+  if (!chosen) return '';
+  return text(chosen.unique ? 'base.csv.matchHintUnique' : 'base.csv.matchHintPlain');
+});
+const previewCounts = computed(() => (preview.value ? csvPreviewCounts(preview.value) : null));
+const previewCountParts = computed(() =>
+  previewCounts.value ? csvCountParts(previewCounts.value, text, 'preview') : null
+);
+const skippedRowCount = computed(() => previewCounts.value?.skipped ?? 0);
+const unlistedIssues = computed(() => (preview.value ? csvUnlistedIssueCount(preview.value) : 0));
+const resultCountParts = computed(() =>
+  importResult.value ? csvCountParts(importResult.value, text, 'result') : null
+);
+const skippedIssues = computed(() => csvSkippedIssues(skipped.value));
+const completed = computed(
+  () => mode.value === 'import' && !!importResult.value && skipped.value.length > 0
+);
+
+function formatIssue(issue: BaseCsvSkippedRow): string {
+  return csvIssueText(issue, issueFormatContext.value);
+}
+
 defineExpose({ openImport: () => start('import') });
 </script>
 <template>
@@ -76,9 +152,21 @@ defineExpose({ openImport: () => start('import') });
   >
     <div class="base-csv">
       <template v-if="completed">
-        <p role="status">{{ summary }} · {{ label('skippedRows') }} {{ skipped.length }}</p>
-        <ul class="base-csv__issues">
-          <li v-for="issue in skipped" :key="issue.row">{{ issue.row }} · {{ issue.reason }}</li>
+        <p
+          v-if="resultCountParts"
+          class="base-csv__summary"
+          role="status"
+          data-csv-result-summary="true"
+        >
+          {{ resultCountParts.total
+          }}<template v-for="item in resultCountParts.items" :key="item">
+            · <span class="base-csv__count">{{ item }}</span></template
+          >
+        </p>
+        <ul class="base-csv__issues" data-csv-result-issues="true">
+          <li v-for="(issue, index) in skippedIssues" :key="csvIssueKey(issue, index)">
+            {{ formatIssue(issue) }}
+          </li>
         </ul>
       </template>
       <template v-else-if="mode === 'import'">
@@ -104,19 +192,41 @@ defineExpose({ openImport: () => start('import') });
           </div>
         </div>
         <template v-if="preview">
-          <p class="base-csv__summary">
-            {{ preview.count }} {{ label('rows') }} · {{ label('invalid') }}
-            {{ preview.invalidCells }}
+          <div class="base-csv__field" data-csv-match="true">
+            <span class="base-csv__label">{{ text('base.csv.matchLabel') }}</span>
+            <CustomSelect
+              :model-value="matchField ?? ''"
+              :options="matchOptions"
+              :disabled="busy || committed > 0"
+              :trigger-aria-label="text('base.csv.matchLabel')"
+              :use-portal-to-body="true"
+              @update:model-value="setMatch"
+            />
+          </div>
+          <p v-if="matchHint" class="base-csv__hint" data-csv-match-hint="true">{{ matchHint }}</p>
+          <p v-if="previewCountParts" class="base-csv__summary" data-csv-summary="true">
+            {{ previewCountParts.total
+            }}<template v-for="item in previewCountParts.items" :key="item">
+              · <span class="base-csv__count">{{ item }}</span></template
+            >
           </p>
           <CustomCheckbox
-            v-if="preview.invalidCells"
+            v-if="skippedRowCount > 0"
             v-model="skipInvalid"
             :disabled="busy || committed > 0"
-            >{{ label('skipInvalid') }}</CustomCheckbox
+            data-csv-skip-invalid="true"
+            >{{
+              text(skippedRowCount === 1 ? 'base.csv.skipRowOne' : 'base.csv.skipRows', {
+                count: skippedRowCount,
+              })
+            }}</CustomCheckbox
           >
-          <ul v-if="preview.issues.length" class="base-csv__issues">
-            <li v-for="issue in preview.issues" :key="`${issue.row}:${issue.column}`">
-              {{ issue.row }} · {{ issue.column }} · {{ issue.reason }}
+          <ul v-if="preview.issues.length" class="base-csv__issues" data-csv-issues="true">
+            <li v-for="(issue, index) in preview.issues" :key="csvIssueKey(issue, index)">
+              {{ formatIssue(issue) }}
+            </li>
+            <li v-if="unlistedIssues > 0" class="base-csv__issues-more" data-csv-issues-more="true">
+              {{ text('base.csv.issuesUnlisted', { count: unlistedIssues }) }}
             </li>
           </ul>
           <section class="base-csv__section">
@@ -178,7 +288,9 @@ defineExpose({ openImport: () => start('import') });
       <p v-if="error" class="base-csv__error" role="alert">{{ error }}</p>
     </div>
     <template #footer>
-      <BaseButton v-if="completed" @click="dismiss">{{ label('close') }}</BaseButton>
+      <div v-if="completed" class="base-csv__footer">
+        <BaseButton @click="dismiss">{{ label('close') }}</BaseButton>
+      </div>
       <ActionButtons
         v-else
         class="base-csv__footer"
@@ -190,7 +302,7 @@ defineExpose({ openImport: () => start('import') });
             (!preview ||
               !mappingValid ||
               percentPending ||
-              (preview.invalidCells > 0 && !skipInvalid)))
+              (skippedRowCount > 0 && !skipInvalid)))
         "
         :is-secondary-action-disabled="busy && !importing"
         @primary-click="run"
