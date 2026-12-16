@@ -1,18 +1,20 @@
 import type { CanvasCard, CanvasCardId, CanvasRectangle } from '../../../../shared';
 import type { CanvasCardMaterial } from '../../geometry/canvasCardFrame';
 import { CanvasResizeClip } from './CanvasResizeClip';
-import type { CanvasCardView } from './definitions/canvasCardView';
+import type { CanvasCardPreviewView } from './definitions/canvasCardView';
 
-export interface CanvasCardPreviewContext {
-  readonly views: ReadonlyMap<CanvasCardId, CanvasCardView>;
+export interface CanvasCardPreviewContext<
+  View extends CanvasCardPreviewView = CanvasCardPreviewView,
+> {
+  readonly views: ReadonlyMap<CanvasCardId, View>;
   readonly cards: Map<CanvasCardId, CanvasCard>;
   /** 手势开始时的原卡；kernel 安装新快照时据此保留拖动中的显示位置。 */
   readonly originals: Map<CanvasCardId, CanvasCard>;
   freeze(ids: readonly CanvasCardId[]): void;
   /** 只改位置：交给场景动效写回容器。 */
-  move(view: CanvasCardView): void;
+  move(view: View): void;
   /** 改了尺寸：纸面、阴影与身份牌按新尺寸重新投影。 */
-  resize(view: CanvasCardView): void;
+  resize(view: View): void;
   /** 改尺寸遮罩与纸面同形，圆角随材质。 */
   readMaterial(): CanvasCardMaterial;
 }
@@ -21,7 +23,7 @@ export interface CanvasCardPreviewContext {
  * 拖动与改尺寸共用的显示副本：手势中只改副本，提交落地或取消后换回目标卡。
  * 改尺寸时及松手后新排版到达前，正文仍是旧排版，由 CanvasResizeClip 裁在纸面内；新排版到达时原地替换。
  */
-export class CanvasCardPreview {
+export class CanvasCardPreview<View extends CanvasCardPreviewView = CanvasCardPreviewView> {
   private resizingId: CanvasCardId | null = null;
   /** 拖动中提到最上层的卡：只影响绘制与遮挡次序，卡片的 order 数据不变，松手或取消后撤销。 */
   private readonly liftedIds = new Set<CanvasCardId>();
@@ -29,7 +31,7 @@ export class CanvasCardPreview {
   /** 手势开始时的尺寸；originals 在快照落地时会换成新尺寸，判断尺寸是否真的变了只能看这里。 */
   private resizedFrom: { readonly width: number; readonly height: number } | null = null;
   private readonly clip: CanvasResizeClip;
-  constructor(private readonly context: CanvasCardPreviewContext) {
+  constructor(private readonly context: CanvasCardPreviewContext<View>) {
     this.clip = new CanvasResizeClip(() => context.readMaterial());
   }
 

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
+import { JsonValueSchema } from '@app/schemas';
 import { CanvasTextCardSchema, CanvasEdgeSchema, createCanvasPlainTextDocument, type CanvasCamera, type CanvasCard, type CanvasSnapshot, type CanvasArrangeRequest } from '@plugin/canvas/shared';
 import { createCanvasDocumentSession, type CanvasDocumentPort } from '../../features/canvasDocument';
 import { createCanvasLayoutCommands, type CanvasArrangementPort } from '../../features/layoutCommands';
@@ -30,7 +31,7 @@ async function fixture() {
   const creation = createCanvasTextCreation(session, async id => { selected = [id]; viewport.reveal(id); }, (operations, historyGroupId, arrangement) => arrangement ? layout.run(arrangement, operations, historyGroupId) : session.commit(operations, historyGroupId));
   const createTree = createCanvasTreeCreation({ finish: () => creation.save(true), plan: kind => layout.planTree(selected, kind), create: async plan => creation.begin(plan.point, plan.from, '', plan.options), reveal: viewport.revealRectangle });
   const keydown = createCanvasKeyboardHandler({ isEditing: () => creation.state.draft.value !== null, treeMode: () => selected.length === 1, createTree, selection: () => selected, allIds: () => cards().map(value => value.id), zoomValue: () => camera.zoom,
-    duplicate: async () => {}, undo: async () => {}, remove: async () => {}, edit: async () => {}, escape: async () => { await creation.save(true); }, select: async () => {}, fit: () => {}, zoom: () => {}, move: async () => {}, navigation: () => null });
+    duplicate: async () => {}, group: async () => {}, undo: async () => {}, remove: async () => {}, edit: async () => {}, escape: async () => { await creation.save(true); }, select: async () => {}, fit: () => {}, zoom: () => {}, move: async () => {}, navigation: () => null });
   return { session, layout, creation, keydown, arrange, commit, undo, readCamera: () => camera, selected: () => selected };
 }
 function expectVisible(rectangle: { x: number; y: number; width: number; height: number }, camera: CanvasCamera) {
@@ -46,7 +47,7 @@ it.each(['Tab', 'Enter'])('%s 创建先显露本地输入，保存后显露后�
   expectVisible(first, f.readCamera()); expect(f.readCamera().zoom).toBe(0.75);
   await f.keydown(new KeyboardEvent('keydown', { key: 'Escape' }));
   expect(f.creation.state.draft.value).toBeNull(); expect(f.arrange).not.toHaveBeenCalled(); expect(f.commit).not.toHaveBeenCalled(); expect(f.undo).not.toHaveBeenCalled();
-  await f.keydown(new KeyboardEvent('keydown', { key })); f.creation.update(createCanvasPlainTextDocument('输入后保存'));
+  await f.keydown(new KeyboardEvent('keydown', { key })); f.creation.update(JsonValueSchema.parse(createCanvasPlainTextDocument('输入后保存')));
   await f.keydown(new KeyboardEvent('keydown', { key: 'Escape' }));
   expect(f.arrange).toHaveBeenCalledOnce(); expect(f.arrange.mock.calls[0]?.[0].operations.map(operation => operation.op)).toEqual(['addText', 'connect']);
   expect(f.creation.state.draft.value).toBeNull(); expect(f.selected()).toEqual(['c2']); expectVisible(card('c2', 5000, 3000), f.readCamera()); expect(f.readCamera().zoom).toBe(0.75);

@@ -368,7 +368,7 @@ it('统一几何采样阶梯：40→41 卡不触发全屏换档重栅，缩小�
     expect(installs).toHaveLength(41);
 
     // 准备编辑某张卡：仍强制按精确 camera.zoom * dpr 出图。
-    const status = await raster.prepareEditing('c1');
+    const status = await raster.prepareEditing(cards[0].id);
     expect(status).toBe('ready');
     expect(installs.at(-1)?.id).toBe('c1');
     expect(installs.at(-1)?.scale).toBeCloseTo(1.1, 6);

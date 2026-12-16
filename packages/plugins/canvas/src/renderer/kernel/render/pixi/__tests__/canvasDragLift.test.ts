@@ -4,7 +4,7 @@ import { CanvasCardSchema, type CanvasCard, type CanvasCardId } from '../../../.
 import { CanvasSpatialProjection } from '../../../geometry/CanvasSpatialProjection';
 import { CanvasCardPreview } from '../CanvasCardPreview';
 import { liftCanvasSceneCards, orderCanvasSceneCards } from '../canvasSectionScene';
-import type { CanvasCardView } from '../definitions/canvasCardView';
+import type { CanvasCardPreviewView } from '../definitions/canvasCardView';
 
 const source = { kind: 'agent', conversationId: 'conversation', runId: 'run' };
 const card = (id: string, order: string, patch: Partial<CanvasCard> = {}) =>
@@ -34,14 +34,15 @@ const area = (rects: readonly { width: number; height: number }[] = []) =>
 
 /** 与 kernel 同一条路：预览副本 + 提层次序 + 空间投影；场景里只装这些卡。 */
 function scene(initial: readonly CanvasCard[]) {
-  const views = new Map<CanvasCardId, CanvasCardView>(
+  const views = new Map<CanvasCardId, CanvasCardPreviewView>(
     initial.map(item => [
       item.id,
       {
         card: item,
         container: new Container(),
         body: new Container(),
-      } as unknown as CanvasCardView,
+        paperClip: null,
+      },
     ])
   );
   const cards = new Map(initial.map(item => [item.id, item]));
@@ -81,23 +82,23 @@ it('拖动中被拖的卡画在最上层并整张可见；松手后回到按 ord
   const under = card('c1', 'a0'),
     over = card('c2', 'a1', { x: 100 });
   const { cards, preview, spatial, ordered, drag, release } = scene([under, over]);
-  expect(area(spatial.project(viewport).get('c1'))).toBeLessThan(200 * 200);
+  expect(area(spatial.project(viewport).get(under.id))).toBeLessThan(200 * 200);
 
-  drag(['c1'], 10, 0);
+  drag([under.id], 10, 0);
   expect(ordered().map(item => item.id)).toEqual(['c2', 'c1']);
   const lifted = spatial.project(viewport);
   // 拖动中的卡整张露出，原本在上面的卡被它挡住一块；命中也先落到被拖的卡。
-  expect(lifted.get('c1')).toEqual([{ x: 10, y: 0, width: 200, height: 200 }]);
-  expect(area(lifted.get('c2'))).toBeLessThan(200 * 200);
+  expect(lifted.get(under.id)).toEqual([{ x: 10, y: 0, width: 200, height: 200 }]);
+  expect(area(lifted.get(over.id))).toBeLessThan(200 * 200);
   expect(spatial.hitTest({ x: 150, y: 100 })?.id).toBe('c1');
-  expect(cards.get('c1')?.order).toBe('a0');
+  expect(cards.get(under.id)?.order).toBe('a0');
 
   release();
   expect(preview.lifted.size).toBe(0);
   expect(ordered().map(item => item.id)).toEqual(['c1', 'c2']);
   expect(spatial.hitTest({ x: 150, y: 100 })?.id).toBe('c2');
-  expect(area(spatial.project(viewport).get('c1'))).toBeLessThan(200 * 200);
-  expect(cards.get('c1')).toBe(under);
+  expect(area(spatial.project(viewport).get(under.id))).toBeLessThan(200 * 200);
+  expect(cards.get(under.id)).toBe(under);
 });
 
 it('多选一起提层并保持彼此原有上下关系；分区仍在卡片之下，锁定的卡不提层', () => {
@@ -114,7 +115,7 @@ it('多选一起提层并保持彼此原有上下关系；分区仍在卡片之�
   const { ordered, drag, release } = scene([section, a, b, member, locked]);
 
   // 拖分区时区内可见成员一起预览；被选中的 a 与成员同时提层。
-  drag(['c10', 'c13', 'c11', 'c14'], 40, 40);
+  drag([section.id, member.id, a.id, locked.id], 40, 40);
   expect(ordered().map(item => item.id)).toEqual(['c10', 'c14', 'c12', 'c11', 'c13']);
 
   release();
@@ -125,7 +126,7 @@ it('改尺寸不提层：只有拖动才改变绘制次序', () => {
   const under = card('c1', 'a0'),
     over = card('c2', 'a1', { x: 100 });
   const { preview, ordered } = scene([under, over]);
-  preview.resize('c1', { x: 0, y: 0, width: 260, height: 200 });
+  preview.resize(under.id, { x: 0, y: 0, width: 260, height: 200 });
   expect(preview.lifted.size).toBe(0);
   expect(ordered().map(item => item.id)).toEqual(['c1', 'c2']);
 });

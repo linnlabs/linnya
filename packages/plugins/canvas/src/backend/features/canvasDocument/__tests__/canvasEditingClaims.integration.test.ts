@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { expect, it, vi } from 'vitest';
 import { CanvasCardIdSchema, createCanvasPlainTextDocument } from '../../../../shared';
 import { canvasPluginMigrations } from '../../../persistence/migrations';
@@ -12,7 +13,7 @@ it('500卡共用一次领取与续约，owner释放及关闭不会被迟到续�
   vi.useFakeTimers();
   try {
     database.exec('CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY)');
-    for (const migration of canvasPluginMigrations) migration.up(database);
+    for (const migration of canvasPluginMigrations) migration.up(adaptPluginMigrationDatabase(database));
     database.prepare('INSERT INTO workspace_nodes VALUES (?)').run('doc');
     initializeCanvasDocument(database, 'doc');
     const history = createCanvasHistoryRuntime({ database });
@@ -30,7 +31,9 @@ it('500卡共用一次领取与续约，owner释放及关闭不会被迟到续�
     await vi.advanceTimersByTimeAsync(2000);
     expect(editing).toHaveBeenCalledTimes(2);
     const blocked = history.commitAgent({ actor, now: Date.now(), request: { documentId: 'doc', requestId: 'move', operations: ids.map(id => ({ op: 'update', id, baseRevision: 1, patch: { x: 100 } })) } });
-    expect(blocked.commit?.results.every(result => result.status === 'skipped' && result.reason === 'user_editing')).toBe(true);
+    expect(blocked.kind).toBe('committed');
+    if (blocked.kind !== 'committed') throw new Error('Expected committed result');
+    expect(blocked.commit.results.every(result => result.status === 'skipped' && result.reason === 'user_editing')).toBe(true);
     await session.protect(ids[0], ['data'], 'text');
     await Promise.all(ids.map(id => session.protect(id, [], 'drag')));
     expect(editing.mock.calls.at(-1)?.[0].claims).toEqual([{ elementId: ids[0], fields: ['data'] }]);

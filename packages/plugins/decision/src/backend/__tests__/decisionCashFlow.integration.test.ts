@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { expect, it } from 'vitest';
 import { deliveryPurchaseModel } from './fixtures/deliveryPurchase';
 import { DecisionRecordSchema, type DecisionModel } from '../../shared';
@@ -18,7 +19,7 @@ it('distinguishes an affordable first payment from a later shortfall and preserv
   const db = new Database(':memory:');
   try {
     db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p');");
-    for (const migration of decisionMigrations) migration.up(db);
+    for (const migration of decisionMigrations) migration.up(adaptPluginMigrationDatabase(db));
     const run = (argv: string[]) => { const command = parseDecisionCli(argv); if (command.kind === 'file') throw new Error('inline'); return executeDecisionCommand(command, db, 'p'); };
     const created = run(['create', '--json', JSON.stringify(purchaseModel())]);
     if (typeof created !== 'object' || created === null || !('evaluation' in created) || !('record' in created)) throw new Error('record');
@@ -43,7 +44,7 @@ it('returns needs_information for unknown opening cash and rejects malformed sch
   const db = new Database(':memory:');
   try {
     db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p');");
-    for (const migration of decisionMigrations) migration.up(db);
+    for (const migration of decisionMigrations) migration.up(adaptPluginMigrationDatabase(db));
     const run = (argv: string[]) => { const command = parseDecisionCli(argv); if (command.kind === 'file') throw new Error('inline'); return executeDecisionCommand(command, db, 'p'); };
     const model = purchaseModel();
     const created = run(['create', '--json', JSON.stringify({ ...model, inputs: model.inputs.map(input => input.id === 'bank' ? { ...input, value: null } : input) })]);

@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { expect, it } from 'vitest';
 import { canvasPluginMigrations } from '../migrations';
 import { createCanvasPlainTextDocument } from '../../../shared';
@@ -10,7 +11,7 @@ it('rolls revision facts back with content and never lowers the floor on later l
   const operations = [{ op: 'addText', width: 240, height: 120, content: createCanvasPlainTextDocument('正文') }];
   try {
     database.exec("CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY); INSERT INTO workspace_nodes VALUES ('doc')");
-    for (const migration of canvasPluginMigrations) migration.up(database);
+    for (const migration of canvasPluginMigrations) migration.up(adaptPluginMigrationDatabase(database));
     initializeCanvasDocument(database, 'doc');
     expect(() => commitCanvasOperations({ database, actor, now: 1, request: { documentId: 'doc', requestId: 'failed', operations }, ports: { participants: [{ commit() { throw new Error('Owner rejected'); } }] } })).toThrow('Owner rejected');
     expect(readCanvasCommitState(database, 'doc')).toMatchObject({ maximumRevision: 0, elements: [] });

@@ -68,7 +68,7 @@ async function fixture() {
         documentId: 'doc',
         requestId: input.requestId,
         sequence: snapshot.sequence,
-        results: [{ index: 0, id: 'c1', status: 'applied', reason: null }],
+        results: [{ index: 0, id: card.id, status: 'applied', reason: null }],
         refs: {},
       };
     }

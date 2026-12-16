@@ -1,5 +1,6 @@
 import type { DocumentVersionRestoreRequest, DocumentVersionSummary } from '@app/schemas';
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -13,14 +14,19 @@ import { createCanvasPlainTextDocument, type CanvasSnapshot } from '../../../../
 import { createCanvasVersionHistoryRuntime } from '../index';
 import { decodeCanvasVersionInverse } from '../functions/canvasVersionCodec';
 
-const fixtures: ReturnType<typeof fixture>[] = [], directories: string[] = [];
+interface VersionHistoryFixture {
+  readonly database: Database.Database;
+  readonly versions: ReturnType<typeof createCanvasVersionHistoryRuntime>;
+  readonly crashed: boolean;
+}
+const fixtures: VersionHistoryFixture[] = [], directories: string[] = [];
 const user: CanvasCommitActor = { source: { kind: 'user', conversationId: null, runId: null }, viewId: 'view' };
 const add = { op: 'addText', content: createCanvasPlainTextDocument('A long body that moving a card must not duplicate.'), width: 240, height: 120 };
 function fixture(filename = ':memory:', budgetBytes?: number) {
   const database = new Database(filename); database.pragma('foreign_keys = ON');
   if (!database.prepare("SELECT name FROM sqlite_master WHERE name = 'canvas_documents'").get()) {
     database.exec("CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY); INSERT INTO workspace_nodes VALUES ('doc')");
-    for (const migration of canvasPluginMigrations) migration.up(database);
+    for (const migration of canvasPluginMigrations) migration.up(adaptPluginMigrationDatabase(database));
     initializeCanvasDocument(database, 'doc');
   }
   const snapshot = (): CanvasSnapshot => { const state = readCanvasCommitState(database, 'doc'); return { schemaVersion: 1, documentId: 'doc', sequence: state.sequence, elements: state.elements.map(row => row.element) }; };
@@ -69,7 +75,7 @@ describe('Canvas durable reverse-field version history', () => {
     const queries = vi.spyOn(f.database, 'prepare');
     expect(f.versions.compact('doc').overBudgetBytes).toBe(0);
     expect(f.readCurrent).not.toHaveBeenCalled();
-    expect(queries.mock.calls.some(([sql]) => sql.startsWith('INSERT INTO canvas_versions'))).toBe(false);
+    expect(queries.mock.calls.some(args => typeof args[0] === 'string' && args[0].startsWith('INSERT INTO canvas_versions'))).toBe(false);
     queries.mockRestore();
     expect(f.versions.list('doc')).toEqual(before);
     expect(f.versions.preview('doc', before[1].versionId).elements[0]).toMatchObject({ x: 0 });
@@ -158,7 +164,7 @@ describe('Canvas durable reverse-field version history', () => {
     const before = f.versions.list('doc').map(row => row.versionId);
     f.database.prepare('UPDATE canvas_versions SET reverse_blob = ? WHERE version_id = ?').run(Buffer.from('damaged'), 'canvas-version:2');
     expect(() => f.versions.compact('doc')).toThrow('version_corrupt'); expect(f.versions.list('doc').map(row => row.versionId)).toEqual(before);
-    const display = { ...f.snapshot(), integrity: { readOnly: true } };
+    const display: CanvasSnapshot = { ...f.snapshot(), integrity: { readOnly: true, formatVersion: 2, issues: [] } };
     expect(() => f.versions.checkpoint({ documentId: 'doc', reason: 'close', snapshot: display })).toThrow('history_unavailable');
   });
   it('restores as one user action with same-transaction provenance, keeps Agent groups, and supports undo/redo', () => {

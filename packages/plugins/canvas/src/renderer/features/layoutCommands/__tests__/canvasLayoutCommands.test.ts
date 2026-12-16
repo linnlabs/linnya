@@ -11,7 +11,7 @@ const edge = (id: string, from: string, to: string): CanvasElement => CanvasElem
 async function fixture() {
   const port: CanvasDocumentPort = { read: async () => ({ schemaVersion: 1, documentId: 'doc', sequence: 0, elements: [card('c1'), card('c2')] }), changes: async () => ({ kind: 'snapshot', snapshot: { schemaVersion: 1, documentId: 'doc', sequence: 1, elements: [card('c1'), card('c2')] } }), editing: async () => {}, commit: vi.fn(), undo: vi.fn(), close: async () => {}, subscribe: () => () => {} };
   const session = createCanvasDocumentSession(port); await session.open('doc');
-  const result = (input: CanvasArrangeRequest): z.infer<typeof CanvasArrangeResultSchema> => ({ commit: { documentId: 'doc', requestId: input.requestId, sequence: 1, results: [], refs: {} }, diagnostics: [{ code: 'locked', elementIds: ['c2'], message: '锁定卡保持原位' }] });
+  const result = (input: CanvasArrangeRequest): z.infer<typeof CanvasArrangeResultSchema> => ({ commit: { documentId: 'doc', requestId: input.requestId, sequence: 1, results: [], refs: {} }, diagnostics: [{ code: 'locked', elementIds: ['c2'], message: '锁定卡保持原位' }], computation: null, replayed: false });
   const arrange = vi.fn(async input => result(input)), cancel = vi.fn(async () => {});
   const arrangement: CanvasArrangementPort = { arrange, cancel }; return { session, arrange, cancel, result, layout: createCanvasLayoutCommands(session, arrangement) };
 }

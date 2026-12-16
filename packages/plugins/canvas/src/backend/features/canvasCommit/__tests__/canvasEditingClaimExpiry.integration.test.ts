@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { afterEach, expect, it } from 'vitest';
 import { CANVAS_EDITING_CLAIM_TTL_MS } from '../../../../shared';
 import { canvasPluginMigrations } from '../../../persistence/migrations';
@@ -6,7 +7,7 @@ import { initializeCanvasDocument, readCanvasEditingClaims, releaseCanvasEditing
 const databases: Database.Database[] = [];
 function fixture() {
   const database = new Database(':memory:'); databases.push(database); database.pragma('foreign_keys = ON'); database.exec('CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY)');
-  for (const migration of canvasPluginMigrations) migration.up(database);
+  for (const migration of canvasPluginMigrations) migration.up(adaptPluginMigrationDatabase(database));
   for (const id of ['doc', 'other']) { database.prepare('INSERT INTO workspace_nodes VALUES (?)').run(id); initializeCanvasDocument(database, id); }
   const claim = (documentId: string, viewId: string, now: number) => updateCanvasEditingClaim(database, { documentId, viewId, elementId: 'c1', fields: ['data'], now });
   const views = () => (database.prepare('SELECT node_id, view_id FROM canvas_editing_claims ORDER BY node_id, view_id').all() as { node_id: string; view_id: string }[]).map(row => `${row.node_id}/${row.view_id}`);

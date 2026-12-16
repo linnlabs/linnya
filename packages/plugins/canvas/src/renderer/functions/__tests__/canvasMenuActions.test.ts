@@ -6,7 +6,7 @@ import {
 } from '../canvasMenuActions';
 
 it('分区删除菜单明确说明保留内含卡片，普通卡片仍显示删除', () => {
-  const deleteText = (items: readonly { readonly value?: string; readonly text?: string }[]) =>
+  const deleteText = (items: readonly { readonly value?: string | number | boolean | null; readonly text?: string }[]) =>
     items.find(item => item.value === 'delete')?.text;
 
   expect(deleteText(canvasCardMenuActions(false, 'none'))).toBe('删除');

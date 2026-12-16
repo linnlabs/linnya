@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
-import { CanvasElementSchema, type CanvasCamera } from '@plugin/canvas/shared';
+import { CanvasCardSchema, CanvasElementSchema, type CanvasCamera } from '@plugin/canvas/shared';
 import { createCanvasViewportCommands } from '../createCanvasViewportCommands';
 import { createCanvasDraftDiscard } from '../createCanvasDraftDiscard';
 import { describeCanvasSelection } from '../../features/accessibility';
@@ -117,7 +117,7 @@ it('读屏摘要使用可访问文档标题与有界内容；保存中不能放�
   expect(focus).toHaveBeenCalledOnce();
 });
 it('定位或适应选区前记录原视角，返回原视角后可平滑恢复并清空栈', () => {
-  const card = CanvasElementSchema.parse({
+  const card = CanvasCardSchema.parse({
     ...identity,
     id: 'c1',
     type: 'text',
@@ -230,8 +230,8 @@ it('适应视图与键盘显露把卡片放在顶部命令条和底栏之间，�
 
   // 放大后用键盘走到最下面一张：只平移到它露出底栏之上，不停在底栏下面。
   camera = { x: 0, y: 0, zoom: 1 };
-  viewport.reveal('c5');
+  viewport.reveal(cards[4].id);
   expect(screenBottom(cards[4])).toBeLessThanOrEqual(600 - insets.bottom);
-  viewport.reveal('c1');
+  viewport.reveal(cards[0].id);
   expect(screenTop(cards[0])).toBeGreaterThanOrEqual(insets.top);
 });

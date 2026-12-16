@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { createCanvasPlainTextDocument, type CanvasColor } from '../../../../shared';
@@ -14,7 +15,7 @@ it.each([20261103, 20261104, 20261105, 20261106])('selectively withdraws interle
     fc.pre(actions.some(action => action.source === 'A'));
     const database = new Database(':memory:');
     database.exec("CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY); INSERT INTO workspace_nodes VALUES ('canvas')");
-    for (const migration of canvasPluginMigrations) migration.up(database);
+    for (const migration of canvasPluginMigrations) migration.up(adaptPluginMigrationDatabase(database));
     initializeCanvasDocument(database, 'canvas');
     const history = createCanvasHistoryRuntime({ database });
     const user: CanvasCommitActor = { viewId: 'view', source: { kind: 'user', conversationId: null, runId: null } };

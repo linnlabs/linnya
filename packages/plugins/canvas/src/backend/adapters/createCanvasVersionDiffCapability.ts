@@ -5,7 +5,9 @@ import { DocumentHistoryError } from '@plugin/backend/documentHistory';
 import {
   DocumentVersionDiffError,
   resolveDocumentDiffVersionPair,
+  type DocumentRetainedHistorySnapshot,
   type DocumentVersionDiffCapability,
+  type DocumentVersionDiffPairPayload,
 } from '@plugin/backend/documentVersionDiff';
 import type { CanvasDatabase } from '../definitions/canvasDatabase';
 import type { CanvasDocumentRuntime } from '../orchestration/createCanvasDocumentRuntime';
@@ -79,10 +81,20 @@ function readVersionSnapshot(
   }
 }
 
+/** 画布实现只做同步 SQLite 事务，声明精确返回类型便于调用方直接读取结果。 */
+export interface CanvasVersionDiffCapability extends DocumentVersionDiffCapability {
+  listRetained(
+    input: Parameters<DocumentVersionDiffCapability['listRetained']>[0]
+  ): DocumentRetainedHistorySnapshot;
+  resolveAndReadDiffPair(
+    input: Parameters<DocumentVersionDiffCapability['resolveAndReadDiffPair']>[0]
+  ): DocumentVersionDiffPairPayload;
+}
+
 /** 画布文档的只读版本历史列表与原子双版文本投影能力（严格复用历史反放并在单事务内完成选择与读取）。 */
 export function createCanvasVersionDiffCapability(
   runtimeFor: (database: CanvasDatabase) => CanvasDocumentRuntime
-): DocumentVersionDiffCapability {
+): CanvasVersionDiffCapability {
   return {
     supportedModes: ['normalized', 'raw'],
     listRetained({ documentId, context }) {

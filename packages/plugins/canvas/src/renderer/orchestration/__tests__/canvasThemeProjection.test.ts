@@ -90,6 +90,7 @@ it('正式主题属性变化同步kernel、光栅与编辑墨色，moon-blue保�
       },
       markDirty() {},
       subscribeRestored: () => () => {},
+      createContent: async () => document.createElement('div'),
     },
   });
   document.documentElement.setAttribute(RENDERER_UI_THEME_ATTRIBUTE, 'dark');

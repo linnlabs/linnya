@@ -6,7 +6,7 @@ import type {
   EmbeddedMarkdownInsertion,
 } from '@plugin/renderer/embeddedMarkdownEditor';
 import { WORKSPACE_TREE_DRAG_TYPES } from '@plugin/renderer/workspaceRuntime';
-import { CanvasCardIdSchema, type CanvasCommitResult } from '@plugin/canvas/shared';
+import { CanvasCardIdSchema, CanvasDocumentCardSchema, type CanvasCommitResult } from '@plugin/canvas/shared';
 import { createCanvasDocumentSession, type CanvasDocumentPort } from '../../canvasDocument';
 import {
   createCanvasCardCreation,
@@ -156,7 +156,7 @@ it('文档候选不含当前画布自身', async () => {
   await f.session.close();
 });
 it('右键菜单在同一点再次插入文档时自动错开，避免完全重合覆盖', async () => {
-  const existing = {
+  const existing = CanvasDocumentCardSchema.parse({
     schemaVersion: 1,
     id: 'c1',
     type: 'document',
@@ -174,7 +174,7 @@ it('右键菜单在同一点再次插入文档时自动错开，避免完全重�
     createdAt: 0,
     updatedAt: 0,
     data: { documentId: 'doc-1' },
-  } as const;
+  });
   const commit = vi.fn(
     async (input: Parameters<CanvasDocumentPort['commit']>[0]): Promise<CanvasCommitResult> => ({
       documentId: 'doc',

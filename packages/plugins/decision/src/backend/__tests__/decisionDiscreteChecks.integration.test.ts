@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DecisionRecordSchema } from '../../shared';
 import { decisionMigrations } from '../features/decision-record/persistence/migrations';
@@ -8,7 +9,7 @@ import { remoteOfferModel, remoteOfferRecommendation } from './fixtures/remoteOf
 
 describe('mixed numeric and discrete constraints through the project CLI',()=>{
  let db:Database.Database;
- beforeEach(()=>{db=new Database(':memory:');db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p');");for(const migration of decisionMigrations)migration.up(db);});
+ beforeEach(()=>{db=new Database(':memory:');db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p');");for(const migration of decisionMigrations)migration.up(adaptPluginMigrationDatabase(db));});
  afterEach(()=>db.close());
  function run(argv:readonly string[]){const command=parseDecisionCli(argv);if(command.kind==='file')throw new Error('Inline fixture');return executeDecisionCommand(command,db,'p');}
  function create(source=remoteOfferModel()){const r=run(['create','--json',JSON.stringify(source)]);if(typeof r!=='object'||r===null||!('record' in r))throw new Error('Expected record');return DecisionRecordSchema.parse(r.record);}

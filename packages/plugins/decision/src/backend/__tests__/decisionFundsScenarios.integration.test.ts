@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { decisionMigrations } from '../features/decision-record/persistence/migrations';
 import { executeDecisionCommand } from '../features/decision-cli/orchestration/executeDecisionCommand';
@@ -17,7 +18,7 @@ function scenarios(cases: unknown[]) {
 }
 beforeEach(() => {
   db = new Database(':memory:'); db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p');");
-  for (const migration of decisionMigrations) migration.up(db);
+  for (const migration of decisionMigrations) migration.up(adaptPluginMigrationDatabase(db));
   const result = run(['create', '--json', JSON.stringify(refundableOrderModel())]);
   if (typeof result !== 'object' || result === null || !('record' in result)) throw new Error('Expected record'); id = result.record.id;
 });

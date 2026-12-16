@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -64,7 +65,7 @@ describe('decision prototype lifecycle through CLI and SQLite', () => {
     db = new Database(path.join(root, 'state.sqlite'));
     db.pragma('foreign_keys = ON');
     db.exec('CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES (\'p1\'), (\'p2\');');
-    for (const migration of decisionMigrations) migration.up(db);
+    for (const migration of decisionMigrations) migration.up(adaptPluginMigrationDatabase(db));
   });
   afterEach(() => {
     if (db.open) db.close();

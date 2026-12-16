@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { expect, it } from 'vitest';
 import { parseMarkdownDocument } from '@linnya/markdown-document-core';
 import { CanvasTextDocumentSchema, CanvasSnapshotSchema, createCanvasPlainTextDocument } from '../../../../shared';
@@ -8,14 +9,22 @@ import { initializeCanvasDocument, readCanvasSnapshot, commitCanvasOperations } 
 import { projectCanvasCardBody } from '../../canvasProjection';
 import { normalizeCanvasInlineImages, prepareCanvasWrite, type CanvasWritePorts } from '../index';
 
+const projectionContext = (documentPaths = new Map<string, string>()) => ({
+  name: '',
+  documentPaths,
+  documentTitles: new Map<string, string>(),
+  tags: new Map<string, { id: string; name: string }>(),
+});
+
 it('measures a 300-card batch once and places against the final transaction state without overlaps', async () => {
   const db = new Database(':memory:'); db.exec('CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY)');
-  for (const migration of canvasPluginMigrations) migration.up(db);
+  for (const migration of canvasPluginMigrations) migration.up(adaptPluginMigrationDatabase(db));
   db.prepare('INSERT INTO workspace_nodes VALUES (?)').run('canvas'); initializeCanvasDocument(db, 'canvas');
   let calls = 0;
   const ports: CanvasWritePorts = {
     parseText: async text => CanvasTextDocumentSchema.parse(parseMarkdownDocument(text)),
     resolveDocument: async () => { throw new Error('not a document task'); }, prepareImage: async () => { throw new Error('not an image task'); },
+    resolveTags: () => [],
     measure: async cards => { calls++; return cards.map(card => ({ ref: card.ref, height: 110 })); },
   };
   const operations = CanvasCliBatchSchema.parse(Array.from({ length: 300 }, (_, index) => ({ op: 'add', text: `## 发现 ${index}\n正文`, ref: `$n${index}` })));
@@ -40,7 +49,8 @@ it('preserves fixed text height while updating Markdown and reports an indexed w
   }] });
   let measured = false;
   const ports: CanvasWritePorts = { parseText: async text => CanvasTextDocumentSchema.parse(parseMarkdownDocument(text)),
-    resolveDocument: async () => '', prepareImage: async () => ({ assetId: '', displayWidth: 1, displayHeight: 1 }), measure: async () => { measured = true; return []; } };
+    resolveDocument: async () => '', prepareImage: async () => ({ assetId: '', displayWidth: 1, displayHeight: 1 }),
+    resolveTags: () => [], measure: async () => { measured = true; return []; } };
   const input = { snapshot, dryRun: false, signal: new AbortController().signal };
   const result = await prepareCanvasWrite({ ...input, operations: CanvasCliBatchSchema.parse([{ op: 'update', id: 'c1', revision: 1, append: '追加' }]) }, ports);
   expect(measured).toBe(false); expect(result.operations[0]).toMatchObject({ op: 'update', patch: { data: { heightMode: 'fixed' } } });
@@ -50,7 +60,7 @@ it('CLI预检与正式图片写入使用同一转正宽高，不按编码宽高�
   const dryRuns: boolean[] = [];
   const ports: CanvasWritePorts = { parseText: async () => createCanvasPlainTextDocument(''), resolveDocument: async () => '',
     prepareImage: async (_file, dryRun) => { dryRuns.push(dryRun); return { assetId: 'portrait', width: 120, height: 80, displayWidth: 80, displayHeight: 120 }; },
-    measure: async () => { throw new Error('图片不走正文测高'); } };
+    resolveTags: () => [], measure: async () => { throw new Error('图片不走正文测高'); } };
   const snapshot = CanvasSnapshotSchema.parse({ schemaVersion: 1, documentId: 'canvas', sequence: 0, elements: [] });
   for (const dryRun of [true, false]) {
     const result = await prepareCanvasWrite({ snapshot, dryRun, signal: new AbortController().signal,
@@ -64,7 +74,7 @@ it('CLI原位改线保留身份和端点，样式后写生效但不覆盖用户�
   const db = new Database(':memory:');
   try {
     db.exec('CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY)');
-    for (const migration of canvasPluginMigrations) migration.up(db);
+    for (const migration of canvasPluginMigrations) migration.up(adaptPluginMigrationDatabase(db));
     db.prepare('INSERT INTO workspace_nodes VALUES (?)').run('canvas'); initializeCanvasDocument(db, 'canvas');
     const user = { viewId: 'user', source: { kind: 'user', conversationId: null, runId: null } } as const;
     const agent = { viewId: 'agent', source: { kind: 'agent', conversationId: 'chat', runId: 'run' } } as const;
@@ -77,7 +87,8 @@ it('CLI原位改线保留身份和端点，样式后写生效但不覆盖用户�
     if (!edge) throw new Error('Missing seeded edge');
     const ports: CanvasWritePorts = {
       parseText: async () => { throw new Error('改线不解析正文'); }, resolveDocument: async () => { throw new Error('改线不解析文档'); },
-      prepareImage: async () => { throw new Error('改线不准入图片'); }, measure: async () => { throw new Error('改线不重新测高'); },
+      prepareImage: async () => { throw new Error('改线不准入图片'); },
+      resolveTags: () => [], measure: async () => { throw new Error('改线不重新测高'); },
     };
     const prepared = await prepareCanvasWrite({ snapshot: before, dryRun: false, signal: new AbortController().signal,
       operations: CanvasCliBatchSchema.parse([{ op: 'update', id: edge.id, revision: edge.revision,
@@ -115,7 +126,7 @@ it('含表格单元格图片的文字卡经投影写出、读回与再次提交�
   const db = new Database(':memory:');
   try {
     db.exec('CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY)');
-    for (const migration of canvasPluginMigrations) migration.up(db);
+    for (const migration of canvasPluginMigrations) migration.up(adaptPluginMigrationDatabase(db));
     db.prepare('INSERT INTO workspace_nodes VALUES (?)').run('canvas');
     initializeCanvasDocument(db, 'canvas');
 
@@ -132,6 +143,7 @@ it('含表格单元格图片的文字卡经投影写出、读回与再次提交�
         }),
       resolveDocument: async () => { throw new Error('unused'); },
       prepareImage: async () => { throw new Error('unused'); },
+      resolveTags: () => [],
       measure: async cards => cards.map(card => ({ ref: card.ref, height: 160 })),
     };
 
@@ -162,7 +174,7 @@ it('含表格单元格图片的文字卡经投影写出、读回与再次提交�
     expect(firstCard?.type).toBe('text');
     if (!firstCard || firstCard.type !== 'text') throw new Error('expected text card');
 
-    const exportedFirst = projectCanvasCardBody(firstCard, { documentPaths: new Map() });
+    const exportedFirst = projectCanvasCardBody(firstCard, projectionContext());
     expect(exportedFirst).toContain('单元格1<br>![图 A \\| B](asset:asset-diagram "说明 \\| 1")');
     expect(exportedFirst).toContain('第一行<br>第二行');
 
@@ -193,7 +205,7 @@ it('含表格单元格图片的文字卡经投影写出、读回与再次提交�
     expect(secondCard?.type).toBe('text');
     if (!secondCard || secondCard.type !== 'text') throw new Error('expected text card');
     expect(secondCard.data.content).toEqual(firstCard.data.content);
-    expect(projectCanvasCardBody(secondCard, { documentPaths: new Map() })).toBe(exportedFirst);
+    expect(projectCanvasCardBody(secondCard, projectionContext())).toBe(exportedFirst);
   } finally {
     db.close();
   }

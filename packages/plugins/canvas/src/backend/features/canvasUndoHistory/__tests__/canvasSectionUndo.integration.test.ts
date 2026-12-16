@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { describe, expect, it } from 'vitest';
 import { canvasPluginMigrations } from '../../../persistence/migrations';
 import { initializeCanvasDocument, readCanvasSnapshot } from '../../canvasCommit';
@@ -8,7 +9,7 @@ import { canvasSectionContentBounds, createCanvasPlainTextDocument, type CanvasC
 function fixture() {
   const database = new Database(':memory:'); database.pragma('foreign_keys = ON');
   database.exec('CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY)');
-  for (const migration of canvasPluginMigrations) migration.up(database);
+  for (const migration of canvasPluginMigrations) migration.up(adaptPluginMigrationDatabase(database));
   database.prepare('INSERT INTO workspace_nodes VALUES (?)').run('doc'); initializeCanvasDocument(database, 'doc');
   const history = createCanvasHistoryRuntime({ database }); let next = 0;
   const user = { source: { kind: 'user' as const, conversationId: null, runId: null }, viewId: 'view' };
@@ -65,10 +66,12 @@ describe('Canvas section undo', () => {
     f.commit([text('A', 0, 0), text('B', 300, 0)]);
     const section = groupIntoSection(f, ['c1', 'c2']);
     const before = byId(f.elements, section);
+    if (!before || before.type === 'edge') throw new Error('Expected section card');
     f.commit([{ op: 'delete', id: section }]);
     expect(cards(f.elements, ['c1', 'c2']).map(card => card.parentId)).toEqual([null, null]);
     f.undo();
     const restored = byId(f.elements, section);
+    if (!restored || restored.type === 'edge') throw new Error('Expected section card');
     expect(restored).toMatchObject({ x: before?.x, y: before?.y });
     expectInside(restored, cards(f.elements, ['c1', 'c2']));
     f.database.close();

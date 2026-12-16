@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { DecisionModel, DecisionRecommendation } from '../../shared';
 import { decisionMigrations } from '../features/decision-record/persistence/migrations';
@@ -11,7 +12,7 @@ let db: Database.Database;
 beforeEach(() => {
   db = new Database(':memory:');
   db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p');");
-  for (const migration of decisionMigrations) migration.up(db);
+  for (const migration of decisionMigrations) migration.up(adaptPluginMigrationDatabase(db));
 });
 afterEach(() => db.close());
 function run(args: string[]) {

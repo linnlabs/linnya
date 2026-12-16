@@ -2,6 +2,7 @@
 import { Application } from 'pixi.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CanvasFrameDrawing } from '../CanvasFrameDrawing';
+import type { CanvasFrameDrawingOptions } from '../definitions/canvasFrameDrawing';
 
 // 原生 GPU 的像素与吞吐由 Electron probe 负责；这里只替换图形端口，验证时序和取消。
 vi.mock('../CanvasIdentityAtlas', () => ({
@@ -33,6 +34,11 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+const frameText: CanvasFrameDrawingOptions['text'] = {
+  restoring: () => '',
+  titlesLimited: () => '',
+  software: () => '',
+};
 
 it('缺失身份牌先在独立任务准备，纯绘制帧只消费结果；销毁取消待办', () => {
   vi.useFakeTimers();
@@ -53,6 +59,7 @@ it('缺失身份牌先在独立任务准备，纯绘制帧只消费结果；销�
     buffer: { allocatedWidth: 100, floorWidth: () => 0 },
     readCaptureFrame: () => ({ width: 100, height: 80, background: 0xf2f3ee }),
     software: false,
+    text: frameText,
     restored() {},
   });
   drawing.schedule();
@@ -105,6 +112,7 @@ it('出图在准备后读取当前尺寸，出图期间丢失并恢复的上下�
     buffer: { allocatedWidth: size, floorWidth: () => 0 },
     readCaptureFrame: () => ({ width: size, height: 60, background: 0x222723 }),
     software: false,
+    text: frameText,
     restored,
   });
   const result = drawing.captureImage('jpeg', 0.8);
@@ -143,6 +151,7 @@ it('改画布尺寸当场出帧：取消已排的动画帧，身份牌待准备�
     buffer: { allocatedWidth: 100, floorWidth: () => 0 },
     readCaptureFrame: () => ({ width: 100, height: 80, background: 0xf2f3ee }),
     software: false,
+    text: frameText,
     restored() {},
   });
   drawing.schedule();
@@ -178,6 +187,7 @@ it('改画布尺寸时身份牌准备失败：仍出一帧清掉空白，原错�
     buffer: { allocatedWidth: 100, floorWidth: () => 0 },
     readCaptureFrame: () => ({ width: 100, height: 80, background: 0xf2f3ee }),
     software: false,
+    text: frameText,
     restored() {},
   });
   expect(() => drawing.drawNow()).not.toThrow();
@@ -192,6 +202,7 @@ it('改显示尺寸交给缓冲管理：连续变化时留余量，精确调用�
     buffer: { allocatedWidth: 100, floorWidth: () => 0 },
     readCaptureFrame: () => ({ width: 100, height: 80, background: 0xf2f3ee }),
     software: false,
+    text: frameText,
     restored() {},
   });
   drawing.resize(120, 80, undefined, true);

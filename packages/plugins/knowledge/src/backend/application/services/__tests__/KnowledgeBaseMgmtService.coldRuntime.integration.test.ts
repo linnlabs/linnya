@@ -1,4 +1,5 @@
 import { initialKnowledgeSchema } from '../../../database/migrations/initialKnowledgeSchema';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,7 +18,7 @@ describe('knowledge metadata with a cold vector runtime', () => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'linnya-kb-cold-'));
     const database = new DatabaseService(path.join(root, 'workspace.sqlite'));
     database.initialize();
-    initialKnowledgeSchema.up(database.getDb());
+    initialKnowledgeSchema.up(adaptPluginMigrationDatabase(database.getDb()));
     const metadataRepository = new BetterSqliteMetadataRepository(database.getDb());
     const resolveAdapter = vi.fn(async () => {
       throw Object.assign(new Error('qdrant unavailable'), { name: 'QdrantRuntimeUnavailableError' });

@@ -1,4 +1,5 @@
 import { initialKnowledgeSchema } from '../../database/migrations/initialKnowledgeSchema';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import fs from 'fs';
 import os from 'os';
@@ -18,7 +19,7 @@ describe('BetterSqliteMetadataRepository parse diagnostics', () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'linnya-kb-metadata-'));
     databaseService = new DatabaseService(path.join(tempDir, 'workspace.sqlite'));
     databaseService.initialize();
-    initialKnowledgeSchema.up(databaseService.getDb());
+    initialKnowledgeSchema.up(adaptPluginMigrationDatabase(databaseService.getDb()));
     repository = new BetterSqliteMetadataRepository(databaseService.getDb());
   });
 
@@ -83,7 +84,7 @@ describe('BetterSqliteMetadataRepository knowledge base model overrides', () => 
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'linnya-kb-model-overrides-'));
     databaseService = new DatabaseService(path.join(tempDir, 'workspace.sqlite'));
     databaseService.initialize();
-    initialKnowledgeSchema.up(databaseService.getDb());
+    initialKnowledgeSchema.up(adaptPluginMigrationDatabase(databaseService.getDb()));
     repository = new BetterSqliteMetadataRepository(databaseService.getDb());
   });
 

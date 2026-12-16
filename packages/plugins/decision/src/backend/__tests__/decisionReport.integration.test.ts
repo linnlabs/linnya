@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,7 +32,7 @@ function recommend(id: string, revision: number, content: DecisionRecommendation
 const rows = () => db.prepare('SELECT * FROM decision_record_versions').all();
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'decision-report-test-')); db = new Database(join(directory, 'state.sqlite'));
-  db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p'),('other');"); for (const migration of decisionMigrations) migration.up(db);
+  db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p'),('other');"); for (const migration of decisionMigrations) migration.up(adaptPluginMigrationDatabase(db));
 });
 afterEach(() => { db.close(); rmSync(directory, { recursive: true, force: true }); });
 

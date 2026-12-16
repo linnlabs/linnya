@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -34,7 +35,7 @@ const rows = () => db.prepare('SELECT * FROM decision_record_versions').all();
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'decision-advice-actions-')); db = new Database(join(directory, 'state.sqlite'));
   db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p'),('other');");
-  for (const migration of decisionMigrations) migration.up(db);
+  for (const migration of decisionMigrations) migration.up(adaptPluginMigrationDatabase(db));
   const created = run(['create', '--json', JSON.stringify(remoteOfferModel())]);
   if (typeof created !== 'object' || created === null || !('record' in created)) throw new Error('Expected record');
   id = created.record.id;

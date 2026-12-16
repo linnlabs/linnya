@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { generateKeyBetween } from 'fractional-indexing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DocumentDiffDomainSummarySchema } from '@app/schemas/document-version-diff';
@@ -110,8 +111,9 @@ function seedCanvasWorkspace(db: Database.Database) {
       ('tag-priority', 'Priority', NULL, 1000),
       ('tag-status', 'Ready', NULL, 1000);
   `);
+  const migrationDb = adaptPluginMigrationDatabase(db);
   for (const migration of canvasPluginMigrations) {
-    migration.up(db);
+    migration.up(migrationDb);
   }
   initializeCanvasDocument(db, 'canvas-1');
 }

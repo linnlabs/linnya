@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { expect, it } from 'vitest';
 import { createCanvasViewLifecycle } from '..';
 import { canvasPluginMigrations } from '../../../persistence/migrations';
@@ -11,7 +12,7 @@ it('重载释放旧视图的撤销、guard与编辑保护，只在最后视图�
   const failures: unknown[] = [], flushed: string[] = [];
   try {
     database.exec('CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY)');
-    for (const migration of canvasPluginMigrations) migration.up(database);
+    for (const migration of canvasPluginMigrations) migration.up(adaptPluginMigrationDatabase(database));
     database.prepare('INSERT INTO workspace_nodes VALUES (?)').run('doc');
     initializeCanvasDocument(database, 'doc');
     const history = createCanvasHistoryRuntime({ database });

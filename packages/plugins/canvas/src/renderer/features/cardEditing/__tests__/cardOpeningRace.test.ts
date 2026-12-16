@@ -1,9 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { JsonValueSchema } from '@app/schemas';
 import { CanvasCardIdSchema, CanvasTextCardSchema, createCanvasPlainTextDocument, type CanvasSnapshot } from '@plugin/canvas/shared';
 import { createCanvasCardEditor } from '..';
 import { createCanvasDocumentSession, type CanvasDocumentPort } from '../../canvasDocument';
 
 const c1 = CanvasCardIdSchema.parse('c1'), c2 = CanvasCardIdSchema.parse('c2');
+const jsonContent = (text: string) => JsonValueSchema.parse(createCanvasPlainTextDocument(text));
 function card(id: string) {
   return CanvasTextCardSchema.parse({ id, type: 'text', schemaVersion: 1, revision: 1, order: id, color: 'white', locked: false, createdBy: { kind: 'user', conversationId: null, runId: null }, updatedBy: { kind: 'user', conversationId: null, runId: null }, createdAt: 1, updatedAt: 1, x: 0, y: 0, width: 280, height: 180, parentId: null, data: { contentVersion: 1, content: createCanvasPlainTextDocument(id === 'c1' ? '第一张' : '第二张') } });
 }
@@ -37,7 +39,7 @@ it('同卡连续open的旧清理不清新owner，已进入编辑后abort opening
   const b = f.editor.open(c1, 'second', second.signal); first.abort(); f.resume(); await Promise.all([a, b]);
   expect(f.editor.state.draft.value?.historyGroupId).toBe('second');
   expect(f.lastFields()).toEqual(['data', 'height']);
-  f.editor.update(createCanvasPlainTextDocument('新草稿')); second.abort();
+  f.editor.update(jsonContent('新草稿')); second.abort();
   expect(f.editor.state.draft.value?.content).toEqual(createCanvasPlainTextDocument('新草稿'));
   expect(await f.editor.save(true)).toBe(true); expect(f.lastFields()).toEqual([]);
   f.editor.dispose(); await f.session.close();
@@ -49,7 +51,7 @@ it('关闭表面后claim返回不会重新打开正文或向已关闭会话发�
 });
 it('释放claim期间的新输入不被清除，继续保护并能保存最新草稿', async () => {
   const f = await fixture(); await f.editor.open(c1); f.delay(); const finishing = f.editor.save(true); await f.waiting();
-  f.editor.update(createCanvasPlainTextDocument('释放期间继续输入')); f.resume(); expect(await finishing).toBe(false);
+  f.editor.update(jsonContent('释放期间继续输入')); f.resume(); expect(await finishing).toBe(false);
   expect(f.editor.state.draft.value?.content).toEqual(createCanvasPlainTextDocument('释放期间继续输入'));
   expect(f.lastFields()).toEqual(['data', 'height']);
   expect(await f.editor.save(true)).toBe(true); expect(f.snapshot().elements[0]).toMatchObject({ data: { content: createCanvasPlainTextDocument('释放期间继续输入') } });

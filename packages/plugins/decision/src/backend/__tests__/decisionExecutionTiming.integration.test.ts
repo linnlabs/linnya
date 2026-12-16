@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { expect, it } from 'vitest';
 import { DecisionRecordSchema, type DecisionModel } from '../../shared';
 import { decisionMigrations } from '../features/decision-record/persistence/migrations';
@@ -10,7 +11,7 @@ it('delivers an execution cutoff from the declared check, keeps equality and inv
   const db = new Database(':memory:');
   try {
     db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p');");
-    for (const migration of decisionMigrations) migration.up(db);
+    for (const migration of decisionMigrations) migration.up(adaptPluginMigrationDatabase(db));
     const run = (argv: string[]) => {
       const command = parseDecisionCli(argv);
       if (command.kind === 'file') throw new Error('Inline test transport');

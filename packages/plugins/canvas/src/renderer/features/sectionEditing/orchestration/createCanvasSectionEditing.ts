@@ -14,7 +14,9 @@ import { createCanvasSectionTitleState } from '../store/createCanvasSectionTitle
 
 /** 新建分区、改分区标题；归属与外框由提交规则保证，这里只发出用户意图。 */
 export function createCanvasSectionEditing(options: {
-  readonly session: CanvasDocumentSession;
+  readonly session: Pick<CanvasDocumentSession, 'commit'> & {
+    readonly state: Pick<CanvasDocumentSession['state'], 'snapshot'>;
+  };
   readonly select: (ids: readonly CanvasCardId[]) => Promise<void>;
   readonly readDark: () => boolean;
 }) {

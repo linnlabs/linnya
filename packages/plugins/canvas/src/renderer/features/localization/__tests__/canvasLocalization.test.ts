@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   registerMessageCatalogs,
   unregisterMessageCatalogOwner,
-  useLocalizationStore,
+  useLocalization,
 } from '@app/localization';
 import { CanvasUserFailureCodeSchema } from '@plugin/canvas/shared';
 import {
@@ -39,7 +39,7 @@ it('后端每个失败编号都有文案', () => {
 });
 it('按当前语言取文案并替换占位符；没有 Pinia 时回到中文', () => {
   expect(canvasText('canvas.selection.label', { count: 3 })).toBe('已选 3 张卡片');
-  useLocalizationStore().setCurrentLocale('en-US');
+  useLocalization().changeLocale('en-US');
   expect(canvasText('canvas.selection.label', { count: 3 })).toBe('Selected cards: 3');
   expect(canvasUserMessage(new Error('canvas_self_connection'))).toBe(
     'A card cannot connect to itself. Connect two different cards.'

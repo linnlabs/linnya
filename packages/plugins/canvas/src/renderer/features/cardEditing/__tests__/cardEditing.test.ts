@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { JsonValueSchema } from '@app/schemas';
 import { createCanvasCardEditor } from '..';
 import { createCanvasDocumentSession } from '../../canvasDocument';
 import {
@@ -10,6 +11,7 @@ import {
 import type { CanvasDocumentPort } from '../../canvasDocument';
 import { CanvasUserError } from '../../localization';
 
+const jsonContent = (text: string) => JsonValueSchema.parse(createCanvasPlainTextDocument(text));
 const initial = CanvasTextCardSchema.parse({
   id: 'c1',
   type: 'text',
@@ -58,7 +60,7 @@ async function fixture(heightMode: 'auto' | 'fixed' = 'auto') {
         documentId: 'doc',
         requestId: input.requestId,
         sequence: snapshot.sequence,
-        results: [{ index: 0, id: 'c1', status: 'applied', reason: null }],
+        results: [{ index: 0, id: initial.id, status: 'applied', reason: null }],
         refs: {},
       };
     }
@@ -85,7 +87,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('文字草稿提交屏障', () => {
   it('保存失败保留正文与dirty，重试后退出并释放字段保护', async () => {
     const f = await fixture();
-    f.editor.update(createCanvasPlainTextDocument('new'));
+    f.editor.update(jsonContent('new'));
     f.commit.mockRejectedValueOnce(new CanvasUserError('storage failed'));
     expect(await f.editor.save(true)).toBe(false);
     expect(f.editor.state.draft.value?.content).toEqual(createCanvasPlainTextDocument('new'));
@@ -99,13 +101,13 @@ describe('文字草稿提交屏障', () => {
 
   it('组合输入不提交；连续自动保存沿用同一文字编辑撤销组', async () => {
     const f = await fixture();
-    f.editor.update(createCanvasPlainTextDocument('one'));
+    f.editor.update(jsonContent('one'));
     f.editor.setComposing(true);
     expect(await f.editor.save(true)).toBe(false);
     expect(f.commit).not.toHaveBeenCalled();
     f.editor.setComposing(false);
     expect(await f.editor.save()).toBe(true);
-    f.editor.update(createCanvasPlainTextDocument('two'));
+    f.editor.update(jsonContent('two'));
     expect(await f.editor.save(true)).toBe(true);
     expect(f.commit.mock.calls[0]?.[0].historyGroupId).toBe(
       f.commit.mock.calls[1]?.[0].historyGroupId
@@ -117,7 +119,7 @@ describe('文字草稿提交屏障', () => {
 
   it('自动高度使用共享上限，固定高度的卡不会被正文测量改高', async () => {
     const auto = await fixture();
-    auto.editor.update(createCanvasPlainTextDocument('长正文'));
+    auto.editor.update(jsonContent('长正文'));
     auto.editor.measure(10000);
     expect(await auto.editor.save()).toBe(true);
     expect(auto.commit.mock.calls[0]?.[0].operations[0]).toMatchObject({
@@ -126,7 +128,7 @@ describe('文字草稿提交屏障', () => {
     auto.editor.dispose();
     await auto.session.close();
     const fixed = await fixture('fixed');
-    fixed.editor.update(createCanvasPlainTextDocument('长正文'));
+    fixed.editor.update(jsonContent('长正文'));
     fixed.editor.measure(10000);
     expect(await fixed.editor.save()).toBe(true);
     const command = fixed.commit.mock.calls[0]?.[0].operations[0];
@@ -146,11 +148,11 @@ describe('文字草稿提交屏障', () => {
       if (!original) throw new Error('missing fixture');
       return original(input);
     });
-    f.editor.update(createCanvasPlainTextDocument('one'));
+    f.editor.update(jsonContent('one'));
     const saving = f.editor.save(true);
     await Promise.resolve();
     await Promise.resolve();
-    f.editor.update(createCanvasPlainTextDocument('two'));
+    f.editor.update(jsonContent('two'));
     resume?.();
     expect(await saving).toBe(false);
     expect(f.editor.state.draft.value?.content).toEqual(createCanvasPlainTextDocument('two'));

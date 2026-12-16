@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { describe, expect, it } from 'vitest';
 import { KNOWLEDGE_BASE_SCHEMAS } from '../../database/schemas/knowledgeBase';
 import { BetterSqliteMetadataRepository } from '../../infrastructure/sqlite/better-sqlite-metadata.repository';
@@ -25,18 +26,8 @@ describe('knowledge index vector-space ownership', () => {
       };
       await metadata.addDocument(document);
       await metadata.setKnowledgeBaseEmbeddingProvenance('default', 'old-model');
-      knowledgeIndexIdentityMigration.up({
-        exec: sql => {
-          database.exec(sql);
-        },
-        prepare: sql => database.prepare<unknown[]>(sql),
-      });
-      knowledgeIndexIdentityMigration.up({
-        exec: sql => {
-          database.exec(sql);
-        },
-        prepare: sql => database.prepare<unknown[]>(sql),
-      });
+      knowledgeIndexIdentityMigration.up(adaptPluginMigrationDatabase(database));
+      knowledgeIndexIdentityMigration.up(adaptPluginMigrationDatabase(database));
       const index = new KnowledgeIndexStateRepository(database);
       expect(index.read('default')).toEqual({ modelId: 'old-model', spaceId: null });
       expect(() =>
@@ -59,12 +50,7 @@ describe('knowledge index vector-space ownership', () => {
   it('首次写入认领一个空间；相同空间不同本地模型可用，其他空间和其他库互不混入', async () => {
     const { database, metadata } = openFixture();
     try {
-      knowledgeIndexIdentityMigration.up({
-        exec: sql => {
-          database.exec(sql);
-        },
-        prepare: sql => database.prepare<unknown[]>(sql),
-      });
+      knowledgeIndexIdentityMigration.up(adaptPluginMigrationDatabase(database));
       const index = new KnowledgeIndexStateRepository(database);
       await metadata.createKnowledgeBase(createKnowledgeBase('other', '其他库'));
       index.claimForAppend('default', { modelId: 'model-one', spaceId: 'same-space' }, true);

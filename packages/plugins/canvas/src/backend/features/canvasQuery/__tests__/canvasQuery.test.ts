@@ -15,7 +15,7 @@ it('checks the same edge geometry used by the renderer and bounds diagnostic sam
 it('queries exact local identities, neighbors and available document titles without exposing missing targets', () => {
   const snapshot = CanvasSnapshotSchema.parse({ schemaVersion: 1, documentId: 'canvas', sequence: 2,
     elements: [card('c1', 0, 0), card('c2', 400, 0), edge('e1', 'c1', 'c2'), { ...card('c3', 800, 0), type: 'document', data: { documentId: 'private-target-id' } }] });
-  const context = { name: '讨论', documentPaths: new Map<string, string>(), documentTitles: new Map<string, string>() };
+  const context = { name: '讨论', documentPaths: new Map<string, string>(), documentTitles: new Map<string, string>(), tags: new Map<string, { id: string; name: string }>() };
   expect(queryCanvas(snapshot, context, { kind: 'find', value: '待定', depth: 1 })).toMatchObject({ total: 1, matches: [{ id: 'c1' }] });
   expect(queryCanvas(snapshot, context, { kind: 'neighbors', value: 'c1', depth: 1 })).toMatchObject({ elements: [{ id: 'c1' }, { id: 'c2' }], edges: [{ id: 'e1' }] });
   expect(JSON.stringify(queryCanvas(snapshot, context, { kind: 'show', value: 'c3', depth: 1 }))).not.toContain('private-target-id');
