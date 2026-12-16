@@ -7,7 +7,7 @@ import {
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { AddIcon, ChevronIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
-import { computed, defineComponent, h, type Component } from 'vue';
+import { computed, defineComponent, h, nextTick, watch, type Component } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -19,7 +19,7 @@ import {
   listOptionCategorySelectOptions,
   listOptionColorSelectOptions,
   type EditableColumnOptionDraft,
-  type GridOptionCategory,
+  type GridDraftOptionCategory,
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
 
@@ -49,11 +49,17 @@ const props = withDefaults(
     drafts: readonly EditableColumnOptionDraft[];
     busy?: boolean;
     removedExistingNames?: readonly string[];
+    /** 任务状态列：类别里多一个“待分诊”，类别带说明，菜单放宽到说明能读成一两行。 */
+    withTriage?: boolean;
+    /** 验收列：两个选项固定，只能改名称和颜色，不能增删和排序。 */
+    fixedSet?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
     busy: false,
     removedExistingNames: () => [],
+    withTriage: false,
+    fixedSet: false,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -65,7 +71,7 @@ const emit = defineEmits<{
     key: string,
     patch: Partial<{
       readonly name: string;
-      readonly category: GridOptionCategory | '';
+      readonly category: GridDraftOptionCategory | '';
       readonly color: GridOptionColor | '';
     }>,
   ];
@@ -76,10 +82,11 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
   return formatGridMessage(props.translate, key, params);
 }
 
-const categorySelectOptions = computed<readonly CustomSelectOption<GridOptionCategory | ''>[]>(() =>
-  listOptionCategorySelectOptions(props.translate).map(item => ({
+const categorySelectOptions = computed<readonly CustomSelectOption<GridDraftOptionCategory | ''>[]>(() =>
+  listOptionCategorySelectOptions(props.translate, props.withTriage).map(item => ({
     value: item.value,
     text: item.text,
+    ...(item.description ? { description: item.description } : {}),
   }))
 );
 
@@ -89,6 +96,48 @@ const colorSelectOptions = computed<readonly CustomSelectOption<GridOptionColor 
     text: item.text,
     iconComponent: getColorSwatchComponent(item.value),
   }))
+);
+
+/**
+ * 点“新建选项”后把焦点放进新行的名称框，否则还要再点一次才能输入。
+ * 新行由父组件加进 drafts，这里记下点击前已有的 key，等新 key 出现后再聚焦它。
+ */
+interface FocusableInput {
+  focus(): void;
+}
+const nameInputs = new Map<string, FocusableInput>();
+let keysBeforeAdd: ReadonlySet<string> | null = null;
+
+function isFocusableInput(instance: unknown): instance is FocusableInput {
+  return (
+    typeof instance === 'object' &&
+    instance !== null &&
+    'focus' in instance &&
+    typeof instance.focus === 'function'
+  );
+}
+
+function bindNameInput(key: string, instance: unknown): void {
+  if (isFocusableInput(instance)) nameInputs.set(key, instance);
+  else nameInputs.delete(key);
+}
+
+function requestAdd(): void {
+  keysBeforeAdd = new Set(props.drafts.map(d => d.key));
+  emit('addOption');
+}
+
+watch(
+  () => props.drafts,
+  async drafts => {
+    const before = keysBeforeAdd;
+    if (!before) return;
+    const added = drafts.find(d => !before.has(d.key));
+    if (!added) return;
+    keysBeforeAdd = null;
+    await nextTick();
+    nameInputs.get(added.key)?.focus();
+  }
 );
 
 const removedWarningText = computed(() => {
@@ -117,6 +166,7 @@ const removedWarningText = computed(() => {
             :placeholder="tGrid('base.grid.column.optionsNamePlaceholder')"
             :disabled="busy"
             data-option-name-input="true"
+            :ref="instance => bindNameInput(item.key, instance)"
             @update:model-value="emit('updateOption', item.key, { name: $event })"
           />
         </div>
@@ -126,6 +176,7 @@ const removedWarningText = computed(() => {
             :options="categorySelectOptions"
             :placeholder="tGrid('base.grid.column.optionsCategoryPlaceholder')"
             :disabled="busy"
+            :min-width="withTriage ? '200px' : undefined"
             use-portal-to-body
             data-option-category-select="true"
             @update:model-value="emit('updateOption', item.key, { category: $event })"
@@ -159,7 +210,7 @@ const removedWarningText = computed(() => {
             </template>
           </CustomSelect>
         </div>
-        <div class="base-grid__option-row-actions">
+        <div v-if="!fixedSet" class="base-grid__option-row-actions">
           <IconButton
             size="xs"
             variant="ghost"
@@ -193,13 +244,13 @@ const removedWarningText = computed(() => {
       </div>
     </div>
 
-    <div class="base-grid__option-toolbar">
+    <div v-if="!fixedSet" class="base-grid__option-toolbar">
       <BaseButton
         variant="secondary"
         size="sm"
         :disabled="busy"
         data-option-add="true"
-        @click="emit('addOption')"
+        @click="requestAdd"
       >
         <template #icon><AddIcon /></template>
         {{ tGrid('base.grid.column.optionsAdd') }}

@@ -63,6 +63,7 @@ const emit = defineEmits<{
   resolveConflictUseMine: [];
   resolveConflictUseLatest: [];
   blurOutside: [event: FocusEvent];
+  openConflictRecord: [];
   openRowDetail: [rowIndex: number, rowId: string];
   fillHandleMouseDown: [event: MouseEvent];
   retryGeneration: [columnId: string, rowId: string];
@@ -154,7 +155,7 @@ const isPopoverEditing = computed(() =>
     :data-image-drop-active="isImageDropTarget ? 'true' : undefined"
     :data-issue="issueMessage ? 'true' : undefined"
     :data-text-single-line="
-      column.type === 'text' && (column.settings?.multiline ?? column.multiline) === false
+      column.type === 'text' && column.settings?.multiline === false
         ? 'true'
         : undefined
     "
@@ -167,13 +168,14 @@ const isPopoverEditing = computed(() =>
       :align="registration.align"
       :error-message="activeEditErrorMessage"
       :conflict="editSession.conflict"
+      :has-unique-conflict="Boolean(editSession.uniqueConflict)"
       :submitting="editSession.submitting"
       :field-label="column.label"
       :translate="translate"
       :multiline="
         shouldUseMultilineEditor({
           registration,
-          columnMultiline: column.settings?.multiline ?? column.multiline,
+          columnMultiline: column.settings?.multiline,
           rowHeight,
           draft: editSession.draft,
         })
@@ -187,6 +189,7 @@ const isPopoverEditing = computed(() =>
       @resolve-conflict-use-mine="emit('resolveConflictUseMine')"
       @resolve-conflict-use-latest="emit('resolveConflictUseLatest')"
       @blur-outside="emit('blurOutside', $event)"
+      @open-conflict-record="emit('openConflictRecord')"
     />
     <span v-else-if="isTitleColumn" class="base-grid__title-content">
       <BaseGridCellDisplay

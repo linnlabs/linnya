@@ -1,0 +1,271 @@
+/*
+ * 行首控制：行号、勾选框与全选、批量操作条、行拖动手柄与放置指示线、表格底部的新建记录行。
+ * 由 baseGrid.css 按原先的先后顺序引入；同等权重的规则靠先后决定谁生效，挪动引入顺序前先核对覆盖关系。
+ */
+
+/*
+ * 行号数字、悬停勾选框与表头全选框共用同一纵向中线：行号格正中。
+ * 拖动手柄叠在格内最左侧（见 .base-grid__row-drag-handle），不参与居中，所以浮出时数字和勾选框都不动。
+ */
+.base-grid__row-number-index {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.base-grid__row:hover .base-grid__row-number-index,
+.base-grid__cell--row-number:focus-within .base-grid__row-number-index,
+.base-grid__cell--row-number-checked .base-grid__row-number-index,
+.base-grid__cell--row-number-menu-open .base-grid__row-number-index {
+  visibility: hidden;
+}
+
+.base-grid__row-select,
+.base-grid__header-select {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__row:hover .base-grid__row-select,
+.base-grid__cell--row-number:focus-within .base-grid__row-select,
+.base-grid__row-select--visible,
+.base-grid__header-cell--row-number:hover .base-grid__header-select,
+.base-grid__header-select:focus-within,
+.base-grid__header-select--visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/*
+ * 行勾选框与表头全选框在表格里缩到 14px（勾号按 16→14 等比缩成 10.5px），给 52px 行号格里叠在左侧的手柄留出间距；
+ * 只在表格作用域覆盖 CustomCheckbox，不改 renderer-ui 的全局尺寸。整个 20px 的 label 都可点，命中区不随视觉缩小。
+ */
+.base-grid .base-grid__select-item {
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+}
+
+.base-grid .base-grid__select-item input[type='checkbox'] {
+  width: 100%;
+  height: 100%;
+}
+
+.base-grid .base-grid__select-box {
+  width: 14px;
+  height: 14px;
+}
+
+.base-grid .base-grid__select-item .base-grid__select-check {
+  width: 10.5px;
+  height: 10.5px;
+}
+
+.base-grid__header-select--indeterminate .base-grid__header-select-indicator {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent-bg);
+}
+
+.base-grid__header-select--indeterminate .base-grid__header-select-indicator::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: block;
+  width: var(--space-2);
+  height: var(--space-0-5);
+  border-radius: var(--radius-xs);
+  background-color: var(--color-accent-text);
+}
+
+.base-grid__header-select--indeterminate .base-grid__header-select-check-icon {
+  display: none;
+}
+
+.base-grid__batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-height-md);
+  padding: var(--space-1) var(--space-3);
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  background-color: var(--color-accent-bg-subtle);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.base-grid__batch-count {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.base-grid__batch-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.base-grid__row-drag-handle {
+  position: absolute;
+  top: 50%;
+  /*
+   * 手柄叠在行号格最左侧，悬停底色块 12×20、离格左沿 3px；52px 宽的格里它与居中的 14px 勾选框之间留 4px。
+   * 改手柄或勾选框尺寸时同步核对这段间距与 columnLayout 的行号格最窄宽度。
+   */
+  left: 3px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-3);
+  height: var(--space-5);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--drag-handle-color);
+  cursor: grab;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition:
+    opacity var(--duration-micro) var(--ease-standard),
+    color var(--duration-micro) var(--ease-standard),
+    background-color var(--duration-micro) var(--ease-standard);
+}
+
+/* 悬停与按下逐档加深图标和底色，与编辑器块拖动手柄同一套反馈；按下比悬停再深一档。 */
+.base-grid__row-drag-handle:hover {
+  color: var(--drag-handle-hover-color);
+  background-color: var(--color-bg-hover);
+}
+
+.base-grid__row-drag-handle:active {
+  color: var(--drag-handle-active-color);
+  background-color: var(--color-bg-hover-strong);
+}
+
+.base-grid__row-drag-handle:active:not(.base-grid__row-drag-handle--reorder-disabled) {
+  cursor: grabbing;
+}
+
+.base-grid__row-drag-handle:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.base-grid__row-drag-icon {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+}
+
+.base-grid__row:hover .base-grid__row-drag-handle,
+.base-grid__cell--row-number:focus-within .base-grid__row-drag-handle,
+.base-grid__cell--row-number-menu-open .base-grid__row-drag-handle,
+.base-grid__row--dragging .base-grid__row-drag-handle {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.base-grid__row-drag-handle--reorder-disabled {
+  cursor: pointer;
+}
+
+.base-grid__row--dragging {
+  opacity: 0.6;
+}
+
+/*
+ * 行拖动的放置指示线：从行首（行号格左沿）铺到行尾，压过行号格与冻结列（行内层级最高的是 z-index 4 的固定格），
+ * 横向滚动时也是整条可见。表格铺满编辑区，线贴到左沿正好标出插入位置，比从行号格右沿起更不容易看漏。
+ */
+.base-grid__row[data-row-drop]::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 5;
+  height: var(--focus-ring-width);
+  background-color: var(--color-accent);
+  pointer-events: none;
+}
+
+.base-grid__row[data-row-drop='before']::after {
+  top: 0;
+}
+
+.base-grid__row[data-row-drop='after']::after {
+  bottom: 0;
+}
+
+/* 表格底部「＋ 新建记录」整行均为点击区，文字标签横向滚动时保持贴左可见，不参与虚拟行号计算。 */
+.base-grid__add-row {
+  position: relative;
+  display: flex;
+  min-width: 100%;
+  align-items: center;
+  justify-content: flex-start;
+  height: var(--control-height-lg);
+  padding: 0;
+  border: 0;
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  box-sizing: border-box;
+  background-color: var(--color-bg-default);
+  background-image: none;
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color var(--duration-micro) var(--ease-standard),
+    background-image var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__add-row:hover {
+  color: var(--color-text-primary);
+  background-image: linear-gradient(
+    var(--color-bg-hover-subtle),
+    var(--color-bg-hover-subtle)
+  );
+}
+
+.base-grid__add-row:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.base-grid__add-row-label {
+  position: sticky;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  height: 100%;
+  padding: 0 var(--space-3);
+  white-space: nowrap;
+}
+
+.base-grid__add-row-icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}

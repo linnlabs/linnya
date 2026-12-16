@@ -43,6 +43,7 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
           kind: 'submit',
           note: '初稿完成，已整理三组对照数据与原始出处。',
           createdAt: now - 140 * 60_000,
+          authorKind: 'agent',
           authorLabel: '写作 Agent',
         },
         {
@@ -50,6 +51,7 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
           kind: 'submit',
           note: '终稿已补齐第二章人物关系核对与引用链接，请审核。',
           createdAt: now - 4 * 60_000,
+          authorKind: 'agent',
           authorLabel: '写作 Agent',
         },
         {
@@ -57,6 +59,7 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
           kind: 'submit',
           note: '第二版补充了关键帧时间轴和预算拆分说明。',
           createdAt: now - 52 * 60_000,
+          authorKind: 'agent',
           authorLabel: '写作 Agent',
         },
         {
@@ -64,14 +67,16 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
           kind: 'return',
           note: '请核对时间线顺序并补充预算依据。',
           createdAt: now - 95 * 60_000,
-          authorLabel: '审核人',
+          authorKind: 'user',
+          authorLabel: null,
         },
         {
           id: 'seed_n4',
           kind: 'return',
           note: '第二章人物关系与设定表存在冲突，请核对后重交。',
           createdAt: now - 22 * 60_000,
-          authorLabel: '审核人',
+          authorKind: 'user',
+          authorLabel: null,
         },
       ];
       notesByRow.set(rowId, seeded);
@@ -84,7 +89,8 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
           kind: 'return',
           note: '请保留原图比例并补充镜头灯光描述。',
           createdAt: now - 35 * 60_000,
-          authorLabel: '审核人',
+          authorKind: 'user',
+          authorLabel: null,
         },
       ];
       notesByRow.set(rowId, seeded);
@@ -97,7 +103,8 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
           kind: 'return',
           note: '摘要过长，请压缩到两句话以内再提交。',
           createdAt: now - 18 * 60_000,
-          authorLabel: '审核人',
+          authorKind: 'user',
+          authorLabel: null,
         },
       ];
       notesByRow.set(rowId, seeded);
@@ -243,7 +250,8 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
           kind: 'return',
           note: trimmed,
           createdAt: now,
-          authorLabel: '审核人',
+          authorKind: 'user',
+          authorLabel: null,
         });
         notesByRow.set(req.rowId, list);
         const nextRec: DevTaskRecord = {

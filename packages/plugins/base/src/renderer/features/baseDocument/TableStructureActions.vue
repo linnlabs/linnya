@@ -1,7 +1,19 @@
 <script setup lang="ts">
-import { BaseGridNewColumnPopover, type BaseGridTableSource } from '../grid';
+import { computed } from 'vue';
+import {
+  BaseGridNewColumnPopover,
+  taskColumnHolders,
+  type BaseGridColumn,
+  type BaseGridTableSource,
+} from '../grid';
 import { useTableStructure } from './useTableStructure';
-const props = defineProps<{ table: BaseGridTableSource; translate: (key: string) => string }>();
+const props = defineProps<{
+  table: BaseGridTableSource;
+  /** 本表全部列（含隐藏列），类型菜单据此标出已有的任务列。 */
+  columns: readonly BaseGridColumn[];
+  translate: (key: string) => string;
+}>();
+const taskHolders = computed(() => taskColumnHolders(props.columns));
 const emit = defineEmits<{ columnCreated: [columnId: string] }>();
 const {
   open,
@@ -9,6 +21,8 @@ const {
   error,
   clearError,
   type,
+  taskType,
+  hasRecords,
   tables,
   anchorEl,
   placement,
@@ -21,7 +35,7 @@ const {
   similarName,
 } = useTableStructure(
   () => props.table,
-  key => props.translate(key),
+  props.translate,
   columnId => emit('columnCreated', columnId)
 );
 defineExpose({ start, addRow, insertIndicator, addColumnActive, open, error, clearError });
@@ -36,9 +50,12 @@ defineExpose({ start, addRow, insertIndicator, addColumnActive, open, error, cle
     :similar-name="similarName"
     :default-target-table-id="table.containerId"
     :relation-tables="tables"
+    :task-holders="taskHolders"
+    :has-records="hasRecords"
     :translate="translate"
     @close="close"
     @update:type="type = $event"
+    @update:task-type="taskType = $event"
     @submit="addColumn"
   />
 </template>

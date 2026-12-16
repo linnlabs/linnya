@@ -272,6 +272,46 @@ describe('字段改名、删除、改类型、改选项', () => {
     expect(codeOf(() => layer.undoChange(first.id))).toBe('undo_conflict');
   });
 
+  it('撤回较早的改型时比对关联目标，旧记录没有目标字段时按原规则处理', () => {
+    const { db, layer } = setup();
+    const tagA = layer.defineTag({ name: '甲表' });
+    const tagB = layer.defineTag({ name: '乙表' });
+    layer.defineProperty({ name: '关联', valueType: 'text' });
+    layer.defineProperty({ name: '同目标', valueType: 'text' });
+    const toA = (name: string) =>
+      layer.prepareTypeChange(name, 'object_refs', undefined, commit => commit(), undefined, tagA.id);
+    const toB = (name: string) =>
+      layer.prepareTypeChange(name, 'object_refs', undefined, commit => commit(), undefined, tagB.id);
+
+    const first = toA('关联');
+    layer.changePropertyType('关联', 'number');
+    toB('关联');
+    expect(layer.listProperties().find(item => item.name === '关联')).toMatchObject({
+      valueType: 'object_refs',
+      targetTagId: tagB.id,
+    });
+    expect(codeOf(() => layer.undoChange(first.id))).toBe('undo_conflict');
+
+    // 旧记录没有记录改后的目标，仍按原来的类型与选项比对处理。
+    db.prepare(
+      "UPDATE semantic_schema_changes SET undo_json=json_remove(undo_json,'$.to.targetTagId') WHERE id=?"
+    ).run(first.id);
+    layer.undoChange(first.id);
+    expect(layer.listProperties().find(item => item.name === '关联')).toMatchObject({
+      valueType: 'text',
+    });
+    expect(layer.listProperties().find(item => item.name === '关联')?.targetTagId).toBeUndefined();
+
+    // 后来改型仍落到同一个关系目标时可以撤回更早那次。
+    const same = toA('同目标');
+    layer.changePropertyType('同目标', 'number');
+    toA('同目标');
+    layer.undoChange(same.id);
+    expect(layer.listProperties().find(item => item.name === '同目标')).toMatchObject({
+      valueType: 'text',
+    });
+  });
+
   it('编辑选项：改名、调顺序、新增、删除；用到被删选项的值清除，撤回恢复', () => {
     const { layer, tag, set, read } = setup();
     const topics = layer.defineProperty({ name: '主题', valueType: 'multi_select', options: ['电池', '光伏', '储能'] });

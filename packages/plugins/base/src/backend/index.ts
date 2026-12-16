@@ -1,3 +1,5 @@
+import { taskColumnsMigration } from './features/baseDocument/taskColumnsMigration';
+import { upsertMigration } from './features/recordWrites/upsert';
 import { creatorMigration } from './features/projectManagement/creator';
 import { csvIpc } from './adapters/csvIpc';
 import { csvProgress } from '../shared/features/csv/messages';
@@ -11,7 +13,7 @@ import { generationBatches } from './features/generation/batches';
 import { taskNoteTimeMigration } from './features/tasks/noteHistory';
 import { handoffMigration } from './features/tasks/handoffs';
 import path from 'node:path';
-import { reviewMigration } from './features/tasks/reviews';
+import { reviewMigration, reviewAuthorMigration } from './features/tasks/reviews';
 import { rowChanged } from '../shared/features/rowWindow/messages';
 import { createRowSubscriptions } from './adapters/rowSubscriptions';
 import { projectTemplates } from './features/projectTemplates/initialize';
@@ -85,6 +87,9 @@ export function createBaseBackendPlugin(
       agentReviewMigration,
       agentReviewRecordsMigration,
       columnGenerationUndoMigration,
+      upsertMigration,
+      taskColumnsMigration,
+      reviewAuthorMigration,
     ],
     documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),

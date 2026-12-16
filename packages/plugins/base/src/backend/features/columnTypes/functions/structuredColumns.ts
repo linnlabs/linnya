@@ -1,5 +1,5 @@
 import { HostFileLocatorSchema, formatHistoryDateTime } from '@app/schemas';
-import { ScheduledTaskScheduleSchema } from '@app/schemas/scheduled-tasks';
+import { ScheduledTaskScheduleSchema, describeSchedule } from '@app/schemas/scheduled-tasks';
 import { z } from 'zod';
 import {
   fileLinkName,
@@ -75,34 +75,12 @@ const recurrence = z
       schedule.weekdays.every((day, index, days) => index === 0 || days[index - 1] < day)
   );
 
+/**
+ * 给 Agent、命令行的周期文字。规则调用定时任务页面和格子共用的 describeSchedule，三处同一说法；
+ * 下次时刻写完整日期时间而不写“明天 09:00”这类相对说法，Agent 拿到的文字过一天也不会变错。
+ */
 function recurrenceText({ schedule, nextAt }: z.infer<typeof recurrence>): string {
-  let label: string;
-  if (!schedule) label = '不重复';
-  else {
-    switch (schedule.kind) {
-      case 'once':
-        label = `${schedule.date} ${schedule.time}`;
-        break;
-      case 'hourly':
-        label = `每 ${schedule.every_hours} 小时的第 ${schedule.minute} 分钟`;
-        break;
-      case 'cron':
-        label = `Cron ${schedule.expression}`;
-        break;
-      case 'daily':
-        label = `每天 ${schedule.time}`;
-        break;
-      case 'weekdays':
-        label = `工作日 ${schedule.time}`;
-        break;
-      case 'weekly':
-        label = `每周${schedule.weekdays.map(day => '一二三四五六日'[day - 1]).join('、')} ${schedule.time}`;
-        break;
-      case 'monthly':
-        label = `每月${schedule.day === 'last' ? '最后一天' : `${schedule.day}日`} ${schedule.time}`;
-        break;
-    }
-  }
+  const label = schedule ? describeSchedule(schedule, { locale: 'zh-CN' }) : '不重复';
   return nextAt === null
     ? label
     : `${label}（下次 ${formatHistoryDateTime(nextAt, { locale: 'zh-CN' })}）`;
@@ -111,7 +89,7 @@ function recurrenceText({ schedule, nextAt }: z.infer<typeof recurrence>): strin
 export const structuredColumns = {
   relation: defineColumnType('relation', {
     schema: relation,
-    expected: '各不重复的关联记录或文档',
+    expected: '各不重复的关联记录或文档，例如 {"kind":"relation","targets":[{"kind":"record","id":"行ID"}]}，关联文档时目标用 {"kind":"document","id":"文档ID"}',
 
     accepts: ({ targets }) =>
       new Set(targets.map(t => JSON.stringify([t.kind, t.id]))).size === targets.length,
@@ -131,7 +109,7 @@ export const structuredColumns = {
   }),
   file: defineColumnType('file', {
     schema: files,
-    expected: '本机文件或文件夹的绝对路径，一行一个，例如「/Users/me/合同/报价单.pdf」；不收相对路径和 ~ 开头的路径',
+    expected: '此电脑上文件或文件夹的绝对路径，每行一个，例如“/Users/me/合同/报价单.pdf”。不支持相对路径或以 ~ 开头的路径',
     input: fileLinksInput,
     empty: value => !value.locators.length,
     // 给 Agent 和 CSV 写完整路径，一行一个；给人看的一行文字只写文件名。
@@ -151,6 +129,8 @@ export const structuredColumns = {
         : actor.kind === 'user' && actor.id === 'local'
           ? '本机用户'
           : `${actor.kind === 'user' ? '用户' : 'Agent'} ${actor.id}`,
+    // 负责人列不能在视图里排序（见列查询能力表）；这条规则只给行读回的 presentation.sortKey，
+    // 让命令行读者能把同一执行者的行排在一起。
     sort: ({ actor }) => (actor.kind === 'external' ? 'external' : `${actor.kind}:${actor.id}`),
   }),
   recurrence: defineColumnType('recurrence', {

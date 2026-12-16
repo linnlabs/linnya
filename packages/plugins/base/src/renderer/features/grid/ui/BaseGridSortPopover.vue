@@ -19,6 +19,7 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import { columnSortLabels } from '../functions/columnMenuRegistry';
 import {
   MAX_VIEW_SORTS,
   buildBaseViewOrder,
@@ -61,10 +62,16 @@ useEscapeLayer({
 
 const sortableColumns = computed(() => props.columns.filter(col => isColumnSortable(col.type)));
 
-const directionOptions = computed<readonly CustomSelectOption[]>(() => [
-  { value: 'asc', text: tGrid('base.grid.sort.asc') },
-  { value: 'desc', text: tGrid('base.grid.sort.desc') },
-]);
+// 方向的说法随这一行选的列换（例如日期是“最早 → 最晚”），与列头菜单取自同一张按类型登记的表。
+function directionOptionsFor(columnId: string): readonly CustomSelectOption[] {
+  const column = props.columns.find(col => col.id === columnId);
+  const labels = column ? columnSortLabels(column.type, props.translate) : null;
+  if (!labels) return [];
+  return [
+    { value: 'asc', text: labels.asc },
+    { value: 'desc', text: labels.desc },
+  ];
+}
 
 const nextAvailableSortColumn = computed(() => {
   const used = new Set(props.sorts.map(s => s.columnId));
@@ -149,7 +156,7 @@ function clearSorts(): void {
         <CustomSelect
           class="base-grid-toolbar__sort-dir"
           :model-value="item.direction"
-          :options="directionOptions"
+          :options="directionOptionsFor(item.columnId)"
           use-portal-to-body
           @update:model-value="updateSortDirection(idx, $event)"
         />

@@ -1,6 +1,8 @@
+import type { BaseLayout } from '../base/src/shared/features/baseDocument/layout';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
+import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { importCsv, previewCsv } from '../base/src/backend/features/csv/importView';
@@ -117,6 +119,60 @@ it('numbers existing rows when an auto-number column is added, numbers new rows 
     await p.close();
   }
 }, 60000);
+
+it('duplicates an auto-number column as a new sequence numbered from 1 in the current row order, keeping prefix and digits', async () => {
+  const p = await displayFixture();
+  try {
+    const { db, tableId, command, addColumn, addRow, readRow } = p;
+    const name = await addColumn({ name: '名称', type: 'text' });
+    const first = await addRow({ [name]: '甲' });
+    const second = await addRow({ [name]: '乙' });
+    const contract = await addColumn({ name: '编号', type: 'autonumber', settings: { prefix: 'HT-', digits: 4 } });
+    const third = await addRow({ [name]: '丙' });
+    // 把“丙”拖到最上面：原列号码不动（甲 1、乙 2、丙 3），表里的行序变成 丙、甲、乙。
+    await command(['write', 'move', tableId, third.id, String((await readRow(third.id)).version), '!']);
+
+    const viewId = 'numbers';
+    editLayout(db, p.projectId, tableId, readLayout(db, tableId).revision, {
+      kind: 'add',
+      view: {
+        id: viewId,
+        name: '编号',
+        type: 'grid',
+        rowHeight: 36,
+        visibleColumns: [{ columnId: name }, { columnId: contract }],
+        filter: { kind: 'all', terms: [] },
+        order: { hasSort: false, sorts: [] },
+        group: null,
+      },
+    });
+    const { columnId: copy } = created.parse(
+      await command(['structure', 'column-duplicate', tableId, contract, p.revision(), viewId])
+    );
+    const numbers = async (columnId: string) =>
+      Promise.all([third, first, second].map(async row => (await readRow(row.id)).cells[columnId]));
+    expect(await numbers(contract)).toEqual([3, 1, 2]);
+    // 副本是一列新的编号，按现在的行序从 1 编，不照抄原号码。
+    expect(await numbers(copy)).toEqual([1, 2, 3]);
+    expect((await readRow(third.id)).presentation?.[copy]?.text).toBe('HT-0001');
+    expect(readLayout(db, tableId).columns.find(c => c.columnId === copy)).toMatchObject({
+      type: 'autonumber',
+      settings: { prefix: 'HT-', digits: 4 },
+    });
+
+    // 之后新增的行在两列各取下一个号；副本同样只由宿主分配，手写拒绝。
+    const fourth = await addRow({ [name]: '丁' });
+    expect((await readRow(fourth.id)).cells).toMatchObject({ [contract]: 4, [copy]: 4 });
+    await command(
+      ['write', 'set', tableId, fourth.id, String((await readRow(fourth.id)).version), copy, '9'],
+      undefined,
+      1
+    );
+    expect((await readRow(fourth.id)).cells[copy]).toBe(4);
+  } finally {
+    await p.close();
+  }
+});
 
 it('stores what people type in the six writable display columns in one canonical form, retypes same-storage columns without touching values and round-trips them through CSV', async () => {
   const p = await displayFixture();
@@ -256,12 +312,12 @@ it('does not guess whether plain numbers in a percent column are 25% or 0.25%: p
     // 没选读法：整次导入被拒，一行都不写。读法指到非百分比列多半是写错了列名，也拒绝。
     const refused = await importCsv(db, projectId, runtime, request('percent-unread'));
     expect(refused).toMatchObject({
-      ok: false, committed: 0, message: expect.stringContaining('「占比」有 1 格不带 %'),
+      ok: false, committed: 0, message: expect.stringContaining('“占比”中有 1 个单元格的值不含 %'),
     });
     expect(await shares()).toEqual([]);
     expect(() =>
       previewCsv(db, projectId, runtime, tableId, text, { percentPlain: { 标题: 'percent' } })
-    ).toThrow('只有导入到百分比列');
+    ).toThrow('导入百分比列时');
 
     // 按百分数：25 是 25%；带 % 的格子不论选哪种都按百分数。
     expect(
@@ -415,3 +471,59 @@ it('shows a system-generated number as the source summary of a backlink', async 
     await p.close();
   }
 });
+
+it('does not sort by a color column and flags a color sort saved earlier as an invalid view condition', async () => {
+  const p = await displayFixture();
+  try {
+    const { db, projectId, tableId, addColumn, addRow } = p;
+    const tint = await addColumn({ name: '色板', type: 'color' });
+    await addRow({ [tint]: '#123456' });
+    const { source } = createBaseRows()(db, projectId);
+    await expect(
+      source.count({ containerId: tableId, sorts: [{ columnId: tint, direction: 'asc' }] })
+    ).rejects.toThrow('不支持标量排序');
+
+    const view: BaseLayout['views'][number] = {
+      id: 'palette',
+      name: '配色',
+      type: 'grid',
+      visibleColumns: [{ columnId: tint }],
+      filter: { kind: 'all', terms: [] },
+      order: { hasSort: false, sorts: [] },
+      rowHeight: 36,
+      group: null,
+    };
+    editLayout(db, projectId, tableId, readLayout(db, tableId).revision, { kind: 'add', view });
+    const colorSort: typeof view.order = { hasSort: true, sorts: [{ columnId: tint, direction: 'asc' }] };
+    expect(() =>
+      editLayout(db, projectId, tableId, readLayout(db, tableId).revision, {
+        kind: 'update',
+        id: view.id,
+        patch: { order: colorSort },
+      })
+    ).toThrow('不支持标量排序');
+
+    // 之前允许颜色排序时保存的视图：不迁移数据，读出来时去掉这条排序并提示失效。
+    const stored = z
+      .object({ content_json: z.string() })
+      .parse(db.prepare('SELECT content_json FROM base_documents WHERE node_id = ?').get(tableId));
+    const content = z
+      .object({ views: z.array(z.object({ id: z.string() }).passthrough()) })
+      .passthrough()
+      .parse(JSON.parse(stored.content_json));
+    const saved = {
+      ...content,
+      views: content.views.map(v => (v.id === view.id ? { ...v, order: colorSort } : v)),
+    };
+    db.prepare('UPDATE base_documents SET content_json = ? WHERE node_id = ?').run(
+      JSON.stringify(saved),
+      tableId
+    );
+    expect(readLayout(db, tableId).views.find(v => v.id === view.id)).toMatchObject({
+      order: { hasSort: false, sorts: [] },
+      invalidReferences: [{ columnId: tint, usage: 'sort' }],
+    });
+  } finally {
+    await p.close();
+  }
+}, 60000);

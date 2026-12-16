@@ -19,6 +19,7 @@ import { resolveCellEditorRegistration } from '../functions/cellEditors';
 import {
   COPY_FETCH_CHUNK_ROWS,
   DEFAULT_GRID_COPY_LIMITS,
+  formatCellCopyText,
   serializeClipboardMatrix,
   validateCopyRange,
   type GridClipboardCell,
@@ -116,7 +117,7 @@ export function useGridCopyController(options: GridCopyControllerOptions) {
         const reg = registrations[idx];
         const value = row?.cells[col.id];
         const presentationText = row?.presentation?.[col.id]?.text;
-        const formatted = reg.formatDisplay(value, {
+        const formatted = formatCellCopyText(reg, value, {
           column: col,
           presentationText,
           translate,

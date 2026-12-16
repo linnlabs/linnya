@@ -21,7 +21,15 @@ export function tableCreator(caller: SemanticRecordCaller, template?: 'novel' | 
     template ? { kind: 'template', id: template } : { kind: caller.kind, agentId: caller.agentId }
   );
 }
-export function creatorLabel(db: PluginSqliteDatabasePort, table: string) {
+/**
+ * 表的创建者：模板和用户、外部调用给文案键，Agent 给项目目录里的当前显示名（与详情里“交付者”同一取名办法），
+ * 不把内部 ID（例如 default）当姓名展示。
+ */
+export function creatorLabel(
+  db: PluginSqliteDatabasePort,
+  table: string,
+  agentName: (agentId: string | null) => string | null
+) {
   const row = z
     .object({ creator_json: z.string().nullable() })
     .parse(db.prepare('SELECT creator_json FROM base_documents WHERE node_id=?').get(table));
@@ -30,5 +38,5 @@ export function creatorLabel(db: PluginSqliteDatabasePort, table: string) {
   const source = creator.parse(JSON.parse(row.creator_json));
   return source.kind === 'template'
     ? `base.template.${source.id}`
-    : (source.agentId ?? `base.creator.${source.kind}`);
+    : (agentName(source.agentId) ?? `base.creator.${source.kind}`);
 }

@@ -4,7 +4,7 @@ import type { SemanticRecord } from '@plugin/backend/semanticRecords';
 import type { BaseRowBacklink } from '../../../shared/definitions/rowWindow';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import type { BaseColumn, BaseLayout } from '../baseDocument/layout';
-import { gridTaskBindings } from '../tasks/gridProjection';
+import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { createCellText } from './cellText';
 import { recordTitle, titleField } from './relationTitles';
 
@@ -12,14 +12,20 @@ interface SourceTable {
   readonly name: string;
   readonly columns: readonly BaseColumn[];
   readonly titleId: string | undefined;
-  /** 任务表的状态列；有它时行尾显示状态，否则显示标题后第一列。 */
+  /** 任务表的状态列，普通表的第一个状态类型列；有它时行尾显示状态，否则显示标题后第一列。 */
   readonly status: BaseColumn | undefined;
+  /**
+   * 哪些关系列要提示“改后未动”。只有依据、产出这类“照着它做”的关系，目标改了才说明来源可能过时；
+   * 任务表里前置、父任务等关系也指向别的行，目标改状态是常事，一律提示只会把真正要看的淹没。
+   * 普通表没有角色可分，关系一般就是“引用了它”（章节引用设定），沿用原来的提示。
+   */
+  readonly staleFieldIds: ReadonlySet<string> | 'all';
 }
 
 /**
  * 行 ID 由外部传入，先核对归属。反查本身交给宿主裁剪当前项目可见的来源。
- * 每条来源行附一句摘要（任务表是状态，其他表是标题后第一列），并在这张卡改过值之后
- * 来源行再没改过值时标出时刻：改了设定，哪些章节、关系还停在旧设定上，一眼能看出。
+ * 每条来源行附一句摘要（任务表和有状态列的表是状态，其他表是标题后第一列），并在这张卡改过值之后
+ * 来源行再没改过值时标出时刻：改了设定，哪些章节、关系还停在旧设定上，一眼能看出（见 staleFieldIds）。
  */
 export function readBaseBacklinks(
   db: PluginSqliteDatabasePort,
@@ -31,7 +37,7 @@ export function readBaseBacklinks(
 ): BaseRowBacklink[] {
   const { records } = access;
   if (rowId !== undefined && records.read(rowId)?.containerId !== table)
-    throw new Error('这条记录不在这张表中。');
+    throw new Error('此记录不在本表中。');
   const links = records.readBacklinks(
     rowId === undefined ? { kind: 'document', id: table } : { kind: 'record', id: rowId }
   );
@@ -46,6 +52,7 @@ export function readBaseBacklinks(
       const node = readWorkspaceDocumentIdentity(db, containerId);
       const usable = node?.projectId === projectId && node.deletedAt === null && node.nodeType === 'base';
       const layout = usable ? layoutFor(containerId) : null;
+      const tasks = layout && taskBindings(layout);
       tables.set(
         containerId,
         node && layout
@@ -53,7 +60,12 @@ export function readBaseBacklinks(
               name: node.name,
               columns: layout.columns,
               titleId: titleField(layout.columns),
-              status: gridTaskBindings(db, projectId, containerId, layout)?.status,
+              status: tasks ? tasks.status : layout.columns.find(c => c.type === 'status'),
+              staleFieldIds: tasks
+                ? new Set(
+                    [tasks.roles.inputs, tasks.roles.outputs].flatMap(col => (col ? [col.columnId] : []))
+                  )
+                : 'all',
             }
           : null
       );
@@ -92,7 +104,10 @@ export function readBaseBacklinks(
         rowTitle: recordTitle(row, source.titleId) ?? '未命名记录',
         ...(side ? { side } : {}),
         staleSince:
-          targetChangedAt !== undefined && changedAt !== undefined && changedAt < targetChangedAt
+          targetChangedAt !== undefined &&
+          changedAt !== undefined &&
+          changedAt < targetChangedAt &&
+          (source.staleFieldIds === 'all' || source.staleFieldIds.has(link.fieldId))
             ? targetChangedAt
             : null,
       },

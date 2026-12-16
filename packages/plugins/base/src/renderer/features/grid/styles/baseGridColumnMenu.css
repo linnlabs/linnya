@@ -23,7 +23,9 @@
   flex: 0 0 auto;
 }
 
-/* 手动定位的标准动作菜单（CustomSelect semantic-role="menu"）：随内容定宽，不截断长项，也不借用组件库内部类名。 */
+/* 手动定位的标准动作菜单（CustomSelect semantic-role="menu"）：随内容定宽，不截断长项，也不借用组件库内部类名。
+   最小宽度不写在这里：CustomSelect 手动模式把 min-width 属性（默认 100%）写成行内样式，CSS 里的 min-width 永远不生效，
+   需要最小宽度的菜单给组件传 min-width（列头菜单传 160px）。 */
 .base-grid__action-menu-layer {
   position: fixed;
   width: max-content;
@@ -31,8 +33,28 @@
 
 .base-grid__action-menu-layer .base-grid__action-menu .base-grid__action-menu-options {
   width: max-content;
+  max-width: min(320px, calc(100vw - var(--space-4)));
+}
+
+/* 列头菜单的子菜单（数字格式、币种等）与主菜单同一套宽度：随内容定宽，160–320px。
+   组件库的 minimal 子菜单上限 180px，“2 位小数 1,234,567.89”加对勾就放不下；子菜单在行内样式里不写宽度，这里能生效。 */
+.base-grid__action-submenu {
+  width: max-content;
   min-width: 160px;
   max-width: min(320px, calc(100vw - var(--space-4)));
+}
+
+/* 菜单项右侧的灰色示例（借用选项的 shortcut 位）：与名称留出间距；不用快捷键的 0.7 透明度，
+   否则在选中行的浅底上低于 3:1。当前项的底色更深，示例用次要文字色再向主文字色靠三成：
+   纯次要色在暗色主题选中行悬停时只有 4.33:1。只按语义 token 混色，不按主题写分支。 */
+.base-grid__menu-example {
+  margin-inline-start: var(--space-4);
+  color: var(--color-text-tertiary);
+  opacity: 1;
+}
+
+.base-grid__menu-example--current {
+  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
 }
 
 /* 详情在右侧打开：侧栏图标左右翻转成“右侧栏”，与应用顶栏右侧栏按钮的画法一致。 */
@@ -268,6 +290,10 @@
   color: var(--color-text-tertiary);
 }
 
+.base-grid__column-type-value-icon.base-grid__task-column-icon {
+  color: var(--color-accent);
+}
+
 .base-grid__column-type-value-label {
   min-width: 0;
   overflow: hidden;
@@ -280,6 +306,36 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+
+/* 验收列的两个固定选项，只展示，创建后在列设置里改名称和颜色。 */
+.base-grid__new-col-fixed-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* 第一次添加任务状态时一起建的列：每项一行，名称后跟一句用途，说明过长时换行而不撑宽弹层。 */
+.base-grid__new-col-companions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.base-grid__new-col-companion-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.base-grid__new-col-companion-name {
+  color: var(--color-text-primary);
+}
+
+.base-grid__new-col-companion-desc {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
 }
 
 .base-grid__new-col-actions {

@@ -6,6 +6,7 @@ import {
   type BaseGridColumn,
   type GridGroupBucket,
   type GridTranslateFn,
+  statusIconKind,
 } from '../../grid';
 import { defaultBoardTranslate, formatBoardMessage } from '../definitions/boardMessages';
 import type { BaseBoardLane, BaseBoardSelectableColumn } from '../definitions/boardTypes';
@@ -71,7 +72,7 @@ export function buildBoardLanes(
       isEmpty: false,
       count: countByKeyId.get(keyId) ?? 0,
       color: option.color ?? null,
-      statusCategory: groupColumn.type === 'status' ? (option.category ?? 'todo') : null,
+      statusCategory: groupColumn.type === 'status' ? statusIconKind(option.category) : null,
     });
   }
 
@@ -87,7 +88,7 @@ export function buildBoardLanes(
       isEmpty: false,
       count,
       color: null,
-      statusCategory: groupColumn.type === 'status' ? 'todo' : null,
+      statusCategory: groupColumn.type === 'status' ? statusIconKind(null) : null,
     });
   }
 

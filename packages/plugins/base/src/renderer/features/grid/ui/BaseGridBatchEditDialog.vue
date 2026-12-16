@@ -11,6 +11,7 @@ import {
   Switch,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
+import { errorToString } from '@linnya/foundation';
 import { computed, shallowRef, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -76,6 +77,8 @@ const multiOptionDraft = shallowRef<readonly string[]>([]);
 const assigneeDraftKey = shallowRef('');
 const assigneeCandidates = shallowRef<readonly BaseGridAssigneeCandidate[]>([]);
 const assigneeLoading = shallowRef(false);
+/** 负责人候选读取失败的原因，显示在选择框里，不说成“没有可选负责人”。 */
+const assigneeLoadError = shallowRef<string | null>(null);
 const localError = shallowRef<string | null>(null);
 
 const activeColumn = computed<BaseGridColumn | null>(
@@ -119,7 +122,7 @@ const chunkCount = computed(() =>
   Math.ceil(Math.max(0, props.selectedCount) / BATCH_SET_COLUMN_CHUNK_SIZE)
 );
 
-const showChunkNotice = computed(() => props.selectedCount > BATCH_SET_COLUMN_CHUNK_SIZE);
+const showChunkNotice = computed(() => props.table.source.taskStatusId !== selectedColumnId.value && props.selectedCount > BATCH_SET_COLUMN_CHUNK_SIZE);
 
 const canClearActiveColumn = computed(() => {
   const col = activeColumn.value;
@@ -144,6 +147,7 @@ watch(
     resetDraftForColumn(col);
     if (col?.type === 'assignee' && props.table.listAssigneeCandidates) {
       assigneeLoading.value = true;
+      assigneeLoadError.value = null;
       void props.table
         .listAssigneeCandidates(props.table.containerId)
         .then(list => {
@@ -152,8 +156,11 @@ watch(
             assigneeDraftKey.value = serializeActorKey(list[0].actor);
           }
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           assigneeCandidates.value = [];
+          assigneeLoadError.value = tGrid('base.grid.assignee.loadFailed', {
+            reason: errorToString(error),
+          });
         })
         .finally(() => {
           assigneeLoading.value = false;
@@ -192,7 +199,7 @@ function handleSubmit(): void {
       resolvedValue = textDraft.value.length > 0 ? textDraft.value : null;
       break;
     case 'number': {
-      const parsed = parseNumberCellInput(numberDraft.value);
+      const parsed = parseNumberCellInput(numberDraft.value, { column: col });
       if (!parsed.ok) {
         localError.value = formatGridMessage(props.translate, 'base.grid.batch.editInvalidNumber');
         return;
@@ -293,7 +300,7 @@ function handleSubmit(): void {
         <template v-if="!clearValue">
           <CustomTextarea
             control-class="base-table-text-control"
-            v-if="activeColumn.type === 'text' && (activeColumn.settings?.multiline ?? activeColumn.multiline) === true"
+            v-if="activeColumn.type === 'text' && activeColumn.settings?.multiline === true"
             :model-value="textDraft"
             :placeholder="tGrid('base.grid.batch.editTextPlaceholder')"
             :disabled="submitting"
@@ -393,7 +400,7 @@ function handleSubmit(): void {
             :placeholder="
               assigneeLoading
                 ? tGrid('base.grid.batch.editLoadingAssignees')
-                : tGrid('base.grid.batch.editAssigneePlaceholder')
+                : (assigneeLoadError ?? tGrid('base.grid.batch.editAssigneePlaceholder'))
             "
             :disabled="submitting || assigneeLoading || assigneeSelectOptions.length === 0"
             use-portal-to-body

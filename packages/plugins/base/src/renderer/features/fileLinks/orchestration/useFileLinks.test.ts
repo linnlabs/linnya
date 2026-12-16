@@ -1,3 +1,4 @@
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 // @vitest-environment jsdom
 import {
   formatHostFileLocator,
@@ -19,7 +20,7 @@ import { FILE_LINK_PENDING_BANNER_MIN, useFileLinks } from './useFileLinks';
 
 /**
  * 文件列在一张表里的完整流程，用假的 Host 与内存表：
- * 只查渲染出来的格子、短时间不重复查、切回应用重查；Agent 写的路径显示“等你确认”，确认后变成真实状态；
+ * 只查渲染出来的格子、短时间不重复查、切回应用重查；Agent 写的路径显示“待确认”，确认后变成真实状态；
  * 重新选择后整批修复：查到的换、查不到的留着并列出、整批可以撤回。
  * 假 Host 只模拟合同上的行为：没授权的路径查询回 needs_authorization，确认后才去看“磁盘”。
  */
@@ -126,7 +127,7 @@ function startFileLinks(input: {
       port: input.port,
       platform: 'mac',
       translate: () => (key: string) => key,
-      table: () => ({ containerId: 't1', source: input.table.source, columns: [{ id: COLUMN, label: '合同文件', type: 'file' }] }),
+      table: () => ({ containerId: 't1', source: input.table.source, rows: readRowsByQuery(input.table.source), columns: [{ id: COLUMN, label: '合同文件', type: 'file' }] }),
       recordRevision: () => revision.value,
       recordUndo: cells => undo.recordStep({ kind: 'cellWrites', cells }),
       undoLast: () => undo.undo(),
@@ -224,8 +225,8 @@ describe('文件列：状态查询', () => {
   });
 });
 
-describe('文件列：等你确认', () => {
-  it('Agent 写进来的路径只显示“等你确认”不去查磁盘；底部提示条确认后变成真实状态，提示条消失', async () => {
+describe('文件列：待确认', () => {
+  it('Agent 写进来的路径只显示“待确认”不去查磁盘；底部提示条确认后变成真实状态，提示条消失', async () => {
     const written = Array.from({ length: FILE_LINK_PENDING_BANNER_MIN }, (_, index) => [`/Users/me/Agent/报告${index}.pdf`]);
     const disk = new Map(written.map(([path], index) => [loc(path), index === 0 ? ({ state: 'missing' } as const) : ready] as const));
     const host = createFakeHost(disk);
@@ -236,7 +237,7 @@ describe('文件列：等你确认', () => {
     await settle(1_000);
 
     const captions = [...dom.querySelectorAll('[data-file-link-confirm]')].map(node => node.textContent);
-    expect(captions).toEqual(Array(FILE_LINK_PENDING_BANNER_MIN).fill('等你确认'));
+    expect(captions).toEqual(Array(FILE_LINK_PENDING_BANNER_MIN).fill('待确认'));
     expect(controller.runtime.pendingBanner.value).toEqual({ columnId: COLUMN, label: '合同文件', count: FILE_LINK_PENDING_BANNER_MIN });
     expect(controller.runtime.pendingCount(COLUMN)).toBe(FILE_LINK_PENDING_BANNER_MIN);
 
@@ -251,7 +252,7 @@ describe('文件列：等你确认', () => {
     expect(controller.runtime.pendingBanner.value).toBeNull();
   });
 
-  it('点格子里的“等你确认”只确认这一格；关掉提示条后列菜单仍能确认', async () => {
+  it('点格子里的“待确认”只确认这一格；关掉提示条后列菜单仍能确认', async () => {
     const written = Array.from({ length: 6 }, (_, index) => [`/Users/me/导入/${index}.pdf`]);
     const host = createFakeHost(new Map(written.map(([path]) => [loc(path), ready] as const)));
     const table = createTable(written);

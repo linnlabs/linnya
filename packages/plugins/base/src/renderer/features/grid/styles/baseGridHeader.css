@@ -1,0 +1,204 @@
+/*
+ * 列头交互：悬停与菜单打开、类型图标与排序标记、菜单按钮、列宽手柄与拖动参考线、列拖放与插入指示。
+ * 由 baseGrid.css 按原先的先后顺序引入；同等权重的规则靠先后决定谁生效，挪动引入顺序前先核对覆盖关系。
+ */
+
+.base-grid__header-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* 列头悬停浅底不铺满整格：离网格线和上下边各 4px，圆角 radius-sm，整格仍为点击区。 */
+.base-grid__header-cell--interactive {
+  isolation: isolate;
+  cursor: pointer;
+}
+
+.base-grid__header-cell--interactive::before {
+  content: '';
+  position: absolute;
+  inset: var(--space-1);
+  z-index: -1;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__header-cell--interactive:hover::before,
+.base-grid__header-cell--interactive:focus-within::before,
+.base-grid__header-cell--menu-open::before {
+  background-color: var(--color-bg-hover);
+}
+
+.base-grid__header-type-icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}
+
+/* 任务列的图标外层承接悬停说明，不随标题收缩。 */
+.base-grid__header-task {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+/* 任务列图标在列头、详情、类型选择器里都用强调色，和普通列区分；放在类型图标的通用颜色之后覆盖。 */
+.base-grid__header-type-icon.base-grid__task-column-icon,
+.base-grid__task-column-icon {
+  color: var(--color-accent);
+}
+
+.base-grid__header-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.base-grid__header-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.base-grid__header-lock {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+}
+
+.base-grid__header-lock svg {
+  width: 12px;
+  height: 12px;
+}
+
+.base-grid__header-sort-icon {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  color: var(--color-text-secondary);
+}
+
+.base-grid__header-cell--dragging {
+  opacity: 0.55;
+  cursor: grabbing;
+}
+
+.base-grid__header-menu-trigger {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__header-menu-trigger:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.base-grid__header-menu-chevron {
+  width: 12px;
+  height: 12px;
+  transition: transform var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__header-cell--interactive:hover .base-grid__header-menu-trigger,
+.base-grid__header-cell--interactive:focus-within .base-grid__header-menu-trigger,
+.base-grid__header-cell--menu-open .base-grid__header-menu-trigger {
+  opacity: 1;
+}
+
+.base-grid__header-cell--menu-open .base-grid__header-menu-chevron {
+  transform: rotate(180deg);
+}
+
+/*
+ * 列宽手柄：8px 宽的可点区以列右边线为中心左右各 4px，::after 是可见的线。手柄不放进表头格（格子
+ * overflow:hidden 会裁掉边线右侧那一半），也不是格子的后代，所以指针在拖动区上时两侧表头都不算悬停，
+ * 不出现悬停浅底和菜单箭头。边线是格子 border-right 的发丝线，可点区按发丝线中心对齐，线再在可点区里居中。
+ */
+.base-grid__col-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--space-1) - var(--border-width-hairline) / 2);
+  width: var(--space-2);
+  cursor: col-resize;
+}
+
+/*
+ * 冻结列手柄的锚点：表头行里紧跟自己格子的零宽粘性项，不占宽度；
+ * 层级高于冻结格（5），与行号表头格（6）不重叠。
+ */
+.base-grid__col-resize-anchor {
+  position: sticky;
+  z-index: 6;
+  flex: 0 0 0;
+  width: 0;
+}
+
+/* 滚动列手柄直接在滚动轨道内定位（translateX 到列右边线），只需高于同轨道的表头格。 */
+.base-grid__col-resize-handle--virtual {
+  z-index: 1;
+}
+
+/* 悬停：表头内一条 2px 主题色实线，上下各内缩 6px，两端圆角；除这条线外不画任何底色。 */
+.base-grid__col-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: var(--space-1-5);
+  bottom: var(--space-1-5);
+  left: calc(50% - var(--focus-ring-width) / 2);
+  width: var(--focus-ring-width);
+  border-radius: var(--radius-full);
+  background-color: var(--color-accent);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.base-grid__col-resize-handle:hover::after {
+  visibility: visible;
+}
+
+/*
+ * 拖动中：同一条线换成贯穿表头与可见表体的 1px 参考线，随预览宽度移动，松手即消失。
+ * 长度由表头行上的 --base-grid-resize-guide-height 给出（表头高 + 可见表体高），正好到视口底；
+ * 不要改成更长的固定值，表头是视口内的粘性元素，越过视口底的部分会撑出纵向滚动范围。
+ */
+.base-grid__col-resize-handle[data-resizing='true']::after {
+  top: 0;
+  bottom: auto;
+  left: calc(50% - 1px / 2);
+  width: 1px;
+  height: var(--base-grid-resize-guide-height);
+  border-radius: 0;
+  visibility: visible;
+}
+
+.base-grid__header-cell[data-drop-side='before'],
+.base-grid__header-cell[data-insert-side='left'],
+.base-grid__cell[data-insert-side='left'] {
+  box-shadow: inset var(--focus-ring-width) 0 0 0 var(--color-accent);
+}
+
+.base-grid__header-cell[data-drop-side='after'],
+.base-grid__header-cell[data-insert-side='right'],
+.base-grid__cell[data-insert-side='right'] {
+  box-shadow: inset calc(-1 * var(--focus-ring-width)) 0 0 0 var(--color-accent);
+}

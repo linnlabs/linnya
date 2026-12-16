@@ -2,7 +2,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { CONVERSATION_CONTROL_PROTOCOL_VERSION } from '@app/schemas';
+import { createClient } from './conversationClient.fixture';
 import type {
   ConversationControlClient,
   ConversationControlConnectionPort,
@@ -23,49 +23,6 @@ function createIo() {
     },
     stdout: () => stdout,
     stderr: () => stderr,
-  };
-}
-
-function createClient(execute: ConversationControlClient['execute']): ConversationControlClient {
-  return {
-    descriptor: {
-      protocol_version: CONVERSATION_CONTROL_PROTOCOL_VERSION,
-      app_instance_id: 'app-1',
-      pid: 42,
-      host: '127.0.0.1',
-      port: 43123,
-      session_token: 'a'.repeat(64),
-      created_at: 1,
-      updated_at: 1,
-    },
-    handshake: {
-      schema_version: 1,
-      protocol_version: CONVERSATION_CONTROL_PROTOCOL_VERSION,
-      app_instance_id: 'app-1',
-      app_version: '0.0.38',
-      instance: { kind: 'source', source_root: '/example/linnya', branch: 'main', audit_level: 'off' },
-      capabilities: [
-        'send',
-        'models',
-        'projects',
-        'list',
-        'messages',
-        'status',
-        'resume',
-        'respond',
-        'stop',
-        'result',
-        'tools',
-      ],
-      limits: {
-        max_request_bytes: 1024 * 1024,
-        max_message_chars: 200_000,
-        max_page_size: 200,
-        min_watch_interval_ms: 1,
-        max_watch_timeout_ms: 10_000,
-      },
-    },
-    execute,
   };
 }
 
@@ -307,7 +264,7 @@ describe('runCli', () => {
                 turn_id: 'turn-1',
                 sort_seq: 2,
                 timestamp: 3,
-                content: status === 'success' ? 'ok' : 'failed',
+                content: status === 'success' ? 'command result' : 'failed with details',
                 merge_key: 'tool:run-1:call-1',
                 presentation: null,
                 run_id: 'run-1',
@@ -319,7 +276,11 @@ describe('runCli', () => {
                   status,
                   phase: 'complete',
                   args: storedToolArgs,
-                  data: { exit_code: status === 'success' ? 0 : 1 },
+                  data: {
+                    exit_code: status === 'success' ? 0 : 1,
+                    argv: storedToolArgs.argv,
+                    stdout: status === 'success' ? 'command result\n' : '',
+                  },
                   started_at: 2,
                   completed_at: 3,
                 },
@@ -391,7 +352,17 @@ describe('runCli', () => {
         })).resolves.toBe(status === 'success' ? 0 : 8);
         const omittedPrinted = status === 'success' ? omittedOutput.stdout() : omittedOutput.stderr();
         expect(omittedPrinted).not.toContain('整份画布操作批次_');
-        expect(JSON.parse(omittedPrinted).tool.payload).not.toHaveProperty('args');
+        const omitted = JSON.parse(omittedPrinted).tool;
+        expect(omitted.payload).not.toHaveProperty('args');
+        expect(omitted.payload.data).not.toHaveProperty('argv');
+        expect(omittedPrinted).not.toContain('workspace:/a.canvas');
+        expect(JSON.parse(printed).tool.payload.data.argv).toEqual(storedToolArgs.argv);
+        if (status === 'success') {
+          expect(omitted.payload.data.stdout).toBe('command result\n');
+          expect(omitted).not.toHaveProperty('content');
+        } else {
+          expect(omitted.content).toBe('failed with details');
+        }
       } finally {
         await rm(directory, { recursive: true, force: true });
       }

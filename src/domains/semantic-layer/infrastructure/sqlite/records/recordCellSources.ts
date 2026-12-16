@@ -4,6 +4,9 @@ import type { SemanticRecordCellSource } from '@linnya/plugin-host-contract/back
 import { currentActionActor } from '../../../../action-ledger';
 import { recordCaller } from '../../../features/records/functions/recordRequestIdentity';
 
+// 来源表关联变更通知触发器。批写数千格时，只在连接上编译一次，不缓存值或调用者身份。
+const sourceWrites = new WeakMap<Database.Database, Database.Statement<[string, string, string]>>();
+
 export function storeCellSource(
   db: Database.Database,
   id: string,
@@ -11,10 +14,15 @@ export function storeCellSource(
   source: SemanticRecordCellSource,
   writtenAt = Date.now()
 ) {
-  db.prepare(
-    `INSERT INTO semantic_record_cell_sources(record_id,field_id,source_json) VALUES(?,?,?)
-    ON CONFLICT(record_id,field_id) DO UPDATE SET source_json=excluded.source_json WHERE source_json<>excluded.source_json`
-  ).run(id, field, JSON.stringify({ ...source, writtenAt }));
+  let write = sourceWrites.get(db);
+  if (!write) {
+    write = db.prepare<[string, string, string]>(
+      `INSERT INTO semantic_record_cell_sources(record_id,field_id,source_json) VALUES(?,?,?)
+      ON CONFLICT(record_id,field_id) DO UPDATE SET source_json=excluded.source_json WHERE source_json<>excluded.source_json`
+    );
+    sourceWrites.set(db, write);
+  }
+  write.run(id, field, JSON.stringify({ ...source, writtenAt }));
 }
 export function attributeChangedCells(
   db: Database.Database,

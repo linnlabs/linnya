@@ -30,6 +30,7 @@ import {
   useFloatingNoticeLift,
   useTableUndoHistory,
   type BaseGridTableSource,
+  type BaseQueryRowReader,
   type BaseGridColumn,
   type GridCellEditorRegistry,
   type BaseGridRowHeight,
@@ -52,7 +53,8 @@ const props = defineProps<{
   emptyText: string;
   editorRegistry?: GridCellEditorRegistry;
   table?: BaseGridTableSource;
-  detailSource?: BaseGridTableSource['source'];
+  /** 按给定查询读：详情读视图（不占网格的窗口缓存）、被筛掉的记录按全表回读、文件列整列扫描。 */
+  tableRows: BaseQueryRowReader;
   view?: BaseView;
   autoCover?: string;
   columns?: readonly BaseGridColumn[];
@@ -195,6 +197,7 @@ const tableWindow = computed(() => props.table && (isGrid.value
   : { ...props.table, sorts: windowSorts.value }));
 const detailController = useRecordDetailOpen({
   resolveTable: () => detailTable.value,
+  tableRows: () => props.tableRows,
   columns: () => props.columns ?? [],
   hiddenColumns: () => tableWindow.value?.hiddenColumns ?? [],
   resolveTargetOccurrenceKey: rowId => {
@@ -216,16 +219,20 @@ const groupedDetailSource = computed<GroupedDetailSource | null>(() => {
   const group = props.view?.type === 'grid' && props.view.group;
   const handle = grid.value;
   if (!group || !handle) return null;
-  const source = props.detailSource ?? table.source;
-  return groupedDetail(source, group, handle.getGroups(), () => handle.getSelectionState().active);
+  return groupedDetail(detailViewSource(table), group, handle.getGroups(), () => handle.getSelectionState().active);
 });
+/**
+ * 详情按当前视图读位置和上下条，但不经过网格的窗口缓存（缓存只留最近几块，详情每切一条就会挤掉网格的块）：
+ * 读法换成按给定查询读，详情自己带上完整的视图查询（buildViewRowQuery）。
+ */
+function detailViewSource(table: BaseGridTableSource): BaseGridTableSource['source'] {
+  const rows = props.tableRows;
+  return { ...table.source, readWindow: rows.readWindow, count: rows.count, locate: rows.locate };
+}
 const detailTable = computed(() => {
   const table = tableWindow.value;
   if (!table || !detailController.active.value) return;
-  return {
-    ...table,
-    source: groupedDetailSource.value ?? props.detailSource ?? table.source,
-  };
+  return { ...table, source: groupedDetailSource.value ?? detailViewSource(table) };
 });
 watch(
   () => props.initialRowId,
@@ -312,7 +319,8 @@ const fileLinks = useFileLinks({
     if (!table) return undefined;
     return {
       containerId: table.containerId,
-      source: props.detailSource ?? table.source,
+      source: table.source,
+      rows: props.tableRows,
       columns: allColumns.value.map(column => ({ id: column.id, label: column.label, type: column.type })),
     };
   },
@@ -394,6 +402,7 @@ defineExpose({ dismissCellSelection });
     ref="structure"
     v-if="table?.source.columnOperations"
     :table="table"
+    :columns="allColumns"
     :translate="translate"
     @column-created="onColumnCreated"
   />
@@ -524,6 +533,7 @@ defineExpose({ dismissCellSelection });
           @open-row-detail="detailController.openFromView"
           @open-cell="review.openCell"
           :table="tableWindow"
+          :table-rows="tableRows"
           :hidden-columns="tableWindow.hiddenColumns"
           :active-detail-row-id="detailRow"
           :editor-registry="editorRegistry"
@@ -545,6 +555,7 @@ defineExpose({ dismissCellSelection });
       <BaseRecordDetailPanel
         v-if="detailRow && detailTable"
         :table="detailTable"
+        :table-rows="tableRows"
         :row-id="detailRow"
         :preloaded="detailController.preloaded.value"
         :columns="columns ?? []"

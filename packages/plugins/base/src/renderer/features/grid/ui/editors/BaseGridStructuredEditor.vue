@@ -16,6 +16,7 @@ import {
   LinkIcon,
   SearchIcon,
 } from '@linnya/renderer-ui/icons';
+import { errorToString } from '@linnya/foundation';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -31,7 +32,7 @@ import type {
 } from '../../definitions/gridTypes';
 import type { GridEditCommitReason, GridEditSession } from '../../functions/cellEditors';
 import {
-  resolveRelationTargetTables,
+  listRelationTargetTables,
   type CreateLinkedRowRequestPayload,
 } from '../../functions/gridLinkedRow';
 import {
@@ -80,9 +81,16 @@ const highlightedIndex = ref(0);
 // ---------- 关系列搜索与合法目标表解析 ----------
 const relationLoading = ref(false);
 const relationCandidates = ref<readonly BaseGridRelationCandidate[]>([]);
+// 已选标签的名字先取格子里宿主给的标题，再由每次搜索到的候选补充；
+// 候选最多 50 条，只靠候选会让不在前 50 条里的已选目标显示成 ID。
 const relationTitleCache = ref<Readonly<Record<string, BaseGridRelationCandidate>>>({});
 const relationTargetTables = ref<readonly BaseGridRelationTargetTable[]>([]);
 const relationTablesLoading = ref(false);
+/** 读可新建记录的表失败时的原因；照实显示，不当成“没有表”悄悄隐藏新建入口。 */
+const relationTablesError = ref<string | null>(null);
+/** 候选读取失败时的原因：照实显示，不说成“没有匹配的目标记录”。负责人候选同理。 */
+const relationCandidatesError = ref<string | null>(null);
+const assigneeError = ref<string | null>(null);
 let relationSearchGen = 0;
 let relationTablesGen = 0;
 
@@ -92,9 +100,8 @@ const selectedRelationTargets = computed(
 
 const isRelationBusy = computed(() => props.session.submitting || props.creatingLinkedRow);
 
-const canSearchRelation = computed(() =>
-  Boolean(props.table.searchRelationTargets || props.session.column?.targetTableId)
-);
+// 候选只来自宿主的关系搜索：表格的行数据源按当前视图读，拿它读目标表会被换回本表的筛选和容器。
+const canSearchRelation = computed(() => Boolean(props.table.searchRelationTargets));
 
 const canCreateLinkedRowOp = computed(() =>
   Boolean(!props.session.column?.readonly && props.table.source.operations?.createLinkedRow)
@@ -104,21 +111,23 @@ async function loadRelationTargetTables(): Promise<void> {
   if (props.session.columnType !== 'relation' || !canCreateLinkedRowOp.value) {
     relationTargetTables.value = [];
     relationTablesLoading.value = false;
+    relationTablesError.value = null;
     return;
   }
   const myGen = ++relationTablesGen;
   relationTablesLoading.value = true;
+  relationTablesError.value = null;
   try {
-    const tables = await resolveRelationTargetTables(
-      props.table,
-      props.session.columnId,
-      props.session.column
-    );
+    // 目标表已删除时后端返回空列表，编辑器就不给“新建一行”；只有真出错才进 catch。
+    const tables = await listRelationTargetTables(props.table, props.session.columnId);
     if (myGen !== relationTablesGen) return;
     relationTargetTables.value = tables;
-  } catch {
+  } catch (error) {
     if (myGen !== relationTablesGen) return;
     relationTargetTables.value = [];
+    relationTablesError.value = tGrid('base.grid.relation.targetTablesFailed', {
+      reason: errorToString(error),
+    });
   } finally {
     if (myGen === relationTablesGen) relationTablesLoading.value = false;
   }
@@ -138,6 +147,7 @@ watch(
     } else {
       relationTargetTables.value = [];
       relationTablesLoading.value = false;
+      relationTablesError.value = null;
     }
   },
   { immediate: true }
@@ -173,36 +183,18 @@ function triggerCreateLinkedRow(targetTable: BaseGridRelationTargetTable): void 
 }
 
 async function loadRelationCandidates(query: string): Promise<void> {
-  if (props.session.columnType !== 'relation') return;
+  const search = props.table.searchRelationTargets;
+  if (props.session.columnType !== 'relation' || !search) return;
   const myGen = ++relationSearchGen;
   relationLoading.value = true;
+  relationCandidatesError.value = null;
   try {
-    let results: readonly BaseGridRelationCandidate[] = [];
-    if (props.table.searchRelationTargets) {
-      results = await props.table.searchRelationTargets({
-        containerId: props.table.containerId,
-        columnId: props.session.columnId,
-        targetTableId: props.session.column?.targetTableId,
-        query,
-      });
-    } else if (props.session.column?.targetTableId) {
-      // 未提供专用搜索回调时，回退从同一数据源读取目标表前 50 行标题做筛选。
-      const page = await props.table.source.readWindow({
-        containerId: props.session.column.targetTableId,
-        sorts: [],
-        columnIds: [props.table.columnIds[0] ?? 'c0'],
-        window: { kind: 'range', start: 0, limit: 50 },
-      });
-      const folded = query.trim().toLowerCase();
-      results = page.rows
-        .map(row => {
-          const firstVal = Object.values(row.cells)[0];
-          const title =
-            typeof firstVal === 'string' && firstVal.trim().length > 0 ? firstVal : row.rowId;
-          return { kind: 'record' as const, id: row.rowId, title };
-        })
-        .filter(item => !folded || item.title.toLowerCase().includes(folded));
-    }
+    const results = await search({
+      containerId: props.table.containerId,
+      columnId: props.session.columnId,
+      targetTableId: props.session.column?.targetTableId,
+      query,
+    });
     if (myGen !== relationSearchGen) return;
     relationCandidates.value = results;
     const nextCache: Record<string, BaseGridRelationCandidate> = { ...relationTitleCache.value };
@@ -211,10 +203,28 @@ async function loadRelationCandidates(query: string): Promise<void> {
     }
     relationTitleCache.value = nextCache;
     highlightedIndex.value = 0;
+  } catch (error) {
+    if (myGen !== relationSearchGen) return;
+    relationCandidates.value = [];
+    relationCandidatesError.value = tGrid('base.grid.relation.candidatesFailed', {
+      reason: errorToString(error),
+    });
   } finally {
     if (myGen === relationSearchGen) relationLoading.value = false;
   }
 }
+
+// 同一个编辑器可能接着编辑另一格，按会话带来的标题补进缓存，不只在挂载时取一次。
+watch(
+  () => props.session.initialRelationItems,
+  items => {
+    if (!items?.length) return;
+    const next: Record<string, BaseGridRelationCandidate> = { ...relationTitleCache.value };
+    for (const item of items) next[`${item.kind}:${item.id}`] = item;
+    relationTitleCache.value = next;
+  },
+  { immediate: true }
+);
 
 watch(
   () => [props.session.columnType, props.session.filterQuery] as const,
@@ -300,7 +310,15 @@ const assigneeFilter = ref('');
 async function loadAssigneeCandidates(): Promise<void> {
   if (props.session.columnType !== 'assignee') return;
   if (props.table.listAssigneeCandidates) {
-    assigneeCandidates.value = await props.table.listAssigneeCandidates(props.table.containerId);
+    assigneeError.value = null;
+    try {
+      assigneeCandidates.value = await props.table.listAssigneeCandidates(props.table.containerId);
+    } catch (error) {
+      assigneeCandidates.value = [];
+      assigneeError.value = tGrid('base.grid.assignee.loadFailed', {
+        reason: errorToString(error),
+      });
+    }
   } else {
     assigneeCandidates.value = [
       { actor: { kind: 'external' }, label: tGrid('base.grid.assignee.external') },
@@ -411,7 +429,12 @@ onMounted(() => {
     data-editor-type="relation"
     @keydown="onRelationKeydown"
   >
-    <div v-if="selectedRelationTargets.length > 0" class="base-grid__relation-selected">
+    <!-- 点候选、移除已选都不抢走搜索框的焦点：键盘处理绑在弹层上，焦点掉到页面后方向键和 ⌘↩ 就失效了。 -->
+    <div
+      v-if="selectedRelationTargets.length > 0"
+      class="base-grid__relation-selected"
+      @mousedown.prevent
+    >
       <TagChip
         v-for="target in selectedRelationTargets"
         :key="`${target.kind}:${target.id}`"
@@ -443,6 +466,9 @@ onMounted(() => {
     <div v-else-if="relationLoading" class="base-grid__popover-empty">
       {{ tGrid('base.grid.relation.loading') }}
     </div>
+    <p v-else-if="relationCandidatesError" class="base-grid__popover-error" role="alert">
+      {{ relationCandidatesError }}
+    </p>
     <div
       v-else-if="relationCandidates.length === 0 && creatableRelationTitle"
       class="base-grid__choice-scroll"
@@ -462,6 +488,7 @@ onMounted(() => {
             data-relation-create-row="true"
             :data-relation-create-table-id="targetTable.id"
             @mouseenter="highlightedIndex = index"
+            @mousedown.prevent
             @click="triggerCreateLinkedRow(targetTable)"
           >
             <span class="base-grid__picker-option-icon" aria-hidden="true">
@@ -498,6 +525,7 @@ onMounted(() => {
           :data-relation-candidate-id="candidate.id"
           :data-in-trash="candidate.inTrash ? 'true' : undefined"
           @mouseenter="highlightedIndex = index"
+          @mousedown.prevent
           @click="toggleRelationTarget(candidate)"
         >
           <span class="base-grid__picker-option-icon" aria-hidden="true">
@@ -515,6 +543,10 @@ onMounted(() => {
         </button>
       </div>
     </div>
+
+    <p v-if="relationTablesError" class="base-grid__popover-error" role="alert">
+      {{ relationTablesError }}
+    </p>
 
     <div class="base-grid__popover-footer">
       <BaseButton
@@ -560,7 +592,10 @@ onMounted(() => {
       <template #icon><SearchIcon /></template>
     </CustomTextInput>
 
-    <div v-if="filteredAssignees.length === 0" class="base-grid__popover-empty">
+    <p v-if="assigneeError" class="base-grid__popover-error" role="alert">
+      {{ assigneeError }}
+    </p>
+    <div v-else-if="filteredAssignees.length === 0" class="base-grid__popover-empty">
       {{ tGrid('base.grid.assignee.empty') }}
     </div>
     <div v-else class="base-grid__choice-scroll" data-linnya-scrollbar="small">

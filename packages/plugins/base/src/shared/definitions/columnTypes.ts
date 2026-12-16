@@ -29,6 +29,24 @@ export const BASE_COLUMN_TYPE_IDS = [
 ] as const;
 export type BaseColumnTypeId = (typeof BASE_COLUMN_TYPE_IDS)[number];
 
+/**
+ * 可以开启“不允许重复”的显示类型：只有适合作身份或编号的值。金额和比例通常重复，显示精度也会隐藏差异；
+ * 自动编号由宿主单独分配。后端校验和编辑列对话框共用这一份。
+ */
+export const BASE_UNIQUE_COLUMN_TYPES = [
+  'text',
+  'number',
+  'phone',
+  'url',
+  'email',
+  'date',
+  'datetime',
+] as const satisfies readonly BaseColumnTypeId[];
+
+export function supportsUniqueValues(type: BaseColumnTypeId): boolean {
+  return (BASE_UNIQUE_COLUMN_TYPES as readonly BaseColumnTypeId[]).includes(type);
+}
+
 /** 状态列也可选用 select 存储；新增显示方式不需要分配新的存储标识。 */
 export type BaseStorageKind =
   | SemanticValueTypeValue
@@ -78,17 +96,34 @@ export function isFindableColumn(type: BaseColumnTypeId): boolean {
 
 /**
  * 每种列类型在列格式设置里可以带的键。格式只改显示，不改存储值；
- * 没有列出的类型不接受格式设置。
+ * 空数组的类型不接受格式设置。逐个类型列出：新增类型时必须在这里表态，
+ * 前端撤回快照、菜单和后端校验都按这张表取键，给某类型加格式只改这一处。
  */
 export const BASE_COLUMN_FORMAT_KEYS: Readonly<
-  Partial<Record<BaseColumnTypeId, readonly (keyof BaseColumnFormat)[]>>
+  Record<BaseColumnTypeId, readonly (keyof BaseColumnFormat)[]>
 > = {
   text: ['multiline'],
-  number: ['decimalPlaces', 'useGrouping', 'prefix', 'suffix'],
-  currency: ['currency', 'decimalPlaces'],
-  percent: ['decimalPlaces'],
-  rating: ['ratingMax'],
+  number: ['decimalPlaces', 'useGrouping', 'abbreviate', 'prefix', 'suffix'],
+  currency: ['currency', 'decimalPlaces', 'useGrouping'],
+  percent: ['decimalPlaces', 'percentDisplay'],
+  rating: ['ratingMax', 'ratingIcon'],
   autonumber: ['prefix', 'digits'],
+  date: ['dateFormat'],
+  datetime: ['dateFormat', 'timeFormat'],
+  checkbox: [],
+  // 单选、多选、状态的“图形加文字 / 标签”是 choiceDisplay，不在格式设置里。
+  select: [],
+  multi_select: [],
+  url: ['urlDisplay'],
+  status: [],
+  relation: [],
+  image: [],
+  file: [],
+  assignee: [],
+  recurrence: ['recurrenceDisplay'],
+  phone: [],
+  email: [],
+  color: ['colorDisplay'],
 };
 
 export type BaseValidationResult =

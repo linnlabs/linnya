@@ -1,0 +1,228 @@
+/*
+ * 格内编辑：编辑框外壳、多行与向上展开、记录详情里的原位编辑、修订冲突面板与校验错误提示。
+ * 由 baseGrid.css 按原先的先后顺序引入；同等权重的规则靠先后决定谁生效，挪动引入顺序前先核对覆盖关系。
+ */
+
+.base-grid__cell--editing {
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+  overflow: visible;
+  z-index: 4;
+  background-color: var(--color-bg-default);
+}
+
+.base-grid__editor-shell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  background-color: var(--color-bg-default);
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--color-accent);
+}
+
+.base-grid__editor-shell--invalid {
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--color-error);
+}
+
+.base-grid__editor-shell--conflict {
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--color-warning);
+}
+
+.base-grid__conflict-layer {
+  pointer-events: auto;
+}
+
+.base-grid__conflict-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 240px;
+  max-width: 340px;
+  padding: var(--space-2-5);
+  border: var(--border-width-hairline) solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-elevated);
+  box-shadow: var(--shadow-floating-panel);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  white-space: normal;
+  user-select: text;
+}
+
+.base-grid__conflict-title {
+  color: var(--color-warning-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-grid__conflict-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.base-grid__conflict-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-grid__conflict-value {
+  padding: var(--space-1) var(--space-1-5);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-subtle);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.base-grid__conflict-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+  margin-top: var(--space-1);
+}
+
+.base-grid__editor-shell--multiline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: auto;
+  min-height: 100%;
+  z-index: 6;
+  align-items: stretch;
+  box-shadow:
+    inset 0 0 0 1.5px var(--color-accent),
+    var(--shadow-floating-panel);
+}
+
+.base-grid__editor-shell--multiline-upward {
+  top: auto;
+  bottom: 0;
+}
+
+.base-grid__editor-shell--multiline.base-grid__editor-shell--invalid {
+  box-shadow:
+    inset 0 0 0 1.5px var(--color-error),
+    var(--shadow-floating-panel);
+}
+
+.base-grid__editor-textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  padding: var(--space-1-5) var(--space-2-5);
+  margin: 0;
+  border: none;
+  box-sizing: border-box;
+  resize: none;
+  background-color: transparent;
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  outline: none;
+  user-select: text;
+}
+
+.base-grid__editor-input {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0 var(--space-2-5);
+  margin: 0;
+  border: none;
+  box-sizing: border-box;
+  background-color: transparent;
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  outline: none;
+  user-select: text;
+}
+
+/*
+ * 原位编辑（记录详情的字段与标题）：编辑框与阅读态同字号、同行高、同内边距，多行时原位增高推开下方内容，
+ * 不像格子里那样浮起盖住下一项。阅读态的内边距写在 recordDetail 的样式里，两边改动需要同步。
+ */
+.base-grid__editor-shell--in-flow,
+.base-grid__editor-shell--in-flow.base-grid__editor-shell--multiline {
+  position: relative;
+  top: auto;
+  left: auto;
+  z-index: auto;
+  height: auto;
+  min-height: 0;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+}
+
+.base-grid__editor-shell--in-flow.base-grid__editor-shell--invalid {
+  box-shadow: inset 0 0 0 1.5px var(--color-error);
+}
+
+.base-grid__editor-shell--in-flow.base-grid__editor-shell--conflict {
+  box-shadow: inset 0 0 0 1.5px var(--color-warning);
+}
+
+.base-grid__editor-shell--in-flow .base-grid__editor-input,
+.base-grid__editor-shell--in-flow .base-grid__editor-textarea {
+  min-height: 0;
+  padding: var(--space-1) var(--space-1-5);
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+.base-grid__editor-shell--in-flow .base-grid__editor-input {
+  height: auto;
+}
+
+.base-grid__editor-input--numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.base-grid__editor-error {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 6;
+  max-width: 100%;
+  padding: var(--space-0-5) var(--space-1-5);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-error-bg-subtle);
+  color: var(--color-error-text);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/*
+ * 带“打开该记录”的唯一冲突提示：说明里有占用记录的标题，按格宽截成一行会看不全，按钮也点不到。
+ * 这一种在格宽内折行并接收点击。不加宽：靠近网格右缘的格加宽后会被网格区域裁掉。
+ */
+.base-grid__editor-error--actionable {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  box-sizing: border-box;
+  width: 100%;
+  white-space: normal;
+  pointer-events: auto;
+}
+
+/*
+ * 冲突提示里“打开该记录”另起一行，文字与上面的说明左对齐：
+ * 按钮自带左右内边距，用等量负外边距抵掉，悬停底色仍留出内边距。
+ */
+.base-grid__conflict-open {
+  margin-inline-start: calc(-1 * var(--space-3));
+}

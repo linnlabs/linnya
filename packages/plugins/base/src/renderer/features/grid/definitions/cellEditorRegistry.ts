@@ -56,6 +56,11 @@ export interface GridCellEditorRegistration {
   readonly displayKind?: GridCellDisplayKind;
   readonly allowDirectType?: boolean;
   formatDisplay(value: JsonValue | undefined, context?: GridCellDisplayContext): string;
+  /**
+   * 复制出去的文字，省略时与 formatDisplay 相同。显示会丢掉原值的格式在这里换成能粘回原值的写法：
+   * 相对日期（“今天”过了今天就不是原值）复制成长格式，大数缩写复制成完整数字。
+   */
+  formatCopy?(value: JsonValue | undefined, context?: GridCellDisplayContext): string;
   toDraft(value: JsonValue | undefined, context?: GridCellDisplayContext): string;
   parseDraft(draft: string, context?: GridCellParseContext): GridCellParseResult;
   parsePaste?(text: string, context?: GridCellParseContext): GridCellParseResult;

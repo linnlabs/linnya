@@ -88,12 +88,23 @@ export type TableUndoStep =
     }
   | {
       readonly kind: 'columnCreate';
-      readonly columnId: string;
-      readonly columnLabel: string;
+      /**
+       * 一次提交建出的全部列，按界面上的顺序。用户点一次“创建”只算一步：
+       * 撤销从最后一列起逐列移除，重做从第一列起逐列恢复。
+       */
+      readonly columns: readonly TableUndoCreatedColumn[];
       readonly tagId?: string;
-      /** 撤销新建列（执行 remove）后后端返回的 changeId，用于重做恢复。 */
-      redoChangeId?: string | null;
     };
+
+export interface TableUndoCreatedColumn {
+  readonly columnId: string;
+  readonly columnLabel: string;
+  /**
+   * 这一列被撤销移除后后端返回的 changeId，重做时用它恢复。
+   * 有值就表示这一列当前已被移除：撤销或重做中途失败时，再按一次只处理还没处理的列。
+   */
+  redoChangeId?: string | null;
+}
 
 // 通常一行只出现在一步。直接复用步骤里的条目，只有同一行被多步引用时才创建集合。
 type RowHistory = TableUndoRowVersion | { version: number; entries: Set<TableUndoRowVersion> };

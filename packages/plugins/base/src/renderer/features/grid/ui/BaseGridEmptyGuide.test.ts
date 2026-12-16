@@ -377,7 +377,7 @@ describe('BaseGrid 空表引导', () => {
     const addBtn = host.querySelector<HTMLButtonElement>('[data-empty-add-column="true"]')!;
     expect(addBtn).not.toBeNull();
     expect(addBtn.textContent?.trim()).toBe('新建列');
-    expect(host.querySelector('[data-no-columns-empty="true"]')?.textContent).toContain('此表尚无列。');
+    expect(host.querySelector('[data-no-columns-empty="true"]')?.textContent).toContain('本表尚无列。');
 
     // 鼠标点击传入按钮自身作为定位锚点
     addBtn.click();
@@ -397,6 +397,6 @@ describe('BaseGrid 空表引导', () => {
     showAddColumnRef.value = false;
     await nextTick();
     expect(host.querySelector('[data-empty-add-column="true"]')).toBeNull();
-    expect(host.querySelector('[data-no-columns-empty="true"]')?.textContent).toContain('此表尚无列。');
+    expect(host.querySelector('[data-no-columns-empty="true"]')?.textContent).toContain('本表尚无列。');
   });
 });

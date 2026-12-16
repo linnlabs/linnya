@@ -8,6 +8,7 @@ import { computed, onScopeDispose, shallowRef, watch, type ComputedRef } from 'v
 import {
   RowWindowCache,
   cloneUndoJsonValue,
+  formatGridWriteFailure,
   type BaseGridColumn,
   type BaseGridTableSource,
   type GridGroupBucket,
@@ -281,7 +282,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
         notice.value = receipt.code === 'version_conflict'
           ? formatBoardMessage(options.translate.value, 'base.board.moveConflict')
           : formatBoardMessage(options.translate.value, 'base.board.moveFailed', {
-              reason: receipt.message,
+              reason: formatGridWriteFailure(options.translate.value, receipt),
             });
         await reloadBoard();
         return false;
@@ -369,7 +370,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       });
       if (!receipt.ok) {
         notice.value = formatBoardMessage(options.translate.value, 'base.board.reorderFailed', {
-          reason: receipt.message,
+          reason: formatGridWriteFailure(options.translate.value, receipt),
         });
         await reloadBoard();
         return false;
@@ -447,7 +448,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       });
       if (!receipt.ok) {
         notice.value = formatBoardMessage(options.translate.value, 'base.board.addCardFailed', {
-          reason: receipt.message,
+          reason: formatGridWriteFailure(options.translate.value, receipt),
         });
         return null;
       }

@@ -1,12 +1,10 @@
 import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
-import type {
-  BaseColumnRole,
-  BaseColumnOption,
-} from '../../../shared/definitions/columnOperations';
+import { TASK_COLUMN_TYPES, type BaseColumnRole } from '../../../shared/definitions/taskColumns';
+import type { BaseColumnOption } from '../../../shared/definitions/columnOperations';
 interface Field {
   name: string;
   type: BaseColumnTypeId;
-  role?: BaseColumnRole;
+  taskRole?: BaseColumnRole;
   options?: readonly BaseColumnOption[];
   /** 关系列的目标表（同一模板里的表名）。 */
   target?: string;
@@ -29,15 +27,9 @@ interface Table {
 }
 const field = (name: string, type: BaseColumnTypeId = 'text'): Field => ({ name, type });
 const relation = (name: string, target: string): Field => ({ name, type: 'relation', target });
-const link = (name: string, role: BaseColumnRole): Field => ({
-  name,
-  type: 'relation',
-  role,
-  anyTarget: true,
-});
 const grid = (name: string): View => ({ name, type: 'grid' });
 /**
- * 任务表随模板一起建好依据、产出、前置三列并绑定角色，Agent 登记任务时直接填。
+ * 任务表随模板一起建好依据、产出和前置任务列，Agent 登记任务时直接填。
  * 常用任务列由模板一并建立；依据统一用关系列承接文档和记录。
  * 依据和产出不限目标：依据常是章纲文档加人物卡记录，产出可能是文档也可能是记录。
  * 不放示例任务：待办的示例会被 Agent 当成真任务先领走，放成已完成又像是有了进度。
@@ -47,29 +39,19 @@ function tasks(): Table {
     name: '任务',
     fields: [
       field('标题'),
-      {
-        name: '状态',
-        type: 'status',
-        role: 'status',
-        options: [
-          { name: '待办', category: 'todo', color: 'gray' },
-          { name: '进行中', category: 'doing', color: 'blue' },
-          { name: '待审核', category: 'review', color: 'orange' },
-          { name: '完成', category: 'done', color: 'green' },
-          { name: '取消', category: 'canceled', color: 'red' },
-        ],
-      },
-      { name: '负责人', type: 'assignee', role: 'assignee' },
-      { name: '截止', type: 'date', role: 'due' },
-      { name: '说明', type: 'text', role: 'instructions' },
-      link('依据', 'inputs'),
-      link('产出', 'outputs'),
-      { name: '前置', type: 'relation', role: 'prerequisites', target: '任务' },
+      TASK_COLUMN_TYPES.task_status,
+      TASK_COLUMN_TYPES.task_assignee,
+      TASK_COLUMN_TYPES.task_priority,
+      TASK_COLUMN_TYPES.task_due,
+      TASK_COLUMN_TYPES.task_brief,
+      TASK_COLUMN_TYPES.task_inputs,
+      TASK_COLUMN_TYPES.task_outputs,
+      TASK_COLUMN_TYPES.task_prerequisites,
     ],
     views: [
       grid('任务'),
       { name: '等我审核', type: 'grid', review: true },
-      { name: '进度', type: 'kanban', group: '状态' },
+      { name: '进度', type: 'kanban', group: TASK_COLUMN_TYPES.task_status.name },
     ],
   };
 }

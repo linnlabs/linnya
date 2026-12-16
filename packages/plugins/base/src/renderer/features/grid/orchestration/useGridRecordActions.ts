@@ -2,6 +2,11 @@ import { shallowRef, type Ref } from 'vue';
 import type { BaseGridTableSource, GridRecordActionId } from '../definitions/gridTypes';
 import { buildGroupNewRowCells, type GridGroupSection } from '../functions/gridGrouping';
 import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
+import {
+  defaultGridMessageTranslate,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
+import { formatGridWriteFailure } from '../functions/writeFailures';
 import type { useGridColumnLayout } from './useGridColumnLayout';
 import type { useGridGrouping } from './useGridGrouping';
 import type { useGridEditController } from './useGridEditController';
@@ -34,6 +39,7 @@ export function useGridRecordActions(deps: {
     'insertRowBelowActive' | 'duplicateRecord' | 'insertRowAfter' | 'deleteRecords'
   >;
   reportError: (message: string) => void;
+  translate?: Ref<GridTranslateFn>;
 }) {
   async function focusRowById(
     rowId: string,
@@ -154,7 +160,9 @@ export function useGridRecordActions(deps: {
         cells,
       });
       if (!receipt.ok) {
-        deps.reportError(receipt.message);
+        deps.reportError(
+          formatGridWriteFailure(deps.translate?.value ?? defaultGridMessageTranslate, receipt)
+        );
         return false;
       }
       deps.undoHistory.recordStep({

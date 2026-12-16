@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { describeLinnyaCommandElsewhere, LINNYA_COMMANDS } from '@app/schemas/linnya-commands';
 import { parseCliInvocation } from './parseCliInvocation';
@@ -166,6 +167,21 @@ describe('parseCliInvocation', () => {
     expect(() => parseCliInvocation(['tools', 'call', 'plugin_cli', '--project', 'p',
       '--args-json', '{"plugin_id":"canvas","argv":[]}', '--input-file', 'missing.json'], read))
       .toThrow('--input-file must name a readable UTF-8 text file');
+  });
+  // 相对路径按 CLI 进程的工作目录解析；读不到时要说出解析后的完整路径和工作目录，调用方才知道该改成什么。
+  it('读不到本机文件时写出解析后的路径；相对路径另说明按哪个工作目录解析', () => {
+    const missing = () => {
+      throw new Error('ENOENT: no such file or directory');
+    };
+    const relative = () => parseCliInvocation(['tools', 'call', 'plugin_cli', '--project', 'p',
+      '--args-json', '{"plugin_id":"base","argv":[]}', '--input-file', 'rows.csv'], missing);
+    expect(relative).toThrow(path.resolve('rows.csv'));
+    expect(relative).toThrow(`relative to the working directory ${process.cwd()}`);
+    expect(relative).toThrow('pass an absolute path');
+    expect(relative).toThrow('ENOENT');
+    const absolute = () => parseCliInvocation(['tools', 'call', 'read_file', '--project', 'p',
+      '--args-file', '/data/args.json'], missing);
+    expect(absolute).toThrow('--args-file must name a readable UTF-8 JSON file; could not read /data/args.json: ENOENT');
   });
   it('只接受 CLI 工具目录，并要求调用绑定项目或会话', () => {
     expect(parseCliInvocation(['tools', 'list'])).toMatchObject({

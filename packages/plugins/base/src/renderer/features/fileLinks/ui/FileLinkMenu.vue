@@ -85,6 +85,7 @@ useEscapeLayer({
           semantic-role="menu"
           variant="minimal"
           :bordered="false"
+          min-width="160px"
           :enable-keyboard-nav="true"
           :trigger-aria-label="menuLabel"
           :class-names="CLASS_NAMES"

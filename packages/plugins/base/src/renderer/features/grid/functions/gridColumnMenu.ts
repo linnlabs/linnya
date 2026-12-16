@@ -1,10 +1,10 @@
 import type { JsonValue } from '@app/schemas';
 import {
+  isChoiceDisplayColumnType,
   type BaseChoiceDisplay,
-  type BaseColumnFormat,
   type BaseColumnOption,
+  type BaseColumnOptionInput,
   type BaseColumnTypeId,
-  type BaseSort,
   type BaseView,
 } from '@plugin/base/shared';
 import {
@@ -16,26 +16,17 @@ import {
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
+import type { GridColumnMenuActionItem } from '../definitions/columnMenuTypes';
 import type { BaseGridColumn } from '../definitions/gridTypes';
-import {
-  getAvailableComparisonsForColumn,
-  isColumnGroupable,
-  isColumnSortable,
-} from './gridViewQuery';
 
-export type GridColumnMenuActionId =
-  | 'edit'
-  | 'insertLeft'
-  | 'insertRight'
-  | 'duplicate'
-  | 'hide'
-  | 'freeze'
-  | 'unfreeze'
-  | 'delete';
-export type GridColumnMenuQueryActionId = 'sortAsc' | 'sortDesc' | 'filterBy' | 'groupBy';
 
-export type GridOptionCategory = NonNullable<BaseColumnOption['category']>;
+export type GridOptionCategory = NonNullable<Exclude<BaseColumnOption['category'], 'triage'>>;
 export type GridOptionColor = NonNullable<BaseColumnOption['color']>;
+/**
+ * 编辑中的选项类别。待分诊只用于任务状态列：存储时是待办加本表的不领取标记，
+ * 后端按 BaseColumnOptionInput 收下后自己拆开，界面不另写转换。
+ */
+export type GridDraftOptionCategory = NonNullable<BaseColumnOptionInput['category']>;
 
 const OPTION_CATEGORY_ORDER: readonly GridOptionCategory[] = [
   'todo',
@@ -82,28 +73,16 @@ const AUTO_OPTION_COLOR_CYCLE: readonly GridOptionColor[] = [
   'gray',
 ];
 
-export interface GridColumnMenuActionItem {
-  readonly id: GridColumnMenuActionId;
-  readonly label: string;
-  readonly danger?: boolean;
-}
-
-export interface GridColumnMenuQueryActionItem {
-  readonly id: GridColumnMenuQueryActionId;
-  readonly label: string;
-  readonly active?: boolean;
-}
-
 export interface EditableColumnOptionDraft {
   readonly key: string;
   readonly id?: string;
   readonly name: string;
-  readonly category: GridOptionCategory | '';
+  readonly category: GridDraftOptionCategory | '';
   readonly color: GridOptionColor | '';
 }
 
 export type NormalizeColumnOptionsResult =
-  | { readonly ok: true; readonly options: readonly BaseColumnOption[] }
+  | { readonly ok: true; readonly options: readonly BaseColumnOptionInput[] }
   | { readonly ok: false; readonly message: string };
 
 export interface GridInvalidReferenceNotice {
@@ -175,54 +154,8 @@ export function isOptionEditableColumnType(
   return OPTION_EDITABLE_TYPES.has(type);
 }
 
-export function isChoiceDisplayColumnType(type: BaseColumnTypeId): type is 'select' | 'status' {
-  return type === 'select' || type === 'status';
-}
-
-export function isFormatEditableColumnType(type: BaseColumnTypeId): type is 'number' | 'text' {
-  return type === 'number' || type === 'text';
-}
-
-/** 带专属显示设置（币种、小数位、评分上限、编号前缀与位数）的列类型，设置面板按类型渲染。 */
-export type DisplaySettingsColumnType = 'currency' | 'percent' | 'rating' | 'autonumber';
-export function isDisplaySettingsColumnType(
-  type: BaseColumnTypeId
-): type is DisplaySettingsColumnType {
-  return type === 'currency' || type === 'percent' || type === 'rating' || type === 'autonumber';
-}
-
-/**
- * 本类型认的显示设置，键按固定次序排列，可直接比较是否改动。
- * 只取本类型的键：改型前留下的其他类型设置（例如数字列的千分位）不算本列当前的设置。
- * 不补默认值，没设过的键保持缺省，免得打开再保存就被当成一次改动。
- */
-export function displaySettingsOf(
-  type: DisplaySettingsColumnType,
-  settings: BaseColumnFormat = {}
-): BaseColumnFormat {
-  const decimals = settings.decimalPlaces !== undefined ? { decimalPlaces: settings.decimalPlaces } : {};
-  switch (type) {
-    case 'currency':
-      return { ...(settings.currency ? { currency: settings.currency } : {}), ...decimals };
-    case 'percent':
-      return decimals;
-    case 'rating':
-      return settings.ratingMax !== undefined ? { ratingMax: settings.ratingMax } : {};
-    case 'autonumber':
-      return {
-        ...(settings.prefix ? { prefix: settings.prefix } : {}),
-        ...(settings.digits !== undefined ? { digits: settings.digits } : {}),
-      };
-  }
-}
-
-export function sameDisplaySettings(
-  type: DisplaySettingsColumnType,
-  a: BaseColumnFormat | undefined,
-  b: BaseColumnFormat | undefined
-): boolean {
-  return JSON.stringify(displaySettingsOf(type, a)) === JSON.stringify(displaySettingsOf(type, b));
-}
+// 能切换“图形加文字 / 标签”的列由共享定义判断，后端写入和投影用同一处。
+export { isChoiceDisplayColumnType };
 
 /**
  * 解析单选/状态列生效的展示样式：优先读取列投影的 `choiceDisplay`，缺省时状态列默认图形加文字、单选列默认标签。
@@ -309,15 +242,21 @@ export function createDefaultStatusOptionDrafts(
   ];
 }
 
+/**
+ * 新建一个空选项草稿。普通状态列默认待办；任务状态列默认无类别：
+ * 待办会让 Agent 立刻领取用这个状态的行，用户新加的多是“暂停”“阻塞”这类不该被领取的状态，
+ * 要让 Agent 领取须由用户主动选待办。
+ */
 export function createNextOptionDraft(
   existingDrafts: readonly EditableColumnOptionDraft[],
   columnType: 'select' | 'multi_select' | 'status',
-  key: string
+  key: string,
+  taskStatus = false
 ): EditableColumnOptionDraft {
   return {
     key,
     name: '',
-    category: columnType === 'status' ? 'todo' : '',
+    category: columnType === 'status' && !taskStatus ? 'todo' : '',
     color: pickNextOptionColor(existingDrafts.map(item => item.color)),
   };
 }
@@ -427,11 +366,36 @@ export function listChangeableColumnTypeGroups(
   return listColumnTypeGroups(translate, type => type !== 'autonumber' || type === currentType);
 }
 
+/**
+ * 任务状态列多一个“待分诊”，排在待办前面，并说明 Agent 不领取。
+ * 任务状态列的“无类别”也要说明：暂停、阻塞这类状态只能放这里，领取只认待办类别，
+ * 派活和待处理清单只扫待办、进行中、待审核，所以这些行不会被 Agent 领取。
+ */
 export function listOptionCategorySelectOptions(
-  translate: GridTranslateFn = defaultGridMessageTranslate
-): readonly { readonly value: GridOptionCategory | ''; readonly text: string }[] {
+  translate: GridTranslateFn = defaultGridMessageTranslate,
+  withTriage = false
+): readonly {
+  readonly value: GridDraftOptionCategory | '';
+  readonly text: string;
+  readonly description?: string;
+}[] {
   return [
-    { value: '', text: formatGridMessage(translate, 'base.grid.optionCategory.none') },
+    {
+      value: '',
+      text: formatGridMessage(translate, 'base.grid.optionCategory.none'),
+      ...(withTriage
+        ? { description: formatGridMessage(translate, 'base.grid.taskColumn.noCategoryHint') }
+        : {}),
+    },
+    ...(withTriage
+      ? [
+          {
+            value: 'triage' as const,
+            text: formatGridMessage(translate, 'base.grid.taskColumn.triage'),
+            description: formatGridMessage(translate, 'base.grid.taskColumn.triageHint'),
+          },
+        ]
+      : []),
     ...OPTION_CATEGORY_ORDER.map(category => ({
       value: category,
       text: formatGridMessage(translate, OPTION_CATEGORY_LABEL_KEYS[category]),
@@ -449,53 +413,6 @@ export function listOptionColorSelectOptions(
       text: formatGridMessage(translate, OPTION_COLOR_LABEL_KEYS[color]),
     })),
   ];
-}
-
-export function buildColumnMenuQueryActions(params: {
-  readonly column: BaseGridColumn;
-  readonly sorts?: readonly BaseSort[];
-  readonly groupColumnId?: string;
-  readonly translate?: GridTranslateFn;
-}): readonly GridColumnMenuQueryActionItem[] {
-  const translate = params.translate ?? defaultGridMessageTranslate;
-  const items: GridColumnMenuQueryActionItem[] = [];
-  const primarySort = params.sorts?.[0];
-
-  if (isColumnSortable(params.column.type)) {
-    items.push(
-      {
-        id: 'sortAsc',
-        label: formatGridMessage(translate, 'base.grid.column.menu.sortAsc'),
-        active: primarySort?.columnId === params.column.id && primarySort.direction === 'asc',
-      },
-      {
-        id: 'sortDesc',
-        label: formatGridMessage(translate, 'base.grid.column.menu.sortDesc'),
-        active: primarySort?.columnId === params.column.id && primarySort.direction === 'desc',
-      }
-    );
-  }
-
-  if (getAvailableComparisonsForColumn(params.column.type).length > 0) {
-    items.push({
-      id: 'filterBy',
-      label: formatGridMessage(translate, 'base.grid.column.menu.filterBy'),
-    });
-  }
-
-  if (isColumnGroupable(params.column.type)) {
-    const groupedByThis = params.groupColumnId === params.column.id;
-    items.push({
-      id: 'groupBy',
-      label: formatGridMessage(
-        translate,
-        groupedByThis ? 'base.grid.column.menu.ungroup' : 'base.grid.column.menu.groupBy'
-      ),
-      active: groupedByThis,
-    });
-  }
-
-  return items;
 }
 
 export function buildColumnMenuActions(params: {
@@ -574,7 +491,7 @@ export function buildColumnMenuActions(params: {
 }
 
 export function createOptionDraftsFromColumn(
-  options: readonly BaseColumnOption[] | undefined
+  options: readonly BaseColumnOptionInput[] | undefined
 ): readonly EditableColumnOptionDraft[] {
   return (options ?? []).map((opt, index) => ({
     key: opt.id ? `id:${opt.id}` : `idx:${index}`,
@@ -590,7 +507,7 @@ export function normalizeEditableColumnOptions(
   translate: GridTranslateFn = defaultGridMessageTranslate
 ): NormalizeColumnOptionsResult {
   const seen = new Set<string>();
-  const normalized: BaseColumnOption[] = [];
+  const normalized: BaseColumnOptionInput[] = [];
 
   for (let i = 0; i < drafts.length; i += 1) {
     const draft = drafts[i];

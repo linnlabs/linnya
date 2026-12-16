@@ -9,7 +9,7 @@ import {
   resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseQueryRowReader } from '../definitions/gridTypes';
 import {
   applyEditWriteReceipt,
   attachEditConflict,
@@ -26,6 +26,7 @@ import {
   type PreparedEditCommit,
 } from '../functions/cellEditors';
 import { isStructuredColumnType } from '../functions/cellValueParsing';
+import { formatGridWriteFailure } from '../functions/writeFailures';
 import { cloneUndoJsonValue } from '../functions/tableUndoStack';
 
 export interface GridCommittedCellEdit {
@@ -42,6 +43,8 @@ export const DEFAULT_EDIT_COMMIT_TIMEOUT_MS = 15_000;
 
 export interface GridEditControllerOptions {
   readonly source: Ref<BaseRowWindowSource>;
+  /** 按给定查询读全表：冲突重读不受当前视图的筛选、排序或分组影响。 */
+  readonly tableRows: Ref<BaseQueryRowReader>;
   readonly containerId: Ref<string>;
   readonly registry: Ref<GridCellEditorRegistry>;
   readonly getRow: (rowIndex: number) => BaseWindowRow | undefined;
@@ -164,6 +167,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
       rowIndex: params.rowIndex,
       currentValue: row.cells[params.column.id],
       presentationText: row.presentation?.[params.column.id]?.text,
+      relationItems: row.presentation?.[params.column.id]?.relationItems,
       expectedVersion: row.version,
       readonly: params.column.readonly,
       initialText: params.initialText,
@@ -225,13 +229,14 @@ export function useGridEditController(options: GridEditControllerOptions) {
     readonly presentationText?: string;
     readonly rowMissing: boolean;
   }> {
-    // 使用容器级无筛选查询重读，确保即使对方改动让该行离开当前筛选，仍能取回真实最新值与版本。
+    // 走整张表的读取入口重读，确保即使对方改动让该行离开当前筛选、排序或分组，仍能取回真实最新值与版本。
+    const rows = options.tableRows.value;
     const baseQuery = { containerId: options.containerId.value, sorts: [] as const };
-    const located = await options.source.value.locate(baseQuery, rowId);
+    const located = await rows.locate(baseQuery, rowId);
     if (located === null) {
       return { latestValue: null, latestVersion: 0, rowMissing: true };
     }
-    const page = await options.source.value.readWindow({
+    const page = await rows.readWindow({
       ...baseQuery,
       columnIds: [columnId],
       window: { kind: 'range', start: located, limit: 1 },
@@ -257,13 +262,10 @@ export function useGridEditController(options: GridEditControllerOptions) {
       return false;
     }
     if (prepared.kind === 'unchanged') {
-      // 若此前刚把基准版本推进到远端最新值且草稿与之相同，顺手同步缓存后结束编辑。
-      options.applyConfirmedWrite(
-        current.rowId,
-        current.columnId,
-        current.initialValue,
-        current.expectedVersion
-      );
+      // 没改就不写，缓存也不碰。缓存里这一格的值本来就是会话的起点；若按“已确认写入”同步，
+      // 会丢掉宿主算好的展示（关联目标标题、周期下次时刻）并把来源改成“人改的”，
+      // 关联格双击后点别处就从文件名退成目标 ID。冲突后草稿恰好等于对方值的情况由
+      // resolveConflictUseMine 按“用对方的”处理，不经过这里。
       sessionGeneration += 1;
       invalidatePendingAttempts();
       session.value = null;
@@ -321,7 +323,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
     }
 
     const receipt = writeResult.value;
-    const outcome = applyEditWriteReceipt(prepared.session, receipt);
+    const outcome = applyEditWriteReceipt(prepared.session, receipt, getTranslate());
     if (outcome.done) {
       options.applyConfirmedWrite(
         current.rowId,
@@ -457,7 +459,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
       }
       const receipt = writeResult.value;
       if (!receipt.ok) {
-        transientError.value = resolveGridText(getTranslate(), receipt.message);
+        transientError.value = formatGridWriteFailure(getTranslate(), receipt);
         return false;
       }
       options.applyConfirmedWrite(row.rowId, column.id, nextValue, receipt.result.version);
@@ -481,8 +483,13 @@ export function useGridEditController(options: GridEditControllerOptions) {
     if (!current || current.submitting) return false;
     const promoted = prepareConflictUseMine(current);
     if (!promoted) return false;
+    const prepared = prepareEditCommit(promoted, options.registry.value, getTranslate());
+    if (prepared.kind === 'unchanged') {
+      // 我的草稿恰好等于对方刚写的值：无需再写，结果和“用对方的”一样，把缓存推进到远端最新值和版本。
+      return resolveConflictUseLatest();
+    }
     session.value = promoted;
-    return commitEdit();
+    return executePreparedCommit(promoted, prepared);
   }
 
   function resolveConflictUseLatest(): boolean {
@@ -498,6 +505,8 @@ export function useGridEditController(options: GridEditControllerOptions) {
       options.refreshAfterMissingRow?.();
     } else {
       options.applyConfirmedWrite(sync.rowId, sync.columnId, sync.value, sync.version);
+      // 冲突重读只带回原值，写入缓存会去掉这一格的展示；结构化列要重取，否则关联格只剩目标 ID。
+      if (isStructuredColumnType(current.columnType)) options.refreshAfterStructuredWrite?.();
     }
     return true;
   }

@@ -2,6 +2,7 @@
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
+import type { BaseTaskColumnType } from '@plugin/base/shared';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import { createDevGridFixture } from '../../../dev/devGridAdapter';
 import { BASE_GRID_ROW_NUMBER_COLUMN_WIDTH } from '../functions/columnLayout';
@@ -117,14 +118,14 @@ describe('BaseGridNewColumnPopover (type menu & placement)', () => {
       nameInput.dispatchEvent(new Event('input', { bubbles: true }));
       await nextTick();
 
-      // 列类型用标准下拉菜单：按 基础 / 选项 / 关联 / 自动 分组，每项带类型图标，当前类型标为选中
+      // 列类型用标准下拉菜单：按 基础 / 选项 / 关联 / 自动 / 任务 分组，每项带类型图标，当前类型标为选中
       const typeTrigger = columnTypeTrigger(popover!);
       typeTrigger.click();
       const typeMenu = await openTypeMenu();
       const groupTitles = Array.from(
         typeMenu.querySelectorAll<HTMLElement>('[role="presentation"]')
       ).map(el => el.textContent?.trim());
-      expect(groupTitles).toEqual(['基础', '选项', '关联', '自动']);
+      expect(groupTitles).toEqual(['基础', '选项', '关联', '自动', '任务']);
       const textOption = Array.from(typeMenu.querySelectorAll<HTMLElement>('[role="option"]')).find(
         item => item.textContent?.trim() === '文字'
       )!;
@@ -468,6 +469,144 @@ describe('BaseGridNewColumnPopover (type menu & placement)', () => {
     } finally {
       app.unmount();
       host.remove();
+    }
+  });
+});
+
+describe('BaseGridNewColumnPopover (task columns)', () => {
+  /** 任务列的菜单项带用途说明，按名称开头认项。 */
+  function taskOption(menu: HTMLElement, label: string): HTMLElement {
+    const option = Array.from(menu.querySelectorAll<HTMLElement>('[role="option"]')).find(item =>
+      item.textContent?.trim().startsWith(label)
+    );
+    if (!option) throw new Error(`未找到任务列：${label}`);
+    return option;
+  }
+
+  async function mountPopover(taskHolders: ReadonlyMap<BaseTaskColumnType, string>) {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const submitted: BaseGridNewColumnSubmitPayload[] = [];
+    const taskTypes: (BaseTaskColumnType | null)[] = [];
+    // 宿主选中任务状态后才数记录，这里由测试按需改。
+    const hasRecords = ref(false);
+    const app = createApp({
+      setup: () => () =>
+        h(BaseGridNewColumnPopover, {
+          visible: true,
+          anchorEl: null,
+          taskHolders,
+          hasRecords: hasRecords.value,
+          'onUpdate:taskType': (kind: BaseTaskColumnType | null) => {
+            taskTypes.push(kind);
+          },
+          onSubmit: payload => {
+            submitted.push(payload);
+          },
+        }),
+    });
+    provideTestLocalization(app);
+    app.mount(host);
+    await nextTick();
+    await nextTick();
+    const scope = document.body;
+    const submit = () => {
+      const button = scope.querySelector<HTMLButtonElement>('[data-create-col-submit="true"]');
+      if (!button) throw new Error('未找到创建按钮');
+      return button;
+    };
+    return {
+      scope,
+      submitted,
+      taskTypes,
+      hasRecords,
+      submit,
+      dispose: () => {
+        app.unmount();
+        host.remove();
+      },
+    };
+  }
+
+  it('adds the first task status with the four companion columns checked and names the batch in the button', async () => {
+    const view = await mountPopover(new Map());
+    try {
+      columnTypeTrigger(view.scope).click();
+      taskOption(await openTypeMenu(), '任务状态').click();
+      await vi.waitFor(() => expect(columnTypeTrigger(view.scope).textContent).toContain('任务状态'));
+      await nextTick();
+
+      const name = view.scope.querySelector<HTMLInputElement>(
+        '[data-create-col-name="true"] input, input[data-create-col-name="true"]'
+      );
+      expect(name?.value).toBe('任务状态');
+      const companions = Array.from(
+        view.scope.querySelectorAll<HTMLElement>('[data-new-col-companion]')
+      ).map(item => [item.dataset.newColCompanion, item.querySelector('input')?.checked]);
+      expect(companions).toEqual([
+        ['task_assignee', true],
+        ['task_priority', true],
+        ['task_due', true],
+        ['task_brief', true],
+        ['task_inputs', false],
+        ['task_outputs', false],
+        ['task_prerequisites', false],
+        ['task_acceptance', false],
+      ]);
+      expect(view.submit().textContent?.trim()).toBe('创建 5 列');
+      // 宿主据此去数表里有没有记录；没有记录时不出说明，有记录时说明旧记录的状态为空。
+      expect(view.taskTypes).toEqual(['task_status']);
+      const existingNote = () => view.scope.querySelector('[data-new-col-existing-records="true"]');
+      expect(existingNote()).toBeNull();
+      view.hasRecords.value = true;
+      await nextTick();
+      expect(existingNote()?.textContent?.trim()).toBe('已有记录的任务状态为空，设为“待办”后 Agent 才能领取。');
+
+      // 去掉截止日期、加上产出，按菜单里的先后提交。
+      view.scope.querySelector<HTMLInputElement>('[data-new-col-companion="task_due"] input')?.click();
+      await nextTick();
+      view.scope.querySelector<HTMLInputElement>('[data-new-col-companion="task_outputs"] input')?.click();
+      await nextTick();
+      view.submit().click();
+      expect(view.submitted).toEqual([
+        expect.objectContaining({
+          name: '任务状态',
+          type: 'status',
+          taskType: 'task_status',
+          companions: ['task_assignee', 'task_priority', 'task_brief', 'task_outputs'],
+        }),
+      ]);
+      expect(view.submitted[0]?.options).toBeUndefined();
+    } finally {
+      view.dispose();
+    }
+  });
+
+  it('disables task kinds the table already has and keeps the default priority colors', async () => {
+    const view = await mountPopover(new Map<BaseTaskColumnType, string>([['task_status', '进度']]));
+    try {
+      columnTypeTrigger(view.scope).click();
+      const menu = await openTypeMenu();
+      const status = taskOption(menu, '任务状态');
+      expect(status.getAttribute('aria-disabled')).toBe('true');
+      expect(status.textContent).toContain('已添加：进度');
+      taskOption(menu, '优先级').click();
+      await vi.waitFor(() => expect(columnTypeTrigger(view.scope).textContent).toContain('优先级'));
+      await nextTick();
+
+      expect(view.scope.querySelector('[data-new-col-companions="true"]')).toBeNull();
+      const options = view.scope.querySelector<HTMLTextAreaElement>('textarea');
+      expect(options?.value).toBe('紧急\n高\n普通\n低');
+      view.submit().click();
+      expect(view.submitted[0]).toMatchObject({ name: '优先级', type: 'select', taskType: 'task_priority' });
+      expect(view.submitted[0]?.options?.map(o => [o.name, o.color])).toEqual([
+        ['紧急', 'red'],
+        ['高', 'orange'],
+        ['普通', 'blue'],
+        ['低', 'gray'],
+      ]);
+    } finally {
+      view.dispose();
     }
   });
 });

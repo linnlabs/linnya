@@ -1,3 +1,4 @@
+import { CSV_MESSAGES_EN, CSV_MESSAGES_ZH } from '../csv/csvMessages';
 import { REVIEW_MESSAGES_ZH, REVIEW_MESSAGES_EN } from '../agentReview/definitions/reviewMessages';
 import {
   GENERATION_MESSAGES_ZH,
@@ -8,6 +9,14 @@ import { BOARD_MESSAGES_ZH, BOARD_MESSAGES_EN } from '../board/definitions/board
 import { GALLERY_MESSAGES_ZH, GALLERY_MESSAGES_EN } from '../gallery/definitions/galleryMessages';
 import type { MessageCatalogContribution } from '@app/localization';
 import { GRID_MESSAGES_EN, GRID_MESSAGES_ZH } from '../grid/definitions/gridMessages';
+import {
+  COLUMN_MENU_MESSAGES_EN,
+  COLUMN_MENU_MESSAGES_ZH,
+} from '../grid/definitions/columnMenuMessages';
+import {
+  COLUMN_FORMAT_MESSAGES_EN,
+  COLUMN_FORMAT_MESSAGES_ZH,
+} from '../grid/definitions/columnFormatMessages';
 import { FILE_LINK_MESSAGES_EN, FILE_LINK_MESSAGES_ZH } from '../fileLinks/definitions/fileLinkMessages';
 import {
   RECORD_DETAIL_MESSAGES_EN,
@@ -30,12 +39,8 @@ const zh = {
   'base.group.unavailable': '目标不可用',
   'base.group.untitled': '未命名目标',
   'base.management.noTables': '此项目尚无表格。',
-  'base.management.noWaiting': '当前没有待处理的任务。',
-  'base.document.anyProjectTarget': '项目里的文档和记录',
-  'base.csv.file': '文件',
-  'base.csv.chooseFile': '选择文件',
-  'base.csv.columns': '列',
-  'base.csv.dismiss': '取消',
+  'base.management.noWaiting': '暂无待处理的任务。',
+  ...CSV_MESSAGES_ZH,
   'base.grid.filter.op.due': '已到期',
   'base.document.more': '表格操作',
   'base.document.copyName': '{name} 副本',
@@ -45,26 +50,6 @@ const zh = {
   'base.creator.plugin': '插件',
   'base.creator.run': 'Agent',
   'base.creator.subrun': '子 Agent',
-
-  'base.csv.import': '导入 CSV',
-  'base.csv.export': '导出 CSV',
-  'base.csv.rows': '条记录',
-  'base.csv.save': '保存',
-  'base.csv.invalid': '无法解析的格子',
-  'base.csv.create': '新建列',
-  'base.csv.skipInvalid': '跳过有错误的记录',
-  'base.csv.percentPlainCells': '格不带 %',
-  'base.csv.percentChoose': '选择这些数怎么读',
-  'base.csv.percentAsPercent': '按百分数：25 即 25%',
-  'base.csv.percentAsFraction': '按小数：0.25 即 25%',
-  'base.csv.skippedRows': '跳过的记录数',
-  'base.csv.close': '关闭',
-  'base.csv.match': '匹配已有列',
-  'base.csv.skip': '跳过',
-  'base.csv.sample': '预览前 20 条记录',
-  'base.csv.cancel': '停止导入',
-  'base.csv.missingAssets': '无法读取的附件文件名',
-  'base.csv.loss': '关系导出为标题，图片只导出文件名，文件列只导出路径。',
 
   'base.template.novel': '小说写作',
   'base.template.novel.description': '人物、章节、设定与写作任务',
@@ -92,12 +77,19 @@ const zh = {
   'base.management.review': '待审核',
   'base.management.done': '完成',
   'base.management.canceled': '取消',
-  'base.management.noTasks': '没有符合条件的任务',
+  'base.management.other': '其他',
+  'base.management.noTasks': '无符合条件的任务',
+  'base.management.stranded.unclaimed': '无人领取',
+  'base.management.stranded.undelivered': '无交付记录',
+  'base.management.stranded.unclaimedHint': '此任务处于进行中，但无对话领取。打开后可移回待办。',
+  'base.management.stranded.undeliveredHint': '此任务待审核，但无交付记录。打开后可退回。',
 
   ...GALLERY_MESSAGES_ZH,
   ...GRID_MESSAGES_ZH,
   ...FILE_LINK_MESSAGES_ZH,
   ...GENERATION_MESSAGES_ZH,
+  ...COLUMN_MENU_MESSAGES_ZH,
+  ...COLUMN_FORMAT_MESSAGES_ZH,
   'base.grid.generation.failureImageShapeMismatch':
     '图片尺寸形式与当前模型不匹配。请更换尺寸形式或图片模型后重试。',
   ...TASK_MESSAGES_ZH,
@@ -125,12 +117,8 @@ const en: Record<keyof typeof zh, string> = {
   'base.group.unavailable': 'Unavailable target',
   'base.group.untitled': 'Untitled target',
   'base.management.noTables': 'This project has no tables.',
-  'base.management.noWaiting': 'There are no tasks requiring your attention.',
-  'base.document.anyProjectTarget': 'Project documents and records',
-  'base.csv.file': 'File',
-  'base.csv.chooseFile': 'Choose file',
-  'base.csv.columns': 'Columns',
-  'base.csv.dismiss': 'Cancel',
+  'base.management.noWaiting': 'No tasks need attention.',
+  ...CSV_MESSAGES_EN,
   'base.grid.filter.op.due': 'Due',
   'base.document.more': 'Table actions',
   'base.document.copyName': 'Copy of {name}',
@@ -140,26 +128,6 @@ const en: Record<keyof typeof zh, string> = {
   'base.creator.plugin': 'Plugin',
   'base.creator.run': 'Agent',
   'base.creator.subrun': 'Subagent',
-
-  'base.csv.import': 'Import CSV',
-  'base.csv.export': 'Export CSV',
-  'base.csv.rows': 'records',
-  'base.csv.save': 'Save',
-  'base.csv.invalid': 'Invalid cells',
-  'base.csv.create': 'New column',
-  'base.csv.skipInvalid': 'Skip records with invalid cells',
-  'base.csv.percentPlainCells': 'cells without %',
-  'base.csv.percentChoose': 'Choose how to read them',
-  'base.csv.percentAsPercent': 'As percent: 25 means 25%',
-  'base.csv.percentAsFraction': 'As fraction: 0.25 means 25%',
-  'base.csv.skippedRows': 'Records skipped',
-  'base.csv.close': 'Close',
-  'base.csv.match': 'Matched',
-  'base.csv.skip': 'Skipped',
-  'base.csv.sample': 'Preview first 20 records',
-  'base.csv.cancel': 'Stop import',
-  'base.csv.missingAssets': 'Unreadable attachment file names',
-  'base.csv.loss': 'Relations export as titles, images as file names and file links as paths.',
 
   'base.template.novel': 'Novel writing',
   'base.template.novel.description': 'Characters, chapters, settings and writing tasks',
@@ -186,12 +154,21 @@ const en: Record<keyof typeof zh, string> = {
   'base.management.review': 'In review',
   'base.management.done': 'Done',
   'base.management.canceled': 'Cancelled',
+  'base.management.other': 'Other',
   'base.management.noTasks': 'No matching tasks',
+  'base.management.stranded.unclaimed': 'Unclaimed',
+  'base.management.stranded.undelivered': 'No delivery',
+  'base.management.stranded.unclaimedHint':
+    'This task is in progress, but no conversation has claimed it. Open it to move it back to To Do.',
+  'base.management.stranded.undeliveredHint':
+    'This task is awaiting review, but it has no delivery record. Open it to return it.',
 
   ...GALLERY_MESSAGES_EN,
   ...GRID_MESSAGES_EN,
   ...FILE_LINK_MESSAGES_EN,
   ...GENERATION_MESSAGES_EN,
+  ...COLUMN_MENU_MESSAGES_EN,
+  ...COLUMN_FORMAT_MESSAGES_EN,
   'base.grid.generation.failureImageShapeMismatch':
     'This image model does not accept the selected size format. Change the size format or image model, then retry.',
   ...TASK_MESSAGES_EN,

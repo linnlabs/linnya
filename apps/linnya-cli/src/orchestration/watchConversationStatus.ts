@@ -1,3 +1,4 @@
+import { pollConversation } from './pollConversation';
 import {
   CONVERSATION_CONTROL_SCHEMA_VERSION,
   ConversationControlProgressFrameSchema,
@@ -12,6 +13,7 @@ interface WatchConversationStatusOptions {
   readonly request: ConversationControlStatusRequest;
   readonly intervalMs: number;
   readonly timeoutMs: number;
+  readonly startedAt?: number;
   readonly writeFrame: (frame: ConversationControlProgressFrame) => void;
   readonly now?: () => number;
   readonly sleep?: (durationMs: number) => Promise<void>;
@@ -52,12 +54,12 @@ export async function watchConversationStatus(
   const now = options.now ?? Date.now;
   const sleep =
     options.sleep ?? (durationMs => new Promise(resolve => setTimeout(resolve, durationMs)));
-  const startedAt = now();
+  const deadline = (options.startedAt ?? now()) + options.timeoutMs;
+  let runId = options.request.expected_run_id;
   let sequence = 0;
   let previousSnapshot: string | undefined;
 
-  while (true) {
-    const response = await options.client.execute(options.request);
+  for await (const response of pollConversation({ ...options, deadline, now, sleep })) {
     if (response.command !== 'status') {
       throw new LinnyaCliError(
         'protocol_incompatible',
@@ -78,14 +80,13 @@ export async function watchConversationStatus(
       sequence += 1;
     }
     if (!response.run || hasWatchSettled(response.run)) return response.run;
-    if (now() - startedAt >= options.timeoutMs) {
-      throw new LinnyaCliError(
-        'transport_failure',
-        `Status watch timed out after ${options.timeoutMs}ms; the run was not stopped. Continue observing: linnya status ${options.request.conversation_id} --run ${response.run.run_id} --watch`,
-        true,
-        'status'
-      );
-    }
-    await sleep(options.intervalMs);
+    runId = response.run.run_id;
   }
+  const run = runId ? ` --run ${runId}` : '';
+  throw new LinnyaCliError(
+    'transport_failure',
+    `Status watch timed out after ${options.timeoutMs}ms; the run was not stopped. Continue observing: linnya status ${options.request.conversation_id}${run} --watch`,
+    true,
+    'status'
+  );
 }

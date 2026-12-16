@@ -127,9 +127,16 @@ export class PluginMigrationRunner {
   }
 }
 
+const connections = new WeakMap<object, Database.Database>();
+
+/** 仅供 Host 门面找回迁移所在的连接。插件仍只能持有迁移适配器，不能获得原生连接。 */
+export function pluginMigrationConnection(adapter: object) {
+  return connections.get(adapter);
+}
+
 /** 集成测试和正式升级必须交给迁移相同的数据库能力，避免迁移依赖原生连接的额外方法。 */
 export function adaptPluginMigrationDatabase(db: Database.Database): PluginMigrationDatabase {
-  return {
+  const adapter: PluginMigrationDatabase = {
     exec: (sql: string) => {
       db.exec(sql);
     },
@@ -142,6 +149,8 @@ export function adaptPluginMigrationDatabase(db: Database.Database): PluginMigra
       };
     },
   };
+  connections.set(adapter, db);
+  return adapter;
 }
 
 function normalizeDeclaredMigrations(

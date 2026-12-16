@@ -285,13 +285,17 @@ export function previewSemanticSchemaOperation(db: Database.Database, operation:
   }
 }
 
-/** 执行一次改动：语义层的改动和保存的筛选的改写在同一事务里；筛选改写前后的定义附在这批改动上。 */
+/**
+ * 执行一次改动：语义层的改动和保存的筛选的改写在同一事务里；筛选改写前后的定义附在这批改动上。
+ * numberToText 与 targetTagId 只用于改型，含义同字段端口的 confirmType；工作区命令的改型不带它们。
+ */
 export function withSemanticSchemaOperation<T>(
   db: Database.Database,
   operation: SemanticSchemaOperation,
   expectedImpact: string | undefined,
   run: (commit: () => SemanticSchemaChangeItem) => T,
-  numberToText?: SemanticNumberToText
+  numberToText?: SemanticNumberToText,
+  targetTagId?: string
 ): T {
   const layer = layerOf(db);
   const finish = (commit: () => SemanticSchemaChange): SemanticSchemaChange => {
@@ -317,7 +321,7 @@ export function withSemanticSchemaOperation<T>(
       })
     );
   return operation.op === 'change_property_type'
-    ? layer.prepareTypeChange(operation.property, operation.value_type, expectedImpact, prepared, numberToText)
+    ? layer.prepareTypeChange(operation.property, operation.value_type, expectedImpact, prepared, numberToText, targetTagId)
     : prepared(() => runOperation(layer, operation));
 }
 

@@ -1,6 +1,11 @@
 import { z } from 'zod';
 const id = z.string().min(1);
 export const taskInvoke = 'base:tasks';
+export const strandedTasksSchema = z.strictObject({
+  doing: z.int().nonnegative(),
+  review: z.int().nonnegative(),
+  message: id,
+});
 const reviewTarget = z.strictObject({
   table: id,
   rowId: id,
@@ -16,7 +21,8 @@ export const taskMessage = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('notes'), table: id, rowId: id }),
   reviewTarget.extend({ action: z.literal('reclaim'), note: z.string().trim().optional(), ...claimEnd }),
   reviewTarget.extend({ action: z.literal('cancel'), note: z.string().trim().optional(), ...claimEnd }),
-  reviewTarget.extend({ action: z.literal('approve') }),
+  // 通过时可以留一句话，不留也一步完成。
+  reviewTarget.extend({ action: z.literal('approve'), note: z.string().trim().optional() }),
   reviewTarget.extend({ action: z.literal('return'), note: z.string().trim() }),
 ]);
 
@@ -49,10 +55,11 @@ export const taskRow = z.strictObject({
 });
 export const taskNote = z.strictObject({
   id,
-  kind: z.enum(['return', 'submit']),
+  kind: z.enum(['return', 'submit', 'approve', 'release']),
   note: z.string(),
   createdAt: z.int().nullable(),
-  authorLabel: z.string().nullable().optional(),
+  authorKind: z.enum(['user', 'agent']),
+  authorLabel: z.string().nullable(),
 });
 export const taskNotesReply = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true), result: z.array(taskNote) }),

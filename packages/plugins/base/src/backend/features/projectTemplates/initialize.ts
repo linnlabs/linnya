@@ -10,8 +10,6 @@ import { createBaseDocument } from '../baseDocument/documentHook';
 import { readLayout } from '../baseDocument/content';
 import { editLayout } from '../baseDocument/editLayout';
 import { changeColumn } from '../columnManagement/manageColumns';
-import { setRoles } from '../columnManagement/roles';
-import type { BaseColumnRole } from '../../../shared/definitions/columnOperations';
 import { templates } from './catalog';
 
 export function initializeTemplate(
@@ -44,7 +42,6 @@ export function initializeTemplate(
       for (const spec of specs) {
         const id = tables.get(spec.name);
         if (!id) throw new Error('模板缺少目标表。');
-        const roles: Partial<Record<BaseColumnRole, string>> = {};
         const fieldIds = new Map<string, string>();
         let revision = 0;
         for (const f of spec.fields) {
@@ -56,6 +53,7 @@ export function initializeTemplate(
             expectedLayoutRevision: revision,
             name: f.name,
             type: f.type,
+            taskRole: f.taskRole,
             options: f.options,
             ...(f.anyTarget
               ? { anyTarget: true as const }
@@ -65,27 +63,17 @@ export function initializeTemplate(
           if (!result.ok) throw new Error(`${result.code} · ${result.message}`);
           fieldIds.set(f.name, result.result.columnId);
           revision = result.result.revision;
-          if (f.role) roles[f.role] = result.result.columnId;
-        }
-        if (Object.keys(roles).length) {
-          const result = setRoles(db, projectId, {
-            containerId: id,
-            expectedLayoutRevision: revision,
-            roles,
-          });
-          if (!result.ok) throw new Error(result.message);
-          revision = result.result.revision;
         }
         const layout = readLayout(db, id),
           { columns } = layout;
         const column = (name: string) => {
           const c = columns.find(c => c.columnId === fieldIds.get(name));
-          if (!c) throw new Error(`模板字段不存在：${name}`);
+          if (!c) throw new Error(`未找到模板字段“${name}”。`);
           return c;
         };
         for (const v of spec.views) {
           step = `${spec.name} · ${v.name}视图`;
-          const status = columns.find(c => c.columnId === roles.status);
+          const status = columns.find(c => c.taskRole === 'status');
           const terms =
             v.review && status
               ? [

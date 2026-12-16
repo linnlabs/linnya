@@ -1,3 +1,4 @@
+import { conflictCells, uniqueIssues, uniqueMessage, uniqueOccupant } from '../recordWrites/uniqueConflicts';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import type { SemanticRecordChange } from '@plugin/backend/semanticRecords';
@@ -46,7 +47,7 @@ function rowChanges(runtime: ReturnType<BaseRowsFor>, msg: RowMessage): Semantic
   return rows.map(({ rowId: id, expectedVersion: expectedRevision }, i) => {
     const row = records.read(id);
     if (!row || row.containerId !== containerId || (msg.op === 'deleteRows' && row.inTrash))
-      throw new InputFailure('record_unavailable', '所选记录已不在这张表中。');
+      throw new InputFailure('record_unavailable', '所选记录已不在本表中。');
     if (msg.op === 'restoreRows' && !row.inTrash)
       throw new InputFailure('record_unavailable', '所选记录已不在回收站。');
     if (positions) return { kind: 'move', id, expectedRevision, positionKey: positions[i] };
@@ -66,14 +67,41 @@ export function editGridRows(
     // 锁内按同一份手动顺序定位锚点并核对表归属；任一行版本过期由记录批次整批回滚。
     const batch = createWorkspaceWriteTransaction(db, () => {
       const changes = rowChanges(runtime, msg);
-      return runtime.access.records.writeBatch(changes);
+      const result = runtime.access.records.writeBatch(changes);
+      if (
+        msg.op === 'restoreRows' &&
+        result.kind === 'rejected' &&
+        result.failure.kind === 'unique_conflict'
+      ) {
+        // 记录端口已回滚这批行。仍在外层写锁内，能区分同批互撞与被活动记录占用。
+        const table = msg.request.containerId;
+        const issues = uniqueIssues(runtime, table, runtime.layoutFor(table), changes);
+        return { ...result, conflicts: conflictCells(issues) };
+      }
+      return result;
     })();
-    if (batch.kind === 'rejected')
+    if (batch.kind === 'rejected') {
+      const layout = runtime.layoutFor(msg.request.containerId);
+      const conflict =
+        batch.failure.kind === 'unique_conflict'
+          ? uniqueOccupant(runtime.access.records, layout, batch.failure.conflictId)
+          : undefined;
       return {
         ok: false,
         code: batch.failure.kind,
-        message: '未能保存对所选记录的更改。',
+        ...(conflict && { conflict }),
+        ...('conflicts' in batch && { conflicts: batch.conflicts }),
+        message:
+          batch.failure.kind === 'unique_conflict'
+            ? uniqueMessage(
+                runtime.access.records,
+                layout,
+                batch.failure.fieldId,
+                batch.failure.conflictId
+              )
+            : '未能保存对所选记录的更改。',
       };
+    }
     const rows = batch.receipts.map(({ id, revision }) => ({ rowId: id, version: revision }));
     if ('rows' in msg.request) return { ok: true, result: rows };
     return { ok: true, result: rows[0] };

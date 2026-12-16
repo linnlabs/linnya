@@ -45,7 +45,7 @@ describe('BaseGrid 列格式设置与单行文本编辑', () => {
 
     const mutations: BaseColumnMutation[] = [];
     const columnsRef = ref<readonly BaseGridColumn[]>([
-      { id: 'c0', label: '名称', type: 'text', width: 200, settings: { multiline: false }, multiline: false },
+      { id: 'c0', label: '名称', type: 'text', width: 200, settings: { multiline: false } },
       { id: 'c1', label: '预算', type: 'number', width: 160 },
       { id: 'c2', label: '日期', type: 'date', width: 140 },
     ]);

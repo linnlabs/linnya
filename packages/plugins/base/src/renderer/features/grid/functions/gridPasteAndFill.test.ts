@@ -60,6 +60,14 @@ describe('gridPasteAndFill', () => {
     ]);
   });
 
+  it('preserves out-of-range, surrogate, and zero HTML numeric references instead of throwing', () => {
+    const html =
+      '<table><tbody><tr><td>&#99999999;|&#xFFFFFFFF;|&#55296;|&#xD800;|&#xDFFF;|&#0;|&#x0;|&#65;|&#x4e2d;|&amp;</td></tr></tbody></table>';
+    expect(parseHtmlTableToMatrix(html)).toEqual([
+      ['&#99999999;|&#xFFFFFFFF;|&#55296;|&#xD800;|&#xDFFF;|&#0;|&#x0;|A|中|&'],
+    ]);
+  });
+
   it('expands single-cell clipboard across multi-cell selection and expands matrix from active origin', () => {
     const singleExpanded = expandPasteMatrixToTarget({
       matrix: [['待核实']],

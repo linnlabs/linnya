@@ -1,5 +1,10 @@
+import type { BaseColumnRole } from '../../../shared/definitions/taskColumns';
 import { createHash } from 'node:crypto';
-import type { SemanticFieldPort, SemanticFieldDefinition, SemanticNumberToText } from '@plugin/backend/semanticFields';
+import type {
+  SemanticFieldPort,
+  SemanticFieldDefinition,
+  SemanticNumberToText,
+} from '@plugin/backend/semanticFields';
 import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
 import type { BaseColumnPreview } from '../../../shared/definitions/columnOperations';
 import type { BaseColumn } from '../baseDocument/layout';
@@ -9,7 +14,8 @@ import { presentedType } from './projection';
 export class ColumnFailure extends Error {
   constructor(
     readonly code: string,
-    message: string
+    message: string,
+    readonly claimedCount?: number
   ) {
     super(message);
   }
@@ -29,7 +35,7 @@ export function assertRetypable(
   if (presentedType(col, field) === 'autonumber' || type === 'autonumber')
     throw new ColumnFailure(
       'invalid_definition',
-      '自动编号由系统分配，不能改成其他类型；要编号请新建一列自动编号。'
+      '自动编号列不可与其他类型互相转换。如需自动编号，请新建自动编号列。'
     );
 }
 /** 共享字段只有一份值。按发起表的当前显示改写，不能沿用切换显示之前的旧格式。 */
@@ -56,10 +62,11 @@ export function typePreview(
   field: SemanticFieldDefinition,
   col: BaseColumn,
   type: BaseColumnTypeId,
-  revision: number
+  revision: number,
+  taskRole?: BaseColumnRole
 ): BaseColumnPreview {
-  if (presentedType(col, field) === type)
-    throw new ColumnFailure('invalid_definition', '该列已经是这个类型。');
+  if (presentedType(col, field) === type && col.taskRole === taskRole)
+    throw new ColumnFailure('invalid_definition', '此列已为所选类型。');
   assertRetypable(col, field, type);
   const storage = baseColumnTypes[type].storage;
   if (storage !== field.valueType)
@@ -67,14 +74,16 @@ export function typePreview(
       ...fields.previewType(field.id, storage, columnNumberToText(col, field, type)),
       expectedLayoutRevision: revision,
       type,
+      ...(taskRole && { taskRole }),
     };
   // 同存储的显示类型（状态与单选、数字与货币等）只改本表的呈现，无须让 Core 重写整列值。
   // 新写入才有的约束（邮箱格式、评分范围）不追溯旧值，旧值按存储原样显示。
   const impactKey = createHash('sha256')
-    .update(JSON.stringify([field, col, type, revision]))
+    .update(JSON.stringify([field, col, type, taskRole, revision]))
     .digest('hex');
   return {
     type,
+    ...(taskRole && { taskRole }),
     expectedLayoutRevision: revision,
     affected: 0,
     cleared: 0,

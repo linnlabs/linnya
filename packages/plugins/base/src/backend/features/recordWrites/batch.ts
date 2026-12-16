@@ -1,8 +1,10 @@
+import { taskWriteSummary } from '../tasks/strandedTasks';
+import { uniqueIssues, uniqueMessage, uniqueOccupant, type UniqueIssue } from './uniqueConflicts';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
-import { taskBindings } from '../tasks/bindings';
+import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
-import { guardAgentWrite } from '../tasks/functions/taskRules';
+import { guardAgentChange, writeAgentPlans } from './agentGuard';
 import { errorToString } from '@linnya/foundation';
 import {
   writeSemanticRecordChunks,
@@ -14,6 +16,14 @@ import {
 import { ZodError } from 'zod';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { InputFailure, createChangePreparation } from './prepareChange';
+import { writeFailureMessage } from './writeFailureMessage';
+import { readableIssues } from '../inputIssues/readableIssues';
+
+class AtomicBatchRejection extends Error {
+  constructor(readonly rejection: Extract<SemanticRecordBatchResult, { kind: 'rejected' }>) {
+    super(rejection.failure.kind);
+  }
+}
 
 export type BatchMode = 'auto' | 'atomic' | 'chunked';
 export const atomicRowLimit = 500;
@@ -23,28 +33,57 @@ export async function writeRowBatch(
   items: readonly unknown[],
   mode: BatchMode,
   signal?: AbortSignal,
-  guard?: { db: PluginSqliteDatabasePort; project: string } & (
-    | { conversationId?: string }
-    | { rendererBulkColumn: string }
-  ),
-  checkpoint?: { db: PluginSqliteDatabasePort; advance(count: number): void; report?(): void }
+  guard?: { db: PluginSqliteDatabasePort; project: string; conversationId?: string },
+  checkpoint?: {
+    db: PluginSqliteDatabasePort;
+    advance(count: number): void;
+    /** 一批提交之后调用，带这一批新写记录的回执。 */
+    report?(receipts: readonly SemanticRecordWriteReceipt[]): void;
+  }
 ) {
   let committed = 0,
     batches = 0;
+  let conflicts: UniqueIssue[] | undefined;
   const rejected = (
     failedIndex: number | null,
     failure: SemanticRecordWriteFailure | { kind: string; message: string; fieldId?: string },
     firstUncommitted: number | null = committed
-  ) => ({
-    ok: false as const,
-    code: failure.kind,
-    message: 'message' in failure ? failure.message : `记录写入失败（${failure.kind}）。`,
-    committed,
-    batches,
-    firstUncommitted,
-    failedIndex,
-    failure,
-  });
+  ) => {
+    const conflictId =
+      failure.kind === 'unique_conflict'
+        ? 'conflictId' in failure && typeof failure.conflictId === 'string'
+          ? failure.conflictId
+          : conflicts?.find(issue => issue.conflictId)?.conflictId
+        : undefined;
+    // 命令行回执保持原样；界面回执带占用记录的身份，由界面按语言写说明。
+    const conflict =
+      !guard && conflictId
+        ? uniqueOccupant(runtime.access.records, runtime.layoutFor(table), conflictId)
+        : undefined;
+    return {
+      ok: false as const,
+      code: failure.kind,
+      message:
+        'message' in failure
+          ? failure.message
+          : failure.kind === 'unique_conflict'
+            ? (conflicts?.[0]?.message ??
+              uniqueMessage(
+                runtime.access.records,
+                runtime.layoutFor(table),
+                failure.fieldId,
+                failure.conflictId
+              ))
+            : writeFailureMessage(failure),
+      ...(conflict && { conflict }),
+      ...(conflicts?.length && { conflicts }),
+      committed,
+      batches,
+      firstUncommitted,
+      failedIndex,
+      failure,
+    };
+  };
   if (!items.length || (mode === 'atomic' && items.length > atomicRowLimit))
     return rejected(null, {
       kind: 'invalid_batch_size',
@@ -62,16 +101,17 @@ export async function writeRowBatch(
     return changes;
   }
   const records = runtime.access.records;
+  const summary = taskWriteSummary(runtime.db, table);
   let receipts: readonly SemanticRecordWriteReceipt[] = [];
   let writing = false;
   function commit(batch: readonly SemanticRecordChange[]): SemanticRecordBatchResult {
     if (signal?.aborted) throw new InputFailure('cancelled', '命令已取消。');
     // 等待期间其他连接可能追加行或修改字段；按新的表尾及活动定义解释这一批。
     const changes = committed ? prepare(items.slice(committed, committed + batch.length)) : batch;
-    function write(changesToWrite: readonly SemanticRecordChange[]) {
+    function write(apply: () => SemanticRecordBatchResult) {
       writing = true;
       const persist = () => {
-        const result = records.writeBatch(changesToWrite);
+        const result = apply();
         if (result.kind === 'written') checkpoint?.advance(result.receipts.length);
         return result;
       };
@@ -81,71 +121,84 @@ export async function writeRowBatch(
       writing = false;
       return result;
     }
-    // 在写锁里核对最新角色及领取者，成批写也不能绕过任务审核。
+    // 在写锁里核对当前任务列及领取者，成批写也不能绕过任务审核。
     const result = guard
       ? createWorkspaceWriteTransaction(guard.db, () => {
           const layout = runtime.layoutFor(table);
-          const generated = new Set(
-            layout.columns.filter(c => c.generation).map(c => c.columnId)
-          );
-          for (const [index, change] of changes.entries()) {
-            const field =
-              'cells' in change && Object.keys(change.cells).find(id => generated.has(id));
-            if (field) {
-              preparingIndex = committed + index;
-              throw new InputFailure(
-                'generated_column_readonly',
-                '生成列不能通过此写入入口修改。',
-                field
-              );
-            }
-          }
-          const bindings = taskBindings(guard.db, guard.project, table, layout);
-          if ('rendererBulkColumn' in guard) {
-            if (bindings?.status.columnId === guard.rendererBulkColumn)
-              throw new TaskFailure('task_action_required', '状态变更请使用任务命令。');
-            return write(changes);
-          }
-          const guarded = bindings
-            ? changes.map((change, index) => {
-                preparingIndex = committed + index;
-                return guardAgentWrite(
-                  change,
-                  bindings,
-                  change.kind === 'create' ? null : records.read(change.id),
-                  guard.conversationId
-                );
-              })
-            : changes;
+          const bindings = taskBindings(layout);
+          // 列权限对所有表生效，不只是任务表。
+          const guarded = changes.map((change, index) => {
+            preparingIndex = committed + index;
+            return guardAgentChange(
+              change,
+              layout,
+              bindings,
+              change.kind === 'create' ? null : records.read(change.id),
+              guard.conversationId,
+              runtime
+            );
+          });
           preparingIndex = null;
-          return write(guarded);
+          const result = write(() => writeAgentPlans(runtime, guarded));
+          if (result.kind === 'written') guarded.forEach(summary.add);
+          return result;
         })()
-      : write(changes);
+      : write(() => records.writeBatch(changes));
     if (result.kind === 'written') {
       committed += result.receipts.length;
       batches++;
       receipts = result.receipts;
-      checkpoint?.report?.();
+      checkpoint?.report?.(result.receipts);
     }
     return result;
+  }
+  // 有唯一约束时，不可将前一段永久提交后才发现后一段重复。仍按宿主上限分段，共用外层写锁。
+  function atomicChunks(
+    changes: readonly SemanticRecordChange[]
+  ): Extract<SemanticRecordBatchResult, { kind: 'rejected' }> | undefined {
+    try {
+      createWorkspaceWriteTransaction(runtime.db, () => {
+        for (let start = 0; start < changes.length; start += atomicRowLimit) {
+          const result = commit(changes.slice(start, start + atomicRowLimit));
+          if (result.kind === 'rejected')
+            throw new AtomicBatchRejection({
+              ...result,
+              changeIndex: result.changeIndex === null ? null : start + result.changeIndex,
+            });
+        }
+      })();
+    } catch (error) {
+      committed = 0;
+      batches = 0;
+      if (error instanceof AtomicBatchRejection) return error.rejection;
+      throw error;
+    }
   }
   try {
     if (signal?.aborted) throw new InputFailure('cancelled', '命令已取消。');
     // 宿主接收已解析的记录操作，输入不合法时在启动导入前就给出文件行号。
     const changes = prepare(items);
-    const result = chunked
-      ? (await writeSemanticRecordChunks({ ...records, writeBatch: commit }, changes)).rejection
-      : commit(changes);
+    const result = !chunked
+      ? commit(changes)
+      : !checkpoint && runtime.layoutFor(table).columns.some(c => c.unique)
+        ? atomicChunks(changes)
+        : (await writeSemanticRecordChunks({ ...records, writeBatch: commit }, changes)).rejection;
+    if (result?.kind === 'rejected' && result.failure.kind === 'unique_conflict')
+      conflicts = uniqueIssues(runtime, table, runtime.layoutFor(table), changes);
     if (result?.kind === 'rejected')
       return rejected(
         result.changeIndex === null ? null : committed + result.changeIndex,
         result.failure
       );
   } catch (error) {
-    if (writing)
+    if (writing && !(error instanceof InputFailure))
       return rejected(null, { kind: 'commit_unknown', message: errorToString(error) }, null);
     if (error instanceof TaskFailure)
-      return rejected(preparingIndex, { kind: error.code, message: error.message });
+      return rejected(preparingIndex, {
+        kind: error.code,
+        message: error.message,
+        ...(error.fieldId ? { fieldId: error.fieldId } : {}),
+      });
     if (error instanceof InputFailure)
       return rejected(preparingIndex, {
         kind: error.code,
@@ -153,11 +206,14 @@ export async function writeRowBatch(
         fieldId: error.fieldId,
       });
     if (error instanceof ZodError)
-      return rejected(preparingIndex, { kind: 'invalid_input', message: error.message });
+      return rejected(preparingIndex, {
+        kind: 'invalid_input',
+        message: readableIssues(error.issues),
+      });
     return rejected(null, { kind: 'preparation_failed', message: errorToString(error) });
   }
   return {
     ok: true as const,
-    result: chunked ? { committed, batches } : { committed, batches, receipts },
+    result: { committed, batches, ...(!chunked && { receipts }), ...summary.fields() },
   };
 }

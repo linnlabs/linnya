@@ -13,6 +13,7 @@ import {
   shouldOpenMultilineEditorUpward,
 } from '../functions/cellEditors';
 import { formatCardField } from '../functions/cardFieldDisplay';
+import { usesRichCellDisplay } from '../functions/cellDisplayMode';
 import type { GenerationCellState, GenerationKind } from '../functions/gridGeneration';
 import type { useGridGeneration } from '../orchestration/useGridGeneration';
 import type { useGridHoverState } from '../orchestration/useGridHoverState';
@@ -85,6 +86,8 @@ const props = defineProps<{
   isRowEditing: (rowId: string | undefined) => boolean;
   shouldShowRowExpandButton: ReturnType<typeof useGridHoverState>['shouldShowRowExpandButton'];
   handleOpenRowDetail: (rowIndex: number, rowId: string) => void;
+  /** 打开占用了编辑中这一格新值的记录（“不允许重复”冲突）。 */
+  handleOpenUniqueConflict: () => void;
   handleRowHandleClick: (
     rowIndex: number,
     record: BaseWindowRow,
@@ -174,10 +177,6 @@ function formatPlainCell(
   return formatCardField(record, column, registration, props.translate);
 }
 
-function isRichCellDisplay(registration: GridCellEditorRegistration): boolean {
-  const kind = registration.displayKind;
-  return kind !== undefined && kind !== 'text' && kind !== 'number';
-}
 
 function isInlineEditingCell(rowId: string | undefined, columnId: string): boolean {
   const session = editController.session.value;
@@ -347,7 +346,7 @@ function isEditorUpward(physicalTop: number): boolean {
               frozenEntry.isTitleColumn ? '…' : ''
             )
           "
-          :is-rich-display="isRichCellDisplay(frozenEntry.registration)"
+          :is-rich-display="usesRichCellDisplay(frozenEntry.registration, frozenEntry.column)"
           :generation-badge="
             getVisibleGenerationBadge(item.slot.index, frozenEntry.column, item.record)
           "
@@ -364,6 +363,7 @@ function isEditorUpward(physicalTop: number): boolean {
           @resolve-conflict-use-mine="handleConflictUseMine"
           @resolve-conflict-use-latest="handleConflictUseLatest"
           @blur-outside="handleEditorBlurOutside"
+          @open-conflict-record="handleOpenUniqueConflict"
           @open-row-detail="handleOpenRowDetail"
           @fill-handle-mouse-down="onFillHandleMouseDown"
           @retry-generation="(colId, rowId) => generation.retryFailed(colId, [rowId])"
@@ -394,7 +394,7 @@ function isEditorUpward(physicalTop: number): boolean {
           :is-fill-handle-cell="isFillHandleCell"
           :get-cell-issue="getCellIssue"
           :format-plain-cell="formatPlainCell"
-          :is-rich-cell-display="isRichCellDisplay"
+          :is-rich-cell-display="usesRichCellDisplay"
           :get-visible-generation-badge="getVisibleGenerationBadge"
           :is-generation-column-active="isGenerationColumnActive"
           :is-cell-hovered-or-active="isCellHoveredOrActive"
@@ -405,6 +405,7 @@ function isEditorUpward(physicalTop: number): boolean {
           @resolve-conflict-use-mine="handleConflictUseMine"
           @resolve-conflict-use-latest="handleConflictUseLatest"
           @blur-outside="handleEditorBlurOutside"
+          @open-conflict-record="handleOpenUniqueConflict"
           @fill-handle-mouse-down="onFillHandleMouseDown"
           @retry-generation="(colId, rowId) => generation.retryFailed(colId, [rowId])"
           @regenerate-cell="(colId, rowId) => generation.regenerateCell(colId, rowId)"

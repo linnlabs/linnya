@@ -7,6 +7,7 @@ import type {
   BaseGridDateGroupUnit,
   BaseGridRowHeight,
   BaseGridTableSource,
+  BaseQueryRowReader,
 } from './gridTypes';
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
@@ -30,6 +31,7 @@ export type GridRenderedRowItem =
 
 export interface GridRuntimeOptions {
   readonly table: Ref<BaseGridTableSource>;
+  readonly tableRows: Ref<BaseQueryRowReader>;
   readonly columns: Ref<readonly BaseGridColumn[] | undefined>;
   readonly showAddColumn?: Ref<boolean>;
   readonly hiddenColumns?: Ref<readonly BaseGridColumn[] | undefined>;

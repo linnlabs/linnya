@@ -1,4 +1,5 @@
 import type {
+  BaseAgentGroupSummary,
   BaseAgentRecord,
 } from '../../../../shared/features/agentReview/messages';
 import type { BaseReviewTarget } from '../definitions/agentReview';
@@ -42,6 +43,11 @@ export function reviewTargets(records: readonly BaseAgentRecord[]): BaseReviewTa
       ? cells.map(({ columnId }) => ({ kind, rowId, columnId }))
       : [{ kind, rowId }]
   );
+}
+
+/** 一组改动的审阅目标总数，与 reviewTargets 同一口径：修改按格子算，新增、删除按行算。 */
+export function groupTargetCount({ counts }: BaseAgentGroupSummary) {
+  return counts.added + counts.deleted + counts.cells;
 }
 
 export function targetIndex(targets: readonly BaseReviewTarget[], focus: BaseReviewTarget | null) {

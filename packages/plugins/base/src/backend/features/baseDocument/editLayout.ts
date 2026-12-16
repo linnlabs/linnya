@@ -11,22 +11,32 @@ import {
 } from '@plugin/backend/workspaceRuntime';
 import { baseFileType, basePluginMeta } from '../../../shared/manifest/basePlugin';
 import {
-  documentLayout,
   storedLayoutSchema,
   type BaseLayout,
 } from '../../../shared/features/baseDocument/layout';
 import {
   projectStructure,
   readBaseContent,
-  readStoredContent,
+  readLayoutForEdit,
   readLayout,
   requireBaseProject,
 } from './content';
 import { layoutSchema, applyViewChange, type ViewChange, type BaseColumn } from './layout';
 
+/**
+ * 布局版本对不上有两种原因，说法和下一步不同：比当前旧是别处先改了表，重新读取再改；
+ * 比当前新不可能来自界面，只会是命令行调用方把版本号取错了，说成“别处改过”会误导它去反复刷新。
+ */
 export class LayoutRevisionConflict extends Error {
-  constructor(readonly currentRevision: number) {
-    super('表格刚在别处被修改，请刷新后再试。');
+  constructor(
+    readonly expectedRevision: number,
+    readonly currentRevision: number
+  ) {
+    super(
+      expectedRevision > currentRevision
+        ? `提交的表格版本 ${expectedRevision} 高于当前版本 ${currentRevision}。请重新读取表格结构并使用当前版本重试。`
+        : `表格已更新（提交版本 ${expectedRevision}，当前版本 ${currentRevision}）。请重新读取表格结构后重试。`
+    );
   }
 }
 type LayoutEdit = ViewChange | { kind: 'bind'; columns: readonly BaseColumn[] };
@@ -74,8 +84,9 @@ export function commitLayout<T>(
 ) {
   const saved = createWorkspaceWriteTransaction(db, () => {
     requireBaseProject(db, id, projectId);
-    const layout = documentLayout(readStoredContent(db, id));
-    if (layout.revision !== expectedRevision) throw new LayoutRevisionConflict(layout.revision);
+    const layout = readLayoutForEdit(db, projectId, id);
+    if (layout.revision !== expectedRevision)
+      throw new LayoutRevisionConflict(expectedRevision, layout.revision);
     const { layout: updated, result, changed } = mutate(layout);
     if (!changed) return { layout, result };
     const next = storedLayoutSchema.parse({ ...updated, revision: layout.revision + 1 });

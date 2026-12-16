@@ -1,4 +1,5 @@
 import { JsonValueSchema } from '@app/schemas';
+import { formatColumnNumber } from '../../../shared/features/displayColumns/numberDisplay';
 import { isStructuredStorage } from '@app/schemas/semantic-field-values';
 import type {
   SemanticRecord,
@@ -20,13 +21,9 @@ export const relationStateText = {
   tag_mismatch: '（目标标签已变更）',
 } satisfies Record<SemanticRecordRelationTarget['state'], string>;
 /** 仅格式化展示投影，原数值仍用于排序、编辑及 CSV；单位后缀不会缩放数值。 */
+/** 给 Agent、命令行和界面的数字文字；不传界面语言，列上开着大数缩写也写完整数字，Agent 要能拿去算。 */
 export function formatNumberCell(value: number, settings: NonNullable<BaseColumn['settings']>) {
-  const { prefix = '', suffix = '', decimalPlaces, useGrouping = false } = settings;
-  const precision =
-    decimalPlaces === undefined
-      ? { maximumSignificantDigits: 21 }
-      : { minimumFractionDigits: decimalPlaces, maximumFractionDigits: decimalPlaces };
-  return prefix + new Intl.NumberFormat('en-US', { useGrouping, ...precision }).format(value) + suffix;
+  return formatColumnNumber(value, settings);
 }
 export function projectRowValues(
   row: SemanticRecord,

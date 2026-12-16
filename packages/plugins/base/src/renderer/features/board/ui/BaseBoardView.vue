@@ -130,8 +130,8 @@ const undoHistory = useTableUndoHistory({
   containerId: computed(() => props.table.containerId),
   source: computed(() => props.table.source),
   translate: computed(() => props.translate),
-  onAfterApply: ({ removedColumnId }) => {
-    if (removedColumnId && props.columns.some(col => col.id === removedColumnId)) return;
+  onAfterApply: ({ removedColumnIds }) => {
+    if (removedColumnIds.some(id => props.columns.some(col => col.id === id))) return;
     void runtime.reloadBoard();
   },
 });
@@ -1004,6 +1004,7 @@ onBeforeUnmount(() => {
             semantic-role="menu"
             variant="minimal"
             :bordered="false"
+            min-width="160px"
             :external-trigger-ref="retainedCardMenuAnchor"
             :enable-keyboard-nav="true"
             :trigger-aria-label="tBoard('base.board.cardActionsAria')"

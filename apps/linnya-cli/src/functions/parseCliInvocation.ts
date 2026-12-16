@@ -175,13 +175,26 @@ function readToolCallArgs(tokens: ParsedTokens, toolName: string | undefined, re
   if (toolName !== CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME) usageError('--input-file only applies to tools call plugin_cli');
   if (typeof args !== 'object' || args === null || Array.isArray(args)) usageError('tools call arguments must be a JSON object');
   if ('input_files' in args) usageError('--input-file and input_files in the arguments are mutually exclusive');
-  let text: string;
-  try {
-    text = readTextFile(inputFile);
-  } catch {
-    usageError('--input-file must name a readable UTF-8 text file');
-  }
+  const text = readLocalFile('input-file', inputFile, 'UTF-8 text', readTextFile);
   return { ...args, input_files: [{ name: path.basename(inputFile), text }] };
+}
+
+/**
+ * 读本机文件失败时说清楚到底找的是哪个文件。相对路径按 CLI 进程的工作目录解析，
+ * 而经 `pnpm linnya:cli` 等脚本入口运行时，工作目录是脚本所在目录，不是调用方的 Shell 目录；
+ * 只说“必须是可读文件”时，调用方看不出路径被解析到了别处。
+ */
+function readLocalFile(option: string, file: string, kind: string, readTextFile: ReadCliTextFile): string {
+  try {
+    return readTextFile(file);
+  } catch (error) {
+    const resolved = path.resolve(file);
+    const where = path.isAbsolute(file)
+      ? resolved
+      : `${resolved} (relative to the working directory ${process.cwd()}; pass an absolute path to read another location)`;
+    const reason = error instanceof Error ? `: ${error.message}` : '';
+    usageError(`--${option} must name a readable ${kind} file; could not read ${where}${reason}`);
+  }
 }
 
 /**
@@ -194,12 +207,7 @@ function readJsonInput(tokens: ParsedTokens, name: JsonInputName, readTextFile: 
   if (inline && file) usageError(`--${name}-file and --${name}-json are mutually exclusive`);
   if (inline) return parseJsonOption(tokens, `${name}-json`);
   if (!file) return undefined;
-  let content: string;
-  try {
-    content = readTextFile(file);
-  } catch {
-    usageError(`--${name}-file must name a readable UTF-8 JSON file`);
-  }
+  const content = readLocalFile(`${name}-file`, file, 'UTF-8 JSON', readTextFile);
   try {
     const parsed: unknown = JSON.parse(content);
     return parsed;

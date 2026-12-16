@@ -1,10 +1,13 @@
 import { computed, getCurrentInstance, shallowRef } from 'vue';
+import type { BaseTaskColumnType } from '@plugin/base/shared';
+import { countTableRows } from '../../rowWindowTransport';
 import type { BaseGridTableSource } from '../definitions/gridTypes';
 import {
   formatGridMessage,
   resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
+import { submitNewColumns } from './submitNewColumns';
 import type { useGridStructureOps } from './useGridStructureOps';
 import type { useTableUndoHistory } from './useTableUndoHistory';
 import type {
@@ -31,6 +34,8 @@ export function useGridAddColumn(options: {
     readonly busy: boolean;
     readonly error: string | null;
     readonly similarName: string | null;
+    /** 表里已有记录；选中任务状态后才数，未数前按没有处理。 */
+    readonly hasRecords: boolean;
   } | null>(null);
 
   const effectiveInsertIndicator = computed(() => {
@@ -67,11 +72,36 @@ export function useGridAddColumn(options: {
       busy: false,
       error: null,
       similarName: null,
+      hasRecords: false,
     };
   }
 
   function handleHeaderAddColumn(anchorEl: HTMLElement): void {
     requestAddOrInsertColumn({ anchorEl, fromHeader: true });
+  }
+
+  /**
+   * 选中任务状态时数一次整张表，不套视图筛选：被筛掉的旧记录同样会是空状态。
+   * 已有记录时表单说明旧记录要设为待办才能领取。
+   */
+  async function handleTaskTypeChange(taskType: BaseTaskColumnType | null): Promise<void> {
+    const opened = internalAddPopover.value;
+    if (!opened || taskType !== 'task_status') return;
+    try {
+      const count = await countTableRows({ containerId: options.table.containerId, sorts: [] });
+      const current = internalAddPopover.value;
+      if (current?.anchorEl === opened.anchorEl) internalAddPopover.value = { ...current, hasRecords: count > 0 };
+    } catch (error) {
+      const current = internalAddPopover.value;
+      if (current?.anchorEl !== opened.anchorEl) return;
+      internalAddPopover.value = {
+        ...current,
+        error:
+          error instanceof Error
+            ? resolveGridText(options.translate, error.message)
+            : formatGridMessage(options.translate, 'base.grid.column.operationsUnavailable'),
+      };
+    }
   }
 
   function closeInternalAddPopover(): void {
@@ -85,37 +115,30 @@ export function useGridAddColumn(options: {
     internalAddPopover.value = { ...current, busy: true, error: null };
     try {
       const target = options.currentLayoutTarget();
-      const receipt = await ops.apply({
-        kind: 'create',
-        containerId: options.table.containerId,
-        viewId: target.viewId,
-        expectedLayoutRevision: target.expectedLayoutRevision,
-        name: payload.name,
-        type: payload.type,
-        ...(payload.options ? { options: payload.options } : {}),
-        ...(payload.settings ? { settings: payload.settings } : {}),
-        ...(payload.targetTableId === 'project:any'
-          ? { anyTarget: true }
-          : payload.targetTableId
-            ? { targetTableId: payload.targetTableId }
-            : {}),
-        ...(payload.placement ? { placement: payload.placement } : {}),
-        ...(payload.allowSimilar ? { allowSimilar: true } : {}),
-      });
-      if (!receipt.ok) {
+      const submitted = await submitNewColumns(
+        ops,
+        options.translate,
+        {
+          containerId: options.table.containerId,
+          viewId: target.viewId,
+          expectedLayoutRevision: target.expectedLayoutRevision,
+        },
+        payload
+      );
+      if (!submitted.ok) {
         internalAddPopover.value = {
           ...current,
           busy: false,
-          error: resolveGridText(options.translate, receipt.message),
-          similarName: receipt.code === 'similar_name' ? payload.name : null,
+          error: submitted.message,
+          similarName: submitted.code === 'similar_name' ? payload.name : null,
         };
         return;
       }
-      options.updateLayoutRevision(receipt.result.revision);
+      options.updateLayoutRevision(submitted.revision);
+      // 一次提交建出的几列记成一步：按一次撤销全部移除，再按一次重做全部恢复。
       options.recordStep({
         kind: 'columnCreate',
-        columnId: receipt.result.columnId,
-        columnLabel: payload.name,
+        columns: submitted.columns.map(column => ({ columnId: column.columnId, columnLabel: column.name })),
       });
       internalAddPopover.value = null;
     } catch (error) {
@@ -139,5 +162,6 @@ export function useGridAddColumn(options: {
     handleHeaderAddColumn,
     closeInternalAddPopover,
     submitInternalAddPopover,
+    handleTaskTypeChange,
   };
 }

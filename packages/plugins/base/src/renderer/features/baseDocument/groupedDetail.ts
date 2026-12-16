@@ -23,7 +23,10 @@ export function resolveGroupKeyIdForCell(
   );
 }
 
-/** 详情只对带视图筛选的查询使用屏幕顺序。反查、已移出视图的记录仍按全表身份读取。 */
+/**
+ * 分组网格里详情按屏幕顺序（组的先后、组内顺序）数位置和切上下条。
+ * 这里只接按当前视图的读取；已移出视图的记录、同表被引用记录按全表读，走表格页另给的按给定查询读的入口，不经过这里。
+ */
 export function groupedDetail(
   source: BaseRowWindowSource,
   grouping: NonNullable<BaseView['group']>,
@@ -50,9 +53,8 @@ export function groupedDetail(
     preferActiveGroup: () => {
       last = undefined;
     },
-    count: query => (query.filter ? Promise.resolve(offset) : source.count(query)),
+    count: () => Promise.resolve(offset),
     async locate(query, rowId) {
-      if (!query.filter) return source.locate(query, rowId);
       const cell = active();
       const preferred =
         last?.rowId === rowId
@@ -73,7 +75,6 @@ export function groupedDetail(
       return null;
     },
     async readWindow(request) {
-      if (!request.filter) return source.readWindow(request);
       const { window } = request;
       const start = window.kind === 'range' ? window.start : Number(window.after);
       if (!Number.isSafeInteger(start) || start < 0) throw new Error('分组详情窗口序号无效。');

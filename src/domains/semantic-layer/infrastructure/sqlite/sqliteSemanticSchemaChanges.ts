@@ -34,6 +34,7 @@ import {
   assertEditedValueCanRevert,
   reconstructLegacySchemaChangeValue,
   translateSchemaChangeValue,
+  validateRelationTag,
 } from '@app/schemas/semantic-field-values';
 import {
   type SemanticOptionInput,
@@ -424,7 +425,8 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     toType: SemanticValueType,
     expectedImpact: string | undefined,
     finish: (commit: () => SemanticSchemaChange) => T,
-    numberToText?: SemanticNumberToText
+    numberToText?: SemanticNumberToText,
+    targetTagId?: string
   ): T {
     return withRetypePlan(
       db,
@@ -432,6 +434,8 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
       false,
       () => {
         const property = editableType(idOrName);
+        // 与新建字段同一条校验。准备阶段读到的标签在提交前若被删改，定义水位会变，提交时整批报冲突。
+        validateRelationTag(toType, targetTagId, id => context.tags().some(tag => tag.id === id));
         const { stage, preview } = planRetypeValues(
           db,
           property,
@@ -447,7 +451,11 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
           write: (edited, token) => {
             const at = now();
             registerOptionCreators(db, property.id, property.options, preview.toOptions, actor());
-            if (toType !== 'object_refs' && property.targetTagId)
+            // 改成关系时写入调用方选的目标，省略即不限目标；离开关系时去掉原目标。
+            const nextTargetTagId =
+              toType === 'object_refs' ? (targetTagId ?? property.targetTagId ?? null) : null;
+            if (targetTagId !== undefined) setRelationTarget(property.id, targetTagId);
+            else if (toType !== 'object_refs' && property.targetTagId)
               setRelationTarget(property.id, null);
             writeOptions(property.id, toType, preview.toOptions);
             const defaults = rewriteDefaults(property.id, value => {
@@ -472,7 +480,10 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
                   options: property.options,
                   targetTagId: property.targetTagId,
                 },
-                to: { valueType: toType, options: preview.toOptions },
+                // 改型记录改后实际写入的关系目标。关系之间可以换目标后再改回同一类型，
+                // 只比类型或选项发现不了，撤回更早的改型就会覆盖后来选的关联表；旧记录没有这个字段，
+                // 撤回时仍按原来的类型与选项规则处理。
+                to: { valueType: toType, options: preview.toOptions, targetTagId: nextTargetTagId },
                 historyToken: token,
                 defaults,
               },
@@ -532,6 +543,14 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
           throw new SemanticLayerError(
             'undo_conflict',
             `“${property.name}”之后又修改了选项，撤回后续改动后才能撤回此项`
+          );
+        if (
+          undo.to.targetTagId !== undefined &&
+          (property.targetTagId ?? null) !== undo.to.targetTagId
+        )
+          throw new SemanticLayerError(
+            'undo_conflict',
+            `“${property.name}”之后又改过关联目标，先撤回后来的改动`
           );
         const target = undo.from.targetTagId;
         if (target && !context.tags().some(tag => tag.id === target))

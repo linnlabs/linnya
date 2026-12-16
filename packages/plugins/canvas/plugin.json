@@ -73,7 +73,7 @@
   ],
   "compat": {
     "minApp": "0.0.38",
-    "rendererUi": "^3.41.0"
+    "rendererUi": "^3.42.0"
   },
   "ownedTables": [
     "canvas_documents",

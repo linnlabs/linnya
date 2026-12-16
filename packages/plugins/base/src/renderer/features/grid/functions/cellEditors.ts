@@ -1,14 +1,22 @@
 import type { JsonValue } from '@app/schemas';
-import type { BaseCellWriteReceipt, BaseColumnTypeId } from '@plugin/base/shared';
+import type {
+  BaseCellWriteReceipt,
+  BaseColumnTypeId,
+  BaseRelationItem,
+} from '@plugin/base/shared';
 import type {
   GridCellDisplayContext,
   GridCellEditorRegistration,
   GridCellEditorRegistry,
   GridCellInteractionMode,
 } from '../definitions/cellEditorRegistry';
-import type { GridTranslateFn } from '../definitions/gridMessages';
+import {
+  defaultGridMessageTranslate,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 import type { BaseGridColumn, BaseGridRowHeight } from '../definitions/gridTypes';
 import { resolveCellEditorRegistration } from './cellEditorRegistrations';
+import { formatGridWriteFailure } from './writeFailures';
 
 export {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
@@ -55,8 +63,15 @@ export interface GridEditSession {
   readonly filterQuery: string;
   readonly errorMessage: string | null;
   readonly conflict: GridEditConflict | null;
+  /** 写入因“不允许重复”被拒时占用这个值的记录；编辑器保留输入，并提供打开该记录的入口。 */
+  readonly uniqueConflict?: { readonly rowId: string };
   readonly submitting: boolean;
   readonly replaceOnEntry: boolean;
+  /**
+   * 关系格打开编辑时宿主已算好的目标标题。已选标签按它显示名字：候选每次最多 50 条，
+   * 已选目标不在当前候选里（或候选还在加载）时不能退成目标 ID。
+   */
+  readonly initialRelationItems?: readonly BaseRelationItem[];
 }
 
 export interface BeginCellEditInput {
@@ -67,6 +82,7 @@ export interface BeginCellEditInput {
   readonly rowIndex: number;
   readonly currentValue: JsonValue | undefined;
   readonly presentationText?: string;
+  readonly relationItems?: readonly BaseRelationItem[];
   readonly expectedVersion: number;
   readonly readonly?: boolean;
   readonly initialText?: string;
@@ -134,19 +150,25 @@ export function beginCellEdit(input: BeginCellEditInput): GridEditSession | null
     conflict: null,
     submitting: false,
     replaceOnEntry,
+    ...(input.relationItems ? { initialRelationItems: input.relationItems } : {}),
   };
+}
+
+/** 错误说明和它附带的“打开该记录”入口一起清掉，免得下一次别的错误旁边还挂着旧链接。 */
+function clearEditError({ uniqueConflict: _cleared, ...rest }: GridEditSession): GridEditSession {
+  return { ...rest, errorMessage: null };
 }
 
 export function updateEditDraft(session: GridEditSession, nextDraft: string): GridEditSession {
   if (session.draft === nextDraft && session.errorMessage === null) return session;
-  return { ...session, draft: nextDraft, errorMessage: null };
+  return { ...clearEditError(session), draft: nextDraft };
 }
 
 export function updateEditDraftValue(
   session: GridEditSession,
   nextValue: JsonValue
 ): GridEditSession {
-  return { ...session, draftValue: nextValue, errorMessage: null };
+  return { ...clearEditError(session), draftValue: nextValue };
 }
 
 export function updateEditFilterQuery(
@@ -167,7 +189,7 @@ export function prepareDirectValueCommit(
   return {
     kind: 'write',
     value: nextValue,
-    session: { ...session, draftValue: nextValue, submitting: true, errorMessage: null },
+    session: { ...clearEditError(session), draftValue: nextValue, submitting: true },
   };
 }
 
@@ -203,18 +225,32 @@ export function prepareEditCommit(
   return {
     kind: 'write',
     value: parsed.value,
-    session: { ...session, draftValue: parsed.value, submitting: true, errorMessage: null },
+    session: { ...clearEditError(session), draftValue: parsed.value, submitting: true },
   };
 }
 
 export function applyEditWriteReceipt(
   session: GridEditSession,
-  receipt: BaseCellWriteReceipt
+  receipt: BaseCellWriteReceipt,
+  translate: GridTranslateFn = defaultGridMessageTranslate
 ): EditWriteOutcome {
   if (receipt.ok) return { done: true, version: receipt.result.version };
+  const rest = clearEditError(session);
+  const errorMessage = formatGridWriteFailure(translate, receipt);
+  if (receipt.code === 'unique_conflict' && receipt.conflict) {
+    return {
+      done: false,
+      session: {
+        ...rest,
+        submitting: false,
+        errorMessage,
+        uniqueConflict: { rowId: receipt.conflict.rowId },
+      },
+    };
+  }
   return {
     done: false,
-    session: { ...session, submitting: false, errorMessage: receipt.message },
+    session: { ...rest, submitting: false, errorMessage },
   };
 }
 

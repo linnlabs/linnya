@@ -8,7 +8,8 @@ import { applyColumnMutation, previewColumnType } from './columnMutation';
 
 export const run: PluginFieldWorkerEntry = (db, payload, recordChange) => {
   const message = columnMessage.parse(payload);
-  if (!isColumnFieldWork(message)) throw new Error('此字段作业只接受列预览、确认和撤回。');
+  if (!isColumnFieldWork(message))
+    throw new Error('此字段作业只接受改名、删除、唯一约束、改型预览、确认和撤回。');
   const project = requireBaseProject(db, message.request.containerId);
   return message.op === 'columnPreview'
     ? previewColumnType(db, project, message.request)

@@ -15,6 +15,7 @@ import {
 } from '../functions/fileLinkPresentation';
 import { createFileLinkText, currentFileManagerPlatform } from '../functions/fileLinkText';
 import { parseFilesValue } from '../functions/fileLinkValue';
+import { currentUiLocale } from '../../../shared/functions/uiLocale';
 
 /** 没有表格页提供运行时（开发页、单独挂载的网格测试）时：只显示文件名，不查状态，操作不可用。 */
 const DETACHED_RUNTIME: FileLinksRuntime = {
@@ -44,13 +45,9 @@ export function useFileLinksRuntime(): FileLinksRuntime {
   return inject(fileLinksRuntimeKey, DETACHED_RUNTIME);
 }
 
-function documentLocale(): string {
-  return (typeof document === 'undefined' ? '' : document.documentElement.lang) || 'zh-CN';
-}
-
 /** 大小沿用宿主的存储大小写法，修改时间沿用记录详情的本地化时间写法。 */
 export function fileLinkMetaFormat() {
-  const locale = documentLocale();
+  const locale = currentUiLocale();
   return {
     size: (bytes: number) => formatStorageBytes(bytes, locale),
     time: (ms: number) => formatHistoryTime(ms, { locale }),

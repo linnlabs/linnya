@@ -2,13 +2,18 @@ import type {
   BaseChoiceDisplay,
   BaseColumnFormat,
   BaseColumnOption,
+  BaseColumnRole,
   BaseColumnTypeId,
   BaseGenerationAvailability,
   BaseGenerationSettings,
+  BaseRowQuery,
+  BaseRowWindow,
+  BaseRowWindowRequest,
   BaseRowWindowSource,
   BaseSort,
   BaseView,
 } from '@plugin/base/shared';
+import type { BaseAgentLockReason } from '../../../../shared/features/agentAccess/columnAccess';
 import type { ReferenceImageField } from '../../../../shared/features/generation/messages';
 import type { BaseGridTaskPort } from './taskTypes';
 
@@ -17,7 +22,6 @@ export type BaseGridDateGroupUnit = NonNullable<NonNullable<BaseView['group']>['
 
 export { BASE_ROW_HEIGHTS as BASE_GRID_ROW_HEIGHTS } from '@plugin/base/shared';
 export const BASE_GRID_HEADER_HEIGHT = 32;
-export const BASE_GRID_DEFAULT_COLUMN_WIDTH = 140;
 
 export interface BaseGridRelationCandidate {
   readonly kind: 'record' | 'document';
@@ -49,10 +53,14 @@ export interface BaseGridColumn {
   readonly id: string;
   readonly label: string;
   readonly type: BaseColumnTypeId;
+  /** 实际显示的宽度：视图里存了就用存的，否则按类型和格式推导（`defaultColumnWidth`）。 */
   readonly width: number;
+  /**
+   * 视图里保存的宽度，只有用户拖过或自适应过的列才有。写回视图（拖宽、拖序、隐藏、恢复）只写这一项：
+   * 把推导出的默认宽写进去，这一列以后就不再跟着类型和格式变了。
+   */
+  readonly storedWidth?: number;
   readonly readonly?: boolean;
-  readonly multiline?: boolean;
-  readonly decimalPlaces?: number;
   readonly settings?: BaseColumnFormat;
   readonly tagId?: string;
   readonly targetTagId?: string;
@@ -63,9 +71,36 @@ export interface BaseGridColumn {
     readonly revision: number;
     readonly settings: BaseGenerationSettings;
   };
+  /** Agent 不能编辑这一列的原因（关掉了列权限，或它是验收列）；允许编辑时不带。 */
+  readonly agentLock?: BaseAgentLockReason;
+  /** 开启了“不允许重复”；只有活动布局带这个标志。 */
+  readonly unique?: true;
+  /** 任务用途：按本表活动布局推导，与列名无关，每种用途一张表最多一列。 */
+  readonly taskRole?: BaseColumnRole;
+  /** 验收列的“通过”“未通过”两个选项 ID，名称和颜色可改，ID 不变。 */
+  readonly acceptance?: { readonly passedId: string; readonly rejectedId: string };
+  /** 任务状态列里标为待分诊的选项 ID；显示时用 toTaskOptions 换成待分诊类别。 */
+  readonly unclaimableOptionIds?: readonly string[];
+}
+
+/**
+ * 按给定查询读：容器、筛选、排序、查询时刻都照调用方传的用，不套当前视图。
+ * 要读全表、读别的条件（例如详情里已被筛掉的记录、整列扫描）时只能用它；
+ * 表格页的 `BaseGridTableSource.source` 是按当前视图读的，类型不同，传不进来。
+ */
+export interface BaseQueryRowReader {
+  readonly reads: 'given-query';
+  readWindow(request: BaseRowWindowRequest): Promise<BaseRowWindow>;
+  count(query: BaseRowQuery): Promise<number>;
+  locate(query: BaseRowQuery, rowId: string): Promise<number | null>;
 }
 
 export interface BaseGridTableSource {
+  /**
+   * 按当前视图读。表格页里筛选、排序、查询时刻和日期分组粒度一律取当前视图，调用方传的这几项会被替换，
+   * 只有分组键、窗口和列按传入的用（网格、看板、画廊都按视图读，所以这样最省事）。
+   * 要按别的条件读，用表格页另给的 `BaseQueryRowReader`。
+   */
   readonly source: BaseRowWindowSource;
   readonly containerId: string;
   readonly columnIds: readonly string[];
@@ -87,9 +122,10 @@ export interface BaseGridTableSource {
     readonly targetTableId?: string;
     readonly query: string;
   }) => Promise<readonly BaseGridRelationCandidate[]>;
+  /** 给列 ID 时只列这一关系列能关联的表；不给时列本项目全部的表，供选关系列的目标。 */
   readonly listRelationTargetTables?: (
     containerId: string,
-    columnId: string
+    columnId?: string
   ) => Promise<readonly BaseGridRelationTargetTable[]>;
   readonly listReferenceImageFields?: (
     containerId: string,

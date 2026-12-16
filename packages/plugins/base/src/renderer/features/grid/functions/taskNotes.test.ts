@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { TASK_MESSAGES_EN, type TaskMessageKey } from '../definitions/taskMessages';
 import type { BaseGridTaskNoteEntry } from '../definitions/taskTypes';
-import { sortAndSliceTaskNotes } from './taskNotes';
+import { formatTaskNoteAuthor, sortAndSliceTaskNotes } from './taskNotes';
 
 describe('sortAndSliceTaskNotes', () => {
   it('按时间倒序排布退回意见与交付说明，过滤空白并最多保留最近 3 条展开', () => {
@@ -35,5 +36,26 @@ describe('sortAndSliceTaskNotes', () => {
       older: [],
       hiddenCount: 0,
     });
+  });
+});
+
+describe('formatTaskNoteAuthor', () => {
+  const enTranslate = (key: string) =>
+    Object.prototype.hasOwnProperty.call(TASK_MESSAGES_EN, key)
+      ? TASK_MESSAGES_EN[key as TaskMessageKey]
+      : key;
+
+  it('按 authorKind 与 authorLabel 显示用户、具名 Agent 和无名 Agent，并随界面语言切换', () => {
+    expect(formatTaskNoteAuthor({ authorKind: 'user', authorLabel: null })).toBe('用户');
+    expect(formatTaskNoteAuthor({ authorKind: 'user', authorLabel: null }, enTranslate)).toBe('User');
+    expect(formatTaskNoteAuthor({ authorKind: 'agent', authorLabel: '编辑' })).toBe('编辑');
+    expect(formatTaskNoteAuthor({ authorKind: 'agent', authorLabel: null })).toBe('Agent');
+    expect(formatTaskNoteAuthor({ authorKind: 'agent', authorLabel: '  ' }, enTranslate)).toBe('Agent');
+  });
+
+  it('未传 authorKind 时保留显式名称、缺省时不按留言种类猜测身份', () => {
+    expect(formatTaskNoteAuthor({ authorLabel: '审核人' })).toBe('审核人');
+    expect(formatTaskNoteAuthor({ authorLabel: null })).toBeNull();
+    expect(formatTaskNoteAuthor({})).toBeNull();
   });
 });

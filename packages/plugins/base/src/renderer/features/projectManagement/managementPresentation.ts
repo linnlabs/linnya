@@ -1,6 +1,6 @@
 import type { BaseWindowRow } from '@plugin/base/shared';
 import type { ManagementPage } from '../../../shared/features/projectManagement/messages';
-import { baseFileType } from '../../../shared/manifest/basePlugin';
+import { tableDisplayName } from '../../shared/functions/tableDisplayName';
 
 export type ManagementTask = ManagementPage['tasks'][number];
 export type ManagementTable = ManagementPage['tables'][number];
@@ -25,6 +25,8 @@ export const managementFilters = [
   'review',
   'done',
   'canceled',
+  // 状态没有类别的行（例如“暂停”“阻塞”这类未分类选项），放最后。
+  'other',
 ] as const;
 export type ManagementFilter = (typeof managementFilters)[number];
 export type ManagementFilterCounts = Record<ManagementFilter, number>;
@@ -38,6 +40,7 @@ export function emptyFilterCounts(): ManagementFilterCounts {
     review: 0,
     done: 0,
     canceled: 0,
+    other: 0,
   };
 }
 
@@ -47,7 +50,9 @@ export function isManagementFilter(value: string): value is ManagementFilter {
 
 export function matchesFilter(task: ManagementTask, filter: ManagementFilter) {
   if (filter === 'all') return true;
-  return filter === 'waiting' ? task.waiting : task.category === filter;
+  if (filter === 'waiting') return task.waiting;
+  // 后端对没有类别的行给空字符串。
+  return filter === 'other' ? task.category === '' : task.category === filter;
 }
 
 export function filterCounts(tasks: readonly ManagementTask[]): ManagementFilterCounts {
@@ -59,7 +64,7 @@ export function filterCounts(tasks: readonly ManagementTask[]): ManagementFilter
 
 /**
  * 从 `op: 'tables'` 返回的表汇总直接推导 `all` / `done` / `doing` / `waiting` 计数，
- * 避免为了算标签数字去拉取整张任务列表；其余三个状态分类再按 `limit: 1` 窗口轻取 `total`。
+ * 避免为了算标签数字去拉取整张任务列表；其余几个分类（待办、待审核、取消、其他）再按 `limit: 1` 窗口轻取 `total`。
  */
 export function countsFromTables(
   tables: readonly ManagementTable[]
@@ -103,6 +108,7 @@ export function encodeManagementTaskToWindowRow(task: ManagementTask): BaseWindo
       category: task.category,
       waiting: task.waiting,
       note: task.note,
+      stranded: task.stranded,
       assigneeName,
       assigneeLabel,
       due: task.due,
@@ -126,16 +132,10 @@ export function decodeWindowRowToManagementTask(row: BaseWindowRow): ManagementT
     note: typeof cells.note === 'string' ? cells.note : '',
     assignee: assigneeLabel ? { label: assigneeLabel } : assigneeName,
     due: typeof cells.due === 'string' ? cells.due : null,
+    stranded: cells.stranded === 'unclaimed' || cells.stranded === 'undelivered' ? cells.stranded : null,
   };
 }
 
-/** 表在文档树里带扩展名才能按路径访问，列表里只给人看名字。 */
-export function tableDisplayName(name: string) {
-  const { extension } = baseFileType;
-  return name.endsWith(extension) && name.length > extension.length
-    ? name.slice(0, -extension.length)
-    : name;
-}
 
 /**
  * 只有绑定了任务角色的表才有进度（后端给 null 的是普通表）；有绑定但还没有行时也没有比例可言，

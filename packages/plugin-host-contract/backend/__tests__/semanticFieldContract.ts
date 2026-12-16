@@ -8,6 +8,8 @@ import type { SemanticRecordValue } from '../semanticRecords.ts';
 export interface SemanticFieldContractFixture {
   fields: SemanticFieldPort;
   otherTag: SemanticFieldPort;
+  /** otherTag 的标签 ID，改成关系字段时用作目标标签。 */
+  otherTagId: string;
   assetId: string;
   add(values: Readonly<Record<string, SemanticRecordValue>>): string;
   read(id: string): { revision: number; values: Readonly<Record<string, SemanticRecordValue>> };
@@ -136,6 +138,37 @@ export function defineSemanticFieldContract(name: string, arrange: () => Semanti
         fields.undo(change.changeId);
         expect(read(target).values[field.id]).toEqual(before);
       }
+    });
+
+    it('文字改成关系时可指定目标标签：旧值照常清空，撤回恢复类型、值并去掉目标；无效目标或非关系类型带目标整次拒绝', () => {
+      const { fields, otherTagId, add, read, set } = arrange();
+      const { id } = fields.create({ name: '依据', valueType: 'text' });
+      const row = add({ [id]: '第三章' });
+      const before = read(row);
+      const preview = fields.previewType(id, 'object_refs');
+      expect(preview).toMatchObject({ affected: 1, cleared: 1 });
+      const rejected = expect.objectContaining({ code: 'invalid_definition' });
+      expect(() => fields.confirmType(id, 'object_refs', preview, undefined, 'missing-tag')).toThrow(rejected);
+      expect(() => fields.confirmType(id, 'number', fields.previewType(id, 'number'), undefined, otherTagId)).toThrow(rejected);
+      expect(fields.list()).toMatchObject([{ id, valueType: 'text' }]);
+      expect(read(row)).toEqual(before);
+
+      const change = fields.confirmType(id, 'object_refs', preview, undefined, otherTagId);
+      assert.equal(change.kind, 'changed');
+      expect(fields.list()[0]).toMatchObject({ valueType: 'object_refs', targetTagId: otherTagId });
+      expect(read(row).values[id]).toBeUndefined();
+      // 目标即刻生效：这一行只带本标签，不是目标标签的对象，不能被关联。
+      expect(() => set(row, { [id]: { kind: 'relation', targets: [{ kind: 'record', id: row }] } })).toThrow();
+      fields.undo(change.changeId);
+      expect(fields.list()[0]).toMatchObject({ valueType: 'text' });
+      expect(fields.list()[0].targetTagId).toBeUndefined();
+      expect(read(row).values[id]).toBe('第三章');
+
+      // 原有调用方式不带目标，改出的关系字段不限目标。
+      const open = fields.confirmType(id, 'object_refs', fields.previewType(id, 'object_refs'));
+      assert.equal(open.kind, 'changed');
+      expect(fields.list()[0]).toMatchObject({ valueType: 'object_refs' });
+      expect(fields.list()[0].targetTagId).toBeUndefined();
     });
 
     it('不同插件对同一标签独立绑定，不能借另一标签的字段覆盖原角色', () => {

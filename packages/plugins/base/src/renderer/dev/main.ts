@@ -1,3 +1,4 @@
+import { readRowsByQuery } from '../features/rowWindowTransport/queryRowReader';
 import { registerMessageCatalogs, useLocalization } from '@app/localization';
 import type { BaseFilter, BaseView, BaseViewOrder } from '@plugin/base/shared';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
@@ -136,7 +137,9 @@ const fixture = createDevGridFixture({
         label: change.name,
         type: change.type,
         width: BASE_GRID_DEFAULT_COLUMN_WIDTH,
+        ...(change.taskRole ? { taskRole: change.taskRole } : {}),
         ...(change.options ? { options: change.options } : {}),
+        ...(change.unclaimableOptionIds ? { unclaimableOptionIds: change.unclaimableOptionIds } : {}),
         ...(change.settings ? { settings: change.settings } : {}),
         ...(change.targetTableId ? { targetTableId: change.targetTableId } : {}),
       };
@@ -161,13 +164,26 @@ const fixture = createDevGridFixture({
       hiddenColumnsRef.value = hiddenColumnsRef.value.filter(col => col.id !== change.columnId);
     } else if (change.kind === 'options') {
       const applyOpts = (list: readonly BaseGridColumn[]) =>
-        list.map(col => (col.id === change.columnId ? { ...col, options: change.options } : col));
+        list.map(col => {
+          if (col.id !== change.columnId) return col;
+          const next: { -readonly [Key in keyof BaseGridColumn]: BaseGridColumn[Key] } = {
+            ...col,
+            options: change.options,
+          };
+          if (change.unclaimableOptionIds) next.unclaimableOptionIds = change.unclaimableOptionIds;
+          else delete next.unclaimableOptionIds;
+          return next;
+        });
       allColumnsRef.value = applyOpts(allColumnsRef.value);
       columnsRef.value = applyOpts(columnsRef.value);
       hiddenColumnsRef.value = applyOpts(hiddenColumnsRef.value);
     } else if (change.kind === 'changeType') {
       const applyType = (list: readonly BaseGridColumn[]) =>
-        list.map(col => (col.id === change.columnId ? { ...col, type: change.type } : col));
+        list.map(col =>
+          col.id === change.columnId
+            ? { ...col, type: change.type, taskRole: change.taskRole, targetTableId: change.targetTableId }
+            : col
+        );
       allColumnsRef.value = applyType(allColumnsRef.value);
       columnsRef.value = applyType(columnsRef.value);
       hiddenColumnsRef.value = applyType(hiddenColumnsRef.value);
@@ -186,8 +202,6 @@ const fixture = createDevGridFixture({
             ? {
                 ...col,
                 settings: change.settings,
-                decimalPlaces: change.settings.decimalPlaces,
-                multiline: change.settings.multiline,
               }
             : col
         );
@@ -244,7 +258,7 @@ const initialColumns: BaseGridColumn[] = r8Enhanced
         label: index === 0 ? '标题' : index % 2 === 1 ? `数值 ${index}` : `文本 ${index}`,
         type: index > 0 && index % 2 === 1 ? 'number' : 'text',
         width: index === 0 ? 180 : BASE_GRID_DEFAULT_COLUMN_WIDTH,
-        multiline: index > 0 && index % 2 === 0,
+        settings: { multiline: index > 0 && index % 2 === 0 },
         readonly: readonlyColumnId === id,
         tagId: 'tag_dev',
       };
@@ -612,8 +626,7 @@ const DevGridApp = defineComponent({
         if (receipt.result.columnId) {
           recordTableUndoStep(tableRef.value.containerId, {
             kind: 'columnCreate',
-            columnId: receipt.result.columnId,
-            columnLabel: payload.name,
+            columns: [{ columnId: receipt.result.columnId, columnLabel: payload.name }],
           });
         }
         createColOpenRef.value = false;
@@ -753,6 +766,7 @@ const DevGridApp = defineComponent({
           ]),
           h(BaseRecordDetailPanel, {
             table: tableRef.value,
+            tableRows: readRowsByQuery(tableRef.value.source),
             rowId: openDetailRowIdRef.value,
             columns: columnsRef.value,
             hiddenColumns: hiddenColumnsRef.value,

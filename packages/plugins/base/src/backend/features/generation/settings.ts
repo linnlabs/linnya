@@ -8,6 +8,10 @@ import {
   generationKindFor,
   isGenerationOutputType,
 } from '../../../shared/features/generation/outputTypes';
+import {
+  generationInputTypes,
+  isGenerationInputType,
+} from '../../../shared/features/generation/inputTypes';
 import { ColumnFailure } from '../columnManagement/typePreview';
 import { requireColumn } from '../baseDocument/columns';
 import { readLayout } from '../baseDocument/content';
@@ -35,6 +39,7 @@ export function checkSettings(
   settings: BaseGenerationSettings
 ) {
   const column = layout.columns.find(c => c.columnId === output);
+  if (column?.unique) throw new ColumnFailure('unique_unsupported', '设置生成列之前请先关闭“不允许重复”。');
   if (
     !column ||
     !isGenerationOutputType(column.type) ||
@@ -63,6 +68,24 @@ export function checkSettings(
       throw new ColumnFailure('invalid_definition', '参考图须来自图片列或关联记录的图片字段。');
   }
 }
+/**
+ * 依据列只能是内容为文字的列。只在建列和保存设置这两个写入口拒绝：
+ * checkSettings 还用于提交与写回，规则收紧前存下的旧设置仍要能生成（组装提示词时跳过它们）。
+ * 写入口不拒绝的话，命令行或 Agent 存下复选框、关联等依据列后，这些列从不进提示词，调用方却不知道。
+ */
+export function requireTextInputColumns(layout: BaseLayout, settings: BaseGenerationSettings) {
+  for (const id of settings.inputColumnIds) {
+    const column = layout.columns.find(c => c.columnId === id);
+    if (column && !isGenerationInputType(column.type))
+      throw new ColumnFailure(
+        'invalid_definition',
+        `依据列「${column.label}」是 ${column.type} 列，内容不能拼进提示词。依据列只能是这些类型：${generationInputTypes().join('、')}。${
+          column.type === 'image' ? '图片列请作参考图（referenceColumnId）。' : ''
+        }`
+      );
+  }
+}
+
 export function configureGeneration(
   db: PluginSqliteDatabasePort,
   project: string,
@@ -75,7 +98,9 @@ export function configureGeneration(
     msg.containerId,
     msg.expectedLayoutRevision,
     raw => {
-      checkSettings(db, project, readLayout(db, msg.containerId), msg.columnId, msg.settings);
+      const active = readLayout(db, msg.containerId);
+      checkSettings(db, project, active, msg.columnId, msg.settings);
+      requireTextInputColumns(active, msg.settings);
       const column = requireColumn(raw, msg.columnId);
       const changed = !isDeepStrictEqual(column.generation?.settings, msg.settings);
       const generation = { revision: raw.revision + 1, settings: msg.settings };

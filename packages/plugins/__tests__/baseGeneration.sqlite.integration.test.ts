@@ -63,7 +63,7 @@ async function studio(execute: GenerationExecution) {
   const layout = () => readLayout(p.db, containerId);
   function field(
     name: string,
-    type: 'text' | 'image' | 'relation' | 'file',
+    type: 'text' | 'image' | 'relation' | 'file' | 'checkbox',
     table = containerId,
     targetTableId?: string
   ) {
@@ -229,7 +229,7 @@ it('trials a row, confirms six rows, retries only the provider failure and regen
     previous = s.records.read(row);
   assert(previous);
   expect(previous.values[columnId]).toBe('成稿 场景 2');
-  expect(await s.cli(['read', 'row', s.tableId, row])).toMatchObject({
+  expect(await s.cli(['read', 'row', s.tableId, row, '--sources'])).toMatchObject({
     result: { sources: { [columnId]: { kind: 'generation', batchId: all.batchId } } },
   });
   expect(
@@ -768,6 +768,71 @@ it('creates the result field and its generation settings together and rolls both
   ).toMatchObject({ settings: { kind: 'text', inputColumnIds: [input] } });
 });
 
+// 复选框、关联这类列的值拼进提示词没有意义，组装时会被跳过；写入口当场拒绝，调用方才知道这一列不起作用。
+it('refuses non-text input columns when creating a generation column or saving its settings', async ({
+  onTestFinished,
+}) => {
+  const s = await studio(async () => {
+    throw new Error('保存设置不应启动模型');
+  });
+  onTestFinished(s.close);
+  const done = s.field('完成', 'checkbox'),
+    cover = s.field('封面', 'image'),
+    brief = s.field('简介', 'text');
+  const before = s.layout().columns.length;
+  const created = changeColumn(s.db, s.projectId, {
+    kind: 'create',
+    containerId: s.tableId,
+    name: '生成结果',
+    type: 'text',
+    viewId: null,
+    expectedLayoutRevision: s.layout().revision,
+    generation: { kind: 'text', template: '{{1}} {{2}}', inputColumnIds: [brief, done] },
+  });
+  assert(!created.ok);
+  expect(created).toMatchObject({ code: 'invalid_definition' });
+  expect(created.message).toContain('依据列「完成」是 checkbox 列');
+  expect(created.message).toContain('text、select');
+  // 拒绝时字段和设置一起回滚，不留半个生成列。
+  expect(s.layout().columns).toHaveLength(before);
+
+  const output = s.field('配图', 'image');
+  const revision = s.layout().revision;
+  await expect(
+    s.invoke({
+      op: 'configure',
+      columnId: output,
+      expectedLayoutRevision: revision,
+      settings: {
+        kind: 'image',
+        template: '{{1}}',
+        inputColumnIds: [cover],
+        count: 1,
+        shape: { kind: 'size', size: '1024x1024' },
+      },
+    })
+  ).rejects.toThrow('图片列请作参考图');
+  expect(s.layout().columns.find(c => c.columnId === output)?.generation).toBeUndefined();
+  expect(s.layout().revision).toBe(revision);
+
+  await s.invoke({
+    op: 'configure',
+    columnId: output,
+    expectedLayoutRevision: revision,
+    settings: {
+      kind: 'image',
+      template: '{{1}}',
+      inputColumnIds: [brief],
+      referenceColumnId: cover,
+      count: 1,
+      shape: { kind: 'size', size: '1024x1024' },
+    },
+  });
+  expect(s.layout().columns.find(c => c.columnId === output)?.generation).toMatchObject({
+    settings: { inputColumnIds: [brief], referenceColumnId: cover },
+  });
+});
+
 it.for([false, true])(
   'keeps stopped work accessible until release, including repeated provider refusal: %s',
   async (refuse, { onTestFinished }) => {
@@ -952,4 +1017,52 @@ it('hands only file names from a file column to the model, never full local path
   assert(trial.status === 'started');
   await s.finish(trial.batchId);
   expect(prompts).toEqual(['整理：报价单.pdf、素材']);
+});
+
+it('generates from a row image alone when the image column is the reference and no input column is chosen', async ({
+  onTestFinished,
+}) => {
+  const execute = vi.fn<GenerationExecution>(async () => ({
+    output: { kind: 'image', modelId: 'image-model', assetIds: ['watercolor'] },
+  }));
+  const s = await studio(execute);
+  onTestFinished(s.close);
+  const cover = s.field('封面', 'image'),
+    columnId = s.field('水彩图', 'image');
+  for (const id of ['cover1', 'watercolor'])
+    s.db
+      .prepare("INSERT INTO assets(id,uri,storage_status,created_at) VALUES (?,?,'local',1)")
+      .run(id, `asset:${id}`);
+  s.db
+    .prepare('INSERT INTO document_asset_links(document_node_id,asset_id) VALUES (?,?)')
+    .run(s.tableId, 'cover1');
+  registerGeneratedProjectAssets(s.db, s.projectId, ['watercolor']);
+  const written = s.records.write({
+    kind: 'create',
+    containerId: s.tableId,
+    expectedRevision: 0,
+    positionKey: 'a',
+    cells: { [cover]: { value: { kind: 'assets', assetIds: ['cover1'], selectedAssetId: 'cover1' } } },
+  });
+  assert(written.kind === 'written');
+  // 从图片列头建图片生成列时依据列为空，这一列只作参考图。
+  await s.invoke({
+    op: 'configure',
+    columnId,
+    expectedLayoutRevision: s.layout().revision,
+    settings: {
+      kind: 'image',
+      template: '改成水彩风格',
+      inputColumnIds: [],
+      shape: { kind: 'aspect_ratio', aspectRatio: '1:1' },
+      count: 1,
+      referenceColumnId: cover,
+    },
+  });
+  const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'all' } });
+  assert(run.status === 'started');
+  expect((await s.finish(run.batchId)).items).toEqual([{ id: written.receipt.id, state: 'completed' }]);
+  expect(execute.mock.calls[0][1]).toMatchObject({
+    item: { prompt: '改成水彩风格', referenceAssetIds: ['cover1'] },
+  });
 });

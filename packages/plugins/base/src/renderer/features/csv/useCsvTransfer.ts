@@ -1,4 +1,3 @@
-import { csvMapping } from './csvPresentation';
 import { computed, onScopeDispose, ref, shallowRef } from 'vue';
 import { errorToString, sleep } from '@linnya/foundation';
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
@@ -14,22 +13,46 @@ import {
 } from '../../../shared/features/csv/messages';
 import {
   CSV_PERCENT_READINGS,
+  type BaseCsvImportUndo,
   type BaseCsvPercentReading,
   type BaseCsvPreview,
   type BaseCsvSkippedRow,
 } from '../../../shared/definitions/csv';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
+import {
+  recordTableUndoStep,
+  replaceTopTableUndoStep,
+  type TableUndoStep,
+} from '../grid';
+import {
+  csvImportCounts,
+  csvMapping,
+  csvMatchTargets,
+  csvUndoStepFromReceipt,
+  type CsvImportFailureSource,
+  type CsvRowCounts,
+} from './csvPresentation';
+
+export interface UseCsvTransferOptions {
+  readonly formatSummary?: (counts: CsvRowCounts) => string;
+  readonly formatFailure?: (result: CsvImportFailureSource) => string;
+}
+
 export function useCsvTransfer(
   props: { containerId: string; viewId?: string },
-  label: (key: string) => string
+  label: (key: string) => string,
+  options?: UseCsvTransferOptions
 ) {
   const mode = ref<'import' | 'export'>(),
     preview = shallowRef<BaseCsvPreview>(),
     initial = shallowRef<BaseCsvPreview>(),
     choices = shallowRef<Record<string, string>>({}),
     percentReadings = shallowRef<Record<string, BaseCsvPercentReading>>({}),
+    // 按哪一列匹配已有记录；null 表示不匹配，全部新增。
+    matchField = ref<string | null>(null),
     skipInvalid = ref(false),
     skipped = shallowRef<readonly BaseCsvSkippedRow[]>([]),
+    importResult = shallowRef<CsvRowCounts | null>(null),
     writing = ref(false),
     mappingValid = ref(false),
     busy = ref(false),
@@ -45,10 +68,34 @@ export function useCsvTransfer(
       preview.value?.columns.some(c => c.plainPercentCells > 0 && !percentReadings.value[c.name]) ??
       false
   );
-  const mapping = () => csvMapping(choices.value, percentReadings.value, initial.value);
+  const mapping = () =>
+    csvMapping(choices.value, percentReadings.value, initial.value, matchField.value);
   let text = '',
     key = '',
-    generation = 0;
+    generation = 0,
+    resumableUndo:
+      | {
+          readonly key: string;
+          readonly step: Extract<TableUndoStep, { readonly kind: 'addRows' }>;
+        }
+      | undefined;
+
+  function recordCsvUndo(importKey: string, undo: BaseCsvImportUndo) {
+    const step = csvUndoStepFromReceipt(undo);
+    if (!step) return;
+    if (resumableUndo && resumableUndo.key === importKey && step.kind === 'addRows') {
+      const merged: Extract<TableUndoStep, { readonly kind: 'addRows' }> = {
+        kind: 'addRows',
+        rows: [...resumableUndo.step.rows, ...step.rows],
+      };
+      if (replaceTopTableUndoStep(props.containerId, resumableUndo.step, merged)) {
+        resumableUndo = { key: importKey, step: merged };
+        return;
+      }
+    }
+    recordTableUndoStep(props.containerId, step);
+    resumableUndo = step.kind === 'addRows' ? { key: importKey, step } : undefined;
+  }
   async function invoke(op: string, extra: object = {}) {
     const reply = await invokeRendererPluginIpc<unknown>(basePluginMeta.id, csvChannel, {
       op,
@@ -65,13 +112,16 @@ export function useCsvTransfer(
     initial.value = undefined;
     choices.value = {};
     percentReadings.value = {};
+    matchField.value = null;
     skipped.value = [];
+    importResult.value = null;
     skipInvalid.value = false;
     mappingValid.value = false;
     error.value = '';
     summary.value = '';
     committed.value = 0;
     fileName.value = '';
+    resumableUndo = undefined;
   }
   async function choose(event: Event) {
     if (!(event.target instanceof HTMLInputElement)) return;
@@ -87,7 +137,9 @@ export function useCsvTransfer(
     initial.value = undefined;
     choices.value = {};
     percentReadings.value = {};
+    matchField.value = null;
     skipped.value = [];
+    importResult.value = null;
     skipInvalid.value = false;
     mappingValid.value = false;
     busy.value = true;
@@ -100,6 +152,28 @@ export function useCsvTransfer(
       preview.value = result;
       mappingValid.value = true;
       key = crypto.randomUUID();
+      resumableUndo = undefined;
+    } catch (e) {
+      if (ticket === generation) error.value = errorToString(e);
+    } finally {
+      if (ticket === generation) busy.value = false;
+    }
+  }
+  async function refresh() {
+    const ticket = ++generation;
+    error.value = '';
+    // 切换匹配列或修改映射后问题清单会改变，需重新确认是否跳过。
+    skipInvalid.value = false;
+    mappingValid.value = false;
+    busy.value = true;
+    try {
+      const result = csvPreview.parse(await invoke('preview', { text, ...mapping() }));
+      if (ticket === generation) {
+        preview.value = result;
+        mappingValid.value = true;
+        key = crypto.randomUUID();
+        resumableUndo = undefined;
+      }
     } catch (e) {
       if (ticket === generation) error.value = errorToString(e);
     } finally {
@@ -109,24 +183,21 @@ export function useCsvTransfer(
   async function setChoice(name: string, value: unknown) {
     if (typeof value !== 'string' || importing.value || committed.value > 0) return;
     choices.value = { ...choices.value, [name]: value };
-    const ticket = ++generation;
-    error.value = '';
-    mappingValid.value = false;
-    busy.value = true;
-    try {
-      const result = csvPreview.parse(
-        await invoke('preview', { text, ...mapping() })
-      );
-      if (ticket === generation) {
-        preview.value = result;
-        mappingValid.value = true;
-        key = crypto.randomUUID();
-      }
-    } catch (e) {
-      if (ticket === generation) error.value = errorToString(e);
-    } finally {
-      if (ticket === generation) busy.value = false;
+    // 匹配列被改映到别处或跳过后不能继续用于匹配，回到全部新增。
+    const field = matchField.value;
+    if (
+      field &&
+      initial.value &&
+      !csvMatchTargets(initial.value, choices.value).some(t => t.fieldId === field)
+    ) {
+      matchField.value = null;
     }
+    await refresh();
+  }
+  async function setMatch(value: unknown) {
+    if (importing.value || committed.value > 0) return;
+    matchField.value = typeof value === 'string' && value ? value : null;
+    await refresh();
   }
   /** 读法不改变哪些格子读得出，不必重新预检；换一个幂等键，免得和上一次未完成的导入撞摘要。 */
   function setPercentReading(name: string, value: unknown) {
@@ -134,6 +205,7 @@ export function useCsvTransfer(
     if (!reading || importing.value || committed.value > 0) return;
     percentReadings.value = { ...percentReadings.value, [name]: reading };
     key = crypto.randomUUID();
+    resumableUndo = undefined;
   }
   let transferKey: string | undefined;
   async function transfer(op: 'import' | 'export', jobKey: string, request: object) {
@@ -167,7 +239,10 @@ export function useCsvTransfer(
         });
         if (answer.status === 'cancelled') return;
         const result = exportedCsv.parse(
-          await transfer('export', crypto.randomUUID(), { viewId: props.viewId, targetToken: answer.target.token })
+          await transfer('export', crypto.randomUUID(), {
+            viewId: props.viewId,
+            targetToken: answer.target.token,
+          })
         );
         summary.value = `${result.fileName} · ${result.count} ${label('rows')}`;
         if (result.unresolvedAssetIds.length)
@@ -175,8 +250,9 @@ export function useCsvTransfer(
       } else if (preview.value) {
         writing.value = true;
         off = subscribe();
+        const importKey = key;
         const result = csvImportResult.parse(
-          await transfer('import', key, {
+          await transfer('import', importKey, {
             text,
             // IPC 只接收可结构化复制的值，不能把 Vue 代理数组交给 Preload。
             createColumns: [],
@@ -188,11 +264,21 @@ export function useCsvTransfer(
         );
         committed.value = result.committed;
         skipped.value = result.skipped;
+        // 中途停止或失败前已提交的分段也要进入撤销历史，免得只能手工删行。
+        if (result.undo) {
+          recordCsvUndo(importKey, result.undo);
+        }
         if (!result.ok) {
-          error.value = `${result.committed} / ${result.total} · ${result.message}`;
+          error.value = options?.formatFailure
+            ? options.formatFailure(result)
+            : `${result.committed} / ${result.total} · ${result.message}`;
           return;
         }
-        summary.value = `${result.committed} / ${result.total} ${label('rows')}`;
+        const counts = csvImportCounts(result);
+        importResult.value = counts;
+        summary.value = options?.formatSummary
+          ? options.formatSummary(counts)
+          : `${result.committed} / ${result.total} ${label('rows')}`;
       }
       if (!skipped.value.length) mode.value = undefined;
     } catch (e) {
@@ -242,8 +328,11 @@ export function useCsvTransfer(
     percentReadings,
     percentPending,
     setPercentReading,
+    matchField,
+    setMatch,
     skipInvalid,
     skipped,
+    importResult,
     setChoice,
     mappingValid,
     busy,

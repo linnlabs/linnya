@@ -29,8 +29,9 @@ import {
   executeCreateLinkedRow,
   findOptionByName,
   formatGridMessage,
+  formatGridWriteFailure,
+  appendedColumnOptionInputs,
   isOptionEditableColumnType,
-  pickNextOptionColor,
   recordTableUndoStep,
   resolveCellEditorRegistration,
   resolveGridText,
@@ -39,6 +40,7 @@ import {
   waitForSyncedOptionId,
   type BaseGridColumn,
   type BaseGridTableSource,
+  type BaseQueryRowReader,
   type BaseGridTaskActionRequest,
   type BaseGridTaskNoteEntry,
   type CreateLinkedRowRequestPayload,
@@ -76,7 +78,10 @@ import BaseRecordDetailTaskSection from './BaseRecordDetailTaskSection.vue';
 
 const props = withDefaults(
   defineProps<{
+    /** 按当前视图读的表：位置和上下条。 */
     table: BaseGridTableSource;
+    /** 按给定查询读：被当前筛选排除的本条、同表的被引用记录按全表读。 */
+    tableRows: BaseQueryRowReader;
     rowId: string | null;
     columns: readonly BaseGridColumn[];
     hiddenColumns?: readonly BaseGridColumn[];
@@ -156,6 +161,7 @@ let savedFocusTarget: HTMLElement | null = null;
 
 const detail = useRecordDetail({
   table: computed(() => props.table),
+  tableRows: computed(() => props.tableRows),
   rowId: computed(() => props.rowId),
   columns: computed(() => props.columns),
   hiddenColumns: computed(() => props.hiddenColumns ?? props.table.hiddenColumns ?? []),
@@ -250,6 +256,14 @@ function handleDetailRequestCancel(): void {
   const rec = detail.record.value;
   if (!rec) return;
   tasks.requestHumanAction(rec, 'cancel');
+}
+
+async function handleDetailSubmitApprove(note: string): Promise<boolean> {
+  const rec = detail.record.value;
+  if (!rec) return false;
+  const ok = await tasks.executeTaskAction(rec, 'approve', note);
+  if (ok && note) void refreshTaskNotes();
+  return ok;
 }
 
 async function handleDetailSubmitReturn(note: string): Promise<boolean> {
@@ -541,27 +555,18 @@ async function handleCreateInlineOption(rawName: string): Promise<void> {
 
   creatingInlineOption.value = true;
   try {
-    const existingOpts = liveCol.options ?? [];
-    const nextColor = pickNextOptionColor(existingOpts.map(opt => opt.color));
     const receipt = await ops.apply({
       kind: 'options',
       containerId: props.table.containerId,
       columnId: liveCol.id,
       ...(liveCol.tagId ? { tagId: liveCol.tagId } : {}),
-      options: [
-        ...existingOpts,
-        {
-          name: trimmed,
-          color: nextColor,
-          ...(liveCol.type === 'status' ? { category: 'todo' as const } : {}),
-        },
-      ],
+      options: appendedColumnOptionInputs(liveCol, trimmed),
       expectedLayoutRevision: props.table.source.layoutTarget?.expectedLayoutRevision ?? 0,
     });
     if (!receipt.ok) {
       detail.editController.setSessionError(
         formatGridMessage(props.translate, 'base.grid.choice.createOptionFailed', {
-          reason: resolveGridText(props.translate, receipt.message),
+          reason: formatGridWriteFailure(props.translate, receipt),
         })
       );
       return;
@@ -1056,6 +1061,7 @@ useEscapeLayer({
               : null
           "
           :submit-return="handleDetailSubmitReturn"
+          :submit-approve="handleDetailSubmitApprove"
           :open-conversation="table.tasks?.openConversation"
           :translate="translate"
           @approve="handleDetailApprove"

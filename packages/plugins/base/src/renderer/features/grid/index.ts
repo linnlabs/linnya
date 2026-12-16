@@ -1,16 +1,18 @@
-export {
-  BASE_GRID_DEFAULT_COLUMN_WIDTH,
-  BASE_GRID_HEADER_HEIGHT,
-  BASE_GRID_ROW_HEIGHTS,
-} from './definitions/gridTypes';
+export { BASE_GRID_HEADER_HEIGHT, BASE_GRID_ROW_HEIGHTS } from './definitions/gridTypes';
+export { BASE_GRID_DEFAULT_COLUMN_WIDTH, defaultColumnWidth } from './functions/defaultColumnWidth';
 export {
   executeRecordRowAction,
   type ExecuteRecordRowActionResult,
 } from './functions/gridRecordAction';
+export { executeCreateLinkedRow } from './functions/gridLinkedRow';
+export { submitNewColumns } from './orchestration/submitNewColumns';
+export { formatGridWriteFailure, type GridWriteFailureLike } from './functions/writeFailures';
 export {
-  executeCreateLinkedRow,
-  resolveRelationTargetTables,
-} from './functions/gridLinkedRow';
+  appendedColumnOptionInputs,
+  columnKindOf,
+  taskColumnHolders,
+  type GridColumnKind,
+} from './functions/taskColumns';
 export type {
   CreateLinkedRowRequestPayload,
   ExecuteCreateLinkedRowInput,
@@ -61,7 +63,9 @@ export type {
 } from './definitions/taskTypes';
 export {
   TASK_NOTES_DEFAULT_VISIBLE_LIMIT,
+  formatTaskNoteAuthor,
   sortAndSliceTaskNotes,
+  splitHandoffNotes,
 } from './functions/taskNotes';
 export type { SlicedTaskNotes } from './functions/taskNotes';
 export { formatTaskLastActivity, useGridTasks } from './orchestration/useGridTasks';
@@ -155,6 +159,7 @@ export type {
   BaseGridScrollMetrics,
   BaseGridTableSource,
   BaseGridVisibleRowRange,
+  BaseQueryRowReader,
   GridRecordActionId,
   GridRowMenuActionId,
 } from './definitions/gridTypes';
@@ -278,7 +283,6 @@ export {
   OPTION_CATEGORY_LABEL_KEYS,
   OPTION_COLOR_LABEL_KEYS,
   buildColumnMenuActions,
-  buildColumnMenuQueryActions,
   createDefaultOptionDraftsForColumnType,
   createDefaultStatusOptionDrafts,
   createNextOptionDraft,
@@ -299,12 +303,9 @@ export {
   pickNextOptionColor,
   resolveColumnChoiceDisplay,
 } from './functions/gridColumnMenu';
+export { buildColumnMenuQueryActions } from './functions/columnMenuOptions';
 export type {
   EditableColumnOptionDraft,
-  GridColumnMenuActionId,
-  GridColumnMenuActionItem,
-  GridColumnMenuQueryActionId,
-  GridColumnMenuQueryActionItem,
   GridInvalidReferenceNotice,
   GridOptionCategory,
   GridOptionColor,
@@ -318,11 +319,18 @@ export {
 } from './functions/gridVisibleColumns';
 export type { GridColumnVisibilityEntry } from './functions/gridVisibleColumns';
 export type {
-  GridActiveColumnDialog,
+  GridColumnGenerationAction,
+  GridColumnMenuActionId,
+  GridColumnMenuActionItem,
+  GridColumnMenuCommand,
   GridColumnMenuNotice,
+  GridColumnMenuQueryActionId,
+  GridColumnMenuQueryActionItem,
+  GridColumnMenuSpecialNode,
   GridColumnPendingUndo,
   GridOpenColumnMenu,
-} from './orchestration/useGridColumnMenu';
+} from './definitions/columnMenuTypes';
+export type { GridActiveColumnDialog } from './orchestration/useGridColumnEditDialog';
 export {
   DEFAULT_GRID_PASTE_LIMITS,
   DEFAULT_MAX_PASTE_ROWS,
@@ -353,7 +361,7 @@ export type {
 export type {
   GridPasteAndFillState,
   GridPendingPasteAppend,
-} from './orchestration/useGridPasteAndFill';
+} from './definitions/gridPasteAndFillTypes';
 export type {
   GridCellAddress,
   GridKeyboardMoveInput,
@@ -544,6 +552,9 @@ export {
   resolveVisibleCardFields,
 } from './functions/cardFieldDisplay';
 export { formatCardField } from './functions/cardFieldDisplay';
+export { statusIconKind } from './functions/statusOptionGroups';
+export type { StatusIconKind } from './functions/statusOptionGroups';
+export { default as BaseStatusIcon } from './ui/BaseStatusIcon.vue';
 export type { ResolvedCardFields } from './functions/cardFieldDisplay';
 export { useGridEditController } from './orchestration/useGridEditController';
 export type { GridEditControllerOptions } from './orchestration/useGridEditController';
@@ -569,10 +580,12 @@ export type {
   TableUndoStackState,
   TableUndoStep,
 } from './functions/tableUndoStack';
+export { RELATION_ANY_TARGET, relationTargetRequest } from './functions/relationTarget';
 export {
   clearTableUndoHistory,
   hasTableUndoHistory,
   recordTableUndoStep,
+  replaceTopTableUndoStep,
   useTableUndoHistory,
 } from './orchestration/useTableUndoHistory';
 export type {

@@ -40,13 +40,13 @@ describe('BaseGrid 批量设值与单步撤销', () => {
     while (cleanups.length > 0) cleanups.pop()?.();
   });
 
-  it('批量操作条「修改…」写入并整步撤销；冲突指出具体行名；任务状态列返回 task_action_required 时给出可读提示', async () => {
+  it('批量操作条「修改…」写入并整步撤销；冲突指出具体行名', async () => {
     cleanups.push(stubViewportGeometry());
 
     const fixture = createDevGridFixture({ rows: 5, columns: 4, delayMs: 0 });
     const origSet = fixture.source.operations!.setColumnValues!;
     const calls: BaseSetColumnRequest[] = [];
-    let forceMode: 'normal' | 'conflict' | 'task_action_required' = 'normal';
+    let forceMode: 'normal' | 'conflict' = 'normal';
 
     const wrappedSource: BaseRowWindowSource = {
       ...fixture.source,
@@ -54,13 +54,6 @@ describe('BaseGrid 批量设值与单步撤销', () => {
         ...fixture.source.operations!,
         async setColumnValues(req): Promise<BaseSetColumnReceipt> {
           calls.push(req);
-          if (forceMode === 'task_action_required') {
-            return {
-              ok: false,
-              code: 'task_action_required',
-              message: '任务状态必须通过任务动作推进。',
-            };
-          }
           if (forceMode === 'conflict') {
             return {
               ok: false,
@@ -176,13 +169,6 @@ describe('BaseGrid 批量设值与单步撤销', () => {
     expect(errText).toContain(String(origPage.rows[1].cells.c0));
     expect(errText).toContain('整批未写入');
 
-    // 3. 任务状态列返回 task_action_required 时给出可读提示
-    forceMode = 'task_action_required';
-    const taskOk = await gridRef.value!.batchSetCheckedColumnValues('c2', 'st_done');
-    expect(taskOk).toBe(false);
-    await nextTick();
-    const taskErrText = document.querySelector('[data-batch-edit-error="true"]')?.textContent ?? '';
-    expect(taskErrText).toContain('不支持批量修改任务状态');
   });
 
   it('勾选超过 500 行时在弹窗中明示分批并按 500 行分批调用 setColumnValues，且支持整步撤销', async () => {

@@ -14,7 +14,8 @@ import {
   type ScheduledTaskSchedule,
 } from '@app/schemas/scheduled-tasks';
 import type { BaseColumnOption, BaseColumnTypeId } from '@plugin/base/shared';
-import type { GridCellParseResult } from '../definitions/cellEditorRegistry';
+import type { GridCellParseContext, GridCellParseResult } from '../definitions/cellEditorRegistry';
+import { stripColumnNumberAffixes } from '../../../../shared/features/displayColumns/numberDisplay';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -196,8 +197,9 @@ export function formatDateTimeDisplay(value: JsonValue | undefined): string {
 }
 
 /** 使用 `@app/schemas` 的 `parseSemanticNumber` 校验数字（支持千分位与安全整数/精度检查）。 */
-export function parseNumberCellInput(draft: string): GridCellParseResult {
-  const trimmed = draft.trim();
+/** 带列上下文时先去掉本列的前缀、后缀，复制出去的 `¥1,234 元` 粘回同一列能读回原值。 */
+export function parseNumberCellInput(draft: string, context?: GridCellParseContext): GridCellParseResult {
+  const trimmed = stripColumnNumberAffixes(draft, context?.column?.settings);
   if (trimmed === '') return { ok: true, value: null };
   const parsed = parseSemanticNumber(trimmed);
   if (parsed === undefined) {

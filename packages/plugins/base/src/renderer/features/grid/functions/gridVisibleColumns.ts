@@ -8,6 +8,16 @@ export interface GridColumnVisibilityEntry {
   readonly visibleIndex: number;
 }
 
+/**
+ * 写回视图的一列：只带视图里本来存着的宽度。没存宽度的列按类型和格式推导默认宽，
+ * 拖序、隐藏、恢复别的列时不能把推导值写进去，否则这一列以后换格式也不再变宽。
+ */
+export function storedColumnSlot(column: BaseGridColumn): BaseView['visibleColumns'][number] {
+  return column.storedWidth === undefined
+    ? { columnId: column.id }
+    : { columnId: column.id, width: column.storedWidth };
+}
+
 function toVisibleColumnsLayout(
   ids: readonly string[],
   colById: ReadonlyMap<string, BaseGridColumn>
@@ -19,10 +29,7 @@ function toVisibleColumnsLayout(
     const col = colById.get(id);
     if (!col) continue;
     seen.add(id);
-    out.push({
-      columnId: col.id,
-      ...(Number.isFinite(col.width) && col.width >= 64 ? { width: Math.round(col.width) } : {}),
-    });
+    out.push(storedColumnSlot(col));
   }
   return out;
 }

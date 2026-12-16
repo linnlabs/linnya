@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { readPositionals } from '../arguments/readArguments';
 import type { TaskAction } from '../../../backend/features/tasks/actions';
 const id = z.string().trim().min(1),
   revision = z.string().regex(/^\d+$/u).transform(Number).pipe(z.int().nonnegative());
@@ -6,13 +7,14 @@ export function parseTaskCommand(action: string, args: readonly string[]) {
   switch (action) {
     case 'waiting':
     case 'mine':
-      z.tuple([]).parse(args);
+      readPositionals(z.tuple([]), args);
       return { kind: 'taskProject', action } as const;
     case 'list':
     case 'next': {
-      const [table, , viewId] = z
-        .union([z.tuple([id]), z.tuple([id, z.literal('--view'), id])])
-        .parse(args);
+      const [table, , viewId] = readPositionals(
+        z.union([z.tuple([id]), z.tuple([id, z.literal('--view'), id])]),
+        args
+      );
       return { kind: 'taskList', action, table, viewId } as const;
     }
     case 'claim':
@@ -24,9 +26,9 @@ export function parseTaskCommand(action: string, args: readonly string[]) {
     case 'return':
     case 'submit': {
       const [table, rowId, version, key, note] =
-        action === 'submit' || action === 'return'
-          ? z.tuple([id, id, revision, id, id]).parse(args)
-          : z.tuple([id, id, revision, id]).parse(args);
+        action === 'submit' || action === 'return' || (action === 'release' && args.length === 5)
+          ? readPositionals(z.tuple([id, id, revision, id, id]), args)
+          : readPositionals(z.tuple([id, id, revision, id]), args);
       const request: TaskAction = { action, rowId, revision: version, key, note: note ?? '' };
       return { kind: 'taskAction', request, table } as const;
     }

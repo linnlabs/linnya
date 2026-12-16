@@ -27,6 +27,18 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
   let active: RowWindowCache | undefined;
   let loading: RowWindowCache | undefined;
   let refreshPromise: Promise<void> | undefined;
+  let disposed = false;
+  let rowRefreshScheduled = false;
+
+  function scheduleRowRefresh(): void {
+    if (rowRefreshScheduled) return;
+    rowRefreshScheduled = true;
+    // 同一次提交的变更按行逐条送达；窗口只重读一次，不随变更行数增加请求。
+    void Promise.resolve().then(() => {
+      rowRefreshScheduled = false;
+      if (!disposed) void refresh();
+    });
+  }
 
   function discardLoading(): void {
     loading?.dispose();
@@ -115,7 +127,7 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
             countFilterConditions(query.filter) ||
             !active?.includesVersion(change.rowId, change.version)
           ) {
-            void refresh();
+            scheduleRowRefresh();
           }
         })
       );
@@ -125,6 +137,7 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
 
   watch(options.prefetchEnabled, enabled => active?.setPrefetchEnabled(enabled));
   onScopeDispose(() => {
+    disposed = true;
     discardLoading();
     active?.dispose();
   });

@@ -6,7 +6,7 @@ import type { BaseWindowRow } from './rowWindow';
  */
 export type BaseGridTaskActionKind = 'reclaim' | 'cancel' | 'approve' | 'return';
 
-export type BaseGridTaskNoteKind = 'return' | 'submit';
+export type BaseGridTaskNoteKind = 'return' | 'submit' | 'approve' | 'release';
 
 export interface BaseGridTaskNoteEntry {
   readonly id: string;
@@ -14,6 +14,9 @@ export interface BaseGridTaskNoteEntry {
   readonly note: string;
   /** 旧活动没有记录时间，保留为空以免把升级时间当成活动时间。 */
   readonly createdAt: number | null;
+  /** 后端按对话身份区分留言者；外部执行者归入 Agent。内联样例可省略。 */
+  readonly authorKind?: 'user' | 'agent';
+  /** 仅展示真实名称，用户和未登记名称的 Agent 均为空。 */
   readonly authorLabel?: string | null;
 }
 

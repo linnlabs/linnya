@@ -313,6 +313,7 @@ function getColumnDisplay(column: BaseGridColumn): {
             semantic-role="menu"
             variant="minimal"
             :bordered="false"
+            min-width="160px"
             :enable-keyboard-nav="true"
             :show-selected-checkmark="true"
             :trigger-aria-label="

@@ -26,6 +26,7 @@
       :class="[
         {
           'linnya-ui-is-selected': isOptionSelected(option),
+          'linnya-ui-is-toggle': option.toggle,
           'linnya-ui-is-keyboard-selected': enableKeyboardNav && selectedIndex === index,
           'linnya-ui-is-disabled': option.disabled,
           'linnya-ui-has-disabled-reason': option.disabledReason,
@@ -40,6 +41,7 @@
       :disabled="optionElementTag(option) === 'button' ? option.disabled : undefined"
       :role="optionSemanticRole(option)"
       :aria-selected="optionAriaSelected(option)"
+      :aria-checked="optionAriaChecked(option)"
       :aria-current="optionAriaCurrent(option)"
       :aria-disabled="option.disabled ? 'true' : undefined"
       :aria-haspopup="showSubmenuState && option.children?.length ? 'menu' : undefined"
@@ -281,9 +283,12 @@ function optionElementTag(option: CustomSelectOption<Value>): 'div' | 'button' {
   return option.inlineNumberInput?.enabled ? 'div' : 'button';
 }
 
-function optionSemanticRole(option: CustomSelectOption<Value>): 'group' | 'menuitem' | 'option' {
+function optionSemanticRole(
+  option: CustomSelectOption<Value>
+): 'group' | 'menuitem' | 'menuitemcheckbox' | 'option' {
   if (option.inlineNumberInput?.enabled) return 'group';
-  return props.semanticRole === 'menu' ? 'menuitem' : 'option';
+  if (props.semanticRole !== 'menu') return 'option';
+  return option.toggle ? 'menuitemcheckbox' : 'menuitem';
 }
 
 function isOptionSelected(option: CustomSelectOption<Value>): boolean {
@@ -297,7 +302,8 @@ function isOptionSelected(option: CustomSelectOption<Value>): boolean {
  * 槽位对所有叶子项一律保留，选中项切换时标签宽度不会变化。
  */
 function hasSelectedCheckmarkSlot(option: CustomSelectOption<Value>): boolean {
-  return props.showSelectedCheckmark
+  // 开关项的对勾就是它的开关状态，不随菜单级的对勾开关隐藏。
+  return (props.showSelectedCheckmark || option.toggle === true)
     && !option.children?.length
     && !option.inlineNumberInput?.enabled;
 }
@@ -308,8 +314,14 @@ function optionAriaSelected(option: CustomSelectOption<Value>): string | undefin
     : undefined;
 }
 
+function optionAriaChecked(option: CustomSelectOption<Value>): 'true' | 'false' | undefined {
+  if (props.semanticRole !== 'menu' || !option.toggle) return undefined;
+  return option.selected === true ? 'true' : 'false';
+}
+
 function optionAriaCurrent(option: CustomSelectOption<Value>): 'true' | undefined {
-  return props.semanticRole === 'menu' && isOptionSelected(option)
+  // 开关项的状态由 aria-checked 表达，不是“当前项”。
+  return props.semanticRole === 'menu' && !option.toggle && isOptionSelected(option)
     ? 'true'
     : undefined;
 }

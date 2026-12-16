@@ -12,6 +12,7 @@ import {
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import { formatNumberWithColumnFormat } from './numberFormat';
+import { currentUiLocale } from '../../../shared/functions/uiLocale';
 
 export type GridStatisticChoice = 'none' | BaseStatistic;
 
@@ -68,22 +69,22 @@ export interface FormattedStatisticCell {
  */
 function statisticNumberText(
   value: number,
-  column: Pick<BaseGridColumn, 'type' | 'settings' | 'decimalPlaces'>,
+  column: Pick<BaseGridColumn, 'type' | 'settings'>,
   options?: { readonly average?: boolean }
 ): string {
   if (column.type === 'currency') return formatCurrency(value, column.settings);
   if (column.type === 'percent') return formatPercent(value, column.settings);
-  return formatNumberWithColumnFormat(
-    value,
-    column.type === 'number' ? column : undefined,
-    options?.average ? { fallbackMaxFractionDigits: 2 } : undefined
-  );
+  // 合计、均值跟格子一样按列设置缩写（列开着缩写时 123.5万），读数时与表里看到的同一量级。
+  return formatNumberWithColumnFormat(value, column.type === 'number' ? column : undefined, {
+    locale: currentUiLocale(),
+    ...(options?.average ? { fallbackMaxFractionDigits: 2 } : {}),
+  });
 }
 
 export function formatStatisticCellDisplay(input: {
   readonly stat: BaseStatistic;
   readonly stats: BaseColumnStatistics | undefined;
-  readonly column: Pick<BaseGridColumn, 'type' | 'settings' | 'decimalPlaces'>;
+  readonly column: Pick<BaseGridColumn, 'type' | 'settings'>;
   readonly translate?: GridTranslateFn;
 }): FormattedStatisticCell {
   const translate = input.translate ?? defaultGridMessageTranslate;

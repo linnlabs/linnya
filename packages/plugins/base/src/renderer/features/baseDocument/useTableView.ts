@@ -1,5 +1,6 @@
 import { DEFAULT_BLOCK_SIZE, DEFAULT_MAX_CACHED_BLOCKS } from '../grid';
 import { createTaskPort } from '../rowWindowTransport/tasks';
+import { readRowsByQuery } from '../rowWindowTransport/queryRowReader';
 import { useGenerationModels } from './generationModels';
 import { useLocalization } from '@app/localization';
 import { gridMessage } from '../localization/messages';
@@ -28,6 +29,7 @@ import { claimEndNotice } from '../../../shared/features/tasks/claimEndNotice';
 
 export interface PendingStatusChange {
   readonly claimant: string;
+  readonly batchCount?: number;
   /** 新状态名；清空状态时为空串。 */
   readonly status: string;
   /** 确认时带上是否同时停掉原对话当前的回复；取消时传 null。 */
@@ -91,6 +93,22 @@ export function useTableView() {
       ),
       stopActiveRun,
     };
+  }, async changes => {
+    const doc = document.value;
+    const target = doc?.layout.taskTarget;
+    if (!target || !changes.length || changes.some(c => c.containerId !== doc.documentId || c.columnId !== target.statusId)) return null;
+    pendingStatusChange.value?.resolve(null);
+    const choice = await new Promise<{ readonly stopActiveRun: boolean } | null>(resolve => {
+      pendingStatusChange.value = { claimant: '', status: '', batchCount: changes.length, resolve };
+    });
+    pendingStatusChange.value = null;
+    if (!choice) return null;
+    return changes.map(change => {
+      const option = statusOption(change);
+      return { projectId: target.projectId, id: change.rowId, expectedRevision: change.expectedVersion,
+        notice: claimEndNotice(change.rowId, option ? { kind: 'status', label: option.name } : { kind: 'cleared' }),
+        stopActiveRun: choice.stopActiveRun };
+    });
   });
   // 人直接改状态格或拖动看板卡片时，若对话正领着这条任务且新状态离开进行中，先确认再写：
   // 改状态会结束领取，和“放回待办 / 取消任务”按钮是同一件事，不能悄悄发生。
@@ -206,10 +224,12 @@ export function useTableView() {
     const relationGroup = layout.columns.find(
       col => col.type === 'relation' && col.columnId === view?.group?.columnId
     )?.columnId;
+    // 按当前视图读：筛选、排序、查询时刻、日期分组粒度换成当前视图的，分组键、窗口和列保留调用方传的。
     const viewQuery = (input: BaseRowQuery) => ({ ...input, ...query });
     const { groups, find } = transport;
     const source: BaseRowWindowSource = {
       ...transport,
+      taskStatusId: layout.taskTarget?.statusId,
       generation: {
         ...transport.generation,
         configure(request) {
@@ -300,9 +320,8 @@ export function useTableView() {
       refresh(change: BaseTableChange) {
         const samePositions = updates.invalidate(change);
         if (change.rows?.length && (query.sorts.length || (samePositions && !filtersRows))) {
-          // 排序窗口合并成一次通知；手动窗口可用行版本跳过已由本地回执更新的写入。
-          const rows = query.sorts.length ? change.rows.slice(0, 1) : change.rows;
-          for (const row of rows) for (const notify of listeners) notify(row);
+          // 同一事务改到的每条记录都要通知订阅者（详情按行订阅）；窗口重读由网格订阅者自行合并。
+          for (const row of change.rows) for (const notify of listeners) notify(row);
         } else windowRevision.value++;
       },
       actionTarget: {
@@ -370,17 +389,17 @@ export function useTableView() {
       setEditing(active);
     },
     error,
-    // 详情分别使用视图查询与全表查询，后者用于解析被当前筛选排除的引用。
-    detailSource: {
+    // 按给定查询读的入口：详情、文件列扫描等要自己定查询的读取走这里，不经过上面按当前视图读的 source。
+    tableRows: readRowsByQuery({
       ...transport,
-      readWindow: (request: Parameters<typeof transport.readWindow>[0]) =>
+      readWindow: request =>
         display.read(
           () => transport.readWindow(request),
           e => {
             actionError.value = errorToString(e);
           }
         ),
-    },
+    }),
     editorRegistry: display.registry,
     actionError: computed(() => actionError.value || saveError.value),
     clearActionError() {

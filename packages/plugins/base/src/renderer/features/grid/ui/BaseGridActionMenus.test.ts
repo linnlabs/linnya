@@ -3,7 +3,7 @@ import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/loca
 import { describe, expect, it } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
 import type { BaseGridColumn } from '../definitions/gridTypes';
-import type { GridOpenColumnMenu } from '../orchestration/useGridColumnMenu';
+import type { GridOpenColumnMenu } from '../definitions/columnMenuTypes';
 import BaseGridColumnMenu from './BaseGridColumnMenu.vue';
 import BaseGridRowMenu, { type GridOpenRowMenu } from './BaseGridRowMenu.vue';
 
@@ -90,7 +90,10 @@ describe('BaseGridActionMenus (CustomSelect action menu contract)', () => {
       expect(menu!.querySelectorAll('.option-icon')).toHaveLength(0);
 
       const items = Array.from(menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+      // 状态列的专属项（显示方式、编辑选项）在最上面一组。
       expect(items.map(el => el.textContent?.trim())).toEqual([
+        '显示方式',
+        '编辑选项…',
         '编辑列',
         '左侧插入',
         '右侧插入',
@@ -105,8 +108,8 @@ describe('BaseGridActionMenus (CustomSelect action menu contract)', () => {
         '删除列',
       ]);
 
-      // 6 组由 5 条分隔线隔开
-      expect(menu!.querySelectorAll('[role="separator"]')).toHaveLength(5);
+      // 7 组由 6 条分隔线隔开
+      expect(menu!.querySelectorAll('[role="separator"]')).toHaveLength(6);
 
       // 根据此列生成是带子菜单的父项
       const genItem = menu!.querySelector<HTMLButtonElement>('.base-grid__menu-opt--gen-submenu')!;
@@ -135,6 +138,66 @@ describe('BaseGridActionMenus (CustomSelect action menu contract)', () => {
       host.remove();
     }
   });
+
+  it.for([
+    // [列类型, 是否有“根据此列生成”子菜单, 列出的生成动作]
+    ['text', true, ['createText', 'createImage']],
+    ['status', true, ['createText', 'createImage']],
+    ['image', false, ['createImage']],
+    ['checkbox', false, []],
+    ['number', false, []],
+    ['relation', false, []],
+  ] as const)(
+    '列头菜单按列类型决定能否根据此列生成：%s',
+    async ([type, hasSubmenu, actions]) => {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const trigger = document.createElement('button');
+      host.appendChild(trigger);
+      const mountRoot = document.createElement('div');
+      host.appendChild(mountRoot);
+      const column: BaseGridColumn = { id: 'c1', label: '依据', type, width: 140 };
+      const triggered: string[] = [];
+      const app = createApp({
+        setup: () => () =>
+          h(BaseGridColumnMenu, {
+            openMenu: {
+              kind: 'column',
+              column,
+              columnIndex: 1,
+              isTitleColumn: false,
+              anchorEl: trigger,
+            } satisfies GridOpenColumnMenu,
+            columnActions: [{ id: 'edit', label: '编辑列' }],
+            canCreateAiColumn: true,
+            onSelectGenerationAction: action => triggered.push(action),
+          }),
+      });
+      provideTestLocalization(app);
+      try {
+        app.mount(mountRoot);
+        await nextTick();
+        await nextTick();
+        const submenu = document.querySelector<HTMLElement>('.base-grid__menu-opt--gen-submenu');
+        expect(submenu !== null).toBe(hasSubmenu);
+        submenu?.click();
+        await nextTick();
+        const offered = (['createText', 'createImage'] as const).filter(
+          id => document.querySelector(`.base-grid__menu-opt--gen-${id}`) !== null
+        );
+        expect(offered).toEqual(actions);
+        if (type === 'image') {
+          const item = document.querySelector<HTMLElement>('.base-grid__menu-opt--gen-createImage');
+          expect(item?.textContent?.trim()).toBe('生成图片');
+          item?.click();
+          expect(triggered).toEqual(['createImage']);
+        }
+      } finally {
+        app.unmount();
+        host.remove();
+      }
+    }
+  );
 
   it('行菜单使用 CustomSelect 动作菜单，删除项在分隔线后的最后一组，右键打开按 Esc 同样关闭并归还焦点', async () => {
     const host = document.createElement('div');

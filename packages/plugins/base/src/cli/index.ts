@@ -1,3 +1,4 @@
+import { InputFailure } from '../backend/features/recordWrites/prepareChange';
 import { TaskFailure } from '../backend/features/tasks/functions/resolveTaskBindings';
 import type {
   BackendPluginCliContribution,
@@ -11,10 +12,18 @@ import type { BaseCommandReceipt } from '../shared/definitions/view';
 import { basePluginMeta } from '../shared/manifest/basePlugin';
 import { parseBaseCommand } from './features/tableCommands/parse';
 import { executeBaseCommand } from './features/tableCommands/execute';
-import { baseCliHelp } from './features/usage/baseCliUsage';
+import { baseCliHelp, commandUsage } from './features/usage/baseCliUsage';
+import { CliInputError } from './features/arguments/readArguments';
 
 function reply(receipt: BaseCommandReceipt<unknown>, exitCode: number): BackendPluginCliResult {
   return { exitCode, stdout: JSON.stringify(receipt) + '\n', stderr: '' };
+}
+/** 参数或规格文件不对时，说明后面跟这条命令的用法，调用方对着改即可。 */
+function withUsage(message: string, argv: readonly string[]) {
+  const usage = commandUsage(argv);
+  return usage
+    ? `${message}\n用法：linnya-base ${usage}\n参见 linnya-base ${argv.slice(0, 2).join(' ')} --help。`
+    : `${message}\n参见 linnya-base --help。`;
 }
 export function createBaseCli(rowsFor: BaseRowsFor): BackendPluginCliContribution {
   return {
@@ -73,11 +82,16 @@ export function createBaseCli(rowsFor: BaseRowsFor): BackendPluginCliContributio
                 );
                 return reply(result, result.ok ? 0 : 1);
               } catch (error) {
+                if (error instanceof CliInputError)
+                  return reply(
+                    { ok: false, code: 'invalid_input', message: withUsage(error.message, argv) },
+                    1
+                  );
                 return reply(
                   {
                     ok: false,
                     code:
-                      error instanceof TaskFailure
+                      error instanceof TaskFailure || error instanceof InputFailure
                         ? error.code
                         : error instanceof LayoutRevisionConflict
                           ? 'version_conflict'
@@ -97,7 +111,7 @@ export function createBaseCli(rowsFor: BaseRowsFor): BackendPluginCliContributio
             {
               ok: false,
               code: 'invalid_arguments',
-              message: `${errorToString(error)}\n参见 linnya-base --help。`,
+              message: withUsage(errorToString(error), argv),
             },
             2
           ),

@@ -29,7 +29,7 @@ const {
   reviewRevision,
   setEditing,
   error,
-  detailSource,
+  tableRows,
   editorRegistry,
   actionError,
   clearActionError,
@@ -107,7 +107,7 @@ function dismissFloatingError() {
       :review-revision="reviewRevision"
       @editing="setEditing"
       :columns="projection.columns"
-      :detail-source="detailSource"
+      :table-rows="tableRows"
       :editor-registry="editorRegistry"
       :row-height="projection.rowHeight"
       :empty-text="t(baseText('base.document.empty'))"
@@ -118,9 +118,9 @@ function dismissFloatingError() {
       :is-confirmation="true"
       :is-dangerous-action="true"
       default-action="cancel"
-      :title="t({ ...baseText('base.grid.task.statusChangeTitle'), params: { status: statusChangeTarget, claimant: pendingStatusChange.claimant } })"
-      :message="t(baseText('base.grid.task.statusChangeMessage'))"
-      :confirm-text="t({ ...baseText('base.grid.task.statusChangeConfirm'), params: { status: statusChangeTarget } })"
+      :title="pendingStatusChange.batchCount ? t({ ...baseText('base.grid.task.batchEndTitle'), params: { count: pendingStatusChange.batchCount } }) : t({ ...baseText('base.grid.task.statusChangeTitle'), params: { status: statusChangeTarget, claimant: pendingStatusChange.claimant } })"
+      :message="t(baseText(pendingStatusChange.batchCount ? 'base.grid.task.batchEndMessage' : 'base.grid.task.statusChangeMessage'))"
+      :confirm-text="pendingStatusChange.batchCount ? t(baseText('base.grid.task.batchEndConfirm')) : t({ ...baseText('base.grid.task.statusChangeConfirm'), params: { status: statusChangeTarget } })"
       :cancel-text="t(baseText('base.grid.task.cancel'))"
       data-task-status-change-dialog="true"
       @confirm="pendingStatusChange.resolve({ stopActiveRun: stopStatusChangeRun })"

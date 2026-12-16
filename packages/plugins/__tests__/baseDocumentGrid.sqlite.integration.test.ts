@@ -291,17 +291,15 @@ it('opens a view with a deleted filter, names the skipped condition and keeps th
     });
     // 先冻结文档 Hook 的旧响应，再经真实 IPC 打开。页面必须拿到最新字段定义。
     const content = readBaseContent(p.hookDb, p.tableId);
-    // 此用例的旧表在内存库里，工作线程无法打开它。经原行通道调用同一列作业入口；
-    // 独立 Desktop 基准覆盖真正的用户请求分派和线程连接。预览不得登记文档修改。
-    vi.spyOn(semanticFields, 'runRendererFieldWork').mockImplementationOnce(
-      async (_db, _event, payload) =>
-        runColumnFieldWork(p.db, payload, () => {
-          throw new Error('列预览写入了文档');
-        })
+    // 内存库不能跨线程打开。这里验证两次 IPC 分派与文档变更，磁盘库的打包线程由 baseColumnFieldWorker 覆盖。
+    const recordChange = vi.fn();
+    vi.spyOn(semanticFields, 'runRendererFieldWork').mockImplementation(
+      async (_db, _event, payload) => runColumnFieldWork(p.db, payload, recordChange)
     );
     expect(
       await ops.previewType({ containerId: p.tableId, columnId, type: 'number' })
     ).toMatchObject({ ok: true, result: { affected: 0, cleared: 0 } });
+    expect(recordChange).not.toHaveBeenCalled();
     const removed = await ops.apply({
       containerId: p.tableId,
       columnId,
@@ -309,6 +307,9 @@ it('opens a view with a deleted filter, names the skipped condition and keeps th
       expectedLayoutRevision: 2,
     });
     expect(removed.ok).toBe(true);
+    expect(recordChange).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ documentId: p.tableId, action: 'update' })
+    );
     vi.spyOn(workspace, 'readWorkspaceDocument').mockResolvedValue({
       success: true,
       data: { content },
@@ -546,6 +547,54 @@ it('keeps open grid and detail titles current when a referenced document is rena
   }
 });
 
+it.each(['all', 'filtered', 'grouped'])(
+  'shows the first external insert in an empty %s grid, including after deleting the last row',
+  async mode => {
+    const { db, projectId, containerId, records, session, mount, dispose } = await openRecordPages();
+    try {
+      const column = changeColumn(db, projectId, {
+        kind: 'create', containerId, expectedLayoutRevision: 0, name: '名称', type: 'text', viewId: null,
+      });
+      assert(column.ok);
+      const field = column.result.columnId;
+      editLayout(db, projectId, containerId, column.result.revision, {
+        kind: 'add',
+        view: {
+          id: 'visible', name: '当前记录', type: 'grid', visibleColumns: [{ columnId: field }],
+          rowHeight: 36, order: { hasSort: false, sorts: [] },
+          filter: { kind: 'all', terms: mode === 'filtered' ? [{ kind: 'equals', fieldId: field, value: '入选' }] : [] },
+          group: mode === 'grouped' ? { columnId: field } : null,
+        },
+      });
+      function add(value: string) {
+        const result = records.write({
+          kind: 'create', containerId, expectedRevision: 0, positionKey: value, cells: { [field]: { value } },
+        });
+        assert(result.kind === 'written');
+        return result.receipt;
+      }
+      if (mode === 'filtered') add('不显示');
+      await baseFileHandler.open(session);
+      const node = mount();
+      const empty = () => expect(node.querySelector('.base-grid__empty-guide')).toBeTruthy();
+      await vi.waitFor(empty);
+      for (const first of [true, false]) {
+        const row = add('入选');
+        await vi.waitFor(() => {
+          expect(node.querySelector(`[role=gridcell][data-row-id="${row.id}"]`)?.textContent).toContain('入选');
+          expect(node.querySelector('[data-grid-record-count]')?.getAttribute('data-record-count')).toBe('1');
+        });
+        if (first) {
+          expect(records.write({ kind: 'trash', id: row.id, expectedRevision: row.revision }).kind).toBe('written');
+          await vi.waitFor(empty);
+        }
+      }
+    } finally {
+      await dispose();
+    }
+  }
+);
+
 it('refreshes two open pages from committed SQLite changes and preserves a draft through a conflicting edit', async () => {
   const { createSemanticFieldPort } = await import('@plugin/backend/semanticFields');
   const { db, projectId, containerId, records, session, mount, close, listeners, pushes, deltas, dispose } = await openRecordPages();
@@ -677,7 +726,7 @@ it('refreshes two open pages from committed SQLite changes and preserves a draft
       }).kind
     ).toBe('written');
     undo?.click();
-    await vi.waitFor(() => expect(b.textContent).toContain('有 1 格已被改动，未撤销'));
+    await vi.waitFor(() => expect(b.textContent).toContain('有 1 个单元格已被修改，未撤销'));
     expect(records.read(id)?.values[field]).toBe('已由他处交稿');
     close(b);
     await new Promise<void>(resolve => queueMicrotask(resolve));

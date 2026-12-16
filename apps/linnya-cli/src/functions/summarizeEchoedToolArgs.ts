@@ -1,4 +1,5 @@
-import type { JsonRecord } from '@app/schemas';
+import { isRecord } from '@linnya/foundation';
+import type { ConversationUiMessage, JsonRecord } from '@app/schemas';
 import { z } from 'zod';
 
 const EchoedInputFilesSchema = z.array(z.object({ name: z.string(), text: z.string() }).strict());
@@ -19,5 +20,29 @@ export function summarizeEchoedToolArgs(args: JsonRecord): JsonRecord {
       name: file.name,
       bytes: Buffer.byteLength(file.text, 'utf8'),
     })),
+  };
+}
+
+/** 只裁剪终端回显。历史卡片靠 argv 显示命令，文本结果供对话使用，均保留原件。 */
+export function printedToolMessage(
+  tool: Extract<ConversationUiMessage, { message_type: 'tool_calls' }>,
+  omitArgs: boolean,
+) {
+  const { payload, content } = tool;
+  const { args, data, tool_name } = payload;
+  const compact = omitArgs && (tool_name === 'plugin_cli' || tool_name === 'core_cli');
+  const command = compact && isRecord(data) ? data : undefined;
+  const repeated = compact && (
+    content === payload.error ||
+    (typeof command?.stdout === 'string' && content === command.stdout.trimEnd())
+  );
+  return {
+    ...tool,
+    content: repeated ? undefined : content,
+    payload: {
+      ...payload,
+      args: omitArgs || !args ? undefined : summarizeEchoedToolArgs(args),
+      data: command ? { ...command, argv: undefined } : data,
+    },
   };
 }

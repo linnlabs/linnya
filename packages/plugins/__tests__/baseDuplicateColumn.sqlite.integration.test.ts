@@ -50,10 +50,19 @@ it('经 CLI 复制生成列、格式及列宽，重新归因；同名失败与�
   const p = await attachProjectCli(await setup());
   try {
     const { db, projectId, tableId, viewId, records } = p;
+    // 依据列只能是文字类列，数字列建生成列会被拒绝。
+    const spec = changeColumn(db, projectId, {
+      ...p.target(),
+      kind: 'create',
+      viewId,
+      type: 'text',
+      name: '规格',
+    });
+    assert(spec.ok);
     const settings = {
       kind: 'text',
-      template: '数量 {{1}}',
-      inputColumnIds: [p.columnId],
+      template: '规格 {{1}}',
+      inputColumnIds: [spec.result.columnId],
     } as const;
     const field = changeColumn(db, projectId, {
       ...p.target(),
@@ -251,3 +260,35 @@ it.runIf(process.env.LINNYA_BENCH_COLUMN_COPY === '1')(
   },
   300_000
 );
+
+it('按副本列排序时撤回复制返回独立错误码，移除排序后仍可撤回', async ({ onTestFinished }) => {
+  const p = await attachProjectCli(await setup());
+  onTestFinished(p.close);
+  const copy = p.duplicate();
+  assert(copy.ok && copy.result.changeId);
+  const { columnId, changeId } = copy.result;
+  function sort(enabled: boolean) {
+    editLayout(p.db, p.projectId, p.tableId, p.layout().revision, {
+      kind: 'update',
+      id: p.viewId,
+      patch: {
+        order: enabled
+          ? { hasSort: true, sorts: [{ columnId, direction: 'asc' }] }
+          : { hasSort: false, sorts: [] },
+      },
+    });
+  }
+  const undo = (exit: number) =>
+    p.command(
+      ['structure', 'column-undo', p.tableId, String(p.layout().revision), changeId],
+      undefined,
+      exit
+    );
+  sort(true);
+  const before = p.layout();
+  expect(await undo(1)).toMatchObject({ code: 'duplicate_column_in_use' });
+  expect(p.layout()).toEqual(before);
+  sort(false);
+  await undo(0);
+  expect(p.layout().columns.map(c => c.columnId)).toEqual([p.columnId]);
+});

@@ -10,6 +10,7 @@ import { readLayout } from '../baseDocument/content';
 import { baseColumnTypes } from '../columnTypes';
 import { projectRowValues } from '../rowWindow/presentation';
 import { relationTitles } from '../rowWindow/relationTitles';
+import { clipAgentText } from '../../shared/clipAgentText';
 
 /** 一格文字超过这个长度就截断；完整内容用 read row 读。人物卡这类长说明在回执里给开头足够判断。 */
 const fieldTextLimit = 1000;
@@ -51,7 +52,7 @@ export function describeHandoffTargets(
         baseColumnTypes[col.type].displayText(value, columnContext(access, col));
       if (!text) continue;
       fields[col.label ?? col.columnId] =
-        text.length > fieldTextLimit ? `${text.slice(0, fieldTextLimit)}…（已截断）` : text;
+        clipAgentText(text, fieldTextLimit);
     }
     return {
       ...edge,

@@ -14,7 +14,8 @@ import type { useGridPasteAndFill } from '../orchestration/useGridPasteAndFill';
 import type { useGridTasks } from '../orchestration/useGridTasks';
 import BaseGridBatchEditDialog from './BaseGridBatchEditDialog.vue';
 import BaseGridColumnDialogs from './BaseGridColumnDialogs.vue';
-import BaseGridColumnMenu, { type GridColumnGenerationAction } from './BaseGridColumnMenu.vue';
+import type { GridColumnGenerationAction } from '../definitions/columnMenuTypes';
+import BaseGridColumnMenu from './BaseGridColumnMenu.vue';
 import BaseGridFloatingEditor from './BaseGridFloatingEditor.vue';
 import BaseGridGenerationDialog from './BaseGridGenerationDialog.vue';
 import BaseGridRowMenu, {
@@ -67,6 +68,7 @@ const props = defineProps<{
   onConflictUseMine: () => void;
   onConflictUseLatest: () => void;
   onLocateEditedCell: () => void;
+  onOpenUniqueConflict: () => void;
 }>();
 
 const emit = defineEmits<{
@@ -140,6 +142,7 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @resolve-conflict-use-mine="onConflictUseMine"
     @resolve-conflict-use-latest="onConflictUseLatest"
     @locate-cell="onLocateEditedCell"
+    @open-conflict-record="onOpenUniqueConflict"
   />
 
   <BaseGridColumnMenu
@@ -149,11 +152,14 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     :can-create-ai-column="generation.canCreateAiColumn.value"
     :has-generation-port="generation.hasGenerationPort.value"
     :generation-header-state="openColumnGenHeaderState"
+    :relation-target="columnMenu.openMenuRelationTarget.value"
     :translate="translate"
     @close="columnMenu.closeMenu"
+    @open-relation-table="columnMenu.openRelationTable"
     @select-query-action="columnMenu.triggerQueryAction"
     @select-column-action="columnMenu.triggerColumnAction"
     @select-generation-action="handleColumnGenerationAction"
+    @select-setting="columnMenu.triggerSettingCommand"
   />
 
   <BaseGridRowMenu
@@ -182,6 +188,7 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
   <BaseGridColumnDialogs
     v-if="columnMenu.activeDialog.value"
     :dialog="columnMenu.activeDialog.value"
+    :all-columns="allColumns"
     :translate="translate"
     @close="columnMenu.closeDialog"
     @update:edit-draft="columnMenu.updateEditDraft"
@@ -191,7 +198,9 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @update-option="columnMenu.updateOptionDraft"
     @move-option="columnMenu.moveOptionDraft"
     @select-target-type="columnMenu.selectChangeTypeTarget"
+    @select-relation-target="columnMenu.selectRelationTarget"
     @refresh-type-preview="columnMenu.refreshTypePreview"
+    @locate-duplicate="columnMenu.locateDuplicateRow"
   />
 
   <BaseGridGenerationDialog

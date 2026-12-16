@@ -8,11 +8,12 @@ import {
 import { ClockIcon, CloseIcon, DocumentPersonIcon } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, ref, watch } from 'vue';
 import { titlesOfChangedOutputs } from '../functions/changedOutputTitles';
+import BaseRecordDetailTaskNoteList from './BaseRecordDetailTaskNoteList.vue';
 import {
   defaultTaskTranslate,
   formatTaskLastActivity,
   formatTaskMessage,
-  sortAndSliceTaskNotes,
+  splitHandoffNotes,
   type BaseGridTaskNoteEntry,
   type BaseGridTaskRowState,
   type GridTaskNotice,
@@ -29,6 +30,8 @@ const props = withDefaults(
     busy?: boolean;
     notice?: GridTaskNotice | null;
     submitReturn?: (note: string) => Promise<boolean>;
+    /** 带审核意见通过；意见可以为空，未提供时不出“填写意见并通过”。 */
+    submitApprove?: (note: string) => Promise<boolean>;
     /** 打开领取或交付这条任务的对话；未提供时只显示对话名。 */
     openConversation?: (conversationId: string) => Promise<void>;
     translate?: GridTranslateFn;
@@ -39,6 +42,7 @@ const props = withDefaults(
     busy: false,
     notice: null,
     submitReturn: undefined,
+    submitApprove: undefined,
     openConversation: undefined,
     translate: defaultTaskTranslate,
   }
@@ -54,21 +58,21 @@ const emit = defineEmits<{
 const returnFormOpen = ref(false);
 const returnDraft = ref('');
 const returnFormRef = ref<HTMLElement | null>(null);
-const notesExpanded = ref(false);
+const approveFormOpen = ref(false);
+const approveDraft = ref('');
+const approveFormRef = ref<HTMLElement | null>(null);
 
 watch(
   () => props.state.rowId,
   () => {
     returnFormOpen.value = false;
     returnDraft.value = '';
-    notesExpanded.value = false;
+    approveFormOpen.value = false;
+    approveDraft.value = '';
   }
 );
 
-const slicedNotes = computed(() => sortAndSliceTaskNotes(props.notes));
-const displayedNotes = computed(() =>
-  notesExpanded.value ? slicedNotes.value.all : slicedNotes.value.recent
-);
+const noteGroups = computed(() => splitHandoffNotes(props.notes));
 
 watch(
   () => props.state.actions.return?.visible,
@@ -76,6 +80,16 @@ watch(
     if (!visible) {
       returnFormOpen.value = false;
       returnDraft.value = '';
+    }
+  }
+);
+
+watch(
+  () => props.state.actions.approve?.visible,
+  visible => {
+    if (!visible) {
+      approveFormOpen.value = false;
+      approveDraft.value = '';
     }
   }
 );
@@ -145,6 +159,19 @@ const returnFormVisible = computed(() =>
   Boolean(returnFormOpen.value && returnAction.value?.visible && !returnAction.value.disabled)
 );
 
+const approveFormVisible = computed(() =>
+  Boolean(
+    approveFormOpen.value &&
+      props.submitApprove &&
+      approveAction.value?.visible &&
+      !approveAction.value.disabled
+  )
+);
+
+const canSubmitApprove = computed(
+  () => !props.busy && Boolean(approveAction.value?.visible && !approveAction.value.disabled)
+);
+
 const canSubmitReturn = computed(
   () =>
     !props.busy &&
@@ -152,8 +179,39 @@ const canSubmitReturn = computed(
     returnDraft.value.trim().length > 0
 );
 
+// 两个表单同一时间只开一个：意见写在哪张表单里，就随哪个动作提交。
+function openApproveForm(): void {
+  if (props.busy || !approveAction.value?.visible || approveAction.value.disabled) return;
+  returnFormOpen.value = false;
+  approveFormOpen.value = true;
+  void nextTick(() => {
+    approveFormRef.value?.querySelector<HTMLTextAreaElement>('textarea')?.focus({
+      preventScroll: true,
+    });
+  });
+}
+
+function cancelApproveForm(): void {
+  approveFormOpen.value = false;
+  approveDraft.value = '';
+}
+
+async function confirmApprove(): Promise<void> {
+  if (!canSubmitApprove.value || !props.submitApprove) return;
+  const ok = await props.submitApprove(approveDraft.value.trim());
+  if (ok) cancelApproveForm();
+}
+
+function handleApproveKeydown(event: KeyboardEvent): void {
+  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && canSubmitApprove.value) {
+    event.preventDefault();
+    void confirmApprove();
+  }
+}
+
 function openReturnForm(): void {
   if (props.busy || !returnAction.value?.visible || returnAction.value.disabled) return;
+  approveFormOpen.value = false;
   returnFormOpen.value = true;
   void nextTick(() => {
     returnFormRef.value?.querySelector<HTMLTextAreaElement>('textarea')?.focus({
@@ -284,18 +342,28 @@ function handleReturnKeydown(event: KeyboardEvent): void {
 
       <!--
         不可用原因只在下方列一次（去重），按钮上不再挂同样内容的悬停提示。
-        退回表单打开时它的“确认退回”是这一区唯一的主操作，“通过”降为次操作。
+        退回或意见表单打开时，表单里的确认是这一区唯一的主操作，上面的“通过”降为次操作。
       -->
       <div v-if="hasAnyHumanAction" class="base-detail-task__actions">
         <BaseButton
           v-if="approveAction?.visible"
           size="sm"
-          :variant="returnFormVisible ? 'secondary' : 'primary'"
+          :variant="returnFormVisible || approveFormVisible ? 'secondary' : 'primary'"
           :disabled="busy || approveAction.disabled"
           data-detail-task-action="approve"
           @click="emit('approve')"
         >
           {{ tTask('base.grid.task.actionApprove') }}
+        </BaseButton>
+        <BaseButton
+          v-if="approveAction?.visible && submitApprove && !approveFormVisible"
+          size="sm"
+          variant="ghost"
+          :disabled="busy || approveAction.disabled"
+          data-detail-task-action="approve-with-note"
+          @click="openApproveForm"
+        >
+          {{ tTask('base.grid.task.actionApproveWithNote') }}
         </BaseButton>
         <BaseButton
           v-if="returnAction?.visible"
@@ -338,6 +406,48 @@ function handleReturnKeydown(event: KeyboardEvent): void {
       >
         {{ reason }}
       </p>
+
+      <div
+        v-if="approveFormVisible"
+        ref="approveFormRef"
+        class="base-detail-task__return-form"
+        data-detail-task-approve-form="true"
+      >
+        <label class="base-detail-task__return-label">
+          {{ tTask('base.grid.task.approveNoteLabel') }}
+        </label>
+        <CustomTextarea
+          control-class="base-table-text-control"
+          size="compact"
+          :rows="2"
+          :auto-grow="true"
+          :model-value="approveDraft"
+          :disabled="busy"
+          data-detail-task-approve-input="true"
+          @update:model-value="approveDraft = $event"
+          @keydown="handleApproveKeydown"
+        />
+        <div class="base-detail-task__return-actions">
+          <BaseButton
+            size="sm"
+            variant="ghost"
+            :disabled="busy"
+            data-detail-task-approve-cancel="true"
+            @click="cancelApproveForm"
+          >
+            {{ tTask('base.grid.task.cancel') }}
+          </BaseButton>
+          <BaseButton
+            size="sm"
+            variant="primary"
+            :disabled="!canSubmitApprove"
+            data-detail-task-approve-submit="true"
+            @click="() => void confirmApprove()"
+          >
+            {{ tTask('base.grid.task.actionApprove') }}
+          </BaseButton>
+        </div>
+      </div>
 
       <div
         v-if="returnFormVisible"
@@ -385,68 +495,26 @@ function handleReturnKeydown(event: KeyboardEvent): void {
         </div>
       </div>
 
-      <div
-        v-if="slicedNotes.all.length > 0"
-        class="base-detail-task__notes"
-        data-detail-task-notes="true"
+      <BaseRecordDetailTaskNoteList
+        :heading="tTask('base.grid.task.notesHeading')"
+        :notes="noteGroups.review"
+        :row-id="state.rowId"
+        group="review"
+        :translate="translate"
       >
-        <div class="base-detail-task__notes-head">
-          <span class="base-detail-task__notes-heading">
-            {{ tTask('base.grid.task.notesHeading') }}
-          </span>
-          <span class="base-detail-task__notes-count">{{ slicedNotes.all.length }}</span>
-        </div>
-        <p v-if="outputChangedText" class="base-detail-task__other-banner" role="status">
-          {{ outputChangedText }}
-        </p>
-        <ul class="base-detail-task__notes-list">
-          <li
-            v-for="entry in displayedNotes"
-            :key="entry.id"
-            class="base-detail-task__note-item"
-            data-detail-task-note-item="true"
-            :data-detail-task-note-kind="entry.kind"
-          >
-            <div class="base-detail-task__note-meta">
-              <span
-                class="base-detail-task__note-badge"
-                :class="
-                  entry.kind === 'return'
-                    ? 'base-detail-task__note-badge--return'
-                    : 'base-detail-task__note-badge--submit'
-                "
-              >
-                {{
-                  entry.kind === 'return'
-                    ? tTask('base.grid.task.noteKindReturn')
-                    : tTask('base.grid.task.noteKindSubmit')
-                }}
-              </span>
-              <span v-if="entry.authorLabel" class="base-detail-task__note-author">
-                {{ entry.authorLabel }}
-              </span>
-              <span v-if="entry.createdAt !== null" class="base-detail-task__note-time">
-                {{ formatTaskLastActivity(entry.createdAt, translate) }}
-              </span>
-            </div>
-            <p class="base-detail-task__note-body">{{ entry.note }}</p>
-          </li>
-        </ul>
-        <BaseButton
-          v-if="slicedNotes.hiddenCount > 0"
-          size="sm"
-          variant="ghost"
-          class="base-detail-task__notes-toggle"
-          data-detail-task-notes-toggle="true"
-          @click="notesExpanded = !notesExpanded"
-        >
-          {{
-            notesExpanded
-              ? tTask('base.grid.task.notesCollapse')
-              : tTask('base.grid.task.notesExpandMore', { count: slicedNotes.hiddenCount })
-          }}
-        </BaseButton>
-      </div>
+        <template #banner>
+          <p v-if="outputChangedText" class="base-detail-task__other-banner" role="status">
+            {{ outputChangedText }}
+          </p>
+        </template>
+      </BaseRecordDetailTaskNoteList>
+      <BaseRecordDetailTaskNoteList
+        :heading="tTask('base.grid.task.handoffNotesHeading')"
+        :notes="noteGroups.handoff"
+        :row-id="state.rowId"
+        group="handoff"
+        :translate="translate"
+      />
     </div>
   </section>
 </template>

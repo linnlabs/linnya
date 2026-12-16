@@ -1,0 +1,46 @@
+/*
+ * 列显示格式带来的格子画法：百分比进度条、评分圆点、多选的图形加文字。
+ * 单独成文件是因为 baseGridCells.css 已超过 700 行；这里只放“同一类型换一种画法”的样式。
+ */
+
+.base-grid__cell-percent-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.base-grid__percent-track {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: var(--space-6);
+  height: var(--space-1-5);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-hover);
+}
+
+.base-grid__percent-fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: inherit;
+  background: var(--color-accent);
+}
+
+.base-grid__percent-text {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+/* 评分圆点：库里的椭圆是描边，评到的那几个填实，和星形的实心 / 空心同一个意思。 */
+.base-grid__rating-star--filled > svg[data-icon='ellipse'] {
+  fill: currentColor;
+}
+
+/* 多选“图形加文字”：项与项之间没有标签底色分隔，4px 会让上一项的字贴着下一项的色点。 */
+.base-grid__cell-chips--symbol-text {
+  gap: var(--space-2);
+}

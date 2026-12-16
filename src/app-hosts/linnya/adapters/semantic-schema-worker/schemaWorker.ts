@@ -23,6 +23,7 @@ export type SchemaWorkerInput = {
     | {
         entry: 'plugin';
         pluginId: string;
+        documentTypes: readonly string[];
         artifactDirectory: string;
         entryPath: string;
         payload: unknown;

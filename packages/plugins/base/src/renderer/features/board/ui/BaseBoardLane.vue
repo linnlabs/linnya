@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { formatCardField } from '../../grid';
+import { BaseStatusIcon, formatCardField } from '../../grid';
 import { useAgentReviewMarker } from '../../agentReview';
 import type { BaseWindowRow } from '@plugin/base/shared';
 import { BOARD_CLASSES, BaseButton, CustomTextInput, IconButton, TagChip } from '@linnya/renderer-ui';
 import {
   AddIcon,
   ChevronIcon,
-  ClockIcon,
   MoreIcon,
   ProgressCircleIcon,
-  SubtractCircleIcon,
 } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import {
@@ -452,41 +450,13 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
         text-color="var(--color-text-primary)"
       />
       <template v-else>
-        <template v-if="lane.statusCategory">
-          <ProgressCircleIcon
-            v-if="lane.statusCategory === 'todo'"
-            progress="empty"
-            :class="BOARD_CLASSES.laneIcon"
-            :style="{ color: laneTokens.dot }"
-            aria-hidden="true"
-          />
-          <ProgressCircleIcon
-            v-else-if="lane.statusCategory === 'doing'"
-            progress="half"
-            :class="BOARD_CLASSES.laneIcon"
-            :style="{ color: laneTokens.dot }"
-            aria-hidden="true"
-          />
-          <ClockIcon
-            v-else-if="lane.statusCategory === 'review'"
-            :class="BOARD_CLASSES.laneIcon"
-            :style="{ color: laneTokens.dot }"
-            aria-hidden="true"
-          />
-          <ProgressCircleIcon
-            v-else-if="lane.statusCategory === 'done'"
-            progress="complete"
-            :class="BOARD_CLASSES.laneIcon"
-            :style="{ color: laneTokens.dot }"
-            aria-hidden="true"
-          />
-          <SubtractCircleIcon
-            v-else
-            :class="BOARD_CLASSES.laneIcon"
-            :style="{ color: laneTokens.dot }"
-            aria-hidden="true"
-          />
-        </template>
+        <BaseStatusIcon
+          v-if="lane.statusCategory"
+          :kind="lane.statusCategory"
+          :class="BOARD_CLASSES.laneIcon"
+          :style="{ color: laneTokens.dot }"
+          aria-hidden="true"
+        />
         <span
           v-else
           class="base-board__lane-dot"

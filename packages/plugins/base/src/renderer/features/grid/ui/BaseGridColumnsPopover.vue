@@ -20,6 +20,7 @@ import {
   type GridColumnVisibilityEntry,
 } from '../functions/gridVisibleColumns';
 import BaseGridColumnTypeIcon from './BaseGridColumnTypeIcon.vue';
+import { columnKindOf } from '../functions/taskColumns';
 
 const props = withDefaults(
   defineProps<{
@@ -261,7 +262,7 @@ onBeforeUnmount(() => {
             :data-columns-checkbox="entry.column.id"
             @update:model-value="toggleColumn(entry.column.id)"
           />
-          <BaseGridColumnTypeIcon :type="entry.column.type" class="base-toolbar-panel__row-icon" />
+          <BaseGridColumnTypeIcon :type="columnKindOf(entry.column)" class="base-toolbar-panel__row-icon" />
           <span class="base-toolbar-panel__row-label">{{ entry.column.label }}</span>
         </label>
 

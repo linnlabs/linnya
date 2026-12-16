@@ -77,6 +77,8 @@ function copyDefinitions(
     SELECT ?,option_id,creator_json FROM semantic_option_creators WHERE field_id=?`);
   const sequence = db.prepare(`INSERT INTO semantic_record_sequences(field_id,container_id,last_number)
     SELECT ?,?,last_number FROM semantic_record_sequences WHERE field_id=? AND container_id=?`);
+  const unique = db.prepare(`INSERT INTO semantic_record_unique_rules(container_id,field_id,ignore_case)
+    SELECT ?,?,ignore_case FROM semantic_record_unique_rules WHERE container_id=? AND field_id=?`);
   const member = db.prepare(
     'INSERT INTO semantic_tag_fields(tag_id,property_id,position,default_json) VALUES(?,?,?,?)'
   );
@@ -93,6 +95,8 @@ function copyDefinitions(
         metadata.run({ id, localTags, field: field.propertyId });
         options.run(id, field.propertyId);
         sequence.run(id, copy.destination, field.propertyId, copy.source);
+        // 先复制约束，再由新记录按副本身份占用键。空容器也保留约束。
+        unique.run(copy.destination, id, copy.source, field.propertyId);
       }
       const value = field.defaultValue;
       collectAssets(value, assets);

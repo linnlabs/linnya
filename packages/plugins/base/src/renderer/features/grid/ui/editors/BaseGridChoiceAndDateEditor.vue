@@ -10,10 +10,7 @@ import {
 import {
   AddIcon,
   CheckmarkIcon,
-  ClockIcon,
-  ProgressCircleIcon,
   SearchIcon,
-  SubtractCircleIcon,
 } from '@linnya/renderer-ui/icons';
 import type { BaseColumnOption } from '@plugin/base/shared';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
@@ -38,16 +35,9 @@ import {
   OPTION_CATEGORY_LABEL_KEYS,
   hasMatchingOptionName,
   pickNextOptionColor,
-  type GridOptionCategory,
 } from '../../functions/gridColumnMenu';
-
-const STATUS_CATEGORY_ORDER: readonly GridOptionCategory[] = [
-  'todo',
-  'doing',
-  'review',
-  'done',
-  'canceled',
-];
+import { groupStatusOptions, statusIconKind } from '../../functions/statusOptionGroups';
+import BaseStatusIcon from '../BaseStatusIcon.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -108,17 +98,9 @@ const statusGroupedOptions = computed(() => {
   if (props.session.columnType !== 'status' || props.session.filterQuery.trim().length > 0) {
     return [{ key: 'all', heading: '', items: flat.map((option, flatIndex) => ({ option, flatIndex })) }];
   }
-  const buckets: Array<{
-    readonly category: GridOptionCategory;
-    readonly matched: readonly BaseColumnOption[];
-  }> = [];
-  for (const category of STATUS_CATEGORY_ORDER) {
-    const matched = flat.filter(opt => (opt.category ?? 'todo') === category);
-    if (matched.length === 0) continue;
-    buckets.push({ category, matched });
-  }
+  const buckets = groupStatusOptions(flat);
   // 只有存在同一状态类别包含多个选项时才显示分组标题，避免每个单选项上方重复一行同名组头。
-  const showHeadings = buckets.some(bucket => bucket.matched.length > 1);
+  const showHeadings = buckets.some(bucket => bucket.options.length > 1);
   const groups: Array<{
     readonly key: string;
     readonly heading: string;
@@ -128,8 +110,16 @@ const statusGroupedOptions = computed(() => {
   for (const bucket of buckets) {
     groups.push({
       key: bucket.category,
-      heading: showHeadings ? tGrid(OPTION_CATEGORY_LABEL_KEYS[bucket.category]) : '',
-      items: bucket.matched.map(option => ({ option, flatIndex: flatIndex++ })),
+      heading: showHeadings
+        ? tGrid(
+            bucket.category === 'none'
+              ? 'base.grid.optionCategory.none'
+              : bucket.category === 'triage'
+                ? 'base.grid.taskColumn.triage'
+                : OPTION_CATEGORY_LABEL_KEYS[bucket.category]
+          )
+        : '',
+      items: bucket.options.map(option => ({ option, flatIndex: flatIndex++ })),
     });
   }
   return groups;
@@ -403,6 +393,7 @@ onMounted(() => {
             :aria-selected="isOptionSelected(entry.option.id) ? 'true' : 'false'"
             :data-option-id="entry.option.id"
             @mouseenter="highlightedIndex = entry.flatIndex"
+            @mousedown.prevent
             @click="selectOption(entry.option)"
           >
             <span class="base-grid__picker-option-icon" aria-hidden="true">
@@ -411,17 +402,7 @@ onMounted(() => {
                 class="base-grid__status-graphic"
                 :style="{ color: resolveOptionColorTokens(entry.option.color).dot }"
               >
-                <ProgressCircleIcon
-                  v-if="(entry.option.category ?? 'todo') === 'todo'"
-                  progress="empty"
-                />
-                <ProgressCircleIcon v-else-if="entry.option.category === 'doing'" progress="half" />
-                <ClockIcon v-else-if="entry.option.category === 'review'" />
-                <ProgressCircleIcon
-                  v-else-if="entry.option.category === 'done'"
-                  progress="complete"
-                />
-                <SubtractCircleIcon v-else />
+                <BaseStatusIcon :kind="statusIconKind(entry.option.category)" />
               </span>
               <span
                 v-else-if="session.columnType === 'multi_select'"
@@ -465,6 +446,7 @@ onMounted(() => {
             aria-selected="false"
             data-choice-create-option="true"
             @mouseenter="highlightedIndex = flatOrderedOptions.length"
+            @mousedown.prevent
             @click="triggerCreateOption"
           >
             <span class="base-grid__picker-option-icon" aria-hidden="true">

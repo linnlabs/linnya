@@ -7,6 +7,7 @@ import type {
   GridRecordActionId,
   GridUndoToolbarState,
   TableUndoRunResult,
+  StatusIconKind,
 } from '../../grid';
 
 export interface BaseBoardLane {
@@ -16,7 +17,7 @@ export interface BaseBoardLane {
   readonly isEmpty: boolean;
   readonly count: number;
   readonly color?: string | null;
-  readonly statusCategory?: string | null;
+  readonly statusCategory?: StatusIconKind | null;
 }
 
 export interface BaseBoardDragState {
