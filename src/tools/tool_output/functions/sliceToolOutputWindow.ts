@@ -1,3 +1,4 @@
+import { countNewlines } from '@linnya/foundation';
 import { sliceTextByUnitsZhEn } from '@app/schemas';
 import {
   TOOL_OUTPUT_READ_MAX_LINES,
@@ -138,12 +139,4 @@ function isHighSurrogate(codeUnit: number): boolean {
 
 function isLowSurrogate(codeUnit: number): boolean {
   return codeUnit >= 0xdc00 && codeUnit <= 0xdfff;
-}
-
-function countNewlines(text: string): number {
-  let count = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    if (text.charCodeAt(index) === 0x0a) count += 1;
-  }
-  return count;
 }

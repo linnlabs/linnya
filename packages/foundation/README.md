@@ -22,6 +22,7 @@
 | `isRecord(value)` | 非 null 且不是数组的对象；不代替数据 schema 校验 |
 | `isObjectLike(value)` | 非 null 对象，包含数组和类实例；用于宿主能力、错误对象与既有宽松边界 |
 | `clamp(value, min, max)` | 把数值限制在范围内 |
+| `countNewlines(text)` | 统计文本中 LF（`\n`）换行符数量；`\r\n` 只计其中的 `\n` |
 | `sleep(milliseconds)` | 等待若干毫秒 |
 | `errorToString(error)` | 原样提取错误消息或转为字符串；不生成业务文案 |
 | `markdownEmphasisFlanking`、`canUseMarkdownEmphasis`、`wrapMarkdownEmphasis` | 按 [Markdown CJK 规则](https://github.com/tats-u/markdown-cjk-friendly) 判断星号和双波浪线能否开闭，并按需写出成对行内标签。传入已转义的正文和左右语法上下文；空串代表行边界。 |

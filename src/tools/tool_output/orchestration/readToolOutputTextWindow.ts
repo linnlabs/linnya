@@ -3,6 +3,7 @@ import { promises as fsp } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 
+import { countNewlines } from '@linnya/foundation';
 import { parseToolOutputBlobId } from '@app/schemas';
 import {
   TOOL_OUTPUT_BLOCK_CHAR_CAPACITY,
@@ -32,13 +33,6 @@ interface VerifiedBlock {
   readonly text: string;
 }
 
-function countNewlines(text: string): number {
-  let count = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    if (text.charCodeAt(index) === 0x0a) count += 1;
-  }
-  return count;
-}
 
 function isHighSurrogate(codeUnit: number): boolean {
   return codeUnit >= 0xd800 && codeUnit <= 0xdbff;

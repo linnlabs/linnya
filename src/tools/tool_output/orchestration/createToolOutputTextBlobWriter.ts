@@ -2,6 +2,8 @@ import { createHash, randomUUID, type Hash } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 
+import { countNewlines } from '@linnya/foundation';
+
 import {
   TOOL_OUTPUT_BLOCK_CHAR_CAPACITY,
   TOOL_OUTPUT_BODY_ENCODING,
@@ -52,13 +54,6 @@ function readNodeErrorCode(error: unknown): string | undefined {
   return typeof error.code === 'string' ? error.code : undefined;
 }
 
-function countNewlines(text: string): number {
-  let count = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    if (text.charCodeAt(index) === 0x0a) count += 1;
-  }
-  return count;
-}
 
 async function writeFully(
   file: ToolOutputTextBlobWritableFile,

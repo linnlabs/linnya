@@ -1,3 +1,5 @@
+import { countNewlines } from '@linnya/foundation';
+
 export type ExactTextReplacementErrorCode =
   | 'OLD_STRING_EMPTY'
   | 'NO_CHANGE'
@@ -177,14 +179,6 @@ function findCandidateLines(source: string, oldString: string): number[] {
 
 function lineNumberAtOffset(source: string, offset: number): number {
   return countNewlines(source.slice(0, offset)) + 1;
-}
-
-function countNewlines(value: string): number {
-  let count = 0;
-  for (const character of value) {
-    if (character === '\n') count += 1;
-  }
-  return count;
 }
 
 function formatLineList(lines: readonly number[]): string {

@@ -27,8 +27,8 @@ import {
 import {
   createDisposableRunnerHostLifecycle,
   deriveRunnerPostStartInterventionDeadlineMs,
-  requireRunnerDeadline,
 } from '../shared/disposableRunnerHostLifecycle';
+import { requirePositiveSafeInteger } from '../shared/positiveSafeInteger';
 
 type PipeCommandRunnerStartRequest = Omit<
   Extract<CommandRunnerRequestV1, { readonly kind: 'command_runner_start' }>,
@@ -82,11 +82,11 @@ export function createDisposablePipeCommandPreparedRuntime(
     throw new Error('command runner launch and artifact owner identity must match');
   }
   const now = input.now ?? Date.now;
-  const startHandshakeDeadlineMs = requireRunnerDeadline(
+  const startHandshakeDeadlineMs = requirePositiveSafeInteger(
     input.startHandshakeDeadlineMs ?? DEFAULT_COMMAND_RUNNER_START_HANDSHAKE_DEADLINE_MS,
     'command runner start handshake deadline',
   );
-  const closeDeadlineMs = requireRunnerDeadline(
+  const closeDeadlineMs = requirePositiveSafeInteger(
     input.closeDeadlineMs ?? DEFAULT_COMMAND_RUNNER_CLOSE_DEADLINE_MS,
     'command runner close deadline',
   );

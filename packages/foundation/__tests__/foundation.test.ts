@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clamp, isRecord, sleep, errorToString, isObjectLike } from '../src/index.js';
+import { clamp, countNewlines, isRecord, sleep, errorToString, isObjectLike } from '../src/index.js';
 
 describe('isRecord', () => {
   it('普通对象算，null、数组和基本类型不算', () => {
@@ -52,5 +52,15 @@ describe('isObjectLike', () => {
     for (const value of values) expect(isObjectLike(value)).toBe(true);
     for (const value of [null, undefined, 'text', 0, false, Symbol('value'), () => 1]) expect(isObjectLike(value)).toBe(false);
     expect(isRecord([])).toBe(false);
+  });
+});
+
+describe('countNewlines', () => {
+  it('只统计 LF 换行符，CRLF 与尾部换行按实际换行次数计数', () => {
+    expect(countNewlines('')).toBe(0);
+    expect(countNewlines('\n')).toBe(1);
+    expect(countNewlines('hello\n')).toBe(1);
+    expect(countNewlines('hello\r\n')).toBe(1);
+    expect(countNewlines('a\r\nb\nc')).toBe(2);
   });
 });

@@ -1,4 +1,5 @@
 export { clamp } from './clamp.js';
+export { countNewlines } from './countNewlines.js';
 export { isRecord } from './isRecord.js';
 export { sleep } from './sleep.js';
 export { errorToString } from './errorToString.js';

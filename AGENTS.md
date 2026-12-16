@@ -138,7 +138,7 @@ Host 不 deep import 插件内部实现；插件不 deep import Host 内部。�
 | 渲染端延迟、轮询、按帧合并与动画循环（禁裸定时器） | `@linnya/renderer-ui`：`useTimer`、`useRepeatingTimer`、`useFrameBatch`、`useFrameLoop`、`createTimer` | [界面时序](./packages/renderer-ui/README.md#界面时序) |
 | 平台通用图标与品牌/加载图标（禁手写重复 SVG） | `@linnya/renderer-ui/icons`：`CloseIcon`、`LinnyaIcon`、`LinnyaLoadingIcon` | [公开入口](./packages/renderer-ui/README.md#公开入口) · [Linnya 品牌图标](./packages/renderer-ui/docs/usage-guide.md#linnya-品牌图标) |
 | 判断非空纯对象（排除数组）或广义对象（含数组/实例） | `@linnya/foundation`：`isRecord`、`isObjectLike` | [Foundation 已有能力](./packages/foundation/README.md#已有能力) |
-| 数值区间钳制、异步等待若干毫秒 | `@linnya/foundation`：`clamp`、`sleep` | [Foundation 已有能力](./packages/foundation/README.md#已有能力) |
+| 数值区间钳制、异步等待若干毫秒、统计换行符数量 | `@linnya/foundation`：`clamp`、`sleep`、`countNewlines` | [Foundation 已有能力](./packages/foundation/README.md#已有能力) |
 | 后端或跨端原样取错误消息（不生成业务文案） | `@linnya/foundation`：`errorToString` | [Foundation 已有能力](./packages/foundation/README.md#已有能力) |
 | 界面显示历史时间、存储字节大小与本地化文案 | `@app/localization`：`useHistoryTime`、`formatStorageBytes`、`useLocalization` | [文案规则](./apps/renderer/app/localization/README.md#文案规则) |
 | 跨端历史时间、完整时刻与带本地时区偏移的 Agent 时间戳 | `@app/schemas`：`formatHistoryTime`、`formatHistoryDateTime`、`formatAgentTimestamp` | [Schemas 模块定位](./packages/schemas/README.md#1-模块定位) |

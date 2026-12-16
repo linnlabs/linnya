@@ -19,7 +19,9 @@ runner-runtime/
 │   ├── createDisposablePtyCommandPreparedRuntime.ts
 │   └── createPrewarmedCommandRunnerProcessPort.ts
 └── shared/
+    ├── deferred.ts
     ├── disposableRunnerHostLifecycle.ts
+    ├── positiveSafeInteger.ts
     └── singleSlotWarmCarrier.ts
 ```
 

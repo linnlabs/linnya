@@ -14,6 +14,8 @@ import type {
   CommandRunnerProcessControl,
   CommandRunnerProcessPort,
 } from '../../../../../../domains/commands';
+import { deferred } from './deferred';
+import { requirePositiveSafeInteger } from './positiveSafeInteger';
 
 type RunnerTerminalEvent = Extract<
   CommandRunnerEventV1,
@@ -24,24 +26,6 @@ type RunnerStartedEvent = Extract<
   { readonly kind: 'command_runner_started' }
 >;
 type RunnerModeEvent = Exclude<CommandRunnerEventV1, RunnerTerminalEvent | RunnerStartedEvent>;
-
-interface Deferred<T> {
-  readonly promise: Promise<T>;
-  resolve(value: T): void;
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolvePromise: (value: T) => void = () => {};
-  const promise = new Promise<T>((resolve) => { resolvePromise = resolve; });
-  return { promise, resolve: resolvePromise };
-}
-
-export function requireRunnerDeadline(value: number, label: string): number {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new Error(`${label} must be a positive safe integer`);
-  }
-  return value;
-}
 
 /**
  * 这是收到 started 后 Host 对一次性 Utility/IPC 的最后沉默期限，不是第二个用户命令超时。
@@ -54,12 +38,12 @@ export function deriveRunnerPostStartInterventionDeadlineMs(input: {
   readonly closeDeadlineMs: number;
 }): number {
   const values = [
-    requireRunnerDeadline(input.commandHardTimeoutMs, 'command hard timeout'),
-    requireRunnerDeadline(input.startHandshakeDeadlineMs, 'runner settlement grace'),
-    requireRunnerDeadline(input.closeDeadlineMs, 'runner close deadline'),
+    requirePositiveSafeInteger(input.commandHardTimeoutMs, 'command hard timeout'),
+    requirePositiveSafeInteger(input.startHandshakeDeadlineMs, 'runner settlement grace'),
+    requirePositiveSafeInteger(input.closeDeadlineMs, 'runner close deadline'),
   ];
   const total = values.reduce((sum, value) => sum + value, 0);
-  return requireRunnerDeadline(total, 'runner post-start intervention deadline');
+  return requirePositiveSafeInteger(total, 'runner post-start intervention deadline');
 }
 
 export function isRunnerWireStopCause(

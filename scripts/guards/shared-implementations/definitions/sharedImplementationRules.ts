@@ -205,6 +205,12 @@ export const SHARED_IMPLEMENTATION_RULES: readonly SharedImplementationRule[] = 
     use: '用 @linnya/foundation 的 isRecord（非 null、不是数组）；需要保留数组语义时使用 isObjectLike，需要收窄领域类型谓词时保留外层函数并将函数体改为调用对应原语，具体数据形状仍由 schema 校验。',
   },
   {
+    id: 'FOUNDATION-count-newlines',
+    pattern: /\b(?:function|const)\s+countNewlines\b/u,
+    owners: ['packages/foundation/'],
+    use: '统计换行符数量使用 @linnya/foundation 的 countNewlines（只计 LF）；不要按名字另写一份。',
+  },
+  {
     id: 'FOUNDATION-clamp',
     structuralPrimitive: 'clamp',
     pattern: /\b(?:function\s+clamp\s*\(|const\s+clamp\s*=\s*(?:function\b|(?:\([^)]*\)|[\w$]+)\s*(?::[^=]+)?=>))/u,

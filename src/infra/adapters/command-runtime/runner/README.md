@@ -4,6 +4,8 @@
 
 runner 是一次性 Utility 侧实现。它接收已经冻结的 launch snapshot，启动平台 owned process，消费 pipe/PTY 输出，并报告 `started`、output settlement、`terminal`、`close` 和 resource release 事实。
 
+通用 Utility 入口与分平台入口都只构造平台 launchers，传输、ACK、未捕获 rejection 与退出收口统一由 `entry/startUtilityCommandRunnerProcess.ts` 完成。
+
 它不知道用户选择的权限档位、不写审计数据库、不保存完整模型文本，也不能自行决定“审批后是否允许”。
 
 ## 身份合同

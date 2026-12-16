@@ -1,3 +1,4 @@
+import { countNewlines } from '@linnya/foundation';
 import type { CommandPipeOutputChannel } from '@app/schemas/commands';
 import type {
   CommandOutputTextPreview,
@@ -60,14 +61,6 @@ function createBudgets(limits: CommandTextProjectionLimits): StreamBudgets {
     headCharacters: Math.floor(limits.maxCharactersPerStream / 2),
     headLines: Math.floor(limits.maxLinesPerStream / 2),
   };
-}
-
-function countNewlines(text: string): number {
-  let count = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    if (text.charCodeAt(index) === 0x0a) count += 1;
-  }
-  return count;
 }
 
 function countLines(text: string): number {

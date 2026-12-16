@@ -29,8 +29,8 @@ import {
 import {
   createDisposableRunnerHostLifecycle,
   deriveRunnerPostStartInterventionDeadlineMs,
-  requireRunnerDeadline,
 } from '../shared/disposableRunnerHostLifecycle';
+import { requirePositiveSafeInteger } from '../shared/positiveSafeInteger';
 
 interface PendingInteraction {
   readonly action: Extract<CommandRunnerRequestV1, {
@@ -143,11 +143,11 @@ export function createDisposablePtyCommandPreparedRuntime(
     throw new Error('PTY command runner prepared runtime requires a PTY start request');
   }
   const now = input.now ?? Date.now;
-  const startHandshakeDeadlineMs = requireRunnerDeadline(
+  const startHandshakeDeadlineMs = requirePositiveSafeInteger(
     input.startHandshakeDeadlineMs ?? DEFAULT_COMMAND_RUNNER_START_HANDSHAKE_DEADLINE_MS,
     'command runner start handshake deadline',
   );
-  const closeDeadlineMs = requireRunnerDeadline(
+  const closeDeadlineMs = requirePositiveSafeInteger(
     input.closeDeadlineMs ?? DEFAULT_COMMAND_RUNNER_CLOSE_DEADLINE_MS,
     'command runner close deadline',
   );

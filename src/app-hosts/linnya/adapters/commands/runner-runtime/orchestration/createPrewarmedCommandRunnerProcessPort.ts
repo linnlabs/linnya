@@ -19,6 +19,8 @@ import {
   type PrewarmedCommandRunnerOptions,
   type PrewarmedCommandRunnerProcessPort,
 } from '../definitions/prewarmedCommandRunnerProcessPort';
+import { deferred, type Deferred } from '../shared/deferred';
+import { requirePositiveSafeInteger } from '../shared/positiveSafeInteger';
 import { createSingleSlotWarmCarrier } from '../shared/singleSlotWarmCarrier';
 
 type SpareState = 'booting' | 'ready' | 'claimed' | 'dead';
@@ -27,26 +29,6 @@ type SpareRetirementReason =
   | 'idle_timeout'
   | 'unclaimed_death'
   | 'dispose';
-
-interface Deferred<T> {
-  readonly promise: Promise<T>;
-  resolve(value: T): void;
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolvePromise: (value: T) => void = () => {};
-  const promise = new Promise<T>((resolve) => {
-    resolvePromise = resolve;
-  });
-  return { promise, resolve: resolvePromise };
-}
-
-function requirePositiveSafeInteger(value: number, label: string): number {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new Error(`${label} must be a positive safe integer`);
-  }
-  return value;
-}
 
 interface SpareRunner {
   state: SpareState;
