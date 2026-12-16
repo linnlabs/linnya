@@ -67,7 +67,7 @@ describe('抽成新笔记的对话框流程', () => {
     await open();
     expect(port.preview).not.toHaveBeenCalled();
     expect(dialog.visible).toBe(false);
-    expect(notify).toHaveBeenCalledExactlyOnceWith('editor.shortcuts.save.unexpectedError', 'error', { persistent: true });
+    expect(notify).toHaveBeenCalledExactlyOnceWith('editor.shortcuts.save.unexpectedError', 'error', { recoveryKey: 'document.save:doc-1' });
   });
 
   it('先保存再预览，默认放在原文所在文件夹；确认后按预览时的版本抽出，装回原文并提示', async () => {

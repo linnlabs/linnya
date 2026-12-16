@@ -6,7 +6,7 @@ import { effectScope, nextTick } from 'vue';
 import { useFileStore } from '@/app/active-document';
 import { useDocumentTabsStore } from '@/app/document-tabs';
 import { useNavigationScope } from '@/app/navigation';
-import { useNotificationStore } from '@/app/notification';
+import { documentSaveNotificationKey, useNotificationStore } from '@/app/notification';
 import {
   deactivateFileSession, getActiveFileSession, registerFileTypeHandler, requestSave,
   type FileSessionDescriptor,
@@ -194,7 +194,7 @@ it('批量关闭被保存拒绝时保留具体错误，重试成功后才切换�
   await navigation.openDocument({ ...request, documentId: 'third' });
   const original = tabs();
   save.mockImplementationOnce(async () => {
-    useNotificationStore().show('文档已被修改', 'error', { persistent: true });
+    useNotificationStore().show('文档已被修改', 'error', { recoveryKey: documentSaveNotificationKey('third') });
     return false;
   });
   await closeOtherDocumentTabIds(request.projectId, request.documentId);
@@ -204,6 +204,41 @@ it('批量关闭被保存拒绝时保留具体错误，重试成功后才切换�
   expect(getActiveFileSession()?.documentId).toBe('third');
   await closeOtherDocumentTabIds(request.projectId, request.documentId);
   expect(tabs().recent).toEqual([request.documentId]);
+  expect(useNotificationStore().visible).toEqual([]);
   expect(tabs().closed.map(tab => tab.id)).toEqual(['second', 'third']);
   expect(getActiveFileSession()?.documentId).toBe(request.documentId);
+});
+
+it('手动保存连续失败后自动保存成功，只撤下对应文档的失败', async () => {
+  await navigation.openDocument(request);
+  const notices = useNotificationStore();
+  save.mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+  expect(await requestSave('manual')).toBe(false);
+  expect(await requestSave('manual')).toBe(false);
+  expect(notices.visible).toHaveLength(1);
+  const first = notices.visible[0]!;
+  // 关闭运行会话不代表已经保存。重新打开后仍按文档而非编辑器实例撤回。
+  await deactivateFileSession();
+  await navigation.openDocument({ ...request, documentId: 'second' });
+  save.mockResolvedValueOnce(false);
+  expect(await requestSave('manual')).toBe(false);
+  expect(notices.visible.map(entry => entry.message)).toEqual([first.message, first.message]);
+  expect(await requestSave('auto')).toBe(true);
+  expect(notices.visible).toEqual([first]);
+  await navigation.openDocument(request);
+  expect(await requestSave('manual')).toBe(true);
+  expect(notices.visible).toEqual([]);
+});
+
+it('保存期间其他文档报错，不会掩盖当前文档的静默拒绝', async () => {
+  await navigation.openDocument(request);
+  const notices = useNotificationStore();
+  save.mockImplementationOnce(async () => {
+    notices.show('另一文档未保存', 'error', { recoveryKey: documentSaveNotificationKey('other') });
+    return false;
+  });
+  expect(await requestSave('manual')).toBe(false);
+  expect(notices.visible).toHaveLength(2);
+  expect(await requestSave('manual')).toBe(true);
+  expect(notices.visible.map(entry => entry.message)).toEqual(['另一文档未保存']);
 });

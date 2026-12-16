@@ -1,3 +1,4 @@
+import { documentSaveNotificationKey } from '@/app/notification';
 import type { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import type { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
@@ -99,7 +100,7 @@ export function createNoteExtraction(deps: NoteExtractionDependencies) {
         await deps.save(editor, documentId);
       } catch (error) {
         console.error('[NoteExtraction] 预览前原文未保存', { documentId, blockId, error });
-        deps.notify(deps.message('editor.shortcuts.save.unexpectedError'), 'error', { persistent: true });
+        deps.notify(deps.message('editor.shortcuts.save.unexpectedError'), 'error', { recoveryKey: documentSaveNotificationKey(documentId) });
         return;
       }
       const [preview, listed] = await Promise.all([

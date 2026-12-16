@@ -1,6 +1,6 @@
 import { useLocalization } from '@app/localization';
 import { requestExportArtifactTarget } from '@plugin/renderer/exportArtifact';
-import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
+import { documentSaveNotificationKey, hideWorkspaceNotification, showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { saveSlidesDocument } from '../../documentRuntime';
 import { slidesApi } from '../../../services/slidesApi';
 import { useSlidesStore } from '../../documentRuntime';
@@ -23,6 +23,7 @@ export async function runPresentationExport(format: PresentationExportUiFormat):
   const nodeId = slidesStore.currentDeckId;
   if (!nodeId || exportStore.activeDialog !== format || exportStore.isExporting) return;
 
+  const recoveryKey = documentSaveNotificationKey(nodeId);
   const message = usePresentationExportMessages();
   const { message: translate } = useLocalization();
   exportStore.startExport();
@@ -41,6 +42,8 @@ export async function runPresentationExport(format: PresentationExportUiFormat):
 
     try {
       await saveSlidesDocument(nodeId);
+      // 保存已完成，即使后续导出失败也不应继续显示未保存。
+      hideWorkspaceNotification(recoveryKey);
     } catch (error) {
       // 保存屏障的说明本来就是写给用户的，照原样给出，用户处理后再导出。
       fail({ reason: 'save_blocked', explanation: error instanceof Error ? error.message : String(error) });
@@ -89,7 +92,7 @@ export async function runPresentationExport(format: PresentationExportUiFormat):
     showWorkspaceNotification(
       describePresentationExportFailure(failure, message, translate).notice,
       'error',
-      { persistent: failure.reason === 'save_blocked' },
+      failure.reason === 'save_blocked' ? { recoveryKey } : undefined,
     );
   }
 }

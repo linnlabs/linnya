@@ -171,7 +171,6 @@ export function useContextMenu(treeStore, fileStore, notificationStore, options 
       return;
     }
 
-    const revision = notificationStore.errorRevision;
     try {
       const createRequestType = getCreateRequestTypeFromContextMenuAction(action);
       if (createRequestType) {
@@ -216,7 +215,8 @@ export function useContextMenu(treeStore, fileStore, notificationStore, options 
       }
     } catch (error) {
       console.error('[useContextMenu] 节点操作失败:', error);
-      if (error instanceof WorkspaceNodeTransferSaveError && notificationStore.errorRevision !== revision) return;
+      // 移动文件夹时未保存的是其中打开的文档。由文件管理器按文档身份报告和撤回。
+      if (error instanceof WorkspaceNodeTransferSaveError) return;
       const failure = getWorkspaceOperationFailure(error);
       notificationStore.show(failure
         ? resolveWorkspaceOperationFailure(
@@ -226,11 +226,9 @@ export function useContextMenu(treeStore, fileStore, notificationStore, options 
               ? 'workspace.sidebar.node.transferFailed'
               : 'workspace.sidebar.node.unknownError',
           )
-        : error instanceof WorkspaceNodeTransferSaveError
-          ? error.message
-          : workspaceMessage('workspace.sidebar.node.operationFailed', {
-              nodeName: getNodeDisplayName(item, workspaceMessage),
-            }), 'error', { persistent: error instanceof WorkspaceNodeTransferSaveError });
+        : workspaceMessage('workspace.sidebar.node.operationFailed', {
+            nodeName: getNodeDisplayName(item, workspaceMessage),
+          }), 'error');
     } finally {
       contextMenu.value.visible = false;
     }

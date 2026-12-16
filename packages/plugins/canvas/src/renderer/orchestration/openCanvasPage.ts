@@ -1,5 +1,10 @@
 import type { DocumentImageAsset } from '@app/schemas';
-import { getActiveFileSession, markActiveFileDirty } from '@plugin/renderer/workspaceRuntime';
+import {
+  documentSaveNotificationKey,
+  getActiveFileSession,
+  hideWorkspaceNotification,
+  markActiveFileDirty,
+} from '@plugin/renderer/workspaceRuntime';
 import { createEmbeddedMarkdownEditor } from '@plugin/renderer/embeddedMarkdownEditor';
 import { mountDocumentPreview } from '@plugin/renderer/documentPreview';
 import type { CanvasCardId } from '@plugin/canvas/shared';
@@ -123,7 +128,10 @@ export function openCanvasPage(
         openLockedText: card => callbacks.openLockedText(card.id),
         cardOpened: markViewed,
         markDirty: dirty => {
-          if (getActiveFileSession()?.documentId === documentId) markActiveFileDirty(dirty);
+          if (getActiveFileSession()?.documentId !== documentId) return;
+          markActiveFileDirty(dirty);
+          // 卡片失焦、切换选区也会直接落库，不一定经过宿主的保存命令。
+          if (!dirty) hideWorkspaceNotification(documentSaveNotificationKey(documentId));
         },
       }
     );

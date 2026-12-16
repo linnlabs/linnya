@@ -11,7 +11,7 @@ import { isModalOverlayOpen } from '@linnya/renderer-ui';
 import { isMacPlatform } from '@/shared/utils/platform';
 import { useUIStore } from '@/shared/stores/ui';
 import { useFileStore } from '@/app/active-document';
-import { useNotificationStore } from '@/app/notification';
+import { documentSaveNotificationKey, useNotificationStore } from '@/app/notification';
 import { requestSave } from '@/domains/workspace/services/file-manager/index';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 
@@ -84,6 +84,7 @@ export function useGlobalKeyboardShortcuts() {
       return;
     }
     
+    const documentId = fileStore.currentFilePath;
     try {
       await requestSave('manual');
     } catch (error) {
@@ -91,7 +92,7 @@ export function useGlobalKeyboardShortcuts() {
       notificationStore.show(
         layoutMessage('layout.shortcuts.save.unexpectedError'),
         'error',
-        { persistent: true },
+        documentId ? { recoveryKey: documentSaveNotificationKey(documentId) } : { persistent: true },
       );
     }
   };

@@ -44,7 +44,10 @@ const fileStore = {
 
 vi.mock('@/app/active-document', () => ({ useFileStore: () => fileStore }));
 const show = vi.fn();
-vi.mock('@/app/notification', () => ({ useNotificationStore: () => ({ show }) }));
+vi.mock('@/app/notification', async importOriginal => ({
+    ...await importOriginal<typeof import('@/app/notification')>(),
+    useNotificationStore: () => ({ show, hide: vi.fn(), failureRevision: vi.fn() }),
+}));
 vi.mock('@/domains/workspace/functions/resolveCurrentWorkspaceMessage', () => ({
     resolveCurrentWorkspaceMessage: (key: string) => key,
 }));

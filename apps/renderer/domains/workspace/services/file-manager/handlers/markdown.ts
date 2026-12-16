@@ -20,7 +20,7 @@ import { isFileSessionOpenCancelledError, throwIfFileSessionOpenCancelled } from
 import type { FileTypeLifecycleHandler, FileSessionDescriptor, FileSaveContext } from '../definitions/fileSession';
 import { useFileStore } from '@/app/active-document';
 import { useUIStore } from '../../../../../shared/stores/ui';
-import { useNotificationStore } from '@/app/notification';
+import { documentSaveNotificationKey, useNotificationStore } from '@/app/notification';
 import { getMarkdownDocumentEditorRuntimePort } from '../../../../../shared/ports/markdownDocumentEditorRuntimePort';
 import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
 import { resolveCurrentWorkspaceMessage } from '../../../functions/resolveCurrentWorkspaceMessage';
@@ -126,7 +126,7 @@ export const markdownHandler: FileTypeLifecycleHandler = {
       notificationStore.show(
         resolveCurrentWorkspaceMessage('workspace.fileManager.markdown.editorUnavailable'),
         'error',
-        { persistent: true },
+        { recoveryKey: documentSaveNotificationKey(session.documentId) },
       );
       return false;
     }
@@ -136,7 +136,7 @@ export const markdownHandler: FileTypeLifecycleHandler = {
       notificationStore.show(
         resolveCurrentWorkspaceMessage('workspace.fileManager.markdown.documentIdMissing'),
         'error',
-        { persistent: true },
+        { recoveryKey: documentSaveNotificationKey(session.documentId) },
       );
       return false;
     }
@@ -162,7 +162,7 @@ export const markdownHandler: FileTypeLifecycleHandler = {
             )
           : error instanceof Error ? error.message : resolveCurrentWorkspaceMessage('workspace.fileManager.save.exception'),
         'error',
-        { persistent: true },
+        { recoveryKey: documentSaveNotificationKey(session.documentId) },
       );
       return false;
     } finally {

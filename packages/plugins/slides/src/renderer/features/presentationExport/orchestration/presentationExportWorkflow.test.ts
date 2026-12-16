@@ -1,3 +1,4 @@
+import { documentSaveNotificationKey, hideWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { installTestPresentation } from '../../documentRuntime/testing/installTestPresentation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
@@ -24,7 +25,9 @@ vi.mock('@plugin/renderer/exportArtifact', () => ({
   requestExportArtifactTarget: requestTargetMock,
 }));
 
-vi.mock('@plugin/renderer/workspaceRuntime', () => ({
+vi.mock('@plugin/renderer/workspaceRuntime', async importOriginal => ({
+  ...await importOriginal<typeof import('@plugin/renderer/workspaceRuntime')>(),
+  hideWorkspaceNotification: vi.fn(),
   notifyWorkspaceDocumentOpened: vi.fn(),
   showWorkspaceNotification: showNotificationMock,
 }));
@@ -108,8 +111,17 @@ describe('runPresentationExport', () => {
     await runPresentationExport('pptx');
     expect(exportPresentationMock).not.toHaveBeenCalled();
     expect(store.activeDialog).toBe('pptx');
-    expect(showNotificationMock).toHaveBeenCalledWith('导出失败：Unsaved text', 'error', { persistent: true });
+    expect(showNotificationMock).toHaveBeenCalledWith('导出失败：Unsaved text', 'error', { recoveryKey: documentSaveNotificationKey('deck-1') });
     expect(store.failure).toEqual({ reason: 'save_blocked', explanation: 'Unsaved text' });
+    expect(hideWorkspaceNotification).not.toHaveBeenCalled();
+
+    unregister();
+    unregister = registerSlidesDocumentSaveParticipant({ readDocumentId: () => 'deck-1', save: async () => true });
+    requestTargetMock.mockResolvedValueOnce({ status: 'selected', target: { token: 'target', fileName: 'Deck.pptx' } });
+    exportPresentationMock.mockResolvedValueOnce({ format: 'pptx', fileName: 'Deck.pptx', byteLength: 1 });
+    await runPresentationExport('pptx');
+    expect(hideWorkspaceNotification).toHaveBeenCalledWith(documentSaveNotificationKey('deck-1'));
+    expect(exportPresentationMock).toHaveBeenCalledOnce();
   });
 
   it('后台导出失败无稳定键时按界面语言给兜底说明，原文和 failureKind 只进错误日志', async () => {
@@ -133,7 +145,7 @@ describe('runPresentationExport', () => {
       expect(description?.text).toContain(text);
       expect(description?.text).not.toContain('internal export crash');
       expect(description?.log).toBe('SlidesIpcError (application): internal export crash');
-      expect(showNotificationMock).toHaveBeenLastCalledWith(notice, 'error', { persistent: false });
+      expect(showNotificationMock).toHaveBeenLastCalledWith(notice, 'error', undefined);
       expect(store.activeDialog).toBe('pptx');
       store.close();
     }

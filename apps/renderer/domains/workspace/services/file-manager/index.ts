@@ -11,7 +11,7 @@
  * 3. 让各文档类型通过 register 的方式接入（开放-封闭原则）
  */
 
-import { useNotificationStore } from '@/app/notification';
+import { documentSaveNotificationKey, useNotificationStore } from '@/app/notification';
 import { resolveCurrentWorkspaceMessage } from '../../functions/resolveCurrentWorkspaceMessage';
 import { useFileStore } from '@/app/active-document';
 import { createRepeatingTimer } from '@linnya/renderer-ui';
@@ -234,7 +234,9 @@ async function runActiveSaveInternal(reason: SaveReason): Promise<boolean> {
   });
 
   if (!activeSession) {
-    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.fileManager.save.failed'), 'error', { persistent: useFileStore().isDirty });
+    const { currentFilePath, isDirty } = useFileStore();
+    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.fileManager.save.failed'), 'error',
+      isDirty && currentFilePath ? { recoveryKey: documentSaveNotificationKey(currentFilePath) } : { persistent: isDirty });
     return false;
   }
   const handler = handlerRegistry.get(activeSession.type);
@@ -246,7 +248,8 @@ async function runActiveSaveInternal(reason: SaveReason): Promise<boolean> {
   console.log('[file-manager] runActiveSave: 准备调用 handler.save', { type: activeSession.type });
 
   const notifications = useNotificationStore();
-  const revision = notifications.errorRevision;
+  const recoveryKey = documentSaveNotificationKey(activeSession.documentId);
+  const revision = notifications.failureRevision(recoveryKey);
   let saved = false;
   try {
     const ok = await handler.save({ reason, session: activeSession });
@@ -255,9 +258,11 @@ async function runActiveSaveInternal(reason: SaveReason): Promise<boolean> {
   } catch (error) {
     console.error('[file-manager] 保存失败:', error);
   }
-  // 处理器可能已给出具体原因。所有保存入口都需要知道静默拒绝，不能只在关标签时提醒。
-  if (!saved && notifications.errorRevision === revision) {
-    notifications.show(resolveCurrentWorkspaceMessage('workspace.fileManager.save.failed'), 'error', { persistent: true });
+  // 只有本次保存的具体错误才能替代通用提示。另一个文档的报错不能掩盖这次静默拒绝。
+  if (saved) {
+    notifications.hide(recoveryKey);
+  } else if (notifications.failureRevision(recoveryKey) === revision) {
+    notifications.show(resolveCurrentWorkspaceMessage('workspace.fileManager.save.failed'), 'error', { recoveryKey });
   }
   return saved;
 }

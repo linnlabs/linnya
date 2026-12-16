@@ -1,5 +1,5 @@
 import { onScopeDispose, watch } from 'vue';
-import { getActiveFileSession, markActiveFileDirty } from '@plugin/renderer/workspaceRuntime';
+import { documentSaveNotificationKey, getActiveFileSession, hideWorkspaceNotification, markActiveFileDirty } from '@plugin/renderer/workspaceRuntime';
 import { registerSlidesDocumentSaveParticipant } from '../../features/documentRuntime';
 import { useTextInputSession, useSlidesEditingInteractionStore } from '../../features/editingInteraction';
 import { useSlidesManualSubmissionStore, type ManualEditSubmissionPort } from '../../features/manualEditing/submission';
@@ -37,6 +37,10 @@ export function useSlidesDocumentSave(submission: ManualEditSubmissionPort): voi
       || editing.hasFailedTextDraft
       || (session.phase === 'editing' && session.draft !== session.baseline);
   }, dirty => {
-    if (getActiveFileSession()?.documentId === slides.currentDeckId) markActiveFileDirty(dirty);
+    const documentId = slides.currentDeckId;
+    if (!documentId || getActiveFileSession()?.documentId !== documentId) return;
+    markActiveFileDirty(dirty);
+    // 结束输入时的自动提交和放弃失败草稿都能解除保存阻塞。队列失败清空时仍要保留报错。
+    if (!dirty && !manual.errorMessage) hideWorkspaceNotification(documentSaveNotificationKey(documentId));
   });
 }
