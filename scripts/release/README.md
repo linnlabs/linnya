@@ -39,6 +39,7 @@ scripts/release/
   package-plugin-artifact.mjs            # 插件 artifact 打包
   verify-plugin-artifact.mjs             # 本地 artifact / 显式 bundled root 校验
   smoke-plugin-artifact.mjs              # 隔离 bundled root 的本地 artifact smoke 编排
+  functions/pluginRendererSource.mjs     # 哪些 Renderer 源码会进入产物；宿主入口检查不看测试、夹具与独立预览
   functions/pluginBundledRootContract.mjs # bundled root 与目标插件集合的一致性合同
   orchestration/verifyPluginArtifactRuntime.ts # 从隔离 root 加载真实 backend entry
   upload-plugin-artifact.mjs             # 插件 R2 上传与公网回读校验
