@@ -87,6 +87,18 @@ class FakeGraphRepo implements KnowledgeGraphRepository {
   async deleteKbGraphData(): Promise<void> {
     throw new Error('not needed');
   }
+  async listVectorDocStatusByKb(): Promise<never> {
+    throw new Error('not needed');
+  }
+  async deleteGraphDataForDocument(): Promise<never> {
+    throw new Error('not needed');
+  }
+  async deleteDocStatusForDocument(): Promise<never> {
+    throw new Error('not needed');
+  }
+  async deleteGraphDataForKb(): Promise<never> {
+    throw new Error('not needed');
+  }
 }
 
 describe('GraphConnectivityService', () => {

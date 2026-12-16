@@ -63,6 +63,8 @@ async function createFixture() {
     addDocument: unused,
     getDocumentsInKnowledgeBase: unused,
     getTasksStatus: unused,
+    cancelTask: unused,
+    deleteDocument: unused,
     continueFailedPdfPages: unused,
     deleteKnowledgeBase: unused,
     updateKnowledgeBaseSettings: unused,

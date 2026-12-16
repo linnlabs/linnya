@@ -7,8 +7,11 @@ describe('GraphResultMerger', () => {
 
   // Mock GraphAugmentation
   const mockAugmentation: GraphAugmentation = {
+    kbId: 'kb-1',
+    docId: 'doc-1',
+    blockId: 'block-1',
     entities: [],
-    relations: [],
+    edges: [],
   };
 
   it('应该保留所有 Chunk-Driven 结果', () => {
