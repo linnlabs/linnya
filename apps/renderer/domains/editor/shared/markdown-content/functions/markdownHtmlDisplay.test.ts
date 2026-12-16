@@ -1,0 +1,32 @@
+// @vitest-environment jsdom
+import { expect, it, vi } from 'vitest'
+import { renderMarkdownHtmlBlock } from './markdownHtmlDisplay'
+import { openExternalUrl } from '@/shared/utils/openExternalUrl'
+
+vi.mock('@/shared/utils/openExternalUrl', () => ({ openExternalUrl: vi.fn() }))
+
+it('保留排版和折叠，隔离页面样式、表单与远程资源，链接交给应用', () => {
+  const source = `<div id="app" class="toolbar" data-id="app"><style>body{opacity:0}</style>
+    <form><input autofocus><button>发送</button></form><iframe src="https://example.org"></iframe>
+    <details open><summary>说明</summary><table><tr><td colspan="2" rowspan="3" width="20"
+    style="text-align:center;position:fixed;background:url(https://example.org)">内容</td></tr></table></details>
+    <a href="https://example.org/" target="_blank"><b>链接</b></a><a href="javascript:void(0)">非网页</a>
+    <img alt="替代" src="https://example.org/image" srcset="https://example.org/image2 2x">
+    <video poster="https://example.org/poster"><source src="https://example.org/video"></video></div>`
+  for (const mode of ['workspace', 'file'] as const) {
+    const dom = renderMarkdownHtmlBlock(source, mode, document)
+    expect(dom.querySelector('style,form,input,button,iframe,video,source,[srcset],[id],[class],[data-id],[target]')).toBeNull()
+    expect(dom.querySelector('details[open] td[colspan="2"][rowspan="3"][width="20"]')?.textContent).toBe('内容')
+    expect(dom.querySelector('td')?.style.textAlign).toBe('center')
+    expect(dom.innerHTML).not.toMatch(/fixed|background|javascript/)
+    expect(dom.querySelectorAll('a[href]')).toHaveLength(1)
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    dom.querySelector('b')?.dispatchEvent(click)
+    expect(click.defaultPrevented).toBe(true)
+    expect(openExternalUrl).toHaveBeenCalledWith('https://example.org/')
+    if (mode === 'workspace') {
+      expect(dom.querySelector('[src]')).toBeNull()
+      expect(dom.textContent).toContain('替代')
+    } else expect(dom.querySelector('img')?.src).toBe('https://example.org/image')
+  }
+})
