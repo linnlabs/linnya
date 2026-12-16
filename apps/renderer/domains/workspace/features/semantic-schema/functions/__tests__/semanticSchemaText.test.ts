@@ -19,17 +19,17 @@ const agent = { kind: 'run', conversation_id: 'c1', conversation_title: '整理�
 const user = { kind: 'user', conversation_id: null, conversation_title: null, agent_id: null, root_agent: null } as const;
 
 describe('标签管理文案', () => {
-  it('新建来源：Agent 带对话名，用户为“用户创建”，迁移前的只给时间', () => {
-    expect(tagOriginText(agent, 1, context)).toBe('Linnya Agent 于对话“整理资料”中创建 · 10:42');
+  it('新建来源：Agent 带对话名，用户为“由你创建”，迁移前的只给时间', () => {
+    expect(tagOriginText(agent, 1, context)).toBe('Linnya Agent 在对话“整理资料”中创建 · 10:42');
     expect(tagOriginText({ ...agent, agent_id: 'research', conversation_id: null }, 1, context)).toBe('研究助手 创建 · 10:42');
     const subtask = { ...agent, kind: 'subrun', agent_id: 'subagent_general' } as const;
     expect(tagOriginText({ ...subtask, root_agent: { agent_id: null } }, 1, context))
-      .toBe('Linnya Agent 的子任务 于对话“整理资料”中创建 · 10:42');
+      .toBe('Linnya Agent 的子任务 在对话“整理资料”中创建 · 10:42');
     expect(tagOriginText({ ...subtask, root_agent: { agent_id: 'research' }, conversation_id: null }, 1, context))
       .toBe('研究助手 的子任务 创建 · 10:42');
     // 查不回发起者的子任务标签只说“子任务”。
-    expect(tagOriginText(subtask, 1, context)).toBe('子任务 于对话“整理资料”中创建 · 10:42');
-    expect(tagOriginText(user, 1, context)).toBe('用户创建 · 10:42');
+    expect(tagOriginText(subtask, 1, context)).toBe('子任务 在对话“整理资料”中创建 · 10:42');
+    expect(tagOriginText(user, 1, context)).toBe('由你创建 · 10:42');
     expect(tagOriginText(null, 1, context)).toBe('创建于 10:42');
   });
 
