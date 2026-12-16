@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { expect, it } from 'vitest';
 import { deliveryPurchaseModel } from './fixtures/deliveryPurchase';
 import { DecisionRecordSchema, type DecisionModel } from '../../shared';
@@ -15,7 +16,7 @@ function model(): DecisionModel {
 function setup() {
   const db = new Database(':memory:');
   db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p');");
-  for (const migration of decisionMigrations) migration.up(db);
+  for (const migration of decisionMigrations) migration.up(adaptPluginMigrationDatabase(db));
   const run = (argv: string[]) => {
     const parsed = parseDecisionCli(argv);
     if (parsed.kind === 'file') throw new Error('Inline transport expected');
@@ -88,7 +89,7 @@ it('preserves historical cash declarations, advice and versions while requiring 
   const db = new Database(':memory:');
   try {
     db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p');");
-    for (const migration of decisionMigrations.filter(item => item.version < 6)) migration.up(db);
+    for (const migration of decisionMigrations.filter(item => item.version < 6)) migration.up(adaptPluginMigrationDatabase(db));
     const source = model();
     const base = Object.fromEntries(Object.entries(source).filter(([key]) => key !== 'obligations' && key !== 'funds'));
     const oldModel = { ...base, options: source.options.map(({ obligationIds: _refs, ...option }) => option),
@@ -99,7 +100,7 @@ it('preserves historical cash declarations, advice and versions while requiring 
     const id = '40be6192-0938-44cf-9180-47edb2dd3910';
     const advice = { basedOnInputRevision: 1, content: { optionIds: ['order'], rationale: '旧作者文字原样保留', changeConditions: '旧变化条件', nextAction: '旧计划', unresolved: [] } };
     for (const revision of [1, 2]) db.prepare('INSERT INTO decision_record_versions VALUES(?,?,?,?,?)').run(id, 'p', revision, JSON.stringify({ schemaVersion: 4, id, revision, inputRevision: 1, reason: '旧版', model: oldModel, recommendation: advice }), 15);
-    decisionMigrations.find(item => item.version === 6)?.up(db);
+    decisionMigrations.find(item => item.version === 6)?.up(adaptPluginMigrationDatabase(db));
     const run = (argv: string[]) => { const command = parseDecisionCli(argv); if (command.kind === 'file') throw new Error('Inline'); return executeDecisionCommand(command, db, 'p'); };
     const read = run(['read', id]);
     if (typeof read !== 'object' || read === null || !('record' in read)) throw new Error('Read');

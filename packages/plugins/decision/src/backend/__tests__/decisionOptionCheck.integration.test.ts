@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { DecisionRecordSchema } from '../../shared';
 import { decisionMigrations } from '../features/decision-record/persistence/migrations';
@@ -18,7 +19,7 @@ function check(optionIds: string[], revision = 1, project = 'p') {
 }
 beforeEach(() => {
   db = new Database(':memory:'); db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p'),('other');");
-  for (const migration of decisionMigrations) migration.up(db);
+  for (const migration of decisionMigrations) migration.up(adaptPluginMigrationDatabase(db));
   const output = run(['create', '--json', JSON.stringify(remoteOfferModel())]);
   if (typeof output !== 'object' || output === null || !('record' in output)) throw new Error('Expected record');
   id = DecisionRecordSchema.parse(output.record).id;

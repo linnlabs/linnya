@@ -1,4 +1,5 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -45,7 +46,7 @@ beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), 'linnya-kb-search-failures-'));
   database = new DatabaseService(path.join(root, 'workspace.sqlite'));
   database.initialize();
-  initialKnowledgeSchema.up(database.getDb());
+  initialKnowledgeSchema.up(adaptPluginMigrationDatabase(database.getDb()));
   metadata = new BetterSqliteMetadataRepository(database.getDb());
   adapter = new ScriptedQdrantAdapter({ url: 'http://127.0.0.1:1' });
   sot = new FileSotRepository(path.join(root, 'sot'));

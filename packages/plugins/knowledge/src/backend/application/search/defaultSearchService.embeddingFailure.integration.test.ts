@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from 'node:fs/promises';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,7 +37,7 @@ beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), 'linnya-kb-search-embedding-'));
   database = new DatabaseService(path.join(root, 'workspace.sqlite'));
   database.initialize();
-  initialKnowledgeSchema.up(database.getDb());
+  initialKnowledgeSchema.up(adaptPluginMigrationDatabase(database.getDb()));
   metadata = new BetterSqliteMetadataRepository(database.getDb());
   adapter = new NoMatchQdrantAdapter({ url: 'http://127.0.0.1:1' });
   embed = vi.fn<EmbeddingPort['embed']>(async request => ({ vectors: request.values.map(() => [1, 0]), spaceId: 'fixture-space' }));

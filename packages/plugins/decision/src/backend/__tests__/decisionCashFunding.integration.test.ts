@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { DecisionModel, DecisionRecommendation } from '../../shared';
 import { deliveryPurchaseModel } from './fixtures/deliveryPurchase';
@@ -7,7 +8,7 @@ import { executeDecisionCommand } from '../features/decision-cli/orchestration/e
 import { parseDecisionCli } from '../features/decision-cli/functions/parseDecisionCli';
 
 let db: Database.Database;
-beforeEach(() => { db = new Database(':memory:'); db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p');"); for (const migration of decisionMigrations) migration.up(db); });
+beforeEach(() => { db = new Database(':memory:'); db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p');"); for (const migration of decisionMigrations) migration.up(adaptPluginMigrationDatabase(db)); });
 afterEach(() => db.close());
 function run(argv: string[]) {
   const command = parseDecisionCli(argv); if (command.kind === 'file') throw new Error('Inline fixture');

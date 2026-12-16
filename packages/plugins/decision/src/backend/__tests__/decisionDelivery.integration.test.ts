@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,7 +13,7 @@ import type { DecisionModel, DecisionRecommendation } from '../../shared';
 import { z } from 'zod';
 
 let db: Database.Database; let root: string;
-beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'decision-delivery-')); db = new Database(':memory:'); db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p'),('other');"); for (const m of decisionMigrations) m.up(db); });
+beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'decision-delivery-')); db = new Database(':memory:'); db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p'),('other');"); for (const m of decisionMigrations) m.up(adaptPluginMigrationDatabase(db)); });
 afterEach(() => { db.close(); rmSync(root, { recursive: true, force: true }); });
 function seed(model = deliveryPurchaseModel(), advice = deliveryPurchaseAdvice()) {
   const created = executeDecisionCommand({ kind: 'create', model }, db, 'p');

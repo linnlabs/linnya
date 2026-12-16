@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { expect, it } from 'vitest';
 import { DecisionRecordSchema, type DecisionModel } from '../../shared';
 import { decisionMigrations } from '../features/decision-record/persistence/migrations';
@@ -20,7 +21,7 @@ it('migrates every stored revision without changing advice, revision identities 
   const db = new Database(':memory:');
   try {
     db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p');");
-    for (const migration of decisionMigrations.filter(item => item.version < 3)) migration.up(db);
+    for (const migration of decisionMigrations.filter(item => item.version < 3)) migration.up(adaptPluginMigrationDatabase(db));
     const id = '562ef923-394b-4bcb-9b6e-589f1b07de99';
     const [oldClock, oldDuration] = model.inputs.map(({ quantityType: _type, ...input }) => input);
     const old = { schemaVersion: 1, id, revision: 1, inputRevision: 1, reason: '原始记录', model: {
@@ -28,7 +29,7 @@ it('migrates every stored revision without changing advice, revision identities 
       calculations: model.calculations.map(({ quantityType: _type, ...item }) => item),
     }, recommendation: null };
     for (const revision of [1, 2]) db.prepare('INSERT INTO decision_record_versions VALUES (?, ?, ?, ?, ?)').run(id, 'p', revision, JSON.stringify({ ...old, revision }), 7);
-    for (const migration of decisionMigrations.filter(item => item.version >= 3)) migration.up(db);
+    for (const migration of decisionMigrations.filter(item => item.version >= 3)) migration.up(adaptPluginMigrationDatabase(db));
     const run = (argv: string[]) => {
       const command = parseDecisionCli(argv);
       if (command.kind === 'file') throw new Error('Inline expected');
@@ -54,7 +55,7 @@ it('uses explicit clock types for formatting and atomic scenario rejection, not 
   const db = new Database(':memory:');
   try {
     db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p');");
-    for (const migration of decisionMigrations) migration.up(db);
+    for (const migration of decisionMigrations) migration.up(adaptPluginMigrationDatabase(db));
     const run = (argv: string[]) => {
       const command = parseDecisionCli(argv);
       if (command.kind === 'file') throw new Error('Inline expected');

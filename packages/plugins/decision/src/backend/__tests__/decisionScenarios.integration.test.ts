@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -40,7 +41,7 @@ describe('read-only counterfactuals through project CLI and SQLite', () => {
     directory = fs.mkdtempSync(path.join(os.tmpdir(), 'decision-scenarios-'));
     db = new Database(path.join(directory, 'state.sqlite'));
     db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p'),('other');");
-    for (const migration of decisionMigrations) migration.up(db);
+    for (const migration of decisionMigrations) migration.up(adaptPluginMigrationDatabase(db));
   });
   afterEach(() => { db.close(); fs.rmSync(directory, { recursive: true, force: true }); });
   function run(argv: readonly string[], project = 'p') {
