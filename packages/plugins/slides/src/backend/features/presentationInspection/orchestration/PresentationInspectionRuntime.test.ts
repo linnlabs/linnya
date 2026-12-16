@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type {
   PresentationRenderModel,
-  ToolFeedbackPayload,
 } from '@plugin/slides/shared';
+import type { DiagnosticToolFeedbackPayload } from '../definitions/presentationInspection';
 import { PresentationInspectionRuntime } from './PresentationInspectionRuntime';
 
 function createRenderModel(): PresentationRenderModel {
@@ -16,7 +16,7 @@ function createRenderModel(): PresentationRenderModel {
       slideId: `slide-${index + 1}`,
       index,
       layoutKey: 'blank',
-      background: { color: '#FFFFFF' },
+      background: { paint: { type: 'solid', color: '#FFFFFF' } },
       elements: [],
     })),
     capabilities: {
@@ -32,7 +32,7 @@ function createFeedback(
   presentationId: string,
   versionId: string,
   renderModel: PresentationRenderModel,
-): ToolFeedbackPayload {
+): DiagnosticToolFeedbackPayload {
   return {
     artifact: {
       presentationId,

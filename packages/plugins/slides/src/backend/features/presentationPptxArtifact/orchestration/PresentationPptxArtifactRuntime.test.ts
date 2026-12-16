@@ -44,7 +44,7 @@ describe('PresentationPptxArtifactRuntime', () => {
         getPresentationPptxArtifactSource: vi.fn(async () => ({
           ...SOURCE,
           artifact: {
-            state: 'ready',
+            state: 'ready' as const,
             revisionId: 'revision-2',
             buffer: Buffer.from('cached'),
           },

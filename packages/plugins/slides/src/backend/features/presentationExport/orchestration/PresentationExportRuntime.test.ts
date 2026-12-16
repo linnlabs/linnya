@@ -18,7 +18,7 @@ function createRenderModel(): PresentationRenderModel {
       slideId: `slide-${index}`,
       index: index - 1,
       layoutKey: 'blank',
-      background: { color: '#FFFFFF' },
+      background: { paint: { type: 'solid', color: '#FFFFFF' } },
       elements: [],
     })),
     capabilities: {
@@ -46,7 +46,10 @@ function createPorts(): PresentationExportRuntimePorts {
         })),
       },
     })),
-    rasterizePages: vi.fn(async (request, options) => {
+    rasterizePages: vi.fn(async (
+      request: Parameters<PresentationExportRuntimePorts['rasterizePages']>[0],
+      options?: Parameters<PresentationExportRuntimePorts['rasterizePages']>[1],
+    ) => {
       const pages = request.slideNumbers.map(slideNumber => ({
         slideNumber,
         slideId: `slide-${slideNumber}`,
@@ -191,13 +194,14 @@ describe('PresentationExportRuntime', () => {
         renderModel,
         deckSpec: {
           title: 'Deck',
+          layout: '16x9' as const,
           slides: [{
             slideNumber: 1,
             spec: {
-              type: 'structured',
+              type: 'structured' as const,
               elements: [{
-                type: 'chart',
-                chartType: 'bar',
+                type: 'chart' as const,
+                chartType: 'bar' as const,
                 data: {
                   categories: ['A'],
                   series: [{ name: 'S', labels: ['A'], values: [1] }],

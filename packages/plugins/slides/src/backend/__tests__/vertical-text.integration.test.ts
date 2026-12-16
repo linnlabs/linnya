@@ -14,7 +14,7 @@ import { renderDeck } from './helpers/render-model-mapping-harness';
 function compileText(text: Partial<LayoutTextNode>) {
   const slide: LayoutSlideNode = { _type: 'Slide', children: [{ _type: 'Text', content: '清风徐来', fontSize: 36, ...text }] };
   const result = compileFlexInput({ title: 'Vertical', slides: [slide] } as Parameters<typeof compileFlexInput>[0]);
-  if ('error' in result) throw new Error(result.error);
+  if (!result.input) throw new Error(result.error ?? 'expected compiled input');
   return buildDeckSpecFromDirectInput(result.input);
 }
 

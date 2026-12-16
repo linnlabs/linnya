@@ -96,7 +96,7 @@ describe('Formula codegen integration', () => {
     expect(renderModel.slides[0].elements.some(node => node.kind === 'formula')).toBe(true);
     expect(renderModel.slides[0].elements.some(node => (
       node.kind === 'text'
-      && node.paragraphs.some(paragraph => paragraph.runs.some(run => run.kind === 'formula'))
+      && node.paragraphs.some(paragraph => paragraph.runs.some(run => 'kind' in run && run.kind === 'formula'))
     ))).toBe(true);
 
     const workerRequest = createPresentationBuildWorkerMaterializeRequest({

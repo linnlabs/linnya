@@ -31,6 +31,8 @@ function makeAsset(assetId: string): PluginDocumentImageAsset {
     byteLength: 3,
     width: 1,
     height: 1,
+    displayWidth: 1,
+    displayHeight: 1,
     sha256: 'hash',
     dataUri: `data:image/png;base64,${Buffer.from(assetId).toString('base64')}`,
   };
@@ -70,6 +72,7 @@ describe('createPresentationImageSourceResolver', () => {
     sourcePath = path.join(tempDir, 'source.png');
     fs.writeFileSync(sourcePath, 'png');
     documentImageAssets = {
+      prepareImageBytes: vi.fn(async () => makeAsset('asset-prepared')),
       adoptLocalImage: vi.fn(async () => makeAsset('asset-local')),
       adoptImageBytes: vi.fn(async () => makeAsset('asset-bytes')),
       describeOwnedImage: vi.fn(async input => makeAsset(input.assetId)),

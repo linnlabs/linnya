@@ -46,10 +46,12 @@ it('30 页连续编辑、批量与源码撤销在历史压缩后仍保持一致'
   const imageBindings = observeRevisionImageBindings(new PresentationImageBindingRepository(db), scope);
   const imageSourceResolver = createPresentationImageSourceResolver({ bindingRepository: imageBindings,
     documentImageAssets: {
+      prepareImageBytes: async () => { throw new Error('Already imported asset must not be reprepared'); },
       adoptLocalImage: async () => { throw new Error('Already imported asset must not be readopted'); },
       adoptImageBytes: async () => { throw new Error('Already imported asset must not be readopted'); },
       describeOwnedImage: async ({ assetId }) => ({ assetId, width: 1, height: 1, mediaType: 'image/png', sha256: '0'.repeat(64) }),
-      readOwnedImage: async ({ assetId }) => ({ assetId, mediaType: 'image/png', width: 1, height: 1, byteLength: 1,
+      readOwnedImage: async ({ assetId }) => ({ assetId, mediaType: 'image/png', width: 1, height: 1,
+        displayWidth: 1, displayHeight: 1, byteLength: 1,
         sha256: 'fixture', dataUri: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==' }),
     },
   });
@@ -159,8 +161,9 @@ slide${i}.add(shape${i});`).join('\n') + `\ncompose({ title: '30 page editing', 
     const title = edited.deckSpec.slides[0].spec.elements.find(element => element._authoringRef?.editKey === 'new-title');
     expect(title?.position.w).toBe(3);
     expect(title?.position.h).toBeLessThan(1);
-    expect(title?.style).toMatchObject({ italic: true, underline: true, align: 'right' });
-    expect(title?.style?.bold).not.toBe(true);
+    const titleStyle = title && title.type === 'text' ? title.style : undefined;
+    expect(titleStyle).toMatchObject({ italic: true, underline: true, align: 'right' });
+    expect(titleStyle?.bold).not.toBe(true);
     expect(title?._sourceSpan).toBeDefined();
     const span = title?._sourceSpan;
     if (!span) throw new Error('Missing new object source location');
@@ -214,8 +217,23 @@ slide${i}.add(shape${i});`).join('\n') + `\ncompose({ title: '30 page editing', 
     // 连续 96 个 1 px 动作精确累计 1 inch；50 个会话恢复点在压缩后仍可读。
     for (let i = 0; i < 96; i++) await submit({ op: 'translate_by', targetKind: 'shape', target: { slideKey: 'page0', editKey: 'badge' }, delta: { dx: 1 / 96, dy: 0 } });
     const nudged = await current();
-    const shape = nudged.deckSpec.slides.flatMap(slide => slide.spec.elements).find(element => element._authoringRef?.slideKey === 'page0' && element._authoringRef.editKey === 'badge');
-    expect(shape?.position.x).toBe(3);
+    let shapePositionX: number | undefined;
+    for (const slide of nudged.deckSpec.slides) {
+      if (slide.spec.type === 'structured') {
+        const match = slide.spec.elements.find((element) => {
+          const ref = element._authoringRef;
+          return ref?.slideKey === 'page0' && ref.editKey === 'badge';
+        });
+        if (match) shapePositionX = match.position.x;
+      } else {
+        const match = slide.spec.elements.find((element) => {
+          const ref = element._authoringRef;
+          return ref?.slideKey === 'page0' && ref.editKey === 'badge';
+        });
+        if (match) shapePositionX = match.position.x;
+      }
+    }
+    expect(shapePositionX).toBe(3);
     expect(await scope.run('deck', () => builder.buildDeckSpecFromSource({ nodeId: 'deck', source: nudged.deckSource }))).toEqual(nudged.deckSpec);
     expect((await runtime.readHistoryStatus('deck')).undoDepth).toBe(50);
     await history.compact('deck');

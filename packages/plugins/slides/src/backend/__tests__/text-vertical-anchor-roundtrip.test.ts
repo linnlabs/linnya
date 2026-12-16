@@ -93,7 +93,7 @@ describe('generated text vertical anchor round trip', () => {
     const renderModel = new RenderModelMapper().fromGeneratedDeck('anchor-roundtrip', 1, deck.title, deck, SLIDE_SIZE);
     const buffer = await new DeckAssembler(new StructuredCompiler(), new FreeformCompiler()).assemble(deck);
 
-    const compared: Array<{ text: string; preview: string; exported: string | undefined }> = [];
+    const compared: Array<{ text: string; preview: string | undefined; exported: string | undefined }> = [];
     for (const [index, slide] of renderModel.slides.entries()) {
       const anchors = readTextBodyAnchors(await readPptxSlideXml(buffer, index + 1));
       for (const node of collectTextNodes(slide.elements)) {

@@ -67,7 +67,7 @@ it.each(['explicit', 'system'])('连续编辑经真实编译与 SQLite 保存后
     const profiles = new SandboxProfileRegistry(); profiles.register(pptComposeProfile);
     const builder = new CodegenDeckBuilder({ presentationRepo: repository,
       sandbox: new SandboxService(profiles, createSandboxEvaluatorTestRunner()),
-      engine: { assembleDeck: materialize }, buildExecution: createInProcessPresentationBuildExecution(),
+      engine: { assembleDeck: request => materialize(request.deckSpec) }, buildExecution: createInProcessPresentationBuildExecution(),
     });
     const backend = new PresentationManualEditingRuntime({ revisionScope: new PresentationRevisionScope(), draftRepo: new PresentationDraftRepository(db), presentationRepo: repository, builder });
     setActivePinia(createPinia());

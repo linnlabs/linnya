@@ -72,7 +72,7 @@ describe('authoring identity projection', () => {
       targetKind: 'shape',
     });
 
-    const admitted = readCompiledDirectComposeInput(structuredClone(compiled.input));
+    const admitted = readCompiledDirectComposeInput({ ...structuredClone(compiled.input) });
     if (!admitted.input) throw new Error(admitted.error ?? 'Expected admitted compiled input.');
     const deckSpec = buildDeckSpecFromDirectInput(admitted.input);
     const model = new RenderModelMapper().fromGeneratedDeck(
@@ -105,7 +105,7 @@ describe('authoring identity projection', () => {
     };
     const compiled = compileFlexInput(input);
     if (!compiled.input) throw new Error(compiled.error);
-    const admitted = readCompiledDirectComposeInput(structuredClone(compiled.input));
+    const admitted = readCompiledDirectComposeInput({ ...structuredClone(compiled.input) });
     if (!admitted.input) throw new Error(admitted.error);
     const spec = buildDeckSpecFromDirectInput(admitted.input);
     const model = new RenderModelMapper().fromGeneratedDeck('p', 2, spec.title, spec, { width: 13.333, height: 7.5 });
@@ -159,7 +159,7 @@ describe('authoring identity projection', () => {
       slide('overview', [text('headline', '增长 2026\n下一行'), richText]),
     ]));
     if (!compiled.input) throw new Error(compiled.error ?? 'Expected compiled Flex input.');
-    const admitted = readCompiledDirectComposeInput(structuredClone(compiled.input));
+    const admitted = readCompiledDirectComposeInput({ ...structuredClone(compiled.input) });
     if (!admitted.input) throw new Error(admitted.error ?? 'Expected admitted compiled input.');
     const deckSpec = buildDeckSpecFromDirectInput(admitted.input);
     const model = new RenderModelMapper().fromGeneratedDeck(
@@ -193,7 +193,7 @@ describe('authoring identity projection', () => {
       shape('plain'), { ...shape('rounded'), borderRadius: 0.2 }, frame('card', [shape('inner')]), text('headline', 'Copy me'),
     ])]));
     if (!compiled.input) throw new Error(compiled.error ?? 'Expected compiled Flex input.');
-    const admitted = readCompiledDirectComposeInput(structuredClone(compiled.input));
+    const admitted = readCompiledDirectComposeInput({ ...structuredClone(compiled.input) });
     if (!admitted.input) throw new Error(admitted.error ?? 'Expected admitted compiled input.');
     const deckSpec = buildDeckSpecFromDirectInput(admitted.input);
     const model = new RenderModelMapper().fromGeneratedDeck('presentation-1', 1, deckSpec.title, deckSpec, { width: 13.333, height: 7.5 });
@@ -275,7 +275,7 @@ describe('authoring identity projection', () => {
       { content: 'Updated', position: { x: 5, y: 1 }, _authoringRef: { editKey: 'headline', targetKind: 'text' } },
     ]);
 
-    const admitted = readCompiledDirectComposeInput(structuredClone(compiled.input));
+    const admitted = readCompiledDirectComposeInput({ ...structuredClone(compiled.input) });
     if (!admitted.input) throw new Error(admitted.error ?? 'Expected admitted compiled input.');
     const deckSpec = buildDeckSpecFromDirectInput(admitted.input);
     const model = new RenderModelMapper().fromGeneratedDeck(
@@ -421,7 +421,7 @@ describe('authoring identity projection', () => {
 
     const compiled = compileFlexInput(input);
     if (!compiled.input) throw new Error(compiled.error ?? 'Expected compiled manual edits.');
-    const admitted = readCompiledDirectComposeInput(structuredClone(compiled.input));
+    const admitted = readCompiledDirectComposeInput({ ...structuredClone(compiled.input) });
     if (!admitted.input) throw new Error(admitted.error ?? 'Expected admitted compiled input.');
     const deckSpec = buildDeckSpecFromDirectInput(admitted.input);
     const pptx = await materializePresentationPptx(await preparePresentationMaterialization(deckSpec, undefined, {}));

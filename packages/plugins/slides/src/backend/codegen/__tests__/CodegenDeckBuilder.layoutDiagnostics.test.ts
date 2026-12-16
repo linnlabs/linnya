@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { SandboxExecutionResult } from '@plugin/backend/sandboxRuntime';
+import type { SandboxExecutionResult, SandboxJsonValue } from '@plugin/backend/sandboxRuntime';
 import { PresentationStaleBaseError, type PresentationRepositoryPort } from '../../persistence';
 import { CodegenDeckBuilder } from '../CodegenDeckBuilder';
 import { createInProcessPresentationBuildExecution } from '../../features/presentationBuildExecution';
@@ -29,14 +29,14 @@ describe('CodegenDeckBuilder layout diagnostics', () => {
         sourceHash: 'source-hash-1',
         deckSpec: {
           title: 'Deck',
-          layout: '16x9',
+          layout: '16x9' as const,
           theme: {
             colors: { accent1: '#123456' },
             fonts: { major: 'Georgia', minor: 'Verdana' },
           },
           slides: [],
         },
-        pptxBuffer: Buffer.from('pptx-1'),
+        pptxArtifact: { state: 'ready' as const, revisionId: 'revision-1', buffer: Buffer.from('pptx-1') },
         title: 'Deck',
         slideCount: 0,
         layout: '16x9',
@@ -100,8 +100,8 @@ describe('CodegenDeckBuilder layout diagnostics', () => {
           currentRevision: 1,
           deckSource: source,
           sourceHash: 'source-hash-1',
-          deckSpec: { title: 'Deck', layout: '16x9', slides: [] },
-          pptxBuffer: Buffer.from('pptx-1'),
+          deckSpec: { title: 'Deck', layout: '16x9' as const, slides: [] },
+          pptxArtifact: { state: 'ready' as const, revisionId: 'revision-1', buffer: Buffer.from('pptx-1') },
           title: 'Deck',
           slideCount: 0,
           layout: '16x9',
@@ -141,7 +141,7 @@ describe('CodegenDeckBuilder layout diagnostics', () => {
           deckSource: 'current source',
           sourceHash: 'source-hash-2',
           deckSpec: { title: 'Current', slides: [] },
-          pptxBuffer: Buffer.from('pptx-2'),
+          pptxArtifact: { state: 'ready' as const, revisionId: 'revision-2', buffer: Buffer.from('pptx-2') },
           title: 'Current',
           slideCount: 0,
           createdAt: 1,
@@ -192,7 +192,7 @@ describe('CodegenDeckBuilder layout diagnostics', () => {
           sourceHash: 'source-hash-1',
           deckSpec: projectedDeck,
           pptxArtifact: {
-            state: 'ready',
+            state: 'ready' as const,
             revisionId: 'revision-1',
             buffer: Buffer.from('pptx-1'),
           },
@@ -244,7 +244,7 @@ describe('CodegenDeckBuilder layout diagnostics', () => {
 });
 
 function sandboxResult(
-  textContent: unknown = 'Mounted',
+  textContent: SandboxJsonValue = 'Mounted',
   traceNodes: ReturnType<typeof node>[] = [
     node(1, 'Slide', 1, [2]),
     node(2, 'Text', 2, [], false, true),

@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
-import type { SandboxJsonObject } from '@plugin/backend/sandboxRuntime';
+import type { SandboxJsonObject, SandboxJsonValue } from '@plugin/backend/sandboxRuntime';
 import { compilePresentationComposePayload } from '../features/presentationBuildExecution/functions/compilePresentationComposePayload';
 import { preparePresentationMaterialization } from '../features/presentationBuildExecution/orchestration/preparePresentationMaterialization';
 import { materializePresentationPptx } from '../features/presentationBuildExecution';
@@ -22,7 +22,7 @@ async function build(text: SandboxJsonObject) {
   return { parsed, deck, xml };
 }
 
-const WITHOUT_RUN_SPACING = [{ text: '上' }, { text: '下', style: { bold: true } }];
+const WITHOUT_RUN_SPACING: SandboxJsonValue = [{ text: '上' }, { text: '下', style: { bold: true } }];
 
 describe('富文本 run 上的 style.lineSpacing（旧稿）', () => {
   it('照常加载：忽略 run 行距，并给出 parse 阶段的 warning', async () => {

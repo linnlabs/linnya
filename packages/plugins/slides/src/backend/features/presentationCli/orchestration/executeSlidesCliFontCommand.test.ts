@@ -10,7 +10,7 @@ import { executeSlidesCliFontCommand } from './executeSlidesCliFontCommand';
 
 function createPort(): SlidesCliFontExecutionPort {
   return {
-    checkFontFamily: vi.fn(async (family) => ({
+    checkFontFamily: vi.fn<SlidesCliFontExecutionPort['checkFontFamily']>(async (family) => ({
       requestedFamily: family,
       installed: true,
       match: {
@@ -20,7 +20,7 @@ function createPort(): SlidesCliFontExecutionPort {
         monospace: false,
       },
     })),
-    listFontFamilies: vi.fn(async (request) => ({
+    listFontFamilies: vi.fn<SlidesCliFontExecutionPort['listFontFamilies']>(async (request) => ({
       ...request,
       total: 1,
       hasMore: false,
@@ -71,11 +71,13 @@ describe('executeSlidesCliFontCommand', () => {
   });
 
   it('Office 目标列出两端 PowerPoint 都有的字体，并标明本机是否安装', async () => {
-    const port = createPort();
-    port.checkFontFamily = vi.fn(async (family) => ({
-      requestedFamily: family,
-      installed: family === 'STKaiti',
-    }));
+    const port: SlidesCliFontExecutionPort = {
+      ...createPort(),
+      checkFontFamily: vi.fn<SlidesCliFontExecutionPort['checkFontFamily']>(async (family) => ({
+        requestedFamily: family,
+        installed: family === 'STKaiti',
+      })),
+    };
 
     const result = await executeSlidesCliFontCommand({
       kind: 'fonts-list',
@@ -117,10 +119,12 @@ describe('executeSlidesCliFontCommand', () => {
   });
 
   it('字体目录失败时返回稳定错误，不泄漏扫描细节', async () => {
-    const port = createPort();
-    port.listFontFamilies = vi.fn(async () => {
-      throw new FontCatalogUnavailableError();
-    });
+    const port: SlidesCliFontExecutionPort = {
+      ...createPort(),
+      listFontFamilies: vi.fn(async () => {
+        throw new FontCatalogUnavailableError();
+      }),
+    };
 
     const result = await executeSlidesCliFontCommand({
       kind: 'fonts-list',
@@ -136,10 +140,12 @@ describe('executeSlidesCliFontCommand', () => {
   });
 
   it('未知实现错误使用 internal error，不伪装成目录扫描失败', async () => {
-    const port = createPort();
-    port.checkFontFamily = vi.fn(async () => {
-      throw new TypeError('unexpected implementation bug');
-    });
+    const port: SlidesCliFontExecutionPort = {
+      ...createPort(),
+      checkFontFamily: vi.fn(async () => {
+        throw new TypeError('unexpected implementation bug');
+      }),
+    };
 
     const result = await executeSlidesCliFontCommand({
       kind: 'fonts-check',

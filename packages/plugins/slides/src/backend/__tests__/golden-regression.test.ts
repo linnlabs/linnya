@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import type { DeckSpec } from '@plugin/slides/shared';
 import { GOLDEN_FIXTURES } from './fixtures/golden-regression/index.js';import { StructuredCompiler } from '../engine/StructuredCompiler.js';import { PptxReader } from '../engine/parser/PptxReader.js';import { PptxValidator } from '../engine/pptx/PptxValidator.js';import { PatchCompiler } from '../engine/patch/PatchCompiler.js';import { FreeformCompiler } from '../engine/FreeformCompiler.js';import { CanonicalBuilder } from '../engine/parser/CanonicalBuilder.js';import { PreviewMapper } from '../engine/parser/PreviewMapper.js';import { DeckAssembler } from '../engine/DeckAssembler.js';import { normalizeInspectSnapshot, serializeSnapshot } from '../engine/parser/InspectSnapshot.js';
 
 const structuredCompiler = new StructuredCompiler();
@@ -17,7 +18,7 @@ const canonicalBuilder = new CanonicalBuilder();
 const previewMapper = new PreviewMapper();
 
 /** 根据 deck 是否含 freeform 选择编译方式 */
-async function compileDeck(fixture: { deckSpec: import('../domain/SlideSpec.js').DeckSpec }): Promise<Buffer> {
+async function compileDeck(fixture: { deckSpec: DeckSpec }): Promise<Buffer> {
   const hasFreeform = fixture.deckSpec.slides.some((s) => s.spec.type === 'freeform');
   return hasFreeform
     ? deckAssembler.assemble(fixture.deckSpec)

@@ -47,7 +47,7 @@ describe('system authoring identity through sandbox and Yoga', () => {
     const before = await execute(SOURCE);
     const target = refs(before.input).find(ref=>ref?.targetKind==='text');
     if (!target) throw new Error('No text target');
-    const written = writeManualEditsToDeckSource(SOURCE, {op:'set_text_style',target,fontSizePt:32});
+    const written = writeManualEditsToDeckSource(SOURCE, {op:'set_text_style',target,content:'42',fontSizePt:32});
     const anchored = anchorAuthoringSource(written.source);
     const after = await execute(anchored);
     expect(refs(after.input)).toEqual(refs(before.input));
@@ -95,7 +95,7 @@ it('edits one mounted instance when author code reuses the same node object', as
   const targets=refs(before.input);
   expect(new Set(targets.map(target=>target?.editKey)).size).toBe(2);
   const target=targets[0]; if(!target) throw new Error('Missing mounted instance');
-  const written=writeManualEditsToDeckSource(source,{op:'set_text_style',target,fontSizePt:40});
+  const written=writeManualEditsToDeckSource(source,{op:'set_text_style',target,content:'same',fontSizePt:40});
   const after=await execute(written.source);
   expect(after.input.slides[0].elements.filter(element=>element.type==='text'&&element.style?.fontSize===40)).toHaveLength(1);
 });
@@ -110,7 +110,7 @@ it('preserves loop overrides for certified blank-page insertion, but not a subse
   const before=await execute(source);
   const target=refs(before.input).find(ref=>ref?.editKey.startsWith('sysr_'));
   if(!target) throw new Error('No loop target');
-  const written=writeManualEditsToDeckSource(source,{op:'set_text_style',target,fontSizePt:40});
+  const written=writeManualEditsToDeckSource(source,{op:'set_text_style',target,content:'same',fontSizePt:40});
   const insertion=insertBlankSlideIntoDeckSource(written.source,{index:0,slideCount:1,backgroundColor:'#FFFFFF'});
   const preserved=preserveAuthoringGeneration(written.source,insertion.source);
   const after=await execute(preserved);

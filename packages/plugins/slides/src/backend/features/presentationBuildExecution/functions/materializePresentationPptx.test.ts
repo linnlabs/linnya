@@ -46,11 +46,18 @@ function storedPng(width: number, height: number, shade: number): Buffer {
   ]);
 }
 
+function dataUriOf(source: unknown): string[] {
+  return typeof source === 'object' && source !== null && 'kind' in source
+    && source.kind === 'data_uri' && 'dataUri' in source && typeof source.dataUri === 'string'
+    ? [source.dataUri]
+    : [];
+}
+
 function imageDataUris(deckSpec: DeckSpec): string[] {
   return deckSpec.slides.flatMap(slide => [
-    ...(slide.spec.background?.image?.kind === 'data_uri' ? [slide.spec.background.image.dataUri] : []),
+    ...dataUriOf(slide.spec.background?.image),
     ...slide.spec.elements.flatMap(element => (
-      element.type === 'image' && element.src.kind === 'data_uri' ? [element.src.dataUri] : []
+      element.type === 'image' ? dataUriOf(element.src) : []
     )),
   ]);
 }

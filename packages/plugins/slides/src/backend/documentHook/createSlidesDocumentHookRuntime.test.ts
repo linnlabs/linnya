@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Database from 'better-sqlite3';
 
 import { attachPresentationCoordinatorToToolContext } from '../tools';
 import { createSlidesDocumentHookRuntime } from './createSlidesDocumentHookRuntime';
+import type { CodegenPresentationServicePort } from '../tools/types';
 
 const workspaceRuntimeMock = vi.hoisted(() => ({
   WorkspaceService: vi.fn(),
@@ -21,8 +23,14 @@ vi.mock('@plugin/slides/backend-coordinator', () => ({
   getSharedPptCoordinator: coordinatorRuntimeMock.getSharedPptCoordinator,
 }));
 
+const databases: Database.Database[] = [];
+afterEach(() => {
+  for (const db of databases.splice(0)) db.close();
+});
+
 function createContext() {
-  const db = { prepare: vi.fn() };
+  const db = new Database(':memory:');
+  databases.push(db);
   const context = {
     databaseService: { getDb: () => db },
   };
@@ -30,12 +38,20 @@ function createContext() {
 }
 
 function makeCoordinator() {
-  const codegenPresentationService = {
-    write: vi.fn(async () => ({
+  const codegenPresentationService: CodegenPresentationServicePort = {
+    write: vi.fn<CodegenPresentationServicePort['write']>(async () => ({
+      type: 'update' as const,
+      changed: true,
       presentationId: 'slides-1',
+      title: 'Deck',
       versionId: 'version-2',
       versionNumber: 2,
-      buildStatus: 'ready',
+      buildStatus: 'ready' as const,
+      source: 'compose({ title: "Deck", slides: [] })',
+      structuredPatch: [],
+      originalSource: 'compose({ title: "Deck", slides: [] })',
+      slideCount: 0,
+      parseWarnings: [],
       diagnostics: [
         {
           phase: 'structure',
@@ -47,19 +63,26 @@ function makeCoordinator() {
         },
       ],
     })),
-    read: vi.fn(async () => ({
+    read: vi.fn<CodegenPresentationServicePort['read']>(async () => ({
       type: 'text',
       file: {
         presentationId: 'slides-1',
         content: 'compose({ title: "Deck", slides: [] })',
       },
     })),
+    readSourceSlices: vi.fn<CodegenPresentationServicePort['readSourceSlices']>(),
+    edit: vi.fn<CodegenPresentationServicePort['edit']>(),
+    grep: vi.fn<CodegenPresentationServicePort['grep']>(),
+    structure: vi.fn<CodegenPresentationServicePort['structure']>(),
   };
   return {
     createEmptyPresentation: vi.fn(async () => ({
       nodeId: 'slides-1',
       versionId: 'version-1',
     })),
+    inspectPresentation: vi.fn(async () => { throw new Error('not used'); }),
+    export: vi.fn(async () => { throw new Error('not used'); }),
+    getSourceKind: vi.fn(async () => 'generated' as const),
     getCodegenPresentationService: vi.fn(() => codegenPresentationService),
   };
 }

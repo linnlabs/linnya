@@ -23,7 +23,7 @@ function createSlide(assetPartPath: string): SlideRenderModel {
     slideId: 'slide-1',
     index: 0,
     layoutKey: 'blank',
-    background: { imageSrc: PNG_DATA_URI },
+    background: { paint: { type: 'none' }, imageSrc: PNG_DATA_URI },
     elements: [{
       id: 'group-1',
       kind: 'group',

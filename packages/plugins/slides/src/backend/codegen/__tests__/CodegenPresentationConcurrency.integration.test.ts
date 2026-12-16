@@ -5,7 +5,8 @@ import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schem
 import { WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/node-text-snapshot.schema.js';
 import { PRESENTATION_DOCUMENT_SCHEMAS } from '../../persistence/schemas/presentation.schema';
 import { PresentationRepository } from '../../persistence';
-import { CodegenDeckBuilder, type CodegenDeckBuildInput } from '../CodegenDeckBuilder';
+import { CodegenDeckBuilder } from '../CodegenDeckBuilder';
+import type { CodegenDeckBuildInput } from '../definitions/codegenDeckBuilder';
 import {
   CodegenPresentationService,
   type CodegenPresentationBuilderPort,

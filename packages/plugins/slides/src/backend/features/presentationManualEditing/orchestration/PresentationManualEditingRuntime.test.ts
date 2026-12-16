@@ -11,7 +11,7 @@ import {
   createPresentationBuildFailure,
 } from '../../presentationBuildFailure/index.js';
 import { createManualEditPayloadDigest } from '../functions/createManualEditPayloadDigest.js';
-import { PresentationManualEditingRuntime } from './PresentationManualEditingRuntime.js';
+import { PresentationManualEditingRuntime, type PresentationManualEditingRuntimeDeps } from './PresentationManualEditingRuntime.js';
 
 const SOURCE = `const slide = createSlide({ slideKey: "overview" });
 slide.add(createText({ editKey: "headline", content: "Original" }));
@@ -81,7 +81,7 @@ function makeRuntime(options: {
   readonly buildError?: Error;
 } = {}) {
   const traceRecord = vi.fn();
-  const buildFromSource = vi.fn(async () => {
+  const buildFromSource = vi.fn<PresentationManualEditingRuntimeDeps['builder']['commitManualEditFromSource']>(async () => {
     if (options.buildError) throw options.buildError;
     return {
       versionId: 'revision-2',
@@ -92,7 +92,7 @@ function makeRuntime(options: {
       parseWarnings: [],
     };
   });
-  const buildFromProjectedDeckSpec = vi.fn(async () => {
+  const buildFromProjectedDeckSpec = vi.fn<PresentationManualEditingRuntimeDeps['builder']['commitManualEditFromProjectedDeckSpec']>(async () => {
     if (options.buildError) throw options.buildError;
     return {
       versionId: 'revision-2',
@@ -140,7 +140,7 @@ describe('PresentationManualEditingRuntime', () => {
       },
       origin: 'edit',
     }));
-    expect(buildFromSource.mock.calls[0][0].source).toContain('content": "Updated"');
+    expect(buildFromSource.mock.calls[0]?.[0].source).toContain('content": "Updated"');
     expect(traceRecord.mock.calls.map(([event]) => event.stage)).toEqual([
       'request_received',
       'scope_acquired',
@@ -166,7 +166,7 @@ describe('PresentationManualEditingRuntime', () => {
       manualEditReceipt: { commandId: 'command-1', payloadDigest: createManualEditPayloadDigest(command) },
       origin: 'edit',
     }));
-    const source = buildFromProjectedDeckSpec.mock.calls[0][0].source;
+    const source = buildFromProjectedDeckSpec.mock.calls[0]?.[0].source;
     expect(source).toContain('const blankSlide1 = createSlide({ slideKey: "blank-slide-1", background: { color: "#0B0B0F" } });');
     expect(source).toContain('slides: [slide, blankSlide1]');
     expect(createManualEditPayloadDigest(command))
@@ -260,9 +260,9 @@ describe('PresentationManualEditingRuntime', () => {
   });
 
   it('整框格式拒绝缺失、重复或错误类型的快照身份，不进入源码提交', async () => {
-    const text: FreeformElement = { type: 'text', content: 'A', position: { x: 0, y: 0, w: 2, h: 1 },
+    const text: Extract<FreeformElement, { type: 'text' }> = { type: 'text', content: 'A', position: { x: 0, y: 0, w: 2, h: 1 },
       _authoringRef: { slideKey: 'overview', editKey: 'headline', targetKind: 'text' } };
-    const cases: FreeformElement[][] = [[], [text, text], [{ ...text, type: 'shape',
+    const cases: FreeformElement[][] = [[], [text, text], [{ ...text, type: 'shape', content: 'A',
       _authoringRef: { slideKey: 'overview', editKey: 'headline', targetKind: 'shape' } }]];
     for (const elements of cases) {
       const document = { ...makeDocument(), deckSpec: { ...DECK_SPEC,

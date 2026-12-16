@@ -56,7 +56,7 @@ it('界面新建空白页经真实编译、SQLite 保存与重开后，页序、
     const profiles = new SandboxProfileRegistry(); profiles.register(pptComposeProfile);
     const builder = new CodegenDeckBuilder({ presentationRepo: repository,
       sandbox: new SandboxService(profiles, createSandboxEvaluatorTestRunner()),
-      engine: { assembleDeck: materialize }, buildExecution: createInProcessPresentationBuildExecution(),
+      engine: { assembleDeck: request => materialize(request.deckSpec) }, buildExecution: createInProcessPresentationBuildExecution(),
     });
     const initialDeck = await builder.buildDeckSpecFromSource({ nodeId: 'deck', source });
     const thumbnailKeys = (deck: DeckSpec) => createSlideThumbnailSources(new RenderModelMapper()
@@ -121,7 +121,7 @@ it('界面新建空白页经真实编译、SQLite 保存与重开后，页序、
 
     const reopenedBuilder = new CodegenDeckBuilder({ presentationRepo: reopened,
       sandbox: new SandboxService(profiles, createSandboxEvaluatorTestRunner()),
-      engine: { assembleDeck: materialize }, buildExecution: createInProcessPresentationBuildExecution(),
+      engine: { assembleDeck: request => materialize(request.deckSpec) }, buildExecution: createInProcessPresentationBuildExecution(),
     });
     const edits = new PresentationManualEditingRuntime({ revisionScope: new PresentationRevisionScope(), draftRepo: new PresentationDraftRepository(db), presentationRepo: reopened, builder: reopenedBuilder });
     async function edit(operation: import('@plugin/slides/shared').SlidesManualEditCommand['operation']) {
