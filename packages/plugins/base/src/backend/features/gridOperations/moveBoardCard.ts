@@ -7,6 +7,7 @@ import { recordTitle, titleField } from '../rowWindow/relationTitles';
 import { positionsAfter } from './rowPlacement';
 import { endClaimByStatusEdit } from '../tasks/statusEdit';
 import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
+import { uniqueMessage, uniqueOccupant } from '../recordWrites/uniqueConflicts';
 
 export function moveBoardCard(
   db: PluginSqliteDatabasePort,
@@ -54,6 +55,13 @@ export function moveBoardCard(
               claim.claimEnd
             )
           : records.write(change);
+      if (set.kind === 'unique_conflict')
+        return {
+          ok: false as const,
+          code: set.kind,
+          message: uniqueMessage(records, layout, set.fieldId, set.conflictId),
+          conflict: uniqueOccupant(records, layout, set.conflictId),
+        };
       if (set.kind !== 'written') throw new InputFailure(set.kind, `分列更新失败（${set.kind}）。`);
       const move = records.write({
         kind: 'move',

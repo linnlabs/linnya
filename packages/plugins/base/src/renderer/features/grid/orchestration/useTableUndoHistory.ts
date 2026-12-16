@@ -1,5 +1,6 @@
 import type { JsonValue } from '@app/schemas';
 import type { BaseRowWindowSource } from '@plugin/base/shared';
+import { formatGridWriteFailure } from '../functions/writeFailures';
 import { computed, onScopeDispose, shallowRef, watch, type Ref, type ShallowRef } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -340,7 +341,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         return {
           appliedCount: 0,
           skippedCount: 0,
-          errorMessage: resolveGridText(translate, receipt.message),
+          errorMessage: formatGridWriteFailure(translate, receipt),
         };
       }
       options.updateLayoutRevision?.(receipt.result.revision);
@@ -369,7 +370,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         return {
           appliedCount: 0,
           skippedCount: 0,
-          errorMessage: resolveGridText(translate, receipt.message),
+          errorMessage: formatGridWriteFailure(translate, receipt),
         };
       }
       options.updateLayoutRevision?.(receipt.result.revision);
@@ -390,7 +391,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         return {
           appliedCount: 0,
           skippedCount: 0,
-          errorMessage: resolveGridText(translate, receipt.message),
+          errorMessage: formatGridWriteFailure(translate, receipt),
         };
       }
       options.updateLayoutRevision?.(receipt.result.revision);
@@ -417,7 +418,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           return {
             appliedCount: 0,
             skippedCount: 0,
-            errorMessage: resolveGridText(translate, receipt.message),
+            errorMessage: formatGridWriteFailure(translate, receipt),
             removedColumnIds,
           };
         }
@@ -448,7 +449,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         return {
           appliedCount: 0,
           skippedCount: 0,
-          errorMessage: resolveGridText(translate, redoReceipt.message),
+          errorMessage: formatGridWriteFailure(translate, redoReceipt),
           restoredColumnIds,
         };
       }
@@ -586,7 +587,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         }
 
         if (atomicStatus || !isConflictFailureCode(firstTry.code)) {
-          const message = resolveGridText(getTranslate(), firstTry.message);
+          const message = formatGridWriteFailure(getTranslate(), firstTry);
           if (opts?.rollbackOnBlockingError && appliedEntries.length > 0) {
             await applyCellEntries(bucket, appliedEntries, direction === 'undo' ? 'redo' : 'undo', {
               atomicStatus: false,
@@ -637,7 +638,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
             skippedCount += rowEntries.length;
             skippedRowIds.add(rowId);
           } else {
-            const message = resolveGridText(getTranslate(), rowTry.message);
+            const message = formatGridWriteFailure(getTranslate(), rowTry);
             if (opts?.rollbackOnBlockingError) {
               if (appliedEntries.length > 0) {
                 await applyCellEntries(bucket, appliedEntries, direction === 'undo' ? 'redo' : 'undo', {
@@ -692,7 +693,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           skippedRowIds.add(rowId);
           break;
         } else {
-          errorMessage ??= resolveGridText(getTranslate(), receipt.message);
+          errorMessage ??= formatGridWriteFailure(getTranslate(), receipt);
           break;
         }
       }
@@ -767,7 +768,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           continue;
         }
         if (!isConflictFailureCode(batch.code)) {
-          const message = resolveGridText(getTranslate(), batch.message);
+          const message = formatGridWriteFailure(getTranslate(), batch);
           if (opts?.rollbackOnBlockingError && appliedRows.length > 0) {
             await applyRestoreRows(bucket, appliedRows, {
               atomic: false,
@@ -813,7 +814,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           skippedCount += 1;
           skippedRowIds.add(row.rowId);
         } else {
-          errorMessage ??= resolveGridText(getTranslate(), receipt.message);
+          errorMessage ??= formatGridWriteFailure(getTranslate(), receipt);
         }
       }
     }
@@ -898,7 +899,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           return {
             appliedCount: 0,
             skippedCount: 0,
-            errorMessage: resolveGridText(getTranslate(), batch.message),
+            errorMessage: formatGridWriteFailure(getTranslate(), batch),
             appliedRows: [],
             skippedRowIds: new Set(),
           };
@@ -953,7 +954,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       return {
         appliedCount: 0,
         skippedCount: 0,
-        errorMessage: resolveGridText(getTranslate(), receipt.message),
+        errorMessage: formatGridWriteFailure(getTranslate(), receipt),
         appliedRows: [],
         skippedRowIds: new Set(),
       };
@@ -1019,7 +1020,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           continue;
         }
         if (!isConflictFailureCode(batch.code)) {
-          return rollbackRestored(resolveGridText(getTranslate(), batch.message));
+          return rollbackRestored(formatGridWriteFailure(getTranslate(), batch));
         }
         if (chunk.length === 1) {
           skippedCount += 1;
@@ -1047,7 +1048,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           skippedCount += 1;
           skippedRowIds.add(row.rowId);
         } else {
-          return rollbackRestored(resolveGridText(getTranslate(), receipt.message));
+          return rollbackRestored(formatGridWriteFailure(getTranslate(), receipt));
         }
       }
     }
@@ -1106,7 +1107,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     return {
       appliedCount: 0,
       skippedCount: 0,
-      errorMessage: resolveGridText(getTranslate(), receipt.message),
+      errorMessage: formatGridWriteFailure(getTranslate(), receipt),
     };
   }
 
@@ -1158,7 +1159,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       return {
         appliedCount: 0,
         skippedCount: 0,
-        errorMessage: resolveGridText(getTranslate(), receipt.message),
+        errorMessage: formatGridWriteFailure(getTranslate(), receipt),
       };
     }
 
@@ -1196,7 +1197,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     return {
       appliedCount: 0,
       skippedCount: 0,
-      errorMessage: resolveGridText(getTranslate(), receipt.message),
+      errorMessage: formatGridWriteFailure(getTranslate(), receipt),
     };
   }
 

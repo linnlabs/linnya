@@ -332,6 +332,89 @@ it('adds new task status options without a category so agents cannot claim them 
   await p.task(['claim', rowId, '2', 'todo']);
 });
 
+it('keeps triage markers and non-claimability when creating an option inline in a task status cell', async ({
+  onTestFinished,
+}) => {
+  const p = await fixture();
+  onTestFinished(p.close);
+  await p.add({ type: 'text', name: '标题' });
+  await p.add({ type: 'task_status' });
+  const storedBefore = p.layout().columns.find(c => c.taskRole === 'status');
+  assert(storedBefore);
+  const triageId = storedBefore.unclaimableOptionIds?.[0];
+  assert(triageId);
+  const triageName = storedBefore.options?.find(option => option.id === triageId)?.name;
+  assert(triageName);
+  const rowId = newRow.parse(
+    await p.command(['write', 'add', p.table, '--file', p.locator], {
+      [storedBefore.label ?? '']: triageName,
+    })
+  ).receipts[0].id;
+  expect(
+    await p.command(['task', 'claim', p.table, rowId, '1', 'before'], undefined, 1, false, runActor)
+  ).toMatchObject({ code: 'not_claimable' });
+
+  const grid = gridMenu(p);
+  onTestFinished(grid.dispose);
+  const appended = await grid.menu.appendOptionToColumn(grid.column(storedBefore.label ?? ''), '暂停');
+  expect(appended).toMatchObject({ ok: true, alreadyExisted: false });
+
+  const storedAfter = p.layout().columns.find(c => c.columnId === storedBefore.columnId);
+  assert(storedAfter);
+  expect(storedAfter.options?.find(option => option.id === triageId)?.category).toBe('todo');
+  expect(storedAfter.unclaimableOptionIds).toEqual([triageId]);
+  // 任务状态列的新选项和列设置里新加的选项一样不带类别。
+  expect(storedAfter.options?.find(option => option.name === '暂停')).toMatchObject({
+    name: '暂停',
+  });
+  expect(storedAfter.options?.find(option => option.name === '暂停')?.category).toBeUndefined();
+  expect(
+    await p.command(['task', 'claim', p.table, rowId, '1', 'after'], undefined, 1, false, runActor)
+  ).toMatchObject({ code: 'not_claimable' });
+});
+
+it('shows triage as its own display category and preserves the stored marker when column settings edit options', async ({
+  onTestFinished,
+}) => {
+  const p = await fixture();
+  onTestFinished(p.close);
+  await p.add({ type: 'text', name: '标题' });
+  await p.add({ type: 'task_status' });
+  const storedBefore = p.layout().columns.find(c => c.taskRole === 'status');
+  assert(storedBefore);
+  const triageId = storedBefore.unclaimableOptionIds?.[0];
+  assert(triageId);
+  const projected = p.columns().find(c => c.id === storedBefore.columnId);
+  assert(projected);
+  expect(projected.options?.find(o => o.id === triageId)?.category).toBe('triage');
+
+  const grid = gridMenu(p);
+  onTestFinished(grid.dispose);
+  grid.menu.openEditDialog(grid.column(storedBefore.label ?? ''));
+  const dialog = grid.menu.activeDialog.value;
+  assert(dialog?.kind === 'edit');
+  const triageDraft = dialog.drafts.find(draft => draft.id === triageId);
+  assert(triageDraft);
+  expect(triageDraft.category).toBe('triage');
+  // 改色、改名与拖动排序后保存，仍按原 ID 保留待分诊标记。
+  grid.menu.updateOptionDraft(triageDraft.key, { name: '待分类', color: 'orange' });
+  grid.menu.moveOptionDraft(0, 1);
+  expect(await grid.menu.submitEdit()).toBe(true);
+
+  const storedAfter = p.layout().columns.find(c => c.columnId === storedBefore.columnId);
+  assert(storedAfter);
+  expect(storedAfter.options?.find(o => o.id === triageId)).toMatchObject({
+    name: '待分类',
+    category: 'todo',
+    color: 'orange',
+  });
+  expect(storedAfter.unclaimableOptionIds).toEqual([triageId]);
+  expect(
+    p.columns().find(c => c.id === storedBefore.columnId)?.options?.find(o => o.id === triageId)
+      ?.category
+  ).toBe('triage');
+});
+
 it('converts a column to task status in the edit dialog, edits triage, explains refusals and says what undo could not restore', async ({
   onTestFinished,
 }) => {

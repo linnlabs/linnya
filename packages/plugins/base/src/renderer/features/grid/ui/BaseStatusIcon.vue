@@ -2,6 +2,7 @@
 import {
   ClockIcon,
   ProgressCircleIcon,
+  QuestionIcon,
   SubtractCircleIcon,
   SubtractIcon,
 } from '@linnya/renderer-ui/icons';
@@ -17,5 +18,6 @@ defineProps<{ readonly kind: StatusIconKind }>();
   <ClockIcon v-else-if="kind === 'review'" />
   <ProgressCircleIcon v-else-if="kind === 'done'" progress="complete" />
   <SubtractCircleIcon v-else-if="kind === 'canceled'" />
+  <QuestionIcon v-else-if="kind === 'triage'" data-status-icon="triage" />
   <SubtractIcon v-else data-status-icon="none" />
 </template>

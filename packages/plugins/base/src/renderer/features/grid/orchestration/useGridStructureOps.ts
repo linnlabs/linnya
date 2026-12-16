@@ -24,6 +24,7 @@ import {
   type GridDropPlacement,
 } from '../functions/gridStructureOps';
 import type { GridGroupSection } from '../functions/gridGrouping';
+import { formatGridWriteFailure } from '../functions/writeFailures';
 import {
   useGridColumnLayoutOps,
   type ColumnDragState,
@@ -227,7 +228,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
         afterRowId,
       });
       if (!receipt.ok) {
-        noticeMessage.value = resolveGridText(translate, receipt.message);
+        noticeMessage.value = formatGridWriteFailure(translate, receipt);
         return null;
       }
       noticeMessage.value = null;
@@ -280,7 +281,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
         expectedVersion: target.version,
       });
       if (!receipt.ok) {
-        noticeMessage.value = resolveGridText(translate, receipt.message);
+        noticeMessage.value = formatGridWriteFailure(translate, receipt);
         return null;
       }
       noticeMessage.value = null;
@@ -333,7 +334,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
           rows: targets.map(t => ({ rowId: t.rowId, expectedVersion: t.version })),
         });
         if (!receipt.ok) {
-          noticeMessage.value = resolveGridText(translate, receipt.message);
+          noticeMessage.value = formatGridWriteFailure(translate, receipt);
           return 0;
         }
         deletedEntries = receipt.result;
@@ -345,7 +346,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
           expectedVersion: single.version,
         });
         if (!receipt.ok) {
-          noticeMessage.value = resolveGridText(translate, receipt.message);
+          noticeMessage.value = formatGridWriteFailure(translate, receipt);
           return 0;
         }
         deletedEntries = [receipt.result];
@@ -467,7 +468,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
             ? formatGridMessage(translate, 'base.grid.row.restoreBatchConflict', {
                 count: pending.rows.length,
               })
-            : resolveGridText(translate, receipt.message);
+            : formatGridWriteFailure(translate, receipt);
           pendingRowRestore.value = null;
           return 0;
         }
@@ -480,7 +481,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
           expectedVersion: single.version,
         });
         if (!receipt.ok) {
-          noticeMessage.value = resolveGridText(translate, receipt.message);
+          noticeMessage.value = formatGridWriteFailure(translate, receipt);
           pendingRowRestore.value = null;
           return 0;
         }
@@ -596,7 +597,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
             afterRowId: initialAfterRowId,
           });
       if (!receipt.ok) {
-        noticeMessage.value = resolveGridText(translate, receipt.message);
+        noticeMessage.value = formatGridWriteFailure(translate, receipt);
         return false;
       }
       movedReceipts = Array.isArray(receipt.result) ? receipt.result : [receipt.result];

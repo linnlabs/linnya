@@ -17,6 +17,7 @@ import {
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
+import { pickNextOptionColor } from './gridColumnMenu';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 
 /** 类型选择器里的一项：普通列类型，或九种任务列之一。任务列在布局里仍是普通显示类型加任务用途。 */
@@ -232,6 +233,27 @@ export function columnOptionsForEditing(
   column: Pick<BaseGridColumn, 'options' | 'unclaimableOptionIds'>
 ): readonly BaseColumnOptionInput[] {
   return toTaskOptions(column.options ?? [], column.unclaimableOptionIds);
+}
+
+/**
+ * 格内直接新建选项时发给后端的完整选项数组。已有选项先经 columnOptionsForEditing 保留待分诊类别，
+ * 新选项的默认类别与列设置一致：任务状态列不带类别，普通状态列归入待办，其余列无类别。
+ */
+export function appendedColumnOptionInputs(
+  column: Pick<BaseGridColumn, 'type' | 'taskRole' | 'options' | 'unclaimableOptionIds'>,
+  name: string
+): readonly BaseColumnOptionInput[] {
+  const existing = columnOptionsForEditing(column);
+  return [
+    ...existing,
+    {
+      name,
+      color: pickNextOptionColor(existing.map(option => option.color)),
+      ...(column.type === 'status' && column.taskRole !== 'status'
+        ? { category: 'todo' as const }
+        : {}),
+    },
+  ];
 }
 
 /**

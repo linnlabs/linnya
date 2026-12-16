@@ -3,11 +3,12 @@ import type { GridOptionCategory } from './gridColumnMenu';
 
 /** 状态选择器里一组选项：按类别分，没有类别的另成一组（`none`）。 */
 export interface StatusOptionGroup {
-  readonly category: GridOptionCategory | 'none';
+  readonly category: GridOptionCategory | 'triage' | 'none';
   readonly options: readonly BaseColumnOption[];
 }
 
-const STATUS_CATEGORY_ORDER: readonly GridOptionCategory[] = [
+const STATUS_CATEGORY_ORDER: readonly (GridOptionCategory | 'triage')[] = [
+  'triage',
   'todo',
   'doing',
   'review',
@@ -29,13 +30,16 @@ export function groupStatusOptions(options: readonly BaseColumnOption[]): readon
   return groups.filter(group => group.options.length > 0);
 }
 
-/** 状态选项前面画哪种图标：五个类别各有一种，没有类别的是 `none`。 */
-export type StatusIconKind = GridOptionCategory | 'none';
+/** 状态选项前面画哪种图标：五个普通类别、任务状态列的待分诊，以及没有类别的 `none`。 */
+export type StatusIconKind = GridOptionCategory | 'triage' | 'none';
 
 /**
- * 格子、选择器、看板泳道、分组标题都从这里取图标种类。没有类别的选项（暂停、阻塞）不能被领取，
- * 画成待办的空心圆会让人以为可以领，所以给一个中性的短横，颜色仍用选项自己的颜色。
+ * 格子、选择器、看板泳道、分组标题都从这里取图标种类。待分诊单独用待分诊的图形，
+ * 不画成待办的空心圆；没有类别（暂停、阻塞）也不能被领取，画成中性的短横。
  */
-export function statusIconKind(category: GridOptionCategory | null | undefined): StatusIconKind {
-  return category ?? 'none';
+export function statusIconKind(
+  category: NonNullable<BaseColumnOption['category']> | null | undefined
+): StatusIconKind {
+  if (category === 'triage') return 'triage';
+  return (category ?? 'none') as StatusIconKind;
 }

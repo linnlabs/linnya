@@ -11,7 +11,7 @@ import type { BaseColumnOperations } from './columnOperations';
 export type * from './columnOperations';
 import type { JsonValue } from '@app/schemas';
 import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
-import type { BaseCommandReceipt, BaseSort, BaseView } from './view';
+import type { BaseCommandReceipt, BaseSort, BaseUniqueConflict, BaseView } from './view';
 
 export interface BaseRowQuery {
   readonly containerId: string;
@@ -92,7 +92,7 @@ export type BaseCellWriteReceipt =
       readonly code: 'not_found' | 'version_conflict' | 'invalid_value' | 'unique_conflict';
       readonly message: string;
       /** unique_conflict 时占用这个值的记录，界面据此说明并打开它；无标题时 title 为 null。 */
-      readonly conflict?: { readonly rowId: string; readonly title: string | null };
+      readonly conflict?: BaseUniqueConflict;
     };
 
 export interface BaseRowChange {
@@ -137,6 +137,7 @@ export type BaseGridPasteReceipt =
       readonly ok: false;
       readonly code: string;
       readonly message: string;
+      readonly conflict?: BaseUniqueConflict;
       readonly cells: readonly (BaseGridCellAddress & { readonly code: string })[];
     };
 
@@ -148,6 +149,7 @@ export type BaseGridChunkReceipt =
       readonly committedRows: number;
       readonly code: string;
       readonly message: string;
+      readonly conflict?: BaseUniqueConflict;
       readonly rowId?: string;
       readonly columnId?: string;
       readonly conflicts?: readonly BaseGridCellAddress[];
@@ -170,6 +172,7 @@ export type BaseSetColumnReceipt =
       readonly ok: false;
       readonly code: string;
       readonly message: string;
+      readonly conflict?: BaseUniqueConflict;
       readonly rowId?: string;
       readonly issues?: readonly { rowId: string; code: string }[];
     };

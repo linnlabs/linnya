@@ -129,12 +129,14 @@ describe('boardModel', () => {
       type: 'status',
       width: 120,
       options: [
+        { id: 'triage', name: '待分诊', category: 'triage' },
         { id: 'ready', name: '可开工', category: 'todo' },
         { id: 'paused', name: '暂停' },
       ],
     };
     const lanes = buildBoardLanes(column, [{ key: 'gone', count: 1 }]);
     expect(lanes.map(l => [l.key, l.statusCategory])).toEqual([
+      ['triage', 'triage'],
       ['ready', 'todo'],
       ['paused', 'none'],
       // 选项已删除、只剩旧值的泳道同样不知道类别。

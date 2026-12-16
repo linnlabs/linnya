@@ -1,5 +1,6 @@
 import { toStoredTaskOptions } from '@plugin/base/shared';
 import type { JsonValue } from '@app/schemas';
+import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
 import type {
   BaseColumnOperations,
   BaseRecoverableGenerationBatch,
@@ -123,8 +124,12 @@ export function enhanceDevPresetForR8(params: {
 
   let optionIdSeq = 0;
   let layoutRevision = params.baseTable.source.layoutTarget?.expectedLayoutRevision ?? 1;
-  const assignOptionIds = (options: readonly NonNullable<BaseGridColumn['options']>[number][] | undefined) =>
-    options?.map(opt => (opt.id ? opt : { ...opt, id: `opt_dev_${++optionIdSeq}` }));
+  type StoredOption = Omit<SemanticSelectOption, 'id' | 'category'> & {
+    readonly id?: string;
+    readonly category?: SemanticSelectOption['category'];
+  };
+  const assignOptionIds = (options: readonly StoredOption[] | undefined): SemanticSelectOption[] | undefined =>
+    options?.map(opt => (opt.id ? { ...opt, id: opt.id } : { ...opt, id: `opt_dev_${++optionIdSeq}` }));
 
   const columnOperations: BaseColumnOperations = {
     // 批量建列逐列走单列新建，演示页只关心建出来的列，一次只升一次版本的细节由真实后端保证。
@@ -147,13 +152,17 @@ export function enhanceDevPresetForR8(params: {
     async apply(mutation) {
       if (mutation.kind === 'create') {
         const id = mutation.generation ? `c_ai_${columns.length}` : `c_custom_${columns.length}`;
+        const stored = mutation.options ? toStoredTaskOptions(mutation.options) : undefined;
+        const assigned = stored && assignOptionIds(stored.options);
+        const unclaimable = stored && assigned ? stored.unclaimableOptionIds(assigned) : [];
         const created: BaseGridColumn = {
           id,
           label: mutation.name,
           type: mutation.type,
           ...(mutation.taskRole ? { taskRole: mutation.taskRole } : {}),
           width: mutation.type === 'image' ? 148 : 180,
-          ...(mutation.options ? { options: assignOptionIds(toStoredTaskOptions(mutation.options).options) } : {}),
+          ...(assigned ? { options: assigned } : {}),
+          ...(unclaimable.length ? { unclaimableOptionIds: unclaimable } : {}),
           ...(mutation.targetTableId ? { targetTableId: mutation.targetTableId } : {}),
           ...(mutation.generation
             ? { generation: { revision: 1, settings: mutation.generation } }
@@ -182,10 +191,19 @@ export function enhanceDevPresetForR8(params: {
         };
       }
       if (mutation.kind === 'options') {
-        const assigned = assignOptionIds(toStoredTaskOptions(mutation.options).options) ?? [];
-        columns = columns.map(col =>
-          col.id === mutation.columnId ? { ...col, options: assigned } : col
-        );
+        const stored = toStoredTaskOptions(mutation.options);
+        const assigned = assignOptionIds(stored.options) ?? [];
+        const unclaimable = stored.unclaimableOptionIds(assigned);
+        columns = columns.map(col => {
+          if (col.id !== mutation.columnId) return col;
+          const next: { -readonly [Key in keyof BaseGridColumn]: BaseGridColumn[Key] } = {
+            ...col,
+            options: assigned,
+          };
+          if (unclaimable.length) next.unclaimableOptionIds = unclaimable;
+          else delete next.unclaimableOptionIds;
+          return next;
+        });
         params.onColumnsChanged(columns);
         return {
           ok: true,

@@ -6,7 +6,9 @@ export {
 } from './functions/gridRecordAction';
 export { executeCreateLinkedRow } from './functions/gridLinkedRow';
 export { submitNewColumns } from './orchestration/submitNewColumns';
+export { formatGridWriteFailure, type GridWriteFailureLike } from './functions/writeFailures';
 export {
+  appendedColumnOptionInputs,
   columnKindOf,
   taskColumnHolders,
   type GridColumnKind,

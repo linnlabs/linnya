@@ -141,3 +141,41 @@ describe('grid column widths', () => {
     expect(result.phone.stored).toBeUndefined();
   });
 });
+
+describe('grid column option projection', () => {
+  it('maps task status triage markers to the triage category once for every display surface', () => {
+    const { layout: parsed } = layout(
+      [
+        { columnId: 'title', type: 'text', label: '标题' },
+        {
+          columnId: 'status',
+          type: 'status',
+          label: '任务状态',
+          taskRole: 'status',
+          unclaimableOptionIds: ['triage'],
+          options: [
+            { id: 'triage', name: '待分诊', category: 'todo', color: 'gray' },
+            { id: 'todo', name: '待办', category: 'todo', color: 'blue' },
+            { id: 'doing', name: '进行中', category: 'doing', color: 'orange' },
+          ],
+        },
+        {
+          columnId: 'plain',
+          type: 'status',
+          label: '阶段',
+          options: [{ id: 'a', name: '阶段一', category: 'todo', color: 'gray' }],
+        },
+      ],
+      {}
+    );
+    const projected = gridColumns(parsed, parsed.columns).columns;
+    const status = projected.find(column => column.id === 'status')!;
+    expect(status.options?.map(option => [option.name, option.category])).toEqual([
+      ['待分诊', 'triage'],
+      ['待办', 'todo'],
+      ['进行中', 'doing'],
+    ]);
+    expect(status.unclaimableOptionIds).toEqual(['triage']);
+    expect(projected.find(column => column.id === 'plain')?.options?.[0]?.category).toBe('todo');
+  });
+});

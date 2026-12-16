@@ -11,7 +11,8 @@ import { computed, onScopeDispose, reactive, shallowRef, watch } from 'vue';
 import type { BaseColumnTypeId } from '../../../../shared/definitions/columnTypes';
 import type { BaseRowWindowSource } from '../../../../shared/definitions/rowWindow';
 import type { BaseQueryRowReader } from '../../grid/definitions/gridTypes';
-import { resolveGridText, type GridTranslateFn } from '../../grid/messages';
+import type { GridTranslateFn } from '../../grid/messages';
+import { formatGridWriteFailure } from '../../grid/functions/writeFailures';
 import type {
   FileLinkCellTarget,
   FileLinkDisplayStatus,
@@ -425,7 +426,7 @@ export function useFileLinks(options: UseFileLinksOptions) {
         value,
       });
       if (!receipt.ok) {
-        showNotice({ text: resolveGridText(options.translate(), receipt.message), isError: true });
+        showNotice({ text: formatGridWriteFailure(options.translate(), receipt), isError: true });
         return false;
       }
       options.recordUndo([

@@ -555,10 +555,24 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     let lastUndoChangeId: string | null = null;
     const recordedUndoSteps: TableUndoStep[] = [];
     let currentColumn = col;
+    let currentDrafts = dialog.drafts;
+
+    const flushCommittedSteps = (): void => {
+      if (!latestResult || recordedUndoSteps.length === 0) return;
+      const steps = recordedUndoSteps.splice(0);
+      options.mutations.finishCommittedColumnMutation(
+        { ...latestResult, changeId: lastUndoChangeId },
+        trimmedName,
+        steps
+      );
+    };
 
     const failWith = (message: string, extra?: Partial<GridActiveColumnDialog>): false => {
+      // 失败前已经提交的步骤立即进入撤销历史并刷新行窗口；重试时本地基线已经包含它们。
+      flushCommittedSteps();
       activeDialog.value = {
         ...dialog,
+        drafts: currentDrafts,
         column: currentColumn,
         busy: false,
         error: message,
@@ -617,7 +631,13 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
         });
       }
       // 后续步骤只用列 ID 和标签，任务用途由刷新后的布局带回。
-      currentColumn = { ...currentColumn, type: target.type };
+      const nextColumn: { -readonly [Key in keyof BaseGridColumn]: BaseGridColumn[Key] } = {
+        ...currentColumn,
+        type: target.type,
+      };
+      if (target.taskRole) nextColumn.taskRole = target.taskRole;
+      else delete nextColumn.taskRole;
+      currentColumn = nextColumn;
     }
 
     // 2. 重命名
@@ -662,6 +682,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       if (!committed.ok) return failWith(committed.message);
       latestResult = committed.result;
       recordedUndoSteps.push(committed.undoStep);
+      currentColumn = { ...currentColumn, settings: nextFormat };
     }
 
     // 4. 选项显示方式
@@ -674,6 +695,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       if (!committed.ok) return failWith(committed.message);
       latestResult = committed.result;
       recordedUndoSteps.push(committed.undoStep);
+      currentColumn = { ...currentColumn, choiceDisplay: dialog.choiceDisplay };
     }
 
     // 5. 选项列表
@@ -700,6 +722,21 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
           operation: 'options',
         });
       }
+      const savedOptions = receipt.result.options;
+      const nextOptions = savedOptions ?? normalizedOptions;
+      currentColumn = {
+        ...currentColumn,
+        ...(nextOptions ? { options: nextOptions } : {}),
+        ...(receipt.result.unclaimableOptionIds !== undefined
+          ? { unclaimableOptionIds: receipt.result.unclaimableOptionIds }
+          : {}),
+      };
+      if (savedOptions && savedOptions.length === currentDrafts.length) {
+        currentDrafts = currentDrafts.map((draft, index) => {
+          const savedId = savedOptions[index]?.id;
+          return !draft.id && savedId ? { ...draft, id: savedId } : draft;
+        });
+      }
     }
 
     // 6. 列权限
@@ -715,6 +752,12 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       if (!receipt.ok) return failWith(resolveGridText(translate, receipt.message));
       options.updateLayoutRevision(receipt.result.revision);
       latestResult = receipt.result;
+      const nextColumn: { -readonly [Key in keyof BaseGridColumn]: BaseGridColumn[Key] } = {
+        ...currentColumn,
+      };
+      if (dialog.agentEditable) delete nextColumn.agentLock;
+      else nextColumn.agentLock = 'setting';
+      currentColumn = nextColumn;
     }
 
     // 7. 不允许重复。已有重复时开启失败，留在对话框里列出重复的值，由人处理后再开。
@@ -768,12 +811,34 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     activeDialog.value = { ...dialog, uniqueDuplicateTitles: titles };
   }
 
-  /** 从重复值列表定位到那一行：先关对话框，再选中这一列的格，人可以直接改。 */
-  function locateDuplicateRow(rowId: string): void {
+  /**
+   * 从重复值列表定位到那一行：定位成功才关闭对话框并选中这一列的格；
+   * 记录不在当前视图里时保留对话框，就地说明原因。
+   */
+  async function locateDuplicateRow(rowId: string): Promise<void> {
     const dialog = activeDialog.value;
     if (!dialog || dialog.busy || !options.focusCell) return;
-    closeDialog();
-    void options.focusCell(rowId, dialog.column.id);
+    let located: unknown;
+    try {
+      located = await options.focusCell(rowId, dialog.column.id);
+    } catch (error) {
+      const latest = activeDialog.value;
+      if (!latest || latest.kind !== 'edit' || latest.column.id !== dialog.column.id) return;
+      activeDialog.value = { ...latest, error: options.mutations.formatError(error) };
+      return;
+    }
+    const latest = activeDialog.value;
+    if (!latest || latest.kind !== 'edit' || latest.column.id !== dialog.column.id) return;
+    if (located === 'focused') {
+      closeDialog();
+      return;
+    }
+    if (located === 'unavailable') {
+      activeDialog.value = {
+        ...latest,
+        error: formatGridMessage(getTranslate(), 'base.grid.column.unique.locateOutOfView'),
+      };
+    }
   }
 
   return {

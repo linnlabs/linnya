@@ -130,6 +130,7 @@ export const COLUMN_STRUCTURE_MESSAGES_ZH = {
   'base.grid.column.unique.hint': '开启后，此列不接受重复的值，空值除外。',
   'base.grid.column.unique.duplicatesFound': '此列已有 {count} 条重复记录，去重后才能开启。',
   'base.grid.column.unique.locateRow': '定位',
+  'base.grid.column.unique.locateOutOfView': '该记录不在当前视图中。请清除筛选后再定位。',
   'base.grid.column.unique.duplicatePair': '“{row}”与“{other}”重复',
 } as const;
 
@@ -269,5 +270,7 @@ export const COLUMN_STRUCTURE_MESSAGES_EN: Readonly<
   'base.grid.column.unique.duplicatesFound':
     'This column has {count} duplicate records. Resolve them before turning this on.',
   'base.grid.column.unique.locateRow': 'Locate',
+  'base.grid.column.unique.locateOutOfView':
+    'This record is not in the current view. Clear the filter and try again.',
   'base.grid.column.unique.duplicatePair': '“{row}” duplicates “{other}”',
 };

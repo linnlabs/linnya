@@ -26,6 +26,7 @@ import {
   type PreparedEditCommit,
 } from '../functions/cellEditors';
 import { isStructuredColumnType } from '../functions/cellValueParsing';
+import { formatGridWriteFailure } from '../functions/writeFailures';
 import { cloneUndoJsonValue } from '../functions/tableUndoStack';
 
 export interface GridCommittedCellEdit {
@@ -458,7 +459,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
       }
       const receipt = writeResult.value;
       if (!receipt.ok) {
-        transientError.value = resolveGridText(getTranslate(), receipt.message);
+        transientError.value = formatGridWriteFailure(getTranslate(), receipt);
         return false;
       }
       options.applyConfirmedWrite(row.rowId, column.id, nextValue, receipt.result.version);

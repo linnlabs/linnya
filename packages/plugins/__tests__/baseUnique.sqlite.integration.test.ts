@@ -18,8 +18,10 @@ import { editGridRows } from '../base/src/backend/features/gridOperations/rowEdi
 import {
   chunkReceiptSchema,
   rowBatchSchema,
+  rowEditSchema,
 } from '../base/src/shared/features/gridOperations/messages';
 import { pasteCells, pasteCellChunks } from '../base/src/backend/features/gridOperations/paste';
+import { setColumnValues } from '../base/src/backend/features/gridOperations/setColumnValues';
 import { changeResult } from '../base/src/shared/features/columnManagement/messages';
 import type { BaseColumnTypeId } from '../base/src/shared/definitions/columnTypes';
 
@@ -95,12 +97,52 @@ it('rejects existing duplicates, protects locked settings and names the conflict
     // 界面据此按语言写说明，并打开占用这个值的记录。
     conflict: { rowId: first, title: '纸张' },
   });
-  expect(
-    await command(['write', 'set', table, second, '2', code, '"A01"'], undefined, 1)
-  ).toMatchObject({
+  const cliConflict = await command(['write', 'set', table, second, '2', code, '"A01"'], undefined, 1);
+  expect(cliConflict).toMatchObject({
     code: 'unique_conflict',
     failure: { fieldId: code, conflictId: first },
     message: expect.stringContaining(first),
+  });
+  // 命令行输出保持原样，不附带界面用的结构化冲突字段。
+  expect(cliConflict).not.toHaveProperty('conflict');
+  const cells = [{ rowId: second, columnId: code, expectedVersion: 2, value: 'A01' }];
+  expect(pasteCells(db, runtime, table, cells)).toMatchObject({
+    ok: false,
+    code: 'unique_conflict',
+    conflict: { rowId: first, title: '纸张' },
+  });
+  expect(chunkReceiptSchema.parse(await pasteCellChunks(runtime, table, cells))).toMatchObject({
+    ok: false,
+    code: 'unique_conflict',
+    conflict: { rowId: first, title: '纸张' },
+  });
+  expect(
+    await setColumnValues(
+      runtime,
+      {
+        containerId: table,
+        columnId: code,
+        rows: [{ rowId: second, expectedVersion: 2 }],
+        value: 'A01',
+      },
+      { kind: 'renderer' }
+    )
+  ).toMatchObject({
+    ok: false,
+    code: 'unique_conflict',
+    conflict: { rowId: first, title: '纸张' },
+  });
+  expect(
+    rowEditSchema.parse(
+      editGridRows(db, runtime, {
+        op: 'addRow',
+        request: { containerId: table, afterRowId: null, cells: { [code]: 'A01' } },
+      })
+    )
+  ).toMatchObject({
+    ok: false,
+    code: 'unique_conflict',
+    conflict: { rowId: first, title: '纸张' },
   });
   expect(runtime.access.records.read(second)?.values[code]).toBe('a01');
   const copy = z
@@ -128,7 +170,22 @@ it('rejects existing duplicates, protects locked settings and names the conflict
         request: { containerId: table, rows: [{ rowId: first, expectedVersion: 2 }] },
       })
     )
-  ).toMatchObject({ code: 'unique_conflict', conflicts: [{ rowId: first, columnId: code }] });
+  ).toMatchObject({
+    code: 'unique_conflict',
+    conflict: { rowId: replacement, title: '信纸' },
+    conflicts: [{ rowId: first, columnId: code }],
+  });
+  expect(
+    rowEditSchema.parse(
+      editGridRows(db, runtime, {
+        op: 'restoreRow',
+        request: { containerId: table, rowId: first, expectedVersion: 2 },
+      })
+    )
+  ).toMatchObject({
+    code: 'unique_conflict',
+    conflict: { rowId: replacement, title: '信纸' },
+  });
   expect(runtime.access.records.read(first)?.inTrash).toBe(true);
   expect(
     changeColumn(db, projectId, {

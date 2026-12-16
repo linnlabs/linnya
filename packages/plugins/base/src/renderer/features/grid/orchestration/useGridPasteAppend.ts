@@ -2,6 +2,7 @@ import type { JsonValue } from '@app/schemas';
 import type { BaseGridCellInput, BaseWindowRow } from '@plugin/base/shared';
 import { shallowRef } from 'vue';
 import { formatGridMessage, resolveGridText } from '../definitions/gridMessages';
+import { formatGridWriteFailure } from '../functions/writeFailures';
 import { planBatchPasteWithAppend, type GridRectBounds } from '../functions/gridPasteAndFill';
 import { countFilterConditions, normalizeFilterToBaseFilter } from '../functions/gridViewQuery';
 import {
@@ -197,7 +198,7 @@ export function useGridPasteAppend(options: GridPasteAndFillOptions, writer: Gri
             busy: false,
             summaryMessage: formatGridMessage(translate, 'base.grid.batch.appendAddRowFailed', {
               index: i + 1,
-              reason: resolveGridText(translate, added.message),
+              reason: formatGridWriteFailure(translate, added),
             }),
             issues: [],
           };

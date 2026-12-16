@@ -13,6 +13,7 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import { isStructuredColumnType } from '../functions/cellValueParsing';
+import { formatGridWriteFailure } from '../functions/writeFailures';
 import {
   DEFAULT_GRID_PASTE_LIMITS,
   type GridBatchCellIssue,
@@ -167,7 +168,7 @@ export function useGridBatchWriter(options: GridPasteAndFillOptions) {
     const failingEntries = directFailures.length > 0 ? directFailures : params.receipt.cells;
     const hasRolledBackCells = params.receipt.cells.some(item => item.code === 'rolled_back');
     const isWholeBatchRollback = hasRolledBackCells || params.rowIndexByRowId.size > 1;
-    const resolvedMessage = resolveGridText(translate, params.receipt.message);
+    const resolvedMessage = formatGridWriteFailure(translate, params.receipt);
     // 多行粘贴触发后端原子回滚时，顶部摘要明确告知整批未写入，避免误以为普通行已落库。
     const summaryMessage = isWholeBatchRollback
       ? formatGridMessage(translate, 'base.grid.batch.atomicRollbackRejected', {

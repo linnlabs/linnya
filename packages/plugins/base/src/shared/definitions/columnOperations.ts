@@ -5,7 +5,11 @@ import type { SemanticFieldTypePreview } from '@plugin/backend/semanticFields';
 import type { BaseColumnTypeId } from './columnTypes';
 import type { BaseCommandReceipt } from './view';
 
-export type BaseColumnOption = Omit<SemanticSelectOption, 'id'> & { readonly id?: string };
+export type BaseColumnOption = Omit<SemanticSelectOption, 'id' | 'category'> & {
+  readonly id?: string;
+  /** 显示投影可把任务状态列的不领取标记换算为 triage；存储与命令行合同仍使用普通五类。 */
+  readonly category?: SemanticSelectOption['category'] | 'triage';
+};
 export const BASE_CHOICE_DISPLAYS = ['symbol_text', 'tag'] as const;
 export type BaseChoiceDisplay = (typeof BASE_CHOICE_DISPLAYS)[number];
 /** 能切换“图形加文字 / 标签”的列。前端菜单、对话框和后端写入、投影都按这一处判断。 */

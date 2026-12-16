@@ -120,9 +120,47 @@ describe('编辑列对话框里的“不允许重复”', () => {
     menu.updateEditDraft({ unique: true });
     await menu.submitEdit(false);
 
-    menu.locateDuplicateRow('r5');
+    await menu.locateDuplicateRow('r5');
     expect(menu.activeDialog.value).toBeNull();
     expect(focusCell).toHaveBeenCalledWith('r5', 'c_code');
+  });
+
+  it('keeps the dialog and explains when the duplicate record is outside the current view', async () => {
+    const focusCell = vi.fn(async () => 'unavailable');
+    const harness = createColumnOpsHarness({ apply: async () => ({
+      ok: false,
+      code: 'duplicate_values',
+      message: '已有重复',
+      duplicates: {
+        fieldId: 'c_code',
+        count: 1,
+        samples: [{ value: 'A01', rowId: 'r2', conflictId: 'r1' }],
+      },
+    }) });
+    const menu = useGridColumnMenu({
+      source: ref(harness.source),
+      containerId: ref('base_1'),
+      resolvedColumns: computed(() => [code]),
+      hiddenColumns: computed(() => []),
+      getLayoutTarget: () => ({ viewId: 'v1', expectedLayoutRevision: 3 }),
+      updateLayoutRevision: () => undefined,
+      hideColumn: async () => true,
+      restoreHiddenColumn: async () => true,
+      refreshWindow: () => undefined,
+      countTableRows: async () => 0,
+      focusCell,
+    });
+    menu.openEditDialog(code);
+    menu.updateEditDraft({ unique: true });
+    expect(await menu.submitEdit(false)).toBe(false);
+    await menu.locateDuplicateRow('r2');
+    expect(focusCell).toHaveBeenCalledWith('r2', 'c_code');
+    expect(menu.activeDialog.value?.kind).toBe('edit');
+    expect(menu.activeDialog.value?.error).toBe(
+      '该记录不在当前视图中。请清除筛选后再定位。'
+    );
+    expect(menu.activeDialog.value?.uniqueDuplicates?.samples).toHaveLength(1);
+    menu.closeDialog();
   });
 
   it('不支持的类型不提交唯一设置；支持的类型关掉时提交 unique: false', async () => {

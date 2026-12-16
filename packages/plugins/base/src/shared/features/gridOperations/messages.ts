@@ -91,12 +91,13 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
   }),
 ]);
 export type GridMessage = z.infer<typeof gridMessageSchema>;
+const conflict = z.strictObject({ rowId: id, title: z.string().nullable() });
 const failure = z.strictObject({ ok: z.literal(false), code: id, message: id });
 // 界面按 version 判断能否撤销；记录端口和 CLI 用 revision 表示同一行版本冲突。
 const rowFailureCode = id.transform(code =>
   code === 'revision_conflict' ? 'version_conflict' : code
 );
-const rowFailure = failure.extend({ code: rowFailureCode });
+const rowFailure = failure.extend({ code: rowFailureCode, conflict: conflict.optional() });
 export const rowEditSchema = z.discriminatedUnion('ok', [
   rowFailure,
   z.strictObject({ ok: z.literal(true), result: z.strictObject({ rowId: id, version }) }),
@@ -112,7 +113,11 @@ const writtenRows = z.strictObject({
 const batchFailure = rowFailure.extend({ conflicts: z.array(address).optional() });
 export const rowBatchSchema = z.discriminatedUnion('ok', [batchFailure, writtenRows]);
 export const setColumnResult = z.discriminatedUnion('ok', [
-  failure.extend({ rowId: id.optional(), issues: z.array(z.strictObject({ rowId: id, code: id })).optional() }),
+  failure.extend({
+    conflict: conflict.optional(),
+    rowId: id.optional(),
+    issues: z.array(z.strictObject({ rowId: id, code: id })).optional(),
+  }),
   writtenRows,
 ]);
 export const savedColumnsSchema = z.discriminatedUnion('ok', [
