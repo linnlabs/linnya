@@ -108,13 +108,20 @@ export const markdownHandler: FileTypeLifecycleHandler = {
     const notificationStore = useNotificationStore();
     const { session, reason } = context;
 
+    const editor = getMarkdownDocumentEditorRuntimePort().getReadyEditor();
+    // 原位源码草稿还不属于正文。主动保存或离开文档时先等它提交，再判断正文是否需要落库。
+    // 定时保存只写已提交的正文，不能在用户输入到一半时关闭源码框。
+    if (editor && reason !== 'auto') {
+      const { flushMarkdownSourceDraft } = await import('../../../../editor/features/document-session');
+      if (!await flushMarkdownSourceDraft(editor)) return false;
+    }
+
     // 检查是否需要跳过保存
     if (!fileStore.isDirty && reason !== 'manual') {
       // 文件未修改且不是手动保存，跳过
       return true;
     }
 
-    const editor = getMarkdownDocumentEditorRuntimePort().getReadyEditor();
     if (!editor) {
       console.error('[MarkdownHandler] Editor instance not available');
       notificationStore.show(

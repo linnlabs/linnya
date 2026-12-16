@@ -124,7 +124,7 @@ export function planRetypeValues(
     numberToText
   );
   if (digest && digest.key() !== expectedImpact)
-    throw new SemanticLayerError('revision_conflict', '这一列的值已变化，请重新预览');
+    throw new SemanticLayerError('revision_conflict', '该字段的值已变化，请重新预览');
   return { stage, preview };
 }
 

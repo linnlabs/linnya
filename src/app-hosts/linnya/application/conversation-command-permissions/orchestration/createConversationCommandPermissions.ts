@@ -143,7 +143,11 @@ export function createConversationCommandPermissions(input: {
   function completePendingReduction(): Result {
     const pending = store.readPendingReduction();
     if (!pending) return { kind: 'error', code: 'conflict' };
-    const { update, changedCount } = pending;
+    const { update, changedCount, scheduledTaskCount } = pending;
+    const counts = {
+      changed_count: changedCount,
+      ...(scheduledTaskCount > 0 ? { scheduled_task_count: scheduledTaskCount } : {}),
+    };
     const global = readCommandPermissionSettings(globalSettings);
     if (global.revision === update.expected_revision) {
       try {
@@ -151,7 +155,7 @@ export function createConversationCommandPermissions(input: {
       } catch (error: unknown) {
         if (!(error instanceof CommandPermissionSettingsError) || error.code !== 'write_failed') throw error;
         onFailure(error);
-        return { kind: 'partial', changed_count: changedCount };
+        return { kind: 'partial', ...counts };
       }
     } else if (global.revision !== update.expected_revision + 1
       || global.permission_level !== update.permission_level
@@ -160,7 +164,7 @@ export function createConversationCommandPermissions(input: {
       return { kind: 'error', code: 'conflict' };
     }
     store.clearPendingReduction();
-    return { kind: 'reduced', changed_count: changedCount };
+    return { kind: 'reduced', ...counts };
   }
 
   function reduce(request: Extract<Request, { kind: 'reduce' }>, global: CommandPermissionSettingsV1): Result {
@@ -191,6 +195,7 @@ export function createConversationCommandPermissions(input: {
     } as const;
     const at = Date.now();
     const changed = new Map<string, { createdAt: number; change: ConversationCommandPermissionChange }>();
+    let scheduledTaskCount = 0;
     store.transact(() => {
       if (pending) store.clearPendingReduction();
       for (const { id, createdAt } of request.include_conversations ? affected : []) {
@@ -202,8 +207,10 @@ export function createConversationCommandPermissions(input: {
         store.writeChange(id, change);
         changed.set(id, { createdAt, change });
       }
-      if (request.include_scheduled_tasks) tasks?.reducePermissions(target);
-      store.savePendingReduction(update, changed.size);
+      if (request.include_scheduled_tasks) {
+        scheduledTaskCount = tasks?.reducePermissions(target) ?? 0;
+      }
+      store.savePendingReduction(update, changed.size, scheduledTaskCount);
     });
     if (request.include_scheduled_tasks) tasks?.publish();
     for (const [id, { createdAt, change }] of changed) publishSelection(id, createdAt, change);

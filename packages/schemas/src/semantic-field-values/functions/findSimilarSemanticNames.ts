@@ -61,7 +61,7 @@ export function assertNewSemanticName(
   if (allowSimilar) return;
   const similar = findSimilarSemanticNames(name, existing);
   if (similar.length) {
-    throw new SemanticLayerError('similar_name', `已有相近的${kind === 'tag' ? '标签' : '字段'}，确认不是同一个再新建`, {
+    throw new SemanticLayerError('similar_name', `已存在名称相近的${kind === 'tag' ? '标签' : '字段'}，确认并非同一项后才能新建`, {
       candidates: similar.map(item => ({ id: item.id, name: item.name })),
     });
   }

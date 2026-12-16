@@ -1,7 +1,7 @@
 import type { MessageCatalogContribution } from '@plugin/renderer/localization';
 export const IMAGE_EDITING_MESSAGES = { replaceImage: '替换图片', replace: '替换',
   imageLimit: '请选择不超过 20 MB 的 PNG、JPEG 或 WebP 图片。', changed: '文稿已变化，请重新选择图片。', failed: '图片导入失败，请重试。',
-  unreadable: '无法读取这张图片，请换一张再试。' } as const;
+  unreadable: '无法读取该图片，请更换图片后重试。' } as const;
 export type ImageEditingMessageKey = keyof typeof IMAGE_EDITING_MESSAGES;
 const en: Record<ImageEditingMessageKey, string> = { replaceImage: 'Replace image', replace: 'Replace',
   imageLimit: 'Choose a PNG, JPEG or WebP up to 20 MB.', changed: 'The document changed. Please choose the image again.', failed: 'Image import failed. Please retry.',

@@ -61,6 +61,7 @@ AI 最终文本的增量内容以 `markdown_chunk` 事件发送。事件合同�
 
 - 不同 chunk 不得并发进入同一实例。
 - finalize 必须在已投递的 chunk 之后执行。
+- 队列在投递时绑定解析实例。分片结尾的 UTF-16 高代理项留到下一片配对后再传给 WASM，避免跨片字符被替换。HTML 原文块与一次性解析共用同一套分块规则。
 - finalize 开始后，全局 active parser 引用必须清空，新 chunk 不得落到旧会话。
 - 完整 Markdown 一次性解析要创建独立 parser，不得复用 AI 流式会话的 active parser。
 

@@ -1,6 +1,18 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
+import { JsonValueSchema, type JsonValue } from '@app/schemas';
 import { createMarkdownDocumentFragment, parseMarkdownDocument } from '../index';
+
+type JsonDocumentNode = {
+  type: string;
+  attrs?: Record<string, JsonValue>;
+  content?: JsonDocumentNode[];
+  text?: string;
+  marks?: Array<{ type: string; attrs?: Record<string, JsonValue> }>;
+};
+
+// Tiptap 的 getJSON 类型允许 undefined attrs；进入严格 JSON API 前按正式 schema 收敛。
+const readEditorJson = (value: unknown): JsonValue => JsonValueSchema.parse(value);
 
 describe('portable Markdown DOM projection', () => {
   it('正文使用调用方 Document 生成同源结构，不创建交互编辑器', () => {
@@ -24,16 +36,17 @@ describe('portable Markdown DOM projection', () => {
 it('交互编辑和只读 DOM 都渲染公式墨迹并保持同样的正式文档', async () => {
   const { Editor } = await import('@tiptap/core');
   const { createMarkdownDocumentExtensions, serializeMarkdownDocument } = await import('../index');
-  const content = parseMarkdownDocument('++强调++ ~下标~ ^上标^ [textStyle color="#C00"]红字[/textStyle] $x^2$\n\n$$\n\\frac{a}{b}\n$$');
+  const source = '++强调++ ~下标~ ^上标^ [textStyle color="#C00"]红字[/textStyle] $x^2$\n\n$$\n\\frac{a}{b}\n$$';
+  const content = parseMarkdownDocument(source);
   const element = document.createElement('div'); document.body.append(element);
-  const editor = new Editor({ element, extensions: createMarkdownDocumentExtensions(), content });
+  const editor = new Editor({ element, extensions: createMarkdownDocumentExtensions(), content: source, contentType: 'markdown' });
   try {
     const alternateDocument = document.implementation.createHTMLDocument('readonly');
     const host = alternateDocument.createElement('article'); host.append(createMarkdownDocumentFragment(content, alternateDocument));
     expect(host.querySelectorAll('.katex')).toHaveLength(2); expect(element.querySelectorAll('.katex')).toHaveLength(2);
     expect(host.querySelectorAll('.katex-display')).toHaveLength(1); expect(element.querySelectorAll('.katex-display')).toHaveLength(1);
     expect(host.querySelector('.katex .mord')).not.toBeNull(); expect(host.querySelector('u')?.textContent).toBe('强调'); expect(host.querySelector('sub')?.textContent).toBe('下标'); expect(host.querySelector('sup')?.textContent).toBe('上标');
-    expect(host.querySelector('span[style]')?.getAttribute('style')).toContain('color:'); expect(parseMarkdownDocument(serializeMarkdownDocument(editor.getJSON()))).toEqual(content);
+    expect(host.querySelector('span[style]')?.getAttribute('style')).toContain('color:'); expect(parseMarkdownDocument(serializeMarkdownDocument(readEditorJson(editor.getJSON())))).toEqual(content);
   } finally { editor.destroy(); element.remove(); }
 });
 
@@ -62,7 +75,7 @@ it('an empty Markdown document can be projected, reopened in the editor and clea
   host.append(createMarkdownDocumentFragment(content, document));
   expect(host.textContent).toBe('');
   const editor = new Editor({ extensions: createMarkdownDocumentExtensions(), content: host.innerHTML });
-  try { expect(serializeMarkdownDocument(editor.getJSON())).toBe(''); expect(parseMarkdownDocument(editor.getMarkdown())).toEqual(content); }
+  try { expect(serializeMarkdownDocument(readEditorJson(editor.getJSON()))).toBe(''); expect(parseMarkdownDocument(editor.getMarkdown())).toEqual(content); }
   finally { editor.destroy(); }
 });
 
@@ -98,7 +111,7 @@ it('含图片与多段换行的表格在浏览器编辑器和只读 DOM 间往�
     expect(editor.getJSON()).toEqual(parsed);
     const exported = editor.getMarkdown();
     expect(parseMarkdownDocument(exported)).toEqual(parsed);
-    expect(serializeMarkdownDocument(editor.getJSON())).toBe(exported);
+    expect(serializeMarkdownDocument(readEditorJson(editor.getJSON()))).toBe(exported);
 
     const host = document.createElement('article');
     host.append(createMarkdownDocumentFragment(parsed, document));
@@ -205,18 +218,13 @@ it('浏览器编辑器创建的边界行内格式与非 1 起始编号列表写�
   const { Editor } = await import('@tiptap/core');
   const { createMarkdownDocumentExtensions, serializeMarkdownDocument } = await import('../index');
 
-  const t = (text: string, ...markNames: string[]) => ({
-    type: 'text',
-    text,
-    ...(markNames.length > 0
-      ? {
-          marks: markNames.map(type =>
-            type === 'highlight' ? { type, attrs: { color: null } } : { type },
-          ),
-        }
-      : {}),
-  });
-  const m = (latex: string) => ({ type: 'inlineMath', attrs: { latex } });
+  const mark = (type: string): NonNullable<JsonDocumentNode['marks']>[number] =>
+    type === 'highlight' ? { type, attrs: { color: null } } : { type };
+  const t = (text: string, ...markNames: string[]): JsonDocumentNode => {
+    if (markNames.length === 0) return { type: 'text', text };
+    return { type: 'text', text, marks: markNames.map(mark) };
+  };
+  const m = (latex: string): JsonDocumentNode => ({ type: 'inlineMath', attrs: { latex } });
   const trickyInline = [
     t('foo'),
     t('bar', 'underline'),
@@ -244,7 +252,7 @@ it('浏览器编辑器创建的边界行内格式与非 1 起始编号列表写�
     t('后文'),
   ];
 
-  const doc = {
+  const doc: JsonDocumentNode = {
     type: 'doc',
     content: [
       { type: 'heading', attrs: { level: 2 }, content: trickyInline },
@@ -339,7 +347,7 @@ it('浏览器编辑器创建的边界行内格式与非 1 起始编号列表写�
       expect(reopenedEditor.getMarkdown()).toBe(exported);
 
       const host = document.createElement('article');
-      host.append(createMarkdownDocumentFragment(reopenedEditor.getJSON(), document));
+      host.append(createMarkdownDocumentFragment(readEditorJson(reopenedEditor.getJSON()), document));
       expect(host.querySelectorAll('ol[start="10"]')).toHaveLength(2);
       expect(host.querySelectorAll('ol[start="3"]')).toHaveLength(1);
       expect(host.querySelectorAll('u').length).toBeGreaterThanOrEqual(4);

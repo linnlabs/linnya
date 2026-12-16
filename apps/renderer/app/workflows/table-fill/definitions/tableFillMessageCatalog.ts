@@ -2,9 +2,9 @@ import type { MessageCatalogContribution } from '@app/localization';
 
 export const TABLE_FILL_MESSAGE_FALLBACKS = {
   'tableFill.card.step': '填充第 {index} 行',
-  'tableFill.context.exitMode': '退出表格AI模式',
-  'tableFill.flow.missingProject': '当前版本会话必须依附项目：缺少 projectId，已中止表格填充。',
-  'tableFill.flow.missingConversation': '无法获取 conversationId，终止表格填充',
+  'tableFill.context.exitMode': '退出表格 AI 模式',
+  'tableFill.flow.missingProject': '当前对话未关联项目，已中止表格填充。',
+  'tableFill.flow.missingConversation': '无法获取当前对话信息，已中止表格填充。',
   'tableFill.flow.processingFailed': '处理失败，请稍后重试。',
   'tableFill.tool.write': '写入表格',
   'tableFill.tool.mode.replace': '替换',
@@ -18,8 +18,8 @@ export type TableFillMessageKey = keyof typeof TABLE_FILL_MESSAGE_FALLBACKS;
 const TABLE_FILL_ENGLISH_MESSAGES = {
   'tableFill.card.step': 'Fill row {index}',
   'tableFill.context.exitMode': 'Exit table AI mode',
-  'tableFill.flow.missingProject': 'This conversation must belong to a project. projectId is missing, so table fill was stopped.',
-  'tableFill.flow.missingConversation': 'Could not get conversationId, so table fill was stopped',
+  'tableFill.flow.missingProject': 'This conversation is not associated with a project, so table fill was stopped.',
+  'tableFill.flow.missingConversation': 'Could not identify the current conversation, so table fill was stopped.',
   'tableFill.flow.processingFailed': 'Processing failed. Please try again later.',
   'tableFill.tool.write': 'Write to table',
   'tableFill.tool.mode.replace': 'Replace',

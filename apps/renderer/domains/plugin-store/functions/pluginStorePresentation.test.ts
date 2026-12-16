@@ -56,7 +56,7 @@ describe('pluginStorePresentation', () => {
     expect(canUninstallPlugin(item, true)).toBe(false);
     expect(canInstallPluginFromRemote(item, true)).toBe(false);
     expect(canCheckPluginUpdateFromRemote(item, true)).toBe(false);
-    expect(getPluginToggleDisabledReason(item, pluginStoreMessage)).toBe('核心能力不可禁用');
+    expect(getPluginToggleDisabledReason(item, pluginStoreMessage)).toBe('核心能力不可停用');
   });
 
   it('prevents missing plugins from using the enable switch', () => {

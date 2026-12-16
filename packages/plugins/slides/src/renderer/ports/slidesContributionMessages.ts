@@ -4,7 +4,7 @@ export const SLIDES_CONTRIBUTION_FALLBACKS = {
   'slides.contribution.documentLabel': '演示文稿',
   'slides.contribution.createLabel': '新建演示文稿',
   'slides.contribution.defaultName': '未命名演示文稿',
-  'slides.contribution.agentChoiceAria': '已开启：PPT',
+  'slides.contribution.agentChoiceAria': '已开启：演示文稿',
   'slides.contribution.referenceLabel': '幻灯片引用',
 } as const;
 
@@ -16,7 +16,7 @@ export const SLIDES_CONTRIBUTION_MESSAGES: MessageCatalogContribution = {
       'slides.contribution.documentLabel': 'Presentation',
       'slides.contribution.createLabel': 'New presentation',
       'slides.contribution.defaultName': 'Untitled presentation',
-      'slides.contribution.agentChoiceAria': 'On: PPT',
+      'slides.contribution.agentChoiceAria': 'On: Presentation',
       'slides.contribution.referenceLabel': 'Slide reference',
     },
   },

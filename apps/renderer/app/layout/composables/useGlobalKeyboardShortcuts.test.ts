@@ -61,12 +61,12 @@ vi.mock('@/app/layout/composables/useLayoutLocalization', () => ({
 }));
 
 const cleanups: Array<() => void> = [];
-const originalPlatformDescriptor = Object.getOwnPropertyDescriptor(navigator, 'platform');
+const originalUserAgentDescriptor = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
 
-function setNavigatorPlatform(platform: string): void {
-  Object.defineProperty(navigator, 'platform', {
+function setNavigatorUserAgent(userAgent: string): void {
+  Object.defineProperty(navigator, 'userAgent', {
     configurable: true,
-    value: platform,
+    value: userAgent,
   });
 }
 
@@ -93,15 +93,17 @@ beforeEach(() => {
   mocks.hasOpenFile = true;
   mocks.isDirty = false;
   mocks.isSaving = false;
-  setNavigatorPlatform('MacIntel');
+  setNavigatorUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)');
 });
 
 afterEach(() => {
   while (cleanups.length > 0) {
     cleanups.pop()?.();
   }
-  if (originalPlatformDescriptor) {
-    Object.defineProperty(navigator, 'platform', originalPlatformDescriptor);
+  if (originalUserAgentDescriptor) {
+    Object.defineProperty(navigator, 'userAgent', originalUserAgentDescriptor);
+  } else {
+    delete (navigator as unknown as Record<string, unknown>).userAgent;
   }
 });
 
@@ -128,7 +130,7 @@ describe('useGlobalKeyboardShortcuts', () => {
     expect(mocks.showPanel).toHaveBeenCalledTimes(1);
 
     // 非 Mac 平台上大写锁定开启时，按下 Ctrl+F 同样产生大写 event.key = 'F'。
-    setNavigatorPlatform('Win32');
+    setNavigatorUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
     const winCapsEvent = new KeyboardEvent('keydown', {
       key: 'F',
       code: 'KeyF',
@@ -142,7 +144,7 @@ describe('useGlobalKeyboardShortcuts', () => {
     expect(mocks.showPanel).toHaveBeenCalledTimes(2);
 
     // 未开启大写锁定时，常规小写事件保持正常触发。
-    setNavigatorPlatform('MacIntel');
+    setNavigatorUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)');
     const normalMacEvent = new KeyboardEvent('keydown', {
       key: 'f',
       code: 'KeyF',
@@ -171,7 +173,7 @@ describe('useGlobalKeyboardShortcuts', () => {
     expect(macSaveEvent.defaultPrevented).toBe(true);
     expect(mocks.requestSave).toHaveBeenCalledWith('manual');
 
-    setNavigatorPlatform('Win32');
+    setNavigatorUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
     const winSaveEvent = new KeyboardEvent('keydown', {
       key: 'S',
       code: 'KeyS',

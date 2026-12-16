@@ -10,13 +10,15 @@
     ],
     "types": [],
     "module": "ESNext",
-    "moduleResolution": "Bundler"
+    "moduleResolution": "Bundler",
+    "resolveJsonModule": true
   },
   "include": [
-    "src"
+    "src/**/*.test.ts",
+    "src/**/__tests__/**/*.ts"
   ],
   "exclude": [
-    "src/**/*.test.ts",
-    "src/**/__tests__/**"
+    "node_modules",
+    "dist"
   ]
 }

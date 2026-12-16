@@ -477,7 +477,7 @@ describe('PptPlanApprovalCard', () => {
       expect(items.map(optionText)).toEqual(['当前 · 染纸 · 蓝配青', '浅底 · 橄榄配蓝', '深底 · 蓝']);
       expect(items.map((item) => item.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
       expect(host.querySelectorAll('.ppt-plan-look__swatch')).toHaveLength(0);
-      expect(host.textContent).toContain('点另一套，提交修改后按它重做封面');
+      expect(host.textContent).toContain('选择其他配色方案并提交修改，将按新方案重新生成封面');
     });
 
     it('点另一套后可以提交修改、不能直接批准；点回当前一套恢复原状', async () => {
@@ -531,7 +531,7 @@ describe('PptPlanApprovalCard', () => {
       }));
       mountedApps.push(app);
       expect(options(host).every((item) => item.disabled)).toBe(true);
-      expect(host.textContent).not.toContain('点另一套');
+      expect(host.textContent).not.toContain('选择其他配色方案');
     });
 
     it('只换了配色、没写意见时，收起的旧计划说明换了配色', () => {
@@ -541,7 +541,7 @@ describe('PptPlanApprovalCard', () => {
         interaction: { status: 'modified', response: { notes: '', paletteChanged: true, plan: plan.data } },
       }));
       mountedApps.push(app);
-      expect(host.querySelector('.ppt-plan-card__folded')?.textContent).toContain('已提交修改：换一套配色');
+      expect(host.querySelector('.ppt-plan-card__folded')?.textContent).toContain('已提交修改：更换配色方案');
     });
   });
 

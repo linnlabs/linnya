@@ -17,6 +17,7 @@ import {
   type AnchoredAnchor,
 } from '@linnya/renderer-ui';
 import { useAssistantStore } from '../../store/assistantStore';
+import { isMacPlatform } from '@/shared/utils/platform';
 import type { ConversationListItem } from '../../history/services/historyApiService';
 import { useHistoryList } from '../../history/list';
 import { useConversationDeletionStore } from '../../history/store/conversationDeletionStore';
@@ -251,7 +252,7 @@ export function useSidebarChatList(
       await handleSelectConversation(conversation);
       return;
     }
-    const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
+    const isMac = isMacPlatform();
     const isCtrlOrCmd = (isMac && event.metaKey) || (!isMac && event.ctrlKey);
     const selectionGesture = resolveConversationSelectionGesture(
       conversationSelectionStore.readSelection(props.scope),

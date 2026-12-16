@@ -43,7 +43,7 @@ describe('resolveLayoutMessage', () => {
     expect(resolveLayoutMessage(
       'layout.workspaceDocumentExport.noActiveProject',
       (_key, fallback) => fallback,
-    )).toBe('没有活动项目，无法创建文档');
+    )).toBe('当前未选择项目，无法创建文档');
 
     expect(resolveLayoutMessage(
       'layout.workspaceDocumentExport.autoSaveFailed',

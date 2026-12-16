@@ -45,7 +45,7 @@ export async function exerciseChatHistory({ run, seed, check }) {
     run.check('round-trip', '长回复浏览后回到底部', distance <= 1, { distance });
     run.verify(bottom, distance <= 1);
     const timeline = { selector: '.app-header-right [aria-label=展开时间轴]' };
-    await click('收起时间轴', '.app-header-right [aria-label=收缩时间轴]');
+    await click('收起时间轴', '.app-header-right [aria-label=收起时间轴]');
     for (const delay of [0, 60, 150]) {
       const elapsed = await run.interruptClicks(`连续切换时间轴 ${delay} ms`, timeline, timeline, delay);
       const collapsed = await active(timeline.selector);

@@ -1,4 +1,5 @@
 import MarkdownIt from 'markdown-it'
+import { renderMarkdownHtmlBlock } from '../../../shared/markdown-content/functions/markdownHtmlDisplay'
 import type { PluginSimple, PluginWithOptions } from 'markdown-it'
 import markdownItFootnote from 'markdown-it-footnote'
 import markdownItIns from 'markdown-it-ins'
@@ -96,6 +97,12 @@ export function renderClipboardDocumentHtml(
     serializer,
     value => md.render(value, chartEnv),
     ownerDocument,
-    extraAtoms,
+    {
+      ...extraAtoms,
+      htmlBlock: {
+        block: true,
+        render: (node, owner) => renderMarkdownHtmlBlock(node.attrs.source, 'workspace', owner),
+      },
+    },
   )
 }

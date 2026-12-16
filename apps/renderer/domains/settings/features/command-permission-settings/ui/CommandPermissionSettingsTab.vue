@@ -97,7 +97,7 @@ const store = useCommandPermissionSettingsStore();
 const { settingsMessage } = useSettingsLocalization();
 const {
   preview: reductionPreview,
-  partialCount,
+  partialSummary,
   prepare: prepareReduction,
   cancel: discardReduction,
   apply: applyReduction,
@@ -142,8 +142,24 @@ const saveStatusMessage = computed<SettingsMessageKey | undefined>(() => {
 
 
 const feedbackMessage = computed(() => {
-  if (partialCount.value !== undefined && store.saveState === 'failed') {
-    return settingsMessage('settings.commandPermission.reduction.partial', { count: partialCount.value });
+  if (partialSummary.value && store.saveState === 'failed') {
+    const { conversationCount, scheduledTaskCount } = partialSummary.value;
+    if (conversationCount > 0 && scheduledTaskCount > 0) {
+      return settingsMessage('settings.commandPermission.reduction.partialWithTasks', {
+        count: conversationCount,
+        taskCount: scheduledTaskCount,
+      });
+    }
+    if (scheduledTaskCount > 0) {
+      return settingsMessage('settings.commandPermission.reduction.partialTasksOnly', {
+        taskCount: scheduledTaskCount,
+      });
+    }
+    if (conversationCount > 0) {
+      return settingsMessage('settings.commandPermission.reduction.partial', {
+        count: conversationCount,
+      });
+    }
   }
   return saveStatusMessage.value ? settingsMessage(saveStatusMessage.value) : '';
 });

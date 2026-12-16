@@ -25,8 +25,8 @@
           <button
             class="icon-button ai-icon"
             @click="triggerAiAndSave"
-            :data-linnya-tooltip="editorMessage('editor.annotation.action.aiAndSave')"
-            :aria-label="editorMessage('editor.annotation.action.aiAndSave')"
+            :data-linnya-tooltip="editorMessage('editor.annotation.action.aiAndSave', { shortcut: aiShortcut })"
+            :aria-label="editorMessage('editor.annotation.action.aiAndSave', { shortcut: aiShortcut })"
           >
             <LinnyaIcon />
           </button>
@@ -73,7 +73,9 @@ import { computed, ref, onMounted, nextTick } from 'vue'
 import { LinnyaIcon } from '@linnya/renderer-ui/icons';
 import { CheckmarkIcon } from '@linnya/renderer-ui/icons';
 import { CloseIcon as NoIcon } from '@linnya/renderer-ui/icons';
+import { isMacPlatform } from '@/shared/utils/platform';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
+import { annotationAiShortcutLabel, isAnnotationAiShortcut } from '../definitions/annotationShortcut';
 import { readEditingContent } from './useAnnotationPanelActions';
 
 const props = defineProps({
@@ -82,6 +84,7 @@ const props = defineProps({
 
 const emit = defineEmits(['cancel', 'save', 'draft-change', 'heightChanged', 'editor-mounted', 'ai-action'])
 const { editorMessage } = useEditorLocalization();
+const aiShortcut = annotationAiShortcutLabel(isMacPlatform());
 
 // 编辑中的文字是 store 里这条批注的临时草稿（draftContent），不是组件本地状态：
 // 窗格宽窄变化时批注在列和卡片之间搬家、大文档滚动时组件重挂，都不能丢掉用户正在改的内容。
@@ -168,13 +171,13 @@ function handleKeyDown(event) {
   }
   // Shift+Enter 组合键 - 允许默认行为（插入换行符）
 
-  // --- 新增：处理 Ctrl+Alt+A 快捷键 ---
-  if (event.ctrlKey && event.altKey && event.key.toLowerCase() === 'a') {
+  // 处理批注内 AI 快捷键（macOS: ⌃⌥A / Windows: Ctrl+Alt+A）；按物理键匹配避免 macOS Option+A 产生 å 失效。
+  if (isAnnotationAiShortcut(event)) {
     event.preventDefault();
+    event.stopPropagation();
     triggerAiAndSave();
     return;
   }
-  // --- 结束新增 ---
 }
 
 // --- 新增：触发 AI 并保存的方法 ---

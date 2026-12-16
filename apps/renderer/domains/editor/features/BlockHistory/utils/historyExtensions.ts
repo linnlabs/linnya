@@ -9,6 +9,7 @@ import { HeadingBlock } from '../../../blocks/HeadingBlock'
 import { ListItemBlock } from '../../../blocks/ListItemBlock'
 import { QuoteBlock } from '../../../blocks/QuoteBlock'
 import { CodeBlock } from '../../../blocks/CodeBlock'
+import { HtmlBlock } from '../../../blocks/HtmlBlock/HtmlBlock'
 import { ChartBlockReadonly } from '../../../blocks/ChartBlock'
 
 // 导入 Marks
@@ -46,6 +47,7 @@ export const historyExtensions = [
   }),
   // 图表块以只读 NodeView 展示（与主编辑器同一 schema），历史版本里的图表可以直接查看
   ChartBlockReadonly,
+  HtmlBlock,
 
   // Marks & 基础格式 (StarterKit)
   StarterKit.configure({

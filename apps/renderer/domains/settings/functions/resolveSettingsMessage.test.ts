@@ -16,7 +16,7 @@ describe('resolveSettingsMessage', () => {
         { modelName: 'gpt-4o' }
       )
     ).toBe(
-      'settings.modelDetails.confirmDelete:确定要删除模型“{modelName}”吗？此操作无法撤销。:gpt-4o'
+      'settings.modelDetails.confirmDelete:将永久删除模型“{modelName}”，此操作无法撤销。:gpt-4o'
     );
   });
 });

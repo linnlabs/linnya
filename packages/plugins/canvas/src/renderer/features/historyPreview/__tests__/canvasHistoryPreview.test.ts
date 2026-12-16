@@ -136,7 +136,7 @@ it('预算变化通知优先于打开期间的旧读取，超软预算明确解�
   resolve({ documentId: 'doc', usedBytes: 80, budgetBytes: 100, overBudgetBytes: 0 });
   await opening;
   expect(preview.state.budget.value?.overBudgetBytes).toBe(60);
-  expect(canvasVersionBudgetNotice(preview.state.budget.value)).toContain('最近5个版本');
+  expect(canvasVersionBudgetNotice(preview.state.budget.value)).toContain('最近 5 个版本');
   preview.budgetChanged({
     documentId: 'other',
     usedBytes: 0,

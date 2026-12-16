@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { projectOutsideMarkdownHtml, type MarkdownDocumentReadProjection } from 'src/domains/markdown';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -9,6 +10,7 @@ import {
   type WorkspaceReadFileResult,
 } from '@app/schemas';
 import { pluginWorkspaceVfsNodeTypeAccessPolicy } from 'src/app-hosts/linnya/plugin-registry/pluginWorkspaceVfsNodeTypeAccessPolicy';
+import { createMarkdownDocumentTypeReadProviderResolver } from 'src/app-hosts/linnya/adapters/document-read/createMarkdownDocumentTypeReadProviderResolver';
 import { requireCitationRefAllocator, requireCitationSequenceOffset } from 'src/domains/citation';
 import { buildDocumentCitationWindowOutput } from 'src/features/workspace/document-read/orchestration/buildDocumentCitationWindowOutput';
 import { readWorkspaceVfsNode } from 'src/features/workspace/vfs/orchestration/readWorkspaceVfsNode';
@@ -286,6 +288,7 @@ async function readWorkspaceLocator(input: {
   const { runtime, node } = await resolveWorkspaceIdentity(input);
   const locator = formatWorkspaceFileLocator(node.path);
   if (input.args.view === 'document') {
+    const markdown: { view?: MarkdownDocumentReadProjection } = {};
     const document = await readWorkspaceDocumentForTool(
       {
         document_id: node.id,
@@ -294,7 +297,8 @@ async function readWorkspaceLocator(input: {
         view_mode: 'preview',
         include_structure_only: false,
       },
-      input.context
+      input.context,
+      ({ db }) => createMarkdownDocumentTypeReadProviderResolver({ db, onProjection: view => { markdown.view = view; } }),
     );
     const sources = document.citationSources;
     const diagnostics = document.citationDiagnostics;
@@ -322,9 +326,10 @@ async function readWorkspaceLocator(input: {
               : 0,
         })
       : undefined;
-    const observation = citationProjection
-      ? citationProjection.remapText(document.observation)
-      : document.observation;
+    const projected = citationProjection && markdown.view?.projectCitations?.(citationProjection.remapText);
+    const observation = projected && markdown.view && citationProjection
+      ? projected.primaryObservation + citationProjection.remapText(document.observation.slice(markdown.view.primaryObservation.length))
+      : citationProjection ? citationProjection.remapText(document.observation) : document.observation;
     registerDeliveredDocumentReferences({ context: input.context, documentId: node.id, metadata: document.data.details?.documentReferences, text: document.data.presentation.kind === 'blocks' ? document.data.presentation.items.map(item => item.text).join('\n\n') : document.data.presentation.kind === 'text' ? document.data.presentation.text : '' });
     const visibleDocument = stripDocumentReferenceReadMetadata(document.data);
     // DocumentView 的 nextOffset 属于源文档；工具 facade 才负责说明下一次工具调用。
@@ -344,9 +349,9 @@ async function readWorkspaceLocator(input: {
           locator,
           inode: node.inode,
           content_type: 'application/vnd.linnya.document-view',
-          document: citationProjection
-            ? citationProjection.remapDocumentData(visibleDocument)
-            : visibleDocument,
+          document: projected
+            ? { ...visibleDocument, presentation: projected.presentation }
+            : citationProjection ? citationProjection.remapDocumentData(visibleDocument) : visibleDocument,
           ...(citationFields ?? {}),
         },
         observation: withPropertySection(
@@ -376,14 +381,19 @@ async function readWorkspaceLocator(input: {
       `[READ_FILE_SOURCE_TOO_LARGE] ${locator} 超过 ${WORKSPACE_READ_FILE_SOURCE_MAX_CHARS} 字符，无法建立可信行号窗口。`,
     );
   }
-  const window = buildTextLineWindow({
-    text: read.text,
+  const windowOptions = {
     offset: input.args.offset,
     limit: input.args.limit,
-  });
+    preserveCRLF: node.type === 'document' && read.text.includes('\r\n'),
+  };
+  const window = buildTextLineWindow({ text: read.text, ...windowOptions });
+  // 从完整文档识别 HTML，窗口从块内起读时也不能回投源码中的字面 ref。
+  const lineWindow = (text: string) => buildTextLineWindow({ text, ...windowOptions }).rawText;
   const citationWindow = read.citationProjection
     ? buildDocumentCitationWindowOutput({
-        bodyWindow: window.rawText,
+        bodyWindow: read.text.includes('<') && read.text.includes('@')
+          ? lineWindow(projectOutsideMarkdownHtml(read.text, text => text, source => source.replace(/[^\r\n]/g, ' ')))
+          : window.rawText,
         projection: read.citationProjection,
       })
     : undefined;
@@ -406,7 +416,9 @@ async function readWorkspaceLocator(input: {
       })
     : undefined;
   const returnedText = citationProjection
-    ? citationProjection.remapText(window.rawText)
+    ? read.text.includes('<')
+      ? lineWindow(projectOutsideMarkdownHtml(read.text, citationProjection.remapText))
+      : citationProjection.remapText(window.rawText)
     : window.rawText;
   registerDeliveredDocumentReferences({ context: input.context, documentId: node.id, metadata: read.metadata?.documentReferences, text: returnedText });
   const textMetrics = {

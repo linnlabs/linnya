@@ -25,6 +25,11 @@ export interface MarkdownDocumentReadProjection {
   readonly data: WorkspaceDocumentReadData;
   /** DocumentView 或 outline 正文；Workspace 在其后插入 wire Citation appendix。 */
   readonly primaryObservation: string;
+  /** 仅供同一次读取在分配会话别名后使用，绝不进入工具 DTO。 */
+  readonly projectCitations?: (project: (text: string) => string) => {
+    readonly primaryObservation: string;
+    readonly presentation: WorkspaceDocumentReadData['presentation'];
+  };
   readonly trailingObservations: readonly string[];
   readonly citationWindow?: {
     readonly bodyWindow: string;

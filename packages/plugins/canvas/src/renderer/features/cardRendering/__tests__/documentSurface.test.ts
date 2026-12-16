@@ -121,7 +121,7 @@ it('权限状态优先于迟到预览，不可访问卡和缺失metadata不泄�
     },
   });
   expect(unavailable.querySelector('.document-preview-summary')).toBeNull();
-  expect(unavailable.textContent).toContain('暂时没有可用预览');
+  expect(unavailable.textContent).toContain('暂无可用预览');
   const missing = await createCardSurface(card, request);
   expect(missing.textContent).toContain('文档当前不可访问');
   expect(missing.textContent).not.toContain('internal-target-id');

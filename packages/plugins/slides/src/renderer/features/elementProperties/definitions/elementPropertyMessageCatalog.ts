@@ -65,8 +65,8 @@ export type ElementPropertyMessageResolver = (
 ) => string;
 
 export const ELEMENT_PROPERTY_MESSAGE_FALLBACKS = {
-  'slides.elementProperties.contentViaAi': '可移动或删除，内容请交给 AI 修改',
-  'slides.elementProperties.formulaViaAi': '含公式的正文请交给 AI 修改',
+  'slides.elementProperties.contentViaAi': '支持移动或删除；内容修改请使用 AI 编辑',
+  'slides.elementProperties.formulaViaAi': '含公式的正文请使用 AI 编辑',
   'slides.elementProperties.bold': '加粗',
   'slides.elementProperties.italic': '斜体',
   'slides.elementProperties.underline': '下划线',
@@ -100,7 +100,7 @@ export const ELEMENT_PROPERTY_MESSAGE_FALLBACKS = {
   'slides.elementProperties.selectionCount': '{count} 个对象',
   'slides.elementProperties.size': '尺寸',
   'slides.elementProperties.deleteElement': '删除元素',
-  'slides.elementProperties.sizeHint': '也可以拖动选框上的手柄调整',
+  'slides.elementProperties.sizeHint': '也可拖动选框控制点调整尺寸',
   'slides.elementProperties.mixedColor': '非纯色',
   'slides.elementProperties.colorPlane': '选择饱和度与明度',
   'slides.elementProperties.hue': '色相',

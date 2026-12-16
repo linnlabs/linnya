@@ -65,12 +65,12 @@ describe('状态与运行记录', () => {
   it('完成只写用时或排队多久，其余写状态和原因', () => {
     expect(presentRun(run({}), message)).toEqual({ resultText: '用时 3 分钟', tone: 'success', triggerText: null, lateStartAt: null });
     const late = { started_at: now.getTime() + 7 * 60_000, ended_at: now.getTime() + 9 * 60_000 };
-    expect(presentRun(run(late), message)).toMatchObject({ resultText: '名额已满，排队 7 分钟', lateStartAt: null });
+    expect(presentRun(run(late), message)).toMatchObject({ resultText: '运行名额已满，排队 7 分钟', lateStartAt: null });
     expect(presentRun(run({ ...late, status: 'failed', reason: 'run_failed' }), message))
-      .toMatchObject({ resultText: '失败：运行出错', lateStartAt: late.started_at });
+      .toMatchObject({ resultText: '失败：运行失败', lateStartAt: late.started_at });
     expect(presentRun(run({ ...late, trigger: 'catch_up' }), message)).toMatchObject({ resultText: '用时 2 分钟', lateStartAt: late.started_at });
     const skipped = presentRun(run({ status: 'skipped', reason: 'app_not_running', skipped_count: 3, started_at: null, ended_at: null }), message);
-    expect(skipped).toEqual({ resultText: '跳过：App 没有打开，共 3 次', tone: 'muted', triggerText: null, lateStartAt: null });
+    expect(skipped).toEqual({ resultText: '跳过：应用未运行，共 3 次', tone: 'muted', triggerText: null, lateStartAt: null });
     expect(presentRun(run({ status: 'running', ended_at: null }), message).resultText).toBe('运行中');
     expect(presentRun(run({ status: 'failed', reason: 'model_unavailable' }), message).resultText).toBe('失败：模型不可用');
     expect(presentRun(run({ trigger: 'manual' }), message).triggerText).toBe('手动运行');
@@ -95,9 +95,9 @@ describe('前台通知文案', () => {
   const base = { kind: 'awaiting_approval', task_id: 't1', task_name: '每日简报', conversation_id: 'c1' } as const;
 
   it('等待批准与重启后批准失效分开说明，都提醒用户而不是报错', () => {
-    expect(formatScheduledTaskNotification(base, message)).toEqual({ text: '定时任务“每日简报”在等你批准命令。', type: 'warning' });
+    expect(formatScheduledTaskNotification(base, message)).toEqual({ text: '定时任务“每日简报”正在等待你批准命令。', type: 'warning' });
     expect(formatScheduledTaskNotification({ ...base, interrupted: true }, message)).toEqual({
-      text: '定时任务“每日简报”等待的批准因为应用重启失效了，打开对话查看。', type: 'warning',
+      text: '定时任务“每日简报”的待审批请求因应用重启已失效，请打开对话查看。', type: 'warning',
     });
   });
 });
@@ -105,6 +105,6 @@ describe('前台通知文案', () => {
 describe('时钟异常横幅文案', () => {
   it('说明系统显示的日期、到点不会运行与“立即运行”仍可用', () => {
     const text = message('scheduledTasks.clockAnomaly', { date: '1997年1月1日' });
-    expect(text).toBe('系统时间看起来不对（显示为 1997年1月1日），恢复前到点不会运行；“立即运行”仍可用。');
+    expect(text).toBe('检测到系统时间异常（当前显示为 1997年1月1日），恢复正常前不会按计划运行；“立即运行”仍可用。');
   });
 });

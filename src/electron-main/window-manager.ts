@@ -198,10 +198,10 @@ const requestClosePreparationFailureDecision: MainWindowCloseLifecyclePorts['req
     stage === 'activity_query' ? { kind: 'activity_unknown' } : { kind: 'save_failed', intent },
     {
       title: stage === 'activity_query' ? '无法确认运行中的任务' : '文档保存未完成',
-      message: stage === 'activity_query' ? '无法确认有没有正在运行的任务，仍要退出吗？' : '当前修改未能保存，仍要继续吗？',
+      message: stage === 'activity_query' ? '无法确认是否有正在运行的任务，退出将中止相关任务。' : '当前修改未能保存，继续操作将丢失未保存内容。',
       detail: stage === 'activity_query'
-        ? '退出将停止当前任务及其全部子进程。你可以返回后重试。'
-        : '继续将丢失尚未保存的修改。你可以返回后重试保存。',
+        ? '退出将停止当前任务及其全部子进程，可返回后重试。'
+        : '继续操作将丢失未保存的修改，可返回后重试保存。',
       buttons: ['返回', intent === 'install_update' ? '仍要重启更新' : '仍要退出'],
     },
   );

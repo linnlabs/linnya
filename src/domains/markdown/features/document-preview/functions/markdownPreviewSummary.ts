@@ -12,6 +12,7 @@ export function markdownPreviewSummary(
     if (node.type === 'documentReference' && typeof node.attrs?.documentId === 'string') {
       text.push(references[node.attrs.documentId]?.title ?? '');
     }
+    if (node.type === 'htmlBlock' && typeof node.attrs?.source === 'string') text.push(node.attrs.source);
     if (node.type === 'chartBlock')
       text.push(MarkdownChartSpecSchema.parse(node.attrs?.spec).title ?? '');
     if (node.type === 'imageBlock') {

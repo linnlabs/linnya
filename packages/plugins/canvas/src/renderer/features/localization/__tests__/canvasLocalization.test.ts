@@ -42,7 +42,7 @@ it('按当前语言取文案并替换占位符；没有 Pinia 时回到中文', 
   useLocalizationStore().setCurrentLocale('en-US');
   expect(canvasText('canvas.selection.label', { count: 3 })).toBe('Selected cards: 3');
   expect(canvasUserMessage(new Error('canvas_self_connection'))).toBe(
-    "A card can't connect to itself. Connect two different cards."
+    'A card cannot connect to itself. Connect two different cards.'
   );
   setActivePinia(undefined);
   expect(canvasText('canvas.zoom.out')).toBe('缩小');

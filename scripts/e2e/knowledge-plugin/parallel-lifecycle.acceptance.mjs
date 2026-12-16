@@ -64,7 +64,7 @@ try {
     assert.equal(value.secondary, 'exited');
     assert.equal(value.before.length, 1);
     assert.deepEqual(value.after, value.before);
-    await run('wait', '--text', '已有插件');
+    await run('wait', '--text', '已安装');
     evidence.json('single-primary-window', value);
     await run('shot');
   });

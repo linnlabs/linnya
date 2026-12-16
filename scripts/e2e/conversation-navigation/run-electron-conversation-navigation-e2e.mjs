@@ -1207,7 +1207,7 @@ async function runConversationResourceLinks(cdp, rendererErrors, documentId) {
     await assertRendererHealthy(cdp, rendererErrors, `${locatorPrefix} 文件管理器定位后`);
     const openFailed = await evaluate(
       cdp,
-      `document.body.innerText.includes('无法打开这个文件链接')`,
+      `document.body.innerText.includes('无法打开该文件链接')`,
     );
     if (openFailed) throw new Error(`${locatorPrefix} 文件管理器定位失败`);
   }

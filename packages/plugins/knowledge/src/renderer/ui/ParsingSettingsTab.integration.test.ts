@@ -71,8 +71,8 @@ it('没选图谱抽取模型时打开图谱：警告通知、开关下方提示�
   await toggleGraph();
 
   expect(kb.enableGraphIndexing).toBe(true);
-  expect(notifications.show).toHaveBeenCalledWith(expect.stringContaining('还没有选择图谱抽取模型'), 'warning', 4500);
-  expect(warning()?.textContent).toContain('还没有选择图谱抽取模型');
+  expect(notifications.show).toHaveBeenCalledWith(expect.stringContaining('尚未选择图谱抽取模型'), 'warning', 4500);
+  expect(warning()?.textContent).toContain('尚未选择图谱抽取模型');
   const choose = warning()?.querySelector('button');
   if (!choose) throw new Error('Choose model action missing');
   choose.click();

@@ -111,6 +111,7 @@ export function createWorkspacePreviewSerializer(input: {
     baseBlock: textBlock, headingBlock: textBlock, listItemBlock: textBlock, quoteBlock: textBlock,
     hardBreak: () => ['br'],
     horizontalRuleBlock: () => ['hr'],
+    htmlBlock: node => ['pre', { class: 'workspace-preview-code' }, string(node, 'source')],
     codeBlock: node => ['pre', { class: 'workspace-preview-code', 'data-language': string(node, 'language') }, ['code', 0]],
     latexBlock: node => math(node, document), inlineLatex: node => math(node, document),
     chartBlock: node => ['figure', { 'data-workspace-chart-id': string(node, 'id'), class: 'workspace-preview-chart' }],

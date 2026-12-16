@@ -367,6 +367,12 @@ function serializeBlockChild(
     return prefixEveryLine(body, '> ').trimEnd();
   }
 
+  if (type === 'htmlBlock') {
+    const source = getStringAttr(attrs, 'source');
+    if (source === null) throw new Error('HTML 块缺少源码。');
+    return source;
+  }
+
   if (type === 'codeBlock') {
     const language = getStringAttr(attrs, 'language') ?? '';
     const code = extractPlainText(node);
@@ -458,7 +464,8 @@ export function serializeRootBlockToMarkdown(
   }
 
   // Annotation 随 root block 进入同一个 Markdown 逻辑单元，不能获得独立 ref。
-  const body = parts.join('\n\n').trimEnd();
+  // HTML 块的行尾空白也属于源码。
+  const body = parts.join('\n\n');
   if (options.includeAnnotations === false) return body;
   const annotations = MarkdownAnnotationsSchema.parse(getAttrs(root)['annotations'] ?? []);
   if (annotations.length === 0) return body;

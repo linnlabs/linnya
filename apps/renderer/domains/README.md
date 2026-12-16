@@ -12,7 +12,7 @@
   - 页面/场景壳在 `apps/renderer/app/pages/*`
 - **`domains/` = 领域能力（Capabilities）**：Editor / Workspace / Conversation / Settings / Sheets 等“能独立成立的业务模块”。
   - 领域模块应该尽量做到：**可以被不同 Page 复用**，而不是绑定某个具体页面布局
-- **`shared/` = 跨域稳定基础设施（Infrastructure）**：通用 UI primitive、平台 IPC 封装和不含业务规则的基础能力。
+- **`shared/` = 跨域稳定基础设施（Infrastructure）**：通用 UI primitive、平台 IPC 封装和不含业务规则的基础能力（如操作系统平台判断 [`shared/utils/platform`](../shared/utils/README.md#操作系统平台判断sharedutilsplatform)）。
   - 被多个 domain 使用不是上提 `shared/` 的充分条件。有明确 owner 的业务能力应保留在原 domain，其他 domain 通过 public contract、port 或 application use case 协作；禁止用 `shared/` 规避所有权设计。
 
 > Page vs Domain 的更详细解释见：`apps/renderer/app/pages/README.md`

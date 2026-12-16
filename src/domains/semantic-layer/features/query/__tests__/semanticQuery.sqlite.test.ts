@@ -102,7 +102,7 @@ describe('查询描述的语义', () => {
       try { runSemanticQuery(db, query, definitions); } catch (caught) { error = caught; }
       expect(error).toBeInstanceOf(SemanticLayerError);
       expect((error as SemanticLayerError).code).toBe('reserved_name');
-      expect((error as SemanticLayerError).message).toContain('改名');
+      expect((error as SemanticLayerError).message).toContain('重命名');
     }
     expect(ids(runSemanticQuery(db, base({ where: [{ field: 'name', op: 'contains', value: 'beta' }] }), definitions))).toEqual(['b']);
   });

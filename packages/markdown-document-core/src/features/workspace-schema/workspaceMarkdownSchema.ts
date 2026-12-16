@@ -64,7 +64,7 @@ const nodes: Record<string, NodeSpec> = {
   rootBlock: {
     group: 'block',
     content:
-      '(baseBlock | headingBlock | horizontalRuleBlock | listItemBlock | quoteBlock | codeBlock | latexBlock | chartBlock | table | imageBlock | bibliographyBlock){1}',
+      '(baseBlock | headingBlock | horizontalRuleBlock | listItemBlock | quoteBlock | codeBlock | htmlBlock | latexBlock | chartBlock | table | imageBlock | bibliographyBlock){1}',
     defining: true,
     selectable: true,
     attrs: {
@@ -174,6 +174,15 @@ const nodes: Record<string, NodeSpec> = {
         },
       },
       isEmpty: { default: true },
+    },
+  },
+  htmlBlock: {
+    group: 'blockContent',
+    atom: true,
+    attrs: {
+      id: { default: '' },
+      blockType: { default: 'html' },
+      source: { validate: 'string' },
     },
   },
   latexBlock: {

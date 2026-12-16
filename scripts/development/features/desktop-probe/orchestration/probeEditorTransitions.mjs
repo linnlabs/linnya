@@ -114,7 +114,7 @@ export async function exerciseEditorTransitions(run, seed, check) {
     await open(docs.article, '段落来源与抽取');
     await menu(paragraph, 'view-markdown-source', '查看 Markdown 原文');
     await key('Escape');
-    await menu(paragraph, 'extract-to-note', '抽成新笔记');
+    await menu(paragraph, 'extract-to-note', '提取为新文档');
     await click('展开笔记位置', '.note-extraction [aria-label=放在]');
     await click('选回已选中的项目根目录', '.select-option[aria-selected=true]');
     await key('Escape');

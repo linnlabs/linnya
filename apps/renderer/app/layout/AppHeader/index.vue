@@ -28,6 +28,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watchEffect } from 'vue';
 import { useUIStore } from '@/shared/stores/ui';
+import { isMacPlatform } from '@/shared/utils/platform';
 import { computeHeaderSidebarMinWidth } from '@/app/layout/functions/headerPaneGeometry';
 import HeaderLeftSection from './HeaderLeftSection.vue';
 import HeaderRightSection from './HeaderRightSection.vue';
@@ -54,8 +55,7 @@ watchEffect(() => {
 
 onMounted(() => {
   // 检测是否为 macOS
-  isMac.value =
-    /Mac|iPod|iPhone|iPad/.test(navigator.platform) || navigator.platform === 'MacIntel';
+  isMac.value = isMacPlatform();
 
   // 监听窗口最大化状态（仅在 Electron 环境下可用）
   const electronApi = window.electronAPI;
