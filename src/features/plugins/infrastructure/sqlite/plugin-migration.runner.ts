@@ -130,7 +130,7 @@ export class PluginMigrationRunner {
 const connections = new WeakMap<object, Database.Database>();
 
 /** 仅供 Host 门面找回迁移所在的连接。插件仍只能持有迁移适配器，不能获得原生连接。 */
-export function pluginMigrationConnection(adapter: object) {
+export function pluginMigrationConnection(adapter: object): Database.Database | undefined {
   return connections.get(adapter);
 }
 
