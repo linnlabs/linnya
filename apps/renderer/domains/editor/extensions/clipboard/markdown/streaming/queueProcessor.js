@@ -10,6 +10,7 @@ import { useNotificationStore } from '@/app/notification';
 import { admitChartBlockEvent, buildInlineNodesFromStructuredContent, isChartBlockEvent } from '../../../../services/markdownRuntime';
 import { listChartIssues } from '../../../../features/chart-editing';
 import { resolveCurrentEditorMessage } from '../../../../functions/resolveCurrentEditorMessage';
+import { captureStreamingFollowSelection, isStreamingFollowSelectionCurrent } from '../functions/streamingFollowSelection';
 
 // 在文件顶部或合适的位置定义一个常量作为元数据键
 const IS_STREAMING_CONTENT_TRANSACTION = 'isStreamingContentTransaction';
@@ -33,6 +34,8 @@ export function processQueue(editor, pluginState, inputData, options = {}) {
     const { currentInsertPos, initialBlockContext, hasProcessedFirstEventYet } = pluginState;
     let newCurrentInsertPos = currentInsertPos; // 用于在循环中更新
     let newHasProcessedFirstEventYet = hasProcessedFirstEventYet;
+    const initialFollowSelection = pluginState.followSelection ?? null;
+    let followSelection = initialFollowSelection;
 
     try {
         const eventsToProcess = Array.isArray(inputData) ? inputData : [];
@@ -53,19 +56,25 @@ export function processQueue(editor, pluginState, inputData, options = {}) {
                 }
 
                 const isFirstEventInStream = !newHasProcessedFirstEventYet;
-                
+                const shouldFollow = isStreamingFollowSelectionCurrent(editor.state.selection, followSelection);
+                if (!shouldFollow) followSelection = null;
+
                 // 调用 insertBlockEvent，传递所需状态
                 const insertionResult = insertBlockEvent(
                     editor, 
                     blockEvent, 
                     isFirstEventInStream, 
                     initialBlockContext, 
-                    newCurrentInsertPos 
+                    newCurrentInsertPos,
+                    shouldFollow
                 );
 
                 if (insertionResult) {
                     newCurrentInsertPos = insertionResult.newInsertPos;
                     newHasProcessedFirstEventYet = true; // 标记第一个事件已处理
+                    if (shouldFollow) {
+                        followSelection = captureStreamingFollowSelection(editor.state.selection);
+                    }
                 } else {
                     // 插入失败，保持当前 newCurrentInsertPos，避免后续插入位置错误
                 }
@@ -73,7 +82,8 @@ export function processQueue(editor, pluginState, inputData, options = {}) {
         }
         
         if (finalize) {
-            // 流结束时重置插件状态
+            // 流结束时重置插件状态；只有仍与开始位置一致的光标才允许收尾定位。
+            const stillFollowing = isStreamingFollowSelectionCurrent(editor.state.selection, followSelection);
             let finalErrorState = pluginState.streamingError;
             if (!finalErrorState && errorOccurred) {
                 finalErrorState = {
@@ -87,15 +97,17 @@ export function processQueue(editor, pluginState, inputData, options = {}) {
                 streamingError: finalErrorState,
                 currentInsertPos: null,      // 清理
                 initialBlockContext: null, // 清理
-                hasProcessedFirstEventYet: false // 重置为下一次流准备
+                hasProcessedFirstEventYet: false, // 重置为下一次流准备
+                followSelection: null
             });
-            return newHasProcessedFirstEventYet ? newCurrentInsertPos : null;
+            return newHasProcessedFirstEventYet && stillFollowing ? newCurrentInsertPos : null;
         }
-        if (newHasProcessedFirstEventYet !== hasProcessedFirstEventYet || newCurrentInsertPos !== currentInsertPos) {
+        if (newHasProcessedFirstEventYet !== hasProcessedFirstEventYet || newCurrentInsertPos !== currentInsertPos || followSelection !== initialFollowSelection) {
             editor.commands.setStreamingState({
                 currentInsertPos: newCurrentInsertPos,
                 initialBlockContext: null,
                 hasProcessedFirstEventYet: newHasProcessedFirstEventYet,
+                followSelection,
             });
         }
     } catch (error) {
@@ -109,7 +121,8 @@ export function processQueue(editor, pluginState, inputData, options = {}) {
             },
             currentInsertPos: null,
             initialBlockContext: null,
-            hasProcessedFirstEventYet: false
+            hasProcessedFirstEventYet: false,
+            followSelection: null
         });
     }
 }
@@ -122,9 +135,10 @@ export function processQueue(editor, pluginState, inputData, options = {}) {
  * @param {boolean} isFirstEventInStream - 是否是当前流的第一个事件
  * @param {object | null} initialBlockCtx - 初始触发点上下文 (来自插件状态)
  * @param {number | null} currentTargetInsertPos - 当前建议的插入位置 (来自插件状态)
+ * @param {boolean} followCursor - 是否仍跟随用户写作开始时的选区
  * @returns {{ newInsertPos: number } | null} 返回新的插入位置，如果插入失败则返回null
  */
-function insertBlockEvent(editor, blockEvent, isFirstEventInStream, initialBlockCtx, currentTargetInsertPos) {
+function insertBlockEvent(editor, blockEvent, isFirstEventInStream, initialBlockCtx, currentTargetInsertPos, followCursor) {
     if (!blockEvent || typeof blockEvent.block_type !== 'string' || !editor.schema) {
         // console.warn('[处理器 WSM] insertBlockEvent 收到无效的 blockEvent 或 schema 无效:', blockEvent);
         return null;
@@ -139,14 +153,14 @@ function insertBlockEvent(editor, blockEvent, isFirstEventInStream, initialBlock
             if (!content.length) return null;
             const success = editor.chain()
                 .setMeta(IS_STREAMING_CONTENT_TRANSACTION, true)
-                .insertContentAt(pos + 1, Fragment.fromArray(content).toJSON())
+                .insertContentAt(pos + 1, Fragment.fromArray(content).toJSON(), { updateSelection: followCursor })
                 .run();
             if (!success) return null;
             // 原地写入使根块变长，后续段落须跟随映射后的块尾。
             return { newInsertPos: STREAMING_PLUGIN_KEY.getState(editor.state).initialBlockContext.initialRootBlockEndPos };
         }
     }
-    return insertNewRootBlock(editor, blockEvent, currentTargetInsertPos);
+    return insertNewRootBlock(editor, blockEvent, currentTargetInsertPos, followCursor);
 }
 
 /**
@@ -170,7 +184,7 @@ function admitStreamingChart(blockEvent) {
 /**
  * 辅助函数：创建并插入一个新的 RootBlock
  */
-function insertNewRootBlock(editor, blockEvent, targetInsertPos) {
+function insertNewRootBlock(editor, blockEvent, targetInsertPos, followCursor) {
     const {
         block_type: contentType,
         raw_content_fallback,
@@ -250,6 +264,8 @@ function insertNewRootBlock(editor, blockEvent, targetInsertPos) {
             contentType: effectiveContentType,
             blockAttrs: blockAttrs, 
             contentChildren: contentChildren,
+            focusNewBlock: followCursor,
+            scrollIntoView: followCursor,
         });
     } catch {
         return null;

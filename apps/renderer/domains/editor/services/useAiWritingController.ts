@@ -7,6 +7,7 @@ import { useAiSettingsStore } from '@/shared/stores/aiSettings'
 import { initializeNewStreamingParser } from '@/shared/services/markdownService'
 import { useAiWritingStore } from '../features/AiWriting/store/aiWritingStore'
 import { getWritingStructuredContext } from '../features/AiWriting/config/contextConfig'
+import { captureStreamingFollowSelection } from '../extensions/clipboard/markdown/functions/streamingFollowSelection'
 import { useStreamingHandlers } from './useStreamingHandlers'
 
 export interface AiWritingControllerOptions {
@@ -39,6 +40,8 @@ export function useAiWritingController({ editor, uiStore }: AiWritingControllerO
       const block = root?.firstChild
       const empty = block?.type.name === 'baseBlock' && block.content.size === 0
       const rootEnd = root ? offset + root.nodeSize : triggerPos
+      // 输入条聚焦不改编辑器选区；提交时这里的选区仍是用户发起写作时的位置。
+      const followSelection = captureStreamingFollowSelection(target.state.selection)
       target.commands.setStreamingState({
         isActiveStream: true,
         streamingError: null,
@@ -48,6 +51,7 @@ export function useAiWritingController({ editor, uiStore }: AiWritingControllerO
           initialRootBlockEndPos: rootEnd,
         } : null,
         hasProcessedFirstEventYet: false,
+        followSelection,
       })
 
       const { onDelta, finish } = useStreamingHandlers(target)

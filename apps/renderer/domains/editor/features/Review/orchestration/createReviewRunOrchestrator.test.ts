@@ -48,28 +48,43 @@ function content(annotations: MarkdownAnnotation[] = [], id = 'b1') {
   return { type: 'doc', content: [{ type: 'rootBlock', attrs: { id, annotations },
     content: [{ type: 'baseBlock', attrs: { id: 'p1' }, content: [{ type: 'text', text: '正文' }] }] }] };
 }
+function blocksContent(blockIds: string[], annotations: MarkdownAnnotation[] = []) {
+  return { type: 'doc', content: blockIds.map((id, index) => ({
+    type: 'rootBlock', attrs: { id, annotations: index === 0 ? annotations : [] },
+    content: [{ type: 'baseBlock', attrs: { id: `${id}-p` },
+      content: [{ type: 'text', text: `块${index + 1}` }] }],
+  })) };
+}
+function removeRootBlock(editor: Editor, blockId: string) {
+  editor.state.doc.forEach((node, offset) => {
+    if (node.attrs.id === blockId) {
+      editor.view.dispatch(editor.state.tr.delete(offset, offset + node.nodeSize));
+    }
+  });
+}
+type DocumentContent = ReturnType<typeof content> | ReturnType<typeof blocksContent>;
 type Response = Awaited<ReturnType<typeof workspaceGateway['read-document']>>;
 const baseline: Response = { success: true, data: { versionNumber: 1, pendingRevisions: [], content: content() } };
 const latest: Response = { success: true, data: { versionNumber: 2, pendingRevisions: [], content: content([review]) } };
 const cleanup: (() => void)[] = [];
-async function open(documentId: string, annotations: MarkdownAnnotation[] = []) {
+async function open(documentId: string, annotations: MarkdownAnnotation[] = [], documentContent: DocumentContent = content(annotations)) {
   const editor = new Editor({ extensions: [Document.extend({ content: 'rootBlock+' }), Root, Base, Text,
-    Extension.create({ name: 'history', addProseMirrorPlugins: () => [history()] })], content: content(annotations) });
+    Extension.create({ name: 'history', addProseMirrorPlugins: () => [history()] })], content: documentContent });
   const store = useAnnotationStore({ editor });
   store.initialize();
   const session = beginMarkdownDocumentSession(editor, documentId, { setDirty: vi.fn(), reportError: vi.fn() });
-  mocks.read.mockResolvedValueOnce({ success: true, data: { versionNumber: 1, pendingRevisions: [], content: content(annotations) } });
+  mocks.read.mockResolvedValueOnce({ success: true, data: { versionNumber: 1, pendingRevisions: [], content: documentContent } });
   await loadMarkdownDocumentSession(editor, session);
   useUIStore().setEditorInstance(Object.assign(editor, { annotationStore: store }));
   useFileStore().setFilePath(documentId);
   cleanup.push(() => { store.cleanup(); editor.destroy(); });
   return { editor, store };
 }
-async function setup() {
+async function setup(documentContent?: DocumentContent) {
   const state = useReviewStore();
   state.selectAgent('logicCheck');
   state.setReviewGoal('核对论据');
-  const { editor, store } = await open('doc-a');
+  const { editor, store } = await open('doc-a', [], documentContent ?? content());
   const { read } = mocks;
   read.mockReset().mockResolvedValueOnce(baseline).mockResolvedValue(latest);
   const stream = vi.fn<typeof streamAgentRun>().mockResolvedValue(undefined);
@@ -117,6 +132,9 @@ it('每段合并新增批注，后续角色使用新版本，撤销和重做正�
   state.selectAgent('structure');
   stream.mockImplementationOnce(async () => { editor.view.dispatch(editor.state.tr.insertText('我的', 2)); });
   await startReview();
+  expect(stream.mock.calls[0]?.[0].documentFragment).toContain('document_version: 1');
+  expect(stream.mock.calls[1]?.[0].documentFragment).toContain('] 我的正文');
+  expect(stream.mock.calls[1]?.[0].documentFragment).not.toContain('] 正文');
   expect(stream.mock.calls[1]?.[0].documentFragment).toContain('document_version: 2');
   expect(state.status).toBe('results');
   expect(state.progress).toBe(100);
@@ -127,6 +145,55 @@ it('每段合并新增批注，后续角色使用新版本，撤销和重做正�
   expect(redo(editor.state, editor.view.dispatch)).toBe(true);
   expect(editor.state.doc.textContent).toBe('我的正文');
   expect(editor.state.doc.child(0).attrs.annotations).toEqual([review]);
+});
+
+it('审阅开始时同步带入的新段落也在审阅范围内', async () => {
+  const { read, stream, startReview } = await setup(blocksContent(['b1']));
+  read.mockReset().mockResolvedValue({ success: true,
+    data: { versionNumber: 2, pendingRevisions: [], content: blocksContent(['b1', 'b2']) } });
+  await startReview();
+  expect(stream.mock.calls[0]?.[0].documentFragment).toContain('块2');
+  expect(stream.mock.calls[0]?.[0].documentFragment).toContain('document_version: 2');
+});
+
+it('两段之间删除后续段的块，后续请求不包含被删块', async () => {
+  const ids = Array.from({ length: 82 }, (_, index) => `b${index + 1}`);
+  const documentContent = blocksContent(ids);
+  const { editor, state, read, stream, startReview } = await setup(documentContent);
+  read.mockReset()
+    .mockResolvedValueOnce({ success: true, data: { versionNumber: 1, pendingRevisions: [], content: documentContent } })
+    .mockResolvedValue({ success: true, data: { versionNumber: 2, pendingRevisions: [], content: blocksContent(ids) } });
+  stream.mockImplementationOnce(async () => { removeRootBlock(editor, 'b81'); });
+
+  await startReview();
+
+  expect(stream).toHaveBeenCalledTimes(2);
+  expect(stream.mock.calls[0]?.[0].totalChunks).toBe(2);
+  expect(stream.mock.calls[0]?.[0].documentFragment).toContain('块80');
+  expect(stream.mock.calls[1]?.[0].chunkIndex).toBe(1);
+  expect(stream.mock.calls[1]?.[0].documentFragment).toContain('块82');
+  expect(stream.mock.calls[1]?.[0].documentFragment).not.toContain('块81');
+  expect(stream.mock.calls[1]?.[0].documentFragment).toContain('document_version: 2');
+  expect(state.progress).toBe(100);
+  expect(state.status).toBe('results');
+});
+
+it('整组块被删除时不发请求，进度仍走完', async () => {
+  const ids = Array.from({ length: 81 }, (_, index) => `b${index + 1}`);
+  const documentContent = blocksContent(ids);
+  const { editor, state, read, stream, startReview } = await setup(documentContent);
+  read.mockReset()
+    .mockResolvedValueOnce({ success: true, data: { versionNumber: 1, pendingRevisions: [], content: documentContent } })
+    .mockResolvedValue({ success: true, data: { versionNumber: 2, pendingRevisions: [], content: blocksContent(ids) } });
+  stream.mockImplementationOnce(async () => { removeRootBlock(editor, 'b81'); });
+
+  await startReview();
+
+  expect(stream).toHaveBeenCalledOnce();
+  expect(stream.mock.calls[0]?.[0].totalChunks).toBe(2);
+  expect(state.progress).toBe(100);
+  expect(state.status).toBe('results');
+  expect(state.progressState.phase).toBe('completed');
 });
 
 it.each<[string, Response]>([

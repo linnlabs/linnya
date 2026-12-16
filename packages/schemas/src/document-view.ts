@@ -47,6 +47,9 @@ export const DocumentViewMetaSchema = z.object({
   /** 文档 ID（对应 workspace_nodes.id） */
   documentId: z.string(),
 
+  /** 可选的正文版本号（审阅流程用它与正文绑定同一时刻） */
+  documentVersion: z.number().int().positive().optional(),
+
   /** 文档类型 */
   docType: DocumentViewDocTypeSchema,
 
@@ -123,14 +126,19 @@ export type FlattenedBlock = z.infer<typeof FlattenedBlockSchema>;
  */
 export function buildDocumentView(meta: DocumentViewMeta, body: string): string {
   // 组装头部字段，每行一个 key: value 对
-  const headerLines = [
-    `document_id: ${meta.documentId}`,
+  const headerLines = [`document_id: ${meta.documentId}`];
+
+  if (typeof meta.documentVersion === 'number') {
+    headerLines.push(`document_version: ${meta.documentVersion}`);
+  }
+
+  headerLines.push(
     `doc_type: ${meta.docType}`,
     `offset_chars: ${meta.offsetChars}`,
     `truncated_by_chars: ${meta.truncatedByChars}`,
     `total_text_length: ${meta.totalTextLength}`,
     `next_offset: ${meta.nextOffset === null ? 'null' : meta.nextOffset}`
-  ];
+  );
 
   if (typeof meta.blocksShown === 'number') {
     headerLines.push(`blocks_shown: ${meta.blocksShown}`);

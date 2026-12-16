@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
+import { Selection, TextSelection } from '@tiptap/pm/state'
 import { STREAMING_PLUGIN_KEY } from '../extensions/clipboard/markdown/definitions/streamingPluginKey'
 import { processQueue } from '../extensions/clipboard/markdown/streaming/queueProcessor'
 import {
@@ -38,7 +39,10 @@ export function useStreamingHandlers(editor: Editor) {
     if (!editor.isDestroyed) editor.view.dispatch(closeHistory(editor.state.tr))
     if (parseError) throw parseError
     if (success && typeof position === 'number') {
-      await positionTextSelectionWithHandshake(editor, position)
+      // 返回值是最后一个生成块之后的边界，直接定位会落到下一段开头；向前找才是生成正文的末尾。
+      // 末块是图片、图表时没有文字可停，沿用边界定位。
+      const end = Selection.findFrom(editor.state.doc.resolve(position), -1)
+      await positionTextSelectionWithHandshake(editor, end instanceof TextSelection ? end.head : position)
     }
   }
 

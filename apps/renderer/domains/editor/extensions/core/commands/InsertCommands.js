@@ -175,6 +175,7 @@ export const insertBlocksCommand = insertBlocks;
  * @param {Object} [options.blockAttrs={}] - 内容块（如 baseBlock / table 等）的属性
  * @param {String} [options.contentType='baseBlock'] - 内容块类型（schema 节点名称）
  * @param {boolean} [options.focusNewBlock=true] - 是否将光标聚焦到新创建的块中。为 `false` 时，光标位置不变。
+ * @param {boolean} [options.scrollIntoView=true] - 插入后是否把选区滚入视口；不跟随光标的写入传 `false`。
  * @param {Array} [options.contentChildren] - 可选：作为内容块子节点的 children 数组（例如 table 的 rows）
  * @returns {Function} - 返回命令函数
  */
@@ -189,6 +190,7 @@ export const createRootBlock = (options = {}) => (props) => {
     blockAttrs = {}, // blockAttrs can now receive an id
     contentType = 'baseBlock',
     focusNewBlock = true, // 新增参数，默认为 true
+    scrollIntoView = true,
   } = options;
   
   const rootId = rootAttrs.id || generateRootBlockId();
@@ -277,7 +279,7 @@ export const createRootBlock = (options = {}) => (props) => {
       setSelectionForInsertedContentBlock(tr, insertPos, newContentNode);
     }
     
-    dispatch(tr.scrollIntoView());
+    dispatch(scrollIntoView ? tr.scrollIntoView() : tr);
   }
   
   return true;
