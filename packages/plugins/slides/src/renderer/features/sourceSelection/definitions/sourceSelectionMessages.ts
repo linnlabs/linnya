@@ -1,7 +1,7 @@
 import type { MessageCatalogContribution } from '@app/localization';
 
 export const SOURCE_SELECTION_FALLBACKS = {
-  'slides.aiPrompt.placeholder': '随意修改...',
+  'slides.aiPrompt.placeholder': '输入修改说明...',
   'slides.aiPrompt.cancel': '取消',
   'slides.aiPrompt.send': '发送给 AI',
   'slides.aiPrompt.oneElement': '1 个元素',
@@ -13,7 +13,7 @@ export const SOURCE_SELECTION_MESSAGES: MessageCatalogContribution = {
   catalogs: {
     'zh-CN': SOURCE_SELECTION_FALLBACKS,
     'en-US': {
-      'slides.aiPrompt.placeholder': 'Describe any change...',
+      'slides.aiPrompt.placeholder': 'Describe the desired changes...',
       'slides.aiPrompt.cancel': 'Cancel',
       'slides.aiPrompt.send': 'Send to AI',
       'slides.aiPrompt.oneElement': '1 element',

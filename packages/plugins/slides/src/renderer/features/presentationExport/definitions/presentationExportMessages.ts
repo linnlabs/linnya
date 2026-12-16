@@ -26,7 +26,7 @@ export const PRESENTATION_EXPORT_FALLBACKS = {
   'slides.export.notice.exported': '已导出 {fileName}',
   'slides.export.notice.failed': '导出失败：{reason}',
   'slides.export.notice.failedUnexpected': '导出失败，原因见导出窗口。',
-  'slides.export.error.unexpected': '导出失败，请重试。一直失败时可以复制下方的错误日志反馈。',
+  'slides.export.error.unexpected': '导出失败，请重试。若持续失败，可复制下方错误日志并反馈。',
 } as const;
 
 export type PresentationExportMessageKey = keyof typeof PRESENTATION_EXPORT_FALLBACKS;
@@ -66,7 +66,7 @@ export const PRESENTATION_EXPORT_MESSAGES: MessageCatalogContribution = {
       'slides.export.notice.exported': 'Exported {fileName}',
       'slides.export.notice.failed': 'Export failed: {reason}',
       'slides.export.notice.failedUnexpected': 'Export failed. See the export window for details.',
-      'slides.export.error.unexpected': 'Export failed. Try again; if it keeps failing, copy the error log below and report it.',
+      'slides.export.error.unexpected': 'Export failed. Try again; if the failure persists, copy the error log below to report it.',
     },
   },
 };

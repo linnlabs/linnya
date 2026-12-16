@@ -292,7 +292,7 @@ describe('Slides 后台失败到界面说明全链路', () => {
 
     useLocalizationStore().setCurrentLocale('zh-CN');
     const zhTitle = store.deckError && resolvePresentationReadFailureMessage(store.deckError, useLocalization().message);
-    expect(zhTitle).toContain('找不到');
+    expect(zhTitle).toContain('未找到');
     expect(zhTitle).not.toContain('Presentation not found');
 
     useLocalizationStore().setCurrentLocale('en-US');
