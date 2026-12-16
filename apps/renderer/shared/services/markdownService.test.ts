@@ -54,6 +54,22 @@ describe('markdownService WASM 惰性初始化', () => {
     expect(streamingInstances[1]?.free).toHaveBeenCalledTimes(1);
   });
 
+  it('连续投递后立即收尾仍按序解析，分片切开的字符在传给 WASM 前重新配对', async () => {
+    const service = await import('./markdownService.js');
+    await service.initializeNewStreamingParser();
+    const source = '<div>\r\n😀\r\n</div>';
+    const split = source.indexOf('😀') + 1;
+    await Promise.all([
+      service.processChunkWithStreamingParser(source.slice(0, split)),
+      service.processChunkWithStreamingParser(source.slice(split)),
+      service.finalizeStreamingParsing(),
+    ]);
+    const parser = streamingInstances[1];
+    expect(parser?.process_chunk.mock.calls).toEqual([['<div>\r\n'], ['😀\r\n</div>']]);
+    expect(parser?.finalize_parsing).toHaveBeenCalledTimes(1);
+    expect(parser?.free).toHaveBeenCalledTimes(1);
+  });
+
   it('初始化失败时拒绝当前与后续解析请求而不重复加载', async () => {
     initWasmParserMock.mockRejectedValueOnce(new Error('wasm compile failed'));
     const service = await import('./markdownService.js');

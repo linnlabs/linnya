@@ -8,11 +8,8 @@ let wasmInitializationError = null;
 // 按需惰性初始化，避免首屏未打开 Markdown 编辑器时就编译加载 WASM 二进制。
 let wasmReadyPromise = null;
 
-// +++ 为流式解析器实例添加存储 +++
-let activeStreamingParser = null;
-
-// +++ 用于序列化 WASM 流式方法调用的 Promise 链 +++
-let streamingProcessingQueue = Promise.resolve();
+// 实例、队列和未配对的 UTF-16 高代理项同属一次写入。收尾时已入队的分片仍归原实例。
+let activeStream = null;
 
 function startWasmInitialization() {
   if (!wasmReadyPromise) {
@@ -91,7 +88,7 @@ export async function parseMarkdown(markdownText, mode) {
     throw new Error("WASM parse function is not available.");
   }
   try {
-    // This mode calls the legacy parser in rust, not the streaming one.
+    // blocks 与分片解析共用 Rust 分块核心，html 只负责生成 HTML 字符串。
     return api.parse(markdownText, mode);
   } catch (error) {
     console.error("Error during WASM non-streaming parsing:", error);
@@ -105,11 +102,10 @@ export async function parseMarkdown(markdownText, mode) {
  * 使用 WASM StreamingParser 一次性解析完整 Markdown 文本为 blocks（BlockEvent[]）。
  *
  * 背景：
- * - 当前 `parseMarkdown(text, 'blocks')` 走的是 legacy 解析器（见上方注释），它不支持部分结构（例如 pipe table）。
- * - StreamingParser 才是我们功能更全、与流式渲染一致的解析实现。
+ * - `parseMarkdown(text, 'blocks')` 和本入口都使用 StreamingParserCore。
  *
  * 重要：
- * - 这里**不复用**全局的 activeStreamingParser，避免与 AI 流式会话互相干扰。
+ * - 这里**不复用**全局的 activeStream，避免与 AI 流式会话互相干扰。
  * - 每次调用都会创建一个独立的 StreamingParser 实例，适合“首开迁移/粘贴解析”等一次性场景。
  *
  * @param {string} markdownText 完整 Markdown 文本
@@ -150,19 +146,16 @@ export async function initializeNewStreamingParser() {
     throw new Error("WASM StreamingParser constructor is critically unavailable.");
   }
   try {
-    const previousParser = activeStreamingParser;
-    const previousQueue = streamingProcessingQueue;
-    activeStreamingParser = new api.StreamingParser();
-    // +++ 重置序列化队列 +++
-    streamingProcessingQueue = Promise.resolve();
-    if (previousParser) {
+    const previous = activeStream;
+    activeStream = { parser: new api.StreamingParser(), queue: Promise.resolve(), highSurrogate: '' };
+    if (previous) {
       // 等待旧实例在队列中尚未结束的调用完成后再释放，避免 use-after-free 与 WASM 内存泄漏。
-      void previousQueue.finally(() => {
-        previousParser.free?.();
+      void previous.queue.finally(() => {
+        previous.parser.free?.();
       });
     }
     console.log("[MarkdownService] New WASM StreamingParser instance created and activated. Queue reset.");
-    return activeStreamingParser;
+    return activeStream.parser;
   } catch (error) {
     console.error("Error creating WASM StreamingParser instance:", error);
     throw new Error(`WASM StreamingParser instantiation failed: ${error.message || error}`);
@@ -176,20 +169,22 @@ export async function initializeNewStreamingParser() {
  * @throws {Error} If parsing fails.
  */
 export async function processChunkWithStreamingParser(textChunk) {
-  if (!activeStreamingParser) {
+  const stream = activeStream;
+  if (!stream) {
     console.warn("[MarkdownService] No active streaming parser for processChunk. Call initializeNewStreamingParser first.");
     return []; 
   }
 
   // 将实际的 WASM 调用添加到 Promise 链中
-  const resultPromise = streamingProcessingQueue.then(async () => {
-    // 再次检查 activeStreamingParser，因为它可能在等待队列时被 finalize 清除
-    if (!activeStreamingParser) {
-        console.warn("[MarkdownService] Active streaming parser became null before queued processChunk could run.");
-        return [];
-    }
+  const resultPromise = stream.queue.then(async () => {
     try {
-      const blockEvents = await activeStreamingParser.process_chunk(textChunk);
+      // wasm-bindgen 按次编码 UTF-8，半个字符直接传入会变成不可逆的替换字符。
+      const text = stream.highSurrogate + textChunk;
+      const last = text.charCodeAt(text.length - 1);
+      stream.highSurrogate = last >= 0xd800 && last <= 0xdbff ? text.slice(-1) : '';
+      const complete = text.slice(0, text.length - stream.highSurrogate.length);
+      if (!complete) return [];
+      const blockEvents = await stream.parser.process_chunk(complete);
       return blockEvents || [];
     } catch (error) {
       console.error('[MarkdownService] Error calling WASM StreamingParser process_chunk in queue:', error);
@@ -199,7 +194,7 @@ export async function processChunkWithStreamingParser(textChunk) {
     }
   });
   // 更新队列为这个新的 Promise，确保下一个操作等待它完成
-  streamingProcessingQueue = resultPromise.catch(() => { /* 吞掉错误以允许队列继续，错误已在上面抛出 */ });
+  stream.queue = resultPromise.catch(() => { /* 后续分片与收尾仍可继续，原调用者接收异常。 */ });
   return resultPromise; 
 }
 
@@ -209,32 +204,29 @@ export async function processChunkWithStreamingParser(textChunk) {
  * @throws {Error} If finalization fails.
  */
 export async function finalizeStreamingParsing() {
-  // 捕获调用 finalize时的 activeStreamingParser 实例
-  const parserInstanceToFinalize = activeStreamingParser;
-  if (!parserInstanceToFinalize) {
+  const stream = activeStream;
+  if (!stream) {
     console.warn("[MarkdownService] No active streaming parser to finalize.");
     return [];
   }
   
-  // 清除全局的 activeStreamingParser，表明 finalize 过程已开始，不应再有新的 chunk 被处理到这个实例上
-  activeStreamingParser = null; 
+  // 停止接收新分片，等待此前提交的所有分片都交给同一个 WASM 实例。
+  activeStream = null;
   console.log("[MarkdownService] Active WASM StreamingParser instance marked for finalization and cleared globally.");
 
   // 将 finalize 操作也添加到队列中，以确保它在所有 process_chunk 调用之后执行
-  const resultPromise = streamingProcessingQueue.then(async () => {
+  return stream.queue.then(async () => {
     try {
-      const blockEvents = await parserInstanceToFinalize.finalize_parsing();
-      return blockEvents || [];
+      // 末尾确实没有低代理项时，交给与全文解析相同的编码器处理。
+      const tail = stream.highSurrogate ? await stream.parser.process_chunk(stream.highSurrogate) : [];
+      return [...tail, ...await stream.parser.finalize_parsing()];
     } catch (error) {
       console.error('[MarkdownService] Error calling WASM StreamingParser finalize_parsing in queue:', error);
       throw new Error(`WASM finalize_parsing failed in queue: ${error.message || error}`);
     } finally {
-      parserInstanceToFinalize.free?.();
+      stream.parser.free?.();
     }
   });
-  // 更新队列，但不吞掉 finalize 的错误，因为 finalize 通常是最后的操作
-  streamingProcessingQueue = resultPromise;
-  return resultPromise;
 }
 
 // (可选) 如果希望预加载，可以在应用初始化时调用
