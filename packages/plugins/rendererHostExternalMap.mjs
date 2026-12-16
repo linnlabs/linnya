@@ -40,6 +40,7 @@ export const hostRendererExternalUrls = Object.freeze({
   '@plugin/renderer/pluginRuntime': 'plugin://host/plugin-renderer/pluginRuntime.js',
   '@plugin/renderer/documentPreview': 'plugin://host/plugin-renderer/documentPreview.js',
   '@plugin/renderer/workspaceRuntime': 'plugin://host/plugin-renderer/workspaceRuntime.js',
+  '@plugin/renderer/windowPaste': 'plugin://host/plugin-renderer/windowPaste.js',
   ...rendererUiExternalUrls,
 });
 

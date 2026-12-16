@@ -265,6 +265,7 @@ async function dropFixture(overrides?: {
   readonly canWrite?: () => boolean;
   readonly captureInsertion?: (point?: EmbeddedMarkdownClientPoint) => EmbeddedMarkdownInsertion;
   readonly editorVisible?: boolean;
+  readonly takeTriggeredPastePoint?: () => { readonly x: number; readonly y: number } | null;
 }) {
   const f = await fixture(),
     surface = document.createElement('section'),
@@ -314,6 +315,7 @@ async function dropFixture(overrides?: {
     clearFailure,
     canWrite: overrides?.canWrite ?? (() => true),
     hint: value => hints.push(value),
+    takeTriggeredPastePoint: overrides?.takeTriggeredPastePoint,
   });
   return {
     ...f,
@@ -501,6 +503,26 @@ it('非图片文件、超限图片、只读画布、异步关闭卡片与编辑�
   expect(String(f.report.mock.calls[3]?.[0]?.message)).toBe('画布为只读，无法添加卡片');
   expect(f.commit).not.toHaveBeenCalled();
 
+  f.dispose();
+  f.creation.dispose();
+  await f.session.close();
+});
+
+it('菜单触发的图片粘贴按右键落点导入图片卡，不再按视口中心找空地', async () => {
+  const triggeredPoint = { x: 420, y: 260 };
+  const takeTriggeredPastePoint = vi.fn(() => triggeredPoint);
+  const f = await dropFixture({ takeTriggeredPastePoint });
+  const file = new File(['one'], 'one.png', { type: 'image/png' });
+  const paste = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
+  Object.defineProperty(paste, 'clipboardData', {
+    value: { files: [file], getData: () => '' },
+  });
+  f.stage.dispatchEvent(paste);
+  await vi.waitFor(() => expect(f.commit).toHaveBeenCalledOnce());
+  expect(takeTriggeredPastePoint).toHaveBeenCalledOnce();
+  expect(f.commit.mock.calls[0]?.[0].operations).toMatchObject([
+    { op: 'addImage', x: 420, y: 260 },
+  ]);
   f.dispose();
   f.creation.dispose();
   await f.session.close();

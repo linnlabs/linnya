@@ -46,6 +46,10 @@ presentation 类型直接依赖 type-only `@linnya/plugin-host-contract/renderer
 payload decoder 回到各插件 feature。Host 不再提供对应 module、protocol shim 或 external。需要 Host store、Electron
 adapter 或 app-level orchestration 的能力仍必须设计成按业务能力命名的窄 facade，不能重新建立通用 UI barrel。
 
+## 系统窗口粘贴门面
+
+按钮或菜单需要主动发起粘贴时使用 `@plugin/renderer/windowPaste` 的 `triggerPaste()`。Host 只对应用主窗口主框架且窗口在前台的请求调用 `webContents.paste()`，当前焦点元素会收到真实 paste 事件；接口不返回剪贴板内容，Renderer 仍不放行 `clipboard-read`。插件不得直接访问 Preload 或自行读取系统剪贴板。
+
 ## 现有 subrunToolUi 门面
 
 `@plugin/renderer/subrunToolUi` 是一个刻意独立的重型 UI 门面：普通工具卡继续使用

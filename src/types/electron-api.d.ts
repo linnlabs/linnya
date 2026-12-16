@@ -336,6 +336,7 @@ declare global {
         request: import('@app/schemas').ConversationFileLinkRevealRequest
       ) => Promise<import('@app/schemas').OperationResult<void>>;
       getElectronProcessMemory: () => Promise<import('@app/schemas').ElectronProcessMemoryResponse>;
+      triggerWindowPaste: () => Promise<import('@app/schemas').WindowPasteResult>;
 
       /**
        * 使用系统默认浏览器打开外部链接

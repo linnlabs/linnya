@@ -44,6 +44,7 @@ import * as toolRefreshPort from '@plugin/renderer/toolRefreshPort';
 import * as localFileLinks from '@plugin/renderer/localFileLinks';
 import * as workspaceNavigation from '@plugin/renderer/workspaceNavigation';
 import * as workspaceRuntime from '@plugin/renderer/workspaceRuntime';
+import * as windowPaste from '@plugin/renderer/windowPaste';
 
 const hostModuleGlobalKey = '__LINNYA_RENDERER_PLUGIN_HOST_MODULES__';
 const loadEmbeddedMarkdownEditor = () => import('@plugin/renderer/embeddedMarkdownEditor');
@@ -119,6 +120,7 @@ export function installRendererPluginHostModules(): void {
       '@plugin/renderer/localFileLinks': localFileLinks,
       '@plugin/renderer/workspaceNavigation': workspaceNavigation,
       '@plugin/renderer/workspaceRuntime': workspaceRuntime,
+      '@plugin/renderer/windowPaste': windowPaste,
       ...createRendererUiHostModules(),
     },
   };

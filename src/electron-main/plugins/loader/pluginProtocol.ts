@@ -247,6 +247,9 @@ const rendererHostShims = new Map<string, string>([
   ['/plugin-renderer/localFileLinks.js', buildNamedHostShim('@plugin/renderer/localFileLinks', [
     'getLocalFileLinks',
   ])],
+  ['/plugin-renderer/windowPaste.js', buildNamedHostShim('@plugin/renderer/windowPaste', [
+    'triggerPaste',
+  ])],
   ['/plugin-renderer/workspaceNavigation.js', buildNamedHostShim('@plugin/renderer/workspaceNavigation', [
     'openRendererExternalLink',
     'getWorkspaceNavigationPort',

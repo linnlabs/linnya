@@ -10,6 +10,7 @@ import os from 'node:os';
 import {
   configureMainWindowCloseLifecycle,
   createWindow,
+  getMainWindow,
   isCurrentMainFrameEvent,
   permitMainWindowCloseForAppShutdown,
   prepareMainWindowForAppShutdown,
@@ -56,6 +57,7 @@ import { resolveElectronDistributionIdentity } from './distribution/index.ts';
 import { resolveAppVersion } from './app-lifecycle/functions/resolveAppVersion.ts';
 import { resolveDesktopBackendConfiguration } from './app-lifecycle/functions/resolveDesktopBackendConfiguration.ts';
 import { registerLocalFileLinksIpc } from './ipc/handlers/plugins/local-file-links-ipc.ts';
+import { registerWindowPasteHandler } from './ipc/handlers/system/window-paste-ipc.ts';
 import { createLocalFileGrants } from './desktop-capabilities/local-file-links/grants.ts';
 import {
   createElectronAppServerRuntime,
@@ -441,6 +443,7 @@ export function initialize() {
       registerLocalFileLinksIpc({
         gateway: appServerRuntime.rendererRequests, roots: runtimePathRoots, grants, isCurrentMainFrameEvent,
       });
+      registerWindowPasteHandler(getMainWindow);
       registerCommandPermissionSettingsHandlers({
         gateway: appServerRuntime.commands.permissionSettings,
         conversationPermission: appServerRuntime.commands.conversationPermission,
