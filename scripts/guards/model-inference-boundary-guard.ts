@@ -2,11 +2,22 @@
  * Model inference 的跨端合同与 Provider SDK 边界守卫。
  *
  * 这里只锁架构不变量：配置生产端不能恢复 legacy route，wire contract 不能复制，
- * Provider SDK 只能存在于 Linnya Host capability。旧 codec、integration registry 与宽 AIEngine 已物理删除，本门禁阻止
- * 它们以兼容层名义回流。
+ * Provider SDK 只能存在于 Linnya Host capability 与正式 provider adapter package。旧 codec、
+ * integration registry 与宽 AIEngine 已物理删除，本门禁阻止它们以兼容层名义回流。
+ *
+ * AI 调用入口另由 INFERENCE-28/29/30 约束：文字生成端口只能在一次性执行器与推理适配器内取得
+ * 或调用，界面生成请求必须由对应 owner 发起，业务代码不得直接 fetch 供应商模型接口。
+ * 规则分析使用 AST，注释与普通字符串不算；迁移期存量登记在
+ * scripts/guards/model-inference-boundary/definitions/aiCallLegacyAllowlist.ts，只减不增。
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { AI_CALL_LEGACY_ALLOWLIST } from './model-inference-boundary/definitions/aiCallLegacyAllowlist';
+import {
+  evaluateAiCallBoundary,
+  findAiSdkImportViolations,
+  type AiCallSource,
+} from './model-inference-boundary/functions/analyzeAiCallBoundary';
 
 interface Violation {
   readonly rule: string;
@@ -20,10 +31,6 @@ const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.vue', '.json'
 const IGNORED_DIRECTORIES = new Set(['node_modules', 'dist', 'dist_build', 'coverage', '.git']);
 const INFERENCE_CONTRACT_OWNER = 'packages/schemas/src/model-inference/';
 const DOCUMENT_OCR_CONTRACT_OWNER = 'packages/schemas/src/document-ocr/';
-const AI_SDK_OWNERS = [
-  'src/app-hosts/linnya/adapters/inference/capabilities/ai-sdk/',
-  'src/app-hosts/linnya/adapters/image-generation/capabilities/ai-sdk/',
-] as const;
 const INPUT_MATERIALIZATION_OWNER = 'src/app-hosts/linnya/adapters/llm-input-materialization/';
 const TOKEN_ACCOUNTING_OWNER = 'src/app-hosts/linnya/adapters/token-accounting/';
 const PROVIDER_OUTBOUND_AUDIT_OWNER = 'src/domains/audit/features/provider-outbound-audit/';
@@ -111,23 +118,18 @@ function isTestFile(file: string): boolean {
   return /(?:^|\/)(__tests__\/|[^/]+\.(?:test|spec)\.)/u.test(file);
 }
 
+/** 新 AI 调用规则只审计生产代码；测试辅助目录不计入存量。 */
+function isAiCallProductionFile(file: string): boolean {
+  if (isTestFile(file)) return false;
+  return !/(?:^|\/)(?:__test__|__test-helpers__|testkit|testing|fixtures)\//u.test(file);
+}
+
 function occurrences(file: string, pattern: RegExp, rule: string, detail: string): Violation[] {
   const content = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
   return content.split(/\r?\n/u).flatMap((line, index) => {
     pattern.lastIndex = 0;
     return pattern.test(line) ? [{ rule, file, line: index + 1, detail }] : [];
   });
-}
-
-function sdkImportOccurrences(file: string): Violation[] {
-  const content = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
-  const pattern = /(?:^|\n)\s*import(?:\s+type)?[\s\S]{0,300}?\sfrom\s*['"](?:ai|@ai-sdk\/[^'"]+)['"]|\bimport\(\s*['"](?:ai|@ai-sdk\/[^'"]+)['"]\s*\)/gu;
-  return [...content.matchAll(pattern)].map(match => ({
-    rule: 'INFERENCE-04',
-    file,
-    line: content.slice(0, match.index).split(/\r?\n/u).length,
-    detail: 'Vercel AI SDK 只能由 Linnya Host ai-sdk capability 导入。',
-  }));
 }
 
 function main(): void {
@@ -247,6 +249,23 @@ function main(): void {
     ...listSourceFiles('packages/schemas/src'),
   ]
     .filter(file => !isTestFile(file));
+
+  const aiCallFiles = [
+    ...new Set([
+      ...listSourceFiles('src'),
+      ...listSourceFiles('apps'),
+      ...listSourceFiles('cloud'),
+      ...listSourceFiles('packages'),
+    ]),
+  ].filter(isAiCallProductionFile);
+  const aiCallSources: AiCallSource[] = aiCallFiles.map(file => ({
+    file,
+    content: fs.readFileSync(path.join(REPO_ROOT, file), 'utf8'),
+  }));
+  violations.push(...evaluateAiCallBoundary(aiCallSources, AI_CALL_LEGACY_ALLOWLIST));
+  for (const source of aiCallSources) {
+    violations.push(...findAiSdkImportViolations(source.file, source.content));
+  }
   for (const file of contractFiles) {
     if (!file.startsWith(INFERENCE_CONTRACT_OWNER)) {
       violations.push(...occurrences(
@@ -277,9 +296,6 @@ function main(): void {
         'INFERENCE-18',
         'Provider outbound snapshot wire contract 只能由 @app/schemas/provider-outbound-audit 定义。'
       ));
-    }
-    if (!AI_SDK_OWNERS.some(owner => file.startsWith(owner))) {
-      violations.push(...sdkImportOccurrences(file));
     }
     if (!file.startsWith(MODEL_CATALOG_OWNER)) {
       violations.push(...occurrences(

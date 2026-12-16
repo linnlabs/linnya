@@ -147,7 +147,7 @@ Model Catalog 可以在共享 schema 之外增加目录一致性校验，例如 
 3. Provider surface 的 request、stream、usage、continuation、Abort、零重试和单 fetch conformance。
 4. 调用方模块 E2E，验证业务状态、失败策略和数据身份。
 5. 敏感数据不会进入 audit/log 的负向测试。
-6. TypeScript、边界 guard、Main/Backend build 与 bundle 内容检查。
+6. TypeScript、[模型推理边界 guard](../../../scripts/guards/model-inference-boundary-guard.ts)（检查项与存量名单见 [AI 调用规范](../../../docs/development/ai-calls.md#6-门禁)）、Main/Backend build 与 bundle 内容检查。
 7. 正式启用 capability 时执行当前平台 packaged controlled request；桌面安装包发行门禁独立处理。
 
 禁止用 README snapshot、UI 样式值或单个配置常量快照代替业务测试。

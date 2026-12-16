@@ -48,13 +48,20 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 
 ## 6. 门禁
 
-[`guard:model-inference-boundary`](../../scripts/guards/model-inference-boundary-guard.ts) 检查供应商 SDK、模型配置与推理合同的模块边界。一次性文字生成还须按以下规则评审接入点。
+[`guard:model-inference-boundary`](../../scripts/guards/model-inference-boundary-guard.ts) 检查供应商 SDK、模型配置、推理合同与 AI 调用入口边界。以下 AI 调用与 SDK 导入检查使用 TypeScript AST，注释和普通说明字符串不算命中；其余旧边界规则保持原口径。当前可执行检查如下：
 
-- 新增一次性用途统一从执行器调用底层文字端口。
-- 界面只能通过 `@app/model-inference` 请求生成接口。
-- 业务代码不能直接请求供应商的模型接口。
+- **INFERENCE-04 Provider SDK 导入**：扫描 `src`、`apps`、`cloud`、`packages`（含 `packages/plugins`）的生产源码，`ai` 与 `@ai-sdk/*` 只能由 Host 的 ai-sdk capability 目录（`src/app-hosts/linnya/adapters/inference/capabilities/ai-sdk/`、`src/app-hosts/linnya/adapters/image-generation/capabilities/ai-sdk/`）和正式 adapter package `packages/linnkit-provider-ai-sdk/` 导入。
+- **INFERENCE-28 文字生成端口**：扫描 `src`、`apps`、`cloud`、`packages` 的生产源码。调用 `createTextGenerationPort`、`createDefaultHostInferencePort`，或按类型/导入识别对 `TextGenerationPort`、`StreamingTextGenerationPort`（含 `Pick<…>` 等包装和 `PluginInferencePort.textGeneration` 成员）的 `generate` / `stream` 调用，只允许出现在统一执行器 `src/app-hosts/linnya/application/one-shot-generation/`、推理适配器 `src/app-hosts/linnya/adapters/inference/`，以及 Agent 运行时装配 `src/app-hosts/linnya/adapters/runtime-assembly/graphRuntimeFactory.ts`。判断依据是导入符号和 TypeScript 类型声明，不按变量名猜。
+- **INFERENCE-29 界面生成接口**：扫描 `apps/renderer/` 的生产源码，`fetch` / `apiFetch` 等请求 `'/api/v1/ai/one-shot'` 或 `ONE_SHOT_GENERATION_PATH` 只允许出现在 `apps/renderer/app/model-inference/`；请求 `'/conversation/next'` 只允许出现在唯一对话服务 `apps/renderer/domains/conversation/services/conversationService.ts`。只检查实际请求调用，注释和普通字符串里的说明不算。
+- **INFERENCE-30 直接请求供应商**：扫描 `src`、`apps`、`cloud`、`packages` 的生产源码，不得直接 `fetch` 供应商模型接口路径（`chat/completions`、`/messages`、`/responses`、`images/generations`、`images/edits`、`embeddings`、`rerank`、`audio/transcriptions`、`audio/translations`、`tokenizer`、`:countTokens`、`/api/tags`、`/api/show` 等）。只允许以下出口实现目录：`packages/linnkit-provider-ai-sdk/`、`src/app-hosts/linnya/adapters/inference/`、`src/app-hosts/linnya/adapters/image-generation/`、`src/app-hosts/linnya/adapters/document-ocr/`、`src/features/transcription/`、`src/app-hosts/linnya/adapters/token-accounting/`、`src/app-hosts/linnya/adapters/provider-model-discovery/`、`src/domains/model-catalog/features/model-discovery/`。
 
-迁移期间仅保留已有调用。新增用途直接走统一入口，不扩大旧调用的使用范围。
+迁移期已有的越界调用登记在单独的定义文件 [`aiCallLegacyAllowlist.ts`](../../scripts/guards/model-inference-boundary/definitions/aiCallLegacyAllowlist.ts)，每条记录文件路径、规则号、当前命中次数 `count`、保留原因和后续去向。存量名单只减不增：
+
+- 名单外的文件或规则新增命中会失败；同一文件命中次数超过 `count` 也会失败。
+- 名单里的文件被删除、不再命中该规则，或命中减少但 `count` 没有收紧时同样失败，并提示删除该条或收紧 `count`。
+- 减少存量时，把调用改到对应统一入口或 owner 后，删除该条或把 `count` 改为实际命中数，再运行 `pnpm -s guard:model-inference-boundary`。没有自动放宽基线的更新命令。
+
+新增一次性用途直接走统一入口，不扩大旧调用的使用范围。业务向测试见 [`scripts/__tests__/model-inference-boundary-guard.test.ts`](../../scripts/__tests__/model-inference-boundary-guard.test.ts)。
 
 ## 7. 文档地图
 
