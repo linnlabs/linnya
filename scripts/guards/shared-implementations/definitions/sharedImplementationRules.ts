@@ -74,6 +74,12 @@ export const SHARED_IMPLEMENTATION_RULES: readonly SharedImplementationRule[] = 
     use: '通过 ui/runtime/resolveEditorScrollRoot 从当前编辑器或正文节点解析滚动容器，兼顾工作台和独立文件。',
   },
   {
+    id: 'FOUNDATION-markdown-emphasis',
+    pattern: /\b(?:function|const)\s+(?:markdownEmphasisFlanking|canUseMarkdownEmphasis|canUseEmphasisShorthand|wrapMarkdownEmphasis)\b/u,
+    owners: ['packages/foundation/'],
+    use: 'Markdown 强调分隔符判断与写出使用 @linnya/foundation 的 canUseMarkdownEmphasis 和 wrapMarkdownEmphasis。',
+  },
+  {
     id: 'FOUNDATION-error-to-string',
     wholeSource: true,
     structuralPrimitive: 'errorToString',

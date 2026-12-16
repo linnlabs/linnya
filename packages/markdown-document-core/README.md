@@ -6,6 +6,8 @@
 
 每个编辑器各调用一次 `createMarkdownDocumentExtensions`，不要让多个编辑器复用同一份扩展数组。返回的 Markdown 扩展带着这个编辑器自己的 marked 实例（`createIsolatedMarked`），本包模块级的转换也用自己的一份。原因：`@tiptap/markdown` 默认把每个编辑器的分词函数登记到全局 marked 单例上，并且从不注销，销毁的编辑器连同它所在的界面（例如关掉的画布）都回收不了，全局分词表也越来越长。上游问题与修复见 ueberdosis/tiptap#8316、#8772、PR #8317；上游合并后，扩展选项可以直接接受 `new Marked()`，届时删掉这层包装。`createMarkdownDocumentFragment` 只使用调用方给出的 Document，生成的内容应放入 `.markdown-document-content`，并加载公开 `style.css`。
 
+独立实例使用 [marked-cjk-friendly](https://github.com/tats-u/markdown-cjk-friendly)，让中文标点、代码和链接紧邻汉字时的星号强调与双波浪删除线正常闭合。下划线仍按原生规则处理，单波浪下标仍优先由自定义分词器处理。与其他解析入口共用[文字及样式范围用例](../parser-wasm/fixtures/cjk-emphasis.json)，变体选择符与前面的基字一起判定闭合条件。
+
 此包不拥有文档 ID/路径解析、引用权限、保存、修订、图片接管或模型调用。HTML 块默认显示源文，不执行嵌入内容；Host 如需 HTML 预览，应在自己的 NodeView 使用既有净化器。
 
 `assertMarkdownDocument` 返回已通过 `Node.check()` 的 Node，可接收诊断 owner 名；不修改传入 JSON 或 Editor state。Editor 与存储层共用 node/mark/attrs 的严格规则。
@@ -17,6 +19,8 @@
 ## 正式正文与可逆投影
 
 节点沿用官方 `inlineMath` / `blockMath`，公式属性为 `latex`。行内样式包括 underline、highlight、textStyle（仅 color）、subscript、superscript；不开放字体或字号属性。JSON 准入同时检查未知属性、公式/颜色值类型与 ProseMirror 内容结构。
+
+粗体、斜体、删除线与其他行内样式一样，等相邻内容、代码和链接展开后再决定分隔符。交叉选区从内向外闭合，仍延续的样式在下一段重开。读取与写出共用 [Foundation 的 Markdown 邻接判断](../foundation/README.md#已有能力)。优先写星号和双波浪线，只有符号无法配对时才使用成对行内标签 `strong`、`em`、`del`，不改动正文字符。
 
 Markdown 使用 `++下划线++`、`==高亮==`、`~下标~`、`^上标^`、`$行内公式$` 与独立 `$$` 公式块。颜色使用官方 shortcode 形式 `[textStyle color="%23C00"]正文[/textStyle]` / `[highlight color="yellow"]正文[/highlight]`，属性值按 URI 编码转义；没有颜色的 highlight 仍优先输出 `==正文==`。这些 handlers 不经过 HTML/DOMParser，因此 Node 与 Renderer 解析一致。块公式 `$$` 仅在行首触发，行内公式与自定义标记（`++`、`==`、`~`、`^`）的读取与写出在 `portableInlineSyntax` 中共用同一份边界函数：读取侧拒绝紧邻敏感字符、首尾空白、内部冲突分隔符与未闭合反引号，避免把行内 `` `$$` ``、`C++`、`===`、`$merge/$patch` 或 semver `^12.0.0` 误拆成公式/样式；写出侧在段落、标题、表格单元格、列表项与任务项共享同一路径，短写法满足边界时继续输出短写法，不满足时仅回退到已有显式形态（`[inlineMath latex="…"]`、`[highlight]…[/highlight]`、`<u>`、`<sup>`、`<sub>`），保证编辑器创建出的任意格式往返不丢失且普通文档不退化。公式里的 `\$` 保留为 TeX 转义，不误当结束符。
 

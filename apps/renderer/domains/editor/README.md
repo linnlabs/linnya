@@ -928,7 +928,7 @@ if (docJson) {
 
 链路：`ProseMirror Node` → `prosemirror-markdown MarkdownSerializer` → `Markdown string`
 
-- **markdownSerializer**（`shared/utils/markdownSerializer.ts`）：基于 `prosemirror-markdown` 的自定义序列化器，覆盖所有自定义块/Mark 类型。
+- **markdownSerializer**（`shared/utils/markdownSerializer.ts`）：基于 `prosemirror-markdown` 处理自定义块、行内节点与文字转义。链接、代码与强调的连续范围使用 [Markdown 域的共同写出规则](../../../../src/domains/markdown/README.md#行内强调与引用投影)，避免前后端分隔符或空格位置不一致。
 - 支持两种模式：`standard`（标准 Markdown 换行）和 `newline`（字面量 `\n` 单行输出，用于剪贴板等场景）。
 
 **使用方式：**

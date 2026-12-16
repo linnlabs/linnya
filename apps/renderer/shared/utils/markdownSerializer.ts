@@ -1,6 +1,6 @@
 // apps/renderer/shared/utils/markdownSerializer.ts
 import { MarkdownSerializer, MarkdownSerializerState } from 'prosemirror-markdown'
-import { Fragment, Mark as ProseMirrorMark, Node as ProsemirrorNode } from 'prosemirror-model'
+import { Fragment, Node as ProsemirrorNode } from 'prosemirror-model'
 import {
   serializeMarkdownImage,
   MarkdownAnnotationsSchema,
@@ -10,11 +10,13 @@ import {
   encodeMarkdownAnnotationComment,
 } from '@app/schemas'
 import {
-  compareMarkdownInlineMarkPriority,
+  MARKDOWN_INLINE_MARK_PRIORITY,
+  markdownInlineWrappers,
+  renderMarkdownInlineSegments,
+  type MarkdownInlineSegment,
   escapeMarkdownBlockStart,
   escapePipeTableCell,
   formatListItemInlineMarkdown,
-  getMarkdownInlineMarkPriority,
   protectMarkdownLeadingWhitespace,
   protectQuoteLeadingWhitespace,
   selectMarkdownHardBreakToken,
@@ -24,19 +26,7 @@ import {
 
 // 类型定义
 type NodeSerializer = (state: MarkdownSerializerState, node: ProsemirrorNode, parent: ProsemirrorNode, index: number) => void
-type MarkBoundaryResolver = (
-  state: MarkdownSerializerState,
-  mark: ProseMirrorMark,
-  parent: ProsemirrorNode,
-  index: number,
-) => string
-type MarkSerializer = {
-  open: string | MarkBoundaryResolver
-  close: string | MarkBoundaryResolver
-  mixable?: boolean
-  expelEnclosingWhitespace?: boolean
-  escape?: boolean
-}
+type MarkSerializer = { open: string; close: string }
 
 /**
  * ==================== 类型安全辅助（禁止 any 类型断言） ====================
@@ -75,195 +65,30 @@ type MarkdownSerializerStateConstructor = new (
 const BaseMarkdownSerializerState =
   MarkdownSerializerState as unknown as MarkdownSerializerStateConstructor
 
-function sameMarkSequence(
-  left: readonly ProseMirrorMark[],
-  right: readonly ProseMirrorMark[],
-): boolean {
-  if (left.length !== right.length) return false
-  for (let i = 0; i < left.length; i += 1) {
-    if (!left[i].eq(right[i])) return false
-  }
-  return true
-}
-
 /**
- * 覆写 prosemirror-markdown 的 renderInline：
- * - 不修改 ProseMirror schema 的 mark 注册顺序，改为在序列化阶段按共享 Markdown 语法优先级重排
- *   （链接最外，粗体/斜体/删除线居中，行内代码最内）；
- * - 过滤修订、颜色、高亮这类不产出 Markdown 语法的透传 mark，并合并因此相邻同构的文本节点，
- *   避免透传 mark 切裂反引号或阻断行内代码的 noEsc 路径。
+ * 节点投影与转义仍由 prosemirror-markdown 和各节点的 serializer 完成。
+ * 必须等整段的相邻文字、代码和引用就位，才能与 JSON 写出共用同一个连续样式范围。
  */
 class OrderedMarkMarkdownSerializerState extends BaseMarkdownSerializerState {
-  private orderSyntaxMarks(rawMarks: readonly ProseMirrorMark[]): ProseMirrorMark[] {
-    const syntaxMarks: ProseMirrorMark[] = []
-    for (const mark of rawMarks) {
-      // 保留 prosemirror-markdown 对未注册 mark 的严格报错行为。
-      this.getMark(mark.type.name)
-      if (getMarkdownInlineMarkPriority(mark.type.name) !== null) {
-        syntaxMarks.push(mark)
-      }
-    }
-    syntaxMarks.sort((left, right) =>
-      compareMarkdownInlineMarkPriority(left.type.name, right.type.name),
-    )
-    return syntaxMarks
-  }
-
   override renderInline(parent: ProsemirrorNode, fromBlockStart = true): void {
-    this.atBlockStart = fromBlockStart
-    const entries: Array<{ node: ProsemirrorNode; marks: ProseMirrorMark[] }> = []
-    parent.forEach(child => {
-      const effectiveMarks = this.orderSyntaxMarks(child.marks)
-      const previous = entries[entries.length - 1]
-      if (
-        previous &&
-        previous.node.isText &&
-        child.isText &&
-        previous.node.text !== undefined &&
-        child.text !== undefined &&
-        sameMarkSequence(previous.marks, effectiveMarks)
-      ) {
-        previous.node = previous.node.type.schema.text(
-          previous.node.text + child.text,
-          previous.node.marks,
-        )
-        return
-      }
-      entries.push({ node: child, marks: effectiveMarks })
+    if (parent.childCount === 0) return
+    // 先完成上一块的换行，避免它成为本段第一个强调范围的一部分。
+    this.write()
+    const prefix = this.out
+    const segments: MarkdownInlineSegment[] = []
+    parent.forEach((node, _offset, index) => {
+      const syntax = node.marks.map(mark => {
+        // 未注册的 mark 仍走原库的严格报错路径。
+        this.getMark(mark.type.name)
+        return { type: mark.type.name, attrs: mark.attrs }
+      })
+      const wrappers = markdownInlineWrappers(syntax)
+      this.atBlockStart = fromBlockStart && index === 0 && wrappers.length === 0
+      this.out = ''
+      this.render(node, parent, index)
+      segments.push({ text: this.out, wrappers })
     })
-
-    const normalizedParent = parent.copy(Fragment.fromArray(entries.map(entry => entry.node)))
-    const active: ProseMirrorMark[] = []
-    let trailing = ''
-
-    const progress = (
-      entry: { node: ProsemirrorNode; marks: ProseMirrorMark[] } | null,
-      index: number,
-    ): void => {
-      let node: ProsemirrorNode | null = entry ? entry.node : null
-      let marks: ProseMirrorMark[] = entry ? entry.marks.slice() : []
-
-      if (node && node.type.name === this.options.hardBreakNodeName) {
-        marks = marks.filter(mark => {
-          if (index + 1 === entries.length) return false
-          const next = entries[index + 1]
-          return mark.isInSet(next.marks) && (!next.node.isText || /\S/.test(next.node.text ?? ''))
-        })
-      }
-
-      let leading = trailing
-      trailing = ''
-
-      const hasCodeSpan =
-        marks.length > 0 && this.getMark(marks[marks.length - 1].type.name).escape === false
-
-      // 行内代码中的首尾空格是字面代码内容，不能被外层粗体/斜体挤到反引号之外。
-      if (
-        node &&
-        node.isText &&
-        node.text &&
-        !hasCodeSpan &&
-        marks.some(mark => {
-          const info = this.getMark(mark.type.name)
-          return Boolean(info?.expelEnclosingWhitespace) && !mark.isInSet(active)
-        })
-      ) {
-        const match = /^(\s*)(.*)$/m.exec(node.text)
-        if (match && match[1]) {
-          leading += match[1]
-          node = match[2] ? node.type.schema.text(match[2], node.marks) : null
-          if (!node) marks = active.slice()
-        }
-      }
-
-      if (
-        node &&
-        node.isText &&
-        node.text &&
-        !hasCodeSpan &&
-        marks.some(mark => {
-          const info = this.getMark(mark.type.name)
-          const nextMarks = index + 1 < entries.length ? entries[index + 1].marks : []
-          return Boolean(info?.expelEnclosingWhitespace) && !mark.isInSet(nextMarks)
-        })
-      ) {
-        const match = /^(.*?)(\s*)$/m.exec(node.text)
-        if (match && match[2]) {
-          trailing = match[2]
-          node = match[1] ? node.type.schema.text(match[1], node.marks) : null
-          if (!node) marks = active.slice()
-        }
-      }
-
-      const inner = marks.length > 0 ? marks[marks.length - 1] : null
-      const noEsc = Boolean(inner && this.getMark(inner.type.name).escape === false)
-      const len = marks.length - (noEsc ? 1 : 0)
-
-      outer: for (let i = 0; i < len; i += 1) {
-        const mark = marks[i]
-        if (!this.getMark(mark.type.name).mixable) break
-        for (let j = 0; j < active.length; j += 1) {
-          const other = active[j]
-          if (!this.getMark(other.type.name).mixable) break
-          if (mark.eq(other)) {
-            if (i > j) {
-              marks = marks
-                .slice(0, j)
-                .concat(mark)
-                .concat(marks.slice(j, i))
-                .concat(marks.slice(i + 1, len))
-            } else if (j > i) {
-              marks = marks
-                .slice(0, i)
-                .concat(marks.slice(i + 1, j))
-                .concat(mark)
-                .concat(marks.slice(j, len))
-            }
-            continue outer
-          }
-        }
-      }
-
-      let keep = 0
-      while (keep < Math.min(active.length, len) && marks[keep].eq(active[keep])) {
-        keep += 1
-      }
-      while (keep < active.length) {
-        const popped = active.pop()
-        if (popped) {
-          this.text(this.markString(popped, false, normalizedParent, index), false)
-        }
-      }
-
-      if (leading) this.text(leading)
-
-      if (node) {
-        while (active.length < len) {
-          const add = marks[active.length]
-          active.push(add)
-          this.text(this.markString(add, true, normalizedParent, index), false)
-          this.atBlockStart = false
-        }
-        if (noEsc && inner && node.isText) {
-          this.text(
-            this.markString(inner, true, normalizedParent, index) +
-              (node.text ?? '') +
-              this.markString(inner, false, normalizedParent, index + 1),
-            false,
-          )
-        } else {
-          this.render(node, normalizedParent, index)
-        }
-        this.atBlockStart = false
-      }
-
-      if (node?.isText && node.nodeSize > 0) {
-        this.atBlockStart = false
-      }
-    }
-
-    entries.forEach((entry, index) => progress(entry, index))
-    progress(null, entries.length)
+    this.out = prefix + renderMarkdownInlineSegments(segments)
     this.atBlockStart = false
   }
 }
@@ -334,29 +159,6 @@ function hasEmptyMarkdownAnnotationTarget(node: ProsemirrorNode): boolean {
 
 function hasInlineCodeMark(node: ProsemirrorNode): boolean {
   return node.marks.some(mark => mark.type.name === 'code')
-}
-
-/**
- * 读取当前行内代码段全文以计算 CommonMark 安全反引号围栏与首尾空格填充。
- * `OrderedMarkMarkdownSerializerState.renderInline` 已过滤透传 mark 并合并相邻同构文本节点，
- * 因此当前节点即完整的代码段正文。
- */
-function readInlineCodeSpanContent(parent: ProsemirrorNode, index: number, side: 'open' | 'close'): string {
-  const anchorIndex = side === 'open' ? index : index - 1
-  if (anchorIndex < 0 || anchorIndex >= parent.childCount) return ''
-  const anchor = parent.child(anchorIndex)
-  if (!hasInlineCodeMark(anchor)) return ''
-  return anchor.text ?? ''
-}
-
-function computeInlineCodeDelimiter(content: string, side: 'open' | 'close'): string {
-  // code span 内反斜杠不是转义：必须选用严格长于正文反引号序列的 delimiter，避免插入字面反斜杠。
-  const longest = (content.match(/`+/g) ?? []).reduce((length, run) => Math.max(length, run.length), 0)
-  const fence = '`'.repeat(longest + 1)
-  const needsPadding =
-    /^`|`$/.test(content) || (/^ .* $/.test(content) && /[^ ]/.test(content))
-  if (!needsPadding) return fence
-  return side === 'open' ? `${fence} ` : ` ${fence}`
 }
 
 function selectCodeBlockFence(language: string, content: string): string {
@@ -705,52 +507,11 @@ const nodes: { [key: string]: NodeSerializer } = {
   },
 }
 
-// 定义标记序列化规则 (如果需要)
-const marks: { [key: string]: MarkSerializer } = {
-  // 加粗（对应 tiptap 的 mark 名称：bold）
-  bold: { open: '**', close: '**', mixable: true, expelEnclosingWhitespace: true },
-  // 斜体（对应 tiptap 的 mark 名称：italic）
-  italic: { open: '*', close: '*', mixable: true, expelEnclosingWhitespace: true },
-  // 行内代码：不转义内部字符、不把代码内空格挤出反引号，并按正文自动选择足够长的反引号围栏
-  code: {
-    open: (_state, _mark, parent, index) =>
-      computeInlineCodeDelimiter(readInlineCodeSpanContent(parent, index, 'open'), 'open'),
-    close: (_state, _mark, parent, index) =>
-      computeInlineCodeDelimiter(readInlineCodeSpanContent(parent, index, 'close'), 'close'),
-    escape: false,
-  },
-  // 删除线
-  strike: { open: '~~', close: '~~', mixable: true, expelEnclosingWhitespace: true },
-  link: {
-    open: '[',
-    close: (_state, mark) => {
-      const href = String(mark.attrs.href ?? '').replace(/[()]/g, '\\$&')
-      const title =
-        typeof mark.attrs.title === 'string' && mark.attrs.title.length > 0
-          ? ` "${mark.attrs.title.replace(/"/g, '\\"')}"`
-          : ''
-      return `](${href}${title})`
-    },
-    mixable: false,
-  },
-  /**
-   * ==================== 自定义 Mark：Markdown 无法完整表达时的“透传”策略 ====================
-   *
-   * 根因说明（中文）：
-   * - prosemirror-markdown 遇到未声明的 mark，会直接抛错：
-   *   `Mark type xxx not supported by Markdown renderer`
-   * - 我们编辑器里有多种自定义 mark（revisionMark / textColor / textHighlight 等），
-   *   若不在这里声明，就会导致“复制/导出 Markdown 失败并回退”，进而影响剪贴板的语义化 HTML 输出。
-   *
-   * 策略：
-   * - 这些 mark 的“语义/样式”在 Markdown 里难以一一对应；
-   * - 但其包裹的**可见文本**必须保留；
-   * - 因此采用 open/close 为空字符串的方式“只保留文本，不保留 mark 语义”，避免抛错。
-   */
-  revisionMark: { open: '', close: '', mixable: true },
-  textColor: { open: '', close: '', mixable: true },
-  textHighlight: { open: '', close: '', mixable: true },
-}
+// 此处只登记允许出现的 mark。语法标记由连续范围写出，修订、文字颜色和高亮只透传正文。
+const marks: Record<string, MarkSerializer> = Object.fromEntries(
+  [...Object.keys(MARKDOWN_INLINE_MARK_PRIORITY), 'revisionMark', 'textColor', 'textHighlight']
+    .map(name => [name, { open: '', close: '' }]),
+)
 
 // 导出设置类型
 export interface MarkdownExportSettings {

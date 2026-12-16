@@ -17,3 +17,8 @@ export {
   getMarkdownInlineMarkPriority,
   type MarkdownSyntaxMarkName,
 } from './shared/functions/markdownMarkPriority';
+export {
+  markdownInlineWrappers,
+  renderMarkdownInlineSegments,
+  type MarkdownInlineSegment,
+} from './shared/functions/renderMarkdownInlineSegments';

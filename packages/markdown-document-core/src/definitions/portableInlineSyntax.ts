@@ -1,10 +1,14 @@
+import { wrapMarkdownEmphasis } from '@linnya/foundation';
 import type { JSONContent, MarkdownToken } from '@tiptap/core';
 
-export type GuardedInlineMarkKind = 'underline' | 'highlight' | 'superscript' | 'subscript';
+export type GuardedInlineMarkKind = 'bold' | 'italic' | 'strike' | 'underline' | 'highlight' | 'superscript' | 'subscript';
 
-type GuardedMarkCode = 'U' | 'H' | 'P' | 'B';
+type GuardedMarkCode = 'S' | 'I' | 'D' | 'U' | 'H' | 'P' | 'B';
 
 const MARK_TO_CODE: Readonly<Record<GuardedInlineMarkKind, GuardedMarkCode>> = {
+  bold: 'S',
+  italic: 'I',
+  strike: 'D',
   underline: 'U',
   highlight: 'H',
   superscript: 'P',
@@ -12,6 +16,9 @@ const MARK_TO_CODE: Readonly<Record<GuardedInlineMarkKind, GuardedMarkCode>> = {
 };
 
 const CODE_TO_MARK: Readonly<Record<GuardedMarkCode, GuardedInlineMarkKind>> = {
+  S: 'bold',
+  I: 'italic',
+  D: 'strike',
   U: 'underline',
   H: 'highlight',
   P: 'superscript',
@@ -137,10 +144,16 @@ export function formatExplicitInlineMath(latex: string): string {
 export function wrapGuardedMark(
   kind: GuardedInlineMarkKind,
   body: string,
-  prevChar: string,
-  nextChar: string,
+  before: string,
+  after: string,
 ): string {
+  const prevChar = readLastChar(before);
+  const nextChar = after[0] ?? '';
   switch (kind) {
+    case 'bold':
+    case 'italic':
+    case 'strike':
+      return wrapMarkdownEmphasis(kind, body, before, after);
     case 'underline':
       return canUseUnderlineShorthand(body, prevChar, nextChar)
         ? `++${body}++`
@@ -162,6 +175,12 @@ export function wrapGuardedMark(
 
 function wrapExplicitGuardedMark(kind: GuardedInlineMarkKind, body: string): string {
   switch (kind) {
+    case 'bold':
+      return `<strong>${body}</strong>`;
+    case 'italic':
+      return `<em>${body}</em>`;
+    case 'strike':
+      return `<del>${body}</del>`;
     case 'underline':
       return `<u>${body}</u>`;
     case 'highlight':
@@ -183,7 +202,7 @@ export function withInlineMarkSentinels<T>(prefix: string, render: () => T): T {
 }
 
 /**
- * 由下划线、无色高亮、上下标的 `renderMarkdown` 调用：
+ * 由强调、下划线、无色高亮、上下标的 `renderMarkdown` 调用：
  * 在 `renderPortableInlineChildren` 作用域内输出成对哨兵，延后到邻居与代码围栏就位后再按共用边界函数决定短写法或显式写法；
  * 脱离上下文单独调用时直接按无邻居边界判断，避免漏掉内容自身非法（如 `a=b`、`a++b`）的情况。
  */
@@ -197,6 +216,7 @@ export function formatGuardedMarkOutput(kind: GuardedInlineMarkKind, content: st
 }
 
 export function isGuardedInlineMark(mark: NonNullable<JSONContent['marks']>[number]): boolean {
+  if (mark.type === 'bold' || mark.type === 'italic' || mark.type === 'strike') return true;
   if (mark.type === 'underline' || mark.type === 'superscript' || mark.type === 'subscript') {
     return true;
   }
@@ -221,7 +241,7 @@ export function createInlineSentinel(prefix: string, payload: string): string {
 }
 
 function isGuardedMarkCode(value: string): value is GuardedMarkCode {
-  return value === 'U' || value === 'H' || value === 'P' || value === 'B';
+  return Object.prototype.hasOwnProperty.call(CODE_TO_MARK, value);
 }
 
 function readSentinelPayloadAt(
@@ -353,9 +373,9 @@ export function resolveInlineSentinels(
     { mark: null, chunks: [] },
   ];
 
-  const readFrameLastChar = (chunks: readonly string[]): string => {
+  const readPreviousChunk = (chunks: readonly string[]): string => {
     for (let index = chunks.length - 1; index >= 0; index -= 1) {
-      if (chunks[index].length > 0) return readLastChar(chunks[index]);
+      if (chunks[index].length > 0) return chunks[index];
     }
     return '';
   };
@@ -370,32 +390,23 @@ export function resolveInlineSentinels(
       stack.push({ mark: item.mark, chunks: [] });
       continue;
     }
-    const top = stack[stack.length - 1];
-    if (top.mark === item.mark && stack.length > 1) {
-      stack.pop();
-      const parent = stack[stack.length - 1];
-      const body = top.chunks.join('');
-      const prevChar = readFrameLastChar(parent.chunks);
-      const nextItem = items[index + 1];
-      const nextChar =
-        nextItem?.kind === 'text' && nextItem.value.length > 0 ? nextItem.value[0] : '';
-      parent.chunks.push(wrapGuardedMark(item.mark, body, prevChar, nextChar));
-    } else {
-      // 理论上 @tiptap/markdown 始终按 LIFO 闭合；极端异常交叉时回退为显式闭合，不泄露哨兵。
-      let matchIndex = -1;
-      for (let stackIndex = stack.length - 1; stackIndex > 0; stackIndex -= 1) {
-        if (stack[stackIndex].mark === item.mark) {
-          matchIndex = stackIndex;
-          break;
-        }
+    // 跨过链接的交叉选区可能按「开斜、开粗、闭斜、闭粗」到达。
+    // 先从内向外闭合，再重开仍延续的标记，避免把重叠部分及后文的样式一起丢掉。
+    let closing = stack.length - 1;
+    while (closing > 0 && stack[closing].mark !== item.mark) closing--;
+    if (!closing) continue;
+    const nextItem = items[index + 1];
+    for (let depth = stack.length - 1; depth >= closing; depth--) {
+      const frame = stack[depth];
+      const parent = stack[depth - 1];
+      const body = frame.chunks.join('');
+      const after = depth === closing && nextItem?.kind === 'text' ? nextItem.value : '';
+      if (frame.mark && body) {
+        parent.chunks.push(wrapGuardedMark(frame.mark, body, readPreviousChunk(parent.chunks), after));
       }
-      if (matchIndex > 0) {
-        const innerTail = stack.splice(matchIndex);
-        const target = innerTail[0];
-        const body = innerTail.map(frame => frame.chunks.join('')).join('');
-        stack[stack.length - 1].chunks.push(wrapExplicitGuardedMark(target.mark ?? item.mark, body));
-      }
+      frame.chunks.length = 0;
     }
+    stack.splice(closing, 1);
   }
 
   while (stack.length > 1) {
