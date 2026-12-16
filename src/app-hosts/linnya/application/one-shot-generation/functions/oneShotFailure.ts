@@ -20,6 +20,13 @@ export function failure(kind: OneShotFailureKind, code: string): OneShotFailure 
   return { type: 'failure', kind, code, message: messages[kind] };
 }
 
+/** 未归类的异常只留类型名和稳定错误码供排查。message 可能带正文、路径或密钥，不能写日志。 */
+export function describeUnexpectedError(error: unknown): string | undefined {
+  if (error instanceof TextGenerationFailure) return undefined;
+  if (!(error instanceof Error)) return typeof error;
+  return 'code' in error && typeof error.code === 'string' ? `${error.name}:${error.code}` : error.name;
+}
+
 /** 不把异常消息、原始请求或供应商响应投影到日志与传输层。 */
 export function classifyFailure(error: unknown, signal?: AbortSignal) {
   const known = error instanceof TextGenerationFailure ? error : undefined;

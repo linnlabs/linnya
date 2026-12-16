@@ -148,6 +148,15 @@ describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
     for (const value of [request.input.instruction, answer, file, key]) expect(recorded).not.toContain(value);
   });
 
+  it('记账写入失败时终止且不重复请求模型，日志留下可排查的错误类型', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+    const { ai, runOneShot } = open([{ contentChunks: ['正文'], canonicalUsage: usage }]);
+    database.getDb().exec('DROP TABLE one_shot_usage');
+    expect(await runOneShot(request)).toMatchObject({ type: 'failure', kind: 'protocol', code: 'generation_failed' });
+    expect(ai.getCalls()).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ unexpected: 'SqliteError:SQLITE_ERROR' }));
+  });
+
   it('在重试等待开始时取消，不再发起或计入下一次请求', async () => {
     const controller = new AbortController();
     const { ai, streamOneShot } = open([{

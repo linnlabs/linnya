@@ -4,17 +4,18 @@ import { OneShotGenerationRequestSchema, type OneShotGenerationRequest } from '@
 import type { TextGenerationResult } from 'src/domains/model-inference';
 import { getLogger } from 'src/shared/logger';
 import type { OneShotDependencies, OneShotFailure, OneShotGenerationUseCase, OneShotProgress, OneShotTerminal } from '../definitions/oneShotGeneration';
-import { classifyFailure, failure } from '../functions/oneShotFailure';
+import { classifyFailure, describeUnexpectedError, failure } from '../functions/oneShotFailure';
 import { prepareGeneration } from '../functions/prepareGeneration';
 import { createVisibleAnswer } from '../functions/visibleAnswer';
 
 const logger = getLogger('OneShotGeneration');
 const MAX_RETRIES = 2;
 
-function report(event: OneShotFailure, startedAt: number, request?: OneShotGenerationRequest) {
+function report(event: OneShotFailure, startedAt: number, request?: OneShotGenerationRequest, error?: unknown) {
   logger.warn('一次性生成失败', {
     purpose: request?.purpose, modelId: request?.modelId, kind: event.kind, code: event.code,
     durationMs: Date.now() - startedAt,
+    ...(error === undefined ? {} : { unexpected: describeUnexpectedError(error) }),
   });
   return event;
 }
@@ -45,6 +46,7 @@ export function createOneShotGeneration({ text, record }: OneShotDependencies): 
         let event: OneShotTerminal;
         let retryable = false;
         let cancelled = false;
+        let cause: unknown;
         try {
           const reply = await text.stream(generation, {
             traceId,
@@ -62,6 +64,7 @@ export function createOneShotGeneration({ text, record }: OneShotDependencies): 
             ? failure('content_filter', 'content_filter')
             : { type: 'result', text: processResponse(visible.result()), truncated: reply.finishReason === 'length' };
         } catch (error) {
+          cause = error;
           ({ event, retryable, cancelled } = classifyFailure(error, signal));
         }
 
@@ -71,14 +74,14 @@ export function createOneShotGeneration({ text, record }: OneShotDependencies): 
             outcome: event.type === 'result' ? 'success' : cancelled ? 'cancelled' : 'failure' });
         }
         if (event.type === 'result' || cancelled) return event;
-        report(event, startedAt, request);
+        report(event, startedAt, request, cause);
         if (!retryable || retry >= MAX_RETRIES) return event;
         if (emitted) onProgress({ type: 'reset' });
         await delay(250 * 2 ** retry, undefined, { signal });
       }
     } catch (error) {
       const { event, cancelled } = classifyFailure(error, signal);
-      return cancelled ? event : report(event, start, request);
+      return cancelled ? event : report(event, start, request, error);
     }
   }
 
