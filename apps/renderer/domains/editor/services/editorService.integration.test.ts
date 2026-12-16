@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { useNotificationStore } from '@/app/notification';
+import { useFileStore } from '@/app/active-document';
 import { Editor, type JSONContent } from '@tiptap/core';
 import { createPinia, setActivePinia } from 'pinia';
 import { ref } from 'vue';
@@ -39,9 +41,9 @@ it('不重新加载文档，接受修订及远端快照安装后字数自动同�
   setActivePinia(createPinia());
   const editor = new Editor({ extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }), content: documentOf('初始') });
   editors.push(editor);
-  const fileStore = { currentFilePath: '', setDirty: vi.fn(), setFilePath: (id: string) => { fileStore.currentFilePath = id; } };
+  const fileStore = useFileStore();
   gateway.read.mockResolvedValueOnce({ success: true, data: snapshot('原文', 1) });
-  await loadDocumentFromDatabase({ editor, stores: { fileStore, notificationStore: { show: vi.fn() }, annotationStore: ref(null) }, documentId: 'count-document', documentName: 'count.md' });
+  await loadDocumentFromDatabase({ editor, stores: { fileStore, notificationStore: useNotificationStore(), annotationStore: ref(null) }, documentId: 'count-document', documentName: 'count.md' });
   const settings = useEditorDocumentSettingsStore();
   await vi.waitFor(() => expect(settings.characterCount).toBe(2));
 
@@ -80,11 +82,7 @@ it('大文档拒绝块修订后复用的 rootBlock 仍保留 runtime handle 与�
     content: documentOf('初始'),
   });
   editors.push(editor);
-  const fileStore = {
-    currentFilePath: '',
-    setDirty: vi.fn(),
-    setFilePath: (id: string) => { fileStore.currentFilePath = id; },
-  };
+  const fileStore = useFileStore();
   const baseLargeDoc = largeDocument(1500);
   gateway.read.mockResolvedValueOnce({
     success: true,
@@ -107,7 +105,7 @@ it('大文档拒绝块修订后复用的 rootBlock 仍保留 runtime handle 与�
 
   await loadDocumentFromDatabase({
     editor,
-    stores: { fileStore, notificationStore: { show: vi.fn() }, annotationStore: ref(null) },
+    stores: { fileStore, notificationStore: useNotificationStore(), annotationStore: ref(null) },
     documentId: 'large-doc',
     documentName: 'large.md',
   });
@@ -148,9 +146,33 @@ it('大文档拒绝块修订后复用的 rootBlock 仍保留 runtime handle 与�
   gateway.read.mockResolvedValueOnce({ success: true, data: snapshot('切到小文档', 1) });
   await loadDocumentFromDatabase({
     editor,
-    stores: { fileStore, notificationStore: { show: vi.fn() }, annotationStore: ref(null) },
+    stores: { fileStore, notificationStore: useNotificationStore(), annotationStore: ref(null) },
     documentId: 'small-doc',
     documentName: 'small.md',
   });
   expect(getHydratedRootBlockRuntimeHandle('large-root-2', editor)).toBeNull();
+});
+
+it('同文档的刷新和修订提交分别恢复，读取成功不代替用户的修订决定', async () => {
+  setActivePinia(createPinia());
+  const editor = new Editor({ extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }), content: documentOf('初始') });
+  editors.push(editor);
+  const fileStore = useFileStore();
+  const notificationStore = useNotificationStore();
+  const data = snapshot('原文', 1, true);
+  gateway.read.mockResolvedValueOnce({ success: true, data });
+  await loadDocumentFromDatabase({ editor, stores: { fileStore, notificationStore, annotationStore: ref(null) }, documentId: 'article', documentName: 'article.md' });
+  fileStore.setDirty(true);
+  gateway.read.mockResolvedValueOnce({ success: false, error: 'read failed' });
+  await refreshMarkdownDocumentSession(editor, 'article');
+  gateway.commit.mockResolvedValueOnce({ success: false, error: 'commit failed' });
+  await expect(useRevisionStore(editor).acceptAllRevisionsInDocument()).rejects.toThrow();
+  expect(notificationStore.visible).toMatchObject([{ persistent: true }, { persistent: true }]);
+  const revisionFailure = notificationStore.visible[1];
+  gateway.read.mockResolvedValueOnce({ success: true, data });
+  await refreshMarkdownDocumentSession(editor, 'article');
+  expect(notificationStore.visible).toEqual([revisionFailure]);
+  gateway.commit.mockResolvedValueOnce({ success: true, data: snapshot('现在已经修订完成', 2) });
+  await useRevisionStore(editor).acceptAllRevisionsInDocument();
+  expect(notificationStore.visible).toEqual([]);
 });
