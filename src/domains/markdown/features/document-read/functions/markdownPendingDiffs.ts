@@ -8,7 +8,7 @@ import { isMarkdownHtmlBlock } from '../../normalization';
  * - 该模块不触达 DB，只接收 pendings + baseBlocks，返回精简 diff 信息
  */
 
-import type { FlattenedBlock } from '@app/schemas';
+import type { FlattenedMarkdownBlock } from '../../../shared/markdownBlockProjection';
 import { computePlainTextDiff, type PlainTextDiffSegment } from '@linnya/text-diff-core';
 import { maskMarkdownCitationTokens } from '../../../../citation';
 import type { MarkdownPendingRevisionLike } from '../../pending-revisions';
@@ -45,7 +45,7 @@ export type BlockPendingDiff = {
  * - 如果 new/base 完全相同则跳过（避免噪音）
  */
 export function buildMarkdownPendingDiffs(params: {
-  baseBlocks: FlattenedBlock[];
+  baseBlocks: FlattenedMarkdownBlock[];
   pendings: readonly MarkdownPendingRevisionLike[];
 }): BlockPendingDiff[] {
   const { baseBlocks, pendings } = params;
@@ -76,10 +76,10 @@ export function buildMarkdownPendingDiffs(params: {
     const ref = baseEntry.ref;
     // pendingDiffs 是旁路详情，不具备正文窗口的 citation metadata。这里仅保留“发生了引用变化”
     // 的语义，禁止让可直接引用的 ref 绕过 read_file 正文窗口进入模型上下文。
-    const baseTextForDiff = op === 'insert' ? '' : maskBody(baseEntry.text);
+    const baseTextForDiff = op === 'insert' ? '' : baseEntry.html ? baseEntry.text : maskMarkdownCitationTokens(baseEntry.text);
     const newTextForDiff = op === 'delete'
       ? ''
-      : maskBody(rev.new_markdown ?? '');
+      : maskBody(rev.new_markdown ?? '', metaForRev.blockType);
 
     // 计算块级 diff：先拿到完整 diff，再过滤掉 equal 片段，仅保留 insert/delete。
     const rawSegments = computePlainTextDiff(baseTextForDiff, newTextForDiff);
@@ -101,6 +101,6 @@ export function buildMarkdownPendingDiffs(params: {
   return pendingDiffs;
 }
 
-function maskBody(text: string): string {
-  return isMarkdownHtmlBlock(text) ? text : maskMarkdownCitationTokens(text);
+function maskBody(text: string, blockType: unknown): string {
+  return isMarkdownHtmlBlock(text, blockType) ? text : maskMarkdownCitationTokens(text);
 }

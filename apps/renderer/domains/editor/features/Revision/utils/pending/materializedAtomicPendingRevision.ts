@@ -60,7 +60,10 @@ export async function partitionMaterializedAtomicPendingRevisions(doc: ProseMirr
       continue;
     }
     try {
-      const classification = await classifyPendingMarkdownTopLevelBlock(markdown, { operation, blockId: parsed.blockId ?? undefined });
+      // 全文已识别的 HTML 续行脱离列表后可能满足缩进代码规则。与接受端一样重放原始块。
+      const classification = parsed.metadata?.blockType === 'html'
+        ? { status: 'atomic-block' as const, event: { block_type: 'HtmlBlock', raw_content_fallback: markdown } }
+        : await classifyPendingMarkdownTopLevelBlock(markdown, { operation, blockId: parsed.blockId ?? undefined });
       if (classification.status === 'atomic-block') {
         items.push({ parsed, plan: { kind: 'block-replace', contentBlock: materializeAtomicContentBlock(doc.type.schema, classification.event) } });
       } else if (replacesHtml && (classification.status === 'single-block' || classification.status === 'table')) {

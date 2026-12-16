@@ -57,6 +57,23 @@ it('生产编辑器保留源码，按整块查找，修改与拆块分别只需�
   expect(readHtmlBlockSource(history, id)).toBeNull()
 })
 
+it('深层列表续行在本地编辑和单块审阅中保留原文，不降为缩进代码', async () => {
+  const html = '    <div>\n      内容\n    </div>  '
+  const editor = await createEditor(`- 外层\n  - 内层\n\n${html}`)
+  const id = editor.state.doc.lastChild?.attrs.id
+  const edited = html.replace('内容', '修改')
+  expect(await commitHtmlBlockSource(editor, id, edited)).toBe(true)
+  expect(readHtmlBlockSource(editor, id)).toBe(edited)
+  expect(editor.commands.undo()).toBe(true)
+  const revision = useRevisionStore(editor)
+  await revision.installPendingSnapshot([{
+    id: 'proposal', revision: 1, blockId: id, source: 'ai', operation: 'update',
+    newMarkdown: edited, metaJson: JSON.stringify({ operation: 'update', blockType: 'html' }), createdAt: 1, updatedAt: 1,
+  }])
+  expect(editor.state.doc.lastChild?.firstChild?.attrs.source).toBe(edited)
+  expect(revision.readBaseline().lastChild?.firstChild?.attrs.source).toBe(html)
+})
+
 it('打印快照保留折叠内容与图片替代文字，不向打印页传入原始资源', async () => {
   const editor = await createEditor(source)
   const snapshot = await prepareMarkdownHtmlForPdf(editor.getHTML())

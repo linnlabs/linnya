@@ -78,7 +78,8 @@ export async function preparePendingReplacements(input: {
     }
     const imported = await importPendingMarkdownRootBlock(
       pending.new_markdown,
-      input.importer ?? importMarkdownToDocJson
+      input.importer ?? importMarkdownToDocJson,
+      metadata,
     );
     input.signal?.throwIfAborted();
     if (!imported)

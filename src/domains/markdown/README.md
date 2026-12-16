@@ -242,3 +242,5 @@ AudioBlock 已从生产 Renderer/backend schema、创建入口和 Editor 运行�
 正式文档以 `rootBlock → htmlBlock` 保存独立 HTML 块。子块沿用 `id`、`blockType=html`，必填字符串 `source` 是唯一正文。Rust 负责分块，前后端直接写出原文。块内缩进、换行与行尾空白计入字符数、块范围和精确编辑。相邻块间隔和文件末尾仍按 Markdown 规范化，原有段落不迁移。旧客户端不识别新节点，读写端需同步升级。
 
 Agent 文件接口不变。引用、链接、图片、批注不扫描 HTML 源码；块外批注仍以空行分隔。Citation 接纳从正文投影中排除 HTML，窗口别名回投使用原始范围，避免重写同文的代码示例或从源码中段起读的窗口。Pending 以整个块增删改，接受时走正常单块准入，拒绝不改基线。净化结果只用于显示，不进入正文和历史。业务回归见 `features/document-write/__tests__/pendingWrite.integration.test.js`。
+
+全文写入按目标下标把 `blockType=html` 带入 Pending 元数据，原文只放在 `new_markdown`。深层列表的续行可能有四列以上缩进。脱离上下文在顶层重分块会把它解释为代码，因此预览和接受重放全文已接纳的块事件，仍走原有节点物化与 schema 校验。

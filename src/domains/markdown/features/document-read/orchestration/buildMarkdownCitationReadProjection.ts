@@ -104,7 +104,7 @@ function buildPendingCitationFacts(pending: MarkdownPendingRevisionLike): Pendin
   const snapshots: DocumentCitationNodeSnapshot[] = [];
   const citationIdByRef = new Map<string, string>();
 
-  if (isMarkdownHtmlBlock(pending.new_markdown)) return { snapshots, citationIdByRef };
+  if (isMarkdownHtmlBlock(pending.new_markdown, metadata.blockType)) return { snapshots, citationIdByRef };
   for (const ref of extractCanonicalCitationRefs(pending.new_markdown)) {
     const citationId = `pending:${pending.target_block_id}:${ref}`;
     citationIdByRef.set(ref, citationId);

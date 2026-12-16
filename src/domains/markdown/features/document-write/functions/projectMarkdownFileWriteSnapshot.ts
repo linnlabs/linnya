@@ -55,7 +55,7 @@ export function projectMarkdownFileWriteSnapshot(input: MarkdownFileWriteSnapsho
   const reservedRefs = new Set(sources.map(source => source.ref));
   for (const source of reservedSources) reservedRefs.add(source.ref);
   for (const pending of input.pendings) {
-    if (isMarkdownHtmlBlock(pending.new_markdown ?? '')) continue;
+    if (isMarkdownHtmlBlock(pending.new_markdown ?? '', parsePendingMetadata(pending.meta_json)?.blockType)) continue;
     for (const ref of extractCanonicalCitationRefs(pending.new_markdown ?? '')) reservedRefs.add(ref);
   }
   return { currentText: serializeMarkdownBlocks(current.viewBlocks), sources, reservedSources,

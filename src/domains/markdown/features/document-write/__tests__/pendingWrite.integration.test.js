@@ -128,6 +128,24 @@ it.each(['insert', 'update'])('公式 %s：真实写入、拒绝、接受、删�
   expect(store.getDocument('test-document').content.some(root => root.content[0].type === 'latexBlock')).toBe(false)
 })
 
+it('深层列表续行的 HTML 在全文中接纳，分开审阅后仍保留缩进和原始块类型', async () => {
+  const { projectMarkdownFileWriteSnapshot } = await import('../functions/projectMarkdownFileWriteSnapshot')
+  const { store, write, rows } = setup(['Alpha'])
+  const source = '    <div>\n      [@Abc234]\n    </div>  '
+  const markdown = `Alpha\n\n- 外层\n  - 内层\n\n${source}`
+  const snapshot = () => projectMarkdownFileWriteSnapshot({ content: store.getDocument('test-document'), pendings: rows(), versionNumber: 1 })
+  await write(markdown)
+  expect(snapshot().currentText).toBe(markdown)
+  const apply = new PendingRevisionApplyService(store)
+  await apply.commitEditorRevision({
+    documentId: 'test-document', expectedVersionNumber: store.getLatestVersion('test-document').version_number,
+    expectedPending: rows().map(row => ({ id: row.id, revision: row.revision })),
+    baseline: store.getDocument('test-document'), decision: { mode: 'accept' },
+  })
+  expect(store.getDocument('test-document').content.at(-1).content[0]).toMatchObject({ type: 'htmlBlock', attrs: { source } })
+  expect(snapshot().currentText).toBe(markdown)
+})
+
 it('HTML 源码经过文件写入、审阅、重读和原样回写，块内引用和图片不参与接纳', async () => {
   const { buildMarkdownDocumentFromText, markdownTextDocumentBuilder } = await import('../orchestration/buildMarkdownDocumentFromText')
   const { prepareMarkdownFileWrite, projectMarkdownFileEditText } = await import('../orchestration/prepareMarkdownFileWrite')

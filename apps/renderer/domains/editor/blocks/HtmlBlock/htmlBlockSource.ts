@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { MarkdownAnnotationsSchema } from '@app/schemas'
 import { generateBlockId } from '../../../../shared/utils/idUtils'
+import { createMarkdownSerializer } from '../../../../shared/utils/markdownSerializer'
 import { getBlockPosIndex } from '../../extensions/position/blockPosIndex'
 import { useRevisionStore } from '../../features/Revision/useRevisionStore'
 import { blockEventsToRootBlockNodes, collectEditorImageSources, parseMarkdownToBlockEvents } from '../../services/markdownRuntime'
@@ -29,10 +30,16 @@ export async function commitHtmlBlockSource(editor: Editor, rootId: string, sour
   const original = editableBlock(editor, rootId)
   if (!original) return false
   if (source === original.source) return true
-  const events = await parseMarkdownToBlockEvents(source)
+  // 四列续行单独解析会变成缩进代码。带上紧邻的真实列表项恢复容器，只替换本次编辑的部分。
+  const previous = editor.state.doc.resolve(original.pos).nodeBefore
+  const list = previous?.firstChild?.type.name === 'listItemBlock' ? previous : null
+  const prefix = list ? `${createMarkdownSerializer().serialize(list)}\n\n` : ''
+  const parsed = await parseMarkdownToBlockEvents(prefix + source)
   const current = editableBlock(editor, rootId)
   if (!current || current.child !== original.child) return false
   const { schema, state } = editor
+  if (list && (parsed[0]?.block_type !== 'ListItemBlock' || state.doc.resolve(current.pos).nodeBefore !== list)) return false
+  const events = list ? parsed.slice(1) : parsed
   const [first, ...rest] = blockEventsToRootBlockNodes(events, schema, {
     imageSources: collectEditorImageSources(state.doc), copyImages: true,
   })

@@ -1,8 +1,9 @@
 import { isRecord } from '@linnya/foundation';
 import { parseMarkdownToBlocksInNodeSync } from './parserAdapterNode';
 
-/** Pending 只存一个根块的 Markdown，没有可直接查询的节点类型。 */
-export function isMarkdownHtmlBlock(markdown: string): boolean {
+/** 全文写入带有块类型。直接提交的单块 Markdown 仍由正式解析器判断。 */
+export function isMarkdownHtmlBlock(markdown: string, blockType?: unknown): boolean {
+  if (blockType === 'html') return true;
   if (!markdown.includes('<')) return false;
   const [event, next] = parseMarkdownToBlocksInNodeSync(markdown);
   return !next && event?.block_type === 'HtmlBlock';
