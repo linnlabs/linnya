@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import type { JsonValue } from '@app/schemas';
 import { assertPortableMarkdownDocument, parseMarkdownDocument, serializeMarkdownDocument } from '../index';
+
+function isJsonObject(value: JsonValue): value is { [key: string]: JsonValue } {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
 describe('portable Markdown document conversion', () => {
   it.each(['前<img-card src="x">后', '前<a-card href="x">字</a>后', '前<strong-tag>字</strong>后'])(
@@ -497,13 +502,20 @@ it('按位置与写法矩阵验证代码块、列表、行内代码与自定义�
   const F = '```';
   const F4 = '````';
 
-  type AnyJson = { type?: string; text?: string; attrs?: Record<string, unknown>; content?: AnyJson[] };
-  const collectRawText = (node: AnyJson): string =>
-    (node.text ?? '') + (node.content ?? []).map(collectRawText).join('\n');
-  const collectCodeBlocks = (node: AnyJson): string[] => [
-    ...(node.type === 'codeBlock' ? [collectRawText(node)] : []),
-    ...(node.content ?? []).flatMap(collectCodeBlocks),
-  ];
+  const collectRawText = (node: JsonValue): string => {
+    if (typeof node === 'string') return node;
+    if (!isJsonObject(node)) return '';
+    const content = Array.isArray(node.content) ? node.content : [];
+    return (typeof node.text === 'string' ? node.text : '') + content.map(collectRawText).join('\n');
+  };
+  const collectCodeBlocks = (node: JsonValue): string[] => {
+    if (!isJsonObject(node)) return [];
+    const content = Array.isArray(node.content) ? node.content : [];
+    return [
+      ...(node.type === 'codeBlock' ? [collectRawText(node)] : []),
+      ...content.flatMap(collectCodeBlocks),
+    ];
+  };
   const collectMarkedCodes = (tokens: ReadonlyArray<Record<string, unknown>>): string[] =>
     tokens.flatMap(token => {
       if (token.type === 'code' && typeof token.text === 'string' && token.text.trim()) return [token.text];
@@ -536,7 +548,7 @@ it('按位置与写法矩阵验证代码块、列表、行内代码与自定义�
   ];
 
   const assertLosslessAndStable = (label: string, source: string, mustKeep: readonly string[] = []) => {
-    const doc = parseMarkdownDocument(source) as AnyJson;
+    const doc = parseMarkdownDocument(source);
     expect(() => assertPortableMarkdownDocument(doc), label).not.toThrow();
     const rawText = collectRawText(doc);
     const codeBlocks = collectCodeBlocks(doc);
@@ -588,8 +600,8 @@ it('编辑器创建的下划线、高亮、上下标与行内公式在各容器�
   type InlineNode = {
     type: string;
     text?: string;
-    attrs?: Record<string, unknown>;
-    marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
+    attrs?: Record<string, JsonValue>;
+    marks?: Array<{ type: string; attrs?: Record<string, JsonValue> }>;
   };
   const text = (value: string, ...markNames: string[]): InlineNode => ({
     type: 'text',
@@ -645,7 +657,7 @@ it('编辑器创建的下划线、高亮、上下标与行内公式在各容器�
 
   const containers: ReadonlyArray<{
     readonly name: string;
-    readonly build: (content: readonly InlineNode[]) => Record<string, unknown>;
+    readonly build: (content: readonly InlineNode[]) => JsonValue;
     readonly extractInline: (doc: Record<string, unknown>) => readonly InlineNode[];
   }> = [
     {
@@ -743,7 +755,8 @@ it('编辑器创建的下划线、高亮、上下标与行内公式在各容器�
       if (item.expectShorthand) {
         expect(md1, `${label}: 应保持短写法`).toContain(item.expectShorthand);
       }
-      const reparsed = parseMarkdownDocument(md1) as Record<string, unknown>;
+      const reparsed = parseMarkdownDocument(md1);
+      if (!isJsonObject(reparsed)) throw new Error('expected a JSON document object');
       expect(normalizeInline(container.extractInline(reparsed)), `${label}: ${md1}`).toEqual(
         normalizeInline(item.content),
       );
@@ -776,7 +789,7 @@ it('不从 1 开始的编号列表紧跟段落或引用块时补空行写出，�
 
   const cases: ReadonlyArray<{
     readonly name: string;
-    readonly doc: Record<string, unknown>;
+    readonly doc: JsonValue;
     readonly expectedMarkdown: string;
   }> = [
     {
