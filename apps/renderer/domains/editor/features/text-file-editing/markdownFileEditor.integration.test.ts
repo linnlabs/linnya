@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { NodeSelection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/vue-3';
 import { createMarkdownFileEditor } from './functions/createMarkdownFileEditor';
 
 let editor: Editor | undefined;
-afterEach(() => editor?.destroy());
+beforeEach(() => { setActivePinia(createPinia()); });
+afterEach(() => { editor?.destroy(); vi.unstubAllGlobals(); });
 
 describe('独立 Markdown 文件编辑', () => {
   it('渲染并编辑标题、列表、表格、任务、图片和正式 CodeBlock，保存保留语义与元数据', () => {
@@ -18,7 +21,8 @@ describe('独立 Markdown 文件编辑', () => {
     expect(editor.view.dom.querySelector('strong')?.textContent).toBe('成果');
     expect(editor.view.dom.querySelector('table')?.textContent).toContain('研发');
     expect(editor.view.dom.querySelector<HTMLInputElement>('input[type=checkbox]')?.checked).toBe(true);
-    expect(editor.view.dom.querySelector('img')?.getAttribute('src')).toBe('https://example.com/image.png');
+    expect(editor.view.dom.querySelector('img')).toBeNull();
+    expect(editor.view.dom.querySelector('[role=link]')?.textContent).toBe('流程');
     expect(editor.view.dom.querySelector('.hljs-keyword')?.textContent).toBe('const');
     expect(editor.state.doc.textContent).not.toContain('name: report');
     expect(session.readContent()).toBe(content);
@@ -36,6 +40,29 @@ describe('独立 Markdown 文件编辑', () => {
     editor.commands.undo();
     expect(session.readContent()).toBe(content);
     expect(onChange).toHaveBeenLastCalledWith(content);
+  });
+
+  it('远程图片和徽章不挂载 img，复制粘贴保留两层地址，内嵌图片正常显示', () => {
+    const badge = '[![状态](https://example.com/build.svg "构建")](https://example.com/ci)';
+    const content = `${badge}\n\n![](//example.com/icon.png)\n\n![内嵌](data:image/png;base64,AAAA)`;
+    const session = createMarkdownFileEditor({ content, label: 'notes.md', readonly: false, onChange: () => {} });
+    editor = session.editor;
+    const { view } = editor;
+    expect(Array.from(view.dom.querySelectorAll('[role=link]'), link => link.textContent)).toEqual(['状态', '远程图片']);
+    expect(Array.from(view.dom.querySelectorAll('img'), image => image.src)).toEqual(['data:image/png;base64,AAAA']);
+    expect(session.readContent()).toBe(content);
+    // jsdom 没有 ClipboardEvent，粘贴的 HTML 仍走 ProseMirror 自己的剪贴板解析。
+    vi.stubGlobal('ClipboardEvent', Event);
+    const original = editor.state.doc;
+    original.forEach((node, pos) => {
+      if (node.type.name !== 'image') return;
+      view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
+      const copy = view.serializeForClipboard(view.state.selection.content());
+      expect(view.pasteHTML(copy.dom.innerHTML)).toBe(true);
+      expect(view.state.doc.nodeAt(pos)?.eq(node)).toBe(true);
+    });
+    expect(editor.getMarkdown()).toContain(badge);
+    expect(session.readContent()).toBe(content);
   });
 
   it('编辑相邻段落时保留原生 HTML 与注释，显示时过滤脚本', () => {

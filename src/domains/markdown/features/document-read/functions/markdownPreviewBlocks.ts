@@ -8,37 +8,9 @@
  * - 不做防御性“猜测修复”，只按 pending_revisions 表的真实数据合并
  */
 
+import { isMarkdownHtmlBlock } from '../../normalization';
 import type { FlattenedMarkdownBlock } from '../../../shared/markdownBlockProjection';
-import type { MarkdownPendingRevisionLike } from '../../pending-revisions';
-
-/**
- * PendingRevision 旧行元数据（只用于 operation 回放）
- */
-type PendingMeta = {
-  operation?: 'update' | 'insert' | 'delete';
-  listSeparatorBefore?: 'tight' | 'loose' | null;
-};
-
-/**
- * 从 meta_json 解析 PendingMeta
- */
-function parsePendingMeta(metaJson: string | null): PendingMeta | null {
-  if (!metaJson) return null;
-  try {
-    const parsed: unknown = JSON.parse(metaJson);
-    if (!parsed || typeof parsed !== 'object') return null;
-    const obj = parsed as Record<string, unknown>;
-    const operation = obj.operation;
-    const op =
-      operation === 'update' || operation === 'insert' || operation === 'delete'
-        ? operation
-        : undefined;
-    const spacing = obj.listSeparatorBefore;
-    return { operation: op, ...(spacing === 'tight' || spacing === 'loose' || spacing === null ? { listSeparatorBefore: spacing } : {}) };
-  } catch {
-    return null;
-  }
-}
+import { parsePendingMetadata, type MarkdownPendingRevisionLike } from '../../pending-revisions';
 
 /**
  * 把 pending revisions 合并到 baseBlocks，生成 previewBlocks。
@@ -72,7 +44,8 @@ export function buildMarkdownPreviewBlocks(params: {
       continue;
     }
 
-    const meta = parsePendingMeta(pending.meta_json);
+    const meta = parsePendingMetadata(pending.meta_json);
+    const spacing = meta?.listSeparatorBefore;
     // operation 已是 pending 表的正式字段；meta_json 只服务旧行回放，不能反向覆盖正式事实。
     const op = pending.operation ?? meta?.operation;
 
@@ -94,7 +67,8 @@ export function buildMarkdownPreviewBlocks(params: {
     preview.push({
       ...block,
       text: pending.new_markdown,
-      ...(meta?.listSeparatorBefore !== undefined ? { listSeparatorBefore: meta.listSeparatorBefore ?? undefined } : {}),
+      html: isMarkdownHtmlBlock(pending.new_markdown, meta?.blockType) || undefined,
+      ...(spacing === 'tight' || spacing === 'loose' || spacing === null ? { listSeparatorBefore: spacing ?? undefined } : {}),
     });
   }
 

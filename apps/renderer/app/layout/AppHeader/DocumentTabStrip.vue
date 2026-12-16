@@ -126,6 +126,7 @@ import {
 } from '@/app/layout/orchestration/documentTabs';
 import { getDocumentTypeByActiveType } from '@/app/plugins/registry';
 import { useWorkspaceTree } from '@/domains/workspace/tree';
+import { isMacPlatform } from '@/shared/utils/platform';
 import { resolveWorkspaceNodeDisplayName } from '@/domains/workspace/functions/resolveWorkspaceNodeDisplayName';
 
 /**
@@ -138,7 +139,7 @@ const tabsStore = useDocumentTabsStore();
 const layoutStore = useLayoutStore();
 const treeStore = useWorkspaceTree();
 const { layoutMessage } = useLayoutLocalization();
-const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+const isMac = isMacPlatform();
 
 const tabsState = computed(() => tabsStore.stateFor(props.projectId));
 const activeId = computed(() => layoutStore.state.activeDocument?.id ?? null);

@@ -226,7 +226,7 @@ describe('底部运行状态行', () => {
       createTestAnswerMessage({ id: 'a1', metadata: { run_id: RUN_ID, is_complete: false } }),
     ];
     await advance(2_000);
-    expect(read()).toMatchObject({ text: '正在写回答', motion: 'sway' });
+    expect(read()).toMatchObject({ text: '正在生成回答', motion: 'sway' });
   });
 
   it('工具 owner 开始的一段工作：从找灵感到提交计划一直说“寻找灵感中”，提交计划时换成它自己的文字', async () => {
@@ -260,7 +260,7 @@ describe('底部运行状态行', () => {
     expect(read()?.text).toBe('正在创作计划');
     setRun('awaiting_user');
     await nextTick();
-    expect(read()).toMatchObject({ text: '等你回答', motion: 'still' });
+    expect(read()).toMatchObject({ text: '待回答', motion: 'still' });
 
     // 批准后继续：不再说“寻找灵感中”，按普通规则显示。
     setRun('running');

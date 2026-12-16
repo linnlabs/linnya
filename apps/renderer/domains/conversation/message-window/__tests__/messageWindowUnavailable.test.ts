@@ -23,9 +23,9 @@ describe('MessageWindowUnavailable', () => {
     const root = container.querySelector('.message-window-unavailable');
     expect(root?.getAttribute('role')).toBe('status');
     expect(root?.querySelector('.message-window-unavailable__title')?.textContent?.trim())
-      .toBe('这段对话的历史记录无法显示');
+      .toBe('无法显示该对话的历史记录');
     expect(root?.querySelector('.message-window-unavailable__description')?.textContent?.trim())
-      .toBe('下次启动 Linnya 时会自动再试一次。');
+      .toBe('下次启动 Linnya 时将自动重试。');
     app.unmount();
   });
 });

@@ -109,7 +109,7 @@ try {
     await clickPair('.plugin-store-install-button');
     // 安装完成的卡片会离开市场；两个卡片都移走后再回到已有插件核对运行状态。
     await run('wait', '--expr', `(()=>{${cards}return cards.every(card=>!card);})()`);
-    await run('click', 'text=已有插件');
+    await run('click', 'text=已安装');
     await waitCards('input[type=checkbox]:checked:not(:disabled)');
     await run('wait', '--selector', sidebar);
     evidence.json('parallel-reinstalled', checkState(1, 1));

@@ -8,6 +8,7 @@
 
 import { onMounted, onBeforeUnmount } from 'vue';
 import { isModalOverlayOpen } from '@linnya/renderer-ui';
+import { isMacPlatform } from '@/shared/utils/platform';
 import { useUIStore } from '@/shared/stores/ui';
 import { useFileStore } from '@/app/active-document';
 import { useNotificationStore } from '@/app/notification';
@@ -50,7 +51,7 @@ export function useGlobalKeyboardShortcuts() {
    * 全局快捷键事件处理器
    */
   const handleGlobalKeyDown = async (event: KeyboardEvent) => {
-    const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+    const isMac = isMacPlatform();
     const isModF = matchesPrimaryLetterShortcut(event, 'f', isMac);
     const isModS = matchesPrimaryLetterShortcut(event, 's', isMac);
     

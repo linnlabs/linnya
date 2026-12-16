@@ -605,10 +605,10 @@ describe('PluginStoreView', () => {
     expect(api.plugins.getDetail).toHaveBeenCalledWith('slides');
     expect(mounted.host.textContent).toContain('介绍');
     expect(mounted.host.textContent).toContain('用于规划、生成和修复演示文稿。');
-    expect(mounted.host.textContent).toContain('技能');
+    expect(mounted.host.textContent).toContain('Skill');
     expect(mounted.host.textContent).toContain('slides-design');
     expect(mounted.host.textContent).toContain('PPT 设计与 deck.js 生成技能。');
-    expect(mounted.host.textContent).toContain('智能体');
+    expect(mounted.host.textContent).toContain('Agent');
     expect(mounted.host.textContent).toContain('Slides Agent');
   });
 
@@ -677,7 +677,7 @@ describe('PluginStoreView', () => {
     await flushVueWork();
 
     expect(mounted.host.textContent).toContain('暂无已安装的插件');
-    expect(mounted.host.textContent).toContain('去插件市场安装吧');
+    expect(mounted.host.textContent).toContain('前往插件市场安装');
     expect(mounted.host.querySelector('.plugin-store-empty-state')).not.toBeNull();
     expect(mounted.host.querySelector('.plugin-store-empty-state.plugin-store-placeholder')).toBeNull();
     const marketTab = readButtons(mounted.host).find(button =>
@@ -850,7 +850,7 @@ describe('PluginStoreView', () => {
     findButtonByText(mounted.host, '卸载').click();
     await flushVueWork();
 
-    expect(confirmDialogState.message).toBe('卸载 Mindmap？插件会从本机移除，但不会删除已有文档数据。');
+    expect(confirmDialogState.message).toBe('将从本机卸载 Mindmap，已有文档数据不会被删除。');
     expect(confirmDialogState.isDangerousAction).toBe(true);
 
     resolveConfirmDialog();

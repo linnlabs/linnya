@@ -60,7 +60,7 @@ describe('远程安装展示规则', () => {
     })).toBe('知识库 0.3.0 需要 Linnya 0.4.0 或更高版本。请先更新 Linnya。');
 
     expect(resolveRemoteFailureShortMessage(createPluginRuntimeError('pluginOperationVersionConflict'), resolveMessage))
-      .toBe('安装没有完成，请在详情页重试');
+      .toBe('安装未完成，请在详情页重试');
   });
 
   it('运行时组件名：已知 ID 用产品名称，未知 ID 用通用名称', () => {

@@ -81,13 +81,13 @@ it('按处分组列出：正式引用带小节和前后一句并标出待删除�
     expect(weekly.querySelector('mark')?.textContent).toBe('供应商访谈纪要 › 一、背景');
     expect(removal.querySelector('.document-backlinks-tag')?.textContent).toBe('待删除');
     expect(parts(board)).toEqual(['选型白板', '', '2 处引用']);
-    expect(text(document.querySelector('[data-group=pending] .document-backlinks-note') ?? undefined)).toBe('Agent 提议新增的引用，在“季度汇报草稿.md”里接受后才算正式引用。');
+    expect(text(document.querySelector('[data-group=pending] .document-backlinks-note') ?? undefined)).toBe('Agent 提议新增的引用，在“季度汇报草稿.md”中接受后生效为正式引用。');
 
     const [linkable, blocked] = rowsOf('mentions');
     expect(linkable.querySelector('mark')?.classList.contains('is-plain')).toBe(true);
     expect(linkable.querySelector<HTMLButtonElement>('.document-backlinks-action')?.disabled).toBe(false);
     expect(blocked.querySelector<HTMLButtonElement>('.document-backlinks-action')?.disabled).toBe(true);
-    expect(text(blocked)).toContain('这一段有待处理的修订，处理后才能设为引用');
+    expect(text(blocked)).toContain('该段落存在待处理修订，处理后才能设为引用');
 
     useLocalizationStore(pinia).setCurrentLocale('en-US');
     await nextTick();
@@ -151,7 +151,7 @@ it('设为引用：进行中按钮全部禁用，成功后重读列表；那处�
     mutations.notify();
     await vi.waitFor(() => expect(rowsOf('mentions')).toHaveLength(2));
     rowsOf('mentions')[0].querySelector<HTMLButtonElement>('.document-backlinks-action')?.click();
-    await vi.waitFor(() => expect(text(document.querySelector('.document-backlinks-alert') ?? undefined)).toBe('那处文字已经改动，列表已刷新。'));
+    await vi.waitFor(() => expect(text(document.querySelector('.document-backlinks-alert') ?? undefined)).toBe('该处文本已变更，列表已刷新。'));
     expect(occurrences).toHaveBeenCalledTimes(4);
   } finally {
     app.unmount();

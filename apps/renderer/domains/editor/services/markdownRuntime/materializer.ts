@@ -263,6 +263,13 @@ export function blockEventsToDocJson(
     const rawFallback =
       typeof event.raw_content_fallback === 'string' ? event.raw_content_fallback : null
 
+    if (typeName === 'HtmlBlock') {
+      if (rawFallback === null) throw new Error('HTML 块缺少源码。')
+      const node = schema.node('htmlBlock', { id: generateBlockId(), blockType: 'html', source: rawFallback })
+      appendRootBlock(schema.node('rootBlock', { id: generateRootBlockId() }, node).toJSON())
+      continue
+    }
+
     if (typeName === 'HtmlComment') {
       if (rawFallback && isMarkdownEmptyBlockAnnotationAnchorComment(rawFallback)) {
         appendRootBlock(buildEmptyBaseRootJson())

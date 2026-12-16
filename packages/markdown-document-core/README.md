@@ -82,3 +82,7 @@ Tiptap 固定为 3.31.3，mathematics 的 peer 仅接受 KaTeX 0.16～0.18。本
 
 
 对象判断直接复用 `@linnya/foundation`，不在校验器内维护另一份机械 guard。
+
+### Workspace HTML 块
+
+正式 Workspace 的 `htmlBlock` 与独立文件的 `fileHtmlBlock` 都把原文存为 `source`。前者是 `rootBlock` 唯一的内容子节点，带块身份和 `blockType=html`，不可包含行内节点，缺少字符串源码时拒绝接纳。后者仍采用标准 Markdown 文档的块分组和 marked token。两者不互转持久化 JSON。编辑器与历史视图用 Host 的 DOMPurify 受限配置展示，工作区不读取远程媒体，本地文件保留图片。独立的只读文档预览在不执行 HTML 的环境下以文本显示原文。显示层没有回写正文的权限。

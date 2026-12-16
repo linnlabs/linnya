@@ -24,6 +24,9 @@ import { ensureWorkspaceServiceToolContext } from '../shared/workspaceToolContex
 export async function readWorkspaceDocumentForTool(
   args: Record<string, unknown>,
   context: ToolContext,
+  createBuiltInProvider: (
+    params: Pick<WorkspaceDocumentReadDependencies, 'db'>,
+  ) => WorkspaceDocumentReadDependencies['resolveDocumentTypeReadProvider'] = createMarkdownDocumentTypeReadProviderResolver,
 ): Promise<WorkspaceDocumentReadResult> {
   const databaseService = context.databaseService;
   if (!databaseService) {
@@ -49,7 +52,7 @@ export async function readWorkspaceDocumentForTool(
     workspaceService: resolvedContext.workspaceService,
     resolveDocumentTypeReadProvider: createWorkspaceDocumentTypeReadProviderResolver({
       context: resolvedContext.context,
-      resolveBuiltIn: createMarkdownDocumentTypeReadProviderResolver({ db }),
+      resolveBuiltIn: createBuiltInProvider({ db }),
     }),
     nodeTypeAccessPolicy: pluginWorkspaceVfsNodeTypeAccessPolicy,
   };

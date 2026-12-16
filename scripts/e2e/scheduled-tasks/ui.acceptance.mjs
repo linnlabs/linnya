@@ -74,7 +74,7 @@ function probeFor(name) {
     await run('wait', '--text', '新建定时任务', '--timeout', '30000');
     await clickNamed('textbox', '名称', EDITOR);
     await run('type', name);
-    await clickNamed('textbox', '每次要做的事', EDITOR);
+    await clickNamed('textbox', '任务指令', EDITOR);
     await run('type', 'Summarize the scheduled acceptance status in one line.');
     await clickNamed('button', '模型', EDITOR);
     await run('click', `text=${MODEL_NAME}`);
@@ -176,12 +176,12 @@ try {
     const runningRun = running.tasks.find(item => item.id === task.id).last_run;
     await main.clickNamed('button', '更多', 'main');
     await main.run('click', 'text=删除任务');
-    await main.run('wait', '--text', '这个任务正在运行', '--timeout', '10000');
+    await main.run('wait', '--text', '此任务正在运行', '--timeout', '10000');
     const dialog = await main.evaluate("return [...document.querySelectorAll('.modal-overlay')].map(node => node.innerText.trim()).join('\\n')");
     evidence.json('delete-running-dialog', { dialog });
-    assert.match(dialog, /删除“验收任务”？/u);
-    assert.match(dialog, /同时停止正在运行的这次/u);
-    await main.run('click', 'text=同时停止正在运行的这次');
+    assert.match(dialog, /删除“验收任务”/u);
+    assert.match(dialog, /同时停止当前运行/u);
+    await main.run('click', 'text=同时停止当前运行');
     await main.run('shot');
     const buttons = await main.evaluate("return [...document.querySelectorAll('.modal-overlay button')].map(b => b.innerText.trim()).filter(Boolean)");
     evidence.json('delete-running-buttons', buttons);
@@ -210,7 +210,7 @@ try {
     assert.match(dialog, /1 个定时任务/u, dialog);
     await main.run('shot');
     const buttons = await main.evaluate("return [...document.querySelectorAll('.modal-overlay button')].map(b => b.innerText.trim()).filter(Boolean)");
-    const together = buttons.find(text => /一起/u.test(text));
+    const together = buttons.find(text => /一并/u.test(text));
     assert.ok(together, json(buttons));
     await main.run('click', `text=${together}`);
     await main.until(main.listTasks, result => result.tasks.find(item => item.id === lowered.id)?.permission_level === 'read_only', 'task lowered');
@@ -236,7 +236,7 @@ try {
     await main.run('wait', '--text', '个定时任务指定了这个模型', '--timeout', '15000');
     const notice = await main.evaluate("return [...document.querySelectorAll('.modal-overlay')].map(node => node.innerText.trim()).join('\\n')");
     evidence.json('model-detail-notice', { notice });
-    assert.match(notice, /有 \d+ 个定时任务指定了这个模型。删除后，它们下一次运行会记为失败并通知你/u, notice);
+    assert.match(notice, /有 \d+ 个定时任务指定了这个模型。删除后，它们的下次运行会记为失败并通知你/u, notice);
     await main.run('shot');
     const buttons = await main.evaluate("return [...document.querySelectorAll('.modal-overlay--alert button')].map(b => b.innerText.trim()).filter(Boolean)");
     assert.ok(buttons.includes('取消'), json(buttons));
@@ -266,7 +266,7 @@ try {
     await anomaly.openScheduledTasks();
     await anomaly.run('wait', '--selector', '[data-testid="scheduled-tasks-clock-anomaly"]', '--timeout', '15000');
     const banner = await anomaly.evaluate("return document.querySelector('[data-testid=\"scheduled-tasks-clock-anomaly\"]').innerText");
-    assert.match(banner, /系统时间看起来不对（显示为 1997/u, banner);
+    assert.match(banner, /检测到系统时间异常（当前显示为 1997/u, banner);
     assert.match(banner, /“立即运行”仍可用/u);
     const created = await anomaly.createTaskThroughForm('时钟异常任务');
     anomalyTask = created.tasks.find(item => item.name === '时钟异常任务');

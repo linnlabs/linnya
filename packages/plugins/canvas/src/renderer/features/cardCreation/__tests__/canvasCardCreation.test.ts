@@ -365,7 +365,7 @@ it('拖文件夹进画布：悬停时就提示不能放，并且不接收放下�
   treeDrag(f.stage, 'dragover', { id: 'doc' });
   treeDrag(f.stage, 'drop', { id: 'doc' });
   await vi.waitFor(() => expect(f.report).toHaveBeenCalledOnce());
-  expect(String(f.report.mock.calls[0]?.[0]?.message)).toBe('画布不能放进它自己');
+  expect(String(f.report.mock.calls[0]?.[0]?.message)).toBe('无法将画布拖入自身');
   expect(f.commit).not.toHaveBeenCalled();
   f.dispose();
   f.creation.dispose();

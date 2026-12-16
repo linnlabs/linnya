@@ -93,6 +93,10 @@ jobs:
           pnpm run test:renderer-ui-package-gate
           pnpm run typecheck:linnya-cli
           pnpm --filter @linnya/foundation typecheck
+          pnpm --filter @linnya/color-core typecheck
+          pnpm --filter @linnya/text-diff-core typecheck
+          pnpm --filter @app/schemas typecheck
+          pnpm --filter @linnya/markdown-document-core typecheck
           pnpm --filter @linnya/plugin-host-contract typecheck
           pnpm --filter @plugin/slides typecheck
       - name: Run workspace plugin tests

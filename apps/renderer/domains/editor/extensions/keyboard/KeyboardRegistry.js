@@ -1,3 +1,5 @@
+import { isMacPlatform } from '@/shared/utils/platform';
+
 /**
  * @typedef {Object} HandlerContext
  * @property {import('prosemirror-view').EditorView} view
@@ -160,7 +162,7 @@ export class KeyboardRegistry {
       }
     });
 
-    const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+    const isMac = isMacPlatform();
     if (requiredModifiers.Mod) {
       if (isMac) {
         requiredModifiers.Meta = true;

@@ -185,9 +185,11 @@ export const slidesRendererPlugin: RendererPluginContribution = {
     {
       id: 'ppt',
       agentId: SLIDES_AGENT_ID,
-      menuText: 'PPT',
-      pillText: 'PPT',
+      menuText: documentLabelText.fallback,
+      pillText: documentLabelText.fallback,
       ariaLabel: agentChoiceAriaText.fallback,
+      menuLocalizedText: documentLabelText,
+      pillLocalizedText: documentLabelText,
       ariaLocalizedText: agentChoiceAriaText,
       iconComponent: SlidesIcon,
     },

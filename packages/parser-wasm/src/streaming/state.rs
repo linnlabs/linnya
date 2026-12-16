@@ -21,11 +21,8 @@ pub(crate) enum BlockState {
         content: String,
         pending_blanks: Vec<String>,
     },
-    /// CommonMark type 2 HTML block 的原文。
-    ///
-    /// 不能在看到 `-->` 时立即结束：CommonMark 把终止符所在整行都算入
-    /// HTML block，因此流式输入必须等到行尾或 finalize。
-    InHtmlComment(String),
+    /// 原文块逐行累积，按空行或专属结束标签收口，内部不触发列表、表格或公式规则。
+    InHtmlBlock(super::html_block::HtmlBlock),
     /// LaTeX 块内部状态
     InLatexBlock {
         latex_type: LatexType,

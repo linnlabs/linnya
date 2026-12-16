@@ -67,6 +67,13 @@
   color: var(--color-accent);
 }
 
+/* 每张 Markdown 图片都是一个块，换成文字后相邻的徽章也要分行，HTML 内的行内图片仍按原排版。 */
+.markdown-file-editor-control .remote-image-placeholder:not(.markdown-file-html *) {
+  display: block;
+  width: fit-content;
+  margin-block: var(--space-1-5);
+}
+
 .markdown-file-editor-control img {
   max-width: 100%;
   height: auto;

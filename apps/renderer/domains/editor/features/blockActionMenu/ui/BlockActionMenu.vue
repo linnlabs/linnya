@@ -152,7 +152,7 @@ const menuPosition = computed(() => {
   };
 });
 
-const FOCUS_HANDLED_EXTERNALLY = new Set(['add-annotation', 'view-history']);
+const FOCUS_HANDLED_EXTERNALLY = new Set(['add-annotation', 'view-history', 'html-edit-source']);
 
 function restoreEditorFocus(editor, triggerEl) {
   if (triggerEl instanceof HTMLElement && document.activeElement === triggerEl) {

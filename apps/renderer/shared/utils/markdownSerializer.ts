@@ -310,6 +310,15 @@ const nodes: { [key: string]: NodeSerializer } = {
       state.closeBlock(node)
     }
   },
+  htmlBlock(state, node) {
+    const source = node.attrs.source
+    if (typeof source !== 'string') throw new Error('HTML 块缺少源码。')
+    if (getLineBreakStyle(state) === 'newline') state.write(source.replace(/\r?\n/g, '\\n') + '\\n\\n')
+    else {
+      state.write(source)
+      state.closeBlock(node)
+    }
+  },
   codeBlock(state, node) {
     const lineBreakStyle = getLineBreakStyle(state)
     const language = typeof node.attrs.language === 'string' ? node.attrs.language : ''

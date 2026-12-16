@@ -1,11 +1,9 @@
 {
   "compilerOptions": {
     "target": "ES2020",
-    "module": "CommonJS",
-    "moduleResolution": "node",
-    "declaration": true,
-    "outDir": "dist",
-    "rootDir": "src",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
@@ -16,20 +14,15 @@
         "../foundation/src/index.ts"
       ]
     },
-    "noEmitOnError": true
+    "noEmit": true
   },
   "include": [
-    "src/**/*"
+    "__tests__/**/*.ts",
+    "src/**/*.test.ts",
+    "src/**/__tests__/**/*.ts"
   ],
   "exclude": [
     "node_modules",
-    "dist",
-    "src/**/*.test.ts",
-    "src/**/*.spec.ts"
-  ],
-  "references": [
-    {
-      "path": "../foundation/tsconfig.build.json"
-    }
+    "dist"
   ]
 }

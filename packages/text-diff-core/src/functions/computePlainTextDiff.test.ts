@@ -4,7 +4,7 @@ import {
   computeDiffStats,
   computePlainTextDiff,
   type PlainTextDiffSegment,
-} from '../index';
+} from '../index.js';
 
 function getTypes(segments: readonly PlainTextDiffSegment[]): PlainTextDiffSegment['type'][] {
   return segments.map(segment => segment.type);

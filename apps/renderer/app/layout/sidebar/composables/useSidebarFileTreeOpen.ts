@@ -20,6 +20,7 @@ import {
   type WorkspaceAssetImagePreviewState,
 } from '@/domains/workspace/features/asset-image-preview';
 import type { IWorkspaceGateway } from '@/shared/ipc/workspaceGateway';
+import { isMacPlatform } from '@/shared/utils/platform';
 import { resolveWorkspaceNodeDisplayName } from '@/domains/workspace/functions/resolveWorkspaceNodeDisplayName';
 import type { SidebarTextPreviewState } from './useSidebarAssetPreviewState';
 
@@ -158,7 +159,7 @@ export function useSidebarFileTreeOpen(options: UseWorkspaceSidebarFileOpenOptio
 
   // 键盘在文件树节点上按 Enter 与鼠标单击走同一条路径，只读修饰键，两种事件都有。
   async function handleTreeItemClick({ node, event }: { node: WorkspaceNode; event: MouseEvent | KeyboardEvent }): Promise<void> {
-    const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
+    const isMac = isMacPlatform();
     const isCtrlOrCmd = (isMac && event.metaKey) || (!isMac && event.ctrlKey);
     const isPlainOpenClick = !event.shiftKey && !isCtrlOrCmd;
     const isKnownNonDocumentNode = nonDocumentNodeTypes.has(node.type);

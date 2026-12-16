@@ -21,6 +21,7 @@ import path from 'node:path';
 import type { ISchemaProvider } from './database/schema-provider';
 import { getWorkspaceSchemaProviders } from '../../features/workspace/infrastructure/sqlite/schema-providers';
 import { getProjectDeletionSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/project-deletion';
+import { completeConversationCommandPermissionSchema } from 'src/app-hosts/linnya/adapters/persistence/conversation-command-permissions/schema';
 import { completeScheduledTaskSchema, getScheduledTaskSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/scheduled-tasks/schema-providers';
 import { getProjectSavedFilterSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/saved-filters';
 import { getConversationSchemaProviders } from '../../app-hosts/linnya/adapters/persistence/event-store/schema-providers';
@@ -365,6 +366,7 @@ export class DatabaseService {
    */
   private createDependentSchema(): void {
     completeScheduledTaskSchema(this.getDb());
+    completeConversationCommandPermissionSchema(this.getDb());
     this.applyProviderSchemas({
       label: 'indexes, views and triggers',
       shouldApply: ddl => this.isDependentDdl(ddl),

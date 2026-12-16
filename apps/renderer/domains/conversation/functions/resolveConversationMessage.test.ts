@@ -72,7 +72,7 @@ describe('resolveConversationMessage', () => {
     expect(resolveConversationMessage(
       'conversation.flow.missingProjectForSend',
       (_key, fallback) => fallback,
-    )).toBe('当前版本会话必须依附项目：缺少 projectId，已中止发送。');
+    )).toBe('当前对话未关联项目，已中止发送。');
 
     expect(resolveConversationMessage(
       'conversation.flow.deepResearch.weeklyLimitReached',
@@ -87,7 +87,7 @@ describe('resolveConversationMessage', () => {
       'conversation.flow.pluginRun.agentChoiceUnavailable',
       (_key, fallback, params) => fallback.replace('{agentChoiceId}', String(params?.agentChoiceId)),
       { agentChoiceId: 'deep-research' },
-    )).toBe('当前会话 Agent 未注册或未启用: deep-research');
+    )).toBe('当前对话 Agent 未注册或未启用：deep-research');
 
     expect(resolveConversationMessage(
       'conversation.flow.pluginRun.executionFailed',
@@ -98,7 +98,7 @@ describe('resolveConversationMessage', () => {
     expect(resolveConversationMessage(
       'conversation.flow.conversationExecutionFailed',
       (_key, fallback) => fallback,
-    )).toBe('Conversation 执行失败');
+    )).toBe('对话执行失败');
 
     expect(resolveConversationMessage(
       'conversation.flow.agentExecutionFailed',

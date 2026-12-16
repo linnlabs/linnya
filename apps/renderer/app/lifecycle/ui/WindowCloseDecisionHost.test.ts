@@ -84,7 +84,7 @@ describe('WindowCloseDecisionHost', () => {
     expect(presented).not.toHaveBeenCalled();
     await settle();
 
-    expect(readDialog()?.textContent).toContain('退出 Linnya？');
+    expect(readDialog()?.textContent).toContain('退出 Linnya');
     expect(readDialog()?.textContent).toContain('正在运行的命令会停止，2 个定时任务会中断。');
     expect(presented).toHaveBeenCalledExactlyOnceWith(message.request_id);
 
@@ -112,7 +112,7 @@ describe('WindowCloseDecisionHost', () => {
   it('保存失败按退出和重启更新分别说明', async () => {
     request(createRequest('1', { kind: 'save_failed', intent: 'ordinary_exit' }));
     await settle();
-    expect(readDialog()?.textContent).toContain('继续会丢失这些修改。');
+    expect(readDialog()?.textContent).toContain('继续操作将丢失未保存的修改。');
     expect(readDialog()?.textContent).toContain('仍要退出');
 
     request(createRequest('2', { kind: 'save_failed', intent: 'install_update' }));

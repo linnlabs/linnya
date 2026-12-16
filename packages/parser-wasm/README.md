@@ -124,3 +124,9 @@ Streaming core 保留已消费前缀的行间隔状态，因此 chunk 切分不�
 ## 图片与公式边界
 
 独占段落的 Markdown 图片输出 `ImageBlock`，标签作为 caption；混排图片保留结构化 fragment 供消费端明确拒绝，不能丢弃。解析器只识别语法，来源权限与资产接管属于 Host。`image_math_tests.rs` 覆盖所有 UTF-8 切分边界；公式正文按 Unicode 字符累计，分隔符仍按 ASCII 判断。文字段首 `[` 的 canonical 输出由序列化器编码为 `&#91;`，避免与块公式起始符冲突。
+
+## 工作区 HTML 分块
+
+流式与一次性解析走同一 `StreamingParserCore`。`HtmlBlock` 的 `raw_content_fallback` 是原始范围，包含块内换行、行尾空格与引用和列表前缀，不含最后的行分隔符。`attrs.sourceStart` 是输入里的 UTF-16 起点，供全文引用投影使用，不进入正文存储。不要用字符串查找反推起点，代码示例里可能出现完全相同的文字。
+
+起始标签由锁定版 pulldown-cmark 判定。第 1 类和第 3～5 类含终止符整行，第 6～7 类到空行或容器末尾，第 7 类不打断普通段落。块外第 2 类 `HtmlComment` 仍交给批注通道。额外接纳独占多行的属性标签，包括单独一行的 `>`。独立单行 `<br>` 仍表示段内换行。GFM 管道表单元格只收行内语法，HTML 表格的整段源码则由 HTML 块持有。

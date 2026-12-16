@@ -19,7 +19,7 @@ export async function runProjectDeletionScenario({ cdp, evaluate, waitFor, proje
   await evaluate(cdp, `document.querySelectorAll('.sidebar-project-menu-wrapper .select-option')[2].click()`);
   await waitFor(() => evaluate(cdp, `Boolean(document.querySelector('.alert-dialog-footer button'))`), '项目删除确认');
   const confirmation = await evaluate(cdp, `document.querySelector('.alert-dialog-message').textContent`);
-  assert.match(confirmation, /全部对话及其关联数据|all conversations, and associated data/);
+  assert.match(confirmation, /全部对话与关联数据|conversations, and associated data/);
   await evaluate(cdp, `Array.from(document.querySelectorAll('.alert-dialog-footer button')).at(-1).click()`);
   const after = await waitFor(() => evaluate(cdp, `(async () => {
     const { useNavigationScope } = await import('/apps/renderer/app/navigation/index.ts');

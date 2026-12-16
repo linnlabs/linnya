@@ -31,7 +31,7 @@ describe('Agent 逐卡审阅投影', () => {
     expect(describeCanvasAgentGroupSummary(own)).toBe('Agent 新增 1、修改 1、删除 1 张');
     expect(describeCanvasAgentGroupHeading(own, now)).toMatch(/^Agent 改动 · 14:05$/u);
     const approval = { id: 'p', groupId: 'group', requestId: 'r', reason: 'delete_threshold' as const, operationCount: 20, elementIds: [], baseSequence: 1, expectedRevisions: [], deletedUserCardCount: 20, movedUserCardCount: 0, createdAt: 1 };
-    expect(describeCanvasAgentApproval({ ...named, pendingApproval: approval })).toBe('Claude Code · CLI 要批量删除，待确认（20 项）');
+    expect(describeCanvasAgentApproval({ ...named, pendingApproval: approval })).toBe('Claude Code · CLI 请求批量删除，待确认（20 项）');
     expect(describeCanvasAgentApproval({ ...own, pendingApproval: approval })).toBe('批量删除待确认（20 项）');
     expect(describeCanvasAgentApproval(named)).toBeNull();
   });
@@ -39,7 +39,7 @@ describe('Agent 逐卡审阅投影', () => {
     const elements = [card('c1', 100, 100), card('c2', 100, 0)]; const value = group({ reviewedElementIds: [elements[0]!.id] });
     const targets = projectCanvasReviewTargets(value, elements);
     expect(targets.map(target => target.id)).toEqual(['c2', 'c1', 'c3']);
-    expect(targets[0]?.description).toBe('Agent 改了颜色、文字或内容');
+    expect(targets[0]?.description).toBe('Agent 修改了颜色、文字或内容');
     expect(selectCanvasReviewTarget(targets, null, 1)?.id).toBe('c2');
     expect(selectCanvasReviewTarget(targets, targets[0]!.id, -1)?.id).toBe('c3');
     expect(projectCanvasReviewMarkers({ groups: [value], elements, camera: { x: 0, y: 0, zoom: 1 }, activeId: value.id }).map(marker => marker.id)).toEqual(['c2', 'c3']);

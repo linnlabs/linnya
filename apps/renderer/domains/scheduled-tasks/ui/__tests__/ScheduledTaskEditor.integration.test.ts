@@ -192,13 +192,13 @@ describe('定时任务编辑表单', () => {
     mocks.previewSchedule.mockResolvedValue({ ok: false, code: 'too_frequent', message: 'too frequent' });
     mount({ task: task(), defaultProjectId: 'p1' });
     await settlePreview();
-    expect(host.querySelector('[data-testid="scheduled-task-schedule-error"]')?.textContent).toContain('最短是 1 小时');
+    expect(host.querySelector('[data-testid="scheduled-task-schedule-error"]')?.textContent).toContain('最短为 1 小时');
     await submit(host);
     expect(mocks.update).not.toHaveBeenCalled();
 
     mocks.previewSchedule.mockRejectedValueOnce(new Error('offline'));
     await submit(host);
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('没能检查时间');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('未能校验时间规则');
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
@@ -228,8 +228,8 @@ describe('定时任务编辑表单', () => {
     const { emitted } = mount({ task: null, defaultProjectId: 'p1' });
     await flush();
     await submit(host);
-    expect(host.textContent).toContain('写一个名称');
-    expect(host.textContent).toContain('写清楚每次要做什么');
+    expect(host.textContent).toContain('请输入任务名称');
+    expect(host.textContent).toContain('请输入任务指令');
     expect(mocks.create).not.toHaveBeenCalled();
     expect(emitted.saved).toHaveLength(0);
   });

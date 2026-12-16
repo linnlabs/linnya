@@ -368,7 +368,7 @@ export class ModelCatalogRegistry implements ModelCatalog {
       // 未通过准入的条目仍原样保存在 user_models.json，它的 ID 照样被占用；同 ID 再注册会在文件里写出两条。
       const unadmittedId = ids.find(id => this.unadmittedUserModels.some(entry => entry.id === id));
       if (unadmittedId) {
-        throw new Error(`模型 ID ${unadmittedId} 已被已停用的用户模型占用，请先修复或删除那一条`);
+        throw new Error(`模型 ID ${unadmittedId} 已被已停用的用户模型占用，请先修复或删除该条目`);
       }
       const nextEndpoints = new Map(this.inferenceEndpoints);
       const previousModels = new Map(this.models);
@@ -815,7 +815,7 @@ export class ModelCatalogRegistry implements ModelCatalog {
     if (this.initialized) return;
     // 启动时目录没有初始化成功（例如用户配置文件损坏）：内存里只有不完整的状态，
     // 写回会覆盖用户原有的模型配置。保持原文件不动，等问题解决后重新启动。
-    throw new Error('模型目录在启动时没有初始化成功，暂时不能保存模型配置；原配置文件保持不变');
+    throw new Error('模型目录启动初始化未完成，暂无法保存模型配置；原配置文件保持不变');
   }
 
   private async persistUserState(

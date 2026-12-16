@@ -134,7 +134,7 @@ export function createRetypeStage(
             ? null
             : JSON.stringify(JSON.parse(changed.current));
       if (current !== changed.before)
-        throw new SemanticLayerError('revision_conflict', '这一列的值已变化，请重新预览');
+        throw new SemanticLayerError('revision_conflict', '该字段的值已变化，请重新预览');
     }
     const added = db
       .prepare(
@@ -142,7 +142,7 @@ export function createRetypeStage(
       AND NOT EXISTS(SELECT 1 FROM retype_stage.cells p WHERE (p.kind,p.id)=(v.object_kind,v.object_id)) LIMIT 1`
       )
       .get(path);
-    if (added) throw new SemanticLayerError('revision_conflict', '这一列的值已变化，请重新预览');
+    if (added) throw new SemanticLayerError('revision_conflict', '该字段的值已变化，请重新预览');
     return edited;
   }
   return { rows, put, validate };

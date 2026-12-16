@@ -29,7 +29,7 @@
 ## 分层
 
 - `definitions/`：档位、字体、默认值、快捷键类型。
-- `functions/`：缩放、字体栈、步进、快捷键识别与显示文字，都是纯函数；平台判断单独放在 `readingTypographyPlatform.ts`。
+- `functions/`：缩放、字体栈、步进、快捷键识别与显示文字，都是纯函数；操作系统平台判断复用 `@/shared/utils/platform`（`isMacPlatform`）。
 - `store/`：Pinia store，只存 `fontSize` 与 `font`，用 Renderer 的持久化存储（键 `editor-reading-typography`）。
 - `orchestration/useReadingTypographyView.ts`：文档视图接入（样式、保持位置、快捷键）。
 - `ui/ReadingTypographyPanel.vue`：浮层，挂在 `HeaderRightSection.vue` 的文档菜单按钮下。

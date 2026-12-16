@@ -87,7 +87,7 @@ async function searchAndMinimap({ run, open, button, click, option, view, key })
   await click('关闭搜索框', '.canvas-search-panel .canvas-panel-header button');
   await button('小地图');
   await run.action('拖动小地图平移', 'drag', { selector: '.canvas-minimap-map' }, { by: [35, 10] });
-  await button('跳到分区');
+  await button('跳转至分区');
   await option('c5');
   await button('返回原视角');
   await button('小地图');

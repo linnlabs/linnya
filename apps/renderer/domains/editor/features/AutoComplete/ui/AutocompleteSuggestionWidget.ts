@@ -4,7 +4,7 @@
  */
 
 import { Decoration } from 'prosemirror-view';
-import DOMPurify from 'dompurify';
+import { sanitizeMarkdownHtml } from '../../../shared/markdown-content/functions/markdownHtmlDisplay';
 
 import { parseMarkdown } from '@/shared/services/markdownService';
 
@@ -79,8 +79,9 @@ export function createSuggestionWidget(pos: number, text: string): Decoration {
         if (typeof result !== 'string') return;
 
         // 安全：清理 HTML，避免 markdown 中夹带 raw HTML 造成注入
-        const sanitized = DOMPurify.sanitize(result);
-        const inlineHtml = normalizeInlineHtml(sanitized);
+        const container = document.createElement('div');
+        container.append(sanitizeMarkdownHtml(result, 'workspace'));
+        const inlineHtml = normalizeInlineHtml(container.innerHTML);
 
         // Widget 可能已经被 ProseMirror 移除；此时无需更新 DOM
         if (!widget.isConnected) return;

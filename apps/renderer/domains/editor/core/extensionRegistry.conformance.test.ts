@@ -206,6 +206,7 @@ describe('Workspace Markdown 与生产 Editor schema conformance', () => {
       'codeBlock',
       'latexBlock',
       'chartBlock',
+      'htmlBlock',
       'table',
       'imageBlock',
       'bibliographyBlock',
@@ -215,7 +216,9 @@ describe('Workspace Markdown 与生产 Editor schema conformance', () => {
       // chartBlock 的 spec 没有默认值，必须显式给出一份合法规格。
       const inner = nodeName === 'chartBlock'
         ? workspaceMarkdownSchemaLite.nodes.chartBlock.createChecked({ id: 'chart-fixture', spec: chartFixtureSpec })
-        : workspaceMarkdownSchemaLite.nodes[nodeName].createAndFill()
+        : nodeName === 'htmlBlock'
+          ? workspaceMarkdownSchemaLite.nodes.htmlBlock.createChecked({ id: 'html-fixture', source: '<div>正文</div>' })
+          : workspaceMarkdownSchemaLite.nodes[nodeName].createAndFill()
       if (!inner) {
         throw new Error(`无法构造 Markdown node fixture: ${nodeName}`)
       }

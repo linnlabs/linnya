@@ -29,6 +29,7 @@ import { resolveCurrentEditorMessage } from '../../functions/resolveCurrentEdito
 function containsMarkdownSyntax(text) {
   // 检测常见的 Markdown 语法标记
   const markdownPatterns = [
+    /^ {0,3}<[a-zA-Z!/?]/m, // 仅触发正式解析，HTML 块的范围由 WASM 判定
     /^#{1,6}\s/m,           // 标题: # 开头
     /^\*\s/m,               // 无序列表: * 开头
     /^-\s/m,                // 无序列表: - 开头
@@ -172,7 +173,6 @@ export const plainTextMarkdownHandler = {
         return false;
       }
 
-      console.log('[PlainTextMarkdown] 开始处理纯文本 Markdown:', text.substring(0, 200));
 
       // 阻止默认粘贴行为
       event.preventDefault();
@@ -182,7 +182,6 @@ export const plainTextMarkdownHandler = {
       try {
         // 使用 StreamingParser（功能更全，且能区分 bullet / ordered）
         blockEvents = await parseMarkdownToBlocksByStreaming(text);
-        console.log('[PlainTextMarkdown] WASM(Streaming) 解析结果:', blockEvents);
       } catch (error) {
         console.error('[PlainTextMarkdown] WASM 解析失败:', error);
         // 回退：直接插入为纯文本

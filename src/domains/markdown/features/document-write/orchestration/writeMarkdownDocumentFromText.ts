@@ -161,7 +161,9 @@ export async function writeMarkdownDocumentFromText(params: {
   });
   const currentBlocks: readonly FlattenedMarkdownBlock[] = currentBodyProjection.viewBlocks;
   const targetBlocks = planned.bodyBlocks;
-  const targetComparisonBlocks = targetBlocks.map(normalizeMarkdownCitationTokenSpelling);
+  const targetComparisonBlocks = targetBlocks.map((text, index) =>
+    planned.citationBlocks[index] ? normalizeMarkdownCitationTokenSpelling(text) : text
+  );
   const currentText = serializeMarkdownBlocks(currentProjection.viewBlocks);
   // 初次解析期间可能发生编辑：先校验 Agent 的读取快照，最终单块准入后还会复核完整来源版本。
   assertMarkdownWriteSourceCurrent(params.expectedCurrentText, currentText);
@@ -192,10 +194,22 @@ export async function writeMarkdownDocumentFromText(params: {
     target: planned.docJson, baseline: content, pendings, steps, admittedSources: params.imageSources,
   });
 
+  // 四列以上的列表续行离开列表会变成缩进代码。审阅只保存单块，必须携带全文已确认的类型。
+  const metadataForTarget = (index: number): PendingRevisionMetadata => ({
+    ...(params.pendingMetaByTargetIndex?.get(index) ?? params.pendingMetaByMarkdown?.get(targetBlocks[index])),
+    ...(imageWrites.has(index) ? { image: imageWrites.get(index)?.image } : {}),
+    ...(planned.docJson?.content[index]?.content?.[0]?.type === 'htmlBlock' ? { blockType: 'html' } : {}),
+    listSeparatorBefore: planned.listSeparators[index] ?? null,
+  });
+
   // 单块序列化并不天然保证再解析仍是一块。逐条准入最终将入库的 Markdown，任何失败均早于正文/Pending 写入。
   for (const step of steps) {
     if (step.kind === 'insert' || step.kind === 'update') {
-      await importPendingMarkdownRootBlock(imageWrites.get(step.targetIndex)?.markdown ?? step.markdown);
+      await importPendingMarkdownRootBlock(
+        imageWrites.get(step.targetIndex)?.markdown ?? step.markdown,
+        undefined,
+        metadataForTarget(step.targetIndex),
+      );
     }
   }
   // 新增的异步导入期间也可能发生编辑；沿用完整来源快照检查，之后直到事务完成不再等待。
@@ -232,11 +246,7 @@ export async function writeMarkdownDocumentFromText(params: {
         if (step.kind === 'insert') {
           const blockId = uuidv4();
           const markdown = imageWrites.get(step.targetIndex)?.markdown ?? step.markdown;
-          const extraMeta: PendingRevisionMetadata = {
-            ...(params.pendingMetaByTargetIndex?.get(step.targetIndex) ?? params.pendingMetaByMarkdown?.get(step.markdown)),
-            ...(imageWrites.has(step.targetIndex) ? { image: imageWrites.get(step.targetIndex)?.image } : {}),
-            listSeparatorBefore: planned.listSeparators[step.targetIndex] ?? null,
-          };
+          const extraMeta: PendingRevisionMetadata = metadataForTarget(step.targetIndex);
           batchOps.push({
             kind: 'insert',
             blockId,
@@ -260,11 +270,7 @@ export async function writeMarkdownDocumentFromText(params: {
           opMeta.push({ kind: 'cancel' });
         } else if (step.kind !== 'retain') {
           const markdown = step.kind === 'delete' ? '' : imageWrites.get(step.targetIndex)?.markdown ?? step.markdown;
-          const extraMeta = step.kind === 'update' ? {
-            ...(params.pendingMetaByTargetIndex?.get(step.targetIndex) ?? params.pendingMetaByMarkdown?.get(step.markdown)),
-            ...(imageWrites.has(step.targetIndex) ? { image: imageWrites.get(step.targetIndex)?.image } : {}),
-            listSeparatorBefore: planned.listSeparators[step.targetIndex] ?? null,
-          } : undefined;
+          const extraMeta = step.kind === 'update' ? metadataForTarget(step.targetIndex) : undefined;
           batchOps.push({
             kind: 'set',
             blockId: block.blockId,
@@ -308,11 +314,7 @@ export async function writeMarkdownDocumentFromText(params: {
             anchorBlockId,
             markdown: imageWrites.get(step.targetIndex)?.markdown ?? step.markdown,
             toolName: params.toolName,
-            extraMeta: {
-              ...(params.pendingMetaByTargetIndex?.get(step.targetIndex) ?? params.pendingMetaByMarkdown?.get(step.markdown)),
-              ...(imageWrites.has(step.targetIndex) ? { image: imageWrites.get(step.targetIndex)?.image } : {}),
-              listSeparatorBefore: planned.listSeparators[step.targetIndex] ?? null,
-            },
+            extraMeta: metadataForTarget(step.targetIndex),
           });
           executed.push(inserted);
           anchorBlockId = inserted.blockId;
@@ -329,11 +331,7 @@ export async function writeMarkdownDocumentFromText(params: {
             markdown: step.kind === 'delete' ? '' : imageWrites.get(step.targetIndex)?.markdown ?? step.markdown,
             operation: step.kind,
             toolName: params.toolName,
-            extraMeta: step.kind === 'update' ? {
-              ...(params.pendingMetaByTargetIndex?.get(step.targetIndex) ?? params.pendingMetaByMarkdown?.get(step.markdown)),
-              ...(imageWrites.has(step.targetIndex) ? { image: imageWrites.get(step.targetIndex)?.image } : {}),
-              listSeparatorBefore: planned.listSeparators[step.targetIndex] ?? null,
-            } : undefined,
+            extraMeta: step.kind === 'update' ? metadataForTarget(step.targetIndex) : undefined,
           });
           if (edit) executed.push(edit);
           else cancelledCount += 1;

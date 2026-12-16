@@ -5,7 +5,7 @@ import { preserveViewportDuringRelayout, type RenderVirtualizationEngine } from 
 import { DEFAULT_READING_TYPOGRAPHY, type ReadingTypography, type ReadingTypographyShortcut } from '../definitions/readingTypography';
 import { readEditorReadingStyle, readReadingTypographyShortcut, stepReadingFontSize } from '../functions/readingTypography';
 import { useReadingTypographyStore } from '../store/readingTypographyStore';
-import { isMacReadingShortcutPlatform } from '../functions/readingTypographyPlatform';
+import { isMacPlatform } from '@/shared/utils/platform';
 
 interface ReadingTypographyViewOptions {
   readonly editor: Ref<Editor | null>;
@@ -45,7 +45,7 @@ export function useReadingTypographyView(options: ReadingTypographyViewOptions) 
   };
 
   function handleKeydown(event: KeyboardEvent): void {
-    const shortcut = readReadingTypographyShortcut(event, isMacReadingShortcutPlatform());
+    const shortcut = readReadingTypographyShortcut(event, isMacPlatform());
     if (!shortcut) return;
     event.preventDefault();
     applyShortcut(shortcut);

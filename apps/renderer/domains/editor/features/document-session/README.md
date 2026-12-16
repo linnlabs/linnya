@@ -43,3 +43,5 @@ Revision 的行内显示不是可保存正文。会话通过 Revision 的公开�
 - `functions/readingBlockPoint.ts`、`orchestration/readingPosition.ts`、`store/readingPositions.ts`：阅读位置的换算、记录与恢复。
 - `__tests__/markdownDocumentSession.test.ts`：真实 Tiptap/ProseMirror 的生命周期与并发回归。
 - `__tests__/readingPosition.test.ts`：切走再回来、期间前面插入内容、首开聚焦晚到、外壳收起。
+
+HTML 原位源码尚未提交时正文可能是 clean。`flushMarkdownSourceDraft` 在手动保存、调用 Agent、切换文档和关闭前由 Markdown handler 调用，等待当前草稿按正式解析流程落入编辑器正文。失败返回 false，阻止离开，草稿仍可复制或放弃。自动保存只处理正文，不打断正在输入的源码。

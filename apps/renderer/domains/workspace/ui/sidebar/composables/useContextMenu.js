@@ -28,6 +28,7 @@ import { resolveWorkspaceNodeDisplayName } from '../../../functions/resolveWorks
 import { useWorkspaceProjectsStore } from '../../../store/WorkspaceProjectsStore';
 import { getWorkspaceOperationFailure } from '../../../definitions/workspaceOperationError';
 import { resolveWorkspaceOperationFailure } from '../../../functions/resolveWorkspaceOperationFailure';
+import { resolveShowInFolderMessageKey } from '../functions/fileManagerMessages';
 
 function getMoveTargetProjects(projectsStore, item) {
   const sourceProjectId = item?.projectId ?? projectsStore.activeProjectId;
@@ -143,12 +144,12 @@ export function useContextMenu(treeStore, fileStore, notificationStore, options 
     const filePath = getNodeLocalFilePath(item);
     if (!filePath) return;
     if (!window.electronAPI?.showItemInFolder) {
-      notificationStore.show(workspaceMessage('workspace.sidebar.node.showInFolderUnsupported'), 'warning');
+      notificationStore.show(workspaceMessage(resolveShowInFolderMessageKey('unsupported')), 'warning');
       return;
     }
     const result = await window.electronAPI.showItemInFolder(filePath);
     if (!result?.success) {
-      throw new Error(result?.error || workspaceMessage('workspace.sidebar.node.showInFolderFailed'));
+      throw new Error(result?.error || workspaceMessage(resolveShowInFolderMessageKey('failed')));
     }
   };
 

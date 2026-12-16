@@ -130,7 +130,7 @@ describe('resolveEditorMessage', () => {
     expect(resolveEditorMessage('editor.audioBlock.error.fileTooLarge', rawResolver, { fileSizeMB: '25.01' }))
       .toBe('音频文件过大 (25.01MB)，请确保文件小于25MB。');
     expect(resolveEditorMessage('editor.audioBlock.error.apiBaseUrlUnavailable', rawResolver))
-      .toBe('无法获取API服务地址。');
+      .toBe('无法获取 API 服务地址。');
     expect(resolveEditorMessage('editor.audioBlock.error.transcriptionErrorParseFailed', rawResolver))
       .toBe('转录失败，无法解析错误信息。');
     expect(resolveEditorMessage('editor.audioBlock.error.transcriptionServiceReturnedError', rawResolver))
