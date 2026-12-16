@@ -390,7 +390,7 @@ describe('一次性 AI 调用统一入口（runOneShot / streamOneShot）', () =
     });
   });
 
-  it('用户取消（调用前中止或流读取中中止）统一抛出 AbortError，不包装成失败', async () => {
+  it('调用前取消不发请求，首帧回调取消后不交付同一分块的后续正文', async () => {
     await loadCatalog([chatModel('primary-pro')]);
     setModelPurposeBinding('primary', 'primary-pro');
 
@@ -413,6 +413,9 @@ describe('一次性 AI 调用统一入口（runOneShot / streamOneShot）', () =
                 serializeServerSentEventFrame({
                   event: 'delta',
                   data: JSON.stringify({ type: 'delta', text: '第一段' }),
+                }) + serializeServerSentEventFrame({
+                  event: 'delta',
+                  data: JSON.stringify({ type: 'delta', text: '第二段' }),
                 }),
               ),
             );
@@ -442,6 +445,21 @@ describe('一次性 AI 调用统一入口（runOneShot / streamOneShot）', () =
 
     expect(deltas).toEqual(['第一段']);
     expect(cancelSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('读取 HTTP 错误响应体时取消，按 AbortError 结束', async () => {
+    await loadCatalog([chatModel('primary-pro')]);
+    setModelPurposeBinding('primary', 'primary-pro');
+    const controller = new AbortController();
+    const body = new ReadableStream<Uint8Array>({
+      pull(reader) {
+        controller.abort('用户取消');
+        reader.error(new TypeError('terminated'));
+      },
+    }, { highWaterMark: 0 });
+    harness.oneShotResponse.mockResolvedValue(new Response(body, { status: 503 }));
+    await expect(runOneShot(PromptKeys.CONVERSATION_TITLE, { userText: '测试' }, { signal: controller.signal }))
+      .rejects.toMatchObject({ name: 'AbortError' });
   });
 
   it('HTTP 200 后流读取中途断开归类为 transport，并投影为网络中断提示；回调抛错与协议错保持原样', async () => {

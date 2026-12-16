@@ -65,15 +65,14 @@ export async function readServerSentEventFrames(
         throw new ServerSentEventReadError(errorToString(readError), readError);
       }
       if (signal?.aborted) throw createAbortError();
+      for (const frame of chunk.done ? parser.finish() : parser.feed(chunk.value)) {
+        onFrame(frame);
+        // 一次读取可能包含多个事件，前一个回调可以同步取消后续交付。
+        if (signal?.aborted) throw createAbortError();
+      }
       if (chunk.done) {
-        for (const frame of parser.finish()) {
-          onFrame(frame);
-        }
         reachedEnd = true;
         break;
-      }
-      for (const frame of parser.feed(chunk.value)) {
-        onFrame(frame);
       }
     }
   } finally {

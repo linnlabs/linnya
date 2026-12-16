@@ -212,8 +212,10 @@ async function executeOneShot<P extends OneShotPurpose>(
     try {
       detail = await response.text();
     } catch (readError) {
+      if (isAbortError(readError) || signal?.aborted) throw createAbortError();
       console.warn('[ModelInference] 读取一次性调用错误响应体失败:', readError);
     }
+    if (signal?.aborted) throw createAbortError();
     throw parseOneShotHttpFailure(response.status, detail, purpose);
   }
 
