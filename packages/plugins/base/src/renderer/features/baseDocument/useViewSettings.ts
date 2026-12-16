@@ -1,3 +1,4 @@
+import { hideWorkspaceNotification, showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { shallowRef } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import type { BaseFilter, BaseView } from '../../../shared/definitions/view';
@@ -20,7 +21,6 @@ export function withSavedRelativeDates(
 }
 
 export function useViewSettings(refresh: (id: string, revision: number) => Promise<void>) {
-  const saveError = shallowRef('');
   const filterDraft = shallowRef<{
     containerId: string;
     viewId: string | null;
@@ -29,6 +29,9 @@ export function useViewSettings(refresh: (id: string, revision: number) => Promi
   let pending = Promise.resolve();
   let last: { containerId: string; initial: number; revision: number; viewId: string } | undefined;
   function save(containerId: string, viewId: string | null, revision: number, patch: ViewSettings) {
+    // 只有筛选草稿、查找词在提交失败后仍留在界面上；行高和折叠等由已提交的布局回显。
+    const draftField = patch.filter ? 'filter' : patch.findText !== undefined ? 'findText' : undefined;
+    const recoveryKey = draftField && `base:settings:${JSON.stringify([containerId, viewId, draftField])}`;
     const draft = patch.filter ? { containerId, viewId, filter: patch.filter } : null;
     if (draft) filterDraft.value = draft;
     // 同一次连续输入可接续本页刚提交的版本。其他页面的并发改动仍由后端拒绝。
@@ -56,15 +59,12 @@ export function useViewSettings(refresh: (id: string, revision: number) => Promi
         };
         await refresh(containerId, reply.result.revision);
         if (draft && filterDraft.value === draft) filterDraft.value = null;
-        saveError.value = '';
+        if (recoveryKey) hideWorkspaceNotification(recoveryKey);
       })
       .catch(error => {
         last = undefined;
-        saveError.value = errorToString(error);
+        showWorkspaceNotification(errorToString(error), 'error', { recoveryKey });
       });
   }
-  function clearSaveError() {
-    saveError.value = '';
-  }
-  return { save, saveError, clearSaveError, filterDraft };
+  return { save, filterDraft };
 }

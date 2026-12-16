@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { showNotice } from '../../../shared/testkit/workspaceNotifications';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import { createApp, h, nextTick } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
@@ -157,8 +158,7 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
       await nextTick();
       expect(rowIds(ctx.host)).toEqual(before);
       expectSelection(ctx.host, 2, 'r2', 'c0');
-      expect(ctx.host.querySelector('[data-grid-status-error]')?.textContent)
-        .toContain('记录已被修改，请重试。');
+      expect(showNotice).toHaveBeenCalledWith(expect.stringContaining('记录已被修改，请重试。'), 'error');
 
       const confirmGate = new Promise<void>(resolve => { releaseMove = resolve; });
       move.mockImplementationOnce(async request => {

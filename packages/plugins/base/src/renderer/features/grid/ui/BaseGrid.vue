@@ -6,7 +6,7 @@ import type {
   BaseViewOrder,
 } from '@plugin/base/shared';
 import { useHoverTooltipService } from '@linnya/renderer-ui';
-import { computed, onDeactivated, shallowRef } from 'vue';
+import { computed, onDeactivated } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
@@ -32,7 +32,8 @@ import { countFilterConditions } from '../functions/gridViewQuery';
 import type { GenerationKind } from '../functions/gridGeneration';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
 import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
-import { useGridStatusBanner } from '../orchestration/useGridStatusBanner';
+import { useGridNotifications, useTaskNotifications } from '../orchestration/useGridNotifications';
+import { useTableUndoNotifications } from '../orchestration/useTableUndoNotifications';
 import { useGridEmptyTableActions } from '../orchestration/useGridEmptyTableActions';
 import { useGridRowMenu } from '../orchestration/useGridRowMenu';
 import {
@@ -418,7 +419,9 @@ function openGenerationRolloutById(columnId: string): void {
   if (col) generation.openRunDialog(col);
 }
 
-const statusBanner = useGridStatusBanner(grid, () => props.translate);
+useGridNotifications(grid, () => props.table.containerId, () => props.translate);
+useTableUndoNotifications(undoHistory, () => props.translate);
+useTaskNotifications(tasks);
 
 const { openRowMenu, openRowActionMenu, handleOpenRowDetail, handleRowHandleClick,
   closeRowMenu, handleBodyContextMenu, handleRowMenuAction } =
@@ -451,6 +454,8 @@ function handleViewportScroll(): void {
 }
 
 onDeactivated(() => {
+  // KeepAlive 暂存网格时不会卸载，换到卡片视图后不能继续操作旧选区的标注。
+  pasteAndFill.clearIssues();
   editController.cancelEdit();
   resetSelection();
   closeRowMenu();
@@ -469,14 +474,6 @@ defineExpose({
   openGenerationRunDialog: generation.openRunDialog,
   getGenerationBannerBatch: () => generation.activeBannerBatch.value,
   regenerateCell: generation.regenerateCell,
-});
-
-// 底部浮层插槽（表格页放 Agent 审阅条）的内容元素：提示条按它的位置决定并排还是抬到上方。
-// 插槽内容随插槽一起出现和消失，容器挂载时内容已就位。
-const bottomOverlayHost = shallowRef<HTMLElement | null>(null);
-const bottomOverlayContent = computed(() => {
-  const content = bottomOverlayHost.value?.firstElementChild;
-  return content instanceof HTMLElement ? content : null;
 });
 </script>
 
@@ -505,10 +502,10 @@ const bottomOverlayContent = computed(() => {
     />
     <BaseGridStatusBanners
       :invalid-reference-notices="invalidReferenceNotices"
-      :status-banner="statusBanner"
+      :copy-state="grid.copyController.state.value"
+      @cancel-copy="grid.copyController.cancelCopy"
       :generation-batch="generation.activeBannerBatch.value"
       :generation-batches="generation.bannerBatches.value"
-      :task-notice="tasks.taskNotice.value"
       :translate="translate"
       @stop-generation="generation.stopBatch"
       @retry-generation-failed="generation.retryFailed"
@@ -516,8 +513,6 @@ const bottomOverlayContent = computed(() => {
       @open-generation-rollout="openGenerationRolloutById"
       @open-model-settings="emit('openModelSettings', $event)"
       @dismiss-generation="generation.dismissBatch"
-      @clear-task-notice="tasks.clearNotice"
-      :bottom-overlay="bottomOverlayContent"
     />
     <div v-if="resolvedColumns.length === 0" class="base-grid__empty">
       <BaseGridNoColumnsEmpty
@@ -644,7 +639,7 @@ const bottomOverlayContent = computed(() => {
       />
     </div>
 
-    <div v-if="$slots['bottom-overlay']" ref="bottomOverlayHost" class="base-grid__bottom-overlay">
+    <div v-if="$slots['bottom-overlay']" class="base-grid__bottom-overlay">
       <slot name="bottom-overlay" />
     </div>
     <BaseGridSummaryFooter

@@ -14,14 +14,6 @@
   line-height: var(--line-height-body);
 }
 
-/* 看板、画廊的提示条：与 Agent 审阅条放不开时由 useFloatingNoticeLift 抬到审阅条上方。 */
-.base-table__floating-notice-layer {
-  position: absolute;
-  inset: 0 0 var(--base-floating-notice-lift, 0px) 0;
-  z-index: var(--linnya-ui-layer-status);
-  pointer-events: none;
-}
-
 /*
  * 表格铺满编辑区左右，表头、格线与底部统计都贴边；浮在表格上下的 chrome（视图页签、工具条卡片、
  * Agent 审阅条、底部统计文字）统一离边这一个距离，只在这里定义。页签、工具条、网格与审阅各 feature 只读这个变量。
@@ -37,6 +29,30 @@
   min-width: 0;
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
+}
+
+/* 进度和授权需要持续交互，跟随表格布局，避免挡住网格行或审阅操作。 */
+.base-table__operation {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--base-document-chrome-inset);
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  font-size: var(--font-size-footnote);
+  color: var(--color-text-secondary);
+}
+
+/* 宿主只测量编辑器的底栏。表格挂载时用最上方的常驻控件作锚点，审阅列表展开也无需另设测量器。 */
+.base-document .base-grid__summary-footer {
+  anchor-name: --base-summary;
+}
+
+.base-document .base-agent-review {
+  anchor-name: --base-review;
+}
+
+.main-container:has(.base-document :is(.base-grid__summary-footer, .base-agent-review)) ~ .global-notifications {
+  bottom: calc(max(anchor(--base-summary top, 0px), anchor(--base-review top, 0px)) + var(--space-2));
 }
 
 .base-document__error {

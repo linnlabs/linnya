@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import '../../../shared/testkit/workspaceNotifications';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type {
   BaseGenerationOperations,

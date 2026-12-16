@@ -13,7 +13,7 @@
 @import './baseGridDialogs.css';
 
 /*
- * 表格整体的空状态与浮动提示。这些类名只在这里出现，不与上面引入的规则互相覆盖，所以放在引入之后不改变层叠结果。
+ * 表格整体的空状态。这些类名只在这里出现，不与上面引入的规则互相覆盖，所以放在引入之后不改变层叠结果。
  */
 .base-grid__empty {
   display: flex;
@@ -39,15 +39,6 @@
   color: var(--color-text-secondary);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
-}
-
-/* 贴表格底部的浮动通知容器：不占表格文档流，避免删除撤回条或错误条推挤行位置。 */
-/* 与 Agent 审阅条放不开时，useFloatingNoticeLift 写入上移量，提示条整体抬到审阅条上方。 */
-.base-grid__floating-notice-layer {
-  position: absolute;
-  inset: 0 0 calc(var(--control-height-md) + var(--base-floating-notice-lift, 0px)) 0;
-  z-index: var(--linnya-ui-layer-status);
-  pointer-events: none;
 }
 
 /* 空表引导：位于表头下方并贴合可视视口居中，绝不遮挡表头或右侧加列按钮。 */

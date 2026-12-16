@@ -1,3 +1,4 @@
+import { reportDirectCellWrite } from '../../../shared/orchestration/reportDirectCellWrite';
 import { useBaseRowSubscription } from '../../rowWindowTransport/useBaseRowSubscription';
 import { useFrameBatch } from '@linnya/renderer-ui';
 import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
@@ -138,6 +139,10 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     registry: options.editorRegistry,
     getRow: () => record.value ?? undefined,
     applyConfirmedWrite,
+    // 详情内的失败留在面板。用户也能在这里补写网格中失败的同一格。
+    onDirectWriteResult(containerId, rowId, columnId, error) {
+      if (!error) reportDirectCellWrite(containerId, rowId, columnId, null);
+    },
     onCellWriteCommitted: edit => {
       recordTableUndoStep(containerIdRef.value, { kind: 'cellWrites', cells: [edit] });
     },

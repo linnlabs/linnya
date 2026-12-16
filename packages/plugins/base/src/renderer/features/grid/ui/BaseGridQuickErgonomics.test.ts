@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { hideNotice, showNotice } from '../../../shared/testkit/workspaceNotifications';
 import type { JsonValue } from '@app/schemas';
 import type { BaseRowWindowSource } from '@plugin/base/shared';
 import { createApp, h, nextTick, shallowRef } from 'vue';
@@ -108,6 +109,78 @@ function mockViewport() {
 }
 
 describe('shortcuts, row height switcher, and record count', () => {
+  it('即时写入重试只撤下原格的失败，其他行的失败仍保留', async () => {
+    const { table, columns, writtenCells } = createErgonomicsFixture();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const spies = mockViewport();
+    const app = createApp(BaseGrid, { table, columns });
+    const write = vi.spyOn(table.source, 'writeCell');
+    try {
+      app.mount(host);
+      const toggle = async (id: string) => {
+        const cell = host.querySelector<HTMLElement>(`[data-row-id="${id}"][data-column-id="c_done"]`)!;
+        cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+        await nextTick();
+        host.querySelector('.base-grid__viewport')!.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+      };
+      await vi.waitFor(() => expect(host.querySelector('[data-row-id="r_alpha"]')).not.toBeNull());
+      for (const [index, row] of ['r_alpha', 'r_beta', 'r_alpha'].entries()) {
+        write.mockRejectedValueOnce(new Error('保存失败'));
+        await toggle(row);
+        await vi.waitFor(() => expect(showNotice).toHaveBeenCalledTimes(index + 1));
+      }
+      const [first, other, repeated] = showNotice.mock.calls.map(([, , options]) => options?.recoveryKey);
+      expect(first).toBeTruthy();
+      expect(other).toBeTruthy();
+      expect(first).toBe(repeated);
+      expect(first).not.toBe(other);
+      expect(hideNotice).not.toHaveBeenCalled();
+      await toggle('r_alpha');
+      await vi.waitFor(() => expect(writtenCells).toHaveLength(1));
+      expect(hideNotice.mock.calls).toEqual([[first]]);
+    } finally {
+      app.unmount();
+      host.remove();
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
+  it('点星失败后键入评分，提交成功会撤回同一格的错误', async () => {
+    const { table, columns, writtenCells } = createErgonomicsFixture();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const spies = mockViewport();
+    const app = createApp(BaseGrid, {
+      table: { ...table, columnIds: ['c_title', 'c_score'] },
+      columns: [columns[0], { id: 'c_score', label: '评分', type: 'rating', width: 160 }],
+    });
+    vi.spyOn(table.source, 'writeCell').mockRejectedValueOnce(new Error('保存失败'));
+    try {
+      app.mount(host);
+      const star = await vi.waitFor(() => {
+        const target = host.querySelector('[data-row-id="r_alpha"] [data-rating-star="3"]');
+        expect(target).not.toBeNull();
+        return target!;
+      });
+      star.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+      await vi.waitFor(() => expect(showNotice).toHaveBeenCalledOnce());
+      const key = showNotice.mock.lastCall?.[2]?.recoveryKey;
+      expect(key).toBeTruthy();
+      host.querySelector('.base-grid__viewport')!.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
+      await nextTick();
+      const input = host.querySelector('[data-row-id="r_alpha"][data-column-id="c_score"] input');
+      expect(input).not.toBeNull();
+      input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await vi.waitFor(() => expect(hideNotice.mock.calls).toEqual([[key]]));
+      expect(writtenCells).toEqual([{ rowId: 'r_alpha', columnId: 'c_score', value: 3 }]);
+    } finally {
+      app.unmount();
+      host.remove();
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
   it('supports Cmd/Ctrl+F to open & focus find, Space on non-checkbox to open detail, Space on checkbox to toggle, toolbar 3-level row height, and bottom record count', async () => {
     const { table, columns, writtenCells } = createErgonomicsFixture();
     const rowHeightRef = shallowRef<BaseGridRowHeight>(36);

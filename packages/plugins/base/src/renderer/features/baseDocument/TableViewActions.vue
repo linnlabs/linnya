@@ -10,11 +10,10 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ select: [id?: string] }>();
 const { t } = useLocalization();
-const { busy, error, clearError, create, rename, duplicate, reorder, remove } = useViewActions(
+const { busy, create, rename, duplicate, reorder, remove } = useViewActions(
   () => props.target,
   id => emit('select', id)
 );
-defineExpose({ error, clearError });
 function duplicateView(id: string) {
   const view = props.views.find(v => v.id === id);
   if (view)

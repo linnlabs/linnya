@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { showNotice, lastNoticeAction } from '../../../shared/testkit/workspaceNotifications';
 import { duplicateColumnInUseMessage } from '../../../../shared/features/columnManagement/messages';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type { JsonValue } from '@app/schemas';
@@ -409,7 +410,7 @@ describe('BaseGrid toolbar in-place batch bar and unified undo stack', () => {
     expect(host.querySelector('[data-batch-action-bar="true"]')).toBeNull();
     expect(host.querySelector('[data-toolbar-trigger="filter"]')).not.toBeNull();
 
-    // 再次勾选并点击工具条批量删除 -> 底部浮层出现删记录撤回提示，且网格恢复常规工具条
+    // 再次勾选并点击工具条批量删除 -> 宿主通知出现删记录撤回提示，且网格恢复常规工具条
     host
       .querySelector<HTMLInputElement>(
         '[data-row-select-checkbox="true"][data-row-id="r1"] input[type="checkbox"]'
@@ -420,18 +421,52 @@ describe('BaseGrid toolbar in-place batch bar and unified undo stack', () => {
     await flushUi();
 
     expect(harness.rowsStore).toHaveLength(1);
-    const deleteNotice = host.querySelector<HTMLElement>('[data-delete-undo-notice="delete-rows"]');
-    expect(deleteNotice).not.toBeNull();
-    expect(deleteNotice!.textContent).toContain('已将 1 条记录移入回收站');
-
-    // 点击底部浮层“撤销”恢复已删记录，浮层随之收起
-    const restoreBtn = deleteNotice!.querySelector<HTMLButtonElement>('[data-grid-notice-action="delete-rows"]');
-    expect(restoreBtn).not.toBeNull();
-    restoreBtn!.click();
+    expect(showNotice).toHaveBeenCalledTimes(1);
+    expect(showNotice.mock.lastCall?.[0]).toContain('已将 1 条记录移入回收站');
+    expect(lastNoticeAction().label).toBe('撤销');
+    await lastNoticeAction().onClick();
     await flushUi();
+    expect(harness.rowsStore.map(row => row.rowId)).toContain('r1');
+    expect(gridRef.value?.getPendingRowRestore()).toBeNull();
+    expect(gridRef.value?.getUndoState()).toMatchObject({ canUndo: false, canRedo: true });
+  });
 
-    expect(harness.rowsStore).toHaveLength(2);
-    expect(host.querySelector('[data-delete-undo-notice]')).toBeNull();
+  it('换表、再次删除和关闭文档后，旧通知都不能撤销其他操作', async () => {
+    cleanups.push(stubGeometry());
+    const first = createHarness({ containerId: 'table-a' });
+    const second = createHarness({ containerId: 'table-b' });
+    const active = shallowRef(first);
+    const grid = shallowRef<InstanceType<typeof BaseGrid> | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    cleanups.push(() => host.remove());
+    const app = createApp({
+      render: () => h(BaseGrid, {
+        ref: grid, table: active.value.tableRef.value, columns: active.value.columnsRef.value,
+      }),
+    });
+    provideTestLocalization(app);
+    app.mount(host);
+    await flushUi();
+    await grid.value!.deleteRowAt(0);
+    await flushUi();
+    const fromFirst = lastNoticeAction();
+    active.value = second;
+    await flushUi();
+    await grid.value!.deleteRowAt(0);
+    await flushUi();
+    const fromSecond = lastNoticeAction();
+    await fromFirst.onClick();
+    expect(second.rowsStore.map(row => row.rowId)).toEqual(['r2']);
+    expect(first.rowsStore.map(row => row.rowId)).toEqual(['r2']);
+    await grid.value!.deleteRowAt(0);
+    await flushUi();
+    const latest = lastNoticeAction();
+    await fromSecond.onClick();
+    expect(second.rowsStore).toHaveLength(0);
+    app.unmount();
+    await latest.onClick();
+    expect(second.rowsStore).toHaveLength(0);
   });
 
   it('routes column mutations through toolbar undo stack, skips delete confirmation, and handles duplicate_column_in_use without deadlocking', async () => {
@@ -478,22 +513,19 @@ describe('BaseGrid toolbar in-place batch bar and unified undo stack', () => {
       await flushUi();
     };
 
-    // 1. 删除列：无二次确认弹窗，直接执行并只在底部浮层弹“已删除列”撤回提示
+    // 1. 删除列：无二次确认弹窗，直接执行并只在宿主通知弹“已删除列”撤回提示
     await openMenu('c_note');
     document.querySelector<HTMLElement>('.base-grid__menu-opt--action-delete')!.click();
     await flushUi();
 
     expect(document.querySelector('[data-column-dialog="remove"]')).toBeNull();
     expect(harness.columnsRef.value.map(c => c.id)).toEqual(['c_title', 'c_words']);
-    const colDeleteNotice = host.querySelector<HTMLElement>('[data-delete-undo-notice="delete-column"]');
-    expect(colDeleteNotice).not.toBeNull();
-    expect(colDeleteNotice!.textContent).toContain('已删除列“备注”');
-
-    // 点击浮层“撤销”恢复列
-    colDeleteNotice!.querySelector<HTMLButtonElement>('[data-grid-notice-action="delete-column"]')!.click();
+    expect(showNotice.mock.lastCall?.[0]).toContain('已删除列“备注”');
+    expect(lastNoticeAction().label).toBe('撤销');
+    await lastNoticeAction().onClick();
     await flushUi();
     expect(harness.columnsRef.value.map(c => c.id)).toEqual(['c_title', 'c_words', 'c_note']);
-    expect(host.querySelector('[data-delete-undo-notice]')).toBeNull();
+    expect(showNotice).toHaveBeenCalledTimes(1);
 
     // 2. 重命名列（经统一编辑列对话框，进工具条撤销栈，不弹底部提示）
     gridRef.value?.openEditDialog(harness.columnsRef.value.find(c => c.id === 'c_note')!);
@@ -507,21 +539,21 @@ describe('BaseGrid toolbar in-place batch bar and unified undo stack', () => {
     document.querySelector<HTMLButtonElement>('[data-edit-col-save="true"]')!.click();
     await flushUi();
     expect(harness.columnsRef.value.find(c => c.id === 'c_note')?.label).toBe('详细备注');
-    expect(host.querySelector('[data-delete-undo-notice]')).toBeNull();
+    expect(showNotice).toHaveBeenCalledTimes(1);
 
     // 3. 复制列（随后撤销会命中 duplicate_column_in_use）
     await openMenu('c_note');
     document.querySelector<HTMLElement>('.base-grid__menu-opt--action-duplicate')!.click();
     await flushUi();
     expect(harness.columnsRef.value).toHaveLength(4);
-    expect(host.querySelector('[data-delete-undo-notice]')).toBeNull();
+    expect(showNotice).toHaveBeenCalledTimes(1);
 
     // 4. 点击工具条撤销按钮：命中 duplicate_column_in_use，明确报错误浮层，且不卡死撤销栈
     const toolbarUndoBtn = host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="undo"]')!;
     expect(toolbarUndoBtn.disabled).toBe(false);
     toolbarUndoBtn.click();
     await flushUi();
-    expect(host.querySelector('[data-grid-status-error="true"]')?.textContent).toContain(
+    expect(showNotice.mock.lastCall?.[0]).toContain(
       duplicateColumnInUseMessage
     );
 
@@ -582,20 +614,17 @@ describe('BaseGrid toolbar in-place batch bar and unified undo stack', () => {
     await flushUi();
 
     expect(harness.readWindowErrors).toHaveLength(0);
-    expect(host.querySelector('[data-delete-undo-notice="delete-column"]')).not.toBeNull();
+    const undoDeletion = lastNoticeAction();
     expect(
       host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="undo"]')!.disabled
     ).toBe(false);
 
-    // 异步布局推送到达后，底部撤回浮层仍保持可见
+    // 异步布局推送到达后，不重复发送删除通知，原操作仍可用
     harness.syncDeferredLayout();
     await flushUi();
     expect(harness.columnsRef.value.map(c => c.id)).toEqual(['c_title', 'c_words']);
-    const colNotice = host.querySelector<HTMLElement>('[data-delete-undo-notice="delete-column"]');
-    expect(colNotice).not.toBeNull();
-
-    // 点击撤回恢复列
-    colNotice!.querySelector<HTMLButtonElement>('[data-grid-notice-action="delete-column"]')!.click();
+    expect(showNotice).toHaveBeenCalledTimes(1);
+    await undoDeletion.onClick();
     await flushUi();
     harness.syncDeferredLayout();
     await flushUi();

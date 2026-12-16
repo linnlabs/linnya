@@ -60,7 +60,7 @@ export interface FileLinkMetaSegment {
   readonly tone?: FileLinkTone;
 }
 
-/** 底部提示条与就近说明。text 已按当前语言和平台填好。 */
+/** 操作结果与就近说明。text 已按当前语言和平台填好。 */
 export interface FileLinkNotice {
   readonly text: string;
   readonly isError: boolean;
@@ -83,7 +83,7 @@ export interface FileLinkCellTarget {
   readonly locators: readonly HostFileLocator[];
 }
 
-/** 一列里等用户确认的链接：数量给提示条，地址留给“确认…”在点击当时同步交给 Host。 */
+/** 一列里等用户确认的链接：数量给授权栏，地址留给“确认…”在点击当时同步交给 Host。 */
 export interface FileLinkPendingColumn {
   readonly columnId: string;
   readonly label: string;
@@ -116,7 +116,7 @@ export interface FileLinkUndoCell {
 }
 
 /**
- * 表格级的文件链接运行时，由表格页提供给格子、详情、卡片、网格的提示条和列菜单注入。
+ * 表格级的文件链接运行时，由表格页提供给格子、详情、卡片、列菜单注入。
  * 状态只在格子渲染时按需查询：滚出视口的行不会再调用 statusOf，也就不会被查。
  */
 export interface FileLinksRuntime {
@@ -150,9 +150,6 @@ export interface FileLinksRuntime {
   showNotice(notice: FileLinkNotice): void;
   /** 这一列有几个链接等用户确认（列菜单用）。 */
   pendingCount(columnId: string): number;
-  /** 底部提示条：操作结果的一句话，以及“这一列有 N 个链接等你确认”。 */
-  readonly notice: Readonly<Ref<FileLinkNotice | null>>;
-  clearNotice(): void;
   readonly pendingBanner: Readonly<Ref<FileLinkPendingBanner | null>>;
   dismissPendingBanner(columnId: string): void;
 }

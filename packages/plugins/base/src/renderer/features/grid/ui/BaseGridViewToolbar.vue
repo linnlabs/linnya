@@ -806,6 +806,12 @@ function onFindKeydown(event: KeyboardEvent): void {
       </ToolbarGroup>
       </template>
     </CommandBar>
+    <div v-if="undoState?.conflict" class="base-table__operation" role="alert">
+      {{ undoState.conflict.message }}
+      <IconButton size="xs" variant="ghost" :label="tGrid('base.grid.action.close')" @click="undoState.conflict.dismiss">
+        <CloseIcon />
+      </IconButton>
+    </div>
 
     <BaseGridFilterPopover
       v-if="filterPopoverOpen && filterAnchorEl"

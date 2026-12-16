@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import '../../../shared/testkit/workspaceNotifications';
 import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import type { JsonValue } from '@app/schemas';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';

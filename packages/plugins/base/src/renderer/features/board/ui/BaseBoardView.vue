@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { isEditableEventTarget } from '../../../shared/functions/isEditableEventTarget';
 import type { BaseWindowRow } from '@plugin/base/shared';
 import {
@@ -7,8 +8,6 @@ import {
   BaseButton,
   CustomSelect,
   DropdownTransition,
-  IconButton,
-  NotificationBar,
   createPointAnchor,
   rendererUiOverlayLayer,
   useAnchoredPosition,
@@ -16,7 +15,6 @@ import {
   type CustomSelectClassNames,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
-import { CloseIcon } from '@linnya/renderer-ui/icons';
 import {
   computed,
   nextTick,
@@ -40,9 +38,10 @@ import {
   resolveOptionColorTokens,
   resolveRowActionAvailability,
   resolveVisibleCardFields,
-  useFloatingNoticeLift,
+  useTableUndoNotifications,
   useGridFind,
   useGridTasks,
+  useTaskNotifications,
   useTableUndoHistory,
   writeRememberedCollapsedGroupKeys,
   type BaseGridColumn,
@@ -76,8 +75,6 @@ const props = withDefaults(
     editorRegistry?: GridCellEditorRegistry;
     prefetchEnabled?: boolean;
     showConfigBar?: boolean;
-    /** 表格页底部的 Agent 审阅条；卡片操作提示与它放不开时抬到它上方。 */
-    bottomOverlay?: HTMLElement | null;
     translate?: GridTranslateFn;
   }>(),
   {
@@ -87,14 +84,9 @@ const props = withDefaults(
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     prefetchEnabled: true,
     showConfigBar: true,
-    bottomOverlay: null,
     translate: defaultBoardTranslate,
   }
 );
-
-// 卡片操作提示与表格页的 Agent 审阅条同在底部：放不开时提示抬到审阅条上方（规则见 grid 的 floatingNoticeLift）。
-const noticeLayer = shallowRef<HTMLElement | null>(null);
-useFloatingNoticeLift({ review: () => props.bottomOverlay, layer: () => noticeLayer.value });
 
 const emit = defineEmits<{
   openRowDetail: [rowId: string];
@@ -324,24 +316,13 @@ const isFilteredEmptyBoard = computed(
     runtime.lanes.value.every(lane => lane.count === 0)
 );
 
-const activeNotice = computed<{ readonly text: string; readonly isError: boolean } | null>(() => {
-  if (tasks.taskNotice.value) {
-    return { text: tasks.taskNotice.value.text, isError: tasks.taskNotice.value.isError };
-  }
-  if (undoHistory.notice.value) {
-    return { text: undoHistory.notice.value, isError: undoHistory.noticeIsError.value };
-  }
-  if (runtime.notice.value) {
-    return { text: runtime.notice.value, isError: runtime.noticeIsError.value };
-  }
-  return null;
-});
-
-function clearActiveNotice(): void {
-  tasks.clearNotice();
-  undoHistory.clearNotice();
+useTableUndoNotifications(undoHistory, () => props.translate);
+useTaskNotifications(tasks);
+watch(runtime.notice, message => {
+  if (!message) return;
+  showWorkspaceNotification(message, runtime.noticeIsError.value ? 'error' : 'info');
   runtime.clearNotice();
-}
+});
 
 async function handleCreateCardInLane(lane: BaseBoardLaneModel, title: string): Promise<void> {
   const created = await runtime.createCardInLane({ lane, title });
@@ -588,8 +569,7 @@ async function runRecordAction(
     translate: props.translate,
   });
   if (!res.ok) {
-    runtime.noticeIsError.value = true;
-    runtime.notice.value = res.message;
+    showWorkspaceNotification(res.message, 'error');
     return null;
   }
   void runtime.reloadBoard();
@@ -853,33 +833,6 @@ onBeforeUnmount(() => {
       @update:group-column-id="emit('update:groupColumnId', $event)"
       @update:card-column-ids="emit('update:cardColumnIds', $event)"
     />
-
-    <div
-      v-if="activeNotice"
-      ref="noticeLayer"
-      class="base-board__floating-notice-layer"
-      data-board-notice="true"
-    >
-      <NotificationBar
-        :visible="true"
-        :message="activeNotice.text"
-        :type="activeNotice.isError ? 'error' : 'info'"
-        position="container"
-        :right="16"
-      >
-        <template #actions>
-          <IconButton
-            size="xs"
-            variant="ghost"
-            :label="tBoard('base.board.clearNoticeAria')"
-            data-board-notice-dismiss="true"
-            @click="clearActiveNotice"
-          >
-            <CloseIcon />
-          </IconButton>
-        </template>
-      </NotificationBar>
-    </div>
 
     <div v-if="!runtime.hasGroupsPort.value" class="base-board__empty">
       {{ tBoard('base.board.noGroupsPort') }}

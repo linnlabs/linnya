@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { showNotice } from '../../../shared/testkit/workspaceNotifications';
 import { duplicateColumnInUseMessage } from '../../../../shared/features/columnManagement/messages';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type {
@@ -375,7 +376,7 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     ]);
     expect(gridRef.value?.getPendingColumnUndo()?.changeId).toBeTruthy();
     // 复制列进入顶部统一撤销栈，底部不弹提示条
-    expect(host.querySelector('[data-delete-undo-notice]')).toBeNull();
+    expect(showNotice.mock.calls.some(([, , options]) => options?.action)).toBe(false);
     expect(gridRef.value?.getUndoState().canUndo).toBe(true);
 
     // 通过统一撤销栈撤回复制列
@@ -463,8 +464,7 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
 
     expect(await gridRef.value?.undoLastColumnChange()).toBe(false);
     await flushUi();
-    const errorLayer = host.querySelector<HTMLElement>('[data-grid-status-error="true"]');
-    expect(errorLayer?.textContent).toContain(duplicateColumnInUseMessage);
+    expect(showNotice).toHaveBeenCalledWith(expect.stringContaining(duplicateColumnInUseMessage), 'error');
   });
 
   it('supports keyboard-driven right insert, duplicate with same-table source refresh undo, and freeze/unfreeze', async () => {

@@ -1,3 +1,4 @@
+import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import {
@@ -113,7 +114,9 @@ export function useTableStructure(
       close();
       return result.result;
     } catch (e) {
-      error.value = errorToString(e);
+      // 建列失败时用户仍在编辑表单，新增记录没有表单可承载错误。
+      if (name !== undefined) error.value = errorToString(e);
+      else showWorkspaceNotification(errorToString(e), 'error');
       return;
     } finally {
       busy.value = false;
@@ -159,14 +162,10 @@ export function useTableStructure(
     });
     onColumnCreated?.(first.columnId);
   }
-  function clearError() {
-    error.value = '';
-  }
   return {
     open,
     busy,
     error,
-    clearError,
     type,
     taskType,
     hasRecords,

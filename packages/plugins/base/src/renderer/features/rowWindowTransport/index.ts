@@ -99,7 +99,10 @@ export function subscribeRendererTable(
         () => invoke({ op: 'unwatch', request }),
         () => undefined
       )
-      .catch(onError);
+      .catch(error => {
+        // 视图已取消订阅，释放失败只留诊断，不能在下一张表上弹出旧页面的读取错误。
+        console.warn('[base:row-window] 取消行窗口订阅失败', { containerId, subscriptionId, error });
+      });
   };
 }
 export async function readWindowDelta(

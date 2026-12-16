@@ -1,22 +1,20 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useLocalization } from '@app/localization';
-import { CloseIcon, MoreIcon } from '@linnya/renderer-ui/icons';
+import { MoreIcon } from '@linnya/renderer-ui/icons';
 import {
   AlertDialog,
   CustomCheckbox,
   BaseDropdown,
   IconButton,
-  NotificationBar,
   DROPDOWN_SURFACE_CLASSES,
 } from '@linnya/renderer-ui';
-import { baseText, gridMessage } from '../localization/messages';
+import { baseText } from '../localization/messages';
 import TableViewActions from './TableViewActions.vue';
 import CsvTransfer from '../csv/CsvTransfer.vue';
 import BaseTable from './BaseTable.vue';
 import { useTableView } from './useTableView';
 const csv = shallowRef<InstanceType<typeof CsvTransfer> | null>(null);
-const viewActions = shallowRef<InstanceType<typeof TableViewActions> | null>(null);
 const table = shallowRef<InstanceType<typeof BaseTable> | null>(null);
 const { t } = useLocalization();
 const {
@@ -28,11 +26,8 @@ const {
   windowRevision,
   reviewRevision,
   setEditing,
-  error,
   tableRows,
   editorRegistry,
-  actionError,
-  clearActionError,
   toolbarFilter,
   pendingStatusChange,
 } = useTableView();
@@ -45,17 +40,11 @@ const statusChangeTarget = computed(() => {
   const pending = pendingStatusChange.value;
   return pending?.status || t(baseText('base.grid.task.statusChangeCleared'));
 });
-const floatingError = computed(() => error.value || actionError.value || viewActions.value?.error || '');
-function dismissFloatingError() {
-  clearActionError();
-  viewActions.value?.clearError();
-}
 </script>
 <template>
   <section v-if="projection" class="base-document" @mousedown.left.self="table?.dismissCellSelection()">
     <header class="base-document__tabs" @mousedown.left.self="table?.dismissCellSelection()">
       <TableViewActions
-        ref="viewActions"
         @mousedown.left.self="table?.dismissCellSelection()"
         :key="projection.table.containerId"
         :target="projection.actionTarget"
@@ -131,26 +120,5 @@ function dismissFloatingError() {
         {{ t(baseText('base.grid.task.stopActiveRun')) }}
       </CustomCheckbox>
     </AlertDialog>
-    <div v-if="floatingError" class="base-table__floating-notice-layer">
-      <NotificationBar
-        :visible="true"
-        :message="floatingError"
-        type="error"
-        position="container"
-        :right="16"
-      >
-        <template #actions>
-          <IconButton
-            size="xs"
-            variant="ghost"
-            :label="t(gridMessage('base.grid.action.close'))"
-            data-document-notice-dismiss="true"
-            @click="dismissFloatingError"
-          >
-            <CloseIcon />
-          </IconButton>
-        </template>
-      </NotificationBar>
-    </div>
   </section>
 </template>

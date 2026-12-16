@@ -98,11 +98,6 @@ export function useGridCopyController(options: GridCopyControllerOptions) {
     state.value = createIdleCopyState();
   }
 
-  function dismissError(): void {
-    if (state.value.active) return;
-    state.value = createIdleCopyState();
-  }
-
   function buildPayloadFromRows(
     rows: readonly (BaseWindowRow | undefined)[],
     selectedColumns: readonly BaseGridColumn[]
@@ -367,6 +362,5 @@ export function useGridCopyController(options: GridCopyControllerOptions) {
     copyRows,
     handleNativeCopyEvent,
     cancelCopy,
-    dismissError,
   };
 }
