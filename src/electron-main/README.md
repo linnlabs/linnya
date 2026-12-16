@@ -31,7 +31,7 @@ Electron Main 不负责：
 4. Main 注册 Renderer request gateway、Commands 的 Desktop admission host 和自身拥有的系统 IPC，然后创建主窗口。
 5. 普通退出、启动失败和安装更新统一经过 `app-lifecycle/`：先停止 App Server 及其后代，再释放 Desktop capability、日志和窗口。
 
-macOS 麦克风授权请求异步发起，不作为 App Server 或窗口就绪的前置条件。系统弹窗未处理、用户拒绝或请求失败时，启动链仍继续；录音能否使用由实际系统权限决定，请求失败保留诊断。
+Renderer 权限处理器在启动时对所有桌面平台统一安装，默认拒绝未声明权限，不依赖 Electron 的默认放行。macOS 麦克风系统授权请求异步发起，不作为 App Server 或窗口就绪的前置条件；系统弹窗未处理、用户拒绝或请求失败时，启动链仍继续，录音能否使用由实际系统权限决定，请求失败保留诊断。
 
 Main 不允许加载 `app-server-backend.cjs`、打开 `workspace.sqlite`，也不存在同进程 Backend fallback。
 
