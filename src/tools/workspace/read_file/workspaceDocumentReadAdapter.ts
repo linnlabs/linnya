@@ -5,7 +5,6 @@
  * 该 adapter 不拥有文档读取规则，只负责现有工具运行时依赖的派生、服务装配和参数映射。
  */
 
-import type { MarkdownDocumentReadProjection } from '../../../domains/markdown';
 import type { ToolContext } from '../../types';
 import {
   DEFAULT_MAX_CHARS,
@@ -25,7 +24,9 @@ import { ensureWorkspaceServiceToolContext } from '../shared/workspaceToolContex
 export async function readWorkspaceDocumentForTool(
   args: Record<string, unknown>,
   context: ToolContext,
-  onProjection?: (view: MarkdownDocumentReadProjection) => void,
+  createBuiltInProvider: (
+    params: Pick<WorkspaceDocumentReadDependencies, 'db'>,
+  ) => WorkspaceDocumentReadDependencies['resolveDocumentTypeReadProvider'] = createMarkdownDocumentTypeReadProviderResolver,
 ): Promise<WorkspaceDocumentReadResult> {
   const databaseService = context.databaseService;
   if (!databaseService) {
@@ -51,7 +52,7 @@ export async function readWorkspaceDocumentForTool(
     workspaceService: resolvedContext.workspaceService,
     resolveDocumentTypeReadProvider: createWorkspaceDocumentTypeReadProviderResolver({
       context: resolvedContext.context,
-      resolveBuiltIn: createMarkdownDocumentTypeReadProviderResolver({ db, onProjection }),
+      resolveBuiltIn: createBuiltInProvider({ db }),
     }),
     nodeTypeAccessPolicy: pluginWorkspaceVfsNodeTypeAccessPolicy,
   };

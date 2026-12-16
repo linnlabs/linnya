@@ -10,6 +10,7 @@ import {
   type WorkspaceReadFileResult,
 } from '@app/schemas';
 import { pluginWorkspaceVfsNodeTypeAccessPolicy } from 'src/app-hosts/linnya/plugin-registry/pluginWorkspaceVfsNodeTypeAccessPolicy';
+import { createMarkdownDocumentTypeReadProviderResolver } from 'src/app-hosts/linnya/adapters/document-read/createMarkdownDocumentTypeReadProviderResolver';
 import { requireCitationRefAllocator, requireCitationSequenceOffset } from 'src/domains/citation';
 import { buildDocumentCitationWindowOutput } from 'src/features/workspace/document-read/orchestration/buildDocumentCitationWindowOutput';
 import { readWorkspaceVfsNode } from 'src/features/workspace/vfs/orchestration/readWorkspaceVfsNode';
@@ -297,7 +298,7 @@ async function readWorkspaceLocator(input: {
         include_structure_only: false,
       },
       input.context,
-      view => { markdown.view = view; },
+      ({ db }) => createMarkdownDocumentTypeReadProviderResolver({ db, onProjection: view => { markdown.view = view; } }),
     );
     const sources = document.citationSources;
     const diagnostics = document.citationDiagnostics;
