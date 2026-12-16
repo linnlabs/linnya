@@ -95,6 +95,16 @@ export const useReviewStore = defineStore('review', {
       this.progressState = { phase: 'preparing' };
       this.currentReviewRunId = runId;
     },
+    reviewChunk(agentId: string, chunkIndex: number, totalChunks: number) {
+      this.progressState = { phase: 'reviewingChunk', agentId, chunkIndex, totalChunks };
+    },
+    setProgress(progress: number) {
+      this.progress = progress;
+    },
+    finishReview(phase: 'completed' | 'failed') {
+      this.progressState = { phase };
+      this.status = 'results';
+    },
     setStatus(status: ReviewState['status']) {
       this.status = status;
     },

@@ -18,6 +18,7 @@ import { useReviewStore } from '../store/reviewStore';
 import { useReviewActions } from '../runtime';
 import { useUIStore } from '@shared/stores/ui';
 import { useFileStore } from '@/app/active-document';
+import { readMarkdownDocumentSessionId } from '../../document-session';
 import { hasReviewAnnotations } from '../functions/reviewRunPolicy';
 import ReviewSetup from './views/ReviewSetup.vue';
 import ReviewAgentCreator from './views/ReviewAgentCreator.vue';
@@ -36,7 +37,9 @@ const editorInstance = computed(() => uiStore.getEditor());
 const annotationStore = computed(() => editorInstance.value?.annotationStore);
 
 function syncInitialReviewStatus(annotations: unknown): void {
-  if (hasCheckedInitialState.value) return;
+  const editor = editorInstance.value;
+  if (hasCheckedInitialState.value || !editor || !fileStore.currentFilePath
+    || readMarkdownDocumentSessionId(editor) !== fileStore.currentFilePath) return;
   if (reviewStore.status !== 'idle') return;
   if (hasReviewAnnotations(annotations)) {
     reviewStore.setStatus('results');
@@ -51,7 +54,8 @@ watch(
     hasCheckedInitialState.value = false;
     reviewActions.handleDocumentSwitch(nextDocumentId);
     syncInitialReviewStatus(annotationStore.value?.annotations?.value);
-  }
+  },
+  { immediate: true },
 );
 
 // 监听批注加载，如果有 Review 历史则自动跳转到结果页
@@ -60,14 +64,10 @@ watch(
   (annotations) => {
     syncInitialReviewStatus(annotations);
   },
-  { immediate: true, deep: true }
+  { deep: true }
 );
 
 onMounted(() => {
-  // 面板在关闭状态下切换过文档，或上次切换时由外壳先卸载面板：重新挂载先对齐当前文档上下文。
-  reviewActions.handleDocumentSwitch(fileStore.currentFilePath);
-  syncInitialReviewStatus(annotationStore.value?.annotations?.value);
-
   if (typeof window !== 'undefined') {
     reviewActions.loadCustomAgents().catch((e: unknown) => {
       console.warn('[ReviewSidebar] 初始化加载自定义角色失败:', e);

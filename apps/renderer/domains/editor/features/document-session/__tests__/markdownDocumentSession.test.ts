@@ -12,7 +12,8 @@ import { RevisionMark } from '../../../extensions/revision/RevisionMark';
 import { useRevisionStore } from '../../Revision/runtime';
 import { beginMarkdownDocumentSession, loadMarkdownDocumentSession, refreshMarkdownDocumentSession, saveMarkdownDocumentSession, closeMarkdownDocumentSession } from '../index';
 import { setFlag } from '../../../ui/services/editorFeatureFlags';
-import type { MarkdownRevisionCommit, MarkdownRevisionSnapshot } from '@app/schemas';
+import { createMarkdownAnnotation, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
+import { useAnnotationStore } from '../../Annotation';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), dirty: vi.fn(), report: vi.fn(), recovered: vi.fn() }));
 vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: {
@@ -70,6 +71,39 @@ function editBlock(editor: Editor, blockIndex: number, text: string) {
 }
 beforeEach(() => { vi.clearAllMocks(); setFlag('deferPendingProjectionForLargeDocuments', true); });
 afterEach(() => { editors.splice(0).forEach(editor => editor.destroy()); });
+
+it('合并审阅批注后编辑同块正文，按最新版本保存并重开，保留两条批注且不提交批注草稿', async () => {
+  const editor = createEditor();
+  const timestamp = '2026-12-01T00:00:00Z';
+  const original = createMarkdownAnnotation({ id: 'a', content: '原批注', author: '我', timestamp, meta: { source: 'manual' } });
+  const review = createMarkdownAnnotation({ id: 'b', content: '审阅建议', author: '审阅者', timestamp, meta: { source: 'review' } });
+  const annotated = (annotations: typeof original[]) => ({ type: 'doc', content: doc(['正文']).content?.map(block => ({
+    ...block, attrs: { ...block.attrs, annotations },
+  })) });
+  let saved: MarkdownRevisionSnapshot = { content: annotated([original]), pendingRevisions: [], versionNumber: 1 };
+  await open(editor, saved);
+  const store = useAnnotationStore({ editor });
+  store.initialize();
+  store.updateAnnotation('a', { state: 'editing', draftContent: '批注草稿' });
+  saved = { ...saved, content: annotated([original, review]), versionNumber: 2 };
+  store.mergeAnnotationsFromDocumentJson(saved.content);
+  expect(store.getAnnotationById('a')).toMatchObject({ state: 'editing', draftContent: '批注草稿' });
+  expect(store.getAnnotationById('b')).toMatchObject(review);
+  editBlock(editor, 0, '修改后的正文');
+  mocks.read.mockResolvedValueOnce({ success: true, data: saved });
+  mocks.commit.mockImplementationOnce(async (request: MarkdownRevisionCommit) => {
+    expect(request.expectedVersionNumber).toBe(saved.versionNumber);
+    saved = { ...saved, content: request.baseline, versionNumber: saved.versionNumber + 1 };
+    return { success: true, data: saved };
+  });
+  await saveMarkdownDocumentSession(editor, 'doc-a');
+  expect(mocks.dirty).toHaveBeenLastCalledWith(false);
+  store.cleanup();
+  const reopened = createEditor();
+  await open(reopened, saved);
+  expect(reopened.state.doc.textContent).toBe('修改后的正文');
+  expect(reopened.state.doc.child(0).attrs.annotations).toEqual([original, review]);
+});
 
 it('切换到零 Pending 文档会清空计数、缓存和行内投影', async () => {
   const editor = createEditor();

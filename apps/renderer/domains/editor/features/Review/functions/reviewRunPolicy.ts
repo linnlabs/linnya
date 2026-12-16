@@ -4,12 +4,11 @@ import {
   GenerationStreamError,
 } from '@app/model-inference';
 import type { EditorMessageResolver } from '../../../definitions/editorMessages';
-import type { ReviewState } from '../definitions/reviewState';
+import type { workspaceGateway } from '@shared/ipc/workspaceGateway';
 
 export type ReviewWorkflowErrorCode =
   | 'save_before_review_failed'
-  | 'document_version_unavailable'
-  | 'post_chunk_version_unavailable';
+  | 'document_version_unavailable';
 
 /** 审阅流程在模型调用之外的前置或同步校验失败，用稳定错误码投影本地化文案。 */
 export class ReviewWorkflowError extends Error {
@@ -32,20 +31,11 @@ export function hasReviewAnnotations(annotations: unknown): boolean {
   return Array.isArray(annotations) && annotations.some(isReviewAnnotationLike);
 }
 
-export function isReviewAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'AbortError';
-}
-
-/**
- * 审阅中止或失败后应停留的界面视图：
- * - 已有落库的审阅批注时进入结果页，方便用户查看已产出的批注；
- * - 没有任何审阅批注时回到设置页，不进入结果页展示“暂无待处理建议”的误导空状态。
- */
-export function resolveReviewPostTerminationStatus(input: {
-  readonly outcome: 'cancelled' | 'failed';
-  readonly hasReviewAnnotations: boolean;
-}): Extract<ReviewState['status'], 'idle' | 'results'> {
-  return input.hasReviewAnnotations ? 'results' : 'idle';
+export function requireReviewDocument(result: Awaited<ReturnType<typeof workspaceGateway['read-document']>>) {
+  if (!result.success || !result.data.content || typeof result.data.versionNumber !== 'number') {
+    throw new ReviewWorkflowError('document_version_unavailable', '无法读取审阅文档及版本');
+  }
+  return { content: result.data.content, versionNumber: result.data.versionNumber };
 }
 
 /**

@@ -1,4 +1,3 @@
-import type { Editor } from '@tiptap/core';
 import { streamAgentRun } from '@app/model-inference';
 import { useFileStore } from '@/app/active-document';
 import { useNotificationStore } from '@/app/notification';
@@ -8,10 +7,6 @@ import { getWorkspaceContextPort } from '@shared/ports/workspaceContextPort';
 import { useUIStore } from '@shared/stores/ui';
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
 import {
-  readMarkdownDocumentSessionId,
-  refreshMarkdownDocumentSession,
-} from '../../document-session';
-import {
   createReviewAgent,
   listReviewAgents,
   updateReviewAgent,
@@ -19,40 +14,19 @@ import {
 import type { useReviewStore } from '../store/reviewStore';
 import type { ReviewAgentDraft } from '../definitions/reviewAgent';
 import { projectCustomReviewAgent } from '../functions/reviewAgentState';
-import { chunkReviewDocumentFromEditor } from '../utils/reviewDocumentChunker';
-import {
-  createReviewRunOrchestrator,
-  type ReviewEditorLike,
-  type ReviewRunOrchestratorDeps,
-} from './createReviewRunOrchestrator';
+import { createReviewRunOrchestrator } from './createReviewRunOrchestrator';
 
-function createDefaultOrchestratorDeps(
-  overrides: Partial<ReviewRunOrchestratorDeps> = {},
-): ReviewRunOrchestratorDeps {
-  return {
-    getEditor: () => useUIStore().getEditor() as (Editor & ReviewEditorLike) | null,
+export function createReviewActions(state: ReturnType<typeof useReviewStore>) {
+  const reviewRunOrchestrator = createReviewRunOrchestrator(state, {
+    getEditor: () => useUIStore().getEditor(),
     getCurrentDocumentId: () => useFileStore().currentFilePath,
-    getEditorDocumentId: readMarkdownDocumentSessionId,
     requestSaveBeforeAiInvoke: () => getWorkspaceContextPort().requestSaveBeforeAiInvoke(),
-    readDocument: documentId => workspaceGateway['read-document']({ documentId }),
-    refreshDocumentSession: refreshMarkdownDocumentSession,
-    chunkDocument: chunkReviewDocumentFromEditor,
+    readDocument: workspaceGateway['read-document'],
     streamAgentRun,
     notifyError: message => useNotificationStore().show(message, 'error'),
     resolveMessage: resolveCurrentEditorMessage,
     generateRunId: () => generatePrefixedId('review-run'),
-    ...overrides,
-  };
-}
-
-export function createReviewActions(
-  state: ReturnType<typeof useReviewStore>,
-  orchestratorDeps?: Partial<ReviewRunOrchestratorDeps>,
-) {
-  const reviewRunOrchestrator = createReviewRunOrchestrator(
-    state,
-    createDefaultOrchestratorDeps(orchestratorDeps),
-  );
+  });
 
   async function addCustomAgent(agent: ReviewAgentDraft) {
     const result = await createReviewAgent({

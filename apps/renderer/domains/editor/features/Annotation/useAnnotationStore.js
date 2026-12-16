@@ -208,12 +208,10 @@ export function useAnnotationStore(options = {}) {
       readAnnotationsFromDocument(externalDocument)
     )
     if (plan.missingBlockIds.length > 0) {
-      console.warn(
-        '[useAnnotationStore] 后端批注对应的块已不在当前编辑器中:',
-        plan.missingBlockIds
-      )
+      throw new Error(`[Annotation] 找不到审阅批注对应的块: ${plan.missingBlockIds.join(', ')}`)
     }
-    if (plan.transaction) editor.view.dispatch(plan.transaction)
+    // 已落库的批注不属于用户的本地编辑，撤销正文时应保留。
+    if (plan.transaction) editor.view.dispatch(plan.transaction.setMeta('addToHistory', false))
     return plan.mergedCount
   }
 

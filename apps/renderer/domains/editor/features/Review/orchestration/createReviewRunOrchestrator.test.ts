@@ -1,357 +1,217 @@
 // @vitest-environment jsdom
-import type { Editor } from '@tiptap/core';
+import { webcrypto } from 'node:crypto';
+import { Editor, Extension, Node } from '@tiptap/core';
+import Document from '@tiptap/extension-document';
+import Paragraph from '@tiptap/extension-paragraph';
+import Text from '@tiptap/extension-text';
+import { history, undo, redo } from '@tiptap/pm/history';
 import { createPinia, setActivePinia } from 'pinia';
-import { ref } from 'vue';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GenerationStreamError } from '@app/model-inference';
+import { createApp } from 'vue';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { GenerationStreamError, type streamAgentRun } from '@app/model-inference';
+import { createMarkdownAnnotation, type MarkdownAnnotation } from '@app/schemas';
+import { useFileStore } from '@/app/active-document';
+import { useUIStore } from '@shared/stores/ui';
+import type { workspaceGateway } from '@shared/ipc/workspaceGateway';
 import { EDITOR_MESSAGE_FALLBACKS } from '../../../definitions/editorMessageCatalog';
+import { useAnnotationStore } from '../../Annotation';
+import { beginMarkdownDocumentSession } from '../../document-session';
 import { useReviewStore } from '../store/reviewStore';
-import {
-  createReviewRunOrchestrator,
-  type ReviewRunOrchestratorDeps,
-} from './createReviewRunOrchestrator';
+import ReviewSidebar from '../ui/ReviewSidebar.vue';
+import { createReviewRunOrchestrator } from './createReviewRunOrchestrator';
 
-function createDeferred<T = void>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
+vi.mock('@shared/ipc/workspaceGateway', () => ({ workspaceGateway: {} }));
+vi.mock('../services/reviewAgentsService', () => ({
+  listReviewAgents: async () => ({ success: true, data: { agents: [] } }),
+}));
+
+const Root = Node.create({ name: 'rootBlock', content: 'baseBlock',
+  addAttributes: () => ({ id: { default: null }, annotations: { default: [] } }),
+  renderHTML: () => ['section', 0] });
+const Base = Paragraph.extend({ name: 'baseBlock', addAttributes: () => ({ id: { default: null } }) });
+const review = createMarkdownAnnotation({ id: 'review', content: '补充证据', author: '逻辑检查',
+  timestamp: '2026-12-01T00:00:00Z', meta: { source: 'review', agentId: 'logicCheck' } });
+function content(annotations: MarkdownAnnotation[] = [], id = 'b1') {
+  return { type: 'doc', content: [{ type: 'rootBlock', attrs: { id, annotations },
+    content: [{ type: 'baseBlock', attrs: { id: 'p1' }, content: [{ type: 'text', text: '正文' }] }] }] };
 }
-
-function createAbortError(): DOMException {
-  return new DOMException('Aborted', 'AbortError');
+type Read = typeof workspaceGateway['read-document'];
+type Response = Awaited<ReturnType<Read>>;
+const baseline: Response = { success: true, data: { versionNumber: 1, pendingRevisions: [], content: content() } };
+const latest: Response = { success: true, data: { versionNumber: 2, pendingRevisions: [], content: content([review]) } };
+const cleanup: (() => void)[] = [];
+function open(documentId: string, annotations: MarkdownAnnotation[] = []) {
+  const editor = new Editor({ extensions: [Document.extend({ content: 'rootBlock+' }), Root, Base, Text,
+    Extension.create({ name: 'history', addProseMirrorPlugins: () => [history()] })], content: content(annotations) });
+  const store = useAnnotationStore({ editor });
+  store.initialize();
+  beginMarkdownDocumentSession(editor, documentId, { setDirty: vi.fn(), reportError: vi.fn() });
+  useUIStore().setEditorInstance(Object.assign(editor, { annotationStore: store }));
+  useFileStore().setFilePath(documentId);
+  cleanup.push(() => { store.cleanup(); editor.destroy(); });
+  return { editor, store };
 }
-
-function createReviewAnnotation(id: string) {
-  return {
-    id,
-    blockId: 'b1',
-    content: `批注 ${id}`,
-    author: '逻辑检查',
-    state: 'confirmed',
-    createdAt: '2026-01-01T00:00:00.000Z',
-    meta: { source: 'review', agentId: 'logicCheck' },
-  };
-}
-
-function setupHarness(initialDocId = 'doc-a') {
+function setup() {
   const state = useReviewStore();
   state.selectAgent('logicCheck');
-  state.setReviewBackground('技术方案背景');
-  state.setReviewGoal('找出逻辑漏洞');
-
-  let currentDocId: string | null = initialDocId;
-  let boundSessionDocId: string | null = initialDocId;
-  const annotations = ref<unknown[]>([]);
-  const mergeAnnotationsFromDocumentJson = vi.fn();
-
-  const editor = {
-    isDestroyed: false,
-    annotationStore: {
-      annotations,
-      mergeAnnotationsFromDocumentJson,
-    },
-  } as unknown as Editor & {
-    isDestroyed: boolean;
-    annotationStore: {
-      annotations: typeof annotations;
-      mergeAnnotationsFromDocumentJson: typeof mergeAnnotationsFromDocumentJson;
-    };
-  };
-
-  let runSeq = 0;
-  const requestSaveBeforeAiInvoke = vi.fn(async () => true);
-  const readDocument = vi.fn(async (_documentId: string) => ({
-    success: true,
-    data: { versionNumber: 1, content: { type: 'doc', content: [] } },
-  }));
-  const refreshDocumentSession = vi.fn(async (_editor: Editor, _documentId: string) => {});
-  const chunkDocument = vi.fn(async () => [
-    { chunkIndex: 0, document_fragment: 'document_version: 1\n[#b1] 段落一', blocksCount: 1 },
-  ]);
-  const streamAgentRun = vi.fn<NonNullable<ReviewRunOrchestratorDeps['streamAgentRun']>>(
-    async () => {},
-  );
-  const notifyError = vi.fn<(message: string) => void>();
-
-  const orchestrator = createReviewRunOrchestrator(state, {
-    getEditor: () => editor,
-    getCurrentDocumentId: () => currentDocId,
-    getEditorDocumentId: () => boundSessionDocId,
-    requestSaveBeforeAiInvoke,
-    readDocument,
-    refreshDocumentSession,
-    chunkDocument,
-    streamAgentRun,
-    notifyError,
+  state.setReviewGoal('核对论据');
+  const { editor, store } = open('doc-a');
+  const read = vi.fn<Read>().mockResolvedValueOnce(baseline).mockResolvedValue(latest);
+  const stream = vi.fn<typeof streamAgentRun>().mockResolvedValue(undefined);
+  const notify = vi.fn();
+  const save = vi.fn(async () => true);
+  let seq = 0;
+  const actions = createReviewRunOrchestrator(state, {
+    getEditor: () => useUIStore().getEditor(),
+    getCurrentDocumentId: () => useFileStore().currentFilePath,
+    requestSaveBeforeAiInvoke: save,
+    readDocument: read,
+    streamAgentRun: stream,
+    notifyError: notify,
     resolveMessage: key => EDITOR_MESSAGE_FALLBACKS[key],
-    generateRunId: () => `review-run-${++runSeq}`,
+    generateRunId: () => `run-${++seq}`,
   });
-
-  return {
-    state,
-    editor,
-    annotations,
-    mergeAnnotationsFromDocumentJson,
-    orchestrator,
-    mocks: {
-      requestSaveBeforeAiInvoke,
-      readDocument,
-      refreshDocumentSession,
-      chunkDocument,
-      streamAgentRun,
-      notifyError,
-    },
-    setCurrentDocId(next: string | null) {
-      currentDocId = next;
-    },
-    setBoundSessionDocId(next: string | null) {
-      boundSessionDocId = next;
-    },
-  };
+  return { editor, store, state, read, stream, notify, save, ...actions };
 }
 
-describe('Review 运行编排（createReviewRunOrchestrator）', () => {
-  beforeEach(() => {
-    setActivePinia(createPinia());
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-  });
+beforeEach(() => {
+  setActivePinia(createPinia());
+  vi.stubGlobal('crypto', webcrypto);
+});
+afterEach(() => {
+  useUIStore().setEditorInstance(null);
+  cleanup.splice(0).forEach(dispose => dispose());
+  vi.unstubAllGlobals();
+});
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+it('每段合并新增批注，后续角色使用新版本，撤销和重做正文时保留已落库批注', async () => {
+  const { editor, state, stream, startReview } = setup();
+  state.selectAgent('structure');
+  stream.mockImplementationOnce(async () => { editor.view.dispatch(editor.state.tr.insertText('我的', 2)); });
+  await startReview();
+  expect(stream.mock.calls[1]?.[0].documentFragment).toContain('document_version: 2');
+  expect(state.status).toBe('results');
+  expect(state.progress).toBe(100);
+  expect(editor.state.doc.textContent).toBe('我的正文');
+  expect(undo(editor.state, editor.view.dispatch)).toBe(true);
+  expect(editor.state.doc.textContent).toBe('正文');
+  expect(editor.state.doc.child(0).attrs.annotations).toEqual([review]);
+  expect(redo(editor.state, editor.view.dispatch)).toBe(true);
+  expect(editor.state.doc.textContent).toBe('我的正文');
+  expect(editor.state.doc.child(0).attrs.annotations).toEqual([review]);
+});
 
-  it('用户主动取消（无已写批注）：中止请求、回到设置页并保留配置，不提示错误', async () => {
-    const { state, orchestrator, mocks } = setupHarness();
-    let capturedSignal: AbortSignal | null | undefined;
-    const streamGate = createDeferred<void>();
+it.each<[string, Response]>([
+  ['读取失败', { success: false, error: 'read failed' }],
+  ['版本缺失', { success: true, data: { pendingRevisions: [], content: content() } }],
+  ['批注目标块缺失', { success: true, data: { versionNumber: 2, pendingRevisions: [], content: content([review], 'missing') } }],
+])('段后%s时只通知一次，不显示完成或继续下一次调用', async (_, response) => {
+  const { state, read, stream, notify, startReview } = setup();
+  state.selectAgent('structure');
+  read.mockResolvedValue(response);
+  await startReview();
+  expect(notify).toHaveBeenCalledTimes(1);
+  expect(stream).toHaveBeenCalledOnce();
+  expect(state.status).toBe('idle');
+  expect(state.progressState.phase).not.toBe('completed');
+  expect(state.reviewGoal).toBe('核对论据');
+});
 
-    mocks.streamAgentRun.mockImplementation(async (_req, _callbacks, signal) => {
-      capturedSignal = signal;
-      signal?.addEventListener('abort', () => streamGate.reject(createAbortError()), { once: true });
-      await streamGate.promise;
-    });
+it('审阅断流后同步已写批注，显示结果和一条本地化失败原因', async () => {
+  const { state, store, stream, notify, startReview } = setup();
+  stream.mockRejectedValueOnce(new GenerationStreamError('socket destroyed', 'transport_error'));
+  await startReview();
+  expect(store.getAnnotationById('review')).toMatchObject(review);
+  expect(state.status).toBe('results');
+  expect(state.progressState.phase).toBe('failed');
+  expect(notify).toHaveBeenCalledTimes(1);
+  expect(notify.mock.calls[0]?.[0]).toContain('连接中断');
+});
 
-    const running = orchestrator.startReview();
-    await vi.waitFor(() => expect(mocks.streamAgentRun).toHaveBeenCalledTimes(1));
-    expect(state.status).toBe('processing');
+it('断流后读取批注期间取消，保留已落库结果且不弹失败通知', async () => {
+  const { state, read, store, stream, notify, startReview, cancelReview } = setup();
+  const pending = Promise.withResolvers<Response>();
+  read.mockReturnValueOnce(pending.promise);
+  stream.mockRejectedValueOnce(new GenerationStreamError('offline', 'transport_error'));
+  const running = startReview();
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  cancelReview();
+  pending.resolve(latest);
+  await running;
+  expect(store.getAnnotationById('review')).toMatchObject(review);
+  expect(state.status).toBe('results');
+  expect(state.progressState.phase).toBe('idle');
+  expect(notify).not.toHaveBeenCalled();
+});
 
-    orchestrator.cancelReview('user');
-    await running;
+it('关闭面板中止请求，无批注时保留设置并静默返回配置页', async () => {
+  const { state, stream, read, notify, startReview, cancelReview } = setup();
+  const pending = Promise.withResolvers<void>();
+  stream.mockReturnValueOnce(pending.promise);
+  read.mockResolvedValue(baseline);
+  const running = startReview();
+  await vi.waitFor(() => expect(stream).toHaveBeenCalledOnce());
+  cancelReview('panel-close');
+  expect(stream.mock.calls[0]?.[2]?.aborted).toBe(true);
+  pending.reject(new DOMException('Aborted', 'AbortError'));
+  await running;
+  expect(state.status).toBe('idle');
+  expect(state.activeAgentIds).toEqual(['logicCheck']);
+  expect(state.reviewGoal).toBe('核对论据');
+  expect(notify).not.toHaveBeenCalled();
+});
 
-    expect(capturedSignal?.aborted).toBe(true);
-    expect(state.status).toBe('idle');
-    expect(state.activeAgentIds).toEqual(['logicCheck']);
-    expect(state.reviewBackground).toBe('技术方案背景');
-    expect(state.reviewGoal).toBe('找出逻辑漏洞');
-    expect(mocks.notifyError).not.toHaveBeenCalled();
-    expect(mocks.refreshDocumentSession).toHaveBeenCalledWith(expect.anything(), 'doc-a');
-  });
+it('段后读取期间先卸载面板再切换文档，旧批注不写入任一编辑器', async () => {
+  const { state, read, editor, notify, startReview, cancelReview, handleDocumentSwitch } = setup();
+  const pending = Promise.withResolvers<Response>();
+  read.mockReturnValueOnce(pending.promise);
+  const running = startReview();
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  useFileStore().setFilePath(null);
+  cancelReview('panel-close');
+  expect(state.status).toBe('idle');
+  const next = open('doc-b');
+  handleDocumentSwitch('doc-b');
+  pending.resolve(latest);
+  await running;
+  expect(next.editor.state.doc.child(0).attrs.annotations).toEqual([]);
+  expect(editor.state.doc.child(0).attrs.annotations).toEqual([]);
+  expect(state.status).toBe('idle');
+  expect(notify).not.toHaveBeenCalled();
+});
 
-  it('关闭面板中止且后端已落库批注：通过文档会话刷新同步批注并进入结果页，不提示错误', async () => {
-    const { state, annotations, orchestrator, mocks } = setupHarness();
-    const streamGate = createDeferred<void>();
+it('连续启动时旧运行的段后读取晚到，不覆盖新进度或注入旧批注', async () => {
+  const { state, editor, stream, read, notify, startReview } = setup();
+  const pending = Promise.withResolvers<Response>();
+  read.mockReturnValueOnce(pending.promise).mockResolvedValue(baseline);
+  const first = startReview();
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  const second = startReview();
+  pending.resolve(latest);
+  await first;
+  expect(stream.mock.calls[0]?.[2]?.aborted).toBe(true);
+  expect(state.currentReviewRunId).toBe('run-2');
+  await second;
+  expect(editor.state.doc.child(0).attrs.annotations).toEqual([]);
+  expect(state.status).toBe('results');
+  expect(state.progress).toBe(100);
+  expect(notify).not.toHaveBeenCalled();
+});
 
-    mocks.streamAgentRun.mockImplementation(async (_req, _callbacks, signal) => {
-      signal?.addEventListener('abort', () => streamGate.reject(createAbortError()), { once: true });
-      await streamGate.promise;
-    });
-    // 模拟后端工具已在中止前把批注写入数据库，刷新文档会话后批注回到 annotationStore。
-    mocks.refreshDocumentSession.mockImplementation(async () => {
-      annotations.value = [createReviewAnnotation('anno-committed')];
-    });
-
-    const running = orchestrator.startReview();
-    await vi.waitFor(() => expect(mocks.streamAgentRun).toHaveBeenCalledTimes(1));
-
-    orchestrator.cancelReview('panel-close');
-    await running;
-
-    expect(mocks.refreshDocumentSession).toHaveBeenCalledTimes(1);
-    expect(mocks.refreshDocumentSession).toHaveBeenCalledWith(expect.anything(), 'doc-a');
-    expect(state.status).toBe('results');
-    expect(mocks.notifyError).not.toHaveBeenCalled();
-  });
-
-  it('审阅失败且无已写批注：显示一条本地化错误通知并回到设置页，不进入空结果页', async () => {
-    const { state, orchestrator, mocks } = setupHarness();
-    mocks.streamAgentRun.mockRejectedValue(
-      new GenerationStreamError('socket destroyed raw', 'transport_error'),
-    );
-
-    await orchestrator.startReview();
-
-    expect(mocks.notifyError).toHaveBeenCalledTimes(1);
-    expect(mocks.notifyError.mock.calls[0]?.[0]).toContain('连接中断');
-    expect(mocks.notifyError.mock.calls[0]?.[0]).not.toContain('socket destroyed raw');
-    expect(state.status).toBe('idle');
-    expect(state.activeAgentIds).toEqual(['logicCheck']);
-    expect(state.reviewBackground).toBe('技术方案背景');
-    expect(state.reviewGoal).toBe('找出逻辑漏洞');
-  });
-
-  it('审阅失败但已有已落库批注：同步批注、显示一条原因通知并进入结果页', async () => {
-    const { state, annotations, orchestrator, mocks } = setupHarness();
-    mocks.chunkDocument.mockResolvedValue([
-      { chunkIndex: 0, document_fragment: 'document_version: 1\n[#b1] 第一段', blocksCount: 1 },
-      { chunkIndex: 1, document_fragment: 'document_version: 1\n[#b2] 第二段', blocksCount: 1 },
-    ]);
-    let callCount = 0;
-    mocks.streamAgentRun.mockImplementation(async () => {
-      callCount += 1;
-      if (callCount === 1) return;
-      throw new GenerationStreamError('raw 401 unauthorized', 'run_error', 'llm.provider_http_401');
-    });
-    mocks.readDocument
-      .mockResolvedValueOnce({ success: true, data: { versionNumber: 1, content: { type: 'doc', content: [] } } })
-      .mockResolvedValueOnce({ success: true, data: { versionNumber: 2, content: { type: 'doc', content: [] } } });
-    mocks.refreshDocumentSession.mockImplementation(async () => {
-      annotations.value = [createReviewAnnotation('anno-chunk-1')];
-    });
-
-    await orchestrator.startReview();
-
-    expect(mocks.notifyError).toHaveBeenCalledTimes(1);
-    expect(mocks.notifyError.mock.calls[0]?.[0]).toContain('拒绝访问');
-    expect(mocks.notifyError.mock.calls[0]?.[0]).not.toContain('raw 401');
-    expect(state.status).toBe('results');
-    expect(mocks.refreshDocumentSession).toHaveBeenCalledWith(expect.anything(), 'doc-a');
-  });
-
-  it('切换文档后旧审阅才返回：立刻中止旧审阅，绝不改写新文档状态，也不向新文档合并内容', async () => {
-    const { state, orchestrator, mocks, mergeAnnotationsFromDocumentJson, setCurrentDocId, setBoundSessionDocId } =
-      setupHarness('doc-a');
-    let capturedSignal: AbortSignal | null | undefined;
-    const lateStream = createDeferred<void>();
-
-    // 即使底层流忽略 signal、在切到 doc-b 之后才 resolve，也必须被文档身份守卫拦截。
-    mocks.streamAgentRun.mockImplementation(async (_req, _callbacks, signal) => {
-      capturedSignal = signal;
-      await lateStream.promise;
-    });
-
-    const running = orchestrator.startReview();
-    await vi.waitFor(() => expect(mocks.streamAgentRun).toHaveBeenCalledTimes(1));
-
-    // 切到另一份 Markdown 文档 doc-b
-    setBoundSessionDocId('doc-b');
-    setCurrentDocId('doc-b');
-    orchestrator.handleDocumentSwitch('doc-b');
-
-    expect(capturedSignal?.aborted).toBe(true);
-    expect(state.status).toBe('idle');
-
-    // 旧审阅在切换后晚到完成（随后再测试晚到失败）
-    lateStream.resolve();
-    await running;
-
-    expect(state.status).toBe('idle');
-    expect(state.progress).toBe(0);
-    expect(mocks.refreshDocumentSession).not.toHaveBeenCalled();
-    expect(mergeAnnotationsFromDocumentJson).not.toHaveBeenCalled();
-    expect(mocks.notifyError).not.toHaveBeenCalled();
-
-    // 再验证：切到 doc-c 后旧审阅晚到抛错，同样不弹错误也不污染新文档状态
-    const lateFailure = createDeferred<void>();
-    mocks.streamAgentRun.mockImplementationOnce(async () => {
-      await lateFailure.promise;
-    });
-    const running2 = orchestrator.startReview();
-    await vi.waitFor(() => expect(mocks.streamAgentRun).toHaveBeenCalledTimes(2));
-
-    setBoundSessionDocId('doc-c');
-    setCurrentDocId('doc-c');
-    orchestrator.handleDocumentSwitch('doc-c');
-
-    lateFailure.reject(new GenerationStreamError('stale failure', 'transport_error'));
-    await running2;
-
-    expect(state.status).toBe('idle');
-    expect(mocks.refreshDocumentSession).not.toHaveBeenCalled();
-    expect(mocks.notifyError).not.toHaveBeenCalled();
-  });
-
-  it('文档切换时外壳先于 watcher 卸载面板：cancelReview(panel-close) 立即重置状态，不会卡在 processing', async () => {
-    const { state, orchestrator, mocks, setCurrentDocId, setBoundSessionDocId } = setupHarness('doc-a');
-    let capturedSignal: AbortSignal | null | undefined;
-    const streamGate = createDeferred<void>();
-
-    mocks.streamAgentRun.mockImplementation(async (_req, _callbacks, signal) => {
-      capturedSignal = signal;
-      await streamGate.promise;
-    });
-
-    const running = orchestrator.startReview();
-    await vi.waitFor(() => expect(mocks.streamAgentRun).toHaveBeenCalledTimes(1));
-    expect(state.status).toBe('processing');
-
-    // 模拟 HeaderRightSection 在 fileStore.currentFilePath 变为 null（切换过渡态）时先卸载 ReviewSidebar
-    setBoundSessionDocId(null);
-    setCurrentDocId(null);
-    orchestrator.cancelReview('panel-close');
-
-    expect(capturedSignal?.aborted).toBe(true);
-    expect(state.status).toBe('idle');
-
-    // 随后新文档 doc-b 加载完成，旧流晚到失败，绝不污染 doc-b
-    setBoundSessionDocId('doc-b');
-    setCurrentDocId('doc-b');
-    orchestrator.handleDocumentSwitch('doc-b');
-    streamGate.reject(new GenerationStreamError('late error after unmount switch', 'transport_error'));
-    await running;
-
-    expect(state.status).toBe('idle');
-    expect(mocks.refreshDocumentSession).not.toHaveBeenCalled();
-    expect(mocks.notifyError).not.toHaveBeenCalled();
-  });
-
-  it('连续两次启动：第一次被中止且其晚到失败不干扰第二次运行完成', async () => {
-    const { state, orchestrator, mocks } = setupHarness('doc-a');
-    const firstGate = createDeferred<void>();
-    const secondGate = createDeferred<void>();
-    const signals: Array<AbortSignal | null | undefined> = [];
-
-    mocks.streamAgentRun
-      .mockImplementationOnce(async (_req, _callbacks, signal) => {
-        signals.push(signal);
-        await firstGate.promise;
-      })
-      .mockImplementationOnce(async (_req, _callbacks, signal) => {
-        signals.push(signal);
-        await secondGate.promise;
-      });
-
-    const firstRun = orchestrator.startReview();
-    await vi.waitFor(() => expect(mocks.streamAgentRun).toHaveBeenCalledTimes(1));
-    const firstRunId = state.currentReviewRunId;
-
-    const secondRun = orchestrator.startReview();
-    await vi.waitFor(() => expect(mocks.streamAgentRun).toHaveBeenCalledTimes(2));
-    const secondRunId = state.currentReviewRunId;
-
-    expect(firstRunId).not.toBe(secondRunId);
-    expect(signals[0]?.aborted).toBe(true);
-    expect(signals[1]?.aborted).toBe(false);
-
-    // 第一次运行在第二次进行中晚到报错：不能弹出错误，也不能把第二次的状态改成 idle/failed。
-    firstGate.reject(new GenerationStreamError('late first error', 'transport_error'));
-    await firstRun;
-
-    expect(state.status).toBe('processing');
-    expect(state.currentReviewRunId).toBe(secondRunId);
-    expect(mocks.notifyError).not.toHaveBeenCalled();
-
-    // 第二次正常运行完成并刷新文档会话
-    secondGate.resolve();
-    await secondRun;
-
-    expect(state.status).toBe('results');
-    expect(state.progress).toBe(100);
-    expect(mocks.refreshDocumentSession).toHaveBeenCalledTimes(1);
-    expect(mocks.notifyError).not.toHaveBeenCalled();
-  });
+it('侧栏关闭时切换到已有审阅批注的文档，首次重开直接显示批注', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const mount = () => {
+    const host = document.createElement('div');
+    const app = createApp(ReviewSidebar).use(pinia);
+    app.mount(host);
+    return { app, host };
+  };
+  open('doc-a');
+  mount().app.unmount();
+  open('doc-b', [review]);
+  const { app, host } = mount();
+  expect(host.textContent).toContain('补充证据');
+  app.unmount();
 });
