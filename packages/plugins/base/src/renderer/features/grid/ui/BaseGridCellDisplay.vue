@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { JsonValue } from '@app/schemas';
 import type { BaseCellPresentation, BaseRelationItem } from '@plugin/base/shared';
-import { CustomCheckbox, ImagePreviewModal, TagChip, useTimer } from '@linnya/renderer-ui';
+import { CustomCheckbox, ImagePreviewModal, TagChip, useCopyFeedback } from '@linnya/renderer-ui';
 import {
   AddIcon,
   CheckmarkIcon,
@@ -13,7 +13,7 @@ import {
   ImageIcon,
   LinkIcon,
 } from '@linnya/renderer-ui/icons';
-import { computed, shallowRef } from 'vue';
+import { computed } from 'vue';
 import StarIcon from '../../../icon/StarIcon.vue';
 import BaseStatusIcon from './BaseStatusIcon.vue';
 import { statusIconKind } from '../functions/statusOptionGroups';
@@ -183,16 +183,11 @@ const colorItems = computed(() =>
 );
 
 // 电话、邮箱点击是复制，不拨号也不写信（mailto 要宿主放行新协议，有实际需要再加）。
-const copied = shallowRef(false);
-// “已复制”的勾只停一会儿，告诉人点到了；格子卸载时计时随之取消。
-const copiedReset = useTimer();
+const { feedback: copied, show: showCopied } = useCopyFeedback(false);
 async function copyValue(): Promise<void> {
   if (!formattedText.value) return;
   await navigator.clipboard.writeText(formattedText.value);
-  copied.value = true;
-  copiedReset.start(() => {
-    copied.value = false;
-  }, 1500);
+  showCopied(true);
 }
 
 const {
