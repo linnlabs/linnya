@@ -14,10 +14,6 @@ function buildDefaultExportFileName(fileStore, extension) {
   });
 }
 
-function showExportError(message) {
-  useNotificationStore().show(message, 'error', 4000);
-}
-
 function buildExportDialogOptions(fileType) {
   const isMarkdown = fileType === 'md';
   const isPdf = fileType === 'pdf';
@@ -50,7 +46,7 @@ async function requestExportFile(defaultFileName, content, fileType) {
   );
   if (result?.success === false && !result.cancelled) {
     console.error('[ExportService] exportFile failed:', result.error);
-    showExportError(resolveCurrentWorkspaceMessage('workspace.export.service.exportUnavailable'));
+    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.export.service.exportUnavailable'), 'error');
   }
 }
 
@@ -64,7 +60,7 @@ async function requestExportPdf(defaultFileName, htmlContent) {
   });
   if (result?.success === false && !result.cancelled) {
     console.error('[ExportService] exportPDF failed:', result.error);
-    showExportError(resolveCurrentWorkspaceMessage('workspace.export.service.pdfUnavailable'));
+    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.export.service.pdfUnavailable'), 'error');
   }
 }
 
@@ -75,7 +71,7 @@ async function requestExportPdf(defaultFileName, htmlContent) {
 export async function exportAsPlainText(editor) {
   if (!editor) {
     console.error('[ExportService] Editor instance is not available.');
-    showExportError(resolveCurrentWorkspaceMessage('workspace.export.service.editorNotReady'));
+    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.export.service.editorNotReady'), 'error');
     return;
   }
 
@@ -105,7 +101,7 @@ export async function exportAsPlainText(editor) {
     await requestExportFile(defaultFileName, plainText, 'txt');
   } else {
     console.error('[ExportService] electronAPI.exportFile is not available.');
-    showExportError(resolveCurrentWorkspaceMessage('workspace.export.service.exportUnavailable'));
+    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.export.service.exportUnavailable'), 'error');
   }
 }
 
@@ -119,7 +115,7 @@ export async function exportAsPlainText(editor) {
 export async function exportAsMarkdown(editor, settings = {}) {
   if (!editor) {
     console.error('[ExportService] Editor instance is not available for Markdown export.');
-    showExportError(resolveCurrentWorkspaceMessage('workspace.export.service.markdownEditorNotReady'));
+    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.export.service.markdownEditorNotReady'), 'error');
     return;
   }
   
@@ -146,7 +142,7 @@ export async function exportAsMarkdown(editor, settings = {}) {
     await requestExportFile(defaultFileName, markdownContent, 'md');
   } else {
     console.error('[ExportService] electronAPI.exportFile is not available.');
-    showExportError(resolveCurrentWorkspaceMessage('workspace.export.service.exportUnavailable'));
+    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.export.service.exportUnavailable'), 'error');
   }
 }
 
@@ -160,7 +156,7 @@ export async function exportAsMarkdown(editor, settings = {}) {
 export async function exportAsMarkdownTxt(editor, settings = {}) {
   if (!editor) {
     console.error('[ExportService] Editor instance is not available for Markdown TXT export.');
-    showExportError(resolveCurrentWorkspaceMessage('workspace.export.service.markdownTxtEditorNotReady'));
+    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.export.service.markdownTxtEditorNotReady'), 'error');
     return;
   }
   
@@ -187,7 +183,7 @@ export async function exportAsMarkdownTxt(editor, settings = {}) {
     await requestExportFile(defaultFileName, markdownContent, 'txt');
   } else {
     console.error('[ExportService] electronAPI.exportFile is not available.');
-    showExportError(resolveCurrentWorkspaceMessage('workspace.export.service.exportUnavailable'));
+    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.export.service.exportUnavailable'), 'error');
   }
 }
 
@@ -213,7 +209,7 @@ export async function exportAsPDF(editor, settings = {}) {
 
   if (!editor) {
     console.error('[ExportService] Editor instance is not available for PDF export.');
-    showExportError(resolveCurrentWorkspaceMessage('workspace.export.service.pdfEditorNotReady'));
+    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.export.service.pdfEditorNotReady'), 'error');
     return;
   }
 
@@ -231,7 +227,7 @@ export async function exportAsPDF(editor, settings = {}) {
     await requestExportPdf(defaultFileName, completeHtml);
   } catch (error) {
     console.error('[ExportService] PDF preparation or export failed:', error);
-    showExportError(resolveCurrentWorkspaceMessage('workspace.export.service.pdfUnavailable'));
+    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.export.service.pdfUnavailable'), 'error');
   }
 }
 
@@ -241,7 +237,7 @@ export async function exportAsPDF(editor, settings = {}) {
  */
 export function exportAsWord(editor) {
   console.warn('[ExportService] Export as Word function is not yet implemented.');
-  showExportError(resolveCurrentWorkspaceMessage('workspace.export.service.wordUnavailable'));
+  useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.export.service.wordUnavailable'), 'error');
   // 未来实现：
   // 1. 获取 HTML 或 JSON 内容
   // 2. IPC 发送到主进程

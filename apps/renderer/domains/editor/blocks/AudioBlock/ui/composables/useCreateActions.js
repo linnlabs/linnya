@@ -112,14 +112,12 @@ const contentActions = useAudioContentActions();
             activeTab: 'summary'
           });
           
-          notificationStore.show(resolveCurrentEditorMessage('editor.audioBlock.toast.summaryCompleted'), 'success', 2000);
         },
         onError: (error) => {
           console.error('❌ [AudioPlayer] 纪要生成失败:', error);
           notificationStore.show(
             resolveCurrentEditorMessage('editor.audioBlock.toast.generateFailed'),
-            'error',
-            3000
+            'error'
           );
         }
       },
@@ -148,7 +146,7 @@ const contentActions = useAudioContentActions();
           // 情况2: 没有转录内容，先转录再生成纪要
           notificationStore.show(resolveCurrentEditorMessage('editor.audioBlock.status.transcribingAudio'), 'info');
           
-          const transcriptionResult = await requestTranscription({ notify: true });
+          const transcriptionResult = await requestTranscription({ notify: false });
           if (transcriptionResult?.transcriptDoc) {
             await generateSummaryFromTranscript(transcriptionResult.transcriptDoc);
           } else {
@@ -162,8 +160,7 @@ const contentActions = useAudioContentActions();
       console.error('❌ [AudioPlayer] 创建内容失败:', error);
       notificationStore.show(
         resolveCurrentEditorMessage('editor.audioBlock.toast.operationFailed'),
-        'error',
-        3000
+        'error'
       );
     }
   };

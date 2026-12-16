@@ -153,7 +153,6 @@ const session = createProjectAssociationSession(props.projectId, {
   loadFailed: () => showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.projectAssociation.loadFailed'), 'error'),
   saveFailed: () => showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.projectAssociation.saveFailed'), 'error', { persistent: true }),
   saved() {
-    showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.projectAssociation.updated'), 'success');
     emit('close');
   },
 });

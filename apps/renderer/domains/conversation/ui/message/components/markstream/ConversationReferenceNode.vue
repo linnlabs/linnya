@@ -233,7 +233,7 @@ async function handleClick() {
   const uniq = uniqCandidates(candidates)
 
   if (uniq.length === 0) {
-    notificationStore.show(conversationMessage('conversation.tool.workspace.reference.noContextDocument'), 'info', 2000)
+    notificationStore.show(conversationMessage('conversation.tool.workspace.reference.noContextDocument'), 'info')
     return
   }
 
@@ -247,12 +247,12 @@ async function handleClick() {
   })))
 
   if (matches.length === 0) {
-    notificationStore.show(conversationMessage('conversation.tool.workspace.reference.pluginNotFound'), 'warning', 3000)
+    notificationStore.show(conversationMessage('conversation.tool.workspace.reference.pluginNotFound'), 'warning')
     return
   }
 
   if (matches.length > 1) {
-    notificationStore.show(conversationMessage('conversation.tool.workspace.reference.ambiguous'), 'warning', 3500)
+    notificationStore.show(conversationMessage('conversation.tool.workspace.reference.ambiguous'), 'warning')
     return
   }
 
@@ -264,12 +264,12 @@ async function handleClick() {
       await openMarkdownDocument(target.documentId)
       const editor: Editor | null = uiStore.getEditor()
       if (!editor) {
-        notificationStore.show(conversationMessage('conversation.tool.workspace.reference.editorNotReady'), 'info', 2000)
+        notificationStore.show(conversationMessage('conversation.tool.workspace.reference.editorNotReady'), 'info')
         return
       }
       const ok = await navigateToRootBlockById(editor, target.resolvedId, { scrollBehavior: 'auto', scrollBlock: 'start' })
       if (!ok) {
-        notificationStore.show(conversationMessage('conversation.tool.workspace.reference.paragraphNotFound'), 'warning', 3000)
+        notificationStore.show(conversationMessage('conversation.tool.workspace.reference.paragraphNotFound'), 'warning')
         return
       }
       flashHighlightRootBlockOuter(target.resolvedId, { durationMs: 650 })
@@ -278,14 +278,14 @@ async function handleClick() {
 
     const referenceRuntime = getDocumentReferenceRuntimeHandler(target.docType)
     if (!referenceRuntime) {
-      notificationStore.show(conversationMessage('conversation.tool.workspace.reference.pluginDisabled'), 'info', 2500)
+      notificationStore.show(conversationMessage('conversation.tool.workspace.reference.pluginDisabled'), 'info')
       return
     }
 
     await openPluginDocument(target.documentId, target.docType)
     const ready = await referenceRuntime.waitForDocumentReady(target.documentId, 8000)
     if (!ready) {
-      notificationStore.show(conversationMessage('conversation.tool.workspace.reference.documentNotReady'), 'info', 2000)
+      notificationStore.show(conversationMessage('conversation.tool.workspace.reference.documentNotReady'), 'info')
       return
     }
 
@@ -294,14 +294,14 @@ async function handleClick() {
       referenceId: target.resolvedId,
     })
     if (focusResult.status === 'document-not-ready') {
-      notificationStore.show(conversationMessage('conversation.tool.workspace.reference.documentNotReady'), 'info', 2000)
+      notificationStore.show(conversationMessage('conversation.tool.workspace.reference.documentNotReady'), 'info')
       return
     }
     if (focusResult.status === 'reference-not-found') {
-      notificationStore.show(conversationMessage('conversation.tool.workspace.reference.targetNotFound'), 'warning', 3000)
+      notificationStore.show(conversationMessage('conversation.tool.workspace.reference.targetNotFound'), 'warning')
     }
   } catch {
-    notificationStore.show(conversationMessage('conversation.tool.workspace.reference.locateFailedGeneric'), 'error', 3000)
+    notificationStore.show(conversationMessage('conversation.tool.workspace.reference.locateFailedGeneric'), 'error')
   }
 }
 

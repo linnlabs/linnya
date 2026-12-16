@@ -1,7 +1,7 @@
 import { getCurrentScope, shallowRef } from 'vue';
-import { useTimer } from '@linnya/renderer-ui';
+import { useTimer } from '../../scheduling';
 
-/** 复制和转存的反馈只属于当前消息行。虚拟列表可能在剪贴板或转存请求完成前已卸载这行。 */
+/** 反馈跟随按钮的作用域，异步请求返回前，虚拟列表可能已回收整行。 */
 export function useActionFeedback<T>(idle: T) {
   const scope = getCurrentScope();
   const feedback = shallowRef<T>(idle);
@@ -21,4 +21,10 @@ export function useActionFeedback<T>(idle: T) {
   }
 
   return { feedback, show, resetAfter };
+}
+
+/** 剪贴板反馈只在对应按钮上停留两秒。多图列表可用图片地址标识刚复制的项。 */
+export function useCopyFeedback<T>(idle: T) {
+  const { feedback, show } = useActionFeedback(idle);
+  return { feedback, show: (value: T) => show(value, 2_000) };
 }

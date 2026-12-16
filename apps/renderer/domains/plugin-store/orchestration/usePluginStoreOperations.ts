@@ -90,7 +90,6 @@ export function usePluginStoreOperations(
           errorMessage: resolveErrorMessage(readErrorMessage(caught)),
         }),
         'error',
-        4000,
       );
     }
   }
@@ -112,18 +111,10 @@ export function usePluginStoreOperations(
       await pluginsStore.setPluginEnabled(item.meta.id, enabled);
       await loadRuntimeRendererPlugins();
       await refreshSelectedPluginDetail(item.meta.id);
-      notificationStore.show(
-        pluginStoreMessage(enabled ? 'pluginStore.toast.enabled' : 'pluginStore.toast.disabled', {
-          pluginName: item.meta.name,
-        }),
-        'success',
-        2500,
-      );
     } catch (caught) {
       notificationStore.show(
         resolveDeactivationFailure(caught, 'pluginStore.error.toggleFailed'),
         'error',
-        4000,
       );
       await refreshPluginStoreItems();
     } finally {
@@ -145,7 +136,7 @@ export function usePluginStoreOperations(
 
       if (result.status === 'awaiting-restart') {
         await refreshSelectedPluginDetail(item.meta.id);
-        notificationStore.show(pluginStoreMessage('pluginStore.toast.migrationRestart', { pluginName: item.meta.name }), 'warning', 5000);
+        notificationStore.show(pluginStoreMessage('pluginStore.toast.migrationRestart', { pluginName: item.meta.name }), 'warning');
         return;
       }
       if (result.status === 'installed') {
@@ -162,8 +153,7 @@ export function usePluginStoreOperations(
               : (item.state === 'missing' ? 'pluginStore.toast.installed' : 'pluginStore.toast.updated'),
             { pluginName: item.meta.name },
           ),
-          result.restartRequired ? 'warning' : 'success',
-          5000
+          result.restartRequired ? 'warning' : 'success'
         );
       } else if (result.status === 'failed') {
         throw normalizePluginRuntimeUserError({
@@ -175,7 +165,6 @@ export function usePluginStoreOperations(
           notificationStore.show(
             pluginStoreMessage('pluginStore.toast.current', { pluginName: item.meta.name }),
             'info',
-            3000,
           );
         }
       } else {
@@ -183,8 +172,7 @@ export function usePluginStoreOperations(
           pluginStoreMessage('pluginStore.toast.incompatible', {
             pluginName: item.meta.name,
           }),
-          'warning',
-          5000
+          'warning'
         );
       }
     } catch (caught) {
@@ -198,7 +186,6 @@ export function usePluginStoreOperations(
             errorMessage: resolveInstallFailureMessage(remoteView.value, item, error, pluginStoreText),
           }),
           'error',
-          5000,
         );
       }
       await refreshPluginStoreItems();
@@ -239,7 +226,6 @@ export function usePluginStoreOperations(
             { pluginName: item.meta.name },
           ),
           result.restartRequired ? 'warning' : 'success',
-          5000,
         );
       } else if (result.status === 'failed') {
         throw normalizePluginRuntimeUserError({
@@ -253,7 +239,6 @@ export function usePluginStoreOperations(
           errorMessage: resolveErrorMessage(readErrorMessage(caught)),
         }),
         'error',
-        5000,
       );
       await refreshPluginStoreItems();
     } finally {

@@ -767,11 +767,6 @@ placeholder 的 `min-height` 直接消费测量结果，内部 body 不得再次
 - 收集编辑器数据用于保存
 - 设置和管理自动保存
 
-#### `services/bootstrapEditorServices.ts`
-- 统一启动所有编辑器服务
-- 集中管理副作用（IPC、自动保存、全局注册）
-- 返回单一 dispose 函数用于清理
-
 #### `services/markdownConversion/` — Markdown ⇄ Tiptap 双向转换门面
 - **统一入口**：所有 Markdown ↔ Tiptap doc JSON 的转换需求均从此模块导入
 - 内含两个方向：
@@ -1052,7 +1047,6 @@ onBeforeUnmount(() => keepAlive?.unregister('my-reason'))
 
 ## 后续计划
 
-1. 考虑添加 `bootstrapEditorServices.ts` 统一管理副作用启动
 2. 可选：将 `EditorContext.vue` 进一步简化
 3. 可选：添加单元测试覆盖各个 composable
 4. 为 `markdownImporter` 添加纯函数单元测试（headings / lists / table / code / latex 等）

@@ -10,7 +10,6 @@
 
 import { ref } from 'vue';
 import { loadDocumentFromDatabase } from '@/domains/editor/services/editorService';
-import { resolveCurrentEditorMessage } from '@/domains/editor/functions/resolveCurrentEditorMessage';
 
 /**
  * 标准 Markdown 文档加载器
@@ -137,17 +136,8 @@ export class DocumentLoaderService {
     }
 
     const loader = this.factory.getLoader(documentType);
-    
-    try {
-      await loader.load({ documentId, documentName, editor, stores, throwIfCancelled });
-    } catch (error) {
-      console.error(`[DocumentLoaderService] Failed to load document ${documentId}:`, error);
-      stores.notificationStore?.show(
-        resolveCurrentEditorMessage('editor.service.loadFileFailed', { errorMessage: error.message }),
-        'error'
-      );
-      throw error;
-    }
+    // 交给文档类型处理器区分取消和实际失败，避免同一次打开失败弹两条。
+    await loader.load({ documentId, documentName, editor, stores, throwIfCancelled });
   }
 
   /**

@@ -1,3 +1,4 @@
+import type { WorkspaceNotificationOptions } from '@linnya/plugin-host-contract/renderer/workspaceRuntime';
 import type { Editor } from '@tiptap/core';
 import type { Ref } from 'vue';
 
@@ -14,7 +15,7 @@ export interface EditorDocumentLoadOptions {
       setFilePath(documentId: string, documentName: string): void;
     };
     readonly notificationStore: {
-      show(message: string, type: 'error', duration: number): void;
+      show(message: string, type: 'error', options?: WorkspaceNotificationOptions): void;
     };
     readonly annotationStore: Readonly<Ref<{ loadAnnotations(): void } | null | undefined>>;
   };

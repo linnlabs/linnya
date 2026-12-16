@@ -34,7 +34,7 @@ const runtimeActions = useAudioRuntimeActions();
 
     if (runtime.transcriptionState === 'loading') {
       if (notify) {
-        notificationStore.show(resolveCurrentEditorMessage('editor.audioBlock.toast.transcriptionInProgress'), 'info', 2000)
+        notificationStore.show(resolveCurrentEditorMessage('editor.audioBlock.toast.transcriptionInProgress'), 'info')
       }
       return { success: false, inProgress: true }
     }
@@ -45,7 +45,7 @@ const runtimeActions = useAudioRuntimeActions();
     })
 
     if (notify) {
-      notificationStore.show(resolveCurrentEditorMessage('editor.audioBlock.toast.transcribingAudio'), 'info', 2000)
+      notificationStore.show(resolveCurrentEditorMessage('editor.audioBlock.toast.transcribingAudio'), 'info')
     }
 
     try {
@@ -81,8 +81,7 @@ const runtimeActions = useAudioRuntimeActions();
           segments.length > 0
             ? resolveCurrentEditorMessage('editor.audioBlock.toast.transcriptionCompletedFilled')
             : resolveCurrentEditorMessage('editor.audioBlock.toast.transcriptionCompletedEmpty'),
-          segments.length > 0 ? 'success' : 'warning',
-          2500
+          segments.length > 0 ? 'success' : 'warning'
         )
       }
 
@@ -103,8 +102,7 @@ const runtimeActions = useAudioRuntimeActions();
       if (notify) {
         notificationStore.show(
           resolveCurrentEditorMessage('editor.audioBlock.toast.transcriptionFailedWithMessage'),
-          'error',
-          4000
+          'error'
         )
       }
 

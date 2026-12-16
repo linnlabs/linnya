@@ -75,7 +75,7 @@ watch(status, next => {
 function reportRestartFailure(error: unknown): void {
   console.error('[backend-health] 重新启动失败', error);
   // 后台不可用时错误类通知会被这条状态条代替，所以用 warning。
-  notifications.show(message('backendHealth.restartFailed'), 'warning', 0);
+  notifications.show(message('backendHealth.restartFailed'), 'warning');
 }
 
 function restart(): void {

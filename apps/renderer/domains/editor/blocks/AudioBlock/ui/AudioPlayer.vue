@@ -49,7 +49,6 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
-import { useNotificationStore } from '@/app/notification';
 import { useAudioRuntimeStore } from '../store/index.js';
 import { formatDuration } from '@/shared/utils/dateFormatter.js';
 import { PlayPauseIcon } from '@linnya/renderer-ui/icons';
@@ -76,20 +75,10 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['error', 'loaded']);
-const notificationStore = useNotificationStore();
 const runtimeStore = useAudioRuntimeStore();
 const { editorMessage } = useEditorLocalization();
 const audioPlayerRef = ref(null);
 const progressBarRef = ref(null);
-
-// 监听转录状态变化，完成时显示通知
-watch(() => props.transcriptionState, (newState, oldState) => {
-  if (oldState === 'loading' && newState === 'success') {
-    notificationStore.show(editorMessage('editor.audioBlock.toast.transcriptionCompleted'), 'success', 2000);
-  } else if (oldState === 'loading' && newState === 'error') {
-    notificationStore.show(editorMessage('editor.audioBlock.toast.transcriptionFailedRetry'), 'error', 3000);
-  }
-});
 
 // 先初始化进度控制以获取 progress 和 currentTime ref
 const {

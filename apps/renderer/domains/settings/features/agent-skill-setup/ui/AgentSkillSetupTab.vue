@@ -92,8 +92,8 @@
 </template>
 
 <script setup lang="ts">
-import { BaseButton, useTimer } from '@linnya/renderer-ui';
-import { computed, onMounted, ref } from 'vue';
+import { BaseButton, useCopyFeedback } from '@linnya/renderer-ui';
+import { computed, onMounted } from 'vue';
 import type { AgentSkillTargetId } from '@app/schemas/agent-skill';
 
 import {
@@ -109,13 +109,9 @@ import { buildAgentSetupCommand, presentAgentSkillRow } from '../functions/prese
 import { installAgentSkill, loadAgentSkillSetup } from '../orchestration/agentSkillSetupActions';
 import { useAgentSkillSetupStore } from '../store/agentSkillSetupStore';
 
-const COPIED_HINT_MS = 2_000;
-
 const store = useAgentSkillSetupStore();
 const { settingsMessage } = useSettingsLocalization();
-const copied = ref(false);
-// “已复制”只显示片刻；useTimer 在组件卸载时自动取消。
-const copiedHintTimer = useTimer();
+const { feedback: copied, show: showCopied } = useCopyFeedback(false);
 
 const prompt = computed(() => (store.view
   ? settingsMessage('settings.agentSkill.prompt.text', { command: buildAgentSetupCommand(store.view.entry.path) })
@@ -142,10 +138,7 @@ function install(id: AgentSkillTargetId): void {
 
 async function copyPrompt(): Promise<void> {
   await navigator.clipboard.writeText(prompt.value);
-  copied.value = true;
-  copiedHintTimer.start(() => {
-    copied.value = false;
-  }, COPIED_HINT_MS);
+  showCopied(true);
 }
 
 onMounted(load);

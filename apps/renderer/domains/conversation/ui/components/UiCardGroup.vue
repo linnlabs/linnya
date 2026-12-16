@@ -47,8 +47,8 @@
 </template>
 
 <script setup lang="ts">
+import { useActionFeedback, useCopyFeedback } from '@linnya/renderer-ui';
 import { computed, ref, watch } from 'vue';
-import { useActionFeedback } from '../composables/useActionFeedback';
 import type { BaseMessage } from '../../types';
 import type { ConversationCardGroupHeader } from '../../definitions/conversationPresentation';
 import UiCardGroupHeader from './UiCardGroupHeader.vue';
@@ -197,7 +197,7 @@ const bodyBindings = computed(() => ({
 }));
 
 // 复制按钮状态
-const { feedback: showCopiedText, show: showCopied } = useActionFeedback(false);
+const { feedback: showCopiedText, show: showCopied } = useCopyFeedback(false);
 
 // 另存为文档按钮状态
 const isSavingAsDocument = ref(false);
@@ -257,7 +257,7 @@ const copyGroupAnswers = async (): Promise<void> => {
       }
     }
 
-    showCopied(true, 2000);
+    showCopied(true);
   } catch (err) {
     console.error('[UiCardGroup] 复制失败:', err);
   }

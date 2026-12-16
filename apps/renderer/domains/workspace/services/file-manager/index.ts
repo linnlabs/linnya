@@ -234,7 +234,7 @@ async function runActiveSaveInternal(reason: SaveReason): Promise<boolean> {
   });
 
   if (!activeSession) {
-    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.fileManager.save.failed'), 'error');
+    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.fileManager.save.failed'), 'error', { persistent: useFileStore().isDirty });
     return false;
   }
   const handler = handlerRegistry.get(activeSession.type);
@@ -245,19 +245,21 @@ async function runActiveSaveInternal(reason: SaveReason): Promise<boolean> {
 
   console.log('[file-manager] runActiveSave: 准备调用 handler.save', { type: activeSession.type });
 
+  const notifications = useNotificationStore();
+  const revision = notifications.errorRevision;
+  let saved = false;
   try {
-    const fileStore = useFileStore();
-    const ok = await handler.save({
-      reason,
-      session: activeSession,
-    });
-    // dirty 由文档 owner 根据实际提交的快照更新；请求期间的新输入不能被外层清掉。
-    // 离开文档要求全部本地输入落库，普通自动保存则允许用户继续编辑。
-    return ok && (!(reason === 'view-switch' || reason === 'before-unload') || !fileStore.isDirty);
+    const ok = await handler.save({ reason, session: activeSession });
+    // dirty 由文档 owner 根据实际提交的快照更新；离开前还须确认保存期间没有新输入。
+    saved = ok && (!(reason === 'view-switch' || reason === 'before-unload') || !useFileStore().isDirty);
   } catch (error) {
     console.error('[file-manager] 保存失败:', error);
-    return false;
   }
+  // 处理器可能已给出具体原因。所有保存入口都需要知道静默拒绝，不能只在关标签时提醒。
+  if (!saved && notifications.errorRevision === revision) {
+    notifications.show(resolveCurrentWorkspaceMessage('workspace.fileManager.save.failed'), 'error', { persistent: true });
+  }
+  return saved;
 }
 
 async function deactivateFileSessionInternal(options?: { clearFilePath?: boolean }): Promise<void> {

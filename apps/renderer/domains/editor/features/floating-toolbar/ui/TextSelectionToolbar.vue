@@ -358,7 +358,7 @@ const applyLinkOnEnter = (event, close) => {
 const applyLink = (close) => {
   const normalized = normalizeLinkUrl(linkDraft.value);
   if (normalized === null) {
-    notificationStore.show(editorMessage('editor.floatingToolbar.toast.invalidLink'), 'warning', 2500);
+    notificationStore.show(editorMessage('editor.floatingToolbar.toast.invalidLink'), 'warning');
     return;
   }
   close();
@@ -671,7 +671,7 @@ const handleAiQuote = () => {
   const { state } = ed;
   const { selection } = state;
   if (!selection || selection.empty) {
-    notificationStore.show(editorMessage('editor.floatingToolbar.toast.noSelection'), 'warning', 2500);
+    notificationStore.show(editorMessage('editor.floatingToolbar.toast.noSelection'), 'warning');
     return;
   }
 
@@ -680,7 +680,7 @@ const handleAiQuote = () => {
   const text = rawText.trim();
 
   if (!text) {
-    notificationStore.show(editorMessage('editor.floatingToolbar.toast.emptySelection'), 'warning', 2500);
+    notificationStore.show(editorMessage('editor.floatingToolbar.toast.emptySelection'), 'warning');
     return;
   }
 
@@ -704,6 +704,5 @@ const handleAiQuote = () => {
     source: {},
   });
 
-  notificationStore.show(editorMessage('editor.floatingToolbar.toast.addedReference'), 'success', 2200);
 };
 </script>

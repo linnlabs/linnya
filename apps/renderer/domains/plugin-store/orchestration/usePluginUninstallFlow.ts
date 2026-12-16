@@ -72,7 +72,7 @@ export function usePluginUninstallFlow(input: {
         const result = await window.electronAPI?.plugins.revealData(item.meta.id);
         if (!result?.success) throw new Error('file manager reveal failed');
       } catch {
-        notificationStore.show(pluginStoreMessage('pluginStore.data.revealFailed'), 'error', 3500);
+        notificationStore.show(pluginStoreMessage('pluginStore.data.revealFailed'), 'error');
       }
     })();
   }
@@ -88,11 +88,11 @@ export function usePluginUninstallFlow(input: {
       notificationStore.show(pluginStoreMessage('pluginStore.toast.cleanupCompleted', {
         pluginName: item.meta.name,
         bytes: pluginStoreText.formatBytes(result.data?.releasedBytes ?? 0),
-      }), 'success', 5000);
+      }), 'success');
     } catch (caught) {
       notificationStore.show(pluginStoreMessage('pluginStore.error.uninstallFailed', {
         errorMessage: operations.resolveErrorMessage(operations.readErrorMessage(caught)),
-      }), 'error', 5000);
+      }), 'error');
     } finally {
       operations.setPluginBusy(item.meta.id, false);
     }
@@ -112,7 +112,7 @@ export function usePluginUninstallFlow(input: {
       if (!result?.success) throw normalizePluginRuntimeUserError(result?.error);
       // Host 通知后只刷新列表和当前数据；不会触发插件重新装配。
     } catch {
-      notificationStore.show(pluginStoreMessage('pluginStore.data.measurementControlFailed'), 'error', 3500);
+      notificationStore.show(pluginStoreMessage('pluginStore.data.measurementControlFailed'), 'error');
     }
   }
 
@@ -128,13 +128,11 @@ export function usePluginUninstallFlow(input: {
           bytes: pluginStoreText.formatBytes(result?.releasedBytes ?? 0),
         }),
         'success',
-        5000,
       );
     } catch (caught) {
       notificationStore.show(
         operations.resolveDeactivationFailure(caught, 'pluginStore.error.uninstallFailed'),
         'error',
-        5000,
       );
       await operations.refreshPluginStoreItems();
     } finally {

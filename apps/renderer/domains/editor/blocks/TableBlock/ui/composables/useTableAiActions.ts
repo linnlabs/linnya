@@ -104,7 +104,7 @@ export function useTableAiActions(
     if (!resolved.ok) {
       console.warn('[TableAI] 表格 AI 上下文无效', { reason: resolved.reason });
       if (resolved.reason === 'saved-context-missing' || resolved.reason === 'saved-rect-invalid') {
-        notificationStore.show(resolveCurrentEditorMessage('editor.tableBlock.alert.selectCellRange'), 'warning', 3500);
+        notificationStore.show(resolveCurrentEditorMessage('editor.tableBlock.alert.selectCellRange'), 'warning');
       }
       return null;
     }
@@ -318,7 +318,7 @@ export function useTableAiActions(
 
     } catch (error: unknown) {
       console.error('AI填充错误:', error);
-      notificationStore.show(resolveCurrentEditorMessage('editor.tableBlock.alert.aiFillFailed'), 'error', 3500);
+      notificationStore.show(resolveCurrentEditorMessage('editor.tableBlock.alert.aiFillFailed'), 'error');
 
       if (currentEditorInstance?.view) {
         try {
@@ -339,7 +339,7 @@ export function useTableAiActions(
    * 处理AI分析操作
    */
   const handleAiAnalyzeAction = async (): Promise<void> => {
-    notificationStore.show(resolveCurrentEditorMessage('editor.tableBlock.alert.aiAnalyzeUnavailable'), 'info', 3500);
+    notificationStore.show(resolveCurrentEditorMessage('editor.tableBlock.alert.aiAnalyzeUnavailable'), 'info');
     hideToolbar();
   };
 

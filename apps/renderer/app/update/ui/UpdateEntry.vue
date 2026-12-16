@@ -278,7 +278,7 @@ watch(
   () => state.value?.installedVersion ?? null,
   installed => {
     if (!installed) return;
-    notifications.show(updateMessage('update.installed', { version: installed }), 'success', 5_000);
+    notifications.show(updateMessage('update.installed', { version: installed }), 'success');
     void actions.acknowledgeInstalled();
   },
   { immediate: true },

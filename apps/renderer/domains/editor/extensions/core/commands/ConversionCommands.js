@@ -128,7 +128,7 @@ const convertBlockToType = (targetType, attrs = {}) => ({ state, dispatch, view 
   if (isInsideTable(state)) {
     console.warn("convertBlockToType: 不能在表格内转换块类型");
     const notificationStore = useNotificationStore();
-    notificationStore.show(resolveCurrentEditorMessage('editor.conversion.inTable.blockType'), 'warning', 2000);
+    notificationStore.show(resolveCurrentEditorMessage('editor.conversion.inTable.blockType'), 'warning');
     return false;
   }
   
@@ -224,7 +224,7 @@ export const convertToListItem = (listType = 'bullet', extraAttrs = {}) => ({ st
   if (isInsideTable(state)) {
     console.warn("convertToListItem: 不能在表格内转换为列表项");
     const notificationStore = useNotificationStore();
-    notificationStore.show(resolveCurrentEditorMessage('editor.conversion.inTable.listItem'), 'warning', 2000);
+    notificationStore.show(resolveCurrentEditorMessage('editor.conversion.inTable.listItem'), 'warning');
     return false;
   }
   
@@ -284,7 +284,7 @@ export const convertToQuoteBlock = () => ({ state, dispatch, view }) => {
   if (isInsideTable(state)) {
     console.warn("convertToQuoteBlock: 不能在表格内转换为引用块");
     const notificationStore = useNotificationStore();
-    notificationStore.show(resolveCurrentEditorMessage('editor.conversion.inTable.quoteBlock'), 'warning', 2000);
+    notificationStore.show(resolveCurrentEditorMessage('editor.conversion.inTable.quoteBlock'), 'warning');
     return false;
   }
   
@@ -342,7 +342,7 @@ export const convertToLatexBlock = (attrs = {}) => ({ state, dispatch }) => {
   if (isInsideTable(state)) {
     console.warn("convertToLatexBlock: 不能在表格内转换为 LaTeX 块");
     const notificationStore = useNotificationStore();
-    notificationStore.show(resolveCurrentEditorMessage('editor.conversion.inTable.latexBlock'), 'warning', 2000);
+    notificationStore.show(resolveCurrentEditorMessage('editor.conversion.inTable.latexBlock'), 'warning');
     return false;
   }
   

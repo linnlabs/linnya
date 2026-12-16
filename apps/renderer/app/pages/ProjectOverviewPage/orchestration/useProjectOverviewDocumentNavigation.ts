@@ -30,6 +30,7 @@ export function useProjectOverviewDocumentNavigation() {
       return;
     }
 
+    const revision = notifications.errorRevision;
     try {
       await navigation.openDocument({
         documentId: row.documentId,
@@ -40,6 +41,7 @@ export function useProjectOverviewDocumentNavigation() {
       });
     } catch (error: unknown) {
       console.error('[ProjectOverview] 打开文档失败:', { documentId: row.documentId, nodeType: row.nodeType, error });
+      if (notifications.errorRevision !== revision) return;
       notifications.show(workspaceMessage('workspace.sidebar.node.openFailed', { documentName: row.title }), 'error');
     }
   };

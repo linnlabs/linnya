@@ -35,20 +35,3 @@ function runAction(item: NotificationEntry) {
   return item.action?.onClick();
 }
 </script>
-
-<style scoped>
-.global-notifications {
-  position: fixed;
-  bottom: 10px;
-  left: var(--space-5);
-  z-index: var(--linnya-ui-layer-status);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  align-items: flex-end;
-  max-width: 400px;
-  margin-left: auto;
-  pointer-events: none;
-  transition: right var(--duration-long) var(--ease-enter);
-}
-</style>

@@ -175,13 +175,6 @@ const updateEnableGraphIndexing = async (newValue) => {
         knowledgeBaseMessage('knowledgeBase.parsing.toast.graphEnabledWithoutModel'),
         'warning'
       )
-    } else {
-      showWorkspaceNotification(
-        newValue
-          ? knowledgeBaseMessage('knowledgeBase.parsing.toast.graphEnabled')
-          : knowledgeBaseMessage('knowledgeBase.parsing.toast.graphDisabled'),
-        'success'
-      )
     }
   } catch (error) {
     console.error('[ParsingSettingsTab] 更新知识图谱构建开关失败:', error)

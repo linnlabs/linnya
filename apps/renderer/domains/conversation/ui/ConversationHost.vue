@@ -317,7 +317,6 @@ watch(timelineIndexStatus, (status, previousStatus) => {
     notificationStore.show(
       conversationMessage('conversation.timeline.loadFailed'),
       'error',
-      3000,
     );
   }
 });

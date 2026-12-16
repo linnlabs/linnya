@@ -42,8 +42,6 @@ describe('resolveEditorMessage', () => {
       .toBe('插入图片流程出错，请稍后重试。');
     expect(editorMessage('editor.tableBlock.alert.aiFillFailed', { message: 'selection lost' }))
       .toBe('执行 AI 填充时出错，请稍后重试。');
-    expect(editorMessage('editor.service.loadFileFailed', { errorMessage: 'ENOENT: demo.md' }))
-      .toBe('加载文件失败，请稍后重试。');
     expect(editorMessage('editor.shortcuts.save.unexpectedError', { errorMessage: 'disk full' }))
       .toBe('保存时发生意外错误，请稍后重试。');
     expect(editorMessage('editor.tableBlock.selection.metadataProcessingFailed', { message: 'bad selection' }))

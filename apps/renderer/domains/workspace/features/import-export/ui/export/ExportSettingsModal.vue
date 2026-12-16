@@ -105,7 +105,7 @@ const handleConfirmExport = () => {
       return;
     } else {
       console.error('[ExportModal] TxtSettings component or its performExport method is not available.');
-      notificationStore.show(workspaceMessage('workspace.export.modal.txtSettingsUnavailable'), 'error', 3500);
+      notificationStore.show(workspaceMessage('workspace.export.modal.txtSettingsUnavailable'), 'error');
       return;
     }
   }
@@ -118,7 +118,7 @@ const handleConfirmExport = () => {
       return;
     } else {
       console.error('[ExportModal] MarkdownSettings component or its performExport method is not available.');
-      notificationStore.show(workspaceMessage('workspace.export.modal.markdownSettingsUnavailable'), 'error', 3500);
+      notificationStore.show(workspaceMessage('workspace.export.modal.markdownSettingsUnavailable'), 'error');
       return;
     }
   }
@@ -126,7 +126,7 @@ const handleConfirmExport = () => {
   const editorInstance = uiStore.getEditor();
   if (!editorInstance) { 
     console.error('[ExportModal] Editor instance is not available from store. Cannot export.');
-    notificationStore.show(workspaceMessage('workspace.export.modal.editorUnavailable'), 'error', 3500);
+    notificationStore.show(workspaceMessage('workspace.export.modal.editorUnavailable'), 'error');
     return;
   }
   
@@ -148,7 +148,7 @@ const handleConfirmExport = () => {
     exportAsWord(editorInstance); // 暂未传递设置
   } else {
     console.error('[ExportModal] Invalid export type on confirm:', type);
-    notificationStore.show(workspaceMessage('workspace.export.modal.invalidTypeAlert'), 'error', 3500);
+    notificationStore.show(workspaceMessage('workspace.export.modal.invalidTypeAlert'), 'error');
     return;
   }
   

@@ -1,3 +1,4 @@
+import type { NotificationStore } from '@/app/notification';
 import { computed, ref, watch, type Ref } from 'vue';
 import type { ProjectSavedFilter } from '@app/schemas';
 import type { ProjectOverviewFilters, ProjectOverviewSort, ProjectOverviewView } from '../definitions/projectOverview';
@@ -31,7 +32,7 @@ export function useProjectOverviewSavedFilterState(input: {
   readonly filters: Ref<ProjectOverviewFilters>;
   readonly sort: Ref<ProjectOverviewSort>;
   readonly view: Ref<ProjectOverviewView>;
-  readonly reportError: (message: string) => void;
+  readonly notifications: Pick<NotificationStore, 'show'>;
   readonly saveFailedMessage: () => string;
 }) {
   const savedFilters = useProjectSavedFilters(input.projectId);
@@ -99,12 +100,12 @@ export function useProjectOverviewSavedFilterState(input: {
     if (filter) saveDialog.value = { mode: 'rename', anchor, initialName: filter.name, duplicate: null, targetId: id };
   }
 
-  async function guarded(run: () => Promise<void>): Promise<void> {
+  async function guarded(run: () => Promise<void>, persistent = false): Promise<void> {
     try {
       await run();
     } catch (error: unknown) {
       console.error('[ProjectOverview] 保存的筛选写入失败:', error);
-      input.reportError(input.saveFailedMessage());
+      input.notifications.show(input.saveFailedMessage(), 'error', { persistent });
     }
   }
 
@@ -119,7 +120,7 @@ export function useProjectOverviewSavedFilterState(input: {
       }
       const id = await savedFilters.create(name, current.value);
       if (id) activeFilterId.value = id;
-    });
+    }, true);
   }
 
   function openDuplicate(): void {
@@ -130,7 +131,7 @@ export function useProjectOverviewSavedFilterState(input: {
 
   async function saveChanges(): Promise<void> {
     const id = activeFilter.value?.id;
-    if (id) await guarded(() => savedFilters.update(id, { definition: current.value }));
+    if (id) await guarded(() => savedFilters.update(id, { definition: current.value }), true);
   }
 
   async function remove(id: string): Promise<void> {

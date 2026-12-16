@@ -44,7 +44,7 @@ export function useProjectOperations(
       await save(projectId, kbIds);
     } catch (error) {
       console.error('[useProjectOperations] 关联知识库失败:', error);
-      notificationStore.show(workspaceMessage('workspace.project.operation.linkKnowledgeBaseFailed'), 'error');
+      notificationStore.show(workspaceMessage('workspace.project.operation.linkKnowledgeBaseFailed'), 'error', { persistent: true });
     }
   };
 
@@ -128,8 +128,6 @@ export function useProjectOperations(
     const { projectId, projectName, templateNotice } = created;
     if (templateNotice) {
       notificationStore.show(workspaceMessage(templateNotice, { projectName }), 'warning');
-    } else {
-      notificationStore.show(workspaceMessage('workspace.project.operation.created', { projectName }), 'success');
     }
     closeProjectDialog();
 
@@ -158,7 +156,6 @@ export function useProjectOperations(
         name,
         description
       });
-      notificationStore.show(workspaceMessage('workspace.project.operation.updated'), 'success');
       closeProjectDialog();
     } catch (error) {
       console.error('[useProjectOperations] Failed to update project:', error);
@@ -171,7 +168,8 @@ export function useProjectOperations(
             'workspace.project.operation.updateFailed'
           )
           : workspaceMessage('workspace.project.operation.updateFailed'),
-        'error'
+        'error',
+        { persistent: true }
       );
     }
   };
@@ -210,7 +208,6 @@ export function useProjectOperations(
   const deleteProject = async (projectId: string) => {
     try {
       await deleteProjectWorkspace(projectId);
-      notificationStore.show(workspaceMessage('workspace.project.operation.deleted'), 'success');
     } catch (error) {
       console.error('[useProjectOperations] Failed to delete project:', error);
       const failure = getWorkspaceOperationFailure(error);

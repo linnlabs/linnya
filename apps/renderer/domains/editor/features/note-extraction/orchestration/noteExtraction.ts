@@ -1,3 +1,4 @@
+import type { NotificationType } from '@linnya/renderer-ui';
 import type { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
@@ -15,8 +16,6 @@ import {
   showNoteExtraction,
 } from '../store/noteExtractionDialogStore';
 
-type NoticeType = 'success' | 'info' | 'warning' | 'error';
-
 export interface NoteExtractionDependencies {
   readonly port: NoteExtractionPort;
   readonly projectId: () => string | null;
@@ -24,7 +23,7 @@ export interface NoteExtractionDependencies {
   readonly save: (editor: Editor, documentId: string) => Promise<void>;
   /** 抽出后把原文的新正文装回编辑器。 */
   readonly refresh: (editor: Editor, documentId: string) => Promise<void>;
-  readonly notify: (message: string, type: NoticeType) => void;
+  readonly notify: (message: string, type: NotificationType) => void;
   readonly message: EditorMessageResolver;
 }
 

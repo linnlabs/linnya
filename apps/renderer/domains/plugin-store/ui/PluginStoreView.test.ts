@@ -507,7 +507,7 @@ describe('PluginStoreView', () => {
     expect(slidesCard.innerHTML).not.toContain('plugin://');
   });
 
-  it('启停 mindmap 后刷新 renderer 插件并提示成功', async () => {
+  it('启停 mindmap 后刷新 renderer 插件，无需重复提示开关状态', async () => {
     const api = createTestApi([platformItem, mindmapDisabledItem]);
     const mounted = mountPluginStore(api);
 
@@ -522,7 +522,7 @@ describe('PluginStoreView', () => {
 
     expect(api.plugins.setEnabled).toHaveBeenCalledWith('mindmap', true);
     expect(loadRuntimeRendererPluginsMock).toHaveBeenCalledTimes(1);
-    expect(readNotificationMessage(mounted.pinia)).toBe('Mindmap 已启用');
+    expect(readNotificationMessage(mounted.pinia)).toBe('');
   });
 
   it('启停失败时展示本地化错误并回刷列表', async () => {

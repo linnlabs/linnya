@@ -261,11 +261,6 @@ const nodeIconClass = computed(() => {
 // - TreeItem 不应维护第二套菜单逻辑（否则 More 菜单与右键菜单容易出现行为分叉）
 // - 这里仅负责 UI 展示，具体 action 由 app 侧边栏组合面的 useContextMenu 统一处理
 
-// 显示错误通知
-const showError = (message) => {
-  notificationStore.show(message, 'error');
-};
-
 // --- 拖放逻辑（使用 Composable） ---
 const {
   isDragging,
@@ -275,7 +270,7 @@ const {
   handleDragOver,
   handleDragLeave,
   handleDrop,
-} = useTreeItemDragDrop({ node: props.node, isRenaming }, showError);
+} = useTreeItemDragDrop({ node: props.node, isRenaming }, notificationStore);
 
 // Logic for expansion
 const toggleExpansion = () => {
@@ -333,7 +328,7 @@ const handleContextMenu = (event) => {
     } else {
         console.error('[TreeItem] showContextMenu function is not provided.');
         // Fallback or error message
-        showError(workspaceMessage('workspace.sidebar.node.actionUnsupported'));
+        notificationStore.show(workspaceMessage('workspace.sidebar.node.actionUnsupported'), 'error');
     }
 };
 
@@ -467,7 +462,7 @@ const confirmRename = async () => {
     // 清理名称，移除路径分隔符
     newName = newName.replace(/[\\/]/g, '');
     if (newName === "") {
-        showError(workspaceMessage('workspace.sidebar.node.renameEmpty'));
+        notificationStore.show(workspaceMessage('workspace.sidebar.node.renameEmpty'), 'error');
         isConfirmingRename.value = false;
         return;
     }
@@ -485,7 +480,7 @@ const confirmRename = async () => {
         console.error(`[TreeItem] 重命名失败:`, error);
         
         // 显示错误通知
-        showError(workspaceMessage('workspace.sidebar.node.renameFailed'));
+        notificationStore.show(workspaceMessage('workspace.sidebar.node.renameFailed'), 'error');
         
         // 重置确认标志，允许下次尝试
         isConfirmingRename.value = false;

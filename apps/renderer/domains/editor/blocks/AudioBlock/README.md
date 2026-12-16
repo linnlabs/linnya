@@ -10,7 +10,6 @@ AudioBlock/
 │   ├── AudioPlayer.vue               # 音频播放器主组件
 │   ├── AudioWaveform.vue             # 波形可视化组件
 │   ├── RecordingControls.vue        # 录音控制按钮组件
-│   ├── StatusMessage.vue            # 状态消息显示组件
 │   ├── WaveformRenderer.js          # 波形渲染逻辑
 │   │
 │   ├── components/                  # AudioPlayer 子组件

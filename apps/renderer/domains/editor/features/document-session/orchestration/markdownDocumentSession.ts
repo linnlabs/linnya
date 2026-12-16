@@ -49,7 +49,7 @@ export function beginMarkdownDocumentSession(editor: Editor, documentId: string,
   bindDocumentSession(editor, session);
   useRevisionStore(editor).bindCommit(async (decision, draft, acceptedRoots) => {
     try { await commitMarkdownDocument(editor, session, decision, draft, acceptedRoots); }
-    catch (error) { session.reportError(error); throw error; }
+    catch (error) { session.reportError(error, 'commit'); throw error; }
   });
   return session;
 }
@@ -84,7 +84,7 @@ export async function refreshMarkdownDocumentSession(editor: Editor, documentId:
     await installSnapshot(editor, session, snapshot, local, remote);
   }).catch(error => {
     console.error('[MarkdownDocumentSession] 刷新未安装', { documentId, version: session.snapshot?.versionNumber, error });
-    if (isCurrent(editor, session)) session.reportError(error);
+    if (isCurrent(editor, session)) session.reportError(error, 'refresh');
   });
 }
 

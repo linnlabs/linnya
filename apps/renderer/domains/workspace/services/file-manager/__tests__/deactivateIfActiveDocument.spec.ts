@@ -73,7 +73,7 @@ describe('file-manager deactivateIfActiveDocument', () => {
 
         fileStore.setDirty(true);
         expect(await fm.saveBeforeAction('before-unload')).toBe(false);
-        expect(show).toHaveBeenCalledWith('workspace.fileManager.save.failed', 'error');
+        expect(show).toHaveBeenCalledWith('workspace.fileManager.save.failed', 'error', { persistent: true });
         expect(fileStore.isDirty).toBe(true);
     });
 

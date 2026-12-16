@@ -3,7 +3,7 @@
   @description 会话侧块级公式渲染节点（交互参考 TurnView 的复制按钮）
 -->
 <template>
-  <div class="md-math-block-node" @mouseenter="handleMouseEnterContainer">
+  <div class="md-math-block-node">
     <button
       class="md-math-copy-button"
       type="button"
@@ -24,8 +24,8 @@
 </template>
 
 <script setup lang="ts">
+import { useCopyFeedback } from '@linnya/renderer-ui';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useActionFeedback } from '../../../composables/useActionFeedback';
 import { renderToString as katexRenderToString } from '@/shared/math/katexRuntime'
 import type { MathBlockNode } from 'stream-markdown-parser'
 import { CopyIcon } from '@linnya/renderer-ui/icons';
@@ -42,7 +42,7 @@ const mathEl = ref<HTMLElement | null>(null)
 const { conversationMessage } = useConversationLocalization()
 
 // 复制按钮状态（参考 TurnView.vue：点击后短暂显示“已复制”）
-const { feedback: showCopiedText, show: showCopied } = useActionFeedback(false)
+const { feedback: showCopiedText, show: showCopied } = useCopyFeedback(false)
 
 let hasRenderedOnce = false
 let currentRenderId = 0
@@ -83,18 +83,13 @@ onMounted(() => {
   renderMath()
 })
 
-function handleMouseEnterContainer() {
-  // 与 TurnView 一致：鼠标进入容器时恢复图标（避免停留在“已复制”）
-  showCopiedText.value = false
-}
-
 async function handleCopy() {
   const text = String(props.node.raw ?? props.node.content ?? '')
   if (!text) return
 
   try {
     await navigator.clipboard.writeText(text)
-    showCopied(true, 2000)
+    showCopied(true)
   }
   catch {
     showCopiedText.value = false

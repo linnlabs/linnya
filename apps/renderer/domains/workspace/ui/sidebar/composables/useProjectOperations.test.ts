@@ -91,7 +91,6 @@ describe('带模板新建项目', () => {
       [{ name: '另一个', description: undefined, template }],
     ]);
     expect(show.mock.calls).toEqual([
-      ['workspace.project.operation.created|季度复盘', 'success'],
       ['workspace.project.operation.createdWithAiPlanning|另一个', 'success'],
     ]);
   });
@@ -126,7 +125,6 @@ describe('新建项目的提示', () => {
     await operations.handleProjectDialogConfirm(form);
 
     expect(show.mock.calls).toEqual([
-      ['workspace.project.operation.created|季度复盘', 'success'],
       ['workspace.project.operation.createdButOpenFailed|季度复盘', 'error'],
     ]);
   });

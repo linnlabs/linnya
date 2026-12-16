@@ -107,7 +107,7 @@ import {
   IconButton,
   rendererUiOverlayLayer,
   useAnchoredPosition,
-  useTimer,
+  useCopyFeedback,
 } from '@linnya/renderer-ui';
 import { ChevronIcon, CopyIcon, TextWrapIcon } from '@linnya/renderer-ui/icons';
 import { useCurrentBlockActivation } from '../../../ui/composables/useCurrentBlockActivation';
@@ -141,10 +141,9 @@ const menuAnchored = useAnchoredPosition({
   placement: { side: 'bottom', align: 'start', gap: 8 },
 });
 const menuStyle = computed(() => ({ ...menuAnchored.style.value, zIndex: rendererUiOverlayLayer('portalMenu') }));
-const isCopied = ref(false);
+const { feedback: isCopied, show: showCopied } = useCopyFeedback(false);
 const isWrapped = ref(false);
 const isCollapsed = ref(false);
-const copiedResetTimer = useTimer();
 
 // 定义语言选项数组，供 CustomSelect 使用
 const languageOptions = computed(() => readCodeBlockLanguageOptions(editorMessage));
@@ -238,10 +237,7 @@ const copyCode = () => {
   if (!code) return;
   navigator.clipboard.writeText(code)
     .then(() => {
-      isCopied.value = true;
-      copiedResetTimer.start(() => {
-        isCopied.value = false;
-      }, 1500);
+      showCopied(true);
     })
     .catch(err => {
       console.error('复制失败:', err);

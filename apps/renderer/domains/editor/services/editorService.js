@@ -2,6 +2,7 @@
 // 该文件封装了与编辑器状态和文件内容交互的核心业务逻辑。
 
 import { scheduleEditorIdleTask } from '../ui/scheduling/editorIdleScheduler';
+import { errorToString } from '@linnya/foundation';
 import { nextTick } from 'vue';
 import { countTextUnitsZhEn } from '@app/schemas';
 import { useEditorDocumentSettingsStore } from '../features/DocumentSettings';
@@ -62,7 +63,7 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
   };
   const session = beginMarkdownDocumentSession(editor, documentId, {
     setDirty: dirty => fileStore.setDirty(dirty),
-    reportError: error => notificationStore.show(error instanceof Error ? error.message : String(error), 'error', 0),
+    reportError: (error, operation) => notificationStore.show(errorToString(error), 'error', { persistent: operation === 'commit' }),
     onSnapshotInstalled: () => {
       annotationStoreRef.value?.loadAnnotations();
       // 原子安装快照不触发输入 update；接受/拒绝修订和刷新也须同步展示字数。

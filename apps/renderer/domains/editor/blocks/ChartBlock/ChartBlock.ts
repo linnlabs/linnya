@@ -91,7 +91,7 @@ export const ChartBlock = Node.create<Record<string, never>, ChartBlockStorage>(
         const result = buildConvertToChartTransaction(state, spec)
         if (result.kind === 'in-table') {
           if (dispatch) {
-            useNotificationStore().show(resolveCurrentEditorMessage('editor.conversion.inTable.chartBlock'), 'warning', 2000)
+            useNotificationStore().show(resolveCurrentEditorMessage('editor.conversion.inTable.chartBlock'), 'warning')
           }
           return false
         }

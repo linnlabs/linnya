@@ -248,7 +248,6 @@ const {
   reportWriteFailure: () => notificationStore.show(
     conversationMessage('conversation.commandPermission.changeFailed'),
     'error',
-    4000,
   ),
 });
 

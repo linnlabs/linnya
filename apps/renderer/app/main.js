@@ -8,6 +8,7 @@ import './layout/styles/index.css'
 import './pages/styles/index.css'
 import './update/styles/index.css'
 import './backend-health/styles/index.css'
+import './notification/styles/GlobalNotificationBar.css'
 // 对话代码块共用 highlight-github.css 的 --syntax-* 变量，仅保留这 738B 语法色 token 在首屏；
 // 编辑器主体样式、浮动工具条样式与 KaTeX/mhchem 改为随各自异步 chunk 按需加载。
 import '../domains/editor/styles/tokens/syntax-highlight.css'
@@ -177,7 +178,7 @@ if (!isConversationFixture) {
   if (window.electronAPI) installGenerationConfirmation(window.electronAPI)
   // 在首帧握手前订阅，只有 Main 发起的恢复才提示，普通启动和刷新不提示。
   const stopRecoveryNotice = window.electronAPI?.onWindowRendererRecovered?.(() => {
-    useNotificationStore().show(resolveCurrentSystemMessage('system.window.recovered'), 'info', 6000)
+    useNotificationStore().show(resolveCurrentSystemMessage('system.window.recovered'), 'info')
   })
   if (stopRecoveryNotice) app.onUnmount(stopRecoveryNotice)
   // 夹具不启动业务后台任务，避免模型请求、知识库请求和 SSE 干扰逐帧测量。
@@ -239,8 +240,8 @@ if (!isConversationFixture) {
   const dispose = startScheduledNotificationNavigation()
   if (dispose) app.onUnmount(dispose)
   // 外部入口发起的运行等用户处理：前台用应用内提示，点系统通知打开对应对话。
-  const disposeAttention = startConversationAttentionNotifications((text, durationMs) => {
-    useNotificationStore().show(text, 'warning', durationMs)
+  const disposeAttention = startConversationAttentionNotifications(text => {
+    useNotificationStore().show(text, 'warning')
   })
   if (disposeAttention) app.onUnmount(disposeAttention)
   app.onUnmount(startScheduledConversationViewedReporting())

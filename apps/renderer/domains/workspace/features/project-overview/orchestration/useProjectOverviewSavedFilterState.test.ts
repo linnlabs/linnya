@@ -53,7 +53,7 @@ function setup() {
   const sort = ref<ProjectOverviewSort>(DEFAULT_PROJECT_OVERVIEW_SORT);
   const view = ref<ProjectOverviewView>(DEFAULT_PROJECT_OVERVIEW_VIEW);
   const state = scope.run(() => useProjectOverviewSavedFilterState({
-    projectId: ref('p'), filters, sort, view, reportError: vi.fn(), saveFailedMessage: () => '',
+    projectId: ref('p'), filters, sort, view, notifications: { show: vi.fn() }, saveFailedMessage: () => '',
   }))!;
   return { filters, sort, view, state };
 }

@@ -2,6 +2,11 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.41.0 - 2026-12-16
+
+- `NotificationBar` 四类通知统一使用中性浮层底和状态图标，正文最多四行。新增 `stack` 定位、`actionLabel` 和 `action`、`close`、`pauseChange` 事件。提醒和报错提供关闭按钮，已有 `#actions` 仍负责整组操作。`/icons` 新增 `ErrorCircleIcon`。
+- 新增 `useCopyFeedback`，按钮反馈从最后一次复制起保留两秒。转存等有请求阶段的按钮可使用共用的 `useActionFeedback`。Canvas 和 Slides 使用新入口，最低 Renderer UI 版本同步到 3.41.0。
+
 ## 3.40.0 - 2026-12-15
 
 - `DraggablePanel` 新增可选 `getContainer`，按当前实例读取定位、拖动和调宽边界，避免分栏面板跨入其他窗格。已有 `containerSelector` 用法不变。

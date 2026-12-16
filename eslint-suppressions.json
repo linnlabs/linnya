@@ -566,14 +566,6 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/editor/services/bootstrapEditorServices.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 6
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/editor/services/editorDocumentStateLoader.test.ts": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 1

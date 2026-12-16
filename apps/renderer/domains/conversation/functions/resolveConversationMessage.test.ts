@@ -13,12 +13,12 @@ describe('resolveConversationMessage', () => {
 
   it('passes params to the raw resolver', () => {
     const result = resolveConversationMessage(
-      'conversation.sidebar.deleteSuccess',
+      'conversation.sidebar.delete.message',
       (_key, fallback, params) => fallback.replace('{title}', String(params?.title)),
       { title: 'Demo' },
     );
 
-    expect(result).toBe('已删除对话：Demo');
+    expect(result).toContain('Demo');
   });
 
   it('resolves workspace reference notification fallbacks', () => {

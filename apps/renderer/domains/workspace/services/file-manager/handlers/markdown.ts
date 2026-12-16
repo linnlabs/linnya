@@ -85,7 +85,6 @@ export const markdownHandler: FileTypeLifecycleHandler = {
           'workspace.fileManager.markdown.openFailed',
         ),
         'error',
-        userMessage ? 8000 : 3000,
       );
       throw error;
     } finally {
@@ -101,7 +100,7 @@ export const markdownHandler: FileTypeLifecycleHandler = {
    * 2. 从编辑器获取 JSON 内容
    * 3. 序列化内容
    * 4. 通过 workspaceGateway 调用后端保存
-   * 5. 更新 dirty 状态和显示通知
+   * 5. 按已提交的快照更新 dirty，失败时保留通知
    */
   async save(context: FileSaveContext): Promise<boolean> {
     const fileStore = useFileStore();
@@ -120,7 +119,7 @@ export const markdownHandler: FileTypeLifecycleHandler = {
       notificationStore.show(
         resolveCurrentWorkspaceMessage('workspace.fileManager.markdown.editorUnavailable'),
         'error',
-        3000,
+        { persistent: true },
       );
       return false;
     }
@@ -130,7 +129,7 @@ export const markdownHandler: FileTypeLifecycleHandler = {
       notificationStore.show(
         resolveCurrentWorkspaceMessage('workspace.fileManager.markdown.documentIdMissing'),
         'error',
-        3000,
+        { persistent: true },
       );
       return false;
     }
@@ -139,9 +138,6 @@ export const markdownHandler: FileTypeLifecycleHandler = {
     try {
       const { saveMarkdownDocumentSession } = await import('../../../../editor/features/document-session');
       await saveMarkdownDocumentSession(editor, session.documentId);
-      if (reason === 'manual') {
-        notificationStore.show(resolveCurrentWorkspaceMessage('workspace.fileManager.markdown.saved'), 'success', 1500);
-      }
       return true;
     } catch (error) {
       console.error(`[MarkdownHandler] IPC save failed (${reason}):`, error);
@@ -159,7 +155,7 @@ export const markdownHandler: FileTypeLifecycleHandler = {
             )
           : error instanceof Error ? error.message : resolveCurrentWorkspaceMessage('workspace.fileManager.save.exception'),
         'error',
-        userMessage ? 8000 : 3500,
+        { persistent: true },
       );
       return false;
     } finally {

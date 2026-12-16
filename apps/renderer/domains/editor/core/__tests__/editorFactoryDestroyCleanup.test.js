@@ -25,9 +25,6 @@ function createTestEditor() {
   const uiStore = {
     setEditorInstance: vi.fn(),
   };
-  const notificationStore = {
-    show: vi.fn(),
-  };
   return createEditor({
     initialContent: {
       type: 'doc',
@@ -41,7 +38,6 @@ function createTestEditor() {
     },
     fileStore,
     uiStore,
-    notificationStore,
     annotationStoreInstance: ref(null),
     layoutManagerInstance: ref(null),
     cleanupBlockEventHandler: ref(null),

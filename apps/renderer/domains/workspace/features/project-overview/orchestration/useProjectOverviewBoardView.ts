@@ -1,3 +1,4 @@
+import type { NotificationStore } from '@/app/notification';
 import { computed, ref, watch, type Ref } from 'vue';
 import type { ProjectOverviewField } from '@app/schemas';
 import type { CustomSelectOption } from '@linnya/renderer-ui';
@@ -33,7 +34,7 @@ export function useProjectOverviewBoardView(input: {
   /** 本项目全部文档，按 ID 取：预览抽屉打开的文档被筛掉后仍能显示。 */
   readonly rowsById: Readonly<Ref<ReadonlyMap<string, ProjectOverviewRow>>>;
   readonly refreshDocuments: (documentIds: readonly string[]) => Promise<void>;
-  readonly reportError: (message: string) => void;
+  readonly notifications: Pick<NotificationStore, 'show'>;
   readonly messages: ProjectOverviewBoardMessages;
 }) {
   const groupFields = computed(() => input.fields.value.filter(isBoardGroupField));
@@ -79,14 +80,14 @@ export function useProjectOverviewBoardView(input: {
         expected_revision: row.fieldRevision,
       });
       if (!result.ok) {
-        input.reportError(result.code === 'revision_conflict'
+        input.notifications.show(result.code === 'revision_conflict'
           ? input.messages.moveConflict()
-          : input.messages.moveFailed(valueName, result.message));
+          : input.messages.moveFailed(valueName, result.message), 'error');
         releaseOverride();
       }
     } catch (error: unknown) {
       console.error('[ProjectOverview] 看板改值失败:', error);
-      input.reportError(input.messages.moveFailed(valueName, error instanceof Error ? error.message : String(error)));
+      input.notifications.show(input.messages.moveFailed(valueName, error instanceof Error ? error.message : String(error)), 'error');
       releaseOverride();
     }
     // 成功与否都补读：成功拿到新版本，失败（如版本冲突）拿到当前值。写入成功的挪动保留到读到新值，

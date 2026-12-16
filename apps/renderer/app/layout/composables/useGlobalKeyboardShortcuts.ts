@@ -73,13 +73,13 @@ export function useGlobalKeyboardShortcuts() {
   const handleSaveShortcut = async () => {
     // 检查是否有文件打开
     if (!fileStore.hasOpenFile && !fileStore.isDirty) {
-      notificationStore.show(layoutMessage('layout.shortcuts.save.noOpenFile'), 'warning', 2000);
+      notificationStore.show(layoutMessage('layout.shortcuts.save.noOpenFile'), 'warning');
       return;
     }
     
     // 如果正在保存，则提示用户
     if (fileStore.isSaving) {
-      notificationStore.show(layoutMessage('layout.shortcuts.save.saving'), 'info', 1500);
+      notificationStore.show(layoutMessage('layout.shortcuts.save.saving'), 'info');
       return;
     }
     
@@ -90,7 +90,7 @@ export function useGlobalKeyboardShortcuts() {
       notificationStore.show(
         layoutMessage('layout.shortcuts.save.unexpectedError'),
         'error',
-        3000,
+        { persistent: true },
       );
     }
   };

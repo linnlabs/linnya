@@ -83,10 +83,11 @@ it('没选图谱抽取模型时打开图谱：警告通知、开关下方提示�
   expect(warning()).toBeNull();
 });
 
-it('已选图谱抽取模型时打开图谱只提示已启用；关闭图谱后不再提示缺模型', async () => {
+it('已选图谱抽取模型时打开图谱不重复提示；关闭图谱后不再提示缺模型', async () => {
   selectGraphExtractionModel('graph-model');
   await toggleGraph();
-  expect(notifications.show).toHaveBeenCalledWith('已启用知识图谱构建', 'success');
+  expect(kb.enableGraphIndexing).toBe(true);
+  expect(notifications.show).not.toHaveBeenCalled();
   expect(warning()).toBeNull();
 
   models.graphExtraction = null;

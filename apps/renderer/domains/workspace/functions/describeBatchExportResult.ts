@@ -8,7 +8,6 @@ const MAX_LISTED_FAILURES = 5;
 export interface BatchExportResultNotice {
   readonly message: string;
   readonly type: NotificationType;
-  readonly durationMs: number;
 }
 
 /** 把批量导出结果写成一条提示：导出几篇、哪些失败、几份插件文档不在范围内。 */
@@ -36,6 +35,6 @@ export function describeBatchExportResult(
     }));
   }
   return failedCount === 0
-    ? { message: parts.join(' '), type: 'success', durationMs: 3_000 }
-    : { message: parts.join(' '), type: 'warning', durationMs: 10_000 };
+    ? { message: parts.join(' '), type: 'success' }
+    : { message: parts.join(' '), type: 'warning' };
 }

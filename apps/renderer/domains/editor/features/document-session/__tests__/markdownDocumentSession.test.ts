@@ -183,7 +183,7 @@ it('同一段落的并发编辑保留本地并报告冲突', async () => {
   mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(['remote'], [], 2) });
   await refreshMarkdownDocumentSession(editor, 'doc-a');
   expect(editor.state.doc.textContent).toBe('local');
-  expect(mocks.report).toHaveBeenCalledOnce();
+  expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), 'refresh');
 });
 
 it('关闭时清除 Pending，旧会话不能再保存到其他文件', async () => {
@@ -208,6 +208,7 @@ it('行内部分接受在提交前不改变可见文档，并携带剩余提议'
   if (!target) throw new Error('Expected inserted revision text');
   mocks.commit.mockResolvedValueOnce({ success: false, error: 'conflict' });
   await expect(useRevisionStore(editor).acceptSingleRevision('b0', target.from, target.to)).rejects.toThrow('conflict');
+  expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), 'commit');
   expect(editor.state.doc.eq(original)).toBe(true);
   const request: MarkdownRevisionCommit = mocks.commit.mock.calls[0]?.[0];
   expect(request.decision).toEqual({ mode: 'resolve', blockId: 'b0', remainingMarkdown: 'new' });

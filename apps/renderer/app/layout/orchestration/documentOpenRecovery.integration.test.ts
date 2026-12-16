@@ -153,6 +153,14 @@ it('无会话时关闭、切换不误报，显式保存则失败并提示', asyn
   expect(useNotificationStore().visible).toMatchObject([{ type: 'error' }]);
 });
 
+it('手动保存被静默拒绝时，未保存提示留到用户处理', async () => {
+  await navigation.openDocument(request);
+  useFileStore().setDirty(true);
+  save.mockResolvedValueOnce(false);
+  expect(await requestSave('manual')).toBe(false);
+  expect(useNotificationStore().visible).toMatchObject([{ type: 'error', persistent: true }]);
+});
+
 it('最后一个标签在保存成功后才移除并关闭编辑器', async () => {
   await navigation.openDocument(request);
   const original = tabs();
@@ -186,12 +194,12 @@ it('批量关闭被保存拒绝时保留具体错误，重试成功后才切换�
   await navigation.openDocument({ ...request, documentId: 'third' });
   const original = tabs();
   save.mockImplementationOnce(async () => {
-    useNotificationStore().show('文档已被修改', 'error');
+    useNotificationStore().show('文档已被修改', 'error', { persistent: true });
     return false;
   });
   await closeOtherDocumentTabIds(request.projectId, request.documentId);
   expect(tabs()).toEqual(original);
-  expect(useNotificationStore().visible.at(-1)?.message).toBe('文档已被修改');
+  expect(useNotificationStore().visible).toMatchObject([{ message: '文档已被修改', persistent: true }]);
   expect(useLayoutStore().state.activeDocument?.id).toBe('third');
   expect(getActiveFileSession()?.documentId).toBe('third');
   await closeOtherDocumentTabIds(request.projectId, request.documentId);

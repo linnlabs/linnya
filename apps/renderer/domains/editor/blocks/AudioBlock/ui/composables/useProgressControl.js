@@ -27,7 +27,7 @@ export function useProgressControl(audioPlayerRef, props) {
     if (!audioPlayerRef.value) return;
     if (props.duration <= 0) {
       console.warn('[AudioPlayer] Seek failed: duration is 0 or invalid.');
-      notificationStore.show(resolveCurrentEditorMessage('editor.audioBlock.toast.durationUnknownSeek'), 'info', 2000);
+      notificationStore.show(resolveCurrentEditorMessage('editor.audioBlock.toast.durationUnknownSeek'), 'info');
       return;
     }
     
@@ -55,7 +55,7 @@ export function useProgressControl(audioPlayerRef, props) {
     if (!audioPlayerRef.value) return;
     if (props.duration <= 0) {
       console.warn('[AudioPlayer] Drag failed: duration is 0 or invalid.');
-      notificationStore.show(resolveCurrentEditorMessage('editor.audioBlock.toast.durationUnknownDrag'), 'info', 2000);
+      notificationStore.show(resolveCurrentEditorMessage('editor.audioBlock.toast.durationUnknownDrag'), 'info');
       return;
     }
     isDragging.value = true;

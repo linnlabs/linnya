@@ -170,6 +170,7 @@ export function useContextMenu(treeStore, fileStore, notificationStore, options 
       return;
     }
 
+    const revision = notificationStore.errorRevision;
     try {
       const createRequestType = getCreateRequestTypeFromContextMenuAction(action);
       if (createRequestType) {
@@ -214,6 +215,7 @@ export function useContextMenu(treeStore, fileStore, notificationStore, options 
       }
     } catch (error) {
       console.error('[useContextMenu] 节点操作失败:', error);
+      if (error instanceof WorkspaceNodeTransferSaveError && notificationStore.errorRevision !== revision) return;
       const failure = getWorkspaceOperationFailure(error);
       notificationStore.show(failure
         ? resolveWorkspaceOperationFailure(
@@ -227,7 +229,7 @@ export function useContextMenu(treeStore, fileStore, notificationStore, options 
           ? error.message
           : workspaceMessage('workspace.sidebar.node.operationFailed', {
               nodeName: getNodeDisplayName(item, workspaceMessage),
-            }), 'error');
+            }), 'error', { persistent: error instanceof WorkspaceNodeTransferSaveError });
     } finally {
       contextMenu.value.visible = false;
     }
@@ -263,9 +265,7 @@ export function useContextMenu(treeStore, fileStore, notificationStore, options 
         const failCount = result.failures.length;
         const successCount = nodesToDelete.length - failCount;
         
-        if (failCount === 0) {
-          notificationStore.show(workspaceMessage('workspace.sidebar.node.batchDeleteSuccess', { count: successCount }), 'success');
-        } else {
+        if (failCount > 0) {
           notificationStore.show(workspaceMessage('workspace.sidebar.node.batchDeletePartial', { successCount, failCount }), 'warning');
         }
       } catch (error) {
@@ -284,7 +284,6 @@ export function useContextMenu(treeStore, fileStore, notificationStore, options 
         if (result.failures.length > 0) {
           throw new Error(result.failures[0]?.message ?? workspaceMessage('workspace.sidebar.node.deleteFailed'));
         }
-        notificationStore.show(workspaceMessage('workspace.sidebar.node.deleted', { nodeName: getNodeDisplayName(clickedNode, workspaceMessage) }), 'success');
       } catch (error) {
         console.error('[useContextMenu] 删除失败:', error);
         notificationStore.show(workspaceMessage('workspace.sidebar.node.deleteFailed'), 'error');

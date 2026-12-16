@@ -106,6 +106,8 @@ export const rendererUiRuntimeEntries = Object.freeze([
     'useEscapeLayer',
     'useFrameBatch',
     'useFrameLoop',
+    'useActionFeedback',
+    'useCopyFeedback',
     'useHoverTooltipService',
     'useImagePreviewSource',
     'useModalFocus',

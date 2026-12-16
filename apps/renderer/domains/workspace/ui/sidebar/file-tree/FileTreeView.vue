@@ -352,7 +352,7 @@ const handleBatchExportConfirm = async (settings) => {
 
   if (result.success) {
     const notice = describeBatchExportResult(result, workspaceMessage);
-    notificationStore.show(notice.message, notice.type, notice.durationMs);
+    notificationStore.show(notice.message, notice.type);
     isBatchExportModalVisible.value = false;
     return;
   }

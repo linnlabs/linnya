@@ -183,7 +183,6 @@
 
 <script setup lang="ts">
 import { ref, nextTick, watch, computed } from 'vue';
-import { useActionFeedback } from '../composables/useActionFeedback';
 import { onClickOutside } from '@vueuse/core';
 import type { UserMessage as UserMessageModel } from '../../types';
 import { EditIcon } from '@linnya/renderer-ui/icons';
@@ -195,7 +194,7 @@ import {
   formatUserMessageTimestampTitle,
 } from '../../functions/userMessageTimestamp';
 import { useConversationLocalization } from '../useConversationLocalization';
-import { applyTextareaAutoResize, IconButton } from '@linnya/renderer-ui';
+import { applyTextareaAutoResize, IconButton, useCopyFeedback } from '@linnya/renderer-ui';
 import { buildUserMessageQuoteDisplay } from '../../functions/userMessageQuoteDisplay';
 import { readConversationReferenceIcon } from '../../features/composer-references';
 import type {
@@ -226,7 +225,7 @@ const emit = defineEmits<{
   'regenerate-response': [command: RegenerateUserMessageCommand];
 }>();
 
-const { feedback: showCopiedText, show: showCopied } = useActionFeedback(false);
+const { feedback: showCopiedText, show: showCopied } = useCopyFeedback(false);
 const isEditing = ref(false);
 const editedContent = ref('');
 const userMessageContainerRef = ref(null);
@@ -346,7 +345,7 @@ const handleRegenerate = () => {
 const copyMessage = async () => {
   try {
     await navigator.clipboard.writeText(props.message.content);
-    showCopied(true, 2000);
+    showCopied(true);
   } catch (err) {
     console.error('复制失败:', err);
   }

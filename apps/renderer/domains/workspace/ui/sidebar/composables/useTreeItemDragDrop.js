@@ -19,7 +19,7 @@ import {
   WORKSPACE_TREE_ITEM_TYPE_DRAG_TYPE,
 } from '@/domains/workspace/definitions/workspaceTreeDrag';
 
-export function useTreeItemDragDrop(props, showError) {
+export function useTreeItemDragDrop(props, notificationStore) {
   const uiStore = useUIStore();
   const treeStore = useWorkspaceTree();
   const { workspaceMessage } = useWorkspaceLocalization();
@@ -144,7 +144,7 @@ export function useTreeItemDragDrop(props, showError) {
       // 检查目标(props.node.id)是否是被拖动项(draggedId)的后代
       const isMovingIntoDescendant = treeStore.isDescendant(draggedId, props.node.id);
       if (isMovingIntoDescendant) {
-        showError(workspaceMessage('workspace.sidebar.node.moveIntoDescendantBlocked'));
+        notificationStore.show(workspaceMessage('workspace.sidebar.node.moveIntoDescendantBlocked'), 'error');
         return;
       }
     }
@@ -176,15 +176,15 @@ export function useTreeItemDragDrop(props, showError) {
         // 这里再次刷新会让一次拖拽产生两轮数据库加载。
         console.log('[TreeItem] 移动成功，等待 mutation 刷新文件树');
       } else {
-        showError(resolveWorkspaceOperationFailure(
+        notificationStore.show(resolveWorkspaceOperationFailure(
           result,
           workspaceMessage,
           'workspace.sidebar.node.moveFailed'
-        ));
+        ), 'error');
       }
     } catch (error) {
       console.error(`[TreeItem] 移动失败:`, error);
-      showError(workspaceMessage('workspace.sidebar.node.moveFailed'));
+      notificationStore.show(workspaceMessage('workspace.sidebar.node.moveFailed'), 'error');
     }
   };
   
