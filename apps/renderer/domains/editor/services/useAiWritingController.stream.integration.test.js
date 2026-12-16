@@ -162,6 +162,7 @@ function userInsertParagraphBeforeBlock(editor, blockIndex, id, text) {
 }
 
 async function write(editor, triggerPos, script) {
+  editor.commands.setTextSelection(triggerPos)
   mocks.script = script
   const { handleAiPromptSubmit } = useAiWritingController({
     editor: shallowRef(editor),
@@ -196,6 +197,57 @@ describe('AI 写作流式插入与并发编辑', () => {
     expect(useAiSettingsStore().isProgrammaticallyDisabled).toBe(false)
     expect(blockTexts(editor)).toEqual(['首段', '第二段', '后文'])
     expect(editor.state.doc.firstChild?.attrs['id']).toBe('empty')
+  })
+
+  it('写作期间未动光标时，光标跟随新段落并在结束后停在生成内容末尾', async () => {
+    const editor = await createEditor([root('before', '前文')])
+    await write(editor, 4, ['甲\n\n', '乙'])
+
+    expect(blockTexts(editor)).toEqual(['前文', '甲', '乙'])
+    expect(editor.state.selection.empty).toBe(true)
+    expect(editor.state.selection.head).toBe(findTextPos(editor, '乙') + '乙'.length)
+  })
+
+  it('在首段前文打字后，后续段落插入与结束都不改选区，继续输入落在用户位置', async () => {
+    const editor = await createEditor([root('before', '前文'), root('tail', '后文')])
+    let userSelection = { from: 0, to: 0 }
+    await write(editor, findTextPos(editor, '前文') + 2, [
+      'AI第一段\n\n',
+      async () => {
+        await vi.waitFor(() => expect(blockTexts(editor)).toEqual(['前文', 'AI第一段', '后文']))
+        userInsertTextAt(editor, findTextPos(editor, '前文') + 1, '手写')
+        userSelection = { from: editor.state.selection.from, to: editor.state.selection.to }
+      },
+      'AI第二段',
+    ])
+
+    expect(blockTexts(editor)).toEqual(['前手写文', 'AI第一段', 'AI第二段', '后文'])
+    expect(editor.state.selection.from).toBe(userSelection.from)
+    expect(editor.state.selection.to).toBe(userSelection.to)
+
+    editor.view.dispatch(editor.state.tr.insertText('续写'))
+    expect(blockTexts(editor)).toEqual(['前手写续写文', 'AI第一段', 'AI第二段', '后文'])
+  })
+
+  it('在刚生成的段落里打字后，后续段落插入与结束都不改选区，继续输入落在用户位置', async () => {
+    const editor = await createEditor([root('empty'), root('tail', '后文')])
+    let userSelection = { from: 0, to: 0 }
+    await write(editor, 2, [
+      '生成\n\n',
+      async () => {
+        await vi.waitFor(() => expect(blockTexts(editor)).toEqual(['生成', '后文']))
+        userInsertTextAt(editor, findTextPos(editor, '生成') + 2, '手写')
+        userSelection = { from: editor.state.selection.from, to: editor.state.selection.to }
+      },
+      '第二段',
+    ])
+
+    expect(blockTexts(editor)).toEqual(['生成手写', '第二段', '后文'])
+    expect(editor.state.selection.from).toBe(userSelection.from)
+    expect(editor.state.selection.to).toBe(userSelection.to)
+
+    editor.view.dispatch(editor.state.tr.insertText('续写'))
+    expect(blockTexts(editor)).toEqual(['生成手写续写', '第二段', '后文'])
   })
 
   it('首片前用户填入原空块，保留手写正文并在其后插入', async () => {

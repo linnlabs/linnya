@@ -778,7 +778,7 @@ placeholder 的 `min-height` 直接消费测量结果，内部 body 不得再次
 
 [写作控制器](./services/useAiWritingController.ts)通过 `@app/model-inference` 请求一次性生成。[流式处理器](./services/useStreamingHandlers.ts)将正文分片交给共享 WASM 解析器，按顺序写入编辑器。全应用同时仅允许一次写作，期间暂停自动补全。空格、快捷键和斜杠菜单共用 `openAiWritingPrompt` 入口。
 
-交付正文后不再自动重试。流中断时仍解析尾段，保留已写入的正文与用户修改，并通过全局通知显示一次失败原因。写入使用编辑器的撤销与重做机制。[StreamingMarkdown](./extensions/clipboard/markdown/StreamingMarkdown.js) 随文档事务映射插入位置和初始空块位置。首段仅在原段落仍为未填写的 `baseBlock` 时就地插入。已有内容时在该块之后插入，首块删除后映射至位置零时在文首插入。
+交付正文后不再自动重试。流中断时仍解析尾段，保留已写入的正文与用户修改，并通过全局通知显示一次失败原因。写入使用编辑器的撤销与重做机制。[StreamingMarkdown](./extensions/clipboard/markdown/StreamingMarkdown.js) 随文档事务映射插入位置、初始空块位置和写作开始时记录的跟随选区。首段仅在原段落仍为未填写的 `baseBlock` 时就地插入。已有内容时在该块之后插入，首块删除后映射至位置零时在文首插入。光标未移动且用户未打字时，后续插入继续聚焦新段落并滚动，结束后光标停在生成内容末尾；用户移开光标或在任何位置（含刚生成的段落）打字后清空跟随位置，本次写作后续插入与结束都不再改选区或滚动。
 
 ### `services/useMouseInteractions.ts`
 - 封装 MouseListener 的初始化与清理

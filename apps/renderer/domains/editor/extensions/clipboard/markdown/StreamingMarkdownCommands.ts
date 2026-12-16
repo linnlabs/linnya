@@ -19,12 +19,19 @@ export interface StreamingInitialBlockContext {
   initialRootBlockEndPos: number
 }
 
+export interface StreamingFollowSelection {
+  anchor: number
+  head: number
+}
+
 export interface StreamingStateSnapshot {
   isActiveStream: boolean
   streamingError: StreamingStateError | null
   currentInsertPos: number | null
   initialBlockContext: StreamingInitialBlockContext | null
   hasProcessedFirstEventYet: boolean
+  /** 仍在跟随的选区位置；移动到别处或打过字后为 null，本次写作内不再跟随。 */
+  followSelection: StreamingFollowSelection | null
 }
 
 export type StreamingStateUpdate = Partial<StreamingStateSnapshot>

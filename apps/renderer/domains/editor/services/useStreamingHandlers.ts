@@ -38,7 +38,8 @@ export function useStreamingHandlers(editor: Editor) {
     if (!editor.isDestroyed) editor.view.dispatch(closeHistory(editor.state.tr))
     if (parseError) throw parseError
     if (success && typeof position === 'number') {
-      await positionTextSelectionWithHandshake(editor, position)
+      // 流式写入返回的是最后一个根块之后的插入边界；选区握手需要落在根块内部。
+      await positionTextSelectionWithHandshake(editor, Math.max(0, position - 1))
     }
   }
 
