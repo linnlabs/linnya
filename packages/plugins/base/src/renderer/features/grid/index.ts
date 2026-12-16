@@ -7,6 +7,7 @@ export {
 export { executeCreateLinkedRow } from './functions/gridLinkedRow';
 export { submitNewColumns } from './orchestration/submitNewColumns';
 export {
+  appendedColumnOptionInputs,
   columnKindOf,
   taskColumnHolders,
   type GridColumnKind,

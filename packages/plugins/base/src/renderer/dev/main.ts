@@ -164,7 +164,17 @@ const fixture = createDevGridFixture({
       hiddenColumnsRef.value = hiddenColumnsRef.value.filter(col => col.id !== change.columnId);
     } else if (change.kind === 'options') {
       const applyOpts = (list: readonly BaseGridColumn[]) =>
-        list.map(col => (col.id === change.columnId ? { ...col, options: change.options } : col));
+        list.map(col => {
+          if (col.id !== change.columnId) return col;
+          const { unclaimableOptionIds: _old, ...rest } = col;
+          return {
+            ...rest,
+            options: change.options,
+            ...(change.unclaimableOptionIds
+              ? { unclaimableOptionIds: change.unclaimableOptionIds }
+              : {}),
+          };
+        });
       allColumnsRef.value = applyOpts(allColumnsRef.value);
       columnsRef.value = applyOpts(columnsRef.value);
       hiddenColumnsRef.value = applyOpts(hiddenColumnsRef.value);

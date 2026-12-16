@@ -32,6 +32,7 @@ export type DevColumnChangeEvent =
       readonly kind: 'options';
       readonly columnId: string;
       readonly options: readonly BaseColumnOption[];
+      readonly unclaimableOptionIds?: readonly string[];
     }
   | {
       readonly kind: 'changeType';
@@ -218,10 +219,14 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
       } else if (request.kind === 'remove') {
         deps.onColumnChange?.({ kind: 'remove', columnId: request.columnId });
       } else if (request.kind === 'options') {
+        const stored = request.options && toStoredTaskOptions(request.options);
+        const assigned = assignOptionIds(stored?.options) ?? [];
+        const unclaimable = stored ? stored.unclaimableOptionIds(assigned) : [];
         deps.onColumnChange?.({
           kind: 'options',
           columnId: request.columnId,
-          options: assignOptionIds(request.options && toStoredTaskOptions(request.options).options) ?? [],
+          options: assigned,
+          ...(unclaimable.length ? { unclaimableOptionIds: unclaimable } : {}),
         });
       }
       return { ok: true, result: { columnId: request.columnId, revision, changeId } };

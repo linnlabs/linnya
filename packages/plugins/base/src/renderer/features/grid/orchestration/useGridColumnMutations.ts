@@ -16,9 +16,13 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
-import { findOptionByName, isOptionEditableColumnType, pickNextOptionColor } from '../functions/gridColumnMenu';
+import { findOptionByName, isOptionEditableColumnType } from '../functions/gridColumnMenu';
 import type { TableUndoStep } from '../functions/tableUndoStack';
-import { formatTaskColumnFailure, taskColumnChangeNotice } from '../functions/taskColumns';
+import {
+  appendedColumnOptionInputs,
+  formatTaskColumnFailure,
+  taskColumnChangeNotice,
+} from '../functions/taskColumns';
 
 export interface GridColumnMutationsOptions {
   readonly source: Ref<BaseRowWindowSource>;
@@ -213,15 +217,7 @@ export function useGridColumnMutations(options: GridColumnMutationsOptions) {
         alreadyExisted: true,
       };
     }
-    const nextColor = pickNextOptionColor(existing.map(opt => opt.color));
-    const nextOptions = [
-      ...existing,
-      {
-        name: trimmed,
-        color: nextColor,
-        ...(column.type === 'status' ? { category: 'todo' as const } : {}),
-      },
-    ];
+    const nextOptions = appendedColumnOptionInputs(column, trimmed);
     const receipt = await applyColumnMutation({
       kind: 'options',
       containerId: options.containerId.value,

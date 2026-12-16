@@ -29,8 +29,8 @@ import {
   executeCreateLinkedRow,
   findOptionByName,
   formatGridMessage,
+  appendedColumnOptionInputs,
   isOptionEditableColumnType,
-  pickNextOptionColor,
   recordTableUndoStep,
   resolveCellEditorRegistration,
   resolveGridText,
@@ -554,21 +554,12 @@ async function handleCreateInlineOption(rawName: string): Promise<void> {
 
   creatingInlineOption.value = true;
   try {
-    const existingOpts = liveCol.options ?? [];
-    const nextColor = pickNextOptionColor(existingOpts.map(opt => opt.color));
     const receipt = await ops.apply({
       kind: 'options',
       containerId: props.table.containerId,
       columnId: liveCol.id,
       ...(liveCol.tagId ? { tagId: liveCol.tagId } : {}),
-      options: [
-        ...existingOpts,
-        {
-          name: trimmed,
-          color: nextColor,
-          ...(liveCol.type === 'status' ? { category: 'todo' as const } : {}),
-        },
-      ],
+      options: appendedColumnOptionInputs(liveCol, trimmed),
       expectedLayoutRevision: props.table.source.layoutTarget?.expectedLayoutRevision ?? 0,
     });
     if (!receipt.ok) {

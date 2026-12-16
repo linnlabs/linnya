@@ -147,13 +147,17 @@ export function enhanceDevPresetForR8(params: {
     async apply(mutation) {
       if (mutation.kind === 'create') {
         const id = mutation.generation ? `c_ai_${columns.length}` : `c_custom_${columns.length}`;
+        const stored = mutation.options ? toStoredTaskOptions(mutation.options) : undefined;
+        const assigned = stored && assignOptionIds(stored.options);
+        const unclaimable = stored && assigned ? stored.unclaimableOptionIds(assigned) : [];
         const created: BaseGridColumn = {
           id,
           label: mutation.name,
           type: mutation.type,
           ...(mutation.taskRole ? { taskRole: mutation.taskRole } : {}),
           width: mutation.type === 'image' ? 148 : 180,
-          ...(mutation.options ? { options: assignOptionIds(toStoredTaskOptions(mutation.options).options) } : {}),
+          ...(assigned ? { options: assigned } : {}),
+          ...(unclaimable.length ? { unclaimableOptionIds: unclaimable } : {}),
           ...(mutation.targetTableId ? { targetTableId: mutation.targetTableId } : {}),
           ...(mutation.generation
             ? { generation: { revision: 1, settings: mutation.generation } }
@@ -182,10 +186,18 @@ export function enhanceDevPresetForR8(params: {
         };
       }
       if (mutation.kind === 'options') {
-        const assigned = assignOptionIds(toStoredTaskOptions(mutation.options).options) ?? [];
-        columns = columns.map(col =>
-          col.id === mutation.columnId ? { ...col, options: assigned } : col
-        );
+        const stored = toStoredTaskOptions(mutation.options);
+        const assigned = assignOptionIds(stored.options) ?? [];
+        const unclaimable = stored.unclaimableOptionIds(assigned);
+        columns = columns.map(col => {
+          if (col.id !== mutation.columnId) return col;
+          const { unclaimableOptionIds: _old, ...rest } = col;
+          return {
+            ...rest,
+            options: assigned,
+            ...(unclaimable.length ? { unclaimableOptionIds: unclaimable } : {}),
+          };
+        });
         params.onColumnsChanged(columns);
         return {
           ok: true,

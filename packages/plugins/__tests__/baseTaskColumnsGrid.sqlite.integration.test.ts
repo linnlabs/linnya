@@ -332,6 +332,47 @@ it('adds new task status options without a category so agents cannot claim them 
   await p.task(['claim', rowId, '2', 'todo']);
 });
 
+it('keeps triage markers and non-claimability when creating an option inline in a task status cell', async ({
+  onTestFinished,
+}) => {
+  const p = await fixture();
+  onTestFinished(p.close);
+  await p.add({ type: 'text', name: '标题' });
+  await p.add({ type: 'task_status' });
+  const storedBefore = p.layout().columns.find(c => c.taskRole === 'status');
+  assert(storedBefore);
+  const triageId = storedBefore.unclaimableOptionIds?.[0];
+  assert(triageId);
+  const triageName = storedBefore.options?.find(option => option.id === triageId)?.name;
+  assert(triageName);
+  const rowId = newRow.parse(
+    await p.command(['write', 'add', p.table, '--file', p.locator], {
+      [storedBefore.label ?? '']: triageName,
+    })
+  ).receipts[0].id;
+  expect(
+    await p.command(['task', 'claim', p.table, rowId, '1', 'before'], undefined, 1, false, runActor)
+  ).toMatchObject({ code: 'not_claimable' });
+
+  const grid = gridMenu(p);
+  onTestFinished(grid.dispose);
+  const appended = await grid.menu.appendOptionToColumn(grid.column(storedBefore.label ?? ''), '暂停');
+  expect(appended).toMatchObject({ ok: true, alreadyExisted: false });
+
+  const storedAfter = p.layout().columns.find(c => c.columnId === storedBefore.columnId);
+  assert(storedAfter);
+  expect(storedAfter.options?.find(option => option.id === triageId)?.category).toBe('todo');
+  expect(storedAfter.unclaimableOptionIds).toEqual([triageId]);
+  // 任务状态列的新选项和列设置里新加的选项一样不带类别。
+  expect(storedAfter.options?.find(option => option.name === '暂停')).toMatchObject({
+    name: '暂停',
+  });
+  expect(storedAfter.options?.find(option => option.name === '暂停')?.category).toBeUndefined();
+  expect(
+    await p.command(['task', 'claim', p.table, rowId, '1', 'after'], undefined, 1, false, runActor)
+  ).toMatchObject({ code: 'not_claimable' });
+});
+
 it('converts a column to task status in the edit dialog, edits triage, explains refusals and says what undo could not restore', async ({
   onTestFinished,
 }) => {
