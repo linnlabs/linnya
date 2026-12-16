@@ -31,8 +31,8 @@
           <button 
             class="icon-button ai-icon" 
             @click="triggerAiAndConfirm"
-            :data-linnya-tooltip="editorMessage('editor.annotation.action.aiAndCreate')"
-            :aria-label="editorMessage('editor.annotation.action.aiAndCreate')"
+            :data-linnya-tooltip="editorMessage('editor.annotation.action.aiAndCreate', { shortcut: aiShortcut })"
+            :aria-label="editorMessage('editor.annotation.action.aiAndCreate', { shortcut: aiShortcut })"
           >
             <LinnyaIcon />
           </button>
@@ -86,7 +86,9 @@ import {
   ANNOTATION_PANEL_POSITION_MANAGER_KEY,
   ANNOTATION_RUNTIME_STORE_KEY,
 } from '../definitions/injectionKeys';
+import { isMacPlatform } from '@/shared/utils/platform';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
+import { annotationAiShortcutLabel, isAnnotationAiShortcut } from '../definitions/annotationShortcut';
 
 // 局部注册自定义指令
 const directives = { autoResize };
@@ -111,6 +113,7 @@ const panelPositionManagerProvider = inject(ANNOTATION_PANEL_POSITION_MANAGER_KE
 // 定义事件
 const emit = defineEmits(['cancel', 'save', 'input', 'height-change', 'ai-action']);
 const { editorMessage } = useEditorLocalization();
+const aiShortcut = annotationAiShortcutLabel(isMacPlatform());
 
 // 本地状态
 const textareaRef = ref(null);
@@ -249,13 +252,13 @@ const handleKeyDown = (event) => {
   }
   // Shift+Enter 组合键 - 允许默认行为（插入换行符）
 
-  // --- 新增：处理 Ctrl+Alt+A 快捷键 ---
-  if (event.ctrlKey && event.altKey && event.key.toLowerCase() === 'a') {
+  // 处理批注内 AI 快捷键（macOS: ⌃⌥A / Windows: Ctrl+Alt+A）；按物理键匹配避免 macOS Option+A 产生 å 失效。
+  if (isAnnotationAiShortcut(event)) {
     event.preventDefault();
+    event.stopPropagation();
     triggerAiAndConfirm();
     return;
   }
-  // --- 结束新增 ---
 };
 
 // --- 新增：触发 AI 并确认的方法 ---

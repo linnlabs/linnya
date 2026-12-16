@@ -578,7 +578,6 @@ export const commonProvider: BlockMenuProvider = {
         id: 'delete',
         label: editorMessage('editor.blockMenu.delete'),
         iconComponent: DeleteIcon,
-        shortcut: isMacOS ? 'Delete' : 'Delete',
         action: deleteBlock,
         variant: 'danger',
       },
