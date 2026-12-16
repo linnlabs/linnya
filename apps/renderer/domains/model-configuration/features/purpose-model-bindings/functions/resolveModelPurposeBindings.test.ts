@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ONE_SHOT_MODEL_SETTINGS, ONE_SHOT_PURPOSES } from '@app/schemas';
 
 import type { ModelCatalogItem } from '../../model-catalog';
 import type { ModelPurposeSelections } from '../definitions/modelPurposeBindings';
@@ -201,5 +202,15 @@ describe('model purpose resolution', () => {
         ModelPurposeDefaultStrategy.PRIMARY_MODEL
       );
     });
+  });
+
+  it('五个一次性用途在注册表中的默认策略完全由 ONE_SHOT_MODEL_SETTINGS 推出', () => {
+    for (const purpose of ONE_SHOT_PURPOSES) {
+      const expectedStrategy =
+        ONE_SHOT_MODEL_SETTINGS[purpose].modelDefault === 'primary_model'
+          ? ModelPurposeDefaultStrategy.PRIMARY_MODEL
+          : ModelPurposeDefaultStrategy.FIXED_MODEL;
+      expect(findAuxiliaryModelPurposeDefinition(purpose)?.defaultStrategy).toBe(expectedStrategy);
+    }
   });
 });

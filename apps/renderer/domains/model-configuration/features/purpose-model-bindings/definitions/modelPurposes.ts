@@ -1,4 +1,8 @@
-import { PromptKeys } from '@app/schemas';
+import {
+  ONE_SHOT_MODEL_SETTINGS,
+  PromptKeys,
+  type OneShotPurpose,
+} from '@app/schemas';
 
 export const ModelPurposeDefaultStrategy = {
   FIXED_MODEL: 'fixed_model',
@@ -9,13 +13,9 @@ export type ModelPurposeDefaultStrategy =
   typeof ModelPurposeDefaultStrategy[keyof typeof ModelPurposeDefaultStrategy];
 
 export type AuxiliaryModelPurposeKey =
-  | typeof PromptKeys.AUTOCOMPLETE
-  | typeof PromptKeys.TRANSLATION
-  | typeof PromptKeys.AUDIO_SUMMARY
-  | typeof PromptKeys.WRITING
+  | OneShotPurpose
   | typeof PromptKeys.ANNOTATION
   | typeof PromptKeys.REVIEW
-  | typeof PromptKeys.CONVERSATION_TITLE
   | typeof PromptKeys.KNOWLEDGE_GRAPH_EXTRACTION;
 
 export interface AuxiliaryModelPurposeDefinition {
@@ -26,23 +26,25 @@ export interface AuxiliaryModelPurposeDefinition {
 
 export type AuxiliaryModelSelections = Partial<Record<AuxiliaryModelPurposeKey, string | null>>;
 
+/** 一次性用途的默认策略以 ONE_SHOT_MODEL_SETTINGS 为唯一事实源，不在配置域重复手写。 */
+function oneShotPurposeDefinition<P extends OneShotPurpose>(purposeKey: P): {
+  readonly purposeKey: P;
+  readonly defaultStrategy: ModelPurposeDefaultStrategy;
+} {
+  return {
+    purposeKey,
+    defaultStrategy:
+      ONE_SHOT_MODEL_SETTINGS[purposeKey].modelDefault === 'primary_model'
+        ? ModelPurposeDefaultStrategy.PRIMARY_MODEL
+        : ModelPurposeDefaultStrategy.FIXED_MODEL,
+  };
+}
+
 export const AUXILIARY_MODEL_PURPOSE_REGISTRY = [
-  {
-    purposeKey: PromptKeys.AUTOCOMPLETE,
-    defaultStrategy: ModelPurposeDefaultStrategy.FIXED_MODEL,
-  },
-  {
-    purposeKey: PromptKeys.TRANSLATION,
-    defaultStrategy: ModelPurposeDefaultStrategy.FIXED_MODEL,
-  },
-  {
-    purposeKey: PromptKeys.AUDIO_SUMMARY,
-    defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
-  },
-  {
-    purposeKey: PromptKeys.WRITING,
-    defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
-  },
+  oneShotPurposeDefinition(PromptKeys.AUTOCOMPLETE),
+  oneShotPurposeDefinition(PromptKeys.TRANSLATION),
+  oneShotPurposeDefinition(PromptKeys.AUDIO_SUMMARY),
+  oneShotPurposeDefinition(PromptKeys.WRITING),
   {
     purposeKey: PromptKeys.ANNOTATION,
     defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
@@ -51,11 +53,7 @@ export const AUXILIARY_MODEL_PURPOSE_REGISTRY = [
     purposeKey: PromptKeys.REVIEW,
     defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
   },
-  {
-    // 未单独选择标题模型时跟随主模型（读时解析，不把主模型 ID 写进用户配置）。
-    purposeKey: PromptKeys.CONVERSATION_TITLE,
-    defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
-  },
+  oneShotPurposeDefinition(PromptKeys.CONVERSATION_TITLE),
   {
     purposeKey: PromptKeys.KNOWLEDGE_GRAPH_EXTRACTION,
     defaultStrategy: ModelPurposeDefaultStrategy.FIXED_MODEL,
