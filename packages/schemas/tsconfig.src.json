@@ -3,12 +3,7 @@
   "compilerOptions": {
     "module": "CommonJS",
     "moduleResolution": "node",
-    "resolveJsonModule": false,
-    "noEmit": false,
-    "declaration": true,
-    "outDir": "dist",
-    "rootDir": "src",
-    "noEmitOnError": true
+    "resolveJsonModule": false
   },
   "include": [
     "src/**/*"
@@ -18,10 +13,5 @@
     "dist",
     "src/**/*.test.ts",
     "src/**/*.spec.ts"
-  ],
-  "references": [
-    {
-      "path": "../foundation/tsconfig.build.json"
-    }
   ]
 }
