@@ -11,7 +11,7 @@ export interface OneShotDependencies {
   readonly record: (attempt: OneShotAttempt) => void;
 }
 
-export interface OneShotGeneration {
+export interface OneShotGenerationUseCase {
   runOneShot(request: OneShotGenerationRequest, signal?: AbortSignal): Promise<OneShotTerminal>;
   streamOneShot(
     request: OneShotGenerationRequest,

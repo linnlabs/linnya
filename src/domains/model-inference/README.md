@@ -57,7 +57,8 @@ Host 冻结 route 后产生 `embedding-space:v1:<SHA256>`：身份覆盖 surface
 | `src/app-hosts/linnya/adapters/token-accounting/` | route-aware remote count、actual usage 校准样本、run/child-run token cost 与一次性用量聚合 | Provider response usage 投影、上下文截断规则、canonical ledger 数学、长期 telemetry 存储 | Linnkit token contracts/ports、Model Catalog public contract、Host telemetry events |
 | Host AI SDK capability | Provider factory、canonical request 到 SDK、SDK stream/usage/continuation 到 canonical event；每次调用零 SDK retry | 产品 catalog、凭据来源、业务 fallback、工具执行、持久化、UI DTO | `ai`、已批准的 `@ai-sdk/*`、Host 内部 definitions |
 | Linnkit | Agent context、调用预算、批准的 retry/模型切换、工具循环、RuntimeEvent 与 Graph/Run 生命周期 | Linnya Model Catalog、Provider SDK、base URL、认证与 wire codec | vendor-neutral canonical ports |
-| `TextGenerationPort` | 非 Agent 的一次文本/视觉生成合同与 typed result | Agent RuntimeEvent、工具循环、模型 fallback | Host inference public capability |
+| [一次性生成执行器](../../app-hosts/linnya/application/one-shot-generation/README.md) | 校验用途数据、调用定义组装消息和整理结果、过滤思考、重试、取消和计量 | 模型选择、Provider 协议、对话与工具 | 一次性调用合同、用途定义、流式文字端口与 Token Accounting |
+| `TextGenerationPort` 与 Host 的 `StreamingTextGenerationPort` | 非 Agent 的一次文本/视觉生成合同、正文和用量回调、typed result | Agent RuntimeEvent、工具循环、模型 fallback、重试 | Host inference public capability |
 | `EmbeddingPort` | 批量向量输入/输出顺序、维度与 usage 合同 | 索引重建策略、召回排序、chat continuation | Host embedding capability |
 | `RerankingPort` | query/documents 到稳定 `originalIndex + score` 结果 | RRF 规则、失败后是否跳过 rerank、文档存储 | Host reranking capability |
 | Parser / Knowledge Base / Graph orchestration | 业务输入、业务 retry/降级、状态写入与结果消费 | SDK Provider、wire event、全局模型 registry 实现 | 对应窄 port |
@@ -72,6 +73,10 @@ flowchart LR
   CLOUD["Cloud Worker"] --> SCHEMA
   REG["Model Catalog"] --> SCHEMA
   BIZ["Parser / KB / Graph"] --> PORTS["Narrow inference ports"]
+  ENTRY["Renderer API / Backend"] --> ONESHOT["Application one-shot-generation"]
+  ONESHOT --> PURPOSES["Agent Registry one_shot"]
+  ONESHOT --> PORTS
+  ONESHOT --> ACCOUNTING["Token Accounting"]
   AGENT["Linnkit Agent"] --> CANON["CanonicalInferencePort"]
   PORTS --> HOST["Linnya Host inference"]
   CANON --> HOST

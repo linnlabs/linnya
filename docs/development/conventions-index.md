@@ -90,6 +90,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 
 | 要做什么 | 已有机制 | 先读 |
 | --- | --- | --- |
+| 需要调用 AI | 先区分一次性调用、Agent 运行与专用模型能力 | [AI 调用规范](./ai-calls.md) |
 | 新增或修改 Agent：prompt、工具白名单、step policy | Agent Registry | [Agent Registry](../../src/app-hosts/linnya/agent-registry/README.md) |
 | 模型目录、端点、凭据引用 | Model Catalog、`CredentialReference` | [Model Catalog](../../src/domains/model-catalog/README.md) |
 | Provider 请求、流、usage | Model Inference、inference adapter | [Model Inference](../../src/domains/model-inference/README.md)、[Inference adapter](../../src/app-hosts/linnya/adapters/inference/README.md) |

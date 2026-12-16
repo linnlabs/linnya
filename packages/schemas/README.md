@@ -108,6 +108,7 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/workspace-mutation-events.ts` | Workspace 节点与文档事件，组合 Project 事件供同一传输链路使用 |
 | `src/commands/` | Shell command identity、owner binding 与 process control 的严格版本化 DTO |
 | `src/model-inference/` | language、embedding、reranking 的严格 typed route |
+| `src/one-shot-generation/` | [一次性 AI 调用](../../docs/development/ai-calls.md)的用途、结构化输入、请求与 SSE 事件合同 |
 | `src/provider-catalog/` | Provider/模型公开资料、generation 与 HTTP list/get DTO；不含 package/route/auth |
 | `src/provider-account/` | Provider 账号授权状态、结果和脱敏错误 DTO；不含 token/refresh secret |
 | `src/custom-api-onboarding/` | Custom API 注册、分组刷新/编辑/删除 command 与错误合同 |

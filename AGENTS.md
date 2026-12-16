@@ -66,6 +66,7 @@ Agent 相关改动先判断属于以下哪一层：
 | Linnkit core loop | Graph、Run、LLM/tool loop、RuntimeEvent、上下文、child run 和通用 ports | [独立 Linnkit 仓](https://github.com/linnlabs/linnkit) |
 | Linnya App Host | 请求接纳、Flow、Runtime 装配、持久化、Realtime、ToolContext 和产品 capability 注入 | [`src/app-hosts/linnya/README.md`](./src/app-hosts/linnya/README.md) |
 | Agent 定义 | 有哪些 Agent/Chat、prompt、task、工具白名单、模型与 step policy | [`agent-registry`](./src/app-hosts/linnya/agent-registry/README.md) |
+| 一次性 AI 调用 | 无工具、无历史的文字生成，用途登记、模型选择、重试与计量 | [AI 调用规范](./docs/development/ai-calls.md) |
 | 模型目录 | 有哪些模型和端点、配置是否合法、凭据引用是什么 | [`model-catalog`](./src/domains/model-catalog/README.md) |
 | Provider 推理 | route 合同、Provider SDK、request/stream/usage/continuation 映射 | [`model-inference`](./src/domains/model-inference/README.md) 与 [`inference adapter`](./src/app-hosts/linnya/adapters/inference/README.md) |
 | Agent 工具 | Linnya 的 Workspace、Knowledge、Web、Agent control 等具体能力 | [`src/tools/README.md`](./src/tools/README.md) |

@@ -6,7 +6,7 @@
 
 - App Server 按工作区装配 `createWorkspaceOneShotGeneration`。后端调用 `runOneShot` 等待终态，或调用 `streamOneShot` 接收中间事件。两者返回同一个 `result` 或 `failure` 判别联合，均接受取消信号。
 - [HTTP 路由](../../../../electron-main/routes/oneShotGenerationRouter.ts)使用 Renderer 鉴权和 50 MB 请求体上限。`POST /api/v1/ai/one-shot` 的请求和事件以[线上合同](../../../../../packages/schemas/src/one-shot-generation/wire.ts)为准。每条 SSE 的事件名等于载荷类型，路由写一次返回的终态后关闭响应。断开响应直接中止在途推理或退避等待。
-- 界面统一入口按[用途规则](../../../../../packages/schemas/src/one-shot-generation/purposes.ts)解析模型和思考档位。Host 校验整个请求，取[用途定义](../../agent-registry/one_shot/index.ts)拼装系统说明与用户数据，仅将关闭思考的 `off` 映射为推理端口的 `none`。模型目录与凭据准入仍由[推理适配器](../../adapters/inference/README.md)负责，不切换模型。
+- 界面统一入口按[模型配置](../../../../../apps/renderer/domains/model-configuration/README.md)解析模型和思考档位。Host 校验整个请求，取[用途定义](../../agent-registry/one_shot/index.ts)拼装系统说明与用户数据，仅将关闭思考的 `off` 映射为推理端口的 `none`。模型目录与凭据准入仍由[推理适配器](../../adapters/inference/README.md)负责，不切换模型。
 - [执行器](./orchestration/createOneShotGeneration.ts)只向界面发送可见正文。独立思考事件不进入正文，内嵌思考标签由[流过滤器](./functions/visibleAnswer.ts)跨分片识别。每次尝试重新建立过滤状态，未闭合的思考段在流结束时丢弃。最终以用途整理过的 `result.text` 为准，长度上限对应 `truncated`，内容过滤对应失败。
 
 ## 重试与用量

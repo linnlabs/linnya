@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createScriptedInferenceHarness, type ScriptedInferenceScript } from '@linnlabs/linnkit/testkit';
 import type { CanonicalLlmUsage } from '@linnlabs/linnkit/contracts';
@@ -125,6 +126,40 @@ describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
     }));
     expect(JSON.stringify(warn.mock.calls)).not.toContain(request.input.instruction);
     expect(totals()).toMatchObject([{ calls: 3, failures: 3, unpriced_calls: 3 }]);
+  });
+
+  it('失败诊断与用量保留分类和计数，不保存请求、回复、文件路径或凭据', async () => {
+    const file = '/private/example/confidential-note.md';
+    const key = 'example-private-credential';
+    const answer = '未公开的生成结果';
+    const logs = (['debug', 'info', 'warn', 'error'] as const).map(level => vi.spyOn(Logger.prototype, level));
+    const { runOneShot } = open([{
+      contentChunks: [answer],
+      canonicalUsage: { ...usage, rawUsage: { file, key } },
+      throwAfterEvents: new TextGenerationFailure('provider', 'provider_rejected', false, `${file} ${key} ${answer}`),
+    }]);
+    const failure = await runOneShot({ ...request, input: { ...request.input, contextBefore: file } });
+    expect(failure).toMatchObject({ type: 'failure', code: 'provider_rejected' });
+    const rows = totals();
+    expect(rows).toMatchObject([{ failures: 1, input_tokens: 10 }]);
+    // JSON 序列化会丢失 Error.message，直接检查日志参数，防止把原始异常透传给 logger。
+    const recorded = inspect([logs.map(log => log.mock.calls), rows, failure], { depth: null, maxStringLength: null });
+    expect(recorded).toContain('provider_rejected');
+    for (const value of [request.input.instruction, answer, file, key]) expect(recorded).not.toContain(value);
+  });
+
+  it('在重试等待开始时取消，不再发起或计入下一次请求', async () => {
+    const controller = new AbortController();
+    const { ai, streamOneShot } = open([{
+      contentChunks: ['未完成的正文'],
+      throwAfterEvents: new TextGenerationFailure('transport', 'stream_closed', true, '中断'),
+    }]);
+    const terminal = await streamOneShot(request, event => {
+      if (event.type === 'reset') controller.abort();
+    }, controller.signal);
+    expect(terminal).toMatchObject({ type: 'failure', code: 'request_aborted' });
+    expect(ai.getCalls()).toHaveLength(1);
+    expect(totals()).toMatchObject([{ calls: 1, failures: 1, cancellations: 0 }]);
   });
 
   it('拒绝无效输入或未配置的模型，不记作上游调用', async () => {

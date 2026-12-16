@@ -1,8 +1,8 @@
 import express from 'express';
 import { ONE_SHOT_GENERATION_PATH, type OneShotGenerationEvent } from '@app/schemas';
-import type { OneShotGeneration } from 'src/app-hosts/linnya/application/one-shot-generation';
+import type { OneShotGenerationUseCase } from 'src/app-hosts/linnya/application/one-shot-generation';
 
-export function createOneShotGenerationRouter(generation: OneShotGeneration) {
+export function createOneShotGenerationRouter(generation: OneShotGenerationUseCase) {
   const router = express.Router();
   const parse = express.json({ limit: '50mb' });
   router.post(ONE_SHOT_GENERATION_PATH, (req, res) => {

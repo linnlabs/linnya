@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { OneShotGenerationRequestSchema, type OneShotGenerationRequest } from '@app/schemas';
 import type { TextGenerationResult } from 'src/domains/model-inference';
 import { getLogger } from 'src/shared/logger';
-import type { OneShotDependencies, OneShotFailure, OneShotGeneration, OneShotProgress, OneShotTerminal } from '../definitions/oneShotGeneration';
+import type { OneShotDependencies, OneShotFailure, OneShotGenerationUseCase, OneShotProgress, OneShotTerminal } from '../definitions/oneShotGeneration';
 import { classifyFailure, failure } from '../functions/oneShotFailure';
 import { prepareGeneration } from '../functions/prepareGeneration';
 import { createVisibleAnswer } from '../functions/visibleAnswer';
@@ -19,7 +19,7 @@ function report(event: OneShotFailure, startedAt: number, request?: OneShotGener
   return event;
 }
 
-export function createOneShotGeneration({ text, record }: OneShotDependencies): OneShotGeneration {
+export function createOneShotGeneration({ text, record }: OneShotDependencies): OneShotGenerationUseCase {
   async function streamOneShot(
     input: unknown,
     onProgress: (event: OneShotProgress) => void,
@@ -33,9 +33,9 @@ export function createOneShotGeneration({ text, record }: OneShotDependencies): 
     const request = parsed.data;
     const { purpose, modelId } = request;
     if (!text) return report(failure('model_unavailable', 'catalog_unavailable'), start, request);
-    const traceId = randomUUID();
-    const { generation, processResponse } = prepareGeneration(request, signal);
     try {
+      const traceId = randomUUID();
+      const { generation, processResponse } = prepareGeneration(request, signal);
       for (let retry = 0; ; retry++) {
         signal?.throwIfAborted();
         const startedAt = Date.now();
