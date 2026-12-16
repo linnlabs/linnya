@@ -342,7 +342,7 @@ try {
     await waitForText('live-d-resumed-finished', 60_000);
     const finished = await until(readTail, tail => tail.status === null && tail.note !== null, '跑完后状态行释放、尾注出现', 10_000);
     evidence.json('tail-after-finish', finished);
-    assert.match(finished.note, new RegExp(`改了《${PAUSED_DOCUMENT}`, 'u'));
+    assert.match(finished.note, new RegExp(`已修改《${PAUSED_DOCUMENT}`, 'u'));
     await run('shot', '--selector', '.conversation-visual-row__tail-line', '--pad', '24');
     await assertRendererClean('暂停后恢复');
   });

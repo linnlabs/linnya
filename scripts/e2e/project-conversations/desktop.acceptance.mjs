@@ -110,7 +110,7 @@ try {
   });
   await evidence.check('活动、文档与内容搜索组合和清除后恢复', async () => {
     await filter(2, '今天');
-    await filter(3, '改过文档');
+    await filter(3, '有文档修改');
     await run('type', '可读回答', '.project-conversations input[type="search"]');
     await compare({ activity: 'today', documents: 'changed', query: '可读回答' }, ['query-a']);
     await run('shot', '--selector', '.project-overview');
@@ -118,7 +118,7 @@ try {
     await run('press', 'Meta+A');
     await run('press', 'Backspace');
     await filter(2, '不限时间');
-    await filter(3, '没改文档');
+    await filter(3, '无文档修改');
     await compare({ documents: 'unchanged' }, ['query-b', 'query-empty']);
     await filter(3, '不限');
   });
