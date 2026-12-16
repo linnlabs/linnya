@@ -13,8 +13,10 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useSkillMessages } from '../definitions/messages';
 import { projectSkillPreview } from '../functions/projectSkillPreview';
 
 const props = defineProps<{ path: string; content: string }>();
-const preview = computed(() => projectSkillPreview(props.path, props.content));
+const message = useSkillMessages();
+const preview = computed(() => projectSkillPreview(props.path, props.content, message('remoteImage')));
 </script>

@@ -93,6 +93,17 @@ describe('Skill 设置页', () => {
     expect(container.querySelector('.skills-preview-meta')?.textContent).toContain('SKILL.md');
   });
 
+  it('概览卡片不向外部网站请求图片，只显示替代文字；内嵌图片照常显示', async () => {
+    const inline = 'data:image/png;base64,iVBORw0KGgo=';
+    backend({ files: { 'weekly-report/SKILL.md': [
+      '![部署 *示意图*](https://example.com/a.png)', '![](//example.com/b.png)',
+      '[![构建 <状态>](https://example.com/c.svg)](https://example.com)', `![内嵌](${inline})`,
+    ].join('\n\n') } });
+    await mount(); rowButton('weekly-report').click(); await flush();
+    const card = container.querySelector('.skills-markdown-preview');
+    expect([...card?.querySelectorAll('p') ?? []].map(item => item.textContent)).toEqual(['部署 示意图', '远程图片', '构建 <状态>', '']);
+    expect([...card?.querySelectorAll('img') ?? []].map(item => item.getAttribute('src'))).toEqual([inline]);
+  });
   it('直接编辑渲染后的 Markdown，没有原文或预览切换，保存时保留 YAML', async () => {
     const prefix = '---\nname: weekly-report\ndescription: 起草团队周报\n---\n';
     const source = prefix + '# 周报\n\n- 进度\n- 风险\n';
