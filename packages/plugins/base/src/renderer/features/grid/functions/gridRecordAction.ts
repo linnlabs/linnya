@@ -8,6 +8,7 @@ import {
 } from '../definitions/gridMessages';
 import type { GridRecordActionId } from '../definitions/gridTypes';
 import { recordTableUndoStep } from '../orchestration/useTableUndoHistory';
+import { formatGridWriteFailure } from './writeFailures';
 
 export type ExecuteRecordRowActionResult =
   | { readonly ok: true; readonly createdRowId: string | null }
@@ -54,7 +55,7 @@ export async function executeRecordRowAction(input: {
         expectedVersion: input.record.version,
       });
       if (!receipt.ok) {
-        return { ok: false, message: resolveGridText(translate, receipt.message) };
+        return { ok: false, message: formatGridWriteFailure(translate, receipt) };
       }
       recordTableUndoStep(input.containerId, {
         kind: 'addRows',
@@ -76,7 +77,7 @@ export async function executeRecordRowAction(input: {
         ...(input.insertCells ? { cells: input.insertCells } : {}),
       });
       if (!receipt.ok) {
-        return { ok: false, message: resolveGridText(translate, receipt.message) };
+        return { ok: false, message: formatGridWriteFailure(translate, receipt) };
       }
       recordTableUndoStep(input.containerId, {
         kind: 'addRows',
@@ -97,7 +98,7 @@ export async function executeRecordRowAction(input: {
       expectedVersion: input.record.version,
     });
     if (!receipt.ok) {
-      return { ok: false, message: resolveGridText(translate, receipt.message) };
+      return { ok: false, message: formatGridWriteFailure(translate, receipt) };
     }
     recordTableUndoStep(input.containerId, {
       kind: 'deleteRows',

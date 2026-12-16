@@ -1,5 +1,5 @@
 import { taskWriteSummary } from '../tasks/strandedTasks';
-import { uniqueIssues, uniqueMessage, type UniqueIssue } from './uniqueConflicts';
+import { uniqueIssues, uniqueMessage, uniqueOccupant, type UniqueIssue } from './uniqueConflicts';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { taskBindings } from '../tasks/functions/resolveTaskBindings';
@@ -48,28 +48,42 @@ export async function writeRowBatch(
     failedIndex: number | null,
     failure: SemanticRecordWriteFailure | { kind: string; message: string; fieldId?: string },
     firstUncommitted: number | null = committed
-  ) => ({
-    ok: false as const,
-    code: failure.kind,
-    message:
-      'message' in failure
-        ? failure.message
-        : failure.kind === 'unique_conflict'
-          ? (conflicts?.[0]?.message ??
-            uniqueMessage(
-              runtime.access.records,
-              runtime.layoutFor(table),
-              failure.fieldId,
-              failure.conflictId
-            ))
-          : writeFailureMessage(failure),
-    ...(conflicts?.length && { conflicts }),
-    committed,
-    batches,
-    firstUncommitted,
-    failedIndex,
-    failure,
-  });
+  ) => {
+    const conflictId =
+      failure.kind === 'unique_conflict'
+        ? 'conflictId' in failure && typeof failure.conflictId === 'string'
+          ? failure.conflictId
+          : conflicts?.find(issue => issue.conflictId)?.conflictId
+        : undefined;
+    // 命令行回执保持原样；界面回执带占用记录的身份，由界面按语言写说明。
+    const conflict =
+      !guard && conflictId
+        ? uniqueOccupant(runtime.access.records, runtime.layoutFor(table), conflictId)
+        : undefined;
+    return {
+      ok: false as const,
+      code: failure.kind,
+      message:
+        'message' in failure
+          ? failure.message
+          : failure.kind === 'unique_conflict'
+            ? (conflicts?.[0]?.message ??
+              uniqueMessage(
+                runtime.access.records,
+                runtime.layoutFor(table),
+                failure.fieldId,
+                failure.conflictId
+              ))
+            : writeFailureMessage(failure),
+      ...(conflict && { conflict }),
+      ...(conflicts?.length && { conflicts }),
+      committed,
+      batches,
+      firstUncommitted,
+      failedIndex,
+      failure,
+    };
+  };
   if (!items.length || (mode === 'atomic' && items.length > atomicRowLimit))
     return rejected(null, {
       kind: 'invalid_batch_size',

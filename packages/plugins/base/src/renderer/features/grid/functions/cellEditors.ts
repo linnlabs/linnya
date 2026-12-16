@@ -12,11 +12,11 @@ import type {
 } from '../definitions/cellEditorRegistry';
 import {
   defaultGridMessageTranslate,
-  formatGridMessage,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridColumn, BaseGridRowHeight } from '../definitions/gridTypes';
 import { resolveCellEditorRegistration } from './cellEditorRegistrations';
+import { formatGridWriteFailure } from './writeFailures';
 
 export {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
@@ -236,23 +236,21 @@ export function applyEditWriteReceipt(
 ): EditWriteOutcome {
   if (receipt.ok) return { done: true, version: receipt.result.version };
   const rest = clearEditError(session);
+  const errorMessage = formatGridWriteFailure(translate, receipt);
   if (receipt.code === 'unique_conflict' && receipt.conflict) {
-    const { rowId, title } = receipt.conflict;
     return {
       done: false,
       session: {
         ...rest,
         submitting: false,
-        errorMessage: formatGridMessage(translate, 'base.grid.edit.uniqueConflict', {
-          title: title ?? formatGridMessage(translate, 'base.grid.edit.untitledRecord'),
-        }),
-        uniqueConflict: { rowId },
+        errorMessage,
+        uniqueConflict: { rowId: receipt.conflict.rowId },
       },
     };
   }
   return {
     done: false,
-    session: { ...rest, submitting: false, errorMessage: receipt.message },
+    session: { ...rest, submitting: false, errorMessage },
   };
 }
 

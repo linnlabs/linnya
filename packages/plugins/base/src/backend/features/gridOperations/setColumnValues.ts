@@ -36,6 +36,7 @@ export async function setColumnValues(
       ok: false,
       code: result.code,
       message: result.message,
+      ...(result.conflict && { conflict: result.conflict }),
       rowId: issues[0]?.rowId,
       issues,
     };

@@ -4,7 +4,6 @@ import type { BaseGridTableSource } from '../definitions/gridTypes';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
-  resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import {
@@ -18,6 +17,7 @@ import { DEFAULT_GRID_COPY_LIMITS, type GridCopyLimits } from '../functions/grid
 import { DEFAULT_MAX_ROW_STRUCTURE_BATCH } from '../functions/gridStructureOps';
 import { cloneUndoJsonValue, type TableUndoCellEntry } from '../functions/tableUndoStack';
 import { isStructuredColumnType } from '../functions/cellValueParsing';
+import { formatGridWriteFailure } from '../functions/writeFailures';
 import type { useGridColumnLayout } from './useGridColumnLayout';
 import type { useGridCopyController } from './useGridCopyController';
 import type { useGridRowSelection } from './useGridRowSelection';
@@ -157,7 +157,7 @@ export function useGridBatchActions(deps: {
                   return formatGridMessage(translate, 'base.grid.batch.editRemovedRow', { row });
                 if (issue.code === 'revision_conflict')
                   return formatGridMessage(translate, 'base.grid.batch.editConflictRow', { row });
-                return `${row} · ${resolveGridText(translate, receipt.message)}`;
+                return `${row} · ${formatGridWriteFailure(translate, receipt)}`;
               })
               .join(' ');
           } else if (
@@ -189,7 +189,7 @@ export function useGridBatchActions(deps: {
               );
             }
           } else {
-            batchEditError.value = resolveGridText(translate, receipt.message);
+            batchEditError.value = formatGridWriteFailure(translate, receipt);
           }
           return false;
         }

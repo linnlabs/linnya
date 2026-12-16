@@ -1,4 +1,4 @@
-import { conflictCells, uniqueIssues, uniqueMessage } from '../recordWrites/uniqueConflicts';
+import { conflictCells, uniqueIssues, uniqueMessage, uniqueOccupant } from '../recordWrites/uniqueConflicts';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import type { SemanticRecordChange } from '@plugin/backend/semanticRecords';
@@ -80,21 +80,28 @@ export function editGridRows(
       }
       return result;
     })();
-    if (batch.kind === 'rejected')
+    if (batch.kind === 'rejected') {
+      const layout = runtime.layoutFor(msg.request.containerId);
+      const conflict =
+        batch.failure.kind === 'unique_conflict'
+          ? uniqueOccupant(runtime.access.records, layout, batch.failure.conflictId)
+          : undefined;
       return {
         ok: false,
         code: batch.failure.kind,
+        ...(conflict && { conflict }),
         ...('conflicts' in batch && { conflicts: batch.conflicts }),
         message:
           batch.failure.kind === 'unique_conflict'
             ? uniqueMessage(
                 runtime.access.records,
-                runtime.layoutFor(msg.request.containerId),
+                layout,
                 batch.failure.fieldId,
                 batch.failure.conflictId
               )
             : '未能保存对所选记录的更改。',
       };
+    }
     const rows = batch.receipts.map(({ id, revision }) => ({ rowId: id, version: revision }));
     if ('rows' in msg.request) return { ok: true, result: rows };
     return { ok: true, result: rows[0] };

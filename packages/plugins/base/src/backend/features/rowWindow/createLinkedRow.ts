@@ -1,4 +1,4 @@
-import { uniqueMessage } from '../recordWrites/uniqueConflicts';
+import { uniqueMessage, uniqueOccupant } from '../recordWrites/uniqueConflicts';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import type {
   BaseCreateLinkedRow,
@@ -57,7 +57,12 @@ export function createLinkedRow(
             : create
       );
       if (created.kind === 'unique_conflict')
-        throw new InputFailure(created.kind, uniqueMessage(records, target, created.fieldId, created.conflictId));
+        throw new InputFailure(
+          created.kind,
+          uniqueMessage(records, target, created.fieldId, created.conflictId),
+          created.fieldId,
+          uniqueOccupant(records, target, created.conflictId)
+        );
       if (created.kind !== 'written') throw new InputFailure(created.kind, '未能在关联表中新建记录。');
       const targetRowId = created.receipt.id;
       // 版本冲突或已有边失效须撤销刚建的目标，因此失败穿出同一写事务后再转回执。
@@ -87,7 +92,14 @@ export function createLinkedRow(
     if (error instanceof Error && 'code' in error && error.code === 'table_unavailable')
       return { ok: false, code: error.code, message: error.message };
     if (error instanceof InputFailure || error instanceof TaskFailure)
-      return { ok: false, code: error.code, message: error.message };
+      return {
+        ok: false,
+        code: error.code,
+        message: error.message,
+        ...(error instanceof InputFailure && !caller && error.conflict
+          ? { conflict: error.conflict }
+          : {}),
+      };
     throw error;
   }
 }

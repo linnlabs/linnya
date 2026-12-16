@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, watch } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import {
+  formatGridWriteFailure,
   recordTableUndoStep,
   submitNewColumns,
   type BaseGridAddColumnRequest,
@@ -107,7 +108,7 @@ export function useTableStructure(
       const result = await operation();
       if (!result?.ok) {
         similarName.value = result?.code === 'similar_name' ? name : undefined;
-        throw new Error(result?.message ?? '当前表无法写入。');
+        throw new Error(result ? formatGridWriteFailure(translate, result) : '当前表无法写入。');
       }
       close();
       return result.result;

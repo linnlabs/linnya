@@ -2,7 +2,6 @@ import type { JsonValue } from '@app/schemas';
 import { readRelationTables } from '../../rowWindowTransport';
 import {
   formatGridMessage,
-  resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type {
@@ -12,6 +11,7 @@ import type {
 import type { GridEditSession } from './cellEditors';
 import { buildRelationJsonValue, parseRelationValue } from './cellValueParsing';
 import { cloneUndoJsonValue, type TableUndoStep } from './tableUndoStack';
+import { formatGridWriteFailure } from './writeFailures';
 
 export interface CreateLinkedRowRequestPayload {
   readonly targetTableId: string;
@@ -93,7 +93,7 @@ export async function executeCreateLinkedRow(
   if (!receipt.ok) {
     return {
       ok: false,
-      message: resolveGridText(translate, receipt.message),
+      message: formatGridWriteFailure(translate, receipt),
     };
   }
 

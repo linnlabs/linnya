@@ -218,6 +218,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     table: options.table, sourceRef, containerIdRef, displayGrouped, groupColumnIdRef, grouping,
     selectionAndKeyboard, requestCurrentWindow, windowController, editController, columnLayout,
     undoHistory, structure: () => structureOps, reportError: message => columnMenu.showNotice(message, true),
+    translate: options.translate,
   });
 
   const structureOps = useGridStructureOps({

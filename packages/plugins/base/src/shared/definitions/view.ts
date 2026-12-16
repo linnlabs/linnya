@@ -69,12 +69,18 @@ export interface BaseView {
   readonly frozenColumnCount?: number;
 }
 
+/** 唯一值冲突时占用该值的记录，界面据此写本地化说明，不解析后端面向命令行的原文。 */
+export interface BaseUniqueConflict {
+  readonly rowId: string;
+  readonly title: string | null;
+}
 export type BaseCommandReceipt<Result, Code extends string = string> =
   | { readonly ok: true; readonly result: Result }
   | {
       readonly ok: false;
       readonly code: Code;
       readonly message: string;
+      readonly conflict?: BaseUniqueConflict;
       readonly claimedCount?: number;
       readonly duplicates?: {
         readonly fieldId: string;

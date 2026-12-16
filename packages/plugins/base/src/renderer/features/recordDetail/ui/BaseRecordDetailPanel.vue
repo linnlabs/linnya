@@ -29,6 +29,7 @@ import {
   executeCreateLinkedRow,
   findOptionByName,
   formatGridMessage,
+  formatGridWriteFailure,
   appendedColumnOptionInputs,
   isOptionEditableColumnType,
   recordTableUndoStep,
@@ -565,7 +566,7 @@ async function handleCreateInlineOption(rawName: string): Promise<void> {
     if (!receipt.ok) {
       detail.editController.setSessionError(
         formatGridMessage(props.translate, 'base.grid.choice.createOptionFailed', {
-          reason: resolveGridText(props.translate, receipt.message),
+          reason: formatGridWriteFailure(props.translate, receipt),
         })
       );
       return;

@@ -1,5 +1,6 @@
-import { conflictCells, uniqueIssues } from '../recordWrites/uniqueConflicts';
+import { conflictCells, uniqueIssues, uniqueOccupant } from '../recordWrites/uniqueConflicts';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import type { BaseUniqueConflict } from '../../../shared/definitions/view';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { JsonValueSchema, type JsonValue } from '@app/schemas';
 import { MAX_BULK_EDIT_ROWS } from '../../../shared/definitions/rowWindow';
@@ -67,6 +68,7 @@ export async function pasteCellChunks(
   return {
     ok: false,
     committedRows: batch.committed,
+    ...(batch.conflict && { conflict: batch.conflict }),
     ...(batch.conflicts && { conflicts: conflictCells(batch.conflicts) }),
     code: batch.code,
     message: batch.message,
@@ -98,11 +100,16 @@ export function pasteCells(
 ): BaseGridPasteReceipt {
   const problems = new Map<string, InputFailure>();
   const duplicates = new Map<string, Set<string>>();
-  function reject(code: string, message: string): BaseGridPasteReceipt {
+  function reject(
+    code: string,
+    message: string,
+    conflict?: BaseUniqueConflict
+  ): BaseGridPasteReceipt {
     return {
       ok: false,
       code,
       message,
+      ...(conflict && { conflict }),
       cells: cells.map(({ rowId, columnId }) => {
         if (duplicates.size)
           return {
@@ -165,7 +172,12 @@ export function pasteCells(
           fields.add(fieldId);
           duplicates.set(rowId, fields);
         }
-        return reject('unique_conflict', conflicts[0].message);
+        const conflictId = conflicts.find(conflict => conflict.conflictId)?.conflictId;
+        return reject(
+          'unique_conflict',
+          conflicts[0].message,
+          conflictId ? uniqueOccupant(records, layout, conflictId) : undefined
+        );
       }
       // 先报所有真实冲突，整批可写时才请求一次确认。屏幕外的行也按数据库中的领取状态判断。
       if (!problems.size) {
@@ -238,6 +250,14 @@ export function pasteCells(
           'fieldId' in failure ? failure.fieldId : undefined
         )
       );
-    return reject(failure.kind, error.message);
+    const conflict =
+      failure.kind === 'unique_conflict'
+        ? uniqueOccupant(
+            runtime.access.records,
+            runtime.layoutFor(table),
+            failure.conflictId
+          )
+        : undefined;
+    return reject(failure.kind, error.message, conflict);
   }
 }

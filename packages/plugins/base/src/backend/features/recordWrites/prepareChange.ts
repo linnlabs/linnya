@@ -10,6 +10,7 @@ import type { BaseRowsFor } from '../rowWindow/runtime';
 import { baseColumnTypes } from '../columnTypes';
 import { columnContext } from '../baseDocument/columns';
 import type { BaseLayout } from '../baseDocument/layout';
+import type { BaseUniqueConflict } from '../../../shared/definitions/view';
 
 const id = z.string().min(1),
   revision = z.int().nonnegative(),
@@ -61,7 +62,8 @@ export class InputFailure extends Error {
   constructor(
     readonly code: string,
     message: string,
-    readonly fieldId?: string
+    readonly fieldId?: string,
+    readonly conflict?: BaseUniqueConflict
   ) {
     super(message);
   }
