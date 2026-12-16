@@ -31,7 +31,7 @@ Electron Main 不负责：
 4. Main 注册 Renderer request gateway、Commands 的 Desktop admission host 和自身拥有的系统 IPC，然后创建主窗口。
 5. 普通退出、启动失败和安装更新统一经过 `app-lifecycle/`：先停止 App Server 及其后代，再释放 Desktop capability、日志和窗口。
 
-macOS 麦克风授权请求异步发起，不作为 App Server 或窗口就绪的前置条件。系统弹窗未处理、用户拒绝或请求失败时，启动链仍继续；录音能否使用由实际系统权限决定，请求失败保留诊断。
+Renderer 权限处理器在启动时对所有桌面平台统一安装，默认拒绝未声明权限，不依赖 Electron 的默认放行。macOS 麦克风系统授权请求异步发起，不作为 App Server 或窗口就绪的前置条件；系统弹窗未处理、用户拒绝或请求失败时，启动链仍继续，录音能否使用由实际系统权限决定，请求失败保留诊断。
 
 Main 不允许加载 `app-server-backend.cjs`、打开 `workspace.sqlite`，也不存在同进程 Backend fallback。
 
@@ -52,6 +52,7 @@ Main 不允许加载 `app-server-backend.cjs`、打开 `workspace.sqlite`，也�
 | App Server 业务请求转发 | `app-server-runtime/orchestration/registerBackendRendererRequestIpcHandlers.ts` | 只转发 App Server 已登记 channel，完整合同见 [Backend Renderer Requests](../app-hosts/linnya/adapters/backend-renderer-requests/README.md) |
 | OAuth browser、文件定位、PDF、隐藏窗口等 | `desktop-capabilities/`、`hidden-worker/`、`measurement/`、`web-render/` | 对外只实现 [Desktop capability ports](../app-hosts/linnya/desktop-capabilities/README.md) |
 | 插件本机文件链接 | [Desktop 文件链接](./desktop-capabilities/local-file-links/README.md)、`ipc/handlers/plugins/local-file-links-ipc.ts` | 隔离 Preload 校验手势，Main 只向 App Server 核对插件资格，保留本地路径和系统操作 |
+| 按钮或菜单触发粘贴 | `ipc/handlers/system/window-paste-ipc.ts`、`preload/modules/window-paste-preload.ts` | 只接受由用户操作引起、来自主窗口主框架且窗口在前台的请求，调用 `webContents.paste()`；不返回剪贴板内容，不放行 `clipboard-read` |
 | 外部 Agent 技能的读取与安装 | `desktop-capabilities/agent-skill-setup/`、`ipc/handlers/system/agent-skill-setup-ipc.ts` | 读写的是用户主目录下各家 Agent 的技能目录，不属于 Workspace，所以留在 Main，不经 App Server；能否覆盖的规则在 `@app/schemas/agent-skill` |
 | 自定义协议与受管媒体 | `protocols/`、`plugins/loader/pluginProtocol.ts` | scheme 必须在 `app.ready` 前登记；文件路径必须经过准入 |
 | Command 审批/权限的页面身份与 RPC | [`commands/`](./commands/README.md)、`ipc/handlers/commands/` | 命令 owner 在 App Server；Main 不处理 stdout、PTY 或命令状态 |

@@ -24,6 +24,7 @@ import {
 import { registerRendererComposerCommandPort } from '@plugin/renderer/composerCommandPort';
 import { registerRendererConversationSubrunInvocationPort } from '@plugin/renderer/conversationSubrunInvocationPort';
 import { registerRendererInteractiveToolPort } from '@plugin/renderer/interactiveTool';
+import { registerRendererWindowPastePort } from '@plugin/renderer/windowPaste';
 import { registerWorkspaceRuntimePort } from '@plugin/renderer/workspaceRuntime';
 import { registerRendererDocumentPreviewPort } from '@plugin/renderer/documentPreview';
 import { createDocumentPreviewRendererPort } from '@/app/workflows/document-preview';
@@ -66,6 +67,7 @@ import { createConversationUserInputAdmission } from '@/domains/conversation/fea
 import { readHistoricalKnowledgeSnapshot } from '@/domains/conversation/features/citation-presentation/orchestration/readHistoricalKnowledgeSnapshot';
 import { registerKnowledgeCitationSearchPort } from '@/domains/editor/ports/knowledgeCitationSearchPort';
 import { createKnowledgeCitationSearchPort } from '../orchestration/createKnowledgeCitationSearchPort';
+import { createRendererWindowPastePort } from '../orchestration/createRendererWindowPastePort';
 import { registerKnowledgeSearchHistoryPort } from '@/domains/conversation/ports/knowledgeSearchHistoryPort';
 import { orchestrateCommittedConversationTitle } from '@/domains/conversation/services/orchestration/orchestrateCommittedConversationTitle';
 
@@ -288,6 +290,10 @@ function installInteractiveToolPort(): () => void {
   });
 }
 
+function installWindowPastePort(): () => void {
+  return registerRendererWindowPastePort(createRendererWindowPastePort());
+}
+
 function installComposerCommandPort(): () => void {
   return registerRendererComposerCommandPort({
     async focusInput() {
@@ -330,6 +336,7 @@ export function installBuiltinRendererPluginPorts(): () => void {
     disposers.push(installWorkspaceRuntimePort());
     disposers.push(installInteractiveToolPort());
     disposers.push(installComposerCommandPort());
+    disposers.push(installWindowPastePort());
     disposers.push(registerRendererConversationSubrunInvocationPort(createConversationSubrunInvocationPort()));
     disposers.push(registerRendererAiInvocationPort({
       id: 'linnya.conversation-ai',

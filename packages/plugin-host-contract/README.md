@@ -63,6 +63,13 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 - `ready.openMode.state` 为 `direct` 或 `reveal_only`，后者的 `reason` 为 `executable` 或 `unsupported_open_type`。预判只依据类型和名称。`open` 会重新检查目标、文件头和系统关联，仍可能只允许定位。定位需用户再次激活 `reveal`。`dispatched` 只代表已提交给系统。
 - 文件地址按已有 `file_links` 存储，授权只在本机 profile 生效。受管数据和 profile 内的目标统一拒绝。授权与状态查询均不授予文件内容读取、写入或目录枚举能力。
 
+### 系统窗口粘贴
+
+`@plugin/renderer/windowPaste` 的 `triggerPaste()` 请求 Host 在应用主窗口的焦点元素上触发一次真实粘贴，
+返回 [WindowPasteResult](../schemas/src/window-paste.ts)。接口不读取也不返回剪贴板内容，粘贴内容只由焦点元素的
+paste 事件处理。只有主窗口主框架且窗口在前台时才接受请求；非主窗口请求、后台窗口和通信失败分别返回明确失败。
+Renderer 不放行 `clipboard-read`，插件需要按钮或菜单主动发起粘贴时使用此门面，不直接接触 Preload。
+
 ### 项目内的记录存储
 
 `@plugin/backend/semanticRecords` 提供 `createSemanticRecordPort(database, projectId)`。文档类型通过 `readRecordTagIds` 声明容器能力，在新行创建时提供标签。可部分完成的导入调用 `writeSemanticRecordChunks`，失败回执另带之前已提交的行数。 按身份定位和对指定行排序遵守同一记录查询合同。窗口来源可以一次读取某个容器的所选行与字段。

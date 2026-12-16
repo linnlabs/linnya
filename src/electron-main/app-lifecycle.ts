@@ -4,13 +4,13 @@
  */
 
 import { app, BrowserWindow, clipboard, dialog, session, systemPreferences } from 'electron';
-import { errorToString } from '@linnya/foundation';
 import type { AppServerProcessIdentity } from '../infra/adapters/app-server-process';
 import type { AppServerHealthController } from './app-server-health/orchestration/createAppServerHealthController';
 import os from 'node:os';
 import {
   configureMainWindowCloseLifecycle,
   createWindow,
+  getMainWindow,
   isCurrentMainFrameEvent,
   permitMainWindowCloseForAppShutdown,
   prepareMainWindowForAppShutdown,
@@ -33,7 +33,7 @@ import {
   prepareActiveLogFileForStartupSync,
   STARTUP_ACTIVE_LOG_MAX_BYTES
 } from './services/startup/log-maintenance.js';
-import { shouldAllowRendererPermission } from './security/rendererPermissionPolicy.ts';
+import { configureRendererPermissions } from './security/configureRendererPermissions.ts';
 import { runAppShutdownStages } from './app-lifecycle/runAppShutdownStages.ts';
 import { createAppShutdownLifecycle } from './app-lifecycle/orchestration/createAppShutdownLifecycle.ts';
 import { createElectronUpdaterHandoff } from './update/orchestration/electronUpdaterHandoff.ts';
@@ -57,6 +57,7 @@ import { resolveElectronDistributionIdentity } from './distribution/index.ts';
 import { resolveAppVersion } from './app-lifecycle/functions/resolveAppVersion.ts';
 import { resolveDesktopBackendConfiguration } from './app-lifecycle/functions/resolveDesktopBackendConfiguration.ts';
 import { registerLocalFileLinksIpc } from './ipc/handlers/plugins/local-file-links-ipc.ts';
+import { registerWindowPasteHandler } from './ipc/handlers/system/window-paste-ipc.ts';
 import { createLocalFileGrants } from './desktop-capabilities/local-file-links/grants.ts';
 import {
   createElectronAppServerRuntime,
@@ -276,39 +277,21 @@ export function initialize() {
       });
     }
     registerPluginProtocolHandler();
-    // macOS: 主动请求麦克风权限，并设置权限请求处理器
-    if (process.platform === 'darwin') {
-      try {
-        const status = systemPreferences.getMediaAccessStatus('microphone');
-        logger.info(`[Main Process] 当前麦克风权限: ${status}`);
-        if (status !== 'granted') {
-          // 系统弹窗可能一直无人处理，不能挡住 App Server 启动。
-          void systemPreferences.askForMediaAccess('microphone').then(
-            granted => logger.info(`[Main Process] askForMediaAccess 返回: ${granted}`),
-            e => logger.warn('[Main Process] 请求麦克风权限时出错: ' + errorToString(e)),
-          );
-        }
-      } catch (e) {
-        logger.warn('[Main Process] 请求麦克风权限时出错: ' + errorToString(e));
-      }
-
-      try {
-        session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
-          if (shouldAllowRendererPermission(permission)) {
-            logger.info(`[Permission] 允许 ${permission} 权限: ` + JSON.stringify(details));
-            callback(true);
-            return;
-          }
-          // 其他权限默认拒绝；桌面端当前只需要音频采集与剪贴板写入。
-          callback(false);
-        });
-        session.defaultSession.setPermissionCheckHandler((_wc, permission) => {
-          return shouldAllowRendererPermission(permission);
-        });
-      } catch (e) {
-        logger.warn('[Main Process] 设置 renderer permission handler 出错: ' + errorToString(e));
-      }
-    }
+    configureRendererPermissions({
+      platform: process.platform,
+      session: {
+        setPermissionRequestHandler(handler) {
+          session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
+            handler(permission, details, callback);
+          });
+        },
+        setPermissionCheckHandler(handler) {
+          session.defaultSession.setPermissionCheckHandler((_wc, permission) => handler(permission));
+        },
+      },
+      systemPreferences,
+      logger,
+    });
     // 在后端服务启动前冻结路径；缺少发布资产是构建错误，不能启动一个空目录运行时。
     const defaultModelsResolution = resolveAppDefaultModelsPath({
       configuredPath: process.env.MODEL_REGISTRY_DEFAULTS_PATH,
@@ -460,6 +443,7 @@ export function initialize() {
       registerLocalFileLinksIpc({
         gateway: appServerRuntime.rendererRequests, roots: runtimePathRoots, grants, isCurrentMainFrameEvent,
       });
+      registerWindowPasteHandler(getMainWindow);
       registerCommandPermissionSettingsHandlers({
         gateway: appServerRuntime.commands.permissionSettings,
         conversationPermission: appServerRuntime.commands.conversationPermission,

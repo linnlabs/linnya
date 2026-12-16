@@ -221,6 +221,7 @@ function attachCanvasPageParts(input: {
     report: callbacks.report,
     clearFailure: callbacks.clearFailure,
     hint: callbacks.dropHint,
+    takeTriggeredPastePoint: () => surface.clipboard.takeTriggeredPastePoint(),
   });
   const parts: CanvasPageParts = {
     surface,

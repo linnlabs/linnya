@@ -1,19 +1,23 @@
 import { getCurrentInstance, shallowRef } from 'vue';
+import { triggerPaste } from '@plugin/renderer/windowPaste';
 import { formatGridMessage, type GridTranslateFn } from '../definitions/gridMessages';
 import type { useGridRuntime } from './useGridRuntime';
 
 export function useGridEmptyTableActions(
   {
     exposed,
-    pasteAndFill,
     viewportRef,
-  }: Pick<ReturnType<typeof useGridRuntime>, 'exposed' | 'pasteAndFill' | 'viewportRef'>,
+  }: Pick<ReturnType<typeof useGridRuntime>, 'exposed' | 'viewportRef'>,
   translate: () => GridTranslateFn,
   onAddRow: () => void,
   onImportCsv: () => void
 ) {
   const emptyGuideHint = shallowRef<string | null>(null);
   const currentInstance = getCurrentInstance();
+
+  function showPasteHint(): void {
+    emptyGuideHint.value = formatGridMessage(translate(), 'base.grid.emptyGuide.pasteHint');
+  }
 
   function handleEmptyGuideAddRow(): void {
     emptyGuideHint.value = null;
@@ -27,23 +31,24 @@ export function useGridEmptyTableActions(
 
   async function handleEmptyGuidePasteTable(): Promise<void> {
     emptyGuideHint.value = null;
-    try {
-      const readText =
-        typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function'
-          ? navigator.clipboard.readText.bind(navigator.clipboard)
-          : null;
-      if (readText) {
-        const text = await readText();
-        if (text && text.trim().length > 0) {
-          await pasteAndFill.pasteClipboardData({ text });
-          return;
-        }
-      }
-    } catch {
-      // 剪贴板读取被拒时引导用户直接使用快捷键粘贴。
+    const viewport = viewportRef.value;
+    if (!viewport) {
+      showPasteHint();
+      return;
     }
-    viewportRef.value?.focus({ preventScroll: true });
-    emptyGuideHint.value = formatGridMessage(translate(), 'base.grid.emptyGuide.pasteHint');
+    viewport.focus({ preventScroll: true });
+    // 主进程回执与真实 paste 事件的先后没有保证，是否有内容只在事件到达时判断，不看回执那一刻。
+    const hintWhenEmpty = (event: ClipboardEvent) => {
+      const html = event.clipboardData?.getData('text/html');
+      const text = event.clipboardData?.getData('text/plain');
+      if (!html && !text) showPasteHint();
+    };
+    viewport.addEventListener('paste', hintWhenEmpty, { capture: true, once: true });
+    const result = await triggerPaste();
+    if (!result.ok) {
+      viewport.removeEventListener('paste', hintWhenEmpty, true);
+      showPasteHint();
+    }
   }
 
   function handleEmptyGuideImportCsv(): void {

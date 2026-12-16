@@ -27,6 +27,11 @@ import {
   registerRendererConversationSubrunInvocationPort,
   startConversationSubruns,
 } from './conversationSubrunInvocationPort';
+import {
+  clearRendererWindowPastePortForTest,
+  registerRendererWindowPastePort,
+  triggerPaste,
+} from './windowPaste';
 
 describe('renderer SDK ports', () => {
   beforeEach(() => {
@@ -35,6 +40,7 @@ describe('renderer SDK ports', () => {
     clearRendererToolRefreshHandlersForTest();
     clearRendererComposerCommandPortForTest();
     clearRendererConversationSubrunInvocationPortForTest();
+    clearRendererWindowPastePortForTest();
   });
 
   it('fails fast when composer command port is not registered', () => {
@@ -251,5 +257,26 @@ describe('renderer SDK ports', () => {
       versionNumber: 2,
     });
     expect(secondHandler).not.toHaveBeenCalled();
+  });
+});
+
+describe('renderer window paste port', () => {
+  it('fails fast when window paste port is not registered', () => {
+    expect(() => triggerPaste()).toThrow(/window paste port 尚未注册/);
+  });
+
+  it('forwards trigger requests and releases registrations through the disposer', async () => {
+    const trigger = vi.fn(async () => ({ ok: true as const }));
+    const dispose = registerRendererWindowPastePort({ triggerPaste: trigger });
+    await expect(triggerPaste()).resolves.toEqual({ ok: true });
+    expect(trigger).toHaveBeenCalledOnce();
+    dispose();
+    expect(() => triggerPaste()).toThrow(/window paste port 尚未注册/);
+  });
+
+  it('rejects duplicate window paste port registration', () => {
+    const trigger = vi.fn(async () => ({ ok: true as const }));
+    registerRendererWindowPastePort({ triggerPaste: trigger });
+    expect(() => registerRendererWindowPastePort({ triggerPaste: trigger })).toThrow(/重复注册/);
   });
 });

@@ -46,6 +46,7 @@ const requiredPluginSdkHostModuleIds = [
   '@plugin/renderer/localFileLinks',
   '@plugin/renderer/workspaceNavigation',
   '@plugin/renderer/workspaceRuntime',
+  '@plugin/renderer/windowPaste',
 ] as const;
 const requiredHostModuleIds: readonly string[] = [
   ...requiredPluginSdkHostModuleIds,
