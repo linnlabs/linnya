@@ -8,11 +8,15 @@ export const FileImage = MarkdownDocumentImage.extend({
   addNodeView() {
     return ({ node }) => {
       const url = remoteImageUrl(node.attrs.src)
-      if (!url) return { dom: DOMSerializer.fromSchema(node.type.schema).serializeNode(node) }
+      if (!url) {
+        const dom = DOMSerializer.fromSchema(node.type.schema).serializeNode(node)
+        if (!(dom instanceof HTMLImageElement)) throw new Error('图片节点必须序列化为 img')
+        return { dom }
+      }
       // 徽章保留外层链接的点击语义；普通图片在浏览器中打开原图。
       const target = remoteImageUrl(node.attrs.linkHref) ?? url
       const label = node.attrs.alt?.trim() || resolveCurrentEditorMessage('editor.image.remote')
-      return { dom: createRemoteImagePlaceholder(document, target, label), stopEvent: () => true }
+      return { dom: createRemoteImagePlaceholder(document, target, label), stopEvent: event => event.type === 'click' || event.type === 'auxclick' || event.type === 'keydown' }
     }
   },
 })
