@@ -8,6 +8,7 @@ export interface NotificationEntry {
   readonly type: NotificationType;
   readonly action: WorkspaceNotificationOptions['action'];
   readonly persistent: boolean;
+  readonly recoveryKey?: string;
   readonly paused: boolean;
 }
 

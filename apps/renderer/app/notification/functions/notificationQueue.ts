@@ -8,11 +8,19 @@ export function enqueueNotification(
   revision: number,
   message: string,
   type: NotificationType,
-  { action, persistent }: WorkspaceNotificationOptions,
+  { action, persistent, recoveryKey }: WorkspaceNotificationOptions,
 ): { queue: readonly NotificationEntry[]; id: number } {
-  // 同名操作可能指向不同文档，回调也必须相同。复用原节点才能保留悬停和焦点。
-  const previous = queue.find(item => item.type === type && item.message === message
-    && item.action?.label === action?.label && item.action?.onClick === action?.onClick);
+  const key = type === 'error' ? recoveryKey : undefined;
+  // 可恢复的报错按目标区分，同文的普通通知仍按操作合并。
+  const previous = queue.find(item => key
+    ? item.recoveryKey === key
+    : !item.recoveryKey && item.type === type && item.message === message
+      && item.action?.label === action?.label && item.action?.onClick === action?.onClick);
+  // 重试时原因和操作可能改变。原位替换，保留焦点与候补顺序。
+  if (previous && key) {
+    const updated = { ...previous, revision, message, action };
+    return { queue: queue.map(item => item === previous ? updated : item), id: previous.id };
+  }
   // 保留项没有倒计时。重复报错时保持原位，避免把正在处理的通知移到候补区。
   if (previous?.persistent) return { queue, id: previous.id };
   const id = previous?.id ?? revision;
@@ -20,7 +28,8 @@ export function enqueueNotification(
   next.push({
     id, revision, message, type, action,
     paused: previous?.paused ?? false,
-    persistent: type === 'error' && Boolean(persistent),
+    persistent: type === 'error' && Boolean(persistent || recoveryKey),
+    recoveryKey: key,
   });
   return { queue: trimNotifications(next, suppressErrors), id };
 }

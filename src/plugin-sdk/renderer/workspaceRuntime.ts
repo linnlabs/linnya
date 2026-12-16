@@ -42,6 +42,8 @@ export type {
 // 文件树拖放类型名是宿主定义的常量；插件读这一份，不自己写字面量。
 export { WORKSPACE_TREE_DRAG_TYPES } from '@/domains/workspace/definitions/workspaceTreeDrag';
 
+export { documentSaveNotificationKey, projectAssociationNotificationKey } from '@/app/notification/functions/recoveryKeys';
+
 export class FileSessionOpenCancelledError extends Error {
   constructor(session: FileSessionDescriptor) {
     super(`[plugin-sdk] 文件打开动作已取消: ${session.type}:${session.documentId}`);
@@ -115,6 +117,10 @@ export function showWorkspaceNotification(
   options?: WorkspaceNotificationOptions,
 ): void {
   getWorkspaceRuntimePort().showNotification(message, type, options);
+}
+
+export function hideWorkspaceNotification(recoveryKey: string): void {
+  getWorkspaceRuntimePort().hideNotification(recoveryKey);
 }
 
 export function confirmWorkspaceAction(options: WorkspaceConfirmOptions): Promise<boolean> {

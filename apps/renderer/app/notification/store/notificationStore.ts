@@ -20,8 +20,14 @@ export const useNotificationStore = defineStore('notification', () => {
     return next.id;
   }
 
-  function hide(id: number): void {
-    queue.value = queue.value.filter(item => item.id !== id);
+  function failureRevision(recoveryKey: string): number | undefined {
+    return queue.value.find(item => item.recoveryKey === recoveryKey)?.revision;
+  }
+
+  function hide(id: number | string): void {
+    // 成功通常没有对应的失败。只有命中时才更新队列，含候补和后台暂停期间隐藏的条目。
+    const target = queue.value.find(item => typeof id === 'number' ? item.id === id : item.recoveryKey === id);
+    if (target) queue.value = queue.value.filter(item => item !== target);
   }
 
   function setPaused(id: number, paused: boolean): void {
@@ -36,7 +42,7 @@ export const useNotificationStore = defineStore('notification', () => {
     suppressErrors.value = suppressed;
   }
 
-  return { visible, errorRevision, show, hide, setPaused, setErrorsSuppressed };
+  return { visible, errorRevision, failureRevision, show, hide, setPaused, setErrorsSuppressed };
 });
 
 export type NotificationStore = ReturnType<typeof useNotificationStore>;

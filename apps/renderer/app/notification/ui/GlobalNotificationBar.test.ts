@@ -87,3 +87,40 @@ it('重试先关闭原报错，重试仍失败则留下新报错，手动关闭�
   expect(store.visible).toHaveLength(0);
   expect(retry).toHaveBeenCalledOnce();
 });
+
+it('同文的两份失败可分别恢复，重复失败只替换自己的原因和操作', async () => {
+  const store = useNotificationStore();
+  const a = { recoveryKey: 'save:a' };
+  const b = { recoveryKey: 'save:b' };
+  const retry = vi.fn();
+  store.show('保存失败', 'error', a);
+  store.show('保存失败', 'error', b);
+  await nextTick();
+  const alerts = () => host.querySelectorAll('[role="alert"]');
+  expect(alerts()).toHaveLength(2);
+  const first = alerts()[0];
+  store.show('版本冲突', 'error', { ...a, action: { label: '重试', onClick: retry } });
+  await nextTick();
+  vi.runAllTimers();
+  expect(alerts()).toHaveLength(2);
+  expect(alerts()[0]).toBe(first);
+  expect(first?.textContent).toContain('版本冲突');
+  store.hide(b.recoveryKey);
+  await nextTick();
+  expect(alerts()).toHaveLength(1);
+  first?.querySelector('button')?.click();
+  expect(retry).toHaveBeenCalledOnce();
+  expect(store.visible).toEqual([]);
+});
+
+it('候补与停机期间已恢复的失败不会在空位出现后补弹', async () => {
+  const store = useNotificationStore();
+  for (const recoveryKey of ['a', 'b', 'c', 'd']) store.show('保存失败', 'error', { recoveryKey });
+  store.hide('d');
+  store.setErrorsSuppressed(true);
+  store.hide('a');
+  store.setErrorsSuppressed(false);
+  await nextTick();
+  expect(host.querySelectorAll('[role="alert"]')).toHaveLength(2);
+  expect(store.visible.map(item => item.recoveryKey)).toEqual(['b', 'c']);
+});

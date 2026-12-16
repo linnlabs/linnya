@@ -1,5 +1,5 @@
 import { useNotificationStore } from '@/app/notification';
-import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
+import { documentSaveNotificationKey, hideWorkspaceNotification, showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { createPinia, setActivePinia } from 'pinia';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { ConversationSelectedAgentIdSchema, PromptKeys } from '@app/schemas';
@@ -324,6 +324,18 @@ describe('installBuiltinRendererPluginPorts AI invocation port', () => {
       { message: '导出完成' },
       { message: '未保存', type: 'error', action, persistent: true },
     ]);
+  });
+
+  it('插件和宿主可互相撤回同一文档的保存失败，其他文档不受影响', () => {
+    const store = useNotificationStore();
+    const first = documentSaveNotificationKey('first');
+    const second = documentSaveNotificationKey('second');
+    showWorkspaceNotification('未保存', 'error', { recoveryKey: first });
+    store.show('未保存', 'error', { recoveryKey: second });
+    store.hide(first);
+    expect(store.visible).toMatchObject([{ recoveryKey: second, persistent: true }]);
+    hideWorkspaceNotification(second);
+    expect(store.visible).toEqual([]);
   });
 
   it('releases composer and subrun ports via disposer so reinstallation succeeds without duplicate errors', () => {
