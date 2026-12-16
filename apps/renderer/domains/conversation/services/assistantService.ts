@@ -3,7 +3,7 @@
  * @description AI 助手的统一 API 网关服务
  * 
  * @brief 功能说明
- * 功能 (What): 作为所有AI助手API调用的统一入口点，封装不同模式的API调用逻辑
+ * 功能 (What): 组装对话 Agent 的请求并发起流式调用
  * 输入 (Input): 调用参数、回调函数、取消信号
  * 输出 (Output): 通过回调函数返回流式数据
  * 副作用 (Side-effects): 调用后端AI服务，触发回调函数
@@ -64,12 +64,12 @@ export interface InvokeAssistantParams {
  * 调用 AI 助手服务
  * 
  * @description
- * 功能: 根据模式调用相应的AI服务API，所有AI请求的统一入口
+ * 功能: 发起一次对话 Agent 运行；其他 AI 调用走 @app/model-inference
  * 输入: 调用参数、事件回调函数、取消信号
  * 输出: 通过回调函数流式返回AI响应
  * 副作用: 发起网络请求，调用AI服务
  * 
- * @param params 调用参数，包含用户消息内容、模式等
+ * @param params 调用参数，包含用户消息内容、模型等
  * @param callbacks 事件回调函数集合
  * @param signal 用于取消请求的AbortSignal
  */

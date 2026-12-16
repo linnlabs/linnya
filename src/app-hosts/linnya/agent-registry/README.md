@@ -142,7 +142,7 @@ Default Agent 的上下文压缩边界：
 ### 一次 Agent 请求的数据流
 
 ```text
-promptKey / mode
+promptKey
   -> agent-registry 找到 definition
   -> definition 提供 prompt / task / integrations / config
   -> context-manager 构建 request / messages

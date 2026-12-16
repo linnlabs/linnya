@@ -13,7 +13,7 @@
 
 - ✅ **阶段 B：规则版意图预测**
   - FeatureExtractor：提取节奏特征、操作分布特征、结构编辑特征
-  - IntentPredictor：基于规则预测用户意图（7 种意图类型）
+  - IntentPredictor：基于规则预测用户意图（5 种意图类型）
   - 集成到 TriggerManager 中，影响补全触发决策
 
 ## 意图类型说明
@@ -279,9 +279,9 @@ console.log('Total size:', avgEventSize * events.length, 'bytes')
 
 ---
 
-## 下一步（阶段 C & D）
+## 后续阶段
 
-- [ ] **阶段 C**：意图透传到后端（扩展 API 参数）
+- [x] **阶段 C**：意图与编辑统计随补全请求传给后端。输入字段是一次性调用用途 `autocomplete` 的 `intent` 与 `behaviorSummary`，增改字段见[AI 调用规范](../../../../../../docs/development/ai-calls.md)
 - [ ] **阶段 D**：模型化意图预测（可选，基于轻量分类模型）
 
 ---

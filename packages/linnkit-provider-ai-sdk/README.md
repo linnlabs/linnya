@@ -32,7 +32,7 @@ factory、request body 或 SSE。
 错误规则集中在 [failure-projection](./src/features/failure-projection/README.md)：
 复用 SDK 类型、HTTP/decoded error 与底层 cause，区分响应不完整、成功响应读取失败和真正的
 schema/JSON 不兼容。SDK 的 `isRetryable` 不是每一种流错误的完整判据；adapter 只做安全分类，
-实际次数、退避、取消及失败片段撤回继续交给 Linnkit，不叠加 SDK 自动重试。
+实际次数、退避、取消及失败输出的处理由调用方决定（Agent 运行由 Linnkit，其他调用由 Host），不叠加 SDK 自动重试。
 
 本 package 明确不拥有：
 

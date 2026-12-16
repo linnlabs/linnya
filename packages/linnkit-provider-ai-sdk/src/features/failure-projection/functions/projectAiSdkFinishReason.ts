@@ -117,7 +117,7 @@ export function projectAiSdkFinishReason(
         raw_reason_category: rawReasonCategory,
       };
     case 'interrupted':
-      // 缺少供应商完成信号不能视为成功；重试与已输出片段撤回仍由 Linnkit 决定。
+      // 缺少供应商完成信号不能视为成功；是否重试、如何处理已输出片段由调用方决定。
       return {
         event: providerFailure('provider_stream_interrupted'),
         raw_reason_category: rawReasonCategory,

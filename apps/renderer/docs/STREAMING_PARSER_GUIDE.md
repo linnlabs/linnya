@@ -26,7 +26,7 @@ AI 写作属于一次性调用，不是 Agent 运行。两类调用的区分、�
 | 一次性执行 | [`one-shot-generation`](../../../src/app-hosts/linnya/application/one-shot-generation/README.md) | 组装提示词、请求模型、有限重试与用量记录，不解析 Markdown |
 | 事件合同 | [`wire.ts`](../../../packages/schemas/src/one-shot-generation/wire.ts) | 定义一次性调用的流式事件与失败信息 |
 | Renderer 传输 | [`oneShotGeneration.ts`](../app/model-inference/orchestration/oneShotGeneration.ts)（共用 [`readServerSentEventFrames.ts`](../app/model-inference/orchestration/readServerSentEventFrames.ts)） | 解析 SSE frame，按事件类型分发 |
-| 流式会话编排 | [`useStreamingHandlers.ts`](../domains/editor/services/useStreamingHandlers.ts) | 初始化、投递、finalize 解析器，并把 block event 交给编辑器 |
+| 流式会话编排 | [`useStreamingHandlers.ts`](../domains/editor/services/useStreamingHandlers.ts) | 投递分片、finalize 解析器，并把 block event 交给编辑器；解析器由 `useAiWritingController.ts` 在请求前初始化 |
 | Markdown 解析 | [`markdownService.js`](../shared/services/markdownService.js) 与 [`parser-wasm`](../../../packages/parser-wasm) | 按顺序缓冲 chunk，产生 `BlockEvent[]` |
 | 编辑器投影 | [`queueProcessor.js`](../domains/editor/extensions/clipboard/markdown/streaming/queueProcessor.js) | 将 `BlockEvent` 投影为 ProseMirror 节点并提交事务 |
 

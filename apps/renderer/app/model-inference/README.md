@@ -33,4 +33,4 @@
 - 流与传输失败先回调 `onError` 再原样抛出 `GenerationStreamError`，且不回调 `onStreamEnd`；调用方回调自己抛出的异常原样透传，不误归为传输失败；用户取消统一抛 `AbortError`，不回调 `onError`；
 - 给用户看的失败说明可通过 `describeGenerationStreamFailure(error)` 取得，与一次性调用共用同一套错误码映射与本地化文案。
 
-对话主链路继续使用自己的投影读取（`domains/conversation/services/conversationService.ts`），仅从本模块消费 `determineModelId`。定时任务默认模型同步由 `orchestration/syncScheduledDefaultModel.ts` 负责。
+对话主链路自行组装请求和读取投影（`domains/conversation/services/` 的 `assistantService.ts` 与 `conversationService.ts`），仅由前者从本模块消费 `determineModelId`。定时任务默认模型同步由 `orchestration/syncScheduledDefaultModel.ts` 负责。

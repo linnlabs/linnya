@@ -43,7 +43,7 @@ export const AGENT_DEFINITION: AgentDefinition = {
     enableTools: true,
     availableTools: REVIEW_AGENT_TOOLS,
     knowledgeBaseId: 'default',
-    // ✅ Review(Agent)：使用“用户选择的主模型”
+    // 默认跟随主模型；用户在模型配置里为“审阅”单独选择模型时，由界面端随请求传入。
     modelPolicy: { kind: 'user_primary' },
     preferredModelCapability: 'tool_calling',
   },

@@ -314,7 +314,7 @@ type SendMessageOptionsBase = SendMessageAgentRouting & {
    * 该字段只供 app-level orchestration 使用；普通聊天 UI 不应让用户直接构造工具调用。
    */
   hostToolCall?: HostToolCallRequestData;
-  /** 思考努力程度（统一语义）；未传时由 assistantService 从 modelsStore 读取 */
+  /** 思考努力程度（统一语义）；未传时由 assistantService 从模型配置读取 */
   reasoning_effort?: import('@linnlabs/linnkit/contracts').ReasoningEffort;
   // 🔥 新增：用于对齐会话链路的会话ID
   conversationId?: string;

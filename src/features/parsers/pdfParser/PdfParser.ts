@@ -31,7 +31,7 @@ const logger = new Logger('PdfParser');
  * **输出 (Output):** 提供 parse 方法来解析 PDF 文件
  * **副作用 (Side-effects):**
  * 1. 调用 PDF.js 提取文本、布局或逐页渲染
- * 2. 可能使用 AI 引擎进行图像识别
+ * 2. 可能通过注入的 TextGenerationPort 或 DocumentOcrPort 识别图像
  */
 export class PdfParser implements Parser {
   private options: {

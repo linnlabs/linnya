@@ -141,7 +141,7 @@ pl8f2a-1 同色系·染纸·绿 bg#e8eddf sf#f4f6ee ink#1f2a1e mu#5a6656 ac#4f7a
 - 结合 render 复核有意叠放。标签之间撞字、局部遮挡和越界仍需检查。不要把需要阅读的标签标成装饰字来消除提示。
 - `inspect` 的报告版本为 `schemaVersion: 11`。每条 `findings[]` 的 `message` 说明受影响的页、对象和检查结果，`action` 给出下一步建议。脚本按 `code`、`evidence` 和 `priority` 判断，保留 `confidence` 和 `severity`，不要解析说明文字。元素框重叠不一定遮住文字，需结合渲染图确认。
 - `inspect` 返回 `buildStatus + findingSummary + rootGroups + findings`，可选源码范围查询另返回 `focus`；不返回综合分、passed 或美学 blocker，也不复制 `read_file` 已能提供的页面结构。`focus` 只给匹配节点和每页、每对范围最近节点的横纵 `gap/overlap`，不输出全页距离矩阵。先处理 P0 确定性问题，再复核 P1；P2 要结合 render 判断。`shared_source` 根因组表示多条 finding 指向同一作者源码控制点，可优先一次修正，不代表视觉规则替用户决定设计。
-- `render` 会向当前 Conversation 工作目录写 JPEG 检查图，因此调用 Shell 时传 `requires_write_access: true`。Agent 模式不要传 `--output`、`--overwrite` 或 `--database`。
+- `render` 会向当前 Conversation 工作目录写 JPEG 检查图，因此调用 Shell 时传 `requires_write_access: true`。经 Linnya Agent 调用时不要传 `--output`、`--overwrite` 或 `--database`。
 - Shell 返回 `completed` 只表示进程已结束；仍要确认真实 process exit code 为 0。长任务若返回 process handle，用 `process` 跟进到终态。
 - render 成功后，stdout 是单行 JSON，`presentation` 给出版本，`slides[]` 逐页给出 `slideNumber + locator`。把需要查看的 locator 直接交给 `read_file`，不要拼接路径。
 - render exit code 非 0 或 stdout JSON 不完整时，不得猜测 locator 或继续读图片。

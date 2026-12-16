@@ -56,7 +56,7 @@ Linnkit 0.38 起，已知 HTTP/decoded 429 与限流 finish reason 额外投影 
 
 已解码、无冲突 HTTP 状态的 `ECONNRESET` 显式归为 transport，保留原安全 `provider_stream_error` 与不可重试声明；不能因它带有结构化 code 就落入未知 Provider 类。原始错误文本不参与这条规则。
 
-SDK `interrupted` 表示没有供应商完成信号，投影为可重试 `provider_stream_interrupted`，并发布 `nonstandard_finish`。Adapter 不将部分输出当作成功；重试预算与片段撤回仍由 Linnkit 管理。
+SDK `interrupted` 表示没有供应商完成信号，投影为可重试 `provider_stream_interrupted`，并发布 `nonstandard_finish`。Adapter 不将部分输出当作成功；重试预算与已输出片段的处理由调用方决定：Agent 运行由 Linnkit 管理，其他调用由 Host 管理。
 
 ## Provider 拒绝说明
 
