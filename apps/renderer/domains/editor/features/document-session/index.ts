@@ -4,3 +4,4 @@ export {
 } from './orchestration/markdownDocumentSession';
 export { readMarkdownDocumentSessionId } from './store/documentSessions';
 export { restoreReadingPosition } from './orchestration/readingPosition';
+export { flushHtmlSourceDraft as flushMarkdownSourceDraft } from '../../blocks/HtmlBlock/htmlSourceDraft';

@@ -15,6 +15,7 @@
 import { registerCommonMenuProvider, registerBlockMenuProvider } from '../registry';
 import { commonProvider } from './commonProvider';
 import { imageBlockMenuProvider } from '../../../blocks/ImageBlock/menu/imageBlockMenuProvider';
+import { htmlBlockMenuProvider } from '../../../blocks/HtmlBlock/menu/htmlBlockMenuProvider';
 import { chartBlockMenuProvider } from '../../../blocks/ChartBlock/menu/chartBlockMenuProvider';
 import { tableBlockMenuProvider } from '../../../blocks/TableBlock/menu/tableBlockMenuProvider';
 
@@ -36,6 +37,7 @@ export function ensureProvidersRegistered(): void {
   // 注册块专属 Provider
   registerBlockMenuProvider('imageBlock', imageBlockMenuProvider);
   registerBlockMenuProvider('chartBlock', chartBlockMenuProvider);
+  registerBlockMenuProvider('htmlBlock', htmlBlockMenuProvider);
   registerBlockMenuProvider('table', tableBlockMenuProvider);
   // 已移除注册完成 console.log：避免启动时刷屏
 }

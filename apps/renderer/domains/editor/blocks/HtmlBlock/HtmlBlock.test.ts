@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { Editor } from '@tiptap/core'
+import { Editor as CoreEditor } from '@tiptap/core'
+import { Editor } from '@tiptap/vue-3'
 import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -11,6 +12,9 @@ import { findMatchesInDoc } from '../../features/FindReplace/plugin/findReplaceP
 import { prepareMarkdownHtmlForPdf } from '../../features/document-export'
 import { useRevisionStore } from '../../features/Revision/useRevisionStore'
 import { historyExtensions } from '../../features/BlockHistory/utils/historyExtensions'
+import { buildBlockMenuContextFromRootBlockId } from '../../features/blockActionMenu/functions/buildBlockMenuContextFromRootBlockId'
+import { htmlBlockMenuProvider } from './menu/htmlBlockMenuProvider'
+import { flushHtmlSourceDraft } from './htmlSourceDraft'
 import { commitHtmlBlockSource, readHtmlBlockSource } from '.'
 
 vi.hoisted(() => Object.defineProperty(window, 'electronAPI', { configurable: true, value: {} }))
@@ -55,6 +59,7 @@ it('生产编辑器保留源码，按整块查找，修改与拆块分别只需�
   editors.push(history)
   expect(history.getHTML()).toContain('<summary>步骤</summary>')
   expect(readHtmlBlockSource(history, id)).toBeNull()
+  expect((await menu(history)).items).toHaveLength(0)
 })
 
 it('深层列表续行在本地编辑和单块审阅中保留原文，不降为缩进代码', async () => {
@@ -112,6 +117,69 @@ it.each(['insert', 'update', 'delete'] as const)('待审 %s 整块投影，不�
   } })
   expect(editor.state.doc.firstChild?.firstChild?.attrs.source).toBe(operation === 'delete' ? source : target)
   expect(readHtmlBlockSource(editor, id)).toBeNull()
+  expect((await menu(editor)).items).toHaveLength(0)
   expect(await commitHtmlBlockSource(editor, id, '不可写')).toBe(false)
   if (operation !== 'insert') expect(revision.readBaseline().firstChild?.firstChild?.attrs.source).toBe(source)
+})
+
+async function menu(editor: Editor) {
+  const rootBlockId = editor.state.doc.firstChild?.attrs.id
+  const result = buildBlockMenuContextFromRootBlockId({ editor, rootBlockId })
+  if (!result.ok) throw new Error(result.reason)
+  return { context: result.context, items: await htmlBlockMenuProvider.getItems(result.context) }
+}
+
+async function openSource(editor: Editor) {
+  const { context, items } = await menu(editor)
+  await items.find(item => item.id === 'html-edit-source')?.action?.(context)
+  const dom = editor.view.dom.querySelector('.html-source-editor .ProseMirror')
+  if (!dom || !('editor' in dom) || !(dom.editor instanceof CoreEditor)) throw new Error('未进入 HTML 源码框')
+  return dom.editor
+}
+
+it('空块可从菜单编辑，未改时不写正文，组字期间 Esc 不提交，离开时等候同一次提交', async () => {
+  const editor = await createEditor('<style>body { display: none }</style>')
+  expect(editor.view.dom.textContent).toContain('HTML 内容，无可显示部分')
+  const original = editor.state.doc
+  await openSource(editor)
+  expect(await flushHtmlSourceDraft(editor)).toBe(true)
+  expect(editor.state.doc).toBe(original)
+  const inner = await openSource(editor)
+  const { dom } = inner.view
+  const content = '<div>修改</div>\n\n# 新标题'
+  inner.view.dispatch(inner.state.tr.insertText(content, 1, inner.state.doc.content.size - 1))
+  dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  const escape = () => dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  escape()
+  dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+  await Promise.resolve()
+  expect(inner.isDestroyed).toBe(false)
+  expect(editor.state.doc).toBe(original)
+  escape()
+  expect(await flushHtmlSourceDraft(editor)).toBe(true)
+  expect(inner.isDestroyed).toBe(true)
+  expect(createMarkdownSerializer().serialize(editor.state.doc)).toBe(content)
+  expect(editor.commands.undo()).toBe(true)
+  expect(editor.state.doc.eq(original)).toBe(true)
+})
+
+it('解析失败保留草稿，可修正后再提交，外部替换原块时拒绝覆盖', async () => {
+  const editor = await createEditor(source)
+  const id = editor.state.doc.firstChild?.attrs.id
+  const inner = await openSource(editor)
+  const type = (text: string) => inner.view.dispatch(inner.state.tr.insertText(text, 1, inner.state.doc.content.size - 1))
+  type('![远程](https://example.org/image.png)')
+  expect(await flushHtmlSourceDraft(editor)).toBe(false)
+  expect(inner.state.doc.textContent).toContain('https://example.org/image.png')
+  expect(editor.view.dom.querySelector('[role=alert]')?.textContent).toContain('图片')
+  type('<div>草稿</div>')
+  const concurrent = '<div>外部更新</div>'
+  expect(await commitHtmlBlockSource(editor, id, concurrent)).toBe(true)
+  expect(await flushHtmlSourceDraft(editor)).toBe(false)
+  expect(readHtmlBlockSource(editor, id)).toBe(concurrent)
+  expect(editor.view.dom.querySelector('.html-source-editor')?.textContent).toContain('草稿')
+  expect(editor.view.dom.querySelector('[role=alert]')?.textContent).toContain('原块已更改')
+  editor.view.dom.querySelector<HTMLButtonElement>('[role=alert] button')?.click()
+  expect(inner.isDestroyed).toBe(true)
+  expect(readHtmlBlockSource(editor, id)).toBe(concurrent)
 })

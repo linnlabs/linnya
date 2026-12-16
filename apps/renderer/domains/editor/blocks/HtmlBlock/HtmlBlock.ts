@@ -1,4 +1,6 @@
 import { Node } from '@tiptap/core'
+import { Plugin } from '@tiptap/pm/state'
+import { restoreDetachedHtmlDraft } from './htmlSourceEditing'
 import { generateBlockId } from '../../../../shared/utils/idUtils'
 import { renderMarkdownHtmlBlock } from '../../shared/markdown-content/functions/markdownHtmlDisplay'
 
@@ -17,13 +19,26 @@ export const HtmlBlock = Node.create({
   },
   renderText: ({ node }) => node.attrs.source,
   renderHTML: ({ node }) => renderMarkdownHtmlBlock(node.attrs.source, 'workspace', document),
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      view: view => {
+        restoreDetachedHtmlDraft(this.editor, view)
+        return { update: next => restoreDetachedHtmlDraft(this.editor, next) }
+      },
+    })]
+  },
   addNodeView() {
     return ({ node }) => {
-      const dom = renderMarkdownHtmlBlock(node.attrs.source, 'workspace', document)
+      const dom = document.createElement('div')
+      dom.contentEditable = 'false'
+      dom.append(renderMarkdownHtmlBlock(node.attrs.source, 'workspace', document))
       dom.dataset.nodeType = node.type.name
       dom.dataset.blockId = node.attrs.id
       dom.dataset.blockType = node.attrs.blockType
-      return { dom, stopEvent: event => event.target instanceof Element && !!event.target.closest('summary,a') }
+      return {
+        dom,
+        stopEvent: event => event.target instanceof Element && !!event.target.closest('summary,a,[role=link],.html-source-editor'),
+      }
     }
   },
 })
