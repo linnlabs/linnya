@@ -13,7 +13,7 @@ import { useRevisionStore } from '../../Revision/runtime';
 import { beginMarkdownDocumentSession, loadMarkdownDocumentSession, refreshMarkdownDocumentSession, saveMarkdownDocumentSession, closeMarkdownDocumentSession } from '../index';
 import { setFlag } from '../../../ui/services/editorFeatureFlags';
 import { createMarkdownAnnotation, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
-import { useAnnotationStore } from '../../Annotation';
+import { useAnnotationStore } from '../../Annotation/useAnnotationStore.js';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), dirty: vi.fn(), report: vi.fn(), recovered: vi.fn() }));
 vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: {

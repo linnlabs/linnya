@@ -14,8 +14,8 @@ import { useFileStore } from '@/app/active-document';
 import { useUIStore } from '@shared/stores/ui';
 import type { workspaceGateway } from '@shared/ipc/workspaceGateway';
 import { EDITOR_MESSAGE_FALLBACKS } from '../../../definitions/editorMessageCatalog';
-import { useAnnotationStore } from '../../Annotation';
-import { beginMarkdownDocumentSession } from '../../document-session';
+import { useAnnotationStore } from '../../Annotation/useAnnotationStore.js';
+import { beginMarkdownDocumentSession, closeMarkdownDocumentSession } from '../../document-session';
 import { useReviewStore } from '../store/reviewStore';
 import ReviewSidebar from '../ui/ReviewSidebar.vue';
 import { createReviewRunOrchestrator } from './createReviewRunOrchestrator';
@@ -24,6 +24,16 @@ vi.mock('@shared/ipc/workspaceGateway', () => ({ workspaceGateway: {} }));
 vi.mock('../services/reviewAgentsService', () => ({
   listReviewAgents: async () => ({ success: true, data: { agents: [] } }),
 }));
+
+function createDeferred<T = void>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
 
 const Root = Node.create({ name: 'rootBlock', content: 'baseBlock',
   addAttributes: () => ({ id: { default: null }, annotations: { default: [] } }),
@@ -84,6 +94,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('审阅前保存期间关闭会话，迟到的保存结果不启动模型或弹出通知', async () => {
+  const { editor, state, save, stream, notify, startReview } = setup();
+  const pending = createDeferred<boolean>();
+  save.mockReturnValueOnce(pending.promise);
+  const running = startReview();
+  await closeMarkdownDocumentSession(editor, 'doc-a');
+  pending.resolve(false);
+  await running;
+  expect(stream).not.toHaveBeenCalled();
+  expect(notify).not.toHaveBeenCalled();
+  expect(state.status).toBe('idle');
+});
+
 it('每段合并新增批注，后续角色使用新版本，撤销和重做正文时保留已落库批注', async () => {
   const { editor, state, stream, startReview } = setup();
   state.selectAgent('structure');
@@ -130,7 +153,7 @@ it('审阅断流后同步已写批注，显示结果和一条本地化失败原�
 
 it('断流后读取批注期间取消，保留已落库结果且不弹失败通知', async () => {
   const { state, read, store, stream, notify, startReview, cancelReview } = setup();
-  const pending = Promise.withResolvers<Response>();
+  const pending = createDeferred<Response>();
   read.mockReturnValueOnce(pending.promise);
   stream.mockRejectedValueOnce(new GenerationStreamError('offline', 'transport_error'));
   const running = startReview();
@@ -146,7 +169,7 @@ it('断流后读取批注期间取消，保留已落库结果且不弹失败通�
 
 it('关闭面板中止请求，无批注时保留设置并静默返回配置页', async () => {
   const { state, stream, read, notify, startReview, cancelReview } = setup();
-  const pending = Promise.withResolvers<void>();
+  const pending = createDeferred<void>();
   stream.mockReturnValueOnce(pending.promise);
   read.mockResolvedValue(baseline);
   const running = startReview();
@@ -163,7 +186,7 @@ it('关闭面板中止请求，无批注时保留设置并静默返回配置页'
 
 it('段后读取期间先卸载面板再切换文档，旧批注不写入任一编辑器', async () => {
   const { state, read, editor, notify, startReview, cancelReview, handleDocumentSwitch } = setup();
-  const pending = Promise.withResolvers<Response>();
+  const pending = createDeferred<Response>();
   read.mockReturnValueOnce(pending.promise);
   const running = startReview();
   await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
@@ -182,7 +205,7 @@ it('段后读取期间先卸载面板再切换文档，旧批注不写入任一�
 
 it('连续启动时旧运行的段后读取晚到，不覆盖新进度或注入旧批注', async () => {
   const { state, editor, stream, read, notify, startReview } = setup();
-  const pending = Promise.withResolvers<Response>();
+  const pending = createDeferred<Response>();
   read.mockReturnValueOnce(pending.promise).mockResolvedValue(baseline);
   const first = startReview();
   await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
