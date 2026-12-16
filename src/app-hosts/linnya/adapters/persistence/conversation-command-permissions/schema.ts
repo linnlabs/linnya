@@ -25,6 +25,7 @@ export const CONVERSATION_COMMAND_PERMISSION_SCHEMAS = [
   `CREATE TABLE IF NOT EXISTS pending_command_permission_reduction (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     update_json TEXT NOT NULL,
-    changed_count INTEGER NOT NULL
+    changed_count INTEGER NOT NULL,
+    scheduled_task_count INTEGER NOT NULL DEFAULT 0
   )`,
 ];

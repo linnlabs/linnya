@@ -98,8 +98,8 @@ export type ConversationCommandPermissionRequest = z.infer<typeof ConversationCo
 export const ConversationCommandPermissionResultSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('view'), view: ConversationCommandPermissionViewSchema }).strict(),
   z.object({ kind: z.literal('preview'), preview: CommandPermissionReductionPreviewSchema }).strict(),
-  z.object({ kind: z.literal('reduced'), changed_count: revision }).strict(),
-  z.object({ kind: z.literal('partial'), changed_count: revision }).strict(),
+  z.object({ kind: z.literal('reduced'), changed_count: revision, scheduled_task_count: revision.optional() }).strict(),
+  z.object({ kind: z.literal('partial'), changed_count: revision, scheduled_task_count: revision.optional() }).strict(),
   z.object({
     kind: z.literal('error'),
     code: z.enum(['conflict', 'not_found', 'unavailable']),

@@ -176,6 +176,8 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.commandPermission.reduction.apply': '一并调整为{level}',
   'settings.commandPermission.reduction.globalOnly': '仅修改全局设置',
   'settings.commandPermission.reduction.partial': '已调低 {count} 个对话，全局档位保存失败。再次选择目标档位可重试。',
+  'settings.commandPermission.reduction.partialWithTasks': '已调低 {count} 个对话和 {taskCount} 个定时任务，全局档位保存失败。再次选择目标档位可重试。',
+  'settings.commandPermission.reduction.partialTasksOnly': '已调低 {taskCount} 个定时任务，全局档位保存失败。再次选择目标档位可重试。',
   'settings.commandPermission.level.readOnly': '只读',
   'settings.commandPermission.level.readOnlyDescription':
     '默认只允许读取；超出权限的操作需要批准。',
@@ -773,6 +775,8 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.commandPermission.reduction.apply': 'Lower all to {level}',
       'settings.commandPermission.reduction.globalOnly': 'Change global setting only',
       'settings.commandPermission.reduction.partial': 'Lowered {count} conversations. The global setting could not be saved. Select the target level again to retry.',
+      'settings.commandPermission.reduction.partialWithTasks': 'Lowered {count} conversations and {taskCount} scheduled tasks. The global setting could not be saved. Select the target level again to retry.',
+      'settings.commandPermission.reduction.partialTasksOnly': 'Lowered {taskCount} scheduled tasks. The global setting could not be saved. Select the target level again to retry.',
       'settings.commandPermission.level.readOnly': 'Read only',
       'settings.commandPermission.level.readOnlyDescription':
         'Read access is allowed by default; other operations require approval.',

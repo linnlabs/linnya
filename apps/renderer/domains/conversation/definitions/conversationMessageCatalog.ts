@@ -120,7 +120,7 @@ export const CONVERSATION_MESSAGE_FALLBACKS = {
   'conversation.commandApproval.allowOnce': '允许本次',
   'conversation.commandApproval.allowForConversation': '本对话内允许相同命令',
   'conversation.commandApproval.moreAllowOptions': '更多允许方式',
-  'conversation.commandApproval.rememberedPrefix': '本对话将记住的命令',
+  'conversation.commandApproval.rememberedPrefix': '本对话将记住的命令：',
   'conversation.commandApproval.deny': '拒绝',
   'conversation.commandApproval.reason.permissionElevation': '这条命令需要写入文件。',
   'conversation.commandApproval.reason.sensitivePathAccess': '命令中直接引用了账号凭据文件或其存储目录，可能泄露 API Key。保存规则仅适用于本对话中的相同命令和运行目录。',
@@ -980,7 +980,7 @@ export const CONVERSATION_MESSAGE_CATALOG: MessageCatalogContribution = {
       'conversation.commandApproval.allowForConversation':
         'Allow the same command in this conversation',
       'conversation.commandApproval.moreAllowOptions': 'More approval options',
-      'conversation.commandApproval.rememberedPrefix': 'Command remembered for this conversation',
+      'conversation.commandApproval.rememberedPrefix': 'Command remembered for this conversation:',
       'conversation.commandApproval.deny': 'Deny',
       'conversation.commandApproval.reason.permissionElevation':
         'This command needs permission to write files.',

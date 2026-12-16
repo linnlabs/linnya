@@ -168,4 +168,102 @@ describe('conversation command permission lifecycle', () => {
       fixture.db.close();
     }
   });
+
+  it('tracks reduced scheduled task counts across partial failures and legacy pending tables', async () => {
+    const db = new Database(':memory:');
+    try {
+      db.exec(`
+        CREATE TABLE conversations (
+          conversation_id TEXT PRIMARY KEY, project_id TEXT, created_at INTEGER, last_event_at INTEGER
+        );
+        CREATE TABLE runs (id TEXT PRIMARY KEY, conversation_id TEXT);
+        CREATE TABLE events (id TEXT PRIMARY KEY, run_id TEXT);
+        CREATE TABLE conversation_command_permissions (
+          conversation_id TEXT PRIMARY KEY REFERENCES conversations(conversation_id) ON DELETE CASCADE,
+          permission_level TEXT CHECK (permission_level IN ('read_only', 'standard', 'full_access')),
+          revision INTEGER NOT NULL CHECK (revision > 0)
+        );
+        CREATE TABLE conversation_command_permission_changes (
+          conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id) ON DELETE CASCADE,
+          revision INTEGER NOT NULL,
+          anchor_event_rowid INTEGER NOT NULL,
+          fact TEXT NOT NULL,
+          PRIMARY KEY (conversation_id, revision)
+        );
+        CREATE TABLE pending_command_permission_reduction (
+          singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+          update_json TEXT NOT NULL,
+          changed_count INTEGER NOT NULL
+        );
+      `);
+      let serialized = serializeCommandPermissionSettings(DEFAULT_COMMAND_PERMISSION_SETTINGS);
+      let failGlobalWrite = false;
+      const globalSettings: CommandPermissionSettingsPort = {
+        read: () => ({ status: 'found', serialized }),
+        write(value) {
+          if (failGlobalWrite) return { status: 'failed', message: 'fixture write failure' };
+          serialized = value;
+          return { status: 'written' };
+        },
+      };
+      let taskLevels: CommandPermissionLevel[] = ['full_access', 'standard'];
+      const scheduledTasks = {
+        permissionsAbove: (level: CommandPermissionLevel) => taskLevels
+          .map((taskLevel, index) => ({ taskLevel, index }))
+          .filter(item => item.taskLevel !== level && (level === 'read_only' || item.taskLevel === 'full_access'))
+          .map(item => ({ id: `scheduled-task:${item.index}`, revision: 1, createdAt: 100 + item.index })),
+        reducePermissions: (level: CommandPermissionLevel) => {
+          let count = 0;
+          taskLevels = taskLevels.map(taskLevel => {
+            if (taskLevel !== level && (level === 'read_only' || taskLevel === 'full_access')) {
+              count += 1;
+              return level;
+            }
+            return taskLevel;
+          });
+          return count;
+        },
+        publish: () => {},
+      };
+      const store = new SqliteConversationCommandPermissions(db, () => {});
+      const permissions = createConversationCommandPermissions({
+        store,
+        globalSettings,
+        admission: { async withAdmission(request, admitted) {
+          return admitted({
+            identity: deriveConversationWorkDirectoryIdentity(request.conversationId),
+            status: 'existing',
+            absolutePath: '/fixture',
+          });
+        } },
+        readScheduledTasks: () => scheduledTasks,
+        onFailure() {},
+      });
+
+      const preview = await permissions.request({ kind: 'preview_reduction', permission_level: 'read_only' });
+      if (preview.kind !== 'preview') throw new Error('expected preview');
+      expect(preview.preview.affected_count).toBe(0);
+      expect(preview.preview.scheduled_task_count).toBe(2);
+
+      failGlobalWrite = true;
+      expect(await permissions.request({
+        kind: 'reduce',
+        preview: preview.preview,
+        include_conversations: true,
+        include_scheduled_tasks: true,
+      })).toEqual({ kind: 'partial', changed_count: 0, scheduled_task_count: 2 });
+
+      failGlobalWrite = false;
+      const retryPreview = await permissions.request({ kind: 'preview_reduction', permission_level: 'read_only' });
+      if (retryPreview.kind !== 'preview') throw new Error('expected retry preview');
+      expect(await permissions.request({
+        kind: 'reduce',
+        preview: retryPreview.preview,
+        include_conversations: true,
+        include_scheduled_tasks: true,
+      })).toEqual({ kind: 'reduced', changed_count: 0, scheduled_task_count: 2 });
+    } finally {
+      db.close();
+    }
+  });
 });

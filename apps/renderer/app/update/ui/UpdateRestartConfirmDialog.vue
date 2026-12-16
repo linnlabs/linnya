@@ -9,7 +9,7 @@
   >
     <div class="app-update-confirm">
       <p class="app-update-confirm__description">
-        {{ updateMessage('update.restartConfirm.description') }}
+        {{ updateMessage(descriptionKey) }}
       </p>
       <p
         v-if="store.activitiesChanged"
@@ -50,6 +50,7 @@ import type {
   AppUpdateActivityKind,
 } from '../../../../../src/shared/update/definitions/updateMessage';
 import type { UpdateMessageKey } from '../definitions/updateMessages';
+import { resolveRestartConfirmDescriptionKey } from '../functions/restartConfirmPresentation';
 import { useUpdateStore } from '../store/updateStore';
 import { useUpdateActions } from '../runtime';
 import { useUpdateLocalization } from './useUpdateLocalization';
@@ -66,6 +67,7 @@ const { pendingActivities: activities } = storeToRefs(store);
 const { updateMessage } = useUpdateLocalization();
 
 const title = computed(() => updateMessage('update.restartConfirm.title', { count: String(activities.value?.length ?? 0) }));
+const descriptionKey = computed(() => resolveRestartConfirmDescriptionKey(activities.value));
 
 function activityName(activity: AppUpdateActivity): string {
   if (activity.kind === 'commands') return updateMessage('update.restartConfirm.commands');

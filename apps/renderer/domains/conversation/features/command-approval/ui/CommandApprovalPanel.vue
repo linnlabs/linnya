@@ -35,7 +35,7 @@
           v-if="view.conversationTokenPrefix"
           class="command-approval-remembered-prefix"
         >
-          {{ conversationMessage('conversation.commandApproval.rememberedPrefix') }}：
+          {{ conversationMessage('conversation.commandApproval.rememberedPrefix') }}
           <code>{{ view.conversationTokenPrefix.join(' ') }}</code>
         </span>
       </div>

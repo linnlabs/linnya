@@ -12,9 +12,10 @@ describe('resolveShowInFolderMessageKey', () => {
     expect(WORKSPACE_MESSAGE_FALLBACKS[unsupportedKey]).toBe('当前环境不支持在 Finder 中显示');
     expect(WORKSPACE_MESSAGE_FALLBACKS[failedKey]).toBe('在 Finder 中显示失败');
 
-    expect(WORKSPACE_MESSAGE_CATALOG.catalogs['en-US'][contextKey]).toBe('Show in Finder');
-    expect(WORKSPACE_MESSAGE_CATALOG.catalogs['en-US'][unsupportedKey]).toBe('Show in Finder is not supported in this environment');
-    expect(WORKSPACE_MESSAGE_CATALOG.catalogs['en-US'][failedKey]).toBe('Failed to show in Finder');
+    const enCatalog = WORKSPACE_MESSAGE_CATALOG.catalogs['en-US'];
+    expect(enCatalog?.[contextKey]).toBe('Show in Finder');
+    expect(enCatalog?.[unsupportedKey]).toBe('Show in Finder is not supported in this environment');
+    expect(enCatalog?.[failedKey]).toBe('Failed to show in Finder');
   });
 
   it('resolves File Explorer labels on Windows in zh-CN and en-US', () => {
@@ -26,8 +27,9 @@ describe('resolveShowInFolderMessageKey', () => {
     expect(WORKSPACE_MESSAGE_FALLBACKS[unsupportedKey]).toBe('当前环境不支持在文件资源管理器中显示');
     expect(WORKSPACE_MESSAGE_FALLBACKS[failedKey]).toBe('在文件资源管理器中显示失败');
 
-    expect(WORKSPACE_MESSAGE_CATALOG.catalogs['en-US'][contextKey]).toBe('Show in File Explorer');
-    expect(WORKSPACE_MESSAGE_CATALOG.catalogs['en-US'][unsupportedKey]).toBe('Show in File Explorer is not supported in this environment');
-    expect(WORKSPACE_MESSAGE_CATALOG.catalogs['en-US'][failedKey]).toBe('Failed to show in File Explorer');
+    const enCatalog = WORKSPACE_MESSAGE_CATALOG.catalogs['en-US'];
+    expect(enCatalog?.[contextKey]).toBe('Show in File Explorer');
+    expect(enCatalog?.[unsupportedKey]).toBe('Show in File Explorer is not supported in this environment');
+    expect(enCatalog?.[failedKey]).toBe('Failed to show in File Explorer');
   });
 });
