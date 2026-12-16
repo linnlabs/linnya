@@ -23,7 +23,7 @@ export async function partitionMaterializedAtomicPendingRevisions(doc: ProseMirr
     if (operation === 'delete') {
       const position = parsed.blockId ? findRootBlockPosByIdInDoc(doc, parsed.blockId) : null;
       const current = position === null ? null : doc.nodeAt(position)?.firstChild;
-      if (current?.type.name === 'latexBlock' || current?.type.name === 'horizontalRuleBlock') {
+      if (current?.type.name === 'htmlBlock' || current?.type.name === 'latexBlock' || current?.type.name === 'horizontalRuleBlock') {
         items.push({ parsed, plan: { kind: 'block-remove' } });
       } else others.push(parsed);
       continue;

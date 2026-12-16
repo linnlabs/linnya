@@ -1083,3 +1083,9 @@ interface ExtensionDependencies {
 图片与图表的图下题注由 [figure-caption](features/figure-caption/README.md) 拥有共享显示与草稿交互；各 NodeView 只映射字段、校验块版本及提交属性事务。
 
 阅读字号与字体由 [reading-typography](features/reading-typography/README.md) 拥有：本机查看偏好、文档菜单浮层、⌘= / ⌘− / ⌘0，以及切换时保持阅读位置。
+
+### HTML 原文块
+
+`blocks/HtmlBlock` 注册工作区原子节点。`readHtmlBlockSource(editor, rootId)` 取得当前源码，返回 `null` 时不显示编辑入口。`commitHtmlBlockSource(editor, rootId, source)` 返回 `Promise<boolean>`，用 Markdown Runtime 重新分块，首块继承根块身份与批注，后续块正常分配身份，整次提交一次撤销。空内容变为空段落。只读、正在审阅、解析期间被替换或移除的块拒绝提交。界面调用方负责编辑状态与焦点切换。
+
+与独立文件共用 `shared/markdown-content/functions/markdownHtmlDisplay.ts`。只在显示副本里净化 HTML、去容器前缀，正文不从 DOM 反解。工作区图片显示替代文字，独立文件保留图片地址，链接交给应用外链入口。历史和打印静态 HTML 使用同一显示规则。查找按源码整块定位，行内替换不修改原子属性。内部剪贴板保留原始节点，外部 Markdown 传源码，外部 HTML 传净化结果。

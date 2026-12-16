@@ -25,7 +25,7 @@ const NESTED_ID_NODE_TYPES = new Set(['tableCellContentBlock', 'inlineLatex']);
 const NO_CHILD_ID_BLOCK_TYPES = new Set([
   'codeBlock',
   'latexBlock',
-  'chartBlock',
+  'htmlBlock', 'chartBlock',
   'imageBlock',
   'horizontalRuleBlock',
   'bibliographyBlock',

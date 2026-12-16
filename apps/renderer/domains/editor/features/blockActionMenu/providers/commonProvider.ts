@@ -228,7 +228,7 @@ const turnIntoBlock = (ctx: BlockMenuContext, target: TurnIntoTarget) => {
 };
 
 // 定义原子块类型列表
-const ATOMIC_BLOCK_TYPES = ['imageBlock', 'horizontalRuleBlock', 'chartBlock'];
+const ATOMIC_BLOCK_TYPES = ['imageBlock', 'horizontalRuleBlock', 'htmlBlock', 'chartBlock'];
 
 /**
  * 系统块类型列表

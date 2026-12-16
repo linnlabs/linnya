@@ -8,7 +8,7 @@ it('只改写块外的引用，正确区分代码中相同的 HTML 与真实块�
   const markdown = `${prefix}${html}\n\n<!-- 备注 -->`;
   const plan = await planMarkdownBlocks(markdown);
   expect(plan.annotationComments).toHaveLength(1);
-  expect(plan.bodyBlocks.at(-1)).toBe(html);
+  expect(plan.bodyBlocks[plan.bodyBlocks.length - 1]).toBe(html);
   expect(plan.text).toContain(`${html}\n\n<!--`);
   expect((await planMarkdownBlocks(plan.text)).text).toBe(plan.text);
   expect(projectOutsideMarkdownHtml(markdown, body => projectMarkdownCitationTokens({

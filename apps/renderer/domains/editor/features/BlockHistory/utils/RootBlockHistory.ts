@@ -21,7 +21,7 @@ export const RootBlockHistory = Node.create({
   // 这里手动列出历史视图允许的子节点类型。
   //
   // 这样既不破坏主编辑器的 Schema，又能保证 History Editor 自己的 Schema 是闭合的。
-  content: 'baseBlock|headingBlock|listItemBlock|quoteBlock|codeBlock|chartBlock{1}',
+  content: 'baseBlock|headingBlock|listItemBlock|quoteBlock|codeBlock|htmlBlock|chartBlock{1}',
   
   // 基础属性
   priority: 50,

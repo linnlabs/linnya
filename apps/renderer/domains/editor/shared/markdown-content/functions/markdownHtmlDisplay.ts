@@ -47,6 +47,8 @@ export function sanitizeMarkdownHtml(source: string, mode: 'workspace' | 'file')
     ALLOW_ARIA_ATTR: false,
     RETURN_DOM_FRAGMENT: true,
   })
+  // DOMPurify 无法建立安全文档时返回 null，显示空片段，禁止回退到原始 HTML。
+  if (!fragment) return document.createDocumentFragment()
   // 进入页面前替换，图片、srcset、视频、背景都没有发起请求的机会。
   if (mode === 'workspace') {
     for (const image of fragment.querySelectorAll('img')) image.replaceWith(image.alt)

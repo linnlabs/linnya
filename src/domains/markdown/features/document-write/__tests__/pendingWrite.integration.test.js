@@ -160,6 +160,7 @@ it('HTML 源码经过文件写入、审阅、重读和原样回写，块内引�
     expect(store.getDocument('test-document')).toEqual(before)
     await write(targetText)
     await decide('accept')
+    if (targetText !== 'Alpha') expect(store.getLatestVersion('test-document').char_count).toBeGreaterThan(1)
     const text = await projectMarkdownFileEditText(snapshot(), allocator)
     expect(text).toBe(targetText)
     await write(text)
