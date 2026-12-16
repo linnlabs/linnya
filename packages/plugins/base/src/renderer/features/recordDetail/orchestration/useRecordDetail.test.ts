@@ -541,4 +541,141 @@ describe('useRecordDetail', () => {
 
     scope.stop();
   });
+
+  it('reads grouped detail conflicts from the whole table after the row leaves its group', async () => {
+    let rowVersion = 1;
+    let group = 'A';
+    let title = '原标题';
+    const baseSource: BaseRowWindowSource = {
+      async locate(q, rowId) {
+        if (rowId !== 'r0') return null;
+        if (q.group && q.group.key !== group) return null;
+        return 0;
+      },
+      async count(q) {
+        return q.group && q.group.key !== group ? 0 : 1;
+      },
+      async readWindow(req) {
+        if (req.group && req.group.key !== group)
+          return { start: 0, rows: [], nextCursor: null };
+        return {
+          start: 0,
+          rows: [
+            {
+              rowId: 'r0',
+              version: rowVersion,
+              cells: { c_title: title, c_group: group },
+            },
+          ],
+          nextCursor: null,
+        };
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell(req) {
+        if (req.expectedVersion !== rowVersion)
+          return { ok: false, code: 'version_conflict', message: `行版本已变为 ${rowVersion}。` };
+        rowVersion += 1;
+        if (req.columnId === 'c_title') title = String(req.value ?? '');
+        if (req.columnId === 'c_group') group = String(req.value ?? '');
+        return {
+          ok: true,
+          result: { rowId: req.rowId, columnId: req.columnId, version: rowVersion },
+        };
+      },
+    };
+    const sections: readonly GridGroupSection[] = [
+      {
+        groupIndex: 0,
+        key: 'A',
+        keyId: 's:A',
+        count: 1,
+        collapsed: false,
+        headerFlatIndex: 0,
+        firstDataFlatIndex: 1,
+        endFlatIndex: 1,
+        visibleDataCount: 1,
+        dataStartIndex: 0,
+      },
+    ];
+    const activeCell = ref<{ rowId: string | null; rowIndex: number } | null>({
+      rowId: 'r0',
+      rowIndex: 1,
+    });
+    const grouped = groupedDetail(
+      baseSource,
+      { columnId: 'c_group' },
+      sections,
+      () => activeCell.value
+    );
+    const rowIdRef = ref<string | null>('r0');
+    const tableRef = ref<BaseGridTableSource>({
+      source: grouped,
+      containerId: 'tbl_group_conflict',
+      columnIds: ['c_title', 'c_group'],
+      sorts: [],
+    });
+    const scope = effectScope();
+    const detail = scope.run(() =>
+      useRecordDetail({
+        table: computed(() => tableRef.value),
+        tableRows: computed(() => readRowsByQuery(baseSource)),
+        rowId: computed(() => rowIdRef.value),
+        columns: computed(() => [
+          { id: 'c_title', label: '标题', type: 'text', width: 180 },
+          { id: 'c_group', label: '分组', type: 'text', width: 120 },
+        ]),
+        hiddenColumns: computed(() => []),
+        editorRegistry: computed(() => DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+        translate: computed(() => defaultGridMessageTranslate),
+        onSelectRow: next => {
+          rowIdRef.value = next;
+        },
+      })
+    );
+    if (!detail) throw new Error('expected detail');
+    await flushMicrotasks();
+    expect(detail.record.value?.cells.c_title).toBe('原标题');
+
+    detail.editController.startEdit({
+      rowIndex: 0,
+      column: { id: 'c_title', label: '标题', type: 'text', width: 180 },
+    });
+    detail.editController.setDraft('我的改稿');
+    // 另一页把记录移出当前分组并写了新标题；本页编辑期间的实时刷新被推迟，提交时遇到版本冲突。
+    group = 'B';
+    title = '远端最新';
+    rowVersion = 2;
+
+    expect(await detail.editController.commitEdit()).toBe(false);
+    expect(detail.editController.session.value?.conflict).toMatchObject({
+      latestValue: '远端最新',
+      latestVersion: 2,
+      rowMissing: false,
+    });
+    expect(await detail.editController.resolveConflictUseMine()).toBe(true);
+    expect(detail.editController.session.value).toBeNull();
+    expect(rowVersion).toBe(3);
+    expect(title).toBe('我的改稿');
+
+    // 再次冲突选“用最新的”也保留远端真实值，不再误报记录已不存在。
+    detail.editController.startEdit({
+      rowIndex: 0,
+      column: { id: 'c_title', label: '标题', type: 'text', width: 180 },
+    });
+    detail.editController.setDraft('第二次草稿');
+    title = '第二次远端';
+    rowVersion = 4;
+    expect(await detail.editController.commitEdit()).toBe(false);
+    expect(detail.editController.session.value?.conflict).toMatchObject({
+      latestValue: '第二次远端',
+      latestVersion: 4,
+      rowMissing: false,
+    });
+    expect(detail.editController.resolveConflictUseLatest()).toBe(true);
+    expect(detail.editController.session.value).toBeNull();
+    expect(detail.record.value?.cells.c_title).toBe('第二次远端');
+    scope.stop();
+  });
 });

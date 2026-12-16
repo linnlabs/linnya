@@ -9,7 +9,7 @@ import {
   resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseQueryRowReader } from '../definitions/gridTypes';
 import {
   applyEditWriteReceipt,
   attachEditConflict,
@@ -42,6 +42,8 @@ export const DEFAULT_EDIT_COMMIT_TIMEOUT_MS = 15_000;
 
 export interface GridEditControllerOptions {
   readonly source: Ref<BaseRowWindowSource>;
+  /** 按给定查询读全表：冲突重读不受当前视图的筛选、排序或分组影响。 */
+  readonly tableRows: Ref<BaseQueryRowReader>;
   readonly containerId: Ref<string>;
   readonly registry: Ref<GridCellEditorRegistry>;
   readonly getRow: (rowIndex: number) => BaseWindowRow | undefined;
@@ -226,13 +228,14 @@ export function useGridEditController(options: GridEditControllerOptions) {
     readonly presentationText?: string;
     readonly rowMissing: boolean;
   }> {
-    // 使用容器级无筛选查询重读，确保即使对方改动让该行离开当前筛选，仍能取回真实最新值与版本。
+    // 走整张表的读取入口重读，确保即使对方改动让该行离开当前筛选、排序或分组，仍能取回真实最新值与版本。
+    const rows = options.tableRows.value;
     const baseQuery = { containerId: options.containerId.value, sorts: [] as const };
-    const located = await options.source.value.locate(baseQuery, rowId);
+    const located = await rows.locate(baseQuery, rowId);
     if (located === null) {
       return { latestValue: null, latestVersion: 0, rowMissing: true };
     }
-    const page = await options.source.value.readWindow({
+    const page = await rows.readWindow({
       ...baseQuery,
       columnIds: [columnId],
       window: { kind: 'range', start: located, limit: 1 },

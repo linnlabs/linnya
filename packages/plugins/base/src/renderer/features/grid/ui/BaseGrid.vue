@@ -19,6 +19,7 @@ import {
   type BaseGridDateGroupUnit,
   type BaseGridRowHeight,
   type BaseGridTableSource,
+  type BaseQueryRowReader,
 } from '../definitions/gridTypes';
 import type { BaseGridTaskActionRequest } from '../definitions/taskTypes';
 import {
@@ -30,6 +31,7 @@ import { formatInvalidReferenceNotices } from '../functions/gridColumnMenu';
 import { countFilterConditions } from '../functions/gridViewQuery';
 import type { GenerationKind } from '../functions/gridGeneration';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import { useGridStatusBanner } from '../orchestration/useGridStatusBanner';
 import { useGridEmptyTableActions } from '../orchestration/useGridEmptyTableActions';
 import { useGridRowMenu } from '../orchestration/useGridRowMenu';
@@ -74,6 +76,8 @@ const emit = defineEmits<{
 const props = withDefaults(
   defineProps<{
     table: BaseGridTableSource;
+    /** 按给定查询读全表；缺省时按表数据源读，供独立网格与开发页使用。 */
+    tableRows?: BaseQueryRowReader;
     columns?: readonly BaseGridColumn[];
     hiddenColumns?: readonly BaseGridColumn[];
     frozenColumnCount?: number;
@@ -102,6 +106,7 @@ const props = withDefaults(
     translate?: (message: string) => string;
   }>(),
   {
+    tableRows: undefined,
     columns: undefined,
     hiddenColumns: undefined,
     frozenColumnCount: undefined,
@@ -136,6 +141,7 @@ const shouldShowAddColumn = computed(
 
 const grid = useGridRuntime({
   table: computed(() => props.table),
+  tableRows: computed(() => props.tableRows ?? readRowsByQuery(props.table.source)),
   columns: computed(() => props.columns),
   showAddColumn: shouldShowAddColumn,
   hiddenColumns: computed(() => props.hiddenColumns ?? props.table.hiddenColumns),

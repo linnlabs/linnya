@@ -4,6 +4,7 @@ import { ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import { DEFAULT_GRID_CELL_EDITOR_REGISTRY } from '../functions/cellEditors';
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import { useGridEditController } from './useGridEditController';
 
 function createConflictSource() {
@@ -69,6 +70,7 @@ describe('useGridEditController version conflict resolution', () => {
 
     const controller = useGridEditController({
       source: ref(mock.source),
+      tableRows: ref(readRowsByQuery(mock.source)),
       containerId: ref('sample'),
       registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
       getRow: () => cachedRow,
@@ -111,6 +113,7 @@ describe('useGridEditController version conflict resolution', () => {
 
     const controller = useGridEditController({
       source: ref(mock.source),
+      tableRows: ref(readRowsByQuery(mock.source)),
       containerId: ref('sample'),
       registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
       getRow: () => cachedRow,
@@ -144,6 +147,7 @@ describe('useGridEditController version conflict resolution', () => {
 
     const controller = useGridEditController({
       source: ref(mock.source),
+      tableRows: ref(readRowsByQuery(mock.source)),
       containerId: ref('sample'),
       registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
       getRow: () => cachedRow,
@@ -165,6 +169,102 @@ describe('useGridEditController version conflict resolution', () => {
     expect(writeCell).toHaveBeenCalledTimes(1);
     expect(mock.getState()).toEqual({ rowVersion: 2, cellValue: '两边写成一样' });
     expect(cachedRow).toEqual({ rowId: 'r0', version: 2, cells: { c0: '两边写成一样' } });
+  });
+
+  it('reads conflict latest state from the whole-table reader when the view source no longer contains the row', async () => {
+    const mock = createConflictSource();
+    const viewSource: BaseRowWindowSource = {
+      ...mock.source,
+      async locate() {
+        return null;
+      },
+      async readWindow() {
+        return { start: 0, rows: [], nextCursor: null };
+      },
+    };
+    const cachedRow: { rowId: string; version: number; cells: Record<string, JsonValue> } = {
+      rowId: 'r0',
+      version: 1,
+      cells: { c0: '初始值' },
+    };
+    const tableRows = readRowsByQuery(mock.source);
+    const locate = vi.spyOn(tableRows, 'locate');
+
+    const controller = useGridEditController({
+      source: ref(viewSource),
+      tableRows: ref(tableRows),
+      containerId: ref('sample'),
+      registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+      getRow: () => cachedRow,
+      applyConfirmedWrite: (_rowId, colId, value, version) => {
+        cachedRow.cells[colId] = value;
+        cachedRow.version = version;
+      },
+    });
+
+    controller.startEdit({ rowIndex: 0, column });
+    controller.setDraft('我的改稿');
+    mock.remoteUpdate('对方已提交的版本');
+
+    expect(await controller.commitEdit()).toBe(false);
+    expect(locate).toHaveBeenCalledWith({ containerId: 'sample', sorts: [] }, 'r0');
+    expect(controller.session.value?.conflict).toMatchObject({
+      latestValue: '对方已提交的版本',
+      latestVersion: 2,
+      rowMissing: false,
+    });
+
+    // “用我的”仍按远端最新版本提交，不因记录离开当前视图而只能丢弃草稿。
+    expect(await controller.resolveConflictUseMine()).toBe(true);
+    expect(controller.session.value).toBeNull();
+    expect(mock.getState()).toEqual({ rowVersion: 3, cellValue: '我的改稿' });
+    expect(cachedRow).toEqual({ rowId: 'r0', version: 3, cells: { c0: '我的改稿' } });
+  });
+
+  it('still reports a missing row when the whole-table reader no longer contains it', async () => {
+    const mock = createConflictSource();
+    const cachedRow: { rowId: string; version: number; cells: Record<string, JsonValue> } = {
+      rowId: 'r0',
+      version: 1,
+      cells: { c0: '初始值' },
+    };
+    const conflictSource: BaseRowWindowSource = {
+      ...mock.source,
+      async writeCell() {
+        return { ok: false, code: 'version_conflict', message: '版本冲突' };
+      },
+    };
+    const emptyTable: BaseRowWindowSource = {
+      ...mock.source,
+      async locate() {
+        return null;
+      },
+      async readWindow() {
+        return { start: 0, rows: [], nextCursor: null };
+      },
+    };
+    const refreshAfterMissingRow = vi.fn();
+    const controller = useGridEditController({
+      source: ref(conflictSource),
+      tableRows: ref(readRowsByQuery(emptyTable)),
+      containerId: ref('sample'),
+      registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+      getRow: () => cachedRow,
+      applyConfirmedWrite: () => {},
+      refreshAfterMissingRow,
+    });
+
+    controller.startEdit({ rowIndex: 0, column });
+    controller.setDraft('本地草稿');
+
+    expect(await controller.commitEdit()).toBe(false);
+    expect(controller.session.value?.conflict).toMatchObject({
+      latestValue: null,
+      latestVersion: 0,
+      rowMissing: true,
+    });
+    expect(controller.resolveConflictUseLatest()).toBe(true);
+    expect(refreshAfterMissingRow).toHaveBeenCalledOnce();
   });
 });
 
@@ -205,6 +305,7 @@ describe('useGridEditController IPC failure and hang recovery', () => {
 
     const controller = useGridEditController({
       source: ref(source),
+      tableRows: ref(readRowsByQuery(source)),
       containerId: ref('sample'),
       registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
       getRow: () => cachedRow,
@@ -270,6 +371,7 @@ describe('useGridEditController IPC failure and hang recovery', () => {
 
       const controller = useGridEditController({
         source: ref(source),
+        tableRows: ref(readRowsByQuery(source)),
         containerId: ref('sample'),
         registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
         getRow: () => cachedRow,
@@ -334,6 +436,7 @@ describe('useGridEditController IPC failure and hang recovery', () => {
 
     const controller = useGridEditController({
       source: ref(source),
+      tableRows: ref(readRowsByQuery(source)),
       containerId: ref('sample'),
       registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
       getRow: () => cachedRow,
@@ -379,6 +482,7 @@ describe('useGridEditController IPC failure and hang recovery', () => {
 
     const controller = useGridEditController({
       source: ref(source),
+      tableRows: ref(readRowsByQuery(source)),
       containerId: ref('sample'),
       registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
       getRow: () => cachedRow,
@@ -432,6 +536,7 @@ describe('useGridEditController IPC failure and hang recovery', () => {
 
     const controller = useGridEditController({
       source: ref(source),
+      tableRows: ref(readRowsByQuery(source)),
       containerId: ref('sample'),
       registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
       getRow: () => cachedRow,
@@ -472,6 +577,7 @@ describe('useGridEditController confirmation before write', () => {
     };
     const controller = useGridEditController({
       source: ref({ ...mock.source, confirmCellWrite }),
+      tableRows: ref(readRowsByQuery(mock.source)),
       containerId: ref('sample'),
       registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
       getRow: () => cachedRow,

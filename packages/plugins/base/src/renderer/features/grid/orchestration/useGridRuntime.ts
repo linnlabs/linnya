@@ -83,6 +83,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
   const editController = useGridEditController({
     source: sourceRef,
+    tableRows: options.tableRows,
     containerId: containerIdRef,
     registry: options.editorRegistry,
     getRow: getRowAtFlatIndex,

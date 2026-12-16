@@ -67,6 +67,12 @@ describe('BaseGridConflictPanel (shared inline and popover conflict resolution)'
       panel.querySelectorAll<HTMLButtonElement>('[data-conflict-action]')
     );
     expect(actionButtons.map(b => b.dataset.conflictAction)).toEqual(['use-latest', 'use-mine']);
+    // 按下按钮不抢走编辑器焦点，避免失焦提交在点击处理前重新进入提交中。
+    for (const button of actionButtons) {
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      button.dispatchEvent(down);
+      expect(down.defaultPrevented).toBe(true);
+    }
 
     // 鼠标点击“用我的”
     actionButtons[1]!.click();

@@ -133,6 +133,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
 
   const editController = useGridEditController({
     source: sourceRef,
+    tableRows: options.tableRows,
     containerId: containerIdRef,
     registry: options.editorRegistry,
     getRow: () => record.value ?? undefined,

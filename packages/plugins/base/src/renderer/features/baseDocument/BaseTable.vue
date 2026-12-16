@@ -533,6 +533,7 @@ defineExpose({ dismissCellSelection });
           @open-row-detail="detailController.openFromView"
           @open-cell="review.openCell"
           :table="tableWindow"
+          :table-rows="tableRows"
           :hidden-columns="tableWindow.hiddenColumns"
           :active-detail-row-id="detailRow"
           :editor-registry="editorRegistry"
