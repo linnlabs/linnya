@@ -5,14 +5,22 @@ import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createScriptedInferenceHarness, type ScriptedInferenceScript } from '@linnlabs/linnkit/testkit';
 import type { CanonicalLlmUsage } from '@linnlabs/linnkit/contracts';
+import { createAiSdkLanguageModelRegistry } from '@linnlabs/linnkit-provider-ai-sdk';
 import type { OneShotGenerationRequest } from '@app/schemas';
+import { buildModelInferenceRoute } from '@app/schemas/model-inference';
 import { DatabaseService } from 'src/electron-main/services/database';
 import { TextGenerationFailure } from 'src/domains/model-inference';
-import { modelCatalog } from 'src/domains/model-catalog';
+import { modelCatalog, type ModelConfig } from 'src/domains/model-catalog';
+import { createInMemoryProviderOutboundDiagnostics } from 'src/domains/provider-diagnostics/features/provider-outbound';
 import { Logger } from 'src/shared/logger';
+import { createDefaultHostInferencePort } from '../../../adapters/inference';
 import { createWorkspaceOneShotGeneration, type OneShotProgress } from '..';
 
 const modelId = 'scripted-test-model';
+const model: ModelConfig = {
+  id: modelId, model_name: modelId, catalog_source: 'user', capabilities: ['chat'],
+  ui_visibility: ['user'], display_name: 'Test', description: '',
+};
 const request: OneShotGenerationRequest = {
   modelId, purpose: 'writing', input: { instruction: '私有指令', contextBefore: '前', contextAfter: '后' },
 };
@@ -45,7 +53,46 @@ function totals() {
 }
 
 describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
+  it('翻译沿用主模型档位时，实际 SDK 请求只发送目标模型支持的思考参数', async () => {
+    const bodies: unknown[] = [];
+    const inference = createDefaultHostInferencePort({
+      credential_resolver: { resolve: async () => ({ profile: 'bearer', secret: 'fixture-secret' }) },
+      resolve_provider_connection_id: () => undefined,
+      outbound_diagnostics: createInMemoryProviderOutboundDiagnostics(),
+      // 仅拦截 SDK 最终发出的 HTTP 请求，覆盖从用途输入到供应商参数的完整投影。
+      language_models: createAiSdkLanguageModelRegistry(async (input, init) => {
+        bodies.push(await new Request(input, init).json());
+        return new Response('data: {"choices":[{"index":0,"delta":{"content":"你好"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', {
+          headers: { 'content-type': 'text/event-stream' },
+        });
+      }),
+    });
+    const { runOneShot } = createWorkspaceOneShotGeneration(database.getDb(), inference);
+    vi.spyOn(modelCatalog, 'getInferenceRouteProfileId').mockReturnValue('openai_chat');
+    async function translate(target: string, reasoning?: ModelConfig['reasoning']) {
+      vi.mocked(modelCatalog.getModel).mockImplementation(id => id === target ? {
+        ...model, id, model_name: target, reasoning,
+        inference_route: buildModelInferenceRoute({
+          profile_id: 'openai_chat', endpoint_id: 'fixture', endpoint_model_id: target,
+          base_url: 'https://fixture.invalid/v1', auth_profile: 'bearer',
+          input_support: { user_image: false, tool_result_image: false },
+          usage: { response_usage: 'provider_reported_optional' }, continuation: { tool_replay: 'optional' },
+        }),
+      } : undefined);
+      expect(await runOneShot({
+        purpose: 'translation', modelId: target, reasoningEffort: 'xhigh',
+        input: { text: 'Hello', targetLanguage: '中文' },
+      })).toMatchObject({ type: 'result', text: '你好' });
+    }
+    await translate('gpt-4o-mini');
+    await translate('gpt-5.2', { supported_efforts: ['low', 'medium'] });
+    expect(bodies).toHaveLength(2);
+    expect.soft(bodies[0]).not.toHaveProperty('reasoning_effort');
+    expect.soft(bodies[1]).toMatchObject({ reasoning_effort: 'medium' });
+  });
+
   it('五种用途按结构化数据组装消息和整理正文，不创建会话、运行或历史', async () => {
+    vi.mocked(modelCatalog.getModel).mockReturnValue({ ...model, reasoning: { supported_efforts: ['off', 'low'] } });
     const cases: Array<{ request: OneShotGenerationRequest; output: string; result: string; data: string[] }> = [
       {
         request: { modelId, purpose: 'autocomplete', input: {
@@ -91,8 +138,7 @@ describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
 
   it('跨分片过滤思考，失败后清空旧正文，重试成功并分别累计实际用量和费用', async () => {
     vi.mocked(modelCatalog.getModel).mockReturnValue({
-      id: modelId, model_name: modelId, catalog_source: 'user', capabilities: ['chat'],
-      ui_visibility: ['user'], display_name: 'Test', description: '',
+      ...model,
       token_pricing: { currency: 'USD', unit: 'per_1m_tokens', input: 10, output: 20, cacheRead: 1, cacheWrite: 5, reasoning: 30 },
     });
     const { ai, streamOneShot } = open([

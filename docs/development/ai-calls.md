@@ -38,7 +38,9 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 
 每种用途的默认模型策略（未单独选模型时沿用主模型还是必须先选定）、思考强度策略（沿用主模型当前档位还是取所选模型支持的最弱档），以及用户的显式选择，均归 [`model-configuration`](../../apps/renderer/domains/model-configuration/README.md) 拥有（策略登记在 `AUXILIARY_MODEL_PURPOSE_REGISTRY`，选择持久化在 Pinia id `models` 下），不放入 `@app/schemas`。
 
-界面请求只在 Renderer 统一入口（`@app/model-inference`）通过 `model-configuration` 的公开入口解析一次，向 Host 发送已选模型和思考档位。后端调用由装配方提供已解析的模型。业务代码不读模型设置，不写模型名，不写“没有就换另一个”的判断。没有可用模型时明确报错，由界面引导用户去设置。
+界面请求只在 Renderer 统一入口（`@app/model-inference`）通过 `model-configuration` 的公开入口解析一次，向 Host 发送已选模型和请求的思考档位。后端调用由装配方提供已解析的模型。业务代码不读模型设置，不写模型名，不写“没有就换另一个”的判断。没有可用模型时明确报错，由界面引导用户去设置。
+
+沿用主模型的档位可能超出目标模型的能力。一次性调用只在[后端请求准备阶段](../../src/app-hosts/linnya/application/one-shot-generation/functions/prepareGeneration.ts)通过 Linnkit 的 `resolveEffectiveEffort` 按目标模型裁剪，不改写用户选择。返回 `null` 时不发送思考参数，返回 `off` 时才映射为端口的 `none`。
 
 ## 5. 用量与诊断
 

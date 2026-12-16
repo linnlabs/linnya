@@ -21,7 +21,7 @@ function report(event: OneShotFailure, startedAt: number, request?: OneShotGener
   return event;
 }
 
-export function createOneShotGeneration({ text, record }: OneShotDependencies): OneShotGenerationUseCase {
+export function createOneShotGeneration({ text, getModelReasoning, record }: OneShotDependencies): OneShotGenerationUseCase {
   async function streamOneShot(
     input: unknown,
     onProgress: (event: OneShotProgress) => void,
@@ -37,7 +37,7 @@ export function createOneShotGeneration({ text, record }: OneShotDependencies): 
     if (!text) return report(failure('model_unavailable', 'catalog_unavailable'), start, request);
     try {
       const traceId = randomUUID();
-      const { generation, processResponse } = prepareGeneration(request, signal);
+      const { generation, processResponse } = prepareGeneration(request, getModelReasoning(modelId), signal);
       for (let retry = 0; ; retry++) {
         signal?.throwIfAborted();
         const startedAt = Date.now();
