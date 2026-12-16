@@ -14,10 +14,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AI_CALL_LEGACY_ALLOWLIST } from './model-inference-boundary/definitions/aiCallLegacyAllowlist';
 import {
-  evaluateAiCallBoundary,
   findAiSdkImportViolations,
   type AiCallSource,
 } from './model-inference-boundary/functions/analyzeAiCallBoundary';
+import { evaluateAiCallBoundary } from './model-inference-boundary/functions/evaluateAiCallBoundary';
 
 interface Violation {
   readonly rule: string;

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   analyzeAiCallBoundaryFile,
-  evaluateAiCallBoundary,
   findAiSdkImportViolations,
   type AiCallSource,
 } from '../guards/model-inference-boundary/functions/analyzeAiCallBoundary';
+import { evaluateAiCallBoundary } from '../guards/model-inference-boundary/functions/evaluateAiCallBoundary';
 import type { AiCallLegacyAllowlistEntry } from '../guards/model-inference-boundary/definitions/aiCallLegacyAllowlist';
 
 const ruleIds = (file: string, content: string): string[] =>
@@ -120,6 +120,29 @@ describe('INFERENCE-29 界面生成接口只能由各自 owner 发起', () => {
         'describe("/api/v1/conversation/next");',
       ].join('\n'),
     )).toEqual([]);
+  });
+
+  it('.vue 的 script setup 直接请求一次性生成接口会失败并报告原文件行号', () => {
+    const file = 'apps/renderer/domains/editor/ui/Example.vue';
+    const violations = analyzeAiCallBoundaryFile(
+      file,
+      [
+        '<template>',
+        '  <button @click="run">Generate</button>',
+        '</template>',
+        '',
+        '<script setup lang="ts">',
+        'async function run() {',
+        '  await fetch("/api/v1/ai/one-shot", { method: "POST" });',
+        '}',
+        '</script>',
+      ].join('\n'),
+    );
+    expect(violations).toMatchObject([{
+      rule: 'INFERENCE-29',
+      file,
+      line: 7,
+    }]);
   });
 });
 
