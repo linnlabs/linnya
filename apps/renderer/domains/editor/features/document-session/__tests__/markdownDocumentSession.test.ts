@@ -146,6 +146,46 @@ describe('审阅批注落库后的同步与保存', () => {
     expect((await save()).textContent).toBe('后文');
   });
 
+  it('保存早于同步时，同样接收审阅批注并保留草稿；段落已被删除也能保存', async () => {
+    const first = await setup();
+    first.store.updateAnnotation('a', { state: 'editing', draftContent: '批注草稿' });
+    editBlock(first.editor, 1, '未保存的后文');
+    const document = await first.save();
+    expect(document.child(0).attrs.annotations).toEqual([original, review]);
+    expect(document.child(1).textContent).toBe('未保存的后文');
+    expect(first.store.getAnnotationById('a')).toMatchObject({ state: 'editing', draftContent: '批注草稿' });
+
+    const second = await setup();
+    deleteFirstBlock(second.editor);
+    expect((await second.save()).textContent).toBe('后文');
+  });
+
+  it('远端把批注插在旧批注之前时保持远端顺序，不产生未保存状态', async () => {
+    const editor = createEditor();
+    await open(editor, { content: annotated([original]), pendingRevisions: [], versionNumber: 1 });
+    mocks.read.mockResolvedValueOnce({ success: true, data: { content: annotated([review, original]), pendingRevisions: [], versionNumber: 2 } });
+    await syncMarkdownDocumentSession(editor, 'doc-a');
+    expect(editor.state.doc.child(0).attrs.annotations).toEqual([review, original]);
+    expect(mocks.dirty).toHaveBeenLastCalledWith(false);
+  });
+
+  it('有待处理修订时收到批注，接受修订仍提交原始提议，不当成用户改过正文', async () => {
+    const editor = createEditor();
+    const revisions = pending('[链接](https://example.com)');
+    await open(editor, { content: annotated([original]), pendingRevisions: revisions, versionNumber: 1 });
+    mocks.read.mockResolvedValueOnce({ success: true, data: { content: annotated([original, review]), pendingRevisions: revisions, versionNumber: 2 } });
+    await syncMarkdownDocumentSession(editor, 'doc-a');
+    expect(mocks.dirty).toHaveBeenLastCalledWith(false);
+    mocks.commit.mockImplementationOnce(async (request: MarkdownRevisionCommit) => {
+      expect(request).toMatchObject({ expectedVersionNumber: 2, decision: { mode: 'accept' } });
+      expect(request.decision).not.toHaveProperty('mergedBlockIds');
+      expect(editor.schema.nodeFromJSON(request.baseline).child(0).attrs.annotations).toEqual([original, review]);
+      return { success: true, data: { content: request.baseline, pendingRevisions: [], versionNumber: 3 } };
+    });
+    await useRevisionStore(editor).acceptAllRevisionsInDocument();
+    expect(mocks.commit).toHaveBeenCalledOnce();
+  });
+
   it('同步前用户删掉的旧批注不会随新批注回来', async () => {
     const { store, sync, save } = await setup();
     store.removeAnnotation('a');

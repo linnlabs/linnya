@@ -1,5 +1,6 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
 import type { EditorState, Transaction } from 'prosemirror-state'
+import type { Transform } from 'prosemirror-transform'
 import {
   MarkdownAnnotationsSchema,
   type MarkdownAnnotation,
@@ -64,6 +65,7 @@ export function replaceRootBlockAnnotations(
 /**
  * 远端文档只比基线多出批注时，返回这些批注；还有其他差异时返回 null。
  * 与基线比较而不是与当前编辑器比较，用户刚删掉的旧批注才不会被当成新增带回来。
+ * 新批注必须排在旧批注之后：恢复历史版本时可能插在前面，追加会改掉原来的顺序。
  */
 export function readAddedAnnotations(
   base: ProseMirrorNode,
@@ -77,39 +79,29 @@ export function readAddedAnnotations(
     if (after.eq(before)) continue
     const blockId: unknown = after.attrs.id
     if (typeof blockId !== 'string') return null
-    const knownIds = new Set(
-      MarkdownAnnotationsSchema.parse(before.attrs.annotations ?? []).map(annotation => annotation.id)
-    )
+    const knownCount = MarkdownAnnotationsSchema.parse(before.attrs.annotations ?? []).length
     const annotations = MarkdownAnnotationsSchema.parse(after.attrs.annotations ?? [])
-    const known = annotations.filter(annotation => knownIds.has(annotation.id))
-    const withoutAdded = after.type.create({ ...after.attrs, annotations: known }, after.content, after.marks)
+    const withoutAdded = after.type.create(
+      { ...after.attrs, annotations: annotations.slice(0, knownCount) }, after.content, after.marks
+    )
     if (!withoutAdded.eq(before)) return null
-    for (const annotation of annotations) {
-      if (!knownIds.has(annotation.id)) added.push({ ...annotation, blockId })
-    }
+    added.push(...annotations.slice(knownCount).map(annotation => ({ ...annotation, blockId })))
   }
   return added
 }
 
-/**
- * 把已落库的批注追加到当前编辑器，不改正文，也不进入撤销历史。
- * 所在段落已被用户删除时，放弃该段的批注。
- */
-export function appendCommittedAnnotations(
-  state: EditorState,
+/** 把已落库的批注追加到所在段落，不改正文；段落已被用户删除时，放弃该段的批注。 */
+export function appendCommittedAnnotations<T extends Transform>(
+  transform: T,
   added: readonly DocumentOwnedAnnotation[]
-): Transaction {
-  const transaction = state.tr.setMeta('internal', true).setMeta('addToHistory', false)
-  state.doc.forEach((node, position) => {
+): T {
+  transform.doc.forEach((node, position) => {
     const incoming = added.filter(annotation => annotation.blockId === node.attrs.id)
     if (incoming.length === 0) return
-    transaction.setNodeMarkup(position, undefined, {
-      ...node.attrs,
-      annotations: MarkdownAnnotationsSchema.parse([
-        ...(node.attrs.annotations ?? []),
-        ...incoming.map(({ blockId: _blockId, ...annotation }) => annotation),
-      ]),
-    })
+    transform.setNodeAttribute(position, 'annotations', MarkdownAnnotationsSchema.parse([
+      ...(node.attrs.annotations ?? []),
+      ...incoming.map(({ blockId: _blockId, ...annotation }) => annotation),
+    ]))
   })
-  return transaction
+  return transform
 }

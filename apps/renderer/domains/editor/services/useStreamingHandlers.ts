@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
 import { STREAMING_PLUGIN_KEY } from '../extensions/clipboard/markdown/definitions/streamingPluginKey'
 import { processQueue } from '../extensions/clipboard/markdown/streaming/queueProcessor'
 import {
@@ -33,6 +34,8 @@ export function useStreamingHandlers(editor: Editor) {
       parseError = error
     }
     const position = insert(tail, true, !success || !!parseError)
+    // 生成刚结束就接着打字时，手写内容应能单独撤销。
+    if (!editor.isDestroyed) editor.view.dispatch(closeHistory(editor.state.tr))
     if (parseError) throw parseError
     if (success && typeof position === 'number') {
       await positionTextSelectionWithHandshake(editor, position)

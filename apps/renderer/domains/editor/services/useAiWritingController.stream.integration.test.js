@@ -270,6 +270,14 @@ describe('AI 写作流式插入与并发编辑', () => {
     expect(blockTexts(editor)).toEqual(['前文'])
   })
 
+  it('生成结束后立刻在生成段落里打字，手写内容可以单独撤销', async () => {
+    const editor = await createEditor([root('empty'), root('tail', '后文')])
+    await write(editor, 2, ['生成'])
+    editor.view.dispatch(editor.state.tr.insertText('手写', findTextPos(editor, '生成') + 2))
+    expect(editor.commands.undo()).toBe(true)
+    expect(blockTexts(editor)).toEqual(['生成', '后文'])
+  })
+
   it('写作途中用户在上方插入新段落：插件映射插入位置，后续分片顺序仍正确，且空块首片路径不退化', async () => {
     // 1) 在有内容块后流式写作：第一段落地后用户在上方插入新段落，第二段必须紧跟第一段之后
     const editor = await createEditor([
