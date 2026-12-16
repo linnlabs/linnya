@@ -93,7 +93,7 @@ async function close(fixture: Fixture) {
 
 async function project(fixture: Fixture): Promise<string> {
   const projectId = createProjectLifecycle(fixture.db).create({ name: 'Parallel fixture' });
-  await fixture.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
+  await fixture.eventStore.ensureConversation(conversationId, [], projectId);
   return projectId;
 }
 

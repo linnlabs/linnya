@@ -39,7 +39,7 @@ async function createRuntime() {
   ])
     db.exec(ddl);
   const host = new SQLiteEventStore(db);
-  await host.ensureConversation(conversationId, [], undefined, 'agent');
+  await host.ensureConversation(conversationId, [], undefined);
   const runs = new SQLiteRunRegistryStore(db);
   await runs.save({
     runId,

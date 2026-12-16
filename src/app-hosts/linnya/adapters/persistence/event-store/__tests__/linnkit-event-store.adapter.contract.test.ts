@@ -87,7 +87,7 @@ describe('LinnyaEventStoreAdapter - linnkit EventStore contract', () => {
     const conversationId = 'conv-linnkit-auto-run';
     const seed = makeUserInput('seed-auto-run', conversationId, 'seed', 100);
 
-    await host.ensureConversation(conversationId, [seed], undefined, 'agent');
+    await host.ensureConversation(conversationId, [seed], undefined);
     await expect(
       adapter.append(
         createPersistedEvent('0000000001000-0000', 'turn-supervisor-1', conversationId, 'runtime-auto-run-1', 1000),
@@ -102,7 +102,7 @@ describe('LinnyaEventStoreAdapter - linnkit EventStore contract', () => {
     const conversationId = 'conv-linnkit-latest';
     const seed = makeUserInput('seed-latest', conversationId, 'seed', 100);
 
-    await host.ensureConversation(conversationId, [seed], undefined, 'agent');
+    await host.ensureConversation(conversationId, [seed], undefined);
     const session = await host.beginRunSession(conversationId, 'turn-linnkit-latest', { kind: 'agent' });
     await adapter.append(
       createPersistedEvent('0000000001000-0000', session.runId, conversationId, 'runtime-latest-1', 1000),
@@ -123,7 +123,7 @@ describe('LinnyaEventStoreAdapter - linnkit EventStore contract', () => {
     const conversationId = 'conv-linnkit-range';
     const seed = makeUserInput('seed-range', conversationId, 'seed', 100);
 
-    await host.ensureConversation(conversationId, [seed], undefined, 'agent');
+    await host.ensureConversation(conversationId, [seed], undefined);
     const session = await host.beginRunSession(conversationId, 'turn-linnkit-range', { kind: 'agent' });
     await adapter.append(
       createPersistedEvent('0000000001000-0000', session.runId, conversationId, 'runtime-range-1', 1000),
@@ -160,7 +160,7 @@ describe('LinnyaEventStoreAdapter - linnkit EventStore contract', () => {
     const { adapter, host, db } = createStore();
     const conversationId = 'conv-linnkit-ephemeral';
     const seed = makeUserInput('seed-ephemeral', conversationId, 'seed', 100);
-    await host.ensureConversation(conversationId, [seed], undefined, 'agent');
+    await host.ensureConversation(conversationId, [seed], undefined);
     const session = await host.beginRunSession(conversationId, 'turn-linnkit-ephemeral', { kind: 'agent' });
     const event = routeRuntimeEvent(
       createFinalAnswerChunkEvent('chunk-ephemeral', conversationId, 'turn-1', 'answer-1', 0, 'draft', {
@@ -182,7 +182,7 @@ describe('LinnyaEventStoreAdapter - linnkit EventStore contract', () => {
     const conversationId = 'conv-linnkit-duplicate';
     const seed = makeUserInput('seed-duplicate', conversationId, 'seed', 100);
 
-    await host.ensureConversation(conversationId, [seed], undefined, 'agent');
+    await host.ensureConversation(conversationId, [seed], undefined);
     const session = await host.beginRunSession(conversationId, 'turn-linnkit-duplicate', { kind: 'agent' });
     await adapter.append(
       createPersistedEvent('0000000001000-0000', session.runId, conversationId, 'runtime-duplicate-1', 1000),

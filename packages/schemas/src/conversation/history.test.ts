@@ -30,7 +30,6 @@ describe('conversation history wire contract', () => {
       success: true,
       ...listItem,
       current_revision: 3,
-      mode: 'agent',
     }).selected_agent_id).toBe('plugin_agent_fixture');
   });
 

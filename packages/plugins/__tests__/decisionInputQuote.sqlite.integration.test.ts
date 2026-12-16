@@ -70,7 +70,7 @@ afterEach(async () => {
 });
 async function seed() {
   projectId = createProjectLifecycle(fixture.db).create({ name: 'Source quote scope' });
-  await fixture.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
+  await fixture.eventStore.ensureConversation(conversationId, [], projectId);
   const migrationDb = adaptPluginMigrationDatabase(fixture.db);
   for (const migration of decisionMigrations) migration.up(migrationDb);
   const output = executeDecisionCommand({ kind: 'create', model: DecisionModelSchema.parse(remoteOfferModel()) }, fixture.db, projectId);

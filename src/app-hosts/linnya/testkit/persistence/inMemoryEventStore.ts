@@ -127,7 +127,6 @@ export class InMemoryEventStore implements IEventStore {
     conversationId: string,
     initialEvents: RuntimeEvent[],
     projectId?: string,
-    mode?: string,
   ): Promise<void> {
     if (!this.eventsByConversation.has(conversationId)) {
       this.eventsByConversation.set(conversationId, []);
@@ -140,7 +139,6 @@ export class InMemoryEventStore implements IEventStore {
         projectId: projectId ?? existing.projectId,
         metadata: {
           ...existing.metadata,
-          mode: mode ?? existing.metadata.mode,
           title: existing.metadata.title || 'New Chat',
           preview_text: existing.metadata.preview_text ?? derivePreviewText(initialEvents),
         },
@@ -161,7 +159,6 @@ export class InMemoryEventStore implements IEventStore {
         total_events: 0,
         user_message_count: 0,
         is_pinned: false,
-        mode,
         selected_agent_id: null,
       },
     });
@@ -370,7 +367,6 @@ export class InMemoryEventStore implements IEventStore {
         user_message_count: storedEvents.filter((event) => event.type === 'user_input').length,
         is_pinned: existing?.metadata.is_pinned ?? false,
         pinned_at: existing?.metadata.pinned_at,
-        mode: existing?.metadata.mode,
         selected_agent_id: existing?.metadata.selected_agent_id ?? null,
       },
     });

@@ -40,7 +40,7 @@ async function createStore() {
   for (const schema of CONVERSATION_SCHEMAS) db.exec(schema);
   const store = new SQLiteEventStore(db);
   openStores.push(store);
-  await store.ensureConversation(conversationId, [], undefined, 'agent');
+  await store.ensureConversation(conversationId, [], undefined);
   const session = await store.beginRunSession(conversationId, runId, { kind: 'agent' });
   return { db, store, session };
 }

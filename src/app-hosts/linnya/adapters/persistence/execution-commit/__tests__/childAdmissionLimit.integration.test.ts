@@ -69,7 +69,7 @@ async function runtime() {
     'CREATE TABLE projects (id TEXT PRIMARY KEY); CREATE TABLE assets (id TEXT PRIMARY KEY);'
   );
   for (const ddl of [...CONVERSATION_SCHEMAS, ...RUN_DESCRIPTORS_SCHEMA]) db.exec(ddl);
-  await new SQLiteEventStore(db).ensureConversation(conversationId, [], undefined, 'agent');
+  await new SQLiteEventStore(db).ensureConversation(conversationId, [], undefined);
   return {
     db,
     admission: new SqliteRunAdmissionCommit(db),

@@ -10,7 +10,6 @@ interface DirectConversationFactsDelegate {
     conversationId: string,
     initialEvents: RuntimeEvent[],
     projectId?: string,
-    mode?: string,
   ): Promise<void>;
 }
 
@@ -26,8 +25,7 @@ export function createDirectFlowConversationAdmissionPort(
       await delegate.ensureConversation(
         input.conversationId,
         [...input.initialEvents],
-        input.projectId,
-        input.mode,
+        input.projectId
       );
       return input.admitted();
     },

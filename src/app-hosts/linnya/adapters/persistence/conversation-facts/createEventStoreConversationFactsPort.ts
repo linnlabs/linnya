@@ -22,8 +22,7 @@ export function createEventStoreConversationFactsPort(
       await eventStore.ensureConversation(
         input.conversationId,
         [...input.initialEvents],
-        input.projectId,
-        input.mode,
+        input.projectId
       );
     },
   });

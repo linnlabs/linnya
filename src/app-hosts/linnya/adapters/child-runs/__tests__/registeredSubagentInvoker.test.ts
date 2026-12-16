@@ -742,7 +742,7 @@ describe('RegisteredChildRunInvoker', () => {
       'turn-seed',
       '父问题'
     );
-    await host.ensureConversation(conversationId, [seed], undefined, 'agent');
+    await host.ensureConversation(conversationId, [seed], undefined);
 
     createLinnyaAuditRuntime({ readRunLevel: async () => 'response', level: 'response', sink: audit.createEventStoreAudit({ eventStore: adapter }) });
     const registryStore = new SQLiteRunRegistryStore(db);
@@ -961,8 +961,7 @@ describe('RegisteredChildRunInvoker', () => {
           '执行一个会在工具运行中取消的子任务'
         ),
       ],
-      undefined,
-      'agent'
+      undefined
     );
 
     const registryStore = new SQLiteRunRegistryStore(db);
@@ -1166,7 +1165,7 @@ describe('RegisteredChildRunInvoker', () => {
       'turn-concurrent-child-parent',
       '并发执行两个子任务'
     );
-    await host.ensureConversation(conversationId, [seed], undefined, 'agent');
+    await host.ensureConversation(conversationId, [seed], undefined);
 
     const registryStore = new SQLiteRunRegistryStore(db);
     const supervisor = new runSupervisor.DefaultRunSupervisor<AgentInvocationRequest>({
@@ -1354,7 +1353,7 @@ describe('RegisteredChildRunInvoker', () => {
       'turn-seed',
       '父问题'
     );
-    await host.ensureConversation(conversationId, [seed], undefined, 'agent');
+    await host.ensureConversation(conversationId, [seed], undefined);
 
     const registryStore = new SQLiteRunRegistryStore(db);
     const rootSupervisor = new runSupervisor.DefaultRunSupervisor<AgentInvocationRequest>({

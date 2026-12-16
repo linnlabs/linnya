@@ -61,7 +61,6 @@ export interface FlowConversationAdmissionInput<T> {
   readonly conversationId: string;
   readonly initialEvents: readonly RuntimeEvent[];
   readonly projectId?: string;
-  readonly mode?: string;
   readonly admitted: () => Promise<T> | T;
 }
 
@@ -92,7 +91,6 @@ export function createFlowConversationAdmissionPort(
         conversationId: input.conversationId,
         initialEvents: input.initialEvents,
         ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
-        ...(input.mode !== undefined ? { mode: input.mode } : {}),
       }, () => input.admitted());
     },
   });

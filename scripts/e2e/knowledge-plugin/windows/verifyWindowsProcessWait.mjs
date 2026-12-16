@@ -14,7 +14,7 @@ async function runParentTurn(app, modelId) {
     body: JSON.stringify({
       conversation_id: conversationId,
       new_events: [{ type: 'user_input', source: 'user', timestamp: Date.now(), content: 'Wait for the sample command to finish.' }],
-      options: { mode: 'agent', selected_agent_id: 'default', persist: true, model_id: modelId },
+      options: { selected_agent_id: 'default', persist: true, model_id: modelId },
     }), signal: AbortSignal.timeout(120_000),
   });
   assert.equal(response.status, 200);

@@ -12,7 +12,7 @@ export async function readPersistedResearchCards(conversationId: string, runId: 
   try {
     const db = service.getDb();
     const store = new SQLiteEventStore(db);
-    await store.ensureConversation(conversationId, [], undefined, 'agent');
+    await store.ensureConversation(conversationId, [], undefined);
     const session = await store.beginRunSession(conversationId, runId, { kind: 'agent' });
     const traces = new SqliteSubrunTraceHistoryProjector(db);
     for (const event of events) {

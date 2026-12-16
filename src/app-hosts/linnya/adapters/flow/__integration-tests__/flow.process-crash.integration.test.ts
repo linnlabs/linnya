@@ -53,7 +53,7 @@ describe('real process crash recovery with Audit off', () => {
   it('SIGKILL 后启动重建原运行，受管写入不重复且无需用户消息', async () => {
     const initial = await open([]);
     const projectId = createProjectLifecycle(initial.db).create({ name: 'Recovery' });
-    await initial.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
+    await initial.eventStore.ensureConversation(conversationId, [], projectId);
     initial.close();
     closeFixtures.pop();
     resetAgentRuntimeSingletonsForTest();

@@ -150,7 +150,7 @@ describe('cancelled serial tool batch SQLite recovery', () => {
     const executionStarted = createLatch();
     const db = createWorkspaceDatabase(databasePath);
     const hostStore = new SQLiteEventStore(db);
-    await hostStore.ensureConversation(conversationId, [], undefined, 'agent');
+    await hostStore.ensureConversation(conversationId, [], undefined);
     await hostStore.beginRunSession(conversationId, runId, { kind: 'agent' });
 
     const eventStore = new LinnyaEventStoreAdapter(db, hostStore);

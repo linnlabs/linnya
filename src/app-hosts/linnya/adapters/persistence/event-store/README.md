@@ -45,6 +45,7 @@ event-store/
 - `conversations.is_pinned / pinned_at` 是历史列表排序语义，前端不能用内存状态替代
 - 会话发起入口 `origin` 保存在 `conversations.metadata`，唯一写入方是 `materializeOriginConversation`，唯一读取口径是 `functions/conversationMetadata.ts` 的 `readConversationOrigin`（历史列表与项目对话查询共用）；读到未知值显式失败，不当作普通会话
 - `ConversationListItem.project_id` 是 scoped history 的归属契约；列表和 metadata 都必须透传，不能只在查询条件里使用
+- 旧 `conversations.metadata.mode` 已退役，不迁移也不清洗；读取列表、metadata 或继续写入都保持原 JSON 与其他键不变
 - 持久化资格统一走 `requirePersistableRoutedRuntimeEvent(...)`；`ephemeral` / `tool_process` 直写必须失败
 - `RunSession` 参数只做 conversation/run 一致性校验；事件身份只读顶层正式字段，不从 metadata 或 session 补齐
 - `runs.kind` 只有 `user_input | agent`：前者是 Host 用户输入事实批次，后者是 Agent run；权威定义在 `../definitions/conversationRunKind.ts`，EventStore 与 RunRegistry 禁止各自定义字面量

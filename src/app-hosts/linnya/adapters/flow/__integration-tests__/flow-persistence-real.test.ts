@@ -178,7 +178,6 @@ describe('真实持久化场景测试', () => {
         conversationId: 'conv-test',
         initialEvents: events,
         projectId: 'project-1',
-        mode: 'agent',
         admitted: () => 'run-owner-registered',
       });
 
@@ -187,7 +186,6 @@ describe('真实持久化场景测试', () => {
         'conv-test',
         events,
         'project-1',
-        'agent',
       );
     });
   });

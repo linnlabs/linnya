@@ -59,7 +59,7 @@ beforeEach(async () => {
   setPluginRuntimeStateForTests({ enabledPluginIds: ['platform', 'decision'], installedPluginIds: ['platform', 'decision'] });
   replacePluginSkillSourceRoots([{ pluginId: 'decision', root: join(import.meta.dirname, '../decision/resources/skills') }]); invalidateSkillCache();
   project = createProjectLifecycle(fixture.db).create({ name: 'Delivery fixture' });
-  await fixture.eventStore.ensureConversation(conversation, [], project, 'agent');
+  await fixture.eventStore.ensureConversation(conversation, [], project);
   const migrationDb = adaptPluginMigrationDatabase(fixture.db);
   for (const migration of decisionMigrations) migration.up(migrationDb);
   const created = executeDecisionCommand({ kind: 'create', model: DecisionModelSchema.parse(deliveryPurchaseModel()) }, fixture.db, project);

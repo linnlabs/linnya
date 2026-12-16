@@ -276,7 +276,7 @@ async function main(): Promise<void> {
     }
 
     const firstEvent = buildUserEvent(createUserInputEvent, args.conversationId, 1, Date.now());
-    await store.ensureConversation(args.conversationId, [firstEvent], projectId, 'agent');
+    await store.ensureConversation(args.conversationId, [firstEvent], projectId);
     await store.updateTitle(args.conversationId, title);
 
     const baseTimestamp = Date.now() - args.turns * 2_000;

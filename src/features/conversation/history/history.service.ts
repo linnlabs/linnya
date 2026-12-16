@@ -53,7 +53,7 @@ function normalizeReadDirection(value: ReadEventsQuery['direction']): 'forward' 
   return value === 'forward' ? 'forward' : 'backward';
 }
 
-// 只投影两个响应共有的公开字段。mode 仅属于元数据，定时任务折叠信息仅属于列表。
+// 只投影两个响应共有的公开字段；定时任务折叠信息仅属于列表。
 function projectHistoryItem(item: ConversationListItem) {
   return {
     conversation_id: item.conversation_id,
@@ -252,7 +252,6 @@ export class HistoryService {
       return metadata && {
         ...projectHistoryItem(metadata),
         current_revision: metadata.total_events,
-        mode: metadata.mode,
       };
     } catch (error) {
       logger.error('Failed to get conversation metadata', { conversationId, error });

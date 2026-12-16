@@ -50,8 +50,8 @@ async function createFixture(mode: FixtureMode = 'legacy', repeated = false) {
   const documents = new MarkdownDocumentService(db);
   const projectId = createProjectLifecycle(db).create({ name: 'Citation alias lifecycle' });
   const events = new SQLiteEventStore(db);
-  await events.ensureConversation('original', [], projectId, 'agent');
-  await events.ensureConversation('current', [], projectId, 'agent');
+  await events.ensureConversation('original', [], projectId);
+  await events.ensureConversation('current', [], projectId);
   const claimStore = new SqliteCitationRefClaimStore(db);
   const anchor: CitationSourceAnchor = mode === 'knowledge'
     ? { sourceType: 'knowledge_base', docId: 'knowledge-document', blockId: 'knowledge-block' }

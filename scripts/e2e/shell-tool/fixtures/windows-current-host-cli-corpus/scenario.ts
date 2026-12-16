@@ -311,13 +311,13 @@ export async function runWindowsCurrentHostCliCorpusScenario(input: {
     const projects = createProjectLifecycle(db);
     const projectId = projects.create({ name: 'Windows conversations' });
     const otherProject = projects.create({ name: 'Windows private conversations' });
-    await eventStore.ensureConversation(CONVERSATION_ID, [], projectId, 'agent');
+    await eventStore.ensureConversation(CONVERSATION_ID, [], projectId);
     const registry = new SQLiteRunRegistryStore(db);
     for (const [conversationId, project, content] of [
       ['conversation-windows-readable', projectId, '定价的可读回答'],
       ['conversation-windows-private', otherProject, '其他项目的秘密'],
     ]) {
-      await eventStore.ensureConversation(conversationId, [], project, 'agent');
+      await eventStore.ensureConversation(conversationId, [], project);
       const runId = RunIdSchema.parse(`run-${conversationId}`);
       await registry.save({ runId, conversationId, status: 'cancelled', agentSpecId: 'research_v1',
         startedAt: Date.now(), updatedAt: Date.now(), metadata: { lane: 'foreground' } });

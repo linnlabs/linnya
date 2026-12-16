@@ -89,7 +89,6 @@ export interface ConversationListItem {
   project_id?: string | null;
   is_pinned: boolean;
   pinned_at?: number;
-  mode?: string;
   selected_agent_id: ConversationSelectedAgentId | null;
   /** 发起入口；只有 Linnya CLI 创建的会话带此字段，保存在 metadata 中。 */
   origin?: ConversationOrigin;
@@ -177,7 +176,7 @@ export interface IEventStore {
    * @param initialEvents - 用于提取标题和预览的初始事件
    * @returns Promise<void>
    */
-  ensureConversation(conversationId: string, initialEvents: RuntimeEvent[], projectId?: string, mode?: string): Promise<void>;
+  ensureConversation(conversationId: string, initialEvents: RuntimeEvent[], projectId?: string): Promise<void>;
 
   /**
    * 读取原始 RuntimeEvent（从 events 事实表读取）

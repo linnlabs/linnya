@@ -114,7 +114,7 @@ async function continueRoot(fixture: Fixture) {
 }
 async function project(fixture: Fixture) {
   const projectId = createProjectLifecycle(fixture.db).create({ name: 'Synthetic research' });
-  await fixture.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
+  await fixture.eventStore.ensureConversation(conversationId, [], projectId);
   return projectId;
 }
 async function facts(fixture: Fixture) {

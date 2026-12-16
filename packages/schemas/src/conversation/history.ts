@@ -67,7 +67,6 @@ export const ConversationCleanupRetryResponseSchema = z.object({
 export const ConversationHistoryMetadataSchema = ConversationHistoryListItemSchema
   .extend({
     current_revision: z.number().int().nonnegative(),
-    mode: z.string().optional(),
   })
   .strict();
 

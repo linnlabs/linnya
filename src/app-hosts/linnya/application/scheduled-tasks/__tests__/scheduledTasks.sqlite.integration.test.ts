@@ -40,7 +40,7 @@ function fixture(databasePath = ':memory:', buildTime?: number) {
       execution: {
         async start(task, run, _model, prepared) {
           const conversation = `conversation:${run.id}`;
-          await eventStore.ensureConversation(conversation, [], 'project', 'agent');
+          await eventStore.ensureConversation(conversation, [], 'project');
           prepared(conversation);
           facts.set(run.id, { state: 'running', runId: run.id });
           admitted.push(task.name);
@@ -530,7 +530,7 @@ describe('scheduled tasks with a wall clock and real SQLite', () => {
     await f.at(HOUR);
     const first = f.transition(a, 'completed');
     await f.at(HOUR + 1_000);
-    await f.eventStore.ensureConversation('ordinary', [], 'project', 'agent');
+    await f.eventStore.ensureConversation('ordinary', [], 'project');
     await f.at(2 * HOUR);
     const second = f.transition(a, 'completed');
     await f.at(2 * HOUR + 1_000);

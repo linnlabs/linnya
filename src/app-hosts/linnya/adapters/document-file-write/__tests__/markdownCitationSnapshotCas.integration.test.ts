@@ -86,7 +86,7 @@ beforeEach(async () => {
   const workspaceService = new WorkspaceService(db);
   const projectId = createProjectLifecycle(db).create({ name: 'Citation snapshot CAS' });
   documents = new MarkdownDocumentService(db);
-  await new SQLiteEventStore(db).ensureConversation(conversationId, [], undefined, 'agent');
+  await new SQLiteEventStore(db).ensureConversation(conversationId, [], undefined);
   context = { conversationId };
   const allocator = createCitationRefAllocator({
     conversationId, claimStore: new SqliteCitationRefClaimStore(db),

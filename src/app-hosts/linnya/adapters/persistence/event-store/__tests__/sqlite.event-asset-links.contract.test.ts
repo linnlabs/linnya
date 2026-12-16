@@ -134,7 +134,7 @@ describe('SQLiteEventStore conversation event asset links', () => {
       attachments: [first, second],
       timestamp: 1000,
     });
-    await store.ensureConversation(conversationId, [event], 'project-assets', 'agent');
+    await store.ensureConversation(conversationId, [event], 'project-assets');
     const session = await store.beginRunSession(conversationId, 'run-assets', { kind: 'agent' });
 
     await store.appendEventToRun(session, routeForSession(event, session), {
@@ -211,7 +211,7 @@ describe('SQLiteEventStore conversation event asset links', () => {
       'old store',
       { attachments: [firstRef], timestamp: 1000 },
     );
-    await store.ensureConversation(conversationId, [firstEvent], undefined, 'agent');
+    await store.ensureConversation(conversationId, [firstEvent], undefined);
     const firstSession = await store.beginRunSession(conversationId, 'run-store-old', { kind: 'agent' });
     await store.appendEventToRun(firstSession, routeForSession(firstEvent, firstSession), {
       assetCommits: [{ ...assetCommit(firstRef), storagePath: 'previous-store/content.png' }],
@@ -252,7 +252,7 @@ describe('SQLiteEventStore conversation event asset links', () => {
       attachments: [ref],
       timestamp: 1000,
     });
-    await store.ensureConversation(conversationId, [firstEvent], undefined, 'agent');
+    await store.ensureConversation(conversationId, [firstEvent], undefined);
     const session = await store.beginRunSession(conversationId, 'run-shared', { kind: 'agent' });
     await store.appendEventToRun(session, routeForSession(firstEvent, session), { assetCommits: [assetCommit(ref)] });
 
@@ -338,7 +338,7 @@ describe('SQLiteEventStore conversation event asset links', () => {
       attachments: [ref],
       timestamp: 1000,
     });
-    await store.ensureConversation(conversationId, [userEvent], undefined, 'agent');
+    await store.ensureConversation(conversationId, [userEvent], undefined);
     const session = await store.beginRunSession(conversationId, 'run-tool-asset-rollback', { kind: 'agent' });
     await store.appendEventToRun(session, routeForSession(userEvent, session), { assetCommits: [assetCommit(ref)] });
     const invalidToolRef = { ...ref, id: 'attachment-tool-invalid', width: ref.width + 1 };
@@ -375,7 +375,7 @@ describe('SQLiteEventStore conversation event asset links', () => {
       attachments: [ref],
       timestamp: 1000,
     });
-    await store.ensureConversation(conversationId, [event], undefined, 'agent');
+    await store.ensureConversation(conversationId, [event], undefined);
     const session = await store.beginRunSession(conversationId, 'run-assets-rollback', { kind: 'agent' });
 
     await expect(store.appendEventToRun(session, routeForSession(event, session), {
@@ -412,7 +412,7 @@ describe('SQLiteEventStore conversation event asset links', () => {
       attachments: [originalRef],
       timestamp: 1000,
     });
-    await store.ensureConversation(conversationId, [original], undefined, 'agent');
+    await store.ensureConversation(conversationId, [original], undefined);
     const originalSession = await store.beginRunSession(conversationId, 'run-replace-original', { kind: 'agent' });
     await store.appendEventToRun(originalSession, routeForSession(original, originalSession), { assetCommits: [assetCommit(originalRef)] });
 
@@ -485,7 +485,7 @@ describe('SQLiteEventStore conversation event asset links', () => {
       attachments: [originalRef],
       timestamp: 1000,
     });
-    await store.ensureConversation(conversationId, [original], undefined, 'agent');
+    await store.ensureConversation(conversationId, [original], undefined);
     const originalSession = await store.beginRunSession(conversationId, 'run-replace-rollback-original', { kind: 'agent' });
     const routedOriginal = routeForSession(original, originalSession);
     await store.appendEventToRun(originalSession, routedOriginal, { assetCommits: [assetCommit(originalRef)] });
@@ -543,7 +543,7 @@ describe('SQLiteEventStore conversation event asset links', () => {
       attachments: [ref],
       timestamp: 1000,
     });
-    await store.ensureConversation(conversationId, [first], undefined, 'agent');
+    await store.ensureConversation(conversationId, [first], undefined);
     const firstSession = await store.beginRunSession(conversationId, 'run-assets-kept', { kind: 'agent' });
     await store.appendEventToRun(firstSession, routeForSession(first, firstSession), { assetCommits: [assetCommit(ref)] });
     db.prepare('UPDATE runs SET start_ts = 1000 WHERE id = ?').run(firstSession.runId);
@@ -602,7 +602,7 @@ describe('SQLiteEventStore conversation event asset links', () => {
     const firstEvent = createUserInputEvent('event-delete-one', 'conv-delete-one', 'run-delete-one', 'one', {
       attachments: [firstRef],
     });
-    await store.ensureConversation('conv-delete-one', [firstEvent], undefined, 'agent');
+    await store.ensureConversation('conv-delete-one', [firstEvent], undefined);
     await appendUserWithAsset({
       store,
       conversationId: 'conv-delete-one',
@@ -624,7 +624,7 @@ describe('SQLiteEventStore conversation event asset links', () => {
     const secondEvent = createUserInputEvent('event-delete-batch', 'conv-delete-batch', 'run-delete-batch', 'batch', {
       attachments: [secondRef],
     });
-    await store.ensureConversation('conv-delete-batch', [secondEvent], undefined, 'agent');
+    await store.ensureConversation('conv-delete-batch', [secondEvent], undefined);
     await appendUserWithAsset({
       store,
       conversationId: 'conv-delete-batch',

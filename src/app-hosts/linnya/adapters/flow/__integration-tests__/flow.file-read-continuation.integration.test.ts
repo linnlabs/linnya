@@ -80,7 +80,7 @@ async function seedCitedDocument(
   projectId: string
 ): Promise<void> {
   // 通过正式 producer facts + 文档写入端口构造自包含引用，下一会话只用 read_file 接纳。
-  await current.eventStore.ensureConversation('source-seed', [], projectId, 'agent');
+  await current.eventStore.ensureConversation('source-seed', [], projectId);
   const session = await current.eventStore.beginRunSession('source-seed', 'source-seed-run', {
     kind: 'agent',
   });
@@ -237,7 +237,7 @@ describe('file pagination and archived continuation through the actual next mode
         return output;
       });
       const conversationId = `file-read-${view}`;
-      await fixture.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
+      await fixture.eventStore.ensureConversation(conversationId, [], projectId);
       const live: ConversationRealtimeEvent[] = [];
       await fixture.flow.next(
         {
@@ -311,7 +311,7 @@ describe('file pagination and archived continuation through the actual next mode
     ]);
     const projectId = createProjectLifecycle(fixture.db).create({ name: 'Read admission' });
     const conversationId = 'read-admission';
-    await fixture.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
+    await fixture.eventStore.ensureConversation(conversationId, [], projectId);
     await fixture.flow.next(
       {
         conversation_id: conversationId,

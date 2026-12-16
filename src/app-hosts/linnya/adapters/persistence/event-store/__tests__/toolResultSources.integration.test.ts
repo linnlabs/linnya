@@ -22,7 +22,7 @@ describe('工具卡读取产生各字段的 Runtime 事实', () => {
       if (!decision || !wait || !isRecord(wait.form)) throw new Error('Missing interactive tool fixture');
       const form = wait.form;
       const cid = wait.conversation_id;
-      await store.ensureConversation(cid, [], undefined, 'agent');
+      await store.ensureConversation(cid, [], undefined);
       const session = await store.beginRunSession(cid, wait.run_id, { kind: 'agent' });
       const routing = { run_id: wait.run_id, lane: 'foreground', visibility: 'conversation' } as const;
       await store.appendEventToRun(session, parseRoutedRuntimeEvent(decision));
@@ -69,7 +69,7 @@ describe('工具卡读取产生各字段的 Runtime 事实', () => {
     try {
       for (const cid of ['healthy', 'broken']) {
         const runId = 'run-' + cid;
-        await store.ensureConversation(cid, [], undefined, 'agent');
+        await store.ensureConversation(cid, [], undefined);
         const session = await store.beginRunSession(cid, runId, { kind: 'agent' });
         const event = createToolOutputEvent('output-' + cid, cid, 'turn', 'fixture_tool', 'call',
           { status: 'success', observation: '文件内容', data: { text: '文件内容' } },

@@ -67,7 +67,7 @@ describe('file edit feedback through durable Flow and the next model request', (
     const live: ConversationRealtimeEvent[] = [];
     const conversationId = 'normalized-edit-feedback';
     const projectId = createProjectLifecycle(fixture.db).create({ name: 'Normalized edit feedback' });
-    await fixture.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
+    await fixture.eventStore.ensureConversation(conversationId, [], projectId);
     await fixture.flow.next({
       conversation_id: conversationId,
       project_id: projectId,
@@ -165,7 +165,7 @@ describe('file edit feedback through durable Flow and the next model request', (
     ]);
     const conversationId = `file-edit-batch-${count}`;
     const projectId = createProjectLifecycle(fixture.db).create({ name: 'Batch feedback' });
-    await fixture.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
+    await fixture.eventStore.ensureConversation(conversationId, [], projectId);
     const live: ConversationRealtimeEvent[] = [];
     await fixture.flow.next(
       {
@@ -281,7 +281,7 @@ describe('file edit feedback through durable Flow and the next model request', (
     ]);
     const conversationId = 'file-edit-feedback';
     const projectId = createProjectLifecycle(fixture.db).create({ name: 'Edit feedback' });
-    await fixture.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
+    await fixture.eventStore.ensureConversation(conversationId, [], projectId);
     await fixture.flow.next(
       {
         conversation_id: conversationId,

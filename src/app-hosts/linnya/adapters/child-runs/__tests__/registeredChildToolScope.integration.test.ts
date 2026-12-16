@@ -73,7 +73,7 @@ async function openDurableChildScope() {
   const db = database.getDb();
   const parent = parentContext();
   const eventStore = new SQLiteEventStore(db);
-  await eventStore.ensureConversation('conversation-child-scope', [], undefined, 'agent');
+  await eventStore.ensureConversation('conversation-child-scope', [], undefined);
   await eventStore.beginRunSession('conversation-child-scope', 'parent-child-scope', {
     kind: 'agent',
   });

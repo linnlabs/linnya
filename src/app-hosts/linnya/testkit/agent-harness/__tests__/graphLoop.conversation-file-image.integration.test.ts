@@ -89,7 +89,7 @@ describe.each<ToolImageProviderSurface>(['openai_responses', 'anthropic_messages
           `conversation-file-seed-turn-${surface}`,
           '请读取刚刚渲染的第一张幻灯片',
         );
-        await store.ensureConversation(conversationId, [seed], projectId, 'agent');
+        await store.ensureConversation(conversationId, [seed], projectId);
 
         const claims = createInMemoryToolResultAssetClaimRegistry({
           createClaimId: () => `conversation-file-claim-${surface}`,

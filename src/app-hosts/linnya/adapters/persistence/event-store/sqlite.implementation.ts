@@ -94,19 +94,6 @@ interface RunOwnerRow {
   parent_run_id: string | null;
 }
 
-function readConversationMode(
-  row: Pick<ConversationRow, 'conversation_id' | 'metadata'>
-): string | undefined {
-  try {
-    if (!row.metadata) return undefined;
-    const meta = JSON.parse(row.metadata) as { mode?: unknown };
-    return typeof meta.mode === 'string' ? meta.mode : undefined;
-  } catch (e) {
-    logger.warn(`Failed to parse metadata for conversation ${row.conversation_id}`, e);
-    return undefined;
-  }
-}
-
 function toConversationListItem(row: ConversationRow): ConversationListItem {
   const origin = readConversationOrigin(row.conversation_id, row.metadata);
   return {
@@ -120,7 +107,6 @@ function toConversationListItem(row: ConversationRow): ConversationListItem {
     project_id: row.project_id,
     is_pinned: row.is_pinned === 1,
     pinned_at: typeof row.pinned_at === 'number' ? row.pinned_at : undefined,
-    mode: readConversationMode(row),
     selected_agent_id: readConversationSelectedAgentId(row.selected_agent_id),
     ...(origin ? { origin } : {}),
     ...(row.scheduled_task_id ? { scheduled_task: ScheduledConversationFoldSchema.parse({
@@ -1000,11 +986,10 @@ export class SQLiteEventStore implements IEventStore {
   async ensureConversation(
     conversationId: string,
     initialEvents: RuntimeEvent[],
-    projectId?: string,
-    mode?: string
+    projectId?: string
   ): Promise<void> {
     logger.info(
-      `[ensureConversation] Called with conversationId: ${conversationId}, projectId: ${projectId}, mode: ${mode}`
+      `[ensureConversation] Called with conversationId: ${conversationId}, projectId: ${projectId}`
     );
     const conv = this.db
       .prepare<
@@ -1021,41 +1006,26 @@ export class SQLiteEventStore implements IEventStore {
       const preview = firstUserContent ? firstUserContent.slice(0, 100) : '';
       const now = Date.now();
 
+      // 新建不写 metadata：旧的会话 mode 已退役，不迁移也不清洗已有行。
       const projectIdToInsert = projectId || null;
-      const metadataJson = mode ? JSON.stringify({ mode }) : null;
 
       logger.info(
-        `[ensureConversation] Creating NEW conversation. projectId to insert: ${projectIdToInsert}, mode: ${mode}`
+        `[ensureConversation] Creating NEW conversation. projectId to insert: ${projectIdToInsert}`
       );
 
       this.db
         .prepare(
           `
-        INSERT INTO conversations (conversation_id, created_at, last_event_at, preview_text, total_events, user_message_count, project_id, metadata)
-        VALUES (?, ?, ?, ?, 0, 0, ?, ?)
+        INSERT INTO conversations (conversation_id, created_at, last_event_at, preview_text, total_events, user_message_count, project_id)
+        VALUES (?, ?, ?, ?, 0, 0, ?)
       `
         )
-        .run(conversationId, now, now, preview, projectIdToInsert, metadataJson);
+        .run(conversationId, now, now, preview, projectIdToInsert);
 
       logger.info(
-        `[ensureConversation] ✅ Created new conversation ${conversationId} for project ${projectIdToInsert} with mode: ${mode}`
+        `[ensureConversation] ✅ Created new conversation ${conversationId} for project ${projectIdToInsert}`
       );
     } else {
-      // 如果会话已存在，尝试更新 mode（如果提供了 mode 且与当前不同）
-      if (mode) {
-        const currentMeta = parseConversationMetadata(conversationId, conv.metadata);
-
-        // 只有当 mode 确实改变时才更新，其他 metadata 字段必须原样保留。
-        if (currentMeta.mode !== mode) {
-          currentMeta.mode = mode;
-          this.db
-            .prepare('UPDATE conversations SET metadata = ? WHERE conversation_id = ?')
-            .run(JSON.stringify(currentMeta), conversationId);
-          logger.info(
-            `[ensureConversation] Updated existing conversation ${conversationId} mode to ${mode}`
-          );
-        }
-      }
       logger.info(`[ensureConversation] Conversation ${conversationId} already exists.`);
     }
   }

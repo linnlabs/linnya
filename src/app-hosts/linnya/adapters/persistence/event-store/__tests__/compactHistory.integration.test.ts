@@ -14,7 +14,7 @@ it('思考更新保留原位置并读取最新正文；迁移重建与增量窗�
     const db = service.getDb();
     const store = new SQLiteEventStore(db);
     const cid = 'thought-history';
-    await store.ensureConversation(cid, [], undefined, 'agent');
+    await store.ensureConversation(cid, [], undefined);
     const session = await store.beginRunSession(cid, 'run', { kind: 'agent' });
     const latest = db.prepare("SELECT sort_seq,content,content_event_id FROM conversation_ui_messages WHERE message_id='thought'");
     for (const [id, content] of [['event1', '起始内容'], ['event2', '更新后的完整正文']]) {
@@ -46,7 +46,7 @@ it('同值参数只存一份，缺省和不同的参数分别保留；恢复按�
     const db = service.getDb();
     const store = new SQLiteEventStore(db);
     const cid = 'tool-args';
-    await store.ensureConversation(cid, [], undefined, 'agent');
+    await store.ensureConversation(cid, [], undefined);
     const session = await store.beginRunSession(cid, 'run', { kind: 'agent' });
     const args = { query: '检索', options: ['一', '二'] };
     const cases = [

@@ -8,7 +8,6 @@ export interface EnsureConversationFactsInput {
   readonly conversationId: ConversationWorkDirectoryConversationId;
   readonly initialEvents: readonly RuntimeEvent[];
   readonly projectId?: string;
-  readonly mode?: string;
 }
 
 /**

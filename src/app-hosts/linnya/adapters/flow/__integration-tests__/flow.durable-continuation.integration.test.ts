@@ -435,7 +435,7 @@ describe('durable root Flow continuation, production Audit off', () => {
         [new WriteFileTool()]
       );
       const projectId = createProjectLifecycle(first.db).create({ name: 'Recovery' });
-      await first.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
+      await first.eventStore.ensureConversation(conversationId, [], projectId);
       if (operation === 'update') {
         const id = new WorkspaceService(first.db).createDocument(
           projectId,

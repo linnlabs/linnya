@@ -72,7 +72,7 @@ type Fixture = Awaited<ReturnType<typeof open>>;
 async function seedParent(fixture: Fixture, projectId?: string) {
   const definition = findRegisteredAgentDefinitionByPromptKey('default');
   if (!definition) throw new Error('Missing parent definition');
-  await fixture.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
+  await fixture.eventStore.ensureConversation(conversationId, [], projectId);
   const descriptor = RunDescriptorSchema.parse({
     schemaVersion: 1,
     runId: parentRunId,

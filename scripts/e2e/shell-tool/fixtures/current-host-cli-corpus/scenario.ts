@@ -304,7 +304,7 @@ export async function runCurrentHostCliCorpusScenario(input: {
   });
 
   try {
-    await eventStore.ensureConversation(CONVERSATION_ID, [], undefined, 'agent');
+    await eventStore.ensureConversation(CONVERSATION_ID, [], undefined);
     const directory = await lifecycle.workDirectoryAdmission.withAdmission(
       { conversationId: CONVERSATION_ID },
       admitted => admitted,

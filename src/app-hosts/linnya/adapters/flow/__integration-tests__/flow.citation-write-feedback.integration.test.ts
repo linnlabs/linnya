@@ -90,7 +90,7 @@ describe('citation write feedback through durable Flow', () => {
     const conversationId = 'citation-write-feedback';
     const workspace = new WorkspaceService(fixture.db);
     const projectId = createProjectLifecycle(fixture.db).create({ name: 'Citation write feedback' });
-    await fixture.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
+    await fixture.eventStore.ensureConversation(conversationId, [], projectId);
     const store = new MarkdownDocumentService(fixture.db);
     const live: ConversationRealtimeEvent[] = [];
     let documentId: string | undefined;

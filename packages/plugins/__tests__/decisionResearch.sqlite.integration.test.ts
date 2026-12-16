@@ -124,7 +124,7 @@ async function open(turns: ScriptedLlmTurn[]) {
 async function seed() {
   writeFileSync(join(directory, 'scope.json'), JSON.stringify(scope));
   projectId = createProjectLifecycle(fixture.db).create({ name: 'Managed decision research' });
-  await fixture.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
+  await fixture.eventStore.ensureConversation(conversationId, [], projectId);
   const migrationDb = adaptPluginMigrationDatabase(fixture.db);
   for (const migration of decisionMigrations) migration.up(migrationDb);
   const record = executeDecisionCommand({ kind: 'create', model: {

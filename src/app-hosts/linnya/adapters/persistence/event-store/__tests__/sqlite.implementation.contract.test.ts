@@ -246,7 +246,7 @@ describe('SQLiteEventStore explicit run session contract', () => {
       1000
     );
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'chat');
+    await store.ensureConversation(conversationId, [userInput], undefined);
 
     const conversation = db
       .prepare('SELECT * FROM conversations WHERE conversation_id = ?')
@@ -274,7 +274,7 @@ describe('SQLiteEventStore explicit run session contract', () => {
       { ephemeral: true, timestamp: 1500 }
     );
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'agent');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     const session = await store.beginRunSession(conversationId, 'turn-event-user-1', {
       kind: 'agent',
       model_key: 'model-a',
@@ -376,7 +376,7 @@ describe('SQLiteEventStore explicit run session contract', () => {
       },
     };
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'agent');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     const session = await store.beginRunSession(conversationId, 'run-exclude-types', {
       kind: 'agent',
     });
@@ -421,7 +421,7 @@ describe('SQLiteEventStore explicit run session contract', () => {
       2000
     );
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'agent');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     const session = await store.beginRunSession(conversationId, 'run-exclude-before-parse', {
       kind: 'agent',
     });
@@ -465,7 +465,7 @@ describe('SQLiteEventStore explicit run session contract', () => {
       1000
     );
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'agent');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     const session = await store.beginRunSession(conversationId, 'run-read-rejects-unrouted', {
       kind: 'agent',
     });
@@ -508,7 +508,7 @@ describe('SQLiteEventStore explicit run session contract', () => {
       1000
     );
 
-    await store.ensureConversation(conversationId, [], undefined, 'agent');
+    await store.ensureConversation(conversationId, [], undefined);
     const session = await store.beginRunSession(conversationId, 'run-read-rejects-owner-mismatch', {
       kind: 'agent',
     });
@@ -542,7 +542,7 @@ describe('SQLiteEventStore explicit run session contract', () => {
       2000
     );
 
-    await store.ensureConversation(conversationId, [firstEvent], undefined, 'chat');
+    await store.ensureConversation(conversationId, [firstEvent], undefined);
     const firstSession = await store.beginRunSession(conversationId, 'turn-existing', {
       kind: 'user_input',
     });
@@ -590,7 +590,7 @@ describe('SQLiteEventStore explicit run session contract', () => {
     const { db, store } = createStore();
     const conversationId = 'conv-run-identity-gate';
     const seed = makeUserInput('event-run-identity-seed', conversationId, 'seed', 1000);
-    await store.ensureConversation(conversationId, [seed], undefined, 'agent');
+    await store.ensureConversation(conversationId, [seed], undefined);
     const session = await store.beginRunSession(conversationId, 'run-identity-owner', {
       kind: 'agent',
     });
@@ -624,7 +624,7 @@ describe('SQLiteEventStore explicit run session contract', () => {
     const { db, store } = createStore();
     const conversationId = 'conv-parent-identity-gate';
     const seed = makeUserInput('event-parent-identity-seed', conversationId, 'seed', 1000);
-    await store.ensureConversation(conversationId, [seed], undefined, 'agent');
+    await store.ensureConversation(conversationId, [seed], undefined);
     const session = await store.beginRunSession(conversationId, 'run-parent-identity-child', {
       kind: 'agent',
     });
@@ -655,7 +655,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
     const conversationId = 'conv-session-complete';
     const userInput = makeUserInput('event-session-complete-user', conversationId, 'hello', 1000);
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'agent');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     const session = await store.beginRunSession(conversationId, 'turn-session-complete', {
       kind: 'agent',
       model_key: 'model-b',
@@ -692,7 +692,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
     const userInput = makeUserInput('event-session-user', conversationId, 'question one', 1000);
     const answer = makeFinalAnswer('event-session-answer', conversationId, 'answer one', 2000);
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'agent');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     const session = await store.beginRunSession(conversationId, 'turn-session-append', {
       kind: 'agent',
     });
@@ -783,7 +783,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       }
     );
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'agent');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     const session = await store.beginRunSession(conversationId, 'run-ui-projection-append', {
       kind: 'agent',
     });
@@ -913,7 +913,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       4000
     );
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'agent');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     const session = await store.beginRunSession(conversationId, 'run-ui-citation-index', {
       kind: 'agent',
     });
@@ -1020,7 +1020,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       2000
     );
 
-    await store.ensureConversation(conversationId, [keptUser], undefined, 'chat');
+    await store.ensureConversation(conversationId, [keptUser], undefined);
     const keptSession = await store.beginRunSession(conversationId, 'run-ui-truncate-kept', {
       kind: 'agent',
     });
@@ -1060,7 +1060,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       2000
     );
 
-    await store.ensureConversation(conversationId, [keptUser], undefined, 'chat');
+    await store.ensureConversation(conversationId, [keptUser], undefined);
     const keptSession = await store.beginRunSession(conversationId, 'run-ui-event-path-kept', {
       kind: 'agent',
     });
@@ -1097,7 +1097,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
     const conversationId = 'conv-ui-delete';
     const userInput = makeUserInput('event-ui-delete-user', conversationId, 'delete me', 1000);
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'agent');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     const session = await store.beginRunSession(conversationId, 'run-ui-delete', { kind: 'agent' });
     await store.appendEventToRun(session, routeForSession(userInput, session));
     expect(countUiMessages(db, conversationId)).toBe(1);
@@ -1117,7 +1117,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
     const first = makeUserInput('event-ui-state-first', conversationId, 'first', 1000);
     const second = makeFinalAnswer('event-ui-state-second', conversationId, 'second', 2000);
 
-    await store.ensureConversation(conversationId, [first], undefined, 'agent');
+    await store.ensureConversation(conversationId, [first], undefined);
     const session = await store.beginRunSession(conversationId, 'run-ui-state-init', {
       kind: 'agent',
     });
@@ -1182,7 +1182,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       }
     );
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'agent');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     const session = await store.beginRunSession(conversationId, 'run-ui-rebuild-parity', {
       kind: 'agent',
     });
@@ -1265,7 +1265,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       'internal child answer',
       { timestamp: 1400, completion_reason: 'terminal' }
     );
-    await store.ensureConversation(conversationId, [parentUser], undefined, 'agent');
+    await store.ensureConversation(conversationId, [parentUser], undefined);
     const parentSession = await store.beginRunSession(conversationId, parentRunId, {
       kind: 'agent',
     });
@@ -1337,7 +1337,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       { timestamp: 1100, is_complete: true }
     );
 
-    await store.ensureConversation(conversationId, [parentUser], undefined, 'agent');
+    await store.ensureConversation(conversationId, [parentUser], undefined);
     await store.beginRunSession(conversationId, parentRunId, { kind: 'agent' });
     await store.beginRunSession(conversationId, childRunId, { kind: 'agent' });
     db.prepare('UPDATE runs SET parent_run_id = ? WHERE id = ?').run(parentRunId, childRunId);
@@ -1382,7 +1382,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       1000
     );
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'agent');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     const session = await store.beginRunSession(conversationId, 'run-ui-rebuild-state', {
       kind: 'agent',
     });
@@ -1434,7 +1434,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       1000
     );
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'agent');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     const session = await store.beginRunSession(conversationId, 'run-ui-rebuild-exclude-audit', {
       kind: 'agent',
     });
@@ -1507,7 +1507,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       1100
     );
 
-    await store.ensureConversation(conversationId, [seed], undefined, 'agent');
+    await store.ensureConversation(conversationId, [seed], undefined);
     const session = await store.beginRunSession(
       conversationId,
       'run-ui-rebuild-normalize-conversation',
@@ -1552,7 +1552,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       }
     );
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'agent');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     const session = await store.beginRunSession(conversationId, 'turn-user-raw-content', {
       kind: 'user_input',
     });
@@ -1604,7 +1604,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       { timestamp: 2000 }
     );
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'agent');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     const session = await store.beginRunSession(conversationId, 'turn-session-non-renderable', {
       kind: 'agent',
     });
@@ -1641,7 +1641,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       1000
     );
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'chat');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     const session = await store.beginRunSession(conversationId, 'turn-session-fail', {
       kind: 'agent',
     });
@@ -1680,7 +1680,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       2000
     );
 
-    await store.ensureConversation(conversationId, [first], undefined, 'chat');
+    await store.ensureConversation(conversationId, [first], undefined);
     const firstSession = await store.beginRunSession(
       conversationId,
       'turn-truncate-recompute-first',
@@ -1741,7 +1741,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       2000
     );
 
-    await store.ensureConversation(conversationId, [first], undefined, 'agent');
+    await store.ensureConversation(conversationId, [first], undefined);
     const firstSession = await store.beginRunSession(
       conversationId,
       'run-truncate-unrouted-first',
@@ -1773,7 +1773,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
     const second = makeUserInput('event-same-time-second', conversationId, 'second', 1000);
     const third = makeUserInput('event-same-time-third', conversationId, 'third', 1000);
 
-    await store.ensureConversation(conversationId, [first], undefined, 'chat');
+    await store.ensureConversation(conversationId, [first], undefined);
     const firstSession = await store.beginRunSession(conversationId, 'run-same-time-first', {
       kind: 'agent',
     });
@@ -1820,7 +1820,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
     );
     const later = makeFinalAnswer('event-hidden-anchor-later', conversationId, 'later', 3000);
 
-    await store.ensureConversation(conversationId, [first], undefined, 'agent');
+    await store.ensureConversation(conversationId, [first], undefined);
     const firstSession = await store.beginRunSession(conversationId, 'run-hidden-anchor-first', {
       kind: 'agent',
     });
@@ -1863,7 +1863,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       2000
     );
 
-    await store.ensureConversation(conversationId, [firstEvent], undefined, 'chat');
+    await store.ensureConversation(conversationId, [firstEvent], undefined);
     const session = await store.beginRunSession(
       conversationId,
       'turn-session-running-after-error',
@@ -1892,23 +1892,41 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
     await expect(store.truncateFromEvent('conv-closed-db', 'message-closed-db')).rejects.toThrow();
   });
 
-  it('ensureConversation updates mode without discarding existing metadata fields', async () => {
+  it('keeps legacy metadata mode untouched across list, metadata read, and later writes', async () => {
     const { db, store } = createStore();
-    const conversationId = 'conv-ensure-preserve-metadata';
+    const conversationId = 'conv-legacy-metadata-mode';
     const userInput = makeUserInput(
-      'event-ensure-preserve-metadata-user',
+      'event-legacy-metadata-mode-user',
       conversationId,
       'hello',
       1000
     );
 
-    await store.ensureConversation(conversationId, [userInput], undefined, 'chat');
+    await store.ensureConversation(conversationId, [userInput], undefined);
     db.prepare('UPDATE conversations SET metadata = ? WHERE conversation_id = ?').run(
       JSON.stringify({ mode: 'chat', custom: 'keep-me' }),
       conversationId
     );
 
-    await store.ensureConversation(conversationId, [], undefined, 'agent');
+    const listed = await store.listConversations({});
+    expect(listed.conversations).toHaveLength(1);
+    expect(listed.conversations[0]).toMatchObject({ conversation_id: conversationId });
+    expect(listed.conversations[0]).not.toHaveProperty('mode');
+    const metadata = await store.getConversationMetadata(conversationId);
+    expect(metadata).toMatchObject({ conversation_id: conversationId });
+    expect(metadata).not.toHaveProperty('mode');
+
+    await store.ensureConversation(conversationId, [], undefined);
+    const session = await store.beginRunSession(conversationId, 'run-legacy-metadata-mode', {
+      kind: 'agent',
+    });
+    await store.appendEventToRun(
+      session,
+      routeForSession(
+        makeFinalAnswer('event-legacy-metadata-answer', conversationId, 'hi', 2000),
+        session
+      )
+    );
 
     const row = db
       .prepare<
@@ -1917,7 +1935,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
       >('SELECT metadata FROM conversations WHERE conversation_id = ?')
       .get(conversationId);
     expect(parseJsonRecord(row?.metadata)).toEqual({
-      mode: 'agent',
+      mode: 'chat',
       custom: 'keep-me',
     });
 
@@ -1945,8 +1963,7 @@ describe('SQLiteEventStore B3a.5 write session API', () => {
           1000
         ),
       ],
-      'project-selected-agent',
-      'agent'
+      'project-selected-agent'
     );
 
     await expect(store.getConversationMetadata(conversationId)).resolves.toMatchObject({
@@ -1994,14 +2011,12 @@ describe('SQLiteEventStore origin conversations', () => {
     await store.ensureConversation(
       conversationId,
       [makeUserInput('event-cli-first', conversationId, 'CLI 调用工具：write_file', 1000)],
-      'project-cli',
-      'agent'
+      'project-cli'
     );
 
     await expect(store.getConversationMetadata(conversationId)).resolves.toMatchObject({
       title: 'Linnya CLI · 2026-11-24 09:05',
       project_id: 'project-cli',
-      mode: 'agent',
       origin: 'linnya_cli',
     });
     await expect(store.listConversations({ projectId: 'project-cli' })).resolves.toMatchObject({
@@ -2018,7 +2033,6 @@ describe('SQLiteEventStore origin conversations', () => {
     });
     await expect(store.getConversationMetadata(conversationId)).resolves.toMatchObject({
       project_id: 'project-cli',
-      mode: 'agent',
     });
 
     store.close();
@@ -2026,7 +2040,7 @@ describe('SQLiteEventStore origin conversations', () => {
 
   it('普通会话没有 origin；metadata 里的未知入口值不被当成普通会话', async () => {
     const { db, store } = createStore();
-    await store.ensureConversation('conv-ordinary', [], undefined, 'agent');
+    await store.ensureConversation('conv-ordinary', [], undefined);
     await expect(store.getConversationMetadata('conv-ordinary')).resolves.not.toHaveProperty('origin');
 
     db.prepare('UPDATE conversations SET metadata = ? WHERE conversation_id = ?')
@@ -2044,8 +2058,7 @@ describe('SQLiteEventStore legacy selected agent identity', () => {
     await store.ensureConversation(
       conversationId,
       [makeUserInput('event-legacy-default-agent', conversationId, '继续整理资料', 1000)],
-      undefined,
-      'agent'
+      undefined
     );
     // 旧数据（例如 CLI 的 `send --agent default`）把默认 Agent 的 ID 原样写进了库。
     db.prepare('UPDATE conversations SET selected_agent_id = ? WHERE conversation_id = ?').run(
@@ -2083,14 +2096,12 @@ describe('SQLiteEventStore conversation pinning', () => {
     await store.ensureConversation(
       firstConversationId,
       [makeUserInput('event-sort-tie-b', firstConversationId, 'same timestamp b', 1000)],
-      undefined,
-      'chat'
+      undefined
     );
     await store.ensureConversation(
       secondConversationId,
       [makeUserInput('event-sort-tie-a', secondConversationId, 'same timestamp a', 1000)],
-      undefined,
-      'chat'
+      undefined
     );
     db.prepare('UPDATE conversations SET last_event_at = ? WHERE conversation_id IN (?, ?)').run(
       5000,
@@ -2122,14 +2133,12 @@ describe('SQLiteEventStore conversation pinning', () => {
     await store.ensureConversation(
       oldConversationId,
       [makeUserInput('event-pinned-old', oldConversationId, 'old pinned', 1000)],
-      undefined,
-      'chat'
+      undefined
     );
     await store.ensureConversation(
       recentConversationId,
       [makeUserInput('event-unpinned-recent', recentConversationId, 'recent unpinned', 3000)],
-      undefined,
-      'chat'
+      undefined
     );
     db.prepare('UPDATE conversations SET last_event_at = ? WHERE conversation_id = ?').run(
       1000,

@@ -19,7 +19,6 @@ export interface ConversationPersistenceAdmissionInput {
   readonly conversationId: unknown;
   readonly initialEvents: readonly RuntimeEvent[];
   readonly projectId?: string;
-  readonly mode?: string;
 }
 
 export interface ConversationPersistenceAdmission {

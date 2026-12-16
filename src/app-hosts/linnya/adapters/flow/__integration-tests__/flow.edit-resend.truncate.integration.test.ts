@@ -175,7 +175,6 @@ class UniqueIdEventStore implements IEventStore {
     conversationId: string,
     _initialEvents: RuntimeEvent[],
     _projectId?: string,
-    _mode?: string,
   ): Promise<void> {
     if (!this.eventsByConversation.has(conversationId)) {
       this.eventsByConversation.set(conversationId, []);

@@ -82,7 +82,7 @@ async function close(fixture: Fixture) {
 }
 async function seed(fixture: Fixture) {
   const projectId = createProjectLifecycle(fixture.db).create({ name: 'Lead acceptance' });
-  await fixture.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
+  await fixture.eventStore.ensureConversation(conversationId, [], projectId);
   // 夹具也经通用 Workspace 写入，不再借用已撤回的研究提交/回执 owner。
   const writer = toolRegistry.getTool('write_file');
   if (!writer) throw new Error('Missing Workspace writer');

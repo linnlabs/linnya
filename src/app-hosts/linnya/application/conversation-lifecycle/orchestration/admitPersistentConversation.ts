@@ -43,7 +43,6 @@ export async function admitPersistentConversation<T>(input: {
         ...(input.request.projectId !== undefined
           ? { projectId: input.request.projectId }
           : {}),
-        ...(input.request.mode !== undefined ? { mode: input.request.mode } : {}),
       });
       const admission = projectConversationPersistenceAdmission({
         conversationExisted,

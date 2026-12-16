@@ -139,7 +139,7 @@ void app.whenReady().then(async () => {
   });
   // 正式 Agent 只会在持久对话内启动命令。先建立对话事实，既满足命令卡片终态的
   // 外键合同，也确保 App 关闭测试没有依赖生产中不可能出现的“孤儿命令”。
-  await eventStore.ensureConversation(conversationId, [], undefined, 'agent');
+  await eventStore.ensureConversation(conversationId, [], undefined);
   const directory = await lifecycle.workDirectoryAdmission.withAdmission(
     { conversationId },
     admitted => admitted,

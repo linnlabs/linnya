@@ -92,7 +92,7 @@ function readOutput(id: string, citations: readonly WorkspaceReadFileCitation[],
 }
 
 async function seedHistory(store: SQLiteEventStore, db: Database.Database) {
-  await store.ensureConversation(conversationId, [], undefined, 'agent');
+  await store.ensureConversation(conversationId, [], undefined);
   const session = await store.beginRunSession(conversationId, runId, { kind: 'agent' });
   await store.appendEventToRun(session, readOutput('read-main', [webSource, knowledgeSource], 100));
   await store.appendEventToRun(session, routeRuntimeEvent(createToolOutputEvent(
