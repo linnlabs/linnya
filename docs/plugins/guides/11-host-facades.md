@@ -48,7 +48,7 @@ adapter 或 app-level orchestration 的能力仍必须设计成按业务能力�
 
 ## 系统窗口粘贴门面
 
-按钮或菜单需要主动发起粘贴时使用 `@plugin/renderer/windowPaste` 的 `triggerPaste()`。Host 只对应用主窗口主框架且窗口在前台的请求调用 `webContents.paste()`，当前焦点元素会收到真实 paste 事件；接口不返回剪贴板内容，Renderer 仍不放行 `clipboard-read`。插件不得直接访问 Preload 或自行读取系统剪贴板。
+按钮或菜单需要主动发起粘贴时使用 `@plugin/renderer/windowPaste` 的 `triggerPaste()`。请求必须由用户点击或按键引起；Host 只对应用主窗口主框架且窗口在前台的请求调用 `webContents.paste()`，当前焦点元素会收到真实 paste 事件；接口不返回剪贴板内容，Renderer 仍不放行 `clipboard-read`。插件不得直接访问 Preload 或自行读取系统剪贴板。
 
 ## 现有 subrunToolUi 门面
 

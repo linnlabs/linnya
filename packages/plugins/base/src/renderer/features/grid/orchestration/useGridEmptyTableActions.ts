@@ -37,19 +37,17 @@ export function useGridEmptyTableActions(
       return;
     }
     viewport.focus({ preventScroll: true });
-    let hasClipboardText = false;
-    const observePaste = (event: ClipboardEvent) => {
-      const html = event.clipboardData?.getData('text/html') ?? '';
-      const text = event.clipboardData?.getData('text/plain') ?? '';
-      hasClipboardText = Boolean(html || text);
+    // 主进程回执与真实 paste 事件的先后没有保证，是否有内容只在事件到达时判断，不看回执那一刻。
+    const hintWhenEmpty = (event: ClipboardEvent) => {
+      const html = event.clipboardData?.getData('text/html');
+      const text = event.clipboardData?.getData('text/plain');
+      if (!html && !text) showPasteHint();
     };
-    // 只观察原始 paste 事件里的内容类型，粘贴本身仍由网格既有的粘贴处理执行。
-    viewport.addEventListener('paste', observePaste, true);
-    try {
-      const result = await triggerPaste();
-      if (!result.ok || !hasClipboardText) showPasteHint();
-    } finally {
-      viewport.removeEventListener('paste', observePaste, true);
+    viewport.addEventListener('paste', hintWhenEmpty, { capture: true, once: true });
+    const result = await triggerPaste();
+    if (!result.ok) {
+      viewport.removeEventListener('paste', hintWhenEmpty, true);
+      showPasteHint();
     }
   }
 

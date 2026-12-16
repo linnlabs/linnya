@@ -129,7 +129,8 @@ describe('BaseGrid 空表引导', () => {
           getData: (type: string) => type === 'text/plain' ? pastedText : '',
         },
       });
-      viewport?.dispatchEvent(pasteEvent);
+      // 真实窗口里回执可能先于 paste 事件到达，此时不能误报“剪贴板没有内容”。
+      setTimeout(() => viewport?.dispatchEvent(pasteEvent));
       return { ok: true as const };
     });
     host.querySelector<HTMLButtonElement>('[data-empty-guide-action="paste-table"]')!.click();
