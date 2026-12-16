@@ -16,16 +16,28 @@ const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
   nbsp: ' ',
 };
 
+/** 只解码合法的 Unicode 标量值：超出范围会让 fromCodePoint 抛错，代理区和 0 也按原文保留。 */
+function decodeNumericHtmlEntity(raw: string, radix: 16 | 10, match: string): string {
+  const codePoint = Number.parseInt(raw, radix);
+  if (
+    !Number.isInteger(codePoint) ||
+    codePoint <= 0 ||
+    codePoint > 0x10ffff ||
+    (codePoint >= 0xd800 && codePoint <= 0xdfff)
+  ) {
+    return match;
+  }
+  return String.fromCodePoint(codePoint);
+}
+
 function decodeHtmlEntities(input: string): string {
   return input.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, token: string) => {
     const lower = token.toLowerCase();
     if (lower.startsWith('#x')) {
-      const codePoint = Number.parseInt(lower.slice(2), 16);
-      return Number.isFinite(codePoint) ? String.fromCodePoint(codePoint) : match;
+      return decodeNumericHtmlEntity(lower.slice(2), 16, match);
     }
     if (lower.startsWith('#')) {
-      const codePoint = Number.parseInt(lower.slice(1), 10);
-      return Number.isFinite(codePoint) ? String.fromCodePoint(codePoint) : match;
+      return decodeNumericHtmlEntity(lower.slice(1), 10, match);
     }
     return NAMED_HTML_ENTITIES[lower] ?? match;
   });
