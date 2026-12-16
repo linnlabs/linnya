@@ -10,11 +10,12 @@ use crate::table::{
     parse_table_markdown_to_model,
 };
 use crate::{
-    HEADING_RE, HR_RE, HTML_COMMENT_START_RE, LATEX_START_BRACKET_RE, LATEX_START_DOLLAR_RE,
+    HEADING_RE, HR_RE, LATEX_START_BRACKET_RE, LATEX_START_DOLLAR_RE,
     LATEX_START_EQUATION_RE,
 };
 
 mod state;
+mod html_block;
 
 use state::{BlockState, DelimMatcher, LatexType};
 
@@ -24,6 +25,8 @@ pub(crate) struct StreamingParserCore {
     pub(crate) buffer: String,
     // 指向 buffer 中尚未消费的起始字节偏移，避免小片流式下反复整段搬移剩余内容。
     buffer_start: usize,
+    // JS 字符窗口使用 UTF-16 偏移；不能用 indexOf 反查，代码示例可能与后面的 HTML 完全相同。
+    consumed_utf16: usize,
     current_block_state: BlockState,
     // 追踪当前激活的列表/引用容器，用于判定任意嵌套深度下的围栏与缩进代码块。
     containers: Vec<Container>,
@@ -52,6 +55,7 @@ impl StreamingParserCore {
         StreamingParserCore {
             buffer: String::new(),
             buffer_start: 0,
+            consumed_utf16: 0,
             current_block_state: BlockState::Idle,
             containers: Vec::new(),
             can_start_indented_code: true,
@@ -152,13 +156,7 @@ impl StreamingParserCore {
             BlockState::InParagraph { mut lines } => {
                 Self::flush_base_paragraph(&mut events, &mut lines);
             }
-            BlockState::InHtmlComment(accumulated_comment) => {
-                let tail = &self.buffer[self.buffer_start..];
-                let final_comment = format!("{}{}", accumulated_comment, tail);
-                if !final_comment.trim().is_empty() {
-                    events.push(Self::html_comment_event(&final_comment));
-                }
-            }
+            BlockState::InHtmlBlock(block) => block.finish(&mut events),
             BlockState::InLatexBlock {
                 accumulated_content,
                 ..
@@ -191,6 +189,7 @@ impl StreamingParserCore {
         }
 
         self.buffer.clear();
+        self.consumed_utf16 = 0;
         self.buffer_start = 0;
         self.containers.clear();
         self.can_start_indented_code = true;
@@ -244,6 +243,7 @@ impl StreamingParserCore {
         let mut consumed_offset = self.buffer_start;
         let mut line_breaks = self.trailing_line_breaks;
         let mut last_counted = self.buffer_start;
+        let mut measured = self.buffer_start;
 
         loop {
             if consumed_offset >= self.buffer.len() {
@@ -316,22 +316,37 @@ impl StreamingParserCore {
                         && relative_indent >= 4
                         && !starts_with_cjk_or_fullwidth_punct(&rest);
 
-                    // 2. CommonMark type 2 HTML block（0-3 列相对缩进）。
-                    if !has_blockquote
-                        && relative_indent <= 3
-                        && HTML_COMMENT_START_RE.is_match(&rest)
-                    {
-                        Self::flush_paragraph(&mut self.current_block_state, &mut events);
-                        self.containers = new_containers;
-                        self.can_start_indented_code = true;
-                        if line.contains("-->") {
-                            events.push(Self::html_comment_event(&rest));
-                        } else {
-                            self.current_block_state =
-                                BlockState::InHtmlComment(current_slice[..consumed].to_string());
+                    // 表格和列表也会消费含标记的整行，先锁定属于 HTML 的原始范围。
+                    if line.contains('<') {
+                        let mut html_containers = new_containers.clone();
+                        if let Some(opening) = html_block::open(
+                            cursor, &mut html_containers, is_idle || new_containers.len() > matched,
+                            current_slice, consumed, is_final,
+                        ) {
+                            if matches!(opening, html_block::Opening::Incomplete) { break; }
+                            Self::flush_paragraph(&mut self.current_block_state, &mut events);
+                            self.containers = html_containers;
+                            self.can_start_indented_code = true;
+                            self.consumed_utf16 += self.buffer[measured..consumed_offset].encode_utf16().count();
+                            measured = consumed_offset;
+                            match opening {
+                                html_block::Opening::Block(mut block) => {
+                                    block.set_start(self.consumed_utf16);
+                                    if block.consume(&current_slice[..consumed], cursor.byte_pos()) {
+                                        block.finish(&mut events);
+                                    } else {
+                                        self.current_block_state = BlockState::InHtmlBlock(block);
+                                    }
+                                    consumed_offset += consumed;
+                                }
+                                html_block::Opening::MultilineTag(length) => {
+                                    events.push(html_block::event(&current_slice[..length], self.consumed_utf16));
+                                    consumed_offset += length;
+                                }
+                                html_block::Opening::Incomplete => unreachable!(),
+                            }
+                            continue;
                         }
-                        consumed_offset += consumed;
-                        continue;
                     }
 
                     // 3. 表格开头（header 行 + 对齐行，0-3 列相对缩进）。
@@ -651,17 +666,20 @@ impl StreamingParserCore {
                     self.current_block_state = BlockState::Idle;
                     continue;
                 }
-                BlockState::InHtmlComment(ref mut accumulated_comment) => {
-                    // 按完整行线性累积，避免分片输入长 HTML 注释时反复整段拼接重扫。
-                    let Some((line, consumed)) = fenced_code::first_line(current_slice, is_final)
-                    else {
+                BlockState::InHtmlBlock(ref mut block) => {
+                    let Some((line, consumed)) = fenced_code::first_line(current_slice, is_final) else {
                         break;
                     };
-                    accumulated_comment.push_str(&current_slice[..consumed]);
-                    consumed_offset += consumed;
-                    if line.contains("-->") {
-                        events.push(Self::html_comment_event(accumulated_comment));
-                        self.current_block_state = BlockState::Idle;
+                    let (matched, cursor) = match_containers(line, &self.containers);
+                    let outside = matched < self.containers.len() || block.ends_before(&cursor);
+                    if !outside { consumed_offset += consumed; }
+                    if outside || block.consume(&current_slice[..consumed], cursor.byte_pos()) {
+                        if let BlockState::InHtmlBlock(done) =
+                            std::mem::replace(&mut self.current_block_state, BlockState::Idle)
+                        {
+                            done.finish(&mut events);
+                        }
+                        self.containers.truncate(matched);
                         self.can_start_indented_code = true;
                     }
                     continue;
@@ -742,7 +760,9 @@ impl StreamingParserCore {
                     };
                     let (matched, cursor) = match_containers(line, containers);
                     let table_row = cursor.rest_string();
-                    if matched == containers.len() && looks_like_table_body_row(&table_row) {
+                    if matched == containers.len() && looks_like_table_body_row(&table_row)
+                        && !html_block::starts_block(&table_row, true)
+                    {
                         body_lines.push(table_row.into_owned());
                         consumed_offset += consumed;
                     } else {
@@ -756,6 +776,7 @@ impl StreamingParserCore {
         }
 
         if consumed_offset > self.buffer_start {
+            self.consumed_utf16 += self.buffer[measured..consumed_offset].encode_utf16().count();
             line_breaks = Self::line_breaks_after(
                 line_breaks,
                 &self.buffer[last_counted..consumed_offset],
