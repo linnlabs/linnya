@@ -309,16 +309,14 @@ const notifyPdfForceOcrLimitIfNeeded = (files) => {
 
   showWorkspaceNotification(
     knowledgeBaseMessage('knowledgeBase.upload.pdfForceOcrLimit'),
-    'warning',
-    4500
+    'warning'
   )
 }
 
 const notifyDuplicateFilesSkipped = (count) => {
   showWorkspaceNotification(
     knowledgeBaseMessage('knowledgeBase.upload.toast.skippedDuplicate', { count }),
-    'warning',
-    3000
+    'warning'
   )
 }
 

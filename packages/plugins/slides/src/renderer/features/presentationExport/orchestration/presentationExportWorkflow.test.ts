@@ -82,7 +82,6 @@ describe('runPresentationExport', () => {
     expect(showNotificationMock).toHaveBeenCalledWith(
       '已导出 Deck.pptx',
       'success',
-      2500,
     );
   });
 
@@ -109,7 +108,7 @@ describe('runPresentationExport', () => {
     await runPresentationExport('pptx');
     expect(exportPresentationMock).not.toHaveBeenCalled();
     expect(store.activeDialog).toBe('pptx');
-    expect(showNotificationMock).toHaveBeenCalledWith('导出失败：Unsaved text', 'error', 4000);
+    expect(showNotificationMock).toHaveBeenCalledWith('导出失败：Unsaved text', 'error', { persistent: true });
     expect(store.failure).toEqual({ reason: 'save_blocked', explanation: 'Unsaved text' });
   });
 
@@ -134,7 +133,7 @@ describe('runPresentationExport', () => {
       expect(description?.text).toContain(text);
       expect(description?.text).not.toContain('internal export crash');
       expect(description?.log).toBe('SlidesIpcError (application): internal export crash');
-      expect(showNotificationMock).toHaveBeenLastCalledWith(notice, 'error', 4000);
+      expect(showNotificationMock).toHaveBeenLastCalledWith(notice, 'error', { persistent: false });
       expect(store.activeDialog).toBe('pptx');
       store.close();
     }

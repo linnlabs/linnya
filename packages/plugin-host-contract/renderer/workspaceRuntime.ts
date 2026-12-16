@@ -105,7 +105,7 @@ export type WorkspaceRuntimePort = {
   setActiveFileDirty(dirty: boolean): void;
   setActiveFileLoading(loading: boolean): void;
   setActiveFileSaving(saving: boolean): void;
-  showNotification(message: string, type: 'info' | 'success' | 'warning' | 'error', duration?: number): void;
+  showNotification(message: string, type: 'info' | 'success' | 'warning' | 'error', options?: WorkspaceNotificationOptions): void;
   confirm(options: WorkspaceConfirmOptions): Promise<boolean>;
   notifyDocumentOpened(args: { documentId: string }): Promise<OperationResult<void>>;
   readDocument(args: { documentId: string }): Promise<OperationResultWithData<{ content: unknown }>>;
@@ -141,7 +141,7 @@ export declare function setActiveFileSaving(saving: boolean): void;
 export declare function showWorkspaceNotification(
   message: string,
   type: 'info' | 'success' | 'warning' | 'error',
-  duration?: number,
+  options?: WorkspaceNotificationOptions,
 ): void;
 export declare function confirmWorkspaceAction(options: WorkspaceConfirmOptions): Promise<boolean>;
 export declare function notifyWorkspaceDocumentOpened(args: { documentId: string }): Promise<OperationResult<void>>;

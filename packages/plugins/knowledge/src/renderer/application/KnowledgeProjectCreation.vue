@@ -71,7 +71,7 @@ onMounted(async () => {
     if (runtime.error) throw new Error(runtime.error);
   } catch (error) {
     if (!disposed) showWorkspaceNotification(error instanceof Error ? error.message
-      : knowledgeBaseMessage('knowledgeBase.projectAssociation.loadFailed'), 'error', 4000);
+      : knowledgeBaseMessage('knowledgeBase.projectAssociation.loadFailed'), 'error');
   } finally { if (!disposed) loading.value = false; }
 });
 const knowledgeBaseOptions = computed(() => runtime.knowledgeBases.map(kb => ({ value: kb.id, text: kb.name })));

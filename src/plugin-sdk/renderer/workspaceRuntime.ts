@@ -7,6 +7,7 @@ import type {
   OperationResult,
   OperationResultWithData,
   WorkspaceConfirmOptions,
+  WorkspaceNotificationOptions,
   WorkspaceRuntimePort,
 } from '@linnya/plugin-host-contract/renderer/workspaceRuntime';
 
@@ -34,6 +35,7 @@ export type {
   PluginOperationDiagnosticCode,
   WorkspaceConfirmOptions,
   WorkspaceFolderEntry,
+  WorkspaceNotificationOptions,
   WorkspaceRuntimePort,
   WorkspaceTreeDragTypes,
 } from '@linnya/plugin-host-contract/renderer/workspaceRuntime';
@@ -110,9 +112,9 @@ export function setActiveFileSaving(saving: boolean): void {
 export function showWorkspaceNotification(
   message: string,
   type: 'info' | 'success' | 'warning' | 'error',
-  duration?: number,
+  options?: WorkspaceNotificationOptions,
 ): void {
-  getWorkspaceRuntimePort().showNotification(message, type, duration);
+  getWorkspaceRuntimePort().showNotification(message, type, options);
 }
 
 export function confirmWorkspaceAction(options: WorkspaceConfirmOptions): Promise<boolean> {

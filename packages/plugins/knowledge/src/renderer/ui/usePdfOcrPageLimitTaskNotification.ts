@@ -52,7 +52,7 @@ export function usePdfOcrPageLimitTaskNotification(args: {
         }
 
         notifiedTaskIds.add(task.id);
-        showWorkspaceNotification(task.error, 'warning', 6500);
+        showWorkspaceNotification(task.error, 'warning');
       }
     },
     { flush: 'post' }

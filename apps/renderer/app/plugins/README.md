@@ -9,7 +9,7 @@ Renderer 插件运行时属于 app-level orchestration：它连接主进程提�
 - 每次调用代表一个完整的“当前期望插件集合”快照。loader 必须按调用顺序串行提交这些快照，不能合并并发调用；否则安装后立即卸载等后续状态可能丢失。
 - 前一次同步失败只影响对应调用方，不能阻断后续快照。诊断状态按真正开始执行的同步编号，不允许并发任务互相覆盖。
 - 单个入口的 `import` 有超时（`RENDERER_PLUGIN_ENTRY_IMPORT_TIMEOUT_MS`，30 秒，覆盖开发态 Vite 冷启动转换）。超时按 `reason: 'import-timeout'` 记入该轮 failures，继续处理后续入口并结束本轮同步，App 启动链与串行队列不会被一个不返回的入口堵住；迟到的模块结果直接丢弃。
-- 终态为 failed 时，App 底部的 `RendererPluginLoadFailureNotice` 列出未加载的插件并提供重试；重试由 App 注入，重新走一次 loader 快照与文件处理器同步，提示本身不操作 registry。
+- 终态为 failed 时，`useRendererPluginLoadFailureNotice` 把未加载的插件和重试操作交给全局通知区，下一轮同步成功时撤回报错；重试由 App 注入，重新走一次 loader 快照与文件处理器同步，提示本身不操作 registry。
 - 已启用插件的文档类型还没注册时，要看入口同步结束了没有：有同步在排队或进行中（包括启动后首轮跑完之前）时，availability 是 `loading`，文件树显示普通文档图标、不打错误日志，点击提示“插件还在加载”；同步全部结束后仍未注册才是 `load-failed`。启动时后端插件状态读到之前，插件文档的类型还认不出（`unknown`），文件树同样等同步结束才按“不支持”显示。登记状态由串行同步队列维护，registry 读取队列状态；组件经 `useRendererPluginEntriesSyncPending` 读取。插件变更后启用态一刷新完就排队同步，商店条目放到同步之后再刷新，两者之间只隔一次 `await`；这段极短空档里新启用、且本次运行从未加载过的插件仍可能被判成 `load-failed`，出现实际问题再处理。
 - renderer 同步只依赖后端启用态。启动时 `enabledPluginsStore.initialize()` 只读启用态；插件变更后，renderer 同步与商店条目各自刷新、各自记失败，商店条目读失败不能挡住已启用插件加载，插件同步失败也不能让商店停在旧状态。
 - 后端插件诊断只进排查日志：App 在启动时的插件加载之后读一次，渲染端 store 不保存诊断，插件变更后也不再读；读失败只打日志。要在界面展示诊断时再给它建状态。

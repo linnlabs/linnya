@@ -249,7 +249,7 @@ function installWorkspaceRuntimePort(): () => void {
     setActiveFileDirty: (dirty) => useFileStore().setDirty(dirty),
     setActiveFileLoading: (loading) => useFileStore().setLoading(loading),
     setActiveFileSaving: (saving) => useFileStore().setSaving(saving),
-    showNotification: (message, type, duration) => useNotificationStore().show(message, type, duration),
+    showNotification: useNotificationStore().show,
     confirm,
     notifyDocumentOpened: (args) => workspaceGateway['notify-document-opened'](args),
     readDocument: (args) => workspaceGateway['read-document'](args),

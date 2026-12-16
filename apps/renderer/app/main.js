@@ -8,7 +8,6 @@ import './layout/styles/index.css'
 import './pages/styles/index.css'
 import './update/styles/index.css'
 import './backend-health/styles/index.css'
-import './plugins/styles/RendererPluginLoadFailureNotice.css'
 // 对话代码块共用 highlight-github.css 的 --syntax-* 变量，仅保留这 738B 语法色 token 在首屏；
 // 编辑器主体样式、浮动工具条样式与 KaTeX/mhchem 改为随各自异步 chunk 按需加载。
 import '../domains/editor/styles/tokens/syntax-highlight.css'

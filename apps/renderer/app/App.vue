@@ -60,7 +60,7 @@ import {
   loadRuntimeRendererPlugins,
 } from './plugins/loader/runtimeRendererPluginLoader';
 import { describeRendererPluginRegistryForDiagnostics } from './plugins/registry';
-import RendererPluginLoadFailureNotice from './plugins/components/RendererPluginLoadFailureNotice.vue';
+import { useRendererPluginLoadFailureNotice } from './plugins/ui/useRendererPluginLoadFailureNotice';
 import { registerConversationResourceLinkPort } from '@/domains/conversation/features/resource-link';
 import { registerDocumentTypePresentationPort } from '@/domains/editor/features/document-references/ports/documentTypePresentationPort';
 import { readDocumentTypeIcon, readDocumentTypeRecoveryAction, readDocumentTypePreviewComponent } from './plugins/documentTypePresentation';
@@ -125,6 +125,7 @@ async function retryRendererPluginLoad() {
     loader: getRuntimeRendererPluginLoaderDiagnostics(),
   });
 }
+useRendererPluginLoadFailureNotice(retryRendererPluginLoad);
 const scene = computed(() => layoutStore.state.scene);
 const isWorkspaceStageView = computed(() => scene.value.kind === 'workspace');
 const isKnowledgeBaseView = computed(() => scene.value.kind === 'knowledge-base');
@@ -254,6 +255,5 @@ onUnmounted(() => {
     />
   </AppLayout>
   <FloatingToolbarContainer v-if="shouldMountFloatingToolbar" />
-  <RendererPluginLoadFailureNotice :retry="retryRendererPluginLoad" />
   <WindowCloseDecisionHost />
 </template>

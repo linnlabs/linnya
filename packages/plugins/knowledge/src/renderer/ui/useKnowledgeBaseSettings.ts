@@ -175,12 +175,11 @@ export function useKnowledgeBaseSettings(
       kbStore.setCurrentKnowledgeBase(null);
       showWorkspaceNotification(
         knowledgeBaseMessage('knowledgeBase.settings.toast.deleted'),
-        'success',
-        3000
+        'success'
       );
     } catch (error) {
       console.error('[KnowledgeBaseSettingsTab] 删除知识库失败:', error);
-      showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.settings.error.deleteFailed'), 'error', 4000);
+      showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.settings.error.deleteFailed'), 'error');
       closeDeleteDialog();
     }
   };
@@ -245,14 +244,13 @@ export function useKnowledgeBaseSettings(
       // 保存成功后，给出全局成功提示
       showWorkspaceNotification(
         knowledgeBaseMessage('knowledgeBase.settings.toast.saved'),
-        'success',
-        3000
+        'success'
       );
     } catch (error) {
       if (controller?.signal.aborted) return;
       console.error('[KnowledgeBaseSettingsTab] 保存基础信息失败:', error);
       // 保存失败时，通过通知栏给用户明确错误反馈
-      showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.settings.error.saveFailed'), 'error', 4000);
+      showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.settings.error.saveFailed'), 'error', { persistent: true });
     } finally {
       isSaving.value = false;
     }

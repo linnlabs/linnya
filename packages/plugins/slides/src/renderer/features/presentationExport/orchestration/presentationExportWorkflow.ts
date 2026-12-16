@@ -67,7 +67,7 @@ export async function runPresentationExport(format: PresentationExportUiFormat):
     ).finally(() => stopProgress?.());
     exportStore.finishExport();
     exportStore.close();
-    showWorkspaceNotification(message('slides.export.notice.exported', { fileName: result.fileName }), 'success', 2500);
+    showWorkspaceNotification(message('slides.export.notice.exported', { fileName: result.fileName }), 'success');
   } catch (error) {
     const detail = readFailureDetail(error);
     warnSlides('PresentationExport', 'export failed', { format, detail });
@@ -89,7 +89,7 @@ export async function runPresentationExport(format: PresentationExportUiFormat):
     showWorkspaceNotification(
       describePresentationExportFailure(failure, message, translate).notice,
       'error',
-      4000,
+      { persistent: failure.reason === 'save_blocked' },
     );
   }
 }

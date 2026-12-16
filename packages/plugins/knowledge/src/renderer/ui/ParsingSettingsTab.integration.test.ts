@@ -71,7 +71,7 @@ it('没选图谱抽取模型时打开图谱：警告通知、开关下方提示�
   await toggleGraph();
 
   expect(kb.enableGraphIndexing).toBe(true);
-  expect(notifications.show).toHaveBeenCalledWith(expect.stringContaining('还没有选择图谱抽取模型'), 'warning', 4500);
+  expect(notifications.show).toHaveBeenCalledWith(expect.stringContaining('还没有选择图谱抽取模型'), 'warning');
   expect(warning()?.textContent).toContain('还没有选择图谱抽取模型');
   const choose = warning()?.querySelector('button');
   if (!choose) throw new Error('Choose model action missing');
@@ -86,7 +86,7 @@ it('没选图谱抽取模型时打开图谱：警告通知、开关下方提示�
 it('已选图谱抽取模型时打开图谱只提示已启用；关闭图谱后不再提示缺模型', async () => {
   selectGraphExtractionModel('graph-model');
   await toggleGraph();
-  expect(notifications.show).toHaveBeenCalledWith('已启用知识图谱构建', 'success', 2500);
+  expect(notifications.show).toHaveBeenCalledWith('已启用知识图谱构建', 'success');
   expect(warning()).toBeNull();
 
   models.graphExtraction = null;

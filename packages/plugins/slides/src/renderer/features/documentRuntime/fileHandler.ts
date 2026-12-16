@@ -22,7 +22,7 @@ export const slidesFileHandler: FileTypeLifecycleHandler = {
     try {
       return await saveSlidesDocument(session.documentId, reason !== 'auto');
     } catch (error) {
-      showWorkspaceNotification(error instanceof Error ? error.message : String(error), 'error', 4000);
+      showWorkspaceNotification(error instanceof Error ? error.message : String(error), 'error', { persistent: true });
       return false;
     }
   },

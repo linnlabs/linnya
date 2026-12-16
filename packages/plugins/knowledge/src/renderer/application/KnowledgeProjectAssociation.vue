@@ -150,10 +150,10 @@ const session = createProjectAssociationSession(props.projectId, {
   loadCatalog: () => kbStore.ensureDataLoaded(),
   readLinks: readProjectKnowledgeBaseIds,
   replaceLinks: replaceProjectKnowledgeBases,
-  loadFailed: () => showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.projectAssociation.loadFailed'), 'error', 4000),
-  saveFailed: () => showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.projectAssociation.saveFailed'), 'error', 4000),
+  loadFailed: () => showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.projectAssociation.loadFailed'), 'error'),
+  saveFailed: () => showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.projectAssociation.saveFailed'), 'error', { persistent: true }),
   saved() {
-    showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.projectAssociation.updated'), 'success', 3000);
+    showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.projectAssociation.updated'), 'success');
     emit('close');
   },
 });
