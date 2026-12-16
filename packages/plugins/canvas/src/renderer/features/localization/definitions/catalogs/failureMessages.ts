@@ -3,7 +3,8 @@ import { defineCanvasMessages } from '../../functions/defineCanvasMessages';
 /** 后端回传的失败编号对应的界面文案；键名是 `canvas.failure.<编号>`。 */
 export const FAILURE_MESSAGES = defineCanvasMessages(
   {
-    'canvas.failure.canvas_image_unsupported': '不支持该图片格式，请使用 PNG、JPEG 或 WebP 格式。',
+    'canvas.failure.canvas_image_unsupported':
+      '无法使用该图片，请更换为 PNG、JPEG 或 WebP 格式的图片。',
     'canvas.failure.canvas_image_too_large': '图片体积过大，请压缩后重试。',
     'canvas.failure.canvas_invalid_request': '画布操作字段无效，请刷新后重试。',
     'canvas.failure.canvas_operation_failed':
@@ -39,7 +40,7 @@ export const FAILURE_MESSAGES = defineCanvasMessages(
   },
   {
     'canvas.failure.canvas_image_unsupported':
-      'This image format is not supported. Use a PNG, JPEG, or WebP image.',
+      'This image cannot be used. Use a PNG, JPEG, or WebP image.',
     'canvas.failure.canvas_image_too_large': 'This image is too large. Compress it and try again.',
     'canvas.failure.canvas_invalid_request':
       'The canvas request was invalid. Refresh and try again.',

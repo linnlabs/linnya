@@ -107,10 +107,10 @@ export const ERROR_MESSAGES = defineCanvasMessages(
     'canvas.error.edgeLocked': 'Unlock this connection first.',
     'canvas.error.pickCards': 'Select cards first.',
     'canvas.error.finishInput': 'Finish the current text input first.',
-    'canvas.error.noComposer': 'There is no chat input to focus.',
+    'canvas.error.noComposer': 'There is no conversation input to focus.',
     'canvas.error.referenceUnsaved': 'The canvas text is not saved, so the reference was not sent.',
     'canvas.error.chatNoProject':
-      'This chat has no project, so the canvas reference cannot be sent.',
+      'This conversation has no project, so the canvas reference cannot be sent.',
     'canvas.error.locateNotReady': 'The canvas is not ready. Try locating again.',
     'canvas.error.pluginDisabled': 'The Canvas plugin is disabled.',
     'canvas.error.pickTwoCards': 'Select two cards to connect.',

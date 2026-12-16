@@ -9,7 +9,7 @@ export const CONVERSION_MESSAGES = defineCanvasMessages(
     'canvas.convert.folder': '保存位置',
     'canvas.convert.root': '项目根目录',
     'canvas.convert.untitled': '未命名文档',
-    'canvas.convert.hint': '该卡片将在原位替换为文档，位置、连线、标签与状态均保留。',
+    'canvas.convert.hint': '卡片将在原位替换为文档，位置、连线、标签与状态都会保留。',
     'canvas.convert.cancel': '取消',
     'canvas.convert.save': '保存为文档',
     'canvas.convert.loadingFolders': '正在读取文件夹',

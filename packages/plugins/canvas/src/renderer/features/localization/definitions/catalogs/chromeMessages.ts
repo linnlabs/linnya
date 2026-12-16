@@ -99,7 +99,7 @@ export const CHROME_MESSAGES = defineCanvasMessages(
     'canvas.save.failed': 'Unsaved changes',
     'canvas.selection.label': 'Selected cards: {count}',
     'canvas.selection.count': '{count} selected',
-    'canvas.selection.converse': 'Add to chat',
+    'canvas.selection.converse': 'Add to conversation',
     'canvas.selection.edit': 'Edit or open',
     'canvas.selection.readLocked': 'Read & copy content',
     'canvas.selection.copyText': 'Copy text',
