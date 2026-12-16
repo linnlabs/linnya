@@ -54,7 +54,7 @@ Linnya Core 的静态运行面只有 `platform`。当前产品发行可以随包
 | 插件 skill / cookbook / 资源 | [09 Skill 与资源](./guides/09-skills.md) |
 | 前后端通信、二进制、推送事件 | [10 IPC 与事件](./guides/10-ipc.md) |
 | 需要宿主新能力、新增 SDK 门面 | [11 宿主平台门面](./guides/11-host-facades.md) |
-| 插件触发普通 AI / 单个或批量 subrun、AI 上下文、工具刷新 UI | [12 AI 交互](./guides/12-ai-interaction.md) |
+| 插件怎样使用 AI：选择入口、触发对话运行、单个或批量 subrun、AI 上下文、工具刷新 UI | [12 AI 交互](./guides/12-ai-interaction.md) |
 | 构建配置、磁盘 artifact、双进程状态边界 | [13 构建边界与双进程 Bundle](./guides/13-build-and-bundles.md) |
 | 安装 / 启停 / 卸载 / 升级 / 商店 | [14 生命周期](./guides/14-lifecycle.md) |
 | artifact、R2 发布、发版检查、环境变量 | [15 发布与分发](./guides/15-release.md) |

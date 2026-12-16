@@ -50,7 +50,7 @@ v73 起，完整思考、回答正文和普通工具结果按同一 child run、
 | --- | --- | --- |
 | 是 | 否 | 父级普通消息或工具对，进入主上下文 |
 | 是 | 是 | 归属于父工具活动的 subrun；过程只进 trace，聚合结果经父 `tool_output` 回主上下文 |
-| 否 | 默认独立 | Review、autocomplete 等 `persist:false` 能力，不属于 Conversation 活动 |
+| 否 | 默认独立 | 文档审阅等 `persist:false` 的独立 Agent 运行，不属于 Conversation 活动。自动补全等[一次性调用](../development/ai-calls.md)不创建运行，不在此表范围内 |
 
 ```text
 Run（一次用户意图）

@@ -25,7 +25,7 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 
 ## 3. 新增一种一次性用途
 
-1. 在 `one-shot-generation/purposes.ts` 增加用途键和结构化输入，在 `wire.ts` 登记对应请求。输入只含数据。
+1. 在 [`packages/schemas/src/one-shot-generation/`](../../packages/schemas/src/one-shot-generation/purposes.ts) 的 `purposes.ts` 增加用途键和结构化输入，在 `wire.ts` 登记对应请求。输入只含数据。
 2. 在 `agent-registry/one_shot/<用途>/` 写定义：固定说明、怎样把输入拼成用户消息、怎样整理结果。
 3. 在 [`model-configuration`](../../apps/renderer/domains/model-configuration/README.md) 的 `AUXILIARY_MODEL_PURPOSE_REGISTRY`（`apps/renderer/domains/model-configuration/features/purpose-model-bindings/definitions/modelPurposes.ts`）登记默认模型策略与思考强度策略，并在设置页的用途文案里补名称和说明。
 4. 测试覆盖真实业务：正常结果、失败、取消，以及这个用途特有的整理规则。

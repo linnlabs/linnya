@@ -219,7 +219,7 @@ SQLite `runs` / RunRegistryStore 保存 `parentRunId + status + currentNode + it
 
 持久化的是产品身份（选中的 agent），不是路由实现细节（`promptKey`）。plugin contribution 只通过 `agentId` 引用正式 `AgentDefinition.id`；Conversation read model 与请求分别使用 `selectedAgentId` / `selected_agent_id`。Host 完成 request admission 后才按 agent id 精确解析内部 `promptKey`，未知或停用的 agent 必须明确失败，不得 fallback（[INV-16](#inv-16--metadata-不是控制面)）。
 
-`ConversationWorkflow*`、`conversationWorkflows`、`applyConversationWorkflowSelection` 与 Renderer `metadata.promptKey` 旁路已物理删除。`guard:conversation-agent-choice-naming` 以零基线防旧命名复活，`guard:conversation-agent-control-plane` 防 metadata 与 contribution 恢复隐藏控制面。one-shot 调用和 subrun worker 内部的 `promptKey` 仍是合法执行键，但不得借此进入会话 read model。
+`ConversationWorkflow*`、`conversationWorkflows`、`applyConversationWorkflowSelection` 与 Renderer `metadata.promptKey` 旁路已物理删除。`guard:conversation-agent-choice-naming` 以零基线防旧命名复活，`guard:conversation-agent-control-plane` 防 metadata 与 contribution 恢复隐藏控制面。批注、表格填充等内部 Agent 和 subrun worker 的 `promptKey` 仍是合法执行键，但不得借此进入会话 read model。[一次性调用](../development/ai-calls.md)使用 `purpose`，不经过对话请求。
 
 > 这与 `task` 命名治理是同类问题：泛化词被先到的概念占用，等真正需要它的机制出现时无名可用。
 

@@ -373,7 +373,7 @@ plugin contribution agentId
 - **先持久化后提交 read model**：Renderer 只有在 Host mutation 成功后才更新目标 conversation；失败保留原选择，不做乐观写入或 fallback。
 - **会话 ID 一次性捕获**：编排在用户动作发起时捕获 `conversationId` 与 `projectId`，任何 `await` 之后只能按该身份提交结果，禁止重读 `activeConversation`（[INV-31](./00-invariants.md#inv-31--请求--流实例作用域并发模型)）。
 - **失败显式**：未知或停用的 agent 返回协议错误，不退回默认 agent。只有会话本来没有选择时，Host 才按默认 agent 规则执行。
-- **合法例外**：one-shot 调用和 subrun worker 可以使用内部 `promptKey`；它们不是会话级 agent 选择，不得写回 `selected_agent_id` 或 Conversation metadata。
+- **合法例外**：批注、表格填充等内部 Agent 和 subrun worker 可以使用内部 `promptKey`；它们不是会话级 agent 选择，不得写回 `selected_agent_id` 或 Conversation metadata。
 
 研究入口保留 `research_v1` 身份。新根运行由主模型在普通 Conversation 中报告进展、维护
 TaskState、委派独立 child 并判断交付；TaskState 是模型的工作记录，不是调度或通过事实。

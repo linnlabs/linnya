@@ -254,7 +254,7 @@ UI 空态 / 加载态判断**禁止各自拼 messages 信号**。`historyLoading
 编辑或重新生成时必须**同步更新两个槽**：
 
 ```text
-投影侧：assistantStore.truncateProjectionStateAfterMessage(conversationId, messageId)
+投影侧：useConversationProjectionActions().truncateProjectionStateAfterMessage(conversationId, messageId)
 窗口侧：裁剪 window rows
 ```
 

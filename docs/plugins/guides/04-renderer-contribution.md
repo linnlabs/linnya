@@ -12,7 +12,7 @@
 - `activate` / `deactivate`：启用态挂载和卸载 renderer port、watcher、全局监听等运行时副作用。
 - `documentTypes`：文档类型 surface、file handler、create action、图标、实体引用、外壳样式和 workspace read 展示声明（详见 [05 文档类型](./05-document-types.md)）。
 - `toolCards`：对话工具卡 UI；subrun 只负责展示、不负责执行，详见 [20 Subrun 过程展示](./20-subrun-process-ui.md)。
-- `conversationWorkflows`：对话 workflow 菜单/pill 元数据；注册与回滚由 renderer registry 处理。
+- `conversationAgentChoices`：对话里可选 Agent 的菜单/pill 元数据与 `agentId`；注册与回滚由 renderer registry 处理。
 - `conversationInput`：运行期可热装卸的 Reference kind/provider/accessory；当前不开放 Input Extension 或 `editorExtensions`，详见 [19 对话输入贡献](./19-conversation-input.md)。
 - `documentActionMenus` / `documentRuntimeLoaders`：文档 header 动作和 surface 挂载后的运行时加载逻辑。复杂副作用应放在插件自己的 feature/orchestration 内，入口只装配 contribution。
 
@@ -23,7 +23,7 @@
 3. `plugin://host/...` shim 把 `vue`、`pinia`、`@plugin/renderer/*` 解析到宿主同一份单例；官方插件的 renderer Vite 配置必须复用 `packages/plugins/rendererHostExternalMap.mjs` 把 external 改写为 `plugin://host/...`，不能让 dist 保留 bare specifier。
 4. 动态 import `plugin://<pluginId>/<entry.renderer>`，读取并登记 `rendererPlugin` contribution。
 5. 注入插件 CSS，调用 contribution 的 `activate()` 挂载 renderer port。
-6. 任一步失败时，loader 只回滚本次新登记的 contribution（document type / tool card / workflow）与 CSS；它**不**自动扫 port registry。port 必须由插件在 `activate()` 内用 try/finally/disposer 自清，或在 `deactivate()` 对称注销——不要依赖 loader 保证「无 port 残影」。
+6. 任一步失败时，loader 只回滚本次新登记的 contribution（document type / tool card / Agent 选择等）与 CSS；它**不**自动扫 port registry。port 必须由插件在 `activate()` 内用 try/finally/disposer 自清，或在 `deactivate()` 对称注销——不要依赖 loader 保证「无 port 残影」。
 7. 下一次同步发现插件不再 enabled 时，调用 `deactivate()`，随后移除该插件 CSS。
 
 开发源码加载成功不能替代上述磁盘态装配：插件新增 Vue named import（如 watchPostEffect、toRef、useId）时，必须同步 `pluginProtocol.ts` 的校验名单与命名导出，继续指向 Host 单例。`rendererHostExternalBoundary.test.ts` 对照实际插件源码检查导出覆盖；应在最终消费者代码完成后运行，不能只在共享组件抽取前验证一次。Renderer UI 自身的新导出则统一进入 runtime entry catalog，不手写第二套映射。
@@ -71,7 +71,7 @@
 
 - UI 读插件启停一律走 enabled 状态 store 的快照；列表/菜单类 UI 在状态未加载完成（`hasLoaded` 为 false）时不要展示可创建类型（首屏假阳性窗口见审计 F-03）。
 - 启停切换后会同步收缩的注册面：file handler、page context provider、toolRefresh handler、document creation handler、document reference runtime handler、conversation input、CSS。插件 contribution 的静态声明可以保留在 registry 里用于缺失/禁用提示，但运行时副作用必须可卸载。
-- 动态加载插件的 contribution 注册是事务性的：`registerRendererPlugin()` 中途失败会回滚已注册 document type/tool card/workflow；conversation input 在 active 生命周期内事务挂卸；`activate()` 失败会由 loader 回滚本次新加载 contribution。平台内置 `platform` contribution 是唯一可启动期预注册的 renderer contribution。
+- 动态加载插件的 contribution 注册是事务性的：`registerRendererPlugin()` 中途失败会回滚已注册 document type/tool card/Agent 选择；conversation input 在 active 生命周期内事务挂卸；`activate()` 失败会由 loader 回滚本次新加载 contribution。平台内置 `platform` contribution 是唯一可启动期预注册的 renderer contribution。
 
 ## Shell 与工具阅读展示
 

@@ -216,7 +216,7 @@ HITL 的 `tool_output` 由 `src/app-hosts/linnya/adapters/flow/interactive-run/f
 - lane / visibility 门禁
 - 用户交互等待门禁
 
-编排层把 `assistantStore.handleSseEvent` 作为 `ConversationEventDispatcher` **显式注入**。纯编辑器请求不注入端口，继续消费专用 callback。
+编排层把 `useConversationProjectionActions().handleSseEvent` 作为 `ConversationEventDispatcher` **显式注入**。纯编辑器请求不注入端口，继续消费专用 callback。
 
 禁止：模块全局 handler、setter、初始化开关、"启用但未注册"的半状态、active conversation fallback。
 

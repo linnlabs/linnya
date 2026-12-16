@@ -75,7 +75,8 @@ Host 沿 Conversation admission 与正式文件检查复制到受管暂存区（
 任务正式接纳副本后调用 `acceptFile()` 转移清理责任；业务拒绝或取消前未接纳的副本由 Host 删除。
 metadata 查询声明 `none`，不会获得该文件能力。`write` 保留原有父 Shell 写权限要求。
 
-官方插件若需模型，显式声明 `hostInference` 并请求内部资料写入权限；任意网络仍为 denied。
+官方插件的 CLI 运行若需模型，显式声明 `hostInference` 并请求内部资料写入权限。任意网络仍为 denied。
+该能力只在本次 CLI 执行内有效，不是通用的文字生成入口，其他场景先按 [12 AI 交互](./12-ai-interaction.md#先选择入口)选择。
 Host 只在父 Shell 权限通过后交付本次执行的推理 port 和已冻结的四用途模型 ID，不交付端点或密钥。
 未声明的调用在出网前拒绝，父执行取消后等待真实模型请求收口。派生 Worker job 必须通过
 `addJob(id, data, execution)` 携带同一主线程能力与 signal；不能改用常驻全能力 port 或把能力写入 payload。

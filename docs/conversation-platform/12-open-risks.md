@@ -14,7 +14,7 @@
 | R-11 | **window / reload 或业务编排绕过正式投影边界写入 `conversation.messages`** | 低（原为高） | [INV-01](./00-invariants.md#inv-01--runtimeevent-是唯一事实源) 规定 MessageProjection reducer 工作区与 projection commit 是仅有合法边界。直接属性写入已由 `guard:conversation-messages-write` AST 静态拦截；别名与跨函数传递仍需评审把守（见 §5） |
 | R-12 | **Markdown 扩展层边界**：`ConversationMarkdownRenderer.ts` 中的 legacy reference 与宽 AST 回退 | 中 | 必须继续使用统一流式 parser（[INV-22](./00-invariants.md#inv-22--markdown-只有一个解析入口)）。位于冻结热路径，需可复现问题驱动才能单独定性 |
 | R-13 | **`types/` → `definitions/` 迁移未完成**：`types/index.ts` 仍是过宽出口 | 中（扩张面已关闭） | AST 棘轮锁定现有公开符号集合，只允许随 domain/feature 迁移而减少，新增、改名与 `export *` 立即失败；存量仍需按职责迁移并最终删除该出口。**不保留为永久中转层** |
-| R-14 | **Annotation 跨域入口**：`AnnotationPanel → assistantStore.executeAnnotationRun → annotationRunOrchestrator` 仍经过 Conversation store | 低 | 执行态已按 conversation 收窄。应以 app-level orchestration 或窄 port 收敛，**不复制第二条入口** |
+| R-14 | **Annotation 跨域入口**：`AnnotationPanel` 经 `useAnnotationRunOrchestrator` 直接使用 Conversation 的编排与 store | 低 | 执行态已按 conversation 收窄。应以 app-level orchestration 或窄 port 收敛，**不复制第二条入口** |
 | R-18 | **存量注释型空 catch**：部分是合法可忽略解析，部分缺乏可观察性 | 低 | 不按数量做全仓清零；按 domain 失败语义治理。优先删除仅服务 debug 二次解析的分支；新增 catch 必须写明为何可忽略 |
 | R-25 | **历史 `#ref` 与 Markdown 批注语法仍带有 Markdown 特殊化** | 中 | 本期文件 locator 链接不依赖它。历史回答继续只读兼容；新批注语法、`#ref` 退役和上下文说明清理必须单独设计，不能迁移成 node URI 或夹带进文件导航 |
 | R-27 | **普通 Web/未知协议仍使用旧 Markdown 外链分支** | 中 | 文件链接 feature 只接管三类正式 locator。`http/https` 的受控系统浏览器打开与危险/未知协议禁用需要独立安全改造和真机门禁，不扩成万能 URI router |

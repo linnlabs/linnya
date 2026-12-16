@@ -4,7 +4,7 @@
 > chip，或从插件页面交互程序化加入引用/操作区；判断新输入能力属于 Reference、Accessory 还是宿主 Input Extension。
 
 本章只讨论**输入上下文如何进入 composer**，不定义发送后如何执行，也不负责展示 subrun 过程。Subrun 展示见
-[20 Subrun 过程展示](./20-subrun-process-ui.md)，插件主动发起普通 AI 请求或 subrun 见
+[20 Subrun 过程展示](./20-subrun-process-ui.md)，插件主动发起对话运行或 subrun 见
 [12 AI 交互](./12-ai-interaction.md)。
 
 ## 1. 输入与执行必须解耦
@@ -38,9 +38,9 @@ payload 的语义。
 | Accessory       | 在输入框上方叠加操作区，不接管提交、不改变 schema | experimental，已开放      |
 | Input Extension | 改变输入框结构、接管提交、持有独立执行态或 cancel | 仅宿主内置，未向插件开放  |
 
-`conversationWorkflows`
-是另一个独立概念：它声明 workflow 的菜单、pill、文案、图标和
-`promptKey`，不等于 Reference 或 Input Extension。真实装配以各插件自己的 renderer contribution 为准。
+`conversationAgentChoices`
+是另一个独立概念：它声明对话里可选 Agent 的菜单、pill、文案、图标和已注册的
+`agentId`，不携带内部 `promptKey`，也不等于 Reference 或 Input Extension。真实装配以各插件自己的 renderer contribution 为准。
 
 ## 3. 插件公开契约
 
@@ -97,7 +97,7 @@ Accessory 组件直接读取插件自己的 selection/store，宿主不复制或
 
 多个可见 Accessory 按注册顺序展示。宿主 Input Extension 激活期间全部隐藏，避免模式接管与叠加操作区同时改变输入语义。插件停用、激活失败或注册冲突时，Accessory 与同批 kind/provider 一起卸载或回滚。
 
-Accessory 可以在按钮事件中调用独立的 `conversationSubrunInvocationPort` 或普通 AI port，但这仍是执行层动作，不属于 Accessory 或 Reference payload；两条链必须分别处理失败、取消和测试。发起契约只在 [12 AI 交互](./12-ai-interaction.md) 定义，本章不重复。
+Accessory 可以在按钮事件中调用独立的 `conversationSubrunInvocationPort` 或 `aiInvocationPort`，但这仍是执行层动作，不属于 Accessory 或 Reference payload；两条链必须分别处理失败、取消和测试。发起契约只在 [12 AI 交互](./12-ai-interaction.md) 定义，本章不重复。
 
 ### 3.4 Reference payload 的边界
 
@@ -218,7 +218,7 @@ plugin 的 active 生命周期，不跟随“入口已被 import”或“contrib
 | loader 输入生命周期          | `apps/renderer/app/plugins/orchestration/pluginConversationInputLifecycle.ts`       |
 | registry 激活/停用事务       | `apps/renderer/app/plugins/registry.ts`                                             |
 | builtin 输入装配             | `apps/renderer/app/plugins/builtin/installBuiltinConversationInputContributions.ts` |
-| conversation workflow 示例   | 各插件的 `src/renderer/index.ts` contribution                                      |
+| Agent 选择与输入贡献示例     | 各插件的 `src/renderer/index.ts` contribution                                      |
 
 ## 10. 动态引用的发送准备与点击
 
