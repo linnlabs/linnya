@@ -45,7 +45,8 @@ export const INPUT_MESSAGES = defineCanvasMessages(
     'canvas.input.drop.readonly': 'This canvas is read-only, so cards cannot be added.',
     'canvas.input.drop.self': 'A canvas cannot be placed inside itself.',
     'canvas.input.drop.ghost': 'Place document card here',
-    'canvas.input.drop.folder': 'Folders cannot be added to a canvas. Drag the documents inside instead.',
+    'canvas.input.drop.folder':
+      'Folders cannot be added to a canvas. Drag the documents inside instead.',
     'canvas.input.surface.noClipboardCopy': 'This surface is not set up to copy subgraphs.',
     'canvas.input.surface.noImagePaste': 'This surface is not set up to paste images.',
     'canvas.input.surface.imageNotReady': 'Image import is not ready yet.',

@@ -63,8 +63,7 @@ export const FAILURE_MESSAGES = defineCanvasMessages(
       'A card cannot connect to itself. Connect two different cards.',
     'canvas.failure.canvas_duplicate_connection':
       'A connection in this direction already exists. Edit it instead of creating another.',
-    'canvas.failure.canvas_group_cycle':
-      'Groups cannot form a cycle. Adjust the grouping.',
+    'canvas.failure.canvas_group_cycle': 'Groups cannot form a cycle. Adjust the grouping.',
     'canvas.failure.canvas_group_parent_missing':
       "The group's parent card no longer exists. Refresh the canvas and try again.",
     'canvas.failure.canvas_element_not_found':
