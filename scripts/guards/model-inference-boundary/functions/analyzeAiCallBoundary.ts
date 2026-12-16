@@ -21,7 +21,7 @@ import {
   TEXT_GENERATION_PORT_METHOD_NAMES,
   TEXT_GENERATION_PORT_OWNERS,
   TEXT_GENERATION_PORT_TYPE_NAMES,
-  UI_CONVERSATION_REQUEST_OWNER_FILE,
+  UI_AGENT_RUN_REQUEST_OWNER_FILES,
   UI_ONE_SHOT_REQUEST_OWNER_DIRECTORY,
   type AiCallBoundaryRuleId,
   type AiCallLegacyRuleId,
@@ -607,13 +607,13 @@ function detectUiGenerationRequestViolations(
         }
         if (
           requestsConversation &&
-          file !== UI_CONVERSATION_REQUEST_OWNER_FILE
+          !UI_AGENT_RUN_REQUEST_OWNER_FILES.has(file)
         ) {
           violations.push(createViolation(
             AI_CALL_RULE_IDS.uiGenerationRequest,
             file,
             line,
-            `界面端 /conversation/next 请求只能由 ${UI_CONVERSATION_REQUEST_OWNER_FILE} 发起；其它生成请求请改走统一入口。`,
+            `界面端 /conversation/next 请求只能由 ${[...UI_AGENT_RUN_REQUEST_OWNER_FILES].join('、')} 发起；其它生成请求请改走统一入口。`,
           ));
         }
       }

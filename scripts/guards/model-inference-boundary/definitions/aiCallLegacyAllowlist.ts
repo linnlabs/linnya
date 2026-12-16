@@ -61,13 +61,6 @@ export const AI_CALL_LEGACY_ALLOWLIST: readonly AiCallLegacyAllowlistEntry[] = [
     destination: '后续批次改走一次性生成入口，统一用途、重试与用量记录。',
   },
   {
-    file: 'apps/renderer/app/model-inference/orchestration/unifiedApiService.js',
-    rule: 'INFERENCE-29',
-    count: 1,
-    reason: '编辑器既有生成入口仍通过 /api/v1/conversation/next 发起一次性生成请求。',
-    destination: '后续批次改用 ONE_SHOT_GENERATION_PATH 向 /api/v1/ai/one-shot 发送。',
-  },
-  {
     file: 'src/electron-main/routes/ollamaRouter.ts',
     rule: 'INFERENCE-30',
     count: 1,

@@ -54,9 +54,11 @@ export const UI_ONE_SHOT_REQUEST_OWNER_DIRECTORY = 'apps/renderer/app/model-infe
 export const ONE_SHOT_GENERATION_ENDPOINT = '/api/v1/ai/one-shot';
 export const ONE_SHOT_GENERATION_PATH_SYMBOL = 'ONE_SHOT_GENERATION_PATH';
 
-/** 界面端对话请求只允许由现有唯一的对话服务发起。 */
-export const UI_CONVERSATION_REQUEST_OWNER_FILE =
-  'apps/renderer/domains/conversation/services/conversationService.ts';
+/** 界面端 Agent 运行请求的两个正式入口：对话消息，以及不带对话的独立运行（文档审阅）。 */
+export const UI_AGENT_RUN_REQUEST_OWNER_FILES: ReadonlySet<string> = new Set([
+  'apps/renderer/domains/conversation/services/conversationService.ts',
+  'apps/renderer/app/model-inference/orchestration/streamAgentConversation.ts',
+]);
 export const CONVERSATION_NEXT_ENDPOINT = '/conversation/next';
 
 /** 直接请求供应商模型接口的合法出口实现目录。 */

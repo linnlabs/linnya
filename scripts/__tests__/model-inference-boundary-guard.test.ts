@@ -141,7 +141,7 @@ describe('INFERENCE-30 业务代码不得直接 fetch 供应商模型接口', ()
     )).toEqual(['INFERENCE-30']);
   });
 
-  it('盘点表 B 的出口实现目录是合法位置', () => {
+  it('各模型能力的出口实现目录是合法位置', () => {
     expect(ruleIds(
       'src/app-hosts/linnya/adapters/inference/capabilities/ai-sdk/orchestration/example.ts',
       'export async function run() { return fetch("https://provider.example/v1/chat/completions", { method: "POST" }); }',
