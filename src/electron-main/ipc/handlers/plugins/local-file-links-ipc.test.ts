@@ -101,7 +101,7 @@ describe('本机文件链接原生确认', () => {
       type: 'question', noLink: true, buttons: ['取消', '允许'], defaultId: 0, cancelId: 0,
       message: '“示例插件”请求检查并打开以下 128 个本机文件',
       detail: [
-        ...files.slice(0, 8), '……以及另外 120 个，均位于 ' + folder, '',
+        ...files.slice(0, 8), '……以及另外 120 个，都在 ' + folder + ' 中', '',
         '文件仅在点击时打开或在' + zhFileManager + '中显示。',
       ].join('\n'),
     });

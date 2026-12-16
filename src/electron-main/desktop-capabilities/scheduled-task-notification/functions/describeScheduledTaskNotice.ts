@@ -16,7 +16,7 @@ export function describeScheduledTaskNotice(event: ScheduledTaskNotification, ch
         title: event.task_name,
         body: event.interrupted
           ? text('应用重启后批准已失效，点击查看', 'The approval expired after a restart. Click to review')
-          : text('等待批准命令', 'Awaiting command approval'),
+          : text('正在等待你批准命令', 'Awaiting your approval'),
       };
     case 'failed':
       return { title: event.task_name, body: text('运行未完成，点击查看原因', 'Run did not complete. Click to view details') };

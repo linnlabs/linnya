@@ -18,7 +18,7 @@ export function assertNotBuiltinFieldName(name: string): void {
   if (builtin) {
     throw new SemanticLayerError(
       'reserved_name',
-      `“${name}”为内建字段名（${SEMANTIC_QUERY_BUILTIN_FIELDS.join('、')}），请更换其他名称`,
+      `“${name}”是内建字段名（${SEMANTIC_QUERY_BUILTIN_FIELDS.join('、')}），请更换其他名称`,
       { builtinFields: [...SEMANTIC_QUERY_BUILTIN_FIELDS] },
     );
   }

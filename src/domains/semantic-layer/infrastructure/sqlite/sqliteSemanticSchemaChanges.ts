@@ -289,7 +289,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
         const id = undo.kind === 'rename_tag' ? undo.tagId : undo.propertyId;
         const row = definitionRow(table, id);
         if (!row || row.deleted_at !== null) throw new SemanticLayerError('undo_conflict', `“${undo.to}”已被删除，无法恢复原名称`);
-        if (row.name !== undo.to) throw new SemanticLayerError('undo_conflict', `“${undo.to}”后续已重命名为“${row.name}”，撤回后续改动后才能撤回此项`);
+        if (row.name !== undo.to) throw new SemanticLayerError('undo_conflict', `“${undo.to}”之后又改名为“${row.name}”，撤回后续改动后才能撤回此项`);
         if (undo.kind === 'rename_property' && builtinFieldNamed(undo.from)) {
           throw new SemanticLayerError('undo_conflict', `原名称“${undo.from}”与内建字段冲突，无法恢复`);
         }
@@ -328,9 +328,9 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
       }
       case 'update_options': {
         const property = context.properties().find(item => item.id === undo.propertyId);
-        if (!property) throw new SemanticLayerError('undo_conflict', '该字段已被删除，撤回删除操作后才能继续');
+        if (!property) throw new SemanticLayerError('undo_conflict', '此字段已被删除，撤回删除操作后才能继续');
         if (JSON.stringify(property.options) !== JSON.stringify(undo.after)) {
-          throw new SemanticLayerError('undo_conflict', `“${property.name}”后续已修改选项，撤回后续改动后才能撤回此项`);
+          throw new SemanticLayerError('undo_conflict', `“${property.name}”之后又修改了选项，撤回后续改动后才能撤回此项`);
         }
         const reverted = { ...property,options:undo.before };
         // 改动之后才写入的值与默认值是按改后的定义写的：按回退后的定义转换，放不下的清除。
@@ -489,7 +489,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     const live = () => {
       const row = readChangeRow(id);
       if (row.undone_at !== null)
-        throw new SemanticLayerError('already_undone', '该批改动已撤回');
+        throw new SemanticLayerError('already_undone', '这批改动已撤回');
       return row;
     };
     const mark = (row: ChangeRow, at: number) => {
@@ -522,16 +522,16 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
         if (undo.kind !== 'change_property_type') throw new Error('改动记录的种类不符');
         const property = context.properties().find(p => p.id === undo.propertyId);
         if (!property)
-          throw new SemanticLayerError('undo_conflict', '该字段已被删除，撤回删除操作后才能继续');
+          throw new SemanticLayerError('undo_conflict', '此字段已被删除，撤回删除操作后才能继续');
         if (property.valueType !== undo.to.valueType)
           throw new SemanticLayerError(
             'undo_conflict',
-            `“${property.name}”后续已修改类型，撤回后续改动后才能撤回此项`
+            `“${property.name}”之后又修改了类型，撤回后续改动后才能撤回此项`
           );
         if (JSON.stringify(property.options) !== JSON.stringify(undo.to.options))
           throw new SemanticLayerError(
             'undo_conflict',
-            `“${property.name}”后续已修改选项，撤回后续改动后才能撤回此项`
+            `“${property.name}”之后又修改了选项，撤回后续改动后才能撤回此项`
           );
         const target = undo.from.targetTagId;
         if (target && !context.tags().some(tag => tag.id === target))

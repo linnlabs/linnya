@@ -94,7 +94,7 @@ describe('启动失败对话框', () => {
     });
     expect(view.headline).toBe('数据升级未完成');
     expect(view.detail).toContain('v70 → v71');
-    expect(view.detail).toContain('该步骤已回滚，此前完成的步骤已保留');
+    expect(view.detail).toContain('此步骤已回滚，之前完成的步骤已保留');
     expect(view.detail).not.toContain('未被修改');
     expect(view.diagnostics).toContain('migration: v70 -> v71');
   });

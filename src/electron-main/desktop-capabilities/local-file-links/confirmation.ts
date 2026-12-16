@@ -34,7 +34,7 @@ export function describeLocalFileLinksConfirmation(
     const more = count - VISIBLE_PATHS;
     const folder = commonParent(filePaths, windows ? path.win32 : path.posix);
     if (chinese) {
-      lines.push('……以及另外 ' + more + ' 个' + (folder ? '，均位于 ' + folder : ''));
+      lines.push('……以及另外 ' + more + ' 个' + (folder ? '，都在 ' + folder + ' 中' : ''));
     } else {
       lines.push('…and ' + more + ' more' + (folder ? ' in ' + folder : ''));
     }
@@ -50,7 +50,7 @@ export function describeLocalFileLinksConfirmation(
     cancelId: 0,
     noLink: true,
     message: chinese
-      ? '“' + name + '”请求检查并打开' + (count === 1 ? '该本机文件' : '以下 ' + count + ' 个本机文件')
+      ? '“' + name + '”请求检查并打开' + (count === 1 ? '此本机文件' : '以下 ' + count + ' 个本机文件')
       : '“' + name + '” requests access to check and open ' +
         (count === 1 ? 'this local file' : 'these ' + count + ' local files'),
     detail: [...lines, '', note].join('\n'),

@@ -29,7 +29,7 @@ const COPIES: Readonly<Record<'zh' | 'en', DialogCopy>> = Object.freeze({
     buttons: ['重新启动', '复制诊断信息', '退出'] as const,
     unchanged: '原数据未被修改。',
     migrationStep: (from: number, to: number) =>
-      `数据升级中止于 v${from} → v${to}：该步骤已回滚，此前完成的步骤已保留。`,
+      `数据升级停在 v${from} → v${to}：此步骤已回滚，之前完成的步骤已保留。`,
     errorLabel: '错误：',
     reasons: Object.freeze({
       disk_full: {
@@ -58,15 +58,15 @@ const COPIES: Readonly<Record<'zh' | 'en', DialogCopy>> = Object.freeze({
       },
       migration_failed: {
         headline: '数据升级未完成',
-        action: '重新启动将从该步骤重试；若仍失败，请复制诊断信息并反馈给支持团队，等待修复版本。',
+        action: '重新启动将从这一步重试；若仍失败，请复制诊断信息发送给我们，等待修复版本。',
       },
       corrupt: {
         headline: '数据文件已损坏',
-        action: '读取到的数据库文件不完整或已损坏。请勿删除、移动或覆盖数据目录，并复制诊断信息反馈给支持团队。',
+        action: '读取到的数据库文件不完整或已损坏。请勿删除、移动或覆盖数据目录，并复制诊断信息发送给我们。',
       },
       unknown: {
         headline: 'Linnya 启动失败',
-        action: '请复制诊断信息并反馈给支持团队。',
+        action: '请复制诊断信息发送给我们。',
       },
     }),
   }),
@@ -105,15 +105,15 @@ const COPIES: Readonly<Record<'zh' | 'en', DialogCopy>> = Object.freeze({
       },
       migration_failed: {
         headline: 'The data upgrade did not complete',
-        action: 'Restarting retries this step. If it still fails, copy the diagnostics and send them to support, then wait for a fix.',
+        action: 'Restarting retries this step. If it still fails, copy the diagnostics and send them to us, then wait for a fix.',
       },
       corrupt: {
         headline: 'The data file is damaged',
-        action: 'The database file is incomplete or damaged. Do not delete, move, or overwrite the data folder. Copy the diagnostics and send them to support.',
+        action: 'The database file is incomplete or damaged. Do not delete, move, or overwrite the data folder. Copy the diagnostics and send them to us.',
       },
       unknown: {
         headline: 'Linnya could not start',
-        action: 'Copy the diagnostics and send them to support.',
+        action: 'Copy the diagnostics and send them to us.',
       },
     }),
   }),
