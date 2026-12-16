@@ -3,11 +3,11 @@ import { defineCanvasMessages } from '../../functions/defineCanvasMessages';
 /** 后端回传的失败编号对应的界面文案；键名是 `canvas.failure.<编号>`。 */
 export const FAILURE_MESSAGES = defineCanvasMessages(
   {
-    'canvas.failure.canvas_image_unsupported': '这张图片无法使用，请换成 PNG、JPEG 或 WebP 格式。',
-    'canvas.failure.canvas_image_too_large': '图片太大，请压缩后重试。',
+    'canvas.failure.canvas_image_unsupported': '不支持该图片格式，请使用 PNG、JPEG 或 WebP 格式。',
+    'canvas.failure.canvas_image_too_large': '图片体积过大，请压缩后重试。',
     'canvas.failure.canvas_invalid_request': '画布操作字段无效，请刷新后重试。',
     'canvas.failure.canvas_operation_failed':
-      '画布操作没有完成，请重试；多次失败时重启 Linnya 再试。',
+      '画布操作未完成，请重试；若多次失败，请重启 Linnya 后重试。',
     'canvas.failure.document_missing': '画布不存在或已删除',
     'canvas.failure.selection_removed': '所选卡片已全部移除，没有可复制的内容',
     'canvas.failure.outside_project': '不能读取其他项目的画布',
@@ -24,7 +24,7 @@ export const FAILURE_MESSAGES = defineCanvasMessages(
     'canvas.failure.canvas_group_cycle': '分组不能成环，请调整分组关系。',
     'canvas.failure.canvas_group_parent_missing': '分组的上级卡片已不存在，请刷新画布后重试。',
     'canvas.failure.canvas_element_not_found': '元素已不存在，请刷新画布后重试。',
-    'canvas.failure.canvas_layout_timeout': '布局计算超时，本批没有提交；缩小范围后再试。',
+    'canvas.failure.canvas_layout_timeout': '布局计算超时，本次变更未提交；请缩小范围后重试。',
     'canvas.failure.canvas_layout_queue_full': '布局队列已满，请稍后重试。',
     'canvas.failure.canvas_layout_cancelled': '布局已取消。',
     'canvas.failure.canvas_approval_denied': '用户已拒绝此批次，不能用同一请求再次执行。',
@@ -39,32 +39,32 @@ export const FAILURE_MESSAGES = defineCanvasMessages(
   },
   {
     'canvas.failure.canvas_image_unsupported':
-      "This image can't be used. Use a PNG, JPEG, or WebP image.",
+      'This image format is not supported. Use a PNG, JPEG, or WebP image.',
     'canvas.failure.canvas_image_too_large': 'This image is too large. Compress it and try again.',
     'canvas.failure.canvas_invalid_request':
       'The canvas request was invalid. Refresh and try again.',
     'canvas.failure.canvas_operation_failed':
-      "The canvas action didn't finish. Try again; if it keeps failing, restart Linnya.",
-    'canvas.failure.document_missing': "This canvas doesn't exist or was deleted.",
+      'The canvas action did not complete. Try again; if the failure persists, restart Linnya.',
+    'canvas.failure.document_missing': 'This canvas does not exist or has been deleted.',
     'canvas.failure.selection_removed':
       'The selected cards were all removed, so there is nothing to copy.',
-    'canvas.failure.outside_project': "Canvases from other projects can't be read.",
+    'canvas.failure.outside_project': 'Canvases from other projects cannot be read.',
     'canvas.failure.wrong_document_type': 'The target is not a Linnya canvas.',
     'canvas.failure.runtime_closed':
       'The canvas runtime was stopped. Reopen the canvas and try again.',
     'canvas.failure.view_closed': 'The canvas view was closed. Reopen it and try again.',
     'canvas.failure.read_only_format':
-      "This canvas contains content this version can't handle losslessly, so it opened read-only. Original elements were not changed. Use a version that supports this format.",
+      'This canvas contains content this version cannot handle losslessly, so it opened read-only. Original elements were not changed. Use a version that supports this format.',
     'canvas.failure.unmanaged_image':
       'An image in the canvas is not yet managed as an image asset. Import it by inserting an image or pasting an image file. This batch was not saved and the draft is kept.',
     'canvas.failure.canvas_endpoint_missing':
       'A connection endpoint no longer exists. Refresh the canvas and try again.',
     'canvas.failure.canvas_self_connection':
-      "A card can't connect to itself. Connect two different cards.",
+      'A card cannot connect to itself. Connect two different cards.',
     'canvas.failure.canvas_duplicate_connection':
       'A connection in this direction already exists. Edit it instead of creating another.',
     'canvas.failure.canvas_group_cycle':
-      "Groups can't contain each other in a loop. Adjust the grouping.",
+      'Groups cannot form a cycle. Adjust the grouping.',
     'canvas.failure.canvas_group_parent_missing':
       "The group's parent card no longer exists. Refresh the canvas and try again.",
     'canvas.failure.canvas_element_not_found':

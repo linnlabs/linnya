@@ -55,11 +55,11 @@ it('粘贴失败不把浏览器原文或校验明细给用户，并跟随界面�
   const denied = () => Promise.reject(new DOMException('Read permission denied.', 'NotAllowedError'));
   const invalid = async () => [{ types: [`web ${CANVAS_CLIPBOARD_MIME}`], getType: async () => new NodeBlob(['{"version":2,"elements":[]}']) }];
   reading(f.write, denied); await expect(f.clipboard.paste()).rejects.toThrow('无法读取剪贴板，请回到此窗口后重新粘贴。');
-  reading(f.write, invalid); await expect(f.clipboard.paste()).rejects.toThrow('这段内容暂时不能粘贴到画布。');
+  reading(f.write, invalid); await expect(f.clipboard.paste()).rejects.toThrow('该内容暂不支持粘贴至画布。');
   expect(f.port.pasteElements).not.toHaveBeenCalled();
   useLocalizationStore().setCurrentLocale('en-US');
-  reading(f.write, denied); await expect(f.clipboard.paste()).rejects.toThrow("Couldn't read the clipboard.");
-  reading(f.write, invalid); await expect(f.clipboard.paste()).rejects.toThrow("This content can't be pasted");
+  reading(f.write, denied); await expect(f.clipboard.paste()).rejects.toThrow('Could not read the clipboard.');
+  reading(f.write, invalid); await expect(f.clipboard.paste()).rejects.toThrow('This content cannot be pasted');
   f.clipboard.dispose();
 });
 it('写入被浏览器拒绝时翻译文案且不删除原卡，产品失败原样保留', async () => {
