@@ -1,15 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { EmbeddingPort } from '@plugin/backend/inferenceRuntime';
-import type { QdrantRepository } from '../../../infrastructure/qdrantRepository';
 import { vectorizeAndUpsertGraphPoints } from './vectorizeAndUpsertGraphPoints';
 
 function createFixture(pointCount: number) {
-  const embedding: EmbeddingPort = {
-    embed: vi.fn(async request => ({ vectors: request.values.map(() => [0.1, 0.2, 0.3]) })) as EmbeddingPort['embed'],
-  };
+  const embed = vi.fn<EmbeddingPort['embed']>(async request => ({
+    vectors: request.values.map(() => [0.1, 0.2, 0.3]),
+    spaceId: 'space',
+  }));
+  const embedding: EmbeddingPort = { embed };
   const getOrCreateCollection = vi.fn(async () => undefined);
   const addPoints = vi.fn(async () => undefined);
-  const qdrantRepository = { getOrCreateCollection, addPoints } as unknown as QdrantRepository;
+  const qdrantRepository = { getOrCreateCollection, addPoints };
   const points = Array.from({ length: pointCount }, (_, index) => ({
     id: `point-${index}`,
     blockId: `block-${index}`,

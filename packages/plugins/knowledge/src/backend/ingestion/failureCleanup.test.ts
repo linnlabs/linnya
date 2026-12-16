@@ -5,6 +5,7 @@ import type { DocumentSoT } from '../domain/block';
 import { DocumentStatus, type Document } from '../domain/document';
 import type { MetadataRepository } from '../infrastructure/metadataRepository';
 import type { QdrantRepository } from '../infrastructure/qdrantRepository';
+import type { OriginalDocumentRepository } from '../infrastructure/originalDocumentRepository';
 import type { SotRepository } from '../infrastructure/sotRepository';
 import type { KnowledgeGraphRepository } from '../graph/infrastructure/knowledgeGraphRepository';
 
@@ -369,11 +370,11 @@ describe('failureCleanup logging aggregation', () => {
     const qdrant = createQdrantRepositoryStub({ default: ['healthy'] });
     const originals = {
       save: async () => ({ kbId: 'default', docId: 'failed-pdf', path: '/failed.pdf', sizeBytes: 4 }),
-      getPath: async (_kbId: string, docId: string) => (docId === 'failed-pdf' ? '/failed.pdf' : null),
+      getPath: async (_kbId: string, docId: string) => (docId === 'failed-pdf' ? '/failed.pdf' : undefined),
       getSizeBytes: async () => 4,
       delete: vi.fn(async () => true),
       deleteByKnowledgeBase: async () => 0,
-    };
+    } satisfies OriginalDocumentRepository;
 
     // 重建会跳过这篇（rebuildKnowledgeIndex 不为无 SoT 的未完成资料生成索引），所以连续两次维护都必须保持索引可用。
     for (let round = 0; round < 2; round += 1) {

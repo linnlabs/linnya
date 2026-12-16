@@ -15,6 +15,10 @@ import type { KnowledgeIndexStatePort } from '../index-rebuild/definitions/knowl
 import { KnowledgeBase } from '../domain/knowledgeBase';
 import { Document, DocumentParseDiagnostics, DocumentStatus } from '../domain/document';
 
+/** 创建只需身份与名称，其余字段保持调用方给出或数据库默认值。 */
+export type KnowledgeBaseCreateInput = Pick<KnowledgeBase, 'id' | 'name'> &
+  Partial<Omit<KnowledgeBase, 'id' | 'name'>>;
+
 /**
  * 元数据仓储接口
  */
@@ -25,7 +29,7 @@ export interface MetadataRepository {
    * @param kb 知识库数据
    * @returns 创建的知识库
    */
-  createKnowledgeBase(kb: KnowledgeBase): Promise<KnowledgeBase>;
+  createKnowledgeBase<T extends KnowledgeBaseCreateInput>(kb: T): Promise<T>;
   
   /**
    * 获取所有知识库

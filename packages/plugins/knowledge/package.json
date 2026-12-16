@@ -11,7 +11,7 @@
   },
   "scripts": {
     "test": "vitest run --config vitest.config.ts",
-    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json && vue-tsc --noEmit -p tsconfig.tests.json",
     "build:backend": "node scripts/build/cleanBackend.mjs && tsup --config scripts/tsup.plugin.config.ts",
     "build:renderer": "vite build --config scripts/vite.plugin.config.mts",
     "build": "pnpm run build:backend && pnpm run build:renderer",

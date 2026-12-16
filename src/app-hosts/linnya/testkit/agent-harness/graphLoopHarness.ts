@@ -24,12 +24,14 @@ import type {
 import type { telemetry } from '@linnlabs/linnkit/runtime-kernel';
 import { createToolResultImagePolicy } from 'src/app-hosts/linnya/adapters/tools/toolResultImagePolicy';
 import { RunIdSchema } from '@linnlabs/linnkit/contracts';
+import type { AgentInvokeRequest } from 'src/app-hosts/linnya/context/agent/contracts';
 import {
   createScriptedChatModelCatalog,
   SCRIPTED_MODEL_ID,
 } from './modelCatalogHarness';
 
 type PublicGraphLoopOptions = Parameters<typeof testkit.createGraphLoopHarness>[0];
+type GraphLoopRequest = PublicGraphLoopOptions['request'] & AgentInvokeRequest;
 
 export interface GraphLoopHarnessOptions {
   turns: ScriptedLlmTurn[];
@@ -39,7 +41,7 @@ export interface GraphLoopHarnessOptions {
   turnId?: string;
   maxSteps?: number;
   history?: RuntimeEvent[];
-  requestPatch?: Partial<PublicGraphLoopOptions['request']>;
+  requestPatch?: Partial<GraphLoopRequest>;
   executorLocalPatch?: Partial<NonNullable<PublicGraphLoopOptions['executorLocal']>>;
   toolContextPatch?: ToolContextFixtureOptions['patch'];
   signal?: AbortSignal;
@@ -125,7 +127,7 @@ export function createGraphLoopHarness(options: GraphLoopHarnessOptions): GraphL
     },
   });
 
-  const request: PublicGraphLoopOptions['request'] = {
+  const request: GraphLoopRequest = {
     query,
     promptKey: PromptKeys.DEFAULT,
     model_id: SCRIPTED_MODEL_ID,

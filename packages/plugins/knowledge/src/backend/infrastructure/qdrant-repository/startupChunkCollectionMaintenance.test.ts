@@ -5,7 +5,10 @@ import type { MetadataRepository } from '../metadataRepository';
 import type { QdrantRepository } from '../qdrantRepository';
 import { QdrantAdapter } from '../vector-store/QdrantAdapter';
 import { QdrantRepositoryImpl } from '../QdrantRepositoryImpl';
-import { runChunkCollectionStartupMaintenanceOnce } from './startupChunkCollectionMaintenance';
+import {
+  runChunkCollectionStartupMaintenanceOnce,
+  type ChunkCollectionMaintenanceCapableRepository,
+} from './startupChunkCollectionMaintenance';
 
 function createMetadataRepositoryStub(): MetadataRepository {
   return {
@@ -106,14 +109,18 @@ describe('startupChunkCollectionMaintenance', () => {
   });
 
   it('应遍历所有知识库并累计统计', async () => {
-    const deleteChunkCollectionIfEmpty = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const deleteChunkCollectionIfEmpty = vi
+      .fn<(collectionName: string) => Promise<boolean>>()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    const repository: ChunkCollectionMaintenanceCapableRepository = {
+      ...createQdrantRepositoryStub(),
+      deleteChunkCollectionIfEmpty,
+    };
 
     const stats = await runChunkCollectionStartupMaintenanceOnce(
       createMetadataRepositoryStub(),
-      {
-        ...createQdrantRepositoryStub(),
-        deleteChunkCollectionIfEmpty,
-      }
+      repository
     );
 
     expect(deleteChunkCollectionIfEmpty).toHaveBeenCalledTimes(2);

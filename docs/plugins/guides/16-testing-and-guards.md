@@ -11,7 +11,8 @@
 - backend/renderer entry 产物存在且可由 loader 加载。
 - 含 Vue renderer 的插件必须把 `vue-tsc --noEmit -p tsconfig.json` 纳入插件
   `typecheck`；`tsc` 不检查 `.vue` 模板和 `<script setup>`
-  绑定，不能单独作为 renderer 类型验收。
+  绑定，不能单独作为 renderer 类型验收。包内测试另建 `tsconfig.tests.json` 并串联进同一
+  `typecheck`，不放宽 strict，也不修改生产 `tsconfig.json` 的检查范围。
 - 商店列表可见的插件必须有详情链路验收：active artifact 正常时读取 active
   manifest；missing 时读取 bundled manifest；`enabled` / `disabled` 但 active
   artifact 暂缺时回退 bundled manifest，且

@@ -6,7 +6,7 @@ import { isObjectLike } from '@linnya/foundation';
  */
 
 import type { QdrantClient } from '@qdrant/js-client-rest';
-import type { Logger } from '@plugin/backend/loggingRuntime';
+import type { PluginLoggerPort } from '@plugin/backend/loggingRuntime';
 import type { QdrantScrollOffset } from '../types';
 import { isQdrantScrollOffset } from '../guards';
 
@@ -16,11 +16,11 @@ export interface ScrollPointsPageOptions {
 }
 
 export async function scrollPointsPageImpl(
-  client: QdrantClient,
+  client: Pick<QdrantClient, 'scroll'>,
   collectionName: string,
   limit: number,
   offset: QdrantScrollOffset | undefined,
-  logger: Logger,
+  logger: PluginLoggerPort,
   options?: ScrollPointsPageOptions
 ): Promise<{
   points: Array<{ id: string; payload: Record<string, unknown> }>;

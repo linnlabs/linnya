@@ -1,5 +1,5 @@
 import type { QdrantClient } from '@qdrant/js-client-rest';
-import type { Logger } from '@plugin/backend/loggingRuntime';
+import type { PluginLoggerPort } from '@plugin/backend/loggingRuntime';
 
 export interface PayloadIndexDefinition {
   readonly fieldName: string;
@@ -39,10 +39,10 @@ export function resolveCollectionPayloadIndexes(
  * 索引缺失不影响正确性，单个索引失败仅记录警告，不阻断集合创建。
  */
 export async function ensurePayloadIndexesImpl(
-  client: QdrantClient,
+  client: Pick<QdrantClient, 'createPayloadIndex'>,
   collectionName: string,
   indexes: readonly PayloadIndexDefinition[],
-  logger: Logger
+  logger: PluginLoggerPort
 ): Promise<void> {
   for (const index of indexes) {
     try {

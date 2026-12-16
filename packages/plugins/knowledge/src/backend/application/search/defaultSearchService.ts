@@ -116,7 +116,9 @@ export class DefaultSearchService implements SearchService {
   /**
    * 执行搜索并返回标准化的搜索响应
    */
-  async search(request: ResolvedKnowledgeBaseSearchRequest): Promise<SearchResponse> {
+  async search(
+    request: ResolvedKnowledgeBaseSearchRequest
+  ): Promise<SearchResponse & { meta: NonNullable<SearchResponse['meta']> }> {
     const startTime = Date.now();
 
     // 1) 处理搜索请求，获取原始结果
@@ -154,7 +156,7 @@ export class DefaultSearchService implements SearchService {
     const finalResults = combinedResults.slice(0, request.topK || 10);
 
     // 8) 转换结果为标准响应格式
-    const response: SearchResponse = {
+    const response: SearchResponse & { meta: NonNullable<SearchResponse['meta']> } = {
       results: finalResults.map(result => ({
         text: result.payload.document,
         docId: result.payload.doc_id || '',
