@@ -1,3 +1,4 @@
+import { isMarkdownHtmlBlock } from '../../normalization';
 /**
  * @file markdownPendingDiffs.ts
  * @description Workspace DocumentView 的 pendingDiffs 构建器（纯函数）
@@ -75,10 +76,10 @@ export function buildMarkdownPendingDiffs(params: {
     const ref = baseEntry.ref;
     // pendingDiffs 是旁路详情，不具备正文窗口的 citation metadata。这里仅保留“发生了引用变化”
     // 的语义，禁止让可直接引用的 ref 绕过 read_file 正文窗口进入模型上下文。
-    const baseTextForDiff = op === 'insert' ? '' : maskMarkdownCitationTokens(baseEntry.text);
+    const baseTextForDiff = op === 'insert' ? '' : maskBody(baseEntry.text);
     const newTextForDiff = op === 'delete'
       ? ''
-      : maskMarkdownCitationTokens(rev.new_markdown ?? '');
+      : maskBody(rev.new_markdown ?? '');
 
     // 计算块级 diff：先拿到完整 diff，再过滤掉 equal 片段，仅保留 insert/delete。
     const rawSegments = computePlainTextDiff(baseTextForDiff, newTextForDiff);
@@ -98,4 +99,8 @@ export function buildMarkdownPendingDiffs(params: {
   }
 
   return pendingDiffs;
+}
+
+function maskBody(text: string): string {
+  return isMarkdownHtmlBlock(text) ? text : maskMarkdownCitationTokens(text);
 }

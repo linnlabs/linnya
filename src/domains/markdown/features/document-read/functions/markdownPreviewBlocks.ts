@@ -8,6 +8,7 @@
  * - 不做防御性“猜测修复”，只按 pending_revisions 表的真实数据合并
  */
 
+import { isMarkdownHtmlBlock } from '../../normalization';
 import type { FlattenedMarkdownBlock } from '../../../shared/markdownBlockProjection';
 import type { MarkdownPendingRevisionLike } from '../../pending-revisions';
 
@@ -94,6 +95,7 @@ export function buildMarkdownPreviewBlocks(params: {
     preview.push({
       ...block,
       text: pending.new_markdown,
+      html: isMarkdownHtmlBlock(pending.new_markdown) || undefined,
       ...(meta?.listSeparatorBefore !== undefined ? { listSeparatorBefore: meta.listSeparatorBefore ?? undefined } : {}),
     });
   }

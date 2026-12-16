@@ -161,7 +161,9 @@ export async function writeMarkdownDocumentFromText(params: {
   });
   const currentBlocks: readonly FlattenedMarkdownBlock[] = currentBodyProjection.viewBlocks;
   const targetBlocks = planned.bodyBlocks;
-  const targetComparisonBlocks = targetBlocks.map(normalizeMarkdownCitationTokenSpelling);
+  const targetComparisonBlocks = targetBlocks.map((text, index) =>
+    planned.citationBlocks[index] ? normalizeMarkdownCitationTokenSpelling(text) : text
+  );
   const currentText = serializeMarkdownBlocks(currentProjection.viewBlocks);
   // 初次解析期间可能发生编辑：先校验 Agent 的读取快照，最终单块准入后还会复核完整来源版本。
   assertMarkdownWriteSourceCurrent(params.expectedCurrentText, currentText);

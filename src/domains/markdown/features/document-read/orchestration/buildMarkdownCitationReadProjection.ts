@@ -7,7 +7,7 @@ import {
   type DocumentCitationNodeSnapshot,
   type DocumentCitationProjection,
 } from '../../../../citation';
-import { buildCitationNodeAttrs, type CitationNodeHydrationData } from '../../normalization';
+import { isMarkdownHtmlBlock, buildCitationNodeAttrs, type CitationNodeHydrationData } from '../../normalization';
 import type { MarkdownInlineNodeProjector } from '../../normalization';
 import type { MarkdownPendingRevisionLike } from '../../pending-revisions';
 import {
@@ -104,6 +104,7 @@ function buildPendingCitationFacts(pending: MarkdownPendingRevisionLike): Pendin
   const snapshots: DocumentCitationNodeSnapshot[] = [];
   const citationIdByRef = new Map<string, string>();
 
+  if (isMarkdownHtmlBlock(pending.new_markdown)) return { snapshots, citationIdByRef };
   for (const ref of extractCanonicalCitationRefs(pending.new_markdown)) {
     const citationId = `pending:${pending.target_block_id}:${ref}`;
     citationIdByRef.set(ref, citationId);
@@ -205,7 +206,7 @@ export function buildMarkdownCitationReadProjection(params: {
 
   const projectedPendings = params.pendings.map(pending => {
     const facts = pendingFactsByBlockId.get(pending.target_block_id);
-    if (!facts || isDeletePending(pending)) return pending;
+    if (!facts || facts.citationIdByRef.size === 0 || isDeletePending(pending)) return pending;
     if (typeof pending.new_markdown !== 'string') {
       throw new Error(`Pending block ${pending.target_block_id} 没有可投影的 Markdown 内容。`);
     }

@@ -7,7 +7,7 @@ import {
   type CitationSource,
   type CitationSourceResolverPort,
 } from '../../../../citation';
-import { attachCitationNodesToDocJson, collectMarkdownLinkHrefs, planMarkdownBlocks } from '../../normalization';
+import { attachCitationNodesToDocJson, collectMarkdownLinkHrefs, planMarkdownBlocks, projectOutsideMarkdownHtml } from '../../normalization';
 import { admitMarkdownCitationHydration, admitMarkdownCitationLinkHydration } from '../functions/admitMarkdownCitationHydration';
 import { buildMarkdownPendingCitationMetadata } from './buildMarkdownPendingCitationMetadata';
 import type { MarkdownFileWriteSnapshot } from '../definitions/markdownFileWriteSnapshot';
@@ -28,10 +28,10 @@ export async function projectMarkdownFileEditText(
 ): Promise<string> {
   const refs = await allocateDocumentAliases(snapshot, allocator);
   const byRef = new Map(snapshot.sources.map((source, index) => [source.ref, refs[index]]));
-  return projectMarkdownCitationTokens({
-    markdown: snapshot.currentText,
+  return projectOutsideMarkdownHtml(snapshot.currentText, markdown => projectMarkdownCitationTokens({
+    markdown,
     resolveRef: ref => `[@${byRef.get(ref) ?? ref}]`,
-  });
+  }));
 }
 
 /**
@@ -54,7 +54,7 @@ export async function prepareMarkdownFileWrite(params: {
   const sourceByDocumentRef = new Map<string, CitationSource>();
   const planned = await planMarkdownBlocks(params.targetText);
   // 复用正式语法/来源 admission；此阶段保留 alias，随后一次回投，防止 P↔Q 连锁替换。
-  await admitMarkdownCitationHydration(planned.bodyBlocks, async aliases => {
+  await admitMarkdownCitationHydration(planned.citationBlocks, async aliases => {
     const missing = aliases.filter(alias => !scope.resolveExistingAlias(alias));
     const external = missing.length > 0 ? await params.resolver.resolveSources(missing) : [];
     const candidates = aliases.flatMap(alias => {

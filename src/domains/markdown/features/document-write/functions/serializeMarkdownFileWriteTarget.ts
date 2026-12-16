@@ -28,7 +28,7 @@ export function serializeMarkdownFileWriteTarget(params: {
   });
   return serializeMarkdownBlocks(blocks.map((block, index) => {
     const comments = params.annotationComments.filter(comment => comment.targetBlockIndex === index);
-    const body = params.projectBody(block.text);
+    const body = block.html ? block.text : params.projectBody(block.text);
     const parts = [body || (comments.length > 0 ? encodeMarkdownEmptyBlockAnnotationAnchorComment() : '')];
     for (const { parsed } of comments) {
       parts.push(parsed.kind === 'canonical'

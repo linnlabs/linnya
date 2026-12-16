@@ -20,6 +20,7 @@ export interface FlattenedMarkdownBlock {
   readonly blockId: string;
   readonly ref: string;
   readonly text: string;
+  readonly html?: true;
   /** 仅列表项携带；旧 JSON 无属性时按既有松散投影，不猜测原始空行。 */
   readonly listSeparatorBefore?: 'tight' | 'loose';
 }
@@ -92,6 +93,7 @@ export function flattenMarkdownDocumentBlocks(
     const spacing = getAttrs(child).separatorBefore;
     tempBlocks.push({
       ...(child?.type === 'listItemBlock' ? { listSeparatorBefore: spacing === 'tight' ? 'tight' : 'loose' } : {}),
+      ...(child?.type === 'htmlBlock' ? { html: true as const } : {}),
       index,
       blockId,
       text: extractMarkdownFromRootBlock(
@@ -126,11 +128,11 @@ export function serializeMarkdownBlocks(blocks: readonly FlattenedMarkdownBlock[
   let text = '';
   let previous: FlattenedMarkdownBlock | undefined;
   for (const block of blocks) {
-    const part = block.text.trimEnd();
+    const part = block.text;
     if (!part) continue;
     if (previous) text += markdownBlockSeparator(previous, block);
     text += part;
     previous = block;
   }
-  return text.trimEnd();
+  return text;
 }

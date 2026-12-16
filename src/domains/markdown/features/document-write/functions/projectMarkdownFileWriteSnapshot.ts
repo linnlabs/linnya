@@ -10,7 +10,7 @@ import {
 } from '../../../../citation';
 import { buildMarkdownCitationReadProjection } from '../../document-read';
 import { extractPendingCitationLinkHydration, parsePendingMetadata, type MarkdownPendingRevisionLike } from '../../pending-revisions';
-import { buildCitationNodeAttrs, type MarkdownDocJson } from '../../normalization';
+import { isMarkdownHtmlBlock, buildCitationNodeAttrs, type MarkdownDocJson } from '../../normalization';
 import { serializeMarkdownBlocks } from '../../../shared';
 import type { MarkdownFileWriteSnapshot } from '../definitions/markdownFileWriteSnapshot';
 
@@ -55,6 +55,7 @@ export function projectMarkdownFileWriteSnapshot(input: MarkdownFileWriteSnapsho
   const reservedRefs = new Set(sources.map(source => source.ref));
   for (const source of reservedSources) reservedRefs.add(source.ref);
   for (const pending of input.pendings) {
+    if (isMarkdownHtmlBlock(pending.new_markdown ?? '')) continue;
     for (const ref of extractCanonicalCitationRefs(pending.new_markdown ?? '')) reservedRefs.add(ref);
   }
   return { currentText: serializeMarkdownBlocks(current.viewBlocks), sources, reservedSources,
