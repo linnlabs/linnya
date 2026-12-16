@@ -15,7 +15,7 @@ import { KnowledgeIndexStateRepository } from '../../index-rebuild/persistence/K
  */
 
 import type { KnowledgeDatabase } from '../../definitions/knowledgeDatabase';
-import { MetadataRepository } from '../metadataRepository';
+import type { KnowledgeBaseCreateInput, MetadataRepository } from '../metadataRepository';
 import { KnowledgeBase, DEFAULT_KB_CONFIG as DEFAULT_KB_DOMAIN_CONFIG } from '../../domain/knowledgeBase';
 import {
   Document,
@@ -182,7 +182,7 @@ export class BetterSqliteMetadataRepository implements MetadataRepository {
   /**
    * 创建新的知识库
    */
-  async createKnowledgeBase(kb: KnowledgeBase): Promise<KnowledgeBase> {
+  async createKnowledgeBase<T extends KnowledgeBaseCreateInput>(kb: T): Promise<T> {
     try {
       const db = this.getDb();
       const createdAt = typeof kb.createdAt === 'string' 
