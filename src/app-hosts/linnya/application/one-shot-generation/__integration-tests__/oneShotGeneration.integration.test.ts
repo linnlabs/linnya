@@ -180,6 +180,26 @@ describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
     }]);
   });
 
+  it('同一用途与模型混合上报实际和估算用量时，只累计可计价的费用', async () => {
+    const pricedModel: ModelConfig = {
+      ...model, token_pricing: { currency: 'USD', unit: 'per_1m_tokens', input: 10, output: 20 },
+    };
+    const actual = { ...usage, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 };
+    const estimated = { ...actual, source: 'local-estimate', confidence: 'estimate' } as const;
+    const { runOneShot } = open([actual, actual, estimated, actual].map(canonicalUsage => ({
+      contentChunks: ['完成'], canonicalUsage,
+    })));
+    // 第一次尚无报价。补齐价格后同一桶内仍可能收到估算量，不能覆盖或重复计入已知金额。
+    for (const target of [model, pricedModel, pricedModel, pricedModel]) {
+      vi.mocked(modelCatalog.getModel).mockReturnValue(target);
+      expect(await runOneShot(request)).toMatchObject({ type: 'result' });
+    }
+    expect(totals()).toMatchObject([{
+      calls: 4, successes: 4, unpriced_calls: 2, input_tokens: 40, output_tokens: 16,
+      known_cost_usd: expect.closeTo(0.00036, 9),
+    }]);
+  });
+
   it('只有可重试的失败最多再请求两次，没有显示过文字就不重置，失败日志不含正文', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn');
     const { ai, streamOneShot } = open(() => ({ failure: { kind: 'provider', code: 'busy', retryable: true } }));
@@ -223,14 +243,15 @@ describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
     expect(warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ unexpected: 'SqliteError:SQLITE_ERROR' }));
   });
 
-  it('在重试等待开始时取消，不再发起或计入下一次请求', async () => {
+  it('已进入重试退避后取消，不再发起或计入下一次请求', async () => {
     const controller = new AbortController();
     const { ai, streamOneShot } = open([{
       contentChunks: ['未完成的正文'],
       throwAfterEvents: new TextGenerationFailure('transport', 'stream_closed', true, '中断'),
     }]);
     const terminal = await streamOneShot(request, event => {
-      if (event.type === 'reset') controller.abort();
+      // reset 同步回调返回后，执行器才会开始等待。下一轮事件循环取消才能测到在途退避。
+      if (event.type === 'reset') setImmediate(() => controller.abort());
     }, controller.signal);
     expect(terminal).toMatchObject({ type: 'failure', code: 'request_aborted' });
     expect(ai.getCalls()).toHaveLength(1);
@@ -241,6 +262,10 @@ describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
     const { runOneShot } = createWorkspaceOneShotGeneration(database.getDb());
     expect(await runOneShot({ ...request, input: { ...request.input, instruction: ' ' } })).toMatchObject({ kind: 'invalid_request' });
     expect(await runOneShot(request)).toMatchObject({ kind: 'model_unavailable', code: 'inference.model_not_found' });
+    const offline = createWorkspaceOneShotGeneration(database.getDb(), null);
+    vi.mocked(modelCatalog.getModel).mockClear();
+    expect(await offline.runOneShot(request)).toMatchObject({ kind: 'model_unavailable', code: 'catalog_unavailable' });
+    expect(modelCatalog.getModel).not.toHaveBeenCalled();
     expect(totals()).toEqual([]);
   });
 
