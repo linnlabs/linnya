@@ -19,7 +19,7 @@ export async function vectorizeAndUpsertGraphPoints(args: {
   embeddingModelId: string;
   expectedSpaceId: string;
   signal?: AbortSignal;
-  qdrantRepository: QdrantRepository;
+  qdrantRepository: Pick<QdrantRepository, 'getOrCreateCollection' | 'addPoints'>;
   collectionName: string;
   docId: string;
   docTitle: string;
