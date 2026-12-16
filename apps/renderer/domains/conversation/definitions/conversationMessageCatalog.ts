@@ -349,7 +349,7 @@ export const CONVERSATION_MESSAGE_FALLBACKS = {
   'conversation.flow.pluginRun.missingProject':
     '无法启动 AI 运行：当前未关联项目。',
   'conversation.flow.pluginRun.agentChoiceUnavailable':
-    '当前会话 Agent 未注册或未启用: {agentChoiceId}',
+    '当前对话 Agent 未注册或未启用：{agentChoiceId}',
   'conversation.flow.pluginRun.noConversation': '无法启动 AI 运行：当前没有可用对话。',
   'conversation.flow.pluginRun.executionFailed': 'AI 运行失败，请稍后重试。',
   'conversation.flow.subrun.missingProject': '无法发起子运行：当前未绑定项目。',

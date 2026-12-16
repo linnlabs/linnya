@@ -87,7 +87,7 @@ describe('resolveConversationMessage', () => {
       'conversation.flow.pluginRun.agentChoiceUnavailable',
       (_key, fallback, params) => fallback.replace('{agentChoiceId}', String(params?.agentChoiceId)),
       { agentChoiceId: 'deep-research' },
-    )).toBe('当前会话 Agent 未注册或未启用: deep-research');
+    )).toBe('当前对话 Agent 未注册或未启用：deep-research');
 
     expect(resolveConversationMessage(
       'conversation.flow.pluginRun.executionFailed',
