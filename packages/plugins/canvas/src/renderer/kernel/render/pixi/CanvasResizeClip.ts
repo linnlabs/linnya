@@ -2,7 +2,7 @@ import { Graphics } from 'pixi.js';
 import type { CanvasCardId } from '../../../../shared';
 import type { CanvasCardMaterial } from '../../geometry/canvasCardFrame';
 import { drawCanvasPaperShape } from './canvasPaperClip';
-import type { CanvasCardView } from './definitions/canvasCardView';
+import type { CanvasCardPreviewView } from './definitions/canvasCardView';
 
 /**
  * 实时改尺寸期间及松手后新排版到达前，正文位图仍是旧尺寸的排版：纸面缩小时会溢出纸外、压住选中描边。
@@ -10,12 +10,12 @@ import type { CanvasCardView } from './definitions/canvasCardView';
  * 不给全部卡片常驻遮罩，避免模板缓冲开销。
  */
 export class CanvasResizeClip {
-  private view: CanvasCardView | null = null;
+  private view: CanvasCardPreviewView | null = null;
   private mask: Graphics | null = null;
   constructor(private readonly readMaterial: () => CanvasCardMaterial) {}
 
   /** 让遮罩贴合卡片当前显示尺寸；换了卡片时先撤掉旧卡的遮罩。 */
-  fit(view: CanvasCardView | undefined): void {
+  fit(view: CanvasCardPreviewView | undefined): void {
     if (!view) return;
     if (this.view && this.view !== view) this.release();
     // 图片卡自带纸面遮罩（圆角、内缩），它本身就随卡片尺寸重画，不再叠一层矩形。

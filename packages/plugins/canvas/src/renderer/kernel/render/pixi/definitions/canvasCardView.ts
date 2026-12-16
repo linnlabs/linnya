@@ -18,3 +18,9 @@ export interface CanvasCardView extends CanvasMotionView {
   /** 状态印签与卡下标签；卡片带标签时才创建。 */
   marks: CanvasCardMarks | null;
 }
+
+/** 拖动和改尺寸预览只读取卡片显示副本的这几个字段。 */
+export type CanvasCardPreviewView = Pick<
+  CanvasCardView,
+  'card' | 'container' | 'body' | 'paperClip'
+>;
