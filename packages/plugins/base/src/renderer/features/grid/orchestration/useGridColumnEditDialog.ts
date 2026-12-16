@@ -808,12 +808,34 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     activeDialog.value = { ...dialog, uniqueDuplicateTitles: titles };
   }
 
-  /** 从重复值列表定位到那一行：先关对话框，再选中这一列的格，人可以直接改。 */
-  function locateDuplicateRow(rowId: string): void {
+  /**
+   * 从重复值列表定位到那一行：定位成功才关闭对话框并选中这一列的格；
+   * 记录不在当前视图里时保留对话框，就地说明原因。
+   */
+  async function locateDuplicateRow(rowId: string): Promise<void> {
     const dialog = activeDialog.value;
     if (!dialog || dialog.busy || !options.focusCell) return;
-    closeDialog();
-    void options.focusCell(rowId, dialog.column.id);
+    let located: unknown;
+    try {
+      located = await options.focusCell(rowId, dialog.column.id);
+    } catch (error) {
+      const latest = activeDialog.value;
+      if (!latest || latest.kind !== 'edit' || latest.column.id !== dialog.column.id) return;
+      activeDialog.value = { ...latest, error: options.mutations.formatError(error) };
+      return;
+    }
+    const latest = activeDialog.value;
+    if (!latest || latest.kind !== 'edit' || latest.column.id !== dialog.column.id) return;
+    if (located === 'focused') {
+      closeDialog();
+      return;
+    }
+    if (located === 'unavailable') {
+      activeDialog.value = {
+        ...latest,
+        error: formatGridMessage(getTranslate(), 'base.grid.column.unique.locateOutOfView'),
+      };
+    }
   }
 
   return {
