@@ -3,18 +3,22 @@ import { taskWriteSummary } from '../tasks/strandedTasks';
 import { strandedTasksSchema } from '../../../shared/features/tasks/messages';
 import { preflightRows, sampleLimit, type SyncInput } from '../recordWrites/preflightRows';
 import { commitMatchedRows, matchingColumn } from '../recordWrites/matchRows';
+import { JsonValueSchema, type JsonValue } from '@app/schemas';
 import { createHash } from 'node:crypto';
 import { errorToString } from '@linnya/foundation';
 import { z } from 'zod';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { PluginMigrationDefinition } from '@plugin/backend/pluginMigration';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
-import type {
-  BaseCsvIssue,
-  BaseCsvMapping,
-  BaseCsvSkippedRow,
-  BaseCsvImportRequest,
-  BaseCsvPreview,
+import {
+  CSV_UNDO_MAX_ROWS,
+  type BaseCsvImportRequest,
+  type BaseCsvIssue,
+  type BaseCsvMapping,
+  type BaseCsvPreview,
+  type BaseCsvSkippedRow,
+  type BaseCsvUndoCreatedRow,
+  type BaseCsvUndoUpdatedCell,
 } from '../../../shared/definitions/csv';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { changeColumn } from '../columnManagement/manageColumns';
@@ -475,12 +479,60 @@ export async function importCsv(
           throw new InputFailure('invalid_cell', '新建列的值与预检结果不一致，请重新预检。');
         plan = final;
       }
+      // 仅界面导入且记录数在上限内时记录旧值快照；CLI 不走界面撤销栈，超大文件不占用内存。
+      const trackUndo = !cli && plan.valid.length <= CSV_UNDO_MAX_ROWS;
+      const beforeByRow = new Map<string, { revision: number; cells: Record<string, JsonValue> }>();
+      if (trackUndo) {
+        for (const item of plan.valid) {
+          const change = item.plan.change;
+          if (change.kind !== 'set') continue;
+          const fieldIds = Object.keys(change.cells);
+          if (!fieldIds.length) continue;
+          const current = runtime.access.records.read(change.id);
+          if (!current) continue;
+          const cells: Record<string, JsonValue> = {};
+          for (const fieldId of fieldIds) {
+            cells[fieldId] = JsonValueSchema.parse(current.values[fieldId] ?? null);
+          }
+          beforeByRow.set(change.id, { revision: change.expectedRevision, cells });
+        }
+      }
       const { receipts: written, changedCount } = commitMatchedRows(
         runtime,
         table,
         plan.valid.map(item => item.plan),
         signal
       );
+      let undo:
+        | { createdRows: BaseCsvUndoCreatedRow[]; updatedCells: BaseCsvUndoUpdatedCell[] }
+        | undefined;
+      if (trackUndo) {
+        const createdRows: BaseCsvUndoCreatedRow[] = [];
+        const updatedCells: BaseCsvUndoUpdatedCell[] = [];
+        for (const item of written) {
+          if (item.op === 'add') {
+            createdRows.push({ rowId: item.id, version: item.revision });
+            continue;
+          }
+          const before = beforeByRow.get(item.id);
+          if (!before || item.revision === before.revision) continue;
+          const after = runtime.access.records.read(item.id);
+          if (!after) continue;
+          for (const [columnId, beforeValue] of Object.entries(before.cells)) {
+            updatedCells.push({
+              rowId: item.id,
+              columnId,
+              beforeValue,
+              afterValue: JsonValueSchema.parse(after.values[columnId] ?? null),
+              baseVersion: before.revision,
+              version: item.revision,
+            });
+          }
+        }
+        if (createdRows.length || updatedCells.length) {
+          undo = { createdRows, updatedCells };
+        }
+      }
       const created = written.flatMap((item, i) =>
         item.op === 'add' ? [{ row: plan.valid[i].row, id: item.id }] : []
       );
@@ -498,7 +550,7 @@ export async function importCsv(
         mapping,
         written.length
       );
-      return { mapping, committed: written.length, created: summarizeCreated(created) };
+      return { mapping, committed: written.length, created: summarizeCreated(created), undo };
     }
     // 跳过清单随首次映射保存，断点重试时之前的坏行不会因选项变化而挤占偏移。
     // 续传与重放沿用首次预检的整份文件行数，不能只统计最后一个分段。
@@ -539,6 +591,7 @@ export async function importCsv(
       skipped,
       ...counts,
       ...state.created,
+      ...(state.undo && { undo: state.undo }),
     };
   // 续传按首次映射排除受保护的状态格，避免把原 CSV 中的完成状态再次交给写入端口。
   const partial = new Map(
@@ -561,9 +614,15 @@ export async function importCsv(
   const decode = csvDecoder(db, project, runtime.access);
   let failedRow = committed + 2;
   // Agent 导入后常要给新行建关联；回执按文件行号给出这次写入的行 ID，免得再整表读一遍。
-  // 界面导入用不上，不收集（大文件的 ID 清单不该常驻在任务状态里）。
+  // 界面导入在撤销上限内收集本次调用已提交的行 ID 与版本（含中途停止前已提交的分段），不写进断点表。
   const created: CreatedRow[] = [];
   const createdReceipt = () => (cli ? summarizeCreated(created) : {});
+  const trackUndo = !cli && valid.length <= CSV_UNDO_MAX_ROWS;
+  const undoCreatedRows: BaseCsvUndoCreatedRow[] = [];
+  const undoReceipt = () =>
+    undoCreatedRows.length
+      ? { undo: { createdRows: undoCreatedRows, updatedCells: [] as BaseCsvUndoUpdatedCell[] } }
+      : {};
   try {
     const items = valid.slice(committed).map(entry => {
       failedRow = entry.row;
@@ -592,6 +651,10 @@ export async function importCsv(
           receipts.forEach((written, i) =>
             created.push({ row: valid[first + i].row, id: written.id })
           );
+        } else if (trackUndo) {
+          for (const written of receipts) {
+            undoCreatedRows.push({ rowId: written.id, version: written.revision });
+          }
         }
         progress?.(committed);
       },
@@ -602,18 +665,27 @@ export async function importCsv(
         committed: saved.parse(read()).committed,
         ...receipt,
         ...createdReceipt(),
+        ...undoReceipt(),
         code: result.code,
         message: result.message,
         failedRow:
           result.failedIndex === null ? null : valid[state.committed + result.failedIndex].row,
       };
-    return { ok: true as const, committed, ...receipt, ...counts, ...createdReceipt() };
+    return {
+      ok: true as const,
+      committed,
+      ...receipt,
+      ...counts,
+      ...createdReceipt(),
+      ...undoReceipt(),
+    };
   } catch (error) {
     return {
       ok: false as const,
       committed: saved.parse(read()).committed,
       ...receipt,
       ...createdReceipt(),
+      ...undoReceipt(),
       failedRow,
       message: errorToString(error),
     };

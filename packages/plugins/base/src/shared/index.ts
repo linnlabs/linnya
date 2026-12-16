@@ -33,6 +33,7 @@ export { BASE_ROW_HEIGHTS, BASE_STATISTICS } from './definitions/view';
 export type * from './definitions/view';
 export { BASE_DEFAULT_IMAGE_SHAPES } from './definitions/generation';
 export type * from './definitions/generation';
+export { CSV_UNDO_MAX_ROWS } from './definitions/csv';
 export type * from './definitions/csv';
 export type * from './definitions/tasks';
 export * from './definitions/taskColumns';

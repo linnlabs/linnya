@@ -1,8 +1,9 @@
+import { JsonValueSchema } from '@app/schemas';
 import { z } from 'zod';
 import { taskRow } from '../tasks/messages';
 import { BASE_COLUMN_TYPE_IDS } from '../../definitions/columnTypes';
 import { CSV_CREATE_TYPES, CSV_PERCENT_READINGS } from '../../definitions/csv';
-import type { BaseCsvPreview, BaseCsvImportRequest } from '../../definitions/csv';
+import type { BaseCsvImportRequest, BaseCsvImportUndo, BaseCsvPreview } from '../../definitions/csv';
 export const csvProgress = 'base:csv-progress';
 export const csvChannel = 'base:csv';
 const container = z.strictObject({ containerId: z.string().min(1) });
@@ -100,6 +101,23 @@ export const exportedCsv = z.object({
   count: z.number(),
   unresolvedAssetIds: z.array(z.string()),
 });
+const csvUndoCreatedRow = z.object({
+  rowId: z.string().min(1),
+  version: z.int().nonnegative(),
+});
+const csvUndoUpdatedCell = z.object({
+  rowId: z.string().min(1),
+  columnId: z.string().min(1),
+  beforeValue: JsonValueSchema,
+  afterValue: JsonValueSchema,
+  baseVersion: z.int().nonnegative(),
+  version: z.int().nonnegative(),
+});
+export const csvImportUndo = z.object({
+  createdRows: z.array(csvUndoCreatedRow),
+  updatedCells: z.array(csvUndoUpdatedCell),
+}) satisfies z.ZodType<BaseCsvImportUndo>;
+
 export const csvImportResult = syncReceipt.extend({
   ok: z.boolean(),
   code: z.string().optional(),
@@ -110,6 +128,8 @@ export const csvImportResult = syncReceipt.extend({
   message: z.string().optional(),
   skipped: z.array(skippedRow),
   failedRow: z.number().nullable().optional(),
+  /** 仅界面导入且记录数未超过 CSV_UNDO_MAX_ROWS 时返回，不持久化到导入断点表。 */
+  undo: csvImportUndo.optional(),
 });
 
 export const csvTransferStatus = z.discriminatedUnion('state', [

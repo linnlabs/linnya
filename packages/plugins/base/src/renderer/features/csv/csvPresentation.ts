@@ -1,12 +1,18 @@
 import {
   CSV_CREATE_TYPES,
+  CSV_UNDO_MAX_ROWS,
   type BaseCsvCreateType,
+  type BaseCsvImportUndo,
   type BaseCsvIssue,
   type BaseCsvMapping,
   type BaseCsvPercentReading,
   type BaseCsvPreview,
   type BaseCsvSkippedRow,
 } from '../../../shared/definitions/csv';
+import {
+  cloneUndoJsonValue,
+  type TableUndoStep,
+} from '../grid/functions/tableUndoStack';
 import type { CsvMessageKey } from './csvMessages';
 
 export type CsvTextFn = (
@@ -109,6 +115,41 @@ export function csvPreviewCounts(preview: BaseCsvPreview): CsvRowCounts {
     created: preview.createdCount ?? Math.max(0, preview.count - skipped),
     updated: preview.updatedCount ?? 0,
     skipped,
+  };
+}
+
+/**
+ * 与后端是否采集旧值快照保持同一口径：按本次将写入的新增和更新行数判断，不含跳过行。
+ */
+export function csvImportExceedsUndoLimit(
+  counts: Pick<CsvRowCounts, 'created' | 'updated'>
+): boolean {
+  return counts.created + counts.updated > CSV_UNDO_MAX_ROWS;
+}
+
+/** 将后端 CSV 导入回执中的撤销载荷转为现有表撤销栈的步骤，不新建并行撤销机制。 */
+export function csvUndoStepFromReceipt(
+  undo: BaseCsvImportUndo
+): Extract<TableUndoStep, { readonly kind: 'addRows' | 'pasteAppend' }> | null {
+  const createdRows = undo.createdRows.map(row => ({
+    rowId: row.rowId,
+    baseVersion: 0,
+    version: row.version,
+  }));
+  if (undo.updatedCells.length === 0) {
+    return createdRows.length > 0 ? { kind: 'addRows', rows: createdRows } : null;
+  }
+  return {
+    kind: 'pasteAppend',
+    existingCells: undo.updatedCells.map(cell => ({
+      rowId: cell.rowId,
+      columnId: cell.columnId,
+      beforeValue: cloneUndoJsonValue(cell.beforeValue),
+      afterValue: cloneUndoJsonValue(cell.afterValue),
+      baseVersion: cell.baseVersion,
+      version: cell.version,
+    })),
+    createdRows,
   };
 }
 

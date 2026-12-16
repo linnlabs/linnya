@@ -471,4 +471,73 @@ describe('useTableUndoHistory', () => {
       clearTableUndoHistory(fixture.containerId);
     }
   });
+
+  it('超过 500 条的新增行撤销与重做按 500 行分片执行，并跳过片内外部修改行', async () => {
+    const fixture = createDevGridFixture({ rows: 650, columns: 1, delayMs: 0, containerId: 'tbl_chunk' });
+    const containerId = ref(fixture.containerId);
+    const deleteBatchSizes: number[] = [];
+    const restoreBatchSizes: number[] = [];
+
+    const origOps = fixture.source.operations!;
+    const wrappedSource = ref({
+      ...fixture.source,
+      operations: {
+        ...origOps,
+        async deleteRows(req: Parameters<NonNullable<typeof origOps.deleteRows>>[0]) {
+          deleteBatchSizes.push(req.rows.length);
+          return origOps.deleteRows!(req);
+        },
+        async restoreRows(req: Parameters<NonNullable<typeof origOps.restoreRows>>[0]) {
+          restoreBatchSizes.push(req.rows.length);
+          return origOps.restoreRows!(req);
+        },
+      },
+    });
+
+    const scope = effectScope();
+    const history = scope.run(() => useTableUndoHistory({ containerId, source: wrappedSource }))!;
+
+    try {
+      const page = await fixture.source.readWindow({
+        containerId: fixture.containerId,
+        sorts: [],
+        columnIds: fixture.columnIds,
+        window: { kind: 'range', start: 0, limit: 650 },
+      });
+      expect(page.rows).toHaveLength(650);
+
+      history.recordStep({
+        kind: 'addRows',
+        rows: page.rows.map(r => ({ rowId: r.rowId, baseVersion: 0, version: r.version })),
+      });
+
+      // 修改第二片中的第 520 条记录制造版本冲突。
+      const modified = page.rows[520];
+      const extWrite = await fixture.source.writeCell({
+        containerId: fixture.containerId,
+        rowId: modified.rowId,
+        columnId: fixture.columnIds[0],
+        expectedVersion: modified.version,
+        value: '外部改动',
+      });
+      expect(extWrite.ok).toBe(true);
+
+      const undoRes = await history.undo();
+      expect(deleteBatchSizes).toEqual([500, 150]);
+      expect(undoRes.appliedCount).toBe(649);
+      expect(undoRes.skippedCount).toBe(1);
+      expect(undoRes.notice).toBe('有 1 条记录已被修改，未撤销。');
+      expect(await fixture.source.count({ containerId: fixture.containerId, sorts: [] })).toBe(1);
+
+      const redoRes = await history.redo();
+      expect(restoreBatchSizes).toEqual([500, 150]);
+      expect(redoRes.appliedCount).toBe(649);
+      expect(redoRes.skippedCount).toBe(1);
+      expect(redoRes.notice).toBe('有 1 条记录已被修改，未重做。');
+      expect(await fixture.source.count({ containerId: fixture.containerId, sorts: [] })).toBe(650);
+    } finally {
+      scope.stop();
+      clearTableUndoHistory(fixture.containerId);
+    }
+  });
 });

@@ -583,6 +583,7 @@ export {
   clearTableUndoHistory,
   hasTableUndoHistory,
   recordTableUndoStep,
+  replaceTopTableUndoStep,
   useTableUndoHistory,
 } from './orchestration/useTableUndoHistory';
 export type {

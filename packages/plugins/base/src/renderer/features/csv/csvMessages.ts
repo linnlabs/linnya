@@ -29,6 +29,7 @@ export const CSV_MESSAGES_ZH = {
   'base.csv.matchHintUnique': '有相同值的记录更新，没有的新增，其余记录不变。',
   'base.csv.matchHintPlain':
     '有相同值的记录更新，没有的新增，其余记录不变。此列允许重复，同一个值对应多条记录时，该行会跳过。',
+  'base.csv.undoUnavailableHint': '超过 {limit} 条记录的导入无法撤销。',
   'base.csv.countRecordOne': '{count} 条记录',
   'base.csv.countRecords': '{count} 条记录',
   'base.csv.countCreated': '新增 {count}',
@@ -132,6 +133,7 @@ export const CSV_MESSAGES_EN: Readonly<Record<CsvMessageKey, string>> = {
     'Records with matching values are updated, new values are added, and other records stay unchanged.',
   'base.csv.matchHintPlain':
     'Records with matching values are updated, new values are added, and other records stay unchanged. This column allows duplicates, so rows matching multiple records are skipped.',
+  'base.csv.undoUnavailableHint': 'Imports over {limit} records cannot be undone.',
   'base.csv.countRecordOne': '{count} record',
   'base.csv.countRecords': '{count} records',
   'base.csv.countCreated': 'Add {count}',

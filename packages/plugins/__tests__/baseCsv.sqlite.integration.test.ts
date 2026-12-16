@@ -427,6 +427,7 @@ it('remaps matched headers and resumes valid rows with typed columns and the ori
     cancel.abort()
   );
   expect(partial).toMatchObject({ ok: false, committed: 50 });
+  expect(partial.undo?.createdRows).toHaveLength(50);
   const done = await importCsv(db, projectId, runtime, req);
   expect(done).toMatchObject({
     ok: true,
@@ -437,7 +438,11 @@ it('remaps matched headers and resumes valid rows with typed columns and the ori
       { row: 54, column: '出版日', value: '本周', code: 'invalid_cell', reason: expect.stringContaining('出版日') },
     ],
   });
-  expect(await importCsv(db, projectId, runtime, req)).toEqual(done);
+  expect(done.undo?.createdRows).toHaveLength(3);
+  // 撤销快照只随本次实际提交的回执返回，不持久化到断点表，幂等重放不重复携带 undo。
+  const replayed = { ...done };
+  delete replayed.undo;
+  expect(await importCsv(db, projectId, runtime, req)).toEqual(replayed);
   await expect(
     importCsv(db, projectId, runtime, { ...req, skipInvalidRows: false })
   ).rejects.toThrow('幂等键');

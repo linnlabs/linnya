@@ -78,6 +78,7 @@ interface TableUndoBucket {
 }
 
 const tableUndoBuckets = new Map<string, TableUndoBucket>();
+const UNDO_ROW_CHUNK_SIZE = 500;
 
 function syncBucketFlags(bucket: TableUndoBucket): void {
   bucket.canUndo.value = bucket.state.undoStack.length > 0;
@@ -153,6 +154,36 @@ export function recordTableUndoStep(
   syncBucketFlags(bucket);
 }
 
+/**
+ * 断点续传的同一导入若仍位于撤销栈顶且中间没有其他操作，用合并后的整步替换栈顶，
+ * 使停止后继续完成的同一次导入在撤销历史里仍只算一步。
+ */
+export function replaceTopTableUndoStep(
+  containerId: string,
+  expectedTopStep: TableUndoStep,
+  nextStep: TableUndoStep,
+  maxSteps: number = TABLE_UNDO_MAX_STEPS
+): boolean {
+  if (!containerId) return false;
+  const bucket = tableUndoBuckets.get(containerId);
+  if (
+    !bucket ||
+    bucket.busy.value ||
+    bucket.state.redoStack.length > 0 ||
+    bucket.state.undoStack[bucket.state.undoStack.length - 1] !== expectedTopStep
+  ) {
+    return false;
+  }
+  bucket.state.undoStack.pop();
+  releaseTableUndoStep(bucket.state, expectedTopStep);
+  pushTableUndoStep(bucket.state, nextStep, maxSteps);
+  bucket.notice.value = null;
+  bucket.noticeIsError.value = true;
+  bucket.deletePrompt.value = deriveDeletePromptForStep(nextStep);
+  syncBucketFlags(bucket);
+  return true;
+}
+
 /** 供宿主在关闭表文档或重置测试时显式立即清空某张表的内存撤销历史。 */
 export function clearTableUndoHistory(containerId: string): void {
   tableUndoBuckets.delete(containerId);
@@ -188,6 +219,10 @@ interface ApplyOutcome {
   readonly removedColumnIds?: readonly string[];
   /** 后端已恢复的列 ID，用于解除暂挂移除过滤。 */
   readonly restoredColumnIds?: readonly string[];
+  /** 供跨阶段失败回滚及按记录去重统计跳过条数。 */
+  readonly appliedEntries?: readonly TableUndoCellEntry[];
+  readonly appliedRows?: readonly TableUndoRowVersion[];
+  readonly skippedRowIds?: ReadonlySet<string>;
 }
 
 /**
@@ -436,25 +471,41 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     };
   }
 
+  function formatSkippedRowsNotice(direction: 'undo' | 'redo', count: number): string {
+    const key =
+      direction === 'undo'
+        ? count === 1
+          ? 'base.grid.undo.partialRowSkipped'
+          : 'base.grid.undo.partialRowsSkipped'
+        : count === 1
+          ? 'base.grid.redo.partialRowSkipped'
+          : 'base.grid.redo.partialRowsSkipped';
+    return formatGridMessage(getTranslate(), key, { count });
+  }
+
   async function applyCellEntries(
     bucket: TableUndoBucket,
     entries: readonly TableUndoCellEntry[],
-    direction: 'undo' | 'redo'
+    direction: 'undo' | 'redo',
+    opts?: { readonly atomicStatus?: boolean; readonly rollbackOnBlockingError?: boolean }
   ): Promise<ApplyOutcome> {
     let appliedCount = 0;
     let skippedCount = 0;
     let errorMessage: string | null = null;
     const candidates: TableUndoCellEntry[] = [];
+    const appliedEntries: TableUndoCellEntry[] = [];
+    const skippedRowIds = new Set<string>();
 
     for (const entry of entries) {
       if (entry.externalConflict) {
         skippedCount += 1;
+        skippedRowIds.add(entry.rowId);
       } else {
         candidates.push(entry);
       }
     }
     if (candidates.length === 0) {
-      return { appliedCount, skippedCount, errorMessage };
+      return { appliedCount, skippedCount, errorMessage, appliedEntries, skippedRowIds };
     }
 
     const source = options.source.value;
@@ -466,6 +517,8 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           getTranslate(),
           direction === 'undo' ? 'base.grid.undo.unavailable' : 'base.grid.redo.unavailable'
         ),
+        appliedEntries,
+        skippedRowIds,
       };
     }
     const containerId = options.containerId.value;
@@ -481,13 +534,26 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         }));
 
       // 任务状态的整批撤销同样要在一个事务里，不能跳过冲突行后留下半批新状态。
-      const atomicStatus = entries.every(item => item.columnId === source.taskStatusId);
-      if (atomicStatus && skippedCount) return { appliedCount: 0, skippedCount: entries.length, errorMessage: null };
+      const atomicStatus =
+        opts?.atomicStatus !== false && entries.every(item => item.columnId === source.taskStatusId);
+      if (atomicStatus && skippedCount) {
+        return {
+          appliedCount: 0,
+          skippedCount: entries.length,
+          errorMessage: null,
+          appliedEntries: [],
+          skippedRowIds,
+        };
+      }
       const rowChunks: TableUndoCellEntry[][] = [];
       let currentChunk: TableUndoCellEntry[] = [];
       let currentChunkRowIds = new Set<string>();
       for (const entry of candidates) {
-        if (!atomicStatus && !currentChunkRowIds.has(entry.rowId) && currentChunkRowIds.size >= 500) {
+        if (
+          !atomicStatus &&
+          !currentChunkRowIds.has(entry.rowId) &&
+          currentChunkRowIds.size >= UNDO_ROW_CHUNK_SIZE
+        ) {
           rowChunks.push(currentChunk);
           currentChunk = [];
           currentChunkRowIds = new Set<string>();
@@ -515,14 +581,31 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
             syncRowVersionAcrossStacks(bucket.state, rowId, ver.from, ver.to);
           }
           appliedCount += chunk.length;
+          appliedEntries.push(...chunk);
           continue;
         }
 
         if (atomicStatus || !isConflictFailureCode(firstTry.code)) {
+          const message = resolveGridText(getTranslate(), firstTry.message);
+          if (opts?.rollbackOnBlockingError && appliedEntries.length > 0) {
+            await applyCellEntries(bucket, appliedEntries, direction === 'undo' ? 'redo' : 'undo', {
+              atomicStatus: false,
+              rollbackOnBlockingError: false,
+            });
+            return {
+              appliedCount: 0,
+              skippedCount: 0,
+              errorMessage: message,
+              appliedEntries: [],
+              skippedRowIds: new Set(),
+            };
+          }
           return {
             appliedCount,
             skippedCount,
-            errorMessage: resolveGridText(getTranslate(), firstTry.message),
+            errorMessage: message,
+            appliedEntries,
+            skippedRowIds,
           };
         }
 
@@ -537,6 +620,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         for (const [rowId, rowEntries] of byRow.entries()) {
           if (byRow.size === 1) {
             skippedCount += rowEntries.length;
+            skippedRowIds.add(rowId);
             continue;
           }
           const rowTry = await writeCells({ containerId, cells: toInputs(rowEntries) });
@@ -548,14 +632,32 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
             }
             syncRowVersionAcrossStacks(bucket.state, rowId, fromVer, toVer);
             appliedCount += rowEntries.length;
+            appliedEntries.push(...rowEntries);
           } else if (isConflictFailureCode(rowTry.code)) {
             skippedCount += rowEntries.length;
+            skippedRowIds.add(rowId);
           } else {
-            errorMessage ??= resolveGridText(getTranslate(), rowTry.message);
+            const message = resolveGridText(getTranslate(), rowTry.message);
+            if (opts?.rollbackOnBlockingError) {
+              if (appliedEntries.length > 0) {
+                await applyCellEntries(bucket, appliedEntries, direction === 'undo' ? 'redo' : 'undo', {
+                  atomicStatus: false,
+                  rollbackOnBlockingError: false,
+                });
+              }
+              return {
+                appliedCount: 0,
+                skippedCount: 0,
+                errorMessage: message,
+                appliedEntries: [],
+                skippedRowIds: new Set(),
+              };
+            }
+            errorMessage ??= message;
           }
         }
       }
-      return { appliedCount, skippedCount, errorMessage };
+      return { appliedCount, skippedCount, errorMessage, appliedEntries, skippedRowIds };
     }
 
     // 仅提供单格 writeCell 时按行顺序写回并追踪行版本。
@@ -583,9 +685,11 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           currentVer = receipt.result.version;
           anyWritten = true;
           appliedCount += 1;
+          appliedEntries.push(entry);
           options.onApplyConfirmedCellWrite?.(rowId, entry.columnId, targetVal, currentVer);
         } else if (isConflictFailureCode(receipt.code)) {
           skippedCount += rowEntries.length - i;
+          skippedRowIds.add(rowId);
           break;
         } else {
           errorMessage ??= resolveGridText(getTranslate(), receipt.message);
@@ -597,13 +701,23 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       }
     }
 
-    return { appliedCount, skippedCount, errorMessage };
+    return { appliedCount, skippedCount, errorMessage, appliedEntries, skippedRowIds };
   }
 
   async function applyDeleteRows(
     bucket: TableUndoBucket,
-    rows: readonly TableUndoRowVersion[]
+    rows: readonly TableUndoRowVersion[],
+    opts?: { readonly rollbackOnBlockingError?: boolean }
   ): Promise<ApplyOutcome> {
+    if (rows.length === 0) {
+      return {
+        appliedCount: 0,
+        skippedCount: 0,
+        errorMessage: null,
+        appliedRows: [],
+        skippedRowIds: new Set(),
+      };
+    }
     const ops = options.source.value?.operations;
     const containerId = options.containerId.value;
     if (!ops?.deleteRow && !ops?.deleteRows) {
@@ -611,6 +725,8 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         appliedCount: 0,
         skippedCount: 0,
         errorMessage: formatGridMessage(getTranslate(), 'base.grid.undo.unavailable'),
+        appliedRows: [],
+        skippedRowIds: new Set(),
       };
     }
 
@@ -618,100 +734,123 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     let skippedCount = 0;
     let errorMessage: string | null = null;
     const candidates: TableUndoRowVersion[] = [];
+    const appliedRows: TableUndoRowVersion[] = [];
+    const skippedRowIds = new Set<string>();
     for (const row of rows) {
-      if (row.externalConflict) skippedCount += 1;
-      else candidates.push(row);
-    }
-    if (candidates.length === 0) return { appliedCount, skippedCount, errorMessage };
-
-    if (ops.deleteRows) {
-      const batch = await ops.deleteRows({
-        containerId,
-        rows: candidates.map(r => ({ rowId: r.rowId, expectedVersion: r.version })),
-      });
-      if (batch.ok) {
-        for (let i = 0; i < batch.result.length; i += 1) {
-          const res = batch.result[i];
-          const src = candidates[i];
-          if (src) syncRowVersionAcrossStacks(bucket.state, res.rowId, src.version, res.version);
-        }
-        return { appliedCount: candidates.length, skippedCount, errorMessage };
-      }
-      if (!isConflictFailureCode(batch.code)) {
-        return {
-          appliedCount,
-          skippedCount,
-          errorMessage: resolveGridText(getTranslate(), batch.message),
-        };
-      }
-      if (candidates.length === 1) {
-        return { appliedCount, skippedCount: skippedCount + 1, errorMessage };
-      }
-    }
-
-    for (const row of candidates) {
-      const receipt = await ops.deleteRow({
-        containerId,
-        rowId: row.rowId,
-        expectedVersion: row.version,
-      });
-      if (receipt.ok) {
-        syncRowVersionAcrossStacks(bucket.state, row.rowId, row.version, receipt.result.version);
-        appliedCount += 1;
-      } else if (isConflictFailureCode(receipt.code)) {
+      if (row.externalConflict) {
         skippedCount += 1;
+        skippedRowIds.add(row.rowId);
       } else {
-        errorMessage ??= resolveGridText(getTranslate(), receipt.message);
+        candidates.push(row);
       }
     }
-    return { appliedCount, skippedCount, errorMessage };
-  }
-
-  async function applyRestoreRows(
-    bucket: TableUndoBucket,
-    rows: readonly TableUndoRowVersion[]
-  ): Promise<ApplyOutcome> {
-    if (rows.length === 0) {
-      return { appliedCount: 0, skippedCount: 0, errorMessage: null };
+    if (candidates.length === 0) {
+      return { appliedCount, skippedCount, errorMessage, appliedRows, skippedRowIds };
     }
-    const ops = options.source.value?.operations;
-    const containerId = options.containerId.value;
-    const batchMode = rows.length > 1 || Boolean(ops?.restoreRows);
 
-    if (batchMode) {
-      if (rows.length > 1 && !ops?.restoreRows) {
-        return {
-          appliedCount: 0,
-          skippedCount: 0,
-          errorMessage: formatGridMessage(getTranslate(), 'base.grid.row.restoreBatchUnavailable'),
-        };
-      }
-      if (rows.some(row => row.externalConflict)) {
-        return {
-          appliedCount: 0,
-          skippedCount: rows.length,
-          errorMessage: null,
-          conflictNotice: formatGridMessage(getTranslate(), 'base.grid.row.restoreBatchConflict', {
-            count: rows.length,
-          }),
-        };
-      }
-      if (ops?.restoreRows) {
-        const batch = await ops.restoreRows({
+    // 后端 deleteRows 单批上限 500 行；超过上限按 500 行分片，遇版本冲突再在片内逐行跳过。
+    for (let offset = 0; offset < candidates.length; offset += UNDO_ROW_CHUNK_SIZE) {
+      const chunk = candidates.slice(offset, offset + UNDO_ROW_CHUNK_SIZE);
+      if (ops.deleteRows) {
+        const batch = await ops.deleteRows({
           containerId,
-          rows: rows.map(row => ({ rowId: row.rowId, expectedVersion: row.version })),
+          rows: chunk.map(r => ({ rowId: r.rowId, expectedVersion: r.version })),
         });
         if (batch.ok) {
           for (let i = 0; i < batch.result.length; i += 1) {
             const res = batch.result[i];
-            const src = rows[i];
-            if (src) {
-              syncRowVersionAcrossStacks(bucket.state, res.rowId, src.version, res.version);
-            }
+            const src = chunk[i];
+            if (src) syncRowVersionAcrossStacks(bucket.state, res.rowId, src.version, res.version);
           }
-          return { appliedCount: batch.result.length, skippedCount: 0, errorMessage: null };
+          appliedCount += chunk.length;
+          appliedRows.push(...chunk);
+          continue;
         }
-        if (isConflictFailureCode(batch.code)) {
+        if (!isConflictFailureCode(batch.code)) {
+          const message = resolveGridText(getTranslate(), batch.message);
+          if (opts?.rollbackOnBlockingError && appliedRows.length > 0) {
+            await applyRestoreRows(bucket, appliedRows, {
+              atomic: false,
+              rollbackOnBlockingError: false,
+            });
+            return {
+              appliedCount: 0,
+              skippedCount: 0,
+              errorMessage: message,
+              appliedRows: [],
+              skippedRowIds: new Set(),
+            };
+          }
+          return { appliedCount, skippedCount, errorMessage: message, appliedRows, skippedRowIds };
+        }
+        if (chunk.length === 1) {
+          skippedCount += 1;
+          skippedRowIds.add(chunk[0].rowId);
+          continue;
+        }
+      }
+
+      if (!ops.deleteRow) {
+        return {
+          appliedCount,
+          skippedCount,
+          errorMessage: formatGridMessage(getTranslate(), 'base.grid.undo.unavailable'),
+          appliedRows,
+          skippedRowIds,
+        };
+      }
+      for (const row of chunk) {
+        const receipt = await ops.deleteRow({
+          containerId,
+          rowId: row.rowId,
+          expectedVersion: row.version,
+        });
+        if (receipt.ok) {
+          syncRowVersionAcrossStacks(bucket.state, row.rowId, row.version, receipt.result.version);
+          appliedCount += 1;
+          appliedRows.push(row);
+        } else if (isConflictFailureCode(receipt.code)) {
+          skippedCount += 1;
+          skippedRowIds.add(row.rowId);
+        } else {
+          errorMessage ??= resolveGridText(getTranslate(), receipt.message);
+        }
+      }
+    }
+    return { appliedCount, skippedCount, errorMessage, appliedRows, skippedRowIds };
+  }
+
+  async function applyRestoreRows(
+    bucket: TableUndoBucket,
+    rows: readonly TableUndoRowVersion[],
+    opts?: { readonly atomic?: boolean; readonly rollbackOnBlockingError?: boolean }
+  ): Promise<ApplyOutcome> {
+    if (rows.length === 0) {
+      return {
+        appliedCount: 0,
+        skippedCount: 0,
+        errorMessage: null,
+        appliedRows: [],
+        skippedRowIds: new Set(),
+      };
+    }
+    const ops = options.source.value?.operations;
+    const containerId = options.containerId.value;
+    const atomic = opts?.atomic !== false;
+
+    if (atomic) {
+      const batchMode = rows.length > 1 || Boolean(ops?.restoreRows);
+      if (batchMode) {
+        if (rows.length > 1 && !ops?.restoreRows) {
+          return {
+            appliedCount: 0,
+            skippedCount: 0,
+            errorMessage: formatGridMessage(getTranslate(), 'base.grid.row.restoreBatchUnavailable'),
+            appliedRows: [],
+            skippedRowIds: new Set(),
+          };
+        }
+        if (rows.some(row => row.externalConflict)) {
           return {
             appliedCount: 0,
             skippedCount: rows.length,
@@ -719,50 +858,200 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
             conflictNotice: formatGridMessage(getTranslate(), 'base.grid.row.restoreBatchConflict', {
               count: rows.length,
             }),
+            appliedRows: [],
+            skippedRowIds: new Set(rows.map(row => row.rowId)),
           };
         }
+        if (ops?.restoreRows) {
+          const batch = await ops.restoreRows({
+            containerId,
+            rows: rows.map(row => ({ rowId: row.rowId, expectedVersion: row.version })),
+          });
+          if (batch.ok) {
+            for (let i = 0; i < batch.result.length; i += 1) {
+              const res = batch.result[i];
+              const src = rows[i];
+              if (src) {
+                syncRowVersionAcrossStacks(bucket.state, res.rowId, src.version, res.version);
+              }
+            }
+            return {
+              appliedCount: batch.result.length,
+              skippedCount: 0,
+              errorMessage: null,
+              appliedRows: rows,
+              skippedRowIds: new Set(),
+            };
+          }
+          if (isConflictFailureCode(batch.code)) {
+            return {
+              appliedCount: 0,
+              skippedCount: rows.length,
+              errorMessage: null,
+              conflictNotice: formatGridMessage(getTranslate(), 'base.grid.row.restoreBatchConflict', {
+                count: rows.length,
+              }),
+              appliedRows: [],
+              skippedRowIds: new Set(rows.map(row => row.rowId)),
+            };
+          }
+          return {
+            appliedCount: 0,
+            skippedCount: 0,
+            errorMessage: resolveGridText(getTranslate(), batch.message),
+            appliedRows: [],
+            skippedRowIds: new Set(),
+          };
+        }
+      }
+
+      const restoreRow = ops?.restoreRow;
+      if (!restoreRow) {
         return {
           appliedCount: 0,
           skippedCount: 0,
-          errorMessage: resolveGridText(getTranslate(), batch.message),
+          errorMessage: formatGridMessage(getTranslate(), 'base.grid.row.restoreUnavailable'),
+          appliedRows: [],
+          skippedRowIds: new Set(),
         };
       }
+
+      const single = rows[0];
+      if (single.externalConflict) {
+        return {
+          appliedCount: 0,
+          skippedCount: 1,
+          errorMessage: null,
+          appliedRows: [],
+          skippedRowIds: new Set([single.rowId]),
+        };
+      }
+      const receipt = await restoreRow({
+        containerId,
+        rowId: single.rowId,
+        expectedVersion: single.version,
+      });
+      if (receipt.ok) {
+        syncRowVersionAcrossStacks(bucket.state, single.rowId, single.version, receipt.result.version);
+        return {
+          appliedCount: 1,
+          skippedCount: 0,
+          errorMessage: null,
+          appliedRows: [single],
+          skippedRowIds: new Set(),
+        };
+      }
+      if (isConflictFailureCode(receipt.code)) {
+        return {
+          appliedCount: 0,
+          skippedCount: 1,
+          errorMessage: null,
+          appliedRows: [],
+          skippedRowIds: new Set([single.rowId]),
+        };
+      }
+      return {
+        appliedCount: 0,
+        skippedCount: 0,
+        errorMessage: resolveGridText(getTranslate(), receipt.message),
+        appliedRows: [],
+        skippedRowIds: new Set(),
+      };
     }
 
-    const restoreRow = ops?.restoreRow;
-    if (!restoreRow) {
+    // 重做新增/导入行：按 500 行分片恢复；遇版本/状态冲突逐行跳过，遇唯一冲突等阻塞错误回滚已恢复分片。
+    if (!ops?.restoreRow && !ops?.restoreRows) {
       return {
         appliedCount: 0,
         skippedCount: 0,
         errorMessage: formatGridMessage(getTranslate(), 'base.grid.row.restoreUnavailable'),
+        appliedRows: [],
+        skippedRowIds: new Set(),
       };
     }
+    let appliedCount = 0;
+    let skippedCount = 0;
+    let errorMessage: string | null = null;
+    const candidates: TableUndoRowVersion[] = [];
+    const appliedRows: TableUndoRowVersion[] = [];
+    const skippedRowIds = new Set<string>();
+    for (const row of rows) {
+      if (row.externalConflict) {
+        skippedCount += 1;
+        skippedRowIds.add(row.rowId);
+      } else {
+        candidates.push(row);
+      }
+    }
+    if (candidates.length === 0) {
+      return { appliedCount, skippedCount, errorMessage, appliedRows, skippedRowIds };
+    }
 
-    const single = rows[0];
-    if (single.externalConflict) {
-      return { appliedCount: 0, skippedCount: 1, errorMessage: null };
-    }
-    const receipt = await restoreRow({
-      containerId,
-      rowId: single.rowId,
-      expectedVersion: single.version,
-    });
-    if (receipt.ok) {
-      syncRowVersionAcrossStacks(
-        bucket.state,
-        single.rowId,
-        single.version,
-        receipt.result.version);
-      return { appliedCount: 1, skippedCount: 0, errorMessage: null };
-    }
-    if (isConflictFailureCode(receipt.code)) {
-      return { appliedCount: 0, skippedCount: 1, errorMessage: null };
-    }
-    return {
-      appliedCount: 0,
-      skippedCount: 0,
-      errorMessage: resolveGridText(getTranslate(), receipt.message),
+    const rollbackRestored = async (message: string): Promise<ApplyOutcome> => {
+      if (opts?.rollbackOnBlockingError && appliedRows.length > 0) {
+        await applyDeleteRows(bucket, appliedRows, { rollbackOnBlockingError: false });
+        return {
+          appliedCount: 0,
+          skippedCount: 0,
+          errorMessage: message,
+          appliedRows: [],
+          skippedRowIds: new Set(),
+        };
+      }
+      return { appliedCount, skippedCount, errorMessage: message, appliedRows, skippedRowIds };
     };
+
+    for (let offset = 0; offset < candidates.length; offset += UNDO_ROW_CHUNK_SIZE) {
+      const chunk = candidates.slice(offset, offset + UNDO_ROW_CHUNK_SIZE);
+      if (ops.restoreRows) {
+        const batch = await ops.restoreRows({
+          containerId,
+          rows: chunk.map(row => ({ rowId: row.rowId, expectedVersion: row.version })),
+        });
+        if (batch.ok) {
+          for (let i = 0; i < batch.result.length; i += 1) {
+            const res = batch.result[i];
+            const src = chunk[i];
+            if (src) syncRowVersionAcrossStacks(bucket.state, res.rowId, src.version, res.version);
+          }
+          appliedCount += batch.result.length;
+          appliedRows.push(...chunk);
+          continue;
+        }
+        if (!isConflictFailureCode(batch.code)) {
+          return rollbackRestored(resolveGridText(getTranslate(), batch.message));
+        }
+        if (chunk.length === 1) {
+          skippedCount += 1;
+          skippedRowIds.add(chunk[0].rowId);
+          continue;
+        }
+      }
+
+      if (!ops.restoreRow) {
+        return rollbackRestored(
+          formatGridMessage(getTranslate(), 'base.grid.row.restoreUnavailable')
+        );
+      }
+      for (const row of chunk) {
+        const receipt = await ops.restoreRow({
+          containerId,
+          rowId: row.rowId,
+          expectedVersion: row.version,
+        });
+        if (receipt.ok) {
+          syncRowVersionAcrossStacks(bucket.state, row.rowId, row.version, receipt.result.version);
+          appliedCount += 1;
+          appliedRows.push(row);
+        } else if (isConflictFailureCode(receipt.code)) {
+          skippedCount += 1;
+          skippedRowIds.add(row.rowId);
+        } else {
+          return rollbackRestored(resolveGridText(getTranslate(), receipt.message));
+        }
+      }
+    }
+    return { appliedCount, skippedCount, errorMessage, appliedRows, skippedRowIds };
   }
 
   async function applyMoveRows(
@@ -949,30 +1238,95 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       } else if (step.kind === 'pasteAppend') {
         structural = true;
         if (direction === 'undo') {
-          const cellRes = await applyCellEntries(bucket, step.existingCells, 'undo');
-          const rowRes = await applyDeleteRows(bucket, step.createdRows);
-          appliedCount = cellRes.appliedCount + rowRes.appliedCount;
-          skippedCount = cellRes.skippedCount + rowRes.skippedCount;
-          errorMessage = cellRes.errorMessage ?? rowRes.errorMessage;
-          conflictNotice = cellRes.conflictNotice ?? rowRes.conflictNotice ?? null;
+          // 先回收新增行以释放其占用的唯一列值，再恢复更新行的旧值；第二阶段被唯一冲突等拦下时回滚第一阶段。
+          const rowRes = await applyDeleteRows(bucket, step.createdRows, {
+            rollbackOnBlockingError: true,
+          });
+          if (rowRes.appliedCount === 0 && rowRes.errorMessage) {
+            errorMessage = rowRes.errorMessage;
+          } else {
+            const cellRes = await applyCellEntries(bucket, step.existingCells, 'undo', {
+              atomicStatus: false,
+              rollbackOnBlockingError: true,
+            });
+            if (cellRes.appliedCount === 0 && cellRes.errorMessage) {
+              if (rowRes.appliedRows?.length) {
+                await applyRestoreRows(bucket, rowRes.appliedRows, {
+                  atomic: false,
+                  rollbackOnBlockingError: false,
+                });
+              }
+              errorMessage = cellRes.errorMessage;
+            } else {
+              appliedCount = rowRes.appliedCount + cellRes.appliedCount;
+              const skippedRows = new Set([
+                ...(rowRes.skippedRowIds ?? []),
+                ...(cellRes.skippedRowIds ?? []),
+              ]).size;
+              skippedCount = skippedRows;
+              errorMessage = rowRes.errorMessage ?? cellRes.errorMessage;
+              conflictNotice =
+                skippedRows > 0
+                  ? (rowRes.conflictNotice ??
+                    cellRes.conflictNotice ??
+                    formatSkippedRowsNotice('undo', skippedRows))
+                  : null;
+            }
+          }
         } else {
-          const rowRes = await applyRestoreRows(bucket, step.createdRows);
-          const cellRes = await applyCellEntries(bucket, step.existingCells, 'redo');
-          appliedCount = rowRes.appliedCount + cellRes.appliedCount;
-          skippedCount = rowRes.skippedCount + cellRes.skippedCount;
-          errorMessage = rowRes.errorMessage ?? cellRes.errorMessage;
-          conflictNotice = rowRes.conflictNotice ?? cellRes.conflictNotice ?? null;
+          // 重做先写回更新行的新值释放旧唯一值，再恢复新增行；第二阶段遇阻塞错误时回滚更新行。
+          const cellRes = await applyCellEntries(bucket, step.existingCells, 'redo', {
+            atomicStatus: false,
+            rollbackOnBlockingError: true,
+          });
+          if (cellRes.appliedCount === 0 && cellRes.errorMessage) {
+            errorMessage = cellRes.errorMessage;
+          } else {
+            const rowRes = await applyRestoreRows(bucket, step.createdRows, {
+              atomic: false,
+              rollbackOnBlockingError: true,
+            });
+            if (rowRes.appliedCount === 0 && rowRes.errorMessage) {
+              if (cellRes.appliedEntries?.length) {
+                await applyCellEntries(bucket, cellRes.appliedEntries, 'undo', {
+                  atomicStatus: false,
+                  rollbackOnBlockingError: false,
+                });
+              }
+              errorMessage = rowRes.errorMessage;
+            } else {
+              appliedCount = cellRes.appliedCount + rowRes.appliedCount;
+              const skippedRows = new Set([
+                ...(cellRes.skippedRowIds ?? []),
+                ...(rowRes.skippedRowIds ?? []),
+              ]).size;
+              skippedCount = skippedRows;
+              errorMessage = cellRes.errorMessage ?? rowRes.errorMessage;
+              conflictNotice =
+                skippedRows > 0
+                  ? (cellRes.conflictNotice ??
+                    rowRes.conflictNotice ??
+                    formatSkippedRowsNotice('redo', skippedRows))
+                  : null;
+            }
+          }
         }
       } else if (step.kind === 'addRows') {
         structural = true;
         const res =
           direction === 'undo'
-            ? await applyDeleteRows(bucket, step.rows)
-            : await applyRestoreRows(bucket, step.rows);
+            ? await applyDeleteRows(bucket, step.rows, { rollbackOnBlockingError: true })
+            : await applyRestoreRows(bucket, step.rows, {
+                atomic: false,
+                rollbackOnBlockingError: true,
+              });
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
-        conflictNotice = res.conflictNotice ?? null;
+        conflictNotice =
+          res.skippedCount > 0
+            ? (res.conflictNotice ?? formatSkippedRowsNotice(direction, res.skippedCount))
+            : null;
       } else if (step.kind === 'deleteRows') {
         structural = true;
         restoredDelete = direction === 'undo';

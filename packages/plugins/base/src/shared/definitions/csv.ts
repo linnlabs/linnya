@@ -1,6 +1,33 @@
+import type { JsonValue } from '@app/schemas';
 import type { BaseGridTaskHandler } from './tasks';
 import type { BaseStrandedTasks } from './columnOperations';
 import type { BaseColumnTypeId } from './columnTypes';
+import { MAX_BULK_EDIT_ROWS } from './rowWindow';
+
+/**
+ * 界面 CSV 导入进入表内内存撤销栈的最大记录数（新增与更新合计）。
+ * 与表格批量编辑上限一致：5,000 行以内单步内存与分片撤销耗时均在可控范围内，超大文件不保留旧值快照。
+ */
+export const CSV_UNDO_MAX_ROWS = MAX_BULK_EDIT_ROWS;
+
+export interface BaseCsvUndoCreatedRow {
+  readonly rowId: string;
+  readonly version: number;
+}
+
+export interface BaseCsvUndoUpdatedCell {
+  readonly rowId: string;
+  readonly columnId: string;
+  readonly beforeValue: JsonValue;
+  readonly afterValue: JsonValue;
+  readonly baseVersion: number;
+  readonly version: number;
+}
+
+export interface BaseCsvImportUndo {
+  readonly createdRows: readonly BaseCsvUndoCreatedRow[];
+  readonly updatedCells: readonly BaseCsvUndoUpdatedCell[];
+}
 
 // 文件列从 CSV 建出来时只记路径；这些路径在用户确认前显示“等你确认”，不会自动去查。
 export const CSV_CREATE_TYPES = [

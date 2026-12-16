@@ -8,13 +8,14 @@ import {
   Modal,
 } from '@linnya/renderer-ui';
 import { useHistoryTime, useLocalization } from '@app/localization';
-import type { BaseCsvSkippedRow } from '../../../shared/definitions/csv';
+import { CSV_UNDO_MAX_ROWS, type BaseCsvSkippedRow } from '../../../shared/definitions/csv';
 import { baseText, gridMessage } from '../localization/messages';
 import type { CsvMessageKey } from './csvMessages';
 import {
   csvColumnRows,
   csvCountParts,
   csvCountSummaryText,
+  csvImportExceedsUndoLimit,
   csvImportFailureText,
   csvIssueKey,
   csvIssueText,
@@ -117,6 +118,9 @@ const previewCounts = computed(() => (preview.value ? csvPreviewCounts(preview.v
 const previewCountParts = computed(() =>
   previewCounts.value ? csvCountParts(previewCounts.value, text, 'preview') : null
 );
+const undoUnavailable = computed(() =>
+  previewCounts.value ? csvImportExceedsUndoLimit(previewCounts.value) : false
+);
 const skippedRowCount = computed(() => previewCounts.value?.skipped ?? 0);
 const unlistedIssues = computed(() => (preview.value ? csvUnlistedIssueCount(preview.value) : 0));
 const resultCountParts = computed(() =>
@@ -209,6 +213,9 @@ defineExpose({ openImport: () => start('import') });
             }}<template v-for="item in previewCountParts.items" :key="item">
               · <span class="base-csv__count">{{ item }}</span></template
             >
+          </p>
+          <p v-if="undoUnavailable" class="base-csv__hint" data-csv-undo-limit-hint="true">
+            {{ text('base.csv.undoUnavailableHint', { limit: CSV_UNDO_MAX_ROWS }) }}
           </p>
           <CustomCheckbox
             v-if="skippedRowCount > 0"

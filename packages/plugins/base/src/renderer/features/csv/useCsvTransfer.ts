@@ -13,15 +13,22 @@ import {
 } from '../../../shared/features/csv/messages';
 import {
   CSV_PERCENT_READINGS,
+  type BaseCsvImportUndo,
   type BaseCsvPercentReading,
   type BaseCsvPreview,
   type BaseCsvSkippedRow,
 } from '../../../shared/definitions/csv';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import {
+  recordTableUndoStep,
+  replaceTopTableUndoStep,
+  type TableUndoStep,
+} from '../grid';
+import {
   csvImportCounts,
   csvMapping,
   csvMatchTargets,
+  csvUndoStepFromReceipt,
   type CsvImportFailureSource,
   type CsvRowCounts,
 } from './csvPresentation';
@@ -65,7 +72,30 @@ export function useCsvTransfer(
     csvMapping(choices.value, percentReadings.value, initial.value, matchField.value);
   let text = '',
     key = '',
-    generation = 0;
+    generation = 0,
+    resumableUndo:
+      | {
+          readonly key: string;
+          readonly step: Extract<TableUndoStep, { readonly kind: 'addRows' }>;
+        }
+      | undefined;
+
+  function recordCsvUndo(importKey: string, undo: BaseCsvImportUndo) {
+    const step = csvUndoStepFromReceipt(undo);
+    if (!step) return;
+    if (resumableUndo && resumableUndo.key === importKey && step.kind === 'addRows') {
+      const merged: Extract<TableUndoStep, { readonly kind: 'addRows' }> = {
+        kind: 'addRows',
+        rows: [...resumableUndo.step.rows, ...step.rows],
+      };
+      if (replaceTopTableUndoStep(props.containerId, resumableUndo.step, merged)) {
+        resumableUndo = { key: importKey, step: merged };
+        return;
+      }
+    }
+    recordTableUndoStep(props.containerId, step);
+    resumableUndo = step.kind === 'addRows' ? { key: importKey, step } : undefined;
+  }
   async function invoke(op: string, extra: object = {}) {
     const reply = await invokeRendererPluginIpc<unknown>(basePluginMeta.id, csvChannel, {
       op,
@@ -91,6 +121,7 @@ export function useCsvTransfer(
     summary.value = '';
     committed.value = 0;
     fileName.value = '';
+    resumableUndo = undefined;
   }
   async function choose(event: Event) {
     if (!(event.target instanceof HTMLInputElement)) return;
@@ -121,6 +152,7 @@ export function useCsvTransfer(
       preview.value = result;
       mappingValid.value = true;
       key = crypto.randomUUID();
+      resumableUndo = undefined;
     } catch (e) {
       if (ticket === generation) error.value = errorToString(e);
     } finally {
@@ -140,6 +172,7 @@ export function useCsvTransfer(
         preview.value = result;
         mappingValid.value = true;
         key = crypto.randomUUID();
+        resumableUndo = undefined;
       }
     } catch (e) {
       if (ticket === generation) error.value = errorToString(e);
@@ -172,6 +205,7 @@ export function useCsvTransfer(
     if (!reading || importing.value || committed.value > 0) return;
     percentReadings.value = { ...percentReadings.value, [name]: reading };
     key = crypto.randomUUID();
+    resumableUndo = undefined;
   }
   let transferKey: string | undefined;
   async function transfer(op: 'import' | 'export', jobKey: string, request: object) {
@@ -216,8 +250,9 @@ export function useCsvTransfer(
       } else if (preview.value) {
         writing.value = true;
         off = subscribe();
+        const importKey = key;
         const result = csvImportResult.parse(
-          await transfer('import', key, {
+          await transfer('import', importKey, {
             text,
             // IPC 只接收可结构化复制的值，不能把 Vue 代理数组交给 Preload。
             createColumns: [],
@@ -229,6 +264,10 @@ export function useCsvTransfer(
         );
         committed.value = result.committed;
         skipped.value = result.skipped;
+        // 中途停止或失败前已提交的分段也要进入撤销历史，免得只能手工删行。
+        if (result.undo) {
+          recordCsvUndo(importKey, result.undo);
+        }
         if (!result.ok) {
           error.value = options?.formatFailure
             ? options.formatFailure(result)

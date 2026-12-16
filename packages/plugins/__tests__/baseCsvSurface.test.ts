@@ -10,6 +10,13 @@ import CsvTransfer from '../base/src/renderer/features/csv/CsvTransfer.vue';
 import { baseMessages } from '../base/src/renderer/features/localization/messages';
 import { useCsvTransfer } from '../base/src/renderer/features/csv/useCsvTransfer';
 import { csvMapping } from '../base/src/renderer/features/csv/csvPresentation';
+import {
+  clearTableUndoHistory,
+  useTableUndoHistory,
+} from '../base/src/renderer/features/grid';
+import { createDevGridFixture } from '../base/src/renderer/dev/devGridAdapter';
+import { CSV_UNDO_MAX_ROWS } from '../base/src/shared';
+import { ref } from 'vue';
 it('sends selected new CSV columns through a cloneable Desktop request and detaches progress on completion', async () => {
   const off = vi.fn(),
     watch = vi.spyOn(push, 'onRendererPluginPush').mockReturnValue(off);
@@ -380,6 +387,189 @@ it('renders CsvTransfer match controls, multi-issue same cell, unlisted count, u
     locStore.setCurrentLocale('zh-CN');
     app.unmount();
     hostEl.remove();
+    host.mockRestore();
+    watch.mockRestore();
+  }
+});
+
+it('shows the localized cannot-undo hint in preview only when records to import exceed CSV_UNDO_MAX_ROWS', async () => {
+  const watch = vi.spyOn(push, 'onRendererPluginPush').mockReturnValue(vi.fn());
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  registerMessageCatalogs(baseMessages);
+  const locStore = useLocalizationStore();
+  locStore.setCurrentLocale('zh-CN');
+
+  let previewCount = CSV_UNDO_MAX_ROWS + 1;
+  let conflictCount = 0;
+  const host = vi
+    .spyOn(ipc, 'invokeRendererPluginIpc')
+    .mockImplementation(async (_plugin, _channel, payload) => {
+      if (typeof payload === 'object' && payload && 'op' in payload && payload.op === 'preview') {
+        return {
+          success: true,
+          data: {
+            targets: [{ fieldId: 'c1', label: '标题', type: 'text' as const }],
+            revision: 1,
+            count: previewCount,
+            sample: [['行 1']],
+            issues: [],
+            invalidCells: conflictCount,
+            issuesTotal: conflictCount,
+            conflictCount,
+            columns: [
+              { name: '标题', action: 'match' as const, fieldId: 'c1', type: 'text' as const, plainPercentCells: 0 },
+            ],
+          },
+        };
+      }
+      return { success: true, data: null };
+    });
+
+  const hostEl = document.createElement('div');
+  document.body.appendChild(hostEl);
+  const app = createApp({ render: () => h(CsvTransfer, { containerId: 'tbl_limit' }) });
+  app.use(pinia);
+  app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
+  try {
+    app.mount(hostEl);
+    await nextTick();
+    hostEl.querySelectorAll('button')[0].click();
+    await nextTick();
+
+    const pickFile = async (name: string) => {
+      const input = document.body.querySelector<HTMLInputElement>('.base-csv__file-input');
+      if (!input) throw new Error('未找到文件输入框');
+      const file = new File(['标题\n行 1\n'], name, { type: 'text/csv' });
+      Object.defineProperty(file, 'text', { value: async () => '标题\n行 1\n' });
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      input.dispatchEvent(new Event('change'));
+      await vi.waitFor(() => {
+        expect(document.body.querySelector('[data-csv-summary="true"]')).not.toBeNull();
+      });
+    };
+
+    // 5001 条待导入：中英文均显示无法撤销提示。
+    await pickFile('big.csv');
+    expect(document.body.querySelector('[data-csv-undo-limit-hint="true"]')?.textContent?.trim()).toBe(
+      `超过 ${CSV_UNDO_MAX_ROWS} 条记录的导入无法撤销。`
+    );
+    locStore.setCurrentLocale('en-US');
+    await nextTick();
+    expect(document.body.querySelector('[data-csv-undo-limit-hint="true"]')?.textContent?.trim()).toBe(
+      `Imports over ${CSV_UNDO_MAX_ROWS} records cannot be undone.`
+    );
+
+    // 5001 条总行数含 1 条跳过（实际导入 5000 条）：不显示无法撤销提示。
+    locStore.setCurrentLocale('zh-CN');
+    previewCount = CSV_UNDO_MAX_ROWS + 1;
+    conflictCount = 1;
+    await pickFile('boundary.csv');
+    expect(document.body.querySelector('[data-csv-undo-limit-hint="true"]')).toBeNull();
+  } finally {
+    locStore.setCurrentLocale('zh-CN');
+    app.unmount();
+    hostEl.remove();
+    host.mockRestore();
+    watch.mockRestore();
+  }
+});
+
+it('records partial undo on cancelled CSV import and merges a resumed same-key import into one undo step', async () => {
+  const watch = vi.spyOn(push, 'onRendererPluginPush').mockReturnValue(vi.fn());
+  const fixture = createDevGridFixture({ rows: 3, columns: 1, delayMs: 0, containerId: 'tbl_resume_undo' });
+  const page = await fixture.source.readWindow({
+    containerId: fixture.containerId,
+    sorts: [],
+    columnIds: fixture.columnIds,
+    window: { kind: 'range', start: 0, limit: 3 },
+  });
+  const [r0, r1, r2] = page.rows;
+
+  let attempt = 0;
+  const host = vi
+    .spyOn(ipc, 'invokeRendererPluginIpc')
+    .mockImplementation(async (_plugin, _channel, payload) => {
+      if (typeof payload === 'object' && payload && 'op' in payload && payload.op === 'status') {
+        attempt += 1;
+        if (attempt === 1) {
+          return {
+            success: true,
+            data: {
+              state: 'finished',
+              result: {
+                ok: false,
+                code: 'cancelled',
+                committed: 2,
+                total: 3,
+                message: '命令已取消。',
+                skipped: [],
+                undo: {
+                  createdRows: [
+                    { rowId: r0.rowId, version: r0.version },
+                    { rowId: r1.rowId, version: r1.version },
+                  ],
+                  updatedCells: [],
+                },
+              },
+            },
+          };
+        }
+        return {
+          success: true,
+          data: {
+            state: 'finished',
+            result: {
+              ok: true,
+              committed: 3,
+              total: 3,
+              skipped: [],
+              undo: {
+                createdRows: [{ rowId: r2.rowId, version: r2.version }],
+                updatedCells: [],
+              },
+            },
+          },
+        };
+      }
+      return { success: true, data: null };
+    });
+
+  const scope = effectScope();
+  try {
+    const history = scope.run(() =>
+      useTableUndoHistory({
+        containerId: ref(fixture.containerId),
+        source: ref(fixture.source),
+      })
+    )!;
+    const form = scope.run(() => useCsvTransfer({ containerId: fixture.containerId }, key => key))!;
+    form.start('import');
+    form.preview.value = {
+      targets: [{ fieldId: 'c0', label: '名称', type: 'text' }],
+      revision: 1,
+      count: 3,
+      sample: [['a'], ['b'], ['c']],
+      issues: [],
+      invalidCells: 0,
+      columns: [{ name: '名称', action: 'match', fieldId: 'c0', type: 'text', plainPercentCells: 0 }],
+    };
+
+    // 第一次中途停止：已提交的 2 条立即进入撤销栈。
+    await form.run();
+    expect(form.error.value).toContain('命令已取消');
+    expect(history.toolbarState.value.canUndo).toBe(true);
+
+    // 同键续传完成后与上一步合并：只按一次撤销即可把全部 3 条移入回收站。
+    await form.run();
+    expect(form.error.value).toBe('');
+    const undoRes = await history.undo();
+    expect(undoRes.appliedCount).toBe(3);
+    expect(history.toolbarState.value.canUndo).toBe(false);
+    expect(await fixture.source.count({ containerId: fixture.containerId, sorts: [] })).toBe(0);
+  } finally {
+    scope.stop();
+    clearTableUndoHistory(fixture.containerId);
     host.mockRestore();
     watch.mockRestore();
   }
