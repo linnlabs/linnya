@@ -13,7 +13,7 @@ import type { CommandPermissionSettingsPort } from 'src/domains/commands/ports';
 import { resolveCommandRunPermissionContext } from '../../../adapters/context-injection/commandRunPermissionContextBinding';
 import { SqliteConversationCommandPermissions } from '../../../adapters/persistence/conversation-command-permissions/sqliteConversationCommandPermissions';
 import type { PersistedCommandPermissionChange } from '../../../adapters/persistence/conversation-command-permissions/commandPermissionChangeFacts';
-import { CONVERSATION_COMMAND_PERMISSION_SCHEMAS } from '../../../adapters/persistence/conversation-command-permissions/schema';
+import { completeConversationCommandPermissionSchema, CONVERSATION_COMMAND_PERMISSION_SCHEMAS } from '../../../adapters/persistence/conversation-command-permissions/schema';
 import { createConversationCommandPermissions } from '..';
 
 function createFixture() {
@@ -225,6 +225,7 @@ describe('conversation command permission lifecycle', () => {
         },
         publish: () => {},
       };
+      completeConversationCommandPermissionSchema(db);
       const store = new SqliteConversationCommandPermissions(db, () => {});
       const permissions = createConversationCommandPermissions({
         store,

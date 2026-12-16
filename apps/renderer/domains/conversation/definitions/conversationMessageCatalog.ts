@@ -1273,7 +1273,7 @@ export const CONVERSATION_MESSAGE_CATALOG: MessageCatalogContribution = {
       'conversation.tool.command.shellStarting': 'Preparing {command}',
       'conversation.tool.command.awaitingApproval': 'Awaiting your approval',
       'conversation.tool.command.approvalProcessing': 'Processing approval',
-      'conversation.tool.command.shellAwaitingApproval': 'Awaiting your approval {command}',
+      'conversation.tool.command.shellAwaitingApproval': 'Awaiting approval {command}',
       'conversation.tool.command.shellApprovalProcessing': 'Processing approval {command}',
       'conversation.tool.command.running': 'Running command',
       'conversation.tool.command.completed': 'Command completed',

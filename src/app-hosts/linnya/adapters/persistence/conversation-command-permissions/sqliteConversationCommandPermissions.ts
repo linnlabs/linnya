@@ -22,15 +22,7 @@ export class SqliteConversationCommandPermissions implements ConversationCommand
   constructor(
     private readonly db: Database.Database,
     private readonly projectChange: (fact: PersistedCommandPermissionChange) => void,
-  ) {
-    // 兼容已创建旧版 pending_command_permission_reduction 表的已有数据库，幂等补齐定时任务计数列。
-    const columns = this.db
-      .prepare<[], { name: string }>('PRAGMA table_info(pending_command_permission_reduction)')
-      .all();
-    if (columns.length > 0 && !columns.some(column => column.name === 'scheduled_task_count')) {
-      this.db.exec('ALTER TABLE pending_command_permission_reduction ADD COLUMN scheduled_task_count INTEGER NOT NULL DEFAULT 0');
-    }
-  }
+  ) {}
 
   loadSelections(): readonly StoredConversationPermissionSelection[] {
     return this.db.prepare<[], StoredConversationPermissionSelection>(`
