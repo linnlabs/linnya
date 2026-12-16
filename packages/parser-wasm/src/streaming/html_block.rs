@@ -53,7 +53,7 @@ pub(super) fn open(
     // 让同一解析库决定合法标签、第 6 类标签表和第 7 类不能中断段落的规则。
     let at_start = idle || starts_item;
     if !starts_block(line, at_start) {
-        if !at_start || !tag.as_bytes().first()?.is_ascii_alphabetic() || line.contains('>') {
+        if !at_start || !tag.as_bytes().first()?.is_ascii_alphabetic() {
             return None;
         }
         return multiline_tag(line, containers, input, consumed, is_final);
@@ -76,7 +76,11 @@ pub(super) fn open(
         source: String::new(),
         start: 0,
         end,
-        standalone_break: containers.is_empty() && matches!(name.as_str(), "br" | "br/"),
+        standalone_break: containers.is_empty()
+            && matches!(
+                line.trim_end().to_ascii_lowercase().as_str(),
+                "<br>" | "<br/>" | "<br />"
+            ),
     }))
 }
 
@@ -89,6 +93,19 @@ pub(super) fn starts_block(line: &str, at_start: bool) -> bool {
         .any(|event| matches!(event, Event::Start(Tag::HtmlBlock)))
 }
 
+/// 这里只定位可能的结束符，标签是否合法仍由解析库判定。属性引号中的 `>` 不是标签结尾。
+fn reaches_tag_end(line: &str, quote: &mut Option<u8>) -> bool {
+    for byte in line.bytes() {
+        match *quote {
+            Some(q) if q == byte => *quote = None,
+            None if matches!(byte, b'\'' | b'"') => *quote = Some(byte),
+            None if byte == b'>' => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
 /// 跨行属性属于额外接纳的独占标签。先验证完整标签，避免把一行 `>` 当成空引用。
 /// 仅在语法探测副本中折行，失败时由原分块流程重新解释所有行。
 fn multiline_tag(
@@ -98,6 +115,10 @@ fn multiline_tag(
     mut offset: usize,
     is_final: bool,
 ) -> Option<Opening> {
+    let mut quote = None;
+    if reaches_tag_end(first, &mut quote) {
+        return None;
+    }
     let mut candidate = first.to_owned();
     while let Some((line, n)) = first_line(&input[offset..], is_final) {
         let (matched, cursor) = match_containers(line, containers);
@@ -105,14 +126,14 @@ fn multiline_tag(
             return None;
         }
         let body = cursor.rest_string();
-        if body.trim_start().starts_with('<') {
+        if quote.is_none() && body.trim_start().starts_with('<') {
             return None;
         }
         candidate.push(' ');
         candidate.push_str(&body);
         offset += n;
-        if body.contains('>') && starts_block(&candidate, true) {
-            return Some(Opening::MultilineTag(offset));
+        if reaches_tag_end(&body, &mut quote) {
+            return starts_block(&candidate, true).then_some(Opening::MultilineTag(offset));
         }
     }
     (!is_final).then_some(Opening::Incomplete)
@@ -215,6 +236,8 @@ mod tests {
             ),
             ("> 1. <script>\n>    x", "\n"),
             ("<img\n   src=\"x\"\n>  ", "\n"),
+            ("<img title='a > b'\n  alt=\"说明\"\n>", "\n"),
+            ("<br class='space'>", "\n\n"),
             ("> <img\n>   alt=\"x\"\n> >", "\n"),
         ] {
             let prefix = "前😀\n\n";
@@ -244,6 +267,22 @@ mod tests {
 
     #[test]
     fn interruption_and_comment_boundaries() {
+        for paragraph in ["> text\n> <span>\n> end", "- text\n  <span>\n  end"] {
+            assert!(!parse([paragraph])
+                .iter()
+                .any(|e| e.block_type == BlockType::HtmlBlock));
+        }
+        for block in [
+            "> text\n>\n> <span>",
+            "- item\n\n  <span>",
+            "> text\n<span>",
+            "- text\n  <div>",
+        ] {
+            assert_eq!(
+                parse([block]).last().unwrap().block_type,
+                BlockType::HtmlBlock
+            );
+        }
         let events = parse(["text\n<span>\nmore\n<div>\n<!-- inner -->\n\n<!-- outer\n-->\n<br>"]);
         assert_eq!(
             events

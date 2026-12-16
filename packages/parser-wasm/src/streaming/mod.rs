@@ -319,8 +319,12 @@ impl StreamingParserCore {
                     // 表格和列表也会消费含标记的整行，先锁定属于 HTML 的原始范围。
                     if line.contains('<') {
                         let mut html_containers = new_containers.clone();
+                        // 引用/列表的正文在平铺模型里按行发出，Idle 不一定意味着段落已经结束。
+                        let paragraph_start = new_containers.len() > matched
+                            || matched < self.containers.len()
+                            || (is_idle && self.can_start_indented_code);
                         if let Some(opening) = html_block::open(
-                            cursor, &mut html_containers, is_idle || new_containers.len() > matched,
+                            cursor, &mut html_containers, paragraph_start,
                             current_slice, consumed, is_final,
                         ) {
                             if matches!(opening, html_block::Opening::Incomplete) { break; }
