@@ -1,28 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { QdrantClient } from '@qdrant/js-client-rest';
-import type { Logger } from '@plugin/backend/loggingRuntime';
+import type { PluginLoggerPort } from '@plugin/backend/loggingRuntime';
 import { scrollPointsPageImpl } from './scroll/scrollPointsPage';
 import {
   ensurePayloadIndexesImpl,
   resolveCollectionPayloadIndexes,
 } from './collections/ensurePayloadIndexes';
 
-function createSilentLogger(): Logger {
+function createSilentLogger(): PluginLoggerPort {
   return {
     debug: vi.fn(),
     info: vi.fn(),
     warn: vi.fn(),
     error: vi.fn(),
-  } as unknown as Logger;
+  };
 }
 
 describe('scrollPointsPageImpl & ensurePayloadIndexesImpl', () => {
   it('passes narrow withPayload field list when provided and defaults to true', async () => {
-    const scroll = vi.fn().mockResolvedValue({
+    const scroll = vi.fn<QdrantClient['scroll']>().mockResolvedValue({
       points: [{ id: 'p-1', payload: { doc_id: 'doc-1' } }],
       next_page_offset: null,
     });
-    const client = { scroll } as unknown as QdrantClient;
+    const client: Pick<QdrantClient, 'scroll'> = { scroll };
     const logger = createSilentLogger();
 
     const narrow = await scrollPointsPageImpl(client, 'kb-1', 100, undefined, logger, {
@@ -59,10 +59,10 @@ describe('scrollPointsPageImpl & ensurePayloadIndexesImpl', () => {
     ]);
 
     const createPayloadIndex = vi
-      .fn()
+      .fn<QdrantClient['createPayloadIndex']>()
       .mockRejectedValueOnce(new Error('already exists'))
       .mockResolvedValue({ operation_id: 2, status: 'acknowledged' });
-    const client = { createPayloadIndex } as unknown as QdrantClient;
+    const client: Pick<QdrantClient, 'createPayloadIndex'> = { createPayloadIndex };
     const logger = createSilentLogger();
 
     await expect(
