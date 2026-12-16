@@ -8,6 +8,7 @@ import { createMarkdownSerializer } from '../../../../shared/utils/markdownSeria
 import { getAllExtensions } from '../../core/extensionRegistry'
 import { blockEventsToDocJson } from '../../services/markdownRuntime'
 import { findMatchesInDoc } from '../../features/FindReplace/plugin/findReplacePlugin'
+import { prepareMarkdownHtmlForPdf } from '../../features/document-export'
 import { useRevisionStore } from '../../features/Revision/useRevisionStore'
 import { historyExtensions } from '../../features/BlockHistory/utils/historyExtensions'
 import { commitHtmlBlockSource, readHtmlBlockSource } from '.'
@@ -54,6 +55,16 @@ it('生产编辑器保留源码，按整块查找，修改与拆块分别只需�
   editors.push(history)
   expect(history.getHTML()).toContain('<summary>步骤</summary>')
   expect(readHtmlBlockSource(history, id)).toBeNull()
+})
+
+it('打印快照保留折叠内容与图片替代文字，不向打印页传入原始资源', async () => {
+  const editor = await createEditor(source)
+  const snapshot = await prepareMarkdownHtmlForPdf(editor.getHTML())
+  const printed = new DOMParser().parseFromString(snapshot, 'text/html')
+  expect(printed.querySelector('details[open] summary')?.textContent).toBe('步骤')
+  expect(printed.body.textContent).toContain('示例')
+  expect(snapshot).not.toContain('example.org')
+  expect(createMarkdownSerializer().serialize(editor.state.doc)).toBe(source)
 })
 
 it.each(['insert', 'update', 'delete'] as const)('待审 %s 整块投影，不开放源码入口', async operation => {
