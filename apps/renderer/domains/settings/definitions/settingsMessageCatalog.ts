@@ -80,9 +80,9 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.agentSkill.retry':
     '重试',
   'settings.agentSkill.prompt.title':
-    '授权外部 Agent 使用 Linnya',
+    '在外部 Agent 中使用 Linnya',
   'settings.agentSkill.prompt.description':
-    '将下方提示词发送给支持在本机运行命令的外部 Agent（如 Claude Code、Codex），Agent 将自动保存 Linnya 技能。配置完成后即可直接指示其使用 Linnya 处理任务。',
+    '将下方提示词发送给支持在本机运行命令的外部 Agent（如 Claude Code、Codex），Agent 会自动保存 Linnya Skill。配置完成后即可直接让它使用 Linnya 处理任务。',
   'settings.agentSkill.prompt.copy':
     '复制提示词',
   'settings.agentSkill.prompt.copied':
@@ -90,11 +90,11 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.agentSkill.prompt.text':
     '我装了 Linnya，想让你能用它。\n\n请运行下面这条命令，把它输出的全部内容保存成你自己的技能，名字叫 linnya；你没有技能功能的话，保存成长期规则或记忆。以后我说“用 Linnya 做……”时照它来。\n\n{command}',
   'settings.agentSkill.entryUnavailable':
-    '本机尚未创建 Linnya 命令入口，上述命令暂无法运行。该入口由安装版 Linnya 启动时自动创建，源码运行模式不提供。',
+    '本机尚未创建 Linnya 命令入口，上述命令暂无法运行。入口由安装版 Linnya 启动时自动创建，源码运行模式不提供。',
   'settings.agentSkill.install.title':
     '一键安装',
   'settings.agentSkill.install.description':
-    '直接安装至以下 Agent 的技能目录，效果与发送提示词一致。Linnya 升级后可在此处更新。',
+    '直接安装到以下 Agent 的 Skill 目录，效果与发送提示词一致。Linnya 升级后可在此处更新。',
   'settings.agentSkill.state.missing':
     '未安装',
   'settings.agentSkill.state.notDetected':
@@ -104,7 +104,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.agentSkill.state.outdated':
     '有新版本',
   'settings.agentSkill.state.modified':
-    '该技能已被本地修改，Linnya 不会自动覆盖',
+    '此 Skill 已被本地修改，Linnya 不会自动覆盖',
   'settings.agentSkill.action.install':
     '安装',
   'settings.agentSkill.action.update':
@@ -114,13 +114,13 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.agentSkill.trust.title':
     '安装前须知',
   'settings.agentSkill.trust.access':
-    '安装该技能后，外部 Agent 将通过本机 linnya 命令操作 Linnya，可读写全部项目内容，并调用 Linnya 内置 Agent 执行任务（消耗当前配置的模型额度）。',
+    '安装此 Skill 后，外部 Agent 将通过本机 linnya 命令操作 Linnya，可读写全部项目内容，并调用 Linnya 内置 Agent 执行任务（消耗当前配置的模型额度）。',
   'settings.agentSkill.trust.review':
     '对文档正文的修改将标记为待确认修订，需逐项接受或拒绝；对演示文稿的修改直接生效，可通过版本历史恢复。',
   'settings.agentSkill.trust.approval':
-    '外部 Agent 在 Linnya 中执行需审批命令时，默认仅限用户在应用内批准，可在“命令权限”中调整。',
+    '外部 Agent 在 Linnya 中执行需审批命令时，默认仅限你在应用内批准，可在“命令权限”中调整。',
   'settings.agentSkill.trust.sameUser':
-    '以当前系统账户在本机运行的任意程序均可调用该命令，Linnya 无法区分调用来源。请仅授权给可信任的 Agent。',
+    '以你的系统账户在本机运行的任何程序都能调用这条命令，Linnya 无法区分调用来源。请只交给可信任的 Agent。',
   'settings.tabs.skills': 'Skill',
   'settings.commandPermission.title': '命令权限',
   'settings.commandPermission.loading': '正在读取命令权限...',
@@ -132,14 +132,14 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.commandPermission.status.saveFailed': '无法更新命令权限设置。',
   'settings.commandPermission.confirmExpansion.standard.title': '开启标准权限',
   'settings.commandPermission.confirmExpansion.standard.message':
-    'Linnya 将能够在无需逐条许可的情况下，在这台计算机上运行普通命令、访问互联网，以及在允许范围内创建和编辑文件。\n\nLinnya 会拦截常见高风险命令并等待您的审批，但无法识别所有脚本和外部工具行为。\n\n这包括但不限于：',
+    'Linnya 将能够在无需逐条许可的情况下，在这台计算机上运行普通命令、访问互联网，以及在允许范围内创建和编辑文件。\n\nLinnya 会拦截常见高风险命令并等待你的审批，但无法识别所有脚本和外部工具行为。\n\n这包括但不限于：',
   'settings.commandPermission.confirmExpansion.standard.messageWithoutWriteBoundary':
-    'Linnya 将能够在无需逐条许可的情况下，在这台计算机上运行普通命令、访问互联网，以及创建和编辑文件。在这台计算机上，标准权限不限制写入位置：命令可以修改您的账户能修改的任何文件。\n\nLinnya 会拦截常见高风险命令并等待您的审批，但无法识别所有脚本和外部工具行为。\n\n这包括但不限于：',
+    'Linnya 将能够在无需逐条许可的情况下，在这台计算机上运行普通命令、访问互联网，以及创建和编辑文件。在这台计算机上，标准权限不限制写入位置：命令可以修改你的账户能修改的任何文件。\n\nLinnya 会拦截常见高风险命令并等待你的审批，但无法识别所有脚本和外部工具行为。\n\n这包括但不限于：',
   'settings.commandPermission.confirmExpansion.standard.files.title': '文件和文件夹',
   'settings.commandPermission.confirmExpansion.standard.files.scope':
     '读取文件，以及在允许范围内创建或修改文件',
   'settings.commandPermission.confirmExpansion.standard.files.scopeWithoutWriteBoundary':
-    '读取文件，以及创建或修改您的账户能修改的任何文件',
+    '读取文件，以及创建或修改你的账户能修改的任何文件',
   'settings.commandPermission.confirmExpansion.standard.files.riskyOperations':
     '常见的上传、删除、剪切或移动操作会等待审批',
   'settings.commandPermission.confirmExpansion.standard.commands.title': '终端命令',
@@ -151,7 +151,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
     '仍可能带来敏感数据丢失、泄露、提示词注入等风险。',
   'settings.commandPermission.confirmExpansion.fullAccess.title': '开启完全访问',
   'settings.commandPermission.confirmExpansion.fullAccess.message':
-    'Linnya 将能够在未经您许可的情况下，在这台计算机上运行任何命令、访问互联网、创建和编辑文件。\n\n这包括但不限于：',
+    'Linnya 将能够在未经你许可的情况下，在这台计算机上运行任何命令、访问互联网、创建和编辑文件。\n\n这包括但不限于：',
   'settings.commandPermission.confirmExpansion.fullAccess.files.title': '文件和文件夹',
   'settings.commandPermission.confirmExpansion.fullAccess.files.operations':
     '读取、创建、修改、上传或删除文件',
@@ -192,11 +192,11 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.commandPermission.externalApproval.title': '命令审批',
   'settings.commandPermission.externalApproval.label': '允许命令行代为批准命令',
   'settings.commandPermission.externalApproval.description':
-    '关闭时，通过 linnya 命令行操作 Linnya 的外部 Agent 仅可查看或拒绝待审批命令，批准操作须在对话中由用户完成。',
+    '关闭时，通过 linnya 命令行操作 Linnya 的外部 Agent 仅可查看或拒绝待审批命令，批准操作须由你在对话中完成。',
   'settings.commandPermission.externalApproval.saved': '已更新，立即生效。',
   'settings.commandPermission.confirmExpansion.externalApproval.title': '允许命令行代为批准命令',
   'settings.commandPermission.confirmExpansion.externalApproval.message':
-    '开启后，通过 linnya 命令行连接本机 Linnya 的程序和外部 Agent 均可代为批准命令，命令可能在用户查看前即已执行。该设置立即生效，可随时关闭。',
+    '开启后，通过 linnya 命令行连接本机 Linnya 的程序和外部 Agent 都能代你批准命令，命令可能在你查看前就已执行。设置立即生效，可随时关闭。',
   'settings.storageSpace.title': '存储空间',
   'settings.storageSpace.loading': '正在读取存储空间...',
   'settings.storageSpace.unavailable': '暂时无法读取存储空间，请稍后重试。',
@@ -341,7 +341,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
     '用于新对话首次发送后自动生成标题；默认“使用主模型”，会随主模型变化。',
   'settings.modelConfig.auxiliary.purposes.knowledgeGraphExtraction.label': '知识图谱抽取',
   'settings.modelConfig.auxiliary.purposes.knowledgeGraphExtraction.description':
-    '知识库开启图谱构建后使用该模型抽取图谱：新上传文档记录当前选择，补建旧文档及续解析页面也采用当前配置。无默认模型，未选择时不构建图谱。',
+    '知识库开启图谱构建后使用此模型抽取图谱：新上传文档会记录当前选择，补建旧文档以及继续解析的新页面也采用当前配置。无默认模型，未选择时不构建图谱。',
   'settings.modelConfig.imageGeneration.label': '图片生成模型',
   'settings.modelConfig.imageGeneration.placeholder': '请选择图片生成模型',
   'settings.modelConfig.imageGeneration.selectTitle': '选择图片生成模型',
@@ -500,7 +500,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.addModel.ollama.empty': '请先刷新或检查 URL',
   'settings.addModel.ollama.urlRequired': '请输入 Ollama 服务 URL。',
   'settings.addModel.ollama.noModels':
-    'Ollama 服务连接成功，但未找到任何已下载的模型。\n请确认您已使用 `ollama pull <model_name>` 下载模型。',
+    'Ollama 服务连接成功，但未找到任何已下载的模型。\n请确认你已使用 `ollama pull <model_name>` 下载模型。',
   'settings.addModel.ollama.connectionFailed':
     '无法连接到指定的 Ollama 服务地址，\n请检查服务是否正在运行且 URL 正确。',
   'settings.addModel.ollama.connectionTarget': '\n目标: ({target})。',
@@ -550,7 +550,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelDetails.save': '保存并关闭',
   'settings.modelDetails.saving': '保存中...',
   'settings.modelDetails.confirmDelete': '将永久删除模型“{modelName}”，此操作无法撤销。',
-  'settings.modelDetails.scheduledTasksUseModel': '有 {count} 个定时任务指定了该模型。删除后，其下次运行将记为失败并发送通知，不会自动切换至其他模型。',
+  'settings.modelDetails.scheduledTasksUseModel': '有 {count} 个定时任务指定了这个模型。删除后，它们的下次运行会记为失败并通知你，不会自动切换到其他模型。',
   'settings.modelDetails.deleteFailed': '删除模型失败',
   'settings.modelDetails.displayNameRequired': '自定义名称不能为空。',
   'settings.modelDetails.modelNameRequired': '模型名称不能为空。',
@@ -676,7 +676,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.agentSkill.retry':
         'Retry',
       'settings.agentSkill.prompt.title':
-        'Connect external agents to Linnya',
+        'Use Linnya in external agents',
       'settings.agentSkill.prompt.description':
         'Send the prompt below to an external agent that can run commands on this computer (such as Claude Code or Codex). The agent will save the Linnya skill automatically, allowing it to work with Linnya.',
       'settings.agentSkill.prompt.copy':
@@ -716,7 +716,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.agentSkill.trust.approval':
         'When a command it runs in Linnya needs approval, only you can approve it by default. You can change that under Command permissions.',
       'settings.agentSkill.trust.sameUser':
-        'Any program running under your system account on this computer can invoke this command, and Linnya cannot distinguish between callers. Grant access only to trusted agents.',
+        'Any program running under your system account on this computer can invoke this command, and Linnya cannot distinguish between callers. Share it only with trusted agents.',
       'settings.tabs.skills': 'Skills',
       'settings.commandPermission.title': 'Command permissions',
       'settings.commandPermission.loading': 'Loading command permissions...',
