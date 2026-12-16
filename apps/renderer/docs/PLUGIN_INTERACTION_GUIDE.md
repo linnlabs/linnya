@@ -33,7 +33,7 @@
             *   确保 `this.editor.storage[YOUR_WELL_KNOWN_KEY]` 被初始化为一个空数组 `[]`（或其他合适的初始注册表结构，如对象）。
             *   **示例** (`PlaceholderPlugin.js`):
                 ```javascript
-                // src/renderer/shared/extensions/plugins/PlaceholderPlugin.js
+                // apps/renderer/domains/editor/extensions/plugins/PlaceholderPlugin.js
                 import { PLACEHOLDER_VISIBILITY_PREDICATES_KEY } from './pluginUtils';
 
                 // ...
@@ -68,7 +68,7 @@
         *   在其 Tiptap 扩展的 `addStorage` 方法中，为可能需要保存的回调函数引用预留位置（如果需要在 `onDestroy` 中精确移除）。
             *   **示例** (`AutoComplete.js`):
                 ```javascript
-                // src/renderer/features/AutoComplete/AutoComplete.js
+                // apps/renderer/domains/editor/features/AutoComplete/Autocomplete.js
                 addStorage() {
                   return {
                     // ... other storage items

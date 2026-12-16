@@ -32,9 +32,8 @@ AutoComplete/
 │   └── AutocompleteSuggestionWidget.ts    # 建议 Widget 创建
 ├── types/
 │   └── index.ts                           # 共享类型定义和配置常量
-├── README.md                              # 功能说明文档
-├── MIGRATION.md                           # 重构迁移指南
-└── TESTING_CHECKLIST.md                   # 测试清单
+├── BEHAVIOR_TRACKING_GUIDE.md             # 行为追踪说明
+└── README.md                              # 功能说明文档
 ```
 
 ### 架构分层
@@ -115,7 +114,7 @@ class AutocompleteStateManager {
 
 **功能**：
 - 收集编辑器上下文（前后文本）
-- 调用统一 AI 服务接口
+- 通过 `@app/model-inference` 的 `runOneShot` 发起一次性调用
 - 处理响应和错误
 - 验证上下文是否足够
 

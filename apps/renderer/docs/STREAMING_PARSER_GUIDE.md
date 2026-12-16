@@ -2,18 +2,17 @@
 
 ## 1. 文档定位
 
-本文档记录 Linnya 当前的 AI Markdown 流式链路，用于维护 SSE 消费、WASM 解析和 Tiptap 插入行为。
+本文档记录编辑器 AI 写作的 Markdown 流式链路，用于维护流式消费、WASM 解析和 Tiptap 插入行为。
 
-历史版本曾把早期 Python AI Service、FastAPI 与若干概念文件当成现行架构。这些实现已不存在；当前合同以 Linnkit runtime event、App Host `SsePort`、Renderer stream client 与 `parser-wasm` 为准。
+AI 写作属于一次性调用，不是 Agent 运行。两类调用的区分、入口与登记要求见[AI 调用规范](../../../docs/development/ai-calls.md)。对话消息由 conversation domain 投影为消息时间线，不经过本文的解析器。
 
 ## 2. 当前数据流
 
 ```text
-Agent runtime
-  -> EventBus / EventEnvelope<RoutedRuntimeEvent>
-  -> App Host SsePort
-  -> SSE 生成事件
-  -> Renderer model-inference 生成入口
+模型文字端口
+  -> App Host 一次性执行器
+  -> POST /api/v1/ai/one-shot 的 SSE 响应
+  -> Renderer streamOneShot
   -> useStreamingHandlers
   -> parser-wasm StreamingParser
   -> queueProcessor
@@ -24,21 +23,20 @@ Agent runtime
 
 | 边界 | 权威实现 | 职责 |
 | --- | --- | --- |
-| Runtime 事件 | [独立 Linnkit 仓的 `src/runtime-kernel`](https://github.com/linnlabs/linnkit/blob/main/src/runtime-kernel) | 产生有 execution / conversation / turn 身份的事件 |
-| Realtime 投影 | [`sse.port.ts`](../../../src/app-hosts/linnya/adapters/realtime/sse.port.ts) | 按 governance 将 runtime event 投影为 SSE，不解析 Markdown |
-| SSE 合同 | [`sse.ts`](https://github.com/linnlabs/linnkit/blob/main/src/contracts/sse.ts) | 定义 `markdown_chunk`、`stream_control`等事件及其身份字段 |
-| Renderer 传输 | [`oneShotGeneration.ts`](../app/model-inference/orchestration/oneShotGeneration.ts)（共用 [`readServerSentEventFrames.ts`](../app/model-inference/orchestration/readServerSentEventFrames.ts)） | 解析 SSE frame，按事件类型分发分片与撤回 |
+| 一次性执行 | [`one-shot-generation`](../../../src/app-hosts/linnya/application/one-shot-generation/README.md) | 组装提示词、请求模型、有限重试与用量记录，不解析 Markdown |
+| 事件合同 | [`wire.ts`](../../../packages/schemas/src/one-shot-generation/wire.ts) | 定义一次性调用的流式事件与失败信息 |
+| Renderer 传输 | [`oneShotGeneration.ts`](../app/model-inference/orchestration/oneShotGeneration.ts)（共用 [`readServerSentEventFrames.ts`](../app/model-inference/orchestration/readServerSentEventFrames.ts)） | 解析 SSE frame，按事件类型分发 |
 | 流式会话编排 | [`useStreamingHandlers.ts`](../domains/editor/services/useStreamingHandlers.ts) | 初始化、投递、finalize 解析器，并把 block event 交给编辑器 |
 | Markdown 解析 | [`markdownService.js`](../shared/services/markdownService.js) 与 [`parser-wasm`](../../../packages/parser-wasm) | 按顺序缓冲 chunk，产生 `BlockEvent[]` |
 | 编辑器投影 | [`queueProcessor.js`](../domains/editor/extensions/clipboard/markdown/streaming/queueProcessor.js) | 将 `BlockEvent` 投影为 ProseMirror 节点并提交事务 |
 
 ## 3. 跨层合同
 
-### 3.1 Backend 只投影原始文本事件
+### 3.1 后端只发送原始文本分片
 
-`SsePort` 是 runtime event 到当前 Desktop Host SSE 的 adapter。它保留 execution 顺序和 render hint，但不识别 Markdown 区块，也不创建 ProseMirror 节点。
+一次性执行器按顺序转发模型输出，不识别 Markdown 区块，也不创建 ProseMirror 节点。
 
-AI 最终文本的增量内容以 `markdown_chunk` 事件发送。事件合同中的 `text` 是未经区块投影的 Markdown 片段；Renderer 不应从 transport 分包边界推断段落、代码块或公式边界。
+增量正文以 `delta` 事件发送，其 `text` 是未经区块投影的 Markdown 片段；Renderer 不应从 transport 分包边界推断段落、代码块或公式边界。
 
 ### 3.2 WASM 解析器拥有 Markdown 区块语义
 
@@ -74,7 +72,7 @@ AI 最终文本的增量内容以 `markdown_chunk` 事件发送。事件合同�
 ## 4. 会话生命周期
 
 1. 开始生成前，`initializeNewStreamingParser()` 创建新实例并重置串行队列。
-2. Renderer 每收到一个 `markdown_chunk`，就把 `text` 交给 `processChunkWithStreamingParser()`。
+2. Renderer 每收到一个 `delta`，就把 `text` 交给 `processChunkWithStreamingParser()`。
 3. 解析器只在识别出完整块时返回 `BlockEvent[]`；空数组是正常中间状态。
 4. `useStreamingHandlers` 取得最新编辑器插件状态，再将事件交给 `processQueue()`。
 5. 成功结束、显式错误或连接异常关闭都要 finalize 剩余缓冲，然后以对应原因结算 StreamingMarkdown 插件状态。
@@ -83,7 +81,7 @@ Transport 的结束事件和 Fetch body 关闭都可能触发收尾。调用方�
 
 ## 5. 响应性约束
 
-流式显示是用户感知 Agent 正在工作的热路径，但不得用高频小事务换取“更流式”的表象。
+流式显示是用户感知写作进度的热路径，但不得用高频小事务换取“更流式”的表象。
 
 - App Host 不解析 Markdown，避免把文本 CPU 工作放进 Desktop Main 事件循环。
 - Renderer 保持 chunk 顺序，但不应根据网络分包数量无界增加 ProseMirror transaction。
@@ -94,8 +92,8 @@ Transport 的结束事件和 Fetch body 关闭都可能触发收尾。调用方�
 
 修改该链路时至少要验证：
 
-- Linnkit runtime event 到 SSE 的 contract test。
-- `agentStreamService` 的 frame 拆分、事件分发和结束幂等。
+- 一次性执行器与路由的流式事件测试。
+- `streamOneShot` 的 frame 拆分、事件分发和终态判断。
 - `useStreamingHandlers` 的成功、错误、异常关闭收尾。
 - `parser-wasm` 的 chunk 边界、代码块、LaTeX、列表和表格用例。
 - `queueProcessor` 的首块位置、连续块顺序、finalize 和异常状态。

@@ -448,7 +448,7 @@ functions。不要在 Vue 中散写 capability 过滤。
 
 ### 新增辅助用途
 
-需要同时完成：在共享 PromptKeys 定义稳定 key，在 purpose
+先按[AI 调用规范](../../../../docs/development/ai-calls.md)判断它是 Agent 运行还是一次性调用，并完成该规范要求的用途登记。本模块只负责模型策略：在共享 PromptKeys 定义稳定 key，在 purpose
 registry 声明默认策略，在 presentation
 mapping 提供文案 key，在对应业务 consumer 通过公开查询读取，并增加默认值、显式选择和目录缺失场景的业务测试。
 

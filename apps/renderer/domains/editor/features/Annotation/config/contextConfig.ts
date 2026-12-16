@@ -1,5 +1,5 @@
 /**
- * @file apps/renderer/features/Annotation/config/contextConfig.ts
+ * @file apps/renderer/domains/editor/features/Annotation/config/contextConfig.ts
  * @brief 批注功能的上下文配置 - 有限上下文策略
  */
 

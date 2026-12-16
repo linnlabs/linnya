@@ -264,7 +264,7 @@ export interface ProjectFileSummary {
  */
 type SendMessageAgentRouting =
   | {
-      /** 一次性运行或 app-level 编排使用的内部执行模板。 */
+      /** app-level 编排（如强制工具、子运行）直接指定的内部 Agent 模板；一次性调用不经过此入口。 */
       promptKey: string;
       selectedAgentId?: never;
     }
@@ -278,7 +278,7 @@ type SendMessageOptionsBase = SendMessageAgentRouting & {
   /**
    * 提示词键。
    *
-   * 仅供一次性运行或专用 app-level 编排显式选择内部执行模板。
+   * 仅供专用 app-level 编排显式选择内部 Agent 模板；一次性调用使用 `@app/model-inference`。
    * 会话级 Agent 选择必须使用 selectedAgentId，禁止把 promptKey 存入 read model。
    */
   /** 项目ID */

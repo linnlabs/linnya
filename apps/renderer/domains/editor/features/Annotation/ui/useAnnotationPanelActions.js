@@ -223,7 +223,6 @@ export function useAnnotationPanelActions() {
     const annotationRun = useAnnotationRunOrchestrator();
     annotationRun.executeAnnotationRun({
       prompt: annotationContent,
-      mode: 'agent',
       options: {
         promptKey: ANNOTATION_PROMPT_KEY,
         context: { contextBefore, contextAfter },
