@@ -18,6 +18,8 @@
 | 给出一段数据、取回一段文字，不用工具，也不读历史 | 一次性调用，定义放在 [`one_shot/`](./one_shot/index.ts)，不注册为 Agent | [发起调用](../../../../docs/development/ai-calls.md#2-发起一次性调用)与[新增用途](../../../../docs/development/ai-calls.md#3-新增一种一次性用途) |
 | 图片生成、向量、重排、文档识别、语音转写 | 专用模型能力 | [类型对照表](../../../../docs/development/ai-calls.md#1-先判断属于哪一类) |
 
+一次性用途可以看作最轻的一类 Agent：有固定说明和输入规则，没有工具、多轮和历史。它的定义因此与 Agent 一起放在本目录，便于集中管理提示词，但不注册为 Agent，也不进入 Agent 列表。早期的 Agent 模式与 Chat 模式已取消，由上表的分类代替。
+
 没有工具不等于一次性调用。对话批注没有工具，但结果写入对话，仍是 Agent。文档审阅不产生对话，但要用工具写批注，同样是 Agent，运行方式见 [Flow 的独立运行](../adapters/flow/README.md#21-无对话的独立运行)。
 
 ---
@@ -335,7 +337,7 @@ src/app-hosts/linnya/agent-registry/
 ### 目录职责
 
 - `agents/*`
-  - 面向 `mode=agent` 的产品定义
+  - 各 Agent 的产品定义
   - 顶层场景 agent 与 task 子 agent 可以共存，但职责必须明确分开
   - 通用研究委派由 `subagent_general` 承担；Knowledge 多轮检索由
     `knowledge_search(deep_search=true)` 内部的 `deep_search`

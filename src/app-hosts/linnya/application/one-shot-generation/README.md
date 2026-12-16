@@ -16,6 +16,6 @@
 
 [Token Accounting](../../adapters/token-accounting/README.md)按每次实际请求累计 `one_shot_usage`。输入校验和模型准入拒绝不计入，失败和取消保留已上报的用量。写账失败终止生成，不能重复请求模型。一次性调用不创建对话、运行、事件历史或恢复断点。
 
-失败日志记录用途、模型、错误类别、代码与耗时。输入未通过校验时不记录请求字段。未归类异常只在 `unexpected` 中额外记录安全的错误类型和可用的稳定错误码，不记录异常消息。
+用量表按天累计，不保存单次记录。每次成功或取消的模型请求写一行信息日志，含用途、模型、重试次数、耗时和输入输出 token，用来查单次调用。失败日志记录用途、模型、错误类别、代码与耗时。输入未通过校验时不记录请求字段。未归类异常只在 `unexpected` 中额外记录安全的错误类型和可用的稳定错误码，不记录异常消息。
 
 业务验证见[生成集成测试](./__integration-tests__/oneShotGeneration.integration.test.ts)和 [ApiServer 生命周期测试](../../../../electron-main/services/apiServer.lifecycle.test.ts)。

@@ -179,7 +179,7 @@ export class HistoryBuilder {
         newEventCount,
       });
     } else {
-      logger.warn('[HistoryBuilder] Agent 模式构建失败: 未找到用户输入');
+      logger.warn('[HistoryBuilder] 构建 Agent 上下文失败: 未找到用户输入');
     }
 
     return agentRequest;

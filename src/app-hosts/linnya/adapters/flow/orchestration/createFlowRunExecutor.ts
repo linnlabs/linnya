@@ -136,7 +136,7 @@ export function createFlowRunExecutor({
         const registrationPrepared = preparation.prepared;
         const { agentInvokeReq: registrationRequest, incomingBatch: preparedIncomingBatch } =
           registrationPrepared;
-        logger.info('Routing to agent mode via unified AgentRunner');
+        logger.info('Routing to AgentRunner');
         turnIdForTransportEnd = turnId;
         const definition = resolveRunnableDefinitionForAgentSpec(registrationRequest.promptKey);
         if (!definition) {

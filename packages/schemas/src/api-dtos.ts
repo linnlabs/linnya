@@ -303,7 +303,7 @@ export const ConversationOptions = z.object({
   current_paragraph: z.string().optional(),
   /** 当前块内容（研究入口需识别隐式编辑器上下文，Host 映射为 AgentInvokeRequest.currentBlockContent） */
   current_block_content: z.string().optional(),
-  /** 可用文档列表（项目文件文本列表，仅 Agent 模式使用） */
+  /** 可用文档列表（项目文件文本列表） */
   document_list: z.string().optional(),
   /** 提示词模板键：跨端 wire contract 只要求 string，是否已注册由 app-host 校验。 */
   promptKey: z.string().optional(),

@@ -1253,7 +1253,7 @@ export function getRouteSummary(
         'GET /api/v1/project-conversations/:projectId/search?q=',
         'GET /api/v1/project-conversations/:projectId/conversations/:conversationId',
         'POST /api/v1/project-conversations/:projectId/storage/measure',
-        'POST /api/v1/conversation/next (统一端点，支持 Chat 和 Agent 模式)',
+        'POST /api/v1/conversation/next (Agent 运行)',
       ]
     : [];
 

@@ -78,7 +78,15 @@ export function createOneShotGeneration({ text, getModelReasoning, record }: One
           record({ startedAt, purpose, modelId, usage,
             outcome: event.type === 'result' ? 'success' : cancelled ? 'cancelled' : 'failure' });
         }
-        if (event.type === 'result' || cancelled) return event;
+        if (event.type === 'result' || cancelled) {
+          // 用量表只按天累计，单次调用的耗时与用量靠这一行日志查。失败另由 report 记录。
+          logger.info('一次性调用结束', {
+            purpose, modelId, outcome: cancelled ? 'cancelled' : 'success',
+            retries: retry, durationMs: Date.now() - startedAt,
+            inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens,
+          });
+          return event;
+        }
         report(event, startedAt, request, cause);
         if (!retryable || retry >= MAX_RETRIES) return event;
         if (emitted) onProgress({ type: 'reset' });

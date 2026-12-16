@@ -4,7 +4,7 @@
  * @brief Token 计算器工具类
  * 
  * @description
- * 专门为 Agent 模式设计的 Token 计算工具，支持混合策略：
+ * Agent 上下文使用的 Token 计算工具，支持混合策略：
  * 1. 粗略估算 (Rough Estimation): 基于UTF-8字节数和脚本感知，速度快，用于早期筛选。
  * 2. 精确计算 (Precise Calculation): 基于 tiktoken，100%准确，用于最终请求构建和关键决策。
  * 

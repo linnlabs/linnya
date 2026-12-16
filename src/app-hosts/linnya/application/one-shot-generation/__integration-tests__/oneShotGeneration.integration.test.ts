@@ -189,6 +189,7 @@ describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
     const { runOneShot } = open([actual, actual, estimated, actual].map(canonicalUsage => ({
       contentChunks: ['完成'], canonicalUsage,
     })));
+    const info = vi.spyOn(Logger.prototype, 'info');
     // 第一次尚无报价。补齐价格后同一桶内仍可能收到估算量，不能覆盖或重复计入已知金额。
     for (const target of [model, pricedModel, pricedModel, pricedModel]) {
       vi.mocked(modelCatalog.getModel).mockReturnValue(target);
@@ -198,6 +199,11 @@ describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
       calls: 4, successes: 4, unpriced_calls: 2, input_tokens: 40, output_tokens: 16,
       known_cost_usd: expect.closeTo(0.00036, 9),
     }]);
+    // 累计表分不出单次调用，日志必须能查到每一次，且不带正文。
+    const calls = info.mock.calls.filter(([, data]) => inspect(data).includes(request.purpose));
+    expect(calls).toHaveLength(4);
+    expect(calls[0]?.[1]).toMatchObject({ modelId, outcome: 'success', inputTokens: 10, outputTokens: 4 });
+    expect(inspect(calls)).not.toContain(request.input.instruction);
   });
 
   it('只有可重试的失败最多再请求两次，没有显示过文字就不重置，失败日志不含正文', async () => {
