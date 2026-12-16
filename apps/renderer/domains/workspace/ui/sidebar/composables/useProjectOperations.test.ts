@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useNotificationStore } from '@/app/notification';
 import { useWorkspaceProjectsStore } from '../../../store/WorkspaceProjectsStore';
 import type { ProjectOperationsOptions } from '../definitions/projectOperations';
 
@@ -40,14 +41,15 @@ function setup(overrides: Partial<ProjectOperationsOptions> = {}) {
       updatedAt: 1,
     },
   ]);
-  const show = vi.fn();
+  const notifications = useNotificationStore();
+  const show = vi.spyOn(notifications, 'show');
   const options: ProjectOperationsOptions = {
     openProjectWorkspace: vi.fn(async () => undefined),
     startProjectPlanning: vi.fn(async () => true),
     deleteProject: vi.fn(async () => undefined),
     ...overrides,
   };
-  return { store, show, options, operations: useProjectOperations(store, { show }, options) };
+  return { store, show, options, operations: useProjectOperations(store, notifications, options) };
 }
 
 const form = { name: ' 季度复盘 ', description: '', kbIds: [] };
@@ -91,7 +93,6 @@ describe('带模板新建项目', () => {
       [{ name: '另一个', description: undefined, template }],
     ]);
     expect(show.mock.calls).toEqual([
-      ['workspace.project.operation.created|季度复盘', 'success'],
       ['workspace.project.operation.createdWithAiPlanning|另一个', 'success'],
     ]);
   });
@@ -126,7 +127,6 @@ describe('新建项目的提示', () => {
     await operations.handleProjectDialogConfirm(form);
 
     expect(show.mock.calls).toEqual([
-      ['workspace.project.operation.created|季度复盘', 'success'],
       ['workspace.project.operation.createdButOpenFailed|季度复盘', 'error'],
     ]);
   });
@@ -137,8 +137,12 @@ describe('新建项目的提示', () => {
 
     await operations.handleProjectDialogConfirm(form);
 
-    expect(show.mock.calls).toEqual([['workspace.project.operation.createFailed', 'error']]);
+    expect(show).toHaveBeenCalledOnce();
+    expect(useNotificationStore().visible).toMatchObject([{ message: 'workspace.project.operation.createFailed', persistent: true }]);
     expect(options.openProjectWorkspace).not.toHaveBeenCalled();
+    createProject.mockResolvedValueOnce({ success: true, data: { projectId: 'project-new' } });
+    await operations.handleProjectDialogConfirm(form);
+    expect(useNotificationStore().visible).toEqual([]);
   });
 });
 

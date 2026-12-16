@@ -8,7 +8,7 @@ import { ref } from 'vue';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
 import { resolveWorkspaceOperationFailure } from '@/domains/workspace/functions/resolveWorkspaceOperationFailure';
 import { getWorkspaceOperationFailure } from '@/domains/workspace/definitions/workspaceOperationError';
-import type { NotificationStore } from '@/app/notification';
+import { projectAssociationNotificationKey, type NotificationStore } from '@/app/notification';
 import type { useWorkspaceProjectsStore } from '../../../store/WorkspaceProjectsStore';
 import type { Project } from '../../../definitions/project';
 import type { WorkspaceMessageKey } from '../../../definitions/workspaceMessages';
@@ -23,7 +23,7 @@ import {
 
 export function useProjectOperations(
   workspaceStore: ReturnType<typeof useWorkspaceProjectsStore>,
-  notificationStore: Pick<NotificationStore, 'show'>,
+  notificationStore: Pick<NotificationStore, 'show' | 'hide'>,
   options: ProjectOperationsOptions,
 ) {
   const { openProjectWorkspace, startProjectPlanning, deleteProject: deleteProjectWorkspace } = options;
@@ -32,6 +32,8 @@ export function useProjectOperations(
   const isEditMode = ref(false);
   const editProjectData = ref<ProjectEditData | null>(null);
   const projectTemplates = ref<readonly ProjectTemplateEntry[]>([]);
+  // 创建成功前没有项目 ID，普通创建与 AI 规划共用同一个创建表单。
+  const createKey = 'project.create';
 
   /**
    * 创建项目后立即保存关联草稿，进入项目对话/AI 规划时就能读到关联关系。
@@ -44,7 +46,9 @@ export function useProjectOperations(
       await save(projectId, kbIds);
     } catch (error) {
       console.error('[useProjectOperations] 关联知识库失败:', error);
-      notificationStore.show(workspaceMessage('workspace.project.operation.linkKnowledgeBaseFailed'), 'error');
+      notificationStore.show(workspaceMessage('workspace.project.operation.linkKnowledgeBaseFailed'), 'error', {
+        recoveryKey: projectAssociationNotificationKey(projectId),
+      });
     }
   };
 
@@ -102,6 +106,7 @@ export function useProjectOperations(
     try {
       const result = await projectGateway.create({ name: projectName, description: description || undefined, template });
       if (result.success) {
+        notificationStore.hide(createKey);
         const { projectId, initialization } = result.data;
         // 项目已经建成；模板没建好由调用方换成警告提示，不改变“已创建”的结果。
         const templateNotice = projectTemplateInitializationNotice(initialization);
@@ -110,11 +115,12 @@ export function useProjectOperations(
       }
       notificationStore.show(
         resolveWorkspaceOperationFailure(result, workspaceMessage, 'workspace.project.operation.createFailed'),
-        'error'
+        'error',
+        { recoveryKey: createKey }
       );
     } catch (error) {
       console.error('[useProjectOperations] 创建项目失败:', error);
-      notificationStore.show(workspaceMessage('workspace.project.operation.createFailed'), 'error');
+      notificationStore.show(workspaceMessage('workspace.project.operation.createFailed'), 'error', { recoveryKey: createKey });
     }
     return null;
   };
@@ -128,8 +134,6 @@ export function useProjectOperations(
     const { projectId, projectName, templateNotice } = created;
     if (templateNotice) {
       notificationStore.show(workspaceMessage(templateNotice, { projectName }), 'warning');
-    } else {
-      notificationStore.show(workspaceMessage('workspace.project.operation.created', { projectName }), 'success');
     }
     closeProjectDialog();
 
@@ -152,13 +156,11 @@ export function useProjectOperations(
    */
   const handleUpdateProject = async ({ name, description }: ProjectFormValues) => {
     if (!editProjectData.value) return;
-    
+    const { id } = editProjectData.value;
+    const recoveryKey = `project.update:${id}`;
     try {
-      await updateProjectCatalog(editProjectData.value.id, {
-        name,
-        description
-      });
-      notificationStore.show(workspaceMessage('workspace.project.operation.updated'), 'success');
+      await updateProjectCatalog(id, { name, description });
+      notificationStore.hide(recoveryKey);
       closeProjectDialog();
     } catch (error) {
       console.error('[useProjectOperations] Failed to update project:', error);
@@ -171,7 +173,8 @@ export function useProjectOperations(
             'workspace.project.operation.updateFailed'
           )
           : workspaceMessage('workspace.project.operation.updateFailed'),
-        'error'
+        'error',
+        { recoveryKey }
       );
     }
   };
@@ -210,7 +213,6 @@ export function useProjectOperations(
   const deleteProject = async (projectId: string) => {
     try {
       await deleteProjectWorkspace(projectId);
-      notificationStore.show(workspaceMessage('workspace.project.operation.deleted'), 'success');
     } catch (error) {
       console.error('[useProjectOperations] Failed to delete project:', error);
       const failure = getWorkspaceOperationFailure(error);

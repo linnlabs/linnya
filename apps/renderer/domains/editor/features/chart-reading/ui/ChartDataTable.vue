@@ -82,10 +82,10 @@ const table = computed(() => buildChartDataTable(props.spec, {
 async function copy(): Promise<void> {
   try {
     await navigator.clipboard.writeText(chartDataTableToTsv(table.value))
-    notifications.show(editorMessage('editor.chart.table.copied'), 'success', 2000)
+    notifications.show(editorMessage('editor.chart.table.copied'), 'success')
   } catch (error) {
     console.error('[ChartDataTable] 复制数据表失败', error)
-    notifications.show(editorMessage('editor.chart.toast.imageCopyFailed'), 'error', 3000)
+    notifications.show(editorMessage('editor.chart.toast.imageCopyFailed'), 'error')
   }
 }
 </script>

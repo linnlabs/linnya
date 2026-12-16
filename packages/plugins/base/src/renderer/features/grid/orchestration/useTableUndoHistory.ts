@@ -24,6 +24,8 @@ import {
 import { taskColumnChangeNotice } from '../functions/taskColumns';
 
 export interface GridUndoToolbarState {
+  /** 外部改动使部分步骤被跳过，用户还需要在这张表里核对未回退的内容。 */
+  readonly conflict?: { readonly message: string; readonly dismiss: () => void };
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   readonly busy: boolean;
@@ -73,7 +75,7 @@ interface TableUndoBucket {
   readonly canRedo: ShallowRef<boolean>;
   readonly busy: ShallowRef<boolean>;
   readonly notice: ShallowRef<string | null>;
-  readonly noticeIsError: ShallowRef<boolean>;
+  readonly noticeKind: ShallowRef<'error' | 'info' | 'conflict'>;
   readonly deletePrompt: ShallowRef<TablePendingDeletePrompt | null>;
   refCount: number;
 }
@@ -105,7 +107,7 @@ function getOrCreateBucket(containerId: string): TableUndoBucket {
       canRedo: shallowRef(false),
       busy: shallowRef(false),
       notice: shallowRef<string | null>(null),
-      noticeIsError: shallowRef(true),
+      noticeKind: shallowRef<'error' | 'info' | 'conflict'>('error'),
       deletePrompt: shallowRef<TablePendingDeletePrompt | null>(null),
       refCount: 0,
     };
@@ -150,7 +152,7 @@ export function recordTableUndoStep(
   if (!bucket || bucket.busy.value) return;
   pushTableUndoStep(bucket.state, step, maxSteps);
   bucket.notice.value = null;
-  bucket.noticeIsError.value = true;
+  bucket.noticeKind.value = 'error';
   bucket.deletePrompt.value = deriveDeletePromptForStep(step);
   syncBucketFlags(bucket);
 }
@@ -179,7 +181,7 @@ export function replaceTopTableUndoStep(
   releaseTableUndoStep(bucket.state, expectedTopStep);
   pushTableUndoStep(bucket.state, nextStep, maxSteps);
   bucket.notice.value = null;
-  bucket.noticeIsError.value = true;
+  bucket.noticeKind.value = 'error';
   bucket.deletePrompt.value = deriveDeletePromptForStep(nextStep);
   syncBucketFlags(bucket);
   return true;
@@ -250,24 +252,23 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
   });
 
   const toolbarState = computed<GridUndoToolbarState>(() => ({
+    conflict: bucketRef.value.noticeKind.value === 'conflict' && bucketRef.value.notice.value
+      ? { message: bucketRef.value.notice.value, dismiss: clearNotice }
+      : undefined,
     canUndo: bucketRef.value.canUndo.value,
     canRedo: bucketRef.value.canRedo.value,
     busy: bucketRef.value.busy.value,
   }));
 
   const notice = computed<string | null>(() => bucketRef.value.notice.value);
-  const noticeIsError = computed<boolean>(() => bucketRef.value.noticeIsError.value);
+  const noticeIsError = computed(() => bucketRef.value.noticeKind.value !== 'info');
   const deletePrompt = computed<TablePendingDeletePrompt | null>(
     () => bucketRef.value.deletePrompt.value
   );
 
   function clearNotice(): void {
     bucketRef.value.notice.value = null;
-    bucketRef.value.noticeIsError.value = true;
-  }
-
-  function clearDeletePrompt(): void {
-    bucketRef.value.deletePrompt.value = null;
+    bucketRef.value.noticeKind.value = 'error';
   }
 
   function recordStep(step: TableUndoStep): void {
@@ -275,7 +276,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     if (bucket.busy.value) return;
     pushTableUndoStep(bucket.state, step, TABLE_UNDO_MAX_STEPS);
     bucket.notice.value = null;
-    bucket.noticeIsError.value = true;
+    bucket.noticeKind.value = 'error';
     bucket.deletePrompt.value = deriveDeletePromptForStep(step);
     syncBucketFlags(bucket);
   }
@@ -1407,7 +1408,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         resolvedNoticeIsError = false;
       }
       bucket.notice.value = resolvedNotice;
-      bucket.noticeIsError.value = resolvedNoticeIsError;
+      bucket.noticeKind.value = skippedCount > 0 ? 'conflict' : resolvedNoticeIsError ? 'error' : 'info';
 
       if (appliedCount > 0 || structural) {
         options.onAfterApply?.({
@@ -1434,7 +1435,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
               direction === 'undo' ? 'base.grid.undo.unavailable' : 'base.grid.redo.unavailable'
             );
       bucket.notice.value = msg;
-      bucket.noticeIsError.value = true;
+      bucket.noticeKind.value = 'error';
       return { performed: false, appliedCount: 0, skippedCount: 0, notice: msg };
     } finally {
       bucket.busy.value = false;
@@ -1464,8 +1465,6 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     noticeIsError,
     clearNotice,
     deletePrompt,
-    clearDeletePrompt,
-    undoDeletePrompt: () => runDirection('undo'),
     getPendingColumnUndo,
     undoLastColumnChange,
     recordStep,

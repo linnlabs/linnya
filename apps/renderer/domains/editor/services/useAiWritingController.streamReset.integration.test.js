@@ -223,8 +223,8 @@ describe('AI 写作遇到模型重试撤回正文', () => {
       message: '暂无可用模型，请先在设置中添加或配置模型。',
       code: 'one_shot.model_not_configured',
     })
-    expect(notifications.message).toBe('暂无可用模型，请先在设置中添加或配置模型。')
-    expect(notifications.type).toBe('error')
+    expect(notifications.visible.at(-1)?.message).toBe('暂无可用模型，请先在设置中添加或配置模型。')
+    expect(notifications.visible.at(-1)?.type).toBe('error')
 
     // 其他失败同样提示原因，不展示技术文字，并恢复自动补全
     await write(editor, 4, [], new OneShotGenerationError('upstream 429: raw body', {
@@ -232,9 +232,9 @@ describe('AI 写作遇到模型重试撤回正文', () => {
       code: 'provider_quota_exhausted',
       purpose: PromptKeys.WRITING,
     }))
-    expect(notifications.message).toBe('模型额度不足，AI 生成未完成。请检查额度或更换模型。')
+    expect(notifications.visible.at(-1)?.message).toBe('模型额度不足，AI 生成未完成。请检查额度或更换模型。')
     await write(editor, 4, [], new Error('provider failed'))
-    expect(notifications.message).toBe('AI 生成失败，请稍后重试。')
+    expect(notifications.visible.at(-1)?.message).toBe('AI 生成失败，请稍后重试。')
     expect(mocks.disabledDuringStream).toBe(true)
     expect(aiSettings.isProgrammaticallyDisabled).toBe(false)
   })
@@ -251,7 +251,7 @@ describe('AI 写作遇到模型重试撤回正文', () => {
     await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
     openAiWritingPrompt(uiStore, request)
     expect(uiStore.showAiPrompt).not.toHaveBeenCalled()
-    expect(notifications.message).toBe('AI 正在写作，完成后才能再次发起。')
+    expect(notifications.visible.at(-1)?.message).toBe('AI 正在写作，完成后才能再次发起。')
 
     finish('写完了')
     await writing

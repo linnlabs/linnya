@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { createPinia } from 'pinia';
+import { useNotificationStore } from '@/app/notification';
 import { effectScope, ref, type EffectScope } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectSavedFilter, ProjectSavedFiltersRequest } from '@app/schemas';
@@ -52,10 +54,11 @@ function setup() {
   const filters = ref<ProjectOverviewFilters>({ ...EMPTY_PROJECT_OVERVIEW_FILTERS });
   const sort = ref<ProjectOverviewSort>(DEFAULT_PROJECT_OVERVIEW_SORT);
   const view = ref<ProjectOverviewView>(DEFAULT_PROJECT_OVERVIEW_VIEW);
+  const notifications = useNotificationStore(createPinia());
   const state = scope.run(() => useProjectOverviewSavedFilterState({
-    projectId: ref('p'), filters, sort, view, reportError: vi.fn(), saveFailedMessage: () => '',
+    projectId: ref('p'), filters, sort, view, notifications, saveFailedMessage: () => '保存失败',
   }))!;
-  return { filters, sort, view, state };
+  return { filters, sort, view, state, notifications };
 }
 
 /** 在全部文件上加条件、换成看板并保存，此时正在看这项新筛选。 */
@@ -68,6 +71,25 @@ async function saveRecentWeekBoard(ui: ReturnType<typeof setup>, name: string): 
   await settle();
   return ui.state.activeFilterId.value;
 }
+
+it('保存筛选失败保留用户输入和报错，删除失败保留原筛选并给出短提示', async () => {
+  const ui = setup();
+  await settle();
+  const id = await saveRecentWeekBoard(ui, '最近七天');
+  ui.filters.value = { ...ui.filters.value, nodeType: 'markdown' };
+  gateway.request.mockRejectedValueOnce(new Error('更新失败'));
+  await ui.state.saveChanges();
+  expect(ui.filters.value.nodeType).toBe('markdown');
+  expect(ui.state.saveState.value).toBe('changed');
+  expect(ui.notifications.visible).toMatchObject([{ message: '保存失败', persistent: true }]);
+
+  gateway.request.mockRejectedValueOnce(new Error('删除失败'));
+  await ui.state.remove(id);
+  expect(ui.state.activeFilterId.value).toBe(id);
+  expect(ui.notifications.visible).toMatchObject([{ persistent: true }, { persistent: false }]);
+  await ui.state.saveChanges();
+  expect(ui.notifications.visible).toMatchObject([{ message: '保存失败', persistent: false }]);
+});
 
 describe('删除保存的筛选', () => {
   it('删掉正在看的那项后回到全部文件的原样，不出现“保存筛选”', async () => {

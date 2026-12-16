@@ -1,4 +1,4 @@
-import { showWorkspaceNotification, throwIfFileSessionOpenCancelled, type FileTypeLifecycleHandler } from '@plugin/renderer/workspaceRuntime';
+import { documentSaveNotificationKey, showWorkspaceNotification, throwIfFileSessionOpenCancelled, type FileTypeLifecycleHandler } from '@plugin/renderer/workspaceRuntime';
 import { SLIDES_ACTIVE_DOCUMENT_TYPE } from '@plugin/slides/shared/pluginMeta';
 import { useSlidesDocumentRuntime } from './orchestration/useSlidesDocumentRuntime';
 import { saveSlidesDocument } from './ports/documentSaveParticipant';
@@ -22,7 +22,7 @@ export const slidesFileHandler: FileTypeLifecycleHandler = {
     try {
       return await saveSlidesDocument(session.documentId, reason !== 'auto');
     } catch (error) {
-      showWorkspaceNotification(error instanceof Error ? error.message : String(error), 'error', 4000);
+      showWorkspaceNotification(error instanceof Error ? error.message : String(error), 'error', { recoveryKey: documentSaveNotificationKey(session.documentId) });
       return false;
     }
   },

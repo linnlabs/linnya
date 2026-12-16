@@ -17,6 +17,7 @@
  * - 这些命令直接操作ProseMirror文档模型、处理节点位置和事务映射等底层细节
  */
 
+import { useNotificationStore } from '@/app/notification';
 import { TextSelection } from 'prosemirror-state';
 import { selectedRect } from 'prosemirror-tables';
 import { generateBlockId } from '../../../../../shared/utils/idUtils';
@@ -40,16 +41,7 @@ export const insertTableCustom = (options) => ({ tr, dispatch, editor }) => {
   if (!schema.nodes.tableCellContentBlock) {
     console.error("[TableBlock] FATAL: 'tableCellContentBlock' node type not found in schema.");
     if (dispatch) {
-      const notification = {
-        message: resolveCurrentEditorMessage('editor.tableBlock.notification.missingTableComponents'),
-        type: "error",
-        duration: 5000
-      };
-      if (editor.view.dispatch && typeof editor.view.dispatch === 'function') {
-          tr.setMeta('userNotification', notification);
-      } else {
-          window.__APP_NOTIFICATION_STORE__?.show(notification.message, notification.type, notification.duration);
-      }
+      useNotificationStore().show(resolveCurrentEditorMessage('editor.tableBlock.notification.missingTableComponents'), 'error');
     }
     return false;
   }

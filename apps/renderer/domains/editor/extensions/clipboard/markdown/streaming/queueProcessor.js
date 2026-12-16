@@ -203,7 +203,6 @@ function admitStreamingChart(blockEvent) {
         useNotificationStore().show(
             resolveCurrentEditorMessage('editor.chart.streaming.invalid', { detail: listChartIssues(error, resolveCurrentEditorMessage)[0] ?? '' }),
             'warning',
-            4000,
         );
         return null;
     }

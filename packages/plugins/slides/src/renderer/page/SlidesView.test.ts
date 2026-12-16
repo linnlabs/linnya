@@ -13,7 +13,9 @@ const submit = vi.hoisted(() => vi.fn());
 vi.mock('../features/documentRuntime/orchestration/readPresentationView', () => ({ readPresentationView: read }));
 vi.mock('../services/slidesApi', () => ({ slidesApi: { submitManualEdit: submit } }));
 vi.mock('../features/deckNavigator', () => ({ useSlideThumbnails: vi.fn() }));
-vi.mock('@plugin/renderer/workspaceRuntime', () => ({
+vi.mock('@plugin/renderer/workspaceRuntime', async importOriginal => ({
+  ...await importOriginal<typeof import('@plugin/renderer/workspaceRuntime')>(),
+  hideWorkspaceNotification: vi.fn(),
   getActiveFileSession: () => ({ documentId: 'deck', type: 'presentation' }), markActiveFileDirty: vi.fn(),
   notifyWorkspaceDocumentOpened: vi.fn(async () => ({ success: true })),
 }));

@@ -44,7 +44,10 @@ const fileStore = {
 
 vi.mock('@/app/active-document', () => ({ useFileStore: () => fileStore }));
 const show = vi.fn();
-vi.mock('@/app/notification', () => ({ useNotificationStore: () => ({ show }) }));
+vi.mock('@/app/notification', async importOriginal => ({
+    ...await importOriginal<typeof import('@/app/notification')>(),
+    useNotificationStore: () => ({ show, hide: vi.fn(), hasFailureSince: vi.fn() }),
+}));
 vi.mock('@/domains/workspace/functions/resolveCurrentWorkspaceMessage', () => ({
     resolveCurrentWorkspaceMessage: (key: string) => key,
 }));
@@ -73,7 +76,7 @@ describe('file-manager deactivateIfActiveDocument', () => {
 
         fileStore.setDirty(true);
         expect(await fm.saveBeforeAction('before-unload')).toBe(false);
-        expect(show).toHaveBeenCalledWith('workspace.fileManager.save.failed', 'error');
+        expect(show).toHaveBeenCalledWith('workspace.fileManager.save.failed', 'error', { persistent: true });
         expect(fileStore.isDirty).toBe(true);
     });
 

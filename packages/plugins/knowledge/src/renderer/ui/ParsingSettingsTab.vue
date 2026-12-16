@@ -162,8 +162,7 @@ const updateEnableGraphIndexing = async (newValue) => {
   if (typeof kbId !== 'string' || kbId.trim().length === 0) {
     showWorkspaceNotification(
       knowledgeBaseMessage('knowledgeBase.parsing.toast.noKnowledgeBase'),
-      'error',
-      3000
+      'error'
     )
     return
   }
@@ -174,16 +173,7 @@ const updateEnableGraphIndexing = async (newValue) => {
     if (newValue && graphExtractionModelMissing.value) {
       showWorkspaceNotification(
         knowledgeBaseMessage('knowledgeBase.parsing.toast.graphEnabledWithoutModel'),
-        'warning',
-        4500
-      )
-    } else {
-      showWorkspaceNotification(
-        newValue
-          ? knowledgeBaseMessage('knowledgeBase.parsing.toast.graphEnabled')
-          : knowledgeBaseMessage('knowledgeBase.parsing.toast.graphDisabled'),
-        'success',
-        2500
+        'warning'
       )
     }
   } catch (error) {
@@ -192,8 +182,7 @@ const updateEnableGraphIndexing = async (newValue) => {
     localEnableGraphIndexing.value = storeEnableGraphIndexing.value
     showWorkspaceNotification(
       knowledgeBaseMessage('knowledgeBase.parsing.toast.updateFailed'),
-      'error',
-      3500
+      'error'
     )
   }
 }

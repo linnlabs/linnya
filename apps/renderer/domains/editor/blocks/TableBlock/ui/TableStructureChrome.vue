@@ -533,7 +533,7 @@ function onHandlePointerDown(event: PointerEvent, axis: TableAxis, index: number
     if (!dragging) {
       if (Math.hypot(moveEvent.clientX - start.x, moveEvent.clientY - start.y) <= DRAG_THRESHOLD) return;
       if (axis === 'row' && index === 0 && tableHasHeaderRow(table.node)) {
-        notifications.show(editorMessage('editor.tableBlock.structure.headerRowFixed'), 'info', 2000);
+        notifications.show(editorMessage('editor.tableBlock.structure.headerRowFixed'), 'info');
         finish();
         return;
       }
@@ -577,9 +577,9 @@ function onHandlePointerDown(event: PointerEvent, axis: TableAxis, index: number
       return setTableAxisSelection(tr, tablePos, axis, result.index);
     });
     if (reason === 'merged-cells') {
-      notifications.show(editorMessage('editor.tableBlock.structure.mergedCellsBlockMove'), 'warning', 3000);
+      notifications.show(editorMessage('editor.tableBlock.structure.mergedCellsBlockMove'), 'warning');
     } else if (reason === 'header-row') {
-      notifications.show(editorMessage('editor.tableBlock.structure.headerRowFixed'), 'info', 2000);
+      notifications.show(editorMessage('editor.tableBlock.structure.headerRowFixed'), 'info');
     }
   };
   handle.addEventListener('pointermove', onMove);

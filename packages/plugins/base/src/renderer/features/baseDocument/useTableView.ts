@@ -1,3 +1,4 @@
+import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { DEFAULT_BLOCK_SIZE, DEFAULT_MAX_CACHED_BLOCKS } from '../grid';
 import { createTaskPort } from '../rowWindowTransport/tasks';
 import { readRowsByQuery } from '../rowWindowTransport/queryRowReader';
@@ -38,14 +39,10 @@ export interface PendingStatusChange {
 
 export function useTableView() {
   const { t } = useLocalization();
-  const actionError = shallowRef('');
-  const makeResources = () =>
-    gridResources(
-      key => t(gridMessage(key)),
-      message => {
-        actionError.value = message;
-      }
-    );
+  const makeResources = () => gridResources(
+    key => t(gridMessage(key)),
+    message => showWorkspaceNotification(message, 'error')
+  );
   const generation = useGenerationModels();
   // 各页面独立接纳更新，否则同文档的另一页面可能在本页编辑期间替换布局。
   // 宿主按文档身份挂载页面，切换时先关闭旧会话、打开新文档，完成后才换下旧页面。
@@ -136,7 +133,7 @@ export function useTableView() {
     },
   };
 
-  const { save, saveError, clearSaveError, filterDraft } = useViewSettings(async (id, revision) => {
+  const { save, filterDraft } = useViewSettings(async (id, revision) => {
     if (document.value?.documentId === id && document.value.layout.revision < revision)
       await reloadLayout();
   });
@@ -188,8 +185,6 @@ export function useTableView() {
       listeners: new Set<(change: BaseRowChange) => void>(),
     };
   });
-  const readError = shallowRef('');
-  watch(rowQuery, () => { readError.value = ''; });
   const projection = computed(() => {
     const doc = document.value;
     const selectedLayout = selectedView.value;
@@ -211,7 +206,7 @@ export function useTableView() {
       });
     const { query, reads, updates, listeners, key: queryKey } = rows;
     function reportReadError(error: unknown) {
-      if (rowQuery.value === rows) readError.value = errorToString(error);
+      if (rowQuery.value === rows) showWorkspaceNotification(errorToString(error), 'error');
     }
     const filter = query.filter;
     const filtersRows =
@@ -357,7 +352,7 @@ export function useTableView() {
   });
   watch(projection, (_, previous) => previous?.table.closeImageCatalog());
   onScopeDispose(() => projection.value?.table.closeImageCatalog());
-  const { reloadLayout, reloadError, clearReloadError, setEditing } = useTableNotifications(
+  const { reloadLayout, setEditing } = useTableNotifications(
     document,
     change => projection.value?.refresh(change),
     renamed => {
@@ -373,7 +368,6 @@ export function useTableView() {
       reviewRevision.value++;
     }
   );
-  const error = computed(() => reloadError.value || readError.value);
   return {
     pendingStatusChange,
     openModelSettings: generation.openSettings,
@@ -388,7 +382,6 @@ export function useTableView() {
       if (!active) projection.value?.table.closeImageCatalog();
       setEditing(active);
     },
-    error,
     // 按给定查询读的入口：详情、文件列扫描等要自己定查询的读取走这里，不经过上面按当前视图读的 source。
     tableRows: readRowsByQuery({
       ...transport,
@@ -396,18 +389,11 @@ export function useTableView() {
         display.read(
           () => transport.readWindow(request),
           e => {
-            actionError.value = errorToString(e);
+            showWorkspaceNotification(errorToString(e), 'error');
           }
         ),
     }),
     editorRegistry: display.registry,
-    actionError: computed(() => actionError.value || saveError.value),
-    clearActionError() {
-      actionError.value = '';
-      readError.value = '';
-      clearReloadError();
-      clearSaveError();
-    },
     toolbarFilter: computed(() => {
       const draft = filterDraft.value,
         table = projection.value;

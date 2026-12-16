@@ -17,12 +17,13 @@ import {
   collectStructuralPrimitiveFunctionHits,
   type FoundationPrimitiveKind,
 } from './shared-implementations/functions/foundationPrimitiveAst';
+import { countNotificationCalls } from './shared-implementations/functions/notificationCalls';
 
 const REPO_ROOT = process.cwd();
 const SCAN_ROOTS = ['apps', 'src', 'packages'] as const;
 const BASELINE_PATH = '.baseline/shared-implementations.txt';
 const IGNORE_DIRS = new Set(['node_modules', 'dist', 'coverage', '__snapshots__', '__tests__', '__test__', 'fixtures']);
-const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.vue', '.js', '.mjs', '.cjs']);
+const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.vue', '.css', '.js', '.mjs', '.cjs']);
 /* 测试可以为了隔离自带小工具；类型声明不含实现。 */
 const IGNORE_FILE_PATTERN = /\.(?:test|spec)\.[cm]?[jt]sx?$|\.d\.ts$/u;
 
@@ -60,6 +61,7 @@ function listSourceFiles(directory: string, files: string[]): void {
 }
 
 function ruleApplies(rule: SharedImplementationRule, file: string): boolean {
+  if (file.endsWith('.css') && !rule.includeCss) return false;
   if (rule.exclude?.some(prefix => file.startsWith(prefix))) return false;
   if (rule.owners.some(owner => file.startsWith(owner))) return false;
   return rule.scope === undefined || rule.scope.some(scope => file.startsWith(scope));
@@ -94,7 +96,9 @@ export function countSharedImplementationHits(
   const countsByRuleId = new Map<string, number>();
 
   for (const rule of applicable) {
-    if (rule.wholeSource) {
+    if (rule.notificationCall) {
+      if (rule.pattern.test(source)) countsByRuleId.set(rule.id, countNotificationCalls(file, source, rule.notificationCall));
+    } else if (rule.wholeSource) {
       const matches = [...source.matchAll(rule.pattern)];
       if (matches.length > 0) {
         countsByRuleId.set(rule.id, matches.length);

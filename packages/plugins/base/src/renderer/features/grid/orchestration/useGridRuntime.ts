@@ -1,3 +1,4 @@
+import { reportDirectCellWrite } from '../../../shared/orchestration/reportDirectCellWrite';
 import { useGridRecordActions } from './useGridRecordActions';
 import { useGridClipboardActions } from './useGridClipboardActions';
 import { useGridDataWindow } from './useGridDataWindow';
@@ -12,7 +13,6 @@ import {
 import {
   nearestGroupedDataIndex,
 } from '../functions/gridGrouping';
-import { cloneUndoJsonValue } from '../functions/tableUndoStack';
 import { createFlatRowAxis, createGroupedRowAxis } from '../functions/gridRowAxis';
 import { useGridBatchActions } from './useGridBatchActions';
 import { useGridColumnMenu } from './useGridColumnMenu';
@@ -82,6 +82,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   });
 
   const editController = useGridEditController({
+    onDirectWriteResult: reportDirectCellWrite,
     source: sourceRef,
     tableRows: options.tableRows,
     containerId: containerIdRef,
@@ -472,30 +473,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   ): Promise<boolean> {
     const row = getRowAtFlatIndex(rowIndex);
     if (!row) return false;
-    const beforeValue = cloneUndoJsonValue(row.cells[columnId]);
-    const receipt = await sourceRef.value.writeCell({
-      containerId: containerIdRef.value,
-      rowId: row.rowId,
-      columnId,
-      expectedVersion: row.version,
-      value,
-    });
-    if (!receipt.ok) return false;
-    applyConfirmedWriteUnified(row.rowId, columnId, value, receipt.result.version);
-    undoHistory.recordStep({
-      kind: 'cellWrites',
-      cells: [
-        {
-          rowId: row.rowId,
-          columnId,
-          beforeValue,
-          afterValue: cloneUndoJsonValue(value),
-          baseVersion: row.version,
-          version: receipt.result.version,
-        },
-      ],
-    });
-    return true;
+    return editController.writeDirectValue(row, columnId, value);
   }
 
   function locateEditedCell(): void {
@@ -700,7 +678,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       deleteSelectedRows: structureOps.deleteSelectedRows,
       getPendingRowRestore: () => structureOps.pendingRowRestore.value,
       restoreLastDeletedRows: async () => {
-        const res = await undoHistory.undoDeletePrompt();
+        if (undoHistory.deletePrompt.value?.kind !== 'rows') return 0;
+        const res = await undoHistory.undo();
         return res.appliedCount;
       },
       reorderRowsByIndices: structureOps.reorderRowsByIndices,

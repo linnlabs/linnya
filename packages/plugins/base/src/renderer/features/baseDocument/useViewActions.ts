@@ -1,3 +1,4 @@
+import { hideWorkspaceNotification, showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { ref } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import type { BaseView } from '../../../shared/definitions/view';
@@ -12,18 +13,19 @@ export interface ViewActionTarget {
   columns: readonly BaseGridColumn[];
 }
 export function useViewActions(current: () => ViewActionTarget, select: (id?: string) => void) {
-  const busy = ref(false),
-    error = ref('');
+  const busy = ref(false);
   async function save(change: ViewChange, selected?: string) {
     if (busy.value) return;
     const target = current();
     busy.value = true;
-    error.value = '';
+    // 重命名可重试且有稳定目标。新建和复制每次生成新的视图身份，只提示这一次操作的结果。
+    const recoveryKey = change.kind === 'update' ? `base:rename:${target.containerId}:${change.id}` : undefined;
     try {
       await editTableView(target.containerId, target.revision, change);
+      if (recoveryKey) hideWorkspaceNotification(recoveryKey);
       if (target.containerId === current().containerId) select(selected);
     } catch (cause) {
-      error.value = errorToString(cause);
+      showWorkspaceNotification(errorToString(cause), 'error', { recoveryKey });
     } finally {
       busy.value = false;
     }
@@ -54,13 +56,8 @@ export function useViewActions(current: () => ViewActionTarget, select: (id?: st
     const newId = crypto.randomUUID();
     return save({ kind: 'duplicate', id, newId, name }, newId);
   }
-  function clearError() {
-    error.value = '';
-  }
   return {
     busy,
-    error,
-    clearError,
     create,
     duplicate,
     reorder: (ids: readonly string[], active?: string) =>

@@ -198,8 +198,7 @@ const embeddingModelValue = computed<string | null>({
         console.error('[ModelConfiguration] 切换知识库嵌入模型前检查失败:', error);
         notificationStore.show(
           settingsMessage('settings.modelConfig.error.updateFailed'),
-          'error',
-          3500
+          'error'
         );
       }
     })();

@@ -1,3 +1,5 @@
+import { useNotificationStore } from '@/app/notification';
+import { documentSaveNotificationKey, hideWorkspaceNotification, showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { createPinia, setActivePinia } from 'pinia';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { ConversationSelectedAgentIdSchema, PromptKeys } from '@app/schemas';
@@ -211,12 +213,6 @@ vi.mock('@/app/active-document', () => ({
   }),
 }));
 
-vi.mock('@/app/notification', () => ({
-  useNotificationStore: () => ({
-    show: vi.fn(),
-  }),
-}));
-
 vi.mock('@/shared/ipc/workspaceGateway', () => ({
   workspaceGateway: {
     'notify-document-opened': vi.fn(async () => ({ success: true })),
@@ -316,6 +312,30 @@ describe('installBuiltinRendererPluginPorts AI invocation port', () => {
       }
     });
     disposeBuiltinPorts = installBuiltinRendererPluginPorts();
+  });
+
+  it('插件和宿主的同一通知在全局区合并，保留操作与未保存标记', () => {
+    const store = useNotificationStore();
+    const action = { label: '重试', onClick: vi.fn() };
+    store.show('导出完成', 'success');
+    store.show('未保存', 'error', { action });
+    showWorkspaceNotification('未保存', 'error', { action, persistent: true });
+    expect(store.visible).toMatchObject([
+      { message: '导出完成' },
+      { message: '未保存', type: 'error', action, persistent: true },
+    ]);
+  });
+
+  it('插件和宿主可互相撤回同一文档的保存失败，其他文档不受影响', () => {
+    const store = useNotificationStore();
+    const first = documentSaveNotificationKey('first');
+    const second = documentSaveNotificationKey('second');
+    showWorkspaceNotification('未保存', 'error', { recoveryKey: first });
+    store.show('未保存', 'error', { recoveryKey: second });
+    store.hide(first);
+    expect(store.visible).toMatchObject([{ recoveryKey: second, persistent: true }]);
+    hideWorkspaceNotification(second);
+    expect(store.visible).toEqual([]);
   });
 
   it('releases composer and subrun ports via disposer so reinstallation succeeds without duplicate errors', () => {

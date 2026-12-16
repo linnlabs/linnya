@@ -120,9 +120,8 @@
 </template>
 
 <script setup lang="ts">
-import { IconButton } from '@linnya/renderer-ui';
+import { IconButton, useCopyFeedback } from '@linnya/renderer-ui';
 import { computed, ref, watch } from 'vue';
-import { useActionFeedback } from '../../../ui/composables/useActionFeedback';
 import type { ToolCardPresentation, ToolUiExecutionIdentity } from '@linnya/plugin-host-contract/renderer/toolUi';
 
 import { useConversationLocalization } from '../../../ui/useConversationLocalization';
@@ -162,7 +161,7 @@ const controlStore = useCommandCardControlStore();
 const protectedInputVisible = ref(false);
 const protectedInputSubmitting = ref(false);
 const protectedInputFailureCode = ref<string>();
-const { feedback: copyFeedback, show: showCopyFeedback } = useActionFeedback<'idle' | 'copied' | 'failed'>('idle');
+const { feedback: copyFeedback, show: showCopyFeedback } = useCopyFeedback<'idle' | 'copied' | 'failed'>('idle');
 const display = useCommandExecutionDisplay({
   presentation: () => props.presentation,
   conversationId: () => props.conversationId,
@@ -344,10 +343,10 @@ async function copyCommandAndOutput(): Promise<void> {
     await navigator.clipboard.writeText(
       projectCommandClipboardText(commandText.value, clipboardOutput)
     );
-    showCopyFeedback('copied', 2000);
+    showCopyFeedback('copied');
   } catch (error: unknown) {
     console.error('[CommandExecutionCard] 复制命令和输出失败:', error);
-    showCopyFeedback('failed', 2000);
+    showCopyFeedback('failed');
   }
 }
 const incompleteText = computed(() => {

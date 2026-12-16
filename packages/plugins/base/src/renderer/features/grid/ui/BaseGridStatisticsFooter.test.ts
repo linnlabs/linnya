@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import '../../../shared/testkit/workspaceNotifications';
 import type { BaseColumnStatistics, BaseRowQuery, BaseRowWindowSource, BaseStatistic } from '@plugin/base/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';

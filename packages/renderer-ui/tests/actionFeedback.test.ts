@@ -1,25 +1,25 @@
 import { effectScope } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useActionFeedback } from './useActionFeedback';
+import { useActionFeedback, useCopyFeedback } from '@linnya/renderer-ui';
 
-describe('对话行操作反馈', () => {
+describe('按钮操作反馈', () => {
   afterEach(() => { vi.useRealTimers(); });
 
   it('重复复制后从最后一次成功算两秒，行卸载后迟到的结果不再启动计时', () => {
     vi.useFakeTimers();
     const scope = effectScope();
-    const copy = scope.run(() => useActionFeedback<string | null>(null));
+    const copy = scope.run(() => useCopyFeedback<string | null>(null));
     if (!copy) throw new Error('未创建行作用域');
-    copy.show('first', 2000);
+    copy.show('first');
     vi.advanceTimersByTime(1500);
-    copy.show('second', 2000);
+    copy.show('second');
     vi.advanceTimersByTime(500);
     expect(copy.feedback.value).toBe('second');
     vi.advanceTimersByTime(1500);
     expect(copy.feedback.value).toBeNull();
-    copy.show('third', 2000);
+    copy.show('third');
     scope.stop();
-    copy.show('late', 2000);
+    copy.show('late');
     expect(vi.getTimerCount()).toBe(0);
     expect(copy.feedback.value).toBe('third');
   });

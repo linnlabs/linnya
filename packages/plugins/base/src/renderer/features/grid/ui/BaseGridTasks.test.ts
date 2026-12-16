@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { showNotice } from '../../../shared/testkit/workspaceNotifications';
 import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
@@ -326,9 +327,9 @@ describe('Human task actions: reclaim / approve / return', () => {
       const raceRow = host.querySelector<HTMLElement>('[data-task-row="r_review_race"]')!;
       raceRow.querySelector<HTMLButtonElement>('[data-task-action="approve"]')?.click();
       await vi.waitFor(() => {
-        const notice = host.querySelector('[data-task-notice-banner="true"]');
-        expect(notice?.textContent).toContain('校对 Agent');
-        expect(notice?.textContent).toContain('当前版本已变更');
+        expect(showNotice.mock.lastCall?.[0]).toContain('校对 Agent');
+        expect(showNotice.mock.lastCall?.[0]).toContain('当前版本已变更');
+        expect(showNotice.mock.lastCall?.[1]).toBe('error');
       });
       expect(emitted.some(item => item.rowId === 'r_review_race' && item.action === 'approve')).toBe(
         true

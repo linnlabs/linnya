@@ -52,9 +52,5 @@ export function useRecoveredGeneration(table: () => BaseGridTableSource | undefi
     )
   );
 
-  function clearError() {
-    error.value = '';
-  }
-
-  return { batches, error, clearError };
+  return { batches, error };
 }

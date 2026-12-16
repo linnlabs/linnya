@@ -19,6 +19,8 @@ export default defineConfig({
     alias: [
       ...localizationAliases,
       // 独立页没有桌面进程，导航、IPC 和推送仍由开发夹具提供。
+      { find: '@plugin/renderer/workspaceRuntime', replacement: path.resolve(import.meta.dirname, 'workspaceRuntime.mjs') },
+      { find: '@plugin/renderer/windowPaste', replacement: path.resolve(import.meta.dirname, 'windowPaste.ts') },
       { find: '@plugin/renderer/workspaceNavigation', replacement: path.resolve(import.meta.dirname, 'workspaceNavigation.ts') },
       { find: '@plugin/renderer/pluginIpcClient', replacement: path.resolve(import.meta.dirname, 'pluginIpcClient.ts') },
       { find: '@plugin/renderer/pluginPushClient', replacement: path.resolve(import.meta.dirname, 'pluginPushClient.ts') },

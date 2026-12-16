@@ -1,4 +1,5 @@
 import {
+  documentSaveNotificationKey,
   notifyWorkspaceDocumentOpened,
   showWorkspaceNotification,
   throwIfFileSessionOpenCancelled,
@@ -21,7 +22,9 @@ export const canvasFileHandler: FileTypeLifecycleHandler = {
     try {
       return await saveCanvasDocumentDrafts(session.documentId, reason !== 'auto');
     } catch (error) {
-      showWorkspaceNotification(canvasUserMessage(error), 'error', 5000);
+      showWorkspaceNotification(canvasUserMessage(error), 'error', {
+        recoveryKey: documentSaveNotificationKey(session.documentId),
+      });
       return false;
     }
   },

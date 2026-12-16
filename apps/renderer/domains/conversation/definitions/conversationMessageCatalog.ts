@@ -168,7 +168,6 @@ export const CONVERSATION_MESSAGE_FALLBACKS = {
     '上次清理“{title}”未完成，重试将继续执行清理。',
   'conversation.sidebar.cleanupRetry.confirm': '重试',
   'conversation.sidebar.cleanupRetry.success': '清理已完成：{title}',
-  'conversation.sidebar.deleteSuccess': '已删除对话：{title}',
   'conversation.sidebar.deleteFailed': '删除失败，请稍后重试。',
   'conversation.sidebar.loadFailed': '加载对话失败，请稍后重试。',
   'conversation.sidebar.renameFailedGeneric': '重命名失败，请稍后重试。',
@@ -176,7 +175,6 @@ export const CONVERSATION_MESSAGE_FALLBACKS = {
   'conversation.sidebar.deleteFailedGeneric': '删除失败，请稍后重试。',
   'conversation.sidebar.batchDelete.title': '批量删除对话',
   'conversation.sidebar.batchDelete.message': '将永久删除选中的 {count} 个对话，此操作无法撤销。',
-  'conversation.sidebar.batchDelete.success': '已删除 {count} 个对话',
   'conversation.sidebar.batchDelete.partial':
     '已删除 {successCount} 个对话，{failCount} 个删除失败',
   'conversation.history.group.recent': '最近对话',
@@ -1034,7 +1032,6 @@ export const CONVERSATION_MESSAGE_CATALOG: MessageCatalogContribution = {
         'Cleanup of "{title}" did not finish. Retrying will resume the remaining cleanup.',
       'conversation.sidebar.cleanupRetry.confirm': 'Retry',
       'conversation.sidebar.cleanupRetry.success': 'Cleanup complete: {title}',
-      'conversation.sidebar.deleteSuccess': 'Deleted conversation: {title}',
       'conversation.sidebar.deleteFailed': 'Delete failed. Please try again later.',
       'conversation.sidebar.loadFailed': 'Failed to load conversations. Please try again later.',
       'conversation.sidebar.renameFailedGeneric': 'Rename failed. Please try again later.',
@@ -1043,7 +1040,6 @@ export const CONVERSATION_MESSAGE_CATALOG: MessageCatalogContribution = {
       'conversation.sidebar.batchDelete.title': 'Delete conversations',
       'conversation.sidebar.batchDelete.message':
         'This will permanently delete the selected {count} conversations. This action cannot be undone.',
-      'conversation.sidebar.batchDelete.success': 'Deleted {count} conversations',
       'conversation.sidebar.batchDelete.partial':
         'Deleted {successCount} conversations; {failCount} failed',
       'conversation.history.group.recent': 'Recent conversations',

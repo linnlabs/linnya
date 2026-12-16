@@ -71,10 +71,6 @@
   color: var(--color-text-tertiary);
 }
 
-.project-overview__hint--error {
-  color: var(--color-error);
-}
-
 /* 保存的筛选“更多”菜单、合并目标菜单等手动定位的菜单外壳。 */
 .project-overview-filter__menu {
   position: fixed;

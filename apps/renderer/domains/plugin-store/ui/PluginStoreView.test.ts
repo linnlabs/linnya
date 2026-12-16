@@ -361,9 +361,8 @@ function findPluginCard(host: HTMLElement, pluginId: PluginId): HTMLElement {
   return card;
 }
 
-function readNotificationMessage(pinia: Pinia): string {
-  setActivePinia(pinia);
-  return useNotificationStore().message;
+function readNotificationMessages(pinia: Pinia): string[] {
+  return useNotificationStore(pinia).visible.map(item => item.message);
 }
 
 beforeEach(() => {
@@ -507,7 +506,7 @@ describe('PluginStoreView', () => {
     expect(slidesCard.innerHTML).not.toContain('plugin://');
   });
 
-  it('启停 mindmap 后刷新 renderer 插件并提示成功', async () => {
+  it('启停 mindmap 后刷新 renderer 插件，无需重复提示开关状态', async () => {
     const api = createTestApi([platformItem, mindmapDisabledItem]);
     const mounted = mountPluginStore(api);
 
@@ -522,7 +521,7 @@ describe('PluginStoreView', () => {
 
     expect(api.plugins.setEnabled).toHaveBeenCalledWith('mindmap', true);
     expect(loadRuntimeRendererPluginsMock).toHaveBeenCalledTimes(1);
-    expect(readNotificationMessage(mounted.pinia)).toBe('Mindmap 已启用');
+    expect(readNotificationMessages(mounted.pinia)).toEqual([]);
   });
 
   it('启停失败时展示本地化错误并回刷列表', async () => {
@@ -544,7 +543,7 @@ describe('PluginStoreView', () => {
 
     expect(loadRuntimeRendererPluginsMock).not.toHaveBeenCalled();
     expect(api.plugins.storeList).toHaveBeenCalledTimes(2);
-    expect(readNotificationMessage(mounted.pinia)).toBe('插件启停失败，请稍后重试。');
+    expect(readNotificationMessages(mounted.pinia)).toEqual(['插件启停失败，请稍后重试。']);
     expect(mindmapSwitch.checked).toBe(true);
   });
 
@@ -668,7 +667,7 @@ describe('PluginStoreView', () => {
 
     expect(api.plugins.installFromRemote).toHaveBeenCalledWith('mindmap');
     expect(loadRuntimeRendererPluginsMock).toHaveBeenCalledTimes(1);
-    expect(readNotificationMessage(mounted.pinia)).toBe('Mindmap 已更新，重启后完全生效');
+    expect(readNotificationMessages(mounted.pinia)).toEqual(['Mindmap 已更新，重启后完全生效']);
   });
 
   it('未安装 mindmap 走远程安装入口，成功后提示重启生效', async () => {
@@ -698,7 +697,7 @@ describe('PluginStoreView', () => {
     expect(api.plugins.installFromRemote).toHaveBeenCalledWith('mindmap');
     expect(api.plugins.getDetail).not.toHaveBeenCalled();
     expect(loadRuntimeRendererPluginsMock).toHaveBeenCalledTimes(1);
-    expect(readNotificationMessage(mounted.pinia)).toBe('Mindmap 已安装，重启后完全生效');
+    expect(readNotificationMessages(mounted.pinia)).toEqual(['Mindmap 已安装，重启后完全生效']);
   });
 
   it('远程安装返回不兼容时不展示后端 detail 文案', async () => {
@@ -731,7 +730,7 @@ describe('PluginStoreView', () => {
 
     expect(api.plugins.installFromRemote).toHaveBeenCalledWith('mindmap');
     expect(loadRuntimeRendererPluginsMock).not.toHaveBeenCalled();
-    expect(readNotificationMessage(mounted.pinia)).toBe('Mindmap 与当前应用版本不兼容');
+    expect(readNotificationMessages(mounted.pinia)).toEqual(['Mindmap 与当前应用版本不兼容']);
   });
 
   it('只在 catalog 中的插件进入插件市场；详情显示下载与安装后大小，以及所需运行时组件', async () => {
@@ -802,7 +801,7 @@ describe('PluginStoreView', () => {
     await flushVueWork();
     expect(mounted.host.textContent).toContain('已取消安装，未完成的下载内容已丢弃。');
     expect(mounted.host.querySelector('[role="progressbar"]')).toBeNull();
-    expect(readNotificationMessage(mounted.pinia)).toBe('');
+    expect(readNotificationMessages(mounted.pinia)).toEqual([]);
     expect(findButtonByText(mounted.host.querySelector('.plugin-store-detail-actions') as HTMLElement, '安装')).toBeTruthy();
   });
 
@@ -830,11 +829,13 @@ describe('PluginStoreView', () => {
     expect(mounted.host.querySelector('.plugin-store-install-error')?.textContent)
       .toContain('磁盘空间不足：安装需要约 100 MB 可用空间，当前剩余 35 MB。释放空间后重试。');
 
+    expect(readNotificationMessages(mounted.pinia)).toEqual([expect.stringContaining('磁盘空间不足')]);
+    useNotificationStore(mounted.pinia).show('文稿未保存', 'error', { persistent: true });
     findButtonByText(mounted.host.querySelector('.plugin-store-detail-actions') as HTMLElement, '重试').click();
     await flushVueWork();
     expect(api.plugins.installFromRemote).toHaveBeenCalledTimes(2);
     expect(mounted.host.querySelector('.plugin-store-install-error')).toBeNull();
-    expect(readNotificationMessage(mounted.pinia)).toBe('Mindmap 已安装，重启后完全生效');
+    expect(readNotificationMessages(mounted.pinia)).toEqual(['文稿未保存', 'Mindmap 已安装，重启后完全生效']);
   });
 
   it('卸载 mindmap 前确认不会删除文档数据，确认后调用卸载 IPC', async () => {
@@ -857,7 +858,7 @@ describe('PluginStoreView', () => {
 
     expect(api.plugins.uninstall).toHaveBeenCalledWith('mindmap');
     expect(api.plugins.getDetail).toHaveBeenCalledWith('mindmap');
-    expect(readNotificationMessage(mounted.pinia)).toBe('Mindmap 已卸载，数据已保留');
+    expect(readNotificationMessages(mounted.pinia)).toEqual(['Mindmap 已卸载，数据已保留']);
   });
 
   it('待重启迁移的插件在前端不计入已启用能力，且卡片与详情页隐藏启用开关与更新按钮', async () => {

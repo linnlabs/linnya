@@ -1,21 +1,34 @@
-# App Notification
+# 全局通知
 
-本 feature 是跨 domain 通知的 Host owner。业务 domain 和插件 Host port 只提交通知内容、类型与持续时间；这里统一持有当前通知状态、自动关闭生命周期和全局布局连接器。
+宿主和插件共用一个通知区。通知只传达用户还不知道、又会影响下一步的事。保存成功、列表已经移除的条目等可见结果不用重复提示。复制按钮就地显示反馈，见 [Renderer UI](../../../../packages/renderer-ui/README.md#通知展示)。
 
-## 责任边界
+## 调用与时长
 
-- `store/` 只同步保存当前消息、类型、时长、可见性和请求 revision；`show`/`hide` 不创建 timer，也不访问 DOM。
-- `orchestration/` 根据可见性与 revision 管理唯一自动关闭 timer。新通知会替换旧 timer 并重新计时；持续时间为零时不自动关闭。
-- `ui/GlobalNotificationBar.vue` 只把 Host store 与布局给出的避让位置投影给 Renderer UI 的纯展示组件，卸载时不修改通知状态。
-- `@linnya/renderer-ui` 拥有 `NotificationBar` 的 props、DOM、类型图标、过渡和 CSS，不依赖 Pinia、Host layout 或 Electron。
+宿主使用 `useNotificationStore` 的 `show`，插件通过 [Workspace Runtime](../../../../packages/plugin-host-contract/README.md) 的 `showWorkspaceNotification`。业务负责本地化文案，按顺序传入文字、类型和可选的 `WorkspaceNotificationOptions`。宿主省略类型时为 `info`。第三参不接受时长。
 
-通知文案继续由各业务 owner 的 localization resolver 生成。本 feature 不解释业务错误，不拼接底层诊断，也不维护第二份 message catalog。
+| 类型 | 自动关闭 | 关闭按钮 | 读屏角色 |
+| --- | --- | --- | --- |
+| 成功 `success` | 4 秒 | 无 | status |
+| 说明 `info` | 4 秒 | 无 | status |
+| 提醒 `warning` | 8 秒 | 有 | status |
+| 报错 `error` | 10 秒 | 有 | alert |
 
-## 稳定语义
+- `action` 只提供按钮文字 `label` 和回调 `onClick`。操作先移除原通知再执行回调，重试失败时可以再次报告。点关闭不执行操作。
+- 用户内容未保存等需要用户处理的报错设 `persistent`，保留到关闭或操作。其他类型始终自动关闭。宿主可以用返回的标识撤回已解决的提示，例如插件重新加载成功。
+- 有明确重试目标的报错使用 `recoveryKey`，自动保留到关闭、操作或问题解决。宿主调用 `hide`、插件调用 `hideWorkspaceNotification`，传入同一键。按操作和发起时的对象身份取键，不使用文案、当前选中项或可变名称。[跨入口键](./functions/recoveryKeys.ts)由宿主和插件共用。
+- 鼠标悬停或任一内部按钮持有键盘焦点时，暂停本条倒计时。两者都离开后按剩余时间继续。
 
-- 默认类型是 info，默认持续时间为 3000ms；
-- success、error、info、warning 的图标、class 与颜色保持现有结果；
-- 通知位于视口底部靠右。避让位置由布局给出（`app/layout/functions/notificationPlacement.ts`）：对话在右栏时移到文档栏里，不压住输入框；文档栏底部有格式栏或字数时叠在它们上方；
-- 新通知覆盖当前通知并从新请求重新计时；
-- 后台服务正在重启或已停止时（`@app/backend-health` 的 `isUnavailable`）不显示 error 通知，顶部状态条是这段时间唯一的错误出口；warning 及以下照常显示；
-- 手动隐藏、timer 到期和 app lifecycle 清理分别由明确 owner 负责，展示组件没有反向状态副作用。
+## 排列与去重
+
+[布局规则](../layout/functions/notificationPlacement.ts) 让整个通知区避开右侧对话和文档底栏。最多同时显示三条，最新一条在下方。满员时移除最早会自动关闭的通知。三条都要处理时，后续保留报错按顺序等待空位，短提示丢弃，不延迟补弹。
+
+同一恢复键的报错原位更新原因和操作，不同目标即使文字相同也各自保留。撤回也覆盖候补和停机时隐藏的报错。其他通知的文字、类型、操作文字及回调相同才合并。相同按钮文字可能对应不同文档，调用者需复用同一回调才能合并。重复的短提示移到下方，保留交互状态并重新计时。待处理报错不降级、不移到候补区。
+
+后台停止或重启期间，顶部状态条接管错误。已有临时报错清除，新报错不入队，恢复后不会补弹。停机前尚未处理的保留报错暂时隐藏，恢复后仍能处理。其他类型照常工作。
+
+## 实现边界
+
+- `definitions/` 声明时长和条目，`functions/notificationQueue.ts` 处理合并、淘汰和可见顺序。
+- `store/` 同步更新队列、暂停和后台状态。`errorRevision` 供打开流程判断处理器是否已提示具体失败。保存用 `hasFailureSince` 只核对本次目标新产生的报错，撤回旧报错和其他文档失败都不影响判断。
+- `orchestration/startNotificationAutoDismissal.ts` 监听后台状态，为每条短提示独立计时，应用卸载时释放监听与计时器。
+- `ui/GlobalNotificationBar.vue` 是宿主唯一的渲染入口。公共 `NotificationBar` 拥有展示、操作和关闭按钮，业务不另画浮层。

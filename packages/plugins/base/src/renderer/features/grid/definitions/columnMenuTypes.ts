@@ -50,7 +50,7 @@ export type GridColumnMenuCommand =
   | { readonly kind: 'action'; readonly action: GridColumnMenuActionId }
   | { readonly kind: 'query'; readonly action: GridColumnMenuQueryActionId }
   | { readonly kind: 'generation'; readonly action: GridColumnGenerationAction }
-  /** 文件列：还有等你确认的链接时，底部提示条关掉后也能从菜单确认整列。 */
+  /** 文件列：还有等你确认的链接时，列授权栏关掉后也能从菜单确认整列。 */
   | { readonly kind: 'confirmFileLinks' }
   /** 关联列：打开它关联的那张表。 */
   | { readonly kind: 'openRelationTable'; readonly table: BaseGridRelationTargetTable };

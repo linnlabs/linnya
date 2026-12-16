@@ -2,10 +2,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
-import { createApp, nextTick, type App } from 'vue';
+import { createApp, h, nextTick, type App } from 'vue';
 import { clearRendererPluginRegistryForTest } from '../registry';
 import { loadRuntimeRendererPlugins } from '../loader/runtimeRendererPluginLoader';
-import RendererPluginLoadFailureNotice from './RendererPluginLoadFailureNotice.vue';
+import { GlobalNotificationBar } from '@/app/notification';
+import { useRendererPluginLoadFailureNotice } from './useRendererPluginLoadFailureNotice';
 
 let mountedApp: App | null = null;
 let host: HTMLDivElement | null = null;
@@ -38,7 +39,10 @@ function syncWithoutEntries(): Promise<void> {
 function mountNotice(retry: () => Promise<void>): HTMLDivElement {
   host = document.createElement('div');
   document.body.appendChild(host);
-  mountedApp = createApp(RendererPluginLoadFailureNotice, { retry });
+  mountedApp = createApp({
+    setup() { useRendererPluginLoadFailureNotice(retry); },
+    render: () => h(GlobalNotificationBar),
+  });
   mountedApp.use(pinia);
   mountedApp.mount(host);
   return host;
@@ -65,18 +69,18 @@ describe('RendererPluginLoadFailureNotice', () => {
   it('入口导入超时后显示失败提示，重试成功即收起', async () => {
     const retry = vi.fn(syncWithoutEntries);
     const root = mountNotice(retry);
-    expect(root.querySelector('[data-testid="renderer-plugin-load-failure-notice"]')).toBeNull();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
 
     await syncWithStalledEntry();
     await nextTick();
 
-    const notice = root.querySelector('[data-testid="renderer-plugin-load-failure-notice"]');
+    const notice = root.querySelector('[role="alert"]');
     expect(notice?.textContent).toContain('插件“notice-stalled-plugin”未能加载');
 
-    root.querySelector<HTMLButtonElement>('[data-testid="renderer-plugin-load-failure-retry"]')?.click();
+    root.querySelector<HTMLButtonElement>('[role="alert"] button')?.click();
     await vi.waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => {
-      expect(root.querySelector('[data-testid="renderer-plugin-load-failure-notice"]')).toBeNull();
+      expect(root.querySelector('[role="alert"]')).toBeNull();
     });
   });
 
@@ -85,13 +89,13 @@ describe('RendererPluginLoadFailureNotice', () => {
     await syncWithStalledEntry();
     await nextTick();
 
-    root.querySelector<HTMLButtonElement>('.renderer-plugin-load-notice__dismiss')?.click();
+    root.querySelector<HTMLButtonElement>('button[aria-label]')?.click();
     await vi.waitFor(() => {
-      expect(root.querySelector('[data-testid="renderer-plugin-load-failure-notice"]')).toBeNull();
+      expect(root.querySelector('[role="alert"]')).toBeNull();
     });
 
     await syncWithStalledEntry();
     await nextTick();
-    expect(root.querySelector('[data-testid="renderer-plugin-load-failure-notice"]')).not.toBeNull();
+    expect(root.querySelector('[role="alert"]')).not.toBeNull();
   });
 });

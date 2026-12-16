@@ -11,7 +11,7 @@
  * 3. 让各文档类型通过 register 的方式接入（开放-封闭原则）
  */
 
-import { useNotificationStore } from '@/app/notification';
+import { documentSaveNotificationKey, useNotificationStore } from '@/app/notification';
 import { resolveCurrentWorkspaceMessage } from '../../functions/resolveCurrentWorkspaceMessage';
 import { useFileStore } from '@/app/active-document';
 import { createRepeatingTimer } from '@linnya/renderer-ui';
@@ -234,7 +234,9 @@ async function runActiveSaveInternal(reason: SaveReason): Promise<boolean> {
   });
 
   if (!activeSession) {
-    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.fileManager.save.failed'), 'error');
+    const { currentFilePath, isDirty } = useFileStore();
+    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.fileManager.save.failed'), 'error',
+      isDirty && currentFilePath ? { recoveryKey: documentSaveNotificationKey(currentFilePath) } : { persistent: isDirty });
     return false;
   }
   const handler = handlerRegistry.get(activeSession.type);
@@ -245,19 +247,24 @@ async function runActiveSaveInternal(reason: SaveReason): Promise<boolean> {
 
   console.log('[file-manager] runActiveSave: 准备调用 handler.save', { type: activeSession.type });
 
+  const notifications = useNotificationStore();
+  const recoveryKey = documentSaveNotificationKey(activeSession.documentId);
+  const revision = notifications.errorRevision;
+  let saved = false;
   try {
-    const fileStore = useFileStore();
-    const ok = await handler.save({
-      reason,
-      session: activeSession,
-    });
-    // dirty 由文档 owner 根据实际提交的快照更新；请求期间的新输入不能被外层清掉。
-    // 离开文档要求全部本地输入落库，普通自动保存则允许用户继续编辑。
-    return ok && (!(reason === 'view-switch' || reason === 'before-unload') || !fileStore.isDirty);
+    const ok = await handler.save({ reason, session: activeSession });
+    // dirty 由文档 owner 根据实际提交的快照更新；离开前还须确认保存期间没有新输入。
+    saved = ok && (!(reason === 'view-switch' || reason === 'before-unload') || !useFileStore().isDirty);
   } catch (error) {
     console.error('[file-manager] 保存失败:', error);
-    return false;
   }
+  // 只有本次保存的具体错误才能替代通用提示。另一个文档的报错不能掩盖这次静默拒绝。
+  if (saved) {
+    notifications.hide(recoveryKey);
+  } else if (!notifications.hasFailureSince(recoveryKey, revision)) {
+    notifications.show(resolveCurrentWorkspaceMessage('workspace.fileManager.save.failed'), 'error', { recoveryKey });
+  }
+  return saved;
 }
 
 async function deactivateFileSessionInternal(options?: { clearFilePath?: boolean }): Promise<void> {

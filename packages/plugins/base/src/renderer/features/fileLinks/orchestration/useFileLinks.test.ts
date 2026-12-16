@@ -1,3 +1,4 @@
+import '../../../shared/testkit/workspaceNotifications';
 import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 // @vitest-environment jsdom
 import {
@@ -226,7 +227,7 @@ describe('文件列：状态查询', () => {
 });
 
 describe('文件列：待确认', () => {
-  it('Agent 写进来的路径只显示“待确认”不去查磁盘；底部提示条确认后变成真实状态，提示条消失', async () => {
+  it('Agent 写进来的路径只显示“待确认”不去查磁盘；列授权栏确认后变成真实状态，授权栏消失', async () => {
     const written = Array.from({ length: FILE_LINK_PENDING_BANNER_MIN }, (_, index) => [`/Users/me/Agent/报告${index}.pdf`]);
     const disk = new Map(written.map(([path], index) => [loc(path), index === 0 ? ({ state: 'missing' } as const) : ready] as const));
     const host = createFakeHost(disk);
@@ -252,7 +253,7 @@ describe('文件列：待确认', () => {
     expect(controller.runtime.pendingBanner.value).toBeNull();
   });
 
-  it('点格子里的“待确认”只确认这一格；关掉提示条后列菜单仍能确认', async () => {
+  it('点格子里的“待确认”只确认这一格；关掉授权栏后列菜单仍能确认', async () => {
     const written = Array.from({ length: 6 }, (_, index) => [`/Users/me/导入/${index}.pdf`]);
     const host = createFakeHost(new Map(written.map(([path]) => [loc(path), ready] as const)));
     const table = createTable(written);

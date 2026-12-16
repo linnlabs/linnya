@@ -19,7 +19,6 @@ const {
   open,
   busy,
   error,
-  clearError,
   type,
   taskType,
   hasRecords,
@@ -38,7 +37,7 @@ const {
   props.translate,
   columnId => emit('columnCreated', columnId)
 );
-defineExpose({ start, addRow, insertIndicator, addColumnActive, open, error, clearError });
+defineExpose({ start, addRow, insertIndicator, addColumnActive });
 </script>
 <template>
   <BaseGridNewColumnPopover

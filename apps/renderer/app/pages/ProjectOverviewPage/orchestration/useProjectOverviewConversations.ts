@@ -1,6 +1,6 @@
 import { computed, onMounted, ref, type Ref } from 'vue';
 import type { NavigationScope } from '@/app/navigation';
-import { useNotificationStore } from '@/app/notification';
+import { conversationRenameNotificationKey, useNotificationStore } from '@/app/notification';
 import { useConversationTitleFeature } from '@/domains/conversation/features/conversation-title';
 import { useInteractiveRunStore } from '@/domains/conversation/features/interactive-run';
 import { deleteConversationFromHistory } from '@/domains/conversation/history/orchestration/deleteConversationFromHistory';
@@ -62,17 +62,19 @@ export function useProjectOverviewConversations(projectId: Readonly<Ref<string>>
         return true;
       } catch (error: unknown) {
         console.error('[ProjectOverview] 置顶对话失败:', error);
-        notifications.show(conversationMessage('conversation.sidebar.pinFailed'), 'error', 4000);
+        notifications.show(conversationMessage('conversation.sidebar.pinFailed'), 'error');
         return false;
       }
     },
     rename: async (conversationId, title) => {
+      const recoveryKey = conversationRenameNotificationKey(conversationId);
       try {
         await titleFeature.renameConversation(conversationId, title);
+        notifications.hide(recoveryKey);
         actionRevision.value += 1;
         return true;
       } catch {
-        notifications.show(conversationMessage('conversation.sidebar.renameFailedGeneric'), 'error', 4000);
+        notifications.show(conversationMessage('conversation.sidebar.renameFailedGeneric'), 'error', { recoveryKey });
         return false;
       }
     },
@@ -89,10 +91,9 @@ export function useProjectOverviewConversations(projectId: Readonly<Ref<string>>
       try {
         await deleteConversationFromHistory({ conversationId, scope: scope.value });
         actionRevision.value += 1;
-        notifications.show(conversationMessage('conversation.sidebar.deleteSuccess', { title: displayTitle }), 'success', 3000);
         return true;
       } catch {
-        notifications.show(conversationMessage('conversation.sidebar.deleteFailedGeneric'), 'error', 4000);
+        notifications.show(conversationMessage('conversation.sidebar.deleteFailedGeneric'), 'error');
         return false;
       }
     },

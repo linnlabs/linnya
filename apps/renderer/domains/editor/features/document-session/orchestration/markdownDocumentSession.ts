@@ -43,13 +43,14 @@ async function installSnapshot(editor: Editor, session: MarkdownDocumentSession,
 export function beginMarkdownDocumentSession(editor: Editor, documentId: string,
   ports: MarkdownDocumentSessionPorts): MarkdownDocumentSession {
   const session: MarkdownDocumentSession = { documentId, setDirty: ports.setDirty, reportError: ports.reportError,
+    onOperationSucceeded: ports.onOperationSucceeded,
     onSnapshotInstalled: ports.onSnapshotInstalled ?? (() => {}),
     loadBaseline: ports.loadBaseline ?? (doc => { loadDocumentJsonAtomically(editor, doc.toJSON()); }),
     snapshot: null, baseline: null };
   bindDocumentSession(editor, session);
   useRevisionStore(editor).bindCommit(async (decision, draft, acceptedRoots) => {
     try { await commitMarkdownDocument(editor, session, decision, draft, acceptedRoots); }
-    catch (error) { session.reportError(error); throw error; }
+    catch (error) { session.reportError(error, 'commit'); throw error; }
   });
   return session;
 }
@@ -78,13 +79,16 @@ export async function refreshMarkdownDocumentSession(editor: Editor, documentId:
     if (!isCurrent(editor, session) || !session.snapshot || !session.baseline) return;
     const snapshot = await readSnapshot(documentId);
     if (!isCurrent(editor, session)) return;
-    if (snapshot.versionNumber === session.snapshot.versionNumber && samePending(snapshot, session.snapshot)) return;
-    const remote = parseEditorDocumentJson(snapshot.content, editor.schema);
-    const local = rebaseEditorDocument(session.baseline, useRevisionStore(editor).readBaseline(), remote);
-    await installSnapshot(editor, session, snapshot, local, remote);
+    if (snapshot.versionNumber !== session.snapshot.versionNumber || !samePending(snapshot, session.snapshot)) {
+      const remote = parseEditorDocumentJson(snapshot.content, editor.schema);
+      const local = rebaseEditorDocument(session.baseline, useRevisionStore(editor).readBaseline(), remote);
+      await installSnapshot(editor, session, snapshot, local, remote);
+    }
+    // 恢复读取后即使快照未变，也已确认本地基线有效。
+    if (isCurrent(editor, session)) session.onOperationSucceeded?.('refresh');
   }).catch(error => {
     console.error('[MarkdownDocumentSession] 刷新未安装', { documentId, version: session.snapshot?.versionNumber, error });
-    if (isCurrent(editor, session)) session.reportError(error);
+    if (isCurrent(editor, session)) session.reportError(error, 'refresh');
   });
 }
 
@@ -127,6 +131,7 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
         setDocumentSnapshot(session, committed, committedBaseline);
         session.setDirty(!currentLocal.eq(committedBaseline));
       } else await installSnapshot(editor, session, committed, next, committedBaseline);
+      if (isCurrent(editor, session)) session.onOperationSucceeded?.(decision ? 'commit' : 'save');
     } catch (error) {
       console.error('[MarkdownDocumentSession] 提交未完成', { documentId: session.documentId,
         expectedVersion: expected.versionNumber, pendingCount: expected.pendingRevisions.length, mode: decision?.mode, error });

@@ -1,9 +1,9 @@
 /**
  * @file useDocumentOperations.ts
- * @description 文档打开、创建、删除等操作逻辑
+ * @description 文档打开、创建操作逻辑
  */
 
-import { ref } from 'vue';
+import type { NotificationStore } from '@/app/notification';
 import { useWorkspaceSelectionStore } from '../../../store/index.js';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import {
@@ -20,7 +20,6 @@ import { useLocalization } from '@/app/localization';
 import type { WorkspaceMessageResolver } from '@/domains/workspace/definitions/workspaceMessages';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
 import { resolveWorkspaceNodeDisplayName } from '../../../functions/resolveWorkspaceNodeDisplayName';
-import { getWorkspaceNodeDeletionPort } from '@/shared/ports/workspaceNodeDeletionPort';
 
 interface WorkspaceSidebarNode {
   id: string;
@@ -40,10 +39,6 @@ interface WorkspaceTreeStorePort {
   createFolder(options: { name: string; parentId: string | null }): Promise<void>;
 }
 
-interface NotificationStorePort {
-  show(message: string, type: 'info' | 'success' | 'warning' | 'error'): void;
-}
-
 interface CreateNodeOptions {
   parentId?: string | null;
 }
@@ -58,24 +53,13 @@ function getNodeDisplayName(node: WorkspaceSidebarNode, message: WorkspaceMessag
 
 export function useDocumentOperations(
   treeStore: WorkspaceTreeStorePort,
-  _uiStore: unknown,
-  _fileStore: unknown,
-  notificationStore: NotificationStorePort,
+  notificationStore: Pick<NotificationStore, 'show' | 'errorRevision'>,
 ) {
   const selectionStore = useWorkspaceSelectionStore();
   const enabledPluginsStore = useEnabledPluginsStore();
   const navigation = getWorkspaceNavigationPort();
-  const nodeDeletion = getWorkspaceNodeDeletionPort();
   const { workspaceMessage } = useWorkspaceLocalization();
   const { t } = useLocalization();
-  const errorDialogVisible = ref(false);
-  const errorMessage = ref('');
-
-  const showError = (message: string) => {
-    errorMessage.value = message;
-    errorDialogVisible.value = true;
-  };
-
   const unavailableDocumentTypeMessage = (availability: ReturnType<typeof resolveDocumentTypeByNodeType>) =>
     getDocumentTypeUnavailableMessage(availability, {
       disabled: ({ documentType, pluginName }) => workspaceMessage('workspace.sidebar.node.unavailable.disabled', { documentType, pluginName }),
@@ -91,6 +75,7 @@ export function useDocumentOperations(
    * 中文说明：侧栏只知道 workspace nodeType，真正打开哪个 surface 由 documentType 贡献声明。
    */
   const openDocumentByNodeType = async (documentId: string, nodeType: string, fallbackName: string) => {
+    const revision = notificationStore.errorRevision;
     try {
       const availability = resolveDocumentTypeByNodeType(
         nodeType,
@@ -132,9 +117,11 @@ export function useDocumentOperations(
       console.log(`[useDocumentOperations] ${documentTypeText.label} ${documentId} 已打开`);
     } catch (error) {
       console.error('[useDocumentOperations] openDocumentByNodeType failed:', error);
-      showError(workspaceMessage('workspace.sidebar.node.openFailed', {
+      // 先保存旧文档、再打开新文档，任一步已报告具体错误时都不重复提示。
+      if (notificationStore.errorRevision !== revision) return;
+      notificationStore.show(workspaceMessage('workspace.sidebar.node.openFailed', {
         documentName: fallbackName,
-      }));
+      }), 'error');
     }
   };
 
@@ -211,36 +198,9 @@ export function useDocumentOperations(
     }
   };
 
-  /**
-   * 删除节点
-   */
-  const handleDeleteItem = async (node: WorkspaceSidebarNode | null | undefined) => {
-    if (!node) return;
-    try {
-      const result = await nodeDeletion.deleteNodes([{
-        id: node.id,
-        parentId: node.parentId ?? null,
-      }], { title: workspaceMessage('workspace.sidebar.node.deleteTitle'), message: workspaceMessage('workspace.sidebar.node.deleteMessage', { nodeName: getNodeDisplayName(node, workspaceMessage) }), confirmText: workspaceMessage('workspace.sidebar.node.deleteConfirm'), cancelText: workspaceMessage('workspace.sidebar.node.deleteCancel') });
-      if (result.cancelled) return;
-      if (result.failures.length > 0) {
-        throw new Error(result.failures[0]?.message ?? workspaceMessage('workspace.sidebar.node.deleteFailed'));
-      }
-      notificationStore.show(workspaceMessage('workspace.sidebar.node.deleted', {
-        nodeName: getNodeDisplayName(node, workspaceMessage),
-      }), 'success');
-    } catch (error) {
-      console.error('[useDocumentOperations] deleteNode failed:', error);
-      notificationStore.show(workspaceMessage('workspace.sidebar.node.deleteFailed'), 'error');
-    }
-  };
-
   return {
-    errorDialogVisible,
-    errorMessage,
-    showError,
     openDocumentByNodeType,
     createNewFile,
     createNewFolder,
-    handleDeleteItem,
   };
 }

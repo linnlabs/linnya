@@ -66,7 +66,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 图片预览 | `@linnya/renderer-ui` 的 `ImagePreviewModal` | 全屏图片预览；业务占位内容走 slot，节点样式扩展走 `classNames`；传入 `sourceElement`（用 `useImagePreviewSource()` 在点击处记录缩略图）时从缩略图展开。 |
 | 可拖拽面板 | `@linnya/renderer-ui` 的 `DraggablePanel` | 编辑器/画布内浮层，支持拖拽和可选 resize。分栏时用 `getContainer` 指定当前实例的边界，业务内部节点样式通过 `classNames` 扩展。 |
 | 悬浮提示 | `@linnya/renderer-ui` 的 `HoverTooltip` | 简短说明，不用于承载复杂交互；插件直接依赖 package，不接触 Electron adapter。 |
-| 通知条 | `@linnya/renderer-ui` 的 `NotificationBar` | 纯展示组件；Host 全局状态、计时与 CharacterCount 避让由 `app/notification` 负责。 |
+| 全局通知与复制反馈 | 宿主 `useNotificationStore`、插件 `showWorkspaceNotification`、按钮 `useCopyFeedback` | `NotificationBar` 由宿主全局通知区渲染，复制按钮就地反馈两秒。 |
 | 页块标题 | `@linnya/renderer-ui` 的 `PageSectionHeader` | 页面或面板分区标题。 |
 | 回到底部按钮 | `@linnya/renderer-ui` 的 `ScrollToBottomButton` | 长滚动内容的吸底辅助按钮。 |
 | 字数统计 | `@linnya/renderer-ui` 的 `CharacterCount` | 表单输入限制提示。 |
@@ -91,7 +91,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 可编辑数据表格 | `DataGrid`（配合纯函数 `parseTabularText`） | 用 `<table>` 加逐格 `<input>` 手写可编辑表格，自行处理方向键与 Enter 跨格、解析从表格软件粘贴的制表符文本 | 只读数据表（项目概览、图表阅读里的表格）；编辑器表格块是 ProseMirror 节点，归编辑器 owner | 候选清单统计原生 `<input>` 净增；无专门阻断规则 |
 | 模态弹窗、确认框、面板与浮层栈 | `Modal`、`AlertDialog`、`ImagePreviewModal`（配合 `useImagePreviewSource`）、`DraggablePanel`、`useModalOverlay`、`useEscapeLayer`、`isModalOverlayOpen`、`rendererUiOverlayLayer` | 业务手写全屏遮罩、`Teleport` 到 `body` 后自管 `z-index`、自行监听 `document` 的 Escape / Tab 循环或 `@click.self` 关窗 | 保留自有全屏布局的设置窗通过 `useModalOverlay` 接入同一浮层栈；业务组件接收 `:title` prop（如 `<Modal title="...">`、`<AlertDialog :title="...">`）与 `<iframe title="...">` 属于合法标题属性 | 样式刻度棘轮限制裸大数 `z-index`；候选清单跟踪 `<Teleport>`、`role="dialog\|alertdialog"` 与全局按键/指针监听 |
 | 单行名称的中间截断 | `MiddleTruncateText`（手写 DOM 用 `renderMiddleTruncateText`，判断是否真被截短用 `isMiddleTruncateTextTruncated`，拆分规则纯函数 `splitMiddleTruncateText`） | 文件、文档、文件夹、项目等名称用 `text-overflow: ellipsis` 只截末尾，丢掉扩展名和版本号；或自行按字符数切片拼省略号 | 句子类标题、正文和说明文字沿用末尾省略；`CustomSelect` 的选项标签用 `optionLabelOverflow: 'middle-ellipsis'` | 公开导出与本表由 `shared-capability-table-guard` 对照；用法见下文“名称的中间截断” |
-| 悬浮提示与状态反馈 | `HoverTooltip`（及 `data-linnya-tooltip`、`useHoverTooltipService`）、`NotificationBar`、`Skeleton`、`SkeletonBlock`、`SkeletonRows` | 在图标按钮或截断控件上滥用原生 `title` 充当悬停气泡，或另建独立全局 toast 队列与加载脉冲样式 | `<iframe>` 无障碍标题使用原生 `title`；`CustomSelect` 开启 `showOptionLabelTooltip` 时仅对真实截断项按需设置原生提示 | 候选清单跟踪静态 `role="tooltip"` 与新增 `@keyframes`；全局通知统一走 Host `app/notification` |
+| 悬浮提示与状态反馈 | `HoverTooltip`（及 `data-linnya-tooltip`、`useHoverTooltipService`）、`NotificationBar`、`useCopyFeedback`、`Skeleton`、`SkeletonBlock`、`SkeletonRows` | 在图标按钮或截断控件上滥用原生 `title` 充当悬停气泡，或另建独立全局 toast 队列与加载脉冲样式 | `<iframe>` 无障碍标题使用原生 `title`；`CustomSelect` 开启 `showOptionLabelTooltip` 时仅对真实截断项按需设置原生提示 | 候选清单跟踪静态 `role="tooltip"` 与新增 `@keyframes`；全局通知统一走 Host `app/notification` |
 | 导航、标签、分区、筛选、日历、周期与颜色 | `SegmentedTabs`、`NavList`、`NavListItem`、`TagChip`、`PageSectionHeader`、`FilterMenu`、`FilterConditionChip`、`MonthCalendar`、`SimpleDatePicker`、`TimePicker`、`RecurrenceFields`、`ColorPickerPanel`（配合 `createColorPickerOptions`） | 手写 `role="tablist\|tab"` 分段切换条、标签胶囊关闭按钮、工具条上按一个字段选一项的筛选按钮与带清除的条件标签、选重复方式与星期钟点的周期编辑行、月历网格或颜色圆点选择面板，或给侧栏入口、导航项、主从列表条目手写行高、悬停与选中样式 | 工作区多文档主标签栏（含拖拽排序与右键菜单）及编辑器业务内容色板定义归对应业务 domain | 候选清单跟踪静态 `role="tablist\|tab"` 与原生控件净增 |
 | 图标、滚动、时序、本地化、字体栈与主题 | `/icons`（`LinnyaIcon`、`LinnyaLoadingIcon` 及平台图标）、`/scroll`（`useOverlayScrollViewport`）、界面调度（`useTimer`、`useRepeatingTimer`、`useFrameBatch`、`useFrameLoop`、`onNextFrame`、`onNextPaint`、`onBrowserIdle` 等）、`/localization`、`/font-stack`（`resolveBrowserFontStack`、`formatCssFontFamilyStack`）、`/theme`、`/version`、`/tokens.css`、`/styles.css` | 在按钮里手写重复的平台 `<svg>`、页面滚动区裸露浏览器默认滚动条、渲染端直接调用 `setTimeout` / `requestAnimationFrame`、在插件复制字体回退表或旧样式变量 | 插件专属图形、Slides 内容绘图 SVG、局部小容器使用统一 scrollbar token 常显滚动条 | **阻断**：渲染端原生定时器/帧回调门禁、`lint:style`（覆盖 Host 与全部官方插件 renderer 目录）及 `guard:renderer-ui-boundary`；候选清单跟踪内联 `<svg>` |
 
@@ -190,7 +190,11 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 
 ### 通知
 
-`NotificationBar` 只接收显式展示 props，不读取或写入 Host store。全局业务通知统一调用 `app/notification` 的 store action；store 只同步写状态，唯一自动关闭 timer 由 app orchestration 管理。布局连接器负责把 CharacterCount 的真实宽度换算为右侧位置，卸载时不得隐藏仍属于业务 owner 的通知。
+用户已能看见的结果不重复提示。全局通知由宿主 `useNotificationStore` 的 `show` 或插件 `showWorkspaceNotification` 提交，参数为本地化文字、类型和选项。第三参只接受操作和保留策略。`action` 提供 `label` 与 `onClick`，需要用户处理的报错可用 `persistent`。保存失败等有明确重试目标的报错使用 `recoveryKey`，成功后按同一键调用宿主的 `hide` 或插件的 `hideWorkspaceNotification`。操作和关闭按钮由 `NotificationBar` 绘制。
+
+[全局通知区](../../../apps/renderer/app/notification/README.md) 在右下方最多叠放三条，避开右侧对话与文档底栏。成功和说明显示四秒，提醒八秒，普通报错十秒。悬停或内部获得焦点时暂停。相同通知合并，调用方不自行计时或定位。
+
+复制按钮从 `@linnya/renderer-ui` 使用 `useCopyFeedback`，反馈两秒后回到空闲状态。列表可使用项目标识区分反馈目标。按钮上已显示结果时不另发通知。
 
 ## 操作按钮
 

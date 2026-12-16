@@ -244,12 +244,12 @@ const openBlockHistory = async (ctx: BlockMenuContext) => {
     const blockId = ctx.rootBlockNode.attrs.id;
 
     if (!documentNodeId) {
-      notificationStore.show(editorMessage('editor.blockMenu.toast.noDocumentForHistory'), 'warning', 3000);
+      notificationStore.show(editorMessage('editor.blockMenu.toast.noDocumentForHistory'), 'warning');
       return;
     }
 
     if (!blockId) {
-      notificationStore.show(editorMessage('editor.blockMenu.toast.noBlockForHistory'), 'warning', 3000);
+      notificationStore.show(editorMessage('editor.blockMenu.toast.noBlockForHistory'), 'warning');
       return;
     }
 
@@ -300,16 +300,10 @@ const openBlockHistory = async (ctx: BlockMenuContext) => {
         console.error('[CommonProvider] 重置查看历史时的选区失败:', selectionError);
       }
     }
-
-    notificationStore.show(
-      editorMessage('editor.blockMenu.toast.loadedHistoryVersions', { count: versions.length }),
-      'success',
-      2000,
-    );
   } catch (error) {
     console.error('[CommonProvider] 打开块历史失败:', error);
     const notificationStore = useNotificationStore();
-    notificationStore.show(resolveCurrentEditorMessage('editor.blockMenu.toast.loadHistoryFailed'), 'error', 3000);
+    notificationStore.show(resolveCurrentEditorMessage('editor.blockMenu.toast.loadHistoryFailed'), 'error');
   }
 };
 
@@ -335,17 +329,17 @@ const createBlockVersion = async (ctx: BlockMenuContext) => {
 
     // 基本参数校验
     if (!documentNodeId) {
-      notificationStore.show(editorMessage('editor.blockMenu.toast.noDocumentForCreateVersion'), 'warning', 3000);
+      notificationStore.show(editorMessage('editor.blockMenu.toast.noDocumentForCreateVersion'), 'warning');
       return;
     }
 
     if (!blockId) {
-      notificationStore.show(editorMessage('editor.blockMenu.toast.noBlockForCreateVersion'), 'warning', 3000);
+      notificationStore.show(editorMessage('editor.blockMenu.toast.noBlockForCreateVersion'), 'warning');
       return;
     }
 
     if (!blockType) {
-      notificationStore.show(editorMessage('editor.blockMenu.toast.noBlockTypeForCreateVersion'), 'warning', 3000);
+      notificationStore.show(editorMessage('editor.blockMenu.toast.noBlockTypeForCreateVersion'), 'warning');
       return;
     }
 
@@ -369,7 +363,7 @@ const createBlockVersion = async (ctx: BlockMenuContext) => {
     });
 
     if (!createdVersion) {
-      notificationStore.show(editorMessage('editor.blockMenu.toast.createVersionFailed'), 'error', 3000);
+      notificationStore.show(editorMessage('editor.blockMenu.toast.createVersionFailed'), 'error');
       return;
     }
 
@@ -378,7 +372,6 @@ const createBlockVersion = async (ctx: BlockMenuContext) => {
         version: createdVersion.version_number,
       }),
       'success',
-      2500,
     );
 
     if (import.meta.env?.DEV) {
@@ -392,7 +385,7 @@ const createBlockVersion = async (ctx: BlockMenuContext) => {
     }
   } catch (error) {
     console.error('[CommonProvider] 创建块版本失败:', error);
-    notificationStore.show(editorMessage('editor.blockMenu.toast.createVersionException'), 'error', 3000);
+    notificationStore.show(editorMessage('editor.blockMenu.toast.createVersionException'), 'error');
   }
 };
 

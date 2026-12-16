@@ -16,13 +16,6 @@
   margin: 0;
 }
 
-.base-grid__status-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  flex: 0 0 auto;
-}
-
 /* 手动定位的标准动作菜单（CustomSelect semantic-role="menu"）：随内容定宽，不截断长项，也不借用组件库内部类名。
    最小宽度不写在这里：CustomSelect 手动模式把 min-width 属性（默认 100%）写成行内样式，CSS 里的 min-width 永远不生效，
    需要最小宽度的菜单给组件传 min-width（列头菜单传 160px）。 */

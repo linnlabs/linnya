@@ -29,7 +29,6 @@ async function openEditor(blockId) {
     },
     fileStore: { currentFilePath: null, setDirty: vi.fn() },
     uiStore: { setEditorInstance: vi.fn() },
-    notificationStore: { show: vi.fn() },
     annotationStoreInstance: ref(null),
     layoutManagerInstance: ref(null),
     cleanupBlockEventHandler: ref(null),

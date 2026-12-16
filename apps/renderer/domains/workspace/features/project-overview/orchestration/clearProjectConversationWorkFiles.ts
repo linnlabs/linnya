@@ -23,7 +23,7 @@ export async function clearProjectConversationWorkFiles(input: {
     return true;
   } catch (error: unknown) {
     console.error('[ProjectConversations] 清理过程文件失败:', error);
-    useNotificationStore().show(message('workspace.projectOverview.conversations.clear.failed'), 'error', 4000);
+    useNotificationStore().show(message('workspace.projectOverview.conversations.clear.failed'), 'error');
     return false;
   }
 }

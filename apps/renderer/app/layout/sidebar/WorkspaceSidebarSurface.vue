@@ -156,7 +156,6 @@ import { applyConversationAgentChoice } from '@/domains/conversation/features/ag
 import { useApplicationSurface, useConversationAgentChoices } from '@/app/plugins/composables';
 import { startProjectPlanningConversation } from '@/app/layout/orchestration/startProjectPlanningConversation';
 import { useHistoryList } from '@/domains/conversation/history/list';
-import { useUIStore } from '@/shared/stores/ui';
 import { useFileStore } from '@/app/active-document';
 import { useNotificationStore } from '@/app/notification';
 import { saveDeactivateThen } from '@/domains/workspace/services/file-manager/index';
@@ -233,7 +232,6 @@ const assistantStore = useAssistantStore();
 const chatFlowOrchestrator = useChatFlowOrchestrator();
 const conversationAgentChoices = useConversationAgentChoices();
 const historyListStore = useHistoryList();
-const uiStore = useUIStore();
 const fileStore = useFileStore();
 const notificationStore = useNotificationStore();
 const scheduledTasksStore = useScheduledTasksStore();
@@ -263,7 +261,6 @@ const revealPulseKey = ref(0);
 const projectHistoryDrawerReadyPromises = new Map();
 const creatableDocumentTypes = useLocalizedCreatableDocumentTypes();
 
-const showError = (message) => notificationStore.show(message, 'error');
 const startProjectPlanning = (project) => startProjectPlanningConversation({
   project,
   openProjectWorkspace: (projectId) => openProjectWorkspaceFromSidebar(projectId, { startNewConversation: true }),
@@ -308,13 +305,13 @@ const {
   },
 });
 
-const { isDragOverRoot, handleRootDragOver, handleRootDragLeave, handleRootDrop } = useSidebarDragDrop(showError);
+const { isDragOverRoot, handleRootDragOver, handleRootDragLeave, handleRootDrop } = useSidebarDragDrop(notificationStore);
 
 const {
   openDocumentByNodeType,
   createNewFile,
   createNewFolder,
-} = useDocumentOperations(treeStore, uiStore, fileStore, notificationStore);
+} = useDocumentOperations(treeStore, notificationStore);
 
 const {
   handleTreeItemClick,

@@ -83,7 +83,6 @@ describe('renderer plugin load failure presentation', () => {
       },
     }));
     expect(summary).toEqual({
-      runId: 3,
       failures: [
         { pluginId: 'canvas', reason: 'import-timeout' },
         { pluginId: 'slides', reason: 'error' },

@@ -90,6 +90,14 @@ export interface ListWorkspaceFoldersOutput {
   documentParentId: string | null;
 }
 
+export interface WorkspaceNotificationOptions {
+  readonly action?: { readonly label: string; readonly onClick: () => void | Promise<void> };
+  /** 未保存的内容等需要用户处理的报错，保留到关闭或操作。 */
+  readonly persistent?: boolean;
+  /** 可重试的报错按操作和目标保留，成功后用同一个键撤回。 */
+  readonly recoveryKey?: string;
+}
+
 export type WorkspaceRuntimePort = {
   subscribeMutations(callback: (event: WorkspaceMutationEvent) => void): () => void;
   getCurrentProjectId(): string | null;
@@ -99,7 +107,8 @@ export type WorkspaceRuntimePort = {
   setActiveFileDirty(dirty: boolean): void;
   setActiveFileLoading(loading: boolean): void;
   setActiveFileSaving(saving: boolean): void;
-  showNotification(message: string, type: 'info' | 'success' | 'warning' | 'error', duration?: number): void;
+  showNotification(message: string, type: 'info' | 'success' | 'warning' | 'error', options?: WorkspaceNotificationOptions): void;
+  hideNotification(recoveryKey: string): void;
   confirm(options: WorkspaceConfirmOptions): Promise<boolean>;
   notifyDocumentOpened(args: { documentId: string }): Promise<OperationResult<void>>;
   readDocument(args: { documentId: string }): Promise<OperationResultWithData<{ content: unknown }>>;
@@ -135,8 +144,11 @@ export declare function setActiveFileSaving(saving: boolean): void;
 export declare function showWorkspaceNotification(
   message: string,
   type: 'info' | 'success' | 'warning' | 'error',
-  duration?: number,
+  options?: WorkspaceNotificationOptions,
 ): void;
+export declare function documentSaveNotificationKey(documentId: string): string;
+export declare function projectAssociationNotificationKey(projectId: string): string;
+export declare function hideWorkspaceNotification(recoveryKey: string): void;
 export declare function confirmWorkspaceAction(options: WorkspaceConfirmOptions): Promise<boolean>;
 export declare function notifyWorkspaceDocumentOpened(args: { documentId: string }): Promise<OperationResult<void>>;
 export declare function readWorkspaceDocument(

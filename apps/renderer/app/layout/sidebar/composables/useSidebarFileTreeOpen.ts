@@ -1,4 +1,5 @@
 import { onScopeDispose, type Ref } from 'vue';
+import type { NotificationStore } from '@/app/notification';
 import { beginProjectFileNavigation } from '@/app/layout/orchestration/projectFileNavigationIntent';
 import {
   resolveDocumentTypeByNodeType,
@@ -40,10 +41,6 @@ interface ProjectsStorePort {
   readonly activeProjectId: string | null;
 }
 
-interface NotificationStorePort {
-  show(message: string, type?: string): void;
-}
-
 type EnabledPluginsStore = ReturnType<typeof useEnabledPluginsStore>;
 type AssistantStore = ReturnType<typeof useAssistantStore>;
 
@@ -53,7 +50,7 @@ interface UseWorkspaceSidebarFileOpenOptions {
   projectsStore: ProjectsStorePort;
   assistantStore: AssistantStore;
   enabledPluginsStore: EnabledPluginsStore;
-  notificationStore: NotificationStorePort;
+  notificationStore: Pick<NotificationStore, 'show'>;
   workspaceGateway: Pick<IWorkspaceGateway, 'read-vfs-node'>;
   imagePreviewApi: WorkspaceAssetImagePreviewPort;
   openDocumentByNodeType: (documentId: string, nodeType: string, fallbackName: string) => Promise<void>;

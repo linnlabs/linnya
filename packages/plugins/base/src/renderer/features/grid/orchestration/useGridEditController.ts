@@ -54,6 +54,8 @@ export interface GridEditControllerOptions {
     value: JsonValue,
     version: number
   ) => void;
+  /** 网格即时写入没有编辑器，按原始写入目标通知宿主；详情面板有自己的就地错误。 */
+  readonly onDirectWriteResult?: (containerId: string, rowId: string, columnId: string, error: string | null) => void;
   readonly onCellWriteCommitted?: (edit: GridCommittedCellEdit) => void;
   readonly refreshAfterMissingRow?: () => void;
   readonly refreshAfterStructuredWrite?: () => void;
@@ -87,10 +89,6 @@ export function useGridEditController(options: GridEditControllerOptions) {
   function invalidatePendingAttempts(): void {
     commitAttemptId += 1;
     commitTimer.cancel();
-  }
-
-  function clearTransientError(): void {
-    transientError.value = null;
   }
 
   if (getCurrentScope()) {
@@ -325,6 +323,10 @@ export function useGridEditController(options: GridEditControllerOptions) {
     const receipt = writeResult.value;
     const outcome = applyEditWriteReceipt(prepared.session, receipt, getTranslate());
     if (outcome.done) {
+      // 评分可点星或键入，图片和文件也可在编辑器里重试。以同一格的提交回执为准。
+      if (current.columnType === 'rating' || current.columnType === 'image' || current.columnType === 'file') {
+        options.onDirectWriteResult?.(request.containerId, current.rowId, current.columnId, null);
+      }
       options.applyConfirmedWrite(
         current.rowId,
         current.columnId,
@@ -415,7 +417,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
     if (!reg.editable || reg.interactionMode !== 'checkbox-toggle') return false;
     const row = options.getRow(params.rowIndex);
     if (!row) return false;
-    return writeDirectValue(row, params.column, !Boolean(row.cells[params.column.id]));
+    return writeDirectValue(row, params.column.id, !Boolean(row.cells[params.column.id]));
   }
 
   /**
@@ -432,48 +434,54 @@ export function useGridEditController(options: GridEditControllerOptions) {
     const row = options.getRow(params.rowIndex);
     if (!reg.editable || !reg.resolveClickValue || !row) return null;
     const next = reg.resolveClickValue(params.target, row.cells[params.column.id]);
-    return next === undefined ? null : writeDirectValue(row, params.column, next);
+    return next === undefined ? null : writeDirectValue(row, params.column.id, next);
   }
 
   async function writeDirectValue(
     row: BaseWindowRow,
-    column: BaseGridColumn,
+    columnId: string,
     nextValue: JsonValue
   ): Promise<boolean> {
-    const beforeValue = cloneUndoJsonValue(row.cells[column.id]);
+    const beforeValue = cloneUndoJsonValue(row.cells[columnId]);
     transientError.value = null;
+    const containerId = options.containerId.value;
+    function report(message: string | null) {
+      transientError.value = message;
+      options.onDirectWriteResult?.(containerId, row.rowId, columnId, message);
+    }
 
     try {
       const writeResult = await runWithTimeout(() =>
         options.source.value.writeCell({
-          containerId: options.containerId.value,
+          containerId,
           rowId: row.rowId,
-          columnId: column.id,
+          columnId,
           expectedVersion: row.version,
           value: nextValue,
         })
       );
       if (writeResult.kind === 'timeout') {
-        transientError.value = formatGridMessage(getTranslate(), 'base.grid.edit.submitTimeout');
+        report(formatGridMessage(getTranslate(), 'base.grid.edit.submitTimeout'));
         return false;
       }
       const receipt = writeResult.value;
       if (!receipt.ok) {
-        transientError.value = formatGridWriteFailure(getTranslate(), receipt);
+        report(formatGridWriteFailure(getTranslate(), receipt));
         return false;
       }
-      options.applyConfirmedWrite(row.rowId, column.id, nextValue, receipt.result.version);
+      report(null);
+      options.applyConfirmedWrite(row.rowId, columnId, nextValue, receipt.result.version);
       options.onCellWriteCommitted?.({
         rowId: row.rowId,
-        columnId: column.id,
+        columnId,
         beforeValue,
-        afterValue: nextValue,
+        afterValue: cloneUndoJsonValue(nextValue),
         baseVersion: row.version,
         version: receipt.result.version,
       });
       return true;
     } catch (error) {
-      transientError.value = formatTransportError(error, 'base.grid.edit.submitFailed');
+      report(formatTransportError(error, 'base.grid.edit.submitFailed'));
       return false;
     }
   }
@@ -520,7 +528,6 @@ export function useGridEditController(options: GridEditControllerOptions) {
   return {
     session,
     transientError,
-    clearTransientError,
     startEdit,
     setDraft,
     setDraftValue,
@@ -530,6 +537,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
     cancelEdit,
     commitEdit,
     commitValue,
+    writeDirectValue,
     toggleCheckboxCell,
     clickCellValue,
     resolveConflictUseMine,

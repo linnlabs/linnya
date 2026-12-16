@@ -1,12 +1,12 @@
 <script setup lang="ts">
+import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { BaseStatusIcon, formatCardField } from '../../grid';
 import { isEditableEventTarget } from '../../../shared/functions/isEditableEventTarget';
 import { useAgentReviewMarker } from '../../agentReview';
 import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
-import { BaseButton, IconButton, NotificationBar, TagChip } from '@linnya/renderer-ui';
+import { BaseButton, IconButton, TagChip } from '@linnya/renderer-ui';
 import {
   ChevronIcon,
-  CloseIcon,
   ImageIcon,
   MoreIcon,
 } from '@linnya/renderer-ui/icons';
@@ -40,7 +40,7 @@ import {
   type GridRowMenuAnchor,
   type GridTranslateFn,
   type ResolvedCardFields,
-  useFloatingNoticeLift,
+  useTableUndoNotifications,
 } from '../../grid';
 import {
   defaultGalleryTranslate,
@@ -75,8 +75,6 @@ const props = withDefaults(
     editorRegistry?: GridCellEditorRegistry;
     prefetchEnabled?: boolean;
     showConfigBar?: boolean;
-    /** 表格页底部的 Agent 审阅条；卡片操作提示与它放不开时抬到它上方。 */
-    bottomOverlay?: HTMLElement | null;
     translate?: GridTranslateFn;
   }>(),
   {
@@ -88,14 +86,9 @@ const props = withDefaults(
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     prefetchEnabled: true,
     showConfigBar: true,
-    bottomOverlay: null,
     translate: defaultGalleryTranslate,
   }
 );
-
-// 卡片操作提示与表格页的 Agent 审阅条同在底部：放不开时提示抬到审阅条上方（规则见 grid 的 floatingNoticeLift）。
-const noticeLayer = shallowRef<HTMLElement | null>(null);
-useFloatingNoticeLift({ review: () => props.bottomOverlay, layer: () => noticeLayer.value });
 
 const emit = defineEmits<{
   openRowDetail: [rowId: string];
@@ -610,13 +603,12 @@ function openCardContextMenu(event: MouseEvent, row: BaseWindowRow): void {
   };
 }
 
-const actionNotice = shallowRef<string | null>(null);
+useTableUndoNotifications(undoHistory, () => props.translate);
 
 async function runRecordAction(
   record: { readonly rowId: string; readonly version: number },
   action: GridRecordActionId
 ): Promise<string | null> {
-  actionNotice.value = null;
   const res = await executeRecordRowAction({
     containerId: props.table.containerId,
     operations: props.table.source.operations,
@@ -625,7 +617,7 @@ async function runRecordAction(
     translate: props.translate,
   });
   if (!res.ok) {
-    actionNotice.value = res.message;
+    showWorkspaceNotification(res.message, 'error');
     return null;
   }
   void runtime.reloadGallery();
@@ -1090,33 +1082,6 @@ onBeforeUnmount(() => {
         </div>
         </template>
       </div>
-    </div>
-
-    <div
-      v-if="actionNotice"
-      ref="noticeLayer"
-      class="base-gallery__floating-notice-layer"
-      data-gallery-notice="true"
-    >
-      <NotificationBar
-        :visible="true"
-        :message="actionNotice"
-        type="error"
-        position="container"
-        :right="16"
-      >
-        <template #actions>
-          <IconButton
-            size="xs"
-            variant="ghost"
-            :label="formatGridMessage(translate, 'base.grid.action.close')"
-            data-gallery-notice-dismiss="true"
-            @click="actionNotice = null"
-          >
-            <CloseIcon />
-          </IconButton>
-        </template>
-      </NotificationBar>
     </div>
 
     <BaseGridRowMenu

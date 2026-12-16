@@ -69,6 +69,7 @@ export { default as HistoryAddIcon } from './ui/HistoryAddIcon.vue';
 export { default as HistoryIcon } from './ui/HistoryIcon.vue';
 export { default as HomeIcon } from './ui/HomeIcon.vue';
 export { default as ImageIcon } from './ui/ImageIcon.vue';
+export { default as ErrorCircleIcon } from './ui/ErrorCircleIcon.vue';
 export { default as InfoIcon } from './ui/InfoIcon.vue';
 export { default as ItalicIcon } from './ui/ItalicIcon.vue';
 export { default as LibraryIcon } from './ui/LibraryIcon.vue';

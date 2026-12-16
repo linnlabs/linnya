@@ -1,3 +1,4 @@
+import type { NotificationStore } from '@/app/notification';
 import type { Editor } from '@tiptap/core';
 import type { Ref } from 'vue';
 
@@ -10,12 +11,11 @@ export interface EditorDocumentLoadOptions {
   readonly stores: {
     readonly fileStore: {
       readonly currentFilePath: string | null;
+      readonly isDirty: boolean;
       setDirty(dirty: boolean): void;
       setFilePath(documentId: string, documentName: string): void;
     };
-    readonly notificationStore: {
-      show(message: string, type: 'error', duration: number): void;
-    };
+    readonly notificationStore: Pick<NotificationStore, 'show' | 'hide'>;
     readonly annotationStore: Readonly<Ref<{ loadAnnotations(): void } | null | undefined>>;
   };
 }

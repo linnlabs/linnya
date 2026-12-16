@@ -5,8 +5,6 @@ import type {
 import type { RendererPluginLoadMessageResolver } from '../definitions/rendererPluginLoadMessages';
 
 export interface RendererPluginLoadFailureSummary {
-  /** 产生这份失败结果的同步编号；用户关闭提示按编号记忆，新一轮失败会再次提示。 */
-  readonly runId: number;
   readonly failures: readonly {
     readonly pluginId: string;
     readonly reason: RendererPluginSyncFailureReason;
@@ -24,7 +22,6 @@ export function summarizeRendererPluginLoadFailures(
   const failures = diagnostics.sync?.failures ?? [];
   if (diagnostics.sync && failures.length === 0) return null;
   return {
-    runId: diagnostics.runId,
     failures: failures.map((failure) => ({
       pluginId: failure.entry.pluginId,
       reason: failure.reason,

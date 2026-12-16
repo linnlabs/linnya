@@ -27,7 +27,7 @@
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect } from 'vue';
-import { IconButton, useTimer } from '@linnya/renderer-ui';
+import { IconButton, useCopyFeedback } from '@linnya/renderer-ui';
 import { CheckmarkIcon, CloseIcon, CopyIcon } from '@linnya/renderer-ui/icons';
 import { RENDERER_UI_THEME_ATTRIBUTE } from '@linnya/renderer-ui/theme';
 import type { CanvasCamera, CanvasCard, CanvasCardId } from '@plugin/canvas/shared';
@@ -52,8 +52,7 @@ const cardId = props.card.id;
 const root = ref<HTMLElement | null>(null);
 const body = ref<HTMLElement | null>(null);
 const ready = shallowRef(false);
-const copied = shallowRef(false);
-const copyTimer = useTimer();
+const { feedback: copied, show: showCopied } = useCopyFeedback(false);
 const dark = shallowRef(readCanvasIsDark());
 const theme = new MutationObserver(() => {
   dark.value = readCanvasIsDark();
@@ -95,10 +94,7 @@ async function copyAll() {
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);
-    copied.value = true;
-    copyTimer.start(() => {
-      copied.value = false;
-    }, 1600);
+    showCopied(true);
   } catch {
     // 剪贴板不可用时保留用户直接划词复制能力。
   }

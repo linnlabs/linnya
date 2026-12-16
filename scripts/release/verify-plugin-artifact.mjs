@@ -17,6 +17,7 @@ import {
   resolvePluginPackageDir,
   resolvePluginProductionDistDirectories,
 } from './plugin-release-targets.mjs';
+import { isShippedRendererSource } from './functions/pluginRendererSource.mjs';
 import {
   rendererUiPluginRuntimeEntries,
 } from '../build/renderer-ui-runtime/rendererUiRuntimeEntryCatalog.mjs';
@@ -439,7 +440,7 @@ const extractRendererUiRuntimeImports = source => {
 const readRendererUiRuntimeImportsFromSource = async () => {
   const rendererSourceDir = path.join(packageDir, 'src/renderer');
   const sourceFiles = (await listFiles(rendererSourceDir)).filter(filePath =>
-    /\.(?:js|jsx|ts|tsx|vue)$/u.test(filePath)
+    isShippedRendererSource(path.relative(rendererSourceDir, filePath))
   );
   const specifiers = new Set();
   for (const filePath of sourceFiles) {

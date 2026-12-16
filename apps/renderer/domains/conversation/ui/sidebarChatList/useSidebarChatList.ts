@@ -39,7 +39,7 @@ import {
 } from '../../history/functions/conversationSelection';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import { confirm } from '@shared/composables/confirmDialog';
-import { useNotificationStore } from '@/app/notification';
+import { conversationRenameNotificationKey, useNotificationStore } from '@/app/notification';
 import { useHistoryTime } from '@app/localization';
 import { useConversationLocalization } from '../useConversationLocalization';
 import {
@@ -308,28 +308,19 @@ export function useSidebarChatList(
       notificationStore.show(
         conversationMessage('conversation.sidebar.deleteFailedGeneric'),
         'error',
-        4000,
       );
       return;
     }
     for (const conversationId of result.succeededIds) {
       conversationSelectionStore.remove(props.scope, conversationId);
     }
-    if (result.failedIds.length === 0) {
-      notificationStore.show(
-        conversationMessage('conversation.sidebar.batchDelete.success', { count: result.succeededIds.length }),
-        'success',
-        3000,
-      );
-      return;
-    }
+    if (result.failedIds.length === 0) return;
     notificationStore.show(
       conversationMessage('conversation.sidebar.batchDelete.partial', {
         successCount: result.succeededIds.length,
         failCount: result.failedIds.length,
       }),
       'warning',
-      4000,
     );
   };
 
@@ -437,7 +428,7 @@ export function useSidebarChatList(
     } catch (error: unknown) {
       // 列表状态只在后端确认后更新，失败时原样保留；告诉用户这次没有生效。
       console.error('[SidebarChatList] 更新置顶状态失败:', error);
-      notificationStore.show(conversationMessage('conversation.sidebar.pinFailed'), 'error', 4000);
+      notificationStore.show(conversationMessage('conversation.sidebar.pinFailed'), 'error');
     }
   };
 
@@ -466,14 +457,16 @@ export function useSidebarChatList(
 
     isSubmittingRename.value = true;
 
+    const recoveryKey = conversationRenameNotificationKey(conversation.conversation_id);
     try {
       await conversationTitleFeature.renameConversation(conversation.conversation_id, nextTitle);
+      notificationStore.hide(recoveryKey);
       cancelRename();
     } catch {
       notificationStore.show(
         conversationMessage('conversation.sidebar.renameFailedGeneric'),
         'error',
-        4000,
+        { recoveryKey },
       );
       isSubmittingRename.value = false;
     }
@@ -498,16 +491,10 @@ export function useSidebarChatList(
         scope: props.scope,
       });
       conversationSelectionStore.remove(props.scope, conversation.conversation_id);
-      notificationStore.show(
-        conversationMessage('conversation.sidebar.deleteSuccess', { title }),
-        'success',
-        3000,
-      );
     } catch {
       notificationStore.show(
         conversationMessage('conversation.sidebar.deleteFailedGeneric'),
         'error',
-        4000,
       );
     }
   };
@@ -531,13 +518,11 @@ export function useSidebarChatList(
       notificationStore.show(
         conversationMessage('conversation.sidebar.cleanupRetry.success', { title }),
         'success',
-        3000,
       );
     } catch {
       notificationStore.show(
         conversationMessage('conversation.sidebar.deleteFailedGeneric'),
         'error',
-        4000,
       );
     }
   };

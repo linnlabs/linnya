@@ -8,6 +8,7 @@ export { default as SkeletonBlock } from './ui/SkeletonBlock.vue';
 export { default as SkeletonRows } from './ui/SkeletonRows.vue';
 export { hoverTooltipAttributes } from './functions/hoverTooltipAttributes';
 export { resolveHoverTooltipPosition } from './functions/hoverTooltipInteraction';
+export { useActionFeedback, useCopyFeedback } from './vue/useActionFeedback';
 export { useHoverTooltipService } from './vue/useHoverTooltipService';
 export { HOVER_TOOLTIP_WINDOW_FOCUS_PORT_KEY } from './ports/hoverTooltipWindowFocusPort';
 export type {

@@ -1,3 +1,5 @@
+import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
+import { reportDirectCellWrite } from '../../../shared/orchestration/reportDirectCellWrite';
 import {
   LOCAL_FILE_AUTHORIZATION_LIMIT,
   LOCAL_FILE_LINK_LIMIT,
@@ -44,7 +46,7 @@ import {
 import { createFileLinkText } from '../functions/fileLinkText';
 import { buildFilesValue, parseFilesValue } from '../functions/fileLinkValue';
 
-/** 一列至少有这么多链接等确认，才在表格底部出提示条；少量的只在格子里写“等你确认”。 */
+/** 一列至少有这么多链接等确认，才在表格上方显示列授权栏；少量的只在格子里写“等你确认”。 */
 export const FILE_LINK_PENDING_BANNER_MIN = 5;
 /** 列扫描每页行数，和网格批量写入的上限一致。 */
 const SCAN_PAGE_ROWS = 500;
@@ -200,10 +202,9 @@ export function useFileLinks(options: UseFileLinksOptions) {
   focusTarget?.addEventListener('focus', onFocus);
 
   // ---------- 提示 ----------
-  const notice = shallowRef<FileLinkNotice | null>(null);
   const openNotice = shallowRef<FileLinkOpenNotice | null>(null);
   function showNotice(next: FileLinkNotice): void {
-    notice.value = next;
+    showWorkspaceNotification(next.text, next.isError ? 'error' : 'info');
   }
 
   function describeOutcome(locator: HostFileLocator, outcome: OpenOutcome, anchorEl: HTMLElement | null, canReveal: boolean): void {
@@ -349,7 +350,7 @@ export function useFileLinks(options: UseFileLinksOptions) {
     return null;
   });
 
-  /** 关掉提示条只在这次打开期间有效；列菜单里的“确认这一列的链接…”一直在。 */
+  /** 关掉授权栏只在这次打开期间有效；列菜单里的“确认这一列的链接…”一直在。 */
   function dismissPendingBanner(columnId: string): void {
     const containerId = options.table()?.containerId ?? '';
     dismissed.value = new Set([...dismissed.value, `${containerId}:${columnId}`]);
@@ -416,6 +417,7 @@ export function useFileLinks(options: UseFileLinksOptions) {
   async function writeCell(target: FileLinkCellTarget, locators: readonly HostFileLocator[]): Promise<boolean> {
     const table = options.table();
     if (!table) return false;
+    const report = (error: string | null) => reportDirectCellWrite(table.containerId, target.rowId, target.columnId, error);
     const value = buildFilesValue(locators);
     try {
       const receipt = await table.source.writeCell({
@@ -426,9 +428,10 @@ export function useFileLinks(options: UseFileLinksOptions) {
         value,
       });
       if (!receipt.ok) {
-        showNotice({ text: formatGridWriteFailure(options.translate(), receipt), isError: true });
+        report(formatGridWriteFailure(options.translate(), receipt));
         return false;
       }
+      report(null);
       options.recordUndo([
         {
           rowId: target.rowId,
@@ -442,7 +445,7 @@ export function useFileLinks(options: UseFileLinksOptions) {
       return true;
     } catch (error) {
       console.warn('[base:file-links] 写回文件列失败', { rowId: target.rowId, columnId: target.columnId, error });
-      showNotice(failureNotice('failed', text()));
+      report(failureNotice('failed', text()).text);
       return false;
     }
   }
@@ -627,10 +630,6 @@ export function useFileLinks(options: UseFileLinksOptions) {
     offerRepair,
     showNotice,
     pendingCount,
-    notice,
-    clearNotice: () => {
-      notice.value = null;
-    },
     pendingBanner,
     dismissPendingBanner,
   };

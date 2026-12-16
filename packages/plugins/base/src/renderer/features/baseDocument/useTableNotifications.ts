@@ -1,7 +1,7 @@
-import { onMounted, onScopeDispose, shallowRef, watch, type ShallowRef } from 'vue';
+import { onMounted, onScopeDispose, watch, type ShallowRef } from 'vue';
 import { RECORD_NOTIFICATION_ROW_LIMIT } from '@app/schemas/semantic-field-values';
 import { errorToString } from '@linnya/foundation';
-import { subscribeWorkspaceMutations } from '@plugin/renderer/workspaceRuntime';
+import { showWorkspaceNotification, subscribeWorkspaceMutations } from '@plugin/renderer/workspaceRuntime';
 import type { BaseTableChange } from '../../../shared/definitions/rowWindow';
 import type { BaseLayout } from '../../../shared/features/baseDocument/layout';
 import { subscribeRendererTable } from '../rowWindowTransport';
@@ -18,7 +18,6 @@ export function useTableNotifications(
   reviewsDocument: (id: string) => boolean,
   recordCommitted: () => void
 ) {
-  const reloadError = shallowRef('');
   let generation = 0;
   let editing = false;
   let refreshRowsAfterLayout = false;
@@ -44,9 +43,8 @@ export function useTableNotifications(
         refreshRowsAfterLayout = false;
         windowChanged();
       }
-      reloadError.value = '';
     } catch (error) {
-      if (request === generation) reloadError.value = errorToString(error);
+      if (request === generation) showWorkspaceNotification(errorToString(error), 'error');
     }
   }
   function receive(change: TableNotification) {
@@ -104,7 +102,7 @@ export function useTableNotifications(
               receive(change);
             },
             error => {
-              if (document.value?.documentId === id) reloadError.value = errorToString(error);
+              if (document.value?.documentId === id) showWorkspaceNotification(errorToString(error), 'error');
             },
             () => {
               // 初次登记与打开之间若有写入，审阅和布局分别读取最新快照。
@@ -136,5 +134,5 @@ export function useTableNotifications(
     generation++;
     stopWorkspace?.();
   });
-  return { reloadLayout, reloadError, setEditing, clearReloadError: () => { reloadError.value = ''; } };
+  return { reloadLayout, setEditing };
 }

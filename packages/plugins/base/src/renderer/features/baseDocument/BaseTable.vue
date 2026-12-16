@@ -19,15 +19,14 @@ import { BaseRecordDetailPanel, useRecordDetailOpen } from '../recordDetail';
 import { withSavedRelativeDates } from './useViewSettings';
 import { useViewFind } from './useViewFind';
 import { useLocalization } from '@app/localization';
-import { useSharedComponentLocalization } from '@linnya/renderer-ui/localization';
+import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
-import { BaseButton, IconButton, NotificationBar } from '@linnya/renderer-ui';
+import { BaseButton, IconButton } from '@linnya/renderer-ui';
 import {
   BaseGrid,
   BaseGridNoColumnsEmpty,
   BaseGridViewToolbar,
-  formatGridMessage,
-  useFloatingNoticeLift,
+  useTableUndoNotifications,
   useTableUndoHistory,
   type BaseGridTableSource,
   type BaseQueryRowReader,
@@ -89,7 +88,6 @@ watch(
 );
 onBeforeUnmount(() => emit('editing', false));
 const { t } = useLocalization();
-const { sharedComponentMessage } = useSharedComponentLocalization();
 const translate = (key: string) => t(gridMessage(key));
 const tableUndo = useTableUndoHistory({
   containerId: computed(() => props.table?.containerId ?? ''),
@@ -99,87 +97,8 @@ const tableUndo = useTableUndoHistory({
 const isGridMounted = computed(() =>
   Boolean(isGrid.value && tableWindow.value?.columnIds.length)
 );
-const fallbackFloatingNotice = computed(() => {
-  const structureError =
-    structure.value && !structure.value.open && structure.value.error ? structure.value.error : '';
-  if (structureError) {
-    return {
-      isError: true,
-      kind: 'notice' as const,
-      text: structureError,
-      actionLabel: null,
-      onAction: null,
-      onDismiss: () => structure.value?.clearError(),
-    };
-  }
-  if (generationError.value) {
-    return {
-      isError: true,
-      kind: 'notice' as const,
-      text: generationError.value,
-      actionLabel: null,
-      onAction: null,
-      onDismiss: () => clearGenerationError(),
-    };
-  }
-  if (isGridMounted.value) return null;
-  // 看板、画廊没有网格的提示条：文件列的结果和“等你确认”在这里显示。
-  const fileNotice = fileLinks.runtime.notice.value;
-  if (fileNotice) {
-    return {
-      isError: fileNotice.isError,
-      kind: 'notice' as const,
-      text: fileNotice.text,
-      actionLabel: null,
-      onAction: null,
-      onDismiss: () => fileLinks.runtime.clearNotice(),
-    };
-  }
-  const deletePrompt = tableUndo.deletePrompt.value;
-  if (deletePrompt) {
-    return {
-      isError: false,
-      kind: deletePrompt.kind === 'column' ? ('delete-column' as const) : ('delete-rows' as const),
-      text:
-        deletePrompt.kind === 'column'
-          ? formatGridMessage(translate, 'base.grid.column.deletedPrompt', {
-              column: deletePrompt.columnLabel,
-            })
-          : formatGridMessage(translate, 'base.grid.row.restorePrompt', {
-              count: deletePrompt.count,
-            }),
-      actionLabel: formatGridMessage(translate, 'base.grid.row.restoreAction'),
-      onAction: () => {
-        void tableUndo.undoDeletePrompt();
-      },
-      onDismiss: () => tableUndo.clearDeletePrompt(),
-    };
-  }
-  const notice = tableUndo.notice.value;
-  if (notice && props.view?.type !== 'kanban') {
-    return {
-      isError: tableUndo.noticeIsError.value,
-      kind: 'notice' as const,
-      text: notice,
-      actionLabel: null,
-      onAction: null,
-      onDismiss: () => tableUndo.clearNotice(),
-    };
-  }
-  const pending = fileLinks.runtime.pendingBanner.value;
-  if (pending) {
-    return {
-      isError: false,
-      kind: 'file-pending' as const,
-      text: fileLinkText.value('base.file.pending.banner', { column: pending.label, count: pending.count }),
-      actionLabel: fileLinkText.value('base.file.pending.confirm'),
-      // 在按钮点击里同步交给 Host 弹系统确认框。
-      onAction: () => fileLinks.runtime.confirmColumn(pending.columnId),
-      onDismiss: () => fileLinks.runtime.dismissPendingBanner(pending.columnId),
-    };
-  }
-  return null;
-});
+// 通过当前视图回写，才能同步清理行恢复状态、刷新缓存；删除最后一列后只有表级栈仍挂载。
+useTableUndoNotifications(tableUndo, () => translate, () => activeView.value?.undo() ?? tableUndo.undo());
 const gridBatchSelection = computed(() =>
   isGrid.value ? (grid.value?.getBatchSelectionState() ?? null) : null
 );
@@ -278,26 +197,10 @@ const review = useBaseAgentReview({
     return 'detail';
   },
 });
-// 看板、画廊和空表时 Agent 审阅条由这里渲染（网格里的审阅条在网格内部，由网格自己排布）。
-// 这里的兜底提示层和看板、画廊自己的卡片操作提示都要避开它：放不开时提示抬到审阅条上方。
-// 审阅条是表格区（或空表区）的直接子元素；在 DOM 更新后按显示条件重新取一次。
-const tableArea = shallowRef<HTMLElement | null>(null);
-const emptyTable = shallowRef<HTMLElement | null>(null);
-const fallbackReview = shallowRef<HTMLElement | null>(null);
-watch(
-  [() => review.active.value && !isGridMounted.value, tableArea, emptyTable],
-  ([shown, area, empty]) => {
-    const host = area ?? empty;
-    fallbackReview.value = shown ? (host?.querySelector<HTMLElement>(':scope > .base-agent-review') ?? null) : null;
-  },
-  { immediate: true, flush: 'post' }
-);
-const fallbackNoticeLayer = shallowRef<HTMLElement | null>(null);
-useFloatingNoticeLift({ layer: () => fallbackNoticeLayer.value, review: () => fallbackReview.value });
 const reviewColumns = computed(() =>
   new Map(allColumns.value.map(column => [column.id, column.label]))
 );
-// 详情“更多”菜单的动作交给当前活动视图（表格/看板/画廊）执行，共享行操作与底部浮层撤回提示。
+// 详情“更多”菜单的动作交给当前活动视图（表格/看板/画廊）执行，共享行操作与宿主撤销提示。
 function runActiveRecordAction(
   record: { readonly rowId: string; readonly version: number },
   action: GridRecordActionId
@@ -330,11 +233,11 @@ const fileLinks = useFileLinks({
 });
 provide(fileLinksRuntimeKey, fileLinks.runtime);
 const fileLinkText = computed(() => createFileLinkText(translate, fileLinks.runtime.platform));
-const {
-  batches,
-  error: generationError,
-  clearError: clearGenerationError,
-} = useRecoveredGeneration(() => props.table);
+const pendingFiles = fileLinks.runtime.pendingBanner;
+const { batches, error: generationError } = useRecoveredGeneration(() => props.table);
+watch(generationError, message => {
+  if (message) showWorkspaceNotification(message, 'error');
+});
 // 分组窗口缓存按组键建立，换粒度时旧的日键不能送入新的周查询。
 const groupWindowKey = computed(() =>
   JSON.stringify([props.view?.id, props.view?.group?.columnId, props.view?.group?.dateUnit])
@@ -421,10 +324,20 @@ defineExpose({ dismissCellSelection });
       {{ t({ ...baseText(`base.view.invalid.${ref.usage}`), params: { field: ref.label } }) }}
     </p>
   </div>
+  <!-- 文件授权是待处理的列状态。保留本次打开期间的关闭语义，在用户点击时同步发起系统确认。 -->
+  <div v-if="pendingFiles" class="base-table__operation" role="status">
+    {{ fileLinkText('base.file.pending.banner', { column: pendingFiles.label, count: pendingFiles.count }) }}
+    <BaseButton variant="plain" tone="accent" size="sm" @click="fileLinks.runtime.confirmColumn(pendingFiles.columnId)">
+      {{ fileLinkText('base.file.pending.confirm') }}
+    </BaseButton>
+    <IconButton size="xs" variant="ghost" :label="fileLinkText('base.file.pending.dismiss')"
+      @click="fileLinks.runtime.dismissPendingBanner(pendingFiles.columnId)">
+      <CloseIcon />
+    </IconButton>
+  </div>
   <!-- 工具条与网格同属表格区：放大查看的详情盖住整个表格区，窄时浮起的详情也以它的宽度判断。 -->
   <div
     v-if="tableWindow && (tableWindow.columnIds.length || (view && view.type !== 'grid'))"
-    ref="tableArea"
     class="base-document__table-area"
     @mousedown.left.self="dismissCellSelection"
   >
@@ -471,7 +384,6 @@ defineExpose({ dismissCellSelection });
     <div class="base-document__grid-detail" @mousedown.left.self="dismissCellSelection">
       <BaseBoardView
         ref="board"
-        :bottom-overlay="fallbackReview"
         v-if="view?.type === 'kanban'"
         :key="boardKey"
         :table="tableWindow"
@@ -489,7 +401,6 @@ defineExpose({ dismissCellSelection });
       />
       <BaseGalleryView
         ref="gallery"
-        :bottom-overlay="fallbackReview"
         v-else-if="view?.type === 'gallery'"
         :key="groupWindowKey"
         :table="tableWindow"
@@ -575,49 +486,8 @@ defineExpose({ dismissCellSelection });
     </div>
     <BaseAgentReviewBar v-if="!isGridMounted && review.active.value" :review="review" :columns="reviewColumns" />
     <FileLinksOverlays :controller="fileLinks" :translate="translate" />
-    <div
-      v-if="fallbackFloatingNotice"
-      ref="fallbackNoticeLayer"
-      class="base-table__floating-notice-layer"
-      :data-delete-undo-notice="
-        fallbackFloatingNotice.kind === 'delete-column' ||
-        fallbackFloatingNotice.kind === 'delete-rows'
-          ? fallbackFloatingNotice.kind
-          : undefined
-      "
-    >
-      <NotificationBar
-        :visible="true"
-        :message="fallbackFloatingNotice.text"
-        :type="fallbackFloatingNotice.isError ? 'error' : 'info'"
-        position="container"
-        :right="16"
-      >
-        <template #actions>
-          <BaseButton
-            v-if="fallbackFloatingNotice.actionLabel && fallbackFloatingNotice.onAction"
-            variant="plain"
-            tone="accent"
-            size="sm"
-            :data-grid-notice-action="fallbackFloatingNotice.kind"
-            @click="fallbackFloatingNotice.onAction"
-          >
-            {{ fallbackFloatingNotice.actionLabel }}
-          </BaseButton>
-          <IconButton
-            size="xs"
-            variant="ghost"
-            :label="sharedComponentMessage('shared.modal.close')"
-            data-grid-notice-dismiss="true"
-            @click="fallbackFloatingNotice.onDismiss"
-          >
-            <CloseIcon />
-          </IconButton>
-        </template>
-      </NotificationBar>
-    </div>
   </div>
-  <section v-else ref="emptyTable" class="base-table">
+  <section v-else class="base-table">
     <BaseGridNoColumnsEmpty
       :can-add-column="Boolean(table?.source.columnOperations)"
       :text="emptyText"
@@ -625,46 +495,5 @@ defineExpose({ dismissCellSelection });
       @add-column="startEmptyAddColumn"
     />
     <BaseAgentReviewBar v-if="review.active.value" :review="review" :columns="reviewColumns" />
-    <div
-      v-if="fallbackFloatingNotice"
-      ref="fallbackNoticeLayer"
-      class="base-table__floating-notice-layer"
-      :data-delete-undo-notice="
-        fallbackFloatingNotice.kind === 'delete-column' ||
-        fallbackFloatingNotice.kind === 'delete-rows'
-          ? fallbackFloatingNotice.kind
-          : undefined
-      "
-    >
-      <NotificationBar
-        :visible="true"
-        :message="fallbackFloatingNotice.text"
-        :type="fallbackFloatingNotice.isError ? 'error' : 'info'"
-        position="container"
-        :right="16"
-      >
-        <template #actions>
-          <BaseButton
-            v-if="fallbackFloatingNotice.actionLabel && fallbackFloatingNotice.onAction"
-            variant="plain"
-            tone="accent"
-            size="sm"
-            :data-grid-notice-action="fallbackFloatingNotice.kind"
-            @click="fallbackFloatingNotice.onAction"
-          >
-            {{ fallbackFloatingNotice.actionLabel }}
-          </BaseButton>
-          <IconButton
-            size="xs"
-            variant="ghost"
-            :label="sharedComponentMessage('shared.modal.close')"
-            data-grid-notice-dismiss="true"
-            @click="fallbackFloatingNotice.onDismiss"
-          >
-            <CloseIcon />
-          </IconButton>
-        </template>
-      </NotificationBar>
-    </div>
   </section>
 </template>

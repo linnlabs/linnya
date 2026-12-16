@@ -96,7 +96,7 @@ describe('CodeBlockView', () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('console.log(1)\nconsole.log(2)');
     expect(copyButton?.querySelector('[data-icon="copy"]')?.getAttribute('data-state')).toBe('copied');
 
-    vi.advanceTimersByTime(1500);
+    vi.runOnlyPendingTimers();
     await nextTick();
     expect(copyButton?.querySelector('[data-icon="copy"]')?.getAttribute('data-state')).toBe('default');
   });

@@ -15,7 +15,7 @@ import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
 import { resolveWorkspaceOperationFailure } from '@/domains/workspace/functions/resolveWorkspaceOperationFailure';
 import { WORKSPACE_TREE_DRAG_TYPES } from '@/domains/workspace/definitions/workspaceTreeDrag';
 
-export function useSidebarDragDrop(showError) {
+export function useSidebarDragDrop(notificationStore) {
   const uiStore = useUIStore();
   const treeStore = useWorkspaceTree();
   const { workspaceMessage } = useWorkspaceLocalization();
@@ -105,15 +105,15 @@ export function useSidebarDragDrop(showError) {
         console.log('[Sidebar] 成功移动到根目录，等待 mutation 刷新文件树');
       } else {
         console.error('[Sidebar] 移动项目到根目录失败:', result.error);
-        showError(resolveWorkspaceOperationFailure(
+        notificationStore.show(resolveWorkspaceOperationFailure(
           result,
           workspaceMessage,
           'workspace.sidebar.node.moveFailed'
-        ));
+        ), 'error');
       }
     } catch (error) {
       console.error('[Sidebar] 移动项目到根目录错误:', error);
-      showError(workspaceMessage('workspace.sidebar.node.moveFailed'));
+      notificationStore.show(workspaceMessage('workspace.sidebar.node.moveFailed'), 'error');
     } finally {
       // 任何情况下，结束根目录高亮
       isDragOverRoot.value = false;

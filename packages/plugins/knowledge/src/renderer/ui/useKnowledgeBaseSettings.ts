@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, ref, watch } from 'vue';
-import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
+import { hideWorkspaceNotification, showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { useKnowledgeBase } from '../runtime.js';
 import type { KnowledgeProjectSummary } from '../../shared';
 import { knowledgeBaseService } from '../services/knowledgeBaseService';
@@ -173,14 +173,9 @@ export function useKnowledgeBaseSettings(
       closeDeleteDialog();
       // 删除后重置当前选中知识库，回到列表视图
       kbStore.setCurrentKnowledgeBase(null);
-      showWorkspaceNotification(
-        knowledgeBaseMessage('knowledgeBase.settings.toast.deleted'),
-        'success',
-        3000
-      );
     } catch (error) {
       console.error('[KnowledgeBaseSettingsTab] 删除知识库失败:', error);
-      showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.settings.error.deleteFailed'), 'error', 4000);
+      showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.settings.error.deleteFailed'), 'error');
       closeDeleteDialog();
     }
   };
@@ -224,6 +219,7 @@ export function useKnowledgeBaseSettings(
     }
 
     const kbId = props.selectedKbId;
+    const recoveryKey = `knowledge.settings:${kbId}`;
     const controller = projectRequest;
     const projectIds = [...linkedProjectIds.value];
     try {
@@ -240,19 +236,13 @@ export function useKnowledgeBaseSettings(
 
       if (controller?.signal.aborted) return;
       await replaceKnowledgeBaseProjects(kbId, projectIds, controller?.signal);
-      if (controller?.signal.aborted) return;
-
-      // 保存成功后，给出全局成功提示
-      showWorkspaceNotification(
-        knowledgeBaseMessage('knowledgeBase.settings.toast.saved'),
-        'success',
-        3000
-      );
+      // 两步写入共用一次保存结果，基础信息成功不能撤下仍未写入的项目关联错误。
+      hideWorkspaceNotification(recoveryKey);
     } catch (error) {
       if (controller?.signal.aborted) return;
       console.error('[KnowledgeBaseSettingsTab] 保存基础信息失败:', error);
       // 保存失败时，通过通知栏给用户明确错误反馈
-      showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.settings.error.saveFailed'), 'error', 4000);
+      showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.settings.error.saveFailed'), 'error', { recoveryKey });
     } finally {
       isSaving.value = false;
     }

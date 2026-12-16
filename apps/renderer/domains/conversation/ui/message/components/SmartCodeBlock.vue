@@ -26,8 +26,8 @@
 </template>
 
 <script setup lang="ts">
+import { useCopyFeedback } from '@linnya/renderer-ui';
 import { computed } from 'vue';
-import { useActionFeedback } from '../../composables/useActionFeedback';
 import { getLowlight } from '@/domains/editor/code-highlighting';
 import { CopyIcon } from '@linnya/renderer-ui/icons';
 import { useConversationLocalization } from '../../useConversationLocalization';
@@ -191,11 +191,11 @@ const displayLanguage = computed(() => {
   return result;
 });
 
-const { feedback: copied, show: showCopied } = useActionFeedback(false);
+const { feedback: copied, show: showCopied } = useCopyFeedback(false);
 const copyCode = async () => {
   try {
     await navigator.clipboard.writeText(props.code);
-    showCopied(true, 2000);
+    showCopied(true);
   } catch (err) {
     console.error('[SmartCodeBlock] 复制失败:', err);
   }

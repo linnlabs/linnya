@@ -100,7 +100,7 @@ export function useRunDocumentChanges(input: {
         console.warn('[RunDocumentChanges] 打开改动的文档失败', { documentId: item.documentId, intent, error });
         // 只在失败时取通知与文案（都依赖 Pinia）：没装配 Pinia 的画布（夹具、单测）也能渲染尾部。
         const { conversationMessage } = useConversationLocalization();
-        useNotificationStore().show(conversationMessage('conversation.runChanges.openFailed'), 'error', 3000);
+        useNotificationStore().show(conversationMessage('conversation.runChanges.openFailed'), 'error');
       }
     },
   };

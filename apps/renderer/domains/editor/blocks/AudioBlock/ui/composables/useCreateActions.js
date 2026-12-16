@@ -8,7 +8,7 @@ import { useAudioContentActions } from '../../runtime.js';
  */
 
 import { useNotificationStore } from '@/app/notification';
-import { isOneShotModelUnavailableError } from '@app/model-inference';
+import { isOneShotModelUnavailableError, OneShotGenerationError } from '@app/model-inference';
 import { useAudioContentStore, useAudioRuntimeStore } from '../../store/index.js';
 import { proseMirrorDocToSegments } from '../content-panel/transcriptDataConverter.js';
 import { useTranscriptionRequest } from './useTranscriptionRequest.js';
@@ -114,7 +114,6 @@ const contentActions = useAudioContentActions();
             activeTab: 'summary'
           });
           
-          notificationStore.show(resolveCurrentEditorMessage('editor.audioBlock.toast.summaryCompleted'), 'success', 2000);
         },
         onError: (error) => {
           console.error('❌ [AudioPlayer] 纪要生成失败:', error);
@@ -151,7 +150,7 @@ const contentActions = useAudioContentActions();
           // 情况2: 没有转录内容，先转录再生成纪要
           notificationStore.show(resolveCurrentEditorMessage('editor.audioBlock.status.transcribingAudio'), 'info');
           
-          const transcriptionResult = await requestTranscription({ notify: true });
+          const transcriptionResult = await requestTranscription({ notify: false });
           if (transcriptionResult?.transcriptDoc) {
             await generateSummaryFromTranscript(transcriptionResult.transcriptDoc);
           } else {
@@ -163,14 +162,13 @@ const contentActions = useAudioContentActions();
       }
     } catch (error) {
       console.error('❌ [AudioPlayer] 创建内容失败:', error);
-      if (isOneShotModelUnavailableError(error)) {
-        // generateSummaryFromTranscript 的 onError 已提示具体缺模型说明，避免重复弹通用失败通知。
+      if (error instanceof OneShotGenerationError) {
+        // 生成失败已由 generateSummaryFromTranscript 的 onError 提示；通知会叠放，再弹一条就是两条。
         return;
       }
       notificationStore.show(
         resolveCurrentEditorMessage('editor.audioBlock.toast.operationFailed'),
-        'error',
-        3000
+        'error'
       );
     }
   };

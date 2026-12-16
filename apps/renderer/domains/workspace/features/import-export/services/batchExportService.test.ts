@@ -147,7 +147,6 @@ describe('批量导出结果提示', () => {
     expect(describeBatchExportResult(success({}), workspaceMessage)).toEqual({
       message: 'workspace.sidebar.fileTree.batchExportComplete {"count":3}',
       type: 'success',
-      durationMs: 3000,
     });
     expect(describeBatchExportResult(success({ skippedPluginDocumentCount: 2 }), workspaceMessage).message)
       .toBe('workspace.sidebar.fileTree.batchExportComplete {"count":3} workspace.sidebar.fileTree.batchExportPluginDocumentsSkipped {"count":2}');

@@ -7,6 +7,7 @@ import type {
   OperationResult,
   OperationResultWithData,
   WorkspaceConfirmOptions,
+  WorkspaceNotificationOptions,
   WorkspaceRuntimePort,
 } from '@linnya/plugin-host-contract/renderer/workspaceRuntime';
 
@@ -34,11 +35,14 @@ export type {
   PluginOperationDiagnosticCode,
   WorkspaceConfirmOptions,
   WorkspaceFolderEntry,
+  WorkspaceNotificationOptions,
   WorkspaceRuntimePort,
   WorkspaceTreeDragTypes,
 } from '@linnya/plugin-host-contract/renderer/workspaceRuntime';
 // 文件树拖放类型名是宿主定义的常量；插件读这一份，不自己写字面量。
 export { WORKSPACE_TREE_DRAG_TYPES } from '@/domains/workspace/definitions/workspaceTreeDrag';
+
+export { documentSaveNotificationKey, projectAssociationNotificationKey } from '@/app/notification/functions/recoveryKeys';
 
 export class FileSessionOpenCancelledError extends Error {
   constructor(session: FileSessionDescriptor) {
@@ -110,9 +114,13 @@ export function setActiveFileSaving(saving: boolean): void {
 export function showWorkspaceNotification(
   message: string,
   type: 'info' | 'success' | 'warning' | 'error',
-  duration?: number,
+  options?: WorkspaceNotificationOptions,
 ): void {
-  getWorkspaceRuntimePort().showNotification(message, type, duration);
+  getWorkspaceRuntimePort().showNotification(message, type, options);
+}
+
+export function hideWorkspaceNotification(recoveryKey: string): void {
+  getWorkspaceRuntimePort().hideNotification(recoveryKey);
 }
 
 export function confirmWorkspaceAction(options: WorkspaceConfirmOptions): Promise<boolean> {

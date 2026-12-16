@@ -43,5 +43,5 @@ export function createKnowledgeDocumentActions(onError: (error: unknown) => void
 }
 export const knowledgeDocumentActions = createKnowledgeDocumentActions(error => {
   showWorkspaceNotification(error instanceof Error ? error.message
-    : resolveCurrentKnowledgeBaseMessage('knowledgeBase.addDocument.failed'), 'error', 4000);
+    : resolveCurrentKnowledgeBaseMessage('knowledgeBase.addDocument.failed'), 'error');
 });

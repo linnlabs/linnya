@@ -117,8 +117,7 @@
 <script setup lang="ts">
 import { ToolActivityIndicator } from '../../../shared/execution-presentation';
 import { computed, ref, type CSSProperties } from 'vue';
-import { useActionFeedback } from '../../composables/useActionFeedback';
-import { IconButton, ImagePreviewModal, useImagePreviewSource } from '@linnya/renderer-ui';
+import { IconButton, ImagePreviewModal, useImagePreviewSource, useCopyFeedback } from '@linnya/renderer-ui';
 import type { ImageGenerationPresentationImage } from './definitions/imageGenerationPresentation';
 import { ZoomInIcon } from '@linnya/renderer-ui/icons';
 import { CopyIcon } from '@linnya/renderer-ui/icons';
@@ -157,7 +156,7 @@ const isPreviewModalOpen = ref(false);
 const previewImageUrl = ref<string>('');
 
 // 复制状态跟踪
-const { feedback: copiedImageUrl, show: showCopiedFeedback } = useActionFeedback<string | null>(null);
+const { feedback: copiedImageUrl, show: showCopiedFeedback } = useCopyFeedback<string | null>(null);
 const mediaImageEntryCache = new Map<string, Pick<ImageEntry, 'url' | 'fileName'>>();
 
 // 检查路径是否为本地文件路径
@@ -295,7 +294,7 @@ const copyImage = async (imageUrl: string) => {
       console.log('图片已复制到剪贴板');
 
       // 设置复制成功状态
-      showCopiedFeedback(imageUrl, 2000);
+      showCopiedFeedback(imageUrl);
 
       return;
     }
@@ -309,7 +308,7 @@ const copyImage = async (imageUrl: string) => {
     console.log('图片已复制到剪贴板');
 
     // 设置复制成功状态
-    showCopiedFeedback(imageUrl, 2000);
+    showCopiedFeedback(imageUrl);
   } catch (error) {
     console.error('复制图片失败:', error);
     // 如果复制失败，尝试复制图片 URL
@@ -318,7 +317,7 @@ const copyImage = async (imageUrl: string) => {
       console.log('图片链接已复制到剪贴板');
 
       // 即使是复制链接，也显示已复制状态
-      showCopiedFeedback(imageUrl, 2000);
+      showCopiedFeedback(imageUrl);
     } catch (urlError) {
       console.error('复制图片链接也失败:', urlError);
     }

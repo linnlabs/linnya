@@ -28,10 +28,10 @@ async function addSelection(targetKbId: string) {
     const result = await addMarkdownDocumentToKb({ targetKbId,
       documentName: snapshot.displayName, markdown: snapshot.markdown, signal: controller.signal });
     if (!controller.signal.aborted) showWorkspaceNotification(
-      knowledgeBaseMessage('knowledgeBase.addDocument.success', { fileName: result.fileName }), 'success', 3000);
+      knowledgeBaseMessage('knowledgeBase.addDocument.success', { fileName: result.fileName }), 'success');
   } catch (error) {
     if (!controller.signal.aborted) showWorkspaceNotification(
-      error instanceof Error ? error.message : knowledgeBaseMessage('knowledgeBase.addDocument.failed'), 'error', 3000);
+      error instanceof Error ? error.message : knowledgeBaseMessage('knowledgeBase.addDocument.failed'), 'error');
   } finally { if (upload === controller) upload = null; }
 }
 </script>

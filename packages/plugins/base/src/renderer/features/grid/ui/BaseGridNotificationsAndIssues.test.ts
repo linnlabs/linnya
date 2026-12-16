@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { showNotice, hideNotice, lastNoticeAction } from '../../../shared/testkit/workspaceNotifications';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import { createApp, h, nextTick } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,13 +13,13 @@ async function flushUi(): Promise<void> {
   await nextTick();
 }
 
-describe('BaseGrid 错误提示条、单元格标注与提示气泡', () => {
+describe('BaseGrid 错误通知、单元格标注与提示气泡', () => {
   const columns: readonly BaseGridColumn[] = [
     { id: 'c0', label: '名称', type: 'text', width: 200 },
     { id: 'c1', label: '金额', type: 'number', width: 120 },
   ];
 
-  it('非错误防护提示走中性 NotificationBar，支持鼠标与键盘关闭；行首手柄不弹提示，不能拖动的原因写在手柄菜单里', async () => {
+  it('排序或标题列限制通过宿主说明，行首手柄的不可拖动原因仍留在菜单', async () => {
     const adapter = createDevGridFixture({ rows: 3, columns: 2, delayMs: 0 });
     const table: BaseGridTableSource = {
       source: adapter.source,
@@ -78,45 +79,13 @@ describe('BaseGrid 错误提示条、单元格标注与提示气泡', () => {
       await flushUi();
       expect(handleBtn.getAttribute('aria-expanded')).toBe('false');
 
-      // 2. 尝试在排序视图里拖动行序 -> 中性 info 通知条（不是红色错误），且不用裸 <p role="alert">
-      const moved = await gridHandle!.reorderRowsByIndices(0, 1, 'after');
-      expect(moved).toBe(false);
+      expect(showNotice).not.toHaveBeenCalled();
+      expect(await gridHandle!.reorderRowsByIndices(0, 1, 'after')).toBe(false);
       await flushUi();
-
-      const noticeLayer = host.querySelector<HTMLElement>('.base-grid__floating-notice-layer')!;
-      expect(noticeLayer.getAttribute('data-grid-status-error')).toBeNull();
-      expect(noticeLayer.querySelector('.notification-bar.notification-type-info[role="status"]')).not.toBeNull();
-      expect(noticeLayer.querySelector('.notification-type-error')).toBeNull();
-
-      // 鼠标点击关闭按钮
-      const dismissBtn = noticeLayer.querySelector<HTMLButtonElement>(
-        '[data-grid-notice-dismiss="true"]'
-      )!;
-      expect(dismissBtn).not.toBeNull();
-      dismissBtn.click();
+      expect(showNotice).toHaveBeenLastCalledWith(expect.stringContaining('排序'), 'info');
+      expect(await gridHandle!.hideColumn('c0')).toBe(false);
       await flushUi();
-      expect(
-        noticeLayer.querySelector('.notification-bar:not(.notification-fade-leave-active)')
-      ).toBeNull();
-
-      // 3. 尝试隐藏标题列 -> 同样走中性提示条，并用键盘聚焦关闭
-      const hidden = await gridHandle!.hideColumn('c0');
-      expect(hidden).toBe(false);
-      await flushUi();
-
-      expect(noticeLayer.getAttribute('data-grid-status-error')).toBeNull();
-      expect(noticeLayer.querySelector('.notification-bar.notification-type-info[role="status"]')).not.toBeNull();
-      const dismissBtn2 = noticeLayer.querySelector<HTMLButtonElement>(
-        '[data-grid-notice-dismiss="true"]'
-      )!;
-      dismissBtn2.focus();
-      expect(document.activeElement).toBe(dismissBtn2);
-      dismissBtn2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      dismissBtn2.click();
-      await flushUi();
-      expect(
-        noticeLayer.querySelector('.notification-bar:not(.notification-fade-leave-active)')
-      ).toBeNull();
+      expect(showNotice).toHaveBeenLastCalledWith(expect.stringContaining('标题列'), 'info');
     } finally {
       app.unmount();
       host.remove();
@@ -124,7 +93,7 @@ describe('BaseGrid 错误提示条、单元格标注与提示气泡', () => {
     }
   });
 
-  it('真实写入失败走红色错误通知条，问题单元格不放 title 而是通过 aria-invalid 与活动格通知条展示，支持鼠标与键盘清除', async () => {
+  it('粘贴失败保留问题格和辅助说明，宿主可清除标注，重试成功撤回同一报错', async () => {
     const adapter = createDevGridFixture({ rows: 3, columns: 2, delayMs: 0 });
     const table: BaseGridTableSource = {
       source: adapter.source,
@@ -172,7 +141,7 @@ describe('BaseGrid 错误提示条、单元格标注与提示气泡', () => {
       app.mount(host);
       await flushUi();
 
-      // 选中数字列第 0 行，粘贴非法数字触发问题单元格与红色错误通知条
+      // 粘贴非法数字后，读屏说明和宿主通知应能定位到同一个问题格。
       const numCell = host.querySelector<HTMLElement>(
         '.base-grid__cell[data-row-index="0"][data-column-id="c1"]'
       )!;
@@ -191,38 +160,28 @@ describe('BaseGrid 错误提示条、单元格标注与提示气泡', () => {
       expect(describedBy).toBeTruthy();
       expect(document.getElementById(describedBy!)?.textContent?.trim()).toBeTruthy();
 
-      // 红色错误通知条展示在容器浮层内，包含该单元格的错误说明
-      const noticeLayer = host.querySelector<HTMLElement>('.base-grid__floating-notice-layer')!;
-      expect(noticeLayer.getAttribute('data-grid-status-error')).toBe('true');
-      expect(noticeLayer.querySelector('.notification-bar.notification-type-error[role="alert"]')).not.toBeNull();
-
-      // 键盘聚焦「清除标注」并触发清除
-      const clearActionBtn = noticeLayer.querySelector<HTMLButtonElement>(
-        '[data-grid-notice-action="action"]'
-      )!;
-      expect(clearActionBtn).not.toBeNull();
-      clearActionBtn.focus();
-      expect(document.activeElement).toBe(clearActionBtn);
-      clearActionBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      clearActionBtn.click();
+      const failure = showNotice.mock.lastCall;
+      expect(failure?.[1]).toBe('error');
+      expect(failure?.[0]).toContain(document.getElementById(describedBy!)?.textContent?.trim());
+      const key = failure?.[2]?.recoveryKey;
+      expect(key).toBeTruthy();
+      const clear = lastNoticeAction();
+      expect(clear.label).toBe('清除标注');
+      await clear.onClick();
       await flushUi();
-
       expect(numCell.getAttribute('data-issue')).toBeNull();
-      expect(
-        noticeLayer.querySelector('.notification-bar:not(.notification-fade-leave-active)')
-      ).toBeNull();
+      expect(hideNotice).toHaveBeenCalledWith(key);
 
-      // 再触发一次并用鼠标点击「清除标注」
       await gridHandle!.pasteClipboardData({ text: '还是不是数字' });
       await flushUi();
-      expect(
-        noticeLayer.querySelector('.notification-bar.notification-type-error[role="alert"]')
-      ).not.toBeNull();
-      noticeLayer.querySelector<HTMLButtonElement>('[data-grid-notice-action="action"]')!.click();
+      expect(showNotice.mock.lastCall?.[2]?.recoveryKey).toBe(key);
+      await clear.onClick();
+      expect(numCell.getAttribute('data-issue')).toBe('true');
+      hideNotice.mockClear();
+      await gridHandle!.pasteClipboardData({ text: '127' });
       await flushUi();
-      expect(
-        noticeLayer.querySelector('.notification-bar:not(.notification-fade-leave-active)')
-      ).toBeNull();
+      expect(numCell.getAttribute('data-issue')).toBeNull();
+      expect(hideNotice).toHaveBeenCalledWith(key);
     } finally {
       app.unmount();
       host.remove();

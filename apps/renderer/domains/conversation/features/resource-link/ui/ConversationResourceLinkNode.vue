@@ -139,7 +139,6 @@ async function openTarget(): Promise<void> {
     notificationStore.show(
       conversationMessage('conversation.resourceLink.openFailed'),
       'error',
-      3000,
     );
   }
 }

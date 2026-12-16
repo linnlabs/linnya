@@ -58,7 +58,9 @@ vi.mock('@plugin/renderer/exportArtifact', () => ({
   requestExportArtifactTarget: requestTargetMock,
 }));
 
-vi.mock('@plugin/renderer/workspaceRuntime', () => ({
+vi.mock('@plugin/renderer/workspaceRuntime', async importOriginal => ({
+  ...await importOriginal<typeof import('@plugin/renderer/workspaceRuntime')>(),
+  hideWorkspaceNotification: vi.fn(),
   notifyWorkspaceDocumentOpened: vi.fn(async () => ({ success: true })),
   showWorkspaceNotification: showNotificationMock,
 }));

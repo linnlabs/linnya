@@ -35,8 +35,6 @@ const DETACHED_RUNTIME: FileLinksRuntime = {
   offerRepair: () => undefined,
   showNotice: () => undefined,
   pendingCount: () => 0,
-  notice: shallowRef(null),
-  clearNotice: () => undefined,
   pendingBanner: shallowRef(null),
   dismissPendingBanner: () => undefined,
 };

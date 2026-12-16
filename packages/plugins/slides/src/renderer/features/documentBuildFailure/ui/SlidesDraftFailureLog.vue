@@ -36,9 +36,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, getCurrentScope, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useLocalization } from '@app/localization';
-import { IconButton, useTimer } from '@linnya/renderer-ui';
+import { IconButton, useCopyFeedback } from '@linnya/renderer-ui';
 import { ChevronIcon, CopyIcon } from '@linnya/renderer-ui/icons';
 import { DOCUMENT_BUILD_FAILURE_FALLBACKS } from '../definitions/documentBuildFailureMessages';
 
@@ -46,12 +46,8 @@ const props = defineProps<{
   log: string;
 }>();
 
-const COPY_FEEDBACK_DURATION_MS = 2_000;
-
 const expanded = ref(false);
-const copyFeedback = ref<'idle' | 'copied' | 'failed'>('idle');
-const scope = getCurrentScope();
-const copyFeedbackTimer = useTimer();
+const { feedback: copyFeedback, show: settleCopyFeedback } = useCopyFeedback<'idle' | 'copied' | 'failed'>('idle');
 
 const localization = useLocalization();
 const message = (key: keyof typeof DOCUMENT_BUILD_FAILURE_FALLBACKS): string =>
@@ -62,15 +58,6 @@ const copyButtonTitle = computed(() => {
   if (copyFeedback.value === 'failed') return message('slides.buildFailureLog.copyFailed');
   return message('slides.buildFailureLog.copy');
 });
-
-function settleCopyFeedback(next: 'copied' | 'failed'): void {
-  // 写剪贴板可能晚于错误面板关闭，不能在作用域释放后再开始计时。
-  if (!scope?.active) return;
-  copyFeedback.value = next;
-  copyFeedbackTimer.start(() => {
-    copyFeedback.value = 'idle';
-  }, COPY_FEEDBACK_DURATION_MS);
-}
 
 async function copyLog(): Promise<void> {
   try {

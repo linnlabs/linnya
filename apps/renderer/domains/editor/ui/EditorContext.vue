@@ -20,7 +20,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, on
 
 // --- Pinia 状态管理导入 ---
 import { useFileStore } from '@/app/active-document'
-import { useNotificationStore } from '@/app/notification'
 import { useUIStore } from '../../../shared/stores/ui'
 import { useFindReplaceStore } from '../features/FindReplace'
 
@@ -83,7 +82,6 @@ import { matchesAiWritingShortcut } from '../features/AiWriting/keyboard/AiInter
 // --- UI 状态管理 ---
 const uiStore = useUIStore()
 const fileStore = useFileStore()
-const notificationStore = useNotificationStore()
 const findReplaceStore = useFindReplaceStore()
 
 // --- 编辑器实例引用 ---
@@ -384,9 +382,6 @@ onMounted(async () => {
   window.addEventListener('sidebar-anim-start', handleSidebarAnimationStart)
   window.addEventListener('sidebar-anim-end', handleSidebarAnimationEnd)
   
-  // 将 notificationStore 挂载到全局
-  window.__APP_NOTIFICATION_STORE__ = notificationStore;
-  
   // --- 滚动同步逻辑已移至 setup 顶层作用域 ---
 
   // --- 新的初始化流程 ---
@@ -403,7 +398,6 @@ onMounted(async () => {
     initialContent,
     fileStore,
     uiStore,
-    notificationStore,
     annotationStoreInstance,
     layoutManagerInstance,
     cleanupBlockEventHandler,

@@ -61,7 +61,6 @@ if (import.meta.env.DEV && import.meta.env.MODE !== 'test') {
  * @param {object} options.initialContent - 编辑器的初始内容
  * @param {import('@/app/active-document').useFileStore} options.fileStore - File Store
  * @param {import('../shared/stores/ui').useUIStore} options.uiStore - UI Store
- * @param {import('@/app/notification').useNotificationStore} options.notificationStore - Notification Store
  * @param {import('vue').Ref<object|null>} options.annotationStoreInstance - 批注存储实例的 Ref
  * @param {import('vue').Ref<object|null>} options.layoutManagerInstance - 布局管理器实例的 Ref
  * @param {import('vue').Ref<Function|null>} options.cleanupBlockEventHandler - 块事件处理器清理函数的 Ref
@@ -73,7 +72,6 @@ export function createEditor({
   initialContent,
   fileStore,
   uiStore,
-  notificationStore,
   annotationStoreInstance,
   layoutManagerInstance,
   cleanupBlockEventHandler,
@@ -150,23 +148,11 @@ export function createEditor({
     },
     
     onTransaction({ editor: txEditor, transaction }) {
-      // pending 注入批处理期间跳过 dirty 标记和通知
+      // pending 注入批处理期间跳过 dirty 标记
       if (isPendingProjectionBatch(txEditor)) return;
 
       if (transaction.docChanged && !transaction.getMeta('internal')) {
         fileStore.setDirty(true);
-      }
-
-      // 检查用户通知元数据并使用 nextTick
-      const notificationMeta = transaction.getMeta('userNotification');
-      if (notificationMeta && notificationMeta.message) {
-        nextTick(() => {
-          notificationStore.show(
-            notificationMeta.message, 
-            notificationMeta.type || 'warning', 
-            notificationMeta.duration || 3000
-          );
-        });
       }
     },
     

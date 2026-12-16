@@ -127,7 +127,7 @@ import { ActionButtons, BaseButton, SkeletonRows, MiddleTruncateText } from '@li
 import { LibraryIcon } from '@linnya/renderer-ui/icons';
 import { useKnowledgeBase } from '../runtime.js';
 import { readProjectKnowledgeBaseIds, replaceProjectKnowledgeBases } from '../services/knowledgeProjectLinks';
-import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
+import { hideWorkspaceNotification, projectAssociationNotificationKey, showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { useKnowledgeBaseLocalization } from '../ui/useKnowledgeBaseLocalization';
 import { createProjectAssociationSession } from './orchestration/projectAssociationSession';
 
@@ -146,14 +146,18 @@ const { knowledgeBaseMessage } = useKnowledgeBaseLocalization();
 // 当前项目 ID 的只读映射，方便模板使用
 const projectId = computed(() => props.projectId);
 
+// 项目创建时关联未写入，也能在这里补存。即使等待期间弹层关闭，真实写入成功仍可撤回原项目报错。
+const recoveryKey = projectAssociationNotificationKey(props.projectId);
 const session = createProjectAssociationSession(props.projectId, {
   loadCatalog: () => kbStore.ensureDataLoaded(),
   readLinks: readProjectKnowledgeBaseIds,
-  replaceLinks: replaceProjectKnowledgeBases,
-  loadFailed: () => showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.projectAssociation.loadFailed'), 'error', 4000),
-  saveFailed: () => showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.projectAssociation.saveFailed'), 'error', 4000),
+  async replaceLinks(id, ids) {
+    await replaceProjectKnowledgeBases(id, ids);
+    hideWorkspaceNotification(recoveryKey);
+  },
+  loadFailed: () => showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.projectAssociation.loadFailed'), 'error'),
+  saveFailed: () => showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.projectAssociation.saveFailed'), 'error', { recoveryKey }),
   saved() {
-    showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.projectAssociation.updated'), 'success', 3000);
     emit('close');
   },
 });

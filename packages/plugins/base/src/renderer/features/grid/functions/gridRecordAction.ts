@@ -16,7 +16,7 @@ export type ExecuteRecordRowActionResult =
 
 /**
  * 供看板、画廊与记录详情共享的单条记录结构动作执行器（复制、在下方新建、移入回收站）。
- * 成功后统一写入该表的内存撤销栈，移入回收站会自动触发底部浮层撤回提示。
+ * 成功后统一写入该表的内存撤销栈，移入回收站会自动触发宿主撤销提示。
  */
 export async function executeRecordRowAction(input: {
   readonly containerId: string;

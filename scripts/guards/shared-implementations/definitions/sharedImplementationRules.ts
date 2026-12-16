@@ -13,6 +13,10 @@ export interface SharedImplementationRule {
   readonly id: string;
   /** 逐行匹配；一行算一次。 */
   readonly pattern: RegExp;
+  /** 只给明确检查样式的规则开放独立 CSS 文件。 */
+  readonly includeCss?: boolean;
+  /** 正则只做预筛，调用位置与参数由脚本语法树确认。 */
+  readonly notificationCall?: 'duration' | 'copy';
   /** 仅完整函数体这类跨行规则使用；不把同样的内联表达式算成本地实现。 */
   readonly wholeSource?: boolean;
   /** 按 AST 函数体结构识别与对应 Foundation 原语同构的本地函数定义（与名字匹配去重）。 */
@@ -64,7 +68,50 @@ const COLOR_VISION_MATRIX_PREFIXES = [
   '0.367322', '0.860646', '0.227968', '0.280085', '0.672501', '0.047413', '0.968881',
 ] as const;
 
+const notificationScope = ['apps/renderer/', 'packages/plugins/'];
+const notificationClass = String.raw`(?:\btoast|_toast|notification-bar|notice-bar|snackbar)(?=\b|_)`;
+
 export const SHARED_IMPLEMENTATION_RULES: readonly SharedImplementationRule[] = [
+  {
+    id: 'RENDERER-notification-bar',
+    pattern: /<(?:NotificationBar|notification-bar)\b|\b(?:h|createVNode)\(\s*NotificationBar\b/gu,
+    wholeSource: true,
+    scope: notificationScope,
+    owners: ['apps/renderer/app/notification/ui/GlobalNotificationBar.vue'],
+    use: '通知只在全局通知区渲染，宿主用 useNotificationStore().show，插件用 showWorkspaceNotification。',
+  },
+  {
+    id: 'RENDERER-notification-style',
+    // 普通表单错误、对话中的执行记录也可能使用 notice 或 role="alert"，不按角色和单个 notice 猜测。
+    pattern: new RegExp([
+      String.raw`<\w*(?:toast(?:bar|message)?|snackbar)\b`,
+      String.raw`\bclass\s*=\s*['"][\w -]*${notificationClass}`,
+      // 样式要有选择器和花括号，避免把 editor.toast.xxx 文案键、查询 DOM 的字符串计入基线。
+      String.raw`\.[\w-]*${notificationClass}[\w .:#,>-]*\s*\{`,
+      String.raw`\.[\w-]*(?:notification|notice)\b[\w .:#,-]*\{[^{}]*\bposition\s*:\s*fixed\b`,
+    ].join('|'), 'giu'),
+    wholeSource: true,
+    includeCss: true,
+    scope: notificationScope,
+    owners: ['apps/renderer/app/notification/'],
+    use: '全局浮动通知的定位和外观由 app/notification 和 Renderer UI 提供，业务不自绘 toast。',
+  },
+  {
+    id: 'RENDERER-notification-duration',
+    pattern: /\b(?:show|showNotification|showWorkspaceNotification|notify)\b/u,
+    notificationCall: 'duration',
+    scope: notificationScope,
+    owners: [],
+    use: '通知时长由宿主按类型决定，第三参只传操作或保留选项。',
+  },
+  {
+    id: 'RENDERER-copy-feedback',
+    pattern: /cop(?:y|ied)/iu,
+    notificationCall: 'copy',
+    scope: notificationScope,
+    owners: [],
+    use: '复制按钮用 @linnya/renderer-ui 的 useCopyFeedback，不自设恢复计时。',
+  },
   {
     id: 'EDITOR-scroll-root',
     pattern: /\b(?:closest|querySelector)(?:\?\.)?\s*(?:<[^>]+>)?\s*\(\s*['"`]\.editor-shell['"`]/gu,

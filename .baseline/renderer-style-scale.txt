@@ -184,7 +184,6 @@
 1	SCALE-07-duration	packages/plugins/slides/src/renderer/ui/shared/SlidesStatusState.css
 1	SCALE-08-easing	packages/plugins/slides/src/renderer/ui/shared/SlidesStatusState.css
 1	SCALE-05-spacing	packages/renderer-ui/src/features/feedback/styles/CharacterCount.css
-1	MOTION-02-non-compositor-motion	packages/renderer-ui/src/features/feedback/styles/NotificationBar.css
 1	SCALE-06-z-index	packages/renderer-ui/src/features/feedback/styles/ScrollToBottomButton.css
 1	SCALE-04-radius	packages/renderer-ui/src/features/floating-panels/styles/DraggablePanel.css
 1	SCALE-06-z-index	packages/renderer-ui/src/features/floating-panels/styles/DraggablePanel.css

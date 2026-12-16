@@ -16,7 +16,6 @@
 @import './image/ImageBlockView.css';
 @import './image/ImageResizePanel.css';
 @import './audio/AudioPlayer.css';
-@import './audio/AudioStatusMessage.css';
 @import './audio/AudioWaveform.css';
 @import './audio/RecordingControls.css';
 @import '../../blocks/TableBlock/styles/TableCellContentBlock.css';

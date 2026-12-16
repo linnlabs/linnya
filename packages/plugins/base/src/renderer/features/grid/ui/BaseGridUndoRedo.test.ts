@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import '../../../shared/testkit/workspaceNotifications';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import { createApp, h, nextTick, shallowRef } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
@@ -166,6 +167,10 @@ describe('BaseGrid 与 BaseBoardView 表内撤销与重做', () => {
       await gridRef.value!.undo();
       await flushUi();
       expect(host.textContent).toContain('有 1 个单元格已被修改，未撤销');
+      expect(cellText(0, 'c0')).toBe('Agent 外部写入');
+      host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click();
+      await nextTick();
+      expect(host.textContent).not.toContain('有 1 个单元格已被修改，未撤销');
       expect(cellText(0, 'c0')).toBe('Agent 外部写入');
     } finally {
       app.unmount();

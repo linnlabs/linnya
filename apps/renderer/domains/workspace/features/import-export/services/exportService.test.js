@@ -44,6 +44,6 @@ describe('Markdown PDF 交付', () => {
     prepare.mockRejectedValueOnce(new Error('chart render failed'));
     await exportAsPDF({ getHTML: () => '<figure>图表</figure>' });
     expect(savePdf).not.toHaveBeenCalled();
-    expect(notify).toHaveBeenCalledWith('workspace.export.service.pdfUnavailable', 'error', 4000);
+    expect(notify).toHaveBeenCalledWith('workspace.export.service.pdfUnavailable', 'error');
   });
 });

@@ -65,9 +65,6 @@
       <p v-if="page === 'files' && fieldMatchFailure" class="project-overview__hint" role="status">
         {{ workspaceMessage('workspace.projectOverview.fieldMatchFailed', { message: fieldMatchFailure }) }}
       </p>
-      <p v-if="page === 'files' && actionError" class="project-overview__hint project-overview__hint--error" role="alert">
-        {{ actionError }}
-      </p>
       <p v-if="page === 'files' && searchTruncated" class="project-overview__hint">
         {{ workspaceMessage('workspace.projectOverview.searchTruncated', { count: PROJECT_OVERVIEW_CONTENT_SEARCH_MAX_MATCHES }) }}
       </p>
@@ -185,7 +182,8 @@
 import { computed, onMounted, ref, toRef, watch } from 'vue';
 import { formatStorageBytes, useHistoryTime } from '@app/localization';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
-import { useEscapeLayer, useTimer } from '@linnya/renderer-ui';
+import { useNotificationStore } from '@/app/notification';
+import { useEscapeLayer } from '@linnya/renderer-ui';
 import type { SemanticSchemaOverview } from '@app/schemas';
 import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLocalization';
 import SemanticSchemaModal from '@/domains/workspace/features/semantic-schema/ui/SemanticSchemaModal.vue';
@@ -303,17 +301,10 @@ watch(projectIdRef, () => {
   filters.value = { ...EMPTY_PROJECT_OVERVIEW_FILTERS };
   sort.value = DEFAULT_PROJECT_OVERVIEW_SORT;
   view.value = DEFAULT_PROJECT_OVERVIEW_VIEW;
-  actionError.value = null;
   selectedDocumentId.value = null;
 });
 
-// 写入失败（保存筛选、看板改值）的一句提示，几秒后自动消失。
-const actionError = ref<string | null>(null);
-const actionErrorTimer = useTimer();
-function reportError(message: string): void {
-  actionError.value = message;
-  actionErrorTimer.start(() => { actionError.value = null; }, 6_000);
-}
+const notifications = useNotificationStore();
 
 const { matches: fieldMatches, failure: fieldMatchFailure } = useProjectFieldMatches(
   projectIdRef,
@@ -340,7 +331,7 @@ const {
   filters,
   sort,
   view,
-  reportError,
+  notifications,
   saveFailedMessage: () => workspaceMessage('workspace.projectOverview.savedFilters.saveFailed'),
 });
 
@@ -446,7 +437,7 @@ const {
   rows: sortedRows,
   rowsById: rows,
   refreshDocuments,
-  reportError,
+  notifications,
   messages: {
     unset: () => workspaceMessage('workspace.projectOverview.board.unset'),
     moveConflict: () => workspaceMessage('workspace.projectOverview.board.moveConflict'),

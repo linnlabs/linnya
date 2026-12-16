@@ -58,7 +58,6 @@ export function usePluginStoreDetailPage(listing: Readonly<Ref<PluginStoreListin
           errorMessage: resolvePluginRuntimeUserErrorMessage(detailError.value, pluginStoreMessage),
         }),
         'error',
-        4000,
       );
     } finally {
       isDetailLoading.value = false;
@@ -104,7 +103,6 @@ export function usePluginStoreDetailPage(listing: Readonly<Ref<PluginStoreListin
           ),
         }),
         'error',
-        3500,
       );
     }
   }

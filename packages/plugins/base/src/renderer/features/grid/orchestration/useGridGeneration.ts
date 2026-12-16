@@ -355,7 +355,8 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     const colOps = options.table.value.source.columnOperations;
     const gen = options.table.value.source.generation;
     const dlg = activeDialog.value;
-    if (!colOps || !gen || dlg?.mode !== 'create') return false;
+    // 提交前会等名称换好，连点的两次可能同时等到，只能建一列。
+    if (!colOps || !gen || dlg?.mode !== 'create' || dlg.busy) return false;
 
     activeDialog.value = { ...dlg, busy: true, errorReason: null, modelMissingKind: null };
     try {

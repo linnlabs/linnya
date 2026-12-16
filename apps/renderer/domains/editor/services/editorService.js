@@ -2,6 +2,8 @@
 // 该文件封装了与编辑器状态和文件内容交互的核心业务逻辑。
 
 import { scheduleEditorIdleTask } from '../ui/scheduling/editorIdleScheduler';
+import { documentSaveNotificationKey } from '@/app/notification';
+import { errorToString } from '@linnya/foundation';
 import { nextTick } from 'vue';
 import { countTextUnitsZhEn } from '@app/schemas';
 import { useEditorDocumentSettingsStore } from '../features/DocumentSettings';
@@ -60,9 +62,22 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
     pendingCharacterCounts.set(editor, cancel);
     editor.on('destroy', cancel);
   };
+  const refreshKey = `markdown.refresh:${documentId}`;
+  const revisionKey = `markdown.commit:${documentId}`;
   const session = beginMarkdownDocumentSession(editor, documentId, {
     setDirty: dirty => fileStore.setDirty(dirty),
-    reportError: error => notificationStore.show(error instanceof Error ? error.message : String(error), 'error', 0),
+    // 刷新也可能遇到本地草稿与远端的合并冲突，草稿尚未落库时需让用户处理。
+    reportError: (error, operation) => {
+      const recoveryKey = operation === 'commit' ? revisionKey : fileStore.isDirty ? refreshKey : undefined;
+      notificationStore.show(errorToString(error), 'error', { recoveryKey });
+    },
+    onOperationSucceeded: operation => {
+      // 成功写入也安装了最新基线。抽成笔记、处理修订均可绕过文件管理器直接提交正文。
+      notificationStore.hide(refreshKey);
+      if (operation !== 'refresh') notificationStore.hide(documentSaveNotificationKey(documentId));
+      // 普通保存并未执行用户的修订决定，不能据此撤下决策失败。
+      if (operation === 'commit') notificationStore.hide(revisionKey);
+    },
     onSnapshotInstalled: () => {
       annotationStoreRef.value?.loadAnnotations();
       // 原子安装快照不触发输入 update；接受/拒绝修订和刷新也须同步展示字数。

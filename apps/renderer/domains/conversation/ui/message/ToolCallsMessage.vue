@@ -368,7 +368,7 @@ function handleRegistryTitleDocumentClick(link: NonNullable<ToolTitleConfig['doc
     parentId: link.parentId ?? null,
   }).catch((error: unknown) => {
     console.error('[ToolCallsMessage] 打开工具关联文档失败:', error);
-    notificationStore.show(conversationMessage('conversation.tool.error.openDocumentFailedGeneric'), 'error', 3000);
+    notificationStore.show(conversationMessage('conversation.tool.error.openDocumentFailedGeneric'), 'error');
   });
 }
 

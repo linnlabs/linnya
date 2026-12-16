@@ -14,7 +14,7 @@ import { beginMarkdownDocumentSession, loadMarkdownDocumentSession, refreshMarkd
 import { setFlag } from '../../../ui/services/editorFeatureFlags';
 import type { MarkdownRevisionCommit, MarkdownRevisionSnapshot } from '@app/schemas';
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), dirty: vi.fn(), report: vi.fn() }));
+const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), dirty: vi.fn(), report: vi.fn(), recovered: vi.fn() }));
 vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: {
   'read-document': mocks.read, 'commit-markdown-revision': mocks.commit,
 } }));
@@ -57,7 +57,9 @@ function createEditor() {
 }
 async function open(editor: Editor, data: MarkdownRevisionSnapshot, documentId = 'doc-a') {
   mocks.read.mockResolvedValueOnce({ success: true, data });
-  const session = beginMarkdownDocumentSession(editor, documentId, { setDirty: mocks.dirty, reportError: mocks.report });
+  const session = beginMarkdownDocumentSession(editor, documentId, {
+    setDirty: mocks.dirty, reportError: mocks.report, onOperationSucceeded: mocks.recovered,
+  });
   await loadMarkdownDocumentSession(editor, session); return session;
 }
 function editBlock(editor: Editor, blockIndex: number, text: string) {
@@ -136,6 +138,10 @@ it('全部接受与本地未保存正文一起提交，失败不清除视图或�
   expect(editor.state.doc.textContent).toContain('local draft');
   expect(useRevisionStore(editor).canonicalPendingBlockCount.value).toBe(1);
   expect(editor.isEditable).toBe(true);
+  expect(mocks.recovered).not.toHaveBeenCalled();
+  mocks.commit.mockResolvedValueOnce({ success: true, data: snapshot(['accepted', 'local draft'], [], 2) });
+  await useRevisionStore(editor).acceptAllRevisionsInDocument();
+  expect(mocks.recovered).toHaveBeenCalledWith('commit');
 });
 
 it('保存被后端以用户可读原因拒绝（如正文里有无法保存的引用）时，原因随错误交给保存入口，草稿保留', async () => {
@@ -183,7 +189,7 @@ it('同一段落的并发编辑保留本地并报告冲突', async () => {
   mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(['remote'], [], 2) });
   await refreshMarkdownDocumentSession(editor, 'doc-a');
   expect(editor.state.doc.textContent).toBe('local');
-  expect(mocks.report).toHaveBeenCalledOnce();
+  expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), 'refresh');
 });
 
 it('关闭时清除 Pending，旧会话不能再保存到其他文件', async () => {
@@ -208,6 +214,7 @@ it('行内部分接受在提交前不改变可见文档，并携带剩余提议'
   if (!target) throw new Error('Expected inserted revision text');
   mocks.commit.mockResolvedValueOnce({ success: false, error: 'conflict' });
   await expect(useRevisionStore(editor).acceptSingleRevision('b0', target.from, target.to)).rejects.toThrow('conflict');
+  expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), 'commit');
   expect(editor.state.doc.eq(original)).toBe(true);
   const request: MarkdownRevisionCommit = mocks.commit.mock.calls[0]?.[0];
   expect(request.decision).toEqual({ mode: 'resolve', blockId: 'b0', remainingMarkdown: 'new' });
@@ -374,4 +381,19 @@ it('跨 Revision 节点的 emoji 仍按完整字素判定，不保留改写后�
   const preview = stripRevisionProjection(editor.state.doc.child(0), 'preview');
   expect(preview?.textContent).toBe('👩‍🔬');
   preview?.descendants(node => expect(node.marks.some(mark => mark.type.name === 'textHighlight')).toBe(false));
+});
+
+it('刷新失败后重读相同版本也能确认恢复，不误报为草稿已提交', async () => {
+  const editor = createEditor();
+  const baseline = snapshot(['original'], []);
+  await open(editor, baseline);
+  editBlock(editor, 0, 'local');
+  mocks.read.mockResolvedValueOnce({ success: false, error: 'read failed' });
+  await refreshMarkdownDocumentSession(editor, 'doc-a');
+  expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), 'refresh');
+  expect(mocks.recovered).not.toHaveBeenCalled();
+  mocks.read.mockResolvedValueOnce({ success: true, data: baseline });
+  await refreshMarkdownDocumentSession(editor, 'doc-a');
+  expect(mocks.recovered).toHaveBeenCalledExactlyOnceWith('refresh');
+  expect(editor.state.doc.textContent).toBe('local');
 });

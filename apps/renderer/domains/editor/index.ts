@@ -24,8 +24,6 @@ export type { MouseInteractionsOptions } from './services/useMouseInteractions.j
 export { usePanelPositioning } from './services/usePanelPositioning.js'
 export type { PanelPositioningOptions } from './services/usePanelPositioning.js'
 
-export { bootstrapEditorServices } from './services/bootstrapEditorServices.js'
-export type { EditorStores, BootstrapOptions } from './services/bootstrapEditorServices.js'
 
 export { useEditorDocumentSettingsStore } from './features/DocumentSettings'
 

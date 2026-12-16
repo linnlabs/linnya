@@ -276,9 +276,9 @@ const copyTranscript = async () => {
 
   try {
     await navigator.clipboard.writeText(text)
-    notificationStore.show(editorMessage('editor.audioBlock.toast.copied'), 'success', 2000)
+    notificationStore.show(editorMessage('editor.audioBlock.toast.copied'), 'success')
   } catch (error) {
-    notificationStore.show(editorMessage('editor.audioBlock.toast.copyFailed'), 'error', 2000)
+    notificationStore.show(editorMessage('editor.audioBlock.toast.copyFailed'), 'error')
   }
 }
 
@@ -301,7 +301,7 @@ const selectLanguage = async (langCode) => {
   
   // 检查是否有转录内容
   if (!editor.value || !transcriptContent.value || !transcriptContent.value.content || transcriptContent.value.content.length === 0) {
-    notificationStore.show(editorMessage('editor.audioBlock.toast.noTranscriptToTranslate'), 'warning', 2000)
+    notificationStore.show(editorMessage('editor.audioBlock.toast.noTranscriptToTranslate'), 'warning')
     return
   }
   
@@ -312,8 +312,7 @@ const selectLanguage = async (langCode) => {
   isTranslating.value = true
   notificationStore.show(
     editorMessage('editor.audioBlock.toast.translatingTo', { language: lang?.label || langCode }),
-    'info',
-    2000
+    'info'
   )
   
   let errorReported = false
@@ -342,7 +341,6 @@ const selectLanguage = async (langCode) => {
           
           // 翻译完成
           isTranslating.value = false
-          notificationStore.show(editorMessage('editor.audioBlock.toast.translationCompleted'), 'success', 2000)
         },
         onError: (error) => {
           console.error('❌ [TranscriptTab] 翻译失败:', error)

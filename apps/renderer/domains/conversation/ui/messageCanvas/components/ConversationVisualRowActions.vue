@@ -17,8 +17,8 @@
 </template>
 
 <script setup lang="ts">
+import { useActionFeedback, useCopyFeedback } from '@linnya/renderer-ui';
 import { computed, ref } from 'vue';
-import { useActionFeedback } from '../../composables/useActionFeedback';
 import type { BaseMessage } from '../../../types';
 import type { ConversationMessageKey } from '../../../definitions/conversationMessages';
 import { findCitationInMessages } from '../../../features/citation-presentation';
@@ -39,7 +39,7 @@ const props = defineProps<{
 }>();
 
 const { conversationMessage } = useConversationLocalization();
-const { feedback: showCopiedText, show: showCopied } = useActionFeedback(false);
+const { feedback: showCopiedText, show: showCopied } = useCopyFeedback(false);
 const { feedback: showSavedText, show: showSaveStatus, resetAfter: resetSaveStatusAfter } = useActionFeedback(false);
 const isSavingAsDocument = ref(false);
 const savedStatus = ref<SaveStatus>('saved');
@@ -70,7 +70,7 @@ async function copyAnswers(): Promise<void> {
     console.error('[ConversationVisualRowActions] 复制失败', { error: result.error });
     return;
   }
-  showCopied(true, 2000);
+  showCopied(true);
 }
 
 async function saveAsDocument(): Promise<void> {

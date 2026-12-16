@@ -6,7 +6,7 @@ import { effectScope, nextTick } from 'vue';
 import { useFileStore } from '@/app/active-document';
 import { useDocumentTabsStore } from '@/app/document-tabs';
 import { useNavigationScope } from '@/app/navigation';
-import { useNotificationStore } from '@/app/notification';
+import { documentSaveNotificationKey, useNotificationStore } from '@/app/notification';
 import {
   deactivateFileSession, getActiveFileSession, registerFileTypeHandler, requestSave,
   type FileSessionDescriptor,
@@ -142,16 +142,23 @@ it('打开过程中改选另一文档，旧读取退出后新文档能保存并�
   await navigation.closeWorkspaceDocument();
   expect(save).toHaveBeenCalledOnce();
   expect(useLayoutStore().state.activeDocument).toBeNull();
-  expect(useNotificationStore().isVisible).toBe(false);
+  expect(useNotificationStore().visible).toHaveLength(0);
 });
 
 it('无会话时关闭、切换不误报，显式保存则失败并提示', async () => {
   await navigation.openEmptyProjectFiles('project');
   await navigation.closeWorkspaceDocument();
-  expect(useNotificationStore().isVisible).toBe(false);
+  expect(useNotificationStore().visible).toHaveLength(0);
   expect(await requestSave('manual')).toBe(false);
-  expect(useNotificationStore().isVisible).toBe(true);
-  expect(useNotificationStore().type).toBe('error');
+  expect(useNotificationStore().visible).toMatchObject([{ type: 'error' }]);
+});
+
+it('手动保存被静默拒绝时，未保存提示留到用户处理', async () => {
+  await navigation.openDocument(request);
+  useFileStore().setDirty(true);
+  save.mockResolvedValueOnce(false);
+  expect(await requestSave('manual')).toBe(false);
+  expect(useNotificationStore().visible).toMatchObject([{ type: 'error', persistent: true }]);
 });
 
 it('最后一个标签在保存成功后才移除并关闭编辑器', async () => {
@@ -165,7 +172,7 @@ it('最后一个标签在保存成功后才移除并关闭编辑器', async () =
   expect(tabs()).toEqual({ tabs: [], recent: [], closed: original.tabs });
   expect(useLayoutStore().state.activeDocument).toBeNull();
   expect(getActiveFileSession()).toBeNull();
-  expect(useNotificationStore().isVisible).toBe(false);
+  expect(useNotificationStore().visible).toHaveLength(0);
 });
 
 it('关闭时保存失败保留标签、编辑器、未保存内容和关闭历史，并提示失败', async () => {
@@ -178,7 +185,7 @@ it('关闭时保存失败保留标签、编辑器、未保存内容和关闭历�
   expect(useLayoutStore().state.activeDocument?.id).toBe(request.documentId);
   expect(getActiveFileSession()?.documentId).toBe(request.documentId);
   expect(useFileStore().isDirty).toBe(true);
-  expect(useNotificationStore()).toMatchObject({ isVisible: true, type: 'error' });
+  expect(useNotificationStore().visible).toMatchObject([{ type: 'error', persistent: true }]);
 });
 
 it('批量关闭被保存拒绝时保留具体错误，重试成功后才切换到剩余标签', async () => {
@@ -187,16 +194,73 @@ it('批量关闭被保存拒绝时保留具体错误，重试成功后才切换�
   await navigation.openDocument({ ...request, documentId: 'third' });
   const original = tabs();
   save.mockImplementationOnce(async () => {
-    useNotificationStore().show('文档已被修改', 'error');
+    useNotificationStore().show('文档已被修改', 'error', { recoveryKey: documentSaveNotificationKey('third') });
     return false;
   });
   await closeOtherDocumentTabIds(request.projectId, request.documentId);
   expect(tabs()).toEqual(original);
-  expect(useNotificationStore().message).toBe('文档已被修改');
+  expect(useNotificationStore().visible).toMatchObject([{ message: '文档已被修改', persistent: true }]);
   expect(useLayoutStore().state.activeDocument?.id).toBe('third');
   expect(getActiveFileSession()?.documentId).toBe('third');
   await closeOtherDocumentTabIds(request.projectId, request.documentId);
   expect(tabs().recent).toEqual([request.documentId]);
+  expect(useNotificationStore().visible).toEqual([]);
   expect(tabs().closed.map(tab => tab.id)).toEqual(['second', 'third']);
   expect(getActiveFileSession()?.documentId).toBe(request.documentId);
+});
+
+it('手动保存连续失败后自动保存成功，只撤下对应文档的失败', async () => {
+  await navigation.openDocument(request);
+  const notices = useNotificationStore();
+  save.mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+  expect(await requestSave('manual')).toBe(false);
+  expect(await requestSave('manual')).toBe(false);
+  expect(notices.visible).toHaveLength(1);
+  const first = notices.visible[0]!;
+  // 关闭运行会话不代表已经保存。重新打开后仍按文档而非编辑器实例撤回。
+  await deactivateFileSession();
+  await navigation.openDocument({ ...request, documentId: 'second' });
+  save.mockResolvedValueOnce(false);
+  expect(await requestSave('manual')).toBe(false);
+  expect(notices.visible.map(entry => entry.message)).toEqual([first.message, first.message]);
+  expect(await requestSave('auto')).toBe(true);
+  expect(notices.visible).toEqual([first]);
+  await navigation.openDocument(request);
+  expect(await requestSave('manual')).toBe(true);
+  expect(notices.visible).toEqual([]);
+});
+
+it('保存期间其他文档报错，不会掩盖当前文档的静默拒绝', async () => {
+  await navigation.openDocument(request);
+  const notices = useNotificationStore();
+  save.mockImplementationOnce(async () => {
+    notices.show('另一文档未保存', 'error', { recoveryKey: documentSaveNotificationKey('other') });
+    return false;
+  });
+  expect(await requestSave('manual')).toBe(false);
+  expect(notices.visible).toHaveLength(2);
+  expect(await requestSave('manual')).toBe(true);
+  expect(notices.visible.map(entry => entry.message)).toEqual(['另一文档未保存']);
+});
+
+it('旧稿已落库但关闭期间又有输入，继续提示未保存直到下一次关闭成功', async () => {
+  await navigation.openDocument(request);
+  const notices = useNotificationStore();
+  const file = useFileStore();
+  const recoveryKey = documentSaveNotificationKey(request.documentId);
+  notices.show('先前提交失败', 'error', { recoveryKey });
+  save.mockImplementationOnce(async () => {
+    // 正文提交回执只解决已捕获的那份快照，离开前还要检查后续输入。
+    notices.hide(recoveryKey);
+    file.setDirty(true);
+    return true;
+  });
+  await closeDocumentTabIds(request.projectId, [request.documentId]);
+  expect(tabs().tabs).toHaveLength(1);
+  expect(notices.visible).toMatchObject([{ recoveryKey, persistent: true }]);
+  expect(notices.visible[0]?.message).not.toBe('先前提交失败');
+  save.mockImplementationOnce(async () => { file.setDirty(false); return true; });
+  await closeDocumentTabIds(request.projectId, [request.documentId]);
+  expect(tabs().tabs).toEqual([]);
+  expect(notices.visible).toEqual([]);
 });

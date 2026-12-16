@@ -45,6 +45,8 @@ export {
   SkeletonBlock,
   SkeletonRows,
   resolveHoverTooltipPosition,
+  useActionFeedback,
+  useCopyFeedback,
   useHoverTooltipService,
 } from './features/feedback';
 export type {

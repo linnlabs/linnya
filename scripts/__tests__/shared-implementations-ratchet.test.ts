@@ -103,6 +103,44 @@ describe('共享实现棘轮', () => {
   });
 });
 
+describe('全局通知和复制反馈', () => {
+  const domain = 'apps/renderer/domains/editor/ui/Panel';
+  const plugin = 'packages/plugins/example/src/renderer/Panel';
+  it.each([
+    [`${domain}.vue`, '<template><NotificationBar visible /></template>', 'notification-bar'],
+    [`${plugin}.vue`, '<notification-bar :message="text" />', 'notification-bar'],
+    [`${domain}.ts`, 'return h(NotificationBar, options)', 'notification-bar'],
+    [`${domain}.vue`, '<template><div class="panel-toast">{{ text }}</div></template>', 'notification-style'],
+    [`${plugin}.css`, '.export-toast { bottom: 1rem; }', 'notification-style'],
+    [`${domain}.vue`, '<style>.my-notification {\n position: fixed; }</style>', 'notification-style'],
+    [`${domain}.js`, `window.__APP_NOTIFICATION_STORE__?.show(text, 'error', notice.duration)`, 'notification-duration'],
+    [`${domain}.js`, `const { show: tell } = useNotificationStore(); tell(text, 'error', 3000)`, 'notification-duration'],
+    [`${plugin}.js`, `import { showWorkspaceNotification as tell } from '@plugin/renderer/workspaceRuntime'; tell(text, 'error', 1000)`, 'notification-duration'],
+    [`${domain}.js`, `const n = useNotificationStore(); n.show(t('key', { n: 3 }), 'error', 0)`, 'notification-duration'],
+    [`${domain}.vue`, `<script setup>notifications.show(\n text, 'warning', detailed ? 8000 : 3000)\n</script>`, 'notification-duration'],
+    [`${plugin}.js`, `showWorkspaceNotification(text, 'info', 2_000)`, 'notification-duration'],
+    [`${plugin}.ts`, `showWorkspaceNotification(text, 'info', { durationMs: delay })`, 'notification-duration'],
+    [`${domain}.ts`, `useNotificationStore().show(text, 'info', result.durationMs)`, 'notification-duration'],
+    [`${domain}.js`, 'timer.start(() => { copied.value = false }, 1500)', 'copy-feedback'],
+    [`${plugin}.vue`, '<script setup>copiedReset.start(reset, 1600)</script>', 'copy-feedback'],
+    [`${domain}.ts`, 'showCopied(true, 2_000)', 'copy-feedback'],
+    [`${domain}.ts`, `showFeedback('copied', 1500)`, 'copy-feedback'],
+  ])('阻止 %s 内的 %s', (file, source, id) => {
+    expect(countSharedImplementationHits(file, source)).toEqual([{ file, ruleId: `RENDERER-${id}`, count: 1 }]);
+  });
+
+  it.each([
+    ['apps/renderer/app/notification/ui/GlobalNotificationBar.vue', '<NotificationBar />'],
+    [`${domain}.vue`, '<template><p role="alert" class="form-error"/><span class="run-notice"/></template>'],
+    [`${plugin}.css`, '.run-notice { position: relative; }'],
+    [`${domain}.js`, `notifications.show(t('editor.toast.saved', { count: 1000 }), 'info', { action: { label, onClick: () => open(3000) } })`],
+    [`${domain}.ts`, `showWorkspaceNotification(text, 'error', { persistent: true }); preview.show(a, b, 3000)`],
+    [`${plugin}.vue`, `<script setup>const copy = useCopyFeedback(false); copy.show(true); timer.start(refresh, 2000)</script>`],
+  ])('允许 %s 内的共享调用和局部状态 %s', (file, source) => {
+    expect(countSharedImplementationHits(file, source)).toEqual([]);
+  });
+});
+
 describe('颜色公式只放在 @linnya/color-core', () => {
   const outside = 'packages/plugins/slides/src/backend/engine/quality/someNewColorCheck.ts';
   const owner = 'packages/color-core/src/functions/colorSpace.ts';

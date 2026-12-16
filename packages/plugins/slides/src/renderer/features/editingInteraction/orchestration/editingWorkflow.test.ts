@@ -7,7 +7,7 @@ import {
   unregisterMessageCatalogOwner,
   useLocalizationStore,
 } from '@/app/localization';
-import { markActiveFileDirty } from '@plugin/renderer/workspaceRuntime';
+import { documentSaveNotificationKey, hideWorkspaceNotification, markActiveFileDirty } from '@plugin/renderer/workspaceRuntime';
 import type { SlidesInsertedObject, SlidesManualEditCommand, SlidesManualEditCommandResult } from '@plugin/slides/shared/authoringEditing';
 import { type ManualEditIntent, type ManualEditQueuePorts, useManualEditQueue, useSlidesManualSubmissionStore } from '../../manualEditing/submission';
 import { MANUAL_EDITING_MESSAGE_CATALOG, useManualEditingLocalization } from '../../manualEditing/ui';
@@ -18,7 +18,9 @@ import { useSlidesDocumentSave } from '../../../page/orchestration/useSlidesDocu
 import { slidesFileHandler } from '../../documentRuntime';
 import { useTextInputSession } from './useTextInputSession';
 
-vi.mock('@plugin/renderer/workspaceRuntime', () => ({
+vi.mock('@plugin/renderer/workspaceRuntime', async importOriginal => ({
+  ...await importOriginal<typeof import('@plugin/renderer/workspaceRuntime')>(),
+  hideWorkspaceNotification: vi.fn(),
   getActiveFileSession: () => ({ documentId: 'deck', type: 'slides' }),
   markActiveFileDirty: vi.fn(),
   showWorkspaceNotification: vi.fn(),
@@ -242,6 +244,8 @@ describe('editing interaction + real submission queue', () => {
 
     expect(w.commands).toHaveLength(1);
     expect(w.drafts.textDrafts).toEqual([]);
+    await nextTick();
+    expect(hideWorkspaceNotification).toHaveBeenCalledWith(documentSaveNotificationKey('deck'));
     // 提示“未保存文字已保留”随草稿一起撤下。
     expect(w.store.errorMessage).toBeNull();
     await expect(slidesFileHandler.save?.({ reason: 'view-switch', session })).resolves.toBe(true);

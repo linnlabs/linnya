@@ -217,7 +217,7 @@ async function handleJumpToSource(sourceId: string) {
   } catch (error) {
     if (!controller.signal.aborted) {
       console.error('[GlobalModals] 来源跳转失败:', error);
-      notifications.show(error instanceof Error ? error.message : layoutMessage('layout.knowledgeSource.openFailed'), 'error', 4000);
+      notifications.show(error instanceof Error ? error.message : layoutMessage('layout.knowledgeSource.openFailed'), 'error');
     }
   } finally {
     if (sourceNavigation === controller) sourceNavigation = null;

@@ -237,11 +237,11 @@ export function useChartSurfaceRuntime(options: UseChartSurfaceRuntimeOptions) {
           : {}),
       })
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-      notifications.show(editorMessage('editor.chart.toast.imageCopied'), 'success', 2000)
+      notifications.show(editorMessage('editor.chart.toast.imageCopied'), 'success')
       return true
     } catch (error) {
       console.error('[ChartSurface] 复制图表图片失败', error)
-      notifications.show(editorMessage('editor.chart.toast.imageCopyFailed'), 'error', 3000)
+      notifications.show(editorMessage('editor.chart.toast.imageCopyFailed'), 'error')
       return false
     }
   }
@@ -250,11 +250,11 @@ export function useChartSurfaceRuntime(options: UseChartSurfaceRuntimeOptions) {
   async function copyMarkdown(): Promise<boolean> {
     try {
       await navigator.clipboard.writeText(encodeMarkdownChartFence(options.spec.value))
-      notifications.show(editorMessage('editor.chart.toast.markdownCopied'), 'success', 2000)
+      notifications.show(editorMessage('editor.chart.toast.markdownCopied'), 'success')
       return true
     } catch (error) {
       console.error('[ChartSurface] 复制图表 Markdown 失败', error)
-      notifications.show(editorMessage('editor.chart.toast.markdownCopyFailed'), 'error', 3000)
+      notifications.show(editorMessage('editor.chart.toast.markdownCopyFailed'), 'error')
       return false
     }
   }
