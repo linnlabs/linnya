@@ -26,6 +26,8 @@ export const RENDERER_HOST_INTEGRATION_TESTS = [
   'apps/renderer/shared/utils/markdownSerializer.test.ts',
   'apps/renderer/app/plugins/builtin/platform.renderer.test.ts',
   'apps/renderer/domains/editor/core/extensionRegistry.conformance.test.ts',
+  // 使用 Host 的真实 WASM 解析器验证生产编辑器的源码往返、历史与审阅。
+  'apps/renderer/domains/editor/blocks/HtmlBlock/HtmlBlock.test.ts',
   'apps/renderer/domains/editor/blocks/ChartBlock/orchestration/useChartRevisionView.test.ts',
   'apps/renderer/domains/editor/features/Revision/utils/pending/chart/__test__/chartPendingRevisionApplier.test.ts',
   'apps/renderer/domains/editor/services/editorService.integration.test.ts',

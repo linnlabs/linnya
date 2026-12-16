@@ -67,6 +67,19 @@ it('打印快照保留折叠内容与图片替代文字，不向打印页传入�
   expect(createMarkdownSerializer().serialize(editor.state.doc)).toBe(source)
 })
 
+it.each(['普通段落', '## 小节', '| 项目 |\n| --- |\n| 数据 |'])('从 HTML 改为 %s 时整块替换，拒绝用的基线保留原文', async target => {
+  const editor = await createEditor(source)
+  const id = editor.state.doc.firstChild?.attrs.id
+  const revision = useRevisionStore(editor)
+  await revision.installPendingSnapshot([{
+    id: 'proposal', revision: 1, blockId: id, source: 'ai', operation: 'update',
+    newMarkdown: target, metaJson: JSON.stringify({ operation: 'update' }), createdAt: 1, updatedAt: 1,
+  }])
+  expect(revision.getCanonicalSession(id)).toMatchObject({ projection: 'ready', diffStats: { insertCount: 1, deleteCount: 1 } })
+  expect(editor.state.doc.textContent).toBe((await createEditor(target)).state.doc.textContent)
+  expect(revision.readBaseline().firstChild?.firstChild?.attrs.source).toBe(source)
+})
+
 it.each(['insert', 'update', 'delete'] as const)('待审 %s 整块投影，不开放源码入口', async operation => {
   const editor = await createEditor(operation === 'insert' ? '占位' : source)
   const id = editor.state.doc.firstChild?.attrs.id

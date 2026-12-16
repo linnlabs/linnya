@@ -60,10 +60,12 @@ export type PendingTableParseResult =
 export type PendingTopLevelBlockParseResult =
   | {
       status: 'single-block'
+      event: BlockEventLike
       block: PendingCanonicalBlock
     }
   | {
       status: 'table'
+      event: BlockEventLike
       model: PendingTableModel
     }
   | {
@@ -357,6 +359,7 @@ export async function classifyPendingMarkdownTopLevelBlock(
   if (isTableModelEvent(event)) {
     return {
       status: 'table',
+      event,
       model: event.attrs,
     }
   }
@@ -379,6 +382,7 @@ export async function classifyPendingMarkdownTopLevelBlock(
 
   return {
     status: 'single-block',
+    event,
     block,
   }
 }

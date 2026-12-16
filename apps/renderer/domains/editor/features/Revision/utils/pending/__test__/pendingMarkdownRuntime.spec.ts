@@ -219,6 +219,7 @@ describe('pendingMarkdownRuntime', () => {
       })
     ).resolves.toEqual({
       status: 'single-block',
+      event: expect.objectContaining({ block_type: 'HeadingBlock' }),
       block: {
         contentType: 'headingBlock',
         blockAttrs: { level: 2 },
@@ -263,6 +264,7 @@ describe('pendingMarkdownRuntime', () => {
       })
     ).resolves.toEqual({
       status: 'table',
+      event: expect.objectContaining({ block_type: 'TableBlock' }),
       model: {
         with_header_row: true,
         header: [{ content: [{ type: 'text', text: '表头', marks: [] }] }],
