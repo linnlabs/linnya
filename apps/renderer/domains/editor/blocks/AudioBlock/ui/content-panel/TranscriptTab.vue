@@ -352,8 +352,7 @@ const selectLanguage = async (langCode) => {
             isOneShotModelUnavailableError(error)
               ? error.message
               : editorMessage('editor.audioBlock.toast.translationFailed'),
-            'error',
-            isOneShotModelUnavailableError(error) ? 4000 : 3000
+            'error'
           )
         }
       }
@@ -366,8 +365,7 @@ const selectLanguage = async (langCode) => {
         isOneShotModelUnavailableError(error)
           ? error.message
           : editorMessage('editor.audioBlock.toast.translationFailed'),
-        'error',
-        isOneShotModelUnavailableError(error) ? 4000 : 3000
+        'error'
       )
     }
   }

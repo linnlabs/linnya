@@ -11,8 +11,13 @@ export const useAiSettingsStore = defineStore('aiSettings', () => {
   const delayLevel = ref(3);
   // 频率等级 (1-6), 默认中等触发 (等级3)
   const frequencyLevel = ref(3);
-  // 程序化禁用 Autocomplete 的状态（例如 AI 写作流式写入期间）
-  const isProgrammaticallyDisabled = ref(false);
+  // 手动程序化禁用 Autocomplete 的标志（兼容显式布尔开关）
+  const isManuallyProgrammaticallyDisabled = ref(false);
+  // 并发暂停自动补全的引用计数（例如写作途中再次触发写作，先结束的一次不得提前解除暂停）
+  const programmaticDisableCount = ref(0);
+  const isProgrammaticallyDisabled = computed(
+    () => isManuallyProgrammaticallyDisabled.value || programmaticDisableCount.value > 0,
+  );
   // 补全长度偏好 (1=短, 2=中, 3=长)
   const completionLengthLevel = ref(2);
 
@@ -80,7 +85,21 @@ export const useAiSettingsStore = defineStore('aiSettings', () => {
   }
 
   function setProgrammaticAutocompleteDisabled(disabled: boolean): void {
-    isProgrammaticallyDisabled.value = Boolean(disabled);
+    isManuallyProgrammaticallyDisabled.value = Boolean(disabled);
+  }
+
+  /**
+   * 申请一次程序化暂停自动补全，返回幂等的释放函数。
+   * 多次重叠调用以引用计数维护，直到全部持有者释放才恢复自动补全。
+   */
+  function acquireProgrammaticAutocompleteDisable(): () => void {
+    programmaticDisableCount.value += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      programmaticDisableCount.value = Math.max(0, programmaticDisableCount.value - 1);
+    };
   }
 
   function updateCompletionLengthLevel(value: number | string): void {
@@ -105,6 +124,7 @@ export const useAiSettingsStore = defineStore('aiSettings', () => {
     updateDelayLevel,
     updateFrequencyLevel,
     setProgrammaticAutocompleteDisabled,
+    acquireProgrammaticAutocompleteDisable,
     updateCompletionLengthLevel,
   };
 }, {

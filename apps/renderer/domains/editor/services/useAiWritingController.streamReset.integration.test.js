@@ -6,7 +6,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { ref, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PromptKeys } from '@app/schemas'
-import { OneShotGenerationError } from '@/app/model-inference/definitions/oneShotGeneration'
+import { OneShotGenerationError } from '@app/model-inference'
 import { useNotificationStore } from '@/app/notification'
 import { useAiSettingsStore } from '@/shared/stores/aiSettings'
 
@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   script: [],
   /** 非空时让 streamOneShot 抛出该错误，验证失败后的清理与自动补全恢复。 */
   failure: null,
+  /** 自定义一次 streamOneShot 执行体（用于模拟并发重叠写作）。 */
+  customStream: null,
   /** 记录写作流执行期间看到的 isProgrammaticallyDisabled 值。 */
   disabledDuringStream: null,
   /** 记录最近一次 streamOneShot 收到的调用参数。 */
@@ -35,6 +37,9 @@ vi.mock('@app/model-inference', async importOriginal => {
     streamOneShot: async (purpose, input, options) => {
       mocks.lastCall = { purpose, input, options }
       mocks.disabledDuringStream = useAiSettingsStore().isProgrammaticallyDisabled
+      if (mocks.customStream) {
+        return await mocks.customStream(purpose, input, options)
+      }
       if (mocks.failure) {
         throw mocks.failure
       }
@@ -154,6 +159,7 @@ async function write(editor, triggerPos, script, failure = null) {
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  mocks.customStream = null
   mocks.context = { context_before: '上文内容', context_after: '下文内容' }
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
 })
@@ -222,6 +228,47 @@ describe('AI 写作遇到模型重试撤回正文', () => {
     // 普通网络/流错误同样必须恢复自动补全
     await write(editor, 4, [], new Error('provider failed'))
     expect(mocks.disabledDuringStream).toBe(true)
+    expect(aiSettings.isProgrammaticallyDisabled).toBe(false)
+  })
+
+  it('写作途中再次触发写作时，先结束的一次不会提前解除后一次的自动补全暂停', async () => {
+    const editor = await createEditor([root('before', '前文')])
+    const aiSettings = useAiSettingsStore()
+    const editorRef = shallowRef(editor)
+    const { handlers, initializeParser } = useStreamingHandlers(editorRef, {
+      wasmStreamingParser: null,
+      aiError: ref(null),
+    })
+    const { handleAiPromptSubmit } = useAiWritingController({
+      editor: editorRef,
+      uiStore: { aiPromptTriggerPos: 4, hideAiPrompt: vi.fn() },
+      handlers,
+      initializeParser,
+      message: key => key,
+    })
+
+    const resolvers = []
+    mocks.customStream = () =>
+      new Promise((resolve, reject) => {
+        resolvers.push({ resolve, reject })
+      })
+
+    const firstRun = handleAiPromptSubmit({ prompt: '第一次写作' })
+    await vi.waitFor(() => expect(resolvers).toHaveLength(1))
+    expect(aiSettings.isProgrammaticallyDisabled).toBe(true)
+
+    const secondRun = handleAiPromptSubmit({ prompt: '第二次写作' })
+    await vi.waitFor(() => expect(resolvers).toHaveLength(2))
+    expect(aiSettings.isProgrammaticallyDisabled).toBe(true)
+
+    // 先结束第一次（模拟失败结束）：第二次仍在进行，自动补全必须保持暂停。
+    resolvers[0].reject(new Error('first failed'))
+    await firstRun
+    expect(aiSettings.isProgrammaticallyDisabled).toBe(true)
+
+    // 第二次也完成后，自动补全才恢复。
+    resolvers[1].resolve('第二次完成')
+    await secondRun
     expect(aiSettings.isProgrammaticallyDisabled).toBe(false)
   })
 })

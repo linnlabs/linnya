@@ -442,7 +442,7 @@
   },
   "apps/renderer/domains/editor/features/AutoComplete/Autocomplete.js": {
     "no-unused-vars": {
-      "count": 4
+      "count": 3
     }
   },
   "apps/renderer/domains/editor/features/AutoComplete/handlers/AutocompleteEventHandler.ts": {

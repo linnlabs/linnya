@@ -54,6 +54,10 @@ function normalizeGlossary(glossary) {
  *
  * @param {string} html - TipTap 编辑器生成的 HTML 内容
  * @returns {string} 转换后的纯文本
+ *
+ * @description
+ * 将 TipTap 编辑器生成的 HTML 内容转换为简洁的纯文本格式，
+ * 保留时间戳信息，便于 AI 理解用户关注的重点。
  */
 function htmlNotesToPlainText(html) {
   if (!html || typeof html !== 'string') return '';
@@ -61,6 +65,7 @@ function htmlNotesToPlainText(html) {
   const tempDiv = document.createElement('div');
   tempDiv.innerHTML = html;
 
+  // 处理时间戳标签（保留时间戳信息，方便模型将笔记与对应转写段落关联）
   const timestamps = tempDiv.querySelectorAll('.timestamp-tag');
   timestamps.forEach(timestamp => {
     const label = timestamp.textContent;
@@ -86,8 +91,10 @@ function parseTranslatedTextToSegments(translatedText, originalSegments) {
     .map(line => line.trim())
     .filter(line => line.length > 0);
 
+  // 更宽松的时间戳正则：模型输出可能带时间戳，也可能省略时间戳
   const timestampRegex = /^(\d{2}:\d{2}:\d{2})\s+(.+)$/;
 
+  // 构建时间戳到翻译的映射，同时单独收集没有时间戳的纯翻译行
   const timestampMap = new Map();
   const pureTranslations = [];
 
@@ -97,27 +104,33 @@ function parseTranslatedTextToSegments(translatedText, originalSegments) {
       const [, timestamp, translation] = match;
       timestampMap.set(timestamp, translation.trim());
     } else {
+      // 没有时间戳，按出现顺序暂存供后续按索引回退匹配
       pureTranslations.push(line);
     }
   });
 
   console.log('📝 [AudioContentAI] 解析结果: 带时间戳', timestampMap.size, '个, 纯翻译', pureTranslations.length, '个');
 
+  // 将翻译映射到原始 segments
   return originalSegments.map((segment, index) => {
+    // 策略 1：精确匹配时间戳
     const translation = timestampMap.get(segment.timestamp);
     if (translation) {
       return { ...segment, translation };
     }
 
+    // 策略 2：按索引匹配（模型可能没有输出时间戳）
     if (pureTranslations[index]) {
       return { ...segment, translation: pureTranslations[index] };
     }
 
+    // 策略 3：使用 translatedLines 的对应索引（最后的 fallback，去掉可能错位的时间戳前缀）
     if (translatedLines[index]) {
       const fallbackText = translatedLines[index].replace(timestampRegex, '$2').trim() || translatedLines[index];
       return { ...segment, translation: fallbackText };
     }
 
+    // 仍未命中时保留原文，避免对应段落译文变空
     console.warn(`⚠️ [AudioContentAI] 索引 ${index} 未找到翻译，保持原文`);
     return { ...segment, translation: segment.text };
   });
@@ -161,6 +174,7 @@ export async function translateTranscript(transcriptContent, targetLanguage, cal
   console.log('📝 [AudioContentAI] 待翻译文本长度:', totalChars, '字符');
   console.log('📝 [AudioContentAI] segments 数量:', segments.length);
 
+  // 判断是否需要分批翻译（超过 3k 字符，考虑到译文输出可能更长，避免单次输出被截断）
   const shouldBatch = totalChars > 3000;
 
   if (shouldBatch) {
@@ -212,12 +226,14 @@ async function translateWhole(segments, targetLanguage, callbacks, signal, gloss
 
 /**
  * 分批翻译（适用于 >3k 字符）
- * 每批包含上下文，完成后立即更新UI
+ * 每批包含上下文，完成后立即更新 UI
  */
 async function translateInBatches(segments, targetLanguage, callbacks, signal, glossary) {
+  // 使用带上下文的分批，contextSize=1 表示包含上一批的最后 1 个段落以保持译文语义衔接
   const batches = splitSegmentsIntoBatches(segments, 2000, 1);
   console.log('📦 [AudioContentAI] 分为', batches.length, '批进行翻译（带上下文）');
 
+  // 克隆原始 segments，按批次逐步填充译文，避免直接修改入参
   const allTranslatedSegments = [...segments];
 
   for (let i = 0; i < batches.length; i++) {
@@ -255,6 +271,7 @@ async function translateInBatches(segments, targetLanguage, callbacks, signal, g
       throw error;
     }
 
+    // 先对含上下文的整批译文做匹配，再跳过上下文段落只提取本批新增翻译
     const translatedBatch = parseTranslatedTextToSegments(batchTranslatedText, batchSegments);
     const newTranslations = translatedBatch.slice(skipCount);
 
@@ -265,6 +282,7 @@ async function translateInBatches(segments, targetLanguage, callbacks, signal, g
       allTranslatedSegments[globalIndex] = translatedSegment;
     });
 
+    // 每批完成后立即通知更新（实时反馈）
     callbacks.onBatchComplete?.(allTranslatedSegments, i + 1, batches.length);
     console.log(`✅ [AudioContentAI] 第 ${i + 1}/${batches.length} 批翻译完成`);
   }
@@ -301,6 +319,7 @@ export async function generateAudioSummary(transcriptContent, callbacks = {}, si
   console.log('📝 [AudioContentAI] 转录文本长度:', audioTranscript.length);
   console.log('⏱️  [AudioContentAI] 音频时长:', transcriptContent.metadata?.duration, '秒');
 
+  // 将 HTML 笔记转为保留时间戳的纯文本后再传给后端，避免发送编辑器标签噪音
   let plainTextNotes = null;
   if (userNotes && userNotes.trim().length > 0) {
     plainTextNotes = htmlNotesToPlainText(userNotes);

@@ -128,9 +128,9 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
     // 隐藏AI提示框
     uiStore.hideAiPrompt()
 
-    // 写作期间暂停自动补全，防止增量写入触发补全干扰；无论成功或失败都在结束时恢复。
-    const aiSettingsStore = useAiSettingsStore()
-    aiSettingsStore.setProgrammaticAutocompleteDisabled(true)
+    // 写作期间暂停自动补全，防止增量写入触发补全干扰；通过引用计数释放函数确保
+    // 写作途中再次触发写作时，先结束的一次不会提前解除仍在进行中的暂停状态。
+    const releaseAutocompletePause = useAiSettingsStore().acquireProgrammaticAutocompleteDisable()
     let streamSteps: Promise<void> = Promise.resolve()
     let streamStarted = false
 
@@ -242,7 +242,7 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
     } catch (error: unknown) {
       console.error(`[编辑器] AI 写作请求失败: ${getErrorMessage(error, message)}`, error)
       if (isOneShotModelUnavailableError(error)) {
-        useNotificationStore().show(error.message, 'error', 4000)
+        useNotificationStore().show(error.message, 'error')
       }
       if (streamStarted) {
         const errorMessage = isOneShotModelUnavailableError(error)
@@ -257,7 +257,7 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
         await streamSteps
       }
     } finally {
-      aiSettingsStore.setProgrammaticAutocompleteDisabled(false)
+      releaseAutocompletePause()
     }
   }
 

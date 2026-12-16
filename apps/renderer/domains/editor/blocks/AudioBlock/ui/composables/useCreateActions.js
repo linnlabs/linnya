@@ -122,8 +122,7 @@ const contentActions = useAudioContentActions();
             isOneShotModelUnavailableError(error)
               ? error.message
               : resolveCurrentEditorMessage('editor.audioBlock.toast.generateFailed'),
-            'error',
-            isOneShotModelUnavailableError(error) ? 4000 : 3000
+            'error'
           );
         }
       },
