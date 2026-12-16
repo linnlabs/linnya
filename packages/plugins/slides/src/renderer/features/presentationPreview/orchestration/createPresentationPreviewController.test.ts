@@ -11,10 +11,10 @@ const model: PresentationRenderModel = {
     slideId: `s${index}`,
     index,
     layoutKey: 'freeform',
-    background: { paint: { kind: 'solid', color: '#FFFFFF' } },
+    background: { paint: { type: 'solid', color: '#FFFFFF' } },
     elements: [],
   })),
-  slideSize: { width: 10, height: 7.5 },
+  slideSize: { width: 10, height: 7.5, unit: 'in' },
   capabilities: {
     hasSemanticRender: true,
     hasReferencePreview: false,

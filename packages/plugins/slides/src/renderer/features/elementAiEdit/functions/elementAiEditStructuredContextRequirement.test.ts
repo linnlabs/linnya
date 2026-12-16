@@ -68,11 +68,13 @@ describe('validateSlidesElementAiEditStructuredContext', () => {
         userQuote: {
           items: [
             {
+              id: 'quote-1',
               pluginId: 'platform',
               kind: 'workspace-document',
               text: '普通引用',
             },
             {
+              id: 'quote-2',
               pluginId: 'slides',
               kind: 'slides-source-selection',
               text: '1. image s1-freeform-0 lines 3-9',

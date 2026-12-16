@@ -260,6 +260,7 @@ describe('textBuilder', () => {
 
   it('clips clip/ellipsis nodes to the outer text box so glyphs may enter padding', () => {
     const clipConfig = buildTextGroupConfig(makeTextNode({ overflow: 'clip' }));
+    if (!('clipWidth' in clipConfig)) throw new Error('Expected clipped text config');
     expect(clipConfig.clipX).toBe(0);
     expect(clipConfig.clipY).toBe(0);
     expect(clipConfig.clipWidth).toBeCloseTo(3 * 96);
@@ -270,6 +271,7 @@ describe('textBuilder', () => {
       padding: { top: 0.05, right: 0.1, bottom: 0.05, left: 0.1 },
       overflow: 'clip',
     }));
+    if (!('clipWidth' in narrowAxisLabel)) throw new Error('Expected clipped label config');
     expect(narrowAxisLabel.clipWidth).toBeCloseTo(0.18 * 96);
     expect(buildTextGroupConfig(makeTextNode({ overflow: 'visible' })))
       .not.toHaveProperty('clipWidth');

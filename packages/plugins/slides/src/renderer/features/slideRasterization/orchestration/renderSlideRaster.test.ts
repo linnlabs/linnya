@@ -178,7 +178,7 @@ function finalizeFixtureTextNode(
   node.layout = layoutTextNode({
     paragraphs: node.paragraphs,
     contract,
-    defaultFontFamily: node.paragraphs[0]?.runs[0]?.fontFamily ?? 'Arial',
+    defaultFontFamily: (() => { const run = node.paragraphs[0]?.runs[0]; return run && 'text' in run ? run.fontFamily ?? 'Arial' : 'Arial'; })(),
   }, fixtureAdvanceProvider);
   return node;
 }

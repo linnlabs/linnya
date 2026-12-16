@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, type Pinia } from 'pinia';
-import { createApp, nextTick, type App } from 'vue';
+import { createApp, h, nextTick, type App } from 'vue';
 import {
   clearLocalizationRegistryForTest,
   registerMessageCatalogs,
@@ -35,7 +35,7 @@ function mountPptPlanApprovalCard(props: InstanceType<typeof PptPlanApprovalCard
   const host = document.createElement('div');
   document.body.appendChild(host);
   const pinia = createPinia();
-  const app = createApp(PptPlanApprovalCard, props);
+  const app = createApp({ render: () => h(PptPlanApprovalCard, props) });
   app.use(pinia);
   app.mount(host);
   return { app, host, pinia };
@@ -76,7 +76,7 @@ function createCardProps(input: {
   readonly toolCallId: string;
   readonly interaction?: ToolPresentationProjectorInput['interaction'];
 }) {
-  const phase = input.status === 'loading' ? 'start' : 'complete';
+  const phase: ToolPresentationProjectorInput['phase'] = input.status === 'loading' ? 'start' : 'complete';
   return {
     messageId: input.messageId,
     presentation: {

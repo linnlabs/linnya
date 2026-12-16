@@ -31,7 +31,9 @@ describe('canvas keyboard ownership', () => {
     const popup = document.createElement('button'); popup.setAttribute('aria-haspopup', 'listbox');
     const input = document.createElement('input');
     for (const element of [canvas, plain, popup, input]) {
-      element.addEventListener('mousedown', preserveCanvasFocus);
+      element.addEventListener('mousedown', (event) => {
+        if (event instanceof MouseEvent) preserveCanvasFocus(event);
+      });
       document.body.append(element);
     }
     canvas.focus();

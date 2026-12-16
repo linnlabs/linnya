@@ -29,13 +29,16 @@ describe('createTextEditingTarget', () => {
       layout: {
         contentHeightInches: 0.4,
         appliedFontScale: 0.75,
+        appliedLineSpacingReduction: 0,
+        advanceSource: 'heuristic',
+        overflow: { horizontal: false, vertical: false, hiddenLineCount: 0 },
         lines: [{
           paragraphIndex: 0,
-          runs: [],
+          slices: [],
+          align: 'left',
           width: 1,
           height: 0.3,
           baseline: 0.2,
-          x: 0,
           y: 0,
         }],
       },
@@ -93,8 +96,12 @@ describe('createTextEditingTarget', () => {
       layout: {
         contentHeightInches: lineHeightInches,
         appliedFontScale: 1,
+        appliedLineSpacingReduction: 0,
+        advanceSource: 'heuristic',
+        overflow: { horizontal: false, vertical: false, hiddenLineCount: 0 },
         lines: [{
           paragraphIndex: 0,
+          align: 'left',
           slices: [{ paragraphIndex: 0, runIndex: 0, text: '单倍行距', x: 0, width: 1, textY: 0.05 }],
           width: 1,
           height: lineHeightInches,
