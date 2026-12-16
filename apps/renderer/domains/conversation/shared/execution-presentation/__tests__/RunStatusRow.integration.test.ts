@@ -260,7 +260,7 @@ describe('底部运行状态行', () => {
     expect(read()?.text).toBe('正在创作计划');
     setRun('awaiting_user');
     await nextTick();
-    expect(read()).toMatchObject({ text: '等待回复', motion: 'still' });
+    expect(read()).toMatchObject({ text: '待回答', motion: 'still' });
 
     // 批准后继续：不再说“寻找灵感中”，按普通规则显示。
     setRun('running');
