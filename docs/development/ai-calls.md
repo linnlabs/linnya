@@ -1,0 +1,70 @@
+# AI 调用规范
+
+Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分哪几类、各从哪里调用、登记在哪里、模型怎么选、用量记到哪里，以及门禁检查什么。实现细节在文末列出的 owner 文档。
+
+## 1. 先判断属于哪一类
+
+| 类型 | 判断标准 | 例子 | 登记在哪里 | 怎么调用 |
+| --- | --- | --- | --- | --- |
+| **Agent 运行** | 要用工具、要跑多轮、要读对话历史，或要能暂停与继续 | 对话、文档审阅、批注、表格填充、子 Agent | [`agent-registry/agents`](../../src/app-hosts/linnya/agent-registry/README.md)，插件写在自己的 `agents/` | 对话入口 `/conversation/next`，或子 Agent 调用 |
+| **一次性调用** | 一问一答：给一段数据，拿回一段文字，不用工具，不读历史 | 自动补全、AI 写作、翻译、音频纪要、对话标题 | [`agent-registry/one_shot`](../../src/app-hosts/linnya/agent-registry/README.md)，用途清单在 [`one-shot-generation`](../../packages/schemas/src/one-shot-generation/purposes.ts) | 见第 2 节 |
+| **专用模型能力** | 输入或输出不是文字问答 | 图片生成、向量、重排、文档识别、语音转写 | 各能力的端口 | 对应端口，不直接请求供应商 |
+
+两类文字调用使用不同的函数，不做成一个带模式开关的函数：Agent 需要对话、工具、历史和续跑参数，返回一串运行事件；一次性调用只需要用途和数据，返回一段文字。合成一个函数会让一半参数在另一半场景里无效，编译器也拦不住误用。两者共用模型路由、凭据、供应商实现和计价。
+
+拿不准时先按一次性调用做。以后确实需要工具，再改成 Agent。
+
+## 2. 发起一次性调用
+
+调用方只给**用途**和**数据**，不写提示词，不选模型，不处理重试。
+
+- 界面：从 `@app/model-inference` 调用 `runOneShot`（等完整结果）或 `streamOneShot`（边生成边显示）。
+- 后端：调用 [`application/one-shot-generation`](../../src/app-hosts/linnya/application/one-shot-generation/README.md) 的同名能力。
+
+收到 `reset` 时丢掉此前的分片。最终文字以 `result` 为准，它已经按用途整理过。调用方取消后，模型请求随之中止。
+
+## 3. 新增一种一次性用途
+
+1. 在 `one-shot-generation/purposes.ts` 增加用途键、输入字段和模型配置规则。输入只含数据。
+2. 在 `agent-registry/one_shot/<用途>/` 写定义：固定说明、怎样把输入拼成用户消息、怎样整理结果。
+3. 在设置页的用途文案里补名称和说明。
+4. 测试覆盖真实业务：正常结果、失败、取消，以及这个用途特有的整理规则。
+
+缺少任何一处登记，类型检查不会通过。
+
+提示词遵守两条：固定说明只写在定义里，不散在调用方；用户写的内容和文档内容放进带标签的数据区，不混进固定说明。
+
+## 4. 模型配置
+
+每种用途在登记里写明两件事：用户没有单独选模型时沿用主模型还是必须先选定；思考强度沿用主模型还是取最低档。用户的选择由 [`model-configuration`](../../apps/renderer/domains/model-configuration/README.md) 保存。
+
+解析只在统一入口做一次。业务代码不读模型设置，不写模型名，不写“没有就换另一个”的判断。没有可用模型时明确报错，由界面引导用户去设置。
+
+## 5. 用量与诊断
+
+- Agent 运行的用量记在运行的费用账（`agent_run_costs`）。
+- 一次性调用的用量由统一入口自动记录，按“日期、用途、模型”累计次数、成败和 token，不保存提示词和回复内容。每次模型请求都计入，包括重试。
+- 失败写一条结构化日志，含用途、模型、错误码和耗时，不含正文。
+
+## 6. 门禁
+
+`guard:model-inference-boundary` 检查：
+
+- 供应商 SDK 只能出现在指定的推理实现目录；
+- 底层文字端口只能由统一入口和推理装配使用；
+- 界面只能通过 `@app/model-inference` 请求生成接口；
+- 业务代码不能直接请求供应商的模型接口。
+
+迁移尚未完成的旧调用列在门禁的存量清单里，数量只减不增。不要为了通过检查把新代码加进清单。
+
+## 7. 文档地图
+
+| 想知道 | 去哪里看 |
+| --- | --- |
+| 有哪些 Agent 和一次性用途，怎么登记 | [Agent Registry](../../src/app-hosts/linnya/agent-registry/README.md) |
+| 推理端口的边界 | [Model Inference](../../src/domains/model-inference/README.md) |
+| 请求怎样落到供应商，重试与错误分类 | [Inference Adapter](../../src/app-hosts/linnya/adapters/inference/README.md) |
+| 有哪些模型、能力与凭据 | [Model Catalog](../../src/domains/model-catalog/README.md) |
+| 用户怎样为用途选模型 | [Model Configuration](../../apps/renderer/domains/model-configuration/README.md) |
+| 界面侧入口 | [Renderer 模型请求装配](../../apps/renderer/app/model-inference/README.md) |
+| 插件怎样使用模型 | [插件文档](../plugins/README.md) |
