@@ -13,9 +13,9 @@ const chineseText: DocumentPreviewText = {
   status: {
     ready: '',
     deleted: '文档已删除',
-    outside_project: '目标在其他项目，当前不可访问',
+    outside_project: '目标位于其他项目，当前不可访问',
     plugin_unavailable: '需要启用或安装文档插件',
-    preview_unavailable: '暂时没有可用预览',
+    preview_unavailable: '暂无可用预览',
   },
   unavailableTitle: '文档当前不可访问',
   openLabel: title => `打开文档：${title}`,
@@ -24,9 +24,9 @@ const englishText: DocumentPreviewText = {
   status: {
     ready: '',
     deleted: 'This document has been deleted',
-    outside_project: 'This document is in another project and cannot be accessed right now',
+    outside_project: 'This document is in another project and cannot be accessed',
     plugin_unavailable: 'Enable or install the document plugin to preview this document',
-    preview_unavailable: 'No preview is available right now',
+    preview_unavailable: 'No preview is available',
   },
   unavailableTitle: 'Document unavailable',
   openLabel: title => `Open document: ${title}`,

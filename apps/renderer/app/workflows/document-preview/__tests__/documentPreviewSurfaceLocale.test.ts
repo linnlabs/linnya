@@ -35,7 +35,7 @@ describe('预览外壳文字按界面语言显示', () => {
     expect(chinese.element.querySelector('.document-preview-name')?.textContent).toBe('文档当前不可访问');
     expect(chinese.element.querySelector('.document-preview-status')?.textContent).toBe('文档已删除');
     const fallback = await surface(unavailable('outside_project'));
-    expect(fallback.element.querySelector('.document-preview-status')?.textContent).toBe('目标在其他项目，当前不可访问');
+    expect(fallback.element.querySelector('.document-preview-status')?.textContent).toBe('目标位于其他项目，当前不可访问');
   });
   it('四种不可预览状态都有英文说明，且不含中文', () => {
     for (const status of ['deleted', 'outside_project', 'plugin_unavailable', 'preview_unavailable'] as const) {

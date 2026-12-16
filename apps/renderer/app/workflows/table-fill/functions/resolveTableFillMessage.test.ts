@@ -16,7 +16,7 @@ describe('resolveTableFillMessage', () => {
     expect(resolveTableFillMessage(
       'tableFill.flow.missingProject',
       (_key, fallback) => fallback,
-    )).toBe('当前版本会话必须依附项目：缺少 projectId，已中止表格填充。');
+    )).toBe('当前对话未关联项目，已中止表格填充。');
   });
 
   it('英文 catalog 覆盖工具卡与输入上下文的全部用户文案', () => {

@@ -26,7 +26,7 @@ describe('resolveSystemMessage', () => {
       (key, fallback) => `${key}:${fallback}`,
     );
 
-    expect(text).toBe('system.shell.external.unsupportedProtocol:只能打开 http 或 https 链接。');
+    expect(text).toBe('system.shell.external.unsupportedProtocol:仅支持打开 http 或 https 链接。');
   });
 
   it('resolves quota user-facing messages through the app system catalog', () => {
@@ -44,6 +44,6 @@ describe('resolveSystemMessage', () => {
       (key, fallback) => `${key}:${fallback}`,
     );
 
-    expect(text).toBe('system.transcription.modelUnavailable:没有可用的音频转录模型，请先在设置中添加或启用一个。');
+    expect(text).toBe('system.transcription.modelUnavailable:暂无可用的音频转录模型，请先在设置中添加或启用模型。');
   });
 });
