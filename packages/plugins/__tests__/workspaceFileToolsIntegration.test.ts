@@ -1613,6 +1613,51 @@ describe('list_files / read_file', () => {
     expect(result.observation).toContain('/项目资料/研究.md:1:1: 文件工具读取正文');
   });
 
+  it('文件工具整篇与窗口读取只回投正文引用，写回及精确编辑均保留 HTML 原文', async () => {
+    const events: WorkspaceMutationEvent[] = [];
+    const fixture = createMarkdownFileToolFixture(events);
+    try {
+      const { context } = fixture;
+      const url = 'https://example.com/source';
+      attachCitationSequence(context, { offset: 0 });
+      attachCitationSourceResolver(context, {
+        resolveSourcesByUrl: async () => [],
+        resolveSources: async () => [{ sourceType: 'web', ref: 'Abc234', url, title: '资料', snippet: '证据' }],
+      });
+      const alias = allocateCitationRefFixture({ sourceType: 'web', url });
+      const locator = 'workspace:/项目资料/源码.md';
+      const literal = '  [@Abc234] [@invalid]';
+      const html = `<div>\r\n${literal}\r\n</div>  `;
+      const write = (content: string) => new WriteFileTool().run({ locator, content }, context);
+      const read = async (options: Record<string, unknown> = {}) => parseToolOutput<unknown>(
+        await new ReadFileTool().run({ locator, ...options }, context)
+      ).observation;
+      await write(`正文 [@Abc234]。\n\n${html}`);
+      const markdown = (await read()).split('\n').filter(line => /^ *\d+ \| /.test(line))
+        .map(line => line.replace(/^ *\d+ \| /, '')).join('\n');
+      expect(markdown).toBe(`正文 [@${alias}]。\n\n${html}`);
+      const line = await read({ offset: 4, limit: 1 });
+      expect(line).toContain(`4 | ${literal}`);
+      expect(line).not.toContain(url);
+      const view = await read({ view: 'document' });
+      expect(view).toContain(`正文 [@${alias}]。`);
+      expect(view).toContain(html);
+      const partial = await read({ view: 'document', offset_chars: 30 });
+      expect(partial).toContain(literal);
+      expect(partial).not.toContain(url);
+      events.length = 0;
+      await write(markdown);
+      expect(events).toHaveLength(0);
+      await new EditFileTool().run({ locator, old_string: literal, new_string: `  [@${alias}]` }, context);
+      expect(await read()).toContain(`4 |   [@${alias}]`);
+      expect(events).toMatchObject([{ mutationKind: 'pending' }]);
+    } finally {
+      // 创建事件延迟到下一个事件循环核对数据库状态，完成后再关闭内存库。
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      fixture.db.close();
+    }
+  });
+
   it('write_file 只把 Host 接纳的 Web ref 持久化为结构化 CitationNode', async () => {
     const fixture = createMarkdownFileToolFixture([]);
     try {

@@ -380,13 +380,14 @@ async function readWorkspaceLocator(input: {
       `[READ_FILE_SOURCE_TOO_LARGE] ${locator} 超过 ${WORKSPACE_READ_FILE_SOURCE_MAX_CHARS} 字符，无法建立可信行号窗口。`,
     );
   }
-  const window = buildTextLineWindow({
-    text: read.text,
+  const windowOptions = {
     offset: input.args.offset,
     limit: input.args.limit,
-  });
+    preserveCRLF: node.type === 'document' && read.text.includes('\r\n'),
+  };
+  const window = buildTextLineWindow({ text: read.text, ...windowOptions });
   // 从完整文档识别 HTML，窗口从块内起读时也不能回投源码中的字面 ref。
-  const lineWindow = (text: string) => buildTextLineWindow({ text, offset: window.offset, limit: window.limit }).rawText;
+  const lineWindow = (text: string) => buildTextLineWindow({ text, ...windowOptions }).rawText;
   const citationWindow = read.citationProjection
     ? buildDocumentCitationWindowOutput({
         bodyWindow: read.text.includes('<') && read.text.includes('@')
