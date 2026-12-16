@@ -188,7 +188,7 @@ watch(modelImageShapeKind, nextShapeKind => {
   }
 });
 
-const { loading: nameLoading, error: nameError } = useGridGenerationColumnName(
+const { loading: nameLoading, error: nameError, pending: pendingName } = useGridGenerationColumnName(
   () => props.table,
   () => createSource.value && !nameTouched.value
     ? generationColumnNameCandidates(outputType.value, createSource.value.label, props.translate)
@@ -387,8 +387,11 @@ function buildValidatedSettings(): BaseGenerationSettings | null {
   });
 }
 
-function handleCreateSubmit(): void {
-  if (nameLoading.value) return;
+async function handleCreateSubmit(): Promise<void> {
+  const { dialog } = props;
+  while (pendingName.value) await pendingName.value;
+  // 等名称期间用户可能已取消或换了来源列，这次点击不能再提交。
+  if (props.dialog !== dialog) return;
   const settings = buildValidatedSettings();
   if (!settings) return;
   emit('submitCreateAndSample', {

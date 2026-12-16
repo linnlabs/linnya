@@ -331,6 +331,48 @@ describe('BaseGrid AI column UI', () => {
     expect(fixture.submitCalls).toHaveLength(0);
   });
 
+  it('切换生成类型时名称栏不清空，查到新名称后再建列，连点只建一列', async ({ onTestFinished }) => {
+    const replies: ((name: string) => void)[] = [];
+    const fixture = createGenerationGridFixture({
+      generationResources: {
+        generationAvailability: { image: { shape: 'aspect_ratio' }, imageModelUnavailableReason: null },
+        suggestGenerationColumnName: () => new Promise(resolve => { replies.push(resolve); }),
+      },
+    });
+    const gridRef = ref<InstanceType<typeof BaseGrid> | null>(null);
+    const host = document.createElement('div');
+    document.body.append(host);
+    const app = createApp({
+      render: () => h(BaseGrid, { ref: gridRef, table: fixture.table, columns: fixture.columns }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_key: string, fallback: string) => fallback });
+    app.mount(host);
+    onTestFinished(() => { app.unmount(); host.remove(); });
+
+    gridRef.value?.openGenerationCreateDialog(fixture.columns[0], 'image');
+    await vi.waitFor(() => expect(replies).toHaveLength(1));
+    replies[0]('生成图片');
+    const name = document.querySelector<HTMLInputElement>('input[data-generation-name-input="true"]')!;
+    const submit = document.querySelector<HTMLButtonElement>('[data-generation-submit="true"]')!;
+    await vi.waitFor(() => expect(name.value).toBe('生成图片'));
+
+    const tabs = document.querySelectorAll<HTMLButtonElement>('[data-generation-kind-tabs="true"] button[role="tab"]');
+    Array.from(tabs).find(tab => tab.textContent?.trim() === '邮箱')?.click();
+    await vi.waitFor(() => expect(replies).toHaveLength(2));
+    expect(name.value).toBe('生成图片');
+    expect(submit.disabled).toBe(false);
+    submit.click();
+    submit.click();
+    await nextTick();
+    expect(fixture.createdMutations).toHaveLength(0);
+
+    replies[1]('邮箱 2');
+    await vi.waitFor(() => expect(fixture.createdMutations).toHaveLength(1));
+    expect(fixture.createdMutations[0]).toMatchObject({ type: 'email', name: '邮箱 2' });
+    await nextTick();
+    expect(fixture.createdMutations).toHaveLength(1);
+  });
+
   it('支持从列头菜单建列并默认试跑 5 行或改试 1 行、铺开超 500 行分次说明、且缺图片模型原样显示原因并派发去配置事件', async () => {
     const backendReason = '当前工作区尚未在设置中配置图片生成模型（来自后端原样原因）。';
     const fixture = createGenerationGridFixture({
