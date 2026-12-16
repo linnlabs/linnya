@@ -15,20 +15,17 @@ import {
   finalizeStreamingParsing,
 } from '../../../shared/services/markdownService'
 import { positionTextSelectionWithHandshake } from '../features/RenderVirtualization'
-import {
-  buildStreamRevertTransaction,
-  type StreamingWriteCheckpoint,
-} from '../features/AiWriting/functions/streamingWriteCheckpoint'
+import type { StreamingWriteSession } from '../features/AiWriting/orchestration/createStreamingWriteSession'
 
 export interface StreamingHandlers {
   onOpen: () => void
-  onTextChunk: (rawText: string) => Promise<void>
-  /** 模型重试撤回了已写入的正文：文档回到写作开始时，换新解析器接收重试后的分片。 */
-  onTextReset: (checkpoint: StreamingWriteCheckpoint) => Promise<void>
+  onTextChunk: (rawText: string, session?: StreamingWriteSession) => Promise<void>
+  /** 模型重试撤回了已写入的正文：按步骤撤回写作变更并保留用户并发修改，换新解析器接收重试后的分片。 */
+  onTextReset: (session: StreamingWriteSession) => Promise<void>
   onStreamBegin: () => void
-  onStreamEnd: (success: boolean, reason?: string) => Promise<void>
-  onError: (message: string, code?: string) => Promise<void>
-  onClose: () => Promise<void>
+  onStreamEnd: (success: boolean, reason?: string, session?: StreamingWriteSession) => Promise<void>
+  onError: (message: string, code?: string, session?: StreamingWriteSession) => Promise<void>
+  onClose: (session?: StreamingWriteSession) => Promise<void>
 }
 
 export interface StreamingState {
@@ -51,12 +48,23 @@ export function useStreamingHandlers(
   getParser: () => any | null
   setParser: (parser: any | null) => void
 } {
+  const runInWritingWindow = (
+    session: StreamingWriteSession | undefined,
+    action: () => void,
+  ): void => {
+    if (session) {
+      session.runInWritingWindow(action)
+    } else {
+      action()
+    }
+  }
+
   const handlers: StreamingHandlers = {
     onOpen: () => {
       // AI连接建立，无需显示指示器
     },
 
-    onTextChunk: async (rawText: string) => {
+    onTextChunk: async (rawText: string, session?: StreamingWriteSession) => {
       // 将内容片段传递给 WASM 解析器
       const pluginState = editor.value ? STREAMING_PLUGIN_KEY.getState(editor.value.state) : null
       if (pluginState && state.wasmStreamingParser) {
@@ -64,9 +72,12 @@ export function useStreamingHandlers(
           const blockEvents = await processChunkWithStreamingParser(rawText)
           if (blockEvents && Array.isArray(blockEvents) && blockEvents.length > 0) {
             // 获取最新的插件状态，因为 processChunkWithStreamingParser 是 await 的，状态可能已改变
-            const currentState = editor.value ? STREAMING_PLUGIN_KEY.getState(editor.value.state) : null
-            if (currentState && editor.value) {
-              processQueue(editor.value, currentState, blockEvents)
+            const currentEditor = editor.value
+            const currentState = currentEditor ? STREAMING_PLUGIN_KEY.getState(currentEditor.state) : null
+            if (currentState && currentEditor) {
+              runInWritingWindow(session, () => {
+                processQueue(currentEditor, currentState, blockEvents)
+              })
             }
           }
         } catch (wasmError) {
@@ -75,13 +86,13 @@ export function useStreamingHandlers(
       }
     },
 
-    onTextReset: async (checkpoint: StreamingWriteCheckpoint) => {
+    onTextReset: async (session: StreamingWriteSession) => {
       const current = editor.value
-      if (!current) return
-      const revert = buildStreamRevertTransaction(current.state, checkpoint.doc)
-      if (revert) current.view.dispatch(revert)
-      // 插入位置、空块上下文和“首个事件”标记都回到开始时，重试的首个分片照样填进原来的空块。
-      current.commands.setStreamingState(checkpoint.streamingState)
+      if (!current || current.isDestroyed) {
+        session.stop()
+        return
+      }
+      session.reset()
       // 旧解析器里可能还压着作废那次尝试的半个块，换一个新的从头解析。
       await initializeParser()
     },
@@ -90,7 +101,7 @@ export function useStreamingHandlers(
       // AI开始生成内容，无需显示指示器
     },
 
-    onStreamEnd: async (success: boolean, reason?: string) => {
+    onStreamEnd: async (success: boolean, reason?: string, session?: StreamingWriteSession) => {
       let editorStateAtStart = editor.value?.state // 保存初始编辑器状态的引用
 
       if (!editorStateAtStart) {
@@ -117,7 +128,13 @@ export function useStreamingHandlers(
             Array.isArray(finalBlockEvents) &&
             finalBlockEvents.length > 0
           ) {
-            processQueue(editor.value, pluginState, finalBlockEvents)
+            const currentEditor = editor.value
+            const currentPluginState = pluginState
+            if (currentEditor && currentPluginState) {
+              runInWritingWindow(session, () => {
+                processQueue(currentEditor, currentPluginState, finalBlockEvents)
+              })
+            }
             // 在处理完 finalBlockEvents 后，再次获取最新的插件状态
             pluginState = editor.value?.state
               ? STREAMING_PLUGIN_KEY.getState(editor.value.state)
@@ -135,16 +152,19 @@ export function useStreamingHandlers(
       const latestPluginStateForFinalize = editor.value?.state
         ? STREAMING_PLUGIN_KEY.getState(editor.value.state)
         : pluginState
-      if (editor.value) {
-        processQueue(editor.value, latestPluginStateForFinalize, [], {
-          finalize: true,
-          errorOccurred: !success,
+      if (editor.value && latestPluginStateForFinalize) {
+        const currentEditor = editor.value
+        runInWritingWindow(session, () => {
+          processQueue(currentEditor, latestPluginStateForFinalize, [], {
+            finalize: true,
+            errorOccurred: !success,
+          })
         })
 
-        const finalInsertPos = getLastInsertPos(editor.value)
+        const finalInsertPos = getLastInsertPos(currentEditor)
         if (success && finalInsertPos !== null) {
           try {
-            await positionTextSelectionWithHandshake(editor.value, finalInsertPos)
+            await positionTextSelectionWithHandshake(currentEditor, finalInsertPos)
           } catch (e) {
             // 设置最终光标位置失败
           }
@@ -152,7 +172,7 @@ export function useStreamingHandlers(
       }
     },
 
-    onError: async (message: string, code?: string) => {
+    onError: async (message: string, code?: string, session?: StreamingWriteSession) => {
       state.aiError.value = { message, code }
       let editorStateAtStart = editor.value?.state // 保存初始编辑器状态的引用
 
@@ -180,10 +200,16 @@ export function useStreamingHandlers(
             Array.isArray(finalBlockEvents) &&
             finalBlockEvents.length > 0
           ) {
-            processQueue(editor.value, pluginState, finalBlockEvents, {
-              finalize: false,
-              errorOccurred: true,
-            })
+            const currentEditor = editor.value
+            const currentPluginState = pluginState
+            if (currentEditor && currentPluginState) {
+              runInWritingWindow(session, () => {
+                processQueue(currentEditor, currentPluginState, finalBlockEvents, {
+                  finalize: false,
+                  errorOccurred: true,
+                })
+              })
+            }
             // 在处理完 finalBlockEvents 后，再次获取最新的插件状态
             pluginState = editor.value?.state
               ? STREAMING_PLUGIN_KEY.getState(editor.value.state)
@@ -201,17 +227,20 @@ export function useStreamingHandlers(
       const latestPluginStateForFinalize = editor.value?.state
         ? STREAMING_PLUGIN_KEY.getState(editor.value.state)
         : pluginState
-      if (editor.value) {
-        processQueue(editor.value, latestPluginStateForFinalize, [], {
-          finalize: true,
-          errorOccurred: true,
+      if (editor.value && latestPluginStateForFinalize) {
+        const currentEditor = editor.value
+        runInWritingWindow(session, () => {
+          processQueue(currentEditor, latestPluginStateForFinalize, [], {
+            finalize: true,
+            errorOccurred: true,
+          })
         })
       }
 
       console.error(`[编辑器] AI 生成错误: ${message}`)
     },
 
-    onClose: async () => {
+    onClose: async (session?: StreamingWriteSession) => {
       // **关键改动：在开始时检查 wasmStreamingParser**
       if (!state.wasmStreamingParser) {
         // wasmStreamingParser 已经被处理，无需重复操作
@@ -239,15 +268,20 @@ export function useStreamingHandlers(
             Array.isArray(finalBlockEvents) &&
             finalBlockEvents.length > 0
           ) {
-            const stateAfterResidualProcessing = editor.value?.state
-              ? STREAMING_PLUGIN_KEY.getState(editor.value.state)
+            const currentEditor = editor.value
+            const stateAfterResidualProcessing = currentEditor?.state
+              ? STREAMING_PLUGIN_KEY.getState(currentEditor.state)
               : pluginState
-            processQueue(
-              editor.value,
-              stateAfterResidualProcessing,
-              finalBlockEvents,
-              { finalize: false, closedAbnormally: true }
-            )
+            if (currentEditor && stateAfterResidualProcessing) {
+              runInWritingWindow(session, () => {
+                processQueue(
+                  currentEditor,
+                  stateAfterResidualProcessing,
+                  finalBlockEvents,
+                  { finalize: false, closedAbnormally: true }
+                )
+              })
+            }
           }
         } catch (wasmError) {
           // WASM finalize_parsing 错误
@@ -257,10 +291,13 @@ export function useStreamingHandlers(
       const latestPluginStateForFinalize = editor.value?.state
         ? STREAMING_PLUGIN_KEY.getState(editor.value.state)
         : pluginState
-      if (editor.value) {
-        processQueue(editor.value, latestPluginStateForFinalize, [], {
-          finalize: true,
-          closedAbnormally: true,
+      if (editor.value && latestPluginStateForFinalize) {
+        const currentEditor = editor.value
+        runInWritingWindow(session, () => {
+          processQueue(currentEditor, latestPluginStateForFinalize, [], {
+            finalize: true,
+            closedAbnormally: true,
+          })
         })
       }
 

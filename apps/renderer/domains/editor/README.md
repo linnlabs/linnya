@@ -791,7 +791,8 @@ const { handlers, initializeParser } = useStreamingHandlers(editor, streamingSta
 - 简化为编辑器内“写作/续写”单一路径（不再提供 Agent 模式）
 - 处理流式写入与错误（仅影响编辑器内生成）；任何失败都通过全局通知写明原因与下一步，原因由 `@app/model-inference` 的 `describeOneShotFailure` 按稳定错误码给出
 - 同一时间全应用只进行一次写作：流式解析器全应用共用。`features/AiWriting/store` 记录进行状态，空格、快捷键、斜杠菜单都经 `openAiWritingPrompt` 打开输入条，写作中只提示
-- 分片、撤回与收尾按到达顺序逐个处理；模型重试撤回正文时，用 `features/AiWriting/functions/streamingWriteCheckpoint.ts` 把文档换回写作开始时（只替换比对出的变化段，不进撤销记录），再换新解析器接收重试后的分片
+- 分片、撤回与收尾按到达顺序逐个处理；写作期间 `features/AiWriting/orchestration/createStreamingWriteSession.ts` 按发生顺序记录所有改动文档的步骤与逆步骤，并以 `processQueue` 的同步执行窗口区分写作步骤与用户并发修改（包含插件追加的事务），同时 `StreamingMarkdown` 插件随非流式事务映射当前插入位置与空块上下文位置
+- 模型重试撤回正文时，`features/AiWriting/functions/streamingWriteCheckpoint.ts` 先按逆序撤掉全部记录的步骤，再沿带 mirror 的 Mapping 重放用户的并发步骤（映射不到说明改的正是被撤回的 AI 文字，直接丢弃），撤回事务不进撤销记录并同步 rebase 历史栈，使光标留在用户打字处且先前的手工编辑仍可正常撤销/重做；随后清空记录、把写作开始时的流式状态位置按保留的用户步骤映射后恢复，再换新解析器接收重试后的分片；写作结束、失败或编辑器销毁时停止记录
 
 **API:**
 ```typescript

@@ -576,7 +576,7 @@
       "count": 4
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 5
+      "count": 4
     }
   },
   "apps/renderer/domains/editor/shared/utils/NodeUtils.js": {

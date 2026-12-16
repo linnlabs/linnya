@@ -22,6 +22,7 @@ export { STREAMING_PLUGIN_KEY } from './definitions/streamingPluginKey';
 
 // 导入极简处理器
 import { processQueue } from './streaming/queueProcessor';
+import { mapStreamingStatePositions } from './functions/mapStreamingStatePositions';
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
 
 // 定义扩展
@@ -32,6 +33,9 @@ export const StreamingMarkdown = Extension.create({
     return [
       new Plugin({
         key: STREAMING_PLUGIN_KEY,
+        // 保留撤销栈里的单步记录，模型重试撤回正文时才能按步骤 rebase 历史，
+        // 避免丢掉用户并发编辑的撤销记录或留下作废 AI 正文的空撤销步。
+        historyPreserveItems: true,
         state: {
           init() {
             // 扩展状态
@@ -56,6 +60,9 @@ export const StreamingMarkdown = Extension.create({
                 ...meta,
                 currentInsertPos: newCurrentInsertPos 
               };
+            }
+            if (value.isActiveStream && tr.docChanged) {
+              return mapStreamingStatePositions(value, tr.mapping);
             }
             return value;
           }

@@ -176,7 +176,9 @@ function insertBlockEvent(editor, blockEvent, isFirstEventInStream, initialBlock
                 .run();
 
             if (success) {
-                return { newInsertPos: initialBlockCtx.initialRootBlockEndPos };
+                // 填充空块会使根块变长，插件状态里的结尾位置已随本次事务映射，优先读取最新值。
+                const updatedEndPos = STREAMING_PLUGIN_KEY.getState(editor.state)?.initialBlockContext?.initialRootBlockEndPos;
+                return { newInsertPos: typeof updatedEndPos === 'number' ? updatedEndPos : initialBlockCtx.initialRootBlockEndPos };
             } else {
                 return null;
             }

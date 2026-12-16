@@ -13,7 +13,10 @@ import { useAiSettingsStore } from '@/shared/stores/aiSettings'
 import { useAiWritingStore } from '../features/AiWriting/store/aiWritingStore'
 import type { StreamingHandlers } from './useStreamingHandlers'
 import type { StreamingStateSnapshot } from '../extensions/clipboard/markdown/StreamingMarkdownCommands'
-import type { StreamingWriteCheckpoint } from '../features/AiWriting/functions/streamingWriteCheckpoint'
+import {
+  createStreamingWriteSession,
+  type StreamingWriteSession,
+} from '../features/AiWriting/orchestration/createStreamingWriteSession'
 import type { EditorMessageResolver } from '../definitions/editorMessages'
 
 export interface AiWritingControllerOptions {
@@ -136,6 +139,7 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
     aiSettings.setProgrammaticAutocompleteDisabled(true)
     let streamSteps: Promise<void> = Promise.resolve()
     let streamStarted = false
+    let writeSession: StreamingWriteSession | null = null
 
     // 分片、撤回与收尾按到达顺序一个接一个处理：分片要等解析完才写进文档，
     // 撤回必须排在已到分片之后、重试分片之前，否则作废的文字会在撤回之后才落下。
@@ -197,10 +201,11 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
         initialBlockContext: initialBlockCtx,
         hasProcessedFirstEventYet: false,
       }
-      // 模型重试撤回正文时回到这里：此刻的文档与流式状态。
-      const checkpoint: StreamingWriteCheckpoint = { doc: editor.value.state.doc, streamingState }
       // 命令 setStreamingState 由 StreamingMarkdown 扩展提供（类型声明在 StreamingMarkdownCommands.ts）
       editor.value.commands.setStreamingState(streamingState)
+      // 按步骤记录写作与用户并发编辑；模型重试撤回正文时保留手工修改并重算流式插入位置。
+      const session = createStreamingWriteSession(editor.value, streamingState)
+      writeSession = session
       streamStarted = true
 
       // 准备上下文
@@ -224,23 +229,23 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
         {
           onDelta: (textChunk: string) => {
             hasDeltaSinceReset = true
-            inOrder(() => handlers.onTextChunk(textChunk))
+            inOrder(() => handlers.onTextChunk(textChunk, session))
           },
           onReset: () => {
             hasDeltaSinceReset = false
-            inOrder(() => handlers.onTextReset(checkpoint))
+            inOrder(() => handlers.onTextReset(session))
           },
         },
       )
 
       // 仅返回终态 result 而无分片时，把最终正文补写入编辑器。
       if (!hasDeltaSinceReset && finalText.length > 0) {
-        inOrder(() => handlers.onTextChunk(finalText))
+        inOrder(() => handlers.onTextChunk(finalText, session))
       }
 
       inOrder(async () => {
-        await handlers.onStreamEnd(true)
-        await handlers.onClose()
+        await handlers.onStreamEnd(true, undefined, session)
+        await handlers.onClose(session)
       })
       await streamSteps
     } catch (error: unknown) {
@@ -249,14 +254,16 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
       useNotificationStore().show(errorMessage, 'error')
       if (streamStarted) {
         const errorCode = error instanceof OneShotGenerationError ? error.code : 'api_error'
+        const activeSession = writeSession ?? undefined
         inOrder(async () => {
-          await handlers.onError(errorMessage, errorCode)
-          await handlers.onStreamEnd(false, errorMessage)
-          await handlers.onClose()
+          await handlers.onError(errorMessage, errorCode, activeSession)
+          await handlers.onStreamEnd(false, errorMessage, activeSession)
+          await handlers.onClose(activeSession)
         })
         await streamSteps
       }
     } finally {
+      writeSession?.stop()
       aiSettings.setProgrammaticAutocompleteDisabled(false)
       aiWriting.setWriting(false)
     }
