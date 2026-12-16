@@ -10,7 +10,10 @@ import {
   ReviewWorkflowError,
 } from '../functions/reviewRunPolicy';
 import type { useReviewStore } from '../store/reviewStore';
-import { chunkReviewDocumentFromEditor, withReviewDocumentVersion } from '../utils/reviewDocumentChunker';
+import {
+  exportReviewDocumentChunk,
+  groupReviewDocumentChunks,
+} from '../utils/reviewDocumentChunker';
 
 interface ReviewRunOrchestratorDeps {
   readonly getEditor: () => UiEditorInstance;
@@ -103,37 +106,41 @@ export function createReviewRunOrchestrator(
       if (runStatus(run) !== 'running') return;
       if (!saved) throw new ReviewWorkflowError('save_before_review_failed', '审阅前保存文档失败');
 
+      const groups = await groupReviewDocumentChunks({ editor, config: getReviewContextConfig() });
+      if (runStatus(run) !== 'running') return;
       let version = await syncVersion(run);
       if (runStatus(run) !== 'running') return;
-      const chunks = await chunkReviewDocumentFromEditor({ editor, documentId, config: getReviewContextConfig() });
-      if (runStatus(run) !== 'running') return;
 
-      const totalCalls = selectedAgents.length * chunks.length;
+      const totalCalls = selectedAgents.length * groups.length;
       let completed = 0;
       for (const agent of selectedAgents) {
-        for (const chunk of chunks) {
-          const { chunkIndex } = chunk;
-          state.reviewChunk(agent.id, chunkIndex, chunks.length);
-          try {
-            await deps.streamAgentRun({
-              prompt: '请审阅你收到的 document_fragment，并严格通过 tool_calls 创建批注。',
-              promptKey: PromptKeys.REVIEW,
-              enableTools: true,
-              persist: false,
-              historyMode: 'isolated',
-              documentFragment: withReviewDocumentVersion(chunk.document_fragment, version),
-              reviewRunId: runId,
-              agentId: agent.id,
-              chunkIndex,
-              totalChunks: chunks.length,
-              reviewBackground,
-              reviewGoal,
-            }, {}, run.controller.signal);
-          } finally {
-            // 工具可能在流中断或取消前已写入批注，仍要同步。
-            if (runStatus(run) !== 'obsolete') version = await syncVersion(run);
-          }
+        for (const group of groups) {
+          const { chunkIndex } = group;
+          state.reviewChunk(agent.id, chunkIndex, groups.length);
+          const chunk = await exportReviewDocumentChunk({ editor, documentId, group, versionNumber: version });
           if (runStatus(run) !== 'running') return;
+          if (chunk) {
+            try {
+              await deps.streamAgentRun({
+                prompt: '请审阅你收到的 document_fragment，并严格通过 tool_calls 创建批注。',
+                promptKey: PromptKeys.REVIEW,
+                enableTools: true,
+                persist: false,
+                historyMode: 'isolated',
+                documentFragment: chunk.document_fragment,
+                reviewRunId: runId,
+                agentId: agent.id,
+                chunkIndex,
+                totalChunks: groups.length,
+                reviewBackground,
+                reviewGoal,
+              }, {}, run.controller.signal);
+            } finally {
+              // 工具可能在流中断或取消前已写入批注，仍要同步。
+              if (runStatus(run) !== 'obsolete') version = await syncVersion(run);
+            }
+            if (runStatus(run) !== 'running') return;
+          }
           state.setProgress(Math.round((++completed / totalCalls) * 100));
         }
       }
