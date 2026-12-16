@@ -8,7 +8,7 @@ import { InputFailure, lastPositionKey, nextAppendKey } from '../recordWrites/pr
 import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
 import { guardAgentChange } from '../recordWrites/agentGuard';
-import { optionFor } from '../tasks/functions/taskRules';
+import { claimableTodoOption } from '../tasks/functions/taskRules';
 import type { SemanticRecordChange } from '@plugin/backend/semanticRecords';
 import type { BaseRowsFor } from './runtime';
 import { titleField } from './relationTitles';
@@ -52,8 +52,8 @@ export function createLinkedRow(
         caller
           ? guardAgentChange(create, target, targetBindings, null, caller.conversationId, runtime).change
           : targetBindings
-            ? // 人在界面里新建的任务行和普通新增行一样从待办第一个选项开始。
-              { ...create, cells: { ...create.cells, [targetBindings.status.columnId]: { value: optionFor(targetBindings, 'todo') } } }
+            ? // 人在界面里新建的任务行从第一个可领取的待办选项开始。
+              { ...create, cells: { ...create.cells, [targetBindings.status.columnId]: { value: claimableTodoOption(targetBindings) } } }
             : create
       );
       if (created.kind === 'unique_conflict')

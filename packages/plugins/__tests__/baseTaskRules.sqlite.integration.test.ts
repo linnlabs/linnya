@@ -9,6 +9,8 @@ import { writeRowBatch } from '../base/src/backend/features/recordWrites/batch';
 import { setColumnValues } from '../base/src/backend/features/gridOperations/setColumnValues';
 import { importCsv, previewCsv } from '../base/src/backend/features/csv/importView';
 import { gridTaskProjection } from '../base/src/backend/features/tasks/gridProjection';
+import { duplicateRow } from '../base/src/backend/features/gridOperations/duplicateRow';
+import { createLinkedRow } from '../base/src/backend/features/rowWindow/createLinkedRow';
 import { readManagementWindow } from '../base/src/backend/features/projectManagement/taskWindow';
 import { readBaseBacklinks } from '../base/src/backend/features/rowWindow/backlinks';
 import { describeAgentRules } from '../base/src/shared/features/agentAccess/columnAccess';
@@ -351,6 +353,120 @@ it('keeps acceptance, triage and self references independent on a copied table',
   const fresh = p.seed({ [p.roles.status]: readLayout(p.db, p.table).columns.find(c => c.columnId === p.roles.status)?.options?.[0].id ?? '' });
   expect(await p.cli(['task', 'claim', p.table, fresh, revisionOf(p, fresh), 'k'])).toMatchObject({ ok: true });
   expect(readLayout(p.db,copy).columns.find(c=>c.taskRole==='acceptance')?.acceptance).toEqual({passedId,rejectedId});
+});
+
+// 待分诊排在最前时，复制行、关联新建和回到待办都要跳过它，Agent 登记仍落到待分诊。
+it('uses the first claimable todo option for copied, linked and restored tasks while agent registration stays in triage', async ({
+  onTestFinished,
+}) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const status = p.roles.status;
+  const original = p.layout().columns.find(c => c.columnId === status)?.options ?? [];
+  ok(
+    human(p, p.table, {
+      kind: 'options',
+      containerId: p.table,
+      columnId: status,
+      options: [
+        { name: '待分诊', category: 'triage' },
+        { name: '可开工', category: 'todo' },
+        ...original,
+      ],
+    })
+  );
+  const options = p.layout().columns.find(c => c.columnId === status)?.options ?? [];
+  const triage = options.find(o => o.name === '待分诊')?.id;
+  const ready = options.find(o => o.name === '可开工')?.id;
+  assert(triage && ready && p.todo);
+  const runtime = p.rowsFor(p.db, p.projectId);
+  const source = p.seed({ [status]: ready, [p.roles.instructions]: '原任务' });
+  const sourceRevision = p.records.read(source)?.revision;
+  assert(sourceRevision !== undefined);
+
+  // 人复制行：取第一个可领取的待办，而不是排在最前的待分诊。
+  const copied = duplicateRow(runtime, {
+    containerId: p.table,
+    rowId: source,
+    expectedVersion: sourceRevision,
+  });
+  assert(copied.ok, JSON.stringify(copied));
+  expect(p.records.read(copied.result.rowId)?.values[status]).toBe(ready);
+
+  // 人从关联列新建：目标表的任务同样从第一个可领取的待办开始。
+  const linked = createLinkedRow(runtime, {
+    containerId: p.table,
+    rowId: source,
+    expectedVersion: sourceRevision,
+    columnId: p.roles.prerequisites,
+    targetTableId: p.table,
+    title: '关联任务',
+  });
+  assert(linked.ok, JSON.stringify(linked));
+  expect(p.records.read(linked.result.targetRowId)?.values[status]).toBe(ready);
+
+  // Agent 复制仍按登记规则落到待分诊。
+  const sourceAfterLink = p.records.read(source)?.revision;
+  assert(sourceAfterLink !== undefined);
+  const agentCopy = await p.cli(['write', 'duplicate', p.table, source, String(sourceAfterLink)]);
+  expect(agentCopy.ok).toBe(true);
+  const agentCopyId = z.object({ rowId: z.string() }).parse(agentCopy.result).rowId;
+  expect(p.records.read(agentCopyId)?.values[status]).toBe(triage);
+
+  // 领取前的选项被删掉后，释放和退回退到第一个可领取的待办；无人领取的进行中移回待办也一样。
+  const releasing = p.seed({ [status]: ready });
+  const returning = p.seed({ [status]: ready });
+  expect(await p.cli(['task', 'claim', p.table, releasing, '1', 'claim-release'])).toMatchObject({ ok: true });
+  expect(await p.cli(['task', 'claim', p.table, returning, '1', 'claim-return'])).toMatchObject({ ok: true });
+  expect(
+    await p.cli(['task', 'submit', p.table, returning, '3', 'submit-return', '初稿'])
+  ).toMatchObject({ ok: true });
+  const withoutReady = p
+    .layout()
+    .columns.find(c => c.columnId === status)
+    ?.options?.filter(o => o.id !== ready);
+  assert(withoutReady);
+  ok(
+    human(p, p.table, {
+      kind: 'options',
+      containerId: p.table,
+      columnId: status,
+      options: withoutReady.map(o => (o.id === triage ? { ...o, category: 'triage' } : o)),
+    })
+  );
+  expect(
+    await p.cli([
+      'task',
+      'release',
+      p.table,
+      releasing,
+      String(p.records.read(releasing)?.revision),
+      'release-fallback',
+    ])
+  ).toMatchObject({ ok: true });
+  expect(p.records.read(releasing)?.values[status]).toBe(p.todo);
+  expect(
+    p.ui({
+      action: 'return',
+      table: p.table,
+      rowId: returning,
+      revision: p.records.read(returning)?.revision,
+      key: 'return-fallback',
+      note: '补充材料',
+    })
+  ).toMatchObject({ ok: true });
+  expect(p.records.read(returning)?.values[status]).toBe(p.todo);
+  const stranded = p.seed({ [status]: p.doing });
+  expect(
+    p.ui({
+      action: 'reclaim',
+      table: p.table,
+      rowId: stranded,
+      revision: p.records.read(stranded)?.revision,
+      key: 'reclaim-fallback',
+    })
+  ).toMatchObject({ ok: true });
+  expect(p.records.read(stranded)?.values[status]).toBe(p.todo);
 });
 
 // 项目管理页会标记缺少领取或交付的行，用户可以移回待办或退回。

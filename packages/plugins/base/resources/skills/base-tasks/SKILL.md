@@ -54,4 +54,4 @@ metadata:
 
 别的对话领着的行只能补任务说明或改普通列，同步时带上值没变的单元格不会被拒。同一对话也由持有任务的执行线改状态。进行中类别内换选项保留领取，离开进行中会结束领取，包括直接改成待审核。直接改状态不会代领、代交付，也不写验收结论。`result.strandedTasks` 的 `doing` 和 `review` 分别提示进行中无人领取和待审核无交付的行数。`write set-column` 的 `strandedTasks` 与 `result` 同层。提示时命令仍成功，退出码为 0。
 
-复制现有任务用 `write duplicate`，副本从待办开始，唯一列和不允许 Agent 编辑的列留空。任务编号列在 `read structure` 里标为 `unique: true` 时，遇到 `unique_conflict` 先按回执核对已有任务，避免重复登记。统一改标签或指派用 `write set-column`，每行须带当前版本。登记已有产出文档时，用关系值里的 `document` 目标；产出是目标表中的新记录时，`write link-new` 可一起创建和关联，新任务从待办开始。改列、视图、筛选、统计及 CSV 映射见 `base-tables` 和 `linnya-base --help`。
+复制现有任务用 `write duplicate`，副本从待办开始（Agent 复制按登记规则落到待分诊选项），唯一列和不允许 Agent 编辑的列留空。任务编号列在 `read structure` 里标为 `unique: true` 时，遇到 `unique_conflict` 先按回执核对已有任务，避免重复登记。统一改标签或指派用 `write set-column`，每行须带当前版本。登记已有产出文档时，用关系值里的 `document` 目标；产出是目标表中的新记录时，`write link-new` 可一起创建和关联，新任务从待办开始（Agent 新建按登记规则落到待分诊选项）。改列、视图、筛选、统计及 CSV 映射见 `base-tables` 和 `linnya-base --help`。

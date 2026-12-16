@@ -36,9 +36,20 @@ export function optionFor(bindings: TaskBindings, category: Category) {
   return option.id;
 }
 /**
+ * 人新建任务（复制行、从关联列新建）和回到待办时默认落到的选项：待办类别里第一个可领取的选项。
+ * 待分诊也存成待办类别，直接取第一个会让任务刚建好就等人分诊；待办里没有可领取选项时再取第一个待办选项。
+ */
+export function claimableTodoOption(bindings: TaskBindings) {
+  const unclaimable = unclaimableOptionIds(bindings.status);
+  return (
+    bindings.status.options?.find(o => o.category === 'todo' && !unclaimable.has(o.id))?.id ??
+    optionFor(bindings, 'todo')
+  );
+}
+/**
  * 回到待办（释放、放回待办、退回）时用的选项：同一类别可以有几个选项（例如“待分诊”“可开工”），
  * 一律退到第一个会把分诊结果冲掉，所以回到领取前的那个选项。领取前的选项已删除或改到别的类别时，
- * 才取待办类别的第一个选项。
+ * 才取第一个可领取的待办选项，没有可领取选项时取待办类别的第一个选项。
  */
 export function todoOptionToRestore(bindings: TaskBindings, claimedFrom: string | null) {
   if (
@@ -46,7 +57,7 @@ export function todoOptionToRestore(bindings: TaskBindings, claimedFrom: string 
     bindings.status.options?.some(o => o.id === claimedFrom && o.category === 'todo')
   )
     return claimedFrom;
-  return optionFor(bindings, 'todo');
+  return claimableTodoOption(bindings);
 }
 export function categoryOf(bindings: TaskBindings, row: SemanticRecord) {
   return bindings.status.options?.find(o => o.id === row.values[bindings.status.columnId])

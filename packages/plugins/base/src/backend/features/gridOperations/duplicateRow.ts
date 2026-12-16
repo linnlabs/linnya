@@ -4,7 +4,7 @@ import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteT
 import type { BaseGridRowTarget, BaseRowEditReceipt } from '../../../shared/definitions/rowWindow';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { taskBindings } from '../tasks/functions/resolveTaskBindings';
-import { optionFor, registrationOption } from '../tasks/functions/taskRules';
+import { claimableTodoOption, registrationOption } from '../tasks/functions/taskRules';
 import { agentLockedColumns } from '../../../shared/features/agentAccess/columnAccess';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
 import { InputFailure } from '../recordWrites/prepareChange';
@@ -42,7 +42,7 @@ export function duplicateRow(
         // 新任务尚未审核，原记录的验收结论不随记录复制。
         if (generated.has(id) || col.unique || col.taskRole === 'acceptance') continue;
         if (id === tasks?.status.columnId) {
-          cells[id] = { value: agent ? registrationOption(tasks) : optionFor(tasks, 'todo') };
+          cells[id] = { value: agent ? registrationOption(tasks) : claimableTodoOption(tasks) };
           continue;
         }
         if (locked.has(id)) continue;
