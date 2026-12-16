@@ -1,13 +1,19 @@
-import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
+import { DOMParser, XMLSerializer, type Document as XmlDocument, type Element as XmlElement } from '@xmldom/xmldom';
 import { describe, expect, it } from 'vitest';
 import type { ShapeStyle } from '@plugin/slides/shared';
 import { PatchXmlEditor } from '../PatchXmlEditor';
 
 interface PatchXmlEditorShadowHarness {
   applyShadow(
-    spPr: Element,
+    spPr: XmlElement,
     shadow: NonNullable<ShapeStyle['shadow']>,
   ): void;
+}
+
+function requireDocumentElement(doc: XmlDocument): XmlElement {
+  const element = doc.documentElement;
+  if (!element) throw new Error('Expected document element');
+  return element;
 }
 
 describe('PatchXmlEditor', () => {
@@ -16,7 +22,7 @@ describe('PatchXmlEditor', () => {
       '<a:spPr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"/>',
       'application/xml',
     );
-    const spPr = doc.documentElement;
+    const spPr = requireDocumentElement(doc);
     const editor = new PatchXmlEditor() as unknown as PatchXmlEditorShadowHarness;
 
     editor.applyShadow(spPr, {
@@ -39,8 +45,9 @@ describe('PatchXmlEditor', () => {
         'application/xml',
       );
       const editor = new PatchXmlEditor() as unknown as PatchXmlEditorShadowHarness;
-      editor.applyShadow(doc.documentElement, shadow);
-      return new XMLSerializer().serializeToString(doc.documentElement.getElementsByTagName('a:effectLst').item(0)!);
+      const root = requireDocumentElement(doc);
+      editor.applyShadow(root, shadow);
+      return new XMLSerializer().serializeToString(root.getElementsByTagName('a:effectLst').item(0)!);
     };
 
     expect(apply({ color: '#000000', blur: 8, offsetX: 3, offsetY: 4, opacity: 0.3 })).toBe(

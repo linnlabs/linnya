@@ -38,7 +38,8 @@ describe('table explicit line breaks', () => {
     const table = model.slides[0]?.elements[0];
     if (table?.kind !== 'table') throw new Error('Expected table render node');
     const bodyCell = table.cells.find(cell => cell.row === 1);
-    expect(bodyCell?.paragraphs[0]?.runs[0]?.text).toBe(cellText);
+    const cellRun = bodyCell?.paragraphs[0]?.runs[0];
+    expect(cellRun && 'text' in cellRun ? cellRun.text : undefined).toBe(cellText);
 
     const requests = collectClusterAdvanceRequestsForRenderModel(model);
     expect(requests.length).toBeGreaterThan(0);
@@ -48,7 +49,7 @@ describe('table explicit line breaks', () => {
     applyTextLayoutToRenderModel(model);
 
     const layout = bodyCell?.textLayout;
-    expect(layout?.lines.map(line => line.slices.map(slice => slice.text).join('')))
+    expect(layout?.lines.map(line => line.slices.map(slice => ('text' in slice ? slice.text : '')).join('')))
       .toEqual(cellText.split('\n'));
     expect(layout?.overflow).toEqual({ horizontal: false, vertical: false, hiddenLineCount: 0 });
     expect(layout?.appliedFontScale).toBe(1);
@@ -71,6 +72,7 @@ describe('table explicit line breaks', () => {
     const document = new DOMParser().parseFromString(xml, 'text/xml');
     const paragraphs = Array.from(document.getElementsByTagName('a:p'));
     expect(paragraphs.map(paragraph => paragraph.textContent)).toEqual(['Segment', ...cellText.split('\n')]);
-    expect(bodyCell?.paragraphs[0]?.runs[0]?.text).toBe(cellText);
+    const finalCellRun = bodyCell?.paragraphs[0]?.runs[0];
+    expect(finalCellRun && 'text' in finalCellRun ? finalCellRun.text : undefined).toBe(cellText);
   });
 });

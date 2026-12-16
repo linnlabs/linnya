@@ -24,6 +24,11 @@ function paragraph(text: string): RenderParagraph {
   };
 }
 
+function sliceText(slice: ReturnType<typeof breakParagraphIntoLines>[number]['slices'][number]): string {
+  if (!('text' in slice)) throw new Error('expected text slice');
+  return slice.text;
+}
+
 function lineTexts(
   text: string,
   usableClusters: number,
@@ -35,7 +40,7 @@ function lineTexts(
     wrap,
     fixedAdvanceProvider,
     resolveStyle,
-  ).map((line) => line.slices.map((slice) => slice.text).join(''));
+  ).map((line) => line.slices.map(sliceText).join(''));
 }
 
 describe('line-break regressions', () => {
@@ -78,7 +83,7 @@ describe('line-break regressions', () => {
       'word',
       fixedAdvanceProvider,
       resolveStyle,
-    ).map((line) => line.slices.map((slice) => slice.text).join(''));
+    ).map((line) => line.slices.map(sliceText).join(''));
 
     expect(lines).toEqual(['爵、觚、斝、卣、', '壶，一套接一套。']);
   });

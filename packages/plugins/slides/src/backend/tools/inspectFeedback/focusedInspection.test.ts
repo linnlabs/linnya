@@ -47,15 +47,20 @@ function slideFixture(): SceneGraphSlideSummary {
     sourceKind: 'generated' as const,
     children: [],
     capabilities: { tools: [] },
+    referenceFrame: 'slide' as const,
     diagnostics: [],
   };
   return {
     slideNumber: 1,
     textLayoutProvenance: {
       nodeCount: 0,
-      advanceSources: {},
+      advanceSourceCounts: { harfbuzz: 0, pretext: 0, heuristic: 0 },
+      overflowNodeCount: 0,
+      unresolvedFontRunCount: 0,
+      fontFamilySubstitutionRunCount: 0,
+      fontStyleMismatchRunCount: 0,
       fontIdentities: [],
-      nodes: [],
+      attentionNodes: [],
     },
     referenceFrames: [],
     rootNode: {

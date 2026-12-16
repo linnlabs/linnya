@@ -59,7 +59,7 @@ describe('generate_image → Slides 媒体身份链路', () => {
       slideId: 'slide-1',
       index: 0,
       layoutKey: 'blank',
-      background: { imageSrc: background.dataUri },
+      background: { paint: { type: 'none' }, imageSrc: background.dataUri },
       elements: [],
     };
     const materialized = await materializePresentationPage({ slide: renderModel });

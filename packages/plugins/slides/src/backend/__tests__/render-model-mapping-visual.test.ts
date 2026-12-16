@@ -110,7 +110,8 @@ describe('形状映射完整性', () => {
 
     expect(node.innerText).toBeDefined();
     expect(node.innerText!.kind).toBe('text');
-    expect(node.innerText!.paragraphs[0]!.runs[0]!.text).toBe('Label');
+    const labelRun = node.innerText!.paragraphs[0]!.runs[0]!;
+    expect(labelRun && 'text' in labelRun ? labelRun.text : undefined).toBe('Label');
   });
 
   it('shape 无 style 时各样式字段为 undefined', () => {
@@ -237,7 +238,8 @@ describe('主题影响映射', () => {
       position: BOX,
     }], 'text', theme);
 
-    expect(node.paragraphs[0]!.runs[0]!.fontFamily).toBe('Playfair Display');
+    const majorRun = node.paragraphs[0]!.runs[0]!;
+    expect(majorRun && 'text' in majorRun ? majorRun.fontFamily : undefined).toBe('Playfair Display');
   });
 
   it('text 使用 theme minor font 作为默认字体', () => {
@@ -247,7 +249,8 @@ describe('主题影响映射', () => {
       position: BOX,
     }], 'text', theme);
 
-    expect(node.paragraphs[0]!.runs[0]!.fontFamily).toBe('Source Sans Pro');
+    const minorRun = node.paragraphs[0]!.runs[0]!;
+    expect(minorRun && 'text' in minorRun ? minorRun.fontFamily : undefined).toBe('Source Sans Pro');
   });
 
   it('显式 fontFamily 覆盖 theme 默认', () => {
@@ -258,7 +261,8 @@ describe('主题影响映射', () => {
       position: BOX,
     }], 'text', theme);
 
-    expect(node.paragraphs[0]!.runs[0]!.fontFamily).toBe('Georgia');
+    const customRun = node.paragraphs[0]!.runs[0]!;
+    expect(customRun && 'text' in customRun ? customRun.fontFamily : undefined).toBe('Georgia');
   });
 
   it('chart series color 来自 theme chart palette', () => {

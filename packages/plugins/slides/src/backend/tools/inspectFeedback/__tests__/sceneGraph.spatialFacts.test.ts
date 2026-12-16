@@ -13,7 +13,7 @@ import {
 describe('scene graph spatial facts', () => {
   it('passes opacity, z-order, parent and semantic role to the spatial analyzer', async () => {
     const model = makeLayeredModel();
-    let receivedNodes: SpatialNode[] = [];
+    let receivedNodes: readonly SpatialNode[] = [];
 
     await buildSpatialAnalysis(buildSceneGraph(model), {
       analyzeSpatial: ({ slideNodes }): Promise<SpatialAnalysisSummary> => {

@@ -4,6 +4,12 @@ import { summarizeSlideTextLayoutProvenance } from '../functions/summarizeTextLa
 
 const FACE_FINGERPRINT = 'a'.repeat(64);
 
+function firstTextRun(node: TextRenderNode) {
+  const run = node.paragraphs[0]!.runs[0]!;
+  if (!('text' in run)) throw new Error('expected text run');
+  return run;
+}
+
 describe('summarizeSlideTextLayoutProvenance', () => {
   it('聚合普通节点，只展开字距、溢出、字体替换与未决节点', () => {
     const plain = makeTextNode('plain', 0, 'harfbuzz');
@@ -12,14 +18,14 @@ describe('summarizeSlideTextLayoutProvenance', () => {
       vertical: false,
       hiddenLineCount: 0,
     });
-    spaced.paragraphs[0]!.runs[0]!.fontFaceFingerprint = FACE_FINGERPRINT;
+    firstTextRun(spaced).fontFaceFingerprint = FACE_FINGERPRINT;
     const unresolved = makeTextNode('unresolved', 0, 'pretext');
-    unresolved.paragraphs[0]!.runs[0]!.fontResolution = 'unresolved';
+    firstTextRun(unresolved).fontResolution = 'unresolved';
     const substituted = makeTextNode('substituted', 0, 'harfbuzz');
-    substituted.paragraphs[0]!.runs[0]!.fontResolution = 'substituted';
-    substituted.paragraphs[0]!.runs[0]!.resolvedFontFamily = 'Hiragino Sans W6';
+    firstTextRun(substituted).fontResolution = 'substituted';
+    firstTextRun(substituted).resolvedFontFamily = 'Hiragino Sans W6';
     const styleMismatch = makeTextNode('style-mismatch', 0, 'harfbuzz');
-    styleMismatch.paragraphs[0]!.runs[0]!.resolvedFontWeight = 'bold';
+    firstTextRun(styleMismatch).resolvedFontWeight = 'bold';
 
     const summary = summarizeSlideTextLayoutProvenance(makeSlide([
       plain,

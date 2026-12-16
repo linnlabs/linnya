@@ -385,8 +385,8 @@ describe('fidelity corpus fixtures', () => {
       }
       expect(layout?.lines.map((line) =>
         line.slices
-          .filter((slice) => slice.isBulletMarker !== true)
-          .map((slice) => slice.text)
+          .filter((slice) => slice.kind !== 'inlineBox' && slice.isBulletMarker !== true)
+          .map((slice) => (slice.kind === 'inlineBox' ? '' : slice.text))
           .join(''),
       )).toEqual(expected.lines);
     }

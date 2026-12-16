@@ -68,8 +68,10 @@ describe('generated table intrinsic layout through compose, preview and native P
         ...Array.from({ length: 11 }, (_, index) => [`第 ${index + 2} 行`, String(index)]),
       ],
     });
-    const runSizes = (row: number, col: number) => node.cells
-      .find(cell => cell.row === row && cell.col === col)?.paragraphs[0]?.runs[0]?.fontSize;
+    const runSizes = (row: number, col: number) => {
+      const run = node.cells.find(cell => cell.row === row && cell.col === col)?.paragraphs[0]?.runs[0];
+      return run && 'text' in run ? run.fontSize : undefined;
+    };
     const header = runSizes(0, 0) ?? 0;
     const body = runSizes(2, 0) ?? 0;
     const explicit = runSizes(1, 0) ?? 0;
@@ -147,7 +149,7 @@ describe('generated table intrinsic layout through compose, preview and native P
       ],
     });
     const cells = resolveTableCellLayouts(node);
-    const mean = cells.find(cell => cell.cell.paragraphs[0]?.runs[0]?.text === 'Mean');
+    const mean = cells.find((cell) => { const run = cell.cell.paragraphs[0]?.runs[0]; return run && 'text' in run && run.text === 'Mean'; });
     expect(mean?.cell.col).toBe(1);
     const merged = cells.find(cell => cell.cell.rowSpan === 2);
     expect(merged?.height).toBeCloseTo(node.box.h, 6);

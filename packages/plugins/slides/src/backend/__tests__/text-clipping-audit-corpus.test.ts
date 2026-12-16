@@ -49,7 +49,7 @@ describe('text clipping audit corpus', () => {
         fontWeight: 'bold',
         letterSpacing: testCase.letterSpacingPt,
       });
-      expect(run?.text).not.toContain('\u00A0');
+      expect(run && 'text' in run ? run.text : '').not.toContain('\u00A0');
       expect(node.box).toMatchObject({
         x: testCase.box.x,
         y: testCase.box.y,

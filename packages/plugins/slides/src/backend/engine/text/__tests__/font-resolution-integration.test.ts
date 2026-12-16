@@ -78,13 +78,14 @@ describe('Slides font resolution integration', () => {
     }
 
     const firstRun = firstNode.paragraphs[0]?.runs[0];
-    expect(firstRun?.fontFamily).toBe('Missing Sans');
-    expect(firstRun?.resolvedFontFamily).toBe('Resolved Sans');
-    expect(firstRun?.fontScript).toBe('latin');
-    expect(firstRun?.fontResolution).toBe('substituted');
-    expect(firstRun?.fontFaceFingerprint).toBe(FACE_FINGERPRINT);
-    expect(firstRun?.resolvedFontWeight).toBe('normal');
-    expect(firstRun?.resolvedFontStyle).toBe('normal');
+    if (!firstRun || !('text' in firstRun)) throw new Error('expected text run');
+    expect(firstRun.fontFamily).toBe('Missing Sans');
+    expect(firstRun.resolvedFontFamily).toBe('Resolved Sans');
+    expect(firstRun.fontScript).toBe('latin');
+    expect(firstRun.fontResolution).toBe('substituted');
+    expect(firstRun.fontFaceFingerprint).toBe(FACE_FINGERPRINT);
+    expect(firstRun.resolvedFontWeight).toBe('normal');
+    expect(firstRun.resolvedFontStyle).toBe('normal');
 
     const requests = collectClusterAdvanceRequestsForRenderModel(renderModel);
     expect(requests[0]?.style.fontFamily).toBe('Resolved Sans');

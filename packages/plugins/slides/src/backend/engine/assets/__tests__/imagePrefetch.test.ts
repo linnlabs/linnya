@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { DeckSpec, ImageSourceInput } from '@plugin/slides/shared';
+import type { DeckSpec, FreeformElement, ImageSourceInput } from '@plugin/slides/shared';
 import { prefetchPptxImages } from '../imagePrefetch.js';
 
-function makeDeck(elements: DeckSpec['slides'][number]['spec']['elements']): DeckSpec {
+function makeDeck(elements: FreeformElement[]): DeckSpec {
   return {
     title: 'test',
     slides: [{ slideNumber: 1, spec: { type: 'freeform', elements } }],

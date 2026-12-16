@@ -87,7 +87,7 @@ describe('measureLineMetrics', () => {
       slices: [{
         paragraphIndex: 0,
         runIndex: 0,
-        text: paragraph.runs[0]!.text,
+        text: 'text' in paragraph.runs[0]! ? paragraph.runs[0]!.text : '',
         x: 0,
         width: 1,
       }],

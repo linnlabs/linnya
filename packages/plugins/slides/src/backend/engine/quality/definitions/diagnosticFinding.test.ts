@@ -5,6 +5,7 @@ import {
   classifyDiagnosticPriority,
   DIAGNOSTIC_CODE_REGISTRY,
   DIAGNOSTIC_CODES,
+  type DiagnosticFinding,
 } from './index';
 
 const node = {
@@ -15,7 +16,7 @@ const node = {
   zIndex: 1,
 };
 
-function outOfBoundsFinding() {
+function outOfBoundsFinding(): DiagnosticFinding {
   return {
     findingId: 'finding-1',
     code: 'out_of_bounds',
