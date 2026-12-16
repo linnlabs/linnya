@@ -56,3 +56,9 @@
 4	LOCALIZATION-date-display	apps/renderer/domains/editor/features/AutoComplete/services/BehaviorTracker.ts
 1	LOCALIZATION-date-display	apps/renderer/domains/settings/features/storage-space/ui/StorageSpaceSettingsTab.vue
 1	LOCALIZATION-date-display	apps/renderer/domains/workspace/features/todo/components/TodoItem.vue
+1	RENDERER-copy-feedback	packages/plugins/base/src/renderer/features/grid/ui/BaseGridCellDisplay.vue
+1	RENDERER-notification-bar	packages/plugins/base/src/renderer/features/baseDocument/BaseDocumentPage.vue
+2	RENDERER-notification-bar	packages/plugins/base/src/renderer/features/baseDocument/BaseTable.vue
+1	RENDERER-notification-bar	packages/plugins/base/src/renderer/features/board/ui/BaseBoardView.vue
+1	RENDERER-notification-bar	packages/plugins/base/src/renderer/features/gallery/ui/BaseGalleryView.vue
+1	RENDERER-notification-bar	packages/plugins/base/src/renderer/features/grid/ui/BaseGridStatusBanners.vue

@@ -31,6 +31,7 @@
 | 跨进程数据合同，以及必须前后端一致的显示规则（例如历史时间） | [`@app/schemas`](../../packages/schemas/README.md) |
 | 只给 Backend 的基础能力：文件、路径、进程、日志 | `src/shared/*` |
 | 界面组件、浮层、定位、焦点、快捷键 | [`@linnya/renderer-ui`](../../packages/renderer-ui/README.md)；业务模块不自己监听全局点击、不自己算浮层位置 |
+| 全局通知与按钮复制反馈 | [宿主通知区](../../apps/renderer/app/notification/README.md) 的 `useNotificationStore`、插件 `showWorkspaceNotification` 和 [Renderer UI](../../packages/renderer-ui/README.md#通知展示) 的 `useCopyFeedback` |
 | 界面时序：延迟、防抖、轮询、按帧合并、动画 | [`@linnya/renderer-ui` 的调度函数](../../packages/renderer-ui/README.md#界面时序)；渲染端不直接调 `setTimeout`、`requestAnimationFrame` 等，ESLint 检查 |
 | 颜色运算：解析、sRGB 线性化、相对亮度与对比度、OKLab / OKLCH 与色相、色域、ΔE、色觉模拟 | [`@linnya/color-core`](../../packages/color-core/README.md)；业务只保留自己的规则和阈值，不再抄公式常量 |
 | 跟当前语言有关的显示：时间、数字、大小、排序比较 | [Renderer 本地化](../../apps/renderer/app/localization/README.md)；业务模块不直接调 `Intl` 和 `toLocale…` |
@@ -56,6 +57,7 @@
 共享实现建好不等于会被用，确定的绕行靠只减不增的基线直接阻断，边界需人工判断的候选由只读清单供审计核对：
 
 - **`pnpm run guard:shared-implementations`**：名单里的本地重复定义只能出现在它的共享位置。每统一一样东西，就把对应写法加进[名单](../../scripts/guards/shared-implementations/definitions/sharedImplementationRules.ts)；存量记在基线里，只许减少。除按明确符号、公式常量或专项语句匹配的规则外，`@linnya/foundation` 的五个原语（`isRecord`、`isObjectLike`、`clamp`、`sleep`、`errorToString`）同时按 AST 函数体结构识别换名同构的本地函数定义（同一函数同时命中名字与结构规则时只计一次）。需要保留更窄领域类型谓词或业务固定上下界/时长时，保留外层函数并将函数体改为委托调用对应原语；边界顺序无保证的反向 `Math.min(max, Math.max(min, v))`、可取消等待、翻译兜底错误文案不在此列。清掉存量后运行 `pnpm run guard:shared-implementations:update` 收紧基线。
+- 通知和复制反馈的 `RENDERER-*` 规则检查宿主及插件业务代码。直接渲染 `NotificationBar`、自绘 toast 模板或样式（含独立 CSS）、传入毫秒数和自行恢复“已复制”状态均计入棘轮。调用参数在 JS、TS 和 Vue 脚本中按语法树判断，普通表单错误、会话状态和翻译参数不属于全局通知。
 - 颜色公式也在这份名单里（`COLOR-*` 规则）：sRGB 传递函数常量、明度系数、OKLab / XYZ / CIELab / 色觉异常矩阵、HSL / HSV / OKLCH 互转、色相圆形平均和 ΔE 只能出现在 `packages/color-core/`。注释里写公式出处不算；需要的运算 color-core 没有时，加进 color-core 再用。
 - **前端组件与写事务 ESLint 门禁**：界面与插件渲染端绕开共享定位、下拉与选择器的已知模式（见 [Renderer UI 复用检查](../../packages/renderer-ui/README.md#消费端复用检查与例外)）以及工作区裸写事务（只读快照显式用 `.deferred()`）由 `pnpm run lint:code` 直接阻断；`pnpm run lint:style` 覆盖宿主与插件渲染端样式。
 - **`pnpm run guard:shared-capability-table`**：校验根目录 [AGENTS.md](../../AGENTS.md#8-常用共享能力要做什么--用哪个入口) 常驻短表中的模块路径、公开导出符号、CSS token 与文档锚点在源码真源和 `rendererUiRuntimeEntryCatalog.mjs` 中真实存在，控制 `AGENTS.md` 行数与单文件预算，并核对 [Renderer UI 组件家族对照表](../../packages/renderer-ui/docs/usage-guide.md#组件家族与防绕行对照表) 覆盖全部公开组件。
