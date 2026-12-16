@@ -22,7 +22,9 @@ export const canvasFileHandler: FileTypeLifecycleHandler = {
     try {
       return await saveCanvasDocumentDrafts(session.documentId, reason !== 'auto');
     } catch (error) {
-      showWorkspaceNotification(canvasUserMessage(error), 'error', { recoveryKey: documentSaveNotificationKey(session.documentId) });
+      showWorkspaceNotification(canvasUserMessage(error), 'error', {
+        recoveryKey: documentSaveNotificationKey(session.documentId),
+      });
       return false;
     }
   },

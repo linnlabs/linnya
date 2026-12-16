@@ -242,3 +242,25 @@ it('保存期间其他文档报错，不会掩盖当前文档的静默拒绝', a
   expect(await requestSave('manual')).toBe(true);
   expect(notices.visible.map(entry => entry.message)).toEqual(['另一文档未保存']);
 });
+
+it('旧稿已落库但关闭期间又有输入，继续提示未保存直到下一次关闭成功', async () => {
+  await navigation.openDocument(request);
+  const notices = useNotificationStore();
+  const file = useFileStore();
+  const recoveryKey = documentSaveNotificationKey(request.documentId);
+  notices.show('先前提交失败', 'error', { recoveryKey });
+  save.mockImplementationOnce(async () => {
+    // 正文提交回执只解决已捕获的那份快照，离开前还要检查后续输入。
+    notices.hide(recoveryKey);
+    file.setDirty(true);
+    return true;
+  });
+  await closeDocumentTabIds(request.projectId, [request.documentId]);
+  expect(tabs().tabs).toHaveLength(1);
+  expect(notices.visible).toMatchObject([{ recoveryKey, persistent: true }]);
+  expect(notices.visible[0]?.message).not.toBe('先前提交失败');
+  save.mockImplementationOnce(async () => { file.setDirty(false); return true; });
+  await closeDocumentTabIds(request.projectId, [request.documentId]);
+  expect(tabs().tabs).toEqual([]);
+  expect(notices.visible).toEqual([]);
+});

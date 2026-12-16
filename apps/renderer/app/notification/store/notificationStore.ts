@@ -20,8 +20,8 @@ export const useNotificationStore = defineStore('notification', () => {
     return next.id;
   }
 
-  function failureRevision(recoveryKey: string): number | undefined {
-    return queue.value.find(item => item.recoveryKey === recoveryKey)?.revision;
+  function hasFailureSince(recoveryKey: string, revision: number): boolean {
+    return queue.value.some(item => item.recoveryKey === recoveryKey && item.revision > revision);
   }
 
   function hide(id: number | string): void {
@@ -42,7 +42,7 @@ export const useNotificationStore = defineStore('notification', () => {
     suppressErrors.value = suppressed;
   }
 
-  return { visible, errorRevision, failureRevision, show, hide, setPaused, setErrorsSuppressed };
+  return { visible, errorRevision, hasFailureSince, show, hide, setPaused, setErrorsSuppressed };
 });
 
 export type NotificationStore = ReturnType<typeof useNotificationStore>;

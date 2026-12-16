@@ -249,7 +249,7 @@ async function runActiveSaveInternal(reason: SaveReason): Promise<boolean> {
 
   const notifications = useNotificationStore();
   const recoveryKey = documentSaveNotificationKey(activeSession.documentId);
-  const revision = notifications.failureRevision(recoveryKey);
+  const revision = notifications.errorRevision;
   let saved = false;
   try {
     const ok = await handler.save({ reason, session: activeSession });
@@ -261,7 +261,7 @@ async function runActiveSaveInternal(reason: SaveReason): Promise<boolean> {
   // 只有本次保存的具体错误才能替代通用提示。另一个文档的报错不能掩盖这次静默拒绝。
   if (saved) {
     notifications.hide(recoveryKey);
-  } else if (notifications.failureRevision(recoveryKey) === revision) {
+  } else if (!notifications.hasFailureSince(recoveryKey, revision)) {
     notifications.show(resolveCurrentWorkspaceMessage('workspace.fileManager.save.failed'), 'error', { recoveryKey });
   }
   return saved;

@@ -29,6 +29,6 @@
 ## 实现边界
 
 - `definitions/` 声明时长和条目，`functions/notificationQueue.ts` 处理合并、淘汰和可见顺序。
-- `store/` 同步更新队列、暂停和后台状态。`errorRevision` 供打开流程判断处理器是否已提示具体失败。保存按 `failureRevision` 只核对本次目标的报错，其他文档的失败不影响判断。
+- `store/` 同步更新队列、暂停和后台状态。`errorRevision` 供打开流程判断处理器是否已提示具体失败。保存用 `hasFailureSince` 只核对本次目标新产生的报错，撤回旧报错和其他文档失败都不影响判断。
 - `orchestration/startNotificationAutoDismissal.ts` 监听后台状态，为每条短提示独立计时，应用卸载时释放监听与计时器。
 - `ui/GlobalNotificationBar.vue` 是宿主唯一的渲染入口。公共 `NotificationBar` 拥有展示、操作和关闭按钮，业务不另画浮层。

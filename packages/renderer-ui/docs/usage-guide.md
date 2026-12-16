@@ -188,7 +188,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 
 ### 通知
 
-用户已能看见的结果不重复提示。全局通知由宿主 `useNotificationStore` 的 `show` 或插件 `showWorkspaceNotification` 提交，参数为本地化文字、类型和选项。第三参只接受操作和保留策略。`action` 提供 `label` 与 `onClick`，需要用户处理的未保存报错使用 `persistent`。操作和关闭按钮由 `NotificationBar` 绘制。
+用户已能看见的结果不重复提示。全局通知由宿主 `useNotificationStore` 的 `show` 或插件 `showWorkspaceNotification` 提交，参数为本地化文字、类型和选项。第三参只接受操作和保留策略。`action` 提供 `label` 与 `onClick`，需要用户处理的报错可用 `persistent`。保存失败等有明确重试目标的报错使用 `recoveryKey`，成功后按同一键调用宿主的 `hide` 或插件的 `hideWorkspaceNotification`。操作和关闭按钮由 `NotificationBar` 绘制。
 
 [全局通知区](../../../apps/renderer/app/notification/README.md) 在右下方最多叠放三条，避开右侧对话与文档底栏。成功和说明显示四秒，提醒八秒，普通报错十秒。悬停或内部获得焦点时暂停。相同通知合并，调用方不自行计时或定位。
 
