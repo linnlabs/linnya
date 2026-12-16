@@ -1,5 +1,5 @@
 import type { ConversationNextRequest } from '@app/schemas';
-import { runIdFromTurnId, type RunId } from '@linnlabs/linnkit/contracts';
+import { generateRunId, runIdFromTurnId, type RunId } from '@linnlabs/linnkit/contracts';
 import type { runSupervisor } from '@linnlabs/linnkit/runtime-kernel';
 import type { Logger } from 'src/shared/logger';
 import type { AgentInvokeRequest } from 'src/app-hosts/linnya/context/agent/contracts';
@@ -15,6 +15,7 @@ import type { FlowRunPreparationService } from '../flow.run-preparation.service'
 import type { FlowAgentRunnerPort } from '../flow.runner-handoff';
 import type { FlowRuntimePort } from '../flow.runtime';
 import type { FlowExecutionResult, FlowRunAcceptance, SSESink } from '../flow.schemas';
+import { isStandaloneRun } from '../functions/isStandaloneRun';
 import { externalSenderRunMetadata } from '../functions/externalSenderRunMetadata';
 import type { RoutedFlowIncomingEventBatch } from '../incoming-events/definitions/flowIncomingEventBatch';
 import type { FlowIncomingEventPreparer } from '../incoming-events/orchestration/prepareFlowIncomingEventBatch';
@@ -62,7 +63,9 @@ export function createFlowRunExecutor({
     const request = assignIncomingEventIds(req);
     const shouldPersist = options?.persist !== false; // 默认为 true
     let didThrow = false;
-    const conversationId = request.conversation_id || `conv_${Date.now()}`;
+    // Linnkit 要求非空路由范围。独立任务直接用本次 runId 隔离事件，不分配对话身份。
+    const standaloneId = isStandaloneRun(request, shouldPersist) ? generateRunId() : undefined;
+    const conversationId = standaloneId ?? (request.conversation_id || `conv_${Date.now()}`);
     const turnId = resolveTurnId(request.options, request.new_events);
     logger.info(`Starting conversation flow for ${conversationId}`);
 
@@ -141,9 +144,9 @@ export function createFlowRunExecutor({
             `[FlowOrchestrator] 未找到 promptKey="${registrationRequest.promptKey}" 的 AgentDefinition`
           );
         }
-        const runLane = request.options?.run_lane ?? 'foreground';
+        const runLane = standaloneId ? 'auxiliary' : request.options?.run_lane ?? 'foreground';
         const eventVisibility =
-          request.options?.event_visibility ?? (runLane === 'auxiliary' ? 'none' : 'conversation');
+          standaloneId ? 'none' : request.options?.event_visibility ?? (runLane === 'auxiliary' ? 'none' : 'conversation');
         const admittedRun = await hostSession.withConversationAdmissionForIncoming(
           request,
           preparedIncomingBatch.events,
@@ -191,6 +194,7 @@ export function createFlowRunExecutor({
                       return admitted.handle;
                     }
                     const registeredHandle = await runtime.supervisor.registerRun({
+                      runId: standaloneId,
                       concurrencyKey:
                         runLane === 'foreground'
                           ? `conversation:${conversationId}:foreground`
@@ -204,7 +208,9 @@ export function createFlowRunExecutor({
                       costCollector: runtime.costCollector,
                       metadata: {
                         // 非持久恢复入口也在注册时冻结，不能在 producer 发事件时读默认值。
-                        auditLevel: runtime.audit.level,
+                        // 诊断信封也属于对话事件，独立运行只保留状态与费用。
+                        auditLevel: standaloneId ? 'off' : runtime.audit.level,
+                        ...(standaloneId ? { standalone: true } : {}),
                         executionId: hostSession.sequencer.getExecutionId(),
                         turnId,
                         traceId: registrationRequest.review_run_id ?? turnId,

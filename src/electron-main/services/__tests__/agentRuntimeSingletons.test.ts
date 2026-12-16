@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CONVERSATION_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/event-store/conversation.schema';
+import { ENGINE_CHECKPOINTS_SCHEMA } from 'src/app-hosts/linnya/adapters/persistence/checkpointer/checkpointer.schema';
 import { SQLiteEventStore } from 'src/app-hosts/linnya/adapters/persistence/event-store/sqlite.implementation';
 import { SQLiteRunRegistryStore } from 'src/app-hosts/linnya/adapters/persistence/run-registry';
 import type { runSupervisor } from '@linnlabs/linnkit/runtime-kernel';
@@ -17,7 +18,7 @@ type RunRecord = runSupervisor.RunRecord;
 function createDatabase(): Database.Database {
   const db = new Database(':memory:');
   db.exec('CREATE TABLE projects (id TEXT PRIMARY KEY)');
-  for (const schema of [...CONVERSATION_SCHEMAS, ...RUN_DESCRIPTORS_SCHEMA]) {
+  for (const schema of [...CONVERSATION_SCHEMAS, ...RUN_DESCRIPTORS_SCHEMA, ...ENGINE_CHECKPOINTS_SCHEMA]) {
     db.exec(schema);
   }
   db.prepare(

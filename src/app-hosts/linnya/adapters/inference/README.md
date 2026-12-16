@@ -279,7 +279,10 @@ usage、第二轮有正文，并断言真实 Provider request count 恰好为 2�
 专用变量，防止误用开发机日常密钥；缺失配置时只报告变量名，不输出已配置的密钥。新 Provider 不能只注册 factory 就宣称 BYOK 完成；catalog
 admission 会自动让它进入 target/readiness 投影，但仍必须补齐离线编排测试和真实模型执行记录。
 
-非 Agent 文本调用只能依赖 `domains/model-inference` 暴露的窄能力合同。当前
+自动补全、AI 写作、翻译、音频纪要和对话标题从[一次性生成入口](../../application/one-shot-generation/README.md)接入。
+它负责可重试失败的退避、正文过滤和逐次记账。适配器的 `stream` 与 `generate` 共用一个事件循环，只有 `answer_delta` 触发正文回调，`usage` 即时通知调用方以保留失败前的用量。`thought_delta` 只进入推理结果的独立思考字段。
+
+非 Agent 文本推理依赖 `domains/model-inference` 暴露的窄能力合同。当前
 `text-generation` 由 `createTextGenerationPort()` 投影到同一条 Host canonical
 inference 路由；它不暴露工具执行、Provider SDK、OpenAI 形状响应或旧
 `AIEngine`，也不拥有重试、降级和业务提示词。图片生成使用独立的
@@ -419,7 +422,7 @@ abort 在用户 signal 未取消时形成可重试
 rejection 和 terminal 前 EOF 也属于可重试 transport
 failure；用户取消仍是不可重试
 `request_aborted`。只有 adapter 自己检测到的确定性 part 状态机违规才是不可重试
-`provider_stream_lifecycle_invalid`。Linnkit 继续独占 attempt 次数与退避，并在已有部分输出的失败 attempt 重试前发送
+`provider_stream_lifecycle_invalid`。Agent 运行由 Linnkit 控制 attempt 次数与退避，并在已有部分输出的失败 attempt 重试前发送
 `stream_reset`；Host 不据此切换模型，也不把失败 attempt 写成 durable Assistant
 turn。
 

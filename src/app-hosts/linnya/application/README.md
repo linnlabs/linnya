@@ -14,6 +14,7 @@
 
 ## 跨 owner 生命周期
 
+- [one-shot-generation](./one-shot-generation/README.md) 将用途定义、流式文字推理与用量累计串联起来，统一提供一次性文字生成、重试和取消。
 - [model-onboarding](./model-onboarding/README.md) 统一正式 Provider、自定义 API 与本地 Ollama 的端点绑定和对话模型投影，并协调正式连接的模型注册与归属恢复。
 - `conversation-runtime/`：在 Conversation routes 开放前，按固定顺序提交 Commands 与 Profiled Code Sandbox 两个生产 owner；它不依赖 Electron 或具体进程载体。
 

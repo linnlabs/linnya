@@ -33,6 +33,8 @@ import {
 } from '../services/startup/startupCapabilityFailure';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { createOneShotGenerationRouter } from './oneShotGenerationRouter';
+import { createWorkspaceOneShotGeneration } from 'src/app-hosts/linnya/application/one-shot-generation';
 import { createModelRouter } from './modelRouter';
 import { createProviderCatalogRouter } from './providerCatalogRouter';
 import {
@@ -211,7 +213,7 @@ import {
   createProjectConversationStorageMeasurer,
   type ProjectConversationStorageMeasurer,
 } from 'src/app-hosts/linnya/application/project-conversations';
-import { CONVERSATION_CONTROL_BRIDGE_PATH } from '@app/schemas';
+import { CONVERSATION_CONTROL_BRIDGE_PATH, ONE_SHOT_GENERATION_PATH } from '@app/schemas';
 import type {
   ConversationControlUseCase,
   ExternalCommandApprovalPort,
@@ -608,6 +610,7 @@ export async function configureRoutes(
     const dbService = getDatabaseService();
     logger.info('[诊断] 即将调用 dbService.getDb()');
     const db = dbService.getDb();
+    app.use(createOneShotGenerationRouter(createWorkspaceOneShotGeneration(db, modelsFailure ? null : undefined)));
     bindMarkdownDocumentImageOwnership(db);
     bindMarkdownDocumentReferenceCapabilities(db);
     const workspaceRoot = getWorkspaceRoot();
@@ -1261,6 +1264,7 @@ export function getRouteSummary(
       'GET /api/v1/providers/:providerDefinitionId',
       'POST /api/v1/provider-onboarding/direct-providers',
       'POST /api/v1/custom-api-onboarding/models',
+      `POST ${ONE_SHOT_GENERATION_PATH}`,
       'GET /api/v1/models',
       'POST /api/v1/models',
       'PUT /api/v1/models/:id',

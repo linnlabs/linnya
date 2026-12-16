@@ -5,6 +5,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CONVERSATION_CONTROL_BRIDGE_PATH,
+  ONE_SHOT_GENERATION_PATH,
+  OneShotGenerationEventSchema,
   CONVERSATION_CONTROL_TOKEN_HEADER,
   ConversationControlConnectionDescriptorSchema,
 } from '@app/schemas';
@@ -124,6 +126,70 @@ describe('ApiServer lifecycle', () => {
     expect((await probe(firstPort, firstOrigin, second.getToken())).status).toBe(401);
     await first.stop();
     expect((await probe(secondPort, secondOrigin, second.getToken())).status).toBe(404);
+  });
+
+  it('一次性生成只接收已鉴权的请求，以唯一 SSE 终态收尾，断开响应会取消模型', async () => {
+    const { DatabaseService } = await import('./database');
+    const { createScriptedInferenceHarness } = await import('@linnlabs/linnkit/testkit');
+    const { createWorkspaceOneShotGeneration } = await import('src/app-hosts/linnya/application/one-shot-generation');
+    const { createOneShotGenerationRouter } = await import('../routes/oneShotGenerationRouter');
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'linnya-one-shot-http-'));
+    temporaryRoots.push(root);
+    const database = new DatabaseService(path.join(root, 'workspace.sqlite'));
+    database.initialize();
+    const server = new ApiServer();
+    startedServers.push(server);
+    server.setupMiddleware();
+    const port = await server.start(0);
+    const url = `http://127.0.0.1:${port}${ONE_SHOT_GENERATION_PATH}`;
+    const ai = createScriptedInferenceHarness([
+      { contentChunks: ['<thi', 'nk>隐藏</think>标题：', '日程安排'] },
+      { failure: { kind: 'provider', code: 'provider_rejected', retryable: false } },
+      { assertCall: ({ request }) => new Promise<void>(resolve => {
+        request.signal?.addEventListener('abort', () => resolve(), { once: true });
+      }) },
+    ]);
+    const db = database.getDb();
+    vi.mocked(configureRoutes).mockImplementation(async app => {
+      app.use(createOneShotGenerationRouter(createWorkspaceOneShotGeneration(db, ai.getInferencePort())));
+      return { conversationRoutesMounted: false, conversationControlBridgeMounted: false };
+    });
+    try {
+      await server.configureRoutes(createRouteDependencies());
+      const body = JSON.stringify({ purpose: 'conversation_title', modelId: 'scripted-test-model', input: { userText: '安排日程' } });
+      const post = (payload: string, token = server.getToken(), signal?: AbortSignal) => fetch(url, {
+        method: 'POST', headers: { 'x-api-token': token, 'content-type': 'application/json' }, body: payload, signal,
+      });
+      const read = async (payload: string) => {
+        const response = await post(payload);
+        expect(response.headers.get('content-type')).toContain('text/event-stream');
+        return (await response.text()).trim().split('\n\n').map(frame => {
+          const [name, data] = frame.split('\n');
+          const event = OneShotGenerationEventSchema.parse(JSON.parse(data.slice(6)));
+          expect(name).toBe(`event: ${event.type}`);
+          return event;
+        });
+      };
+      expect((await post(body, 'wrong')).status).toBe(401);
+      expect(await read('{')).toMatchObject([{ type: 'failure', kind: 'invalid_request' }]);
+      expect(await read(body)).toEqual([
+        { type: 'delta', text: '标题：' }, { type: 'delta', text: '日程安排' },
+        { type: 'result', text: '日程安排', truncated: false },
+      ]);
+      expect(await read(body)).toMatchObject([{ type: 'failure', kind: 'provider' }]);
+      const controller = new AbortController();
+      const pending = post(body, server.getToken(), controller.signal);
+      await vi.waitFor(() => expect(ai.getCalls()).toHaveLength(3));
+      controller.abort();
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      await vi.waitFor(() => {
+        expect(ai.getCalls()[2]?.request.signal?.aborted).toBe(true);
+        expect(db.prepare('SELECT * FROM one_shot_usage').get()).toMatchObject({ calls: 3, successes: 1, failures: 1, cancellations: 1 });
+      });
+    } finally {
+      await server.stop();
+      database.close();
+    }
   });
 
   it('并发停止共享同一个收口任务，完成后重复停止保持幂等', async () => {

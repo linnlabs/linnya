@@ -5,6 +5,8 @@ export type {
   TextGenerationImageMediaType,
   TextGenerationMessage,
   TextGenerationPort,
+  StreamingTextGenerationPort,
+  TextGenerationObserver,
   TextGenerationRequest,
   TextGenerationResult,
 } from './definitions/textGeneration';

@@ -17,6 +17,7 @@ import { LINNYA_CONVERSATION_CONTROL_CAPABILITIES } from 'src/app-hosts/linnya/a
 import { ConversationControlError } from 'src/app-hosts/linnya/application/conversation-control';
 import { createAppServerProcessEnvironment } from 'src/app-hosts/linnya/app-server-runtime/functions/createAppServerProcessEnvironment';
 import { CONVERSATION_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/event-store/conversation.schema';
+import { ENGINE_CHECKPOINTS_SCHEMA } from 'src/app-hosts/linnya/adapters/persistence/checkpointer/checkpointer.schema';
 import { SQLiteEventStore } from 'src/app-hosts/linnya/adapters/persistence/event-store/sqlite.implementation';
 import { RUN_DESCRIPTORS_SCHEMA } from 'src/app-hosts/linnya/adapters/persistence/run-descriptors/schema-providers';
 import {
@@ -101,7 +102,7 @@ afterEach(async () => {
 function createDatabase(): Database.Database {
   const db = new Database(':memory:');
   db.exec('CREATE TABLE projects (id TEXT PRIMARY KEY)');
-  for (const schema of [...CONVERSATION_SCHEMAS, ...RUN_DESCRIPTORS_SCHEMA]) {
+  for (const schema of [...CONVERSATION_SCHEMAS, ...RUN_DESCRIPTORS_SCHEMA, ...ENGINE_CHECKPOINTS_SCHEMA]) {
     db.exec(schema);
   }
   databases.push(db);

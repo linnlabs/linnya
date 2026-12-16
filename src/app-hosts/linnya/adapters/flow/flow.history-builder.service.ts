@@ -173,7 +173,7 @@ export class HistoryBuilder {
       const runtimeHistoryCount = Array.isArray(historyEvents) ? historyEvents.length : 0;
       const newEventCount = Array.isArray(newEvents) ? newEvents.length : 0;
       logger.info('[HistoryBuilder] 请求构建完成', {
-        queryPreview: agentRequest.query?.slice(0, 50) ?? '',
+        queryLength: agentRequest.query.length,
         runtimeHistoryCount,
         conversationHistoryCount,
         newEventCount,
@@ -296,12 +296,13 @@ export class HistoryBuilder {
 
     logger.info('[HistoryBuilder] 构建 Agent 请求参数', {
       conversationId,
-      userPrompt: lastUser.content || '',
+      userPromptLength: lastUser.content.length,
       promptKey: resolvedPromptKey,
-      context_before: options?.context_before,
-      context_after: options?.context_after,
-      current_paragraph: options?.current_paragraph,
-      document_fragment: options?.document_fragment,
+      // 审阅可能携带整篇文档；排查上下文装配只需知道各段是否到达及其长度。
+      contextBeforeLength: options?.context_before?.length,
+      contextAfterLength: options?.context_after?.length,
+      currentParagraphLength: options?.current_paragraph?.length,
+      documentFragmentLength: options?.document_fragment?.length,
       enableTools,
       availableTools,
       requestedAvailableTools,

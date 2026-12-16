@@ -135,6 +135,7 @@ ready 缓存也不能证明全部原始事件已重新校验；遇到当前版�
 
 ## RunId 约定
 
+- [无对话的独立运行](../../flow/README.md#21-无对话的独立运行)由本模块的 schema provider 建立 `standalone_agent_runs`。仅 RunRegistry 合并读取两类控制态，独立根运行用自身编号隔离事件路由，不打开对话 RunSession。`runs` 的对话外键、历史与活动查询保持原义。
 - 普通 agent/chat run：由 linnkit `RunSupervisor.registerRun({ runId: turnId })` 先创建 root run。
 - `SQLiteEventStore.openRunSession()` 只打开已存在 run；如果 run 不存在，说明上游生命周期错了，应直接失败。
 - host-only 路径：只能通过 `beginRunSession(conversationId, runId, metadata)` 使用显式 runId 创建，不允许存储层自己生成平行 runId。

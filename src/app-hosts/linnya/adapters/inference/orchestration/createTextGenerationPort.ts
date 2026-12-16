@@ -8,7 +8,9 @@ import {
   TextGenerationFailure,
   type TextGenerationFinishReason,
   type TextGenerationMessage,
-  type TextGenerationPort,
+  type StreamingTextGenerationPort,
+  type TextGenerationObserver,
+  type TextGenerationRequest,
   type TextGenerationResult,
   validateTextGenerationRequest,
 } from 'src/domains/model-inference';
@@ -52,7 +54,8 @@ function rejectToolEvent(eventType: string): never {
 
 async function generateText(
   dependencies: Required<TextGenerationPortDependencies>,
-  request: Parameters<TextGenerationPort['generate']>[0]
+  request: TextGenerationRequest,
+  observer?: TextGenerationObserver
 ): Promise<TextGenerationResult> {
   validateTextGenerationRequest(request);
   const canonicalRequest: CanonicalInferenceRequest = {
@@ -68,7 +71,7 @@ async function generateText(
     },
     signal: request.signal,
     invocation: {
-      trace_id: dependencies.createInvocationId(),
+      trace_id: observer?.traceId ?? dependencies.createInvocationId(),
       attempt_id: dependencies.createInvocationId(),
     },
   };
@@ -86,12 +89,14 @@ async function generateText(
           break;
         case 'answer_delta':
           text += event.text;
+          observer?.onAnswerDelta(event.text);
           break;
         case 'thought_delta':
           reasoning += event.text;
           break;
         case 'usage':
           usage = event.usage;
+          observer?.onUsage(usage);
           break;
         case 'finish':
           if (event.reason === 'tool_use') rejectToolEvent('finish:tool_use');
@@ -139,12 +144,13 @@ async function generateText(
  */
 export function createTextGenerationPort(
   dependencies: TextGenerationPortDependencies
-): TextGenerationPort {
+): StreamingTextGenerationPort {
   const resolvedDependencies: Required<TextGenerationPortDependencies> = {
     inferencePort: dependencies.inferencePort,
     createInvocationId: dependencies.createInvocationId ?? randomUUID,
   };
   return {
     generate: request => generateText(resolvedDependencies, request),
+    stream: (request, observer) => generateText(resolvedDependencies, request, observer),
   };
 }

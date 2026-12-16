@@ -9,6 +9,7 @@ import { HistoryHandlerService } from 'src/app-hosts/linnya/adapters/flow/flow.h
 import type { FlowExecutionResult } from 'src/app-hosts/linnya/adapters/flow/flow.schemas';
 import type { FlowIncomingEventBatch } from './incoming-events/definitions/flowIncomingEventBatch';
 import { FlowIncomingEventPreparer } from './incoming-events/orchestration/prepareFlowIncomingEventBatch';
+import { isStandaloneRun } from './functions/isStandaloneRun';
 import { resolveAgentHostEntry } from '../../agent-registry/resolveAgentHostEntry';
 import { assertAgentNewRunAvailable } from '../../agent-registry/assertAgentNewRunAvailable';
 import { resolveAgentRequestAdmission } from '../../agent-registry/resolveAgentRequestAdmission';
@@ -74,7 +75,9 @@ export class FlowRunPreparationService {
     // preparation 不修改 conversation/run/event 事实；replace 真正发生在 destination run
     // 注册后的 EventStore 事务中。图片 draft 可能在这里 materialize 为可回收的 managed file，
     // 但只有 admission 与 event/link 事务成功后才成为对话事实并释放 draft。
-    const historyBeforeOperation = await this.historyHandler.readHistory(conversationId);
+    const historyBeforeOperation = isStandaloneRun(req, shouldPersist)
+      ? []
+      : await this.historyHandler.readHistory(conversationId);
     const incomingBatch = await this.incomingEventPreparer.prepare({
       request: req,
       conversationId,

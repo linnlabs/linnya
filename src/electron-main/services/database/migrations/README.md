@@ -59,6 +59,10 @@ v86→v87 清除非引用字段的遗留关系目标标签，把有来源依据�
 
 v87→v88 为对象版本增加可空的改型批次标记，并重建记录水位与来源时钟触发器。既有版本立即可读。新批次的快照分段写入，随字段定义一次发布。字段差量按对象归属级联清理，撤回仍兼容旧版内联差量。
 
+[一次性调用用量](../../../../app-hosts/linnya/adapters/token-accounting/README.md)的 `one_shot_usage` 由 schema provider 在启动时补建空表。历史调用无需回填，不提升版本。
+
+[独立 Agent](../../../../app-hosts/linnya/adapters/flow/README.md#21-无对话的独立运行) 的控制表 `standalone_agent_runs` 和费用表 `standalone_agent_run_costs` 分别由 Conversation 和 Token Accounting 的 schema provider 补建空表。已有对话运行和费用外键不变，无回填或版本提升。
+
 ## 升级耗时与启动进度
 
 每个 Host 迁移步骤是独立事务：成功后才提升 `user_version`，中途退出只回滚当前步骤，下次启动从该步骤重来。每步完成后日志记录耗时和数据库大小，用来积累不同数据量下的实际耗时。

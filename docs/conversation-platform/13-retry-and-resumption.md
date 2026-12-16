@@ -48,7 +48,9 @@ Provider failure的 `retryable` 决定当前模型请求能否进入自动重试
 
 暂停原因使用 Host的固定原因或框架稳定错误码，例如 `user_pause`、`tool_reconciliation_required`；无法进一步分类的异常可投影为 `execution_interrupted`。它不是完整 Provider错误说明，也不能单凭该值认定网络故障。原始 Provider正文、凭据或堆栈不进入控制面；安全诊断边界见 [Inference Adapter](../../src/app-hosts/linnya/adapters/inference/README.md)。
 
-## 3. 自动重试的唯一执行者
+## 3. 每类调用的自动重试由谁执行
+
+### 3.1 Agent 运行
 
 调用链为：Provider SDK解码失败 → AI SDK adapter投影 canonical failure → Host按正式连接投影有效资格 → Linnkit LLM caller按分类和预算重试 → 耗尽或不可重试后交给 Host结算。
 
@@ -68,6 +70,12 @@ Provider failure的 `retryable` 决定当前模型请求能否进入自动重试
 试用称为网络修复。范围、观察与回退见 [Host政策](../../src/app-hosts/linnya/adapters/inference/features/provider-failure-policy/README.md)。
 
 重试预算属于一次模型调用；恢复后重新进入模型调用时重新计算该调用的重试机会，但不重置原 run累计步数。产品没有“某类400等待固定时间后自动恢复若干次”的通用规则；外部调用方的恢复策略必须显式区分，不得冒充框架自动重试。
+
+### 3.2 一次性文字生成
+
+用户正在等待短结果，失败后可以立即重新发起，因此[一次性生成执行器](../../src/app-hosts/linnya/application/one-shot-generation/README.md)采用更小的预算。首次请求之外，仅对文字端口明确标记 `retryable` 的失败最多重试两次，依次等待 250 和 500 毫秒。Host 推理适配器和 Provider SDK 每次只发起一次请求，不借用 Agent 的 LLM caller。
+
+失败尝试已交付可见分片时，执行器在重试前先发 `reset`，消费方清除本次显示的文字。取消或连接关闭会中止模型请求或等待，不再重试。每次实际请求分别计量，整个过程没有对话运行或可继续的断点。
 
 ## 4. 暂停后继续的正式合同
 
@@ -115,6 +123,7 @@ Renderer的 `reconnecting` 或本地请求失败不是 durable RunRegistry终态
 | AI SDK failure projection | 失败类型、稳定码、自动重试资格 | 任务断点、UI按钮、恢复次数 |
 | Host provider-failure-policy | 产品错误语义、正式连接范围内的有效重试资格 | 第二套等待/重试/恢复循环、Provider wire解析 |
 | Linnkit LLM caller | 有限重试、等待、取消、attempt输出清理 | Linnya数据库、Workspace与页面控制 |
+| 一次性生成执行器 | 无工具问答的有限重试、取消、分片重置和计量 | Agent 续跑、Provider 错误分类和模型选择 |
 | Runtime Assembly | root/child默认 caller配置 | 第二套重试循环或 Provider解析 |
 | run-resumption与 Flow | 原输入、恢复准入、checkpoint与副作用交接 | 重写 SDK或 Provider重试分类 |
 | AgentRunner / execution-settlement | 持久中断暂停，以及成功/失败/取消的结算 | 在异常 catch中另建网络重试器 |

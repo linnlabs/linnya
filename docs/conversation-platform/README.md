@@ -15,7 +15,9 @@
 | 运行 | 某个 Agent 在对话上的一次执行，“谁做了什么”的最小单位；中途可收到用户插话 | `runs` 中 `kind = agent`、`parent_run_id` 为空的根运行，`agent_spec_id` 是执行它的 Agent |
 | 子运行 | 运行派出的子 Agent 执行，属于同一对话 | `runs` 中 `parent_run_id` 非空的运行 |
 
-“对话里谁回复过”从根运行读，不从 `selected_agent_id` 推断；注册为 `internal` 的辅助 Agent（标题生成等）的运行不计入。读取实现见 EventStore 的 `readConversationRunAgents` 与[项目对话](../../src/app-hosts/linnya/application/project-conversations/README.md)。
+“对话里谁回复过”从根运行读，不从 `selected_agent_id` 推断；注册为 `internal` 的辅助 Agent 的运行不计入。读取实现见 EventStore 的 `readConversationRunAgents` 与[项目对话](../../src/app-hosts/linnya/application/project-conversations/README.md)。
+
+文档审阅等[独立运行](../../src/app-hosts/linnya/adapters/flow/README.md#21-无对话的独立运行)没有对话，仅在 `standalone_agent_runs` 登记控制态，连接断开即取消。[一次性文字生成](../development/ai-calls.md)不创建 Agent 运行。
 
 ---
 

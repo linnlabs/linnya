@@ -10,21 +10,13 @@ import type {
   TokenPricing,
   TokenRoute,
 } from '@linnlabs/linnkit/contracts';
-import { modelCatalog } from 'src/domains/model-catalog';
+import { computeActualCostUsd } from '../functions/computeActualCostUsd';
+import { defaultResolveTokenAccounting, type ModelTokenAccountingResolver } from './resolveTokenAccounting';
 import type { RunCostStateStore } from '../definitions/runCostState';
 
 type RunCost = runSupervisor.RunCost;
 type RunCostCollector = runSupervisor.RunCostCollector;
 type TelemetryEvent = telemetry.TelemetryEvent;
-
-interface ModelTokenAccountingMetadata {
-  pricing?: TokenPricing;
-  route?: TokenRoute;
-}
-
-export type ModelTokenAccountingResolver = (
-  modelId: string
-) => ModelTokenAccountingMetadata | undefined;
 
 interface RunCostAccumulator {
   tokensInput: number;
@@ -356,18 +348,12 @@ export class LinnyaRunCostCollector implements RunCostCollector {
     usage: CanonicalLlmUsage,
     pricing: TokenPricing | undefined
   ): void {
-    if (usage.confidence !== 'actual') {
-      bucket.unknownActualCostCount += 1;
-      return;
-    }
-
-    const cost = tokenAccounting.computeCost(usage, pricing);
-    if (cost.status === 'computed' && cost.currency === 'USD' && cost.totalCost !== undefined) {
-      bucket.computedCostUsd += cost.totalCost;
+    const total = computeActualCostUsd(usage, pricing);
+    if (total === undefined) bucket.unknownActualCostCount += 1;
+    else {
+      bucket.computedCostUsd += total;
       bucket.computedActualCostCount += 1;
-      return;
     }
-    bucket.unknownActualCostCount += 1;
   }
 
   private snapshotTokenUsage(
@@ -395,18 +381,6 @@ export class LinnyaRunCostCollector implements RunCostCollector {
     }
     return bucket.computedCostUsd;
   }
-}
-
-function defaultResolveTokenAccounting(modelId: string): ModelTokenAccountingMetadata | undefined {
-  const model = modelCatalog.getModel(modelId);
-  if (!model) {
-    return undefined;
-  }
-
-  return {
-    ...(model.token_pricing ? { pricing: model.token_pricing } : {}),
-    ...(model.token_route ? { route: model.token_route } : {}),
-  };
 }
 
 function readCanonicalUsage(

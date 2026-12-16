@@ -16,6 +16,7 @@ import {
   ConversationRunSteerWithdrawRequest,
 } from '@app/schemas';
 import type { SSESink } from './flow.schemas';
+import { isStandaloneRun } from './functions/isStandaloneRun';
 import { admitConversationAgentChoice } from './functions/admitConversationAgentChoice';
 import { RetiredAgentRunTerminatedError } from '../../agent-registry/assertAgentNewRunAvailable';
 
@@ -33,7 +34,7 @@ const CONVERSATION_NEXT_BODY_LIMIT = '50mb';
  * - 向HTTP响应流写入SSE格式的数据
  */
 function writeSse(res: Response, event: string, data: unknown): void {
-  // Transport 生命周期不拥有 run；断开后只停止投递，执行仍由 Host 收口。
+  // 断开后停止投递。是否取消由请求的运行归属决定。
   if (res.destroyed || res.writableEnded) return;
   res.write(`event: ${event}\n`);
   res.write(`data: ${JSON.stringify(data)}\n\n`);
@@ -296,8 +297,7 @@ export function createConversationFlowRouter(
       const validation = validateConversationNextRequest(requestBody);
       if (!validation.success) {
         logger.error('Request validation failed', {
-          body: requestBody,
-          errors: validation.error.format(),
+          issues: validation.error.issues.map(({ path, code }) => ({ path, code })),
         });
         res.status(400).json({
           success: false,
@@ -336,9 +336,12 @@ export function createConversationFlowRouter(
         writeSse(res, event.type, event);
       };
 
+      // 审阅没有可重连的对话。界面用 AbortController 停止审阅时应同时停止后续模型和工具调用。
+      const controller = isStandaloneRun(body, body.options?.persist) ? new AbortController() : undefined;
+      const disconnect = () => controller?.abort();
+      if (controller) res.once('close', disconnect);
       try {
-        // 调用编排器执行对话流程
-        const result = await orchestrator.next(body, sseSink, undefined, {
+        const result = await orchestrator.next(body, sseSink, controller?.signal, {
           persist: body.options?.persist,
         });
 
@@ -355,7 +358,7 @@ export function createConversationFlowRouter(
          *
          * 中文备注：
          * - admission 后错误由 RuntimeEventPublisher 发布，Host session 发 run_status / transport_end；
-         * - router 只负责连接投递与 res.end；连接关闭不取消 Backend 的运行。
+         * - 对话运行不随连接关闭而取消。
          */
         const errorMsg = error instanceof Error ? error.message : String(error);
 
@@ -372,7 +375,7 @@ export function createConversationFlowRouter(
           stack: error instanceof Error ? error.stack : undefined,
         });
       } finally {
-        // 清理监听器并结束响应
+        if (controller) res.off('close', disconnect);
         res.end();
       }
     };
