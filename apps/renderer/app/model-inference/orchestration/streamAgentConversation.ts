@@ -1,6 +1,7 @@
-import { errorToString } from '@linnya/foundation';
+import { errorToString, isRecord } from '@linnya/foundation';
 import { readPrimaryReasoningEffort } from '@/domains/model-configuration';
 import { apiFetch, getApiBaseUrl } from '../../../shared/services/aiService/common';
+import { GenerationStreamError } from '../definitions/generationStream';
 import {
   createAgentRunRequest,
   type AgentRunRequest,
@@ -23,6 +24,36 @@ export interface AgentRunCallbacks {
   readonly onStreamEnd?: (eventData?: unknown) => void;
 }
 
+function parseAgentRunHttpFailure(status: number, detail: string): GenerationStreamError {
+  const trimmed = detail.trim();
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (isRecord(parsed)) {
+        const errorCode =
+          typeof parsed.error_code === 'string' && parsed.error_code.length > 0
+            ? parsed.error_code
+            : typeof parsed.code === 'string' && parsed.code.length > 0
+              ? parsed.code
+              : `http_${status}`;
+        const nestedError = isRecord(parsed.error) ? parsed.error : null;
+        const message =
+          typeof parsed.message === 'string' && parsed.message.length > 0
+            ? parsed.message
+            : typeof parsed.error === 'string' && parsed.error.length > 0
+              ? parsed.error
+              : nestedError && typeof nestedError.message === 'string' && nestedError.message.length > 0
+                ? nestedError.message
+                : `HTTP ${status}`;
+        return new GenerationStreamError(message, 'http_error', errorCode);
+      }
+    } catch {
+      // 非 JSON 错误体按状态码归类，不把原始内容暴露给上层作为分类依据。
+    }
+  }
+  return new GenerationStreamError(trimmed || `HTTP ${status}`, 'http_error', `http_${status}`);
+}
+
 /**
  * 发起独立 Agent 运行的流式请求（POST /api/v1/conversation/next）。
  *
@@ -39,16 +70,25 @@ export async function streamAgentRun(
 
     const modelId = determineModelId(request.promptKey);
     const reasoningEffort = readPrimaryReasoningEffort() ?? undefined;
-    const baseUrl = await getApiBaseUrl();
-    if (signal?.aborted) throw createAbortError();
-
     const body = createAgentRunRequest(request, modelId, reasoningEffort);
-    const response = await apiFetch(`${baseUrl}/api/v1/conversation/next`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: signal ?? undefined,
-    });
+
+    let response: Response;
+    try {
+      const baseUrl = await getApiBaseUrl();
+      if (signal?.aborted) throw createAbortError();
+
+      response = await apiFetch(`${baseUrl}/api/v1/conversation/next`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: signal ?? undefined,
+      });
+    } catch (fetchError) {
+      if (isAbortError(fetchError) || signal?.aborted) throw createAbortError();
+      if (fetchError instanceof GenerationStreamError) throw fetchError;
+      throw new GenerationStreamError(errorToString(fetchError), 'transport_error');
+    }
+
     if (!response.ok) {
       let detail = '';
       try {
@@ -56,10 +96,10 @@ export async function streamAgentRun(
       } catch (readError) {
         console.warn('[ModelInference] 读取 Agent 流错误响应体失败:', readError);
       }
-      throw new Error(detail || `HTTP ${response.status}`);
+      throw parseAgentRunHttpFailure(response.status, detail);
     }
     if (!response.body) {
-      throw new Error('Agent stream response has no body');
+      throw new GenerationStreamError('Agent stream response has no body', 'protocol');
     }
 
     callbacks.onOpen?.();
@@ -90,9 +130,12 @@ export async function streamAgentRun(
     if (isAbortError(error) || signal?.aborted) {
       throw createAbortError();
     }
-    const resolvedError = error instanceof Error ? error : new Error(errorToString(error));
-    console.error('[ModelInference] Agent 流式请求失败:', resolvedError);
-    callbacks.onError?.(resolvedError);
-    throw new Error(`Agent stream request failed: ${resolvedError.message}`);
+    // 只有流与传输失败归类为 GenerationStreamError 并走 onError；调用方回调自己抛出的异常原样透传。
+    if (error instanceof GenerationStreamError) {
+      console.error('[ModelInference] Agent 流式请求失败:', error);
+      callbacks.onError?.(error);
+      throw error;
+    }
+    throw error;
   }
 }

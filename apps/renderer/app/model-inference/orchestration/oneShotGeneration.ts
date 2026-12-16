@@ -27,6 +27,7 @@ import {
   createAbortError,
   isAbortError,
   readServerSentEventFrames,
+  ServerSentEventReadError,
 } from './readServerSentEventFrames';
 
 type OneShotResultEvent = Extract<OneShotGenerationEvent, { type: 'result' }>;
@@ -139,7 +140,18 @@ export async function readOneShotEventStream(
     }
   };
 
-  await readServerSentEventFrames(body, dispatch, signal);
+  try {
+    await readServerSentEventFrames(body, dispatch, signal);
+  } catch (error) {
+    if (error instanceof ServerSentEventReadError) {
+      throw new OneShotGenerationError(error.message, {
+        kind: 'transport',
+        code: 'one_shot.stream_interrupted',
+        purpose,
+      });
+    }
+    throw error;
+  }
 
   if (terminalFailure) {
     throw new OneShotGenerationError(terminalFailure.message || terminalFailure.code, {

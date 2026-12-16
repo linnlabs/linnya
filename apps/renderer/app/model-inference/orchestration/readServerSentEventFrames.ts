@@ -2,6 +2,7 @@ import {
   createServerSentEventFrameParser,
   type ServerSentEventFrame,
 } from '@linnlabs/linnkit/contracts';
+import { errorToString } from '@linnya/foundation';
 
 /** 调用方按 AbortError 区分“用户取消”与失败；显式构造以统一自定义 abort reason 的表现。 */
 export function createAbortError(): DOMException {
@@ -13,10 +14,26 @@ export function isAbortError(error: unknown): boolean {
 }
 
 /**
+ * SSE 响应体在读取字节流期间断开或发生传输 I/O 异常。
+ *
+ * 只包裹 reader.read() 本身的失败；用户取消、协议校验和调用方回调抛出的异常都不走此类，
+ * 避免把上层逻辑或协议错误误归为网络中断。
+ */
+export class ServerSentEventReadError extends Error {
+  readonly cause?: unknown;
+
+  constructor(message: string, cause?: unknown) {
+    super(message);
+    this.name = 'ServerSentEventReadError';
+    this.cause = cause;
+  }
+}
+
+/**
  * 读完一条 SSE 响应体并按帧分发。
  *
  * 分帧统一交给 Linnkit 的 parser：event 行与 data 行可能落在不同网络分块里，逐块拆行会丢事件名。
- * 取消时抛 AbortError，并在结束或异常路径收回 reader 锁与底层连接。
+ * 取消时抛 AbortError，读取底层流失败时抛 ServerSentEventReadError，并在结束或异常路径收回 reader 锁与底层连接。
  */
 export async function readServerSentEventFrames(
   body: ReadableStream<Uint8Array>,
@@ -40,16 +57,22 @@ export async function readServerSentEventFrames(
   try {
     while (true) {
       if (signal?.aborted) throw createAbortError();
-      const { done, value } = await reader.read();
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await reader.read();
+      } catch (readError) {
+        if (isAbortError(readError) || signal?.aborted) throw createAbortError();
+        throw new ServerSentEventReadError(errorToString(readError), readError);
+      }
       if (signal?.aborted) throw createAbortError();
-      if (done) {
+      if (chunk.done) {
         for (const frame of parser.finish()) {
           onFrame(frame);
         }
         reachedEnd = true;
         break;
       }
-      for (const frame of parser.feed(value)) {
+      for (const frame of parser.feed(chunk.value)) {
         onFrame(frame);
       }
     }

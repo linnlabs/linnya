@@ -12,6 +12,8 @@ export interface GenerationStreamTerminalFacts {
 
 export type GenerationStreamFailureCode =
   | 'run_error'
+  | 'transport_error'
+  | 'http_error'
   | 'transport_end_not_complete'
   | 'unexpected_eof'
   | 'protocol';

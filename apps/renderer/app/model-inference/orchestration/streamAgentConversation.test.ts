@@ -27,6 +27,9 @@ vi.mock('@/domains/model-configuration', () => ({
   readPrimaryReasoningEffort: mocks.readPrimaryReasoningEffort,
 }));
 
+import { GenerationStreamError } from '../definitions/generationStream';
+import { MODEL_INFERENCE_MESSAGE_FALLBACKS } from '../definitions/modelInferenceMessageCatalog';
+import { describeGenerationStreamFailure } from '../functions/describeOneShotFailure';
 import { streamAgentRun, type AgentRunRequest } from './streamAgentConversation';
 
 const conversationId = 'conversation-1';
@@ -205,5 +208,110 @@ describe('独立 Agent 流式入口 streamAgentRun', () => {
       name: 'AbortError',
     });
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('HTTP 200 后流读取断开归类为 transport_error，并给出网络中断提示；协议错与回调错各自保持原样', async () => {
+    let pulls = 0;
+    mocks.apiFetch.mockResolvedValue(
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            pulls += 1;
+            if (pulls === 1) {
+              const first = chunk(0, '部分结果');
+              controller.enqueue(
+                encoder.encode(
+                  serializeServerSentEventFrame({ event: first.type, data: JSON.stringify(first) }),
+                ),
+              );
+              return;
+            }
+            controller.error(new TypeError('network interrupted'));
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+      ),
+    );
+
+    const onError = vi.fn();
+    const onStreamEnd = vi.fn();
+    let caughtDisconnect: unknown;
+    try {
+      await streamAgentRun(reviewRequest, { onError, onStreamEnd });
+    } catch (error) {
+      caughtDisconnect = error;
+    }
+
+    expect(caughtDisconnect).toBeInstanceOf(GenerationStreamError);
+    expect(caughtDisconnect).toMatchObject({ code: 'transport_error' });
+    expect(onError).toHaveBeenCalledWith(caughtDisconnect);
+    expect(onStreamEnd).not.toHaveBeenCalled();
+    expect(describeGenerationStreamFailure(caughtDisconnect)).toBe(
+      MODEL_INFERENCE_MESSAGE_FALLBACKS['modelInference.oneShot.failure.connectionLost'],
+    );
+
+    // 协议错误保持 code='protocol'，不误归为 transport_error
+    onError.mockReset();
+    mocks.apiFetch.mockResolvedValue(
+      new Response(
+        serializeServerSentEventFrame({ event: 'final_answer_chunk', data: '{broken' }),
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+      ),
+    );
+    await expect(streamAgentRun(reviewRequest, { onError })).rejects.toMatchObject({
+      name: 'GenerationStreamError',
+      code: 'protocol',
+    });
+    expect(onError).toHaveBeenCalledTimes(1);
+
+    // 调用方回调抛出的 TypeError 原样透传，不误归为传输失败也不触发 onError
+    onError.mockReset();
+    respondWith([chunk(0, 'hello'), finalAnswer('hello'), transportEnd('complete')]);
+    const callbackError = new TypeError('review callback bug');
+    let caughtCallbackError: unknown;
+    try {
+      await streamAgentRun(reviewRequest, {
+        onTextChunk: () => {
+          throw callbackError;
+        },
+        onError,
+      });
+    } catch (error) {
+      caughtCallbackError = error;
+    }
+    expect(caughtCallbackError).toBe(callbackError);
+    expect(caughtCallbackError).not.toBeInstanceOf(GenerationStreamError);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('fetch 断网归类为 transport_error，HTTP 非 2xx 保留结构化错误码', async () => {
+    mocks.apiFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+    const onError = vi.fn();
+    await expect(streamAgentRun(reviewRequest, { onError })).rejects.toMatchObject({
+      name: 'GenerationStreamError',
+      code: 'transport_error',
+    });
+    expect(onError).toHaveBeenCalledTimes(1);
+
+    onError.mockReset();
+    mocks.apiFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({ error_code: 'llm.provider_http_401', error: 'bad api key' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    let caughtHttp: unknown;
+    try {
+      await streamAgentRun(reviewRequest, { onError });
+    } catch (error) {
+      caughtHttp = error;
+    }
+    expect(caughtHttp).toBeInstanceOf(GenerationStreamError);
+    expect(caughtHttp).toMatchObject({
+      code: 'http_error',
+      errorCode: 'llm.provider_http_401',
+    });
+    expect(describeGenerationStreamFailure(caughtHttp)).toContain('拒绝访问');
+    expect(describeGenerationStreamFailure(caughtHttp)).not.toContain('bad api key');
   });
 });

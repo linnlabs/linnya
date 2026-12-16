@@ -10,7 +10,10 @@ import {
   type GenerationTransportEndEvent,
 } from '../definitions/generationStream';
 import { resolveGenerationStreamFailure } from '../functions/resolveGenerationStreamFailure';
-import { readServerSentEventFrames } from './readServerSentEventFrames';
+import {
+  readServerSentEventFrames,
+  ServerSentEventReadError,
+} from './readServerSentEventFrames';
 
 /**
  * Linnya 自有的会话事件，不在 Linnkit 的 SSE 合同里；生成请求不消费它，读到直接跳过。
@@ -66,7 +69,14 @@ export async function readGenerationEventStream(
     onEvent(event);
   };
 
-  await readServerSentEventFrames(body, dispatch, signal);
+  try {
+    await readServerSentEventFrames(body, dispatch, signal);
+  } catch (error) {
+    if (error instanceof ServerSentEventReadError) {
+      throw new GenerationStreamError(error.message, 'transport_error');
+    }
+    throw error;
+  }
 
   const failure = resolveGenerationStreamFailure({ firstError, transportEnd });
   if (failure) throw failure;

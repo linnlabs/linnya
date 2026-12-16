@@ -23,8 +23,9 @@ import {
   stopModelCatalogLifecycle,
   type ModelCatalogItem,
 } from '@/domains/model-configuration';
-import { MODEL_INFERENCE_MESSAGE_CATALOG } from '../definitions/modelInferenceMessageCatalog';
+import { MODEL_INFERENCE_MESSAGE_CATALOG, MODEL_INFERENCE_MESSAGE_FALLBACKS } from '../definitions/modelInferenceMessageCatalog';
 import { OneShotGenerationError, isOneShotModelUnavailableError } from '../definitions/oneShotGeneration';
+import { describeOneShotFailure } from '../functions/describeOneShotFailure';
 import { runOneShot, streamOneShot } from './oneShotGeneration';
 
 const harness = vi.hoisted(() => ({
@@ -441,6 +442,96 @@ describe('一次性 AI 调用统一入口（runOneShot / streamOneShot）', () =
 
     expect(deltas).toEqual(['第一段']);
     expect(cancelSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('HTTP 200 后流读取中途断开归类为 transport，并投影为网络中断提示；回调抛错与协议错保持原样', async () => {
+    await loadCatalog([chatModel('primary-pro')]);
+    setModelPurposeBinding('primary', 'primary-pro');
+
+    // 1) 首帧正常到达，随后底层流读取抛原生 TypeError（模拟 HTTP 200 后断流）
+    let pulls = 0;
+    harness.oneShotResponse.mockResolvedValue(
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            pulls += 1;
+            if (pulls === 1) {
+              controller.enqueue(
+                encoder.encode(
+                  serializeServerSentEventFrame({
+                    event: 'delta',
+                    data: JSON.stringify({ type: 'delta', text: '半段' }),
+                  }),
+                ),
+              );
+              return;
+            }
+            controller.error(new TypeError('terminated'));
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+      ),
+    );
+
+    const deltas: string[] = [];
+    let caughtDisconnect: unknown;
+    try {
+      await streamOneShot(
+        PromptKeys.WRITING,
+        { instruction: '续写', contextBefore: '', contextAfter: '' },
+        { onDelta: text => deltas.push(text) },
+      );
+    } catch (error) {
+      caughtDisconnect = error;
+    }
+
+    expect(deltas).toEqual(['半段']);
+    expect(caughtDisconnect).toBeInstanceOf(OneShotGenerationError);
+    expect(caughtDisconnect).toMatchObject({
+      kind: 'transport',
+      code: 'one_shot.stream_interrupted',
+      purpose: PromptKeys.WRITING,
+    });
+    expect(describeOneShotFailure(caughtDisconnect)).toBe(
+      MODEL_INFERENCE_MESSAGE_FALLBACKS['modelInference.oneShot.failure.connectionLost'],
+    );
+
+    // 2) 调用方回调自己抛出 TypeError：原样透传，不能误归为传输失败
+    respondWithOneShotEvents([
+      { type: 'delta', text: '触发回调异常' },
+      { type: 'result', text: '触发回调异常', truncated: false },
+    ]);
+    const callbackError = new TypeError('consumer state mismatch');
+    let caughtCallbackError: unknown;
+    try {
+      await streamOneShot(
+        PromptKeys.WRITING,
+        { instruction: '续写', contextBefore: '', contextAfter: '' },
+        {
+          onDelta: () => {
+            throw callbackError;
+          },
+        },
+      );
+    } catch (error) {
+      caughtCallbackError = error;
+    }
+    expect(caughtCallbackError).toBe(callbackError);
+    expect(caughtCallbackError).not.toBeInstanceOf(OneShotGenerationError);
+
+    // 3) 协议 JSON 错误保持 protocol，不误归为传输失败
+    harness.oneShotResponse.mockResolvedValue(
+      new Response(
+        serializeServerSentEventFrame({ event: 'delta', data: '{not-json' }),
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+      ),
+    );
+    await expect(
+      runOneShot(PromptKeys.CONVERSATION_TITLE, { userText: '测试' }),
+    ).rejects.toMatchObject({
+      kind: 'protocol',
+      code: 'one_shot.invalid_json',
+    });
   });
 
   it('升级前已保存在 localStorage key "models" 里的五个用途模型选择继续有效', async () => {

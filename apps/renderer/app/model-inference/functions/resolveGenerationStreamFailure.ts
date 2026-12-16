@@ -14,7 +14,8 @@ export function resolveGenerationStreamFailure(
   facts: GenerationStreamTerminalFacts,
 ): GenerationStreamError | undefined {
   if (facts.firstError) {
-    return new GenerationStreamError(facts.firstError.error, 'run_error', facts.firstError.error_code);
+    const code = facts.firstError.type === 'transport_error' ? 'transport_error' : 'run_error';
+    return new GenerationStreamError(facts.firstError.error, code, facts.firstError.error_code);
   }
   if (!facts.transportEnd) {
     return new GenerationStreamError('Generation stream closed before transport_end', 'unexpected_eof');
