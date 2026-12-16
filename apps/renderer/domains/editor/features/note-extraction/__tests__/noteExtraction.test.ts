@@ -61,6 +61,15 @@ afterEach(() => {
 });
 
 describe('抽成新笔记的对话框流程', () => {
+  it('原文保存失败时保留提示，不读取旧正文做预览', async () => {
+    const { port, notify, save, open } = setup([], []);
+    save.mockRejectedValueOnce(new Error('commit failed'));
+    await open();
+    expect(port.preview).not.toHaveBeenCalled();
+    expect(dialog.visible).toBe(false);
+    expect(notify).toHaveBeenCalledExactlyOnceWith('editor.shortcuts.save.unexpectedError', 'error', { persistent: true });
+  });
+
   it('先保存再预览，默认放在原文所在文件夹；确认后按预览时的版本抽出，装回原文并提示', async () => {
     const { port, notify, refresh, extraction, open, calls } = setup([ready(4)], [{ status: 'extracted', documentId: 'note-1' }]);
     await open();

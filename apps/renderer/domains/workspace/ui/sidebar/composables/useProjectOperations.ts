@@ -110,11 +110,12 @@ export function useProjectOperations(
       }
       notificationStore.show(
         resolveWorkspaceOperationFailure(result, workspaceMessage, 'workspace.project.operation.createFailed'),
-        'error'
+        'error',
+        { persistent: true }
       );
     } catch (error) {
       console.error('[useProjectOperations] 创建项目失败:', error);
-      notificationStore.show(workspaceMessage('workspace.project.operation.createFailed'), 'error');
+      notificationStore.show(workspaceMessage('workspace.project.operation.createFailed'), 'error', { persistent: true });
     }
     return null;
   };

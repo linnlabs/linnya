@@ -72,7 +72,7 @@ export function useProjectOverviewConversations(projectId: Readonly<Ref<string>>
         actionRevision.value += 1;
         return true;
       } catch {
-        notifications.show(conversationMessage('conversation.sidebar.renameFailedGeneric'), 'error');
+        notifications.show(conversationMessage('conversation.sidebar.renameFailedGeneric'), 'error', { persistent: true });
         return false;
       }
     },

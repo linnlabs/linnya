@@ -63,7 +63,10 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
   };
   const session = beginMarkdownDocumentSession(editor, documentId, {
     setDirty: dirty => fileStore.setDirty(dirty),
-    reportError: (error, operation) => notificationStore.show(errorToString(error), 'error', { persistent: operation === 'commit' }),
+    // 刷新也可能遇到本地草稿与远端的合并冲突，草稿尚未落库时需让用户处理。
+    reportError: (error, operation) => notificationStore.show(errorToString(error), 'error', {
+      persistent: operation === 'commit' || fileStore.isDirty,
+    }),
     onSnapshotInstalled: () => {
       annotationStoreRef.value?.loadAnnotations();
       // 原子安装快照不触发输入 update；接受/拒绝修订和刷新也须同步展示字数。

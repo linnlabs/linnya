@@ -1,4 +1,4 @@
-import type { NotificationType } from '@linnya/renderer-ui';
+import type { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import type { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
@@ -23,7 +23,7 @@ export interface NoteExtractionDependencies {
   readonly save: (editor: Editor, documentId: string) => Promise<void>;
   /** 抽出后把原文的新正文装回编辑器。 */
   readonly refresh: (editor: Editor, documentId: string) => Promise<void>;
-  readonly notify: (message: string, type: NotificationType) => void;
+  readonly notify: typeof showWorkspaceNotification;
   readonly message: EditorMessageResolver;
 }
 
@@ -94,7 +94,14 @@ export function createNoteExtraction(deps: NoteExtractionDependencies) {
       if (typeof blockId !== 'string' || !blockId || !projectId) throw new Error('Note extraction needs a saved block in a project document');
       const token = ++generation;
       const current: ExtractionTarget = { editor, projectId, documentId, blockId, rootBlockPos };
-      await deps.save(editor, documentId);
+      // 打开前的保存未经过工作区文件处理器，失败时不能继续读旧正文或误报为预览读取失败。
+      try {
+        await deps.save(editor, documentId);
+      } catch (error) {
+        console.error('[NoteExtraction] 预览前原文未保存', { documentId, blockId, error });
+        deps.notify(deps.message('editor.shortcuts.save.unexpectedError'), 'error', { persistent: true });
+        return;
+      }
       const [preview, listed] = await Promise.all([
         deps.port.preview(request(current)),
         deps.port.listFolders({ projectId, documentId }),

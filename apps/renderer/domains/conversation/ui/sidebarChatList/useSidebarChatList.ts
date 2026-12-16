@@ -463,6 +463,7 @@ export function useSidebarChatList(
       notificationStore.show(
         conversationMessage('conversation.sidebar.renameFailedGeneric'),
         'error',
+        { persistent: true },
       );
       isSubmittingRename.value = false;
     }

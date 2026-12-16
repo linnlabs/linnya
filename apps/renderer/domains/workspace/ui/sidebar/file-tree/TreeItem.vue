@@ -480,7 +480,7 @@ const confirmRename = async () => {
         console.error(`[TreeItem] 重命名失败:`, error);
         
         // 显示错误通知
-        notificationStore.show(workspaceMessage('workspace.sidebar.node.renameFailed'), 'error');
+        notificationStore.show(workspaceMessage('workspace.sidebar.node.renameFailed'), 'error', { persistent: true });
         
         // 重置确认标志，允许下次尝试
         isConfirmingRename.value = false;

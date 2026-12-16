@@ -111,6 +111,10 @@ import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPo
 await getWorkspaceNavigationPort().openKnowledgeBase();
 ```
 
+## 保存失败通知
+
+文档类型处理器优先报告具体失败原因。处理器静默拒绝、抛错或离开前仍有新输入时，由 file-manager 统一报告未保存，调用侧不再叠加通用错误。未保存的内容报错交给[全局通知区](../../../../app/notification/README.md)保留到关闭或操作。无会话时根据是否还有本地修改决定是否保留。手动保存成功不另发通知。
+
 ## 自动保存策略
 
 - File Manager 在初始化时会：

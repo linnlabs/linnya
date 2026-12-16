@@ -135,7 +135,7 @@ describe('新建项目的提示', () => {
 
     await operations.handleProjectDialogConfirm(form);
 
-    expect(show.mock.calls).toEqual([['workspace.project.operation.createFailed', 'error']]);
+    expect(show.mock.calls).toEqual([['workspace.project.operation.createFailed', 'error', { persistent: true }]]);
     expect(options.openProjectWorkspace).not.toHaveBeenCalled();
   });
 });

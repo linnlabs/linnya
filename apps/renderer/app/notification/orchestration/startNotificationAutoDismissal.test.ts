@@ -63,6 +63,7 @@ describe('全局通知生命周期', () => {
     const store = useNotificationStore();
     for (const text of ['甲', '乙', '丙', '丁']) store.show(text, 'error', { persistent: true });
     store.show('短提示');
+    store.show('甲', 'error', { persistent: true });
     expect(messages()).toEqual(['甲', '乙', '丙']);
     store.hide(store.visible[0]!.id);
     expect(messages()).toEqual(['乙', '丙', '丁']);

@@ -1047,11 +1047,11 @@ onBeforeUnmount(() => keepAlive?.unregister('my-reason'))
 
 ## 后续计划
 
-2. 可选：将 `EditorContext.vue` 进一步简化
-3. 可选：添加单元测试覆盖各个 composable
-4. 为 `markdownImporter` 添加纯函数单元测试（headings / lists / table / code / latex 等）
-5. 可选：提供用户可触达的"导入 Markdown"UI 入口（菜单/命令/拖拽）
-6. 完成虚拟化 Phase 3 剩余批次（批注系统按激活消费、ProseMirror 装饰集压缩等）
+1. 可选：将 `EditorContext.vue` 进一步简化
+2. 可选：添加单元测试覆盖各个 composable
+3. 为 `markdownImporter` 添加纯函数单元测试（headings / lists / table / code / latex 等）
+4. 可选：提供用户可触达的"导入 Markdown"UI 入口（菜单/命令/拖拽）
+5. 完成虚拟化 Phase 3 剩余批次（批注系统按激活消费、ProseMirror 装饰集压缩等）
 
 ## 依赖注入
 

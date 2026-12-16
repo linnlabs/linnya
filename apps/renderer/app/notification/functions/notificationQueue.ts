@@ -9,16 +9,18 @@ export function enqueueNotification(
   message: string,
   type: NotificationType,
   { action, persistent }: WorkspaceNotificationOptions,
-): { queue: NotificationEntry[]; id: number } {
+): { queue: readonly NotificationEntry[]; id: number } {
   // 同名操作可能指向不同文档，回调也必须相同。复用原节点才能保留悬停和焦点。
   const previous = queue.find(item => item.type === type && item.message === message
     && item.action?.label === action?.label && item.action?.onClick === action?.onClick);
+  // 保留项没有倒计时。重复报错时保持原位，避免把正在处理的通知移到候补区。
+  if (previous?.persistent) return { queue, id: previous.id };
   const id = previous?.id ?? revision;
   const next = queue.filter(item => item !== previous);
   next.push({
     id, revision, message, type, action,
     paused: previous?.paused ?? false,
-    persistent: type === 'error' && Boolean(previous?.persistent || persistent),
+    persistent: type === 'error' && Boolean(persistent),
   });
   return { queue: trimNotifications(next, suppressErrors), id };
 }
