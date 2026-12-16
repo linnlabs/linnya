@@ -3,7 +3,7 @@ import type { MessageCatalogContribution } from '@app/localization';
 export const DOCUMENT_PREVIEW_MESSAGE_FALLBACKS = {
   'documentPreview.surface.label': '文档只读预览',
   'documentPreview.loading': '正在读取文档预览…',
-  'documentPreview.block.missing': '所引用的段落已不在该文档中，可能已被删除或移至其他文档。',
+  'documentPreview.block.missing': '引用的段落已不在文档中，可能已被删除或移至其他文档。',
   'documentPreview.detail.failed': '详情暂不可用，请重新打开预览。',
   'documentPreview.error.outsideProject': '文档不在当前项目，无法预览',
   'documentPreview.error.unavailable': '文档已删除或不在当前项目，无法预览',
