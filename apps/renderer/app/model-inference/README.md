@@ -22,7 +22,7 @@
 
 ## 独立 Agent 流（`streamAgentRun`）
 
-不需要侧边栏对话线程、但仍依赖后端工具与 Agent loop 的入口（当前为文档审阅）使用收窄后的 `streamAgentRun` 请求 `POST /api/v1/conversation/next`（固定 `mode: 'agent'`）。
+不需要侧边栏对话线程、但仍依赖后端工具与 Agent loop 的入口（当前为文档审阅）使用收窄后的 `streamAgentRun` 请求 `POST /api/v1/conversation/next`。
 
 `streamAgentRun` 只保留 Agent 运行所需的字段，不包含任何一次性用途字段；旧的 `generateText` 与 `unifiedApiService.js` 已删除。
 

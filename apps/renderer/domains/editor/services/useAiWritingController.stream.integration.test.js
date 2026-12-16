@@ -135,6 +135,8 @@ function findTextPos(editor, needle) {
 function userInsertTextAt(editor, pos, text) {
   const tr = editor.state.tr.insertText(text, pos)
   tr.setSelection(TextSelection.create(tr.doc, pos + text.length))
+  // 编辑器把半秒内的相邻改动并成一步撤销；用户读完再改，间隔超过半秒。
+  tr.setTime(tr.time + 1000)
   editor.view.dispatch(tr)
 }
 
@@ -258,6 +260,14 @@ describe('AI 写作流式插入与并发编辑', () => {
       expect(editor.commands.redo()).toBe(true)
       expect(blockTexts(editor)).toEqual(expected)
     }
+  })
+
+  it('连续快速写入的段落合并为一步撤销', async () => {
+    const editor = await createEditor([root('before', '前文')])
+    await write(editor, 4, ['甲\n\n', '乙\n\n', '丙\n\n', '丁'])
+    expect(blockTexts(editor)).toEqual(['前文', '甲', '乙', '丙', '丁'])
+    expect(editor.commands.undo()).toBe(true)
+    expect(blockTexts(editor)).toEqual(['前文'])
   })
 
   it('写作途中用户在上方插入新段落：插件映射插入位置，后续分片顺序仍正确，且空块首片路径不退化', async () => {

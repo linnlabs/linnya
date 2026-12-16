@@ -208,7 +208,8 @@ export function useAnnotationStore(options = {}) {
       readAnnotationsFromDocument(externalDocument)
     )
     if (plan.missingBlockIds.length > 0) {
-      throw new Error(`[Annotation] 找不到审阅批注对应的块: ${plan.missingBlockIds.join(', ')}`)
+      // 审阅期间用户可以删除段落；只放弃被删段落的批注，其余照常合并。
+      console.warn('[useAnnotationStore] 批注对应的块已被删除:', plan.missingBlockIds)
     }
     // 已落库的批注不属于用户的本地编辑，撤销正文时应保留。
     if (plan.transaction) editor.view.dispatch(plan.transaction.setMeta('addToHistory', false))

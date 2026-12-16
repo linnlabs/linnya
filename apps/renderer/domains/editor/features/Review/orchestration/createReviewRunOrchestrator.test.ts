@@ -124,10 +124,20 @@ it('每段合并新增批注，后续角色使用新版本，撤销和重做正�
   expect(editor.state.doc.child(0).attrs.annotations).toEqual([review]);
 });
 
+it('审阅期间用户删掉被批注的段落，只放弃该段批注并继续后续审阅', async () => {
+  const { editor, state, read, stream, notify, startReview } = setup();
+  state.selectAgent('structure');
+  read.mockResolvedValue({ success: true, data: { versionNumber: 2, pendingRevisions: [], content: content([review], 'deleted') } });
+  await startReview();
+  expect(stream).toHaveBeenCalledTimes(2);
+  expect(notify).not.toHaveBeenCalled();
+  expect(state.progressState.phase).toBe('completed');
+  expect(editor.state.doc.child(0).attrs.annotations ?? []).toEqual([]);
+});
+
 it.each<[string, Response]>([
   ['读取失败', { success: false, error: 'read failed' }],
   ['版本缺失', { success: true, data: { pendingRevisions: [], content: content() } }],
-  ['批注目标块缺失', { success: true, data: { versionNumber: 2, pendingRevisions: [], content: content([review], 'missing') } }],
 ])('段后%s时只通知一次，不显示完成或继续下一次调用', async (_, response) => {
   const { state, read, stream, notify, startReview } = setup();
   state.selectAgent('structure');

@@ -1,5 +1,4 @@
 import type { Editor } from '@tiptap/core'
-import { closeHistory } from '@tiptap/pm/history'
 import { STREAMING_PLUGIN_KEY } from '../extensions/clipboard/markdown/definitions/streamingPluginKey'
 import { processQueue } from '../extensions/clipboard/markdown/streaming/queueProcessor'
 import {
@@ -16,11 +15,7 @@ export function useStreamingHandlers(editor: Editor) {
     // 解析期间用户可能改过正文，必须用最新事务映射后的插入位置。
     const state = STREAMING_PLUGIN_KEY.getState(editor.state)
     if (!state?.isActiveStream) return
-    const before = editor.state.doc
-    const position = processQueue(editor, state, events, { finalize, errorOccurred })
-    // 紧接着在生成段落里打字时，手工修改应能单独撤销。
-    if (editor.state.doc !== before) editor.view.dispatch(closeHistory(editor.state.tr))
-    return position
+    return processQueue(editor, state, events, { finalize, errorOccurred })
   }
 
   function onDelta(text: string) {

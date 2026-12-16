@@ -24,7 +24,6 @@ export function createAgentRunRequest(
   reasoningEffort: ReasoningEffort | undefined,
 ) {
   const options = {
-    mode: 'agent' as const,
     promptKey: request.promptKey,
     model_id: modelId ?? undefined,
     reasoning_effort: reasoningEffort,

@@ -128,7 +128,6 @@ describe('独立 Agent 流式入口 streamAgentRun', () => {
         },
       ],
       options: {
-        mode: 'agent',
         promptKey: PromptKeys.REVIEW,
         model_id: 'review-model',
         reasoning_effort: 'medium',

@@ -6,7 +6,7 @@
 
 [运行编排](./orchestration/createReviewRunOrchestrator.ts)在审阅前保存文档并读取版本。[分段器](./utils/reviewDocumentChunker.ts)按完整根块导出文档片段。各角色依次审阅各段，每次通过 [独立 Agent 流](../../../../app/model-inference/README.md)调用审阅 Agent，隔离对话历史。片段携带文档身份、版本和块引用。角色提示词由[后端](../../../../../../src/app-hosts/linnya/agent-registry/agents/review/)提供。
 
-[批注工具](../../../../../../src/domains/markdown/tools/create-annotations/MarkdownCreateAnnotationsTool.ts)校验版本，将引用解析为根块身份，把批注及审阅运行标识写入新文档版本。每段结束时读取最新版本，通过 [Annotation](../Annotation/README.md) 的 `mergeAnnotationsFromDocumentJson` 按批注身份追加缺失项，保留正文、撤销历史和批注草稿。下一段携带本次读取的版本。后续正文保存由[文档会话](../document-session/README.md)负责合并和提交。
+[批注工具](../../../../../../src/domains/markdown/tools/create-annotations/MarkdownCreateAnnotationsTool.ts)校验版本，将引用解析为根块身份，把批注及审阅运行标识写入新文档版本。每段结束时读取最新版本，通过 [Annotation](../Annotation/README.md) 的 `mergeAnnotationsFromDocumentJson` 按批注身份追加缺失项，保留正文、撤销历史和批注草稿。审阅期间已被用户删除的段落，其批注不再合并。下一段携带本次读取的版本。后续正文保存由[文档会话](../document-session/README.md)负责合并和提交。
 
 ## 运行状态
 
