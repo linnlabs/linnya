@@ -3,5 +3,10 @@
   "compilerOptions": {
     "noEmit": true
   },
-  "include": ["src"]
+  "include": [
+    "__tests__/**/*.ts",
+    "src/**/*.test.ts",
+    "src/**/__tests__/**/*.ts"
+  ],
+  "exclude": ["node_modules", "dist"]
 }
