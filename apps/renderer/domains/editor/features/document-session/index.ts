@@ -1,5 +1,5 @@
 export {
-  beginMarkdownDocumentSession, loadMarkdownDocumentSession, refreshMarkdownDocumentSession,
+  beginMarkdownDocumentSession, loadMarkdownDocumentSession, refreshMarkdownDocumentSession, syncMarkdownDocumentSession,
   saveMarkdownDocumentSession, closeMarkdownDocumentSession,
 } from './orchestration/markdownDocumentSession';
 export { readMarkdownDocumentSessionId } from './store/documentSessions';

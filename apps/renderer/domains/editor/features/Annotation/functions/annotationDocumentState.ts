@@ -1,7 +1,6 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
 import type { EditorState, Transaction } from 'prosemirror-state'
 import {
-  MarkdownAnnotationSchema,
   MarkdownAnnotationsSchema,
   type MarkdownAnnotation,
 } from '@app/schemas'
@@ -10,24 +9,9 @@ export interface DocumentOwnedAnnotation extends MarkdownAnnotation {
   readonly blockId: string
 }
 
-export interface AnnotationMergePlan {
-  readonly transaction: Transaction | null
-  readonly mergedCount: number
-  readonly missingBlockIds: readonly string[]
-}
-
-export interface AnnotationSynchronizationPlan {
-  readonly transaction: Transaction | null
-  readonly changedBlockCount: number
-}
-
 interface RootBlockLocation {
   readonly node: ProseMirrorNode
   readonly position: number
-}
-
-function markAsInternal(transaction: Transaction | null): Transaction | null {
-  return transaction ? transaction.setMeta('internal', true) : null
 }
 
 function findRootBlock(state: EditorState, blockId: string): RootBlockLocation | null {
@@ -77,89 +61,55 @@ export function replaceRootBlockAnnotations(
   })
 }
 
-/** 把后端新文档版本中的 Annotation 合并进当前编辑器，不覆盖并发正文编辑。 */
-export function mergeDocumentAnnotations(
-  state: EditorState,
-  incoming: readonly DocumentOwnedAnnotation[]
-): AnnotationMergePlan {
-  const incomingByBlockId = new Map<string, MarkdownAnnotation[]>()
-  for (const item of incoming) {
-    const annotation = MarkdownAnnotationSchema.parse({
-      id: item.id,
-      content: item.content,
-      author: item.author,
-      state: item.state,
-      createdAt: item.createdAt,
-      updatedAt: item.updatedAt,
-      resolvedAt: item.resolvedAt,
-      replies: item.replies,
-      meta: item.meta,
-    })
-    const bucket = incomingByBlockId.get(item.blockId)
-    if (bucket) bucket.push(annotation)
-    else incomingByBlockId.set(item.blockId, [annotation])
+/**
+ * 远端文档只比基线多出批注时，返回这些批注；还有其他差异时返回 null。
+ * 与基线比较而不是与当前编辑器比较，用户刚删掉的旧批注才不会被当成新增带回来。
+ */
+export function readAddedAnnotations(
+  base: ProseMirrorNode,
+  remote: ProseMirrorNode
+): DocumentOwnedAnnotation[] | null {
+  if (base.childCount !== remote.childCount) return null
+  const added: DocumentOwnedAnnotation[] = []
+  for (let index = 0; index < base.childCount; index += 1) {
+    const before = base.child(index)
+    const after = remote.child(index)
+    if (after.eq(before)) continue
+    const blockId: unknown = after.attrs.id
+    if (typeof blockId !== 'string') return null
+    const knownIds = new Set(
+      MarkdownAnnotationsSchema.parse(before.attrs.annotations ?? []).map(annotation => annotation.id)
+    )
+    const annotations = MarkdownAnnotationsSchema.parse(after.attrs.annotations ?? [])
+    const known = annotations.filter(annotation => knownIds.has(annotation.id))
+    const withoutAdded = after.type.create({ ...after.attrs, annotations: known }, after.content, after.marks)
+    if (!withoutAdded.eq(before)) return null
+    for (const annotation of annotations) {
+      if (!knownIds.has(annotation.id)) added.push({ ...annotation, blockId })
+    }
   }
-
-  let transaction: Transaction | null = null
-  let mergedCount = 0
-  const found = new Set<string>()
-  state.doc.forEach((node, position) => {
-    if (node.type.name !== 'rootBlock' || typeof node.attrs.id !== 'string') return
-    const additions = incomingByBlockId.get(node.attrs.id)
-    if (!additions) return
-    found.add(node.attrs.id)
-
-    const existing = MarkdownAnnotationsSchema.parse(node.attrs.annotations ?? [])
-    const existingIds = new Set(existing.map(annotation => annotation.id))
-    const missing = additions.filter(annotation => !existingIds.has(annotation.id))
-    if (missing.length === 0) return
-
-    transaction = (transaction ?? state.tr).setNodeMarkup(position, undefined, {
-      ...node.attrs,
-      annotations: [...existing, ...missing],
-    })
-    mergedCount += missing.length
-  })
-
-  return {
-    // 后端 Review 已经持久化了对应文档版本；回流只同步本地投影，禁止再次触发 autosave。
-    transaction: markAsInternal(transaction),
-    mergedCount,
-    missingBlockIds: [...incomingByBlockId.keys()].filter(blockId => !found.has(blockId)),
-  }
+  return added
 }
 
-/** 用后端文档中的 Annotation attrs 精确同步现有块，同时保留当前 Renderer 正文。 */
-export function synchronizeDocumentAnnotations(
+/**
+ * 把已落库的批注追加到当前编辑器，不改正文，也不进入撤销历史。
+ * 所在段落已被用户删除时，放弃该段的批注。
+ */
+export function appendCommittedAnnotations(
   state: EditorState,
-  incomingDocument: ProseMirrorNode
-): AnnotationSynchronizationPlan {
-  const incomingByBlockId = new Map<string, MarkdownAnnotation[]>()
-  incomingDocument.forEach(node => {
-    if (node.type.name !== 'rootBlock' || typeof node.attrs.id !== 'string') return
-    incomingByBlockId.set(
-      node.attrs.id,
-      MarkdownAnnotationsSchema.parse(node.attrs.annotations ?? [])
-    )
-  })
-
-  let transaction: Transaction | null = null
-  let changedBlockCount = 0
+  added: readonly DocumentOwnedAnnotation[]
+): Transaction {
+  const transaction = state.tr.setMeta('internal', true).setMeta('addToHistory', false)
   state.doc.forEach((node, position) => {
-    if (node.type.name !== 'rootBlock' || typeof node.attrs.id !== 'string') return
-    const incoming = incomingByBlockId.get(node.attrs.id)
-    if (!incoming) return
-    const current = MarkdownAnnotationsSchema.parse(node.attrs.annotations ?? [])
-    if (JSON.stringify(current) === JSON.stringify(incoming)) return
-    transaction = (transaction ?? state.tr).setNodeMarkup(position, undefined, {
+    const incoming = added.filter(annotation => annotation.blockId === node.attrs.id)
+    if (incoming.length === 0) return
+    transaction.setNodeMarkup(position, undefined, {
       ...node.attrs,
-      annotations: incoming,
+      annotations: MarkdownAnnotationsSchema.parse([
+        ...(node.attrs.annotations ?? []),
+        ...incoming.map(({ blockId: _blockId, ...annotation }) => annotation),
+      ]),
     })
-    changedBlockCount += 1
   })
-
-  return {
-    transaction: markAsInternal(transaction),
-    changedBlockCount,
-  }
+  return transaction
 }

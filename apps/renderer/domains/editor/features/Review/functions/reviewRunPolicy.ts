@@ -4,7 +4,6 @@ import {
   GenerationStreamError,
 } from '@app/model-inference';
 import type { EditorMessageResolver } from '../../../definitions/editorMessages';
-import type { workspaceGateway } from '@shared/ipc/workspaceGateway';
 
 export type ReviewWorkflowErrorCode =
   | 'save_before_review_failed'
@@ -29,13 +28,6 @@ export function isReviewAnnotationLike(annotation: unknown): boolean {
 
 export function hasReviewAnnotations(annotations: unknown): boolean {
   return Array.isArray(annotations) && annotations.some(isReviewAnnotationLike);
-}
-
-export function requireReviewDocument(result: Awaited<ReturnType<typeof workspaceGateway['read-document']>>) {
-  if (!result.success || !result.data.content || typeof result.data.versionNumber !== 'number') {
-    throw new ReviewWorkflowError('document_version_unavailable', '无法读取审阅文档及版本');
-  }
-  return { content: result.data.content, versionNumber: result.data.versionNumber };
 }
 
 /**

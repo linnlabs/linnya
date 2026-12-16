@@ -1,14 +1,12 @@
 import { PromptKeys } from '@app/schemas';
 import type { streamAgentRun } from '@app/model-inference';
 import type { UiEditorInstance, UiAnnotationStore } from '@shared/types/ai-ui';
-import type { workspaceGateway } from '@shared/ipc/workspaceGateway';
 import type { EditorMessageResolver } from '../../../definitions/editorMessages';
-import { readMarkdownDocumentSessionId } from '../../document-session';
+import { readMarkdownDocumentSessionId, type syncMarkdownDocumentSession } from '../../document-session';
 import { getReviewContextConfig } from '../config/contextConfig';
 import {
   describeReviewFailure,
   hasReviewAnnotations,
-  requireReviewDocument,
   ReviewWorkflowError,
 } from '../functions/reviewRunPolicy';
 import type { useReviewStore } from '../store/reviewStore';
@@ -18,7 +16,7 @@ interface ReviewRunOrchestratorDeps {
   readonly getEditor: () => UiEditorInstance;
   readonly getCurrentDocumentId: () => string | null;
   readonly requestSaveBeforeAiInvoke: () => Promise<boolean>;
-  readonly readDocument: typeof workspaceGateway['read-document'];
+  readonly syncDocument: typeof syncMarkdownDocumentSession;
   readonly streamAgentRun: typeof streamAgentRun;
   readonly notifyError: (message: string) => void;
   readonly resolveMessage: EditorMessageResolver;
@@ -47,6 +45,16 @@ export function createReviewRunOrchestrator(
   function runStatus(run: ActiveReviewRun) {
     if (activeRun !== run || !isCurrentDocument(run.editor, run.documentId)) return 'obsolete';
     return run.controller.signal.aborted ? 'cancelled' : 'running';
+  }
+
+  /** 批注、合并基线与版本由文档会话一起同步；审阅只取下一次调用要用的版本。 */
+  async function syncVersion({ editor, documentId }: ActiveReviewRun): Promise<number> {
+    const version = await deps.syncDocument(editor, documentId).catch((error: unknown) => {
+      console.error('[ReviewOrchestrator] 同步文档失败:', error);
+      return null;
+    });
+    if (version === null) throw new ReviewWorkflowError('document_version_unavailable', '无法同步审阅文档');
+    return version;
   }
 
   function showExistingResults(store: UiAnnotationStore, failed = false) {
@@ -80,8 +88,7 @@ export function createReviewRunOrchestrator(
     const editor = deps.getEditor();
     const store = editor?.annotationStore;
     const documentId = deps.getCurrentDocumentId();
-    if (!selectedAgents.length || !editor || !store?.mergeAnnotationsFromDocumentJson
-      || !documentId || !isCurrentDocument(editor, documentId)) return;
+    if (!selectedAgents.length || !editor || !store || !documentId || !isCurrentDocument(editor, documentId)) return;
 
     activeRun?.controller.abort('superseded');
     const run = { editor, documentId, controller: new AbortController() };
@@ -96,9 +103,8 @@ export function createReviewRunOrchestrator(
       if (runStatus(run) !== 'running') return;
       if (!saved) throw new ReviewWorkflowError('save_before_review_failed', '审阅前保存文档失败');
 
-      const baseline = await deps.readDocument({ documentId });
+      let version = await syncVersion(run);
       if (runStatus(run) !== 'running') return;
-      let version = requireReviewDocument(baseline).versionNumber;
       const chunks = await chunkReviewDocumentFromEditor({ editor, documentId, config: getReviewContextConfig() });
       if (runStatus(run) !== 'running') return;
 
@@ -124,15 +130,8 @@ export function createReviewRunOrchestrator(
               reviewGoal,
             }, {}, run.controller.signal);
           } finally {
-            // 工具可能在流中断前已写入。只同步新增批注，避免重装 EditorState 清空撤销栈和草稿。
-            if (runStatus(run) !== 'obsolete') {
-              const latest = await deps.readDocument({ documentId });
-              if (runStatus(run) !== 'obsolete') {
-                const snapshot = requireReviewDocument(latest);
-                store.mergeAnnotationsFromDocumentJson(snapshot.content);
-                version = snapshot.versionNumber;
-              }
-            }
+            // 工具可能在流中断或取消前已写入批注，仍要同步。
+            if (runStatus(run) !== 'obsolete') version = await syncVersion(run);
           }
           if (runStatus(run) !== 'running') return;
           state.setProgress(Math.round((++completed / totalCalls) * 100));

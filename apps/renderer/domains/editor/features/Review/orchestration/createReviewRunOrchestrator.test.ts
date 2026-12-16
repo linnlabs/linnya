@@ -15,12 +15,15 @@ import { useUIStore } from '@shared/stores/ui';
 import type { workspaceGateway } from '@shared/ipc/workspaceGateway';
 import { EDITOR_MESSAGE_FALLBACKS } from '../../../definitions/editorMessageCatalog';
 import { useAnnotationStore } from '../../Annotation/useAnnotationStore.js';
-import { beginMarkdownDocumentSession, closeMarkdownDocumentSession } from '../../document-session';
+import {
+  beginMarkdownDocumentSession, closeMarkdownDocumentSession, loadMarkdownDocumentSession, syncMarkdownDocumentSession,
+} from '../../document-session';
 import { useReviewStore } from '../store/reviewStore';
 import ReviewSidebar from '../ui/ReviewSidebar.vue';
 import { createReviewRunOrchestrator } from './createReviewRunOrchestrator';
 
-vi.mock('@shared/ipc/workspaceGateway', () => ({ workspaceGateway: {} }));
+const mocks = vi.hoisted(() => ({ read: vi.fn<typeof workspaceGateway['read-document']>() }));
+vi.mock('@shared/ipc/workspaceGateway', () => ({ workspaceGateway: { 'read-document': mocks.read } }));
 vi.mock('../services/reviewAgentsService', () => ({
   listReviewAgents: async () => ({ success: true, data: { agents: [] } }),
 }));
@@ -45,28 +48,30 @@ function content(annotations: MarkdownAnnotation[] = [], id = 'b1') {
   return { type: 'doc', content: [{ type: 'rootBlock', attrs: { id, annotations },
     content: [{ type: 'baseBlock', attrs: { id: 'p1' }, content: [{ type: 'text', text: '正文' }] }] }] };
 }
-type Read = typeof workspaceGateway['read-document'];
-type Response = Awaited<ReturnType<Read>>;
+type Response = Awaited<ReturnType<typeof workspaceGateway['read-document']>>;
 const baseline: Response = { success: true, data: { versionNumber: 1, pendingRevisions: [], content: content() } };
 const latest: Response = { success: true, data: { versionNumber: 2, pendingRevisions: [], content: content([review]) } };
 const cleanup: (() => void)[] = [];
-function open(documentId: string, annotations: MarkdownAnnotation[] = []) {
+async function open(documentId: string, annotations: MarkdownAnnotation[] = []) {
   const editor = new Editor({ extensions: [Document.extend({ content: 'rootBlock+' }), Root, Base, Text,
     Extension.create({ name: 'history', addProseMirrorPlugins: () => [history()] })], content: content(annotations) });
   const store = useAnnotationStore({ editor });
   store.initialize();
-  beginMarkdownDocumentSession(editor, documentId, { setDirty: vi.fn(), reportError: vi.fn() });
+  const session = beginMarkdownDocumentSession(editor, documentId, { setDirty: vi.fn(), reportError: vi.fn() });
+  mocks.read.mockResolvedValueOnce({ success: true, data: { versionNumber: 1, pendingRevisions: [], content: content(annotations) } });
+  await loadMarkdownDocumentSession(editor, session);
   useUIStore().setEditorInstance(Object.assign(editor, { annotationStore: store }));
   useFileStore().setFilePath(documentId);
   cleanup.push(() => { store.cleanup(); editor.destroy(); });
   return { editor, store };
 }
-function setup() {
+async function setup() {
   const state = useReviewStore();
   state.selectAgent('logicCheck');
   state.setReviewGoal('核对论据');
-  const { editor, store } = open('doc-a');
-  const read = vi.fn<Read>().mockResolvedValueOnce(baseline).mockResolvedValue(latest);
+  const { editor, store } = await open('doc-a');
+  const { read } = mocks;
+  read.mockReset().mockResolvedValueOnce(baseline).mockResolvedValue(latest);
   const stream = vi.fn<typeof streamAgentRun>().mockResolvedValue(undefined);
   const notify = vi.fn();
   const save = vi.fn(async () => true);
@@ -75,7 +80,7 @@ function setup() {
     getEditor: () => useUIStore().getEditor(),
     getCurrentDocumentId: () => useFileStore().currentFilePath,
     requestSaveBeforeAiInvoke: save,
-    readDocument: read,
+    syncDocument: syncMarkdownDocumentSession,
     streamAgentRun: stream,
     notifyError: notify,
     resolveMessage: key => EDITOR_MESSAGE_FALLBACKS[key],
@@ -95,7 +100,7 @@ afterEach(() => {
 });
 
 it('审阅前保存期间关闭会话，迟到的保存结果不启动模型或弹出通知', async () => {
-  const { editor, state, save, stream, notify, startReview } = setup();
+  const { editor, state, save, stream, notify, startReview } = await setup();
   const pending = createDeferred<boolean>();
   save.mockReturnValueOnce(pending.promise);
   const running = startReview();
@@ -108,7 +113,7 @@ it('审阅前保存期间关闭会话，迟到的保存结果不启动模型或�
 });
 
 it('每段合并新增批注，后续角色使用新版本，撤销和重做正文时保留已落库批注', async () => {
-  const { editor, state, stream, startReview } = setup();
+  const { editor, state, stream, startReview } = await setup();
   state.selectAgent('structure');
   stream.mockImplementationOnce(async () => { editor.view.dispatch(editor.state.tr.insertText('我的', 2)); });
   await startReview();
@@ -124,22 +129,11 @@ it('每段合并新增批注，后续角色使用新版本，撤销和重做正�
   expect(editor.state.doc.child(0).attrs.annotations).toEqual([review]);
 });
 
-it('审阅期间用户删掉被批注的段落，只放弃该段批注并继续后续审阅', async () => {
-  const { editor, state, read, stream, notify, startReview } = setup();
-  state.selectAgent('structure');
-  read.mockResolvedValue({ success: true, data: { versionNumber: 2, pendingRevisions: [], content: content([review], 'deleted') } });
-  await startReview();
-  expect(stream).toHaveBeenCalledTimes(2);
-  expect(notify).not.toHaveBeenCalled();
-  expect(state.progressState.phase).toBe('completed');
-  expect(editor.state.doc.child(0).attrs.annotations ?? []).toEqual([]);
-});
-
 it.each<[string, Response]>([
   ['读取失败', { success: false, error: 'read failed' }],
   ['版本缺失', { success: true, data: { pendingRevisions: [], content: content() } }],
 ])('段后%s时只通知一次，不显示完成或继续下一次调用', async (_, response) => {
-  const { state, read, stream, notify, startReview } = setup();
+  const { state, read, stream, notify, startReview } = await setup();
   state.selectAgent('structure');
   read.mockResolvedValue(response);
   await startReview();
@@ -151,7 +145,7 @@ it.each<[string, Response]>([
 });
 
 it('审阅断流后同步已写批注，显示结果和一条本地化失败原因', async () => {
-  const { state, store, stream, notify, startReview } = setup();
+  const { state, store, stream, notify, startReview } = await setup();
   stream.mockRejectedValueOnce(new GenerationStreamError('socket destroyed', 'transport_error'));
   await startReview();
   expect(store.getAnnotationById('review')).toMatchObject(review);
@@ -162,7 +156,7 @@ it('审阅断流后同步已写批注，显示结果和一条本地化失败原�
 });
 
 it('断流后读取批注期间取消，保留已落库结果且不弹失败通知', async () => {
-  const { state, read, store, stream, notify, startReview, cancelReview } = setup();
+  const { state, read, store, stream, notify, startReview, cancelReview } = await setup();
   const pending = createDeferred<Response>();
   read.mockReturnValueOnce(pending.promise);
   stream.mockRejectedValueOnce(new GenerationStreamError('offline', 'transport_error'));
@@ -178,7 +172,7 @@ it('断流后读取批注期间取消，保留已落库结果且不弹失败通�
 });
 
 it('关闭面板中止请求，无批注时保留设置并静默返回配置页', async () => {
-  const { state, stream, read, notify, startReview, cancelReview } = setup();
+  const { state, stream, read, notify, startReview, cancelReview } = await setup();
   const pending = createDeferred<void>();
   stream.mockReturnValueOnce(pending.promise);
   read.mockResolvedValue(baseline);
@@ -195,7 +189,7 @@ it('关闭面板中止请求，无批注时保留设置并静默返回配置页'
 });
 
 it('段后读取期间先卸载面板再切换文档，旧批注不写入任一编辑器', async () => {
-  const { state, read, editor, notify, startReview, cancelReview, handleDocumentSwitch } = setup();
+  const { state, read, editor, notify, startReview, cancelReview, handleDocumentSwitch } = await setup();
   const pending = createDeferred<Response>();
   read.mockReturnValueOnce(pending.promise);
   const running = startReview();
@@ -203,20 +197,21 @@ it('段后读取期间先卸载面板再切换文档，旧批注不写入任一�
   useFileStore().setFilePath(null);
   cancelReview('panel-close');
   expect(state.status).toBe('idle');
-  const next = open('doc-b');
+  const closing = closeMarkdownDocumentSession(editor, 'doc-a');
+  const next = await open('doc-b');
   handleDocumentSwitch('doc-b');
   pending.resolve(latest);
-  await running;
+  await Promise.all([running, closing]);
   expect(next.editor.state.doc.child(0).attrs.annotations).toEqual([]);
   expect(editor.state.doc.child(0).attrs.annotations).toEqual([]);
   expect(state.status).toBe('idle');
   expect(notify).not.toHaveBeenCalled();
 });
 
-it('连续启动时旧运行的段后读取晚到，不覆盖新进度或注入旧批注', async () => {
-  const { state, editor, stream, read, notify, startReview } = setup();
+it('连续启动时旧运行的段后同步晚到，不覆盖新进度，已落库批注只出现一次', async () => {
+  const { state, editor, stream, read, notify, startReview } = await setup();
   const pending = createDeferred<Response>();
-  read.mockReturnValueOnce(pending.promise).mockResolvedValue(baseline);
+  read.mockReturnValueOnce(pending.promise);
   const first = startReview();
   await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   const second = startReview();
@@ -225,13 +220,13 @@ it('连续启动时旧运行的段后读取晚到，不覆盖新进度或注入�
   expect(stream.mock.calls[0]?.[2]?.aborted).toBe(true);
   expect(state.currentReviewRunId).toBe('run-2');
   await second;
-  expect(editor.state.doc.child(0).attrs.annotations).toEqual([]);
+  expect(editor.state.doc.child(0).attrs.annotations).toEqual([review]);
   expect(state.status).toBe('results');
   expect(state.progress).toBe(100);
   expect(notify).not.toHaveBeenCalled();
 });
 
-it('侧栏关闭时切换到已有审阅批注的文档，首次重开直接显示批注', () => {
+it('侧栏关闭时切换到已有审阅批注的文档，首次重开直接显示批注', async () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -241,9 +236,9 @@ it('侧栏关闭时切换到已有审阅批注的文档，首次重开直接显�
     app.mount(host);
     return { app, host };
   };
-  open('doc-a');
+  await open('doc-a');
   mount().app.unmount();
-  open('doc-b', [review]);
+  await open('doc-b', [review]);
   const { app, host } = mount();
   expect(host.textContent).toContain('补充证据');
   app.unmount();

@@ -2,7 +2,6 @@ import { streamAgentRun } from '@app/model-inference';
 import { useFileStore } from '@/app/active-document';
 import { useNotificationStore } from '@/app/notification';
 import { generatePrefixedId } from '@/shared/utils/idUtils';
-import { workspaceGateway } from '@shared/ipc/workspaceGateway';
 import { getWorkspaceContextPort } from '@shared/ports/workspaceContextPort';
 import { useUIStore } from '@shared/stores/ui';
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
@@ -11,6 +10,7 @@ import {
   listReviewAgents,
   updateReviewAgent,
 } from '../services/reviewAgentsService';
+import { syncMarkdownDocumentSession } from '../../document-session';
 import type { useReviewStore } from '../store/reviewStore';
 import type { ReviewAgentDraft } from '../definitions/reviewAgent';
 import { projectCustomReviewAgent } from '../functions/reviewAgentState';
@@ -21,7 +21,7 @@ export function createReviewActions(state: ReturnType<typeof useReviewStore>) {
     getEditor: () => useUIStore().getEditor(),
     getCurrentDocumentId: () => useFileStore().currentFilePath,
     requestSaveBeforeAiInvoke: () => getWorkspaceContextPort().requestSaveBeforeAiInvoke(),
-    readDocument: workspaceGateway['read-document'],
+    syncDocument: syncMarkdownDocumentSession,
     streamAgentRun,
     notifyError: message => useNotificationStore().show(message, 'error'),
     resolveMessage: resolveCurrentEditorMessage,

@@ -3,10 +3,8 @@ import { createMarkdownAnnotation, MarkdownAnnotationSchema } from '@app/schemas
 
 import { generateannotationId, generatePrefixedId } from '../../../../shared/utils/idUtils'
 import {
-  mergeDocumentAnnotations,
   readAnnotationsFromDocument,
   replaceRootBlockAnnotations,
-  synchronizeDocumentAnnotations,
 } from './functions/annotationDocumentState'
 import { resolveAnnotationRootBlockId } from './functions/rootBlockIdResolver'
 
@@ -200,29 +198,6 @@ export function useAnnotationStore(options = {}) {
   /** 文档加载完成后只需重新投影；不再接收旁路 annotations payload。 */
   const loadAnnotations = () => synchronizeFromDocument({ preserveEditing: false })
   const getCurrentAnnotations = () => [...annotations.value]
-
-  const mergeAnnotationsFromDocumentJson = content => {
-    const externalDocument = editor.schema.nodeFromJSON(content)
-    const plan = mergeDocumentAnnotations(
-      editor.state,
-      readAnnotationsFromDocument(externalDocument)
-    )
-    if (plan.missingBlockIds.length > 0) {
-      // 审阅期间用户可以删除段落；只放弃被删段落的批注，其余照常合并。
-      console.warn('[useAnnotationStore] 批注对应的块已被删除:', plan.missingBlockIds)
-    }
-    // 已落库的批注不属于用户的本地编辑，撤销正文时应保留。
-    if (plan.transaction) editor.view.dispatch(plan.transaction.setMeta('addToHistory', false))
-    return plan.mergedCount
-  }
-
-  const synchronizeAnnotationsFromDocumentJson = content => {
-    const externalDocument = editor.schema.nodeFromJSON(content)
-    const plan = synchronizeDocumentAnnotations(editor.state, externalDocument)
-    if (plan.transaction) editor.view.dispatch(plan.transaction)
-    synchronizeFromDocument({ preserveEditing: true })
-    return plan.changedBlockCount
-  }
 
   const addAnnotation = annotationData => {
     if (annotationData.blockId === undefined || annotationData.content === undefined) {
@@ -454,8 +429,6 @@ export function useAnnotationStore(options = {}) {
     cleanup,
     loadAnnotations,
     getCurrentAnnotations,
-    mergeAnnotationsFromDocumentJson,
-    synchronizeAnnotationsFromDocumentJson,
   }
 }
 

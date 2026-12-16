@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { workspaceMarkdownSchemaLite } from 'src/domains/markdown'
 import {
-  mergeDocumentAnnotations,
   readAnnotationsFromDocument,
   replaceRootBlockAnnotations,
-  synchronizeDocumentAnnotations,
 } from './annotationDocumentState'
 import { EditorState } from 'prosemirror-state'
 
@@ -80,48 +78,5 @@ describe('annotationDocumentState', () => {
     expect(readAnnotationsFromDocument(nextState.doc)).toEqual([
       { ...annotation, blockId: 'root-1' },
     ])
-  })
-
-  it('merges annotations without replacing concurrent text changes', () => {
-    const state = createState()
-    const changed = state.apply(state.tr.insertText('更新：', 2))
-    const incoming = {
-      ...annotation,
-      id: 'annotation-review',
-      blockId: 'root-1',
-      meta: { source: 'review' as const, reviewRunId: 'review-1' },
-    }
-    const plan = mergeDocumentAnnotations(changed, [incoming])
-    if (!plan.transaction) throw new Error('测试前置：应生成 merge transaction')
-    const merged = changed.apply(plan.transaction)
-
-    expect(merged.doc.textContent).toContain('更新：')
-    expect(readAnnotationsFromDocument(merged.doc).map(item => item.id)).toEqual([
-      'annotation-1',
-      'annotation-review',
-    ])
-    expect(plan.mergedCount).toBe(1)
-    expect(plan.transaction.getMeta('internal')).toBe(true)
-  })
-
-  it('精确同步后端批注增删改，同时保留本地正文并标记 internal', () => {
-    const state = createState()
-    const changed = state.apply(state.tr.insertText('本地：', 2))
-    const incomingDoc = workspaceMarkdownSchemaLite.nodeFromJSON({
-      ...changed.doc.toJSON(),
-      content: changed.doc.toJSON().content.map((
-        node: { readonly attrs?: Readonly<Record<string, unknown>> },
-        index: number
-      ) => index === 0
-        ? { ...node, attrs: { ...node.attrs, annotations: [] } }
-        : node),
-    })
-    const plan = synchronizeDocumentAnnotations(changed, incomingDoc)
-    if (!plan.transaction) throw new Error('测试前置：应生成 sync transaction')
-    const synchronized = changed.apply(plan.transaction)
-
-    expect(synchronized.doc.textContent).toContain('本地：')
-    expect(readAnnotationsFromDocument(synchronized.doc)).toEqual([])
-    expect(plan.transaction.getMeta('internal')).toBe(true)
   })
 })
