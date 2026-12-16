@@ -249,7 +249,7 @@ describe('引用一节或一段', () => {
     target.state.doc.forEach((node, offset) => { if (node.attrs.id === 'end-cmp') { removeFrom = offset; removeTo = offset + node.nodeSize; } });
     target.commands.deleteRange({ from: removeFrom, to: removeTo });
     changed.notify();
-    await vi.waitFor(() => expect(view.dom.textContent).toBe('供应商访谈纪要.md › 这一段已不在'));
+    await vi.waitFor(() => expect(view.dom.textContent).toBe('供应商访谈纪要.md › 该段落已不存在'));
     expect(view.dom.dataset.blockStatus).toBe('missing');
 
     vi.mocked(referencePort.resolve).mockResolvedValue({ ...interview, status: 'deleted' });
@@ -311,7 +311,7 @@ describe('引用一节或一段', () => {
     host.currentFile.value = 'interview';
 
     await openDocumentReferenceTarget({ target: { ...interview, nodeType: 'document' }, projectId: 'project', blockId: 'gone', source: weekly });
-    expect(host.notify).toHaveBeenCalledWith('引用的这一段已不在文档里，已打开文档', 'info');
+    expect(host.notify).toHaveBeenCalledWith('所引用的段落已不在该文档中，已打开该文档', 'info');
     expect(target.view.dom.querySelector('.document-reference-target')).toBeNull();
     expect(referenceReturnState.current).toBeNull();
 
@@ -360,7 +360,7 @@ describe('引用一节或一段', () => {
 
     clearReferenceReturn();
     await openDocumentOccurrence({ projectId: 'project', document: opened, blockId: 'gone', hit: null, returnTo });
-    expect(host.notify).toHaveBeenCalledWith('那一处已经改动，已打开文档', 'info');
+    expect(host.notify).toHaveBeenCalledWith('原引用位置已变更，已打开该文档', 'info');
     expect(referenceReturnState.current).toBeNull();
   });
 
