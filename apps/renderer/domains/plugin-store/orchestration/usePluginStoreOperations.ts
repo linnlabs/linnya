@@ -122,6 +122,23 @@ export function usePluginStoreOperations(
     }
   }
 
+  // 新一次安装取代同一插件上一次的失败，避免重试成功和旧失败同时留在队列里。
+  const installFailureNotices = new Map<PluginId, number>();
+
+  function beginInstall(pluginId: PluginId): void {
+    const previous = installFailureNotices.get(pluginId);
+    if (previous !== undefined) {
+      notificationStore.hide(previous);
+      installFailureNotices.delete(pluginId);
+    }
+    setPluginBusy(pluginId, true);
+  }
+
+  function reportInstallFailure(pluginId: PluginId, message: string): void {
+    const id = notificationStore.show(message, 'error');
+    if (id !== undefined) installFailureNotices.set(pluginId, id);
+  }
+
   async function runRemotePluginInstall(
     item: PluginStoreListItem,
     options: RemotePluginInstallOptions
@@ -130,7 +147,7 @@ export function usePluginStoreOperations(
       return;
     }
 
-    setPluginBusy(item.meta.id, true);
+    beginInstall(item.meta.id);
     try {
       const result = await installRemotePlugin(item.meta.id);
 
@@ -179,13 +196,13 @@ export function usePluginStoreOperations(
       const error = readErrorMessage(caught);
       // 用户主动取消不是错误：详情页显示“已取消”，不再弹出失败提示。
       if (error.code !== 'pluginOperationCancelled') {
-        notificationStore.show(
+        reportInstallFailure(
+          item.meta.id,
           pluginStoreMessage(options.failureMessageKey === 'pluginStore.error.installFailed'
             ? 'pluginStore.error.installFailedWithReason'
             : options.failureMessageKey, {
             errorMessage: resolveInstallFailureMessage(remoteView.value, item, error, pluginStoreText),
           }),
-          'error',
         );
       }
       await refreshPluginStoreItems();
@@ -210,7 +227,7 @@ export function usePluginStoreOperations(
       return;
     }
 
-    setPluginBusy(item.meta.id, true);
+    beginInstall(item.meta.id);
     try {
       const result = await pluginsStore.installPluginFromBundled(item.meta.id);
       if (result.status === 'installed') {
@@ -234,11 +251,11 @@ export function usePluginStoreOperations(
         });
       }
     } catch (caught) {
-      notificationStore.show(
+      reportInstallFailure(
+        item.meta.id,
         pluginStoreMessage('pluginStore.error.installFailedWithReason', {
           errorMessage: resolveErrorMessage(readErrorMessage(caught)),
         }),
-        'error',
       );
       await refreshPluginStoreItems();
     } finally {

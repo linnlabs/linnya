@@ -5,7 +5,8 @@
 ## 3.41.0 - 2026-12-16
 
 - `NotificationBar` 四类通知统一使用中性浮层底和状态图标，正文最多四行。新增 `stack` 定位、`actionLabel` 和 `action`、`close`、`pauseChange` 事件。提醒和报错提供关闭按钮，已有 `#actions` 仍负责整组操作。`/icons` 新增 `ErrorCircleIcon`。
-- 新增 `useCopyFeedback`，按钮反馈从最后一次复制起保留两秒。转存等有请求阶段的按钮可使用共用的 `useActionFeedback`。Canvas 和 Slides 使用新入口，最低 Renderer UI 版本同步到 3.41.0。
+- 新增 `useCopyFeedback`，按钮反馈从最后一次复制起保留两秒。转存等有请求阶段的按钮可使用共用的 `useActionFeedback`。Canvas 和 Slides 使用新入口。
+- Canvas、Slides 和知识库的最低 Renderer UI 版本同步到 3.41.0，避免旧宿主把未保存报错的通知选项解释为时长。
 
 ## 3.40.0 - 2026-12-15
 
