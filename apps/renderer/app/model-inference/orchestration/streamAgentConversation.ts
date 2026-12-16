@@ -14,9 +14,6 @@ export type { AgentRunRequest };
 
 export interface AgentRunCallbacks {
   readonly onOpen?: () => void;
-  readonly onTextChunk?: (chunk: string) => void;
-  /** 模型重试撤回了已发出的正文：丢掉此前收到的分片，之后的分片从头开始。 */
-  readonly onTextReset?: () => void;
   readonly onThought?: (eventData: unknown) => void;
   readonly onSummarizationStart?: (eventData: unknown) => void;
   readonly onSummarizationEnd?: (eventData: unknown) => void;
@@ -114,10 +111,6 @@ export async function streamAgentRun(
           callbacks.onSummarizationEnd?.(event);
         } else if (event.type === 'thought') {
           callbacks.onThought?.(event);
-        } else if (event.type === 'final_answer_chunk') {
-          if (event.chunk) callbacks.onTextChunk?.(event.chunk);
-        } else if (event.type === 'final_answer_reset') {
-          callbacks.onTextReset?.();
         } else if (event.type === 'final_answer') {
           finalAnswer = event;
         }

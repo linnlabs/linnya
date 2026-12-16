@@ -7,8 +7,6 @@ export interface OneShotRequestOptions {
 export interface OneShotStreamOptions extends OneShotRequestOptions {
   /** 收到新增正文分片；仅用于流式展示，最终正文以返回值（result.text）为准。 */
   readonly onDelta?: (text: string) => void;
-  /** 后端重试撤回了此前发出的分片；调用方必须丢掉已收分片，从头接收后续分片。 */
-  readonly onReset?: () => void;
 }
 
 export interface OneShotGenerationErrorDetails {

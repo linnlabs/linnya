@@ -22,10 +22,10 @@ function report(event: OneShotFailure, startedAt: number, request?: OneShotGener
 }
 
 export function createOneShotGeneration({ text, getModelReasoning, record }: OneShotDependencies): OneShotGenerationUseCase {
-  async function streamOneShot(
+  async function execute(
     input: unknown,
-    onProgress: (event: OneShotProgress) => void,
     signal?: AbortSignal,
+    onProgress?: (event: OneShotProgress) => void,
   ): Promise<OneShotTerminal> {
     const start = Date.now();
     const parsed = OneShotGenerationRequestSchema.safeParse(input);
@@ -38,11 +38,17 @@ export function createOneShotGeneration({ text, getModelReasoning, record }: One
     try {
       const traceId = randomUUID();
       const { generation, processResponse } = prepareGeneration(request, getModelReasoning(modelId), signal);
+      // 交付后调用方可能已经把正文写进文档。进程内只等待终态的调用没有分片接收者。
+      let delivered = false;
+      const deliver = (delta: string) => {
+        if (!onProgress || !delta || signal?.aborted) return;
+        delivered = true;
+        onProgress({ type: 'delta', text: delta });
+      };
       for (let retry = 0; ; retry++) {
         signal?.throwIfAborted();
         const startedAt = Date.now();
         const visible = createVisibleAnswer();
-        let emitted = false;
         let usage: TextGenerationResult['usage'];
         let event: OneShotTerminal;
         let retryable = false;
@@ -52,20 +58,14 @@ export function createOneShotGeneration({ text, getModelReasoning, record }: One
           const reply = await text.stream(generation, {
             traceId,
             onUsage: value => { usage = value; },
-            onAnswerDelta: chunk => {
-              const delta = visible.push(chunk);
-              if (delta && !signal?.aborted) {
-                onProgress({ type: 'delta', text: delta });
-                emitted = true;
-              }
-            },
+            onAnswerDelta: chunk => deliver(visible.push(chunk)),
           });
           signal?.throwIfAborted();
           if (reply.finishReason === 'content_filter') {
             event = failure('content_filter', 'content_filter');
           } else {
             const { text: answer, tail } = visible.finish();
-            if (tail) onProgress({ type: 'delta', text: tail });
+            deliver(tail);
             event = { type: 'result', text: processResponse(answer), truncated: reply.finishReason === 'length' };
           }
         } catch (error) {
@@ -88,8 +88,7 @@ export function createOneShotGeneration({ text, getModelReasoning, record }: One
           return event;
         }
         report(event, startedAt, request, cause);
-        if (!retryable || retry >= MAX_RETRIES) return event;
-        if (emitted) onProgress({ type: 'reset' });
+        if (delivered || !retryable || retry >= MAX_RETRIES) return event;
         await delay(250 * 2 ** retry, undefined, { signal });
       }
     } catch (error) {
@@ -99,7 +98,7 @@ export function createOneShotGeneration({ text, getModelReasoning, record }: One
   }
 
   return {
-    streamOneShot,
-    runOneShot: (request, signal) => streamOneShot(request, () => {}, signal),
+    runOneShot: execute,
+    streamOneShot: (request, onProgress, signal) => execute(request, signal, onProgress),
   };
 }

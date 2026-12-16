@@ -12,8 +12,6 @@ export { getAllExtensions } from './core/extensionRegistry'
 export type { ExtensionDependencies } from './core/extensionRegistry'
 
 // --- 服务 ---
-export { useStreamingHandlers } from './services/useStreamingHandlers.js'
-export type { StreamingHandlers, StreamingState } from './services/useStreamingHandlers.js'
 
 export { useAiWritingController } from './services/useAiWritingController.js'
 export type { AiWritingControllerOptions, AiPromptData } from './services/useAiWritingController.js'

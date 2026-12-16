@@ -278,14 +278,6 @@
       "count": 3
     }
   },
-  "apps/renderer/domains/editor/extensions/clipboard/markdown/StreamingMarkdown.js": {
-    "no-prototype-builtins": {
-      "count": 1
-    },
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
   "apps/renderer/domains/editor/extensions/core/commands/BlockQueryCommands.js": {
     "no-unused-vars": {
       "count": 2
@@ -564,19 +556,6 @@
   "apps/renderer/domains/editor/services/editorDocumentStateLoader.test.ts": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/services/useStreamingHandlers.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "apps/renderer/domains/editor/services/useStreamingHandlers.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
     }
   },
   "apps/renderer/domains/editor/shared/utils/NodeUtils.js": {

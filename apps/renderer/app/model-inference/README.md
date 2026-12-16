@@ -6,19 +6,18 @@
 
 ## 一次性 AI 调用（`runOneShot` / `streamOneShot`）
 
-自动补全、AI 写作、翻译、音频纪要和对话标题统一通过 `@app/model-inference` 的 `runOneShot`（等待完整结果）或 `streamOneShot`（边生成边接收 `onDelta` / `onReset`）请求 `POST /api/v1/ai/one-shot`。
+自动补全、AI 写作、翻译、音频纪要和对话标题统一通过 `@app/model-inference` 的 `runOneShot`（等待完整结果）或 `streamOneShot`（边生成边接收 `onDelta`）请求 `POST /api/v1/ai/one-shot`。
 
-- **强类型输入**：参数为用途键 `P extends OneShotPurpose`、对应输入 `OneShotInput<P>` 和可选 `options`（`signal`、流式回调 `onDelta` / `onReset`）。用途写错或缺少字段在编译期报错，运行时再以 `OneShotGenerationRequestSchema` 兜底校验，拦截 JS 调用方传入的空串或多余字段。
+- **强类型输入**：参数为用途键 `P extends OneShotPurpose`、对应输入 `OneShotInput<P>` 和可选 `options`（`signal`、流式回调 `onDelta`）。用途写错或缺少字段在编译期报错，运行时再以 `OneShotGenerationRequestSchema` 兜底校验，拦截 JS 调用方传入的空串或多余字段。
 - **单点解析模型与思考强度**：业务调用方不读模型配置、不传 `modelId` 或 `reasoningEffort`。`resolveOneShotModelConfig` 只通过 [`model-configuration`](../../domains/model-configuration/README.md) 的公开入口 `readAuxiliaryPurposeExecutionBinding`（不深入内部文件）一次性取得最终绑定：
   - `defaultStrategy` 为 `primary_model` 时未显式选择则跟随主模型，`fixed_model` 时必须为该用途显式选择模型；
   - `reasoningStrategy` 为 `lowest_supported` 时取所选模型支持的最弱思考档，`follow_primary` 时沿用主模型当前思考档；
   - 无可用模型时不发请求，直接抛出 `OneShotGenerationError`（`kind: 'model_unavailable'`），携带本模块本地化 catalog 的中英文说明，由调用方按各自既有错误通道提示用户（编辑器写作与音频操作走全局通知，自动补全与对话标题保持静默）。
 - **流读取与终态**：`readOneShotEventStream` 与 `/conversation/next` 共用 `orchestration/readServerSentEventFrames.ts`（Linnkit `createServerSentEventFrameParser` 分帧、统一中止与 reader 清理），每个事件按 [`OneShotGenerationEventSchema`](../../../../packages/schemas/src/one-shot-generation/wire.ts) 校验且要求事件名与 `payload.type` 一致。
-  - 收到 `reset` 时调用 `onReset`，调用方丢掉此前收到的分片；
-  - 最终返回 `result.text`（已经过后端按用途整理）；
+  - 交付可见正文后，后端不再自动重试。成功时，全部 `delta` 拼接为按用途整理前的可见正文，最终返回整理后的 `result.text`。
   - HTTP 200 之后读取响应流中途断开在读取边界归类为 `ServerSentEventReadError`，一次性调用转为 `OneShotGenerationError`（`kind: 'transport'`, `code: 'one_shot.stream_interrupted'`）；用户取消、协议校验失败和调用方回调自身抛出的异常各自保持原样，不误归为传输失败；
   - 收到 `failure`、未收到终态事件即断开，或终态后又出现事件都抛出 `OneShotGenerationError`；
-  - 用户取消统一抛出 `AbortError`。
+  - 用户取消时停止交付后续事件，即使已读到同一网络分块。读取 HTTP 错误响应体期间取消也抛出 `AbortError`。
 - **失败说明**：给用户看的原因用 `describeOneShotFailure(error)` 取得，它按稳定的分类和错误码给出当前语言的原因与下一步（额度、限流、密钥、断网、模型不可用、内容过滤）。`error.message` 可能是技术文字，只用于日志。
 
 ## 独立 Agent 流（`streamAgentRun`）

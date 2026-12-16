@@ -33,11 +33,6 @@ import {
 type OneShotResultEvent = Extract<OneShotGenerationEvent, { type: 'result' }>;
 type OneShotFailureEvent = Extract<OneShotGenerationEvent, { type: 'failure' }>;
 
-interface OneShotStreamCallbacks {
-  readonly onDelta?: (text: string) => void;
-  readonly onReset?: () => void;
-}
-
 /**
  * 按用途解析本次一次性调用使用的模型与思考强度。
  *
@@ -72,8 +67,7 @@ export function resolveOneShotModelConfig(purpose: OneShotPurpose): ResolvedOneS
 export async function readOneShotEventStream(
   body: ReadableStream<Uint8Array>,
   purpose: OneShotPurpose,
-  callbacks: OneShotStreamCallbacks = {},
-  signal?: AbortSignal | null,
+  { onDelta, signal }: OneShotStreamOptions = {},
 ): Promise<string> {
   let terminalResult: OneShotResultEvent | undefined;
   let terminalFailure: OneShotFailureEvent | undefined;
@@ -130,9 +124,7 @@ export async function readOneShotEventStream(
     }
 
     if (event.type === 'delta') {
-      if (event.text.length > 0) callbacks.onDelta?.(event.text);
-    } else if (event.type === 'reset') {
-      callbacks.onReset?.();
+      if (event.text.length > 0) onDelta?.(event.text);
     } else if (event.type === 'result') {
       terminalResult = event;
     } else {
@@ -178,9 +170,9 @@ export async function readOneShotEventStream(
 async function executeOneShot<P extends OneShotPurpose>(
   purpose: P,
   input: OneShotInput<P>,
-  signal: AbortSignal | null,
-  callbacks: OneShotStreamCallbacks = {},
+  options: OneShotStreamOptions = {},
 ): Promise<string> {
+  const { signal } = options;
   if (signal?.aborted) throw createAbortError();
 
   const modelConfig = resolveOneShotModelConfig(purpose);
@@ -228,7 +220,7 @@ async function executeOneShot<P extends OneShotPurpose>(
   }
 
   try {
-    return await readOneShotEventStream(response.body, purpose, callbacks, signal);
+    return await readOneShotEventStream(response.body, purpose, options);
   } catch (error) {
     if (isAbortError(error) || signal?.aborted) throw createAbortError();
     throw error;
@@ -241,17 +233,14 @@ export async function runOneShot<P extends OneShotPurpose>(
   input: OneShotInput<P>,
   options?: OneShotRequestOptions,
 ): Promise<string> {
-  return await executeOneShot(purpose, input, options?.signal ?? null);
+  return await executeOneShot(purpose, input, options);
 }
 
-/** 发起流式一次性 AI 调用：实时回调分片与撤回，并最终返回按用途整理过的完整文字。 */
+/** 发起流式一次性 AI 调用：实时交付正文分片，并最终返回按用途整理过的完整文字。 */
 export async function streamOneShot<P extends OneShotPurpose>(
   purpose: P,
   input: OneShotInput<P>,
   options?: OneShotStreamOptions,
 ): Promise<string> {
-  return await executeOneShot(purpose, input, options?.signal ?? null, {
-    onDelta: options?.onDelta,
-    onReset: options?.onReset,
-  });
+  return await executeOneShot(purpose, input, options);
 }

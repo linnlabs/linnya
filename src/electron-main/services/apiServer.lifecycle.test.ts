@@ -115,7 +115,7 @@ async function openOneShotServer(inference: CanonicalInferencePort) {
   return { server, database, db, body, post };
 }
 
-async function readOneShotEvents(response: Response, until?: 'delta' | 'reset') {
+async function readOneShotEvents(response: Response, until?: 'delta') {
   expect(response.headers.get('content-type')).toContain('text/event-stream');
   if (!response.body) throw new Error('缺少 SSE 响应体');
   const reader = response.body.getReader();
@@ -214,7 +214,25 @@ describe('ApiServer lifecycle', () => {
     }
   });
 
-  it.each(['delta', 'reset'] as const)('收到 %s 后断开 SSE，立即停止当前推理或退避，按实际请求计量', async until => {
+  it('收到可见正文后模型断流，SSE 直接以失败结束且只计一次请求', async () => {
+    const { server, database, db, body, post } = await openOneShotServer({
+      async *stream() {
+        yield { type: 'answer_delta', text: '已交付' };
+        yield { type: 'failure', kind: 'transport', code: 'stream_closed', retryable: true };
+      },
+    });
+    try {
+      expect(await readOneShotEvents(await post(body))).toMatchObject([
+        { type: 'delta', text: '已交付' }, { type: 'failure', kind: 'transport', code: 'stream_closed' },
+      ]);
+      expect(db.prepare('SELECT calls, failures FROM one_shot_usage').get()).toEqual({ calls: 1, failures: 1 });
+    } finally {
+      await server.stop();
+      database.close();
+    }
+  });
+
+  it('收到正文后断开 SSE，立即停止推理并计为取消', async () => {
     const calls: AbortSignal[] = [];
     const { server, database, db, body, post } = await openOneShotServer({
       async *stream(request) {
@@ -222,25 +240,19 @@ describe('ApiServer lifecycle', () => {
         if (!signal) throw new Error('推理请求缺少取消信号');
         calls.push(signal);
         yield { type: 'answer_delta', text: '未完成' };
-        if (until === 'reset') {
-          yield { type: 'failure', kind: 'transport', code: 'stream_closed', retryable: true };
-        } else {
-          await once(signal, 'abort');
-          yield { type: 'failure', kind: 'aborted', code: 'request_aborted', retryable: false };
-        }
+        await once(signal, 'abort');
+        yield { type: 'failure', kind: 'aborted', code: 'request_aborted', retryable: false };
       },
     });
     const controller = new AbortController();
     try {
-      const events = await readOneShotEvents(await post(body, server.getToken(), controller.signal), until);
-      // 由 HTTP 客户端读到 reset 再断开，此时服务端已离开发帧回调，正在等待重试。
+      const events = await readOneShotEvents(await post(body, server.getToken(), controller.signal), 'delta');
       controller.abort();
-      const delta = { type: 'delta', text: '未完成' };
-      expect(events).toEqual(until === 'reset' ? [delta, { type: 'reset' }] : [delta]);
+      expect(events).toEqual([{ type: 'delta', text: '未完成' }]);
       await vi.waitFor(() => {
         expect(calls[0]?.aborted).toBe(true);
         expect(db.prepare('SELECT calls, failures, cancellations FROM one_shot_usage').all()).toEqual([
-          { calls: 1, failures: until === 'reset' ? 1 : 0, cancellations: until === 'reset' ? 0 : 1 },
+          { calls: 1, failures: 0, cancellations: 1 },
         ]);
       });
       expect(calls).toHaveLength(1);

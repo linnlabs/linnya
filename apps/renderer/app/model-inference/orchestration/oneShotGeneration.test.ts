@@ -294,18 +294,15 @@ describe('一次性 AI 调用统一入口（runOneShot / streamOneShot）', () =
     expect(oneShotRequests()).toHaveLength(0);
   });
 
-  it('流式读取正确处理跨分片切帧、分片回调、重试撤回并以 result.text 作为最终结果', async () => {
+  it('流式读取正确处理跨分片切帧、分片回调并以 result.text 作为最终结果', async () => {
     await loadCatalog([chatModel('primary-pro')]);
     setModelPurposeBinding('primary', 'primary-pro');
 
     respondWithOneShotEvents(
       [
-        { type: 'delta', text: '作废的' },
-        { type: 'delta', text: '半句' },
-        { type: 'reset' },
-        { type: 'delta', text: '  重试后的' },
+        { type: 'delta', text: '  整理的' },
         { type: 'delta', text: '正文  ' },
-        { type: 'result', text: '重试后的正文', truncated: false },
+        { type: 'result', text: '整理的正文', truncated: false },
       ],
       11,
     );
@@ -316,19 +313,15 @@ describe('一次性 AI 调用统一入口（runOneShot / streamOneShot）', () =
       { instruction: '润色', contextBefore: '', contextAfter: '' },
       {
         onDelta: piece => events.push(`delta:${piece}`),
-        onReset: () => events.push('reset'),
       },
     );
 
     expect(events).toEqual([
-      'delta:作废的',
-      'delta:半句',
-      'reset',
-      'delta:  重试后的',
+      'delta:  整理的',
       'delta:正文  ',
     ]);
     // 最终返回值以整理后的 result.text 为准，不以原始 delta 拼接为准。
-    expect(finalText).toBe('重试后的正文');
+    expect(finalText).toBe('整理的正文');
   });
 
   it('流内 failure、无终态提前断开、协议错帧和 HTTP 错误都会抛出 OneShotGenerationError', async () => {

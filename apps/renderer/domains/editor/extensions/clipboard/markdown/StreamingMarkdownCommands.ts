@@ -15,16 +15,8 @@ export interface StreamingStateError {
 }
 
 export interface StreamingInitialBlockContext {
-  /** 是否在空 baseBlock 中触发（空块需要特殊插入位置处理） */
-  isInEmptyBaseBlock: boolean
-  /** 空 baseBlock 的节点起始位置（非空则为 null） */
-  emptyBaseBlockNodePos: number | null
-  /** 初始 rootBlock 的起始位置 */
-  initialRootBlockPos?: number | null
-  /** 初始 rootBlock 的结束位置（pos + nodeSize） */
-  initialRootBlockEndPos?: number | null
-  /** 触发 AI 的原始光标位置 */
-  originalTriggerPos: number
+  emptyBaseBlockNodePos: number
+  initialRootBlockEndPos: number
 }
 
 export interface StreamingStateSnapshot {

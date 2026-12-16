@@ -122,7 +122,6 @@ const STATIC_LATIN_ALLOWLIST: ReadonlyArray<RegExp> = [
   /^apps\/renderer\/domains\/editor\/ui\/runtime\/setupEditorVirtualizationRuntime\.ts:\d+:config-property:label:(editor-ready|scroll-root-ready)$/,
   /^apps\/renderer\/domains\/editor\/features\/RenderVirtualization\/controller\/refreshReason\.ts:\d+:config-property:label:(manual|scheduled)$/,
   /^apps\/renderer\/domains\/editor\/features\/RenderVirtualization\/controller\/renderVirtualizationEngine\.ts:\d+:config-property:label:scheduled$/,
-  /^apps\/renderer\/domains\/editor\/services\/useStreamingHandlers\.ts:\d+:config-property:message:WASM Streaming Parser failed to initialize$/,
   /^apps\/renderer\/domains\/editor\/shared\/rootBlockDomContract\.ts:\d+:config-property:placeholder:(is-placeholder|data-placeholder|placeholder)$/,
   /^apps\/renderer\/domains\/editor\/ui\/services\/editorPerfBenchmark\.ts:\d+:config-property:label:manual-benchmark$/,
 ];

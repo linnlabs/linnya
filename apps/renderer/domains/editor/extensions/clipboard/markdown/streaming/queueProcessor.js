@@ -19,10 +19,10 @@ const IS_STREAMING_CONTENT_TRANSACTION = 'isStreamingContentTransaction';
  * @param {object} editor - Tiptap 编辑器实例
  * @param {object} pluginState - 当前 StreamingMarkdown 插件的状态
  * @param {ReadonlyArray<unknown>} inputData - BlockEvent 数组 (来自WASM StreamingParser；逐项校验后才使用，所以不预设元素形状)
- * @param {object} options - 选项 { finalize: boolean, errorOccurred?: boolean, closedAbnormally?: boolean }
+ * @param {object} options - 选项 { finalize: boolean, errorOccurred?: boolean }
  */
 export function processQueue(editor, pluginState, inputData, options = {}) {
-    const { finalize = false, errorOccurred = false, closedAbnormally = false } = options;
+    const { finalize = false, errorOccurred = false } = options;
 
     if (!editor || !editor.view || editor.isDestroyed) {
         // console.warn('[处理器 WSM] 编辑器无效');
@@ -44,19 +44,13 @@ export function processQueue(editor, pluginState, inputData, options = {}) {
         }
         for (const blockEvent of eventsToProcess) {
             if (blockEvent && typeof blockEvent.block_type === 'string') {
-                // +++ 新增过滤逻辑 +++
                 if (blockEvent.block_type === 'BaseBlock') {
                     const isEmptyStructuredContent = !blockEvent.structured_content || blockEvent.structured_content.every(f => f.type === 'text' && (f.text == null || f.text.trim() === ''));
                     const isEmptyRawContent = !blockEvent.raw_content_fallback || blockEvent.raw_content_fallback.trim() === '';
                     if (isEmptyStructuredContent && isEmptyRawContent) {
-                        // 如果这是流中的唯一事件或第一个有效事件之前的空事件，我们需要确保 hasProcessedFirstEventYet 的逻辑仍然有机会运行
-                        // 对于简单跳过，如果后续没有其他有效事件，hasProcessedFirstEventYet 可能不会变true，currentInsertPos 也不会更新。
-                        // 但如果后续有事件，它们会正确处理。如果流只包含空块，则不应插入任何内容，状态应保持或在finalize时重置。
-                        // 暂时简单跳过，不改变 newHasProcessedFirstEventYet 或 newCurrentInsertPos，让后续的有效块或finalize处理状态。
                         continue; 
                     }
                 }
-                // --- 结束新增过滤逻辑 ---
 
                 const isFirstEventInStream = !newHasProcessedFirstEventYet;
                 
@@ -78,36 +72,30 @@ export function processQueue(editor, pluginState, inputData, options = {}) {
             }
         }
         
-        // 如果处理了任何事件，并且 newCurrentInsertPos 有效，则更新插件状态
-        if (newHasProcessedFirstEventYet !== hasProcessedFirstEventYet || (newCurrentInsertPos !== null && newCurrentInsertPos !== currentInsertPos) ) {
-            editor.commands.setStreamingState?.({
-                currentInsertPos: newCurrentInsertPos,
-                hasProcessedFirstEventYet: newHasProcessedFirstEventYet
-            });
-        }
-
         if (finalize) {
             // 流结束时重置插件状态
             let finalErrorState = pluginState.streamingError;
-            if (!finalErrorState && (errorOccurred || closedAbnormally)) {
+            if (!finalErrorState && errorOccurred) {
                 finalErrorState = {
                     message: resolveCurrentEditorMessage('editor.aiWriting.error.streamEndedAbnormally'),
-                    code: closedAbnormally ? "closed_abnormally" : "stream_error"
+                    code: "stream_error"
                 };
             }
             
-            // 在 finalize 时，如果整个流都没有处理过任何有效事件 (hasProcessedFirstEventYet 仍然是 false)
-            // 并且 currentInsertPos 仍然是初始触发位置 (来自 pluginState.currentInsertPos，因为 newCurrentInsertPos 未被修改)
-            // 这可能意味着流是空的，或者只包含被跳过的空块。在这种情况下，我们不应该错误地保留旧的 currentInsertPos。
-            // 最安全的做法是，只要是 finalize，就总是清理 currentInsertPos 和 initialBlockContext。
-            // （当前的 finalize 逻辑已经是这样做的，所以这里只是一个注释思考）
-
             editor.commands.setStreamingState?.({
                 isActiveStream: false,
                 streamingError: finalErrorState,
                 currentInsertPos: null,      // 清理
                 initialBlockContext: null, // 清理
                 hasProcessedFirstEventYet: false // 重置为下一次流准备
+            });
+            return newHasProcessedFirstEventYet ? newCurrentInsertPos : null;
+        }
+        if (newHasProcessedFirstEventYet !== hasProcessedFirstEventYet || newCurrentInsertPos !== currentInsertPos) {
+            editor.commands.setStreamingState({
+                currentInsertPos: newCurrentInsertPos,
+                initialBlockContext: null,
+                hasProcessedFirstEventYet: newHasProcessedFirstEventYet,
             });
         }
     } catch (error) {
@@ -142,54 +130,23 @@ function insertBlockEvent(editor, blockEvent, isFirstEventInStream, initialBlock
         return null;
     }
 
-    const { block_type: originalBlockType } = blockEvent;
-
-    // let tr = editor.state.tr; // 不再需要手动创建事务
-    let actualInsertPos;
-    // let insertedNode = null; // 不再直接跟踪 insertedNode
-
-    // --- 情况 A: 填充现有空 BaseBlock ---
-    if (isFirstEventInStream && initialBlockCtx?.isInEmptyBaseBlock && originalBlockType === 'BaseBlock') {
-        const contentNodes = buildContentFromBlockEvent(blockEvent, editor.schema);
-        if (contentNodes.length > 0) {
-            actualInsertPos = initialBlockCtx.emptyBaseBlockNodePos !== null 
-                              ? initialBlockCtx.emptyBaseBlockNodePos + 1 
-                              : initialBlockCtx.originalTriggerPos; // Fallback
-
-            if (initialBlockCtx.emptyBaseBlockNodePos === null) {
-                // console.warn('[处理器 WSM] initialBlockCtx.emptyBaseBlockNodePos 为 null，将尝试使用 Tiptap 命令在原始触发点填充。');
-                 return insertNewRootBlock(editor, blockEvent, initialBlockCtx.originalTriggerPos);
-            }
-                        
-            const fromPos = actualInsertPos;
-            const emptyBaseBlockNode = editor.state.doc.nodeAt(initialBlockCtx.emptyBaseBlockNodePos);
-            let toPos = fromPos;
-            if (emptyBaseBlockNode && emptyBaseBlockNode.content.size > 0) { 
-                 toPos = initialBlockCtx.emptyBaseBlockNodePos + 1 + emptyBaseBlockNode.content.size;
-            }
-
-            const fragmentToInsert = Fragment.fromArray(contentNodes); 
-
+    if (isFirstEventInStream && initialBlockCtx && blockEvent.block_type === 'BaseBlock') {
+        // 等待首段时用户可能已经输入正文，或将下一段合并到这里。只允许向仍为空的原段落插入。
+        const pos = initialBlockCtx.emptyBaseBlockNodePos;
+        const block = editor.state.doc.nodeAt(pos);
+        if (block?.type.name === 'baseBlock' && !block.content.size) {
+            const content = buildContentFromBlockEvent(blockEvent, editor.schema);
+            if (!content.length) return null;
             const success = editor.chain()
                 .setMeta(IS_STREAMING_CONTENT_TRANSACTION, true)
-                .insertContentAt({ from: fromPos, to: toPos }, fragmentToInsert.toJSON()) 
+                .insertContentAt(pos + 1, Fragment.fromArray(content).toJSON())
                 .run();
-
-            if (success) {
-                // 填充空块会使根块变长，插件状态里的结尾位置已随本次事务映射，优先读取最新值。
-                const updatedEndPos = STREAMING_PLUGIN_KEY.getState(editor.state)?.initialBlockContext?.initialRootBlockEndPos;
-                return { newInsertPos: typeof updatedEndPos === 'number' ? updatedEndPos : initialBlockCtx.initialRootBlockEndPos };
-            } else {
-                return null;
-            }
-        } else {
-             return initialBlockCtx?.initialRootBlockEndPos !== null ? { newInsertPos: initialBlockCtx.initialRootBlockEndPos } : null;
+            if (!success) return null;
+            // 原地写入使根块变长，后续段落须跟随映射后的块尾。
+            return { newInsertPos: STREAMING_PLUGIN_KEY.getState(editor.state).initialBlockContext.initialRootBlockEndPos };
         }
-    } 
-    // --- 情况 B: 插入新的 RootBlock ---
-    else {
-       return insertNewRootBlock(editor, blockEvent, currentTargetInsertPos);
     }
+    return insertNewRootBlock(editor, blockEvent, currentTargetInsertPos);
 }
 
 /**
@@ -277,28 +234,14 @@ function insertNewRootBlock(editor, blockEvent, targetInsertPos) {
     let commandPosition = 'end';
     let commandReferencePos = null;
     const docSize = editor.state.doc.content.size;
-
-    if (targetInsertPos !== null && targetInsertPos >= 0 && targetInsertPos < docSize) {
-        const $resolvedPos = editor.state.doc.resolve(Math.max(0, targetInsertPos -1)); 
-        let refBlockFound = false;
-        for (let d = $resolvedPos.depth; d >= 0; d--) {
-            const node = $resolvedPos.node(d);
-            if (node.type.name === 'rootBlock') {
-                commandReferencePos = $resolvedPos.before(d+1); 
-                commandPosition = 'after';
-                refBlockFound = true;
-                break;
-            }
-        }
-        if (!refBlockFound) {
-            commandPosition = 'end';
-        }
-    } else if (docSize === 0) {
+    if (targetInsertPos === 0 || docSize === 0) {
+        // 首块被删除后，位置零之前没有可供定位的参考块。
         commandPosition = 'start';
-    } else {
-        commandPosition = 'end';
+    } else if (targetInsertPos > 0 && targetInsertPos < docSize) {
+        commandPosition = 'after';
+        commandReferencePos = targetInsertPos - 1;
     }
-    
+
     let success = false;
     try {
         success = editor.commands.createRootBlock({
@@ -429,17 +372,3 @@ function buildTableContentFromBlockEvent(blockEvent, schema) {
 
     return rowNodes;
 }
-
-/**
- * 获取当前的最后插入位置 (主要用于EditorContent.vue中流结束后定位光标)
- * 注意：此函数现在从插件状态读取，如果流未激活或未处理，可能返回null
- * @param {object} editor - Tiptap 编辑器实例
- * @returns {number|null} 最后插入位置
- */
-export function getLastInsertPos(editor) {
-    if (!editor) return null;
-    const pluginState = STREAMING_PLUGIN_KEY.getState(editor.state);
-    // 返回 currentInsertPos，即使它可能是上一个块的结束位置。
-    // 如果流刚刚结束，这应该是最后一个插入内容之后的位置。
-    return pluginState?.currentInsertPos;
-} 

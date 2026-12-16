@@ -154,13 +154,13 @@ describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
     expect(hidden).toEqual([{ type: 'delta', text: '正文' }]);
   });
 
-  it('跨分片过滤思考，失败后清空旧正文，重试成功并分别累计实际用量和费用', async () => {
+  it('只输出思考和暂存字符后断流，可重试且全流分片拼接为完整正文，分别累计两次用量和费用', async () => {
     vi.mocked(modelCatalog.getModel).mockReturnValue({
       ...model,
       token_pricing: { currency: 'USD', unit: 'per_1m_tokens', input: 10, output: 20, cacheRead: 1, cacheWrite: 5, reasoning: 30 },
     });
     const { ai, streamOneShot } = open([
-      { contentChunks: ['旧<thi', 'nk>隐藏</think><t'], canonicalUsage: usage,
+      { contentChunks: ['<thi', 'nk>隐藏</think><t'], canonicalUsage: usage,
         throwAfterEvents: new TextGenerationFailure('transport', 'stream_closed', true, '私有正文') },
       { thoughtDeltas: ['隐藏推理'], contentChunks: ['新<T', 'HINK>隐藏</th', 'ink>文<think>隐藏</think>本', '<', '3</th'],
         canonicalUsage: usage, finishReason: 'length' },
@@ -168,9 +168,10 @@ describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
     const progress: OneShotProgress[] = [];
     const terminal = await streamOneShot(request, event => progress.push(event));
     expect(progress).toEqual([
-      { type: 'delta', text: '旧' }, { type: 'reset' }, { type: 'delta', text: '新' },
+      { type: 'delta', text: '新' },
       { type: 'delta', text: '文本' }, { type: 'delta', text: '<3' }, { type: 'delta', text: '</th' },
     ]);
+    expect(progress.map(delta => delta.text).join('')).toBe('新文本<3</th');
     expect(terminal).toEqual({ type: 'result', text: '新文本<3</th', truncated: true });
     expect(new Set(ai.getCalls().map(call => call.request.invocation.trace_id)).size).toBe(1);
     expect(totals()).toMatchObject([{
@@ -206,7 +207,7 @@ describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
     expect(inspect(calls)).not.toContain(request.input.instruction);
   });
 
-  it('只有可重试的失败最多再请求两次，没有显示过文字就不重置，失败日志不含正文', async () => {
+  it('尚未交付正文时可重试失败最多再请求两次，失败日志不含正文', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn');
     const { ai, streamOneShot } = open(() => ({ failure: { kind: 'provider', code: 'busy', retryable: true } }));
     const progress = vi.fn();
@@ -249,16 +250,24 @@ describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
     expect(warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ unexpected: 'SqliteError:SQLITE_ERROR' }));
   });
 
+  it('进程内等待完整结果时，中途断流可以重试且只返回成功尝试的正文', async () => {
+    const { ai, runOneShot } = open([
+      { contentChunks: ['未完成的正文'], throwAfterEvents: new TextGenerationFailure('transport', 'stream_closed', true, '中断') },
+      { contentChunks: ['完整正文'] },
+    ]);
+    expect(await runOneShot(request)).toEqual({ type: 'result', text: '完整正文', truncated: false });
+    expect(ai.getCalls()).toHaveLength(2);
+    expect(totals()).toMatchObject([{ calls: 2, failures: 1, successes: 1 }]);
+  });
+
   it('已进入重试退避后取消，不再发起或计入下一次请求', async () => {
     const controller = new AbortController();
-    const { ai, streamOneShot } = open([{
-      contentChunks: ['未完成的正文'],
-      throwAfterEvents: new TextGenerationFailure('transport', 'stream_closed', true, '中断'),
-    }]);
-    const terminal = await streamOneShot(request, event => {
-      // reset 同步回调返回后，执行器才会开始等待。下一轮事件循环取消才能测到在途退避。
-      if (event.type === 'reset') setImmediate(() => controller.abort());
-    }, controller.signal);
+    const { ai, runOneShot } = open([{ failure: { kind: 'transport', code: 'stream_closed', retryable: true } }]);
+    const pending = runOneShot(request, controller.signal);
+    // 失败记账完成后才进入退避，避免把取消在途推理当作取消等待。
+    await vi.waitFor(() => expect(totals()).toMatchObject([{ failures: 1 }]));
+    controller.abort();
+    const terminal = await pending;
     expect(terminal).toMatchObject({ type: 'failure', code: 'request_aborted' });
     expect(ai.getCalls()).toHaveLength(1);
     expect(totals()).toMatchObject([{ calls: 1, failures: 1, cancellations: 0 }]);

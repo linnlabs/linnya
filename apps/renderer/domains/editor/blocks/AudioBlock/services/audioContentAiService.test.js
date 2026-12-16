@@ -24,16 +24,13 @@ describe('audioContentAiService', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
   });
 
-  it('整体翻译传递结构化字段（含词表、不拼 XML 标签），遇到撤回后以最终 result.text 解析译文', async () => {
+  it('整体翻译传递结构化字段（含词表、不拼 XML 标签），按时间戳解析译文', async () => {
     mocks.streamOneShot.mockImplementation(async (_purpose, _input, options) => {
-      options?.onDelta?.('00:00:00 Wrong');
-      options?.onReset?.();
       options?.onDelta?.('00:00:00 Hello Linnya\n00:00:05 Good morning');
       return '00:00:00 Hello Linnya\n00:00:05 Good morning';
     });
 
     const receivedChunks = [];
-    const onTextReset = vi.fn();
     const onStreamEnd = vi.fn();
     const controller = new AbortController();
 
@@ -47,7 +44,6 @@ describe('audioContentAiService', () => {
       'English',
       {
         onTextChunk: chunk => receivedChunks.push(chunk),
-        onTextReset,
         onStreamEnd,
       },
       controller.signal,
@@ -65,8 +61,7 @@ describe('audioContentAiService', () => {
     expect(String(input.text)).not.toContain('<text_to_translate>');
     expect(options?.signal).toBe(controller.signal);
 
-    expect(onTextReset).toHaveBeenCalledTimes(1);
-    expect(receivedChunks).toEqual(['00:00:00 Wrong', '00:00:00 Hello Linnya\n00:00:05 Good morning']);
+    expect(receivedChunks).toEqual(['00:00:00 Hello Linnya\n00:00:05 Good morning']);
     expect(result).toEqual([
       { timestamp: '00:00:00', text: '你好灵芽', translation: 'Hello Linnya' },
       { timestamp: '00:00:05', text: '早上好', translation: 'Good morning' },
@@ -74,7 +69,7 @@ describe('audioContentAiService', () => {
     expect(onStreamEnd).toHaveBeenCalledWith(result);
   });
 
-  it('分批翻译时每批传结构化数据，第二批重试撤回只作废本批且不影响第一批结果', async () => {
+  it('分批翻译时每批传结构化数据，跳过重复的上下文并合并两批译文', async () => {
     // 构造超过 3000 字符的转录，触发分批翻译（每批上限 2000 字符，带 1 段上下文）
     const longA = '第一段内容'.repeat(350);
     const longB = '第二段内容'.repeat(350);
@@ -90,14 +85,10 @@ describe('audioContentAiService', () => {
         options?.onDelta?.('00:00:00 First translated');
         return '00:00:00 First translated';
       }
-      // 第二批先发错误片段再撤回，最后返回整理后的正确译文
-      options?.onDelta?.('00:01:00 Stale attempt');
-      options?.onReset?.();
       options?.onDelta?.('00:00:00 First translated\n00:01:00 Second translated');
       return '00:00:00 First translated\n00:01:00 Second translated';
     });
 
-    const onTextReset = vi.fn();
     const batchProgress = [];
     const onStreamEnd = vi.fn();
 
@@ -105,7 +96,6 @@ describe('audioContentAiService', () => {
       { segments },
       'English',
       {
-        onTextReset,
         onBatchProgress: (current, total) => batchProgress.push([current, total]),
         onStreamEnd,
       },
@@ -115,8 +105,6 @@ describe('audioContentAiService', () => {
 
     expect(mocks.streamOneShot).toHaveBeenCalledTimes(2);
     expect(batchProgress).toEqual([[1, 2], [2, 2]]);
-    // 第二批的 reset 不往外转发，避免外层误清空已完成的批次。
-    expect(onTextReset).not.toHaveBeenCalled();
     // 空词表省略 glossary 字段，且不拼 XML 标签
     for (const [purpose, input] of mocks.streamOneShot.mock.calls) {
       expect(purpose).toBe(PromptKeys.TRANSLATION);
@@ -132,13 +120,10 @@ describe('audioContentAiService', () => {
 
   it('音频纪要传递 transcript 与纯文本 userNotes（保留时间戳、不拼 XML 标签），并返回最终整理结果', async () => {
     mocks.streamOneShot.mockImplementation(async (_purpose, _input, options) => {
-      options?.onDelta?.('草稿');
-      options?.onReset?.();
       options?.onDelta?.('# 会议纪要\n- 完成迁移');
       return '# 会议纪要\n- 完成迁移';
     });
 
-    const onTextReset = vi.fn();
     const onStreamEnd = vi.fn();
     const controller = new AbortController();
 
@@ -150,7 +135,7 @@ describe('audioContentAiService', () => {
         ],
         metadata: { duration: 15 },
       },
-      { onTextReset, onStreamEnd },
+      { onStreamEnd },
       controller.signal,
       '<p>关注 <span class="timestamp-tag">00:00:10</span> 上线时间</p>',
     );
@@ -165,7 +150,6 @@ describe('audioContentAiService', () => {
     expect(input.transcript).not.toContain('<audio_transcript>');
     expect(options?.signal).toBe(controller.signal);
 
-    expect(onTextReset).toHaveBeenCalledTimes(1);
     expect(summary).toBe('# 会议纪要\n- 完成迁移');
     expect(onStreamEnd).toHaveBeenCalledWith('# 会议纪要\n- 完成迁移');
   });

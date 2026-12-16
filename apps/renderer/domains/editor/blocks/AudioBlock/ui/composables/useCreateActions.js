@@ -77,8 +77,6 @@ const contentActions = useAudioContentActions();
     const content = contentStore.getContent(props.blockId);
     const userNotes = content.notesContent || null;
     
-    let summaryContent = '';
-    
     // 为 AI 服务准备数据
     let transcriptPayload;
     if (transcriptContent && transcriptContent.type === 'transcriptDocument') {
@@ -95,19 +93,11 @@ const contentActions = useAudioContentActions();
     await generateAudioSummary(
       transcriptPayload,
       {
-        onTextChunk: (chunk) => {
-          summaryContent += chunk;
-        },
-        onTextReset: () => {
-          // 模型重试撤回了已发出的纪要，重新累积。
-          summaryContent = '';
-        },
         onStreamEnd: (finalSummary) => {
           console.log('✅ [AudioPlayer] 纪要生成完成');
-          const resolvedSummary = typeof finalSummary === 'string' ? finalSummary : summaryContent;
 
           // 保存到 Store
-          contentActions.setSummaryContentDraft(props.blockId, resolvedSummary);
+          contentActions.setSummaryContentDraft(props.blockId, finalSummary);
           // 自动显示面板并切换到纪要 tab
           runtimeStore.updateRuntime(props.blockId, {
             isPanelVisible: true,

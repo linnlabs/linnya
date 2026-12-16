@@ -774,35 +774,11 @@ placeholder 的 `min-height` 直接消费测量结果，内部 body 不得再次
   - **导出**（re-export `shared/utils/markdownSerializer.ts`）：ProseMirror Node → Markdown 文本
 - 详见下方独立章节 "Markdown 导入/导出机制"
 
-#### `services/useStreamingHandlers.ts`
-- 封装 WASM Streaming Parser 的事件处理
-- 管理流式内容的解析与队列处理
-- 流式写入结束后的最终光标定位走 `positionTextSelectionWithHandshake`，确保目标块在 placeholder 渲染下先 hydrate 再设置 selection
-- 提供统一的 SSE 事件处理接口
+#### AI 写作
 
-**API:**
-```typescript
-const streamingState = { wasmStreamingParser: null, aiError: ref(null) }
-const { handlers, initializeParser } = useStreamingHandlers(editor, streamingState)
-```
+[写作控制器](./services/useAiWritingController.ts)通过 `@app/model-inference` 请求一次性生成。[流式处理器](./services/useStreamingHandlers.ts)将正文分片交给共享 WASM 解析器，按顺序写入编辑器。全应用同时仅允许一次写作，期间暂停自动补全。空格、快捷键和斜杠菜单共用 `openAiWritingPrompt` 入口。
 
-### `services/useAiWritingController.ts`
-- 封装 AI 提示提交逻辑
-- 简化为编辑器内“写作/续写”单一路径（不再提供 Agent 模式）
-- 处理流式写入与错误（仅影响编辑器内生成）；任何失败都通过全局通知写明原因与下一步，原因由 `@app/model-inference` 的 `describeOneShotFailure` 按稳定错误码给出
-- 同一时间全应用只进行一次写作：流式解析器全应用共用。`features/AiWriting/store` 记录进行状态，空格、快捷键、斜杠菜单都经 `openAiWritingPrompt` 打开输入条，写作中只提示
-- 分片、撤回与收尾按到达顺序逐个处理；写作期间 `features/AiWriting/orchestration/createStreamingWriteSession.ts` 按发生顺序记录所有改动文档的步骤与逆步骤，并以 `processQueue` 的同步执行窗口区分写作步骤与用户并发修改（包含插件追加的事务），同时 `StreamingMarkdown` 插件随非流式事务映射当前插入位置与空块上下文位置
-- 模型重试撤回正文时，`features/AiWriting/functions/streamingWriteCheckpoint.ts` 先按逆序撤掉全部记录的步骤，再沿带 mirror 的 Mapping 重放用户的并发步骤（映射不到说明改的正是被撤回的 AI 文字，直接丢弃），撤回事务不进撤销记录并同步 rebase 历史栈，使光标留在用户打字处且先前的手工编辑仍可正常撤销/重做；随后清空记录、把写作开始时的流式状态位置按保留的用户步骤映射后恢复，再换新解析器接收重试后的分片；写作结束、失败或编辑器销毁时停止记录
-
-**API:**
-```typescript
-const { handleAiPromptSubmit } = useAiWritingController({
-  editor,
-  uiStore,
-  handlers,
-  initializeParser,
-})
-```
+交付正文后不再自动重试。流中断时仍解析尾段，保留已写入的正文与用户修改，并通过全局通知显示一次失败原因。写入使用编辑器的撤销与重做机制。[StreamingMarkdown](./extensions/clipboard/markdown/StreamingMarkdown.js) 随文档事务映射插入位置和初始空块位置。首段仅在原段落仍为未填写的 `baseBlock` 时就地插入。已有内容时在该块之后插入，首块删除后映射至位置零时在文首插入。
 
 ### `services/useMouseInteractions.ts`
 - 封装 MouseListener 的初始化与清理
@@ -841,26 +817,7 @@ usePanelPositioning({ editor, panelPositionManager })
 
 ### 在组件中使用
 
-```vue
-<script setup>
-import { inject } from 'vue'
-import { EDITOR_KEY, PANEL_MANAGER_KEY } from '@editor/core/tokens'
-import { usePanelPositioning, useAiWritingController } from '@editor'
-
-const editor = inject(EDITOR_KEY)
-const panelPositionManager = inject(PANEL_MANAGER_KEY)
-
-// 使用 composables
-usePanelPositioning({ editor, panelPositionManager })
-
-const { handleAiPromptSubmit } = useAiWritingController({
-  editor,
-  uiStore,
-  handlers,
-  initializeParser
-})
-</script>
-```
+[EditorContent.vue](./ui/EditorContent.vue) 从编辑器上下文取得实例，将编辑器引用和界面状态传入写作控制器，并把提交事件交给 `handleAiPromptSubmit`。
 
 ### 在其他模块中使用 lowlight
 

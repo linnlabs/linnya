@@ -100,7 +100,7 @@
  * - 后端 API 端点：POST /api/v1/ai/one-shot (SSE)。
  * - 请求体 (Payload)：{ purpose: 'writing', input: { instruction, contextBefore, contextAfter }, modelId, reasoningEffort? }。
  * - 响应处理：
- *   - 前端消费 SSE `delta` / `reset` / `result`，并通过 `handlers.onTextChunk(rawText)` 写入编辑器；
+ *   - 前端消费 SSE `delta`，由共享解析器按顺序写入编辑器；
  *   - 原始文本仍由 WasmStreamingParser 解析成块事件，最终由 processQueue 更新编辑器内容。
  * - 重要约束：该链路不会在侧边栏创建对话/任务记录，也不会发送侧边栏消息。
  */
@@ -133,11 +133,9 @@ import RevisionGlobalToolbar from "../features/Revision/ui/RevisionGlobalToolbar
 import RevisionOverlayLayer from "../features/Revision/ui/overlay/RevisionOverlayLayer.vue";
 import BlockChromeHost from "./blockChromeHost/BlockChromeHost.vue";
 import { useDocumentRevisionToolbar } from "../features/Revision/ui/useDocumentRevisionToolbar";
-import type { StreamingState } from "../services/useStreamingHandlers";
 import { ANNOTATION_PANEL_POSITION_MANAGER_KEY } from "../features/Annotation/definitions/injectionKeys";
 
 // +++ 新增：导入 composables +++
-import { useStreamingHandlers } from "../services/useStreamingHandlers";
 import { useAiWritingController } from "../services/useAiWritingController";
 import { useMouseInteractions } from "../services/useMouseInteractions";
 import { usePanelPositioning } from "../services/usePanelPositioning";
@@ -291,25 +289,7 @@ const logCurrentNodeHandler = () => {
   }, 10);
 };
 
-// 新增：添加加载状态
-const aiError = ref<Error | null>(null);
-
-// +++ 使用流式处理 composable +++
-const streamingState: StreamingState = {
-  wasmStreamingParser: null,
-  aiError,
-};
-
-const { handlers, initializeParser } = useStreamingHandlers(editor, streamingState);
-
-// +++ 使用 AI 写作控制器 composable +++
-const { handleAiPromptSubmit } = useAiWritingController({
-  editor,
-  uiStore,
-  handlers,
-  initializeParser,
-  message: editorMessage,
-});
+const { handleAiPromptSubmit } = useAiWritingController({ editor, uiStore });
 
 // 选区信息调试：打印当前选区的详细信息
 const logSelectionInfo = () => {

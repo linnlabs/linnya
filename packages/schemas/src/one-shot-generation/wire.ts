@@ -30,12 +30,10 @@ export type OneShotFailureKind = (typeof ONE_SHOT_FAILURE_KINDS)[number];
 
 /**
  * 一条流恰好以一个 result 或 failure 结束；没有收尾事件就断开也算失败。
- * reset 表示上一次尝试已发出的文字作废，之后的 delta 从头开始。
- * result.text 是按用途整理过的完整文字，以它为准，不以 delta 的拼接为准。
+ * 成功时，全部 delta 拼接为按用途整理前的可见正文，整理后的完整文字见 result.text。
  */
 export const OneShotGenerationEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('delta'), text: z.string() }),
-  z.strictObject({ type: z.literal('reset') }),
   z.strictObject({ type: z.literal('result'), text: z.string(), truncated: z.boolean() }),
   z.strictObject({
     type: z.literal('failure'),

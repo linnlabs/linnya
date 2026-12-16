@@ -152,7 +152,6 @@ function buildTranslationInput(text, targetLanguage, glossary) {
  * @param {string} targetLanguage - 目标语言（如 'English', '日本語', '한국어'）
  * @param {Object} callbacks - 流式回调
  * @param {Function} [callbacks.onTextChunk] - 接收到文本块时的回调
- * @param {Function} [callbacks.onTextReset] - 模型重试撤回了此前的分片，累积的文字要清空
  * @param {Function} [callbacks.onStreamEnd] - 流结束时的回调
  * @param {Function} [callbacks.onError] - 发生错误时的回调
  * @param {Function} [callbacks.onBatchProgress] - 批次进度回调 (current, total)
@@ -196,19 +195,10 @@ async function translateWhole(segments, targetLanguage, callbacks, signal, gloss
   }
 
   try {
-    // 最终译文以 streamOneShot 返回的 result.text 为准，已经过后端按用途整理并排除重试前的作废分片。
     const translatedText = await streamOneShot(
       PromptKeys.TRANSLATION,
       input,
-      {
-        onDelta: (chunk) => {
-          callbacks.onTextChunk?.(chunk);
-        },
-        onReset: () => {
-          callbacks.onTextReset?.();
-        },
-        signal,
-      },
+      { onDelta: callbacks.onTextChunk, signal },
     );
 
     console.log('✅ [AudioContentAI] 翻译完成');
@@ -252,16 +242,7 @@ async function translateInBatches(segments, targetLanguage, callbacks, signal, g
       batchTranslatedText = await streamOneShot(
         PromptKeys.TRANSLATION,
         input,
-        {
-          onDelta: (chunk) => {
-            callbacks.onTextChunk?.(chunk);
-          },
-          onReset: () => {
-            // 只作废本批已收的译文（由本批最终 result.text 替代）；
-            // 外层的分片回调跨批累积，表达不了“撤回一批”，所以不往外转发。
-          },
-          signal,
-        },
+        { onDelta: callbacks.onTextChunk, signal },
       );
     } catch (error) {
       if (error?.name !== 'AbortError') {
@@ -299,7 +280,6 @@ async function translateInBatches(segments, targetLanguage, callbacks, signal, g
  * @param {Object} transcriptContent - 转录内容对象 { segments: [...], metadata: {...} }
  * @param {Object} callbacks - 流式回调
  * @param {Function} [callbacks.onTextChunk] - 接收到文本块时的回调
- * @param {Function} [callbacks.onTextReset] - 模型重试撤回了此前的分片，累积的文字要清空
  * @param {Function} [callbacks.onStreamEnd] - 流结束时的回调（携带整理后的最终纪要文字）
  * @param {Function} [callbacks.onError] - 发生错误时的回调
  * @param {AbortSignal} [signal] - 用于取消请求的信号
@@ -337,15 +317,7 @@ export async function generateAudioSummary(transcriptContent, callbacks = {}, si
     const summaryText = await streamOneShot(
       PromptKeys.AUDIO_SUMMARY,
       input,
-      {
-        onDelta: (chunk) => {
-          callbacks.onTextChunk?.(chunk);
-        },
-        onReset: () => {
-          callbacks.onTextReset?.();
-        },
-        signal,
-      },
+      { onDelta: callbacks.onTextChunk, signal },
     );
     console.log('✅ [AudioContentAI] 纪要生成完成');
     callbacks.onStreamEnd?.(summaryText);
@@ -376,9 +348,6 @@ export async function translateTranscriptFullText(transcriptContent, targetLangu
     {
       onTextChunk: (chunk) => {
         fullText += chunk;
-      },
-      onTextReset: () => {
-        fullText = '';
       },
       onError: (error) => {
         throw error;

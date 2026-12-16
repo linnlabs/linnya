@@ -21,7 +21,9 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 - 界面：从 `@app/model-inference` 调用 `runOneShot`（等完整结果）或 `streamOneShot`（边生成边显示）。
 - 后端：调用 [`application/one-shot-generation`](../../src/app-hosts/linnya/application/one-shot-generation/README.md) 的同名能力。
 
-收到 `reset` 时丢掉此前的分片。成功结束时，保留的 `delta` 拼接起来就是按用途整理前的完整可见正文，末尾暂存的可见字符也会在 `result` 前发出。最终文字以整理过的 `result.text` 为准。调用方取消后，模型请求随之中止。
+执行器仅在尚未交付可见正文时对可重试失败最多重试两次。交付正文后若生成中断，直接返回失败。进程内 `runOneShot` 只交付完整结果，中途断流仍可重试。取消会中止请求或退避等待。
+
+成功时，整条流的 `delta` 拼接为按用途整理前的完整可见正文，末尾暂存的可见字符在 `result` 前发出。整理后的文字以 `result.text` 为准。
 
 ## 3. 新增一种一次性用途
 

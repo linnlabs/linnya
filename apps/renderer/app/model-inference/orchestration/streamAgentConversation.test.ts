@@ -4,6 +4,7 @@ import {
   createSSEErrorEvent,
   createSSEFinalAnswerChunkEvent,
   createSSEFinalAnswerEvent,
+  createSSEThoughtEvent,
   createSSETransportEndEvent,
   serializeServerSentEventFrame,
   type SSEEvent,
@@ -145,7 +146,7 @@ describe('独立 Agent 流式入口 streamAgentRun', () => {
     });
   });
 
-  it('共用 SSE 分帧读取跨块事件，支持分片、撤回和正常收尾回调', async () => {
+  it('独立审阅流跨网络分块，按最终回答和传输终态收尾', async () => {
     respondWith(
       [
         chunk(0, '作废'),
@@ -158,25 +159,17 @@ describe('独立 Agent 流式入口 streamAgentRun', () => {
       7,
     );
 
-    let text = '';
     const onOpen = vi.fn();
     const onStreamEnd = vi.fn();
     const onError = vi.fn();
 
     await streamAgentRun(reviewRequest, {
       onOpen,
-      onTextChunk: piece => {
-        text += piece;
-      },
-      onTextReset: () => {
-        text = '';
-      },
       onStreamEnd,
       onError,
     });
 
     expect(onOpen).toHaveBeenCalledTimes(1);
-    expect(text).toBe('审阅完成');
     expect(onStreamEnd).toHaveBeenCalledTimes(1);
     expect(onStreamEnd.mock.calls[0]?.[0]).toMatchObject({ type: 'final_answer', content: '审阅完成' });
     expect(onError).not.toHaveBeenCalled();
@@ -266,12 +259,12 @@ describe('独立 Agent 流式入口 streamAgentRun', () => {
 
     // 调用方回调抛出的 TypeError 原样透传，不误归为传输失败也不触发 onError
     onError.mockReset();
-    respondWith([chunk(0, 'hello'), finalAnswer('hello'), transportEnd('complete')]);
+    respondWith([createSSEThoughtEvent('thought', conversationId, turnId, { delta: '正在分析' }), finalAnswer('hello'), transportEnd('complete')]);
     const callbackError = new TypeError('review callback bug');
     let caughtCallbackError: unknown;
     try {
       await streamAgentRun(reviewRequest, {
-        onTextChunk: () => {
+        onThought: () => {
           throw callbackError;
         },
         onError,
