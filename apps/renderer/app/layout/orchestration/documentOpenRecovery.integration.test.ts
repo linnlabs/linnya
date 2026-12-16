@@ -142,16 +142,15 @@ it('打开过程中改选另一文档，旧读取退出后新文档能保存并�
   await navigation.closeWorkspaceDocument();
   expect(save).toHaveBeenCalledOnce();
   expect(useLayoutStore().state.activeDocument).toBeNull();
-  expect(useNotificationStore().isVisible).toBe(false);
+  expect(useNotificationStore().visible).toHaveLength(0);
 });
 
 it('无会话时关闭、切换不误报，显式保存则失败并提示', async () => {
   await navigation.openEmptyProjectFiles('project');
   await navigation.closeWorkspaceDocument();
-  expect(useNotificationStore().isVisible).toBe(false);
+  expect(useNotificationStore().visible).toHaveLength(0);
   expect(await requestSave('manual')).toBe(false);
-  expect(useNotificationStore().isVisible).toBe(true);
-  expect(useNotificationStore().type).toBe('error');
+  expect(useNotificationStore().visible).toMatchObject([{ type: 'error' }]);
 });
 
 it('最后一个标签在保存成功后才移除并关闭编辑器', async () => {
@@ -165,7 +164,7 @@ it('最后一个标签在保存成功后才移除并关闭编辑器', async () =
   expect(tabs()).toEqual({ tabs: [], recent: [], closed: original.tabs });
   expect(useLayoutStore().state.activeDocument).toBeNull();
   expect(getActiveFileSession()).toBeNull();
-  expect(useNotificationStore().isVisible).toBe(false);
+  expect(useNotificationStore().visible).toHaveLength(0);
 });
 
 it('关闭时保存失败保留标签、编辑器、未保存内容和关闭历史，并提示失败', async () => {
@@ -178,7 +177,7 @@ it('关闭时保存失败保留标签、编辑器、未保存内容和关闭历�
   expect(useLayoutStore().state.activeDocument?.id).toBe(request.documentId);
   expect(getActiveFileSession()?.documentId).toBe(request.documentId);
   expect(useFileStore().isDirty).toBe(true);
-  expect(useNotificationStore()).toMatchObject({ isVisible: true, type: 'error' });
+  expect(useNotificationStore().visible).toMatchObject([{ type: 'error', persistent: true }]);
 });
 
 it('批量关闭被保存拒绝时保留具体错误，重试成功后才切换到剩余标签', async () => {
@@ -192,7 +191,7 @@ it('批量关闭被保存拒绝时保留具体错误，重试成功后才切换�
   });
   await closeOtherDocumentTabIds(request.projectId, request.documentId);
   expect(tabs()).toEqual(original);
-  expect(useNotificationStore().message).toBe('文档已被修改');
+  expect(useNotificationStore().visible.at(-1)?.message).toBe('文档已被修改');
   expect(useLayoutStore().state.activeDocument?.id).toBe('third');
   expect(getActiveFileSession()?.documentId).toBe('third');
   await closeOtherDocumentTabIds(request.projectId, request.documentId);

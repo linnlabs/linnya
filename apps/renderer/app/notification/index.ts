@@ -1,6 +1,5 @@
 export { startNotificationAutoDismissal } from './orchestration/startNotificationAutoDismissal';
 export {
-  DEFAULT_NOTIFICATION_DURATION_MS,
   useNotificationStore,
   type NotificationStore,
 } from './store/notificationStore';

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, reactive, type App } from 'vue';
 import { NotificationBar, type NotificationType } from '@linnya/renderer-ui';
 
@@ -46,18 +46,38 @@ afterEach(() => {
 
 describe('NotificationBar', () => {
   it.each([
-    ['success', '✓'],
-    ['error', '✕'],
-    ['info', 'ℹ'],
-    ['warning', '⚠'],
-  ] as const)('保留 %s 类型的 class、图标与文本', async (type, icon) => {
+    ['success', 'status', 'polite', false],
+    ['info', 'status', 'polite', false],
+    ['warning', 'status', 'polite', true],
+    ['error', 'alert', 'assertive', true],
+  ] as const)('%s 向读屏器声明通知优先级，只有提醒和报错可关闭', (type, role, live, closable) => {
     const { host } = mountNotificationBar({ type });
-    await nextTick();
+    const bar = host.querySelector(`[role="${role}"]`);
+    expect(bar?.getAttribute('aria-live')).toBe(live);
+    expect(bar?.textContent).toContain('通知内容');
+    expect(Boolean(bar?.querySelector('button[aria-label]'))).toBe(closable);
+  });
 
-    const bar = host.querySelector<HTMLElement>('.notification-bar');
-    expect(bar?.classList.contains(`notification-type-${type}`)).toBe(true);
-    expect(bar?.querySelector('.notification-icon')?.textContent).toBe(icon);
-    expect(bar?.querySelector('.notification-content')?.textContent?.trim()).toBe('通知内容');
+  it('操作与关闭分别通知调用方', () => {
+    const onAction = vi.fn();
+    const onClose = vi.fn();
+    const host = document.createElement('div');
+    const app = createApp(NotificationBar, {
+      visible: true, message: '未保存', type: 'error', actionLabel: '重试', onAction, onClose,
+    });
+    app.mount(host);
+    try {
+      const buttons = host.querySelectorAll('button');
+      expect(buttons[0]?.textContent).toBe('重试');
+      buttons[0]?.click();
+      expect(onAction).toHaveBeenCalledOnce();
+      expect(onClose).not.toHaveBeenCalled();
+      buttons[1]?.click();
+      expect(onClose).toHaveBeenCalledOnce();
+      expect(onAction).toHaveBeenCalledOnce();
+    } finally {
+      app.unmount();
+    }
   });
 
   it('由显式 props 控制显示和 Host 计算后的右侧位置', async () => {

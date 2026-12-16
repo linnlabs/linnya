@@ -1,0 +1,37 @@
+import type { WorkspaceNotificationOptions } from '@linnya/plugin-host-contract/renderer/workspaceRuntime';
+import type { NotificationType } from '@linnya/renderer-ui';
+import { NOTIFICATION_LIMIT, type NotificationEntry } from '../definitions/notification';
+
+export function enqueueNotification(
+  queue: readonly NotificationEntry[],
+  suppressErrors: boolean,
+  revision: number,
+  message: string,
+  type: NotificationType,
+  { action, persistent }: WorkspaceNotificationOptions,
+): { queue: NotificationEntry[]; id: number } {
+  // 同名操作可能指向不同文档，回调也必须相同。复用原节点才能保留悬停和焦点。
+  const previous = queue.find(item => item.type === type && item.message === message
+    && item.action?.label === action?.label && item.action?.onClick === action?.onClick);
+  const id = previous?.id ?? revision;
+  const next = queue.filter(item => item !== previous);
+  next.push({
+    id, revision, message, type, action,
+    paused: previous?.paused ?? false,
+    persistent: type === 'error' && Boolean(previous?.persistent || persistent),
+  });
+  return { queue: trimNotifications(next, suppressErrors), id };
+}
+
+/** 停机时保留未处理的内容错误，但它们不占提醒的位置。恢复时重新计算空位。 */
+export function trimNotifications(queue: readonly NotificationEntry[], suppressErrors: boolean) {
+  const required = queue.filter(item => item.persistent).length;
+  const available = suppressErrors ? NOTIFICATION_LIMIT : Math.max(0, NOTIFICATION_LIMIT - required);
+  let discard = queue.length - required - available;
+  // 待处理报错可以等空位，短提示只留最新几条，不排队补弹。
+  return queue.filter(item => item.persistent || discard-- <= 0);
+}
+
+export function visibleNotifications(queue: readonly NotificationEntry[], suppressErrors: boolean) {
+  return (suppressErrors ? queue.filter(item => item.type !== 'error') : queue).slice(0, NOTIFICATION_LIMIT);
+}

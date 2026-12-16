@@ -90,6 +90,12 @@ export interface ListWorkspaceFoldersOutput {
   documentParentId: string | null;
 }
 
+export interface WorkspaceNotificationOptions {
+  readonly action?: { readonly label: string; readonly onClick: () => void | Promise<void> };
+  /** 未保存的内容等需要用户处理的报错，保留到关闭或操作。 */
+  readonly persistent?: boolean;
+}
+
 export type WorkspaceRuntimePort = {
   subscribeMutations(callback: (event: WorkspaceMutationEvent) => void): () => void;
   getCurrentProjectId(): string | null;

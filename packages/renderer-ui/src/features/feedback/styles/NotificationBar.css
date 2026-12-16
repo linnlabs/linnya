@@ -3,25 +3,19 @@
   bottom: 10px;
   z-index: var(--linnya-ui-layer-status);
   display: flex;
-  /* 长提示折行：图标跟首行对齐，续行与首行文字左对齐（不缩到图标下面）。 */
+  gap: var(--space-2);
   align-items: flex-start;
-  max-width: 360px;
-  padding: calc(var(--space-1-5) - 1px) var(--space-2-5);
-  /* 图标与正文的行高比例写死在这里，下面正文首行的下移量按它算。 */
-  line-height: var(--line-height-normal);
+  box-sizing: border-box;
+  max-width: min(400px, calc(100% - var(--space-6)));
+  padding: var(--space-2-5) var(--space-3);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   color: var(--color-text-primary);
-  pointer-events: none;
-  background-color: color-mix(in srgb, var(--color-bg-surface) 90%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-border-default) 65%, transparent);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-sm);
-  backdrop-filter: blur(2px);
-  transition: right var(--duration-long) var(--ease-enter), opacity var(--duration-long), transform var(--duration-long);
-}
-
-.notification-bar.linnya-ui-clickable {
-  cursor: pointer;
   pointer-events: auto;
+  background: var(--color-bg-elevated);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-floating-panel);
+  transition: right var(--duration-long) var(--ease-enter), opacity var(--duration-long), transform var(--duration-long);
 }
 
 .notification-bar--container {
@@ -29,45 +23,31 @@
   bottom: var(--space-3);
 }
 
-.notification-bar--has-actions {
-  align-items: center;
-  gap: var(--space-2);
-  max-width: min(480px, calc(100% - var(--space-6)));
-  pointer-events: auto;
-}
-
-.notification-bar--has-actions .notification-icon {
-  margin-right: 0;
-}
-
-.notification-bar--has-actions .notification-content {
-  margin-top: 0;
+.notification-bar--stack {
+  position: static;
+  max-width: 100%;
 }
 
 .notification-actions {
-  display: inline-flex;
-  flex: 0 0 auto;
+  display: flex;
+  flex: none;
   align-items: center;
-  gap: var(--space-1);
+  /* 按钮比正文行高，按首行居中，避免撑高单行通知。 */
+  height: var(--line-height-body);
+  margin-right: calc(-1 * var(--space-1));
 }
 
-.notification-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-right: var(--space-1-5);
-  font-size: var(--font-size-body);
+.notification-bar .notification-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: calc((var(--line-height-body) - 18px) / 2);
 }
 
 .notification-content {
   display: -webkit-box;
-  flex-grow: 1;
   min-width: 0;
-
-  /* 图标字号大于正文，首行下移两者行盒差的一半，单行时与原来的上下居中完全一致。 */
-  margin-top: calc((var(--font-size-body) - var(--font-size-caption)) * var(--line-height-normal) / 2);
   overflow: hidden;
-  font-size: var(--font-size-caption);
   overflow-wrap: break-word;
   text-wrap: pretty;
 
@@ -77,45 +57,20 @@
   -webkit-box-orient: vertical;
 }
 
-.notification-type-success {
+.notification-type-success .notification-icon {
   color: var(--color-success-text);
-  background-color: var(--color-success-bg);
-  border-color: color-mix(in srgb, var(--color-success) 35%, transparent);
 }
 
-.notification-type-error {
+.notification-type-error .notification-icon {
   color: var(--color-error-text);
-  background-color: var(--color-error-bg);
-  border-color: color-mix(in srgb, var(--color-error) 35%, transparent);
 }
 
-.notification-type-info {
+.notification-type-info .notification-icon {
   color: var(--color-info-text);
-  background-color: var(--color-info-bg);
-  border-color: color-mix(in srgb, var(--color-info) 35%, transparent);
 }
 
-.notification-type-warning {
+.notification-type-warning .notification-icon {
   color: var(--color-warning-text);
-  background-color: var(--color-warning-bg);
-  border-color: color-mix(in srgb, var(--color-warning) 35%, transparent);
-}
-
-/* 浅色与月蓝用 *-bg 实色，文字对比度才有保证；深色的 *-bg 是大块饱和色，保持半透明轻底。 */
-[data-linnya-ui-theme='dark'] .notification-type-success {
-  background-color: color-mix(in srgb, var(--color-success) 18%, transparent);
-}
-
-[data-linnya-ui-theme='dark'] .notification-type-error {
-  background-color: color-mix(in srgb, var(--color-error) 18%, transparent);
-}
-
-[data-linnya-ui-theme='dark'] .notification-type-info {
-  background-color: color-mix(in srgb, var(--color-info) 18%, transparent);
-}
-
-[data-linnya-ui-theme='dark'] .notification-type-warning {
-  background-color: color-mix(in srgb, var(--color-warning) 18%, transparent);
 }
 
 .notification-bar.notification-fade-enter-active,

@@ -363,7 +363,7 @@ function findPluginCard(host: HTMLElement, pluginId: PluginId): HTMLElement {
 
 function readNotificationMessage(pinia: Pinia): string {
   setActivePinia(pinia);
-  return useNotificationStore().message;
+  return useNotificationStore().visible.at(-1)?.message ?? '';
 }
 
 beforeEach(() => {

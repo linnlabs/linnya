@@ -44,7 +44,7 @@ async function applyCloseResult(projectId: string, result: DocumentTabsCloseResu
 
   const layout = useLayoutStore();
   const notifications = useNotificationStore();
-  const revision = notifications.presentationRevision;
+  const revision = notifications.errorRevision;
   try {
     if (result.nextActive) {
       await openTab(result.nextActive);
@@ -57,8 +57,8 @@ async function applyCloseResult(projectId: string, result: DocumentTabsCloseResu
   } catch (error) {
     if (!(error instanceof FileSessionSaveFailedError)) throw error;
     // 文档处理器可能已经给出具体原因，只有静默拒绝保存时才需要通用提示。
-    if (notifications.presentationRevision === revision || notifications.type !== 'error') {
-      notifications.show(resolveCurrentWorkspaceMessage('workspace.fileManager.save.failed'), 'error');
+    if (notifications.errorRevision === revision) {
+      notifications.show(resolveCurrentWorkspaceMessage('workspace.fileManager.save.failed'), 'error', { persistent: true });
     }
     return;
   }
