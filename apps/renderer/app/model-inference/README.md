@@ -9,9 +9,9 @@
 自动补全、AI 写作、翻译、音频纪要和对话标题统一通过 `@app/model-inference` 的 `runOneShot`（等待完整结果）或 `streamOneShot`（边生成边接收 `onDelta` / `onReset`）请求 `POST /api/v1/ai/one-shot`。
 
 - **强类型输入**：参数为用途键 `P extends OneShotPurpose`、对应输入 `OneShotInput<P>` 和可选 `options`（`signal`、流式回调 `onDelta` / `onReset`）。用途写错或缺少字段在编译期报错，运行时再以 `OneShotGenerationRequestSchema` 兜底校验，拦截 JS 调用方传入的空串或多余字段。
-- **单点解析模型与思考强度**：业务调用方不读模型配置、不传 `modelId` 或 `reasoningEffort`。`resolveOneShotModelConfig` 依据 [`ONE_SHOT_MODEL_SETTINGS`](../../../../packages/schemas/src/one-shot-generation/purposes.ts) 与 `model-configuration` 公开合同解析模型与思考强度：
-  - `modelDefault` 为 `primary_model` 时未显式选择则跟随主模型，`dedicated_model` 时必须为该用途显式选择模型；
-  - `reasoning` 为 `lowest_supported` 时取所选模型支持的最弱思考档，`follow_primary` 时沿用主模型当前思考档；
+- **单点解析模型与思考强度**：业务调用方不读模型配置、不传 `modelId` 或 `reasoningEffort`。`resolveOneShotModelConfig` 只通过 [`model-configuration`](../../domains/model-configuration/README.md) 的公开入口 `readAuxiliaryPurposeExecutionBinding`（不深入内部文件）一次性取得最终绑定：
+  - `defaultStrategy` 为 `primary_model` 时未显式选择则跟随主模型，`fixed_model` 时必须为该用途显式选择模型；
+  - `reasoningStrategy` 为 `lowest_supported` 时取所选模型支持的最弱思考档，`follow_primary` 时沿用主模型当前思考档；
   - 无可用模型时不发请求，直接抛出 `OneShotGenerationError`（`kind: 'model_unavailable'`），携带本模块本地化 catalog 的中英文说明，由调用方按各自既有错误通道提示用户（编辑器写作与音频操作走全局通知，自动补全与对话标题保持静默）。
 - **流读取与终态**：`readOneShotEventStream` 与 `/conversation/next` 共用 `orchestration/readServerSentEventFrames.ts`（Linnkit `createServerSentEventFrameParser` 分帧、统一中止与 reader 清理），每个事件按 [`OneShotGenerationEventSchema`](../../../../packages/schemas/src/one-shot-generation/wire.ts) 校验且要求事件名与 `payload.type` 一致。
   - 收到 `reset` 时调用 `onReset`，调用方丢掉此前收到的分片；

@@ -1,6 +1,5 @@
 import {
   ONE_SHOT_GENERATION_PATH,
-  ONE_SHOT_MODEL_SETTINGS,
   OneShotGenerationEventSchema,
   type OneShotGenerationEvent,
   type OneShotInput,
@@ -9,9 +8,8 @@ import {
 import type { ServerSentEventFrame } from '@linnlabs/linnkit/contracts';
 import { errorToString } from '@linnya/foundation';
 import {
-  readAuxiliaryPurposeLowestReasoningEffort,
-  readEffectiveAuxiliaryModelPurposeBinding,
-  readPrimaryReasoningEffort,
+  ModelPurposeDefaultStrategy,
+  readAuxiliaryPurposeExecutionBinding,
 } from '@/domains/model-configuration';
 import { apiFetch, getApiBaseUrl } from '../../../shared/services/aiService/common';
 import {
@@ -42,16 +40,14 @@ interface OneShotStreamCallbacks {
 /**
  * 按用途解析本次一次性调用使用的模型与思考强度。
  *
- * 解析只在统一入口执行一次：用途的默认策略与思考规则来自 ONE_SHOT_MODEL_SETTINGS，
- * 用户的选择与目录有效性来自 model-configuration 的公开合同。没有可用模型时明确报错，
- * 不静默切换到其他模型。
+ * 解析只在统一入口执行一次，通过 model-configuration 公开入口读取最终绑定（包含用途默认策略与思考档位策略）。
+ * 没有可用模型时明确报错，不静默切换到其他模型。
  */
 export function resolveOneShotModelConfig(purpose: OneShotPurpose): ResolvedOneShotModelConfig {
-  const settings = ONE_SHOT_MODEL_SETTINGS[purpose];
-  const modelId = readEffectiveAuxiliaryModelPurposeBinding(purpose);
-  if (!modelId) {
+  const binding = readAuxiliaryPurposeExecutionBinding(purpose);
+  if (!binding.modelId) {
     const messageKey =
-      settings.modelDefault === 'dedicated_model'
+      binding.defaultStrategy === ModelPurposeDefaultStrategy.FIXED_MODEL
         ? 'modelInference.oneShot.dedicatedModelUnavailable'
         : 'modelInference.oneShot.modelUnavailable';
     throw new OneShotGenerationError(resolveCurrentModelInferenceMessage(messageKey), {
@@ -61,12 +57,9 @@ export function resolveOneShotModelConfig(purpose: OneShotPurpose): ResolvedOneS
     });
   }
 
-  const reasoningEffort =
-    settings.reasoning === 'lowest_supported'
-      ? readAuxiliaryPurposeLowestReasoningEffort(purpose) ?? undefined
-      : readPrimaryReasoningEffort() ?? undefined;
-
-  return reasoningEffort === undefined ? { modelId } : { modelId, reasoningEffort };
+  return binding.reasoningEffort === null
+    ? { modelId: binding.modelId }
+    : { modelId: binding.modelId, reasoningEffort: binding.reasoningEffort };
 }
 
 /**

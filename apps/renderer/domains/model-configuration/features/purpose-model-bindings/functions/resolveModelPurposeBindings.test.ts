@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { ONE_SHOT_MODEL_SETTINGS, ONE_SHOT_PURPOSES } from '@app/schemas';
+import { ONE_SHOT_PURPOSES, PromptKeys } from '@app/schemas';
 
 import type { ModelCatalogItem } from '../../model-catalog';
 import type { ModelPurposeSelections } from '../definitions/modelPurposeBindings';
 import {
   findAuxiliaryModelPurposeDefinition,
   ModelPurposeDefaultStrategy,
+  ModelPurposeReasoningStrategy,
 } from '../definitions/modelPurposes';
 import {
   resolveAuxiliaryModelId,
+  resolveAuxiliaryPurposeExecutionBinding,
   resolveImageGenerationModelId,
   resolveImageVisionModelId,
   resolvePrimaryModelId,
@@ -204,13 +206,67 @@ describe('model purpose resolution', () => {
     });
   });
 
-  it('五个一次性用途在注册表中的默认策略完全由 ONE_SHOT_MODEL_SETTINGS 推出', () => {
+  it('五个一次性用途都在注册表里声明默认模型与思考强度策略，且统一解析函数按策略输出执行绑定', () => {
     for (const purpose of ONE_SHOT_PURPOSES) {
-      const expectedStrategy =
-        ONE_SHOT_MODEL_SETTINGS[purpose].modelDefault === 'primary_model'
-          ? ModelPurposeDefaultStrategy.PRIMARY_MODEL
-          : ModelPurposeDefaultStrategy.FIXED_MODEL;
-      expect(findAuxiliaryModelPurposeDefinition(purpose)?.defaultStrategy).toBe(expectedStrategy);
+      expect(findAuxiliaryModelPurposeDefinition(purpose)).toBeDefined();
     }
+    expect(findAuxiliaryModelPurposeDefinition(PromptKeys.AUTOCOMPLETE)).toMatchObject({
+      defaultStrategy: ModelPurposeDefaultStrategy.FIXED_MODEL,
+      reasoningStrategy: ModelPurposeReasoningStrategy.FOLLOW_PRIMARY,
+    });
+    expect(findAuxiliaryModelPurposeDefinition(PromptKeys.TRANSLATION)).toMatchObject({
+      defaultStrategy: ModelPurposeDefaultStrategy.FIXED_MODEL,
+      reasoningStrategy: ModelPurposeReasoningStrategy.FOLLOW_PRIMARY,
+    });
+    expect(findAuxiliaryModelPurposeDefinition(PromptKeys.WRITING)).toMatchObject({
+      defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
+      reasoningStrategy: ModelPurposeReasoningStrategy.FOLLOW_PRIMARY,
+    });
+    expect(findAuxiliaryModelPurposeDefinition(PromptKeys.AUDIO_SUMMARY)).toMatchObject({
+      defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
+      reasoningStrategy: ModelPurposeReasoningStrategy.FOLLOW_PRIMARY,
+    });
+    expect(findAuxiliaryModelPurposeDefinition(PromptKeys.CONVERSATION_TITLE)).toMatchObject({
+      defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
+      reasoningStrategy: ModelPurposeReasoningStrategy.LOWEST_SUPPORTED,
+    });
+
+    const models: ModelCatalogItem[] = [
+      {
+        id: 'primary-model',
+        catalog_source: 'user',
+        capabilities: ['chat'],
+        ui_visibility: ['chat'],
+        reasoning: { supported_efforts: ['off', 'high'], default_effort: 'high' },
+      },
+      {
+        id: 'title-model',
+        catalog_source: 'user',
+        capabilities: ['chat'],
+        ui_visibility: ['chat'],
+        reasoning: { supported_efforts: ['high', 'medium'], default_effort: 'high' },
+      },
+    ];
+    const resolutionContext = context(models, {
+      primaryModelId: 'primary-model',
+      primaryReasoningEffort: 'high',
+      auxiliaryModelIds: { conversation_title: 'title-model' },
+    });
+
+    expect(resolveAuxiliaryPurposeExecutionBinding(resolutionContext, PromptKeys.AUTOCOMPLETE)).toEqual({
+      modelId: null,
+      defaultStrategy: ModelPurposeDefaultStrategy.FIXED_MODEL,
+      reasoningEffort: null,
+    });
+    expect(resolveAuxiliaryPurposeExecutionBinding(resolutionContext, PromptKeys.WRITING)).toEqual({
+      modelId: 'primary-model',
+      defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
+      reasoningEffort: 'high',
+    });
+    expect(resolveAuxiliaryPurposeExecutionBinding(resolutionContext, PromptKeys.CONVERSATION_TITLE)).toEqual({
+      modelId: 'title-model',
+      defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
+      reasoningEffort: 'medium',
+    });
   });
 });

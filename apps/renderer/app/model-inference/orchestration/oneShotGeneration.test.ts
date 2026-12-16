@@ -135,7 +135,7 @@ describe('一次性 AI 调用统一入口（runOneShot / streamOneShot）', () =
     vi.restoreAllMocks();
   });
 
-  it('五个用途各自发出符合线上合同的请求体，且模型与思考强度在统一入口按 ONE_SHOT_MODEL_SETTINGS 解析', async () => {
+  it('五个用途各自发出符合线上合同的请求体，且模型与思考强度在统一入口按 model-configuration 用途登记表解析', async () => {
     await loadCatalog([
       chatModel('primary-pro', { supported_efforts: ['off', 'low', 'high'], default_effort: 'high' }),
       chatModel('fast-complete'),

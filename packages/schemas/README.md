@@ -31,7 +31,7 @@
 - Todo、TaskState、Subagent、Workspace document read 与 tool-output read 工具结果合同。
 - 用户可见错误消息与操作结果合同。
 - Model inference 的 language/embedding/reranking、document OCR 与音频转写跨端 route 合同；完整模块边界见 [Model Inference README](../../src/domains/model-inference/README.md)。
-- [一次性 AI 调用](./src/one-shot-generation/purposes.ts)的用途清单、各用途输入、模型配置规则，以及请求与流事件的线上合同；提示词和执行归 App Host。
+- [一次性 AI 调用](./src/one-shot-generation/purposes.ts)的用途清单、各用途结构化输入，以及请求与流事件的线上合同；模型默认策略与思考档位策略仅用于界面，归 [model-configuration](../../apps/renderer/domains/model-configuration/README.md) 拥有，提示词和执行归 App Host。
 - Provider Catalog 的公开生成资产和 HTTP list/get read model；Host 私有 runtime binding 不属于共享合同。
 - Provider Account 授权状态、授权结果和脱敏错误的 HTTP 合同；OAuth token 与刷新凭据不属于共享合同。
 - 配色建议与配色检查的入参、DTO 和错误码（`./color-palette`）；算法归 `@linnya/color-core/palette`，流程归 [color-palette domain](../../src/domains/color-palette/README.md)。
