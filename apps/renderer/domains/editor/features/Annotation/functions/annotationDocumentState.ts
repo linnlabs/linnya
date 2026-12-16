@@ -1,6 +1,5 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
 import type { EditorState, Transaction } from 'prosemirror-state'
-import type { Transform } from 'prosemirror-transform'
 import {
   MarkdownAnnotationsSchema,
   type MarkdownAnnotation,
@@ -90,18 +89,21 @@ export function readAddedAnnotations(
   return added
 }
 
-/** 把已落库的批注追加到所在段落，不改正文；段落已被用户删除时，放弃该段的批注。 */
-export function appendCommittedAnnotations<T extends Transform>(
-  transform: T,
+/**
+ * 把已落库的批注追加到所在段落，不改正文；段落已被用户删除时，放弃该段的批注。
+ * 只改这一项属性而不重建节点：待处理表格的结构锁靠节点装饰定位，重建节点会让它失效。
+ */
+export function appendCommittedAnnotations(
+  transaction: Transaction,
   added: readonly DocumentOwnedAnnotation[]
-): T {
-  transform.doc.forEach((node, position) => {
+): Transaction {
+  transaction.doc.forEach((node, position) => {
     const incoming = added.filter(annotation => annotation.blockId === node.attrs.id)
     if (incoming.length === 0) return
-    transform.setNodeAttribute(position, 'annotations', MarkdownAnnotationsSchema.parse([
+    transaction.setNodeAttribute(position, 'annotations', MarkdownAnnotationsSchema.parse([
       ...(node.attrs.annotations ?? []),
       ...incoming.map(({ blockId: _blockId, ...annotation }) => annotation),
     ]))
   })
-  return transform
+  return transaction
 }

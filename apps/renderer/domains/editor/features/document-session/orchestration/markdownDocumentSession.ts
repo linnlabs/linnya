@@ -1,6 +1,5 @@
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { Transform } from 'prosemirror-transform';
 import { MarkdownRevisionSnapshotSchema, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
 import { appendCommittedAnnotations, readAddedAnnotations } from '../../Annotation/runtime';
@@ -79,25 +78,18 @@ export async function loadMarkdownDocumentSession(editor: Editor, session: Markd
  *
  * 追加与推进基线必须一起完成：否则用户随后删除这条批注或所在段落，保存时会被当成与远端冲突，或把批注带回来。
  */
-async function installAddedAnnotations(editor: Editor, session: MarkdownDocumentSession,
-  snapshot: MarkdownRevisionSnapshot, remote: ProseMirrorNode): Promise<boolean> {
+function installAddedAnnotations(editor: Editor, session: MarkdownDocumentSession,
+  snapshot: MarkdownRevisionSnapshot, remote: ProseMirrorNode): boolean {
   if (!session.snapshot || !session.baseline || !samePending(snapshot, session.snapshot)) return false;
   const added = readAddedAnnotations(session.baseline, remote);
   if (!added) return false;
-  const revision = useRevisionStore(editor);
-  if (added.length > 0 && snapshot.pendingRevisions.length > 0) {
-    // 待处理修订的投影记录与表格结构锁都绑定现有节点，原地改属性会使其失效，所以按新基线重新投影。
-    const local = appendCommittedAnnotations(new Transform(revision.readBaseline()), added).doc;
-    await installSnapshot(editor, session, snapshot, local, remote);
-    return true;
-  }
   if (added.length > 0) {
     // 批注已经落库：不触发自动保存，也不进入撤销历史。光标、撤销历史和批注草稿都保留。
     editor.view.dispatch(appendCommittedAnnotations(editor.state.tr, added)
       .setMeta('internal', true).setMeta('addToHistory', false));
   }
   setDocumentSnapshot(session, snapshot, remote);
-  session.setDirty(!revision.readBaseline().eq(remote));
+  session.setDirty(!useRevisionStore(editor).readBaseline().eq(remote));
   return true;
 }
 
@@ -111,7 +103,7 @@ export async function syncMarkdownDocumentSession(editor: Editor, documentId: st
     if (!isCurrent(editor, session)) return null;
     if (snapshot.versionNumber !== session.snapshot.versionNumber || !samePending(snapshot, session.snapshot)) {
       const remote = parseEditorDocumentJson(snapshot.content, editor.schema);
-      if (!await installAddedAnnotations(editor, session, snapshot, remote)) {
+      if (!installAddedAnnotations(editor, session, snapshot, remote)) {
         const local = rebaseEditorDocument(session.baseline, useRevisionStore(editor).readBaseline(), remote);
         await installSnapshot(editor, session, snapshot, local, remote);
       }
@@ -151,8 +143,7 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
       const remote = parseEditorDocumentJson(snapshot.content, editor.schema);
       // 保存可能先于审阅的段后同步执行，先接收已落库的批注，避免误报冲突或重建编辑器。
       if (!decision && snapshot.versionNumber !== expected.versionNumber) {
-        await installAddedAnnotations(editor, session, snapshot, remote);
-        if (!isCurrent(editor, session)) throw new Error('当前文档会话已关闭');
+        installAddedAnnotations(editor, session, snapshot, remote);
       }
       const revision = useRevisionStore(editor);
       const capturedLocal = revision.readBaseline();

@@ -72,7 +72,8 @@ export function mergeEditedAcceptances(
   const merged = new Map<string, ProseMirrorNode>();
   for (const session of sessions) {
     const entry = projections.get(session.blockId), root = roots.get(session.blockId);
-    if (session.operation === 'delete' || !entry || !root || root.eq(entry.projected)) continue;
+    // 只看正文：批注记在根块属性上，加减批注不算改过正文，仍由后端按提议替换。
+    if (session.operation === 'delete' || !entry || !root || root.content.eq(entry.projected.content)) continue;
     const accepted = stripRevisionRoot(root, 'preview', entry.tableStructure);
     if (!accepted) throw new Error('修订根块不可作为行内插入或删除');
     merged.set(session.blockId, accepted);

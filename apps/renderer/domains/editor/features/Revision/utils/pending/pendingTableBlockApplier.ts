@@ -5,6 +5,7 @@ import type { Transaction } from 'prosemirror-state'
 import { cloneNodeWithRevisionMark, countInlineRevisionUnits } from '../revisionInlineNodes'
 import { markWholeBlockAsInsert, markWholeBlockAsInsertInTr } from './pendingRevisionHelpers'
 import { markPendingRevisionProjectionTransaction } from '../../../../core/transactions/editorTransactionMeta'
+import { generateRootBlockId } from '../../../../../../shared/utils/idUtils'
 
 export interface ReplaceRootBlockWithTableResult {
   success: boolean
@@ -48,24 +49,26 @@ function buildHistoryBlockWithDeleteMark(
   })
 
   return rootBlockType.create(
-    { ...rootBlockNode.attrs, id: historyBlockId },
+    // 批注只归正式根块：两块都带会显示两份，删掉其中一份后历史块对不上账本，文档无法保存。
+    { ...rootBlockNode.attrs, id: historyBlockId, annotations: [] },
     historyContent
   )
 }
 
 function buildRootBlockWithTable(
   rootBlockNode: ProseMirrorNode,
-  tableNode: ProseMirrorNode,
+  rows: ProseMirrorNode[],
   schema: Editor['state']['schema']
 ) {
-  const rootBlockType = schema.nodes.rootBlock
-  if (!rootBlockType) {
+  const { rootBlock: rootBlockType, table: tableType } = schema.nodes
+  if (!rootBlockType || !tableType) {
     return null
   }
 
   return rootBlockType.create(
     { ...rootBlockNode.attrs },
-    tableNode
+    // 编号必须在登记投影账本之前给定：留空会在用户首次编辑时被补发，与账本对不上，文档无法保存。
+    tableType.create({ id: generateRootBlockId() }, rows)
   )
 }
 
@@ -92,8 +95,7 @@ export function replaceRootBlockWithTable(
     }
   }
 
-  const newTableNode = tableType.create({}, rows)
-  const newRootBlock = buildRootBlockWithTable(rootBlockNode, newTableNode, state.schema)
+  const newRootBlock = buildRootBlockWithTable(rootBlockNode, rows, state.schema)
   if (!newRootBlock) {
     return {
       success: false,
@@ -134,8 +136,7 @@ export function replaceRootBlockWithTableInTr(
     }
   }
 
-  const newTableNode = tableType.create({}, rows)
-  const newRootBlock = buildRootBlockWithTable(rootBlockNode, newTableNode, tr.doc.type.schema)
+  const newRootBlock = buildRootBlockWithTable(rootBlockNode, rows, tr.doc.type.schema)
   if (!newRootBlock) {
     return {
       success: false,
@@ -177,8 +178,7 @@ export function applyTableUpdateWithHistory(
     }
   }
 
-  const newTableNode = tableType.create({}, rows)
-  const newRootBlock = buildRootBlockWithTable(rootBlockNode, newTableNode, state.schema)
+  const newRootBlock = buildRootBlockWithTable(rootBlockNode, rows, state.schema)
   if (!newRootBlock) {
     return {
       success: false,
@@ -245,8 +245,7 @@ export function applyTableUpdateWithHistoryInTr(
     }
   }
 
-  const newTableNode = tableType.create({}, rows)
-  const newRootBlock = buildRootBlockWithTable(rootBlockNode, newTableNode, tr.doc.type.schema)
+  const newRootBlock = buildRootBlockWithTable(rootBlockNode, rows, tr.doc.type.schema)
   if (!newRootBlock) {
     return {
       success: false,
