@@ -1,7 +1,7 @@
 # Agent 上下文统一与清理改造计划
 
 > 状态：第一阶段已实施  
-> 范围：仅讨论 Linnya `mode=agent` 的上下文结构；`mode=chat` 后续可能移除，暂不纳入本轮改造。
+> 范围：Linnya Agent 请求的上下文结构。`mode=chat` 已移除，[一次性调用](../../../../docs/development/ai-calls.md)不经过 Agent 上下文。
 
 ## 背景
 

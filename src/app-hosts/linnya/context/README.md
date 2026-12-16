@@ -7,7 +7,7 @@ Layer: `app-host`
 这里负责：
 
 - request/contracts 的产品形状
-- chat request adapter
+- 用户输入的模型可见内容与原文转换
 - app-specific 的 orchestrator factory
 - Linnya 产品语义的 fence 注册与注入归并
 

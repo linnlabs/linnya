@@ -104,7 +104,7 @@ Graph 与脚本模型，覆盖 SIGKILL、提交失败、审批两个崩溃窗口
 interactive-run 测试覆盖主按钮、断线观察和迟到响应隔离；Workspace owner
 lock 有真实跨进程竞争验收。 `flow.terminal-resource-release.integration.test.ts`
 连续运行普通回答和手动工具批次，验证终态经执行器公开入口释放资源，同时保留可回放事实；不能仅以数据库断点已删除判定清理完成。
-`flow.auxiliary-run-settlement.integration.test.ts` 覆盖不落库的单轮与带工具多步运行：记为完成、无失败事件、不留断点。
+`flow.auxiliary-run-settlement.integration.test.ts` 覆盖不写入对话历史的无工具 Agent 运行、带工具多步运行与独立文档审阅：记为完成、无失败事件、不留断点。
 
 工作区互斥只针对本机文件系统，不支持共享网络盘多机写入。Backend 仍由 Desktop 启动并提供部分能力；这里不实现独立常驻 daemon、开机调度或新的审阅 UI。工具注册目前仍有静态聚合的导入顺序耦合，独立工具入口测试必须经 Host 装配；不能据单文件加载成功推断完整产品启动。兼容性按已声明 Agent/模型/插件/Skill 身份校验，不是全环境可复现快照。
 

@@ -24,7 +24,7 @@
 
 - Context build 是纯数据构建：不调模型、不发布事件、不返回内部 LLM usage 旁路。
 - 自动 context compaction 由 Graph 的独立 pipeline stage 使用当前模型执行；这里不再注册摘要 Provider、checkpoint Provider 或专用摘要 Agent。
-- 编辑器 block、项目/文档元数据、用户引用、补全 intent 和行为统计只属于 Linnya `AgentInvokeRequest`，不得塞进通用 context policy。
+- 编辑器 block、项目/文档元数据和用户引用只属于 Linnya `AgentInvokeRequest`，不得塞进通用 context policy。自动补全的 intent 和行为统计是[一次性调用](../../../../docs/development/ai-calls.md)的输入，不经过 Agent 上下文。
 
 一句话：
 

@@ -45,9 +45,7 @@ route 的最终输入。
 Registry 只在默认 registry 中把 active model 投影为显式 inference
 capability；profile 选择只读 capability ID。
 
-旧 LLM codec 可以在物理删除前临时消费本模块的 public
-profile，以保证只有一个 profile 真相源；本模块禁止反向依赖旧 codec、AdapterFactory、AIEngine 或旧 LLM
-transport。
+profile 的定义只在本模块。消费方读取公开 profile，本模块不反向依赖推理适配器或供应商传输。
 
 ## 图片上下文容量语义
 

@@ -409,7 +409,7 @@ src/app-hosts/linnya/agent-registry/
 
 ### 新增一个 agent 时
 
-优先按这个顺序做：
+先[确认它确实需要 Agent](#先判断是否需要-agent)，再按这个顺序做：
 
 1. 在 `agents/<name>/` 新建目录
 2. 放 `prompt.ts`
