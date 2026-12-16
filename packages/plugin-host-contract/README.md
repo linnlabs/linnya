@@ -170,7 +170,7 @@ Host 先确认选项归属再委派，插件动作不能吞掉平台导出/历�
 
 Conversation 的产品消息合同由 `@app/schemas` 拥有；具体渲染、虚拟化和滚动规则由 Conversation domain 拥有。
 
-`SubagentTypeContribution` 只声明类型、promptKey、说明和固定的父历史继承量。材料路径、评审对象和角色任务通过父 Agent 的委派 prompt 交接，不扩张通用工具参数或在本纯类型包中建立业务执行器。
+`SubagentTypeContribution` 声明类型、promptKey、说明和固定的父历史继承量，并可限定哪些 Agent 能调用它、它能再委派哪些类型，以及是否继承父环境。材料路径、评审对象和角色任务通过父 Agent 的委派 prompt 交接，不扩张通用工具参数或在本纯类型包中建立业务执行器。
 
 工具卡如需展示工具结果中的图片，必须在 `ToolUiConfig.runtime` 显式声明 `attachments: true`。
 Host 只传递已经由 durable `tool_output.attachments` 映射出的 `ToolUiImageAttachmentRef[]`；这不是 Agent
@@ -302,7 +302,7 @@ Composer 的页面命令端口只开放引用增删和 `focusComposerInput()`。
 
 ### 非 Agent 模型推理与受管 Worker
 
-`backend/inferenceRuntime` 是 embedding、reranking、文本生成和文档 OCR 端口的纯类型真源，Host 的原有 domain 入口重导出相同类型。SDK 只暴露执行能力，不开放模型目录、路由、凭据或 Provider 实现。嵌入请求可携带 `expectedSpaceId`，响应总是包含实际冻结路由的 `spaceId`；名称/密钥变化不影响空间，真正空间变化在请求上游前失败。
+`backend/inferenceRuntime` 是 embedding、reranking、文本生成和文档 OCR 端口的纯类型真源，Host 的原有 domain 入口重导出相同类型。SDK 只暴露执行能力，不开放模型目录、路由、凭据或 Provider 实现。其中文本生成只供门禁已登记的存量用法，新功能先按[插件 AI 入口](../../docs/plugins/guides/12-ai-interaction.md#先选择入口)选择。嵌入请求可携带 `expectedSpaceId`，响应总是包含实际冻结路由的 `spaceId`；名称/密钥变化不影响空间，真正空间变化在请求上游前失败。
 
 `backend/worker/inferenceRuntime` 只桥接当前 Worker 使用的 embedding、文本和 OCR（包含模式查询/进度）；rerank 继续在 Backend 搜索执行。DTO 由 `@app/schemas/plugins/inference-worker` 校验。Worker 只持有任务模型 ID 和素材，Host 组合根为每个任务冻结允许操作/模型/文件，再执行正式端口。PDF 路径必须属于任务输入或任务独占临时目录；不能拿 wire 路径当授权。请求失败只回传错误分类/码/重试事实，不回传配置、凭据或任意错误 cause。
 

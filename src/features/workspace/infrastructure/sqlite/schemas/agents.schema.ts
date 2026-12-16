@@ -6,7 +6,7 @@
  * - agents 表用于存储用户自定义的 Agent 配置（如 Review 审阅角色）
  * - 系统内置角色（如 logicCheck、structure、polish）不入表，由代码维护
  * - Agent 配置为全局级别，不绑定特定项目，支持跨项目复用
- * - 通过 type 字段区分不同类型的 Agent（如 'review'、'writing' 等）
+ * - 通过 type 字段区分配置类型，目前使用 'review'
  *
  * 约束：
  * - UNIQUE(type, name)：同一类型下不允许同名 Agent

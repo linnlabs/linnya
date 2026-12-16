@@ -4,12 +4,10 @@ Layer: `residual shared backend utilities`
 
 `src/core/` 已不再承载 Agent runtime 的主链实现、bridge 或近代码测试。
 
-Agent 主链真实 owner 现在是：
+Agent 主链的归属：
 
-- `src/agent/runtime-kernel/*`
-- `src/agent/context-manager/*`
-- `src/app-hosts/linnya/*`
-- `src/agent/testkit/*`
+- 运行框架由独立发布的 `@linnlabs/linnkit` 提供，源码不在本仓。
+- Linnya 侧的装配、Agent 定义与运行测试在 [`src/app-hosts/linnya`](../app-hosts/linnya/README.md)。
 
 ## 当前保留内容
 
@@ -31,22 +29,14 @@ Agent 主链真实 owner 现在是：
 - `src/core/events/*`
 - `src/core/llm/*`
 
-历史测试总结文档已归档到：
-
-- `docs/archive/legacy-src-core/graph-engine/*`
-
 ## 现在该看哪里
 
-如果你是来改 Agent 后端代码，直接看：
-
-- `src/agent/README.md`
-- `src/agent/runtime-kernel/README.md`
-- `src/app-hosts/linnya/adapters/flow/README.md`
-- `src/agent/context-manager/README.md`
-- `src/app-hosts/linnya/agent-registry/README.md`
+- 需要请求 AI 模型：先看 [AI 调用规范](../../docs/development/ai-calls.md)。
+- 改 Agent 定义：[Agent Registry](../app-hosts/linnya/agent-registry/README.md)。
+- 改 Agent 运行流程：[Flow](../app-hosts/linnya/adapters/flow/README.md)。
 
 ## 开发注意事项
 
 1. 不要把新的 Agent 逻辑再放回 `src/core/*`。
-2. 只有当能力确实不属于 Agent runtime / app-host / context-core 时，才应继续留在 `src/core/*`。
-3. 若未来继续抽 shared layer，应从 `src/agent/context-manager/*` 与 `src/app-hosts/linnya/*` 的边界做提炼，而不是回退到旧 `core/*` 目录。
+2. 只有当能力确实不属于 Agent 框架或 app-host 时，才应继续留在 `src/core/*`。
+3. 若未来继续抽 shared layer，应从 `src/app-hosts/linnya/*` 的边界做提炼，而不是回退到旧 `core/*` 目录。
