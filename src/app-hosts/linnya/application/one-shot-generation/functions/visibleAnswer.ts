@@ -35,6 +35,13 @@ export function createVisibleAnswer() {
     return visible;
   }
 
-  // 结束时孤立的“小于号”等是正文。未闭合思考段即使被截断也不得交给调用方。
-  return { push, result: () => depth === 0 ? text + pending : text };
+  function finish() {
+    // 只有正常收尾时才能判定孤立的“小于号”等是正文。未闭合思考段的尾部仍须丢弃。
+    const tail = depth === 0 ? pending : '';
+    pending = '';
+    text += tail;
+    return { text, tail };
+  }
+
+  return { push, finish };
 }

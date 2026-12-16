@@ -61,9 +61,13 @@ export function createOneShotGeneration({ text, getModelReasoning, record }: One
             },
           });
           signal?.throwIfAborted();
-          event = reply.finishReason === 'content_filter'
-            ? failure('content_filter', 'content_filter')
-            : { type: 'result', text: processResponse(visible.result()), truncated: reply.finishReason === 'length' };
+          if (reply.finishReason === 'content_filter') {
+            event = failure('content_filter', 'content_filter');
+          } else {
+            const { text: answer, tail } = visible.finish();
+            if (tail) onProgress({ type: 'delta', text: tail });
+            event = { type: 'result', text: processResponse(answer), truncated: reply.finishReason === 'length' };
+          }
         } catch (error) {
           cause = error;
           ({ event, retryable, cancelled } = classifyFailure(error, signal));

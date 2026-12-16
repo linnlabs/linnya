@@ -136,24 +136,42 @@ describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
     }
   });
 
+  it('写作结束时补发正文末尾的小于号，未闭合思考段内的尾字符仍不可见', async () => {
+    const { streamOneShot } = open([
+      { contentChunks: ['公式 a ', '<'] },
+      { contentChunks: ['正文<thi', 'nk>私有推理</th'] },
+    ]);
+    const progress: OneShotProgress[] = [];
+    expect(await streamOneShot(request, event => progress.push(event))).toEqual({
+      type: 'result', text: '公式 a <', truncated: false,
+    });
+    expect(progress).toEqual([{ type: 'delta', text: '公式 a ' }, { type: 'delta', text: '<' }]);
+
+    const hidden: OneShotProgress[] = [];
+    expect(await streamOneShot(request, event => hidden.push(event))).toEqual({
+      type: 'result', text: '正文', truncated: false,
+    });
+    expect(hidden).toEqual([{ type: 'delta', text: '正文' }]);
+  });
+
   it('跨分片过滤思考，失败后清空旧正文，重试成功并分别累计实际用量和费用', async () => {
     vi.mocked(modelCatalog.getModel).mockReturnValue({
       ...model,
       token_pricing: { currency: 'USD', unit: 'per_1m_tokens', input: 10, output: 20, cacheRead: 1, cacheWrite: 5, reasoning: 30 },
     });
     const { ai, streamOneShot } = open([
-      { contentChunks: ['旧<thi', 'nk>隐藏'], canonicalUsage: usage,
+      { contentChunks: ['旧<thi', 'nk>隐藏</think><t'], canonicalUsage: usage,
         throwAfterEvents: new TextGenerationFailure('transport', 'stream_closed', true, '私有正文') },
-      { thoughtDeltas: ['隐藏推理'], contentChunks: ['新<T', 'HINK>隐藏</th', 'ink>文<think>隐藏</think>本', '<', '3<think>截断'],
+      { thoughtDeltas: ['隐藏推理'], contentChunks: ['新<T', 'HINK>隐藏</th', 'ink>文<think>隐藏</think>本', '<', '3</th'],
         canonicalUsage: usage, finishReason: 'length' },
     ]);
     const progress: OneShotProgress[] = [];
     const terminal = await streamOneShot(request, event => progress.push(event));
     expect(progress).toEqual([
       { type: 'delta', text: '旧' }, { type: 'reset' }, { type: 'delta', text: '新' },
-      { type: 'delta', text: '文本' }, { type: 'delta', text: '<3' },
+      { type: 'delta', text: '文本' }, { type: 'delta', text: '<3' }, { type: 'delta', text: '</th' },
     ]);
-    expect(terminal).toEqual({ type: 'result', text: '新文本<3', truncated: true });
+    expect(terminal).toEqual({ type: 'result', text: '新文本<3</th', truncated: true });
     expect(new Set(ai.getCalls().map(call => call.request.invocation.trace_id)).size).toBe(1);
     expect(totals()).toMatchObject([{
       purpose: 'writing', model_id: modelId, calls: 2, successes: 1, failures: 1, cancellations: 0,
@@ -227,11 +245,13 @@ describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
   });
 
   it('内容过滤与供应商拒绝均以失败收尾，不交付完整结果或重试', async () => {
-    const { runOneShot, ai } = open([
-      { finishReason: 'content_filter', canonicalUsage: usage },
+    const { runOneShot, streamOneShot, ai } = open([
+      { contentChunks: ['<t'], finishReason: 'content_filter', canonicalUsage: usage },
       { failure: { kind: 'provider', code: 'invalid_prompt', retryable: false } },
     ]);
-    expect(await runOneShot(request)).toMatchObject({ type: 'failure', kind: 'content_filter' });
+    const progress = vi.fn();
+    expect(await streamOneShot(request, progress)).toMatchObject({ type: 'failure', kind: 'content_filter' });
+    expect(progress).not.toHaveBeenCalled();
     expect(await runOneShot(request)).toMatchObject({ type: 'failure', kind: 'provider', code: 'invalid_prompt' });
     expect(ai.getCalls()).toHaveLength(2);
     expect(totals()).toMatchObject([{ failures: 2, input_tokens: 10, unpriced_calls: 2 }]);
