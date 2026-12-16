@@ -102,6 +102,14 @@ describe('待处理修订期间收到审阅批注', () => {
     expect((await save()).child(0).textContent).toContain('待定（本地）');
   });
 
+  it('改过表格所在段的属性后，待处理的新增行仍不能打字', async () => {
+    const { editor, typeAfter } = await setup(TABLE, `${TABLE}\n| 新增行 | 提议 |`);
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(0, undefined, { ...editor.state.doc.child(0).attrs, backgroundColor: 'red_bg' }));
+    const before = editor.state.doc;
+    typeAfter('新增行', '丢失的字');
+    expect(editor.state.doc).toBe(before);
+  });
+
   it('段落改成表格时批注只显示一份，删除批注后仍能保存', async () => {
     const { editor, syncReview, typeAfter, save } = await setup('原文', TABLE);
     await syncReview();
