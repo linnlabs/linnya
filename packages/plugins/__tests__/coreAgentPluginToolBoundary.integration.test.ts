@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
+import { ONE_SHOT_PURPOSES, PromptKeys } from '@app/schemas';
 import { platformBackendPlugin } from 'src/app-hosts/linnya/plugin-registry/builtin/platform.backend';
 import { backendPlugin as baseBackendPlugin } from '@plugin/base/backend';
 import { slidesBackendPlugin } from '@plugin/slides/backend';
@@ -49,7 +50,10 @@ describe('Core Agent 与插件工具的边界', () => {
     function checkEnabled() {
       const definitions = backendPluginRegistry.getAgentDefinitions(enabled);
       for (const id of roles.flatMap(role => role.ids)) expect(definitions.some(agent => agent.id === id), id).toBe(true);
-      expect(definitions.find(agent => agent.id === 'writing')?.config?.availableTools).toEqual([]);
+      expect(definitions.find(agent => agent.id === PromptKeys.ANNOTATION)?.config?.availableTools).toEqual([]);
+      for (const purpose of ONE_SHOT_PURPOSES) {
+        expect(definitions.some(agent => agent.promptKey === purpose), purpose).toBe(false);
+      }
       for (const agent of definitions) {
         const expected = roles.find(role => role.ids.includes(agent.id));
         if (agent.id === 'deep_search') continue; // 插件自己提供的 Agent 按自己的清单运行。

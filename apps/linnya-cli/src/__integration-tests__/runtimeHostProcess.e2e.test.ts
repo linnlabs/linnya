@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
+  ConversationAgentIds,
   ConversationControlCommandApprovalsResponseSchema,
   ConversationControlProjectsResponseSchema,
   formatHostFileLocator,
@@ -280,7 +281,7 @@ runtimeSuite('built CLI Runtime -> fixed Node App Server', () => {
 
     const [sendA, sendB] = await Promise.all([
       runCli(['send', 'parallel-a', '--project', projectId, '--agent', 'default', '--model', 'mock-debug-chat'], environment),
-      runCli(['send', 'parallel-b', '--project', projectId, '--agent', 'writing', '--model', 'mock-debug-chat'], environment),
+      runCli(['send', 'parallel-b', '--project', projectId, '--agent', ConversationAgentIds.PROJECT_PLANNING, '--model', 'mock-debug-chat'], environment),
     ]);
     const receiptA = readReceipt(sendA);
     const receiptB = readReceipt(sendB);
@@ -305,7 +306,9 @@ runtimeSuite('built CLI Runtime -> fixed Node App Server', () => {
     expect(statusA.code).toBe(0);
     expect(statusB.code).toBe(0);
     expect(readLastJsonLine(statusA.stdout)).toMatchObject({ snapshot: { status: 'completed' } });
-    expect(readLastJsonLine(statusB.stdout)).toMatchObject({ snapshot: { status: 'completed' } });
+    expect(readLastJsonLine(statusB.stdout)).toMatchObject({
+      snapshot: { status: 'completed', agent_id: ConversationAgentIds.PROJECT_PLANNING },
+    });
 
     const disabled = await runCli(['audit', 'level', 'off'], environment);
     expect(disabled.code, disabled.stderr).toBe(0);
