@@ -92,9 +92,9 @@ export function useAnnotationRunOrchestrator() {
 
   /** 执行批注 AI run，并将同一事件流投影到侧边栏和批注写回回调。 */
   const executeAnnotationRun = async (params: AnnotationRunParams) => {
-    const { prompt, mode, options, streamHandlers, persistToConversation = true } = params;
+    const { prompt, options, streamHandlers, persistToConversation = true } = params;
     
-    console.log('[AnnotationRunOrchestrator] 开始执行批注 run:', { prompt: prompt.substring(0, 50), mode });
+    console.log('[AnnotationRunOrchestrator] 开始执行批注 run:', { prompt: prompt.substring(0, 50) });
     
     /**
      * ✅ 根因修复：历史会话列表会按 projectId 过滤。

@@ -2,23 +2,41 @@
 
 ## 1. 文档定位
 
-本文说明编辑器 AI 写作的正文分片、Markdown 解析和文档写入规则。调用与重试约定见[AI 调用规范](../../../docs/development/ai-calls.md)。
+本文档记录编辑器 AI 写作的 Markdown 流式链路，用于维护流式消费、WASM 解析和 Tiptap 插入行为。
+
+AI 写作属于一次性调用，不是 Agent 运行。两类调用的区分、入口与登记要求见[AI 调用规范](../../../docs/development/ai-calls.md)。对话消息由 conversation domain 投影为消息时间线，不经过本文的解析器。
 
 ## 2. 当前数据流
 
+```text
+模型文字端口
+  -> App Host 一次性执行器
+  -> POST /api/v1/ai/one-shot 的 SSE 响应
+  -> Renderer streamOneShot
+  -> useStreamingHandlers
+  -> parser-wasm StreamingParser
+  -> queueProcessor
+  -> Tiptap / ProseMirror transaction
+```
+
+各层职责如下：
+
 | 边界 | 权威实现 | 职责 |
 | --- | --- | --- |
-| 一次性生成 | [执行器](../../../src/app-hosts/linnya/application/one-shot-generation/README.md) | 过滤思考内容，按[事件合同](../../../packages/schemas/src/one-shot-generation/wire.ts)交付可见正文和终态 |
-| Renderer 传输 | [模型请求装配](../app/model-inference/README.md) | 解析 SSE 帧，校验事件并交付正文分片 |
-| 写作编排 | [写作控制器](../domains/editor/services/useAiWritingController.ts)与[流式处理器](../domains/editor/services/useStreamingHandlers.ts) | 初始化解析器，投递正文并处理尾段 |
+| 一次性执行 | [`one-shot-generation`](../../../src/app-hosts/linnya/application/one-shot-generation/README.md) | 组装提示词、请求模型、有限重试与用量记录，不解析 Markdown |
+| 事件合同 | [`wire.ts`](../../../packages/schemas/src/one-shot-generation/wire.ts) | 定义一次性调用的流式事件与失败信息 |
+| Renderer 传输 | [`oneShotGeneration.ts`](../app/model-inference/orchestration/oneShotGeneration.ts)（共用 [`readServerSentEventFrames.ts`](../app/model-inference/orchestration/readServerSentEventFrames.ts)） | 解析 SSE frame，按事件类型分发 |
+| 流式会话编排 | [`useStreamingHandlers.ts`](../domains/editor/services/useStreamingHandlers.ts) | 初始化、投递、finalize 解析器，并把 block event 交给编辑器 |
 | Markdown 解析 | [`markdownService.js`](../shared/services/markdownService.js) 与 [`parser-wasm`](../../../packages/parser-wasm) | 按顺序缓冲 chunk，产生 `BlockEvent[]` |
 | 编辑器投影 | [`queueProcessor.js`](../domains/editor/extensions/clipboard/markdown/streaming/queueProcessor.js) | 将 `BlockEvent` 投影为 ProseMirror 节点并提交事务 |
 
 ## 3. 跨层合同
 
-### 3.1 正文分片
+### 3.1 后端只发送原始文本分片
 
-`delta` 携带未经区块投影的 Markdown 文本。网络分块与段落、代码块或公式边界无关。交付正文后若生成失败，保留已收到的文字。
+一次性执行器按顺序转发模型输出，不识别 Markdown 区块，也不创建 ProseMirror 节点。
+
+增量正文以 `delta` 事件发送，其 `text` 是未经区块投影的 Markdown 片段；Renderer 不应从 transport 分包边界推断段落、代码块或公式边界。交付正文后若生成失败，保留已写入的文字，不自动重试。
 
 ### 3.2 WASM 解析器拥有 Markdown 区块语义
 
@@ -63,7 +81,7 @@
 
 ## 5. 响应性约束
 
-写作期间应保持编辑器可交互。
+流式显示是用户感知写作进度的热路径，但不得用高频小事务换取“更流式”的表象。
 
 - App Host 不解析 Markdown，避免把文本 CPU 工作放进 Desktop Main 事件循环。
 - Renderer 保持 chunk 顺序，但不应根据网络分包数量无界增加 ProseMirror transaction。
@@ -74,7 +92,8 @@
 
 修改该链路时至少要验证：
 
-- 一次性生成的正文交付、SSE 分帧、取消和终态。
+- 一次性执行器与路由的流式事件测试。
+- `streamOneShot` 的 frame 拆分、事件分发和终态判断。
 - `useStreamingHandlers` 的成功、错误、异常关闭收尾。
 - `parser-wasm` 的 chunk 边界、代码块、LaTeX、列表和表格用例。
 - `queueProcessor` 的首块位置、连续块顺序、finalize 和异常状态。

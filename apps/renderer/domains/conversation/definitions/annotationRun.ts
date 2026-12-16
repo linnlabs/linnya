@@ -1,10 +1,9 @@
 /**
  * 编辑器批注通过 conversation domain 发起 AI run 时使用的稳定契约。
- * `mode` 当前只有 Agent 执行一种真实入口，新增模式前必须先明确对应的后端语义。
+ * 批注是无工具的 Agent 运行：是否读取历史、是否写入对话由编排层决定，不属于一次性调用。
  */
 export interface AnnotationRunParams {
   prompt: string;
-  mode: 'agent';
   options: {
     promptKey?: string;
     model_id?: string;

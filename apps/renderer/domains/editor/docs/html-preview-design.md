@@ -277,11 +277,11 @@ Phase 3 明确**不引入** Monaco / CodeMirror 等代码编辑器。原因：
 
 Phase 3 的核心价值在于"AI 生成 + 用户展示"的闭环。需要考虑：
 
-- **AI 如何知道要生成展示内容**：可以通过对话中的 prompt 约定（如用户说"做一个 PPT"），或者通过专门的 Agent / promptKey
+- **AI 如何知道要生成展示内容**：可以通过对话中的 prompt 约定（如用户说"做一个 PPT"），或者为它登记专门的 AI 用途。需要工具、多轮或对话历史的登记为 Agent 运行，纯文字一问一答按一次性调用接入，判断方法见[AI 调用规范](../../../../../docs/development/ai-calls.md)
 - **AI 修改时如何定位代码**：展示页面可以将当前 HTML 源码作为上下文传给 AI，AI 返回修改后的完整 HTML
 - **修改后如何更新展示**：替换 iframe 的 srcdoc 即可，无需复杂的增量更新
 
-这部分需要与 `src/features/agent-registry/` 和 `src/features/conversation/flow/` 协同设计，具体方案待 Phase 1/2 验证后再细化。
+这部分需要与 `src/app-hosts/linnya/agent-registry/` 和 `src/app-hosts/linnya/adapters/flow/` 协同设计，具体方案待 Phase 1/2 验证后再细化。
 
 ---
 

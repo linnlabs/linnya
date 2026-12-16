@@ -12,9 +12,9 @@ import {
 
 // 🔧 集中配置已移除 - 每个功能现在使用独立的配置文件：
 // - 侧边栏聊天: apps/renderer/domains/conversation/services/orchestration/context/contextConfig.ts
-// - 批注功能: apps/renderer/features/Annotation/config/contextConfig.ts  
-// - 编辑器写作: apps/renderer/features/AiWriting/config/contextConfig.ts
-// - 自动补全: apps/renderer/features/AutoComplete/config/contextConfig.ts
+// - 批注功能: apps/renderer/domains/editor/features/Annotation/config/contextConfig.ts  
+// - 编辑器写作: apps/renderer/domains/editor/features/AiWriting/config/contextConfig.ts
+// - 自动补全: apps/renderer/domains/editor/features/AutoComplete/config/contextConfig.ts
 
 // 🆕 创建一个 Markdown 序列化器实例
 // 我们将使用它来将ProseMirror节点转换为Markdown字符串

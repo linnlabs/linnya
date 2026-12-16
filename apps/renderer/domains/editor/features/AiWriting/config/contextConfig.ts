@@ -1,5 +1,5 @@
 /**
- * @file apps/renderer/features/AiInput/config/contextConfig.ts
+ * @file apps/renderer/domains/editor/features/AiWriting/config/contextConfig.ts
  * @brief 编辑器写作功能的上下文配置
  */
 

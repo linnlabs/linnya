@@ -484,15 +484,15 @@ export function useChatFlowOrchestrator(orchestratorOptions: {
       // 1. 构建当前页面上下文（kind/document/selection）
       const pageContext = buildPageContextV1WithLog();
       const {
-        promptKey: oneShotPromptKey,
+        promptKey: explicitPromptKey,
         selectedAgentId: requestedSelectedAgentId,
         ...sharedOptions
       } = options;
-      const selectedAgentId = oneShotPromptKey
+      const selectedAgentId = explicitPromptKey
         ? undefined
         : requestedSelectedAgentId ?? conversation.selectedAgentId ?? undefined;
-      const agentRouting = oneShotPromptKey
-        ? { promptKey: oneShotPromptKey }
+      const agentRouting = explicitPromptKey
+        ? { promptKey: explicitPromptKey }
         : selectedAgentId
           ? { selectedAgentId }
           : {};
@@ -502,8 +502,8 @@ export function useChatFlowOrchestrator(orchestratorOptions: {
         documentId: pageContext.document?.id,
         documentType: pageContext.document?.type,
         selectedAgentId,
-        oneShotPromptKey,
-        reason: oneShotPromptKey ? 'one-shot promptKey' : 'conversation selectedAgentId',
+        explicitPromptKey,
+        reason: explicitPromptKey ? 'explicit promptKey' : 'conversation selectedAgentId',
       });
 
       // =========================================================================

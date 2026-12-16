@@ -133,7 +133,6 @@ describe('annotationRunOrchestrator user input admission', () => {
 
     await useAnnotationRunOrchestrator().executeAnnotationRun({
       prompt: '润色当前段落',
-      mode: 'agent',
       options: {},
       streamHandlers: {
         onStreamChunk: vi.fn(),
@@ -158,7 +157,6 @@ describe('annotationRunOrchestrator user input admission', () => {
 
     await useAnnotationRunOrchestrator().executeAnnotationRun({
       prompt: '仅写回编辑器',
-      mode: 'agent',
       options: {},
       persistToConversation: false,
       streamHandlers: {
