@@ -8,6 +8,20 @@
 
 ---
 
+## 先判断是否需要 Agent
+
+请求 AI 之前，先按 [AI 调用规范](../../../../docs/development/ai-calls.md)确定类型。本文只详细说明第一类。
+
+| 要做的事 | 类型 | 去哪里看 |
+| --- | --- | --- |
+| 使用工具、运行多轮、读取对话历史，或需要暂停与继续 | Agent，定义放在 `agents/` | 本文的[新增一个 agent 时](#新增一个-agent-时) |
+| 给出一段数据、取回一段文字，不用工具，也不读历史 | 一次性调用，定义放在 [`one_shot/`](./one_shot/index.ts)，不注册为 Agent | [发起调用](../../../../docs/development/ai-calls.md#2-发起一次性调用)与[新增用途](../../../../docs/development/ai-calls.md#3-新增一种一次性用途) |
+| 图片生成、向量、重排、文档识别、语音转写 | 专用模型能力 | [类型对照表](../../../../docs/development/ai-calls.md#1-先判断属于哪一类) |
+
+没有工具不等于一次性调用。对话批注没有工具，但结果写入对话，仍是 Agent。文档审阅不产生对话，但要用工具写批注，同样是 Agent，运行方式见 [Flow 的独立运行](../adapters/flow/README.md#21-无对话的独立运行)。
+
+---
+
 ## 模块定位
 
 持久运行输入通过 `freezeAgentRunInput.ts`

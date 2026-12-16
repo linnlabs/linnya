@@ -75,4 +75,4 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 | 有哪些模型、能力与凭据 | [Model Catalog](../../src/domains/model-catalog/README.md) |
 | 用户怎样为用途选模型 | [Model Configuration](../../apps/renderer/domains/model-configuration/README.md) |
 | 界面侧入口 | [Renderer 模型请求装配](../../apps/renderer/app/model-inference/README.md) |
-| 插件怎样使用模型 | [插件文档](../plugins/README.md) |
+| 插件怎样使用模型 | [插件 AI 交互](../plugins/guides/12-ai-interaction.md#先选择入口) |

@@ -2,13 +2,23 @@
 
 > 适用场景：插件 UI 触发 AI 对话或 subrun；插件文档参与 AI 上下文；工具结果刷新插件 UI。
 
+## 先选择入口
+
+Linnya 把 AI 请求分为 Agent 运行、一次性调用和专用模型能力，判断标准见 [AI 调用规范](../../development/ai-calls.md)。插件按下表选择：
+
+| 要做的事 | 用什么 |
+| --- | --- |
+| 在用户可见的对话里执行，可以使用工具 | 第 1 节的 `aiInvocationPort`，或第 2 节的 subrun |
+| 用户点击按钮后，按项批量生成文字或图片并写回插件数据 | [界面发起的生成](../../../packages/plugin-host-contract/README.md#界面发起的生成)，由宿主确认、执行并记录用量 |
+| 后台给一段数据、取回一段文字 | 统一的一次性调用目前只对宿主自有功能开放。不要为此注册 agent，也不要新增对 `PluginInferencePort.textGeneration` 的调用，门禁会拒绝名单以外的用法 |
+
 插件与 AI 的交互必须经平台 port 或公开 contribution，禁止直连 conversation 内部 store/service。共九条标准链路（对应下面九节）：
 
 ## 1. 插件触发 AI：aiInvocationPort（`@plugin/renderer/aiInvocationPort`）
 
 两种语义，按需选择：
 
-- **history-isolated run**（`startHistoryIsolatedRun`）：不读取既有会话历史的一次性 AI run。它仍会在 conversation 中创建用户可见的 run 头并按默认策略持久化；历史隔离只描述上下文读取策略，不表示 UI 不展示或不持久化。
+- **history-isolated run**（`startHistoryIsolatedRun`）：在对话里执行、但不读取既有会话历史的 Agent 运行。它仍会在 conversation 中创建用户可见的 run 头并按默认策略持久化；历史隔离只描述上下文读取策略，不表示 UI 不展示或不持久化，也不是 AI 调用规范里的“一次性调用”。
 - **conversation message**（`ensureConversation` + `sendMessage`，可带 fences / userQuote）：进入用户可见会话（如选中元素后发起编辑对话）。
 
 history-isolated run 会响应宿主的全局 conversation 取消操作；取消属于独立终局，不展示为普通执行失败。插件不持有宿主 controller，也不能自行清理 conversation 执行态。

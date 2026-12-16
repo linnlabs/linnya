@@ -87,7 +87,7 @@ Conversation Agent run 的 application orchestration：请求接纳、Host sessi
 
 ### `agent-registry/`
 
-拥有 Linnya 的 agent definitions、prompt key 绑定、默认模型策略、工具集合、enricher 与产品层运行策略。它定义“Linnya 有哪些 Agent”，不定义“Agent framework 如何运行”。
+拥有 Linnya 的 agent definitions、prompt key 绑定、默认模型策略、工具集合、enricher 与产品层运行策略。它定义“Linnya 有哪些 Agent”，不定义“Agent framework 如何运行”。一次性文字生成的用途定义也在这里的 `one_shot/`，它们不是 Agent；两者怎样选择见 [AI 调用规范](../../../docs/development/ai-calls.md)。
 
 ### `context/` 与 `context-policies/`
 
@@ -104,6 +104,10 @@ Conversation Agent run 的 application orchestration：请求接纳、Host sessi
 ### `application/`
 
 保存跨 domain、runtime owner 或持久化边界的 Linnya 应用用例。公开能力使用 `*UseCase`；`Workflow` 名称保留给未来可注册、可配置、可执行的工作流产品。内部仍可使用 `orchestration/` 表达代码职责。完整边界见 `application/README.md`。
+
+### `application/one-shot-generation/`
+
+一次性文字生成的统一执行器：按用途准备请求、重试、取消和记录用量，不创建对话、运行或断点。调用方式与新增用途见 [AI 调用规范](../../../docs/development/ai-calls.md)，内部流程见 [一次性文字生成](./application/one-shot-generation/README.md)。
 
 ### `application/provider-onboarding/`
 

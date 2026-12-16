@@ -2,6 +2,8 @@
 
 > 适用场景：插件贡献自己的 agent、subagent type、prompt。
 
+注册前先按 [AI 调用规范](../../development/ai-calls.md)判断类型。要用工具、运行多轮或读取对话历史时才注册 agent。只是给一段数据、取回一段文字的，属于一次性调用，不注册为 agent，插件可用的入口见 [12 AI 交互](./12-ai-interaction.md#先选择入口)。
+
 ## 贡献方式
 
 - agent 通过 contribution 的 `agentDefinitions` 贡献；subagent type 通过 `subagentTypes` 贡献。
