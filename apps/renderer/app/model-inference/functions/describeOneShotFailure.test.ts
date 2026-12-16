@@ -11,7 +11,8 @@ const describeFailure = (kind: OneShotFailureKind, code: string): string =>
 describe('describeOneShotFailure', () => {
   it.each([
     ['provider', 'provider_quota_exhausted', '额度不足'],
-    ['provider', 'provider_http_429', '过于频繁'],
+    ['provider', 'provider_http_429', '额度不足或请求过于频繁'],
+    ['provider', 'provider_stream_rate_limited', '请求过于频繁'],
     ['provider', 'provider_http_401', '拒绝访问'],
     ['transport', 'provider_stream_error', '检查网络'],
     ['model_unavailable', 'inference_model_not_found', '模型不可用'],

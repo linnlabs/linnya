@@ -5,7 +5,8 @@ import { resolveCurrentModelInferenceMessage } from './resolveCurrentModelInfere
 const MESSAGE_KEY_BY_CODE: ReadonlyMap<string, ModelInferenceMessageKey> = new Map([
   ['provider_quota_exhausted', 'modelInference.oneShot.failure.quotaExhausted'],
   ['provider_http_402', 'modelInference.oneShot.failure.quotaExhausted'],
-  ['provider_http_429', 'modelInference.oneShot.failure.rateLimited'],
+  // 供应商用同一个 429 表示额度用完和限流，状态码分不清，两种可能都要说明。
+  ['provider_http_429', 'modelInference.oneShot.failure.providerLimit'],
   ['provider_stream_rate_limited', 'modelInference.oneShot.failure.rateLimited'],
   ['provider_http_401', 'modelInference.oneShot.failure.accessDenied'],
   ['provider_http_403', 'modelInference.oneShot.failure.accessDenied'],

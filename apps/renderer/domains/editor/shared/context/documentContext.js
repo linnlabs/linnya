@@ -23,6 +23,14 @@ const markdownSerializer = createMarkdownSerializer({
 });
 
 /**
+ * 相邻块必须放进同一个文档节点一起序列化：段落间的空行、紧凑列表的换行都由序列化器按相邻关系写出，
+ * 逐块序列化再拼接会丢掉这些分隔，模型看到的就是粘成一行的标题和正文。
+ */
+function serializeBlocks(doc, nodes) {
+  return nodes.length > 0 ? markdownSerializer.serialize(doc.type.create(null, nodes)).trim() : '';
+}
+
+/**
  * 核心函数：统一获取文档上下文（前文、当前块、后文）
  *
  * @param {import('@tiptap/core').Editor} editor - Tiptap 编辑器实例
@@ -154,7 +162,7 @@ function getBlocksContext(editor, options = {}) {
   });
   
   // 收集上文块内容
-  const contextBeforeBlocksContent = [];
+  const contextBeforeBlocks = [];
   if (blocksBefore > 0 || (includeCurrentBlock && !separateCurrentBlock)) {
     const numBlocksToTake = includeCurrentBlock && !separateCurrentBlock ? blocksBefore : Math.max(0, blocksBefore);
     const startIndex = Math.max(0, targetBlockIndex - numBlocksToTake);
@@ -162,26 +170,26 @@ function getBlocksContext(editor, options = {}) {
     
     for (let i = startIndex; i <= endIndex; i++) {
       if (i >= 0 && i < allRootBlocks.length) {
-        contextBeforeBlocksContent.push(markdownSerializer.serialize(allRootBlocks[i].node));
+        contextBeforeBlocks.push(allRootBlocks[i].node);
       }
     }
   }
   
   // 收集下文块内容
-  const contextAfterBlocksContent = [];
+  const contextAfterBlocks = [];
   if (blocksAfter > 0) {
     const startIndexAfter = targetBlockIndex + 1;
     const endIndexAfter = Math.min(allRootBlocks.length, startIndexAfter + blocksAfter);
     
     for (let i = startIndexAfter; i < endIndexAfter; i++) {
-      contextAfterBlocksContent.push(markdownSerializer.serialize(allRootBlocks[i].node));
+      contextAfterBlocks.push(allRootBlocks[i].node);
     }
   }
   
   // --- 应用字符限制 --- 
   
   // 处理上文
-  let processedContextBefore = contextBeforeBlocksContent.join('').trim();
+  let processedContextBefore = serializeBlocks(doc, contextBeforeBlocks);
   if (charsLimitBefore !== null && processedContextBefore.length > charsLimitBefore) {
     // 保留末尾的 charsLimitBefore 个字符
     processedContextBefore = processedContextBefore.slice(-charsLimitBefore);
@@ -197,7 +205,7 @@ function getBlocksContext(editor, options = {}) {
   const currentBlockContent = separateCurrentBlock ? (processedCurrentBlockContent.trim() || null) : null;
   
   // 处理下文
-  let processedContextAfter = contextAfterBlocksContent.join('').trim();
+  let processedContextAfter = serializeBlocks(doc, contextAfterBlocks);
   if (charsLimitAfter !== null && processedContextAfter.length > charsLimitAfter) {
      // 保留开头的 charsLimitAfter 个字符
      processedContextAfter = processedContextAfter.slice(0, charsLimitAfter);

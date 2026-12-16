@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * @file aiContextUtils.spec.ts
  * @description aiContextUtils 基础单元测试（烟囱测试）
@@ -7,7 +8,13 @@
  * - 为后续引入更完整的 Editor / DOM mock 打基础
  */
 
-import { describe, it, expect } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
+import { Editor, type JSONContent } from '@tiptap/core';
+import { ref } from 'vue';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+
+vi.hoisted(() => Object.defineProperty(window, 'electronAPI', { configurable: true, value: {} }));
+import { getAllExtensions } from '../../core/extensionRegistry';
 
 // 直接从同目录导入 JS 工具模块
 // 注意：被测文件是 JS，这里作为普通模块引入即可
@@ -90,3 +97,41 @@ describe('aiContextUtils（基础行为）', () => {
   });
 });
 
+describe('块级上下文的段落边界', () => {
+  const editors: Editor[] = [];
+  afterEach(() => editors.splice(0).forEach(editor => editor.destroy()));
+
+  const root = (id: string, text: string, attrs: Record<string, unknown> = {}): JSONContent => ({
+    type: 'rootBlock', attrs: { id },
+    content: [{ type: 'baseBlock', attrs: { id: `${id}-block`, ...attrs }, content: [{ type: 'text', text }] }],
+  });
+  function open(content: JSONContent[]) {
+    setActivePinia(createPinia());
+    const editor = new Editor({
+      extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }),
+      content: { type: 'doc', content },
+    });
+    editors.push(editor);
+    return editor;
+  }
+
+  it('写作上下文保留段落之间的空行', () => {
+    const editor = open([root('a', '第一段'), root('b', '第二段'), root('c', '第三段'), root('d', '第四段')]);
+    editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 3);
+
+    expect(getDefaultBlockContext(editor, { blocksBefore: 5, blocksAfter: 5 })).toEqual({
+      contextBefore: '第一段\n\n第二段',
+      contextAfter: '第三段\n\n第四段',
+    });
+  });
+
+  it('批注上下文保留前后文的段落边界，当前块单独返回', () => {
+    const editor = open([root('a', '第一段'), root('b', '第二段'), root('c', '第三段'), root('d', '第四段'), root('e', '第五段')]);
+
+    expect(getAnnotationContext(editor, 'c', { blocksBefore: 5, blocksAfter: 5, separateCurrentBlock: true })).toEqual({
+      contextBefore: '第一段\n\n第二段',
+      currentBlockContent: '第三段',
+      contextAfter: '第四段\n\n第五段',
+    });
+  });
+});

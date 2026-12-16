@@ -8,6 +8,8 @@ export const MODEL_INFERENCE_MESSAGE_FALLBACKS = {
   'modelInference.oneShot.failure.generic': 'AI 生成失败，请稍后重试。',
   'modelInference.oneShot.failure.quotaExhausted':
     '模型额度不足，AI 生成未完成。请检查额度或更换模型。',
+  'modelInference.oneShot.failure.providerLimit':
+    '模型额度不足或请求过于频繁，AI 生成未完成。请检查额度或稍后重试。',
   'modelInference.oneShot.failure.rateLimited':
     '模型服务请求过于频繁，AI 生成未完成。请稍后重试。',
   'modelInference.oneShot.failure.accessDenied':
@@ -34,6 +36,8 @@ export const MODEL_INFERENCE_MESSAGE_CATALOG: MessageCatalogContribution = {
       'modelInference.oneShot.failure.generic': 'AI generation failed. Try again later.',
       'modelInference.oneShot.failure.quotaExhausted':
         'The model quota is exhausted, so AI generation did not finish. Check the quota or choose another model.',
+      'modelInference.oneShot.failure.providerLimit':
+        'The model quota may be exhausted or requests may be too frequent, so AI generation did not finish. Check your quota or try again later.',
       'modelInference.oneShot.failure.rateLimited':
         'The model service received too many requests, so AI generation did not finish. Try again later.',
       'modelInference.oneShot.failure.accessDenied':
