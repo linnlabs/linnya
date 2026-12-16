@@ -5,7 +5,7 @@ import {
   DEFAULT_TEXT_DIFF_MAX_INPUT_LINES,
   TextDiffError,
   computeUnifiedLineDiff,
-} from '../index';
+} from '../index.js';
 
 describe('computeUnifiedLineDiff', () => {
   it('distinguishes EOF trailing newline absence vs presence symmetrically', () => {
