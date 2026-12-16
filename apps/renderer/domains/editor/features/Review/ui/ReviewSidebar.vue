@@ -29,7 +29,8 @@ import {
 } from '../utils/reviewDocumentChunker';
 import { workspaceGateway } from '@shared/ipc/workspaceGateway';
 import { getWorkspaceContextPort } from '@shared/ports/workspaceContextPort';
-import { generateTextStream } from '@app/model-inference';
+import { PromptKeys } from '@app/schemas';
+import { streamAgentRun } from '@app/model-inference';
 
 const reviewStore = useReviewStore();
 const reviewActions = useReviewActions();
@@ -170,24 +171,23 @@ const handleReviewStarted = async () => {
           '请审阅你收到的 document_fragment，并严格通过 tool_calls 创建批注。',
         ].join('\n');
 
-        await generateTextStream(
+        await streamAgentRun(
           {
             prompt: query,
-            prompt_key: 'review',
-            mode: 'agent',
+            promptKey: PromptKeys.REVIEW,
             enableTools: true,
             persist: false,
-            history_mode: 'isolated',
-            document_fragment: withReviewDocumentVersion(
+            historyMode: 'isolated',
+            documentFragment: withReviewDocumentVersion(
               chunk.document_fragment,
               expectedDocumentVersion,
             ),
-            review_run_id: reviewRunId ?? undefined,
-            agent_id: agent.id,
-            chunk_index: chunkIndex,
-            total_chunks: chunks.length,
-            review_background: reviewStore.reviewBackground,
-            review_goal: reviewStore.reviewGoal,
+            reviewRunId: reviewRunId ?? undefined,
+            agentId: agent.id,
+            chunkIndex,
+            totalChunks: chunks.length,
+            reviewBackground: reviewStore.reviewBackground,
+            reviewGoal: reviewStore.reviewGoal,
           },
           {
             onError: (e: Error) => {

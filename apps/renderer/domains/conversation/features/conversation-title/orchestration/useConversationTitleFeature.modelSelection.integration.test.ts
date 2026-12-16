@@ -1,17 +1,18 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  ONE_SHOT_GENERATION_PATH,
+  PromptKeys,
+  type OneShotGenerationEvent,
+} from '@app/schemas';
+import {
   setAuxiliaryModelPurposeBinding,
   setModelPurposeBinding,
   startModelCatalogLifecycle,
   stopModelCatalogLifecycle,
   type ModelCatalogItem,
 } from '@/domains/model-configuration';
-import {
-  createSSEFinalAnswerEvent,
-  createSSETransportEndEvent,
-  serializeServerSentEventFrame,
-} from '@linnlabs/linnkit/contracts';
+import { serializeServerSentEventFrame } from '@linnlabs/linnkit/contracts';
 import { useConversationTitleCandidateStore } from '../store/conversationTitleCandidateStore';
 import { useConversationTitleFeature } from './useConversationTitleFeature';
 
@@ -57,26 +58,29 @@ async function loadCatalog(models: readonly ModelCatalogItem[]): Promise<void> {
   await startModelCatalogLifecycle();
 }
 
-/** 与 Backend 同形的成功标题流：最终回答后由 Host 以 complete 收尾。 */
-function titleResponse(title: string): Response {
-  const events = [
-    createSSEFinalAnswerEvent('answer-1', CONVERSATION_ID, 'title-turn', title, { completion_reason: 'terminal' }),
-    createSSETransportEndEvent('end-1', CONVERSATION_ID, 'title-turn', { execution_id: 'exec-1', reason: 'complete' }),
-  ];
+/** 与 POST /api/v1/ai/one-shot 同形的 SSE 响应。 */
+function oneShotResponse(events: readonly OneShotGenerationEvent[]): Response {
   return new Response(
-    events.map(event => serializeServerSentEventFrame({ event: event.type, data: JSON.stringify(event) })).join('')
+    events
+      .map(event => serializeServerSentEventFrame({ event: event.type, data: JSON.stringify(event) }))
+      .join(''),
+    { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
   );
 }
 
-function titleRequests(): readonly [string, { body: string }][] {
-  return harness.apiFetch.mock.calls.filter(([url]) => url.endsWith('/api/v1/conversation/next'));
+function titleResponse(title: string): Response {
+  return oneShotResponse([{ type: 'result', text: title, truncated: false }]);
 }
 
-function lastRequestOptions(): Record<string, unknown> {
+function titleRequests(): readonly [string, { body: string }][] {
+  return harness.apiFetch.mock.calls.filter(([url]) => url.endsWith(ONE_SHOT_GENERATION_PATH));
+}
+
+function lastRequestBody(): Record<string, unknown> {
   const requests = titleRequests();
   const call = requests[requests.length - 1];
   if (!call) throw new Error('没有发出标题模型请求');
-  return JSON.parse(call[1].body).options as Record<string, unknown>;
+  return JSON.parse(call[1].body) as Record<string, unknown>;
 }
 
 async function submitFirstMessage(): Promise<void> {
@@ -89,7 +93,7 @@ async function submitFirstMessage(): Promise<void> {
   });
 }
 
-describe('对话标题的模型选择', () => {
+describe('对话标题的模型选择与一次性入口迁移', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.stubGlobal('window', { electronAPI: { on: vi.fn(() => vi.fn()) } });
@@ -113,7 +117,7 @@ describe('对话标题的模型选择', () => {
     vi.restoreAllMocks();
   });
 
-  it('没有选择标题模型时使用主模型生成标题', async () => {
+  it('没有选择标题模型时使用主模型生成标题，请求只带结构化 userText', async () => {
     await loadCatalog([chatModel('main'), chatModel('title-flash')]);
     setModelPurposeBinding('primary', 'main');
     harness.titleResponse.mockResolvedValue(titleResponse('东京旅行规划'));
@@ -121,7 +125,11 @@ describe('对话标题的模型选择', () => {
     await submitFirstMessage();
 
     expect(titleRequests()).toHaveLength(1);
-    expect(lastRequestOptions()).toMatchObject({ promptKey: 'conversation_title', model_id: 'main' });
+    expect(lastRequestBody()).toEqual({
+      purpose: PromptKeys.CONVERSATION_TITLE,
+      input: { userText: '帮我规划一次东京旅行' },
+      modelId: 'main',
+    });
     expect(harness.updateTitle).toHaveBeenLastCalledWith(CONVERSATION_ID, '东京旅行规划');
   });
 
@@ -133,7 +141,7 @@ describe('对话标题的模型选择', () => {
 
     await submitFirstMessage();
 
-    expect(lastRequestOptions()).toMatchObject({ model_id: 'title-flash' });
+    expect(lastRequestBody()).toMatchObject({ modelId: 'title-flash' });
   });
 
   it('标题请求使用标题模型支持的最弱思考档，有关闭档时关闭思考', async () => {
@@ -145,7 +153,7 @@ describe('对话标题的模型选择', () => {
 
     await submitFirstMessage();
 
-    expect(lastRequestOptions()).toMatchObject({ model_id: 'main', reasoning_effort: 'off' });
+    expect(lastRequestBody()).toMatchObject({ modelId: 'main', reasoningEffort: 'off' });
   });
 
   it('用户所选标题模型没有关闭档时用它的最低档，不沿用主模型档位', async () => {
@@ -159,7 +167,7 @@ describe('对话标题的模型选择', () => {
 
     await submitFirstMessage();
 
-    expect(lastRequestOptions()).toMatchObject({ model_id: 'title-flash', reasoning_effort: 'medium' });
+    expect(lastRequestBody()).toMatchObject({ modelId: 'title-flash', reasoningEffort: 'medium' });
   });
 
   it('标题模型不声明思考档时不额外指定标题档位', async () => {
@@ -169,18 +177,34 @@ describe('对话标题的模型选择', () => {
 
     await submitFirstMessage();
 
-    expect(lastRequestOptions()).not.toHaveProperty('reasoning_effort');
+    expect(lastRequestBody()).not.toHaveProperty('reasoningEffort');
   });
 
-  it('标题模型和主模型都不可用时只发一次请求，失败后保留首问标题且不重试', async () => {
+  it('标题模型和主模型都不可用时不发请求，失败后保留首问标题且不重试', async () => {
     await loadCatalog([]);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    harness.titleResponse.mockResolvedValue(new Response('no model', { status: 400 }));
+
+    await submitFirstMessage();
+
+    expect(titleRequests()).toHaveLength(0);
+    expect(harness.updateTitle).toHaveBeenCalledTimes(1);
+    expect(harness.updateTitle).toHaveBeenCalledWith(CONVERSATION_ID, '帮我规划一次东京旅行');
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('后端返回 failure 事件时保留首问标题且记录 warning', async () => {
+    await loadCatalog([chatModel('main')]);
+    setModelPurposeBinding('primary', 'main');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    harness.titleResponse.mockResolvedValue(
+      oneShotResponse([
+        { type: 'failure', kind: 'provider', code: 'llm.timeout', message: 'Upstream timeout' },
+      ]),
+    );
 
     await submitFirstMessage();
 
     expect(titleRequests()).toHaveLength(1);
-    expect(lastRequestOptions()).not.toHaveProperty('model_id');
     expect(harness.updateTitle).toHaveBeenCalledTimes(1);
     expect(harness.updateTitle).toHaveBeenCalledWith(CONVERSATION_ID, '帮我规划一次东京旅行');
     expect(warn).toHaveBeenCalledTimes(1);

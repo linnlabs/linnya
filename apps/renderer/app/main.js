@@ -61,6 +61,7 @@ import {
   startModelCatalogLifecycle,
   startModelPickerLifecycle,
 } from '../domains/model-configuration'
+import { ensureModelInferenceLocalizationRegistered } from './model-inference'
 import { syncScheduledDefaultModel } from './model-inference/orchestration/syncScheduledDefaultModel'
 import { startScheduledNotificationNavigation } from './workflows/scheduled-tasks/orchestration/startScheduledNotificationNavigation'
 import { startConversationAttentionNotifications } from './workflows/conversation-attention/orchestration/startConversationAttentionNotifications'
@@ -138,6 +139,7 @@ ensurePluginContributionLocalizationRegistered()
 ensureRendererPluginLoadLocalizationRegistered()
 ensureTableFillLocalizationRegistered()
 ensureDocumentPreviewLocalizationRegistered()
+ensureModelInferenceLocalizationRegistered()
 
 app.use(pinia)
 app.onUnmount(startNotificationAutoDismissal())

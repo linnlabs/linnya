@@ -291,7 +291,7 @@ export function createSuggestionWidget(pos: number, text: string): Decoration
     ↓
 getAutocompleteStructuredContext() 收集上下文
     ↓
-generateText() → POST /api/v1/conversation/next
+runOneShot(PromptKeys.AUTOCOMPLETE, input, { signal }) → POST /api/v1/ai/one-shot
     ↓
 后端 AutocompleteTask.buildMessages() 构建 prompt
     ↓
@@ -522,8 +522,8 @@ Tab 接受 / 继续输入拒绝
 
 ### 前端文件
 - **设置 UI**：`apps/renderer/domains/editor/features/DocumentSettings/ui/EditorAiInteractionSettingsSection.vue`
-- **设置 Store**：`apps/renderer/shared/stores/aiSettings.js`
-- **API 服务**：`apps/renderer/app/model-inference/orchestration/unifiedApiService.js`
+- **设置 Store**：`apps/renderer/shared/stores/aiSettings.ts`
+- **API 服务**：`apps/renderer/app/model-inference/orchestration/oneShotGeneration.ts`
 - **上下文工具**：`apps/renderer/domains/editor/features/AutoComplete/config/contextConfig.ts`
 - **拒绝追踪**：`apps/renderer/domains/editor/features/AutoComplete/services/RejectionTracker.ts`
 - **类型定义**：`apps/renderer/domains/editor/features/AutoComplete/types/index.ts`
@@ -547,9 +547,9 @@ Tab 接受 / 继续输入拒绝
     ↓
     收集上下文、补全长度、拒绝记录
     ↓
-unifiedApiService.generateText()
+runOneShot(PromptKeys.AUTOCOMPLETE, input, { signal })
     ↓
-POST /api/v1/conversation/next
+POST /api/v1/ai/one-shot
     ↓
 ConversationOptions (Zod 验证)
     ✓ completionLengthHint

@@ -4,32 +4,16 @@
  *
  * 职责：
  * - 收集上下文
- * - 调用 AI 服务
- * - 处理响应
+ * - 通过 @app/model-inference 发起一次性自动补全请求
+ * - 返回补全文本
  */
 
 import type { Editor } from '@tiptap/vue-3';
+import { PromptKeys, type OneShotInput } from '@app/schemas';
+import { runOneShot } from '@app/model-inference';
 import { getAutocompleteStructuredContext } from '../config/contextConfig';
-import { generateText } from '@app/model-inference';
-import { AUTOCOMPLETE_PROMPT_KEY } from '@app/schemas';
 import type { RejectionForApi } from '../types';
 import type { IntentPrediction } from './IntentPredictor';
-
-interface AutocompleteApiRequest {
-  prompt: string;
-  prompt_key: string;
-  mode: 'agent';
-  context_before: string;
-  context_after: string;
-  completion_length_hint: string;
-  recent_rejections?: RejectionForApi[];
-  behavior_summary?: BehaviorSummaryForApi;
-  intent_key?: IntentPrediction['intent'];
-  intent_confidence?: number;
-  intent_constraints?: string[];
-  history_mode: 'isolated';
-  persist: false;
-}
 
 /**
  * 行为摘要（传递给后端的结构化数据）
@@ -76,48 +60,64 @@ export class AutocompleteAiService {
   static async requestSuggestion(
     editor: Editor,
     params: AutocompleteRequestParams,
-    signal: AbortSignal
+    signal: AbortSignal,
   ): Promise<AutocompleteResponse> {
     // 1. 收集上下文
     const { context_before: contextBefore, context_after: contextAfter } =
       await getAutocompleteStructuredContext(editor);
 
-    // 2. 准备请求参数
-    const requestData: AutocompleteApiRequest = {
-      prompt: '', // 对于 autocomplete，prompt 通常为空，依赖上下文
-      prompt_key: AUTOCOMPLETE_PROMPT_KEY,
-      mode: 'agent',
-      context_before: contextBefore ?? '',
-      context_after: contextAfter ?? '',
-      completion_length_hint: params.completionLengthHint,
-      recent_rejections: params.recentRejections.length > 0 ? params.recentRejections : undefined,
-      history_mode: 'isolated',
-      persist: false,
+    // 2. 组装一次性调用的结构化数据；模型与提示词由统一入口与后端用途定义负责。
+    const input: OneShotInput<typeof PromptKeys.AUTOCOMPLETE> = {
+      contextBefore: contextBefore ?? '',
+      contextAfter: contextAfter ?? '',
+      completionLengthHint: params.completionLengthHint,
+      ...(params.recentRejections.length > 0
+        ? {
+            recentRejections: params.recentRejections.map(rejection => ({
+              suggestionText: rejection.suggestionText,
+              ...(rejection.userContinuedWith !== undefined
+                ? { userContinuedWith: rejection.userContinuedWith }
+                : {}),
+            })),
+          }
+        : {}),
+      ...(params.intentPrediction
+        ? {
+            intent: {
+              key: params.intentPrediction.intent,
+              confidence: params.intentPrediction.confidence,
+              ...(params.intentPrediction.policy.constraints
+                && params.intentPrediction.policy.constraints.length > 0
+                ? { constraints: params.intentPrediction.policy.constraints }
+                : {}),
+            },
+          }
+        : {}),
+      ...(params.behaviorSummary
+        ? {
+            behaviorSummary: {
+              totalEvents: params.behaviorSummary.totalEvents,
+              totalInsertedChars: params.behaviorSummary.totalInsertedChars,
+              totalDeletedChars: params.behaviorSummary.totalDeletedChars,
+              ...(params.behaviorSummary.recentDeletedChars !== undefined
+                ? { recentDeletedChars: params.behaviorSummary.recentDeletedChars }
+                : {}),
+              ...(params.behaviorSummary.hasLargeRecentDelete !== undefined
+                ? { hasLargeRecentDelete: params.behaviorSummary.hasLargeRecentDelete }
+                : {}),
+              ...(params.behaviorSummary.typingSpeedCps !== undefined
+                ? { typingSpeedCps: params.behaviorSummary.typingSpeedCps }
+                : {}),
+            },
+          }
+        : {}),
     };
 
-    // 3. 添加意图信息（阶段 C）
-    if (params.intentPrediction) {
-      requestData.intent_key = params.intentPrediction.intent;
-      requestData.intent_confidence = params.intentPrediction.confidence;
+    // 3. 调用一次性 AI 入口
+    const generatedText = await runOneShot(PromptKeys.AUTOCOMPLETE, input, { signal });
 
-      // 添加约束条件
-      if (params.intentPrediction.policy.constraints && params.intentPrediction.policy.constraints.length > 0) {
-        requestData.intent_constraints = params.intentPrediction.policy.constraints;
-      }
-    }
-
-    // 4. 添加行为摘要（阶段 C）
-    if (params.behaviorSummary) {
-      requestData.behavior_summary = params.behaviorSummary;
-    }
-
-    // 5. 调用 AI 服务
-    const response = await generateText(requestData, signal);
-
-    // 6. 返回结果
-    return {
-      generatedText: response.generated_text || '',
-    };
+    // 4. 返回按用途整理后的结果
+    return { generatedText };
   }
 
   /**

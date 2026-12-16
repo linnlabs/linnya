@@ -5,6 +5,7 @@ import type { ModelPurposeSelections } from '../definitions/modelPurposeBindings
 import {
   findAuxiliaryModelPurposeDefinition,
   ModelPurposeDefaultStrategy,
+  ModelPurposeReasoningStrategy,
   type AuxiliaryModelPurposeKey,
 } from '../definitions/modelPurposes';
 import {
@@ -94,6 +95,12 @@ export function resolveAuxiliaryPurposeDefaultModelId(
   return definition.defaultModelId ?? null;
 }
 
+export interface AuxiliaryPurposeExecutionBinding {
+  readonly modelId: string | null;
+  readonly defaultStrategy: ModelPurposeDefaultStrategy;
+  readonly reasoningEffort: ReasoningEffort | null;
+}
+
 export function resolveAuxiliaryModelId(
   context: ModelPurposeResolutionContext,
   purposeKey: AuxiliaryModelPurposeKey,
@@ -103,6 +110,34 @@ export function resolveAuxiliaryModelId(
     context.selections.auxiliaryModelIds[purposeKey] ?? null,
     resolveAuxiliaryPurposeDefaultModelId(context, purposeKey),
   );
+}
+
+/**
+ * 按用途登记表声明的默认模型策略与思考强度策略，基于同一份目录/选择快照一次性解析执行配置。
+ *
+ * - follow_primary：沿用用户为主模型选择的思考档位（不改写用户原选择）；
+ * - lowest_supported：取最终所选模型支持的最弱思考档；模型不声明思考档时为 null。
+ */
+export function resolveAuxiliaryPurposeExecutionBinding(
+  context: ModelPurposeResolutionContext,
+  purposeKey: AuxiliaryModelPurposeKey,
+): AuxiliaryPurposeExecutionBinding {
+  const definition = findAuxiliaryModelPurposeDefinition(purposeKey);
+  if (!definition) {
+    throw new Error(`未知辅助模型用途：${purposeKey}`);
+  }
+  const modelId = resolveAuxiliaryModelId(context, purposeKey);
+  const reasoningEffort =
+    modelId === null
+      ? null
+      : definition.reasoningStrategy === ModelPurposeReasoningStrategy.LOWEST_SUPPORTED
+        ? lowestReasoningEffortForModel(context.models, modelId)
+        : context.selections.primaryReasoningEffort;
+  return {
+    modelId,
+    defaultStrategy: definition.defaultStrategy,
+    reasoningEffort,
+  };
 }
 
 export function resolveEmbeddingModelId(context: ModelPurposeResolutionContext): string | null {

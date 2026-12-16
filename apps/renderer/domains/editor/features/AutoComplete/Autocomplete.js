@@ -23,7 +23,6 @@ import { useAiSettingsStore } from '@/shared/stores/aiSettings';
 import { PositionCoordMapper } from '../../extensions/position/PositionCoordMapper';
 
 // 常量
-import { AUTOCOMPLETE_PROMPT_KEY } from '@app/schemas';
 import { PLACEHOLDER_VISIBILITY_PREDICATES_KEY } from '../../shared/constants/editorStorageKeys';
 import { AUTOCOMPLETE_CONFIG } from './types';
 

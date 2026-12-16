@@ -11,7 +11,7 @@
 - 不扫描历史消息，不根据当前消息数量、窗口内容、默认标题文案或 `titleOrigin` 推断资格；
 - 候选不持久化，应用退出后未完成任务自然失效，不迁移、不回填、不补生成。
 
-`conversation_title` PromptKey 是后端 single-turn 标题能力的稳定标识，不承担前端资格判断。
+`conversation_title` 是一次性 AI 调用用途之一（定义在 `@app/schemas` 的 `one-shot-generation`），不承担前端资格判断。
 
 标题输入只来自 `user_input_committed.raw_content`，也就是用户实际提交的 `message`：
 
@@ -22,7 +22,7 @@
 ## 目录职责
 
 - `definitions/`：候选状态、标题来源和 coordinator 依赖契约；
-- `functions/`：标题文本归一化、首问 fallback 和模型输入构建；
+- `functions/`：标题文本归一化与首问 fallback；
 - `store/`：运行期候选和自动标题设置，只提供同步 action；
 - `orchestration/`：模型请求、请求取消、持久化顺序和本地状态提交；
 - `index.ts`：feature 唯一公开入口。
@@ -41,17 +41,17 @@
 
 自动标题设置关闭时仍提交首问 fallback，但不调用标题模型。
 
-标题模型请求使用真实 `conversationId`，让辅助 run 与审计事实归属到已经建库的会话；`persist: false` 只阻止标题 prompt 和模型回答进入聊天历史。禁止省略该 ID 后退到临时 `conv_*`，否则 SQLite run registry 会因会话外键不存在而拒绝注册。
+自动标题通过 `@app/model-inference` 的 `runOneShot(PromptKeys.CONVERSATION_TITLE, { userText }, { signal })` 请求 `POST /api/v1/ai/one-shot`，只传归一化后的首问原文，不创建或绑定对话 run，也不在前端拼装提示词标签。
 
 ## 标题模型
 
-标题模型由 `model-configuration` 的辅助用途绑定解析（`conversation_title`），本 feature 不读取模型目录、不保存模型 ID，也不自行挑选兜底模型：
+标题模型与思考强度由 `@app/model-inference` 经 `model-configuration` 公开入口 `readAuxiliaryPurposeExecutionBinding` 按 `AUXILIARY_MODEL_PURPOSE_REGISTRY` 中的 `conversation_title` 策略统一解析，本 feature 不读取模型目录、不保存模型 ID，也不传入模型或思考强度参数：
 
 - 用户在“模型配置”里显式选择了标题模型，标题用它生成；
 - 未选择时跟随主模型，也就是输入框模型选择器与设置页共用的那个全局主模型。解析发生在发出标题请求的时刻，主模型之后变化，标题模型随之变化；“跟随主模型”是未选择状态的解析结果，不会把主模型 ID 写进用户配置；
-- 标题模型与主模型都不可用时，请求不携带 `model_id`；失败仍按下文“失败与可观察性”处理，保留首问 fallback，不重试。
+- 标题模型与主模型都不可用时，统一入口在发请求前直接抛出 `model_unavailable` 错误；本 feature 按下文“失败与可观察性”记录 warning 并保留首问 fallback，不重试。
 
-思考深度：标题不需要深度推理，请求显式使用解析出的标题模型所支持的最弱档（有 `off` 即关闭思考），不沿用主模型或用户为聊天选的档位；该模型在目录里不声明思考档时不额外指定，沿用请求层原有默认。档位同样在 `model-configuration` 解析（`readAuxiliaryPurposeLowestReasoningEffort`），本 feature 不读取模型目录。
+思考深度：按 `model-configuration` 用途登记表为 `conversation_title` 声明的 `lowest_supported` 策略，统一入口解析所选标题模型支持的最弱思考档（有 `off` 即关闭思考）；该模型在目录里不声明思考档时不传 `reasoningEffort`。
 
 ## 写入与并发
 
@@ -85,7 +85,7 @@
 - `user_input_committed` 前不接纳标题，ack 后不再等待 history metadata 轮询；
 - fallback 必须持久化成功后才更新读取面，且历史入口不得先展示默认占位标题；
 - 自动标题设置关闭时只保留 fallback；
-- 未选择标题模型时请求使用主模型，显式选择的标题模型优先，两者都不可用时请求不带 `model_id` 且失败后只保留 fallback、不重试；
+- 未选择标题模型时请求使用主模型，显式选择的标题模型优先，两者都不可用时不发 HTTP 请求且失败后只保留 fallback、不重试；
 - 第二次动作取消等待中或生成中的任务；
 - 自动持久化竞态下恢复 fallback；
 - 手动改名与自动写入并发时用户标题最终获胜；

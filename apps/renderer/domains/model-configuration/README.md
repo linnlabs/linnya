@@ -367,7 +367,7 @@ Catalog 中的正式本地运行时，不归到“自定义模型”，也不用
 - 有效模型由目录、用途默认规则和显式选择实时派生；显式选中的模型不在目录里时有效模型为空，不悄悄换成别的模型；
 - 主模型没有显式选择时（新 profile、清过本地存储），默认值跳过用户在模型管理里关掉的模型或整个关掉的 Provider（由 model picker 快照的 `picker_enabled` 判定）；能对话的模型全部关掉时仍按目录顺序给默认。显式选择不受显隐影响；
 - 业务运行入口必须通过公开查询读取有效模型；显式选择只用于设置编辑、持久化和删除清理，不能直接作为运行时模型；
-- 辅助用途的默认策略在 purpose registry 声明：`primary_model` 表示未显式选择时读时跟随主模型（设置页提供“使用主模型”选项，选回该项即清除显式选择，不写入主模型 ID），`fixed_model` 表示使用 purpose registry 声明的默认模型 ID（没有声明则为空）；对话标题、AI 写作、批注、审阅和音频摘要使用前者；
+- 辅助与一次性用途的默认模型策略（`defaultStrategy`）与思考强度策略（`reasoningStrategy`）统一在本域 `AUXILIARY_MODEL_PURPOSE_REGISTRY` 登记，不放入 `@app/schemas`：`primary_model` 表示未显式选择时读时跟随主模型（设置页提供“使用主模型”选项，选回该项即清除显式选择，不写入主模型 ID），`fixed_model` 表示使用登记表声明的默认模型 ID（没有声明则必须由用户显式选择）；`follow_primary` 沿用主模型思考档，`lowest_supported` 取最终所选模型支持的最弱思考档（当前用于对话标题）。`@app/schemas` 中的每个 `OneShotPurpose` 都有编译期穷举校验，漏登记无法通过类型检查；Renderer 统一入口经本域公开入口 `readAuxiliaryPurposeExecutionBinding` 一次性解析有效模型与思考档位。用途键沿用既有 `PromptKeys` 字符串，持久化在 Pinia id `models` 下，升级后用户已保存的选择继续生效；
 - reasoning effort 使用 Linnkit 共享规则读时降级，不改写用户原选择；
 - 删除模型后由根编排清理所有显式绑定。
 

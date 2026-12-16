@@ -12,13 +12,16 @@ export {
   GLOBAL_AUXILIARY_MODEL_PURPOSES,
   isAuxiliaryModelPurposeKey,
   ModelPurposeDefaultStrategy,
+  ModelPurposeReasoningStrategy,
 } from './definitions/modelPurposes';
 export type {
   AuxiliaryModelPurposeDefinition,
   AuxiliaryModelPurposeKey,
   AuxiliaryModelSelections,
   ModelPurposeDefaultStrategy as ModelPurposeDefaultStrategyValue,
+  ModelPurposeReasoningStrategy as ModelPurposeReasoningStrategyValue,
 } from './definitions/modelPurposes';
+export type { AuxiliaryPurposeExecutionBinding } from './functions/resolveModelPurposeBindings';
 export {
   isDocumentUploadOcrModel,
   modelHasCapability,
@@ -27,7 +30,7 @@ export {
 } from './functions/modelCapabilities';
 export {
   clearBindingsForModel,
-  readAuxiliaryPurposeLowestReasoningEffort,
+  readAuxiliaryPurposeExecutionBinding,
   readEffectiveAuxiliaryModelPurposeBinding,
   readEffectiveModelPurposeBinding,
   captureModelPurposeSnapshot,

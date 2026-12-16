@@ -94,11 +94,6 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/editor/blocks/AudioBlock/services/audioContentAiService.js": {
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
   "apps/renderer/domains/editor/blocks/AudioBlock/types/audioBlock.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5
@@ -288,7 +283,7 @@
       "count": 1
     },
     "no-unused-vars": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/renderer/domains/editor/extensions/core/commands/BlockQueryCommands.js": {
@@ -447,7 +442,7 @@
   },
   "apps/renderer/domains/editor/features/AutoComplete/Autocomplete.js": {
     "no-unused-vars": {
-      "count": 4
+      "count": 3
     }
   },
   "apps/renderer/domains/editor/features/AutoComplete/handlers/AutocompleteEventHandler.ts": {
@@ -576,11 +571,6 @@
   },
   "apps/renderer/domains/editor/services/editorDocumentStateLoader.test.ts": {
     "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/services/useAiWritingController.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },

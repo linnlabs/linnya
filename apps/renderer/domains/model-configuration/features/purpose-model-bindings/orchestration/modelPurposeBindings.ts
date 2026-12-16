@@ -13,10 +13,10 @@ import {
 } from '../definitions/modelPurposes';
 import { modelSupportsBindingSlot } from '../functions/modelCapabilities';
 import {
-  lowestReasoningEffortForModel,
   reasoningEffortOptionsForModel,
   resolveAuxiliaryModelId,
   resolveAuxiliaryPurposeDefaultModelId,
+  resolveAuxiliaryPurposeExecutionBinding,
   resolveEmbeddingModelId,
   resolveImageGenerationModelId,
   resolveImageVisionModelId,
@@ -25,6 +25,7 @@ import {
   resolvePrimaryReasoningEffort,
   resolveRerankModelId,
   resolveTranscriptionModelId,
+  type AuxiliaryPurposeExecutionBinding,
   type ModelPurposeResolutionContext,
 } from '../functions/resolveModelPurposeBindings';
 import { useModelPurposeBindingsStore } from '../store/modelPurposeBindingsStore';
@@ -129,12 +130,11 @@ export function readEffectiveAuxiliaryModelPurposeBinding(
   return resolveAuxiliaryModelId(createResolutionContext(), purposeKey);
 }
 
-/** 辅助用途实际使用的模型的最弱思考档，供标题这类不需要深度思考的请求省成本。 */
-export function readAuxiliaryPurposeLowestReasoningEffort(
+/** 按用途登记表的默认模型与思考档位策略，单次快照解析最终执行配置。 */
+export function readAuxiliaryPurposeExecutionBinding(
   purposeKey: AuxiliaryModelPurposeKey,
-): ReasoningEffort | null {
-  const context = createResolutionContext();
-  return lowestReasoningEffortForModel(context.models, resolveAuxiliaryModelId(context, purposeKey));
+): AuxiliaryPurposeExecutionBinding {
+  return resolveAuxiliaryPurposeExecutionBinding(createResolutionContext(), purposeKey);
 }
 
 export function readPrimaryReasoningEffort(): ReasoningEffort | null {

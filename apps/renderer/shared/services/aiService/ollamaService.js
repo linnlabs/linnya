@@ -22,7 +22,7 @@ async function readErrorDetail(response, signal) {
 }
 
 // generateTextNonStreaming 函数已废弃并移除
-// 请使用 apps/renderer/app/model-inference/orchestration/unifiedApiService.js 中的 generateText 函数
+// 一次性 AI 文字生成请使用 @app/model-inference 的 runOneShot / streamOneShot
 
 /**
  * 调用后端代理 API 获取指定 Ollama URL 的可用模型列表。

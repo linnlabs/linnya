@@ -27,7 +27,7 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 
 1. 在 `one-shot-generation/purposes.ts` 增加用途键和结构化输入，在 `wire.ts` 登记对应请求。输入只含数据。
 2. 在 `agent-registry/one_shot/<用途>/` 写定义：固定说明、怎样把输入拼成用户消息、怎样整理结果。
-3. 在界面端登记模型配置规则，在设置页的用途文案里补名称和说明。
+3. 在 [`model-configuration`](../../apps/renderer/domains/model-configuration/README.md) 的 `AUXILIARY_MODEL_PURPOSE_REGISTRY`（`apps/renderer/domains/model-configuration/features/purpose-model-bindings/definitions/modelPurposes.ts`）登记默认模型策略与思考强度策略，并在设置页的用途文案里补名称和说明。
 4. 测试覆盖真实业务：正常结果、失败、取消，以及这个用途特有的整理规则。
 
 缺少任何一处登记，类型检查不会通过。
@@ -36,9 +36,9 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 
 ## 4. 模型配置
 
-每种用途在登记里写明两件事：用户没有单独选模型时沿用主模型还是必须先选定；思考强度沿用主模型还是取最低档。用户的选择由 [`model-configuration`](../../apps/renderer/domains/model-configuration/README.md) 保存。
+每种用途的默认模型策略（未单独选模型时沿用主模型还是必须先选定）、思考强度策略（沿用主模型当前档位还是取所选模型支持的最弱档），以及用户的显式选择，均归 [`model-configuration`](../../apps/renderer/domains/model-configuration/README.md) 拥有（策略登记在 `AUXILIARY_MODEL_PURPOSE_REGISTRY`，选择持久化在 Pinia id `models` 下），不放入 `@app/schemas`。
 
-界面请求只在 Renderer 统一入口解析一次，向 Host 发送已选模型和思考档位。后端调用由装配方提供已解析的模型。业务代码不读模型设置，不写模型名，不写“没有就换另一个”的判断。没有可用模型时明确报错，由界面引导用户去设置。
+界面请求只在 Renderer 统一入口（`@app/model-inference`）通过 `model-configuration` 的公开入口解析一次，向 Host 发送已选模型和思考档位。后端调用由装配方提供已解析的模型。业务代码不读模型设置，不写模型名，不写“没有就换另一个”的判断。没有可用模型时明确报错，由界面引导用户去设置。
 
 ## 5. 用量与诊断
 

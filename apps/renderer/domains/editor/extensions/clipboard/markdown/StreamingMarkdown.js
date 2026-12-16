@@ -5,11 +5,9 @@
  *
  * AI 服务调用说明 (已废弃 - 现由外部组件处理):
  * - 旧命令使用的服务函数: startSseStreaming, stopSseStreaming (已废弃)
- * - 新的处理方式: 外部组件 (如 EditorContent.vue) 直接使用 generateTextStream
- * - 后端 API 端点: POST /api/v1/generate/stream
- * - 请求体 (Payload): { prompt, prompt_key, context_before, context_after, model_id }
- * - 响应处理: 此扩展现在只负责内容显示，流处理由外部组件通过统一API处理。
- * - 关联的 Prompt Key: 根据调用上下文而变化 (例如，当被 EditorContent.vue 使用时为 DEFAULT_PROMPT_KEY)。
+ * - 新的处理方式: 外部组件 (如 useAiWritingController) 通过 @app/model-inference 的 streamOneShot 调用一次性生成接口
+ * - 后端 API 端点: POST /api/v1/ai/one-shot
+ * - 响应处理: 此扩展现在只负责内容显示，流处理由外部组件通过统一入口处理。
  */
 // src/renderer/shared/extensions/markdown/StreamingMarkdown.js
 /**
@@ -24,8 +22,6 @@ export { STREAMING_PLUGIN_KEY } from './definitions/streamingPluginKey';
 
 // 导入极简处理器
 import { processQueue } from './streaming/queueProcessor';
-// 导入统一的API服务
-import { generateTextStream } from '@app/model-inference';
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
 
 // 定义扩展

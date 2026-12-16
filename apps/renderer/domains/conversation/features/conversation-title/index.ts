@@ -5,7 +5,6 @@ export type {
   ConversationTitleCoordinatorDependencies,
 } from './definitions/conversationTitle';
 export {
-  buildAutomaticConversationTitlePrompt,
   buildFallbackConversationTitle,
   normalizeConversationTitleText,
 } from './functions/conversationTitleText';

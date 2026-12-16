@@ -6,9 +6,10 @@ import { isObjectLike } from '@linnya/foundation';
 import type { Ref } from 'vue'
 import type { Editor } from '@tiptap/vue-3'
 import { PositionUtils } from '../extensions/position/PositionUtils'
-import { WRITING_PROMPT_KEY } from '@app/schemas'
-import { determineModelId } from '@app/model-inference'
-import { generateTextStream } from '@app/model-inference'
+import { PromptKeys } from '@app/schemas'
+import { isOneShotModelUnavailableError, streamOneShot } from '@app/model-inference'
+import { useNotificationStore } from '@/app/notification'
+import { useAiSettingsStore } from '@/shared/stores/aiSettings'
 import type { StreamingHandlers } from './useStreamingHandlers'
 import type { StreamingStateSnapshot } from '../extensions/clipboard/markdown/StreamingMarkdownCommands'
 import type { StreamingWriteCheckpoint } from '../features/AiWriting/functions/streamingWriteCheckpoint'
@@ -127,6 +128,21 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
     // 隐藏AI提示框
     uiStore.hideAiPrompt()
 
+    // 写作期间暂停自动补全，防止增量写入触发补全干扰；通过引用计数释放函数确保
+    // 写作途中再次触发写作时，先结束的一次不会提前解除仍在进行中的暂停状态。
+    const releaseAutocompletePause = useAiSettingsStore().acquireProgrammaticAutocompleteDisable()
+    let streamSteps: Promise<void> = Promise.resolve()
+    let streamStarted = false
+
+    // 分片、撤回与收尾按到达顺序一个接一个处理：分片要等解析完才写进文档，
+    // 撤回必须排在已到分片之后、重试分片之前，否则作废的文字会在撤回之后才落下。
+    // 某一步出错只记日志，后面的收尾照常进行，流式状态不会停在“生成中”。
+    const inOrder = (step: () => Promise<void>): void => {
+      streamSteps = streamSteps.then(step).catch((error: unknown) => {
+        console.error(`[编辑器] AI 写作流式步骤失败: ${getErrorMessage(error, message)}`)
+      })
+    }
+
     try {
       // 初始化 WASM StreamingParser
       const initialized = await initializeParser()
@@ -166,7 +182,7 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
               ? blockInfo.rootBlock.pos + blockInfo.rootBlock.node.nodeSize
               : triggerPos
         }
-      } catch (e) {
+      } catch {
         // 保留 initialInsertPos 为 triggerPos
       }
 
@@ -181,6 +197,7 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
       const checkpoint: StreamingWriteCheckpoint = { doc: editor.value.state.doc, streamingState }
       // 命令 setStreamingState 由 StreamingMarkdown 扩展提供（类型声明在 StreamingMarkdownCommands.ts）
       editor.value.commands.setStreamingState(streamingState)
+      streamStarted = true
 
       // 准备上下文
       const { getWritingStructuredContext } = await import(
@@ -189,73 +206,58 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
       const { context_before: contextBefore, context_after: contextAfter } =
         await getWritingStructuredContext(editor.value)
 
-      // 写作属于可配置辅助任务；未单独选择时 resolver 会保持“沿用主要模型”的既有行为。
-      const modelId = determineModelId(WRITING_PROMPT_KEY)
+      handlers.onOpen?.()
+      handlers.onStreamBegin?.()
 
-      // 构建请求负载
-      const requestPayload = {
-        prompt: data.prompt,
-        prompt_key: WRITING_PROMPT_KEY,
-        context_before: contextBefore,
-        context_after: contextAfter,
-        model_id: modelId,
-      }
-
-      /**
-       * 启动统一的流式生成（不再经过侧边栏/assistantStore 链路）
-       *
-       * 中文说明：
-       * - 以前会借用 Conversation 的任务编排器与侧边栏事件系统；
-       * - 现在 AiWriting 退化为“编辑器内的简单生成”，仅消费 `final_answer_chunk` 文本流并写入编辑器。
-       */
-      // 分片、撤回与收尾按到达顺序一个接一个处理：分片要等解析完才写进文档，
-      // 撤回必须排在已到分片之后、重试分片之前，否则作废的文字会在撤回之后才落下。
-      // 某一步出错只记日志，后面的收尾照常进行，流式状态不会停在“生成中”。
-      let streamSteps: Promise<void> = Promise.resolve()
-      const inOrder = (step: () => Promise<void>): void => {
-        streamSteps = streamSteps.then(step).catch((error: unknown) => {
-          console.error(`[编辑器] AI 写作流式步骤失败: ${getErrorMessage(error, message)}`)
-        })
-      }
-
-      // 直接走 unifiedApiService：只关注文本 chunk，不产生侧边栏对话/步骤。
-      void generateTextStream(
-        requestPayload,
+      let hasDeltaSinceReset = false
+      const finalText = await streamOneShot(
+        PromptKeys.WRITING,
         {
-          onOpen: () => {
-            handlers.onOpen?.()
-            handlers.onStreamBegin?.()
-          },
-          onTextChunk: (textChunk: string) => {
+          instruction: data.prompt,
+          contextBefore: contextBefore ?? '',
+          contextAfter: contextAfter ?? '',
+        },
+        {
+          onDelta: (textChunk: string) => {
+            hasDeltaSinceReset = true
             inOrder(() => handlers.onTextChunk(textChunk))
           },
-          onTextReset: () => {
+          onReset: () => {
+            hasDeltaSinceReset = false
             inOrder(() => handlers.onTextReset(checkpoint))
           },
-          onStreamEnd: () => {
-            // 统一视为成功结束；失败会走 onError
-            inOrder(async () => {
-              await handlers.onStreamEnd(true)
-              await handlers.onClose()
-            })
-          },
-          onError: () => {
-            // 这里把错误透传给编辑器侧的错误处理逻辑（会 finalize + 标记 error）
-            const errorMessage = message('editor.aiWriting.error.streamRequestFailed')
-            inOrder(async () => {
-              await handlers.onError(errorMessage, 'api_error')
-              await handlers.onStreamEnd(false, errorMessage)
-              await handlers.onClose()
-            })
-          },
-        }
-      ).catch((error: unknown) => {
-        // 中文说明：unifiedApiService 内部会回调 onError 并抛出错误；
-        // 这里承接 Promise rejection，避免控制台出现“未处理的 Promise 拒绝”。
-        console.error('[编辑器] unifiedApiService.generateTextStream 未捕获异常:', error)
+        },
+      )
+
+      // 仅返回终态 result 而无分片时，把最终正文补写入编辑器。
+      if (!hasDeltaSinceReset && finalText.length > 0) {
+        inOrder(() => handlers.onTextChunk(finalText))
+      }
+
+      inOrder(async () => {
+        await handlers.onStreamEnd(true)
+        await handlers.onClose()
       })
+      await streamSteps
     } catch (error: unknown) {
-      console.error(`[编辑器] AI 生成异常: ${getErrorMessage(error, message)}`)
+      console.error(`[编辑器] AI 写作请求失败: ${getErrorMessage(error, message)}`, error)
+      if (isOneShotModelUnavailableError(error)) {
+        useNotificationStore().show(error.message, 'error')
+      }
+      if (streamStarted) {
+        const errorMessage = isOneShotModelUnavailableError(error)
+          ? error.message
+          : message('editor.aiWriting.error.streamRequestFailed')
+        const errorCode = isOneShotModelUnavailableError(error) ? error.code : 'api_error'
+        inOrder(async () => {
+          await handlers.onError(errorMessage, errorCode)
+          await handlers.onStreamEnd(false, errorMessage)
+          await handlers.onClose()
+        })
+        await streamSteps
+      }
+    } finally {
+      releaseAutocompletePause()
     }
   }
 

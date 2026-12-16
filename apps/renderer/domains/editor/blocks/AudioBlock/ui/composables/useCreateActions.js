@@ -8,6 +8,7 @@ import { useAudioContentActions } from '../../runtime.js';
  */
 
 import { useNotificationStore } from '@/app/notification';
+import { isOneShotModelUnavailableError } from '@app/model-inference';
 import { useAudioContentStore, useAudioRuntimeStore } from '../../store/index.js';
 import { proseMirrorDocToSegments } from '../content-panel/transcriptDataConverter.js';
 import { useTranscriptionRequest } from './useTranscriptionRequest.js';
@@ -101,11 +102,12 @@ const contentActions = useAudioContentActions();
           // 模型重试撤回了已发出的纪要，重新累积。
           summaryContent = '';
         },
-        onStreamEnd: () => {
+        onStreamEnd: (finalSummary) => {
           console.log('✅ [AudioPlayer] 纪要生成完成');
-          
+          const resolvedSummary = typeof finalSummary === 'string' ? finalSummary : summaryContent;
+
           // 保存到 Store
-          contentActions.setSummaryContentDraft(props.blockId, summaryContent);
+          contentActions.setSummaryContentDraft(props.blockId, resolvedSummary);
           // 自动显示面板并切换到纪要 tab
           runtimeStore.updateRuntime(props.blockId, {
             isPanelVisible: true,
@@ -117,9 +119,10 @@ const contentActions = useAudioContentActions();
         onError: (error) => {
           console.error('❌ [AudioPlayer] 纪要生成失败:', error);
           notificationStore.show(
-            resolveCurrentEditorMessage('editor.audioBlock.toast.generateFailed'),
-            'error',
-            3000
+            isOneShotModelUnavailableError(error)
+              ? error.message
+              : resolveCurrentEditorMessage('editor.audioBlock.toast.generateFailed'),
+            'error'
           );
         }
       },
@@ -160,6 +163,10 @@ const contentActions = useAudioContentActions();
       }
     } catch (error) {
       console.error('❌ [AudioPlayer] 创建内容失败:', error);
+      if (isOneShotModelUnavailableError(error)) {
+        // generateSummaryFromTranscript 的 onError 已提示具体缺模型说明，避免重复弹通用失败通知。
+        return;
+      }
       notificationStore.show(
         resolveCurrentEditorMessage('editor.audioBlock.toast.operationFailed'),
         'error',

@@ -95,12 +95,12 @@
  * @file EditorContent.vue
  * @description 核心组件，渲染 Tiptap 编辑器并处理通用内容生成的 AI 提示提交。
  *
- * AI 服务调用说明（AiWriting 简化链路）:
- * - 服务函数：通过 AiWritingController 直接调用 unifiedApiService.generateTextStream（不再经过 assistantStore / 侧边栏编排器）。
- * - 后端 API 端点：POST /api/v1/conversation/next (SSE)。
- * - 请求体 (Payload)：{ conversation_id, new_events: [user_input], options: { mode, model_id, context_before, context_after, promptKey } }。
+ * AI 服务调用说明（AiWriting 一次性调用链路）:
+ * - 服务函数：通过 AiWritingController 调用 @app/model-inference 的 streamOneShot（不再经过 assistantStore / 侧边栏编排器）。
+ * - 后端 API 端点：POST /api/v1/ai/one-shot (SSE)。
+ * - 请求体 (Payload)：{ purpose: 'writing', input: { instruction, contextBefore, contextAfter }, modelId, reasoningEffort? }。
  * - 响应处理：
- *   - 前端只消费 SSE `final_answer_chunk` 的纯文本增量，并通过 `handlers.onTextChunk(rawText)` 写入编辑器；
+ *   - 前端消费 SSE `delta` / `reset` / `result`，并通过 `handlers.onTextChunk(rawText)` 写入编辑器；
  *   - 原始文本仍由 WasmStreamingParser 解析成块事件，最终由 processQueue 更新编辑器内容。
  * - 重要约束：该链路不会在侧边栏创建对话/任务记录，也不会发送侧边栏消息。
  */

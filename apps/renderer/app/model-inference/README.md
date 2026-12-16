@@ -1,20 +1,34 @@
 # Renderer 模型请求装配
 
-本模块拥有编辑辅助等既有生成请求的跨能力装配：从 model-configuration 的公开合同读取用途绑定和推理设置，再通过 shared 的本地 Backend HTTP 客户端发送请求、消费流和调度回调。它不拥有模型配置状态、Provider SDK 或 Backend Agent loop。
+本模块是 Renderer 发起模型生成请求的唯一装配边界：从 `model-configuration` 的公开合同与共享用途规则解析模型和思考强度，再通过 shared 的本地 Backend HTTP 客户端发送请求、消费 SSE 流并交付结果。它不拥有模型配置状态、Provider SDK 或 Backend Agent loop；AI 调用分类与总约束见 [`docs/development/ai-calls.md`](../../../../docs/development/ai-calls.md)。
 
-公开入口是 `@app/model-inference`。请求字段与回调名沿用原有合同；本模块收回了过去混在 shared/aiService 的产品默认值与生成流程。通用 HTTP/会话刷新和无模型选择规则的 Ollama 发现继续在 shared；model-configuration 的发现 adapter 不反向导入此生成入口。
+公开入口是 `@app/model-inference`，全部使用 TypeScript 编写，不保留手写 `.d.ts`。通用 HTTP/会话刷新与无模型选择规则的 Ollama 发现继续留在 shared；`model-configuration` 的发现 adapter 不反向导入本模块。
 
-旧 `/agent/invoke` 的 agentStreamService/agentEventProcessor 已没有任何生产调用方，本次删除，不为退役链路新增 App API。当前生成消费者只使用仍在使用的 generateText/generateTextStream 与用途默认值。
+## 一次性 AI 调用（`runOneShot` / `streamOneShot`）
 
-## 流的读取与成败
+自动补全、AI 写作、翻译、音频纪要和对话标题统一通过 `@app/model-inference` 的 `runOneShot`（等待完整结果）或 `streamOneShot`（边生成边接收 `onDelta` / `onReset`）请求 `POST /api/v1/ai/one-shot`。
 
-两个入口通过同一处代码装配编辑请求并发送到 Backend。缓冲入口另发送后台通道、事件显示范围和自动补全提示；逐段回调入口沿用共用字段。请求正文只发给本地 Backend。
+- **强类型输入**：参数为用途键 `P extends OneShotPurpose`、对应输入 `OneShotInput<P>` 和可选 `options`（`signal`、流式回调 `onDelta` / `onReset`）。用途写错或缺少字段在编译期报错，运行时再以 `OneShotGenerationRequestSchema` 兜底校验，拦截 JS 调用方传入的空串或多余字段。
+- **单点解析模型与思考强度**：业务调用方不读模型配置、不传 `modelId` 或 `reasoningEffort`。`resolveOneShotModelConfig` 只通过 [`model-configuration`](../../domains/model-configuration/README.md) 的公开入口 `readAuxiliaryPurposeExecutionBinding`（不深入内部文件）一次性取得最终绑定：
+  - `defaultStrategy` 为 `primary_model` 时未显式选择则跟随主模型，`fixed_model` 时必须为该用途显式选择模型；
+  - `reasoningStrategy` 为 `lowest_supported` 时取所选模型支持的最弱思考档，`follow_primary` 时沿用主模型当前思考档；
+  - 无可用模型时不发请求，直接抛出 `OneShotGenerationError`（`kind: 'model_unavailable'`），携带本模块本地化 catalog 的中英文说明，由调用方按各自既有错误通道提示用户（编辑器写作与音频操作走全局通知，自动补全与对话标题保持静默）。
+- **流读取与终态**：`readOneShotEventStream` 与 `/conversation/next` 共用 `orchestration/readServerSentEventFrames.ts`（Linnkit `createServerSentEventFrameParser` 分帧、统一中止与 reader 清理），每个事件按 [`OneShotGenerationEventSchema`](../../../../packages/schemas/src/one-shot-generation/wire.ts) 校验且要求事件名与 `payload.type` 一致。
+  - 收到 `reset` 时调用 `onReset`，调用方丢掉此前收到的分片；
+  - 最终返回 `result.text`（已经过后端按用途整理）；
+  - 收到 `failure`、未收到终态事件即断开，或终态后又出现事件都抛出 `OneShotGenerationError`；
+  - 用户取消统一抛出 `AbortError`。
 
-两个入口共用 `orchestration/readGenerationEventStream.ts` 读 `/conversation/next` 的 SSE：分帧用 Linnkit 的 `createServerSentEventFrameParser`，每个事件用 `validateSSEEvent` 校验，事件名与 payload 类型必须一致。成败只按整条流的收尾判断（`functions/resolveGenerationStreamFailure.ts`）：
+## 独立 Agent 流（`streamAgentRun`）
+
+不需要侧边栏对话线程、但仍依赖后端工具与 Agent loop 的入口（当前为文档审阅 `ReviewSidebar.vue`）使用收窄后的 `streamAgentRun` 请求 `POST /api/v1/conversation/next`（固定 `mode: 'agent'`）。
+
+`streamAgentRun` 只保留 Agent 运行所需的字段，不包含任何一次性用途字段；旧的 `generateText` 与 `unifiedApiService.js` 已删除。
+
+它通过 `orchestration/readGenerationEventStream.ts` 复用 `readServerSentEventFrames.ts` 读取 `/conversation/next` 的 SSE，按 `validateSSEEvent` 校验事件，并由 `functions/resolveGenerationStreamFailure.ts` 依据终态判断成败：
 
 - 收到 `error` / `transport_error`，或 `transport_end` 的原因不是 `complete`，都算失败；
-- 流关闭时没有 `transport_end` 也算失败。运行尚未接纳就出错时 Router 只记日志、直接关流，这是客户端唯一能看到的信号。
+- 流关闭时没有 `transport_end` 也算失败；
+- 失败先回调 `onError` 再抛出，且不回调 `onStreamEnd`；用户取消统一抛 `AbortError`，不回调 `onError`。
 
-模型重试会先发 `final_answer_reset` 撤回已发出的正文：`generateText` 清空已收文字，`generateTextStream` 回调 `onTextReset`，调用方必须丢掉此前收到的分片（编辑器写作把文档换回写作开始时，音频翻译和纪要清空累积的文字），与对话主链路同一语义。
-
-失败时 `generateText` 抛出带后端错误信息的 `GenerationStreamError`，不返回空文字；`generateTextStream` 先回调 `onError` 再抛出，且不回调 `onStreamEnd`，与 HTTP 失败同一合同。用户取消统一抛 `AbortError`，不回调 `onError`。对话主链路有自己的投影读取（`domains/conversation/services/conversationService.ts`），本模块只服务标题、补全、翻译、写作、审阅等生成请求。
+对话主链路继续使用自己的投影读取（`domains/conversation/services/conversationService.ts`），仅从本模块消费 `determineModelId`。定时任务默认模型同步由 `orchestration/syncScheduledDefaultModel.ts` 负责。
