@@ -50,10 +50,12 @@ describe('一次性生成（真实 Workspace 与文字推理装配）', () => {
       {
         request: { modelId, purpose: 'autocomplete', input: {
           contextBefore: '前文', contextAfter: '后文', completionLengthHint: '半句',
-          intent: { key: 'list_next_item', confidence: 0.9 }, recentRejections: [{ suggestionText: '不要重复' }],
-          behaviorSummary: { totalEvents: 2, totalInsertedChars: 7, totalDeletedChars: 1 },
+          intent: { key: 'list_next_item', confidence: 0.9, constraints: ['继续编号'] },
+          recentRejections: [{ suggestionText: '不要重复', userContinuedWith: '改写开头' }],
+          behaviorSummary: { totalEvents: 2, totalInsertedChars: 7, totalDeletedChars: 1, hasLargeRecentDelete: true },
         } },
-        output: '思考： 补全\n\n\n段落 ', result: '补全\n\n段落', data: ['前文', '后文', '半句', '90%', '不要重复', 'Inserted: 7'],
+        output: '思考： 补全\n\n\n段落 ', result: '补全\n\n段落',
+        data: ['前文', '后文', '半句', 'list_next_item', '90%', '继续编号', '不要重复', '改写开头', 'Inserted: 7', 'Large deletion'],
       },
       { request, output: '  正文\n', result: '  正文\n', data: ['前', '私有指令', '后'] },
       {

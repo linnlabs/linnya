@@ -1,12 +1,11 @@
-import { buildPrompt } from '../../prompt.builder';
 import type { OneShotDefinition } from '../definitions';
 import { dataTag } from '../shared/dataTag';
-import { TRANSLATION_SINGLE_TURN_PROMPT } from './prompt';
+import { TRANSLATION_PROMPT } from './prompt';
 import { stripThinkAndReasoning } from '../shared/stripThinkAndReasoning';
 
 export const translation: OneShotDefinition<'translation'> = {
   systemPrompt() {
-    return buildPrompt(TRANSLATION_SINGLE_TURN_PROMPT, {});
+    return TRANSLATION_PROMPT;
   },
   userMessage({ text, targetLanguage, glossary }) {
     const sections = [dataTag('text_to_translate', text), dataTag('target_language', targetLanguage)];

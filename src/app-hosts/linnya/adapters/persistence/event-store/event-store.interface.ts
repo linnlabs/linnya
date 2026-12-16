@@ -123,7 +123,7 @@ export interface IEventStore {
    * 打开已存在 run 的写入会话。
    *
    * 中文备注：
-   * - root agent/chat run 必须先由 linnkit RunSupervisor 注册；
+   * - 对话 Agent 的根运行 必须先由 linnkit RunSupervisor 注册；
    * - 这里只校验父 run 已存在且归属同一 conversation，然后返回写入 token。
    */
   openRunSession(conversationId: string, runId: string): Promise<RunSession>;

@@ -1,94 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
+import type { AgentInvokeRequest } from '../../../context/agent/contracts';
 import { PromptKeys } from '../../prompt.types';
 import { ALL_AGENT_DEFINITIONS_FOR_TESTS } from '../index';
 import systemBatchSummarizerAgent from '../system_batch_summarizer';
 import tableAiFillAgent from '../table_ai_fill';
-import { AnnotationSingleTurnAgentTask } from '../single_turn/annotation/task';
-import { AudioSummarySingleTurnAgentTask } from '../single_turn/audio_summary/task';
-import { AutocompleteSingleTurnAgentTask } from '../single_turn/autocomplete/task';
-import { ConversationTitleSingleTurnAgentTask } from '../single_turn/conversation_title/task';
-import { TranslationSingleTurnAgentTask } from '../single_turn/translation/task';
-import { WritingSingleTurnAgentTask } from '../single_turn/writing/task';
 
-function findByPromptKey(promptKey: string) {
-  return ALL_AGENT_DEFINITIONS_FOR_TESTS.find((definition) => definition.promptKey === promptKey);
-}
-
-describe('single_turn agent configs', () => {
-  it('旧 chat 单轮能力应注册为 tools-disabled agent', () => {
-    const keys = [
-      PromptKeys.AUTOCOMPLETE,
-      PromptKeys.ANNOTATION,
-      PromptKeys.TRANSLATION,
-      PromptKeys.AUDIO_SUMMARY,
-      PromptKeys.CONVERSATION_TITLE,
-      PromptKeys.WRITING,
-    ] as const;
-
-    for (const key of keys) {
-      const def = findByPromptKey(key);
-      expect(def, `missing single_turn agent: ${key}`).toBeDefined();
-      expect(def?.defaultMode).toBe('agent');
-      expect(def?.config?.enableTools).toBe(false);
-      expect(def?.config?.availableTools).toEqual([]);
-      expect(def?.config?.preferredModelCapability).toBe('chat');
-      expect(def?.task?.customTaskClass).toBeDefined();
-    }
-  });
-
-  it('autocomplete 应保留 intent / behavior / rejection 上下文与输出清洗', () => {
-    const task = new AutocompleteSingleTurnAgentTask();
-    const messages = task.buildMessages({
-      query: '',
-      promptKey: PromptKeys.AUTOCOMPLETE,
-      context_before: '前文',
-      context_after: '后文',
-      completionLengthHint: 'Output exactly one sentence.',
-      intentKey: 'list_next_item',
-      intentConfidence: 0.8,
-      intentConstraints: ['Continue the numbered list'],
-      behaviorSummary: {
-        totalEvents: 3,
-        totalInsertedChars: 12,
-        totalDeletedChars: 2,
-        hasLargeRecentDelete: true,
-      },
-      recentRejections: [{ suggestionText: '重复建议', userContinuedWith: '新的输入' }],
-    }, []);
-
-    expect(messages).toHaveLength(2);
-    expect(messages[1]?.content).toContain('<completion_length>');
-    expect(messages[1]?.content).toContain('<user_intent>');
-    expect(messages[1]?.content).toContain('Intent: list_next_item');
-    expect(messages[1]?.content).toContain('<behavior_context>');
-    expect(messages[1]?.content).toContain('<rejected_suggestions>');
-    expect(task.processResponse('<think>hidden</think>reasoning: 正文')).toBe('正文');
-  });
-
-  it('translation 应沿用旧单轮 prompt 包装与响应前缀清洗', () => {
-    const task = new TranslationSingleTurnAgentTask();
-    const messages = task.buildMessages({
-      query: 'hello',
-      promptKey: PromptKeys.TRANSLATION,
-      context_before: 'hello',
-      currentBlockContent: '中文',
-    }, []);
-
-    expect(messages[1]?.content).toContain('<text_to_translate>');
-    expect(messages[1]?.content).toContain('<target_language>');
-    expect(task.processResponse('<think>x</think>Here is the translation: 你好')).toBe('你好');
-  });
-
-  it('annotation 应保留批注请求的上下文包装且不清洗 think 内容', () => {
-    const task = new AnnotationSingleTurnAgentTask();
-    const messages = task.buildMessages({
+describe('内置任务', () => {
+  it('批注通过注册的无工具 Agent 处理上下文，原样返回思考内容和正文', () => {
+    const definition = ALL_AGENT_DEFINITIONS_FOR_TESTS.find(agent => agent.promptKey === PromptKeys.ANNOTATION);
+    const Task = definition?.task?.customTaskClass;
+    if (!Task) throw new Error('缺少批注任务');
+    expect(definition.config?.enableTools).toBe(false);
+    expect(definition.config?.availableTools).toEqual([]);
+    const task = new Task();
+    const request: AgentInvokeRequest = {
       query: '解释这一段',
       promptKey: PromptKeys.ANNOTATION,
       context_before: '上一段',
       current_paragraph: '当前段落',
       context_after: '下一段',
-    }, []);
+    };
+    const messages = task.buildMessages(request, []);
 
     expect(messages).toHaveLength(2);
     expect(messages[0]?.content).toContain('document annotation requests');
@@ -96,60 +29,13 @@ describe('single_turn agent configs', () => {
     expect(task.processResponse('<think>保留</think>正文')).toBe('<think>保留</think>正文');
   });
 
-  it('audio_summary 应支持已包装 transcript 与兜底 context_before，并清洗摘要前缀', () => {
-    const task = new AudioSummarySingleTurnAgentTask();
-    const wrapped = task.buildMessages({
-      query: '<audio_transcript>\n会议记录\n</audio_transcript>',
-      promptKey: PromptKeys.AUDIO_SUMMARY,
-    }, []);
-    const fallback = task.buildMessages({
-      query: '用户请求',
-      promptKey: PromptKeys.AUDIO_SUMMARY,
-      context_before: '转录文本',
-    }, []);
-
-    expect(wrapped[1]?.content).toBe('<audio_transcript>\n会议记录\n</audio_transcript>');
-    expect(fallback[1]?.content).toBe('<audio_transcript>\n转录文本\n</audio_transcript>');
-    expect(task.processResponse('<think>x</think>摘要如下：会议讨论了路线')).toBe('会议讨论了路线');
-    expect(task.processStreamChunk('<think>hidden')).toBe('');
-  });
-
-  it('conversation_title 应包装首条用户消息并清洗单行标题', () => {
-    const task = new ConversationTitleSingleTurnAgentTask();
-    const messages = task.buildMessages({
-      query: '<user_message>\n如何配置知识库模型？\n</user_message>\n<assistant_answer>\n需要在设置中选择嵌入和重排模型。\n</assistant_answer>',
-      promptKey: PromptKeys.CONVERSATION_TITLE,
-    }, []);
-
-    expect(messages[0]?.content).toContain('对话标题生成助手');
-    expect(messages[1]?.content).toContain('<conversation>');
-    expect(messages[1]?.content).toContain('<user_message>');
-    expect(task.processResponse('<think>x</think>标题： “知识库模型配置。”\n多余内容')).toBe('知识库模型配置');
-    expect(task.processStreamChunk('<think>hidden')).toBe('');
-  });
-
-  it('writing 应使用旧编辑器单轮上下文格式，不暴露工具型写作语义', () => {
-    const def = findByPromptKey(PromptKeys.WRITING);
-    const task = new WritingSingleTurnAgentTask();
-    const messages = task.buildMessages({
-      query: '扩写这段',
-      promptKey: PromptKeys.WRITING,
-      context_before: '上文',
-      context_after: '下文',
-    }, []);
-
-    expect(def?.config?.enableTools).toBe(false);
-    expect(messages[0]?.content).toContain('专注的文档编辑AI');
-    expect(messages[1]?.content).toBe('<context_before>\n上文\n</context_before>\n<user_request>\n扩写这段\n</user_request>\n<context_after>\n下文\n</context_after>');
-  });
-
   it('table_ai_fill 应保留工具写表格约束和白名单', () => {
     expect(tableAiFillAgent.promptKey).toBe(PromptKeys.TABLE_AI_FILL);
-    expect(tableAiFillAgent.config.enableTools).toBe(true);
-    expect(tableAiFillAgent.config.availableTools).toEqual([
+    expect(tableAiFillAgent.config?.enableTools).toBe(true);
+    expect(tableAiFillAgent.config?.availableTools).toEqual([
       'write_to_table',
     ]);
-    expect(tableAiFillAgent.config.preferredModelCapability).toBe('tool_calling');
+    expect(tableAiFillAgent.config?.preferredModelCapability).toBe('tool_calling');
 
     const systemPrompt = tableAiFillAgent.task?.systemPromptBuilder?.({
       query: '补全这一行',

@@ -1,7 +1,6 @@
-import { buildPrompt } from '../../prompt.builder';
 import type { OneShotDefinition } from '../definitions';
 import { dataTag } from '../shared/dataTag';
-import { CONVERSATION_TITLE_SINGLE_TURN_PROMPT } from './prompt';
+import { CONVERSATION_TITLE_PROMPT } from './prompt';
 import { stripThinkAndReasoning } from '../shared/stripThinkAndReasoning';
 
 const MAX_TITLE_LENGTH = 40;
@@ -12,7 +11,7 @@ function trimTitleLength(title: string): string {
 
 export const conversationTitle: OneShotDefinition<'conversation_title'> = {
   systemPrompt() {
-    return buildPrompt(CONVERSATION_TITLE_SINGLE_TURN_PROMPT, {});
+    return CONVERSATION_TITLE_PROMPT;
   },
   userMessage({ userText }) {
     const message = dataTag('user_message', userText.replace(/\s+/g, ' ').trim());

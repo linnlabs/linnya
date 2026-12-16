@@ -126,7 +126,7 @@ describe('项目对话页', () => {
       expect(shell.stdout).not.toContain('其他项目的秘密');
     }
     const rows = readProjectConversations(db(), { project_id: projectId }).conversations;
-    // 回复过的 Agent 取根运行、最近在前；标题等内部 Agent 与子运行不算，默认 Agent 为 null。
+    // 回复过的 Agent 取根运行、最近在前；旧标题等内部运行 与子运行不算，默认 Agent 为 null。
     expect(rows.find(row => row.conversation_id === 'a')?.replied_agent_ids).toEqual(['research_v1', null]);
     expect(rows.find(row => row.conversation_id === 'c')?.replied_agent_ids).toEqual([null]);
     expect((await command(['list', '--agent', 'research_v1'])).stdout).toContain('定价10');
@@ -214,6 +214,8 @@ describe('项目对话页', () => {
     addConversation('conv-assistant', '助手对话', null, 900);
     addRun('run-a', 'conv-a', 'default', 10);
     addRun('run-a-title', 'conv-a', 'conversation_title', 11);
+    addRun('run-a-writing', 'conv-a', 'writing', 12);
+    addRun('run-a-annotation', 'conv-a', 'annotation', 13);
     addRun('run-a-research', 'conv-a', 'research_v1', 20);
     addRun('run-a-again', 'conv-a', 'default', 30);
     addRun('run-a-sub', 'conv-a', 'subagent_general', 31, 'run-a-again');

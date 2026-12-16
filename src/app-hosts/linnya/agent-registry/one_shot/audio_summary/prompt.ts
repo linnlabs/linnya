@@ -1,10 +1,4 @@
-import type { PromptTemplate } from '../../prompt.types';
-import { PromptKeys, PromptType } from '../../prompt.types';
-
-export const AUDIO_SUMMARY_SINGLE_TURN_PROMPT: PromptTemplate = {
-  id: PromptKeys.AUDIO_SUMMARY,
-  type: PromptType.AGENT,
-  content: `<role>
+export const AUDIO_SUMMARY_PROMPT = `<role>
 You are an expert content analyst and summary writer, skilled at understanding context and extracting key information from audio transcriptions.
 </role>
 
@@ -44,9 +38,4 @@ You may also receive **user notes** taken during or after the audio session. The
     - Be concise, professional, and ensure the summary is easy to read.
 </output_rules>
 
-You will receive the transcribed audio content with timestamps in the user prompt.`,
-  variables: [],
-  description: 'Flexible audio transcription summary template with automatic context detection.',
-};
-
-export default AUDIO_SUMMARY_SINGLE_TURN_PROMPT;
+You will receive the transcribed audio content with timestamps in the user prompt.`;

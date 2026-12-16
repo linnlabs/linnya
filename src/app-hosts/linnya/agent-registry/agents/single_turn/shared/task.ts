@@ -4,11 +4,8 @@ import type { AiMessage } from '@linnlabs/linnkit/contracts';
 import type { AgentInvokeRequest } from 'src/app-hosts/linnya/context/agent/contracts';
 
 /**
- * 单轮任务基类。
- *
- * 中文备注：
- * - 这些任务的业务语义是“一次请求直接拿文本结果”，不消费历史，也不暴露工具；
- * - 具体字段如何拼 user message 仍由各 task 自己实现，避免把产品字段堆进通用基类。
+ * 单轮 Agent 的消息基类。批注要写入对话，但只消费当前请求的文档上下文。
+ * 具体字段由批注任务拼装，一次性文字生成不经过该基类。
  */
 export abstract class SingleTurnAgentTask extends contextManager.agentTasks.BaseAgentTask {
   readonly supportsFrozenSystemPrompt = true;
@@ -45,11 +42,4 @@ export abstract class SingleTurnAgentTask extends contextManager.agentTasks.Base
 
     return messages;
   }
-}
-
-export function hideThinkTagChunk(chunk: string): string {
-  if (chunk.includes('<think>') || chunk.includes('</think>')) {
-    return '';
-  }
-  return chunk;
 }

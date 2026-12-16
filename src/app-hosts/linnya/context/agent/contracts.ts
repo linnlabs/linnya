@@ -18,27 +18,6 @@ export interface AgentDocumentMetadata {
 
 export type AgentUserQuote = UserQuoteData;
 
-export interface AgentRecentRejection {
-  suggestionText: string;
-  userContinuedWith?: string;
-}
-
-export type AgentAutocompleteIntentKey =
-  | 'continue_paragraph'
-  | 'list_next_item'
-  | 'bridge_to_suffix_delimiter'
-  | 'rewrite_after_large_delete'
-  | 'structure_editing';
-
-export interface AgentAutocompleteBehaviorSummary {
-  totalEvents: number;
-  totalInsertedChars: number;
-  totalDeletedChars: number;
-  recentDeletedChars?: number;
-  hasLargeRecentDelete?: boolean;
-  typingSpeedCps?: number;
-}
-
 export interface AgentInvokeRequest extends AgentProfileRequest {
   /** Host 首次接纳时从实际 AgentDefinition 冻结，供工具目录和执行授权使用。 */
   callerAgentId?: string;
@@ -80,10 +59,4 @@ export interface AgentInvokeRequest extends AgentProfileRequest {
   agent_name?: string;
   agent_system_prompt?: string;
   agent_knowledge?: string;
-  completionLengthHint?: string;
-  recentRejections?: AgentRecentRejection[];
-  intentKey?: AgentAutocompleteIntentKey;
-  intentConfidence?: number;
-  intentConstraints?: string[];
-  behaviorSummary?: AgentAutocompleteBehaviorSummary;
 }

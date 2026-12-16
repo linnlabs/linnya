@@ -85,7 +85,7 @@ src/app-hosts/linnya/adapters/context-injection/
 - `contextMessages`：context-manager 产出的内部 `AiMessage[]`，用于检查裁剪、重排、参数截断是否正确
 - `llmMessages`：真正发给模型的 materialized messages，用于排查 formatter / provider 协议问题
 
-关键点是：runtime 只知道“这里有个 builder”，而不知道具体用了哪个 orchestrator、哪个 `ToolManager`、哪个 task resolver。builder 不拥有第二套摘要 Agent、模型 resolver 或 RuntimeEvent publisher。旧 chat 任务已迁到 tools-disabled `single_turn` agent，默认上下文构建器不再保留 chat 分支。
+关键点是：runtime 只知道“这里有个 builder”，而不知道具体用了哪个 orchestrator、哪个 `ToolManager`、哪个 task resolver。builder 不拥有第二套摘要 Agent、模型 resolver 或 RuntimeEvent publisher。写入对话的批注使用无工具 Agent。自动补全等[一次性文字生成](../../application/one-shot-generation/README.md)直接按用途组装消息，不经过此构建器。
 
 ### 5.2 ToolContext 宿主注入链路
 

@@ -293,7 +293,7 @@ getAutocompleteStructuredContext() 收集上下文
     ↓
 runOneShot(PromptKeys.AUTOCOMPLETE, input, { signal }) → POST /api/v1/ai/one-shot
     ↓
-后端 AutocompleteTask.buildMessages() 构建 prompt
+后端按补全用途拼装固定说明与用户数据
     ↓
 AI 模型生成
     ↓
@@ -366,18 +366,19 @@ Tab 接受 / 继续输入拒绝
 
 ### 3) 意图预测（IntentPredictor）
 
-**职责**：输出 `intentKey + confidence + generationPolicy`，用于指导触发与生成。
+[意图预测器](./services/IntentPredictor.ts)输出意图、置信度和生成策略，用于指导触发与生成。
 
 #### 3.1 规则/打分器（阶段 1，强烈推荐先做）
 
 优点：可解释、稳定、可快速迭代。
 
-常见意图（建议从 5 个开始）：
+意图分为五种。
 
 - **continue_paragraph**：正常续写
 - **list_next_item**：继续列点
 - **bridge_to_suffix_delimiter**：收束并衔接到后缀分隔符（例如 `---`）
 - **rewrite_after_large_delete**：大删后重写（更保守、减少打扰）
+- **structure_editing**：编辑文档结构，跳过补全
 
 #### 3.2 轻量模型/后端分类（阶段 2，可选）
 
@@ -386,19 +387,9 @@ Tab 接受 / 继续输入拒绝
 
 ---
 
-## “发给 AI 什么” 的建议（最小可用）
+## 意图与生成输入
 
-我们不建议把完整“行为序列”或“被删全文”直接发给 AI。推荐传递：
-
-- **intentKey**：例如 `rewrite_after_large_delete`
-- **confidence**：0–1
-- **behaviorSummary**：结构化摘要（例如 `deletedChars=420`, `deleteBurstMs=900`, `afterDeletePauseMs=600`, `suffixDelimiter=true`）
-
-并在后端 prompt 中将其作为额外约束，影响：
-
-- 是否触发（冷却时间）
-- 补全长度（更短/更长）
-- 输出形态（禁止新标题/分隔符、必须衔接后缀等）
+触发时机和补全长度由编辑器决定。请求只发送 `intent` 中的意图、置信度和可选约束，以及 `behaviorSummary` 中的编辑次数、插入和删除字符数等统计，省去完整行为序列与被删原文。拒绝记录单独传入，细节见下文。
 
 ---
 
@@ -436,16 +427,9 @@ Tab 接受 / 继续输入拒绝
 - 大删/结构调整期间，补全明显减少打扰
 - 遇到 `---`/标题等后缀结构时，补全更稳定地“收束并衔接”
 
-### 阶段 C：意图透传到后端（中优先级）
+### 阶段 C：意图传给后端
 
-**目标**：把 `intentKey/behaviorSummary` 作为 autocomplete 专属字段透传给后端，进入 prompt 约束。
-
-**实现点（建议）**：
-
-- 扩展前端请求参数（Autocomplete 专属 options）
-- 后端 `ConversationOptions`/extender 透传
-- `AutocompleteTask.buildFormattedUserMessage()` 附加：
-  - `<intent>`/`<behavior>` 标签（结构化，不包含全文）
+[补全请求服务](./services/AutocompleteAiService.ts)把预测的意图、置信度和约束放进 `intent`，把编辑统计放进 `behaviorSummary`。后端按用途将这些数据与光标前后文分区放入用户消息。
 
 ### 阶段 D：模型化意图预测（低优先级，可选）
 
@@ -491,32 +475,13 @@ Tab 接受 / 继续输入拒绝
 - **收集内容**：仅提取“本次变更新增的插入文本”（insert/paste/replace 的新增部分），不会再用“光标前 N 个字符”这种会混入上下文的截断方式。
 - **不记录的情况**：纯删除、纯光标移动不会写入 `userContinuedWith`（避免误导为 “user then typed”）。
 
-## API 请求参数
+## 一次性补全请求
 
-```typescript
-{
-  prompt: '',
-  prompt_key: 'autocomplete',
-  context_before: string,           // 光标前的上下文
-  context_after: string,            // 光标后的上下文
-  completion_length_hint: string,   // 补全长度提示
-  recent_rejections?: Array<{       // 最近被拒绝的建议
-    suggestionText: string,
-    userContinuedWith?: string,
-  }>,
-}
-```
+[补全请求服务](./services/AutocompleteAiService.ts)通过 [Renderer 统一入口](../../../../app/model-inference/README.md)发送光标前后文、补全长度和可选的拒绝记录、意图与行为摘要。结构见[用途输入](../../../../../../packages/schemas/src/one-shot-generation/purposes.ts)。模型选择和思考档位由统一入口读取。取消信号随请求传到后端。
 
-## 后端 Prompt 模板
+[补全定义](../../../../../../src/app-hosts/linnya/agent-registry/one_shot/autocomplete/index.ts)负责拼装用户消息。[固定说明](../../../../../../src/app-hosts/linnya/agent-registry/one_shot/autocomplete/prompt.ts)要求衔接光标前后文、匹配文风与长度、避免重复被拒建议，只输出补全文字。
 
-位置：`src/prompts/templates/chat/autocomplete.ts`
-
-主要规则：
-1. 仅输出补全文本，无前言、无 markdown
-2. 严格匹配用户的写作风格
-3. 避免 AI 腔调
-4. 遵循 `<completion_length>` 指令
-5. 避免重复 `<rejected_suggestions>` 中的建议
+[执行器](../../../../../../src/app-hosts/linnya/application/one-shot-generation/README.md)过滤思考内容并处理重试。界面等待完整结果，只用整理后的正文展示建议。补全不读取对话历史，也不创建 Agent 运行。
 
 ## 相关文件
 
@@ -527,142 +492,3 @@ Tab 接受 / 继续输入拒绝
 - **上下文工具**：`apps/renderer/domains/editor/features/AutoComplete/config/contextConfig.ts`
 - **拒绝追踪**：`apps/renderer/domains/editor/features/AutoComplete/services/RejectionTracker.ts`
 - **类型定义**：`apps/renderer/domains/editor/features/AutoComplete/types/index.ts`
-
-### 后端文件
-- **任务处理器**：`src/features/context-manager/chat/tasks/autocomplete.ts`
-- **Prompt 模板**：`src/prompts/templates/chat/autocomplete.ts`
-- **请求 Schema**：`src/features/context-manager/chat/schemas.ts`
-- **参数透传 Extender**：`src/features/conversation/flow/services/history-builder/extenders/autocomplete-options.extender.ts` 🆕
-- **API Schema**：`packages/schemas/src/api-dtos.ts` (ConversationOptions)
-- **Agent Schema**：`src/features/context-manager/agent/schemas.ts` (AgentInvokeRequest)
-
----
-
-## 数据流详解
-
-### 完整请求链路
-
-```
-前端 (Autocomplete.js)
-    ↓
-    收集上下文、补全长度、拒绝记录
-    ↓
-runOneShot(PromptKeys.AUTOCOMPLETE, input, { signal })
-    ↓
-POST /api/v1/ai/one-shot
-    ↓
-ConversationOptions (Zod 验证)
-    ✓ completionLengthHint
-    ✓ recentRejections
-    ↓
-HistoryBuilder.buildForAgent()
-    ↓
-AutocompleteOptionsExtender (透传字段)
-    ↓
-AgentInvokeRequest
-    ✓ completionLengthHint
-    ✓ recentRejections
-    ↓
-AgentMessageOrchestrator.processAgentConversation()
-    ↓
-AutocompleteSingleTurnAgentTask.buildMessages(AgentInvokeRequest)
-    ↓
-构建包含 <completion_length> 和 <rejected_suggestions> 的消息
-    ↓
-AI 模型生成
-    ↓
-返回补全文本
-```
-
-### 关键扩展点
-
-**AutocompleteOptionsExtender** (`autocomplete-options.extender.ts`) 🆕：
-- 作用：从 `ConversationNextRequest.options` 提取 autocomplete 专属字段
-- 触发条件：`promptKey === 'autocomplete'`
-- 透传字段：
-  - `completionLengthHint`: 补全长度提示
-  - `recentRejections`: 拒绝反馈列表
-
----
-
-## 📝 AutocompleteTask：自动补全任务
-
-`AutocompleteTask` 是一个轻量级的文本补全任务，用于在用户输入时提供智能续写建议。
-
-### 特性
-
-- **补全长度控制**：支持短（1句话）、中（2-3句话）、长（1段话）三种长度
-- **拒绝反馈机制**：记录被拒绝的建议，避免重复推荐
-- **简单处理模式**：使用 `useSimpleProcessing = true`，跳过复杂的上下文构建流程
-
-### 文件位置
-
-| 文件 | 说明 |
-|------|------|
-| `tasks/autocomplete.ts` | 任务处理器实现 |
-| `src/prompts/templates/chat/autocomplete.ts` | Prompt 模板 |
-
-### 请求参数
-
-```typescript
-interface AutocompleteRequest {
-  contextBefore: string;           // 光标前的上下文
-  contextAfter: string;            // 光标后的上下文
-  currentBlockContent?: string;    // 当前块内容
-  completionLengthHint?: string;   // 补全长度提示
-  recentRejections?: Array<{       // 最近被拒绝的建议
-    suggestionText: string;
-    userContinuedWith?: string;
-  }>;
-}
-```
-
-### 补全长度提示
-
-| 长度 | Prompt 提示 |
-|------|-------------|
-| 短 | `Output exactly 1 short sentence.` |
-| 中 | `Output 2-3 sentences.` |
-| 长 | `Output a full paragraph.` |
-
-### 用户消息格式
-
-```xml
-<completion_length>
-Output 2-3 sentences.
-</completion_length>
-
-<text_before>
-光标前的文本内容...
-</text_before>
-
-<cursor_position>
-当前块内容...
-</cursor_position>
-
-<text_after>
-光标后的文本内容...
-</text_after>
-
-<rejected_suggestions>
-The following suggestions were rejected. Do NOT repeat them or suggest anything similar:
-1. "被拒绝的建议1" (user then typed: "用户继续输入的文本")
-2. "被拒绝的建议2"
-</rejected_suggestions>
-```
-
-### Prompt 模板规则
-
-1. **仅输出补全文本**：无前言、无 markdown、无解释
-2. **风格模仿**：严格匹配用户的写作风格
-3. **避免 AI 腔调**：避免陈词滥调、不必要的引号、生硬的过渡
-4. **逻辑流畅**：补全必须逻辑上延续前文并平滑过渡到后文
-5. **长度控制**：严格遵循 `<completion_length>` 指令
-6. **避免重复**：不输出与 `<rejected_suggestions>` 相似的内容
-
-### 响应处理
-
-`processResponse` 方法会：
-1. 移除 `<think>...</think>` 标签及其内容
-2. 移除 `reasoning:`、`思考:`、`thought:` 等标记
-3. 移除多余的换行符

@@ -2,14 +2,8 @@
  * @file src/app-hosts/linnya/agent-registry/registry.ts
  * @description AgentRegistry：统一管理“可调用 agent（promptKey）”的定义与扩展点注册
  *
- * 当前阶段目标（最小可用）：
- * - 提供一个集中式注册表：声明每个 promptKey 需要的 HistoryBuilderExtender / RequestEnricher
- * - Flow 主链路只需调用一次 ensureBuiltinAgentIntegrationsRegistered()
- *
- * 后续演进方向（不在本次改动范围）：
- * - 把工具策略（enableTools/availableTools/knowledgeBaseId）也收口到这里并替代 createAgentOptions
- * - 支持“内部调用”：通过 agentId 一键构造 AgentInvokeRequest（避免各处手动拼字段）
- * - 支持 PersonaRegistry：统一管理 Review 等场景的 LLM 角色（内置/DB/远程配置）
+ * HistoryBuilder 与 RunBootstrapper 的初始化时机不同，各自从同一批定义注册扩展器和增强器。
+ * 运行期启用状态由 AgentDefinitionResolver 判定，一次性文字生成不注册 Agent 扩展。
  */
 
 import type { AgentDefinition, AgentRegistryDependencies } from './types';

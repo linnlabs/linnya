@@ -79,7 +79,7 @@ export interface AgentConfiguration {
    * 模型选择策略（建议使用：比 defaultModelId 更“可读”）
    *
    * 设计目标：
-   * - 让每个角色的 `index.ts` 能把“默认选模规则”写清楚（例如 default=用户主模型、translation=用户辅模型）；
+   * - 让每个角色在 `index.ts` 声明选模规则，例如默认 Agent 使用主模型；
    * - 避免后端拍脑袋硬编码一个具体模型 id，绕过前端 `determineModelId` 的主/辅模型选择。
    *
    * 约束：
@@ -267,8 +267,7 @@ export interface AgentDefinition {
   /**
    * 默认运行模式。
    *
-   * 中文备注：执行链路已统一为 agent；纯文本/单轮能力通过
-   * `enableTools:false` / `availableTools:[]` 表达，而不是恢复 chat 模式。
+   * 写入对话的批注等无工具 Agent 仍由 Flow 执行。一次性文字生成在 one_shot 中独立登记。
    */
   defaultMode: 'agent';
 
@@ -281,7 +280,7 @@ export interface AgentDefinition {
   newRunUnavailableReason?: string;
 
   /**
-   * 宿主内部的辅助 Agent（标题生成、编辑器单轮写作、批量收尾等）。
+   * 宿主内部的辅助 Agent（对话批注、表格填充、批量收尾等）。
    *
    * 它们的运行可能挂在某个对话上，但不是对话里“谁回复了、派出了谁”的答案；
    * 读取合同（例如项目对话页）统计 Agent 时排除它们。不影响执行、恢复或权限。

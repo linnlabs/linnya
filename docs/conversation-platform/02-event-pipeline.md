@@ -161,7 +161,7 @@ Renderer transport owner 对 reader 的唯一正式收口是判别联合 `Conver
 | 用途 | lane | visibility | 进正文？ | 进 foreground context？ |
 |---|---|---|---|---|
 | 对话正文 run | `foreground` | `conversation` | ✅ | ✅ |
-| 自动标题 / 摘要等辅助 run | `auxiliary` | `none` | ❌ | ❌ |
+| 不写入对话的辅助 Agent 运行 | `auxiliary` | `none` | ❌ | ❌ |
 | child run 事实 | `child` | `parent-trace` | ❌（只经 parent `subrun_trace` 展示） | ❌ |
 
 Conversation 主 read model、foreground Agent history、用户消息计数和预览**只**消费 `lane=foreground / visibility=conversation`。

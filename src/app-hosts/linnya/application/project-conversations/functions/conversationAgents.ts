@@ -9,7 +9,7 @@ export interface ConversationAgents {
 }
 
 /**
- * 把运行事实归成“谁回复了、派出了谁”。内部 Agent（标题生成等）不算；
+ * 把运行事实归成“谁回复了、派出了谁”。内部运行（含旧版标题生成）不算；
  * 未记录 Agent 的运行与默认 Agent 一样记为 null，按读取合同的统一写法合并。
  */
 export function groupConversationAgents(

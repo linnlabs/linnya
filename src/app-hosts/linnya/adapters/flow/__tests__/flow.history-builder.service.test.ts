@@ -55,7 +55,7 @@ describe('HistoryBuilder user input context', () => {
     expect(request?.maxSteps).toBe(800);
   });
 
-  it('uses agent query wrapping for single-turn compatible requests', () => {
+  it('uses agent query wrapping for annotations', () => {
     const timestamp = new Date(2026, 5, 18, 9, 7, 5).getTime();
 
     const request = HistoryBuilder.buildForAgent(
@@ -69,7 +69,7 @@ describe('HistoryBuilder user input context', () => {
       )],
       [],
       {
-        promptKey: PromptKeys.DEFAULT,
+        promptKey: PromptKeys.ANNOTATION,
       },
     );
 

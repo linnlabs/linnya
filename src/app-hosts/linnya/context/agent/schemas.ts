@@ -124,39 +124,6 @@ export const AgentInvokeRequestSchema = z
     agent_system_prompt: z.string().optional().describe('角色system prompt（后端注入）'),
     agent_knowledge: z.string().optional().describe('角色knowledge（后端注入）'),
   })
-  .extend({
-    completionLengthHint: z.string().optional().describe('补全长度提示'),
-    intentKey: z
-      .enum([
-        'continue_paragraph',
-        'list_next_item',
-        'bridge_to_suffix_delimiter',
-        'rewrite_after_large_delete',
-        'structure_editing',
-      ])
-      .optional(),
-    intentConfidence: z.number().optional(),
-    intentConstraints: z.array(z.string()).optional(),
-    behaviorSummary: z
-      .object({
-        totalEvents: z.number(),
-        totalInsertedChars: z.number(),
-        totalDeletedChars: z.number(),
-        recentDeletedChars: z.number().optional(),
-        hasLargeRecentDelete: z.boolean().optional(),
-        typingSpeedCps: z.number().optional(),
-      })
-      .optional(),
-    recentRejections: z
-      .array(
-        z.object({
-          suggestionText: z.string().describe('被拒绝的建议文本'),
-          userContinuedWith: z.string().optional().describe('用户拒绝后继续输入的文本'),
-        })
-      )
-      .optional()
-      .describe('最近被拒绝的建议列表'),
-  })
   .superRefine((request, ctx) => {
     if (request.currentUserAttachments !== undefined && request.currentUserEventId === undefined) {
       ctx.addIssue({

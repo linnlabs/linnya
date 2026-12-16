@@ -52,7 +52,7 @@ export const ProjectConversationRowSchema = z.object({
   title: z.string(),
   /**
    * 这个对话里实际回复过的 Agent：根运行按 Agent 去重，最近回复的在前。
-   * 标题生成等内部 Agent 不算；还没有回复时为空数组。
+   * 内部 Agent 和历史标题运行不算；还没有回复时为空数组。
    */
   replied_agent_ids: z.array(ReadModelAgentId),
   /** 对话当前选用的 Agent，下一次回复由它执行。 */

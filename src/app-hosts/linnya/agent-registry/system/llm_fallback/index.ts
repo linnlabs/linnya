@@ -3,8 +3,8 @@
  *
  * @description
  * 系统级 LLM 兜底策略（单一真实来源）：
- * - 这是“系统运行时容错”的 fallback 顺序，不是某个 chat/agent 角色的默认选模；
- * - 因此不走前端 determineModelId，也不写在 chats/* 或 agents/*；
+ * - Graph 运行时使用的模型降级顺序与 Agent 默认选模分开。
+ * - 一次性调用始终使用按用途选定的模型，不读取这份名单。
  * - 但同样要求：**所有硬编码模型 id 必须集中到 agent-registry 体系内**，便于统一管理/审计。
  */
 

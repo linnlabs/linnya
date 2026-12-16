@@ -18,7 +18,7 @@
 - HITL 交互响应必须提交同一组 `runId + interactionId + toolCallId + checkpointRevision + resumeToken`；普通 paused 继续使用原 run / execution / updated-at 身份，不要求交互凭证。
 - 这组身份只服务 response command 与 Host admission。消息中的 active interaction 可以保存恢复凭证；terminal interaction 只保存 `status / submittedAt / response`，不得复制 run、checkpoint 或 resume 身份。
 - host 先原子认领 interaction；输入事实落盘成功后才激活原 run。落盘前失败会释放认领，用户可重试；重复提交和身份不匹配会被拒绝。
-- `auxiliary/visibility=none` 事件不进入该状态机，标题等辅助 run 不拥有正文控制面。
+- `auxiliary/visibility=none` 事件不进入该状态机，辅助运行不拥有正文控制面。自动标题使用一次性调用，不创建运行。
 - transport 投影因 auxiliary/none 被拒绝时，请求调用方仍必须收到收尾通知；“是否投影消息”与“当前 reader 是否结束”是两个独立职责。
 - transport failure 必须先完成 reader teardown 和 controller 释放，再按捕获的 `conversationId + runId` 请求 Host settlement；仍 running/pending 时立即返回，已进入结算才等待 exact execution completion barrier。active/paused/awaiting-user/new execution/terminal/null 分支只收敛本 feature 的 control snapshot，不补造 RuntimeEvent。
 - 暂停/停止命令在途时，排队的 thought/tool 进度和 running 提示不能撤销控制意图；正式结算或请求失败对账才释放该状态。

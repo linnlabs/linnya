@@ -136,7 +136,7 @@ export class EventPersistenceCoordinator {
    * 为一个已存在的 runtime run 打开写入会话。
    *
    * 中文备注：
-   * - 普通 agent/chat root run 必须先由 linnkit RunSupervisor 注册；
+   * - 对话 Agent 的根运行 必须先由 linnkit RunSupervisor 注册；
    * - 这里仅校验并返回写入 token，不创建 run，也不生成 runId。
    */
   async openRunSession(conversationId: string, runId: string): Promise<RunSession> {
