@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
 import { createDevGridFixture } from '../../../dev/devGridAdapter';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import BaseGrid from './BaseGrid.vue';
+
+const windowPaste = vi.hoisted(() => ({ triggerPaste: vi.fn() }));
+vi.mock('@plugin/renderer/windowPaste', () => ({ triggerPaste: windowPaste.triggerPaste }));
 
 function stubViewportGeometry(width = 720, height = 420) {
   const spies = [
@@ -34,6 +37,10 @@ function stubViewportGeometry(width = 720, height = 420) {
 
 describe('BaseGrid 空表引导', () => {
   const cleanups: (() => void)[] = [];
+
+  beforeEach(() => {
+    windowPaste.triggerPaste.mockReset();
+  });
 
   afterEach(() => {
     while (cleanups.length > 0) cleanups.pop()?.();
@@ -111,22 +118,111 @@ describe('BaseGrid 空表引导', () => {
       expect(host.querySelector('[data-grid-empty-guide="empty"]')).not.toBeNull();
     });
 
-    // 3. 从剪贴板粘贴表格到 0 行表 -> 弹出追加确认并创建行后空表引导消失
-    const readTextSpy = vi.fn().mockResolvedValue('第一条\t100\n第二条\t200');
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { readText: readTextSpy },
+    // 3. 从剪贴板粘贴表格到 0 行表 -> 焦点回到表格后触发一次宿主粘贴，沿用既有粘贴处理并弹出追加确认
+    const pastedText = '第一条\t100\n第二条\t200';
+    windowPaste.triggerPaste.mockImplementation(async () => {
+      const viewport = host.querySelector('.base-grid__viewport');
+      expect(document.activeElement).toBe(viewport);
+      const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
+      Object.defineProperty(pasteEvent, 'clipboardData', {
+        value: {
+          getData: (type: string) => type === 'text/plain' ? pastedText : '',
+        },
+      });
+      // 真实窗口里回执可能先于 paste 事件到达，此时不能误报“剪贴板没有内容”。
+      setTimeout(() => viewport?.dispatchEvent(pasteEvent));
+      return { ok: true as const };
     });
     host.querySelector<HTMLButtonElement>('[data-empty-guide-action="paste-table"]')!.click();
     await vi.waitFor(() => {
       expect(gridRef.value!.getPendingPasteAppend()?.missingRowCount).toBe(2);
     });
+    expect(windowPaste.triggerPaste).toHaveBeenCalledOnce();
+    expect(host.querySelector('[data-empty-guide-hint="true"]')).toBeNull();
     const confirmed = await gridRef.value!.confirmPasteAppend();
     expect(confirmed).toBe(true);
     await vi.waitFor(() => {
       expect(host.querySelector('[data-grid-empty-guide]')).toBeNull();
       expect(host.querySelector('[data-grid-record-count="true"]')?.getAttribute('data-record-count')).toBe('2');
     });
+  });
+
+  it('空表粘贴触发失败时保留快捷键提示，焦点仍在表格', async () => {
+    cleanups.push(stubViewportGeometry());
+
+    const fixture = createDevGridFixture({ rows: 0, columns: 2, delayMs: 0 });
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '名称', type: 'text', width: 200 },
+      { id: 'c1', label: '金额', type: 'number', width: 140 },
+    ];
+    const table: BaseGridTableSource = {
+      source: fixture.source,
+      containerId: fixture.containerId,
+      columnIds: columns.map(c => c.id),
+      sorts: [],
+    };
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    cleanups.push(() => host.remove());
+    const app = createApp({ render: () => h(BaseGrid, { table, columns }) });
+    app.mount(host);
+    cleanups.push(() => app.unmount());
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-grid-empty-guide="empty"]')).not.toBeNull();
+    });
+    windowPaste.triggerPaste.mockResolvedValueOnce({ ok: false, reason: 'window_not_focused' });
+    host.querySelector<HTMLButtonElement>('[data-empty-guide-action="paste-table"]')!.click();
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-empty-guide-hint="true"]')?.textContent).toContain(
+        '可复制表格内容后粘贴'
+      );
+    });
+    expect(document.activeElement).toBe(host.querySelector('.base-grid__viewport'));
+  });
+
+  it('空表粘贴时剪贴板没有可粘贴文本才显示快捷键提示', async () => {
+    cleanups.push(stubViewportGeometry());
+
+    const fixture = createDevGridFixture({ rows: 0, columns: 2, delayMs: 0 });
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '名称', type: 'text', width: 200 },
+      { id: 'c1', label: '金额', type: 'number', width: 140 },
+    ];
+    const table: BaseGridTableSource = {
+      source: fixture.source,
+      containerId: fixture.containerId,
+      columnIds: columns.map(c => c.id),
+      sorts: [],
+    };
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    cleanups.push(() => host.remove());
+    const app = createApp({ render: () => h(BaseGrid, { table, columns }) });
+    app.mount(host);
+    cleanups.push(() => app.unmount());
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-grid-empty-guide="empty"]')).not.toBeNull();
+    });
+    windowPaste.triggerPaste.mockImplementation(async () => {
+      const viewport = host.querySelector('.base-grid__viewport');
+      const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
+      Object.defineProperty(pasteEvent, 'clipboardData', {
+        value: { getData: () => '' },
+      });
+      viewport?.dispatchEvent(pasteEvent);
+      return { ok: true as const };
+    });
+    host.querySelector<HTMLButtonElement>('[data-empty-guide-action="paste-table"]')!.click();
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-empty-guide-hint="true"]')?.textContent).toContain(
+        '可复制表格内容后粘贴'
+      );
+    });
+    expect(windowPaste.triggerPaste).toHaveBeenCalledOnce();
   });
 
   it('点击空表引导「新建记录」可直接新建首行并退出空态', async () => {
@@ -281,7 +377,7 @@ describe('BaseGrid 空表引导', () => {
     const addBtn = host.querySelector<HTMLButtonElement>('[data-empty-add-column="true"]')!;
     expect(addBtn).not.toBeNull();
     expect(addBtn.textContent?.trim()).toBe('新建列');
-    expect(host.querySelector('[data-no-columns-empty="true"]')?.textContent).toContain('此表尚无列。');
+    expect(host.querySelector('[data-no-columns-empty="true"]')?.textContent).toContain('本表尚无列。');
 
     // 鼠标点击传入按钮自身作为定位锚点
     addBtn.click();
@@ -301,6 +397,6 @@ describe('BaseGrid 空表引导', () => {
     showAddColumnRef.value = false;
     await nextTick();
     expect(host.querySelector('[data-empty-add-column="true"]')).toBeNull();
-    expect(host.querySelector('[data-no-columns-empty="true"]')?.textContent).toContain('此表尚无列。');
+    expect(host.querySelector('[data-no-columns-empty="true"]')?.textContent).toContain('本表尚无列。');
   });
 });

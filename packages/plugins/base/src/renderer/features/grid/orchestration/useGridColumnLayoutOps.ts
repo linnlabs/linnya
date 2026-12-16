@@ -13,6 +13,7 @@ import {
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import { resolveCellEditorRegistration } from '../functions/cellEditors';
+import { storedColumnSlot } from '../functions/gridVisibleColumns';
 import {
   clampColumnWidth,
   estimateAutoFitColumnWidth,
@@ -147,10 +148,9 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
     onSaved?: (target: BaseViewLayoutTarget) => void
   ): Promise<boolean> {
     const width = clampColumnWidth(rawWidth);
-    const nextVisible: BaseView['visibleColumns'] = options.resolvedColumns.value.map(col => ({
-      columnId: col.id,
-      width: col.id === columnId ? width : col.width,
-    }));
+    const nextVisible: BaseView['visibleColumns'] = options.resolvedColumns.value.map(col =>
+      col.id === columnId ? { columnId: col.id, width } : storedColumnSlot(col)
+    );
     return persistVisibleColumns(nextVisible, 'base.grid.column.resizeUnavailable', onSaved);
   }
 
@@ -244,11 +244,11 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
     }
     if (!plan.changed) return true;
 
-    const widthById = new Map(options.resolvedColumns.value.map(col => [col.id, col.width]));
-    const nextVisible: BaseView['visibleColumns'] = plan.orderedColumnIds.map(columnId => ({
-      columnId,
-      ...(widthById.has(columnId) ? { width: widthById.get(columnId) } : {}),
-    }));
+    const columnById = new Map(options.resolvedColumns.value.map(col => [col.id, col]));
+    const nextVisible: BaseView['visibleColumns'] = plan.orderedColumnIds.map(columnId => {
+      const column = columnById.get(columnId);
+      return column ? storedColumnSlot(column) : { columnId };
+    });
     return persistVisibleColumns(nextVisible, 'base.grid.column.reorderUnavailable');
   }
 
@@ -365,11 +365,11 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
       options.noticeMessage.value = plan.message;
       return false;
     }
-    const widthById = new Map(options.resolvedColumns.value.map(col => [col.id, col.width]));
-    const nextVisible: BaseView['visibleColumns'] = plan.remainingColumnIds.map(id => ({
-      columnId: id,
-      ...(widthById.has(id) ? { width: widthById.get(id) } : {}),
-    }));
+    const columnById = new Map(options.resolvedColumns.value.map(col => [col.id, col]));
+    const nextVisible: BaseView['visibleColumns'] = plan.remainingColumnIds.map(id => {
+      const column = columnById.get(id);
+      return column ? storedColumnSlot(column) : { columnId: id };
+    });
     return persistVisibleColumns(nextVisible, 'base.grid.column.hideUnavailable');
   }
 
@@ -377,8 +377,8 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
     if (options.allColumnIds.value.includes(columnId)) return true;
     const hiddenMatch = options.hiddenColumns?.value.find(col => col.id === columnId);
     const nextVisible: BaseView['visibleColumns'] = [
-      ...options.resolvedColumns.value.map(col => ({ columnId: col.id, width: col.width })),
-      { columnId, ...(hiddenMatch ? { width: hiddenMatch.width } : {}) },
+      ...options.resolvedColumns.value.map(storedColumnSlot),
+      hiddenMatch ? storedColumnSlot(hiddenMatch) : { columnId },
     ];
     return persistVisibleColumns(nextVisible, 'base.grid.column.hideUnavailable');
   }

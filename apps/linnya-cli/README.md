@@ -24,7 +24,7 @@ Workspace 是整套数据的运行边界，可包含多个 Project。`runtime st
 
 ## 1. 运行前提
 
-- 仓库开发使用项目声明的 Node.js 24；App
+- 仓库开发先用 `node --version` 核对 Node.js `>=24.18.0 <25`。`pnpm -s linnya:cli` 启动失败而没有输出时，去掉 `-s` 再看启动错误。App
   Server 始终使用仓库准备并校验过的固定 headless Node。
 - 普通命令需要 Linnya Desktop 或 `linnya runtime start`
   已为目标 Workspace 启动 Backend。
@@ -331,8 +331,7 @@ Shell 审批与 `respond --approve` 无关。`status` 和 `status --watch` 返�
 与 `stop --timeout`
 分别控制恢复接纳和停止结算等待。stop 未传 run 时先选择并固定一个活跃 foreground
 root
-run；网络响应丢失最多重试一次，始终使用同一 run、共用等待预算。重查已终止 run 会返回其真实终态，不会误停同会话的新 run。只有 exact
-stop 自动重试；send/respond/resume/approval-reply 不盲重试。resume 的 fence 在首次接纳后即失效，响应丢失时应先用 exact
+run；网络响应丢失最多重试一次，始终使用同一 run、共用等待预算。重查已终止 run 会返回其真实终态，不会误停同会话的新 run。`status --watch` 与 `tools call` 的状态和消息查询在单次响应超时后继续轮询，直到总时限。工具接纳、状态和结果共用同一时限。应用断开时立即报错。写请求中只有指定运行的 stop 自动重试，工具调用本身不会重发。resume 的 fence 在首次接纳后即失效，响应丢失时应先用 exact
 status 确认新的 execution，不能重复发送或自动推进。超时仅表示结果尚未确认，不代表 App 没有执行；错误会给出精确重查命令。watch 超时也不会停止后端运行。
 
 CLI 与 Host 的控制协议版本以 [`CONVERSATION_CONTROL_PROTOCOL_VERSION`](../../packages/schemas/src/conversation-control/protocol.ts) 为准。
@@ -423,7 +422,8 @@ pnpm linnya:cli tools call write_file \
 `--args-file <path>` 从 UTF-8 JSON 文件读取整个工具参数对象，与 `--args-json`
 互斥，适合大型 deck.js。所有 `--*-json` 选项都有对应的 `--*-file PATH`，两者互斥、解析规则相同；
 Windows PowerShell 会去掉内联 JSON 参数里的双引号，在那里一律用文件写法。`--omit-args`
-只省略 CLI 回显中的工具入参，保留结果和诊断；不修改 App 历史。结果含 error 级文档诊断时也返回退出码
+省略终端回显的 `tool.payload.args`，对 `plugin_cli` 和 `core_cli` 也省略 `tool.payload.data.argv`。
+这两个工具使用该选项时，若 `tool.content` 只是 `tool.payload.data.stdout` 去尾部空白后的文字，或与 `tool.payload.error` 相同，终端只给结构化字段。额外诊断照常保留。命令自身输出的文字不会脱敏。App 的工具卡和历史不变。结果含 error 级文档诊断时也返回退出码
 `8`，即使源码保存成功。
 
 `tools call`

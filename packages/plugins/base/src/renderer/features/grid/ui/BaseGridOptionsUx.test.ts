@@ -1,3 +1,4 @@
+import { toStoredTaskOptions } from '@plugin/base/shared';
 // @vitest-environment jsdom
 import type { JsonValue } from '@app/schemas';
 import type {
@@ -13,6 +14,7 @@ import {
   OPTION_COLOR_LABEL_KEYS,
   createDefaultStatusOptionDrafts,
   findRemovedExistingOptions,
+  type EditableColumnOptionDraft,
   hasMatchingOptionName,
   pickNextOptionColor,
   type GridOptionColor,
@@ -74,12 +76,7 @@ function createInteractiveChoiceSource(options: {
       return { ok: true, result: { rowId: req.rowId, columnId: req.columnId, version: row.version } };
     },
     columnOperations: {
-      async readRoles() {
-        return { ok: true, result: {} };
-      },
-      async setRoles() {
-        return { ok: true, result: { revision: ++layoutRevision, roles: {} } };
-      },
+      createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
       async listTags() {
         return [{ id: 'tag_1', name: '主标签' }];
       },
@@ -90,7 +87,7 @@ function createInteractiveChoiceSource(options: {
         appliedMutations.push(mutation);
         layoutRevision += 1;
         if (mutation.kind === 'options') {
-          const assigned: BaseColumnOption[] = mutation.options.map(opt =>
+          const assigned: BaseColumnOption[] = toStoredTaskOptions(mutation.options).options.map(opt =>
             opt.id ? opt : { ...opt, id: `opt_new_${++optionSeq}` }
           );
           const syncColumns = () => {
@@ -250,7 +247,7 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
       expect(trigger).not.toBeNull();
       trigger!.click();
 
-      // 菜单经 portal 挂到 body；最后一项是“自动”组的周期
+      // 菜单经 portal 挂到 body；“自动”组的末项周期排在“任务”组之前，同样可以直接点
       const menu = await vi.waitFor(() => {
         const found = document.body.querySelector<HTMLElement>('[role="listbox"][aria-label="列类型"]');
         if (!found) throw new Error('列类型菜单未打开');
@@ -258,7 +255,8 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
       });
       const options = Array.from(menu.querySelectorAll<HTMLElement>('[role="option"]'));
       expect(options.length).toBeGreaterThanOrEqual(13);
-      options[options.length - 1]!.click();
+      const taskStart = options.findIndex(item => item.textContent?.includes('任务状态'));
+      options[taskStart - 1]!.click();
       await nextTick();
       expect(typeChanges).toEqual(['recurrence']);
     } finally {
@@ -288,12 +286,14 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
     const app = createApp({
       render: () =>
         h(BaseGridColumnDialogs, {
+          allColumns: [],
           dialog: {
             kind: 'edit',
+            focusSection: null,
             column,
             draftName: column.label,
             allowSimilarPrompt: false,
-            targetType: column.type,
+            targetKind: column.type,
             previewLoading: false,
             preview: null,
             previewStale: false,
@@ -302,6 +302,14 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
             multiline: false,
             decimalPlaces: null,
             useGrouping: false,
+            abbreviate: false,
+            relationTarget: null,
+            relationChoice: null,
+            ratingCap: null,
+            agentEditable: true,
+            unique: false,
+            uniqueDuplicates: null,
+            uniqueDuplicateTitles: null,
             prefix: '',
             suffix: '',
             typeSettings: {},
@@ -326,6 +334,84 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
       const warning = document.querySelector<HTMLElement>('[data-options-removed-warning="true"]');
       expect(warning?.textContent).toContain('进行中');
       expect(warning?.textContent).toContain('清空');
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
+  it('puts the cursor in a new option name and explains that task actions still update a locked task status', async () => {
+    const column: BaseGridColumn = {
+      id: 'c_task',
+      label: '任务状态',
+      type: 'status',
+      width: 120,
+      taskRole: 'status',
+      options: [{ id: 'st_1', name: '待办', category: 'todo', color: 'gray' }],
+    };
+    const draftsRef = ref<readonly EditableColumnOptionDraft[]>([
+      { key: 'id:st_1', id: 'st_1', name: '待办', category: 'todo', color: 'gray' },
+    ]);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGridColumnDialogs, {
+          allColumns: [],
+          dialog: {
+            kind: 'edit',
+            focusSection: null,
+            column,
+            draftName: column.label,
+            allowSimilarPrompt: false,
+            targetKind: 'task_status',
+            previewLoading: false,
+            preview: null,
+            previewStale: false,
+            drafts: draftsRef.value,
+            choiceDisplay: 'symbol_text',
+            multiline: false,
+            decimalPlaces: null,
+            useGrouping: false,
+            abbreviate: false,
+            relationTarget: null,
+            relationChoice: null,
+            ratingCap: null,
+            agentEditable: false,
+            unique: false,
+            uniqueDuplicates: null,
+            uniqueDuplicateTitles: null,
+            prefix: '',
+            suffix: '',
+            typeSettings: {},
+            busy: false,
+            error: null,
+          },
+          // 与真实对话框一样整体替换 drafts，新行带新的 key。
+          onAddOption: () => {
+            draftsRef.value = [
+              ...draftsRef.value,
+              { key: 'new:1', name: '', category: '', color: 'blue' },
+            ];
+          },
+        }),
+    });
+
+    try {
+      app.mount(host);
+      await nextTick();
+
+      const accessSection = document.querySelector('[data-edit-section="access"]');
+      expect(accessSection?.textContent).toContain('领取、交付等任务操作仍会更新任务状态');
+
+      document.querySelector<HTMLButtonElement>('[data-option-add="true"]')?.click();
+      await nextTick();
+      await nextTick();
+
+      const nameInputs = document.querySelectorAll<HTMLElement>('[data-option-name-input="true"]');
+      expect(nameInputs).toHaveLength(2);
+      const active = document.activeElement;
+      expect(active).not.toBeNull();
+      expect(nameInputs[1]?.contains(active) || nameInputs[1] === active).toBe(true);
     } finally {
       app.unmount();
       host.remove();

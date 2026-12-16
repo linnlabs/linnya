@@ -26,10 +26,10 @@ import {
   MANAGEMENT_WINDOW_COLUMN_IDS,
   decodeWindowRowToManagementTask,
   encodeManagementTaskToWindowRow,
-  tableDisplayName,
   type ManagementFilter,
   type ManagementTask,
 } from './managementPresentation';
+import { tableDisplayName } from '../../shared/functions/tableDisplayName';
 
 /** 后端 `op: 'window'` 合同允许的单次上限。 */
 const MAX_BACKEND_WINDOW_LIMIT = 500;
@@ -46,6 +46,8 @@ export interface PresentedManagementTaskRow {
   readonly assignee: string | null;
   readonly due: string | null;
   readonly note: string;
+  /** 缺少领取或交付记录的行（进行中无人领取、待审核无交付记录）；只有人能处理。 */
+  readonly stranded: 'unclaimed' | 'undelivered' | null;
 }
 
 export interface VirtualManagementTaskSlot {
@@ -325,6 +327,7 @@ export function useManagementTaskWindow(
           assignee: options.formatAssignee(raw),
           due: options.formatDue(raw.due),
           note: raw.note,
+          stranded: raw.stranded,
         },
       });
     }

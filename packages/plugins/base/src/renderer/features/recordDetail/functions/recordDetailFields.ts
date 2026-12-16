@@ -72,8 +72,7 @@ export function isDetailFieldEmpty(type: BaseColumnTypeId, formattedText: string
 export function isDetailFieldWide(column: BaseGridColumn, formattedText: string): boolean {
   if (column.type === 'image') return true;
   if (column.type !== 'text') return false;
-  const multiline = column.settings?.multiline ?? column.multiline;
-  return multiline === true || formattedText.length >= 48 || formattedText.includes('\n');
+  return column.settings?.multiline === true || formattedText.length >= 48 || formattedText.includes('\n');
 }
 
 /**

@@ -79,7 +79,8 @@ const samples: Record<BaseColumnTypeId, Sample> = {
   autonumber: { value: 12, text: '12', key: 12 },
   phone: { value: '+86 138 0000 0000', text: '+86 138 0000 0000', key: '+86 138 0000 0000' },
   email: { value: 'Ann@Example.org', text: 'Ann@Example.org', key: 'ann@example.org' },
-  color: { value: '#1F6FEB, #F2C94C', text: '#1F6FEB, #F2C94C', key: '#1f6feb, #f2c94c' },
+  // 颜色列不排序，没有排序键。
+  color: { value: '#1F6FEB, #F2C94C', text: '#1F6FEB, #F2C94C', key: null },
 };
 // 自动编号只由系统分配，人和 Agent 的写入（含清空）一律拒绝，单独验证。
 const WRITABLE_TYPE_IDS = BASE_COLUMN_TYPE_IDS.filter(id => id !== 'autonumber');
@@ -265,4 +266,16 @@ it('lets the record owner reject a relation to a trashed row without leaving the
     failure: { kind: 'target_unavailable', target: ref },
   });
   expect(records.count({ containerId: 'table' }).total).toBe(0);
+});
+
+it('gives agents the same schedule wording as the grid and the scheduled-task page', () => {
+  const text = (schedule: JsonValue) =>
+    baseColumnTypes.recurrence.displayText({ kind: 'schedule', schedule, nextAt: null }, column('recurrence'));
+  // 原来后端自己拼：每 1 小时的第 0 分钟、Cron 0 9 * * *、每月15日。
+  expect(text({ kind: 'hourly', every_hours: 1, minute: 0 })).toBe('每小时');
+  expect(text({ kind: 'hourly', every_hours: 2, minute: 30 })).toBe('每 2 小时，在第 30 分钟');
+  expect(text({ kind: 'cron', expression: '0 9 * * *' })).toBe('每天 09:00');
+  expect(text({ kind: 'monthly', day: 15, time: '09:00' })).toBe('每月 15 号 09:00');
+  expect(text({ kind: 'weekly', weekdays: [1, 3], time: '09:00' })).toBe('每周一、三 09:00');
+  expect(text(null)).toBe('不重复');
 });

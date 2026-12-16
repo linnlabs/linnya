@@ -1,3 +1,8 @@
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createDiagnosticOutputWorker } from '../../../infra/task-queue/diagnosticOutputWorker';
 import {ACTION_LEDGER_SCHEMAS} from '../../action-ledger/infrastructure/sqlite/actionLedger.schema';
 import { createWorkspaceWriteTransaction } from '../../../infra/sqlite/workspaceWriteTransaction';
 import { withActionActor } from '../../action-ledger';
@@ -6,7 +11,7 @@ import Database from 'better-sqlite3';
 import { generateKeyBetween } from 'fractional-indexing';
 import { afterEach, expect, it } from 'vitest';
 import type { SemanticRecordQuery, SemanticRecordWindowResult } from '@linnya/plugin-host-contract/backend/semanticRecords';
-import { createRecordPositionMaintenance, createSqliteRecordCollection, createSqliteSemanticLayer, type SemanticDocumentPort } from '..';
+import { createSqliteRecordUniquePort, createRecordPositionMaintenance, createSqliteRecordCollection, createSqliteSemanticLayer, type SemanticDocumentPort } from '..';
 import { createSqliteRecordPort } from '../infrastructure/sqlite/records/createSqliteRecordPort';
 import { SEMANTIC_LAYER_SCHEMAS } from '../infrastructure/sqlite/semanticLayer.schema';
 
@@ -241,4 +246,80 @@ it('改为文本后清除实际目标绑定，显式撤回才恢复；目标容�
   db.prepare('DELETE FROM workspace_nodes WHERE id=?').run('other');
   expect(db.prepare('SELECT deleted_at FROM semantic_tags WHERE id=?').get(destination.id))
     .toEqual({ deleted_at: expect.any(Number) });
+});
+
+it('两条 SQLite 连接同时登记相同编号，只接受一条且未留下半条失败记录', async () => {
+  const { db, tag, label } = arrange();
+  createSqliteRecordUniquePort(db, 'book', () => {}).set(tag, label, { ignoreCase: false });
+  const directory = await mkdtemp(join(tmpdir(), 'record-unique-'));
+  const path = join(directory, 'records.sqlite');
+  await db.backup(path);
+  const workers = ['Ａ１２', 'A12'].map(value =>
+    createDiagnosticOutputWorker(new URL('./fixtures/uniqueRecord.worker.cjs', import.meta.url), {
+      workerData: { path, tag, field: label, value },
+    })
+  );
+  try {
+    await Promise.all(workers.map(worker => once(worker, 'message')));
+    const writes = workers.map(worker => once(worker, 'message'));
+    for (const worker of workers) worker.postMessage('write');
+    expect((await Promise.all(writes)).map(([kind]) => kind).sort()).toEqual([
+      'unique_conflict',
+      'written',
+    ]);
+    const connection = new Database(path);
+    try {
+      expect(connection.prepare('SELECT count(*) AS count FROM semantic_records').get()).toEqual({
+        count: 1,
+      });
+      expect(connection.pragma('foreign_key_check')).toEqual([]);
+    } finally {
+      connection.close();
+    }
+  } finally {
+    await Promise.all(workers.map(worker => worker.terminate()));
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 30000);
+
+it('同标签同字段在另一个容器仍能重复，直接改属性和恢复历史也不能绕过本容器的约束', () => {
+  const { db, tag, label, access, layer } = arrange();
+  const keys = createSqliteRecordUniquePort(db, 'book', () => {});
+  keys.set(tag, label, { ignoreCase: false });
+  const records = createSqliteRecordPort(db, 'p', layer, { ...access, tagIds: () => [tag] });
+  function add(containerId: string, value: string) {
+    const result = records.write({
+      kind: 'create',
+      containerId,
+      expectedRevision: 0,
+      positionKey: 'a0',
+      cells: { [label]: { value } },
+    });
+    assert(result.kind === 'written');
+    return result.receipt.id;
+  }
+  const id = add('book', 'A');
+  add('other', 'A');
+  add('other', 'A');
+  const write = { projectId: 'p', ref: { kind: 'record' as const, id }, expectedRevision: 1 };
+  layer.setValues(write, { [label]: 'B' });
+  const owner = add('book', 'A');
+  const current = { ...write, expectedRevision: 2 };
+  expect(() => layer.setValues(current, { [label]: ' Ａ ' })).toThrow(owner);
+  expect(() => layer.restoreObject(current, 1)).toThrow(owner);
+  expect(records.read(id)).toMatchObject({ revision: 2, values: { [label]: 'B' } });
+  expect(keys.lookup(label, ['A', 'B', '  '])).toMatchObject([
+    { owner: { id: owner } },
+    { owner: { id } },
+    null,
+  ]);
+  const replay = () =>
+    records.write(
+      { kind: 'set', id, expectedRevision: 2, cells: { [label]: { value: 'A' } } },
+      { idempotencyKey: 'collision' }
+    );
+  const failure = replay();
+  expect(failure).toMatchObject({ kind: 'unique_conflict', conflictId: owner });
+  keys.set(tag, label, null);
+  expect(replay()).toEqual(failure);
 });

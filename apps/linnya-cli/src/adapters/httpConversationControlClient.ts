@@ -14,6 +14,7 @@ import {
   LINNYA_CLI_VERSION,
   LINNYA_CLI_BUILD_ID,
   LinnyaCliError,
+  RequestTimeout,
   requireCapability,
   type ConversationControlClient,
   type ConversationControlSuccessResponse,
@@ -76,8 +77,16 @@ async function postJson(
     );
     return { response, body: await readResponseBody(response) };
   } catch (error: unknown) {
-    if (error instanceof LinnyaCliError && !controller.signal.aborted) throw error;
-    if (!controller.signal.aborted && isLoopbackConnectDenied(error)) {
+    if (controller.signal.aborted) {
+      throw new RequestTimeout(
+        'transport_failure',
+        `Linnya ${command ?? 'handshake'} response timed out after ${timeoutMs}ms; the App may still be processing it. Read the current state before retrying a mutation.`,
+        true,
+        command,
+      );
+    }
+    if (error instanceof LinnyaCliError) throw error;
+    if (isLoopbackConnectDenied(error)) {
       // 沙箱拦截时 App 往往正在运行；这里不能沿用“连接已过期”的说法，否则调用方会去重启 App。
       throw new LinnyaCliError(
         'transport_failure',
@@ -87,10 +96,8 @@ async function postJson(
       );
     }
     throw new LinnyaCliError(
-      controller.signal.aborted ? 'transport_failure' : 'stale_connection',
-      controller.signal.aborted
-        ? `Linnya ${command ?? 'handshake'} response timed out after ${timeoutMs}ms; the App may still be processing it. Read the current state before retrying a mutation.`
-        : 'Cannot reach the Linnya App conversation-control bridge. Check that the App is running; use linnya doctor to verify the connection.',
+      'stale_connection',
+      'Cannot reach the Linnya App conversation-control bridge. Check that the App is running; use linnya doctor to verify the connection.',
       true,
       command,
     );
@@ -136,10 +143,14 @@ export async function createHttpConversationControlClient(
     async execute(request, requestOptions): Promise<ConversationControlSuccessResponse> {
       requireCapability(connectedHandshake.capabilities, request.command);
       const encoded = JSON.stringify(request);
-      if (Buffer.byteLength(encoded, 'utf8') > connectedHandshake.limits.max_request_bytes) {
+      const size = Buffer.byteLength(encoded, 'utf8');
+      const limit = connectedHandshake.limits.max_request_bytes;
+      // 只说“超限”时调用方不知道要切多小、该怎么办；写出这次大小、上限和办法。
+      if (size > limit) {
         throw new LinnyaCliError(
           'invalid_request',
-          'Command exceeds the running App request size limit',
+          `Command is ${size} bytes, over the running App request size limit of ${limit} bytes. `
+            + 'Split the input into smaller parts (for example, a large file by rows) and send each part in its own command.',
           false,
           request.command,
         );
@@ -150,9 +161,11 @@ export async function createHttpConversationControlClient(
         || request.command === 'stop'
         || (request.command === 'command_approvals' && request.action === 'reply')
         || (request.command === 'tools' && request.action === 'call');
-      const result = await postJson(options, '/commands', request,
-        requestOptions?.timeoutMs ?? options.requestTimeoutMs ?? (isMutation ? 60_000 : 5000),
-        request.command);
+      const defaultTimeoutMs = options.requestTimeoutMs ?? (isMutation ? 60_000 : 5000);
+      const timeoutMs = requestOptions && 'remainingMs' in requestOptions
+        ? Math.min(defaultTimeoutMs, requestOptions.remainingMs)
+        : requestOptions?.timeoutMs ?? defaultTimeoutMs;
+      const result = await postJson(options, '/commands', request, timeoutMs, request.command);
       const parsed = ConversationControlCommandResponseSchema.safeParse(result.body);
       if (!parsed.success) {
         throw new LinnyaCliError(

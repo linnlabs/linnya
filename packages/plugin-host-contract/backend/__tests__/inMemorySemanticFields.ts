@@ -177,16 +177,18 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], owne
         return { definitionRevision: revision, impactKey, affected: preview.total, cleared: preview.failed + preview.emptied,
           samples: samples.map(({ ref, from, to }) => ({ object: ref, from, to })) };
       },
-      withTypeConfirmation(field, storage, confirmation, run, numberToText) {
-        return run(() => this.confirmType(field, storage, confirmation, numberToText));
+      withTypeConfirmation(field, storage, confirmation, run, numberToText, targetTagId) {
+        return run(() => this.confirmType(field, storage, confirmation, numberToText, targetTagId));
       },
       withUndo(id,run) { return run(() => this.undo(id)); },
-      confirmType(fieldId, storage, confirmation, numberToText) {
+      confirmType(fieldId, storage, confirmation, numberToText, targetTagId) {
         if (confirmation.definitionRevision !== revision) return { kind: 'preview_stale' };
         const toType = requireSupportedFieldStorage(storage);
+        validateRelationTag(toType, targetTagId, id => byTag.has(id));
         const { before, preview, outcomes, impactKey } = plan(fieldId, toType, numberToText);
         if (impactKey !== confirmation.impactKey) return { kind: 'preview_stale' };
-        const after = { ...before, property: { ...before.property, valueType: toType, options: preview.toOptions } };
+        // 与 Host 相同：改成关系时换成调用方给的目标（省略即不限），离开关系时不再带原目标。
+        const after = { ...before, property: { ...before.property, valueType: toType, options: preview.toOptions, targetTagId } };
         const cells = outcomes.map(({ row, outcome }) => ({ id: row.ref.id, before: row.value, after: outcome.kind === 'converted' ? outcome.value : undefined }));
         return { kind: 'changed', ...publish({ kind: 'change_property_type', before, after, cells }) };
       },
@@ -206,7 +208,8 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], owne
           property = { ...property, name: batch.before.property.name };
         } else {
           if (property.valueType !== batch.after.property.valueType || !isDeepStrictEqual(property.options, batch.after.property.options)) throw conflict();
-          property = { ...property, valueType: batch.before.property.valueType, options: batch.before.property.options };
+          const { valueType, options, targetTagId } = batch.before.property;
+          property = { ...property, valueType, options, targetTagId };
           const previous = new Map(batch.cells.map(cell => [cell.id, cell]));
           for (const row of rows.read()) {
             const old = previous.get(row.id);

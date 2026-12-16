@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readRowsByQuery } from '../base/src/renderer/features/rowWindowTransport/queryRowReader';
 import assert from 'node:assert/strict';
 import { createApp, h, shallowRef } from 'vue';
 import { createPinia } from 'pinia';
@@ -123,6 +124,7 @@ it('selects review targets and clears markers when a cell or its record is opene
     render: () =>
       h(BaseTable, {
         table,
+        tableRows: readRowsByQuery(memory.source),
         emptyText: 'No columns',
         columns: [
           { id: 'c0', label: 'Title', width: 140, type: 'text' },
@@ -239,6 +241,7 @@ it('uses current row and column order for the review list and skips filtered or 
     render: () =>
       h(BaseTable, {
         table: table.value,
+        tableRows: readRowsByQuery(memory.source),
         emptyText: 'No columns',
         columns: columns.filter(column => table.value.columnIds.includes(column.id)),
       }),
@@ -278,6 +281,78 @@ it('uses current row and column order for the review list and skips filtered or 
       ).toBeTruthy();
     });
     expect(root.querySelector('[data-record-detail-panel="true"]')).toBeNull();
+  } finally {
+    app.unmount();
+    root.remove();
+    vi.restoreAllMocks();
+  }
+});
+
+it('states the whole group total when the review bar shows one page of a larger group', async () => {
+  const now = Date.now();
+  // 250 条修改（每条 2 格）在前，222 条新增在后：共 472 行，审阅目标 500 + 222 = 722 个。
+  const group: BaseAgentGroup = {
+    id: 'bulk',
+    conversationId: 'importer',
+    runIds: ['import'],
+    lastWriteAt: now,
+    version: 1,
+    records: Array.from({ length: 472 }, (_, i) =>
+      i < 250
+        ? {
+            rowId: `r${i}`,
+            title: `r${i}`,
+            kind: 'updated' as const,
+            version: 1,
+            viewed: false,
+            cells: ['c0', 'c1'].map(columnId => ({
+              columnId,
+              writtenAt: now,
+              version: 1,
+              viewed: false,
+            })),
+          }
+        : { rowId: `r${i}`, title: `r${i}`, kind: 'added' as const, version: 1, viewed: false, cells: [] }
+    ),
+  };
+  const memory = createMemoryRowWindowSource({ rows: 472, columns: 2, delayMs: 0 });
+  const agentReview = fixtureReviewPort(memory.source, () => group, vi.fn(async () => true));
+  const pinia = createPinia();
+  registerMessageCatalogs(baseMessages);
+  useLocalizationStore(pinia).setCurrentLocale('zh-CN');
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const app = createApp({
+    render: () =>
+      h(BaseTable, {
+        table: { ...memory, source: { ...memory.source, agentReview } },
+        tableRows: readRowsByQuery(memory.source),
+        emptyText: '没有列',
+        columns: [
+          { id: 'c0', label: '标题', width: 140, type: 'text' },
+          { id: 'c1', label: '说明', width: 140, type: 'text' },
+        ],
+      }),
+  }).use(pinia);
+  const position = () =>
+    [...root.querySelectorAll('.base-agent-review__bar .base-agent-review__position')].map(el =>
+      el.textContent?.trim()
+    );
+  const nextPage = () =>
+    root.querySelector<HTMLButtonElement>('button[aria-label="下一页改动"]')?.click();
+  try {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(960);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    app.mount(root);
+    // 第一页 200 行都是修改，各 2 格：本页 400 个目标。
+    await vi.waitFor(() => expect(position()).toEqual(['1 / 400（本页，共 722）']));
+    root.querySelector<HTMLButtonElement>('.base-agent-review__summary')?.click();
+    await vi.waitFor(() => expect(root.querySelector('button[aria-label="下一页改动"]')).toBeTruthy());
+    nextPage();
+    // 第二页：50 条修改（100 格）加 150 条新增。
+    await vi.waitFor(() => expect(position()).toEqual(['1 / 250（本页，共 722）']));
+    nextPage();
+    await vi.waitFor(() => expect(position()).toEqual(['1 / 72（本页，共 722）']));
   } finally {
     app.unmount();
     root.remove();

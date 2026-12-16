@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import type { JsonValue } from '@app/schemas';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type {
@@ -77,8 +78,7 @@ function createSource(options: FixtureOptions): {
     ...(options.withColumnOperations
       ? {
           columnOperations: {
-            readRoles: async () => ({ ok: true, result: {} }),
-            setRoles: async () => ({ ok: true, result: { revision: 2, roles: {} } }),
+            createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
             listTags: async () => [],
             previewType: async () => ({ ok: false, code: 'unsupported', message: 'stub' }),
             apply: async () => ({
@@ -129,6 +129,7 @@ async function mountPanel(options: MountOptions) {
     render: () =>
       h(BaseRecordDetailPanel, {
         table: options.table,
+        tableRows: readRowsByQuery(options.table.source),
         rowId: openRowId.value,
         columns: options.columns,
         viewName: options.viewName,
@@ -428,7 +429,7 @@ describe('记录详情面板交互', () => {
     expect(latest.querySelector('[data-detail-history-change="c_note"]')?.textContent).toMatch(/旧备注\s*→\s*未填写/);
     // 旧值已不合当前列定义时不给恢复。
     expect(latest.querySelector('[data-detail-history-change="c_tags"] [data-detail-history-restore="true"]')).toBeNull();
-    expect(first.querySelector('[data-detail-history-summary="true"]')?.textContent?.trim()).toBe('新建了这一行');
+    expect(first.querySelector('[data-detail-history-summary="true"]')?.textContent?.trim()).toBe('新建了此记录');
     expect(host.querySelector('[data-detail-history-truncated="true"]')).not.toBeNull();
 
     latest.querySelector<HTMLButtonElement>('[data-detail-history-change="c_note"] [data-detail-history-restore="true"]')!.click();

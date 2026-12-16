@@ -9,7 +9,7 @@ import {
   useAnchoredPosition,
   useEscapeLayer,
 } from '@linnya/renderer-ui';
-import type { BaseColumnTypeId } from '@plugin/base/shared';
+import type { BaseColumnTypeId, BaseTaskColumnType } from '@plugin/base/shared';
 import {
   computed,
   nextTick,
@@ -51,6 +51,9 @@ const props = withDefaults(
     relationTables?: readonly { readonly id: string; readonly name: string }[];
     defaultTargetTableId?: string;
     initialType?: BaseColumnTypeId;
+    /** 本表已有的任务列（种类 → 列名），类型菜单据此置灰。 */
+    taskHolders?: ReadonlyMap<BaseTaskColumnType, string>;
+    hasRecords?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
@@ -62,6 +65,8 @@ const props = withDefaults(
     relationTables: () => [],
     defaultTargetTableId: '',
     initialType: 'text',
+    taskHolders: () => new Map(),
+    hasRecords: false,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -69,6 +74,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: [];
   'update:type': [type: BaseColumnTypeId];
+  'update:taskType': [taskType: BaseTaskColumnType | null];
   submit: [payload: BaseGridNewColumnSubmitPayload];
 }>();
 
@@ -131,6 +137,8 @@ watch(anchorRef, () => {
 
 const canSubmit = computed(() => Boolean(formRef.value?.canSubmit));
 const confirmSimilar = computed(() => Boolean(formRef.value?.confirmSimilar));
+/** 一起建多列时的按钮文字（“创建 n 列”）；只建一列时为空，用原来的文字。 */
+const submitLabel = computed(() => formRef.value?.submitLabel ?? null);
 
 function closePopover(restoreFocus = false): void {
   const trigger = props.anchorEl ?? retainedAnchorRef.value;
@@ -192,8 +200,11 @@ useEscapeLayer({
           :relation-tables="relationTables"
           :default-target-table-id="defaultTargetTableId"
           :initial-type="initialType"
+          :task-holders="taskHolders"
+          :has-records="hasRecords"
           :translate="translate"
           @update:type="emit('update:type', $event)"
+          @update:task-type="emit('update:taskType', $event)"
           @submit="emit('submit', $event)"
           @layout-change="updatePosition"
         />
@@ -217,6 +228,7 @@ useEscapeLayer({
             @click="handleSubmit"
           >
             {{
+              submitLabel ??
               tGrid(
                 confirmSimilar
                   ? 'base.grid.column.createConfirmSimilar'
@@ -248,8 +260,11 @@ useEscapeLayer({
         :relation-tables="relationTables"
         :default-target-table-id="defaultTargetTableId"
         :initial-type="initialType"
+        :task-holders="taskHolders"
+        :has-records="hasRecords"
         :translate="translate"
         @update:type="emit('update:type', $event)"
+        @update:task-type="emit('update:taskType', $event)"
         @submit="emit('submit', $event)"
       />
     </div>
@@ -273,6 +288,7 @@ useEscapeLayer({
           @click="handleSubmit"
         >
           {{
+            submitLabel ??
             tGrid(
               confirmSimilar
                 ? 'base.grid.column.createConfirmSimilar'

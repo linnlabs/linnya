@@ -39,7 +39,7 @@ it('persists independent view layouts and reads a bounded, filtered reference wi
       rowHeight: 56,
     } satisfies Extract<Parameters<typeof editLayout>[4], { kind: 'update' }>['patch'];
     edit(2, { kind: 'update', id: 'review', patch });
-    expect(() => edit(2, { kind: 'remove', id: 'review' })).toThrow('表格刚在别处被修改');
+    expect(() => edit(2, { kind: 'remove', id: 'review' })).toThrow('表格已更新（提交版本 2，当前版本 3）');
     expect(() =>
       edit(3, { kind: 'update', id: 'review', patch: { visibleColumns: [{ columnId: 'gone' }] } })
     ).toThrow('未绑定');
@@ -203,7 +203,7 @@ it('creates card views with three body fields and retains longer explicit layout
   });
   let revision = layout.revision;
   for (const type of ['gallery', 'kanban'] as const) {
-    const input = {
+    const input: Parameters<typeof newView>[1] = {
       type,
       name: type,
       id: type,

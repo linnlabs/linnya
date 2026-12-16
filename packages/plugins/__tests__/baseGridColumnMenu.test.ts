@@ -73,7 +73,7 @@ it('delivers hidden choices with their original identities and leaves the single
           expect.objectContaining({
             id: 'product',
             width: 210,
-            multiline: true,
+            settings: { multiline: true },
             tagId: 'register',
           }),
         ],

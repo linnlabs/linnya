@@ -3,6 +3,7 @@ import type { BaseFilter, BaseSort, BaseView, BaseViewOrder } from '@plugin/base
 import { createApp, h, nextTick, ref } from 'vue';
 import { describe, expect, it } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import { buildColumnMenuQueryActions } from '../functions/columnMenuOptions';
 import BaseGridViewToolbar from './BaseGridViewToolbar.vue';
 
 describe('BaseGridViewToolbar', () => {
@@ -161,6 +162,16 @@ describe('BaseGridViewToolbar', () => {
       }
       expect(sortsRef.value).toHaveLength(3);
       expect(sortsRef.value.map(s => s.columnId)).toEqual(['c_text', 'c_num', 'c_date']);
+      // 每行方向的说法跟着该行的列类型走，与列头菜单的排序两项是同一套文字。
+      const directionTexts = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-sort-column-id] .base-grid-toolbar__sort-dir')
+      ).map(el => el.textContent?.trim());
+      const menuSortLabels = sortsRef.value.map(sort => {
+        const column = allColumns.find(col => col.id === sort.columnId)!;
+        return buildColumnMenuQueryActions({ column }).find(item => item.id === 'sortAsc')?.label;
+      });
+      expect(directionTexts).toEqual(['A → Z', '1 → 9', '最早 → 最晚']);
+      expect(directionTexts).toEqual(menuSortLabels);
       expect(document.querySelector<HTMLButtonElement>('[data-sort-add="true"]')?.disabled).toBe(
         true
       );
@@ -361,7 +372,7 @@ describe('BaseGridViewToolbar', () => {
         maxInput.dispatchEvent(new Event('input', { bubbles: true }));
       }
       await nextTick();
-      expect(row2?.querySelector('[data-filter-row-hint="true"]')?.textContent).toContain('不能大于');
+      expect(row2?.querySelector('[data-filter-row-hint="true"]')?.textContent).toContain('不可大于');
       expect(filterRef.value.terms).toHaveLength(2);
 
       if (maxInput) {
@@ -411,6 +422,64 @@ describe('BaseGridViewToolbar', () => {
       await nextTick();
       expect(filterRef.value).toEqual({ kind: 'all', terms: [] });
       expect(host.querySelector('[data-toolbar-badge="filter"]')).toBeNull();
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
+
+  // 候选读取失败时，筛选框里要写出原因，不能说成“没有可选目标/负责人”。
+  it('shows why relation and assignee candidates could not be loaded in the filter popover', async () => {
+    const filterRef = ref<BaseFilter>({ kind: 'all', terms: [] });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGridViewToolbar, {
+          columns: allColumns,
+          filter: filterRef.value,
+          containerId: 'tbl_1',
+          searchRelationTargets: async () => {
+            throw new Error('目标表读取超时');
+          },
+          listAssigneeCandidates: async () => {
+            throw new Error('成员列表不可用');
+          },
+          'onUpdate:filter': (next: BaseFilter) => {
+            filterRef.value = next;
+          },
+        }),
+    });
+    try {
+      app.mount(host);
+      await nextTick();
+      host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="filter"]')?.click();
+      await nextTick();
+      await nextTick();
+      const popover = document.querySelector<HTMLElement>('[data-toolbar-popover="filter"]');
+      popover?.querySelector<HTMLButtonElement>('[data-filter-add="true"]')?.click();
+      await nextTick();
+      popover?.querySelector<HTMLButtonElement>('[data-filter-add="true"]')?.click();
+      await nextTick();
+      const relationRow = popover?.querySelector<HTMLElement>('[data-filter-row-index="0"]');
+      const assigneeRow = popover?.querySelector<HTMLElement>('[data-filter-row-index="1"]');
+      await openSelectAndChoose(
+        relationRow?.querySelector('[data-filter-row-field="true"]') ?? null,
+        '关联'
+      );
+      await openSelectAndChoose(
+        assigneeRow?.querySelector('[data-filter-row-field="true"]') ?? null,
+        '交给谁'
+      );
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await nextTick();
+
+      const relationSelect = relationRow?.querySelector('[data-filter-relation-select="true"]');
+      expect(relationSelect?.textContent).toContain('读取目标记录失败');
+      expect(relationSelect?.textContent).toContain('目标表读取超时');
+      const assigneeSelect = assigneeRow?.querySelector('[data-filter-assignee-select="true"]');
+      expect(assigneeSelect?.textContent).toContain('读取人员失败');
+      expect(assigneeSelect?.textContent).toContain('成员列表不可用');
     } finally {
       app.unmount();
       host.remove();

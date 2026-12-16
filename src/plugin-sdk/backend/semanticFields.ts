@@ -1,4 +1,6 @@
+import { pluginMigrationConnection } from '../../features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { currentActionActor } from 'src/domains/action-ledger';
+import { listFormatOwnershipRecords } from '../../app-hosts/linnya/plugin-registry/formatOwnershipCatalog';
 import { getRegisteredBackendPluginDirectory } from '../../app-hosts/linnya/plugin-registry/registeredPluginDirectories';
 import { resolvePluginWorkerEntry } from '../../app-hosts/linnya/adapters/plugin-worker-queue/functions/resolvePluginWorkerEntry';
 import { workspaceSchemaWorker } from '../../app-hosts/linnya/adapters/semantic-schema-worker/schemaWorker';
@@ -7,7 +9,7 @@ import { assertPluginRuntimeEnabled } from './pluginRuntime';
 import { publishWorkspaceDocumentUpdated, Logger } from './workspaceRuntime';
 import type * as Contract from '@linnya/plugin-host-contract/backend/semanticFields';
 import { documentHookConnection } from '../../app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
-import { createSemanticFieldPort as openFields } from '../../app-hosts/linnya/application/semantic-schema';
+import { createSemanticFieldPort as openFields, createRecordUniquePort as openUnique } from '../../app-hosts/linnya/application/semantic-schema';
 import { runPluginRecordWrite } from '../../app-hosts/linnya/application/semantic-records/orchestration/pluginRecordActor';
 import { requirePluginHostDatabase } from './pluginHostDatabase';
 
@@ -18,7 +20,7 @@ export const createSemanticFieldPort: typeof Contract.createSemanticFieldPort = 
   tagId
 ) => {
   const fields = openFields(
-    requirePluginHostDatabase(documentHookConnection(database) ?? database, 'Semantic fields'),
+    requirePluginHostDatabase(documentHookConnection(database) ?? pluginMigrationConnection(database) ?? database, 'Semantic fields'),
     projectId,
     tagId
   );
@@ -32,12 +34,17 @@ export const createSemanticFieldPort: typeof Contract.createSemanticFieldPort = 
     rename: bind(fields.rename),
     setBindings: bind(fields.setBindings),
     updateOptions: bind(fields.updateOptions),
-    withTypeConfirmation: (field, type, confirmation, run, numberToText) =>
-      fields.withTypeConfirmation(field, type, confirmation, commit => run(bind(commit)), numberToText),
+    withTypeConfirmation: (field, type, confirmation, run, numberToText, targetTagId) =>
+      fields.withTypeConfirmation(field, type, confirmation, commit => run(bind(commit)), numberToText, targetTagId),
     withUndo: (change, run) => fields.withUndo(change, commit => run(bind(commit))),
     confirmType: bind(fields.confirmType),
     undo: bind(fields.undo),
   };
+};
+
+export const createRecordUniquePort: typeof Contract.createRecordUniquePort = (database, projectId, containerId) => {
+  const port = openUnique(requirePluginHostDatabase(database, 'Semantic fields'), projectId, containerId);
+  return { ...port, set: (...args) => runPluginRecordWrite(() => port.set(...args)) };
 };
 
 export const runRendererFieldWork: typeof Contract.runRendererFieldWork = async (
@@ -52,10 +59,13 @@ export const runRendererFieldWork: typeof Contract.runRendererFieldWork = async 
   assertPluginRuntimeEnabled({ pluginId, pluginName: pluginId, action: '执行字段作业' });
   const artifactDirectory = getRegisteredBackendPluginDirectory(pluginId);
   if (!artifactDirectory) throw new Error('字段作业所属的插件尚未加载');
+  const documentTypes = listFormatOwnershipRecords()
+    .filter(file => file.pluginId === pluginId)
+    .map(file => file.nodeType);
   const entryPath = resolvePluginWorkerEntry(artifactDirectory, 'dist/backend/field-work.cjs');
   const owner = workspaceSchemaWorker(requirePluginHostDatabase(database, 'Semantic fields'));
   const { pluginResult, documents } = await owner.plugin(
-    { entry: 'plugin', pluginId, artifactDirectory, entryPath, payload },
+    { entry: 'plugin', pluginId, documentTypes, artifactDirectory, entryPath, payload },
     actor,
     context.signal
   );

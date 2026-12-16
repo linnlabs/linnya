@@ -10,7 +10,8 @@ export const RECORD_DETAIL_WIDTH = { min: 320, initial: 380, max: 720 } as const
 export const RECORD_DETAIL_WIDTH_STEP = 16;
 
 /**
- * 网格最窄可用宽：行号列 52 + 标题列与两列默认宽各 140 = 420 + 尾部新建列 44 + 20 竖滚动条与余量。
+ * 网格最窄可用宽：行号列 52 + 标题列与两列各按文字列默认宽 140 = 420 + 尾部新建列 44 + 20 竖滚动条与余量。
+ * 其他类型的默认宽随格式在 90–220 之间（见 defaultColumnWidth），这里只估“看得到标题和两列”的下限，不跟着变。
  * 详情所在的横向区放不下“它 + 详情栏宽”时详情浮在网格上方，网格保持原宽不被挤窄（依据见 README 不变量 8）。
  */
 export const GRID_MIN_USABLE_WIDTH = 536;

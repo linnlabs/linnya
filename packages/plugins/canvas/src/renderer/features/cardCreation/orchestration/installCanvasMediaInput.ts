@@ -42,6 +42,8 @@ interface CanvasMediaInputOptions {
   readonly clearFailure: () => void;
   readonly canWrite: () => boolean;
   readonly hint: (hint: CanvasTreeDropHint | null) => void;
+  /** 菜单触发粘贴时关闭菜单前记下的右键落点；只消费一次。 */
+  readonly takeTriggeredPastePoint?: () => CanvasPoint | null;
 }
 
 async function insertInlineImages(
@@ -89,10 +91,11 @@ function handleMediaPaste(options: CanvasMediaInputOptions, event: ClipboardEven
     options.report(new CanvasUserError(canvasText('canvas.input.image.readonly')));
     return;
   }
+  const triggeredPoint = options.takeTriggeredPastePoint?.() ?? undefined;
   void (
     event.currentTarget === options.editor
       ? insertInlineImages(options, files)
-      : options.creation.importFiles(files)
+      : options.creation.importFiles(files, triggeredPoint)
   ).catch(options.report);
 }
 

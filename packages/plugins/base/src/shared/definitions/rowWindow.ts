@@ -11,7 +11,7 @@ import type { BaseColumnOperations } from './columnOperations';
 export type * from './columnOperations';
 import type { JsonValue } from '@app/schemas';
 import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
-import type { BaseCommandReceipt, BaseSort, BaseView } from './view';
+import type { BaseCommandReceipt, BaseSort, BaseUniqueConflict, BaseView } from './view';
 
 export interface BaseRowQuery {
   readonly containerId: string;
@@ -82,10 +82,18 @@ export interface BaseCellWrite {
   readonly expectedVersion: number;
   readonly value: JsonValue;
 }
-export type BaseCellWriteReceipt = BaseCommandReceipt<
-  { readonly rowId: string; readonly columnId: string; readonly version: number },
-  'not_found' | 'version_conflict' | 'invalid_value'
->;
+export type BaseCellWriteReceipt =
+  | {
+      readonly ok: true;
+      readonly result: { readonly rowId: string; readonly columnId: string; readonly version: number };
+    }
+  | {
+      readonly ok: false;
+      readonly code: 'not_found' | 'version_conflict' | 'invalid_value' | 'unique_conflict';
+      readonly message: string;
+      /** unique_conflict 时占用这个值的记录，界面据此说明并打开它；无标题时 title 为 null。 */
+      readonly conflict?: BaseUniqueConflict;
+    };
 
 export interface BaseRowChange {
   readonly containerId: string;
@@ -113,6 +121,7 @@ export type BaseRowEditReceipt = BaseCommandReceipt<{
   readonly rowId: string;
   readonly version: number;
 }>;
+export const MAX_BULK_EDIT_ROWS = 5000;
 export type BaseGridCellInput = Omit<BaseCellWrite, 'containerId'>;
 export type BaseGridCellAddress = Pick<BaseGridCellInput, 'rowId' | 'columnId'>;
 /** 逐格回执与输入同序；同一行多个格子共用一次行版本更新。 */
@@ -128,6 +137,7 @@ export type BaseGridPasteReceipt =
       readonly ok: false;
       readonly code: string;
       readonly message: string;
+      readonly conflict?: BaseUniqueConflict;
       readonly cells: readonly (BaseGridCellAddress & { readonly code: string })[];
     };
 
@@ -139,8 +149,10 @@ export type BaseGridChunkReceipt =
       readonly committedRows: number;
       readonly code: string;
       readonly message: string;
+      readonly conflict?: BaseUniqueConflict;
       readonly rowId?: string;
       readonly columnId?: string;
+      readonly conflicts?: readonly BaseGridCellAddress[];
     };
 
 export interface BaseGridRowBatch {
@@ -149,7 +161,7 @@ export interface BaseGridRowBatch {
 }
 export type BaseRowBatchReceipt = BaseCommandReceipt<
   readonly { readonly rowId: string; readonly version: number }[]
->;
+> & { readonly conflicts?: readonly BaseGridCellAddress[] };
 export type BaseSetColumnRequest = BaseGridRowBatch & {
   readonly columnId: string;
   readonly value: JsonValue;
@@ -160,7 +172,9 @@ export type BaseSetColumnReceipt =
       readonly ok: false;
       readonly code: string;
       readonly message: string;
+      readonly conflict?: BaseUniqueConflict;
       readonly rowId?: string;
+      readonly issues?: readonly { rowId: string; code: string }[];
     };
 export interface BaseCreateLinkedRow extends BaseGridRowTarget {
   readonly columnId: string;
@@ -285,6 +299,7 @@ export interface BaseColumnStatistics {
   };
 }
 export interface BaseRowWindowSource {
+  readonly taskStatusId?: string;
   readonly agentReview?: BaseAgentReviewPort;
   statistics?(query: BaseRowQuery, columnIds?: readonly string[]): Promise<{
     readonly count: number;

@@ -19,16 +19,19 @@ import {
   type BaseGridDateGroupUnit,
   type BaseGridRowHeight,
   type BaseGridTableSource,
+  type BaseQueryRowReader,
 } from '../definitions/gridTypes';
 import type { BaseGridTaskActionRequest } from '../definitions/taskTypes';
 import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
 } from '../functions/cellEditors';
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
+import { taskColumnHolders } from '../functions/taskColumns';
 import { formatInvalidReferenceNotices } from '../functions/gridColumnMenu';
 import { countFilterConditions } from '../functions/gridViewQuery';
 import type { GenerationKind } from '../functions/gridGeneration';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import { useGridStatusBanner } from '../orchestration/useGridStatusBanner';
 import { useGridEmptyTableActions } from '../orchestration/useGridEmptyTableActions';
 import { useGridRowMenu } from '../orchestration/useGridRowMenu';
@@ -73,6 +76,8 @@ const emit = defineEmits<{
 const props = withDefaults(
   defineProps<{
     table: BaseGridTableSource;
+    /** 按给定查询读全表；缺省时按表数据源读，供独立网格与开发页使用。 */
+    tableRows?: BaseQueryRowReader;
     columns?: readonly BaseGridColumn[];
     hiddenColumns?: readonly BaseGridColumn[];
     frozenColumnCount?: number;
@@ -101,6 +106,7 @@ const props = withDefaults(
     translate?: (message: string) => string;
   }>(),
   {
+    tableRows: undefined,
     columns: undefined,
     hiddenColumns: undefined,
     frozenColumnCount: undefined,
@@ -135,6 +141,7 @@ const shouldShowAddColumn = computed(
 
 const grid = useGridRuntime({
   table: computed(() => props.table),
+  tableRows: computed(() => props.tableRows ?? readRowsByQuery(props.table.source)),
   columns: computed(() => props.columns),
   showAddColumn: shouldShowAddColumn,
   hiddenColumns: computed(() => props.hiddenColumns ?? props.table.hiddenColumns),
@@ -372,6 +379,7 @@ function isRowActive(rowIndex: number): boolean {
 }
 
 const allColumns = computed(() => [...resolvedColumns.value, ...resolvedHiddenColumns.value]);
+const taskHolders = computed(() => taskColumnHolders(allColumns.value));
 const selectedRowIds = computed<readonly string[]>(() => {
   if (
     rowSelection.state.value.mode === 'explicit' &&
@@ -416,9 +424,15 @@ const { openRowMenu, openRowActionMenu, handleOpenRowDetail, handleRowHandleClic
   closeRowMenu, handleBodyContextMenu, handleRowMenuAction } =
   useGridRowMenu(grid, rowId => emit('openRowDetail', rowId));
 
+// 编辑中的格因“不允许重复”被拒时，打开占用这个值的记录。编辑器留着，输入的内容不丢。
+function openUniqueConflictRecord(): void {
+  const rowId = editController.session.value?.uniqueConflict?.rowId;
+  if (rowId) emit('openRowDetail', rowId);
+}
+
 const {
   internalAddPopover, effectiveInsertIndicator, effectiveAddColumnActive, requestAddOrInsertColumn,
-  handleHeaderAddColumn, closeInternalAddPopover, submitInternalAddPopover,
+  handleHeaderAddColumn, closeInternalAddPopover, submitInternalAddPopover, handleTaskTypeChange,
 } = useGridAddColumn({
   get table() { return props.table; },
   get translate() { return props.translate; },
@@ -591,6 +605,7 @@ const bottomOverlayContent = computed(() => {
         :is-row-editing="isRowEditing"
         :should-show-row-expand-button="shouldShowRowExpandButton"
         :handle-open-row-detail="handleOpenRowDetail"
+        :handle-open-unique-conflict="openUniqueConflictRecord"
         :handle-row-handle-click="handleRowHandleClick"
         @mousedown="onBodyMouseDown"
         @dblclick="onBodyDoubleClick"
@@ -682,6 +697,7 @@ const bottomOverlayContent = computed(() => {
       :on-conflict-use-mine="handleConflictUseMine"
       :on-conflict-use-latest="handleConflictUseLatest"
       :on-locate-edited-cell="locateEditedCell"
+      :on-open-unique-conflict="openUniqueConflictRecord"
       @open-model-settings="emit('openModelSettings', $event)"
       @close-row-menu="closeRowMenu"
       @select-row-menu-action="handleRowMenuAction"
@@ -698,7 +714,10 @@ const bottomOverlayContent = computed(() => {
       :error="internalAddPopover.error"
       :similar-name="internalAddPopover.similarName"
       :default-target-table-id="props.table.containerId"
+      :task-holders="taskHolders"
+      :has-records="internalAddPopover.hasRecords"
       :translate="translate"
+      @update:task-type="kind => void handleTaskTypeChange(kind)"
       @close="closeInternalAddPopover"
       @submit="payload => void submitInternalAddPopover(payload)"
     />

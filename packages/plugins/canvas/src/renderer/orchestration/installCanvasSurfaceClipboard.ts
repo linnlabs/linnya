@@ -10,6 +10,7 @@ import {
 } from '../features/clipboard';
 import { buildDeleteCommands, type createCanvasElementActions } from '../features/elementEditing';
 import { canvasText, CanvasUserError } from '../features/localization';
+import { triggerPaste as triggerWindowPaste } from '@plugin/renderer/windowPaste';
 
 export function installCanvasSurfaceClipboard(options: {
   readonly host: HTMLElement;
@@ -43,6 +44,7 @@ export function installCanvasSurfaceClipboard(options: {
       return options.ports.prepareClipboard(ids);
     },
     pastePoint: point,
+    requestWindowPaste: triggerWindowPaste,
     pasteElements: (elements, destination) => {
       const delta = canvasPasteOffset(elements, destination);
       return options.actions.duplicate(elements, delta.x, delta.y);

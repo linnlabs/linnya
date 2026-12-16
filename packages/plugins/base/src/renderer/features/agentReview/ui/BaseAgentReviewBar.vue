@@ -18,10 +18,33 @@ const text = (key: ReviewMessageKey, params?: Record<string, string | number>) =
   t({ ...baseText(key), params });
 const expanded = ref(false);
 const panelId = useId();
-const { groups, active, targets, index, focus, busy, error, lists, hiddenCount, ordering, pageCount, pageIndex } =
-  props.review;
+const {
+  groups,
+  active,
+  targets,
+  index,
+  focus,
+  busy,
+  error,
+  lists,
+  hiddenCount,
+  ordering,
+  pageCount,
+  pageIndex,
+  groupTargets,
+} = props.review;
 const position = computed(() => (targets.value.length ? Math.max(1, index.value + 1) : 0));
 const totalTargets = computed(() => targets.value.length + hiddenCount.value);
+// 一页最多 200 条记录，上一个、下一个只在本页内循环；分页时位置仍按本页数，另写整组总数。
+const positionText = computed(() =>
+  pageCount.value > 1
+    ? text('base.review.pagedPosition', {
+        position: position.value,
+        loaded: totalTargets.value,
+        total: groupTargets.value,
+      })
+    : `${position.value} / ${totalTargets.value}`
+);
 const sections = computed(() =>
   [
     { hidden: false, rows: lists.value.visible },
@@ -206,7 +229,7 @@ watch(focus, target => {
           <ChevronIcon direction="left" />
         </ToolbarButton>
         <span class="base-agent-review__position" aria-live="polite"
-          >{{ position }} / {{ totalTargets }}</span
+          >{{ positionText }}</span
         >
         <ToolbarButton
           :label="text('base.review.next')"

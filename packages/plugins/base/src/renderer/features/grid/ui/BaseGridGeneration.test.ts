@@ -14,6 +14,7 @@ import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTyp
 import { appendAssetsToValue, parseAssetsValue } from '../functions/cellValueParsing';
 import type { GenerationKind } from '../functions/gridGeneration';
 import BaseGrid from './BaseGrid.vue';
+import { clickFreshControl } from '../__tests__/clickFreshControl';
 
 function createGenerationGridFixture(options?: {
   readonly totalRows?: number;
@@ -33,6 +34,7 @@ function createGenerationGridFixture(options?: {
   const retryCalls: { batchId: string; rowIds: readonly string[] }[] = [];
   const resumeCalls: string[] = [];
   const stopCalls: string[] = [];
+  const configureCalls: Parameters<BaseGenerationOperations['configure']>[0][] = [];
   let currentProgress: BaseGenerationProgress = options?.initialProgress ?? {
     state: 'running',
     inFlightCount: 1,
@@ -79,7 +81,8 @@ function createGenerationGridFixture(options?: {
   ];
 
   const generation: BaseGenerationOperations = {
-    async configure() {
+    async configure(req) {
+      configureCalls.push(req);
       return { revision: 2 };
     },
     async submit(req) {
@@ -122,8 +125,7 @@ function createGenerationGridFixture(options?: {
     layoutTarget: { viewId: 'v1', expectedLayoutRevision: 1 },
     generation,
     columnOperations: {
-      readRoles: async () => ({ ok: true, result: {} }),
-      setRoles: async () => ({ ok: true, result: { revision: 2, roles: {} } }),
+      createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
       listTags: async () => [{ id: 't1', name: '表' }],
       previewType: async () => ({ ok: false, code: 'unsupported', message: 'stub' }),
       async apply(mutation) {
@@ -198,6 +200,7 @@ function createGenerationGridFixture(options?: {
     table,
     columns,
     createdMutations,
+    configureCalls,
     submitCalls,
     retryCalls,
     resumeCalls,
@@ -265,11 +268,13 @@ describe('BaseGrid AI column UI', () => {
       return result;
     }
     async function select(selector: string, text: string) {
-      // 关联表图片列要等异步读取完才渲染下拉，菜单也经 portal 挂到 body；全量并发时一个 tick 内未必出现，等控件和选项真正出现再点。
+      // 关联表图片列要等异步读取完才渲染下拉，等控件真正出现再点；它可能和这次点击同一毫秒挂上。
       const trigger = await vi.waitFor(() => element(selector));
-      trigger.click();
+      await clickFreshControl(trigger);
+      // 只在这个触发器打开的菜单里找，不会取到前几次选择后还在退场的旧菜单。
       const option = await vi.waitFor(() => {
-        const found = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+        const panel = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
+        const found = [...(panel?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? [])]
           .find(item => item.textContent?.trim() === text);
         if (!found) throw new Error(`未找到选项：${text}`);
         return found;
@@ -572,6 +577,104 @@ describe('BaseGrid AI column UI', () => {
           inputColumnIds: ['c0', 'c_ai'],
           template: '{{1}} {{2}}',
         },
+      });
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('从图片列新建图片生成时这一列作参考图、依据列为空；依据列候选只列文字类列，旧设置里的复选框依据不再显示为已选', async () => {
+    const image = { id: 'c_img', label: '封面', type: 'image', width: 160 } satisfies BaseGridColumn;
+    const done = { id: 'c_done', label: '已完成', type: 'checkbox', width: 80 } satisfies BaseGridColumn;
+    // 改规则前保存的旧设置：依据列里有复选框。
+    const legacy = {
+      id: 'c_legacy',
+      label: '旧摘要',
+      type: 'text',
+      width: 200,
+      generation: {
+        revision: 1,
+        settings: { kind: 'text', inputColumnIds: ['c0', 'c_done'], template: '{{1}} 完成：{{2}}' },
+      },
+    } satisfies BaseGridColumn;
+    const fixture = createGenerationGridFixture({
+      totalRows: 10,
+      additionalColumns: [image, done, legacy],
+      generationResources: {
+        generationAvailability: { image: { shape: 'aspect_ratio' }, imageModelUnavailableReason: null },
+        suggestGenerationColumnName: async () => '封面改图',
+      },
+    });
+    const gridRef = ref<InstanceType<typeof BaseGrid> | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, { ref: gridRef, table: fixture.table, columns: fixture.columns, prefetchEnabled: false }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fallback) => fallback });
+    const inputCandidates = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-generation-input-col]')].map(
+        el => el.dataset.generationInputCol
+      );
+
+    try {
+      mockViewportGeometry();
+      app.mount(host);
+      await nextTick();
+
+      gridRef.value?.openGenerationCreateDialog(image, 'image');
+      await vi.waitFor(() =>
+        expect(
+          document.querySelector<HTMLInputElement>('input[data-generation-name-input="true"]')?.value
+        ).toBe('封面改图')
+      );
+      const dialog = document.querySelector<HTMLElement>('[data-generation-dialog="create"]')!;
+      expect(inputCandidates()).toEqual(['c0', 'c_ai', 'c_legacy']);
+      expect(dialog.querySelector('[data-generation-insert-col]')).toBeNull();
+      const prompt = dialog.querySelector<HTMLElement>('[data-generation-prompt-input]')!;
+      expect(prompt.querySelector('[data-prompt-ref-col]')).toBeNull();
+      expect(
+        dialog.querySelector('button[aria-label="参考图列（可选）"]')?.textContent
+      ).toContain('封面');
+      prompt.append(document.createTextNode('改成水彩风格'));
+      prompt.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector<HTMLButtonElement>('[data-generation-submit="true"]')?.click();
+      await vi.waitFor(() => expect(fixture.createdMutations).toHaveLength(1));
+      expect(fixture.createdMutations[0]).toMatchObject({
+        generation: {
+          kind: 'image',
+          inputColumnIds: [],
+          template: '改成水彩风格',
+          referenceColumnId: 'c_img',
+        },
+      });
+      document.querySelector<HTMLButtonElement>('.modal-footer button')?.click();
+      await nextTick();
+
+      // 编辑旧设置：复选框既不在候选里，也不出现在已选依据和提示词里；保存后的设置不再含它。
+      const header = host.querySelector<HTMLElement>('.base-grid__header-cell[data-column-id="c_legacy"]')!;
+      gridRef.value?.openColumnMenu('c_legacy', header);
+      await nextTick();
+      document.querySelector<HTMLElement>('.base-grid__menu-opt--gen-configure')?.click();
+      await vi.waitFor(() =>
+        expect(document.querySelector('[data-generation-dialog="configure"]')).not.toBeNull()
+      );
+      expect(inputCandidates()).toEqual(['c0', 'c_ai']);
+      expect(
+        [...document.querySelectorAll<HTMLElement>('[data-generation-insert-col]')].map(
+          el => el.dataset.generationInsertCol
+        )
+      ).toEqual(['c0']);
+      expect(document.querySelector('[data-prompt-ref-col="c_done"]')).toBeNull();
+      document.querySelector<HTMLButtonElement>('[data-generation-save="true"]')?.click();
+      await vi.waitFor(() => expect(fixture.configureCalls).toHaveLength(1));
+      expect(fixture.configureCalls[0].settings).toEqual({
+        kind: 'text',
+        inputColumnIds: ['c0'],
+        template: '{{1}} 完成：',
       });
     } finally {
       app.unmount();

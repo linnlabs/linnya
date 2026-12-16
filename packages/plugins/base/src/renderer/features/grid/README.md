@@ -17,10 +17,12 @@
 | [`functions/gridClipboard.ts`](./functions/gridClipboard.ts) | TSV 与 HTML 选区序列化（保留引号、换行、空格子、前导零）、对外公式中性化及单次复制上限校验 |
 | [`functions/gridPasteAndFill.ts`](./functions/gridPasteAndFill.ts) 与 [`gridClipboardParsing.ts`](./functions/gridClipboardParsing.ts) | TSV/HTML 矩阵解析、活动格/选区展开、非文本列按共享语义规则解析与向下/向右类型化填充规划，以及整批原子校验与逐格问题收集 |
 | [`functions/gridStructureOps.ts`](./functions/gridStructureOps.ts) | 列宽钳制（最窄 64px）与已加载行自适应估算、首列固定下的列拖序与隐藏校验、无排序约束下的行手动拖序规划 |
-| [`functions/gridColumnMenu.ts`](./functions/gridColumnMenu.ts) | 列头菜单动作生成、21 种列类型及选项类别/颜色选项、四种显示设置列（货币、百分比、评分、自动编号）的设置归一、编辑选项归一化校验与视图失效引用提示格式化 |
-| [`orchestration/`](./orchestration) | 按职责拆分的编排模块：滚动与窗口（`useGridViewportScroll`、`useRowWindowController`、`measureRuntimeScrollCap`）、列布局（`useGridColumnLayout`）、选区与键盘（`useGridSelectionAndKeyboard`）、就地编辑与异常/冲突恢复（`useGridEditController`）、跨窗口复制（`useGridCopyController`）、粘贴与填充（`useGridPasteAndFill`）、列/行交互操作（`useGridStructureOps`）、列头菜单与列管理对话框（`useGridColumnMenu`）以及薄入口组合器 `useGridRuntime` |
+| [`functions/gridColumnMenu.ts`](./functions/gridColumnMenu.ts) | 列头菜单动作生成、21 种列类型及选项类别/颜色选项、编辑选项归一化校验与视图失效引用提示格式化 |
+| [`functions/columnMenuRegistry.ts`](./functions/columnMenuRegistry.ts) 与 [`columnMenuOptions.ts`](./functions/columnMenuOptions.ts) | 列头菜单按类型登记的表（`Record<BaseColumnTypeId, …>` 穷举 21 种，漏登记编译不过）与整份菜单的拼装：专属 → 编辑列 → 插入 / 复制 / 隐藏 / 冻结 → 排序 → 筛选 / 分组 → 生成 → 删除；排序两项的说法也登记在这里（例如日期“最早 → 最晚”、复选框“未勾选在前”），工具条排序面板按每行的列取同一套说法；各类型能在菜单里直接改的显示设置在 [`columnMenuSettings.ts`](./functions/columnMenuSettings.ts)，命令交给 `useGridColumnMenu.triggerSettingCommand`，与编辑列对话框共用写入和撤销；`BaseGridColumnMenu.vue` 只按结果渲染与分派，不写类型判断 |
+| [`functions/columnFormat.ts`](./functions/columnFormat.ts) | 列显示设置按类型取键（键表是共享的 `BASE_COLUMN_FORMAT_KEYS`，撤回快照只含本类型认的键）、编辑列对话框的格式草稿与改动判断 |
+| [`orchestration/`](./orchestration) | 按职责拆分的编排模块：滚动与窗口（`useGridViewportScroll`、`useRowWindowController`、`measureRuntimeScrollCap`）、列布局（`useGridColumnLayout`）、选区与键盘（`useGridSelectionAndKeyboard`）、就地编辑与异常/冲突恢复（`useGridEditController`）、跨窗口复制（`useGridCopyController`）、粘贴与填充（`useGridPasteAndFill`，组合成批写入与问题格 `useGridBatchWriter`、超出表底先确认再追加行 `useGridPasteAppend`、填充柄 `useGridFillHandle`）、列/行交互操作（`useGridStructureOps`）、列头菜单（`useGridColumnMenu`，组合列变更写入通道 `useGridColumnMutations`、格式与显示方式提交 `useGridColumnFormatCommit`、编辑列对话框 `useGridColumnEditDialog`）以及薄入口组合器 `useGridRuntime` |
 | [`ui/`](./ui) | 组合各网格视图的 `BaseGrid.vue`、`BaseGridHeader.vue`、`BaseGridStatusBanners.vue`、`BaseGridCellDisplay.vue`、`BaseGridCellEditor.vue`（`layout="in-flow"` 供记录详情原位编辑）、`BaseGridEditorPopover.vue`（网格与详情共用的浮层编辑表面）、`BaseGridFloatingEditor.vue`（网格格子锚定与滚出视口处理）、`BaseGridRowMenu.vue`（网格行菜单与详情“更多”共用）、`ui/editors/`、`BaseGridColumnMenu.vue` 与 `BaseGridColumnDialogs.vue` |
-| [`styles/`](./styles) | `baseGrid.css`、`baseGridCells.css` 与 `baseGridColumnMenu.css`，全部消费 `@linnya/renderer-ui` 语义与刻度令牌 |
+| [`styles/`](./styles) | 入口 `baseGrid.css` 按固定先后引入各分块：骨架 `baseGridLayout.css`、格内编辑 `baseGridEditor.css`、列头 `baseGridHeader.css`、行首控制 `baseGridRowControls.css`、底部统计 `baseGridSummary.css`、对话框内容 `baseGridDialogs.css`，以及格子、列菜单、工具条、生成与任务各自的样式；同等权重的规则靠先后生效，调整引入顺序前先核对覆盖关系。全部消费 `@linnya/renderer-ui` 语义与刻度令牌 |
 
 ## 关键不变量
 
@@ -36,6 +38,7 @@
 5. **输入法、多行编辑与版本冲突**：组合输入期间阻止 `Enter`、`Tab` 与 `Escape` 触发提交或取消；多行文本在格内展开自动增高 `<textarea>`（上限为视口主体一半，`Shift+Enter` 换行、`Enter` 提交）；提交遇到 `version_conflict` 时按容器无筛选重读远端最新值与版本，保留草稿并由用户明确选择「用我的」或「用最新的」。
 6. **复制、粘贴与填充边界**：
    - 复制同时写入 `text/plain`（TSV）与 `text/html`（表格），保留引号、换行、空格子与前导零，对外正文对以 `=`、`+`、`-`、`@` 等开头的非数字文本加前导 `'` 防止表格软件按公式执行，并在 `data-base-raw` 保留原值供表内回贴无损还原；跨窗口复制按块拉齐并暴露进度与取消，上限为 10,000 行 / 50,000 格。
+   - 空表引导的“从剪贴板粘贴表格”先把焦点放回表格，再经 Host 的窗口粘贴门面触发真实 paste 事件，由既有粘贴处理写表；只有在剪贴板没有可粘贴文本或触发失败时才显示快捷键提示。
    - 粘贴、填充（向下、向右循环照抄，不推断序列）、`Delete`/`Backspace` 选区清空与 `Cmd/Ctrl+X` 剪切（先复制成功后再清格，复制失败或取消不改动数据）统一映射到当前视图的可见行与可见列（筛选掉的行不受影响、隐藏列不占输入格、可见只读列占位并报错），非文本列按 `CellEditorRegistry` 登记的共享语义规则（复用 `@app/schemas` 数字、日期、日期时间、勾选解析及选项名匹配）转换粘贴文本，结构化列（关系、图片、文件、交给谁、周期）允许空串清空、拒绝非空纯文本粘贴（文件列例外：收一行一个的绝对路径）且支持同列向下无损填充；单次上限 500 行，经 `source.operations.writeCells` 原子提交（全成或全退），任一格不合格即整批不写并逐格标出真正失败的单元格（忽略仅标记为 `rolled_back` 的回滚格）。
 7. **记录动作只有一份**：复制、在下方新建、移入回收站由 `useGridStructureOps` 执行；可用性由 `resolveRowActionAvailability` 按 `source.operations` 判断，网格行菜单与记录详情“更多”（经网格公开的 `runRecordAction`）共用同一组判断与执行。
 8. **列与行结构操作边界**：标题列固定在第一列，不可拖走、不可被其他列插到前面、不可隐藏；视图设有排序时禁止手动拖动行顺序并给出明确原因；列宽、列序、隐藏/恢复列走 `source.operations.saveViewColumns`，行新增走 `addRow`，多行删除与多行手动拖序走原子 `deleteRows` 与 `moveRows`（绝不前端逐行循环回退），删除后提供经 `restoreRow` 恢复的顶部横幅。

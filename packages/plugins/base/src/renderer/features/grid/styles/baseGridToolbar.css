@@ -318,29 +318,30 @@
   white-space: nowrap;
 }
 
+/*
+ * 三列网格，行用 subgrid 对齐：方向的说法按列类型变化（“A → Z”“最早 → 最晚”“下次执行最早在前”），
+ * 方向列取各行最长说法的宽度，不截断，也让多条排序的方向框上下对齐；列选择占满剩余宽度，
+ * 删除钮贴在面板右侧。
+ */
 .base-grid-toolbar__sort-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(108px, max-content) auto;
+  row-gap: var(--space-1);
   max-height: 300px;
   overflow-x: hidden;
   overflow-y: auto;
 }
 
 .base-grid-toolbar__sort-row {
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--space-1);
+  column-gap: var(--space-1);
 }
 
-/* 列选择占满剩余宽度，删除钮贴在面板右侧，不在行尾留一段空白。 */
-.base-grid-toolbar__sort-col {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
+.base-grid-toolbar__sort-col,
 .base-grid-toolbar__sort-dir {
-  flex: 0 0 108px;
   min-width: 0;
 }
 

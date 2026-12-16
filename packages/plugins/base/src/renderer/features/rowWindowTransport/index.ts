@@ -1,11 +1,11 @@
+import type { RecordClaimRevocationTarget } from '@app/schemas';
 import { agentReviewTransport } from '../agentReview';
 import { z } from 'zod';
 import { generationOperations } from './generation';
 import {
   tagsResult,
   columnMessage,
-  rolesResult,
-  setRolesResult,
+  createManyResult,
   previewResult,
   changeResult,
 } from '../../../shared/features/columnManagement/messages';
@@ -19,6 +19,7 @@ import {
   invokeRendererPluginClaimRevocation,
 } from '@plugin/renderer/pluginIpcClient';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
+import { tableDisplayName } from '../../shared/functions/tableDisplayName';
 import {
   gridMessageSchema,
   assetId,
@@ -40,6 +41,7 @@ import type {
   BaseColumnOperations,
   BaseGridOperations,
   BaseTableChange,
+  BaseRowQuery,
   BaseRowWindowRequest,
   BaseWindowRow,
 } from '../../../shared/definitions/rowWindow';
@@ -118,7 +120,10 @@ export function createBaseRendererRowSource(
   /** 这次写格会结束对话领取时，返回授权所需的项目和结束选项；不结束领取返回 undefined。 */
   claimRevocation?: (
     request: BaseCellWrite
-  ) => ({ readonly projectId: string } & BaseClaimEndOptions) | undefined
+  ) => ({ readonly projectId: string } & BaseClaimEndOptions) | undefined,
+  confirmBatch?: (
+    changes: readonly BaseCellWrite[]
+  ) => Promise<readonly RecordClaimRevocationTarget[] | null>
 ): BaseRowWindowSource &
   Required<
     Pick<BaseRowWindowSource, 'statistics' | 'groups' | 'find' | 'subscribeTable' | 'generation'>
@@ -127,6 +132,22 @@ export function createBaseRendererRowSource(
       Required<Pick<BaseGridOperations, 'moveRows' | 'deleteRows' | 'restoreRows'>>;
     columnOperations: BaseColumnOperations;
   } {
+  async function confirmAndWrite(message: object, changes: readonly BaseCellWrite[]) {
+    const targets = await confirmBatch?.(changes);
+    if (!targets) return null;
+    // 点击确认时同步取得这一批行的授权，通知和停答选项与后端逐行提交的内容完全相同。
+    const claimEnds = Object.fromEntries(
+      targets.map(({ id, notice, stopActiveRun }) => [id, { notice, stopActiveRun }])
+    );
+    const reply = await invokeRendererPluginClaimRevocation<unknown>(
+      basePluginMeta.id,
+      rowInvoke,
+      targets,
+      { ...message, claimEnds }
+    );
+    if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);
+    return reply.data;
+  }
   return {
     generation: generationOperations,
     agentReview: agentReviewTransport,
@@ -139,11 +160,8 @@ export function createBaseRendererRowSource(
       return historyResult.parse(await invoke({ op: 'history', request: { containerId, rowId } }));
     },
     columnOperations: {
-      async readRoles(request) {
-        return rolesResult.parse(await invoke({ op: 'columnRoles', request }));
-      },
-      async setRoles(request) {
-        return setRolesResult.parse(await invoke({ op: 'columnSetRoles', request }));
+      async createMany(request) {
+        return createManyResult.parse(await invoke(columnMessage.parse({ op: 'columnCreateMany', request })));
       },
       async listTags(containerId) {
         return tagsResult.parse(await invoke({ op: 'columnTags', request: { containerId } }))
@@ -212,11 +230,14 @@ export function createBaseRendererRowSource(
         const pending = [...rows.values()];
         let committedRows = 0;
         for (let i = 0; i < pending.length; i += 50) {
-          const receipt = chunkReceiptSchema.parse(await invoke({
-            op: 'writeCellChunks',
-            request: { ...request, cells: pending.slice(i, i + 50).flat() },
-          }));
-          if (!receipt.ok) return { ...receipt, committedRows: committedRows + receipt.committedRows };
+          const receipt = chunkReceiptSchema.parse(
+            await invoke({
+              op: 'writeCellChunks',
+              request: { ...request, cells: pending.slice(i, i + 50).flat() },
+            })
+          );
+          if (!receipt.ok)
+            return { ...receipt, committedRows: committedRows + receipt.committedRows };
           committedRows += receipt.result.committedRows;
         }
         return { ok: true, result: { committedRows } };
@@ -225,10 +246,36 @@ export function createBaseRendererRowSource(
         return saveViewSettings({ ...target, patch: { statistics } });
       },
       async setColumnValues(request) {
-        return setColumnResult.parse(await invoke({ op: 'setColumnValues', request }));
+        const message = { op: 'setColumnValues', request };
+        const result = setColumnResult.parse(await invoke(message));
+        if (result.ok || result.code !== 'user_interface_required' || !confirmBatch) return result;
+        const ids = new Set(result.issues?.map(issue => issue.rowId));
+        const { containerId, columnId, value } = request;
+        const confirmed = await confirmAndWrite(
+          message,
+          request.rows
+            .filter(row => ids.has(row.rowId))
+            .map(row => ({ ...row, containerId, columnId, value }))
+        );
+        return confirmed === null
+          ? { ok: false, code: 'cancelled', message: 'base.grid.task.batchCancelled' }
+          : setColumnResult.parse(confirmed);
       },
       async writeCells(request) {
-        return pasteReceiptSchema.parse(await invoke({ op: 'writeCells', request }));
+        const message = { op: 'writeCells', request };
+        const result = pasteReceiptSchema.parse(await invoke(message));
+        if (result.ok || result.code !== 'user_interface_required' || !confirmBatch) return result;
+        const confirmed = await confirmAndWrite(
+          message,
+          request.cells.flatMap((cell, i) =>
+            result.cells[i].code === 'user_interface_required'
+              ? [{ ...cell, containerId: request.containerId }]
+              : []
+          )
+        );
+        return confirmed === null
+          ? { ...result, code: 'cancelled', message: 'base.grid.task.batchCancelled' }
+          : pasteReceiptSchema.parse(confirmed);
       },
       async saveViewColumns(request) {
         return savedColumnsSchema.parse(await invoke({ op: 'saveViewColumns', request }));
@@ -285,10 +332,46 @@ export function createBaseRendererRowSource(
   };
 }
 
-export async function readRelationTables(containerId: string, columnId?: string) {
-  return tableChoices.parse(
-    await invoke({ op: 'relationTables', request: { containerId, columnId } })
+/**
+ * 不套当前视图的计数。页面数据源的 count 会换成当前视图的筛选，列设置要按整张表判断时
+ * （例如评分上限调低前数超限的格）走这里。
+ */
+export async function countTableRows(query: BaseRowQuery) {
+  return countSchema.parse(await invoke({ op: 'count', request: query }));
+}
+
+/**
+ * 按整张表读几行，不套当前视图：重复值可能落在被筛掉的行上。
+ * 每行先定位再读一行，只用于重复值列表这类最多几条的场合。已不在表里的行不出现在结果里。
+ */
+export async function readTableRowsById(
+  containerId: string,
+  columnIds: readonly string[],
+  rowIds: readonly string[]
+): Promise<readonly BaseWindowRow[]> {
+  const query: BaseRowQuery = { containerId, sorts: [] };
+  const rows = await Promise.all(
+    [...new Set(rowIds)].map(async rowId => {
+      const index = countSchema.nullable().parse(await invoke({ op: 'locate', request: query, rowId }));
+      if (index === null) return null;
+      const page = pageSchema.parse(
+        await invoke({
+          op: 'window',
+          request: { ...query, columnIds: [...columnIds], window: { kind: 'range', start: index, limit: 1 } },
+        })
+      );
+      const row = page.rows[0];
+      return row?.rowId === rowId ? row : null;
+    })
   );
+  return rows.filter(row => row !== null);
+}
+
+/** 可关联的表；名字去掉文档树里的扩展名，选择器、列头菜单和新建行提示里只给人看表名。 */
+export async function readRelationTables(containerId: string, columnId?: string) {
+  return tableChoices
+    .parse(await invoke({ op: 'relationTables', request: { containerId, columnId } }))
+    .map(table => ({ ...table, name: tableDisplayName(table.name) }));
 }
 export async function searchRelationTargets(request: {
   containerId: string;

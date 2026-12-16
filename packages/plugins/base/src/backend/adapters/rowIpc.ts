@@ -1,7 +1,7 @@
 import { createLinkedRow } from '../features/rowWindow/createLinkedRow';
 import { setColumnValues } from '../features/gridOperations/setColumnValues';
 import { duplicateRow } from '../features/gridOperations/duplicateRow';
-import { gridTaskBindings } from '../features/tasks/gridProjection';
+import { taskBindings } from '../features/tasks/functions/resolveTaskBindings';
 import { adoptTableImage } from '../features/imageAssets/tableImages';
 import type { csvIpc } from './csvIpc';
 import { csvChannel } from '../../shared/features/csv/messages';
@@ -96,7 +96,7 @@ function handleRowRequest(
     return adoptTableImage(db, msg.request.containerId, msg.request.bytes, msg.request.fileName);
   if (msg.op === 'layout') {
     const layout = readLayout(db, msg.request.containerId);
-    const task = gridTaskBindings(db, projectId, msg.request.containerId, layout);
+    const task = taskBindings(layout);
     return {
       ...layout,
       ...(task
@@ -119,8 +119,7 @@ function handleRowRequest(
   if (msg.op === 'saveViewColumns' || msg.op === 'saveViewSettings')
     return saveGridView(db, projectId, msg.request, context?.recordDocumentChange);
   if (
-    msg.op === 'columnRoles' ||
-    msg.op === 'columnSetRoles' ||
+    msg.op === 'columnCreateMany' ||
     msg.op === 'columnTags' ||
     msg.op === 'columnPreview' ||
     msg.op === 'columnChange'
@@ -163,9 +162,9 @@ function handleRowRequest(
     case 'writeCellChunks':
       return pasteCellChunks(runtime, msg.request.containerId, msg.request.cells, context?.signal);
     case 'setColumnValues':
-      return setColumnValues(runtime, msg.request, { kind: 'renderer' }, context?.signal);
+      return setColumnValues(runtime, msg.request, { kind: 'renderer', event, claimEnds: msg.claimEnds }, context?.signal);
     case 'writeCells':
-      return pasteCells(db, runtime, msg.request.containerId, msg.request.cells);
+      return pasteCells(db, runtime, msg.request.containerId, msg.request.cells, { event, claimEnds: msg.claimEnds });
     case 'delta':
       return source.delta(msg.request, msg.known);
     case 'window':

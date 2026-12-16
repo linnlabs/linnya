@@ -995,6 +995,64 @@ describe('CustomSelect 选中项对勾', () => {
   });
 });
 
+describe('CustomSelect 开关项', () => {
+  function mountToggleMenu(wrapOn: boolean): MountedCustomSelect {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render() {
+        return h(CustomSelect, {
+          modelValue: null,
+          semanticRole: 'menu',
+          options: [
+            { value: 'wrap', text: '自动换行', toggle: true, selected: wrapOn },
+            { value: 'edit', text: '编辑列' },
+          ],
+        });
+      },
+    });
+    app.mount(host);
+    return {
+      host,
+      unmount: () => {
+        app.unmount();
+        host.remove();
+      },
+    };
+  }
+
+  async function openMenu(mounted: MountedCustomSelect): Promise<HTMLButtonElement[]> {
+    const trigger = mounted.host.querySelector('.select-trigger');
+    if (!(trigger instanceof HTMLButtonElement)) throw new Error('CustomSelect trigger not found');
+    trigger.click();
+    await flushRendering();
+    return Array.from(mounted.host.querySelectorAll<HTMLButtonElement>('.custom-select__options .select-option'));
+  }
+
+  it('开关项按 menuitemcheckbox 暴露开关状态，开着时打勾但不算“当前项”，菜单不开对勾也有槽位', async () => {
+    for (const on of [true, false]) {
+      const mounted = mountToggleMenu(on);
+      mountedSelects.push(mounted);
+      const [wrap, edit] = await openMenu(mounted);
+      if (!wrap || !edit) throw new Error('Menu options not found');
+
+      expect(wrap.getAttribute('role')).toBe('menuitemcheckbox');
+      expect(wrap.getAttribute('aria-checked')).toBe(String(on));
+      expect(wrap.hasAttribute('aria-current')).toBe(false);
+      expect(wrap.classList).toContain('linnya-ui-is-toggle');
+      expect(wrap.querySelector('.option-check')).not.toBeNull();
+      expect(wrap.querySelector('.option-check svg[data-icon="checkmark"]') !== null).toBe(on);
+      // 普通动作项不受影响：仍是 menuitem，菜单没开对勾时没有槽位。
+      expect(edit.getAttribute('role')).toBe('menuitem');
+      expect(edit.hasAttribute('aria-checked')).toBe(false);
+      expect(edit.querySelector('.option-check')).toBeNull();
+
+      mountedSelects.pop()?.unmount();
+      await flushRendering();
+    }
+  });
+});
+
 describe('CustomSelect 触发器箭头间距', () => {
   const srcRoot = join(dirname(fileURLToPath(import.meta.url)), '../src');
   const MIN_TEXT_ARROW_GAP_PX = 8;

@@ -1,10 +1,13 @@
 import type { BaseRowQuery, BaseWindowRow } from '@plugin/base/shared';
-import type { BaseGridTableSource } from '../../grid';
+import type { BaseGridTableSource, BaseQueryRowReader } from '../../grid';
 import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import type { BaseRecordDetailLoadResult } from '../definitions/recordDetailTypes';
 
 export interface ReadRecordDetailOptions {
+  /** 按当前视图读：定位、计数和上下条都用它（分组网格里是按屏幕顺序的分组读法）。 */
   readonly table: BaseGridTableSource;
+  /** 按给定查询读：记录被当前筛选排除时，用它按全表回读。 */
+  readonly tableRows: BaseQueryRowReader;
   readonly rowId: string;
   readonly columnIds: readonly string[];
   /** 跨异步边界后判断调用是否已过期；过期时提前终止，避免继续发起全表兜底查询。 */
@@ -19,7 +22,7 @@ export interface ReadRecordDetailOptions {
 export async function readRecordDetail(
   options: ReadRecordDetailOptions
 ): Promise<BaseRecordDetailLoadResult | null> {
-  const { table, rowId, columnIds, isStale } = options;
+  const { table, tableRows, rowId, columnIds, isStale } = options;
   const viewQuery = buildViewRowQuery(table);
   const containerQuery: BaseRowQuery = {
     containerId: table.containerId,
@@ -43,10 +46,10 @@ export async function readRecordDetail(
     loadedRow = win.rows[0] ?? null;
   } else {
     // 若当前记录已被筛选条件排除，仍按容器全表回读，避免已打开的详情突然失踪。
-    const fallbackIdx = await table.source.locate(containerQuery, rowId);
+    const fallbackIdx = await tableRows.locate(containerQuery, rowId);
     if (isStale?.()) return null;
     if (fallbackIdx !== null) {
-      const win = await table.source.readWindow({
+      const win = await tableRows.readWindow({
         ...containerQuery,
         columnIds,
         window: { kind: 'range', start: fallbackIdx, limit: 1 },

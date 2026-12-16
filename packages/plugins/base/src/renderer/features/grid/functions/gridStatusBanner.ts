@@ -3,9 +3,9 @@ import {
   resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { GridColumnMenuNotice } from '../orchestration/useGridColumnMenu';
+import type { GridColumnMenuNotice } from '../definitions/columnMenuTypes';
 import type { GridCopyState } from '../orchestration/useGridCopyController';
-import type { GridPasteAndFillState } from '../orchestration/useGridPasteAndFill';
+import type { GridPasteAndFillState } from '../definitions/gridPasteAndFillTypes';
 import type { TablePendingDeletePrompt } from '../orchestration/useTableUndoHistory';
 import type { GridStatusBannerModel } from '../ui/BaseGridStatusBanners.vue';
 

@@ -1,88 +1,11 @@
-import type {
-  BaseColumnMutation,
-  BaseColumnOperations,
-  BaseColumnPreview,
-  BaseRowWindowSource,
-  BaseViewLayoutTarget,
-} from '@plugin/base/shared';
+// @vitest-environment jsdom
+import type { BaseViewLayoutTarget } from '@plugin/base/shared';
 import { computed, ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { TableUndoStep } from '../functions/tableUndoStack';
+import { createColumnOpsHarness, setupColumnMenuWithHistory } from '../testing/columnMenuHarness';
 import { useGridColumnMenu } from './useGridColumnMenu';
-
-function createColumnOpsHarness(overrides?: Partial<BaseColumnOperations>) {
-  const applied: BaseColumnMutation[] = [];
-  let revision = 3;
-  let previewCalls = 0;
-
-  const columnOperations: BaseColumnOperations = {
-    readRoles: async () => ({ ok: true, result: {} }),
-    setRoles: async () => {
-      revision += 1;
-      return { ok: true, result: { revision, roles: {} } };
-    },
-    listTags: async () => [{ id: 'tag_1', name: '任务' }],
-    previewType: async req => {
-      previewCalls += 1;
-      const preview: BaseColumnPreview = {
-        expectedLayoutRevision: revision,
-        definitionRevision: previewCalls,
-        impactKey: `impact_${previewCalls}`,
-        type: req.type,
-        affected: previewCalls === 1 ? 12 : 15,
-        cleared: previewCalls === 1 ? 2 : 3,
-        samples: [{ object: { kind: 'record', id: 'r0' }, from: '面议', to: null }],
-      };
-      return { ok: true, result: preview };
-    },
-    apply: async req => {
-      applied.push(req);
-      revision += 1;
-      if (req.kind === 'undo') {
-        return { ok: true, result: { columnId: 'c1', revision, changeId: null } };
-      }
-      return {
-        ok: true,
-        result: {
-          columnId: req.kind === 'create' ? 'c_new' : req.columnId,
-          revision,
-          changeId: `chg_${applied.length}`,
-        },
-      };
-    },
-    ...overrides,
-  };
-
-  const source: BaseRowWindowSource = {
-    layoutTarget: { viewId: 'v1', expectedLayoutRevision: revision },
-    columnOperations,
-    operations: {
-      addRow: async () => ({ ok: true, result: { rowId: 'r_new', version: 1 } }),
-      deleteRow: async req => ({ ok: true, result: { rowId: req.rowId, version: 2 } }),
-      moveRow: async req => ({ ok: true, result: { rowId: req.rowId, version: 2 } }),
-      writeCells: async () => ({ ok: true, result: [] }),
-      saveViewColumns: async () => ({ ok: true, result: { viewId: 'v1', revision: ++revision } }),
-    },
-    readWindow: async () => ({ start: 0, rows: [], nextCursor: null }),
-    count: async () => 0,
-    locate: async () => null,
-    subscribe: () => () => {},
-    writeCell: async req => ({
-      ok: true,
-      result: { rowId: req.rowId, columnId: req.columnId, version: req.expectedVersion + 1 },
-    }),
-  };
-
-  return {
-    source,
-    applied,
-    getRevision: () => revision,
-    setRevision: (next: number) => {
-      revision = next;
-    },
-    getPreviewCalls: () => previewCalls,
-  };
-}
 
 describe('useGridColumnMenu', () => {
   const columns: readonly BaseGridColumn[] = [
@@ -142,6 +65,7 @@ describe('useGridColumnMenu', () => {
       hideColumn: async () => true,
       restoreHiddenColumn,
       refreshWindow,
+      countTableRows: async () => 0,
     });
 
     // 改名遇到 similar_name 时提示用户二次确认，再带 allowSimilar: true 提交成功。
@@ -231,6 +155,7 @@ describe('useGridColumnMenu', () => {
       hideColumn: async () => true,
       restoreHiddenColumn: async () => true,
       refreshWindow: vi.fn(),
+        countTableRows: async () => 0,
     });
 
     menu.openEditDialog(columns[2]);
@@ -268,6 +193,250 @@ describe('useGridColumnMenu', () => {
         samples: [{ object: { kind: 'record', id: 'r0' }, from: '面议', to: null }],
       },
       expectedLayoutRevision: 4,
+    });
+  });
+
+  it('records a format undo snapshot that only carries the keys the column type accepts', async () => {
+    const harness = createColumnOpsHarness();
+    let target: BaseViewLayoutTarget = { viewId: 'v1', expectedLayoutRevision: 3 };
+    const recorded: TableUndoStep[] = [];
+    // 这一列从数字改成了货币，设置里还留着数字列的缩写和前缀；撤回时带回去会被后端拒绝。
+    const price: BaseGridColumn = {
+      id: 'c4',
+      label: '报价',
+      type: 'currency',
+      width: 140,
+      tagId: 'tag_1',
+      settings: { currency: 'USD', decimalPlaces: 2, abbreviate: true, prefix: '$' },
+    };
+    const menu = useGridColumnMenu({
+      source: ref(harness.source),
+      containerId: ref('base_1'),
+      resolvedColumns: computed(() => [...columns, price]),
+      hiddenColumns: computed(() => []),
+      getLayoutTarget: () => target,
+      updateLayoutRevision: revision => {
+        target = { ...target, expectedLayoutRevision: revision };
+      },
+      hideColumn: async () => true,
+      restoreHiddenColumn: async () => true,
+      refreshWindow: vi.fn(),
+        countTableRows: async () => 0,
+      onRecordColumnUndo: step => recorded.push(step),
+    });
+
+    menu.openEditDialog(price);
+    expect(menu.activeDialog.value?.typeSettings).toEqual({ currency: 'USD', decimalPlaces: 2 });
+    menu.updateEditDraft({ typeSettings: { currency: 'EUR', decimalPlaces: 2 } });
+    expect(await menu.submitEdit(false)).toBe(true);
+
+    expect(harness.applied).toEqual([
+      {
+        kind: 'format',
+        containerId: 'base_1',
+        columnId: 'c4',
+        tagId: 'tag_1',
+        expectedLayoutRevision: 3,
+        settings: { currency: 'EUR', decimalPlaces: 2 },
+      },
+    ]);
+    expect(recorded).toEqual([
+      {
+        kind: 'columnFormat',
+        columnId: 'c4',
+        columnLabel: '报价',
+        tagId: 'tag_1',
+        beforeFormat: { currency: 'USD', decimalPlaces: 2 },
+        afterFormat: { currency: 'EUR', decimalPlaces: 2 },
+      },
+    ]);
+  });
+
+  describe('settings changed straight from the column menu', () => {
+    function setup(column: BaseGridColumn) {
+      return setupColumnMenuWithHistory(column, [columns[0]]);
+    }
+
+    it('switches number decimals, undoes back to the old format, and ignores clicks on the current choice', async () => {
+      const amount: BaseGridColumn = {
+        id: 'c5',
+        label: '预算',
+        type: 'number',
+        width: 140,
+        tagId: 'tag_1',
+        settings: { decimalPlaces: 2, useGrouping: true, prefix: '¥' },
+      };
+      const t = setup(amount);
+      try {
+        // 当前就是 2 位小数：再点一次不写入，也不多出一步撤销。
+        await t.menu.triggerSettingCommand(t.commandOf('decimals-2'));
+        expect(t.harness.applied).toEqual([]);
+
+        await t.menu.triggerSettingCommand(t.commandOf('decimals-0'));
+        expect(t.menu.openMenu.value).toBeNull();
+        expect(t.harness.applied).toEqual([
+          {
+            kind: 'format',
+            containerId: 'base_menu',
+            columnId: 'c5',
+            tagId: 'tag_1',
+            expectedLayoutRevision: 3,
+            settings: { decimalPlaces: 0, useGrouping: true, prefix: '¥' },
+          },
+        ]);
+
+        await t.history.undo();
+        expect(t.harness.applied[1]).toEqual({
+          kind: 'format',
+          containerId: 'base_menu',
+          columnId: 'c5',
+          tagId: 'tag_1',
+          expectedLayoutRevision: 4,
+          settings: { decimalPlaces: 2, useGrouping: true, prefix: '¥' },
+        });
+      } finally {
+        t.dispose();
+      }
+    });
+
+    it('turns the thousands separator off and back through the toggle item', async () => {
+      const amount: BaseGridColumn = {
+        id: 'c5',
+        label: '预算',
+        type: 'number',
+        width: 140,
+        tagId: 'tag_1',
+        settings: { useGrouping: true },
+      };
+      const t = setup(amount);
+      try {
+        await t.menu.triggerSettingCommand(t.commandOf('grouping'));
+        expect(t.harness.applied.map(req => req.kind === 'format' && req.settings)).toEqual([
+          { useGrouping: false },
+        ]);
+        await t.history.undo();
+        expect(t.harness.applied.map(req => req.kind === 'format' && req.settings)).toEqual([
+          { useGrouping: false },
+          { useGrouping: true },
+        ]);
+      } finally {
+        t.dispose();
+      }
+    });
+
+    it('changes currency with a snapshot that drops keys left over from a number column', async () => {
+      // 这一列从数字改成了货币，设置里还留着数字列的缩写和前缀；撤回时带回去会被后端拒绝。
+      const price: BaseGridColumn = {
+        id: 'c6',
+        label: '报价',
+        type: 'currency',
+        width: 140,
+        tagId: 'tag_1',
+        settings: { currency: 'USD', decimalPlaces: 2, abbreviate: true, prefix: '$' },
+      };
+      const t = setup(price);
+      try {
+        await t.menu.triggerSettingCommand(t.commandOf('currency-EUR'));
+        expect(t.harness.applied).toMatchObject([
+          { kind: 'format', settings: { currency: 'EUR', decimalPlaces: 2 } },
+        ]);
+        await t.history.undo();
+        expect(t.harness.applied[1]).toMatchObject({
+          kind: 'format',
+          settings: { currency: 'USD', decimalPlaces: 2 },
+        });
+        expect(t.harness.applied[1]).not.toHaveProperty('settings.prefix');
+      } finally {
+        t.dispose();
+      }
+    });
+
+    it('switches a select column to tag display and undoes it', async () => {
+      const priority: BaseGridColumn = {
+        id: 'c7',
+        label: '优先级',
+        type: 'select',
+        width: 140,
+        tagId: 'tag_1',
+        choiceDisplay: 'symbol_text',
+        options: [{ id: 'p1', name: '高' }],
+      };
+      const t = setup(priority);
+      try {
+        await t.menu.triggerSettingCommand(t.commandOf('display-tag'));
+        expect(t.harness.applied).toMatchObject([{ kind: 'display', choiceDisplay: 'tag' }]);
+        await t.history.undo();
+        expect(t.harness.applied[1]).toMatchObject({ kind: 'display', choiceDisplay: 'symbol_text' });
+      } finally {
+        t.dispose();
+      }
+    });
+
+    it('opens the edit dialog at the format section from “More formats…”', async () => {
+      const amount: BaseGridColumn = { id: 'c5', label: '预算', type: 'number', width: 140, tagId: 'tag_1' };
+      const t = setup(amount);
+      try {
+        await t.menu.triggerSettingCommand(t.commandOf('moreFormats'));
+        expect(t.menu.activeDialog.value).toMatchObject({ kind: 'edit', focusSection: 'format' });
+        expect(t.harness.applied).toEqual([]);
+      } finally {
+        t.dispose();
+      }
+    });
+  });
+
+  describe('relation column “links to” item', () => {
+    function relationMenu(column: BaseGridColumn, tables: readonly { id: string; name: string }[]) {
+      const harness = createColumnOpsHarness();
+      const opened: string[] = [];
+      const menu = useGridColumnMenu({
+        source: ref(harness.source),
+        containerId: ref('base_1'),
+        resolvedColumns: computed(() => [columns[0], column]),
+        hiddenColumns: computed(() => []),
+        getLayoutTarget: () => ({ viewId: 'v1', expectedLayoutRevision: 3 }),
+        updateLayoutRevision: () => undefined,
+        hideColumn: async () => true,
+        restoreHiddenColumn: async () => true,
+        refreshWindow: vi.fn(),
+        countTableRows: async () => 0,
+        listRelationTables: async () => tables,
+        openRelationTable: async table => {
+          opened.push(table.id);
+        },
+      });
+      return { menu, opened };
+    }
+
+    it('names the target table once it is read and opens it from the menu', async () => {
+      const link: BaseGridColumn = {
+        id: 'c8', label: '前置任务', type: 'relation', width: 140, tagId: 'tag_1', targetTagId: 'tag_tasks',
+      };
+      const t = relationMenu(link, [{ id: 'tbl_tasks', name: '任务表' }]);
+      expect(t.menu.openColumnMenu('c8', document.createElement('button'))).toBe(true);
+      expect(t.menu.openMenuRelationTarget.value).toEqual({ kind: 'loading' });
+      await vi.waitFor(() =>
+        expect(t.menu.openMenuRelationTarget.value).toEqual({
+          kind: 'table',
+          table: { id: 'tbl_tasks', name: '任务表' },
+        })
+      );
+      await t.menu.openRelationTable({ id: 'tbl_tasks', name: '任务表' });
+      expect(t.opened).toEqual(['tbl_tasks']);
+      expect(t.menu.openMenu.value).toBeNull();
+    });
+
+    it('reports a deleted target table and an unrestricted column without reading', async () => {
+      const deleted = relationMenu(
+        { id: 'c8', label: '前置任务', type: 'relation', width: 140, tagId: 'tag_1', targetTagId: 'tag_gone' },
+        []
+      );
+      deleted.menu.openColumnMenu('c8', document.createElement('button'));
+      await vi.waitFor(() => expect(deleted.menu.openMenuRelationTarget.value).toEqual({ kind: 'deleted' }));
+
+      const any = relationMenu({ id: 'c8', label: '依据', type: 'relation', width: 140, tagId: 'tag_1' }, []);
+      any.menu.openColumnMenu('c8', document.createElement('button'));
+      expect(any.menu.openMenuRelationTarget.value).toEqual({ kind: 'any' });
     });
   });
 });

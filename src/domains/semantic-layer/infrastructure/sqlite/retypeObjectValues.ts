@@ -1,3 +1,4 @@
+import { rebuildUniqueField } from './records/recordUniqueKeys';
 import type Database from 'better-sqlite3';
 import { pruneRetypeVersions } from './semanticObjectStorage';
 import { currentActionActor } from '../../../action-ledger';
@@ -43,5 +44,6 @@ export function publishRetypeValues(
       JOIN semantic_object_values v ON v.object_kind='record' AND v.object_id=p.id WHERE a.claimed_by IS NOT NULL`
     ).run();
   }
+  rebuildUniqueField(db, field);
   pruneRetypeVersions(db, Boolean(records), edited);
 }

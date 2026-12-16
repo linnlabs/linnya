@@ -144,6 +144,45 @@ describe('cellEditors', () => {
     expect(ok).toEqual({ done: true, version: 3 });
   });
 
+  it('“不允许重复”拒绝时保留输入，说明占用记录并记下它；改了输入后说明和入口一起清掉', () => {
+    const started = beginCellEdit({
+      rowId: 'r2',
+      columnId: 'c_code',
+      columnType: 'text',
+      rowIndex: 1,
+      currentValue: 'B01',
+      expectedVersion: 4,
+      registry: DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+    });
+    if (!started) throw new Error('预期进入文字格编辑');
+    const ready = prepareEditCommit(updateEditDraft(started, 'A01'), DEFAULT_GRID_CELL_EDITOR_REGISTRY);
+    if (ready.kind !== 'write') throw new Error('预期合法写入');
+
+    const rejected = applyEditWriteReceipt(ready.session, {
+      ok: false,
+      code: 'unique_conflict',
+      message: '后端说明',
+      conflict: { rowId: 'r1', title: '纸张' },
+    });
+    if (rejected.done) throw new Error('预期被拒');
+    expect(rejected.session.draft).toBe('A01');
+    expect(rejected.session.errorMessage).toBe('该值已用于“纸张”，此列不允许重复。');
+    expect(rejected.session.uniqueConflict).toEqual({ rowId: 'r1' });
+
+    const untitled = applyEditWriteReceipt(ready.session, {
+      ok: false,
+      code: 'unique_conflict',
+      message: '后端说明',
+      conflict: { rowId: 'r1', title: null },
+    });
+    if (untitled.done) throw new Error('预期被拒');
+    expect(untitled.session.errorMessage).toBe('该值已用于“未命名记录”，此列不允许重复。');
+
+    const edited = updateEditDraft(rejected.session, 'A02');
+    expect(edited.errorMessage).toBeNull();
+    expect(edited.uniqueConflict).toBeUndefined();
+  });
+
   it('blocks Enter and Escape during IME composition and distinguishes direct typing keys', () => {
     expect(shouldBlockEditKeyForIme({ isComposing: true, key: 'Enter' }, false)).toBe(true);
     expect(shouldBlockEditKeyForIme({ isComposing: false, key: 'Enter' }, true)).toBe(true);

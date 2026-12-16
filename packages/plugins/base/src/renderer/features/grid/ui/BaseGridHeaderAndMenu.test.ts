@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { duplicateColumnInUseMessage } from '../../../../shared/features/columnManagement/messages';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type {
   BaseColumnMutation,
@@ -80,8 +81,7 @@ function createHeaderMenuHarness(opts?: { readonly undoConflict?: boolean }) {
   ];
 
   const columnOperations: BaseColumnOperations = {
-    readRoles: async () => ({ ok: true, result: {} }),
-    setRoles: async () => ({ ok: true, result: { revision: ++layoutRevision, roles: {} } }),
+    createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
     listTags: async () => [{ id: 'tag_1', name: '主表' }],
     previewType: async req => ({
       ok: true,
@@ -101,8 +101,8 @@ function createHeaderMenuHarness(opts?: { readonly undoConflict?: boolean }) {
         if (opts?.undoConflict) {
           return {
             ok: false,
-            code: 'undo_conflict',
-            message: '复制出的列仍在其他设置中使用，请先移除对这列的引用。',
+            code: 'duplicate_column_in_use',
+            message: 'Another view uses this copy.',
           };
         }
         layoutRevision += 1;
@@ -280,6 +280,8 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     const menuPanel = activeMenuPanel()!;
     expect(menuPanel).not.toBeNull();
     expect(menuPanel.querySelectorAll('.option-icon')).toHaveLength(0);
+    // 数字列的值交给模型没有意义，菜单里没有“根据此列生成”。
+    expect(menuPanel.querySelector('.base-grid__menu-opt--gen-submenu')).toBeNull();
 
     // 点击“升序” -> 列头出现 12px ArrowSortIcon（up）
     menuPanel.querySelector<HTMLElement>('.base-grid__menu-opt--query-sortAsc')!.click();
@@ -290,15 +292,21 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     expect(sortIcon?.getAttribute('data-icon')).toBe('arrow-sort');
     expect(sortIcon?.getAttribute('data-state')).toBe('up');
 
-    // 2. 键盘打开“截稿”列菜单（ArrowDown on chevron trigger），右键展开“根据此列生成”子菜单，Esc 关闭并归还焦点
+    // 2. 键盘打开“备注”文字列菜单（ArrowDown on chevron trigger），右键展开“根据此列生成”子菜单，Esc 关闭并归还焦点
     const dueHeader = host.querySelector<HTMLElement>(
       '.base-grid__header-cell[data-column-id="c_due"]'
     )!;
     const dueTrigger = host.querySelector<HTMLButtonElement>(
       '.base-grid__header-cell[data-column-id="c_due"] [data-col-action="menu"]'
     )!;
-    dueTrigger.focus();
-    dueTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    const noteHeader = host.querySelector<HTMLElement>(
+      '.base-grid__header-cell[data-column-id="c_note"]'
+    )!;
+    const noteTrigger = host.querySelector<HTMLButtonElement>(
+      '.base-grid__header-cell[data-column-id="c_note"] [data-col-action="menu"]'
+    )!;
+    noteTrigger.focus();
+    noteTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
     await flushUi();
     const genSubmenuParent = activeMenuPanel()!.querySelector<HTMLButtonElement>(
       '.base-grid__menu-opt--gen-submenu'
@@ -314,9 +322,9 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     // 按 Escape 关闭菜单并归还焦点给列头按钮
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await flushUi();
-    expect(dueHeader.getAttribute('data-menu-open')).toBeNull();
+    expect(noteHeader.getAttribute('data-menu-open')).toBeNull();
     expect(activeMenuPanel()).toBeNull();
-    expect(document.activeElement).toBe(dueTrigger);
+    expect(document.activeElement).toBe(noteTrigger);
 
     // 3. 左侧插入：打开“截稿”列菜单 -> 点击“左侧插入” -> 出现强调色竖线与新建列弹层 -> 提交带 placement
     dueTrigger.click();
@@ -347,9 +355,6 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     expect(dueHeader.getAttribute('data-insert-side')).toBeNull();
 
     // 4. 复制列 + 整列撤回
-    const noteTrigger = host.querySelector<HTMLButtonElement>(
-      '.base-grid__header-cell[data-column-id="c_note"] [data-col-action="menu"]'
-    )!;
     noteTrigger.click();
     await flushUi();
     activeMenuPanel()!.querySelector<HTMLElement>('.base-grid__menu-opt--action-duplicate')!.click();
@@ -426,7 +431,7 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     expect(harness.columnsRef.value.find(c => c.id === 'c_note')?.label).toBe('补充备注');
   });
 
-  it('surfaces a clear error notice when undoing a duplicated column hits undo_conflict', async () => {
+  it('surfaces a clear error notice when undoing a duplicated column hits duplicate_column_in_use', async () => {
     cleanups.push(stubGeometry());
     const harness = createHeaderMenuHarness({ undoConflict: true });
     const host = document.createElement('div');
@@ -459,7 +464,7 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     expect(await gridRef.value?.undoLastColumnChange()).toBe(false);
     await flushUi();
     const errorLayer = host.querySelector<HTMLElement>('[data-grid-status-error="true"]');
-    expect(errorLayer?.textContent).toContain('请先移除对这列的引用');
+    expect(errorLayer?.textContent).toContain(duplicateColumnInUseMessage);
   });
 
   it('supports keyboard-driven right insert, duplicate with same-table source refresh undo, and freeze/unfreeze', async () => {
@@ -506,7 +511,8 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
       await flushUi();
       const panel = activeMenuPanel()!;
       const menuEl = panel.querySelector<HTMLElement>('[role="menu"]') ?? panel;
-      const items = Array.from(menuEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+      // 文字列最上面是“自动换行”开关项（menuitemcheckbox），一并算进键盘移动的顺序。
+      const items = Array.from(menuEl.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]'));
       const targetIdx = items.findIndex(el => el.classList.contains(targetClass));
       expect(targetIdx).toBeGreaterThanOrEqual(0);
       // CustomSelect 打开菜单时自动聚焦首项（index 0），按 ArrowDown 逐项移动 roving focus 至目标项。

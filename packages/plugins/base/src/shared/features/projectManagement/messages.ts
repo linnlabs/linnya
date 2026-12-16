@@ -2,7 +2,8 @@ import { z } from 'zod';
 export const managementChannel = 'base:project-management';
 export const managementChanged = 'base:project-management-changed';
 const project = z.strictObject({ projectId: z.string().min(1) });
-const filter = z.enum(['all', 'waiting', 'todo', 'doing', 'review', 'done', 'canceled']);
+// other：状态没有类别（选项未分类或留空）的行。它们不属于任何类别，没有这一项就只能在“全部”里找到。
+const filter = z.enum(['all', 'waiting', 'todo', 'doing', 'review', 'done', 'canceled', 'other']);
 export type ManagementFilter = z.infer<typeof filter>;
 export const managementRequest = z.discriminatedUnion('op', [
   project.extend({ op: z.enum(['read', 'count', 'tables']) }),
@@ -38,6 +39,8 @@ export const managementPage = z.object({
         ])
         .nullable(),
       due: z.string().nullable(),
+      /** 进行中却没有领取者（unclaimed）、待审核却没有交付记录（undelivered）；正常为 null。 */
+      stranded: z.enum(['unclaimed', 'undelivered']).nullable(),
     })
   ),
   tables: z.array(

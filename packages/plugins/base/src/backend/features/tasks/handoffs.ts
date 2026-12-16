@@ -3,6 +3,7 @@ import type { PluginMigrationDefinition } from '@plugin/backend/pluginMigration'
 import { SemanticTargetSchema } from '@app/schemas/semantic-field-values';
 import { z } from 'zod';
 import type { TaskAction } from './actions';
+import { cliAuthorLabel, noteAuthor } from './noteAuthor';
 import { TaskFailure } from './functions/resolveTaskBindings';
 import { mainLine } from './functions/taskRules';
 
@@ -40,9 +41,23 @@ const receipt = z.object({
   note: z.string(),
   inputs: z.array(edge),
   outputs: z.array(edge),
+  authorLabel: z.string().nullable().optional(),
+  releaseNoteAuthor: noteAuthor.optional(),
+  returnNoteAuthor: noteAuthor.optional(),
   returnNote: z.string().nullable(),
+  releaseNote: z.string().optional(),
 });
 export type HandoffReceipt = z.input<typeof receipt>;
+/** 首次提交与重放都从同一份原始交接事实生成命令行回执。 */
+export function handoffReply(receipt: HandoffReceipt, conversation: string) {
+  const { returnNoteAuthor, releaseNoteAuthor, authorLabel, ...result } = receipt;
+  return {
+    ...result,
+    ...(result.note && { authorLabel: authorLabel ?? conversation }),
+    ...(releaseNoteAuthor && { releaseNoteAuthorLabel: cliAuthorLabel(releaseNoteAuthor) }),
+    ...(returnNoteAuthor && { returnNoteAuthorLabel: cliAuthorLabel(returnNoteAuthor) }),
+  };
+}
 const previous = z.object({ from_version: z.number(), receipt_json: z.string() });
 export function replayHandoff(
   db: PluginSqliteDatabasePort,
@@ -65,15 +80,33 @@ export function replayHandoff(
     request.action !== result.action ||
     request.note !== result.note
   )
-    throw new TaskFailure('idempotency_conflict', '这个对话已将幂等键用于另一项任务操作。');
+    throw new TaskFailure('idempotency_conflict', '当前对话已将此幂等键用于其他任务操作。');
   // 幂等键按对话保存，并行的子 Agent 容易用出同一个键（如 claim-行ID-版本）。
   // 不核对执行线，后来的子 Agent 会拿到前一个的领取回执，以为自己领到了。
   if ((result.line ?? mainLine) !== line)
     throw new TaskFailure(
       'idempotency_conflict',
-      '本对话里的另一个 Agent 已用这个幂等键操作过这条任务；换一个键重试会看到任务的当前状态。'
+      '当前对话中的其他 Agent 已使用此幂等键操作此任务。请更换幂等键后重试，以获取当前任务状态。'
     );
   return result;
+}
+
+const lastAction = z.object({
+  conversation: z.string(),
+  authorLabel: z.string().nullable(),
+  action: receipt.shape.action,
+  note: z.string(),
+});
+/** 只看最近的交接。按 release 筛选会把几轮前的旧说明带到本次领取。 */
+export function lastHandoff(db: PluginSqliteDatabasePort, table: string, row: string) {
+  const raw = db
+    .prepare(
+      `SELECT conversation_id AS conversation, action, note,
+      json_extract(receipt_json,'$.authorLabel') AS authorLabel FROM base_task_handoffs
+    WHERE table_id=? AND row_id=? ORDER BY version DESC, rowid DESC LIMIT 1`
+    )
+    .get(table, row);
+  return raw === undefined ? null : lastAction.parse(raw);
 }
 
 const holderRow = z.object({
@@ -125,7 +158,9 @@ export function saveHandoff(
   table: string,
   conversation: string,
   request: TaskAction,
-  result: HandoffReceipt
+  result: HandoffReceipt,
+  /** 领取前的状态选项，只存不回给 Agent：回执 schema 不含它，重放时自然去掉。 */
+  claimedFrom?: string
 ) {
   db.prepare(
     'INSERT INTO base_task_handoffs(table_id,conversation_id,intent,row_id,from_version,version,action,note,receipt_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)'
@@ -138,9 +173,25 @@ export function saveHandoff(
     result.version,
     result.action,
     result.note,
-    JSON.stringify(result),
+    JSON.stringify(claimedFrom === undefined ? result : { ...result, claimedFrom }),
     Date.now()
   );
+}
+
+/**
+ * 这一行最近一次领取前的状态选项。释放、放回待办、退回都据此回到原来的待办选项。
+ * 宿主直接建立的领取、本功能之前的领取都没有记录，返回 null，由规则退到待办类别第一项。
+ */
+export function readClaimedFrom(db: PluginSqliteDatabasePort, table: string, rowId: string) {
+  const raw = db
+    .prepare(
+      `SELECT json_extract(receipt_json,'$.claimedFrom') AS claimedFrom FROM base_task_handoffs
+      WHERE table_id=? AND row_id=? AND action='claim' ORDER BY version DESC, rowid DESC LIMIT 1`
+    )
+    .get(table, rowId);
+  return raw === undefined
+    ? null
+    : z.object({ claimedFrom: z.string().nullable() }).parse(raw).claimedFrom;
 }
 export function submissionNotes(
   db: PluginSqliteDatabasePort,
@@ -149,15 +200,16 @@ export function submissionNotes(
 ) {
   const rows = db
     .prepare(
-      `SELECT h.row_id AS rowId,h.note FROM json_each(?) page JOIN base_task_handoffs h
+      `SELECT h.row_id AS rowId,h.note,
+        json_extract(h.receipt_json,'$.authorLabel') AS authorLabel, h.conversation_id AS authorConversationId FROM json_each(?) page JOIN base_task_handoffs h
     ON h.table_id=? AND h.row_id=page.value AND h.action='submit' AND h.version=(SELECT max(s.version)
     FROM base_task_handoffs s WHERE s.table_id=h.table_id AND s.row_id=h.row_id AND s.action='submit')`
     )
     .all(JSON.stringify(ids), table);
   return new Map(
     rows.map(raw => {
-      const row = z.object({ rowId: z.string(), note: z.string() }).parse(raw);
-      return [row.rowId, row.note];
+      const row = noteAuthor.extend({ rowId: z.string(), note: z.string() }).parse(raw);
+      return [row.rowId, row];
     })
   );
 }

@@ -1,15 +1,18 @@
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 // @vitest-environment jsdom
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
 import { createApp, h, nextTick } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
-import { BaseGrid } from '../../grid';
-import type {
-  BaseGridColumn,
-  BaseGridTableSource,
-  BaseGridTaskNoteEntry,
-  BaseGridTaskPort,
-  BaseGridTaskRowState,
+import {
+  BaseGrid,
+  TASK_MESSAGES_EN,
+  type BaseGridColumn,
+  type BaseGridTableSource,
+  type BaseGridTaskNoteEntry,
+  type BaseGridTaskPort,
+  type BaseGridTaskRowState,
+  type TaskMessageKey,
 } from '../../grid';
 import BaseRecordDetailPanel from './BaseRecordDetailPanel.vue';
 
@@ -20,6 +23,7 @@ function createDetailNotesFixture(options?: {
   readonly withOutputColumn?: boolean;
   readonly inlineNotes?: readonly BaseGridTaskNoteEntry[];
   readonly asyncNotes?: readonly BaseGridTaskNoteEntry[];
+  readonly executeAction?: BaseGridTaskPort['executeAction'];
 }) {
   const outputs = [
     { kind: 'document', id: 'appendix', title: '人物、设定.md' },
@@ -66,6 +70,7 @@ function createDetailNotesFixture(options?: {
           readNotes: async () => options.asyncNotes ?? [],
         }
       : {}),
+    ...(options?.executeAction ? { executeAction: options.executeAction } : {}),
   };
   const source: BaseRowWindowSource = {
     async readWindow() {
@@ -108,7 +113,7 @@ describe('BaseRecordDetailPanel task notes', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const app = createApp({
-      render: () => h(BaseRecordDetailPanel, { table, rowId: 'r_notes', columns }),
+      render: () => h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns }),
     });
     app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
     try {
@@ -136,7 +141,7 @@ describe('BaseRecordDetailPanel task notes', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const app = createApp({
-      render: () => h(BaseRecordDetailPanel, { table, rowId: 'r_notes', columns }),
+      render: () => h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns }),
     });
     app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
 
@@ -184,6 +189,100 @@ describe('BaseRecordDetailPanel task notes', () => {
     }
   });
 
+  async function mountDetail(fixture: ReturnType<typeof createDetailNotesFixture>) {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseRecordDetailPanel, {
+          table: fixture.table,
+          tableRows: readRowsByQuery(fixture.table.source),
+          rowId: 'r_notes',
+          columns: fixture.columns,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
+    app.mount(host);
+    await nextTick();
+    await new Promise(resolve => globalThis.setTimeout(resolve, 30));
+    return {
+      host,
+      dispose: () => {
+        app.unmount();
+        host.remove();
+      },
+    };
+  }
+
+  it('交接说明单独成组，不混进审核记录', async () => {
+    const now = Date.now();
+    const view = await mountDetail(
+      createDetailNotesFixture({
+        asyncNotes: [
+          { id: 'n1', kind: 'submit', note: '初稿已交付', createdAt: now - 30 * 60_000, authorLabel: 'Agent' },
+          { id: 'n2', kind: 'release', note: '第二节还没核对引文', createdAt: now - 20 * 60_000, authorLabel: 'Agent' },
+          { id: 'n3', kind: 'return', note: '补齐人物关系', createdAt: now - 10 * 60_000, authorLabel: '审核人' },
+        ],
+      })
+    );
+    try {
+      const review = view.host.querySelector<HTMLElement>('[data-detail-task-notes="true"]');
+      const handoff = view.host.querySelector<HTMLElement>('[data-detail-task-notes="handoff"]');
+      const kinds = (group: HTMLElement | null) =>
+        Array.from(group?.querySelectorAll<HTMLElement>('[data-detail-task-note-item="true"]') ?? []).map(
+          el => el.dataset.detailTaskNoteKind
+        );
+      expect(review?.textContent).toContain('审核记录');
+      expect(kinds(review)).toEqual(['return', 'submit']);
+      expect(handoff?.textContent).toContain('交接说明');
+      expect(kinds(handoff)).toEqual(['release']);
+      expect(handoff?.textContent).toContain('第二节还没核对引文');
+    } finally {
+      view.dispose();
+    }
+  });
+
+  it('填写意见并通过：意见随通过一起提交；不填意见也能通过', async () => {
+    const executeAction = vi.fn<NonNullable<BaseGridTaskPort['executeAction']>>(async request => ({
+      ok: true,
+      version: request.version + 1,
+    }));
+    const view = await mountDetail(createDetailNotesFixture({ executeAction }));
+    const click = async (selector: string) => {
+      view.host.querySelector<HTMLElement>(selector)?.click();
+      await nextTick();
+    };
+    try {
+      expect(view.host.querySelector('[data-detail-task-approve-form="true"]')).toBeNull();
+      await click('[data-detail-task-action="approve-with-note"]');
+      expect(view.host.querySelector('[data-detail-task-approve-form="true"]')?.textContent).toContain(
+        '审核意见（可选）'
+      );
+      // 意见表单打开时“填写意见并通过”按钮收起，退回表单也不会同时打开。
+      expect(view.host.querySelector('[data-detail-task-action="approve-with-note"]')).toBeNull();
+
+      const input = view.host.querySelector<HTMLTextAreaElement>('[data-detail-task-approve-input="true"] textarea, textarea[data-detail-task-approve-input="true"]');
+      if (!input) throw new Error('没有意见输入框');
+      input.value = '  引文已核对  ';
+      input.dispatchEvent(new Event('input'));
+      await nextTick();
+      await click('[data-detail-task-approve-submit="true"]');
+      await new Promise(resolve => globalThis.setTimeout(resolve, 10));
+      expect(executeAction).toHaveBeenLastCalledWith(
+        expect.objectContaining({ action: 'approve', note: '引文已核对' })
+      );
+      expect(view.host.querySelector('[data-detail-task-approve-form="true"]')).toBeNull();
+
+      await click('[data-detail-task-action="approve-with-note"]');
+      await click('[data-detail-task-approve-submit="true"]');
+      await new Promise(resolve => globalThis.setTimeout(resolve, 10));
+      expect(executeAction).toHaveBeenCalledTimes(2);
+      expect(executeAction.mock.calls[1][0]).not.toHaveProperty('note');
+    } finally {
+      view.dispose();
+    }
+  });
+
   describe('交付后有修改的提示', () => {
     async function readHint(options: Parameters<typeof createDetailNotesFixture>[0]): Promise<string> {
       const { table, columns } = createDetailNotesFixture({
@@ -193,7 +292,7 @@ describe('BaseRecordDetailPanel task notes', () => {
       const host = document.createElement('div');
       document.body.appendChild(host);
       const app = createApp({
-        render: () => h(BaseRecordDetailPanel, { table, rowId: 'r_notes', columns }),
+        render: () => h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns }),
       });
       app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
       try {
@@ -218,7 +317,7 @@ describe('BaseRecordDetailPanel task notes', () => {
       const app = createApp({
         render: () => [
           h(BaseGrid, { table, columns }),
-          h(BaseRecordDetailPanel, { table, rowId: 'r_notes', columns }),
+          h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns }),
         ],
       });
       app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
@@ -260,5 +359,49 @@ describe('BaseRecordDetailPanel task notes', () => {
         '交付后，产出文档有修改，请核对交付说明。'
       );
     });
+  });
+
+  it('任务留言署名按 authorKind 和 authorLabel 显示，随界面语言切换用户与无名 Agent', async () => {
+    const now = Date.now();
+    const notes: readonly BaseGridTaskNoteEntry[] = [
+      { id: 'n1', kind: 'approve', note: '已核对通过', createdAt: now - 10_000, authorKind: 'user', authorLabel: null },
+      { id: 'n2', kind: 'return', note: 'Agent 退回重改', createdAt: now - 20_000, authorKind: 'agent', authorLabel: '审校 Agent' },
+      { id: 'n3', kind: 'release', note: '未登记名称交接', createdAt: now - 30_000, authorKind: 'agent', authorLabel: null },
+    ];
+    const readAuthors = async (translate?: (key: string) => string) => {
+      const { table, columns } = createDetailNotesFixture({ asyncNotes: notes });
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const app = createApp({
+        render: () =>
+          h(BaseRecordDetailPanel, {
+            table,
+            tableRows: readRowsByQuery(table.source),
+            rowId: 'r_notes',
+            columns,
+            ...(translate ? { translate } : {}),
+          }),
+      });
+      app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
+      try {
+        app.mount(host);
+        await nextTick();
+        await new Promise(resolve => globalThis.setTimeout(resolve, 30));
+        return Array.from(
+          host.querySelectorAll<HTMLElement>('.base-detail-task__note-author'),
+          el => el.textContent?.trim()
+        );
+      } finally {
+        app.unmount();
+        host.remove();
+      }
+    };
+
+    expect(await readAuthors()).toEqual(['用户', '审校 Agent', 'Agent']);
+    const enTranslate = (key: string) =>
+      Object.prototype.hasOwnProperty.call(TASK_MESSAGES_EN, key)
+        ? TASK_MESSAGES_EN[key as TaskMessageKey]
+        : key;
+    expect(await readAuthors(enTranslate)).toEqual(['User', '审校 Agent', 'Agent']);
   });
 });

@@ -1,3 +1,4 @@
+import { recordUniqueTables } from './records/recordUniqueTables';
 import { documentRecordTagTables } from './records/documentRecordTagTables';
 import { containerWriteTimeSchema } from './records/containerWriteTimes';
 import { referenceTables } from './records/referenceTables';
@@ -71,6 +72,7 @@ export const SEMANTIC_LAYER_SCHEMAS = [
     SELECT h.object_kind,h.object_id,h.revision,h.tag_ids_json,h.property_values,h.recorded_at FROM semantic_object_versions h
     WHERE h.retype_token IS NULL OR EXISTS(SELECT 1 FROM semantic_retype_publications b WHERE b.token=h.retype_token AND b.state='published')`,
   ...recordTables,
+  ...recordUniqueTables,
   `CREATE TABLE IF NOT EXISTS semantic_record_sequences (
   field_id TEXT PRIMARY KEY REFERENCES semantic_properties(id) ON DELETE CASCADE,
   container_id TEXT NOT NULL REFERENCES workspace_nodes(id) ON DELETE CASCADE,

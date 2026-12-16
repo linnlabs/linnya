@@ -23,7 +23,8 @@ export type UndoData =
   | {
     readonly kind: 'change_property_type'; readonly propertyId: string;
     readonly from: { readonly valueType: SemanticValueType; readonly options: readonly SemanticSelectOption[]; readonly targetTagId?: string };
-    readonly to: { readonly valueType: SemanticValueType; readonly options: readonly SemanticSelectOption[] };
+    /** targetTagId 记改后实际写入的关系目标；旧记录没有这个字段。null 表示不限目标。 */
+    readonly to: { readonly valueType: SemanticValueType; readonly options: readonly SemanticSelectOption[]; readonly targetTagId?: string | null };
     /** 新批次按对象保存差量，旧批次的 values 数组由 SQLite 在撤回时展开。 */
     readonly historyToken?: string;
     readonly values?: readonly ObjectValueChange[];

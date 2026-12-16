@@ -1,7 +1,18 @@
+import { conflictCells, uniqueIssues, uniqueOccupant } from '../recordWrites/uniqueConflicts';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import type { BaseUniqueConflict } from '../../../shared/definitions/view';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { JsonValueSchema, type JsonValue } from '@app/schemas';
-import type { SemanticRecordChange } from '@plugin/backend/semanticRecords';
+import { MAX_BULK_EDIT_ROWS } from '../../../shared/definitions/rowWindow';
+import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
+import { taskBindings } from '../tasks/functions/resolveTaskBindings';
+import { endClaimByStatusEdit } from '../tasks/statusEdit';
+import { recordTitle, titleField } from '../rowWindow/relationTitles';
+import { writeFailureMessage } from '../recordWrites/writeFailureMessage';
+import type {
+  SemanticRecordChange,
+  SemanticRecordWriteFailure,
+} from '@plugin/backend/semanticRecords';
 import type {
   BaseGridCellInput,
   BaseGridChunkReceipt,
@@ -57,96 +68,196 @@ export async function pasteCellChunks(
   return {
     ok: false,
     committedRows: batch.committed,
+    ...(batch.conflict && { conflict: batch.conflict }),
+    ...(batch.conflicts && { conflicts: conflictCells(batch.conflicts) }),
     code: batch.code,
     message: batch.message,
     rowId: batch.failedIndex === null ? undefined : grouped.rows[batch.failedIndex].rowId,
     columnId: 'fieldId' in batch.failure ? batch.failure.fieldId : undefined,
   };
 }
+export interface GridClaimConfirmation {
+  readonly event?: unknown;
+  readonly claimEnds?: Readonly<Record<string, BaseClaimEndOptions>>;
+}
+
+class GridWriteRejected extends Error {
+  constructor(
+    readonly rowId: string | undefined,
+    readonly failure: SemanticRecordWriteFailure
+  ) {
+    super(writeFailureMessage(failure));
+  }
+}
+
+/** 批量设值、粘贴、填充和撤销共用。逐行授权与普通行的分段写入必须在同一写锁内全部成功。 */
 export function pasteCells(
   db: PluginSqliteDatabasePort,
   runtime: ReturnType<BaseRowsFor>,
   table: string,
-  cells: readonly BaseGridCellInput[]
+  cells: readonly BaseGridCellInput[],
+  confirmation?: GridClaimConfirmation
 ): BaseGridPasteReceipt {
-  const reject = (
+  const problems = new Map<string, InputFailure>();
+  const duplicates = new Map<string, Set<string>>();
+  function reject(
     code: string,
     message: string,
-    failedRow?: string,
-    failedColumn?: string
-  ): BaseGridPasteReceipt => ({
-    ok: false,
-    code,
-    message,
-    cells: cells.map(({ rowId, columnId }) => ({
-      rowId,
-      columnId,
-      code:
-        (!failedRow || rowId === failedRow) && (!failedColumn || columnId === failedColumn)
-          ? code
-          : 'rolled_back',
-    })),
-  });
+    conflict?: BaseUniqueConflict
+  ): BaseGridPasteReceipt {
+    return {
+      ok: false,
+      code,
+      message,
+      ...(conflict && { conflict }),
+      cells: cells.map(({ rowId, columnId }) => {
+        if (duplicates.size)
+          return {
+            rowId,
+            columnId,
+            code: duplicates.get(rowId)?.has(columnId) ? 'unique_conflict' : 'rolled_back',
+          };
+        const issue = problems.get(rowId);
+        const failed = issue && (!issue.fieldId || issue.fieldId === columnId);
+        return {
+          rowId,
+          columnId,
+          code: failed ? issue.code : problems.size ? 'rolled_back' : code,
+        };
+      }),
+    };
+  }
   const grouped = groupPasteRows(cells);
-  if (!grouped.ok) return reject(grouped.code, grouped.message, grouped.rowId, grouped.columnId);
+  if (!grouped.ok) {
+    problems.set(grouped.rowId, new InputFailure(grouped.code, grouped.message, grouped.columnId));
+    return reject(grouped.code, grouped.message);
+  }
   const { rows } = grouped;
-  if (!rows.length || rows.length > atomicRowLimit)
-    return reject('invalid_batch_size', '每次可粘贴到 1 至 500 条记录。');
-  const prepare = createChangePreparation(runtime, table, runtime.layoutFor(table));
-  const changes: SetChange[] = [];
-  for (const row of rows) {
-    try {
-      const change = prepare(row);
-      if (change.kind !== 'set') throw new Error('格子编辑必须生成 set 操作。');
-      changes.push(change);
-    } catch (error) {
-      if (error instanceof InputFailure) {
-        // 这里还在准备原子批次。提示应让用户知道标出的任务和普通行都没有写入。
-        const message =
-          error.code === 'user_interface_required'
-            ? '整批未写入：标出的任务正由对话进行中，请先逐条改它们的状态，再重新粘贴。'
-            : error.message;
-        return reject(error.code, message, row.rowId, error.fieldId);
+  const { records } = runtime.access;
+  try {
+    return createWorkspaceWriteTransaction(db, (): BaseGridPasteReceipt => {
+      const layout = runtime.layoutFor(table);
+      // 只有同一任务状态列的大批设值及其撤销能超过普通矩形粘贴上限。
+      if (!rows.length || rows.length > atomicRowLimit) {
+        const statusId = taskBindings(layout)?.status.columnId;
+        if (
+          !rows.length ||
+          rows.length > MAX_BULK_EDIT_ROWS ||
+          !statusId ||
+          cells.some(c => c.columnId !== statusId)
+        )
+          return reject('invalid_batch_size', '每次可粘贴到 1 至 500 条记录。');
       }
-      throw error;
-    }
-  }
-  // 周期可能被宿主重新计算。与写入共用事务读回，逐格回执才对应同一提交版本。
-  const result = createWorkspaceWriteTransaction(db, () => {
-    const batch = runtime.access.records.writeBatch(changes);
-    if (batch.kind === 'rejected') return batch;
-    const written = new Map(
-      batch.receipts.map(({ id, revision }) => {
-        const row = runtime.access.records.read(id);
-        if (!row || row.revision !== revision) throw new Error('无法确认刚刚粘贴的内容，请刷新后核对记录。');
-        return [id, row] as const;
-      })
-    );
-    return { ...batch, written };
-  })();
-  if (result.kind === 'rejected') {
-    const { failure, changeIndex } = result;
-    return reject(
-      failure.kind,
-      '粘贴未成功，所选单元格均未更改。',
-      changeIndex === null ? undefined : changes[changeIndex].id,
-      'fieldId' in failure ? failure.fieldId : undefined
-    );
-  }
-
-  return {
-    ok: true,
-    result: cells.map(({ rowId, columnId }) => {
-      const row = result.written.get(rowId);
-      if (!row) throw new Error('无法确认这条记录的粘贴结果，请刷新后核对。');
+      const endings = new Map<string, { title: string | undefined; columnId: string }>();
+      const title = titleField(layout.columns);
+      const prepare = createChangePreparation(runtime, table, layout, (row, columnId) => {
+        endings.set(row.id, { columnId, title: recordTitle(row, title) });
+      });
+      const changes: SetChange[] = [];
+      for (const row of rows) {
+        try {
+          const change = prepare(row);
+          if (change.kind !== 'set') throw new Error('编辑单元格须使用 set 操作。');
+          changes.push(change);
+        } catch (error) {
+          if (!(error instanceof InputFailure)) throw error;
+          problems.set(row.rowId, error);
+        }
+      }
+      const conflicts = uniqueIssues(runtime, table, layout, changes);
+      if (conflicts.length) {
+        for (const { rowId, fieldId } of conflicts) {
+          if (!rowId) continue;
+          const fields = duplicates.get(rowId) ?? new Set<string>();
+          fields.add(fieldId);
+          duplicates.set(rowId, fields);
+        }
+        const conflictId = conflicts.find(conflict => conflict.conflictId)?.conflictId;
+        return reject(
+          'unique_conflict',
+          conflicts[0].message,
+          conflictId ? uniqueOccupant(records, layout, conflictId) : undefined
+        );
+      }
+      // 先报所有真实冲突，整批可写时才请求一次确认。屏幕外的行也按数据库中的领取状态判断。
+      if (!problems.size) {
+        for (const [rowId, { columnId }] of endings) {
+          if (!confirmation?.claimEnds?.[rowId])
+            problems.set(
+              rowId,
+              new InputFailure('user_interface_required', '请确认结束所选任务的领取。', columnId)
+            );
+        }
+      }
+      const first = problems.values().next().value;
+      if (first) return reject(first.code, first.message);
+      const ordinary = changes.filter(change => !endings.has(change.id));
+      for (let offset = 0; offset < ordinary.length; offset += atomicRowLimit) {
+        const part = ordinary.slice(offset, offset + atomicRowLimit);
+        const batch = records.writeBatch(part);
+        if (batch.kind === 'rejected')
+          throw new GridWriteRejected(
+            batch.changeIndex === null ? undefined : part[batch.changeIndex].id,
+            batch.failure
+          );
+      }
+      for (const change of changes) {
+        const end = endings.get(change.id);
+        if (!end) continue;
+        const column = layout.columns.find(col => col.columnId === end.columnId);
+        const result = endClaimByStatusEdit(
+          db,
+          records,
+          confirmation?.event,
+          {
+            containerId: table,
+            rowId: change.id,
+            expectedRevision: change.expectedRevision,
+            title: end.title,
+            cells: change.cells,
+            label: column?.options?.find(option => option.id === change.cells[end.columnId].value)
+              ?.name,
+          },
+          confirmation?.claimEnds?.[change.id]
+        );
+        if (result.kind !== 'written') throw new GridWriteRejected(change.id, result);
+      }
+      // 周期可能被宿主重新计算。与写入共用事务读回，逐格回执才对应同一提交版本。
+      const written = new Map(changes.map(({ id }) => [id, records.read(id)]));
       return {
-        rowId,
-        columnId,
-        version: row.revision,
-        value: JsonValueSchema.parse(
-          Object.prototype.hasOwnProperty.call(row.values, columnId) ? row.values[columnId] : null
-        ),
+        ok: true,
+        result: cells.map(({ rowId, columnId }) => {
+          const row = written.get(rowId);
+          if (!row) throw new Error('无法确认此记录的粘贴结果，请刷新后核对。');
+          return {
+            rowId,
+            columnId,
+            version: row.revision,
+            value: JsonValueSchema.parse(row.values[columnId] ?? null),
+          };
+        }),
       };
-    }),
-  };
+    })();
+  } catch (error) {
+    if (!(error instanceof GridWriteRejected)) throw error;
+    const { failure, rowId } = error;
+    if (rowId)
+      problems.set(
+        rowId,
+        new InputFailure(
+          failure.kind,
+          error.message,
+          'fieldId' in failure ? failure.fieldId : undefined
+        )
+      );
+    const conflict =
+      failure.kind === 'unique_conflict'
+        ? uniqueOccupant(
+            runtime.access.records,
+            runtime.layoutFor(table),
+            failure.conflictId
+          )
+        : undefined;
+    return reject(failure.kind, error.message, conflict);
+  }
 }

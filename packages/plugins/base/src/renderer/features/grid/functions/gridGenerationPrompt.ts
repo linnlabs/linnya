@@ -121,6 +121,22 @@ export function removeColumnSegments(
   return normalizePromptSegments(filtered);
 }
 
+/**
+ * 打开已保存的设置时还原依据列和提示词段。
+ * 规则收紧前保存的设置可能选了现在不允许作依据的列（如复选框）：后端组装提示词时已跳过这些列，
+ * 这里也不再显示为已选、并从提示词里拿掉对应引用块，用户保存一次设置就和实际发送的内容一致。
+ */
+export function restorePromptDraft(
+  settings: { readonly template: string; readonly inputColumnIds: readonly string[] },
+  isAllowedInput: (columnId: string) => boolean
+): { readonly inputColumnIds: readonly string[]; readonly segments: readonly GenerationPromptSegment[] } {
+  let segments = parseGenerationTemplateToSegments(settings.template, settings.inputColumnIds);
+  for (const id of settings.inputColumnIds) {
+    if (!isAllowedInput(id)) segments = removeColumnSegments(segments, id);
+  }
+  return { inputColumnIds: settings.inputColumnIds.filter(isAllowedInput), segments };
+}
+
 export function hasPromptSegmentsContent(segments: readonly GenerationPromptSegment[]): boolean {
   return segments.some(seg => seg.kind === 'column' || seg.text.trim().length > 0);
 }

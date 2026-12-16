@@ -1,4 +1,4 @@
-import type { JsonValue } from '@app/schemas';
+import { semanticInstantMillis, type JsonValue } from '@app/schemas';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import {
   defaultGridMessageTranslate,
@@ -9,12 +9,17 @@ import {
 import type { BaseGridColumn, BaseGridDateGroupUnit } from '../definitions/gridTypes';
 import {
   formatCalendarDateFromDate,
-  formatDateTimeDisplay,
   formatLocalIsoInstant,
   parseCalendarDateToLocalDate,
   parseInstantToLocalDate,
   resolveOptionColorTokens,
 } from './cellValueParsing';
+import {
+  formatCalendarDayText,
+  formatInstantText,
+} from '../../../../shared/features/displayColumns/dateDisplay';
+import { currentUiLocale } from '../../../shared/functions/uiLocale';
+import { statusIconKind, type StatusIconKind } from './statusOptionGroups';
 
 export type GridGroupOptionColorTokens = ReturnType<typeof resolveOptionColorTokens>;
 
@@ -88,7 +93,7 @@ export interface GridGroupHeaderPresentation {
   readonly label: string;
   readonly isEmpty: boolean;
   readonly isUnavailable?: boolean;
-  readonly statusCategory?: 'todo' | 'doing' | 'review' | 'done' | 'canceled';
+  readonly statusCategory?: StatusIconKind;
   readonly optionTokens?: GridGroupOptionColorTokens;
 }
 
@@ -501,7 +506,7 @@ export function formatGroupHeaderPresentation(
     return {
       label: matched?.name ?? key,
       isEmpty: false,
-      ...(column.type === 'status' ? { statusCategory: matched?.category ?? 'todo' } : {}),
+      ...(column.type === 'status' ? { statusCategory: statusIconKind(matched?.category) } : {}),
       optionTokens: resolveOptionColorTokens(matched?.color),
     };
   }
@@ -543,11 +548,21 @@ export function formatGroupHeaderPresentation(
         isEmpty: false,
       };
     }
+    // 按天分组和不分档的日期时间组，标题跟格子一样按本列的日期格式写；
+    // 按周、按月的标题写的是一段范围（第 50 周 12-14 至 12-20、2026年12月），不套单日格式。
+    const locale = currentUiLocale();
     if (YMD_RE.test(key)) {
-      return { label: key, isEmpty: false };
+      return {
+        label: formatCalendarDayText(key, column.settings?.dateFormat, { locale }),
+        isEmpty: false,
+      };
     }
     if (column.type === 'datetime') {
-      return { label: formatDateTimeDisplay(key), isEmpty: false };
+      const millis = semanticInstantMillis(key);
+      return {
+        label: millis === null ? key : formatInstantText(millis, column.settings, { locale }),
+        isEmpty: false,
+      };
     }
   }
   return { label: backendLabel?.trim() || String(key), isEmpty: false };

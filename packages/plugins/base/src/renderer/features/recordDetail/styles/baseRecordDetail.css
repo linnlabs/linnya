@@ -184,6 +184,10 @@
   color: var(--color-text-tertiary);
 }
 
+.base-record-detail__field-icon.base-grid__task-column-icon {
+  color: var(--color-accent);
+}
+
 .base-record-detail__field-name {
   color: var(--color-text-secondary);
   font-size: var(--font-size-footnote);
@@ -376,6 +380,8 @@
   min-width: 0;
   overflow: hidden;
   overflow-wrap: anywhere;
+  /* 放不下时“2026年12月22日”整体换到下一行，不从年份后面断开；超长的一句仍由 overflow-wrap 断行。 */
+  word-break: keep-all;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }

@@ -5,6 +5,8 @@ export const INPUT_MESSAGES = defineCanvasMessages(
   {
     'canvas.input.paste.readonly': '画布为只读，无法粘贴',
     'canvas.input.paste.denied': '无法读取剪贴板，请回到此窗口后重新粘贴。',
+    'canvas.input.paste.windowNotFocused': 'Linnya 窗口不在前台，无法粘贴。请切换回此窗口后重试。',
+    'canvas.input.paste.triggerFailed': '粘贴失败，请重试。',
     'canvas.input.paste.unsupported': '此内容暂不支持粘贴到画布。',
     'canvas.input.copy.denied': '无法写入剪贴板，请回到此窗口后重新复制。',
     'canvas.input.copy.failed': '复制失败，请重试。',
@@ -28,6 +30,9 @@ export const INPUT_MESSAGES = defineCanvasMessages(
     'canvas.input.paste.readonly': 'This canvas is read-only, so nothing can be pasted.',
     'canvas.input.paste.denied':
       'Could not read the clipboard. Return to this window and paste again.',
+    'canvas.input.paste.windowNotFocused':
+      'Could not paste because the Linnya window is not in the foreground. Return to this window and try again.',
+    'canvas.input.paste.triggerFailed': 'Paste failed. Please try again.',
     'canvas.input.paste.unsupported': 'This content cannot be pasted onto the canvas yet.',
     'canvas.input.copy.denied':
       'Could not write to the clipboard. Return to this window and copy again.',

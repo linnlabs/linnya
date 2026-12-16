@@ -173,6 +173,8 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 
 选项较少、需要让当前选择在菜单里一眼可辨时（例如界面语言），传入 `show-selected-checkmark`：每个可直接选中的选项右侧保留一个定宽对勾槽位，选中项显示对勾，未选中项留空，切换选择时标签宽度不变；对勾颜色跟随选中项文字色，槽位对辅助技术隐藏，选中语义仍由 `aria-selected` 表达。带子菜单的父项右侧已有箭头、行内数字项右侧是输入控件，不占槽位。菜单面板与触发器同宽，触发器按内容收缩时可能装不下“文字 + 槽位”，调用方需要给选择器根节点（`class` 会落在它上面）设置合适的 `min-width`，业务不要复制菜单模板。默认值是 `false`，不会改变既有菜单外观。
 
+同一个动作菜单里既有“几选一”又有开关（例如“2 位小数”和“千分位”）时，开关项给 `toggle: true`（自 3.41.0），用 `selected` 表示开着。它按 `menuitemcheckbox` 暴露、由 `aria-checked` 表达状态，开着时只显示强调色对勾，不铺选中底色，免得和当前选中的那一档看起来一样。开关项总有对勾槽位，不需要另开 `show-selected-checkmark`。
+
 ### 名称的中间截断
 
 单行名称（文件、文档、文件夹、项目、知识库等）放不下时截中间，规则见[设计规范 3.3](./design.md#33-数字与长文本)。Vue 模板里把名称文字换成 `<MiddleTruncateText :text="name" />`，放在原来承载名称的元素里；外层元素只需能被约束宽度（块级、或 `min-width: 0` / `overflow: hidden` 的弹性子项），并去掉自己的 `text-overflow: ellipsis`。手写 DOM 的位置（编辑器节点视图、画布卡片）用 `renderMiddleTruncateText(element, name)`，结构与组件相同；需要判断此刻是否真被截短（例如决定给不给提示）用 `isMiddleTruncateTextTruncated(element)`。拆分规则是纯函数 `splitMiddleTruncateText`，两段拼回等于原文，`textContent` 不变。

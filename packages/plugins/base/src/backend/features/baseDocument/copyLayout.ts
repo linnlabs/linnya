@@ -13,6 +13,7 @@ import type {
 } from '@plugin/backend/semanticRecords';
 import type { BaseRelativeDateCondition, BaseView } from '../../../shared/definitions/view';
 import { storedLayoutSchema } from '../../../shared/features/baseDocument/layout';
+import { compatibleTaskColumn, presentedType } from '../columnManagement/projection';
 import { saveFieldDisplay } from '../columnManagement/displaySnapshot';
 import { readLayout, readStoredContent } from './content';
 
@@ -69,7 +70,7 @@ export function copyBaseLayout(
       if (tag.id !== tableTagId) collect(tag.id);
       if (!needed.size) break;
     }
-  if (needed.size) throw new Error('找不到副本字段的所属标签。');
+  if (needed.size) throw new Error('未找到副本字段的所属标签。');
   const titleBinding = content.columns.find(col => col.defaultTitleFieldName);
   const retainsTitle =
     titleBinding &&
@@ -81,7 +82,7 @@ export function copyBaseLayout(
     if (local) {
       saveFieldDisplay(db, local.field);
       return {
-        ...col,
+        ...compatibleTaskColumn(col, presentedType(col, local.field)),
         ...(col.defaultTitleFieldName && {
           defaultTitleFieldName: retainsTitle ? local.field.name : undefined,
         }),
@@ -94,7 +95,7 @@ export function copyBaseLayout(
     // 已删字段没有副本。给历史失效条件独立身份，防止原表撤回删除时副本也恢复该列。
     const missing = randomUUID();
     ids.set(col.columnId, missing);
-    return { ...col, columnId: missing, tagId: tableTagId };
+    return { ...compatibleTaskColumn(col, undefined), columnId: missing, tagId: tableTagId };
   });
   const field = (id: string) => ids.get(id) ?? id;
   const remap = <T extends { columnId: string }>(ref: T) => ({

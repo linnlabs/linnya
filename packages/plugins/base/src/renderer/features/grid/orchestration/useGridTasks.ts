@@ -11,6 +11,7 @@ import type {
   BaseGridTaskActionRequest,
   BaseGridTaskRowState,
 } from '../definitions/taskTypes';
+import { currentUiLocale } from '../../../shared/functions/uiLocale';
 
 export interface GridTaskNotice {
   readonly isError: boolean;
@@ -47,12 +48,8 @@ export function formatTaskLastActivity(
   if (timestamp === null || !Number.isFinite(timestamp)) {
     return formatTaskMessage(translate, 'base.grid.task.noActivity');
   }
-  const locale =
-    typeof document !== 'undefined' && document.documentElement.lang
-      ? document.documentElement.lang
-      : 'zh-CN';
   return (
-    formatHistoryTime(timestamp, { locale }) ||
+    formatHistoryTime(timestamp, { locale: currentUiLocale() }) ||
     formatTaskMessage(translate, 'base.grid.task.noActivity')
   );
 }

@@ -1,17 +1,14 @@
 <script setup lang="ts">
-import { formatCardField } from '../../grid';
+import { BaseStatusIcon, formatCardField } from '../../grid';
 import { isEditableEventTarget } from '../../../shared/functions/isEditableEventTarget';
 import { useAgentReviewMarker } from '../../agentReview';
 import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
 import { BaseButton, IconButton, NotificationBar, TagChip } from '@linnya/renderer-ui';
 import {
   ChevronIcon,
-  ClockIcon,
   CloseIcon,
   ImageIcon,
   MoreIcon,
-  ProgressCircleIcon,
-  SubtractCircleIcon,
 } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import {
@@ -533,8 +530,8 @@ const undoHistory = useTableUndoHistory({
   containerId: computed(() => props.table.containerId),
   source: computed(() => props.table.source),
   translate: computed(() => props.translate),
-  onAfterApply: ({ removedColumnId }) => {
-    if (removedColumnId && props.columns.some(col => col.id === removedColumnId)) return;
+  onAfterApply: ({ removedColumnIds }) => {
+    if (removedColumnIds.some(id => props.columns.some(col => col.id === id))) return;
     void runtime.reloadGallery();
     if (isGrouped.value) {
       void grouping.reloadGroups();
@@ -819,41 +816,13 @@ onBeforeUnmount(() => {
                   text-color="var(--color-text-primary)"
                 />
                 <template v-else>
-                  <template v-if="slot.presentation.statusCategory && slot.presentation.optionTokens">
-                    <ProgressCircleIcon
-                      v-if="slot.presentation.statusCategory === 'todo'"
-                      progress="empty"
-                      class="base-gallery__group-icon"
-                      :style="{ color: slot.presentation.optionTokens.dot }"
-                      aria-hidden="true"
-                    />
-                    <ProgressCircleIcon
-                      v-else-if="slot.presentation.statusCategory === 'doing'"
-                      progress="half"
-                      class="base-gallery__group-icon"
-                      :style="{ color: slot.presentation.optionTokens.dot }"
-                      aria-hidden="true"
-                    />
-                    <ClockIcon
-                      v-else-if="slot.presentation.statusCategory === 'review'"
-                      class="base-gallery__group-icon"
-                      :style="{ color: slot.presentation.optionTokens.dot }"
-                      aria-hidden="true"
-                    />
-                    <ProgressCircleIcon
-                      v-else-if="slot.presentation.statusCategory === 'done'"
-                      progress="complete"
-                      class="base-gallery__group-icon"
-                      :style="{ color: slot.presentation.optionTokens.dot }"
-                      aria-hidden="true"
-                    />
-                    <SubtractCircleIcon
-                      v-else
-                      class="base-gallery__group-icon"
-                      :style="{ color: slot.presentation.optionTokens.dot }"
-                      aria-hidden="true"
-                    />
-                  </template>
+                  <BaseStatusIcon
+                    v-if="slot.presentation.statusCategory && slot.presentation.optionTokens"
+                    :kind="slot.presentation.statusCategory"
+                    class="base-gallery__group-icon"
+                    :style="{ color: slot.presentation.optionTokens.dot }"
+                    aria-hidden="true"
+                  />
                   <span
                     v-else-if="slot.presentation.optionTokens"
                     class="base-gallery__group-dot"

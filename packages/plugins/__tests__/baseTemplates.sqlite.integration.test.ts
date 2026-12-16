@@ -14,9 +14,9 @@ import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
 import { projectManagement } from '../base/src/backend/features/projectManagement/overview';
 import * as catalog from '../base/src/backend/features/projectTemplates/catalog';
 import { initializeTemplate } from '../base/src/backend/features/projectTemplates/initialize';
-import { taskBindings } from '../base/src/backend/features/tasks/bindings';
+import { taskBindings } from '../base/src/backend/features/tasks/functions/resolveTaskBindings';
 it.each(['novel', 'research'] as const)(
-  'initializes %s with independent tables, working task roles and views',
+  'initializes %s with independent tables, working task columns and views',
   async key => {
     const p = await baseWorkspace();
     onTestFinished(async () => {
@@ -38,13 +38,8 @@ it.each(['novel', 'research'] as const)(
     const status = readLayout(p.db, table.id).columns.find(c => c.type === 'status');
     assert(status?.options);
     const runtime = createBaseRows()(p.db, p.projectId);
-    expect(status.options.map(o => [o.category, o.color])).toEqual([
-      ['todo', 'gray'],
-      ['doing', 'blue'],
-      ['review', 'orange'],
-      ['done', 'green'],
-      ['canceled', 'red'],
-    ]);
+    expect(status.taskRole).toBe('status');
+    expect(status.unclaimableOptionIds).toEqual([status.options[0].id]);
     for (const [i, value] of [
       null,
       ...status.options
@@ -79,19 +74,19 @@ it.each(['novel', 'research'] as const)(
       result.tables.filter(t => t.total).every(t => t.creator === `base.template.${key}`)
     ).toBe(true);
     expect(result.tables.filter(t => t.total)).toHaveLength(key === 'novel' ? 4 : 5);
-    // 任务表带好依据、产出、前置三列并绑定角色，登记任务时直接填，不必再加列。
+    // 任务表带好依据、产出、前置任务三列，登记任务时直接填，不必再加列。
     const taskTable = result.tables.find(t => t.name === '任务.base');
     assert(taskTable);
     const taskLayout = readLayout(p.db, taskTable.id);
-    const roles = taskBindings(p.db, p.projectId, taskTable.id, taskLayout)?.roles;
+    const roles = taskBindings(taskLayout)?.roles;
     expect([roles?.inputs?.label, roles?.outputs?.label, roles?.prerequisites?.label]).toEqual([
       '依据',
       '产出',
-      '前置',
+      '前置任务',
     ]);
     const byLabel = new Map(taskLayout.columns.map(c => [c.label, c]));
     expect(byLabel.get('依据')?.targetTagId).toBeUndefined();
-    expect(byLabel.get('前置')?.targetTagId).toBe(taskLayout.tableTagId);
+    expect(byLabel.get('前置任务')?.targetTagId).toBe(taskLayout.tableTagId);
   }
 );
 it('rolls back all earlier template documents when a later table name is already used', async ({
@@ -169,7 +164,7 @@ it('lets an agent register a novel chapter task with an outline document and a c
             {
               op: 'add',
               cells: {
-                标题: '写第一章',
+                标题: '写第一章', 任务状态:'待办',
                 依据: {
                   kind: 'relation',
                   targets: [

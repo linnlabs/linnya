@@ -68,6 +68,7 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
         size="sm"
         :disabled="submitting"
         data-conflict-action="use-latest"
+        @mousedown.prevent
         @click="emit('useLatest')"
       >
         {{ tGrid('base.grid.conflict.useLatest') }}
@@ -79,6 +80,7 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
         size="sm"
         :disabled="submitting"
         data-conflict-action="use-mine"
+        @mousedown.prevent
         @click="emit('useMine')"
       >
         {{ tGrid('base.grid.conflict.useMine') }}

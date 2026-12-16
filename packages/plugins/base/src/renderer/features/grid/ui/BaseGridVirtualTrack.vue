@@ -55,7 +55,7 @@ const props = defineProps<{
     registration: GridCellEditorRegistration,
     pendingPlaceholder: string
   ) => string;
-  isRichCellDisplay: (registration: GridCellEditorRegistration) => boolean;
+  isRichCellDisplay: (registration: GridCellEditorRegistration, column: BaseGridColumn) => boolean;
   getVisibleGenerationBadge: (
     rowIndex: number,
     column: BaseGridColumn,
@@ -73,6 +73,7 @@ const emit = defineEmits<{
   resolveConflictUseMine: [];
   resolveConflictUseLatest: [];
   blurOutside: [event: FocusEvent];
+  openConflictRecord: [];
   fillHandleMouseDown: [event: MouseEvent];
   retryGeneration: [columnId: string, rowId: string];
   regenerateCell: [columnId: string, rowId: string];
@@ -220,7 +221,7 @@ function hasRectEdge(
       "
       :data-text-single-line="
         entry.column.type === 'text' &&
-        (entry.column.settings?.multiline ?? entry.column.multiline) === false
+        entry.column.settings?.multiline === false
           ? 'true'
           : undefined
       "
@@ -238,13 +239,14 @@ function hasRectEdge(
         :align="entry.registration.align"
         :error-message="props.activeEditErrorMessage"
         :conflict="props.editSession.conflict"
+        :has-unique-conflict="Boolean(props.editSession.uniqueConflict)"
         :submitting="props.editSession.submitting"
         :field-label="entry.column.label"
         :translate="props.translate"
         :multiline="
           shouldUseMultilineEditor({
             registration: entry.registration,
-            columnMultiline: entry.column.settings?.multiline ?? entry.column.multiline,
+            columnMultiline: entry.column.settings?.multiline,
             rowHeight: props.rowHeight,
             draft: props.editSession.draft,
           })
@@ -258,9 +260,10 @@ function hasRectEdge(
         @resolve-conflict-use-mine="emit('resolveConflictUseMine')"
         @resolve-conflict-use-latest="emit('resolveConflictUseLatest')"
         @blur-outside="emit('blurOutside', $event)"
+        @open-conflict-record="emit('openConflictRecord')"
       />
       <BaseGridCellDisplay
-        v-else-if="props.record && props.isRichCellDisplay(entry.registration)"
+        v-else-if="props.record && props.isRichCellDisplay(entry.registration, entry.column)"
         :column="entry.column"
         :registration="entry.registration"
         :value="props.record.cells[entry.column.id]"

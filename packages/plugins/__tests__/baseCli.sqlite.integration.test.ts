@@ -9,6 +9,8 @@ import {
 } from '@plugin/backend/workspaceDocumentProjection';
 import { initializeTemplate } from '../base/src/backend/features/projectTemplates/initialize';
 import { rowSchema } from '../base/src/shared/features/rowWindow/messages';
+/** CLI 的 read rows 默认不带每格来源。 */
+const cliRowSchema = rowSchema.omit({ sources: true });
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -422,7 +424,7 @@ it('manages shared columns through the CLI bridge and confirms a real SQLite rec
   }
 });
 
-it('patches only base roles through the CLI and reports the bindings disabled by deleting a field', async () => {
+it('restores task columns through the CLI without changing other field namespaces', async () => {
   const p = await attachProjectCli(await legacyBaseWorkspace());
   try {
     const { createHostSemanticLayer } = await import(
@@ -437,27 +439,15 @@ it('patches only base roles through the CLI and reports the bindings disabled by
         .parse(
           await p.command(['structure', 'column-add', table, revision, '--file', p.locator], spec)
         ).columnId;
-    const assignee = await add('0', { name: '负责人', type: 'assignee', tagId });
-    const due = await add('1', { name: '截止日', type: 'date' });
-    const port = createSemanticFieldPort(p.db, p.projectId, tagId);
-    port.setBindings('calendar', { end: due });
-    const set = (revision: string, roles: unknown, exit = 0) =>
-      p.command(['structure', 'column-roles', table, revision, '--file', p.locator], roles, exit);
-    await set('2', { assignee });
-    expect(await set('3', { due })).toEqual({ revision: 4, roles: { assignee, due } });
-    expect(await set('3', { assignee: null }, 1)).toMatchObject({ code: 'version_conflict' });
-    expect(await set('4', { assignee: 'unknown' }, 1)).toMatchObject({
-      code: 'field_not_available',
-    });
-    expect(await p.command(['read', 'column-roles', table])).toEqual({ assignee, due });
-    const removed = await p.command(['structure', 'column-delete', table, assignee, '4']);
-    expect(removed).toMatchObject({ removedBindings: [{ role: 'assignee', fieldId: assignee }] });
-    expect(await p.command(['read', 'column-roles', table])).toEqual({ due });
-    expect(port.bindings('calendar')).toEqual({ end: due });
-    const { changeId } = z.object({ changeId: z.string() }).parse(removed);
-    await p.command(['structure', 'column-undo', table, '5', changeId]);
-    expect(await p.command(['read', 'column-roles', table])).toEqual({ due, assignee });
-    expect(await set('6', { due: null })).toMatchObject({ roles: { assignee } });
+    const assignee = await add('0', {type:'task_assignee',tagId});
+    const due = await add('1',{name:'截止日',type:'task_due'});
+    const port = createSemanticFieldPort(p.db,p.projectId,tagId);
+    port.setBindings('calendar',{end:due});
+    const removed = await p.command(['structure','column-delete',table,assignee,'2']);
+    expect(await p.command(['read','structure',table])).toMatchObject({columns:[{taskRole:'due'}]});
+    const {changeId}=z.object({changeId:z.string()}).parse(removed);
+    await p.command(['structure','column-undo',table,'3',changeId]);
+    expect(await p.command(['read','structure',table])).toMatchObject({columns:[{taskRole:'assignee'},{taskRole:'due'}]});
     expect(port.bindings('calendar')).toEqual({ end: due });
   } finally {
     await p.close();
@@ -512,7 +502,8 @@ it('retains per-cell authors and values across trash and versioned restore throu
       false,
       actor
     );
-    const detail = () => p.command(['read', 'row', table, id]);
+    expect(await p.command(['read', 'row', table, id])).not.toHaveProperty('sources');
+    const detail = () => p.command(['read', 'row', table, id, '--sources']);
     const sources = {
       [first]: { kind: 'run', runId, toolCallId: actor.toolCallId },
       [second]: null,
@@ -538,6 +529,13 @@ it('retains per-cell authors and values across trash and versioned restore throu
       inTrash: false,
       version: revision + 2,
       sources: { [first]: { kind: 'run', runId, toolCallId: actor.toolCallId } },
+    });
+    // 成页读默认不带每格来源，要追来源时显式打开。
+    expect(await p.command(['read', 'rows', table])).toMatchObject({
+      rows: [expect.not.objectContaining({ sources: expect.anything() })],
+    });
+    expect(await p.command(['read', 'rows', table, '--sources'])).toMatchObject({
+      rows: [{ sources: { [first]: { kind: 'run', runId } } }],
     });
     await p.command(['write', 'set', table, id, String(revision + 2), first, 'null']);
     expect(await detail()).toMatchObject({
@@ -634,7 +632,18 @@ it('round-trips a saved review query, group windows and search offsets through t
       '--limit',
       '1',
     ];
-    expect(await p.command(find)).toMatchObject({ indices: [0] });
+    // 命中项带行 ID 和标题，Agent 不用再按行号读一遍才知道是哪一行。
+    expect(await p.command(find)).toMatchObject({
+      indices: [0],
+      matches: [{ index: 0, rowId: expect.any(String), title: '货箱' }],
+    });
+    expect(await p.command(['read', 'find', table, '货', '--field', title])).toMatchObject({
+      // 货签金额 1，被视图筛掉，不在命中里。
+      matches: [
+        { index: 0, title: '货箱' },
+        { index: 1, title: '货架' },
+      ],
+    });
     expect(await p.command([...find, '--start', '1'])).toMatchObject({ indices: [1] });
     expect(await p.command([...find, '--start', '2'])).toMatchObject({ indices: [] });
   } finally {
@@ -642,20 +651,20 @@ it('round-trips a saved review query, group windows and search offsets through t
   }
 });
 
-it('registers work from a staged file and protects status in single and atomic batch commands', async () => {
+it('registers work from a staged file and can sync an external status before claiming a task', async () => {
   const p = await attachProjectCli(await baseWorkspace());
   try {
     const table = p.tableId;
     const field = (value: unknown) => z.object({ columnId: z.string() }).parse(value).columnId;
     const title = field(
       await p.command(['structure', 'column-add', table, '0', '--file', p.locator], {
-        type: 'text',
+        type: 'task_brief',
         name: '标题',
       })
     );
     const status = field(
       await p.command(['structure', 'column-add', table, '1', '--file', p.locator], {
-        type: 'status',
+        type: 'task_status',
         name: '状态',
         options: [
           { name: '排期', category: 'todo' },
@@ -664,10 +673,6 @@ it('registers work from a staged file and protects status in single and atomic b
         ],
       })
     );
-    await p.command(['structure', 'column-roles', table, '2', '--file', p.locator], {
-      status,
-      instructions: title,
-    });
     const registered = receipt.parse(
       await p.command(['write', 'add', table, '--file', p.locator], { [title]: '修订摘要' })
     ).receipts[0];
@@ -696,24 +701,25 @@ it('registers work from a staged file and protects status in single and atomic b
         ),
       })
       .parse(await p.command(['read', 'structure', table]));
-    const done = layout.columns
+    const doing = layout.columns
       .find(c => c.columnId === status)
-      ?.options?.find(o => o.category === 'done');
-    if (!done) throw new Error('缺少完成选项');
+      ?.options?.find(o => o.category === 'doing');
+    if (!doing) throw new Error('缺少进行中选项');
     expect(
       await p.command(
         ['write', 'batch', table, '--mode', 'atomic', '--file', p.locator],
         [
-          { op: 'add', cells: { [title]: '不应登记' } },
-          { op: 'set', rowId: registered.id, revision: 1, cells: { [status]: done.id } },
-        ],
-        1
+          { op: 'add', cells: { [title]: '外部校对', [status]: doing.id } },
+          { op: 'set', rowId: registered.id, revision: 1, cells: { [status]: doing.id } },
+        ]
       )
-    ).toMatchObject({ code: 'task_action_required', committed: 0, failedIndex: 1 });
+    ).toMatchObject({ committed: 2, strandedTasks: { doing: 2, review: 0 } });
+    expect(await task(['mine'])).toEqual([]);
+    await p.command(['write', 'set', table, registered.id, '2', status, '"排期"']);
     expect(await task(['list', table])).toHaveLength(1);
-    expect(await task(['claim', table, registered.id, '1', 'claim'], false)).toMatchObject({
+    expect(await task(['claim', table, registered.id, '3', 'claim'], false)).toMatchObject({
       action: 'claim',
-      version: 3,
+      version: 5,
     });
     expect(await task(['mine'])).toMatchObject([{ rowId: registered.id, status: 'doing' }]);
   } finally {
@@ -807,7 +813,7 @@ it('evaluates a saved due view at query time and keeps its cutoff across CLI pag
       expect(await p.command(read)).toMatchObject({ rows: [] });
       now.mockReturnValue(value.nextAt);
       const page = z
-        .object({ nextCursor: z.string(), rows: z.array(rowSchema) })
+        .object({ nextCursor: z.string(), rows: z.array(cliRowSchema) })
         .parse(await p.command(read));
       expect(page.rows.map(r => r.rowId)).toEqual([batch.receipts[0].id]);
       now.mockReturnValue(value.nextAt + 1000);
@@ -1060,7 +1066,7 @@ it('copies ordinary, relation, asset and generated cells next to the original th
     });
     expect(records.read(id)?.values[serial.id]).toBe(1);
     expect(records.read(copy.rowId)?.values).toEqual({ ...records.read(id)?.values, [serial.id]: 3 });
-    expect(await p.command(['read', 'row', table, copy.rowId])).toMatchObject({
+    expect(await p.command(['read', 'row', table, copy.rowId, '--sources'])).toMatchObject({
       sources: { [generated]: source, [title]: { kind: 'user' } },
     });
     expect(records.readCellSource(id, title)).toMatchObject({ kind: 'run', runId: 'source-run' });
@@ -1151,7 +1157,7 @@ it('keeps a calendar view relative across local dates and its cursor anchored to
         exitCode
       );
     const read = ['read', 'rows', table, '--view', 'schedule'];
-    const page = z.object({ rows: z.array(rowSchema), nextCursor: z.string().nullable() });
+    const page = z.object({ rows: z.array(cliRowSchema), nextCursor: z.string().nullable() });
     const cases = [
       ['today', ['晨间', '午后'], ['晨间', '午后']],
       [
@@ -1322,7 +1328,7 @@ it('lets an agent write cells by column name and option name, and reads option n
       .parse(await p.command(['write', 'add', table, '--file', p.locator], { 进度: '待办' }, 1));
     expect(wrongColumn.code).toBe('invalid_cell');
     expect(wrongColumn.message).toBe(
-      '这张表中没有「进度」这一列。现有的列：「名称」、「阶段」、「标签」。'
+      '本表中未找到列“进度”。现有列名为「名称」、「阶段」、「标签」。'
     );
     const wrongOption = z
       .object({ code: z.string(), message: z.string() })

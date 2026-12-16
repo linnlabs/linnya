@@ -165,7 +165,7 @@ describe('BaseGrid 与 BaseBoardView 表内撤销与重做', () => {
       await flushUi();
       await gridRef.value!.undo();
       await flushUi();
-      expect(host.textContent).toContain('有 1 格已被改动，未撤销');
+      expect(host.textContent).toContain('有 1 个单元格已被修改，未撤销');
       expect(cellText(0, 'c0')).toBe('Agent 外部写入');
     } finally {
       app.unmount();
@@ -261,9 +261,9 @@ describe('BaseGrid 与 BaseBoardView 表内撤销与重做', () => {
       const firstMore = todoLane.querySelector<HTMLButtonElement>('[data-board-card-menu]')!;
       firstMore.click();
       await nextTick();
-      // “移到”是子菜单入口，悬停后才展开各分组。
+      // “移至”是子菜单入口，悬停后才展开各分组。
       Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
-        .find(el => el.textContent?.trim() === '移到')
+        .find(el => el.textContent?.trim() === '移至')
         ?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
       await nextTick();
       const moveDoing = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(

@@ -14,8 +14,9 @@ import { useGridStructureOps } from './useGridStructureOps';
 
 describe('useGridStructureOps', () => {
   const columns: readonly BaseGridColumn[] = [
-    { id: 'c0', label: '标题', type: 'text', width: 180 },
-    { id: 'c1', label: '金额', type: 'number', width: 120 },
+    { id: 'c0', label: '标题', type: 'text', width: 180, storedWidth: 180 },
+    { id: 'c1', label: '金额', type: 'number', width: 120, storedWidth: 120 },
+    // 没调过宽：140 是按类型推导的默认宽，不在视图里。
     { id: 'c2', label: '备注', type: 'text', width: 140 },
   ];
 
@@ -185,7 +186,8 @@ describe('useGridStructureOps', () => {
       visibleColumns: [
         { columnId: 'c0', width: 180 },
         { columnId: 'c1', width: 64 },
-        { columnId: 'c2', width: 140 },
+        // 调别的列时不把推导出的默认宽写进视图，这一列以后仍跟着类型和格式变。
+        { columnId: 'c2' },
       ],
     });
 
@@ -203,6 +205,7 @@ describe('useGridStructureOps', () => {
     expect(h.ops.noticeMessage.value).toContain('标题列');
     expect(await h.ops.hideColumn('c2')).toBe(true);
     expect(h.calls.savedColumns[3].visibleColumns.map(c => c.columnId)).toEqual(['c0', 'c1']);
+    expect(h.calls.savedColumns[3].visibleColumns[1]).toEqual({ columnId: 'c1', width: 120 });
 
     // 恢复隐藏列
     expect(await h.ops.restoreHiddenColumn('c3')).toBe(true);
@@ -212,6 +215,7 @@ describe('useGridStructureOps', () => {
       'c2',
       'c3',
     ]);
+    expect(h.calls.savedColumns[4].visibleColumns[3]).toEqual({ columnId: 'c3' });
     h.stop();
   });
 

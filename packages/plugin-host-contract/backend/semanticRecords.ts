@@ -137,6 +137,7 @@ export interface SemanticRecordWriteOptions {
 }
 
 export type SemanticRecordWriteFailure =
+  | { readonly kind: 'unique_conflict'; readonly id: string; readonly fieldId: string; readonly conflictId: string }
   | { readonly kind: 'revision_conflict'; readonly id: string; readonly currentRevision: number }
   | { readonly kind: 'claimed_by_other'; readonly id: string; readonly currentRevision: number }
   | { readonly kind: 'not_claimed'; readonly id: string; readonly currentRevision: number }

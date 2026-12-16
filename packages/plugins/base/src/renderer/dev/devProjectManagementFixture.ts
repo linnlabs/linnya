@@ -66,9 +66,13 @@ export function createDevProjectManagementHost(options: {
     } else if (mod < 54) {
       category = 'doing';
       status = '进行中';
-    } else if (mod < 96) {
+    } else if (mod < 94) {
       category = 'done';
       status = '已完成';
+    } else if (mod < 96) {
+      // 没有类别的状态选项，进“其他”页签。
+      category = '';
+      status = '暂停';
     } else {
       category = 'canceled';
       status = '已取消';
@@ -92,6 +96,7 @@ export function createDevProjectManagementHost(options: {
       note,
       assignee,
       due: i % 3 === 0 ? null : `2026-${month}-${day}`,
+      stranded: null,
     });
     const st = tableStats.get(spec.id)!;
     st.total += 1;
@@ -134,6 +139,7 @@ export function createDevProjectManagementHost(options: {
     ['review', tasks.filter(t => t.category === 'review')],
     ['done', tasks.filter(t => t.category === 'done')],
     ['canceled', tasks.filter(t => t.category === 'canceled')],
+    ['other', tasks.filter(t => t.category === '')],
   ]);
 
   const ipcCalls: Array<{ op: string; filter?: string; start?: number; limit?: number }> = [];

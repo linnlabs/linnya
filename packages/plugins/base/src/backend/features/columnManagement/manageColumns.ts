@@ -4,7 +4,13 @@ import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/docume
 import type { BaseColumnMutation } from '../../../shared/definitions/columnOperations';
 import { applyColumnMutation, type DuplicateField } from './columnMutation';
 
-export { findAvailableColumnName, previewColumnType, type DuplicateField } from './columnMutation';
+export {
+  createColumns,
+  findAvailableColumnName,
+  previewColumnType,
+  type ColumnCreateSpec,
+  type DuplicateField,
+} from './columnMutation';
 
 export function changeColumn(
   db: PluginSqliteDatabasePort,

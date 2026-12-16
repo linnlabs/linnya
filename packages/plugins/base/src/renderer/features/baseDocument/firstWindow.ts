@@ -90,7 +90,11 @@ export function servingFirstWindow(
   return {
     ...transport,
     count(query) {
-      if (count === undefined) return transport.count(query);
+      if (count === undefined) {
+        // 空窗口不会请求行块。再次计数已经是新一轮刷新，不能把上次未消费的首块配给新行数。
+        page = undefined;
+        return transport.count(query);
+      }
       const value = count;
       count = undefined;
       return Promise.resolve(value);

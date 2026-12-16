@@ -28,6 +28,10 @@ import { useGridStatistics } from './useGridStatistics';
 import { useGridStructureOps } from './useGridStructureOps';
 import { useGridInlineCreation } from './useGridInlineCreation';
 import { useTableUndoHistory } from './useTableUndoHistory';
+import { getWorkspaceNavigationPort } from '@plugin/renderer/workspaceNavigation';
+import { listRelationTargetTables } from '../functions/gridLinkedRow';
+import { countTableRows, readTableRowsById } from '../../rowWindowTransport';
+import { windowRowTitle } from '../functions/gridBatchSetValues';
 
 /**
  * 网格运行时薄装配层：按职责组合列布局、窗口缓存、视口滚动、选区键盘与就地编辑。
@@ -61,13 +65,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         touchedStructuredInUndo = true;
       }
     },
-    onAfterApply: ({ structural, restoredDelete, removedColumnId, restoredColumnId }) => {
-      if (removedColumnId) {
-        pendingRemovedColumnIds.add(removedColumnId);
-      }
-      if (restoredColumnId) {
-        pendingRemovedColumnIds.delete(restoredColumnId);
-      }
+    onAfterApply: ({ structural, restoredDelete, removedColumnIds, restoredColumnIds }) => {
+      for (const columnId of removedColumnIds) pendingRemovedColumnIds.add(columnId);
+      for (const columnId of restoredColumnIds) pendingRemovedColumnIds.delete(columnId);
       if (restoredDelete) {
         structureOps.clearPendingRowRestore();
       }
@@ -83,6 +83,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
   const editController = useGridEditController({
     source: sourceRef,
+    tableRows: options.tableRows,
     containerId: containerIdRef,
     registry: options.editorRegistry,
     getRow: getRowAtFlatIndex,
@@ -218,6 +219,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     table: options.table, sourceRef, containerIdRef, displayGrouped, groupColumnIdRef, grouping,
     selectionAndKeyboard, requestCurrentWindow, windowController, editController, columnLayout,
     undoHistory, structure: () => structureOps, reportError: message => columnMenu.showNotice(message, true),
+    translate: options.translate,
   });
 
   const structureOps = useGridStructureOps({
@@ -353,6 +355,24 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     restoreHiddenColumn: structureOps.restoreHiddenColumn,
     refreshWindow: refreshActiveRows,
     translate: options.translate,
+    countTableRows,
+    focusCell: focusCellById,
+    // 标题列是布局里的第一列，与批量设置冲突提示同一取法。
+    readRowTitles: async rowIds => {
+      const titleColumnId = columnLayout.allColumnIds.value[0];
+      if (!titleColumnId) return new Map();
+      const rows = await readTableRowsById(containerIdRef.value, [titleColumnId], rowIds);
+      return new Map(rows.map(row => [row.rowId, windowRowTitle(row, titleColumnId)]));
+    },
+    listRelationTables: columnId => listRelationTargetTables(options.table.value, columnId),
+    // 目标表一定在本工作区的树上，项目由宿主按节点找，不用这里传。
+    openRelationTable: table =>
+      getWorkspaceNavigationPort().openDocumentTarget({
+        type: 'base',
+        projectId: null,
+        documentId: table.id,
+        displayName: table.name,
+      }),
   });
 
   const statistics = useGridStatistics({

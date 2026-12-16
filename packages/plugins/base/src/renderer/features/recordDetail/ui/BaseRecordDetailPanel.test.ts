@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import type { JsonValue } from '@app/schemas';
 import { DETAIL_PANE_CLASSES } from '@linnya/renderer-ui';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
@@ -138,6 +139,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
           }),
           h(BaseRecordDetailPanel, {
             table,
+            tableRows: readRowsByQuery(table.source),
             rowId: openRowId.value,
             columns: visibleColumns,
             hiddenColumns,
@@ -399,6 +401,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       render: () =>
         h(BaseRecordDetailPanel, {
           table,
+          tableRows: readRowsByQuery(table.source),
           rowId: 'r_target',
           columns,
           openExternalDocument: target => {
@@ -430,7 +433,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       const rows = () => groups[0].querySelectorAll<HTMLElement>('[data-detail-backlink-row]');
       expect(rows()).toHaveLength(5);
       expect(rows()[0].dataset.detailBacklinkRow).toBe('r_cross_7');
-      expect(rows()[0].textContent).toMatch(/改后未动.*待审核/s);
+      expect(rows()[0].textContent).toMatch(/此后未修改.*待审核/s);
       const more = groups[0].querySelector<HTMLButtonElement>('button[aria-expanded]')!;
       expect(more.textContent).toContain('查看全部 7 条');
       more.click();
@@ -479,7 +482,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       { id: 'c0', label: '标题', type: 'text', width: 180 },
       { id: 'c1', label: '金额', type: 'number', width: 120 },
       { id: 'c2', label: '状态', type: 'text', width: 120 },
-      { id: 'c3', label: '详细说明', type: 'text', width: 220, multiline: true },
+      { id: 'c3', label: '详细说明', type: 'text', width: 220, settings: { multiline: true } },
       { id: 'c4', label: '封面图', type: 'image', width: 140 },
     ];
     const table: BaseGridTableSource = {
@@ -496,6 +499,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       render: () =>
         h(BaseRecordDetailPanel, {
           table,
+          tableRows: readRowsByQuery(table.source),
           rowId: 'r0',
           columns,
           'onUpdate:expanded': (val: boolean) => expandedEvents.push(val),
@@ -597,6 +601,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       render: () =>
         h(BaseRecordDetailPanel, {
           table,
+          tableRows: readRowsByQuery(table.source),
           rowId: 'r0',
           columns,
         }),
@@ -662,6 +667,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       setup() {
         const ctrl = useRecordDetailOpen({
           resolveTable: () => table,
+          tableRows: () => readRowsByQuery(table.source),
           columns: () => visibleColumns,
           hiddenColumns: () => hiddenColumns,
         });
@@ -671,6 +677,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
           ctrl.detailRow.value
             ? h(BaseRecordDetailPanel, {
                 table,
+                tableRows: readRowsByQuery(table.source),
                 rowId: ctrl.detailRow.value,
                 preloaded: ctrl.preloaded.value,
                 columns: visibleColumns,
@@ -787,6 +794,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       setup() {
         const ctrl = useRecordDetailOpen({
           resolveTable: () => table,
+          tableRows: () => readRowsByQuery(table.source),
           columns: () => columns,
           hiddenColumns: () => [],
         });
@@ -796,6 +804,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
           ctrl.detailRow.value
             ? h(BaseRecordDetailPanel, {
                 table,
+                tableRows: readRowsByQuery(table.source),
                 rowId: ctrl.detailRow.value,
                 preloaded: ctrl.preloaded.value,
                 columns,
@@ -960,6 +969,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       setup() {
         const ctrl = useRecordDetailOpen({
           resolveTable: () => table,
+          tableRows: () => readRowsByQuery(table.source),
           columns: () => columns,
           hiddenColumns: () => [],
           resolveTargetOccurrenceKey: rowId =>
@@ -973,6 +983,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
           ctrl.detailRow.value
             ? h(BaseRecordDetailPanel, {
                 table: tableComputed.value,
+                tableRows: readRowsByQuery(tableComputed.value.source),
                 rowId: ctrl.detailRow.value,
                 preloaded: ctrl.preloaded.value,
                 columns,

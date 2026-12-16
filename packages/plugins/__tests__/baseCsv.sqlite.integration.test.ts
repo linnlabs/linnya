@@ -1,3 +1,4 @@
+import { createdRowsReceipt } from './fixtures/baseCsvImport';
 import { openCsvExport } from '../base/src/backend/features/csv/exportView';
 import * as rendererPush from '@plugin/backend/pluginRendererPush';
 import { createBackendPluginRendererEvent } from 'src/plugin-sdk/backend/pluginIpcRuntime';
@@ -426,17 +427,22 @@ it('remaps matched headers and resumes valid rows with typed columns and the ori
     cancel.abort()
   );
   expect(partial).toMatchObject({ ok: false, committed: 50 });
+  expect(partial.undo?.createdRows).toHaveLength(50);
   const done = await importCsv(db, projectId, runtime, req);
   expect(done).toMatchObject({
     ok: true,
     total: 55,
     committed: 53,
     skipped: [
-      { row: 6, reason: expect.stringContaining('成本') },
-      { row: 54, reason: expect.stringContaining('出版日') },
+      { row: 6, column: '成本', value: '无', code: 'invalid_cell', reason: expect.stringContaining('成本') },
+      { row: 54, column: '出版日', value: '本周', code: 'invalid_cell', reason: expect.stringContaining('出版日') },
     ],
   });
-  expect(await importCsv(db, projectId, runtime, req)).toEqual(done);
+  expect(done.undo?.createdRows).toHaveLength(3);
+  // 撤销快照只随本次实际提交的回执返回，不持久化到断点表，幂等重放不重复携带 undo。
+  const replayed = { ...done };
+  delete replayed.undo;
+  expect(await importCsv(db, projectId, runtime, req)).toEqual(replayed);
   await expect(
     importCsv(db, projectId, runtime, { ...req, skipInvalidRows: false })
   ).rejects.toThrow('幂等键');
@@ -576,4 +582,48 @@ it('round trips file links as one absolute path per line and rejects relative pa
   expect(parseCsv(exported.text).rows).toEqual([
     ['/Users/me/合同/报价单.pdf\n/Volumes/example/素材'],
   ]);
+});
+
+// Agent 导入一万行时，created 全量列出会撑满上下文：超过 500 行只给首尾各 10 行和总数。
+// 预检示例只用来核对列对不对，长格只给开头；界面上的人看预检不截。
+it('keeps agent import receipts and preflight samples short for large files', async ({ onTestFinished }) => {
+  const p = await csvWorkspace();
+  onTestFinished(p.close);
+  const { db, projectId, tableId, runtime, add } = p;
+  add(tableId, { name: '标题', type: 'text' });
+  const agent = { db, project: projectId };
+  const csv = (count: number, prefix: string) =>
+    csvLine(['标题']) + Array.from({ length: count }, (_, i) => csvLine([`${prefix}${i}`])).join('');
+  const request = (key: string, text: string) => ({
+    containerId: tableId,
+    key,
+    text,
+    createColumns: [],
+    expectedRevision: runtime.layoutFor(tableId).revision,
+  });
+
+  const small = await importCsv(db, projectId, runtime, request('small', csv(500, 'a')), undefined, agent);
+  assert(small.ok && 'created' in small);
+  expect(small.created).toHaveLength(500);
+  expect(small).not.toHaveProperty('createdTotal');
+
+  const large = await importCsv(db, projectId, runtime, request('large', csv(520, 'b')), undefined, agent);
+  const { created } = createdRowsReceipt.parse(large);
+  expect(large).toMatchObject({ committed: 520, createdTotal: 520, createdOmitted: 500 });
+  expect(created.map(item => item.row)).toEqual([
+    ...Array.from({ length: 10 }, (_, i) => i + 2),
+    ...Array.from({ length: 10 }, (_, i) => i + 512),
+  ]);
+  const ids = new Set(runtime.access.records.readRows(tableId, created.map(c => c.id), []).map(r => r.id));
+  expect(ids.size).toBe(20);
+  // 界面导入不收集 created。
+  const human = await importCsv(db, projectId, runtime, request('human', csv(3, 'c')));
+  expect(human).not.toHaveProperty('created');
+
+  const long = '长'.repeat(300);
+  const text = csvLine(['标题']) + csvLine([long]);
+  expect(previewCsv(db, projectId, runtime, tableId, text, {}, agent).sample).toEqual([
+    [`${'长'.repeat(200)}…（已截断）`],
+  ]);
+  expect(previewCsv(db, projectId, runtime, tableId, text).sample).toEqual([[long]]);
 });

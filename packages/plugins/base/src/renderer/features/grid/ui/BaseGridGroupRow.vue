@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { IconButton, TagChip } from '@linnya/renderer-ui';
+import BaseStatusIcon from './BaseStatusIcon.vue';
 import {
   AddIcon,
   ChevronIcon,
-  ClockIcon,
-  ProgressCircleIcon,
-  SubtractCircleIcon,
 } from '@linnya/renderer-ui/icons';
 import { computed } from 'vue';
 import {
@@ -115,11 +113,7 @@ const groupChoiceDisplay = computed(() =>
           :data-status-category="presentation.statusCategory"
           aria-hidden="true"
         >
-          <ProgressCircleIcon v-if="presentation.statusCategory === 'todo'" progress="empty" />
-          <ProgressCircleIcon v-else-if="presentation.statusCategory === 'doing'" progress="half" />
-          <ClockIcon v-else-if="presentation.statusCategory === 'review'" />
-          <ProgressCircleIcon v-else-if="presentation.statusCategory === 'done'" progress="complete" />
-          <SubtractCircleIcon v-else />
+          <BaseStatusIcon :kind="presentation.statusCategory" />
         </span>
         <span
           v-else

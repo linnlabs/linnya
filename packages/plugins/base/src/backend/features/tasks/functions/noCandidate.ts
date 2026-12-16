@@ -7,9 +7,11 @@ export interface NoCandidateFacts {
 }
 
 const blockedLabels: Readonly<Record<string, string>> = {
-  prerequisites_incomplete: '前置未完成',
-  assignee_mismatch: '指派给了别的执行者',
-  output_busy: '产出正被别的任务使用',
+  // 不是没活：这些行还在等人分诊，分完就能领。
+  not_claimable: '待分诊',
+  prerequisites_incomplete: '因前置任务未完成或不可用而暂不可领取',
+  assignee_mismatch: '与当前执行者身份不符',
+  output_busy: '因产出被其他任务占用而暂不可领取',
   already_claimed: '已被领取',
 };
 
@@ -20,14 +22,14 @@ const blockedLabels: Readonly<Record<string, string>> = {
  */
 export function describeNoCandidate({ blocked, inProgress, inReview }: NoCandidateFacts) {
   const parts = [...blocked].map(
-    ([code, { count }]) => `${count} 条待办${blockedLabels[code] ?? code}`
+    ([code, { count }]) => `${count} 条${blockedLabels[code] ?? code}`
   );
   if (inProgress) parts.push(`${inProgress} 条进行中`);
   if (inReview) parts.push(`${inReview} 条待审核`);
-  const summary = parts.length ? parts.join('，') : '表里没有待办任务';
+  const summary = parts.length ? parts.join('，') : '本表暂无待办任务';
   return {
     task: null,
-    reason: `当前没有你能领的任务：${summary}。不要轮询等待；结束本轮，把原因告诉用户，等人推进后再继续。`,
+    reason: `当前暂无可领取的任务。${summary}。请结束本轮并向用户说明原因，无需轮询。`,
     blocked: Object.fromEntries(blocked),
     inProgress,
     inReview,

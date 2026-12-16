@@ -16,7 +16,13 @@ import { generationBatches } from '../batches';
 
 afterEach(() => vi.restoreAllMocks());
 
-function fixture(type: BaseColumnTypeId) {
+function fixture(
+  type: BaseColumnTypeId,
+  inputs: {
+    readonly extra: readonly { readonly columnId: string; readonly type: BaseColumnTypeId }[];
+    readonly template: string;
+  } = { extra: [], template: '{{1}}' }
+) {
   const containerId = 'table',
     columnId = 'result';
   const records = createSemanticRecordTestRuntime({
@@ -37,13 +43,18 @@ function fixture(type: BaseColumnTypeId) {
         views: [],
         columns: [
           { columnId: 'input', type: 'text' },
+          ...inputs.extra,
           {
             columnId,
             type,
             tagId: 'tag',
             generation: {
               revision: 1,
-              settings: { kind: 'text', template: '{{1}}', inputColumnIds: ['input'] },
+              settings: {
+                kind: 'text',
+                template: inputs.template,
+                inputColumnIds: ['input', ...inputs.extra.map(c => c.columnId)],
+              },
             },
             ...(type === 'rating' && { settings: { ratingMax: 8 } }),
           },
@@ -72,7 +83,11 @@ function fixture(type: BaseColumnTypeId) {
     async (...args) => (submitted = await host.submit(...args)),
     () => {}
   );
-  function add(input: string, previous?: number) {
+  function add(
+    input: string,
+    previous?: number,
+    extraCells: Readonly<Record<string, { value: boolean | string }>> = {}
+  ) {
     const result = records.write({
       kind: 'create',
       expectedRevision: 0,
@@ -80,6 +95,7 @@ function fixture(type: BaseColumnTypeId) {
       positionKey: input,
       cells: {
         input: { value: input },
+        ...extraCells,
         ...(previous !== undefined && { result: { value: previous } }),
       },
     });
@@ -209,4 +225,24 @@ it('手动停止后先重试校验失败的格子，仍能继续尚未派发的�
   expect(resumed.items).toEqual(stopped.items.map(({ id }) => ({ id, state: 'completed' })));
   expect(s.records.read(last)?.values.result).toBe('e@example.org');
   expect(s.host.summaries.map(item => item.itemCount)).toEqual([5, 1, 1]);
+});
+
+it('旧设置里的复选框依据列不进提示词，文字类依据列照常进入', async ({ onTestFinished }) => {
+  // 模拟改规则前保存的设置：依据列里混有复选框；测试模型原样回显提示词。
+  const s = fixture('text', {
+    extra: [
+      { columnId: 'done', type: 'checkbox' },
+      { columnId: 'link', type: 'url' },
+    ],
+    template: '标题：{{1}}；完成：{{2}}',
+  });
+  onTestFinished(s.close);
+  const id = s.add('苹果', undefined, {
+    done: { value: true },
+    link: { value: 'https://example.org/apple' },
+  });
+  expect((await s.run({ kind: 'all' })).items).toEqual([{ id, state: 'completed' }]);
+  const prompt = s.records.read(id)?.values.result;
+  expect(prompt).toBe('标题：苹果；完成：\nhttps://example.org/apple');
+  expect(prompt).not.toContain('true');
 });

@@ -1,8 +1,8 @@
-import { newViewSchema, type BaseLayout } from '../../../shared/features/baseDocument/layout';
+import type { z } from 'zod';
+import type { BaseLayout, newViewSchema } from '../../../shared/features/baseDocument/layout';
 
 /** 保存显式字段时连同顺序和列宽一起保留；只有新建并省略字段时才选取卡片正文。 */
-export function newView(layout: BaseLayout, input: unknown) {
-  const view = newViewSchema.parse(input);
+export function newView(layout: BaseLayout, view: z.output<typeof newViewSchema>) {
   const { columns } = layout;
   if (view.visibleColumns) return { ...view, visibleColumns: view.visibleColumns };
   let selected = columns;

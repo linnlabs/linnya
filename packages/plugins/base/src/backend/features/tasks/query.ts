@@ -1,4 +1,6 @@
 import { atQueryTime } from '../../../shared/features/rowWindow/filter';
+import { describeClaim } from './holder';
+import { presentNote } from './noteAuthor';
 import { submissionNotes } from './handoffs';
 import { compileRecordQuery } from '../recordQuery';
 import type {
@@ -6,13 +8,14 @@ import type {
   SemanticRecordCursor,
   SemanticRecordPort,
   SemanticRecordRelationTarget,
+  SemanticRecordValue,
 } from '@plugin/backend/semanticRecords';
 import { relationStateText } from '../rowWindow/presentation';
-import { relationTitles } from '../rowWindow/relationTitles';
+import { recordTitle, relationTitles } from '../rowWindow/relationTitles';
 import { listWorkspaceDocumentIds } from '@plugin/backend/workspaceDocumentProjection';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { readLayout } from '../baseDocument/content';
-import { taskBindings } from './bindings';
+import { taskBindings } from './functions/resolveTaskBindings';
 import { TaskFailure, type TaskBindings } from './functions/resolveTaskBindings';
 import {
   waitingForUser,
@@ -24,6 +27,7 @@ import {
 } from './functions/taskRules';
 import { latestPageReviews } from './reviews';
 import { describeNoCandidate } from './functions/noCandidate';
+import { clipAgentText } from '../../shared/clipAgentText';
 
 export function taskScope(
   db: PluginSqliteDatabasePort,
@@ -34,14 +38,16 @@ export function taskScope(
   const cache = new Map<string, TaskBindings | null>();
   function bindings(table: string) {
     if (!tables.has(table)) return null;
-    if (!cache.has(table))
-      cache.set(table, taskBindings(db, project, table, readLayout(db, table)));
+    if (!cache.has(table)) cache.set(table, taskBindings(readLayout(db, table)));
     return cache.get(table) ?? null;
   }
   function requireBindings(table: string) {
     const result = bindings(table);
     if (!result)
-      throw new TaskFailure('not_task_table', '请先将本表的状态角色绑定到带类别的单选列。');
+      throw new TaskFailure(
+        'not_task_table',
+        '本表尚无“任务状态”列。添加该列后，Agent 才能领取任务。'
+      );
     return result;
   }
   const title = relationTitles(db, records);
@@ -57,7 +63,9 @@ export function taskScope(
     return `${label}当前${status ? `「${status.name}」` : '未设状态'}`;
   }
   function claimProblem(row: SemanticRecord, fields: TaskBindings, caller: TaskCaller) {
-    const problem = candidateProblem(fields, row, caller);
+    const problem = candidateProblem(fields, row, caller, owner =>
+      describeClaim(db, project, row, owner, caller).message
+    );
     if (problem) return problem;
     const before = fields.roles.prerequisites;
     const blockers = before
@@ -72,7 +80,7 @@ export function taskScope(
     if (blockers.length)
       return new TaskFailure(
         'prerequisites_incomplete',
-        `前置未完成或已不可用：${blockers.map(describeBlocker).join('、')}`
+        `以下前置任务未完成或不可用：${blockers.map(describeBlocker).join('、')}。`
       );
     const output = fields.roles.outputs;
     for (const edge of output ? records.readTargets(row.id, output.columnId) : []) {
@@ -98,6 +106,27 @@ export function taskScope(
   return { tables, bindings, requireBindings, claimProblem };
 }
 export type TaskListing = 'list' | 'next' | 'mine' | 'waiting';
+/**
+ * 任务列表里的说明只给开头，够判断是哪件事；全文用 read row 读（领取回执里的长格也是这样）。
+ * 一张表几十条任务、每条几千字说明时，整份列表会撑满 Agent 的上下文。
+ */
+const listedInstructionsLimit = 300;
+/** 标题一般很短；偶有把整段说明写进标题列的表，列表里同样只给开头。 */
+const listedTitleLimit = 200;
+function clipTitle(title: string | undefined, hint: string) {
+  return title === undefined ? null : clipAgentText(title, listedTitleLimit, hint);
+}
+function listedRoleValue(role: string, value: SemanticRecordValue | null, hint: string) {
+  return role === 'instructions' && typeof value === 'string'
+    ? clipAgentText(value, listedInstructionsLimit, hint)
+    : value;
+}
+function optionName(
+  col: TaskBindings['status'] | undefined,
+  value: SemanticRecordValue | undefined
+) {
+  return col?.options?.find(o => o.id === value)?.name ?? null;
+}
 export function queryTasks(
   db: PluginSqliteDatabasePort,
   project: string,
@@ -111,6 +140,7 @@ export function queryTasks(
     .transaction(() => {
       const scope = taskScope(db, project, records);
       const results = [];
+      const audience = caller.kind === 'user' ? 'ui' : 'cli';
       // 只在 next 用：记下待办为什么被挡、扫过哪些任务表，没有候选时据此说明原因。
       const blocked = new Map<string, { count: number; example: string }>();
       const scanned: { id: string; fields: TaskBindings }[] = [];
@@ -120,7 +150,7 @@ export function queryTasks(
         if (!fields) continue;
         scanned.push({ id, fields });
         const categories =
-          mode === 'mine' ? ['doing'] : mode === 'waiting' ? ['review', 'todo'] : ['todo'];
+          mode === 'mine' ? ['doing'] : mode === 'waiting' ? ['review', 'todo', 'doing'] : ['todo'];
         const options =
           fields.status.options
             ?.filter(o => o.category && categories.includes(o.category))
@@ -131,7 +161,10 @@ export function queryTasks(
           const layout = readLayout(db, id),
             view = layout.views.find(v => v.id === viewId);
           if (!view || view.invalidReferences?.some(r => r.usage === 'filter'))
-            throw new TaskFailure('view_unavailable', '视图不存在或有失效筛选，请先核对视图。');
+            throw new TaskFailure(
+              'view_unavailable',
+              '视图不存在或筛选条件已失效，请核对视图设置。'
+            );
           viewWhere = compileRecordQuery(layout, id, [], atQueryTime(view.filter)).where;
         }
         const query = {
@@ -146,7 +179,12 @@ export function queryTasks(
         do {
           const page = records.readWindow({
             query,
-            fieldIds: Object.values(fields.roles).map(c => c.columnId),
+            fieldIds: [
+              ...new Set([
+                ...Object.values(fields.roles).map(c => c.columnId),
+                ...(fields.titleId ? [fields.titleId] : []),
+              ]),
+            ],
             limit: 200,
             start: after ? { kind: 'after', cursor: after } : undefined,
           });
@@ -176,12 +214,19 @@ export function queryTasks(
               }
             }
             const review = reviews.get(row.id) ?? null;
-            if (mode === 'waiting' && !waitingForUser(status, assigned, review?.action)) continue;
+            const submission = submitted?.get(row.id);
+            if (
+              mode === 'waiting' &&
+              !waitingForUser(status, assigned, review?.action, !!row.claimedByConversationId)
+            )
+              continue;
             const priority =
               fields.roles.priority?.options?.findIndex(
                 o => o.id === fieldValue(row, fields.roles.priority)
               ) ?? -1;
             const due = fieldValue(row, fields.roles.due);
+            const hint =
+              mode === 'next' ? ` 查看全文请使用 linnya-base read row ${id} ${row.id}` : '';
             results.push({
               assignmentRank: assigned ? 0 : 1,
               priority: priority < 0 ? Infinity : priority,
@@ -190,18 +235,32 @@ export function queryTasks(
                 tableId: id,
                 rowId: row.id,
                 version: row.revision,
+                // 标题和选项名让 Agent 不用再读行就知道是哪件事；roles 里仍是选项 ID，供后续命令使用。
+                title: clipTitle(recordTitle(row, fields.titleId), hint),
                 status,
+                statusName: optionName(fields.status, fieldValue(row, fields.status)),
+                priorityName: optionName(
+                  fields.roles.priority,
+                  fieldValue(row, fields.roles.priority)
+                ),
                 assignee: assigned,
                 claimedByConversationId: row.claimedByConversationId,
                 lastActivityAt: row.lastActivityAt,
                 roles: Object.fromEntries(
                   Object.entries(fields.roles).map(([role, col]) => [
                     role,
-                    fieldValue(row, col) ?? null,
+                    listedRoleValue(role, fieldValue(row, col) ?? null, hint),
                   ])
                 ),
-                lastReview: review,
-                ...(status === 'review' ? { submissionNote: submitted?.get(row.id) ?? null } : {}),
+                lastReview: review && presentNote(review, audience),
+                ...(status === 'review'
+                  ? {
+                      submissionNote: submission?.note ?? null,
+                      submissionNoteAuthorLabel: submission
+                        ? presentNote(submission, audience).authorLabel
+                        : null,
+                    }
+                  : {}),
               },
             });
           }

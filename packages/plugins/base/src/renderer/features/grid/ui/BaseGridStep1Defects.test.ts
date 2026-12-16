@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import type { JsonValue } from '@app/schemas';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
@@ -174,6 +175,7 @@ describe('Step 1 legacy defects verification', () => {
       render: () =>
         h(BaseRecordDetailPanel, {
           table: detailTable,
+          tableRows: readRowsByQuery(detailTable.source),
           rowId: 'r1',
           columns,
         }),
@@ -213,12 +215,14 @@ describe('Step 1 legacy defects verification', () => {
     const app = createApp({
       render: () =>
         h(BaseGridColumnDialogs, {
+          allColumns: [],
           dialog: {
             kind: 'edit',
+            focusSection: null,
             column: { id: 'c2', label: '状态', type: 'status', width: 120 },
             draftName: '状态',
             allowSimilarPrompt: false,
-            targetType: 'status',
+            targetKind: 'status',
             previewLoading: false,
             preview: null,
             previewStale: false,
@@ -227,6 +231,14 @@ describe('Step 1 legacy defects verification', () => {
             multiline: false,
             decimalPlaces: null,
             useGrouping: false,
+            abbreviate: false,
+            relationTarget: null,
+            relationChoice: null,
+            ratingCap: null,
+            agentEditable: true,
+            unique: false,
+            uniqueDuplicates: null,
+            uniqueDuplicateTitles: null,
             prefix: '',
             suffix: '',
             typeSettings: {},

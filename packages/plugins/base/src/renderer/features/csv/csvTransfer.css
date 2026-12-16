@@ -80,6 +80,7 @@
   padding: 0;
   list-style: none;
   color: var(--color-error-text);
+  overflow-wrap: anywhere;
 }
 
 .base-csv__section {
@@ -135,12 +136,31 @@
 }
 
 .base-csv__footer {
+  display: flex;
   justify-content: flex-end;
+  width: 100%;
 }
 
 .base-csv__done {
   margin-left: var(--space-2);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
+  color: var(--color-text-tertiary);
+}
+
+/* 匹配列的说明放在选择器下方，次级色，不抢列映射的注意力。 */
+.base-csv__hint {
+  margin: 0;
+  color: var(--color-text-tertiary);
+}
+
+/* 新增、更新、跳过三个数用正文色和等宽数字，便于扫读。 */
+.base-csv__count {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+/* “另有 N 条未列出”是截断说明而非单条错误，用次级色。 */
+.base-csv__issues-more {
   color: var(--color-text-tertiary);
 }

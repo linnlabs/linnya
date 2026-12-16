@@ -37,7 +37,7 @@ export function handleTaskRequest(
     if (request.action === 'notes')
       return {
         ok: true,
-        result: readTaskNotes(db, project, access.records, request.table, request.rowId),
+        result: readTaskNotes(db, project, access.records, request.table, request.rowId, 'ui'),
       };
     const result =
       request.action === 'waiting'
@@ -53,9 +53,9 @@ export function handleTaskRequest(
               note:
                 ('note' in request && request.note) ||
                 (request.action === 'reclaim'
-                  ? '用户放回待办。'
+                  ? '用户已将任务移回待办。'
                   : request.action === 'cancel'
-                    ? '用户取消任务。'
+                    ? '用户已取消任务。'
                     : ''),
             },
             event

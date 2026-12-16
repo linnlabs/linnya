@@ -14,6 +14,7 @@ import type { ActiveGenerationBatch, ActiveGenerationDialog } from '../orchestra
 import BaseGridGenerationBar from './BaseGridGenerationBar.vue';
 import BaseGridGenerationCellBadge from './BaseGridGenerationCellBadge.vue';
 import BaseGridGenerationDialog from './BaseGridGenerationDialog.vue';
+import { clickFreshControl } from '../__tests__/clickFreshControl';
 
 const STUB_SOURCE: BaseRowWindowSource = {
   async readWindow() {
@@ -512,7 +513,8 @@ describe('Image generation references from a linked table', () => {
   async function openSelect(label: string) {
     const trigger = selectTrigger(label);
     if (!trigger) throw new Error(`找不到选择器：${label}`);
-    trigger.click();
+    // 关联表图片列的选择器在选好参考列后才挂上，可能和这次点击同一毫秒。
+    await clickFreshControl(trigger);
     await nextTick();
     const list = document.body.querySelector(`[role="listbox"][aria-label="${label}"]`);
     if (!list) throw new Error(`找不到选项列表：${label}`);
@@ -565,7 +567,7 @@ describe('Image generation references from a linked table', () => {
     const { created, unmount } = mountReferenceDialog([]);
     onTestFinished(unmount);
     await choose(await openSelect(sourceLabel), reference.label);
-    expect(document.body.querySelector('[role="status"]')?.textContent).toContain('关联表没有图片列。');
+    expect(document.body.querySelector('[role="status"]')?.textContent).toContain('关联表中尚无图片列。');
     expect(createButton().disabled).toBe(true);
     createButton().click();
     expect(created).toHaveLength(0);

@@ -1,3 +1,4 @@
+import { nextTick } from 'vue';
 import type { CanvasPageCommandSurface as Surface } from '../definitions/canvasPageCommands';
 import { readCanvasCardMenuColor } from '../functions/canvasMenuActions';
 import type { CanvasPoint } from '@plugin/canvas/shared';
@@ -33,7 +34,16 @@ export function createCanvasPageCommands(options: {
     ],
     ['copy', surface => surface.clipboard.copy()],
     ['cut', surface => surface.clipboard.cut()],
-    ['paste', surface => surface.clipboard.paste()],
+    [
+      'paste',
+      async surface => {
+        // 右键位置在菜单关闭后仍要作为粘贴落点，不能改读已离开画布的指针或视口中心。
+        const point = surface.context.value?.point;
+        surface.closeContext();
+        await nextTick();
+        await surface.clipboard.triggerPaste(point);
+      },
+    ],
     ['lock', surface => surface.actions.lock()],
     ['front', surface => surface.actions.layer('front')],
     ['back', surface => surface.actions.layer('back')],
@@ -86,6 +96,7 @@ export function createCanvasPageCommands(options: {
     else {
       if (!command) throw new CanvasUserError(canvasText('canvas.error.unknownMenuAction'));
       await command(current);
+      if (value === 'paste') return;
     }
     current.closeContext();
   };

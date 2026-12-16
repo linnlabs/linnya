@@ -12,6 +12,7 @@ import {
   type BaseReviewView,
 } from '../definitions/agentReview';
 import {
+  groupTargetCount,
   projectReviewRecords,
   reviewTargets,
   targetIndex,
@@ -61,6 +62,8 @@ export function useBaseAgentReview(options: {
     return counts ? Math.ceil((counts.added + counts.updated + counts.deleted) / REVIEW_PAGE_SIZE) : 0;
   });
   const pageIndex = computed(() => recordOffset.value / REVIEW_PAGE_SIZE);
+  /** 整组的目标数。分页后条上只数本页，另外写出整组总数，免得把每页上限当成总数。 */
+  const groupTargets = computed(() => (active.value ? groupTargetCount(active.value) : 0));
   const loadMarkers = useFrameBatch(() => {
     const group = active.value;
     const id = options.containerId(), port = options.port();
@@ -317,6 +320,7 @@ export function useBaseAgentReview(options: {
     select,
     pageCount,
     pageIndex,
+    groupTargets,
     changePage,
     openCell,
     openRecord,

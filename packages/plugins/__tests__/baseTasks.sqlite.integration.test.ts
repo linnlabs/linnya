@@ -1,12 +1,10 @@
 import { MarkdownDocumentService } from 'src/domains/markdown';
 import { setColumnValues } from '../base/src/backend/features/gridOperations/setColumnValues';
-import { createBaseCli } from '../base/src/cli';
 import { actOnTask } from '../base/src/backend/features/tasks/actions';
 import assert from 'node:assert/strict';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { SemanticRecordValue } from '@plugin/backend/semanticRecords';
-import { createBackendPluginRendererEvent } from 'src/plugin-sdk/backend/pluginIpcRuntime';
 import { createHostSemanticLayer } from 'src/app-hosts/linnya/application/semantic-schema';
 import { claimEndNotice } from '../base/src/shared/features/tasks/claimEndNotice';
 import { moveBoardCard } from '../base/src/backend/features/gridOperations/moveBoardCard';
@@ -14,133 +12,17 @@ import { dispatchRecordClaimRevocation } from 'src/app-hosts/linnya/application/
 import { latestPageReviews } from '../base/src/backend/features/tasks/reviews';
 import { mainLine } from '../base/src/backend/features/tasks/functions/taskRules';
 import { withActionActor } from 'src/domains/action-ledger';
-import { baseWorkspace } from './fixtures/baseProject';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { pasteCells } from '../base/src/backend/features/gridOperations/paste';
 import { handleTaskRequest } from '../base/src/backend/adapters/taskIpc';
 import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
-import { setRoles } from '../base/src/backend/features/columnManagement/roles';
-import type { BaseColumnMutation } from '../base/src/shared/definitions/columnOperations';
+import { previewColumnType } from '../base/src/backend/features/columnManagement/manageColumns';
 
-async function tasks() {
-  const p = await baseWorkspace(),
-    { tableId: table, db, projectId } = p,
-    rowsFor = createBaseRows();
-  const commandLine = createBaseCli(rowsFor);
-  const { records } = rowsFor(db, projectId).access;
-  const layout = () => readLayout(db, table);
-  function add(
-    spec: Pick<
-      Extract<BaseColumnMutation, { kind: 'create' }>,
-      'name' | 'type' | 'options' | 'targetTableId'
-    >
-  ) {
-    const res = changeColumn(db, projectId, {
-      kind: 'create',
-      containerId: table,
-      expectedLayoutRevision: layout().revision,
-      viewId: null,
-      ...spec,
-    });
-    assert(res.ok, JSON.stringify(res));
-    return res.result.columnId;
-  }
-  const status = add({
-    name: '交付环节',
-    type: 'status',
-    options: [
-      { name: '排队', category: 'todo' },
-      { name: '写作中', category: 'doing' },
-      { name: '校稿', category: 'review' },
-      { name: '定稿', category: 'done' },
-      { name: '弃稿', category: 'canceled' },
-    ],
-  });
-  const instructions = add({ name: '提纲', type: 'text' }),
-    assignee = add({ name: '执笔', type: 'assignee' }),
-    due = add({ name: '交期', type: 'date' }),
-    priority = add({ name: '级别', type: 'select', options: [{ name: '紧急' }, { name: '常规' }] }),
-    prerequisites = add({ name: '依赖章节', type: 'relation', targetTableId: table }),
-    outputs = add({ name: '稿件', type: 'relation', targetTableId: p.otherId });
-  const roles = { status, instructions, assignee, due, priority, prerequisites, outputs };
-  const enabled = setRoles(db, projectId, {
-    containerId: table,
-    expectedLayoutRevision: layout().revision,
-    roles,
-  });
-  assert(enabled.ok);
-  const [todo, doing, review, done, canceled] =
-    layout()
-      .columns.find(c => c.columnId === status)
-      ?.options?.map(o => o.id) ?? [];
-  function seed(values: Record<string, SemanticRecordValue>) {
-    const result = records.write({
-      kind: 'create',
-      containerId: table,
-      expectedRevision: 0,
-      positionKey: 'a',
-      cells: Object.fromEntries(Object.entries(values).map(([key, value]) => [key, { value }])),
-    });
-    assert(result.kind === 'written', JSON.stringify(result));
-    return result.receipt.id;
-  }
-  /** subrun 给出时，命令由这个对话里主运行派出的子运行执行。 */
-  async function cli(argv: string[], conversationId = 'editor', external = false, subrun?: string) {
-    const command = commandLine.prepare({
-      argv,
-      conversationRoot: process.cwd(),
-      invocationId: 'tasks',
-    });
-    assert(command?.status === 'ready');
-    const root = `run-${conversationId}`;
-    const run = subrun
-      ? { kind: 'subrun' as const, runId: subrun, rootRunId: root, parentRunId: root }
-      : { kind: 'run' as const, runId: root, rootRunId: root, parentRunId: null };
-    const actor = { ...run, toolCallId: null, conversationId };
-    const result = await withActionActor(external ? { kind: 'external', run: actor } : actor, () =>
-      command.plan.execute({
-        hostContext: p.context,
-        projectId,
-        conversationId,
-        agentRunId: run.runId,
-        externalSender: external ? { entry: 'linnya_cli', name: '编辑' } : undefined,
-        signal: new AbortController().signal,
-      })
-    );
-    return z
-      .object({
-        ok: z.boolean(),
-        code: z.string().optional(),
-        result: z.unknown().optional(),
-        message: z.string().optional(),
-      })
-      .parse(JSON.parse(result.stdout));
-  }
-  const event = createBackendPluginRendererEvent({
-    rendererSessionId: 'reviewer',
-    signal: new AbortController().signal,
-  });
-  const ui = (request: unknown) => handleTaskRequest(db, rowsFor, event, request);
-  return {
-    ...p,
-    event,
-    table,
-    rowsFor,
-    records,
-    roles,
-    seed,
-    cli,
-    ui,
-    todo,
-    doing,
-    review,
-    done,
-    canceled,
-    layout,
-  };
-}
+import type { BaseColumnOption } from '../base/src/shared/definitions/columnOperations';
+import { createdRowsReceipt } from './fixtures/baseCsvImport';
+import { taskTable as tasks } from './fixtures/baseTaskTable';
 
 it('checks a real task against prerequisites, deliverable occupancy and conversation ownership without stealing an inactive claim', async ({
   onTestFinished,
@@ -207,10 +89,19 @@ it('checks a real task against prerequisites, deliverable occupancy and conversa
   expect(
     await cli(['task', 'submit', table, active, '2', 'send', '已补完章节'], 'other')
   ).toMatchObject({ code: 'not_claimant' });
+  // 别的对话领着的行：交期等任务角色要等领取结束，任务说明可以补。
   expect(
-    await cli(['write', 'set', table, active, '2', r.instructions, '"越权"'], 'other')
-  ).toMatchObject({ code: 'already_claimed' });
+    await cli(['write', 'set', table, active, '2', r.due, '"2026-12-31"'], 'other')
+  ).toMatchObject({ code: 'already_claimed', failure: { fieldId: r.due } });
+  expect(
+    await cli(['write', 'set', table, active, '2', r.instructions, '"补充：第三节改写"'], 'other')
+  ).toMatchObject({ ok: true });
+  // 领取者手里的说明已经过时：交付按版本挡下，说明要先重读，带新版本再交一次就过。
   expect(await cli(['task', 'submit', table, active, '2', 'send', '已补完章节'])).toMatchObject({
+    code: 'revision_conflict',
+    message: expect.stringContaining('任务内容已更新。请使用 read row'),
+  });
+  expect(await cli(['task', 'submit', table, active, '3', 'send', '已补完章节'])).toMatchObject({
     ok: true,
   });
   const fresh = seed({ [r.status]: p.todo });
@@ -334,7 +225,7 @@ it('reviews only from the authenticated user entry, replays receipts and returns
   });
 });
 
-it('requires an authenticated reviewer and rejects an invalid role change without disabling pending work', async ({
+it('requires an authenticated reviewer and rejects an incompatible task column without disabling pending work', async ({
   onTestFinished,
 }) => {
   const p = await tasks();
@@ -346,10 +237,10 @@ it('requires an authenticated reviewer and rejects an invalid role change withou
   ).toMatchObject({ ok: false, code: 'user_interface_required' });
   const before = p.layout().revision;
   expect(
-    setRoles(p.db, p.projectId, {
+    changeColumn(p.db, p.projectId, {
       containerId: p.table,
       expectedLayoutRevision: before,
-      roles: { assignee: p.roles.instructions },
+      kind:'create', name:'错误列', type:'text', taskRole:'assignee', viewId:null,
     })
   ).toMatchObject({ ok: false, code: 'invalid_task_roles' });
   expect(p.layout().revision).toBe(before);
@@ -410,7 +301,7 @@ it('serializes competing task commands, rolls back a rejected host claim, and ke
       { kind: 'agent', conversationId: 'candidate-a', line: mainLine },
       { action: 'claim', rowId: row, revision: 1, key: 'first', note: '' }
     )
-  ).toThrow('宿主未能登记对话领取者');
+  ).toThrow('未能登记领取对话');
   expect(records.read(row)).toMatchObject({
     revision: 1,
     claimedByConversationId: null,
@@ -463,7 +354,7 @@ it('serializes competing task commands, rolls back a rejected host claim, and ke
     })
   ).toMatchObject({ ok: true });
   const back = await cli(fields('claim', read().revision, 'second'), winner);
-  expect(back).toMatchObject({ ok: true, result: { returnNote: '请补原始出处' } });
+  expect(back).toMatchObject({ ok: true, result: { returnNote: '请补原始出处', returnNoteAuthorLabel: '用户' } });
   const second = fields('submit', read().revision, 'resubmit', '原始出处已补齐');
   const sent = await cli(second, winner);
   expect(sent.ok).toBe(true);
@@ -549,8 +440,11 @@ it('matches a named assignee using the registered agent of the current run', asy
   };
   expect(gridTasks.revocationProject(edit)).toBe(p.projectId);
   expect(
-    await p.cli(['task', 'release', p.table, row, String(edit.expectedVersion), 'pause'], 'owner')
-  ).toMatchObject({ ok: true });
+    await p.cli(['task', 'release', p.table, row, String(edit.expectedVersion), 'pause', '下次继续'], 'owner')
+  ).toMatchObject({ ok: true, result: { authorLabel: name } });
+  expect(p.ui({ action: 'notes', table: p.table, rowId: row })).toMatchObject({
+    result: [{ kind: 'release', authorKind: 'agent', authorLabel: name }],
+  });
   const released = await p.rowsFor(p.db, p.projectId, true).source.readWindow({
     containerId: p.table,
     sorts: [],
@@ -561,6 +455,36 @@ it('matches a named assignee using the registered agent of the current run', asy
   expect(
     gridTasks.revocationProject({ ...edit, expectedVersion: released.rows[0].version })
   ).toBeUndefined();
+  // 没有名称或说明时，目录会把 ID 作为显示名，不应把这个占位值写成署名。
+  list.mockReturnValue([{ id: 'default', displayName: 'default', assignable: true }]);
+  const unnamed = p.seed({ [p.roles.status]: p.todo });
+  expect(
+    await p.cli([
+      'task',
+      'claim',
+      p.table,
+      unnamed,
+      String(p.records.read(unnamed)?.revision),
+      'claim-unnamed',
+    ], 'owner')
+  ).toMatchObject({ ok: true });
+  const claimedPage = await p.rowsFor(p.db, p.projectId, true).source.readWindow({
+    containerId: p.table,
+    sorts: [],
+    columnIds: [],
+    window: { kind: 'range', start: 0, limit: 10 },
+  });
+  expect(claimedPage.rows.find(item => item.rowId === unnamed)?.task?.handler).toMatchObject({
+    kind: 'claimed',
+    agentLabel: null,
+  });
+  const review = p.seed({ [p.roles.status]: p.review });
+  expect(await p.cli(['task', 'return', p.table, review, '1', 'check', '补充资料'], 'owner')).toMatchObject({
+    result: { authorLabel: 'owner' },
+  });
+  expect(p.ui({ action: 'notes', table: p.table, rowId: review })).toMatchObject({
+    result: [{ kind: 'return', authorKind: 'agent', authorLabel: null }],
+  });
 });
 
 it('summarizes active project tables and uses the task inbox for its badge', async ({
@@ -573,17 +497,23 @@ it('summarizes active project tables and uses the task inbox for its badge', asy
   );
   const review = p.seed({ [p.roles.status]: p.review, [p.roles.instructions]: '核对结尾' });
   p.seed({ [p.roles.status]: p.done });
-  p.seed({ [p.roles.status]: p.doing });
+  // 进行中却没有对话领取：只有人能处理，也算等人处理。
+  const unclaimed = p.seed({ [p.roles.status]: p.doing });
   const result = projectManagement(p.db, p.projectId, p.records);
   expect(result.tables).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ id: p.table, total: 3, done: 1, doing: 1, waiting: 1 }),
+      expect.objectContaining({ id: p.table, total: 3, done: 1, doing: 1, waiting: 2 }),
       expect.objectContaining({ id: p.otherId, total: 0, done: null }),
     ])
   );
-  expect(result.tasks.filter(t => t.waiting)).toMatchObject([
-    { rowId: review, title: '核对结尾', status: '校稿' },
-  ]);
+  const waitingTasks = result.tasks.filter(t => t.waiting);
+  expect(waitingTasks).toHaveLength(2);
+  expect(waitingTasks).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ rowId: review, title: '核对结尾', status: '校稿' }),
+      expect.objectContaining({ rowId: unclaimed, stranded: 'unclaimed' }),
+    ])
+  );
   const { readManagementWindow } = await import(
     '../base/src/backend/features/projectManagement/taskWindow'
   );
@@ -591,10 +521,9 @@ it('summarizes active project tables and uses the task inbox for its badge', asy
   const window = readManagementWindow(p.db, p.projectId, p.records, 'all', 1, 1);
   expect(window).toEqual({ start: 1, total: 3, rows: result.tasks.slice(1, 2) });
   expect(at.mock.calls.map(([r]) => r.limit)).toEqual([1]);
-  expect(readManagementWindow(p.db, p.projectId, p.records, 'waiting', 0, 4)).toMatchObject({
-    total: 1,
-    rows: [{ rowId: review }],
-  });
+  const waitingWindow = readManagementWindow(p.db, p.projectId, p.records, 'waiting', 0, 4);
+  expect(waitingWindow.total).toBe(2);
+  expect(waitingWindow.rows.map(row => row.rowId).sort()).toEqual([review, unclaimed].sort());
   expect(readManagementWindow(p.db, p.projectId, p.records, 'done', 20, 1)).toEqual({
     start: 1,
     total: 1,
@@ -620,16 +549,9 @@ it('reads a task window spanning two tables in stable table and manual row order
     kind: 'create',
     viewId: null,
     name: '流程',
-    type: 'status',
-    options: [{ name: '待审', category: 'review' }],
+    type: 'status', taskRole:'status',
   });
   assert(col.ok);
-  const roles = setRoles(p.db, p.projectId, {
-    containerId: p.otherId,
-    expectedLayoutRevision: col.result.revision,
-    roles: { status: col.result.columnId },
-  });
-  assert(roles.ok);
   for (const key of ['b', 'a'])
     assert.equal(
       p.records.write({
@@ -770,10 +692,9 @@ it('explains why a claimed task blocks the entire paste, including preceding ord
     { rowId: ordinary, columnId: status, expectedVersion: 1, value: p.done },
     { rowId: claimed, columnId: status, expectedVersion: 3, value: p.done },
   ]);
-  expect(receipt).toEqual({
+  expect(receipt).toMatchObject({
     ok: false,
     code: 'user_interface_required',
-    message: '整批未写入：标出的任务正由对话进行中，请先逐条改它们的状态，再重新粘贴。',
     cells: [
       { rowId: ordinary, columnId: status, code: 'rolled_back' },
       { rowId: claimed, columnId: status, code: 'user_interface_required' },
@@ -828,7 +749,8 @@ it('keeps ownership and status together when a person reclaims or edits a task',
     claimedByConversationId: 'editor',
     values: { [p.roles.status]: p.doing },
   });
-  for (const action of ['reclaim', 'approve', 'return'])
+  expect(await p.cli(['task','return',p.table,rowId,'3','audit','再核对'])).toMatchObject({code:'already_claimed'});
+  for (const action of ['reclaim', 'approve'])
     expect(
       await p.cli([
         'task',
@@ -837,7 +759,6 @@ it('keeps ownership and status together when a person reclaims or edits a task',
         rowId,
         '3',
         'audit',
-        ...(action === 'return' ? ['再核对'] : []),
       ])
     ).toMatchObject({ code: 'user_interface_required' });
   const click = <T>(
@@ -869,6 +790,12 @@ it('keeps ownership and status together when a person reclaims or edits a task',
       code: 'claim_revoked',
     }
   );
+  expect(await p.cli(['task', 'release', p.table, rowId, '3', 'stop'])).toMatchObject({
+    code: 'claim_revoked',
+  });
+  expect(await p.cli(['task', 'release', p.table, rowId, '4', 'stop'], 'other')).toMatchObject({
+    code: 'not_claimed',
+  });
   expect(await p.cli(['task', 'claim', p.table, rowId, '4', 'accept-again'])).toMatchObject({
     ok: true,
     result: { version: 6 },
@@ -937,7 +864,7 @@ it('keeps ownership and status together when a person reclaims or edits a task',
   });
   expect(latestPageReviews(p.db, p.table, [dropped]).get(dropped)).toMatchObject({
     action: 'cancel',
-    note: '用户取消任务。',
+    note: '用户已取消任务。',
   });
   expect(
     await p.cli(['task', 'submit', p.table, dropped, '3', 'deliver-dropped', '写完了'])
@@ -1004,7 +931,7 @@ it('keeps ownership and status together when a person reclaims or edits a task',
   expect(p.records.read(pending)?.revision).toBe(1);
 });
 
-it('shows project assignees by name and keeps the record write time when a table is renamed', async ({
+it('shows project assignees and agent table creators by name and keeps the record write time when a table is renamed', async ({
   onTestFinished,
 }) => {
   const p = await tasks();
@@ -1043,10 +970,20 @@ it('shows project assignees by name and keeps the record write time when a table
   expect(at).toEqual(expect.any(Number));
   p.context.workspaceService.renameNode(p.table, '修改表名.base');
   expect(written()).toBe(at);
+  // Agent 建的表按项目目录显示 Agent 的当前名字，不显示内部 ID。
+  p.db
+    .prepare('UPDATE base_documents SET creator_json=? WHERE node_id=?')
+    .run(JSON.stringify({ kind: 'run', agentId: 'default' }), p.table);
+  expect(readManagementTables(p.db, p.projectId, p.records).find(t => t.id === p.table)?.creator).toBe(
+    '研究助理'
+  );
   agents.mockReturnValue([]);
   expect(window().find(row => row.rowId === agent)?.assignee).toEqual({
     label: 'base.management.unknownAssignee',
   });
+  expect(readManagementTables(p.db, p.projectId, p.records).find(t => t.id === p.table)?.creator).toBe(
+    'base.creator.run'
+  );
 });
 
 it('duplicates a claimed task into the first todo option without transferring its claim or history', async ({
@@ -1071,35 +1008,47 @@ it('duplicates a claimed task into the first todo option without transferring it
   expect(p.records.read(id)).toEqual(original);
 });
 
-it('rejects bulk status changes on unclaimed tasks without touching either row', async () => {
+it('commits a human status batch and its notices together and reports unsubmitted agent edits', async ({ onTestFinished }) => {
   const p = await tasks();
-  try {
-    const first = p.seed({ [p.roles.status]: p.todo });
-    const second = p.seed({ [p.roles.status]: p.todo });
-    const runtime = p.rowsFor(p.db, p.projectId, true);
-    const request = {
-      containerId: p.table,
-      columnId: p.roles.status,
-      rows: [first, second].map(rowId => ({ rowId, expectedVersion: 1 })),
-      value: p.doing,
-    };
-    for (const actor of [
-      { kind: 'renderer' } as const,
-      { kind: 'cli', conversationId: 'editor' } as const,
-    ]) {
-      expect(await setColumnValues(runtime, request, actor)).toMatchObject({
-        ok: false,
-        code: 'task_action_required',
-      });
-    }
-    for (const id of [first, second])
-      expect(runtime.access.records.read(id)).toMatchObject({
-        revision: 1,
-        values: { [p.roles.status]: p.todo },
-      });
-  } finally {
-    p.close();
+  onTestFinished(p.close);
+  p.db.prepare('INSERT INTO conversations (conversation_id,title,project_id,created_at,last_event_at) VALUES (?,?,?,1,1)').run('editor', '编辑', p.projectId);
+  const status = p.roles.status;
+  const ids = Array.from({ length: 3 }, () => p.seed({ [status]: p.todo }));
+  const runtime = p.rowsFor(p.db, p.projectId, true, p.event);
+  const request = {
+    containerId: p.table, columnId: status, value: p.done,
+    rows: ids.map(rowId => ({ rowId, expectedVersion: 1 })),
+  };
+  const external = p.seed({ [status]: p.todo });
+  expect(await setColumnValues(runtime, {
+    ...request, value: p.review, rows: [{ rowId: external, expectedVersion: 1 }],
+  }, { kind: 'cli', conversationId: 'editor' })).toMatchObject({
+    ok: true, result: [{ rowId: external, version: 2 }], strandedTasks: { doing: 0, review: 1 },
+  });
+  const held = ids.slice(1);
+  for (const id of held) {
+    expect(await p.cli(['task', 'claim', p.table, id, '1', id])).toMatchObject({ ok: true });
   }
+  expect(await setColumnValues(runtime, request, { kind: 'renderer' })).toMatchObject({
+    issues: held.map(rowId => ({ rowId, code: 'revision_conflict' })),
+  });
+  for (const row of request.rows.slice(1)) row.expectedVersion = 3;
+  const targets = held.map(id => ({ id, projectId: p.projectId, expectedRevision: 3, notice: claimEndNotice(id, { kind: 'status', label: '定稿' }), stopActiveRun: false }));
+  const claimEnds = Object.fromEntries(targets.map(({ id, notice, stopActiveRun }) => [id, { notice, stopActiveRun }]));
+  const apply = (count: number) => withActionActor({ kind: 'user' }, () => dispatchRecordClaimRevocation(
+    p.event, targets.slice(0, count), new AbortController().signal,
+    () => setColumnValues(runtime, request, { kind: 'renderer', event: p.event, claimEnds })
+  ));
+  // 第二次收回没有授权，前一条普通改值、第一次收回、通知和审核记录也必须一起撤销。
+  expect(await apply(1)).toMatchObject({ ok: false, code: 'user_interface_required', rowId: held[1] });
+  expect(ids.map(id => p.records.read(id)?.values[status])).toEqual([p.todo, p.doing, p.doing]);
+  expect(latestPageReviews(p.db, p.table, ids).size).toBe(0);
+  const notices = () => p.db.prepare('SELECT record_id FROM conversation_claim_revocation_notices').all();
+  expect(notices()).toHaveLength(0);
+  expect(await apply(2)).toMatchObject({ ok: true, result: [{version: 2}, {version: 4}, {version: 4}] });
+  expect(notices()).toHaveLength(2);
+  expect(latestPageReviews(p.db, p.table, ids).size).toBe(2);
+  for (const id of ids) expect(p.records.read(id)).toMatchObject({ values: { [status]: p.done }, claimedByConversationId: null, lastActivityAt: null });
 });
 
 it('hands the claimant readable inputs and outputs: documents with titles and workspace locators, records with their table and fields', async ({
@@ -1113,20 +1062,13 @@ it('hands the claimant readable inputs and outputs: documents with titles and wo
     containerId: table,
     expectedLayoutRevision: p.layout().revision,
     viewId: null,
-    name: '依据',
+    name: '依据', taskRole:'inputs',
     type: 'relation',
     // 依据不限目标：同一格里既有章纲文档又有人物卡记录，回执两类都要展开。
     anyTarget: true,
   });
   assert(created.ok, JSON.stringify(created));
   const inputs = created.result.columnId;
-  assert(
-    setRoles(db, projectId, {
-      containerId: table,
-      expectedLayoutRevision: p.layout().revision,
-      roles: { ...r, inputs },
-    }).ok
-  );
   const destTag = readLayout(db, p.otherId).tableTagId;
   assert(destTag);
   createHostSemanticLayer(db).tagObject(
@@ -1189,7 +1131,7 @@ it('explains why task next has no candidate and tells the agent to stop instead 
   onTestFinished(p.close);
   const { table, roles: r, cli, seed } = p;
   expect(await cli(['task', 'next', table])).toMatchObject({
-    result: { task: null, reason: expect.stringContaining('表里没有待办任务'), inProgress: 0 },
+    result: { task: null, reason: expect.stringContaining('本表暂无待办任务'), inProgress: 0 },
   });
   const chapterOne = seed({ [r.status]: p.review, [r.instructions]: '第01章' });
   seed({ [r.status]: p.doing, [r.instructions]: '第03章' });
@@ -1204,7 +1146,7 @@ it('explains why task next has no candidate and tells the agent to stop instead 
     result: {
       task: null,
       reason:
-        '当前没有你能领的任务：1 条待办前置未完成，1 条进行中，1 条待审核。不要轮询等待；结束本轮，把原因告诉用户，等人推进后再继续。',
+        '当前暂无可领取的任务。1 条因前置任务未完成或不可用而暂不可领取，1 条进行中，1 条待审核。请结束本轮并向用户说明原因，无需轮询。',
       blocked: {
         prerequisites_incomplete: {
           count: 1,
@@ -1273,13 +1215,23 @@ it('lets only the claiming subagent deliver within one conversation, makes the m
     code: 'main_agent_required',
   });
   const held = version();
+  const busy = () => p.cli(['task', 'claim', p.table, row, held, 'other-claim'], 'other');
+  const claimed = await busy();
+  expect(claimed.message).toContain('写第二章 · 雨夜进城');
   const takeover = {
     ok: true,
     result: { action: 'takeover', line: 'main', inputs: [], outputs: [] },
   };
-  expect(await as(undefined, 'takeover', p.table, row, held, 'takeover-main')).toMatchObject(
-    takeover
-  );
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+  try {
+    expect(await as(undefined, 'takeover', p.table, row, held, 'takeover-main')).toMatchObject(
+      takeover
+    );
+  } finally {
+    later.mockRestore();
+  }
+  // 同一对话接手时不能把接手时间当成领取时间。
+  expect((await busy()).message).toBe(claimed.message);
   expect(version()).toBe(held);
   expect(await as(undefined, 'takeover', p.table, row, held, 'takeover-main')).toMatchObject(
     takeover
@@ -1302,4 +1254,253 @@ it('lets only the claiming subagent deliver within one conversation, makes the m
   // 对话转到别的项目后，这里不再给它的标题。
   p.db.prepare('UPDATE conversations SET project_id = NULL').run();
   expect(await handler()).toMatchObject({ kind: 'delivered', conversationTitle: null });
+});
+
+// 同一类别常有几个选项（待分诊、可开工）；释放、退回若一律退到类别第一项，分诊结果就被冲掉了。
+it('returns released and returned tasks to the todo option they were claimed from', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const statusOptions = () => p.layout().columns.find(c => c.columnId === p.roles.status)?.options ?? [];
+  const setOptions = (options: readonly BaseColumnOption[]) => {
+    const res = changeColumn(p.db, p.projectId, {
+      kind: 'options',
+      containerId: p.table,
+      expectedLayoutRevision: p.layout().revision,
+      columnId: p.roles.status,
+      options,
+    });
+    assert(res.ok, JSON.stringify(res));
+  };
+  const [first, ...rest] = statusOptions();
+  assert(first);
+  setOptions([first, { name: '可开工', category: 'todo' }, ...rest]);
+  const ready = statusOptions().find(o => o.name === '可开工')?.id;
+  assert(ready);
+  const version = z.object({ result: z.object({ version: z.number() }) });
+  const act = async (argv: string[]) => version.parse(await p.cli(argv)).result.version;
+
+  const rowId = p.seed({ [p.roles.status]: ready });
+  let rev = await act(['task', 'claim', p.table, rowId, '1', 'claim-1']);
+  rev = await act(['task', 'release', p.table, rowId, String(rev), 'release-1']);
+  expect(p.records.read(rowId)?.values[p.roles.status]).toBe(ready);
+
+  rev = await act(['task', 'claim', p.table, rowId, String(rev), 'claim-2']);
+  rev = await act(['task', 'submit', p.table, rowId, String(rev), 'submit-2', '初稿']);
+  expect(
+    p.ui({ action: 'return', table: p.table, rowId, revision: rev, key: 'return-2', note: '补引文' })
+  ).toMatchObject({ ok: true });
+  expect(p.records.read(rowId)?.values[p.roles.status]).toBe(ready);
+
+  // 领取期间“可开工”被删掉：没有原选项可回，才退到待办类别的第一项。
+  rev = p.records.read(rowId)?.revision ?? 0;
+  rev = await act(['task', 'claim', p.table, rowId, String(rev), 'claim-3']);
+  setOptions(statusOptions().filter(o => o.id !== ready));
+  await act(['task', 'release', p.table, rowId, String(rev), 'release-3']);
+  expect(p.records.read(rowId)?.values[p.roles.status]).toBe(p.todo);
+});
+
+// 没有类别的状态选项（例如“暂停”）不是待办：项目管理页不能把这些行归进待办，也不能让它们无处可找。
+it('lists rows whose status option has no category under the other filter only', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const options = p.layout().columns.find(c => c.columnId === p.roles.status)?.options ?? [];
+  const changed = changeColumn(p.db, p.projectId, {
+    kind: 'options',
+    containerId: p.table,
+    expectedLayoutRevision: p.layout().revision,
+    columnId: p.roles.status,
+    options: [...options, { name: '暂停' }],
+  });
+  assert(changed.ok, JSON.stringify(changed));
+  const paused = p.layout().columns.find(c => c.columnId === p.roles.status)?.options?.at(-1)?.id;
+  assert(paused);
+  const pausedRow = p.seed({ [p.roles.status]: paused, [p.roles.instructions]: '等供应商回复' });
+  const todoRow = p.seed({ [p.roles.status]: p.todo });
+  const { readManagementWindow } = await import(
+    '../base/src/backend/features/projectManagement/taskWindow'
+  );
+  const read = (filter: 'other' | 'todo') =>
+    readManagementWindow(p.db, p.projectId, p.records, filter, 0, 10);
+  expect(read('other')).toMatchObject({
+    total: 1,
+    rows: [{ rowId: pausedRow, title: '等供应商回复', status: '暂停', category: '' }],
+  });
+  expect(read('todo')).toMatchObject({ total: 1, rows: [{ rowId: todoRow }] });
+});
+
+// Agent 导入任务表时，预检要报出导入会撞上的任务规则，并指明行和列；预检说没问题，导入就不该在第一行失败。
+it('preflights an agent CSV import with the same task rules the import enforces', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const { importCsv, previewCsv } = await import('../base/src/backend/features/csv/importView');
+  const runtime = p.rowsFor(p.db, p.projectId);
+  const agent = { db: p.db, project: p.projectId, conversationId: 'editor' };
+  // 人把交期设为不允许 Agent 编辑。
+  const locked = changeColumn(p.db, p.projectId, {
+    kind: 'agentAccess',
+    containerId: p.table,
+    columnId: p.roles.due,
+    expectedLayoutRevision: p.layout().revision,
+    agentEditable: false,
+  });
+  assert(locked.ok, JSON.stringify(locked));
+  const text = ['提纲,交期,交付环节', '第一章,,排队', '第二章,2026-12-30,写作中', '第三章,,写作中', '第四章,,'].join('\n');
+  expect(previewCsv(p.db, p.projectId, runtime, p.table, text, {}, agent)).toMatchObject({
+    invalidCells: 1,
+    strandedTasks: { doing: 1, review: 0 },
+    issues: [
+      { row: 3, column: '交期', value: '2026-12-30', code: 'agent_edit_disabled', reason: expect.stringContaining('不允许 Agent 编辑') },
+    ],
+  });
+  // 界面上的人导入不受任务规则限制。
+  expect(previewCsv(p.db, p.projectId, runtime, p.table, text)).toMatchObject({ invalidCells: 0 });
+  const request = {
+    containerId: p.table,
+    createColumns: [],
+    expectedRevision: p.layout().revision,
+    text,
+  };
+  expect(await importCsv(p.db, p.projectId, runtime, { ...request, key: 'strict' }, undefined, agent)).toMatchObject({
+    ok: false,
+    committed: 0,
+    failedRow: 3,
+    message: expect.stringContaining('CSV 列「交期」'),
+  });
+  const skipped = await importCsv(
+    p.db,
+    p.projectId,
+    runtime,
+    { ...request, key: 'skip', skipInvalidRows: true },
+    undefined,
+    agent
+  );
+  expect(skipped).toMatchObject({ ok: true, committed: 3, skipped: [{ row: 3 }], strandedTasks: { doing: 1, review: 0 } });
+  // 回执按文件行号给出新行 ID，导入后建关联不用再整表读。
+  const { created } = createdRowsReceipt.parse(skipped);
+  expect(created.map(({ row }) => row)).toEqual([2, 4, 5]);
+  expect(created.map(({ id }) => p.records.read(id)?.values[p.roles.instructions])).toEqual([
+    '第一章',
+    '第三章',
+    '第四章',
+  ]);
+  // 严格导入零行失败，不占用幂等键；只有跳过坏行的那次留下了导入记录。
+  expect(
+    p.db.prepare('SELECT intent FROM base_csv_imports WHERE table_id=?').all(p.table)
+  ).toEqual([{ intent: 'skip' }]);
+  const { readManagementWindow } = await import(
+    '../base/src/backend/features/projectManagement/taskWindow'
+  );
+  // 状态留空的第四章照常取待办默认值。
+  expect(readManagementWindow(p.db, p.projectId, p.records, 'todo', 0, 10)).toMatchObject({
+    total: 2,
+    rows: [{ title: '第一章' }, { title: '第四章' }],
+  });
+});
+
+// 状态列更改为任务状态时，须提示缺少领取或交付的行数。
+it('reports rows left in progress without a claimant or in review without a delivery when a status column becomes a task column', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const rebind = (status: string | null) => {
+    const target = {containerId:p.table,columnId:p.roles.status,type:'status' as const,...(status && {taskRole:'status' as const})};
+    const preview = previewColumnType(p.db,p.projectId,target);
+    if (!preview.ok) return preview;
+    return changeColumn(p.db,p.projectId,{kind:'confirm', ...target,expectedLayoutRevision:p.layout().revision,confirmation:preview.result});
+  };
+  expect(rebind(null)).toMatchObject({ ok: true });
+  p.seed({ [p.roles.status]: p.doing });
+  p.seed({ [p.roles.status]: p.review });
+  // 负责人是用户时本人执行，不算无人领取或无交付。
+  const me = { kind: 'actor', actor: { kind: 'user', id: 'local' } } as const;
+  p.seed({ [p.roles.status]: p.doing, [p.roles.assignee]: me });
+  p.seed({ [p.roles.status]: p.review, [p.roles.assignee]: me });
+  p.seed({ [p.roles.status]: p.todo });
+  const delivered = p.seed({ [p.roles.status]: p.todo });
+  const rebound = rebind(p.roles.status);
+  assert(rebound.ok, JSON.stringify(rebound));
+  expect(rebound.result).toMatchObject({ strandedTasks: { doing: 1, review: 1 } });
+  // 正常流程留下的进行中、待审核不算。
+  expect(await p.cli(['task', 'claim', p.table, delivered, '1', 'claim'])).toMatchObject({ ok: true });
+  expect(await p.cli(['task', 'submit', p.table, delivered, '3', 'submit', '完成'])).toMatchObject({
+    ok: true,
+  });
+  const claimed = p.seed({ [p.roles.status]: p.todo });
+  expect(await p.cli(['task', 'claim', p.table, claimed, '1', 'claim-2'])).toMatchObject({ ok: true });
+  expect(rebind(null)).toMatchObject({ ok:false,code:'task_status_claimed',claimedCount:1 });
+  expect(await p.cli(['task','release',p.table,claimed,'3','release-2'])).toMatchObject({ok:true});
+  expect(rebind(null)).toMatchObject({ ok: true });
+  const again = rebind(p.roles.status);
+  assert(again.ok);
+  expect(again.result).toMatchObject({ strandedTasks: { doing: 1, review: 1 } });
+});
+
+// 任务列表要让 Agent 不再读行就知道是哪件事，又不能被几千字的说明撑满上下文。
+it('lists tasks with their titles and option names and shortens long titles and instructions', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const priorities = p.layout().columns.find(c => c.columnId === p.roles.priority)?.options;
+  assert(priorities?.[0]);
+  const long = '序'.repeat(400);
+  const rowId = p.seed({
+    [p.roles.status]: p.todo,
+    [p.roles.instructions]: long,
+    [p.roles.priority]: priorities[0].id,
+  });
+  const listed = z
+    .object({ result: z.array(z.object({ rowId: z.string(), roles: z.record(z.string(), z.unknown()) }).passthrough()) })
+    .parse(await p.cli(['task', 'list', p.table]));
+  expect(listed.result).toMatchObject([
+    // 这张表的标题列就是说明列：标题给前 200 字，说明给前 300 字，结尾同一个截断标记。
+    { rowId, title: `${'序'.repeat(200)}…（已截断）`, statusName: '排队', priorityName: '紧急' },
+  ]);
+  const instructions = listed.result[0].roles.instructions;
+  expect(instructions).toBe(`${'序'.repeat(300)}…（已截断）`);
+  expect(listed.result[0].roles.status).toBe(p.todo);
+  const readMore = expect.stringContaining(`linnya-base read row ${p.table} ${rowId}`);
+  expect(await p.cli(['task', 'next', p.table])).toMatchObject({
+    result: { title: readMore, roles: { instructions: readMore } },
+  });
+  expect(await p.cli(['read', 'row', p.table, rowId])).toMatchObject({
+    result: { cells: { [p.roles.instructions]: long } },
+  });
+});
+
+// 优先级、到期不再写死只能人设：允许编辑时 Agent 可以写，人关掉这一列的权限后报出列名。
+it('lets an agent set priority until a person turns off agent editing for that column', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const priorities = p.layout().columns.find(c => c.columnId === p.roles.priority)?.options;
+  assert(priorities?.[1]);
+  const rowId = p.seed({ [p.roles.status]: p.todo, [p.roles.instructions]: '第七章' });
+  const urgent = JSON.stringify(priorities[0].id);
+  expect(await p.cli(['write', 'set', p.table, rowId, '1', p.roles.priority, urgent])).toMatchObject({
+    ok: true,
+  });
+  const locked = changeColumn(p.db, p.projectId, {
+    kind: 'agentAccess',
+    containerId: p.table,
+    columnId: p.roles.priority,
+    expectedLayoutRevision: p.layout().revision,
+    agentEditable: false,
+  });
+  assert(locked.ok, JSON.stringify(locked));
+  const normal = JSON.stringify(priorities[1].id);
+  expect(await p.cli(['write', 'set', p.table, rowId, '2', p.roles.priority, normal])).toMatchObject({
+    ok: false,
+    code: 'agent_edit_disabled',
+    message: expect.stringContaining('列“级别”不允许 Agent 编辑，请由用户在界面中修改'),
+    failure: { kind: 'agent_edit_disabled', fieldId: p.roles.priority },
+  });
 });

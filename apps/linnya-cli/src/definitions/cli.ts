@@ -66,7 +66,7 @@ export interface ConversationControlClient {
   readonly handshake: ConversationControlHandshakeResponse;
   execute(
     request: ConversationControlCommandRequest,
-    options?: { readonly timeoutMs: number },
+    options?: { readonly timeoutMs: number } | { readonly remainingMs: number },
   ): Promise<ConversationControlSuccessResponse>;
 }
 
@@ -144,6 +144,9 @@ export class LinnyaCliError extends Error {
     this.name = 'LinnyaCliError';
   }
 }
+
+/** 仅客户端自身的请求计时器可以触发，服务端错误仍按原协议处理。 */
+export class RequestTimeout extends LinnyaCliError {}
 
 export function describeUnavailableCapability(capability: ConversationControlCapability): string {
   if (capability === 'audit' || capability === 'audit_level') return '生产环境不提供审计';

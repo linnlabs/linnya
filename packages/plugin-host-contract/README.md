@@ -61,6 +61,13 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 - `ready.openMode.state` 为 `direct` 或 `reveal_only`，后者的 `reason` 为 `executable` 或 `unsupported_open_type`。预判只依据类型和名称。`open` 会重新检查目标、文件头和系统关联，仍可能只允许定位。定位需用户再次激活 `reveal`。`dispatched` 只代表已提交给系统。
 - 文件地址按已有 `file_links` 存储，授权只在本机 profile 生效。受管数据和 profile 内的目标统一拒绝。授权与状态查询均不授予文件内容读取、写入或目录枚举能力。
 
+### 系统窗口粘贴
+
+`@plugin/renderer/windowPaste` 的 `triggerPaste()` 请求 Host 在应用主窗口的焦点元素上触发一次真实粘贴，
+返回 [WindowPasteResult](../schemas/src/window-paste.ts)。接口不读取也不返回剪贴板内容，粘贴内容只由焦点元素的
+paste 事件处理。只有主窗口主框架且窗口在前台时才接受请求；非主窗口请求、后台窗口和通信失败分别返回明确失败。
+Renderer 不放行 `clipboard-read`，插件需要按钮或菜单主动发起粘贴时使用此门面，不直接接触 Preload。
+
 ### 项目内的记录存储
 
 `@plugin/backend/semanticRecords` 提供 `createSemanticRecordPort(database, projectId)`。文档类型通过 `readRecordTagIds` 声明容器能力，在新行创建时提供标签。可部分完成的导入调用 `writeSemanticRecordChunks`，失败回执另带之前已提交的行数。 按身份定位和对指定行排序遵守同一记录查询合同。窗口来源可以一次读取某个容器的所选行与字段。
@@ -71,7 +78,7 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 
 文档类型声明 `ownsRecordTag` 后，插件可用项目记录端口的 `readOwnedTagId(documentId)` 取得 Host 随节点创建的标签，并在该标签上建第一列。记录自动带上专属标签和 `readRecordTagIds` 提供的其他标签。复制钩子通过 Workspace 的节点创建入口建立请求指定名称、父目录和类型的目标文档，Host 在同一事务中分配新字段、复制默认值、绑定和活动行。目标节点建好后，复制钩子用 `readCopiedFieldIds(destinationDocumentId)` 读取本次复制的旧字段 ID 到新字段 ID 映射，再按映射保存插件自己的筛选、排序、分组和列布局。节点和插件内容应在钩子的同一写事务内提交。
 
-`duplicateField({containerId, tagId, fieldId, name, allowSimilar?})` 在容器标签中新建独立字段，返回新字段 ID。复制所有带该标签的活动行的已存值，选项 ID 按原顺序映射，关系与资产保留稳定目标；来源和时刻由当前执行上下文登记。定义与行值在同一写事务内提交，宿主可以加入调用方已有事务。精确重名始终拒绝，名称只与来源相似时无需确认。
+`duplicateField({containerId, tagId, fieldId, name, allowSimilar?})` 在容器标签中新建独立字段，返回新字段 ID。复制所有带该标签的活动行的已存值，选项 ID 按原顺序映射，关系与资产保留稳定目标；来源和时刻由当前执行上下文登记。自动编号字段的副本是一列新的编号：不复制号码，按容器里的手动行序（含回收站里的行）从 1 重编，之后新增的行在两列各取下一个号。定义与行值在同一写事务内提交，宿主可以加入调用方已有事务。精确重名始终拒绝，名称只与来源相似时无需确认。
 
 `readCellSource` 的 `writtenAt` 是 Host 在写格事务内记录的 Unix 毫秒；旧来源可省略。调用者只能提交生成依据，同值重新写入可以更新来源和时间，内容版本保持原值；幂等重放保留原时刻。
 
@@ -81,9 +88,11 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 
 整列改型先调用 `previewType`。`affected` 包含全部已填对象，`cleared` 包含转换失败与转为空的对象。样例仅来自当前项目中字段可见的活动对象，每类最多五个。确认时交回预览的定义水位与影响摘要。`preview_stale` 要求重新预览。成功返回的批次 ID 用于整批撤回，后来的编辑按语义层既有差量规则处理。新建字段与追加到标签共用事务，沿用定义新建入口的语义。
 
-数字改为文字时，可在 `previewType` 与 `confirmType` 或 `withTypeConfirmation` 的最后一个参数传入相同的 `SemanticNumberToText` 纯函数。它只接收数字，按发起方规则转换工作区内该字段的全部已填值和标签默认值。样例的 `to` 展示转换结果，确认时逐格复核整列结果。省略时沿用普通数字写法。函数在执行字段操作的线程中创建，不随预览回执传输。
+数字改为文字时，可在 `previewType` 与 `confirmType` 或 `withTypeConfirmation` 的 `numberToText` 参数传入相同的 `SemanticNumberToText` 纯函数。它只接收数字，按发起方规则转换工作区内该字段的全部已填值和标签默认值。样例的 `to` 展示转换结果，确认时逐格复核整列结果。省略时沿用普通数字写法。函数在执行字段操作的线程中创建，不随预览回执传输。
 
-字段端口支持八种基础存储及对象引用、资产引用、执行者、周期。创建对象引用字段可以指定目标标签。改型到结构存储时，已填的异类值计入预览的清空数；结构值转文本保留完整 JSON。标签可按插件命名空间读写角色与字段 ID 的绑定。字段创建者及按稳定选项 ID 查询的创建者来自宿主上下文，旧定义可能没有记录。
+`@plugin/backend/semanticFields` 的 `createRecordUniquePort` 按数据库、项目和容器打开。`list` 返回开启唯一约束的字段 ID，`set` 接受标签 ID、字段 ID 和带 `ignoreCase` 的规则，传 `null` 解除，返回是否改变。`lookup` 按输入顺序返回比较键和占用记录的 ID 与修订，空值返回 `null`。启用时重复报 `duplicate_values`，不支持的存储报 `unique_unsupported`。记录写入与恢复冲突返回 `unique_conflict`，带 `id`、`fieldId`、`conflictId`。见[记录唯一约束](../../src/domains/semantic-layer/README.md#记录唯一约束)。
+
+字段端口支持八种基础存储及对象引用、资产引用、执行者、周期。创建对象引用字段可以指定目标标签。改型到对象引用时，`confirmType` 与 `withTypeConfirmation` 的最后一个参数 `targetTagId` 指定目标标签，校验与新建相同：必须是活动标签，其他目标类型传了就返回 `invalid_definition`。省略时不限目标，与原有调用一致。目标不影响值的转换，预览不需要它；撤回改型会恢复改型前的目标。改型到结构存储时，已填的异类值计入预览的清空数；结构值转文本保留完整 JSON。标签可按插件命名空间读写角色与字段 ID 的绑定。字段创建者及按稳定选项 ID 查询的创建者来自宿主上下文，旧定义可能没有记录。
 
 - 窗口限定一个活动容器，支持手动顺序或一至三个标量字段排序、按字段投影和双向翻页。每列的空值在升降序均排最后，全列并列时按行位置和 ID 升序。总数和从零开始的行定位各自带读取水位。定位命中后用 `at` 读取包含该行的一窗。游标绑定项目、查询、排序及数据、字段定义、容器顺序水位。收到 `repaginate` 时丢弃该查询的旧锚点，重新取窗。
 - `where` 接受原来的条件数组（全满足），或 `all`、`any` 组合，根下最多再放一层条件组。文本和网址可比较、查子串；数字和日期可比较、查闭区间；`checked` 查是否勾选，未勾选包括未填；`equals(false)` 只匹配显式保存的 `false`；选项用稳定 ID 列表匹配任一或都没有；关系用目标种类和 ID、执行者用身份匹配。空格可以显式筛选。不可见字段不命中筛选。

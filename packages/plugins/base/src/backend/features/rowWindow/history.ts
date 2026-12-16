@@ -31,7 +31,7 @@ export function readRowHistory(
   rowId: string
 ): BaseRowHistory {
   const { records } = access;
-  if (records.read(rowId)?.containerId !== containerId) throw new Error('这条记录不在这张表中。');
+  if (records.read(rowId)?.containerId !== containerId) throw new Error('此记录不在本表中。');
   const page = records.readHistory(rowId, { limit: ROW_HISTORY_LIMIT });
   const columns = new Map(layout.columns.map(col => [col.columnId, col]));
   const cells = createCellText(db, projectId, access);

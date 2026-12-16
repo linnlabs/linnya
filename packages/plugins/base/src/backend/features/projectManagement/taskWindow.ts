@@ -15,10 +15,17 @@ import type {
 import { readAt } from '../rowWindow/readAt';
 import { recordTitle } from '../rowWindow/relationTitles';
 import type { TaskBindings } from '../tasks/functions/resolveTaskBindings';
-import { waitingForUser, assignedTo, categoryOf, fieldValue } from '../tasks/functions/taskRules';
+import {
+  waitingForUser,
+  assignedTo,
+  categoryOf,
+  fieldValue,
+  strandedKind,
+} from '../tasks/functions/taskRules';
 import { taskScope } from '../tasks/query';
 import { submissionNotes } from '../tasks/handoffs';
 import { latestPageReviews, latestReturnedRowIds } from '../tasks/reviews';
+import { createHandlerNames } from '../tasks/holder';
 import { creatorLabel } from './creator';
 
 type TaskWithActor = Omit<ManagementPage['tasks'][number], 'assignee'> & {
@@ -78,6 +85,15 @@ function tableTasks(
       ? { ...base, where: [{ kind: 'any_of', fieldId: fields.status.columnId, optionIds }] }
       : null;
   }
+  /** 状态不属于任何类别的行：选项没有类别，或状态留空。 */
+  function uncategorized(): SemanticRecordQuery {
+    const optionIds = fields.status.options?.filter(o => o.category).map(o => o.id) ?? [];
+    return {
+      containerId: id,
+      sort: { kind: 'manual' },
+      where: [{ kind: 'none_of', fieldId: fields.status.columnId, optionIds }],
+    };
+  }
   function project(rows: readonly SemanticRecord[]) {
     const ids = rows.map(r => r.id),
       reviews = latestPageReviews(db, id, ids),
@@ -87,7 +103,7 @@ function tableTasks(
         actor = assignedTo(fieldValue(row, fields.roles.assignee)),
         due = fieldValue(row, fields.roles.due),
         review = reviews.get(row.id);
-      const waiting = waitingForUser(category, actor, review?.action);
+      const waiting = waitingForUser(category, actor, review?.action, !!row.claimedByConversationId);
       return {
         tableId: id,
         table: name,
@@ -98,10 +114,12 @@ function tableTasks(
         category,
         waiting,
         note: waiting
-          ? ((category === 'review' ? notes.get(row.id) : undefined) ?? review?.note ?? '')
+          ? ((category === 'review' ? notes.get(row.id)?.note : undefined) ?? review?.note ?? '')
           : '',
         assignee: actor,
         due: typeof due === 'string' ? due : null,
+        // 同步外部状态不会自动产生领取或交付。这里与写入回执使用同一判断。
+        stranded: strandedKind(category, !!row.claimedByConversationId, notes.has(row.id), actor),
       };
     });
   }
@@ -117,18 +135,22 @@ function tableTasks(
       return records.readRows(id, visible, [assignee.columnId])
         .some(row => assignedTo(fieldValue(row, assignee))?.kind === 'user');
     })();
-    const query = queryFor(
+    const query = filter === 'other' ? uncategorized() : queryFor(
       filter === 'all'
         ? []
         : filter === 'waiting'
           ? checkReturns
-            ? ['todo', 'review']
-            : ['review']
+            ? ['todo', 'review', 'doing']
+            : ['review', 'doing']
           : [filter]
     );
     if (!query) return { total: 0, rows };
-    if (checkReturns && fields.roles.assignee) {
-      const eligibilityFields = [fields.status.columnId, fields.roles.assignee.columnId];
+    // 进行中的行要看有没有对话领取，记录查询筛不出领取者，所以待处理窗口逐页核对。
+    if (filter === 'waiting') {
+      const eligibilityFields = [
+        fields.status.columnId,
+        ...(fields.roles.assignee ? [fields.roles.assignee.columnId] : []),
+      ];
       let total = 0,
         after: SemanticRecordPage['last'] = null;
       do {
@@ -148,7 +170,8 @@ function tableTasks(
           waitingForUser(
             categoryOf(fields, row),
             assignedTo(fieldValue(row, fields.roles.assignee)),
-            reviews.get(row.id)?.action
+            reviews.get(row.id)?.action,
+            !!row.claimedByConversationId
           )
         );
         const offset = Math.max(0, start - total);
@@ -218,7 +241,8 @@ export function readManagementTables(
   return db
     .transaction(() => {
       const scope = taskScope(db, project, records),
-        workspace = createWorkspaceService(db);
+        workspace = createWorkspaceService(db),
+        names = createHandlerNames(db, project);
       const lastWritten = records.readLastWrittenAt([...scope.tables]);
       return [...scope.tables].sort().flatMap(id => {
         const node = workspace.getNode(id);
@@ -234,7 +258,7 @@ export function readManagementTables(
             doing: read ? read('doing', 0, 0).total : null,
             waiting: read ? read('waiting', 0, 0).total : null,
             updated: lastWritten[id] ?? null,
-            creator: creatorLabel(db, id),
+            creator: creatorLabel(db, id, names.agentName),
           },
         ];
       });

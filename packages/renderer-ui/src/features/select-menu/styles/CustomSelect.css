@@ -415,6 +415,27 @@
   background-color: var(--color-accent-bg-hover);
 }
 
+/* 开关项开着时只打勾：文字、字重、底色同普通项，对勾用强调色。 */
+.custom-select__options .select-option.linnya-ui-is-toggle.linnya-ui-is-selected,
+.custom-select__submenu .select-option.linnya-ui-is-toggle.linnya-ui-is-selected {
+  font-weight: inherit;
+  color: inherit;
+  background-color: transparent;
+}
+
+.custom-select__options .select-option.linnya-ui-is-toggle.linnya-ui-is-selected:hover,
+.custom-select__options .select-option.linnya-ui-is-toggle.linnya-ui-is-selected:focus-visible,
+.custom-select__options .select-option.linnya-ui-is-toggle.linnya-ui-is-selected.linnya-ui-is-keyboard-selected,
+.custom-select__submenu .select-option.linnya-ui-is-toggle.linnya-ui-is-selected:hover,
+.custom-select__submenu .select-option.linnya-ui-is-toggle.linnya-ui-is-selected:focus-visible {
+  background-color: var(--color-bg-hover);
+}
+
+.custom-select__options .select-option.linnya-ui-is-toggle .option-check,
+.custom-select__submenu .select-option.linnya-ui-is-toggle .option-check {
+  color: var(--color-accent);
+}
+
 .custom-select__options .select-option.linnya-ui-is-disabled,
 .custom-select__submenu .select-option.linnya-ui-is-disabled {
   cursor: not-allowed;

@@ -44,12 +44,17 @@ export interface SemanticFieldPort {
   updateOptions(fieldId: string, options: readonly SemanticFieldOptionInput[]): SemanticFieldChange;
   /** 数字改文字时可提供纯格式函数，适用于工作区全部已填值和标签默认值。确认时须传同一规则。 */
   previewType(fieldId: string, toType: SemanticFieldStorageType, numberToText?: SemanticNumberToText): SemanticFieldTypePreview;
-  confirmType(fieldId: string, toType: SemanticFieldStorageType, confirmation: SemanticFieldConfirmation, numberToText?: SemanticNumberToText):
+  /**
+   * 改成 object_refs 时可给 targetTagId，与新建字段的同名参数同一校验：须是活动标签，别的目标类型给了就拒绝。
+   * 省略时改出的关系字段不限目标。目标不改变值的转换结果，所以预览不需要它。
+   */
+  confirmType(fieldId: string, toType: SemanticFieldStorageType, confirmation: SemanticFieldConfirmation, numberToText?: SemanticNumberToText,
+    targetTagId?: string):
     | { readonly kind: 'changed'; readonly changeId: string }
     | { readonly kind: 'preview_stale' };
-  /** 先准备列值与快照，再在调用方的布局写事务内消费提交函数。 */
+  /** 先准备列值与快照，再在调用方的布局写事务内消费提交函数。targetTagId 同 confirmType。 */
   withTypeConfirmation<T>(fieldId: string, toType: SemanticFieldStorageType, confirmation: SemanticFieldConfirmation,
-    run: (commit: () => ReturnType<SemanticFieldPort['confirmType']>) => T, numberToText?: SemanticNumberToText): T;
+    run: (commit: () => ReturnType<SemanticFieldPort['confirmType']>) => T, numberToText?: SemanticNumberToText, targetTagId?: string): T;
   withUndo<T>(changeId: string, run: (commit: () => ReturnType<SemanticFieldPort['undo']>) => T): T;
   /** 同时撤回这批定义、受影响的值和仍可恢复的保存筛选。 */
   undo(changeId: string): { readonly savedFiltersSkipped: number };
@@ -61,3 +66,16 @@ export declare function createSemanticFieldPort(database: PluginSqliteDatabaseLi
 export declare function runRendererFieldWork(database: PluginSqliteDatabaseLike, event: unknown, payload: unknown): Promise<unknown>;
 export type PluginFieldWorkerEntry = (database: import('./toolRuntime').PluginSqliteDatabasePort,
   payload: unknown, recordChange: import('./documentChange').BackendPluginDocumentChangeRecorder) => unknown;
+
+/** 约束只作用于当前项目的指定容器，字段定义仍可由多个标签共享。 */
+export interface SemanticRecordUniquePort {
+  list(): readonly string[];
+  /** 传 null 解除。返回是否有变更，已有冲突时整次撤回并抛出 duplicate_values。 */
+  set(tagId: string, fieldId: string, rule: { ignoreCase: boolean } | null): boolean;
+  /** 与输入同序。空值返回 null，非空交回实际比较键和可选的现有记录。 */
+  lookup(fieldId: string, values: readonly unknown[]): readonly ({
+    readonly key: string;
+    readonly owner: { readonly id: string; readonly revision: number } | null;
+  } | null)[];
+}
+export declare function createRecordUniquePort(database: PluginSqliteDatabaseLike, projectId: string, containerId: string): SemanticRecordUniquePort;
