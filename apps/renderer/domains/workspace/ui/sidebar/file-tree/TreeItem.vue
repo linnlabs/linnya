@@ -470,8 +470,11 @@ const confirmRename = async () => {
     console.log(`[TreeItem] Renaming: ${oldName} → ${newName}`);
     isSubmittingRename.value = true;
 
+    const nodeId = props.node.id;
+    const recoveryKey = `workspace.rename:${nodeId}`;
     try {
-        await treeStore.renameNode(props.node.id, newName);
+        await treeStore.renameNode(nodeId, newName);
+        notificationStore.hide(recoveryKey);
 
         // API 调用成功后直接退出重命名状态
         isRenaming.value = false; 
@@ -480,7 +483,7 @@ const confirmRename = async () => {
         console.error(`[TreeItem] 重命名失败:`, error);
         
         // 显示错误通知
-        notificationStore.show(workspaceMessage('workspace.sidebar.node.renameFailed'), 'error', { persistent: true });
+        notificationStore.show(workspaceMessage('workspace.sidebar.node.renameFailed'), 'error', { recoveryKey });
         
         // 重置确认标志，允许下次尝试
         isConfirmingRename.value = false;

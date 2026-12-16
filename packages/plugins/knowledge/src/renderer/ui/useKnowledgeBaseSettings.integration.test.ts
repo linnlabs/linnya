@@ -8,11 +8,11 @@ import { useKnowledgeBaseSettings } from './useKnowledgeBaseSettings';
 const ports = vi.hoisted(() => ({
   list: vi.fn<() => Promise<KnowledgeProjectSummary[]>>(),
   links: vi.fn<(id: string, signal: AbortSignal) => Promise<string[]>>(),
-  replace: vi.fn(), update: vi.fn(), notify: vi.fn(),
+  replace: vi.fn(), update: vi.fn(), notify: vi.fn(), hide: vi.fn(),
 }));
 vi.mock('../services/knowledgeBaseService', () => ({ knowledgeBaseService: { listProjects: ports.list } }));
 vi.mock('../services/knowledgeProjectLinks', () => ({ readKnowledgeBaseProjectIds: ports.links, replaceKnowledgeBaseProjects: ports.replace }));
-vi.mock('@plugin/renderer/workspaceRuntime', () => ({ showWorkspaceNotification: ports.notify }));
+vi.mock('@plugin/renderer/workspaceRuntime', () => ({ showWorkspaceNotification: ports.notify, hideWorkspaceNotification: ports.hide }));
 vi.mock('../runtime.js', () => ({ useKnowledgeBase: () => ({
   getKnowledgeBaseById: (id: string) => ({ id, name: id, tags: [] }),
   updateKbModelSettings: ports.update,
@@ -73,4 +73,24 @@ it('保存基础信息期间切库，不把原库后续关联写入新库，也�
   expect(ports.replace).not.toHaveBeenCalled();
   expect(ports.notify).not.toHaveBeenCalled();
   expect(settings.localName.value).toBe('second');
+});
+
+it('项目关联仍写入失败时保留保存错误，切库后只撤回实际保存成功的那一份', async () => {
+  const { props, settings } = openSettings();
+  await vi.waitFor(() => expect(settings.projectLinksReady.value).toBe(true));
+  ports.replace.mockRejectedValueOnce(new Error('links unavailable'));
+  await settings.handleSaveBasicInfo();
+  expect(ports.notify).toHaveBeenCalledOnce();
+  const first = ports.notify.mock.calls[0]?.[2].recoveryKey;
+  expect(ports.hide).not.toHaveBeenCalled();
+  props.selectedKbId = 'second';
+  await nextTick();
+  await vi.waitFor(() => expect(settings.projectLinksReady.value).toBe(true));
+  await settings.handleSaveBasicInfo();
+  expect(ports.hide).not.toHaveBeenCalledWith(first);
+  props.selectedKbId = 'first';
+  await nextTick();
+  await vi.waitFor(() => expect(settings.projectLinksReady.value).toBe(true));
+  await settings.handleSaveBasicInfo();
+  expect(ports.hide).toHaveBeenLastCalledWith(first);
 });

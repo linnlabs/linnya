@@ -2,6 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
+import { useNotificationStore } from '@/app/notification';
 import { useNavigationScope } from '@/app/navigation';
 import { useLayoutStore } from '../store/layoutStore';
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store/WorkspaceProjectsStore';
@@ -61,7 +62,7 @@ describe('project creation navigation', () => {
   });
 
   function operations() {
-    return useProjectOperations(useWorkspaceProjectsStore(), { show: vi.fn() }, {
+    return useProjectOperations(useWorkspaceProjectsStore(), useNotificationStore(), {
       openProjectWorkspace: openProjectWorkspaceFromSidebar,
       deleteProject: vi.fn(),
       saveProjectCreationSelection: io.link,

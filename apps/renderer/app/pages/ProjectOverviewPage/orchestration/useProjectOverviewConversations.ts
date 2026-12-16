@@ -1,6 +1,6 @@
 import { computed, onMounted, ref, type Ref } from 'vue';
 import type { NavigationScope } from '@/app/navigation';
-import { useNotificationStore } from '@/app/notification';
+import { conversationRenameNotificationKey, useNotificationStore } from '@/app/notification';
 import { useConversationTitleFeature } from '@/domains/conversation/features/conversation-title';
 import { useInteractiveRunStore } from '@/domains/conversation/features/interactive-run';
 import { deleteConversationFromHistory } from '@/domains/conversation/history/orchestration/deleteConversationFromHistory';
@@ -67,12 +67,14 @@ export function useProjectOverviewConversations(projectId: Readonly<Ref<string>>
       }
     },
     rename: async (conversationId, title) => {
+      const recoveryKey = conversationRenameNotificationKey(conversationId);
       try {
         await titleFeature.renameConversation(conversationId, title);
+        notifications.hide(recoveryKey);
         actionRevision.value += 1;
         return true;
       } catch {
-        notifications.show(conversationMessage('conversation.sidebar.renameFailedGeneric'), 'error', { persistent: true });
+        notifications.show(conversationMessage('conversation.sidebar.renameFailedGeneric'), 'error', { recoveryKey });
         return false;
       }
     },

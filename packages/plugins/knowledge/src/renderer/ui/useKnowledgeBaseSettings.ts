@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, ref, watch } from 'vue';
-import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
+import { hideWorkspaceNotification, showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { useKnowledgeBase } from '../runtime.js';
 import type { KnowledgeProjectSummary } from '../../shared';
 import { knowledgeBaseService } from '../services/knowledgeBaseService';
@@ -219,6 +219,7 @@ export function useKnowledgeBaseSettings(
     }
 
     const kbId = props.selectedKbId;
+    const recoveryKey = `knowledge.settings:${kbId}`;
     const controller = projectRequest;
     const projectIds = [...linkedProjectIds.value];
     try {
@@ -235,11 +236,13 @@ export function useKnowledgeBaseSettings(
 
       if (controller?.signal.aborted) return;
       await replaceKnowledgeBaseProjects(kbId, projectIds, controller?.signal);
+      // 两步写入共用一次保存结果，基础信息成功不能撤下仍未写入的项目关联错误。
+      hideWorkspaceNotification(recoveryKey);
     } catch (error) {
       if (controller?.signal.aborted) return;
       console.error('[KnowledgeBaseSettingsTab] 保存基础信息失败:', error);
       // 保存失败时，通过通知栏给用户明确错误反馈
-      showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.settings.error.saveFailed'), 'error', { persistent: true });
+      showWorkspaceNotification(knowledgeBaseMessage('knowledgeBase.settings.error.saveFailed'), 'error', { recoveryKey });
     } finally {
       isSaving.value = false;
     }

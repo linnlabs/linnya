@@ -32,7 +32,7 @@ export function useProjectOverviewSavedFilterState(input: {
   readonly filters: Ref<ProjectOverviewFilters>;
   readonly sort: Ref<ProjectOverviewSort>;
   readonly view: Ref<ProjectOverviewView>;
-  readonly notifications: Pick<NotificationStore, 'show'>;
+  readonly notifications: Pick<NotificationStore, 'show' | 'hide'>;
   readonly saveFailedMessage: () => string;
 }) {
   const savedFilters = useProjectSavedFilters(input.projectId);
@@ -100,12 +100,13 @@ export function useProjectOverviewSavedFilterState(input: {
     if (filter) saveDialog.value = { mode: 'rename', anchor, initialName: filter.name, duplicate: null, targetId: id };
   }
 
-  async function guarded(run: () => Promise<void>, persistent = false): Promise<void> {
+  async function guarded(run: () => Promise<void>, recoveryKey?: string): Promise<void> {
     try {
       await run();
+      if (recoveryKey) input.notifications.hide(recoveryKey);
     } catch (error: unknown) {
       console.error('[ProjectOverview] 保存的筛选写入失败:', error);
-      input.notifications.show(input.saveFailedMessage(), 'error', { persistent });
+      input.notifications.show(input.saveFailedMessage(), 'error', { recoveryKey });
     }
   }
 
@@ -113,6 +114,10 @@ export function useProjectOverviewSavedFilterState(input: {
     const dialog = saveDialog.value;
     if (!dialog) return;
     saveDialog.value = null;
+    // 同一筛选的名称和筛选条件可分别写入，一项成功不能说明另一项也已保存。
+    const recoveryKey = dialog.mode === 'rename'
+      ? `filter.rename:${dialog.targetId}`
+      : `filter.create:${input.projectId.value}`;
     await guarded(async () => {
       if (dialog.mode === 'rename' && dialog.targetId) {
         await savedFilters.update(dialog.targetId, { name });
@@ -120,7 +125,7 @@ export function useProjectOverviewSavedFilterState(input: {
       }
       const id = await savedFilters.create(name, current.value);
       if (id) activeFilterId.value = id;
-    }, true);
+    }, recoveryKey);
   }
 
   function openDuplicate(): void {
@@ -131,7 +136,7 @@ export function useProjectOverviewSavedFilterState(input: {
 
   async function saveChanges(): Promise<void> {
     const id = activeFilter.value?.id;
-    if (id) await guarded(() => savedFilters.update(id, { definition: current.value }), true);
+    if (id) await guarded(() => savedFilters.update(id, { definition: current.value }), `filter.update:${id}`);
   }
 
   async function remove(id: string): Promise<void> {

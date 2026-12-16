@@ -39,7 +39,7 @@ import {
 } from '../../history/functions/conversationSelection';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import { confirm } from '@shared/composables/confirmDialog';
-import { useNotificationStore } from '@/app/notification';
+import { conversationRenameNotificationKey, useNotificationStore } from '@/app/notification';
 import { useHistoryTime } from '@app/localization';
 import { useConversationLocalization } from '../useConversationLocalization';
 import {
@@ -457,14 +457,16 @@ export function useSidebarChatList(
 
     isSubmittingRename.value = true;
 
+    const recoveryKey = conversationRenameNotificationKey(conversation.conversation_id);
     try {
       await conversationTitleFeature.renameConversation(conversation.conversation_id, nextTitle);
+      notificationStore.hide(recoveryKey);
       cancelRename();
     } catch {
       notificationStore.show(
         conversationMessage('conversation.sidebar.renameFailedGeneric'),
         'error',
-        { persistent: true },
+        { recoveryKey },
       );
       isSubmittingRename.value = false;
     }
