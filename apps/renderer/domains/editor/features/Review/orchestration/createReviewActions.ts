@@ -1,4 +1,16 @@
+import type { Editor } from '@tiptap/core';
+import { streamAgentRun } from '@app/model-inference';
+import { useFileStore } from '@/app/active-document';
+import { useNotificationStore } from '@/app/notification';
 import { generatePrefixedId } from '@/shared/utils/idUtils';
+import { workspaceGateway } from '@shared/ipc/workspaceGateway';
+import { getWorkspaceContextPort } from '@shared/ports/workspaceContextPort';
+import { useUIStore } from '@shared/stores/ui';
+import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
+import {
+  readMarkdownDocumentSessionId,
+  refreshMarkdownDocumentSession,
+} from '../../document-session';
 import {
   createReviewAgent,
   listReviewAgents,
@@ -7,7 +19,41 @@ import {
 import type { useReviewStore } from '../store/reviewStore';
 import type { ReviewAgentDraft } from '../definitions/reviewAgent';
 import { projectCustomReviewAgent } from '../functions/reviewAgentState';
-export function createReviewActions(state: ReturnType<typeof useReviewStore>) {
+import { chunkReviewDocumentFromEditor } from '../utils/reviewDocumentChunker';
+import {
+  createReviewRunOrchestrator,
+  type ReviewEditorLike,
+  type ReviewRunOrchestratorDeps,
+} from './createReviewRunOrchestrator';
+
+function createDefaultOrchestratorDeps(
+  overrides: Partial<ReviewRunOrchestratorDeps> = {},
+): ReviewRunOrchestratorDeps {
+  return {
+    getEditor: () => useUIStore().getEditor() as (Editor & ReviewEditorLike) | null,
+    getCurrentDocumentId: () => useFileStore().currentFilePath,
+    getEditorDocumentId: readMarkdownDocumentSessionId,
+    requestSaveBeforeAiInvoke: () => getWorkspaceContextPort().requestSaveBeforeAiInvoke(),
+    readDocument: documentId => workspaceGateway['read-document']({ documentId }),
+    refreshDocumentSession: refreshMarkdownDocumentSession,
+    chunkDocument: chunkReviewDocumentFromEditor,
+    streamAgentRun,
+    notifyError: message => useNotificationStore().show(message, 'error'),
+    resolveMessage: resolveCurrentEditorMessage,
+    generateRunId: () => generatePrefixedId('review-run'),
+    ...overrides,
+  };
+}
+
+export function createReviewActions(
+  state: ReturnType<typeof useReviewStore>,
+  orchestratorDeps?: Partial<ReviewRunOrchestratorDeps>,
+) {
+  const reviewRunOrchestrator = createReviewRunOrchestrator(
+    state,
+    createDefaultOrchestratorDeps(orchestratorDeps),
+  );
+
   async function addCustomAgent(agent: ReviewAgentDraft) {
     const result = await createReviewAgent({
       name: agent.name,
@@ -63,30 +109,12 @@ export function createReviewActions(state: ReturnType<typeof useReviewStore>) {
     state.replaceCustomAgents((result.data?.agents ?? []).map(projectCustomReviewAgent));
   }
 
-  function startReview() {
-    if (state.activeAgentIds.length === 0) return;
-
-    state.beginReview(generatePrefixedId('review-run'));
-
-    /**
-     * 触发“开始审阅”事件：由容器（ReviewSidebar）负责：
-     * - 从 UIStore 获取 editor 实例（所见即所得）
-     * - 分段导出 document_fragment（DocumentView 协议）
-     * - 以 agent 模式调用 /api/v1/conversation/next（promptKey='review'）
-     * - 后端通过工具创建包含批注的新文档版本（meta.source='review'）
-     */
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent('review-started', {
-          detail: {
-            reviewRunId: state.currentReviewRunId,
-            agentIds: [...state.activeAgentIds],
-            background: state.reviewBackground,
-            goal: state.reviewGoal,
-          },
-        })
-      );
-    }
-  }
-  return { addCustomAgent, updateCustomAgent, loadCustomAgents, startReview };
+  return {
+    addCustomAgent,
+    updateCustomAgent,
+    loadCustomAgents,
+    startReview: reviewRunOrchestrator.startReview,
+    cancelReview: reviewRunOrchestrator.cancelReview,
+    handleDocumentSwitch: reviewRunOrchestrator.handleDocumentSwitch,
+  };
 }

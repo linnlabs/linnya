@@ -7,16 +7,16 @@
 ## 模块职责
 
 - **审阅配置**：选择系统/自定义审阅角色（最多 3 个），填写审阅背景与目标。
-- **审阅流程**：发起审阅、展示进度、展示结果（顺序执行：角色 × 分段 chunk）。
-- **结果联动批注**：审阅过程中由后端工具把批注写入 Markdown 文档的新版本；前端结果页展示批注并支持定位/删除。
+- **审阅流程**：发起审阅、展示进度、取消与切换文档中止、失败提示与结果展示（顺序执行：角色 × 分段 chunk）。
+- **结果联动批注**：审阅过程中由后端工具把批注写入 Markdown 文档的新版本；前端通过文档会话刷新把已落库批注合并回编辑器并推进版本基线，结果页展示批注并支持定位/删除。
 - **结果筛选**：顶部 Tab 按“已选择的审阅角色”分组（`全部 + 角色`），而不是按标签（category）分组。
 
 ## AI 调用入口与 Prompt Key（重要）
 
 - **调用入口**：统一使用 `POST /api/v1/conversation/next`（独立 Agent 流）
-  - 参考：`apps/renderer/app/model-inference/orchestration/streamAgentConversation.ts`
-- **不传历史**：简单链路通过 `options.persist=false` + 不传/传空 `options.conversationHistory` 来实现
-- **Review Prompt Key**：`REVIEW: 'review'`（已在后端注册，见 `src/prompts/types.ts`）
+  - 参考：`apps/renderer/app/model-inference/orchestration/streamAgentConversation.ts`（`streamAgentRun`）
+- **不传历史**：通过 `persist: false` + `historyMode: 'isolated'`（线上 DTO 为 `history_mode: 'isolated'`）隔离单次审阅运行
+- **Review Prompt Key**：`PromptKeys.REVIEW = 'review'`（注册于 `packages/schemas/src/agent-config/index.ts`，请求选项字段名为 `promptKey`）
 
 ## 审阅角色（系统角色 + 自定义角色）
 
@@ -59,32 +59,27 @@ Review 必须走 Agent 模式（`options.mode='agent'`），因为：
 - 模型提交：`target_ref`（ref），不提交 `blockId`
 - 后端工具内部：校验 expected version → 展平 blocks → `ref -> blockId` → 更新 root block attrs → 创建文档版本
 
-## 后端/AI 基础设施（已落地 ✅）
+## 后端/AI 基础设施
 
-后端核心基础设施已全部实现：
-
-1. **PromptKey & 模板**：
-   - Key: `PromptKeys.REVIEW = 'review'`
-   - Template: `src/prompts/templates/agent/review.ts`（Agent 模式，明确要求调用工具）
-   - Builtin Agents: `src/prompts/templates/agent/review.builtinAgents.ts`
+1. **PromptKey 与 Agent 注册**：
+   - Key：`PromptKeys.REVIEW = 'review'`（`packages/schemas/src/agent-config/index.ts`）
+   - Agent 定义与提示词：`src/app-hosts/linnya/agent-registry/agents/review/`（`index.ts`、`prompt.ts`、`task.ts`、`builtinAgents.ts`），确保 Review 任务只能调用 `markdown_create_annotations` 工具。
 
 2. **工具（Tool）**：
-   - Name: `markdown_create_annotations`
-   - File: `src/domains/markdown/tools/create-annotations/MarkdownCreateAnnotationsTool.ts`
-   - Config: 已迁移到后端 `AgentRegistry`（`src/features/agent-registry/agents/review/index.ts`），确保 Review 任务只能调用此工具。
+   - Name：`markdown_create_annotations`
+   - File：`src/domains/markdown/tools/create-annotations/MarkdownCreateAnnotationsTool.ts`
 
-3. **数据持久化（Agents 表）**：
-   - Schema: `src/features/workspace/infrastructure/sqlite/schemas/agents.schema.ts`
-   - Service: `src/features/workspace/infrastructure/sqlite/services/agents.service.ts`
-   - IPC: `workspace:list-agents` / `workspace:create-agent` 等已注册。
+3. **数据持久化（Agents 表）与上下文增强**：
+   - Schema：`src/features/workspace/infrastructure/sqlite/schemas/agents.schema.ts`
+   - Service：`src/features/workspace/infrastructure/sqlite/services/agents.service.ts`
+   - IPC：`src/electron-main/ipc/handlers/workspace/agents-ipc.ts`
+   - Enricher & 请求透传：`src/features/review/enrichment/review.enricher.ts`、`src/app-hosts/linnya/adapters/flow/history-builder/extenders/review-options.extender.ts`
 
 4. **端到端流程**：
-   - 前端发起 `mode='agent', promptKey='review'` 请求（分段多次调用） →
-   - 后端 `FlowOrchestrator` 识别 Agent 模式 →
-   - 自动加载 `availableTools=['markdown_create_annotations']` →
-   - 模型执行并 tool_call 创建批注 →
+   - 前端发起 `mode='agent', promptKey='review', persist=false, history_mode='isolated'` 请求（分段多次调用） →
+   - 后端识别 Review Agent 配置，加载 `markdown_create_annotations` 工具 →
    - `MarkdownCreateAnnotationsTool` 创建包含批注的新文档版本 →
-   - 前端读取最新版本，只把新增批注合并进当前 editor transaction。
+   - 前端通过 `features/document-session` 的 `refreshMarkdownDocumentSession` 拉回最新文档版本，合并新增批注并推进会话基线。
 
 ## 前端实现现状
 
@@ -92,24 +87,23 @@ Review 必须走 Agent 模式（`options.mode='agent'`），因为：
 
 ### 总体数据流（前端）
 
-- `ReviewSetup.vue` 点击“开始审阅” →
-- `useReviewActions().startReview()`：
-  - 进入 `processing` 状态
-  - 生成 `currentReviewRunId`
-  - 向 window 派发事件：**`review-started`**
-- `ReviewSidebar.vue` 监听 **`review-started`**：
-  - 从 `useUIStore().getEditor()` 获取**当前编辑器实例**（所见即所得）
-  - 审阅开始前强制保存当前文档，确保后端读取到同一份正式版本
-  - 通过 `reviewDocumentChunker.ts` 从 editor 导出全文 `document_fragment`，按块分段（chunk）
+- `ReviewSetup.vue` 点击“开始审阅” → 直接调用 `useReviewActions().startReview()`（不再经由全局 `window` 事件转发）。
+- `orchestration/createReviewRunOrchestrator.ts` 负责完整审阅执行与生命周期：
+  - 审阅开始前强制保存当前文档，并读取基线版本号；
+  - 通过 `reviewDocumentChunker.ts` 从当前编辑器导出全文 `document_fragment`，按块分段（chunk）；
   - 以 **Agent 模式**顺序执行：角色 × chunk
     - 入口：`streamAgentRun(...)` → `POST /api/v1/conversation/next`
-    - 必须：`mode='agent'` + `prompt_key='review'` + `enableTools=true`
-    - 每段都携带：
-      - `document_fragment`（DocumentView 协议，包含 document_id、当前 document_version 与 `[#ref]`）
-      - `review_run_id / agent_id / chunk_index / total_chunks / review_background / review_goal`
-  - 每段结束后读取最新文档版本，并通过 `annotationStore.mergeAnnotationsFromDocumentJson(...)` 只合并新增批注，不覆盖审阅期间的本地正文编辑
-  - 下一段使用刚读取到的版本号；若审阅期间其他流程先创建了版本，工具整批拒绝本次写入
-  - 全部完成后切换到 `results`
+    - 必须：`mode='agent'` + `promptKey='review'` + `enableTools=true` + `persist=false` + `historyMode='isolated'`
+    - 每段携带 `document_fragment`（含 `document_id`、当前 `document_version` 与 `[#ref]`）及 `review_run_id / agent_id / chunk_index / total_chunks / review_background / review_goal`；
+  - 每次异步返回后都核对“仍是同一份文档、同一次审阅（run token、AbortSignal、`fileStore.currentFilePath` 与 `readMarkdownDocumentSessionId`）”；
+  - 每段结束后读取最新版本号，并通过 `refreshMarkdownDocumentSession(editor, documentId)` 把后端已写入的批注同步进当前编辑器并推进文档会话基线，避免后续保存用旧视图覆盖批注；独立正文修改由会话层三方合并保留；
+  - 全部完成后切换到 `results`。
+- **取消、切换文档、失败与连续启动**：
+  - **关闭面板 / 主动取消**：`cancelReview()` 中止当前审阅请求；若仍停留在原文档，先通过文档会话刷新同步已落库批注，再按 `functions/reviewRunPolicy.ts` 回到设置页（保留已选角色、背景与目标；若已有审阅批注则进入结果页），不弹错误提示；
+  - **切换文档**：`ReviewSidebar.vue` 监听 `fileStore.currentFilePath` 变化并调用 `handleDocumentSwitch()`，立刻中止旧审阅并清空当前运行身份；旧审阅晚到后既不改写新文档的审阅状态，也不向新文档合并批注。已写入原文档的批注保存在数据库新版本中，切离时若原文档无未保存修改不会覆盖数据库，有未保存修改时由 `document-session` 读最新快照三方合并；之后切回原文档时 `loadMarkdownDocumentSession` 直接从数据库装载最新版本，用户可看到已落库的审阅批注；
+  - **失败**：仍在原文档且属本次运行时，先同步已落库的批注，再通过全局通知显示一条本地化原因（模型与流失败复用 `@app/model-inference` 的 `describeGenerationStreamFailure`，前置保存/版本读取失败走 editor 文案表，不暴露底层技术原文）；有已落库批注时进入 `results`，无批注时回到 `idle` 设置页，不展示“暂无待处理建议”的误导空状态；
+  - **连续两次启动**：新启动会先中止旧运行并标记为 superseded，旧运行的异步返回不会覆盖新运行的状态。
+- `ReviewSidebar.vue` 只作为薄容器：挂载时加载自定义角色、在文档切换和卸载时调用 `handleDocumentSwitch` / `cancelReview`，并按当前文档是否已有审阅批注决定初始视图。
 - `ReviewDashboard.vue` 渲染结果：
   - **结果数据源**：`annotationStore.annotations`
   - 过滤：`annotation.meta.source === 'review'`
@@ -131,14 +125,27 @@ Review 必须走 Agent 模式（`options.mode='agent'`），因为：
 apps/renderer/domains/editor/features/Review/ (Frontend)
 ├── index.ts
 ├── README.md
+├── runtime.ts                                        # 按 Pinia 实例装配 Review actions
 ├── config/
-│   └── contextConfig.ts                  # Review 分段配置（按块分段）
+│   └── contextConfig.ts                              # Review 分段配置（按块分段）
+├── definitions/
+│   ├── reviewAgent.ts
+│   ├── reviewProgress.ts
+│   └── reviewState.ts
+├── functions/
+│   ├── reviewAgentPresentation.ts
+│   ├── reviewAgentState.ts
+│   ├── reviewProgressPresentation.ts
+│   └── reviewRunPolicy.ts                            # 审阅批注判定、终止态视图与失败原因投影
+├── orchestration/
+│   ├── createReviewActions.ts                        # 自定义角色 CRUD + 审阅启停入口
+│   └── createReviewRunOrchestrator.ts                # 分段执行、取消、切文档中止与会话刷新同步
 ├── services/
-│   └── reviewAgentsService.ts            # 自定义角色 agents IPC 访问层
+│   └── reviewAgentsService.ts                        # 自定义角色 agents IPC 访问层
 ├── store/
 │   └── reviewStore.ts
 ├── types/
-│   └── reviewAnnotation.ts               # Review 结果类型（来自 annotations）
+│   └── reviewAnnotation.ts                           # Review 结果类型（来自 annotations）
 ├── ui/
 │   ├── ReviewSidebar.vue
 │   ├── components/
@@ -149,27 +156,26 @@ apps/renderer/domains/editor/features/Review/ (Frontend)
 │       ├── ReviewProcessing.vue
 │       └── ReviewDashboard.vue
 └── utils/
-    └── reviewDocumentChunker.ts          # 从 editor 导出 DocumentView 并按块分段
+    └── reviewDocumentChunker.ts                      # 从 editor 导出 DocumentView 并按块分段
 
-src/ (Backend Implementation)
-├── prompts/
-│   ├── types.ts                          # 注册 PromptKeys.REVIEW
-│   └── templates/agent/
-│       ├── review.ts                     # Review Agent 模板 (PromptType.AGENT)
-│       └── review.builtinAgents.ts       # 系统内置角色提示词 (logicCheck/structure/polish)
-├── domains/markdown/
+packages/schemas/ & src/ (Backend Implementation)
+├── packages/schemas/src/agent-config/index.ts        # 注册 PromptKeys.REVIEW
+├── src/app-hosts/linnya/agent-registry/agents/review/
+│   ├── index.ts                                      # Review Agent 定义与工具白名单
+│   ├── prompt.ts                                     # Review Agent 提示词模板
+│   ├── task.ts                                       # Review 任务配置
+│   └── builtinAgents.ts                              # 系统内置角色提示词 (logicCheck/structure/polish)
+├── src/app-hosts/linnya/adapters/flow/history-builder/extenders/review-options.extender.ts
+├── src/domains/markdown/
 │   ├── tools/create-annotations/MarkdownCreateAnnotationsTool.ts # Review 专属工具协议入口
 │   └── features/annotations/                                    # ref 解析、目标校验与文档内批注写入
-├── features
+├── src/features/
 │   ├── workspace/infrastructure/sqlite/
-│   │   ├── schemas/agents.schema.ts          # Agents 表结构 (id, name, system_prompt...)
-│   │   └── services/agents.service.ts        # Agents CRUD 服务
-│   ├── review/
-│   │   └── enrichment/review.enricher.ts        # 增强上下文：注入 document_id/review_run_id/agent_name 等
-│   └── conversation/flow/services/history-builder/extenders/review-options.extender.ts # Review 请求字段透传：从 ConversationNextRequest.options 提取 Review 扩展字段
-│
-└── electron-main/ipc/handlers/workspace/
-    └── agents-ipc.ts                     # Agents IPC (create/list/update/delete)
+│   │   ├── schemas/agents.schema.ts                  # Agents 表结构 (id, name, system_prompt...)
+│   │   └── services/agents.service.ts                # Agents CRUD 服务
+│   └── review/enrichment/review.enricher.ts          # 增强上下文：注入 document_id/review_run_id/agent_name 等
+└── src/electron-main/ipc/handlers/workspace/
+    └── agents-ipc.ts                                 # Agents IPC (create/list/update/delete)
 ```
 
 ## 入口与导出
@@ -206,12 +212,7 @@ Review 列表完全来自当前编辑器文档中的批注。
   - `ReviewAgentCreator`：创建/编辑自定义角色
   - `ReviewProcessing`：审阅进行中
   - `ReviewDashboard`：结果页
-- 监听全局事件 **`review-started`**：
-  - 从 `useUIStore().getEditor()` 获取编辑器实例（所见即所得）
-  - 审阅开始前保存文档
-  - 通过 `reviewDocumentChunker.ts` 分段导出 `document_fragment`
-  - 顺序调用 `streamAgentRun`（Agent 模式）触发后端工具创建文档版本
-  - 每段结束后读取最新文档，只合并新增批注
+- 挂载时拉取自定义角色；监听当前文档路径变化并调用 `handleDocumentSwitch` 中止旧审阅、重置状态；卸载（关闭面板）时调用 `cancelReview('panel-close')`。
 
 ### ReviewDashboard（结果页）
 
@@ -229,9 +230,9 @@ Review 列表完全来自当前编辑器文档中的批注。
 - 右上角操作（hover 显示）：定位（可选）、关闭（删除消息）
 - hover 只做阴影变化（避免边框导致的视觉跳动），并通过列表容器 padding 保证阴影不被截断
 
-## 与 Annotation 的联动（批注创建）
+## 与 Annotation 和 Document Session 的联动
 
-Review 批注由后端工具批量附加到目标 root block；前端读取最新文档版本后，只合并本地尚未出现的批注。定位、编辑和删除都继续走 Annotation feature 的文档 transaction。
+Review 批注由后端工具批量附加到目标 root block 并落为数据库新版本。前端在每段完成以及中止/失败收尾时，只要仍停留在同一文档会话，就通过 `refreshMarkdownDocumentSession` 同步数据库快照并推进会话基线，同时保留审阅期间的独立正文编辑。定位、编辑和删除继续走 Annotation feature 的文档 transaction。
 
 ## 常见修改点（给维护者）
 
@@ -240,6 +241,6 @@ Review 批注由后端工具批量附加到目标 root block；前端读取最�
   - 系统角色：改 `reviewStore.availableAgents` 的内置列表
   - 自定义角色：改 `reviewAgentsService.ts`（agents IPC）与 `ReviewAgentCreator.vue`
 - **调整分段策略**：改 `config/contextConfig.ts`（例如 `maxBlocksPerChunk`）
-- **调整调用/并发策略**：改 `ReviewSidebar.vue` 的执行循环；当前严格顺序用于保证每次工具调用都基于上一版文档继续写入
+- **调整调用/中止/失败策略**：改 `orchestration/createReviewRunOrchestrator.ts` 与 `functions/reviewRunPolicy.ts`；当前严格顺序用于保证每次工具调用都基于上一版文档继续写入
 
-状态与流程边界：`store/reviewStore.ts` 仅同步保存状态；`runtime.ts` 按 Pinia 实例装配角色 IPC 和启动事件。自定义角色投影、合并与最多三个角色的选择规则位于 `functions/reviewAgentState.ts`；UI 保留原有 store selector 和同步编辑 action。
+状态与流程边界：`store/reviewStore.ts` 仅同步保存状态；`runtime.ts` 按 Pinia 实例装配角色 IPC 与审阅运行编排；`functions/` 保存纯规则判定与文案投影；`ui/` 只负责展示与触发动作。

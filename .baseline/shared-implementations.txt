@@ -33,7 +33,6 @@
 1	FOUNDATION-object-like	apps/renderer/domains/conversation/ui/message/components/stream/ConversationMarkdownRenderer.ts
 1	FOUNDATION-object-like	apps/renderer/domains/conversation/ui/message/components/stream/markdownParseDebug.ts
 1	FOUNDATION-object-like	apps/renderer/domains/editor/features/RenderVirtualization/functions/readRootBlockAttrs.ts
-1	FOUNDATION-object-like	apps/renderer/domains/editor/features/Review/ui/ReviewSidebar.vue
 1	FOUNDATION-object-like	apps/renderer/domains/editor/features/Review/ui/views/ReviewDashboard.vue
 1	FOUNDATION-object-like	apps/renderer/domains/editor/features/Review/ui/views/ReviewSetup.vue
 1	FOUNDATION-object-like	apps/renderer/domains/editor/shared/adapters/tiptapVueReactiveState.ts
