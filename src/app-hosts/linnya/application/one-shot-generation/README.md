@@ -14,6 +14,8 @@
 
 同一请求共享推理 trace，每次模型调用有独立 attempt。只有明确可重试的推理失败才等待 250、500 毫秒后再试，最多重试两次。失败尝试已经发送正文时先发 `reset`。取消不重试，连接仍在时以 `transport` 类别和 `request_aborted` 代码结束。
 
-[Token Accounting](../../adapters/token-accounting/README.md)按每次实际请求累计 `one_shot_usage`。输入校验和模型准入拒绝不计入，失败和取消保留已上报的用量。写账失败终止生成，不能重复请求模型。日志仅投影用途、模型、错误类别、代码与耗时。没有对话、运行、事件历史、工具或恢复断点。
+[Token Accounting](../../adapters/token-accounting/README.md)按每次实际请求累计 `one_shot_usage`。输入校验和模型准入拒绝不计入，失败和取消保留已上报的用量。写账失败终止生成，不能重复请求模型。一次性调用不创建对话、运行、事件历史或恢复断点。
+
+失败日志记录用途、模型、错误类别、代码与耗时。输入未通过校验时不记录请求字段。未归类异常只在 `unexpected` 中额外记录安全的错误类型和可用的稳定错误码，不记录异常消息。
 
 业务验证见[生成集成测试](./__integration-tests__/oneShotGeneration.integration.test.ts)和 [ApiServer 生命周期测试](../../../../electron-main/services/apiServer.lifecycle.test.ts)。
