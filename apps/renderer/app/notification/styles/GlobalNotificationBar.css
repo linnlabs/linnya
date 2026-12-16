@@ -1,6 +1,6 @@
 .global-notifications {
   position: fixed;
-  bottom: 10px;
+  bottom: var(--space-2-5);
   left: var(--space-5);
   z-index: var(--linnya-ui-layer-status);
   display: flex;
@@ -10,5 +10,4 @@
   max-width: 400px;
   margin-left: auto;
   pointer-events: none;
-  transition: right var(--duration-long) var(--ease-enter);
 }
