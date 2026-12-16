@@ -1,6 +1,15 @@
 import type { MessageCatalogContribution } from '@app/localization';
 
 export const EDITOR_MESSAGE_FALLBACKS = {
+  'editor.htmlBlock.empty': 'HTML 内容，无可显示部分',
+  'editor.htmlBlock.edit': '编辑源码',
+  'editor.htmlBlock.discard': '放弃草稿',
+  'editor.htmlBlock.conflict': '原块已更改或不可编辑。请复制草稿后重新打开源码。',
+  'editor.htmlBlock.invalid': '源码无法转换为文档内容。请检查格式后重试。',
+  'editor.htmlBlock.invalidImage': '工作区不支持此图片地址。请修改图片引用后重试。',
+  'editor.htmlBlock.invalidChart': '图表规格无效。请检查图表源码后重试。',
+  'editor.htmlBlock.composing': '请完成文字输入后再保存。',
+  'editor.image.remote': '远程图片',
   'editor.figureCaption.edit': '编辑题注',
   'editor.figureCaption.description': '编辑图注说明',
   'editor.figureCaption.invalid': '请输入不超过 {limit} 字的单行文字。',
@@ -927,6 +936,15 @@ export const EDITOR_MESSAGE_CATALOG: MessageCatalogContribution = {
   catalogs: {
     'zh-CN': EDITOR_MESSAGE_FALLBACKS,
     'en-US': {
+      'editor.htmlBlock.empty': 'HTML content with nothing to display',
+      'editor.htmlBlock.edit': 'Edit source',
+      'editor.htmlBlock.discard': 'Discard draft',
+      'editor.htmlBlock.conflict': 'The block changed or is no longer editable. Copy your draft before reopening the source.',
+      'editor.htmlBlock.invalid': 'The source could not be converted to document content. Check the formatting and try again.',
+      'editor.htmlBlock.invalidImage': 'The workspace does not support this image address. Update the image reference and try again.',
+      'editor.htmlBlock.invalidChart': 'The chart specification is invalid. Check the chart source and try again.',
+      'editor.htmlBlock.composing': 'Finish composing text before saving.',
+      'editor.image.remote': 'Remote image',
       'editor.figureCaption.edit': 'Edit caption',
       'editor.figureCaption.description': 'Edit figure note',
       'editor.figureCaption.invalid': 'Enter one line of at most {limit} characters.',

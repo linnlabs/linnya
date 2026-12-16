@@ -23,6 +23,7 @@ pub enum BlockType {
     TableBlock,
     /// 独立段落中的单张图片；图片与文本混排仍保留片段，由宿主决定是否接纳。
     ImageBlock,
+    HtmlBlock,
 }
 
 /// 行内标记（粗体、斜体、链接等）的描述结构。

@@ -1083,3 +1083,11 @@ interface ExtensionDependencies {
 图片与图表的图下题注由 [figure-caption](features/figure-caption/README.md) 拥有共享显示与草稿交互；各 NodeView 只映射字段、校验块版本及提交属性事务。
 
 阅读字号与字体由 [reading-typography](features/reading-typography/README.md) 拥有：本机查看偏好、文档菜单浮层、⌘= / ⌘− / ⌘0，以及切换时保持阅读位置。
+
+### HTML 原文块
+
+`blocks/HtmlBlock` 注册工作区原子节点。`readHtmlBlockSource(editor, rootId)` 取得当前源码，返回 `null` 时不显示编辑入口。`commitHtmlBlockSource(editor, rootId, source)` 返回 `Promise<boolean>`，用 Markdown Runtime 重新分块，首块继承根块身份与批注，后续块正常分配身份，整次提交一次撤销。空内容变为空段落。只读、正在审阅、解析期间被替换或移除的块拒绝提交。界面调用方负责编辑状态与焦点切换。
+
+与独立文件共用 `shared/markdown-content/functions/markdownHtmlDisplay.ts`。只在显示副本里净化 HTML、去容器前缀，正文不从 DOM 反解。工作区和独立文件 HTML 及独立文件 Markdown 图片共用 Renderer 的 `shared/utils/remoteImage.ts`。HTTP(S) 与协议相对图片在挂载前换成可打开的替代文字，无文字时标为远程图片。点击普通图打开原图，徽章打开外层链接，均走应用外链入口。内嵌图片正常显示。独立文件只替换 NodeView，原图和链接地址仍由公共 schema 负责写出与剪贴板往返。历史和打印静态 HTML 使用同一显示规则。查找按源码整块定位，行内替换不修改原子属性。内部剪贴板保留原始节点，外部 Markdown 传源码，外部 HTML 传净化结果。
+
+“编辑源码”只在工作区可编辑且没有待审修订的 HTML 块菜单出现。`htmlSourceEditing.ts` 复用独立文本文件的单代码块编辑器，固定语言为 HTML。Esc 或点击块外提交，输入法组合期间推迟失焦提交，未修改时不创建事务。每个 Editor 只保留一份草稿，按根块身份在视图更新后重新挂载；初始源码冲突、块已删除、转入审阅或解析失败时保留草稿供修正、复制或主动放弃。定时保存不打断输入，离开前与手动保存先等待草稿提交，失败时不离开。

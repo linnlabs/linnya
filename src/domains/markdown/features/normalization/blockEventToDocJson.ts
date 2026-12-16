@@ -286,6 +286,15 @@ export function convertBlockEventsToDocJson(
       ? event.raw_content_fallback
       : null;
 
+    if (blockTypeName === 'HtmlBlock') {
+      if (rawFallback === null) throw new Error('HTML 块缺少源码。');
+      appendRootBlock(buildRootBlock({
+        type: 'htmlBlock',
+        attrs: { id: generateEditorBlockId(), blockType: 'html', source: rawFallback },
+      }));
+      continue;
+    }
+
     if (blockTypeName === 'HtmlComment') {
       if (rawFallback && isMarkdownEmptyBlockAnnotationAnchorComment(rawFallback)) {
         appendRootBlock(buildEmptyBaseRootBlock());

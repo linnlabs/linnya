@@ -15,17 +15,19 @@ export interface TextLineWindow {
   readonly nextOffset?: number;
 }
 
-function splitTextLines(text: string): readonly string[] {
+function splitTextLines(text: string, preserveCRLF = false): readonly string[] {
   if (text.length === 0) return [];
-  return text.split(/\r\n|\n|\r/);
+  // HTML 源码可在规范化的 Markdown 中保留 CRLF。只拆掉 LF，合回窗口时保留原分隔符。
+  return text.split(preserveCRLF ? /\n|\r(?!\n)/ : /\r\n|\n|\r/);
 }
 
 export function buildTextLineWindow(input: {
   readonly text: string;
   readonly offset: number;
   readonly limit: number;
+  readonly preserveCRLF?: boolean;
 }): TextLineWindow {
-  const lines = splitTextLines(input.text);
+  const lines = splitTextLines(input.text, input.preserveCRLF);
   if (input.offset > Math.max(lines.length, 1)) {
     throw new Error(
       `[READ_FILE_LINE_OUT_OF_RANGE] offset=${input.offset} 超出文件总行数 ${lines.length}。`
@@ -39,8 +41,9 @@ export function buildTextLineWindow(input: {
   return Object.freeze({
     offset: input.offset,
     limit: input.limit,
-    lines: Object.freeze(selected),
-    rawText: selected.join('\n'),
+    lines: Object.freeze(input.preserveCRLF ? selected.map(line => line.replace(/\r$/, '')) : selected),
+    // 最后一行与下一页之间的分隔符不属于当前窗口。
+    rawText: selected.join('\n').replace(/\r$/, ''),
     lineCount,
     totalLineCount: lines.length,
     hasMore,

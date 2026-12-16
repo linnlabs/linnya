@@ -10,7 +10,7 @@ export function countMarkdownTextCharacters(
   let hanCharacters = 0;
   let previous: FlattenedMarkdownBlock | undefined;
   for (const block of blocks) {
-    const text = block.text.trimEnd();
+    const text = block.text;
     if (!text) continue;
     if (previous) characters += markdownBlockSeparator(previous, block).length;
     const counts = countTextCharacters(text);

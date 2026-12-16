@@ -24,6 +24,7 @@ import {
 } from '../features/Annotation'
 import createAutocompleteExtension from '../features/AutoComplete/Autocomplete'
 import { CodeBlock, CodeBlockExtension, CodeBlockMarkdownInputRules } from '../blocks/CodeBlock'
+import { HtmlBlock } from '../blocks/HtmlBlock'
 import { ChartBlock } from '../blocks/ChartBlock'
 import { ImageBlock, imageDropPlugin } from '../blocks/ImageBlock'
 import { InlineLatexNode, LatexBlock } from '../blocks/LatexBlock'
@@ -122,6 +123,7 @@ export function getAllExtensions(dependencies: ExtensionDependencies): Extension
     LatexBlock,
     InlineLatexNode,
     ChartBlock,
+    HtmlBlock,
     ImageBlock,
     TableBlock.configure({
       resizable: true,

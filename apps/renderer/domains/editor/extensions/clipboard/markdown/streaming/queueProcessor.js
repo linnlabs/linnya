@@ -230,6 +230,9 @@ function insertNewRootBlock(editor, blockEvent, targetInsertPos) {
         if (!chartSpec) return null;
         blockAttrs.blockType = 'chart';
         blockAttrs.spec = chartSpec;
+    } else if (contentType === 'HtmlBlock') {
+        blockAttrs.source = raw_content_fallback;
+        blockAttrs.blockType = 'html';
     } else if (contentType === 'LatexBlock') {
         blockAttrs.latexSource = raw_content_fallback || '';
         blockAttrs.blockType = 'latex'; 
@@ -246,7 +249,7 @@ function insertNewRootBlock(editor, blockEvent, targetInsertPos) {
     }
 
     // 特殊处理：TableBlock 需要根据 attrs 中的 TableModel 构建表格节点树
-    let effectiveContentType = chartSpec ? 'chartBlock' : contentType;
+    let effectiveContentType = chartSpec ? 'chartBlock' : contentType === 'HtmlBlock' ? 'htmlBlock' : contentType;
     let tableChildren = null;
     if (contentType === 'TableBlock') {
         tableChildren = buildTableContentFromBlockEvent(blockEvent, schema);

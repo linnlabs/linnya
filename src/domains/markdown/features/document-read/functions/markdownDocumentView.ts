@@ -32,9 +32,9 @@ function buildBodyFromBlocksRef(blocks: readonly FlattenedMarkdownBlock[]): {
       parts.push(separator);
       offset += separator.length;
     }
-    // Markdown 前导空格可能表达列表嵌套；这里只去掉行尾空白。
+    // 块级序列化已处理结构空白；HTML 行尾仍属于原文，范围必须与 VFS 一致。
     const prefix = `[${block.ref}]`;
-    const part = `${prefix} ${block.text.trimEnd()}`;
+    const part = `${prefix} ${block.text}`;
     blockRanges.push({
       block,
       startOffset: offset,
@@ -59,6 +59,7 @@ export interface BuildMarkdownDocumentViewOptions {
 
 export interface MarkdownDocumentViewResult {
   readonly documentViewText: string;
+  readonly renderBody: (text: string) => string;
   /** 当前字符窗口的纯正文；Citation 窗口匹配不得扫描 XML 包装或截断提示。 */
   readonly bodyWindowText: string;
   readonly presentationWindow: MarkdownDocumentViewWindow;
@@ -104,6 +105,7 @@ export function buildMarkdownDocumentView(
 
   return {
     documentViewText: buildDocumentView(meta, displayText),
+    renderBody: text => buildDocumentView(meta, text + displayText.slice(windowResult.text.length)),
     bodyWindowText: windowResult.text,
     presentationWindow: {
       text: windowResult.text,

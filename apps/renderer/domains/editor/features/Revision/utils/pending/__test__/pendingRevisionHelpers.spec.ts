@@ -286,6 +286,7 @@ describe('resolvePendingMarkdownForSingleBlock', () => {
   it('keeps possible inline markdown on the runtime path instead of guessing plain text', async () => {
     vi.mocked(classifyPendingMarkdownTopLevelBlock).mockResolvedValue({
       status: 'single-block',
+      event: { block_type: 'BaseBlock', raw_content_fallback: '**加粗文本**' },
       block: {
         contentType: 'baseBlock',
         blockAttrs: {},
@@ -325,6 +326,7 @@ describe('resolvePendingMarkdownForSingleBlock', () => {
   it('keeps links on the runtime path because brackets and parentheses form markdown syntax', async () => {
     vi.mocked(classifyPendingMarkdownTopLevelBlock).mockResolvedValue({
       status: 'single-block',
+      event: { block_type: 'BaseBlock', raw_content_fallback: '[链接](https://example.com)' },
       block: {
         contentType: 'baseBlock',
         blockAttrs: {},
@@ -363,6 +365,7 @@ describe('resolvePendingMarkdownForSingleBlock', () => {
   it('prefers runtime single-block classification for heading content', async () => {
     vi.mocked(classifyPendingMarkdownTopLevelBlock).mockResolvedValue({
       status: 'single-block',
+      event: { block_type: 'HeadingBlock', level: 2, raw_content_fallback: '标题 $x+y$' },
       block: {
         contentType: 'headingBlock',
         blockAttrs: { level: 2 },
@@ -423,6 +426,7 @@ describe('resolvePendingMarkdownForSingleBlock', () => {
   it('uses admitted document spacing instead of guessing from isolated list-item Markdown', async () => {
     vi.mocked(classifyPendingMarkdownTopLevelBlock).mockResolvedValue({
       status: 'single-block',
+      event: { block_type: 'ListItemBlock', list_type: 'ordered', raw_content_fallback: 'item' },
       block: {
         contentType: 'listItemBlock', blockAttrs: { listType: 'ordered', start: 0, marker: ')' },
         cleanMarkdown: 'item', inlineProjection: null, sourceBlockType: 'ListItemBlock',
@@ -445,6 +449,7 @@ describe('resolvePendingMarkdownForSingleBlock', () => {
   it('returns a dedicated table-block resolution instead of masquerading as baseBlock', async () => {
     vi.mocked(classifyPendingMarkdownTopLevelBlock).mockResolvedValue({
       status: 'table',
+      event: { block_type: 'TableBlock', raw_content_fallback: '| 表头 |\n| --- |\n| 正文 |' },
       model: {
         with_header_row: true,
         header: [{ content: [{ type: 'text', text: '表头', marks: [] }] }],

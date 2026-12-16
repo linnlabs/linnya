@@ -15,3 +15,5 @@
 `parseMarkdownDocumentForExport` 供 Workspace 批量导出使用：用与编辑器相同的 extension registry 构建生产 schema（首次导出时才加载并缓存），再走打开文档时的同一严格解析。它不依赖活动编辑器，没有打开任何文档时也能导出；未知属性或结构不合法时抛出，由调用方把这一篇记为失败。
 
 `renderMarkdownClipboardHtml` 供“按内容复制”使用：把一段 Markdown 源码按同一份生产 schema 解析，再走编辑器块复制的 HTML 渲染，得到可贴进外部应用的语义 HTML。引用节点带完整来源快照；公式不经 Markdown 二次渲染（反斜杠和下划线会被吃掉），按源码输出并标上节点类型，粘回编辑器时仍是公式节点。调用方经 `shared/ports/markdownClipboardHtmlPort` 取用，不直接依赖编辑器内部。
+
+HTML 原文块的标准 Markdown 与批量导出直接写 `source`，纯文本的字面换行模式按既有设置将换行编码为 `\n`。Tiptap `getHTML()` 与外部 HTML 剪贴板只提供净化后的显示内容。PDF 使用该静态快照，图片以替代文字展示，折叠状态取自源码。Workspace 当前没有独立的 HTML 文件导出，Word 导出仍是禁用的占位入口。
