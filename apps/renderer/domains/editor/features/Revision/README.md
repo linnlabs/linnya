@@ -30,6 +30,8 @@ Revision 展示 Markdown 数据库中的待处理修改，提供块级、行内�
 
 强调范围（bold/italic/strike）的首尾空白按 canonical Markdown 的 delimiter 边界比较；仅因空白移到强调外面而变化的 marks 不生成修订。这里只规范化比较用 marks，不改原始插入内容、位置或基线；真实空白增删、范围内部的格式变化与行内代码格式变化仍生成修订。
 
+行内标记名单只包含不带属性的 bold/italic/strike/code；`link` 的 `href/title` 是独立的 `link` 字段，随 TextSpan 与 RichDiff 从基线和提议两侧提取，不混进 MarkName。链接完全相同不算变化，`href/title` 不同与粗体变化同一口径显示为删旧加新：相等与删除片段沿用原节点，新增文字按 schema 创建 link mark，语义 marks 在前、revisionMark 在最外层。引用水合拆分/合并 span 时保留链接且不合并不同链接；表格原表内显示、整表替换、插入与批量应用器走同一套比较和物化规则。含链接的提议不能走纯文本快速路径。
+
 行内原子节点的比较键只含内容载荷：行内公式只比较 `latexSource`，引用只比较来源字段；节点身份（公式 `id`、引用 `citationId`）与引用的显示别名 `ref` 不参与比较。基线公式的 id 来自编辑器，提议侧由 parser 重新编号，同一公式两侧必然不同。marks 在相等区间另行比较，公式加粗等变化仍显示为修改。未改的原子以 equal 片段保留基线节点，预览与行内部分接受后身份不变；新增公式只取内容属性，由编辑器生成 id，不沿用 parser 的 `inline-latex-N`。每个原子单独成段，相邻的同内容公式或引用不会合并。块级与全文接受由后端重新导入提议 Markdown，块内节点 id 随导入重新生成，这一行为不在 Revision 内改变。
 
 Markdown 解析和物化继续复用 [markdownRuntime](../../services/markdownRuntime/README.md)。Revision 不维护另一套 Markdown 解释器。全文文件写入的 Pending metadata 可携带 `listSeparatorBefore`，用于恢复列表项之间的紧凑/松散间隔；单块 Markdown 本身不含前一项，解析时不得据此猜成松散列表。单项、批次及插入投影都把该事实传给统一 resolver，接受后的正文由后端同一合同确认。表格的原表内显示、整表替换与历史视图都属于显示策略，不改变数据库事务语义。

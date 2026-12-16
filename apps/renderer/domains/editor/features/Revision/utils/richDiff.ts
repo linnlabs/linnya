@@ -16,8 +16,10 @@ import type {
   CitationInlineMeta,
   InlineAtom,
   MarkName,
+  RevisionLinkAttrs,
   TextSpan,
 } from '../protocol/revisionTextSpanTypes'
+import { linksEqual } from '../protocol/revisionTextSpanUtils'
 
 // ==================== 类型定义 ====================
 
@@ -31,6 +33,8 @@ export interface RichDiffSegment {
   documentSize?: number
   /** 该片段的 marks（仅 insert 有意义） */
   marks?: MarkName[]
+  /** 可选：link 属性（仅 insert 有意义） */
+  link?: RevisionLinkAttrs
   /** 可选：citation 元数据（仅 insert 有意义） */
   citation?: CitationInlineMeta
   /** 可选：结构化 inline 原子节点语义（inlineLatex / citation） */
@@ -52,6 +56,8 @@ type ComparableUnit = {
   text: string
   /** 当前单元携带的 marks */
   marks: MarkName[]
+  /** 当前单元携带的 link 属性 */
+  link?: RevisionLinkAttrs
   /** 当前单元携带的 citation 元数据 */
   citation?: CitationInlineMeta
   /** 当前单元携带的结构化 inline 原子节点 */
@@ -111,15 +117,25 @@ function citationSemanticEqual(
 function inlineEqual(
   oldMarks: MarkName[] | undefined,
   newMarks: MarkName[] | undefined,
+  oldLink: RevisionLinkAttrs | undefined,
+  newLink: RevisionLinkAttrs | undefined,
   oldCitation: CitationInlineMeta | undefined,
   newCitation: CitationInlineMeta | undefined
 ): boolean {
-  return marksArrayEqual(oldMarks, newMarks) && citationSemanticEqual(oldCitation, newCitation)
+  return marksArrayEqual(oldMarks, newMarks)
+    && linksEqual(oldLink, newLink)
+    && citationSemanticEqual(oldCitation, newCitation)
+}
+
+function linkSignature(link: RevisionLinkAttrs | undefined): string {
+  return link ? JSON.stringify([link.href, link.title ?? null]) : ''
 }
 
 function buildDiffSignature(
   oldMarks: MarkName[] | undefined,
   newMarks: MarkName[] | undefined,
+  oldLink: RevisionLinkAttrs | undefined,
+  newLink: RevisionLinkAttrs | undefined,
   oldCitation: CitationInlineMeta | undefined,
   newCitation: CitationInlineMeta | undefined
 ): string {
@@ -131,7 +147,7 @@ function buildDiffSignature(
   const newCitationKey = newCitation
     ? `${newCitation.sourceType ?? ''}::${newCitation.sourceId}::${newCitation.title}::${newCitation.snippet}::${newCitation.kbId ?? ''}::${newCitation.blockId ?? ''}::${newCitation.url ?? ''}::${newCitation.date ?? ''}::${newCitation.containerTitle ?? ''}::${JSON.stringify(newCitation.authors ?? [])}`
     : ''
-  return `${oldKey}=>${newKey}__${oldCitationKey}=>${newCitationKey}`
+  return `${oldKey}=>${newKey}__${linkSignature(oldLink)}=>${linkSignature(newLink)}__${oldCitationKey}=>${newCitationKey}`
 }
 
 function buildCitationCompareKey(citation: CitationInlineMeta): string {
@@ -186,6 +202,7 @@ function buildComparableUnits(spans: TextSpan[]): ComparableUnit[] {
         compareKey: `inlineAtom:${buildInlineAtomCompareKey(span.inlineAtom)}`,
         text: span.text,
         marks: [...span.marks],
+        link: span.link,
         citation: span.citation,
         inlineAtom: span.inlineAtom,
       })
@@ -197,6 +214,7 @@ function buildComparableUnits(spans: TextSpan[]): ComparableUnit[] {
         compareKey: `citation:${buildCitationCompareKey(span.citation)}`,
         text: span.text,
         marks: [...span.marks],
+        link: span.link,
         citation: span.citation,
       })
       continue
@@ -207,6 +225,7 @@ function buildComparableUnits(spans: TextSpan[]): ComparableUnit[] {
         compareKey: `char:${ch}`,
         text: ch,
         marks: [...span.marks],
+        link: span.link,
       })
     }
   }
@@ -280,12 +299,13 @@ function pushRichSegment(target: RichDiffSegment[], segment: RichDiffSegment): v
   const last = target[target.length - 1]
   const sameType = last?.type === segment.type
   const sameMarks = marksArrayEqual(last?.marks, segment.marks)
+  const sameLink = linksEqual(last?.link, segment.link)
   const sameCitationMeta = citationEqual(last?.citation, segment.citation)
   const sameInlineAtom = inlineAtomEqual(last?.inlineAtom, segment.inlineAtom)
 
   // 每个原子节点必须是独立片段：应用层按片段创建一个节点，合并会丢掉相邻的同内容公式或引用。
   const isAtom = (item: RichDiffSegment | undefined) => !!(item?.inlineAtom || item?.citation)
-  if (last && sameType && sameMarks && sameCitationMeta && sameInlineAtom && !isAtom(last) && !isAtom(segment)) {
+  if (last && sameType && sameMarks && sameLink && sameCitationMeta && sameInlineAtom && !isAtom(last) && !isAtom(segment)) {
     last.text += segment.text
     last.documentSize = (last.documentSize ?? 0) + (segment.documentSize ?? 0)
     return
@@ -306,6 +326,7 @@ function appendGroupedInsertUnits(target: RichDiffSegment[], units: ComparableUn
       const next = units[end]
       if (
         !marksArrayEqual(base.marks, next.marks) ||
+        !linksEqual(base.link, next.link) ||
         !citationEqual(base.citation, next.citation) ||
         !inlineAtomEqual(base.inlineAtom, next.inlineAtom)
       ) {
@@ -319,6 +340,7 @@ function appendGroupedInsertUnits(target: RichDiffSegment[], units: ComparableUn
       text: concatUnitText(units.slice(start, end)),
       documentSize: documentSizeOf(units.slice(start, end)),
       marks: base.marks.length > 0 ? [...base.marks] : undefined,
+      ...(base.link ? { link: base.link } : {}),
       citation: base.citation,
       inlineAtom: base.inlineAtom,
     })
@@ -371,12 +393,16 @@ function buildRichSegmentsFromComparableUnits(
       const sameInline = inlineEqual(
         equalOriginalMarks[groupStart],
         equalNewMarks[groupStart],
+        oldUnit?.link,
+        newUnit?.link,
         oldUnit?.citation,
         newUnit?.citation
       )
       const currentSignature = buildDiffSignature(
         equalOriginalMarks[groupStart],
         equalNewMarks[groupStart],
+        oldUnit?.link,
+        newUnit?.link,
         oldUnit?.citation,
         newUnit?.citation
       )
@@ -388,12 +414,16 @@ function buildRichSegmentsFromComparableUnits(
         const nextSameInline = inlineEqual(
           equalOriginalMarks[groupEnd],
           equalNewMarks[groupEnd],
+          oldNext?.link,
+          newNext?.link,
           oldNext?.citation,
           newNext?.citation
         )
         const nextSignature = buildDiffSignature(
           equalOriginalMarks[groupEnd],
           equalNewMarks[groupEnd],
+          oldNext?.link,
+          newNext?.link,
           oldNext?.citation,
           newNext?.citation
         )
@@ -508,7 +538,7 @@ export function computeRichDiffFromText(
  * @returns 是否有至少一个 insert 段带有 marks
  */
 export function hasFormatChanges(segments: RichDiffSegment[]): boolean {
-  return segments.some(seg => seg.type === 'insert' && seg.marks && seg.marks.length > 0)
+  return segments.some(seg => seg.type === 'insert' && ((seg.marks && seg.marks.length > 0) || !!seg.link))
 }
 
 // ==================== 导出 ====================

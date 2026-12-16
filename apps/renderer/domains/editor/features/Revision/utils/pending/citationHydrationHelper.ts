@@ -9,7 +9,8 @@ import type {
   MarkdownInlineFragment,
   MarkdownInlineProjection,
 } from '../../../../services/markdownRuntime/types'
-import type { CitationInlineMeta, MarkName, TextSpan } from '../../protocol/revisionTextSpanTypes'
+import type { CitationInlineMeta, MarkName, RevisionLinkAttrs, TextSpan } from '../../protocol/revisionTextSpanTypes'
+import { linksEqual } from '../../protocol/revisionTextSpanUtils'
 import { infoRevisionDebug } from '../revisionDebugLogging'
 
 
@@ -145,14 +146,25 @@ function sameMarks(left: MarkName[], right: MarkName[]): boolean {
   return left.length === right.length && left.every(mark => right.includes(mark))
 }
 
-function appendTextSpan(target: TextSpan[], text: string, marks: MarkName[]): void {
+function appendTextSpan(
+  target: TextSpan[],
+  text: string,
+  marks: MarkName[],
+  link?: RevisionLinkAttrs
+): void {
   if (!text) return
   const last = target[target.length - 1]
-  if (last && !last.inlineAtom && !last.citation && sameMarks(last.marks, marks)) {
+  if (
+    last &&
+    !last.inlineAtom &&
+    !last.citation &&
+    sameMarks(last.marks, marks) &&
+    linksEqual(last.link, link)
+  ) {
     last.text += text
     return
   }
-  target.push({ text, marks: [...marks] })
+  target.push({ text, marks: [...marks], ...(link ? { link } : {}) })
 }
 
 export function attachCitationHydrationToSpans(
@@ -169,25 +181,26 @@ export function attachCitationHydrationToSpans(
     }
     let cursor = 0
     for (const token of parseMarkdownCitationTokens(span.text)) {
-      appendTextSpan(result, span.text.slice(cursor, token.start), span.marks)
+      appendTextSpan(result, span.text.slice(cursor, token.start), span.marks, span.link)
       for (const ref of token.refs) {
         const data = hydration[ref]
         const portableText = `[@${ref}]`
         if (!data) {
-          appendTextSpan(result, portableText, span.marks)
+          appendTextSpan(result, portableText, span.marks, span.link)
           continue
         }
         const citation = toCitationMeta(data, ref)
         result.push({
           text: portableText,
           marks: [...span.marks],
+          ...(span.link ? { link: span.link } : {}),
           citation,
           inlineAtom: { type: 'citation', citation, textRepresentation: portableText },
         })
       }
       cursor = token.end
     }
-    appendTextSpan(result, span.text.slice(cursor), span.marks)
+    appendTextSpan(result, span.text.slice(cursor), span.marks, span.link)
   }
   return result
 }

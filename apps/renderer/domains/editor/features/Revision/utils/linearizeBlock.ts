@@ -9,7 +9,8 @@ import { InlineDocumentReferenceAttrsSchema } from '@app/schemas';
 
 import type { Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
-import type { CitationInlineMeta, MarkName, TextSpan } from '../protocol/revisionTextSpanTypes'
+import type { CitationInlineMeta, MarkName, RevisionLinkAttrs, TextSpan } from '../protocol/revisionTextSpanTypes'
+import { linksEqual, readLinkAttrs } from '../protocol/revisionTextSpanUtils'
 
 // ==================== 类型定义 ====================
 
@@ -31,6 +32,15 @@ const SUPPORTED_MARKS: ReadonlySet<string> = new Set(['bold', 'italic', 'code', 
  */
 function extractMarkNames(marks: readonly { type: { name: string } }[]): MarkName[] {
   return marks.map(m => m.type.name).filter((name): name is MarkName => SUPPORTED_MARKS.has(name))
+}
+
+function extractLink(marks: readonly { type: { name: string }; attrs?: Record<string, unknown> }[]): RevisionLinkAttrs | undefined {
+  const mark = marks.find(item => item.type.name === 'link')
+  return mark ? readLinkAttrs(mark.attrs) : undefined
+}
+
+function withLink(link: RevisionLinkAttrs | undefined): { link?: RevisionLinkAttrs } {
+  return link ? { link } : {}
 }
 
 /**
@@ -88,6 +98,7 @@ function marksEqual(a: TextSpan, b: TextSpan): boolean {
   const marksA = a.marks
   const marksB = b.marks
   if (marksA.length !== marksB.length) return false
+  if (!linksEqual(a.link, b.link)) return false
   const sortedA = [...marksA].sort()
   const sortedB = [...marksB].sort()
   const sameCitation =
@@ -119,6 +130,7 @@ function mergeAdjacentSpans(spans: TextSpan[]): TextSpan[] {
   let current: TextSpan = {
     text: spans[0].text,
     marks: [...spans[0].marks],
+    ...withLink(spans[0].link),
     citation: spans[0].citation,
     inlineAtom: spans[0].inlineAtom,
   }
@@ -139,6 +151,7 @@ function mergeAdjacentSpans(spans: TextSpan[]): TextSpan[] {
       current = {
         text: next.text,
         marks: [...next.marks],
+        ...withLink(next.link),
         citation: next.citation,
         inlineAtom: next.inlineAtom,
       }
@@ -199,21 +212,24 @@ export function linearizeRootBlock(editor: Editor, blockPos: number): LinearizeR
       spans.push({
         text: node.text,
         marks: markNames,
+        ...withLink(extractLink(node.marks)),
       })
     } else if (node.type.name === 'hardBreak') {
       // 硬换行转为 \n
       spans.push({
         text: '\n',
         marks: [],
+        ...withLink(extractLink(node.marks)),
       })
     } else if (node.type.name === 'documentReference') {
       const attrs = InlineDocumentReferenceAttrsSchema.parse(node.attrs);
-      spans.push({ text: '文档', marks: extractMarkNames(node.marks), inlineAtom: { type: 'documentReference', ...attrs, textRepresentation: '文档' } });
+      spans.push({ text: '文档', marks: extractMarkNames(node.marks), ...withLink(extractLink(node.marks)), inlineAtom: { type: 'documentReference', ...attrs, textRepresentation: '文档' } });
     } else if (node.type.name === 'inlineLatex') {
       const textRepresentation = inlineLatexToText(node)
       spans.push({
         text: textRepresentation,
         marks: extractMarkNames(node.marks),
+        ...withLink(extractLink(node.marks)),
         inlineAtom: {
           type: 'inlineLatex',
           latexSource:
@@ -229,6 +245,7 @@ export function linearizeRootBlock(editor: Editor, blockPos: number): LinearizeR
       spans.push({
         text: textRepresentation,
         marks: extractMarkNames(node.marks),
+        ...withLink(extractLink(node.marks)),
         citation,
         inlineAtom: {
           type: 'citation',
@@ -267,20 +284,23 @@ export function linearizeNode(node: ProseMirrorNode): LinearizeResult {
       spans.push({
         text: n.text,
         marks: markNames,
+        ...withLink(extractLink(n.marks)),
       })
     } else if (n.type.name === 'hardBreak') {
       spans.push({
         text: '\n',
         marks: [],
+        ...withLink(extractLink(n.marks)),
       })
     } else if (n.type.name === 'documentReference') {
       const attrs = InlineDocumentReferenceAttrsSchema.parse(n.attrs);
-      spans.push({ text: '文档', marks: extractMarkNames(n.marks), inlineAtom: { type: 'documentReference', ...attrs, textRepresentation: '文档' } });
+      spans.push({ text: '文档', marks: extractMarkNames(n.marks), ...withLink(extractLink(n.marks)), inlineAtom: { type: 'documentReference', ...attrs, textRepresentation: '文档' } });
     } else if (n.type.name === 'inlineLatex') {
       const textRepresentation = inlineLatexToText(n)
       spans.push({
         text: textRepresentation,
         marks: extractMarkNames(n.marks),
+        ...withLink(extractLink(n.marks)),
         inlineAtom: {
           type: 'inlineLatex',
           latexSource:
@@ -296,6 +316,7 @@ export function linearizeNode(node: ProseMirrorNode): LinearizeResult {
       spans.push({
         text: textRepresentation,
         marks: extractMarkNames(n.marks),
+        ...withLink(extractLink(n.marks)),
         citation,
         inlineAtom: {
           type: 'citation',

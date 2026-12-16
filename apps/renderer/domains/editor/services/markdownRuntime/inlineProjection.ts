@@ -2,7 +2,8 @@ import type { Node as ProseMirrorNode, Schema } from 'prosemirror-model'
 import { admitMarkdownImageEvent, MarkdownImageInvalidError } from '@app/schemas'
 
 import { generateBlockId } from '../../../../shared/utils/idUtils'
-import type { TextSpan } from '../../features/Revision/protocol/revisionTextSpanTypes'
+import type { RevisionLinkAttrs, TextSpan } from '../../features/Revision/protocol/revisionTextSpanTypes'
+import { linksEqual, readLinkAttrs } from '../../features/Revision/protocol/revisionTextSpanUtils'
 import type {
   BlockEventLike,
   ContentFragmentLike,
@@ -47,6 +48,15 @@ function pickSupportedSpanMarks(marks: MarkLike[]): SupportedInlineMarkName[] {
   return Array.from(new Set(selected))
 }
 
+function pickLink(marks: MarkLike[]): RevisionLinkAttrs | undefined {
+  const link = marks.find(mark => mark.type === 'link')
+  return link ? readLinkAttrs(link.attrs) : undefined
+}
+
+function withLink(link: RevisionLinkAttrs | undefined): { link?: RevisionLinkAttrs } {
+  return link ? { link } : {}
+}
+
 function inlineAtomEqual(
   left: TextSpan['inlineAtom'] | undefined,
   right: TextSpan['inlineAtom'] | undefined
@@ -76,11 +86,13 @@ function mergeAdjacentSpans(spans: TextSpan[]): TextSpan[] {
       last.marks.length === span.marks.length &&
       last.marks.every(mark => span.marks.includes(mark))
     const sameInlineAtom = inlineAtomEqual(last?.inlineAtom, span.inlineAtom)
+    const sameLink = linksEqual(last?.link, span.link)
 
     if (
       last &&
       sameMarks &&
       sameInlineAtom &&
+      sameLink &&
       !last.citation &&
       !span.citation &&
       !span.inlineAtom
@@ -92,6 +104,7 @@ function mergeAdjacentSpans(spans: TextSpan[]): TextSpan[] {
     merged.push({
       text: span.text,
       marks: [...span.marks],
+      ...withLink(span.link),
       citation: span.citation,
       inlineAtom: span.inlineAtom,
     })
@@ -112,6 +125,7 @@ export function projectionFromFragments(
       spans.push({
         text: fragment.text,
         marks: pickSupportedSpanMarks(fragment.marks),
+        ...withLink(pickLink(fragment.marks)),
       })
       continue
     }
@@ -120,12 +134,13 @@ export function projectionFromFragments(
       spans.push({
         text: '\n',
         marks: pickSupportedSpanMarks(fragment.marks),
+        ...withLink(pickLink(fragment.marks)),
       })
       continue
     }
 
     if (fragment.type === 'documentReference') {
-      spans.push({ text: fragment.textRepresentation, marks: pickSupportedSpanMarks(fragment.marks), inlineAtom: { type: 'documentReference', ...fragment.attrs, textRepresentation: fragment.textRepresentation } });
+      spans.push({ text: fragment.textRepresentation, marks: pickSupportedSpanMarks(fragment.marks), ...withLink(pickLink(fragment.marks)), inlineAtom: { type: 'documentReference', ...fragment.attrs, textRepresentation: fragment.textRepresentation } });
       continue;
     }
 
@@ -133,6 +148,7 @@ export function projectionFromFragments(
       spans.push({
         text: fragment.textRepresentation,
         marks: pickSupportedSpanMarks(fragment.marks),
+        ...withLink(pickLink(fragment.marks)),
         citation: fragment.citation,
         inlineAtom: {
           type: 'citation',
@@ -146,6 +162,7 @@ export function projectionFromFragments(
     spans.push({
       text: fragment.textRepresentation,
       marks: pickSupportedSpanMarks(fragment.marks),
+      ...withLink(pickLink(fragment.marks)),
       inlineAtom: {
         type: 'inlineLatex',
         latexSource: fragment.latexSource,

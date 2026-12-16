@@ -339,7 +339,7 @@ describe('resolvePendingMarkdownForSingleBlock', () => {
               marks: [{ type: 'link', attrs: { href: 'https://example.com' } }],
             },
           ],
-          spans: [{ text: '链接', marks: ['link'] }],
+          spans: [{ text: '链接', marks: [], link: { href: 'https://example.com', title: null } }],
           plainText: '链接',
           newlineMode: 'hardBreak',
           sourceBlockCount: 1,

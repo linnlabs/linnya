@@ -12,6 +12,9 @@ export function canResolvePendingMarkdownAsPlainTextFastPath(markdown: string): 
   // 避免大文档 pending 懒投影把普通文本误送进 WASM 解析热路径。
   if (/[`*_~!<>|\\$]/.test(normalized)) return false
   if (/!\[/.test(normalized)) return false
+  // 链接文字里可以嵌套方括号，简单正则可能只匹配到内层；遇到链接分隔符一律交回 runtime，
+  // 否则会按纯文本写入，丢失 link mark。
+  if (normalized.includes('](') || normalized.includes('][')) return false
   if (/\[[^\]]*\]\s*\(/.test(normalized)) return false
   if (/\[[^\]]*\]\s*\[/.test(normalized)) return false
   if (/\[\^/.test(normalized)) return false

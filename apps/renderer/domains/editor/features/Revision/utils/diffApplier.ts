@@ -30,6 +30,7 @@ import type {
   CitationInlineMeta,
   InlineAtom,
   MarkName,
+  RevisionLinkAttrs,
 } from '../protocol/revisionTextSpanTypes'
 import { infoRevisionDebug, logRevisionDebug, shouldLogRevisionDebug } from './revisionDebugLogging'
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage'
@@ -145,6 +146,28 @@ export function buildInsertedInlineNodes(
   }
 
   return nodes
+}
+
+/**
+ * 按 schema 创建 RichDiffSegment 的语义 marks；link 与粗体等一样由新稿决定，
+ * 顺序保持语义 mark 在前，由调用方把 revisionMark 放在最后。
+ */
+export function buildRichSegmentSemanticMarks(
+  schema: Schema,
+  segment: Pick<RichDiffSegment, 'marks' | 'link'>
+): Mark[] {
+  const marks: Mark[] = []
+  for (const markName of segment.marks ?? []) {
+    const markType = schema.marks[markName]
+    if (markType) marks.push(markType.create())
+  }
+  if (segment.link) {
+    const linkType = schema.marks.link
+    if (linkType) {
+      marks.push(linkType.create({ href: segment.link.href, title: segment.link.title }))
+    }
+  }
+  return marks
 }
 
 export function buildInsertedNodesForRichSegment(
@@ -607,6 +630,8 @@ function applyRichDiffSegmentsToTransaction(
       type: 'equal' | 'insert' | 'delete'
       text: string
       marks?: MarkName[]
+      /** link 属性（仅 insert 有意义），从 RichDiffSegment 透传 */
+      link?: RevisionLinkAttrs
       /** citation 元数据（仅 insert 有意义），从 RichDiffSegment 透传 */
       citation?: CitationInlineMeta
       /** inline 原子节点语义（仅 insert 有意义），从 RichDiffSegment 透传 */
@@ -639,6 +664,7 @@ function applyRichDiffSegmentsToTransaction(
           type: 'insert',
           text: segment.text,
           marks: segment.marks,
+          link: segment.link,
           citation: segment.citation,
           inlineAtom: segment.inlineAtom,
           originalStartPos: currentOriginalPos,
@@ -669,16 +695,8 @@ function applyRichDiffSegmentsToTransaction(
       } else if (segment.type === 'insert') {
         // 插入类型：插入新文本，附加 revisionMark + 语义 marks
 
-        // 1. 收集语义 marks（从 RichDiffSegment 获取）
-        const semanticMarks: Mark[] = []
-        if (segment.marks && segment.marks.length > 0) {
-          for (const markName of segment.marks) {
-            const markType = schema.marks[markName]
-            if (markType) {
-              semanticMarks.push(markType.create())
-            }
-          }
-        }
+        // 1. 语义 marks（含 link）在前，revisionMark 在最外层。
+        const semanticMarks = buildRichSegmentSemanticMarks(schema, segment)
 
         // 2. 创建 revisionMark
         const insertMark = revisionMarkType.create({

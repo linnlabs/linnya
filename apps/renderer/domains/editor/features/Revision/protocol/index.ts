@@ -2,7 +2,8 @@ export type {
   CitationInlineMeta,
   MarkName,
   ParseResult,
+  RevisionLinkAttrs,
   TextSpan,
 } from './revisionTextSpanTypes'
 
-export { flattenSpansToText } from './revisionTextSpanUtils'
+export { flattenSpansToText, linksEqual, readLinkAttrs } from './revisionTextSpanUtils'

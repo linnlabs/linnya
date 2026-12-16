@@ -84,8 +84,8 @@ apps/renderer/domains/editor/services/markdownRuntime/
 - `text`
 - `hardBreak`
 - `inlineLatex`
-- span marks 当前只向下游投影 `bold / italic / strike / code`
-- `link` 等 richer mark 目前在 projection fragments 层保留，在 `TextSpan` 层不会全部透传到 RichDiff
+- span marks 只向下游投影不带属性的 `bold / italic / strike / code`
+- `link` 的 `href/title` 在 fragments 层保留完整 mark，并在 `TextSpan / RichDiff` 中通过独立的 `link` 字段透传，不混进 `MarkName`；textColor/textHighlight 仍由编辑保真恢复
 
 这层的意义：
 
@@ -294,7 +294,7 @@ Markdown / TableBlock.attrs
 
 - `markdownRuntime` 的“统一”指语义源统一，不等于所有 feature 共享同一个事务执行器
 - `TextSpan` 不是完整 Markdown inline AST，它是 Revision/RichDiff 的消费协议
-- `link` 已能在完整文档 materialization、生产 Editor 装载和 Markdown 导出中保留 `href/title`；但它尚未完整进入 `TextSpan/RichDiff` 的逐块行内 diff，扩展这条路径仍需升级 Revision 协议层
+- `link` 已能在完整文档 materialization、生产 Editor 装载、Markdown 导出以及 `TextSpan/RichDiff` 的逐块行内 diff 中保留 `href/title`
 - `table block` 的 replace/history 仍然是 schema 级特例；这正是当前口径下唯一保留的显式执行层特例
 - parser 层必须保持惰性加载，避免纯转换能力被 WASM 初始化副作用污染
 

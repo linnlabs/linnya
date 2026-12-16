@@ -12,8 +12,14 @@ type CitationSourceType = Exclude<SchemaCitationSourceType, 'conversation_turn'>
  * - legacy parser、linearize、richDiff、diffApplier 都应依赖这里，而不是互相从实现文件取类型。
  */
 
-/** 支持的 mark 类型名称 */
+/** 支持的 mark 类型名称；带属性的 link 单独用 link 字段表达。 */
 export type MarkName = 'bold' | 'italic' | 'code' | 'strike'
+
+/** link mark 属性，与 marks/Link.ts 的 href/title 合同一致。 */
+export interface RevisionLinkAttrs {
+  href: string
+  title: string | null
+}
 
 /**
  * citation 行内元数据（用于在 diff 插入阶段恢复 CitationNode attrs）
@@ -63,6 +69,8 @@ export interface TextSpan {
   text: string
   /** 该片段携带的 marks */
   marks: MarkName[]
+  /** link mark 的 href/title；为空表示该片段不在链接内。 */
+  link?: RevisionLinkAttrs
   /**
    * 可选：citation 行内元数据。
    *

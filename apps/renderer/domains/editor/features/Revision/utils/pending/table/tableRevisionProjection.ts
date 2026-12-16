@@ -21,7 +21,7 @@ import type {
   TableRevisionStructure,
 } from '../../../definitions/tableRevisionStructure'
 import { alignTableRevision, type TableTextGrid } from '../../../functions/tableRevisionAlignment'
-import { buildInsertedNodesForRichSegment } from '../../diffApplier'
+import { buildInsertedNodesForRichSegment, buildRichSegmentSemanticMarks } from '../../diffApplier'
 import { linearizeNode } from '../../linearizeBlock'
 import { computeRichDiff } from '../../richDiff'
 import { cloneNodeWithRevisionMark, countInlineRevisionUnits } from '../../revisionInlineNodes'
@@ -78,10 +78,7 @@ function projectPairedCell(baseline: ProseMirrorNode, proposed: ProseMirrorNode,
   let offset = 0
   for (const segment of richDiff.segments) {
     if (segment.type === 'insert') {
-      const semanticMarks = (segment.marks ?? []).flatMap(name => {
-        const markType = schema.marks[name]
-        return markType ? [markType.create()] : []
-      })
+      const semanticMarks = buildRichSegmentSemanticMarks(schema, segment)
       inline.push(...buildInsertedNodesForRichSegment(schema, segment, [...semanticMarks, insertMark]))
       continue
     }
