@@ -71,7 +71,7 @@ import { BaseButton, CustomRadio, DropdownPanel, SegmentedTabs, useAnchoredPosit
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 import { READING_FONT_SIZES, READING_FONTS } from '../definitions/readingTypography';
 import { isDefaultReadingTypography, readReadingFontStack, readReadingShortcutLabels } from '../functions/readingTypography';
-import { isMacReadingShortcutPlatform } from '../functions/readingTypographyPlatform';
+import { isMacPlatform } from '@/shared/utils/platform';
 import { useReadingTypographyStore } from '../store/readingTypographyStore';
 
 // 文档“⋯”菜单里选“阅读排版”后，在同一个按钮下展开；改动即时生效，点外面或 Esc 关闭。
@@ -94,7 +94,7 @@ const sizeTabs = computed(() => READING_FONT_SIZES.map(size => ({
   id: String(size),
   label: editorMessage(`editor.readingTypography.size.${size}`),
 })));
-const shortcutLabels = readReadingShortcutLabels(isMacReadingShortcutPlatform());
+const shortcutLabels = readReadingShortcutLabels(isMacPlatform());
 // 每种字体用它自己显示名字，选之前就能看出样子。
 const fontOptions = computed(() => READING_FONTS.map(font => ({
   id: font,

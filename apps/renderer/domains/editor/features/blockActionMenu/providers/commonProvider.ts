@@ -37,23 +37,12 @@ import { useBlockHistory } from '../../BlockHistory';
 import { PositionUtils } from '../../../extensions/position/PositionUtils';
 import { positionTextSelectionWithHandshake } from '../../RenderVirtualization';
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
+import { isMacPlatform } from '@/shared/utils/platform';
 import { generateBlockId } from '../../../../../shared/utils/idUtils';
 import { openMarkdownSourceDialog } from '../../external-markdown';
 import { copyDocumentBlockReference } from '../../document-references';
 import { readMarkdownDocumentSessionId } from '../../document-session';
 import { editorNoteExtraction } from '../../note-extraction';
-
-/**
- * 检测是否为 Mac 系统
- */
-const isMac = () => {
-  // 使用 userAgent 判断平台，避免依赖已被标记为 deprecated 的 navigator.platform
-  if (typeof navigator !== 'undefined') {
-    const userAgent = navigator.userAgent || '';
-    return /Mac|iPhone|iPad|iPod/.test(userAgent);
-  }
-  return false;
-};
 
 /**
  * 删除块
@@ -415,7 +404,7 @@ export const commonProvider: BlockMenuProvider = {
   weight: 10, // 优先级最高，显示在最前面
   
   getItems: async (ctx) => {
-    const isMacOS = isMac();
+    const isMacOS = isMacPlatform();
     const hasAnnotations = !!ctx.hasAnnotations;
     const editorMessage = resolveCurrentEditorMessage;
     
