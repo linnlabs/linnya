@@ -1,6 +1,7 @@
 import type { MessageCatalogContribution } from '@app/localization';
 
 export const EDITOR_MESSAGE_FALLBACKS = {
+  'editor.htmlBlock.empty': 'HTML 内容，无可显示部分',
   'editor.image.remote': '远程图片',
   'editor.figureCaption.edit': '编辑题注',
   'editor.figureCaption.description': '编辑图注说明',
@@ -928,6 +929,7 @@ export const EDITOR_MESSAGE_CATALOG: MessageCatalogContribution = {
   catalogs: {
     'zh-CN': EDITOR_MESSAGE_FALLBACKS,
     'en-US': {
+      'editor.htmlBlock.empty': 'HTML content with nothing to display',
       'editor.image.remote': 'Remote image',
       'editor.figureCaption.edit': 'Edit caption',
       'editor.figureCaption.description': 'Edit figure note',

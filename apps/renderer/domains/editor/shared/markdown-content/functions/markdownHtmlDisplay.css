@@ -8,3 +8,64 @@
 .remote-image-placeholder:hover {
   color: var(--color-text-link-hover);
 }
+
+/* HTML 表格没有列宽、表头工具或单元格 NodeView。保留原生布局，不挂工作区表格的交互类。 */
+.ProseMirror :is(.markdown-workspace-html, .markdown-file-html) {
+  max-width: 100%;
+  min-width: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb-color) transparent;
+
+  & table {
+    border-collapse: collapse;
+    margin: 0;
+    font-size: calc(var(--font-size-prose) * var(--editor-reading-scale, 1));
+    line-height: calc(var(--line-height-prose) * var(--editor-reading-scale, 1));
+    font-variant-numeric: tabular-nums;
+    /* 短列按内容占宽。保留显式宽度，超出正文时由块自身滚动。 */
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+
+  & table:not([width]) { width: max-content; }
+  & :is(th, td) {
+    padding: var(--space-1-5) var(--space-3);
+    border: 0;
+    border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  }
+  & :is(th, td):not([align]) { text-align: start; }
+  & :is(th, td):not([valign]) { vertical-align: top; }
+  & th {
+    font-weight: var(--font-weight-semibold);
+    background: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
+    border-bottom-color: var(--color-border-default);
+  }
+  & table:has(:is([colspan], [rowspan])) :is(th, td) {
+    border-inline: var(--border-width-hairline) solid var(--color-border-light);
+  }
+
+  & details > summary { cursor: pointer; }
+  & :is(p, blockquote, ul, ol, pre) { margin: 0; }
+  & * + :is(p, blockquote, ul, ol, pre, details, table) { margin-top: var(--space-1-5); }
+  & blockquote {
+    border-inline-start: var(--space-0-5) solid var(--color-border-default);
+    padding-inline-start: var(--space-4);
+    color: var(--color-text-tertiary);
+  }
+  & :is(ul, ol) { padding-inline-start: var(--space-6); }
+  & ul { list-style: disc; }
+  & ol { list-style: decimal; }
+  & li + li { margin-block-start: var(--editor-list-item-gap, var(--space-1)); }
+  & pre {
+    padding: var(--space-4);
+    border-radius: var(--radius-md);
+    background-color: var(--code-block-bg);
+    font: var(--font-size-prose) / var(--line-height-normal) var(--font-family-mono);
+    white-space: pre;
+    overflow-x: auto;
+  }
+  & pre code { font: inherit; }
+  & img { max-width: 100%; }
+  & hr { border: 0; border-bottom: var(--border-width-hairline) solid var(--color-border-default); }
+  & .html-block-empty { color: var(--color-text-tertiary); }
+}

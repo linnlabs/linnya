@@ -98,6 +98,13 @@ export function renderMarkdownHtmlBlock(source: string, mode: 'workspace' | 'fil
   dom.style.contain = 'layout paint style'
   dom.style.overflow = 'auto'
   dom.append(sanitizeMarkdownHtml(mode === 'workspace' ? displaySource(source) : source, mode))
+  // 文字被移除后，图片、分隔线和折叠控件仍有可见的原生呈现。
+  if (!dom.textContent.trim() && !dom.querySelector('img,hr,details,td,th')) {
+    const empty = owner.createElement('span')
+    empty.className = 'html-block-empty'
+    empty.textContent = resolveCurrentEditorMessage('editor.htmlBlock.empty')
+    dom.replaceChildren(empty)
+  }
   dom.addEventListener('click', followExternalLink)
   dom.addEventListener('auxclick', followExternalLink)
   return dom
