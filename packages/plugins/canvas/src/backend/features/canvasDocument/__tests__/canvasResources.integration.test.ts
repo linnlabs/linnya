@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { expect, it, vi } from 'vitest';
 import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
 import { DOCUMENT_REFERENCE_SCHEMAS } from 'src/domains/document-references';
@@ -13,7 +14,7 @@ it('移动/染色不重写关系，修改标签与重复身份拒绝仍和正文
   const references = createDocumentReferenceMarkdownRuntime(database);
   try {
     for (const ddl of [...CORE_SCHEMAS, ...DOCUMENT_REFERENCE_SCHEMAS]) database.exec(ddl);
-    for (const migration of canvasPluginMigrations) migration.up(database);
+    for (const migration of canvasPluginMigrations) migration.up(adaptPluginMigrationDatabase(database));
     database.prepare('INSERT INTO projects(id,name,created_at,updated_at) VALUES (?,?,1,1)').run('project', 'Project');
     const insert = database.prepare('INSERT INTO workspace_nodes(id,project_id,name,type,created_at,updated_at) VALUES (?,?,?,?,1,1)');
     insert.run('doc', 'project', 'Canvas', 'canvas'); insert.run('target', 'project', 'Target', 'document');

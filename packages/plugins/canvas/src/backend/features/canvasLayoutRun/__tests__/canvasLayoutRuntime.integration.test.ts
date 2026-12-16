@@ -4,7 +4,7 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CanvasCardSchema, CanvasEdgeSchema, CanvasSnapshotSchema, canvasLineLabelGap, canvasRectanglesOverlap, type CanvasCard, type CanvasLayoutResult, type CanvasSnapshot } from '../../../../shared';
+import { CanvasCardIdSchema, CanvasCardSchema, CanvasEdgeSchema, CanvasSnapshotSchema, canvasLineLabelGap, canvasRectanglesOverlap, type CanvasCard, type CanvasLayoutResult, type CanvasSnapshot } from '../../../../shared';
 import { createCanvasComputationRuntime } from '../../../capabilities/canvasComputation';
 
 const source = { kind: 'user', conversationId: null, runId: null };
@@ -177,7 +177,7 @@ it('只整理分区时成员随框整体平移，区内摆放与分区大小不�
     section(4, 0, 500, 400), member(5, 4, 40, 560), member(6, 4, 300, 700)] });
   const runtime = createCanvasComputationRuntime({ workerPath });
   try {
-    const result = await runtime.layout({ requestId: 'section-move', snapshot, algorithm: 'layered', direction: 'right', elementIds: ['c1', 'c4'] });
+    const result = await runtime.layout({ requestId: 'section-move', snapshot, algorithm: 'layered', direction: 'right', elementIds: [CanvasCardIdSchema.parse('c1'), CanvasCardIdSchema.parse('c4')] });
     const before = (id: string) => snapshot.elements.find(element => element.id === id) as CanvasCard;
     const after = applyPositions(snapshot, result), at = (id: string) => after.find(element => element.id === id)!;
     expect(canvasRectanglesOverlap(at('c1'), at('c4'))).toBe(false);
@@ -189,7 +189,7 @@ it('只整理分区时成员随框整体平移，区内摆放与分区大小不�
     expect(result.operations.every(operation => operation.op === 'update' && operation.baseRevision === 7)).toBe(true);
 
     const pinned = CanvasSnapshotSchema.parse({ ...snapshot, elements: snapshot.elements.map(element => element.id === 'c3' ? { ...element, locked: true } : element) });
-    const kept = applyPositions(pinned, await runtime.layout({ requestId: 'section-pinned', snapshot: pinned, algorithm: 'layered', direction: 'right', elementIds: ['c1', 'c4'] }));
+    const kept = applyPositions(pinned, await runtime.layout({ requestId: 'section-pinned', snapshot: pinned, algorithm: 'layered', direction: 'right', elementIds: [CanvasCardIdSchema.parse('c1'), CanvasCardIdSchema.parse('c4')] }));
     const still = (id: string) => kept.find(element => element.id === id)!;
     for (const id of ['c1', 'c2', 'c3']) expect(still(id)).toMatchObject({ x: before(id).x, y: before(id).y, width: before(id).width, height: before(id).height });
     expect(canvasRectanglesOverlap(still('c1'), still('c4'))).toBe(false);

@@ -7,7 +7,7 @@ import { createApp, h, nextTick, render } from 'vue';
 import {
   registerMessageCatalogs,
   unregisterMessageCatalogOwner,
-  useLocalizationStore,
+  useLocalization,
 } from '@app/localization';
 import { CanvasDocumentCardSchema, type CanvasRectangle } from '@plugin/canvas/shared';
 import type { CanvasDocumentDetailPort } from '../definitions/documentDetail';
@@ -49,7 +49,7 @@ function card() {
 }
 function port(): CanvasDocumentDetailPort {
   return {
-    prepare: vi.fn(async () => 'ready'),
+    prepare: vi.fn(async (): Promise<'ready' | 'unavailable'> => 'ready'),
     mount: vi.fn(async input => {
       input.onReady?.();
       return vi.fn();
@@ -226,7 +226,7 @@ describe('单张近景文档详情', () => {
       return notice;
     };
     expect(await show()).toBe('无法预览此文档，请稍后重试。');
-    useLocalizationStore().setCurrentLocale('en-US');
+    useLocalization().changeLocale('en-US');
     expect(await show()).toBe('Unable to preview this document. Please try again later.');
     expect(warn).toHaveBeenCalledTimes(2);
     expect(warn.mock.calls.every(call => call.includes(internal))).toBe(true);
@@ -428,7 +428,7 @@ describe('单张近景文档详情', () => {
     host.mount = async input => {
       rendered = input.onReady;
       input.onReady?.();
-      return vi.fn();
+      return () => {};
     };
     const props = {
       card: card(),

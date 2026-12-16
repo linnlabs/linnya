@@ -197,7 +197,7 @@ describe('Canvas document session', () => {
     const f = fixture(); await f.session.open('doc');
     const commit = f.commit.getMockImplementation(); if (!commit) throw new Error('fixture commit missing');
     f.commit.mockImplementationOnce(async input => ({ ...await commit(input), results: [{ index: 0, status: 'applied', id: null, reason: 'partial_fields_skipped', fieldResults: [{ field: 'color', status: 'applied', reason: null }, { field: 'data', status: 'skipped', reason: 'stale_field' }] }] }));
-    await expect(f.session.commit([{ op: 'update', id: 'c1', baseRevision: 1, patch: { color: 'red', data: { contentVersion: 1, content: { type: 'doc', content: [{ type: 'paragraph', content: [] }] } } } }])).rejects.toMatchObject({ name: 'Error', result: { sequence: 1 } });
+    await expect(f.session.commit([{ op: 'update', id: 'c1', baseRevision: 1, patch: { color: 'red', data: { contentVersion: 1, heightMode: 'auto', content: { type: 'doc', content: [{ type: 'paragraph', content: [] }] } } } }])).rejects.toMatchObject({ name: 'Error', result: { sequence: 1 } });
     expect(f.session.state.snapshot.value?.sequence).toBe(1);
     expect(f.session.mutationPending.value).toBe(false);
     await f.session.close();

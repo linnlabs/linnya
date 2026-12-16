@@ -60,10 +60,14 @@ it('从外置加号拖出连线在类方法kernel与源按钮卸载后仍稳定�
   const commands: (readonly CanvasCommand[])[] = [];
   const port: CanvasDocumentPort = {
     editing: vi.fn(async () => {}),
-    commit: vi.fn(async input => {
-      commands.push(input.operations);
-      return { documentId: 'doc', requestId: input.requestId, sequence: 1, refs: {}, results: input.operations.map((_, index) => ({ index, status: 'applied', id: null, reason: null })) };
-    }),
+    commit: vi.fn(
+      async (
+        input: Parameters<CanvasDocumentPort['commit']>[0]
+      ): Promise<CanvasCommitResult> => {
+        commands.push(input.operations);
+        return { documentId: 'doc', requestId: input.requestId, sequence: 1, refs: {}, results: input.operations.map((_, index) => ({ index, status: 'applied', id: null, reason: null })) };
+      }
+    ),
     read: async () => ({ documentId: 'doc', schemaVersion: 1, sequence: 0, elements: [cardA, cardB] }),
     changes: vi.fn(),
     undo: vi.fn(),

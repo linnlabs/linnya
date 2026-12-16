@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   registerMessageCatalogs,
   unregisterMessageCatalogOwner,
-  useLocalizationStore,
+  useLocalization,
 } from '@app/localization';
 import { CanvasTextCardSchema } from '@plugin/canvas/shared';
 import { CANVAS_CLIPBOARD_MIME, installCanvasClipboard } from '..';
@@ -147,7 +147,7 @@ it('粘贴失败不把浏览器原文或校验明细给用户，并跟随界面�
   reading(f.write, invalid);
   await expect(f.clipboard.paste()).rejects.toThrow('此内容暂不支持粘贴到画布。');
   expect(f.port.pasteElements).not.toHaveBeenCalled();
-  useLocalizationStore().setCurrentLocale('en-US');
+  useLocalization().changeLocale('en-US');
   reading(f.write, denied);
   await expect(f.clipboard.paste()).rejects.toThrow('Could not read the clipboard.');
   reading(f.write, invalid);

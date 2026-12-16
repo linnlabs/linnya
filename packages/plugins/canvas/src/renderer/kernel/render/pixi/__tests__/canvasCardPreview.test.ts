@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { Container, Graphics } from 'pixi.js';
-import { CanvasCardSchema, type CanvasCard, type CanvasCardId } from '../../../../../shared';
+import { CanvasCardIdSchema, CanvasCardSchema, type CanvasCard } from '../../../../../shared';
 import { CanvasCardPreview } from '../CanvasCardPreview';
-import type { CanvasCardView } from '../definitions/canvasCardView';
+import type { CanvasCardPreviewView } from '../definitions/canvasCardView';
 import { canvasCardContentChanged, canvasCardRasterChanged } from '../../../motion';
 
 const source = { kind: 'agent', conversationId: 'conversation', runId: 'run' };
@@ -29,14 +29,15 @@ const card = (patch: Partial<CanvasCard> = {}) =>
   });
 
 function setup(initial: CanvasCard) {
-  const view = {
+  const view: CanvasCardPreviewView = {
     card: initial,
     container: new Container(),
     body: new Container(),
-  } as unknown as CanvasCardView;
-  const views = new Map<CanvasCardId, CanvasCardView>([[initial.id, view]]),
-    cards = new Map<CanvasCardId, CanvasCard>([[initial.id, initial]]),
-    originals = new Map<CanvasCardId, CanvasCard>();
+    paperClip: null,
+  };
+  const views = new Map([[initial.id, view]]),
+    cards = new Map([[initial.id, initial]]),
+    originals = new Map<typeof initial.id, CanvasCard>();
   const context = {
     views,
     cards,
@@ -49,10 +50,10 @@ function setup(initial: CanvasCard) {
   return { view, cards, originals, context, preview: new CanvasCardPreview(context) };
 }
 /** 遮罩与纸面同形：几何框内缩 3px，选中描边所在的纸外一圈不被旧排版压住。 */
-const maskSize = (view: CanvasCardView) => {
+const maskSize = (view: CanvasCardPreviewView) => {
   const mask = view.body.mask;
-  expect(mask).toBeInstanceOf(Graphics);
-  const bounds = (mask as Graphics).getLocalBounds();
+  if (!(mask instanceof Graphics)) throw new Error('Expected graphics mask');
+  const bounds = mask.getLocalBounds();
   expect([bounds.x, bounds.y]).toEqual([3, 3]);
   return [bounds.width, bounds.height];
 };
@@ -60,7 +61,7 @@ const maskSize = (view: CanvasCardView) => {
 it('改尺寸只改显示副本，正文旧排版裁在当前纸面内；取消后按原尺寸重新贴合', () => {
   const initial = card(),
     { view, cards, originals, context, preview } = setup(initial);
-  expect(preview.resize(initial.id, { width: 120, height: 90 })).toBe(true);
+  expect(preview.resize(initial.id, { x: 0, y: 0, width: 120, height: 90 })).toBe(true);
   expect(initial.width).toBe(200);
   expect(cards.get(initial.id)).toBe(view.card);
   expect(view.card).toMatchObject({ width: 120, height: 90 });
@@ -68,7 +69,7 @@ it('改尺寸只改显示副本，正文旧排版裁在当前纸面内；取消�
   expect(preview.resizing).toBe(initial.id);
   expect(context.resize).toHaveBeenCalledWith(view);
   expect(maskSize(view)).toEqual([114, 84]);
-  expect(preview.resize(initial.id, { width: 160, height: 90 })).toBe(false);
+  expect(preview.resize(initial.id, { x: 0, y: 0, width: 160, height: 90 })).toBe(false);
   expect(maskSize(view)).toEqual([154, 84]);
 
   preview.restore(new Map([[initial.id, initial]]));
@@ -86,7 +87,7 @@ it('改尺寸落地后的第一份新正文直接替换，不与旧排版交叉�
   });
   preview.restore(new Map([[initial.id, initial]]));
   expect(preview.takeSwap(initial.id)).toBe(false);
-  preview.resize(initial.id, { width: 120, height: 90 });
+  preview.resize(initial.id, { x: 0, y: 0, width: 120, height: 90 });
   const committed = card({ revision: 2, width: 120, height: 90 });
   // 快照落地时内核把手势原卡换成新尺寸（只保留拖动起点的位置），恢复时不能再拿它判断尺寸变化。
   originals.set(initial.id, committed);
@@ -105,12 +106,12 @@ it('松手后到新排版装上前一直按旧排版显示：不撤旧正文、�
   preview.restore(new Map([[initial.id, initial]]));
   expect(preview.showsOldLayout(initial.id)).toBe(false);
 
-  preview.resize(initial.id, { width: 120, height: 90 });
+  preview.resize(initial.id, { x: 0, y: 0, width: 120, height: 90 });
   expect(preview.showsOldLayout(initial.id)).toBe(true);
   preview.restore(new Map([[initial.id, card({ revision: 2, width: 120, height: 90 })]]));
   expect(preview.resizing).toBeNull();
   expect(preview.showsOldLayout(initial.id)).toBe(true);
-  expect(preview.showsOldLayout('other' as CanvasCardId)).toBe(false);
+  expect(preview.showsOldLayout(CanvasCardIdSchema.parse('c99'))).toBe(false);
   expect(preview.takeSwap(initial.id)).toBe(true);
   expect(preview.showsOldLayout(initial.id)).toBe(false);
 });
@@ -118,7 +119,7 @@ it('松手后到新排版装上前一直按旧排版显示：不撤旧正文、�
 it('取消或提交失败时尺寸没变，不等待新排版', () => {
   const initial = card(),
     { preview } = setup(initial);
-  preview.resize(initial.id, { width: 120, height: 90 });
+  preview.resize(initial.id, { x: 0, y: 0, width: 120, height: 90 });
   preview.restore(new Map([[initial.id, initial]]));
   expect(preview.resizing).toBeNull();
   expect(preview.showsOldLayout(initial.id)).toBe(false);

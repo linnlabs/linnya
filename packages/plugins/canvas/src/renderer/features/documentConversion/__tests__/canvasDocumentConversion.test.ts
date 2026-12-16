@@ -47,7 +47,7 @@ async function fixture(
     documentId: 'doc',
     requestId: input.requestId,
     sequence: 0,
-    results: [{ index: 0, status: 'applied', id: 'c1', reason: null }],
+    results: [{ index: 0, status: 'applied', id: conclusion.id, reason: null }],
     refs: {},
   })
 ) {
@@ -185,7 +185,7 @@ describe('文字卡保存为文档', () => {
       documentId: 'doc',
       requestId: input.requestId,
       sequence: 0,
-      results: [{ index: 0, status: 'skipped', id: 'c1', reason: 'stale_field' }],
+      results: [{ index: 0, status: 'skipped', id: conclusion.id, reason: 'stale_field' }],
       refs: {},
     }));
     await f.conversion.open(conclusion);

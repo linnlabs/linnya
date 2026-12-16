@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  CanvasCardIdSchema,
   CanvasCardSchema,
   createCanvasPlainTextDocument,
   type CanvasColor,
@@ -9,6 +10,7 @@ import {
 import { planCanvasSceneMotion } from '../index';
 
 const source = { kind: 'user', conversationId: null, runId: null };
+const id = (value: string) => CanvasCardIdSchema.parse(value);
 const card = (id: string, x = 0, y = 0, text = '正文', color: CanvasColor = 'white') =>
   CanvasCardSchema.parse({
     id,
@@ -45,16 +47,16 @@ it('plans explicit mixed add/move/remove while excluding body/color-only changes
     planCanvasSceneMotion({
       before,
       after,
-      animateIds: ['c4', 'c1', 'c2', 'c3', 'c5', 'c6', 'c99', 'c1'],
-      protectedIds: new Set(['c6']),
+      animateIds: ['c4', 'c1', 'c2', 'c3', 'c5', 'c6', 'c99', 'c1'].map(id),
+      protectedIds: new Set(['c6'].map(id)),
     })
   ).toEqual([
     { id: 'c4', kind: 'add', durationMs: 160 },
     { id: 'c1', kind: 'move', durationMs: 220 },
     { id: 'c3', kind: 'remove', durationMs: 120 },
   ]);
-  expect(before.get('c1')?.x).toBe(0);
-  expect(after.find(value => value.id === 'c1')?.x).toBe(20);
+  expect(before.get(id('c1'))?.x).toBe(0);
+  expect(after.find(value => value.id === id('c1'))?.x).toBe(20);
 });
 
 it('uses the explicit whole-batch fade for mixed new/existing/removed cards without individual sliding', () => {
@@ -63,7 +65,7 @@ it('uses the explicit whole-batch fade for mixed new/existing/removed cards with
     planCanvasSceneMotion({
       before,
       after: [card('c1', 10), card('c2', 0, 0, '改正文'), card('c4')],
-      animateIds: ['c1', 'c2', 'c3', 'c4'],
+      animateIds: ['c1', 'c2', 'c3', 'c4'].map(id),
       batch: true,
     })
   ).toEqual([
@@ -84,8 +86,8 @@ it('forces a 201-card batch but counts unique known unprotected cards before app
   const ordinary = planCanvasSceneMotion({
     before,
     after,
-    animateIds: [...ids, ...ids, 'c999'],
-    protectedIds: new Set(['c201']),
+    animateIds: [...ids, ...ids, id('c999')],
+    protectedIds: new Set([id('c201')]),
   });
   expect(ordinary).toHaveLength(200);
   expect(ordinary.every(value => value.kind === 'add' && value.durationMs === 160)).toBe(true);

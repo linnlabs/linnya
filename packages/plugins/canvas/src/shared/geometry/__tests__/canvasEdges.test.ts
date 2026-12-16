@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { CanvasCardSchema, CanvasEdgeSchema } from '../../model/definitions/canvasElement';
+import { CanvasCardSchema, CanvasEdgeSchema, type CanvasCardId } from '../../model/definitions/canvasElement';
 import { createCanvasEdgeLayout, layoutCanvasEdges, resolveCanvasEdgeGeometry } from '../functions/canvasEdgeGeometry';
 import { flattenCanvasCubic } from '../functions/flattenCanvasCubic';
 
@@ -77,7 +77,7 @@ it('拖动使用当前倍率细分仍保持相同屏幕误差，低倍率不承�
   }
   expect(counts[2]).toBeLessThan(counts[4]);
 });
-const straight = (id: string, from: string, to: string) => ({ ...edge(id), lineStyle: 'straight' as const,
+const straight = (id: string, from: CanvasCardId, to: CanvasCardId) => ({ ...edge(id), lineStyle: 'straight' as const,
   from: { kind: 'card' as const, cardId: from, side: 'auto' as const }, to: { kind: 'card' as const, cardId: to, side: 'auto' as const } });
 it('同一对卡之间的正反两条直线分成平行的两道，标签沿线前后错开；直线配曲线时不分道', () => {
   const forward = straight('e1', a.id, b.id), backward = straight('e2', b.id, a.id);

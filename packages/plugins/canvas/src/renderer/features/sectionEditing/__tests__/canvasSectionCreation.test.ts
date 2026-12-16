@@ -4,7 +4,8 @@ import {
   CANVAS_SECTION_DEFAULT_HEIGHT,
   CANVAS_SECTION_DEFAULT_WIDTH,
   CanvasCardIdSchema,
-  type CanvasDocumentSnapshot,
+  CanvasSectionCardSchema,
+  type CanvasSnapshot,
 } from '@plugin/canvas/shared';
 import type { CanvasDocumentSession } from '../../canvasDocument';
 import { createCanvasSectionEditing } from '../orchestration/createCanvasSectionEditing';
@@ -12,39 +13,54 @@ import { createCanvasSectionEditing } from '../orchestration/createCanvasSection
 const sectionId = CanvasCardIdSchema.parse('c7');
 
 it('在空白处新建分区：按默认尺寸落在给定位置，不带成员，随后选中并进入标题编辑', async () => {
-  const snapshot = shallowRef<CanvasDocumentSnapshot | null>({
+  const section = CanvasSectionCardSchema.parse({
+    id: sectionId,
+    type: 'section',
+    schemaVersion: 1,
+    revision: 1,
+    order: 'a0',
+    color: 'white',
+    locked: false,
+    createdBy: { kind: 'user', conversationId: null, runId: null },
+    updatedBy: { kind: 'user', conversationId: null, runId: null },
+    createdAt: 0,
+    updatedAt: 0,
+    x: 120,
+    y: 80,
+    width: CANVAS_SECTION_DEFAULT_WIDTH,
+    height: CANVAS_SECTION_DEFAULT_HEIGHT,
+    parentId: null,
+    data: { title: '' },
+  });
+  const snapshot = shallowRef<CanvasSnapshot | null>({
     schemaVersion: 1,
     documentId: 'doc',
     sequence: 0,
     elements: [],
   });
-  const commit = vi.fn(async (operations: readonly unknown[]) => {
-    // 提交返回时，正式快照里已经有这个分区；标题编辑从快照读它。
-    snapshot.value = {
-      schemaVersion: 1,
-      documentId: 'doc',
-      sequence: 1,
-      elements: [
-        {
-          id: sectionId,
-          type: 'section',
-          x: 120,
-          y: 80,
-          width: CANVAS_SECTION_DEFAULT_WIDTH,
-          height: CANVAS_SECTION_DEFAULT_HEIGHT,
-          zIndex: 0,
-          revision: 1,
-          color: 'white',
-          locked: false,
-          data: { title: '' },
-        },
-      ],
-    } as unknown as CanvasDocumentSnapshot;
-    return { refs: { $section: sectionId }, operations };
-  });
+  const commit = vi.fn(
+    async (
+      _operations: Parameters<CanvasDocumentSession['commit']>[0]
+    ): ReturnType<CanvasDocumentSession['commit']> => {
+      // 提交返回时，正式快照里已经有这个分区；标题编辑从快照读它。
+      snapshot.value = {
+        schemaVersion: 1,
+        documentId: 'doc',
+        sequence: 1,
+        elements: [section],
+      };
+      return {
+        documentId: 'doc',
+        requestId: 'request-1',
+        sequence: 1,
+        results: [{ index: 0, status: 'applied', id: sectionId, reason: null }],
+        refs: { $section: sectionId },
+      };
+    }
+  );
   const select = vi.fn(async () => {});
   const editing = createCanvasSectionEditing({
-    session: { state: { snapshot }, commit } as unknown as CanvasDocumentSession,
+    session: { state: { snapshot }, commit },
     select,
     readDark: () => false,
   });

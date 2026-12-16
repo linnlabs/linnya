@@ -64,6 +64,7 @@ function fixture(
       resolveImageSource: vi.fn(),
       open: vi.fn(),
       documentTitles: () => new Map(),
+      documentIcon: async () => null,
       contentIdentity: () => ({ scope: '', revision: '' }),
       loading: () => false,
       referencesVisible: () => null,

@@ -31,7 +31,7 @@ async function fixture(beforeMutation?: () => Promise<boolean>) {
   });
   await session.open('doc');
   const groups = vi.fn(async (): Promise<CanvasAgentGroup[]> => []);
-  const withdraw = vi.fn(async (input: Parameters<CanvasAgentReviewPort['withdraw']>[0]) => ({
+  const withdraw = vi.fn<CanvasAgentReviewPort['withdraw']>(async input => ({
     commit: {
       documentId: 'doc',
       requestId: input.requestId,

@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { JsonValueSchema } from '@app/schemas';
 import {
   CanvasCardIdSchema,
   createCanvasPlainTextDocument,
@@ -12,6 +13,7 @@ import {
   type CanvasDocumentPort,
 } from '../../canvasDocument';
 import { createCanvasTextCreation } from '..';
+const jsonContent = (text: string) => JsonValueSchema.parse(createCanvasPlainTextDocument(text));
 async function fixture() {
   const commit = vi.fn(
     async (input: Parameters<CanvasDocumentPort['commit']>[0]): Promise<CanvasCommitResult> => ({
@@ -63,7 +65,7 @@ it('空白创建只存在本地，Escape/blur结束不写库也不进入撤销�
     { x: 20, y: 30 },
     { kind: 'card', cardId: CanvasCardIdSchema.parse('c1'), side: 'right' }
   );
-  f.creation.update(createCanvasPlainTextDocument('  '));
+  f.creation.update(jsonContent('  '));
   expect(await f.creation.save(true)).toBe(true);
   expect(f.creation.state.draft.value).toBeNull();
   expect(f.commit).not.toHaveBeenCalled();
@@ -79,7 +81,7 @@ it('文字卡和连线只在首次有效保存时共同提交，保持松手边�
   };
   f.creation.begin({ x: 20, y: 100 }, from);
   f.creation.measure(80);
-  f.creation.update(createCanvasPlainTextDocument('新想法'));
+  f.creation.update(jsonContent('新想法'));
   expect(await f.creation.save(true)).toBe(true);
   expect(f.commit).toHaveBeenCalledTimes(1);
   expect(f.commit.mock.calls[0]?.[0]).toMatchObject({
@@ -111,10 +113,10 @@ it('请求期间的继续输入交给已创建卡片，不丢字；失败保留�
       })
   );
   f.creation.begin({ x: 0, y: 0 });
-  f.creation.update(createCanvasPlainTextDocument('第一版'));
+  f.creation.update(jsonContent('第一版'));
   const saving = f.creation.save(false);
   await Promise.resolve();
-  f.creation.update(createCanvasPlainTextDocument('第二版'));
+  f.creation.update(jsonContent('第二版'));
   resolve({
     documentId: 'doc',
     requestId: 'request',
@@ -146,7 +148,7 @@ it('回包丢失后确认只重发冻结正文，新输入在接纳真实卡片�
   f.creation.begin({ x: 0, y: 0 }, null, '第一版');
   const saving = f.creation.save(false);
   await vi.waitFor(() => expect(f.session.deliveryNotice.value).not.toBeNull());
-  f.creation.update(createCanvasPlainTextDocument('第二版'));
+  f.creation.update(jsonContent('第二版'));
   await f.session.retryDelivery();
   expect(await saving).toBe(true);
   expect(f.commit.mock.calls[0]?.[0]).toEqual(f.commit.mock.calls[1]?.[0]);

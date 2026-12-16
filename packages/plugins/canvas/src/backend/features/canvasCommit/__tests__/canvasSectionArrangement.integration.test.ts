@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { describe, expect, it } from 'vitest';
 import { canvasPluginMigrations } from '../../../persistence/migrations';
 import { createEmptyCanvasDocument, readCanvasCommitState, readCanvasSnapshot } from '../persistence/canvasRepository';
@@ -24,7 +25,7 @@ function fixture() {
   const database = new Database(':memory:');
   database.pragma('foreign_keys = ON');
   database.exec('CREATE TABLE workspace_nodes (id TEXT PRIMARY KEY)');
-  for (const migration of canvasPluginMigrations) migration.up(database);
+  for (const migration of canvasPluginMigrations) migration.up(adaptPluginMigrationDatabase(database));
   database.prepare('INSERT INTO workspace_nodes VALUES (?)').run('canvas');
   createEmptyCanvasDocument(database, 'canvas');
   return database;
@@ -114,7 +115,7 @@ describe('arranging sections created in the same batch', () => {
       // 每个区的第 j 张卡连到下一个区的倒数第 j 张：按卡片顺序排，相邻两区之间的线全部交叉。
       const links: (readonly [number, number])[] = [];
       for (let section = 0; section < 6; section++) for (let j = 0; j < 4; j++) links.push([section + 7 * j, section + 1 + 7 * (3 - j)]);
-      const operations: CanvasCommand[] = [...seedOperations(), ...links.map(([from, to]): CanvasCommand => ({ op: 'connect', from: `$card${from}`, to: `$card${to}`, label: '', direction: 'forward', lineStyle: 'curve' }))];
+      const operations: CanvasCommand[] = [...seedOperations(), ...links.map(([from, to]): CanvasCommand => ({ op: 'connect', from: `$card${from}`, to: `$card${to}`, label: '', direction: 'forward', lineStyle: 'curve', linePattern: 'solid' }))];
       const preview = planCanvasCommit({ state: readCanvasCommitState(database, 'canvas'), operations, actor: agent, origin: 'preview', claims: [], now: 1 });
       const planned = snapshotOf(preview.state.elements.map(row => row.element), preview.state.sequence);
       const options = resolveCanvasLayoutOptions({ algorithm: 'layered', direction: 'right', columns: 1, sectionsPerLine: 7, followSectionLinks: true }, preview.refs);

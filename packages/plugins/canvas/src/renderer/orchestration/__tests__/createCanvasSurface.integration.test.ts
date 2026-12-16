@@ -12,6 +12,7 @@ import { canvasText } from '../../features/localization';
 import { canvasStatusItems } from '../../functions/canvasStatusItems';
 import {
   CanvasCardSchema,
+  CanvasSectionCardSchema,
   CanvasTextCardSchema,
   createCanvasPlainTextDocument,
   type CanvasCardId,
@@ -75,7 +76,7 @@ interface FakeDrag {
   position: { x: number; y: number } | null;
   emit?: () => void;
   /** 模拟用户在 kernel 上的操作（双击打开等）。 */
-  send?: (intent: CanvasKernelIntent) => Promise<void> | undefined;
+  send?: (intent: CanvasKernelIntent) => void;
 }
 function mockKernel(previewCleared = vi.fn(), drag: FakeDrag = { ids: [], position: null }) {
   vi.mocked(createPixiCanvasKernel).mockImplementation(async options => {
@@ -102,6 +103,7 @@ function mockKernel(previewCleared = vi.fn(), drag: FakeDrag = { ids: [], positi
       hasBitmap: () => false,
       readRasterReceipt: () => null,
       setDragPreview() {},
+      setResizePreview() {},
       clearDragPreview() {
         previewCleared();
         options.onIntent?.({ kind: 'preview-changed' });
@@ -122,6 +124,8 @@ function mockKernel(previewCleared = vi.fn(), drag: FakeDrag = { ids: [], positi
       press: () => undefined,
       setSelectedEdge() {},
       setHoveredCard() {},
+      setHoveredEdge() {},
+      setTagNames() {},
       setDocumentTitles() {},
       setThumbnailCards() {},
       setRasterAwaited() {},
@@ -501,7 +505,7 @@ it('改分区标题时换选到别的卡（例如拖进一张图片后选中它�
   prepareBrowser();
   mockKernel();
   const note = existingTextCard();
-  const section = CanvasCardSchema.parse({
+  const section = CanvasSectionCardSchema.parse({
     ...note,
     id: 'c2',
     type: 'section',

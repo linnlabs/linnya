@@ -12,7 +12,7 @@ function fixture(cards = [card('c1', 0), card('c2', 200), card('c3', 200, 200)])
   let selection: readonly CanvasCardId[] = [];
   const reveal = vi.fn(), select = vi.fn(async (ids: readonly CanvasCardId[]) => { selection = ids; });
   const navigation = createCanvasKeyboardNavigation({ elements: () => cards, selection: () => selection, select, reveal });
-  const actions: CanvasKeyboardActions = { isEditing: () => false, selection: () => selection, allIds: () => cards.map(item => item.id), zoomValue: () => 1, duplicate: vi.fn(), undo: vi.fn(), remove: vi.fn(), edit: vi.fn(), escape: vi.fn(), select, fit: vi.fn(), zoom: vi.fn(), move: vi.fn(), navigation };
+  const actions: CanvasKeyboardActions = { isEditing: () => false, selection: () => selection, allIds: () => cards.map(item => item.id), zoomValue: () => 1, duplicate: vi.fn(), group: vi.fn(), undo: vi.fn(), remove: vi.fn(), edit: vi.fn(), escape: vi.fn(), select, fit: vi.fn(), zoom: vi.fn(), move: vi.fn(), navigation };
   return { actions, cards, select, reveal, selection: () => selection, handler: createCanvasKeyboardHandler(actions) };
 }
 it('Tab逐卡朗读且首尾可离开画布；锁定卡仍可选择，不生成移动写入', async () => {

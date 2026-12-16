@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +18,7 @@ import { createCanvasPlainTextDocument, type CanvasAgentCommitResult } from '../
 const add = { op: 'addText', content: createCanvasPlainTextDocument('Example'), width: 240, height: 120 };
 function fixture() {
   const database = new Database(':memory:'); database.pragma('foreign_keys = ON'); database.exec('CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY)');
-  for (const migration of canvasPluginMigrations) migration.up(database);
+  for (const migration of canvasPluginMigrations) migration.up(adaptPluginMigrationDatabase(database));
   database.prepare('INSERT INTO workspace_nodes VALUES (?)').run('doc'); initializeCanvasDocument(database, 'doc');
   let history = createCanvasHistoryRuntime({ database }); let next = 0;
   const user: CanvasCommitActor = { source: { kind: 'user', conversationId: null, runId: null }, viewId: 'view' };
@@ -200,7 +201,7 @@ describe('Canvas durable Agent change groups', () => {
     const directory = mkdtempSync(join(tmpdir(), 'canvas-groups-')); const filename = join(directory, 'workspace.db');
     let database = new Database(filename);
     try {
-      database.pragma('foreign_keys = ON'); database.exec('CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY)'); for (const migration of canvasPluginMigrations) migration.up(database);
+      database.pragma('foreign_keys = ON'); database.exec('CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY)'); for (const migration of canvasPluginMigrations) migration.up(adaptPluginMigrationDatabase(database));
       database.prepare('INSERT INTO workspace_nodes VALUES (?)').run('doc'); initializeCanvasDocument(database, 'doc');
       const first = createCanvasHistoryRuntime({ database });
       first.commit({ request: { documentId: 'doc', requestId: 'add', operations: [add] }, actor: { source: { kind: 'user', conversationId: null, runId: null }, viewId: 'view' }, now: 1 });

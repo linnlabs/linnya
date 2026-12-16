@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createCanvasPlainTextDocument, type CanvasSnapshot } from '../../../../shared';
@@ -14,7 +15,7 @@ const databases: Database.Database[] = [];
 function fixture() {
   const database = new Database(':memory:'); databases.push(database);
   database.pragma('foreign_keys=ON'); database.exec("CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY); INSERT INTO workspace_nodes VALUES ('doc')");
-  for (const migration of canvasPluginMigrations) migration.up(database);
+  for (const migration of canvasPluginMigrations) migration.up(adaptPluginMigrationDatabase(database));
   initializeCanvasDocument(database, 'doc');
   const history = createCanvasHistoryRuntime({ database });
   const snapshot = () => readCanvasSnapshot(database, 'doc');
