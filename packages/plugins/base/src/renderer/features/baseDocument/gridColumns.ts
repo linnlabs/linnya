@@ -1,3 +1,4 @@
+import { toTaskOptions } from '@plugin/base/shared';
 import type { BaseColumn, BaseLayout } from '../../../shared/features/baseDocument/layout';
 import type { BaseView } from '../../../shared/definitions/view';
 import { agentLockReason } from '../../../shared/features/agentAccess/columnAccess';
@@ -27,7 +28,7 @@ export function gridColumns(layout: BaseLayout, visible: readonly BaseColumn[], 
       targetTagId: col.targetTagId,
       settings: col.settings,
       choiceDisplay: col.choiceDisplay,
-      options: col.options,
+      options: col.options ? toTaskOptions(col.options, col.unclaimableOptionIds) : col.options,
       generation: col.generation,
       ...(agentLock ? { agentLock } : {}),
       ...(col.unique ? { unique: col.unique } : {}),

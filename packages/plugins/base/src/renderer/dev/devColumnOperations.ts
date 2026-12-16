@@ -65,7 +65,11 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
   let optionIdSeq = 0;
   let createdColSeq = 0;
   let forceStaleOnce = Boolean(deps.stalePreviewOnce);
-  const assignOptionIds = (options: readonly BaseColumnOption[] | undefined): SemanticSelectOption[] | undefined =>
+  type StoredOption = Omit<SemanticSelectOption, 'id' | 'category'> & {
+    readonly id?: string;
+    readonly category?: SemanticSelectOption['category'];
+  };
+  const assignOptionIds = (options: readonly StoredOption[] | undefined): SemanticSelectOption[] | undefined =>
     options?.map(opt => (opt.id ? { ...opt, id: opt.id } : { ...opt, id: `opt_dev_${++optionIdSeq}` }));
 
   /** 单列新建和批量建列共用：合成数据也按任务用途记下待分诊标记，开发页能看到任务列的样子。 */

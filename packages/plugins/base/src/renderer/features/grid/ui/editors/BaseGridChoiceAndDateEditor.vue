@@ -114,7 +114,9 @@ const statusGroupedOptions = computed(() => {
         ? tGrid(
             bucket.category === 'none'
               ? 'base.grid.optionCategory.none'
-              : OPTION_CATEGORY_LABEL_KEYS[bucket.category]
+              : bucket.category === 'triage'
+                ? 'base.grid.taskColumn.triage'
+                : OPTION_CATEGORY_LABEL_KEYS[bucket.category]
           )
         : '',
       items: bucket.options.map(option => ({ option, flatIndex: flatIndex++ })),

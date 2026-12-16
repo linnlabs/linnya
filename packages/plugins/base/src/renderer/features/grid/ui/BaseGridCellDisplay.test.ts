@@ -60,6 +60,7 @@ describe('BaseGridCellDisplay status without a category', () => {
     type: 'status',
     width: 120,
     options: [
+      { id: 'triage', name: '待分诊', category: 'triage', color: 'gray' },
       { id: 'ready', name: '可开工', category: 'todo', color: 'gray' },
       { id: 'paused', name: '暂停', color: 'orange' },
     ],
@@ -88,6 +89,7 @@ describe('BaseGridCellDisplay status without a category', () => {
   }
 
   it('draws a neutral dash for an uncategorized option and the open circle only for todo', () => {
+    expect(iconOf('triage')).toEqual({ category: 'triage', icon: 'question' });
     expect(iconOf('ready')).toEqual({ category: 'todo', icon: 'progress-circle' });
     expect(iconOf('paused')).toEqual({ category: 'none', icon: 'subtract' });
   });

@@ -20,7 +20,7 @@ import type { GridColumnMenuActionItem } from '../definitions/columnMenuTypes';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 
 
-export type GridOptionCategory = NonNullable<BaseColumnOption['category']>;
+export type GridOptionCategory = NonNullable<Exclude<BaseColumnOption['category'], 'triage'>>;
 export type GridOptionColor = NonNullable<BaseColumnOption['color']>;
 /**
  * 编辑中的选项类别。待分诊只用于任务状态列：存储时是待办加本表的不领取标记，
