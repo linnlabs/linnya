@@ -1,6 +1,7 @@
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import { isDeepStrictEqual } from 'node:util';
+import { isRecord } from '@linnya/foundation';
 import type { runSupervisor } from '@linnlabs/linnkit/runtime-kernel';
 import { RunIdSchema } from '@linnlabs/linnkit/contracts';
 import { CONVERSATION_RUN_KIND } from '../definitions/conversationRunKind';
@@ -29,6 +30,7 @@ interface RunRow {
 }
 
 interface ExistingRunOwnerRow {
+  standalone: number;
   conversation_id: string;
   status: string;
   paused_ts: number | null;
@@ -52,10 +54,8 @@ function isRunStatus(value: string): value is RunStatus {
 
 function parseRecordJson(value: string | null): Record<string, unknown> | undefined {
   if (!value) return undefined;
-  const parsed = JSON.parse(value) as unknown;
-  return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-    ? (parsed as Record<string, unknown>)
-    : undefined;
+  const parsed: unknown = JSON.parse(value);
+  return isRecord(parsed) ? parsed : undefined;
 }
 
 function parseIterationBudget(value: string | null): RunRecord['iterationBudget'] {
@@ -127,10 +127,29 @@ function matchesStatus(candidate: RunStatus, filter: ListRunsFilter['status']): 
   return Array.isArray(filter) ? filter.includes(candidate) : candidate === filter;
 }
 
+// 仅 Supervisor 的控制面合并读取；EventStore、对话列表和活动投影只读有对话外键的 runs。
+const stateColumns = [
+  'agent_spec_id', 'status', 'current_node', 'start_ts', 'updated_ts', 'paused_ts',
+  'pause_reason', 'iterations_used', 'iteration_budget_json', 'error_json', 'metadata_json',
+] as const satisfies readonly (keyof RunRow)[];
+const registryColumns = stateColumns.join(', ');
+const stateValues = stateColumns.map(column => `@${column}`).join(', ');
+// 首次登记时间与归属保持不变。两种运行使用相同的状态转移和 CAS 规则。
+const updateState = stateColumns.filter(column => column !== 'start_ts')
+  .map(column => `${column} = excluded.${column}`).join(', ');
+const registryRows = `(
+  SELECT id, conversation_id, parent_run_id, 0 AS standalone, ${registryColumns} FROM runs
+  UNION ALL
+  SELECT id, id AS conversation_id, NULL AS parent_run_id, 1 AS standalone, ${registryColumns}
+  FROM standalone_agent_runs
+)`;
+
 export class SQLiteRunRegistryStore implements RunRegistryStore {
   private loadRecordStmt?: Database.Statement<[string], RunRow>;
   private existingOwnerStmt?: Database.Statement<[string], ExistingRunOwnerRow>;
   private saveRunStmt?: Database.Statement;
+  private saveStandaloneStmt?: Database.Statement;
+  private standaloneStmt?: Database.Statement<[string]>;
   private deleteFactsCheckStmt?: Database.Statement<[string, string], RunFactsRow>;
   private deleteRunStmt?: Database.Statement<[string], { conversation_id: string }>;
 
@@ -138,26 +157,7 @@ export class SQLiteRunRegistryStore implements RunRegistryStore {
 
   private getLoadRecordStmt(): Database.Statement<[string], RunRow> {
     this.loadRecordStmt ??= this.db.prepare<[string], RunRow>(
-      `
-      SELECT
-        id,
-        conversation_id,
-        parent_run_id,
-        agent_spec_id,
-        status,
-        current_node,
-        start_ts,
-        updated_ts,
-        paused_ts,
-        pause_reason,
-        iterations_used,
-        iteration_budget_json,
-        error_json,
-        metadata_json
-      FROM runs
-      WHERE id = ?
-      LIMIT 1
-    `
+      `SELECT * FROM ${registryRows} WHERE id = ?`
     );
     return this.loadRecordStmt;
   }
@@ -165,8 +165,8 @@ export class SQLiteRunRegistryStore implements RunRegistryStore {
   private getExistingOwnerStmt(): Database.Statement<[string], ExistingRunOwnerRow> {
     this.existingOwnerStmt ??= this.db.prepare<[string], ExistingRunOwnerRow>(
       `
-      SELECT conversation_id, status, paused_ts
-      FROM runs
+      SELECT conversation_id, status, paused_ts, standalone
+      FROM ${registryRows}
       WHERE id = ?
       LIMIT 1
     `
@@ -174,44 +174,45 @@ export class SQLiteRunRegistryStore implements RunRegistryStore {
     return this.existingOwnerStmt;
   }
 
-  private getSaveRunStmt(): Database.Statement {
-    this.saveRunStmt ??= this.db.prepare(
-      `
-      INSERT INTO runs (
-        id,
-        conversation_id,
-        kind,
-        status,
-        parent_run_id,
-        agent_spec_id,
-        current_node,
-        start_ts,
-        updated_ts,
-        end_ts,
-        paused_ts,
-        pause_reason,
-        iterations_used,
-        iteration_budget_json,
-        error_json,
-        metadata_json
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  isStandalone(runId: string): boolean {
+    this.standaloneStmt ??= this.db.prepare<[string]>('SELECT 1 FROM standalone_agent_runs WHERE id = ?');
+    return this.standaloneStmt.get(runId) !== undefined;
+  }
+
+  private saveRecord(record: RunRecord, standalone: boolean): void {
+    const state = {
+      id: record.runId,
+      agent_spec_id: record.agentSpecId ?? null,
+      status: record.status,
+      current_node: record.currentNode ?? null,
+      start_ts: record.startedAt,
+      updated_ts: record.updatedAt,
+      paused_ts: record.pausedAt ?? null,
+      pause_reason: record.pauseReason ?? null,
+      iterations_used: record.iterationsUsed ?? null,
+      iteration_budget_json: toJson(record.iterationBudget),
+      error_json: toJson(record.errorIfAny),
+      metadata_json: toJson(record.metadata),
+    } satisfies Pick<RunRow, 'id' | typeof stateColumns[number]>;
+    if (standalone) {
+      this.saveStandaloneStmt ??= this.db.prepare(`
+        INSERT INTO standalone_agent_runs (id, ${registryColumns}) VALUES (@id, ${stateValues})
+        ON CONFLICT(id) DO UPDATE SET ${updateState}`);
+      this.saveStandaloneStmt.run(state);
+      return;
+    }
+    this.saveRunStmt ??= this.db.prepare(`
+      INSERT INTO runs (id, conversation_id, kind, parent_run_id, end_ts, ${registryColumns})
+      VALUES (@id, @conversation_id, @kind, @parent_run_id, @end_ts, ${stateValues})
       ON CONFLICT(id) DO UPDATE SET
-        status = excluded.status,
-        parent_run_id = excluded.parent_run_id,
-        agent_spec_id = excluded.agent_spec_id,
-        current_node = excluded.current_node,
-        updated_ts = excluded.updated_ts,
-        end_ts = excluded.end_ts,
-        paused_ts = excluded.paused_ts,
-        pause_reason = excluded.pause_reason,
-        iterations_used = excluded.iterations_used,
-        iteration_budget_json = excluded.iteration_budget_json,
-        error_json = excluded.error_json,
-        metadata_json = excluded.metadata_json
-    `
-    );
-    return this.saveRunStmt;
+        parent_run_id = excluded.parent_run_id, end_ts = excluded.end_ts, ${updateState}`);
+    this.saveRunStmt.run({
+      ...state,
+      conversation_id: record.conversationId,
+      kind: CONVERSATION_RUN_KIND.AGENT,
+      parent_run_id: record.parentRunId ?? null,
+      end_ts: resolveEndTs(record),
+    });
   }
 
   private getDeleteFactsCheckStmt(): Database.Statement<[string, string], RunFactsRow> {
@@ -281,30 +282,19 @@ export class SQLiteRunRegistryStore implements RunRegistryStore {
   saveInTransaction(record: RunRecord): void {
     const existingOwner = this.getExistingOwnerStmt().get(record.runId);
 
-    if (existingOwner && existingOwner.conversation_id !== record.conversationId) {
+    const standalone = record.metadata?.standalone === true;
+    if (standalone && (record.parentRunId || record.conversationId !== record.runId)) {
+      throw new Error('Standalone Agent requires its own root run scope');
+    }
+    if (existingOwner && (existingOwner.conversation_id !== record.conversationId ||
+      Boolean(existingOwner.standalone) !== standalone)) {
       throw new Error(
         `[SQLiteRunRegistryStore] run ${record.runId} belongs to conversation ${existingOwner.conversation_id}, cannot save it for ${record.conversationId}`
       );
     }
 
-    this.getSaveRunStmt().run(
-      record.runId,
-      record.conversationId,
-      CONVERSATION_RUN_KIND.AGENT,
-      record.status,
-      record.parentRunId ?? null,
-      record.agentSpecId ?? null,
-      record.currentNode ?? null,
-      record.startedAt,
-      record.updatedAt,
-      resolveEndTs(record),
-      record.pausedAt ?? null,
-      record.pauseReason ?? null,
-      record.iterationsUsed ?? null,
-      toJson(record.iterationBudget),
-      toJson(record.errorIfAny),
-      toJson(record.metadata)
-    );
+    this.saveRecord(record, standalone);
+    if (standalone) return;
     // 运行中会反复保存当前节点和迭代数；只有新运行、状态或暂停收口变化才影响对话的运行状态。
     if (
       !existingOwner
@@ -348,30 +338,15 @@ export class SQLiteRunRegistryStore implements RunRegistryStore {
       parameters.push(...statuses);
     }
     const whereClause = predicates.length === 0 ? '' : `WHERE ${predicates.join(' AND ')}`;
-    const statement = this.db.prepare(
+    const statement = this.db.prepare<Array<string | number>, RunRow>(
       `
-      SELECT
-        id,
-        conversation_id,
-        parent_run_id,
-        agent_spec_id,
-        status,
-        current_node,
-        start_ts,
-        updated_ts,
-        paused_ts,
-        pause_reason,
-        iterations_used,
-        iteration_budget_json,
-        error_json,
-        metadata_json
-      FROM runs
+      SELECT * FROM ${registryRows}
       ${whereClause}
       ORDER BY start_ts DESC, COALESCE(updated_ts, start_ts) DESC, id DESC
     `
     );
     // predicate 只由固定字段与占位符组成；按 conversation/status 查询不会先物化全表。
-    const rows = statement.all(...parameters) as RunRow[];
+    const rows = statement.all(...parameters);
 
     const filtered = rows
       .map(mapRowToRunRecord)
@@ -402,6 +377,10 @@ export class SQLiteRunRegistryStore implements RunRegistryStore {
   }
 
   async delete(runId: string): Promise<void> {
+    if (this.isStandalone(runId)) {
+      this.db.prepare('DELETE FROM standalone_agent_runs WHERE id = ?').run(runId);
+      return;
+    }
     const fact = this.getDeleteFactsCheckStmt().get(runId, runId);
     if (fact) {
       throw new Error(

@@ -60,6 +60,23 @@ export const CONVERSATION_SCHEMAS = [
     FOREIGN KEY(conversation_id) REFERENCES conversations(conversation_id) ON DELETE CASCADE
   )`,
 
+  // 独立 Agent 没有对话外键。只登记控制态，运行自身就是事件路由范围，不承接历史事实。
+  `CREATE TABLE IF NOT EXISTS standalone_agent_runs (
+    id TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    agent_spec_id TEXT,
+    current_node TEXT,
+    start_ts INTEGER NOT NULL,
+    updated_ts INTEGER NOT NULL,
+    paused_ts INTEGER,
+    pause_reason TEXT,
+    iterations_used INTEGER,
+    iteration_budget_json TEXT,
+    error_json TEXT,
+    metadata_json TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_standalone_agent_runs_status ON standalone_agent_runs(status, start_ts)`,
+
   // 事件表（事实源）。身份由窄列/runs 关系持有，payload 只保存事件专属 body。
   `CREATE TABLE IF NOT EXISTS events (
     id TEXT PRIMARY KEY,

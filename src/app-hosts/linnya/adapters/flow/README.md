@@ -26,7 +26,7 @@ Flow 不负责：
 
 ## 2. 执行链
 
-一次 foreground 或 auxiliary 执行遵循固定顺序：
+一次写入对话的 foreground 或 auxiliary 执行遵循固定顺序：
 
 1. Router 建立当前 HTTP/SSE transport；
 2. FlowOrchestrator 准备 incoming events 与 history；
@@ -65,6 +65,12 @@ incoming facts 与 generated facts 的写入入口不同是有意设计：incomi
 应用装配层必须通过 `FlowRuntimePersistencePort` 把同一个 Linnkit EventStore 与同一游标生成器显式交给 Flow。FlowOrchestrator 不读取进程全局 EventStore，也不自行创建 MemoryEventStore。RunSupervisor registration 与 EventBus persistence 必须消费这一个注入实例；incoming facts 虽经 ConversationPersistencePort 写入，但它与 Linnkit adapter 必须连接同一个底层事实库。
 
 父运行的 abort 必须当场触发 Command owner 的 `endAgentRun`，不能等 Graph 或阻塞的 Shell 返回后才开始停止。取消与正常终态共享同一个收口 promise；命令进程、CLI 派生工作与输出都结算后，最外层执行栈才释放停止屏障。正常 `wait_user` 继续保持原暂停语义。
+
+### 2.1 无对话的独立运行
+
+文档审阅需要工具与多轮推理。显式关闭持久化且未指定对话的请求由 [独立运行规则](./functions/isStandaloneRun.ts) 识别。Host 用新生成的根运行编号作为 Linnkit 的路由范围，固定走辅助通道且不投影到对话。它不查对话历史，不创建会话、对话运行、恢复描述或事件，也不写需要对话外键的 Audit 信封。模型和工具结果仍经 EventBus 送给当前请求。批注由文档工具按自己的业务规则保存。
+
+同一个 Supervisor 在 [RunRegistry](../persistence/run-registry/sqlite-run-registry.store.ts) 的 `standalone_agent_runs` 登记控制态，保留按编号取消、完成屏障和[费用账](../token-accounting/README.md)。连接关闭会中止独立运行。工具轮次之间仍使用 Graph 断点，先结算终态再释放断点。独立运行只用于无需暂停、交互或子运行的任务，异常重启时按[恢复规则](../../application/run-resumption/README.md#存储与释放)收口，不重放工具。带真实对话编号的辅助请求仍归原对话，断开只停止投递。
 
 ## 3. 唯一生成事实链
 
@@ -117,7 +123,7 @@ RunEventPersistence 的首个写入错误会阻止后续写入；drain 将错误
 - resume 使用原逻辑 run_id，但当前 transport 拥有新的 execution_id；
 - response command 的 `runId / interactionId / toolCallId / checkpointRevision / resumeToken` 只交给 RunSupervisor claim；Host 通过 `interactive-run/functions/buildInteractionResponseIncomingEvent.ts` 创建 terminal `tool_output`，其中 interaction 只含 `status / submittedAt / response`；
 - `approved` 不得只把裸 `{ "action": "approve" }` 当作模型 observation。Host 在上述 committed fact 边界明确投影“用户已经批准、等待条件已经满足、不得重复请求同一确认”；结构化 `data` 和 `metadata.interaction` 仍保存原始事实。`submitted / modified / skipped` 继续保留工具 owner 组织的领域 observation，避免 Host 覆盖问卷答案或修改内容；
-- auxiliary 标题 run 使用独立 runId、`lane=auxiliary`、`visibility=none`，不能进入正文。
+- 对话内的辅助运行使用独立 runId、`lane=auxiliary`、`visibility=none`，不能进入正文。无需工具和历史的文字生成走[一次性调用](../../application/one-shot-generation/README.md)。
 
 ### 5.1 运行中插话
 

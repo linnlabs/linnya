@@ -100,10 +100,10 @@ export function createExecutionSettlement(
     }
 
     /*
-     * 落库与不落库（对话标题、补全、审阅等）的运行同一顺序：先写 completed，再释放资源和断点。
+     * 对话运行与独立审阅都先写 completed，再释放资源和断点。
      * 释放用例要求根运行已是终态，先删断点必然被拒；对可恢复运行，先删还会留下
      * “尚未 completed 却没有断点”的崩溃窗口。回答已经完成，清理失败不能把它改判为 failed，
-     * 只记日志：可恢复运行由启动维护补完释放，不落库运行的遗留断点由启动 GC 按保留窗口清理。
+     * 启动维护通过恢复描述或独立运行登记补完释放。
      */
     await ports.runHandle.markCompleted({
       currentNode: input.checkpointNodeId,

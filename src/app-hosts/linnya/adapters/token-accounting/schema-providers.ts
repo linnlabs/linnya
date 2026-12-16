@@ -12,6 +12,15 @@ export function getRunCostSchemaProviders(): ISchemaProvider[] {
       ],
     },
     {
+      name: 'standalone-agent-run-costs',
+      getSchema: () => [
+        `CREATE TABLE IF NOT EXISTS standalone_agent_run_costs (
+          run_id TEXT PRIMARY KEY REFERENCES standalone_agent_runs(id) ON DELETE CASCADE,
+          state_json TEXT NOT NULL
+        )`,
+      ],
+    },
+    {
       name: 'one-shot-usage',
       getSchema: () => [
         `CREATE TABLE IF NOT EXISTS one_shot_usage (

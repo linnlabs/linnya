@@ -42,7 +42,7 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 
 ## 5. 用量与诊断
 
-- Agent 运行的用量记在运行的费用账（`agent_run_costs`）。
+- Agent 的用量按运行记账。对话运行使用 `agent_run_costs`，文档审阅等[无对话的独立运行](../../src/app-hosts/linnya/adapters/flow/README.md#21-无对话的独立运行)使用 `standalone_agent_run_costs`。
 - 一次性调用的用量由统一入口自动记录，写入 `one_shot_usage`，按本地日期、用途和模型累计次数、成败、取消、token 和已知美元费用。每次模型请求都计入，包括重试。缺价或没有实际用量的请求另计未计价次数，不保存提示词和回复内容。
 - 失败写一条结构化日志，含用途、模型、错误码和耗时，不含正文。
 

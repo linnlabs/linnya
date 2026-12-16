@@ -50,7 +50,7 @@ root 与业务集成测试为准，孤立 adapter 通过测试不代表产品端
 `/next`，不写 user_input。有可发送草稿时走普通 Send；原暂停 run 与新请求通过同一 admission 事务替代，失败保留草稿与断点。仅编辑草稿不取消旧运行。HITL 仍须正式 interaction
 response，继续不代表批准。
 
-HTTP 的 pause 携带 expected_execution_id，continue 还携带 expected_updated_at；后端在控制锁与持久提交边界验证，不用时间戳单独判断旧命令。SSE 关闭只停止投递，不取消运行。Renderer 在没有 reader 时观察原 run 状态；Backend 不可达显示重连，不伪造 failed 终态。重启先恢复控制态，等待用户继续，不自动发起模型或工具调用。
+HTTP 的 pause 携带 expected_execution_id，continue 还携带 expected_updated_at；后端在控制锁与持久提交边界验证，不用时间戳单独判断旧命令。对话的 SSE 关闭只停止投递，不取消运行。Renderer 在没有 reader 时观察原 run 状态；Backend 不可达显示重连，不伪造 failed 终态。重启先恢复控制态，等待用户继续，不自动发起模型或工具调用。
 
 Conversation CLI 的 `resume <conversation-id> --run <run-id>` 先读取 exact
 settled pause，再把观察到的 execution/update fence 交给同一 Host
@@ -86,10 +86,12 @@ links 保留，不把未消费的进程内 claim 当成可恢复引用。
 
 根终态先落盘，随后收口暂停 child、释放 child 断点/描述，最后释放根；中途崩溃可重试。释放用例接收执行器的窄
 `clearCheckpoint`
-能力：运行中的 Host 必须调用 Graph 的公开清理入口，同时释放进程内 local、历史引用与工具上下文，不能只删除 SQLite 断点。普通回答与手动工具批次的 yielded 结果都遵循这条终态合同，不落库运行（对话标题、补全、审阅等，不可续跑）也一样；暂停和等待用户时仍保留恢复状态。启动回收尚无上一进程的 Graph 对象，才只注入持久断点清理。当前 child
+能力：运行中的 Host 必须调用 Graph 的公开清理入口，同时释放进程内 local、历史引用与工具上下文，不能只删除 SQLite 断点。普通回答、手动工具批次的 yielded 结果与未写入对话的运行都遵循这条终态合同。暂停和等待用户时仍保留恢复状态。启动回收尚无上一进程的 Graph 对象，才只注入持久断点清理。当前 child
 Graph 为单次调用对象，根执行器清理对应 child
 key 是释放共享持久断点，不表示跨实例访问 child 内存。Events、用户文档和最小累计 run
 cost 不随断点释放而删除；随其正式 owner 生命周期管理。用户明确删除对话仍先阻断 ingress、停止执行，再删除事实与资源。
+
+[文档审阅等独立运行](../../adapters/flow/README.md#21-无对话的独立运行)随请求断开而取消，没有可供继续的对话或 descriptor。进程异常退出后，Supervisor 将仍在执行的独立运行结算为 `failed / RUN_ABANDONED`。启动装配按登记归属清除遗留的独立运行断点，包括有待执行工具的断点，避免重放已写入文档的操作。
 
 ## 验证与当前限制
 

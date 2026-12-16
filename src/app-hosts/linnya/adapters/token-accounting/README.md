@@ -25,7 +25,7 @@ count surface、actual usage 校准样本和 run cost 聚合。
 - 只把 `confidence=actual` 的 response usage 配对成 route-isolated 校准样本。
 - 聚合 run/child-run token ledger，并在任一 actual usage 缺价时保持 cost
   unknown。
-- 生产通过 `agent_run_costs` 保存最小累计账本与父子关联，不依赖可关闭 Audit 或短期 Telemetry。
+- 对话运行通过 `agent_run_costs` 保存最小累计账本与父子关联。无对话的[独立运行](../flow/README.md#21-无对话的独立运行)使用 `standalone_agent_run_costs`，外键指向独立登记表。装配时按 RunRegistry 的实际归属选择账本，两者共享计价、持久化与释放规则，不依赖可关闭的 Audit 或短期 Telemetry。
   checkpoint 提交前执行账本持久屏障；重启恢复累计用量，继续不重置。崩溃时未报告 usage
   的 LLM attempt 按 execution 身份只标记一次不确定性，不能补成 0 或伪造厂商费用。
 

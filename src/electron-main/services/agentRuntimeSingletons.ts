@@ -29,7 +29,7 @@ import { SqliteCheckpointer } from 'src/app-hosts/linnya/adapters/persistence/ch
 import { getLogger } from 'src/shared/logger';
 import {
   LinnyaRunCostCollector,
-  SqliteRunCostStateStore,
+  createWorkspaceRunCostStore,
 } from 'src/app-hosts/linnya/adapters/token-accounting';
 import { LinnyaTokenCalibrationCollector } from 'src/app-hosts/linnya/adapters/token-accounting';
 import type { AgentInvokeRequest } from 'src/app-hosts/linnya/context/agent/contracts';
@@ -121,13 +121,13 @@ function createSupervisor(options: {
 export function configureAgentRuntimeSingletons(
   options: ConfigureAgentRuntimeSingletonsOptions
 ): LinnyaAgentRuntimeScope {
+  const registryStore = new SQLiteRunRegistryStore(options.db);
   const costCollector = options.recovery
-    ? new LinnyaRunCostCollector(undefined, new SqliteRunCostStateStore(options.db))
+    ? new LinnyaRunCostCollector(undefined, createWorkspaceRunCostStore(options.db, id => registryStore.isStandalone(id)))
     : (singletons?.costCollector ?? new LinnyaRunCostCollector());
   const tokenCalibrationCollector =
     singletons?.tokenCalibrationCollector ?? new LinnyaTokenCalibrationCollector();
   const runtimeEventStore = new LinnyaEventStoreAdapter(options.db, options.eventStore);
-  const registryStore = new SQLiteRunRegistryStore(options.db);
   const auditLevel = resolveAuditLevel(process.env, { packaged: options.packaged });
   const auditRuntime = createLinnyaAuditRuntime({
     sink: audit.createEventStoreAudit({ eventStore: runtimeEventStore }),
@@ -166,12 +166,14 @@ export async function bootstrapAgentRuntimeSingletons(
   recoveredRuns: runSupervisor.RunOutcome[];
 }> {
   const executionCommit = new SqliteExecutionCommit(options.db);
+  const registry = new SQLiteRunRegistryStore(options.db);
+  const recoveryCheckpointer = new SqliteCheckpointer(options.db);
   const runtime = configureAgentRuntimeSingletons({
     ...options,
     recovery: {
       runDescriptors: new SqliteRunDescriptorStore(options.db),
       toolResults: new SqliteToolResultReceipts(options.db),
-      recoveryCheckpointer: new SqliteCheckpointer(options.db),
+      recoveryCheckpointer,
       runAdmissionCommit: new SqliteRunAdmissionCommit(options.db),
       executionCheckpoints: new ExecutionCheckpointBindings(),
       createCheckpointWriter: (runId, executionId) => async input => {
@@ -183,13 +185,18 @@ export async function bootstrapAgentRuntimeSingletons(
   const recoveredRuns = await runtime.supervisor.recoverOnBoot(
     'application restarted before run reached terminal status'
   );
+  // 独立运行没有可恢复输入。异常退出可能留在工具执行中，常规 GC 会保留带待执行工具的断点。
+  // 只检查现存断点，不按所有历史运行逐条尝试删除。
+  for (const { checkpointKey } of await recoveryCheckpointer.list()) {
+    if (registry.isStandalone(checkpointKey)) await recoveryCheckpointer.clear(checkpointKey);
+  }
   const paused = await runtime.supervisor.list({ status: ['paused', 'awaiting_user'] });
   for (const record of paused.runs) {
     try {
       const descriptor = await runtime.runDescriptors?.load(record.runId);
       if (!descriptor) continue;
       const checkpoint = await runtime.recoveryCheckpointer?.load(record.runId);
-      const stored = await new SQLiteRunRegistryStore(options.db).load(record.runId);
+      const stored = await registry.load(record.runId);
       if (!stored) throw new Error('Restored run identity is missing');
       const committedInteractions =
         checkpoint?.executionStatus === 'awaiting_user' && checkpoint.revision !== undefined
@@ -229,7 +236,6 @@ export async function bootstrapAgentRuntimeSingletons(
       if (waiting) await handle.markAwaitingUser(waiting);
     } catch (error) {
       // 损坏的持久输入不能重造，也不能阻止其他对话启动；原记录保留用于诊断。
-      const registry = new SQLiteRunRegistryStore(options.db);
       const original = await registry.load(record.runId);
       if (!original) throw error;
       await registry.save({

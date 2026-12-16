@@ -13,7 +13,7 @@ export interface ActiveForegroundConversationRuns {
 
 /**
  * 前台根 run：没有 parent，且由 Flow 以 `lane=foreground` 接纳。
- * child/subagent 由父链负责收口；标题、补全、翻译等 auxiliary run 不属于用户可见的任务。
+ * child/subagent 由父链负责收口；独立审阅等辅助运行不属于对话前台任务。
  */
 export function isForegroundRootRun(run: RunSnapshot): boolean {
   return run.parentRunId === undefined && run.metadata?.lane === 'foreground';
