@@ -2,11 +2,11 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { validateReleaseState } from '../functions/validateReleaseState';
-import { validateAiSdkThirdPartyNotice } from '../functions/aiSdkThirdPartyNotice';
+import { collectThirdPartyNoticeProblems } from './verifyAiSdkThirdPartyNotice';
 
 export function verifyRelease(rootDir: string): void {
   const result = validateReleaseState(rootDir);
-  const noticeProblems = validateAiSdkThirdPartyNotice(rootDir);
+  const noticeProblems = collectThirdPartyNoticeProblems(rootDir);
   if (result.ok && noticeProblems.length === 0) {
     console.log(`发布状态检查通过，当前版本 ${result.version}。`);
     return;

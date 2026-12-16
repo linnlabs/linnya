@@ -55,7 +55,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
     bumpReleaseVersion(rootDir, version);
-    console.log(`已更新发布版本到 ${version}。请继续编辑 release-notes.md 正文，并运行 pnpm run release:generate && pnpm run release:verify。`);
+    console.log(`已更新发布版本到 ${version}。请继续编辑 release-notes.md 正文，并在 macOS arm64 上运行 pnpm run release:generate && pnpm run generate:ai-sdk-third-party-notice && pnpm run release:verify。`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

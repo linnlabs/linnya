@@ -124,6 +124,10 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      # 根清单来自 macOS arm64 的安装图。仅第一片执行，本地预检和全量都合并这组分片。
+      - name: Verify third-party notices
+        if: matrix.shard == 1
+        run: pnpm run guard:ai-sdk-third-party-notice
       - name: Prepare Rust build tools
         uses: ./.github/actions/setup-rust-build
       - name: Build WASM

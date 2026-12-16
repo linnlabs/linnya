@@ -6,6 +6,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import type { DependencyLicenseEvidence } from '../definitions/dependencyLicenseEvidence';
+import { compareSourceNotices } from './compareSourceNotices';
 import { createSourceDependencyBom } from './sourceDependencyBom';
 
 function sha256(content: string): string {
@@ -143,6 +144,18 @@ describe('source dependency BOM', () => {
       expect(result.notice).toContain('Catalog MIT license');
       expect(result.bom?.supplementalNotices).toHaveLength(1);
       expect(JSON.stringify(result)).not.toContain(rootDir);
+
+      // 用真实生成格式复现旧版本与漏包，另一包只改正文，包名、散列行都保持不变。
+      const generated = result.notice;
+      if (!generated) throw new Error('未生成 NOTICE');
+      const stale = generated
+        .replaceAll('alpha@1.0.0', 'alpha@0.9.0')
+        .replace(/^- gamma@.+\n/gmu, '')
+        .replace('Beta resolved license', 'Old license');
+      const difference = compareSourceNotices(stale, generated);
+      expect(difference).toContain('缺少 alpha@1.0.0, gamma@3.0.0');
+      expect(difference).toContain('多出 alpha@0.9.0');
+      expect(difference).toContain('包信息或许可正文有变更 beta@2.0.0');
     } finally {
       fs.rmSync(rootDir, { recursive: true, force: true });
     }

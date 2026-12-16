@@ -20,7 +20,7 @@
   ],
   "dependencies": {
     "croner": "11.0.0",
-    "semver": "7.7.3",
+    "semver": "7.8.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

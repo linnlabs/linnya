@@ -4,11 +4,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { collectBackendReuseCandidates } from '../backendCandidates';
 import {
   generateReuseCandidatesReport,
   runReuseCandidatesCli,
   type ReuseCandidatesReport,
 } from '../cli';
+import { collectFrontendReuseCandidates } from '../frontendCandidates';
+import {
+  createReuseCandidateGitContext,
+  type GitTreeSnapshot,
+  type ReuseCandidateGitContext,
+} from '../gitTreeReader';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 
@@ -18,6 +25,33 @@ function hasGitCommit(cwd: string, rev: string): boolean {
     stdio: 'ignore',
   });
   return res.status === 0;
+}
+
+// 两周回放的函数组分布在这些目录。两端保留整目录（含未修改的原函数），只取变更文件会漏掉复制已有函数。
+// 保留所有 Vue 文件，确保解析错误与控件统计仍覆盖完整历史样本。
+function historicalFunctionScope(context: ReuseCandidateGitContext): ReuseCandidateGitContext {
+  const directories = [
+    'packages/plugins/slides/resources/inspirations/',
+    'packages/plugins/knowledge/dev/maintenance/',
+    'packages/plugins/knowledge/src/backend/tools/search/',
+    'packages/schemas/src/plugins/',
+    'src/domains/image-processing/',
+    'src/electron-main/distribution/',
+    'src/features/plugins/catalog/',
+  ];
+  const withinScope = (predicate?: (file: string) => boolean) => (file: string) =>
+    (file.endsWith('.vue') || directories.some(dir => file.startsWith(dir))) &&
+    (!predicate || predicate(file));
+  const snapshot = (tree: GitTreeSnapshot): GitTreeSnapshot => ({
+    ...tree,
+    listFiles: predicate => tree.listFiles(withinScope(predicate)),
+  });
+  return {
+    ...context,
+    base: snapshot(context.base),
+    head: snapshot(context.head),
+    diffFiles: predicate => context.diffFiles(withinScope(predicate)),
+  };
 }
 
 function runCliCapture(args: readonly string[], cwd: string) {
@@ -364,8 +398,8 @@ describe('reuse-candidates diagnostic CLI', () => {
         encoding: 'utf8',
       });
 
-      const report = generateReuseCandidatesReport(repositoryRoot, 'd35930216', 'a650745ba');
-      const { base, head, addedVueFiles } = report.frontend.pairedControls;
+      const context = createReuseCandidateGitContext(repositoryRoot, 'd35930216', 'a650745ba');
+      const { base, head, addedVueFiles } = collectFrontendReuseCandidates(context).pairedControls;
 
       expect(base.vueFileCount).toBe(420);
       expect(head.vueFileCount).toBe(450);
@@ -384,15 +418,18 @@ describe('reuse-candidates diagnostic CLI', () => {
       expect(addedVueFiles.select.native.count).toBe(0);
       expect(addedVueFiles.select.shared.count).toBe(18);
 
-      // 后端整函数新增清单（>= 25 tokens）：覆盖两周回放的全部 9 组精确重复（3 组样张 + 1 组维护脚本 + 5+ 组生产函数）
-      expect(report.backend.status).toBe('ready');
-      expect(report.backend.parseErrors).toEqual([]);
-      expect(report.backend.wholeFunctionSummary.inspirationSampleCount).toBe(3);
-      expect(report.backend.wholeFunctionSummary.toolingCount).toBe(1);
-      expect(report.backend.wholeFunctionSummary.productionCount).toBeGreaterThanOrEqual(5);
+      const backend = collectBackendReuseCandidates(historicalFunctionScope(context));
+      expect(backend.status).toBe('ready');
+      expect(backend.parseErrors).toEqual([]);
+      expect(backend.wholeFunctionSummary).toEqual({
+        totalGrownGroups: 10,
+        inspirationSampleCount: 3,
+        toolingCount: 1,
+        productionCount: 6,
+      });
 
       const hasGroupMatchingFiles = (expectedSubstrings: readonly string[]): boolean =>
-        report.backend.wholeFunctionGrowth.some(group =>
+        backend.wholeFunctionGrowth.some(group =>
           expectedSubstrings.every(sub =>
             group.headLocations.some(loc => loc.file.includes(sub)),
           ),
@@ -438,6 +475,7 @@ describe('reuse-candidates diagnostic CLI', () => {
         ]),
       ).toBe(true);
       expect(hasGroupMatchingFiles(['edgeMatte.ts', 'sheetBackground.ts'])).toBe(true);
+      expect(hasGroupMatchingFiles(['renderTitle.ts', 'sliceSheet.ts'])).toBe(true);
       expect(
         hasGroupMatchingFiles(['plugins/catalog.ts', 'plugins/renderer-ui-compatibility.ts']),
       ).toBe(true);
