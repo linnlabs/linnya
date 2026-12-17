@@ -50,11 +50,9 @@ export function useScheduledTaskActions(readTask: () => ScheduledTask) {
 
   async function runNow(): Promise<void> {
     const task = await mutate(() => scheduledTasksClient.runNow(readTask().id));
-    if (!task) return;
-    notifications.show(
-      scheduledTaskMessage(task.state === 'queued' ? 'scheduledTasks.runNow.queued' : 'scheduledTasks.runNow.started'),
-      'success',
-    );
+    // 真正开始运行时运行状态已经写在任务上，不再重复弹成功提示；只有进入排队才需要额外告知。
+    if (!task || task.state !== 'queued') return;
+    notifications.show(scheduledTaskMessage('scheduledTasks.runNow.queued'), 'success');
   }
 
   /** 返回是否已删除；任务已经不在了也算。 */

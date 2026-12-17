@@ -1,0 +1,86 @@
+import { createPinia, setActivePinia } from 'pinia';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ScheduledTask } from '@app/schemas/scheduled-tasks';
+import { useNotificationStore } from '@/app/notification';
+
+const mocks = vi.hoisted(() => ({ runNow: vi.fn() }));
+
+vi.mock('../../adapters/scheduledTasksClient', () => ({
+  scheduledTasksClient: { runNow: mocks.runNow },
+}));
+
+vi.mock('../useScheduledTaskLocalization', () => ({
+  useScheduledTaskLocalization: () => ({
+    scheduledTaskMessage: (key: string, params?: Record<string, string | number>) => (
+      params ? `${key}:${JSON.stringify(params)}` : key
+    ),
+  }),
+}));
+
+import { useScheduledTaskActions } from '../useScheduledTaskActions';
+import { useScheduledTasksStore } from '../../store/scheduledTasksStore';
+
+function task(state: ScheduledTask['state']): ScheduledTask {
+  return {
+    id: 't1',
+    project_id: 'p1',
+    name: '每日简报',
+    prompt: '汇总新闻',
+    agent: 'default',
+    model_config_id: null,
+    model_unavailable: false,
+    schedule: { kind: 'daily', time: '09:00' },
+    missed_policy: 'run_latest',
+    permission_level: 'standard',
+    state,
+    next_run_at: null,
+    last_run: null,
+    consecutive_failures: 0,
+    unread_count: 0,
+    run_count: 0,
+    storage_bytes: null,
+    source: { kind: 'user' },
+    created_at: 0,
+    updated_at: 0,
+    revision: 1,
+  };
+}
+
+describe('定时任务立即运行提示', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    mocks.runNow.mockReset();
+  });
+
+  it('真正开始运行时不弹成功提示', async () => {
+    mocks.runNow.mockResolvedValue({ ok: true, task: task('running') });
+    const actions = useScheduledTaskActions(() => task('scheduled'));
+
+    await actions.runNow();
+
+    expect(useNotificationStore().visible).toEqual([]);
+    expect(useScheduledTasksStore().taskById('t1')?.state).toBe('running');
+  });
+
+  it('进入排队时只提示已排队', async () => {
+    mocks.runNow.mockResolvedValue({ ok: true, task: task('queued') });
+    const actions = useScheduledTaskActions(() => task('scheduled'));
+
+    await actions.runNow();
+
+    expect(useNotificationStore().visible.map(item => item.message)).toEqual(['scheduledTasks.runNow.queued']);
+  });
+
+  it('失败时只留失败提示，不再弹已开始', async () => {
+    mocks.runNow.mockResolvedValue({ ok: false, code: 'model_unavailable', message: '模型不可用' });
+    const actions = useScheduledTaskActions(() => task('scheduled'));
+
+    await actions.runNow();
+
+    expect(useNotificationStore().visible.map(item => item.message)).toEqual([
+      'scheduledTasks.actionFailed:{"reason":"模型不可用"}',
+    ]);
+    expect(useNotificationStore().visible[0]?.type).toBe('error');
+    expect(useScheduledTasksStore().taskById('t1')).toBeNull();
+  });
+});
