@@ -102,6 +102,12 @@
   font-size: var(--canvas-card-font-size);
   line-height: var(--canvas-card-line-height);
 }
+/* 卡面根同时带共享正文类，那份样式会重置字号和行高，而且可能随别的界面再次加载、排到本文件之后。
+   用更具体的选择器定住卡片字号，否则整张卡的正文会变大，和编辑态、后台测高对不上。 */
+.canvas-card-content.markdown-document-content {
+  font-size: var(--canvas-card-font-size);
+  line-height: var(--canvas-card-line-height);
+}
 
 /* 锁定文字卡的只读阅读与复制浮层：复用纸面内缩与圆角（选中框由 Pixi 统一绘制），支持划词、滚动与一键复制全文。 */
 .canvas-locked-reader {

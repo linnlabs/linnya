@@ -16,9 +16,11 @@ export const CANVAS_SECTION_BACKGROUND_SLICE = 14;
 /**
  * 卡片材质的投影单独一张九宫格贴图：不随卡片颜色染色，也不改变纸面切片。
  * BLEED 是投影超出卡片几何矩形的距离；SLICE 覆盖投影在角上的全部弧度，长边上投影截面处处相同。
+ * SLICE 的两倍不能超过最矮卡片（改尺寸下限 60）加两侧 BLEED：放不下时 Pixi 会把整张贴图等比压小，
+ * 投影随之挤到纸面外，四周多出一圈粗灰边。
  */
 export const CANVAS_CARD_SHADOW_BLEED = 14;
-export const CANVAS_CARD_SHADOW_SLICE = 54;
+export const CANVAS_CARD_SHADOW_SLICE = 40;
 const SHADOW_SIDE = CANVAS_CARD_SHADOW_SLICE * 2 + 8;
 
 function drawTexture(side: number, draw: (context: CanvasRenderingContext2D) => void): Texture {

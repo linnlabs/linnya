@@ -30,7 +30,7 @@ Markdown 使用 `++下划线++`、`==高亮==`、`~下标~`、`^上标^`、`$行
 - **图片拆块与行内 HTML（`portableImageBlocks`）**：由于 `image` 在本包 schema 中为块级节点，段落、标题、列表项（无序与有序）、任务项、引用及表格单元格共用 `splitInlineTokensIntoBlocks` 纯 token 拆块规则，将图文同段、标题/列表/任务项夹图与行内 HTML `<img>`/`<a>…</a>`/成对内联标签及含图 `<picture>` 统一转为标准节点（标题保留原级别并将多行 Setext 软换行收成空格，列表/任务项首块非段落时补前置空段并于写出时折回标记行），外层链接经图片的可选 `linkHref`/`linkTitle` 属性无损往返为 `[![…](…)](…)`。
 - **表格与 HTML 块（`portableTable`、`htmlBlock`）**：便携表格统一转义单元格内竖线、在纯 token 层先做行内 HTML 预处理再按 `<br>` 拆段，并去掉表格与 `fileHtmlBlock` 首尾多余换行，确保相邻表格/HTML 块及 Node 与 Renderer 两端往返一致。普通 Markdown 强调、链接规则继续复用官方扩展，同类强调嵌套只保留一层。表格单元格里 Markdown 能完整表达的块只有 `paragraph` 和 `image`，这条唯一规则由 `portableTableCell` 定义（`PORTABLE_MARKDOWN_TABLE_CELL_BLOCK_TYPES`、`isPortableMarkdownTableCellBlock`）并从包入口公开，前端与插件共用它判断单元格是否需要保留原结构。
 
-交互公式与只读 DOM 使用同一 KaTeX 信任、错误与 displayMode 配置，禁止 TeX 授予 HTML/链接权限。只读 fragment 会生成真实排版 DOM，调用方加载 `style.css` 即同时带上对应公式字体；不创建 Editor 或 NodeView。HTML 源文仍保持原有只读原文行为。
+交互公式与只读 DOM 使用同一 KaTeX 信任、错误与 displayMode 配置，禁止 TeX 授予 HTML/链接权限。只读 fragment 会生成真实排版 DOM，调用方加载 `style.css` 即同时带上对应公式字体；不创建 Editor 或 NodeView。HTML 源文仍保持原有只读原文行为。`style.css` 也统一便携表格单元格的段落节奏：格内最后一个内容块不留段距，空段落保留一行高度，避免编辑器与只读 DOM 量出不同行高；单元格字号与行高仍由各表面根排版决定。
 
 Tiptap 固定为 3.31.3，mathematics 的 peer 仅接受 KaTeX 0.16～0.18。本包独立解析到 0.18.10。Desktop 的 [Vite 配置](../../vite.config.mjs)对 KaTeX 去重，正文与[会话公式及化学扩展](../../apps/renderer/shared/math/katexRuntime.ts)共用根依赖，当前锁定为 0.18.11。
 
