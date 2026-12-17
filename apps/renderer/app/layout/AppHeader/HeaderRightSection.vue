@@ -236,7 +236,7 @@ import type { DocumentOccurrenceJump } from '@/domains/editor/features/document-
 import { DocumentHistoryPanel, useHistoryMessages } from '@/domains/document-history';
 import { getDocumentTypeByActiveType, getDocumentTypeByNodeType } from '@/app/plugins/registry';
 import type { DocumentActionMenuOptionValue } from '@/app/plugins/types';
-import { CustomSelect, DropdownTransition, HoverTooltip, IconButton, useAnchoredPosition, useModalPresence, type CustomSelectOption } from '@linnya/renderer-ui';
+import { containsWithControlledPopups, CustomSelect, DropdownTransition, HoverTooltip, IconButton, useAnchoredPosition, useModalPresence, type CustomSelectOption } from '@linnya/renderer-ui';
 import { resolveWorkspaceNodeDisplayName } from '@/domains/workspace/functions/resolveWorkspaceNodeDisplayName';
 import { WindowActionIcon } from '@linnya/renderer-ui/icons';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
@@ -489,7 +489,8 @@ const handleHeaderToolOutsidePointerDown = (event: PointerEvent) => {
   if (!activeHeaderTool.value) return;
   const target = event.target;
   if (!(target instanceof Node)) return;
-  if (headerToolPanelRef.value?.contains(target)) return;
+  // 面板里的下拉菜单挂在 body 上，点菜单项也算点在面板里，否则选角色时整个审阅面板会先关掉。
+  if (headerToolPanelRef.value && containsWithControlledPopups(headerToolPanelRef.value, target)) return;
   if (historyToolButtonRef.value?.contains(target)) return;
   if (docMenuButtonRef.value?.contains(target)) return;
   activeHeaderTool.value = null;

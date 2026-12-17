@@ -100,11 +100,6 @@
   transform: rotate(90deg);
 }
 
-/* 菜单向左展开由 options-align="end" 负责；这里只让宽度随文案撑开，不跟随窄图标触发器。 */
-.chart-surface__copy-options {
-  width: max-content;
-}
-
 @media (hover: none) {
   .chart-surface__actions {
     opacity: 1;

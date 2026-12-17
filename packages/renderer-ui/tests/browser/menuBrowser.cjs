@@ -206,6 +206,26 @@ async function run() {
     assert.equal(parentRow.rowHeight, plainRow.rowHeight, JSON.stringify(parentRow));
     assert(parentRow.labelWidth >= parentRow.labelTextWidth - 1, JSON.stringify(parentRow));
   }
+  await evaluate('window.menuFixture.mountCompactMenu()');
+  const compact = await evaluate('window.menuFixture.compactMenuGeometry()');
+  {
+    const detail = JSON.stringify(compact);
+    // 紧凑菜单按内容定宽，但不超过普通子菜单的 320px 上限与可用视口。
+    assert(compact.panel.width > 180, detail);
+    assert(compact.panel.width <= 320, detail);
+    assert(compact.panel.left >= 0 && compact.panel.right <= compact.viewport.width, detail);
+    // 不出现横向滚动条；长文案省略，快捷键始终完整留在行内。
+    assert(compact.panel.scrollWidth <= compact.panel.clientWidth, detail);
+    assert(compact.rows.length === 3, detail);
+    for (const row of compact.rows) {
+      assert(row.shortcutScrollWidth <= row.shortcutClientWidth, detail);
+      assert(row.shortcutLeft >= row.labelRight - 0.5, detail);
+      assert(row.shortcutRight <= row.rowRight + 0.5, detail);
+    }
+    const longRow = compact.rows[2];
+    assert(longRow.labelScrollWidth > longRow.labelClientWidth, detail);
+  }
+
   for (const theme of ['light', 'dark', 'moon-blue']) {
     await evaluate(`window.menuFixture.mountTrigger(${JSON.stringify(theme)})`);
     const trigger = await evaluate('window.menuFixture.triggerGeometry()');

@@ -129,7 +129,6 @@
               trigger: 'input-footer-model-trigger',
               selectedValue: 'input-footer-model-selected-value',
               options: 'input-footer-model-options',
-              optionsHeader: 'input-footer-model-options-header',
             }"
           >
             <template #arrow-icon="{ isOpen }">

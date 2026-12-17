@@ -1,6 +1,7 @@
 import { isRef, nextTick, unref } from 'vue';
 import type { Ref } from 'vue';
 import type { DropdownElementReference } from '../definitions/selectMenu';
+import { resolveAdjacentTabTarget } from '../../overlays';
 
 type FocusDirection = 1 | -1 | 'first' | 'last';
 
@@ -14,6 +15,7 @@ interface UseSelectFocusNavigationOptions {
   nestedSubmenuRef: Ref<HTMLElement | null>;
   externalTriggerRef: Readonly<Ref<DropdownElementReference>>;
   restoreFocusOnClose?: Readonly<Ref<boolean>>;
+  portalPanel?: Readonly<Ref<boolean>>;
   optionsPanelId: string;
   submenuPanelId: string;
   nestedSubmenuPanelId: string;
@@ -63,6 +65,7 @@ export function useSelectFocusNavigation({
   nestedSubmenuRef,
   externalTriggerRef,
   restoreFocusOnClose,
+  portalPanel,
   optionsPanelId,
   submenuPanelId,
   nestedSubmenuPanelId,
@@ -178,6 +181,20 @@ export function useSelectFocusNavigation({
   function handleOptionsKeydown(event: KeyboardEvent) {
     // 面板插槽里可以放输入框；拼音选字时的 Esc 和方向键归输入法。
     if (event.isComposing) return;
+    if (event.key === 'Tab' && unref(portalPanel)) {
+      // Portal 面板挂在 body 末尾，不拦截时 Tab 会离开弹窗里的触发位置。
+      // 关闭菜单后按触发器在 DOM 里的顺序移到相邻控件，和菜单原位渲染时的 Tab 顺序一致。
+      event.preventDefault();
+      const trigger = resolveTriggerElement();
+      const container = trigger?.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]') ?? document.body;
+      closeSubmenu();
+      closeNestedSubmenu();
+      close();
+      const target = trigger ? resolveAdjacentTabTarget(container, trigger, event.shiftKey) : null;
+      const options: FocusOptions & { focusVisible: boolean } = { focusVisible: true };
+      (target ?? trigger)?.focus(options);
+      return;
+    }
     if (event.key === 'Escape') {
       // 自动模式由 CustomSelect 登记的浮层归属处理，焦点在触发器上时也一样。
       if (!unref(manualMode)) return;

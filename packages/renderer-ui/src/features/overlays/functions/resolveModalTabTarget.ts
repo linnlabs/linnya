@@ -46,3 +46,17 @@ export function resolveModalTabTarget({
   if (backwards) return activeElement === first || activeElement === container ? last : null;
   return activeElement === last ? first : null;
 }
+
+/** 从某个元素出发按 DOM 顺序找下一个可 Tab 到的控件，到边界时在容器内循环。 */
+export function resolveAdjacentTabTarget(
+  container: HTMLElement,
+  activeElement: Element | null,
+  backwards: boolean
+): HTMLElement | null {
+  const tabbable = listTabbable(container);
+  if (tabbable.length === 0) return null;
+  const currentIndex = activeElement instanceof HTMLElement ? tabbable.indexOf(activeElement) : -1;
+  if (currentIndex < 0) return backwards ? tabbable[tabbable.length - 1] ?? null : tabbable[0] ?? null;
+  const nextIndex = (currentIndex + (backwards ? -1 : 1) + tabbable.length) % tabbable.length;
+  return tabbable[nextIndex] ?? null;
+}

@@ -22,12 +22,12 @@
           :manual-mode="false"
           options-align="end"
           :options-gap="8"
+          min-width="140px"
           :placeholder="''"
           :title="editorMessage('editor.common.moreActions')"
           :class-names="{
             trigger: 'block-history-more-trigger',
             selectedValue: 'block-history-more-value',
-            options: 'block-history-more-options',
           }"
           class="header-more-menu"
         >

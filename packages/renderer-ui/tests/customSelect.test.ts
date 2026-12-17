@@ -57,6 +57,7 @@ function mountUnifiedActionMenu(onSelect: (value: CustomSelectValue) => void): M
 function mountCustomSelect(
   optionsMotionDirection: 'down' | 'up' = 'down',
   optionsAlign: 'start' | 'end' = 'start',
+  usePortalToBody = false,
 ): MountedCustomSelect {
   const host = document.createElement('div');
   document.body.appendChild(host);
@@ -66,6 +67,7 @@ function mountCustomSelect(
         modelValue: 'model-a',
         optionsMotionDirection,
         optionsAlign,
+        usePortalToBody,
         options: [
           {
             value: 'model-a',
@@ -383,7 +385,7 @@ describe('CustomSelect 子菜单交互与定位', () => {
     trigger.click();
     await flushRendering();
 
-    const provider = mounted.host.querySelector('.custom-select__options .select-option');
+    const provider = document.querySelector('.custom-select__options .select-option');
     if (!(provider instanceof HTMLButtonElement)) throw new Error('Provider option not found');
     provider.dispatchEvent(new MouseEvent('mouseenter'));
     await flushRendering();
@@ -428,7 +430,7 @@ describe('CustomSelect 子菜单交互与定位', () => {
     trigger.click();
     await flushRendering();
 
-    const provider = mounted.host.querySelector('.custom-select__options .select-option');
+    const provider = document.querySelector('.custom-select__options .select-option');
     if (!(provider instanceof HTMLButtonElement)) throw new Error('Provider option not found');
     provider.dispatchEvent(new MouseEvent('mouseenter'));
     await flushRendering();
@@ -488,7 +490,7 @@ describe('CustomSelect 子菜单交互与定位', () => {
     trigger.click();
     await flushRendering();
 
-    const parentOption = mounted.host.querySelector('.custom-select__options .select-option');
+    const parentOption = document.querySelector('.custom-select__options .select-option');
     if (!(parentOption instanceof HTMLButtonElement)) throw new Error('Parent option not found');
     expect(parentOption.getAttribute('role')).toBe('menuitem');
     expect(parentOption.querySelector('.contract-icon')).not.toBeNull();
@@ -517,8 +519,8 @@ describe('CustomSelect 子菜单交互与定位', () => {
     trigger.click();
     await flushRendering();
 
-    expect(mounted.host.querySelector('.select-options-header .model-search')).not.toBeNull();
-    expect(mounted.host.querySelector('.custom-select__options .select-option')?.classList)
+    expect(document.querySelector('.select-options-header .model-search')).not.toBeNull();
+    expect(document.querySelector('.custom-select__options .select-option')?.classList)
       .toContain('linnya-ui-is-selected');
   });
 
@@ -557,7 +559,6 @@ describe('CustomSelect 子菜单交互与定位', () => {
       render: () => h(Modal, { isVisible: true, onClose: closeModal }, {
         default: () => h(CustomSelect, {
           modelValue: 'a',
-          usePortalToBody: true,
           options: [{ value: 'a', text: 'A' }, { value: 'b', text: 'B' }],
         }),
       }),
@@ -571,6 +572,7 @@ describe('CustomSelect 子菜单交互与定位', () => {
     await flushRendering();
     await flushRendering();
     expect(trigger?.getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('.custom-select__options')?.closest('[role="dialog"]')).toBeNull();
 
     pressEscape();
     await flushRendering();
@@ -580,6 +582,80 @@ describe('CustomSelect 子菜单交互与定位', () => {
 
     pressEscape();
     expect(closeModal).toHaveBeenCalledOnce();
+  });
+
+  it('弹窗里默认挂到 body 的菜单选项可以点中，弹窗不会被当成点了外面而关闭', async () => {
+    const closeModal = vi.fn();
+    const value = ref<CustomSelectValue>('a');
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () => h(Modal, { isVisible: true, onClose: closeModal }, {
+        default: () => h(CustomSelect, {
+          modelValue: value.value,
+          options: [{ value: 'a', text: 'A' }, { value: 'b', text: 'B' }],
+          'onUpdate:modelValue': (next: CustomSelectValue) => { value.value = next; },
+        }),
+      }),
+    });
+    app.mount(host);
+    mountedSelects.push({ host, unmount: () => { app.unmount(); host.remove(); } });
+    const trigger = document.querySelector<HTMLButtonElement>('.select-trigger');
+    if (!trigger) throw new Error('CustomSelect trigger not found');
+    trigger.click();
+    await flushRendering();
+    await flushRendering();
+
+    const option = [...document.querySelectorAll<HTMLButtonElement>('button.select-option')]
+      .find(candidate => candidate.textContent?.trim() === 'B');
+    if (!option) throw new Error('Option B not found');
+    expect(option.closest('[role="dialog"]')).toBeNull();
+    option.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    option.click();
+    await flushRendering();
+
+    expect(value.value).toBe('b');
+    expect(closeModal).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
+  it('弹窗里挂到 body 的菜单按 Tab 关闭后，焦点按触发器位置移到弹窗内相邻控件', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () => h(Modal, { isVisible: true }, {
+        default: () => h('div', [
+          h('button', { id: 'before', type: 'button' }, '前'),
+          h(CustomSelect, {
+            modelValue: 'a',
+            options: [{ value: 'a', text: 'A' }, { value: 'b', text: 'B' }],
+          }),
+          h('button', { id: 'after', type: 'button' }, '后'),
+        ]),
+      }),
+    });
+    app.mount(host);
+    mountedSelects.push({ host, unmount: () => { app.unmount(); host.remove(); } });
+    const trigger = document.querySelector<HTMLButtonElement>('.select-trigger');
+    if (!trigger) throw new Error('CustomSelect trigger not found');
+
+    const openMenu = async () => {
+      trigger.click();
+      await flushRendering();
+      await flushRendering();
+      expect(document.activeElement?.classList.contains('select-option')).toBe(true);
+    };
+
+    await openMenu();
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    await flushRendering();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement?.id).toBe('after');
+
+    await openMenu();
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    await flushRendering();
+    expect(document.activeElement?.id).toBe('before');
   });
 
   it('打开时只聚焦当前父项，右方向键才展开并聚焦已选子项', async () => {
@@ -592,7 +668,7 @@ describe('CustomSelect 子菜单交互与定位', () => {
     await flushRendering();
     await flushRendering();
 
-    const parentOption = mounted.host.querySelector('.custom-select__options .select-option');
+    const parentOption = document.querySelector('.custom-select__options .select-option');
     if (!(parentOption instanceof HTMLButtonElement)) throw new Error('Parent option not found');
     expect(document.activeElement).toBe(parentOption);
     expect(document.body.querySelector('.custom-select__submenu')).toBeNull();
@@ -617,7 +693,7 @@ describe('CustomSelect 子菜单交互与定位', () => {
     trigger.click();
     await flushRendering();
 
-    const provider = mounted.host.querySelector('.custom-select__options .select-option');
+    const provider = document.querySelector('.custom-select__options .select-option');
     if (!(provider instanceof HTMLButtonElement)) throw new Error('Provider option not found');
     provider.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     provider.click();
@@ -638,7 +714,7 @@ describe('CustomSelect 子菜单交互与定位', () => {
     trigger.click();
     await flushRendering();
 
-    const provider = mounted.host.querySelector('.custom-select__options .select-option');
+    const provider = document.querySelector('.custom-select__options .select-option');
     if (!(provider instanceof HTMLButtonElement)) throw new Error('Provider option not found');
     provider.dispatchEvent(new MouseEvent('mouseenter'));
     await flushRendering();
@@ -677,7 +753,7 @@ describe('CustomSelect 子菜单交互与定位', () => {
       trigger.click();
       await flushRendering();
 
-      const provider = mounted.host.querySelector('.custom-select__options .select-option');
+      const provider = document.querySelector('.custom-select__options .select-option');
       if (!(provider instanceof HTMLButtonElement)) throw new Error('Provider option not found');
       provider.dispatchEvent(new MouseEvent('mouseenter'));
       await flushRendering();
@@ -710,7 +786,7 @@ describe('CustomSelect 子菜单交互与定位', () => {
     trigger.click();
     await flushRendering();
 
-    const provider = mounted.host.querySelector('.custom-select__options .select-option');
+    const provider = document.querySelector('.custom-select__options .select-option');
     if (!(provider instanceof HTMLButtonElement)) throw new Error('Provider option not found');
     provider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     await flushRendering();
@@ -915,7 +991,7 @@ describe('CustomSelect 选中项对勾', () => {
     if (!(trigger instanceof HTMLButtonElement)) throw new Error('CustomSelect trigger not found');
     trigger.click();
     await flushRendering();
-    return Array.from(mounted.host.querySelectorAll<HTMLButtonElement>('.custom-select__options .select-option'));
+    return Array.from(document.querySelectorAll<HTMLButtonElement>('.custom-select__options .select-option'));
   }
 
   it('开启后只有选中项显示对勾，其余项保留同样的空槽位', async () => {
@@ -960,8 +1036,8 @@ describe('CustomSelect 选中项对勾', () => {
       mountedSelects.push(mounted);
 
       const [chinese] = await openMenu(mounted);
-      expect(mounted.host.querySelector('.option-check')).toBeNull();
-      expect(mounted.host.querySelector('svg[data-icon="checkmark"]')).toBeNull();
+      expect(document.querySelector('.option-check')).toBeNull();
+      expect(document.querySelector('svg[data-icon="checkmark"]')).toBeNull();
       expect(chinese?.classList).toContain('linnya-ui-is-selected');
       expect(chinese?.getAttribute('aria-selected')).toBe('true');
 
@@ -1026,7 +1102,7 @@ describe('CustomSelect 开关项', () => {
     if (!(trigger instanceof HTMLButtonElement)) throw new Error('CustomSelect trigger not found');
     trigger.click();
     await flushRendering();
-    return Array.from(mounted.host.querySelectorAll<HTMLButtonElement>('.custom-select__options .select-option'));
+    return Array.from(document.querySelectorAll<HTMLButtonElement>('.custom-select__options .select-option'));
   }
 
   it('开关项按 menuitemcheckbox 暴露开关状态，开着时打勾但不算“当前项”，菜单不开对勾也有槽位', async () => {

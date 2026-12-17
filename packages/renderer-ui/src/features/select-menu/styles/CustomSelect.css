@@ -110,6 +110,7 @@
 .custom-select__options,
 .linnya-dropdown-surface {
   position: absolute;
+  box-sizing: border-box;
   /* 间距由 optionsGap 写进变量；向上展开的调用方用同一个变量写 bottom。 */
   top: calc(100% + var(--linnya-select-options-gap));
   left: 0;
@@ -122,6 +123,7 @@
   max-width: none;
   max-height: 240px;
   padding: var(--space-1);
+  overflow-x: hidden;
   overflow-y: auto;
   font-size: var(--font-size-body);
   background-color: var(--color-bg-surface);
@@ -164,8 +166,9 @@
 
 .custom-select__options.select-options--minimal,
 .linnya-dropdown-surface.linnya-dropdown-surface--minimal {
+  width: max-content;
   min-width: 0;
-  max-width: 180px;
+  max-width: min(320px, calc(100vw - 16px));
 }
 
 .custom-select__options .select-options-header {
@@ -257,8 +260,18 @@
 
 .custom-select__options .option-label,
 .custom-select__submenu .option-label {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
   text-align: left;
+}
+
+.custom-select__options .linnya-ui-select-menu-option-label-text,
+.custom-select__submenu .linnya-ui-select-menu-option-label-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .custom-select__options .linnya-ui-select-menu-option-label--ellipsis,
@@ -524,20 +537,21 @@
   min-width: min(180px, var(--linnya-ui-select-menu-available-width));
   max-width: min(320px, var(--linnya-ui-select-menu-available-width));
   max-height: var(--linnya-ui-select-menu-available-height);
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .custom-select__submenu.select-submenu--minimal {
   min-width: 0;
-  max-width: 180px;
+  max-width: min(320px, calc(100vw - 16px));
   padding: var(--space-1);
   font-size: var(--font-size-body);
 }
 
 .custom-select__submenu.select-submenu--minimal:not(.linnya-ui-is-panel, .linnya-ui-is-custom-component) {
   min-width: 0;
-  max-width: min(180px, var(--linnya-ui-select-menu-available-width));
+  max-width: min(320px, var(--linnya-ui-select-menu-available-width));
 }
 
 .custom-select__submenu.select-submenu--minimal .select-option {

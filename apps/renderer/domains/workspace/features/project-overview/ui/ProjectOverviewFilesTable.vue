@@ -82,6 +82,7 @@
             class="project-overview__cell"
             :class="`project-overview__cell--${column.id}`"
             role="cell"
+            :title="column.id === 'modified' ? rowText.modifiedWhenText(rows[item.index]!) : undefined"
           >
             <span
               v-if="column.id === 'tags'"

@@ -89,6 +89,10 @@
                 :bordered="false"
                 variant="minimal"
                 semantic-role="menu"
+                options-motion-direction="up"
+                options-align="end"
+                :options-gap="6"
+                min-width="210px"
                 options-max-height="none"
                 options-overflow="visible"
                 :title="conversationMessage('conversation.commandApproval.moreAllowOptions')"
@@ -97,8 +101,6 @@
                   trigger: 'command-approval-menu-trigger',
                   selectedValue: 'command-approval-menu-value',
                   arrowIcon: 'command-approval-menu-arrow',
-                  options: 'command-approval-menu-options',
-                  option: 'command-approval-menu-option',
                 }"
                 @update:model-value="handleAllowMenuChoice"
               />

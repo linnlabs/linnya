@@ -10,7 +10,7 @@ Renderer 只读写合同 `@app/schemas/scheduled-tasks`，结果一律按合同�
   - `refreshScheduledTasks` 合并连续的推送：正在读时再收到只在读完后补读一次，不并发。
 - `functions`：纯函数。表单草稿、状态与运行记录的呈现、应用内提示文案。时间表的一句话说法 `describeSchedule` 与“与预设等价的 cron”判断 `presetFromCron` 跟着时间表合同放在 `@app/schemas/scheduled-tasks`（插件的周期列也从那里取）：Agent 常用 `--cron` 建的任务若与某个预设完全等价，按预设显示和编辑，保存后存成预设；认不出的保持“自定义”。将来时刻写法（今天 / 明天 / 带星期的日期）用 `@app/localization` 的 `useHistoryTime`。
 - `ui`：整页视图 `ScheduledTasksView` 在列表和单个任务的详情之间切换，新建与编辑是弹窗 `ScheduledTaskEditorDialog`；
-  另有运行记录、删除确认和“更多”菜单。开关、立即运行、删除共用 `useScheduledTaskActions`。
+  另有运行记录、删除确认和“更多”菜单。开关、立即运行、删除共用 `useScheduledTaskActions`。立即运行真正开始后不另弹成功提示（任务运行状态已反映），只有进入排队时提示已排队，失败只保留失败提示。
 
 ## 交互约定
 
