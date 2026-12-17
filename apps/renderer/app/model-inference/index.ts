@@ -13,6 +13,7 @@ export {
   describeGenerationStreamFailure,
   describeOneShotFailure,
 } from './functions/describeOneShotFailure';
+export { isModelQuotaFailureCode } from './definitions/modelFailureCodes';
 export {
   streamAgentRun,
   type AgentRunCallbacks,

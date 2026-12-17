@@ -214,3 +214,32 @@
   font-size: var(--font-size-footnote);
   white-space: nowrap;
 }
+
+/* 页面溢出提示允许在窄窗格里收缩并省略，防止把右侧删除按钮和浮条撑出舞台。 */
+.slides-element-property-toolbar .slides-element-property-toolbar__overflow-group {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.slides-element-property-toolbar .slides-element-property-toolbar__overflow {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--space-1);
+  color: var(--color-warning-text);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  font-variant-numeric: tabular-nums;
+}
+
+.slides-element-property-toolbar .slides-element-property-toolbar__overflow-icon {
+  flex-shrink: 0;
+}
+
+.slides-element-property-toolbar .slides-element-property-toolbar__overflow-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

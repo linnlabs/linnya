@@ -69,7 +69,54 @@ function classifyProviderSemanticFailure(error: APICallError): string | undefine
   return undefined;
 }
 
+/**
+ * 供应商文档写明“额度、余额或消费上限已用完，重试无效”的专用错误码。
+ * 不收 insufficient_quota：阿里云百炼用它同时表示每分钟 token 限流和免费额度用完，
+ * 只看错误码分不清。误停一次可恢复的限流，比多试几次代价更大，所以它在 429 下仍按限流重试。
+ */
+const EXPLICIT_QUOTA_EXHAUSTED_CODES: ReadonlySet<string> = new Set([
+  // OpenAI
+  'credit_balance_exhausted',
+  'organization_spend_limit_exceeded',
+  'project_spend_limit_exceeded',
+  'api_key_spend_limit_exceeded',
+  'organization_usage_limit_exceeded',
+  // Moonshot / Kimi
+  'exceeded_current_quota_error',
+  // 阿里云百炼
+  'budgetlimitexceeded',
+  'prepaidbilloverdue',
+  'postpaidbilloverdue',
+]);
+
+function isExplicitQuotaExhausted(
+  error: Pick<StructuredProviderError, 'code' | 'type'> | undefined
+): boolean {
+  return [error?.code, error?.type].some(
+    value => value !== undefined && EXPLICIT_QUOTA_EXHAUSTED_CODES.has(value)
+  );
+}
+
+function readResponseBodyProviderError(
+  responseBody: string | undefined
+): StructuredProviderError | undefined {
+  if (responseBody === undefined) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(responseBody);
+    return readStructuredProviderError(parsed);
+  } catch {
+    // 非 JSON 正文没有结构化错误码，交回按状态码分类。
+    return undefined;
+  }
+}
+
 function classifyApiCallResponseDetail(error: APICallError): AiSdkFailureProjection | undefined {
+  if (
+    error.statusCode === 429 &&
+    isExplicitQuotaExhausted(readResponseBodyProviderError(error.responseBody))
+  ) {
+    return { kind: 'provider', code: 'provider_quota_exhausted', retryable: false };
+  }
   const detailCategory = readProviderDetail(error.responseBody);
   if (detailCategory === 'invalid_prompt') {
     return { kind: 'provider', code: 'provider_invalid_prompt', retryable: false };
@@ -397,6 +444,12 @@ function classifyStructuredProviderError(error: StructuredProviderError): AiSdkF
   // AI SDK 7 会从 response.failed 的 message 推断出 500；canonical code 仍按流中途失败语义保持稳定。
   if (error.type === 'response.failed' && (error.status === undefined || error.status >= 500)) {
     return { kind: 'provider', code: 'provider_stream_unavailable', retryable: true };
+  }
+  if (
+    (error.status === undefined || error.status === 429) &&
+    isExplicitQuotaExhausted(error)
+  ) {
+    return { kind: 'provider', code: 'provider_quota_exhausted', retryable: false };
   }
   const discriminator = `${error.type ?? ''} ${error.code ?? ''} ${error.reason ?? ''}`;
   if (error.status === undefined || error.status === 400) {

@@ -1,4 +1,4 @@
-import { SEMANTIC_VALUE_TYPES } from './semantic-field-values/definitions/semanticFieldValue';
+import { SEMANTIC_OPTION_CATEGORIES, SEMANTIC_VALUE_TYPES } from './semantic-field-values/definitions/semanticFieldValue';
 import { z } from 'zod';
 import { ReadModelRootAgentSchema } from './conversation/selected-agent';
 
@@ -77,7 +77,12 @@ export const ProjectOverviewFieldSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   value_type: z.enum(SEMANTIC_VALUE_TYPES),
-  options: z.array(z.object({ id: z.string().min(1), name: z.string().min(1) }).strict()),
+  options: z.array(z.object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    /** 选项类别；没有类别的旧选项为 null，看板列头据此回退到按名称推断。 */
+    category: z.enum(SEMANTIC_OPTION_CATEGORIES).nullable(),
+  }).strict()),
   /** 插件声明的字段，用户不能改。 */
   readonly: z.boolean(),
 }).strict();

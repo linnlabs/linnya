@@ -13,6 +13,7 @@ import { isRecord } from '@linnya/foundation';
  */
 
 import { ConversationImageAttachmentErrorCodeSchema } from '@app/schemas';
+import { isModelQuotaFailureCode } from '@app/model-inference';
 import { CONVERSATION_MESSAGE_FALLBACKS } from '../definitions/conversationMessageCatalog';
 import type { ConversationMessageKey, ConversationMessageResolver } from '../definitions/conversationMessages';
 import { resolveImageAttachmentErrorMessage } from '../features/image-attachments';
@@ -396,8 +397,7 @@ export function normalizeConversationError(
   }
 
   const isQuotaExceeded = (
-    normalizedErrorCode.includes('quota_exceeded')
-    || normalizedErrorCode.includes('insufficient_quota')
+    isModelQuotaFailureCode(normalizedErrorCode)
     || hasSubstring(rawMessage, '已达上限')
     || hasSubstring(rawMessage, '免费期已结束')
   );
