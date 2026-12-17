@@ -95,7 +95,7 @@ describe('boardModel', () => {
     const emptyHeight = computeBoardCardHeightForFields(0, false);
     const twoFieldsHeight = computeBoardCardHeightForFields(2, false);
     const fullOverflowHeight = computeBoardCardHeightForFields(6, true);
-    expect(emptyHeight).toBe(48);
+    expect(emptyHeight).toBe(50);
     expect(twoFieldsHeight).toBeGreaterThan(emptyHeight);
     expect(fullOverflowHeight).toBeGreaterThan(twoFieldsHeight);
 

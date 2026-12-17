@@ -227,8 +227,8 @@ Host 默认开启 `-webkit-font-smoothing: antialiased`（只在 macOS 有可见
 
 ## 6. 投影与层级
 
-- 投影只表达“浮起”：菜单、弹出层、对话框和拖拽中的元素。不要用投影代替边框，也不要用投影制造 hover 效果。
-- 浮层使用 `--shadow-floating-panel`（自带一圈发丝描边），对话框使用 `--shadow-lg`，静止卡片最多使用 `--shadow-xs`。暗色主题只加重浮层用的 `lg` / `xl`；开关、卡片等小元素用的 `xs` / `sm` / `md` 与浅色保持同一强度，组件不需要、也不应该为暗色单独加深（`pnpm run style-audit` 检查这三档）。
+- 投影只表达“浮起”：菜单、弹出层、对话框和拖拽中的元素。不要用投影代替边框，也不要用投影制造 hover 效果。唯一例外是 9.4 的内容卡片。
+- 浮层使用 `--shadow-floating-panel`（自带一圈发丝描边），对话框使用 `--shadow-lg`，内容卡片使用 `--shadow-card`（悬停 `--shadow-card-hover`），其余静止卡片最多使用 `--shadow-xs`。暗色主题只加重浮层用的 `lg` / `xl`；开关、卡片等小元素用的 `xs` / `sm` / `md` 与浅色保持同一强度，组件不需要、也不应该为暗色单独加深（`pnpm run style-audit` 检查这三档）。
 - 跨 owner 的浮层只能使用 README 中的 `--linnya-ui-layer-*` 层级。组件内部的局部堆叠用 0–9 的小整数；10 及以上的 z-index 必须来自层级 token。
 - 菜单与下拉用 `--linnya-ui-layer-popover`，图片预览遮罩用 `--linnya-ui-layer-image-preview`，需要压过一切的提示与弹层（引用弹层、录音提示、修订弹层、拖放指示线）用 `--linnya-ui-layer-tooltip`；不要再写 9999、10000 这样的“足够大”的数字。
 
@@ -401,6 +401,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 ### 9.4 卡片与面板
 
 - 卡片：`--color-bg-surface` 底、`--color-border-light` 描边、`--radius-lg`、内边距 `--space-3`～`--space-4`；可点击卡片 hover 时提升描边到 `--color-border-hover`，不使用位移动画。
+- 内容卡片（知识库列表、看板、多维表格画廊这类成排摆放、整张可点的卡片）统一为：`--color-bg-surface` 底、`--color-border-light` 描边、`--radius-md`、`--shadow-card`；hover 时描边到 `--color-border-default`、投影到 `--shadow-card-hover`，标题用 `--font-weight-medium`。这类卡片的页面底色常与卡片相同，轻投影让每张卡的边界更清楚；取值只从这两个 token 来，不在各处手写阴影。
 - 面板与浮层：`--color-bg-elevated` 底、`--shadow-floating-panel`、`--radius-lg`；对话框使用 `Modal`。
 - 卡片内的分组用单边分隔线或间距，不再嵌套卡片。
 - `DraggablePanel` 四边同距 `--floating-panel-inset`（20px）：标题、正文、底部共用这一边距，关闭钮框距上、右各 14px，让 × 的笔画也落在约 20px。面板只能左右调宽，不能调高；`height="auto"` 的面板高度完全由内容决定（不受固定高度面板的 180px 下限约束）。正文由面板给边距，调用方不要再给 `.panel-body` 内容写左右内边距。

@@ -309,7 +309,7 @@ describe('BaseBoardView', () => {
       expect(fullHeight).toBeGreaterThanOrEqual(220);
       expect(sparseHeight).toBeLessThan(fullHeight);
       expect(emptyHeight).toBeLessThan(sparseHeight);
-      expect(emptyHeight).toBe(48);
+      expect(emptyHeight).toBe(50);
     } finally {
       app.unmount();
       host.remove();

@@ -89,21 +89,19 @@
   min-width: 0;
   height: 100%;
   overflow: hidden;
-  border: var(--border-width-hairline) solid var(--color-border-light);
+  border: 1px solid var(--color-border-light);
   border-radius: var(--radius-md);
-  background-color: var(--color-bg-default);
-  box-shadow: 0 1px 2px var(--shadow-color-xs);
+  background-color: var(--color-bg-surface);
+  box-shadow: var(--shadow-card);
   cursor: pointer;
   transition:
-    border-color var(--duration-micro) var(--ease-standard),
-    box-shadow var(--duration-short) var(--ease-standard);
+    border-color var(--duration-medium) var(--ease-standard),
+    box-shadow var(--duration-medium) var(--ease-standard);
 }
 
 .base-gallery__card:hover {
   border-color: var(--color-border-default);
-  box-shadow:
-    0 2px 6px var(--shadow-color-xs),
-    0 4px 12px var(--shadow-color-xs);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .base-gallery__card:focus-visible {

@@ -2,6 +2,12 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.44.0 - 2026-12-17
+
+- 新增 `--shadow-card` 与 `--shadow-card-hover`：成排内容卡片的静止与悬停阴影，取值与知识库卡片原先手写的相同。
+- 看板卡片（`BOARD_CLASSES.card`）改为浅边框、6px 圆角和轻阴影，悬停时描边加深、阴影抬起，标题改为中等字重；四边内边距统一为 12px。按固定高度摆放卡片的调用方要把内边距与 1px 边框计入高度。
+- 知识库和 Base 的最低 Renderer UI 版本同步到 3.44.0，避免旧宿主缺少阴影 token。
+
 ## 3.43.0 - 2026-12-17
 
 - `ProgressCircleIcon` 的 `progress` 新增 `'review'`：圆环内整块实心圆，表示已做完、等待审核。原有三个状态不变。

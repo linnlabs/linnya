@@ -1,4 +1,4 @@
-/* 看板所在页面的留白、空状态与说明；看板本身（每列等宽、卡片是纸）的外观在组件库的 BOARD_CLASSES。 */
+/* 看板所在页面的留白、空状态与说明；看板本身（每列等宽、卡片外观）的外观在组件库的 BOARD_CLASSES。 */
 .project-overview__board-wrap {
   box-sizing: border-box;
   width: 100%;

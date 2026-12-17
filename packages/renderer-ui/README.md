@@ -331,7 +331,7 @@ CustomNumberInput 同样把普通 `class` / `style` 留给根节点，原生 num
 
 看板与详情栏是样式原语：组件库只给一组公开类名和外观，结构由调用方用这些类名搭，和 `DROPDOWN_SURFACE_CLASSES` 一样在模板里经常量引用，不手写类名字符串。
 
-- 看板（`BOARD_CLASSES`）：按一个字段分列、每列等宽（列数写进 `BOARD_LANES_PROPERTY`）、卡片是纸。分列、拖放、落点判断、卡片菜单和卡片里写什么都归调用方；拖动期间在 body 挂 `BOARD_BODY_DRAGGING_CLASS`，卡片列表的 `TransitionGroup` 用 `BOARD_CARD_TRANSITION`。列头图标只定尺寸，颜色代表什么（例如进度）由调用方在自己的类上写。拖动中给 root 加 `BOARD_CLASSES.dragging`；其余状态类由调用方按需挂上，一律经常量引用：`BOARD_CLASSES.canScrollLeft` / `canScrollRight`（root）、`dropTarget`（lane）、`source` / `menuOpen`（card），含义见 `features/board/definitions/board.ts` 的注释。
+- 看板（`BOARD_CLASSES`）：按一个字段分列、每列等宽（列数写进 `BOARD_LANES_PROPERTY`），卡片与其他内容卡片同一外观（[设计规范 9.4](./docs/design.md#94-卡片与面板)）。分列、拖放、落点判断、卡片菜单和卡片里写什么都归调用方；拖动期间在 body 挂 `BOARD_BODY_DRAGGING_CLASS`，卡片列表的 `TransitionGroup` 用 `BOARD_CARD_TRANSITION`。列头图标只定尺寸，颜色代表什么（例如进度）由调用方在自己的类上写。拖动中给 root 加 `BOARD_CLASSES.dragging`；其余状态类由调用方按需挂上，一律经常量引用：`BOARD_CLASSES.canScrollLeft` / `canScrollRight`（root）、`dropTarget`（lane）、`source` / `menuOpen`（card），含义见 `features/board/definitions/board.ts` 的注释。
 - 详情栏（`DETAIL_PANE_CLASSES`）：主从界面右侧一栏，左侧细线隔开、内容超出时自己纵向滚动。栏宽、与左侧内容的间距和窄窗口时收起属于页面布局，调用方在自己的类上写；调用方样式在组件库之后装载，同权重时以调用方为准。
 
 没有做成组件：项目概览的看板拖放与写入规则属于业务，表格插件的看板视图也会有自己的分列与拖放规则；共享的是外观，不是交互流程。

@@ -12,8 +12,8 @@ import { defaultBoardTranslate, formatBoardMessage } from '../definitions/boardM
 import type { BaseBoardLane, BaseBoardSelectableColumn } from '../definitions/boardTypes';
 
 export const BOARD_CARD_GAP_PX = 8;
-// 看板卡片固定头部基础高度：上下内边距（10+8）+ 标题操作行（24）+ 底部余量（6）。
-const BOARD_CARD_BASE_HEIGHT_PX = 48;
+// 看板卡片固定头部基础高度：上下边框（1+1）+ 上下内边距（12+12）+ 标题操作行（24）。
+const BOARD_CARD_BASE_HEIGHT_PX = 50;
 
 /** 仅允许单选（select）或状态（status）列作为看板分列依据。 */
 export function isBoardGroupableColumn(column: BaseGridColumn): column is BaseBoardSelectableColumn {

@@ -40,20 +40,13 @@
     border-color var(--duration-medium) var(--ease-standard),
     box-shadow var(--duration-medium) var(--ease-standard);
   outline: none;
-  /* 多层级柔和阴影 - 默认态 */
-  box-shadow:
-    0 2px 5px color-mix(in srgb, var(--shadow-color-xs) 40%, transparent),
-    0 4px 10px color-mix(in srgb, var(--shadow-color-xs) 40%, transparent);
+  box-shadow: var(--shadow-card);
 }
 
 .kb-list-view .kb-card:hover {
   /* 交互感与 Home 中卡片保持统一风格 */
   border-color: var(--color-border-default);
-  /* 多层级柔和阴影 - 悬停态 */
-  box-shadow:
-    0 4px 8px color-mix(in srgb, var(--shadow-color-xs) 80%, transparent),
-    0 8px 20px color-mix(in srgb, var(--shadow-color-xs) 60%, transparent),
-    0 10px 20px color-mix(in srgb, var(--shadow-color-xs) 20%, transparent);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .kb-list-view .kb-card:focus-visible {
