@@ -34,6 +34,45 @@ describe('classifyAiSdkFailure', () => {
     }
   });
 
+  const http429 = (error: Readonly<Record<string, string>>) =>
+    new APICallError({
+      message: 'sensitive quota explanation',
+      url: 'https://fixture.invalid/v1/chat/completions',
+      requestBodyValues: { messages: ['secret prompt'] },
+      statusCode: 429,
+      responseBody: JSON.stringify({ error }),
+      isRetryable: true,
+    });
+
+  it.each([
+    ['OpenAI', { type: 'insufficient_quota', code: 'credit_balance_exhausted' }],
+    ['Kimi', { type: 'exceeded_current_quota_error' }],
+    ['阿里云百炼', { code: 'PrepaidBillOverdue' }],
+  ])('%s 明确表示额度用完的429不再重试', (_provider, error) => {
+    const exhausted = { kind: 'provider', code: 'provider_quota_exhausted', retryable: false };
+    expect(classifyAiSdkFailure(http429(error), undefined)).toEqual(exhausted);
+    expect(
+      classifyAiSdkFailure({ status: 429, ...error }, undefined, 'provider_stream')
+    ).toEqual(exhausted);
+  });
+
+  it.each([
+    // 百炼每分钟 token 超限的真实返回：错误码和文案都像额度用完，等一会儿即可恢复。
+    ['百炼 token 限流', { code: 'insufficient_quota', message: 'You exceeded your current quota' }],
+    ['只有文案提到 quota', { message: 'Temporary rate limit; quota mentioned' }],
+  ])('%s 的429仍按限流重试', (_case, error) => {
+    const rateLimited = {
+      kind: 'provider',
+      code: 'provider_http_429',
+      retryable: true,
+      retry_category: 'rate_limit',
+    };
+    expect(classifyAiSdkFailure(http429(error), undefined)).toEqual(rateLimited);
+    expect(
+      classifyAiSdkFailure({ status: 429, ...error }, undefined, 'provider_stream')
+    ).toEqual(rateLimited);
+  });
+
   it('损坏工具参数明确属于输出重试，而非法工具调用仍不可重试', () => {
     expect(
       classifyAiSdkFailure(new AiSdkToolCallError('provider_tool_arguments_invalid'), undefined)

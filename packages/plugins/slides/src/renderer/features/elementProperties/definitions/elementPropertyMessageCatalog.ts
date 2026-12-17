@@ -57,7 +57,11 @@ export type ElementPropertyMessageKey =
   | 'slides.elementProperties.customColor'
   | 'slides.elementProperties.width'
   | 'slides.elementProperties.height'
-  | 'slides.elementProperties.deleteFrame';
+  | 'slides.elementProperties.deleteFrame'
+  | 'slides.elementProperties.pageOverflow.top'
+  | 'slides.elementProperties.pageOverflow.right'
+  | 'slides.elementProperties.pageOverflow.bottom'
+  | 'slides.elementProperties.pageOverflow.left';
 
 export type ElementPropertyMessageResolver = (
   key: ElementPropertyMessageKey,
@@ -122,6 +126,10 @@ export const ELEMENT_PROPERTY_MESSAGE_FALLBACKS = {
   'slides.elementProperties.width': '宽（英寸）',
   'slides.elementProperties.height': '高（英寸）',
   'slides.elementProperties.deleteFrame': '删除 Frame 及其中所有元素',
+  'slides.elementProperties.pageOverflow.top': '超出页面顶部 {inches} 英寸',
+  'slides.elementProperties.pageOverflow.right': '超出页面右侧 {inches} 英寸',
+  'slides.elementProperties.pageOverflow.bottom': '超出页面底部 {inches} 英寸',
+  'slides.elementProperties.pageOverflow.left': '超出页面左侧 {inches} 英寸',
 } as const satisfies Readonly<Record<ElementPropertyMessageKey, string>>;
 
 const ELEMENT_PROPERTY_EN_US_MESSAGES = {
@@ -182,6 +190,10 @@ const ELEMENT_PROPERTY_EN_US_MESSAGES = {
   'slides.elementProperties.width': 'Width (in)',
   'slides.elementProperties.height': 'Height (in)',
   'slides.elementProperties.deleteFrame': 'Delete Frame and all its elements',
+  'slides.elementProperties.pageOverflow.top': 'Overflows slide top by {inches} in',
+  'slides.elementProperties.pageOverflow.right': 'Overflows slide right by {inches} in',
+  'slides.elementProperties.pageOverflow.bottom': 'Overflows slide bottom by {inches} in',
+  'slides.elementProperties.pageOverflow.left': 'Overflows slide left by {inches} in',
 } as const satisfies Readonly<Record<ElementPropertyMessageKey, string>>;
 
 export const ELEMENT_PROPERTY_MESSAGE_CATALOG: MessageCatalogContribution = {

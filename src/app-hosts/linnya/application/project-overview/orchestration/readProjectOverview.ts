@@ -68,7 +68,8 @@ export function readProjectOverview(
         id: property.id,
         name: property.name,
         value_type: property.valueType,
-        options: property.options.map(option => ({ id: option.id, name: option.name })),
+        // 旧选项没有存类别；合同里显式给 null，看板列头据此回退到按名称推断。
+        options: property.options.map(option => ({ id: option.id, name: option.name, category: option.category ?? null })),
         readonly: property.ownerPluginId !== null || !!property.generated,
       })),
   };

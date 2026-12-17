@@ -2,6 +2,10 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.43.0 - 2026-12-17
+
+- `ProgressCircleIcon` 的 `progress` 新增 `'review'`：圆环内整块实心圆，表示已做完、等待审核。原有三个状态不变。
+
 ## 3.42.0 - 2026-12-16
 
 - `NotificationBar` 四类通知统一使用中性浮层底和状态图标，正文最多四行。新增 `stack` 定位、`actionLabel` 和 `action`、`close`、`pauseChange` 事件。提醒和报错提供关闭按钮，已有 `#actions` 仍负责整组操作。`/icons` 新增 `ErrorCircleIcon`。

@@ -36,7 +36,11 @@ import {
 
 const status: ProjectOverviewField = {
   id: 'status', name: '状态', value_type: 'select', readonly: false,
-  options: [{ id: 'todo', name: '待读' }, { id: 'doing', name: '在读' }, { id: 'done', name: '读完' }],
+  options: [
+    { id: 'todo', name: '待读', category: 'todo' },
+    { id: 'doing', name: '在读', category: 'doing' },
+    { id: 'done', name: '读完', category: 'done' },
+  ],
 };
 const author: ProjectOverviewField = { id: 'author', name: '作者', value_type: 'text', readonly: false, options: [] };
 const read: ProjectOverviewField = { id: 'read', name: '已读', value_type: 'checkbox', readonly: false, options: [] };
@@ -135,14 +139,41 @@ describe('看板', () => {
     expect(boardCardFieldsText(row('a', { author: 'Chen', read: false }), fields, 'status')).toBe('作者 Chen');
   });
 
-  it('为看板列头解析语义阶段图标，未填列固定为 unset', () => {
-    expect(resolveBoardLaneStage({ key: null, name: '未填' }, 3, 3)).toBe('unset');
-    expect(resolveBoardLaneStage({ key: '1', name: '待办' }, 0, 3)).toBe('todo');
-    expect(resolveBoardLaneStage({ key: '2', name: '进行中' }, 1, 3)).toBe('in-progress');
-    expect(resolveBoardLaneStage({ key: '3', name: '已完成' }, 2, 3)).toBe('done');
-    expect(resolveBoardLaneStage({ key: 'a', name: '初稿' }, 0, 3)).toBe('todo');
-    expect(resolveBoardLaneStage({ key: 'b', name: '复核' }, 1, 3)).toBe('in-progress');
-    expect(resolveBoardLaneStage({ key: 'c', name: '定稿' }, 2, 3)).toBe('done');
+  it('看板列头解析阶段图标：未填列固定为 unset；没有类别的旧选项按名称和位置推断', () => {
+    expect(resolveBoardLaneStage({ key: null, name: '未填', category: null }, 3, 3)).toBe('unset');
+    expect(resolveBoardLaneStage({ key: '1', name: '待办', category: null }, 0, 3)).toBe('todo');
+    expect(resolveBoardLaneStage({ key: '2', name: '进行中', category: null }, 1, 3)).toBe('in-progress');
+    expect(resolveBoardLaneStage({ key: '3', name: '已完成', category: null }, 2, 3)).toBe('done');
+    expect(resolveBoardLaneStage({ key: 'a', name: '初稿', category: null }, 0, 3)).toBe('todo');
+    expect(resolveBoardLaneStage({ key: 'b', name: '复核', category: null }, 1, 3)).toBe('in-progress');
+    expect(resolveBoardLaneStage({ key: 'c', name: '定稿', category: null }, 2, 3)).toBe('done');
+  });
+
+  it('列头图标以类别为准，名字和位置都不能盖过类别；词表外的名字也按类别', () => {
+    // 名字是“已完成”，类别是待办：按类别显示待办。
+    expect(resolveBoardLaneStage({ key: 'a', name: '已完成', category: 'todo' }, 2, 3)).toBe('todo');
+    expect(resolveBoardLaneStage({ key: 'b', name: '走查', category: 'review' }, 1, 3)).toBe('review');
+    expect(resolveBoardLaneStage({ key: 'c', name: '搁置', category: 'canceled' }, 2, 3)).toBe('canceled');
+    expect(resolveBoardLaneStage({ key: 'd', name: '写作中', category: 'doing' }, 0, 3)).toBe('in-progress');
+    expect(resolveBoardLaneStage({ key: 'e', name: '发布', category: 'done' }, 0, 3)).toBe('done');
+  });
+
+  it('看板列带上字段选项的类别，未填列为空', () => {
+    const categorized: ProjectOverviewField = {
+      ...status,
+      options: [
+        { id: 'todo', name: '已完成', category: 'todo' },
+        { id: 'review', name: '走查', category: 'review' },
+        { id: 'legacy', name: '待办', category: null },
+      ],
+    };
+    const board = groupProjectOverviewBoard([], categorized, '未填');
+    expect(board.lanes.map(lane => [lane.key, lane.name, lane.category])).toEqual([
+      ['todo', '已完成', 'todo'],
+      ['review', '走查', 'review'],
+      ['legacy', '待办', null],
+      [null, '未填', null],
+    ]);
   });
 });
 

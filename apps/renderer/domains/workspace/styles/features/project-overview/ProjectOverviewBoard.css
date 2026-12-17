@@ -50,8 +50,16 @@
   color: var(--color-info);
 }
 
+.project-overview-board__stage-icon--review {
+  color: var(--color-warning);
+}
+
 .project-overview-board__stage-icon--done {
   color: var(--color-success);
+}
+
+.project-overview-board__stage-icon--canceled {
+  color: var(--color-text-tertiary);
 }
 
 .project-overview__board-note {

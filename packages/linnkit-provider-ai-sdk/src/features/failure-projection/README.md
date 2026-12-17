@@ -39,7 +39,16 @@ Stream 失败必须先区分 owner：`AiSdkHostStreamInvariantError` 表示 Host
 HTTP/decoded stream 的通用400默认不可重试。若已解码字段已明确说明请求过大、不支持能力、
 额度、鉴权、权限或资源不存在，在400或无状态的 stream 中保留更精确的拒绝分类；不让
 通用400遮蔽其语义。真实401/403等状态仍优先。`APICallError` 仅在400补齐额度/鉴权等
-明确拒绝，不改变429等状态原有预算。Host可在精确分类之后按正式连接施加产品容错政策，
+明确拒绝。
+
+429 默认按限流重试。只有结构化 `code`/`type` 精确命中供应商文档写明的“额度、余额或消费上限
+已用完”专用错误码时，才投影为不可重试的 `provider_quota_exhausted`，清单在
+`classifyAiSdkFailure.ts`。`insufficient_quota` 不在清单里：
+[阿里云百炼](https://help.aliyun.com/zh/model-studio/error-code)用它同时表示每分钟 token 限流和
+免费额度用完，自定义接口也无法得知背后是哪家服务。不匹配错误文案，临时限流的文案同样会写 quota。
+新增错误码前先核对供应商文档，确认它不会用于临时限流。
+
+Host可在精确分类之后按正式连接施加产品容错政策，
 但不能因此改写 SDK 原始分类或把未知400称为传输故障。
 
 HTTP 2xx 只证明请求已接纳，SDK 读取响应 body 失败时仍可能带 status200、`isRetryable=false`（SDK按状态码计算的默认值）。此时 TypeError 传输原因或 SDK 明确可重试信号投影为 `provider_response_read_error`；有类型的 schema/JSON 原因保留对应分类；未知成功响应处理失败为不可重试 `provider_response_invalid`。真实401/403等拒绝不会被内部 cause 覆盖。
@@ -52,7 +61,7 @@ HTTP 2xx 只证明请求已接纳，SDK 读取响应 body 失败时仍可能带 
 
 安全诊断分别记录 schema 与 invalid-data shape，并可补 `sdk_error_details`：是否有响应数据、底层异常类别、HTTP status 与 SDK 原始 retryable；不记录 data/value/cause 对象或文案。`attempt_observed.terminal_event_received` 表示 adapter 已产生 canonical 终态，不是“上游发了结束帧”的证明；必须在 yield 前登记，覆盖消费者收到终态即停止、异常和自然EOF路径。
 
-Linnkit 0.38 起，已知 HTTP/decoded 429 与限流 finish reason 额外投影 `retry_category: rate_limit`，模型坏工具参数与 SDK 已取得但正文为空的响应投影 `output`。类别来自本 feature 已解码的事实，不靠框架猜 Provider code；原有安全错误码、是否可重试保持不变，次数和等待策略仍由 Host 与 Linnkit 决定。
+Linnkit 0.38 起，按限流处理的 HTTP/decoded 429 与限流 finish reason 额外投影 `retry_category: rate_limit`，模型坏工具参数与 SDK 已取得但正文为空的响应投影 `output`。类别来自本 feature 已解码的事实，不靠框架猜 Provider code；原有安全错误码、是否可重试保持不变，次数和等待策略仍由 Host 与 Linnkit 决定。
 
 已解码、无冲突 HTTP 状态的 `ECONNRESET` 显式归为 transport，保留原安全 `provider_stream_error` 与不可重试声明；不能因它带有结构化 code 就落入未知 Provider 类。原始错误文本不参与这条规则。
 
