@@ -7,6 +7,7 @@ import { refreshProjectCatalog } from '@/domains/workspace/features/project-cata
 import { projectGateway } from '@/shared/ipc/projectGateway';
 import { WorkspaceOperationError } from '@/domains/workspace/definitions/workspaceOperationError';
 import { useLayoutStore } from '../store/layoutStore';
+import { useWorkspaceReturnStore } from '../store/workspaceReturnStore';
 import { useSidebarConversationHistoryRevealStore } from '../store/sidebarConversationHistoryRevealStore';
 import { deactivateIfActiveDocument } from '@/domains/workspace/services/file-manager';
 import { startDraftConversation } from '@/domains/conversation/services/orchestration/startDraftConversation';
@@ -40,4 +41,5 @@ export async function handleProjectDeleted(projectId: string): Promise<void> {
   if (tree.loadedProjectId === projectId) tree.clearTree();
   navigation.forgetLastActiveConversation({ kind: 'project', projectId });
   useDocumentTabsStore().forgetProject(projectId);
+  useWorkspaceReturnStore().forgetProject(projectId);
 }

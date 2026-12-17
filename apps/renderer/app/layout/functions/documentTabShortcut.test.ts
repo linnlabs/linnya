@@ -10,7 +10,7 @@ function press(keys: Partial<DocumentTabShortcutInput> & Pick<DocumentTabShortcu
     altKey: false,
     isMac: true,
     modalOpen: false,
-    hasActiveTab: true,
+    surface: 'document',
     ...keys,
   };
 }
@@ -33,11 +33,19 @@ describe('标签栏快捷键', () => {
       expect(decideDocumentTabShortcut(press({ ...keys, modalOpen: true }))).toEqual({ kind: 'swallow' });
     }
     // 没有标签时也接住：放行的 ⌘W 会让默认菜单关掉整个窗口。
-    expect(decideDocumentTabShortcut(press({ key: 'w', metaKey: true, modalOpen: true, hasActiveTab: false }))).toEqual({ kind: 'swallow' });
+    expect(decideDocumentTabShortcut(press({ key: 'w', metaKey: true, modalOpen: true, surface: 'conversation' }))).toEqual({ kind: 'swallow' });
+  });
+
+  it('整页上 ⌘W 是返回，不关收起来的文档；切换和重新打开标签照常', () => {
+    const onPage = (keys: Parameters<typeof press>[0]) => decideDocumentTabShortcut(press({ ...keys, surface: 'full-page' }));
+    expect(onPage({ key: 'w', metaKey: true })).toEqual({ kind: 'run', shortcut: { kind: 'return' } });
+    expect(onPage({ key: 'Tab', ctrlKey: true })).toEqual({ kind: 'run', shortcut: { kind: 'cycle', offset: 1 } });
+    expect(onPage({ key: 't', metaKey: true, shiftKey: true })).toEqual({ kind: 'run', shortcut: { kind: 'reopen' } });
+    expect(onPage({ key: 'w', metaKey: true, modalOpen: true })).toEqual({ kind: 'swallow' });
   });
 
   it('没有弹窗也没有标签时 ⌘W 交给系统；其他按键不处理', () => {
-    expect(decideDocumentTabShortcut(press({ key: 'w', metaKey: true, hasActiveTab: false }))).toEqual({ kind: 'pass' });
+    expect(decideDocumentTabShortcut(press({ key: 'w', metaKey: true, surface: 'conversation' }))).toEqual({ kind: 'pass' });
     expect(decideDocumentTabShortcut(press({ key: 'w' }))).toEqual({ kind: 'pass' });
     expect(decideDocumentTabShortcut(press({ key: 'w', metaKey: true, altKey: true }))).toEqual({ kind: 'pass' });
     expect(decideDocumentTabShortcut(press({ key: 'Escape', modalOpen: true }))).toEqual({ kind: 'pass' });

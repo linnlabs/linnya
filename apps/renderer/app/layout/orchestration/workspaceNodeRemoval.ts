@@ -99,6 +99,8 @@ export async function reconcilePageSelectionAfterRemoval(input: {
   );
   // 删掉的文档同时退出标签栏；删的是当前文档且还有别的标签时，回到最近用过的那个。
   const nextTab = removeDeletedDocumentTabs(input.projectId, input.removedNodeIds, activeDocumentWasRemoved);
+  // 整页上没有打开的文档。删除或移走文件只更新标签，不能替用户打开相邻文件、离开当前页面。
+  if (layoutStore.state.scene.kind !== 'workspace') return;
   if (nextTab && layoutStore.state.sidebarMode === 'files') {
     await getWorkspaceNavigationPort().openDocument({
       documentId: nextTab.id,

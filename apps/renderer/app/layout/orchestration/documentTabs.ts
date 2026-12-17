@@ -90,7 +90,8 @@ export async function reopenClosedDocumentTab(projectId: string): Promise<void> 
 }
 
 export async function cycleDocumentTab(projectId: string, offset: 1 | -1): Promise<void> {
-  const tab = cycleRecentDocumentTab(readState(projectId), offset);
+  const activeOpen = useLayoutStore().state.activeDocument !== null;
+  const tab = cycleRecentDocumentTab(readState(projectId), offset, activeOpen);
   if (tab) await openTab(tab);
 }
 

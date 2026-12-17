@@ -342,6 +342,29 @@
   background-color: var(--app-header-window-close-bg-active);
 }
 
+/* ---------- 整页的返回入口：占标签栏的位置，文件名过长时省略，按钮以外仍可拖动窗口 ---------- */
+.app-header-right .header-pane__return {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+}
+
+.app-header-right .header-pane__return .linnya-ui-button {
+  min-width: 0;
+  max-width: min(100%, 360px);
+  -webkit-app-region: no-drag;
+}
+
+.app-header-right .header-pane__return .linnya-ui-button__label {
+  /* 通用按钮的文字是 flex 容器，省略号只对块级文字生效。 */
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---------- 文档标签栏（轻量式）：替代文档面包屑 ---------- */
 .app-header-right .document-tab-strip {
   display: flex;

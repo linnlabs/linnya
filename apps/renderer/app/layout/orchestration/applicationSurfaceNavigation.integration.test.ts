@@ -7,16 +7,21 @@ const state = vi.hoisted(() => ({
   save: vi.fn<() => Promise<void>>(async () => undefined), events: [] as string[],
 }));
 vi.mock('@/app/layout/store/layoutStore', () => ({ useLayoutStore: () => ({
+  state: { scene: { kind: 'workspace' }, activeDocument: null },
   openBypassView: (view: { type: string }) => state.events.push(view.type), setSidebarNav: vi.fn(),
 }) }));
-vi.mock('@/app/navigation', () => ({ useNavigationScope: () => ({ enterProject: vi.fn() }) }));
-vi.mock('@/app/active-document', () => ({ useFileStore: vi.fn() }));
+vi.mock('@/app/navigation', () => ({ useNavigationScope: () => ({
+  currentScope: { kind: 'linnya-assistant' }, enterProject: vi.fn(),
+}) }));
+vi.mock('@/app/active-document', () => ({ useFileStore: () => ({ currentFileName: null }) }));
 vi.mock('@/domains/workspace/services/file-manager', () => ({
+  getActiveFileSession: () => null,
   saveDeactivateThen: async (action: () => Promise<void>) => { await state.save(); await action(); },
 }));
 vi.mock('@/app/plugins/enabledPluginsStore', () => ({ useEnabledPluginsStore: () => ({
   enabledPluginIds: new Set(['knowledge']),
 }) }));
+vi.mock('@/app/layout/store/workspaceReturnStore', () => ({ useWorkspaceReturnStore: () => ({ remember: vi.fn() }) }));
 vi.mock('@/domains/workspace/tree', () => ({ useWorkspaceTree: vi.fn() }));
 vi.mock('@/domains/conversation/history/loader', () => ({ useHistoryLoader: vi.fn() }));
 vi.mock('@/domains/conversation/store/assistantStore', () => ({ useAssistantStore: vi.fn() }));

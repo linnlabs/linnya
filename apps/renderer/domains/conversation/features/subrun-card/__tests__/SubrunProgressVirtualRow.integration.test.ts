@@ -165,6 +165,8 @@ describe('Subrun progress virtual row integration', () => {
       openDocument: async () => undefined,
       toggleWorkspacePanePlacement: () => undefined,
       toggleWorkspaceRightPaneVisibility: () => undefined,
+      returnToWorkspace: async () => undefined,
+      openDraftConversation: async () => undefined,
       closeWorkspaceDocument: async () => undefined,
     });
   });

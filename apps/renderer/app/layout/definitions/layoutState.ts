@@ -37,12 +37,12 @@ export interface ActiveDocument {
   projectId: string;
 }
 
+/** 进入整页的请求；当前在哪一页只看 scene。 */
 export type BypassView =
   | { type: 'knowledge-base' }
   | { type: 'plugin-store' }
   | { type: 'project-overview'; projectId: string }
-  | { type: 'scheduled-tasks'; projectId: string | null; scheduledTaskId: string | null }
-  | null;
+  | { type: 'scheduled-tasks'; projectId: string | null; scheduledTaskId: string | null };
 
 export interface DocumentPaneState {
   visible: boolean;
@@ -68,5 +68,4 @@ export interface LayoutState {
   documentPane: DocumentPaneState;
   conversationPane: ConversationPaneState;
   workspaceSplit: WorkspaceSplitState;
-  bypassView: BypassView;
 }

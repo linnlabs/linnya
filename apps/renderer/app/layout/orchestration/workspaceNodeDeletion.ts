@@ -146,6 +146,8 @@ export function createWorkspaceNodeDeletion(): WorkspaceNodeDeletionPort {
     },
 
     async ensureProjectPageSelection(projectId) {
+      // 整页上切到文件列表或插件状态变化时只更新侧栏，不能替用户打开文件、离开当前页面。
+      if (useLayoutStore().state.scene.kind !== 'workspace') return;
       const navigation = beginProjectFileNavigation();
       if (navigation.ready) {
         await navigation.ready;

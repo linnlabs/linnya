@@ -9,7 +9,7 @@ const state = vi.hoisted(() => ({
   enabled: true,
 }));
 vi.mock('@/app/layout/store/layoutStore', () => ({ useLayoutStore: () => ({
-  state: { layoutMode: 'chat-centric', activeDocument: null, workspaceSplit: { preferredRightPaneWidth: 480 } },
+  state: { scene: { kind: 'workspace' }, layoutMode: 'chat-centric', activeDocument: null, workspaceSplit: { preferredRightPaneWidth: 480 } },
   workspaceStageWidth: 1020,
   setDocumentOpening: vi.fn(),
   openDocument: () => state.events.push('mount'),

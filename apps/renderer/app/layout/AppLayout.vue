@@ -145,9 +145,6 @@ const activeDocumentType = computed(() => layoutStore.state.activeDocument?.type
 const isWorkspaceDocumentActive = computed(() => {
   return isWorkspaceScene.value && layoutStore.state.activeDocument !== null;
 });
-// 中文说明：activeDocument 会在知识库/插件/项目初始化这些 bypass scene 中保留，
-// 方便回到工作区时恢复文档上下文；但外壳 CSS 不能继承文档画布 class，
-// 否则某个文档类型的外壳样式可能覆盖其他插件页的滚动规则。
 const shellDocumentType = computed(() => (
   isWorkspaceDocumentActive.value ? activeDocumentType.value : null
 ));

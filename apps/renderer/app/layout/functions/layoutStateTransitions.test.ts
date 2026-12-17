@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  clearActiveDocumentState,
   closeDocumentState,
   createInitialLayoutState,
   openChatWorkspaceState,
@@ -259,29 +258,17 @@ describe('layoutStateTransitions', () => {
     expect(state.activeDocument).toBeNull();
   });
 
-  it('opens a project overview and hides the previous document and conversation panes', () => {
+  it('整页不保留打开的文档，交换位置和收起右栏都不起作用', () => {
     const active = openDocumentInRightPaneState(createInitialLayoutState(), {
       type: 'mindmap', id: 'doc', projectId: 'old-project',
     });
     const state = openBypassViewState(active, { type: 'project-overview', projectId: 'project' });
     expect(state.scene).toEqual({ kind: 'project-overview', projectId: 'project' });
+    expect(state.activeDocument).toBeNull();
     expect(state.documentPane.visible).toBe(false);
     expect(state.conversationPane.visible).toBe(false);
-  });
-
-  it('opens the plugin store as a full bypass scene', () => {
-    const activeWorkspace = openDocumentInRightPaneState(createInitialLayoutState(), {
-      type: 'mindmap',
-      id: 'mindmap-1',
-      projectId: 'project-1',
-    });
-
-    const state = openBypassViewState(activeWorkspace, { type: 'plugin-store' });
-
-    expect(state.scene).toEqual({ kind: 'plugin-store' });
-    expect(state.bypassView).toEqual({ type: 'plugin-store' });
-    expect(state.documentPane.visible).toBe(false);
-    expect(state.conversationPane.visible).toBe(false);
+    expect(toggleWorkspacePanePlacementState(state)).toEqual(state);
+    expect(toggleWorkspaceRightPaneVisibilityState(state)).toEqual(state);
   });
 
   it('每次进入定时任务都换一个 visit，停留期间的其他变化不换', () => {
@@ -299,22 +286,6 @@ describe('layoutStateTransitions', () => {
     expect(visitOf(resized)).toBe(visitOf(again));
     expect(visitOf(backToList)).not.toBe(visitOf(resized));
     expect(backToList.scene).toMatchObject({ projectId: null, scheduledTaskId: null });
-  });
-
-  it('clears unavailable active document without leaving the current bypass scene', () => {
-    const activeWorkspace = openDocumentInRightPaneState(createInitialLayoutState(), {
-      type: 'slides',
-      id: 'deck-1',
-      projectId: 'project-1',
-    });
-    const pluginStore = openBypassViewState(activeWorkspace, { type: 'plugin-store' });
-
-    const state = clearActiveDocumentState(pluginStore);
-
-    expect(state.scene).toEqual({ kind: 'plugin-store' });
-    expect(state.bypassView).toEqual({ type: 'plugin-store' });
-    expect(state.activeDocument).toBeNull();
-    expect(state.documentPane.visible).toBe(false);
   });
 
   it('stores one physical split preference without a fixed large-screen maximum', () => {

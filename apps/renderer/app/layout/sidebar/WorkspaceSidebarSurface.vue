@@ -166,7 +166,6 @@ import { selectDocumentAction } from '@/app/plugins/orchestration/selectDocument
 import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
 import { getNavigationScopeKey, useNavigationScope } from '@/app/navigation';
 import { useSidebarConversationHistoryRevealStore } from '@/app/layout/store/sidebarConversationHistoryRevealStore';
-import { startDraftConversation } from '@/domains/conversation/services/orchestration/startDraftConversation';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import { useScheduledTasksStore } from '@/domains/scheduled-tasks';
 import { AlertDialog, SkeletonRows } from '@linnya/renderer-ui';
@@ -215,8 +214,6 @@ const props = defineProps({
 });
 
 const emit = defineEmits([
-  'linnya-assistant-click',
-  'project-workspace-click',
   'knowledge-base-click',
   'plugin-store-click',
   'set-sidebar-nav',
@@ -529,14 +526,7 @@ const setSidebarMode = (mode) => {
 
 const handleNewConversation = async () => {
   try {
-    if (currentScope.value.kind === 'project') {
-      startDraftConversation({ kind: 'project', projectId: currentScope.value.projectId });
-      emit('project-workspace-click', currentScope.value.projectId);
-      return;
-    }
-
-    startDraftConversation({ kind: 'linnya-assistant' });
-    emit('linnya-assistant-click');
+    await getWorkspaceNavigationPort().openDraftConversation(currentScope.value);
   } catch (error) {
     console.warn('[WorkspaceSidebarSurface] 新建对话失败：', error);
   }

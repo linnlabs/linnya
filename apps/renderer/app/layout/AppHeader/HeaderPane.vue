@@ -1,5 +1,12 @@
 <template>
-  <DocumentTabStrip v-if="documentProjectId" :project-id="documentProjectId" />
+  <!-- 整页不是文件，没有标签栏；同一位置只放返回工作区的入口。 -->
+  <div v-if="returnLabel" class="header-pane__return">
+    <BaseButton variant="plain" size="sm" :title="returnLabel" @click="emit('return-to-workspace')">
+      <template #icon><ChevronIcon direction="left" /></template>
+      {{ returnLabel }}
+    </BaseButton>
+  </div>
+  <DocumentTabStrip v-else-if="documentProjectId" :project-id="documentProjectId" />
   <div v-else-if="breadcrumbs.length > 0" class="header-pane__title" :title="breadcrumbs.join(' / ')">
     <template v-for="(segment, index) in breadcrumbs" :key="index">
       <button
@@ -63,8 +70,8 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { HoverTooltip, IconButton, type IconButtonExposed } from '@linnya/renderer-ui';
-import { MoreIcon, TimelineIcon } from '@linnya/renderer-ui/icons';
+import { BaseButton, HoverTooltip, IconButton, type IconButtonExposed } from '@linnya/renderer-ui';
+import { ChevronIcon, MoreIcon, TimelineIcon } from '@linnya/renderer-ui/icons';
 import { useConversationLocalization } from '@/domains/conversation/ui/useConversationLocalization';
 import { useLayoutLocalization } from '../composables/useLayoutLocalization';
 import DocumentTabStrip from './DocumentTabStrip.vue';
@@ -72,6 +79,8 @@ import HeaderHistoryButtons from './HeaderHistoryButtons.vue';
 
 defineProps<{
   side: 'main' | 'right';
+  /** 整页上返回按钮的名称；工作区里不传。 */
+  returnLabel?: string | null;
   documentProjectId: string | null;
   breadcrumbs: readonly string[];
   canReturnToParent: boolean;
@@ -86,6 +95,7 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{
+  'return-to-workspace': [];
   'return-to-parent': [];
   'new-conversation': [];
   history: [];

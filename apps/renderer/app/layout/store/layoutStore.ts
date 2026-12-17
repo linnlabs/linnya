@@ -39,7 +39,6 @@ export const useLayoutStore = defineStore('layout', () => {
     state.value = {
       ...state.value,
       scene: previous.scene,
-      bypassView: previous.bypassView,
       layoutMode: previous.layoutMode,
       activeDocument: previous.activeDocument,
       documentPane: previous.documentPane,
@@ -134,7 +133,7 @@ export const useLayoutStore = defineStore('layout', () => {
     sidebarTransitionActive.value = active;
   };
 
-  const openBypassView = (bypassView: NonNullable<BypassView>) => {
+  const openBypassView = (bypassView: BypassView) => {
     state.value = openBypassViewState(state.value, bypassView);
   };
 

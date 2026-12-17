@@ -110,18 +110,17 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
-import { createPointAnchor, CustomSelect, DropdownPanel, DropdownTransition, isModalOverlayOpen, useAnchoredPosition, type AnchoredAnchor, type CustomSelectOption, MiddleTruncateText } from '@linnya/renderer-ui';
+import { createPointAnchor, CustomSelect, DropdownPanel, DropdownTransition, useAnchoredPosition, type AnchoredAnchor, type CustomSelectOption, MiddleTruncateText } from '@linnya/renderer-ui';
 import { ChevronIcon, CloseIcon, DocumentIcon } from '@linnya/renderer-ui/icons';
 import { useDocumentTabsStore, type DocumentTab } from '@/app/document-tabs';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
+import { useDocumentTabLabel } from '@/app/layout/composables/useDocumentTabLabel';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
-import { decideDocumentTabShortcut } from '@/app/layout/functions/documentTabShortcut';
 import {
   activateDocumentTab,
   closeDocumentTabIds,
   closeDocumentTabIdsToRight,
   closeOtherDocumentTabIds,
-  cycleDocumentTab,
   reopenClosedDocumentTab,
 } from '@/app/layout/orchestration/documentTabs';
 import { getDocumentTypeByActiveType } from '@/app/plugins/registry';
@@ -144,11 +143,7 @@ const isMac = isMacPlatform();
 const tabsState = computed(() => tabsStore.stateFor(props.projectId));
 const activeId = computed(() => layoutStore.state.activeDocument?.id ?? null);
 
-function tabLabel(tab: DocumentTab): string {
-  const node = treeStore.findNodeById(tab.id);
-  if (node) return resolveWorkspaceNodeDisplayName(node, node.name);
-  return tab.displayName ?? tab.id;
-}
+const tabLabel = useDocumentTabLabel();
 
 function tabTitle(tab: DocumentTab): string {
   const path: string[] = [];
@@ -292,39 +287,15 @@ function handleTabMenuSelect(action: TabMenuAction | null): void {
   else void reopenClosedDocumentTab(props.projectId);
 }
 
-/* ---------- 快捷键：Ctrl+Tab 按最近使用切换、⌘W 关闭、⇧⌘T 重新打开；弹窗开着时不动背后的标签 ---------- */
-function handleKeydown(event: KeyboardEvent): void {
-  const current = activeId.value;
-  const decision = decideDocumentTabShortcut({
-    key: event.key,
-    ctrlKey: event.ctrlKey,
-    metaKey: event.metaKey,
-    shiftKey: event.shiftKey,
-    altKey: event.altKey,
-    isMac,
-    modalOpen: isModalOverlayOpen(),
-    hasActiveTab: current !== null,
-  });
-  if (decision.kind === 'pass') return;
-  event.preventDefault();
-  if (decision.kind === 'swallow') return;
-  const { shortcut } = decision;
-  if (shortcut.kind === 'cycle') void cycleDocumentTab(props.projectId, shortcut.offset);
-  else if (shortcut.kind === 'reopen') void reopenClosedDocumentTab(props.projectId);
-  else if (current !== null) close([current]);
-}
-
 onMounted(() => {
   resizeObserver = new ResizeObserver(measureOverflow);
   if (tabsEl.value) resizeObserver.observe(tabsEl.value);
   void nextTick(scrollActiveIntoView);
-  window.addEventListener('keydown', handleKeydown);
   document.addEventListener('pointerdown', handleListOutsidePointerDown, true);
 });
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
-  window.removeEventListener('keydown', handleKeydown);
   document.removeEventListener('pointerdown', handleListOutsidePointerDown, true);
 });
 </script>

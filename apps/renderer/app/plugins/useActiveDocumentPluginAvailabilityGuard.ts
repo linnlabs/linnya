@@ -34,7 +34,6 @@ export function useActiveDocumentPluginAvailabilityGuard(): void {
       isHandlingUnavailableDocument = true;
       try {
         await getWorkspaceNavigationPort().openPluginStore();
-        layoutStore.clearActiveDocument();
       } finally {
         isHandlingUnavailableDocument = false;
       }

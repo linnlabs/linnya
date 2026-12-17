@@ -44,6 +44,8 @@ export interface WorkspaceNavigationPort {
    * 进入定时任务页。带项目时侧栏保持在该项目、当前项目的任务列在前；`scheduledTaskId` 指定选中的任务。
    */
   openScheduledTasks(request: { readonly projectId: string | null; readonly scheduledTaskId?: string | null }): Promise<void>;
+  /** 离开整页，恢复进入前的工作区：文档重新载入，对话、两栏摆放和侧栏回到原样。 */
+  returnToWorkspace(): Promise<void>;
   /**
    * 工具卡/实体引用打开文档内目标时使用。
    * 优先复用 fileSession 的保存/关闭生命周期；只读 runtime 文档仍走 documentRuntimeLoaders。
@@ -51,6 +53,8 @@ export interface WorkspaceNavigationPort {
   openDocumentTarget(request: WorkspaceDocumentNavigationRequest): Promise<void>;
   openDocumentByNodeType(request: WorkspaceNodeDocumentNavigationRequest): Promise<void>;
   openConversation(request: WorkspaceConversationNavigationRequest): Promise<void>;
+  /** 新建空白对话并显示出来；放在哪一栏与点开历史对话规则相同。 */
+  openDraftConversation(scope: WorkspaceNavigationScope): Promise<void>;
   openDocument(request: WorkspaceDocumentNavigationRequest): Promise<void>;
   toggleWorkspacePanePlacement(): void;
   toggleWorkspaceRightPaneVisibility(): void;

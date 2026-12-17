@@ -97,10 +97,18 @@ export function removeDocumentTabs(state: DocumentTabsState, ids: readonly strin
   };
 }
 
-/** Ctrl+Tab：按最近使用顺序循环；offset 为 1 是上一个用过的，-1 反向。 */
-export function cycleRecentDocumentTab(state: DocumentTabsState, offset: 1 | -1): DocumentTab | null {
+/**
+ * Ctrl+Tab：按最近使用顺序循环；offset 为 1 是上一个用过的，-1 反向。
+ * 整页上没有打开的文档（activeOpen 为 false），最近用过的那个本身就是第一个候选。
+ */
+export function cycleRecentDocumentTab(
+  state: DocumentTabsState,
+  offset: 1 | -1,
+  activeOpen = true,
+): DocumentTab | null {
   const ordered = state.recent.filter(id => state.tabs.some(tab => tab.id === id));
-  if (ordered.length < 2) return null;
-  const nextId = ordered[(offset + ordered.length) % ordered.length]!;
+  if (ordered.length < (activeOpen ? 2 : 1)) return null;
+  const step = activeOpen || offset === -1 ? offset : 0;
+  const nextId = ordered[(step + ordered.length) % ordered.length]!;
   return state.tabs.find(tab => tab.id === nextId) ?? null;
 }

@@ -32,7 +32,6 @@ export function createInitialLayoutState(): LayoutState {
     workspaceSplit: {
       preferredRightPaneWidth: DEFAULT_WORKSPACE_RIGHT_PANE_WIDTH,
     },
-    bypassView: null,
   };
 }
 
@@ -51,7 +50,6 @@ function cloneState(state: LayoutState): LayoutState {
     conversationPane: { ...state.conversationPane },
     workspaceSplit: { ...state.workspaceSplit },
     scene: { ...state.scene },
-    bypassView: state.bypassView ? { ...state.bypassView } : null,
   };
 }
 
@@ -70,7 +68,6 @@ export function openChatWorkspaceState(state: LayoutState): LayoutState {
     ...next.conversationPane,
     visible: false,
   };
-  next.bypassView = null;
   return next;
 }
 
@@ -121,7 +118,6 @@ function openDocumentInMainPaneStateWithOptions(
       ? state.conversationPane.visible
       : conversationYieldsMainPane || options.secondaryPane === 'show-conversation',
   };
-  next.bypassView = null;
   return next;
 }
 
@@ -140,7 +136,6 @@ export function openDocumentInRightPaneState(state: LayoutState, document: Activ
     ...next.conversationPane,
     visible: false,
   };
-  next.bypassView = null;
   return next;
 }
 
@@ -170,7 +165,6 @@ export function openConversationInMainPaneState(
     ...next.conversationPane,
     visible: false,
   };
-  next.bypassView = null;
   return next;
 }
 
@@ -191,7 +185,6 @@ export function openConversationInRightPaneState(state: LayoutState): LayoutStat
     ...next.conversationPane,
     visible: true,
   };
-  next.bypassView = null;
   return next;
 }
 
@@ -282,7 +275,6 @@ export function closeDocumentState(state: LayoutState): LayoutState {
     ...next.conversationPane,
     visible: false,
   };
-  next.bypassView = null;
   return next;
 }
 
@@ -314,7 +306,6 @@ export function openEmptyFilesWorkspaceState(state: LayoutState): LayoutState {
         placement: 'main-pane',
         emptyStateVisible: true,
       };
-  next.bypassView = null;
   return next;
 }
 
@@ -328,7 +319,7 @@ export function setPreferredRightPaneWidthState(state: LayoutState, width: numbe
   return next;
 }
 
-export function openBypassViewState(state: LayoutState, bypassView: NonNullable<BypassView>): LayoutState {
+export function openBypassViewState(state: LayoutState, bypassView: BypassView): LayoutState {
   const next = cloneState(state);
   switch (bypassView.type) {
     case 'knowledge-base':
@@ -349,10 +340,13 @@ export function openBypassViewState(state: LayoutState, bypassView: NonNullable<
       };
       break;
   }
-  next.bypassView = { ...bypassView };
+  // 整页没有打开的文档：文档会话在进入前已经停用，留着 activeDocument 会让顶栏、快捷键和侧栏
+  // 继续操作一个没有会话的编辑器，输入的内容无法保存。原来的文档由 workspaceReturnStore 记住。
+  next.activeDocument = null;
   next.documentPane = {
     ...next.documentPane,
     visible: false,
+    emptyStateVisible: false,
   };
   next.conversationPane = {
     ...next.conversationPane,

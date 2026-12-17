@@ -103,7 +103,10 @@ describe('documentTabsState', () => {
     let state = openAll(['a', 'b', 'c']);
     expect(cycleRecentDocumentTab(state, 1)?.id).toBe('b');
     expect(cycleRecentDocumentTab(state, -1)?.id).toBe('a');
+    expect(cycleRecentDocumentTab(state, 1, false)?.id).toBe('c');
+    expect(cycleRecentDocumentTab(state, -1, false)?.id).toBe('a');
     state = closeDocumentTabs(state, ['a', 'b']).state;
     expect(cycleRecentDocumentTab(state, 1)).toBeNull();
+    expect(cycleRecentDocumentTab(state, 1, false)?.id).toBe('c');
   });
 });

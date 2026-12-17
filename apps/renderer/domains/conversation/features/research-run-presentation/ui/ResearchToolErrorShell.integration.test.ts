@@ -95,6 +95,7 @@ beforeEach(() => {
     openPluginStore: async () => {}, openProjectOverview: async () => {}, openScheduledTasks: async () => {}, openDocumentTarget: async () => {}, openDocumentByNodeType: async () => {},
     openConversation: async () => {}, openDocument: async () => {}, closeWorkspaceDocument: async () => {},
     toggleWorkspacePanePlacement: () => {}, toggleWorkspaceRightPaneVisibility: () => {},
+    returnToWorkspace: async () => {}, openDraftConversation: async () => {},
   });
 });
 afterEach(() => {

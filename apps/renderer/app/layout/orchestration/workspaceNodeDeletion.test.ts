@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   projectTree: [] as WorkspaceNode[],
   activeDocument: null as { id: string; projectId: string; type: string } | null,
   sidebarMode: 'files',
+  sceneKind: 'workspace',
   deleteNode: vi.fn<() => Promise<string[]>>(),
   openDocument: vi.fn(async () => undefined),
   openEmptyProjectFiles: vi.fn(async () => undefined),
@@ -41,7 +42,7 @@ vi.mock('@/domains/workspace/tree', () => ({
 
 vi.mock('@/app/layout/store/layoutStore', () => ({
   useLayoutStore: () => ({
-    state: { activeDocument: mocks.activeDocument, sidebarMode: mocks.sidebarMode },
+    state: { scene: { kind: mocks.sceneKind }, activeDocument: mocks.activeDocument, sidebarMode: mocks.sidebarMode },
     closeDocument: vi.fn(),
   }),
 }));
@@ -115,6 +116,7 @@ describe('workspaceNodeDeletion', () => {
     mocks.confirm.mockReset(); mocks.confirm.mockResolvedValue(true);
     mocks.projectTree = [];
     mocks.activeDocument = null;
+    mocks.sceneKind = 'workspace';
     mocks.sidebarMode = 'files';
     mocks.deleteNode.mockReset();
     mocks.openDocument.mockClear();
@@ -256,4 +258,19 @@ describe('workspaceNodeDeletion', () => {
     expect(mocks.deleteNode).not.toHaveBeenCalled();
   });
 
+
+  it('整页上删除文件只更新标签，切到文件列表也不自动打开文件', async () => {
+    mocks.sceneKind = 'project-overview';
+    mocks.projectTree = [node('doc-1'), node('doc-2')];
+    mocks.deleteNode.mockResolvedValue(['doc-1']);
+    const deletion = createWorkspaceNodeDeletion();
+
+    await deletion.deleteNodes([{ id: 'doc-1', parentId: null }]);
+    await deletion.ensureProjectPageSelection('project-1');
+
+    expect(mocks.removeDeletedDocumentTabs).toHaveBeenCalledWith('project-1', new Set(['doc-1']), false);
+    expect(mocks.openDocument).not.toHaveBeenCalled();
+    expect(mocks.openEmptyProjectFiles).not.toHaveBeenCalled();
+    expect(mocks.showEmptyProjectFilesAfterRemoval).not.toHaveBeenCalled();
+  });
 });

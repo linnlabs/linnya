@@ -147,6 +147,8 @@ describe('SubrunDetailSurface integration', () => {
       openDocument: async () => undefined,
       toggleWorkspacePanePlacement: () => undefined,
       toggleWorkspaceRightPaneVisibility: () => undefined,
+      returnToWorkspace: async () => undefined,
+      openDraftConversation: async () => undefined,
       closeWorkspaceDocument: async () => undefined,
     });
   });

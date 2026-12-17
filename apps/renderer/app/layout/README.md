@@ -126,10 +126,10 @@ app/layout/
 
 `layoutStore` 只保存布局和几何状态，例如：
 
-- `scene`：`workspace`、`knowledge-base`、`plugin-store`、`project-overview`
+- `scene`：`workspace`、`knowledge-base`、`plugin-store`、`project-overview`、`scheduled-tasks`
 - `layoutMode`：`chat-centric` 或 `editor-centric`
 - `sidebarMode`：对话/文件模式
-- `activeDocument`：当前打开文档引用
+- `activeDocument`：当前打开文档引用；整页上恒为 `null`
 - `documentPane` / `conversationPane`：placement、visible
 - `workspaceSplit.preferredRightPaneWidth`：当前物理分割的右侧宽度偏好；拖拽时直接更新，交换主/右 pane 时按实际宽度镜像更新
 - `workspaceStageWidth`：不持久化的实时内容区测量值
@@ -159,20 +159,30 @@ app/layout/
 - `workspace`：显示 `WorkspaceStage`，内部承载对话和文档；
 - `knowledge-base`：显示知识库页面；
 - `plugin-store`：显示插件商店；
-- `project-overview`：携带项目身份的全部文件表，通过 workspace navigation 保存并停用旧文档后进入。
+- `project-overview`：携带项目身份的全部文件表；
+- `scheduled-tasks`：定时任务列表与详情。
 
-进入知识库或插件商店前，必须先通过 `workspaceNavigation` 保存并停用当前文档 runtime。不能直接让 `App.vue` 或组件切场景，否则会产生“文档 surface 已卸载，但 file-manager session 仍然活着”的断层。
+`workspace` 以外的场景都是整页，规则相同：
+
+- 整页占满主区域，不是标签，也不放进右侧栏。标签只代表文件，整页上收起标签栏、交换位置和右侧栏开关，原位置显示返回按钮。
+- 进入前由 `workspaceNavigation` 保存并停用当前文档，同时清空 `activeDocument`。不能直接让 `App.vue` 或组件切场景，也不能在整页上保留 `activeDocument`：没有会话的编辑器仍能输入，但内容无法保存。
+- 进入前的布局和导航范围记在 `store/workspaceReturnStore.ts`。整页之间切换保留最初的返回点。
+- `returnToWorkspace` 恢复两栏摆放、侧栏和导航范围，文档经正式打开流程重新载入。停留期间原文档被删除、移走或插件停用时只恢复对话（`functions/workspaceReturnPlan.ts`）；原项目被删除时进入无项目的新对话。
+- 在整页点开同一范围的文件或对话，按进入前的布局决定放在哪一栏，原来的另一栏随之恢复；跨范围时只显示点开的内容。
+- 整页上切换侧栏列表、删除文件或插件状态变化不打开其他文件，也不离开当前页面。
+
+设置是弹窗，不属于整页。
 
 ## 导航入口
 
 `orchestration/workspaceNavigation.ts` 是唯一 app-level 导航入口。它负责：
 
 - 进入项目 workspace 或 Linnya 助手 workspace；
-- 打开草稿对话或历史对话；
+- 打开草稿对话或历史对话，两者按同一规则决定放在哪一栏；
 - 打开 Markdown、Sheet、Slides；
 - 交换对话和文档位置；
 - 折叠/展开右 pane；
-- 进入知识库和项目设置；
+- 进入整页和返回工作区；
 - 关闭文档；
 - 取消旧文档打开 intent。
 

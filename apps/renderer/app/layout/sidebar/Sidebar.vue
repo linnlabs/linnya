@@ -14,8 +14,6 @@
       :active-scene="layoutStore.state.scene.kind"
       :sidebar-nav="layoutStore.state.sidebarNav"
       :sidebar-mode="layoutStore.state.sidebarMode"
-      @linnya-assistant-click="handleLinnyaAssistantClick"
-      @project-workspace-click="handleProjectWorkspaceClick"
       @knowledge-base-click="handleKnowledgeBaseClick"
       @plugin-store-click="handlePluginStoreClick"
       @set-sidebar-nav="handleSetSidebarNav"
@@ -75,23 +73,6 @@ const { startResize, resizeTo, cleanup: cleanupResize } = useSidebarResize({
 // ============================================================================
 // 视图导航事件处理（布局层负责调用 uiStore）
 // ============================================================================
-
-/**
- * 进入 Linnya 助手对话工作区
- */
-const handleLinnyaAssistantClick = () => {
-  console.log('[Sidebar Shell] 切换到 Linnya 助手工作台');
-  layoutStore.setSidebarNav('list');
-  navigation.openWorkspace({ kind: 'linnya-assistant' });
-};
-
-/**
- * 处理项目对话入口点击事件
- */
-const handleProjectWorkspaceClick = (projectId: string) => {
-  console.log('[Sidebar Shell] 切换到项目对话:', projectId);
-  navigation.openWorkspace({ kind: 'project', projectId });
-};
 
 /**
  * 处理"知识库"点击事件
