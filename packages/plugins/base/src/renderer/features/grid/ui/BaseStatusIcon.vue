@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-  ClockIcon,
   ProgressCircleIcon,
   QuestionIcon,
   SubtractCircleIcon,
@@ -15,7 +14,7 @@ defineProps<{ readonly kind: StatusIconKind }>();
 <template>
   <ProgressCircleIcon v-if="kind === 'todo'" progress="empty" />
   <ProgressCircleIcon v-else-if="kind === 'doing'" progress="half" />
-  <ClockIcon v-else-if="kind === 'review'" />
+  <ProgressCircleIcon v-else-if="kind === 'review'" progress="review" />
   <ProgressCircleIcon v-else-if="kind === 'done'" progress="complete" />
   <SubtractCircleIcon v-else-if="kind === 'canceled'" />
   <QuestionIcon v-else-if="kind === 'triage'" data-status-icon="triage" />

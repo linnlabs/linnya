@@ -177,7 +177,6 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   const activeCellRef = computed(() => selectionAndKeyboard.selectionState.value.active);
   const hiddenColumnsRef = computed(() => options.hiddenColumns?.value ?? []);
 
-
   const pasteAndFill = useGridPasteAndFill({
     source: sourceRef,
     containerId: containerIdRef,
