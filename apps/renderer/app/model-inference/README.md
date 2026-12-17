@@ -18,7 +18,7 @@
   - HTTP 200 之后读取响应流中途断开在读取边界归类为 `ServerSentEventReadError`，一次性调用转为 `OneShotGenerationError`（`kind: 'transport'`, `code: 'one_shot.stream_interrupted'`）；用户取消、协议校验失败和调用方回调自身抛出的异常各自保持原样，不误归为传输失败；
   - 收到 `failure`、未收到终态事件即断开，或终态后又出现事件都抛出 `OneShotGenerationError`；
   - 用户取消时停止交付后续事件，即使已读到同一网络分块。读取 HTTP 错误响应体期间取消也抛出 `AbortError`。
-- **失败说明**：给用户看的原因用 `describeOneShotFailure(error)` 取得，它按稳定的分类和错误码给出当前语言的原因与下一步（额度、限流、密钥、断网、模型不可用、内容过滤）。`error.message` 可能是技术文字，只用于日志。
+- **失败说明**：给用户看的原因用 `describeOneShotFailure(error)` 取得，它按稳定的分类和错误码给出当前语言的原因与下一步（额度、限流、密钥、断网、模型不可用、内容过滤）。`error.message` 可能是技术文字，只用于日志。额度类失败码清单由本模块统一定义，对话错误归一化复用同一份判断，不各自维护。
 
 ## 独立 Agent 流（`streamAgentRun`）
 

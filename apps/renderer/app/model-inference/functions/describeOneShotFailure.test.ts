@@ -18,6 +18,9 @@ const describeFailure = (kind: OneShotFailureKind, code: string): string =>
 describe('describeOneShotFailure', () => {
   it.each([
     ['provider', 'provider_quota_exhausted', '额度不足'],
+    ['provider', 'provider_http_402', '额度不足'],
+    ['provider', 'quota_exceeded', '额度不足'],
+    ['provider', 'insufficient_quota', '额度不足'],
     ['provider', 'provider_http_429', '额度不足或请求过于频繁'],
     ['provider', 'provider_stream_rate_limited', '请求过于频繁'],
     ['provider', 'provider_http_401', '拒绝访问'],

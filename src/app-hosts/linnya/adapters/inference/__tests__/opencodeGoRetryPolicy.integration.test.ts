@@ -187,6 +187,7 @@ describe('正式 Go 连接的未知400有限试探', () => {
     { error: { code: 'context_length_exceeded' }, status: 400, code: 'provider_request_too_large' },
     { error: { message: 'feature not supported' }, status: 400, code: 'provider_feature_unsupported' },
     { error: { code: 'insufficient_quota' }, status: 400, code: 'provider_quota_exhausted' },
+    { error: { code: 'credit_balance_exhausted' }, status: 429, code: 'provider_quota_exhausted' },
     { error: { code: 'authentication_error' }, status: 400, code: 'provider_http_401' },
     { error: { code: 'permission_denied' }, status: 400, code: 'provider_http_403' },
     { error: { type: 'authentication_error' }, status: 401, code: 'provider_http_401' },

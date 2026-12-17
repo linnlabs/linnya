@@ -100,6 +100,28 @@ describe('errorNormalizer', () => {
   });
 
   it.each([
+    'llm.provider_quota_exhausted',
+    'llm.provider_http_402',
+    'llm.quota_exceeded',
+    'llm.insufficient_quota',
+  ])('maps quota failure code %s to the existing quota hint', errorCode => {
+    const result = normalizeConversationError(
+      {
+        error_code: errorCode,
+        error: 'Canonical inference failed',
+        retryable: false,
+      },
+      { resolveMessage: translated },
+    );
+
+    expect(result).toMatchObject({
+      userMessage: 'translated-quota-exceeded',
+      errorCode,
+      retryable: false,
+    });
+  });
+
+  it.each([
     ['llm.output_limit_reached', 'translated-output-limit'],
     ['llm.content_filtered', 'translated-content-filtered'],
   ] as const)('maps incomplete output code %s to a terminal user-facing error', (
