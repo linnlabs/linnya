@@ -13,9 +13,9 @@ const question = {
 };
 const plan = { goal: '检查两岸水位', constraints: [], current_phase: 'verify', current_plan: ['读取', '核对'],
   progress: '已读取', next_steps: ['逐站复核'], references: ['none'] };
-// 只触碰分叉内新建的临时文件。该命令沿用运行回归的标准权限审批场景。
-const rename = 'touch tide-source.txt && mv tide-source.txt tide-renamed.txt';
-const approve = id => [tool(id, 'shell', { command: rename }), answer(`${id}-end`, `${id} 结束。`)];
+// 只触碰分叉内新建的临时文件。对话目录内改名到字面路径免审批；目标以斜杠结尾可能是指向外部的链接，仍要审批。
+const move = 'mkdir -p kept && touch tide-source.txt && mv tide-source.txt kept/';
+const approve = id => [tool(id, 'shell', { command: move }), answer(`${id}-end`, `${id} 结束。`)];
 // 只建立未来的一次性只读任务，以验证回答尾卡。副本在本轮停止时销毁，绝不试运行或触发定时执行。
 const nextYear = new Date().getFullYear() + 1;
 const schedule = `linnya schedules create --name 潮位复核 --prompt 核对合成记录 --once ${nextYear}-12-01T09:00 --permission read_only`;
@@ -88,18 +88,18 @@ export async function exerciseLiveChat({ run, seed, check }, server) {
     await finish('本次跳过');
   });
   for (const allow of [false, true]) {
-    await scenario(allow ? '命令审批往返与单次同意' : '拒绝命令', allow ? 'Allow' : 'Deny', '给临时文件改名。', async () => {
+    await scenario(allow ? '命令审批往返与单次同意' : '拒绝命令', allow ? 'Allow' : 'Deny', '整理临时文件。', async () => {
       const command = '.command-approval-command';
       await ready(command);
-      await run.checkpoint('等待确认改名');
+      await run.checkpoint('等待确认移动');
       if (allow) {
         const id = await currentId();
         await run.openDocument(seed.chat.report, '审批时切到来源报告');
         await run.openDocument(id, '返回待审批对话');
         await ready(command);
         const displayed = await run.evaluate(`document.querySelector('${command}').textContent.trim()`);
-        run.check('round-trip', '回来仍显示同一条命令', displayed === rename, { displayed });
-        if (displayed !== rename) return;
+        run.check('round-trip', '回来仍显示同一条命令', displayed === move, { displayed });
+        if (displayed !== move) return;
         if (await has('.command-approval-menu-trigger')) {
           await click('展开审批选项', '.command-approval-menu-trigger');
           await press('Escape');

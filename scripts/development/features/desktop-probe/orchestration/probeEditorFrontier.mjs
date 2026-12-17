@@ -1,4 +1,4 @@
-import { enterBlockHistory, paragraph, selectParagraph } from './probeEditorPilot.mjs';
+import { enterBlockHistory, paragraph, selectParagraph, showExistingAnnotation } from './probeEditorPilot.mjs';
 import { exploreSurfaces } from './probeFrontier.mjs';
 
 // 只描述让编辑器显示入口的前置动作。某一层到底有哪些按钮、表单和子菜单由实际 DOM 决定。
@@ -42,10 +42,7 @@ function editorSurfaces(run, seed) {
     ['块版本', 'article', '.history-timeline', async () => {
       await enterBlockHistory(run);
     }],
-    ['批注', 'article', '.annotation-layer', async () => {
-      await run.action('向右滚动至批注', 'scroll', { selector: '.document-pane .editor-shell' }, { dx: 300, dy: 0 });
-      await hover('悬停已有批注', '.annotation-panel');
-    }],
+    ['批注', 'article', '.annotation-layer,.annotation-popover', () => showExistingAnnotation(run)],
     ['文献卡片', 'sources', '.editor-citation-popover,.bibliography-block', () => click('点开文献序号', '.citation-mark')],
     ['文档引用', 'sources', '.document-reference-return', () => click('打开引用文档', '.markdown-document-reference')],
     ['插入文献', 'scratch', '.citation-panel', async () => {

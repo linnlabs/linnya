@@ -17,6 +17,18 @@ export async function selectParagraph(run) {
   await run.action('拖选潮位段落开头', 'drag', { point }, { by: [112, 0], steps: 6 });
 }
 
+/** 让已有批注露出来，返回它的选择器。窗格放不下批注列时，批注收进段落右侧图标点开的卡片。 */
+export async function showExistingAnnotation(run) {
+  if (await run.evaluate('!!document.querySelector(".annotation-handle.is-pinned")')) {
+    await run.action('点开段落批注卡片', 'click', { selector: '.annotation-handle.is-pinned' });
+    await run.action('悬停已有批注', 'hover', { selector: '.annotation-popover__item' });
+    return '.annotation-popover__item';
+  }
+  await run.action('向右滚动至批注', 'scroll', { selector: '.document-pane .editor-shell' }, { dx: 300, dy: 0 });
+  await run.action('悬停已有批注', 'hover', { selector: '.annotation-panel' });
+  return '.annotation-panel';
+}
+
 export async function enterBlockHistory(run) {
   await run.action('悬停有版本的段落', 'hover', { selector: `${paragraph} .content` });
   // 默认分栏的左分隔线占用按钮中心，按真实命中区域选择入口，并单独记下中心不可用的几何问题。

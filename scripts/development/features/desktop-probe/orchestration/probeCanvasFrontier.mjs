@@ -254,7 +254,7 @@ async function edgeContext(canvas) {
   await button('撤销');
   await run.action('重新选择恢复的线', 'click', await edgePoint(canvas), { retains: true });
   for (const end of ['起点', '终点']) {
-    await button('跳到' + end);
+    await button('跳转至' + end);
     await button('返回原视角');
     await run.action('回到连线', 'click', await edgePoint(canvas), { retains: true });
   }
