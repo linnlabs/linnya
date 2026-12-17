@@ -20,6 +20,16 @@ export interface BaseBoardLane {
   readonly statusCategory?: StatusIconKind | null;
 }
 
+/** 已放下、等待写入确认的一次移动。显示先按移动后的结果走，失败时撤掉即回到原处。 */
+export interface BaseBoardPendingMove {
+  readonly row: BaseWindowRow;
+  readonly sourceLaneKeyId: string;
+  readonly sourceIndex: number;
+  readonly targetLaneKeyId: string;
+  /** 摘掉原卡之后的插入位置。 */
+  readonly insertIndex: number;
+}
+
 export interface BaseBoardDragState {
   readonly row: BaseWindowRow;
   readonly sourceLaneKeyId: string;

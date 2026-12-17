@@ -7,6 +7,7 @@ import type { BaseRowChange, BaseWindowRow } from '@plugin/base/shared';
 import { computed, onScopeDispose, shallowRef, watch, type ComputedRef } from 'vue';
 import {
   RowWindowCache,
+  type ViewportDemand,
   cloneUndoJsonValue,
   formatGridWriteFailure,
   type BaseGridColumn,
@@ -16,12 +17,19 @@ import {
   type TableUndoStep,
 } from '../../grid';
 import { formatBoardMessage } from '../definitions/boardMessages';
-import type { BaseBoardLane } from '../definitions/boardTypes';
+import type {
+  BaseBoardLane,
+  BaseBoardPendingMove,
+  BaseBoardSelectableColumn,
+} from '../definitions/boardTypes';
 import {
   buildBoardLanes,
+  computeBoardInsertIndex,
   computeBoardIntraLaneAfterRowId,
   listBoardGroupableColumns,
+  projectBoardLaneCounts,
   resolveBoardCardColumns,
+  resolveBoardCardSourceIndex,
   resolveBoardGroupColumn,
 } from '../functions/boardModel';
 
@@ -45,20 +53,28 @@ interface LaneViewportDemand {
 
 /**
  * 看板视图运行态：经共用合同 `source.groups` 读取各列行数、为每列懒建分块 `RowWindowCache`，
+ * 刷新时先备齐各列可见卡片，再连同张数一次换上，期间继续显示原来的卡片；
+ * 放下的卡片立刻按新位置显示，写入失败才回到原处。
  * 手动排序跨泳道拖动走原子 `operations.moveBoardCard` 一次提交改值与落位（失败整卡回原处并提示），
  * 同泳道排序走 `operations.moveRows`。
  */
 export function useBoardRuntime(options: UseBoardRuntimeOptions) {
-  const buckets = shallowRef<readonly GridGroupBucket[]>([]);
+  /** 各列张数与取数时的分组列是同一批结果：换分组列期间仍按原来的列显示，不拿旧张数配新列。 */
+  const published = shallowRef<{
+    readonly column: BaseBoardSelectableColumn;
+    readonly buckets: readonly GridGroupBucket[];
+  } | null>(null);
+  const pendingMove = shallowRef<BaseBoardPendingMove | null>(null);
   const revision = shallowRef(0);
   const loading = shallowRef(false);
   const notice = shallowRef<string | null>(null);
   const noticeIsError = shallowRef<boolean>(true);
   const movingRowId = shallowRef<string | null>(null);
 
-  const laneCaches = new Map<string, RowWindowCache>();
+  let laneCaches = new Map<string, RowWindowCache>();
   const laneDemands = new Map<string, LaneViewportDemand>();
   let loadGeneration = 0;
+  let reloadScheduled = false;
 
   const groupableColumns = computed(() => listBoardGroupableColumns(options.columns.value));
   const activeGroupColumn = computed(() =>
@@ -91,49 +107,64 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     return [...ids];
   });
 
-  const lanes = computed<readonly BaseBoardLane[]>(() => {
-    const col = activeGroupColumn.value;
-    if (!col) return [];
-    return buildBoardLanes(col, buckets.value, options.translate.value);
+  /** 与缓存一致的各列；界面用的 `lanes` 在它上面叠加尚未确认的移动。 */
+  const loadedLanes = computed<readonly BaseBoardLane[]>(() => {
+    const current = published.value;
+    if (!current) return [];
+    const active = activeGroupColumn.value;
+    // 同一列改了选项名称或颜色时用最新的列定义，不必等重新取数。
+    const column = active?.id === current.column.id ? active : current.column;
+    return buildBoardLanes(column, current.buckets, options.translate.value);
   });
+  const lanes = computed(() => projectBoardLaneCounts(loadedLanes.value, pendingMove.value));
 
   const rowQuery = computed(() => buildViewRowQuery(options.table.value));
 
-  function ensureLaneCache(lane: BaseBoardLane): RowWindowCache {
-    const existing = laneCaches.get(lane.keyId);
-    if (existing) return existing;
-    const col = activeGroupColumn.value;
+  function createLaneCache(
+    caches: Map<string, RowWindowCache>,
+    column: BaseBoardSelectableColumn,
+    lane: BaseBoardLane
+  ): RowWindowCache {
     const cache = new RowWindowCache({
       prefetchEnabled: options.prefetchEnabled.value,
       onUpdate: () => {
-        revision.value += 1;
+        // 还没换上的新批次到货时不惊动界面。
+        if (caches === laneCaches) revision.value += 1;
       },
     });
-    if (col) {
-      cache.resetQuery(options.table.value.source, {
-        ...rowQuery.value,
-        group: { columnId: col.id, key: lane.key },
-      });
-    }
-    laneCaches.set(lane.keyId, cache);
+    caches.set(lane.keyId, cache);
+    cache.resetQuery(options.table.value.source, {
+      ...rowQuery.value,
+      group: { columnId: column.id, key: lane.key },
+    });
     return cache;
+  }
+
+  function viewportFor(lane: BaseBoardLane): ViewportDemand | null {
+    const demand = laneDemands.get(lane.keyId);
+    const columnIds = requestedColumnIds.value;
+    if (!demand || lane.count === 0 || columnIds.length === 0 || demand.renderLast < demand.renderFirst) {
+      return null;
+    }
+    const last = lane.count - 1;
+    return {
+      totalRows: lane.count,
+      visibleFirst: Math.min(demand.visibleFirst, last),
+      visibleLast: Math.min(demand.visibleLast, last),
+      renderFirst: Math.min(demand.renderFirst, last),
+      renderLast: Math.min(demand.renderLast, last),
+      columnIds,
+    };
   }
 
   function syncLaneViewport(laneKeyId: string, demand: LaneViewportDemand): void {
     laneDemands.set(laneKeyId, demand);
-    const lane = lanes.value.find(item => item.keyId === laneKeyId);
-    if (!lane || lane.count === 0) return;
-    const colIds = requestedColumnIds.value;
-    if (colIds.length === 0 || demand.renderLast < demand.renderFirst) return;
-    const cache = ensureLaneCache(lane);
-    cache.syncViewport({
-      totalRows: lane.count,
-      visibleFirst: Math.min(demand.visibleFirst, lane.count - 1),
-      visibleLast: Math.min(demand.visibleLast, lane.count - 1),
-      renderFirst: Math.min(demand.renderFirst, lane.count - 1),
-      renderLast: Math.min(demand.renderLast, lane.count - 1),
-      columnIds: colIds,
-    });
+    const column = published.value?.column;
+    const lane = loadedLanes.value.find(item => item.keyId === laneKeyId);
+    const viewport = lane && viewportFor(lane);
+    if (!column || !viewport) return;
+    const cache = laneCaches.get(laneKeyId) ?? createLaneCache(laneCaches, column, lane);
+    cache.syncViewport(viewport);
   }
 
   function resyncAllDemands(): void {
@@ -145,11 +176,12 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
   function getLaneCard(laneKeyId: string, cardIndex: number): BaseWindowRow | undefined {
     // 读取 revision 建立响应式依赖，确保块到达后驱动视图刷新。
     void revision.value;
-    return laneCaches.get(laneKeyId)?.getRow(cardIndex);
+    const index = resolveBoardCardSourceIndex(pendingMove.value, laneKeyId, cardIndex);
+    return index === 'moved' ? pendingMove.value?.row : laneCaches.get(laneKeyId)?.getRow(index);
   }
 
   function isLaneVisibleLoaded(laneKeyId: string): boolean {
-    const lane = lanes.value.find(item => item.keyId === laneKeyId);
+    const lane = loadedLanes.value.find(item => item.keyId === laneKeyId);
     if (!lane || lane.count === 0) return true;
     const demand = laneDemands.get(laneKeyId);
     if (!demand) return true;
@@ -166,28 +198,65 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
   }
 
   async function reloadBoard(): Promise<void> {
-    const col = activeGroupColumn.value;
+    const column = activeGroupColumn.value;
     const groupsFn = options.table.value.source.groups;
     const myGen = ++loadGeneration;
-    laneCaches.clear();
-    if (!col || !groupsFn) {
-      buckets.value = [];
+    if (!column || !groupsFn) {
+      laneCaches = new Map();
+      published.value = null;
+      pendingMove.value = null;
       revision.value += 1;
       return;
     }
     loading.value = true;
     try {
-      const reply = await groupsFn(rowQuery.value, col.id);
+      const reply = await groupsFn(rowQuery.value, column.id);
       if (myGen !== loadGeneration) return;
-      buckets.value = reply.groups;
+      const nextCaches = new Map<string, RowWindowCache>();
+      await Promise.all(
+        buildBoardLanes(column, reply.groups, options.translate.value).map(async lane => {
+          const viewport = viewportFor(lane);
+          if (viewport) await createLaneCache(nextCaches, column, lane).loadViewport(viewport);
+        })
+      );
+      if (myGen !== loadGeneration) return;
+      laneCaches = nextCaches;
+      published.value = { column, buckets: reply.groups };
+      pendingMove.value = null;
       revision.value += 1;
+      // 取数期间用户可能已经滚动，按现在的视口补齐。
       resyncAllDemands();
     } catch (error) {
       if (myGen !== loadGeneration) return;
+      pendingMove.value = null;
       notice.value = errorToString(error);
     } finally {
       if (myGen === loadGeneration) loading.value = false;
     }
+  }
+
+  /** 先按移动后的结果显示。原卡不在缓存里（例如已被刷新移走）时不投影，等写入后刷新。 */
+  function showPendingMove(params: {
+    readonly row: BaseWindowRow;
+    readonly sourceLaneKeyId: string;
+    readonly targetLaneKeyId: string;
+    readonly targetIndex?: number;
+    readonly placement?: 'before' | 'after';
+  }): void {
+    const sourceIndex = laneCaches.get(params.sourceLaneKeyId)?.getRowIndex(params.row.rowId);
+    if (sourceIndex === undefined) return;
+    pendingMove.value = {
+      row: params.row,
+      sourceLaneKeyId: params.sourceLaneKeyId,
+      sourceIndex,
+      targetLaneKeyId: params.targetLaneKeyId,
+      insertIndex: computeBoardInsertIndex({
+        sameLane: params.sourceLaneKeyId === params.targetLaneKeyId,
+        sourceIndex,
+        targetIndex: params.targetIndex,
+        placement: params.placement,
+      }),
+    };
   }
 
   async function moveCardToLane(params: {
@@ -247,25 +316,27 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       }
     }
 
-    // 对话正领着这张卡片时，换到进行中以外的泳道会结束领取，先让人确认。
-    const confirm = options.table.value.source.confirmCellWrite;
-    if (
-      confirm &&
-      !(await confirm({
-        containerId: options.table.value.containerId,
-        rowId: params.row.rowId,
-        columnId: col.id,
-        expectedVersion: params.row.version,
-        value: params.targetLaneKey,
-      }))
-    ) {
-      await reloadBoard();
-      return false;
-    }
-
     movingRowId.value = params.row.rowId;
+    showPendingMove(params);
     notice.value = null;
     try {
+      // 对话正领着这张卡片时，换到进行中以外的泳道会结束领取，先让人确认。
+      const confirm = options.table.value.source.confirmCellWrite;
+      if (
+        confirm &&
+        !(await confirm({
+          containerId: options.table.value.containerId,
+          rowId: params.row.rowId,
+          columnId: col.id,
+          expectedVersion: params.row.version,
+          value: params.targetLaneKey,
+        }))
+      ) {
+        pendingMove.value = null;
+        await reloadBoard();
+        return false;
+      }
+
       const usedAtomicMove = Boolean(useAtomicPlacement && moveBoardCard && atomicAfterRowId !== undefined);
       const receipt =
         usedAtomicMove && moveBoardCard && atomicAfterRowId !== undefined
@@ -286,6 +357,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
             });
 
       if (!receipt.ok) {
+        pendingMove.value = null;
         notice.value = receipt.code === 'version_conflict'
           ? formatBoardMessage(options.translate.value, 'base.board.moveConflict')
           : formatBoardMessage(options.translate.value, 'base.board.moveFailed', {
@@ -326,6 +398,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       await reloadBoard();
       return true;
     } catch (error) {
+      pendingMove.value = null;
       notice.value = formatBoardMessage(options.translate.value, 'base.board.moveFailed', {
         reason: errorToString(error),
       });
@@ -368,6 +441,13 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     if (afterRowId === undefined) return false;
 
     movingRowId.value = params.row.rowId;
+    showPendingMove({
+      row: params.row,
+      sourceLaneKeyId: params.laneKeyId,
+      targetLaneKeyId: params.laneKeyId,
+      targetIndex: params.targetIndex,
+      placement: params.placement,
+    });
     notice.value = null;
     try {
       const receipt = await moveRows({
@@ -376,6 +456,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
         afterRowId,
       });
       if (!receipt.ok) {
+        pendingMove.value = null;
         notice.value = formatBoardMessage(options.translate.value, 'base.board.reorderFailed', {
           reason: formatGridWriteFailure(options.translate.value, receipt),
         });
@@ -398,6 +479,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       await reloadBoard();
       return true;
     } catch (error) {
+      pendingMove.value = null;
       notice.value = formatBoardMessage(options.translate.value, 'base.board.reorderFailed', {
         reason: errorToString(error),
       });
@@ -482,8 +564,14 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
 
   function handleRowChange(change: BaseRowChange): void {
     if (change.containerId !== options.table.value.containerId) return;
-    if (movingRowId.value === change.rowId) return;
-    void reloadBoard();
+    // 移动期间先不换数据，免得写入前的旧位置盖掉刚放下的卡片；移动结束时总会刷新一次。
+    if (movingRowId.value !== null || reloadScheduled) return;
+    reloadScheduled = true;
+    // 同一次提交按行逐条送达，只刷新一次。
+    void Promise.resolve().then(() => {
+      reloadScheduled = false;
+      void reloadBoard();
+    });
   }
 
   useBaseRowSubscription(options.table, handleRowChange);
@@ -515,7 +603,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
 
   onScopeDispose(() => {
     loadGeneration += 1;
-    laneCaches.clear();
+    laneCaches = new Map();
   });
 
   return {

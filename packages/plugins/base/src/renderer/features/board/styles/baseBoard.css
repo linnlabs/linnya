@@ -148,7 +148,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   /* 底部余量放在滚动内容里，只在滚到底时出现；有 Agent 审阅条时再让出它的高度。 */
-  padding: var(--space-0-5) var(--space-0-5) calc(var(--space-3) + var(--base-review-inset, 0px));
+  padding: var(--space-1-5) var(--space-0-5) calc(var(--space-3) + var(--base-review-inset, 0px));
 }
 
 .base-board__lane-viewport::-webkit-scrollbar {
@@ -204,12 +204,13 @@
   pointer-events: none;
 }
 
+/* 线居中画在两张卡的间隙里：上一张的“之后”和下一张的“之前”是同一个落点，画在同一处。 */
 .base-board__card-slot[data-drop-side='before']::before {
-  top: calc(-1 * var(--space-1));
+  top: calc(-1 * var(--space-1) - var(--space-0-5) / 2);
 }
 
 .base-board__card-slot[data-drop-side='after']::after {
-  bottom: calc(-1 * var(--space-1));
+  bottom: calc(-1 * var(--space-1) - var(--space-0-5) / 2);
 }
 
 .base-board__card-head {

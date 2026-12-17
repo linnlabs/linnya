@@ -4,7 +4,7 @@ import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import { errorToString } from '@linnya/foundation';
 import type { BaseRowChange, BaseWindowRow } from '@plugin/base/shared';
 import { computed, onScopeDispose, shallowRef, watch, type ComputedRef } from 'vue';
-import { RowWindowCache, type BaseGridColumn, type BaseGridTableSource } from '../../grid';
+import { RowWindowCache, type ViewportDemand, type BaseGridColumn, type BaseGridTableSource } from '../../grid';
 import {
   listGalleryImageColumns,
   resolveGalleryCardColumns,
@@ -29,13 +29,16 @@ export interface GalleryViewportDemand {
 
 /**
  * 画廊视图运行态：经共用合同 `source.count` + 分块 `RowWindowCache` 按可见窗口懒加载记录，
- * 支持十万级记录只加载当前视口附近的数据块，并在底层表变更时自动刷新。
+ * 支持十万级记录只加载当前视口附近的数据块，并在底层表变更时自动刷新；
+ * 刷新时先备齐可见卡片再一次换上，期间继续显示原来的卡片。
  */
 export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
   const totalRows = shallowRef(0);
   const revision = shallowRef(0);
   const reloadToken = shallowRef(0);
   const loading = shallowRef(false);
+  /** 取到过一次行数后才能判断“没有记录”；刷新期间沿用上一次的结果。 */
+  const countLoaded = shallowRef(false);
   const errorMessage = shallowRef<string | null>(null);
   const coverStatsFilled = shallowRef<number | null>(null);
 
@@ -43,12 +46,18 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
   let coverStatsGeneration = 0;
   let lastDemand: GalleryViewportDemand | null = null;
 
-  const cache = new RowWindowCache({
-    prefetchEnabled: options.prefetchEnabled.value,
-    onUpdate: () => {
-      revision.value += 1;
-    },
-  });
+  let cache = createCache();
+
+  function createCache(): RowWindowCache {
+    const created: RowWindowCache = new RowWindowCache({
+      prefetchEnabled: options.prefetchEnabled.value,
+      onUpdate: () => {
+        // 还没换上的新批次到货时不惊动界面。
+        if (created === cache) revision.value += 1;
+      },
+    });
+    return created;
+  }
 
   const imageColumns = computed(() => listGalleryImageColumns(options.columns.value));
   const activeCoverColumn = computed(() =>
@@ -79,19 +88,26 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
 
   const rowQuery = computed(() => buildViewRowQuery(options.table.value));
 
-  function syncViewport(demand: GalleryViewportDemand): void {
-    lastDemand = demand;
-    const total = totalRows.value;
-    const colIds = requestedColumnIds.value;
-    if (total <= 0 || colIds.length === 0 || demand.renderLast < demand.renderFirst) return;
-    cache.syncViewport({
+  function viewportFor(total: number): ViewportDemand | null {
+    const demand = lastDemand;
+    const columnIds = requestedColumnIds.value;
+    if (!demand || total <= 0 || columnIds.length === 0 || demand.renderLast < demand.renderFirst) {
+      return null;
+    }
+    return {
       totalRows: total,
       visibleFirst: Math.max(0, Math.min(demand.visibleFirst, total - 1)),
       visibleLast: Math.max(0, Math.min(demand.visibleLast, total - 1)),
       renderFirst: Math.max(0, Math.min(demand.renderFirst, total - 1)),
       renderLast: Math.max(0, Math.min(demand.renderLast, total - 1)),
-      columnIds: colIds,
-    });
+      columnIds,
+    };
+  }
+
+  function syncViewport(demand: GalleryViewportDemand): void {
+    lastDemand = demand;
+    const viewport = viewportFor(totalRows.value);
+    if (viewport) cache.syncViewport(viewport);
   }
 
   function resyncLastDemand(): void {
@@ -133,15 +149,21 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
 
   async function reloadGallery(): Promise<void> {
     const myGen = ++loadGeneration;
-    reloadToken.value += 1;
     const query = rowQuery.value;
-    cache.resetQuery(options.table.value.source, query);
+    const next = createCache();
+    next.resetQuery(options.table.value.source, query);
     loading.value = true;
     errorMessage.value = null;
     void refreshCoverStats();
     try {
       const count = await options.table.value.source.count(query);
       if (myGen !== loadGeneration) return;
+      const viewport = viewportFor(count);
+      if (viewport) await next.loadViewport(viewport);
+      if (myGen !== loadGeneration) return;
+      cache = next;
+      countLoaded.value = true;
+      reloadToken.value += 1;
       totalRows.value = count;
       revision.value += 1;
       resyncLastDemand();
@@ -204,6 +226,7 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
     reloadToken,
     coverStatsFilled,
     loading,
+    countLoaded,
     errorMessage,
     syncViewport,
     getRow,

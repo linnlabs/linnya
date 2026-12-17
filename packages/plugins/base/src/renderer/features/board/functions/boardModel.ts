@@ -9,7 +9,11 @@ import {
   statusIconKind,
 } from '../../grid';
 import { defaultBoardTranslate, formatBoardMessage } from '../definitions/boardMessages';
-import type { BaseBoardLane, BaseBoardSelectableColumn } from '../definitions/boardTypes';
+import type {
+  BaseBoardLane,
+  BaseBoardPendingMove,
+  BaseBoardSelectableColumn,
+} from '../definitions/boardTypes';
 
 export const BOARD_CARD_GAP_PX = 8;
 // 看板卡片固定头部基础高度：上下边框（1+1）+ 上下内边距（12+12）+ 标题操作行（24）。
@@ -351,4 +355,45 @@ export function computeBoardIntraLaneAfterRowId(params: {
     return getRowIdAt(anchorIndex - 1);
   }
   return candidate;
+}
+
+/** 摘掉原卡之后，这张卡在目标列里插入的位置；没有指定落点（空列、菜单移列）时放到列顶。 */
+export function computeBoardInsertIndex(params: {
+  readonly sameLane: boolean;
+  readonly sourceIndex: number;
+  readonly targetIndex?: number;
+  readonly placement?: 'before' | 'after';
+}): number {
+  if (params.targetIndex === undefined) return 0;
+  const index = params.placement === 'after' ? params.targetIndex + 1 : params.targetIndex;
+  return params.sameLane && index > params.sourceIndex ? index - 1 : index;
+}
+
+/** 写入确认前各列张数按移动后的结果显示。 */
+export function projectBoardLaneCounts(
+  lanes: readonly BaseBoardLane[],
+  move: BaseBoardPendingMove | null
+): readonly BaseBoardLane[] {
+  if (!move || move.sourceLaneKeyId === move.targetLaneKeyId) return lanes;
+  return lanes.map(lane => {
+    if (lane.keyId === move.sourceLaneKeyId) return { ...lane, count: Math.max(0, lane.count - 1) };
+    if (lane.keyId === move.targetLaneKeyId) return { ...lane, count: lane.count + 1 };
+    return lane;
+  });
+}
+
+/** 移动后的显示位置对应缓存里的哪一张；正在移动的那张返回 `'moved'`。 */
+export function resolveBoardCardSourceIndex(
+  move: BaseBoardPendingMove | null,
+  laneKeyId: string,
+  cardIndex: number
+): number | 'moved' {
+  if (!move) return cardIndex;
+  let index = cardIndex;
+  if (laneKeyId === move.targetLaneKeyId) {
+    if (index === move.insertIndex) return 'moved';
+    if (index > move.insertIndex) index -= 1;
+  }
+  if (laneKeyId === move.sourceLaneKeyId && index >= move.sourceIndex) index += 1;
+  return index;
 }

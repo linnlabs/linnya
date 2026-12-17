@@ -233,9 +233,9 @@ const hasActiveFilter = computed(() => countFilterConditions(props.table.filter)
 
 const isEmptyGallery = computed(() => {
   if (isGrouped.value) {
-    return !grouping.loadingGroups.value && grouping.sections.value.length === 0;
+    return grouping.groupsLoaded.value && grouping.sections.value.length === 0;
   }
-  return !runtime.loading.value && runtime.totalRows.value === 0;
+  return runtime.countLoaded.value && runtime.totalRows.value === 0;
 });
 
 interface RenderedGalleryCard {

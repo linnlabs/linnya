@@ -131,6 +131,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
   const sections = computed(() => layout.value.sections);
   const totalFlatRows = computed(() => layout.value.totalFlatRows);
   const displayedColumn = computed(() => active.value?.column);
+  const groupsLoaded = computed(() => active.value !== undefined);
   const displayedDateUnit = computed(() => active.value?.dateUnit);
 
   const visibleRowGroups = computed<BaseVisibleRowGroups | undefined>(() => {
@@ -593,6 +594,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
     release,
     collapsedKeyIds,
     loadingGroups,
+    groupsLoaded,
     visibleRowGroups,
     revision,
     toggleGroupCollapsed,

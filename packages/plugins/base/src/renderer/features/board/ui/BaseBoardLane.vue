@@ -31,6 +31,7 @@ import {
   computeBoardCardSlotPitch,
   computeBoardLaneDynamicWindow,
 } from '../functions/boardModel';
+import { useBoardSlotGlide } from '../orchestration/useBoardSlotGlide';
 
 const reviewMarker = useAgentReviewMarker();
 
@@ -45,6 +46,10 @@ const props = withDefaults(
     editorRegistry: GridCellEditorRegistry;
     revision: number;
     drag: BaseBoardDragState | null;
+    /** 视图设了排序时，卡片在列里的位置由排序决定，不显示落点线。 */
+    manualOrder?: boolean;
+    /** 刚放下一张卡片，卡位变化时滑过去。 */
+    settling?: boolean;
     openMenuRowId: string | null;
     activeFindCardIndex?: number | null;
     collapsed?: boolean;
@@ -56,6 +61,8 @@ const props = withDefaults(
   {
     groupColumn: null,
     activeFindCardIndex: null,
+    manualOrder: true,
+    settling: false,
     collapsed: false,
     canAddCard: false,
     addingCard: false,
@@ -230,6 +237,9 @@ const renderedCards = computed(() => {
   });
 });
 
+const trackRef = ref<HTMLDivElement | null>(null);
+useBoardSlotGlide({ trackRef, cards: renderedCards, enabled: () => props.settling });
+
 const laneTokens = computed(() =>
   resolveOptionColorTokens((props.lane.color as GridOptionColor | null) ?? undefined)
 );
@@ -287,7 +297,7 @@ function formatFieldPlain(row: BaseWindowRow, column: BaseGridColumn): string {
 }
 
 function cardDropSide(cardIndex: number): 'before' | 'after' | undefined {
-  if (!isDropTarget.value || props.drag?.dropCardIndex !== cardIndex) return undefined;
+  if (!props.manualOrder || !isDropTarget.value || props.drag?.dropCardIndex !== cardIndex) return undefined;
   return props.drag.dropPlacement;
 }
 
@@ -479,7 +489,7 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
     </p>
 
     <div
-      v-if="isDropTarget && drag?.dropCardIndex === null"
+      v-if="manualOrder && isDropTarget && drag?.dropCardIndex === null"
       :class="BOARD_CLASSES.dropLine"
       data-board-drop-line="true"
       aria-hidden="true"
@@ -491,13 +501,15 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
       </div>
       <div
         v-else
+        ref="trackRef"
         :class="[BOARD_CLASSES.cards, 'base-board__lane-track']"
         :style="{ height: `${cardWindow.totalHeight}px` }"
       >
         <div
           v-for="item in renderedCards"
-          :key="item.slot.index"
+          :key="item.row?.rowId ?? item.slot.index"
           class="base-board__card-slot"
+          :data-board-slot-row-id="item.row?.rowId"
           :data-drop-side="cardDropSide(item.slot.index)"
           :style="{
             height: `${item.slot.cardHeight}px`,

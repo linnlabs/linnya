@@ -1,7 +1,7 @@
 import type { JsonValue } from '@app/schemas';
 import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
-import { computed, effectScope, ref } from 'vue';
-import { describe, expect, it } from 'vitest';
+import { computed, effectScope, nextTick, ref, watch } from 'vue';
+import { describe, expect, it, vi } from 'vitest';
 import { serializeGroupKey, type BaseGridColumn, type BaseGridTableSource } from '../../grid';
 import { defaultBoardTranslate } from '../definitions/boardMessages';
 import { useBoardRuntime } from './useBoardRuntime';
@@ -412,6 +412,100 @@ describe('useBoardRuntime', () => {
     expect(fixture.writeCalls).toHaveLength(1);
     expect(fixture.moveBoardCardCalls).toHaveLength(2);
 
+    scope.stop();
+  });
+
+  it('keeps every loaded card on screen while a dropped card is being saved, and puts it back when saving fails', async () => {
+    const todoKeyId = serializeGroupKey('st_todo');
+    const doingKeyId = serializeGroupKey('st_doing');
+    const fixture = createBoardSource(
+      [
+        { rowId: 'a', version: 1, cells: { c0: 'A', c2: 'st_todo' } },
+        { rowId: 'b', version: 1, cells: { c0: 'B', c2: 'st_todo' } },
+        { rowId: 'x', version: 1, cells: { c0: 'X', c2: 'st_doing' } },
+      ],
+      {
+        withAtomicMoveBoardCard: true,
+        failMoveBoardCard: { rowId: 'b', code: 'forbidden', message: '没有权限' },
+      }
+    );
+    // 读取要等一会儿才返回，期间界面读到的内容就是用户看到的画面。
+    const slowSource: BaseRowWindowSource = {
+      ...fixture.source,
+      async readWindow(request) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+        return fixture.source.readWindow(request);
+      },
+    };
+    const table: BaseGridTableSource = {
+      source: slowSource,
+      containerId: 'tbl_slow',
+      columnIds: columns.map(c => c.id),
+      sorts: [],
+    };
+    const scope = effectScope();
+    const runtime = scope.run(() =>
+      useBoardRuntime({
+        table: computed(() => table),
+        columns: computed(() => columns),
+        groupColumnId: computed(() => 'c2'),
+        cardColumnIds: computed(() => []),
+        titleColumnId: computed(() => 'c0'),
+        prefetchEnabled: computed(() => false),
+        translate: computed(() => defaultBoardTranslate),
+      })
+    );
+    if (!runtime) throw new Error('expected runtime');
+    const cardsIn = (keyId: string) => {
+      const count = runtime.lanes.value.find(lane => lane.keyId === keyId)?.count ?? 0;
+      return Array.from({ length: count }, (_, i) => runtime.getLaneCard(keyId, i)?.rowId);
+    };
+    const board = () => `${cardsIn(todoKeyId).join()}|${cardsIn(doingKeyId).join()}`;
+
+    await vi.waitFor(() => expect(runtime.lanes.value.length).toBe(3));
+    for (const keyId of [todoKeyId, doingKeyId]) {
+      runtime.syncLaneViewport(keyId, {
+        visibleFirst: 0,
+        visibleLast: 5,
+        renderFirst: 0,
+        renderLast: 5,
+      });
+    }
+    await vi.waitFor(() => expect(board()).toBe('a,b|x'));
+
+    // 与界面同一批次读取：每一项就是一次重绘的画面，空位表示加载占位。
+    const seen: string[] = [];
+    const stopWatching = scope.run(() =>
+      watch([runtime.lanes, runtime.revision], () => seen.push(board()))
+    );
+    const drop = (rowId: string, sourceIndex: number) => {
+      const row = runtime.getLaneCard(todoKeyId, sourceIndex);
+      if (row?.rowId !== rowId) throw new Error(`expected ${rowId}`);
+      return runtime.moveCardToLane({
+        row,
+        sourceLaneKeyId: todoKeyId,
+        sourceIndex,
+        targetLaneKey: 'st_doing',
+        targetLaneKeyId: doingKeyId,
+        targetIndex: 0,
+        placement: 'after',
+      });
+    };
+
+    const saving = drop('a', 0);
+    await Promise.resolve();
+    expect(board()).toBe('b|x,a');
+    expect(await saving).toBe(true);
+    expect(new Set(seen)).toEqual(new Set(['b|x,a']));
+
+    seen.length = 0;
+    expect(await drop('b', 0)).toBe(false);
+    await nextTick();
+    expect(board()).toBe('b|x,a');
+    expect(runtime.notice.value).toContain('没有权限');
+    expect(seen.every(frame => ['|x,b,a', 'b|x,a'].includes(frame))).toBe(true);
+
+    stopWatching?.();
     scope.stop();
   });
 });

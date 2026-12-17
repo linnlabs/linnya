@@ -12,6 +12,7 @@ import {
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useEscapeLayer,
+  useTimer,
   type CustomSelectClassNames,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
@@ -313,7 +314,6 @@ const hasActiveFilter = computed(() => countFilterConditions(props.table.filter)
 const isFilteredEmptyBoard = computed(
   () =>
     hasActiveFilter.value &&
-    !runtime.loading.value &&
     runtime.lanes.value.length > 0 &&
     runtime.lanes.value.every(lane => lane.count === 0)
 );
@@ -347,6 +347,21 @@ function updateScrollFades(): void {
   canScrollRight.value = host.scrollWidth - host.clientWidth - host.scrollLeft > 2;
 }
 
+// 写入确认后卡片可能换到排序该在的位置，从放下到稳定期间让卡位滑过去；平时滚动和刷新不带过渡。
+const settling = ref(false);
+const settleTimer = useTimer();
+const SETTLE_MS = 400;
+watch(runtime.movingRowId, rowId => {
+  if (rowId !== null) {
+    settleTimer.cancel();
+    settling.value = true;
+    return;
+  }
+  settleTimer.start(() => {
+    settling.value = false;
+  }, SETTLE_MS);
+});
+
 const dragController = useBoardDrag({
   scrollHostRef,
   onUpdateScrollFades: updateScrollFades,
@@ -365,6 +380,17 @@ const dragController = useBoardDrag({
     });
   },
 });
+
+function startCardDrag(
+  event: PointerEvent,
+  row: BaseWindowRow,
+  laneKeyId: string,
+  cardIndex: number
+): void {
+  // 上一张还没写入完成时不再拿起新卡：此时的位置和行版本都还会变。
+  if (runtime.movingRowId.value !== null) return;
+  dragController.startDrag(event, row, laneKeyId, cardIndex);
+}
 
 const CARD_MENU_CLASS_NAMES: CustomSelectClassNames = Object.freeze({
   options: 'base-grid__action-menu-options',
@@ -894,6 +920,8 @@ onBeforeUnmount(() => {
           :editor-registry="editorRegistry"
           :revision="runtime.revision.value"
           :drag="dragController.drag.value"
+          :manual-order="runtime.isManualOrder.value"
+          :settling="settling"
           :open-menu-row-id="cardMenu?.row.rowId ?? null"
           :active-find-card-index="
             boardFind.activeMatch.value?.groupKeyId === lane.keyId
@@ -906,7 +934,7 @@ onBeforeUnmount(() => {
           :get-card="runtime.getLaneCard"
           :translate="translate"
           @sync-viewport="runtime.syncLaneViewport"
-          @card-pointer-down="dragController.startDrag"
+          @card-pointer-down="startCardDrag"
           @card-click-capture="dragController.swallowClickAfterDrag"
           @open-detail="emit('openRowDetail', $event)"
           @open-card-menu="openCardMenu"

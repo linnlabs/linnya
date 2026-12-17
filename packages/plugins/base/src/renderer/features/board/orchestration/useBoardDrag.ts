@@ -9,6 +9,8 @@ import { computed, onBeforeUnmount, ref, type Ref } from 'vue';
 import type { BaseBoardDragState } from '../definitions/boardTypes';
 
 const DRAG_THRESHOLD_PX = 4;
+/** 列间空隙也算作离得最近的那一列，指针横跨两列时落点不会断开一下。 */
+const LANE_HIT_SLOP_PX = 16;
 const EDGE_AUTOSCROLL_ZONE_PX = 56;
 const EDGE_AUTOSCROLL_MAX_STEP_PX = 14;
 
@@ -41,11 +43,13 @@ export function useBoardDrag(options: UseBoardDragOptions) {
     if (!host) return { laneKeyId: null, cardIndex: null, placement: 'before' };
     const laneEls = host.querySelectorAll<HTMLElement>('[data-board-lane-key]');
     let matchedLane: HTMLElement | null = null;
+    let nearest = LANE_HIT_SLOP_PX;
     for (const el of laneEls) {
       const rect = el.getBoundingClientRect();
-      if (clientX >= rect.left && clientX <= rect.right) {
+      const distance = Math.max(rect.left - clientX, clientX - rect.right, 0);
+      if (distance < nearest) {
         matchedLane = el;
-        break;
+        nearest = distance;
       }
     }
     if (!matchedLane || !matchedLane.dataset.boardLaneKey) {
