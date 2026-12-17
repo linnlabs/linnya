@@ -154,6 +154,7 @@
       :key="manualToolbarKey"
       :target="manualToolbarTarget"
       :anchor="manualPropertyAnchor"
+      :page-size="renderSlideSize"
       :busy="!canManualMutate"
       :readonly="!canManualMutate"
       :ai="canAskAi"
@@ -428,9 +429,10 @@ const manualPresentedSelectedTarget = computed(() => manualPresentedSelectedTarg
   ? manualPresentedSelectedTargets.value[0] : null);
 const showElementPropertyControls = computed(() => manualSelectedTargets.value.length > 1
   || (manualSelectedTarget.value !== null && (hasElementPropertyControls(manualSelectedTarget.value) || canAskAi.value)));
-const manualPropertyTarget = computed(() => manualSelectedTarget.value
-  ? projectElementPropertyTarget(manualSelectedTarget.value, manualVisualPreviews.value,
-      textPresentations.value.find(draft => draft.target.elementId === manualSelectedTarget.value?.elementId)?.content)
+// 使用已投影的画面几何，让工具条拿到真实排版高度以及拖动、改字号后的即时范围。
+const manualPropertyTarget = computed(() => manualPresentedSelectedTarget.value
+  ? projectElementPropertyTarget(manualPresentedSelectedTarget.value, manualVisualPreviews.value,
+      textPresentations.value.find(draft => draft.target.elementId === manualPresentedSelectedTarget.value?.elementId)?.content)
   : null);
 
 /** 多选时浮条跟随选区外框；能力取所有成员的交集，删除等动作只在全部可用时出现。 */
