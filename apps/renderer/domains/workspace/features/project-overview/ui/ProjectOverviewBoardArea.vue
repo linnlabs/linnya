@@ -34,8 +34,15 @@
         @peek="row => emit('peek', row)"
         @move="(row, optionId) => emit('move', row, optionId)"
       />
+      <!-- 被筛到 0 份时与表格一致：显示无匹配和清除筛选，不再同时显示未关联字段说明。 -->
+      <div v-if="noMatch" class="project-overview__board-note project-overview__board-note--actions">
+        <span>{{ workspaceMessage('workspace.projectOverview.noMatch') }}</span>
+        <BaseButton variant="plain" size="sm" class="project-overview__clear-all" @click="emit('clear-filters')">
+          {{ workspaceMessage('workspace.projectOverview.clearFilter') }}
+        </BaseButton>
+      </div>
       <!-- 有卡片时是看板下方的脚注；一张卡片都没有时它就是看板为空的原因，放到各列中间。 -->
-      <p v-if="excluded > 0" class="project-overview__board-note">
+      <p v-else-if="excluded > 0" class="project-overview__board-note">
         {{ workspaceMessage('workspace.projectOverview.board.excluded', { count: excluded, field: field.name }) }}
       </p>
     </div>
@@ -59,6 +66,8 @@ defineProps<{
   /** 不在看板里的文档数（标签不带分列字段）。 */
   excluded: number;
   isEmpty: boolean;
+  /** 有筛选条件且一份文件都没匹配到。 */
+  noMatch: boolean;
   whenText: (row: ProjectOverviewRow) => string;
 }>();
 
@@ -68,6 +77,7 @@ const emit = defineEmits<{
   move: [row: ProjectOverviewRow, optionId: string | null];
   'manage-schema': [];
   'back-to-table': [];
+  'clear-filters': [];
 }>();
 
 const { workspaceMessage } = useWorkspaceLocalization();

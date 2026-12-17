@@ -100,7 +100,12 @@ export function useProjectOverviewFilterFields(input: {
     return filters.value.tags.map(id => projectTags.value.find(tag => tag.id === id)?.name ?? id).join('、');
   });
   const tagOptions = computed<CustomSelectOption<string>[]>(() => projectTags.value.length === 0
-    ? [{ value: PROJECT_OVERVIEW_MANAGE_TAGS, text: workspaceMessage('workspace.projectOverview.filter.manageTags') }]
+    ? [
+        // 没有任何标签时当前值仍是无标签筛选，必须提供“不限标签”选项才能显示它而不是占位符。
+        { value: ALL, text: workspaceMessage('workspace.projectOverview.filter.tagAll') },
+        { isSeparator: true },
+        { value: PROJECT_OVERVIEW_MANAGE_TAGS, text: workspaceMessage('workspace.projectOverview.filter.manageTags') },
+      ]
     : [
         { value: ALL, text: workspaceMessage('workspace.projectOverview.filter.tagAll') },
         ...(filters.value.tags.length > 1 ? [{ value: PROJECT_OVERVIEW_MULTIPLE_TAGS, text: tagFilterText.value ?? '' }] : []),

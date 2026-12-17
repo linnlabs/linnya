@@ -85,12 +85,14 @@
           :lanes="board.lanes"
           :excluded="board.excluded"
           :is-empty="boardIsEmpty"
+          :no-match="boardNoMatches"
           :when-text="rowText.modifiedWhenText"
           @open="openRow"
           @peek="openPeek"
           @move="moveCard"
           @manage-schema="openSchemaModal"
           @back-to-table="setViewKind('table')"
+          @clear-filters="clearFilters"
         />
         <ProjectOverviewFilesTable
           v-else
@@ -373,6 +375,8 @@ const sortedRows = computed(() => {
   });
   return sortProjectOverviewRows(filtered, sort.value, { typeLabel: rowText.typeLabel, sourceLabel: rowText.creatorActorText });
 });
+// 与表格一致：项目本身有文件，但当前筛选条件一份都没匹配到。
+const boardNoMatches = computed(() => allRows.value.length > 0 && isFiltering.value && sortedRows.value.length === 0);
 
 // “筛选”弹层、字段条件与保存的筛选的文字。
 const {

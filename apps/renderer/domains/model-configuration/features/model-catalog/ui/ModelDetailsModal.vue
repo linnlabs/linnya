@@ -64,7 +64,7 @@
         </div>
       </div>
 
-      <!-- API 协议 -->
+      <!-- API 格式 -->
       <div class="form-row input-row">
         <label class="form-label">{{
           settingsMessage('settings.modelDetails.protocol.label')
@@ -304,9 +304,11 @@ const handleDeleteModel = async () => {
 
   const scheduledTaskCount = await readModelRemovalScheduledTaskCount(modelIdToDelete);
   const confirmed = await confirm({
+    title: settingsMessage('settings.modelDetails.delete'),
     message: settingsMessage('settings.modelDetails.confirmDelete', {
       modelName: modelNameToDelete,
     }),
+    confirmText: settingsMessage('settings.modelDetails.deleteConfirm'),
     ...(scheduledTaskCount > 0
       ? { riskMessage: settingsMessage('settings.modelDetails.scheduledTasksUseModel', { count: scheduledTaskCount }) }
       : {}),

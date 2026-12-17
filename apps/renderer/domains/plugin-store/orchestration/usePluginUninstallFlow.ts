@@ -35,9 +35,11 @@ export function usePluginUninstallFlow(input: {
       return;
     }
     const confirmed = await confirm({
+      title: pluginStoreMessage('pluginStore.dialog.uninstallTitle'),
       message: pluginStoreMessage('pluginStore.confirm.uninstall', {
         pluginName: item.meta.name,
       }),
+      confirmText: pluginStoreMessage('pluginStore.action.uninstall'),
       isDangerousAction: true,
     });
     if (!confirmed) {

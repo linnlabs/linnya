@@ -89,3 +89,9 @@
   text-align: center;
   pointer-events: none;
 }
+
+/* 空看板上的“清除筛选”要能点击，位置与说明文字保持一致。 */
+.project-overview__board-area.is-empty .project-overview__board-note--actions {
+  gap: var(--space-2);
+  pointer-events: auto;
+}

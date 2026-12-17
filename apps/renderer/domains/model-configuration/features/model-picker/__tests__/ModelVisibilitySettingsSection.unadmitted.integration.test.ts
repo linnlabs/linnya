@@ -251,7 +251,9 @@ describe('ModelVisibilitySettingsSection 配置无效的条目', () => {
     await flushUi();
     expect(mocks.readRemovalImpact).toHaveBeenLastCalledWith('openai-gpt-retired');
     expect(mocks.confirm).toHaveBeenLastCalledWith({
+      title: 'settings.modelDetails.delete',
       message: 'settings.modelDetails.confirmDelete',
+      confirmText: 'settings.modelDetails.deleteConfirm',
       riskMessage: 'settings.modelDetails.scheduledTasksUseModel',
       isDangerousAction: true,
     });
@@ -266,7 +268,9 @@ describe('ModelVisibilitySettingsSection 配置无效的条目', () => {
     host.querySelector<HTMLButtonElement>('.model-visibility-provider-delete')?.click();
     await flushUi();
     expect(mocks.confirm).toHaveBeenLastCalledWith({
+      title: 'settings.modelPicker.removeProvider',
       message: 'settings.modelPicker.removeProvider.confirm',
+      confirmText: 'settings.modelPicker.deleteConfirm',
       sections: [
         {
           title: 'settings.modelPicker.removeProvider.invalidSection',

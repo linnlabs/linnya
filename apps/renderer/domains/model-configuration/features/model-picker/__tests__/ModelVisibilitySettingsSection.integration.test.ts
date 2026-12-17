@@ -528,7 +528,9 @@ describe('ModelVisibilitySettingsSection Provider 操作', () => {
     deleteButton.click();
     await flushUi();
     expect(mocks.confirm).toHaveBeenLastCalledWith({
+      title: 'settings.modelPicker.removeProvider',
       message: 'settings.modelPicker.removeProvider.confirm',
+      confirmText: 'settings.modelPicker.deleteConfirm',
       sections: [],
       isDangerousAction: true,
     });

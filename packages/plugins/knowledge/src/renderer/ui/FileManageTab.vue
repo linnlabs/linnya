@@ -255,7 +255,9 @@ import { formatStorageBytes } from '@app/localization';
     if (!doc || !props.selectedKbId) return
     const kbId = props.selectedKbId
     const confirmed = await confirm({
+      title: knowledgeBaseMessage('knowledgeBase.manage.deleteDocument.title'),
       message: knowledgeBaseMessage('knowledgeBase.manage.deleteDocument.confirm', { fileName: doc.filename }),
+      confirmText: knowledgeBaseMessage('knowledgeBase.common.delete'),
       isDangerousAction: true,
     })
     if (!confirmed) return

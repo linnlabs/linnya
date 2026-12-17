@@ -253,7 +253,9 @@ describe('ModelVisibilitySettingsSection 供应商编辑与删除', () => {
     headerButton('model-visibility-provider-delete')?.click();
     await flushUi();
     expect(mocks.confirm).toHaveBeenLastCalledWith({
+      title: 'settings.modelPicker.removeCustomProvider.title',
       message: 'settings.modelPicker.removeCustomProvider.confirm',
+      confirmText: 'settings.modelPicker.deleteConfirm',
       sections: [],
       isDangerousAction: true,
     });
