@@ -84,10 +84,7 @@ function projectCellKey(blocks: readonly CanvasContentNode[]): string {
   return JSON.stringify(cell.content);
 }
 
-function collectComplexCellBlocks(
-  node: CanvasContentNode,
-  result: CanvasContentNode[][]
-): void {
+function collectComplexCellBlocks(node: CanvasContentNode, result: CanvasContentNode[][]): void {
   if (node.type === 'table') {
     for (const row of node.content ?? []) {
       if (row.type !== 'tableRow') continue;
