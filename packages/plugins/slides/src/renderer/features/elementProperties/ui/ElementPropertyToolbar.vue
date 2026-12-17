@@ -4,7 +4,7 @@
     :show="true"
     :position="position ?? { top: 0, left: 0 }"
     class="slides-element-property-toolbar"
-    :style="{ visibility: position ? 'visible' : 'hidden', maxWidth: `${anchor.viewport.width - 16}px` }"
+    :style="{ visibility: position ? 'visible' : 'hidden', maxWidth: `${Math.max(0, anchor.viewport.width - 16)}px` }"
     role="group"
     :aria-label="message('slides.elementProperties.label')"
     @pointerdown.stop
@@ -251,6 +251,20 @@
         />
       </ToolbarMenuButton>
     </ToolbarGroup>
+    <ToolbarGroup
+      v-if="overflowMessage"
+      class="slides-element-property-toolbar__overflow-group"
+    >
+      <span
+        class="slides-element-property-toolbar__overflow"
+        data-property="page-overflow"
+        role="note"
+        :title="overflowMessage"
+      >
+        <ErrorCircleIcon class="slides-element-property-toolbar__icon slides-element-property-toolbar__overflow-icon" />
+        <span class="slides-element-property-toolbar__overflow-text">{{ overflowMessage }}</span>
+      </span>
+    </ToolbarGroup>
     <ToolbarGroup v-if="canDelete">
       <ToolbarButton
         type="button"
@@ -299,13 +313,14 @@ import {
   CustomNumberInput, CustomSelect, DropdownTransition, FloatingToolbar, ToolbarButton, ToolbarColorSymbol, ToolbarGroup, ToolbarMenuButton, useAnchoredPosition,
 } from '@linnya/renderer-ui';
 import {
-  AlignObjectsIcon, ArrangeIcon, BoldIcon, ChevronIcon, DeleteIcon, DistributeIcon, ItalicIcon, LinnyaIcon, MoreIcon, ResizeIcon,
+  AlignObjectsIcon, ArrangeIcon, BoldIcon, ChevronIcon, DeleteIcon, DistributeIcon, ErrorCircleIcon, ItalicIcon, LinnyaIcon, MoreIcon, ResizeIcon,
   TextAlignIcon, UnderlineIcon,
 } from '@linnya/renderer-ui/icons';
 import { arrangeMenu, moreMenu, textAlignmentMenu } from '../functions/elementPropertyMenus';
 import { SLIDES_MANUAL_FONT_SIZE_PT, type SlidesTextSelectionStyle, type SlidesTextStylePatch } from '@plugin/slides/shared/authoringEditing';
 import type { ManualEditableTarget } from '../../manualEditing/selection';
 import { readEditingLimitation } from '../functions/readEditingLimitation';
+import { formatTextPageOverflowMessage, readTextPageOverflow, type SlidePageSize } from '../functions/readTextPageOverflow';
 import { preserveCanvasFocus } from '../../editingInteraction';
 import type { ElementPropertyAnchor } from '../definitions/elementPropertyToolbar';
 import type { ElementArrangement, ElementLayerAvailability, ElementLayerDirection, ElementPropertyMenuValue, ElementPropertyOperation } from '../definitions/elementPropertyTypes';
@@ -331,6 +346,8 @@ const props = defineProps<{
   /** 单选时的同级图层可用方向；null 表示不提供图层动作。 */
   layer?: ElementLayerAvailability | null;
   canCopy?: boolean;
+  /** 当前幻灯片物理尺寸（英寸）；单选文字框超出页面时据此提示。 */
+  pageSize?: SlidePageSize | null;
 }>();
 const emit = defineEmits<{ submit: [operation: ElementPropertyOperation]; 'delete-selected': []; 'text-style': [patch: SlidesTextStylePatch]; ai: [];
   arrange: [action: ElementArrangement]; layer: [direction: ElementLayerDirection]; copy: []; duplicate: [] }>();
@@ -371,6 +388,11 @@ const emphasisStyles = [
 ] as const;
 const limitationMessage = computed(() => readEditingLimitation(props.target));
 const multiple = computed(() => (props.selectionCount ?? 1) > 1);
+const overflowMessage = computed(() => {
+  if (props.readonly || multiple.value || props.textSelection !== undefined || !props.pageSize) return null;
+  const overflow = readTextPageOverflow(props.target, props.pageSize);
+  return overflow ? formatTextPageOverflowMessage(overflow, message) : null;
+});
 const currentTextAlign = computed(() => props.target.textEditing?.textAlign === 'center' ? 'center'
   : props.target.textEditing?.textAlign === 'right' ? 'right' : 'left');
 const canEditTextStyle = computed(() => !props.readonly && !multiple.value && (props.textSelection !== undefined || props.target.capabilities.includes('set_text_style')));
