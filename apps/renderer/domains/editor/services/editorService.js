@@ -35,7 +35,7 @@ import {
 import { resetOutlinePresence } from '../features/outline/store/useOutlineRuntimeState';
 
 // 中文备注：文本长度口径必须统一，禁止在各处复制粘贴不同实现。
-// 这里直接从 ProseMirror 节点取计入字数的文字，不转 JSON，也不走后端旧正则。
+// 这里直接从 ProseMirror 节点取计入字数的文字，不转 JSON；后端保存时用同一个函数，两处字数一致。
 
 // 原子替换文档会复用 Editor。每个实例只统计最后装入的一份正文。
 const pendingCharacterCounts = new WeakMap();
