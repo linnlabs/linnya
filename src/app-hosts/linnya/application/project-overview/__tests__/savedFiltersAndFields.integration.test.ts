@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PROJECT_SAVED_FILTER_DEFINITION_VERSION,
   PROJECT_SAVED_FILTER_SUGGESTION_TTL_MS,
+  ProjectOverviewSchema,
   projectSavedFilterConditionKey,
   type ProjectSavedFilterDefinition,
 } from '@app/schemas';
@@ -72,9 +73,36 @@ describe('项目概览：字段值', () => {
     expect(byTitle.get('b.md')?.properties).toEqual({ revision: 0, field_ids: [], values: {} });
     expect(overview.fields.map(field => field.name).sort()).toEqual(['已读', '状态']);
     expect(overview.fields.find(field => field.id === status.id)).toMatchObject({
-      value_type: 'select', readonly: false, options: status.options.map(option => ({ id: option.id, name: option.name })),
+      value_type: 'select', readonly: false,
+      options: status.options.map(option => ({ id: option.id, name: option.name, category: null })),
     });
     expect(a.id).toBeTruthy();
+  });
+});
+
+describe('项目概览：字段选项类别', () => {
+  it('后端把已存选项类别带到前端合同，没有类别的旧选项为 null', () => {
+    const db = database.getDb();
+    const layer = createSqliteSemanticLayer(db, { read: id => readWorkspaceDocumentIdentity(db, id) });
+    const status = layer.defineProperty({
+      name: '状态',
+      valueType: 'select',
+      options: [
+        { name: '已完成', category: 'todo' },
+        { name: '待审核', category: 'review' },
+        { name: '已取消', category: 'canceled' },
+        { name: '旧选项' },
+      ],
+    });
+    layer.defineTag({ name: '论文', fields: [{ propertyId: status.id }] });
+
+    const overview = ProjectOverviewSchema.parse(readProjectOverview(db, { project_id: projectId }));
+    expect(overview.fields.find(field => field.id === status.id)?.options.map(option => [option.name, option.category])).toEqual([
+      ['已完成', 'todo'],
+      ['待审核', 'review'],
+      ['已取消', 'canceled'],
+      ['旧选项', null],
+    ]);
   });
 });
 

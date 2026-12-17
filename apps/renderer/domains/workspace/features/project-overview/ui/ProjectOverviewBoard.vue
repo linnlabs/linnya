@@ -23,7 +23,16 @@
       :aria-label="lane.name"
     >
       <p :class="BOARD_CLASSES.head">
+        <ClockIcon
+          v-if="laneStage(lane, laneIndex) === 'review'"
+          :class="[BOARD_CLASSES.laneIcon, `project-overview-board__stage-icon--${laneStage(lane, laneIndex)}`]"
+        />
+        <SubtractCircleIcon
+          v-else-if="laneStage(lane, laneIndex) === 'canceled'"
+          :class="[BOARD_CLASSES.laneIcon, `project-overview-board__stage-icon--${laneStage(lane, laneIndex)}`]"
+        />
         <ProgressCircleIcon
+          v-else
           :progress="STAGE_PROGRESS[laneStage(lane, laneIndex)]"
           :class="[BOARD_CLASSES.laneIcon, `project-overview-board__stage-icon--${laneStage(lane, laneIndex)}`]"
         />
@@ -139,7 +148,7 @@ import {
   type CustomSelectOption,
   MiddleTruncateText,
 } from '@linnya/renderer-ui';
-import { MoreIcon, ProgressCircleIcon } from '@linnya/renderer-ui/icons';
+import { ClockIcon, MoreIcon, ProgressCircleIcon, SubtractCircleIcon } from '@linnya/renderer-ui/icons';
 import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLocalization';
 import type { ProjectOverviewRow } from '../definitions/projectOverview';
 import {
@@ -165,12 +174,14 @@ const emit = defineEmits<{
 
 const { workspaceMessage } = useWorkspaceLocalization();
 
-// 未设置与未开始同为空圈，两者靠列头样式的颜色区分。
+// 未设置与未开始同为空圈，两者靠列头样式的颜色区分；review、canceled 用各自的图标，不走进度圆。
 const STAGE_PROGRESS: Readonly<Record<BoardLaneStage, 'empty' | 'half' | 'complete'>> = {
   unset: 'empty',
   todo: 'empty',
   'in-progress': 'half',
+  review: 'half',
   done: 'complete',
+  canceled: 'complete',
 };
 
 const selectableLanesCount = computed(() => props.lanes.filter(lane => lane.key !== null).length);

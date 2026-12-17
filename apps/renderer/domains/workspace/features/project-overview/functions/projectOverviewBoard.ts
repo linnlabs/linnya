@@ -1,19 +1,32 @@
 import type { ProjectOverviewField } from '@app/schemas';
 import type { ProjectOverviewRow } from '../definitions/projectOverview';
 
-export type BoardLaneStage = 'unset' | 'todo' | 'in-progress' | 'done';
+export type BoardLaneCategory = NonNullable<ProjectOverviewField['options'][number]['category']>;
+export type BoardLaneStage = 'unset' | 'todo' | 'in-progress' | 'review' | 'done' | 'canceled';
+
+const CATEGORY_STAGE: Readonly<Record<BoardLaneCategory, BoardLaneStage>> = {
+  todo: 'todo',
+  doing: 'in-progress',
+  review: 'review',
+  done: 'done',
+  canceled: 'canceled',
+};
 
 const DONE_STAGE_RE = /已完成|完成|已完|已读|归档|通过|已解决|\b(done|complete|completed|finished|closed|resolved|archived|read)\b/i;
 const IN_PROGRESS_STAGE_RE = /进行中|处理中|在读|审核中|开发中|草稿|\b(doing|in[ _-]?progress|active|wip|review|working|reading)\b/i;
 const TODO_STAGE_RE = /待办|待处理|待读|未开始|计划|\b(todo|backlog|queued|planned|pending|open)\b/i;
 
-/** 按列标识与名称推断进度阶段图标语义：未填列恒为 unset；优先匹配常见中英文状态词，否则按列位置退让。 */
+/**
+ * 看板列头的阶段图标：未填列恒为 unset；选项带类别时以类别为准（改名不影响图标），
+ * 没有类别的旧选项才按常见中英文状态词匹配名称，否则按列位置退让。
+ */
 export function resolveBoardLaneStage(
-  lane: Pick<ProjectOverviewBoardLane, 'key' | 'name'>,
+  lane: Pick<ProjectOverviewBoardLane, 'key' | 'name' | 'category'>,
   index: number,
   totalSelectable: number,
 ): BoardLaneStage {
   if (lane.key === null) return 'unset';
+  if (lane.category !== null) return CATEGORY_STAGE[lane.category];
   const name = lane.name.trim();
   if (DONE_STAGE_RE.test(name)) return 'done';
   if (IN_PROGRESS_STAGE_RE.test(name)) return 'in-progress';
@@ -29,6 +42,8 @@ export interface ProjectOverviewBoardLane {
   /** 选项 ID；没填的一列为 null。 */
   readonly key: string | null;
   readonly name: string;
+  /** 选项类别；没填的一列和没有类别的旧选项为 null。 */
+  readonly category: BoardLaneCategory | null;
   readonly rows: readonly ProjectOverviewRow[];
 }
 
@@ -61,8 +76,10 @@ export function groupProjectOverviewBoard(
   }
   return {
     lanes: [
-      ...field.options.map(option => ({ key: option.id, name: option.name, rows: byOption.get(option.id) ?? [] })),
-      { key: null, name: unsetName, rows: byOption.get(null) ?? [] },
+      ...field.options.map(option => ({
+        key: option.id, name: option.name, category: option.category, rows: byOption.get(option.id) ?? [],
+      })),
+      { key: null, name: unsetName, category: null, rows: byOption.get(null) ?? [] },
     ],
     excluded,
   };
