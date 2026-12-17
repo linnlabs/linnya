@@ -9,6 +9,9 @@ import { BLOCK_HISTORY_SCHEMAS } from 'src/domains/markdown/features/document-st
 import { IMAGE_BLOCK_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/image.schema';
 import { PENDING_REVISION_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/pending-revision.schema';
 import { MarkdownDocumentService, readMarkdownEditorDocument } from 'src/domains/markdown';
+import { bindMarkdownDocumentReferences } from 'src/domains/markdown/features/document-references';
+import { workspaceMarkdownSchemaLite } from '@linnya/markdown-document-core/workspace-schema';
+import { countDocumentTextUnits } from '@linnya/markdown-document-core/document-text-units';
 
 function setup(): {
   readonly db: Database.Database;
@@ -243,7 +246,7 @@ describe('MarkdownDocumentService', () => {
     });
   });
 
-  it('保存版本时按中文汉字和英文单词计算内容统计单位', () => {
+  it('保存版本时按统一文本单位合同计算内容统计：数字算词、撇号按标点断开', () => {
     const { service, documentId } = setup();
 
     const version = service.saveNewVersion(documentId, JSON.stringify({
@@ -257,7 +260,135 @@ describe('MarkdownDocumentService', () => {
       ],
     }));
 
-    expect(version.char_count).toBe(4);
+    // 你好=2、hello=1、don/t=2（撇号不计数且断开单词）、123=1；不再只数汉字和英文单词。
+    expect(version.char_count).toBe(6);
+  });
+
+  it('保存后的字数与前端 ProseMirror 节点按同一篇样例文档得到同一个数', () => {
+    const { db, service, documentId } = setup();
+    bindMarkdownDocumentReferences(db, {
+      project: ({ content }) => ({ content, bindings: [], unprojectableReferenceIds: [] }),
+      hydrate: ({ content }) => content,
+      admit: ({ content }) => ({ content, bindings: [] }),
+      assertBindings: () => {},
+      replace: () => {},
+    });
+    // 与 packages/markdown-document-core/src/features/document-text-units/__tests__ 的样例一致。
+    const sampleDocument = {
+      type: 'doc',
+      content: [
+        {
+          type: 'rootBlock',
+          attrs: { id: 'root-heading' },
+          content: [{
+            type: 'headingBlock',
+            attrs: { id: 'heading', blockType: 'heading', level: 1 },
+            content: [
+              { type: 'text', text: '周报' },
+              { type: 'text', text: 'he', marks: [{ type: 'bold' }] },
+              { type: 'text', text: 'llo' },
+              { type: 'text', text: ' 123' },
+            ],
+          }],
+        },
+        {
+          type: 'rootBlock',
+          attrs: { id: 'root-body' },
+          content: [{
+            type: 'baseBlock',
+            attrs: { id: 'body', blockType: 'base' },
+            content: [
+              { type: 'text', text: '本周汇报见下方演示稿。' },
+              { type: 'documentReference', attrs: { documentId: 'demo-doc', referenceId: 'ref-1' } },
+              { type: 'text', text: '另见' },
+              {
+                type: 'citationNode',
+                attrs: {
+                  citationId: 'citation-1',
+                  sourceId: 'source-1',
+                  sourceType: 'web',
+                  title: '来源标题不计入',
+                  snippet: '来源摘要也不计入',
+                },
+              },
+              { type: 'inlineLatex', attrs: { id: 'inline-latex', latexSource: 'x^2+1' } },
+              { type: 'columnReference', attrs: { refKey: 'status', label: '状态' } },
+              { type: 'text', text: ' 共 2 项' },
+            ],
+          }],
+        },
+        { type: 'rootBlock', attrs: { id: 'root-alpha' }, content: [{ type: 'baseBlock', attrs: { id: 'alpha', blockType: 'base' }, content: [{ type: 'text', text: 'Alpha' }] }] },
+        { type: 'rootBlock', attrs: { id: 'root-beta' }, content: [{ type: 'baseBlock', attrs: { id: 'beta', blockType: 'base' }, content: [{ type: 'text', text: 'Beta' }] }] },
+        { type: 'rootBlock', attrs: { id: 'root-html' }, content: [{ type: 'htmlBlock', attrs: { id: 'html', blockType: 'html', source: '<p>你好 hello</p>' } }] },
+        {
+          type: 'rootBlock',
+          attrs: { id: 'root-image' },
+          content: [{
+            type: 'imageBlock',
+            attrs: {
+              id: 'image-1',
+              blockType: 'image',
+              src: 'https://example.com/should-not-count.png',
+              alt: 'alt words ignored',
+              title: 'title ignored',
+              caption: '图注 caption',
+            },
+          }],
+        },
+        { type: 'rootBlock', attrs: { id: 'root-latex' }, content: [{ type: 'latexBlock', attrs: { id: 'block-latex', blockType: 'latex', latexSource: '\\frac{a}{b} = c' } }] },
+        {
+          type: 'rootBlock',
+          attrs: { id: 'root-chart' },
+          content: [{
+            type: 'chartBlock',
+            attrs: {
+              id: 'chart',
+              blockType: 'chart',
+              spec: { chartType: 'bar', title: '营收图', categories: ['甲', '乙'], series: [{ name: '收入', values: [1, 2] }] },
+            },
+          }],
+        },
+        { type: 'rootBlock', attrs: { id: 'root-bibliography' }, content: [{ type: 'bibliographyBlock', attrs: { id: 'bibliography', blockType: 'bibliography', styleId: 'numeric' } }] },
+        {
+          type: 'rootBlock',
+          attrs: { id: 'root-table' },
+          content: [{
+            type: 'table',
+            attrs: { id: 'table', blockType: 'table' },
+            content: [{
+              type: 'tableRow',
+              content: [
+                {
+                  type: 'tableHeader',
+                  content: [{
+                    type: 'tableCellContentBlock',
+                    attrs: { id: 'cell-header', blockType: 'tableCellContent' },
+                    content: [
+                      { type: 'text', text: '表头' },
+                      { type: 'columnReference', attrs: { refKey: 'status', label: '状态' } },
+                    ],
+                  }],
+                },
+                {
+                  type: 'tableCell',
+                  content: [{
+                    type: 'tableCellContentBlock',
+                    attrs: { id: 'cell-body', blockType: 'tableCellContent' },
+                    content: [{ type: 'text', text: '单元格 1' }],
+                  }],
+                },
+              ],
+            }],
+          }],
+        },
+      ],
+    };
+
+    const version = service.saveNewVersion(documentId, JSON.stringify(sampleDocument));
+    const frontendCount = countDocumentTextUnits(workspaceMarkdownSchemaLite.nodeFromJSON(sampleDocument));
+
+    expect(version.char_count).toBe(35);
+    expect(frontendCount).toBe(version.char_count);
   });
 
   it('保存文档时把 imageBlock 投影到 image_blocks，并在删除图片后清理孤儿', () => {
