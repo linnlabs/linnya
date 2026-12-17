@@ -100,8 +100,6 @@
   transform: rotate(90deg);
 }
 
-/* 菜单向左展开由 options-align="end" 负责；宽度由 CustomSelect 的 min-width 撑开，不跟随窄图标触发器。 */
-
 @media (hover: none) {
   .chart-surface__actions {
     opacity: 1;

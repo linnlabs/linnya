@@ -46,7 +46,6 @@
               :disabled="copying"
               options-align="end"
               :options-gap="8"
-              min-width="160px"
               :class-names="{
                 trigger: 'chart-surface__copy-trigger',
                 selectedValue: 'chart-surface__copy-value',

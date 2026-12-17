@@ -85,7 +85,7 @@
           :lanes="board.lanes"
           :excluded="board.excluded"
           :is-empty="boardIsEmpty"
-          :when-text="rowText.boardWhenText"
+          :when-text="rowText.modifiedWhenText"
           @open="openRow"
           @peek="openPeek"
           @move="moveCard"

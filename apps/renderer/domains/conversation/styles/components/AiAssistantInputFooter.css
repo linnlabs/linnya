@@ -356,10 +356,6 @@
   min-width: 0;
 }
 
-.input-footer-model-options-header {
-  width: 100%;
-}
-
 .ai-assistant-input-footer .selector-group :is(.input-footer-model-trigger, .input-footer-command-permission-trigger, .agent-choice-trigger):hover:not(:disabled) {
   background-color: var(--color-bg-hover);
 }

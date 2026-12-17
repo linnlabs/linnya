@@ -15,15 +15,17 @@ const plan = { goal: '检查两岸水位', constraints: [], current_phase: 'veri
   progress: '已读取', next_steps: ['逐站复核'], references: ['none'] };
 // 只触碰分叉内新建的临时文件。对话目录内改名到字面路径免审批；目标以斜杠结尾可能是指向外部的链接，仍要审批。
 const move = 'mkdir -p kept && touch tide-source.txt && mv tide-source.txt kept/';
-const approve = id => [tool(id, 'shell', { command: move }), answer(`${id}-end`, `${id} 结束。`)];
+// 组合命令不能整条记住，只有单条命令才有“更多允许方式”。这条会被拒绝，不会真的执行。
+const singleMove = 'mv tide-source.txt kept/';
+const approve = (id, command) => [tool(id, 'shell', { command }), answer(`${id}-end`, `${id} 结束。`)];
 // 只建立未来的一次性只读任务，以验证回答尾卡。副本在本轮停止时销毁，绝不试运行或触发定时执行。
 const nextYear = new Date().getFullYear() + 1;
 const schedule = `linnya schedules create --name 潮位复核 --prompt 核对合成记录 --once ${nextYear}-12-01T09:00 --permission read_only`;
 export const liveSessions = {
   'Tide-Skip': [tool('skip', 'ask', question), answer('skipped', '本次跳过。')],
   'Tide-Ask': [tool('choose', 'ask', question), answer('confirmed', '方案已记录。')],
-  'Tide-Allow': approve('allow'),
-  'Tide-Deny': approve('deny'),
+  'Tide-Allow': approve('allow', move),
+  'Tide-Deny': approve('deny', singleMove),
   // 只读取一行合成站名，不读取环境或系统凭据。进程归此对话，单次审批后用运行卡取消。
   'Tide-Station': [tool('station', 'shell', {
     command: 'read -r station && sleep 25', interactive: true, initial_wait_ms: 250, hard_timeout_seconds: 45,
@@ -100,10 +102,10 @@ export async function exerciseLiveChat({ run, seed, check }, server) {
         const displayed = await run.evaluate(`document.querySelector('${command}').textContent.trim()`);
         run.check('round-trip', '回来仍显示同一条命令', displayed === move, { displayed });
         if (displayed !== move) return;
-        if (await has('.command-approval-menu-trigger')) {
-          await click('展开审批选项', '.command-approval-menu-trigger');
-          await press('Escape');
-        }
+      } else {
+        await click('展开审批选项', '.command-approval-menu-trigger');
+        await press('Escape');
+        run.check('approval-menu', '收起选项后审批仍在等待', await has(command), { waiting: true });
       }
       const approval = await click(allow ? '仅允许本次' : '拒绝', allow ? '.command-approval-allow-once-button' : '.command-approval-deny-action button');
       await finish(allow ? 'allow 结束' : 'deny 结束');
