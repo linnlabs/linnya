@@ -42,7 +42,7 @@ import type {
   MarkdownToolPendingBatchOperation,
   MarkdownToolPendingBatchOutcome,
 } from '../../../document-write/definitions/markdownDocumentWrite';
-import { countMarkdownTextUnits } from '../../functions/countMarkdownTextUnits';
+import { countDocumentTextUnits } from '@linnya/markdown-document-core/document-text-units';
 import {
   assertMarkdownDocumentBlockIdentities,
   parseMarkdownDocJson,
@@ -173,7 +173,7 @@ export class MarkdownDocumentService {
       const saved = this.versionRepository.save({
         nodeId,
         contentJson: normalizedContentJson,
-        charCount: countMarkdownTextUnits(documentContent),
+        charCount: countDocumentTextUnits(documentContent),
         authorId,
         createdAt: now,
       });

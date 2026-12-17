@@ -51,6 +51,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelPicker.empty': '尚未配置可用于对话的模型供应商或自定义模型。',
   'settings.modelPicker.sourceSearch': '搜索模型供应商',
   'settings.modelPicker.modelSearch': '搜索模型',
+  'settings.modelPicker.noMatchingModels': '没有匹配的模型',
   'settings.modelPicker.customModels': '自定义模型',
   'settings.modelPicker.credentialUnavailable': '凭据不可用，请删除后重新添加。',
   'settings.modelPicker.credentialReason.missing': '未找到本机凭据。请删除后重新添加。',
@@ -60,6 +61,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelPicker.removeProvider': '删除供应商',
   'settings.modelPicker.removeProvider.confirm':
     '将删除该供应商的配置、凭据及其已启用模型，后续可重新添加。',
+  'settings.modelPicker.deleteConfirm': '删除',
   'settings.modelPicker.removeProvider.failed': '删除供应商失败，请稍后重试。',
   'settings.modelPicker.modelsRemovedSyncFailed':
     '模型已删除，但列表同步失败，请重新打开模型管理。',
@@ -207,7 +209,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.storageSpace.actions.refresh': '刷新',
   'settings.storageSpace.actions.refreshing': '正在刷新...',
   'settings.storageSpace.category.conversationWorkFiles': '对话工作文件',
-  'settings.storageSpace.category.workspace': 'Workspace 文件',
+  'settings.storageSpace.category.workspace': '项目文件',
   'settings.storageSpace.category.attachments': '附件',
   'settings.storageSpace.category.temporaryOutputs': '临时命令输出',
   'settings.storageSpace.category.diagnosticLogs': '诊断日志',
@@ -459,6 +461,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
     '留空则沿用当前 API Key；填写后只替换该供应商使用的 Key。',
   'settings.modelPicker.editCustomProvider.apiKeyPlaceholder': '留空沿用当前 Key',
   'settings.modelPicker.editCustomProvider.failed': '保存供应商设置失败，请稍后重试。',
+  'settings.modelPicker.removeCustomProvider.title': '删除自定义模型供应商',
   'settings.modelPicker.removeCustomProvider.confirm':
     '将删除自定义模型供应商“{providerName}”及其下的 {count} 个模型，并清除仅由这些模型使用的 API Key。此操作无法撤销。',
   'settings.modelPicker.replaceApiKey': '更新 API Key',
@@ -545,9 +548,10 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelDetails.apiKey.label': 'API Key',
   'settings.modelDetails.apiAddress.label': 'API 地址',
   'settings.modelDetails.apiAddress.placeholder': '例如：https://api.example.com/v1',
-  'settings.modelDetails.protocol.label': 'API 协议',
-  'settings.modelDetails.protocol.selectTitle': '选择 API 协议',
+  'settings.modelDetails.protocol.label': 'API 格式',
+  'settings.modelDetails.protocol.selectTitle': '选择 API 格式',
   'settings.modelDetails.delete': '删除模型',
+  'settings.modelDetails.deleteConfirm': '删除',
   'settings.modelDetails.save': '保存并关闭',
   'settings.modelDetails.saving': '保存中...',
   'settings.modelDetails.confirmDelete': '将永久删除模型“{modelName}”，此操作无法撤销。',
@@ -645,6 +649,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.modelPicker.empty': 'No configured Provider or custom chat model is available yet.',
       'settings.modelPicker.sourceSearch': 'Search Providers',
       'settings.modelPicker.modelSearch': 'Search models',
+      'settings.modelPicker.noMatchingModels': 'No matching models',
       'settings.modelPicker.customModels': 'Custom models',
       'settings.modelPicker.credentialUnavailable':
         'The credential is unavailable. Delete it and add the Provider again.',
@@ -657,6 +662,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.modelPicker.removeProvider': 'Delete Provider',
       'settings.modelPicker.removeProvider.confirm':
         'This will delete the provider configuration, credentials, and enabled models. You can add the provider again afterward.',
+      'settings.modelPicker.deleteConfirm': 'Delete',
       'settings.modelPicker.removeProvider.failed': 'Provider deletion failed. Try again later.',
       'settings.modelPicker.modelsRemovedSyncFailed':
         'Models were deleted, but the list could not be updated. Reopen model management.',
@@ -1078,6 +1084,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
         'Leave blank to keep the current key',
       'settings.modelPicker.editCustomProvider.failed':
         'Saving provider settings failed. Try again later.',
+      'settings.modelPicker.removeCustomProvider.title': 'Delete custom provider',
       'settings.modelPicker.removeCustomProvider.confirm':
         'This will delete the custom provider "{providerName}" and its {count} models, along with API keys used only by them. This action cannot be undone.',
       'settings.modelPicker.replaceApiKey': 'Update API key',
@@ -1178,9 +1185,10 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.modelDetails.apiKey.label': 'API key',
       'settings.modelDetails.apiAddress.label': 'API address',
       'settings.modelDetails.apiAddress.placeholder': 'Example: https://api.example.com/v1',
-      'settings.modelDetails.protocol.label': 'API protocol',
-      'settings.modelDetails.protocol.selectTitle': 'Choose API protocol',
+      'settings.modelDetails.protocol.label': 'API format',
+      'settings.modelDetails.protocol.selectTitle': 'Choose API format',
       'settings.modelDetails.delete': 'Delete model',
+      'settings.modelDetails.deleteConfirm': 'Delete',
       'settings.modelDetails.save': 'Save and close',
       'settings.modelDetails.saving': 'Saving...',
       'settings.modelDetails.confirmDelete': 'This will permanently delete model "{modelName}". This action cannot be undone.',

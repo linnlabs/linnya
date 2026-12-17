@@ -157,7 +157,12 @@
                 @failed="removalError = $event"
               />
               <div class="model-visibility-model-list">
-                <SettingsList :bordered="false">
+                <SettingsState
+                  v-if="hasNoMatchingModels"
+                  kind="empty"
+                  :message="settingsMessage('settings.modelPicker.noMatchingModels')"
+                />
+                <SettingsList v-else :bordered="false">
                   <SettingsListRow
                     v-for="model in filteredModels"
                     :key="modelKey(model)"
@@ -401,6 +406,10 @@ const refreshUnavailableMessage = computed(() => {
 const filteredModels = computed(() =>
   selectedSource.value ? filterModelVisibilityModels(selectedSource.value, modelQuery.value) : []
 );
+// 与筛选函数一样忽略首尾空白；没有匹配模型时在列表区给出设置现有空状态。
+const hasNoMatchingModels = computed(
+  () => modelQuery.value.trim().length > 0 && filteredModels.value.length === 0
+);
 const filteredUnadmittedModels = computed(() =>
   selectedSource.value ? filterUnadmittedModels(selectedSource.value, modelQuery.value) : []
 );
@@ -513,7 +522,9 @@ async function removeSelectedProvider(): Promise<void> {
   if (source?.kind !== 'provider' || isRemovingProvider.value) return;
   // 用户 2026-11-26 定：删除正式 Provider 时一并删除它的无效成员，确认框列出；否则只剩停用成员的 Provider 删不掉。
   const confirmed = await confirm({
+    title: settingsMessage('settings.modelPicker.removeProvider'),
     message: settingsMessage('settings.modelPicker.removeProvider.confirm'),
+    confirmText: settingsMessage('settings.modelPicker.deleteConfirm'),
     sections: buildUnadmittedRemovalSections(
       source.unadmittedModels,
       settingsMessage('settings.modelPicker.removeProvider.invalidSection', {
@@ -557,10 +568,12 @@ async function removeSelectedCustomProvider(
 ): Promise<void> {
   if (isRemovingProvider.value) return;
   const confirmed = await confirm({
+    title: settingsMessage('settings.modelPicker.removeCustomProvider.title'),
     message: settingsMessage('settings.modelPicker.removeCustomProvider.confirm', {
       providerName: source.displayName,
       count: source.models.length,
     }),
+    confirmText: settingsMessage('settings.modelPicker.deleteConfirm'),
     // 后端删除分组时按同一归属连带删掉这些条目及其连接与独占 Key，这里先列给用户看。
     sections: buildUnadmittedRemovalSections(
       source.unadmittedModels,

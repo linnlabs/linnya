@@ -62,6 +62,8 @@ Citation 窗口只接收实际取得的正文，不包含截断提示。正文�
 
 Markdown 导入结果必须经过这份校验。pending 单块和文档级 Accept/Reject 在事务内合并完成后，也必须先校验最终完整 `docJson`，再保存版本并清理 pending；校验失败时正文和 pending 均保持不变。新增可持久化语义时，必须同时更新 schema、序列化/物化能力和生产 Editor conformance fixture，禁止让调用方自行猜测或静默降级。
 
+文档版本的 `char_count`（项目概览总字数与编辑器字数共用）由 `@linnya/markdown-document-core/document-text-units` 的 `countDocumentTextUnits` 统一计算，最终复用 `@app/schemas` 的 `countTextUnitsZhEn`；具体节点口径见 [Markdown document core](../../../packages/markdown-document-core/README.md#文档字数口径)。已存版本的旧 `char_count` 不做迁移，下一次保存时自然更新；这与 VFS 文本回执的 `text_metrics` 字符/汉字投影是不同用途。
+
 ## 围栏代码导入与导出
 
 normalization 直接接纳 parser-wasm 的 CodeBlock 事件，不在 TypeScript 重建或猜测围栏。

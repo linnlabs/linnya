@@ -39,6 +39,9 @@
       "@linnya/markdown-document-core": [
         "../../packages/markdown-document-core/src/index.ts"
       ],
+      "@linnya/markdown-document-core/document-text-units": [
+        "../../packages/markdown-document-core/src/features/document-text-units/index.ts"
+      ],
       "@linnya/markdown-document-core/references": [
         "../../packages/markdown-document-core/src/references.ts"
       ],

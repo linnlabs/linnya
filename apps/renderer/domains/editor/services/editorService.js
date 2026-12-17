@@ -5,7 +5,7 @@ import { scheduleEditorIdleTask } from '../ui/scheduling/editorIdleScheduler';
 import { documentSaveNotificationKey } from '@/app/notification';
 import { errorToString } from '@linnya/foundation';
 import { nextTick } from 'vue';
-import { countTextUnitsZhEn } from '@app/schemas';
+import { countDocumentTextUnits } from '@linnya/markdown-document-core/document-text-units';
 import { useEditorDocumentSettingsStore } from '../features/DocumentSettings';
 // Pending Revisions 相关逻辑通过门面模块集中导出，保持调用方路径简洁
 import { beginMarkdownDocumentSession, loadMarkdownDocumentSession, restoreReadingPosition } from '../features/document-session';
@@ -35,7 +35,7 @@ import {
 import { resetOutlinePresence } from '../features/outline/store/useOutlineRuntimeState';
 
 // 中文备注：文本长度口径必须统一，禁止在各处复制粘贴不同实现。
-// 这里统一使用 @app/schemas 的文本单位合同：中文按“字”，英文/数字按“词”。
+// 这里直接从 ProseMirror 节点取计入字数的文字，不转 JSON；后端保存时用同一个函数，两处字数一致。
 
 // 原子替换文档会复用 Editor。每个实例只统计最后装入的一份正文。
 const pendingCharacterCounts = new WeakMap();
@@ -53,7 +53,7 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
     const task = scheduleEditorIdleTask(() => {
       release();
       if (!editor.isDestroyed && fileStore.currentFilePath === documentId) {
-        editorDocumentSettings.setCharacterCount(countTextUnitsZhEn(editor.getText()));
+        editorDocumentSettings.setCharacterCount(countDocumentTextUnits(editor.state.doc));
       }
     });
     const cancel = () => {

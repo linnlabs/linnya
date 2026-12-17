@@ -12,7 +12,7 @@
 
 `refreshMarkdownDocumentSession` 供变更通知使用，失败经会话端口提示。`syncMarkdownDocumentSession` 供需要结果的流程（如文档审阅）使用，返回同步后的正文版本，失败时抛错。
 
-Editor Service 通过 `onSnapshotInstalled` 在首开、刷新及修订接受/拒绝后统一更新批注与字数；原子 `EditorState` 安装不会触发普通输入的 `onUpdate`，不能只依赖输入事件刷新统计。字数计算继续在 idle 执行，并核对当前文档身份，避免切换后用旧会话更新状态栏。
+Editor Service 通过 `onSnapshotInstalled` 在首开、刷新及修订接受/拒绝后统一更新批注与字数；原子 `EditorState` 安装不会触发普通输入的 `onUpdate`，不能只依赖输入事件刷新统计。字数计算继续在 idle 执行，并核对当前文档身份，避免切换后用旧会话更新状态栏；计数与后端保存统一调用 `@linnya/markdown-document-core/document-text-units` 的 `countDocumentTextUnits`，直接传 ProseMirror 节点而不转 JSON，口径见该包 README。
 
 ## 本地草稿
 

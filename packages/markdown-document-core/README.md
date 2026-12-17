@@ -50,6 +50,16 @@ Tiptap 固定为 3.31.3，mathematics 的 peer 仅接受 KaTeX 0.16～0.18。本
 
 当前限制：名字被格式拆成几段文字（例如一半加粗）时认不出；只在基线正文里找，待审修订里的文字不算提及。
 
+## 文档字数口径
+
+`./document-text-units` 的 `countDocumentTextUnits` 是编辑器右下角字数与项目概览总字数的唯一计数入口，最终调用 `@app/schemas` 的 `countTextUnitsZhEn`，不另写标点表或正则。入参只要求节点类型、文字、属性和子节点遍历这一最小结构，前端 ProseMirror 节点与后端 JSON 节点都直接传入；遍历按节点结构懒执行，不把整篇文档转成 JSON，大文档不构造正文副本。
+
+- 普通文字节点计入；同一段落里相邻文字节点先拼接再计数（`he**llo**` 算一个词），块与块之间不拼接。
+- `htmlBlock` 计 `attrs.source` 源码（`fileHtmlBlock` 同口径）。
+- 图片只计说明文字 `caption`，不计 `alt`、`title` 与地址。
+- 文档引用、文献引用、公式、图表、音频、表格列引用等其余原子节点不计：它们的显示文字来自目标文档、来源库或节点属性，目标改名或来源变化不应改变本文字数。
+- 复制、查找与 Markdown 输出继续使用各自的 `renderText`，不受本口径影响；已存版本的 `char_count` 不迁移，下一次保存时按本口径自然更新。
+
 ## 正式 Workspace 正文预览
 
 `./workspace-schema` 拥有持久化 rootBlock 节点及 mark 合同。Backend normalization 仅转出这个入口；生产 Editor 的 conformance 测试验证注册表覆盖同一合同。标准 Markdown 与 Workspace 是不同正式模型，不通过 Agent Markdown 字符串互转来生成用户预览。

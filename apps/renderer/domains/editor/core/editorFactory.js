@@ -13,7 +13,7 @@ import { Editor } from '@tiptap/vue-3'
 import { isPendingProjectionBatch } from '../features/Revision/runtime'
 import { nextTick } from 'vue'
 import { createMarkdownSerializer } from '../../../shared/utils/markdownSerializer'
-import { countTextUnitsZhEn } from '@app/schemas'
+import { countDocumentTextUnits } from '@linnya/markdown-document-core/document-text-units'
 import { useEditorDocumentSettingsStore } from '../features/DocumentSettings'
 import { resolveCurrentEditorMessage } from '../functions/resolveCurrentEditorMessage'
 import { buildEditorMarkdownSerializerLabels } from '../functions/markdownSerializerLabels'
@@ -49,7 +49,8 @@ if (import.meta.env.DEV && import.meta.env.MODE !== 'test') {
 }
 
 // 中文备注：文本长度口径必须统一，禁止在各处复制粘贴不同实现。
-// 这里统一使用 @app/schemas 的文本单位合同：中文按“字”，英文/数字按“词”。
+// 文档正文由 @linnya/markdown-document-core/document-text-units 从节点提取计入字数的文字，
+// 再复用 @app/schemas 的文本单位合同：中文按“字”，英文/数字按“词”。
 
 // ================================================================================
 // 编辑器创建函数
@@ -128,11 +129,10 @@ export function createEditor({
       // 标志由 workspacePending.ts 在注入前/后设置
       if (isPendingProjectionBatch(updatedEditor)) return;
 
-      // 字符统计：防抖处理，避免连续输入时频繁执行 getText() + countTextUnitsZhEn()
+      // 字符统计：防抖处理，避免连续输入时频繁遍历整篇节点；直接读 ProseMirror 节点，不转 JSON。
       charCountTimer.start(() => {
         if (updatedEditor.isDestroyed) return;
-        const plainText = updatedEditor.getText();
-        const units = countTextUnitsZhEn(plainText);
+        const units = countDocumentTextUnits(updatedEditor.state.doc);
         editorDocumentSettings.setCharacterCount(units);
       }, 500);
 
@@ -249,8 +249,7 @@ export function createEditor({
         }
       });
 
-      const initialText = createdEditor.getText();
-      const units = countTextUnitsZhEn(initialText);
+      const units = countDocumentTextUnits(createdEditor.state.doc);
       editorDocumentSettings.setCharacterCount(units);
 
       createdEditor.on('requestAnnotationCreate', ({ blockId }) => {

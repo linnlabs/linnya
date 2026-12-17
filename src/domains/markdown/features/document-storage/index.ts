@@ -8,7 +8,6 @@ export {
   MarkdownDocumentContentError,
   type MarkdownDocumentContentFailure,
 } from './definitions/markdownDocumentContentError';
-export { countMarkdownTextUnits } from './functions/countMarkdownTextUnits';
 export { assertExpectedMarkdownDocumentVersion } from './functions/assertExpectedMarkdownDocumentVersion';
 export {
   MarkdownOrphanBlockDataCleaner,

@@ -100,9 +100,11 @@ async function removeModel(model: ModelPickerUnadmittedModel): Promise<void> {
   try {
     const scheduledTaskCount = await readModelRemovalScheduledTaskCount(model.model_config_id);
     const confirmed = await confirm({
+      title: settingsMessage('settings.modelDetails.delete'),
       message: settingsMessage('settings.modelDetails.confirmDelete', {
         modelName: model.display_name,
       }),
+      confirmText: settingsMessage('settings.modelDetails.deleteConfirm'),
       ...(scheduledTaskCount > 0
         ? {
             riskMessage: settingsMessage('settings.modelDetails.scheduledTasksUseModel', {
