@@ -128,7 +128,8 @@
       2 * var(--space-4)
   );
   height: 100%;
-  padding: var(--space-3) var(--space-4);
+  /* 底部不留边：列要滚到横向滚动条上沿，留了边会在滚动条上方空出一条，卡片被提前截断。 */
+  padding: var(--space-3) var(--space-4) 0;
   align-items: stretch;
 }
 
@@ -137,7 +138,7 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  padding: var(--space-1) var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-1) 0;
 }
 
 .base-board__lane-viewport {
@@ -146,7 +147,8 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: var(--space-0-5);
+  /* 底部余量放在滚动内容里，只在滚到底时出现；有 Agent 审阅条时再让出它的高度。 */
+  padding: var(--space-0-5) var(--space-0-5) calc(var(--space-3) + var(--base-review-inset, 0px));
 }
 
 .base-board__lane-viewport::-webkit-scrollbar {

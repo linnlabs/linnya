@@ -199,6 +199,8 @@ const review = useBaseAgentReview({
     return 'detail';
   },
 });
+// 审阅条浮在内容底部；三种视图滚到底时都要让出它的高度，最后一行或最后一张卡才不会被盖住。
+const reviewInset = computed(() => (review.active.value ? BASE_REVIEW_SCROLL_INSET : 0));
 const reviewColumns = computed(() =>
   new Map(allColumns.value.map(column => [column.id, column.label]))
 );
@@ -388,7 +390,11 @@ defineExpose({ dismissCellSelection });
       @find:next="activeView?.nextFindMatch()"
       @find:prev="activeView?.prevFindMatch()"
     />
-    <div class="base-document__grid-detail" @mousedown.left.self="dismissCellSelection">
+    <div
+      class="base-document__grid-detail"
+      :style="{ '--base-review-inset': `${reviewInset}px` }"
+      @mousedown.left.self="dismissCellSelection"
+    >
       <BaseBoardView
         ref="board"
         v-if="view?.type === 'kanban'"
@@ -443,7 +449,7 @@ defineExpose({ dismissCellSelection });
           @update:order="emit('settings', { order: $event })"
           @filter-by-column="toolbar?.openFilterForColumn($event)"
           :recoverable-generation-batches="batches"
-          :bottom-inset="review.active.value ? BASE_REVIEW_SCROLL_INSET : 0"
+          :bottom-inset="reviewInset"
           @add-column="structure?.start($event)"
           @add-row="void handleAddRow()"
           @clear-filter="clearActiveFilter"

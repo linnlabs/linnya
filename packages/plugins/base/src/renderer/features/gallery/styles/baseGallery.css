@@ -64,7 +64,8 @@
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  padding: var(--space-4);
+  /* 有 Agent 审阅条时，滚到底的最后一排让出它的高度。 */
+  padding: var(--space-4) var(--space-4) calc(var(--space-4) + var(--base-review-inset, 0px));
 }
 
 .base-gallery__track {

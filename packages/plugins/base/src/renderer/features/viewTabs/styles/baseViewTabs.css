@@ -100,10 +100,14 @@
   cursor: pointer;
 }
 
+/* 焦点框画在整个页签上并向内收：页签列表横向可滚动，向外画的框会被裁掉上下两边，只剩两条竖线。 */
 .base-view-tabs__trigger:focus-visible {
+  outline: none;
+}
+
+.base-view-tabs__tab:has(> .base-view-tabs__trigger:focus-visible) {
   outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: var(--focus-ring-offset);
-  border-radius: var(--radius-xs);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .base-view-tabs__icon {
