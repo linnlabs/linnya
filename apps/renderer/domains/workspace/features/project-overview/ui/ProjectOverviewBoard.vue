@@ -23,17 +23,9 @@
       :aria-label="lane.name"
     >
       <p :class="BOARD_CLASSES.head">
-        <ClockIcon
-          v-if="laneStage(lane, laneIndex) === 'review'"
-          :class="[BOARD_CLASSES.laneIcon, `project-overview-board__stage-icon--${laneStage(lane, laneIndex)}`]"
-        />
-        <SubtractCircleIcon
-          v-else-if="laneStage(lane, laneIndex) === 'canceled'"
-          :class="[BOARD_CLASSES.laneIcon, `project-overview-board__stage-icon--${laneStage(lane, laneIndex)}`]"
-        />
-        <ProgressCircleIcon
-          v-else
-          :progress="STAGE_PROGRESS[laneStage(lane, laneIndex)]"
+        <component
+          :is="STAGE_ICONS[laneStage(lane, laneIndex)].icon"
+          v-bind="STAGE_ICONS[laneStage(lane, laneIndex)].props"
           :class="[BOARD_CLASSES.laneIcon, `project-overview-board__stage-icon--${laneStage(lane, laneIndex)}`]"
         />
         <span :class="BOARD_CLASSES.name">{{ lane.name }}</span>
@@ -131,7 +123,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
 import type { ProjectOverviewField } from '@app/schemas';
 import {
   BOARD_BODY_DRAGGING_CLASS,
@@ -148,7 +140,7 @@ import {
   type CustomSelectOption,
   MiddleTruncateText,
 } from '@linnya/renderer-ui';
-import { ClockIcon, MoreIcon, ProgressCircleIcon, SubtractCircleIcon } from '@linnya/renderer-ui/icons';
+import { MoreIcon, ProgressCircleIcon, SubtractCircleIcon } from '@linnya/renderer-ui/icons';
 import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLocalization';
 import type { ProjectOverviewRow } from '../definitions/projectOverview';
 import {
@@ -174,14 +166,19 @@ const emit = defineEmits<{
 
 const { workspaceMessage } = useWorkspaceLocalization();
 
-// 未设置与未开始同为空圈，两者靠列头样式的颜色区分；review、canceled 用各自的图标，不走进度圆。
-const STAGE_PROGRESS: Readonly<Record<BoardLaneStage, 'empty' | 'half' | 'complete'>> = {
-  unset: 'empty',
-  todo: 'empty',
-  'in-progress': 'half',
-  review: 'half',
-  done: 'complete',
-  canceled: 'complete',
+type ProgressState = InstanceType<typeof ProgressCircleIcon>['$props']['progress'];
+
+// 未设置与未开始同为空圈，两者靠列头样式的颜色区分；已取消不在进度上，用圆形减号。
+const STAGE_ICONS: Readonly<Record<BoardLaneStage, {
+  readonly icon: Component;
+  readonly props?: { readonly progress: ProgressState };
+}>> = {
+  unset: { icon: ProgressCircleIcon, props: { progress: 'empty' } },
+  todo: { icon: ProgressCircleIcon, props: { progress: 'empty' } },
+  'in-progress': { icon: ProgressCircleIcon, props: { progress: 'half' } },
+  review: { icon: ProgressCircleIcon, props: { progress: 'review' } },
+  done: { icon: ProgressCircleIcon, props: { progress: 'complete' } },
+  canceled: { icon: SubtractCircleIcon },
 };
 
 const selectableLanesCount = computed(() => props.lanes.filter(lane => lane.key !== null).length);
