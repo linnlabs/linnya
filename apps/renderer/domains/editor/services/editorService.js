@@ -133,9 +133,11 @@ function loadEditorDocumentContent({
   preserveReloadState = false,
 }) {
   loadDocumentJsonAtomically(editor, content, {
+    keepFocus: preserveReloadState,
     prepareState: (state, { previousState }) => {
       const prepared = prepareInitialRenderVirtualizationState(state, {
         enabled: enableVirtualRootBlockRendering,
+        ...(preserveReloadState ? { previousState } : {}),
       });
       return preserveReloadState
         ? prepareEditorStateForDocumentReload(prepared, previousState)

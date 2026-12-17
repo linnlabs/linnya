@@ -55,6 +55,7 @@ interface IntegrationEditorView {
   dom: HTMLElement
   dispatch: (tr: Transaction) => void
   updateState: (nextState: EditorState) => void
+  hasFocus: () => boolean
   nodeDOM: (pos: number) => Node | null
 }
 
@@ -216,6 +217,7 @@ export function createVirtualizationIntegrationHarness(params: {
       state = state.apply(tr)
       updateEditorState(state)
     },
+    hasFocus: () => false,
     updateState(nextState: EditorState) {
       state = nextState
       updateEditorState(nextState)

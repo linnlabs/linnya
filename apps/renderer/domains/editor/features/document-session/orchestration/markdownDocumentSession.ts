@@ -8,7 +8,7 @@ import { serializeEditorMutation } from '../../../shared/orchestration/serialize
 import { parseEditorDocumentJson } from '../../../functions/parseEditorDocumentJson';
 import { rebaseEditorDocument } from '../../../functions/rebaseEditorDocument';
 import { loadDocumentJsonAtomically } from '../../../services/editorDocumentStateLoader';
-import { prepareEditorStateForDocumentReload } from '../../../services/editorDocumentReloadState';
+import { alignSelectionAfterProjection, prepareEditorStateForDocumentReload } from '../../../services/editorDocumentReloadState';
 import { bindDocumentSession, getDocumentSession, unbindDocumentSession, setDocumentSnapshot } from '../store/documentSessions';
 import type { MarkdownDocumentSession, MarkdownDocumentSessionPorts } from '../definitions/documentSession';
 import { DocumentOperationFailedError } from '../definitions/documentOperationFailedError';
@@ -30,11 +30,15 @@ async function readSnapshot(documentId: string): Promise<MarkdownRevisionSnapsho
 async function installSnapshot(editor: Editor, session: MarkdownDocumentSession, snapshot: MarkdownRevisionSnapshot,
   local: ProseMirrorNode, preparsedBaseline?: ProseMirrorNode): Promise<void> {
   const baseline = preparsedBaseline ?? parseEditorDocumentJson(snapshot.content, editor.schema);
-  // 同一会话已有快照时才保留编辑器中的临时写作状态；首次打开和切换文档必须从插件初始态开始。
-  session.loadBaseline(local, { isReload: session.snapshot !== null });
+  // 同一会话已有快照时才接回光标和进行中的写作；首次打开和切换文档从初始状态开始。
+  const isReload = session.snapshot !== null;
+  const previousState = editor.state;
+  session.loadBaseline(local, { isReload });
   setDocumentSnapshot(session, snapshot, baseline);
   await useRevisionStore(editor).installPendingSnapshot(snapshot.pendingRevisions);
   if (isCurrent(editor, session)) {
+    const aligned = isReload ? alignSelectionAfterProjection(editor.state, previousState) : null;
+    if (aligned) editor.view.dispatch(aligned);
     session.setDirty(!local.eq(baseline));
     session.onSnapshotInstalled();
     editor.eventBus?.emit('file-content-loaded');
@@ -50,6 +54,7 @@ export function beginMarkdownDocumentSession(editor: Editor, documentId: string,
     onSnapshotInstalled: ports.onSnapshotInstalled ?? (() => {}),
     loadBaseline: ports.loadBaseline ?? ((doc, { isReload }) => {
       loadDocumentJsonAtomically(editor, doc.toJSON(), isReload ? {
+        keepFocus: true,
         prepareState: (state, { previousState }) => prepareEditorStateForDocumentReload(state, previousState),
       } : {});
     }),

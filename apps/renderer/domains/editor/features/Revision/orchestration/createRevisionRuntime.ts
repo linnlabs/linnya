@@ -37,6 +37,9 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
       const dto = state.pendingDTOs.get(id);
       return dto && state.canonicalPendingSessions.value[id]?.projection === 'deferred' ? [dto] : [];
     });
+    // 没有要显示的修订就不进批次：批次会临时锁定编辑，普通的外部更新不该打断正在输入的用户。
+    if (dtos.length === 0) return { requestedCount: blockIds.length, batchCount: 0, projectedCount: 0,
+      skippedCount: blockIds.length, failedCount: 0, totalMs: performance.now() - started, flushMs: 0 };
     const perf = createRevisionPendingPerfSession(dtos.length);
     const before = new Map(dtos.flatMap(dto => { const root = rootAt(dto.blockId); return root ? [[dto.blockId, root] as const] : []; }));
     const beforeIds = new Set<string>();
@@ -68,7 +71,7 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
       }
     }, { onFlush: ms => { flushMs = ms; } });
     // 账本在投影事务之后才登记：通知表格结构插件按新账本重建行列样式与结构锁。
-    if (dtos.length > 0 && !editor.isDestroyed) {
+    if (!editor.isDestroyed) {
       editor.view.dispatch(markPendingRevisionProjectionTransaction(editor.state.tr.setMeta(TABLE_REVISION_STRUCTURE_REFRESH_META, true)));
     }
     if (pendingListMayAffectCitationDerivation(dtos)) {

@@ -10,6 +10,7 @@ export async function batchPendingDispatches(
 ): Promise<void> {
   const view = editor.view;
   const editable = editor.isEditable;
+  const focused = view.hasFocus();
   // 异步解析期间不能让用户输入混入投影事务，否则输入会被当作派生更新而漏记 dirty。
   editor.setEditable(false, false);
   const renderedState = view.state;
@@ -32,7 +33,11 @@ export async function batchPendingDispatches(
       options?.onFlush?.(performance.now() - started);
     } finally {
       setPendingProjectionBatch(editor, false);
-      if (!editor.isDestroyed) editor.setEditable(editable, false);
+      if (!editor.isDestroyed) {
+        editor.setEditable(editable, false);
+        // 临时锁定会让浏览器把焦点移出正文，不还回去用户接着打的字就丢了；期间点去别处的不抢回。
+        if (focused && view.dom.ownerDocument.activeElement === view.dom.ownerDocument.body) view.focus();
+      }
     }
   }
 }

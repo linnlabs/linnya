@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mark, Node, type JSONContent } from '@tiptap/core';
 import { Editor } from '@tiptap/vue-3';
 import { loadDocumentJsonAtomically } from '../../../services/editorDocumentStateLoader';
-import { createRenderVirtualizationPlugin, getRenderVirtualizationState, prepareInitialRenderVirtualizationState } from '../../RenderVirtualization/state/renderVirtualizationPlugin';
+import { createRenderVirtualizationPlugin, getRenderVirtualizationState, prepareInitialRenderVirtualizationState, renderVirtualizationPluginKey } from '../../RenderVirtualization/state/renderVirtualizationPlugin';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
@@ -407,6 +407,23 @@ it('刷新和提交复用首开的虚拟化安装策略，大文档不会在新�
   expect(virtual?.hydratedSet.size).toBe(8);
 });
 
+it('大文档重装后，视口附近和光标所在的段落仍是装入状态，不退回文首那一批', () => {
+  const editor = createEditor();
+  editor.registerPlugin(createRenderVirtualizationPlugin());
+  const texts = Array.from({ length: 80 }, (_, index) => `第${index}段`);
+  const load = (isReload: boolean) => loadDocumentJsonAtomically(editor, doc(texts), {
+    prepareState: (state, { previousState }) => prepareInitialRenderVirtualizationState(state, {
+      enabled: true, initialHydratedBlockCount: 2, ...(isReload ? { previousState } : {}) }),
+  });
+  load(false);
+  editor.view.dispatch(editor.state.tr.setMeta(renderVirtualizationPluginKey, {
+    dehydrate: ['b0', 'b1'], hydrate: ['b70', 'b71'], pin: ['b72'] }));
+  load(true);
+  const virtual = getRenderVirtualizationState(editor.state);
+  expect([...virtual?.hydratedSet ?? []]).toEqual(['b70', 'b71']);
+  expect([...virtual?.pinnedSet ?? []]).toEqual(['b72']);
+});
+
 function styledSnapshot(markdown: string): MarkdownRevisionSnapshot {
   const data = snapshot(['重点和原句。'], pending(markdown));
   const content = doc(['重点和原句。']);
@@ -519,4 +536,62 @@ it('刷新失败后重读相同版本也能确认恢复，不误报为草稿已�
   await refreshMarkdownDocumentSession(editor, 'doc-a');
   expect(mocks.recovered).toHaveBeenCalledExactlyOnceWith('refresh');
   expect(editor.state.doc.textContent).toBe('local');
+});
+
+describe('正在正文里编辑时，文档在别处被更新', () => {
+  const caretIn = (editor: Editor, blockIndex: number, offset: number) => {
+    let from = 2;
+    for (let index = 0; index < blockIndex; index++) from += editor.state.doc.child(index).nodeSize;
+    return from + offset;
+  };
+  const readCaret = (editor: Editor) => {
+    const { $head } = editor.state.selection;
+    return [$head.node(1).attrs.id, $head.parentOffset];
+  };
+  const refresh = async (editor: Editor, data: MarkdownRevisionSnapshot) => {
+    mocks.read.mockResolvedValueOnce({ success: true, data });
+    await refreshMarkdownDocumentSession(editor, 'doc-a');
+  };
+
+  it('光标和焦点留在原处，接着打的字仍在原来的段落', async () => {
+    const editor = createEditor();
+    document.body.append(editor.view.dom);
+    await open(editor, snapshot(['第一段', '第二段', '第三段'], []));
+    editor.commands.setTextSelection(caretIn(editor, 2, 2));
+    editor.view.focus();
+    await refresh(editor, snapshot(['第一段被别处改长了', '第二段', '第三段'], [], 2));
+    expect(readCaret(editor)).toEqual(['b2', 2]);
+    expect(editor.view.hasFocus()).toBe(true);
+    editor.view.dispatch(editor.state.tr.insertText('手写'));
+    expect(editor.state.doc.child(2).textContent).toBe('第三手写段');
+  });
+
+  it('焦点不在正文时不抢焦点；所在段落被删时光标落到前一段末尾', async () => {
+    const editor = createEditor();
+    document.body.append(editor.view.dom);
+    await open(editor, snapshot(['第一段', '第二段', '第三段'], []));
+    editor.commands.setTextSelection(caretIn(editor, 2, 2));
+    await refresh(editor, snapshot(['第一段', '第二段'], [], 2));
+    expect(readCaret(editor)).toEqual(['b1', 3]);
+    expect(editor.view.hasFocus()).toBe(false);
+  });
+
+  it('所在段落正显示修改建议、别的段落又来了新建议时，光标仍在原来的字后面', async () => {
+    const editor = createEditor();
+    await open(editor, snapshot(['旧文字结尾', '第二段'], pending('新文字结尾')));
+    const size = editor.state.doc.child(0).textContent.length;
+    expect(size).toBeGreaterThan('旧文字结尾'.length);
+    editor.commands.setTextSelection(caretIn(editor, 0, size - 1));
+    await refresh(editor, snapshot(['旧文字结尾', '第二段'], pending('新文字结尾', 2), 1));
+    expect(readCaret(editor)).toEqual(['b0', size - 1]);
+  });
+
+  it('打开另一篇文档时从文首开始，不带上一篇的光标', async () => {
+    const editor = createEditor();
+    document.body.append(editor.view.dom);
+    await open(editor, snapshot(['第一段', '第二段'], []));
+    editor.commands.setTextSelection(caretIn(editor, 1, 2));
+    await open(editor, snapshot(['另一篇', '另一段'], []), 'doc-b');
+    expect(readCaret(editor)).toEqual(['b0', 0]);
+  });
 });
