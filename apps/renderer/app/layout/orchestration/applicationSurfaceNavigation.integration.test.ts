@@ -39,14 +39,14 @@ async function install(prepare: (signal: AbortSignal) => Promise<void>) {
 }
 beforeEach(() => { clearRendererPluginRegistryForTest(); state.events = []; state.save.mockReset(); });
 describe('application surface navigation', () => {
-  it('先完成保存和页面准备，再挂载；保存失败不清空旧页面', async () => {
+  it('先准备页面、再保存文档，然后才挂载；保存失败不进入页面', async () => {
     const prepare = vi.fn(async () => { state.events.push('prepare'); });
     await install(prepare);
     state.save.mockRejectedValueOnce(new Error('save failed'));
     await expect(createWorkspaceNavigation().openKnowledgeBase()).rejects.toThrow('save failed');
-    expect(prepare).not.toHaveBeenCalled();
+    expect(state.events).toEqual(['prepare']);
     await createWorkspaceNavigation().openKnowledgeBase();
-    expect(state.events).toEqual(['prepare', 'knowledge-base']);
+    expect(state.events).toEqual(['prepare', 'prepare', 'knowledge-base']);
   });
   it.each(['disable', 'navigate'] as const)('准备期间 %s 会取消，迟到完成不能重开页面', async mode => {
     let complete: (() => void) | undefined;

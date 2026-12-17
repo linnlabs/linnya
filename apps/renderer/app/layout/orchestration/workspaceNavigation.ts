@@ -533,26 +533,29 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       const enabled = useEnabledPluginsStore();
       const surface = getApplicationSurface('knowledge-base', enabled.enabledPluginIds);
       if (!surface) throw new Error('知识库插件当前不可用');
-      const revision = useRendererPluginRegistryRevision().value;
-      await enterFullPage(async () => {
-        // 保存等待期间可能停用/换版；旧打开动作不能重新挂回已撤销的页面。
-        if (revision !== useRendererPluginRegistryRevision().value
-          || getApplicationSurface('knowledge-base', enabled.enabledPluginIds) !== surface) return;
-        const intent = beginDocumentOpenIntent();
-        const stop = watch([useRendererPluginRegistryRevision(), () => enabled.enabledPluginIds], () => {
-          if (getApplicationSurface('knowledge-base', enabled.enabledPluginIds) !== surface) intent.controller.abort();
-        }, { flush: 'sync' });
-        try {
-          await surface.contribution.prepare?.(intent.controller.signal);
-          if (!isCurrentDocumentOpenIntent(intent)) return;
-          useProjectKnowledgeBaseModalStore().close();
-          useLayoutStore().openBypassView({ type: 'knowledge-base' });
-        } catch (error) {
-          if (!intent.controller.signal.aborted) throw error;
-        } finally {
-          stop();
-          if (currentDocumentOpenIntent === intent) currentDocumentOpenIntent = null;
-        }
+      // 首次打开要加载页面代码和数据，期间原文档仍可编辑，所以先准备好页面，再保存并收起文档。
+      const previous = currentDocumentOpenIntent?.previous;
+      cancelDocumentOpenIntent();
+      const intent = beginDocumentOpenIntent();
+      intent.previous = previous;
+      // 插件停用或换版后，旧的打开动作不能重新挂回已撤销的页面。
+      const stop = watch([useRendererPluginRegistryRevision(), () => enabled.enabledPluginIds], () => {
+        if (getApplicationSurface('knowledge-base', enabled.enabledPluginIds) !== surface) intent.controller.abort();
+      }, { flush: 'sync' });
+      let prepared = false;
+      try {
+        await surface.contribution.prepare?.(intent.controller.signal);
+        prepared = isCurrentDocumentOpenIntent(intent);
+      } catch (error) {
+        if (!intent.controller.signal.aborted) throw error;
+      } finally {
+        stop();
+        if (!prepared && currentDocumentOpenIntent === intent) currentDocumentOpenIntent = null;
+      }
+      if (!prepared) return;
+      await enterFullPage(() => {
+        useProjectKnowledgeBaseModalStore().close();
+        useLayoutStore().openBypassView({ type: 'knowledge-base' });
       });
     },
 

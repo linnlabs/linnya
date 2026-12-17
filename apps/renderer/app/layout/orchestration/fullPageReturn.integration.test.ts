@@ -21,16 +21,24 @@ const mocks = vi.hoisted(() => ({
   pluginEnabled: true,
   loadConversation: vi.fn(),
   startDraft: vi.fn(),
+  prepareKnowledge: vi.fn<(signal: AbortSignal) => Promise<void>>(),
 }));
 vi.mock('@/shared/ports/documentSurfaceRuntimePort', () => ({
   getDocumentSurfaceRuntimePort: () => ({ waitForSurfaceReady: async () => undefined }),
 }));
 vi.mock('@/domains/workspace/services/file-manager/handlers/markdown', () => ({ markdownHandler: {} }));
-vi.mock('@/app/plugins/registry', () => ({
+vi.mock('@/app/plugins/registry', async () => {
+  const { ref } = await import('vue');
+  const surface = { contribution: { prepare: mocks.prepareKnowledge } };
+  const revision = ref(0);
+  return {
+  getApplicationSurface: () => surface,
+  useRendererPluginRegistryRevision: () => revision,
   getDocumentTypeByActiveType: (type: string) => ({
     pluginId: type, activeDocumentType: type, fileSessionType: type,
   }),
-}));
+  };
+});
 vi.mock('@/app/plugins/enabledPluginsStore', () => ({
   useEnabledPluginsStore: () => ({ isPluginEnabled: () => mocks.pluginEnabled }),
 }));
@@ -102,6 +110,34 @@ it('进入整页后没有打开的文档；返回时恢复两栏并重新载入�
   save.mockClear();
   expect(await requestSave('manual')).toBe(true);
   expect(save).toHaveBeenCalledOnce();
+});
+
+it('知识库准备期间文档仍可编辑和保存；准备失败留在原处，准备完成才收起文档', async () => {
+  await openPlanInMainPane();
+  const before = layout();
+  let finish: (() => void) | undefined;
+  let fail: ((error: Error) => void) | undefined;
+  mocks.prepareKnowledge.mockImplementation(() => new Promise<void>((resolve, reject) => {
+    finish = resolve; fail = reject;
+  }));
+
+  const failed = navigation.openKnowledgeBase();
+  expect(getActiveFileSession()?.documentId).toBe('plan');
+  fail?.(new Error('加载失败'));
+  await expect(failed).rejects.toThrow('加载失败');
+  expect(layout()).toEqual(before);
+  expect(getActiveFileSession()?.documentId).toBe('plan');
+
+  const opened = navigation.openKnowledgeBase();
+  save.mockClear();
+  expect(await requestSave('manual')).toBe(true);
+  expect(save).toHaveBeenCalledOnce();
+  finish?.();
+  await opened;
+  expect(layout()).toMatchObject({ scene: { kind: 'knowledge-base' }, activeDocument: null });
+  expect(getActiveFileSession()).toBeNull();
+  await navigation.returnToWorkspace();
+  expect(layout()).toEqual(before);
 });
 
 it('整页之间切换保留最初的返回点，并恢复离开时的项目', async () => {
