@@ -111,11 +111,20 @@ export function groupRecords(
     return collectRelationGroups(members,target => schema.targetActive(target,id),target => schema.label(target,displayField));
   }
   const counts = new Map<Exclude<SemanticRecordGroupKey,object>, number>();
-  for (const row of selected)
-    for (const key of groupKeys(valueAt(row, id), field))
+  // 文字组键已折叠大小写，组名取原文；几种写法归在一组时取排序最前的一种，与正式实现一致。
+  const isText = field.valueType === 'text' || field.valueType === 'url';
+  const labels = new Map<Exclude<SemanticRecordGroupKey,object>, string>();
+  for (const row of selected) {
+    const value = valueAt(row, id);
+    for (const key of groupKeys(value, field)) {
       counts.set(key, (counts.get(key) ?? 0) + 1);
+      if (!isText || key === null || typeof value !== 'string') continue;
+      const label = labels.get(key);
+      if (label === undefined || value < label) labels.set(key, value);
+    }
+  }
   return [...counts]
-    .map(([key, count]) => ({ key, count }))
+    .map(([key, count]) => ({ key, count, ...(labels.has(key) ? { label: labels.get(key) } : {}) }))
     .sort(
       (a, b) =>
         b.count - a.count ||

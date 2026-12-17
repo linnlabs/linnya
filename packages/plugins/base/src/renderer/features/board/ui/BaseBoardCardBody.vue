@@ -86,7 +86,7 @@ function isRichDisplay(column: BaseGridColumn): boolean {
         <template v-else>{{ formatCardField(row, column, getRegistration(column), translate) }}</template>
       </span>
     </div>
-    <div v-if="layout.tags.length > 0" class="base-board__card-tags">
+    <div v-if="layout.tags.length > 0" :class="[BOARD_CLASSES.tags, 'base-board__card-tags']">
       <span
         v-for="column in layout.tags"
         :key="column.id"

@@ -254,12 +254,10 @@
   min-width: 0;
 }
 
-.base-board__card-tags {
-  --linnya-ui-tag-chip-font-weight: var(--font-weight-regular);
-
-  display: flex;
-  flex-wrap: wrap;
+/* 换行与标签字重由组件库的 tags 给出；与上一行的距离已由字段区的 gap 留好。 */
+.base-board__card-fields .base-board__card-tags {
   align-items: center;
+  margin-top: 0;
   gap: var(--space-1) var(--space-1-5);
   min-width: 0;
   color: var(--color-text-secondary);
