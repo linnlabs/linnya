@@ -12,7 +12,7 @@ export type {
 } from './definitions/galleryTypes';
 export {
   GALLERY_CARD_GAP_PX,
-  GALLERY_MIN_CARD_WIDTH_PX,
+  GALLERY_CARD_WIDTH_PX,
   computeGalleryCardRowPitch,
   computeGalleryColumnsPerRow,
   computeGalleryVirtualWindow,

@@ -50,12 +50,19 @@ import {
 import type { BaseGalleryExposedHandle, BaseGalleryScrollMetrics } from '../definitions/galleryTypes';
 import {
   GALLERY_CARD_GAP_PX,
+  GALLERY_CARD_WIDTH_PX,
   computeGalleryCardRowPitch,
   computeGalleryColumnsPerRow,
   computeGalleryVirtualWindow,
   computeGroupedGalleryVirtualWindow,
   extractGalleryCoverAsset,
 } from '../functions/galleryModel';
+import {
+  reanchorGalleryScroll,
+  resolveGalleryRevealScrollTop,
+  type GalleryScrollAnchor,
+  type GalleryScrollLayout,
+} from '../functions/galleryScroll';
 import { useGalleryRuntime } from '../orchestration/useGalleryRuntime';
 import BaseGalleryConfigBar from './BaseGalleryConfigBar.vue';
 
@@ -196,6 +203,10 @@ const hasCover = computed(() => {
 });
 const columnsPerRow = computed(() =>
   computeGalleryColumnsPerRow(Math.max(0, viewportWidth.value - VIEWPORT_HORIZONTAL_PADDING_PX))
+);
+// 下限取 0：视口比一张卡还窄时，单列卡片跟着收窄，不横向溢出。
+const rowTracks = computed(
+  () => `repeat(${columnsPerRow.value}, minmax(0, ${GALLERY_CARD_WIDTH_PX}px))`
 );
 const pitch = computed(() =>
   computeGalleryCardRowPitch(hasCover.value, runtime.cardColumns.value.length)
@@ -417,45 +428,52 @@ function formatFieldPlain(row: BaseWindowRow, column: BaseGridColumn): string {
   return formatCardField(row, column, getRegistration(column), props.translate);
 }
 
-function scrollToRow(rowIndex: number): void {
+function scrollViewportTo(top: number): void {
   const el = viewportRef.value;
-  const total = runtime.totalRows.value;
-  if (!el || total <= 0) return;
-  const clamped = Math.max(0, Math.min(total - 1, Math.floor(rowIndex)));
-  const gridRow = Math.floor(clamped / columnsPerRow.value);
-  const logicalRowTop = gridRow * pitch.value.rowPitch;
-  const safeViewport = Math.max(pitch.value.rowPitch, viewportHeight.value);
-  const win = virtualWindow.value;
+  if (!el) return;
+  el.scrollTop = top;
+  scrollTop.value = top;
+}
 
-  if (win.isScaled) {
-    const logicalMaxTop = Math.max(0, win.logicalTotalHeight - safeViewport);
-    const physicalMaxTop = Math.max(0, win.physicalTotalHeight - safeViewport);
-    const ratio = logicalMaxTop > 0 ? Math.min(1, logicalRowTop / logicalMaxTop) : 0;
-    const nextTop = ratio * physicalMaxTop;
-    el.scrollTop = nextTop;
-    scrollTop.value = nextTop;
-  } else {
-    let nextTop = el.scrollTop;
-    if (logicalRowTop < el.scrollTop) {
-      nextTop = logicalRowTop;
-    } else if (logicalRowTop + pitch.value.cardHeight > el.scrollTop + viewportHeight.value) {
-      nextTop = Math.max(0, logicalRowTop + pitch.value.rowPitch - viewportHeight.value);
-    }
-    el.scrollTop = nextTop;
-    scrollTop.value = nextTop;
-  }
+const scrollLayout = computed<GalleryScrollLayout>(() => ({
+  totalRows: runtime.totalRows.value,
+  sections: isGrouped.value ? grouping.sections.value : null,
+  columnsPerRow: columnsPerRow.value,
+  rowPitch: pitch.value.rowPitch,
+  viewportHeight: viewportHeight.value,
+}));
+
+let columnAnchor: GalleryScrollAnchor | null = null;
+// 每行张数变化时，视口顶边仍对着原来那张卡片。渲染前先换算好位置，只画一次正确的卡片；
+// 元素的滚动位置等 DOM 更新后再写，此时新的总高度已经生效，不会被旧高度截断。
+watch(columnsPerRow, (_next, previous) => {
+  const result = reanchorGalleryScroll({
+    before: { ...scrollLayout.value, columnsPerRow: previous },
+    after: scrollLayout.value,
+    scrollTop: scrollTop.value,
+    previousAnchor: columnAnchor,
+  });
+  columnAnchor = result.anchor;
+  scrollTop.value = result.scrollTop;
+  void nextTick(() => scrollViewportTo(result.scrollTop));
+});
+
+function scrollToRow(rowIndex: number): void {
+  const top = resolveGalleryRevealScrollTop(scrollLayout.value, {
+    index: Math.floor(rowIndex),
+    cardHeight: pitch.value.cardHeight,
+    scrollTop: scrollTop.value,
+  });
+  if (top === null) return;
+  scrollViewportTo(top);
   syncViewportDemand();
 }
 
 function scrollToFraction(fraction: number): void {
-  const el = viewportRef.value;
-  if (!el) return;
   const clamped = Math.max(0, Math.min(1, fraction));
   const safeViewport = Math.max(pitch.value.rowPitch, viewportHeight.value);
   const physicalMaxTop = Math.max(0, virtualWindow.value.physicalTotalHeight - safeViewport);
-  const nextTop = clamped * physicalMaxTop;
-  el.scrollTop = nextTop;
-  scrollTop.value = nextTop;
+  scrollViewportTo(clamped * physicalMaxTop);
   syncViewportDemand();
 }
 
@@ -837,7 +855,7 @@ onBeforeUnmount(() => {
               class="base-gallery__row"
               :data-gallery-group-row="slot.section.keyId"
               :style="{
-                gridTemplateColumns: `repeat(${columnsPerRow}, minmax(0, 1fr))`,
+                gridTemplateColumns: rowTracks,
                 columnGap: `${GALLERY_CARD_GAP_PX}px`,
                 height: `${pitch.cardHeight}px`,
                 transform: `translateY(${slot.physicalTop}px)`,
@@ -965,7 +983,7 @@ onBeforeUnmount(() => {
           class="base-gallery__row"
           :data-gallery-grid-row="slot.gridRowIndex"
           :style="{
-            gridTemplateColumns: `repeat(${columnsPerRow}, minmax(0, 1fr))`,
+            gridTemplateColumns: rowTracks,
             columnGap: `${GALLERY_CARD_GAP_PX}px`,
             height: `${pitch.cardHeight}px`,
             transform: `translateY(${slot.physicalTop}px)`,
