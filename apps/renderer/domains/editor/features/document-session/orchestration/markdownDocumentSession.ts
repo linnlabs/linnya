@@ -8,6 +8,7 @@ import { serializeEditorMutation } from '../../../shared/orchestration/serialize
 import { parseEditorDocumentJson } from '../../../functions/parseEditorDocumentJson';
 import { rebaseEditorDocument } from '../../../functions/rebaseEditorDocument';
 import { loadDocumentJsonAtomically } from '../../../services/editorDocumentStateLoader';
+import { prepareEditorStateForDocumentReload } from '../../../services/editorDocumentReloadState';
 import { bindDocumentSession, getDocumentSession, unbindDocumentSession, setDocumentSnapshot } from '../store/documentSessions';
 import type { MarkdownDocumentSession, MarkdownDocumentSessionPorts } from '../definitions/documentSession';
 import { DocumentOperationFailedError } from '../definitions/documentOperationFailedError';
@@ -29,7 +30,8 @@ async function readSnapshot(documentId: string): Promise<MarkdownRevisionSnapsho
 async function installSnapshot(editor: Editor, session: MarkdownDocumentSession, snapshot: MarkdownRevisionSnapshot,
   local: ProseMirrorNode, preparsedBaseline?: ProseMirrorNode): Promise<void> {
   const baseline = preparsedBaseline ?? parseEditorDocumentJson(snapshot.content, editor.schema);
-  session.loadBaseline(local);
+  // 同一会话已有快照时才保留编辑器中的临时写作状态；首次打开和切换文档必须从插件初始态开始。
+  session.loadBaseline(local, { isReload: session.snapshot !== null });
   setDocumentSnapshot(session, snapshot, baseline);
   await useRevisionStore(editor).installPendingSnapshot(snapshot.pendingRevisions);
   if (isCurrent(editor, session)) {
@@ -46,7 +48,11 @@ export function beginMarkdownDocumentSession(editor: Editor, documentId: string,
   const session: MarkdownDocumentSession = { documentId, setDirty: ports.setDirty, reportError: ports.reportError,
     onOperationSucceeded: ports.onOperationSucceeded,
     onSnapshotInstalled: ports.onSnapshotInstalled ?? (() => {}),
-    loadBaseline: ports.loadBaseline ?? (doc => { loadDocumentJsonAtomically(editor, doc.toJSON()); }),
+    loadBaseline: ports.loadBaseline ?? ((doc, { isReload }) => {
+      loadDocumentJsonAtomically(editor, doc.toJSON(), isReload ? {
+        prepareState: (state, { previousState }) => prepareEditorStateForDocumentReload(state, previousState),
+      } : {});
+    }),
     snapshot: null, baseline: null };
   bindDocumentSession(editor, session);
   useRevisionStore(editor).bindCommit(async (decision, draft, acceptedRoots) => {
