@@ -3,6 +3,10 @@ export { assertPortableMarkdownDocument, parseMarkdownDocument, serializeMarkdow
 export { assertMarkdownDocument } from './functions/assertMarkdownDocument';
 export { MarkdownHtmlBlock } from './definitions/htmlBlock';
 export { DocumentReferenceNode } from './definitions/documentReference';
+export {
+  PORTABLE_MARKDOWN_TABLE_CELL_BLOCK_TYPES,
+  isPortableMarkdownTableCellBlock,
+} from './definitions/portableTableCell';
 
 export { ManagedImage as MarkdownDocumentImage } from './definitions/managedImage';
 export {

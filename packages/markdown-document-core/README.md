@@ -28,7 +28,7 @@ Markdown 使用 `++下划线++`、`==高亮==`、`~下标~`、`^上标^`、`$行
 - **列表（`portableLists`）**：禁用上游 `OrderedList` 与 `TaskList` 会丢失嵌套代码块和累加缩进的自定义行扫描分词器，统一回落到 marked 标准 CommonMark/GFM `list` 分词（Markdown 有序列表采用标准十进制编号，HTML 粘贴 `<ol type>` 不受影响）；无序与任务项混排按连续段拆分；列表项与任务项共用按标记列宽对齐的写出规则，空行不写尾随空格，并在段落、HTML 块、水平线、表格、块公式、非 `1` 起始有序列表（CommonMark §5.2 仅允许 `1.` 打断段落）及引用块收口等边界补空行，确保多次读写稳定。
 - **代码块与行内代码（`portableCode`）**：`codeBlock` 接受 CommonMark 允许的 0～3 格缩进围栏代码块与 4 格缩进代码块（包括宿主替换同名高亮 NodeView 后的扩展）；代码块与含反引号的行内代码写出时自动选用长于正文中最大连续反引号串的围栏，防止嵌套 Markdown 示例或 `` `` `code` `` `` 损坏。
 - **图片拆块与行内 HTML（`portableImageBlocks`）**：由于 `image` 在本包 schema 中为块级节点，段落、标题、列表项（无序与有序）、任务项、引用及表格单元格共用 `splitInlineTokensIntoBlocks` 纯 token 拆块规则，将图文同段、标题/列表/任务项夹图与行内 HTML `<img>`/`<a>…</a>`/成对内联标签及含图 `<picture>` 统一转为标准节点（标题保留原级别并将多行 Setext 软换行收成空格，列表/任务项首块非段落时补前置空段并于写出时折回标记行），外层链接经图片的可选 `linkHref`/`linkTitle` 属性无损往返为 `[![…](…)](…)`。
-- **表格与 HTML 块（`portableTable`、`htmlBlock`）**：便携表格统一转义单元格内竖线、在纯 token 层先做行内 HTML 预处理再按 `<br>` 拆段，并去掉表格与 `fileHtmlBlock` 首尾多余换行，确保相邻表格/HTML 块及 Node 与 Renderer 两端往返一致。普通 Markdown 强调、链接规则继续复用官方扩展，同类强调嵌套只保留一层。
+- **表格与 HTML 块（`portableTable`、`htmlBlock`）**：便携表格统一转义单元格内竖线、在纯 token 层先做行内 HTML 预处理再按 `<br>` 拆段，并去掉表格与 `fileHtmlBlock` 首尾多余换行，确保相邻表格/HTML 块及 Node 与 Renderer 两端往返一致。普通 Markdown 强调、链接规则继续复用官方扩展，同类强调嵌套只保留一层。表格单元格里 Markdown 能完整表达的块只有 `paragraph` 和 `image`，这条唯一规则由 `portableTableCell` 定义（`PORTABLE_MARKDOWN_TABLE_CELL_BLOCK_TYPES`、`isPortableMarkdownTableCellBlock`）并从包入口公开，前端与插件共用它判断单元格是否需要保留原结构。
 
 交互公式与只读 DOM 使用同一 KaTeX 信任、错误与 displayMode 配置，禁止 TeX 授予 HTML/链接权限。只读 fragment 会生成真实排版 DOM，调用方加载 `style.css` 即同时带上对应公式字体；不创建 Editor 或 NodeView。HTML 源文仍保持原有只读原文行为。
 

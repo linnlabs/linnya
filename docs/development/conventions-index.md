@@ -18,6 +18,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 新写函数或流程前查有没有现成的 | `@linnya/foundation`、`@app/schemas` 显示规则、共享位置清单 | [代码质量：不重复实现](./code-quality.md) |
 | 理解产品概念：项目、文档、对话、插件 | 产品模型 | [产品模型总览](../product-model-overview.md) |
 | 写 README 或文档、决定放哪里 | owner README、模块 `docs/`、根 `docs/` | [文档编写规范](./documentation.md)、[文档治理](../documentation-governance.md) |
+| 判断表格单元格里的块能否由 Markdown 完整表达 | `@linnya/markdown-document-core`：`PORTABLE_MARKDOWN_TABLE_CELL_BLOCK_TYPES`、`isPortableMarkdownTableCellBlock` | [Markdown Document Core](../../packages/markdown-document-core/README.md#正式正文与可逆投影) |
 | 选测试、提交前检查 | `ci:quick`、`ci:local`、定向 Vitest | [构建与测试](./build-and-test.md) |
 | 找已有的业务验收场景 | 场景索引 | [业务验收入口](./acceptance-scenarios.md) |
 | 重跑前端套件、按插件筛选或复核截图 | `pnpm -s test:frontend:e2e` | [前端端到端验收清单](../../scripts/e2e/README.md) |

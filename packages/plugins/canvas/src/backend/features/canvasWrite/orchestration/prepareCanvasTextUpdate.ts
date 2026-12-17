@@ -2,6 +2,7 @@ import type { CanvasElement, CanvasPatch } from '../../../../shared';
 import type { CanvasCliOperation } from '../../../../shared/cli/definitions/canvasCli';
 import { CanvasWriteFailure } from '../definitions/canvasWriteFailure';
 import type { CanvasWritePorts } from '../definitions/canvasWritePorts';
+import { retainCanvasTableCellStructure } from '../functions/retainCanvasTableCellStructure';
 
 export async function prepareCanvasTextUpdate(
   operation: Extract<CanvasCliOperation, { op: 'update' }>,
@@ -22,6 +23,6 @@ export async function prepareCanvasTextUpdate(
   const content =
     mode === 'append'
       ? { ...current.data.content, content: [...current.data.content.content, ...parsed.content] }
-      : parsed;
+      : retainCanvasTableCellStructure(current.data.content, parsed);
   return { data: { ...current.data, content } };
 }

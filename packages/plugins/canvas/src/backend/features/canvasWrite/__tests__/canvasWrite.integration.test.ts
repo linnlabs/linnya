@@ -1,13 +1,29 @@
 import Database from 'better-sqlite3';
 import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { expect, it } from 'vitest';
+import { JsonValueSchema } from '@app/schemas';
 import { parseMarkdownDocument } from '@linnya/markdown-document-core';
-import { CanvasTextDocumentSchema, CanvasSnapshotSchema, createCanvasPlainTextDocument } from '../../../../shared';
+import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
+import { DOCUMENT_REFERENCE_SCHEMAS } from 'src/domains/document-references';
+import { createDocumentReferenceMarkdownRuntime } from '@plugin/backend/documentReferences';
+import {
+  CanvasTextDocumentSchema,
+  CanvasSnapshotSchema,
+  createCanvasPlainTextDocument,
+  type CanvasContentNode,
+  type CanvasSnapshot,
+  type CanvasTextDocument,
+} from '../../../../shared';
 import { CanvasCliBatchSchema } from '../../../../shared/cli/definitions/canvasCli';
 import { canvasPluginMigrations } from '../../../persistence/migrations';
 import { initializeCanvasDocument, readCanvasSnapshot, commitCanvasOperations } from '../../canvasCommit';
 import { projectCanvasCardBody } from '../../canvasProjection';
-import { normalizeCanvasInlineImages, prepareCanvasWrite, type CanvasWritePorts } from '../index';
+import {
+  normalizeCanvasInlineImages,
+  prepareCanvasWrite,
+  retainCanvasTableCellStructure,
+  type CanvasWritePorts,
+} from '../index';
 
 const projectionContext = (documentPaths = new Map<string, string>()) => ({
   name: '',
@@ -209,4 +225,339 @@ it('含表格单元格图片的文字卡经投影写出、读回与再次提交�
   } finally {
     db.close();
   }
+});
+
+function snapshotForTextDocument(content: CanvasTextDocument) {
+  const snapshot = CanvasSnapshotSchema.parse({
+    schemaVersion: 1,
+    documentId: 'canvas',
+    sequence: 1,
+    elements: [{
+      id: 'c1',
+      type: 'text',
+      schemaVersion: 1,
+      revision: 1,
+      order: 'a0',
+      locked: false,
+      color: 'white',
+      createdBy: { kind: 'user', conversationId: null, runId: null },
+      updatedBy: { kind: 'user', conversationId: null, runId: null },
+      createdAt: 1,
+      updatedAt: 1,
+      x: 0,
+      y: 0,
+      width: 520,
+      height: 240,
+      parentId: null,
+      data: { contentVersion: 1, heightMode: 'fixed', content },
+    }],
+  });
+  const card = snapshot.elements[0];
+  if (!card || card.type !== 'text') throw new Error('expected text card');
+  return { snapshot, card };
+}
+
+function markdownWritePorts(
+  parseText: CanvasWritePorts['parseText'] = async text =>
+    CanvasTextDocumentSchema.parse(parseMarkdownDocument(text))
+): CanvasWritePorts {
+  return {
+    parseText,
+    resolveDocument: async () => {
+      throw new Error('unused');
+    },
+    prepareImage: async () => {
+      throw new Error('unused');
+    },
+    resolveTags: () => [],
+    measure: async () => {
+      throw new Error('unused');
+    },
+  };
+}
+
+async function replaceTextContent(
+  snapshot: CanvasSnapshot,
+  cardId: string,
+  revision: number,
+  text: string,
+  ports: CanvasWritePorts
+): Promise<CanvasTextDocument> {
+  const prepared = await prepareCanvasWrite(
+    {
+      snapshot,
+      dryRun: false,
+      signal: new AbortController().signal,
+      operations: CanvasCliBatchSchema.parse([{ op: 'update', id: cardId, revision, text }]),
+    },
+    ports
+  );
+  const command = prepared.operations[0];
+  if (!command || command.op !== 'update') throw new Error('expected update command');
+  const data = command.patch.data;
+  if (!data || !('content' in data)) throw new Error('expected text content patch');
+  return CanvasTextDocumentSchema.parse(data.content);
+}
+
+function readFirstTable(document: CanvasTextDocument): CanvasContentNode {
+  const table = document.content.find(node => node.type === 'table');
+  if (!table) throw new Error('expected table');
+  return table;
+}
+
+function readRowCells(table: CanvasContentNode, rowIndex: number): CanvasContentNode[] {
+  const row = table.content?.[rowIndex];
+  if (!row || row.type !== 'tableRow' || !row.content) throw new Error('expected table row');
+  return row.content;
+}
+
+function readCellContent(cell: CanvasContentNode | undefined): CanvasContentNode[] {
+  if (!cell?.content) throw new Error('expected cell content');
+  return cell.content;
+}
+
+function paragraph(text: string): CanvasContentNode {
+  return { type: 'paragraph', content: [{ type: 'text', text }] };
+}
+
+function complexTableDocument(): CanvasTextDocument {
+  return CanvasTextDocumentSchema.parse({
+    type: 'doc',
+    content: [{
+      type: 'table',
+      content: [
+        {
+          type: 'tableRow',
+          content: ['列表', '代码', '公式', '普通'].map(text => ({
+            type: 'tableHeader',
+            content: [paragraph(text)],
+          })),
+        },
+        {
+          type: 'tableRow',
+          content: [
+            {
+              type: 'tableCell',
+              content: [{
+                type: 'bulletList',
+                content: [
+                  { type: 'listItem', content: [paragraph('列表一')] },
+                  { type: 'listItem', content: [paragraph('列表二')] },
+                ],
+              }],
+            },
+            {
+              type: 'tableCell',
+              content: [{
+                type: 'codeBlock',
+                attrs: { language: 'ts' },
+                content: [{ type: 'text', text: 'const a = 1;\nconst b = 2;' }],
+              }],
+            },
+            {
+              type: 'tableCell',
+              content: [{ type: 'blockMath', attrs: { latex: '\\frac{a}{b}' } }],
+            },
+            {
+              type: 'tableCell',
+              content: [paragraph('普通旧字')],
+            },
+          ],
+        },
+      ],
+    }],
+  });
+}
+
+it('整篇替换文字卡时保住旧表格里列表、代码块和公式块的单元格内容', async () => {
+  const { snapshot, card } = snapshotForTextDocument(complexTableDocument());
+  const oldCells = readRowCells(readFirstTable(card.data.content), 1);
+  const oldComplexContents = oldCells.slice(0, 3).map(cell => readCellContent(cell));
+  const markdown = projectCanvasCardBody(card, projectionContext());
+  expect(markdown).toContain('普通旧字');
+
+  const next = await replaceTextContent(
+    snapshot,
+    card.id,
+    card.revision,
+    markdown.replace('普通旧字', '普通新字'),
+    markdownWritePorts()
+  );
+  const nextCells = readRowCells(readFirstTable(next), 1);
+  for (const [index, oldContent] of oldComplexContents.entries()) {
+    expect(nextCells[index]?.content).toEqual(oldContent);
+  }
+  expect(nextCells[3]?.content).toEqual([paragraph('普通新字')]);
+});
+
+it('表格前插入段落并在表格里加行后仍保住原复杂格', async () => {
+  const { snapshot, card } = snapshotForTextDocument(complexTableDocument());
+  const oldCells = readRowCells(readFirstTable(card.data.content), 1);
+  const oldComplexContents = oldCells.slice(0, 3).map(cell => readCellContent(cell));
+  const markdown = projectCanvasCardBody(card, projectionContext());
+  const updatedMarkdown = `表格前新增一段\n\n${markdown}\n| 新增甲 | 新增乙 | 新增丙 | 新增丁 |`;
+
+  const next = await replaceTextContent(
+    snapshot,
+    card.id,
+    card.revision,
+    updatedMarkdown,
+    markdownWritePorts()
+  );
+  expect(next.content[0]).toMatchObject({ type: 'paragraph' });
+  const nextTable = readFirstTable(next);
+  const nextCells = readRowCells(nextTable, 1);
+  for (const [index, oldContent] of oldComplexContents.entries()) {
+    expect(nextCells[index]?.content).toEqual(oldContent);
+  }
+  expect(nextTable.content).toHaveLength(3);
+  expect(JSON.stringify(readRowCells(nextTable, 2))).toContain('新增甲');
+});
+
+it('Agent 改了列表格里的字时该格用新文字，其他复杂格仍保住', async () => {
+  const { snapshot, card } = snapshotForTextDocument(complexTableDocument());
+  const oldCells = readRowCells(readFirstTable(card.data.content), 1);
+  const markdown = projectCanvasCardBody(card, projectionContext());
+
+  const next = await replaceTextContent(
+    snapshot,
+    card.id,
+    card.revision,
+    markdown.replace('列表一', '列表已改'),
+    markdownWritePorts()
+  );
+  const nextCells = readRowCells(readFirstTable(next), 1);
+  expect(JSON.stringify(nextCells[0]?.content)).toContain('列表已改');
+  expect(nextCells[0]?.content?.some(block => block.type === 'bulletList')).toBe(false);
+  expect(nextCells[1]?.content).toEqual(oldCells[1]?.content);
+  expect(nextCells[2]?.content).toEqual(oldCells[2]?.content);
+});
+
+it('复杂格里含文档引用时按文档和块身份匹配，不因引用编号不同而丢失原结构', async () => {
+  const database = new Database(':memory:');
+  const references = createDocumentReferenceMarkdownRuntime(database);
+  try {
+    for (const ddl of [...CORE_SCHEMAS, ...DOCUMENT_REFERENCE_SCHEMAS]) database.exec(ddl);
+    database.prepare('INSERT INTO projects(id,name,created_at,updated_at) VALUES (?,?,1,1)').run('project', 'Project');
+    const insert = database.prepare(
+      'INSERT INTO workspace_nodes(id,project_id,name,type,created_at,updated_at) VALUES (?,?,?,?,1,1)'
+    );
+    insert.run('canvas', 'project', 'Canvas', 'canvas');
+    insert.run('target', 'project', 'Target.md', 'document');
+
+    const oldContent = CanvasTextDocumentSchema.parse({
+      type: 'doc',
+      content: [{
+        type: 'table',
+        content: [
+          {
+            type: 'tableRow',
+            content: ['引用', '普通'].map(text => ({
+              type: 'tableHeader',
+              content: [paragraph(text)],
+            })),
+          },
+          {
+            type: 'tableRow',
+            content: [
+              {
+                type: 'tableCell',
+                content: [{
+                  type: 'bulletList',
+                  content: [{
+                    type: 'listItem',
+                    content: [{
+                      type: 'paragraph',
+                      content: [
+                        { type: 'text', text: '见 ' },
+                        {
+                          type: 'documentReference',
+                          attrs: { documentId: 'target', referenceId: 'ref-old' },
+                        },
+                      ],
+                    }],
+                  }],
+                }],
+              },
+              { type: 'tableCell', content: [paragraph('普通旧字')] },
+            ],
+          },
+        ],
+      }],
+    });
+    const { snapshot, card } = snapshotForTextDocument(oldContent);
+    const oldComplexContent = readCellContent(readRowCells(readFirstTable(oldContent), 1)[0]);
+    const markdown = projectCanvasCardBody(
+      card,
+      projectionContext(new Map([['target', 'workspace:/Target.md']]))
+    );
+    expect(markdown).toContain('workspace:/Target.md');
+
+    let admittedReferenceId = '';
+    const ports = markdownWritePorts(async text => {
+      const parsed = CanvasTextDocumentSchema.parse(parseMarkdownDocument(text));
+      const admitted = references.admit({
+        readerId: 'test',
+        sourceDocumentId: 'canvas',
+        sourceKey: 'replace',
+        content: JsonValueSchema.parse(parsed),
+      });
+      admittedReferenceId = admitted.references[0]?.referenceId ?? '';
+      return CanvasTextDocumentSchema.parse(admitted.content);
+    });
+    const next = await replaceTextContent(
+      snapshot,
+      card.id,
+      card.revision,
+      markdown.replace('普通旧字', '普通新字'),
+      ports
+    );
+    expect(admittedReferenceId).not.toBe('');
+    expect(admittedReferenceId).not.toBe('ref-old');
+    const nextCells = readRowCells(readFirstTable(next), 1);
+    expect(nextCells[0]?.content).toEqual(oldComplexContent);
+    expect(nextCells[1]?.content).toEqual([paragraph('普通新字')]);
+  } finally {
+    references.dispose();
+    database.close();
+  }
+});
+
+it('没有复杂格的表格整篇替换仍完全采用解析后的新正文', async () => {
+  const oldContent = CanvasTextDocumentSchema.parse({
+    type: 'doc',
+    content: [{
+      type: 'table',
+      content: [
+        {
+          type: 'tableRow',
+          content: ['列一', '列二'].map(text => ({
+            type: 'tableHeader',
+            content: [paragraph(text)],
+          })),
+        },
+        {
+          type: 'tableRow',
+          content: [
+            { type: 'tableCell', content: [paragraph('普通旧字')] },
+            { type: 'tableCell', content: [paragraph('保持不变')] },
+          ],
+        },
+      ],
+    }],
+  });
+  const { snapshot, card } = snapshotForTextDocument(oldContent);
+  const markdown = projectCanvasCardBody(card, projectionContext());
+  const updatedMarkdown = markdown.replace('普通旧字', '普通新字');
+  const parsedNext = CanvasTextDocumentSchema.parse(parseMarkdownDocument(updatedMarkdown));
+  expect(retainCanvasTableCellStructure(card.data.content, parsedNext)).toBe(parsedNext);
+
+  const next = await replaceTextContent(
+    snapshot,
+    card.id,
+    card.revision,
+    updatedMarkdown,
+    markdownWritePorts()
+  );
+  expect(next).toEqual(parsedNext);
 });
