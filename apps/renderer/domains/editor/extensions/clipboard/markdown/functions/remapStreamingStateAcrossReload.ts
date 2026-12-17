@@ -1,7 +1,6 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Selection, TextSelection } from '@tiptap/pm/state'
 import type {
-  StreamingFollowSelection,
   StreamingInitialBlockContext,
   StreamingStateSnapshot,
 } from '../StreamingMarkdownCommands'
@@ -106,18 +105,6 @@ function mapPositionByRootBlock(
   return nextBlock.start + Math.min(offset, nextBlock.end - nextBlock.start)
 }
 
-function createFollowSelection(
-  doc: ProseMirrorNode,
-  insertPosition: number,
-): { selection: Selection; followSelection: StreamingFollowSelection } {
-  // 插入在根块边界；选区落在该边界一侧的有效文本位置，后续写入才仍判定为跟随。
-  const selection = Selection.near(doc.resolve(insertPosition), insertPosition === 0 ? 1 : -1)
-  return {
-    selection,
-    followSelection: { anchor: selection.anchor, head: selection.head },
-  }
-}
-
 export function remapStreamingStateAcrossReload(
   input: RemapStreamingStateAcrossReloadInput,
 ): RemapStreamingStateAcrossReloadResult | null {
@@ -133,27 +120,16 @@ export function remapStreamingStateAcrossReload(
     ? null
     : mapInitialBlockContext(previousBlocks, nextBlocksById, state.initialBlockContext)
 
-  const wasFollowing = isStreamingFollowSelectionCurrent(previousSelection, state.followSelection)
-  if (wasFollowing && currentInsertPos !== null) {
-    const { selection, followSelection } = createFollowSelection(nextDoc, currentInsertPos)
-    return {
-      snapshot: {
-        isActiveStream: state.isActiveStream,
-        streamingError: state.streamingError,
-        currentInsertPos,
-        initialBlockContext,
-        hasProcessedFirstEventYet: state.hasProcessedFirstEventYet,
-        followSelection,
-      },
-      selection,
-    }
-  }
-
   const anchor = mapPositionByRootBlock(previousBlocks, nextBlocksById, previousSelection.anchor)
   const head = mapPositionByRootBlock(previousBlocks, nextBlocksById, previousSelection.head)
-  const selection = anchor === null || head === null
+  const mappedSelection = anchor === null || head === null
     ? null
     : TextSelection.between(nextDoc.resolve(anchor), nextDoc.resolve(head))
+  const wasFollowing = isStreamingFollowSelectionCurrent(previousSelection, state.followSelection)
+  // 光标留在原来的块里继续跟随；那个块被远端删除时才落到插入位置旁边。
+  const selection = mappedSelection ?? (wasFollowing && currentInsertPos !== null
+    ? Selection.near(nextDoc.resolve(currentInsertPos), currentInsertPos === 0 ? 1 : -1)
+    : null)
   return {
     snapshot: {
       isActiveStream: state.isActiveStream,
@@ -161,7 +137,9 @@ export function remapStreamingStateAcrossReload(
       currentInsertPos,
       initialBlockContext,
       hasProcessedFirstEventYet: state.hasProcessedFirstEventYet,
-      followSelection: null,
+      followSelection: wasFollowing && selection
+        ? { anchor: selection.anchor, head: selection.head }
+        : null,
     },
     selection,
   }

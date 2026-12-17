@@ -453,7 +453,6 @@ describe('AI 写作流式插入与并发编辑', () => {
   })
 })
 
-
 describe('AI 写作期间同一文档重装快照', () => {
   it('写作两片后刷新安装远端修改，后续两片仍按原位置写入且四片顺序正确', async () => {
     const initial = [root('before', '前文'), root('anchor', '锚点'), root('after', '后文')]
@@ -509,6 +508,8 @@ describe('AI 写作期间同一文档重装快照', () => {
     await write(editor, triggerPos, [
       async () => {
         await refreshWith(editor, [root('before', '前文远端'), root('empty'), root('after', '后文')], 2)
+        // 光标留在等着写入的空段里，不先跳到上一段末尾。
+        expect(editor.state.selection.$from.index(0)).toBe(1)
       },
       '第一段\n\n',
       '第二段',
@@ -522,6 +523,8 @@ describe('AI 写作期间同一文档重装快照', () => {
     await write(deletedEditor, deletedTriggerPos, [
       async () => {
         await refreshWith(deletedEditor, [root('before', '前文'), root('after', '后文')], 2, 'doc-b')
+        // 光标所在的空段没了，落到接上的写作位置旁边。
+        expect(deletedEditor.state.selection.from).toBe(findTextPos(deletedEditor, '前文') + 2)
       },
       '第一段\n\n',
       '第二段',
@@ -559,10 +562,10 @@ describe('AI 写作期间同一文档重装快照', () => {
       '第二段\n\n',
       async () => {
         await vi.waitFor(() => expect(blockTexts(editor)).toEqual(['前文', '锚点', '第一段', '第二段', '后文']))
+        const offsetBefore = editor.state.selection.from - findTextPos(editor, '第二段')
         await refreshWith(editor, [root('before', '前文远端'), root('anchor', '锚点'), root('after', '后文远端')], 2)
-        const endOfSecond = findTextPos(editor, '第二段') + '第二段'.length
-        expect(editor.state.selection.from).toBe(endOfSecond)
-        expect(editor.state.selection.to).toBe(endOfSecond)
+        expect(editor.state.selection.from).toBe(findTextPos(editor, '第二段') + offsetBefore)
+        expect(editor.state.selection.empty).toBe(true)
         expect(STREAMING_PLUGIN_KEY.getState(editor.state)).toMatchObject({
           isActiveStream: true,
           hasProcessedFirstEventYet: true,
@@ -630,7 +633,6 @@ describe('AI 写作期间同一文档重装快照', () => {
     ])
     expect(blockTexts(editor)).toEqual(['前文', '锚点', '第一段', '第二段', '第三段', '第四段', '后文远端'])
   })
-
 
   it('生产文档加载端口在同一会话刷新时也接上写作状态', async () => {
     const initial = [root('before', '前文'), root('anchor', '锚点'), root('after', '后文')]
