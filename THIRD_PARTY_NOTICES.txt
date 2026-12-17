@@ -543,7 +543,7 @@ PACKAGES
 - util-deprecate@1.0.2 — MIT — https://github.com/TooTallNate/util-deprecate — sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==
 - uuid@11.1.1 — MIT — https://github.com/uuidjs/uuid — sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ==
 - vary@1.1.2 — MIT — https://github.com/jshttp/vary — sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg==
-- vite@6.4.5 — MIT — https://github.com/vitejs/vite — sha512-4enwjFfi4IwtEh0w+jPzpLVOFQiPHmmzPxcHXQOyEur47o6u0jE573DmGpjA+7irXoMLYRZD5ZaFUEneS3abPg==
+- vite@6.4.6 — MIT — https://github.com/vitejs/vite — sha512-RtsraAwEG68idOA6iUOoIpOlcSKROnf815aIq9qHTSrDNpLoBrBa12suyfcEd8qn0xwOVQI1Yhm1GbmTjF600A==
 - vitest@4.1.12 — MIT — https://github.com/vitest-dev/vitest — sha512-5eWdz2yb3ajxWF3C8C4TjkXl7FGm3n2E/VlazALrQHzK7nYMSGFnCZto0bbPNl77AwkOZVLk0YnBAejUu0NiWA==
 - vue@3.5.44 — MIT — https://github.com/vuejs/core — sha512-dvvmaOCG7lAMkJTPqPwWeGMsPS6DIsFsfZDUgBp9V6mHf9b3+/wyVwYR4Es+WV6uJC0FKRxp81Obcq0ZwUcGFQ==
 - vue-konva@3.4.0 — MIT — https://github.com/konvajs/vue-konva — sha512-l7yqAPmc6gPbdXzxoukTiXzA6EdqTtPhzQp1pTdppwWLiimPCgFHcqp8nApXQN5dqF11p2OejwjKv150cf9ncA==
@@ -794,7 +794,7 @@ THE SOFTWARE.
 LICENSE AND NOTICE TEXTS
 
 ----- LICENSE 008938a3441801ca3960f8e3ccb4c0738e7996442a53063141d57d3769a7344d -----
-Applies to: vite@6.4.5
+Applies to: vite@6.4.6
 Installed file names: LICENSE.md
 
 # Vite core license
