@@ -117,7 +117,7 @@ function convertTableRowContent(
         extraBlocks.push(block);
         continue;
       }
-      if (!firstParagraph) rowContent.push(schema.text('\n'));
+      if (!firstParagraph) rowContent.push(schema.nodes.hardBreak.create());
       firstParagraph = false;
       block.forEach(inline => rowContent.push(inline));
     }

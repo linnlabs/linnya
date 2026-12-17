@@ -125,6 +125,19 @@ function textblockOpenDepth(fragment: Fragment, edge: 'start' | 'end'): number {
   return node?.isTextblock ? 1 : 0;
 }
 
+/**
+ * 片段只是某一段里的文字时返回这段行内内容。剪贴板会带上外层的标题、列表，
+ * 但用户只选了其中几个字，不该补列表符号，也不算丢了格式。
+ */
+export function readSingleTextblockContent(slice: Slice): Fragment | null {
+  let node = slice.content.childCount === 1 ? slice.content.firstChild : null;
+  for (let depth = 1; node && depth <= slice.openStart && depth <= slice.openEnd; depth += 1) {
+    if (node.isTextblock) return node.textContent.includes('\n') ? null : node.content;
+    node = node.childCount === 1 ? node.firstChild : null;
+  }
+  return null;
+}
+
 export function convertSliceForMarkdownTableCellTarget(slice: Slice, schema: Schema): Slice {
   if (isMarkdownTableCellGridSlice(slice)) return convertSliceTableCells(slice, schema);
   const converted: ProseMirrorNode[] = [];

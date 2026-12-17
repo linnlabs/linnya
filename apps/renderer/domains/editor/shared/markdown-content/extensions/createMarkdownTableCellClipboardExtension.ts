@@ -1,5 +1,5 @@
 import { Extension } from '@tiptap/core';
-import type { Slice } from '@tiptap/pm/model';
+import { Slice } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
 import { handlePaste as handleTableGridPaste } from '@tiptap/pm/tables';
 import type { EditorView } from '@tiptap/pm/view';
@@ -8,6 +8,7 @@ import {
   convertSliceTableCells,
   createPlainTextPasteSlice,
   isMarkdownTableCellGridSlice,
+  readSingleTextblockContent,
   sliceHasDisallowedBlocksForCellDrop,
   sliceHasDisallowedTableCellBlocks,
   sliceNeedsMarkdownTableCellConversion,
@@ -60,6 +61,11 @@ export function createMarkdownTableCellClipboardExtension(
 
               if (targetInCell) {
                 if (!sliceNeedsMarkdownTableCellConversion(slice, true)) return false;
+                const inlineContent = readSingleTextblockContent(slice);
+                if (inlineContent) {
+                  dispatchPasteSlice(view, new Slice(inlineContent, 0, 0));
+                  return true;
+                }
                 const gridSlice = isMarkdownTableCellGridSlice(slice);
                 const converted = convertSliceForMarkdownTableCellTarget(slice, view.state.schema);
                 if (gridSlice) {

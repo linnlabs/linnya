@@ -111,6 +111,13 @@ function twoTableDocument(sourceOldCells = false): JsonValue {
   };
 }
 
+function readDocumentContent(document: JsonValue): JsonValue[] {
+  if (typeof document !== 'object' || document === null || Array.isArray(document) || !Array.isArray(document.content)) {
+    throw new Error('Invalid table fixture');
+  }
+  return document.content;
+}
+
 function tableBodyCellPositions(editor: Editor): number[] {
   const positions: number[] = [];
   editor.state.doc.descendants((node, pos) => {
@@ -144,10 +151,10 @@ function pasteConvertedCases(): ReadonlyArray<{
       verify: cell => expect(cellParagraphTexts(cell)).toEqual(['[x] 完成', '[ ] 未完成']),
     },
     {
-      label: 'heading with inline style',
-      payload: { html: '<h2>标题 <strong>加粗</strong></h2>' },
+      label: 'headings with inline style',
+      payload: { html: '<h2>标题 <strong>加粗</strong></h2><h3>小标题</h3>' },
       verify: cell => {
-        expect(cellParagraphTexts(cell)).toEqual(['标题 加粗']);
+        expect(cellParagraphTexts(cell)).toEqual(['标题 加粗', '小标题']);
         expect(JSON.stringify(cell.toJSON())).toContain('"type":"bold"');
       },
     },
@@ -173,9 +180,12 @@ function pasteConvertedCases(): ReadonlyArray<{
     {
       label: 'nested table inside blockquote',
       payload: {
-        html: '<blockquote><table><tbody><tr><td>甲</td><td>乙</td></tr><tr><td>丙</td><td>丁</td></tr></tbody></table></blockquote>',
+        html: '<blockquote><table><tbody><tr><td><p>甲</p><p>甲二</p></td><td>乙</td></tr><tr><td>丙</td><td>丁</td></tr></tbody></table></blockquote>',
       },
-      verify: cell => expect(cellParagraphTexts(cell)).toEqual(['甲\t乙', '丙\t丁']),
+      verify: cell => {
+        expect(cellParagraphTexts(cell)).toEqual(['甲甲二\t乙', '丙\t丁']);
+        expect(cell.firstChild?.child(1).type.name).toBe('hardBreak');
+      },
     },
   ];
 }
@@ -199,6 +209,26 @@ describe('embedded Markdown table-cell clipboard', () => {
       }
       mounted.editor.commands.undo();
       expect(mounted.editor.getJSON(), testCase.label).toEqual(initial);
+    }
+  });
+
+  it('从列表、标题、代码里复制几个字粘进格子，就是这几个字，不加列表符号也不提示', () => {
+    const inline = (text: string) => [{ type: 'text', text }];
+    const source: JsonValue = { type: 'doc', content: [
+      { type: 'heading', attrs: { level: 2 }, content: inline('标题文字') },
+      { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: inline('列表第一项') }] }] },
+      { type: 'codeBlock', attrs: { language: 'ts' }, content: inline('const a = 1') },
+      ...readDocumentContent(tableWithEmptyBodyCell()),
+    ] };
+    for (const [text, word] of [['标题文字', '文字'], ['列表第一项', '第一'], ['const a = 1', 'const']] as const) {
+      const { editor, notifyPaste, dispose } = mountTableCellEditor(source);
+      cleanups.push(dispose);
+      const from = findTextPosition(editor, text) + text.indexOf(word);
+      const copied = editor.view.serializeForClipboard(editor.state.doc.slice(from, from + word.length, true)).dom.innerHTML;
+      editor.commands.setTextSelection(findCellParagraphPosition(editor, 'tableCell'));
+      dispatchPaste(editor, { html: copied, text: word });
+      expect(cellParagraphTexts(cellNode(editor, 'tableCell'))).toEqual([word]);
+      expect(notifyPaste).not.toHaveBeenCalled();
     }
   });
 
