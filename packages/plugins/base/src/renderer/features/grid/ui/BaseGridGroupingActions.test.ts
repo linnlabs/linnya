@@ -148,8 +148,8 @@ describe('grouping enhancements: add row in group, remembered collapse state, an
     expect(buildGroupNewRowCells(relCol, { kind: 'unavailable' })).toBeNull();
     // 文字组键已折叠大小写，新行写组名那份原文。
     const titleCol = COLUMNS.find(c => c.id === 'c_title')!;
-    expect(buildGroupNewRowCells(titleCol, 'w-0001', undefined, 'W-0001')).toEqual({
-      c_title: 'W-0001',
+    expect(buildGroupNewRowCells(titleCol, 'po-0001', undefined, 'PO-0001')).toEqual({
+      c_title: 'PO-0001',
     });
     expect(buildGroupNewRowCells(dateCol, '2026-W50', 'week')).toEqual({ c_date: '2026-12-07' });
     expect(buildGroupNewRowCells(dateCol, '2026-12', 'month')).toEqual({ c_date: '2026-12-01' });
