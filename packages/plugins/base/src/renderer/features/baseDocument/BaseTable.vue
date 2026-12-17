@@ -58,7 +58,7 @@ const props = defineProps<{
   view?: BaseView;
   autoCover?: string;
   columns?: readonly BaseGridColumn[];
-  tableColumns?: readonly BaseGridColumn[];
+  tableColumns: readonly BaseGridColumn[];
   rowHeight?: BaseGridRowHeight;
   toolbarFilter?: BaseView['filter'];
 }>();
@@ -214,7 +214,7 @@ const allColumns = computed(() => [
   ...(props.table?.hiddenColumns ?? []),
 ]);
 const recordTitle = computed(() =>
-  recordTitleColumn(props.tableColumns ?? allColumns.value, props.columns ?? [])
+  recordTitleColumn(props.tableColumns, props.columns ?? [])
 );
 // 文件列：表格页持有一份运行时（状态缓存、等你确认的统计、整批修复），网格、详情、卡片注入使用。
 // 统计和整批修复读全表数据源，不受当前视图筛选影响；写入进同一个撤销栈。
@@ -264,7 +264,7 @@ const boardKey = computed(() => {
 function saveCardFields(ids: readonly string[]) {
   if (props.view)
     emit('settings', {
-      visibleColumns: cardFieldLayout(props.view, ids, recordTitle.value?.id),
+      visibleColumns: cardFieldLayout(props.view, ids, recordTitle.value?.id ?? null),
     });
 }
 const pendingRevealColumnId = shallowRef<string | null>(null);

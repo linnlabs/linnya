@@ -91,6 +91,7 @@ describe('BaseGalleryView', () => {
     const app = createApp({
       render: () =>
         h(BaseGalleryView, {
+          titleColumnId: 'c0',
           ref: viewRef,
           table,
           columns: COLUMNS,
@@ -166,6 +167,7 @@ describe('BaseGalleryView', () => {
     const app = createApp({
       render: () =>
         h(BaseGalleryView, {
+          titleColumnId: 'c0',
           table,
           columns: COLUMNS,
           cardColumnIds: ['c1'],
@@ -235,6 +237,7 @@ describe('BaseGalleryView', () => {
     const app = createApp({
       render: () =>
         h(BaseGalleryView, {
+          titleColumnId: 'c0',
           table,
           columns: COLUMNS,
           coverColumnId: null,
@@ -302,6 +305,7 @@ describe('BaseGalleryView', () => {
     const app = createApp({
       render: () =>
         h(BaseGalleryView, {
+          titleColumnId: 'c0',
           table: {
             containerId: 'tbl_gallery_all_empty_covers',
             columnIds: COLUMNS.map(col => col.id),
@@ -395,6 +399,7 @@ describe('BaseGalleryView', () => {
     const app = createApp({
       render: () =>
         h(BaseGalleryView, {
+          titleColumnId: 'c0',
           table: {
             source,
             containerId: 'tbl_gallery_11',
@@ -491,6 +496,7 @@ describe('BaseGalleryView', () => {
             'onFind:prev': () => galleryRef.value?.prevFindMatch(),
           }),
           h(BaseGalleryView, {
+            titleColumnId: 'c0',
             ref: inst => {
               galleryRef.value = inst as BaseGalleryExposedHandle | null;
             },
@@ -618,6 +624,7 @@ describe('BaseGalleryView', () => {
     const app = createApp({
       render: () =>
         h(BaseGalleryView, {
+          titleColumnId: 'c0',
           ref: galleryRef,
           table,
           columns: COLUMNS,

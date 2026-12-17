@@ -113,7 +113,7 @@ describe('BaseRecordDetailPanel task notes', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const app = createApp({
-      render: () => h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns }),
+      render: () => h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns, titleColumnId: 'c0' }),
     });
     app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
     try {
@@ -141,7 +141,7 @@ describe('BaseRecordDetailPanel task notes', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const app = createApp({
-      render: () => h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns }),
+      render: () => h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns, titleColumnId: 'c0' }),
     });
     app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
 
@@ -195,6 +195,7 @@ describe('BaseRecordDetailPanel task notes', () => {
     const app = createApp({
       render: () =>
         h(BaseRecordDetailPanel, {
+          titleColumnId: 'c0',
           table: fixture.table,
           tableRows: readRowsByQuery(fixture.table.source),
           rowId: 'r_notes',
@@ -292,7 +293,7 @@ describe('BaseRecordDetailPanel task notes', () => {
       const host = document.createElement('div');
       document.body.appendChild(host);
       const app = createApp({
-        render: () => h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns }),
+        render: () => h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns, titleColumnId: 'c0' }),
       });
       app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
       try {
@@ -317,7 +318,7 @@ describe('BaseRecordDetailPanel task notes', () => {
       const app = createApp({
         render: () => [
           h(BaseGrid, { table, columns }),
-          h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns }),
+          h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns, titleColumnId: 'c0' }),
         ],
       });
       app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
@@ -375,6 +376,7 @@ describe('BaseRecordDetailPanel task notes', () => {
       const app = createApp({
         render: () =>
           h(BaseRecordDetailPanel, {
+            titleColumnId: 'c0',
             table,
             tableRows: readRowsByQuery(table.source),
             rowId: 'r_notes',

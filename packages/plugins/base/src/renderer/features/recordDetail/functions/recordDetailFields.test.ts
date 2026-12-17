@@ -27,7 +27,7 @@ describe('recordDetailFields', () => {
       ['c9', true],
     ]);
 
-    const { titleEntry, fieldEntries } = splitDetailTitleAndFields(merged);
+    const { titleEntry, fieldEntries } = splitDetailTitleAndFields(merged, 'c0');
     expect(titleEntry?.column.id).toBe('c0');
     expect(fieldEntries.map(e => e.column.id)).toEqual(['c1', 'c2', 'c9']);
   });

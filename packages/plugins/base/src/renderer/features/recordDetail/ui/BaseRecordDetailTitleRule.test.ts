@@ -159,6 +159,7 @@ describe('BaseRecordDetailPanel record title rule', () => {
           tableRows: readRowsByQuery(table.source),
           rowId: 'r0',
           columns,
+          titleColumnId: 'c_stage',
         }),
     });
     app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {

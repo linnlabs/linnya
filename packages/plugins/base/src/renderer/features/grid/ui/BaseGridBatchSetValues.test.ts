@@ -96,7 +96,7 @@ describe('BaseGrid 批量设值与单步撤销', () => {
     cleanups.push(() => host.remove());
 
     const app = createApp({
-      render: () => h(BaseGrid, { ref: gridRef, table, columns }),
+      render: () => h(BaseGrid, { ref: gridRef, table, columns, titleColumnId: 'c0' }),
     });
     app.mount(host);
     cleanups.push(() => app.unmount());
@@ -206,7 +206,7 @@ describe('BaseGrid 批量设值与单步撤销', () => {
     cleanups.push(() => host.remove());
 
     const app = createApp({
-      render: () => h(BaseGrid, { ref: gridRef, table, columns }),
+      render: () => h(BaseGrid, { ref: gridRef, table, columns, titleColumnId: 'c0' }),
     });
     app.mount(host);
     cleanups.push(() => app.unmount());

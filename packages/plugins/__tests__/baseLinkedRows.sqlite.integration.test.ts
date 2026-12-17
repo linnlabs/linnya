@@ -109,3 +109,116 @@ it('appends linked targets atomically and keeps same-project document choices di
     'active',
   ]);
 });
+
+it('rejects creating a linked row when the target table has no text column and shows record ids instead of select option ids', async ({
+  onTestFinished,
+}) => {
+  const p = await attachProjectCli(await baseWorkspace());
+  onTestFinished(p.close);
+  const runtime = createBaseRows()(p.db, p.projectId);
+  const { records } = runtime.access;
+  const createColumn = (
+    containerId: string,
+    spec:
+      | { readonly type: 'select'; readonly name: string; readonly options: readonly { readonly name: string }[] }
+      | {
+          readonly type: 'relation';
+          readonly name: string;
+          readonly targetTableId: string;
+        }
+  ) => {
+    const result = changeColumn(p.db, p.projectId, {
+      kind: 'create',
+      containerId,
+      ...spec,
+      viewId: null,
+      expectedLayoutRevision: runtime.layoutFor(containerId).revision,
+    });
+    assert(result.ok);
+    return result.result.columnId;
+  };
+
+  const stageId = createColumn(p.otherId, {
+    type: 'select',
+    name: '阶段',
+    options: [{ name: '初稿' }],
+  });
+  const stage = runtime.layoutFor(p.otherId).columns.find(c => c.columnId === stageId);
+  assert(stage?.type === 'select');
+  const optionId = stage.options?.[0]?.id;
+  assert(optionId);
+  const target = records.write({
+    kind: 'create',
+    containerId: p.otherId,
+    expectedRevision: 0,
+    positionKey: 'a',
+    cells: { [stageId]: { value: optionId } },
+  });
+  assert(target.kind === 'written');
+
+  const linkId = createColumn(p.tableId, {
+    type: 'relation',
+    name: '关联资料',
+    targetTableId: p.otherId,
+  });
+  const source = records.write({
+    kind: 'create',
+    containerId: p.tableId,
+    expectedRevision: 0,
+    positionKey: 'a',
+    cells: {},
+  });
+  assert(source.kind === 'written');
+
+  expect(
+    createLinkedRow(runtime, {
+      containerId: p.tableId,
+      rowId: source.receipt.id,
+      expectedVersion: source.receipt.revision,
+      columnId: linkId,
+      targetTableId: p.otherId,
+      title: '新记录',
+    })
+  ).toEqual({ ok: false, code: 'invalid_definition', message: '目标表中无可写的标题列。' });
+  expect(records.count({ containerId: p.otherId }).total).toBe(1);
+  expect(records.count({ containerId: p.tableId }).total).toBe(1);
+  expect(records.read(source.receipt.id)?.values[linkId]).toBeUndefined();
+
+  const linked = records.write({
+    kind: 'set',
+    id: source.receipt.id,
+    expectedRevision: source.receipt.revision,
+    cells: {
+      [linkId]: {
+        value: { kind: 'relation', targets: [{ kind: 'record', id: target.receipt.id }] },
+      },
+    },
+  });
+  assert(linked.kind === 'written');
+  const page = await runtime.source.readWindow({
+    containerId: p.tableId,
+    filter: { kind: 'all', terms: [] },
+    sorts: [],
+    columnIds: [linkId],
+    window: { kind: 'range', start: 0, limit: 1 },
+  });
+  const relation = page.rows[0]?.presentation?.[linkId];
+  expect(relation?.text).toBe(`记录 ${target.receipt.id}`);
+  expect(relation?.relationItems?.[0]?.title).toBe(`记录 ${target.receipt.id}`);
+  expect(relation?.text).not.toContain(optionId);
+
+  const candidates = relationCandidates(p.db, p.projectId, records, {
+    containerId: p.tableId,
+    columnId: linkId,
+    query: '',
+  });
+  expect(candidates).toEqual([
+    {
+      kind: 'record',
+      id: target.receipt.id,
+      title: target.receipt.id,
+      subtitle: '备选.base',
+    },
+  ]);
+  expect(candidates[0]?.title).not.toBe(optionId);
+});

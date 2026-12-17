@@ -37,6 +37,7 @@ describe('BaseBoardView 列折叠与恢复', () => {
     const app = createApp({
       render: () =>
         h(BaseBoardView, {
+          titleColumnId: 'c0',
           ref: boardRef,
           table: preset.table,
           columns: preset.columns,
@@ -75,6 +76,7 @@ describe('BaseBoardView 列折叠与恢复', () => {
     const app2 = createApp({
       render: () =>
         h(BaseBoardView, {
+          titleColumnId: 'c0',
           table: preset.table,
           columns: preset.columns,
           groupColumnId: 'c2',

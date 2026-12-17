@@ -98,6 +98,7 @@ describe('BaseBoardView', () => {
     const app = createApp({
       render: () =>
         h(BaseBoardView, {
+          titleColumnId: 'c0',
           table,
           columns,
           groupColumnId: 'c2',
@@ -264,6 +265,7 @@ describe('BaseBoardView', () => {
     const app = createApp({
       render: () =>
         h(BaseBoardView, {
+          titleColumnId: 'c0',
           table: { source, containerId: 'tbl_many', columnIds: columns.map(c => c.id), sorts: [] },
           columns,
           groupColumnId: 'c2',
@@ -436,6 +438,7 @@ describe('BaseBoardView', () => {
     const app = createApp({
       render: () =>
         h(BaseBoardView, {
+          titleColumnId: 'c0',
           table: {
             source,
             containerId: 'tbl_board_tasks',
@@ -575,6 +578,7 @@ describe('BaseBoardView', () => {
     const app = createApp({
       render: () =>
         h(BaseBoardView, {
+          titleColumnId: 'c0',
           table,
           columns,
           groupColumnId: 'c2',
@@ -708,6 +712,7 @@ describe('BaseBoardView', () => {
     const app = createApp({
       render: () =>
         h(BaseBoardView, {
+          titleColumnId: 'c0',
           table: {
             source,
             containerId: 'tbl_board_add',
@@ -870,6 +875,7 @@ describe('BaseBoardView', () => {
             'onFind:prev': () => boardRef.value?.prevFindMatch(),
           }),
           h(BaseBoardView, {
+            titleColumnId: 'c0',
             ref: inst => {
               boardRef.value = inst as BaseBoardExposedHandle | null;
             },
@@ -968,6 +974,7 @@ describe('BaseBoardView', () => {
     const app = createApp({
       render: () =>
         h(BaseBoardView, {
+          titleColumnId: 'c0',
           table: {
             containerId: 'tbl_board_menu_align',
             columnIds: boardCols.map(c => c.id),

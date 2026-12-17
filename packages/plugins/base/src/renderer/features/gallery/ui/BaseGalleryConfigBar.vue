@@ -22,7 +22,7 @@ const props = withDefaults(
     hasGroupsPort?: boolean;
     allColumns: readonly BaseGridColumn[];
     cardColumns: readonly BaseGridColumn[];
-    titleColumnId?: string | null;
+    titleColumnId: string | null;
     translate?: GridTranslateFn;
   }>(),
   {

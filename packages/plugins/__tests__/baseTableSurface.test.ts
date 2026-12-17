@@ -49,6 +49,7 @@ it('mounts the grid with named columns in the active language and keeps a column
             },
             view,
             columns: [{ id: 'c0', label: 'Supplier', type: 'text', width: 170 }],
+            tableColumns: [{ id: 'c0', label: 'Supplier', type: 'text', width: 170 }],
             rowHeight: 56,
             emptyText: 'No columns yet',
           }),
@@ -208,6 +209,19 @@ it('reattaches two document pages to one externally started batch and controls t
               },
             },
           ],
+          tableColumns: [
+            { id: 'c0', type: 'text', label: '题目', width: 160 },
+            {
+              id: 'c1',
+              type: 'text',
+              label: '摘要',
+              width: 160,
+              generation: {
+                revision: 1,
+                settings: { kind: 'text', template: '{{1}}', inputColumnIds: ['c0'] },
+              },
+            },
+          ],
         }),
     }).use(createPinia());
     app.mount(root);
@@ -300,6 +314,10 @@ it('preloads record detail before mounting BaseRecordDetailPanel and keeps the s
           rowHeight: 36,
         },
         columns: [{ id: 'c0', type: 'text', label: '标题', width: 180 }],
+        tableColumns: [
+          { id: 'c0', type: 'text', label: '标题', width: 180 },
+          { id: 'c1', type: 'text', label: '隐藏列', width: 140 },
+        ],
         emptyText: '',
       }),
   }).use(pinia);

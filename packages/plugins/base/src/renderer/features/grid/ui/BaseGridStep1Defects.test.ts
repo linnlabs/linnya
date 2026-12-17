@@ -179,6 +179,7 @@ describe('Step 1 legacy defects verification', () => {
           tableRows: readRowsByQuery(detailTable.source),
           rowId: 'r1',
           columns,
+          titleColumnId: 'c0',
         }),
     });
     detailApp.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {

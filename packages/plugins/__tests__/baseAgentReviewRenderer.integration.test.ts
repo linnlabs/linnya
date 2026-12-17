@@ -130,6 +130,10 @@ it('selects review targets and clears markers when a cell or its record is opene
           { id: 'c0', label: 'Title', width: 140, type: 'text' },
           { id: 'c1', label: 'Description', width: 140, type: 'text' },
         ],
+        tableColumns: [
+          { id: 'c0', label: 'Title', width: 140, type: 'text' },
+          { id: 'c1', label: 'Description', width: 140, type: 'text' },
+        ],
       }),
   }).use(pinia);
   const dot = '[data-cell-source="true"]';
@@ -244,6 +248,7 @@ it('uses current row and column order for the review list and skips filtered or 
         tableRows: readRowsByQuery(memory.source),
         emptyText: 'No columns',
         columns: columns.filter(column => table.value.columnIds.includes(column.id)),
+        tableColumns: columns,
       }),
   }).use(pinia);
   const texts = (selector: string) =>
@@ -329,6 +334,10 @@ it('states the whole group total when the review bar shows one page of a larger 
         tableRows: readRowsByQuery(memory.source),
         emptyText: '没有列',
         columns: [
+          { id: 'c0', label: '标题', width: 140, type: 'text' },
+          { id: 'c1', label: '说明', width: 140, type: 'text' },
+        ],
+        tableColumns: [
           { id: 'c0', label: '标题', width: 140, type: 'text' },
           { id: 'c1', label: '说明', width: 140, type: 'text' },
         ],

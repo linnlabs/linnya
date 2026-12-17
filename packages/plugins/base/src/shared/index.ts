@@ -39,6 +39,7 @@ export type * from './definitions/tasks';
 export * from './definitions/taskColumns';
 export { toTaskOptions, toStoredTaskOptions } from './features/tasks/taskOptions';
 export {
+  recordTextColumn,
   recordTitleColumn,
   type RecordTitleColumnCandidate,
 } from './features/baseDocument/recordTitle';

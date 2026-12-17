@@ -67,7 +67,7 @@ const props = withDefaults(
   defineProps<{
     table: BaseGridTableSource;
     columns: readonly BaseGridColumn[];
-    titleColumnId?: string | null;
+    titleColumnId: string | null;
     coverColumnId?: string | null;
     groupColumnId?: string | null;
     groupDateUnit?: BaseGridDateGroupUnit;
@@ -79,7 +79,6 @@ const props = withDefaults(
     translate?: GridTranslateFn;
   }>(),
   {
-    titleColumnId: undefined,
     coverColumnId: undefined,
     groupColumnId: undefined,
     groupDateUnit: undefined,

@@ -98,6 +98,7 @@ describe('useGalleryRuntime', () => {
         columns: computed(() => COLUMNS),
         coverColumnId: computed(() => coverColumnId.value),
         cardColumnIds: computed(() => cardColumnIds.value),
+        titleColumnId: computed(() => 'c0'),
         prefetchEnabled: computed(() => false),
       })
     )!;
@@ -149,6 +150,7 @@ describe('useGalleryRuntime', () => {
         columns: computed(() => COLUMNS),
         coverColumnId: computed(() => coverColumnId.value),
         cardColumnIds: computed(() => ['c2', 'c3']),
+        titleColumnId: computed(() => 'c0'),
         prefetchEnabled: computed(() => false),
       })
     )!;

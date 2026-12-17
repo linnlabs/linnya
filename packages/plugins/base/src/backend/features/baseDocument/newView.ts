@@ -8,7 +8,8 @@ export function newView(layout: BaseLayout, view: z.output<typeof newViewSchema>
   if (view.visibleColumns) return { ...view, visibleColumns: view.visibleColumns };
   let selected = columns;
   if (view.type !== 'grid' && columns.length) {
-    const title = recordTitleColumn(columns);
+    // 新视图还没有自己的列顺序，显示标题的首列就是整表布局首列。
+    const title = recordTitleColumn(columns, columns);
     const special =
       view.type === 'kanban'
         ? (view.group?.columnId ??

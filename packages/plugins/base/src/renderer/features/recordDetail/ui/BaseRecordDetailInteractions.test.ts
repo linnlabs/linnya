@@ -132,6 +132,7 @@ async function mountPanel(options: MountOptions) {
         tableRows: readRowsByQuery(options.table.source),
         rowId: openRowId.value,
         columns: options.columns,
+        titleColumnId: 'c0',
         viewName: options.viewName,
         runRecordAction: options.runRecordAction,
         onClose: () => {

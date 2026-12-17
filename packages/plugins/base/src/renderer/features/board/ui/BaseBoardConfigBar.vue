@@ -16,7 +16,7 @@ const props = withDefaults(
     activeGroupColumn: BaseBoardSelectableColumn | null;
     allColumns: readonly BaseGridColumn[];
     cardColumns: readonly BaseGridColumn[];
-    titleColumnId?: string | null;
+    titleColumnId: string | null;
     translate?: GridTranslateFn;
   }>(),
   {

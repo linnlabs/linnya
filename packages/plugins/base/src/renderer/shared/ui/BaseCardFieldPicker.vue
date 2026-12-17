@@ -10,7 +10,7 @@ const props = defineProps<{
   view: 'board' | 'gallery';
   columns: readonly BaseGridColumn[];
   excludedId?: string;
-  titleColumnId?: string | null;
+  titleColumnId: string | null;
   selected: readonly BaseGridColumn[];
   label: string;
   countLabel: string;

@@ -41,6 +41,7 @@ describe('BaseGalleryView 分组显示与折叠', () => {
     const app = createApp({
       render: () =>
         h(BaseGalleryView, {
+          titleColumnId: 'c0',
           ref: galleryRef,
           table: preset.table,
           columns: preset.columns,

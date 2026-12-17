@@ -92,7 +92,7 @@ export function resolveDevCardColumnIds(params: {
 }): readonly string[] | undefined {
   if (!params.isAllTypes) return undefined;
   if (!params.manyFields) return params.defaultIds;
-  const titleId = recordTitleColumn(params.columns)?.id ?? null;
+  const titleId = recordTitleColumn(params.columns, params.columns)?.id ?? null;
   return params.columns
     .filter(c => c.id !== titleId && c.id !== params.excludeId)
     .map(c => c.id);

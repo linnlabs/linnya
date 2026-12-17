@@ -201,6 +201,7 @@ describe('useBoardRuntime', () => {
         columns: computed(() => columns),
         groupColumnId: computed(() => 'c2'),
         cardColumnIds: computed(() => ['c1']),
+        titleColumnId: computed(() => 'c0'),
         prefetchEnabled: computed(() => false),
         translate: computed(() => defaultBoardTranslate),
       })
@@ -322,6 +323,7 @@ describe('useBoardRuntime', () => {
         columns: computed(() => columns),
         groupColumnId: computed(() => 'c2'),
         cardColumnIds: computed(() => ['c1']),
+        titleColumnId: computed(() => 'c0'),
         prefetchEnabled: computed(() => false),
         translate: computed(() => defaultBoardTranslate),
       })

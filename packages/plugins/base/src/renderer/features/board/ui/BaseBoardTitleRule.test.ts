@@ -124,6 +124,7 @@ describe('BaseBoardView record title rule', () => {
         h(BaseBoardView, {
           table,
           columns,
+          titleColumnId: 'c_title',
           groupColumnId: 'c_group',
           cardColumnIds: columns.map(column => column.id),
         }),

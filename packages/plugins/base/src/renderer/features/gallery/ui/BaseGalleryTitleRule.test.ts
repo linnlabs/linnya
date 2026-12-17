@@ -153,6 +153,7 @@ describe('BaseGalleryView record title rule', () => {
         h(BaseGalleryView, {
           table,
           columns,
+          titleColumnId: 'c_stage',
           cardColumnIds: columns.map(column => column.id),
         }),
     });

@@ -22,7 +22,7 @@ describe('galleryModel', () => {
     expect(resolveGalleryCoverColumn(COLUMNS, undefined)?.id).toBe('c12');
     expect(resolveGalleryCoverColumn(COLUMNS, 'c13')?.id).toBe('c13');
     expect(resolveGalleryCoverColumn(COLUMNS, null)).toBeNull();
-    expect(resolveGalleryCardColumns(COLUMNS, 'c12').map(c => c.id)).toEqual(['c1', 'c2', 'c13']);
+    expect(resolveGalleryCardColumns(COLUMNS, 'c0', 'c12').map(c => c.id)).toEqual(['c1', 'c2', 'c13']);
   });
 
   it('extracts selectedAssetId as cover first and falls back to first image or null placeholder', () => {

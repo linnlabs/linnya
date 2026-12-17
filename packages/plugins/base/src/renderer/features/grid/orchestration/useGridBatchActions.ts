@@ -34,7 +34,7 @@ export function useGridBatchActions(deps: {
     ReturnType<typeof useGridColumnLayout>,
     'allColumnIds' | 'resolvedColumns' | 'columnById'
   >;
-  titleColumnId: Ref<string | null | undefined>;
+  titleColumnId: Ref<string | null>;
   copyController: Pick<ReturnType<typeof useGridCopyController>, 'copyRows'>;
   structureOps: Pick<ReturnType<typeof useGridStructureOps>, 'deleteRowsBySnapshots'>;
   undoHistory: Pick<ReturnType<typeof useTableUndoHistory>, 'recordStep'>;

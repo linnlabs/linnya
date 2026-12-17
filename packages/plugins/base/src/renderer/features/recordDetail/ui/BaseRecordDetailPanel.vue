@@ -85,7 +85,7 @@ const props = withDefaults(
     rowId: string | null;
     columns: readonly BaseGridColumn[];
     hiddenColumns?: readonly BaseGridColumn[];
-    titleColumnId?: string | null;
+    titleColumnId: string | null;
     editorRegistry?: GridCellEditorRegistry;
     expanded?: boolean;
     restoreFocus?: () => void;
@@ -108,7 +108,6 @@ const props = withDefaults(
   }>(),
   {
     hiddenColumns: () => [],
-    titleColumnId: undefined,
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     expanded: undefined,
     restoreFocus: undefined,

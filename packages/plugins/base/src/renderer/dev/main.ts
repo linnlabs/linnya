@@ -3,7 +3,7 @@ import { registerMessageCatalogs, useLocalization } from '@app/localization';
 import type { BaseFilter, BaseView, BaseViewOrder } from '@plugin/base/shared';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import { createPinia } from 'pinia';
-import { createApp, defineComponent, h, shallowRef } from 'vue';
+import { computed, createApp, defineComponent, h, shallowRef } from 'vue';
 import {
   BASE_GRID_DEFAULT_COLUMN_WIDTH,
   BaseGrid,
@@ -34,6 +34,7 @@ import type { BaseGridDevHandle } from './devHandleTypes';
 import { createDevProjectManagementApp } from './devProjectManagementFixture';
 import { enhanceDevPresetForR8 } from './devR8Features';
 import { createDevViewTabsHarness, resolveDevCardColumnIds } from './devViewTabsState';
+import { recordTitleColumn } from '../../shared/features/baseDocument/recordTitle';
 
 declare global {
   interface Window {
@@ -96,6 +97,9 @@ const r8Flags = {
 const allColumnsRef = shallowRef<readonly BaseGridColumn[]>([]);
 const columnsRef = shallowRef<readonly BaseGridColumn[]>([]);
 const hiddenColumnsRef = shallowRef<readonly BaseGridColumn[]>([]);
+const titleColumnIdRef = computed(
+  () => recordTitleColumn(allColumnsRef.value, columnsRef.value)?.id ?? null
+);
 let previousColumnSnapshot: {
   readonly all: readonly BaseGridColumn[];
   readonly visible: readonly BaseGridColumn[];
@@ -643,6 +647,7 @@ const DevGridApp = defineComponent({
         table: tableRef.value,
         columns: columnsRef.value,
         hiddenColumns: hiddenColumnsRef.value,
+        titleColumnId: titleColumnIdRef.value,
         frozenColumnCount: frozenColumnCountRef.value,
         insertIndicator:
           createColOpenRef.value && createColPlacementRef.value
@@ -709,6 +714,7 @@ const DevGridApp = defineComponent({
           ref: boardRef,
           table: tableRef.value,
           columns: allColumnsRef.value,
+          titleColumnId: titleColumnIdRef.value,
           groupColumnId: boardGroupColRef.value,
           cardColumnIds: boardCardColIdsRef.value,
           prefetchEnabled,
@@ -726,6 +732,7 @@ const DevGridApp = defineComponent({
           ref: galleryRef,
           table: tableRef.value,
           columns: allColumnsRef.value,
+          titleColumnId: titleColumnIdRef.value,
           coverColumnId: galleryCoverColRef.value,
           cardColumnIds: galleryCardColIdsRef.value,
           prefetchEnabled,
@@ -770,6 +777,7 @@ const DevGridApp = defineComponent({
             rowId: openDetailRowIdRef.value,
             columns: columnsRef.value,
             hiddenColumns: hiddenColumnsRef.value,
+            titleColumnId: titleColumnIdRef.value,
             restoreFocus: () => {
               gridRef.value?.focusActiveCell();
             },

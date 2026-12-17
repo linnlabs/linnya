@@ -243,6 +243,7 @@ describe('BaseGrid 与 BaseBoardView 表内撤销与重做', () => {
           },
           table: preset.table,
           columns: preset.columns,
+          titleColumnId: 'c0',
           groupColumnId: 'c2',
         }),
     });

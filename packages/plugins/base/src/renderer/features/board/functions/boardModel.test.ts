@@ -63,11 +63,10 @@ describe('boardModel', () => {
   });
 
   it('resolves configurable card columns excluding title and grouping column and computes slot pitch', () => {
-    expect(resolveBoardCardColumns(COLUMNS, 'c2').map(c => c.id)).toEqual(['c1', 'c3', 'c4']);
-    expect(resolveBoardCardColumns(COLUMNS, 'c2', ['c0', 'c2', 'c5', 'c3', 'c5']).map(c => c.id)).toEqual([
-      'c5',
-      'c3',
-    ]);
+    expect(resolveBoardCardColumns(COLUMNS, 'c0', 'c2').map(c => c.id)).toEqual(['c1', 'c3', 'c4']);
+    expect(
+      resolveBoardCardColumns(COLUMNS, 'c0', 'c2', ['c0', 'c2', 'c5', 'c3', 'c5']).map(c => c.id)
+    ).toEqual(['c5', 'c3']);
     const pitch = computeBoardCardSlotPitch(3);
     expect(pitch.slotPitch).toBeGreaterThan(pitch.cardHeight);
   });

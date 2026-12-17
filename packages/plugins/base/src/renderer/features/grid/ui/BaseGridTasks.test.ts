@@ -353,6 +353,7 @@ describe('Human task actions: reclaim / approve / return', () => {
           tableRows: readRowsByQuery(table.source),
           rowId: 'r_review',
           columns,
+          titleColumnId: 'c0',
         }),
     });
     appReview.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
@@ -407,6 +408,7 @@ describe('Human task actions: reclaim / approve / return', () => {
           tableRows: readRowsByQuery(table.source),
           rowId: 'r_doing_locked',
           columns,
+          titleColumnId: 'c0',
         }),
     });
     appLocked.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
@@ -440,6 +442,7 @@ describe('Human task actions: reclaim / approve / return', () => {
           tableRows: readRowsByQuery(table.source),
           rowId: 'r_todo',
           columns,
+          titleColumnId: 'c0',
         }),
     });
     appTodo.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {

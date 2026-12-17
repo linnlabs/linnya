@@ -138,6 +138,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
             },
           }),
           h(BaseRecordDetailPanel, {
+            titleColumnId: 'c0',
             table,
             tableRows: readRowsByQuery(table.source),
             rowId: openRowId.value,
@@ -400,6 +401,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
     const app = createApp({
       render: () =>
         h(BaseRecordDetailPanel, {
+          titleColumnId: 'c0',
           table,
           tableRows: readRowsByQuery(table.source),
           rowId: 'r_target',
@@ -498,6 +500,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
     const app = createApp({
       render: () =>
         h(BaseRecordDetailPanel, {
+          titleColumnId: 'c0',
           table,
           tableRows: readRowsByQuery(table.source),
           rowId: 'r0',
@@ -600,6 +603,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
     const app = createApp({
       render: () =>
         h(BaseRecordDetailPanel, {
+          titleColumnId: 'c0',
           table,
           tableRows: readRowsByQuery(table.source),
           rowId: 'r0',
@@ -676,6 +680,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
         return () =>
           ctrl.detailRow.value
             ? h(BaseRecordDetailPanel, {
+   titleColumnId: 'c0',
                 table,
                 tableRows: readRowsByQuery(table.source),
                 rowId: ctrl.detailRow.value,
@@ -803,6 +808,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
         return () =>
           ctrl.detailRow.value
             ? h(BaseRecordDetailPanel, {
+   titleColumnId: 'c0',
                 table,
                 tableRows: readRowsByQuery(table.source),
                 rowId: ctrl.detailRow.value,
@@ -982,6 +988,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
         return () =>
           ctrl.detailRow.value
             ? h(BaseRecordDetailPanel, {
+   titleColumnId: 'c0',
                 table: tableComputed.value,
                 tableRows: readRowsByQuery(tableComputed.value.source),
                 rowId: ctrl.detailRow.value,
