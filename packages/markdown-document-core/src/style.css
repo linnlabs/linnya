@@ -103,6 +103,13 @@
   padding: 0.25em 0.4em;
   vertical-align: top;
 }
+/* 单元格只表达格内内容：末块不留段距，空段落仍占一行；编辑态、静态预览与出图 worker 才能量出同一行高。 */
+.markdown-document-content table :is(td, th) > :last-child {
+  margin-bottom: 0;
+}
+.markdown-document-content table :is(td, th) p {
+  min-height: 1lh;
+}
 .markdown-document-content img {
   max-width: 100%;
   height: auto;

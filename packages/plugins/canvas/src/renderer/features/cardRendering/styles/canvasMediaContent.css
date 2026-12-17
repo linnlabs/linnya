@@ -94,6 +94,9 @@
 }
 .canvas-editor-overlay .markdown-document-content :is(td, th),
 .canvas-card-content.markdown-document-content :is(td, th) {
+  /* 单元格字号与行高固定跟卡片正文 token 走：静态卡面的根节点可能被 .markdown-document-content 的 font 继承覆盖，单元格不能跟着漂移。 */
+  font-size: var(--canvas-card-font-size);
+  line-height: var(--canvas-card-line-height);
   border-color: color-mix(in srgb, currentColor 14%, transparent);
   padding: 0.32em 0.5em;
 }
