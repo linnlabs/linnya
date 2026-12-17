@@ -515,7 +515,10 @@ it('复杂格里含文档引用时按文档和块身份匹配，不因引用编�
     expect(admittedReferenceId).not.toBe('');
     expect(admittedReferenceId).not.toBe('ref-old');
     const nextCells = readRowCells(readFirstTable(next), 1);
-    expect(nextCells[0]?.content).toEqual(oldComplexContent);
+    // 列表结构是旧的，引用编号是本次接纳分配的。
+    expect(JSON.stringify(nextCells[0]?.content)).toBe(
+      JSON.stringify(oldComplexContent).replace('ref-old', admittedReferenceId)
+    );
     expect(nextCells[1]?.content).toEqual([paragraph('普通新字')]);
   } finally {
     references.dispose();
@@ -560,4 +563,29 @@ it('没有复杂格的表格整篇替换仍完全采用解析后的新正文', a
     markdownWritePorts()
   );
   expect(next).toEqual(parsedNext);
+});
+
+it('空标题格写成 Markdown 后与空格子相同，Agent 新加的空格子不会变成空标题', async () => {
+  const oldContent = CanvasTextDocumentSchema.parse({
+    type: 'doc',
+    content: [{
+      type: 'table',
+      content: [
+        { type: 'tableRow', content: [{ type: 'tableHeader', content: [paragraph('列')] }] },
+        {
+          type: 'tableRow',
+          content: [{ type: 'tableCell', content: [{ type: 'heading', attrs: { level: 2 } }] }],
+        },
+      ],
+    }],
+  });
+  const { snapshot, card } = snapshotForTextDocument(oldContent);
+  const next = await replaceTextContent(
+    snapshot,
+    card.id,
+    card.revision,
+    '| 列 |\n| --- |\n|  |\n|  |',
+    markdownWritePorts()
+  );
+  expect(JSON.stringify(next)).not.toContain('heading');
 });

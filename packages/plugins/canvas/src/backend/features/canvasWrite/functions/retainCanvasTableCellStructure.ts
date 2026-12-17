@@ -1,4 +1,4 @@
-import { JsonValueSchema } from '@app/schemas';
+import { JsonValueSchema, type JsonValue } from '@app/schemas';
 import {
   isPortableMarkdownTableCellBlock,
   parseMarkdownDocument,
@@ -104,6 +104,33 @@ function collectComplexCellBlocks(
   for (const child of node.content ?? []) collectComplexCellBlocks(child, result);
 }
 
+function collectReferenceIds(blocks: readonly CanvasContentNode[]): JsonValue[] {
+  return blocks.flatMap(node =>
+    node.type === 'documentReference'
+      ? [node.attrs?.referenceId ?? null]
+      : collectReferenceIds(node.content ?? [])
+  );
+}
+
+/**
+ * 结构用旧的，引用编号用这次接纳分配的：同一文档在卡片别处也被引用时，旧编号可能已经分给了那一处，
+ * 原样带回会让一张卡里出现两个相同编号。投影键相同保证两边的引用数量和顺序一致。
+ */
+function restoreBlocks(
+  oldBlocks: readonly CanvasContentNode[],
+  newBlocks: readonly CanvasContentNode[]
+): CanvasContentNode[] {
+  const referenceIds = collectReferenceIds(newBlocks);
+  let next = 0;
+  const restore = (node: CanvasContentNode): CanvasContentNode => {
+    if (node.type === 'documentReference') {
+      return { ...node, attrs: { ...node.attrs, referenceId: referenceIds[next++] } };
+    }
+    return node.content ? { ...node, content: node.content.map(restore) } : node;
+  };
+  return oldBlocks.map(restore);
+}
+
 function retainNewCell(
   cell: CanvasContentNode,
   pools: ReadonlyMap<string, OldCellPool>
@@ -115,7 +142,7 @@ function retainNewCell(
   if (!pool || pool.next >= pool.blocks.length) return cell;
   const oldBlocks = pool.blocks[pool.next];
   pool.next += 1;
-  return { ...cell, content: oldBlocks };
+  return { ...cell, content: restoreBlocks(oldBlocks, blocks) };
 }
 
 function retainInNode(
@@ -152,9 +179,12 @@ export function retainCanvasTableCellStructure(
   collectComplexCellBlocks(current, complexCellBlocks);
   if (complexCellBlocks.length === 0) return next;
 
+  // 空标题这类格子写成 Markdown 后与普通空格子无法区分，也没有内容可保，不参与匹配。
+  const emptyCellKey = projectCellKey([{ type: 'paragraph' }]);
   const pools = new Map<string, OldCellPool>();
   for (const blocks of complexCellBlocks) {
     const key = projectCellKey(blocks);
+    if (key === emptyCellKey) continue;
     const pool = pools.get(key);
     if (pool) pool.blocks.push(blocks);
     else pools.set(key, { blocks: [blocks], next: 0 });
