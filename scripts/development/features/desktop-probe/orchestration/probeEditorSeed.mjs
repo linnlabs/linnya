@@ -51,7 +51,8 @@ export async function createEditorSeed(cli, session, project, cdp) {
   const wait = (expression, label) => waitFor(() => evaluate(cdp, expression), label, 5000);
   const second = '.editor-main-content .root-block-outer:nth-child(2)';
   await open('article');
-  await wait('document.querySelector(".annotation-panel")?.innerText.includes("核对采样日期")', '正文批注');
+  // 窗格放不下批注列时，批注收成段落右侧的常驻把手，两种摆法都说明批注已经载入。
+  await wait('document.querySelector(".annotation-panel")?.innerText.includes("核对采样日期") || document.querySelector(".annotation-handle.is-pinned") !== null', '正文批注');
   for (const suffix of ['', '第二次采样。']) {
     if (suffix) {
       await input('click', `${second} .content`);
@@ -71,6 +72,7 @@ export async function createEditorSeed(cli, session, project, cdp) {
   await input('click', '.root-block-outer:nth-child(3) .content');
   await input('press', null, { key: 'Enter' });
   await input('type', null, { text: '/引用' });
+  await wait('!!document.querySelector("[data-linnya-probe-menu-option=citation]")', '引用菜单项');
   await input('click', '[data-linnya-probe-menu-option=citation]');
   await input('click', '.citation-tab:last-child');
   await input('click', '.source-type-section label:last-child');

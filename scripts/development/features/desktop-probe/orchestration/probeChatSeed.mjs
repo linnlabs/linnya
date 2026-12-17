@@ -71,6 +71,7 @@ export async function createChatSeed(cli, session, project, cdp) {
     await click('.root-block-outer:nth-child(2) .content');
     await input('press', null, { key: 'Enter' });
     await input('type', null, { text: '/引用' });
+    await wait('!!document.querySelector("[data-linnya-probe-menu-option=citation]")', '引用菜单项');
     await click('[data-linnya-probe-menu-option=citation]');
     await click('.citation-tab:last-child');
     await input('type', '.citation-web-manual-tab .form-group:first-child input', { text: 'http://127.0.0.1:1/tides' });
