@@ -181,7 +181,7 @@ describe('BaseBoardView', () => {
     }
   });
 
-  it('hides empty-value fields on cards, caps 11 fields with overflow hint, and sizes slot height accordingly', async () => {
+  it('hides empty-value fields on cards and caps 11 fields with an overflow hint', async () => {
     const extraCols: BaseGridColumn[] = Array.from({ length: 11 }, (_, idx) => ({
       id: `f${idx}`,
       label: `字段${idx + 1}`,
@@ -299,17 +299,6 @@ describe('BaseBoardView', () => {
       expect(emptyCard.querySelectorAll('[data-board-card-field]')).toHaveLength(0);
       expect(emptyCard.querySelector('.base-board__card-fields')).toBeNull();
 
-      // 卡片高度严格按各自非空字段数收缩，不再为空字段预留固定高度。
-      const fullSlot = fullCard.closest<HTMLElement>('.base-board__card-slot')!;
-      const sparseSlot = sparseCard.closest<HTMLElement>('.base-board__card-slot')!;
-      const emptySlot = emptyCard.closest<HTMLElement>('.base-board__card-slot')!;
-      const fullHeight = Number.parseInt(fullSlot.style.height, 10);
-      const sparseHeight = Number.parseInt(sparseSlot.style.height, 10);
-      const emptyHeight = Number.parseInt(emptySlot.style.height, 10);
-      expect(fullHeight).toBeGreaterThanOrEqual(220);
-      expect(sparseHeight).toBeLessThan(fullHeight);
-      expect(emptyHeight).toBeLessThan(sparseHeight);
-      expect(emptyHeight).toBe(50);
     } finally {
       app.unmount();
       host.remove();

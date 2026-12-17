@@ -17,7 +17,6 @@ export type {
 export {
   BOARD_CARD_GAP_PX,
   buildBoardLanes,
-  computeBoardCardSlotPitch,
   computeBoardIntraLaneAfterRowId,
   isBoardGroupableColumn,
   listBoardGroupableColumns,

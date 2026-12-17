@@ -3,8 +3,6 @@ import type { BaseGridColumn } from '../../grid';
 import type { BaseBoardSelectableColumn } from '../definitions/boardTypes';
 import {
   buildBoardLanes,
-  computeBoardCardHeightForFields,
-  computeBoardCardSlotPitch,
   computeBoardIntraLaneAfterRowId,
   computeBoardLaneDynamicWindow,
   listBoardGroupableColumns,
@@ -62,13 +60,11 @@ describe('boardModel', () => {
     ]);
   });
 
-  it('resolves configurable card columns excluding title and grouping column and computes slot pitch', () => {
+  it('resolves configurable card columns excluding title and grouping column', () => {
     expect(resolveBoardCardColumns(COLUMNS, 'c0', 'c2').map(c => c.id)).toEqual(['c1', 'c3', 'c4']);
     expect(
       resolveBoardCardColumns(COLUMNS, 'c0', 'c2', ['c0', 'c2', 'c5', 'c3', 'c5']).map(c => c.id)
     ).toEqual(['c5', 'c3']);
-    const pitch = computeBoardCardSlotPitch(3);
-    expect(pitch.slotPitch).toBeGreaterThan(pitch.cardHeight);
   });
 
   it('computes afterRowId for intra-lane manual reorder', () => {
@@ -91,34 +87,23 @@ describe('boardModel', () => {
     ).toBe('r2');
   });
 
-  it('sizes board cards per actual non-empty field count so empty fields reserve zero height', () => {
-    const emptyHeight = computeBoardCardHeightForFields(0, false);
-    const twoFieldsHeight = computeBoardCardHeightForFields(2, false);
-    const fullOverflowHeight = computeBoardCardHeightForFields(6, true);
-    expect(emptyHeight).toBe(50);
-    expect(twoFieldsHeight).toBeGreaterThan(emptyHeight);
-    expect(fullOverflowHeight).toBeGreaterThan(twoFieldsHeight);
-
-    const measured = new Map<number, number>([
-      [0, fullOverflowHeight],
-      [1, emptyHeight],
-      [2, twoFieldsHeight],
-    ]);
+  it('stacks cards by their measured heights and keeps the estimate for cards not drawn yet', () => {
     const win = computeBoardLaneDynamicWindow({
-      totalCount: 3,
-      defaultCardHeight: twoFieldsHeight,
-      measuredHeights: measured,
+      totalCount: 4,
+      defaultCardHeight: 120,
+      measuredHeights: new Map([
+        [0, 200],
+        [1, 50],
+      ]),
       viewportHeight: 600,
       scrollTop: 0,
     });
-    expect(win.slots.map(s => s.cardHeight)).toEqual([
-      fullOverflowHeight,
-      emptyHeight,
-      twoFieldsHeight,
+    expect(win.slots.map(s => [s.top, s.cardHeight])).toEqual([
+      [0, 200],
+      [208, 50],
+      [266, 120],
+      [394, 120],
     ]);
-    expect(win.slots[0].top).toBe(0);
-    expect(win.slots[1].top).toBe(fullOverflowHeight + 8);
-    expect(win.slots[2].top).toBe(fullOverflowHeight + 8 + emptyHeight + 8);
   });
 
   it('gives status lanes without a category a neutral icon instead of the todo circle', () => {

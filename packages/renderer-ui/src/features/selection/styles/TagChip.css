@@ -10,7 +10,8 @@
   background-color: var(--color-accent-bg);
   color: var(--color-accent);
   font-size: var(--font-size-footnote);
-  font-weight: var(--font-weight-medium);
+  /* 卡片这类次要位置可以在容器上设这个变量降一档字重。 */
+  font-weight: var(--linnya-ui-tag-chip-font-weight, var(--font-weight-medium));
 }
 
 .tt-tag-chip__icon {

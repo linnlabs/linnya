@@ -8,7 +8,7 @@ import type { BaseGridColumn } from '../definitions/gridTypes';
 import { resolveCellEditorRegistration } from './cellEditors';
 import { parseAssetsValue, parseRelationValue } from './cellValueParsing';
 
-/** 看板与画廊单张卡片最多展示的正文字段行数，超出部分统一折叠为「还有 N 项」。 */
+/** 看板与画廊单张卡片最多展示的正文字段数，超出部分统一折叠为「还有 N 项」。 */
 export const CARD_MAX_VISIBLE_FIELDS = 6;
 
 const CARD_FIELD_ROW_HEIGHT_PX = 22;
@@ -105,7 +105,7 @@ export function resolveVisibleCardFields(params: {
  * 按单张卡片实际可见的非空字段数与省略行精确计算字段区块高度，
  * 空字段既不渲染，也不再为每张卡片预留固定空高度。
  */
-export function computeActualCardFieldsBlockHeight(
+function computeActualCardFieldsBlockHeight(
   visibleFieldCount: number,
   hasOverflowRow: boolean
 ): number {

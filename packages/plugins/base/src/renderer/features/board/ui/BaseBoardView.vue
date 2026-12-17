@@ -35,10 +35,8 @@ import {
   formatTaskMessage,
   makeGroupCollapseSessionKey,
   readRememberedCollapsedGroupKeys,
-  resolveCellEditorRegistration,
   resolveOptionColorTokens,
   resolveRowActionAvailability,
-  resolveVisibleCardFields,
   useTableUndoNotifications,
   useGridFind,
   useGridTasks,
@@ -62,6 +60,7 @@ import {
 import type { BaseBoardExposedHandle, BaseBoardLane as BaseBoardLaneModel } from '../definitions/boardTypes';
 import { useBoardDrag } from '../orchestration/useBoardDrag';
 import { useBoardRuntime } from '../orchestration/useBoardRuntime';
+import BaseBoardCardBody from './BaseBoardCardBody.vue';
 import BaseBoardConfigBar from './BaseBoardConfigBar.vue';
 import BaseBoardLane from './BaseBoardLane.vue';
 import { getLaneDotIcon } from './boardLaneDotIcon';
@@ -723,43 +722,6 @@ function navigateCard(
   }
 }
 
-function formatFloatingTitle(row: BaseWindowRow): string {
-  const col = runtime.titleColumn.value;
-  if (!col) return row.rowId;
-  const reg = resolveCellEditorRegistration(props.editorRegistry, col.type);
-  const text = reg
-    .formatDisplay(row.cells[col.id], {
-      column: col,
-      presentationText: row.presentation?.[col.id]?.text,
-      translate: props.translate,
-    })
-    .trim();
-  return text || tBoard('base.board.emptyCardTitle');
-}
-
-function formatFloatingMeta(row: BaseWindowRow): string {
-  const { visible } = resolveVisibleCardFields({
-    row,
-    columns: runtime.cardColumns.value,
-    editorRegistry: props.editorRegistry,
-    translate: props.translate,
-    maxFields: 2,
-  });
-  const parts: string[] = [];
-  for (const col of visible) {
-    const reg = resolveCellEditorRegistration(props.editorRegistry, col.type);
-    const text = reg
-      .formatDisplay(row.cells[col.id], {
-        column: col,
-        presentationText: row.presentation?.[col.id]?.text,
-        translate: props.translate,
-      })
-      .trim();
-    if (text) parts.push(`${col.label}: ${text}`);
-  }
-  return parts.join(' · ');
-}
-
 const exposedHandle: BaseBoardExposedHandle = {
   scrollLaneToCard(laneKeyId, cardIndex) {
     laneRefs.get(laneKeyId)?.scrollToCard(cardIndex);
@@ -958,12 +920,14 @@ onBeforeUnmount(() => {
         data-board-floating-card="true"
         aria-hidden="true"
       >
-        <span :class="BOARD_CLASSES.title">
-          {{ formatFloatingTitle(dragController.drag.value.row) }}
-        </span>
-        <p v-if="formatFloatingMeta(dragController.drag.value.row)" :class="BOARD_CLASSES.meta">
-          {{ formatFloatingMeta(dragController.drag.value.row) }}
-        </p>
+        <BaseBoardCardBody
+          :row="dragController.drag.value.row"
+          :table="table"
+          :title-column="runtime.titleColumn.value"
+          :card-columns="runtime.cardColumns.value"
+          :editor-registry="editorRegistry"
+          :translate="translate"
+        />
       </article>
     </Teleport>
 

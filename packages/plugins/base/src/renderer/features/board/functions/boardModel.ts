@@ -1,7 +1,5 @@
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import {
-  computeActualCardFieldsBlockHeight,
-  computeCardFieldsBlockHeight,
   serializeGroupKey,
   type BaseGridColumn,
   type GridGroupBucket,
@@ -16,8 +14,11 @@ import type {
 } from '../definitions/boardTypes';
 
 export const BOARD_CARD_GAP_PX = 8;
-// 看板卡片固定头部基础高度：上下边框（1+1）+ 上下内边距（12+12）+ 标题操作行（24）。
-const BOARD_CARD_BASE_HEIGHT_PX = 50;
+/** 只有一行标题的卡片：上下内边距（10+10）+ 标题行（20）+ 上下描边。实际高度不会比它小。 */
+const BOARD_CARD_BASE_HEIGHT_PX = 42;
+const BOARD_TITLE_LINE_PX = 20;
+const BOARD_FIELDS_TOP_GAP_PX = 8;
+const BOARD_FIELD_ROW_PX = 24;
 
 /** 仅允许单选（select）或状态（status）列作为看板分列依据。 */
 export function isBoardGroupableColumn(column: BaseGridColumn): column is BaseBoardSelectableColumn {
@@ -115,30 +116,16 @@ export function buildBoardLanes(
 export { resolveCardFields as resolveBoardCardColumns } from '../../../shared/functions/cardFields';
 
 /**
- * 按单张卡片实际可见的非空字段数与省略行精确计算卡片高度；
- * 空字段不渲染、也不占用固定高度（0 字段卡片仅占标题基础高度）。
+ * 卡片还没量到实际高度时的估算：按两行标题、字段与标签各占一行计。
+ * 画出来之后一律以量到的高度为准，这里只影响滚动条长度和远处卡片的初始位置。
  */
-export function computeBoardCardHeightForFields(
-  visibleFieldCount: number,
-  hasOverflowRow = false
-): number {
+export function estimateBoardCardHeight(cardFieldCount: number): number {
+  const rows = Math.min(2, cardFieldCount);
   return (
     BOARD_CARD_BASE_HEIGHT_PX +
-    computeActualCardFieldsBlockHeight(visibleFieldCount, hasOverflowRow)
+    BOARD_TITLE_LINE_PX +
+    (rows > 0 ? BOARD_FIELDS_TOP_GAP_PX + rows * BOARD_FIELD_ROW_PX : 0)
   );
-}
-
-/**
- * 统一槽位高度估算模型：按视图配置的卡片字段数（受上限与省略行约束）计算估算卡片与槽位步进高度，
- * 供未加载占位行估算使用。
- */
-export function computeBoardCardSlotPitch(cardFieldCount: number): {
-  readonly cardHeight: number;
-  readonly slotPitch: number;
-} {
-  const { blockHeight } = computeCardFieldsBlockHeight(cardFieldCount);
-  const cardHeight = BOARD_CARD_BASE_HEIGHT_PX + blockHeight;
-  return { cardHeight, slotPitch: cardHeight + BOARD_CARD_GAP_PX };
 }
 
 /**
@@ -179,8 +166,8 @@ interface BoardHeightOverride {
 }
 
 /**
- * 变高卡片虚拟窗口计算：已加载卡片按实际非空字段数独立定高（空字段不占位），
- * 未加载卡片沿用 defaultCardHeight；仅对已测高度建稀疏增量前缀表，支持万级卡片列 O(log N · log K) 定位。
+ * 变高卡片虚拟窗口计算：画出来的卡片用量到的高度，
+ * 其余沿用 defaultCardHeight；仅对已测高度建稀疏增量前缀表，支持万级卡片列 O(log N · log K) 定位。
  */
 export function computeBoardLaneDynamicWindow(params: {
   readonly totalCount: number;

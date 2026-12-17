@@ -1,5 +1,5 @@
 /**
- * 看板的样式原语：按一个字段分列、卡片与知识库、画廊的内容卡片同一外观（浅边框、圆角、轻阴影）。
+ * 看板的样式原语：按一个字段分列、卡片与知识库、画廊的内容卡片同一外观（发丝描边、圆角、轻阴影）。
  * 只给外观，不给组件：分列、拖放、卡片里放什么都由调用方决定，所以调用方按这组类名自己搭结构。
  *
  * 结构：root > lane > head（laneIcon、name、count）、dropLine、cards > card > cardHead（title、more）、tags、meta。
@@ -41,7 +41,7 @@ export const BOARD_CLASSES = {
   cardFloating: 'linnya-ui-board__card--floating',
   cardHead: 'linnya-ui-board__card-head',
   title: 'linnya-ui-board__title',
-  /** 卡片右上角的更多按钮：指到、聚焦或菜单打开时才显示。 */
+  /** 卡片右上角的更多按钮：不占标题宽度，指到、聚焦或菜单打开时才盖在右上角。 */
   more: 'linnya-ui-board__more',
   tags: 'linnya-ui-board__tags',
   /** 卡片底部的一行说明；第二行起用 metaQuiet 再降一档。 */

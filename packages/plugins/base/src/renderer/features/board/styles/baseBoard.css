@@ -147,8 +147,11 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  /* 左右向列间空隙里各让出一段，卡片投影不被裁掉，滚动条也不贴着卡片；让出多少内边距就补回多少。 */
+  margin: 0 calc(-1 * (var(--space-3) + var(--space-0-5))) 0 calc(-1 * var(--space-2));
   /* 底部余量放在滚动内容里，只在滚到底时出现；有 Agent 审阅条时再让出它的高度。 */
-  padding: var(--space-1-5) var(--space-0-5) calc(var(--space-3) + var(--base-review-inset, 0px));
+  padding: var(--space-1-5) var(--space-2) calc(var(--space-3) + var(--base-review-inset, 0px)) var(--space-2-5);
 }
 
 .base-board__lane-viewport::-webkit-scrollbar {
@@ -159,11 +162,16 @@
   background: transparent;
 }
 
+/* 指到这一列才显示滚动条，平时列与列之间只留空白。 */
 .base-board__lane-viewport::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
-  border-radius: var(--radius-md);
-  background-color: var(--scrollbar-thumb-color);
+  border-radius: var(--radius-full);
+  background-color: transparent;
   background-clip: content-box;
+}
+
+.base-board__lane-shell:hover .base-board__lane-viewport::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-color);
 }
 
 .base-board__lane-track {
@@ -179,12 +187,27 @@
   box-sizing: border-box;
 }
 
-.base-board__card-inner {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
+/* 标题最多两行；第三行起省略。 */
+.base-board__card-head .base-board__card-title {
+  display: -webkit-box;
   overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
+/* Agent 改动标记和更多按钮都在右上角：指到卡片时让位给按钮。 */
+.base-board__card-marker {
+  position: absolute;
+  top: var(--space-2-5);
+  right: var(--space-2);
+  transition: opacity var(--duration-short) var(--ease-standard);
+}
+
+.base-board__card-inner:hover .base-board__card-marker,
+.base-board__card-inner:focus-within .base-board__card-marker {
+  opacity: 0;
 }
 
 .base-board__card-inner[data-find-match='true'] {
@@ -213,34 +236,44 @@
   bottom: calc(-1 * var(--space-1) - var(--space-0-5) / 2);
 }
 
-.base-board__card-head {
-  flex: 0 0 auto;
-}
-
 .base-board__card-fields {
-  flex: 1 1 auto;
-  min-height: 0;
+  /* 卡片上字段是补充信息，日期、人员、标签都比标题低一档。 */
+  --base-cell-text-color: var(--color-text-secondary);
+
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-1-5);
   margin-top: var(--space-1-5);
   min-width: 0;
-  overflow: hidden;
 }
 
 .base-board__card-field {
-  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: var(--space-1-5);
   min-width: 0;
-  height: 22px;
-  overflow: hidden;
+}
+
+.base-board__card-tags {
+  --linnya-ui-tag-chip-font-weight: var(--font-weight-regular);
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-1-5);
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.base-board__card-tag {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .base-board__card-more {
-  flex: 0 0 auto;
-  height: 18px;
   color: var(--color-text-tertiary);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
@@ -265,7 +298,7 @@
   white-space: nowrap;
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
-  color: var(--color-text-secondary);
+  color: var(--color-text-tertiary);
 }
 
 .base-board__lane-empty {

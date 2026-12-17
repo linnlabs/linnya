@@ -30,10 +30,9 @@
   display: flex;
   align-items: stretch;
   gap: var(--space-3);
-  /* 与工作台信息卡 padding 对齐 */
-  padding: var(--space-3) var(--space-3);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border-light);
+  padding: var(--space-2-5) var(--space-3);
+  border-radius: var(--radius-lg);
+  border: var(--border-width-hairline) solid var(--color-border-default);
   background-color: var(--color-bg-surface);
   cursor: pointer;
   transition:
@@ -44,8 +43,7 @@
 }
 
 .kb-list-view .kb-card:hover {
-  /* 交互感与 Home 中卡片保持统一风格 */
-  border-color: var(--color-border-default);
+  border-color: var(--color-border-hover);
   box-shadow: var(--shadow-card-hover);
 }
 
@@ -59,9 +57,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
-  margin-right: var(--space-1);
+  /* 图标不留外框，左缘与下方文字对齐。 */
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
 }
 
@@ -96,8 +94,13 @@
 .kb-list-view .card-subtitle {
   margin: 0;
   font-size: var(--font-size-footnote);
-  line-height: var(--line-height-normal);
+  line-height: var(--line-height-footnote);
   color: var(--color-text-secondary);
+  /* 简介最多两行，成排的卡片才不会被一段长简介整排撑高。 */
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .kb-list-view .default-badge {
@@ -111,9 +114,8 @@
   border: 0.5px solid var(--color-border-accent-light);
   background-color: var(--color-accent-bg-subtle);
   color: var(--color-accent-text);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: 1;
-  transform: translateY(-1px);
 }
 
 .kb-list-view .card-meta {
@@ -121,7 +123,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2-5);
-  margin-top: var(--space-1);
+  /* 文档数贴底，同一排的卡片对齐。 */
+  margin-top: auto;
+  padding-top: var(--space-1);
   font-size: var(--font-size-caption);
   color: var(--color-text-tertiary);
 }
@@ -141,7 +145,7 @@
 
 /* 新建卡片（更扁平的占位卡） */
 .kb-list-view .create-card {
-  border: 1px dashed var(--color-border-default);
+  border-style: dashed;
   background-color: transparent;
   box-shadow: none !important;
 }
@@ -158,9 +162,9 @@
 }
 
 .kb-list-view .create-desc {
-  margin: var(--space-1) 0 0;
+  margin: 0;
   font-size: var(--font-size-footnote);
-  line-height: var(--line-height-normal);
+  line-height: var(--line-height-footnote);
   color: var(--color-text-tertiary);
 }
 

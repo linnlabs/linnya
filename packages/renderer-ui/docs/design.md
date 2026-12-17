@@ -401,7 +401,8 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 ### 9.4 卡片与面板
 
 - 卡片：`--color-bg-surface` 底、`--color-border-light` 描边、`--radius-lg`、内边距 `--space-3`～`--space-4`；可点击卡片 hover 时提升描边到 `--color-border-hover`，不使用位移动画。
-- 内容卡片（知识库列表、看板、多维表格画廊这类成排摆放、整张可点的卡片）统一为：`--color-bg-surface` 底、`--color-border-light` 描边、`--radius-md`、`--shadow-card`；hover 时描边到 `--color-border-default`、投影到 `--shadow-card-hover`，标题用 `--font-weight-medium`。这类卡片的页面底色常与卡片相同，轻投影让每张卡的边界更清楚；取值只从这两个 token 来，不在各处手写阴影。
+- 内容卡片（知识库列表、看板、多维表格画廊这类成排摆放、整张可点的卡片）统一为：`--color-bg-surface` 底、`--border-width-hairline` 的 `--color-border-default` 描边、`--radius-lg`、`--shadow-card`、内边距 `--space-2-5` `--space-3`；hover 时描边到 `--color-border-hover`、投影到 `--shadow-card-hover`。轮廓由一条发丝描边负责，投影只贴边一层，不再叠粗边框和扩散阴影；滚动容器要给投影留出位置，不裁掉左右两侧。
+- 看板卡片里标题最抢眼：`--font-weight-medium`，放不下时换到第二行再省略（文件名用中间省略，保持一行）；菜单按钮浮在右上角，不给它预留标题宽度。标签合成一行，用常规字重和 `--color-text-secondary`。单看值就懂的字段（标签、人员、文字、链接）不写字段名，指上去用共享提示显示；数字、日期、勾选这类保留字段名。
 - 面板与浮层：`--color-bg-elevated` 底、`--shadow-floating-panel`、`--radius-lg`；对话框使用 `Modal`。
 - 卡片内的分组用单边分隔线或间距，不再嵌套卡片。
 - `DraggablePanel` 四边同距 `--floating-panel-inset`（20px）：标题、正文、底部共用这一边距，关闭钮框距上、右各 14px，让 × 的笔画也落在约 20px。面板只能左右调宽，不能调高；`height="auto"` 的面板高度完全由内容决定（不受固定高度面板的 180px 下限约束）。正文由面板给边距，调用方不要再给 `.panel-body` 内容写左右内边距。

@@ -134,7 +134,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  color: var(--color-text-primary);
+  color: var(--base-cell-text-color, var(--color-text-primary));
 }
 
 .base-grid__cell-status {
@@ -166,7 +166,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--color-text-primary);
+  color: var(--base-cell-text-color, var(--color-text-primary));
 }
 
 .base-grid__cell-chips {
@@ -248,7 +248,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--color-text-primary);
+  color: var(--base-cell-text-color, var(--color-text-primary));
 }
 
 .base-grid__cell-images {

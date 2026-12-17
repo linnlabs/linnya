@@ -296,7 +296,7 @@ function onUrlClick(event: MouseEvent): void {
       v-if="singleOption"
       :label="singleOption.name"
       :background-color="singleOption.tokens.bg"
-      text-color="var(--color-text-primary)"
+      text-color="var(--base-cell-text-color, var(--color-text-primary))"
     />
   </span>
 
@@ -337,7 +337,7 @@ function onUrlClick(event: MouseEvent): void {
       :key="item.id"
       :label="item.name"
       :background-color="item.tokens.bg"
-      text-color="var(--color-text-primary)"
+      text-color="var(--base-cell-text-color, var(--color-text-primary))"
     />
     <span v-if="!wrapChips && multiOptions.length > 2" class="base-grid__cell-overflow">
       +{{ multiOptions.length - 2 }}

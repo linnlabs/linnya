@@ -48,14 +48,11 @@
   --shadow-md: 0 2px 8px var(--shadow-color-md);
   --shadow-lg: 0 8px 24px var(--shadow-color-lg);
   --shadow-xl: 0 16px 48px var(--shadow-color-xl);
-  /* 页面里可点的内容卡片（知识库、看板、画廊）：静止时两层轻影，悬停时略微抬起。 */
-  --shadow-card:
-    0 2px 5px color-mix(in srgb, var(--shadow-color-xs) 40%, transparent),
-    0 4px 10px color-mix(in srgb, var(--shadow-color-xs) 40%, transparent);
+  /* 页面里可点的内容卡片（知识库、看板、画廊）：轮廓交给发丝描边，静止时只有一层贴边的轻影，悬停时略微抬起。 */
+  --shadow-card: 0 1px 2px var(--shadow-color-xs);
   --shadow-card-hover:
-    0 4px 8px color-mix(in srgb, var(--shadow-color-xs) 80%, transparent),
-    0 8px 20px color-mix(in srgb, var(--shadow-color-xs) 60%, transparent),
-    0 10px 20px color-mix(in srgb, var(--shadow-color-xs) 20%, transparent);
+    0 1px 2px var(--shadow-color-xs),
+    0 4px 12px color-mix(in srgb, var(--shadow-color-sm) 70%, transparent);
   /* 停靠命令条与同族的小浮起控件（缩放、审阅条）：细描边 + 近影 + 远影。 */
   --shadow-command-bar:
     0 0 0 0.5px color-mix(in srgb, var(--color-text-primary) 6%, transparent),

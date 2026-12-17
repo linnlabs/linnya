@@ -544,7 +544,6 @@ export {
 } from './functions/gridCellSource';
 export {
   CARD_MAX_VISIBLE_FIELDS,
-  computeActualCardFieldsBlockHeight,
   computeCardFieldsBlockHeight,
   hasCardFieldValue,
   resolveVisibleCardFields,
