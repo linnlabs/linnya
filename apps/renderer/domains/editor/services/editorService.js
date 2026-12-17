@@ -26,6 +26,7 @@ import {
   LARGE_DOCUMENT_ROOT_BLOCK_THRESHOLD,
   loadDocumentJsonAtomically,
 } from './editorDocumentStateLoader';
+import { prepareEditorStateForDocumentReload } from './editorDocumentReloadState';
 import {
   prepareInitialRenderVirtualizationState,
   resetRenderVirtualizationBlockHeightCache,
@@ -84,7 +85,7 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
       scheduleCharacterCount();
     },
     // 每次完整快照都使用同一安装策略，刷新/提交后也不能瞬间水合整个大文档。
-    loadBaseline: document => {
+    loadBaseline: (document, { isReload }) => {
       const content = document.toJSON();
       const rootBlockCount = document.childCount;
       const virtual = shouldEnableVirtualRootBlockRendering({ flagEnabled: getFlag('virtualRootBlockRendering'), rootBlockCount });
@@ -95,7 +96,12 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
       // 它们的运行时句柄由各自创建/改 id/销毁生命周期维护，不能在换态前整表清空，否则复用块的 BlockChromeHost 无法找到挂载锚点。
       resetOutlinePresence();
       setDocInfo({ rootBlockCount });
-      loadEditorDocumentContent({ editor, content, enableVirtualRootBlockRendering: virtual.enabled });
+      loadEditorDocumentContent({
+        editor,
+        content,
+        enableVirtualRootBlockRendering: virtual.enabled,
+        preserveReloadState: isReload,
+      });
     },
   });
   resetOpenPerf();
@@ -124,10 +130,18 @@ function loadEditorDocumentContent({
   editor,
   content,
   enableVirtualRootBlockRendering = false,
+  preserveReloadState = false,
 }) {
   loadDocumentJsonAtomically(editor, content, {
-    prepareState: (state) => prepareInitialRenderVirtualizationState(state, {
-      enabled: enableVirtualRootBlockRendering,
-    }),
+    keepFocus: preserveReloadState,
+    prepareState: (state, { previousState }) => {
+      const prepared = prepareInitialRenderVirtualizationState(state, {
+        enabled: enableVirtualRootBlockRendering,
+        ...(preserveReloadState ? { previousState } : {}),
+      });
+      return preserveReloadState
+        ? prepareEditorStateForDocumentReload(prepared, previousState)
+        : prepared;
+    },
   });
 }

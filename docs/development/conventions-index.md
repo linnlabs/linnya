@@ -76,6 +76,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 在真实 Desktop 里验界面 | Desktop 探针 `pnpm -s probe` | [Desktop 探针](../../scripts/development/features/desktop-probe/README.md) |
 | 判断渲染端操作系统（macOS / Windows、文件管理器名称） | `@/shared/utils/platform`：`isMacPlatform`、`isWindowsPlatform`、`resolveFileManagerPlatform` | [Renderer Shared Utils](../../apps/renderer/shared/utils/README.md#操作系统平台判断sharedutilsplatform) |
 | 记录 Renderer 性能采样、标记或声明预算 | `window.__LINNYA_PERF__`、`formatPerfMarkName`、`HOST_PERF_BUDGETS`、`@plugin/renderer/perfObservability` | [Renderer 统一性能观测层](../../apps/renderer/shared/observability/README.md) |
+| 同一文档刷新或保存重装后接续光标、焦点和进行中的写作 | 文档会话 `loadBaseline` 的 `isReload` 上下文与加载器 `prepareState`；`prepareEditorStateForDocumentReload` | [Editor AI 写作](../../apps/renderer/domains/editor/README.md#ai-写作)、[Markdown 文档会话](../../apps/renderer/domains/editor/features/document-session/README.md) |
 
 ## 6. 数据与存储
 

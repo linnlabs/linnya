@@ -42,3 +42,16 @@ it('批次异常仍完成已应用事务的 DOM 协调并恢复交互', async ()
   expect(isPendingProjectionBatch(editor)).toBe(false);
   expect(editor.isEditable).toBe(true);
 });
+
+it('批次期间浏览器让正文失焦后还回焦点；用户已点到别处时不抢回', async () => {
+  const editor = createEditor();
+  const input = document.createElement('input');
+  document.body.append(editor.view.dom, input);
+  editor.view.focus();
+  // jsdom 不会因为不可编辑而失焦，这里按浏览器的实际表现手动触发。
+  await batchPendingDispatches(editor, async () => { editor.view.dom.blur(); });
+  expect(editor.view.hasFocus()).toBe(true);
+  await batchPendingDispatches(editor, async () => { input.focus(); });
+  expect(document.activeElement).toBe(input);
+  input.remove();
+});

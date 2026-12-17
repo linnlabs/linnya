@@ -98,6 +98,8 @@ class ReadonlySetSnapshot<T> implements ReadonlySet<T> {
 export interface PrepareInitialRenderVirtualizationOptions {
   enabled: boolean
   initialHydratedBlockCount?: number
+  /** 同一文档重装前的状态：沿用已装入的段落；首次打开不传，从文首装入。 */
+  previousState?: EditorState
 }
 
 function createInitialState(doc: ProseMirrorNode): RenderVirtualizationState {
@@ -383,12 +385,17 @@ export function prepareInitialRenderVirtualizationState(
 
   const initialHydratedBlockCount =
     options.initialHydratedBlockCount ?? DEFAULT_INITIAL_HYDRATED_ROOT_BLOCK_COUNT
-  const hydrate = collectFirstRootBlockIds(state.doc, initialHydratedBlockCount)
+  const previous = options.previousState ? getRenderVirtualizationState(options.previousState) : null
+  // 重装时若改从文首装入，视口和光标所在的段落会退回占位：滚动位置跳走，接着打的字也落不进正文。
+  const hydrate = previous?.enabled
+    ? [...previous.hydratedSet]
+    : collectFirstRootBlockIds(state.doc, initialHydratedBlockCount)
 
   return state.apply(
     state.tr.setMeta(renderVirtualizationPluginKey, {
       setEnabled: true,
       hydrate,
+      pin: previous?.enabled ? [...previous.pinnedSet] : [],
     } satisfies RenderVirtualizationMeta)
   )
 }

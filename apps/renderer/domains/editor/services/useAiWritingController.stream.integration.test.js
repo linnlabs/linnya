@@ -5,7 +5,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { joinBackward } from 'prosemirror-commands'
 import { TextSelection } from '@tiptap/pm/state'
 import { createPinia, setActivePinia } from 'pinia'
-import { shallowRef } from 'vue'
+import { ref, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PromptKeys } from '@app/schemas'
 import { OneShotGenerationError } from '@app/model-inference'
@@ -18,7 +18,14 @@ const mocks = vi.hoisted(() => ({
   script: [],
   disabledDuringStream: null,
   lastCall: null,
+  readDocument: vi.fn(),
+  commitDocument: vi.fn(),
 }))
+
+vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: {
+  'read-document': mocks.readDocument,
+  'commit-markdown-revision': mocks.commitDocument,
+} }))
 
 vi.mock('@tiptap/vue-3', () => ({ VueNodeViewRenderer: vi.fn(() => vi.fn()) }))
 vi.mock('parser-wasm', async () => {
@@ -58,7 +65,10 @@ import { BaseBlock } from '../blocks/BaseBlock'
 import { StreamingMarkdown, STREAMING_PLUGIN_KEY } from '../extensions/clipboard/markdown/StreamingMarkdown'
 import { createRootBlock } from '../extensions/core/commands/InsertCommands'
 import { SchemaProviderExtension } from '../extensions/core/SchemaProviderExtension'
+import { useFileStore } from '@/app/active-document'
 import { useAiWritingController } from './useAiWritingController'
+import { loadDocumentFromDatabase } from './editorService'
+import { beginMarkdownDocumentSession, loadMarkdownDocumentSession, refreshMarkdownDocumentSession, saveMarkdownDocumentSession } from '../features/document-session'
 
 const TestRootBlock = Node.create({
   name: 'rootBlock',
@@ -172,8 +182,31 @@ async function write(editor, triggerPos, script) {
   if (!editor.isDestroyed) expect(STREAMING_PLUGIN_KEY.getState(editor.state)?.isActiveStream).toBe(false)
 }
 
+function documentContent(blocks) {
+  return { type: 'doc', content: blocks }
+}
+
+function snapshotOf(blocks, versionNumber = 1) {
+  return { content: documentContent(blocks), pendingRevisions: [], versionNumber }
+}
+
+async function openSession(editor, blocks, documentId = 'doc-a') {
+  mocks.readDocument.mockResolvedValueOnce({ success: true, data: snapshotOf(blocks) })
+  await loadMarkdownDocumentSession(editor, beginMarkdownDocumentSession(editor, documentId, {
+    setDirty: vi.fn(),
+    reportError: vi.fn(),
+  }))
+}
+
+async function refreshWith(editor, blocks, versionNumber = 2, documentId = 'doc-a') {
+  mocks.readDocument.mockResolvedValueOnce({ success: true, data: snapshotOf(blocks, versionNumber) })
+  await refreshMarkdownDocumentSession(editor, documentId)
+}
+
 beforeEach(() => {
   setActivePinia(createPinia())
+  mocks.readDocument.mockReset()
+  mocks.commitDocument.mockReset()
 })
 afterEach(() => {
   editors.splice(0).forEach(editor => {
@@ -417,5 +450,235 @@ describe('AI 写作流式插入与并发编辑', () => {
     openAiWritingPrompt(uiStore, request)
     expect(uiStore.showAiPrompt).toHaveBeenCalledWith(request)
     expect(blockTexts(editor)).toEqual(['前文', '写完了'])
+  })
+})
+
+describe('AI 写作期间同一文档重装快照', () => {
+  it('写作两片后刷新安装远端修改，后续两片仍按原位置写入且四片顺序正确', async () => {
+    const initial = [root('before', '前文'), root('anchor', '锚点'), root('after', '后文')]
+    const editor = await createEditor(initial)
+    await openSession(editor, initial)
+    const triggerPos = findTextPos(editor, '锚点') + 2
+    await write(editor, triggerPos, [
+      '第一段\n\n',
+      '第二段\n\n',
+      async () => {
+        await vi.waitFor(() => expect(blockTexts(editor)).toEqual(['前文', '锚点', '第一段', '第二段', '后文']))
+        await refreshWith(editor, [root('before', '前文远端'), root('anchor', '锚点'), root('after', '后文远端')], 2)
+      },
+      '第三段\n\n',
+      '第四段',
+    ])
+    expect(blockTexts(editor)).toEqual(['前文远端', '锚点', '第一段', '第二段', '第三段', '第四段', '后文远端'])
+  })
+
+  it('远端删掉写作位置前的根块时接在更前一段后面；前面全没了就写到文首', async () => {
+    const initial = [root('before', '前文'), root('anchor', '锚点'), root('after', '后文')]
+    const editor = await createEditor(initial)
+    await openSession(editor, initial)
+    const triggerPos = findTextPos(editor, '锚点') + 2
+    await write(editor, triggerPos, [
+      async () => {
+        await refreshWith(editor, [root('before', '前文'), root('after', '后文')], 2)
+      },
+      '第一段\n\n',
+      '第二段',
+    ])
+    expect(blockTexts(editor)).toEqual(['前文', '第一段', '第二段', '后文'])
+
+    const secondInitial = [root('a', '甲'), root('b', '乙'), root('anchor', '锚点'), root('tail', '尾')]
+    const secondEditor = await createEditor(secondInitial)
+    await openSession(secondEditor, secondInitial, 'doc-b')
+    const secondTrigger = findTextPos(secondEditor, '锚点') + 2
+    await write(secondEditor, secondTrigger, [
+      async () => {
+        await refreshWith(secondEditor, [root('tail', '尾远端')], 2, 'doc-b')
+      },
+      '第一段\n\n',
+      '第二段',
+    ])
+    expect(blockTexts(secondEditor)).toEqual(['第一段', '第二段', '尾远端'])
+  })
+
+  it('还没写第一片时空块还在就就地写入，空块被删则接在前一段后', async () => {
+    const initial = [root('before', '前文'), root('empty'), root('after', '后文')]
+    const editor = await createEditor(initial)
+    await openSession(editor, initial)
+    const triggerPos = editor.state.doc.child(0).nodeSize + 2
+    await write(editor, triggerPos, [
+      async () => {
+        await refreshWith(editor, [root('before', '前文远端'), root('empty'), root('after', '后文')], 2)
+        // 光标留在等着写入的空段里，不先跳到上一段末尾。
+        expect(editor.state.selection.$from.index(0)).toBe(1)
+      },
+      '第一段\n\n',
+      '第二段',
+    ])
+    expect(blockTexts(editor)).toEqual(['前文远端', '第一段', '第二段', '后文'])
+    expect(editor.state.doc.child(1).attrs.id).toBe('empty')
+
+    const deletedEditor = await createEditor(initial)
+    await openSession(deletedEditor, initial, 'doc-b')
+    const deletedTriggerPos = deletedEditor.state.doc.child(0).nodeSize + 2
+    await write(deletedEditor, deletedTriggerPos, [
+      async () => {
+        await refreshWith(deletedEditor, [root('before', '前文'), root('after', '后文')], 2, 'doc-b')
+        // 光标所在的空段没了，落到接上的写作位置旁边。
+        expect(deletedEditor.state.selection.from).toBe(findTextPos(deletedEditor, '前文') + 2)
+      },
+      '第一段\n\n',
+      '第二段',
+    ])
+    expect(blockTexts(deletedEditor)).toEqual(['前文', '第一段', '第二段', '后文'])
+  })
+
+  it('写作中切换到另一篇文档，旧的写作内容不进新文档', async () => {
+    const initial = [root('before', '前文'), root('anchor', '锚点'), root('after', '后文')]
+    const editor = await createEditor(initial)
+    await openSession(editor, initial)
+    const triggerPos = findTextPos(editor, '锚点') + 2
+    await write(editor, triggerPos, [
+      '第一段\n\n',
+      '第二段\n\n',
+      async () => {
+        await vi.waitFor(() => expect(blockTexts(editor)).toEqual(['前文', '锚点', '第一段', '第二段', '后文']))
+        await openSession(editor, [root('other', '新文档')], 'doc-b')
+        expect(blockTexts(editor)).toEqual(['新文档'])
+        expect(STREAMING_PLUGIN_KEY.getState(editor.state)?.isActiveStream).toBe(false)
+      },
+      '第三段\n\n',
+      '第四段',
+    ])
+    expect(blockTexts(editor)).toEqual(['新文档'])
+  })
+
+  it('跟随光标时重装后继续跟随到接上的位置，结束后停在生成内容末尾', async () => {
+    const initial = [root('before', '前文'), root('anchor', '锚点'), root('after', '后文')]
+    const editor = await createEditor(initial)
+    await openSession(editor, initial)
+    const triggerPos = findTextPos(editor, '锚点') + 2
+    await write(editor, triggerPos, [
+      '第一段\n\n',
+      '第二段\n\n',
+      async () => {
+        await vi.waitFor(() => expect(blockTexts(editor)).toEqual(['前文', '锚点', '第一段', '第二段', '后文']))
+        const offsetBefore = editor.state.selection.from - findTextPos(editor, '第二段')
+        await refreshWith(editor, [root('before', '前文远端'), root('anchor', '锚点'), root('after', '后文远端')], 2)
+        expect(editor.state.selection.from).toBe(findTextPos(editor, '第二段') + offsetBefore)
+        expect(editor.state.selection.empty).toBe(true)
+        expect(STREAMING_PLUGIN_KEY.getState(editor.state)).toMatchObject({
+          isActiveStream: true,
+          hasProcessedFirstEventYet: true,
+        })
+        expect(STREAMING_PLUGIN_KEY.getState(editor.state)?.followSelection).not.toBeNull()
+      },
+      '第三段\n\n',
+      '第四段',
+    ])
+    expect(blockTexts(editor)).toEqual(['前文远端', '锚点', '第一段', '第二段', '第三段', '第四段', '后文远端'])
+    const endOfFourth = findTextPos(editor, '第四段') + '第四段'.length
+    expect(editor.state.selection.from).toBe(endOfFourth)
+    expect(editor.state.selection.to).toBe(endOfFourth)
+  })
+
+  it('已经不跟随时重装不改用户选区，后续写入与结束也不移动选区', async () => {
+    const initial = [root('before', '前文'), root('anchor', '锚点'), root('after', '后文')]
+    const editor = await createEditor(initial)
+    await openSession(editor, initial)
+    const triggerPos = findTextPos(editor, '锚点') + 2
+    let userSelection = null
+    await write(editor, triggerPos, [
+      '第一段\n\n',
+      '第二段\n\n',
+      async () => {
+        await vi.waitFor(() => expect(blockTexts(editor)).toEqual(['前文', '锚点', '第一段', '第二段', '后文']))
+        userInsertTextAt(editor, findTextPos(editor, '前文') + 1, '手写')
+        userSelection = { from: editor.state.selection.from, to: editor.state.selection.to }
+        expect(STREAMING_PLUGIN_KEY.getState(editor.state)?.followSelection).toBeNull()
+        await refreshWith(editor, [root('before', '前文'), root('anchor', '锚点'), root('after', '后文远端')], 2)
+        expect(editor.state.selection.from).toBe(userSelection.from)
+        expect(editor.state.selection.to).toBe(userSelection.to)
+        expect(STREAMING_PLUGIN_KEY.getState(editor.state)?.followSelection).toBeNull()
+      },
+      '第三段\n\n',
+      '第四段',
+    ])
+    expect(blockTexts(editor)).toEqual(['前手写文', '锚点', '第一段', '第二段', '第三段', '第四段', '后文远端'])
+    expect(editor.state.selection.from).toBe(userSelection.from)
+    expect(editor.state.selection.to).toBe(userSelection.to)
+  })
+
+  it('保存提交触发重装后仍接上写作位置', async () => {
+    const initial = [root('before', '前文'), root('anchor', '锚点'), root('after', '后文')]
+    const editor = await createEditor(initial)
+    await openSession(editor, initial)
+    const triggerPos = findTextPos(editor, '锚点') + 2
+    await write(editor, triggerPos, [
+      '第一段\n\n',
+      '第二段\n\n',
+      async () => {
+        await vi.waitFor(() => expect(blockTexts(editor)).toEqual(['前文', '锚点', '第一段', '第二段', '后文']))
+        mocks.readDocument.mockResolvedValueOnce({
+          success: true,
+          data: snapshotOf([root('before', '前文'), root('anchor', '锚点'), root('after', '后文远端')], 2),
+        })
+        mocks.commitDocument.mockImplementationOnce(async request => ({
+          success: true,
+          data: { content: request.baseline, pendingRevisions: [], versionNumber: 3 },
+        }))
+        await saveMarkdownDocumentSession(editor, 'doc-a')
+      },
+      '第三段\n\n',
+      '第四段',
+    ])
+    expect(blockTexts(editor)).toEqual(['前文', '锚点', '第一段', '第二段', '第三段', '第四段', '后文远端'])
+  })
+
+  it('生产文档加载端口在同一会话刷新时也接上写作状态', async () => {
+    const initial = [root('before', '前文'), root('anchor', '锚点'), root('after', '后文')]
+    const editor = await createEditor(initial)
+    mocks.readDocument.mockResolvedValueOnce({ success: true, data: snapshotOf(initial) })
+    await loadDocumentFromDatabase({
+      editor,
+      stores: { fileStore: useFileStore(), notificationStore: useNotificationStore(), annotationStore: ref(null) },
+      documentId: 'prod-doc',
+      documentName: 'prod.md',
+    })
+    const triggerPos = findTextPos(editor, '锚点') + 2
+    await write(editor, triggerPos, [
+      '第一段\n\n',
+      '第二段\n\n',
+      async () => {
+        await vi.waitFor(() => expect(blockTexts(editor)).toEqual(['前文', '锚点', '第一段', '第二段', '后文']))
+        await refreshWith(editor, [root('before', '前文'), root('anchor', '锚点'), root('after', '后文远端')], 2, 'prod-doc')
+      },
+      '第三段\n\n',
+      '第四段',
+    ])
+    expect(blockTexts(editor)).toEqual(['前文', '锚点', '第一段', '第二段', '第三段', '第四段', '后文远端'])
+  })
+
+  it('结束后编辑器可继续输入，再次发起写作也正常', async () => {
+    const initial = [root('before', '前文'), root('anchor', '锚点'), root('after', '后文')]
+    const editor = await createEditor(initial)
+    await openSession(editor, initial)
+    const triggerPos = findTextPos(editor, '锚点') + 2
+    await write(editor, triggerPos, [
+      '第一段\n\n',
+      '第二段\n\n',
+      async () => {
+        await vi.waitFor(() => expect(blockTexts(editor)).toEqual(['前文', '锚点', '第一段', '第二段', '后文']))
+        await refreshWith(editor, [root('before', '前文'), root('anchor', '锚点'), root('after', '后文远端')], 2)
+      },
+      '第三段\n\n',
+      '第四段',
+    ])
+    editor.view.dispatch(editor.state.tr.insertText('续写'))
+    expect(blockTexts(editor)).toEqual(['前文', '锚点', '第一段', '第二段', '第三段', '第四段续写', '后文远端'])
+
+    await write(editor, findTextPos(editor, '锚点') + 2, ['另一段\n\n', '再一段'])
+    expect(blockTexts(editor)).toEqual([
+      '前文', '锚点', '另一段', '再一段', '第一段', '第二段', '第三段', '第四段续写', '后文远端',
+    ])
   })
 })
