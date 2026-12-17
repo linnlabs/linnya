@@ -96,6 +96,7 @@ const statusChangeTarget = computed(() => {
       :review-revision="reviewRevision"
       @editing="setEditing"
       :columns="projection.columns"
+      :table-columns="projection.tableColumns"
       :table-rows="tableRows"
       :editor-registry="editorRegistry"
       :row-height="projection.rowHeight"

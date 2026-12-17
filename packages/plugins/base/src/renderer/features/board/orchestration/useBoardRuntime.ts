@@ -1,3 +1,4 @@
+import { recordTitleColumn } from '../../../../shared/features/baseDocument/recordTitle';
 import { useBaseRowSubscription } from '../../rowWindowTransport/useBaseRowSubscription';
 import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import type { JsonValue } from '@app/schemas';
@@ -30,6 +31,7 @@ export interface UseBoardRuntimeOptions {
   readonly columns: ComputedRef<readonly BaseGridColumn[]>;
   readonly groupColumnId: ComputedRef<string | null | undefined>;
   readonly cardColumnIds: ComputedRef<readonly string[] | undefined>;
+  readonly titleColumnId?: ComputedRef<string | null | undefined>;
   readonly prefetchEnabled: ComputedRef<boolean>;
   readonly translate: ComputedRef<GridTranslateFn>;
   readonly onRecordUndoStep?: (step: TableUndoStep) => void;
@@ -63,12 +65,21 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
   const activeGroupColumn = computed(() =>
     resolveBoardGroupColumn(options.columns.value, options.groupColumnId.value)
   );
-  const titleColumn = computed(() => options.columns.value[0] ?? null);
+  const titleColumn = computed(() => {
+    const requested = options.titleColumnId?.value;
+    if (requested !== undefined) {
+      return requested === null
+        ? null
+        : (options.columns.value.find(column => column.id === requested) ?? null);
+    }
+    return recordTitleColumn(options.columns.value);
+  });
   const cardColumns = computed(() =>
     resolveBoardCardColumns(
       options.columns.value,
       activeGroupColumn.value?.id ?? null,
-      options.cardColumnIds.value
+      options.cardColumnIds.value,
+      titleColumn.value?.id ?? null
     )
   );
   const hasGroupsPort = computed(() => Boolean(options.table.value.source.groups));

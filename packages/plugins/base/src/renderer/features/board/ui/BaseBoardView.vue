@@ -69,6 +69,7 @@ const props = withDefaults(
   defineProps<{
     table: BaseGridTableSource;
     columns: readonly BaseGridColumn[];
+    titleColumnId?: string | null;
     groupColumnId?: string | null;
     collapsedGroupKeys?: readonly string[];
     cardColumnIds?: readonly string[];
@@ -78,6 +79,7 @@ const props = withDefaults(
     translate?: GridTranslateFn;
   }>(),
   {
+    titleColumnId: undefined,
     groupColumnId: undefined,
     collapsedGroupKeys: undefined,
     cardColumnIds: undefined,
@@ -133,6 +135,7 @@ const runtime = useBoardRuntime({
   columns: computed(() => props.columns),
   groupColumnId: computed(() => props.groupColumnId ?? props.table.groupColumnId),
   cardColumnIds: computed(() => props.cardColumnIds),
+  titleColumnId: computed(() => props.titleColumnId),
   prefetchEnabled: computed(() => props.prefetchEnabled),
   translate: computed(() => props.translate),
   onRecordUndoStep: step => undoHistory.recordStep(step),
@@ -829,6 +832,7 @@ onBeforeUnmount(() => {
       :active-group-column="runtime.activeGroupColumn.value"
       :all-columns="columns"
       :card-columns="runtime.cardColumns.value"
+      :title-column-id="runtime.titleColumn.value?.id ?? null"
       :translate="translate"
       @update:group-column-id="emit('update:groupColumnId', $event)"
       @update:card-column-ids="emit('update:cardColumnIds', $event)"

@@ -67,6 +67,7 @@ const props = withDefaults(
   defineProps<{
     table: BaseGridTableSource;
     columns: readonly BaseGridColumn[];
+    titleColumnId?: string | null;
     coverColumnId?: string | null;
     groupColumnId?: string | null;
     groupDateUnit?: BaseGridDateGroupUnit;
@@ -78,6 +79,7 @@ const props = withDefaults(
     translate?: GridTranslateFn;
   }>(),
   {
+    titleColumnId: undefined,
     coverColumnId: undefined,
     groupColumnId: undefined,
     groupDateUnit: undefined,
@@ -111,6 +113,7 @@ const runtime = useGalleryRuntime({
   columns: computed(() => props.columns),
   coverColumnId: computed(() => props.coverColumnId),
   cardColumnIds: computed(() => props.cardColumnIds),
+  titleColumnId: computed(() => props.titleColumnId),
   prefetchEnabled: computed(() => props.prefetchEnabled),
 });
 
@@ -727,6 +730,7 @@ onBeforeUnmount(() => {
       :has-groups-port="hasGroupsPort"
       :all-columns="columns"
       :card-columns="runtime.cardColumns.value"
+      :title-column-id="runtime.titleColumn.value?.id ?? null"
       :translate="translate"
       @update:cover-column-id="emit('update:coverColumnId', $event)"
       @update:group-column-id="handleSelectGroupColumn"

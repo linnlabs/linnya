@@ -1,3 +1,4 @@
+import { recordTitleColumn } from '../../../../shared/features/baseDocument/recordTitle';
 import { useBaseRowSubscription } from '../../rowWindowTransport/useBaseRowSubscription';
 import { useFrameBatch } from '@linnya/renderer-ui';
 import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
@@ -16,6 +17,7 @@ export interface UseGalleryRuntimeOptions {
   readonly columns: ComputedRef<readonly BaseGridColumn[]>;
   readonly coverColumnId: ComputedRef<string | null | undefined>;
   readonly cardColumnIds: ComputedRef<readonly string[] | undefined>;
+  readonly titleColumnId?: ComputedRef<string | null | undefined>;
   readonly prefetchEnabled: ComputedRef<boolean>;
 }
 
@@ -53,12 +55,21 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
   const activeCoverColumn = computed(() =>
     resolveGalleryCoverColumn(options.columns.value, options.coverColumnId.value)
   );
-  const titleColumn = computed(() => options.columns.value[0] ?? null);
+  const titleColumn = computed(() => {
+    const requested = options.titleColumnId?.value;
+    if (requested !== undefined) {
+      return requested === null
+        ? null
+        : (options.columns.value.find(column => column.id === requested) ?? null);
+    }
+    return recordTitleColumn(options.columns.value);
+  });
   const cardColumns = computed(() =>
     resolveGalleryCardColumns(
       options.columns.value,
       activeCoverColumn.value?.id ?? null,
-      options.cardColumnIds.value
+      options.cardColumnIds.value,
+      titleColumn.value?.id ?? null
     )
   );
 

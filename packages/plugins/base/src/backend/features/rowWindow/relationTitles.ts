@@ -7,9 +7,13 @@ import type {
 } from '@plugin/backend/semanticRecords';
 import { readBaseContent } from '../baseDocument/content';
 import { documentLayout, type BaseColumn } from '../../../shared/features/baseDocument/layout';
+import { recordTitleColumn } from '../../../shared/features/baseDocument/recordTitle';
 
-export function titleField(columns: readonly BaseColumn[]) {
-  return columns.find(c => c.type === 'text')?.columnId;
+export function titleField(
+  columns: readonly BaseColumn[],
+  viewColumns: readonly BaseColumn[] = columns
+) {
+  return recordTitleColumn(columns, viewColumns)?.columnId;
 }
 export function recordTitle(row: SemanticRecord, field: string | undefined) {
   const value = field && row.values[field];

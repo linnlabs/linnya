@@ -24,6 +24,7 @@ import type {
 import { viewProjection } from '../../../shared/features/baseDocument/viewProjection';
 import { gridColumns } from './gridColumns';
 import { createBaseRendererRowSource } from '../rowWindowTransport';
+import type { BaseGridColumn } from '../grid';
 import { openedTable } from './openedTable';
 import { rowQueryKey, servingFirstWindow, tableTaskKey, viewRowQuery } from './firstWindow';
 import { claimEndNotice } from '../../../shared/features/tasks/claimEndNotice';
@@ -199,11 +200,14 @@ export function useTableView() {
       new Map<string, NonNullable<BaseColumnChangeResult['options']>>()
     );
     const { columns, hiddenColumns } = gridColumns(layout, bindings, view);
-    const liveColumns = () =>
-      columns.map(col => {
+    const tableLayoutColumns = gridColumns(layout, layout.columns, view).columns;
+    const withOptionUpdates = (source: readonly BaseGridColumn[]) =>
+      source.map(col => {
         const options = optionUpdates.value.get(col.id);
         return options ? { ...col, options } : col;
       });
+    const liveColumns = () => withOptionUpdates(columns);
+    const liveTableColumns = () => withOptionUpdates(tableLayoutColumns);
     const { query, reads, updates, listeners, key: queryKey } = rows;
     function reportReadError(error: unknown) {
       if (rowQuery.value === rows) showWorkspaceNotification(errorToString(error), 'error');
@@ -333,6 +337,9 @@ export function useTableView() {
       revision: layout.revision,
       get columns() {
         return liveColumns();
+      },
+      get tableColumns() {
+        return liveTableColumns();
       },
       rowHeight: view?.rowHeight ?? 36,
       table: {

@@ -81,6 +81,7 @@ const props = withDefaults(
     tableRows?: BaseQueryRowReader;
     columns?: readonly BaseGridColumn[];
     hiddenColumns?: readonly BaseGridColumn[];
+    titleColumnId?: string | null;
     frozenColumnCount?: number;
     groupColumnId?: string;
     groupDateUnit?: BaseGridDateGroupUnit;
@@ -110,6 +111,7 @@ const props = withDefaults(
     tableRows: undefined,
     columns: undefined,
     hiddenColumns: undefined,
+    titleColumnId: undefined,
     frozenColumnCount: undefined,
     groupColumnId: undefined,
     groupDateUnit: undefined,
@@ -146,6 +148,7 @@ const grid = useGridRuntime({
   columns: computed(() => props.columns),
   showAddColumn: shouldShowAddColumn,
   hiddenColumns: computed(() => props.hiddenColumns ?? props.table.hiddenColumns),
+  titleColumnId: computed(() => props.titleColumnId),
   frozenColumnCount: computed(() => props.frozenColumnCount),
   groupColumnId: computed(() => props.groupColumnId ?? props.table.groupColumnId),
   groupDateUnit: computed(() => props.groupDateUnit ?? props.table.groupDateUnit),

@@ -1,4 +1,5 @@
 import { reportDirectCellWrite } from '../../../shared/orchestration/reportDirectCellWrite';
+import { recordTitleColumn } from '../../../../shared/features/baseDocument/recordTitle';
 import { useBaseRowSubscription } from '../../rowWindowTransport/useBaseRowSubscription';
 import { useFrameBatch } from '@linnya/renderer-ui';
 import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
@@ -52,6 +53,7 @@ export interface UseRecordDetailOptions {
   readonly rowId: ComputedRef<string | null>;
   readonly columns: ComputedRef<readonly BaseGridColumn[]>;
   readonly hiddenColumns: ComputedRef<readonly BaseGridColumn[]>;
+  readonly titleColumnId?: ComputedRef<string | null | undefined>;
   readonly editorRegistry: ComputedRef<GridCellEditorRegistry>;
   readonly translate: ComputedRef<GridTranslateFn>;
   readonly preloaded?: ComputedRef<BaseRecordDetailPreload | null>;
@@ -66,7 +68,19 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
   const allFieldEntries = computed(() =>
     mergeAllDetailColumns(options.columns.value, options.hiddenColumns.value)
   );
-  const splitFields = computed(() => splitDetailTitleAndFields(allFieldEntries.value));
+  const resolvedTitleColumnId = computed<string | null>(() => {
+    const explicit = options.titleColumnId?.value;
+    if (explicit !== undefined) return explicit;
+    return (
+      recordTitleColumn(
+        allFieldEntries.value.map(entry => entry.column),
+        options.columns.value
+      )?.id ?? null
+    );
+  });
+  const splitFields = computed(() =>
+    splitDetailTitleAndFields(allFieldEntries.value, resolvedTitleColumnId.value)
+  );
   const allColumnIds = computed(() => allFieldEntries.value.map(entry => entry.column.id));
 
   const record = shallowRef<BaseWindowRow | null>(null);

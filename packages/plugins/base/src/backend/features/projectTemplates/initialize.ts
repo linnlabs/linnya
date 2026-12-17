@@ -11,6 +11,7 @@ import { readLayout } from '../baseDocument/content';
 import { editLayout } from '../baseDocument/editLayout';
 import { changeColumn } from '../columnManagement/manageColumns';
 import { templates } from './catalog';
+import { recordTitleColumn } from '../../../shared/features/baseDocument/recordTitle';
 
 export function initializeTemplate(
   db: PluginSqliteDatabasePort,
@@ -102,12 +103,13 @@ export function initializeTemplate(
         }
         if (spec.example === undefined) continue;
         step = `${spec.name} · 示例记录`;
+        const titleColumn = recordTitleColumn(layout.columns);
         const result = records.write({
           kind: 'create',
           expectedRevision: 0,
           containerId: id,
           positionKey: '0000000001',
-          cells: { [columns[0].columnId]: { value: spec.example } },
+          cells: titleColumn ? { [titleColumn.columnId]: { value: spec.example } } : {},
         });
         if (result.kind !== 'written') throw new Error(result.kind);
       }

@@ -234,6 +234,74 @@ it('creates card views with three body fields and retains longer explicit layout
   ).toEqual(choices);
 });
 
+it('reads a hidden title column through the row window and resolves the same title column on frontend and backend', async ({ onTestFinished }) => {
+  const p = await baseProject();
+  onTestFinished(p.close);
+  const layout = editLayout(p.db, p.projectId, p.tableId, 1, {
+    kind: 'bind',
+    columns: [
+      {
+        columnId: 'stage',
+        type: 'status',
+        label: '阶段',
+        options: [{ id: 'doing', name: '进行中', category: 'doing', color: 'blue' }],
+      },
+      { columnId: 'title', type: 'text', label: '标题' },
+      { columnId: 'price', type: 'number', label: '报价' },
+    ],
+  });
+  editLayout(p.db, p.projectId, p.tableId, layout.revision, {
+    kind: 'add',
+    view: {
+      id: 'board',
+      name: '看板',
+      type: 'kanban',
+      visibleColumns: [{ columnId: 'stage' }, { columnId: 'price' }],
+      filter: { kind: 'all', terms: [] },
+      order: { hasSort: false, sorts: [] },
+      group: { columnId: 'stage' },
+      rowHeight: 36,
+    },
+  });
+  const created = p.records.write({
+    kind: 'create',
+    containerId: p.tableId,
+    expectedRevision: 0,
+    positionKey: '1',
+    cells: {
+      stage: { value: 'doing' },
+      title: { value: '隐藏标题值' },
+      price: { value: 100 },
+    },
+  });
+  if (created.kind !== 'written') throw new Error(created.kind);
+  const current = readLayout(p.db, p.tableId);
+  const viewColumns = current.views[0].visibleColumns.map(item =>
+    current.columns.find(column => column.columnId === item.columnId)!
+  );
+  const { recordTitleColumn } = await import(
+    '../base/src/shared/features/baseDocument/recordTitle'
+  );
+  const { titleField } = await import(
+    '../base/src/backend/features/rowWindow/relationTitles'
+  );
+  expect(recordTitleColumn(current.columns, viewColumns)?.columnId).toBe('title');
+  expect(titleField(current.columns)).toBe('title');
+  const { createBaseRows } = await import(
+    '../base/src/backend/features/rowWindow/runtime'
+  );
+  const { source } = createBaseRows(p.open)(p.db, p.projectId);
+  const page = await source.readWindow({
+    containerId: p.tableId,
+    sorts: [],
+    filter: { kind: 'all', terms: [] },
+    columnIds: ['stage', 'price', 'title'],
+    window: { kind: 'range', start: 0, limit: 1 },
+  });
+  expect(page.rows[0]?.cells.title).toBe('隐藏标题值');
+  expect(page.rows[0]?.cells.stage).toBe('doing');
+});
+
 it('旧视图沿用首列冻结，四档行高和冻结范围随视图保存', async () => {
   const p = await baseProject();
   try {

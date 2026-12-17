@@ -22,6 +22,7 @@ const props = withDefaults(
     hasGroupsPort?: boolean;
     allColumns: readonly BaseGridColumn[];
     cardColumns: readonly BaseGridColumn[];
+    titleColumnId?: string | null;
     translate?: GridTranslateFn;
   }>(),
   {
@@ -119,6 +120,7 @@ function onGroupClear(): void {
       view="gallery"
       :columns="allColumns"
       :excluded-id="activeCoverColumn?.id"
+      :title-column-id="titleColumnId"
       :selected="cardColumns"
       :label="tGallery('base.gallery.cardFieldsLabel')"
       :count-label="tGallery('base.gallery.cardFieldsCount', { count: cardColumns.length })"

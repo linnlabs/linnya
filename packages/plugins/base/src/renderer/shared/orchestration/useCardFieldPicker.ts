@@ -8,9 +8,12 @@ export function useCardFieldPicker(
   all: () => readonly BaseGridColumn[],
   excluded: () => string | undefined,
   selected: () => readonly BaseGridColumn[],
-  update: (ids: string[]) => void
+  update: (ids: string[]) => void,
+  titleColumnId?: () => string | null | undefined
 ) {
-  const configurableColumns = computed(() => configurableCardFields(all(), excluded()));
+  const configurableColumns = computed(() =>
+    configurableCardFields(all(), excluded(), titleColumnId?.())
+  );
   const selectedCardIds = computed(() => new Set(selected().map(col => col.id)));
 
   const fieldsOpen = ref(false);

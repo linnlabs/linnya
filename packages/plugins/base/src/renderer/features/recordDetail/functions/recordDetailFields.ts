@@ -1,5 +1,6 @@
 import type { BaseColumnTypeId } from '@plugin/base/shared';
 import type { BaseGridColumn } from '../../grid';
+import { recordTitleColumn } from '../../../../shared/features/baseDocument/recordTitle';
 import type { RecordDetailMessageKey } from '../definitions/recordDetailMessages';
 import type {
   BaseRecordDetailBacklinkGroup,
@@ -30,18 +31,30 @@ export function mergeAllDetailColumns(
 }
 
 /**
- * 拆分顶部标题列（首列）与下方字段区列清单。
+ * 拆分顶部标题列与正文列。标题列取整表布局的第一个文字列，没有文字列时取视图首列；
+ * 调用方给出已解析的 titleColumnId 时以它为准。标题列不再重复列入正文。
  */
-export function splitDetailTitleAndFields(entries: readonly BaseRecordDetailFieldEntry[]): {
+export function splitDetailTitleAndFields(
+  entries: readonly BaseRecordDetailFieldEntry[],
+  titleColumnId?: string | null
+): {
   readonly titleEntry: BaseRecordDetailFieldEntry | null;
   readonly fieldEntries: readonly BaseRecordDetailFieldEntry[];
 } {
   if (entries.length === 0) {
     return { titleEntry: null, fieldEntries: [] };
   }
+  const resolvedId =
+    titleColumnId === undefined
+      ? recordTitleColumn(entries.map(entry => entry.column))?.id
+      : titleColumnId;
+  const titleEntry =
+    resolvedId == null
+      ? null
+      : (entries.find(entry => entry.column.id === resolvedId) ?? null);
   return {
-    titleEntry: entries[0],
-    fieldEntries: entries.slice(1),
+    titleEntry,
+    fieldEntries: titleEntry ? entries.filter(entry => entry !== titleEntry) : [...entries],
   };
 }
 

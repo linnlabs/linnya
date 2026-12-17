@@ -85,6 +85,7 @@ const props = withDefaults(
     rowId: string | null;
     columns: readonly BaseGridColumn[];
     hiddenColumns?: readonly BaseGridColumn[];
+    titleColumnId?: string | null;
     editorRegistry?: GridCellEditorRegistry;
     expanded?: boolean;
     restoreFocus?: () => void;
@@ -107,6 +108,7 @@ const props = withDefaults(
   }>(),
   {
     hiddenColumns: () => [],
+    titleColumnId: undefined,
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     expanded: undefined,
     restoreFocus: undefined,
@@ -165,6 +167,7 @@ const detail = useRecordDetail({
   rowId: computed(() => props.rowId),
   columns: computed(() => props.columns),
   hiddenColumns: computed(() => props.hiddenColumns ?? props.table.hiddenColumns ?? []),
+  titleColumnId: computed(() => props.titleColumnId),
   editorRegistry: computed(() => props.editorRegistry),
   translate: computed(() => props.translate),
   preloaded: computed(() => props.preloaded ?? null),

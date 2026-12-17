@@ -15,6 +15,7 @@ import { useRecoveredGeneration } from './recoveredGeneration';
 import { restoreVisibleSlots } from './visibleColumnSlots';
 import { groupedDetail, resolveGroupKeyIdForCell, type GroupedDetailSource } from './groupedDetail';
 import { cardFieldLayout } from './cardFieldLayout';
+import { recordTitleColumn } from '../../../shared/features/baseDocument/recordTitle';
 import { BaseRecordDetailPanel, useRecordDetailOpen } from '../recordDetail';
 import { withSavedRelativeDates } from './useViewSettings';
 import { useViewFind } from './useViewFind';
@@ -57,6 +58,7 @@ const props = defineProps<{
   view?: BaseView;
   autoCover?: string;
   columns?: readonly BaseGridColumn[];
+  tableColumns?: readonly BaseGridColumn[];
   rowHeight?: BaseGridRowHeight;
   toolbarFilter?: BaseView['filter'];
 }>();
@@ -211,6 +213,9 @@ const allColumns = computed(() => [
   ...(props.columns ?? []),
   ...(props.table?.hiddenColumns ?? []),
 ]);
+const recordTitle = computed(() =>
+  recordTitleColumn(props.tableColumns ?? allColumns.value, props.columns ?? [])
+);
 // 文件列：表格页持有一份运行时（状态缓存、等你确认的统计、整批修复），网格、详情、卡片注入使用。
 // 统计和整批修复读全表数据源，不受当前视图筛选影响；写入进同一个撤销栈。
 const fileLinks = useFileLinks({
@@ -258,7 +263,9 @@ const boardKey = computed(() => {
 });
 function saveCardFields(ids: readonly string[]) {
   if (props.view)
-    emit('settings', { visibleColumns: cardFieldLayout(props.view, ids, allColumns.value[0]?.id) });
+    emit('settings', {
+      visibleColumns: cardFieldLayout(props.view, ids, recordTitle.value?.id),
+    });
 }
 const pendingRevealColumnId = shallowRef<string | null>(null);
 watch(
@@ -389,6 +396,7 @@ defineExpose({ dismissCellSelection });
         :table="tableWindow"
         :columns="allColumns"
         :card-column-ids="tableWindow.columnIds"
+        :title-column-id="recordTitle?.id ?? null"
         :collapsed-group-keys="collapsedKeys"
         @update:collapsed-group-keys="emit('settings', { collapsedGroupKeys: $event })"
         :group-column-id="view.group?.columnId"
@@ -406,6 +414,7 @@ defineExpose({ dismissCellSelection });
         :table="tableWindow"
         :columns="allColumns"
         :card-column-ids="tableWindow.columnIds"
+        :title-column-id="recordTitle?.id ?? null"
         :group-column-id="view.group?.columnId ?? null"
         :group-date-unit="view.group?.dateUnit"
         :collapsed-group-keys="collapsedKeys"
@@ -449,6 +458,7 @@ defineExpose({ dismissCellSelection });
           :active-detail-row-id="detailRow"
           :editor-registry="editorRegistry"
           :columns="columns"
+          :title-column-id="recordTitle?.id ?? null"
           :row-height="rowHeight"
           :empty-text="emptyText"
           :external-batch-bar="true"
@@ -471,6 +481,7 @@ defineExpose({ dismissCellSelection });
         :preloaded="detailController.preloaded.value"
         :columns="columns ?? []"
         :hidden-columns="tableWindow.hiddenColumns"
+        :title-column-id="recordTitle?.id ?? null"
         :editor-registry="editorRegistry"
         :translate="translate"
         :restore-focus="restoreGridFocus"

@@ -34,6 +34,7 @@ export function useGridBatchActions(deps: {
     ReturnType<typeof useGridColumnLayout>,
     'allColumnIds' | 'resolvedColumns' | 'columnById'
   >;
+  titleColumnId: Ref<string | null | undefined>;
   copyController: Pick<ReturnType<typeof useGridCopyController>, 'copyRows'>;
   structureOps: Pick<ReturnType<typeof useGridStructureOps>, 'deleteRowsBySnapshots'>;
   undoHistory: Pick<ReturnType<typeof useTableUndoHistory>, 'recordStep'>;
@@ -105,7 +106,7 @@ export function useGridBatchActions(deps: {
     batchActionBusy.value = true;
     batchEditError.value = null;
     try {
-      const titleColId = deps.columnLayout.allColumnIds.value[0];
+      const titleColId = deps.titleColumnId.value ?? undefined;
       const fetchColumnIds =
         titleColId && titleColId !== columnId ? [titleColId, columnId] : [columnId];
       const rows = await deps.rowSelection.resolveCheckedRows({

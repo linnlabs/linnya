@@ -32,6 +32,7 @@ import { getWorkspaceNavigationPort } from '@plugin/renderer/workspaceNavigation
 import { listRelationTargetTables } from '../functions/gridLinkedRow';
 import { countTableRows, readTableRowsById } from '../../rowWindowTransport';
 import { windowRowTitle } from '../functions/gridBatchSetValues';
+import { recordTitleColumn } from '../../../../shared/features/baseDocument/recordTitle';
 
 /**
  * 网格运行时薄装配层：按职责组合列布局、窗口缓存、视口滚动、选区键盘与就地编辑。
@@ -176,6 +177,14 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
   const activeCellRef = computed(() => selectionAndKeyboard.selectionState.value.active);
   const hiddenColumnsRef = computed(() => options.hiddenColumns?.value ?? []);
+  const resolvedTitleColumnId = computed<string | null>(() => {
+    const explicit = options.titleColumnId?.value;
+    if (explicit !== undefined) return explicit;
+    const visible = columnLayout.resolvedColumns.value;
+    return (
+      recordTitleColumn([...visible, ...hiddenColumnsRef.value], visible)?.id ?? null
+    );
+  });
 
   const pasteAndFill = useGridPasteAndFill({
     source: sourceRef,
@@ -305,6 +314,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
   const batch = useGridBatchActions({
     sourceRef, containerIdRef, displayGrouped, viewportRef, rowSelection, columnLayout, copyController,
+    titleColumnId: resolvedTitleColumnId,
     structureOps, undoHistory, applyConfirmedWriteUnified, refreshActiveRows,
     notifyStatisticsDataChanged: () => notifyStatisticsDataChanged?.(),
     copyLimits: options.copyLimits, translate: options.translate,
@@ -358,9 +368,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     translate: options.translate,
     countTableRows,
     focusCell: focusCellById,
-    // 标题列是布局里的第一列，与批量设置冲突提示同一取法。
+    // 重复值提示里的行名与批量冲突提示共用记录标题列规则。
     readRowTitles: async rowIds => {
-      const titleColumnId = columnLayout.allColumnIds.value[0];
+      const titleColumnId = resolvedTitleColumnId.value;
       if (!titleColumnId) return new Map();
       const rows = await readTableRowsById(containerIdRef.value, [titleColumnId], rowIds);
       return new Map(rows.map(row => [row.rowId, windowRowTitle(row, titleColumnId)]));

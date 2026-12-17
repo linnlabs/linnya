@@ -9,7 +9,7 @@
 | [`definitions/recordDetailTypes.ts`](./definitions/recordDetailTypes.ts) | 字段条目、反向引用条目与视图内导航状态类型 |
 | [`definitions/recordDetailMessages.ts`](./definitions/recordDetailMessages.ts) | 详情面板本地文案键（`base.detail.*`）与中英文默认值表 |
 | [`functions/detailWidth.ts`](./functions/detailWidth.ts) | 详情栏宽度范围、拖动后的宽度、本机存值解析，以及并排 / 浮起判断 |
-| [`functions/recordDetailFields.ts`](./functions/recordDetailFields.ts) | 合并可见列与隐藏列（去重）、拆分顶部标题列与正文列、解析反查字段名；空值与通栏判断、位置行文案选择、“被引用”分区出现条件、详情 `Esc` 是否该关面板 |
+| [`functions/recordDetailFields.ts`](./functions/recordDetailFields.ts) | 合并可见列与隐藏列（去重）、按记录标题规则拆分顶部标题列与正文列、解析反查字段名；空值与通栏判断、位置行文案选择、“被引用”分区出现条件、详情 `Esc` 是否该关面板 |
 | [`functions/recordHistoryView.ts`](./functions/recordHistoryView.ts) | 把 `source.readHistory` 的账目换成详情栏条目：执行者名称、时间、整行动作说明、按当前表头的列名，以及哪些旧值可以恢复 |
 | [`orchestration/useRecordHistory.ts`](./orchestration/useRecordHistory.ts) | 切行或行版本变化时重读改动记录，丢弃过期回包 |
 | [`orchestration/useRecordDetailWidth.ts`](./orchestration/useRecordDetailWidth.ts) | 左缘把手的拖动与键盘调宽、松手后存到本机、观察所在横向区宽度决定是否浮起 |
@@ -28,7 +28,7 @@
 ## 关键不变量
 
 1. **同一套显示与编辑器**：[全部 21 种列类型](../grid/functions/cellEditorRegistrations.ts)（含文件列）均通过 `GridCellEditorRegistry`、`BaseGridCellDisplay`、`BaseGridCellEditor`、`BaseGridChoiceAndDateEditor`、`BaseGridColorEditor` 与 `BaseGridStructuredEditor` 呈现和编辑，不另建第二套编辑器。
-2. **完整列与隐藏列**：标题列固定在顶部，其余可见字段排成属性表：左列字段名（带 12px 类型图标，列宽 104px 与任务事实共用），右列值，单行值高 28px 与原位编辑框一致；多行长文本和有图的图片列改为名在上、值在下占满整宽；隐藏字段默认折叠到底部按钮下（表格视图写“N 个隐藏字段”，看板与画廊写“N 个未显示在卡片上的字段”），按需展开查看与编辑；“被引用”区块紧随字段区末尾。
+2. **完整列与隐藏列**：标题列取整张表按布局顺序的第一个文字列，表里没有文字列时退回当前视图第一列；标题列在当前视图被隐藏时仍读取并显示在顶部，且不再重复进入正文或隐藏字段。其余可见字段排成属性表：左列字段名（带 12px 类型图标，列宽 104px 与任务事实共用），右列值，单行值高 28px 与原位编辑框一致；多行长文本和有图的图片列改为名在上、值在下占满整宽；隐藏字段默认折叠到底部按钮下（表格视图写“N 个隐藏字段”，看板与画廊写“N 个未显示在卡片上的字段”），按需展开查看与编辑；“被引用”区块紧随字段区末尾。
 3. **外观、快捷键与浮层栈**：容器结构严格绑定 `@linnya/renderer-ui` 的 `DETAIL_PANE_CLASSES`；面板打开期间一直登记在 `useEscapeLayer` 浮层栈里（编辑时也不出栈），之后打开的字段浮层、菜单都压在它上面，`Esc` 先关它们。面板这一层收到 `Esc` 时：正在原位编辑就只取消编辑并把焦点还给该字段；否则只有焦点在面板里（或焦点落在页面空白处、或处于放大查看）才关闭面板，焦点在表格里按 `Esc` 留给表格自己处理。关闭时调用 `restoreFocus`（或回退到打开前的网格单元格）归还焦点；上一条 / 下一条记录支持面板内 `K` / `J` 与文档内 `Alt+ArrowUp` / `Alt+ArrowDown`（编辑或模态浮层打开时不拦截），放大 / 还原支持 `Cmd/Ctrl+Enter`。
 4. **数据源隔离与两种读法**：只通过 `BaseRowWindowSource`（`locate`、`count`、`readWindow`、`writeCell`、`readBacklinks`、`readHistory`、`subscribe`）工作。表格页的 `table.source` 按当前视图读，传入的筛选、排序会被换成视图的；本条被当前筛选排除、同表被引用记录这类按全表读的取数只能走另给的 `tableRows`（`BaseQueryRowReader`，照传入查询读），两者类型不同，不能互相顶替。分组网格里位置和上下条按屏幕顺序（组的先后、组内顺序）；编辑当前记录期间收到的远端变更推迟到提交或取消后再刷新，守住草稿与版本冲突语义。
 5. **原位编辑**：标题原位重命名复用 `@linnya/renderer-ui` 的多行 `InlineTextInput`（`multiline`），阅读态预留同款边框与内边距，切换时高度与文字位置不跳；`Enter` 提交、`Shift+Enter` 不换行也不提交、`Esc` 取消、失焦提交，输入法组字中不提前提交；冲突与错误状态紧随标题下方呈现。其余正文文字类字段沿用 `BaseGridCellEditor`，浮层类字段点外部即提交草稿，与网格一致。

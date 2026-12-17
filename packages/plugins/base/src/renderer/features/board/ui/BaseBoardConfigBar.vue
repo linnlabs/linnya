@@ -16,6 +16,7 @@ const props = withDefaults(
     activeGroupColumn: BaseBoardSelectableColumn | null;
     allColumns: readonly BaseGridColumn[];
     cardColumns: readonly BaseGridColumn[];
+    titleColumnId?: string | null;
     translate?: GridTranslateFn;
   }>(),
   {
@@ -73,6 +74,7 @@ function handleGroupSelect(value: string | null): void {
       view="board"
       :columns="allColumns"
       :excluded-id="activeGroupColumn?.id"
+      :title-column-id="titleColumnId"
       :selected="cardColumns"
       :label="tBoard('base.board.cardFieldsLabel')"
       :count-label="tBoard('base.board.cardFieldsCount', { count: cardColumns.length })"

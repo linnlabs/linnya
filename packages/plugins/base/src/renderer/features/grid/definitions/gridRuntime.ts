@@ -35,6 +35,7 @@ export interface GridRuntimeOptions {
   readonly columns: Ref<readonly BaseGridColumn[] | undefined>;
   readonly showAddColumn?: Ref<boolean>;
   readonly hiddenColumns?: Ref<readonly BaseGridColumn[] | undefined>;
+  readonly titleColumnId?: Ref<string | null | undefined>;
   readonly frozenColumnCount?: Ref<number | undefined>;
   readonly groupColumnId?: Ref<string | undefined>;
   readonly groupDateUnit?: Ref<BaseGridDateGroupUnit | undefined>;

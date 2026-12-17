@@ -420,7 +420,7 @@ export async function executeBaseCommand(
           fromIndex: command.fromIndex,
           limit: command.limit,
         });
-        const titleColumnId = titleField(layout.columns);
+        const titleColumnId = titleField(layout.columns, columns);
         return {
           ok: true as const,
           result: {
