@@ -57,9 +57,11 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
     try {
       await execute();
       fixtureChecks.push({ label, branch, outcome: 'pass' });
+      return true;
     } catch (error) {
       if (!['NOT_FOUND', 'TARGET_NOT_UNIQUE', 'NOT_VISIBLE', 'STALE_REF', 'HIT_TEST_BLOCKED', 'TIMEOUT'].includes(error.code)) throw error;
       fixtureChecks.push({ label, branch, outcome: 'blocked-by-precondition', code: error.code, message: error.message });
+      return false;
     }
   }
   async function fork(instance, regression, traverse, setup = false) {
@@ -103,7 +105,10 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
       if (pilot === 'editor') {
         if (regression) {
           await exerciseEditorChecks(run, seed, check);
-          await exerciseEditorTransitions(run, seed, check);
+          // 中断的检查会留下弹窗，挡住后面每一项；重载回到干净页面，一处过时只损失一项。
+          await exerciseEditorTransitions(run, seed, async (label, execute) => {
+            if (!await check(label, execute)) await run.reload();
+          });
         } else await exploreEditorFrontier(run, { pilot, seed, inventory, frontier, queue, branch }, check);
         return;
       }

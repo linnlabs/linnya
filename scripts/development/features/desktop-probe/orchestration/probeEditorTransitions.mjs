@@ -1,4 +1,4 @@
-import { paragraph, selectParagraph } from './probeEditorPilot.mjs';
+import { paragraph, selectParagraph, showExistingAnnotation } from './probeEditorPilot.mjs';
 
 // 普通遍历会在切换文档后丢失剪贴板、当前选区或待审修订。这些跨状态断言需要连续执行。
 export async function exerciseEditorTransitions(run, seed, check) {
@@ -70,7 +70,9 @@ export async function exerciseEditorTransitions(run, seed, check) {
     await click('新增段落批注', `${paragraph} .annotation-handle`);
     await run.fill('输入待取消的合成批注', { selector: '.new-annotation textarea' }, '待取消的合成批注');
     const cancel = await click('取消本次批注', '.new-annotation .cancel-icon');
-    const kept = await run.evaluate(`!document.querySelector('.new-annotation') && document.querySelector('.annotation-panel')?.innerText.includes('核对采样日期')`);
+    const discarded = await run.evaluate(`!document.querySelector('.new-annotation')`);
+    const annotation = await showExistingAnnotation(run);
+    const kept = discarded && await run.evaluate(`document.querySelector('${annotation}')?.innerText.includes('核对采样日期')`);
     run.check('form', '取消创建保留已有批注', kept);
     run.verify(cancel, kept);
   });
@@ -104,18 +106,18 @@ export async function exerciseEditorTransitions(run, seed, check) {
   });
   await check('批注编辑取消', async () => {
     await open(docs.article, '已有批注');
-    await run.action('右移至批注栏', 'scroll', { selector: '.document-pane .editor-shell' }, { dx: 300, dy: 0 });
-    await hover('显示批注操作', '.annotation-panel');
-    await click('编辑现有批注', '.annotation-panel .edit-icon');
+    const annotation = await showExistingAnnotation(run);
+    await click('编辑现有批注', `${annotation} .edit-icon`);
     await click('取消编辑批注', '.annotation-editor .cancel-icon');
-    await run.action('回到正文左侧', 'scroll', { selector: '.document-pane .editor-shell' }, { dx: -300, dy: 0 });
+    if (annotation === '.annotation-panel')
+      await run.action('回到正文左侧', 'scroll', { selector: '.document-pane .editor-shell' }, { dx: -300, dy: 0 });
   });
   await check('块内容弹窗', async () => {
     await open(docs.article, '段落来源与抽取');
     await menu(paragraph, 'view-markdown-source', '查看 Markdown 原文');
     await key('Escape');
     await menu(paragraph, 'extract-to-note', '提取为新文档');
-    await click('展开笔记位置', '.note-extraction [aria-label=放在]');
+    await click('展开笔记位置', '.note-extraction [aria-label=保存位置]');
     await click('选回已选中的项目根目录', '.select-option[aria-selected=true]');
     await key('Escape');
     await key('Escape');
