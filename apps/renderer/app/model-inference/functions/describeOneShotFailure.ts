@@ -1,13 +1,16 @@
 import { GenerationStreamError } from '../definitions/generationStream';
+import { MODEL_QUOTA_FAILURE_CODES } from '../definitions/modelFailureCodes';
 import { OneShotGenerationError } from '../definitions/oneShotGeneration';
 import type { ModelInferenceMessageKey } from '../definitions/modelInferenceMessageCatalog';
 import { resolveCurrentModelInferenceMessage } from './resolveCurrentModelInferenceMessage';
 
-const MESSAGE_KEY_BY_CODE: ReadonlyMap<string, ModelInferenceMessageKey> = new Map([
-  ['provider_quota_exhausted', 'modelInference.oneShot.failure.quotaExhausted'],
-  ['provider_http_402', 'modelInference.oneShot.failure.quotaExhausted'],
-  ['quota_exceeded', 'modelInference.oneShot.failure.quotaExhausted'],
-  ['insufficient_quota', 'modelInference.oneShot.failure.quotaExhausted'],
+const MESSAGE_KEY_BY_CODE: ReadonlyMap<string, ModelInferenceMessageKey> = new Map<
+  string,
+  ModelInferenceMessageKey
+>([
+  ...MODEL_QUOTA_FAILURE_CODES.map(
+    code => [code, 'modelInference.oneShot.failure.quotaExhausted'] as const
+  ),
   // 供应商用同一个 429 表示额度用完和限流，状态码分不清，两种可能都要说明。
   ['provider_http_429', 'modelInference.oneShot.failure.providerLimit'],
   ['provider_stream_rate_limited', 'modelInference.oneShot.failure.rateLimited'],

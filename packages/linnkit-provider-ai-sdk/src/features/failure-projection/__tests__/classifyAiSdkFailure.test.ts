@@ -34,6 +34,83 @@ describe('classifyAiSdkFailure', () => {
     }
   });
 
+  it('把HTTP与流内429的明确额度信号投影为不可重试的额度耗尽', () => {
+    const responseBodyError = new APICallError({
+      message: 'quota explanation in message',
+      url: 'https://fixture.invalid/v1/chat/completions',
+      requestBodyValues: { messages: ['secret prompt'] },
+      statusCode: 429,
+      responseBody: JSON.stringify({
+        error: { code: 'insufficient_quota', message: 'sensitive quota explanation' },
+      }),
+      isRetryable: true,
+    });
+    const decodedDataError = new APICallError({
+      message: 'quota explanation in message',
+      url: 'https://fixture.invalid/v1/chat/completions',
+      requestBodyValues: { messages: ['secret prompt'] },
+      statusCode: 429,
+      data: {
+        error: { type: 'insufficient_quota', message: 'sensitive quota explanation' },
+      },
+      isRetryable: true,
+    });
+    for (const failure of [
+      classifyAiSdkFailure(responseBodyError, undefined),
+      classifyAiSdkFailure(decodedDataError, undefined),
+      classifyAiSdkFailure(
+        { status: 429, code: 'insufficient_quota' },
+        undefined,
+        'provider_stream'
+      ),
+      classifyAiSdkFailure(
+        { status: 429, type: 'insufficient_quota' },
+        undefined,
+        'provider_stream'
+      ),
+    ]) {
+      expect(failure).toEqual({
+        kind: 'provider',
+        code: 'provider_quota_exhausted',
+        retryable: false,
+      });
+      expect(JSON.stringify(failure)).not.toContain('sensitive');
+    }
+  });
+
+  it('没有明确code或type的429即使文案包含quota仍按限流重试', () => {
+    const httpError = new APICallError({
+      message: 'Temporary rate limit; quota mentioned in diagnostic text',
+      url: 'https://fixture.invalid/v1/chat/completions',
+      requestBodyValues: { messages: ['secret prompt'] },
+      statusCode: 429,
+      responseBody: JSON.stringify({
+        error: { message: 'Temporary rate limit; quota mentioned in diagnostic text' },
+      }),
+      isRetryable: true,
+    });
+    const errorWithStatus = Object.assign(
+      new Error('Temporary rate limit; quota mentioned in diagnostic text'),
+      { status_code: 429 }
+    );
+    for (const failure of [
+      classifyAiSdkFailure(httpError, undefined),
+      classifyAiSdkFailure(
+        { status: 429, message: 'Temporary rate limit; quota mentioned' },
+        undefined,
+        'provider_stream'
+      ),
+      classifyAiSdkFailure(errorWithStatus, undefined, 'provider_stream'),
+    ]) {
+      expect(failure).toEqual({
+        kind: 'provider',
+        code: 'provider_http_429',
+        retryable: true,
+        retry_category: 'rate_limit',
+      });
+    }
+  });
+
   it('损坏工具参数明确属于输出重试，而非法工具调用仍不可重试', () => {
     expect(
       classifyAiSdkFailure(new AiSdkToolCallError('provider_tool_arguments_invalid'), undefined)

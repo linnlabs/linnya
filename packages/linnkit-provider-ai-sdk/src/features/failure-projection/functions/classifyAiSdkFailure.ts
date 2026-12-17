@@ -70,6 +70,12 @@ function classifyProviderSemanticFailure(error: APICallError): string | undefine
 }
 
 function classifyApiCallResponseDetail(error: APICallError): AiSdkFailureProjection | undefined {
+  if (error.statusCode === 400 || error.statusCode === 429) {
+    const structured = readApiCallStructuredProviderFields(error);
+    if (structured !== undefined && hasStructuredQuotaSignal(structured)) {
+      return { kind: 'provider', code: 'provider_quota_exhausted', retryable: false };
+    }
+  }
   const detailCategory = readProviderDetail(error.responseBody);
   if (detailCategory === 'invalid_prompt') {
     return { kind: 'provider', code: 'provider_invalid_prompt', retryable: false };
@@ -80,7 +86,7 @@ function classifyApiCallResponseDetail(error: APICallError): AiSdkFailureProject
   if (detailCategory === 'unsupported') {
     return { kind: 'protocol', code: 'provider_feature_unsupported', retryable: false };
   }
-  // 部分兼容服务把明确的额度/鉴权拒绝也编码为400，不能落成原因不明的请求拒绝。
+  // 部分兼容服务把明确的鉴权等拒绝也编码为400，不能落成原因不明的请求拒绝。
   return error.statusCode === 400 ? classifyRequestRejection(detailCategory) : undefined;
 }
 
@@ -95,7 +101,6 @@ interface StructuredProviderError {
 }
 
 type ProviderErrorDetailCategory =
-  | 'quota'
   | 'rate_limit'
   | 'overload'
   | 'timeout'
@@ -130,9 +135,16 @@ function readHttpStatus(value: unknown): number | undefined {
     : undefined;
 }
 
+function hasStructuredQuotaSignal(
+  error: Pick<StructuredProviderError, 'code' | 'type'>
+): boolean {
+  return [error.code, error.type].some(
+    value => value !== undefined && /(insufficient[_ -]?quota|quota|usage[_ -]?limit)/u.test(value)
+  );
+}
+
 function classifyProviderDetail(detail: string): ProviderErrorDetailCategory | undefined {
   if (detail.includes('invalid_prompt')) return 'invalid_prompt';
-  if (/(insufficient[_ -]?quota|quota|usage limit)/u.test(detail)) return 'quota';
   if (/(rate[_ -]?limit|too[_ -]?many[_ -]?requests|rate limit)/u.test(detail)) {
     return 'rate_limit';
   }
@@ -343,6 +355,23 @@ function readStructuredProviderError(
   );
 }
 
+function readDecodedJsonProviderFields(value: string | undefined): StructuredProviderError | undefined {
+  if (typeof value !== 'string' || value.length === 0) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return readStructuredProviderError(parsed);
+  } catch {
+    return undefined;
+  }
+}
+
+/** 只取已解码错误 envelope 的结构化 code/type，额度判定不读取 message 文案。 */
+function readApiCallStructuredProviderFields(error: APICallError): StructuredProviderError | undefined {
+  const decodedData = error.data === undefined ? undefined : readStructuredProviderError(error.data);
+  const decodedBody = readDecodedJsonProviderFields(error.responseBody);
+  return mergeStructuredProviderErrors(decodedData ?? {}, decodedBody);
+}
+
 function readBoundedDiagnosticString(value: string | undefined): string | undefined {
   return value !== undefined && value.length <= 128 ? value : undefined;
 }
@@ -372,8 +401,6 @@ function classifyRequestRejection(
       return { kind: 'provider', code: 'provider_request_too_large', retryable: false };
     case 'unsupported':
       return { kind: 'protocol', code: 'provider_feature_unsupported', retryable: false };
-    case 'quota':
-      return { kind: 'provider', code: 'provider_quota_exhausted', retryable: false };
     case 'authentication':
       return { kind: 'provider', code: 'provider_http_401', retryable: false };
     case 'permission':
@@ -397,6 +424,12 @@ function classifyStructuredProviderError(error: StructuredProviderError): AiSdkF
   // AI SDK 7 会从 response.failed 的 message 推断出 500；canonical code 仍按流中途失败语义保持稳定。
   if (error.type === 'response.failed' && (error.status === undefined || error.status >= 500)) {
     return { kind: 'provider', code: 'provider_stream_unavailable', retryable: true };
+  }
+  if (
+    (error.status === undefined || error.status === 400 || error.status === 429) &&
+    hasStructuredQuotaSignal(error)
+  ) {
+    return { kind: 'provider', code: 'provider_quota_exhausted', retryable: false };
   }
   const discriminator = `${error.type ?? ''} ${error.code ?? ''} ${error.reason ?? ''}`;
   if (error.status === undefined || error.status === 400) {
@@ -426,8 +459,6 @@ function classifyStructuredProviderError(error: StructuredProviderError): AiSdkF
     return { kind: 'transport', code: 'provider_stream_error', retryable: error.retryable };
   }
   switch (error.detail_category) {
-    case 'quota':
-      return { kind: 'provider', code: 'provider_quota_exhausted', retryable: false };
     case 'rate_limit':
       return {
         kind: 'provider',
@@ -451,9 +482,6 @@ function classifyStructuredProviderError(error: StructuredProviderError): AiSdkF
       return { kind: 'protocol', code: 'provider_feature_unsupported', retryable: false };
     case 'invalid_request':
       return { kind: 'provider', code: 'provider_http_400', retryable: false };
-  }
-  if (/(insufficient[_ -]?quota)/u.test(discriminator)) {
-    return { kind: 'provider', code: 'provider_quota_exhausted', retryable: false };
   }
   if (/(rate[_ -]?limit|too[_ -]?many[_ -]?requests)/u.test(discriminator)) {
     return {
