@@ -9,10 +9,9 @@ import type {
   EmbeddedMarkdownEditorOptions,
   EmbeddedMarkdownInsertion,
 } from '@linnya/plugin-host-contract/renderer/embeddedMarkdownEditor';
-import { createEmbeddedMarkdownImage } from './createEmbeddedMarkdownImage';
+import { createEmbeddedMarkdownExtensions } from './createEmbeddedMarkdownExtensions';
 import { createEmbeddedMarkdownInsertion } from './createEmbeddedMarkdownInsertion';
-import { createMarkdownDocumentExtensions } from '@linnya/markdown-document-core';
-import { createDocumentReferenceExtension } from '@/domains/editor/features/document-references';
+import { createEmbeddedMarkdownTableCellNotifications } from './createEmbeddedMarkdownTableCellNotifications';
 import { createEmbeddedMarkdownSpaceInput } from './createEmbeddedMarkdownSpaceInput';
 import { installEmbeddedMarkdownNavigation } from './installEmbeddedMarkdownNavigation';
 import { createEditorFocusBoundary } from '@/domains/editor/shared/focus';
@@ -28,7 +27,7 @@ export function createEmbeddedMarkdownEditor(
   const focus = createEditorFocusBoundary(options.element, () => options.onBlur?.());
   const editor = new Editor({
     element: options.element,
-    extensions: createMarkdownDocumentExtensions([createEmbeddedMarkdownImage(options), createDocumentReferenceExtension(undefined, focus.registerPortal)]),
+    extensions: createEmbeddedMarkdownExtensions(options, focus, createEmbeddedMarkdownTableCellNotifications()),
     editable: !options.readonly,
     editorProps: {
       // 根节点就是正文容器：与 createMarkdownDocumentFragment 的只读呈现共用 .markdown-document-content 规则（含首尾边距）。
