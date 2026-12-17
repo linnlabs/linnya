@@ -4,7 +4,7 @@
     :show="true"
     :position="position ?? { top: 0, left: 0 }"
     class="slides-element-property-toolbar"
-    :style="{ visibility: position ? 'visible' : 'hidden', maxWidth: `${Math.max(0, anchor.viewport.width - 16)}px` }"
+    :style="{ visibility: position ? 'visible' : 'hidden', maxWidth: `${anchor.viewport.width - 16}px` }"
     role="group"
     :aria-label="message('slides.elementProperties.label')"
     @pointerdown.stop

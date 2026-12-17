@@ -17,7 +17,7 @@ export interface SlidePageSize {
 }
 
 /** 界面只显示一位小数；不到 0.05 英寸会四舍五入成 0.0，不提示。 */
-export const MIN_VISIBLE_PAGE_OVERFLOW_INCHES = 0.05;
+const MIN_VISIBLE_PAGE_OVERFLOW_INCHES = 0.05;
 
 const PAGE_OVERFLOW_MESSAGE_KEYS: Readonly<Record<PageOverflowSide, ElementPropertyMessageKey>> = {
   top: 'slides.elementProperties.pageOverflow.top',
@@ -35,18 +35,12 @@ export function readTextPageOverflow(
   page: SlidePageSize,
 ): TextPageOverflow | null {
   if (target.targetKind !== 'text') return null;
-  if (!Number.isFinite(page.width) || !Number.isFinite(page.height) || page.width <= 0 || page.height <= 0) {
-    return null;
-  }
   const { x, y, w, h } = target.bounds;
-  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) {
-    return null;
-  }
   const candidates: readonly TextPageOverflow[] = [
-    { side: 'bottom', inches: roundMicroInch(y + h - page.height) },
-    { side: 'right', inches: roundMicroInch(x + w - page.width) },
-    { side: 'left', inches: roundMicroInch(-x) },
-    { side: 'top', inches: roundMicroInch(-y) },
+    { side: 'bottom', inches: y + h - page.height },
+    { side: 'right', inches: x + w - page.width },
+    { side: 'left', inches: -x },
+    { side: 'top', inches: -y },
   ];
   let worst: TextPageOverflow | null = null;
   for (const candidate of candidates) {
@@ -61,13 +55,7 @@ export function formatTextPageOverflowMessage(
   overflow: TextPageOverflow,
   message: ElementPropertyMessageResolver,
 ): string {
-  const rounded = Math.round(overflow.inches * 10) / 10;
   return message(PAGE_OVERFLOW_MESSAGE_KEYS[overflow.side], {
-    inches: rounded.toFixed(1),
+    inches: overflow.inches.toFixed(1),
   });
-}
-
-/** 消除二进制浮点加减误差，避免刚好 0.05 英寸被算成 0.04999999999999982 而漏报。 */
-function roundMicroInch(value: number): number {
-  return Math.round(value * 1_000_000) / 1_000_000;
 }
