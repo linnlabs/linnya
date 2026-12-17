@@ -119,7 +119,8 @@ export function ensureCoreSettingsContributionsRegistered(): void {
   // Settings Kit 示例页：只在开发模式出现，供新建设置页时对照抄写。
   registerSettingsContribution({
     id: 'kit-gallery',
-    title: '件套示例',
+    title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.componentGallery'],
+    titleMessageKey: 'settings.tabs.componentGallery',
     group: 'document-types',
     order: 900,
     component: KitGalleryTab,

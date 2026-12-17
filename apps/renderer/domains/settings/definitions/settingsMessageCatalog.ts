@@ -122,6 +122,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.agentSkill.trust.sameUser':
     '以你的系统账户在本机运行的任何程序都能调用这条命令，Linnya 无法区分调用来源。请只交给可信任的 Agent。',
   'settings.tabs.skills': 'Skill',
+  'settings.tabs.componentGallery': '设置组件示例',
   'settings.commandPermission.title': '命令权限',
   'settings.commandPermission.loading': '正在读取命令权限...',
   'settings.commandPermission.unavailable': '命令权限配置不可用。',
@@ -718,6 +719,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.agentSkill.trust.sameUser':
         'Any program running under your system account on this computer can invoke this command, and Linnya cannot distinguish between callers. Share it only with trusted agents.',
       'settings.tabs.skills': 'Skills',
+      'settings.tabs.componentGallery': 'Settings component examples',
       'settings.commandPermission.title': 'Command permissions',
       'settings.commandPermission.loading': 'Loading command permissions...',
       'settings.commandPermission.unavailable': 'Command permission settings are unavailable.',

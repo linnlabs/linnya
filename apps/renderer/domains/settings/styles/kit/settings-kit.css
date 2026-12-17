@@ -477,7 +477,7 @@
   align-items: center;
 }
 
-/* --- 件套示例页（仅开发模式） --- */
+/* --- 设置组件示例页（仅开发模式） --- */
 
 .kit-gallery-stack {
   display: flex;

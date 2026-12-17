@@ -20,6 +20,8 @@ export interface ProjectOverviewRowPresentation {
   readonly conversationText: (row: ProjectOverviewRow) => string;
   readonly pendingText: (row: ProjectOverviewRow) => string;
   readonly cellText: (id: ProjectOverviewColumnId, row: ProjectOverviewRow) => string;
+  /** 最近修改单元格的完整文字：先时间，后修改人；悬停提示用。 */
+  readonly modifiedText: (row: ProjectOverviewRow) => string;
   /** 看板卡片上的“最近修改”：与表格同序，先时间，后修改人。 */
   readonly boardWhenText: (row: ProjectOverviewRow) => string;
 }
@@ -104,6 +106,12 @@ export function useProjectOverviewRowPresentation(input: {
     }
   }
 
+  function modifiedText(row: ProjectOverviewRow): string {
+    const actor = modifiedActorText(row);
+    const time = timeText(row.lastModifiedAt);
+    return actor ? `${time} ${actor}` : time;
+  }
+
   function boardWhenText(row: ProjectOverviewRow): string {
     const actor = modifiedActorText(row);
     const time = timeText(row.lastModifiedAt);
@@ -119,6 +127,7 @@ export function useProjectOverviewRowPresentation(input: {
     conversationText,
     pendingText,
     cellText,
+    modifiedText,
     boardWhenText,
   };
 }

@@ -2,7 +2,7 @@
 
 设置页的版式基元。**新建任何设置 tab 都从这里开始**，不要再手写 `.form-row` / `.control-area` / `.toggle-switch`。
 
-想直接看效果：开发模式下打开 设置 → 文档与插件 → **件套示例**（`LINNYA_DEV_MODE=true` 时才注册），那一页把每个基元的所有状态都铺开了，代码在 [`ui/tabs/KitGalleryTab.vue`](../ui/tabs/KitGalleryTab.vue)。
+想直接看效果：开发模式下打开 设置 → 文档与插件 → **设置组件示例**（`LINNYA_DEV_MODE=true` 时才注册），那一页把每个基元的所有状态都铺开了，代码在 [`ui/tabs/KitGalleryTab.vue`](../ui/tabs/KitGalleryTab.vue)。
 
 ```ts
 import {

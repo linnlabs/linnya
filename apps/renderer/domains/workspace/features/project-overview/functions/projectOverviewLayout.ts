@@ -27,7 +27,8 @@ const DEFAULT_COLUMNS: readonly ProjectOverviewColumnLayout[] = [
   // 来源要放得下“Linnya Agent 的子任务”（13px 实测 136px）与英文“Subtask of Linnya Agent”（149px）；单元格没有内边距。
   { id: 'source', visible: true, width: 152 },
   { id: 'conversation', visible: true, width: 152 },
-  { id: 'modified', visible: true, width: 136 },
+  // 放得下“59 分钟前 Claude Code”（约 141px）与常见修改者名；合计仍满足 1280 宽窗口不出现横向滚动。
+  { id: 'modified', visible: true, width: 148 },
   { id: 'pending', visible: true, width: 96 },
   { id: 'type', visible: false, width: 96 },
   { id: 'created', visible: false, width: 120 },
