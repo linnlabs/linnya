@@ -384,6 +384,7 @@ defineExpose({ dismissCellSelection });
       "
       @update:order="emit('settings', { order: $event })"
       @update:group="saveGroup"
+      @group:fold="grid?.setAllGroupsCollapsed($event)"
       @find:open="activeView?.openFind()"
       @find:close="closeFind"
       @find:query="find"

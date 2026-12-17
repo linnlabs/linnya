@@ -2,6 +2,7 @@ import { uniqueMessage, uniqueOccupant } from '../recordWrites/uniqueConflicts';
 import { viewStatistics } from '../recordQuery/statistics';
 import { isFindableColumn } from '../../../shared/definitions/columnTypes';
 import { calendarGroups, calendarCondition, withinDateGroup } from '../recordQuery/dateGroups';
+import { orderGroups } from '../recordQuery/groupOrder';
 import { firstDueTime } from '../../../shared/features/rowWindow/filter';
 import { readAt } from './readAt';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
@@ -182,21 +183,12 @@ export function createRecordWindowSource(
         { containerId: query.containerId, where: query.where },
         columnId
       );
-      if (input.groupDateUnit && (column.type === 'date' || column.type === 'datetime'))
-        return {
-          ...result,
-          groups: calendarGroups(result.groups, column.type, input.groupDateUnit),
-        };
-      if (column.type !== 'select' && column.type !== 'status') return result;
+      const groups =
+        input.groupDateUnit && (column.type === 'date' || column.type === 'datetime')
+          ? calendarGroups(result.groups, column.type, input.groupDateUnit)
+          : result.groups;
       const options = columnContext(access, column).options;
-      const ranks = new Map(options.map((option, index) => [option.id, index]));
-      const rank = ({ key }: (typeof result.groups)[number]) =>
-        key === null
-          ? options.length + 1
-          : typeof key === 'string'
-            ? (ranks.get(key) ?? options.length)
-            : options.length;
-      return { ...result, groups: [...result.groups].sort((a, b) => rank(a) - rank(b)) };
+      return { ...result, groups: orderGroups(groups, column, options, input.groupOrder) };
     },
     async find(input, { columnIds, text, fromIndex, limit }) {
       const { layout, query } = queryFor(input);

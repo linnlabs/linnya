@@ -394,7 +394,8 @@ export function aggregateDateGroupBuckets(
 export function buildGroupNewRowCells(
   groupColumn: BaseGridColumn | undefined,
   key: SemanticRecordGroupKey,
-  dateUnit?: BaseGridDateGroupUnit
+  dateUnit?: BaseGridDateGroupUnit,
+  label?: string | null
 ): Readonly<Record<string, JsonValue>> | null {
   if (!groupColumn || groupColumn.readonly) return null;
   if (key === null) {
@@ -453,6 +454,10 @@ export function buildGroupNewRowCells(
       return iso ? { [groupColumn.id]: iso } : null;
     }
     return { [groupColumn.id]: key };
+  }
+  if (groupColumn.type === 'text' || groupColumn.type === 'url') {
+    // 文字组键已折叠大小写，写进新行的要用组名那份原文。
+    return { [groupColumn.id]: label ?? key };
   }
   return { [groupColumn.id]: key };
 }

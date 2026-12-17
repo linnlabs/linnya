@@ -478,3 +478,28 @@
   background-color: var(--color-bg-default);
   background-image: linear-gradient(var(--color-warning-bg), var(--color-warning-bg));
 }
+
+.base-grid-toolbar__popover--group {
+  width: 300px;
+}
+
+/* 每行“标签 + 选择框”，标签列同宽，选择框左边对齐；行距与排序面板相同。 */
+.base-grid-toolbar__group-form {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding-left: var(--space-1-5);
+}
+
+.base-grid-toolbar__group-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  white-space: nowrap;
+}
+
+.base-grid-toolbar__group-fold {
+  display: flex;
+  align-items: center;
+}

@@ -410,6 +410,13 @@ export function useGridGrouping(options: GridGroupingOptions) {
     persistCollapsedKeys(next);
   }
 
+  /** 一次折叠或展开全部组；与逐个点击走同一条保存路径。 */
+  function setAllGroupsCollapsed(collapsed: boolean): void {
+    const next = new Set(collapsed ? sections.value.map(section => section.keyId) : []);
+    applyCollapsedKeys(next);
+    persistCollapsedKeys(next);
+  }
+
   function expandGroup(keyId: string): void {
     if (!collapsedKeyIds.value.has(keyId)) return;
     const next = new Set(collapsedKeyIds.value);
@@ -589,6 +596,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
     visibleRowGroups,
     revision,
     toggleGroupCollapsed,
+    setAllGroupsCollapsed,
     expandGroup,
     syncViewport,
     resolveFlatRow,

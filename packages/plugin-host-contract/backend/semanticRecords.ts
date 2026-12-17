@@ -228,7 +228,7 @@ export interface SemanticRecordPort {
   orderRowIds(query: SemanticRecordQuery, ids: readonly string[]): readonly string[];
   readCellSources(containerId: string, recordIds: readonly string[], fieldIds: readonly string[]):
     ReadonlyMap<string, ReadonlyMap<string, SemanticRecordCellSource>>;
-  /** 按标量、多选项或关系目标汇总。关系组可指定目标的显示文本字段，组键可原样交回 selection.group。 */
+  /** 按标量、多选项或关系目标汇总。关系组可指定目标的显示文本字段；文字组键已折叠大小写，显示用 label 里的原文。组键可原样交回 selection.group。 */
   groups(query: Omit<SemanticRecordQuery, 'sort' | 'group'>, fieldId: string, displayFieldId?: string): {
     readonly groups: readonly { readonly key: SemanticRecordGroupKey; readonly count: number; readonly label?: string|null }[];
     readonly version: SemanticRecordWindowVersion;

@@ -35,9 +35,7 @@ export function calendarGroups(
     const id = day === null ? null : bucket(day, unit);
     counts.set(id, (counts.get(id) ?? 0) + count);
   }
-  return Array.from(counts, ([key, count]) => ({ key, count })).sort((a, b) =>
-    a.key === null ? 1 : b.key === null ? -1 : a.key.localeCompare(b.key)
-  );
+  return Array.from(counts, ([key, count]) => ({ key, count }));
 }
 export function calendarCondition(
   fieldId: string,

@@ -11,7 +11,7 @@ import type { BaseColumnOperations } from './columnOperations';
 export type * from './columnOperations';
 import type { JsonValue } from '@app/schemas';
 import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
-import type { BaseCommandReceipt, BaseSort, BaseUniqueConflict, BaseView } from './view';
+import type { BaseCommandReceipt, BaseGroupOrder, BaseSort, BaseUniqueConflict, BaseView } from './view';
 
 export interface BaseRowQuery {
   readonly containerId: string;
@@ -20,6 +20,8 @@ export interface BaseRowQuery {
   /** 同一视图窗口与分组共用查询开始时刻，继续翻页沿用游标内的时刻。 */
   readonly asOf?: number;
   readonly groupDateUnit?: 'day' | 'week' | 'month';
+  /** 只影响 groups 返回的先后，组内取行不看它。 */
+  readonly groupOrder?: BaseGroupOrder;
   /** 分组键来自 groups；null 是空值组，省略 group 读取整个视图。 */
   readonly group?: { readonly columnId: string; readonly key: SemanticRecordGroupKey };
   /** 空数组按记录的手动顺序；显式排序值相同时按稳定记录身份排序。 */

@@ -803,7 +803,7 @@ it('offers only rows of the relation target and reopens a grouped view with its 
       { containerId: p.tableId, sorts: saved.order.sorts, filter: saved.filter },
       own.columnId
     );
-    expect(groups.groups).toEqual([{ key: '同名样本', count: 1 }]);
+    expect(groups.groups).toEqual([{ key: '同名样本', count: 1, label: '同名样本' }]);
     expect(
       await source.find(
         {

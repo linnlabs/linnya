@@ -382,6 +382,7 @@ export async function executeBaseCommand(
       const query = {
         containerId: table,
         groupDateUnit: view?.group?.dateUnit,
+        groupOrder: view?.group?.order,
         sorts: view?.order.sorts ?? [],
         asOf,
         filter: atQueryTime(view?.filter, asOf),

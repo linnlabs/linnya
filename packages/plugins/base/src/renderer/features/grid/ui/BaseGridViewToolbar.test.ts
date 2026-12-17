@@ -205,8 +205,10 @@ describe('BaseGridViewToolbar', () => {
       statusGroupItem?.click();
       await nextTick();
       expect(groupRef.value).toEqual({ columnId: 'c_status' });
-      expect(groupTrigger?.classList.contains('linnya-toolbar-button--active')).toBe(true);
-      expect(groupTrigger?.textContent?.trim()).toBe('分组：状态');
+      // 分好组后同一个按钮改为打开分组面板。
+      const groupedTrigger = host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="group"]');
+      expect(groupedTrigger?.classList.contains('linnya-toolbar-button--active')).toBe(true);
+      expect(groupedTrigger?.textContent?.trim()).toBe('分组：状态');
 
       // 4. 行高使用 LineSpacingIcon，文案固定为“行高”。
       const rowHeightBtn = host.querySelector<HTMLButtonElement>(

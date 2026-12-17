@@ -132,7 +132,8 @@ export function useGridRecordActions(deps: {
       buildGroupNewRowCells(
         deps.grouping.displayedColumn.value,
         section.key,
-        deps.grouping.displayedDateUnit.value
+        deps.grouping.displayedDateUnit.value,
+        section.label
       ) !== null
     );
   }
@@ -142,7 +143,8 @@ export function useGridRecordActions(deps: {
     const cells = buildGroupNewRowCells(
       deps.grouping.displayedColumn.value,
       section.key,
-      deps.grouping.displayedDateUnit.value
+      deps.grouping.displayedDateUnit.value,
+      section.label
     );
     if (!addRowFn || !cells || addingGroupKeyId.value !== null) return false;
 

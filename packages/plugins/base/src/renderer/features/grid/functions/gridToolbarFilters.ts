@@ -17,7 +17,6 @@ import {
   formatRelativeDateSummary,
   formatUnixMsForDisplay,
   getComparisonMessageKey,
-  isColumnGroupable,
   isConditionGroup,
   normalizeFilterToBaseFilter,
   type GridFilterSummaryLabelResolvers,
@@ -51,14 +50,6 @@ export interface GridToolbarConditionChipModel {
   readonly text: string;
   readonly termIndex: number;
   readonly relativeDateIndex?: number;
-}
-
-export interface GridToolbarGroupMenuModel {
-  readonly label: string;
-  readonly modelValue: string;
-  readonly valueText: string | null;
-  readonly activeText: string;
-  readonly options: readonly CustomSelectOption<string>[];
 }
 
 function isToolbarFilterMenuColumn(column: BaseGridColumn): boolean {
@@ -470,40 +461,4 @@ export function applyToolbarDateTimeFilterSelection(
     { kind, fieldId: column.id, value: Math.round(timestampMs) },
     boundTermIndex
   );
-}
-
-/**
- * 将所有可分组列（严格按共享 `BASE_COLUMN_QUERY_CAPABILITIES` 的 `groupable` 决定，含关系列、排除周期列）
- * 投影为 `@linnya/renderer-ui` `FilterMenu` 合同。
- */
-export function buildToolbarGroupMenu(
-  columns: readonly BaseGridColumn[],
-  group: BaseView['group'],
-  translate: GridTranslateFn = defaultGridMessageTranslate
-): GridToolbarGroupMenuModel {
-  const groupable = columns.filter(col => isColumnGroupable(col.type));
-  const activeCol = group ? groupable.find(col => col.id === group.columnId) ?? null : null;
-  const label = formatGridMessage(translate, 'base.grid.toolbar.group');
-  const options: CustomSelectOption<string>[] = [
-    {
-      value: TOOLBAR_FILTER_ALL_VALUE,
-      text: formatGridMessage(translate, 'base.grid.group.none'),
-    },
-    ...groupable.map(col => ({ value: col.id, text: col.label })),
-  ];
-  const valueText = activeCol?.label ?? null;
-  const activeText =
-    valueText === null
-      ? label
-      : formatGridMessage(translate, 'base.grid.filter.activeFormat', {
-          field: label,
-          value: valueText,
-        });
-  return {
-    label,
-    modelValue: activeCol?.id ?? TOOLBAR_FILTER_ALL_VALUE,
-    valueText,
-    activeText,
-    options,
-  };
 }

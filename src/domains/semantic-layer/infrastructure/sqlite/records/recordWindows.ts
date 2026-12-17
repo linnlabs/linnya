@@ -20,7 +20,7 @@ import { canReadContainer } from './recordPositions';
 import { projectRecordRows } from './recordProjection';
 import { createRecordRelationGroups } from './relationGroups';
 import { createRecordSelection } from './recordSelection';
-import { groupExpression, recordPredicate } from './recordPredicates';
+import { groupExpression, groupTextExpression, recordPredicate } from './recordPredicates';
 
 type Selection = ReturnType<ReturnType<typeof createRecordSelection>['select']>;
 interface Hit {
@@ -207,19 +207,23 @@ export function createRecordWindows(
           const type = field(id).valueType;
           if (type === 'object_refs') return {version:mark,groups:relations().groups(s,id,displayField)};
           const raw = groupExpression(field, 'r.id', id);
-          const source = `(SELECT ${raw.sql} AS cell ${s.from}) cells`;
           const multi = type === 'multi_select';
+          const text = type === 'text' || type === 'url';
+          const label = text ? groupTextExpression('r.id', id) : { sql: 'NULL', params: [] };
+          const source = `(SELECT ${raw.sql} AS cell,${label.sql} AS label ${s.from}) cells`;
           const rows = db
-            .prepare<unknown[], { key: string | number | null; count: number }>(
-              `SELECT ${multi ? 'choice.value' : 'cell'} AS key,count(*) AS count
+            .prepare<unknown[], { key: string | number | null; count: number; label: string | null }>(
+              `SELECT ${multi ? 'choice.value' : 'cell'} AS key,count(*) AS count,min(cells.label) AS label
         FROM ${source} ${multi ? 'LEFT JOIN json_each(cells.cell) choice' : ''} GROUP BY 1 ORDER BY count DESC,key IS NULL,key`
             )
-            .all(...raw.params, ...s.params);
+            .all(...raw.params, ...label.params, ...s.params);
           return {
             version: mark,
-            groups: rows.map(({ key, count }) => ({
+            groups: rows.map(({ key, count, label }) => ({
               key: type === 'checkbox' && key !== null ? Boolean(key) : key,
               count,
+              // 只差大小写的几种写法归在一组，取其中排序最前的一种，同一份数据每次显示都一样。
+              ...(text && key !== null ? { label } : {}),
             })),
           };
         })

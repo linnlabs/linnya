@@ -472,6 +472,7 @@ onDeactivated(() => {
 
 defineExpose({
   ...exposed,
+  setAllGroupsCollapsed: grid.grouping.setAllGroupsCollapsed,
   dismissCellSelection,
   openGenerationCreateDialog: generation.openCreateDialog,
   openGenerationRunDialog: generation.openRunDialog,

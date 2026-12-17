@@ -35,15 +35,12 @@ import {
 import type {
   BaseGridAssigneeCandidate,
   BaseGridColumn,
-  BaseGridDateGroupUnit,
   BaseGridRelationCandidate,
   BaseGridRowHeight,
   BaseGridTableSource,
 } from '../definitions/gridTypes';
 import { actorIdentityKey } from '../functions/cellValueParsing';
 import {
-  TOOLBAR_FILTER_ALL_VALUE,
-  buildToolbarGroupMenu,
 } from '../functions/gridToolbarFilters';
 import {
   countFilterConditions,
@@ -56,6 +53,8 @@ import type { GridUndoToolbarState } from '../orchestration/useTableUndoHistory'
 import BaseGridColumnsPopover from './BaseGridColumnsPopover.vue';
 import BaseGridFilterPopover from './BaseGridFilterPopover.vue';
 import BaseGridSortPopover from './BaseGridSortPopover.vue';
+import BaseGridGroupPopover from './BaseGridGroupPopover.vue';
+import { groupFieldOptions } from './groupFieldOptions';
 
 export interface GridToolbarBatchSelection {
   readonly count: number;
@@ -116,6 +115,7 @@ const emit = defineEmits<{
   'update:filter': [filter: BaseFilter];
   'update:order': [order: BaseViewOrder];
   'update:group': [group: BaseView['group']];
+  'group:fold': [collapsed: boolean];
   'update:visibleColumns': [visibleColumns: BaseView['visibleColumns']];
   'update:rowHeight': [rowHeight: BaseGridRowHeight];
   undo: [];
@@ -143,6 +143,7 @@ const filterAnchorEl = ref<HTMLElement | null>(null);
 const filterPopoverRef = ref<{ addConditionForColumn: (columnId: string) => void } | null>(null);
 const sortPopoverOpen = ref(false);
 const sortAnchorEl = ref<HTMLElement | null>(null);
+const groupAnchorEl = ref<HTMLElement | null>(null);
 const columnsPopoverOpen = ref(false);
 const columnsAnchorEl = ref<HTMLElement | null>(null);
 const findInputRef = ref<{ focus: () => void } | null>(null);
@@ -276,44 +277,16 @@ watch(
   { immediate: true, deep: true }
 );
 
-const groupMenu = computed(() =>
-  buildToolbarGroupMenu(props.columns, props.group, props.translate)
-);
 const activeGroupColumn = computed(() =>
-  props.group ? props.columns.find(col => col.id === props.group?.columnId) ?? null : null
+  props.group ? (props.columns.find(col => col.id === props.group?.columnId) ?? null) : null
 );
-const showGroupDateUnit = computed(
-  () =>
-    props.showGroup &&
-    Boolean(
-      props.group &&
-        activeGroupColumn.value &&
-        (activeGroupColumn.value.type === 'date' || activeGroupColumn.value.type === 'datetime')
-    )
-);
-const activeGroupDateUnit = computed<BaseGridDateGroupUnit>(
-  () => props.group?.dateUnit ?? 'day'
-);
-const groupDateUnitOptions = computed<readonly CustomSelectOption<BaseGridDateGroupUnit>[]>(() => [
-  { value: 'day', text: tGrid('base.grid.group.dateUnitDay') },
-  { value: 'week', text: tGrid('base.grid.group.dateUnitWeek') },
-  { value: 'month', text: tGrid('base.grid.group.dateUnitMonth') },
-]);
-const groupDateUnitButtonText = computed(() => {
-  if (activeGroupDateUnit.value === 'week') return tGrid('base.grid.group.dateUnitWeek');
-  if (activeGroupDateUnit.value === 'month') return tGrid('base.grid.group.dateUnitMonth');
-  return tGrid('base.grid.group.dateUnitDay');
+const groupButtonText = computed(() => {
+  const label = tGrid('base.grid.toolbar.group');
+  return activeGroupColumn.value
+    ? tGrid('base.grid.filter.activeFormat', { field: label, value: activeGroupColumn.value.label })
+    : label;
 });
-const groupButtonTooltip = computed(() => {
-  if (!props.group) return groupMenu.value.label;
-  if (showGroupDateUnit.value) {
-    return tGrid('base.grid.toolbar.groupActiveDateUnitAria', {
-      text: groupMenu.value.activeText,
-      unit: groupDateUnitButtonText.value,
-    });
-  }
-  return groupMenu.value.activeText;
-});
+const groupFieldChoices = computed(() => groupFieldOptions(props.columns, props.translate));
 
 const sortCount = computed(() => props.sorts.length);
 const shouldShowColumnsButton = computed(
@@ -370,6 +343,7 @@ watch(
     closeFilterPopover();
     closeSortPopover();
     closeColumnsPopover();
+    closeGroupPopover();
     void nextTick(() => {
       findInputRef.value?.focus();
     });
@@ -387,28 +361,6 @@ const findCounterText = computed(() => {
   );
 });
 
-function onGroupSelect(columnId: string): void {
-  if (columnId === TOOLBAR_FILTER_ALL_VALUE) {
-    emit('update:group', null);
-    return;
-  }
-  const col = props.columns.find(item => item.id === columnId);
-  if (col?.type === 'date' || col?.type === 'datetime') {
-    emit('update:group', {
-      columnId,
-      dateUnit: props.group?.columnId === columnId ? activeGroupDateUnit.value : 'day',
-    });
-    return;
-  }
-  emit('update:group', { columnId });
-}
-
-function onGroupDateUnitSelect(dateUnit: BaseGridDateGroupUnit): void {
-  if (!props.group) return;
-  if (props.group.dateUnit === dateUnit) return;
-  emit('update:group', { columnId: props.group.columnId, dateUnit });
-}
-
 function toggleFilterPopover(event: MouseEvent): void {
   if (filterPopoverOpen.value) {
     filterPopoverOpen.value = false;
@@ -419,6 +371,7 @@ function toggleFilterPopover(event: MouseEvent): void {
   if (!target) return;
   closeSortPopover();
   closeColumnsPopover();
+  closeGroupPopover();
   filterAnchorEl.value = target;
   filterPopoverOpen.value = true;
 }
@@ -435,6 +388,7 @@ function openFilterForColumn(columnId: string): void {
   if (!anchor) return;
   closeSortPopover();
   closeColumnsPopover();
+  closeGroupPopover();
   filterAnchorEl.value = anchor;
   filterPopoverOpen.value = true;
   void nextTick(() => {
@@ -452,8 +406,26 @@ function toggleSortPopover(event: MouseEvent): void {
   if (!target) return;
   closeFilterPopover();
   closeColumnsPopover();
+  closeGroupPopover();
   sortAnchorEl.value = target;
   sortPopoverOpen.value = true;
+}
+
+function toggleGroupPopover(event: MouseEvent): void {
+  if (groupAnchorEl.value) {
+    closeGroupPopover();
+    return;
+  }
+  const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  if (!target) return;
+  closeFilterPopover();
+  closeSortPopover();
+  closeColumnsPopover();
+  groupAnchorEl.value = target;
+}
+
+function closeGroupPopover(): void {
+  groupAnchorEl.value = null;
 }
 
 function closeSortPopover(): void {
@@ -471,6 +443,7 @@ function toggleColumnsPopover(event: MouseEvent): void {
   if (!target) return;
   closeFilterPopover();
   closeSortPopover();
+  closeGroupPopover();
   columnsAnchorEl.value = target;
   columnsPopoverOpen.value = true;
 }
@@ -492,6 +465,7 @@ function toggleFindBar(): void {
   closeFilterPopover();
   closeSortPopover();
   closeColumnsPopover();
+  closeGroupPopover();
   emit('find:open');
   void nextTick(() => {
     findInputRef.value?.focus();
@@ -648,34 +622,28 @@ function onFindKeydown(event: KeyboardEvent): void {
           </ToolbarButton>
 
           <ToolbarMenuButton
-            v-if="showGroup"
-            :label="groupButtonTooltip"
-            :active="Boolean(group)"
+            v-if="showGroup && !activeGroupColumn"
+            :label="groupButtonText"
             :arrow="false"
-            :model-value="groupMenu.modelValue"
-            :options="groupMenu.options"
-            :show-selected-checkmark="true"
-            min-width="180px"
+            :options="groupFieldChoices"
+            min-width="200px"
             data-toolbar-group-menu="true"
-            @select="onGroupSelect"
+            @select="emit('update:group', { columnId: $event })"
           >
             <GroupListIcon class="base-grid-toolbar__btn-icon" />
-            <span class="base-grid-toolbar__btn-text">{{ groupMenu.activeText }}</span>
+            <span class="base-grid-toolbar__btn-text">{{ groupButtonText }}</span>
           </ToolbarMenuButton>
-
-          <ToolbarMenuButton
-            v-if="showGroupDateUnit"
-            :label="tGrid('base.grid.group.dateUnitAria')"
-            :arrow="false"
-            :model-value="activeGroupDateUnit"
-            :options="groupDateUnitOptions"
-            :show-selected-checkmark="true"
-            min-width="112px"
-            data-toolbar-group-date-unit="true"
-            @select="onGroupDateUnitSelect"
+          <ToolbarButton
+            v-else-if="showGroup"
+            active
+            :label="groupButtonText"
+            data-linnya-tooltip-placement="top"
+            data-toolbar-trigger="group"
+            @click="toggleGroupPopover"
           >
-            <span class="base-grid-toolbar__btn-text">{{ groupDateUnitButtonText }}</span>
-          </ToolbarMenuButton>
+            <GroupListIcon class="base-grid-toolbar__btn-icon" />
+            <span class="base-grid-toolbar__btn-text">{{ groupButtonText }}</span>
+          </ToolbarButton>
 
           <ToolbarButton
             :active="sortPopoverOpen || sortCount > 0"
@@ -838,6 +806,18 @@ function onFindKeydown(event: KeyboardEvent): void {
       :translate="translate"
       @update:visible-columns="emit('update:visibleColumns', $event)"
       @close="closeColumnsPopover"
+    />
+
+    <BaseGridGroupPopover
+      v-if="groupAnchorEl && group && activeGroupColumn"
+      :anchor-el="groupAnchorEl"
+      :columns="columns"
+      :group="group"
+      :translate="translate"
+      @update:group="emit('update:group', $event)"
+      @collapse-all="emit('group:fold', true)"
+      @expand-all="emit('group:fold', false)"
+      @close="closeGroupPopover"
     />
 
     <BaseGridSortPopover

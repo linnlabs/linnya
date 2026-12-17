@@ -260,6 +260,30 @@ it('pages search hits within a multi-select group in the same three-key order as
       '文字和网址'
     );
     await expect(source.groups(scope, tags)).rejects.toThrow('一层');
+
+    // 组的顺序由后端统一决定：默认正序，倒序与按记录数时空值仍在最后；只差大小写的文字归一组，组名取原文。
+    const keys = async (columnId: string, groupOrder?: 'asc' | 'desc' | 'count') =>
+      (await source.groups({ ...query, groupOrder }, columnId)).groups.map(g => g.key);
+    expect(await keys(amount)).toEqual([4, 6, null]);
+    expect(await keys(amount, 'desc')).toEqual([6, 4, null]);
+    expect(await keys(tags, 'desc')).toEqual([b, a, null]);
+    const renamed = access.records.writeBatch(
+      [
+        [0, 'W-2'],
+        [1, 'w-2'],
+        [2, 'W-1'],
+      ].map(([i, value]) => ({
+        kind: 'set' as const,
+        id: ids[Number(i)],
+        expectedRevision: 1,
+        cells: { [name]: { value } },
+      }))
+    );
+    assert(renamed.kind === 'written');
+    const named = (await source.groups({ ...query, groupOrder: 'count' }, name)).groups;
+    expect(named[0]).toEqual({ key: 'w-2', count: 2, label: 'W-2' });
+    expect(named.at(-1)?.key).toBeNull();
+    expect((await keys(name)).slice(0, 2)).toEqual(['w-1', 'w-2']);
   } finally {
     vi.unstubAllGlobals();
     p.close();

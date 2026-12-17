@@ -146,6 +146,11 @@ describe('grouping enhancements: add row in group, remembered collapse state, an
       c_rel: { kind: 'relation', targets: [{ kind: 'record', id: 'rec_9' }] },
     });
     expect(buildGroupNewRowCells(relCol, { kind: 'unavailable' })).toBeNull();
+    // 文字组键已折叠大小写，新行写组名那份原文。
+    const titleCol = COLUMNS.find(c => c.id === 'c_title')!;
+    expect(buildGroupNewRowCells(titleCol, 'w-0001', undefined, 'W-0001')).toEqual({
+      c_title: 'W-0001',
+    });
     expect(buildGroupNewRowCells(dateCol, '2026-W50', 'week')).toEqual({ c_date: '2026-12-07' });
     expect(buildGroupNewRowCells(dateCol, '2026-12', 'month')).toEqual({ c_date: '2026-12-01' });
 
@@ -277,6 +282,7 @@ describe('grouping enhancements: add row in group, remembered collapse state, an
     );
 
     const groupRef = ref<BaseView['group']>({ columnId: 'c_date', dateUnit: 'day' });
+    const grid = ref<InstanceType<typeof BaseGrid> | null>(null);
     const host = document.createElement('div');
     document.body.appendChild(host);
 
@@ -289,8 +295,10 @@ describe('grouping enhancements: add row in group, remembered collapse state, an
             'onUpdate:group': (next: BaseView['group']) => {
               groupRef.value = next;
             },
+            'onGroup:fold': (collapsed: boolean) => grid.value?.setAllGroupsCollapsed(collapsed),
           }),
           h(BaseGrid, {
+            ref: grid,
             table: {
               source,
               containerId: 'tbl_grp',
@@ -312,8 +320,10 @@ describe('grouping enhancements: add row in group, remembered collapse state, an
 
       // 按天：4 个独立日期组。
       expect(host.querySelectorAll('[data-group-header="true"]')).toHaveLength(4);
-      const unitTrigger = host.querySelector<HTMLButtonElement>(
-        '[data-toolbar-group-date-unit="true"] button, button[data-toolbar-group-date-unit="true"]'
+      host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="group"]')?.click();
+      await flushUi();
+      const unitTrigger = document.querySelector<HTMLElement>(
+        '[data-group-unit="true"] [aria-haspopup]'
       );
       expect(unitTrigger).not.toBeNull();
       expect(unitTrigger?.textContent).toContain('按天');
@@ -342,6 +352,20 @@ describe('grouping enhancements: add row in group, remembered collapse state, an
       expect(host.querySelectorAll('[data-group-header="true"]')).toHaveLength(2);
       expect(host.textContent).toContain('2026年12月');
       expect(host.textContent).toContain('2027年1月');
+
+      // 全部折叠后只剩组头，全部展开后行都回来；再取消分组。
+      const press = async (selector: string) => {
+        document.querySelector<HTMLButtonElement>(selector)?.click();
+        await flushUi();
+      };
+      await press('[data-group-collapse-all="true"]');
+      expect(host.querySelectorAll('[data-collapsed="true"]')).toHaveLength(2);
+      expect(host.textContent).not.toContain('周一任务');
+      await press('[data-group-expand-all="true"]');
+      expect(host.textContent).toContain('周一任务');
+      await press('[data-group-clear="true"]');
+      expect(groupRef.value).toBeNull();
+      expect(host.querySelectorAll('[data-group-header="true"]')).toHaveLength(0);
     } finally {
       app.unmount();
       host.remove();

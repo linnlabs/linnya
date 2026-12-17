@@ -47,7 +47,7 @@ const retype = `整列影响覆盖整个工作区。先 read column-preview，�
 const claimed = `有任务被领取时不可更改或删除任务状态列。task_status_claimed 返回 claimedCount，说明列出前五条已领取任务的标题和行 ID。`;
 const undo = `改名、删除、选项修改、改型返回 changeId，可在原表传当前布局 revision 撤回。`;
 const viewSettings = `三种视图分别保存 filter、order 和 findText。表格工具条可设置行高和分组；看板用 group 指定分列字段，画廊用 group 组织卡片。三个视图分别保存 collapsedGroupKeys；更换分组字段或日期粒度会清空旧折叠键。
-列宽最小 64，行高 36/56/88/128（低、中、高、超高）。frozenColumnCount 是固定在左侧的可见列数，传正整数，默认 1，最多固定当前可见列。布局类型 grid/kanban/gallery。画廊 coverColumnId 传图片列 ID，建视图时省略自动取首个图片列，传 null 关闭封面。卡片字段使用本视图的 visibleColumns；新建时省略它会选标题和最多三个正文字段，显式传入可选更多。group 可写 {"columnId":"stage"}，支持标量或多选的原值键。隐藏列从 visibleColumns 移除。手动排序用 {"hasSort":false,"sorts":[]}。sorts 最多三个不同标量列，方向 asc/desc，空值始终最后。filter 的 kind 为 all 或 any，terms 可有一层子组，例如 {"kind":"any","terms":[{"fieldId":"price","kind":"between","min":20,"max":80}]}。
+列宽最小 64，行高 36/56/88/128（低、中、高、超高）。frozenColumnCount 是固定在左侧的可见列数，传正整数，默认 1，最多固定当前可见列。布局类型 grid/kanban/gallery。画廊 coverColumnId 传图片列 ID，建视图时省略自动取首个图片列，传 null 关闭封面。卡片字段使用本视图的 visibleColumns；新建时省略它会选标题和最多三个正文字段，显式传入可选更多。group 可写 {"columnId":"stage","order":"desc"}，支持标量或多选的原值键；order 可选 asc（默认）、desc、count（记录数从多到少），单选、多选和状态按选项顺序，空值始终最后。隐藏列从 visibleColumns 移除。手动排序用 {"hasSort":false,"sorts":[]}。sorts 最多三个不同标量列，方向 asc/desc，空值始终最后。filter 的 kind 为 all 或 any，terms 可有一层子组，例如 {"kind":"any","terms":[{"fieldId":"price","kind":"between","min":20,"max":80}]}。
 日期与时刻列可在根或一层子组的 relativeDates 里保存相对条件，例如 {"kind":"all","terms":[],"relativeDates":[{"fieldId":"deadline","period":"next_days","days":7}]}。period 可选 today、this_week、this_month、overdue、next_days、past_days；后两种必须传正整数 days。以查询开始的本地时刻为准，周一起算，翻页沿用首窗时刻。日期滚动范围含今天共 N 天；时刻滚动范围从当前时刻向前或向后 N 个日历日。
 所有列支持 empty/not_empty。文本、网址、电话、邮箱支持 equals/not_equals/contains/not_contains，颜色支持 contains/not_contains；数字、货币、百分比（按小数，0.25 即 25%）、评分、自动编号（按号码）、日期、时刻支持 equals/not_equals/gt/lt/between。以上单值条件使用 value。勾选用 checked（false 含空）或 equals（false 不含空）。单选、状态支持 equals；这两类和多选均支持 any_of/none_of 并传 optionIds 数组。关系用 references 并传 target:{kind,id}；执行者用 actor_is 并传 actor:{kind,id}，external 仅传 kind。图片只支持空值判断。文件支持 contains（按文件名找）；按第一个文件的文件名排序，不能分组。周期支持 gt/lt（value 为下次时刻的 Unix 毫秒）与 due（asOf 为 Unix 毫秒；保存的视图在查询开始时取当前时刻）。周期可排序，空时刻排最后。关系可分组，--group-key 原样传回组键；目标不可用时键为 {"kind":"unavailable"}。多选、颜色不能排序，执行者与附件不能排序或分组。`;
 const cells = `cells.json 示例：{"供应商":"甲","报价":12.5,"阶段":"待审"}。键用字段 ID 或本表列名，列名重名时须用 ID。数字与布尔值使用 JSON 原类型，文本使用双引号，null 清空单元格。单选和状态用选项名或 ID，多选用名称或 ID 列表；未找到名称时回执列出现有选项。日期用 YYYY-MM-DD，时刻带时区。货币写数字，也认 "¥1,234.50"；百分比写小数 0.25 或带百分号的 "25%"；评分写 0 到上限的整数，也认 "4/5"；电话写文字；邮箱须有 @ 和带点的域名；颜色写 "#1F6FEB"、"#abc" 或 "rgb(31,111,235)"，几种颜色用逗号分开或写成数组，不支持带透明度的色值。自动编号由系统在新增行时分配，写入和清空都会被拒绝。read rows 的 presentation 给出 "1234.50 CNY"、"25%"、"4/5"、"HT-0012" 这类显示文字。
@@ -88,7 +88,7 @@ const commands = [
   command(
     `read groups TABLE [--view VIEW]`,
     viewDefault,
-    `groups 返回当前分组列的 groups 与 version；多选行可以属于多个组。`,
+    `groups 按视图 group.order 的顺序返回当前分组列的 groups 与 version；多选行可以属于多个组。文字组的 key 不分大小写，label 是原文。`,
     dateGroup,
     groupKey
   ),

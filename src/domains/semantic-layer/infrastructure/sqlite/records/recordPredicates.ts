@@ -97,10 +97,16 @@ export function recordPredicate(
 }
 
 export function groupExpression(field: RecordQueryFields, row: string, id: string): Predicate {
-  const def = recordGroupField(field(id));
+  return visibleCell(row, id, cell => scalarKey(recordGroupField(field(id)).valueType, cell));
+}
+/** 文字组键已折叠大小写，不能直接显示；组名取格里的原文。 */
+export function groupTextExpression(row: string, id: string): Predicate {
+  return visibleCell(row, id, cell => cell);
+}
+function visibleCell(row: string, id: string, project: (cell: string) => string): Predicate {
   const cell = `(SELECT v.property_values ->> ? ${valueSource(row)})`;
   return {
-    sql: `CASE WHEN ${recordFieldVisible(row)} THEN ${scalarKey(def.valueType, cell)} END`,
+    sql: `CASE WHEN ${recordFieldVisible(row)} THEN ${project(cell)} END`,
     params: [id, path(id)],
   };
 }

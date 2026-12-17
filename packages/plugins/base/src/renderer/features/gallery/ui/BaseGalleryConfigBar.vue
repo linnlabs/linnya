@@ -2,7 +2,7 @@
 import BaseCardFieldPicker from '../../../shared/ui/BaseCardFieldPicker.vue';
 import { FilterMenu, type CustomSelectOption } from '@linnya/renderer-ui';
 import { computed } from 'vue';
-import type { BaseGridColumn, GridTranslateFn } from '../../grid';
+import { groupFieldOptions, type BaseGridColumn, type GridTranslateFn } from '../../grid';
 import {
   defaultGalleryTranslate,
   formatGalleryMessage,
@@ -64,7 +64,7 @@ function onCoverClear(): void {
 
 const groupOptions = computed<readonly CustomSelectOption<string>[]>(() => [
   { value: GROUP_NONE_VALUE, text: tGallery('base.gallery.groupNone') },
-  ...props.groupableColumns.map(col => ({ value: col.id, text: col.label })),
+  ...groupFieldOptions(props.groupableColumns, props.translate),
 ]);
 const activeGroupValue = computed(() => props.activeGroupColumn?.id ?? GROUP_NONE_VALUE);
 const activeGroupText = computed<string | null>(() => props.activeGroupColumn?.label ?? null);

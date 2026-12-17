@@ -37,6 +37,10 @@ export type BaseViewOrder =
 
 export const BASE_ROW_HEIGHTS = [36, 56, 88, 128] as const;
 
+/** asc、desc 按值正序、倒序（选项类按选项顺序），count 按记录数从多到少；空值始终在最后。 */
+export const BASE_GROUP_ORDERS = ['asc', 'desc', 'count'] as const;
+export type BaseGroupOrder = (typeof BASE_GROUP_ORDERS)[number];
+
 export const BASE_STATISTICS = ['filled', 'unfilled', 'sum', 'average', 'min', 'max'] as const;
 export type BaseStatistic = (typeof BASE_STATISTICS)[number];
 export interface BaseView {
@@ -55,6 +59,8 @@ export interface BaseView {
   readonly group: {
     readonly columnId: string;
     readonly dateUnit?: 'day' | 'week' | 'month';
+    /** 组的先后；省略时为 asc。 */
+    readonly order?: BaseGroupOrder;
   } | null;
   /** 实际查询跳过的失效引用，仍按原字段身份说明原因。 */
   readonly invalidReferences?: readonly {

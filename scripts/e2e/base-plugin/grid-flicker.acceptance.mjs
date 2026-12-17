@@ -499,10 +499,10 @@ try {
     `flicker.read().ids[0] === ${JSON.stringify(groupedMoved)} && ${count(6)}`,
     { firstIndex: 1, selection: groupedSelection }
   );
-  await click('[data-toolbar-group-menu]');
+  await click('[data-toolbar-trigger="group"]');
   await check(
     'ungroup',
-    () => run('click', 'text=不分组'),
+    () => click('[data-group-clear]'),
     `flicker.read().groups === 0 && ${count(6)}`,
     { selection: groupedSelection }
   );

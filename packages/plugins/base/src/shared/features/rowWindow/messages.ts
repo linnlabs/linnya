@@ -3,6 +3,7 @@ import { SEMANTIC_OPTION_COLORS, SemanticTargetSchema } from '@app/schemas/seman
 import { claimEndOptions, taskRow } from '../tasks/messages';
 import { filterSchema } from './conditions';
 import { JsonValueSchema } from '@app/schemas';
+import { BASE_GROUP_ORDERS } from '../../definitions/view';
 import { z } from 'zod';
 export const rowInvoke = 'base:rows';
 export const rowChanged = 'base:row-changed';
@@ -58,6 +59,7 @@ export const querySchema = z.strictObject({
   sorts: z.array(sortSchema).max(3),
   asOf: z.int().optional(),
   groupDateUnit: z.enum(['day', 'week', 'month']).optional(),
+  groupOrder: z.enum(BASE_GROUP_ORDERS).optional(),
   group: z.strictObject({ columnId: id, key: groupKey }).optional(),
   filter: filterSchema.optional(),
 });

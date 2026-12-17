@@ -38,6 +38,7 @@ export function viewRowQuery(documentId: string, view: TableView | undefined, as
     containerId: documentId,
     sorts: view?.order.sorts ?? [],
     groupDateUnit: view?.group?.dateUnit,
+    groupOrder: view?.group?.order,
     filter: atQueryTime(view?.filter, asOf),
   };
 }

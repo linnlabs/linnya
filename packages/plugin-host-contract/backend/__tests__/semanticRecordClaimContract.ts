@@ -76,7 +76,7 @@ export function defineRecordClaimContract(name: string, arrange: () => RecordCla
             expect(port.count(query).total).toBe(1);
             expect(port.locate(query, 0)).toMatchObject({ kind: 'located', cursor: { key: id } });
             expect(port.find(query, { fieldIds: [text], text: '复核', fromIndex: 0, limit: 1 }).indices).toEqual([0]);
-            expect(port.groups(query, text).groups).toEqual([{ key: '待复核', count: 1 }]);
+            expect(port.groups(query, text).groups).toEqual([{ key: '待复核', count: 1, label: '待复核' }]);
             expect(port.readCellSource(id, text)).toMatchObject({ kind: 'user' });
           });
           // 领取通知在时钟推进后交付。订阅者重读也不能产生第二次通知。

@@ -5,7 +5,7 @@ import { filterSchema, filterFields } from '../rowWindow/conditions';
 import { z } from 'zod';
 import { BASE_CHOICE_DISPLAYS } from '../../definitions/columnOperations';
 import { BASE_COLUMN_TYPE_IDS } from '../../definitions/columnTypes';
-import { BASE_ROW_HEIGHTS, BASE_STATISTICS, type BaseView } from '../../definitions/view';
+import { BASE_GROUP_ORDERS, BASE_ROW_HEIGHTS, BASE_STATISTICS, type BaseView } from '../../definitions/view';
 
 const id = z.string().min(1);
 const name = z.string().trim().min(1);
@@ -32,7 +32,11 @@ const viewSchema = z.strictObject({
   filter: filterSchema,
   order,
   group: z
-    .strictObject({ columnId: id, dateUnit: z.enum(['day', 'week', 'month']).optional() })
+    .strictObject({
+      columnId: id,
+      dateUnit: z.enum(['day', 'week', 'month']).optional(),
+      order: z.enum(BASE_GROUP_ORDERS).optional(),
+    })
     .nullable(),
   invalidReferences: z
     .array(

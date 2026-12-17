@@ -414,11 +414,9 @@ export {
   applyToolbarDateTimeFilterSelection,
   applyToolbarFilterMenuSelection,
   buildToolbarFilterView,
-  buildToolbarGroupMenu,
   resolveDateTimeComparisonSelection,
   type GridToolbarConditionChipModel,
   type GridToolbarFilterMenuModel,
-  type GridToolbarGroupMenuModel,
 } from './functions/gridToolbarFilters';
 export {
   buildFilterFromDrafts,
@@ -617,6 +615,7 @@ export { default as BaseGridCellEditor } from './ui/BaseGridCellEditor.vue';
 export { default as BaseGridConflictPanel } from './ui/BaseGridConflictPanel.vue';
 export { default as BaseGridCellSourceBadge } from './ui/BaseGridCellSourceBadge.vue';
 export { default as BaseGridChoiceAndDateEditor } from './ui/editors/BaseGridChoiceAndDateEditor.vue';
+export { groupFieldOptions } from './ui/groupFieldOptions';
 export { default as BaseGridColumnTypeIcon } from './ui/BaseGridColumnTypeIcon.vue';
 export { default as BaseGridColumnsPopover } from './ui/BaseGridColumnsPopover.vue';
 export { default as BaseGridEditorPopover } from './ui/BaseGridEditorPopover.vue';
