@@ -101,8 +101,6 @@
                   trigger: 'command-approval-menu-trigger',
                   selectedValue: 'command-approval-menu-value',
                   arrowIcon: 'command-approval-menu-arrow',
-                  options: 'command-approval-menu-options',
-                  option: 'command-approval-menu-option',
                 }"
                 @update:model-value="handleAllowMenuChoice"
               />

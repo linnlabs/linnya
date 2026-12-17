@@ -234,7 +234,7 @@ function handleOptionMouseEnter(
 }
 
 function shouldShowLabelTooltip(event: MouseEvent): boolean {
-  if (!props.showOptionLabelTooltip || props.optionLabelOverflow === 'visible') return false;
+  if (!props.showOptionLabelTooltip) return false;
   const optionElement = event.currentTarget;
   if (!(optionElement instanceof HTMLElement)) return false;
   const labelText = optionElement.querySelector('.linnya-ui-select-menu-option-label-text');

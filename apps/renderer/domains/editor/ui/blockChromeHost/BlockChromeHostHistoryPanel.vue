@@ -28,7 +28,6 @@
           :class-names="{
             trigger: 'block-history-more-trigger',
             selectedValue: 'block-history-more-value',
-            options: 'block-history-more-options',
           }"
           class="header-more-menu"
         >

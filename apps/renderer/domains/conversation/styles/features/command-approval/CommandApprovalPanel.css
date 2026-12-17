@@ -179,17 +179,6 @@
   color: currentColor;
 }
 
-.command-approval-menu-options {
-  width: max-content;
-  min-width: 210px;
-  max-width: min(320px, calc(100vw - 48px));
-}
-
-.command-approval-allow-menu .command-approval-menu-option {
-  padding: 7px var(--space-2-5);
-  white-space: normal;
-}
-
 .command-approval-processing,
 .command-approval-queue {
   margin: 0 auto 0 0;

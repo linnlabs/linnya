@@ -50,7 +50,6 @@
               :class-names="{
                 trigger: 'chart-surface__copy-trigger',
                 selectedValue: 'chart-surface__copy-value',
-                options: 'chart-surface__copy-options',
               }"
               @click.stop
               @update:model-value="onCopy"
