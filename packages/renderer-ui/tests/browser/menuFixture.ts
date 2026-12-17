@@ -398,12 +398,87 @@ function submenuRows() {
   );
 }
 
+
+/** 紧凑菜单：长标签要省略，快捷键完整可见，面板不能出现横向滚动。 */
+async function mountCompactMenu() {
+  app?.unmount();
+  await settle();
+  document.documentElement.dataset.linnyaUiTheme = 'light';
+  document.body.style.margin = '0';
+  document.body.style.height = 'auto';
+  app = createApp({
+    setup() {
+      return () => h('div', { style: { position: 'fixed', left: '40px', top: '40px' } }, [
+        h(CustomSelect<string>, {
+          modelValue: null,
+          manualMode: true,
+          parentIsOpen: true,
+          semanticRole: 'menu',
+          variant: 'minimal',
+          minWidth: '100%',
+          options: [
+            { value: 'close', text: '关闭当前标签页', shortcut: '⌘W' },
+            { value: 'reopen', text: '重新打开已关闭的标签页', shortcut: '⇧⌘T' },
+            {
+              value: 'long',
+              text: '这是一个足够长的菜单项文案用来验证超过最大宽度后会省略而快捷键仍然完整显示',
+              shortcut: '⌘⌥⇧L',
+            },
+          ],
+        }),
+      ]);
+    },
+  });
+  app.mount('#fixture');
+  await settle();
+}
+
+function compactMenuGeometry() {
+  const panel = document.querySelector<HTMLElement>('.custom-select__options');
+  if (!panel) throw new Error('Compact menu panel not found');
+  const panelRect = panel.getBoundingClientRect();
+  return {
+    panel: {
+      width: panelRect.width,
+      left: panelRect.left,
+      right: panelRect.right,
+      scrollWidth: panel.scrollWidth,
+      clientWidth: panel.clientWidth,
+      overflowX: getComputedStyle(panel).overflowX,
+    },
+    viewport: { width: innerWidth, height: innerHeight },
+    rows: [...panel.querySelectorAll<HTMLElement>('.select-option')].map(row => {
+      const label = row.querySelector<HTMLElement>('.option-label');
+      const labelText = row.querySelector<HTMLElement>('.linnya-ui-select-menu-option-label-text');
+      const shortcut = row.querySelector<HTMLElement>('.option-shortcut');
+      if (!label || !labelText || !shortcut) throw new Error('Compact menu row parts not found');
+      const rowRect = row.getBoundingClientRect();
+      const labelRect = label.getBoundingClientRect();
+      const shortcutRect = shortcut.getBoundingClientRect();
+      return {
+        text: row.textContent?.trim(),
+        rowRight: rowRect.right,
+        labelRight: labelRect.right,
+        labelScrollWidth: labelText.scrollWidth,
+        labelClientWidth: labelText.clientWidth,
+        shortcutText: shortcut.textContent,
+        shortcutLeft: shortcutRect.left,
+        shortcutRight: shortcutRect.right,
+        shortcutScrollWidth: shortcut.scrollWidth,
+        shortcutClientWidth: shortcut.clientWidth,
+      };
+    }),
+  };
+}
+
 const fixture = {
   anchoredGeometry,
+  compactMenuGeometry,
   checkmarkGeometry,
   mount,
   mountAnchored,
   mountCheckmarkSelect,
+  mountCompactMenu,
   mountTrigger,
   scrollAnchored,
   settle,

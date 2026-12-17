@@ -76,10 +76,6 @@
   background-color: var(--color-bg-hover);
 }
 
-.block-history-more-options {
-  max-width: 180px;
-}
-
 .block-history-side-by-side-header .more-icon {
   width: 16px;
   height: 16px;
