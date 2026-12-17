@@ -76,9 +76,7 @@
   background-color: var(--color-bg-hover);
 }
 
-.block-history-side-by-side-header .header-more-menu .block-history-more-options {
-  width: max-content;
-  min-width: 140px;
+.block-history-more-options {
   max-width: 180px;
 }
 

@@ -145,6 +145,7 @@
 }
 
 .settings-row + .add-model-provider-form,
+.settings-row + .custom-api-model-registration,
 .add-model-provider-form > .settings-row + .settings-row {
   margin-top: var(--space-5);
 }

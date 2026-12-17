@@ -125,6 +125,7 @@
             :show-option-label-tooltip="false"
             options-motion-direction="up"
             :options-gap="8"
+            min-width="320px"
             :class-names="{
               trigger: 'input-footer-model-trigger',
               selectedValue: 'input-footer-model-selected-value',

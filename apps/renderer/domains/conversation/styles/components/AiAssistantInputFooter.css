@@ -356,20 +356,8 @@
   min-width: 0;
 }
 
-.ai-assistant-input-footer .selector-group--model .input-footer-model-options-header {
-  width: min(320px, calc(100vw - 32px));
-}
-
-/* 模型下拉面板：用“内容自适应”而不是写死宽度（避免你说的“面板变窄/固定宽度”） */
-.ai-assistant-input-footer .selector-group--model .input-footer-model-options {
-  /**
-   * 说明：
-   * - width: max-content 让面板根据选项内容自然展开
-   * - max-width 做上限，避免超出窗口；min-width 保持 0，允许在窄窗口下自然收缩
-   */
-  width: max-content;
-  min-width: 0;
-  max-width: min(360px, calc(100vw - 16px));
+.input-footer-model-options-header {
+  width: 100%;
 }
 
 .ai-assistant-input-footer .selector-group :is(.input-footer-model-trigger, .input-footer-command-permission-trigger, .agent-choice-trigger):hover:not(:disabled) {
@@ -405,13 +393,6 @@
 .ai-assistant-input-footer .selector-group .input-footer-model-trigger:disabled {
   opacity: 0.6;
   cursor: not-allowed;
-}
-
-.ai-assistant-input-footer .selector-group .input-footer-model-options {
-  top: auto;
-  /* 间距由 CustomSelect 按 options-gap 写在面板上。 */
-  bottom: calc(100% + var(--linnya-select-options-gap));
-  z-index: var(--linnya-ui-layer-popover);
 }
 
 .ai-assistant-input-footer .send-button {

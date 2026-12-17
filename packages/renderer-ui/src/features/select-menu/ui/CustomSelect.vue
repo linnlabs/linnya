@@ -428,7 +428,9 @@ const props = withDefaults(defineProps<CustomSelectProps>(), {
   enableKeyboardNav: false,
   searchable: false,
   searchPlaceholder: '',
-  usePortalToBody: false,
+  // 菜单默认挂到 body：表单、弹窗和滚动容器里的选择器不会被祖先 overflow 裁切；
+  // 需要原位布局的调用方显式传 false。
+  usePortalToBody: true,
   onSelect: null,
   parentIsOpen: true,
   autoFocusOption: true,
@@ -549,6 +551,7 @@ const {
   nestedSubmenuRef,
   externalTriggerRef: externalTriggerRefProp,
   restoreFocusOnClose: toRef(() => props.restoreFocusOnClose),
+  portalPanel: isPortalMode,
   optionsPanelId,
   submenuPanelId,
   nestedSubmenuPanelId,

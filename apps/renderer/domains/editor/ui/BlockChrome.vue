@@ -90,6 +90,7 @@
           :manual-mode="false"
           options-align="end"
           :options-gap="8"
+          min-width="140px"
           :placeholder="''"
           :title="editorMessage('editor.common.moreActions')"
           :class-names="{
