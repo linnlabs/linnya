@@ -15,11 +15,11 @@
 
     <SettingsRow
       :label="settingsMessage('settings.addModel.apiUrl.label')"
-      :error="baseUrlError"
+      :error="state.baseUrlError ?? undefined"
     >
       <CustomTextInput
         :model-value="form.baseUrl"
-        :aria-invalid="baseUrlError ? 'true' : undefined"
+        :aria-invalid="state.baseUrlError ? 'true' : undefined"
         :disabled="status.isSubmitting"
         class="settings-text-control"
         :placeholder="settingsMessage('settings.addModel.apiUrl.placeholder')"
@@ -64,7 +64,7 @@
           variant="secondary"
           size="md"
           class="add-model-discover-button"
-          :disabled="isDiscovering || status.isSubmitting || !form.baseUrl.trim() || baseUrlInvalid"
+          :disabled="isDiscovering || status.isSubmitting || !form.baseUrl"
           :title="settingsMessage('settings.addModel.discover.button')"
           @click="session.discover"
         >
@@ -150,11 +150,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, watch } from 'vue';
-import {
-  CustomApiFormatSchema,
-  normalizeCustomApiBaseUrl,
-  type CustomApiModelItem,
-} from '@app/schemas';
+import { CustomApiFormatSchema, type CustomApiModelItem } from '@app/schemas';
 import type { CustomSelectOption } from '@linnya/renderer-ui';
 import {
   BaseButton,
@@ -195,15 +191,6 @@ const form = computed(() => state.form);
 const status = computed(() => state.status);
 const isDiscovering = computed(() => state.isDiscovering);
 const discoveryFeedback = computed(() => state.discoveryFeedback);
-// 复用与发现请求相同的地址规范化规则：填了内容但不是可接受的 HTTP(S) 地址时立刻在字段上提示并禁用获取。
-const baseUrlInvalid = computed(() => (
-  form.value.baseUrl.trim().length > 0
-  && normalizeCustomApiBaseUrl(form.value.customApiFormat, form.value.baseUrl) === undefined
-));
-const baseUrlError = computed(() => (
-  state.baseUrlError
-  ?? (baseUrlInvalid.value ? settingsMessage('settings.addModel.error.apiUrlInvalid') : undefined)
-));
 const allEnabled = computed(
   () => state.models.length > 0 && state.models.every(row => row.enabled)
 );

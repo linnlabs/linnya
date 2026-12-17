@@ -1049,6 +1049,9 @@ describe('ModelRegistrationSettingsPage', () => {
     const form = container.querySelector('[data-registration-kind="custom-provider"]');
     const discoverButton = form?.querySelector<HTMLButtonElement>('.add-model-discover-button');
     if (!form || !discoverButton) throw new Error('Custom Provider form not found');
+    discoverButton.click();
+    await flushUi();
+
     const rowOf = (label: string) =>
       Array.from(form.querySelectorAll('.settings-row')).find(row =>
         row.querySelector('.settings-row-label')?.textContent?.includes(label)
@@ -1060,19 +1063,15 @@ describe('ModelRegistrationSettingsPage', () => {
     );
     expect(urlRow?.querySelector('input')?.getAttribute('aria-invalid')).toBe('true');
     expect(compatibilityRow?.textContent).not.toContain('settings.addModel.error.apiUrlInvalid');
-    expect(discoverButton.disabled).toBe(true);
-    discoverButton.click();
-    await flushUi();
     expect(mocks.discoverModels).not.toHaveBeenCalled();
 
-    // 用户改地址后，旧错误立即消失、按钮恢复可用，不等下一次获取。
+    // 用户改地址后，旧错误立即消失，不等下一次获取。
     setInputValue(container, 'settings.addModel.apiUrl.placeholder', 'http://gateway.intranet/v1');
     await flushUi();
     expect(rowOf('settings.addModel.apiUrl.label')?.querySelector('.settings-row-error')).toBeNull();
     expect(
       rowOf('settings.addModel.apiUrl.label')?.querySelector('input')?.getAttribute('aria-invalid')
     ).toBeNull();
-    expect(discoverButton.disabled).toBe(false);
   });
 
   it('接入 OpenAI 时 Key 为空，错误挂在 API Key 字段上，不出现在“添加”按钮旁', async () => {
