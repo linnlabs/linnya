@@ -42,6 +42,20 @@ export function openCsvExport(
     .deferred();
   const fieldIds = columns.map(c => c.columnId);
 
+  // 查询游标只保护来源表。按实际读到的关联表记录版本，避免为每一行长期留存标题。
+  const tables = new Map<string, { data: number; layout: number }>();
+  const documents = new Map<string, string>();
+  const changed = () => new Error('关联目标在导出期间已更改，请重新导出。');
+  function checkTable(containerId: string) {
+    const first = records.locate({ containerId, sort: { kind: 'manual' } }, 0);
+    if (first.kind !== 'located') throw changed();
+    const data = first.version.dataRevision;
+    const layout = runtime.layoutFor(containerId).revision;
+    const previous = tables.get(containerId);
+    if (previous && (previous.data !== data || previous.layout !== layout)) throw changed();
+    if (!previous) tables.set(containerId, { data, layout });
+  }
+
   let after: SemanticRecordCursor | null = null;
   // 每页使用同一版查询游标。写入发生后发出的新水位会使旧游标失效，避免导出混合版本。
   const pageFor = db.transaction(() => {
@@ -53,7 +67,7 @@ export function openCsvExport(
       start: after ? { kind: 'after', cursor: after } : undefined,
     });
     if (page.kind !== 'page') throw new Error('表格在导出期间已更改，请重新导出。');
-    const title = relationTitles(db, records);
+    const title = relationTitles(db, records, page.hasNext || after ? checkTable : undefined);
     const assetIds = new Set<string>();
     const values = page.rows.map(row =>
       columns.map(c => {
@@ -73,12 +87,14 @@ export function openCsvExport(
         if (value.kind === 'relation')
           return JSON.stringify(
             records.readTargets(row.id, c.columnId).map(edge => {
-              const label = title(edge);
               // 文档与记录可能同名。CSV 只保留名称和对象种类，不能把文档重新接到同名行上。
-              if (edge.state !== 'active') return { unavailable: edge.state, title: label };
-              if (edge.target.kind === 'record') return label;
+              if (edge.state !== 'active') return { unavailable: edge.state, title: title(edge) };
+              if (edge.target.kind === 'record') return title(edge);
               const node = readWorkspaceDocumentIdentity(db, edge.target.id);
               if (!node) throw new Error('无法读取关系文档的标题。');
+              const previous = documents.get(edge.target.id);
+              if (previous !== undefined && previous !== node.name) throw changed();
+              if (page.hasNext) documents.set(edge.target.id, node.name);
               return { documentType: node.nodeType, title: node.name };
             })
           );
@@ -91,7 +107,14 @@ export function openCsvExport(
         return JSON.stringify(value);
       })
     );
-    // 每页解析一次资产名，随页释放行值；跨页只保存需要报告的失效资产。
+    // 末页仍须核对只在前几页出现的目标。核对与读末页共用一个短事务，不跨页占用读锁。
+    if (!page.hasNext && after) {
+      for (const id of tables.keys()) checkTable(id);
+      for (const [id, name] of documents) {
+        if (readWorkspaceDocumentIdentity(db, id)?.name !== name) throw changed();
+      }
+    }
+    // 每页解析一次资产名，随页释放行值。
     const filenames = assetIds.size
       ? listProjectAssetOriginalNames(runtime.projectId, [...assetIds])
       : {};
