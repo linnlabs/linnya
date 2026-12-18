@@ -20,6 +20,8 @@ bootstrap 的 `host_kind` 只在 composition root 选择投影 presenter：Deskt
 构建产物分成 tiny `app-server-entry.cjs` 与完整 `app-server-backend.cjs`。tiny entry 在动态加载 Backend 前先把全局
 console 固定到 stderr，保证任何模块初始化日志都不能污染 lifecycle stdout；fd 3/4/5 之外不复用命令行或 Renderer IPC。
 
+单次构建时，`tsup.backend.config.ts` 在写盘前仅对完整后端包中的宽字符正则使用等价字符串构造，避免 V8 为整包源码保留双字节字符串。正则本身的 source、flags 和独立匹配状态必须保持。watch 跳过这轮语法分析，带 source map 的调试构建保留原坐标。
+
 `resolveAppServerProcessLaunch` 同时返回纯进程启动计划与冻结的平台 runtime DTO。Windows App 签名只异步检测一次，Desktop 的首次隔离设置与 child bootstrap 共用该结果；不能在 Electron Main 上同步阻塞或为同一 App 重复检测。
 bootstrap 同时冻结直接 parent PID。stdio/RPC EOF 是正常 parent-death 信号；平台未及时投递 EOF 时，App Server 的 parent-liveness monitor 会触发同一 shutdown，并关闭失联对端的残余 pipe，避免 launcher 被 `SIGKILL` 后留下半死 Backend。
 正常关闭在业务收口、释放 Workspace owner 和发送 control ACK 后，继续读完 RPC，等待 parent
