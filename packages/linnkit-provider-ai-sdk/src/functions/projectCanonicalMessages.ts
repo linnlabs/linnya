@@ -1,4 +1,4 @@
-import type { AssistantContent, ModelMessage, UserContent } from 'ai';
+import { convertDataContentToBase64String, type AssistantContent, type ModelMessage, type UserContent } from 'ai';
 import type { SharedV4ProviderOptions as ProviderOptions } from '@ai-sdk/provider';
 import type {
   CanonicalInferenceCachePolicy,
@@ -154,15 +154,34 @@ function mergeProviderOptions(options: readonly ProviderOptions[]): ProviderOpti
   return merged;
 }
 
+type ProjectImageData = (bytes: Uint8Array) => Uint8Array | string;
+
+function createImageDataProjection(route: AiSdkInferenceRoute): ProjectImageData {
+  if (route.capability_id !== AI_SDK_INFERENCE_CAPABILITY_IDS.GOOGLE_GENERATIVE_AI) {
+    return bytes => bytes;
+  }
+  // 固定版 Google codec 的旧依赖会逐字节展开再拼接。用 AI SDK 的原生编码入口，
+  // 同一次投影中只复用完全相同的视图，不能按底层 buffer 合并不同切片。
+  const encoded = new Map<Uint8Array, string>();
+  return bytes => {
+    const previous = encoded.get(bytes);
+    if (previous !== undefined) return previous;
+    const data = convertDataContentToBase64String(bytes);
+    encoded.set(bytes, data);
+    return data;
+  };
+}
+
 function projectUserContent(
   message: Extract<CanonicalInferenceMessage, { role: 'user' }>,
+  imageData: ProjectImageData,
 ): UserContent {
   return message.content.map(block =>
     block.type === 'text'
       ? { type: 'text', text: block.text }
       : {
           type: 'file',
-          data: { type: 'data', data: block.bytes },
+          data: { type: 'data', data: imageData(block.bytes) },
           mediaType: block.media_type,
         },
   );
@@ -232,6 +251,7 @@ function projectAssistantContent(
 function projectToolContent(
   message: Extract<CanonicalInferenceMessage, { role: 'tool' }>,
   toolNames: ReadonlyMap<string, string>,
+  imageData: ProjectImageData,
 ) {
   const toolName = toolNames.get(message.tool_call_id);
   if (!toolName) {
@@ -256,7 +276,7 @@ function projectToolContent(
             ...(text ? [{ type: 'text' as const, text }] : []),
             ...files.map(file => ({
               type: 'file' as const,
-              data: { type: 'data' as const, data: file.bytes },
+              data: { type: 'data' as const, data: imageData(file.bytes) },
               mediaType: file.media_type,
             })),
           ],
@@ -270,6 +290,7 @@ export function projectCanonicalMessages(
   cachePolicy?: CanonicalInferenceCachePolicy,
 ): ModelMessage[] {
   const toolNames = indexToolCalls(messages);
+  const imageData = createImageDataProjection(route);
   return messages.map((message, messageIndex) => {
     const providerOptions = cacheBreakpointProviderOptions(cachePolicy, messageIndex, route);
     switch (message.role) {
@@ -282,7 +303,7 @@ export function projectCanonicalMessages(
       case 'user':
         return {
           role: 'user',
-          content: projectUserContent(message),
+          content: projectUserContent(message, imageData),
           ...(providerOptions ? { providerOptions } : {}),
         };
       case 'assistant':
@@ -294,7 +315,7 @@ export function projectCanonicalMessages(
       case 'tool':
         return {
           role: 'tool',
-          content: projectToolContent(message, toolNames),
+          content: projectToolContent(message, toolNames, imageData),
           ...(providerOptions ? { providerOptions } : {}),
         };
     }

@@ -199,6 +199,8 @@ Provider 请求，保留 `terminal_event_received=false`，不补发终态。收
 
 Google 当前固定 `4.0.94`。后续补丁的 Gemini 4 长输出自动续请求没有关闭开关，与当前单 attempt 的单请求合同不同；升级前需单独审核预算、审计与取消语义，不能作为普通补丁自动跟进。
 
+该版本的图片编码会把字节逐段展开成字符。仅对 Google Generative AI capability，用户与工具图片在投影时使用 AI SDK 公开的 `convertDataContentToBase64String`，通过标准 `file.data` 传入。一次投影内同一字节对象只编码一次，各位置和媒体类型仍由原消息决定。升级时复查上游的 Node 原生编码路径和多图峰值。
+
 升级一个已有 Provider package 时：
 
 1. 只修改本 package manifest 中对应的精确版本；如果 factory API 改变，只修改 [工厂表](./src/providers/factoryRegistry.ts) 中对应的构造钩子；
