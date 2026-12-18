@@ -1,6 +1,5 @@
-import { skippedRow, syncReceipt } from '../../../shared/features/csv/messages';
+import { csvRelationDigests, importMapping } from './importCheckpoint';
 import { taskWriteSummary } from '../tasks/strandedTasks';
-import { strandedTasksSchema } from '../../../shared/features/tasks/messages';
 import { preflightRows, sampleLimit, type SyncInput } from '../recordWrites/preflightRows';
 import { commitMatchedRows, matchingColumn } from '../recordWrites/matchRows';
 import { JsonValueSchema, type JsonValue } from '@app/schemas';
@@ -365,6 +364,7 @@ export async function importCsv(
         'SELECT digest,mapping,committed FROM base_csv_imports WHERE table_id=? AND intent=?'
       )
       .get(table, key);
+  const decode = csvDecoder(db, project, runtime.access);
   const state = createWorkspaceWriteTransaction(db, () => {
     signal?.throwIfAborted();
     const previous = read();
@@ -376,7 +376,7 @@ export async function importCsv(
         value.digest !== digestFor([...typeEntries].sort(([a], [b]) => a.localeCompare(b)))
       )
         throw new Error('此幂等键已用于不同文件或映射。');
-      return { mapping: value.mapping, committed: value.committed };
+      return { mapping: value.mapping, committed: value.committed, resuming: true };
     }
     const layout = runtime.layoutFor(table),
       revision = layout.revision;
@@ -406,7 +406,6 @@ export async function importCsv(
     }
     const byRow = new Map<number, BaseCsvIssue[]>();
     // 首次严格导入先校验文件；零行失败时表结构与幂等键均保持原样。
-    const decode = csvDecoder(db, project, runtime.access);
     const summary = taskWriteSummary(db, table);
     const matched = matchCsv(runtime, table, layout, columns, rows, decode, req, cli);
     for (const issue of matched?.issues ??
@@ -562,27 +561,19 @@ export async function importCsv(
           skippedCells: matched.counts.skippedCells,
         }
       : summary.fields();
+    const relationDigests = csvRelationDigests(
+      columns.map(({ column }) => column), rows, new Set(byRow.keys()), decode
+    );
     const mapping = JSON.stringify(
-      matched || req.skipInvalidRows || notices.strandedTasks ? { ids, skipped, ...notices } : ids
+      matched || req.skipInvalidRows || notices.strandedTasks || relationDigests.length
+        ? { ids, skipped, ...notices, relationDigests }
+        : ids
     );
     db.prepare('INSERT INTO base_csv_imports VALUES (?,?,?,?,0)').run(table, key, digest, mapping);
     return { mapping, committed: 0 };
   })();
   if (state.ok === false) return state;
-  const idList = z.array(z.string().nullable());
-  const stored = z
-    .union([
-      idList.transform(ids => ({ ids, skipped: [] })),
-      syncReceipt.extend({
-        ids: idList,
-        skipped: z.array(skippedRow),
-        strandedTasks: strandedTasksSchema.optional(),
-        createdCount: z.int().optional(),
-        updatedCount: z.int().optional(),
-      }),
-    ])
-    .parse(JSON.parse(state.mapping));
-  const { ids, skipped, ...counts } = stored;
+  const { ids, skipped, relationDigests, ...counts } = importMapping.parse(JSON.parse(state.mapping));
   if ('createdCount' in counts)
     return {
       ok: true as const,
@@ -611,8 +602,7 @@ export async function importCsv(
     if (!c || !csvImportable(c)) throw new Error('待导入的列已不可用，请核对已导入的记录。');
     return c;
   });
-  const decode = csvDecoder(db, project, runtime.access);
-  let failedRow = committed + 2;
+  let failedRow: number | null = null;
   // Agent 导入后常要给新行建关联；回执按文件行号给出这次写入的行 ID，免得再整表读一遍。
   // 界面导入在撤销上限内收集本次调用已提交的行 ID 与版本（含中途停止前已提交的分段），不写进断点表。
   const created: CreatedRow[] = [];
@@ -624,6 +614,15 @@ export async function importCsv(
       ? { undo: { createdRows: undoCreatedRows, updatedCells: [] as BaseCsvUndoUpdatedCell[] } }
       : {};
   try {
+    if (state.resuming) {
+      const actual = new Map(csvRelationDigests(columns, rows, omitted, decode));
+      const expected = new Map(relationDigests);
+      for (const index of new Set([...actual.keys(), ...expected.keys()])) {
+        if (expected.get(index) !== actual.get(index)) {
+          throw new Error(`无法确认「${names[index]}」的关联目标与首次导入一致，已停止续传。请核对已导入的记录。`);
+        }
+      }
+    }
     const items = valid.slice(committed).map(entry => {
       failedRow = entry.row;
       const omittedColumn = partial.get(entry.row);

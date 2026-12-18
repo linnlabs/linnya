@@ -201,6 +201,56 @@ it('round trips quoted option names, dates and unique relation titles and skips 
   });
 });
 
+it('续传先核对关联身份，拒绝同名接替，恢复原目标后可继续且完成重放不重新解析', async ({ onTestFinished }) => {
+  const p = await csvWorkspace();
+  onTestFinished(p.close);
+  const { db, projectId, tableId, otherId, runtime, add } = p;
+  const name = add(otherId, { name: '公司', type: 'text' });
+  add(tableId, { name: '供应商', type: 'relation', targetTableId: otherId });
+  const { records } = runtime.access;
+  const create = (value: string) => {
+    const row = records.write({
+      kind: 'create', containerId: otherId, expectedRevision: 0, positionKey: 'a',
+      cells: { [name]: { value } },
+    });
+    assert(row.kind === 'written');
+    return row.receipt;
+  };
+  const rename = (row: ReturnType<typeof create>, value: string) => {
+    const result = records.write({
+      kind: 'set', id: row.id, expectedRevision: row.revision, cells: { [name]: { value } },
+    });
+    assert(result.kind === 'written');
+    return result.receipt;
+  };
+  const original = create('甲');
+  const req = {
+    text: '供应商\n不存在\n' + '甲\n'.repeat(51), containerId: tableId, createColumns: [],
+    key: 'supplier', expectedRevision: runtime.layoutFor(tableId).revision, skipInvalidRows: true,
+  };
+  const stop = new AbortController();
+  const first = await importCsv(db, projectId, runtime, req, stop.signal, undefined, () => stop.abort());
+  expect(first).toMatchObject({ ok: false, committed: 50, skipped: [{ row: 2 }] });
+  // 模拟升级前写出的断点。即使当前名字看上去一致，也无法证明原来指向同一个目标。
+  const oldFormat = db.prepare("UPDATE base_csv_imports SET mapping=json_remove(mapping,'$.relationDigests') WHERE intent=?");
+  const checkpoint = db.prepare('SELECT mapping FROM base_csv_imports WHERE intent=?').pluck().get(req.key);
+  oldFormat.run(req.key);
+  expect(await importCsv(db, projectId, runtime, req)).toMatchObject({ ok: false, committed: 50 });
+  db.prepare('UPDATE base_csv_imports SET mapping=? WHERE intent=?').run(checkpoint, req.key);
+  const old = rename(original, '乙');
+  const replacement = create('甲');
+  expect(await importCsv(db, projectId, runtime, req)).toMatchObject({
+    ok: false, committed: 50, message: expect.stringContaining('供应商'),
+  });
+  expect(records.count({ containerId: tableId }).total).toBe(50);
+  rename(replacement, '丙');
+  const restored = rename(old, '甲');
+  expect(await importCsv(db, projectId, runtime, req)).toMatchObject({ ok: true, committed: 51 });
+  rename(restored, '丁');
+  expect(await importCsv(db, projectId, runtime, req)).toMatchObject({ ok: true, committed: 51 });
+  expect(records.count({ containerId: tableId }).total).toBe(51);
+});
+
 it('keeps a document link distinct from a same-named record on CSV reimport', async ({
   onTestFinished,
 }) => {
