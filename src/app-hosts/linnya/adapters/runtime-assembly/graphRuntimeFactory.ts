@@ -28,7 +28,7 @@ function getDefaultCachedTokenizerPort(): TokenizerPort {
     llm.createDefaultTokenizerPort(
       mergeContextPolicy({ hostFallback: LINNYA_CONTEXT_POLICY_FALLBACK }).tokenEstimation,
     ),
-    { ignoreModelId: true },
+    { linnkitDefault: true },
   );
   return defaultCachedTokenizer;
 }
