@@ -140,6 +140,70 @@ describe('WorkspaceTree.loadProjectTree', () => {
     expect(existingFolder.isExpanded).toBe(true);
   });
 
+  it('子目录首次加载失败后保留原 children 并可重试成功，已加载子目录刷新失败不清空子树', async () => {
+    const folder = {
+      id: 'folder-1', name: '未展开目录', type: 'folder', project_id: 'project-1',
+      parent_id: null, created_at: 1, updated_at: 1, deleted_at: null, icon: null,
+    };
+    const child = {
+      ...folder, id: 'doc-1', name: '子文档', type: 'document', parent_id: folder.id,
+    };
+    // listVfsNodes 失败后会回退一次 list-nodes，因此单次子目录加载失败需要连续两次失败响应。
+    mocks.listNodesMock
+      .mockResolvedValueOnce({ success: true, data: [folder] })
+      .mockResolvedValueOnce({ success: false, error: 'vfs unavailable' })
+      .mockResolvedValueOnce({ success: false, error: 'list nodes failed' })
+      .mockResolvedValueOnce({ success: true, data: [child] })
+      .mockResolvedValueOnce({ success: false, error: 'vfs refresh failed' })
+      .mockResolvedValueOnce({ success: false, error: 'list refresh failed' });
+    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      const tree = useWorkspaceTree();
+      await tree.loadProjectTree('project-1');
+      const targetFolder = tree.findNodeById(folder.id);
+      if (!targetFolder) throw new Error('Expected folder node in loaded project tree');
+      expect(targetFolder.children).toBeNull();
+
+      // 第一次加载失败：保持 null 未加载态、结束 loading、不误展开，并保留原错误日志与 IPC 回退顺序。
+      await tree.toggleExpand(folder.id);
+      expect(targetFolder.children).toBeNull();
+      expect(targetFolder.isLoading).toBe(false);
+      expect(targetFolder.isExpanded).toBe(false);
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+      expect(mocks.listNodesMock).toHaveBeenCalledTimes(3);
+      expect(mocks.listNodesMock.mock.calls[1]?.[0]).toMatchObject({
+        projectId: 'project-1',
+        parentId: folder.id,
+        instanceId: 'default',
+      });
+      expect(mocks.listNodesMock.mock.calls[2]?.[0]).toEqual({
+        projectId: 'project-1',
+        parentId: folder.id,
+      });
+
+      // 第二次重试加载成功：读出真实子节点并完成展开。
+      await tree.toggleExpand(folder.id);
+      expect(targetFolder.isLoading).toBe(false);
+      expect(targetFolder.isExpanded).toBe(true);
+      expect(targetFolder.children).toHaveLength(1);
+      expect(targetFolder.children?.[0]).toMatchObject({ id: child.id, name: child.name, depth: 1 });
+      expect(mocks.listNodesMock).toHaveBeenCalledTimes(4);
+
+      // 已加载目录后续刷新失败：保留已有 children，不覆盖为空数组。
+      const loadedChildren = targetFolder.children;
+      await tree.loadNodeChildren(targetFolder);
+      expect(targetFolder.children).toBe(loadedChildren);
+      expect(targetFolder.children).toHaveLength(1);
+      expect(targetFolder.isLoading).toBe(false);
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      consoleWarnSpy.mockRestore();
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
   it('清空树后忽略仍在途的旧项目响应', async () => {
     const listRequest = createDeferred<{
       success: true;
