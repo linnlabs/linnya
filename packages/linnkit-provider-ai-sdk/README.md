@@ -231,6 +231,17 @@ package，不构成退回通用 codec 的理由。
 模型目录更新不修改本 package factory；Provider
 package 更新也不修改 Host 的模型资料、onboarding、Linnkit 或 Agent 语义。
 
+### 大图请求的传输边界
+
+只有 OpenAI-compatible Chat 的流式调用在图片累计达到 1 MiB 时启用分段传输。上游
+仍决定每个字段、图片编码和顺序。适配器用成对的 `transformRequestBody` 和 `fetch`
+在本次调用内交接 SDK 生成的对象，原生 JSON 序列化分别处理短字段和长字符串。两者之间的
+临时引用不能发到网络、日志或历史。对 Host 注入的 fetch，正文可能是可重放的 Blob，
+需按 Fetch 标准读取。由网络层根据 Blob 大小生成 Content-Length，认证、取消和重定向规则不变。
+
+上游 `postJsonToApi` 仍一次性生成整段字符串。升级时应复查这一点，若上游支持分段序列化，
+优先删除这对钩子。验收须对比上游原始正文的字节、并发隔离和流终态。
+
 ### 上游升级边界
 
 OpenAI-compatible 的工具图片使用 `@ai-sdk/openai-compatible` 自 `3.0.62` 提供的

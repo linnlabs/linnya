@@ -1,0 +1,94 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import {
+  createAiSdkInferenceCapability,
+  createAiSdkLanguageModelRegistry,
+  type AiSdkInferenceCapabilityInvocation,
+  type AiSdkLanguageDiagnostic,
+} from '@linnlabs/linnkit-provider-ai-sdk';
+import {
+  collectProviderSurfaceEvents,
+  providerSurfaceInvocation,
+  providerSurfaceRoute,
+} from '../fixtures/providerSurfaceCodecFixture';
+import { startProviderStreamServer } from '../fixtures/providerStreamServer';
+
+const route = providerSurfaceRoute('ai-sdk:openai-compatible', 'openai_chat_completions', 'bearer');
+
+function multiImage(seed: number): AiSdkInferenceCapabilityInvocation {
+  const initial = providerSurfaceInvocation(route);
+  const bytes = new Uint8Array(512 * 1024).fill(seed);
+  const image = { type: 'image', media_type: 'image/png', bytes } as const;
+  return {
+    ...initial,
+    route: { ...route, tool_result_image: true },
+    request: {
+      ...initial.request,
+      messages: [
+        { role: 'user', content: [image, { type: 'text', text: '比较图片😀"\\\n\ud800'.repeat(3000) }, image] },
+        { role: 'assistant', parts: [{ type: 'tool_call', call: {
+          id: 'read', name: 'read_file', arguments: { name: '中文.png' },
+        } }] },
+        { role: 'tool', tool_call_id: 'read', content: [
+          { type: 'text', text: '第三张' }, { ...image, bytes: new Uint8Array(64 * 1024).fill(seed + 1) },
+        ] },
+      ],
+      invocation: { trace_id: `case-${seed}`, attempt_id: `image-${seed}` },
+    },
+  };
+}
+
+describe('compatible 大图传输', () => {
+  it('并发多图与 SDK 原生正文逐字节相同，代理能重读，拒绝只产生一次脱敏失败', async () => {
+    const diagnostics: AiSdkLanguageDiagnostic[] = [];
+    const calls: string[] = [];
+    const registry = createAiSdkLanguageModelRegistry(async (input, init) => {
+      const request = new Request(input, init);
+      const body = await request.clone().arrayBuffer();
+      const digest = createHash('sha256').update(new Uint8Array(body)).digest('hex');
+      calls.push([request.url, request.headers.get('authorization'), request.headers.get('x-device-id'), digest].join('|'));
+      return Response.json({ error: { message: 'invalid data:image/png;base64,QUJDREVGRw== Bearer fixture-secret' } }, { status: 503 });
+    });
+    const run = (native: boolean) => {
+      const capability = createAiSdkInferenceCapability(route.capability_id, route.surface, {
+        language_models: native ? {
+          ...registry,
+          languageModel: input => registry.languageModel({ ...input, image_bytes: undefined }),
+        } : registry,
+        diagnostic_sink: { publish: event => diagnostics.push(event) },
+      });
+      return Promise.all([multiImage(1), multiImage(2), providerSurfaceInvocation(route)].map(
+        invocation => collectProviderSurfaceEvents(capability.stream(invocation))
+      ));
+    };
+    await run(true);
+    expect(new Set(calls).size).toBe(3);
+    const expected = calls.splice(0).sort();
+    for (const events of await run(false)) {
+      expect(events.at(-1)).toMatchObject({ type: 'failure', code: 'provider_http_503', retryable: true });
+    }
+    expect(calls.sort()).toEqual(expected);
+    expect(JSON.stringify(diagnostics)).not.toMatch(/fixture-secret|QUJDREVGRw|data:image|比较图片/);
+  });
+
+  it('首段后取消多图请求，服务端观察到断连', async () => {
+    const server = await startProviderStreamServer(route.surface, 'open');
+    onTestFinished(server.close);
+    const capability = createAiSdkInferenceCapability(route.capability_id, route.surface, {
+      language_models: createAiSdkLanguageModelRegistry(),
+    });
+    const caller = new AbortController();
+    const invocation = multiImage(3);
+    const terminals = [];
+    for await (const event of capability.stream({
+      ...invocation,
+      route: { ...invocation.route, base_url: server.route.base_url },
+      request: { ...invocation.request, signal: caller.signal },
+    })) {
+      if (event.type === 'answer_delta') caller.abort();
+      if (event.type === 'finish' || event.type === 'failure') terminals.push(event);
+    }
+    expect(terminals).toEqual([{ type: 'failure', kind: 'aborted', code: 'request_aborted', retryable: false }]);
+    await expect.poll(server.disconnected, { timeout: 5000 }).toBe(true);
+  });
+});
