@@ -1,8 +1,9 @@
+/// <reference lib="es2024.arraybuffer" />
 import { createHash } from 'node:crypto';
-import { createReadStream, readFileSync } from 'node:fs';
-import { pipeline } from 'node:stream/promises';
+import { readFileSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
-import { open, openSync } from 'fontkit';
+import { create, openSync } from 'fontkit';
 import type { FontKitCollection, FontKitFont } from 'fontkit';
 import type { FontMetadata } from '../definitions/types.js';
 import { compressGlyphCodePointRanges } from './glyphCoverage.js';
@@ -40,20 +41,45 @@ export function parseFontFileMetadata(filePath: string): readonly FontMetadata[]
   }
 }
 
-/** 系统目录冷扫描与业务 RPC 共用事件循环，不能同步读取、散列整份大型 CJK collection。 */
-export async function readFontFileMetadata(filePath: string): Promise<readonly FontMetadata[]> {
+// 与原来 fontkit.open 使用的 Node readFile 一致，超出单文件读取上限的外部文件不参与分配。
+export const MAX_FONT_FILE_SIZE = 0x7FFF_FFFF;
+const READ_CHUNK_BYTES = 512 * 1024;
+
+/** 目录串行借用同一块空间。fontkit 惰性读取表，返回前必须把所有字面转成独立的元数据。 */
+export async function readFontFileMetadata(
+  filePath: string,
+  storage?: ArrayBuffer,
+): Promise<readonly FontMetadata[]> {
   try {
+    const file = await open(filePath, 'r');
     const hash = createHash('sha256');
-    // 流式 I/O 让哈希按读取块推进；保留与同步入口相同的完整文件 SHA-256 身份。
-    await pipeline(createReadStream(filePath), hash);
+    let bytes: Buffer;
+    try {
+      const { size } = await file.stat();
+      if (size > MAX_FONT_FILE_SIZE) return [];
+      // 只提交当前文件需要的页，读取较小文件时就能交还上一个大集合的空间。
+      storage?.resize(size);
+      bytes = storage ? Buffer.from(storage) : Buffer.allocUnsafeSlow(size);
+      // 指纹和解码消费同一份字节。按实际读取长度推进，提前 EOF 时不能解析上一份文件的尾部。
+      for (let offset = 0; offset < size;) {
+        const length = Math.min(READ_CHUNK_BYTES, size - offset);
+        const { bytesRead } = await file.read(bytes, offset, length);
+        if (bytesRead === 0) return [];
+        hash.update(bytes.subarray(offset, offset + bytesRead));
+        offset += bytesRead;
+      }
+    } finally {
+      await file.close();
+    }
     const fileFingerprint = hash.digest('hex');
-    const faces = fontFaces(await open(filePath));
+    const faces = fontFaces(create(bytes));
     const metadataList: FontMetadata[] = [];
+    const collectionCoverage = faces.length > 1 ? new Map<string, FontMetadata['glyphCodePointRanges']>() : undefined;
     for (const [faceIndex, font] of faces.entries()) {
       // fontkit 首次读取 characterSet 会同步解码 cmap。从首个字面起就分轮执行，
       // 否则文件 I/O 回调和紧随其后的 immediate 会在下次轮询 RPC 前连解两个字面。
       if (faces.length > 1) await yieldToEventLoop();
-      const metadata = buildMetadata(filePath, font, faceIndex, fileFingerprint);
+      const metadata = buildMetadata(filePath, font, faceIndex, fileFingerprint, collectionCoverage);
       if (metadata != null) metadataList.push(metadata);
     }
     return metadataList;
@@ -76,7 +102,13 @@ function buildMetadata(
   font: FontKitFont,
   faceIndex: number,
   fileFingerprint: string,
+  collectionCoverage?: Map<string, FontMetadata['glyphCodePointRanges']>,
 ): FontMetadata | null {
+  // fontkit 遇到无法解码的 name 记录可能返回字节视图，不能把借用的缓冲区带出扫描。
+  const { familyName, subfamilyName, postscriptName } = font;
+  if (typeof familyName !== 'string' || typeof subfamilyName !== 'string' || typeof postscriptName !== 'string') {
+    return null;
+  }
   const os2 = font['OS/2'];
   if (os2 == null || !hasRequiredVerticalMetrics(os2) || font.unitsPerEm <= 0) {
     return null;
@@ -87,16 +119,25 @@ function buildMetadata(
     return null;
   }
 
+  // TTC 字面可共用文件中同一张 cmap，fontkit 会为每个字面独立展开。偏移仅在本文件内有效。
+  const cmap = collectionCoverage && font.directory.tables.cmap;
+  const key = cmap && `${cmap.offset}:${cmap.length}`;
+  let glyphCodePointRanges = key && collectionCoverage?.get(key);
+  if (!glyphCodePointRanges) {
+    glyphCodePointRanges = compressGlyphCodePointRanges(font.characterSet);
+    if (key) collectionCoverage?.set(key, glyphCodePointRanges);
+  }
+
   return {
-    family: font.familyName,
-    subfamily: font.subfamilyName,
-    postscriptName: font.postscriptName,
+    family: familyName,
+    subfamily: subfamilyName,
+    postscriptName,
     filePath,
     faceIndex,
-    faceFingerprint: createFaceFingerprint(fileFingerprint, faceIndex, font.postscriptName),
+    faceFingerprint: createFaceFingerprint(fileFingerprint, faceIndex, postscriptName),
     panose: [...os2.panose],
     unicodeRanges,
-    glyphCodePointRanges: compressGlyphCodePointRanges(font.characterSet),
+    glyphCodePointRanges,
     codePageRanges: toOptionalNumberTuple2(os2.codePageRange),
     isFixedPitch: font.post?.isFixedPitch === 1,
     avgCharWidth: normalizeMetric(os2.xAvgCharWidth, font.unitsPerEm),

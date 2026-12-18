@@ -7,12 +7,17 @@ import {
   FontCatalogUnavailableError,
   type FontCatalogState,
 } from '../definitions/fontCatalogQuery.js';
-import { readFontFileMetadata } from '../functions/parseFontMetadata.js';
+import { MAX_FONT_FILE_SIZE, readFontFileMetadata } from '../functions/parseFontMetadata.js';
 import {
   hasScriptCoverage,
   isPublicFontFamily,
 } from '../functions/scriptCoverage.js';
-import { isRecord } from '@linnya/foundation';
+import {
+  createCoveragePool,
+  parseCacheFile,
+  serializeCacheFile,
+  type FontCatalogCacheEntry,
+} from '../functions/fontCatalogCache.js';
 
 export interface FontCatalogOptions {
   scanRoots?: readonly string[];
@@ -27,12 +32,6 @@ interface FontFileIdentity {
   mtimeMs: number;
 }
 
-interface FontCatalogCacheEntry extends FontFileIdentity {
-  fonts: readonly FontMetadata[];
-}
-
-// v5 按 weight class 识别 Semibold；旧缓存会把 PingFang 的全部字重误归为 regular。
-const CACHE_VERSION = 5;
 const FONT_FILE_EXTENSIONS = new Set(['.ttf', '.otf', '.ttc']);
 const STAT_CONCURRENCY = 32;
 
@@ -44,7 +43,7 @@ interface ReadCacheResult {
 export class FontCatalog {
   private readonly scanRoots: readonly string[];
   private readonly cacheFilePath: string;
-  private readonly parseFontFileMetadata: NonNullable<FontCatalogOptions['parseFontFileMetadata']>;
+  private readonly parseFontFileMetadata: FontCatalogOptions['parseFontFileMetadata'];
   private fonts: FontMetadata[] = [];
   private fontsByFamily = new Map<string, FontMetadata[]>();
   private state: FontCatalogState = 'idle';
@@ -53,7 +52,7 @@ export class FontCatalog {
   constructor(options: FontCatalogOptions) {
     this.scanRoots = options.scanRoots ?? defaultScanRoots();
     this.cacheFilePath = options.cacheFilePath;
-    this.parseFontFileMetadata = options.parseFontFileMetadata ?? readFontFileMetadata;
+    this.parseFontFileMetadata = options.parseFontFileMetadata;
   }
 
   scan(): Promise<void> {
@@ -101,40 +100,42 @@ export class FontCatalog {
 
     // 批量并发读取文件 stat 元信息，避免数百个字体文件串行等待 I/O；
     // 真正需要解析的未命中字体仍按序执行，确保 dispose() 能在当前文件后立刻止步。
-    const identities: Array<FontFileIdentity | null> = new Array(fontFiles.length);
+    const files: Array<{ identity: FontFileIdentity; cached?: FontCatalogCacheEntry }> = [];
+    let maxSize = 0;
     for (let offset = 0; offset < fontFiles.length; offset += STAT_CONCURRENCY) {
       if (this.isDisposed()) return;
       const slice = fontFiles.slice(offset, offset + STAT_CONCURRENCY);
-      const resolved = await Promise.all(slice.map((filePath) => readFontFileIdentity(filePath)));
-      for (let i = 0; i < resolved.length; i += 1) {
-        identities[offset + i] = resolved[i] ?? null;
+      const identities = await Promise.all(slice.map(readFontFileIdentity));
+      for (const identity of identities) {
+        if (!identity) continue;
+        const cached = cachedEntries.get(identity.filePath);
+        if (isCacheEntryFresh(cached, identity)) {
+          files.push({ identity, cached });
+        } else {
+          cacheDirty = true;
+          files.push({ identity });
+          if (identity.size <= MAX_FONT_FILE_SIZE) maxSize = Math.max(maxSize, identity.size);
+        }
       }
     }
 
-    for (let index = 0; index < fontFiles.length; index += 1) {
-      if (this.isDisposed()) return;
-      const filePath = fontFiles[index];
-      const identity = identities[index];
-      if (filePath == null || identity == null) {
-        continue;
+    // 只为未命中的字体预留地址空间，逐文件调整实际大小。热启动不分配字体缓冲。
+    const storage = maxSize && !this.parseFontFileMetadata
+      ? new ArrayBuffer(0, { maxByteLength: maxSize })
+      : undefined;
+    const parse = this.parseFontFileMetadata ?? ((path: string) => readFontFileMetadata(path, storage));
+    const shareCoverage = createCoveragePool();
+    try {
+      for (const { identity, cached } of files) {
+        if (this.isDisposed()) return;
+        const fonts = cached?.fonts ?? await parse(identity.filePath);
+        // 热缓存已经共享。增量扫描时新解析出的字面也要与旧字面按内容合并。
+        const entry = { ...identity, fonts: cacheDirty ? fonts.map(shareCoverage) : fonts };
+        nextEntries.set(identity.filePath, entry);
+        for (const font of entry.fonts) nextFonts.push(font);
       }
-
-      const cachedEntry = cachedEntries.get(filePath);
-      let entry: FontCatalogCacheEntry;
-      if (isCacheEntryFresh(cachedEntry, identity)) {
-        entry = cachedEntry;
-      } else {
-        cacheDirty = true;
-        entry = {
-          ...identity,
-          fonts: await this.parseFontFileMetadata(filePath),
-        };
-      }
-
-      nextEntries.set(filePath, entry);
-      for (const font of entry.fonts) {
-        nextFonts.push(font);
-      }
+    } finally {
+      storage?.resize(0);
     }
 
     if (nextEntries.size !== cachedEntries.size) {
@@ -284,217 +285,7 @@ function normalizeFamilyName(family: string): string {
 
 async function writeCache(cacheFilePath: string, entries: readonly FontCatalogCacheEntry[]): Promise<void> {
   await mkdir(dirname(cacheFilePath), { recursive: true });
-  // 缓存文件包含大量字形码位区间，紧凑序列化可显著缩减体积并降低冷启动反序列化耗时。
-  await writeFile(cacheFilePath, JSON.stringify({
-    version: CACHE_VERSION,
-    entries,
-  }));
-}
-
-function parseCacheFile(raw: string): {
-  readonly entries: Map<string, FontCatalogCacheEntry>;
-  readonly valid: boolean;
-} {
-  const parsed: unknown = JSON.parse(raw);
-  if (!isRecord(parsed) || parsed.version !== CACHE_VERSION || !Array.isArray(parsed.entries)) {
-    return { entries: new Map(), valid: false };
-  }
-
-  const entries = new Map<string, FontCatalogCacheEntry>();
-  let allValid = true;
-  for (const value of parsed.entries) {
-    const entry = parseCacheEntry(value);
-    if (entry != null) {
-      entries.set(entry.filePath, entry);
-    } else {
-      allValid = false;
-    }
-  }
-  return { entries, valid: allValid };
-}
-
-function parseCacheEntry(value: unknown): FontCatalogCacheEntry | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-
-  const filePath = value.filePath;
-  const size = value.size;
-  const mtimeMs = value.mtimeMs;
-  const fonts = value.fonts;
-  if (typeof filePath !== 'string' || typeof size !== 'number' || typeof mtimeMs !== 'number' || !Array.isArray(fonts)) {
-    return null;
-  }
-
-  const parsedFonts: FontMetadata[] = [];
-  for (const fontValue of fonts) {
-    const font = parseCachedFontMetadata(fontValue);
-    if (font == null) {
-      return null;
-    }
-    parsedFonts.push(font);
-  }
-
-  return {
-    filePath,
-    size,
-    mtimeMs,
-    fonts: parsedFonts,
-  };
-}
-
-function parseCachedFontMetadata(value: unknown): FontMetadata | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-
-  const panose = readNumberArray(value.panose);
-  const unicodeRanges = readNumberTuple4(value.unicodeRanges);
-  const glyphCodePointRanges = readCodePointRanges(value.glyphCodePointRanges);
-  const codePageRanges = readOptionalNumberTuple2(value.codePageRanges);
-  if (
-    typeof value.family !== 'string'
-    || typeof value.subfamily !== 'string'
-    || typeof value.postscriptName !== 'string'
-    || typeof value.filePath !== 'string'
-    || typeof value.faceIndex !== 'number'
-    || panose == null
-    || unicodeRanges == null
-    || glyphCodePointRanges == null
-    || codePageRanges === null
-    || typeof value.isFixedPitch !== 'boolean'
-    || typeof value.avgCharWidth !== 'number'
-    || typeof value.winAscent !== 'number'
-    || typeof value.winDescent !== 'number'
-    || typeof value.typoAscent !== 'number'
-    || typeof value.typoDescent !== 'number'
-    || typeof value.typoLineGap !== 'number'
-    || typeof value.useTypoMetrics !== 'boolean'
-    || typeof value.bold !== 'boolean'
-    || typeof value.italic !== 'boolean'
-  ) {
-    return null;
-  }
-
-  const xHeight = readOptionalNumber(value.xHeight);
-  const capHeight = readOptionalNumber(value.capHeight);
-  const faceFingerprint = readOptionalString(value.faceFingerprint);
-  if (xHeight === null || capHeight === null || faceFingerprint === null) {
-    return null;
-  }
-
-  return {
-    family: value.family,
-    subfamily: value.subfamily,
-    postscriptName: value.postscriptName,
-    filePath: value.filePath,
-    faceIndex: value.faceIndex,
-    faceFingerprint,
-    panose,
-    unicodeRanges,
-    glyphCodePointRanges,
-    codePageRanges,
-    isFixedPitch: value.isFixedPitch,
-    avgCharWidth: value.avgCharWidth,
-    xHeight,
-    capHeight,
-    winAscent: value.winAscent,
-    winDescent: value.winDescent,
-    typoAscent: value.typoAscent,
-    typoDescent: value.typoDescent,
-    typoLineGap: value.typoLineGap,
-    useTypoMetrics: value.useTypoMetrics,
-    bold: value.bold,
-    italic: value.italic,
-  };
-}
-
-function readOptionalString(value: unknown): string | undefined | null {
-  if (value === undefined) {
-    return undefined;
-  }
-  return typeof value === 'string' ? value : null;
-}
-
-function readNumberArray(value: unknown): readonly number[] | null {
-  if (!Array.isArray(value)) {
-    return null;
-  }
-  for (let i = 0; i < value.length; i += 1) {
-    if (typeof value[i] !== 'number') {
-      return null;
-    }
-  }
-  return value as readonly number[];
-}
-
-function readNumberTuple4(value: unknown): readonly [number, number, number, number] | null {
-  if (!Array.isArray(value) || value.length !== 4) {
-    return null;
-  }
-  const first: unknown = value[0];
-  const second: unknown = value[1];
-  const third: unknown = value[2];
-  const fourth: unknown = value[3];
-  if (
-    typeof first !== 'number'
-    || typeof second !== 'number'
-    || typeof third !== 'number'
-    || typeof fourth !== 'number'
-  ) {
-    return null;
-  }
-  return [first, second, third, fourth];
-}
-
-function readCodePointRanges(
-  value: unknown,
-): readonly (readonly [number, number])[] | null {
-  if (!Array.isArray(value)) return null;
-  const len = value.length;
-  let previousEnd = -1;
-  for (let i = 0; i < len; i += 1) {
-    const item: unknown = value[i];
-    if (!Array.isArray(item) || item.length !== 2) return null;
-    const start: unknown = item[0];
-    const end: unknown = item[1];
-    if (
-      typeof start !== 'number'
-      || typeof end !== 'number'
-      || !Number.isInteger(start)
-      || !Number.isInteger(end)
-      || start < 0
-      || end > 0x10FFFF
-      || start > end
-      || start <= previousEnd
-    ) {
-      return null;
-    }
-    previousEnd = end;
-  }
-  return value as readonly (readonly [number, number])[];
-}
-
-function readOptionalNumberTuple2(value: unknown): readonly [number, number] | undefined | null {
-  if (value == null) {
-    return undefined;
-  }
-  const numbers = readNumberArray(value);
-  if (numbers == null || numbers.length !== 2) {
-    return null;
-  }
-  const [first, second] = numbers;
-  if (first == null || second == null) {
-    return null;
-  }
-  return [first, second];
-}
-
-function readOptionalNumber(value: unknown): number | undefined | null {
-  if (value == null) {
-    return undefined;
-  }
-  return typeof value === 'number' ? value : null;
+  await writeFile(cacheFilePath, serializeCacheFile(entries));
 }
 
 function defaultScanRoots(): readonly string[] {
