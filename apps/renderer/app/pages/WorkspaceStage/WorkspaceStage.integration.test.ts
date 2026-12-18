@@ -179,29 +179,29 @@ describe('WorkspaceStage conversation drawer geometry', () => {
     const transfer = createWorkspaceNodeTransfer();
     expect(isInert()).toBe(false);
 
-    // 不涉及活动文档的移动不锁定文档区
+    // 等 DOM 刷新后、IPC 回执前检查，确保不相关的移动仍允许输入。
     const unrelatedData = makeResult('other-folder', ['other-folder', 'doc-other']);
-    const unrelatedIpc = Promise.withResolvers<{ success: true; data: WorkspaceNodeTransferResult }>();
     transferMocks.inspect.mockResolvedValueOnce({ success: true, data: unrelatedData });
-    transferMocks.transfer.mockReturnValueOnce(unrelatedIpc.promise);
-    const unrelatedPending = transfer.transferNode({ nodeId: 'other-folder', targetProjectId: 'project-2' });
-    await vi.waitFor(() => expect(transferMocks.transfer).toHaveBeenCalledTimes(1));
-    expect(isInert()).toBe(false);
-    unrelatedIpc.resolve({ success: true, data: unrelatedData });
-    await unrelatedPending;
+    transferMocks.transfer.mockImplementationOnce(async () => {
+      await nextTick();
+      expect(isInert()).toBe(false);
+      return { success: true, data: unrelatedData };
+    });
+    await transfer.transferNode({ nodeId: 'other-folder', targetProjectId: 'project-2' });
+    expect(transferMocks.transfer).toHaveBeenCalledTimes(1);
 
     // 命中活动文档：保存前生效 inert，等待 IPC 期间持续锁定，IPC 失败后恢复
     const hitData = makeResult('folder-1', ['folder-1', 'doc-1']);
-    const failedIpc = Promise.withResolvers<{ success: true; data: WorkspaceNodeTransferResult }>();
     transferMocks.inspect.mockResolvedValueOnce({ success: true, data: hitData });
     transferMocks.saveBeforeAction.mockImplementationOnce(async () => { expect(isInert()).toBe(true); return true; });
-    transferMocks.transfer.mockReturnValueOnce(failedIpc.promise);
-    const failedPending = transfer.transferNode({ nodeId: 'folder-1', targetProjectId: 'project-2' });
-    await vi.waitFor(() => expect(transferMocks.transfer).toHaveBeenCalledTimes(2));
-    expect(layoutStore.activeDocumentTransferring).toBe(true);
-    expect(isInert()).toBe(true);
-    failedIpc.reject(new Error('transfer ipc failed'));
-    await expect(failedPending).rejects.toThrow('transfer ipc failed');
+    transferMocks.transfer.mockImplementationOnce(async () => {
+      await nextTick();
+      expect(layoutStore.activeDocumentTransferring).toBe(true);
+      expect(isInert()).toBe(true);
+      throw new Error('transfer ipc failed');
+    });
+    await expect(transfer.transferNode({ nodeId: 'folder-1', targetProjectId: 'project-2' })).rejects.toThrow('transfer ipc failed');
+    expect(transferMocks.transfer).toHaveBeenCalledTimes(2);
     await nextTick();
     expect(layoutStore.activeDocumentTransferring).toBe(false);
     expect(isInert()).toBe(false);
