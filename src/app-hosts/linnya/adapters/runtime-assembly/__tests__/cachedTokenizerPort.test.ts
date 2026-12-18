@@ -96,6 +96,26 @@ describe('createCachedTokenizerPort', () => {
     expect(port.estimateText).toBeDefined();
   });
 
+  it.each([
+    { maxEntries: 32, maxCachedChars: 8000 },
+    { maxEntries: 100, maxCachedChars: 32 * 8 },
+  ])('上下文和遥测同序遍历超出容量的历史时仍复用估算，且不突破条数和字符预算 $maxEntries/$maxCachedChars', options => {
+    const { port, counts } = createCountingTokenizer();
+    const cached = createCachedTokenizerPort(port, options);
+    const history: TokenizerMessage[] = Array.from({ length: 34 }, (_, i) => ({
+      role: 'user', content: `问题${i.toString().padStart(2, '0')}`,
+    }));
+    const estimate = () => history.reduce((total, message) => total + cached.estimateMessage(message), 0);
+    const total = estimate();
+    for (let pass = 0; pass < 3; pass++) {
+      const before = counts.message;
+      expect(estimate()).toBe(total);
+      const misses = counts.message - before;
+      expect(misses).toBeGreaterThanOrEqual(history.length - 32);
+      expect(misses).toBeLessThan(history.length / 2);
+    }
+  });
+
   it('falls back cleanly when message metadata contains circular references', () => {
     const { port, counts } = createCountingTokenizer();
     const cached = createCachedTokenizerPort(port);

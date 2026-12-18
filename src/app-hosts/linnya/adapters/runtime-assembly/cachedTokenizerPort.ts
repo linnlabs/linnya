@@ -10,7 +10,7 @@ export interface CachedTokenizerPortOptions {
   readonly ignoreModelId?: boolean;
 }
 
-const DEFAULT_MAX_ENTRIES = 4_096;
+const DEFAULT_MAX_ENTRIES = 8_192;
 const DEFAULT_MAX_CACHED_CHARS = 8_000_000;
 const DEFAULT_MAX_ENTRY_CHARS = 512_000;
 
@@ -19,13 +19,16 @@ function readMessageCacheKey(
   modelScope: string,
   maxEntryChars: number,
 ): string | null {
-  const record = message as unknown as Record<string, unknown>;
-  const content = record.content;
+  const { content } = message;
+  const toolCalls = 'tool_calls' in message ? message.tool_calls : undefined;
+  const replayParts = 'assistant_replay_parts' in message ? message.assistant_replay_parts : undefined;
+  const toolCallId = 'tool_call_id' in message ? message.tool_call_id : undefined;
+  const metadata = 'metadata' in message ? message.metadata : undefined;
   const hasStructuredFields =
-    record.tool_calls !== undefined
-    || record.assistant_replay_parts !== undefined
-    || record.tool_call_id !== undefined
-    || record.metadata !== undefined;
+    toolCalls !== undefined
+    || replayParts !== undefined
+    || toolCallId !== undefined
+    || metadata !== undefined;
 
   if (!hasStructuredFields && typeof content === 'string') {
     if (content.length > maxEntryChars) return null;
@@ -36,10 +39,10 @@ function readMessageCacheKey(
     const serialized = JSON.stringify([
       modelScope,
       content ?? null,
-      record.tool_calls ?? null,
-      record.assistant_replay_parts ?? null,
-      record.tool_call_id ?? null,
-      record.metadata ?? null,
+      toolCalls ?? null,
+      replayParts ?? null,
+      toolCallId ?? null,
+      metadata ?? null,
     ]);
     if (!serialized || serialized.length > maxEntryChars) return null;
     return `mc\0${serialized}`;
@@ -66,6 +69,7 @@ export function createCachedTokenizerPort(
 
   const cache = new Map<string, number>();
   let cachedChars = 0;
+  let admitReplacement = false;
 
   function getCached(key: string): number | undefined {
     const hit = cache.get(key);
@@ -78,11 +82,11 @@ export function createCachedTokenizerPort(
   function setCached(key: string, value: number): void {
     if (maxEntries <= 0 || maxCachedChars <= 0) return;
     if (key.length > maxCachedChars) return;
-    const existing = cache.get(key);
-    if (existing !== undefined) {
-      cache.delete(key);
-      cache.set(key, value);
-      return;
+    // 历史会被按同一顺序遍历多次。满时每次都写会恰好逐出下一条，整轮重新分词。
+    // 仅在需要淘汰时隔次接纳，保留部分已有结果，也让新对话能逐步替换旧对话。
+    if (cache.size >= maxEntries || cachedChars + key.length > maxCachedChars) {
+      admitReplacement = !admitReplacement;
+      if (!admitReplacement) return;
     }
     cache.set(key, value);
     cachedChars += key.length;
