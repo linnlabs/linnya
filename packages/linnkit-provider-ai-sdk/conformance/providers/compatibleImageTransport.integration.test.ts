@@ -21,7 +21,7 @@ function multiImage(seed: number): AiSdkInferenceCapabilityInvocation {
   const image = { type: 'image', media_type: 'image/png', bytes } as const;
   return {
     ...initial,
-    route: { ...route, tool_result_image: true },
+    route: { ...route, tool_result_image: true, headers: { 'x-device-id': `image-${seed}` } },
     request: {
       ...initial.request,
       messages: [
@@ -42,8 +42,10 @@ describe('compatible 大图传输', () => {
   it('并发多图与 SDK 原生正文逐字节相同，代理能重读，拒绝只产生一次脱敏失败', async () => {
     const diagnostics: AiSdkLanguageDiagnostic[] = [];
     const calls: string[] = [];
+    const blobRequests: string[] = [];
     const registry = createAiSdkLanguageModelRegistry(async (input, init) => {
       const request = new Request(input, init);
+      if (init?.body instanceof Blob) blobRequests.push(request.headers.get('x-device-id') ?? '');
       const body = await request.clone().arrayBuffer();
       const digest = createHash('sha256').update(new Uint8Array(body)).digest('hex');
       calls.push([request.url, request.headers.get('authorization'), request.headers.get('x-device-id'), digest].join('|'));
@@ -62,12 +64,16 @@ describe('compatible 大图传输', () => {
       ));
     };
     await run(true);
+    expect(blobRequests).toEqual([]);
     expect(new Set(calls).size).toBe(3);
+    diagnostics.length = 0;
     const expected = calls.splice(0).sort();
     for (const events of await run(false)) {
       expect(events.at(-1)).toMatchObject({ type: 'failure', code: 'provider_http_503', retryable: true });
     }
+    expect(blobRequests.sort()).toEqual(['image-1', 'image-2']);
     expect(calls.sort()).toEqual(expected);
+    expect(diagnostics.filter(event => event.type === 'failure_projected')).toHaveLength(3);
     expect(JSON.stringify(diagnostics)).not.toMatch(/fixture-secret|QUJDREVGRw|data:image|比较图片/);
   });
 
