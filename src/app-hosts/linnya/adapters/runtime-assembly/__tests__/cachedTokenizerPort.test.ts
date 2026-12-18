@@ -116,6 +116,16 @@ describe('createCachedTokenizerPort', () => {
     }
   });
 
+  it('按序重读两倍缓存容量的短消息时，完整计数并复用部分旧历史', () => {
+    const { port, counts } = createCountingTokenizer();
+    const cached = createCachedTokenizerPort(port, { maxEntries: 128 });
+    const messages = Array.from({ length: 256 }, (_, i) => `第${i}条历史`);
+    for (const text of messages) cached.estimateText(text);
+    const before = counts.text;
+    for (const text of messages) expect(cached.estimateText(text)).toBe(text.length);
+    expect(counts.text - before).toBeLessThan(messages.length * 0.8);
+  });
+
   it('falls back cleanly when message metadata contains circular references', () => {
     const { port, counts } = createCountingTokenizer();
     const cached = createCachedTokenizerPort(port);

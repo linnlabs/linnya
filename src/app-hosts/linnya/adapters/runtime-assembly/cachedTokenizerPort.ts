@@ -13,6 +13,7 @@ export interface CachedTokenizerPortOptions {
 const DEFAULT_MAX_ENTRIES = 8_192;
 const DEFAULT_MAX_CACHED_CHARS = 8_000_000;
 const DEFAULT_MAX_ENTRY_CHARS = 512_000;
+const REPLACEMENT_INTERVAL = 4;
 
 function readMessageCacheKey(
   message: TokenizerMessage,
@@ -69,7 +70,7 @@ export function createCachedTokenizerPort(
 
   const cache = new Map<string, number>();
   let cachedChars = 0;
-  let admitReplacement = false;
+  let replacementCandidates = 0;
 
   function getCached(key: string): number | undefined {
     const hit = cache.get(key);
@@ -83,10 +84,9 @@ export function createCachedTokenizerPort(
     if (maxEntries <= 0 || maxCachedChars <= 0) return;
     if (key.length > maxCachedChars) return;
     // 历史会被按同一顺序遍历多次。满时每次都写会恰好逐出下一条，整轮重新分词。
-    // 仅在需要淘汰时隔次接纳，保留部分已有结果，也让新对话能逐步替换旧对话。
+    // 仅在需要淘汰时降低接纳频率。每四次替换一次，在长扫描复用与新对话填充之间折中。
     if (cache.size >= maxEntries || cachedChars + key.length > maxCachedChars) {
-      admitReplacement = !admitReplacement;
-      if (!admitReplacement) return;
+      if (replacementCandidates++ % REPLACEMENT_INTERVAL !== 0) return;
     }
     cache.set(key, value);
     cachedChars += key.length;
