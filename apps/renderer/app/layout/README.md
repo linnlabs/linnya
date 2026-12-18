@@ -232,7 +232,7 @@ conversation domain 只能通过 `workspaceDocumentExportPort` 表达导出意�
 
 `orchestration/workspaceNodeDeletion.ts` 统一编排用户删除与 mutation bus 外部删除：关闭被删 active runtime、刷新树、按删除前树顺序选择相邻 page，并在项目没有 page（只剩图片/附件也算没有）时让原文档 pane 显示“暂无文件”。文件空态只能替换文档内容，必须保留对话原本位于中间或右侧的布局与可见状态。删除按钮只通过 `workspaceNodeDeletionPort` 表达意图，不能直接拼接 selection、layout 和 navigation 状态。
 
-`orchestration/workspaceNodeTransfer.ts` 是文件/文件夹跨项目转移的 app-level workflow。它先调用后端预检取得完整子树 ID；活动文档命中时先通过 file-manager 保存；再执行原子 transfer，并修正来源项目的树、runtime 和 page 选择。外部 `workspace.node.transferred` 事件在来源项目执行移除，在目标项目刷新根目录。Workspace UI 只能通过 `workspaceNodeTransferPort` 请求转移，不能直接调用 transfer IPC。
+`orchestration/workspaceNodeTransfer.ts` 是文件/文件夹跨项目转移的 app-level workflow。它先调用后端预检取得完整子树 ID；活动文档命中时先按文档 ID 经 `layoutStore` 临时锁定该文档区输入并等待界面更新，再通过 file-manager 保存、执行原子 transfer 并完成来源项目的停用、树刷新与 page 选择，结束或失败时解除锁定（不持久化，不影响其他文档）。外部 `workspace.node.transferred` 事件在来源项目执行移除，在目标项目刷新根目录。Workspace UI 只能通过 `workspaceNodeTransferPort` 请求转移，不能直接调用 transfer IPC。
 
 `orchestration/workspaceNodeRemoval.ts` 提供删除与跨项目移动共同需要的“节点离开当前项目”流程：保存删除/移动前的树顺序、选择相邻 page、查询最近 page、刷新来源 parent 或根目录。具体删除/转移用例拥有自己的写入时序和本地 mutation 去重，不得复制这套规则。
 

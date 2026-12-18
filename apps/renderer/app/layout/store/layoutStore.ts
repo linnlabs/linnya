@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { defineStore } from 'pinia';
 import { getRendererPersistStorage } from '../../../shared/persistence/rendererPersistStorage';
 import type {
@@ -33,6 +33,20 @@ export const useLayoutStore = defineStore('layout', () => {
   const documentOpening = ref(false);
   const setDocumentOpening = (opening: boolean) => {
     documentOpening.value = opening;
+  };
+  // 跨项目移动命中活动文档时按文档 ID 计数锁定文档区，避免重叠请求过早解锁或误锁其他文档。
+  const transferringDocumentLocks = reactive(new Map<string, number>());
+  const activeDocumentTransferring = computed(() => (
+    state.value.activeDocument !== null
+    && transferringDocumentLocks.has(state.value.activeDocument.id)
+  ));
+  const lockDocumentTransfer = (documentId: string) => {
+    transferringDocumentLocks.set(documentId, (transferringDocumentLocks.get(documentId) ?? 0) + 1);
+  };
+  const unlockDocumentTransfer = (documentId: string) => {
+    const remaining = (transferringDocumentLocks.get(documentId) ?? 0) - 1;
+    if (remaining > 0) transferringDocumentLocks.set(documentId, remaining);
+    else transferringDocumentLocks.delete(documentId);
   };
 
   const restoreDocumentLayout = (previous: LayoutState) => {
@@ -141,6 +155,9 @@ export const useLayoutStore = defineStore('layout', () => {
     state,
     documentOpening,
     setDocumentOpening,
+    activeDocumentTransferring,
+    lockDocumentTransfer,
+    unlockDocumentTransfer,
     restoreDocumentLayout,
     workspaceStageWidth,
     documentPaneBottomDockHeight,
