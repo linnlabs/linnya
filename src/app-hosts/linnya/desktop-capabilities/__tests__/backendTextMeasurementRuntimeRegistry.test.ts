@@ -31,6 +31,7 @@ function createDependencies(): BackendTextMeasurementRuntimeDependencies {
   });
   const dependencies: BackendTextMeasurementRuntimeDependencies = {
     worker,
+    scanColdFonts: vi.fn<BackendTextMeasurementRuntimeDependencies['scanColdFonts']>(),
     useBrowserPretext: true,
     useHarfBuzz: true,
   };

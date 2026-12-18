@@ -1,4 +1,5 @@
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -7,13 +8,14 @@ import {
   FontCatalogUnavailableError,
   type FontCatalogState,
 } from '../definitions/fontCatalogQuery.js';
-import { MAX_FONT_FILE_SIZE, readFontFileMetadata } from '../functions/parseFontMetadata.js';
+import type { ColdFontScan, FontFileIdentity } from '../definitions/coldFontScan.js';
+import { readFontEntries } from './readFontEntries.js';
+import { MAX_FONT_FILE_SIZE } from '../functions/parseFontMetadata.js';
 import {
   hasScriptCoverage,
   isPublicFontFamily,
 } from '../functions/scriptCoverage.js';
 import {
-  createCoveragePool,
   parseCacheFile,
   serializeCacheFile,
   type FontCatalogCacheEntry,
@@ -23,13 +25,8 @@ export interface FontCatalogOptions {
   scanRoots?: readonly string[];
   /** 由装配点传入 app userData 下路径；这里只保存字体 metadata，不保存字体文件本体。 */
   cacheFilePath: string;
+  scanColdFonts?: ColdFontScan;
   parseFontFileMetadata?: (filePath: string) => readonly FontMetadata[] | Promise<readonly FontMetadata[]>;
-}
-
-interface FontFileIdentity {
-  filePath: string;
-  size: number;
-  mtimeMs: number;
 }
 
 const FONT_FILE_EXTENSIONS = new Set(['.ttf', '.otf', '.ttc']);
@@ -43,6 +40,8 @@ interface ReadCacheResult {
 export class FontCatalog {
   private readonly scanRoots: readonly string[];
   private readonly cacheFilePath: string;
+  private readonly lifetime = new AbortController();
+  private readonly scanColdFonts?: ColdFontScan;
   private readonly parseFontFileMetadata: FontCatalogOptions['parseFontFileMetadata'];
   private fonts: FontMetadata[] = [];
   private fontsByFamily = new Map<string, FontMetadata[]>();
@@ -52,6 +51,7 @@ export class FontCatalog {
   constructor(options: FontCatalogOptions) {
     this.scanRoots = options.scanRoots ?? defaultScanRoots();
     this.cacheFilePath = options.cacheFilePath;
+    this.scanColdFonts = options.scanColdFonts;
     this.parseFontFileMetadata = options.parseFontFileMetadata;
   }
 
@@ -74,13 +74,15 @@ export class FontCatalog {
       await this.buildCatalog();
       if (!this.isDisposed()) this.state = 'ready';
     } catch (error) {
-      if (!this.isDisposed()) this.state = 'failed';
+      if (this.isDisposed()) return;
+      this.state = 'failed';
       throw error;
     }
   }
 
   async dispose(): Promise<void> {
     this.state = 'disposed';
+    this.lifetime.abort();
     // 不再开启下一份字体 I/O；当前文件先自然完成，避免退出后后台扫描继续占住 Node。
     // 扫描失败由 scan 的调用方接纳；释放只等待该任务收口，不重报此前的目录错误。
     await this.activeScan?.catch(() => undefined);
@@ -92,63 +94,51 @@ export class FontCatalog {
 
   private async buildCatalog(): Promise<void> {
     const cache = await this.readCache();
-    const cachedEntries = cache.entries;
-    const nextEntries = new Map<string, FontCatalogCacheEntry>();
-    const nextFonts: FontMetadata[] = [];
     const fontFiles = await this.collectFontFiles();
-    let cacheDirty = !cache.isFreshCompactCache;
-
-    // 批量并发读取文件 stat 元信息，避免数百个字体文件串行等待 I/O；
-    // 真正需要解析的未命中字体仍按序执行，确保 dispose() 能在当前文件后立刻止步。
-    const files: Array<{ identity: FontFileIdentity; cached?: FontCatalogCacheEntry }> = [];
-    let maxSize = 0;
+    const files: FontFileIdentity[] = [];
+    const hits = new Map<string, FontCatalogCacheEntry>();
     for (let offset = 0; offset < fontFiles.length; offset += STAT_CONCURRENCY) {
       if (this.isDisposed()) return;
       const slice = fontFiles.slice(offset, offset + STAT_CONCURRENCY);
       const identities = await Promise.all(slice.map(readFontFileIdentity));
       for (const identity of identities) {
         if (!identity) continue;
-        const cached = cachedEntries.get(identity.filePath);
-        if (isCacheEntryFresh(cached, identity)) {
-          files.push({ identity, cached });
-        } else {
-          cacheDirty = true;
-          files.push({ identity });
-          if (identity.size <= MAX_FONT_FILE_SIZE) maxSize = Math.max(maxSize, identity.size);
-        }
+        files.push(identity);
+        const cached = cache.entries.get(identity.filePath);
+        if (isCacheEntryFresh(cached, identity)) hits.set(identity.filePath, cached);
       }
     }
-
-    // 只为未命中的字体预留地址空间，逐文件调整实际大小。热启动不分配字体缓冲。
-    const storage = maxSize && !this.parseFontFileMetadata
-      ? new ArrayBuffer(0, { maxByteLength: maxSize })
-      : undefined;
-    const parse = this.parseFontFileMetadata ?? ((path: string) => readFontFileMetadata(path, storage));
-    const shareCoverage = createCoveragePool();
-    try {
-      for (const { identity, cached } of files) {
-        if (this.isDisposed()) return;
-        const fonts = cached?.fonts ?? await parse(identity.filePath);
-        // 热缓存已经共享。增量扫描时新解析出的字面也要与旧字面按内容合并。
-        const entry = { ...identity, fonts: cacheDirty ? fonts.map(shareCoverage) : fonts };
-        nextEntries.set(identity.filePath, entry);
-        for (const font of entry.fonts) nextFonts.push(font);
-      }
-    } finally {
-      storage?.resize(0);
-    }
-
-    if (nextEntries.size !== cachedEntries.size) {
-      cacheDirty = true;
-    }
-
-    // 取消扫描不能发布不完整目录，也不能覆盖上一次成功扫描的缓存。
     if (this.isDisposed()) return;
-    this.fonts = nextFonts;
-    this.fontsByFamily = buildFamilyIndex(nextFonts);
-    if (cacheDirty) {
-      await writeCache(this.cacheFilePath, [...nextEntries.values()]);
+
+    const signal = this.lifetime.signal;
+    let entries: Iterable<FontCatalogCacheEntry>;
+    let raw: string | undefined;
+    if (hits.size === files.length && hits.size === cache.entries.size && cache.isFreshCompactCache) {
+      entries = hits.values();
+    } else if (this.scanColdFonts && !this.parseFontFileMetadata && cache.entries.size === 0
+      && files.some(file => file.size > 0 && file.size <= MAX_FONT_FILE_SIZE)) {
+      // 仅首次全量解析值得启动独立进程。收到无效结果时不能退回本地重扫或发布部分索引。
+      raw = await this.scanColdFonts(files, signal);
+      signal.throwIfAborted();
+      const result = parseCacheFile(raw);
+      if (!result.valid || result.entries.size !== files.length
+        || !files.every(file => isCacheEntryFresh(result.entries.get(file.filePath), file))) {
+        throw new Error('字体扫描结果与文件清单不一致');
+      }
+      entries = result.entries.values();
+    } else {
+      const local = await readFontEntries(files, { hits, signal, parse: this.parseFontFileMetadata });
+      signal.throwIfAborted();
+      entries = local;
+      raw = serializeCacheFile(local);
     }
+
+    if (raw !== undefined) await writeCache(this.cacheFilePath, raw, signal);
+    if (this.isDisposed()) return;
+    const fonts: FontMetadata[] = [];
+    for (const entry of entries) for (const font of entry.fonts) fonts.push(font);
+    this.fonts = fonts;
+    this.fontsByFamily = buildFamilyIndex(fonts);
   }
 
   findByFamily(family: string): FontMetadata[] {
@@ -283,9 +273,18 @@ function normalizeFamilyName(family: string): string {
   return family.trim().toLocaleLowerCase('en-US');
 }
 
-async function writeCache(cacheFilePath: string, entries: readonly FontCatalogCacheEntry[]): Promise<void> {
+async function writeCache(cacheFilePath: string, raw: string, signal: AbortSignal): Promise<void> {
   await mkdir(dirname(cacheFilePath), { recursive: true });
-  await writeFile(cacheFilePath, serializeCacheFile(entries));
+  // 同目录替换，写入中断或磁盘满时保留上一次完整缓存。
+  const temporary = `${cacheFilePath}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, raw, { flag: 'wx', signal });
+    signal.throwIfAborted();
+    await rename(temporary, cacheFilePath);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
 }
 
 function defaultScanRoots(): readonly string[] {

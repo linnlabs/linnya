@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { copyMeasurementWorkerAssets } from './copy-measurement-worker-assets.js';
+import { desktopAppServer } from './definitions/desktopDistOutputs.mjs';
 import { copyDesktopDistOutputs } from './functions/copyDesktopDistOutputs.mjs';
 import { projectPackagedSchemasManifest, projectProductionPackageManifest } from './functions/productionPackageManifest.mjs';
 import { assertProductionPackageLock } from './functions/productionPackageLock.mjs';
@@ -66,18 +67,14 @@ async function copyFiles() {
     await fs.writeJson(productionPackageLockPath, productionPackageLock, { spaces: 2 });
     console.log(`Copied verified production package lock to ${productionPackageLockPath}.`);
 
-    const packagedAppServerEntry = path.join(distBuildDir, 'dist', 'main', 'app-server-entry.cjs');
-    const packagedAppServerBackend = path.join(distBuildDir, 'dist', 'main', 'app-server-backend.cjs');
     const packagedMainBytecode = path.join(distBuildDir, 'dist', 'main', 'main.jsc');
     const packagedMainSource = path.join(distBuildDir, 'dist', 'main', 'main.cjs');
     if (!(await fs.pathExists(packagedMainBytecode))) {
       throw new Error(`生产主进程字节码不存在：${packagedMainBytecode}`);
     }
-    if (!(await fs.pathExists(packagedAppServerEntry))) {
-      throw new Error(`生产 App Server 入口不存在：${packagedAppServerEntry}`);
-    }
-    if (!(await fs.pathExists(packagedAppServerBackend))) {
-      throw new Error(`生产 App Server Backend 不存在：${packagedAppServerBackend}`);
+    for (const name of Object.keys(desktopAppServer.entry)) {
+      const file = path.join(distBuildDir, desktopAppServer.outDir, `${name}.cjs`);
+      if (!(await fs.pathExists(file))) throw new Error(`生产 App Server 缺少运行文件：${file}`);
     }
     // Main 仍使用 Electron 字节码；App Server 必须保留普通 CJS，交给固定 headless Node 执行。
     await fs.remove(packagedMainSource);

@@ -2,6 +2,7 @@ import path from 'node:path';
 import { Logger } from '../../../shared/logger.js';
 import { readInstalledRuntimePathRoots } from '../../../shared/runtime-paths';
 import {
+  type ColdFontScan,
   configureDefaultFontCatalogQueryService,
   configureDefaultFontResolutionService,
   FontCatalog,
@@ -13,7 +14,7 @@ const logger = new Logger('SystemFontResolution');
 
 let installedRuntime: { readonly catalog: FontCatalog; readonly cacheFilePath: string } | null = null;
 
-export function configureDefaultSystemFontResolution(): void {
+export function configureDefaultSystemFontResolution(scanColdFonts: ColdFontScan): void {
   const runtimePathRoots = readInstalledRuntimePathRoots();
   if (!runtimePathRoots) {
     throw new Error('System font resolution 缺少 App owner 安装的 Runtime path roots');
@@ -24,7 +25,7 @@ export function configureDefaultSystemFontResolution(): void {
     'font-resolution',
     'font-catalog.json',
   );
-  const catalog = new FontCatalog({ cacheFilePath });
+  const catalog = new FontCatalog({ cacheFilePath, scanColdFonts });
   configureDefaultFontResolutionService({ catalog });
   configureDefaultFontCatalogQueryService({ catalog });
   installedRuntime = { catalog, cacheFilePath };

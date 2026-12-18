@@ -30,6 +30,7 @@ await build({
   define: { 'process.env.LINNYA_HISTORICAL_RUNTIME_CONFIG': JSON.stringify(configFile) },
 });
 for (const name of [
+  'app-server-font-scan.cjs',
   'commands',
   'sandbox',
   'plugin-cli-runtime',

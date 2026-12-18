@@ -1,10 +1,8 @@
 import { isRecord } from '@linnya/foundation';
+import type { FontFileIdentity } from '../definitions/coldFontScan.js';
 import type { FontMetadata } from '../definitions/types.js';
 
-export interface FontCatalogCacheEntry {
-  readonly filePath: string;
-  readonly size: number;
-  readonly mtimeMs: number;
+export interface FontCatalogCacheEntry extends FontFileIdentity {
   readonly fonts: readonly FontMetadata[];
 }
 

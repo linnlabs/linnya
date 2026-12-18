@@ -17,6 +17,9 @@ supervisor 在关闭非法协议连接前记录原始失败原因，避免只有
 启动管道只在真实 `spawn` 后写入；启动失败与正常退出都以 `close` 收口，保留原始启动错误，
 不让不存在的 executable/cwd 再产生未捕获 EPIPE 或无限等待退出。
 
+App Server 自己拥有的短命字体扫描进程只使用 Node IPC，和宿主控制协议隔离。只传文件身份与编码后的目录，
+子进程不读取或写入目录缓存。只有正常关闭才接纳回复，停止时终止该进程并等待 close。
+
 fd 3 是一次性 bootstrap pipe：Host 写入已经由 App Host codec 校验的单帧后立即 EOF，child 在启动任何 Backend
 owner 前读取并复核。fd 4 只允许 child 向 Host 写 RPC，fd 5 只允许 Host 向 child 写 RPC；数据面不复用控制
 stdout，也不经过 Renderer IPC。RPC 只暴露 composition 注入的 handler registry，业务层必须再用严格 DTO adapter

@@ -2,7 +2,10 @@
 
 默认系统字体目录由 Platform backend runtime effect 在当前 Backend 运行域内装配。缓存路径只来自 App owner
 冻结的 `RuntimePathRoots.appDataRoot`；这里不能加载 Electron `app`、读取自己的 cwd 或在缺少路径事实时静默跳过。
-字体 catalog 缓存是可重建数据，Main 与未来 headless App Server 使用同一条 data-only 路径合同。
+App Server 只枚举一次目录。无可用缓存且需要解码时，按 Host 注入的冷扫描端口交出有序文件清单，
+短命 Node 进程复用增量路径的解析器和 v6 编码。热缓存、局部更新、自定义解析器和独立插件运行域留在当前进程。
+只有收到完整结果、进程正常关闭且文件身份与清单一致，才可发布。父进程在缓存同目录写完后原子替换，随后更新内存索引。
+扫描失败时查询保持不可用，停止时中止冷扫描并等待关闭。单个损坏字体仍按空字面记录。
 
 字体解析/替换决策是平台排版能力：Slides、测量服务和后续 LineLayoutEngine 必须消费同一份字体解析结果，避免 prewarm 与 sync measure 的缓存键因为字体口径不同而错位。
 

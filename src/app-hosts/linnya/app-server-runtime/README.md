@@ -17,7 +17,11 @@ Renderer projection、hidden worker、Browser Pretext、raster PDF、OAuth brows
 
 bootstrap 的 `host_kind` 只在 composition root 选择投影 presenter：Desktop 使用已验证 Renderer page，交互式 CLI Runtime 使用独立 Host presenter RPC。两者共享唯一 command approval owner、pending 与 settlement；CLI 不伪造 Renderer sender/page ticket。无 TTY 时 Host 不声明审批 presenter，命令权限层 fail closed。
 
-构建产物分成 tiny `app-server-entry.cjs` 与完整 `app-server-backend.cjs`。tiny entry 在动态加载 Backend 前先把全局
+冷建系统字体目录时，组合根经 Backend 排版依赖注入一次性扫描能力。`app-server-font-scan.cjs` 与 Backend 一同解包，
+使用同一个固定 Node 和 4 MiB 新生代半区，避免解码临时分配长期留在 Backend。目录与缓存路径归父进程，
+子进程不继承应用环境、工作区配置或命令行开关。IPC 断开时退出，正常关闭由字体 effect 等待回收。
+
+App Server 启动链分成 tiny `app-server-entry.cjs` 与完整 `app-server-backend.cjs`。tiny entry 在动态加载 Backend 前先把全局
 console 固定到 stderr，保证任何模块初始化日志都不能污染 lifecycle stdout；fd 3/4/5 之外不复用命令行或 Renderer IPC。
 
 单次构建时，`tsup.backend.config.ts` 在写盘前仅对完整后端包中的宽字符正则使用等价字符串构造，避免 V8 为整包源码保留双字节字符串。正则本身的 source、flags 和独立匹配状态必须保持。watch 跳过这轮语法分析，带 source map 的调试构建保留原坐标。

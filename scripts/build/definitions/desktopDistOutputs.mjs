@@ -21,6 +21,7 @@ export const desktopAppServer = {
   outDir: 'dist/main',
   entry: {
     'app-server-entry': 'src/app-hosts/linnya/app-server-runtime/entry/appServerProcessEntry.ts',
+    'app-server-font-scan': 'src/app-hosts/linnya/app-server-runtime/entry/fontScanProcessEntry.ts',
     'app-server-backend': 'src/app-hosts/linnya/app-server-runtime/entry/appServerBackendEntry.ts',
   },
 };
