@@ -66,6 +66,21 @@ describe('createWindowClosePreparationHost', () => {
     await expect(preparation).resolves.toBeUndefined();
   });
 
+  it('主页面加载失败结算等待中的关闭，后续重试也不挂起，重新导航后等待新页面保存', async () => {
+    const { host, sendRequest } = createFixture();
+    const waiting = host.prepare();
+    host.rendererLoadFailed();
+    await expect(waiting).rejects.toThrow('主页面加载失败');
+    await expect(host.prepare()).rejects.toThrow('主页面加载失败');
+
+    host.invalidateRenderer();
+    const retry = host.prepare();
+    expect(sendRequest).not.toHaveBeenCalled();
+    host.markRendererReady(firstSession);
+    host.resolvePreparation(resultFor(sendRequest.mock.calls[0][0], 'ready'));
+    await expect(retry).resolves.toBeUndefined();
+  });
+
   it('错误页面会话或错误请求编号不能完成当前保存屏障', async () => {
     const { host, sendRequest } = createFixture();
     host.markRendererReady(firstSession);

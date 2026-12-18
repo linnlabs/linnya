@@ -426,9 +426,6 @@ function createWindow() {
   targetWindow.once('ready-to-show', () => {
     firstPaintRevealController.markReadyToShow();
   });
-  targetContents.once('did-fail-load', () => {
-    firstPaintRevealController.markLoadFailed();
-  });
   if (process.env.NODE_ENV === 'development') {
     // 主窗口控制台落盘，agent 用探针 logs --attach 读取，不必让用户手动开 DevTools 复制。
     try {
@@ -524,6 +521,13 @@ function createWindow() {
     askWhenHung: async signal => (await askRecovery('unresponsive', signal)) === 1 ? 'reload' : 'wait',
   });
   windowRendererRecovery = recovery;
+  targetContents.on('did-fail-load', (_event, errorCode, _description, _url, isMainFrame) => {
+    // 导航交替时旧请求可能以 ERR_ABORTED 结束，不能判定接替它的主页面也加载失败。
+    if (!isMainFrame || errorCode === -3) return;
+    firstPaintRevealController.markLoadFailed();
+    closeDecisionHost.rendererUnavailable();
+    closePreparationHost.rendererLoadFailed();
+  });
   targetContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
     // 页内跳转不换文档，原来的页面仍在监听。
     if (!isMainFrame || isInPlace) return;
