@@ -98,10 +98,8 @@ function mapWorkspaceError(
   activeModelId: string,
   inputs: readonly DurableImageInputPosition[],
 ): LlmImageInputError {
-  const input = inputs.find(candidate => (
-    candidate.reference.id === error.attachmentId
-    && candidate.reference.resourceId === error.resourceId
-  ));
+  // 用户消息和工具结果可能带有相同引用，按 ID 回查会把后一次失败标到第一次。
+  const input = inputs[error.requestIndex];
   return new LlmImageInputError(
     error.code === 'attachment_unavailable'
       ? LLM_IMAGE_INPUT_ERROR_CODES.ATTACHMENT_UNAVAILABLE
