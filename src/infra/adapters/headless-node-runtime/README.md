@@ -9,7 +9,7 @@ distribution，但必须分别拥有 bundle entry、协议 codec、环境白名�
 
 构建真源是 [`config/headless-node-runtime.json`](../../../../config/headless-node-runtime.json)。准备与开发阶段
 通过 `verifyPreparedExecutableIntegrity` 同时复核 manifest 中 `prepared_executable` 的 size/hash，
-不能只凭文件存在或大小相同就复用。打包调用方关闭这项准备阶段检查：重签会改变 executable 的大小和
+大小相同也要逐块读取到文件末尾，复用固定缓冲计算完整 SHA-256。打包调用方关闭这项准备阶段检查：重签会改变 executable 的大小和
 hash，完整性改由 afterSign 和平台签名门禁负责；runtime resolver 仍严格检查 catalog、manifest、目标、
 LICENSE、非空普通文件和执行权限。
 
