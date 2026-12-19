@@ -1,1 +1,1 @@
-export { currentComposerDraftOwner, discardComposerDraft, moveComposerDraft } from './orchestration/composerDraftLifecycle';
+export { assignComposerDraftToConversation, discardComposerDraft } from './orchestration/composerDraftLifecycle';

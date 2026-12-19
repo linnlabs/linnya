@@ -6,12 +6,6 @@ const titleFeature = vi.hoisted(() => ({
   registerAutomaticCandidate: vi.fn(),
   bindDraft: vi.fn(),
 }));
-const composerDrafts = vi.hoisted(() => ({ moveComposerDraft: vi.fn() }));
-
-vi.mock('../../features/composer-drafts', () => ({
-  currentComposerDraftOwner: () => 'new:project-A',
-  moveComposerDraft: composerDrafts.moveComposerDraft,
-}));
 
 vi.mock('../../features/client-notices', () => ({
   currentClientNoticeDraftKey: () => 'project-A:1',
@@ -53,7 +47,6 @@ describe('ensureMaterializedConversation', () => {
     expect(scopeStore.materializeCurrentDraft).toHaveBeenCalledWith('conversation-1');
     expect(titleFeature.registerAutomaticCandidate).toHaveBeenCalledWith('conversation-1');
     expect(titleFeature.bindDraft).toHaveBeenCalledWith('project-A:1', 'conversation-1');
-    expect(composerDrafts.moveComposerDraft).toHaveBeenCalledWith('new:project-A', 'conversation-1');
   });
 
   it('已有会话和历史会话不会重新登记资格', () => {

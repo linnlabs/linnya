@@ -11,6 +11,8 @@ import {
 const RETIRED_LEADER_AGENT_ID = ConversationSelectedAgentIdSchema.parse('deep_research_leader');
 import { consumeQuotaOrNull } from '../../../../shared/quota/quotaClient';
 
+vi.mock('../../features/composer-drafts', () => ({ assignComposerDraftToConversation: vi.fn() }));
+
 vi.mock('../../features/client-notices/orchestration/clientNoticeApi', () => ({ sendClientNotice: vi.fn(async () => { throw new Error('notice offline'); }) }));
 
 const harness = vi.hoisted(() => {

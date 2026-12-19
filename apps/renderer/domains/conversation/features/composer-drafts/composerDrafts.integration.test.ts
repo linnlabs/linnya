@@ -10,6 +10,7 @@ import { useAssistantStore } from '../../store/assistantStore';
 import { useConversationState } from '../../store/conversationState';
 import { useComposerReferences } from '../composer-references';
 import { useComposerSubmit } from '../composer-submit';
+import { assignComposerDraftToConversation } from './index';
 import type { useConversationImageAttachmentDrafts as useImageDrafts } from '../image-attachments';
 
 const imageApi = vi.hoisted(() => ({
@@ -94,12 +95,25 @@ describe('输入框草稿跟着所属的对话走', () => {
     expect(read().images).toEqual(['项目草稿.png:uploading']);
   });
 
-  it('新对话拿到编号时草稿留在眼前，下一个新对话是空的；发出后只清发出的那一份', async () => {
+  it('新对话先选了 Agent 再写，没发出就去看别的对话，再开新对话仍能接着写', () => {
+    startDraftConversation(PROJECT);
+    write('选 Agent 前');
+    ensureMaterializedConversation(useAssistantStore(), useNavigationScope());
+    expect(read().text).toBe('选 Agent 前');
+    useAssistantStore().setInputText('选 Agent 后接着写');
+    open('a');
+    expect(read()).toEqual(EMPTY);
+    startDraftConversation(PROJECT);
+    expect(read()).toEqual({ text: '选 Agent 后接着写', references: ['选 Agent 前的引用'], images: ['选 Agent 前.png:uploading'] });
+  });
+
+  it('第一条消息提交后，草稿留在这段对话里，下一个新对话是空的；发出后只清发出的那一份', async () => {
     startDraftConversation(PROJECT);
     write('第一句');
     const created = ensureMaterializedConversation(useAssistantStore(), useNavigationScope());
     if (!created) throw new Error('没有创建对话');
     await finishUpload('第一句.png');
+    assignComposerDraftToConversation(created.id);
     expect(read()).toEqual({ text: '第一句', references: ['第一句的引用'], images: ['第一句.png:ready'] });
 
     startDraftConversation(PROJECT);

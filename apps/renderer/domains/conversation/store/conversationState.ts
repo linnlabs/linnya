@@ -84,6 +84,9 @@ export const useConversationState = defineStore('conversationState', () => {
   /** 各对话没发出去的正文，按草稿归属存放；只在内存里，重启不保留。 */
   const inputTextByDraftOwner = ref<Record<string, string>>({});
 
+  /** 本窗口新建、还没提交过消息的对话，记它开始时的 scope。选 Agent、改权限都会先建出这种对话。 */
+  const unsentConversationScopes = ref<Record<string, string>>({});
+
   /**
    * 历史加载事实源。
    *
@@ -98,11 +101,17 @@ export const useConversationState = defineStore('conversationState', () => {
   const navigationScope = useNavigationScope();
 
   /**
-   * 输入框草稿（正文、引用、图片）现在属于谁：有对话就是对话编号，还没有编号的新对话按 scope 各一份。
+   * 输入框草稿（正文、引用、图片）现在属于谁：发过消息的对话用对话编号，新对话按 scope 各一份。
    * 直接由当前位置算出，不另存“当前草稿”，所以切换对话时没有需要保存和换上的步骤。
-   * 新对话不按创建时刻区分：写了一半去看别的对话，再点“新对话”，要能接着写。
+   * 只有编号、还没发过消息的对话不在历史列表里，离开后找不回来，草稿必须仍算“新对话”的。
+   * 新对话也不按创建时刻区分：写了一半去看别的对话，再点“新对话”，要能接着写。
    */
-  const composerDraftOwner = computed(() => activeConversationId.value ?? `new:${navigationScope.currentScopeKey}`);
+  const composerDraftOwner = computed(() => {
+    const conversationId = activeConversationId.value;
+    if (conversationId === null) return `new:${navigationScope.currentScopeKey}`;
+    const unsentScope = unsentConversationScopes.value[conversationId];
+    return unsentScope === undefined ? conversationId : `new:${unsentScope}`;
+  });
   const inputText = computed(() => inputTextByDraftOwner.value[composerDraftOwner.value] ?? '');
 
   // ===============================
@@ -149,6 +158,7 @@ export const useConversationState = defineStore('conversationState', () => {
 
     // 将新对话添加到列表开头
     conversations.value.unshift(newConversation);
+    unsentConversationScopes.value[newConversation.id] = navigationScope.currentScopeKey;
     
     // 设置为活跃对话
     activeConversationId.value = newConversation.id;
@@ -242,6 +252,14 @@ export const useConversationState = defineStore('conversationState', () => {
     else delete inputTextByDraftOwner.value[owner];
   };
 
+  /** 对话有了第一条消息：草稿归属从新对话改为对话编号。返回原归属，早已发过消息的对话返回 null。 */
+  const markConversationSent = (conversationId: string): string | null => {
+    const unsentScope = unsentConversationScopes.value[conversationId];
+    if (unsentScope === undefined) return null;
+    delete unsentConversationScopes.value[conversationId];
+    return `new:${unsentScope}`;
+  };
+
   const moveInputText = (from: string, to: string): void => {
     setInputText(inputTextByDraftOwner.value[from] ?? '', to);
     setInputText('', from);
@@ -284,6 +302,7 @@ export const useConversationState = defineStore('conversationState', () => {
     historyLoadingConversationId.value = null;
     conversations.value = [];
     inputTextByDraftOwner.value = {};
+    unsentConversationScopes.value = {};
   };
 
   // ===============================
@@ -369,6 +388,7 @@ export const useConversationState = defineStore('conversationState', () => {
     setActiveConversation,
     updateConversationTitle,
     setInputText,
+    markConversationSent,
     moveInputText,
     setHistoryLoadingConversation,
     setConversationSelectedAgent,

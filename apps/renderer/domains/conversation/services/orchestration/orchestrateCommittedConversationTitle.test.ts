@@ -7,6 +7,8 @@ const harness = vi.hoisted(() => ({
   scheduleHistorySync: vi.fn(),
 }));
 
+vi.mock('../../features/composer-drafts', () => ({ assignComposerDraftToConversation: vi.fn() }));
+
 vi.mock('../../features/conversation-title', () => ({
   useConversationTitleFeature: () => ({
     handleUserMessage: harness.handleUserMessage,
