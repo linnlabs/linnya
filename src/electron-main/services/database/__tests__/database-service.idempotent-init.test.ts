@@ -154,6 +154,7 @@ describe('DatabaseService.initialize() — createTables-always invariants', () =
         'conversation_citation_ref_claims', // Conversation 级 Citation 生产控制状态
         'conversation_directory_cleanup_jobs', // conversation-files 持久恢复屏障
         'conversation_command_approvals', // 简单命令的对话级批准记忆
+        'conversation_decisions', // Agent 提交给人选择的方案与答复
         'engine_checkpoints', // checkpointer（曾经的漏配 case）
         'engine_telemetry', // telemetry（曾经的漏配 case）
         'installed_plugins', // plugin lifecycle core state

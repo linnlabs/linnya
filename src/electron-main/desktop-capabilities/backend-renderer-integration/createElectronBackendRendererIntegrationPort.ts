@@ -7,6 +7,7 @@ import type {
 
 const PLUGIN_RENDERER_PUSH_CHANNEL = 'plugin:push';
 const CONVERSATION_ACTIVITY_CHANGED_CHANNEL = 'conversation-activity-changed';
+const CONVERSATION_DECISIONS_CHANGED_CHANNEL = 'conversation-decisions-changed';
 
 function publishToRenderer(channel: string, payload: unknown): void {
   for (const window of BrowserWindow.getAllWindows()) {
@@ -55,6 +56,10 @@ export function createElectronBackendRendererIntegrationPort(onUninstalled?: (pl
     publishConversationActivityChanged() {
       // 每个窗口都有侧栏，全部发送；只是失效信号，数据仍由各窗口读 HTTP。
       publishToRenderer(CONVERSATION_ACTIVITY_CHANGED_CHANNEL, undefined);
+    },
+    publishConversationDecisionsChanged() {
+      // 同一张卡可能同时显示在两个窗口，答过一处另一处也要变。
+      publishToRenderer(CONVERSATION_DECISIONS_CHANGED_CHANNEL, undefined);
     },
   };
   return Object.freeze(port);

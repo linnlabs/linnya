@@ -1,6 +1,8 @@
 import type { MessageCatalogContribution } from '@app/localization';
+import { DECISION_CARD_ENGLISH_MESSAGES, DECISION_CARD_MESSAGES } from '../features/decision-cards/definitions/decisionCardMessages';
 
 export const CONVERSATION_MESSAGE_FALLBACKS = {
+  ...DECISION_CARD_MESSAGES,
   'conversation.clientNotice.operation.send': '发送消息失败',
   'conversation.clientNotice.operation.continue': '继续执行失败',
   'conversation.clientNotice.operation.pause': '暂停失败',
@@ -868,6 +870,7 @@ export const CONVERSATION_MESSAGE_CATALOG: MessageCatalogContribution = {
   catalogs: {
     'zh-CN': CONVERSATION_MESSAGE_FALLBACKS,
     'en-US': {
+      ...DECISION_CARD_ENGLISH_MESSAGES,
       'conversation.clientNotice.operation.send': 'Could not send the message',
       'conversation.clientNotice.operation.continue': 'Could not continue the task',
       'conversation.clientNotice.operation.pause': 'Could not pause the task',

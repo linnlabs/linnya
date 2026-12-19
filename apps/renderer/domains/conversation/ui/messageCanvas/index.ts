@@ -6,6 +6,7 @@ export type {
 } from './definitions/conversationMessageCanvas';
 export type {
   ConversationMessageVisualRow,
+  ConversationDecisionCardsVisualRow,
   ConversationTurnWorkFoldVisualRow,
   ConversationVisualRow,
   ConversationVisualTurnContext,

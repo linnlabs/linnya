@@ -1,5 +1,6 @@
 import { workspaceSchemaWorker } from '../../../semantic-schema-worker/schemaWorker';
 import type { ScheduledTasks } from '../../../../application/scheduled-tasks';
+import type { ConversationDecisions } from '../../../../application/conversation-decisions';
 import { createCoreCli } from '../../../../application/core-cli';
 import { createNodePhysicalFileReader } from '../../../file-read';
 import { createConversationFileInputSession } from '../../../plugin-file-input';
@@ -94,6 +95,7 @@ export async function createCommandProductionScope(input: {
   readonly credentialFilePath: string;
   readonly db: Database.Database;
   readonly readScheduledTasks?: () => ScheduledTasks | undefined;
+  readonly readConversationDecisions?: () => ConversationDecisions | undefined;
   readonly conversationAdmission: ConversationWorkDirectoryAdmissionPort;
   readonly approvalHost: CommandApprovalHostPort;
   readonly commandExecutionAudit: CommandExecutionAuditPort;
@@ -173,6 +175,7 @@ export async function createCommandProductionScope(input: {
       cli: (...args) => workspaceSchemaWorker(input.db).cli(...args),
       write: (write, signal) => workspaceSchemaWorker(input.db).write(write, signal),
     },
+    input.readConversationDecisions,
   );
   const pluginCliToolRuntime = createPluginCliToolRuntime({
     dependencies: pluginCliInvocationDependencies,

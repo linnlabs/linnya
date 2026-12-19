@@ -47,6 +47,7 @@ export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'palette', environment: 'agent_shell', summary: 'Suggest, check and record colour palettes' },
   { name: 'image', environment: 'agent_shell', summary: 'Process images in the conversation directory' },
   { name: 'schedules', environment: 'agent_shell', summary: 'Manage scheduled tasks' },
+  { name: 'decisions', environment: 'agent_shell', summary: 'Put a proposal with options to the user for a recorded decision' },
 ];
 
 const ENVIRONMENT_LABEL: Readonly<Record<LinnyaCommandEnvironment, string>> = {

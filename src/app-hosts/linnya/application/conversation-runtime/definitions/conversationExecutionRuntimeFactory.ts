@@ -1,4 +1,5 @@
 import type { ScheduledTasks } from '../../scheduled-tasks';
+import type { ConversationDecisions } from '../../conversation-decisions';
 import type { ConversationCommandPermissions } from '../../conversation-command-permissions';
 import type Database from 'better-sqlite3';
 
@@ -22,6 +23,7 @@ export interface ConversationExecutionRuntimeScope {
 export interface ConversationExecutionRuntimeCreateInput {
   readonly db: Database.Database;
   readonly readScheduledTasks?: () => ScheduledTasks | undefined;
+  readonly readConversationDecisions?: () => ConversationDecisions | undefined;
   readonly conversationAdmission: ConversationWorkDirectoryAdmissionPort;
   readonly commandExecutionAudit: CommandExecutionAuditPort;
   readonly appDataRoot: string;

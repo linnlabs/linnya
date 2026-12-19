@@ -179,7 +179,8 @@ const TODO_NOTIFY_CHANNELS = ['todos-changed'] as const;
 // --- 对话运行状态 ---
 // `conversation-activity-changed`：App Server 运行状态写入后的失效信号（无 payload），
 // 侧栏收到后重读 GET /api/v1/conversation/activity。
-const CONVERSATION_ACTIVITY_CHANNELS = ['conversation-activity-changed'] as const;
+// `conversation-decisions-changed`：决策卡提出、答复、撤回或送达后的失效信号，同样不带内容。
+const CONVERSATION_ACTIVITY_CHANNELS = ['conversation-activity-changed', 'conversation-decisions-changed'] as const;
 
 // --- Plugins 安装/启停通道 ---
 const PLUGIN_CHANNELS = [
