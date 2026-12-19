@@ -26,7 +26,7 @@ export function useComposerImageEntry(input: {
   readonly conversationMessage: ConversationMessageResolver;
 }) {
   const { drafts, isInputDisabled, activeInputExtension, conversationMessage } = input;
-  const { store: imageDraftStore, controller: imageDraftController } = drafts;
+  const { items: imageDraftItems, controller: imageDraftController } = drafts;
   const assistantStore = useAssistantStore();
 
   const imageEntryMessage = ref('');
@@ -45,7 +45,7 @@ export function useComposerImageEntry(input: {
   const imageSubmitPreflight = computed(() =>
     resolveConversationImageSubmitPreflight({
       text: assistantStore.inputText,
-      items: imageDraftStore.items,
+      items: imageDraftItems.value,
       activeModelAcceptsUserImages: input.activeModelAcceptsUserImages.value,
       extensionAcceptsAttachments: activeInputExtension.value?.acceptsAttachments ?? true,
     })
@@ -53,10 +53,10 @@ export function useComposerImageEntry(input: {
   const imageSubmitMessage = computed(() => {
     if (imageEntryMessage.value) return imageEntryMessage.value;
     if (input.steerBlockedByAttachments.value) return conversationMessage('conversation.steer.attachmentsUnsupported');
-    if (imageDraftStore.items.length === 0 || imageSubmitPreflight.value.ok) return '';
+    if (imageDraftItems.value.length === 0 || imageSubmitPreflight.value.ok) return '';
     if (imageSubmitPreflight.value.reason === 'draft_failed') {
       // 缩略图里放不下原因，发送被它挡住时在这里说明。
-      const failed = imageDraftStore.items.find(item => item.status === 'failed');
+      const failed = imageDraftItems.value.find(item => item.status === 'failed');
       return failed?.status === 'failed'
         ? conversationMessage(resolveImageAttachmentErrorMessage(failed.errorCode))
         : '';

@@ -5,6 +5,7 @@ import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
 import { Placeholder, UndoRedo as History } from '@tiptap/extensions';
+import { history } from '@tiptap/pm/history';
 import HardBreak from '@tiptap/extension-hard-break';
 import { useAssistantStore } from '../../../store/assistantStore';
 import { registerComposerInputFocus } from '../../composer-focus';
@@ -101,23 +102,35 @@ export function useComposerEditor(options: ComposerEditorOptions) {
     editor.value?.setEditable(!options.isDisabled.value, false);
   };
 
-  // 监听来自 store 的 inputText 变化，并同步到编辑器
+  /** 撤销历史属于编辑器实例。卸下再装回 history 插件即可清空，不重建编辑器，光标和焦点都不受影响。 */
+  function resetUndoHistory(current: ComposerEditor): void {
+    current.unregisterPlugin('history');
+    current.registerPlugin(history());
+  }
+
+  function renderDraftText(current: ComposerEditor, newText: string): void {
+    /**
+     * 根因修复：
+     * - 之前用 `editor.getText()` 做比较，遇到 hard_break/原子节点时序列化规则不一致，导致误判“内容不同”；
+     * - 随后 `setContent(string)` 会把 '\n' 当作普通文本/HTML 解析掉，直接抹掉换行节点；
+     * - 这里改为：用同一套序列化函数 `getEditorPlainText` 对齐比较口径，并用 JSON content 回写，确保换行稳定。
+     */
+    const currentText = getEditorPlainText(current);
+    if (currentText === newText) return;
+
+    // emitUpdate=false：避免“回写编辑器”再次触发 onUpdate，引发不必要的状态抖动
+    current.commands.setContent(plainTextToTiptapContent(newText), { emitUpdate: false });
+  }
+
+  // 监听来自 store 的草稿变化，并同步到编辑器
   watch(
-    () => assistantStore.inputText,
-    newText => {
-      if (!editor.value) return;
-
-      /**
-       * 根因修复：
-       * - 之前用 `editor.getText()` 做比较，遇到 hard_break/原子节点时序列化规则不一致，导致误判“内容不同”；
-       * - 随后 `setContent(string)` 会把 '\n' 当作普通文本/HTML 解析掉，直接抹掉换行节点；
-       * - 这里改为：用同一套序列化函数 `getEditorPlainText` 对齐比较口径，并用 JSON content 回写，确保换行稳定。
-       */
-      const currentText = getEditorPlainText(editor.value);
-      if (currentText === newText) return;
-
-      // emitUpdate=false：避免“回写编辑器”再次触发 onUpdate，引发不必要的状态抖动
-      editor.value.commands.setContent(plainTextToTiptapContent(newText), { emitUpdate: false });
+    () => [assistantStore.composerDraftOwner, assistantStore.inputText] as const,
+    ([owner, text], [previousOwner]) => {
+      const current = editor.value;
+      if (!current) return;
+      renderDraftText(current, text);
+      // 换到另一段对话的草稿后，不能把上一段对话的字撤销回来。
+      if (owner !== previousOwner) resetUndoHistory(current);
     }
   );
 

@@ -1,4 +1,5 @@
 import { currentClientNoticeDraftKey, getConversationClientNotices } from '../../features/client-notices';
+import { currentComposerDraftOwner, moveComposerDraft } from '../../features/composer-drafts';
 import type { BaseMessage, Conversation } from '../../types';
 import {
   type NavigationScope,
@@ -37,7 +38,9 @@ export function ensureMaterializedConversation(
   }
 
   const noticeDraftKey = currentClientNoticeDraftKey();
+  const composerDraftOwner = currentComposerDraftOwner();
   const conversationId = assistantStore.createNewConversation(resolveProjectIdFromScope(scopeStore.currentScope));
+  moveComposerDraft(composerDraftOwner, conversationId);
   // 所有正式化入口共用此交接，避免选 Agent/批注先创建会话时丢下草稿错误。
   getConversationClientNotices().bindDraft(noticeDraftKey, conversationId);
   scopeStore.materializeCurrentDraft(conversationId);

@@ -5,10 +5,10 @@ import {
   type ConversationImageDraftStageResponse,
 } from '@app/schemas';
 import { createConversationImageDraftSubmissionSnapshot } from '../functions/conversationImageDraftRules';
+import { bindImageDraftStoreToOwner } from './bindImageDraftStoreToOwner';
 import { useConversationImageAttachmentDraftStore } from '../store/conversationImageAttachmentDraftStore';
 import type { ConversationImageAttachmentApiPort } from './conversationImageAttachmentApi';
 import { createConversationImageAttachmentDraftController } from './conversationImageAttachmentDraftController';
-import { bindConversationImageDraftsToNavigationScope } from './bindConversationImageDraftsToNavigationScope';
 
 interface Deferred<T> {
   readonly promise: Promise<T>;
@@ -57,7 +57,7 @@ async function flushPromises(): Promise<void> {
 }
 
 function createHarness() {
-  const store = useConversationImageAttachmentDraftStore();
+  const store = bindImageDraftStoreToOwner(useConversationImageAttachmentDraftStore(), () => 'conversation-a');
   const stages: Array<{
     file: File;
     signal: AbortSignal;
@@ -210,29 +210,5 @@ describe('conversation image attachment draft controller', () => {
     expect(harness.stages).toHaveLength(0);
     expect(harness.store.items).toHaveLength(0);
     expect(harness.revokedUrls).toHaveLength(0);
-  });
-
-  it('workspace scopeWillChange 会立即清理 feature 草稿并回收晚到响应，解绑后不再响应', async () => {
-    const harness = createHarness();
-    const handlers = new Set<() => void>();
-    const unbind = bindConversationImageDraftsToNavigationScope(harness.controller, {
-      onScopeWillChange(handler) {
-        handlers.add(handler);
-        return () => handlers.delete(handler);
-      },
-    });
-    harness.controller.stageFiles([createFile('scoped.png')]);
-    for (const handler of handlers) handler();
-    expect(harness.store.items).toEqual([]);
-    expect(harness.stages[0].signal.aborted).toBe(true);
-    expect(harness.revokedUrls).toEqual(['blob:preview-1']);
-    harness.stages[0].deferred.resolve(createStageResponse(
-      harness.stages[0].file,
-      'late-scoped-draft',
-    ));
-    await flushPromises();
-    expect(harness.releasedDraftIds).toEqual(['late-scoped-draft']);
-    unbind();
-    expect(handlers.size).toBe(0);
   });
 });

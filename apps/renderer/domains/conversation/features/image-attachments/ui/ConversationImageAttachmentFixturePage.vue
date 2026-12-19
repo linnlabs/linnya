@@ -8,7 +8,7 @@
         <h1>图片附件全链路验收</h1>
       </div>
       <span class="conversation-image-fixture__status">
-        {{ fixture.drafts.items.length }} 个草稿
+        {{ fixture.items.value.length }} 个草稿
       </span>
     </header>
 
@@ -26,7 +26,7 @@
         <button
           type="button"
           class="conversation-image-fixture__text-button"
-          :disabled="fixture.drafts.items.length === 0"
+          :disabled="fixture.items.value.length === 0"
           @click="fixture.clear"
         >
           清空
@@ -53,7 +53,7 @@
       </div>
 
       <ConversationImageAttachmentDraftStrip
-        :items="fixture.drafts.items"
+        :items="fixture.items.value"
         :message="entryMessage"
         @remove="fixture.remove"
         @retry="fixture.retry"

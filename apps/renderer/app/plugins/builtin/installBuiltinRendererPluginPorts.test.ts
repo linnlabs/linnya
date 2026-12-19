@@ -248,6 +248,11 @@ vi.mock('@/domains/conversation/features/composer-references', () => ({
   useComposerReferences: () => composerReferenceHarness,
 }));
 
+vi.mock('@/domains/conversation/features/composer-drafts', () => ({
+  currentComposerDraftOwner: () => 'new:test',
+  moveComposerDraft: vi.fn(),
+}));
+
 vi.mock('@/domains/conversation/history/orchestration/scheduleSyncConversationToHistory', () => ({
   scheduleSyncConversationToHistory: vi.fn(),
 }));

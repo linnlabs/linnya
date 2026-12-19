@@ -160,7 +160,7 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
     }
   );
 
-  const { inputText: conversationInputText } = storeToRefs(conversationState);
+  const { inputText: conversationInputText, composerDraftOwner } = storeToRefs(conversationState);
 
   // ===============================
   // 导出 API
@@ -169,6 +169,7 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
     // 会话状态
     activeConversationId: computed(() => conversationState.activeConversationId),
     inputText: conversationInputText,
+    composerDraftOwner,
 
     // 聚合执行状态
     isLoading: globalIsLoading,
