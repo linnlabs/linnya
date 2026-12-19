@@ -15,12 +15,11 @@
   >
     <template #excerpt="{ markdown }"><MarkstreamRenderer :content="markdown" /></template>
     <template v-if="decisionCardPort" #decision="{ card }">
-      <DecisionCard
-        :card="card"
-        placement="workbench"
+      <WorkbenchDecisionDetail
+        :key="card.id"
+        :card-id="card.id"
         :working="statusOf(card.conversation_id) === 'running'"
         :port="decisionCardPort"
-        @updated="refreshWorkbench"
       />
     </template>
   </WorkbenchView>
@@ -41,7 +40,7 @@ import { errorToString } from '@linnya/foundation';
 import { queryDocumentReferences } from '@plugin/renderer/documentReferences';
 import { useNotificationStore } from '@/app/notification';
 import { useConversationRunStatus, useInterruptionSeen } from '@/domains/conversation/features/conversation-activity';
-import { DecisionCard, findDecisionCardPort } from '@/domains/conversation/features/decision-cards';
+import { findDecisionCardPort } from '@/domains/conversation/features/decision-cards';
 import {
   clearProgressDocument,
   hideSeenNotices,
@@ -54,6 +53,7 @@ import {
   WORKBENCH_PRESENTATION_KEY,
   WorkbenchView,
 } from '@/domains/workbench';
+import WorkbenchDecisionDetail from './WorkbenchDecisionDetail.vue';
 import { useWorkbenchNavigation } from './orchestration/useWorkbenchNavigation';
 import { useWorkbenchPresentation } from './orchestration/useWorkbenchPresentation';
 

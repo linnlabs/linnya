@@ -40,7 +40,7 @@ invocation 并等待 lease 释放。Host 不把 token 写入 Agent 环境快照�
 - internal data 声明 `none|required|write`，读取和写入都必须继承父 Shell 的 internal-data permission；
 - `internalDataAccess: write` 另需父 Shell 的写入权限，拒绝发生在项目查询、DB/worker 访问之前；
 - conversation files 声明 `none|read|write`，只读父 Shell 不得执行写入；只有显式读取或写入的命令获得 `stageConversationFile`。它在当前会话 admission 内验证正式 locator 并流式复制到现有上传暂存区，上限 50 MiB；插件接纳前由 Host 清理，接纳后归任务清理，源文件不转交；
-- `conversationDecisions: write` 只给内建命令，用来在自己对话的界面上提交、撤回或转交[决策卡](../conversation-decisions/README.md)。它不改用户的内容，也不让别的对话行动，所以只读父 Shell 也放行；插件申报会被拒绝；
+- `conversationDecisions: write` 只给内建命令，用来在自己对话的界面上提交、撤回或转交[决策卡](../conversation-decisions/README.md)。它不改用户的内容，也不让别的对话行动，所以只读父 Shell 也放行。转交还会读取被派对话的卡，另须 `internalDataAccess: required`。插件申报会被拒绝。
 - external files、network、GUI 和 local IPC 固定为 denied。
 
 模型操作使用可选 `hostInference` 固定名单，并同时要求 internal-data/write 权限。只有 Host 已授信

@@ -30,8 +30,9 @@ export function decisionsAccess(command: DecisionsCommand): BackendPluginCliAcce
     case 'list':
     case 'show': return { ...NO_ACCESS, internalDataAccess: 'required' };
     case 'answer': return { ...NO_ACCESS, internalDataAccess: 'write' };
-    case 'withdraw':
-    case 'forward': return { ...NO_ACCESS, conversationDecisions: 'write' };
+    case 'withdraw': return { ...NO_ACCESS, conversationDecisions: 'write' };
+    // 转交会读取另一段对话的提案，并在回执里显示标题。
+    case 'forward': return { ...NO_ACCESS, conversationDecisions: 'write', internalDataAccess: 'required' };
     case 'create': return {
       ...NO_ACCESS,
       conversationDecisions: 'write',
@@ -117,9 +118,9 @@ export function prepareDecisionsCli(
       const caller = await ports.readOrigin(agentRunId, conversationId);
       if (!caller) return fail('无法核对发起命令的运行，不能使用决策卡。', 77);
       switch (command.kind) {
-        case 'list': return succeed(formatDecisionList(await decisions.listVisible(caller.conversationId), command.all));
+        case 'list': return succeed(formatDecisionList(await decisions.listVisible(caller), command.all));
         case 'show': {
-          const listing = await decisions.findVisible(caller.conversationId, command.id);
+          const listing = await decisions.findVisible(caller, command.id);
           return listing ? succeed(formatDecision(listing)) : fail('没有这张决策卡，或本对话无权查看。');
         }
         case 'create': {
@@ -145,9 +146,12 @@ export function prepareDecisionsCli(
         }
         case 'answer': {
           const answered = await decisions.answerAsLead(caller, command.id, {
-            option_id: command.option, note: command.note, accept_changed_materials: command.acceptChanged,
+            option_id: command.option, note: command.note, materials_revision: command.materialsRevision,
           });
-          return answered.ok ? succeed(formatDecisionAnswered(answered.value, command.option)) : fail(answered.message);
+          if (answered.ok) return succeed(formatDecisionAnswered(answered.value, command.option));
+          if (answered.code !== 'materials_changed') return fail(answered.message);
+          const latest = await decisions.findVisible(caller, command.id);
+          return latest ? fail(`${answered.message}\n${formatDecision(latest)}`) : fail('没有这张决策卡，或本对话无权查看。');
         }
       }
     },

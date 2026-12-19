@@ -5,14 +5,15 @@ export const DECISIONS_USAGE = `linnya decisions create --title TEXT --change TE
 linnya decisions create --file proposal.json [materials] [--replaces CARD_ID]
   materials: [--image "TITLE=PATH"] [--compare "TITLE=BEFORE_PATH|AFTER_PATH"] [--document workspace:/PATH]
 linnya decisions list [--all] | show CARD_ID | withdraw CARD_ID
-linnya decisions answer CARD_ID --option ID [--note TEXT] [--accept-changed]
+linnya decisions answer CARD_ID --option ID [--note TEXT] [--accept-changed MATERIALS_REVISION]
 linnya decisions forward CARD_ID --recommendation TEXT
 决策卡请用户（或派出本对话的主控）在几个方案中选定一个，并留下记录；当场补充信息请用 ask 工具。
 --change 写要改什么，--approach 写打算怎么改，--reason 写为什么；--option-detail 写选它会怎样；--meanwhile 写不等答复时先怎么做。
 2–6 个选项，ID 用小写字母、数字、- 或 _。图片路径相对对话工作目录。--option、--option-detail 和材料参数可重复。
 文字较长，或含双引号、换行时，把内容写成对话工作目录里的 JSON 文件再用 --file（Windows PowerShell 会去掉参数里的双引号）：
 {"title":"","change":"","approach":"","reason":"","options":[{"id":"a","label":"","detail":""},{"id":"b","label":"","detail":""}],"recommend":"a","meanwhile":""}
-answer 与 forward 只用于本对话直接派出的对话所提的卡。选定方案不等于批准命令，也不等于任务通过验收。`;
+只有主控的根前台运行可查看、答复或转交直接派出的对话中仍归主控处理的卡。材料有变化时，先用 show 核对，确认后将 materials_revision 的值传给 --accept-changed。
+选定方案不等于批准命令，也不等于任务通过验收。`;
 
 /** 命令行参数和 JSON 文件收敛成同一份草稿；长度等业务限制由提案合同统一校验，不在这里重复。 */
 const DraftSchema = z.object({
@@ -36,7 +37,7 @@ export type DecisionsCommand =
       readonly materials: readonly DecisionMaterialArgument[]; readonly replaces: string | null }
   | { readonly kind: 'list'; readonly all: boolean }
   | { readonly kind: 'show' | 'withdraw'; readonly id: string }
-  | { readonly kind: 'answer'; readonly id: string; readonly option: string; readonly note: string | null; readonly acceptChanged: boolean }
+  | { readonly kind: 'answer'; readonly id: string; readonly option: string; readonly note: string | null; readonly materialsRevision: string | null }
   | { readonly kind: 'forward'; readonly id: string; readonly recommendation: string };
 
 /** 只按第一个等号切开：选项 ID 与材料标题在前，正文里再出现等号不受影响。 */
@@ -131,11 +132,12 @@ export function parseDecisionsCommand(argv: readonly string[]): DecisionsCommand
     }
     case 'answer': {
       const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
-        option: { type: 'string' }, note: { type: 'string' }, 'accept-changed': { type: 'boolean' },
+        option: { type: 'string' }, note: { type: 'string' }, 'accept-changed': { type: 'string' },
       } });
       if (!values.option) throw new Error('缺少 --option。');
+      if (values['accept-changed']?.trim() === '') throw new Error('--accept-changed 需要提供 show 显示的材料版本。');
       return { kind: 'answer', id: oneCard(positionals), option: values.option, note: values.note?.trim() || null,
-        acceptChanged: values['accept-changed'] ?? false };
+        materialsRevision: values['accept-changed'] ?? null };
     }
     case 'forward': {
       const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { recommendation: { type: 'string' } } });

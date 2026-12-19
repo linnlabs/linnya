@@ -63,7 +63,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, provide, ref } from 'vue';
-import type { DecisionCard } from '@app/schemas/conversation-decisions';
+import type { PendingDecision } from '@app/schemas/conversation-decisions';
 import type { WorkbenchProject, WorkbenchSummary } from '@app/schemas/workbench';
 import { BaseButton, PageSectionHeader, SkeletonRows } from '@linnya/renderer-ui';
 import { WORKBENCH_UNAVAILABLE_KEY, type WorkbenchTarget } from '../definitions/workbenchPresentation';
@@ -89,7 +89,7 @@ const emit = defineEmits<{
 }>();
 defineSlots<{
   excerpt?: (props: { markdown: string }) => unknown;
-  decision?: (props: { card: DecisionCard }) => unknown;
+  decision?: (props: { card: PendingDecision }) => unknown;
 }>();
 
 const { workbenchMessage } = useWorkbenchLocalization();

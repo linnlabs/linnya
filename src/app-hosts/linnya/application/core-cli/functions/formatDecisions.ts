@@ -47,6 +47,7 @@ export function formatDecision(listing: DecisionListing): string {
   return [
     `${card.id}「${proposal.title}」`,
     `状态：${describeStatus(listing)}`,
+    `materials_revision=${card.materials_revision}`,
     ...(delegationTitle === null ? [] : [`来自派出的对话「${delegationTitle}」（${card.conversation_id}）`]),
     `要改什么：${proposal.change}`,
     ...(proposal.approach ? [`打算怎么改：${proposal.approach}`] : []),

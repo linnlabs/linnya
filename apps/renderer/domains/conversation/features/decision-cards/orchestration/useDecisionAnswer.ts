@@ -1,8 +1,7 @@
 import { computed, ref } from 'vue';
-import type { DecisionCard } from '@app/schemas/conversation-decisions';
+import { hasStaleDecisionMaterials, type DecisionCard } from '@app/schemas/conversation-decisions';
 import type { ConversationMessageKey } from '../../../definitions/conversationMessages';
 import type { DecisionCardPort } from '../definitions/decisionCardPort';
-import { hasStaleDecisionMaterials } from '../functions/presentDecisionCard';
 import { useDecisionCardStore } from '../store/decisionCardStore';
 
 /** 一张卡的选择、补充说明与提交。草稿按卡片编号存，默认落在推荐项上。 */
@@ -24,14 +23,17 @@ export function useDecisionAnswer(input: {
     submitting.value = true;
     noticeKey.value = null;
     try {
+      // 只有界面已经标出变化时，才确认用户刚看到的版本。
+      const revision = hasStaleDecisionMaterials(card.material_states) ? card.materials_revision : null;
       const { outcome, card: updated } = await input.port().answer(card.id, {
         option_id: optionId,
         note: note.trim() || null,
-        // 只有界面已经把变化标出来、按钮也写着“仍然选定”时才算用户看过。
-        accept_changed_materials: hasStaleDecisionMaterials(card.material_states),
+        materials_revision: revision,
       });
       input.onUpdated(updated);
       if (updated.status !== 'open') store.clearDraft(card.id);
+      // 再次改动时卡顶的提示没有变化，在提交处说明这次选择未生效。
+      if (outcome === 'materials_changed' && revision !== null) noticeKey.value = 'conversation.decision.materialsChangedAgain';
       if (outcome === 'already_answered') noticeKey.value = 'conversation.decision.alreadyAnswered';
       if (outcome === 'not_open') noticeKey.value = 'conversation.decision.notOpen';
     } catch (error: unknown) {

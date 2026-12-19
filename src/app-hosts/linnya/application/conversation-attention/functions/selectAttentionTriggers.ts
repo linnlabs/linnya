@@ -5,7 +5,7 @@ import {
   type ConversationAttentionNotification,
   type ConversationAttentionSource,
 } from '@app/schemas/conversation-attention';
-import type { DecisionCard } from '@app/schemas/conversation-decisions';
+import type { PendingDecision } from '@app/schemas/conversation-decisions';
 import type { ConversationDelegationReader } from '../../conversation-delegation/definitions/conversationDelegation';
 import type { ConversationAttentionMeta } from '../definitions/conversationAttention';
 
@@ -20,7 +20,7 @@ export interface AttentionKeyEntry {
 
 export interface AttentionDecisionEntry extends AttentionKeyEntry {
   readonly durable: true;
-  readonly card: DecisionCard;
+  readonly card: PendingDecision;
 }
 
 export interface ConversationWaitingSnapshot {
@@ -43,7 +43,7 @@ export interface ConversationAttentionTrigger {
   readonly primaryRunId: string;
   readonly newApprovalCount: number;
   readonly newAnswerCount: number;
-  readonly newDecisions: readonly DecisionCard[];
+  readonly newDecisions: readonly PendingDecision[];
 }
 
 export function createEmptyAttentionHandledState(): AttentionHandledState {
@@ -54,17 +54,17 @@ export function createEmptyAttentionHandledState(): AttentionHandledState {
 }
 
 /**
- * 决策卡只在对话已停下时触发通知：提卡后还在干（running / unavailable）不打扰。
+ * 审批不可读时，运行仍可能明确停在等回答。此时问卷和同轮的卡都要进入启动基线。
  * 停下包含正常空闲（不在非空闲列表里）、已中断、等批准和等回答；后两者会和同一次停下的卡合并成一条。
  */
 export function isConversationStopped(activity: ConversationActivity | undefined): boolean {
-  if (!activity) return true;
+  if (!activity || activity.run_status === 'awaiting_user') return true;
   return activity.state !== 'running' && activity.state !== 'unavailable';
 }
 
 export function collectConversationWaitingSnapshots(input: {
   readonly activities: ConversationActivityList;
-  readonly pendingUserDecisions: readonly DecisionCard[];
+  readonly pendingUserDecisions: readonly PendingDecision[];
   readonly readPendingApprovalIds: (conversationId: string, runId: string) => readonly string[];
   readonly readPendingInteractionId: (runId: string) => string | null;
 }): readonly ConversationWaitingSnapshot[] {
@@ -104,7 +104,7 @@ export function collectConversationWaitingSnapshots(input: {
   for (const { conversation_id, project_id, activity } of input.activities.conversations) {
     if (activity.run_id === null) continue;
     const isSettled = activity.state === 'idle' || activity.state === 'interrupted';
-    if (isSettled || activity.state === 'unavailable') continue;
+    if (isSettled) continue;
 
     if (activity.state === 'awaiting_approval') {
       const entry = ensureEntry(conversation_id, project_id);
@@ -133,8 +133,7 @@ export function collectConversationWaitingSnapshots(input: {
     }
   }
 
-  const eligibleDecisions = input.pendingUserDecisions
-    .filter(card => card.status === 'open' && card.responsible === 'user')
+  const eligibleDecisions = [...input.pendingUserDecisions]
     .sort((left, right) => left.created_at - right.created_at || left.id.localeCompare(right.id));
 
   for (const card of eligibleDecisions) {
@@ -195,7 +194,7 @@ export function selectNewAttentionTriggers(
       record(answer);
     }
 
-    const newDecisions: DecisionCard[] = [];
+    const newDecisions: PendingDecision[] = [];
     for (const decision of snapshot.decisions) {
       if (!isHandled(decision)) newDecisions.push(decision.card);
       record(decision);
@@ -286,7 +285,7 @@ export function buildConversationAttentionNotification(input: {
     project_name: meta.projectName,
     conversation_title: meta.conversationTitle,
     decision_card_id: primaryDecision?.id ?? null,
-    decision_title: primaryDecision?.proposal.title ?? null,
+    decision_title: primaryDecision?.title ?? null,
     source,
   });
 }

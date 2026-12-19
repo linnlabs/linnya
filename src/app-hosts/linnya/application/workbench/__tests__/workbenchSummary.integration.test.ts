@@ -3,7 +3,7 @@ import { RunIdSchema, ToolCallIdSchema, type AgentSpec } from '@linnlabs/linnkit
 import { execution, graph, runSupervisor } from '@linnlabs/linnkit/runtime-kernel';
 import { ConversationUiMessageSchema } from '@app/schemas';
 import { parseCommandApprovalRequest } from '@app/schemas/commands';
-import type { DecisionCard } from '@app/schemas/conversation-decisions';
+import type { PendingDecision } from '@app/schemas/conversation-decisions';
 import type { ProjectWorkItems } from '@linnya/plugin-host-contract/backend/projectWorkItems';
 import { createSqliteActionLedger } from 'src/domains/action-ledger';
 import { MarkdownDocumentService, writeMarkdownDocumentFromText } from 'src/domains/markdown';
@@ -140,7 +140,7 @@ const askInteraction = {
   eventId: 'question-event',
 };
 
-function requestApproval(runId: string, toolCallId: string, suffix: string) {
+function requestApproval(runId: string, toolCallId: string, suffix: string, description?: string) {
   const identity = {
     conversation_id: 'talk', agent_run_id: runId, origin_tool_call_id: toolCallId,
     command_execution_id: `command_execution_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4d2${suffix}`,
@@ -150,7 +150,7 @@ function requestApproval(runId: string, toolCallId: string, suffix: string) {
     protocol_version: 1, kind: 'command_approval_request',
     approval_request_id: `command_approval_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4d2${suffix}`,
     proposal: {
-      protocol_version: 1, kind: 'shell_command_proposal', identity, command: 'rm -rf secret-folder', cwd: '/tmp',
+      protocol_version: 1, kind: 'shell_command_proposal', identity, command: 'rm -rf secret-folder', cwd: '/tmp', description,
       permission: { protocol_version: 1, kind: 'command_permission_snapshot', identity, base_level: 'standard',
         effective_level: 'standard', grant_source: 'global_setting', internal_data_access: 'allowed' },
     },
@@ -181,6 +181,10 @@ describe('正在发生', () => {
     expect(JSON.stringify(shell.summary)).not.toContain('secret.example');
     expect(JSON.stringify(shell.summary)).not.toContain('内部指令');
 
+    for (const description of ['两行\n用途', '隐藏\u202e方向', '长'.repeat(201)]) {
+      await commitStep('child', [{ id: 'c4', name: 'shell', args: { command: 'echo ok', description } }]);
+      expect((await read()).project.running.find(run => run.run_id === 'child')?.step?.description).toBeNull();
+    }
     await commitStep('child', []);
     expect((await read()).project.running.find(run => run.run_id === 'child')?.step).toBeNull();
   });
@@ -212,8 +216,8 @@ describe('需要你', () => {
   it('子任务等批准、主运行等回答时两件都列；一份问卷算一件；批准后只剩提问', async () => {
     const root = await startRun('root');
     await startRun('child', { parent: 'root' });
-    await commitStep('child', [{ id: 'c1', name: 'shell', args: { command: 'rm -rf secret-folder', description: '清理旧草稿' } }]);
-    const approvalId = requestApproval('child', 'c1', '1');
+    await commitStep('child', [{ id: 'c1', name: 'shell', args: { command: 'rm -rf secret-folder', description: '过时的用途' } }]);
+    const approvalId = requestApproval('child', 'c1', '1', '清理旧草稿');
     messages = [questionMessage('root')];
     await root.markAwaitingUser(askInteraction);
 
@@ -235,12 +239,9 @@ describe('需要你', () => {
     const root = await startRun('root');
     messages = [questionMessage('root')];
     await root.markAwaitingUser(askInteraction);
-    const card: DecisionCard = {
+    const card: PendingDecision = {
       id: 'card', conversation_id: 'talk', project_id: projectId, run_id: 'root', created_at: 3, status: 'open', responsible: 'user',
-      proposal: { title: '先做哪一版', change: '确定第一版的范围', approach: null, reason: '排期只够先做一版', options: [
-        { id: 'a', label: '先做精简版', detail: '快' }, { id: 'b', label: '先做完整版', detail: '全' },
-      ], recommended_option_id: 'a', meanwhile: null, materials: [] },
-      material_states: [], replaced_by: null, forward: null, answer: null,
+      title: '先做哪一版', recommended_label: '先做精简版', forward: null,
     };
     workItems = ids => ids.map(id => ({
       projectId: id, state: 'ready', sourceCount: 1, counts: COUNTS,
@@ -377,6 +378,11 @@ describe('项目进展', () => {
     const { summary, project } = await read();
     expect(project.outputs).toMatchObject([{ document_node_id: draft, title: '草稿.md', action: 'created', conversation_id: 'talk' }]);
     expect(summary.projects.find(item => item.project_id === otherId)?.outputs).toEqual([]);
+    await addConversation('next', '接手修改', otherId);
+    ledger.recorderFor({ ...actor, runId: 'r2', rootRunId: 'r2', conversationId: 'next' }, 'coarse')
+      .record({ projectId: otherId, documentId: moved, documentType: 'document', action: 'update' });
+    expect((await read()).summary.projects.find(item => item.project_id === otherId)?.outputs)
+      .toMatchObject([{ document_node_id: moved, action: 'updated', conversation_id: 'next' }]);
   });
 });
 

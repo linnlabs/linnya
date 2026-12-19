@@ -17,7 +17,7 @@ import ConversationDecisionCards from '../ui/ConversationDecisionCards.vue';
 function card(patch: Partial<DecisionCardFact> = {}): DecisionCardFact {
   return {
     id: 'dec_1', conversation_id: 'worker', project_id: 'project', run_id: 'run-1', created_at: 1,
-    status: 'open', responsible: 'user', replaced_by: null, forward: null, answer: null, material_states: [],
+    status: 'open', responsible: 'user', replaced_by: null, forward: null, answer: null, material_states: [], materials_revision: 'initial',
     proposal: {
       title: '选择列表布局', change: '调整列表行高', approach: null, reason: '现在一屏只能看到六行',
       options: [{ id: 'compact', label: '紧凑', detail: '一屏十二行' }, { id: 'roomy', label: '宽松', detail: null }],
@@ -87,6 +87,7 @@ beforeEach(() => {
   answer.mockReset();
   port = {
     list: async () => served,
+    read: async () => served[0],
     answer,
     loadImage: async () => null,
     watch(onChange) {
@@ -124,7 +125,7 @@ describe('对话里的决策卡', () => {
     answer.mockResolvedValue(accepted);
     await submit(host);
     expect(answer).toHaveBeenCalledExactlyOnceWith('dec_1', {
-      option_id: 'roomy', note: '标题再大一点', accept_changed_materials: false,
+      option_id: 'roomy', note: '标题再大一点', materials_revision: null,
     });
     expect(host.textContent).toContain('你选定了 宽松');
     expect(host.textContent).toContain('正在送达');
@@ -181,7 +182,7 @@ describe('对话里的决策卡', () => {
     const proposal = { ...card().proposal, materials: [document] };
     served = [card({ proposal, material_states: ['current'] })];
     const { host } = await mountConversation('worker');
-    answer.mockResolvedValueOnce({ outcome: 'materials_changed', card: card({ proposal, material_states: ['changed'] }) });
+    answer.mockResolvedValueOnce({ outcome: 'materials_changed', card: card({ proposal, material_states: ['changed'], materials_revision: 'seen' }) });
     await submit(host);
     expect(host.textContent).toContain('请重新查看后再决定');
     expect(button(host)?.textContent).toContain('仍然选定“紧凑”');
@@ -189,8 +190,30 @@ describe('对话里的决策卡', () => {
       outcome: 'accepted', card: card({ proposal, material_states: ['changed'], ...answered('compact', 'pending') }),
     });
     await submit(host);
-    expect(answer.mock.calls.map(([, request]) => request.accept_changed_materials)).toEqual([false, true]);
+    expect(answer.mock.calls.map(([, request]) => request.materials_revision)).toEqual([null, 'seen']);
     expect(host.textContent).toContain('你选定了 紧凑');
+  });
+
+  it('已经提示变化的对比图又变了，退回后重新取图并只确认最新版本', async () => {
+    const comparison = {
+      kind: 'comparison', title: '对比', before: { path: 'conversation:/a.png', sha256: 'a'.repeat(64) },
+      after: { path: 'conversation:/b.png', sha256: 'b'.repeat(64) },
+    } as const;
+    const changed = (revision: string) => card({
+      proposal: { ...card().proposal, materials: [comparison] }, material_states: ['changed'], materials_revision: revision,
+    });
+    const loadImage = vi.fn(async () => null);
+    registerDecisionCardPort({ ...port, loadImage });
+    served = [changed('first')];
+    const { host } = await mountConversation('worker');
+    expect(loadImage).toHaveBeenCalledTimes(2);
+    answer.mockResolvedValueOnce({ outcome: 'materials_changed', card: changed('second') });
+    await submit(host);
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(loadImage).toHaveBeenCalledTimes(4);
+    answer.mockResolvedValueOnce({ outcome: 'accepted', card: { ...changed('second'), ...answered('compact', 'pending') } });
+    await submit(host);
+    expect(answer.mock.calls.map(([, request]) => request.materials_revision)).toEqual(['first', 'second']);
   });
 
   it('另一个窗口先答了：显示已选定的那个，并说明这次没有生效；提交失败时卡片仍可重试', async () => {
@@ -214,6 +237,18 @@ describe('对话里的决策卡', () => {
     expect(document.activeElement).toBe(note);
     expect([...host.firstElementChild?.children ?? []].map(item => item.textContent?.slice(0, 8)).slice(0, 3))
       .toEqual(['user-1', 'answer-1', 'answer-2']);
+  });
+
+  it('历史卡落在窗口外时只需遍历一次消息身份，当前卡跟在所属运行最后一轮', () => {
+    let reads = 0;
+    const rows = rowsOf([user, reply('last')]).map(row => {
+      if (row.kind !== 'message') return row;
+      return { ...row, get payload() { reads += 1; return row.payload; } };
+    });
+    const history = Array.from({ length: 40 }, (_, i) => card({ id: `old${i}`, run_id: `old-run-${i}` }));
+    const result = insertDecisionCardRows({ rows, cards: [...history, card()], conversationId: 'worker', previousRows: new Map() });
+    expect(result[result.length - 1]).toMatchObject({ kind: 'decision-cards', cards: [{ id: 'dec_1' }] });
+    expect(reads).toBeLessThanOrEqual(rows.length * 2);
   });
 
   it('转交的卡在主控对话里跟着转交它的那轮显示，并带主控的建议', async () => {

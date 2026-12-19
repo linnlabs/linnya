@@ -1,4 +1,4 @@
-import type { DecisionCard, DecisionMaterialState } from '@app/schemas/conversation-decisions';
+import type { DecisionCard } from '@app/schemas/conversation-decisions';
 import type { ConversationMessageKey } from '../../../definitions/conversationMessages';
 
 /** 卡片显示在哪：提出它的对话、收到转交的对话，或工作台。 */
@@ -34,8 +34,4 @@ export function resolveDecisionDeliveryKey(
       return answer.answered_by === 'user'
         ? 'conversation.decision.delivery.pendingWorking' : 'conversation.decision.delivery.pendingWorkingLead';
   }
-}
-
-export function hasStaleDecisionMaterials(states: readonly DecisionMaterialState[]): boolean {
-  return states.some(state => state !== 'current');
 }

@@ -1,7 +1,7 @@
 import { QuestionnaireDataSchema } from '@app/schemas';
 import type { CommandApprovalPendingProjectionV1 } from '@app/schemas/commands';
 import type { WorkbenchNeed } from '@app/schemas/workbench';
-import type { DecisionCard } from '@app/schemas/conversation-decisions';
+import type { PendingDecision } from '@app/schemas/conversation-decisions';
 import type { ProjectWorkItems } from '@linnya/plugin-host-contract/backend/projectWorkItems';
 import { isRecord } from '@linnya/foundation';
 import type { ConversationControlRunRecord, readPendingInteraction } from '../../conversation-control';
@@ -27,7 +27,7 @@ export function projectQuestionNeed(
 }
 
 /** `reason` 给审批规则的稳定代码，说法归界面；命令原文不放进来。 */
-export function projectApprovalNeed(approval: CommandApprovalPendingProjectionV1, description: string | null): WorkbenchNeed {
+export function projectApprovalNeed(approval: CommandApprovalPendingProjectionV1): WorkbenchNeed {
   const reason = approval.reasons[0];
   return {
     kind: 'approval',
@@ -35,12 +35,12 @@ export function projectApprovalNeed(approval: CommandApprovalPendingProjectionV1
     since: approval.requested_at_ms,
     conversation_id: approval.conversation_id,
     run_id: approval.agent_run_id,
-    description,
+    description: approval.description ?? null,
     reason: reason ? (reason.type === 'fixed_risk_rule' ? reason.category : reason.type) : null,
   };
 }
 
-export function projectDecisionNeed(card: DecisionCard): WorkbenchNeed {
+export function projectDecisionNeed(card: PendingDecision): WorkbenchNeed {
   return { kind: 'decision', id: card.id, since: card.forward?.forwarded_at ?? card.created_at, card };
 }
 

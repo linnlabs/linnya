@@ -93,12 +93,12 @@
 
 <script setup lang="ts">
 import { computed, useId } from 'vue';
-import type { DecisionCard } from '@app/schemas/conversation-decisions';
+import { hasStaleDecisionMaterials, type DecisionCard } from '@app/schemas/conversation-decisions';
 import { BaseButton, CustomTextarea } from '@linnya/renderer-ui';
 import { CheckmarkIcon } from '@linnya/renderer-ui/icons';
 import type { DecisionCardPort } from '../definitions/decisionCardPort';
 import {
-  hasStaleDecisionMaterials, resolveDecisionDeliveryKey, resolveDecisionStatusKey, type DecisionCardPlacement,
+  resolveDecisionDeliveryKey, resolveDecisionStatusKey, type DecisionCardPlacement,
 } from '../functions/presentDecisionCard';
 import { useDecisionAnswer } from '../orchestration/useDecisionAnswer';
 import { useConversationLocalization } from '../../../ui/useConversationLocalization';
@@ -138,6 +138,7 @@ const materialProps = computed(() => ({
   cardId: props.card.id,
   projectId: props.card.project_id,
   materials: proposal.value.materials,
+  revision: props.card.materials_revision,
   states: props.card.material_states,
   port: props.port,
 }));

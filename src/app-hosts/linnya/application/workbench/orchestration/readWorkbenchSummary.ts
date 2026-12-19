@@ -1,5 +1,5 @@
 import type { ProjectWorkItems } from '@linnya/plugin-host-contract/backend/projectWorkItems';
-import type { DecisionCard } from '@app/schemas/conversation-decisions';
+import type { PendingDecision } from '@app/schemas/conversation-decisions';
 import type {
   WorkbenchNeed, WorkbenchProgress, WorkbenchProject, WorkbenchSource, WorkbenchSummary, WorkbenchTasks,
 } from '@app/schemas/workbench';
@@ -41,7 +41,7 @@ export async function readWorkbenchSummary(ports: WorkbenchPorts): Promise<Workb
   // 提问和审批都挂在运行上：运行读不到时不能说它们没有。
   if (activities === null) for (const source of ['questions', 'approvals'] as const) unavailable.add(source);
   const schedules = await attempt('schedules', () => projectScheduleNotices(ports.listSchedules()), []);
-  const decisions = await attempt<readonly DecisionCard[]>('decisions', () => ports.decisions.listAwaitingUser(), []);
+  const decisions = await attempt<readonly PendingDecision[]>('decisions', () => ports.decisions.listAwaitingUser(), []);
   const workItems = await attempt<readonly ProjectWorkItems[] | null>('tasks', () => ports.workItems.read(projectIds), null);
   const progress = await attempt('progress',
     () => readProgressDocuments(ports.progress, error => fail('progress', error)), new Map<string, WorkbenchProgress>());

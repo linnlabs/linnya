@@ -3,11 +3,11 @@
     <template v-for="(material, index) in materials" :key="index">
       <figure v-if="material.kind === 'image'" class="decision-material">
         <figcaption class="decision-material__head">{{ material.title }}</figcaption>
-        <DecisionImage :card-id="cardId" :name="material.title" :image="material.image" :state="states[index]" :port="port" />
+        <DecisionImage :key="revision" :card-id="cardId" :name="material.title" :image="material.image" :state="states[index]" :port="port" />
       </figure>
       <DecisionComparison
         v-else-if="material.kind === 'comparison'"
-        :card-id="cardId" :material="material" :state="states[index]" :port="port"
+        :card-id="cardId" :revision="revision" :material="material" :state="states[index]" :port="port"
       />
       <DecisionDocument
         v-else
@@ -26,6 +26,7 @@ import DecisionImage from './DecisionImage.vue';
 
 defineProps<{
   cardId: string;
+  revision: string;
   projectId: string | null;
   materials: readonly DecisionMaterial[];
   states: readonly DecisionMaterialState[];

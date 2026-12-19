@@ -4,10 +4,10 @@ import type {
   DecisionAnswerResponse,
   DecisionCard,
   DecisionImageRef,
-  DecisionMaterial,
   DecisionMaterialState,
   DecisionProposal,
   DecisionStatus,
+  PendingDecision,
 } from '@app/schemas/conversation-decisions';
 import type { ConversationDelegationReader } from '../../conversation-delegation/definitions/conversationDelegation';
 import type { ConversationDeliveryPort } from '../../conversation-delivery/definitions/conversationDelivery';
@@ -43,9 +43,14 @@ export interface ConversationDecisionStore {
   answer(id: string, answer: NonNullable<StoredDecision['answer']>): boolean;
 }
 
-export interface DecisionMaterialReader {
+export interface DecisionMaterialInspection {
   /** 与材料同序。 */
-  inspect(decision: Pick<StoredDecision, 'conversationId' | 'projectId'>, materials: readonly DecisionMaterial[]): Promise<DecisionMaterialState[]>;
+  readonly states: DecisionMaterialState[];
+  readonly revision: string;
+}
+
+export interface DecisionMaterialReader {
+  inspect(decision: Pick<StoredDecision, 'id' | 'conversationId' | 'projectId' | 'proposal'>): Promise<DecisionMaterialInspection>;
   /** 只在内容仍与提卡时一致才给字节；变过或没了都是 null。 */
   readImage(conversationId: string, image: DecisionImageRef): Promise<DecisionImageContent | null>;
 }
@@ -59,17 +64,19 @@ export interface DecisionImageContent {
 export interface DecisionCaller {
   readonly conversationId: string;
   readonly runId: string;
+  /** 根运行用于归档，主控资格则须核对真正发出命令的运行，包括写事务内的复核。 */
+  isLeadRun(): boolean;
 }
 
 export type DecisionRejectionCode =
   | 'invalid_proposal' | 'not_found' | 'not_open' | 'invalid_option'
-  | 'not_lead' | 'already_forwarded' | 'materials_changed' | 'already_answered';
+  | 'materials_changed';
 
 export type DecisionResult<T = DecisionCard> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly code: DecisionRejectionCode; readonly message: string };
 
-/** 主控看到的卡：自己发的，和它直接派出的对话发的。 */
+/** 主控可见本对话发的卡，以及直接派出的对话中仍由它处理的卡。 */
 export interface DecisionListing {
   readonly card: DecisionCard;
   /** 卡片来自派出的对话时给派活标题；自己发的为 null。 */
@@ -83,12 +90,14 @@ export interface ConversationDecisions {
   answerAsLead(caller: DecisionCaller, id: string, request: DecisionAnswerRequest): Promise<DecisionResult>;
   /** 用户在原对话、收到转交的对话或工作台里作答；谁都不能替用户调用。 */
   answerAsUser(id: string, request: DecisionAnswerRequest): Promise<DecisionResult<DecisionAnswerResponse>>;
-  listVisible(conversationId: string): Promise<readonly DecisionListing[]>;
-  findVisible(conversationId: string, id: string): Promise<DecisionListing | null>;
+  listVisible(caller: DecisionCaller): Promise<readonly DecisionListing[]>;
+  findVisible(caller: DecisionCaller, id: string): Promise<DecisionListing | null>;
   /** 一段对话里要显示的卡。 */
   listForConversation(conversationId: string): Promise<readonly DecisionCard[]>;
-  /** 全部项目里等用户处理的卡，给工作台汇总用。 */
-  listAwaitingUser(): Promise<readonly DecisionCard[]>;
+  /** 展开时才读取这一张卡的材料状态。 */
+  readCard(id: string): Promise<DecisionCard | null>;
+  /** 全部项目里等用户处理的卡，汇总和通知无需读取材料。 */
+  listAwaitingUser(): Promise<readonly PendingDecision[]>;
   readImage(id: string, sha256: string): Promise<DecisionImageContent | null>;
 }
 

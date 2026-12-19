@@ -70,6 +70,7 @@ function decisionCard(now: number, projectId: string): DecisionCard {
       materials: [],
     },
     material_states: [],
+    materials_revision: 'initial',
     replaced_by: null,
     forward: null,
     answer: null,
@@ -77,6 +78,7 @@ function decisionCard(now: number, projectId: string): DecisionCard {
 }
 
 function launchProject(now: number): WorkbenchProject {
+  const pricing = decisionCard(now, 'project-launch');
   const needs: WorkbenchNeed[] = [
     {
       kind: 'question', id: 'question-1', since: now - 18 * MINUTE, conversation_id: 'conversation-interview',
@@ -86,7 +88,11 @@ function launchProject(now: number): WorkbenchProject {
       kind: 'approval', id: 'approval-1', since: now - 6 * MINUTE, conversation_id: 'conversation-data',
       run_id: 'run-data', description: '安装表格处理需要的 Python 包', reason: 'download_and_execute',
     },
-    { kind: 'decision', id: 'decision-pricing', since: now - 2 * HOUR, card: decisionCard(now, 'project-launch') },
+    { kind: 'decision', id: pricing.id, since: pricing.created_at, card: {
+      id: pricing.id, conversation_id: pricing.conversation_id, project_id: pricing.project_id, run_id: pricing.run_id,
+      created_at: pricing.created_at, status: 'open', responsible: 'user', forward: null,
+      title: pricing.proposal.title, recommended_label: '先上两档',
+    } },
     {
       kind: 'task', id: 'task-1', since: now - DAY, title: '整理竞品的免费额度对比', cause: 'review',
       note: '已对照 8 家官网，其中 2 家价格页近期改版，按最新版本记录。', document_node_id: 'base-launch', record_id: 'row-1',
@@ -215,6 +221,7 @@ function summary(now: number, projects: readonly WorkbenchProject[], unavailable
 }
 
 export const workbenchScenarios = {
+  decisionCard,
   /** 多个项目同时在跑：有提问、审批、决策、任务、异常，也有安静的项目。 */
   busy: (now: number) => summary(now, [launchProject(now), researchProject(now), noTableProject(now), ...quietProjects(now)]),
   /** 没有任务表、也没指定进展文档的项目。 */

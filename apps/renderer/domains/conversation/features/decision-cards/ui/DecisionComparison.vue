@@ -12,7 +12,8 @@
     <div class="decision-comparison" :class="`is-${mode}`">
       <div v-for="side in sides" :key="side.id" v-show="mode === 'side-by-side' || mode === side.id" class="decision-comparison__side">
         <span v-if="mode === 'side-by-side'" class="decision-comparison__label">{{ side.label }}</span>
-        <DecisionImage
+        <!-- 对比项的整体状态可能始终是“已变化”，另一侧也改动时仍要按新版本重新取图。 -->
+        <DecisionImage :key="revision"
           :card-id="cardId" :name="`${material.title} · ${side.label}`" :image="side.image" :state="state" :port="port"
         />
       </div>
@@ -30,6 +31,7 @@ import DecisionImage from './DecisionImage.vue';
 
 const props = defineProps<{
   cardId: string;
+  revision: string;
   material: Extract<DecisionMaterial, { kind: 'comparison' }>;
   state: DecisionMaterialState;
   port: DecisionCardPort;

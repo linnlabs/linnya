@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { createConversationLifecycleApplicationScope } from '../../../application/conversation-lifecycle';
 import { prepareDecisionsCli } from '../../../application/core-cli/orchestration/prepareDecisionsCli';
 import { prepareDelegationsCli } from '../../../application/core-cli/orchestration/prepareDelegationsCli';
-import { readOriginRun } from '../../../application/core-cli/orchestration/readOriginRun';
+import { readDecisionCaller } from '../../../application/core-cli/orchestration/readOriginRun';
 import { clearPluginRuntimeStateForTests, setPluginRuntimeStateForTests } from '../../../plugin-registry/pluginRuntimeState';
 import { createConversationDecisionRuntime, createDecisionMaterialPinner } from '../../conversation-decisions';
 import { createConversationDelegationRuntime } from '../../conversation-delegation';
@@ -74,7 +74,7 @@ async function open(script: ScriptedInferenceScript) {
       ? prepareDelegationsCli(args, directory, fileReader, () => host.commands)
       : prepareDecisionsCli(args, directory, {
           decisions: () => decisions, pin: createDecisionMaterialPinner({ db: f.db, fileReader }), fileReader,
-          readOrigin: (runId, id) => readOriginRun(f.db, runId, id),
+          readOrigin: (runId, id) => readDecisionCaller(f.db, runId, id),
         });
     const result = prepared.status === 'completed' ? prepared.result : await prepared.plan.execute({
       conversationId, projectId, agentRunId: run.run_id, signal: new AbortController().signal, hostContext: {},
@@ -137,7 +137,7 @@ it('被派的提卡后停下，主控被叫醒并转交用户，用户选定后�
   leadReview.release();
   await f.idle(LEAD);
 
-  await f.decisions.answerAsUser(id, { option_id: 'plain', note: '字号放大', accept_changed_materials: false });
+  await f.decisions.answerAsUser(id, { option_id: 'plain', note: '字号放大', materials_revision: null });
   await f.calls(5);
   expect(f.prompt(3)).toContain('纯色版');
   expect(f.prompt(3)).toContain('字号放大');
@@ -154,7 +154,7 @@ it('用户改写提问后，被删掉的卡和它还没送出的答复都不再�
   const root = await f.send('chat', '换封面');
   await f.calls(1);
   const id = /dec_[0-9a-f]{12}/u.exec(await f.cli('chat', 'decisions', CARD))?.[0] ?? '';
-  await f.decisions.answerAsUser(id, { option_id: 'photo', note: null, accept_changed_materials: false });
+  await f.decisions.answerAsUser(id, { option_id: 'photo', note: null, materials_revision: null });
   expect((await f.decisions.listForConversation('chat'))[0].answer?.delivery).toBe('pending');
   const stopped = f.flow.cancelRun(root.runId, 'chat', 'user_stop');
   turn.release();

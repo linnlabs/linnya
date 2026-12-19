@@ -35,12 +35,11 @@ export function presentWorkbenchNeed(
       };
     }
     case 'decision': {
-      const { proposal } = need.card;
-      const recommended = proposal.options.find(option => option.id === proposal.recommended_option_id);
+      const { title, recommended_label } = need.card;
       return {
         kind: message('workbench.needs.decision'),
-        title: proposal.title,
-        detail: recommended ? message('workbench.needs.recommended', { option: recommended.label }) : null,
+        title,
+        detail: recommended_label ? message('workbench.needs.recommended', { option: recommended_label }) : null,
         action: message('workbench.needs.actHandle'),
       };
     }

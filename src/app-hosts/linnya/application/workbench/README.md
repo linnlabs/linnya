@@ -11,9 +11,9 @@
 | 正在跑的运行、异常 | [conversation-activity](../conversation-activity/README.md) 的同一套端口与分类 | 不另判“算不算在跑”。子任务挂在父运行下面 |
 | 正在做哪一步 | 运行断点里登记为正在执行的工具调用 | 只取一个，没有就不显示，不拿做完的顶替 |
 | 提问、审批 | [conversation-control](../conversation-control/) 的 `readPendingInteraction` 与审批控制 | 一段对话同时有两样时各算一条 |
-| 决策卡 | [`conversation-decisions`](../conversation-decisions/README.md) 的 `listAwaitingUser` | 只给归用户处理、仍待答的 |
+| 决策卡 | [`conversation-decisions`](../conversation-decisions/README.md) 的 `listAwaitingUser` | 只给归用户处理、仍待答的摘要，汇总和角标不读材料文件 |
 | 任务统计与待办 | 插件的 `projectWorkItems` 贡献 | 规则归插件，见下文 |
-| 最近产出 | [行动账本](../../../../domains/action-ledger/README.md) 的 `readRecentProjectOutputs` | 只算 Agent 与插件的改动，每个项目最多三份 |
+| 最近产出 | [行动账本](../../../../domains/action-ledger/README.md) 的 `readRecentProjectOutputs` | 只算 Agent 与插件的改动，每个项目最多三份。新建记录须属于同一项目和文档 |
 | 定时任务被系统停用 | [scheduled-tasks](../scheduled-tasks/README.md) | 用户自己停的和一次性跑完的不算 |
 | 谁派出的 | [`conversation-delegation`](../conversation-delegation/README.md) 的 `ConversationDelegationReader` | 按对话查 |
 
@@ -31,7 +31,7 @@
 
 ## 哪些内容可以离开 Host
 
-首页只给短而可读的对象，不给命令原文、路径和参数。`functions/projectRunStep.ts` 逐个工具写明哪个参数可以显示：文档名、搜索词、网址的域名。没列出的工具只给工具名，由界面换成“努力工作中”之类的说法。`shell` 只给模型填写的 `description`，审批同理。
+首页只给短而可读的对象，不给命令原文、路径和参数。`functions/projectRunStep.ts` 逐个工具写明哪个参数可以显示：文档名、搜索词、网址的域名。没列出的工具只给工具名，由界面换成“努力工作中”之类的说法。运行中的 `shell` 从断点读取 `description`，先经 `ShellCommandDescriptionSchema` 校验再按版面裁剪。待批准命令只读审批投影的说明。没有有效说明时，界面分别显示动作名或审批原因。
 
 异常与审批的原因给稳定代码，说法归界面。
 

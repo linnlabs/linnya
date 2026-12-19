@@ -11,7 +11,7 @@ import {
   CONVERSATION_ATTENTION_VISIBILITY_REPORT_CHANNEL,
   type ConversationAttentionNotification,
 } from '@app/schemas/conversation-attention';
-import { DecisionCardSchema, type DecisionCard } from '@app/schemas/conversation-decisions';
+import type { PendingDecision, DecisionCard } from '@app/schemas/conversation-decisions';
 import type { ConversationDelegation } from '@app/schemas/conversation-delegations';
 import { parseCommandApprovalRequest } from '@app/schemas/commands';
 import { DatabaseService } from 'src/electron-main/services/database';
@@ -90,46 +90,17 @@ function createDelegationReader(): ConversationDelegationReader {
 }
 
 function createDecisionReader(delegations: ConversationDelegationReader) {
-  const project = (record: MutableDecisionRecord): DecisionCard => {
-    const delegation = delegations.findByConversation(record.conversation_id);
-    const responsible: DecisionCard['responsible'] = !delegation
-      || record.forward !== null
-      || !delegations.isLeadReachable(delegation)
-      ? 'user'
-      : 'lead';
-    return DecisionCardSchema.parse({
-      id: record.id,
-      conversation_id: record.conversation_id,
-      project_id: record.project_id,
-      run_id: record.run_id,
-      created_at: record.created_at,
-      status: record.status,
-      responsible,
-      proposal: {
-        title: record.title,
-        change: '调整方案',
-        approach: null,
-        reason: '需要确认方向',
-        options: [
-          { id: 'a', label: '方案 A', detail: null },
-          { id: 'b', label: '方案 B', detail: null },
-        ],
-        recommended_option_id: 'a',
-        meanwhile: null,
-        materials: [],
-      },
-      material_states: [],
-      replaced_by: null,
-      forward: record.forward,
-      answer: null,
-    });
-  };
   return {
-    async listAwaitingUser() {
-      return decisionRecords
-        .filter(record => record.status === 'open')
-        .map(project)
-        .filter(card => card.responsible === 'user');
+    async listAwaitingUser(): Promise<PendingDecision[]> {
+      return decisionRecords.flatMap(record => {
+        const delegation = delegations.findByConversation(record.conversation_id);
+        if (record.status !== 'open' || (delegation && !record.forward && delegations.isLeadReachable(delegation))) return [];
+        return [{
+          id: record.id, conversation_id: record.conversation_id, project_id: record.project_id, run_id: record.run_id,
+          created_at: record.created_at, status: 'open', responsible: 'user', title: record.title, recommended_label: null,
+          forward: record.forward && { conversation_id: record.forward.conversation_id, forwarded_at: record.forward.forwarded_at },
+        }];
+      });
     },
     subscribe(listener: () => void) {
       decisionListeners.add(listener);
@@ -762,6 +733,11 @@ it('重启恢复后跨重启保留的 awaiting_user 运行与旧待答决策卡�
   const db = database.getDb();
   const persistedRun = await registerRun('run-survive-restart', 'user-conv');
   await persistedRun.markAwaitingUser(awaitingInteractionPatch('ask-before-restart'));
+  // 同一次停下时还可能有旧卡，恢复审批端点后也不应拆出第二条通知。
+  decisionRecords.push({
+    id: 'card-with-ask', conversation_id: 'user-conv', project_id: 'project-1', run_id: persistedRun.runId,
+    created_at: 90, status: 'open', title: '与问卷一起等待的旧决策', forward: null,
+  });
   const stoppedCardRun = await registerRun('run-old-card', 'cli-conv');
   decisionRecords.push({
     id: 'card-before-restart',
@@ -816,7 +792,9 @@ it('重启恢复后跨重启保留的 awaiting_user 运行与旧待答决策卡�
   });
 
   // 重新挂载通知模块：先采启动基线，跨重启仍在等的 ask-before-restart 与 card-before-restart 不重发。
+  approvals.setControlEndpointAvailable(false);
   handle = await startAttention();
+  approvals.setControlEndpointAvailable(true);
   notifyDecisionsChanged();
   await settle();
   expect(notices).toEqual([]);

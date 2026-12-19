@@ -8,7 +8,8 @@ import { DatabaseService } from 'src/electron-main/services/database';
 import { createProjectLifecycle } from 'src/domains/projects';
 import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
 import { createLocalConversationDirectoryPort } from 'src/infra/adapters/conversation-files/local-directory';
-import { DEEP_WEB_SEARCH_DEFINITION } from '../../../agent-registry/agents/deep_web_search';
+import { AGENT_DEFINITION } from '../../../agent-registry/agents/default';
+import researchAgent from '../../../agent-registry/agents/research_v1';
 import { runnableDefinitionToAgentSpec } from '../../../adapters/runtime/agentDefinitionToAgentSpec';
 import { createDecisionMaterialReader } from '../../../adapters/conversation-decisions/createDecisionMaterials';
 import { createNodePhysicalFileReader } from '../../../adapters/file-read';
@@ -79,9 +80,10 @@ export async function createDecisionFixture() {
     const changes = { count: 0 };
     const onChanged = () => { changes.count += 1; };
     subscribeConversationDecisions(db, onChanged);
+    const materials = createDecisionMaterialReader({ db, admission: workDirectoryAdmission, fileReader });
     const decisions = createConversationDecisions({
       store: createSqliteConversationDecisions(db),
-      materials: createDecisionMaterialReader({ db, admission: workDirectoryAdmission, fileReader }),
+      materials,
       delegations: delegationReader, deliveries: deliveries.port, onChanged,
     });
     const coreCli = createCoreCli(db, 30_000, fileReader, createVisionForegroundMask(), {
@@ -89,15 +91,16 @@ export async function createDecisionFixture() {
     }, { readDecisions: () => decisions });
 
     return {
-      db, eventStore, decisions, deliveries, changes, close: () => service.close(),
-      async cli(conversationId: string, runId: string, argv: readonly string[], level: 'read_only' | 'standard' = 'standard') {
+      db, eventStore, decisions, materials, deliveries, changes, close: () => service.close(),
+      async cli(conversationId: string, runId: string, argv: readonly string[], level: 'read_only' | 'standard' = 'standard',
+        internalDataAccess: 'allowed' | 'denied' = 'allowed') {
         const { absolutePath } = await directories.ensureDirectory(deriveConversationWorkDirectoryIdentity(conversationId));
         try {
           return await invokePluginCliContribution({
             target: { kind: 'core' }, argv: ['decisions', ...argv],
             scope: {
               conversationId, agentRunId: runId, conversationRoot: absolutePath, invocationIdPrefix: 'test',
-              permission: { internalDataAccess: 'allowed', effectiveLevel: level }, permissionSubject: 'this run',
+              permission: { internalDataAccess, effectiveLevel: level }, permissionSubject: 'this run',
               hostInference: { status: 'unavailable', reason: 'test' }, signals: [],
             },
             dependencies: {
@@ -111,16 +114,19 @@ export async function createDecisionFixture() {
         }
       },
       /** 一轮真实运行：运行登记、用户消息和 Host 接纳时写下的运行说明。 */
-      async startRun(conversationId: string, name: string) {
+      async startRun(conversationId: string, name: string, role: 'default' | 'specialist' = 'default') {
+        const agent = role === 'default' ? AGENT_DEFINITION : researchAgent;
         const runId = RunIdSchema.parse(name);
         const message = createUserInputEvent(`input-${name}`, conversationId, `turn-${name}`, name, { timestamp: Date.now() });
         await eventStore.ensureConversation(conversationId, [message], projectId);
         const session = await eventStore.beginRunSession(conversationId, runId, { kind: 'agent' });
         await eventStore.appendEventToRun(session, routeRuntimeEvent(message, { run_id: runId, lane: 'foreground', visibility: 'conversation' }));
+        db.prepare("UPDATE runs SET agent_spec_id = ?, status = 'running', metadata_json = ? WHERE id = ?")
+          .run(agent.id, JSON.stringify({ lane: 'foreground' }), name);
         await descriptors.insert(RunDescriptorSchema.parse({
           schemaVersion: 1, runId, conversationId, turnId: `turn-${name}`, createdAt: 1,
-          agentSpec: runnableDefinitionToAgentSpec(DEEP_WEB_SEARCH_DEFINITION),
-          request: { query: 'q', promptKey: 'deep_web_search', frozenSystemPrompt: 'frozen' },
+          agentSpec: runnableDefinitionToAgentSpec(agent),
+          request: { query: 'q', promptKey: agent.promptKey, availableTools: ['shell'], frozenSystemPrompt: 'frozen' },
           historyEventIds: [], incomingEventIds: [], runContext: { runId, traceId: 'trace', tags: {} },
           toolContextPatch: {}, executorLocal: {},
           commandPermission: { status: 'unavailable', code: 'permission_settings_unavailable', reason: 'run_snapshot_missing' },
