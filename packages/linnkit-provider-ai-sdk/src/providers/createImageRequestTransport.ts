@@ -7,43 +7,50 @@ import type { AiSdkLanguageModelFactoryEntry, AiSdkLanguageModelFactoryInput } f
 const MIN_IMAGE_BYTES = 1024 * 1024;
 // Base64 每 3 字节生成 4 字符。只有末块可以出现 padding。
 const CHUNK_BYTES = 3 * 64 * 1024;
+const INDEX_LENGTH = 8;
 
 function imageIndex(index: number): string {
-  return String(index).padStart(8, '0');
+  return String(index).padStart(INDEX_LENGTH, '0');
 }
 
-function encodeImage(bytes: Uint8Array): Blob {
-  // 每块立即交给 Blob，否则所有编码字符串会与最终请求体同时驻留。
-  const chunks: Blob[] = [];
-  for (let offset = 0; offset < bytes.length; offset += CHUNK_BYTES) {
-    const chunk = bytes.subarray(offset, offset + CHUNK_BYTES);
-    chunks.push(new Blob([convertDataContentToBase64String(chunk)]));
-  }
-  return new Blob(chunks);
+function base64Length(bytes: Uint8Array): number {
+  return 4 * Math.ceil(bytes.byteLength / 3);
 }
 
-function restoreImages(body: BodyInit | null | undefined, marker: string, images: readonly Uint8Array[]): Blob {
+function restoreImages(body: BodyInit | null | undefined, marker: string, images: readonly Uint8Array[]) {
   const fragments = typeof body === 'string' ? body.split(marker) : [];
   if (fragments.length !== images.length + 1) {
     throw new Error('[AiSdkInference] 请求正文与图片数量不一致。');
   }
-  // 同批资产可在多条消息中出现。只共享同一个视图，不能按底层 buffer 合并切片。
-  const encoded = new Map<Uint8Array, Blob>();
-  const parts: BlobPart[] = [fragments[0]];
+  // Node 24.18.1 的 Blob 流消费完仍持有底层字节。直接写定长 UTF-8，保留 fetch 重放能力。
+  let size = Buffer.byteLength(fragments[0]);
   for (const [index, bytes] of images.entries()) {
     const suffix = fragments[index + 1];
-    const expected = imageIndex(index);
-    if (!suffix.startsWith(`${expected}"`)) {
+    if (!suffix.startsWith(`${imageIndex(index)}"`)) {
       throw new Error('[AiSdkInference] 请求正文与图片位置不一致。');
     }
-    let image = encoded.get(bytes);
-    if (!image) {
-      image = encodeImage(bytes);
-      encoded.set(bytes, image);
-    }
-    parts.push(image, suffix.slice(expected.length));
+    size += base64Length(bytes) + Buffer.byteLength(suffix) - INDEX_LENGTH;
   }
-  return new Blob(parts, { type: 'application/json' });
+  const result = Buffer.alloc(size);
+  let offset = result.write(fragments[0]);
+  // 同批资产可在多条消息中出现。只复用同一个视图，不能按底层 buffer 合并切片。
+  const positions = new Map<Uint8Array, number>();
+  for (const [index, bytes] of images.entries()) {
+    const previous = positions.get(bytes);
+    if (previous === undefined) {
+      positions.set(bytes, offset);
+      for (let start = 0; start < bytes.length; start += CHUNK_BYTES) {
+        const chunk = bytes.subarray(start, start + CHUNK_BYTES);
+        offset += result.write(convertDataContentToBase64String(chunk), offset, 'ascii');
+      }
+    } else {
+      const length = base64Length(bytes);
+      result.copyWithin(offset, previous, previous + length);
+      offset += length;
+    }
+    offset += result.write(fragments[index + 1].slice(INDEX_LENGTH), offset);
+  }
+  return result;
 }
 
 function prepareImages(prompt: LanguageModelV4Prompt, toolImages: boolean, send: typeof fetch) {

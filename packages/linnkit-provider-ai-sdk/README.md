@@ -241,8 +241,9 @@ OpenAI Chat、OpenAI Responses、OpenAI-compatible Chat、DeepSeek Chat 和 Anth
 工具结果保留上游文本编码，兼容 Chat 的工具图片仍需显式 `tool_result_image` 准入。
 
 发送前逐一核对引用并用 AI SDK 分段编码原字节。同一调用里重复出现的同一字节视图只编码一次，
-不同切片仍各自编码，所有位置都保留。网络层收到的是可重放的 JSON Blob，根据大小生成
-Content-Length。Host 注入的 fetch 需按 Fetch 标准读取。引用不进入网络、日志、历史或结果中的请求体。
+不同切片仍各自编码，所有位置都保留。图片分块写入一份定长 UTF-8 字节数组，网络层按其长度生成
+Content-Length。Host 注入的 fetch 需按 Fetch 标准读取。Node 24.18.1 读取 Blob 流后会持续持有底层字节，
+切换传输方式前必须检查连续请求结束后的回收。引用不进入网络、日志、历史或结果中的请求体。
 图片数或顺序与 SDK 产物不一致时，必须在网络调用前失败。小请求与未验证的能力沿用 SDK 默认传输。
 
 上游 `postJsonToApi` 仍一次性生成整段字符串。升级时应复查图片拼装行为和序列化接口，若上游支持分段
