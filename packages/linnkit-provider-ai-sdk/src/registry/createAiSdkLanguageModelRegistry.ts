@@ -2,6 +2,7 @@ import type {
   AiSdkLanguageModelFactoryInput,
   AiSdkLanguageModelRegistry,
 } from '../definitions/aiSdkInferenceSurface';
+import { createImageRequestTransport } from '../providers/createImageRequestTransport';
 import { FACTORY_ENTRIES } from '../providers/factoryRegistry';
 
 const FACTORIES_BY_CAPABILITY = new Map(
@@ -37,7 +38,7 @@ export function createAiSdkLanguageModelRegistry(
           `[AiSdkInference] ${entry.capability_id} capability 不接受 ${authProfile} 凭据。`
         );
       }
-      return entry.createLanguageModel(attemptInput);
+      return createImageRequestTransport(entry, attemptInput);
     },
   };
 }

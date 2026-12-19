@@ -235,14 +235,18 @@ package 更新也不修改 Host 的模型资料、onboarding、Linnkit 或 Agent
 
 ### 大图请求的传输边界
 
-只有 OpenAI-compatible Chat 的流式调用在图片累计达到 1 MiB 时启用分段传输。上游
-仍决定每个字段、图片编码和顺序。适配器用成对的 `transformRequestBody` 和 `fetch`
-在本次调用内交接 SDK 生成的对象，原生 JSON 序列化分别处理短字段和长字符串。两者之间的
-临时引用不能发到网络、日志或历史。对 Host 注入的 fetch，正文可能是可重放的 Blob，
-需按 Fetch 标准读取。由网络层根据 Blob 大小生成 Content-Length，认证、取消和重定向规则不变。
+OpenAI Chat、OpenAI Responses、OpenAI-compatible Chat、DeepSeek Chat 和 Anthropic Messages
+的流式调用在图片累计达到 1 MiB 时使用 SDK `wrapStream` 与该次调用独有的 `fetch`。只对上游直接
+写入 Base64 的内联图片传入短引用，SDK 仍决定所有字段、顺序、转义和图片位置。OpenAI Chat 的
+工具结果保留上游文本编码，兼容 Chat 的工具图片仍需显式 `tool_result_image` 准入。
 
-上游 `postJsonToApi` 仍一次性生成整段字符串。升级时应复查这一点，若上游支持分段序列化，
-优先删除这对钩子。验收须对比上游原始正文的字节、并发隔离和流终态。
+发送前逐一核对引用并用 AI SDK 分段编码原字节。同一调用里重复出现的同一字节视图只编码一次，
+不同切片仍各自编码，所有位置都保留。网络层收到的是可重放的 JSON Blob，根据大小生成
+Content-Length。Host 注入的 fetch 需按 Fetch 标准读取。引用不进入网络、日志、历史或结果中的请求体。
+图片数或顺序与 SDK 产物不一致时，必须在网络调用前失败。小请求与未验证的能力沿用 SDK 默认传输。
+
+上游 `postJsonToApi` 仍一次性生成整段字符串。升级时应复查图片拼装行为和序列化接口，若上游支持分段
+序列化，优先删除这层适配。验收须对比原生正文的字节、并发隔离、重放、取消和流终态。
 
 ### 上游升级边界
 

@@ -10,18 +10,25 @@ import {
   collectProviderSurfaceEvents,
   providerSurfaceInvocation,
   providerSurfaceRoute,
+  type ProviderSurfaceConformanceRoute,
 } from '../fixtures/providerSurfaceCodecFixture';
 import { startProviderStreamServer } from '../fixtures/providerStreamServer';
 
-const route = providerSurfaceRoute('ai-sdk:openai-compatible', 'openai_chat_completions', 'bearer');
+const compatible = providerSurfaceRoute('ai-sdk:openai-compatible', 'openai_chat_completions', 'bearer');
+const deepseek = providerSurfaceRoute('ai-sdk:deepseek', 'openai_chat_completions', 'bearer');
+const chat = providerSurfaceRoute('ai-sdk:openai-chat', 'openai_chat_completions', 'bearer');
+const responses = providerSurfaceRoute('ai-sdk:openai-responses', 'openai_responses', 'bearer');
+const anthropic = providerSurfaceRoute('ai-sdk:anthropic-messages', 'anthropic_messages', 'api_key');
 
-function multiImage(seed: number): AiSdkInferenceCapabilityInvocation {
+function multiImage(route: ProviderSurfaceConformanceRoute, seed: number): AiSdkInferenceCapabilityInvocation {
   const initial = providerSurfaceInvocation(route);
-  const bytes = new Uint8Array(512 * 1024).fill(seed);
+  const buffer = new Uint8Array(576 * 1024 + 4).fill(seed);
+  const bytes = buffer.subarray(3, 512 * 1024 + 4);
+  const toolBytes = buffer.subarray(512 * 1024 + 4).fill(seed + 1);
   const image = { type: 'image', media_type: 'image/png', bytes } as const;
   return {
     ...initial,
-    route: { ...route, tool_result_image: true, headers: { 'x-device-id': `image-${seed}` } },
+    route: { ...route, headers: { 'x-device-id': `image-${seed}` } },
     request: {
       ...initial.request,
       messages: [
@@ -30,7 +37,7 @@ function multiImage(seed: number): AiSdkInferenceCapabilityInvocation {
           id: 'read', name: 'read_file', arguments: { name: '中文.png' },
         } }] },
         { role: 'tool', tool_call_id: 'read', content: [
-          { type: 'text', text: '第三张' }, { ...image, bytes: new Uint8Array(64 * 1024).fill(seed + 1) },
+          { type: 'text', text: '第三张' }, { ...image, bytes: toolBytes },
         ] },
       ],
       invocation: { trace_id: `case-${seed}`, attempt_id: `image-${seed}` },
@@ -38,8 +45,15 @@ function multiImage(seed: number): AiSdkInferenceCapabilityInvocation {
   };
 }
 
-describe('compatible 大图传输', () => {
-  it('并发多图与 SDK 原生正文逐字节相同，代理能重读，拒绝只产生一次脱敏失败', async () => {
+describe('大图传输', () => {
+  it.each([
+    { route: { ...compatible, tool_result_image: true as const }, kind: 'multipart' },
+    { route: compatible, kind: 'text' },
+    { route: chat, kind: 'text' },
+    { route: responses, kind: 'native' },
+    { route: deepseek, kind: 'native' },
+    { route: anthropic, kind: 'native' },
+  ])('$route.capability_id ($kind) 并发多图与 SDK 原生正文逐字节相同，代理能重读，拒绝只产生一次脱敏失败', async ({ route }) => {
     const diagnostics: AiSdkLanguageDiagnostic[] = [];
     const calls: string[] = [];
     const blobRequests: string[] = [];
@@ -48,7 +62,7 @@ describe('compatible 大图传输', () => {
       if (init?.body instanceof Blob) blobRequests.push(request.headers.get('x-device-id') ?? '');
       const body = await request.clone().arrayBuffer();
       const digest = createHash('sha256').update(new Uint8Array(body)).digest('hex');
-      calls.push([request.url, request.headers.get('authorization'), request.headers.get('x-device-id'), digest].join('|'));
+      calls.push([request.url, request.headers.get('authorization') ?? request.headers.get('x-api-key'), request.headers.get('x-device-id'), digest].join('|'));
       return Response.json({ error: { message: 'invalid data:image/png;base64,QUJDREVGRw== Bearer fixture-secret' } }, { status: 503 });
     });
     const run = (native: boolean) => {
@@ -59,7 +73,7 @@ describe('compatible 大图传输', () => {
         } : registry,
         diagnostic_sink: { publish: event => diagnostics.push(event) },
       });
-      return Promise.all([multiImage(1), multiImage(2), providerSurfaceInvocation(route)].map(
+      return Promise.all([multiImage(route, 1), multiImage(route, 2), providerSurfaceInvocation(route)].map(
         invocation => collectProviderSurfaceEvents(capability.stream(invocation))
       ));
     };
@@ -77,14 +91,14 @@ describe('compatible 大图传输', () => {
     expect(JSON.stringify(diagnostics)).not.toMatch(/fixture-secret|QUJDREVGRw|data:image|比较图片/);
   });
 
-  it('首段后取消多图请求，服务端观察到断连', async () => {
+  it.each([compatible, deepseek])('$capability_id 首段后取消多图请求，服务端观察到断连', async route => {
     const server = await startProviderStreamServer(route.surface, 'open');
     onTestFinished(server.close);
     const capability = createAiSdkInferenceCapability(route.capability_id, route.surface, {
       language_models: createAiSdkLanguageModelRegistry(),
     });
     const caller = new AbortController();
-    const invocation = multiImage(3);
+    const invocation = multiImage(route, 3);
     const terminals = [];
     for await (const event of capability.stream({
       ...invocation,

@@ -32,7 +32,6 @@ import type {
   AiSdkLanguageModelFactoryInput,
 } from '../definitions/aiSdkInferenceSurface';
 import { requireAiSdkLanguageModelCredential } from '../functions/requireAiSdkLanguageModelCredential';
-import { createImageRequestTransport } from './createImageRequestTransport';
 import { resolveAnthropicModelReasoning } from './anthropic/resolveAnthropicModelReasoning';
 
 type StandardOptions = Pick<AiSdkLanguageModelFactoryInput, 'headers' | 'fetch'> & {
@@ -108,7 +107,7 @@ export const FACTORY_ENTRIES = createStandardLanguageModelFactories<AiSdkInferen
         ...(input.tool_result_image ? { supportsMultiPartToolContent: true } : {}),
         ...(input.credential ? { apiKey: input.credential.secret } : {}),
         ...(input.headers ? { headers: input.headers } : {}),
-        ...createImageRequestTransport(input),
+        ...(input.fetch ? { fetch: input.fetch } : {}),
       });
       return provider.languageModel(input.endpoint_model_id);
     },
