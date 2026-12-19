@@ -6,7 +6,8 @@ import { createServer } from 'node:http';
  * 一段对话用首条用户消息里的标记认出来，按脚本一步一步作答。脚本步骤是函数，能读到已有的工具结果，
  * 因为派活编号和决策卡编号都由 Linnya 现给，事先写不死。
  *
- * @typedef {{ text: string } | { tool: string, args: Record<string, unknown> }} Reply
+ * `httpError` 让这一步以模型服务报错收场，用来造出中断。
+ * @typedef {{ text: string } | { tool: string, args: Record<string, unknown> } | { httpError: number }} Reply
  * @typedef {(lastToolResult: string) => Reply} Step
  * @param {ReadonlyArray<{ marker: string, steps: Step[] }>} scripts 靠前的先匹配；派单正文会出现在主控的上下文里，所以主控要排在被派对话前面。
  */
@@ -34,6 +35,11 @@ export async function startScriptedModel(scripts) {
       let body = '';
       for await (const chunk of request) body += chunk;
       const reply = nextReply(JSON.parse(body).messages);
+      if ('httpError' in reply) {
+        response.writeHead(reply.httpError, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ error: { message: 'scripted failure', type: 'invalid_request_error' } }));
+        return;
+      }
       const base = { id: `fixture-${randomUUID()}`, object: 'chat.completion.chunk', created: Math.floor(Date.now() / 1000), model: 'coordination-fixture' };
       const delta = 'text' in reply
         ? { role: 'assistant', content: reply.text }

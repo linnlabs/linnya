@@ -8,7 +8,8 @@ import { startScriptedModel } from './scriptedModel.mjs';
 /**
  * 主控派活到用户拍板的整条链路：只把外部模型换成本机脚本，命令、沙箱、持久化、唤醒和界面都走真实应用。
  * 用户发一句话，主控派出一段对话；那段对话交一张带前后对比图的决策卡；主控看过后转交；用户在工作台就地选定；
- * 答复送回原对话继续做完，主控再被叫醒收尾。另外核对命令审批卡上的用途说明，以及工作台对审批和提问的计数。
+ * 答复送回原对话继续做完，主控再被叫醒收尾。另外核对被派的运行报错中断后主控接着派、命令审批卡上的用途说明，
+ * 以及工作台对审批和提问的计数。
  */
 const evidence = createEvidence('conversation-coordination', { files: [
   'scripts/e2e/conversation-coordination/coordination.acceptance.mjs',
@@ -38,6 +39,7 @@ const found = (pattern, text, label) => {
   return match[1];
 };
 let delegationId;
+let relayId;
 const model = await startScriptedModel([
   { marker: '#主控', steps: [
     () => ({ tool: 'write_file', args: { locator: 'workspace:/项目进展.md',
@@ -60,6 +62,25 @@ const model = await startScriptedModel([
     () => shell('提交版式方案', 'linnya decisions create --title "第三章数据表的版式" --change "原表 12 行 9 列，正文宽度下字号只剩 7 磅" --approach "按指标拆成两张表，列宽随内容" --reason "读者要来回对行，打印后看不清" --compare "第三章数据表=before.png|after.png" --option split="拆成两张表" --option-detail split="每张 6 行，字号回到 9 磅，多占半页" --option keep="保留一张表，改横排" --option-detail keep="不增加篇幅，这一页需要转向阅读" --recommend split --meanwhile "先核对第四章引用的数字"'),
     () => ({ text: '数字已核对，改正两处。版式方案已提交。' }),
     () => ({ text: '已拆成两张表，合计与原表一致。' }),
+  ] },
+  { marker: '#接力', steps: [
+    () => shell('派出第四章引用核对', 'linnya delegations start --agent default --title "补全第四章引用" --request-id chapter-4 --prompt "#第四章 把第四章缺的两处引用补全。"'),
+    result => {
+      relayId = found(/"id":\s*\\?"([0-9a-f-]{36})/u, result, 'delegation id');
+      return { text: '第四章已派出。' };
+    },
+    () => shell('查看第四章停在哪里', `linnya delegations show ${relayId}`),
+    result => {
+      assert.match(result, /interrupted/u);
+      assert.match(result, /lead_continue/u);
+      return shell('让第四章接着做', `linnya delegations continue ${relayId} --request-id chapter-4-again --prompt "上一轮因模型报错停下。先看已经补了哪些，再补剩下的。"`);
+    },
+    () => ({ text: '第四章因模型报错停过一次，已让它接着做。' }),
+    () => ({ text: '第四章的引用已补全。' }),
+  ] },
+  { marker: '#第四章', steps: [
+    () => ({ httpError: 400 }),
+    () => ({ text: '两处引用已补全。' }),
   ] },
   { marker: '#清理', steps: [
     () => shell('删除上一版草稿的缓存', APPROVAL_COMMAND),
@@ -164,6 +185,16 @@ try {
     await run('wait', '--selector', '[data-testid="workbench-decision"] [data-testid="decision-card"] img', '--timeout', '15000');
     await delay(500);
     await run('shot');
+    await click('打开对话', 'button', '[data-testid="workbench-decision"]');
+    await run('wait', '--expr', `document.activeElement?.closest('[data-testid="decision-card"]') !== null`, '--timeout', '15000');
+    await delay(500);
+    const landed = await evaluate(`const card = document.activeElement.closest('[data-testid="decision-card"]').getBoundingClientRect();
+      return { top: card.top, height: window.innerHeight, focused: document.activeElement.textContent };`);
+    evidence.json('landed-card', landed);
+    assert.ok(landed.top >= 0 && landed.top < landed.height, '打开对话后卡片在可视区内');
+    await run('shot');
+    await openWorkbench();
+    await run('wait', '--selector', '[data-testid="workbench-decision"] [data-testid="decision-card"] img', '--timeout', '15000');
     // 单选框本身是隐藏的，用户点的是整行；选非推荐项，证明送回去的是用户的选择。
     await run('click', 'text=保留一张表，改横排');
     await run('shot', '--selector', '[data-testid="workbench-decision"]', '--pad', '16');
@@ -175,6 +206,16 @@ try {
 
   await evidence.check('答复送回被派对话继续做完，主控再被叫醒收尾', async () => {
     await until(async () => model.remaining(), left => left['#主控'] === 0 && left['#第三章'] === 0, '两段对话都走完', 90_000);
+  });
+
+  await evidence.check('被派的运行因模型报错中断，主控被叫醒后接着派，直到做完', async () => {
+    await startNewConversation();
+    await send('#接力 第四章缺两处引用，请找人补上。');
+    await waitForText('已让它接着做', 60_000);
+    await waitForText('第四章的引用已补全', 60_000);
+    await delay(500);
+    await run('shot');
+    assert.deepEqual(await needs(), [], '主控自己处理的中断不算用户的事');
   });
 
   await evidence.check('命令审批卡先写用途，再给命令原文；工作台计入一件', async () => {
