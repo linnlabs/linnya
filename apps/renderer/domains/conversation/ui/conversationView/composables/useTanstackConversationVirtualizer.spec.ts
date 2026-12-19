@@ -336,6 +336,70 @@ describe('useTanstackConversationVirtualizer', () => {
     expect(fixture.scrollTo).toHaveBeenCalled();
   });
 
+  it('scrolls to an off-screen decision card with top breathing room and leaves an already-visible card untouched', async () => {
+    const visualTurnId = ConversationVisualTurnIdSchema.parse('visual_turn_row-10');
+    const decisionRow: ConversationVisualRow = {
+      key: 'decision-cards_run-10',
+      kind: 'decision-cards',
+      estimatedHeight: 200,
+      visualTurnId,
+      turnContext: { id: visualTurnId, userMessageId: null, sourceMessageIds: ['row-10'] },
+      isTurnStart: false,
+      isTurnEnd: true,
+      bounded: false,
+      cards: [{
+        id: 'dec_target',
+        conversation_id: 'conv-1',
+        project_id: 'proj-1',
+        run_id: 'run-10',
+        created_at: 1,
+        status: 'open',
+        responsible: 'user',
+        replaced_by: null,
+        forward: null,
+        answer: null,
+        material_states: [],
+        proposal: {
+          title: '选择方案',
+          change: '调整布局',
+          approach: null,
+          reason: '对比效果',
+          options: [
+            { id: 'a', label: 'A', detail: null },
+            { id: 'b', label: 'B', detail: null },
+          ],
+          recommended_option_id: 'a',
+          meanwhile: null,
+          materials: [],
+        },
+      }],
+    };
+    const items: ConversationVisualRow[] = [
+      ...Array.from({ length: 10 }, (_, index) => createVisualRow(`row-${index}`, 100)),
+      decisionRow,
+      ...Array.from({ length: 10 }, (_, index) => createVisualRow(`row-after-${index}`, 100)),
+    ];
+    const fixture = mountAdapter({
+      items,
+      viewportHeight: 400,
+      scrollTop: 1_800,
+      scrollHeight: 2_200,
+      scrollMode: 'free',
+    });
+    await nextTick();
+
+    expect(fixture.adapter.hasDecisionCardRow('dec_target')).toBe(true);
+    expect(fixture.adapter.isDecisionCardVisible('dec_target')).toBe(false);
+    await expect(fixture.adapter.scrollToDecisionCard('dec_target')).resolves.toBe('scrolled');
+    expect(fixture.element.scrollTop).toBe(984);
+
+    // 已经落在可视区内时不再滚动。
+    fixture.scrollTo.mockClear();
+    expect(fixture.adapter.isDecisionCardVisible('dec_target')).toBe(true);
+    await expect(fixture.adapter.scrollToDecisionCard('dec_target')).resolves.toBe('already-visible');
+    expect(fixture.scrollTo).not.toHaveBeenCalled();
+  });
+
   it('keeps timeline navigation bound to the turn key when head insertion moves its index', async () => {
     const fixture = mountAdapter({
       items: [

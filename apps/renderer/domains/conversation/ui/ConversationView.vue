@@ -92,6 +92,12 @@ import type { ConversationUiWindowLeadingTurn, ConversationVisualTurnId } from '
 import { useRunStatusRow } from '../shared/execution-presentation';
 import { useTurnWorkFoldRows } from '../features/turn-work-fold';
 import { useDecisionCardRows } from '../features/decision-cards';
+import {
+  findDecisionCardElement,
+  findDecisionCardRowIndex,
+  isJumpableDecisionCard,
+  type DecisionCardLocateResult,
+} from '../features/decision-cards/navigation';
 import { readToolMessageActivity, readToolMessageStatusFacts } from './tools/registry';
 
 /**
@@ -252,10 +258,11 @@ const turnWorkFold = useTurnWorkFoldRows({
   foldRowEstimatedHeight: () => estimationRegistry.message.min,
   isDeliverableTool: message => readToolMessageActivity(message) === 'image',
 });
-const displayRows = useDecisionCardRows({
+const decisionCards = useDecisionCardRows({
   conversationId: () => props.conversationId,
   rows: turnWorkFold.rows,
 });
+const displayRows = decisionCards.rows;
 const handleToggleWorkFold = (rootUserMessageId: string): Promise<void> => {
   holdReadingPosition();
   return turnWorkFold.toggle(rootUserMessageId);
@@ -301,6 +308,7 @@ const {
   scrollToBottomManual,
   navigateToBottom,
   scrollToVisualTurn,
+  scrollToDecisionCard,
   isUserScrollGestureActive,
   settleContentFitsViewport,
   holdReadingPosition,
@@ -321,6 +329,11 @@ const {
     scrollToEndAndWait: signal => virtualizer.scrollToEndAndWait(signal),
     scrollToVisualTurn: (visualTurnId, signal) => (
       virtualizer.scrollToVisualTurn(visualTurnId, signal)
+    ),
+    hasDecisionCardRow: decisionCardId => virtualizer.hasDecisionCardRow(decisionCardId),
+    isDecisionCardVisible: decisionCardId => virtualizer.isDecisionCardVisible(decisionCardId),
+    scrollToDecisionCard: (decisionCardId, signal) => (
+      virtualizer.scrollToDecisionCard(decisionCardId, signal)
     ),
   },
   onDomMutated: () => {
@@ -490,11 +503,42 @@ const scrollToMessage = async (messageId: string): Promise<boolean> => {
   return true;
 };
 
+/** 等决策卡列表就绪后定位到目标卡；已撤回、替换、删除或不在当前历史窗口里时停在原位。 */
+const locateDecisionCard = async (
+  decisionCardId: string,
+  signal: AbortSignal,
+): Promise<DecisionCardLocateResult> => {
+  const cards = await decisionCards.ensureCardsForJump(decisionCardId, signal);
+  if (signal.aborted) return 'aborted';
+
+  const targetCard = cards.find(card => card.id === decisionCardId);
+  if (!targetCard || !isJumpableDecisionCard(targetCard)) {
+    return 'ineligible';
+  }
+
+  // 等卡片写入 store 后 displayRows 与虚拟器选项完成同步。
+  await nextTick();
+  if (signal.aborted) return 'aborted';
+
+  if (findDecisionCardRowIndex(displayRows.value, decisionCardId) < 0) {
+    return 'not-in-window';
+  }
+
+  return scrollToDecisionCard(decisionCardId, signal);
+};
+
+const readDecisionCardElement = (decisionCardId: string): HTMLElement | null => {
+  const root = virtualScrollElementRef.value ?? conversationRef.value;
+  return root ? findDecisionCardElement(root, decisionCardId) : null;
+};
+
 defineExpose({
   scrollToBottomManual,
   navigateToBottom,
   scrollToMessage,
   scrollToVisualTurn,
+  locateDecisionCard,
+  readDecisionCardElement,
 });
 
 // 底部常驻状态行：整轮运行（含等回答、等批准、已暂停）都显示在做什么与已用时长。

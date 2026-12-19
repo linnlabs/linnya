@@ -1,3 +1,4 @@
+import { clamp } from '@linnya/foundation';
 import { createFrameLoop } from '@linnya/renderer-ui';
 import {
   computed,
@@ -21,6 +22,15 @@ import type { ConversationScrollMode } from '../functions/scrollPositionControll
 import type { ConversationVisualRow } from '../../messageCanvas';
 import type { ConversationVisualTurnId } from '@app/schemas';
 import { resolveRemovalViewportAnchor, type ViewportRowGeometry } from '../functions/removalViewportAnchor';
+import {
+  DECISION_CARD_SCROLL_TOP_OFFSET_PX,
+  findDecisionCardElement,
+  findDecisionCardRowIndex,
+  isDecisionCardVisibleInViewport,
+  readDecisionCardViewportBounds,
+  resolveDecisionCardTargetScrollOffset,
+  type DecisionCardScrollResult,
+} from '../../../features/decision-cards/navigation';
 
 export interface TanstackConversationVisibleItem {
   readonly item: ConversationVisualRow;
@@ -354,6 +364,193 @@ export function useTanstackConversationVirtualizer(params: {
     params.items.value.findIndex(item => item.isTurnStart && item.visualTurnId === visualTurnId)
   );
 
+  const hasDecisionCardRow = (decisionCardId: string): boolean => (
+    findDecisionCardRowIndex(params.items.value, decisionCardId) >= 0
+  );
+
+  const isDecisionCardVisible = (decisionCardId: string): boolean => {
+    const index = findDecisionCardRowIndex(params.items.value, decisionCardId);
+    if (index < 0) return false;
+
+    const scrollElement = params.scrollElement.value;
+    if (scrollElement) {
+      const bounds = readDecisionCardViewportBounds(scrollElement);
+      if (bounds) {
+        const cardElement = findDecisionCardElement(scrollElement, decisionCardId);
+        if (!cardElement) return false;
+        const cardRect = cardElement.getBoundingClientRect();
+        if (cardRect.height <= 0) return false;
+        return isDecisionCardVisibleInViewport({
+          cardTop: cardRect.top,
+          cardBottom: cardRect.bottom,
+          viewportTop: bounds.viewportTop,
+          viewportBottom: bounds.viewportBottom,
+        });
+      }
+    }
+
+    // 无真实布局几何（如无 DOM 测量的单测）时，退回到虚拟器测量区间判断。
+    virtualizer.value.getTotalSize();
+    const measurement = virtualizer.value.measurementsCache[index];
+    if (!measurement) return false;
+    const offset = scrollElement?.scrollTop ?? virtualizer.value.scrollOffset ?? 0;
+    const visibleHeight = Math.max(0, viewportHeight.value - params.scrollEndThreshold.value);
+    const effectiveBottom = offset + (visibleHeight > 0 ? visibleHeight : viewportHeight.value);
+    return isDecisionCardVisibleInViewport({
+      cardTop: measurement.start,
+      cardBottom: measurement.end,
+      viewportTop: offset,
+      viewportBottom: effectiveBottom,
+    });
+  };
+
+  const scrollToDecisionCard = (
+    decisionCardId: string,
+    signal?: AbortSignal,
+  ): Promise<DecisionCardScrollResult> => {
+    const initialIndex = findDecisionCardRowIndex(params.items.value, decisionCardId);
+    if (initialIndex < 0) return Promise.resolve('not-found');
+    if (isDecisionCardVisible(decisionCardId)) return Promise.resolve('already-visible');
+
+    return new Promise<DecisionCardScrollResult>((resolve, reject) => {
+      let settled = false;
+      let currentIndex = initialIndex;
+      let previousTargetOffset: number | null = null;
+      let lastIssuedTargetOffset: number | null = null;
+      let lastIssuedScrollHeight = -1;
+      let lastIssuedCardMounted = false;
+      let stableFrameCount = 0;
+      const startedAt = window.performance.now();
+
+      const finish = (result: DecisionCardScrollResult, error?: Error): void => {
+        if (settled) return;
+        settled = true;
+        verification.stop();
+        signal?.removeEventListener('abort', handleAbort);
+        activeTimelineScrollCleanups.delete(cancelForUnmount);
+        if (error) reject(error);
+        else resolve(result);
+      };
+      const handleAbort = (): void => finish('not-found', createTimelineScrollAbortError());
+      const cancelForUnmount = (): void => finish('not-found');
+
+      const resolveTarget = (index: number): {
+        readonly offset: number;
+        readonly cardMounted: boolean;
+        readonly hasDomLayout: boolean;
+      } | null => {
+        const scrollElement = params.scrollElement.value;
+        virtualizer.value.getTotalSize();
+        const measurement = virtualizer.value.measurementsCache[index];
+        if (!measurement) return null;
+
+        if (scrollElement) {
+          const bounds = readDecisionCardViewportBounds(scrollElement);
+          if (bounds) {
+            const cardElement = findDecisionCardElement(scrollElement, decisionCardId);
+            const cardRect = cardElement?.getBoundingClientRect();
+            if (cardElement && cardRect && cardRect.height > 0) {
+              return {
+                offset: resolveDecisionCardTargetScrollOffset({
+                  scrollTop: scrollElement.scrollTop,
+                  scrollHeight: scrollElement.scrollHeight,
+                  clientHeight: scrollElement.clientHeight,
+                  viewportTop: bounds.viewportTop,
+                  cardTop: cardRect.top,
+                }),
+                cardMounted: true,
+                hasDomLayout: true,
+              };
+            }
+            const maxScrollTop = Math.max(0, scrollElement.scrollHeight - scrollElement.clientHeight);
+            return {
+              offset: clamp(Math.round(measurement.start - DECISION_CARD_SCROLL_TOP_OFFSET_PX), 0, maxScrollTop),
+              cardMounted: false,
+              hasDomLayout: true,
+            };
+          }
+        }
+
+        const maxScrollTop = scrollElement
+          ? Math.max(0, scrollElement.scrollHeight - scrollElement.clientHeight)
+          : Math.max(0, virtualizer.value.getTotalSize() + params.scrollMargin.value - viewportHeight.value);
+        return {
+          offset: clamp(Math.round(measurement.start - DECISION_CARD_SCROLL_TOP_OFFSET_PX), 0, maxScrollTop),
+          cardMounted: true,
+          hasDomLayout: false,
+        };
+      };
+
+      const issueScroll = (index: number, offset: number, cardMounted: boolean): void => {
+        currentIndex = index;
+        previousTargetOffset = null;
+        lastIssuedTargetOffset = offset;
+        lastIssuedScrollHeight = params.scrollElement.value?.scrollHeight ?? -1;
+        lastIssuedCardMounted = cardMounted;
+        stableFrameCount = 0;
+        virtualizer.value.scrollToOffset(offset);
+      };
+
+      const verification = createFrameLoop((now) => {
+        const latestIndex = findDecisionCardRowIndex(params.items.value, decisionCardId);
+        if (latestIndex < 0) {
+          finish('not-found');
+          return;
+        }
+        const resolved = resolveTarget(latestIndex);
+        if (!resolved) {
+          finish('not-found');
+          return;
+        }
+
+        const actualOffset = params.scrollElement.value?.scrollTop
+          ?? virtualizer.value.scrollOffset
+          ?? 0;
+        const scrollHeight = params.scrollElement.value?.scrollHeight ?? -1;
+        const offsetDrifted = Math.abs(actualOffset - resolved.offset) >= TIMELINE_SCROLL_SETTLE_EPSILON_PX;
+        const needsReissue = latestIndex !== currentIndex
+          || (resolved.cardMounted && !lastIssuedCardMounted && offsetDrifted)
+          || lastIssuedTargetOffset === null
+          || Math.abs(resolved.offset - lastIssuedTargetOffset) >= TIMELINE_SCROLL_SETTLE_EPSILON_PX
+          || (scrollHeight !== lastIssuedScrollHeight && offsetDrifted);
+
+        if (needsReissue) {
+          issueScroll(latestIndex, resolved.offset, resolved.cardMounted);
+          return;
+        }
+
+        const targetUnchanged = previousTargetOffset !== null
+          && Math.abs(resolved.offset - previousTargetOffset) < TIMELINE_SCROLL_SETTLE_EPSILON_PX;
+        const landed = !offsetDrifted;
+        const readyToSettle = !resolved.hasDomLayout || resolved.cardMounted;
+
+        stableFrameCount = readyToSettle && targetUnchanged && landed ? stableFrameCount + 1 : 0;
+        previousTargetOffset = resolved.offset;
+        if (stableFrameCount >= TIMELINE_SCROLL_STABLE_FRAME_COUNT) {
+          finish('scrolled');
+          return;
+        }
+        if (now - startedAt >= TIMELINE_SCROLL_TIMEOUT_MS) {
+          finish('not-found', new Error(`decision card scroll did not settle: ${decisionCardId}`));
+        }
+      });
+
+      activeTimelineScrollCleanups.add(cancelForUnmount);
+      signal?.addEventListener('abort', handleAbort, { once: true });
+      if (signal?.aborted) {
+        handleAbort();
+        return;
+      }
+      const initialTarget = resolveTarget(initialIndex);
+      if (!initialTarget) {
+        finish('not-found');
+        return;
+      }
+      issueScroll(initialIndex, initialTarget.offset, initialTarget.cardMounted);
+      verification.start();
+    });
+  };
+
   const scrollToTarget = (
     target: { readonly kind: 'turn'; readonly visualTurnId: ConversationVisualTurnId } | { readonly kind: 'end' },
     signal?: AbortSignal,
@@ -456,6 +653,9 @@ export function useTanstackConversationVirtualizer(params: {
     scrollToVisualTurn: (visualTurnId: ConversationVisualTurnId, signal?: AbortSignal) => (
       scrollToTarget({ kind: 'turn', visualTurnId }, signal)
     ),
+    hasDecisionCardRow,
+    isDecisionCardVisible,
+    scrollToDecisionCard,
     scrollToEndAndWait: (signal: AbortSignal) => scrollToTarget({ kind: 'end' }, signal),
     scrollToEnd: () => virtualizer.value.scrollToEnd(),
     getDistanceFromEnd: () => virtualizer.value.getDistanceFromEnd(),

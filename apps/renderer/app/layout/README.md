@@ -178,7 +178,7 @@ app/layout/
 `orchestration/workspaceNavigation.ts` 是唯一 app-level 导航入口。它负责：
 
 - 进入项目 workspace 或 Linnya 助手 workspace；
-- 打开草稿对话或历史对话，两者按同一规则决定放在哪一栏；
+- 打开草稿对话或历史对话，两者按同一规则决定放在哪一栏；带 `decisionCardId` 打开对话提交后只通过 `domains/conversation/features/decision-cards/navigation` 转交定位请求，不操作对话内部滚动容器；
 - 打开 Markdown、Sheet、Slides；
 - 交换对话和文档位置；
 - 折叠/展开右 pane；

@@ -23,7 +23,7 @@ export interface WorkspaceDocumentNavigationRequest {
 export interface WorkspaceConversationNavigationRequest {
   conversationId: string;
   scope: WorkspaceNavigationScope;
-  /** 点击决策卡通知等需要打开对话并定位到具体卡片时携带，由决策卡界面合并后消费。 */
+  /** 点击决策卡通知或工作台入口需要打开对话并定位到指定卡片时携带，由导航层转交给对话域一次性消费。 */
   decisionCardId?: string | null;
   initialConversation?: {
     title?: string | null;

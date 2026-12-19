@@ -146,6 +146,10 @@ import { useConversationInputExecution } from '../features/input-extensions';
 import { createCommandCardControlPageOwner } from '../features/command-execution-presentation/orchestration/useCommandCardControl';
 import type { ConversationVirtualizerCommands } from './conversationView/composables/useConversationScrollController';
 import {
+  useDecisionCardJump,
+  type DecisionCardLocateResult,
+} from '../features/decision-cards/navigation';
+import {
   SUBRUN_DETAIL_NAVIGATION_PORT_KEY,
   SubrunDetailFooterPanel,
   resolveSubrunDetailParentMessage,
@@ -186,6 +190,8 @@ const conversationViewRef = ref<Pick<ConversationVirtualizerCommands, 'scrollToV
   scrollToBottomManual: () => void;
   navigateToBottom: (signal: AbortSignal) => Promise<boolean>;
   scrollToMessage: (messageId: ConversationMessageId) => Promise<boolean>;
+  locateDecisionCard: (decisionCardId: string, signal: AbortSignal) => Promise<DecisionCardLocateResult>;
+  readDecisionCardElement: (decisionCardId: string) => HTMLElement | null;
 } | null>(null);
 const showScrollToBottomButton = ref(false);
 const windowNavigation = useConversationWindowNavigation();
@@ -387,6 +393,24 @@ const handleScrollToBottomClick = async () => {
 const handleUserMessageCommitted = (): void => {
   conversationViewRef.value?.scrollToBottomManual();
 };
+
+useDecisionCardJump({
+  isActive: () => props.isActive,
+  conversationId: () => conversationRenderScopeId.value ?? null,
+  contentPhase: () => contentPhase.value,
+  isViewLoadFailed: () => loadFailed.value,
+  hasSubrunDetail: () => subrunDetailScope.value !== null,
+  closeSubrunDetail: () => subrunDetailNavigation.reset(),
+  canLocate: () => conversationViewRef.value !== null,
+  runNavigation: navigate => windowNavigation.run(navigate),
+  locateCard: (decisionCardId, signal) => (
+    conversationViewRef.value?.locateDecisionCard(decisionCardId, signal)
+    ?? Promise.resolve('not-found')
+  ),
+  readCardElement: decisionCardId => (
+    conversationViewRef.value?.readDecisionCardElement(decisionCardId) ?? null
+  ),
+});
 
 const handleLoadBeforeRequested = async (request: LoadBeforeRequest) => {
   const conversationId = assistantStore.activeConversationId;

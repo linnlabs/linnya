@@ -6,6 +6,7 @@ import { readBottomDistance, type ConversationScrollMode } from '../functions/sc
 import { resolveScrollContainer } from '../utils/resolveScrollContainer';
 import { useUserScrollGesture } from './useUserScrollGesture';
 import type { ConversationVisualTurnId } from '@app/schemas';
+import type { DecisionCardScrollResult } from '../../../features/decision-cards/navigation';
 
 const SCROLL_TO_BOTTOM_BUTTON_THRESHOLD_PX = 200;
 
@@ -16,6 +17,12 @@ export interface ConversationVirtualizerCommands {
     visualTurnId: ConversationVisualTurnId,
     signal?: AbortSignal,
   ) => Promise<boolean>;
+  readonly hasDecisionCardRow: (decisionCardId: string) => boolean;
+  readonly isDecisionCardVisible: (decisionCardId: string) => boolean;
+  readonly scrollToDecisionCard: (
+    decisionCardId: string,
+    signal?: AbortSignal,
+  ) => Promise<DecisionCardScrollResult>;
 }
 
 export function useConversationScrollController(params: {
@@ -32,9 +39,17 @@ export function useConversationScrollController(params: {
   const showScrollToBottomBtn = ref(false);
   let domObserver: MutationObserver | null = null;
   let initialEndPending = true;
+  let scrollIntentRevision = 0;
+  let pendingScrollToBottomRevision: number | null = null;
   const { isGestureActive: isUserScrollGestureActive } = useUserScrollGesture(
     params.scrollContainerRef,
   );
+
+  const cancelPendingInitialEnd = (): void => {
+    initialEndPending = false;
+    scrollIntentRevision += 1;
+    pendingScrollToBottomRevision = null;
+  };
 
   const syncScrollToBottomButton = (element: HTMLElement): number => {
     const distanceFromBottom = readBottomDistance({
@@ -65,8 +80,17 @@ export function useConversationScrollController(params: {
   };
 
   const scrollToBottom = (): void => {
+    const revision = ++scrollIntentRevision;
+    pendingScrollToBottomRevision = revision;
     mode.value = 'follow-bottom';
-    void nextTick(() => params.virtualizer.scrollToEnd());
+    void nextTick(() => {
+      if (pendingScrollToBottomRevision === revision) {
+        pendingScrollToBottomRevision = null;
+      }
+      // 显式定位（时间轴、决策卡、展开过程等）在排队期间接管时，不再被旧的初始落底拉回底部。
+      if (revision !== scrollIntentRevision || mode.value !== 'follow-bottom') return;
+      params.virtualizer.scrollToEnd();
+    });
   };
 
   const applyInitialEndIntentIfReady = (): void => {
@@ -79,8 +103,36 @@ export function useConversationScrollController(params: {
     visualTurnId: ConversationVisualTurnId,
     signal?: AbortSignal,
   ): Promise<boolean> => {
+    cancelPendingInitialEnd();
     mode.value = 'free';
     return params.virtualizer.scrollToVisualTurn(visualTurnId, signal);
+  };
+
+  const scrollToDecisionCard = async (
+    decisionCardId: string,
+    signal?: AbortSignal,
+  ): Promise<DecisionCardScrollResult> => {
+    if (!params.virtualizer.hasDecisionCardRow(decisionCardId)) {
+      return 'not-found';
+    }
+    const hadPendingInitialEnd = initialEndPending || pendingScrollToBottomRevision !== null;
+    if (params.virtualizer.isDecisionCardVisible(decisionCardId)) {
+      if (hadPendingInitialEnd) {
+        cancelPendingInitialEnd();
+        const element = params.scrollContainerRef.value;
+        if (element && readBottomDistance({
+          scrollTop: element.scrollTop,
+          scrollHeight: element.scrollHeight,
+          clientHeight: element.clientHeight,
+        }) > params.scrollEndThreshold.value) {
+          mode.value = 'free';
+        }
+      }
+      return 'already-visible';
+    }
+    cancelPendingInitialEnd();
+    mode.value = 'free';
+    return params.virtualizer.scrollToDecisionCard(decisionCardId, signal);
   };
 
   const domMutation = useFrameBatch(() => {
@@ -123,6 +175,8 @@ export function useConversationScrollController(params: {
     ([nextResetKey, contentKey], [previousResetKey]) => {
       if (nextResetKey !== previousResetKey) {
         initialEndPending = true;
+        scrollIntentRevision += 1;
+        pendingScrollToBottomRevision = null;
         mode.value = 'follow-bottom';
         showScrollToBottomBtn.value = false;
       }
@@ -139,6 +193,7 @@ export function useConversationScrollController(params: {
      * 不再跟到底部。一问一答不足一屏时滚动意图还停在“跟随底部”，不改的话点开几百步过程会直接跳到末尾。
      */
     holdReadingPosition: (): void => {
+      cancelPendingInitialEnd();
       mode.value = 'anchored';
     },
     /**
@@ -151,12 +206,14 @@ export function useConversationScrollController(params: {
     },
     scrollToBottomManual: scrollToBottom,
     navigateToBottom: async (signal: AbortSignal): Promise<boolean> => {
+      cancelPendingInitialEnd();
       mode.value = 'follow-bottom';
       await nextTick();
       if (signal.aborted) return false;
       return params.virtualizer.scrollToEndAndWait(signal);
     },
     scrollToVisualTurn,
+    scrollToDecisionCard,
     /** 用户正在滚动（滚轮、触摸、按键、拖动滚动条）；供视觉缓动在手势期间让位。 */
     isUserScrollGestureActive,
   };

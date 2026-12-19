@@ -61,7 +61,7 @@ async function mountConversation(conversationId: string) {
   const visible = shallowRef(true);
   const app = createApp(defineComponent({
     setup() {
-      const display = useDecisionCardRows({ conversationId: () => conversationId, rows });
+      const { rows: display } = useDecisionCardRows({ conversationId: () => conversationId, rows });
       return () => h('div', display.value.map(row => row.kind === 'decision-cards' && visible.value
         ? h(ConversationDecisionCards, { key: row.key, cards: row.cards, conversationId })
         : h('p', { key: row.key }, row.key)));
