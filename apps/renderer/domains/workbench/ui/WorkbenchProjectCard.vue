@@ -1,9 +1,10 @@
 <!-- 一个项目：进展在上，正在发生与待你决定并排；窄宽度时依次排列。 -->
 <template>
-  <article class="workbench-project" data-testid="workbench-project" :data-project-id="project.project_id">
+  <article ref="root" class="workbench-project" data-testid="workbench-project" :data-project-id="project.project_id">
     <header class="workbench-project__header">
       <h2 class="workbench-project__name">
         <button
+          ref="openButton"
           type="button"
           class="workbench-project__open"
           :aria-label="workbenchMessage('workbench.project.open', { name: project.name })"
@@ -48,7 +49,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, useTemplateRef, watch } from 'vue';
 import type { PendingDecision } from '@app/schemas/conversation-decisions';
 import type { WorkbenchNeed, WorkbenchNotice, WorkbenchProject } from '@app/schemas/workbench';
 import { CustomSelect, type CustomSelectOption } from '@linnya/renderer-ui';
@@ -72,6 +73,16 @@ defineSlots<{
 }>();
 
 const { workbenchMessage } = useWorkbenchLocalization();
+
+const root = useTemplateRef<HTMLElement>('root');
+const openButton = useTemplateRef<HTMLElement>('openButton');
+// 办完的那条会从列表里消失，焦点跟着丢到页面开头。接到剩下最急的一条上，没有了就回到项目名。
+watch(() => props.project.needs, async () => {
+  if (!root.value?.querySelector('.workbench-block--needs')?.contains(document.activeElement)) return;
+  await nextTick();
+  if (document.activeElement !== document.body) return;
+  (root.value?.querySelector<HTMLElement>('.workbench-need') ?? openButton.value)?.focus({ preventScroll: true });
+});
 
 type MenuAction = 'choose' | 'clear';
 const menu = computed<CustomSelectOption<MenuAction>[]>(() => (props.project.progress

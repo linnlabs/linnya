@@ -11,7 +11,7 @@
       <p class="decision-card__status" :class="{ 'needs-you': isOpen && card.responsible === 'user' }">
         {{ conversationMessage(resolveDecisionStatusKey(card, placement)) }}
       </p>
-      <h3 :id="titleId" tabindex="-1" class="decision-card__title">{{ proposal.title }}</h3>
+      <h3 :id="titleId" ref="title" tabindex="-1" class="decision-card__title">{{ proposal.title }}</h3>
     </header>
 
     <template v-if="isOpen">
@@ -27,7 +27,7 @@
       <DecisionDisclosure :label="conversationMessage('conversation.decision.details')">
         <DecisionRationale :proposal="proposal" />
       </DecisionDisclosure>
-      <form class="decision-card__answer" @submit.prevent="answer.submit">
+      <form class="decision-card__answer" @submit.prevent="submit">
         <DecisionOptions
           :proposal="proposal"
           :selected="answer.optionId.value"
@@ -92,7 +92,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, useId } from 'vue';
+import { computed, nextTick, useId, useTemplateRef } from 'vue';
 import { hasStaleDecisionMaterials, type DecisionCard } from '@app/schemas/conversation-decisions';
 import { BaseButton, CustomTextarea } from '@linnya/renderer-ui';
 import { CheckmarkIcon } from '@linnya/renderer-ui/icons';
@@ -134,6 +134,19 @@ const submitLabel = computed(() => {
   return conversationMessage(stale.value
     ? 'conversation.decision.submitAnyway' : 'conversation.decision.submit', { option });
 });
+const title = useTemplateRef<HTMLElement>('title');
+
+/** 提交期间控件停用，成功后按钮也不在了，焦点会掉回页面开头。先移到标题上，没提交成再还给原来的控件。 */
+async function submit(event: Event): Promise<void> {
+  const { activeElement } = document;
+  const origin = activeElement instanceof HTMLElement && event.currentTarget instanceof HTMLElement
+    && event.currentTarget.contains(activeElement) ? activeElement : null;
+  if (origin) title.value?.focus({ preventScroll: true });
+  await answer.submit();
+  await nextTick();
+  if (origin?.isConnected && document.activeElement === title.value) origin.focus({ preventScroll: true });
+}
+
 const materialProps = computed(() => ({
   cardId: props.card.id,
   projectId: props.card.project_id,

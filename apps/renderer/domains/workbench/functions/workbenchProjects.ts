@@ -1,11 +1,16 @@
 import type { WorkbenchNotice, WorkbenchProject, WorkbenchRun, WorkbenchSource, WorkbenchSummary } from '@app/schemas/workbench';
 
+/** 刚做完的项目还要看多久。用户做完别的事回来，正是想看这期间的进展。 */
+const RECENT_ACTIVITY_MS = 24 * 60 * 60 * 1_000;
+
 /**
- * 没有动静：没人在做、没有事等用户、也没有异常。这样的项目收成一行，
- * 进展和任务数仍可展开看，不因为安静就看不到。
+ * 没有动静：没人在做、没有事等用户、没有异常，最近一天也没有新的进展或产出可看。这样的项目收成一行，
+ * 进展和任务数仍可展开看，不因为安静就看不到。`now` 用这次汇总的生成时间，与卡片上的内容是同一刻。
  */
-export function isQuietProject(project: WorkbenchProject): boolean {
-  return project.running.length === 0 && project.needs.length === 0 && project.notices.length === 0;
+export function isQuietProject(project: WorkbenchProject, now: number): boolean {
+  if (project.running.length > 0 || project.needs.length > 0 || project.notices.length > 0) return false;
+  const hasResults = project.progress !== null || project.outputs.length > 0;
+  return !hasResults || now - project.last_active_at >= RECENT_ACTIVITY_MS;
 }
 
 const NEED_SOURCES: ReadonlySet<WorkbenchSource> = new Set(['questions', 'approvals', 'decisions', 'tasks']);

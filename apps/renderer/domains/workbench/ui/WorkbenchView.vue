@@ -1,6 +1,6 @@
 <!--
-  跨项目工作台：有动静的项目各一张卡，需要用户处理的排在前面（顺序由 App Server 排好）；
-  没有动静的收成一行。
+  跨项目工作台：有动静或最近一天有进展、产出的项目各一张卡，需要用户处理的排在前面（顺序由 App Server 排好）；
+  其余收成一行。
 -->
 <template>
   <main ref="scroller" class="workbench-view" data-testid="workbench-view" data-linnya-scrollbar="large" @scroll.passive="rememberScroll">
@@ -100,8 +100,12 @@ provide(WORKBENCH_UNAVAILABLE_KEY, computed(() => props.summary?.unavailable ?? 
 provide(WORKBENCH_STALE_KEY, computed(() => props.loadState === 'stale'));
 const scroller = ref<HTMLElement | null>(null);
 
-const active = computed(() => props.summary?.projects.filter(project => !isQuietProject(project)) ?? []);
-const quiet = computed(() => props.summary?.projects.filter(isQuietProject) ?? []);
+function projectsByQuiet(quietOnes: boolean): WorkbenchProject[] {
+  const { summary } = props;
+  return summary?.projects.filter(project => isQuietProject(project, summary.generated_at) === quietOnes) ?? [];
+}
+const active = computed(() => projectsByQuiet(false));
+const quiet = computed(() => projectsByQuiet(true));
 const uncertain = computed(() => props.loadState === 'stale' || isQuietUncertain(props.summary?.unavailable ?? []));
 const emptyHint = computed(() => {
   if (props.summary?.projects.length === 0) return 'workbench.empty.noProject';

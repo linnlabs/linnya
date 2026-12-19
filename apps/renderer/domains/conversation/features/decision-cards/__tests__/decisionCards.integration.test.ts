@@ -222,12 +222,16 @@ describe('对话里的决策卡', () => {
   it('另一个窗口先答了：显示已选定的那个，并说明这次没有生效；提交失败时卡片仍可重试', async () => {
     const { host } = await mountConversation('worker');
     answer.mockRejectedValueOnce(new Error('offline'));
+    button(host)?.focus();
     await submit(host);
     expect(host.textContent).toContain('提交失败');
+    // 没提交成，键盘焦点还在按钮上；提交成了按钮消失，落在卡片标题上，不掉回页面开头。
+    expect(document.activeElement).toBe(button(host));
     answer.mockResolvedValueOnce({ outcome: 'already_answered', card: card(answered('roomy', 'pending')) });
     await submit(host);
     expect(host.textContent).toContain('你选定了 宽松');
     expect(host.textContent).toContain('你的选择没有生效');
+    expect(document.activeElement).toBe(host.querySelector('.decision-card__title'));
   });
 
   it('运行还在继续时卡片已在本轮末尾，新步骤只排到它前面，正在写的说明不丢焦点', async () => {

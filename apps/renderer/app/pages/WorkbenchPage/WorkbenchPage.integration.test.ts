@@ -126,10 +126,31 @@ describe('工作台页面', () => {
     card.querySelector('form')?.requestSubmit();
     await vi.waitFor(() => expect(answer).toHaveBeenCalledWith('decision-pricing', { option_id: 'two', note: null, materials_revision: null }));
     await nextTick();
+    // 键盘用户在提交按钮上回车：提交成了，焦点接到剩下的第一件事上，不掉回页面开头。
+    const submit = card.querySelector<HTMLButtonElement>('form [type="submit"]');
+    submit?.focus();
     card.querySelector('form')?.requestSubmit();
     await vi.waitFor(() => expect(answer).toHaveBeenLastCalledWith(detail.id, { option_id: 'two', note: null, materials_revision: 'reviewed' }));
     await vi.waitFor(() => expect(root.querySelector('[data-testid="workbench-decision"]')).toBeNull());
     expect(root.textContent).not.toContain('定价页先上两档还是三档');
+    await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-testid="workbench-need"]')));
+  });
+
+  it('活刚做完的项目照常展开，一天没有更新或没有内容可看才收成一行', async () => {
+    const busy = workbenchScenarios.busy(NOW);
+    const [launch] = busy.projects;
+    if (!launch) throw new Error('场景缺少项目');
+    const finished = { ...launch, running: [], needs: [], notices: [] };
+    const created = { ...finished, project_id: 'project-new', name: '刚新建的项目', progress: null, outputs: [] };
+    const root = await open({ ...busy, projects: [finished, created], needs_user_count: 0 });
+    expect(projectIds(root, 'workbench-project')).toEqual(['project-launch']);
+    expect(projectIds(root, 'workbench-quiet-project')).toEqual(['project-new']);
+    expect(root.querySelector('[data-testid="workbench-empty"]')).toBeNull();
+
+    useWorkbenchStore().applySummary({ ...busy, projects: [{ ...finished, last_active_at: NOW - 25 * 60 * 60_000 }], needs_user_count: 0 });
+    await nextTick();
+    expect(projectIds(root, 'workbench-quiet-project')).toEqual(['project-launch']);
+    expect(root.querySelector('[data-testid="workbench-empty"]')).not.toBeNull();
   });
 
   it('看过的失败不再提示，项目随之归入没有动静；待办和没看过的提示不受影响', async () => {
@@ -137,7 +158,7 @@ describe('工作台页面', () => {
     const [launch, research] = busy.projects;
     if (!launch || !research) throw new Error('场景缺少项目');
     const failure = research.notices.filter(notice => notice.kind === 'run_failed');
-    const root = await open({ ...busy, projects: [launch, { ...research, running: [], notices: failure }] });
+    const root = await open({ ...busy, projects: [launch, { ...research, running: [], notices: failure, last_active_at: NOW - 2 * 24 * 60 * 60_000 }] });
     expect(projectIds(root, 'workbench-project')).toEqual(['project-launch', 'project-research']);
 
     useConversationActivitySeenStore().markSeen('conversation-report', 'notice-1');
