@@ -18,7 +18,7 @@ export function createConversationDelivery(input: {
   store: DelegationStore;
   deliveries: ConversationDeliveryStore;
   flow: Pick<FlowOrchestrator, 'nextDetached'>;
-  checkAgent: (agent: string, dispatch: boolean) => void;
+  checkAgent: (agent: string, dispatch: boolean, modelId: string | undefined) => void;
   onError: (error: unknown) => void;
 }) {
   const { store, deliveries, flow } = input;
@@ -56,7 +56,7 @@ export function createConversationDelivery(input: {
     try {
       // 只收到答复时仍延续最近一次派单的授权边界。用户亲自发话不走这个入口。
       const ceiling = batchCeiling ?? (link ? store.latestPermissionCeiling(link.id) : undefined);
-      input.checkAgent(target.agent, dispatch);
+      input.checkAgent(target.agent, dispatch, target.model?.model_id);
       await flow.nextDetached(
         {
           conversation_id: id,
@@ -68,6 +68,7 @@ export function createConversationDelivery(input: {
             execution_start_node: 'llm',
             selected_agent_id: ConversationSelectedAgentIdSchema.parse(target.agent),
             project_metadata: target.project ? { id: target.project } : undefined,
+            ...target.model,
           },
         },
         {

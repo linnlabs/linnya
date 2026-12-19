@@ -46,10 +46,10 @@ export function createConversationDelegationRuntime(input: {
 }) {
   const { db, flow } = input;
   const deliveries = createConversationDeliveryStore(db);
-  function checkAgent(id: string, dispatch: boolean) {
+  function checkAgent(id: string, dispatch: boolean, chosenModel: string | undefined) {
     const agent = independentAgent(id, dispatch);
     const modelId = createDefaultModelResolver().resolveModelId(
-      resolveModelIdFromPolicy(agent.config?.modelPolicy, {})
+      chosenModel ?? resolveModelIdFromPolicy(agent.config?.modelPolicy, {})
     );
     if (!input.modelAvailable(modelId)) throw new Error(`Chat model is unavailable: ${modelId}`);
   }
@@ -70,14 +70,18 @@ export function createConversationDelegationRuntime(input: {
     }
     return true;
   }
-  const store = createDelegationStore(db, deliveries, input.approvals, settling, agent => {
-    if (agent !== PromptKeys.DEFAULT) return false;
-    try {
-      checkAgent(agent, true);
-      return true;
-    } catch {
-      return false;
-    }
+  const store = createDelegationStore(db, deliveries, input.approvals, settling, {
+    canLead(agent, modelId) {
+      if (agent !== PromptKeys.DEFAULT) return false;
+      try {
+        checkAgent(agent, true, modelId);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    hasOwnModel: agent =>
+      resolveModelIdFromPolicy(independentAgent(agent).config?.modelPolicy, {}) !== undefined,
   });
   const delivery = createConversationDelivery({
     store,

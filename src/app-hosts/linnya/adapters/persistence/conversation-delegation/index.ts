@@ -17,6 +17,10 @@ import type {
   DelegationWakeTarget,
 } from '../../../application/conversation-delegation/definitions/dispatch';
 import type { ConversationDeliveryStore } from '../conversation-delivery';
+import {
+  inheritConversationModelChoice,
+  readConversationModelChoice,
+} from '../conversation-model-choice';
 import { materializeConversation } from '../event-store/functions/materializeConversation';
 import { notifyRunActivityChanged } from '../run-activity-signal';
 import { createDelegationRunFacts } from './runFacts';
@@ -33,7 +37,12 @@ export function createDelegationStore(
   deliveries: ConversationDeliveryStore,
   approvals: ConversationActivityPorts['approvals'],
   settling: (runId: string) => boolean,
-  reachable: (agentId: string) => boolean
+  agents: {
+    /** 这段主控对话现在能不能起一轮。 */
+    canLead: (agentId: string, modelId: string | undefined) => boolean;
+    /** 角色自己指定了模型，派给它时不沿用主控的选择。 */
+    hasOwnModel: (agentId: string) => boolean;
+  }
 ) {
   const runs = createDelegationRunFacts(db, approvals, settling);
   function target(conversationId: string) {
@@ -54,6 +63,7 @@ export function createDelegationStore(
       project: row.project,
       clearing: !!row.cleanup,
       agent: readConversationSelectedAgentId(row.agent) ?? PromptKeys.DEFAULT,
+      model: readConversationModelChoice(db, conversationId),
     };
   }
   function project(link: Link) {
@@ -89,7 +99,11 @@ export function createDelegationStore(
     isLeadReachable(delegation) {
       if (!delegation.lead_conversation_id) return false;
       const lead = target(delegation.lead_conversation_id);
-      return !!lead && lead.project === delegation.project_id && reachable(lead.agent);
+      return (
+        !!lead &&
+        lead.project === delegation.project_id &&
+        agents.canLead(lead.agent, lead.model?.model_id)
+      );
     },
   };
   function links() {
@@ -174,6 +188,8 @@ export function createDelegationStore(
         command.agentId,
         at
       );
+      if (!agents.hasOwnModel(command.agentId))
+        inheritConversationModelChoice(db, actor.conversationId, conversationId);
       notifyRunActivityChanged(db, conversationId);
     }
     deliveries.enqueueInTransaction({

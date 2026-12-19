@@ -19,6 +19,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { ScriptedInferenceScript } from '@linnlabs/linnkit/testkit';
 import { createProjectLifecycle } from 'src/domains/projects';
+import { modelCatalog, type ModelConfig } from 'src/domains/model-catalog';
 import { DEFAULT_COMMAND_PERMISSION_SETTINGS, serializeCommandPermissionSettings } from 'src/domains/commands/features/permission-settings';
 import { resetAgentRuntimeSingletonsForTest } from 'src/electron-main/services/agentRuntimeSingletons';
 import { AskTool } from 'src/tools/agent_control/ask/AskTool';
@@ -602,6 +603,29 @@ it('满额等待的答复在用户主动运行释放名额后自动送达', asyn
   await f.host.stop();
   hold.release();
   await Promise.all([lead, a.conversation_id, b.conversation_id].map(f.idle));
+});
+
+it('派活、决策答复和叫醒主控都沿用用户为对话选的模型与思考档位，不换成目录默认', async () => {
+  const fixture = modelCatalog.getModel('scripted-test-model');
+  if (!fixture) throw new Error('Missing model fixture');
+  const chosen: ModelConfig = { ...fixture, id: 'chosen-model', reasoning: { supported_efforts: ['low', 'high'], default_effort: 'low' } };
+  vi.spyOn(modelCatalog, 'getModel').mockImplementation(id => [fixture, chosen].find(model => model.id === id));
+  const hold = barrier();
+  const f = await open([{ ...answer('Lead'), assertCall: hold.wait }, answer('Work'), answer('Selection'), answer('Reviewed')]);
+  await f.flow.nextDetached({ conversation_id: lead, project_id: projectId,
+    new_events: [{ type: 'user_input', content: 'User request', timestamp: Date.now(), source: 'user' }],
+    options: { promptKey: 'default', model_id: chosen.id, reasoning_effort: 'high', project_metadata: { id: projectId } } });
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(1));
+  const task = await f.startTask('model');
+  await f.waitFor(task.conversation_id, task.dispatch.run_id);
+  f.decide('choice', task.conversation_id);
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(3));
+  await f.idle(task.conversation_id);
+  hold.release();
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(4));
+  await f.idle(lead);
+  expect(f.ai.getCalls().map(call => [call.modelId, call.options.reasoning_effort])).toEqual(
+    Array.from({ length: 4 }, () => [chosen.id, 'high']));
 });
 
 it('只含决策答复的后台轮次沿用派单上限，普通对话和用户自己发话保留全局权限', async () => {

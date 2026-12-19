@@ -22,6 +22,8 @@
 
 被派对话的每次 Host 起轮都取目标当前权限与派单上限的交集。批次内多份派单先取各自上限的交集。只有答复等消息时使用该关系最近一份派单冻结的档位和内部数据权限。普通对话和用户亲自发起的运行沿用自身权限。
 
+Host 起轮没有界面可问，沿用[对话的模型选择](../../adapters/persistence/conversation-model-choice/index.ts)：模型、思考档位和各用途模型取这段对话上一次前台运行实际用的。那个模型已不可用时按起轮失败处理，不换成别的模型。没有记录的旧对话使用目录默认。
+
 Host 起轮从模型节点开始，使用空查询和回复起点围栏。研究等 Agent 的首次范围校验读取本批正文。运行描述符记录接纳的事件编号，初始断点前恢复可重建该批。模型上下文和时间线都以持久的 `context_injection` 为准。事件、送达标记与断点由 [SqliteExecutionCommit](../../adapters/persistence/execution-commit/sqliteExecutionCommit.ts) 一起提交。
 
 [起轮流程](./orchestration/createConversationDelivery.ts) 在 Flow 的运行接纳事务内重查目标、上一轮、待送达编号和名额。用户先占用前台时保留未送达项。因模型或 Agent 不可用等原因无法启动时记录失败原因，显式 `poke`、模型目录变化或 App Server 重启可重新核对，不定时空转。生命周期与订阅由[运行装配](../../adapters/conversation-delegation/index.ts)持有。

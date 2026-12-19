@@ -131,6 +131,8 @@ publisher.route() → admission transaction 内写 events → commit
 
 用户自行发话的运行不属于派单。`conversation_delegation_user_runs` 在派单消息送达事务中按用户运行编号去重，记录终态提醒的投递编号。该表不授予读取派单结果或停止运行的权限。主控删除后关系中的主控编号置空，被派对话或项目删除时清理所属记录，失效提醒同步撤销。
 
+`conversation_model_choices` 每段对话一行，在运行接纳事务中写入前台根运行实际使用的模型、思考档位和各用途模型，供 Host 自己起轮时沿用。运行描述符在终态后清理，不能承担这份事实。
+
 ## 4. 分层隔离（[INV-44](./00-invariants.md#inv-44--durable-ui-与-foreground-context-按-routing-identity-隔离)）
 
 EventStore 默认读取保存并返回**所有**满足持久化资格的正式事实。消费方各自按 routing identity 过滤：

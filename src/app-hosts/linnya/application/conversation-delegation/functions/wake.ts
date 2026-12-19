@@ -28,7 +28,7 @@ export function delegationWake(
   const command = `linnya delegations show ${run.id}${run.requestId ? ` --request-id ${run.requestId}` : ` --run-id ${run.runId}`}`;
   return {
     ...notice,
-    content: `System notification. Delegation ${JSON.stringify(run.title)} (${run.id}), run ${run.runId}: ${status}. Inspect with ${command}. ${waitId ? 'Only the user can answer or approve.' : 'Check the final answer before deciding on the next step.'}`,
+    content: `System notification. Delegation ${JSON.stringify(run.title)} (${run.id}), run ${run.runId}: ${status}. Inspect with ${command}. ${waitId ? 'Only the user can answer or approve.' : 'Check the final answer and any open proposals (linnya decisions list) before deciding on the next step.'}`,
     summary: {
       key: 'conversation.delegation.result',
       params: { title: run.title, status: { key: `conversation.delegation.${status}` } },
