@@ -3,7 +3,6 @@ import type {
   ConversationCitationDependencySnapshot,
   ConversationCompleteVisualTurnId,
   ConversationUiMessage,
-  ConversationContextUsageSource,
   ConversationUiWindowLeadingTurn,
 } from '@app/schemas';
 import { ConversationUiWindowCollapseQueryShape } from '@app/schemas';
@@ -79,7 +78,6 @@ export type UiMessagesWindowResponse =
       readonly status: 'ready';
       readonly conversation_id: string;
       readonly messages: readonly UiMessageResponse[];
-      readonly latest_context_usage: ConversationContextUsageSource | null;
       readonly leading_turn: ConversationUiWindowLeadingTurn | null;
       readonly foldable_turn_ids: readonly string[];
       readonly citation_dependencies: Readonly<Record<string, ConversationCitationDependencySnapshot>>;

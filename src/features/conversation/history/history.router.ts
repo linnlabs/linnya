@@ -677,7 +677,6 @@ function sendUiMessagesWindow(res: Response, result: UiMessagesWindowHttpRespons
     conversation_id: result.conversation_id,
     messages: result.messages,
     citation_dependencies: result.citation_dependencies,
-    latest_context_usage: result.latest_context_usage,
     leading_turn: result.leading_turn,
     foldable_turn_ids: result.foldable_turn_ids,
     has_more_before: result.has_more_before,
