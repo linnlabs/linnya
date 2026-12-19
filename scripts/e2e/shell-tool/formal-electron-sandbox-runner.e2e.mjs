@@ -4,6 +4,7 @@ import { copyFile, cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promi
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
+import catalogReader from '../../build/headless-node-runtime/definitions/headless-node-runtime-catalog.cjs';
 
 import { createIsolatedRunRoot } from './harness/isolatedRunRoot.mjs';
 import { buildFormalSandboxFixture } from './harness/buildFormalSandboxFixture.mjs';
@@ -22,6 +23,7 @@ import {
   readMacosProcessInstance,
 } from './harness/productionAgentProcessTree.mjs';
 
+const expectedSandboxNodeVersion = `v${catalogReader.readHeadlessNodeRuntimeCatalog().nodeVersion}`;
 const fixtureDirectory = fileURLToPath(new URL(
   './fixtures/formal-sandbox-runner/',
   import.meta.url,
@@ -259,7 +261,7 @@ async function inspectPackage(appPath) {
     readFile(path.join(resourcesPath, 'headless-node-runtime/darwin/arm64/LICENSE')),
   ]);
   const nodeVersion = await runChecked(packagedNodePath, ['--version']);
-  assert.equal(nodeVersion.stdout.trim(), 'v24.18.1');
+  assert.equal(nodeVersion.stdout.trim(), expectedSandboxNodeVersion);
   await runChecked('codesign', ['--verify', '--strict', '--verbose=2', packagedNodePath]);
   await runChecked('codesign', ['--verify', '--deep', '--strict', '--verbose=2', appPath]);
   return {

@@ -421,8 +421,10 @@ async function runCancellationScenario(storageRoot: string): Promise<void> {
     startingCount: 0,
     runningCount: 0,
     stoppingCount: 0,
+    agentRunStopBarrierCount: 0,
     pendingHandleDecisionCount: 0,
     terminalReplayCount: 1,
+    expiredHandleCount: 0,
   });
 }
 
