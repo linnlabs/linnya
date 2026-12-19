@@ -1,0 +1,62 @@
+import type Database from 'better-sqlite3';
+import { z } from 'zod';
+import {
+  DecisionAnswerSchema, DecisionCardSchema, DecisionProposalSchema, DecisionStatusSchema,
+} from '@app/schemas/conversation-decisions';
+import { createWorkspaceWriteTransaction } from 'src/infra/sqlite/workspaceWriteTransaction';
+import type { ConversationDecisionStore, StoredDecision } from '../../../application/conversation-decisions';
+
+/** 送达状态归送达登记，不在卡片上再存一份。 */
+const StoredAnswerSchema = DecisionAnswerSchema.omit({ delivery: true });
+const json = z.string().transform((value): unknown => JSON.parse(value));
+const RowSchema = z.object({
+  id: z.string(),
+  conversationId: z.string(),
+  projectId: z.string().nullable(),
+  runId: z.string(),
+  createdAt: z.number(),
+  status: DecisionStatusSchema,
+  proposal: json.pipe(DecisionProposalSchema),
+  replacedBy: z.string().nullable(),
+  forward: json.pipe(DecisionCardSchema.shape.forward).nullable(),
+  answer: json.pipe(StoredAnswerSchema).nullable(),
+});
+
+const SELECT = `SELECT d.id, d.conversation_id AS conversationId, c.project_id AS projectId, d.run_id AS runId,
+  d.created_at AS createdAt, d.status, d.proposal_json AS proposal, d.replaced_by AS replacedBy,
+  d.answer_json AS answer,
+  CASE WHEN d.forward_conversation_id IS NOT NULL THEN json_object('conversation_id', d.forward_conversation_id,
+    'run_id', d.forward_run_id, 'recommendation', d.forward_recommendation, 'forwarded_at', d.forwarded_at) END AS forward
+  FROM conversation_decisions d JOIN conversations c ON c.conversation_id = d.conversation_id`;
+const ORDER = 'ORDER BY d.created_at, d.rowid';
+
+export function createSqliteConversationDecisions(db: Database.Database): ConversationDecisionStore {
+  function read(where: string, ...params: readonly string[]): StoredDecision[] {
+    return db.prepare<unknown[], unknown>(`${SELECT} WHERE ${where} ${ORDER}`).all(...params).map(row => RowSchema.parse(row));
+  }
+  return {
+    writeTransaction: operation => createWorkspaceWriteTransaction(db, operation)(),
+    insert(decision) {
+      db.prepare('INSERT INTO conversation_decisions (id, conversation_id, run_id, created_at, proposal_json) VALUES (?, ?, ?, ?, ?)')
+        .run(decision.id, decision.conversationId, decision.runId, decision.createdAt, JSON.stringify(decision.proposal));
+    },
+    get: id => read('d.id = ?', id)[0] ?? null,
+    listForConversation: conversationId => read('d.conversation_id = ? OR d.forward_conversation_id = ?', conversationId, conversationId),
+    listByOrigin: conversationIds => read('d.conversation_id IN (SELECT value FROM json_each(?))', JSON.stringify(conversationIds)),
+    listOpen: () => read("d.status = 'open'"),
+    close(id, { runId, replacedBy }) {
+      return db.prepare("UPDATE conversation_decisions SET status = ?, replaced_by = ?, closed_run_id = ? WHERE id = ? AND status = 'open'")
+        .run(replacedBy === null ? 'withdrawn' : 'replaced', replacedBy, runId, id).changes === 1;
+    },
+    forward(id, forward) {
+      return db.prepare(`UPDATE conversation_decisions
+        SET forward_conversation_id = ?, forward_run_id = ?, forward_recommendation = ?, forwarded_at = ?
+        WHERE id = ? AND status = 'open' AND forward_conversation_id IS NULL`)
+        .run(forward.conversation_id, forward.run_id, forward.recommendation, forward.forwarded_at, id).changes === 1;
+    },
+    answer(id, answer) {
+      return db.prepare("UPDATE conversation_decisions SET status = 'answered', answer_json = ? WHERE id = ? AND status = 'open'")
+        .run(JSON.stringify(answer), id).changes === 1;
+    },
+  };
+}

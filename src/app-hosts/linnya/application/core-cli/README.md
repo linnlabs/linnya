@@ -103,6 +103,19 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 命令只接受 Host 解析出的当前项目。写操作要求 Shell 写权限；标准档的创建、修改、恢复和立即运行需要本次批准。定时根运行及任何层级的子运行均拒绝写操作。改动记录按根运行关联到对话卡片。
 
+## 决策卡
+
+`linnya decisions` 提交方案请人选择，规则见[决策卡](../conversation-decisions/README.md)。
+
+- `create`：方案文字用参数给出，或用 `--file` 指向对话工作目录里的 JSON。材料只能用参数给：`--image "标题=图片"`、`--compare "标题=改动前|改动后"`、`--document workspace:/路径`。成功后写明卡片编号、由谁处理，以及接下来可以继续做还是结束本轮等答复。`--replaces <编号>` 让新卡取代旧卡。
+- `list [--all]`、`show <编号>`：看本对话提出的卡，以及直接派出的对话提出的卡。
+- `withdraw <编号>`：撤回本对话还没有答复的卡。
+- `answer <编号> --option <选项> [--note 文字] [--accept-changed]`、`forward <编号> --recommendation <主控的建议>`：只用于直接派出的对话提出的卡。转交后由用户决定。
+
+权限按“写到哪里”区分。提卡、撤回和转交只写自己对话的界面，申报 `conversationDecisions: write`，只读档也可以用。`answer` 会改变另一个对话接下来做什么，需要内部数据写权限。带文档材料还要内部数据读取，带图片或 `--file` 还要读工作目录。
+
+输出不含本机绝对路径。退出码：0 成功，1 业务失败，2 用法错误。
+
 ## 文档历史、比较与恢复
 
 `linnya history <workspace:/path>` 与 `linnya diff <workspace:/path>` 为 Markdown、Slides 与 Canvas 提供统一只读入口；内部 Agent 通过 Shell 调用，外部无模型脚本通过 `core_cli` 调用同一执行内核（共用项目范围检查、错误合同与版本解析）。

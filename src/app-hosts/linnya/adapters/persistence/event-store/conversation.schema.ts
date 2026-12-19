@@ -14,6 +14,7 @@ import { READABLE_CONVERSATION_SCHEMAS } from '../readable-conversation/readable
 import { SUBRUN_TRACE_BODY_SCHEMA } from '../subrun-trace-history/functions/subrunTraceBodyStorage';
 import { CONVERSATION_CLIENT_NOTICE_SCHEMA } from '../conversation-client-notices/schema';
 import { CLAIM_REVOCATION_NOTICE_SCHEMAS } from '../claim-revocation-notices/schema';
+import { CONVERSATION_DECISION_SCHEMAS } from '../conversation-decisions/schema';
 
 export const CONVERSATION_SCHEMAS = [
   CONVERSATION_CLIENT_NOTICE_SCHEMA,
@@ -36,6 +37,7 @@ export const CONVERSATION_SCHEMAS = [
   )`,
 
   ...CLAIM_REVOCATION_NOTICE_SCHEMAS,
+  ...CONVERSATION_DECISION_SCHEMAS,
 
   // run 事实表。kind 的活协议是 user_input | agent，权威定义见 persistence/definitions/conversationRunKind.ts。
   `CREATE TABLE IF NOT EXISTS runs (

@@ -100,6 +100,9 @@ export async function invokePluginCliContribution(input: {
     stage = 'validate_access';
     const access = parsePluginCliAccessPlan(preparation.plan.access);
     const needsInternalData = access.internalDataAccess !== 'none';
+    if (access.conversationDecisions && input.target.kind !== 'core') {
+      throw new PluginCliBridgeFailure('permission_denied', 77, 'Only built-in commands can submit decision cards.');
+    }
     if (access.hostInference?.length) {
       if (scope.hostInference.status === 'unavailable') {
         throw new PluginCliBridgeFailure('permission_denied', 77, scope.hostInference.reason);
