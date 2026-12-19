@@ -122,6 +122,12 @@ publisher.route() → admission transaction 内写 events → commit
 
 ---
 
+### 3.4 后台输入与派活关系
+
+[对话送达表](../../src/app-hosts/linnya/adapters/persistence/conversation-delivery/schema.ts)保存请求、来源、内容、摘要、时机与送达状态。登记和调用方业务写入共用事务。运行接纳只绑定身份，随后 `SqliteExecutionCommit` 在同一事务中写入通知事实、UI 投影、送达运行和断点。失败回滚保留原事件编号。
+
+[派活关系表](../../src/app-hosts/linnya/adapters/persistence/conversation-delegation/schema.ts)分别记录直接关系、派单请求、Host 启动的运行以及等待和终态提醒。跨对话派活不写 `parent_run_id`。用户自行发话的运行不属于派单。主控删除后关系中的主控编号置空，被派对话或项目删除时清理所属记录，失效提醒同步撤销。
+
 ## 4. 分层隔离（[INV-44](./00-invariants.md#inv-44--durable-ui-与-foreground-context-按-routing-identity-隔离)）
 
 EventStore 默认读取保存并返回**所有**满足持久化资格的正式事实。消费方各自按 routing identity 过滤：

@@ -12,6 +12,7 @@
 import { Logger } from 'src/shared/logger';
 import type { PendingUserInputRegistry } from './pending-user-inputs/pendingUserInputRegistry';
 import { linnyaFenceRegistry } from '../../context/agent/registerLinnyaFences';
+import type { ConversationDeliveryStore } from '../persistence/conversation-delivery';
 import { bindPendingNotifications } from './agent-runner/bindPendingNotifications';
 import type { ClaimRevocationNoticeStore } from '../persistence/claim-revocation-notices';
 import { clearDocumentReferenceMarkdownReader } from 'src/plugin-sdk/backend/documentReferences';
@@ -101,6 +102,7 @@ export interface AgentRunnerRuntimePort {
   readonly costCollector: LinnyaRunCostCollector;
   /** 前台运行的待送达插话；子运行不经过本服务，不接收插话。 */
   readonly pendingUserInputs?: Pick<PendingUserInputRegistry, 'portFor'>;
+  readonly deliveries?: Pick<ConversationDeliveryStore, 'pending'>;
   readonly claimRevocationNotices?: Pick<ClaimRevocationNoticeStore, 'pending'>;
   readonly registeredChildRunInvoker: RegisteredChildRunInvokerPort;
   readonly commandPermissionSettings: CommandPermissionSettingsPort;
@@ -252,7 +254,7 @@ export class AgentRunnerService {
     const signal = runHandle.signal;
     const { sequencer, realtimeSink, runtimeEventSink } = hostPorts;
     const executionStartedAtMs = Date.now();
-    const userMessageId = resolveExecutionUserMessageId(history, newEvents);
+    const userMessageId = runRequest.recoveryInputs?.deliveryEventIds ? undefined : resolveExecutionUserMessageId(history, newEvents);
     const lifecycleCoordinator = new RunLifecycleCoordinator({
       executionId: sequencer.getExecutionId(),
       conversationId,
@@ -263,10 +265,14 @@ export class AgentRunnerService {
     const steers = this.runtime.pendingUserInputs?.portFor(runHandle.runId);
     const notices = this.runtime.claimRevocationNotices;
     const recoveryInputs = runRequest.recoveryInputs;
-    const notifications = notices && hostPorts.executionCheckpointPort && recoveryInputs
+    const deliveries = this.runtime.deliveries;
+    const notifications = (notices || deliveries) && hostPorts.executionCheckpointPort && recoveryInputs
       && recoveryInputs.options?.run_lane !== 'auxiliary' && recoveryInputs.options?.event_visibility !== 'none'
       && !runCompletesWithoutModel(recoveryInputs.options)
-      ? bindPendingNotifications(() => notices.pending(conversationId, runHandle.runId))
+      ? bindPendingNotifications(start => [
+          ...(notices?.pending(conversationId, runHandle.runId) ?? []),
+          ...(deliveries?.pending(recoveryInputs, start) ?? []),
+        ])
       : undefined;
     const scopedRuntimeEventSink: graph.RuntimeEventSink = (event, source) =>
       runtimeEventSink(lifecycleCoordinator.enrichRuntimeEvent(event), source);
@@ -495,7 +501,7 @@ export class AgentRunnerService {
 
               logger.info(`Starting execution from ${startNode} node`);
               // 起点通知由 Graph 随初始断点发布。恢复时只重新装配端口，已送达通知由历史提供。
-              const fences = execution.kind === 'start' && finalReq.currentUserEventId
+              const fences = execution.kind === 'start' && (finalReq.currentUserEventId || recoveryInputs?.deliveryEventIds)
                 ? notifications?.startFences() : undefined;
               const sessionLocal = {
                 request: fences?.length ? { ...finalReq, fences: [...(finalReq.fences ?? []), ...fences] } : finalReq,

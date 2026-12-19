@@ -309,7 +309,8 @@ export class FlowHostSessionService {
   async withConversationAdmissionForIncoming<T>(
     request: ConversationNextRequest,
     eventsToPersist: readonly RuntimeEvent[],
-    admitted: () => Promise<T> | T
+    admitted: () => Promise<T> | T,
+    requireExisting = false
   ): Promise<T> {
     if (!this.options.shouldPersist) {
       return admitted();
@@ -321,6 +322,7 @@ export class FlowHostSessionService {
     return this.options.persistenceCoordinator.withConversationAdmission({
       conversationId: this.options.conversationId,
       initialEvents: eventsToPersist,
+      ...(requireExisting ? { requireExisting } : {}),
       ...(request.project_id !== undefined ? { projectId: request.project_id } : {}),
       admitted,
     });

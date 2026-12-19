@@ -44,6 +44,7 @@ export class SqliteRunAdmissionCommit implements RunAdmissionCommitPort {
       this.descriptors.insertInTransaction(input.descriptor);
       this.commitFacts(input.record, input.incoming);
       recordRunCommandPermission(this.db, input.descriptor);
+      input.commitDelivery?.(input.record.runId);
     })();
   }
 

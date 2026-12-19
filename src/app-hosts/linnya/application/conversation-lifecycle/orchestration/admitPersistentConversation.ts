@@ -36,6 +36,8 @@ export async function admitPersistentConversation<T>(input: {
     cleanupJobs: input.cleanupJobs,
     admit: async identity => {
       const conversationExisted = await input.facts.exists(identity.conversationId);
+      // 排队期间目标可能已完成删除，自动消息没有重建对话与目录的权限。
+      if (input.request.requireExisting && !conversationExisted) throw new Error('Delivery target was deleted.');
       const directory = await input.directories.ensureDirectory(identity);
       await input.facts.ensure({
         conversationId: identity.conversationId,

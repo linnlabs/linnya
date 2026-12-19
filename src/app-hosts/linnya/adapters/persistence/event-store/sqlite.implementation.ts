@@ -1056,12 +1056,11 @@ export class SQLiteEventStore implements IEventStore {
     `
       )
       .run(conversationId);
-    if (this.db.prepare('DELETE FROM runs WHERE conversation_id = ?').run(conversationId).changes > 0) {
-      notifyRunActivityChanged(this.db, conversationId);
-    }
-    return this.db
-      .prepare('DELETE FROM conversations WHERE conversation_id = ?')
-      .run(conversationId).changes;
+    this.db.prepare('DELETE FROM runs WHERE conversation_id = ?').run(conversationId);
+    const removed = this.db.prepare('DELETE FROM conversations WHERE conversation_id = ?').run(conversationId).changes;
+    // 首次起轮失败的派单也有侧栏关系，删除时可能尚无 runs 行。
+    if (removed) notifyRunActivityChanged(this.db, conversationId);
+    return removed;
   }
 
   private assertEventScope(session: RunSession, event: RuntimeEvent): void {

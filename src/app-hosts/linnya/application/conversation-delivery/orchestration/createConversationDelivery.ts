@@ -1,0 +1,141 @@
+import { errorToString } from '@linnya/foundation';
+import { ConversationSelectedAgentIdSchema } from '@app/schemas';
+import { DELEGATION_PROJECT_RUN_LIMIT } from '@app/schemas/conversation-delegations';
+import type { DelegationStore } from '../../../adapters/persistence/conversation-delegation';
+import type { ConversationDeliveryStore } from '../../../adapters/persistence/conversation-delivery';
+import type { FlowOrchestrator } from '../../../adapters/flow/flow.orchestrator';
+import type { ConversationDeliveryPort } from '../definitions/conversationDelivery';
+import type { PermissionCeiling } from '../definitions/flowDeliveryStart';
+import { intersectPermissions } from '../functions/permissionCeiling';
+import {
+  continuationBlock,
+  mayStartDelivery,
+} from '../../conversation-delegation/functions/dispatchPolicy';
+
+class AdmissionChanged extends Error {}
+
+export function createConversationDelivery(input: {
+  store: DelegationStore;
+  deliveries: ConversationDeliveryStore;
+  flow: Pick<FlowOrchestrator, 'nextDetached'>;
+  checkAgent: (agent: string, dispatch: boolean) => void;
+  onError: (error: unknown) => void;
+}) {
+  const { store, deliveries, flow } = input;
+  const starting = new Map<string, Promise<void>>();
+  let stopped = false;
+  async function deliver(id: string) {
+    const target = store.target(id);
+    const batch = deliveries.batch(id);
+    if (!target) {
+      store.write(() => deliveries.cancelInTransaction(batch.map(item => item.id)));
+      return;
+    }
+    const dispatch = batch.some(item => item.source === 'delegation_message');
+    const recent = store.runs.recent(id);
+    const previous = recent[0];
+    // 续派排队后，原运行可能才收到拒绝或再次失败，后台接纳也要遵守相同的重试规则。
+    if (dispatch && continuationBlock(recent, false)) return;
+    if (!batch.length || stopped || target.clearing || !mayStartDelivery(previous, dispatch))
+      return;
+    if (previous && store.runs.isSettling(previous)) return;
+    const link = store.reader.findByConversation(id);
+    if (link && store.runs.occupied(link.project_id, id).length >= DELEGATION_PROJECT_RUN_LIMIT)
+      return;
+    const eventIds = batch.map(item => item.eventId);
+    const ceiling = batch.reduce<PermissionCeiling | undefined>((limit, item) => {
+      if (!item.permission_level || !item.internal_data_access) return limit;
+      const next = {
+        permission_level: item.permission_level,
+        internal_data_access: item.internal_data_access,
+      };
+      return limit ? intersectPermissions(limit, next) : next;
+    }, undefined);
+    try {
+      input.checkAgent(target.agent, dispatch);
+      await flow.nextDetached(
+        {
+          conversation_id: id,
+          project_id: target.project ?? undefined,
+          new_events: [],
+          options: {
+            run_lane: 'foreground',
+            event_visibility: 'conversation',
+            execution_start_node: 'llm',
+            selected_agent_id: ConversationSelectedAgentIdSchema.parse(target.agent),
+            project_metadata: target.project ? { id: target.project } : undefined,
+          },
+        },
+        {
+          eventIds,
+          content: batch.map(item => item.content).join('\n\n'),
+          ceiling,
+          commitInTransaction(runId) {
+            // 此时新 run 已写入同一短事务。若用户先完成了一轮、改了角色或撤销了输入，一起回滚。
+            const current = store.target(id);
+            const prior = store.runs.recent(id).find(run => run.id !== runId);
+            const pending = new Set(deliveries.batch(id).map(item => item.eventId));
+            if (
+              stopped ||
+              !current ||
+              current.agent !== target.agent ||
+              current.project !== target.project ||
+              prior?.id !== previous?.id ||
+              !eventIds.every(event => pending.has(event))
+            )
+              throw new AdmissionChanged();
+            if (link) {
+              if (store.runs.occupied(link.project_id, id).length >= DELEGATION_PROJECT_RUN_LIMIT)
+                throw new AdmissionChanged();
+              store.admitted(link.id, runId, eventIds);
+              store.reserved(id, false);
+            }
+          },
+        }
+      );
+    } catch (error) {
+      // 用户先取得前台，保留原请求。其他接纳错误只在用户重试或模型目录变化后再试。
+      if (
+        stopped ||
+        error instanceof AdmissionChanged ||
+        !store.target(id) ||
+        store.runs.recent(id)[0]?.id !== previous?.id
+      )
+        return;
+      deliveries.fail(eventIds, errorToString(error));
+    }
+  }
+  function start(id: string) {
+    const existing = starting.get(id);
+    if (existing) return existing;
+    const attempt = deliver(id).finally(() => {
+      starting.delete(id);
+      store.reserved(id, false);
+    });
+    starting.set(id, attempt);
+    return attempt;
+  }
+  const port: ConversationDeliveryPort = {
+    enqueueInTransaction: deliveries.enqueueInTransaction,
+    read: deliveries.read,
+    cancelInTransaction: deliveries.cancelInTransaction,
+    poke(id) {
+      if (stopped) return;
+      deliveries.retry(id);
+      void start(id).catch(input.onError);
+    },
+  };
+  return {
+    port,
+    start,
+    async drain() {
+      for (const { id } of deliveries.pendingConversations()) {
+        if (!stopped) await start(id);
+      }
+    },
+    async stop() {
+      stopped = true;
+      await Promise.allSettled(starting.values());
+    },
+  };
+}

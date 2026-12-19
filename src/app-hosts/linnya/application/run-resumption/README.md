@@ -31,6 +31,8 @@ Skill 的必要能力发生不兼容变化时，保持原运行受阻，禁止�
 
 [桌面与无头验收场景](../../../../../scripts/e2e/bundled-plugins/fixed-read-run-isolation.acceptance.mjs)通过 `--plugin=canvas` 或 `--plugin=slides` 选择真实制品，默认验证启停，追加 `--uninstall` 验证保留数据卸载及同版重装。两个宿主共用同一份中断快照。验收通过 `MODEL_REGISTRY_DEFAULTS_PATH` 将 [源码默认模型目录](../../../../domains/model-catalog/features/default-catalog/assets/default_models.json)传给两个隔离宿主，并通过 `LINNYA_BUNDLED_PLUGIN_ROOT` 指定源码工作区下 `extraResources/plugins` 的绝对路径，让无头宿主按同一可信来源核验从桌面接手的制品。
 
+[后台送达](../conversation-delivery/README.md)起轮时，描述符中的 `deliveryEventIds` 固定本次接纳的通知身份，命令权限已取主控上限与目标策略的交集。初始断点前恢复使用原批次，已提交后从历史读取。后台起轮与用户输入共用前台互斥，接纳事务同时登记对应的被派运行。
+
 ## 执行合同
 
 事实与 checkpoint 通过

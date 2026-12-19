@@ -30,6 +30,7 @@ import { FlowIncomingEventPreparer } from '../incoming-events/orchestration/prep
 import { AgentRunnerService } from '../flow.agent-runner.service';
 import { FlowOrchestrator } from '../flow.orchestrator';
 import { PendingUserInputRegistry } from '../pending-user-inputs/pendingUserInputRegistry';
+import { createConversationDeliveryStore } from '../../persistence/conversation-delivery';
 import { createClaimRevocationNoticeStore } from '../../persistence/claim-revocation-notices';
 import type { BaseTool, ToolRuntimePort } from 'src/tools/types';
 import { createRegisteredChildRunInvoker } from '../../child-runs/registeredSubagentInvoker';
@@ -153,6 +154,7 @@ export async function createDurableFlowHarness(
   const pendingUserInputs = new PendingUserInputRegistry();
   const runner = new AgentRunnerService(engine, database, {
     pendingUserInputs,
+    deliveries: createConversationDeliveryStore(db),
     claimRevocationNotices: createClaimRevocationNoticeStore(db),
     ...createAgentRunnerRuntimeHarness({
       costCollector: runtime.costCollector,
