@@ -377,6 +377,38 @@ describe('项目进展', () => {
     expect(summary.unavailable).toEqual(['progress']);
   });
 
+  it('只有待确认修订数读不出来时保留进展文档标题、正文和节点，恢复后没有修订是 0', async () => {
+    const { store, ...rest } = ports().progress;
+    const documentId = createDocument('进展.md', '正文。');
+    designateProgressDocument(store, { projectId, documentId, at: 10 });
+    const baseline = (await read()).project.progress;
+    if (!baseline) throw new Error('场景缺少进展文档');
+    expect(baseline.pending_revision_count).toBe(0);
+
+    const degraded = await read({
+      progress: {
+        store,
+        ...rest,
+        countPendingRevisions: () => { throw new Error('计数端口损坏'); },
+      },
+    });
+    expect(degraded.project.progress).toMatchObject({
+      document_node_id: baseline.document_node_id,
+      title: baseline.title,
+      excerpt_markdown: baseline.excerpt_markdown,
+      pending_revision_count: null,
+    });
+    expect(degraded.summary.unavailable).toEqual(['progress']);
+
+    const restored = await read();
+    expect(restored.project.progress).toMatchObject({
+      document_node_id: baseline.document_node_id,
+      title: baseline.title,
+      excerpt_markdown: baseline.excerpt_markdown,
+      pending_revision_count: 0,
+    });
+  });
+
   it('最近产出按文档合并，用户自己写的、已删除的和搬走的不算', async () => {
     const ledger = createSqliteActionLedger(service.getDb());
     const actor = { kind: 'run', runId: 'r', rootRunId: 'r', parentRunId: null, conversationId: 'talk', toolCallId: null } as const;

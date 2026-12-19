@@ -18,6 +18,9 @@ export const WORKBENCH_PRESENTATION_KEY: InjectionKey<WorkbenchPresentation> = S
 /** 这次没读到的来源。深处的区块据此区分“没有”“没启用”和“没读到”。 */
 export const WORKBENCH_UNAVAILABLE_KEY: InjectionKey<ComputedRef<readonly WorkbenchSource[]>> = Symbol('workbench-unavailable');
 
+/** 最近一次整次重读失败；上次结果仍在，但不能据此断言“没有”。 */
+export const WORKBENCH_STALE_KEY: InjectionKey<ComputedRef<boolean>> = Symbol('workbench-stale');
+
 /** 工作台上点开的去处；怎么打开由 app 层导航决定。 */
 export type WorkbenchTarget =
   /** `decisionCardId`：打开后定位到那张决策卡。 */

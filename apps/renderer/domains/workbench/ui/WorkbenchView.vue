@@ -67,7 +67,7 @@ import type { PendingDecision } from '@app/schemas/conversation-decisions';
 import type { WorkbenchProject, WorkbenchSummary } from '@app/schemas/workbench';
 import { useHistoryTime } from '@app/localization';
 import { BaseButton, PageSectionHeader, SkeletonRows } from '@linnya/renderer-ui';
-import { WORKBENCH_UNAVAILABLE_KEY, type WorkbenchTarget } from '../definitions/workbenchPresentation';
+import { WORKBENCH_STALE_KEY, WORKBENCH_UNAVAILABLE_KEY, type WorkbenchTarget } from '../definitions/workbenchPresentation';
 import { isQuietProject, isQuietUncertain } from '../functions/workbenchProjects';
 import type { WorkbenchLoadState } from '../store/workbenchStore';
 import { useWorkbenchViewStore } from '../store/workbenchViewStore';
@@ -97,6 +97,7 @@ const { workbenchMessage } = useWorkbenchLocalization();
 const { historyTime } = useHistoryTime();
 const view = useWorkbenchViewStore();
 provide(WORKBENCH_UNAVAILABLE_KEY, computed(() => props.summary?.unavailable ?? []));
+provide(WORKBENCH_STALE_KEY, computed(() => props.loadState === 'stale'));
 const scroller = ref<HTMLElement | null>(null);
 
 const active = computed(() => props.summary?.projects.filter(project => !isQuietProject(project)) ?? []);

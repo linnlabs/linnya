@@ -7,7 +7,13 @@ export function readProgressDocuments(
   ports: ProgressDocumentPorts, fail: (error: unknown) => void,
 ): Map<string, WorkbenchProgress> {
   const documents = ports.store.list();
-  const pending = ports.countPendingRevisions(documents.map(document => document.documentId));
+  let pending: ReadonlyMap<string, number> | null = null;
+  try {
+    pending = ports.countPendingRevisions(documents.map(document => document.documentId));
+  } catch (error: unknown) {
+    // 计数读不到只缺“还有几处没确认”，不能因此把文档标题和正文一起丢掉。
+    fail(error);
+  }
   const readExcerpt = (documentId: string): string | null => {
     try {
       return takeLeadingSection(ports.readText(documentId));
@@ -21,6 +27,6 @@ export function readProgressDocuments(
     title: document.title,
     excerpt_markdown: readExcerpt(document.documentId),
     updated_at: document.updatedAt,
-    pending_revision_count: pending.get(document.documentId) ?? 0,
+    pending_revision_count: pending === null ? null : pending.get(document.documentId) ?? 0,
   }]));
 }

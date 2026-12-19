@@ -12,7 +12,10 @@
           {{ project.progress.title }}
         </button>
         <span>{{ workbenchMessage('workbench.progress.updated', { time: historyTime(project.progress.updated_at) }) }}</span>
-        <span v-if="project.progress.pending_revision_count > 0">
+        <span v-if="project.progress.pending_revision_count === null">
+          {{ workbenchMessage('workbench.progress.pendingUnread') }}
+        </span>
+        <span v-else-if="project.progress.pending_revision_count > 0">
           {{ workbenchMessage('workbench.progress.pending', { count: project.progress.pending_revision_count }) }}
         </span>
       </p>

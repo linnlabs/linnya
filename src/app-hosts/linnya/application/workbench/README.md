@@ -37,7 +37,7 @@
 
 ## 进展文档
 
-一个项目至多指定一份 Markdown 文档。表 `project_progress_documents` 按节点身份存，改名和移动后仍是同一份；进回收站或移到别的项目时按“没指定”处理，恢复后接着生效；节点彻底清除或项目删除时随之删除。工作台显示文档最上面一段（`functions/takeLeadingSection.ts`），并注明还没确认的修改数。
+一个项目至多指定一份 Markdown 文档。表 `project_progress_documents` 按节点身份存，改名和移动后仍是同一份；进回收站或移到别的项目时按“没指定”处理，恢复后接着生效；节点彻底清除或项目删除时随之删除。工作台显示文档最上面一段（`functions/takeLeadingSection.ts`），并注明还没确认的修改数。待确认修订数读不到时只缺数量：`pending_revision_count` 记为 `null` 并照常把 `progress` 标为不可用，文档标题、正文和打开入口保留；只有计数成功且没有对应记录时才是 0。
 
 指定入口有两个：界面，以及 Agent 的 [`linnya progress`](../core-cli/README.md#进展文档)。
 

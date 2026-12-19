@@ -200,6 +200,50 @@ describe('工作台页面', () => {
     stop();
   });
 
+  it('整次重读失败时待办与运行的空栏都说未读取，恢复后回到确定空态；只有进展失败不影响待办空态', async () => {
+    const busy = workbenchScenarios.busy(NOW);
+    const [launch] = busy.projects;
+    if (!launch) throw new Error('场景缺少项目');
+    const needsEmpty = { ...launch, project_id: 'project-needs-empty', name: '待办为空', needs: [] };
+    const runsEmpty = {
+      ...launch,
+      project_id: 'project-runs-empty',
+      name: '运行为空',
+      running: [],
+      needs: launch.needs.slice(0, 1),
+    };
+    const summary = { ...busy, projects: [needsEmpty, runsEmpty], needs_user_count: 1 };
+    const stop = startWorkbenchLifecycle();
+    const root = await open(summary);
+    await vi.waitFor(() => expect(useWorkbenchStore().loadState).toBe('ready'));
+    const emptyText = (projectId: string, block: 'needs' | 'running') => root
+      .querySelector(`[data-project-id="${projectId}"] .workbench-block--${block} .workbench-block__none`)
+      ?.textContent?.trim();
+
+    expect(emptyText('project-needs-empty', 'needs')).toBe('没有需要你处理的事。');
+    expect(emptyText('project-runs-empty', 'running')).toBe('目前没有 Agent 在工作。');
+
+    source.pending = Promise.reject(new Error('读取中断'));
+    source.publish?.(false);
+    await vi.waitFor(() => expect(useWorkbenchStore().loadState).toBe('stale'));
+    expect(emptyText('project-needs-empty', 'needs'))
+      .toBe('待办未读取完整，暂时无法确定是否有需要你处理的事。');
+    expect(emptyText('project-runs-empty', 'running')).toBe('运行状态未读取。');
+
+    source.pending = null;
+    source.publish?.(false);
+    await vi.waitFor(() => expect(useWorkbenchStore().loadState).toBe('ready'));
+    expect(emptyText('project-needs-empty', 'needs')).toBe('没有需要你处理的事。');
+    expect(emptyText('project-runs-empty', 'running')).toBe('目前没有 Agent 在工作。');
+
+    source.summary = { ...summary, unavailable: ['progress'] };
+    source.publish?.(false);
+    await vi.waitFor(() => expect(useWorkbenchStore().summary?.unavailable).toEqual(['progress']));
+    expect(useWorkbenchStore().loadState).toBe('ready');
+    expect(emptyText('project-needs-empty', 'needs')).toBe('没有需要你处理的事。');
+    stop();
+  });
+
   it('页面打开时工具换步会重读，离开后只跟“需要你”的变化', async () => {
     const stop = startWorkbenchLifecycle();
     await open(workbenchScenarios.noTable(NOW));

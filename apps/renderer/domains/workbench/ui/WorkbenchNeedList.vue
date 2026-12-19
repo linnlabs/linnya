@@ -2,7 +2,7 @@
 <template>
   <section class="workbench-block workbench-block--needs">
     <h3 class="workbench-block__title">{{ workbenchMessage('workbench.needs.title') }}</h3>
-    <p v-if="needs.length === 0" class="workbench-block__none">{{ workbenchMessage(areNeedsUncertain(unavailable) ? 'workbench.needs.unread' : 'workbench.needs.none') }}</p>
+    <p v-if="needs.length === 0" class="workbench-block__none">{{ workbenchMessage(areNeedsUncertain(unavailable, stale) ? 'workbench.needs.unread' : 'workbench.needs.none') }}</p>
     <ul v-else class="workbench-list">
       <li v-for="need in list.visible.value" :key="`${need.kind}:${need.id}`">
         <WorkbenchDecisionNeed v-if="need.kind === 'decision' && $slots.decision" :need="need" @open="emit('open', need)">
@@ -21,6 +21,7 @@ import type { WorkbenchNeed } from '@app/schemas/workbench';
 import { areNeedsUncertain } from '../functions/workbenchProjects';
 import { useCappedList } from './useCappedList';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
+import { useWorkbenchStale } from './useWorkbenchStale';
 import { useWorkbenchUnavailable } from './useWorkbenchUnavailable';
 import WorkbenchDecisionNeed from './WorkbenchDecisionNeed.vue';
 import WorkbenchListMore from './WorkbenchListMore.vue';
@@ -32,5 +33,6 @@ defineSlots<{ decision?: (props: { card: PendingDecision }) => unknown }>();
 
 const { workbenchMessage } = useWorkbenchLocalization();
 const unavailable = useWorkbenchUnavailable();
+const stale = useWorkbenchStale();
 const list = useCappedList(() => `needs:${props.projectId}`, () => props.needs);
 </script>

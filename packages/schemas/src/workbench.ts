@@ -110,7 +110,8 @@ export const WorkbenchProgressSchema = z.object({
   /** 这次没读到正文时为 null，空文档是空串；两者不能混为一谈，也不能当成没指定文档。 */
   excerpt_markdown: z.string().nullable(),
   updated_at: timestamp,
-  pending_revision_count: z.number().int().nonnegative(),
+  /** 这次没数出来时为 null，不能当成 0。 */
+  pending_revision_count: z.number().int().nonnegative().nullable(),
 }).strict();
 export type WorkbenchProgress = z.infer<typeof WorkbenchProgressSchema>;
 

@@ -11,8 +11,13 @@ export function isQuietProject(project: WorkbenchProject): boolean {
 const NEED_SOURCES: ReadonlySet<WorkbenchSource> = new Set(['questions', 'approvals', 'decisions', 'tasks']);
 
 /** 有待办来源没读到时，列出来的只是已知的部分；一条都没有也不能说“没有”。 */
-export function areNeedsUncertain(unavailable: readonly WorkbenchSource[]): boolean {
-  return unavailable.some(source => NEED_SOURCES.has(source));
+export function areNeedsUncertain(unavailable: readonly WorkbenchSource[], stale = false): boolean {
+  return stale || unavailable.some(source => NEED_SOURCES.has(source));
+}
+
+/** 运行来源没读到或整次结果不是最新时，没有运行也不能说“没有”。 */
+export function areRunsUncertain(unavailable: readonly WorkbenchSource[], stale = false): boolean {
+  return stale || unavailable.includes('runs');
 }
 
 /** 项目进展没读到不影响判断有没有动静，其余来源都影响。 */
