@@ -24,6 +24,10 @@ Flow 不负责：
 - 在 Host 重新映射、聚合或补造 Graph 已创建的事实；
 - Renderer 的消息投影和 active conversation 选择。
 
+[历史用量估算](./context-usage/orchestration/createConversationContextUsageReader.ts) 沿用运行接纳和默认上下文构建，
+与 Graph 共享 [Runtime Assembly 的有界分词缓存](../runtime-assembly/README.md)。切换模型、追加或截断后仍重读历史，
+按本次模型和工具集重算预算。最近一次完整估算只供同一会话、同一元数据与相同模型配置的请求复用。
+
 ## 2. 执行链
 
 一次写入对话的 foreground 或 auxiliary 执行遵循固定顺序：

@@ -1,6 +1,5 @@
 import { graph, llm, telemetry } from '@linnlabs/linnkit/runtime-kernel';
 import type { agentTools } from '@linnlabs/linnkit/context-manager';
-import { mergeContextPolicy } from '@linnlabs/linnkit/context-manager';
 import type {
   AuditPort,
   CanonicalInferencePort,
@@ -18,20 +17,7 @@ import { defaultModelRoutingPolicy } from 'src/app-hosts/linnya/adapters/model-r
 import { createDefaultLinnyaTokenCounter } from 'src/app-hosts/linnya/adapters/token-accounting';
 import { defaultImageInputProcessingProfileRegistry } from 'src/app-hosts/linnya/adapters/llm-input-materialization';
 import { createDefaultHostInferencePort } from 'src/app-hosts/linnya/adapters/inference';
-import { LINNYA_CONTEXT_POLICY_FALLBACK } from 'src/app-hosts/linnya/context-policies/defaultContextPolicy';
-import { createCachedTokenizerPort } from './cachedTokenizerPort';
-
-let defaultCachedTokenizer: TokenizerPort | null = null;
-
-function getDefaultCachedTokenizerPort(): TokenizerPort {
-  defaultCachedTokenizer ??= createCachedTokenizerPort(
-    llm.createDefaultTokenizerPort(
-      mergeContextPolicy({ hostFallback: LINNYA_CONTEXT_POLICY_FALLBACK }).tokenEstimation,
-    ),
-    { linnkitDefault: true },
-  );
-  return defaultCachedTokenizer;
-}
+import { getDefaultCachedTokenizerPort } from './defaultTokenizerPort';
 
 export interface DefaultLlmCallerOptions {
   modelResolver?: llm.ModelResolver;
