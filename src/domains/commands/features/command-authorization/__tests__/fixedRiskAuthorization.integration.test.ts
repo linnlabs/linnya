@@ -41,6 +41,7 @@ function proposal(params: {
   readonly command: string;
   readonly baseLevel?: CommandPermissionLevel;
   readonly cwd?: string;
+  readonly description?: string;
 }): ShellCommandProposalV1 {
   const baseLevel = params.baseLevel ?? 'standard';
   return parseShellCommandProposal({
@@ -48,6 +49,7 @@ function proposal(params: {
     kind: 'shell_command_proposal',
     identity: PROPOSAL_IDENTITY,
     command: params.command,
+    ...(params.description === undefined ? {} : { description: params.description }),
     cwd: params.cwd ?? '/tmp/linnya-risk-rules',
     permission: {
       protocol_version: 1,
@@ -481,6 +483,39 @@ describe('D77 fixed risk authorization', () => {
       platform: 'windows',
       shellSemanticsId: 'powershell-5.1',
     })).toEqual([]);
+  });
+
+  it('changing only the description leaves risk and approval decisions unchanged', () => {
+    const decide = (command: string, description?: string) => {
+      const result = evaluateCommandAuthorization({
+        proposal: proposal({
+          command,
+          ...(description === undefined ? {} : { description }),
+        }),
+        permissionRequirement: permissionRequirement('selected_level'),
+        platform: 'macos',
+        shellSemanticsId: 'zsh',
+        conversationApprovals: [],
+      });
+      if (result.status === 'approval_required') {
+        return {
+          status: result.status,
+          reasons: result.reasons,
+          conversationCandidate: result.conversationCandidate,
+        };
+      }
+      if (result.status === 'authorized') {
+        return {
+          status: result.status,
+          permission: result.permission,
+          evidence: result.evidence,
+        };
+      }
+      return { status: result.status, code: result.code };
+    };
+
+    expect(decide('rm file.txt', '清理临时文件')).toEqual(decide('rm file.txt'));
+    expect(decide('printf safe', '显示文本')).toEqual(decide('printf safe'));
   });
 
   it('re-evaluates the complete command before an existing conversation approval', () => {

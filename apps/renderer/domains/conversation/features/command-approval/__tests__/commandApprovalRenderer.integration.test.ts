@@ -28,6 +28,7 @@ function snapshot(input: {
   readonly requestIndex?: number;
   readonly status?: 'awaiting_reply' | 'processing';
   readonly rememberable?: boolean;
+  readonly description?: string;
 }) {
   const requestIndex = input.requestIndex ?? 1;
   return CommandApprovalPageSnapshotV1Schema.parse({
@@ -43,6 +44,7 @@ function snapshot(input: {
       origin_tool_call_id: `call-${requestIndex}`,
       command_execution_id: `command_execution_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4d2${requestIndex}`,
       command: `rm file-${requestIndex}.txt`,
+      ...(input.description === undefined ? {} : { description: input.description }),
       cwd: '/tmp/renderer',
       reasons: [{ type: 'fixed_risk_rule', rule_id: 'delete.file', category: 'delete' }],
       available_choices: input.rememberable === false
@@ -129,6 +131,35 @@ it('挂载审批页时无 Vue 警告，待审批命令可见且卸载后停止�
   }
   expect(unsubscribe).toHaveBeenCalledTimes(1);
   expect(useCommandApprovalProjectionStore().pageState).toBe('idle');
+});
+
+it('审批卡同时显示模型说明与完整原始命令', async () => {
+  ensureConversationLocalizationRegistered();
+  const current = snapshot({
+    ticket: 'page-description',
+    rememberable: false,
+    description: 'Delete the generated probe file',
+  });
+  const subscribe = vi.spyOn(commandApprovalGateway, 'subscribe').mockReturnValue(vi.fn());
+  const open = vi.spyOn(commandApprovalGateway, 'openPage').mockResolvedValue(opened(current));
+  const host = document.createElement('div');
+  const app = createApp({
+    render: () => [
+      h(CommandApprovalPageOwner),
+      h(CommandApprovalPanel, { conversationId: 'conversation-renderer' }),
+    ],
+  });
+  app.use(createPinia());
+  try {
+    app.mount(host);
+    await vi.waitFor(() => expect(host.textContent).toContain('Delete the generated probe file'));
+    expect(host.querySelector('.command-approval-command')?.textContent).toBe('rm file-1.txt');
+    expect(host.textContent).toContain('rm file-1.txt');
+  } finally {
+    app.unmount();
+    open.mockRestore();
+    subscribe.mockRestore();
+  }
 });
 
 it('记住命令前缀在英文界面不使用中文全角冒号', async () => {

@@ -113,6 +113,7 @@ export const CONVERSATION_MESSAGE_FALLBACKS = {
   'conversation.commandApproval.terminal': '终端',
   'conversation.commandApproval.description':
     '请确认命令和运行目录。命令会使用当前对话的权限执行。',
+  'conversation.commandApproval.modelDescription': '模型说明',
   'conversation.commandApproval.command': '命令',
   'conversation.commandApproval.cwd': '运行目录',
   'conversation.commandApproval.processing': '正在保存选择并准备执行...',
@@ -970,6 +971,7 @@ export const CONVERSATION_MESSAGE_CATALOG: MessageCatalogContribution = {
       'conversation.commandApproval.terminal': 'Terminal',
       'conversation.commandApproval.description':
         "Review the command and working directory. It will run with this conversation's current permission.",
+      'conversation.commandApproval.modelDescription': 'Model description',
       'conversation.commandApproval.command': 'Command',
       'conversation.commandApproval.cwd': 'Working directory',
       'conversation.commandApproval.processing': 'Saving your choice and preparing the command...',

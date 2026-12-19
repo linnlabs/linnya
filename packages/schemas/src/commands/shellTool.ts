@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import {
+  ShellCommandDescriptionSchema,
   ShellCommandTextSchema,
   ShellWorkingDirectorySchema,
 } from './shellCommandProposal';
@@ -20,6 +21,7 @@ export const SHELL_HARD_TIMEOUT_MAX_SECONDS = 600;
  */
 export const ShellToolArgumentsV1Schema = z.object({
   command: ShellCommandTextSchema,
+  description: ShellCommandDescriptionSchema,
   cwd: ShellWorkingDirectorySchema.optional(),
   /** 缺省为普通 pipe；只有 Agent 明确请求交互时，host 才创建本次 run 的 PTY。 */
   interactive: z.boolean().optional(),

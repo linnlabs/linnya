@@ -106,7 +106,7 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/project.ts` | Project 记录、输入与 Desktop 响应合同；不包含物理 Workspace 根或界面导航状态 |
 | `src/project-mutation-events.ts` | Project 创建、更新与删除事实；不携带导航指令 |
 | `src/workspace-mutation-events.ts` | Workspace 节点与文档事件，组合 Project 事件供同一传输链路使用 |
-| `src/commands/` | Shell command identity、owner binding 与 process control 的严格版本化 DTO |
+| `src/commands/` | Shell command identity、owner binding、Shell 工具参数（含仅展示的 `description`）与 process control 的严格版本化 DTO |
 | `src/model-inference/` | language、embedding、reranking 的严格 typed route |
 | `src/one-shot-generation/` | [一次性 AI 调用](../../docs/development/ai-calls.md)的用途、结构化输入、请求与 SSE 事件合同 |
 | `src/provider-catalog/` | Provider/模型公开资料、generation 与 HTTP list/get DTO；不含 package/route/auth |

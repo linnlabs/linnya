@@ -2,6 +2,7 @@ import {
   ProcessToolArgumentsV1Schema,
   ProcessToolStructuredResultSchema,
   CommandProcessHandleSchema,
+  ShellCommandDescriptionSchema,
   ShellToolArgumentsV1Schema,
   ShellToolStructuredResultSchema,
   type CommandOutputIncompleteReason,
@@ -57,7 +58,7 @@ export function projectCommandExecutionCompactStep(
         title: lifecycleArgs
           ? createConversationToolLocalizedTextDescriptor(
               'conversation.tool.command.compact.shell',
-              { command: lifecycleArgs.command },
+              { command: lifecycleArgs.description ?? lifecycleArgs.command },
             )
           : createConversationToolLocalizedTextDescriptor(
               'conversation.tool.command.running',
@@ -69,7 +70,7 @@ export function projectCommandExecutionCompactStep(
     return {
       title: createConversationToolLocalizedTextDescriptor(
         'conversation.tool.command.compact.shell',
-        { command: args.command },
+        { command: args.description ?? args.command },
       ),
     };
   }
@@ -121,6 +122,7 @@ function isProcessCompactAction(
 
 interface ShellArguments {
   readonly command: string;
+  readonly description?: string;
   readonly cwd?: string;
   readonly interactive: boolean;
 }
@@ -141,6 +143,7 @@ function readShellLifecycleArguments(value: unknown): ShellArguments | undefined
   if (!args || typeof args['command'] !== 'string' || args['command'].trim().length === 0) {
     return undefined;
   }
+  const description = ShellCommandDescriptionSchema.parse(args['description']);
   const cwd = args['cwd'];
   const interactive = args['interactive'];
   if (cwd !== undefined && typeof cwd !== 'string') {
@@ -151,6 +154,7 @@ function readShellLifecycleArguments(value: unknown): ShellArguments | undefined
   }
   return {
     command: args['command'],
+    ...(description === undefined ? {} : { description }),
     ...(cwd ? { cwd } : {}),
     interactive: interactive === true,
   };
@@ -256,6 +260,7 @@ function projectShellResult(
       state: 'running',
       toolCallId,
       command: args.command,
+      ...(args.description ? { description: args.description } : {}),
       ...(args.cwd ? { cwd: args.cwd } : {}),
       interactive: args.interactive,
       processHandle: data.processHandle,
@@ -275,6 +280,7 @@ function projectShellResult(
       state: 'completed',
       toolCallId,
       command: args.command,
+      ...(args.description ? { description: args.description } : {}),
       ...(args.cwd ? { cwd: args.cwd } : {}),
       interactive: args.interactive,
       observation: data.presentationText,
@@ -296,6 +302,7 @@ function projectShellResult(
     state: 'rejected',
     toolCallId,
     command: args.command,
+    ...(args.description ? { description: args.description } : {}),
     ...(args.cwd ? { cwd: args.cwd } : {}),
     interactive: args.interactive,
     observation: data.presentationText,
@@ -315,6 +322,7 @@ function projectFailedShellResult(
     state: 'failed',
     toolCallId,
     command: args.command,
+    ...(args.description ? { description: args.description } : {}),
     ...(args.cwd ? { cwd: args.cwd } : {}),
     interactive: args.interactive,
     observation: '',
@@ -469,11 +477,12 @@ export function projectCommandExecutionTitle(data: CommandExecutionPresentationD
   if (data.source !== 'shell' || data.kind === 'command_execution_lifecycle') {
     return { text: { key, fallback } } as const;
   }
+  const label = data.description ?? data.command;
   return {
     text: {
       key: shellKey,
-      fallback: `${fallback}: ${data.command}`,
-      params: { command: data.command },
+      fallback: `${fallback}: ${label}`,
+      params: { command: label },
     },
   } as const;
 }
@@ -493,6 +502,7 @@ export function projectCommandExecutionPresentation(
               state: 'starting' as const,
               toolCallId: input.toolCallId,
               command: args.command,
+              ...(args.description ? { description: args.description } : {}),
               ...(args.cwd ? { cwd: args.cwd } : {}),
               interactive: args.interactive,
               observation: '',

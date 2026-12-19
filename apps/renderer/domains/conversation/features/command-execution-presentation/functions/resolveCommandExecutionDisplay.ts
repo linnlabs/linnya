@@ -49,6 +49,7 @@ export function resolveCommandExecutionDisplay(input: {
         )
       : undefined;
   if (!pending) return { data, title: projectCommandExecutionTitle(data) };
+  const label = pending.description ?? pending.command;
   return {
     data,
     approvalStatus: pending.status,
@@ -60,9 +61,9 @@ export function resolveCommandExecutionDisplay(input: {
             : 'conversation.tool.command.shellApprovalProcessing',
         fallback:
           pending.status === 'awaiting_reply'
-            ? `Awaiting approval: ${pending.command}`
-            : `Processing approval: ${pending.command}`,
-        params: { command: pending.command },
+            ? `Awaiting approval: ${label}`
+            : `Processing approval: ${label}`,
+        params: { command: label },
       },
     },
   };
