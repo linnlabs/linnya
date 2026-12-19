@@ -4,7 +4,7 @@
 `headless-node-runtime` resolver 得到固定随包 Node，再把绝对 executable、entry、cwd 和白名单环境注入这里；
 adapter 不读取 PATH、不使用 `process.execPath` fallback，也不认识 Electron Utility。
 
-Desktop 和 CLI 启动的 App Server 都将随包 Node 的 V8 新生代半区上限设为 16 MiB，老生代沿用默认策略。
+Desktop 和 CLI 启动的 App Server 都将随包 Node 的 V8 新生代半区上限设为 8 MiB，老生代沿用默认策略。
 该设置控制短命对象的回收节奏，不能用作进程内存上限。更换随包 Node 时一起复测冷启动、热启动、
 长对话连续重放和多图上传，过小的半区会使活跃请求频繁回收。同一进程的 Worker 线程也受此参数影响。
 独立字体扫描、命令和沙箱子进程沿用各自的启动参数。

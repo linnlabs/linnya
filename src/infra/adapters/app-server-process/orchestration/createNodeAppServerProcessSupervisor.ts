@@ -244,7 +244,7 @@ export function createNodeAppServerProcessSupervisor(input: {
     const launchedChild = spawn(
       input.launch.executablePath,
       // 限制启动和多图请求后新生代驻留。过小的半区会拖慢长对话重放，老生代仍由 Node 决定。
-      ['--max-semi-space-size=16', input.launch.entryPath, ...(input.launch.entryArguments ?? [])],
+      ['--max-semi-space-size=8', input.launch.entryPath, ...(input.launch.entryArguments ?? [])],
       {
         cwd: input.launch.workingDirectory,
         env: input.launch.environment,
