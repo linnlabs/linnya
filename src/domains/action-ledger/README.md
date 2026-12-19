@@ -91,6 +91,8 @@ Host 不再记粗账，查询结果不会重复列出。只有粗账的文档类
 
 ## 查询
 
+工作台用 `readRecentProjectOutputs` 查看各项目的最近产出。仅当回看范围内同一项目、同一文档有创建记录时标为新建。移入的文档在新项目里只发生过更新时，原项目的创建记录不参与判断。
+
 Agent 通过 [Shell 内建命令](../../app-hosts/linnya/application/core-cli/README.md) 查询；对话界面经
 [`run-document-changes`](../../app-hosts/linnya/application/run-document-changes/README.md) 按一轮回复的根运行查询。
 
