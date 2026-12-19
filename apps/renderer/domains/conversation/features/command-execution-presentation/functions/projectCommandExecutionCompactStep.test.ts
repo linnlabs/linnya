@@ -34,9 +34,9 @@ describe('projectCommandExecutionCompactStep', () => {
       phase: 'start',
     })).toEqual({
       title: {
-        key: 'conversation.tool.command.compact.shell',
-        fallback: '运行命令“{command}”',
-        params: { command: '运行测试' },
+        key: 'conversation.tool.command.compact.description',
+        fallback: '{description}',
+        params: { description: '运行测试' },
       },
     });
 
@@ -64,9 +64,9 @@ describe('projectCommandExecutionCompactStep', () => {
       phase: 'complete',
     })).toEqual({
       title: {
-        key: 'conversation.tool.command.compact.shell',
-        fallback: '运行命令“{command}”',
-        params: { command: '显示当前目录' },
+        key: 'conversation.tool.command.compact.description',
+        fallback: '{description}',
+        params: { description: '显示当前目录' },
       },
     });
 

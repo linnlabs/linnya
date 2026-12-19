@@ -17,6 +17,7 @@ import type {
   ToolCompactStepProjectorInput,
   ToolPresentationProjection,
   ToolPresentationProjectorInput,
+  ToolTitleDescriptor,
 } from '@linnya/plugin-host-contract/renderer/toolUi';
 
 import type {
@@ -41,6 +42,19 @@ const PROCESS_COMPACT_TITLE_KEYS = {
   resize: 'conversation.tool.command.compact.process.resize',
 } as const;
 
+function projectShellCompactTitle(args: Pick<ShellArguments, 'command' | 'description'>) {
+  if (args.description !== undefined) {
+    return createConversationToolLocalizedTextDescriptor(
+      'conversation.tool.command.compact.description',
+      { description: args.description },
+    );
+  }
+  return createConversationToolLocalizedTextDescriptor(
+    'conversation.tool.command.compact.shell',
+    { command: args.command },
+  );
+}
+
 export function projectCommandExecutionCompactStep(
   input: ToolCompactStepProjectorInput,
 ): ToolCompactStepPresentation {
@@ -56,10 +70,7 @@ export function projectCommandExecutionCompactStep(
       const lifecycleArgs = readShellLifecycleArguments(input.args);
       return {
         title: lifecycleArgs
-          ? createConversationToolLocalizedTextDescriptor(
-              'conversation.tool.command.compact.shell',
-              { command: lifecycleArgs.description ?? lifecycleArgs.command },
-            )
+          ? projectShellCompactTitle(lifecycleArgs)
           : createConversationToolLocalizedTextDescriptor(
               'conversation.tool.command.running',
             ),
@@ -67,12 +78,7 @@ export function projectCommandExecutionCompactStep(
     }
     const args = ShellToolArgumentsV1Schema.parse(input.args);
     ShellToolStructuredResultSchema.parse(input.result);
-    return {
-      title: createConversationToolLocalizedTextDescriptor(
-        'conversation.tool.command.compact.shell',
-        { command: args.description ?? args.command },
-      ),
-    };
+    return { title: projectShellCompactTitle(args) };
   }
   if (input.sourceToolName === 'process' && input.uiKey === 'process') {
     if (input.status === 'error') {
@@ -419,70 +425,112 @@ function projectFailedProcessResult(
   };
 }
 
+export function resolveCommandDescriptionFallback(
+  template: string,
+  description: string,
+): string {
+  return template.replace('{description}', () => description);
+}
+
 const COMMAND_TITLE_BY_OUTCOME = {
   starting: {
     key: 'conversation.tool.command.starting',
     shellKey: 'conversation.tool.command.shellStarting',
+    descriptionKey: 'conversation.tool.command.descriptionStarting',
     fallback: 'Preparing command',
+    descriptionFallback: 'Preparing: {description}',
   },
   running: {
     key: 'conversation.tool.command.running',
     shellKey: 'conversation.tool.command.shellRunning',
+    descriptionKey: 'conversation.tool.command.descriptionRunning',
     fallback: 'Running command',
+    descriptionFallback: 'In progress: {description}',
   },
+  // 完成态标题不带前缀：非零退出码的命令也归入 completed，标题不能声称成功。
   completed: {
     key: 'conversation.tool.command.completed',
     shellKey: 'conversation.tool.command.shellCompleted',
+    descriptionKey: 'conversation.tool.command.descriptionCompleted',
     fallback: 'Command completed',
+    descriptionFallback: '{description}',
   },
   // 标题只说命令运行过；退出码写在卡片底部的状态里。
   exited_nonzero: {
     key: 'conversation.tool.command.completed',
     shellKey: 'conversation.tool.command.shellCompleted',
+    descriptionKey: 'conversation.tool.command.descriptionCompleted',
     fallback: 'Command completed',
+    descriptionFallback: '{description}',
   },
   rejected: {
     key: 'conversation.tool.command.rejected',
     shellKey: 'conversation.tool.command.shellRejected',
+    descriptionKey: 'conversation.tool.command.descriptionRejected',
     fallback: 'Command rejected',
+    descriptionFallback: 'Did not run: {description}',
   },
   failed: {
     key: 'conversation.tool.command.failed',
     shellKey: 'conversation.tool.command.shellFailed',
+    descriptionKey: 'conversation.tool.command.descriptionFailed',
     fallback: 'Command failed',
+    descriptionFallback: 'Failed: {description}',
   },
   cancelled: {
     key: 'conversation.tool.command.cancelled',
     shellKey: 'conversation.tool.command.shellCancelled',
+    descriptionKey: 'conversation.tool.command.descriptionCancelled',
     fallback: 'Command cancelled',
+    descriptionFallback: 'Cancelled: {description}',
   },
   timed_out: {
     key: 'conversation.tool.command.timedOut',
     shellKey: 'conversation.tool.command.shellTimedOut',
+    descriptionKey: 'conversation.tool.command.descriptionTimedOut',
     fallback: 'Command timed out',
+    descriptionFallback: 'Timed out: {description}',
   },
   stopped: {
     key: 'conversation.tool.command.stopped',
     shellKey: 'conversation.tool.command.shellStopped',
+    descriptionKey: 'conversation.tool.command.descriptionStopped',
     fallback: 'Command stopped',
+    descriptionFallback: 'Stopped: {description}',
   },
 } as const satisfies Record<
   CommandExecutionOutcome,
-  { readonly key: string; readonly shellKey: string; readonly fallback: string }
+  {
+    readonly key: string;
+    readonly shellKey: string;
+    readonly descriptionKey: string;
+    readonly fallback: string;
+    readonly descriptionFallback: string;
+  }
 >;
 
-export function projectCommandExecutionTitle(data: CommandExecutionPresentationData) {
-  const { key, shellKey, fallback } =
+export function projectCommandExecutionTitle(
+  data: CommandExecutionPresentationData,
+): ToolTitleDescriptor {
+  const { key, shellKey, descriptionKey, fallback, descriptionFallback } =
     COMMAND_TITLE_BY_OUTCOME[resolveCommandExecutionOutcome(data)];
   if (data.source !== 'shell' || data.kind === 'command_execution_lifecycle') {
     return { text: { key, fallback } } as const;
   }
-  const label = data.description ?? data.command;
+  if (data.description !== undefined) {
+    return {
+      text: {
+        key: descriptionKey,
+        fallback: resolveCommandDescriptionFallback(descriptionFallback, data.description),
+        params: { description: data.description },
+      },
+    } as const;
+  }
   return {
     text: {
       key: shellKey,
-      fallback: `${fallback}: ${label}`,
-      params: { command: label },
+      fallback: `${fallback}: ${data.command}`,
+      params: { command: data.command },
     },
   } as const;
 }

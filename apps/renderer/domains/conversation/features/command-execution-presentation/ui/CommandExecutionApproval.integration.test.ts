@@ -204,8 +204,8 @@ describe('command approval and terminal presentation', () => {
 
     approvals.projectionChanged({ ...approvalSnapshot(), pending: [] });
     await nextTick();
-    expect(container.textContent).toContain('Preparing command: Delete the probe file');
-    expect(container.textContent).not.toContain('Preparing command: rm probe.txt');
+    expect(container.textContent).toContain('Preparing: Delete the probe file');
+    expect(container.textContent).not.toContain('Preparing: rm probe.txt');
   });
 
   it('拒绝启动与已取消均保留自己的终态，不被迟到审批或旧 loading 遮住', async () => {

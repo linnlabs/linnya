@@ -295,8 +295,9 @@ describe('command execution presentation', () => {
         },
         title: {
           text: {
-            fallback: 'Running command: 打印问候',
-            params: { command: '打印问候' },
+            key: 'conversation.tool.command.descriptionRunning',
+            fallback: 'In progress: 打印问候',
+            params: { description: '打印问候' },
           },
         },
       });
