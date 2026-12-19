@@ -243,8 +243,8 @@ export function createNodeAppServerProcessSupervisor(input: {
     if (startSettlement) return startSettlement;
     const launchedChild = spawn(
       input.launch.executablePath,
-      // 限制启动和多图请求后新生代驻留。过小的半区会拖慢长对话重放，老生代仍由 Node 决定。
-      ['--max-semi-space-size=8', input.launch.entryPath, ...(input.launch.entryArguments ?? [])],
+      // 减少长历史临时对象与上传缓冲区的重叠。随包 V8 的节省空间策略已指定半区大小。
+      ['--optimize-for-size', input.launch.entryPath, ...(input.launch.entryArguments ?? [])],
       {
         cwd: input.launch.workingDirectory,
         env: input.launch.environment,

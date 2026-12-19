@@ -144,6 +144,20 @@ describe('createCachedTokenizerPort', () => {
     expect(port.estimateText).toBeDefined();
   });
 
+  it('重读中间一项后，长消息一次替换多条历史时保留最近命中项', () => {
+    const { port, counts } = createCountingTokenizer();
+    const cached = createCachedTokenizerPort(port, { linnkitDefault: true, maxCachedChars: 3 * (128 + 1) });
+    const read = (content: string) => cached.estimateMessage({ role: 'user', content });
+    for (const text of ['甲', '乙', '丙', '乙', '新'.repeat(130)]) read(text);
+    expect(counts.message).toBe(4);
+    read('乙');
+    read('新'.repeat(130));
+    expect(counts.message).toBe(4);
+    read('甲');
+    read('丙');
+    expect(counts.message).toBe(6);
+  });
+
   it.each([
     { maxEntries: 32, maxCachedChars: 8000 },
     { maxEntries: 100, maxCachedChars: 32 * (128 + 4) },

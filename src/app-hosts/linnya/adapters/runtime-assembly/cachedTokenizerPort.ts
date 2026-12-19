@@ -2,6 +2,13 @@ import type { TokenizerPort } from '@linnlabs/linnkit/ports';
 
 type TokenizerMessage = Parameters<TokenizerPort['estimateMessage']>[0];
 
+interface CacheEntry {
+  readonly key: string;
+  readonly value: number;
+  older?: CacheEntry;
+  newer?: CacheEntry;
+}
+
 export interface CachedTokenizerPortOptions {
   readonly maxEntries?: number;
   readonly maxCachedChars?: number;
@@ -64,15 +71,30 @@ export function createCachedTokenizerPort(
   const entryCost = useDefaultKeys ? ENTRY_OVERHEAD_CHARS : 0;
   const ignoreModelId = useDefaultKeys || options.ignoreModelId;
 
-  const cache = new Map<string, { readonly key: string; readonly value: number }>();
+  const cache = new Map<string, CacheEntry>();
+  let oldest: CacheEntry | undefined;
+  let newest: CacheEntry | undefined;
   let cachedChars = 0;
   let replacementCandidates = 0;
 
+  // 长历史在裁剪、计量时会同序命中多遍。只移动链上的位置，避免 Map 反复删插后重建整张索引。
+  function append(entry: CacheEntry): void {
+    entry.older = newest;
+    entry.newer = undefined;
+    if (newest) newest.newer = entry;
+    else oldest = entry;
+    newest = entry;
+  }
+
   function getCached(key: string): number | undefined {
     const hit = cache.get(key);
-    if (hit === undefined) return undefined;
-    cache.delete(key);
-    cache.set(hit.key, hit);
+    if (!hit) return undefined;
+    if (hit.newer) {
+      hit.newer.older = hit.older;
+      if (hit.older) hit.older.newer = hit.newer;
+      else oldest = hit.newer;
+      append(hit);
+    }
     return hit.value;
   }
 
@@ -87,13 +109,16 @@ export function createCachedTokenizerPort(
     }
     // V8 的切片与拼接字符串会持有原文。仅在接纳时复制，命中后移动的仍是独立键。
     const ownedKey = structuredClone(key);
-    cache.set(ownedKey, { key: ownedKey, value });
+    const entry: CacheEntry = { key: ownedKey, value, older: undefined, newer: undefined };
+    cache.set(ownedKey, entry);
+    append(entry);
     cachedChars += cost;
-    while (cache.size > maxEntries || cachedChars > maxCachedChars) {
-      const oldestKey = cache.keys().next().value;
-      if (oldestKey === undefined) break;
-      cache.delete(oldestKey);
-      cachedChars -= oldestKey.length + entryCost;
+    while (oldest && (cache.size > maxEntries || cachedChars > maxCachedChars)) {
+      cache.delete(oldest.key);
+      cachedChars -= oldest.key.length + entryCost;
+      oldest = oldest.newer;
+      if (oldest) oldest.older = undefined;
+      else newest = undefined;
     }
   }
 
