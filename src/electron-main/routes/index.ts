@@ -208,7 +208,17 @@ import { createProjectConversationsRouter } from 'src/features/project-conversat
 import { createConversationActivityPorts, createRunExternalSenderReader } from 'src/app-hosts/linnya/adapters/persistence/run-registry';
 import { subscribeRunActivity } from 'src/app-hosts/linnya/adapters/persistence/run-activity-signal';
 import { connectConversationActivityChanges, listConversationActivities } from 'src/app-hosts/linnya/application/conversation-activity';
-import { connectExternalRunAttention } from 'src/app-hosts/linnya/application/external-run-attention';
+import {
+  connectConversationAttention,
+  createConversationAttentionVisibilityTracker,
+  type ConversationAttentionControl,
+  type ConversationAttentionDecisionReader,
+} from 'src/app-hosts/linnya/application/conversation-attention';
+import {
+  createConversationAttentionFactsAdapter,
+  createConversationAttentionSettings,
+} from 'src/app-hosts/linnya/adapters/conversation-attention';
+import type { ConversationDelegationReader } from 'src/app-hosts/linnya/application/conversation-delegation/definitions/conversationDelegation';
 import {
   createProjectConversationStorageMeasurer,
   type ProjectConversationStorageMeasurer,
@@ -270,6 +280,12 @@ export interface RouteDependencies {
   readonly scheduledTaskSchedulerLifecycleRegistration?: {
     register(tasks: ScheduledTasks, lifecycle: ScheduledTaskSchedulerLifecycle): void;
   };
+  readonly conversationAttentionRegistration?: {
+    register(control: ConversationAttentionControl): void;
+  };
+  /** 合并接线点：派活关系读口与决策卡读口合入后接入，不写假实现进生产。 */
+  readonly conversationAttentionDelegations?: Pick<ConversationDelegationReader, 'findByConversation'>;
+  readonly conversationAttentionDecisions?: ConversationAttentionDecisionReader;
   readonly projectDeletionRegistration: { register(deletion: ProjectDeletionUseCasePort): void };
   readonly registerClaimRevocationCancel: (cancel: CancelClaimRevocationRun) => void;
   readonly agentToolEnvironment?: AgentToolEnvironment;
@@ -1018,30 +1034,53 @@ export async function configureRoutes(
       auditControl: agentRuntime.audit,
       ...(imagePreview ? { attachmentImages: imagePreview } : {}),
     });
-    // 外部入口发起的运行等用户处理时叫人。只有 Desktop 有通知端口；CLI Runtime 的用户就在终端前。
-    // 订阅与本进程的数据库连接同寿命，和下面的运行状态失效信号一样不单独断开。
+    // 对话等待（批准命令、回答提问）与归用户处理的待答决策卡通知。
+    // 设置与可见性上报随桌面会话挂载；派活关系读口与决策卡读口合入后经 RouteDependencies 接入。
+    const conversationAttentionSettings = createConversationAttentionSettings(
+      path.join(appDataRoot, 'config', 'conversation_attention.json'),
+    );
+    const conversationAttentionVisibility = createConversationAttentionVisibilityTracker();
+    const conversationAttentionDelegations = dependencies.conversationAttentionDelegations;
+    const conversationAttentionDecisions = dependencies.conversationAttentionDecisions;
     const notifyConversationAttention = dependencies.notifyConversationAttention;
+    let disposeConversationAttention: (() => void) | null = null;
     if (notifyConversationAttention) {
       const attentionActivity = createConversationActivityPorts(db, dependencies.commandApprovalControl);
-      connectExternalRunAttention({
+      const attentionFacts = createConversationAttentionFactsAdapter(db, dependencies.commandApprovalControl);
+      const attentionHandle = connectConversationAttention({
         subscribe: listener => {
           const unsubscribeRuns = subscribeRunActivity(db, listener);
           const unsubscribeApprovals = executionRuntime.subscribeCommandApprovals?.(listener);
+          const unsubscribeDecisions = conversationAttentionDecisions?.subscribe(listener);
           return () => {
             unsubscribeRuns();
             unsubscribeApprovals?.();
+            unsubscribeDecisions?.();
           };
         },
         ports: {
           listActivities: () => listConversationActivities(attentionActivity),
+          readPendingApprovalIds: attentionFacts.readPendingApprovalIds,
+          readPendingInteractionId: attentionFacts.readPendingInteractionId,
           readExternalSender: createRunExternalSenderReader(db),
-          readConversationTitle: async conversationId =>
-            (await conversationEventStore.getConversationMetadata(conversationId))?.title ?? null,
+          isScheduledRun: attentionFacts.isScheduledRun,
+          delegations: conversationAttentionDelegations,
+          decisions: conversationAttentionDecisions,
+          readConversationMeta: attentionFacts.readConversationMeta,
+          isEnabled: () => conversationAttentionSettings.read().enabled,
+          isConversationVisible: conversationAttentionVisibility.isConversationVisible,
           notify: notifyConversationAttention,
           logError: (message, error) => logger.error(message, error),
         },
       });
+      await attentionHandle.ready;
+      disposeConversationAttention = attentionHandle.dispose;
     }
+    dependencies.conversationAttentionRegistration?.register({
+      settings: conversationAttentionSettings,
+      visibility: conversationAttentionVisibility,
+      dispose: () => disposeConversationAttention?.(),
+    });
     logger.info('✅ 历史管理服务已初始化');
     logger.info('✅ 流程编排器已初始化');
   } catch (e) {

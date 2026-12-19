@@ -377,7 +377,8 @@ describe('scheduled tasks with a wall clock and real SQLite', () => {
       { status: 'skipped', reason: 'previous_awaiting_approval' }, { status: 'skipped', reason: 'previous_awaiting_approval' },
     ]);
     expect(f.store.readRuns(c, 4)).toMatchObject([{ status: 'queued' }, { status: 'superseded' }]);
-    expect(f.notifications.filter(event => event.kind === 'awaiting_approval')).toHaveLength(1);
+    // 实时等待批准统一由 conversation-attention 发出，调度器不重复发第二条通知。
+    expect(f.notifications.filter(event => event.kind === 'awaiting_approval')).toHaveLength(0);
     await f.tasks.runNow(d);
     f.transition(b, 'completed');
     await f.at(2 * HOUR + 1_000);

@@ -12,7 +12,7 @@ Desktop App Server 就绪后开始分钟检查，停机先停止接纳。重启�
 
 下次运行时间按当前本地时间和已消耗的计划时刻推算。一次性计划到点时若被手动试跑占用，调度器在同一事务中记录跳过原因并结束计划。试跑仍显示实际运行状态；到点前就失败或中断的试跑保留自动执行机会。时区变更或时钟回拨时重新建立检查基准。超过两分钟的正向间隔按唤醒处理。时钟早于 Desktop 构建时刻时，列表返回 `clock_anomaly`，自动触发和未读计时暂停。只有拿不到构建时刻的宿主（直接导入源码的测试）才退回“比定时任务库最近时刻早 24 小时以上”判定：库里的时间戳可能写于一段跑快了的时钟，Desktop 若拿它当下限，改回正确时间后会一直判成异常。时钟曾跑到未来时写下的未读起点和查看时刻，下一次检查压回当前时刻，14 天未看计时从现在算。手动运行仍可用，异常期间完成的未读结果以时钟恢复时刻开始计时。
 
-开发态默认只开放手动运行。Desktop 由发行身份和 `LINNYA_SCHEDULED_TASKS=1` 确定定时器是否启用。App Server 从 bootstrap facts 获取这个值。设置随 App Server profile 保存，Renderer 应用启动后通过模型目录生命周期用 `settings-set` 同步 `default_model_config_id`，任务的模型为空时读取该设置。运行完成、首次等待审批、失败和自动暂停经 Desktop 通知端口发出，补跑多项时发一条合并提示。
+开发态默认只开放手动运行。Desktop 由发行身份和 `LINNYA_SCHEDULED_TASKS=1` 确定定时器是否启用。App Server 从 bootstrap facts 获取这个值。设置随 App Server profile 保存，Renderer 应用启动后通过模型目录生命周期用 `settings-set` 同步 `default_model_config_id`，任务的模型为空时读取该设置。运行完成、失败、自动暂停与补跑汇总经 Desktop 通知端口发出；实时等待批准统一由 [`conversation-attention`](../conversation-attention/README.md) 按 `scheduled` 来源通知并去重，避免重复提醒，重启导致原审批失效时仍由本模块发出 `interrupted: true` 通知。
 
 ## 接入
 
