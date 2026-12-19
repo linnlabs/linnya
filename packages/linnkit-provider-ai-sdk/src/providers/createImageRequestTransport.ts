@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer';
 import { randomBytes } from 'node:crypto';
 import { convertDataContentToBase64String, wrapLanguageModel } from 'ai';
 import type { LanguageModelV4, LanguageModelV4FilePart, LanguageModelV4Prompt } from '@ai-sdk/provider';
@@ -14,14 +13,12 @@ function imageIndex(index: number): string {
   return String(index).padStart(INDEX_LENGTH, '0');
 }
 
-function encodeImage(bytes: Uint8Array, scratch: Buffer<ArrayBuffer>): Blob {
+function encodeImage(bytes: Uint8Array): Blob {
   // 单张大图也要逐块封存，避免同时保留整张图的 Base64 字符串与编码后的字节。
   const chunks: Blob[] = [];
   for (let start = 0; start < bytes.length; start += CHUNK_BYTES) {
     const chunk = bytes.subarray(start, start + CHUNK_BYTES);
-    // Base64 只含 ASCII。Blob 构造时复制有效字节，下一块可重用同一缓冲区，尾块不带旧数据。
-    const length = scratch.write(convertDataContentToBase64String(chunk), 'ascii');
-    chunks.push(new Blob([scratch.subarray(0, length)]));
+    chunks.push(new Blob([convertDataContentToBase64String(chunk)]));
   }
   return new Blob(chunks);
 }
@@ -34,7 +31,6 @@ function restoreImages(body: BodyInit | null | undefined, marker: string, images
   const parts: BlobPart[] = [fragments[0]];
   // 同批资产可在多条消息中出现。只复用同一个视图，不能按底层 buffer 合并切片。
   const encoded = new Map<Uint8Array, Blob>();
-  const scratch = Buffer.alloc(CHUNK_BYTES / 3 * 4);
   for (const [index, bytes] of images.entries()) {
     const suffix = fragments[index + 1];
     if (!suffix.startsWith(`${imageIndex(index)}"`)) {
@@ -42,7 +38,7 @@ function restoreImages(body: BodyInit | null | undefined, marker: string, images
     }
     let image = encoded.get(bytes);
     if (!image) {
-      image = encodeImage(bytes, scratch);
+      image = encodeImage(bytes);
       encoded.set(bytes, image);
     }
     parts.push(image, suffix.slice(INDEX_LENGTH));
