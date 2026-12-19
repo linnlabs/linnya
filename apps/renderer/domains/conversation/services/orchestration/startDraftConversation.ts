@@ -1,5 +1,6 @@
 import { useAssistantStore } from '../../store/assistantStore';
 import { useConversationSelectionStore } from '../../history/store/conversationSelectionStore';
+import { useHistoryLoader } from '../../history/loader';
 import { useNavigationScope, type NavigationScope } from '@/app/navigation';
 
 /**
@@ -14,9 +15,11 @@ import { useNavigationScope, type NavigationScope } from '@/app/navigation';
 export function startDraftConversation(scope?: NavigationScope): void {
   const assistantStore = useAssistantStore();
   const conversationSelectionStore = useConversationSelectionStore();
+  const historyLoader = useHistoryLoader();
   const navigationScope = useNavigationScope();
   const targetScope = scope ?? navigationScope.currentScope;
 
+  historyLoader.leaveLoadingConversation();
   navigationScope.startDraft(targetScope);
   conversationSelectionStore.clear(targetScope);
   assistantStore.setSelectedConversation(null);

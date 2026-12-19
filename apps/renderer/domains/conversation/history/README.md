@@ -104,6 +104,6 @@ API 保留 request、HTTP、JSON 解码和响应合同校验阶段；loader 记�
 
 ## 状态与运行入口
 
-历史列表使用 `list.ts` 的 `useHistoryList`，窗口加载使用 `loader.ts` 的 `useHistoryLoader`。Pinia store 仅保存快照和加载状态；订阅、分页、加载壳、request token 与 tail 请求由 `orchestration/` 持有。列表排序、作用域与合并规则在 `functions/historyListProjection.ts` 中计算，写入通过同步 action 完成，保留快照对象身份。
+历史列表使用 `list.ts` 的 `useHistoryList`，窗口加载使用 `loader.ts` 的 `useHistoryLoader`。Pinia store 仅保存快照和加载状态；订阅、分页、加载壳、request token 与 tail 请求由 `orchestration/` 持有。进入新草稿时由 `startDraftConversation` 调用 `leaveLoadingConversation`：推进加载世代、回滚尚未被领取的 loading 壳并收干净加载态，在途的 `loadConversation` 仍沿既有 `abortStaleLoad` 分支返回 `stale`，不会把活动对话切回旧会话或把它记为已加载。列表排序、作用域与合并规则在 `functions/historyListProjection.ts` 中计算，写入通过同步 action 完成，保留快照对象身份。
 
 实时消息投影通过 Conversation 的 `projectionActions.ts` 进入。Reducer 工作区、延迟提交与 SSE 缓冲属于运行期流程，不是 UI 状态；UI 继续订阅 `conversationState`。聚合 assistant store 不再转发投影命令，内部流程直接引用窄命令入口，避免从公开动作聚合入口回引。

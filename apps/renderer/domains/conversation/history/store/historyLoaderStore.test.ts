@@ -49,10 +49,14 @@ vi.mock('../../../../shared/stores/ui', () => ({
 }));
 
 vi.mock('@/app/navigation', () => ({
+  getNavigationScopeKey: (scope: { kind: string; projectId?: string }) => (
+    scope.kind === 'project' ? `project:${scope.projectId}` : scope.kind
+  ),
   useNavigationScope: () => ({
     currentScope: { kind: 'linnya-assistant' },
     currentProjectId: null,
     rememberLastActiveConversation: vi.fn(),
+    startDraft: vi.fn(),
   }),
 }));
 
@@ -75,6 +79,8 @@ vi.mock('../../services/assistantService', () => ({}));
 import { useAssistantStore } from '../../store/assistantStore';
 import { useConversationState } from '../../store/conversationState';
 import { useHistoryLoader } from '../loader';
+import { useHistoryLoadingState } from '../store/historyLoaderStore';
+import { startDraftConversation } from '../../services/orchestration/startDraftConversation';
 import { useInteractiveRunStore } from '../../features/interactive-run';
 import type { BaseMessage } from '../../types';
 import { RunIdSchema, ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
@@ -570,4 +576,85 @@ describe('historyLoaderStore loading shell handoff', () => {
       conversationState.conversations.some(conversation => conversation.id === oldConversationId)
     ).toBe(false);
   });
+
+  it.each(['metadata', 'tail'] as const)(
+    '进入草稿会作废旧对话的%s读取，迟到结果返回 stale 且不切回、不记为已加载',
+    async blockedPhase => {
+      const loaderStore = useHistoryLoader();
+      const loadingState = useHistoryLoadingState();
+      const assistantStore = useAssistantStore();
+      const conversationState = useConversationState();
+      const conversationA = `conversation-draft-leave-a-${blockedPhase}`;
+      const conversationB = `conversation-draft-leave-b-${blockedPhase}`;
+      const initialConversation = {
+        title: '待离开的历史会话',
+        created_at: 1,
+        last_event_at: 2,
+        project_id: null,
+      };
+      const metadataDeferred = createDeferredPromise<ConversationMetadata | null>();
+      const tailDeferred = createDeferredPromise<'ready' | 'preparing' | 'unavailable'>();
+
+      if (blockedPhase === 'metadata') {
+        fetchMetadataMock.mockImplementationOnce(() => metadataDeferred.promise);
+      } else {
+        loadHistoryWindowTailMock.mockImplementationOnce(() => tailDeferred.promise);
+      }
+
+      const oldLoad = loaderStore.loadConversation(conversationA, {
+        initialConversation,
+      });
+      await vi.waitFor(() => {
+        if (blockedPhase === 'metadata') {
+          expect(fetchMetadataMock).toHaveBeenCalledWith(conversationA);
+        } else {
+          expect(loadHistoryWindowTailMock).toHaveBeenCalledWith(conversationA, 80);
+        }
+      });
+      expect(loaderStore.isLoading).toBe(true);
+      expect(loaderStore.loadingConversationId).toBe(conversationA);
+      expect(conversationState.historyLoadingConversationId).toBe(conversationA);
+
+      startDraftConversation();
+      expect(loaderStore.isLoading).toBe(false);
+      expect(loaderStore.loadingConversationId).toBeNull();
+      expect(conversationState.historyLoadingConversationId).toBeNull();
+      expect(conversationState.activeConversationId).toBeNull();
+
+      conversationState.createConversation({
+        id: conversationB,
+        title: '新的正式对话',
+        autoActivate: true,
+      });
+      assistantStore.setSelectedConversation(conversationB);
+      expect(conversationState.activeConversationId).toBe(conversationB);
+
+      if (blockedPhase === 'metadata') {
+        metadataDeferred.resolve(null);
+      } else {
+        tailDeferred.resolve('ready');
+      }
+      await expect(oldLoad).resolves.toEqual({
+        status: 'stale',
+        conversationId: conversationA,
+      });
+
+      expect(conversationState.activeConversationId).toBe(conversationB);
+      expect(assistantStore.selectedConversationId).toBe(conversationB);
+      expect(loadingState.loadedConversationId).not.toBe(conversationA);
+      expect(loaderStore.isLoading).toBe(false);
+      expect(loaderStore.loadingConversationId).toBeNull();
+      expect(conversationState.historyLoadingConversationId).toBeNull();
+
+      fetchMetadataMock.mockClear();
+      loadHistoryWindowTailMock.mockClear();
+      await expect(
+        loaderStore.loadConversation(conversationA, { initialConversation })
+      ).resolves.toEqual({ status: 'committed', conversationId: conversationA });
+      expect(fetchMetadataMock).toHaveBeenCalledWith(conversationA);
+      expect(loadHistoryWindowTailMock).toHaveBeenCalledWith(conversationA, 80);
+      expect(loadingState.loadedConversationId).toBe(conversationA);
+      expect(conversationState.activeConversationId).toBe(conversationA);
+    }
+  );
 });

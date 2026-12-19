@@ -15,6 +15,9 @@ const stores = vi.hoisted(() => ({
     currentScope: { kind: 'linnya-assistant' } as NavigationScope,
     startDraft: vi.fn(),
   },
+  historyLoader: {
+    leaveLoadingConversation: vi.fn(),
+  },
 }));
 
 vi.mock('../../store/assistantStore', () => ({
@@ -29,6 +32,10 @@ vi.mock('@/app/navigation', () => ({
   useNavigationScope: () => stores.navigationScope,
 }));
 
+vi.mock('../../history/loader', () => ({
+  useHistoryLoader: () => stores.historyLoader,
+}));
+
 describe('startDraftConversation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -41,6 +48,7 @@ describe('startDraftConversation', () => {
     startDraftConversation(scope);
 
     expect(stores.navigationScope.startDraft).toHaveBeenCalledWith(scope);
+    expect(stores.historyLoader.leaveLoadingConversation).toHaveBeenCalledOnce();
     expect(stores.conversationSelection.clear).toHaveBeenCalledWith(scope);
     expect(stores.assistant.setSelectedConversation).toHaveBeenCalledWith(null);
     expect(stores.assistant.clearActiveConversation).toHaveBeenCalledOnce();
