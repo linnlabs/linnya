@@ -6,7 +6,9 @@ import type { AiSdkLanguageModelFactoryEntry, AiSdkLanguageModelFactoryInput } f
 
 const MIN_IMAGE_BYTES = 1024 * 1024;
 // Base64 每 3 字节生成 4 字符。只有末块可以出现 padding。
-const CHUNK_BYTES = 3 * 64 * 1024;
+const CHUNK_BYTES = 3 * 128 * 1024;
+// 发送切片跨越图片和文本边界，独立于编码块大小。减少逐块异步拉取，仍允许上传途中取消。
+const READ_BYTES = 1024 * 1024;
 const INDEX_LENGTH = 8;
 
 function imageIndex(index: number): string {
@@ -21,7 +23,7 @@ class ImageRequestBody extends Blob {
     return new ReadableStream({
       type: 'bytes',
       pull: async controller => {
-        const part = this.slice(offset, offset + 512 * 1024);
+        const part = this.slice(offset, offset + READ_BYTES);
         offset += part.size;
         controller.enqueue(new Uint8Array(await part.arrayBuffer()));
         if (offset === this.size) controller.close();

@@ -22,9 +22,11 @@ const anthropic = providerSurfaceRoute('ai-sdk:anthropic-messages', 'anthropic_m
 
 function multiImage(route: ProviderSurfaceConformanceRoute, seed: number): AiSdkInferenceCapabilityInvocation {
   const initial = providerSurfaceInvocation(route);
-  const buffer = new Uint8Array(576 * 1024 + 4).fill(seed);
-  const bytes = buffer.subarray(3, 512 * 1024 + 4);
-  const toolBytes = buffer.subarray(512 * 1024 + 4).fill(seed + 1);
+  const buffer = new Uint8Array(960 * 1024 + 4);
+  const bytes = buffer.subarray(3, 896 * 1024 + 4);
+  // 跨越多个完整编码块并保留非整块尾部，交换两个块也必须能被正文校验发现。
+  for (let i = 0; i < bytes.length; i++) bytes[i] = (seed + i) % 251;
+  const toolBytes = buffer.subarray(896 * 1024 + 4).fill(seed + 1);
   const image = { type: 'image', media_type: 'image/png', bytes } as const;
   return {
     ...initial,
