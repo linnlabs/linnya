@@ -13,8 +13,31 @@ function imageIndex(index: number): string {
   return String(index).padStart(INDEX_LENGTH, '0');
 }
 
-function base64Length(bytes: Uint8Array): number {
-  return 4 * Math.ceil(bytes.byteLength / 3);
+// Node 24.18.1 的原生 Blob 流读完后仍持有底层字节。用切片读取，避免 Fetch 为
+// 整个 Buffer 另建重放副本和发送副本。每个流独立计数，307 重发时仍从头开始。
+class ImageRequestBody extends Blob {
+  override stream() {
+    let offset = 0;
+    return new ReadableStream({
+      type: 'bytes',
+      pull: async controller => {
+        const part = this.slice(offset, offset + 512 * 1024);
+        offset += part.size;
+        controller.enqueue(new Uint8Array(await part.arrayBuffer()));
+        if (offset === this.size) controller.close();
+      },
+    });
+  }
+}
+
+function encodeImage(bytes: Uint8Array): Blob {
+  // 单张大图也要逐块封存，避免同时保留整张图的 Base64 字符串与编码后的字节。
+  const chunks: Blob[] = [];
+  for (let start = 0; start < bytes.length; start += CHUNK_BYTES) {
+    const chunk = bytes.subarray(start, start + CHUNK_BYTES);
+    chunks.push(new Blob([convertDataContentToBase64String(chunk)]));
+  }
+  return new Blob(chunks);
 }
 
 function restoreImages(body: BodyInit | null | undefined, marker: string, images: readonly Uint8Array[]) {
@@ -22,35 +45,22 @@ function restoreImages(body: BodyInit | null | undefined, marker: string, images
   if (fragments.length !== images.length + 1) {
     throw new Error('[AiSdkInference] 请求正文与图片数量不一致。');
   }
-  // Node 24.18.1 的 Blob 流消费完仍持有底层字节。直接写定长 UTF-8，保留 fetch 重放能力。
-  let size = Buffer.byteLength(fragments[0]);
+  const parts: BlobPart[] = [fragments[0]];
+  // 同批资产可在多条消息中出现。只复用同一个视图，不能按底层 buffer 合并切片。
+  const encoded = new Map<Uint8Array, Blob>();
   for (const [index, bytes] of images.entries()) {
     const suffix = fragments[index + 1];
     if (!suffix.startsWith(`${imageIndex(index)}"`)) {
       throw new Error('[AiSdkInference] 请求正文与图片位置不一致。');
     }
-    size += base64Length(bytes) + Buffer.byteLength(suffix) - INDEX_LENGTH;
-  }
-  const result = Buffer.alloc(size);
-  let offset = result.write(fragments[0]);
-  // 同批资产可在多条消息中出现。只复用同一个视图，不能按底层 buffer 合并切片。
-  const positions = new Map<Uint8Array, number>();
-  for (const [index, bytes] of images.entries()) {
-    const previous = positions.get(bytes);
-    if (previous === undefined) {
-      positions.set(bytes, offset);
-      for (let start = 0; start < bytes.length; start += CHUNK_BYTES) {
-        const chunk = bytes.subarray(start, start + CHUNK_BYTES);
-        offset += result.write(convertDataContentToBase64String(chunk), offset, 'ascii');
-      }
-    } else {
-      const length = base64Length(bytes);
-      result.copyWithin(offset, previous, previous + length);
-      offset += length;
+    let image = encoded.get(bytes);
+    if (!image) {
+      image = encodeImage(bytes);
+      encoded.set(bytes, image);
     }
-    offset += result.write(fragments[index + 1].slice(INDEX_LENGTH), offset);
+    parts.push(image, suffix.slice(INDEX_LENGTH));
   }
-  return result;
+  return new ImageRequestBody(parts);
 }
 
 function prepareImages(prompt: LanguageModelV4Prompt, toolImages: boolean, send: typeof fetch) {
@@ -81,7 +91,7 @@ function prepareImages(prompt: LanguageModelV4Prompt, toolImages: boolean, send:
     };
   });
   if (images.length === 0) return undefined;
-  const transport: typeof fetch = (url, init) => {
+  const transport: typeof fetch = async (url, init) => {
     init?.signal?.throwIfAborted();
     return send(url, { ...init, body: restoreImages(init?.body, marker, images) });
   };

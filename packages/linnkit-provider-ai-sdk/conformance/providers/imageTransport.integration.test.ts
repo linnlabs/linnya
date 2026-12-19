@@ -59,9 +59,19 @@ describe('大图传输', () => {
     const binaryRequests: string[] = [];
     const registry = createAiSdkLanguageModelRegistry(async (input, init) => {
       const request = new Request(input, init);
-      if (init?.body instanceof Uint8Array) binaryRequests.push(request.headers.get('x-device-id') ?? '');
       const body = await request.clone().arrayBuffer();
       const digest = createHash('sha256').update(new Uint8Array(body)).digest('hex');
+      if (init?.body instanceof Blob) {
+        binaryRequests.push(request.headers.get('x-device-id') ?? '');
+        // 模拟代理预读后中止，再从同一个请求体重新发送。
+        const reader = init.body.stream().getReader();
+        const first = await reader.read();
+        expect(first.value?.byteLength).toBeLessThan(init.body.size);
+        await reader.cancel();
+        const replay = await new Request(input, init).arrayBuffer();
+        expect(replay.byteLength).toBe(init.body.size);
+        expect(createHash('sha256').update(new Uint8Array(replay)).digest('hex')).toBe(digest);
+      }
       calls.push([request.url, request.headers.get('authorization') ?? request.headers.get('x-api-key'), request.headers.get('x-device-id'), digest].join('|'));
       return Response.json({ error: { message: 'invalid data:image/png;base64,QUJDREVGRw== Bearer fixture-secret' } }, { status: 503 });
     });
