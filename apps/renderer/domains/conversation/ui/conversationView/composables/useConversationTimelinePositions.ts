@@ -3,15 +3,12 @@ import type { TanstackConversationTimelinePosition } from './useTanstackConversa
 
 /**
  * 时间轴只标用户消息。系统提醒叫醒的一轮没有自己的标记，滚到那里时仍应停在前一条用户消息上，
- * 所以不上报它的位置；窗口从一轮中段开始时，开头那一段照旧上报。
+ * 所以不上报它的位置；窗口的第一段照旧上报，它前面那条用户消息可能还没加载。
  */
 function selectTimelinePositions(
   positions: readonly TanstackConversationTimelinePosition[],
 ): readonly TanstackConversationTimelinePosition[] {
-  const firstUserTurn = positions.findIndex(position => position.startsUserTurn);
-  return firstUserTurn < 0
-    ? positions
-    : positions.filter((position, index) => index < firstUserTurn || position.startsUserTurn);
+  return positions.filter((position, index) => index === 0 || position.startsUserTurn);
 }
 
 /**

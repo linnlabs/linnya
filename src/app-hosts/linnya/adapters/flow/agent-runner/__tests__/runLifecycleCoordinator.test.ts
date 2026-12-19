@@ -117,9 +117,16 @@ describe('RunLifecycleCoordinator execution-scoped 事件上下文', () => {
     const metrics = createRunExecutionMetricsEvent('metrics-woken', conversationId, turnId, {
       execution_id: 'execution-test', outcome: 'completed', duration_ms: 30,
     });
+    const usage = createContextUsageSnapshotEvent('usage-woken', conversationId, turnId, {
+      basis: 'last_completed_llm_prompt', budget_model_id: 'primary-model', used_tokens: 900,
+      components: { system_prompt_tokens: 200, conversation_tokens: 600, tool_definition_tokens: 100 },
+      component_attribution: 'normalized_local_estimate', input_budget_tokens: 1_000, remaining_tokens: 100,
+      output_limit_tokens: 200, source: 'test-fixture', confidence: 'estimate', measured_at: 1,
+    });
     const boundTo = (event: RuntimeEvent) => readOpeningNotificationId(coordinator.enrichRuntimeEvent(event));
 
     expect(boundTo(notification(openingNotificationId))).toBe(openingNotificationId);
+    expect(boundTo(usage)).toBe(openingNotificationId);
     expect(boundTo(metrics)).toBe(openingNotificationId);
     expect(boundTo(notification('notification-alongside'))).toBeNull();
   });

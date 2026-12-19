@@ -1,3 +1,4 @@
+import type { ConversationUserMessagePayload } from '@app/schemas';
 import type {
   AnswerMessage,
   BaseMessage,
@@ -157,7 +158,7 @@ function mergeWindowMessageWithLivePatch(
     case 'context_injection':
       // 开启一轮的提醒和用户消息一样带着本轮的用量与结算，运行中由实时一侧补上。
       if (livePatch.type !== 'context_injection' || !livePatch.metadata.opens_turn) return windowMessage;
-      return { ...windowMessage, metadata: { ...windowMessage.metadata, ...livePatch.metadata } };
+      return { ...windowMessage, metadata: mergeTurnRootMetadata(windowMessage.metadata, livePatch.metadata) };
     case 'client_notice':
     case 'command_permission_change':
       return windowMessage;
@@ -206,8 +207,18 @@ function mergeUserMessage(windowMessage: UserMessage, livePatch: UserMessage): U
     ...mergeCommonFields(windowMessage, livePatch),
     role: 'user',
     type: 'user_input',
-    metadata: { ...(windowMessage.metadata ?? {}), ...(livePatch.metadata ?? {}) },
+    metadata: mergeTurnRootMetadata(windowMessage.metadata ?? {}, livePatch.metadata ?? {}),
   };
+}
+
+/**
+ * 一轮的结算写在开启它的消息上，等用户回答时先记一次，答完跑完再记一次。在别的窗口作答，或实时连接中途断开时，
+ * 本窗口只有前一次，后一次由历史带回来；让旧的盖回去，这一轮就一直显示成还在等回答。
+ */
+function mergeTurnRootMetadata<T extends Pick<ConversationUserMessagePayload, 'agent_work'>>(durable: T, live: T): T {
+  const settledLater = durable.agent_work !== undefined && live.agent_work !== undefined
+    && durable.agent_work.ended_at > live.agent_work.ended_at;
+  return settledLater ? { ...live, ...durable } : { ...durable, ...live };
 }
 
 function mergeThoughtMessage(windowMessage: ThoughtMessage, livePatch: ThoughtMessage): ThoughtMessage {

@@ -677,6 +677,22 @@ describe('message-window DTO adapter', () => {
     expect(idsWith({ hasMoreAfter: true })).toEqual(['tool-1', 'tool-2', 'answer-1', 'answer-2']);
   });
 
+  it.each([
+    { name: '历史里的结算更晚', durable: { outcome: 'completed', ended_at: 900 }, live: { outcome: 'awaiting_user', ended_at: 400 } },
+    { name: '实时一侧的结算更晚', durable: { outcome: 'awaiting_user', ended_at: 400 }, live: { outcome: 'completed', ended_at: 900 } },
+  ] as const)('同一轮先等回答后完成，两边各记了一次时取较晚的一次：$name', ({ durable, live }) => {
+    const rows = mapUiMessagesWindowDtoToRows(createWindowDto([createMessageDto({
+      message_id: 'question', message_type: 'user_input', role: 'user', content: '选哪个',
+      payload: { agent_work: { ...durable, duration_ms: 10 } },
+    })]));
+    const liveMessage = createTestUserMessage({
+      id: 'question', content: '选哪个', metadata: { agent_work: { ...live, duration_ms: 10 } },
+    });
+
+    const [merged] = mergeWindowAndLiveMessages(rows, [liveMessage]).messages;
+    expect(merged?.metadata).toMatchObject({ agent_work: { outcome: 'completed', ended_at: 900 } });
+  });
+
   it('does not append live-only tail messages when the window tail is not the conversation tail', () => {
     const windowRows = mapUiMessagesWindowDtoToRows(createWindowDto([
       createMessageDto({ message_id: 'm1', sort_seq: 1, content: 'window' }),
