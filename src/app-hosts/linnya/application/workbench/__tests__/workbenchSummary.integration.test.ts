@@ -181,6 +181,11 @@ describe('正在发生', () => {
     expect(JSON.stringify(shell.summary)).not.toContain('secret.example');
     expect(JSON.stringify(shell.summary)).not.toContain('内部指令');
 
+    await commitStep('child', [{ id: 'c4', name: 'read_file', args: { locator: 'file:///tmp/完成100%.md' } }]);
+    const malformed = await read();
+    expect(malformed.summary.unavailable).toEqual([]);
+    expect(malformed.project.running.find(run => run.run_id === 'child')?.step).toMatchObject({ tool_name: 'read_file', target: null });
+
     await commitStep('child', []);
     expect((await read()).project.running.find(run => run.run_id === 'child')?.step).toBeNull();
   });
@@ -360,6 +365,14 @@ describe('项目进展', () => {
     expect((await read()).project.progress).toBeNull();
     expect(() => designateProgressDocument(store, { projectId, documentId: next, at: 12 })).toThrow(ProgressDocumentUnavailableError);
     expect(() => designateProgressDocument(store, { projectId, documentId, at: 12 })).toThrow(ProgressDocumentUnavailableError);
+  });
+
+  it('一份进展文档读不出来时仍显示是哪份，说明没读到，不当成没指定', async () => {
+    const { store, ...rest } = ports().progress;
+    designateProgressDocument(store, { projectId, documentId: createDocument('进展.md', '正文。'), at: 10 });
+    const { summary, project } = await read({ progress: { store, ...rest, readText: () => { throw new Error('内容损坏'); } } });
+    expect(project.progress).toMatchObject({ title: '进展.md', excerpt_markdown: null });
+    expect(summary.unavailable).toEqual(['progress']);
   });
 
   it('最近产出按文档合并，用户自己写的、已删除的和搬走的不算', async () => {

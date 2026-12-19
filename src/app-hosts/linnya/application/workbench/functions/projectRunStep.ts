@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { hostFileLocatorName } from '@app/schemas';
+import { hostFileLocatorName, HostFileLocatorSchema } from '@app/schemas';
 import type { WorkbenchRunStep } from '@app/schemas/workbench';
 import type { WorkbenchExecutingCall } from '../definitions/workbenchPorts';
 
@@ -22,9 +22,12 @@ const TARGETS: Readonly<Record<string, { readonly field: string; readonly read: 
 
 const ArgumentsSchema = z.record(z.string(), z.unknown());
 
-/** 只取最后一段名字：路径对不写代码的人没有意义，本机目录也不该出现在首页。 */
+/**
+ * 只取最后一段名字：路径对不写代码的人没有意义，本机目录也不该出现在首页。
+ * 模型会写出未转义的 `%` 等不合规地址，工具自己会拒绝它；这里不能因此让所有运行都读不出来。
+ */
 function readLocatorName(locator: string): string | null {
-  if (locator.startsWith('file:')) return URL.canParse(locator) ? hostFileLocatorName(locator) : null;
+  if (locator.startsWith('file:')) return HostFileLocatorSchema.safeParse(locator).success ? hostFileLocatorName(locator) : null;
   const name = locator.split('/').filter(Boolean).pop();
   return name && !name.endsWith(':') ? name : null;
 }

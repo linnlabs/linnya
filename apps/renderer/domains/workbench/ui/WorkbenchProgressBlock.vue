@@ -3,7 +3,8 @@
   <section class="workbench-block workbench-block--progress">
     <div v-if="project.progress" class="workbench-progress">
       <div class="workbench-progress__excerpt">
-        <slot v-if="project.progress.excerpt_markdown.trim()" name="excerpt" :markdown="project.progress.excerpt_markdown" />
+        <p v-if="project.progress.excerpt_markdown === null" class="workbench-block__none">{{ workbenchMessage('workbench.progress.unread') }}</p>
+        <slot v-else-if="project.progress.excerpt_markdown.trim()" name="excerpt" :markdown="project.progress.excerpt_markdown" />
         <p v-else class="workbench-block__none">{{ workbenchMessage('workbench.progress.empty') }}</p>
       </div>
       <p class="workbench-progress__source">

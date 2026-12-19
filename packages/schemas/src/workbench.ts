@@ -107,7 +107,8 @@ export type WorkbenchTasks = z.infer<typeof WorkbenchTasksSchema>;
 export const WorkbenchProgressSchema = z.object({
   document_node_id: z.string().min(1),
   title: z.string().min(1),
-  excerpt_markdown: z.string(),
+  /** 这次没读到正文时为 null，空文档是空串；两者不能混为一谈，也不能当成没指定文档。 */
+  excerpt_markdown: z.string().nullable(),
   updated_at: timestamp,
   pending_revision_count: z.number().int().nonnegative(),
 }).strict();

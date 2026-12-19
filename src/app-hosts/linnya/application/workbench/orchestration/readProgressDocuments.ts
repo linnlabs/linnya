@@ -8,19 +8,19 @@ export function readProgressDocuments(
 ): Map<string, WorkbenchProgress> {
   const documents = ports.store.list();
   const pending = ports.countPendingRevisions(documents.map(document => document.documentId));
-  const progress = new Map<string, WorkbenchProgress>();
-  for (const document of documents) {
+  const readExcerpt = (documentId: string): string | null => {
     try {
-      progress.set(document.projectId, {
-        document_node_id: document.documentId,
-        title: document.title,
-        excerpt_markdown: takeLeadingSection(ports.readText(document.documentId)),
-        updated_at: document.updatedAt,
-        pending_revision_count: pending.get(document.documentId) ?? 0,
-      });
+      return takeLeadingSection(ports.readText(documentId));
     } catch (error: unknown) {
       fail(error);
+      return null;
     }
-  }
-  return progress;
+  };
+  return new Map(documents.map(document => [document.projectId, {
+    document_node_id: document.documentId,
+    title: document.title,
+    excerpt_markdown: readExcerpt(document.documentId),
+    updated_at: document.updatedAt,
+    pending_revision_count: pending.get(document.documentId) ?? 0,
+  }]));
 }
