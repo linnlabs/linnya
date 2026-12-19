@@ -20,6 +20,7 @@ import type {
   DecisionResult,
   StoredDecision,
 } from '../definitions/conversationDecisions';
+import type { PermissionCeiling } from '../../conversation-delivery/definitions/flowDeliveryStart';
 import { buildDecisionAnswerDelivery } from '../functions/decisionAnswerDelivery';
 import {
   decisionDeliveryId, findDecisionImage, hasStaleMaterials, projectDecisionCard, resolveDecisionResponsible,
@@ -97,7 +98,7 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
   async function settle(
     decision: StoredDecision,
     request: DecisionAnswerRequest,
-    by: 'user' | 'lead',
+    author: { readonly by: 'user' } | { readonly by: 'lead'; readonly ceiling: PermissionCeiling },
     stillAllowed: () => boolean,
   ): Promise<DecisionResult<DecisionAnswerResponse['outcome']>> {
     if (!decision.proposal.options.some(option => option.id === request.option_id)) {
@@ -107,9 +108,12 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
     if (stale && !request.accept_changed_materials) return { ok: true, value: 'materials_changed' };
     const accepted = store.writeTransaction(() => {
       if (!stillAllowed()) return false;
-      const answer = { option_id: request.option_id, note: request.note, answered_by: by, answered_at: now() };
+      const answer = { option_id: request.option_id, note: request.note, answered_by: author.by, answered_at: now() };
       if (!store.answer(decision.id, answer)) return false;
-      deliveries.enqueueInTransaction(buildDecisionAnswerDelivery(decision, answer, stale));
+      deliveries.enqueueInTransaction({
+        ...buildDecisionAnswerDelivery(decision, answer, stale),
+        ...(author.by === 'lead' ? { ceiling: author.ceiling } : {}),
+      });
       return true;
     });
     if (!accepted) return { ok: true, value: store.get(decision.id)?.status === 'answered' ? 'already_answered' : 'not_open' };
@@ -171,8 +175,12 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
       const target = leadDelegation(caller, id);
       if (!target.ok) return target;
       const request = DecisionAnswerRequestSchema.parse(rawRequest);
+      // 用户调低主控的权限后，主控不能借一句答复让被派对话按更高的旧档位去做。
+      if (caller.commandPermission.status !== 'available') throw new Error('Cannot verify the permissions of the answering run.');
+      const { permission_level, internal_data_access } = caller.commandPermission.snapshot;
+      const author = { by: 'lead', ceiling: { permission_level, internal_data_access } } as const;
       // 核对材料期间用户可能已直接作答，或主控自己转交了出去，写入前在事务里再看一次。
-      const outcome = await settle(target.value.decision, request, 'lead', () => leadDelegation(caller, id).ok);
+      const outcome = await settle(target.value.decision, request, author, () => leadDelegation(caller, id).ok);
       if (!outcome.ok) return outcome;
       switch (outcome.value) {
         case 'accepted': return { ok: true, value: await card(id) };
@@ -187,7 +195,7 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
       const decision = store.get(id);
       if (!decision) return reject('not_found', '没有这张决策卡。');
       const outcome = decision.status === 'open'
-        ? await settle(decision, request, 'user', () => true)
+        ? await settle(decision, request, { by: 'user' }, () => true)
         : { ok: true, value: decision.status === 'answered' ? 'already_answered' : 'not_open' } as const;
       if (!outcome.ok) return outcome;
       return { ok: true, value: { outcome: outcome.value, card: await card(id) } };

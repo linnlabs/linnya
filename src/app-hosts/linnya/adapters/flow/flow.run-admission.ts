@@ -50,8 +50,12 @@ export async function admitDurableFlowStart(input: {
           run => run.metadata?.lane === 'foreground'
         )
       : undefined;
+  const mayReplace =
+    !input.delivery ||
+    (active?.runId === input.delivery.replaces?.runId &&
+      active?.pausedAt === input.delivery.replaces?.pausedAt);
   const replacesPausedRun =
-    !input.delivery && active?.status === 'paused' && active.pausedAt !== undefined
+    mayReplace && active?.status === 'paused' && active.pausedAt !== undefined
       ? {
           runId: active.runId,
           expectedUpdatedAt: active.updatedAt,

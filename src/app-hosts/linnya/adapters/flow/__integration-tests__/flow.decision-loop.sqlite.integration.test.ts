@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ScriptedInferenceScript } from '@linnlabs/linnkit/testkit';
+import type { CommandPermissionLevel } from '@app/schemas/commands';
 import { DelegationDispatchSchema } from '@app/schemas/conversation-delegations';
 import { createLocalConversationDirectoryPort } from 'src/infra/adapters/conversation-files/local-directory';
 import { createProjectLifecycle } from 'src/domains/projects';
@@ -30,6 +31,9 @@ const answer = (text: string) => ({ contentChunks: [text] });
 let directory: string;
 const errors: unknown[] = [];
 const gates: Array<() => void> = [];
+/** 全局档位和各对话自己选的档位；派单之后用户可以再改。 */
+let globalLevel: CommandPermissionLevel = 'standard';
+const levels = new Map<string, CommandPermissionLevel>();
 let close: (() => Promise<void>) | undefined;
 
 function barrier() {
@@ -42,9 +46,10 @@ function barrier() {
 async function open(script: ScriptedInferenceScript) {
   const f = await createDurableFlowHarness(join(directory, 'workspace.sqlite'), script, [], true, {
     commandPermissionSettings: {
-      read: () => ({ status: 'found', serialized: serializeCommandPermissionSettings(DEFAULT_COMMAND_PERMISSION_SETTINGS) }),
+      read: () => ({ status: 'found', serialized: serializeCommandPermissionSettings({ ...DEFAULT_COMMAND_PERMISSION_SETTINGS, permission_level: globalLevel }) }),
       write: () => { throw new Error('Unexpected global change'); },
     },
+    readConversationCommandPermission: id => ({ permission_level: levels.get(id) ?? null, revision: levels.has(id) ? 1 : 0 }),
   });
   const projectId = createProjectLifecycle(f.db).create({ name: '改版' });
   const host = createConversationDelegationRuntime({
@@ -106,6 +111,8 @@ afterEach(async () => {
   for (const release of gates.splice(0)) release();
   await close?.();
   close = undefined;
+  globalLevel = 'standard';
+  levels.clear();
   clearPluginRuntimeStateForTests();
   rmSync(directory, { recursive: true, force: true });
   expect(errors.splice(0)).toEqual([]);
@@ -146,6 +153,38 @@ it('被派的提卡后停下，主控被叫醒并转交用户，用户选定后�
   await f.idle(LEAD);
   expect((await f.decisions.listForConversation(worker))[0].answer).toMatchObject({ option_id: 'plain', answered_by: 'user', delivery: 'delivered' });
   expect(f.prompt(4)).toContain(task.id);
+});
+
+it.each([['主控', 'standard'], ['用户本人', 'full_access']])('派单后主控被调低权限，%s答复决策卡时被派对话按 %s 继续', async (who, expected) => {
+  globalLevel = 'full_access';
+  const [leadTurn, workerTurn, leadReview, workerReturn] = [barrier(), barrier(), barrier(), barrier()];
+  const f = await open([
+    { ...answer('已派出'), assertCall: leadTurn.wait }, { ...answer('等你定封面'), assertCall: workerTurn.wait },
+    { ...answer('已处理'), assertCall: leadReview.wait }, { ...answer('封面已换好'), assertCall: workerReturn.wait }, answer('收到'),
+  ]);
+  await f.send(LEAD, '把封面改好');
+  await f.calls(1);
+  const { conversation_id: worker } = receipt.parse(JSON.parse(await f.cli(LEAD, 'delegations',
+    ['start', '--agent', 'default', '--title', '封面', '--request-id', 'cover', '--prompt', '改封面'])));
+  await f.calls(2);
+  const id = /dec_[0-9a-f]{12}/u.exec(await f.cli(worker, 'decisions', CARD))?.[0] ?? '';
+  levels.set(LEAD, 'standard');
+  workerTurn.release();
+  await f.idle(worker);
+  leadTurn.release();
+  await f.calls(3);
+  if (who === '主控') await f.cli(LEAD, 'decisions', ['answer', id, '--option', 'plain']);
+  else await f.decisions.answerAsUser(id, { option_id: 'plain', note: null, accept_changed_materials: false });
+  await f.calls(4);
+  // 运行说明在终态后清掉，趁这一轮还在跑时读它冻结的档位。
+  expect(f.db.prepare(`SELECT json_extract(d.descriptor_json,'$.commandPermission.snapshot.permission_level') AS level
+    FROM agent_run_descriptors d JOIN runs ON runs.id=d.run_id WHERE runs.conversation_id=? AND runs.status='running'`).all(worker))
+    .toEqual([{ level: expected }]);
+  workerReturn.release();
+  await f.idle(worker);
+  leadReview.release();
+  await f.calls(5);
+  await f.idle(LEAD);
 });
 
 it('用户改写提问后，被删掉的卡和它还没送出的答复都不再出现', async () => {

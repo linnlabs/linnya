@@ -34,7 +34,17 @@ export async function executeDelegation(input: {
   stop: (runId: string, conversationId: string) => Promise<unknown>;
 }) {
   const { store, actor, command } = input;
-  if (command.kind === 'list') return store.reader.listByLead(actor.conversationId);
+  if (command.kind === 'list') {
+    return Promise.all(
+      store.reader.listByLead(actor.conversationId).map(async link => {
+        const current = store.runs.recent(link.conversation_id)[0];
+        return {
+          ...link,
+          current_run: current ? await store.runs.state(link.conversation_id, current.id) : null,
+        };
+      })
+    );
+  }
   if (command.kind === 'show' || command.kind === 'stop') {
     const link = store.direct(actor, command.id);
     // 只含决策答复的后台轮次也有独立结果，不能拿最近一份派单冒认该轮。

@@ -26,9 +26,13 @@ export interface ForegroundFact {
   reason: string | null;
   cancelReason: string | null;
   interaction: string | null;
+  /** 停下时仍在等用户回答。此时 reason 是给用户看的问题，不是中断原因。 */
+  unanswered: number;
   errorCode: string | null;
   errorMessage: string | null;
   denied: number;
+  /** 用户在这一轮里发过话。 */
+  userInput: number;
 }
 export interface DelegationWakeTarget {
   origin: 'delegation' | 'user';

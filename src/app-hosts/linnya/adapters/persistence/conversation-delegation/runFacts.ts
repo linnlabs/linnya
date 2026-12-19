@@ -4,7 +4,12 @@ import { z } from 'zod';
 import type { ConversationActivityPorts } from '../../../application/conversation-activity';
 import { createConversationActivityPorts } from '../run-registry';
 import { selectCommandApprovalRunScope } from '../../../application/conversation-control';
-import { occupiesSlot, waitingFor } from '../../../application/conversation-delegation/functions/dispatchPolicy';
+import {
+  continuationBlock,
+  isInterrupted,
+  occupiesSlot,
+  waitingFor,
+} from '../../../application/conversation-delegation/functions/dispatchPolicy';
 import type { ForegroundFact } from '../../../application/conversation-delegation/definitions/dispatch';
 
 const fact = z.object({
@@ -23,38 +28,47 @@ const fact = z.object({
   reason: z.string().nullable(),
   cancelReason: z.string().nullable(),
   interaction: z.string().nullable(),
+  unanswered: z.number(),
   errorCode: z.string().nullable(),
   errorMessage: z.string().nullable(),
   denied: z.number(),
+  userInput: z.number(),
 });
-const foreground = `SELECT id, status, COALESCE(updated_ts,start_ts) AS updated, paused_ts AS paused,
+const foreground = `conversation_id=? AND parent_run_id IS NULL AND json_extract(metadata_json,'$.lane')='foreground'`;
+/** 执行中优先于终态。 */
+const newestFirst = `ORDER BY status IN ('pending','running','paused','awaiting_user') DESC,
+  COALESCE(updated_ts,start_ts) DESC, start_ts DESC, rowid DESC`;
+const facts = `SELECT id, status, COALESCE(updated_ts,start_ts) AS updated, paused_ts AS paused,
   json_extract(metadata_json,'$.cancel.reason') AS cancelReason,
   pause_reason AS reason, json_extract(metadata_json,'$.awaitingUser.interaction.interactionId') AS interaction,
+  COALESCE(json_extract(metadata_json,'$.awaitingUser.interaction.status')='pending',0) AS unanswered,
   json_extract(error_json,'$.errorCode') AS errorCode, json_extract(error_json,'$.message') AS errorMessage,
   EXISTS(SELECT 1 FROM events WHERE run_id=runs.id AND type='tool_output'
     AND json_extract(payload,'$.tool_name') IN ('shell','process')
     AND json_extract(payload,'$.data.status')='rejected'
-    AND json_extract(payload,'$.data.code') IN ('permission_denied','approval_denied')) AS denied
-  FROM runs WHERE conversation_id=? AND parent_run_id IS NULL AND json_extract(metadata_json,'$.lane')='foreground'`;
+    AND json_extract(payload,'$.data.code') IN ('permission_denied','approval_denied')) AS denied,
+  EXISTS(SELECT 1 FROM events WHERE run_id=runs.id AND type='user_input') AS userInput
+  FROM runs`;
 
-/** 执行中优先于终态。名额判断与占用在同一个写事务内，不跨 await 读取活动投影。 */
+/** 名额判断与占用在同一个写事务内，不跨 await 读取活动投影。 */
 export function createDelegationRunFacts(
   db: Database.Database,
   approvals: ConversationActivityPorts['approvals'],
   settling: (runId: string) => boolean
 ) {
   function recent(conversationId: string): ForegroundFact[] {
+    // 先定下是哪两轮再读它们的工具结果。反过来写会把整段对话的历史输出都扫一遍，
+    // 而名额判断会在每次运行变化时对每段被派对话调用这里。
     return fact.array().parse(
       db
         .prepare(
-          `${foreground} ORDER BY status IN ('pending','running','paused','awaiting_user') DESC,
-      updated DESC, start_ts DESC, rowid DESC LIMIT 2`
+          `${facts} WHERE id IN (SELECT id FROM runs WHERE ${foreground} ${newestFirst} LIMIT 2) ${newestFirst}`
         )
         .all(conversationId)
     );
   }
   function exact(conversationId: string, runId: string) {
-    return fact.optional().parse(db.prepare(`${foreground} AND id=?`).get(conversationId, runId));
+    return fact.optional().parse(db.prepare(`${facts} WHERE ${foreground} AND id=?`).get(conversationId, runId));
   }
   function waiting(conversationId: string, run: ForegroundFact) {
     // 子任务单独等审批时，前台根仍可能在执行另一项工作。只有根的审批才释放名额并唤醒。
@@ -63,6 +77,12 @@ export function createDelegationRunFacts(
         .readControlPending(conversationId)
         ?.filter(item => item.status === 'awaiting_reply' && item.agent_run_id === run.id) ?? []
     );
+  }
+  /** 这一轮停下后，主控为什么不能接着派；已有更新的一轮时由那一轮决定。 */
+  function leadBlock(conversationId: string, run: ForegroundFact) {
+    const runs = recent(conversationId);
+    if (runs[0]?.id !== run.id) return null;
+    return continuationBlock(runs, { waitingApproval: false, answered: false });
   }
   function isSettling(run: ForegroundFact) {
     return run.status !== 'running' && run.status !== 'pending' && settling(run.id);
@@ -88,7 +108,7 @@ export function createDelegationRunFacts(
     });
   }
   const activity = createConversationActivityPorts(db, approvals);
-  async function result(conversationId: string, runId: string) {
+  async function state(conversationId: string, runId: string) {
     const records = await activity.runs.readCandidates([conversationId], [runId]);
     const run = exact(conversationId, runId);
     if (!run) return null;
@@ -101,7 +121,6 @@ export function createDelegationRunFacts(
     const approval =
       pending?.filter(item => item.status === 'awaiting_reply' && scope.has(item.agent_run_id)) ??
       [];
-    const answer = readRunFinalAnswer(db, conversationId, runId);
     const latest = db
       .prepare<
         [string],
@@ -110,19 +129,32 @@ export function createDelegationRunFacts(
       .get(JSON.stringify([...scope]));
     return {
       run_id: runId,
-      status: run.status,
+      // 中断和用户暂停在运行表里都是 paused，派活的一方要分得清该谁处理。
+      status: isInterrupted(run) ? 'interrupted' : run.status,
       last_activity_at: Math.max(
         run.updated,
         latest?.time ?? 0,
         ...approval.map(item => item.requested_at_ms)
       ),
-      answer_status: answer.status,
-      final_answer: answer.status === 'ready' ? (answer.message?.content ?? null) : null,
       permission_denied: !!run.denied,
       failure: run.errorMessage ?? run.reason,
       error_code: run.errorCode,
-      waiting_for: waitingFor(run, isSettling(run), pending ? approval.length : null),
+      waiting_for: waitingFor(run, {
+        settling: isSettling(run),
+        approvalCount: pending ? approval.length : null,
+        blocked: leadBlock(conversationId, run) !== null,
+      }),
     };
   }
-  return { recent, exact, waiting, occupied, result, isSettling };
+  async function result(conversationId: string, runId: string) {
+    const current = await state(conversationId, runId);
+    if (!current) return null;
+    const answer = readRunFinalAnswer(db, conversationId, runId);
+    return {
+      ...current,
+      answer_status: answer.status,
+      final_answer: answer.status === 'ready' ? (answer.message?.content ?? null) : null,
+    };
+  }
+  return { recent, exact, waiting, leadBlock, occupied, state, result, isSettling };
 }

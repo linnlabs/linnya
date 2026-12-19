@@ -20,17 +20,37 @@ export function stoppedByLead(run: ForegroundFact) {
   return run.status === 'cancelled' && run.cancelReason === DELEGATION_STOP.hostReason;
 }
 
+/**
+ * 模型报错或应用重启让运行停在断点上，不是用户按的暂停。断点照旧留给用户继续；
+ * 明确的新输入也可以起新一轮取代它，等同用户在那段对话里直接发新消息。
+ */
+export function isInterrupted(run: ForegroundFact) {
+  return run.status === 'paused' && run.paused !== null && run.reason !== 'user_pause';
+}
+
 export function mayStartDelivery(run: ForegroundFact | undefined, explicitInput: boolean) {
   return (
     !run ||
     run.status === 'completed' ||
-    (explicitInput && (run.status === 'failed' || stoppedByLead(run)))
+    (explicitInput && (run.status === 'failed' || stoppedByLead(run) || isInterrupted(run)))
   );
 }
 
 /**
+ * 这一轮为什么没做成。中断的运行被新一轮取代或被主控停掉后变成 cancelled，
+ * 停下时的原因仍留在原处；不认它，先停再派就能绕过补救上限。
+ */
+function failureCause(run: ForegroundFact): string | null {
+  if (run.status === 'failed') return run.errorCode ?? run.errorMessage;
+  if (isInterrupted(run)) return run.reason;
+  const ended =
+    run.status === 'cancelled' && (run.errorCode === 'RUN_REPLACED' || stoppedByLead(run));
+  return ended && !run.unanswered && run.reason !== 'user_pause' ? run.reason : null;
+}
+
+/**
  * 命令被拒后不能替用户重试。用户在决策卡上作答，是看过被拒之后的新表态，常常就是在选另一种做法，
- * 所以 `answered` 时不再因为那次拒绝留住答复。用户停止、正在等用户和连续同因失败仍然拦。
+ * 所以 `answered` 时不再因为那次拒绝留住答复。用户停止或暂停、正在等用户和连续同因失败仍然拦。
  */
 export function continuationBlock(
   runs: readonly ForegroundFact[],
@@ -42,28 +62,38 @@ export function continuationBlock(
     return 'Waiting for the user. Do not retry or answer on their behalf.';
   if (last.status === 'cancelled' && !stoppedByLead(last))
     return 'The run was stopped. The user must resume work.';
+  if (last.status === 'paused' && last.reason === 'user_pause')
+    return 'The user paused this run. Only the user can continue it.';
+  if (last.status === 'paused' && last.reason === 'tool_reconciliation_required')
+    return 'A command may already have taken effect (tool_reconciliation_required). The user must check it and continue the run.';
   if (
     !answered &&
     (last.denied || /(?:permission|approval|access)[_.-]denied/iu.test(last.errorCode ?? ''))
   ) {
     return 'Permission was denied. User action is required.';
   }
-  if (
-    last.status === 'failed' &&
-    previous?.status === 'failed' &&
-    (last.errorCode
-      ? last.errorCode === previous.errorCode
-      : last.errorMessage === previous.errorMessage)
-  ) {
-    return `Repeated failure. User action is required. ${last.errorMessage ?? last.errorCode ?? ''}`;
+  const cause = failureCause(last);
+  // 用户在最近一轮里发过话，就是看过情况后的新要求，从这一轮重新计。
+  if (cause !== null && !last.userInput && previous && failureCause(previous) === cause) {
+    return `Repeated failure. User action is required. ${(last.status === 'failed' && last.errorMessage) || cause}`;
   }
   return null;
 }
 
 /** 运行状态和待处理事项各自展示。子任务可以等审批，同时根仍在执行。 */
-export function waitingFor(run: ForegroundFact, settling: boolean, approvalCount: number | null) {
+export function waitingFor(
+  run: ForegroundFact,
+  {
+    settling,
+    approvalCount,
+    blocked,
+  }: { settling: boolean; approvalCount: number | null; blocked: boolean }
+) {
   if (settling) return 'settlement';
-  if (run.status === 'paused') return run.paused === null ? 'settlement' : 'user_continue';
+  if (run.status === 'paused') {
+    if (run.paused === null) return 'settlement';
+    return isInterrupted(run) && !blocked ? 'lead_continue' : 'user_continue';
+  }
   if (run.status === 'awaiting_user') return 'user_answer';
   if (run.status !== 'running') return null;
   if (approvalCount === null) return 'approval_unavailable';

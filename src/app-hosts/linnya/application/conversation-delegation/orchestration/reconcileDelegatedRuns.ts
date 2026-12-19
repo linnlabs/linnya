@@ -13,7 +13,11 @@ export function reconcileDelegatedRuns(
       const fact = store.runs.exact(conversationId, runId);
       if (!fact || store.runs.isSettling(fact) || !store.target(conversationId)) return;
       const approvals = fact.status === 'running' ? store.runs.waiting(conversationId, fact) : [];
-      const { terminal, changes } = wakeChanges(fact, approvals);
+      const { terminal, changes } = wakeChanges(
+        fact,
+        approvals,
+        store.runs.leadBlock(conversationId, fact)
+      );
       if (run.origin === 'delegation')
         store.clearObsoleteWaits(
           runId,
@@ -21,7 +25,7 @@ export function reconcileDelegatedRuns(
         );
       if (lead && store.target(lead)) {
         for (const change of changes) {
-          const notice = delegationWake(run, lead, change.status, change.key);
+          const notice = delegationWake(run, lead, change);
           if (deliveries.read([notice.id]).has(notice.id)) continue;
           deliveries.enqueueInTransaction(notice);
           store.recordWake(run, notice.id, change.key);

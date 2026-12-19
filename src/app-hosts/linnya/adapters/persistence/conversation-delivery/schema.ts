@@ -15,4 +15,10 @@ export const CONVERSATION_DELIVERY_SCHEMAS = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_conversation_deliveries_pending
     ON conversation_deliveries(state, conversation_id, ordinal)`,
+  // 派单的上限随派单保存；这里只登记其他由 Agent 代为发出的消息，例如主控答复决策卡。
+  `CREATE TABLE IF NOT EXISTS conversation_delivery_ceilings (
+    delivery_id TEXT PRIMARY KEY REFERENCES conversation_deliveries(id) ON DELETE CASCADE,
+    permission_level TEXT NOT NULL,
+    internal_data_access TEXT NOT NULL
+  )`,
 ];
