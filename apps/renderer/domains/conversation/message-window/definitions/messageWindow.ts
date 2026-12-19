@@ -1,7 +1,6 @@
 import {
   CONVERSATION_UI_WINDOW_MAX_ROWS,
   type ConversationAnswerCompletionReason,
-  type ConversationContextUsageSource,
   type ConversationUiWindowLeadingTurn,
 } from '@app/schemas';
 import type { AnswerMessage, BaseMessage } from '../../types';
@@ -49,7 +48,6 @@ export type StoredWindowMessageRow = Raw<WindowMessageRow>;
 export interface MessageWindowSnapshot {
   readonly conversationId: string;
   readonly rows: readonly WindowMessageRow[];
-  readonly latestContextUsage: ConversationContextUsageSource | null;
   /** 第一行之前最近的一轮；窗口从一轮中段开始时，开头那些行属于它。 */
   readonly leadingTurn: ConversationUiWindowLeadingTurn | null;
   /** 后端判定可收起的轮次；没点开的那些，过程行不在窗口里。 */
@@ -65,7 +63,6 @@ export interface MessageWindowStateSnapshot {
   readonly conversationId: string | null;
   readonly status: MessageWindowStatus;
   readonly rows: readonly WindowMessageRow[];
-  readonly latestContextUsage: ConversationContextUsageSource | null;
   /** 第一行之前最近的一轮；窗口从一轮中段开始时，开头那些行属于它。 */
   readonly leadingTurn: ConversationUiWindowLeadingTurn | null;
   /** 后端判定可收起的轮次；没点开的那些，过程行不在窗口里。 */
@@ -83,7 +80,6 @@ export interface MessageWindowState {
   conversationId: string | null;
   status: MessageWindowStatus;
   rows: StoredWindowMessageRow[];
-  latestContextUsage: ConversationContextUsageSource | null;
   leadingTurn: ConversationUiWindowLeadingTurn | null;
   foldableTurnIds: readonly string[];
   hasMoreBefore: boolean;

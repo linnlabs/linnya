@@ -62,6 +62,24 @@ describe('trusted Markdown document reference bindings', () => {
       const text = serializeMarkdownDocument(f.read().content); expect(text).toContain('Notes%20%28100%25%29.md'); expect(f.write(text).references[0]?.targetDocumentId).toBe('target');
     } finally { f.database.close(); }
   });
+  it('keeps Unicode paths readable while restoring legacy fully encoded workspace links', () => {
+    const f = fixture();
+    try {
+      const name = '待定事项（建议） (100%) #1.md';
+      f.database.prepare('UPDATE workspace_nodes SET name = ? WHERE id = ?').run(name, 'target');
+      const text = serializeMarkdownDocument(f.read().content);
+      expect(text).toContain(`[${name}](workspace:/待定事项（建议）%20%28100%25%29%20%231.md)`);
+      expect(text).not.toContain('%E5');
+      const prepared = f.write(text + '\n\nNew paragraph');
+      expect(prepared.references).toEqual([{ referenceId: 'ref-1', targetDocumentId: 'target', kind: 'inline' }]);
+      expect(prepared.bindings[0]).toMatchObject({ referenceId: 'ref-1', targetDocumentId: 'target', path: `workspace:/${name}` });
+      const legacyPath = `workspace:/${encodeURIComponent(name).replace(/[()]/g, character => '%' + character.charCodeAt(0).toString(16).toUpperCase())}`;
+      expect(legacyPath).toContain('%E5');
+      const legacy = f.write(`[${name}](${legacyPath})`);
+      expect(legacy.references).toEqual([{ referenceId: 'ref-1', targetDocumentId: 'target', kind: 'inline' }]);
+      expect(legacy.bindings[0]).toMatchObject({ referenceId: 'ref-1', targetDocumentId: 'target', path: `workspace:/${name}` });
+    } finally { f.database.close(); }
+  });
   it('requires a trusted read for replacements containing prior tags and keeps reader scopes independent', () => {
     const f = fixture();
     try {

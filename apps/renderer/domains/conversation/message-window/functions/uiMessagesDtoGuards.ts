@@ -11,7 +11,6 @@ import { isRecord } from '../../utils/typeGuards';
 import {
   ConversationCitationDependencySnapshotSchema,
   ConversationUiMessageSchema,
-  ConversationContextUsageSourceSchema,
   ConversationUiWindowLeadingTurnSchema,
   ConversationUiWindowUnchangedSchema,
 } from '@app/schemas';
@@ -48,7 +47,6 @@ function isUiMessagesWindowReadyDto(value: unknown): value is UiMessagesWindowRe
     && typeof value.conversation_id === 'string'
     && messages !== null
     && isCitationDependencies(value.citation_dependencies, messages)
-    && ConversationContextUsageSourceSchema.nullable().safeParse(value.latest_context_usage).success
     && ConversationUiWindowLeadingTurnSchema.nullable().safeParse(value.leading_turn).success
     && Array.isArray(value.foldable_turn_ids)
     && value.foldable_turn_ids.every(id => typeof id === 'string')

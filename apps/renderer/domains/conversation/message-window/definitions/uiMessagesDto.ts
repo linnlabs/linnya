@@ -3,7 +3,6 @@ import type {
   ConversationCitationDependencySnapshot,
   ConversationUiMessage,
   ConversationUiWindowUnchanged,
-  ConversationContextUsageSource,
   ConversationUiWindowLeadingTurn,
 } from '@app/schemas';
 
@@ -13,7 +12,6 @@ export interface UiMessagesWindowReadyDto {
   readonly success: true;
   readonly conversation_id: string;
   readonly messages: readonly UiMessageDto[];
-  readonly latest_context_usage: ConversationContextUsageSource | null;
   readonly leading_turn: ConversationUiWindowLeadingTurn | null;
   /** 按收起读取时，窗口里符合收起条件的轮次（开启它的用户消息 ID）；没声明完整读取的，过程行不随窗口返回。 */
   readonly foldable_turn_ids: readonly string[];

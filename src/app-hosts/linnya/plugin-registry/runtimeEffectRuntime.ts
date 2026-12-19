@@ -39,7 +39,12 @@ export function hasActiveBackendPluginWork(): boolean {
   return [...activeEffects.values()].some(active => active.effect.hasActiveWork?.() === true);
 }
 
-/** App 正常退出已经停止 ingress；不再要求用户等待插件工具结束，直接交 owner 取消收尾。 */
+/** 退出先禁止接单和发布，正在收尾的 CLI 仍可使用原实例的资源。 */
+export function beginBackendPluginRuntimeShutdown(): void {
+  beginStaleEffects(new Map(), 'host-shutdown');
+}
+
+/** 命令、沙箱和插件 CLI 结束后才可释放。 */
 export async function stopBackendPluginRuntimeEffects(): Promise<void> {
   await deactivateStaleRuntimeEffects(new Map(), 'host-shutdown');
 }
@@ -86,9 +91,10 @@ function beginEffectDeactivation(
   active: ActiveRuntimeEffect,
   reason: BackendPluginRuntimeDeactivationReason,
 ): void {
-  active.effect.beginDeactivation?.();
   // 停用开始后的宿主退出仍在收尾同一批任务，保留首次触发的原因。
-  active.deactivationReason ??= reason;
+  if (active.deactivationReason) return;
+  active.effect.beginDeactivation?.();
+  active.deactivationReason = reason;
 }
 
 function beginStaleEffects(

@@ -24,6 +24,7 @@ export function createWindowClosePreparationHost(
   ports: WindowClosePreparationHostPorts,
 ): WindowClosePreparationHost {
   let readyIdentity: WindowCloseRendererIdentity | undefined;
+  let loadFailure: Error | undefined;
   let pending: PendingPreparation | undefined;
 
   function sendWhenReady(): void {
@@ -39,6 +40,7 @@ export function createWindowClosePreparationHost(
   }
 
   function settleUnavailable(): void {
+    loadFailure = undefined;
     const current = pending;
     pending = undefined;
     readyIdentity = undefined;
@@ -47,6 +49,7 @@ export function createWindowClosePreparationHost(
 
   return Object.freeze({
     markRendererReady(message: WindowCloseRendererReadyMessage) {
+      loadFailure = undefined;
       readyIdentity = {
         webContentsId,
         rendererSessionId: message.renderer_session_id,
@@ -55,11 +58,21 @@ export function createWindowClosePreparationHost(
     },
 
     invalidateRenderer() {
+      loadFailure = undefined;
       readyIdentity = undefined;
       if (!pending?.request) return;
       const current = pending;
       pending = undefined;
       current.reject(new Error('renderer 页面已切换，窗口关闭请求已失效'));
+    },
+
+    rendererLoadFailed() {
+      // 加载失败后页面无法发 ready。保留失败状态，让稍后发起的关闭也能进入放弃确认。
+      readyIdentity = undefined;
+      loadFailure = new Error('主页面加载失败，无法确认当前文档已保存');
+      const current = pending;
+      pending = undefined;
+      current?.reject(loadFailure);
     },
 
     resolvePreparation(message: WindowClosePreparationResultMessage) {
@@ -78,6 +91,7 @@ export function createWindowClosePreparationHost(
     rendererUnavailable: settleUnavailable,
 
     prepare() {
+      if (loadFailure) return Promise.reject(loadFailure);
       if (pending) throw new Error('窗口关闭保存请求已经在进行中');
       return new Promise<void>((resolve, reject) => {
         pending = { resolve, reject };

@@ -121,7 +121,6 @@ function resetToNotReadyWindow(
   state.detachedRefreshGeneration = null;
   state.error = null;
   state.rows = [];
-  state.latestContextUsage = null;
   state.leadingTurn = null;
   state.foldableTurnIds = [];
   state.hasMoreBefore = false;
@@ -160,7 +159,6 @@ export const useMessageWindowStore = defineStore('messageWindow', {
     conversationId: null,
     status: 'idle',
     rows: [],
-    latestContextUsage: null,
     leadingTurn: null,
     foldableTurnIds: [],
     hasMoreBefore: false,
@@ -195,7 +193,6 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       this.detachedRefreshGeneration = null;
       if (this.conversationId !== null && this.conversationId !== conversationId) {
         this.rows = [];
-        this.latestContextUsage = null;
         this.leadingTurn = null;
         this.foldableTurnIds = [];
         this.hasMoreBefore = false;
@@ -243,7 +240,6 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       this.prevCursor = this.hasMoreBefore ? readFirstSortSeq(rows) : snapshot.prevCursor;
       this.nextCursor = this.hasMoreAfter ? readLastSortSeq(rows) : snapshot.nextCursor;
       this.revision = snapshot.revision;
-      this.latestContextUsage = snapshot.latestContextUsage;
     },
 
     prependSnapshot(snapshot: MessageWindowSnapshot): void {
@@ -265,7 +261,6 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       this.prevCursor = this.hasMoreBefore ? readFirstSortSeq(rows) : snapshot.prevCursor;
       this.nextCursor = this.hasMoreAfter ? readLastSortSeq(rows) : snapshot.nextCursor;
       this.revision = snapshot.revision;
-      this.latestContextUsage = snapshot.latestContextUsage;
       // 更早的一页接在前面，窗口第一行就是这一页的第一行。
       this.leadingTurn = snapshot.leadingTurn;
       this.foldableTurnIds = [...new Set([...snapshot.foldableTurnIds, ...this.foldableTurnIds])];
@@ -298,7 +293,6 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       this.prevCursor = this.hasMoreBefore ? readFirstSortSeq(rows) : snapshot.prevCursor;
       this.nextCursor = this.hasMoreAfter ? readLastSortSeq(rows) : snapshot.nextCursor;
       this.revision = snapshot.revision;
-      this.latestContextUsage = snapshot.latestContextUsage;
     },
 
     truncateAfterMessage(
@@ -310,10 +304,6 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       this.detachedRefreshGeneration = null;
 
       const targetRow = this.rows[targetIndex];
-      // 编辑/重跑从目标处截断；该轮及其之后的旧成功快照不再代表当前上下文。
-      if (this.latestContextUsage && this.latestContextUsage.sort_seq >= targetRow.sortSeq) {
-        this.latestContextUsage = null;
-      }
       const rows = [
         ...this.rows.slice(0, targetIndex),
         cloneRetainedTargetRow(targetRow, options),
@@ -348,7 +338,6 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       this.conversationId = null;
       this.status = 'idle';
       this.rows = [];
-      this.latestContextUsage = null;
       this.leadingTurn = null;
       this.foldableTurnIds = [];
       this.hasMoreBefore = false;

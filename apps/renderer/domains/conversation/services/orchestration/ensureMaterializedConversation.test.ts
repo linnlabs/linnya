@@ -35,7 +35,6 @@ function windowWith(conversationId: string, messageId: string, content: string):
       message_type: 'final_answer', sort_seq: 1, timestamp: 1, content, merge_key: null, presentation: null,
       payload: { answer_id: messageId, is_complete: true, completion_reason: 'terminal', first_token_at: 1 },
     })],
-    latest_context_usage: null,
     leading_turn: null,
     foldable_turn_ids: [],
     citation_dependencies: {},

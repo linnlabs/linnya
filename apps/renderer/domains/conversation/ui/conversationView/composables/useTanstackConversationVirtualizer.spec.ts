@@ -60,11 +60,11 @@ function createScrollElement(height: number, initialScrollTop = 0, initialScroll
   });
   element.scrollTop = initialScrollTop;
   const scrollTo = vi.fn((options: ScrollToOptions | number, y?: number) => {
-    if (typeof options === 'number') {
-      element.scrollTop = y ?? 0;
-    } else {
-      element.scrollTop = options.top ?? element.scrollTop;
-    }
+    const requested = typeof options === 'number' ? y ?? 0 : options.top ?? element.scrollTop;
+    // 与浏览器一致：目标钳在可滚动范围内，位置没变就不发滚动事件。
+    const next = Math.min(Math.max(requested, 0), Math.max(scrollHeight - height, 0));
+    if (next === element.scrollTop) return;
+    element.scrollTop = next;
     element.dispatchEvent(new Event('scroll'));
   });
   Object.defineProperty(element, 'scrollTo', { configurable: true, value: scrollTo });
@@ -204,6 +204,30 @@ describe('useTanstackConversationVirtualizer', () => {
     const visible = fixture.adapter.visibleItems.value;
     expect(visible[0]?.virtualItem.start).toBeLessThanOrEqual(6_500);
     expect(visible[visible.length - 1]?.virtualItem.end).toBeGreaterThanOrEqual(7_100);
+  });
+
+  it('keeps every row mounted when a conversation that fits the viewport measures shorter than estimated', async () => {
+    const fixture = mountAdapter({
+      items: Array.from({ length: 14 }, (_, index) => createVisualRow(`step-${index}`, 115)),
+      viewportHeight: 964,
+      scrollHeight: 964,
+      scrollMode: 'follow-bottom',
+    });
+    await nextTick();
+
+    for (let index = 0; index < 14; index += 1) {
+      const row = document.createElement('div');
+      row.dataset.index = String(index);
+      Object.defineProperty(row, 'offsetHeight', { configurable: true, value: 48 });
+      fixture.element.appendChild(row);
+      fixture.adapter.measureElement(row);
+    }
+    await flushEstimateInvalidation();
+
+    // 滚动区只能停在 0，内部位置若被高度差推成负数，中间和末尾的行就不再挂载，也没有滚动事件来纠正。
+    expect(fixture.adapter.totalHeight.value).toBe(14 * 48);
+    expect(fixture.adapter.scrollOffset.value).toBe(0);
+    expect(fixture.adapter.visibleItems.value).toHaveLength(14);
   });
 
   it('invalidates unmeasured estimates after the settled content width changes', async () => {

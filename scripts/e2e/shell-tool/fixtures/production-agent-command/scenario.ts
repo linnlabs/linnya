@@ -464,7 +464,6 @@ export async function runProductionAgentCommandScenario(input: {
       ...(window.prev_cursor !== undefined ? { prev_cursor: window.prev_cursor } : {}),
       ...(window.next_cursor !== undefined ? { next_cursor: window.next_cursor } : {}),
       revision: window.revision,
-      latest_context_usage: window.latest_context_usage,
       leading_turn: window.leading_turn,
       foldable_turn_ids: window.foldable_turn_ids,
     });

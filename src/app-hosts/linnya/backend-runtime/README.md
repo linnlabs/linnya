@@ -32,13 +32,13 @@ App Server 同样安装 event-loop 响应性 monitor。健康采样不刷日志�
 
 `commandApprovalControl`接入唯一Commands审批owner的窄控制端口。API Server在鉴权bridge就绪后注册可用性、关闭时撤销；不将Renderer票据、TTY或任意执行能力注入CLI。
 
-可信知识库 Worker 通过独立入口 `workerModelServices.ts` 在自己的运行域调用 `initializeWorkerModelServices`，使用 owner 传入的
-`profileRoot` 打开与 App Server 相同的凭据存储，安装模型端点与 Provider OAuth 端口。
-任务消息只传路径事实，不传 Key/token；OAuth 更新复用同一原子写入合同。
-此入口不能从轻量启动合同 `index.ts` 重导出，否则会把模型 SDK 和业务 owner 打进 CLI 父宿主。
+生产知识库 Worker 按任务向 Host 请求获准的模型能力。模型端点配置、凭据存储与 OAuth 更新留在 Host，插件线程不接收凭据目录、Key 或 token。
+边界见[插件受管 Node Worker](../adapters/plugin-worker-queue/README.md)与[受管 Worker 队列](../../../infra/task-queue/WORKER_THREAD_ARCHITECTURE.md)。
+知识库的独立诊断脚本通过 `workerModelServices.ts` 在诊断进程装配模型服务，生产 Worker 走上面的宿主调用链。
 
 延迟启动维护由 ServiceInitializer 创建并交给 Backend owner 收口：退出先取消尚未触发的延迟及 Qdrant 重试等待，
 已开始的单次存储维护必须完成后才释放队列和 Qdrant。初始化中途失败也执行同一收口，避免关停 ACK 后仍有后台定时器存活。
+退出时先关闭插件接单与对外发布，取消在途插件 CLI。待 HTTP、命令、沙箱、后台队列和 CLI 调用收尾后，才在关停阶段内释放插件资源并汇总错误。停用起因沿用[插件注册表](../plugin-registry/README.md)的首次记录。
 Workspace 与会话维护不依赖知识库；知识库一致性清理只在首次向量请求就绪后单独调度。
 
 Qdrant 受管 owner 在 Backend 启动时只登记，不启动进程。首次向量请求共享一个启动结果并取得真实端口；启动故障保留并在知识库入口说明，不能让重试查询反复拉起进程。Metadata、原文与历史证据不等待 Qdrant。退出等待正在进行的启动与后续清理，冷态退出不创建进程。
@@ -56,13 +56,13 @@ Qdrant 受管 owner 在 Backend 启动时只登记，不启动进程。首次向
 
 | 能力 | 失败时 | 入口说明 |
 | --- | --- | --- |
-| `knowledge-base`：知识库元数据/原文服务装配 | 本域装配失败时跳过服务；Qdrant 是独立的按需能力，不参与 App ready | 元数据装配失败的入口返回原因；向量启动失败只影响索引操作，历史 CitationSnapshot 始终由 Host 单独读取 |
-| `background-tasks`：任务队列与图谱编排 | 收掉已建好的队列 | 知识库导入、长音频预处理返回原因；退出前不再查询导入任务 |
+| `background-tasks`：Host 通用音频队列 | 关闭已建好的音频队列并保留失败原因 | 长音频预处理返回原因 |
 | `models`：模型目录、Provider 配置与两项配置迁移 | 未初始化的注册表拒绝写入，不覆写已有配置文件；路由装配跳过启动刷新。仅 `user_models.json` 损坏时停用自配来源并保留其归属与偏好，模型与选择器读取、账号状态和解绑继续可用；单条用户模型准入失败只停用该条（见 [Model Catalog](../../../domains/model-catalog/README.md#单个用户模型停用)） | 整个能力失败时，模型、选择器、账号与三种接入入口统一返回 503 和原因 |
 
-队列内部初始化失败由 `QueueManager` 回收；队列已就绪后，图谱编排装配失败由 `ServiceInitializer` 等待队列关闭，再交给外层记录能力不可用并继续启动。
+`QueueManager` 回收初始化失败的音频队列。转写服务只构造对象，不单独归类。
 
-项目知识库关联与转写服务只是构造对象、不会失败，不单独归类。
+[知识库插件](../../../../packages/plugins/knowledge/README.md)自行装配资料服务，在激活时创建摄入、图谱抽取与图谱索引队列，停用时关闭。
+这些服务的准备失败由插件入口说明，不计入 Host 的启动能力故障。历史 CitationSnapshot 由 Host 单独读取。
 
 ## 生命周期回归归属
 

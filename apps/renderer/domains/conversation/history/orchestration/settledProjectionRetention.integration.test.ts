@@ -106,7 +106,7 @@ describe('终态对话的实时投影回收', () => {
     const common = { conversation_id: 'a', run_id: 'run-a', turn_id: 'turn-a', merge_key: null, presentation: null };
     vi.spyOn(messageWindowApi, 'readTail').mockResolvedValue(readUiMessagesWindowDto({
       success: true, conversation_id: 'a', revision: 4, has_more_before: false, has_more_after: false,
-      latest_context_usage: null, leading_turn: null, foldable_turn_ids: [], citation_dependencies: {},
+      leading_turn: null, foldable_turn_ids: [], citation_dependencies: {},
       messages: [
         { ...common, message_id: 'question-a', role: 'user', message_type: 'user_input',
           sort_seq: 1, timestamp: 1, content: '问题', payload: null },

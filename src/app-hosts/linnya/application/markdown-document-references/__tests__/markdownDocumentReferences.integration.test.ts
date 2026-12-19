@@ -5,7 +5,7 @@ import { WorkspaceService } from 'src/electron-main/services/workspace/workspace
 import { createProjectLifecycle } from 'src/domains/projects';
 import { createMarkdownReadDatabase, readMarkdownVfsContent, PendingRevisionApplyService } from 'src/domains/markdown';
 import { listDocumentBacklinks } from 'src/plugin-sdk/backend/documentReferences';
-import { collectMarkdownDocumentReferences } from 'src/domains/markdown/features/document-references';
+import { collectMarkdownDocumentReferences, pendingDocumentReferenceBindings } from 'src/domains/markdown/features/document-references';
 import { createMarkdownDocumentStore } from '../../markdown-image-assets';
 import { getMarkdownDocumentReferenceRuntime } from '..';
 import { readFileForTool } from '../../file-read/orchestration/readFileForTool';
@@ -27,9 +27,9 @@ function fixture() {
 beforeEach(() => { database = new DatabaseService(':memory:'); database.initialize(); });
 afterEach(() => database.close());
 
-async function source() {
+async function source(initialContent = 'See [Target.md](workspace:/Target.md)') {
   const f = fixture();
-  const created = await f.creator.create({ projectId: f.projectId, parentPath: '/', name: 'source.md', content: 'See [Target.md](workspace:/Target.md)' });
+  const created = await f.creator.create({ projectId: f.projectId, parentPath: '/', name: 'source.md', content: initialContent });
   const documentId = created.documentId;
   const store = createMarkdownDocumentStore(f.db);
   const identity = { documentId, documentName: 'source.md', documentType: 'document', projectId: f.projectId, path: '/source.md', inode: `workspace:${documentId}` };
@@ -97,6 +97,69 @@ describe('Markdown stable document reference read/write/proposal lifecycle', () 
     await f.writer.write({ identity: f.identity, operation: 'write', content });
     expect(listDocumentBacklinks(f.db, second)).toHaveLength(1);
     await f.decide('reject'); expect(listDocumentBacklinks(f.db, second)).toEqual([]); expect(f.read().text).toBe(before.text);
+  });
+  it('registers admitted file-write bindings for the same run and keeps reference IDs across consecutive edits', async () => {
+    const f = await source('Plain source');
+    const documentId = f.identity.documentId;
+    const referenceIds = () => pendingDocumentReferenceBindings(f.store.getPendingRevisions(documentId)).map(binding => binding.referenceId);
+    await f.writer.write({ identity: f.identity, operation: 'write', content: '见 [Target.md](workspace:/Target.md)。' });
+    const [referenceId] = referenceIds();
+    if (!referenceId) throw new Error('Expected admitted document reference binding');
+    const prepareEdit = f.writer.prepareEdit;
+    if (!prepareEdit) throw new Error('Expected Markdown edit preparation');
+    const edit = async (from: string, to: string) => {
+      const before = f.read(false);
+      if (!before) throw new Error('No source document');
+      const prepared = await prepareEdit({ identity: f.identity, currentText: before.text });
+      await f.writer.write({
+        identity: f.identity, operation: 'edit', replacedCount: 1,
+        content: prepared.text.replace(from, to), expectedCurrentText: before.text,
+        ...(prepared.sourceKey ? { expectedSourceKey: prepared.sourceKey } : {}),
+      });
+    };
+    await edit('见', '先见');
+    expect(referenceIds()).toEqual([referenceId]);
+    await edit('先见', '再见');
+    expect(referenceIds()).toEqual([referenceId]);
+
+    const otherWriter = createWorkspaceDocumentFileWriteProviderResolver({
+      db: f.db, context: { ...context, runId: RunIdSchema.parse('run-2') },
+    })('document');
+    if (!otherWriter?.prepareEdit) throw new Error('Expected Markdown edit preparation');
+    const beforeOther = f.read(false);
+    if (!beforeOther) throw new Error('No source document');
+    const preparedOther = await otherWriter.prepareEdit({ identity: f.identity, currentText: beforeOther.text });
+    await expect(otherWriter.write({
+      identity: f.identity, operation: 'edit', replacedCount: 1,
+      content: preparedOther.text.replace('再见', '其他运行'), expectedCurrentText: beforeOther.text,
+      ...(preparedOther.sourceKey ? { expectedSourceKey: preparedOther.sourceKey } : {}),
+    })).rejects.toMatchObject({ code: 'reference_read_required' });
+  });
+  it('rejects the old link after the target is renamed following a successful edit', async () => {
+    const f = await source('Plain source');
+    const documentId = f.identity.documentId;
+    await f.writer.write({ identity: f.identity, operation: 'write', content: '见 [Target.md](workspace:/Target.md)。' });
+    const prepareEdit = f.writer.prepareEdit;
+    if (!prepareEdit) throw new Error('Expected Markdown edit preparation');
+    const firstBefore = f.read(false);
+    if (!firstBefore) throw new Error('No source document');
+    const firstPrepared = await prepareEdit({ identity: f.identity, currentText: firstBefore.text });
+    await f.writer.write({
+      identity: f.identity, operation: 'edit', replacedCount: 1,
+      content: firstPrepared.text.replace('见', '第一次'), expectedCurrentText: firstBefore.text,
+      ...(firstPrepared.sourceKey ? { expectedSourceKey: firstPrepared.sourceKey } : {}),
+    });
+    expect(pendingDocumentReferenceBindings(f.store.getPendingRevisions(documentId))).toHaveLength(1);
+    f.db.prepare('UPDATE workspace_nodes SET name = ? WHERE id = ?').run('Renamed.md', f.targetId);
+    const secondBefore = f.read(false);
+    if (!secondBefore) throw new Error('No source document');
+    const secondPrepared = await prepareEdit({ identity: f.identity, currentText: secondBefore.text });
+    await expect(f.writer.write({
+      identity: f.identity, operation: 'edit', replacedCount: 1,
+      content: '第二次 [Target.md](workspace:/Target.md)。', expectedCurrentText: secondBefore.text,
+      ...(secondPrepared.sourceKey ? { expectedSourceKey: secondPrepared.sourceKey } : {}),
+    })).rejects.toMatchObject({ code: 'reference_path_changed' });
+    expect(pendingDocumentReferenceBindings(f.store.getPendingRevisions(documentId))).toHaveLength(1);
   });
   it('keeps distinct appearance IDs when two pending paragraphs have identical Markdown', async () => {
     const f = await source(); const before = f.read();

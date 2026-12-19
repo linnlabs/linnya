@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "@app/schemas": "workspace:*",
-    "@tanstack/vue-virtual": "3.13.31",
+    "@tanstack/vue-virtual": "3.13.33",
     "zod": "4.6.7"
   },
   "peerDependencies": {

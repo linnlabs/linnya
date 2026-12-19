@@ -8,7 +8,6 @@ export function createMessageWindowSnapshot(
   return {
     conversationId: dto.conversation_id,
     rows,
-    latestContextUsage: dto.latest_context_usage,
     leadingTurn: dto.leading_turn,
     foldableTurnIds: dto.foldable_turn_ids,
     hasMoreBefore: dto.has_more_before,

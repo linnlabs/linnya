@@ -59,11 +59,6 @@ trace 写成 Runtime fact，也不创建不存在的父工具 row。首帧只保
 
 `readWindowRefresh` 在一个 SQLite 读取事务中比较正式 projection revision 并读取当前有界窗口、citation dependency closure 和分页元数据；版本未变不读消息行。保留首行锚点，只有调用方当前覆盖尾部才追加新行，不能用新 tail 取代历史阅读范围。
 
-所有 ready 窗口同时携带 `latest_context_usage`，作为窗口外的历史 Prompt 快照。输入框当前用量独立估算。来源仍是当前 user_input payload，
-通过 `idx_conversation_ui_context_usage` 部分索引按 sort_seq 取最近一条成功快照；不建立第二份持久化用量表。
-它允许来源用户早于尾页甚至整个保留窗口，不改变 messages/cursors。字段使用共享 `ConversationContextUsageSourceSchema`，
-不存在成功快照时返回 null；截断与 rebuild 自然改变其来源。
-
 **轮次从哪条消息开始**：普通用户消息开启一轮，运行中途的插话不算。Host 也会自己起运行（例如派出去的对话交回结果、
 决策卡有了答复），这时没有用户消息，由叫醒它的那条系统提醒开启一轮：Host 在事件 metadata 里写下 `opening_notification_id`，
 投影据此在该提醒上标 `opens_turn`，并把这次运行的 `agent_work`、`context_usage` 写到它上面。同一次运行顺带送达的其他提醒不开启新一轮。
