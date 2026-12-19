@@ -27,6 +27,8 @@ Flow 不负责：
 [历史用量估算](./context-usage/orchestration/createConversationContextUsageReader.ts) 沿用运行接纳和默认上下文构建，
 与 Graph 共享 [Runtime Assembly 的有界分词缓存](../runtime-assembly/README.md)。切换模型、追加或截断后仍重读历史，
 按本次模型和工具集重算预算。最近一次完整估算只供同一会话、同一元数据与相同模型配置的请求复用。
+首次分词期间定期让出事件循环，让其他请求有机会继续执行。同一估算的并发读取共享进行中的任务，
+只有全部计量完成后才返回结果。分段不限制单条长消息的处理时间。
 
 ## 2. 执行链
 

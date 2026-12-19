@@ -139,6 +139,7 @@ export interface DefaultGraphExecutorContextBuilderDependencies {
   toolManager?: agentTools.ToolManager;
   agentTaskResolver?: AgentTaskResolver;
   tokenizer?: TokenizerPort;
+  yieldDuringTokenization?: () => Promise<void>;
   tokenCounter?: TokenCounterPort;
   imageInputEstimator?: LlmImageInputEstimatorPort;
   tokenCalibrationCollector?: LinnyaTokenCalibrationCollector;
@@ -184,7 +185,11 @@ function resolveDefaultGraphExecutorContextBuilderDependencies(
       dependencies.agentOrchestrator ??
       new agentOrchestration.AgentMessageOrchestrator({
         tokenBudget,
-        processing: { debugMode: false, preserveMetadata: true },
+        processing: {
+          debugMode: false,
+          preserveMetadata: true,
+          yieldDuringTokenization: dependencies.yieldDuringTokenization,
+        },
         taskResolver: dependencies.agentTaskResolver ?? getAgentTask,
         providerRegistry: createDefaultAgentProviderRegistry({
           providerOptions: contextPolicyToProviderOptions(

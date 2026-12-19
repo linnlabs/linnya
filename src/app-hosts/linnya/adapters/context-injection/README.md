@@ -77,6 +77,9 @@ src/app-hosts/linnya/adapters/context-injection/
 保留图片和被裁剪消息的身份与顺序，空集合沿用无分项的语义。该约定仅适用于同一进程的类型化构建结果，
 不能用于跳过外部输入或持久化记录的校验。升级 Linnkit 时复核分项合同及其消费方。
 
+历史用量读取可通过 `yieldDuringTokenization` 让 Linnkit 在初始逐条估算期间让出事件循环。
+这个选项只影响默认 orchestrator 的调度，正常 Graph 构建保持连续执行。每条消息仍按历史顺序完整估算。
+
 容量规则固定为：prepared model route 的 `context_window_tokens / max_output_tokens` 是窗口与输出能力上限；注册 Agent 只有显式声明 `contextPolicy.budget.maxTokens / reservedForResponse` 时才能进一步收窄。没有显式输出预留时，输入预算仅保留至少一个输出 token，Graph 在最终 Prompt（含工具 schema）计数后，将实际 `max_tokens` 收窄到剩余窗口与输出能力上限的较小值。成功 attempt 的 `ContextUsageSnapshot` 记录同一实际额度；自动整理与切模也复用该口径。Host 不按 Provider、模型名或 URL 猜容量，也不把 Linnkit 的 standalone fallback 当作缺失 catalog route 的兼容路径。
 
 自动 compaction 在这里仅完成 Host 装配，不在 Context build 内调用 LLM：Context Manager 只产出纯替换计划；Graph 逐条复用普通 reminder 已注入的完整 canonical Prompt，再追加一条瞬态 user-role 消息承载专用 compaction reminder，并以当前已锁定模型、同一工具 schema 顺序和 `tool_choice=none` 执行内部调用。Graph 随后调用 `applyCompaction(...)`，本 adapter 再把固定格式内容交给 Context Manager 校验并重跑同一上下文 pipeline，返回重建候选与 pending `history_summary` draft。最终容量接纳、Host durable-before-fanout 提交、progress end、唯一 publisher fan-out 与失败结算全部仍由 Graph / Flow 拥有。
