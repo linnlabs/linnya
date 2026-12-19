@@ -64,6 +64,7 @@ export function useDelegatedConversationFolding(input: {
 
   return {
     rootConversations: computed(() => folded.value.roots),
+    activeLeadId,
     withDelegated,
     delegatedGroupOf,
     toggleDelegated,

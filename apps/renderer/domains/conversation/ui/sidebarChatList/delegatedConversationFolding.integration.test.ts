@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useConversationDelegationLinkStore } from '../../features/conversation-delegation-links';
 import { useConversationActivityStore } from '../../features/conversation-activity/store/conversationActivityStore';
 import type { ConversationListItem } from '../../history/services/historyApiService';
+import { getVisibleSidebarConversations } from './sidebarChatListView';
 import { useDelegatedConversationFolding } from './useDelegatedConversationFolding';
 
 function conversation(id: string, isPinned = false): ConversationListItem {
@@ -62,6 +63,18 @@ describe('侧栏被派对话折叠', () => {
     expect(rows()).toEqual(['lead', 'draft']);
     folding.toggleDelegated('lead');
     expect(rows()).toEqual(['lead']);
+  });
+
+  it('主控排在默认显示的几行之后时，打开它派出的对话仍能看到那一组', async () => {
+    const { active, folding } = mount(['1', '2', '3', '4', '5', '6', 'lead', 'draft'].map(id => conversation(id)));
+    const collapsedRows = (): string[] => folding.withDelegated(getVisibleSidebarConversations(
+      folding.rootConversations.value,
+      { bypassCollapse: false, expanded: false, activeLeadId: folding.activeLeadId.value },
+    )).map(item => item.conversation_id);
+    expect(collapsedRows()).toEqual(['1', '2', '3', '4', '5']);
+    active.value = 'draft';
+    await Promise.resolve();
+    expect(collapsedRows()).toEqual(['1', '2', '3', '4', '5', 'lead', 'draft']);
   });
 
   it('派它的对话删除后恢复成普通一行', () => {

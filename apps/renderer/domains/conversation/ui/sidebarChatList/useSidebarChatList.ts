@@ -148,6 +148,7 @@ export function useSidebarChatList(
   ));
   const {
     rootConversations,
+    activeLeadId,
     withDelegated,
     delegatedGroupOf,
     toggleDelegated,
@@ -162,6 +163,7 @@ export function useSidebarChatList(
     getVisibleSidebarConversations(rootConversations.value, {
       bypassCollapse: shouldBypassDisplayCollapse.value,
       expanded: isConversationListExpanded.value,
+      activeLeadId: activeLeadId.value,
     }),
   ));
   const shouldShowExpandControl = computed(() => (

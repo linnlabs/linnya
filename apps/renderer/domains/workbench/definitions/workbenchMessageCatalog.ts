@@ -11,7 +11,7 @@ export const WORKBENCH_MESSAGE_FALLBACKS = {
   'workbench.retry': '重新读取',
 
   'workbench.partial': '部分数据未读取：{sources}。其余内容不受影响。',
-  'workbench.stale': '未能更新，当前显示的是{time}读到的内容。',
+  'workbench.stale': '未能更新，以下内容读取于 {time}。',
   'workbench.source.runs': '运行状态',
   'workbench.source.questions': 'Agent 的提问',
   'workbench.source.approvals': '待批准的命令',
@@ -114,7 +114,7 @@ const EN: Record<WorkbenchMessageKey, string> = {
   'workbench.retry': 'Read again',
 
   'workbench.partial': 'Some data was not read: {sources}. Everything else is up to date.',
-  'workbench.stale': 'The update failed. This is what was read {time}.',
+  'workbench.stale': 'The update failed. The content below was read {time}.',
   'workbench.source.runs': 'run status',
   'workbench.source.questions': 'agent questions',
   'workbench.source.approvals': 'commands awaiting approval',
