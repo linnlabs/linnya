@@ -34,8 +34,8 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 `linnya delegations` 只在 Agent Shell 中可用。发起者和权限由 Host 核实。参数以[命令解析入口](./functions/parseDelegationsCommand.ts)为准，状态、名额和唤醒见[主控派活](../conversation-delegation/README.md)。
 
 - `start` 指定 `--agent`、`--title` 和 `--request-id`，新建同项目的独立对话。`continue` 以派活关系编号为位置参数，使用新请求编号。两者都在 `--prompt` 和 `--prompt-file` 中选一项。文件通过当前对话的受限读取端口解析。
-- `list` 列出本对话直接派出的工作。`show` 和 `stop` 按关系编号选择工作，可用 `--request-id` 定位具体派单，省略时取最近派单。`show` 还可用提醒给出的 `--run-id` 定位一次后台运行。
-- 主控用 `stop` 停止自己派出的运行后可重新续派。用户停止后须等用户恢复。续派由用户发起的运行接收时，`show` 的 `started_by_delegation` 为 `false`，`stop` 无权停止该运行。收口提醒只引导主控先读对话。
+- `list` 列出本对话直接派出的工作。`show` 和 `stop` 按关系编号选择工作，可用 `--request-id` 定位具体派单，省略时取最近派单。`show` 还可用提醒给出的 `--run-id` 定位一次后台运行。两者都区分中断与用户暂停，并写明该由主控续派还是等用户处理。
+- 主控用 `stop` 停止自己派出的运行后可重新续派。用户停止或暂停后须等用户恢复。模型报错或应用重启造成的中断可以续派，被拦时当场返回原因。续派由用户发起的运行接收时，`show` 的 `started_by_delegation` 为 `false`，`stop` 无权停止该运行。收口提醒只引导主控先读对话。
 - 接纳和执行完成分开。超时后使用同一请求编号和原输入重查。满额返回 `project_limit` 和占用名额的工作。续接前用对话读取命令核对用户最新要求。
 
 ## 配色
