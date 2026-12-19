@@ -1,4 +1,5 @@
 import type { HostNotificationSummary } from '@app/schemas';
+import type { PermissionCeiling } from './flowDeliveryStart';
 
 /**
  * 由 Host 负责送进一段对话的消息：决策答复、主控续派的话、被派对话的结果。
@@ -11,8 +12,9 @@ export type ConversationDeliverySource = 'decision_answer' | 'delegation_message
 /**
  * next_step：对话在跑就在一批工具结算后送达，空闲就起一轮。
  * when_idle：等对话空闲再起一轮；同一对话积下的几条合并成一轮，不打断正在进行的回复。
+ * with_next_round：不值得单独花一轮，随这段对话因别的事起的下一轮一起送达。
  */
-export type ConversationDeliveryTiming = 'next_step' | 'when_idle';
+export type ConversationDeliveryTiming = 'next_step' | 'when_idle' | 'with_next_round';
 
 export interface ConversationDeliveryInput {
   /** 请求编号。同号同内容重复提交只有一条；同号不同内容是调用方的错误。 */
@@ -24,6 +26,8 @@ export interface ConversationDeliveryInput {
   readonly content: string;
   /** 给人看的一行，按界面语言解析；正文不显示在时间线里。 */
   readonly summary: HostNotificationSummary;
+  /** 说话的是另一个 Agent 时，收件对话不能因这条消息得到比它更大的权限。用户本人的消息不带。 */
+  readonly ceiling?: PermissionCeiling;
 }
 
 export type ConversationDeliveryState =

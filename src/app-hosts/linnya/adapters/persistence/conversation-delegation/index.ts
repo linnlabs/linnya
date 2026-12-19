@@ -80,6 +80,10 @@ export function createDelegationStore(
       .all(link.id);
     return ConversationDelegationSchema.parse({ ...link, dispatches });
   }
+  /** 这段对话现在能不能以主控的身份起一轮。 */
+  function canLead(conversation: NonNullable<ReturnType<typeof target>>) {
+    return agents.canLead(conversation.agent, conversation.model?.model_id);
+  }
   const reader: ConversationDelegationReader = {
     findByConversation(conversationId) {
       const link = db
@@ -99,11 +103,7 @@ export function createDelegationStore(
     isLeadReachable(delegation) {
       if (!delegation.lead_conversation_id) return false;
       const lead = target(delegation.lead_conversation_id);
-      return (
-        !!lead &&
-        lead.project === delegation.project_id &&
-        agents.canLead(lead.agent, lead.model?.model_id)
-      );
+      return !!lead && lead.project === delegation.project_id && canLead(lead);
     },
   };
   function links() {
@@ -288,8 +288,17 @@ export function createDelegationStore(
       runId
     );
   }
+  /** Host 用新一轮取代了中断的旧运行：结果由新一轮汇报，旧运行不再单独提醒主控。 */
+  function superseded(runId: string) {
+    clearObsoleteWaits(runId, []);
+    settled(runId);
+    db.prepare(
+      'DELETE FROM conversation_delegation_user_runs WHERE run_id=? AND delivery_id IS NULL'
+    ).run(runId);
+  }
   return {
     reader,
+    canLead,
     links,
     runs,
     target,
@@ -303,6 +312,7 @@ export function createDelegationStore(
     recordWake,
     clearObsoleteWaits,
     settled,
+    superseded,
     releaseReservations() {
       db.prepare('UPDATE conversation_delegations SET reserved=0 WHERE reserved=1').run();
     },

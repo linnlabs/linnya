@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { RunIdSchema, createUserInputEvent, routeRuntimeEvent } from '@linnlabs/linnkit/contracts';
+import { COMMAND_RUNTIME_PROTOCOL_VERSION } from '@app/schemas/commands';
 import type { ConversationDelegation } from '@app/schemas/conversation-delegations';
 import { DatabaseService } from 'src/electron-main/services/database';
 import { createProjectLifecycle } from 'src/domains/projects';
@@ -123,7 +124,11 @@ export async function createDecisionFixture() {
           request: { query: 'q', promptKey: 'deep_web_search', frozenSystemPrompt: 'frozen' },
           historyEventIds: [], incomingEventIds: [], runContext: { runId, traceId: 'trace', tags: {} },
           toolContextPatch: {}, executorLocal: {},
-          commandPermission: { status: 'unavailable', code: 'permission_settings_unavailable', reason: 'run_snapshot_missing' },
+          commandPermission: { status: 'available', snapshot: {
+            protocol_version: COMMAND_RUNTIME_PROTOCOL_VERSION, kind: 'command_run_permission_snapshot', root_agent_run_id: runId,
+            settings_revision: 0, conversation_revision: 0, source: 'global_setting', captured_at_ms: 1, permission_level: 'standard',
+            internal_data_access: 'allowed', gui_control: 'denied', local_ipc_control: 'denied', process_lifecycle: 'terminate_with_run',
+          } },
           compatibility: { hostVersion: 'test', frameworkVersion: 'test', agentConfiguration: {}, models: {}, plugins: [], skills: {} },
         }));
         return { runId: name, messageId: message.id };

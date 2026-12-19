@@ -1,6 +1,7 @@
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import { deleteConversationCommandPermissions } from '../conversation-command-permissions/deleteConversationCommandPermissions';
 import { deleteDecisionsForConversation } from '../conversation-decisions/cleanupConversationDecisions';
+import { notifyLeadOfDeletedConversation } from '../conversation-delegation/notifyLeadOfDeletedConversation';
 import { materializeConversation } from './functions/materializeConversation';
 /**
  * @file src/app-hosts/linnya/adapters/persistence/event-store/sqlite.implementation.ts
@@ -922,6 +923,8 @@ export class SQLiteEventStore implements IEventStore {
         .prepare('UPDATE conversations SET selected_agent_id = ? WHERE conversation_id = ?')
         .run(selectedAgentId, conversationId);
     })();
+    // 角色决定这段对话能不能接着当主控；换回来时要重查留着没送的结果。
+    if (result.changes > 0) notifyRunActivityChanged(this.db, conversationId);
 
     return result.changes > 0;
   }
@@ -1045,6 +1048,7 @@ export class SQLiteEventStore implements IEventStore {
    */
   private deleteConversationFacts(conversationId: string): number {
     deleteConversationCommandPermissions(this.db, conversationId);
+    notifyLeadOfDeletedConversation(this.db, conversationId);
     deleteDecisionsForConversation(this.db, conversationId);
     this.db.prepare('DELETE FROM conversation_client_notices WHERE conversation_id = ?').run(conversationId);
     this.eventAssetLinks.deleteForConversation(conversationId);

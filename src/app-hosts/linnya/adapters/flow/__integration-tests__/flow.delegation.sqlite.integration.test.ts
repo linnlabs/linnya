@@ -1,10 +1,11 @@
-import { CommandApprovalPendingProjectionV1Schema, type CommandApprovalPendingProjectionV1 } from '@app/schemas/commands';
+import { ConversationSelectedAgentIdSchema } from '@app/schemas';
+import { CommandApprovalPendingProjectionV1Schema } from '@app/schemas/commands';
 import { createServer } from 'node:http';
 import express from 'express';
 import { createConversationActivityRouter } from 'src/features/conversation/activity/conversationActivityRouter';
 import { createConversationActivityPorts } from '../../persistence/run-registry';
 import { subscribeRunActivity } from '../../persistence/run-activity-signal';
-import { BaseTool, type ToolContext } from 'src/tools/types';
+import { BaseTool } from 'src/tools/types';
 import { createLocalConversationDirectoryPort } from 'src/infra/adapters/conversation-files/local-directory';
 import { createConversationCleanupUseCase, createConversationLifecycleGate } from '../../../application/conversation-lifecycle';
 import { createProjectDeletionUseCase } from '../../../application/project-deletion';
@@ -12,124 +13,17 @@ import { createSqliteProjectDeletionCatalog } from '../../persistence/project-de
 import { SqliteConversationDirectoryCleanupJobPort } from '../../persistence/conversation-files';
 import { SqliteConversationCommandApprovalPort } from '../../persistence/command-approvals';
 import { createEventStoreConversationFactsDeletionPort, createEventStoreConversationFactsPort } from '../../persistence/conversation-facts';
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { z } from 'zod';
-import type { ScriptedInferenceScript } from '@linnlabs/linnkit/testkit';
+import { expect, it, vi } from 'vitest';
 import { createProjectLifecycle } from 'src/domains/projects';
 import { modelCatalog, type ModelConfig } from 'src/domains/model-catalog';
-import { DEFAULT_COMMAND_PERMISSION_SETTINGS, serializeCommandPermissionSettings } from 'src/domains/commands/features/permission-settings';
-import { resetAgentRuntimeSingletonsForTest } from 'src/electron-main/services/agentRuntimeSingletons';
-import { AskTool } from 'src/tools/agent_control/ask/AskTool';
-import { clearPluginRuntimeStateForTests, setPluginRuntimeStateForTests } from '../../../plugin-registry/pluginRuntimeState';
-import { createDurableFlowHarness, installRecoveryModelFixture } from '../__test-helpers__/createDurableFlowHarness';
-import { createConversationDelegationRuntime } from '../../conversation-delegation';
-import { createNodePhysicalFileReader } from '../../file-read';
-import { prepareDelegationsCli } from '../../../application/core-cli/orchestration/prepareDelegationsCli';
 import { createWorkspaceWriteTransaction } from 'src/infra/sqlite/workspaceWriteTransaction';
-import type { CommandPermissionLevel } from '@app/schemas/commands';
-import { DelegationDispatchSchema } from '@app/schemas/conversation-delegations';
+import {
+  answer, ask, barrier, blockedRead, close, installDelegationScenario, lead, levels, open, read, receipt, scenario,
+} from '../__test-helpers__/delegationScenario';
 
-let directory: string;
-let projectId: string;
-const lead = 'lead';
-const errors: unknown[] = [];
-const gates: Array<() => void> = [];
-const levels = new Map<string, CommandPermissionLevel>();
-let modelAvailable: boolean;
-const answer = (text: string) => ({ contentChunks: [text] });
-const ask = { toolCalls: [{ name: 'ask', arguments: { questions: [{ id: 'choice', type: 'text', question: 'Which chapter?' }] } }] };
-const receipt = z.object({ id: z.string(), conversation_id: z.string(), dispatch: DelegationDispatchSchema });
-function barrier() {
-  let release: () => void = () => { throw new Error('Missing barrier'); };
-  const promise = new Promise<void>(done => { release = () => { done(); }; });
-  gates.push(release);
-  return { release, wait: () => promise };
-}
-let fixture: Awaited<ReturnType<typeof createDurableFlowHarness>> | undefined;
-let host: ReturnType<typeof createConversationDelegationRuntime> | undefined;
-async function close() {
-  await host?.stop();
-  host = undefined;
-  fixture?.close();
-  fixture = undefined;
-  resetAgentRuntimeSingletonsForTest();
-}
-async function open(script: ScriptedInferenceScript, start = true, tools: BaseTool[] = [], globalLevel: CommandPermissionLevel = 'standard') {
-  const f = fixture = await createDurableFlowHarness(join(directory, 'workspace.sqlite'), script, [new AskTool(), ...tools], true, {
-    commandPermissionSettings: {
-      read: () => ({ status: 'found', serialized: serializeCommandPermissionSettings({ ...DEFAULT_COMMAND_PERMISSION_SETTINGS, permission_level: globalLevel }) }),
-      write: () => { throw new Error('Unexpected global change'); },
-    },
-    readConversationCommandPermission(id) { return { permission_level: levels.get(id) ?? null, revision: levels.has(id) ? 1 : 0 }; },
-  });
-  if (!projectId) projectId = createProjectLifecycle(f.db).create({ name: 'Delegated work' });
-  const pending: CommandApprovalPendingProjectionV1[] = [];
-  const approvals = { readControlPending: (id: string) => pending.filter(item => item.conversation_id === id) };
-  const runtime = host = createConversationDelegationRuntime({ db: f.db, flow: f.flow, approvals,
-    modelAvailable: () => modelAvailable, onError: error => errors.push(error) });
-  if (start) runtime.start();
-  async function send(id: string, prompt = 'User request', scheduled = false) {
-    return f.flow.nextDetached({ conversation_id: id, project_id: projectId,
-      new_events: [{ type: 'user_input', content: prompt, timestamp: Date.now(), source: 'user' }],
-      options: { promptKey: scheduled ? 'scheduled_default' : 'default', model_id: 'scripted-test-model',
-        project_metadata: { id: projectId }, ...(scheduled ? { scheduled_run: {
-          task_id: 'task', task_run_id: 'scheduled-run', planned_at: Date.now(),
-        } } : {}) } });
-  }
-  function decide(id: string, conversationId: string) {
-    createWorkspaceWriteTransaction(f.db, () => runtime.delivery.enqueueInTransaction({ id, conversationId,
-      source: 'decision_answer', timing: 'next_step', content: 'User selected option two', summary: { key: 'decision.choice', params: {} } }))();
-    runtime.delivery.poke(conversationId);
-  }
-  async function respond(id: string) {
-    const pending = (await f.flow.getActiveForegroundRun(id)).run?.pending_interaction;
-    if (!pending) throw new Error('Missing ask');
-    const response = { answers: { choice: '1' } };
-    await f.flow.respondInteractionDetached({ ...pending, conversation_id: id, project_id: projectId, tool_name: 'ask',
-      observation: '1', data: response, interaction_status: 'submitted', interaction_submitted_at: Date.now(), interaction_response: response });
-  }
-  async function command(id: string, ...args: string[]) {
-    const run = (await f.flow.getActiveForegroundRun(id)).run;
-    if (!run) throw new Error(`No active run for ${id}`);
-    const prepared = prepareDelegationsCli(args, directory, createNodePhysicalFileReader(), () => runtime.commands);
-    return prepared.status === 'completed' ? prepared.result : prepared.plan.execute({ conversationId: id, projectId,
-      agentRunId: run.run_id, signal: new AbortController().signal, hostContext: {} });
-  }
-  async function startTask(request: string, prompt = 'Work independently') {
-    const result = await command(lead, 'start', '--agent', 'default', '--title', request, '--request-id', request, '--prompt', prompt);
-    if (result.exitCode !== 0) throw new Error(result.stderr);
-    return receipt.parse(JSON.parse(result.stdout));
-  }
-  function waitFor(id: string, runId: string | null, status = 'completed') {
-    if (!runId) throw new Error('No run was admitted.');
-    return vi.waitFor(async () => expect((await f.flow.getForegroundRunSettlement(id, runId)).run?.status).toBe(status));
-  }
-  function count(id: string) { return f.db.prepare<[string], { n: number }>('SELECT count(*) AS n FROM runs WHERE conversation_id=?').get(id)?.n; }
-  function notices(id: string) { return f.db.prepare<[string], { content: string }>(`SELECT json_extract(payload,'$.content') AS content
-    FROM events e JOIN runs r ON r.id=e.run_id WHERE r.conversation_id=? AND e.type='context_injection' ORDER BY e.rowid`).all(id); }
-  async function idle(id: string) { await vi.waitFor(async () => expect((await f.flow.getActiveForegroundRun(id)).run).toBeNull()); }
-  return { ...f, host: runtime, send, decide, respond, command, startTask, waitFor, count, notices, idle, pending, approvals };
-}
-
-beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'linnya-delegations-'));
-  projectId = '';
-  modelAvailable = true;
-  setPluginRuntimeStateForTests({ installedPluginIds: ['platform'], enabledPluginIds: ['platform'] });
-  installRecoveryModelFixture();
-});
-afterEach(async () => {
-  for (const release of gates.splice(0)) release();
-  await close();
-  levels.clear();
-  clearPluginRuntimeStateForTests();
-  vi.restoreAllMocks();
-  rmSync(directory, { recursive: true, force: true });
-  expect(errors.splice(0)).toEqual([]);
-});
+installDelegationScenario();
 
 it('主控继续本轮，两件工作独立结束，只合并唤醒一次，按请求读最终答复', async () => {
   const hold = barrier();
@@ -290,15 +184,15 @@ it('无可用模型不空转，条件恢复后按原回执补送，正文文件�
   await f.send(lead);
   await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(1));
   const start = (file: string) => f.command(lead, 'start', '--title', 'Report', '--agent', 'default', '--request-id', 'file', '--prompt-file', file);
-  symlinkSync(join(process.cwd(), 'README.md'), join(directory, 'outside.md'));
+  symlinkSync(join(process.cwd(), 'README.md'), join(scenario.directory, 'outside.md'));
   expect((await start('outside.md')).exitCode).not.toBe(0);
-  writeFileSync(join(directory, 'job.txt'), 'Read the report');
-  modelAvailable = false;
+  writeFileSync(join(scenario.directory, 'job.txt'), 'Read the report');
+  scenario.modelAvailable = false;
   const task = receipt.parse(JSON.parse((await start('conversation:/job.txt')).stdout));
   expect(task.dispatch).toMatchObject({ state: 'failed', failure: expect.stringContaining('model') });
   await f.host.refresh();
   expect(f.count(task.conversation_id)).toBe(0);
-  modelAvailable = true;
+  scenario.modelAvailable = true;
   f.host.delivery.poke(task.conversation_id);
   await vi.waitFor(() => expect(f.notices(task.conversation_id)).toHaveLength(1));
   await f.idle(task.conversation_id);
@@ -308,28 +202,6 @@ it('无可用模型不空转，条件恢复后按原回执补送，正文文件�
   hold.release();
   await f.idle(lead);
 });
-
-function blockedRead() {
-  const entered = barrier();
-  const finish = barrier();
-  class Read extends BaseTool {
-    readonly name = 'read_file';
-    readonly description = 'Read fixture';
-    readonly parameters = { type: 'object' as const, properties: {}, required: [] };
-    async run(_args: Record<string, unknown>, context: ToolContext) {
-      entered.release();
-      const signal = context.abortSignal;
-      if (!signal) throw new Error('Expected an abortable tool');
-      await new Promise<void>((resolve, reject) => {
-        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-        void finish.wait().then(resolve);
-      });
-      return 'Read completed';
-    }
-  }
-  return { tool: new Read(), entered: entered.wait, finish: finish.release };
-}
-const read = { toolCalls: [{ name: 'read_file', arguments: {} }] };
 
 it('可恢复暂停不会被结果替换，继续原运行收口后才唤醒', async () => {
   const tool = blockedRead();
@@ -408,6 +280,22 @@ it('同一等待只唤醒一次，原生问卷恢复后另记终态，主控无�
   expect(f.notices(lead)[1].content).toContain('completed');
 });
 
+/** 生产的对话清理流程；删除主控时它会先停掉正在跑的一轮，需要放行脚本模型。 */
+function createCleanup(f: Awaited<ReturnType<typeof open>>, hold: ReturnType<typeof barrier>) {
+  return createConversationCleanupUseCase({
+    gate: createConversationLifecycleGate(), jobs: new SqliteConversationDirectoryCleanupJobPort(f.db),
+    directories: createLocalConversationDirectoryPort({ storageRoot: scenario.directory }),
+    artifacts: { async deleteForConversation() {} }, approvals: new SqliteConversationCommandApprovalPort(f.db),
+    commandCardSettlements: { async deleteForConversationAndWait() {} },
+    activity: { beginStopping() {}, forgetDeletedConversation() {}, async stopAndWait(id) {
+      const stopped = f.flow.stopConversationActivityAndWait(id);
+      hold.release();
+      await stopped;
+    } },
+    facts: createEventStoreConversationFactsPort(f.eventStore), factsDeletion: createEventStoreConversationFactsDeletionPort(f.eventStore),
+  });
+}
+
 it.each(['lead', 'worker', 'project'])('删除 %s 后不再为已失效的关系起轮', async scope => {
   const hold = barrier();
   const f = await open([{ ...answer('Lead'), assertCall: hold.wait }, answer('Report')]);
@@ -416,21 +304,10 @@ it.each(['lead', 'worker', 'project'])('删除 %s 后不再为已失效的关系
   const task = await f.startTask('removed');
   await f.waitFor(task.conversation_id, task.dispatch.run_id);
   await f.host.refresh();
-  const cleanup = createConversationCleanupUseCase({
-    gate: createConversationLifecycleGate(), jobs: new SqliteConversationDirectoryCleanupJobPort(f.db),
-    directories: createLocalConversationDirectoryPort({ storageRoot: directory }),
-    artifacts: { async deleteForConversation() {} }, approvals: new SqliteConversationCommandApprovalPort(f.db),
-    commandCardSettlements: { async deleteForConversationAndWait() {} },
-    activity: { beginStopping() {}, forgetDeletedConversation() {}, async stopAndWait(id) {
-      const stopped = f.flow.stopConversationActivityAndWait(id);
-      if (id === lead) hold.release();
-      await stopped;
-    } },
-    facts: createEventStoreConversationFactsPort(f.eventStore), factsDeletion: createEventStoreConversationFactsDeletionPort(f.eventStore),
-  });
+  const cleanup = createCleanup(f, hold);
   if (scope === 'project') {
     await createProjectDeletionUseCase({ catalog: createSqliteProjectDeletionCatalog(f.db, createProjectLifecycle(f.db)),
-      conversations: cleanup }).requestDeletion(projectId);
+      conversations: cleanup }).requestDeletion(scenario.projectId);
   } else await cleanup.requestDeletion(scope === 'lead' ? lead : task.conversation_id);
   hold.release();
   if (scope === 'worker') await f.idle(lead);
@@ -438,8 +315,53 @@ it.each(['lead', 'worker', 'project'])('删除 %s 后不再为已失效的关系
   expect(f.host.links().links).toEqual([]);
   if (scope === 'lead') expect(f.host.reader.findByConversation(task.conversation_id)?.lead_conversation_id).toBeNull();
   else expect(f.host.reader.findByConversation(task.conversation_id)).toBeNull();
-  expect(f.db.prepare("SELECT count(*) AS n FROM conversation_deliveries WHERE state='pending'").get()).toEqual({ n: 0 });
+  // 只有单独删除被派对话时，主控才需要知道这件事没了；那条提醒不为自己起一轮。
+  expect(f.db.prepare("SELECT count(*) AS n FROM conversation_deliveries WHERE state='pending'").get()).toEqual({ n: scope === 'worker' ? 1 : 0 });
   expect(f.ai.getCalls()).toHaveLength(2);
+});
+
+it.each(['running', 'finished'])('用户删除 %s 的被派对话，主控不为此单独起轮，用户下次发话时得知', async stage => {
+  const hold = barrier();
+  const work = barrier();
+  const f = await open([{ ...answer('Lead'), assertCall: hold.wait }, { ...answer('Work'), assertCall: work.wait }, answer('Understood')]);
+  const root = await f.send(lead);
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(1));
+  const task = await f.startTask('gone');
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(2));
+  if (stage === 'finished') {
+    work.release();
+    await f.waitFor(task.conversation_id, task.dispatch.run_id);
+    await f.host.refresh();
+  }
+  await createCleanup(f, work).requestDeletion(task.conversation_id);
+  hold.release();
+  await f.waitFor(lead, root.runId);
+  await f.host.refresh();
+  expect(f.count(lead)).toBe(1);
+  const next = await f.send(lead, 'How is it going?');
+  await f.waitFor(lead, next.runId);
+  expect(f.notices(lead)).toHaveLength(1);
+  expect(f.notices(lead)[0].content).toContain('deleted');
+  expect(f.notices(lead)[0].content).toContain(task.id);
+});
+
+it('主控对话换成别的角色后结果先留着，不替用户启动那个角色，换回来才送达', async () => {
+  const hold = barrier();
+  const f = await open([{ ...answer('Lead'), assertCall: hold.wait }, answer('Work'), answer('Reviewed')]);
+  const root = await f.send(lead);
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(1));
+  const task = await f.startTask('role');
+  await f.waitFor(task.conversation_id, task.dispatch.run_id);
+  await f.eventStore.updateSelectedAgent(lead, ConversationSelectedAgentIdSchema.parse('research_v1'), scenario.projectId);
+  hold.release();
+  await f.waitFor(lead, root.runId);
+  await f.host.refresh();
+  expect(f.count(lead)).toBe(1);
+  expect(f.db.prepare(`SELECT state FROM conversation_deliveries WHERE source='delegation_result'`).all()).toEqual([{ state: 'pending' }]);
+  await f.eventStore.updateSelectedAgent(lead, ConversationSelectedAgentIdSchema.parse('default'), scenario.projectId);
+  await vi.waitFor(() => expect(f.notices(lead)).toHaveLength(1));
+  await f.idle(lead);
+  expect(f.db.prepare('SELECT agent_spec_id AS agent FROM runs WHERE conversation_id=?').all(lead)).toEqual([{ agent: 'default' }, { agent: 'default' }]);
 });
 
 it('审批时释放名额，拒绝后同一派单不能续派，等待和完成各登记一次', async () => {
@@ -465,7 +387,7 @@ it('审批时释放名额，拒绝后同一派单不能续派，等待和完成�
   f.pending.push(CommandApprovalPendingProjectionV1Schema.parse({ protocol_version: 1, kind: 'command_approval_pending_projection',
     approval_request_id: 'command_approval_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4d21',
     conversation_id: task.conversation_id, agent_run_id: task.dispatch.run_id, origin_tool_call_id: 'shell-call',
-    command_execution_id: 'command_execution_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4d21', command: 'rm example', cwd: directory,
+    command_execution_id: 'command_execution_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4d21', command: 'rm example', cwd: scenario.directory,
     reasons: [{ type: 'fixed_risk_rule', rule_id: 'macos.delete.file', category: 'delete' }],
     available_choices: ['allow_once','deny'], requested_at_ms: Date.now(), status: 'awaiting_reply' }));
   await f.host.refresh();
@@ -612,9 +534,9 @@ it('派活、决策答复和叫醒主控都沿用用户为对话选的模型与�
   vi.spyOn(modelCatalog, 'getModel').mockImplementation(id => [fixture, chosen].find(model => model.id === id));
   const hold = barrier();
   const f = await open([{ ...answer('Lead'), assertCall: hold.wait }, answer('Work'), answer('Selection'), answer('Reviewed')]);
-  await f.flow.nextDetached({ conversation_id: lead, project_id: projectId,
+  await f.flow.nextDetached({ conversation_id: lead, project_id: scenario.projectId,
     new_events: [{ type: 'user_input', content: 'User request', timestamp: Date.now(), source: 'user' }],
-    options: { promptKey: 'default', model_id: chosen.id, reasoning_effort: 'high', project_metadata: { id: projectId } } });
+    options: { promptKey: 'default', model_id: chosen.id, reasoning_effort: 'high', project_metadata: { id: scenario.projectId } } });
   await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(1));
   const task = await f.startTask('model');
   await f.waitFor(task.conversation_id, task.dispatch.run_id);

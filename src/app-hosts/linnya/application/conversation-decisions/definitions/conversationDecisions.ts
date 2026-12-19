@@ -11,6 +11,7 @@ import type {
 } from '@app/schemas/conversation-decisions';
 import type { ConversationDelegationReader } from '../../conversation-delegation/definitions/conversationDelegation';
 import type { ConversationDeliveryPort } from '../../conversation-delivery/definitions/conversationDelivery';
+import type { RunDescriptor } from '../../run-resumption';
 
 /** 落库的事实。轮到谁处理、材料变没变、答复送没送到都随别处的事实变化，读取时现算，不存。 */
 export interface StoredDecision {
@@ -59,6 +60,8 @@ export interface DecisionImageContent {
 export interface DecisionCaller {
   readonly conversationId: string;
   readonly runId: string;
+  /** 这次运行冻结的权限。主控替人拿主意时，答复不能让收件对话超出它自己的权限。 */
+  readonly commandPermission: RunDescriptor['commandPermission'];
 }
 
 export type DecisionRejectionCode =

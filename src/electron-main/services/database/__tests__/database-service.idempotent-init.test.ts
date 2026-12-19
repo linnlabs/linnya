@@ -156,6 +156,14 @@ describe('DatabaseService.initialize() — createTables-always invariants', () =
         'conversation_command_approvals', // 简单命令的对话级批准记忆
         'project_progress_documents', // 工作台的进展文档指定
         'conversation_decisions', // Agent 提交给人选择的方案与答复
+        'conversation_deliveries', // Host 负责送进对话的持久消息
+        'conversation_delivery_ceilings',
+        'conversation_model_choices', // Host 自己起轮时沿用的模型选择
+        'conversation_delegations', // 主控派活关系、派单与提醒
+        'conversation_dispatches',
+        'conversation_delegated_runs',
+        'conversation_delegation_wakes',
+        'conversation_delegation_user_runs',
         'engine_checkpoints', // checkpointer（曾经的漏配 case）
         'engine_telemetry', // telemetry（曾经的漏配 case）
         'installed_plugins', // plugin lifecycle core state

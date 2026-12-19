@@ -24,7 +24,7 @@ const payload = z.object({
   conversationId: z.string().min(1),
   content: z.string().trim().min(1),
   source: z.enum(['decision_answer', 'delegation_message', 'delegation_result']),
-  timing: z.enum(['next_step', 'when_idle']),
+  timing: z.enum(['next_step', 'when_idle', 'with_next_round']),
   summary: HostNotificationSummarySchema,
 });
 const row = payload.extend({
@@ -34,8 +34,11 @@ const row = payload.extend({
   internal_data_access: CommandInternalDataAccessSchema.nullable(),
 });
 const selection = `SELECT d.id, d.conversation_id AS conversationId, d.event_id AS eventId, d.content,
-  d.summary, d.source, d.timing, c.permission_level, c.internal_data_access
-  FROM conversation_deliveries d LEFT JOIN conversation_dispatches c ON c.delivery_id = d.id`;
+  d.summary, d.source, d.timing,
+  COALESCE(c.permission_level, l.permission_level) AS permission_level,
+  COALESCE(c.internal_data_access, l.internal_data_access) AS internal_data_access
+  FROM conversation_deliveries d LEFT JOIN conversation_dispatches c ON c.delivery_id = d.id
+  LEFT JOIN conversation_delivery_ceilings l ON l.delivery_id = d.id`;
 const stateSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('pending') }),
   z.object({ state: z.literal('cancelled') }),
@@ -92,6 +95,12 @@ export function createConversationDeliveryStore(db: Database.Database) {
         item.content,
         JSON.stringify(item.summary)
       );
+      if (input.ceiling) {
+        db.prepare(
+          `INSERT INTO conversation_delivery_ceilings (delivery_id,permission_level,internal_data_access)
+          VALUES (?,?,?)`
+        ).run(item.id, input.ceiling.permission_level, input.ceiling.internal_data_access);
+      }
     },
     read(ids: readonly string[]): ReadonlyMap<string, ConversationDeliveryState> {
       const items = db
