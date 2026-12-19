@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { randomBytes } from 'node:crypto';
 import { convertDataContentToBase64String, wrapLanguageModel } from 'ai';
 import type { LanguageModelV4, LanguageModelV4FilePart, LanguageModelV4Prompt } from '@ai-sdk/provider';
@@ -7,37 +8,20 @@ import type { AiSdkLanguageModelFactoryEntry, AiSdkLanguageModelFactoryInput } f
 const MIN_IMAGE_BYTES = 1024 * 1024;
 // Base64 每 3 字节生成 4 字符。只有末块可以出现 padding。
 const CHUNK_BYTES = 3 * 128 * 1024;
-// 发送切片跨越图片和文本边界，独立于编码块大小。减少逐块异步拉取，仍允许上传途中取消。
-const READ_BYTES = 1024 * 1024;
 const INDEX_LENGTH = 8;
 
 function imageIndex(index: number): string {
   return String(index).padStart(INDEX_LENGTH, '0');
 }
 
-// Node 24.18.1 的原生 Blob 流读完后仍持有底层字节。用切片读取，避免 Fetch 为
-// 整个 Buffer 另建重放副本和发送副本。每个流独立计数，307 重发时仍从头开始。
-class ImageRequestBody extends Blob {
-  override stream() {
-    let offset = 0;
-    return new ReadableStream({
-      type: 'bytes',
-      pull: async controller => {
-        const part = this.slice(offset, offset + READ_BYTES);
-        offset += part.size;
-        controller.enqueue(new Uint8Array(await part.arrayBuffer()));
-        if (offset === this.size) controller.close();
-      },
-    });
-  }
-}
-
-function encodeImage(bytes: Uint8Array): Blob {
+function encodeImage(bytes: Uint8Array, scratch: Buffer<ArrayBuffer>): Blob {
   // 单张大图也要逐块封存，避免同时保留整张图的 Base64 字符串与编码后的字节。
   const chunks: Blob[] = [];
   for (let start = 0; start < bytes.length; start += CHUNK_BYTES) {
     const chunk = bytes.subarray(start, start + CHUNK_BYTES);
-    chunks.push(new Blob([convertDataContentToBase64String(chunk)]));
+    // Base64 只含 ASCII。Blob 构造时复制有效字节，下一块可重用同一缓冲区，尾块不带旧数据。
+    const length = scratch.write(convertDataContentToBase64String(chunk), 'ascii');
+    chunks.push(new Blob([scratch.subarray(0, length)]));
   }
   return new Blob(chunks);
 }
@@ -50,6 +34,7 @@ function restoreImages(body: BodyInit | null | undefined, marker: string, images
   const parts: BlobPart[] = [fragments[0]];
   // 同批资产可在多条消息中出现。只复用同一个视图，不能按底层 buffer 合并切片。
   const encoded = new Map<Uint8Array, Blob>();
+  const scratch = Buffer.alloc(CHUNK_BYTES / 3 * 4);
   for (const [index, bytes] of images.entries()) {
     const suffix = fragments[index + 1];
     if (!suffix.startsWith(`${imageIndex(index)}"`)) {
@@ -57,12 +42,13 @@ function restoreImages(body: BodyInit | null | undefined, marker: string, images
     }
     let image = encoded.get(bytes);
     if (!image) {
-      image = encodeImage(bytes);
+      image = encodeImage(bytes, scratch);
       encoded.set(bytes, image);
     }
     parts.push(image, suffix.slice(INDEX_LENGTH));
   }
-  return new ImageRequestBody(parts);
+  // 原生流按块读取，避免手动切片再 arrayBuffer() 时把各段合并成第二份发送缓冲区。
+  return new Blob(parts);
 }
 
 function prepareImages(prompt: LanguageModelV4Prompt, toolImages: boolean, send: typeof fetch) {
