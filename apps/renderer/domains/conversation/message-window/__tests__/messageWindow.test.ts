@@ -1324,6 +1324,40 @@ describe('message-window DTO adapter', () => {
     expect(store.rows).toEqual([]);
   });
 
+  it('在本窗口新建的对话还没有历史窗口时，后台检查接纳别处写入的新一轮，且不进入加载态', async () => {
+    const store = useMessageWindowStore();
+    const pending = createDeferred<UiMessagesWindowDto>();
+    const live = [createTestUserMessage({ id: 'live-user', content: '只在本窗口出现过的一句话' })];
+    const refresh = refreshCurrentWindow('conversation-a', {
+      store, readLiveMessages: () => live, api: createApi({ tail: pending.promise }),
+    });
+
+    expect(store.status).toBe('idle');
+    pending.resolve(createConversationWindowDto('conversation-a', 'woken-answer', '主控被叫醒后的回答'));
+
+    await expect(refresh).resolves.toBe('updated');
+    expect(store.status).toBe('ready');
+    expect(store.rows.map(row => row.messageId)).toEqual(['woken-answer']);
+  });
+
+  it('接纳首个窗口期间用户打开了别的对话，迟到的答复不占用当前窗口', async () => {
+    const store = useMessageWindowStore();
+    const pending = createDeferred<UiMessagesWindowDto>();
+    const live = [createTestUserMessage({ id: 'live-user', content: '只在本窗口出现过的一句话' })];
+    const refresh = refreshCurrentWindow('conversation-a', {
+      store, readLiveMessages: () => live, api: createApi({ tail: pending.promise }),
+    });
+    await loadTail('conversation-b', {}, {
+      store, readLiveMessages: readNoLiveMessages,
+      api: createApi({ tail: createConversationWindowDto('conversation-b', 'message-b', '另一段对话') }),
+    });
+    pending.resolve(createConversationWindowDto('conversation-a', 'woken-answer', '主控被叫醒后的回答'));
+
+    await expect(refresh).resolves.toBe('superseded');
+    expect(store.conversationId).toBe('conversation-b');
+    expect(store.rows.map(row => row.messageId)).toEqual(['message-b']);
+  });
+
   it('keeps the latest conversation window when an older tail response arrives late', async () => {
     const store = useMessageWindowStore();
     const firstResponse = createDeferred<UiMessagesWindowDto>();
