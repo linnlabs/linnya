@@ -46,7 +46,8 @@ interface ProjectionStateSqlRow {
   revision: number;
 }
 
-interface SortSeqRow {
+interface AnchorSqlRow {
+  message_id: string;
   sort_seq: number;
 }
 
@@ -104,8 +105,12 @@ export interface UiMessagesPreparing {
 export interface UiMessagesAnchorNotFound {
   readonly status: 'anchor-not-found';
   readonly conversation_id: string;
-  readonly anchor_message_id: string;
+  readonly anchor_message_id?: string;
+  readonly run_id?: string;
 }
+
+/** around 的锚点：消息 ID，或按运行定位到该运行在对话中的最后一条可见消息。 */
+export type UiMessagesAroundAnchor = string | { readonly runId: string };
 
 export type UiMessagesWindowResult =
   | UiMessagesWindowReady
@@ -310,76 +315,91 @@ export function readRunFinalAnswer(
 export function readAround(
   db: Database.Database,
   conversationId: string,
-  anchorMessageId: string,
+  anchor: UiMessagesAroundAnchor,
   limit: number,
   scope?: ConversationUiWindowCollapseScope,
 ): UiMessagesWindowResult {
-  const state = readReadyProjectionState(db, conversationId);
-  if (!state) {
-    return { status: 'preparing', conversation_id: conversationId };
-  }
+  // 锚点解析与窗口行必须来自同一个读取快照，不能混合并发 writer 的代次。
+  return db.transaction((): UiMessagesWindowResult => {
+    const state = readReadyProjectionState(db, conversationId);
+    if (!state) {
+      return { status: 'preparing', conversation_id: conversationId };
+    }
 
-  const anchor = db
-    .prepare<unknown[], SortSeqRow>(`
-      SELECT sort_seq
-      FROM conversation_ui_messages
-      WHERE conversation_id = ?
-        AND message_id = ?
-        AND ${VISIBLE_ROW_SQL}
-      LIMIT 1
-    `)
-    .get(conversationId, anchorMessageId);
+    const anchorRowIdentity = typeof anchor === 'string'
+      ? db
+        .prepare<unknown[], AnchorSqlRow>(`
+          SELECT message_id, sort_seq
+          FROM conversation_ui_messages
+          WHERE conversation_id = ?
+            AND message_id = ?
+            AND ${VISIBLE_ROW_SQL}
+          LIMIT 1
+        `)
+        .get(conversationId, anchor)
+      : db
+        .prepare<unknown[], AnchorSqlRow>(`
+          SELECT message_id, sort_seq
+          FROM conversation_ui_messages
+          WHERE conversation_id = ?
+            AND run_id = ?
+            AND ${VISIBLE_ROW_SQL}
+          ORDER BY sort_seq DESC
+          LIMIT 1
+        `)
+        .get(conversationId, anchor.runId);
 
-  if (!anchor) {
-    return {
-      status: 'anchor-not-found',
-      conversation_id: conversationId,
-      anchor_message_id: anchorMessageId,
-    };
-  }
+    if (!anchorRowIdentity) {
+      return {
+        status: 'anchor-not-found',
+        conversation_id: conversationId,
+        ...(typeof anchor === 'string' ? { anchor_message_id: anchor } : { run_id: anchor.runId }),
+      };
+    }
 
-  const filter = buildWindowRowFilter(db, conversationId, scope);
-  const beforeLimit = Math.floor((limit - 1) / 2);
-  const afterLimit = limit - 1 - beforeLimit;
-  const beforeRows = db
-    .prepare<unknown[], UiMessageSqlRow>(`
-      SELECT *
-      FROM ${UI_ROWS_WITH_EVENT_SOURCES}
-      WHERE conversation_id = ?
-        AND ${filter.sql}
-        AND sort_seq < ?
-      ORDER BY sort_seq DESC
-      LIMIT ?
-    `)
-    .all(conversationId, ...filter.params, anchor.sort_seq, beforeLimit)
-    .reverse();
-  const anchorRow = db
-    .prepare<unknown[], UiMessageSqlRow>(`
-      SELECT *
-      FROM ${UI_ROWS_WITH_EVENT_SOURCES}
-      WHERE conversation_id = ? AND message_id = ?
-      LIMIT 1
-    `)
-    .get(conversationId, anchorMessageId);
-  const afterRows = db
-    .prepare<unknown[], UiMessageSqlRow>(`
-      SELECT *
-      FROM ${UI_ROWS_WITH_EVENT_SOURCES}
-      WHERE conversation_id = ?
-        AND ${filter.sql}
-        AND sort_seq > ?
-      ORDER BY sort_seq ASC
-      LIMIT ?
-    `)
-    .all(conversationId, ...filter.params, anchor.sort_seq, afterLimit);
+    const filter = buildWindowRowFilter(db, conversationId, scope);
+    const beforeLimit = Math.floor((limit - 1) / 2);
+    const afterLimit = limit - 1 - beforeLimit;
+    const beforeRows = db
+      .prepare<unknown[], UiMessageSqlRow>(`
+        SELECT *
+        FROM ${UI_ROWS_WITH_EVENT_SOURCES}
+        WHERE conversation_id = ?
+          AND ${filter.sql}
+          AND sort_seq < ?
+        ORDER BY sort_seq DESC
+        LIMIT ?
+      `)
+      .all(conversationId, ...filter.params, anchorRowIdentity.sort_seq, beforeLimit)
+      .reverse();
+    const anchorRow = db
+      .prepare<unknown[], UiMessageSqlRow>(`
+        SELECT *
+        FROM ${UI_ROWS_WITH_EVENT_SOURCES}
+        WHERE conversation_id = ? AND message_id = ?
+        LIMIT 1
+      `)
+      .get(conversationId, anchorRowIdentity.message_id);
+    const afterRows = db
+      .prepare<unknown[], UiMessageSqlRow>(`
+        SELECT *
+        FROM ${UI_ROWS_WITH_EVENT_SOURCES}
+        WHERE conversation_id = ?
+          AND ${filter.sql}
+          AND sort_seq > ?
+        ORDER BY sort_seq ASC
+        LIMIT ?
+      `)
+      .all(conversationId, ...filter.params, anchorRowIdentity.sort_seq, afterLimit);
 
-  return buildWindowResult(
-    db,
-    conversationId,
-    state.revision,
-    anchorRow ? [...beforeRows, anchorRow, ...afterRows] : [...beforeRows, ...afterRows],
-    filter,
-  );
+    return buildWindowResult(
+      db,
+      conversationId,
+      state.revision,
+      anchorRow ? [...beforeRows, anchorRow, ...afterRows] : [...beforeRows, ...afterRows],
+      filter,
+    );
+  }).deferred();
 }
 
 export function readTurnIndex(

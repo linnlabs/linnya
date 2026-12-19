@@ -1052,6 +1052,30 @@ describe('message-window DTO adapter', () => {
     expect(store.status).toBe('preparing');
   });
 
+  it('loadAround 复用同一请求归属，按运行换窗', async () => {
+    const store = useMessageWindowStore();
+    const aroundDto = createWindowDto([
+      createMessageDto({ message_id: 'run-target', sort_seq: 42, content: 'run target' }),
+    ]);
+    const baseApi = createApi({ around: aroundDto });
+    const anchors: unknown[] = [];
+    const api: MessageWindowApiPort = {
+      ...baseApi,
+      readAround: async (conversationId, anchor, limit) => {
+        anchors.push({ conversationId, anchor, limit });
+        return baseApi.readAround(conversationId, anchor, limit);
+      },
+    };
+
+    await expect(loadAround('conv-window', { runId: 'run-1' }, {}, {
+      store,
+      readLiveMessages: readNoLiveMessages,
+      api,
+    })).resolves.toBe('replaced');
+    expect(anchors).toEqual([{ conversationId: 'conv-window', anchor: { runId: 'run-1' }, limit: 80 }]);
+    expect(store.rows.map(row => row.messageId)).toEqual(['run-target']);
+  });
+
   it('reloads tail instead of prepending when the before window revision is stale', async () => {
     const store = useMessageWindowStore();
     const tailDto = createWindowDto([

@@ -561,6 +561,81 @@ describe('sqlite UI messages reader', () => {
     db.close();
   });
 
+  it('按运行换窗时取该运行最后一条可见消息作锚点，收起过程行时仍能回到那一轮', () => {
+    const db = createDb();
+    const conversationId = 'conv-reader-around-run';
+    seedConversation(db, conversationId);
+    seedProjectionState(db, conversationId, 'ready', 4);
+    const setPayload = (messageId: string, payload: unknown): void => {
+      db.prepare('UPDATE conversation_ui_messages SET payload_json = ? WHERE message_id = ?')
+        .run(JSON.stringify(payload), messageId);
+    };
+    seedMessage(db, conversationId, {
+      messageId: 'user-early', sortSeq: 1, messageType: 'user_input', content: '早期问题', runId: 'run-early',
+    });
+    setPayload('user-early', { agent_work: { duration_ms: 900, ended_at: 300, outcome: 'completed' } });
+    seedMessage(db, conversationId, {
+      messageId: 'say-early', sortSeq: 2, messageType: 'tool_preamble', runId: 'run-early',
+    });
+    setPayload('say-early', {
+      answer_id: 'say-early', is_complete: true, completion_reason: 'tool_call', first_token_at: 200,
+    });
+    seedMessage(db, conversationId, {
+      messageId: 'tool-early', sortSeq: 3, messageType: 'tool_calls', runId: 'run-early',
+    });
+    setPayload('tool-early', {
+      tool_call_id: 'call-tool-early', tool_name: 'shell', status: 'success', phase: 'complete',
+      data: { ok: true }, started_at: 290, completed_at: 300,
+    });
+    seedMessage(db, conversationId, {
+      messageId: 'answer-early', sortSeq: 4, content: '早期回答', runId: 'run-early',
+    });
+    // 隐藏行不是“可见消息”，不能抢走锚点。
+    seedMessage(db, conversationId, {
+      messageId: 'hidden-early', sortSeq: 5, presentation: 'hidden', runId: 'run-early',
+    });
+    seedMessage(db, conversationId, {
+      messageId: 'hidden-only', sortSeq: 6, presentation: 'hidden', runId: 'run-hidden',
+    });
+    for (let turn = 1; turn <= 60; turn += 1) {
+      const seq = 10 + turn * 2;
+      seedMessage(db, conversationId, {
+        messageId: `user-later-${turn}`, sortSeq: seq, messageType: 'user_input', content: `问题 ${turn}`, runId: `run-later-${turn}`,
+      });
+      seedMessage(db, conversationId, {
+        messageId: `answer-later-${turn}`, sortSeq: seq + 1, content: `回答 ${turn}`, runId: `run-later-${turn}`,
+      });
+    }
+
+    const around = readAround(db, conversationId, { runId: 'run-early' }, 6);
+    if (around.status !== 'ready') throw new Error('expected ready around window');
+    expect(around.messages.map(message => message.message_id)).toEqual([
+      'say-early', 'tool-early', 'answer-early', 'user-later-1', 'answer-later-1', 'user-later-2',
+    ]);
+    expect(around.has_more_before).toBe(true);
+    expect(around.has_more_after).toBe(true);
+
+    const scope = { fullTurnIds: [], keptToolNames: [] };
+    const collapsed = readAround(db, conversationId, { runId: 'run-early' }, 6, scope);
+    if (collapsed.status !== 'ready') throw new Error('expected ready collapsed around window');
+    expect(collapsed.messages.map(message => message.message_id)).toEqual([
+      'user-early', 'answer-early', 'user-later-1', 'answer-later-1', 'user-later-2',
+    ]);
+    expect(collapsed.foldable_turn_ids).toEqual(['user-early']);
+
+    expect(readAround(db, conversationId, { runId: 'run-missing' }, 6, scope)).toEqual({
+      status: 'anchor-not-found',
+      conversation_id: conversationId,
+      run_id: 'run-missing',
+    });
+    expect(readAround(db, conversationId, { runId: 'run-hidden' }, 6)).toEqual({
+      status: 'anchor-not-found',
+      conversation_id: conversationId,
+      run_id: 'run-hidden',
+    });
+    db.close();
+  });
+
   it('returns ready empty windows and preparing state without inventing rows', () => {
     const db = createDb();
     const readyConversationId = 'conv-reader-empty';

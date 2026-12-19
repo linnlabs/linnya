@@ -64,7 +64,12 @@ import type {
   EditUserMessageCommand,
   RegenerateUserMessageCommand,
 } from '../definitions/userMessageContent';
-import type { MessageWindowLoadMode, MessageWindowStatus } from '../message-window';
+import {
+  loadAround,
+  readConversationLiveMessages,
+  type MessageWindowLoadMode,
+  type MessageWindowStatus,
+} from '../message-window';
 import { useConversationScrollController } from './conversationView/composables/useConversationScrollController';
 import { useConversationTimelinePositions } from './conversationView/composables/useConversationTimelinePositions';
 import { useStreamingScrollGlide } from './conversationView/composables/useStreamingScrollGlide';
@@ -95,10 +100,7 @@ import type { ConversationUiWindowLeadingTurn } from '@app/schemas';
 import { useRunStatusRow } from '../shared/execution-presentation';
 import { useTurnWorkFoldRows } from '../features/turn-work-fold';
 import { useDecisionCardRows } from '../features/decision-cards';
-import {
-  findDecisionCardRowIndex,
-  isJumpableDecisionCard,
-} from '../features/decision-cards/navigation';
+import { locateDecisionCardInConversation } from '../features/decision-cards/navigation';
 import { readToolMessageActivity, readToolMessageStatusFacts } from './tools/registry';
 
 /**
@@ -495,16 +497,23 @@ const scrollToMessage = async (messageId: string): Promise<boolean> => {
   return true;
 };
 
-/** 等决策卡列表就绪后定位到目标卡；已撤回、替换、删除或不在当前历史窗口里时停在原位。 */
-const locateDecisionCard = async (decisionCardId: string, signal: AbortSignal): Promise<boolean> => {
-  const cards = await decisionCards.refreshForJump();
-  if (signal.aborted) return false;
-  const targetCard = cards.find(card => card.id === decisionCardId);
-  if (!targetCard || !isJumpableDecisionCard(targetCard)) return false;
-  await nextTick();
-  if (signal.aborted || findDecisionCardRowIndex(displayRows.value, decisionCardId) < 0) return false;
-  return scrollToDecisionCard(decisionCardId, signal);
-};
+/** 等决策卡列表就绪后定位到目标卡；不在当前窗口时按卡所属运行换一次窗再定位，已撤回、替换或删除时停在原位。 */
+const locateDecisionCard = (decisionCardId: string, signal: AbortSignal): Promise<boolean> => (
+  locateDecisionCardInConversation({
+    conversationId: props.conversationId,
+    decisionCardId,
+    signal,
+    refreshCards: decisionCards.refreshForJump,
+    rows: displayRows,
+    loadAroundRun: (runId, jumpSignal) => loadAround(
+      props.conversationId,
+      { runId },
+      { signal: jumpSignal },
+      { readLiveMessages: readConversationLiveMessages },
+    ),
+    scrollToDecisionCard: (cardId, jumpSignal) => scrollToDecisionCard(cardId, jumpSignal),
+  })
+);
 
 defineExpose({
   scrollToBottomManual,

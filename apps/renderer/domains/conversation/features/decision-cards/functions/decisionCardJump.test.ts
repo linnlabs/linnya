@@ -7,6 +7,7 @@ import {
   findDecisionCardRowIndex,
   isDecisionCardVisibleInViewport,
   isJumpableDecisionCard,
+  resolveDecisionCardRunId,
   resolveDecisionCardTargetScrollOffset,
 } from './decisionCardJump';
 
@@ -47,6 +48,18 @@ describe('decisionCardJump 纯规则', () => {
     expect(isJumpableDecisionCard({ status: 'answered' })).toBe(true);
     expect(isJumpableDecisionCard({ status: 'withdrawn' })).toBe(false);
     expect(isJumpableDecisionCard({ status: 'replaced' })).toBe(false);
+  });
+
+  it('卡在这段对话里跟着提出它或转交它的运行', () => {
+    const forwarded = createCard({
+      conversation_id: 'worker',
+      run_id: 'worker-run',
+      forward: { conversation_id: 'lead', run_id: 'lead-run', recommendation: '放在主控里', forwarded_at: 2 },
+    });
+    expect(resolveDecisionCardRunId(createCard(), 'conv-1')).toBe('run-1');
+    expect(resolveDecisionCardRunId(forwarded, 'worker')).toBe('worker-run');
+    expect(resolveDecisionCardRunId(forwarded, 'lead')).toBe('lead-run');
+    expect(resolveDecisionCardRunId(createCard({ conversation_id: 'worker' }), 'other')).toBeNull();
   });
 
   it('按卡片 ID 在虚拟行中查找所在行索引', () => {

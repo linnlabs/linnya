@@ -11,6 +11,18 @@ export function isJumpableDecisionCard(card: Pick<DecisionCard, 'status'>): bool
   return card.status === 'open' || card.status === 'answered';
 }
 
+/**
+ * 卡片在这段对话里跟着哪一次运行显示：提出它的对话跟着提出它的运行，转交到的对话跟着转交那一轮。
+ * 插入卡片行与定位卡片共用这一条判断。
+ */
+export function resolveDecisionCardRunId(
+  card: Pick<DecisionCard, 'conversation_id' | 'run_id' | 'forward'>,
+  conversationId: string,
+): string | null {
+  const runId = card.conversation_id === conversationId ? card.run_id : card.forward?.run_id;
+  return runId ?? null;
+}
+
 export function findDecisionCardRowIndex(rows: readonly ConversationVisualRow[], decisionCardId: string): number {
   return rows.findIndex(row => row.kind === 'decision-cards' && row.cards.some(card => card.id === decisionCardId));
 }

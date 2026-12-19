@@ -47,9 +47,14 @@ export const UiMessagesCursorQuerySchema = UiMessagesLimitQuerySchema.extend({
   cursor: z.coerce.number().int().positive(),
 });
 
-export const UiMessagesAroundQuerySchema = UiMessagesLimitQuerySchema.extend({
-  anchor_message_id: z.string().trim().min(1),
-});
+export const UiMessagesAroundQuerySchema = z.xor([
+  UiMessagesLimitQuerySchema.extend({
+    anchor_message_id: z.string().trim().min(1),
+  }),
+  UiMessagesLimitQuerySchema.extend({
+    run_id: z.string().trim().min(1),
+  }),
+]);
 
 export const SubrunTraceQuerySchema = z.object({
   parent_tool_call_id: z.string().trim().min(1),
@@ -96,7 +101,8 @@ export type UiMessagesWindowResponse =
   | {
       readonly status: 'anchor-not-found';
       readonly conversation_id: string;
-      readonly anchor_message_id: string;
+      readonly anchor_message_id?: string;
+      readonly run_id?: string;
     };
 
 export type UiMessagesRefreshResponse = UiMessagesWindowResponse | {

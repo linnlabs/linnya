@@ -28,6 +28,7 @@ export {
   type SubrunTraceReadOptions,
   type SubrunTraceResult,
   type UiMessageView,
+  type UiMessagesAroundAnchor,
   type UiMessagesWindowResult,
 } from './sqliteUiMessagesReader';
 export type {

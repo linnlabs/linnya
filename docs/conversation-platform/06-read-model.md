@@ -51,6 +51,8 @@ live 槽为空只说明本次运行还没投影过东西，不说明会话是新
 | `loadAfter` | 向下补齐 |
 | `loadAround` | timeline 跳转到窗口外轮次 |
 
+`around` 可用 `anchor_message_id` 或 `run_id` 指定锚点，二者必须且只能给一个；给 `run_id` 时取这段对话中该运行最后一条可见消息作为锚点换窗。
+
 ### 2.1 响应式边界
 
 不可变 window row 使用 `markRaw`，**只有外层数组参与响应式**。更新只能替换行 / 替换数组，禁止原地改 row 或 message。

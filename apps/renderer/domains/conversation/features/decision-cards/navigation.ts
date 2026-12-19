@@ -6,3 +6,4 @@ export {
 } from './functions/decisionCardJump';
 export { resolveMountedDecisionCardScroll } from './orchestration/decisionCardElement';
 export { clearDecisionCardJump, requestDecisionCardJump, useDecisionCardJump } from './orchestration/useDecisionCardJump';
+export { locateDecisionCardInConversation } from './orchestration/locateDecisionCard';

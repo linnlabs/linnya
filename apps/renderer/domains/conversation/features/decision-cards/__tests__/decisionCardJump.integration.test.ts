@@ -28,11 +28,11 @@ import type { DecisionCardPort } from '../definitions/decisionCardPort';
 import {
   clearDecisionCardJump,
   DECISION_CARD_SCROLL_TOP_OFFSET_PX,
-  findDecisionCardRowIndex,
-  isJumpableDecisionCard,
+  locateDecisionCardInConversation,
   requestDecisionCardJump,
   useDecisionCardJump,
 } from '../navigation';
+import type { LoadAroundResult } from '../../../message-window';
 import { findDecisionCardElement } from '../orchestration/decisionCardElement';
 import { useDecisionCardRows } from '../orchestration/useDecisionCardRows';
 import { registerDecisionCardPort } from '../registry/decisionCardPort';
@@ -75,13 +75,13 @@ function makeCard(patch: Partial<DecisionCardFact> = {}): DecisionCardFact {
   };
 }
 
-function buildConversationRows(turnCount: number): {
+function buildConversationRows(turnCount: number, firstTurn = 1): {
   readonly messages: BaseMessage[];
   readonly rows: ConversationVisualRow[];
 } {
   const messages: BaseMessage[] = [];
   const rows: ConversationVisualRow[] = [];
-  for (let turn = 1; turn <= turnCount; turn += 1) {
+  for (let turn = firstTurn; turn < firstTurn + turnCount; turn += 1) {
     const runId = `run-${turn}`;
     const userId = `user-${turn}`;
     const answerId = `answer-${turn}`;
@@ -134,12 +134,14 @@ describe('对话内决策卡定位业务流程', () => {
   let pinia: Pinia;
   let listCardsImpl: (conversationId: string) => Promise<readonly DecisionCardFact[]>;
   let notifyCardsChanged: () => void;
+  let loadAroundRunImpl: (runId: string, signal: AbortSignal) => Promise<LoadAroundResult>;
 
   beforeEach(() => {
     pinia = createPinia();
     setActivePinia(pinia);
     listCardsImpl = async () => [];
     notifyCardsChanged = () => undefined;
+    loadAroundRunImpl = async () => 'preparing';
     const port: DecisionCardPort = {
       list: conversationId => listCardsImpl(conversationId),
       read: async () => { throw new Error('unused'); },
@@ -166,13 +168,17 @@ describe('对话内决策卡定位业务流程', () => {
   async function mountConversationHarness(options: {
     readonly turnCount?: number;
     readonly initialSubrunDetail?: boolean;
+    readonly conversationId?: string;
+    readonly firstTurn?: number;
   } = {}) {
-    const conversationId = ref('conv-long');
+    const conversationId = ref(options.conversationId ?? 'conv-long');
     const contentPhase = ref<ConversationContentPhase>('ready');
     const hasSubrunDetail = ref(options.initialSubrunDetail ?? false);
-    const base = buildConversationRows(options.turnCount ?? 25);
+    const firstTurn = options.firstTurn ?? 1;
+    const base = buildConversationRows(options.turnCount ?? 25, firstTurn);
     const messages = shallowRef<BaseMessage[]>(base.messages);
     const baseRows = shallowRef<ConversationVisualRow[]>(base.rows);
+    let highestTurn = firstTurn + (options.turnCount ?? 25) - 1;
 
     const scrollViewportRef = ref<HTMLElement | null>(null);
     const conversationRootRef = ref<HTMLElement | undefined>(undefined);
@@ -225,15 +231,17 @@ describe('对话内决策卡定位业务流程', () => {
         });
         readTotalHeight = () => virtualizer.totalHeight.value;
 
-        const locateCard = async (decisionCardId: string, signal: AbortSignal): Promise<boolean> => {
-          const cards = await decisionCards.refreshForJump();
-          if (signal.aborted) return false;
-          const target = cards.find(item => item.id === decisionCardId);
-          if (!target || !isJumpableDecisionCard(target)) return false;
-          await nextTick();
-          if (signal.aborted || findDecisionCardRowIndex(decisionCards.rows.value, decisionCardId) < 0) return false;
-          return scrollController.scrollToDecisionCard(decisionCardId, signal);
-        };
+        const locateCard = (decisionCardId: string, signal: AbortSignal): Promise<boolean> => (
+          locateDecisionCardInConversation({
+            conversationId: conversationId.value,
+            decisionCardId,
+            signal,
+            refreshCards: decisionCards.refreshForJump,
+            rows: decisionCards.rows,
+            loadAroundRun: (runId, jumpSignal) => loadAroundRunImpl(runId, jumpSignal),
+            scrollToDecisionCard: (cardId, jumpSignal) => scrollController.scrollToDecisionCard(cardId, jumpSignal),
+          })
+        );
 
         useDecisionCardJump({
           isActive: () => true,
@@ -353,8 +361,13 @@ describe('对话内决策卡定位业务流程', () => {
         viewport.scrollTop = top;
         viewport.dispatchEvent(new Event('scroll'));
       },
+      replaceWindow: (next: { readonly messages: BaseMessage[]; readonly rows: ConversationVisualRow[] }) => {
+        messages.value = [...next.messages];
+        baseRows.value = [...next.rows];
+      },
       appendNewTurn: () => {
-        const nextTurn = baseRows.value.length / 2 + 1;
+        const nextTurn = highestTurn + 1;
+        highestTurn = nextTurn;
         const runId = `run-${nextTurn}`;
         const userId = `user-${nextTurn}`;
         const answerId = `answer-${nextTurn}`;
@@ -470,11 +483,10 @@ describe('对话内决策卡定位业务流程', () => {
     expect(Math.abs(cardEl.getBoundingClientRect().top - DECISION_CARD_SCROLL_TOP_OFFSET_PX)).toBeLessThanOrEqual(1);
   });
 
-  it('卡片不存在、已撤回、已替换或所属运行不在当前历史窗口时，停在默认位置且不报错', async () => {
+  it('卡片不存在、已撤回或已替换时，停在默认位置且不报错', async () => {
     listCardsImpl = async () => [
       makeCard({ id: 'dec_withdrawn', run_id: 'run-10', status: 'withdrawn' }),
       makeCard({ id: 'dec_replaced', run_id: 'run-10', status: 'replaced', replaced_by: 'dec_new' }),
-      makeCard({ id: 'dec_outside', run_id: 'run-older-not-in-window', status: 'open' }),
     ];
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
@@ -482,7 +494,7 @@ describe('对话内决策卡定位业务流程', () => {
     const defaultBottom = harness.readScrollTop();
     const baselineCalls = harness.scrollToSpy.mock.calls.length;
 
-    for (const cardId of ['dec_deleted', 'dec_withdrawn', 'dec_replaced', 'dec_outside']) {
+    for (const cardId of ['dec_deleted', 'dec_withdrawn', 'dec_replaced']) {
       requestDecisionCardJump('conv-long', cardId);
       await waitForJumpSettled(harness.store);
       expect(harness.readScrollTop()).toBe(defaultBottom);
@@ -586,5 +598,87 @@ describe('对话内决策卡定位业务流程', () => {
     externalLanded.resolve();
     await externalNavigation;
     expect(harness.readWindowNavigating()).toBe(false);
+  });
+
+  it('卡所属的轮次不在窗口里时，按卡的运行只换一次窗，随后定位并移焦', async () => {
+    const harness = await mountConversationHarness({ turnCount: 10, firstTurn: 15 });
+    const baselineCalls = harness.scrollToSpy.mock.calls.length;
+    const aroundCalls: string[] = [];
+    listCardsImpl = async () => [makeCard({ id: 'dec_early', run_id: 'run-1' })];
+    loadAroundRunImpl = async (runId, signal) => {
+      expect(signal.aborted).toBe(false);
+      aroundCalls.push(runId);
+      harness.replaceWindow(buildConversationRows(10));
+      await nextTick();
+      return 'replaced';
+    };
+
+    requestDecisionCardJump('conv-long', 'dec_early');
+    await waitForJumpSettled(harness.store);
+
+    expect(aroundCalls).toEqual(['run-1']);
+    const cardEl = findDecisionCardElement(harness.viewport, 'dec_early');
+    expect(cardEl).not.toBeNull();
+    expect(Math.abs(cardEl!.getBoundingClientRect().top - DECISION_CARD_SCROLL_TOP_OFFSET_PX)).toBeLessThanOrEqual(1);
+    expect(document.activeElement).toBe(cardEl!.querySelector('.decision-card__title'));
+    expect(harness.scrollToSpy.mock.calls.length).toBeGreaterThan(baselineCalls);
+  });
+
+  it('换窗途中请求被取消时不再换窗、不滚动也不移焦', async () => {
+    const harness = await mountConversationHarness({ turnCount: 10, firstTurn: 15 });
+    const initialScrollTop = harness.readScrollTop();
+    const initialFocus = document.activeElement;
+    const baselineCalls = harness.scrollToSpy.mock.calls.length;
+    const aroundDeferred = createDeferred<LoadAroundResult>();
+    let aroundSignal: AbortSignal | undefined;
+    listCardsImpl = async () => [makeCard({ id: 'dec_early', run_id: 'run-1' })];
+    loadAroundRunImpl = (runId, signal) => {
+      expect(runId).toBe('run-1');
+      aroundSignal = signal;
+      return aroundDeferred.promise;
+    };
+
+    requestDecisionCardJump('conv-long', 'dec_early');
+    for (let i = 0; i < 20 && !aroundSignal; i += 1) await flushUi();
+    expect(aroundSignal?.aborted).toBe(false);
+    expect(harness.readWindowNavigating()).toBe(true);
+
+    clearDecisionCardJump();
+    expect(harness.readWindowNavigating()).toBe(false);
+    expect(aroundSignal?.aborted).toBe(true);
+
+    aroundDeferred.resolve('replaced');
+    await flushUi(8);
+    expect(harness.store.pendingJump).toBeNull();
+    expect(harness.readScrollTop()).toBe(initialScrollTop);
+    expect(harness.scrollToSpy).toHaveBeenCalledTimes(baselineCalls);
+    expect(document.activeElement).toBe(initialFocus);
+  });
+
+  it('转交的卡在主控对话里按转交那一轮换窗', async () => {
+    const harness = await mountConversationHarness({
+      turnCount: 10, firstTurn: 15, conversationId: 'lead',
+    });
+    const aroundCalls: string[] = [];
+    listCardsImpl = async () => [makeCard({
+      id: 'dec_forwarded',
+      conversation_id: 'worker',
+      run_id: 'worker-run',
+      forward: { conversation_id: 'lead', run_id: 'run-1', recommendation: '选紧凑，列表很长', forwarded_at: 2 },
+    })];
+    loadAroundRunImpl = async (runId) => {
+      aroundCalls.push(runId);
+      harness.replaceWindow(buildConversationRows(10));
+      await nextTick();
+      return 'replaced';
+    };
+
+    requestDecisionCardJump('lead', 'dec_forwarded');
+    await waitForJumpSettled(harness.store);
+
+    expect(aroundCalls).toEqual(['run-1']);
+    const cardEl = findDecisionCardElement(harness.viewport, 'dec_forwarded');
+    expect(cardEl).not.toBeNull();
+    expect(document.activeElement).toBe(cardEl!.querySelector('.decision-card__title'));
   });
 });

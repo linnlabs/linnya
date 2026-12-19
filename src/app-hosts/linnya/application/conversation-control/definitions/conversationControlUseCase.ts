@@ -153,7 +153,8 @@ export type ConversationControlMessageWindow =
   | {
       readonly status: 'anchor-not-found';
       readonly conversation_id: string;
-      readonly anchor_message_id: string;
+      readonly anchor_message_id?: string;
+      readonly run_id?: string;
     };
 
 export type ConversationControlRunFinalAnswer =

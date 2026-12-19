@@ -42,7 +42,8 @@ export interface UiMessagesAnchorNotFoundDto {
   readonly success: false;
   readonly error: string;
   readonly conversation_id: string;
-  readonly anchor_message_id: string;
+  readonly anchor_message_id?: string;
+  readonly run_id?: string;
 }
 
 export type UiMessagesWindowDto =

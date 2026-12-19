@@ -41,12 +41,13 @@ export const messageWindowApi: MessageWindowApiPort = {
     return requestWindow(conversationId, `ui-messages/after?${params.toString()}`);
   },
 
-  readAround(conversationId, anchorMessageId, limit) {
+  readAround(conversationId, anchor, limit) {
     const params = new URLSearchParams({
-      anchor_message_id: anchorMessageId,
       limit: String(limit),
       ...readWindowCollapseQuery(conversationId),
     });
+    if (typeof anchor === 'string') params.set('anchor_message_id', anchor);
+    else params.set('run_id', anchor.runId);
     return requestWindow(conversationId, `ui-messages/around?${params.toString()}`);
   },
 };

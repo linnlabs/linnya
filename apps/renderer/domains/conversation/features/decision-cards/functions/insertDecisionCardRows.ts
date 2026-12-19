@@ -1,5 +1,6 @@
 import type { DecisionCard } from '@app/schemas/conversation-decisions';
 import { readConversationMessageRunId } from '../../../functions/readConversationMessageRunId';
+import { resolveDecisionCardRunId } from './decisionCardJump';
 import type { ConversationDecisionCardsVisualRow, ConversationVisualRow } from '../../../ui/messageCanvas';
 
 /** 首次露出前的占位高度，量到真实高度后由虚拟列表接管。 */
@@ -22,7 +23,7 @@ export function insertDecisionCardRows(input: {
   if (input.cards.length === 0) return input.rows;
   const cardsByRun = new Map<string, DecisionCard[]>();
   for (const card of input.cards) {
-    const runId = card.conversation_id === input.conversationId ? card.run_id : card.forward?.run_id;
+    const runId = resolveDecisionCardRunId(card, input.conversationId);
     if (!runId) continue;
     const group = cardsByRun.get(runId);
     if (group) group.push(card);

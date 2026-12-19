@@ -7,7 +7,7 @@ export type {
   WindowLiveMessageConflict,
   WindowMessageRow,
 } from './definitions/messageWindow';
-export type { MessageWindowApiPort } from './definitions/messageWindowApi';
+export type { MessageWindowApiPort, MessageWindowAroundAnchor } from './definitions/messageWindowApi';
 export type {
   ConversationSubrunTraceReadyDto,
   UiMessageDto,

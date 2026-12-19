@@ -1,5 +1,5 @@
 import { getConversationClientNotices } from '../../features/client-notices/orchestration/conversationClientNotices';
-import type { MessageWindowApiPort } from '../definitions/messageWindowApi';
+import type { MessageWindowApiPort, MessageWindowAroundAnchor } from '../definitions/messageWindowApi';
 import type { MessageWindowSnapshot } from '../definitions/messageWindow';
 import type { UiMessagesWindowDto, UiMessagesWindowReadyDto } from '../definitions/uiMessagesDto';
 import { mapUiMessagesWindowDtoToRows } from '../functions/mapUiMessageDto';
@@ -306,7 +306,7 @@ export async function loadAfter(
 
 export async function loadAround(
   conversationId: string,
-  anchorMessageId: string,
+  anchor: MessageWindowAroundAnchor,
   options: LoadMessageWindowOptions,
   deps: MessageWindowLoaderDeps,
 ): Promise<LoadAroundResult> {
@@ -316,7 +316,7 @@ export async function loadAround(
   const request = beginWindowRequest(store, conversationId, 'around', options.signal);
 
   try {
-    const dto = await api.readAround(conversationId, anchorMessageId, limit);
+    const dto = await api.readAround(conversationId, anchor, limit);
     if (!isCurrentWindowRequest(request)) return 'superseded';
     if (dto.success === false) return applyWindowFailure(dto, store);
     applyWindowResponse(dto, store, 'replace', deps.readLiveMessages);
