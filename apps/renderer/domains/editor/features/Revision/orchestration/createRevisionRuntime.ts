@@ -3,10 +3,11 @@ import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { getRevisionState } from '../store/revisionState';
 import type { CanonicalPendingSession, RevisionStore, PendingProjectionResult, RevisionCommit } from '../definitions/revision';
-import { mergeEditedAcceptances, readRevisionBaseline, stripRevisionRoot } from '../functions/revisionProjectionBaseline';
+import { hasEditedInsertion, mergeEditedAcceptances, readRevisionBaseline, stripRevisionRoot } from '../functions/revisionProjectionBaseline';
 import { hasTableRevisionStructureChanges, isInsideStructuralTableCell } from '../functions/tableRevisionStructure';
 import { batchPendingDispatches } from './batchPendingProjection';
 import { serializeEditorMutation } from '../../../shared/orchestration/serializeEditorMutation';
+import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
 import { applyPendingRevisionsToEditor } from '../utils/pending/applyPendingRevisions';
 import { mapWorkspacePendingToProjection } from '../functions/projectPendingSnapshot';
 import { findRootBlockPosById } from '../utils/pending/pendingRevisionHelpers';
@@ -26,6 +27,10 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
     throw new Error('当前编辑器尚未绑定文档会话');
   };
   const readBaseline = (document = editor.state.doc) => readRevisionBaseline(document, state.projections, state.projectionOnlyRoots);
+  const assertInsertionsUnedited: RevisionStore['assertInsertionsUnedited'] = decision => {
+    if (!hasEditedInsertion(editor.state.doc, state.projections, decision)) return;
+    throw new Error(resolveCurrentEditorMessage('editor.revision.conflict.editedInsertion'));
+  };
   const rootAt = (blockId: string) => {
     const position = findRootBlockPosById(editor, blockId);
     return position === null ? null : editor.state.doc.nodeAt(position);
@@ -152,6 +157,7 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
     bindCommit: next => { commit = next; },
     installPendingSnapshot,
     readBaseline,
+    assertInsertionsUnedited,
     readProjectionBaseline: blockId => state.projections.get(blockId)?.baseline ?? null,
     hasCanonicalPending: blockId => !!state.canonicalPendingSessions.value[blockId],
     getCanonicalSession: blockId => state.canonicalPendingSessions.value[blockId] ?? null,

@@ -12,6 +12,8 @@
 
 `refreshMarkdownDocumentSession` 供变更通知使用，失败经会话端口提示。`syncMarkdownDocumentSession` 供需要结果的流程（如文档审阅）使用，返回同步后的正文版本，失败时抛错。
 
+Agent 直接写入只发一次版本事件。会话按根块身份合并上次基线、本地草稿和最新正文，独立编辑继续保持未保存状态，重叠修改或删改冲突保留本地草稿并提示。用户在提议新增的文字里输入时，这些字只在屏幕上，重装快照会丢掉它们。远端没有变化时保存照常进行，不重装；远端变了、要重装时先检查，新增文字被改过就停止并保留草稿。用户主动接受该块时仍按屏幕内容合并。若远端已处理提议，先复制本地输入，撤销冲突的编辑并同步后再合入。
+
 Editor Service 通过 `onSnapshotInstalled` 在首开、刷新及修订接受/拒绝后统一更新批注与字数；原子 `EditorState` 安装不会触发普通输入的 `onUpdate`，不能只依赖输入事件刷新统计。字数计算继续在 idle 执行，并核对当前文档身份，避免切换后用旧会话更新状态栏；计数与后端保存统一调用 `@linnya/markdown-document-core/document-text-units` 的 `countDocumentTextUnits`，直接传 ProseMirror 节点而不转 JSON，口径见该包 README。
 
 ## 本地草稿

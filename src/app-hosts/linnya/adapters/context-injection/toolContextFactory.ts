@@ -23,6 +23,7 @@ type ToolContextPatch = tools.ToolContextPatch;
 export interface ToolContextHostServices {
   databaseService: NonNullable<ToolContext['databaseService']>;
   workspaceMutationPublisher?: WorkspaceMutationPublisher;
+  readMarkdownRevisionSettings?: ToolContext['readMarkdownRevisionSettings'];
   shellToolRuntime?: ShellToolRuntimePort;
   pluginCliToolRuntime?: PluginCliToolRuntimePort;
   coreCliToolRuntime?: CoreCliToolRuntimePort;
@@ -122,6 +123,7 @@ export function createToolContext(options: ToolContextFactoryOptions): ToolConte
     modelPurposeSnapshot: options.request.modelPurposeSnapshot,
     databaseService: options.hostServices.databaseService,
     workspaceMutationPublisher: options.hostServices.workspaceMutationPublisher,
+    readMarkdownRevisionSettings: options.hostServices.readMarkdownRevisionSettings,
     shellToolRuntime: options.hostServices.shellToolRuntime,
     pluginCliToolRuntime: options.hostServices.pluginCliToolRuntime,
     coreCliToolRuntime: options.hostServices.coreCliToolRuntime,

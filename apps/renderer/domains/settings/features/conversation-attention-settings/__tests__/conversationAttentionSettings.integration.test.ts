@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getSettings: vi.fn(),
   setSettings: vi.fn(),
+  getRevisions: vi.fn(),
+  setRevisions: vi.fn(),
 }));
 
 vi.mock('../../../ui/useSettingsLocalization', () => ({
@@ -35,19 +37,25 @@ function mountConversationTab(): HTMLDivElement {
   return host;
 }
 
-function findNotificationSwitch(container: HTMLElement): HTMLInputElement {
-  const target = container.querySelector<HTMLInputElement>(
-    'input[type="checkbox"][aria-label="settings.conversation.notifications.label"]',
-  );
-  if (!target) throw new Error('notification switch not found');
+function findSwitch(container: HTMLElement, label: string): HTMLInputElement {
+  const target = container.querySelector<HTMLInputElement>(`input[type="checkbox"][aria-label="${label}"]`);
+  if (!target) throw new Error(`switch not found: ${label}`);
   return target;
 }
+const findNotificationSwitch = (container: HTMLElement) => findSwitch(container, 'settings.conversation.notifications.label');
+const findAutoAcceptSwitch = (container: HTMLElement) => findSwitch(container, 'settings.conversation.revisions.autoAccept');
 
 beforeEach(() => {
   mocks.getSettings.mockReset();
   mocks.setSettings.mockReset();
+  mocks.getRevisions.mockReset().mockResolvedValue({ mode: 'review' });
+  mocks.setRevisions.mockReset();
   Object.defineProperty(window, 'electronAPI', {
     value: {
+      markdownRevisionSettings: {
+        getSettings: mocks.getRevisions,
+        setSettings: mocks.setRevisions,
+      },
       conversationAttention: {
         getSettings: mocks.getSettings,
         setSettings: mocks.setSettings,
@@ -65,6 +73,40 @@ afterEach(() => {
   app = null;
   host?.remove();
   host = null;
+});
+
+describe('ConversationTab Markdown 改动修订', () => {
+  it('读取已保存的自动接受设置，关闭后再次打开时保存失败会恢复原状态', async () => {
+    mocks.getSettings.mockResolvedValueOnce({ enabled: true });
+    mocks.getRevisions.mockResolvedValueOnce({ mode: 'auto_accept' });
+    const container = mountConversationTab();
+    await flushUi();
+    const autoAccept = findAutoAcceptSwitch(container);
+    expect(autoAccept.checked).toBe(true);
+
+    mocks.setRevisions.mockResolvedValueOnce({ mode: 'review' });
+    autoAccept.click();
+    await flushUi();
+    expect(mocks.setRevisions).toHaveBeenCalledWith({ mode: 'review' });
+    expect(autoAccept.checked).toBe(false);
+
+    mocks.setRevisions.mockRejectedValueOnce(new Error('disk full'));
+    autoAccept.click();
+    await flushUi();
+    expect(mocks.setRevisions).toHaveBeenLastCalledWith({ mode: 'auto_accept' });
+    expect(autoAccept.checked).toBe(false);
+    expect(container.textContent).toContain('settings.conversation.revisions.saveFailed');
+    expect(findNotificationSwitch(container).checked).toBe(true);
+  });
+
+  it('无法读取修订设置时不展示虚假的默认状态，通知仍可用', async () => {
+    mocks.getSettings.mockResolvedValueOnce({ enabled: true });
+    mocks.getRevisions.mockRejectedValueOnce(new Error('read failed'));
+    const container = mountConversationTab();
+    await flushUi();
+    expect(() => findAutoAcceptSwitch(container)).toThrow('switch not found');
+    expect(findNotificationSwitch(container).disabled).toBe(false);
+  });
 });
 
 describe('ConversationTab attention notification setting', () => {

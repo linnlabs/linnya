@@ -123,6 +123,8 @@ export interface RevisionStore {
   bindCommit: (commit: RevisionCommit) => void
   installPendingSnapshot: (pending: readonly WorkspacePendingRevisionDTO[]) => Promise<void>
   readBaseline: (document?: ProseMirrorNode) => ProseMirrorNode
+  /** 重装快照前调用：提议的新增文字里有用户输入时抛错，不让屏幕内容被换掉。正在处理的块除外。 */
+  assertInsertionsUnedited: (decision?: MarkdownRevisionCommit['decision']) => void
   /** 某个块在投影前的原始根块（来自投影账本）；未投影或没有账本时为 null。仅供展示，不可用于提交。 */
   readProjectionBaseline: (blockId: string) => ProseMirrorNode | null
   // ---- Canonical 事实源 ----

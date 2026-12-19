@@ -24,7 +24,7 @@ export const ConversationRunDocumentChangeSchema = z.object({
   /** 只有主运行、只有子运行，或两者都改过。 */
   actor: z.enum(['run', 'subrun', 'mixed']),
   last_recorded_at: z.number().int().nonnegative(),
-  /** 只对有待审阅修订的文档类型（内建 Markdown）给出；其他类型为 null。 */
+  /** 内建 Markdown 当前待审阅的 AI 修订数，其他类型为 null。 */
   pending_revision_count: z.number().int().nonnegative().nullable(),
 }).strict();
 

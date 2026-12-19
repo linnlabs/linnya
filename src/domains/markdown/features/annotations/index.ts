@@ -18,6 +18,7 @@ export {
 } from './functions/planMarkdownFileAnnotationChanges';
 export {
   applyMarkdownAnnotationChanges,
+  prepareMarkdownAnnotationChanges,
   type ApplyMarkdownAnnotationChangesResult,
   type MarkdownAnnotationMutationStore,
 } from './orchestration/applyMarkdownAnnotationChanges';

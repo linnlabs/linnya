@@ -55,8 +55,9 @@ export function readConversationRunDocumentChanges(
       created: change.created,
       actor: change.actor,
       last_recorded_at: change.lastRecordedAt,
+      // 回复摘要只标记仍需确认的 AI 提议，不能把保留下来的用户修订算到 Agent 头上。
       pending_revision_count: node.type === MARKDOWN_NODE_TYPE && !node.deleted
-        ? pendingReader.getPendingRevisionsCount(node.id)
+        ? pendingReader.getPendingRevisionsCount(node.id, 'ai')
         : null,
     });
   }

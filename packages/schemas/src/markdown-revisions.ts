@@ -1,5 +1,14 @@
 import { z } from 'zod';
 
+/** 只控制 Agent 的 Markdown 正文写入。设置读写共用完整值，不提供逐文档覆盖。 */
+export const MARKDOWN_REVISION_SETTINGS_GET_CHANNEL = 'markdown-revisions:settings-get';
+export const MARKDOWN_REVISION_SETTINGS_SET_CHANNEL = 'markdown-revisions:settings-set';
+export const MarkdownRevisionSettingsSchema = z.object({
+  mode: z.enum(['review', 'auto_accept']),
+}).strict();
+export type MarkdownRevisionSettings = z.infer<typeof MarkdownRevisionSettingsSchema>;
+export const DEFAULT_MARKDOWN_REVISION_MODE = 'review';
+
 /** Pending ID 表达一次未决修改；revision 表达这次修改的内容版本。 */
 export const MarkdownPendingRevisionSchema = z.object({
   id: z.string().min(1),

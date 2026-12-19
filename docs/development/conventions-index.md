@@ -62,6 +62,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 回答里的引用 | Citation producer | [Citation](../../src/domains/citation/README.md) |
 | 自动重试、继续、重新发送 | 重试与续跑规则 | [重试与续跑](../conversation-platform/13-retry-and-resumption.md) |
 | 对话停下等用户（批准、回答、决策卡）时发系统通知或应用内提示 | `conversation-attention`、`connectConversationAttention`、`createConversationAttentionSettings`、`createConversationAttentionVisibilityTracker` | [Conversation attention](../../src/app-hosts/linnya/application/conversation-attention/README.md) |
+| 设置 Agent 写入 Markdown 的确认方式 | `createMarkdownRevisionSettings`、`markdown-revision-settings`、`writeMarkdownDocumentFromText` | [对话设置](../../apps/renderer/domains/settings/README.md#对话页的改动修订)、[正文与修订提交](../../src/domains/markdown/README.md#pending-与-editor-提交) |
 | 改完要跑哪些对话门禁 | 测试分层、合同 guard、真机门禁 | [测试与门禁](../conversation-platform/11-testing-gates.md) |
 
 ## 5. Renderer 界面

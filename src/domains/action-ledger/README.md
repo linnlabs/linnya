@@ -77,7 +77,7 @@ Agent 写文档只经过 Host 分发口：`write_file`、`edit_file` 的写入�
 新建由 [`createWorkspaceDocumentFileCreateProviderResolver`](../../app-hosts/linnya/adapters/document-file-create/createWorkspaceDocumentFileCreateProviderResolver.ts) 分派。
 Host 在这里给每次成功写入记一条**粗账**（文档、运行、时间），不依赖各文档类型接入：
 
-- 内建 Markdown：与正文、pending、批注同事务登记；规范化后没有变化的写入不记。
+- 内建 Markdown 与正文、pending、批注同事务登记。自动接受与文件写入合记一条，关联提交前后的正式版本 ID，执行者沿用工具上下文。正文、批注和修订都没有变化的写入不记。
 - 插件文档：插件的写入是异步边界，粗账在插件提交成功后另行写入；进程恰在两者之间退出时会少记一条。
   插件返回版本号时记为改后版本引用。插件明确报告 `changed=false` 时不记粗账；Host 不猜测插件内容是否相同。
 

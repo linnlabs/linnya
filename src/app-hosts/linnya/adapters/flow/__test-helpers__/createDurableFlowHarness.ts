@@ -92,8 +92,8 @@ export async function createDurableFlowHarness(
   inference: ScriptedInferenceScript | ScriptedInferenceHarness | RecordedRealModelInference,
   tools: BaseTool[] = [],
   packaged = true,
-  permissions?: Pick<import('../flow.agent-runner.service').AgentRunnerRuntimePort,
-    'commandPermissionSettings' | 'readConversationCommandPermission'>,
+  settings?: Partial<Pick<import('../flow.agent-runner.service').AgentRunnerRuntimePort,
+    'commandPermissionSettings' | 'readConversationCommandPermission' | 'readMarkdownRevisionSettings'>>,
   /**
    * `agent`（默认）按 Agent 声明暴露工具，未注入的名字回退到生产工具。
    * `only-injected` 只向模型暴露并执行注入的工具：真实模型核对时不会调到生产工具或访问网络。
@@ -170,7 +170,7 @@ export async function createDurableFlowHarness(
         }),
       }),
     }),
-    ...permissions,
+    ...settings,
     recovery: {
       bindings: runtime.executionCheckpoints,
       checkpointer,

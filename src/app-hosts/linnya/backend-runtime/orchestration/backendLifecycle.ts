@@ -88,6 +88,7 @@ export async function initializeAppServerBackend(
         conversationAttentionRegistration: {
           register: control => runtimeOwner.registerConversationAttention(control),
         },
+        registerMarkdownRevisionSettings: settings => runtimeOwner.registerMarkdownRevisionSettings(settings),
         notifyScheduledTask: hostDependencies.notifyScheduledTask,
         notifyConversationAttention: hostDependencies.notifyConversationAttention,
         readScheduledTaskTimezone: hostDependencies.readScheduledTaskTimezone,

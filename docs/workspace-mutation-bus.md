@@ -79,7 +79,7 @@ Project 事实从独立 `project-mutation-events.ts` 组合进来，不依赖 Wo
 | `workspace.node.moved` | node 移动 | 文件树 old/new parent 刷新 |
 | `workspace.node.transferred` | node 或完整文件夹子树跨项目转移，携带来源/目标 project 与 `movedNodeIds` | 来源项目移除与 page 继任、目标项目根刷新 |
 | `workspace.node.deleted` | node 子树软删，携带 `deletedNodeIds` | 文件树刷新、active page 继任或文件空态 |
-| `workspace.document.updated` | 文档内容变化 | Markdown pending、插件 surface |
+| `workspace.document.updated` | 文档内容变化 | Markdown 正文和修订快照、插件 surface |
 
 公共规则：
 
@@ -142,7 +142,8 @@ IPC 与插件后端的历史入口目前仍由 `workspaceMutationPublisherRegist
 Markdown 的写入入口分散，按调用点发布：
 
 - 编辑器保存或 accept pending 产生正式版本时发 `document.updated(version)`；
-- `write_file` / `edit_file` 写 pending revision 时发 `document.updated(pending)`；
+- `write_file` / `edit_file` 在待审模式发 `document.updated(pending)`，同时有批注变化时改发 `incremental`。
+- 自动接受时，文件工具在最终版本、修订清理和行动账本一起提交后，只发一次带版本号的 `document.updated(version)`。回滚或没有变化时不发。
 - renderer 自发起的 set/clear pending 不发事件，避免回声刷新。
 
 Markdown 规范化写入当前没有 UI 消费者，暂不发布事件。
@@ -198,8 +199,7 @@ renderer 订阅：
 - `node.moved`：调用 `refreshAfterMove(oldParentId, parentId)`；
 - `node.transferred`：当前 scope 为来源项目时按完整 `movedNodeIds` 关闭失效 runtime、刷新来源 parent 并选择相邻 page；当前 scope 为目标项目时刷新根目录；本窗口已经同步处理的事件只去重，不再重复加载；
 - `node.deleted`：根据 `deletedNodeIds` 判断 active page 是否被删除，停用旧 runtime、刷新 parent 或项目树，再选择相邻 page；没有 page 时由原文档 pane 展示“暂无文件”，不能关闭或替换另一侧对话；
-- Markdown `document.updated(pending)`：当前打开 Markdown 匹配时调用 pending revision 刷新；
-- Markdown `document.updated(version)`：当前无 UI 动作；
+- Markdown 的 `pending`、`incremental` 和 `version` 在当前文档匹配时都交给 [文档会话](../apps/renderer/domains/editor/features/document-session/README.md) 重读完整快照，合并未保存输入，冲突时保留草稿。
 - 插件 `document.updated(version)`：当前打开文档匹配时派发给插件 handler。
 
 当前打开文档的权威来源是 `layoutStore.state.activeDocument`，通过 document type registry 映射到 workspace `nodeType`。不要用 file-manager session 判断 Slides 等插件文档是否当前打开，因为不是所有 surface 都有 file-handler。

@@ -108,6 +108,7 @@ export interface AgentRunnerRuntimePort {
   readonly commandPermissionSettings: CommandPermissionSettingsPort;
   readonly readConversationCommandPermission?: (conversationId: string) => ConversationCommandPermissionSelection;
   readonly workspaceMutationPublisher: WorkspaceMutationPublisher;
+  readonly readMarkdownRevisionSettings?: ToolContext['readMarkdownRevisionSettings'];
   readonly physicalFileReader?: PhysicalFileReaderPort;
   readonly conversationWorkDirectoryAdmission?: ConversationWorkDirectoryAdmissionPort;
   readonly managedImageIngress?: ToolContext['managedImageIngress'];
@@ -451,6 +452,7 @@ export class AgentRunnerService {
               hostServices: {
                 databaseService: this.databaseService,
                 workspaceMutationPublisher: this.runtime.workspaceMutationPublisher,
+                readMarkdownRevisionSettings: this.runtime.readMarkdownRevisionSettings,
                 shellToolRuntime:
                   this.runtime.commandRuntime.kind === 'enabled'
                     ? this.runtime.commandRuntime.shellToolRuntime

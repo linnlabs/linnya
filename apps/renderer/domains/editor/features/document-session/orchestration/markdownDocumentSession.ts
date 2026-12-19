@@ -115,6 +115,7 @@ export async function syncMarkdownDocumentSession(editor: Editor, documentId: st
     if (snapshot.versionNumber !== session.snapshot.versionNumber || !samePending(snapshot, session.snapshot)) {
       const remote = parseEditorDocumentJson(snapshot.content, editor.schema);
       if (!installAddedAnnotations(editor, session, snapshot, remote)) {
+        useRevisionStore(editor).assertInsertionsUnedited();
         const local = rebaseEditorDocument(session.baseline, useRevisionStore(editor).readBaseline(), remote);
         await installSnapshot(editor, session, snapshot, local, remote);
       }
@@ -157,6 +158,10 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
         installAddedAnnotations(editor, session, snapshot, remote);
       }
       const revision = useRevisionStore(editor);
+      // 处理修订，或远端已有别的变化时，提交后要重装快照。装不了就不要先提交，免得只完成一半。
+      if (decision || session.snapshot?.versionNumber !== snapshot.versionNumber || !samePending(session.snapshot, snapshot)) {
+        revision.assertInsertionsUnedited(decision);
+      }
       const capturedLocal = revision.readBaseline();
       const read = draft ? revision.readBaseline(draft) : capturedLocal;
       const local = acceptedRoots ? replaceRevisionRoots(read, acceptedRoots) : read;
@@ -177,7 +182,11 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
         // 普通自动保存只推进数据库快照，保留光标、撤销栈和请求期间的新输入。
         setDocumentSnapshot(session, committed, committedBaseline);
         session.setDirty(!currentLocal.eq(committedBaseline));
-      } else await installSnapshot(editor, session, committed, next, committedBaseline);
+      } else {
+        // 请求期间仍可输入，重装前再确认一次；正文已经保存，草稿留在屏幕上。
+        if (!decision) revision.assertInsertionsUnedited();
+        await installSnapshot(editor, session, committed, next, committedBaseline);
+      }
       if (isCurrent(editor, session)) session.onOperationSucceeded?.(decision ? 'commit' : 'save');
     } catch (error) {
       console.error('[MarkdownDocumentSession] 提交未完成', { documentId: session.documentId,

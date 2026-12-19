@@ -98,7 +98,7 @@ export class EditFileTool extends BaseTool {
       'Use read_file first, then pass an exact old_string from the current file content.',
       'Provide exactly one of locator or inode. Never send both.',
       `Supports existing Markdown documents and enabled plugin-owned document files. Use write_file to create new files: Markdown accepts no suffix, .md, or .markdown${pluginHint}.`,
-      'Markdown edits are written as pending revisions so the user can accept or reject them in the editor.',
+      'The user setting determines whether Markdown edits await review or are applied directly. Check the receipt.',
       'Pending revisions are reflected in current content before user acceptance.',
       'For Markdown citations, copy the exact [@ref] returned by a source tool. Put page or table locators outside the token, for example [@ref] (p. 5); wrap syntax examples in inline code.',
       'Markdown receipts report character and Han counts for actual current full text, including pending revisions and annotations. Characters are Unicode code points including whitespace and punctuation; Han uses Unicode Script=Han. Counts are not the replacement length.',

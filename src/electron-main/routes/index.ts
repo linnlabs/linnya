@@ -236,6 +236,7 @@ import {
   type ProjectDeletionUseCasePort,
 } from 'src/app-hosts/linnya/application/project-deletion';
 import type { ConversationAttentionNotification } from '@app/schemas/conversation-attention';
+import { createMarkdownRevisionSettings, type MarkdownRevisionSettingsPort } from 'src/app-hosts/linnya/adapters/document-file-write/createMarkdownRevisionSettings';
 import type { ScheduledTaskNotification } from '@app/schemas/scheduled-tasks';
 import type { ConversationDecisions } from 'src/app-hosts/linnya/application/conversation-decisions';
 import { createConversationDecisionRuntime } from 'src/app-hosts/linnya/adapters/conversation-decisions';
@@ -289,6 +290,7 @@ export interface RouteDependencies {
   readonly conversationAttentionRegistration?: {
     register(control: ConversationAttentionControl): void;
   };
+  readonly registerMarkdownRevisionSettings?: (settings: MarkdownRevisionSettingsPort) => void;
   readonly projectDeletionRegistration: { register(deletion: ProjectDeletionUseCasePort): void };
   readonly registerDelegations: (runtime: ConversationDelegationRuntime) => void;
   readonly registerClaimRevocationCancel: (cancel: CancelClaimRevocationRun) => void;
@@ -845,7 +847,11 @@ export async function configureRoutes(
     });
     // 运行中插话：路由写入、Linnkit 在工具批次结算后取用，二者共用同一份待送达列表。
     const pendingUserInputs = new PendingUserInputRegistry();
+    const revisionSettings = createMarkdownRevisionSettings(path.join(appDataRoot, 'config', 'markdown_revisions.json'));
+    dependencies.registerMarkdownRevisionSettings?.(revisionSettings);
     const agentRunner = new AgentRunnerService(executor, dbService, {
+      // 同一运行内用户也可以切换模式，只传读口，不冻结本次运行的设置值。
+      readMarkdownRevisionSettings: revisionSettings.read,
       pendingUserInputs,
       deliveries: createConversationDeliveryStore(db),
       claimRevocationNotices: createClaimRevocationNoticeStore(db),

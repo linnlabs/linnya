@@ -3,6 +3,7 @@ import { getEnabledProjectTemplates } from '../../../plugin-registry/registeredC
 import { registerProjectTrashRequests } from './registerProjectTrashRequests';
 import { registerScheduledTaskRequests } from './registerScheduledTaskRequests';
 import { registerConversationAttentionRequests } from './registerConversationAttentionRequests';
+import { registerMarkdownRevisionSettingsRequests } from './registerMarkdownRevisionSettingsRequests';
 import type { CredentialStoragePort } from '../../../../../shared/credential-storage';
 import { registerProjectHandlers } from 'src/electron-main/ipc/handlers/projects/project-ipc';
 import { createProjectLifecycle } from 'src/domains/projects';
@@ -82,6 +83,8 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
   if (tasks) registerScheduledTaskRequests(tasks, input.registry);
   const conversationAttention = input.runtimeOwner.getConversationAttention();
   if (conversationAttention) registerConversationAttentionRequests(conversationAttention, input.registry);
+  const revisionSettings = input.runtimeOwner.getMarkdownRevisionSettings();
+  if (revisionSettings) registerMarkdownRevisionSettingsRequests(revisionSettings, input.registry);
   registerProjectOverviewRequests(database.getDb(), input.registry, workspaceSchemaWorker(database.getDb()));
 
   registerRegisteredBackendPluginIpcHandlers(input.runtimeOwner);

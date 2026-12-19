@@ -19,7 +19,7 @@ import { parsePendingMetadata, type MarkdownPendingRevisionLike } from '../../pe
  * - update/insert：将目标块的 text 替换为 pending.new_markdown
  * - delete：在 preview 中移除该块
  *
- * insertEmptyBlockAfter 会先在 content_json 中创建正式空 rootBlock，因此 insert pending 的目标块
+ * 文件工具在同一事务内将空 rootBlock 和 insert pending 一起提交，因此 insert pending 的目标块
  * 必须已经存在。缺失目标块表示上游数据不一致，读取投影不能根据 anchor 猜测或补造实体。
  */
 export function buildMarkdownPreviewBlocks(params: {

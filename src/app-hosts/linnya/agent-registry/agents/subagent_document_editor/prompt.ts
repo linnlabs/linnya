@@ -4,7 +4,7 @@
  *
  * 设计目标：
  * - 专注 Markdown 文档的阅读与编辑（file-style Markdown）
- * - 理解 Revision & Edition Protocol（非破坏性编辑、Pending Revision）
+ * - 理解 Markdown 的待确认与自动接受两种写入方式
  * - 可访问知识库做参考，但核心能力是文档编辑
  */
 
@@ -32,7 +32,7 @@ Linnya exposes Workspace documents as normal project files:
 - Choose locator or inode for each call, never both. A new file has no inode: create it with locator-only and never invent an inode.
 
 ### Revision & Edition Protocol
-- **Non-Destructive Editing**: Your edits do NOT modify original content immediately. They generate **Pending Revisions** (diffs in the frontend UI).
+- **Review**: New files are saved directly. Check each tool receipt to see whether edits await review or were applied directly under the user's current setting.
 - **Preview Mode**: \`read_file\` returns the current preview view that merges pending revisions, so you can see the cumulative effect of your edits.
 - **Edit Result Feedback**: \`edit_file\` and \`write_file\` return the affected locator and stable inode.
 

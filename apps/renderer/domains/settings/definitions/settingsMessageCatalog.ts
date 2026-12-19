@@ -292,6 +292,12 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.conversation.automaticTitle.label': '自动生成对话标题',
   'settings.conversation.automaticTitle.description':
     '新对话首次发送后，用对话标题辅助模型生成标题。',
+  'settings.conversation.revisions.title': '改动修订',
+  'settings.conversation.revisions.description':
+    'Agent 修改 Markdown 文档时直接写入正文，需要退回时可以让 Agent 恢复到之前的版本。关闭时，改动先标为修订，由你确认。',
+  'settings.conversation.revisions.autoAccept': '自动接受所有 AI 的改动',
+  'settings.conversation.revisions.unavailable': '改动修订设置当前不可用。',
+  'settings.conversation.revisions.saveFailed': '改动修订设置保存失败，已恢复原来的设置。',
   'settings.conversation.notifications.title': '通知',
   'settings.conversation.notifications.label': '需要你处理时发送通知',
   'settings.conversation.notifications.description':
@@ -915,6 +921,12 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.conversation.automaticTitle.label': 'Automatically generate conversation titles',
       'settings.conversation.automaticTitle.description':
         'After the first message in a new conversation, generate a title with the conversation title auxiliary model.',
+      'settings.conversation.revisions.title': 'Change review',
+      'settings.conversation.revisions.description':
+        'Agent edits to Markdown documents are applied directly. Ask an agent to restore an earlier version if needed. When off, changes are marked for your review first.',
+      'settings.conversation.revisions.autoAccept': 'Automatically accept all AI changes',
+      'settings.conversation.revisions.unavailable': 'Change review settings are currently unavailable.',
+      'settings.conversation.revisions.saveFailed': 'Couldn’t save the change review setting. Your previous setting has been restored.',
       'settings.conversation.notifications.title': 'Notifications',
       'settings.conversation.notifications.label': 'Notify when your attention is needed',
       'settings.conversation.notifications.description':

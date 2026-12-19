@@ -140,6 +140,8 @@ export interface ToolContext extends ToolExecutionContext {
   workspaceService?: import('../electron-main/services/workspace/workspace').WorkspaceService;
   /** Workspace mutation 发布端口：工具写入真实 workspace 事实后用于通知 renderer 刷新。 */
   workspaceMutationPublisher?: import('../features/workspace/definitions/workspaceMutationPublisher').WorkspaceMutationPublisher;
+  /** Host 文件写入 provider 每次写入时读取，模型参数不能指定接受模式。 */
+  readMarkdownRevisionSettings?: () => import('@app/schemas').MarkdownRevisionSettings;
 }
 
 /**

@@ -44,6 +44,7 @@ import {
 } from '../../../../electron-main/services/serviceInitializer';
 import type { ScheduledTasks, ScheduledTaskSchedulerLifecycle } from '../../application/scheduled-tasks';
 import type { ConversationAttentionControl } from '../../application/conversation-attention';
+import type { MarkdownRevisionSettingsPort } from '../../adapters/document-file-write/createMarkdownRevisionSettings';
 import type { ProviderModelSynchronizationLifecycle } from '../../application/provider-onboarding';
 import type { RouteConfigurationResult } from '../../../../electron-main/routes/index';
 import type { AppServerBackendConfiguration } from '../../app-server-bootstrap';
@@ -129,6 +130,7 @@ export class BackendRuntimeOwner {
   private scheduledTasks: ScheduledTasks | null = null;
   private scheduledScheduler: ScheduledTaskSchedulerLifecycle | null = null;
   private conversationAttention: ConversationAttentionControl | null = null;
+  private markdownRevisionSettings: MarkdownRevisionSettingsPort | null = null;
   private commandOwnerLifecycle: CommandAppOwnerLifecyclePort | null = null;
   private commandAppOwnerEnded = false;
   private providerModelSynchronization: ProviderModelSynchronizationLifecycle | null = null;
@@ -348,6 +350,7 @@ export class BackendRuntimeOwner {
     });
     this.conversationAttention?.dispose();
     this.conversationAttention = null;
+    this.markdownRevisionSettings = null;
     const schemaWorkStopped = this.services?.schemaWorker.stop();
     const startupMaintenanceStopped = this.serviceInitializer.stopStartupMaintenance();
     // 暂存更新中的 CLI 会随下载 owner 的 stop 信号取消，必须在此之前先关闭插件发布。
@@ -506,6 +509,10 @@ export class BackendRuntimeOwner {
     this.conversationAttention = control;
   }
   getConversationAttention(): ConversationAttentionControl | null { return this.conversationAttention; }
+  registerMarkdownRevisionSettings(settings: MarkdownRevisionSettingsPort): void {
+    this.markdownRevisionSettings = settings;
+  }
+  getMarkdownRevisionSettings() { return this.markdownRevisionSettings; }
   startScheduledTasks(): void { this.scheduledScheduler?.start(); }
   async countActiveScheduledRuns(): Promise<number> { return await this.scheduledScheduler?.activeCount() ?? 0; }
 

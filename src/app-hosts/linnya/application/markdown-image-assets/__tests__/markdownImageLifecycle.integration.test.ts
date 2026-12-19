@@ -182,6 +182,27 @@ describe('Markdown image lifecycle through Host providers', () => {
     expect(loaded.mediaType).toBe('image/png');
   });
 
+  it('自动接受以前的图片提议和本次新图，删除后历史版本仍持有资产', async () => {
+    const { store, identity, writer, read, owned } = await create('说明');
+    const { documentId } = identity;
+    await writer.write({ identity, operation: 'write', content: '说明\n\n![原图](conversation:/plot.png)' });
+    const before = store.getLatestVersion(documentId);
+    const direct = createWorkspaceDocumentFileWriteProviderResolver({
+      db, context: { ...context, readMarkdownRevisionSettings: () => ({ mode: 'auto_accept' }) },
+    })('document');
+    if (!direct || !before) throw new Error('Missing Markdown writer or version');
+    await direct.write({ identity, operation: 'write', content: `${read()}\n\n![新图](conversation:/second.webp)` });
+    const images = collectMarkdownImages(store.getDocument(documentId));
+    expect(images.map(image => image.caption)).toEqual(['原图', '新图']);
+    expect(store.getLatestVersion(documentId)?.version_number).toBe(before.version_number + 1);
+    expect(store.getPendingRevisions(documentId)).toEqual([]);
+    expect(owned().sort()).toEqual(images.map(image => image.assetId).sort());
+    await direct.write({ identity, operation: 'write', content: '说明' });
+    expect(collectMarkdownImages(store.getDocument(documentId))).toEqual([]);
+    expect(store.getPendingRevisions(documentId)).toEqual([]);
+    expect(owned().sort()).toEqual(images.map(image => image.assetId).sort());
+  });
+
   it('复制给外部应用时，只把仍被文档持有、文件还在的受管图片换成本机路径', async () => {
     const { store, identity } = await create('![图](conversation:/plot.png)');
     const [image] = collectMarkdownImages(store.getDocument(identity.documentId));

@@ -51,7 +51,7 @@ function annotationsEqual(left: MarkdownAnnotation, right: MarkdownAnnotation): 
  */
 export function planMarkdownFileAnnotationChanges(params: {
   readonly currentDocument: unknown;
-  readonly currentBlocks: readonly FlattenedMarkdownBlock[];
+  readonly currentBlocks: readonly Pick<FlattenedMarkdownBlock, 'blockId' | 'ref'>[];
   readonly annotationComments: readonly PlannedMarkdownAnnotationComment[];
 }): MarkdownFileAnnotationChangePlan {
   const currentByBlockId = readAnnotationsByBlockId(params.currentDocument);
