@@ -5,6 +5,8 @@ import { saveDisplaySnapshot } from './displaySnapshot';
 import { z } from 'zod';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { SemanticFieldPort } from '@plugin/backend/semanticFields';
+import type { SemanticRecordWhere } from '@plugin/backend/semanticRecords';
+import { checkClaimedStatusOptions } from './taskColumns';
 import type { BaseColumn } from '../baseDocument/layout';
 import { ColumnFailure } from './typePreview';
 import { chosenDisplayType, withoutTaskSettings } from './projection';
@@ -76,7 +78,7 @@ export function undoColumnChange(
   changeId: string,
   columns: BaseColumn[],
   fieldsFor: (tag: string) => SemanticFieldPort,
-  requireNoClaims: () => void,
+  requireNoClaims: (where?: SemanticRecordWhere) => void,
   commit?: () => ReturnType<SemanticFieldPort['undo']>
 ) {
   const history = readColumnChange(db, table, changeId);
@@ -114,15 +116,18 @@ export function undoColumnChange(
     throw new ColumnFailure('undo_conflict', '此列的显示方式或任务用途已更改，无法撤回之前的更改。');
   const fields = fieldsFor(history.tag_id);
   const localStorage = history.after_style && BASE_COLUMN_STORAGE[history.after_style];
-  if (
-    history.local_only &&
-    fields.list().find(f => f.id === col.columnId)?.valueType !== localStorage
-  )
+  const current = history.local_only || col.taskRole === 'status'
+    ? fields.list().find(f => f.id === col.columnId)
+    : undefined;
+  if (history.local_only && current?.valueType !== localStorage)
     throw new ColumnFailure('undo_conflict', '此列类型已更改，无法恢复之前的显示设置。');
   const savedFiltersSkipped = history.local_only
     ? 0
     : (commit ? commit() : fields.undo(changeId)).savedFiltersSkipped;
-  saveDisplaySnapshot(db, fields, col.columnId);
+  const restoredField = saveDisplaySnapshot(db, fields, col.columnId);
+  // 撤回新增的选项也会清空后来才写入的格子，任务用途本身可能完全没变。
+  if (col.taskRole === 'status' && current && restoredField)
+    checkClaimedStatusOptions(current, restoredField, requireNoClaims);
   db.prepare('DELETE FROM base_column_changes WHERE change_id = ?').run(changeId);
   // 后建的同类列优先。撤回仍恢复原值和显示类型，不把已有任务切换到历史列。
   const role = task?.before.taskRole;

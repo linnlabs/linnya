@@ -302,6 +302,8 @@ Agent 自己动手的任务一律用 `task claim` 领取、用 `task submit` 交
 
 任务状态使用 `column-options` 或 `apply` 的 `options` 设置 `triage` 类别。[共享转换函数](./src/shared/features/tasks/taskOptions.ts)将其存为待办类别和本表的 `unclaimableOptionIds` 标记。`task next` 跳过待分诊记录，指名领取返回 `not_claimable`。修改选项类别或删除选项后清除对应标记。
 
+编辑任务状态选项或撤回编辑时，如果已领取的活动行会离开进行中、状态变空，或列里不再有待办类别可供释放，整次更改按删列的规则拒绝。`task_status_claimed` 给出受影响的领取数和样例。可以改名、调色、重排，以及修改不影响这些领取的选项。
+
 任务命令以行 ID、内容版本和宿主交付的对话身份工作。`task next` 先看指派，接着按优先选项的排列、到期日和行 ID 定序。前置必须是活动、已完成的任务；另一条进行中任务已占用的产出文档会挡住领取。`task mine` 返回当前领取对话和最后活动时间；经过一段时间不会自动释放任务。`task waiting` 按当前项目列出待审核行，以及带退回活动且交给人的待办行。这几个列表的每条任务带标题 `title` 和状态、优先级的选项名 `statusName`、`priorityName`，`roles` 里仍是原值；标题超过 200 字、说明超过 300 字截断，全文用 `read row`。`task next` 在截断处给出带表和行 ID 的补读命令。
 
 `task next` 没有候选时返回 `task: null`，并用 `reason`、`blocked`（按失败码的数量和一条示例说明）、`inProgress`、`inReview` 说明待办为什么都领不了，提示 Agent 结束本轮而不是轮询；说明由 [noCandidate.ts](./src/backend/features/tasks/functions/noCandidate.ts) 生成。领取、释放与交付按表、对话和幂等键保存原回执。回执记下执行线：主 Agent 的各次根运行（含外部终端命令）算同一条线，每个子运行各算一条；宿主仍只认对话，执行线只用来让同一对话里并行的子 Agent 互不交付、放弃对方领的任务，主 Agent 用 `task takeover` 显式接手后才能处理子 Agent 领的任务（规则见 [taskRules.ts](./src/backend/features/tasks/functions/taskRules.ts)）。同一个幂等键被本对话另一条执行线用过时返回 `idempotency_conflict`，不把别人的回执当成自己的。领取回执带依据、产出和最近退回意见；依据和产出里的活动目标附可读信息：文档给 `title` 和 `locator`（`workspace:/` 地址），表记录给 `title`、所在表 `table`（ID、名称、地址）和按列名的 `fields` 显示文字，单格超过 1000 字截断。回收、悬空或不可见的目标只给身份和状态。展开见 [handoffTargets.ts](./src/backend/features/tasks/handoffTargets.ts)；提交保存交付说明，供人审核时读取。SQLite 集成用例和生产 CLI 共用记录端口的 `readCaller`、`claim` 和 `release`；三份同版本请求只成功一份。

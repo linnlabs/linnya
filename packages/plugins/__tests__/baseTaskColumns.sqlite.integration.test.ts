@@ -287,6 +287,38 @@ it('creates all nine task columns in one CLI write and completes two submission 
   });
 });
 
+it.for(['recategorize', 'remove', 'undo'])(
+  'preserves an active handoff when an option edit would invalidate its status (%s)',
+  async (operation, { onTestFinished }) => {
+    const p = await fixture();
+    onTestFinished(p.close);
+    const { table, command, locator, revision, task, layout } = p;
+    await p.add({ type: 'task_status' });
+    const [status] = layout().columns;
+    assert(status.options);
+    const edit = (options: unknown, exit = 0) => command(
+      ['structure', 'column-options', table, status.columnId, revision(), '--file', locator], options, exit
+    );
+    const change = changed.parse(await edit([{ name: '初审中', category: 'doing' }, ...status.options]));
+    const before = layout();
+    const options = before.columns[0].options;
+    assert(options);
+    const id = newRow.parse(await command(['write', 'add', table, '--file', locator], { 任务状态: '待办' })).receipts[0].id;
+    await task(['claim', id, '1', 'start']);
+    const held = await p.row(id);
+    const replacement = operation === 'remove'
+      ? options.slice(1)
+      : [{ ...options[0], category: 'done' }, ...options.slice(1)];
+    const apply = (exit: number) => operation === 'undo' ? p.undo(change.changeId, exit) : edit(replacement, exit);
+    expect(await apply(1)).toMatchObject({ code: 'task_status_claimed', claimedCount: 1 });
+    expect(layout()).toEqual(before);
+    expect(await p.row(id)).toEqual(held);
+    await task(['release', id, '3', 'release']);
+    await apply(0);
+    await task(['claim', id, '5', 'again']);
+  }
+);
+
 it('checks claims again at confirmation and blocks deletion and undo from both entry points', async ({
   onTestFinished,
 }) => {
@@ -324,6 +356,13 @@ it('checks claims again at confirmation and blocks deletion and undo from both e
     expect(blocked).toMatchObject({ message: expect.stringContaining(detail) });
   const refused = { code: 'task_status_claimed', claimedCount: 2, message: expect.stringContaining(ids[0]) };
   const expectedLayoutRevision = p.layout().revision;
+  // 删掉最后一个待办也会让全部领取失去释放目标。
+  const options = p.layout().columns.find(c => c.columnId === columnId)?.options;
+  assert(options);
+  expect(changeColumn(db, projectId, {
+    kind: 'options', containerId: table, columnId, expectedLayoutRevision,
+    options: options.filter(o => o.category !== 'todo'),
+  })).toMatchObject(refused);
   expect(
     changeResult.parse(
       changeColumn(db, projectId, {

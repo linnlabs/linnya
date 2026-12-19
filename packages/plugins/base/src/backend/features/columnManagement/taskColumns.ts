@@ -1,4 +1,4 @@
-import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
+import type { SemanticRecordPort, SemanticRecordWhere } from '@plugin/backend/semanticRecords';
 import type { SemanticFieldDefinition } from '@plugin/backend/semanticFields';
 import type { BaseColumn, BaseLayout } from '../baseDocument/layout';
 import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
@@ -34,13 +34,28 @@ export function checkTaskColumn(
     );
 }
 
+/** 选项更新和撤回都在布局事务内按宿主实际保存的类别检查，删掉的选项已变成空格。 */
+export function checkClaimedStatusOptions(
+  before: SemanticFieldDefinition,
+  after: SemanticFieldDefinition,
+  check: (where?: SemanticRecordWhere) => void
+) {
+  // 最后一个待办消失会使所有领取都无法释放。改名、调色和不影响进行中的编辑无需扫表。
+  if (!after.options.some(o => o.category === 'todo')) return check();
+  const doing = new Set(after.options.filter(o => o.category === 'doing').map(o => o.id));
+  if (!before.options.some(o => o.category === 'doing' && !doing.has(o.id))) return;
+  if (!doing.size) return check();
+  check([{ kind: 'none_of', fieldId: after.id, optionIds: [...doing] }]);
+}
+
 /** 宿主也可以直接领取记录，不能仅按进行中选项或插件交接记录估算。 */
 export function requireNoClaims(
   records: Pick<SemanticRecordPort, 'readWindow'>,
   containerId: string,
-  columns: readonly BaseColumn[]
+  columns: readonly BaseColumn[],
+  where?: SemanticRecordWhere
 ) {
-  const query = { containerId, sort: { kind: 'manual' } } as const;
+  const query = { containerId, sort: { kind: 'manual' }, where } as const;
   const field = titleField(columns);
   const samples: string[] = [];
   const limit = 5;

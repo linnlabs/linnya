@@ -1,4 +1,4 @@
-import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
+import type { SemanticRecordPort, SemanticRecordWhere } from '@plugin/backend/semanticRecords';
 import {
   acceptsColumnFormat,
   duplicateColumnInUseCode,
@@ -11,6 +11,7 @@ import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
 import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { countStrandedTasks } from '../tasks/strandedTasks';
 import {
+  checkClaimedStatusOptions,
   checkTaskColumn,
   checkTaskConversion,
   columnOptions,
@@ -209,6 +210,8 @@ function mutate(
 ): { layout: BaseLayout; result: Omit<BaseColumnChangeResult, 'revision'>; changed: boolean } {
   const table = request.containerId;
   const fieldsFor = (tag: string) => createSemanticFieldPort(db, projectId, tag);
+  const checkClaims = (where?: SemanticRecordWhere) =>
+    requireNoClaims(openColumnRecords(db, projectId), table, readLayout(db, table).columns, where);
   if (request.kind === 'undo') {
     const { columns, columnId, savedFiltersSkipped, removedCopy, skippedTaskRole } =
       undoColumnChange(
@@ -217,7 +220,7 @@ function mutate(
         request.changeId,
         layout.columns,
         fieldsFor,
-        () => requireNoClaims(openColumnRecords(db, projectId), table, readLayout(db, table).columns),
+        checkClaims,
         prepared?.undo
       );
     const views = removedCopy
@@ -427,7 +430,7 @@ function mutate(
       ? { ...withoutTaskSettings(col), tagId }
       : { ...col, tagId, label: field.name };
   if (col.taskRole === 'status' && (request.kind === 'remove' || request.kind === 'confirm'))
-    requireNoClaims(openColumnRecords(db, projectId), table, readLayout(db, table).columns);
+    checkClaims();
   let options: ReturnType<typeof columnOptions> | undefined;
   let changeId: string,
     local = false;
@@ -493,6 +496,7 @@ function mutate(
   }
   const updated = saveDisplaySnapshot(db, fields, field.id);
   if (options && updated && col.taskRole === 'status') {
+    checkClaimedStatusOptions(field, updated, checkClaims);
     const marked = options.unclaimableOptionIds(updated.options);
     if (marked.length) next.unclaimableOptionIds = marked;
     else delete next.unclaimableOptionIds;
