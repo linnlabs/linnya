@@ -112,6 +112,8 @@ workspace，`private: true`，不单独发布 npm。
 
 ## 列表与表格来源属性
 
+列表项按本行匹配到的最近父列表容器确定 `list_level` 与 `level`。标记及其后的空白决定子项要缩进到哪一列，编号从 9 变为 10 不增加嵌套层级。任务框属于正文。选段首项、独立块和旧修订没有可匹配的父项时，仍按前导缩进每两列一级读取，后续子项在此基础上逐层递增。块 API 与流式 API 共用[容器规则](./src/containers.rs)。
+
 列表事件的 `attrs.start` 保存实际非负数字（包括 0），`attrs.marker` 保存 `-/*/+` 或有序 delimiter
 `./)`。Node 和 Renderer 物化使用这份正式属性，不从去掉 marker 的正文推断。
 表格事件的 `alignments` 是列对齐的事实源，物化为 cell `align`，导出仍保留冒号位置。

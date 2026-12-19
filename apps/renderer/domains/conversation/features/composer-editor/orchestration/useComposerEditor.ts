@@ -5,9 +5,14 @@ import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
 import { Placeholder, UndoRedo as History } from '@tiptap/extensions';
+import { history } from '@tiptap/pm/history';
 import HardBreak from '@tiptap/extension-hard-break';
 import { useAssistantStore } from '../../../store/assistantStore';
-import { registerComposerInputFocus } from '../../composer-focus';
+import {
+  offerComposerInputFocus,
+  registerComposerInputFocus,
+  takeOfferedComposerInputFocus,
+} from '../../composer-focus';
 import {
   createRegisteredConversationInputEditorExtensions,
   type ConversationInputInlineToken,
@@ -90,6 +95,7 @@ export function useComposerEditor(options: ComposerEditorOptions) {
    * - 移除后，用户下次点击编辑器或按 Tab 自然获得焦点即可
    */
 
+  let hadFocusBeforeDisable = false;
   const syncEditorEditable = () => {
     /**
      * 历史会话正在恢复时，底部输入框必须真正不可编辑。
@@ -98,26 +104,47 @@ export function useComposerEditor(options: ComposerEditorOptions) {
     // emitUpdate=false：切换可编辑状态不是正文变化。Tiptap 默认会发 update，onUpdate 随即把编辑器正文
     // 写回草稿 store 并通知输入扩展重新解析（挂载时一次、每轮回复开始和结束各一次）；草稿真值在 store，
     // 这三次写回都没有新内容，却可能在恢复与写回交错时把尚未同步的编辑器内容当成新草稿。
-    editor.value?.setEditable(!options.isDisabled.value, false);
+    const current = editor.value;
+    if (!current) return;
+    const isDisabled = options.isDisabled.value;
+    if (isDisabled) hadFocusBeforeDisable = current.view.hasFocus();
+    current.setEditable(!isDisabled, false);
+    // 发送时会短暂停用输入框，浏览器随之把焦点收到页面上；恢复后还给输入框，用户才能接着打字插话。
+    // 停用期间用户已经点了别处的，不抢。
+    if (isDisabled) return;
+    if (hadFocusBeforeDisable && document.activeElement === document.body) current.view.focus();
+    hadFocusBeforeDisable = false;
   };
 
-  // 监听来自 store 的 inputText 变化，并同步到编辑器
+  /** 撤销历史属于编辑器实例。卸下再装回 history 插件即可清空，不重建编辑器，光标和焦点都不受影响。 */
+  function resetUndoHistory(current: ComposerEditor): void {
+    current.unregisterPlugin('history');
+    current.registerPlugin(history());
+  }
+
+  function renderDraftText(current: ComposerEditor, newText: string): void {
+    /**
+     * 根因修复：
+     * - 之前用 `editor.getText()` 做比较，遇到 hard_break/原子节点时序列化规则不一致，导致误判“内容不同”；
+     * - 随后 `setContent(string)` 会把 '\n' 当作普通文本/HTML 解析掉，直接抹掉换行节点；
+     * - 这里改为：用同一套序列化函数 `getEditorPlainText` 对齐比较口径，并用 JSON content 回写，确保换行稳定。
+     */
+    const currentText = getEditorPlainText(current);
+    if (currentText === newText) return;
+
+    // emitUpdate=false：避免“回写编辑器”再次触发 onUpdate，引发不必要的状态抖动
+    current.commands.setContent(plainTextToTiptapContent(newText), { emitUpdate: false });
+  }
+
+  // 监听来自 store 的草稿变化，并同步到编辑器
   watch(
-    () => assistantStore.inputText,
-    newText => {
-      if (!editor.value) return;
-
-      /**
-       * 根因修复：
-       * - 之前用 `editor.getText()` 做比较，遇到 hard_break/原子节点时序列化规则不一致，导致误判“内容不同”；
-       * - 随后 `setContent(string)` 会把 '\n' 当作普通文本/HTML 解析掉，直接抹掉换行节点；
-       * - 这里改为：用同一套序列化函数 `getEditorPlainText` 对齐比较口径，并用 JSON content 回写，确保换行稳定。
-       */
-      const currentText = getEditorPlainText(editor.value);
-      if (currentText === newText) return;
-
-      // emitUpdate=false：避免“回写编辑器”再次触发 onUpdate，引发不必要的状态抖动
-      editor.value.commands.setContent(plainTextToTiptapContent(newText), { emitUpdate: false });
+    () => [assistantStore.composerDraftOwner, assistantStore.inputText] as const,
+    ([owner, text], [previousOwner]) => {
+      const current = editor.value;
+      if (!current) return;
+      renderDraftText(current, text);
+      // 换到另一段对话的草稿后，不能把上一段对话的字撤销回来。
+      if (owner !== previousOwner) resetUndoHistory(current);
     }
   );
 
@@ -125,6 +152,7 @@ export function useComposerEditor(options: ComposerEditorOptions) {
 
   // Tiptap 编辑器初始化
   onMounted(() => {
+    const takesFocus = takeOfferedComposerInputFocus();
     editor.value = new TiptapEditor({
       extensions: [
         Document,
@@ -145,7 +173,7 @@ export function useComposerEditor(options: ComposerEditorOptions) {
       // Surface 在主区与右侧之间切换时会按生命周期重建编辑器；草稿真值在 store，
       // 初始化必须从同一真值恢复，不能等待一次不会发生的 inputText 变更。
       content: plainTextToTiptapContent(assistantStore.inputText),
-      autofocus: false,
+      autofocus: takesFocus ? 'end' : false,
       editable: !options.isDisabled.value,
       editorProps: {
         attributes: {
@@ -195,14 +223,19 @@ export function useComposerEditor(options: ComposerEditorOptions) {
     });
 
     syncEditorEditable();
+    // 接手时仍在停用就先记着，恢复可编辑时再聚焦。
+    if (takesFocus && options.isDisabled.value) hadFocusBeforeDisable = true;
   });
 
   // 组件销毁前销毁Tiptap编辑器
   onBeforeUnmount(() => {
     unregisterInputFocus();
-    if (editor.value) {
-      editor.value.destroy();
+    const current = editor.value;
+    if (!current) return;
+    if (current.view.hasFocus() || (hadFocusBeforeDisable && document.activeElement === document.body)) {
+      offerComposerInputFocus();
     }
+    current.destroy();
   });
 
   return { editor, insertInlineToken, readPlainText, clearComposerText };

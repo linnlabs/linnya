@@ -52,6 +52,8 @@ const harness = vi.hoisted(() => {
   };
 });
 
+vi.mock('../../features/composer-drafts', () => ({ assignComposerDraftToConversation: vi.fn() }));
+
 vi.mock('../assistantService', () => ({
   invokeAssistant: harness.invokeAssistant,
 }));

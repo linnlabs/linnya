@@ -150,6 +150,22 @@ it('开启后新建、覆盖、插入带批注的新段、局部删除和清空�
   expect(store.getDocument(documentId)).toEqual(original);
 });
 
+it('多级列表直接落库时保留层级与编号，连同更早待审的子项一起接受，改父项编号不动子项身份', async () => {
+  const { documentId } = await write('9. 甲\n   - 原项');
+  await write('9. 甲\n   - 原项\n     - 待审孙项');
+  expect(store.getPendingRevisions(documentId)).toHaveLength(1);
+  await setMode('auto_accept');
+  const markdown = '10. 甲\n    - 原项\n      - 待审孙项\n11. 乙\n    1) 新子项';
+  const childId = store.getDocument(documentId).content[1].attrs?.id;
+  expect((await write(markdown)).changed).toBe(true);
+  expect(store.getPendingRevisions(documentId)).toEqual([]);
+  const saved = store.getDocument(documentId).content;
+  expect(saved.map(root => root.content?.[0].attrs?.level)).toEqual([0, 1, 2, 0, 1]);
+  expect(saved[1].attrs?.id).toBe(childId);
+  expect(body(documentId).join('\n')).toBe(markdown);
+  expect((await write(markdown)).changed).toBe(false);
+});
+
 it('文档引用、文献来源与正文一同落库，继续编辑保留指向和来源快照', async () => {
   const { documentId } = await write('开始');
   const targetId = new WorkspaceService(database.getDb()).createDocument(projectId, 'Target.md', null, 'document');

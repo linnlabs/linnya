@@ -100,7 +100,8 @@ import { orchestrateCommittedConversationTitle } from './orchestrateCommittedCon
  * @returns 包含聊天流程方法的对象
  */
 export function useChatFlowOrchestrator(orchestratorOptions: {
-  readonly onUserMessageCommitted?: () => void;
+  /** 提交要等网络，期间用户可能已经切走；清理草稿的调用方按这里的对话编号处理。 */
+  readonly onUserMessageCommitted?: (conversationId: string) => void;
 } = {}) {
   // 获取依赖的Store和服务
   const assistantStore = useAssistantStore();
@@ -237,7 +238,7 @@ export function useChatFlowOrchestrator(orchestratorOptions: {
           onHistorySynced: () => assistantStore.setSelectedConversation(conversationId),
         });
         touchConversationHistoryTimestamp(conversationId, committedMessage.timestamp);
-        orchestratorOptions.onUserMessageCommitted?.();
+        orchestratorOptions.onUserMessageCommitted?.(conversationId);
         hooks.onUserMessageCommitted?.();
       },
     });
@@ -361,7 +362,7 @@ export function useChatFlowOrchestrator(orchestratorOptions: {
           getActiveConversationImageEditSessionController()?.acceptCommitted(messageId);
         }
         touchConversationHistoryTimestamp(conversation.id, committedMessage.timestamp);
-        orchestratorOptions.onUserMessageCommitted?.();
+        orchestratorOptions.onUserMessageCommitted?.(conversation.id);
       },
     });
 

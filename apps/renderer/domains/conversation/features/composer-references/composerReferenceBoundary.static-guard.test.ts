@@ -30,9 +30,9 @@ function readProductionFiles(root: string): string[] {
 }
 
 describe('composer reference boundary', () => {
-  it('禁止绕过 feature 动词直调 assistantStore 引用 action', () => {
+  it('禁止绕过 feature 动词直调引用 store action', () => {
     const directActionPattern =
-      /\.(?:appendComposerReference|removeComposerReference|clearComposerReferences|removeComposerReferencesByPluginId)\s*\(/;
+      /\.(?:setComposerReferences|removeComposerReferencesByPluginId)\s*\(/;
     const offenders = readProductionFiles(rendererRoot)
       .filter((filePath) => directActionPattern.test(readFileSync(filePath, 'utf8')))
       .map((filePath) => relative(rendererRoot, filePath).replace(/\\/g, '/'))

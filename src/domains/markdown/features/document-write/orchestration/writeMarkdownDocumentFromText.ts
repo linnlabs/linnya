@@ -2,7 +2,9 @@ import { v4 as uuidv4 } from 'uuid';
 import type { MarkdownAnnotationMeta, MarkdownImageAttrs, MarkdownRevisionSettings } from '@app/schemas';
 import { generateEditorBlockId } from '../../../../../shared/utils/idUtils';
 import { generateRefId } from '../../../../../shared/utils/refIdGenerator';
-import type { MarkdownPendingRevisionLike, PendingRevisionMetadata } from '../../pending-revisions';
+import {
+  parsePendingMetadata, resolvePendingOperation, type MarkdownPendingRevisionLike, type PendingRevisionMetadata,
+} from '../../pending-revisions';
 import { buildMarkdownCitationReadProjection } from '../../document-read';
 import { planMarkdownBlocks, type MarkdownDocJson } from '../../normalization';
 import { countMarkdownTextCharacters, serializeMarkdownBlocks, type FlattenedMarkdownBlock } from '../../../shared';
@@ -87,18 +89,20 @@ export async function writeMarkdownDocumentFromText(params: {
   const baseline = buildMarkdownCitationReadProjection({
     content: projectedContent, pendings: [], viewMode: 'original', includeAnnotations: false,
   });
-  const pendingByBlock = new Map(pendings.map(pending => [pending.target_block_id, pending]));
+  const pendingOperations = new Map(pendings.map(pending => [
+    pending.target_block_id, pending.operation ?? resolvePendingOperation(pending, parsePendingMetadata(pending.meta_json)),
+  ]));
   const currentByBlock = new Map(currentBlocks.map(block => [block.blockId, block]));
   const steps = planMarkdownBlockWrites({
     candidates: baseline.baseBlocks.map(block => ({
       block,
-      currentText: currentByBlock.get(block.blockId)?.text ?? block.text,
-      currentListSeparatorBefore: currentByBlock.get(block.blockId)?.listSeparatorBefore,
-      pending: pendingByBlock.get(block.blockId),
+      current: currentByBlock.get(block.blockId) ?? block,
+      pendingOperation: pendingOperations.get(block.blockId),
     })),
     markdown: targetBlocks,
     comparison: targetComparisonBlocks,
     listSeparators: planned.listSeparators,
+    listLevels: planned.listLevels,
   });
 
   const imageWrites = planMarkdownImageWrites({
@@ -111,11 +115,12 @@ export async function writeMarkdownDocumentFromText(params: {
     ...(imageWrites.has(index) ? { image: imageWrites.get(index)?.image } : {}),
     ...(planned.docJson?.content[index]?.content?.[0]?.type === 'htmlBlock' ? { blockType: 'html' } : {}),
     listSeparatorBefore: planned.listSeparators[index] ?? null,
+    listLevel: planned.listLevels[index],
   });
 
   const autoAccept = params.revisionMode === 'auto_accept';
   const batch = planMarkdownRevisionBatch({
-    documentId: params.documentId, document: content, steps, toolName: params.toolName,
+    documentId: params.documentId, document: content, pendings, steps, toolName: params.toolName,
     createBlock: () => {
       const blockId = uuidv4();
       return { blockId, ref: generateRefId(blockId), innerId: generateEditorBlockId() };

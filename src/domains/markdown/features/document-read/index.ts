@@ -8,7 +8,7 @@ export {
   buildMarkdownPendingDiffs,
   type BlockPendingDiff,
 } from './functions/markdownPendingDiffs';
-export { buildMarkdownPreviewBlocks } from './functions/markdownPreviewBlocks';
+export { buildMarkdownPreviewBlocks } from '../pending-revisions';
 export { buildMarkdownReadPresentation } from './functions/markdownReadPresentation';
 export {
   buildMarkdownCitationReadProjection,

@@ -34,7 +34,9 @@ Revision 展示 Markdown 数据库中的待处理修改，提供块级、行内�
 
 行内原子节点的比较键只含内容载荷：行内公式只比较 `latexSource`，引用只比较来源字段；节点身份（公式 `id`、引用 `citationId`）与引用的显示别名 `ref` 不参与比较。基线公式的 id 来自编辑器，提议侧由 parser 重新编号，同一公式两侧必然不同。marks 在相等区间另行比较，公式加粗等变化仍显示为修改。未改的原子以 equal 片段保留基线节点，预览与行内部分接受后身份不变；新增公式只取内容属性，由编辑器生成 id，不沿用 parser 的 `inline-latex-N`。每个原子单独成段，相邻的同内容公式或引用不会合并。块级与全文接受由后端重新导入提议 Markdown，块内节点 id 随导入重新生成，这一行为不在 Revision 内改变。
 
-Markdown 解析和物化继续复用 [markdownRuntime](../../services/markdownRuntime/README.md)。Revision 不维护另一套 Markdown 解释器。全文文件写入的 Pending metadata 可携带 `listSeparatorBefore`，用于恢复列表项之间的紧凑/松散间隔；单块 Markdown 本身不含前一项，解析时不得据此猜成松散列表。单项、批次及插入投影都把该事实传给统一 resolver，接受后的正文由后端同一合同确认。表格的原表内显示、整表替换与历史视图都属于显示策略，不改变数据库事务语义。
+Markdown 解析和物化继续复用 [markdownRuntime](../../services/markdownRuntime/README.md)。单块 Markdown 缺少前一项和父项，全文文件写入的 Pending metadata 用 `listSeparatorBefore` 和 `listLevel` 保存间隔与层级。单项、批次、插入和 HTML 转列表的投影与后端接受共用 [pendingListAttributes](../../../../../../src/domains/markdown/features/pending-revisions/functions/pendingListAttributes.ts)。旧提议没有层级时保留单块解析结果，没有间隔时保留原列表的已知间隔。表格的原表内显示、整表替换与历史视图都属于显示策略，不改变数据库事务语义。
+
+插入提议的占位块与修改提议共用[事务内转换](./utils/pending/pendingRevisionHelpers.ts)，层级、编号、标记和间隔都按解析结果写入。工具栏的转换命令面向用户点击，会把层级归零，对同类列表再次执行还会变回段落，审阅投影不使用它。
 
 ## 表格的 Pending
 

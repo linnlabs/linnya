@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { isRecord } from '@linnya/foundation';
+import { pendingListAttributes } from '@linnya/markdown-domain/editing';
 import { blockEventsToRootBlockNodes, type BlockEventLike } from '../../../../services/markdownRuntime';
 import { applyAtomicPendingItems } from './atomicPendingRevisionApplier';
 import { attachCitationHydrationToProjection, processCitationHydration } from './citationHydrationHelper';
@@ -31,9 +32,8 @@ async function replaceHtmlWithContent(doc: ProseMirrorNode, parsed: ParsedPendin
   });
   const content = root?.firstChild;
   if (!content) throw new Error('无法生成审阅内容块。');
-  const spacing = parsed.metadata?.listSeparatorBefore;
-  return content.type.name === 'listItemBlock' && (spacing === 'tight' || spacing === 'loose')
-    ? content.type.createChecked({ ...content.attrs, separatorBefore: spacing }, content.content)
+  return content.type.name === 'listItemBlock'
+    ? content.type.createChecked({ ...content.attrs, ...pendingListAttributes(parsed.metadata) }, content.content)
     : content;
 }
 

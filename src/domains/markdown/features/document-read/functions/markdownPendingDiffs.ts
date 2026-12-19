@@ -1,4 +1,3 @@
-import { isMarkdownHtmlBlock } from '../../normalization';
 /**
  * @file markdownPendingDiffs.ts
  * @description Workspace DocumentView 的 pendingDiffs 构建器（纯函数）
@@ -11,7 +10,9 @@ import { isMarkdownHtmlBlock } from '../../normalization';
 import type { FlattenedMarkdownBlock } from '../../../shared/markdownBlockProjection';
 import { computePlainTextDiff, type PlainTextDiffSegment } from '@linnya/text-diff-core';
 import { maskMarkdownCitationTokens } from '../../../../citation';
-import type { MarkdownPendingRevisionLike } from '../../pending-revisions';
+import {
+  buildMarkdownPreviewBlocks, parsePendingMetadata, resolvePendingOperation, type MarkdownPendingRevisionLike,
+} from '../../pending-revisions';
 
 /**
  * 单个 pending 修订对应的「精简 diff 信息」。
@@ -28,7 +29,7 @@ export type BlockPendingDiff = {
   ref: string;
   /** 修订类型 */
   operation: 'update' | 'insert' | 'delete';
-  /** 新文本（pending.new_markdown；delete 时通常为空字符串） */
+  /** 按修订稿的父项宽度投影后的新文本，delete 时为空字符串。 */
   newText: string;
   /** 纯文本级 diff 片段列表，仅包含 insert/delete，不包含 equal 片段 */
   segments: PlainTextDiffSegment[];
@@ -39,36 +40,31 @@ export type BlockPendingDiff = {
  *
  * 规则与原 Tool 保持一致：
  * - meta_json 解析失败的记录直接跳过
- * - op 默认为 update，仅当 meta.operation=insert/delete 时识别
+ * - operation 以正式字段为准，旧行从 meta 恢复
  * - insert 的 base 文本视为 ''；delete 的 new 文本视为 ''
  * - diff 过滤掉 equal，只保留 insert/delete 片段
  * - 如果 new/base 完全相同则跳过（避免噪音）
  */
 export function buildMarkdownPendingDiffs(params: {
-  baseBlocks: FlattenedMarkdownBlock[];
+  baseBlocks: readonly FlattenedMarkdownBlock[];
+  previewBlocks?: readonly FlattenedMarkdownBlock[];
   pendings: readonly MarkdownPendingRevisionLike[];
 }): BlockPendingDiff[] {
   const { baseBlocks, pendings } = params;
+  if (!pendings.length) return [];
+  const preview = params.previewBlocks ?? buildMarkdownPreviewBlocks({ baseBlocks, pendings });
+  const previewById = new Map(preview.map(block => [block.blockId, block]));
+  const baseById = new Map(baseBlocks.map(block => [block.blockId, block]));
 
   const pendingDiffs: BlockPendingDiff[] = [];
 
   for (const rev of pendings) {
-    let metaForRev: Record<string, unknown> = {};
-    if (rev.meta_json) {
-      try {
-        metaForRev = JSON.parse(rev.meta_json) as Record<string, unknown>;
-      } catch {
-        // meta 解析失败时跳过该条记录
-        continue;
-      }
-    }
-
-    const opRaw = metaForRev.operation;
-    const op: 'update' | 'insert' | 'delete' =
-      opRaw === 'insert' || opRaw === 'delete' ? opRaw : 'update';
+    const metadata = parsePendingMetadata(rev.meta_json);
+    if (rev.meta_json && !metadata) continue;
+    const op = resolvePendingOperation(rev, metadata);
 
     // 统一基于 baseBlocks 查找目标块
-    const baseEntry = baseBlocks.find((b) => b.blockId === rev.target_block_id);
+    const baseEntry = baseById.get(rev.target_block_id);
     if (!baseEntry) {
       continue;
     }
@@ -77,9 +73,8 @@ export function buildMarkdownPendingDiffs(params: {
     // pendingDiffs 是旁路详情，不具备正文窗口的 citation metadata。这里仅保留“发生了引用变化”
     // 的语义，禁止让可直接引用的 ref 绕过 read_file 正文窗口进入模型上下文。
     const baseTextForDiff = op === 'insert' ? '' : baseEntry.html ? baseEntry.text : maskMarkdownCitationTokens(baseEntry.text);
-    const newTextForDiff = op === 'delete'
-      ? ''
-      : maskBody(rev.new_markdown ?? '', metaForRev.blockType);
+    const next = previewById.get(rev.target_block_id);
+    const newTextForDiff = next?.html ? next.text : maskMarkdownCitationTokens(next?.text ?? '');
 
     // 计算块级 diff：先拿到完整 diff，再过滤掉 equal 片段，仅保留 insert/delete。
     const rawSegments = computePlainTextDiff(baseTextForDiff, newTextForDiff);
@@ -99,8 +94,4 @@ export function buildMarkdownPendingDiffs(params: {
   }
 
   return pendingDiffs;
-}
-
-function maskBody(text: string, blockType: unknown): string {
-  return isMarkdownHtmlBlock(text, blockType) ? text : maskMarkdownCitationTokens(text);
 }

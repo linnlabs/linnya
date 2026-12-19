@@ -10,7 +10,7 @@ export {
   type MarkdownAnnotationCommentAdmitter,
 } from './blockEventToDocJson';
 export { normalizeParsedBlockEvents } from './normalizeBlockEvents';
-export { parseMarkdownToBlocksInNode } from './parserAdapterNode';
+export { parseMarkdownToBlocksInNode, parseMarkdownToBlocksInNodeSync } from './parserAdapterNode';
 export {
   validateMarkdownDocJson,
   workspaceMarkdownSchemaContract,

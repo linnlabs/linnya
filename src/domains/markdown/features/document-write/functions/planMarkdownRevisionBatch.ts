@@ -15,6 +15,7 @@ import type { MarkdownFilePending, MarkdownFileRevisionPlan, MarkdownFileWriteEd
 export function planMarkdownRevisionBatch(input: {
   readonly documentId: string;
   readonly document: MarkdownDocJson;
+  readonly pendings: readonly MarkdownFilePending[];
   readonly steps: readonly MarkdownBlockWriteStep[];
   readonly toolName: 'edit_file' | 'write_file';
   readonly createBlock: () => { blockId: string; ref: string; innerId: string };
@@ -24,6 +25,7 @@ export function planMarkdownRevisionBatch(input: {
   const targets: { blockId: string; ref: string }[] = [];
   const clearBlockIds: string[] = [];
   const setRevisions: MarkdownRevisionWrite[] = [];
+  const pendingByBlock = new Map(input.pendings.map(pending => [pending.target_block_id, pending]));
   let document = input.document;
   for (const step of input.steps) {
     if (step.kind === 'insert') {
@@ -50,7 +52,7 @@ export function planMarkdownRevisionBatch(input: {
     }
     const target = step.kind === 'update' ? input.target(step.targetIndex) : undefined;
     const intent = normalizeToolPendingIntent({
-      existingMetadataJson: step.candidate.pending?.meta_json ?? null,
+      existingMetadataJson: pendingByBlock.get(blockId)?.meta_json ?? null,
       incomingMetadata: { ...target?.meta, operation: step.kind, toolName: input.toolName },
     });
     if (intent.action === 'cancel_insert') {

@@ -5,6 +5,7 @@ import {
   areNavigationScopesEqual,
   useNavigationScope,
 } from '@/app/navigation';
+import { discardComposerDraft } from '../../features/composer-drafts';
 import { useConversationTitleFeature } from '../../features/conversation-title';
 import { useInteractiveRunStore } from '../../features/interactive-run';
 import { useMessageWindowStore } from '../../message-window/store/messageWindowStore';
@@ -33,6 +34,7 @@ export function prepareConversationDeletionCommit(input: {
   return () => {
     const isActiveAtCommit = conversationState.activeConversationId === conversationId;
     titleFeature.discardConversation(conversationId);
+    discardComposerDraft(conversationId);
     const loadingInvalidation = historyLoaderStore.forgetConversation(conversationId);
     if (loadingInvalidation.bufferRequestToken !== null) {
       useConversationProjectionActions().discardHistoryLoadingSseBuffer(

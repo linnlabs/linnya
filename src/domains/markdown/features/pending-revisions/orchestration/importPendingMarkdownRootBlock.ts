@@ -2,6 +2,7 @@ import { importMarkdownToDocJson } from '../../normalization/runtime';
 import type { PendingRevisionMetadata } from '../definitions/pendingRevision';
 import type { MarkdownImporter, MarkdownRootBlockJson } from '../definitions/pendingRevisionApply';
 import { isRootBlock } from '../functions/pendingRevisionApplyRules';
+import { pendingListAttributes } from '../functions/pendingListAttributes';
 
 /** 写入准入与接受共用正式导入链；空字符串表示空块/删除意图，不在这里伪造块身份。 */
 export async function importPendingMarkdownRootBlock(
@@ -19,5 +20,11 @@ export async function importPendingMarkdownRootBlock(
   if (roots.length !== 1) {
     throw new Error(`Pending 必须对应一个 rootBlock，实际为 ${roots.length}。本次写入未提交。`);
   }
-  return roots[0];
+  const root = roots[0];
+  const child = root.content?.[0];
+  if (child?.type !== 'listItemBlock') return root;
+  return {
+    ...root,
+    content: [{ ...child, attrs: { ...child.attrs, ...pendingListAttributes(metadata) } }],
+  };
 }

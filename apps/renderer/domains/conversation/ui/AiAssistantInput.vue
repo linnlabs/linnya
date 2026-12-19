@@ -48,7 +48,7 @@
         <AiAssistantQuotePreview />
 
         <ConversationImageAttachmentDraftStrip
-          :items="imageDraftStore.items"
+          :items="imageDraftItems"
           :message="imageSubmitMessage"
           :disabled="isSubmissionStarting"
           @remove="handleRemoveImageDraft"
@@ -277,9 +277,9 @@ const contextWindowConversationInformation = computed(() => {
 });
 // 编排器
 const chatFlowOrchestrator = useChatFlowOrchestrator({
-  onUserMessageCommitted: () => {
-    clearComposerDraft();
-    imageDraftController.acceptCommitted();
+  onUserMessageCommitted: conversationId => {
+    clearComposerDraft(conversationId);
+    imageDrafts.acceptCommittedDraft(conversationId);
     // 消息已提交、草稿已清空，发送这一步就结束了；运行期间输入框转为插话。
     isSubmissionStarting.value = false;
     props.onUserMessageCommitted?.();
@@ -300,7 +300,7 @@ const referenceSuggestion = useConversationReferenceSuggestion({
   canUseReferences: () => activeInputExtension.value?.acceptsReferences ?? true,
 });
 const imageDrafts = useConversationImageAttachmentDrafts();
-const { store: imageDraftStore, controller: imageDraftController } = imageDrafts;
+const { items: imageDraftItems } = imageDrafts;
 const isSubmissionStarting = ref(false);
 
 const inputContextBarHandles: ConversationInputContextBarHandles = {
@@ -314,9 +314,11 @@ const inputContextBarHandles: ConversationInputContextBarHandles = {
   },
 };
 
-const clearComposerDraft = (): void => {
-  clearComposerText();
-  composerReferences.clearReferences();
+/** 消息提交前可能已经切到别的对话，只清发出的那一份，不动眼前正在写的。 */
+const clearComposerDraft = (draftOwner: string = assistantStore.composerDraftOwner): void => {
+  if (draftOwner === assistantStore.composerDraftOwner) clearComposerText();
+  else assistantStore.setInputText('', draftOwner);
+  composerReferences.clearReferences(draftOwner);
 };
 
 const isLoading = inputExecution.isLoading;
@@ -348,7 +350,7 @@ const runSteering = useRunSteering({
 /** 插话首版只发文字：有图片或引用时不能在运行中发出。 */
 const steerBlockedByAttachments = computed(() =>
   isSteerMode.value
-  && (imageDraftStore.items.length > 0 || composerReferences.references.value.length > 0)
+  && (imageDraftItems.value.length > 0 || composerReferences.references.value.length > 0)
 );
 const isModelSetupRequired = computed(() =>
   shouldPromptForModelSetup(modelPicker.snapshot.value, isInputDisabled.value)
@@ -452,7 +454,7 @@ const conversationModelSelection = useConversationModelSelection({
   modelCatalog,
   modelPicker,
   modelBindings,
-  hasImageDrafts: () => imageDraftStore.items.length > 0,
+  hasImageDrafts: () => imageDraftItems.value.length > 0,
   isDisabled: () => isInputDisabled.value,
   conversationMessage,
 });
@@ -480,7 +482,7 @@ const { handleSubmit, handleSteerEdit, handleSteerWithdraw, handleSteerInterrupt
   chatFlow: chatFlowOrchestrator,
   runSteering,
   composerReferences,
-  imageDraftStore,
+  imageDraftItems,
   activeInputExtension,
   readPlainText,
   clearComposerDraft,

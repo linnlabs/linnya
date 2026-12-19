@@ -10,6 +10,7 @@ import {
   type MarkdownInlineTextProjector,
 } from '../features/normalization/markdownJsonSerializer';
 import { isRecord } from '@linnya/foundation';
+import { createMarkdownListLayout, markdownListItem, type MarkdownListLayout } from './functions/markdownListLayout';
 
 export function isValidDocumentBlockId(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.trim() === value;
@@ -21,6 +22,7 @@ export interface FlattenedMarkdownBlock {
   readonly ref: string;
   readonly text: string;
   readonly html?: true;
+  readonly listItem?: MarkdownListLayout;
   /** 仅列表项携带；旧 JSON 无属性时按既有松散投影，不猜测原始空行。 */
   readonly listSeparatorBefore?: 'tight' | 'loose';
 }
@@ -43,19 +45,6 @@ function getContent(node: ProseMirrorNode | null): unknown[] {
   return Array.isArray(node?.content) ? node.content : [];
 }
 
-function extractMarkdownFromRootBlock(
-  root: ProseMirrorNode | null,
-  projectInlineText?: MarkdownInlineTextProjector,
-  projectInlineNode?: MarkdownInlineNodeProjector,
-  includeAnnotations?: boolean,
-): string {
-  return serializeRootBlockToMarkdown(root, {
-    projectInlineText,
-    projectInlineNode,
-    includeAnnotations,
-  });
-}
-
 export function flattenMarkdownDocumentBlocks(
   content: unknown,
   options: {
@@ -72,6 +61,7 @@ export function flattenMarkdownDocumentBlocks(
   const tempBlocks: Array<Omit<FlattenedMarkdownBlock, 'ref'>> = [];
   const blockIds: string[] = [];
   const admittedBlockIds = new Set<string>();
+  const lists = createMarkdownListLayout();
   let index = 0;
 
   for (const rawNode of getContent(doc)) {
@@ -91,17 +81,16 @@ export function flattenMarkdownDocumentBlocks(
     blockIds.push(blockId);
     const child = asNode(getContent(node)[0]);
     const spacing = getAttrs(child).separatorBefore;
+    const listItem = child?.type === 'listItemBlock' ? lists.next(markdownListItem(getAttrs(child))) : undefined;
+    const text = serializeRootBlockToMarkdown(node, { ...options, listLayout: listItem });
+    // 空占位块没有可见正文，不应打断父项与后面的子项。
+    if (!listItem && text) lists.reset();
     tempBlocks.push({
-      ...(child?.type === 'listItemBlock' ? { listSeparatorBefore: spacing === 'tight' ? 'tight' : 'loose' } : {}),
+      ...(listItem ? { listItem, listSeparatorBefore: spacing === 'tight' ? 'tight' : 'loose' } : {}),
       ...(child?.type === 'htmlBlock' ? { html: true as const } : {}),
       index,
       blockId,
-      text: extractMarkdownFromRootBlock(
-        node,
-        options.projectInlineText,
-        options.projectInlineNode,
-        options.includeAnnotations,
-      ),
+      text,
     });
   }
 

@@ -308,6 +308,7 @@ async function prepareNonInsertRevision(
         operation: 'batchApplyUpdatePendingRevisions.prepare',
         blockId,
         listSeparatorBefore: parsed.metadata?.listSeparatorBefore,
+        listLevel: parsed.metadata?.listLevel,
         documentReferenceBindings: readPendingDocumentReferenceBindings(parsed.metadata),
         hydration: hydrationPrepared.hydration,
       })
@@ -654,7 +655,8 @@ async function batchApplyNonInsertPendingRevisionsSerial(
       operation: 'batchApplyUpdatePendingRevisions',
       blockId,
       listSeparatorBefore: parsed.metadata?.listSeparatorBefore,
-        documentReferenceBindings: readPendingDocumentReferenceBindings(parsed.metadata),
+      listLevel: parsed.metadata?.listLevel,
+      documentReferenceBindings: readPendingDocumentReferenceBindings(parsed.metadata),
       hydration: hydrationPrepared.hydration,
     })
     applyResolutionConversionToTr(megaTr, blockPos, resolution)

@@ -39,7 +39,6 @@ export function createConversationImageEditSessionController(dependencies: {
       markReady: (clientId, staged) => store.markReady(clientId, staged),
       markFailed: (clientId, code) => store.markFailed(clientId, code),
       remove: clientId => store.remove(clientId),
-      clear: () => store.clearDraftItems(),
     },
     api: dependencies.api,
     objectUrls: dependencies.objectUrls,

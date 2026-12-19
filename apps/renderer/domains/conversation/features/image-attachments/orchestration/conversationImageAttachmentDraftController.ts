@@ -9,7 +9,8 @@ import { validateConversationImageDraftAddition } from '../functions/conversatio
 import type { ConversationImageAttachmentApiPort } from './conversationImageAttachmentApi';
 
 export interface ConversationImageDraftStorePort {
-  readonly items: ConversationImageDraftItem[];
+  /** 当前打开的那份草稿里的图片；添加和重试只针对它。 */
+  readonly items: readonly ConversationImageDraftItem[];
   appendUploading(item: Extract<ConversationImageDraftItem, { status: 'uploading' }>): void;
   markUploading(clientId: string): void;
   markReady(
@@ -18,7 +19,6 @@ export interface ConversationImageDraftStorePort {
   ): void;
   markFailed(clientId: string, errorCode: ConversationImageAttachmentErrorCode): void;
   remove(clientId: string): void;
-  clear(): void;
 }
 
 export interface ConversationImageDraftObjectUrlPort {
@@ -34,8 +34,10 @@ export interface ConversationImageAttachmentDraftController {
   stageFiles(files: readonly File[]): ConversationImageDraftAdditionResult;
   retry(clientId: string): boolean;
   remove(clientId: string): void;
-  clear(): void;
-  acceptCommitted(): void;
+  /** 丢掉这些图片并释放已上传的文件；不传时是当前草稿的全部图片。 */
+  clear(items?: readonly ConversationImageDraftItem[]): void;
+  /** 这些图片已随消息提交；不传时是当前草稿的全部图片。 */
+  acceptCommitted(items?: readonly ConversationImageDraftItem[]): void;
 }
 
 interface ConversationImageAttachmentDraftControllerDependencies {
@@ -123,7 +125,7 @@ export function createConversationImageAttachmentDraftController(
     return true;
   };
 
-  const remove = (clientId: string): void => {
+  const discard = (clientId: string, releaseReadyDraft: boolean): void => {
     const runtime = runtimes.get(clientId);
     if (!runtime) return;
 
@@ -131,26 +133,19 @@ export function createConversationImageAttachmentDraftController(
     runtime.abortController.abort();
     store.remove(clientId);
     objectUrls.revoke(runtime.previewUrl);
-    if (runtime.draftId) void releaseSafely(runtime.draftId);
-  };
-
-  const clearLocal = (releaseReadyDrafts: boolean): void => {
-    const currentRuntimes = Array.from(runtimes.values());
-    runtimes.clear();
-    store.clear();
-    for (const runtime of currentRuntimes) {
-      runtime.abortController.abort();
-      objectUrls.revoke(runtime.previewUrl);
-      if (releaseReadyDrafts && runtime.draftId) void releaseSafely(runtime.draftId);
-    }
+    if (releaseReadyDraft && runtime.draftId) void releaseSafely(runtime.draftId);
   };
 
   return {
     stageFiles,
     retry,
-    remove,
-    clear: () => clearLocal(true),
+    remove: clientId => discard(clientId, true),
+    clear: (items = store.items) => {
+      for (const { clientId } of [...items]) discard(clientId, true);
+    },
     // commit 已由 host 消费并释放 draft，此处只回收 Renderer runtime。
-    acceptCommitted: () => clearLocal(false),
+    acceptCommitted: (items = store.items) => {
+      for (const { clientId } of [...items]) discard(clientId, false);
+    },
   };
 }

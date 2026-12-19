@@ -1,11 +1,10 @@
 import type { FlattenedMarkdownBlock } from '../../../shared';
-import type { MarkdownPendingRevisionLike } from '../../pending-revisions';
+import type { PendingRevisionOperation } from '../../pending-revisions';
 
 export interface MarkdownBlockWriteCandidate {
   readonly block: FlattenedMarkdownBlock;
-  readonly currentText: string;
-  readonly currentListSeparatorBefore?: 'tight' | 'loose';
-  readonly pending: MarkdownPendingRevisionLike | undefined;
+  readonly current: FlattenedMarkdownBlock;
+  readonly pendingOperation: PendingRevisionOperation | undefined;
 }
 
 export type MarkdownBlockWriteStep =

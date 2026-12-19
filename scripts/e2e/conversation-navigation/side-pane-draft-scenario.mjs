@@ -158,5 +158,13 @@ export async function runSidePaneDraftAssembly(options) {
     )) && !document.querySelector('.conversation-side-pane .conversation-chat-footer-empty-layout')`),
     '右侧从草稿原子切回历史 Host',
   );
+  const composerShows = text => evaluate(cdp, `(() => {
+    const editor = document.querySelector('.conversation-side-pane .ai-assistant-tiptap-editor');
+    return editor instanceof HTMLElement && editor.innerText.trim() === ${JSON.stringify(text)};
+  })()`);
+  await waitFor(() => composerShows(''), '历史对话的输入框不带出新对话的草稿');
+  await startNewConversationDraft(cdp);
+  await waitFor(() => composerShows(draftText), '看完历史对话再开新对话，草稿还在');
+  await clickConversation(cdp, 'E2E 对话 B');
   await assertRendererHealthy(cdp, rendererErrors, '右侧 Surface 草稿与历史切换后');
 }

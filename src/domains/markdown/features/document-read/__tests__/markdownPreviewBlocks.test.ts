@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { PendingRevision } from '../../pending-revisions';
+import { buildMarkdownPreviewBlocks, type PendingRevision } from '../../pending-revisions';
 import type { FlattenedMarkdownBlock } from '../../../shared/markdownBlockProjection';
-import { buildMarkdownPreviewBlocks } from '../functions/markdownPreviewBlocks';
 import { buildMarkdownPendingDiffs } from '../functions/markdownPendingDiffs';
 
 const baseBlock: FlattenedMarkdownBlock = {

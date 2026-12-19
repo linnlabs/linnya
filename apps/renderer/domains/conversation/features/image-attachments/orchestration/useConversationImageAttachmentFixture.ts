@@ -69,7 +69,7 @@ const FIXTURE_ERROR_ATTACHMENTS = [
 ] satisfies readonly ConversationAttachmentRef[];
 
 export function useConversationImageAttachmentFixture() {
-  const { store, controller } = useConversationImageAttachmentDrafts();
+  const { items, controller } = useConversationImageAttachmentDrafts();
   const entryErrorCode = ref<ConversationImageAttachmentErrorCode | null>(null);
   const lastEntrySource = ref<ConversationImageEntrySource | null>(null);
 
@@ -104,7 +104,7 @@ export function useConversationImageAttachmentFixture() {
   onUnmounted(clear);
 
   return {
-    drafts: store,
+    items,
     durableAttachments: FIXTURE_ATTACHMENTS,
     errorAttachments: FIXTURE_ERROR_ATTACHMENTS,
     entryErrorCode,

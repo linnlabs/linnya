@@ -31,6 +31,9 @@ import {
 } from '../../shared/functions/renderMarkdownInlineSegments';
 import { escapePipeTableCell } from '../../shared/functions/pipeTableRow';
 import {
+  createMarkdownListLayout, indentMarkdownListComment, indentMarkdownListContinuation, markdownListItem, type MarkdownListLayout,
+} from '../../shared/functions/markdownListLayout';
+import {
   escapeMarkdownBlockStart,
   formatListItemInlineMarkdown,
   protectMarkdownLeadingWhitespace,
@@ -79,6 +82,8 @@ export type MarkdownInlineNodeProjector = (
 ) => string | null;
 
 export interface SerializeRootBlockToMarkdownOptions {
+  /** 全文投影按前面的可见列表项计算。独立导出没有这份上下文。 */
+  readonly listLayout?: MarkdownListLayout;
   /**
    * 可选的领域行内投影。返回字符串时完整替换当前 text node 的默认 Markdown 输出；返回 null
    * 时继续走既有转义与 mark wrapper。调用方负责 projector 自身的跨 text-node 状态隔离。
@@ -343,8 +348,7 @@ function serializeTable(
 
 function serializeBlockChild(
   node: JsonNode,
-  projectInlineText?: MarkdownInlineTextProjector,
-  projectInlineNode?: MarkdownInlineNodeProjector
+  { projectInlineText, projectInlineNode, listLayout }: SerializeRootBlockToMarkdownOptions,
 ): string {
   const type = getType(node);
   const attrs = getAttrs(node);
@@ -399,25 +403,12 @@ function serializeBlockChild(
     return '---';
   }
 
-  if (type === 'listItemBlock') {
-    const level = getNumberAttr(attrs, 'level') ?? 0;
-    const listType = getStringAttr(attrs, 'listType');
-    const start = getNumberAttr(attrs, 'start') ?? 1;
-    const sourceMarker = getStringAttr(attrs, 'marker');
-    const marker = listType === 'ordered'
-      ? `${Math.max(0, Math.floor(start))}${sourceMarker === ')' ? ')' : '.'} `
-      : `${sourceMarker === '+' || sourceMarker === '*' ? sourceMarker : '-'} `;
-    const indent = repeat('  ', Math.max(0, Math.floor(level)));
+  if (type === 'listItemBlock' && listLayout) {
     const inline = formatListItemInlineMarkdown(
       serializeInline(node, { inCodeBlock: false, projectInlineText, projectInlineNode })
     );
 
-    // 处理多行：后续行按“缩进 + 两个空格”对齐到文本起始位置（简化的 hanging indent）
-    const lines = inline.split(/\r?\n/);
-    const first = `${indent}${marker}${lines[0] ?? ''}`;
-    const restPrefix = `${indent}${repeat(' ', marker.length)}`;
-    const rest = lines.slice(1).map(l => `${restPrefix}${l}`);
-    return [first, ...rest].join('\n').trimEnd();
+    return (listLayout.indent + listLayout.marker + indentMarkdownListContinuation(inline, listLayout)).trimEnd();
   }
 
   if (type === 'table') {
@@ -455,10 +446,14 @@ export function serializeRootBlockToMarkdown(
   if (children.length === 0) return '';
 
   const parts: string[] = [];
+  let listLayout = options.listLayout;
   for (const child of children) {
     const n = asNode(child);
     if (!n) continue;
-    const md = serializeBlockChild(n, options.projectInlineText, options.projectInlineNode);
+    if (n.type === 'listItemBlock' && !listLayout) {
+      listLayout = createMarkdownListLayout().next(markdownListItem(getAttrs(n)));
+    }
+    const md = serializeBlockChild(n, { ...options, listLayout });
     if (md.length > 0) parts.push(md);
     else parts.push(''); // 空块保留为空串，便于 ref 仍可定位
   }
@@ -473,7 +468,7 @@ export function serializeRootBlockToMarkdown(
     ? encodeMarkdownEmptyBlockAnnotationAnchorComment()
     : body;
 
-  return [anchor, ...annotations.map(encodeMarkdownAnnotationComment)]
+  return [anchor, ...annotations.map(note => indentMarkdownListComment(encodeMarkdownAnnotationComment(note), listLayout))]
     .filter(part => part.length > 0)
     .join('\n\n');
 }
