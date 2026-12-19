@@ -8,6 +8,10 @@
 
 `ask` 让 Agent 用单选、多选或文本题收集用户输入，并暂停当前 run，直到用户提交或跳过。
 
+当场要一条信息或偏好、不看材料就能回答的，用 `ask`。已有方案、推荐和可看的材料，或选择需要留下记录的，
+用[决策卡](../../../app-hosts/linnya/application/conversation-decisions/README.md)：它不暂停运行，
+Agent 可以先按说明继续，也可以结束本轮等答复。两者的数据和恢复流程互不相通。
+
 live 工具输入由本 feature 的 `definitions/askToolInput.ts` 拥有；正式问卷结果、提交答案和历史回放兼容合同由 `packages/schemas/src/tools/ask.ts` 拥有。工具返回前校验正式 result；Renderer 使用共享合同完成 live/reload presentation admission。
 
 ## 单消息交互协议
