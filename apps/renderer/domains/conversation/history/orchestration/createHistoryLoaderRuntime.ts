@@ -365,6 +365,29 @@ export function createHistoryLoaderRuntime(state: ReturnType<typeof useHistoryLo
     }
   };
 
+  const leaveLoadingConversation = (): void => {
+    const conversationState = useConversationState();
+    const hasLoadingWork =
+      preparedLoadingShell !== null ||
+      state.isLoading ||
+      state.loadingConversationId !== null ||
+      conversationState.historyLoadingConversationId !== null;
+    if (!hasLoadingWork) return;
+
+    /**
+     * 进入草稿后旧历史的 metadata/tail 响应仍可能回来；推进令牌让在途加载走 abortStaleLoad，
+     * 尚未被 loadConversation 领取的壳则在这里直接回滚，避免草稿或新对话被旧会话切回去。
+     */
+    createRequestToken();
+    if (preparedLoadingShell) {
+      const preparedShell = preparedLoadingShell;
+      preparedLoadingShell = null;
+      rollbackPreparedLoadingShell(preparedShell);
+    }
+    state.patchLoadingState({ isLoading: false, loadingConversationId: null });
+    conversationState.setHistoryLoadingConversation(null);
+  };
+
   const forgetConversation = (
     conversationId: string
   ): HistoryConversationLoadInvalidationResult => {
@@ -420,6 +443,7 @@ export function createHistoryLoaderRuntime(state: ReturnType<typeof useHistoryLo
     },
     beginConversationLoadingIntent,
     loadConversation,
+    leaveLoadingConversation,
     forgetConversation,
   };
 }
