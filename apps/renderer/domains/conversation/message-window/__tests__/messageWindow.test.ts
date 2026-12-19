@@ -30,6 +30,7 @@ import {
 } from '@app/schemas';
 import {
   createTestAnswerMessage,
+  createTestToolMessage,
   createTestThoughtMessage,
   createTestUserMessage,
 } from '../../testing/functions/createConversationTestMessage';
@@ -655,6 +656,25 @@ describe('message-window DTO adapter', () => {
       },
     });
     expect(tool.metadata.subrunTrace).toEqual(liveMessage.metadata.subrunTrace);
+  });
+
+  it('窗口跳过了前一轮的过程行时，实时投影里留着的那些行仍排在前一轮，不落进后一轮', () => {
+    const windowRows = mapUiMessagesWindowDtoToRows(createWindowDto([
+      createMessageDto({ message_id: 'answer-1', sort_seq: 3 }),
+      createMessageDto({ message_id: 'answer-2', sort_seq: 5 }),
+    ]));
+    const live = (id: string) => createTestAnswerMessage({ id, content: 'hello' });
+    const liveMessages = [
+      createTestToolMessage({ id: 'tool-1' }), createTestToolMessage({ id: 'tool-2' }),
+      live('answer-1'), live('answer-2'), live('answer-3'),
+    ];
+    const idsWith = (options: { hasMoreBefore?: boolean; hasMoreAfter?: boolean }) =>
+      mergeWindowAndLiveMessages(windowRows, liveMessages, options).messages.map(message => message.id);
+
+    expect(idsWith({})).toEqual(['tool-1', 'tool-2', 'answer-1', 'answer-2', 'answer-3']);
+    // 窗口前面还有没加载的历史：比第一行更早的行等翻页时再读，不能冒出来。
+    expect(idsWith({ hasMoreBefore: true })).toEqual(['answer-1', 'answer-2', 'answer-3']);
+    expect(idsWith({ hasMoreAfter: true })).toEqual(['tool-1', 'tool-2', 'answer-1', 'answer-2']);
   });
 
   it('does not append live-only tail messages when the window tail is not the conversation tail', () => {

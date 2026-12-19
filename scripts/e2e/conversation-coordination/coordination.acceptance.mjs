@@ -216,6 +216,11 @@ try {
     await delay(500);
     await run('shot');
     assert.deepEqual(await needs(), [], '主控自己处理的中断不算用户的事');
+    // 主控两次被叫醒都没有用户消息，过程要收在各自那一轮里，不能并进用户发话的那一轮。
+    const timeline = await evaluate(`return document.querySelector('.virtual-conversation-canvas').innerText;`);
+    evidence.json('woken-rounds', timeline);
+    assert.match(timeline, /已工作[^]*第四章已派出[^]*已工作[^]*已让它接着做[^]*第四章的引用已补全/u);
+    assert.equal(timeline.match(/已工作/gu).length, 2, '最后一轮只回了一句话，没有过程可收');
   });
 
   await evidence.check('命令审批卡先写用途，再给命令原文；工作台计入一件', async () => {
