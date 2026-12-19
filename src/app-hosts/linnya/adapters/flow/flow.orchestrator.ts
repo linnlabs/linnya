@@ -128,8 +128,8 @@ export class FlowOrchestrator {
   /**
    * 启动由 Host 持有的持久化执行。调用方连接在回执后结束不会取消 run。
    */
-  async nextDetached(req: ConversationNextRequest): Promise<FlowRunAcceptance> {
-    return this.executeDetached(admitConversationAgentChoice(req), { kind: 'start' });
+  async nextDetached(req: ConversationNextRequest, delivery?: Extract<FlowCommand, { kind: 'start' }>['delivery']): Promise<FlowRunAcceptance> {
+    return this.executeDetached(admitConversationAgentChoice(req), { kind: 'start', delivery });
   }
 
   async respondInteraction(
@@ -414,6 +414,11 @@ export class FlowOrchestrator {
       candidate => candidate.runId === runId
     );
     if (run) await this.terminateRetiredAgentRun(run, conversationId);
+  }
+
+  /** 批量核对时只观察收口屏障，不能用一段正在停止的工具阻塞其他对话。 */
+  pendingExecution(runId: string): Promise<void> | undefined {
+    return this.executionCompletions.findPending(RunIdSchema.parse(runId));
   }
 
   async getForegroundRunSettlement(

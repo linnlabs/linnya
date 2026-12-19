@@ -435,6 +435,16 @@
   line-height: var(--line-height-footnote);
 }
 
+.workbench-decision {
+  padding-block: var(--space-2);
+  outline: none;
+}
+
+.workbench-decision__actions {
+  display: flex;
+  gap: var(--space-4);
+}
+
 /* ---------- 异常提示 ---------- */
 
 .workbench-notices {

@@ -135,7 +135,7 @@ function readOrigin(
   const facts = context.facts.get(root.runId);
   const trigger = facts?.scheduled ? 'scheduled' : facts?.external ? 'external' : 'user';
   try {
-    const delegation = ports.delegations?.findByConversation(root.conversationId) ?? null;
+    const delegation = ports.delegations.findByConversation(root.conversationId);
     if (!delegation) return { trigger, delegated_by: null };
     const lead = delegation.lead_conversation_id;
     return {

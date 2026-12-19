@@ -9,6 +9,7 @@ export type ShellCommandInputRejectionCode =
 
 export interface ValidatedShellCommandInput {
   readonly command: ShellToolArgumentsV1['command'];
+  readonly description?: NonNullable<ShellToolArgumentsV1['description']>;
   readonly requestedCwd?: ShellToolArgumentsV1['cwd'];
   readonly interactive: boolean;
   readonly requiresWriteAccess: boolean;

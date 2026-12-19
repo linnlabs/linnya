@@ -89,7 +89,7 @@ const emit = defineEmits<{
 }>();
 defineSlots<{
   excerpt?: (props: { markdown: string }) => unknown;
-  decision?: (props: { card: DecisionCard; open: () => void }) => unknown;
+  decision?: (props: { card: DecisionCard }) => unknown;
 }>();
 
 const { workbenchMessage } = useWorkbenchLocalization();

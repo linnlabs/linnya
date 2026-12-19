@@ -30,6 +30,7 @@ function createRequest(params: {
   readonly baseLevel?: 'read_only' | 'standard';
   readonly source?: CommandBasePermissionSource;
   readonly internalDataAccess?: 'allowed' | 'denied';
+  readonly description?: string;
 } = {}): CommandApprovalRequestV1 {
   const identity = {
     conversation_id: 'conversation-a',
@@ -49,6 +50,7 @@ function createRequest(params: {
       kind: 'shell_command_proposal',
       identity,
       command: 'node approved-command.mjs',
+      ...(params.description === undefined ? {} : { description: params.description }),
       cwd: '/tmp/linnya-approval',
       permission: {
         protocol_version: 1,
@@ -155,6 +157,20 @@ describe('command approval reply contract', () => {
         },
       },
     });
+  });
+
+  it('changing only the description leaves approval reply decisions unchanged', () => {
+    const bare = createRequest({ rememberable: true });
+    const described = createRequest({ rememberable: true, description: '运行已批准命令' });
+    const reply = parseCommandApprovalReply({
+      protocol_version: 1,
+      kind: 'command_approval_reply',
+      approval_request_id: bare.approval_request_id,
+      choice: 'allow_for_conversation',
+    });
+
+    expect(acceptCommandApprovalReply({ request: described, reply }))
+      .toEqual(acceptCommandApprovalReply({ request: bare, reply }));
   });
 
   it('marks conversation approval as requiring persistence before settlement', () => {

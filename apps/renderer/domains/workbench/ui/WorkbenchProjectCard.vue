@@ -68,7 +68,7 @@ const emit = defineEmits<{
 }>();
 defineSlots<{
   excerpt?: (props: { markdown: string }) => unknown;
-  decision?: (props: { card: DecisionCard; open: () => void }) => unknown;
+  decision?: (props: { card: DecisionCard }) => unknown;
 }>();
 
 const { workbenchMessage } = useWorkbenchLocalization();
@@ -94,7 +94,7 @@ function openDocument(documentId: string, title: string): void {
   emit('open', { kind: 'document', projectId: props.project.project_id, documentId, title });
 }
 
-/** 提问、审批和决策都在原对话里处理；任务打开那张表并定位到那一条。 */
+/** 提问和审批在原对话里处理，决策卡打开提出它的对话；任务打开那张表并定位到那一条。 */
 function openNeed(need: WorkbenchNeed): void {
   switch (need.kind) {
     case 'question':
@@ -102,7 +102,10 @@ function openNeed(need: WorkbenchNeed): void {
       openConversation(need.conversation_id);
       return;
     case 'decision':
-      openConversation(need.card.conversation_id);
+      emit('open', {
+        kind: 'conversation', projectId: props.project.project_id,
+        conversationId: need.card.conversation_id, decisionCardId: need.id,
+      });
       return;
     case 'task':
       emit('open', {

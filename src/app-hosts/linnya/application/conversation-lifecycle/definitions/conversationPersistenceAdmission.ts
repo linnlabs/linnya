@@ -18,6 +18,7 @@ export type ConversationWorkFilesStatus =
 export interface ConversationPersistenceAdmissionInput {
   readonly conversationId: unknown;
   readonly initialEvents: readonly RuntimeEvent[];
+  readonly requireExisting?: boolean;
   readonly projectId?: string;
 }
 

@@ -1,3 +1,4 @@
+import { createConversationDeliveryStore, type ConversationDeliveryStore } from '../conversation-delivery';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import type { execution } from '@linnlabs/linnkit/runtime-kernel';
@@ -19,6 +20,7 @@ export class SqliteExecutionCommit {
   private readonly checkpoints: SqliteCheckpointer;
   private readonly runs: SQLiteRunRegistryStore;
   private readonly descriptors: SqliteRunDescriptorStore;
+  private readonly deliveries: ConversationDeliveryStore;
   private readonly claimRevocationNotices: ClaimRevocationNoticeStore;
 
   constructor(private readonly db: Database.Database) {
@@ -26,6 +28,7 @@ export class SqliteExecutionCommit {
     this.checkpoints = new SqliteCheckpointer(db);
     this.runs = new SQLiteRunRegistryStore(db);
     this.descriptors = new SqliteRunDescriptorStore(db);
+    this.deliveries = createConversationDeliveryStore(db);
     this.claimRevocationNotices = createClaimRevocationNoticeStore(db);
   }
 
@@ -55,6 +58,7 @@ export class SqliteExecutionCommit {
             eventStoreId: graph.requireEventStoreId(persisted.eventStoreId),
           });
           this.claimRevocationNotices.markDeliveredInTransaction(persisted.event);
+          this.deliveries.markDeliveredInTransaction(persisted.event);
         }
         this.checkpoints.saveInTransaction(checkpointKey, checkpoint);
         this.descriptors.markCheckpointCommittedInTransaction(runId);

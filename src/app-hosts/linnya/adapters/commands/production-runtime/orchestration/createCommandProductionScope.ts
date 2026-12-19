@@ -1,5 +1,7 @@
+import type { DelegationCommandPort } from 'src/app-hosts/linnya/application/conversation-delegation';
 import { workspaceSchemaWorker } from '../../../semantic-schema-worker/schemaWorker';
 import type { ScheduledTasks } from '../../../../application/scheduled-tasks';
+import type { ConversationDecisions } from '../../../../application/conversation-decisions';
 import { createCoreCli } from '../../../../application/core-cli';
 import { createNodePhysicalFileReader } from '../../../file-read';
 import { createConversationFileInputSession } from '../../../plugin-file-input';
@@ -93,7 +95,9 @@ const DISABLED_RUNNER_PREWARM_METRICS: CommandRunnerPrewarmMetricsSnapshot = Obj
 export async function createCommandProductionScope(input: {
   readonly credentialFilePath: string;
   readonly db: Database.Database;
+  readonly readDelegations?: () => DelegationCommandPort | undefined;
   readonly readScheduledTasks?: () => ScheduledTasks | undefined;
+  readonly readConversationDecisions?: () => ConversationDecisions | undefined;
   readonly conversationAdmission: ConversationWorkDirectoryAdmissionPort;
   readonly approvalHost: CommandApprovalHostPort;
   readonly commandExecutionAudit: CommandExecutionAuditPort;
@@ -168,10 +172,14 @@ export async function createCommandProductionScope(input: {
     createNodePhysicalFileReader(),
     createVisionForegroundMask(),
     createConversationActivityPorts(input.db, input.approvalHost),
-    input.readScheduledTasks,
     {
-      cli: (...args) => workspaceSchemaWorker(input.db).cli(...args),
-      write: (write, signal) => workspaceSchemaWorker(input.db).write(write, signal),
+      schemaExecution: {
+        cli: (...args) => workspaceSchemaWorker(input.db).cli(...args),
+        write: (write, signal) => workspaceSchemaWorker(input.db).write(write, signal),
+      },
+      readScheduledTasks: input.readScheduledTasks,
+      readDecisions: input.readConversationDecisions,
+      readDelegations: input.readDelegations,
     },
   );
   const pluginCliToolRuntime = createPluginCliToolRuntime({

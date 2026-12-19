@@ -85,12 +85,16 @@ export async function initializeAppServerBackend(
         scheduledTaskSchedulerLifecycleRegistration: {
           register: (tasks, lifecycle) => runtimeOwner.registerScheduledTasks(tasks, lifecycle),
         },
+        conversationAttentionRegistration: {
+          register: control => runtimeOwner.registerConversationAttention(control),
+        },
         notifyScheduledTask: hostDependencies.notifyScheduledTask,
         notifyConversationAttention: hostDependencies.notifyConversationAttention,
         readScheduledTaskTimezone: hostDependencies.readScheduledTaskTimezone,
         projectDeletionRegistration: {
           register: deletion => runtimeOwner.registerProjectDeletion(deletion),
         },
+        registerDelegations: runtime => runtimeOwner.registerDelegations(runtime),
         registerClaimRevocationCancel: cancel => runtimeOwner.registerClaimRevocationCancel(cancel),
         agentToolEnvironment: hostDependencies.agentToolEnvironment,
         commandApprovalControl: hostDependencies.commandApprovalControl,

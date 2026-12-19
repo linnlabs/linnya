@@ -89,6 +89,7 @@ export const WORKBENCH_MESSAGE_FALLBACKS = {
   'workbench.needs.actApprove': '去批准',
   'workbench.needs.actHandle': '去处理',
   'workbench.needs.actReview': '去审核',
+  'workbench.needs.openConversation': '打开对话',
 
   'workbench.notices.runFailed': '运行失败',
   'workbench.notices.runInterrupted': '运行中断',
@@ -185,6 +186,7 @@ const EN: Record<WorkbenchMessageKey, string> = {
   'workbench.needs.actApprove': 'Review',
   'workbench.needs.actHandle': 'Open',
   'workbench.needs.actReview': 'Review',
+  'workbench.needs.openConversation': 'Open conversation',
 
   'workbench.notices.runFailed': 'Run failed',
   'workbench.notices.runInterrupted': 'Run interrupted',

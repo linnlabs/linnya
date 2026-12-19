@@ -1,9 +1,8 @@
 import type Database from 'better-sqlite3';
 import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
 import { ScheduledTaskCreateRequestSchema, ScheduledTaskUpdateRequestSchema, type ScheduledTask } from '@app/schemas/scheduled-tasks';
-import { readStoredRunActor } from 'src/domains/action-ledger';
-import { SqliteRunDescriptorStore } from 'src/app-hosts/linnya/adapters/persistence/run-descriptors';
 import { ScheduledTaskPermissionError, type ScheduledTasks } from '../../scheduled-tasks';
+import { readOriginRun } from './readOriginRun';
 import { isSchedulesCommand, parseSchedulesCommand } from '../functions/parseSchedulesCommand';
 
 export const SCHEDULES_USAGE = `linnya schedules list | show <id>
@@ -53,9 +52,8 @@ export function prepareSchedulesCli(db: Database.Database, argv: string[], readT
         return task.ok ? result(task.task) : fail(task.message, 1);
       }
       if (!agentRunId || !conversationId) return fail('Scheduled task changes require an admitted conversation run.', 77);
-      const origin = readStoredRunActor(db, agentRunId, conversationId);
-      const descriptor = origin ? await new SqliteRunDescriptorStore(db).load(origin.rootRunId) : null;
-      if (!descriptor || descriptor.conversationId !== conversationId) return fail('The originating run could not be verified.', 77);
+      const descriptor = await readOriginRun(db, agentRunId, conversationId);
+      if (!descriptor) return fail('The originating run could not be verified.', 77);
       if (descriptor.options?.scheduled_run) return fail(SELF_WRITE, 77);
       if (descriptor.commandPermission.status !== 'available') return fail('Conversation permissions are unavailable.', 77);
       const permission = descriptor.commandPermission.snapshot.permission_level;

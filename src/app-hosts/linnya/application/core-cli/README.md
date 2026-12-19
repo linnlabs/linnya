@@ -29,6 +29,14 @@
 
 list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、interrupted、idle；审批事实不可读时为 unavailable。事实源和优先级见[当前执行状态](../conversation-activity/README.md)。保留 run_id、run_status、reason 和 pause；取消/失败/暂停可区分，读取不消费未读状态、不审批或恢复。列表的 `agents` 是回复过的 Agent，`selectedAgent` 是当前选用的 Agent。argv 不接受项目或来源对话覆盖，作用域只来自已授权父 Shell。
 
+## 派活与续接
+
+`linnya delegations` 只在 Agent Shell 中可用。发起者和权限由 Host 核实。参数以[命令解析入口](./functions/parseDelegationsCommand.ts)为准，状态、名额和唤醒见[主控派活](../conversation-delegation/README.md)。
+
+- `start` 指定 `--agent`、`--title` 和 `--request-id`，新建同项目的独立对话。`continue` 以派活关系编号为位置参数，使用新请求编号。两者都在 `--prompt` 和 `--prompt-file` 中选一项。文件通过当前对话的受限读取端口解析。
+- `list` 列出本对话直接派出的工作。`show` 和 `stop` 按关系编号选择工作，可用 `--request-id` 定位具体派单，省略时取最近派单。`show` 还可用提醒给出的 `--run-id` 定位一次后台运行。
+- 接纳和执行完成分开。超时后使用同一请求编号和原输入重查。满额返回 `project_limit` 和占用名额的工作。续接前用对话读取命令核对用户最新要求。
+
 ## 配色
 
 `linnya palette` 给 Agent 出配色、检查配色、记下选用的一套。算法、错误码与“最近用过”归 [color-palette domain](../../../../domains/color-palette/README.md)。
@@ -102,6 +110,19 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 - `pause <任务 ID>`、`resume <任务 ID>`、`run-now <任务 ID>`。删除从定时任务界面执行。
 
 命令只接受 Host 解析出的当前项目。写操作要求 Shell 写权限；标准档的创建、修改、恢复和立即运行需要本次批准。定时根运行及任何层级的子运行均拒绝写操作。改动记录按根运行关联到对话卡片。
+
+## 决策卡
+
+`linnya decisions` 提交方案请人选择，规则见[决策卡](../conversation-decisions/README.md)。
+
+- `create`：方案文字用参数给出，或用 `--file` 指向对话工作目录里的 JSON。材料只能用参数给：`--image "标题=图片"`、`--compare "标题=改动前|改动后"`、`--document workspace:/路径`。成功后写明卡片编号、由谁处理，以及接下来可以继续做还是结束本轮等答复。`--replaces <编号>` 让新卡取代旧卡。
+- `list [--all]`、`show <编号>`：看本对话提出的卡，以及直接派出的对话提出的卡。
+- `withdraw <编号>`：撤回本对话还没有答复的卡。
+- `answer <编号> --option <选项> [--note 文字] [--accept-changed]`、`forward <编号> --recommendation <主控的建议>`：只用于直接派出的对话提出的卡。转交后由用户决定。
+
+权限按“写到哪里”区分。提卡、撤回和转交只写自己对话的界面，申报 `conversationDecisions: write`，只读档也可以用。`answer` 会改变另一个对话接下来做什么，需要内部数据写权限。带文档材料还要内部数据读取，带图片或 `--file` 还要读工作目录。
+
+输出不含本机绝对路径。退出码：0 成功，1 业务失败，2 用法错误。
 
 ## 进展文档
 

@@ -6,7 +6,8 @@
 
 - 本 domain 不引用其他 domain。运行步骤与审批原因的说法归 Conversation，时间的写法归本地化，跳转归导航，都经 `definitions/workbenchPresentation.ts` 的 `WORKBENCH_PRESENTATION_KEY` 由 [`WorkbenchPage`](../../app/pages/WorkbenchPage/) 提供。
 - 会让工作台过时、但 Host 不转发的事件（文档改动、定时任务、插件启停）由 [`app/workflows/workbench`](../../app/workflows/workbench/) 接上。
-- 不在这里回答问题、批准命令或改任务状态。每一条都打开它原来的地方。
+- 决策卡点开就地显示完整卡片，可以直接选定；卡片组件归 Conversation，由页面经 `decision` 插槽提供。
+- 不在这里回答问题、批准命令或改任务状态。这些都打开它原来的地方。
 
 ## 显示规则
 

@@ -13,6 +13,7 @@ export function canvasRendererIntegration(
     publishModelsChanged: vi.fn(),
     publishConversationActivityChanged: vi.fn(),
     publishWorkbenchChanged: vi.fn(),
+    publishConversationDecisionsChanged: vi.fn(),
     publishPluginsChanged: vi.fn(),
     publishPluginDataChanged: vi.fn(),
     publishPluginInstallProgress: vi.fn(),

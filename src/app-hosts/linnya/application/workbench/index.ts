@@ -5,7 +5,6 @@ export { mergeWorkItems } from './functions/projectWorkItemTotals';
 export { ProgressDocumentUnavailableError } from './definitions/progressDocument';
 export type { ProgressDocumentNode, ProgressDocumentStore } from './definitions/progressDocument';
 export type {
-  WorkbenchDecisionReader,
   WorkbenchExecutingCall,
   WorkbenchPorts,
   WorkbenchProjectFacts,

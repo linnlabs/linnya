@@ -1,8 +1,8 @@
-import type { DecisionCard } from '@app/schemas/conversation-decisions';
 import type { ProjectWorkItems } from '@linnya/plugin-host-contract/backend/projectWorkItems';
 import type { RecentProjectOutput } from 'src/domains/action-ledger';
 import type { ConversationActivityListPorts } from '../../conversation-activity';
 import type { ConversationControlMessageWindow } from '../../conversation-control';
+import type { ConversationDecisions } from '../../conversation-decisions';
 import type { ConversationDelegationReader } from '../../conversation-delegation/definitions/conversationDelegation';
 import type { ScheduledTaskRecord } from '../../scheduled-tasks';
 import type { ProgressDocumentStore } from './progressDocument';
@@ -31,14 +31,6 @@ export interface WorkbenchExecutingCall {
   readonly startedAt: number;
 }
 
-/**
- * 待用户处理的决策卡。由决策 owner 实现：只返回 `status` 为 open 且 `responsible` 为 user 的卡，
- * 被派对话转交上来的仍是同一张原卡，不另给一份。
- */
-export interface WorkbenchDecisionReader {
-  listOpenForUser(): readonly DecisionCard[] | Promise<readonly DecisionCard[]>;
-}
-
 /** 启用的插件贡献的工作项；没有启用任何来源时为 null，与“项目没有来源”分开。 */
 export interface WorkbenchWorkItemReader {
   read(projectIds: readonly string[]): Promise<readonly ProjectWorkItems[] | null>;
@@ -58,9 +50,9 @@ export interface WorkbenchPorts {
   readonly workItems: WorkbenchWorkItemReader;
   readonly readOutputs: (projectIds: readonly string[], perProject: number) => readonly RecentProjectOutput[];
   readonly progress: ProgressDocumentPorts;
-  /** 决策与派活由各自 owner 提供；尚未接入时为 null，工作台就不显示这两类。 */
-  readonly decisions: WorkbenchDecisionReader | null;
-  readonly delegations: Pick<ConversationDelegationReader, 'findByConversation'> | null;
+  /** 归用户处理、仍待答的卡；被派对话转交上来的仍是同一张原卡，只给一份。 */
+  readonly decisions: Pick<ConversationDecisions, 'listAwaitingUser'>;
+  readonly delegations: Pick<ConversationDelegationReader, 'findByConversation'>;
   readonly reportFailure: (source: string, error: unknown) => void;
 }
 

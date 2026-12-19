@@ -20,6 +20,16 @@
         {{ conversationMessage('conversation.commandApproval.title') }}
       </h2>
 
+      <p
+        v-if="view.description"
+        class="command-approval-model-description"
+      >
+        <span class="command-approval-model-description-label">
+          {{ conversationMessage('conversation.commandApproval.modelDescription') }}
+        </span>
+        <span>{{ view.description }}</span>
+      </p>
+
       <pre class="command-approval-command"><code>{{ view.command }}</code></pre>
 
       <div class="command-approval-context">

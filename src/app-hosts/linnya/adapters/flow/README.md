@@ -134,6 +134,10 @@ RunEventPersistence 的首个写入错误会阻止后续写入；drain 将错误
 - `persistence/claim-revocation-notices` 为原对话保存领取结束通知。前台根运行在回复起点用 `request.fences`、工具批次结算后用 `pendingNotificationPort` 送达，同一个事件 ID 随断点提交并结清队列。只有用户插话进入 `pendingUserInputPort` 及草稿撤回、取回流程。详见[领取结束通知](../../../../../docs/conversation-platform/08-lifecycle.md#381-领取结束通知)。
 - 用户可见语义（送达时机、等待用户、暂停与结束后的去向）见 [08 §3.8](../../../../../docs/conversation-platform/08-lifecycle.md#38-运行中插话)。
 
+### 5.2 Host 持久输入
+
+[后台送达](../../application/conversation-delivery/README.md)复用 `PendingNotificationPort`。Host 在空闲时通过 `nextDetached` 的进程内参数指明批次，入口为模型节点，空查询不复制上一条用户消息。起点围栏与断点一起提交。普通用户发送仍从用户节点开始，可一并接纳积压消息。后台接纳不得替换可恢复暂停或重新创建已删身份。HTTP 请求不能设置批次、名额回调或权限上限。
+
 ## 6. 身份与并发
 
 | 身份 | owner | 用途 |

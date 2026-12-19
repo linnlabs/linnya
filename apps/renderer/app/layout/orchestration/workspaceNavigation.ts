@@ -716,6 +716,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
        */
       if (loadResult.status === 'committed') {
         navigationScope.rememberLastActiveConversation(request.scope, request.conversationId);
+        // 合并接线点：request.decisionCardId 在决策卡界面合入后由该界面消费并定位到指定卡片。
       }
     },
 

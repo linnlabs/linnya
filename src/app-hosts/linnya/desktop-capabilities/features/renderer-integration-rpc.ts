@@ -22,6 +22,8 @@ export const DESKTOP_RENDERER_MODELS_CHANGED_RPC_METHOD =
   'desktop.renderer_integration.models.changed' as const;
 export const DESKTOP_RENDERER_CONVERSATION_ACTIVITY_CHANGED_RPC_METHOD =
   'desktop.renderer_integration.conversation_activity.changed' as const;
+export const DESKTOP_RENDERER_CONVERSATION_DECISIONS_CHANGED_RPC_METHOD =
+  'desktop.renderer_integration.conversation_decisions.changed' as const;
 
 export const DESKTOP_RENDERER_WORKBENCH_CHANGED_RPC_METHOD = 'desktop.renderer_integration.workbench.changed' as const;
 
@@ -118,6 +120,9 @@ export function createBackendRendererIntegrationRpcClient(input: {
     publishWorkbenchChanged(stepOnly) {
       publish(DESKTOP_RENDERER_WORKBENCH_CHANGED_RPC_METHOD, stepOnly, RendererIntegrationWorkbenchChangedRpcSchema);
     },
+    publishConversationDecisionsChanged() {
+      publish(DESKTOP_RENDERER_CONVERSATION_DECISIONS_CHANGED_RPC_METHOD, null);
+    },
   };
   return Object.freeze(port);
 }
@@ -183,5 +188,7 @@ export function createDesktopRendererIntegrationRpcHandlers(
       RendererIntegrationVoidRpcSchema, () => port.publishConversationActivityChanged()),
     notification(DESKTOP_RENDERER_WORKBENCH_CHANGED_RPC_METHOD,
       RendererIntegrationWorkbenchChangedRpcSchema, stepOnly => port.publishWorkbenchChanged(stepOnly)),
+    notification(DESKTOP_RENDERER_CONVERSATION_DECISIONS_CHANGED_RPC_METHOD,
+      RendererIntegrationVoidRpcSchema, () => port.publishConversationDecisionsChanged()),
   ]);
 }

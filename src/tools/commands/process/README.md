@@ -1,6 +1,6 @@
 # Process Tool
 
-`process` 是 `shell` 的后续控制入口。它通过 opaque process handle 查询和控制仍在运行或短暂保留的命令，不接受 PID、路径或任意 child 标识。
+`process` 是 `shell` 的后续控制入口。它通过 opaque process handle 查询和控制仍在运行或短暂保留的命令，不接受 PID、路径或任意 child 标识，也没有新增展示参数。它合并进原 Shell 卡片时保留 Shell 的 `description`，单独出现时行为不变。
 
 ## 动作字段
 

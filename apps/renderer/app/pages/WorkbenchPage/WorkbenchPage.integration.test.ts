@@ -21,9 +21,10 @@ vi.mock('@/domains/workbench/adapters/workbenchClient', () => ({
   clearProgressDocument: async () => undefined,
 }));
 vi.mock('@/shared/ports/workspaceNavigationPort', () => ({ getWorkspaceNavigationPort: () => navigation }));
-vi.mock('@/domains/conversation/ui/MarkstreamRenderer.vue', () => ({ default: { props: ['content'], template: '<p />' } }));
+vi.mock('@/domains/conversation/ui/message/components/MarkstreamRenderer.vue', () => ({ __esModule: true, default: { props: ['content'], render: () => null } }));
 
 import { useConversationActivitySeenStore } from '@/domains/conversation/features/conversation-activity/store/conversationActivitySeenStore';
+import { registerDecisionCardPort } from '@/domains/conversation/features/decision-cards';
 import { startWorkbenchLifecycle, useWorkbenchStore } from '@/domains/workbench';
 import { workbenchScenarios } from '@/domains/workbench/testing/workbenchScenarios';
 import WorkbenchPage from './WorkbenchPage.vue';
@@ -76,6 +77,40 @@ describe('工作台页面', () => {
     ]);
     click(root, 'workbench-notice', '每日电价监测');
     expect(navigation.openScheduledTasks).toHaveBeenCalledWith({ projectId: 'project-research', scheduledTaskId: 'schedule-1' });
+  });
+
+  it('决策卡点开就地选定，数字随之减少；也能打开提出它的对话并定位到那张卡', async () => {
+    const busy = workbenchScenarios.busy(NOW);
+    const answer = vi.fn(async (_id: string, _request: unknown) => {
+      const [need] = busy.projects.flatMap(project => project.needs.flatMap(item => (item.kind === 'decision' ? [item] : [])));
+      if (!need) throw new Error('场景缺少决策卡');
+      source.summary = { ...busy, projects: busy.projects.map(project => ({ ...project, needs: project.needs.filter(item => item !== need) })) };
+      return { outcome: 'accepted' as const, card: need.card };
+    });
+    registerDecisionCardPort({
+      answer, list: async () => [], loadImage: async () => null, watch: () => () => undefined,
+      canPreviewDocument: () => false, documentPreview: {}, openDocument: async () => undefined,
+    });
+    const root = await open(busy);
+    click(root, 'workbench-need', '定价页先上两档还是三档');
+    const card = await vi.waitFor(() => {
+      const found = root.querySelector<HTMLElement>('[data-testid="workbench-decision"]');
+      if (!found) throw new Error('卡片没有展开');
+      return found;
+    });
+    expect(navigation.openConversation).not.toHaveBeenCalled();
+    [...card.querySelectorAll('button')].find(button => button.textContent?.trim() === '打开对话')?.click();
+    expect(navigation.openConversation).toHaveBeenCalledWith({
+      conversationId: 'conversation-pricing', decisionCardId: 'decision-pricing',
+      scope: { kind: 'project', projectId: 'project-launch' },
+    });
+
+    card.querySelector<HTMLInputElement>('input[type="radio"]')?.click();
+    await nextTick();
+    card.querySelector('form')?.requestSubmit();
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledWith('decision-pricing', { option_id: 'two', note: null, accept_changed_materials: false }));
+    await vi.waitFor(() => expect(root.querySelector('[data-testid="workbench-decision"]')).toBeNull());
+    expect(root.textContent).not.toContain('定价页先上两档还是三档');
   });
 
   it('看过的失败不再提示，项目随之归入没有动静；待办和没看过的提示不受影响', async () => {

@@ -230,6 +230,12 @@ Renderer 发送 → POST /runs/:runId/steer（校验 conversation、root、foreg
 
 ---
 
+#### 3.8.2 持久送达和主控唤醒
+
+[后台送达](../../src/app-hosts/linnya/application/conversation-delivery/README.md)处理用户选择、主控指令和系统提醒。前台工具批次只能带入 `next_step`。`when_idle` 等空闲，同一对话积压项合并到一次 Host 起轮，或随用户本次发话送达。回复起点使用持久围栏，时间线按系统通知展示真实来源。自动操作不得恢复用户停止的工作、越过审批、回答原生交互或替换断点。
+
+[主控派活](../../src/app-hosts/linnya/application/conversation-delegation/README.md)使用独立对话的前台根运行。运行和审批变化触发重读，等原执行收口后按交互、审批或终态登记唤醒。重启从未完成登记补查。项目名额检查发生在写事务内，用户主动操作不受拦截。
+
 ## 4. HITL
 
 ### 4.1 事实由 Host 创建（[INV-03](./00-invariants.md#inv-03--事实身份只在-durable-commit-后成立)）

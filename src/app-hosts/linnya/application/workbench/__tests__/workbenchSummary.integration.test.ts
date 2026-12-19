@@ -71,8 +71,8 @@ function ports(overrides: Partial<WorkbenchPorts> = {}): WorkbenchPorts {
         status: 'ready', conversation_id: conversationId, messages, has_more_before: false, has_more_after: false, revision: 1,
       }),
       listSchedules: () => createSqliteScheduledTasks(db).list(),
-      decisions: null,
-      delegations: null,
+      decisions: { listAwaitingUser: async () => [] },
+      delegations: { findByConversation: () => null },
       reportFailure: source => { failures.push(source); },
     }),
     workItems: { read: async ids => workItems(ids) },
@@ -246,7 +246,7 @@ describe('需要你', () => {
       projectId: id, state: 'ready', sourceCount: 1, counts: COUNTS,
       needs: [{ recordId: `row-${id}`, documentId: 'table', title: '第一章', cause: 'review', note: '写完了', since: 1 }],
     }));
-    const { summary, project } = await read({ decisions: { listOpenForUser: () => [card] } });
+    const { summary, project } = await read({ decisions: { listAwaitingUser: async () => [card] } });
     expect(project.needs.map(need => need.kind)).toEqual(['question', 'decision', 'task']);
     expect(project.tasks).toEqual({ state: 'ready', table_count: 1, counts: COUNTS });
     expect(summary.projects[0]?.project_id).toBe(projectId);

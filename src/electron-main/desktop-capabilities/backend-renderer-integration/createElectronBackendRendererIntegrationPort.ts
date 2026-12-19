@@ -8,6 +8,7 @@ import type {
 const PLUGIN_RENDERER_PUSH_CHANNEL = 'plugin:push';
 const CONVERSATION_ACTIVITY_CHANGED_CHANNEL = 'conversation-activity-changed';
 const WORKBENCH_CHANGED_CHANNEL = 'workbench-changed';
+const CONVERSATION_DECISIONS_CHANGED_CHANNEL = 'conversation-decisions-changed';
 
 function publishToRenderer(channel: string, payload: unknown): void {
   for (const window of BrowserWindow.getAllWindows()) {
@@ -58,6 +59,10 @@ export function createElectronBackendRendererIntegrationPort(onUninstalled?: (pl
       publishToRenderer(CONVERSATION_ACTIVITY_CHANGED_CHANNEL, undefined);
     },
     publishWorkbenchChanged(stepOnly) { publishToRenderer(WORKBENCH_CHANGED_CHANNEL, stepOnly); },
+    publishConversationDecisionsChanged() {
+      // 同一张卡可能同时显示在两个窗口，答过一处另一处也要变。
+      publishToRenderer(CONVERSATION_DECISIONS_CHANGED_CHANNEL, undefined);
+    },
   };
   return Object.freeze(port);
 }

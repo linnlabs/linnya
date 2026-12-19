@@ -6,11 +6,11 @@ import type Database from 'better-sqlite3';
  */
 export function materializeConversation(
   db: Database.Database,
-  input: { readonly conversationId: string; readonly projectId: string | null; readonly at: number },
+  input: { readonly conversationId: string; readonly projectId: string | null; readonly at: number; readonly title?: string; readonly agent?: string },
 ): void {
   db.prepare(`
-    INSERT INTO conversations (conversation_id, project_id, created_at, last_event_at)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO conversations (conversation_id, project_id, created_at, last_event_at, title, selected_agent_id)
+    VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(conversation_id) DO NOTHING
-  `).run(input.conversationId, input.projectId, input.at, input.at);
+  `).run(input.conversationId, input.projectId, input.at, input.at, input.title ?? 'New Chat', input.agent ?? null);
 }

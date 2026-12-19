@@ -66,6 +66,7 @@ export interface ShellCommandExecutionPresentationData extends CommandExecutionP
   readonly source: 'shell';
   readonly toolCallId?: string;
   readonly command: string;
+  readonly description?: string;
   readonly cwd?: string;
   readonly interactive: boolean;
   readonly processHandle?: CommandProcessHandle;

@@ -50,6 +50,7 @@ export function installPluginHostTestRuntime(
       publishModelsChanged: ignoreNotification,
       publishConversationActivityChanged: ignoreNotification,
       publishWorkbenchChanged: ignoreNotification,
+      publishConversationDecisionsChanged: ignoreNotification,
       publishScheduledTasksChanged: ignoreNotification,
     });
     ownsRendererPush = true;

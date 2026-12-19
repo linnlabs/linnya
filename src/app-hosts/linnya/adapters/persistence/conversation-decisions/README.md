@@ -1,0 +1,7 @@
+# 决策卡存储
+
+`conversation_decisions` 保存[决策卡](../../../application/conversation-decisions/README.md)的提案、关闭、转交与答复。表由 conversation schema provider 创建，随对话级联删除。
+
+- 提案 JSON 写入和读出都经过 `@app/schemas/conversation-decisions` 解析。
+- `cleanupConversationDecisions.ts` 由 EventStore 在删除对话、截断历史的同一事务里调用。
+- `conversationDecisionSignal.ts` 是进程内的变化信号，不带内容。事务里发出的信号经合并延迟后才送到界面。

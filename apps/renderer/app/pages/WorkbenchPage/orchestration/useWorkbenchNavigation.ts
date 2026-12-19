@@ -20,6 +20,7 @@ export function useWorkbenchNavigation() {
         await navigation.openConversation({
           conversationId: target.conversationId,
           scope: { kind: 'project', projectId: target.projectId },
+          ...(target.decisionCardId ? { decisionCardId: target.decisionCardId } : {}),
         });
         return;
       case 'project':

@@ -94,9 +94,15 @@ function shellMessage(overrides: {
   readonly observation: string;
   readonly display: CommandToolOutputDisplay;
   readonly presentation?: typeof SHELL_PRESENTATION | null;
+  readonly description?: string;
 }): ToolCallMessage {
   const presentation =
     overrides.presentation === null ? undefined : (overrides.presentation ?? SHELL_PRESENTATION);
+  const args = {
+    command: 'printf hello',
+    ...(overrides.description ? { description: overrides.description } : {}),
+    interactive: overrides.display.mode === 'pty',
+  };
   const result = {
     data: {
       status: 'running' as const,
@@ -116,7 +122,7 @@ function shellMessage(overrides: {
         tool_call_id: 'command-shell-call',
         tool_name: 'shell',
         run_id: 'command-run',
-        args: { command: 'printf hello', interactive: overrides.display.mode === 'pty' },
+        args,
         data: JsonValueSchema.parse(result.data),
       },
     }),
@@ -127,7 +133,7 @@ function shellMessage(overrides: {
       ...projectCommandExecutionPresentation({
         sourceToolName: 'shell',
         uiKey: 'shell',
-        args: { command: 'printf hello', interactive: overrides.display.mode === 'pty' },
+        args,
         result,
         status: 'success',
         phase: 'complete',
@@ -218,6 +224,119 @@ describe('command execution presentation', () => {
         phase: 'complete',
       })
     ).toThrow();
+  });
+
+  it('Shell description 随 args 实时投影并在 reload 后保持', () => {
+    const unregisterPort = registerToolPresentationProjectionPort(COMMAND_PROJECTION_PORT);
+    try {
+      const conversationId = 'conversation-command-description';
+      const turnId = 'turn-command-description';
+      const toolCallId = 'call-command-description';
+      const args = {
+        command: 'printf hello',
+        description: '  打印问候  ',
+        interactive: false,
+      };
+      const state = createInitialProjectionState({
+        id: conversationId,
+        title: 'Command description projection',
+        titleOrigin: 'explicit',
+        createdAt: 1,
+        updatedAt: 1,
+        messages: [],
+        selectedAgentId: null,
+      });
+      const decision = createSSEToolCallDecisionEvent(
+        'evt-command-description-decision',
+        conversationId,
+        turnId,
+        'shell',
+        toolCallId,
+        'start',
+        'loading',
+        {
+          ...PROJECTION_TEST_SCOPE,
+          args,
+          payload: { args },
+        }
+      );
+      const output = createSSEToolOutputEvent(
+        'evt-command-description-output',
+        conversationId,
+        turnId,
+        'shell',
+        toolCallId,
+        {
+          status: 'success',
+          observation: 'command_control: {}\n\noutput:\nstdout:\nhello',
+          data: {
+            status: 'running',
+            presentationText: 'stdout:\nhello',
+            processHandle: HANDLE,
+            nextCursor: 2,
+            display: PIPE_DISPLAY,
+            presentation: SHELL_PRESENTATION,
+          },
+        },
+        PROJECTION_TEST_SCOPE
+      );
+
+      expect(reduceEvent(state, decision).success).toBe(true);
+      expect(reduceEvent(state, output).success).toBe(true);
+      const live = state.conversation.messages[0];
+      expect(live?.type).toBe('tool_calls');
+      if (!live || live.type !== 'tool_calls') throw new Error('Expected Shell description message');
+      expect(live.toolPresentation).toMatchObject({
+        uiKey: 'shell',
+        data: {
+          command: 'printf hello',
+          description: '打印问候',
+          observation: 'stdout:\nhello',
+        },
+        title: {
+          text: {
+            key: 'conversation.tool.command.descriptionRunning',
+            fallback: 'In progress: 打印问候',
+            params: { description: '打印问候' },
+          },
+        },
+      });
+
+      const dto = ConversationUiMessageSchema.parse({
+        message_id: live.id,
+        conversation_id: conversationId,
+        turn_id: turnId,
+        run_id: PROJECTION_TEST_SCOPE.run_id,
+        role: 'assistant',
+        message_type: 'tool_calls',
+        sort_seq: 1,
+        timestamp: output.timestamp,
+        content: live.content,
+        payload: {
+          tool_call_id: live.metadata.tool_call_id,
+          tool_name: live.metadata.tool_name,
+          status: live.metadata.status,
+          phase: live.metadata.phase,
+          args: live.metadata.args,
+          ...(live.metadata.data === undefined ? {} : { data: live.metadata.data }),
+          ...(live.metadata.presentation === undefined
+            ? {}
+            : { presentation: live.metadata.presentation }),
+          started_at: live.metadata.started_at,
+          ...(live.metadata.completed_at === undefined
+            ? {}
+            : { completed_at: live.metadata.completed_at }),
+        },
+        merge_key: live.id,
+        presentation: null,
+      });
+      const reloaded = mapUiMessageDtoToConversationMessage(dto);
+      expect(reloaded.type).toBe('tool_calls');
+      if (reloaded.type !== 'tool_calls') throw new Error('Expected reloaded Shell message');
+      expect(reloaded.toolPresentation).toEqual(live.toolPresentation);
+    } finally {
+      unregisterPort();
+    }
   });
 
   it('Shell 外层失败在 live 与 reload 中投影为同一 failed 事实，不解析 success result', () => {
@@ -355,7 +474,11 @@ describe('command execution presentation', () => {
   });
 
   it('write/resize accepted 只更新控制事实，poll 才更新原命令输出', () => {
-    const original = shellMessage({ observation: 'stdout:\nhello', display: PIPE_DISPLAY });
+    const original = shellMessage({
+      observation: 'stdout:\nhello',
+      display: PIPE_DISPLAY,
+      description: '打印问候',
+    });
     const write = processMessage({
       id: 'command-write-message',
       action: 'write',
@@ -380,6 +503,7 @@ describe('command execution presentation', () => {
     const afterControls = aggregateCommandExecutionMessages([original, write, resize]);
     expect(afterControls).toHaveLength(1);
     expect(requireTestToolMessage(afterControls[0]).toolPresentation?.data).toMatchObject({
+      description: '打印问候',
       observation: 'stdout:\nhello',
       display: PIPE_DISPLAY,
       lastProcessAction: 'resize',

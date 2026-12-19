@@ -21,6 +21,11 @@ export interface BackendPluginCliAccessPlan {
   readonly network: 'denied';
   readonly guiControl: 'denied';
   readonly localIpcControl: 'denied';
+  /**
+   * 在对话里向人提交、撤回或转交一张决策卡。它只是把一件事摆到人面前，不改文档、文件或别的数据，
+   * 所以只读档也允许；附带的材料仍按上面两项申报读取。只有 Host 内建命令可以申报，插件申报会被拒绝。
+   */
+  readonly conversationDecisions?: 'write';
   /** 官方 CLI 显式声明 Host 代执行的固定模型操作；不授予任意网络能力。 */
   readonly hostInference?: readonly PluginInferenceOperation[];
 }

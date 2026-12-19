@@ -1,3 +1,6 @@
+import type { DelegationCommandPort } from '../../conversation-delegation';
+import { DELEGATIONS_USAGE } from '../functions/parseDelegationsCommand';
+import { prepareDelegationsCli } from './prepareDelegationsCli';
 import type { SchemaCliExecution } from './executeSchemaCliWork';
 import type Database from 'better-sqlite3';
 import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
@@ -18,6 +21,11 @@ import { IMAGE_USAGE } from '../functions/parseImageCommand';
 import { PALETTE_USAGE } from '../functions/parsePaletteCommand';
 import type { PhysicalFileReaderPort } from '../../file-read';
 import type { ScheduledTasks } from '../../scheduled-tasks';
+import type { ConversationDecisions } from '../../conversation-decisions';
+import { createDecisionMaterialPinner } from '../../../adapters/conversation-decisions';
+import { DECISIONS_USAGE } from '../functions/parseDecisionsCommand';
+import { prepareDecisionsCli } from './prepareDecisionsCli';
+import { readOriginRun } from './readOriginRun';
 import { prepareSchedulesCli, SCHEDULES_USAGE } from './prepareSchedulesCli';
 import { prepareProgressCli } from './prepareProgressCli';
 import { PROGRESS_USAGE } from '../functions/parseProgressCommand';
@@ -27,13 +35,21 @@ import { prepareSemanticCli, SEMANTIC_CLI_COMMANDS, SEMANTIC_USAGE } from './pre
 import { DIFF_USAGE, HISTORY_USAGE, RESTORE_USAGE } from '../functions/parseDocumentHistoryDiffCommand';
 import { prepareDiffCli, prepareHistoryCli, prepareRestoreCli } from './prepareDocumentHistoryDiffCli';
 
-const CORE_USAGE = `${CHANGES_USAGE}\n${HISTORY_USAGE}\n${DIFF_USAGE}\n${RESTORE_USAGE}\n${CONVERSATIONS_USAGE}\n${PALETTE_USAGE}\n${IMAGE_USAGE}\n${SEMANTIC_USAGE}\n${SCHEDULES_USAGE}\n${PROGRESS_USAGE}`;
+const CORE_USAGE = `${CHANGES_USAGE}\n${HISTORY_USAGE}\n${DIFF_USAGE}\n${RESTORE_USAGE}\n${CONVERSATIONS_USAGE}\n${PALETTE_USAGE}\n${IMAGE_USAGE}\n${SEMANTIC_USAGE}\n${SCHEDULES_USAGE}\n${DECISIONS_USAGE}\n${DELEGATIONS_USAGE}\n${PROGRESS_USAGE}`;
 /** 完整帮助：本环境各命令的用法，加上与外部终端共用的命令总览。 */
 const CORE_HELP = `${CORE_USAGE}\n\n${formatLinnyaCommandOverview('agent_shell')}`;
 const INTERNAL_READ_ACCESS = {
   internalDataAccess: 'required', conversationFiles: 'none', externalFiles: 'denied',
   network: 'denied', guiControl: 'denied', localIpcControl: 'denied',
 } as const;
+
+/** 比命令入口晚创建的 owner：执行到那条命令时再取，这个进程没有它时为 undefined。 */
+export interface CoreCliLateOwners {
+  readonly schemaExecution?: SchemaCliExecution;
+  readonly readScheduledTasks?: () => ScheduledTasks | undefined;
+  readonly readDecisions?: () => ConversationDecisions | undefined;
+  readonly readDelegations?: () => DelegationCommandPort | undefined;
+}
 
 /** 复用现有 prepare/execute 合同。prepare 只解析参数；通过父 Shell 权限校验后才读项目与数据库。 */
 export function createCoreCli(
@@ -42,14 +58,22 @@ export function createCoreCli(
   fileReader: PhysicalFileReaderPort,
   foregroundMask: ForegroundMaskPort,
   activity: ConversationActivityPorts,
-  readScheduledTasks?: () => ScheduledTasks | undefined,
-  schemaExecution?: SchemaCliExecution,
+  { schemaExecution, readScheduledTasks, readDecisions, readDelegations }: CoreCliLateOwners = {},
 ): BackendPluginCliContribution {
   return {
     prepare({ argv, conversationRoot }) {
       const [command, ...args] = argv;
+      if (command === 'delegations') return prepareDelegationsCli(args, conversationRoot, fileReader, readDelegations);
       if (command === 'schedules') return prepareSchedulesCli(db, args, readScheduledTasks);
       if (command === 'progress') return prepareProgressCli(db, args);
+      if (command === 'decisions') {
+        return prepareDecisionsCli(args, conversationRoot, {
+          decisions: () => readDecisions?.(),
+          pin: createDecisionMaterialPinner({ db, fileReader }),
+          readOrigin: (agentRunId, conversationId) => readOriginRun(db, agentRunId, conversationId),
+          fileReader,
+        });
+      }
       if (command === 'history') return prepareHistoryCli(db, args);
       if (command === 'restore') return prepareRestoreCli(db, args);
       if (command === 'diff') return prepareDiffCli(db, args, conversationRoot);

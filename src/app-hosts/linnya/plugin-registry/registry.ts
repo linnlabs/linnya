@@ -98,6 +98,7 @@ export function toHostAgentDefinition(
     description: definition.description,
     displayName: definition.displayName,
     assignable: definition.assignable,
+    conversationSelectable: definition.conversationSelectable,
     config: definition.config,
     task:
       definition.task === undefined

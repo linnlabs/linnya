@@ -20,7 +20,8 @@ export const WORKBENCH_UNAVAILABLE_KEY: InjectionKey<ComputedRef<readonly Workbe
 
 /** 工作台上点开的去处；怎么打开由 app 层导航决定。 */
 export type WorkbenchTarget =
-  | { readonly kind: 'conversation'; readonly projectId: string; readonly conversationId: string }
+  /** `decisionCardId`：打开后定位到那张决策卡。 */
+  | { readonly kind: 'conversation'; readonly projectId: string; readonly conversationId: string; readonly decisionCardId?: string }
   | { readonly kind: 'document'; readonly projectId: string; readonly documentId: string; readonly title: string }
   /** 文档里的一条记录，例如任务。 */
   | { readonly kind: 'record'; readonly projectId: string; readonly documentId: string; readonly recordId: string; readonly title: string }

@@ -11,11 +11,11 @@
 | 正在跑的运行、异常 | [conversation-activity](../conversation-activity/README.md) 的同一套端口与分类 | 不另判“算不算在跑”。子任务挂在父运行下面 |
 | 正在做哪一步 | 运行断点里登记为正在执行的工具调用 | 只取一个，没有就不显示，不拿做完的顶替 |
 | 提问、审批 | [conversation-control](../conversation-control/) 的 `readPendingInteraction` 与审批控制 | 一段对话同时有两样时各算一条 |
-| 决策卡 | `WorkbenchDecisionReader` 端口 | 决策 owner 实现；未接入时为 null |
+| 决策卡 | [`conversation-decisions`](../conversation-decisions/README.md) 的 `listAwaitingUser` | 只给归用户处理、仍待答的 |
 | 任务统计与待办 | 插件的 `projectWorkItems` 贡献 | 规则归插件，见下文 |
 | 最近产出 | [行动账本](../../../../domains/action-ledger/README.md) 的 `readRecentProjectOutputs` | 只算 Agent 与插件的改动，每个项目最多三份 |
 | 定时任务被系统停用 | [scheduled-tasks](../scheduled-tasks/README.md) | 用户自己停的和一次性跑完的不算 |
-| 谁派出的 | `ConversationDelegationReader` 端口 | 派活 owner 实现；未接入时为 null |
+| 谁派出的 | [`conversation-delegation`](../conversation-delegation/README.md) 的 `ConversationDelegationReader` | 按对话查 |
 
 来源互相隔离：一个读不到只把它的名字写进 `unavailable`，其余照常给；项目列表读不到时整体失败。运行读不到时，提问和审批也标为未读取，因为它们挂在运行上。产出没有自己的来源名，读不到时记为 `progress`；派活关系读不到记为 `runs`。
 
@@ -55,7 +55,7 @@
 ## 接入新来源
 
 - 任务类插件实现 `projectWorkItems`，合同在 [plugin-host-contract](../../../../../packages/plugin-host-contract/README.md#项目工作项)。
-- 决策与派活在组合根（`src/electron-main/routes/index.ts`）填 `decisions`、`delegations` 两个端口，并把各自的变化订阅加进 `additional`。
+- 其他能力新增来源时，在组合根（`src/electron-main/routes/index.ts`）填读取端口，并把它的变化订阅加进 `additional`。
 
 ## 验证
 
