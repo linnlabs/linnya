@@ -15,14 +15,14 @@
       <SkeletonRows v-else-if="!summary" class="workbench-view__skeleton" :rows="5" :label="workbenchMessage('workbench.title')" />
 
       <template v-else>
-        <div v-if="summary.unavailable.length > 0" class="workbench-view__partial" role="status" data-testid="workbench-partial">
-          <span>{{ workbenchMessage('workbench.partial', { sources: unavailableText }) }}</span>
+        <div v-if="readProblem" class="workbench-view__partial" role="status" data-testid="workbench-partial">
+          <span>{{ readProblem }}</span>
           <button type="button" class="workbench-link" @click="emit('retry')">{{ workbenchMessage('workbench.retry') }}</button>
         </div>
 
         <div v-if="active.length === 0" class="workbench-view__state" data-testid="workbench-empty">
-          <p class="workbench-view__state-title">{{ workbenchMessage('workbench.empty.title') }}</p>
-          <p>{{ workbenchMessage(summary.projects.length === 0 ? 'workbench.empty.noProject' : 'workbench.empty.hint') }}</p>
+          <p class="workbench-view__state-title">{{ workbenchMessage(uncertain ? 'workbench.empty.uncertainTitle' : 'workbench.empty.title') }}</p>
+          <p>{{ workbenchMessage(emptyHint) }}</p>
         </div>
 
         <WorkbenchProjectCard
@@ -38,7 +38,7 @@
         </WorkbenchProjectCard>
 
         <section v-if="quiet.length > 0" class="workbench-view__quiet">
-          <h2 class="workbench-block__title">{{ workbenchMessage('workbench.quiet.title') }}</h2>
+          <h2 class="workbench-block__title">{{ workbenchMessage(uncertain ? 'workbench.quiet.uncertainTitle' : 'workbench.quiet.title') }}</h2>
           <WorkbenchQuietRow
             v-for="project in quiet"
             :key="project.project_id"
@@ -65,9 +65,10 @@
 import { computed, nextTick, onMounted, provide, ref } from 'vue';
 import type { DecisionCard } from '@app/schemas/conversation-decisions';
 import type { WorkbenchProject, WorkbenchSummary } from '@app/schemas/workbench';
+import { useHistoryTime } from '@app/localization';
 import { BaseButton, PageSectionHeader, SkeletonRows } from '@linnya/renderer-ui';
 import { WORKBENCH_UNAVAILABLE_KEY, type WorkbenchTarget } from '../definitions/workbenchPresentation';
-import { isQuietProject } from '../functions/workbenchProjects';
+import { isQuietProject, isQuietUncertain } from '../functions/workbenchProjects';
 import type { WorkbenchLoadState } from '../store/workbenchStore';
 import { useWorkbenchViewStore } from '../store/workbenchViewStore';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
@@ -93,15 +94,29 @@ defineSlots<{
 }>();
 
 const { workbenchMessage } = useWorkbenchLocalization();
+const { historyTime } = useHistoryTime();
 const view = useWorkbenchViewStore();
 provide(WORKBENCH_UNAVAILABLE_KEY, computed(() => props.summary?.unavailable ?? []));
 const scroller = ref<HTMLElement | null>(null);
 
 const active = computed(() => props.summary?.projects.filter(project => !isQuietProject(project)) ?? []);
 const quiet = computed(() => props.summary?.projects.filter(isQuietProject) ?? []);
-const unavailableText = computed(() => props.summary?.unavailable
-  .map(source => workbenchMessage(`workbench.source.${source}`))
-  .join(workbenchMessage('workbench.listSeparator')) ?? '');
+const uncertain = computed(() => props.loadState === 'stale' || isQuietUncertain(props.summary?.unavailable ?? []));
+const emptyHint = computed(() => {
+  if (props.summary?.projects.length === 0) return 'workbench.empty.noProject';
+  return uncertain.value ? 'workbench.empty.uncertainHint' : 'workbench.empty.hint';
+});
+
+/** 整次没读到比缺几个来源更要紧，两者都有时只说前者。 */
+const readProblem = computed(() => {
+  if (!props.summary) return null;
+  if (props.loadState === 'stale') return workbenchMessage('workbench.stale', { time: historyTime(props.summary.generated_at) });
+  if (props.summary.unavailable.length === 0) return null;
+  return workbenchMessage('workbench.partial', {
+    sources: props.summary.unavailable.map(source => workbenchMessage(`workbench.source.${source}`))
+      .join(workbenchMessage('workbench.listSeparator')),
+  });
+});
 
 function rememberScroll(): void {
   if (scroller.value) view.rememberScroll(scroller.value.scrollTop);

@@ -13,17 +13,17 @@ export function refreshWorkbench(): Promise<void> {
   const store = useWorkbenchStore();
   store.markLoading();
   inFlight = (async () => {
-    try {
-      do {
-        again = false;
+    do {
+      again = false;
+      try {
         store.applySummary(await readWorkbenchSummary());
-      } while (again);
-    } catch (error: unknown) {
-      console.warn('[workbench] 读取工作台失败', error);
-      store.markError();
-    } finally {
-      inFlight = null;
-    }
+      } catch (error: unknown) {
+        console.warn('[workbench] 读取工作台失败', error);
+        store.markError();
+      }
+      // 这次失败也不丢掉期间排队的补读：那个信号可能就是恢复。
+    } while (again);
+    inFlight = null;
   })();
   return inFlight;
 }

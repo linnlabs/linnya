@@ -11,6 +11,7 @@ export const WORKBENCH_MESSAGE_FALLBACKS = {
   'workbench.retry': '重新读取',
 
   'workbench.partial': '部分数据未读取：{sources}。其余内容不受影响。',
+  'workbench.stale': '未能更新，当前显示的是{time}读到的内容。',
   'workbench.source.runs': '运行状态',
   'workbench.source.questions': 'Agent 的提问',
   'workbench.source.approvals': '待批准的命令',
@@ -21,10 +22,13 @@ export const WORKBENCH_MESSAGE_FALLBACKS = {
   'workbench.listSeparator': '、',
 
   'workbench.empty.title': '各项目暂无动静',
+  'workbench.empty.uncertainTitle': '暂时无法确定各项目的动静',
+  'workbench.empty.uncertainHint': '重新读取成功后，这里会显示完整情况。',
   'workbench.empty.hint': 'Agent 开始工作后，这里会按项目显示谁在做什么、做到哪一步，并集中列出等你回答的问题、等你批准的命令和等你验收的任务。',
   'workbench.empty.noProject': '新建项目并在其中开始对话后，这里会显示项目的进展。',
 
   'workbench.quiet.title': '暂无动静的项目',
+  'workbench.quiet.uncertainTitle': '其他项目',
   'workbench.quiet.lastActive': '最近更新 {time}',
 
   'workbench.project.needs': '{count} 项需要你',
@@ -61,6 +65,7 @@ export const WORKBENCH_MESSAGE_FALLBACKS = {
 
   'workbench.running.title': '正在发生',
   'workbench.running.none': '目前没有 Agent 在工作。',
+  'workbench.running.unread': '运行状态未读取。',
   'workbench.running.started': '开始于 {time}',
   'workbench.running.subtask': '{agent} 的子任务',
   'workbench.running.delegatedBy': '由“{conversation}”派出',
@@ -75,6 +80,7 @@ export const WORKBENCH_MESSAGE_FALLBACKS = {
 
   'workbench.needs.title': '待你决定',
   'workbench.needs.none': '没有需要你处理的事。',
+  'workbench.needs.unread': '待办未读取完整，暂时无法确定是否有需要你处理的事。',
   'workbench.needs.question': '提问',
   'workbench.needs.questionCount': '共 {count} 题',
   'workbench.needs.approval': '批准命令',
@@ -108,6 +114,7 @@ const EN: Record<WorkbenchMessageKey, string> = {
   'workbench.retry': 'Read again',
 
   'workbench.partial': 'Some data was not read: {sources}. Everything else is up to date.',
+  'workbench.stale': 'The update failed. This is what was read {time}.',
   'workbench.source.runs': 'run status',
   'workbench.source.questions': 'agent questions',
   'workbench.source.approvals': 'commands awaiting approval',
@@ -118,10 +125,13 @@ const EN: Record<WorkbenchMessageKey, string> = {
   'workbench.listSeparator': ', ',
 
   'workbench.empty.title': 'Nothing is under way',
+  'workbench.empty.uncertainTitle': 'Project activity cannot be determined right now',
+  'workbench.empty.uncertainHint': 'Read again to see the full picture.',
   'workbench.empty.hint': 'Once agents start working, each project shows who is doing what and how far it has got, together with the questions, commands and tasks waiting for you.',
   'workbench.empty.noProject': 'Create a project and start a conversation in it to see its progress here.',
 
   'workbench.quiet.title': 'Quiet projects',
+  'workbench.quiet.uncertainTitle': 'Other projects',
   'workbench.quiet.lastActive': 'Active {time}',
 
   'workbench.project.needs': '{count} need you',
@@ -158,6 +168,7 @@ const EN: Record<WorkbenchMessageKey, string> = {
 
   'workbench.running.title': 'Under way',
   'workbench.running.none': 'No agent is working right now.',
+  'workbench.running.unread': 'Run status was not read.',
   'workbench.running.started': 'Started {time}',
   'workbench.running.subtask': 'Subtask of {agent}',
   'workbench.running.delegatedBy': 'Assigned by “{conversation}”',
@@ -172,6 +183,7 @@ const EN: Record<WorkbenchMessageKey, string> = {
 
   'workbench.needs.title': 'Needs you',
   'workbench.needs.none': 'Nothing needs you.',
+  'workbench.needs.unread': 'Some sources were not read, so there may be more waiting for you.',
   'workbench.needs.question': 'Question',
   'workbench.needs.questionCount': '{count} questions',
   'workbench.needs.approval': 'Command',

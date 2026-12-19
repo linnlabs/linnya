@@ -1,4 +1,4 @@
-import type { WorkbenchNotice, WorkbenchProject, WorkbenchRun, WorkbenchSummary } from '@app/schemas/workbench';
+import type { WorkbenchNotice, WorkbenchProject, WorkbenchRun, WorkbenchSource, WorkbenchSummary } from '@app/schemas/workbench';
 
 /**
  * 没有动静：没人在做、没有事等用户、也没有异常。这样的项目收成一行，
@@ -6,6 +6,18 @@ import type { WorkbenchNotice, WorkbenchProject, WorkbenchRun, WorkbenchSummary 
  */
 export function isQuietProject(project: WorkbenchProject): boolean {
   return project.running.length === 0 && project.needs.length === 0 && project.notices.length === 0;
+}
+
+const NEED_SOURCES: ReadonlySet<WorkbenchSource> = new Set(['questions', 'approvals', 'decisions', 'tasks']);
+
+/** 有待办来源没读到时，列出来的只是已知的部分；一条都没有也不能说“没有”。 */
+export function areNeedsUncertain(unavailable: readonly WorkbenchSource[]): boolean {
+  return unavailable.some(source => NEED_SOURCES.has(source));
+}
+
+/** 项目进展没读到不影响判断有没有动静，其余来源都影响。 */
+export function isQuietUncertain(unavailable: readonly WorkbenchSource[]): boolean {
+  return unavailable.some(source => source !== 'progress');
 }
 
 export interface WorkbenchRunGroup {

@@ -25,8 +25,9 @@
     >
       <template #icon><GlanceIcon /></template>
       <span class="nav-label">{{ layoutMessage('layout.sidebar.nav.workbench') }}</span>
-      <template v-if="workbenchNeeds > 0" #trailing>
-        <span class="nav-badge">{{ workbenchNeeds }}</span>
+      <template v-if="workbenchNeeds > 0 || workbenchNeedsPartial" #trailing>
+        <span v-if="workbenchNeeds > 0" class="nav-badge">{{ workbenchNeeds }}</span>
+        <span v-else class="nav-note">{{ layoutMessage('layout.sidebar.nav.workbenchUnread') }}</span>
       </template>
     </NavListItem>
 
@@ -83,6 +84,8 @@ defineProps<{
   isWorkbenchActive: boolean;
   /** 各项目合计有几件事等用户处理。 */
   workbenchNeeds: number;
+  /** 上面的数字只是已知的部分；为 0 时也不能当成没有。 */
+  workbenchNeedsPartial: boolean;
   /** 全部定时任务里完成后还没打开过的运行次数。 */
   scheduledTasksUnread: number;
 }>();

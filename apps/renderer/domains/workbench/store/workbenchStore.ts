@@ -1,14 +1,19 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
 import type { WorkbenchSummary } from '@app/schemas/workbench';
+import { areNeedsUncertain } from '../functions/workbenchProjects';
 
-export type WorkbenchLoadState = 'idle' | 'loading' | 'ready' | 'error';
+/** `stale`：有上一次的结果，但最近一次重读失败了。 */
+export type WorkbenchLoadState = 'idle' | 'loading' | 'ready' | 'stale' | 'error';
 
 /** 工作台汇总的 Renderer 快照；只保存最近一次读到的结果，读取时机归 orchestration。 */
 export const useWorkbenchStore = defineStore('workbench', () => {
   const summary = shallowRef<WorkbenchSummary | null>(null);
   const loadState = ref<WorkbenchLoadState>('idle');
   const needsUserCount = computed(() => summary.value?.needs_user_count ?? 0);
+  /** 数字只是已知的部分：角标不能把没读到的来源当成没有。 */
+  const isNeedsCountPartial = computed(() => loadState.value === 'error' || loadState.value === 'stale'
+    || areNeedsUncertain(summary.value?.unavailable ?? []));
 
   function applySummary(next: WorkbenchSummary): void {
     summary.value = next;
@@ -19,10 +24,10 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     if (summary.value === null) loadState.value = 'loading';
   }
 
-  /** 已有内容时保留旧内容：一次重读失败不该把整页换成错误。 */
+  /** 已有内容时保留旧内容，但要说明它不是最新的。 */
   function markError(): void {
-    if (summary.value === null) loadState.value = 'error';
+    loadState.value = summary.value === null ? 'error' : 'stale';
   }
 
-  return { summary, loadState, needsUserCount, applySummary, markLoading, markError };
+  return { summary, loadState, needsUserCount, isNeedsCountPartial, applySummary, markLoading, markError };
 });

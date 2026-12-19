@@ -7,6 +7,8 @@ import type { WorkbenchSummary } from '@app/schemas/workbench';
 const source = vi.hoisted(() => ({
   summary: null as unknown,
   reads: 0,
+  /** 给出时由用例决定这一次读取何时结束、成功还是失败。 */
+  pending: null as Promise<unknown> | null,
   publish: null as ((stepOnly: boolean) => void) | null,
 }));
 const navigation = vi.hoisted(() => ({
@@ -15,7 +17,7 @@ const navigation = vi.hoisted(() => ({
   openScheduledTasks: vi.fn(async (_target: unknown) => undefined),
 }));
 vi.mock('@/domains/workbench/adapters/workbenchClient', () => ({
-  readWorkbenchSummary: async () => { source.reads += 1; return source.summary; },
+  readWorkbenchSummary: () => { source.reads += 1; return source.pending ?? Promise.resolve(source.summary); },
   subscribeWorkbenchChanged: (listener: (stepOnly: boolean) => void) => { source.publish = listener; return () => undefined; },
   setProgressDocument: async () => undefined,
   clearProgressDocument: async () => undefined,
@@ -37,6 +39,7 @@ beforeEach(() => {
   pinia = createPinia();
   setActivePinia(pinia);
   source.reads = 0;
+  source.pending = null;
   vi.clearAllMocks();
 });
 afterEach(() => {
@@ -139,6 +142,46 @@ describe('工作台页面', () => {
     await nextTick();
     expect(state()).toBe('任务插件未启用');
     expect(root.querySelector('[data-testid="workbench-partial"]')).toBeNull();
+  });
+
+  it('待办来源没读到时，不把空列表说成没有事，也不把项目归为没有动静', async () => {
+    const [launch, ...rest] = workbenchScenarios.busy(NOW).projects;
+    if (!launch) throw new Error('场景缺少项目');
+    const known = { ...workbenchScenarios.busy(NOW), projects: [{ ...launch, needs: [] }, ...rest], needs_user_count: 0 };
+    const root = await open(known);
+    const text = (selector: string) => root.querySelector(selector)?.textContent?.trim();
+    const none = text('.workbench-block--needs .workbench-block__none');
+    const quiet = text('.workbench-view__quiet .workbench-block__title');
+    expect(useWorkbenchStore().isNeedsCountPartial).toBe(false);
+
+    useWorkbenchStore().applySummary({ ...known, unavailable: ['approvals'] });
+    await nextTick();
+    expect(text('.workbench-block--needs .workbench-block__none')).not.toBe(none);
+    expect(text('.workbench-view__quiet .workbench-block__title')).not.toBe(quiet);
+    expect(useWorkbenchStore().isNeedsCountPartial).toBe(true);
+  });
+
+  it('重读失败时留着上次的内容并说明不是最新；期间的变化仍会补读，读到后说明消失', async () => {
+    const stop = startWorkbenchLifecycle();
+    const root = await open(workbenchScenarios.busy(NOW));
+    await vi.waitFor(() => expect(useWorkbenchStore().loadState).toBe('ready'));
+    const needs = root.querySelectorAll('[data-testid="workbench-need"]').length;
+
+    source.pending = Promise.reject(new Error('读取中断'));
+    source.publish?.(false);
+    await vi.waitFor(() => expect(root.querySelector('[data-testid="workbench-partial"]')).not.toBeNull());
+    expect(root.querySelectorAll('[data-testid="workbench-need"]')).toHaveLength(needs);
+    expect(useWorkbenchStore().isNeedsCountPartial).toBe(true);
+
+    let fail: (reason: Error) => void = () => undefined;
+    source.pending = new Promise((_resolve, reject) => { fail = reject; });
+    source.publish?.(false);
+    source.publish?.(false);
+    source.pending = null;
+    fail(new Error('读取中断'));
+    await vi.waitFor(() => expect(root.querySelector('[data-testid="workbench-partial"]')).toBeNull());
+    expect(useWorkbenchStore().isNeedsCountPartial).toBe(false);
+    stop();
   });
 
   it('页面打开时工具换步会重读，离开后只跟“需要你”的变化', async () => {

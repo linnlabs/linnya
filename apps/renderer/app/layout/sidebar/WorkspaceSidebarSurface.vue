@@ -20,6 +20,7 @@
       :scheduled-tasks-unread="scheduledTasksStore.unreadTotal"
       :is-workbench-active="activeScene === 'workbench'"
       :workbench-needs="workbenchStore.needsUserCount"
+      :workbench-needs-partial="workbenchStore.isNeedsCountPartial"
       @new-conversation="handleNewConversation"
       @create-project="handleCreateProjectRequest"
       @knowledge-base-click="handleKnowledgeBaseClick"
