@@ -15,6 +15,7 @@ import {
   deriveConversationWorkDirectoryIdentity,
 } from '../../../domains/conversation-files';
 import { CORE_SCHEMAS } from '../../../features/workspace/infrastructure/sqlite/schemas/core.schema';
+import { getSemanticLayerSchemaProviders } from '../../../domains/semantic-layer';
 import { ASSET_LEDGER_SCHEMAS } from '../../../domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema';
 import {
   CONVERSATION_DIRECTORY_CLEANUP_JOB_SCHEMA,
@@ -73,6 +74,7 @@ describe('createConversationRouteLifecycle', () => {
         ...CORE_SCHEMAS,
         ...ASSET_LEDGER_SCHEMAS,
         ...CONVERSATION_SCHEMAS,
+        ...getSemanticLayerSchemaProviders().flatMap(provider => provider.getSchema()),
         ...CONVERSATION_DIRECTORY_CLEANUP_JOB_SCHEMA,
       ]) {
         db.exec(ddl);

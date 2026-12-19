@@ -17,6 +17,7 @@ export type { RecordContainerAccess } from './features/records/definitions/recor
 export { createSqliteRecordCollection } from './infrastructure/sqlite/records/createSqliteRecordCollection';
 export { createSqliteRecordUniquePort, RecordUniqueConflict } from './infrastructure/sqlite/records/recordUniqueKeys';
 export { createSqliteRecordPort } from './infrastructure/sqlite/records/createSqliteRecordPort';
+export { listConversationRecordClaims } from './infrastructure/sqlite/records/recordActivity';
 export { createRecordPositionMaintenance } from './infrastructure/sqlite/records/recordPositionMaintenance';
 export { createDocumentRecordTag, readDocumentRecordTag, resolveDocumentRecordLayout } from './infrastructure/sqlite/records/documentRecordTags';
 export { findWorkspaceDefinition } from './functions/findWorkspaceDefinition';

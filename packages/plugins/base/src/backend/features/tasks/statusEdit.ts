@@ -1,4 +1,5 @@
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import type { DocumentTypeBackendHook } from '@plugin/backend/documentTypeBackendHook';
 import type {
   SemanticRecord,
   SemanticRecordCellWrite,
@@ -9,7 +10,23 @@ import { claimEndSummary } from '../../../shared/features/tasks/claimEndNotice';
 import { saveReview } from './reviews';
 import type { BaseLayout } from '../baseDocument/layout';
 import { taskBindings } from './functions/resolveTaskBindings';
-import { categoryOf } from './functions/taskRules';
+import { categoryOf, todoOptionToRestore } from './functions/taskRules';
+import { readClaimedFrom } from './handoffs';
+import { documentLayout } from '../../../shared/features/baseDocument/layout';
+import { readStoredContent } from '../baseDocument/content';
+import { projectFields } from '../columnManagement/projection';
+
+/** 回收中的表不能从活动窗口读取。用宿主当前字段投影布局，不能按旧展示快照猜选项。 */
+export const readRecordClaimReleasePatch: NonNullable<DocumentTypeBackendHook['readRecordClaimReleasePatch']> =
+  ({ db, documentId, recordId, fields, values }) => {
+    const layout = documentLayout(readStoredContent(db, documentId));
+    const byId = new Map(fields.map(field => [field.id, field]));
+    const bindings = taskBindings(projectFields(layout, (_tagId, id) => byId.get(id)));
+    // 普通记录也能由宿主直接领取。只有仍在进行中的任务需要改状态。
+    if (!bindings || categoryOf(bindings, { values }) !== 'doing') return {};
+    const before = readClaimedFrom(db, documentId, recordId);
+    return { [bindings.status.columnId]: todoOptionToRestore(bindings, before) };
+  };
 
 /** 人可以直接改状态；离开进行中时必须同时结束领取，否则下一位执行者永远领不到。 */
 export function statusEditProblem(

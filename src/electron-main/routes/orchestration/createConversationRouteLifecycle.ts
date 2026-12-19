@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { releaseDeletedConversationClaims } from '../../../app-hosts/linnya/application/semantic-records/orchestration/releaseDeletedConversationClaims';
 import { createLocalConversationArtifactsDeletionPort } from '../../../app-hosts/linnya/adapters/conversation-artifacts/createLocalConversationArtifactsDeletionPort';
 import { getImageSourceRegistry } from '../../../tools/web/shared/images/imageSourceRegistry';
 
@@ -63,7 +64,9 @@ export function createConversationRouteLifecycle(input: {
   readonly storageRoot: string;
   readonly artifactsRoot: string;
 }): ConversationRouteLifecycle {
-  const jobs = new SqliteConversationDirectoryCleanupJobPort(input.db);
+  const jobs = new SqliteConversationDirectoryCleanupJobPort(input.db, id =>
+    releaseDeletedConversationClaims(input.db, id)
+  );
   const directories = createLocalConversationDirectoryPort({ storageRoot: input.storageRoot });
   const facts = createEventStoreConversationFactsPort(input.eventStore);
   const factsDeletion = createEventStoreConversationFactsDeletionPort(input.eventStore);

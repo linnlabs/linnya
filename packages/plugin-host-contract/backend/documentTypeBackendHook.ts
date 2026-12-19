@@ -171,6 +171,14 @@ export interface DocumentTypeBackendHook {
   readonly ownsRecordTag?: true;
   /** 声明该类型能容纳记录；从容器自己的布局读取新行应带的活动标签 ID。 */
   readonly readRecordTagIds?: (params: { readonly db: DocumentTypeBackendReadDatabase; readonly documentId: string }) => readonly string[];
+  /** 删除领取对话时，由容器解释当前行的联动字段。只返回值，收回、校验和版本写入均归 Host。 */
+  readonly readRecordClaimReleasePatch?: (params: {
+    readonly db: DocumentTypeBackendReadDatabase;
+    readonly documentId: string;
+    readonly recordId: string;
+    readonly fields: readonly import('./semanticFields').SemanticFieldDefinition[];
+    readonly values: import('./semanticRecords').SemanticRecord['values'];
+  }) => Readonly<Record<string, import('./semanticRecords').SemanticRecordValue | null>>;
   readonly preview?: import('@linnya/plugin-host-contract/backend/documentPreview').DocumentPreviewCapability;
   readonly history?: import('./documentHistory').DocumentHistoryCapability;
   readonly versionDiff?: import('./documentVersionDiff').DocumentVersionDiffCapability;

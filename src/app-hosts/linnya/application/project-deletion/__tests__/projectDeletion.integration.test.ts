@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createProjectLifecycle } from 'src/domains/projects';
+import { getSemanticLayerSchemaProviders } from 'src/domains/semantic-layer';
 import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
 import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema';
 import { CONVERSATION_SCHEMAS } from '../../../adapters/persistence/event-store/conversation.schema';
@@ -42,6 +43,7 @@ async function fixture() {
     ...CORE_SCHEMAS,
     ...ASSET_LEDGER_SCHEMAS,
     ...CONVERSATION_SCHEMAS,
+    ...getSemanticLayerSchemaProviders().flatMap(provider => provider.getSchema()),
     ...CONVERSATION_DIRECTORY_CLEANUP_JOB_SCHEMA,
     ...COMMAND_APPROVAL_SCHEMAS,
     ...COMMAND_CARD_SETTLEMENT_SCHEMAS,

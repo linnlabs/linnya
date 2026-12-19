@@ -9,6 +9,16 @@ export function callingConversation() {
   return recordCallingRun(currentActionActor())?.conversationId ?? null;
 }
 
+/** 删除收尾已持有写锁。回收会保留领取，必须连同行和容器尚在回收站的记录一起处理。 */
+export function listConversationRecordClaims(db: Database.Database, conversationId: string) {
+  return db.prepare<[string], { id: string; containerId: string; revision: number }>(`
+    SELECT r.id, r.container_id AS containerId, v.revision FROM semantic_record_activity a
+    JOIN semantic_records r ON r.id = a.record_id
+    JOIN semantic_object_values v ON v.object_kind = 'record' AND v.object_id = r.id
+    WHERE a.claimed_by = ?
+  `).all(conversationId);
+}
+
 export function createRecordActivity(db: Database.Database) {
   const read = db.prepare<[string], { claimed_by: string | null }>(
     'SELECT claimed_by FROM semantic_record_activity WHERE record_id=?'

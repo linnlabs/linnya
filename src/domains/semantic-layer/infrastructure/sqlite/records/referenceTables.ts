@@ -40,6 +40,7 @@ export const referenceTables = [
   ),
   `CREATE TABLE IF NOT EXISTS semantic_record_activity (record_id TEXT PRIMARY KEY REFERENCES semantic_records(id) ON DELETE CASCADE,
     claimed_by TEXT, last_activity INTEGER) WITHOUT ROWID`,
+  `CREATE INDEX IF NOT EXISTS idx_semantic_record_claimant ON semantic_record_activity(claimed_by) WHERE claimed_by IS NOT NULL`,
   // 原对话即使重新读取了最新版本也要收到收回原因，直到它显式重新领取。
   `CREATE TABLE IF NOT EXISTS semantic_record_revoked_claims (record_id TEXT NOT NULL REFERENCES semantic_records(id) ON DELETE CASCADE,
     conversation_id TEXT NOT NULL, PRIMARY KEY(record_id,conversation_id)) WITHOUT ROWID`,

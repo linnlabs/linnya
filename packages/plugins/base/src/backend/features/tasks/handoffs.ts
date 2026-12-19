@@ -1,4 +1,5 @@
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
 import type { PluginMigrationDefinition } from '@plugin/backend/pluginMigration';
 import { SemanticTargetSchema } from '@app/schemas/semantic-field-values';
 import { z } from 'zod';
@@ -182,7 +183,7 @@ export function saveHandoff(
  * 这一行最近一次领取前的状态选项。释放、放回待办、退回都据此回到原来的待办选项。
  * 宿主直接建立的领取、本功能之前的领取都没有记录，返回 null，由规则退到待办类别第一项。
  */
-export function readClaimedFrom(db: PluginSqliteDatabasePort, table: string, rowId: string) {
+export function readClaimedFrom(db: DocumentTypeBackendReadDatabase, table: string, rowId: string) {
   const raw = db
     .prepare(
       `SELECT json_extract(receipt_json,'$.claimedFrom') AS claimedFrom FROM base_task_handoffs
