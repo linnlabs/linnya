@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { MarkdownDocumentService, writeMarkdownDocumentFromText } from 'src/domains/markdown';
 import { createProjectLifecycle } from 'src/domains/projects';
 import { DatabaseService } from 'src/electron-main/services/database';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
@@ -30,13 +31,29 @@ it('指定后按文档身份跟着改名，换一份即替换，取消后文档�
   const second = workspace.createNode({ type: 'document', projectId, name: '周报.md', parentId: null });
   expect(await run(['show'])).toMatchObject({ exitCode: 0, stdout: '{"progressDocument":null}\n', access: 'required' });
   expect(await run(['set', 'workspace:/进展.md'])).toMatchObject({
-    exitCode: 0, access: 'write', stdout: `${JSON.stringify({ progressDocument: { documentId: first.id, locator: 'workspace:/进展.md' } })}\n`,
+    exitCode: 0, access: 'write', stdout: `${JSON.stringify({ progressDocument: { documentId: first.id, locator: 'workspace:/进展.md', shownOnWorkbench: '' } })}\n`,
   });
   workspace.renameNode(first.id, '现状.md');
   expect((await run(['show'])).stdout).toContain('workspace:/现状.md');
   expect((await run(['set', 'workspace:/周报.md'])).stdout).toContain(second.id);
   expect((await run(['clear'])).stdout).toBe('{"progressDocument":null}\n');
   expect(workspace.getNode(second.id)?.name).toBe('周报.md');
+});
+
+it('指定和查看都回报用户在工作台上看到的那一段，现状写进小标题下面时看得出来没显示', async () => {
+  const document = workspace.createNode({ type: 'document', projectId, name: '进展.md', parentId: null });
+  new MarkdownDocumentService(service.getDb()).createDocument(document.id, {
+    type: 'doc',
+    content: [{ type: 'rootBlock', attrs: { id: 'b1' }, content: [{ type: 'baseBlock', attrs: { id: 'b2', blockType: 'base' } }] }],
+  });
+  const write = (targetText: string) => writeMarkdownDocumentFromText({
+    documentStore: new MarkdownDocumentService(service.getDb()), documentId: document.id, targetText, toolName: 'write_file',
+    annotationAdmission: { author: 'ai', meta: { source: 'agent' } }, touchDocumentUpdatedAt: () => {},
+  });
+  await write('# 进展\n\n更新时间：今天\n\n## 现在到哪\n\n三份稿子都交回了。\n');
+  expect(JSON.parse((await run(['set', 'workspace:/进展.md'])).stdout)).toMatchObject({ progressDocument: { shownOnWorkbench: '更新时间：今天' } });
+  await write('# 进展\n\n三份稿子都交回了，等你定预算。\n\n## 细节\n\n开放时间已核对。\n');
+  expect(JSON.parse((await run(['show'])).stdout)).toMatchObject({ progressDocument: { shownOnWorkbench: '三份稿子都交回了，等你定预算。' } });
 });
 
 it('不存在的路径、别的项目的文档、不是 Markdown 的节点和多余参数都被拒绝，原来的指定不变', async () => {

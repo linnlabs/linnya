@@ -2,7 +2,8 @@ export const PROGRESS_USAGE = [
   'linnya progress show                       查看当前项目指定的进展文档',
   'linnya progress set <workspace:/路径>      指定一份 Markdown 文档为进展文档，替换原来的；之后改名或移动无须重新指定',
   'linnya progress clear                      取消指定，不删除文档',
-  '工作台显示进展文档最上面一段。set 与 clear 会写入项目数据，Shell 需要写权限（requires_write_access）。',
+  '工作台只显示标题之后、下一个标题之前的正文，即返回里的 shownOnWorkbench。这一段直接写现在到哪一步、接下来做什么、在等谁；更新时间工作台自己会显示。',
+  'set 与 clear 会写入项目数据，Shell 需要写权限（requires_write_access）。',
 ].join('\n');
 
 export type ProgressCommand =
