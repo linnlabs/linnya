@@ -181,6 +181,10 @@ const TODO_NOTIFY_CHANNELS = ['todos-changed'] as const;
 // 侧栏收到后重读 GET /api/v1/conversation/activity。
 const CONVERSATION_ACTIVITY_CHANNELS = ['conversation-activity-changed'] as const;
 
+// --- 跨项目工作台 ---
+// `workbench-changed`：失效信号，payload 为 stepOnly；收到后重读 GET /api/v1/workbench/summary。
+const WORKBENCH_CHANNELS = ['workbench-changed'] as const;
+
 // --- Plugins 安装/启停通道 ---
 const PLUGIN_CHANNELS = [
   'plugin:invoke',
@@ -243,6 +247,7 @@ export const VALID_CHANNELS = [
   ...TODO_CHANNELS,
   ...TODO_NOTIFY_CHANNELS,
   ...CONVERSATION_ACTIVITY_CHANNELS,
+  ...WORKBENCH_CHANNELS,
   ...PLUGIN_CHANNELS,
   ...BLOCK_HISTORY_CHANNELS,
 ] as const;

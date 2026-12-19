@@ -19,5 +19,7 @@ export interface BackendRendererIntegrationPort {
   publishModelsChanged(): void;
   /** 运行状态失效信号：不带内容，Renderer 收到后重读 GET /api/v1/conversation/activity。 */
   publishConversationActivityChanged(): void;
+  /** 跨项目工作台的失效信号。`stepOnly`：只是运行中的工具换了一步，没人在看时不必重读。 */
+  publishWorkbenchChanged(stepOnly: boolean): void;
   publishScheduledTasksChanged(): void;
 }

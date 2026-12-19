@@ -23,9 +23,12 @@ export const DESKTOP_RENDERER_MODELS_CHANGED_RPC_METHOD =
 export const DESKTOP_RENDERER_CONVERSATION_ACTIVITY_CHANGED_RPC_METHOD =
   'desktop.renderer_integration.conversation_activity.changed' as const;
 
+export const DESKTOP_RENDERER_WORKBENCH_CHANGED_RPC_METHOD = 'desktop.renderer_integration.workbench.changed' as const;
+
 export const DESKTOP_RENDERER_SCHEDULED_TASKS_CHANGED_RPC_METHOD = 'desktop.renderer.scheduled_tasks_changed' as const;
 
 export const RendererIntegrationVoidRpcSchema = z.null();
+export const RendererIntegrationWorkbenchChangedRpcSchema = z.boolean();
 export const RendererIntegrationPluginDataChangedRpcSchema = z.string().min(1);
 export const RendererIntegrationPluginInstallProgressRpcSchema = PluginInstallProgressEventSchema;
 
@@ -112,6 +115,9 @@ export function createBackendRendererIntegrationRpcClient(input: {
     publishConversationActivityChanged() {
       publish(DESKTOP_RENDERER_CONVERSATION_ACTIVITY_CHANGED_RPC_METHOD, null);
     },
+    publishWorkbenchChanged(stepOnly) {
+      publish(DESKTOP_RENDERER_WORKBENCH_CHANGED_RPC_METHOD, stepOnly, RendererIntegrationWorkbenchChangedRpcSchema);
+    },
   };
   return Object.freeze(port);
 }
@@ -175,5 +181,7 @@ export function createDesktopRendererIntegrationRpcHandlers(
       RendererIntegrationVoidRpcSchema, () => port.publishScheduledTasksChanged()),
     notification(DESKTOP_RENDERER_CONVERSATION_ACTIVITY_CHANGED_RPC_METHOD,
       RendererIntegrationVoidRpcSchema, () => port.publishConversationActivityChanged()),
+    notification(DESKTOP_RENDERER_WORKBENCH_CHANGED_RPC_METHOD,
+      RendererIntegrationWorkbenchChangedRpcSchema, stepOnly => port.publishWorkbenchChanged(stepOnly)),
   ]);
 }

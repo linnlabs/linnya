@@ -62,6 +62,7 @@ describe('Backend Renderer integration RPC', () => {
     client.publishPluginInstallProgress(progressEvent);
     client.publishModelsChanged();
     client.publishConversationActivityChanged();
+    client.publishWorkbenchChanged(true);
 
     await vi.waitFor(() => {
       expect(port.publishPluginsChanged).toHaveBeenCalledWith(undefined);
@@ -70,6 +71,7 @@ describe('Backend Renderer integration RPC', () => {
       expect(port.publishPluginInstallProgress).toHaveBeenCalledExactlyOnceWith(progressEvent);
       expect(port.publishModelsChanged).toHaveBeenCalledOnce();
       expect(port.publishConversationActivityChanged).toHaveBeenCalledOnce();
+      expect(port.publishWorkbenchChanged).toHaveBeenCalledWith(true);
     });
     expect(port.publishTranscriptionProgress).toHaveBeenCalledWith({
       stage: 'merge',
@@ -165,6 +167,7 @@ function createRendererPort(): BackendRendererIntegrationPort {
     publishTodosChanged: vi.fn(),
     publishModelsChanged: vi.fn(),
     publishConversationActivityChanged: vi.fn(),
+    publishWorkbenchChanged: vi.fn(),
     publishScheduledTasksChanged: vi.fn(),
     publishPluginsChanged: vi.fn(),
     publishPluginDataChanged: vi.fn(),

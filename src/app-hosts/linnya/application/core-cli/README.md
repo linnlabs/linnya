@@ -103,6 +103,10 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 命令只接受 Host 解析出的当前项目。写操作要求 Shell 写权限；标准档的创建、修改、恢复和立即运行需要本次批准。定时根运行及任何层级的子运行均拒绝写操作。改动记录按根运行关联到对话卡片。
 
+## 进展文档
+
+`linnya progress show` 查看当前项目指定的进展文档，`set <workspace:/路径>` 指定一份 Markdown 文档并替换原来的，`clear` 取消指定。只改指定关系，不碰文档内容；三个命令都返回 `{"progressDocument": null | {documentId, locator}}`。`set` 与 `clear` 要求 Shell 写权限。文档改名或移动后无须重新指定，规则见 [workbench](../workbench/README.md#进展文档)。
+
 ## 文档历史、比较与恢复
 
 `linnya history <workspace:/path>` 与 `linnya diff <workspace:/path>` 为 Markdown、Slides 与 Canvas 提供统一只读入口；内部 Agent 通过 Shell 调用，外部无模型脚本通过 `core_cli` 调用同一执行内核（共用项目范围检查、错误合同与版本解析）。

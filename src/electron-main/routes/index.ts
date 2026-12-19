@@ -208,6 +208,8 @@ import { createProjectConversationsRouter } from 'src/features/project-conversat
 import { createConversationActivityPorts, createRunExternalSenderReader } from 'src/app-hosts/linnya/adapters/persistence/run-registry';
 import { subscribeRunActivity } from 'src/app-hosts/linnya/adapters/persistence/run-activity-signal';
 import { connectConversationActivityChanges, listConversationActivities } from 'src/app-hosts/linnya/application/conversation-activity';
+import { createWorkbenchRouter } from '../../features/workbench/workbenchRouter';
+import { connectWorkbenchSources, createWorkbenchPorts } from 'src/app-hosts/linnya/adapters/workbench';
 import { connectExternalRunAttention } from 'src/app-hosts/linnya/application/external-run-attention';
 import {
   createProjectConversationStorageMeasurer,
@@ -1042,6 +1044,21 @@ export async function configureRoutes(
         },
       });
     }
+    // 跨项目工作台。决策与派活由各自 owner 提供读取端口和变化订阅，接入时只改 decisions、delegations 与 additional。
+    app.use('/api/v1/workbench', createWorkbenchRouter(createWorkbenchPorts(db, {
+      activity: createConversationActivityPorts(db, dependencies.commandApprovalControl),
+      readMessageTail: conversationId => initializedHistoryService.readUiMessagesTail(conversationId, 200),
+      listSchedules: () => createSqliteScheduledTasks(db).list(),
+      decisions: null,
+      delegations: null,
+      reportFailure: (source, error) => logger.warn(`[Workbench] 来源 ${source} 读取失败`, error),
+    })));
+    connectWorkbenchSources(db, {
+      subscribeApprovals: executionRuntime.subscribeCommandApprovals,
+      additional: [],
+      publish: stepOnly => dependencies.rendererIntegration.publishWorkbenchChanged(stepOnly),
+      onPublishFailure: error => logger.warn('[Workbench] 失效信号发送失败', error),
+    });
     logger.info('✅ 历史管理服务已初始化');
     logger.info('✅ 流程编排器已初始化');
   } catch (e) {

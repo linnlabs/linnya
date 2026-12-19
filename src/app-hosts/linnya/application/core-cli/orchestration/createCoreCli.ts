@@ -19,13 +19,15 @@ import { PALETTE_USAGE } from '../functions/parsePaletteCommand';
 import type { PhysicalFileReaderPort } from '../../file-read';
 import type { ScheduledTasks } from '../../scheduled-tasks';
 import { prepareSchedulesCli, SCHEDULES_USAGE } from './prepareSchedulesCli';
+import { prepareProgressCli } from './prepareProgressCli';
+import { PROGRESS_USAGE } from '../functions/parseProgressCommand';
 import { prepareImageCli } from './prepareImageCli';
 import { preparePaletteCli } from './preparePaletteCli';
 import { prepareSemanticCli, SEMANTIC_CLI_COMMANDS, SEMANTIC_USAGE } from './prepareSemanticCli';
 import { DIFF_USAGE, HISTORY_USAGE, RESTORE_USAGE } from '../functions/parseDocumentHistoryDiffCommand';
 import { prepareDiffCli, prepareHistoryCli, prepareRestoreCli } from './prepareDocumentHistoryDiffCli';
 
-const CORE_USAGE = `${CHANGES_USAGE}\n${HISTORY_USAGE}\n${DIFF_USAGE}\n${RESTORE_USAGE}\n${CONVERSATIONS_USAGE}\n${PALETTE_USAGE}\n${IMAGE_USAGE}\n${SEMANTIC_USAGE}\n${SCHEDULES_USAGE}`;
+const CORE_USAGE = `${CHANGES_USAGE}\n${HISTORY_USAGE}\n${DIFF_USAGE}\n${RESTORE_USAGE}\n${CONVERSATIONS_USAGE}\n${PALETTE_USAGE}\n${IMAGE_USAGE}\n${SEMANTIC_USAGE}\n${SCHEDULES_USAGE}\n${PROGRESS_USAGE}`;
 /** 完整帮助：本环境各命令的用法，加上与外部终端共用的命令总览。 */
 const CORE_HELP = `${CORE_USAGE}\n\n${formatLinnyaCommandOverview('agent_shell')}`;
 const INTERNAL_READ_ACCESS = {
@@ -47,6 +49,7 @@ export function createCoreCli(
     prepare({ argv, conversationRoot }) {
       const [command, ...args] = argv;
       if (command === 'schedules') return prepareSchedulesCli(db, args, readScheduledTasks);
+      if (command === 'progress') return prepareProgressCli(db, args);
       if (command === 'history') return prepareHistoryCli(db, args);
       if (command === 'restore') return prepareRestoreCli(db, args);
       if (command === 'diff') return prepareDiffCli(db, args, conversationRoot);

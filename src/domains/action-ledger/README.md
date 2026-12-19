@@ -108,6 +108,9 @@ Agent 通过 [Shell 内建命令](../../app-hosts/linnya/application/core-cli/RE
 `summarizeProjectDocuments(projectId, documentIds?)` 给项目概览用：每份有账的文档一项，最早一条若是新建则给出新建者，
 另给最近一条。插件、对话身份与按运行查询一样，只在改动发生在当前项目时可见。
 
+`readRecentProjectOutputs(db, projectIds, perProject)` 给跨项目工作台用：一次读多个项目，各给最近改过的几份文档，
+只算 Agent 与插件的改动，已进回收站或已移走的不给。
+
 `readVersionActors(documentId, versionRefs)` 给文档历史用：每个版本引用一项，同一版本有多条时先取细账、再取最后一条；
 没有记录的版本不在结果里。插件、对话身份的可见规则同上。
 
