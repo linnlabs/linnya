@@ -125,6 +125,8 @@ import {
 import { AgentRunnerService } from '../../app-hosts/linnya/adapters/flow/flow.agent-runner.service';
 import { FlowOrchestrator } from '../../app-hosts/linnya/adapters/flow/flow.orchestrator';
 import { PendingUserInputRegistry } from 'src/app-hosts/linnya/adapters/flow/pending-user-inputs/pendingUserInputRegistry';
+import { createConversationDelegationRuntime, type ConversationDelegationRuntime } from 'src/app-hosts/linnya/adapters/conversation-delegation';
+import { createConversationDeliveryStore } from 'src/app-hosts/linnya/adapters/persistence/conversation-delivery';
 import { createClaimRevocationNoticeStore } from 'src/app-hosts/linnya/adapters/persistence/claim-revocation-notices';
 import type { CancelClaimRevocationRun } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
 import {
@@ -271,6 +273,7 @@ export interface RouteDependencies {
     register(tasks: ScheduledTasks, lifecycle: ScheduledTaskSchedulerLifecycle): void;
   };
   readonly projectDeletionRegistration: { register(deletion: ProjectDeletionUseCasePort): void };
+  readonly registerDelegations: (runtime: ConversationDelegationRuntime) => void;
   readonly registerClaimRevocationCancel: (cancel: CancelClaimRevocationRun) => void;
   readonly agentToolEnvironment?: AgentToolEnvironment;
   readonly commandApprovalControl: CommandApprovalControlEndpointPort;
@@ -394,6 +397,7 @@ export async function configureRoutes(
       response.status(503).json({ error: userConfigurationIssue, message: userConfigurationIssue });
     });
   }
+  let delegations: ConversationDelegationRuntime | undefined;
   let scheduledTasks: ScheduledTasks | undefined;
   const configuredModelRemoval = createConfiguredModelRemovalUseCase({
     modelCatalog,
@@ -769,6 +773,7 @@ export async function configureRoutes(
       db,
       conversationAdmission: conversationLifecycle.workDirectoryAdmission,
       readScheduledTasks: () => scheduledTasks,
+      readDelegations: () => delegations?.commands,
       commandExecutionAudit: createEventStoreCommandExecutionAuditPort({
         auditPort,
         runs: agentRuntime.supervisor,
@@ -823,6 +828,7 @@ export async function configureRoutes(
     const pendingUserInputs = new PendingUserInputRegistry();
     const agentRunner = new AgentRunnerService(executor, dbService, {
       pendingUserInputs,
+      deliveries: createConversationDeliveryStore(db),
       claimRevocationNotices: createClaimRevocationNoticeStore(db),
       recovery: {
         bindings: executionCheckpoints,
@@ -943,6 +949,13 @@ export async function configureRoutes(
       })
     );
     historyService = initializedHistoryService;
+    delegations = createConversationDelegationRuntime({
+      db, flow: initializedFlowOrchestrator, approvals: dependencies.commandApprovalControl,
+      subscribeApprovals: executionRuntime.subscribeCommandApprovals,
+      subscribeModels: listener => modelCatalog.onUserModelCatalogChanged(() => listener()),
+      modelAvailable: createScheduledChatModelAvailability(modelCatalog, providerAccountRegistry, Boolean(modelsFailure)),
+      onError: error => logger.error('[ConversationDelivery] 后台送达核对失败', error),
+    });
     if (executionRuntime.conversationPermissions && dependencies.scheduledTaskSchedulerLifecycleRegistration) {
       const settings = createScheduledTaskSettings(path.join(appDataRoot, 'config', 'scheduled_tasks.json'));
       const usage = createScheduledTaskUsage(db);
@@ -1091,6 +1104,7 @@ export async function configureRoutes(
   // --- 路由挂载 ---
   if (
     historyService &&
+    delegations &&
     flowOrchestrator &&
     agentRunActivity &&
     imageIngress &&
@@ -1105,6 +1119,7 @@ export async function configureRoutes(
   ) {
     const db = getDatabaseService().getDb();
     const conversationActivity = createConversationActivityPorts(db, dependencies.commandApprovalControl);
+    const readLinks = delegations.links;
     const preparedRoutes = await completeConversationRuntimeInitialization({
       commandScope: commandProductionScope,
       sandboxScope: sandboxProductionScope,
@@ -1120,7 +1135,7 @@ export async function configureRoutes(
           db,
           project: fact => new SqliteUiProjectionApplier(db).projectClientNotice(fact),
         })),
-        activity: createConversationActivityRouter(conversationActivity),
+        activity: createConversationActivityRouter(conversationActivity, readLinks),
         history: createHistoryRouter(historyService),
         flow: createConversationFlowRouter(flowOrchestrator),
         storageSpace: createStorageSpaceRouter(storageSpaceUseCase),
@@ -1177,6 +1192,7 @@ export async function configureRoutes(
     );
     conversationControlBridgeMounted = true;
     conversationRoutesMounted = true;
+    dependencies.registerDelegations(delegations);
     dependencies.agentRunActivityRegistration.register(agentRunActivity);
     logger.info('✅ 会话图片、预览、历史、流程、CLI 控制桥与存储空间路由已挂载');
   } else {

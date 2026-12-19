@@ -17,3 +17,5 @@ RunRegistry 的前台根运行是唯一生命周期事实源，沿用 Conversati
 界面何时重读由 Host 推送，不轮询：runs 表的写入者（run-registry store、event-store、history-mutation 三个文件）在写入后调用 `run-activity-signal` 的 `notifyRunActivityChanged`，`connectConversationActivityChanges` 把 50 ms 内的通知合并成一次 `publishConversationActivityChanged()`。run-registry 只在新运行、状态或暂停收口变化时通知，运行中保存当前节点不发信号。接口挂载、订阅接上后组合根立即发一次，覆盖订阅前的启动恢复收口（含 App Server 重启）和早于接口挂载就读取失败的窗口。新增 runs 写入 SQL 必须放在这三个文件并发出通知，由 `run-activity-signal/__tests__/runWriteOwnership.test.ts` 检查。审批变化不经过这条信号，Renderer 复用已有的审批推送触发重读。
 
 “看过中断”是 Renderer 的展示记录（按 run_id 记，带首次启用基线），不进入本模块，也不改变运行事实。
+
+`GET /api/v1/conversation/delegations` 返回全工作区尚有主控的直接关系，只含两段对话的编号。侧栏在 `conversation-activity-changed` 后一并重读。建立关系和删除对话也会使列表失效，包括创建后尚未成功起轮的对话。派单详情和唤醒由[主控派活](../conversation-delegation/README.md)持有。

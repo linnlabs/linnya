@@ -91,6 +91,7 @@ export async function initializeAppServerBackend(
         projectDeletionRegistration: {
           register: deletion => runtimeOwner.registerProjectDeletion(deletion),
         },
+        registerDelegations: runtime => runtimeOwner.registerDelegations(runtime),
         registerClaimRevocationCancel: cancel => runtimeOwner.registerClaimRevocationCancel(cancel),
         agentToolEnvironment: hostDependencies.agentToolEnvironment,
         commandApprovalControl: hostDependencies.commandApprovalControl,
