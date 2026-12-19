@@ -4,6 +4,11 @@
 `headless-node-runtime` resolver 得到固定随包 Node，再把绝对 executable、entry、cwd 和白名单环境注入这里；
 adapter 不读取 PATH、不使用 `process.execPath` fallback，也不认识 Electron Utility。
 
+Desktop 和 CLI 启动的 App Server 都将随包 Node 的 V8 新生代半区上限设为 16 MiB，老生代沿用默认策略。
+该设置控制短命对象的回收节奏，不能用作进程内存上限。更换随包 Node 时一起复测冷启动、热启动、
+长对话连续重放和多图上传，过小的半区会使活跃请求频繁回收。同一进程的 Worker 线程也受此参数影响。
+独立字体扫描、命令和沙箱子进程沿用各自的启动参数。
+
 启动它的 Desktop Main 或 CLI Runtime 是唯一 process owner。正常退出先发 `shutdown` 并等待确认；parent 消失时 child 通过 pipe 和 bootstrap parent identity 进入同一收口。stdout 只解析有界控制帧，普通日志从 stderr 上报；Command stdout/PTY 不经过此 adapter。
 受管 Worker 的普通 stdout/stderr 由队列显式捕获并导向诊断 stderr，不允许自动继承到控制 stdout。
 supervisor 在关闭非法协议连接前记录原始失败原因，避免只有后续 RPC 已关闭的次生错误。
