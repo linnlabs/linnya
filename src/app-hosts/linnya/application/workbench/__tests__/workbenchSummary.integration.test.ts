@@ -1,0 +1,407 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RunIdSchema, ToolCallIdSchema, type AgentSpec } from '@linnlabs/linnkit/contracts';
+import { execution, graph, runSupervisor } from '@linnlabs/linnkit/runtime-kernel';
+import { ConversationUiMessageSchema } from '@app/schemas';
+import { parseCommandApprovalRequest } from '@app/schemas/commands';
+import type { DecisionCard } from '@app/schemas/conversation-decisions';
+import type { ProjectWorkItems } from '@linnya/plugin-host-contract/backend/projectWorkItems';
+import { createSqliteActionLedger } from 'src/domains/action-ledger';
+import { MarkdownDocumentService, writeMarkdownDocumentFromText } from 'src/domains/markdown';
+import { createProjectLifecycle } from 'src/domains/projects';
+import { transferWorkspaceNode } from 'src/features/workspace/node-transfer/orchestration/transferWorkspaceNode';
+import { DatabaseService } from 'src/electron-main/services/database';
+import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
+import { createCommandApprovalHost } from '../../../adapters/commands/approval-host';
+import { SqliteExecutionCommit } from '../../../adapters/persistence/execution-commit';
+import { SQLiteEventStore } from '../../../adapters/persistence/event-store';
+import { createConversationActivityPorts, SQLiteRunRegistryStore } from '../../../adapters/persistence/run-registry';
+import { createSqliteScheduledTasks } from '../../../adapters/persistence/scheduled-tasks/sqliteScheduledTasks';
+import { connectWorkbenchSources, createWorkbenchPorts } from '../../../adapters/workbench';
+import { designateProgressDocument, ProgressDocumentUnavailableError, readWorkbenchSummary, type WorkbenchPorts } from '..';
+
+const agentSpec: AgentSpec = {
+  id: 'default', version: '1.0.0', role: 'agent', capabilities: ['agent'], tools: [], contextPolicy: { profileId: 'agent' },
+};
+const COUNTS = { triage: 0, todo: 2, doing: 1, review: 1, done: 4, uncategorized: 0 };
+
+let service: DatabaseService;
+let supervisor: runSupervisor.DefaultRunSupervisor;
+let approvals: ReturnType<typeof createCommandApprovalHost>;
+let workspace: WorkspaceService;
+let projectId: string;
+let otherId: string;
+let failures: string[];
+let workItems: (projectIds: readonly string[]) => readonly ProjectWorkItems[] | null;
+let messages: ReturnType<typeof questionMessage>[];
+
+beforeEach(async () => {
+  service = new DatabaseService(':memory:');
+  service.initialize();
+  const db = service.getDb();
+  supervisor = new runSupervisor.DefaultRunSupervisor({ registryStore: new SQLiteRunRegistryStore(db) });
+  approvals = createCommandApprovalHost();
+  approvals.setControlEndpointAvailable(true);
+  workspace = new WorkspaceService(db);
+  const projects = createProjectLifecycle(db);
+  projectId = projects.create({ name: '季度报告' });
+  otherId = projects.create({ name: '新官网' });
+  failures = [];
+  messages = [];
+  workItems = ids => ids.map(id => ({ projectId: id, state: 'no_source' }));
+  await addConversation('talk', '整理访谈', projectId);
+});
+
+afterEach(async () => {
+  approvals.endOwner();
+  await supervisor.drain({ timeoutMs: 100 });
+  service.close();
+});
+
+async function addConversation(id: string, title: string, project: string) {
+  await new SQLiteEventStore(service.getDb()).ensureConversation(id, [], undefined);
+  service.getDb().prepare('UPDATE conversations SET title = ?, project_id = ?, last_event_at = 5 WHERE conversation_id = ?').run(title, project, id);
+}
+
+function ports(overrides: Partial<WorkbenchPorts> = {}): WorkbenchPorts {
+  const db = service.getDb();
+  return {
+    ...createWorkbenchPorts(db, {
+      activity: createConversationActivityPorts(db, approvals),
+      readMessageTail: async conversationId => ({
+        status: 'ready', conversation_id: conversationId, messages, has_more_before: false, has_more_after: false, revision: 1,
+      }),
+      listSchedules: () => createSqliteScheduledTasks(db).list(),
+      decisions: { listAwaitingUser: async () => [] },
+      delegations: { findByConversation: () => null },
+      reportFailure: source => { failures.push(source); },
+    }),
+    workItems: { read: async ids => workItems(ids) },
+    ...overrides,
+  };
+}
+
+async function read(overrides?: Partial<WorkbenchPorts>, project = projectId) {
+  const summary = await readWorkbenchSummary(ports(overrides));
+  const found = summary.projects.find(item => item.project_id === project);
+  if (!found) throw new Error('项目不在汇总里');
+  return { summary, project: found };
+}
+
+async function startRun(id: string, input: { parent?: string; conversation?: string; metadata?: Record<string, unknown> } = {}) {
+  const handle = await supervisor.registerRun({
+    runId: RunIdSchema.parse(id), conversationId: input.conversation ?? 'talk', agentSpec, request: { query: 'fixture' },
+    ...(input.parent ? { parentRunId: RunIdSchema.parse(input.parent) } : {}),
+    eventBus: new execution.EventBus(`event-${id}`), eventStore: new graph.MemoryEventStore(),
+    costCollector: { snapshot: () => ({ tokensInput: 0, tokensOutput: 0, latencyMs: 0 }) },
+    metadata: { lane: 'foreground', executionId: `execution-${id}`, turnId: `turn-${id}`, ...input.metadata },
+  });
+  await handle.markRunning();
+  return handle;
+}
+
+/** 走正式的执行断点提交：给出正在执行的工具；空数组表示都做完了。 */
+async function commitStep(runId: string, calls: readonly { id: string; name: string; args: Record<string, unknown> }[]) {
+  await new SqliteExecutionCommit(service.getDb()).forExecution(runId, `execution-${runId}`)({
+    checkpointKey: runId,
+    events: [],
+    checkpoint: {
+      nodeId: calls.length > 0 ? 'tool' : 'llm', revision: 1, executionStatus: calls.length > 0 ? 'executing' : 'ready',
+      local: calls.length === 0 ? {} : {
+        executingToolCallIds: calls.map(call => ToolCallIdSchema.parse(call.id)),
+        pendingToolCalls: calls.map(call => ({
+          id: ToolCallIdSchema.parse(call.id), type: 'function' as const,
+          function: { name: call.name, arguments: JSON.stringify(call.args) },
+        })),
+      },
+    },
+  });
+}
+
+function questionMessage(runId: string) {
+  return ConversationUiMessageSchema.parse({
+    message_id: 'message-1', conversation_id: 'talk', turn_id: 'turn-1', sort_seq: 1, timestamp: 1, content: null,
+    merge_key: 'tool:1', presentation: null, run_id: runId, role: 'assistant', message_type: 'tool_calls',
+    payload: {
+      tool_call_id: 'ask-1', tool_name: 'ask', status: 'loading', phase: 'update', started_at: 1,
+      data: {
+        questionnaireId: 'q', allowSkip: true, submitLabel: '提交',
+        questions: [
+          { id: 'a', type: 'text', question: '报告写给谁看？' },
+          { id: 'b', type: 'text', question: '什么时候交？' },
+        ],
+      },
+      interaction: { status: 'active', interactionId: 'question-1', runId, checkpointRevision: 1, resumeToken: 'token' },
+    },
+  });
+}
+
+const askInteraction = {
+  interaction: { interactionId: 'question-1', toolCallId: ToolCallIdSchema.parse('ask-1'), checkpointRevision: 1, resumeToken: 'token' },
+  eventId: 'question-event',
+};
+
+function requestApproval(runId: string, toolCallId: string, suffix: string) {
+  const identity = {
+    conversation_id: 'talk', agent_run_id: runId, origin_tool_call_id: toolCallId,
+    command_execution_id: `command_execution_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4d2${suffix}`,
+    owner_generation_id: 'command_owner_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4d2b', created_at_ms: 1,
+  };
+  const request = parseCommandApprovalRequest({
+    protocol_version: 1, kind: 'command_approval_request',
+    approval_request_id: `command_approval_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4d2${suffix}`,
+    proposal: {
+      protocol_version: 1, kind: 'shell_command_proposal', identity, command: 'rm -rf secret-folder', cwd: '/tmp',
+      permission: { protocol_version: 1, kind: 'command_permission_snapshot', identity, base_level: 'standard',
+        effective_level: 'standard', grant_source: 'global_setting', internal_data_access: 'allowed' },
+    },
+    reasons: [{ type: 'fixed_risk_rule', rule_id: 'macos.delete.file', category: 'delete' }],
+    available_choices: ['allow_once', 'deny'], requested_at_ms: 2,
+  });
+  void approvals.request({ request });
+  return request.approval_request_id;
+}
+
+describe('正在发生', () => {
+  it('同步子任务带着父运行单列；工具做完后不再当成正在做；命令原文和完整参数不出现在结果里', async () => {
+    await startRun('root');
+    await startRun('child', { parent: 'root' });
+    await commitStep('root', [{ id: 'c1', name: 'subagent', args: { instructions: '内部指令' } }]);
+    await commitStep('child', [{ id: 'c2', name: 'read_file', args: { locator: 'workspace:/资料/访谈记录.md' } }]);
+    const busy = (await read()).project.running;
+    expect(busy.map(run => [run.run_id, run.parent_run_id])).toEqual(expect.arrayContaining([['root', null], ['child', 'root']]));
+    expect(busy.find(run => run.run_id === 'child')?.step).toMatchObject({ tool_name: 'read_file', target: '访谈记录.md' });
+    expect(busy.find(run => run.run_id === 'root')).toMatchObject({
+      conversation_title: '整理访谈', agent_id: null, trigger: 'user', step: { tool_name: 'subagent', target: null },
+    });
+
+    await commitStep('child', [{ id: 'c3', name: 'shell', args: { command: 'curl https://secret.example', description: '下载公开数据' } }]);
+    const shell = await read();
+    expect(shell.project.running.find(run => run.run_id === 'child')?.step)
+      .toMatchObject({ tool_name: 'shell', description: '下载公开数据', target: null });
+    expect(JSON.stringify(shell.summary)).not.toContain('secret.example');
+    expect(JSON.stringify(shell.summary)).not.toContain('内部指令');
+
+    await commitStep('child', []);
+    expect((await read()).project.running.find(run => run.run_id === 'child')?.step).toBeNull();
+  });
+
+  it('外部入口、派出去的对话能看出来源；派单那轮以外的运行仍算用户自己的，但保留是谁派的', async () => {
+    await addConversation('delegated', '查竞品', otherId);
+    const dispatched = await startRun('dispatched', { conversation: 'delegated' });
+    await startRun('outside', { metadata: { externalSender: { client: 'codex' } } });
+    const delegations: WorkbenchPorts['delegations'] = {
+      findByConversation: id => id !== 'delegated' ? null : {
+        id: 'd', project_id: otherId, title: '查竞品', agent_id: 'default', lead_conversation_id: 'talk', conversation_id: id, created_at: 1,
+        dispatches: [{ request_id: 'r', kind: 'start', created_at: 1, state: 'started', run_id: 'dispatched', failure: null }],
+      },
+    };
+    const lead = { conversation_id: 'talk', conversation_title: '整理访谈' };
+    const { summary, project } = await read({ delegations });
+    expect(project.running[0]?.trigger).toBe('external');
+    // 对话属于哪个项目就归哪个项目，与派它的对话无关。
+    expect(summary.projects.find(item => item.project_id === otherId)?.running)
+      .toMatchObject([{ run_id: 'dispatched', trigger: 'delegated', delegated_by: lead }]);
+
+    await dispatched.markCompleted();
+    await startRun('follow-up', { conversation: 'delegated' });
+    expect((await read({ delegations }, otherId)).project.running).toMatchObject([{ run_id: 'follow-up', trigger: 'user', delegated_by: lead }]);
+  });
+});
+
+describe('需要你', () => {
+  it('子任务等批准、主运行等回答时两件都列；一份问卷算一件；批准后只剩提问', async () => {
+    const root = await startRun('root');
+    await startRun('child', { parent: 'root' });
+    await commitStep('child', [{ id: 'c1', name: 'shell', args: { command: 'rm -rf secret-folder', description: '清理旧草稿' } }]);
+    const approvalId = requestApproval('child', 'c1', '1');
+    messages = [questionMessage('root')];
+    await root.markAwaitingUser(askInteraction);
+
+    const { summary, project } = await read();
+    expect(project.needs).toHaveLength(2);
+    expect(project.needs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'approval', id: approvalId, run_id: 'child', description: '清理旧草稿', reason: 'delete' }),
+      expect.objectContaining({ kind: 'question', id: 'question-1', title: '报告写给谁看？', question_count: 2 }),
+    ]));
+    expect(summary.needs_user_count).toBe(2);
+    expect(JSON.stringify(summary)).not.toContain('secret-folder');
+    expect(project.running.every(run => run.step === null)).toBe(true);
+
+    approvals.submitControlReply({ conversationId: 'talk', runId: 'child', approvalRequestId: approvalId, choice: 'deny' });
+    expect((await read()).project.needs.map(need => need.kind)).toEqual(['question']);
+  });
+
+  it('决策、提问、任务各按自己的来源计一次；卡着 Agent 的排在任务前，待办多的项目排在前面', async () => {
+    const root = await startRun('root');
+    messages = [questionMessage('root')];
+    await root.markAwaitingUser(askInteraction);
+    const card: DecisionCard = {
+      id: 'card', conversation_id: 'talk', project_id: projectId, run_id: 'root', created_at: 3, status: 'open', responsible: 'user',
+      proposal: { title: '先做哪一版', change: '确定第一版的范围', approach: null, reason: '排期只够先做一版', options: [
+        { id: 'a', label: '先做精简版', detail: '快' }, { id: 'b', label: '先做完整版', detail: '全' },
+      ], recommended_option_id: 'a', meanwhile: null, materials: [] },
+      material_states: [], replaced_by: null, forward: null, answer: null,
+    };
+    workItems = ids => ids.map(id => ({
+      projectId: id, state: 'ready', sourceCount: 1, counts: COUNTS,
+      needs: [{ recordId: `row-${id}`, documentId: 'table', title: '第一章', cause: 'review', note: '写完了', since: 1 }],
+    }));
+    const { summary, project } = await read({ decisions: { listAwaitingUser: async () => [card] } });
+    expect(project.needs.map(need => need.kind)).toEqual(['question', 'decision', 'task']);
+    expect(project.tasks).toEqual({ state: 'ready', table_count: 1, counts: COUNTS });
+    expect(summary.projects[0]?.project_id).toBe(projectId);
+    expect(summary.needs_user_count).toBe(summary.projects.reduce((total, item) => total + item.needs.length, 0));
+  });
+});
+
+describe('来源隔离', () => {
+  it('没有任务表、任务来源停用、读取失败三种情况分得开', async () => {
+    const none = await read();
+    expect([none.project.tasks.state, none.summary.unavailable]).toEqual(['no_table', []]);
+    workItems = () => null;
+    const disabled = await read();
+    expect([disabled.project.tasks.state, disabled.summary.unavailable]).toEqual(['unavailable', []]);
+    workItems = () => { throw new Error('broken'); };
+    const broken = await read();
+    expect([broken.project.tasks.state, broken.summary.unavailable]).toEqual(['unavailable', ['tasks']]);
+  });
+
+  it('一个来源读不到只标出它自己；提问读不到时同一对话的运行和审批照常', async () => {
+    const root = await startRun('root');
+    await startRun('child', { parent: 'root' });
+    await commitStep('child', [{ id: 'c1', name: 'shell', args: { command: 'rm x' } }]);
+    requestApproval('child', 'c1', '2');
+    await root.markAwaitingUser(askInteraction);
+    const { summary, project } = await read({
+      readMessageTail: async id => ({ status: 'preparing', conversation_id: id }),
+      listSchedules: () => { throw new Error('broken'); },
+    });
+    expect([...summary.unavailable].sort()).toEqual(['questions', 'schedules']);
+    expect(failures.sort()).toEqual(['questions', 'schedules']);
+    expect(project.needs.map(need => need.kind)).toEqual(['approval']);
+    expect(project.running).toHaveLength(2);
+  });
+
+  it('审批端口不可用时说没读到，不当成没有待批准', async () => {
+    await startRun('root');
+    approvals.setControlEndpointAvailable(false);
+    const { summary, project } = await read();
+    expect(summary.unavailable).toEqual(['approvals']);
+    expect(project.running[0]?.activity.state).toBe('unavailable');
+  });
+});
+
+describe('异常', () => {
+  it('失败和中断提示原因代码；用户自己停掉的、已经重新做完的不提示', async () => {
+    await (await startRun('broken')).markFailed({ errorCode: 'model_error', message: '原始错误', recoverable: false });
+    expect((await read()).project).toMatchObject({
+      notices: [{ kind: 'run_failed', id: 'broken', title: '整理访谈', reason: 'model_error', conversation_id: 'talk' }], needs: [],
+    });
+    await (await startRun('abandoned')).markFailed({ errorCode: 'RUN_ABANDONED', message: '进程退出', recoverable: false });
+    expect((await read()).project.notices).toMatchObject([{ kind: 'run_interrupted', id: 'abandoned' }]);
+    await (await startRun('stopped')).cancel({ reason: 'user_cancel' });
+    expect((await read()).project.notices).toEqual([]);
+    await (await startRun('again')).markFailed({ errorCode: 'model_error', message: '', recoverable: false });
+    await (await startRun('finished')).markCompleted();
+    expect((await read()).project.notices).toEqual([]);
+  });
+
+  it('系统替用户暂停的定时任务要提示，用户自己停的不提示', async () => {
+    const db = service.getDb();
+    const insert = db.prepare(`INSERT INTO scheduled_tasks (id, project_id, name, prompt, agent, schedule_kind, cron_expr, schedule_json, missed_policy,
+      permission_level, enabled, paused_reason, unviewed_since_at, checked_through_at, created_by_kind, created_at, updated_at)
+      VALUES (?, ?, ?, '', 'default', 'daily', '0 9 * * *', '{"kind":"daily","time":"09:00"}', 'skip', 'read_only', 0, ?, 1, 1, 'user', 1, 7)`);
+    insert.run('failed-task', projectId, '每日早报', 'failures');
+    insert.run('own-choice', projectId, '周报', 'user');
+    expect((await read()).project.notices).toEqual([{
+      kind: 'schedule_paused', id: 'failed-task', at: 7, title: '每日早报', reason: 'failures',
+      conversation_id: null, scheduled_task_id: 'failed-task',
+    }]);
+  });
+});
+
+describe('项目进展', () => {
+  function createDocument(name: string, text: string) {
+    const node = workspace.createNode({ type: 'document', projectId, name, parentId: null });
+    new MarkdownDocumentService(service.getDb()).createDocument(node.id, {
+      type: 'doc',
+      content: [{ type: 'rootBlock', attrs: { id: `${node.id}-b1` }, content: [{
+        type: 'baseBlock', attrs: { id: `${node.id}-b1-inner`, blockType: 'base' }, content: [{ type: 'text', text }],
+      }] }],
+    });
+    return node.id;
+  }
+
+  it('摘录最上面一段并计入未确认的修订；改名后仍是它，移到别的项目或删除后等于没指定', async () => {
+    const { store } = ports().progress;
+    const documentId = createDocument('进展.md', '第一版还在写。');
+    designateProgressDocument(store, { projectId, documentId, at: 10 });
+    expect((await read()).project.progress).toMatchObject({
+      document_node_id: documentId, title: '进展.md', excerpt_markdown: '第一版还在写。', pending_revision_count: 0,
+    });
+
+    await writeMarkdownDocumentFromText({
+      documentStore: new MarkdownDocumentService(service.getDb()), documentId, targetText: '初稿已写完，等你看。', toolName: 'write_file',
+      annotationAdmission: { author: 'ai', meta: { source: 'agent' } }, touchDocumentUpdatedAt: () => {},
+    });
+    expect((await read()).project.progress).toMatchObject({ excerpt_markdown: '初稿已写完，等你看。', pending_revision_count: 1 });
+
+    workspace.renameNode(documentId, '项目现状.md');
+    expect((await read()).project.progress?.title).toBe('项目现状.md');
+
+    transferWorkspaceNode({ db: service.getDb(), nodeId: documentId, targetProjectId: otherId });
+    expect((await read()).project.progress).toBeNull();
+    // 指定的是“这个项目的进展文档”，搬走后不会自动成为目标项目的。
+    expect((await read({}, otherId)).project.progress).toBeNull();
+
+    const next = createDocument('新进展.md', '换了一份。');
+    designateProgressDocument(store, { projectId, documentId: next, at: 11 });
+    workspace.deleteNode(next);
+    expect((await read()).project.progress).toBeNull();
+    expect(() => designateProgressDocument(store, { projectId, documentId: next, at: 12 })).toThrow(ProgressDocumentUnavailableError);
+    expect(() => designateProgressDocument(store, { projectId, documentId, at: 12 })).toThrow(ProgressDocumentUnavailableError);
+  });
+
+  it('最近产出按文档合并，用户自己写的、已删除的和搬走的不算', async () => {
+    const ledger = createSqliteActionLedger(service.getDb());
+    const actor = { kind: 'run', runId: 'r', rootRunId: 'r', parentRunId: null, conversationId: 'talk', toolCallId: null } as const;
+    const write = (who: Parameters<typeof ledger.recorderFor>[0], documentId: string, action: 'create' | 'update') =>
+      ledger.recorderFor(who, 'coarse').record({ projectId, documentId, documentType: 'document', action });
+    const [draft, own, gone, moved] = ['草稿.md', '随笔.md', '废弃.md', '搬走.md'].map(name => createDocument(name, '正文'));
+    if (!draft || !own || !gone || !moved) throw new Error('fixture');
+    for (const id of [draft, gone, moved]) write(actor, id, 'create');
+    write(actor, draft, 'update');
+    write({ kind: 'user' }, own, 'create');
+    workspace.deleteNode(gone);
+    transferWorkspaceNode({ db: service.getDb(), nodeId: moved, targetProjectId: otherId });
+    const { summary, project } = await read();
+    expect(project.outputs).toMatchObject([{ document_node_id: draft, title: '草稿.md', action: 'created', conversation_id: 'talk' }]);
+    expect(summary.projects.find(item => item.project_id === otherId)?.outputs).toEqual([]);
+  });
+});
+
+it('变化合并后通知一次；工具换步单独限频，不当成待办变化', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const published: boolean[] = [];
+  const disconnect = connectWorkbenchSources(service.getDb(), {
+    subscribeApprovals: listener => approvals.subscribe(listener),
+    additional: [], publish: stepOnly => published.push(stepOnly), onPublishFailure: error => { throw error; },
+  });
+  try {
+    await startRun('root');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(published).toEqual([false]);
+    for (const id of ['c1', 'c2', 'c3']) await commitStep('root', [{ id, name: 'grep', args: { pattern: id } }]);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(published).toEqual([false]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(published).toEqual([false, true]);
+    requestApproval('root', 'c3', '3');
+    ports().progress.store.clear(projectId);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(published).toEqual([false, true, false]);
+  } finally {
+    disconnect();
+    vi.useRealTimers();
+  }
+});

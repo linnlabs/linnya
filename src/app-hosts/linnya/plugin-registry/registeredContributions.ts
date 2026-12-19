@@ -55,6 +55,11 @@ export function getEnabledProjectTemplates() {
   return backendPluginRegistry.getProjectTemplates(resolveEnabledIds());
 }
 
+/** 启用的插件贡献的工作项来源；一个都没有时为空数组。 */
+export function getEnabledProjectWorkItems() {
+  return backendPluginRegistry.getProjectWorkItems(resolveEnabledIds());
+}
+
 export function readEnabledAgentDefinitions(enabledIds?: ReadonlySet<PluginId>) {
   return backendPluginRegistry.getAgentDefinitions(resolveEnabledIds(enabledIds));
 }

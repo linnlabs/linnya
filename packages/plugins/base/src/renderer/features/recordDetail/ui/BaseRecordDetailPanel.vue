@@ -652,7 +652,7 @@ async function handleBacklinkClick(item: BaseRecordDetailBacklinkItem): Promise<
       projectId: source.projectId,
       documentId: source.containerId,
       displayName: source.tableName,
-      parameters: { rowId: source.rowId },
+      parameters: { recordId: source.rowId },
     });
   } catch {
     // 非宿主环境未注册导航端口时静默降级。

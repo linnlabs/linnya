@@ -1,5 +1,6 @@
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import { deleteConversationCommandPermissions } from '../conversation-command-permissions/deleteConversationCommandPermissions';
+import { deleteDecisionsForConversation } from '../conversation-decisions/cleanupConversationDecisions';
 import { materializeConversation } from './functions/materializeConversation';
 /**
  * @file src/app-hosts/linnya/adapters/persistence/event-store/sqlite.implementation.ts
@@ -1044,6 +1045,7 @@ export class SQLiteEventStore implements IEventStore {
    */
   private deleteConversationFacts(conversationId: string): number {
     deleteConversationCommandPermissions(this.db, conversationId);
+    deleteDecisionsForConversation(this.db, conversationId);
     this.db.prepare('DELETE FROM conversation_client_notices WHERE conversation_id = ?').run(conversationId);
     this.eventAssetLinks.deleteForConversation(conversationId);
     this.uiProjection.deleteProjectionRowsForConversation(conversationId);

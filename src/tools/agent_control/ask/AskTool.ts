@@ -157,11 +157,12 @@ export class AskTool extends BaseTool {
   readonly description = `Asks the user structured questions to obtain more accurate input.
 
 # When to use this tool
-- When the user's request is not clear or specific enough.
-- When you need to understand the user's specific preferences or choices.
-- When you want to collect detailed information from the user to provide better suggestions.
-- When you need the user to make a choice from multiple options.
-- When you are uncertain or not confident based on the information you have, use this tool to ask for clarification instead of guessing or making assumptions.
+- When the user's request is not clear or specific enough to continue.
+- When you need a missing fact, a preference, or a quick choice that the user can answer on the spot without seeing a preview.
+- When you are uncertain or not confident based on the information you have, ask for clarification instead of guessing or making assumptions.
+
+# When not to use it
+- When you have a proposal with alternatives, a recommendation, and material to look at (screenshots, a before/after comparison, a document), or the choice should be kept on record: submit a decision card with \`linnya decisions create\` in the shell tool instead. A decision card does not pause this run, so you can keep working or end the turn while the user decides. If the shell tool is unavailable, use this tool.
 
 # Usage Strategy
 - Questions should be concise and clear, avoiding excessive complexity.

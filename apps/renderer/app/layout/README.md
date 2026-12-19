@@ -126,7 +126,7 @@ app/layout/
 
 `layoutStore` 只保存布局和几何状态，例如：
 
-- `scene`：`workspace`、`knowledge-base`、`plugin-store`、`project-overview`、`scheduled-tasks`
+- `scene`：`workspace`、`knowledge-base`、`plugin-store`、`project-overview`、`scheduled-tasks`、`workbench`
 - `layoutMode`：`chat-centric` 或 `editor-centric`
 - `sidebarMode`：对话/文件模式
 - `activeDocument`：当前打开文档引用；整页上恒为 `null`
@@ -160,7 +160,8 @@ app/layout/
 - `knowledge-base`：显示知识库页面；
 - `plugin-store`：显示插件商店；
 - `project-overview`：携带项目身份的全部文件表；
-- `scheduled-tasks`：定时任务列表与详情。
+- `scheduled-tasks`：定时任务列表与详情；
+- `workbench`：跨项目工作台。
 
 `workspace` 以外的场景都是整页，规则相同：
 
@@ -170,6 +171,8 @@ app/layout/
 - `returnToWorkspace` 恢复两栏摆放、侧栏所在层级和导航范围，侧栏列表保留用户在整页上最后选的对话或文件；文档经正式打开流程重新载入。停留期间原文档被删除、移走或插件停用时只恢复对话（`functions/workspaceReturnPlan.ts`）；原项目被删除时进入无项目的新对话。
 - 在整页点开同一范围的文件或对话，按进入前的布局决定放在哪一栏，原来的另一栏随之恢复；跨范围时只显示点开的内容。
 - 整页上切换侧栏列表、删除文件或插件状态变化不打开其他文件，也不离开当前页面。
+
+- 从工作台打开的对话、文档或项目，标题栏显示“返回工作台”。这个返回点记在 `store/workbenchReturnStore.ts`，用户自己转去别处时清除；工作台自己的滚动与展开由 [workbench domain](../../domains/workbench/README.md) 保存。
 
 设置是弹窗，不属于整页。
 

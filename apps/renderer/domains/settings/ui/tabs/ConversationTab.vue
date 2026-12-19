@@ -7,20 +7,60 @@
         :description="settingsMessage('settings.conversation.automaticTitle.description')"
       />
     </SettingsSection>
+
+    <SettingsSection :title="settingsMessage('settings.conversation.notifications.title')">
+      <SettingsState
+        v-if="attentionStore.loadState === 'unavailable'"
+        kind="unavailable"
+        :message="settingsMessage('settings.conversation.notifications.unavailable')"
+      />
+      <template v-else>
+        <SettingsSwitchRow
+          :model-value="attentionStore.enabled"
+          :label="settingsMessage('settings.conversation.notifications.label')"
+          :description="settingsMessage('settings.conversation.notifications.description')"
+          :disabled="isAttentionBusy"
+          @update:model-value="toggleAttentionNotifications"
+        />
+        <SettingsFeedback
+          v-if="attentionStore.saveState === 'failed'"
+          kind="error"
+          :message="settingsMessage('settings.conversation.notifications.saveFailed')"
+        />
+      </template>
+    </SettingsSection>
   </SettingsPage>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useConversationTitleSettingsStore } from '@/domains/conversation/features/conversation-title';
-import { SettingsPage, SettingsSection, SettingsSwitchRow } from '../kit';
+import {
+  loadConversationAttentionSettings,
+  setConversationAttentionEnabled,
+} from '../../features/conversation-attention-settings/orchestration/conversationAttentionSettingsActions';
+import { useConversationAttentionSettingsStore } from '../../features/conversation-attention-settings/store/conversationAttentionSettingsStore';
+import { SettingsFeedback, SettingsPage, SettingsSection, SettingsState, SettingsSwitchRow } from '../kit';
 import { useSettingsLocalization } from '../useSettingsLocalization';
 
 const conversationTitleSettingsStore = useConversationTitleSettingsStore();
+const attentionStore = useConversationAttentionSettingsStore();
 const { settingsMessage } = useSettingsLocalization();
 
 const automaticTitleEnabled = computed({
   get: () => conversationTitleSettingsStore.isAutomaticTitleEnabled,
   set: (enabled: boolean) => conversationTitleSettingsStore.setAutomaticTitleEnabled(enabled),
+});
+
+const isAttentionBusy = computed(() => (
+  attentionStore.loadState === 'loading' || attentionStore.saveState === 'saving'
+));
+
+function toggleAttentionNotifications(enabled: boolean): void {
+  void setConversationAttentionEnabled(enabled);
+}
+
+onMounted(() => {
+  void loadConversationAttentionSettings();
 });
 </script>

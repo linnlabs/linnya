@@ -292,6 +292,12 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.conversation.automaticTitle.label': '自动生成对话标题',
   'settings.conversation.automaticTitle.description':
     '新对话首次发送后，用对话标题辅助模型生成标题。',
+  'settings.conversation.notifications.title': '通知',
+  'settings.conversation.notifications.label': '需要你处理时发送通知',
+  'settings.conversation.notifications.description':
+    '对话停下等你批准命令、回答提问或处理决策卡时提醒你。Linnya 不在前台时发系统通知，在前台时显示应用内提示。定时任务的完成、失败和暂停通知不受影响。',
+  'settings.conversation.notifications.unavailable': '通知设置当前不可用。',
+  'settings.conversation.notifications.saveFailed': '通知设置保存失败，请稍后重试。',
   'settings.modelGroups.system': '系统模型',
   'settings.modelGroups.provider': '模型供应商',
   'settings.modelGroups.custom': '自定义模型',
@@ -909,6 +915,12 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.conversation.automaticTitle.label': 'Automatically generate conversation titles',
       'settings.conversation.automaticTitle.description':
         'After the first message in a new conversation, generate a title with the conversation title auxiliary model.',
+      'settings.conversation.notifications.title': 'Notifications',
+      'settings.conversation.notifications.label': 'Notify when your attention is needed',
+      'settings.conversation.notifications.description':
+        'Notify when a conversation pauses for command approval, a question, or a decision card awaiting your choice. Sends system notifications in the background and in-app notices while viewing elsewhere. Does not affect scheduled tasks’ own completion, failure, or pause notifications.',
+      'settings.conversation.notifications.unavailable': 'Notification settings are currently unavailable.',
+      'settings.conversation.notifications.saveFailed': 'Failed to save notification settings. Try again later.',
       'settings.modelGroups.system': 'System models',
       'settings.modelGroups.provider': 'Model providers',
       'settings.modelGroups.custom': 'Custom models',

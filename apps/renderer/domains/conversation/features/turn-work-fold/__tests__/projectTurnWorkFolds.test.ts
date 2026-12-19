@@ -54,7 +54,8 @@ function project(
 
 function describeRows(rows: readonly ConversationVisualRow[]): string[] {
   return rows.map(row => {
-    const id = row.kind === 'turn-work-fold' ? `fold:${row.fold.durationMs}` : row.payload.id;
+    const id = row.kind === 'turn-work-fold' ? `fold:${row.fold.durationMs}`
+      : row.kind === 'message' ? row.payload.id : row.key;
     return `${id}${row.isTurnStart ? '^' : ''}${row.isTurnEnd ? '$' : ''}`;
   });
 }

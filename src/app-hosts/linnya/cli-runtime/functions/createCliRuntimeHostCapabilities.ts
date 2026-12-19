@@ -32,6 +32,8 @@ export function createCliRuntimeRendererIntegrationPort(): BackendRendererIntegr
     publishPluginInstallProgress() {},
     publishModelsChanged() {},
     publishConversationActivityChanged() {},
+    publishWorkbenchChanged() {},
+    publishConversationDecisionsChanged() {},
     publishScheduledTasksChanged() {},
   });
 }

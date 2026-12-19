@@ -106,7 +106,7 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/project.ts` | Project 记录、输入与 Desktop 响应合同；不包含物理 Workspace 根或界面导航状态 |
 | `src/project-mutation-events.ts` | Project 创建、更新与删除事实；不携带导航指令 |
 | `src/workspace-mutation-events.ts` | Workspace 节点与文档事件，组合 Project 事件供同一传输链路使用 |
-| `src/commands/` | Shell command identity、owner binding 与 process control 的严格版本化 DTO |
+| `src/commands/` | Shell command identity、owner binding、Shell 工具参数（含仅展示的 `description`）与 process control 的严格版本化 DTO |
 | `src/model-inference/` | language、embedding、reranking 的严格 typed route |
 | `src/one-shot-generation/` | [一次性 AI 调用](../../docs/development/ai-calls.md)的用途、结构化输入、请求与 SSE 事件合同 |
 | `src/provider-catalog/` | Provider/模型公开资料、generation 与 HTTP list/get DTO；不含 package/route/auth |
@@ -119,7 +119,7 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/conversation/ui-message.ts` | Host → HTTP → Renderer 共用的 Conversation timeline message 判别联合 |
 | `src/conversation/message-metadata.ts` | user/thought/answer metadata、answer seal 状态联合与插件 message extension |
 | `src/conversation/external-sender.ts` | 经外部入口送达的消息的发件人：Host 确认的入口加调用方自报的名称（最多 40 字符、单行、无控制或格式字符）。只用于显示，不是权限依据 |
-| `src/conversation-attention.ts` | 子路径 `@app/schemas/conversation-attention`（不进包根，理由同 `scheduled-tasks`）：外部入口发起的运行停下来等用户时，Desktop Main 交给 Renderer 的提醒事件与 IPC channel：等的是批准命令还是回答、对话与项目、对话标题、发件人。只用于提示和打开对话，不携带审批内容。 |
+| `src/conversation-attention.ts` | 子路径 `@app/schemas/conversation-attention`（不进包根，理由同 `scheduled-tasks`）：对话停下等批准命令、等回答提问或有归用户处理的待答决策卡时的提醒事件、通知总开关设置与 Renderer 可见性上报合同。包含项目名、主类别与合并计数、决策卡号与标题、四种真实来源（仅外部入口带自报发件人），不含命令原文。 |
 | `src/conversation-decisions.ts` | 子路径 `@app/schemas/conversation-decisions`（不进包根，理由同 `scheduled-tasks`）：决策卡的提议、材料引用、状态、归谁处理、转交与答复。卡片属于发起它的对话和那次根运行；选方案不等于批准命令或通过任务验收 |
 | `src/conversation-delegations.ts` | 子路径 `@app/schemas/conversation-delegations`：一段对话把活派给另一段独立对话的关系、每次派单的回执和每个项目的并发上限。与同一对话内的子运行（`parent_run_id`）无关 |
 | `src/workbench.ts` | 子路径 `@app/schemas/workbench`：跨项目工作台的只读汇总。事实归各自 owner，这里只有合并后的 DTO；读不到的来源写进 `unavailable`，“需要你”的数字等于待办条数 |

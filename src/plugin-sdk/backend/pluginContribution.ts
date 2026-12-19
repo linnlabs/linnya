@@ -28,6 +28,7 @@ export type {
   BackendPluginIdentityContribution,
   BackendPluginLegacyIpcCompatibilityContribution,
   BackendPluginMeta,
+  BackendPluginProjectWorkItemContribution,
   BackendPluginRendererPushContribution,
   BackendPluginRendererPushGatewayContribution,
   BackendPluginRuntimeDeactivationReason,
@@ -46,6 +47,12 @@ export type {
   PluginBackendContribution,
   ToolClassCtor,
 } from '@linnya/plugin-host-contract/backend/pluginContribution';
+export type {
+  ProjectWorkItemContribution,
+  ProjectWorkItemCounts,
+  ProjectWorkItemNeed,
+  ProjectWorkItems,
+} from '@linnya/plugin-host-contract/backend/projectWorkItems';
 export type {
   BackendPluginCliAccessPlan,
   BackendPluginCliContribution,

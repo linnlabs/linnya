@@ -13,6 +13,7 @@ import {
   resolveWorkspaceStageAvailableWidth,
 } from '@/app/layout/functions/workspacePaneGeometry';
 import { useWorkspaceReturnStore } from '@/app/layout/store/workspaceReturnStore';
+import { useWorkbenchReturnStore } from '@/app/layout/store/workbenchReturnStore';
 import type { WorkspaceReturnPoint } from '@/app/layout/definitions/workspaceReturn';
 import { readWorkspaceReturnPlan } from './readWorkspaceReturnPlan';
 import { useSidebarLayoutWidth } from '@/app/layout/composables/useSidebarLayoutWidth';
@@ -251,6 +252,8 @@ async function enterFullPage(enter: () => void | Promise<void>): Promise<void> {
   const { layout, scope } = readRecoveryPoint();
   await leaveDocumentRuntimeThen(async () => {
     if (!isFullPage(layout)) useWorkspaceReturnStore().remember({ layout, scope });
+    // 从工作台点进概览、定时任务仍可返回工作台；从别处主动去另一个整页，说明工作台那一趟已经结束。
+    if (layout.scene.kind !== 'workbench') useWorkbenchReturnStore().clear();
     await enter();
   });
 }
@@ -583,6 +586,15 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       });
     },
 
+    async openWorkbench({ returning = false } = {}) {
+      await enterFullPage(() => {
+        const layoutStore = useLayoutStore();
+        useProjectKnowledgeBaseModalStore().close();
+        layoutStore.setSidebarNav('list');
+        layoutStore.openBypassView({ type: 'workbench', returning });
+      });
+    },
+
     async openPluginStore() {
       await enterFullPage(() => {
         const layoutStore = useLayoutStore();
@@ -704,6 +716,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
        */
       if (loadResult.status === 'committed') {
         navigationScope.rememberLastActiveConversation(request.scope, request.conversationId);
+        // 合并接线点：request.decisionCardId 在决策卡界面合入后由该界面消费并定位到指定卡片。
       }
     },
 

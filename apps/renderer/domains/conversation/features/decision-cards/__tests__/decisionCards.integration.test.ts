@@ -1,0 +1,192 @@
+// @vitest-environment jsdom
+
+import { createPinia } from 'pinia';
+import { createApp, defineComponent, h, nextTick, shallowRef, type App } from 'vue';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { conversationVisualTurnIdFromUserMessageId } from '@app/schemas';
+import type { DecisionAnswerResponse, DecisionCard as DecisionCardFact } from '@app/schemas/conversation-decisions';
+import type { BaseMessage } from '../../../types';
+import type { ConversationVisualRow } from '../../../ui/messageCanvas';
+import { createTestAnswerMessage, createTestUserMessage } from '../../../testing/functions/createConversationTestMessage';
+import type { DecisionCardPort } from '../definitions/decisionCardPort';
+import { insertDecisionCardRows } from '../functions/insertDecisionCardRows';
+import { useDecisionCardRows } from '../orchestration/useDecisionCardRows';
+import { registerDecisionCardPort } from '../registry/decisionCardPort';
+import ConversationDecisionCards from '../ui/ConversationDecisionCards.vue';
+
+function card(patch: Partial<DecisionCardFact> = {}): DecisionCardFact {
+  return {
+    id: 'dec_1', conversation_id: 'worker', project_id: 'project', run_id: 'run-1', created_at: 1,
+    status: 'open', responsible: 'user', replaced_by: null, forward: null, answer: null, material_states: [],
+    proposal: {
+      title: '选择列表布局', change: '调整列表行高', approach: null, reason: '现在一屏只能看到六行',
+      options: [{ id: 'compact', label: '紧凑', detail: '一屏十二行' }, { id: 'roomy', label: '宽松', detail: null }],
+      recommended_option_id: 'compact', meanwhile: null, materials: [],
+    },
+    ...patch,
+  };
+}
+
+const answered = (optionId: string, delivery: 'pending' | 'delivered'): Partial<DecisionCardFact> => ({
+  status: 'answered', answer: { option_id: optionId, note: null, answered_by: 'user', answered_at: 2, delivery },
+});
+
+function rowsOf(messages: readonly BaseMessage[]): ConversationVisualRow[] {
+  const visualTurnId = conversationVisualTurnIdFromUserMessageId('user-1');
+  const turnContext = { id: visualTurnId, userMessageId: 'user-1', sourceMessageIds: messages.map(item => item.id) };
+  return messages.map((payload, index): ConversationVisualRow => ({
+    key: payload.id, kind: 'message', estimatedHeight: 10, visualTurnId, turnContext, role: payload.role, bounded: false, payload,
+    isTurnStart: index === 0, isTurnEnd: index === messages.length - 1,
+  }));
+}
+const user = createTestUserMessage({ id: 'user-1', content: '改列表', timestamp: 0, metadata: { run_id: 'run-1' } });
+const reply = (id: string) => createTestAnswerMessage({ id, content: id, timestamp: 1, metadata: { run_id: 'run-1' } });
+
+let served: DecisionCardFact[];
+let notify: () => void;
+let port: DecisionCardPort;
+const answer = vi.fn<DecisionCardPort['answer']>();
+const apps: App[] = [];
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 6; i += 1) await Promise.resolve();
+  await nextTick();
+}
+
+/** 对话里真实的读取、存放与显示；`visible` 为 false 等同滚出视口后被卸载。 */
+async function mountConversation(conversationId: string) {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const rows = shallowRef(rowsOf([user, reply('answer-1')]));
+  const visible = shallowRef(true);
+  const app = createApp(defineComponent({
+    setup() {
+      const display = useDecisionCardRows({ conversationId: () => conversationId, rows });
+      return () => h('div', display.value.map(row => row.kind === 'decision-cards' && visible.value
+        ? h(ConversationDecisionCards, { key: row.key, cards: row.cards, conversationId })
+        : h('p', { key: row.key }, row.key)));
+    },
+  }));
+  app.use(createPinia());
+  app.mount(host);
+  apps.push(app);
+  await settle();
+  return { host, rows, visible };
+}
+
+const button = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('button[type="submit"]');
+const choose = (host: HTMLElement, id: string) => host.querySelector<HTMLInputElement>(`input[value="${id}"]`)?.click();
+async function submit(host: HTMLElement): Promise<void> {
+  button(host)?.click();
+  await settle();
+}
+
+beforeEach(() => {
+  served = [card()];
+  notify = () => undefined;
+  answer.mockReset();
+  port = {
+    list: async () => served,
+    answer,
+    loadImage: async () => null,
+    watch(onChange) {
+      notify = onChange;
+      return () => undefined;
+    },
+    canPreviewDocument: () => false,
+    documentPreview: defineComponent({ setup: () => () => null }),
+    openDocument: async () => undefined,
+  };
+  registerDecisionCardPort(port);
+});
+
+afterEach(() => {
+  apps.splice(0).forEach(app => app.unmount());
+  document.body.innerHTML = '';
+});
+
+describe('对话里的决策卡', () => {
+  it('默认落在推荐项；写下的选择和说明滚出视口再回来仍在，提交后显示选了什么和送达状态', async () => {
+    const { host, visible } = await mountConversation('worker');
+    expect(button(host)?.textContent).toContain('选定“紧凑”');
+    choose(host, 'roomy');
+    const note = host.querySelector('textarea');
+    if (!note) throw new Error('missing note');
+    note.value = '标题再大一点';
+    note.dispatchEvent(new Event('input'));
+    visible.value = false;
+    await settle();
+    visible.value = true;
+    await settle();
+    expect(host.querySelector('textarea')?.value).toBe('标题再大一点');
+
+    const accepted: DecisionAnswerResponse = { outcome: 'accepted', card: card(answered('roomy', 'pending')) };
+    answer.mockResolvedValue(accepted);
+    await submit(host);
+    expect(answer).toHaveBeenCalledExactlyOnceWith('dec_1', {
+      option_id: 'roomy', note: '标题再大一点', accept_changed_materials: false,
+    });
+    expect(host.textContent).toContain('你选定了 宽松');
+    expect(host.textContent).toContain('正在送达');
+    expect(button(host)).toBeNull();
+
+    served = [card(answered('roomy', 'delivered'))];
+    notify();
+    await settle();
+    expect(host.textContent).toContain('已送达');
+  });
+
+  it('材料变过先退回重看，再次提交才算确认', async () => {
+    const document = { kind: 'document', title: '说明', node_id: 'doc', path: 'workspace:/说明', version: '1' } as const;
+    const proposal = { ...card().proposal, materials: [document] };
+    served = [card({ proposal, material_states: ['current'] })];
+    const { host } = await mountConversation('worker');
+    answer.mockResolvedValueOnce({ outcome: 'materials_changed', card: card({ proposal, material_states: ['changed'] }) });
+    await submit(host);
+    expect(host.textContent).toContain('请重新查看后再决定');
+    expect(button(host)?.textContent).toContain('仍然选定“紧凑”');
+    answer.mockResolvedValueOnce({
+      outcome: 'accepted', card: card({ proposal, material_states: ['changed'], ...answered('compact', 'pending') }),
+    });
+    await submit(host);
+    expect(answer.mock.calls.map(([, request]) => request.accept_changed_materials)).toEqual([false, true]);
+    expect(host.textContent).toContain('你选定了 紧凑');
+  });
+
+  it('另一个窗口先答了：显示已选定的那个，并说明这次没有生效；提交失败时卡片仍可重试', async () => {
+    const { host } = await mountConversation('worker');
+    answer.mockRejectedValueOnce(new Error('offline'));
+    await submit(host);
+    expect(host.textContent).toContain('提交失败');
+    answer.mockResolvedValueOnce({ outcome: 'already_answered', card: card(answered('roomy', 'pending')) });
+    await submit(host);
+    expect(host.textContent).toContain('你选定了 宽松');
+    expect(host.textContent).toContain('你的选择没有生效');
+  });
+
+  it('运行还在继续时卡片已在本轮末尾，新步骤只排到它前面，正在写的说明不丢焦点', async () => {
+    const { host, rows } = await mountConversation('worker');
+    const note = host.querySelector('textarea');
+    note?.focus();
+    rows.value = rowsOf([user, reply('answer-1'), reply('answer-2')]);
+    await settle();
+    expect(host.querySelector('textarea')).toBe(note);
+    expect(document.activeElement).toBe(note);
+    expect([...host.firstElementChild?.children ?? []].map(item => item.textContent?.slice(0, 8)).slice(0, 3))
+      .toEqual(['user-1', 'answer-1', 'answer-2']);
+  });
+
+  it('转交的卡在主控对话里跟着转交它的那轮显示，并带主控的建议', async () => {
+    served = [card({
+      run_id: 'worker-run',
+      forward: { conversation_id: 'lead', run_id: 'run-1', recommendation: '选紧凑，列表很长', forwarded_at: 2 },
+    })];
+    const { host } = await mountConversation('lead');
+    expect(host.textContent).toContain('来自派出的对话');
+    expect(host.textContent).toContain('选紧凑，列表很长');
+    // 提出它的运行不在这段已加载的内容里时，不找别的位置硬放。
+    expect(insertDecisionCardRows({
+      rows: rowsOf([user]), cards: [card({ run_id: 'other' })], conversationId: 'worker', previousRows: new Map(),
+    })).toHaveLength(1);
+  });
+});

@@ -68,7 +68,9 @@ import { startConversationAttentionNotifications } from './workflows/conversatio
 import { startScheduledConversationViewedReporting } from './workflows/scheduled-tasks/orchestration/startScheduledConversationViewedReporting'
 import { startScheduledConversationHistorySync } from './workflows/scheduled-tasks/orchestration/startScheduledConversationHistorySync'
 import { startConversationActivityLifecycle } from '../domains/conversation/features/conversation-activity'
+import { startConversationDelegationLinkLifecycle } from '../domains/conversation/features/conversation-delegation-links'
 import { startScheduledTasksAppLifecycle } from '../domains/scheduled-tasks'
+import { startWorkbenchAppLifecycle } from './workflows/workbench/orchestration/startWorkbenchAppLifecycle'
 import { useUpdateActions } from './update/runtime'
 import {
   ensureHostPerfBudgetsRegistered,
@@ -196,6 +198,10 @@ if (!isConversationFixture) {
   startBackendHealthLifecycle()
   // 侧栏运行状态：先订阅 App Server 的失效信号，再读一次全工作区状态。
   startConversationActivityLifecycle()
+  // 派活关系：侧栏据此把被派对话折到派它的对话下面。
+  startConversationDelegationLinkLifecycle()
+  // 工作台：侧栏“需要你”的数字一直可见，所以随应用启动，不等打开页面。
+  startWorkbenchAppLifecycle()
   // 定时任务：侧栏角标、整页视图共用一份任务快照；窗口在前台时的通知走应用内提示。
   startScheduledTasksAppLifecycle(({ text, type }) => {
     useNotificationStore().show(text, type)
@@ -241,9 +247,11 @@ onNextPaint(() => {
 if (!isConversationFixture) {
   const dispose = startScheduledNotificationNavigation()
   if (dispose) app.onUnmount(dispose)
-  // 外部入口发起的运行等用户处理：前台用应用内提示，点系统通知打开对应对话。
-  const disposeAttention = startConversationAttentionNotifications(text => {
-    useNotificationStore().show(text, 'warning')
+  // 对话停下等用户（批准命令、回答提问、待处理决策卡）：上报可见对话；前台看别处时发可点击应用内提示，点通知直达原处。
+  const disposeAttention = startConversationAttentionNotifications(({ text, actionLabel, onOpen }) => {
+    useNotificationStore().show(text, 'warning', {
+      action: { label: actionLabel, onClick: onOpen },
+    })
   })
   if (disposeAttention) app.onUnmount(disposeAttention)
   app.onUnmount(startScheduledConversationViewedReporting())

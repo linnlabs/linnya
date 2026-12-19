@@ -46,6 +46,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | Agent 通过 Shell 调插件命令 | Plugin CLI bridge、`linnya-<plugin>` 薄 client、`entry.command` | [Plugin CLI bridge](../../src/app-hosts/linnya/application/plugin-cli-shell-bridge/README.md)、[插件 CLI 接入](../plugins/guides/21-plugin-cli.md) |
 | 可靠送达选择、主控派活和结果提醒 | `ConversationDeliveryPort`、`ConversationDelegationReader`、`linnya delegations` | [后台送达](../../src/app-hosts/linnya/application/conversation-delivery/README.md)、[主控派活](../../src/app-hosts/linnya/application/conversation-delegation/README.md) |
 | 从命令行发消息、观察运行、处理等待用户 | `linnya` CLI | [Linnya CLI](../../apps/linnya-cli/README.md) |
+| 让 Agent 提交带预览和推荐的方案，等人选择 | 决策卡、`linnya decisions`、`ConversationDecisions` | [决策卡](../../src/app-hosts/linnya/application/conversation-decisions/README.md) |
 | 跨文档类型查询、比较与恢复保留版本 | `linnya history` / `linnya diff` / `linnya restore`、`DocumentVersionDiffCapability`、`DocumentHistoryCapability`、`@linnya/text-diff-core` | [外部 CLI 合同](../../apps/linnya-cli/README.md#查询比较和恢复文档版本)、 [文档历史](../../src/domains/document-history/README.md)、[Text Diff Core](../../packages/text-diff-core/README.md) |
 
 ## 4. Conversation：事件、持久化与展示
@@ -60,6 +61,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 输入框加引用、@ 候选、附件位 | 输入贡献三原语、`user_quote` | [输入贡献](../../apps/renderer/domains/conversation/docs/input-contribution.md)、[插件对话输入](../plugins/guides/19-conversation-input.md) |
 | 回答里的引用 | Citation producer | [Citation](../../src/domains/citation/README.md) |
 | 自动重试、继续、重新发送 | 重试与续跑规则 | [重试与续跑](../conversation-platform/13-retry-and-resumption.md) |
+| 对话停下等用户（批准、回答、决策卡）时发系统通知或应用内提示 | `conversation-attention`、`ConversationAttentionDecisionReader`、`createConversationAttentionSettings`、`createConversationAttentionVisibilityTracker` | [Conversation attention](../../src/app-hosts/linnya/application/conversation-attention/README.md) |
 | 改完要跑哪些对话门禁 | 测试分层、合同 guard、真机门禁 | [测试与门禁](../conversation-platform/11-testing-gates.md) |
 
 ## 5. Renderer 界面
@@ -74,6 +76,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 设置页的布局 | 设置页 Tab 布局规范 | [设置页布局](../../apps/renderer/app/styles/setting-layout-conventions.md) |
 | 新增顶层场景或前端 domain；store、functions、orchestration 怎么分 | 场景导航、domain 目录约定、状态方向门禁 | [Renderer domains](../../apps/renderer/domains/README.md)、[代码质量第 6 节](./code-quality.md#6-全仓审计的方法与边界) |
 | 当前项目与界面导航 | `app/navigation` | [导航](../../apps/renderer/app/navigation/README.md) |
+| 跨项目看进展、运行和待用户处理的事，或给工作台加一类来源 | 跨项目工作台、`readWorkbenchSummary`、`workbench-changed` | [Workbench 读取层](../../src/app-hosts/linnya/application/workbench/README.md)、[界面](../../apps/renderer/domains/workbench/README.md) |
 | 在真实 Desktop 里验界面 | Desktop 探针 `pnpm -s probe` | [Desktop 探针](../../scripts/development/features/desktop-probe/README.md) |
 | 判断渲染端操作系统（macOS / Windows、文件管理器名称） | `@/shared/utils/platform`：`isMacPlatform`、`isWindowsPlatform`、`resolveFileManagerPlatform` | [Renderer Shared Utils](../../apps/renderer/shared/utils/README.md#操作系统平台判断sharedutilsplatform) |
 | 记录 Renderer 性能采样、标记或声明预算 | `window.__LINNYA_PERF__`、`formatPerfMarkName`、`HOST_PERF_BUDGETS`、`@plugin/renderer/perfObservability` | [Renderer 统一性能观测层](../../apps/renderer/shared/observability/README.md) |
@@ -106,6 +109,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | --- | --- | --- |
 | 开发插件的任何一部分 | 章节导航、十三条铁律 | [插件开发](../plugins/README.md) |
 | 插件需要宿主的新能力 | 窄门面 | [宿主平台门面](../plugins/guides/11-host-facades.md) |
+| 让插件的任务出现在跨项目工作台 | `projectWorkItems` 贡献 | [项目工作项](../../packages/plugin-host-contract/README.md#项目工作项) |
 | 改宿主开放给插件的合同 | Plugin host contract | [Plugin host contract](../../packages/plugin-host-contract/README.md) |
 
 ## 9. 构建、测试与门禁

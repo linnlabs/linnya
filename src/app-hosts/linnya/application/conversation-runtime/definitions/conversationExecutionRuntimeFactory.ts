@@ -1,5 +1,6 @@
 import type { DelegationCommandPort } from 'src/app-hosts/linnya/application/conversation-delegation';
 import type { ScheduledTasks } from '../../scheduled-tasks';
+import type { ConversationDecisions } from '../../conversation-decisions';
 import type { ConversationCommandPermissions } from '../../conversation-command-permissions';
 import type Database from 'better-sqlite3';
 
@@ -24,6 +25,7 @@ export interface ConversationExecutionRuntimeCreateInput {
   readonly db: Database.Database;
   readonly readDelegations?: () => DelegationCommandPort | undefined;
   readonly readScheduledTasks?: () => ScheduledTasks | undefined;
+  readonly readConversationDecisions?: () => ConversationDecisions | undefined;
   readonly conversationAdmission: ConversationWorkDirectoryAdmissionPort;
   readonly commandExecutionAudit: CommandExecutionAuditPort;
   readonly appDataRoot: string;

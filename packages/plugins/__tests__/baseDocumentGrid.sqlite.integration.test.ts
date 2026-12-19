@@ -519,7 +519,7 @@ it('keeps open grid and detail titles current when a referenced document is rena
     handlers.set(rowInvoke, requests);
     // 虚拟列按实际宽度挂载，需让冻结标题右侧的关系列进入视口。
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(600);
-    await baseFileHandler.open({ ...session, payload: { navigationParameters: { rowId: row.receipt.id } } });
+    await baseFileHandler.open({ ...session, payload: { navigationParameters: { recordId: row.receipt.id } } });
     const node = mount();
     const titles = () => ['[role="gridcell"]', '[data-detail-field-id]'].map(selector =>
       node.querySelector(`${selector} .base-grid__relation-chip-text`)?.textContent

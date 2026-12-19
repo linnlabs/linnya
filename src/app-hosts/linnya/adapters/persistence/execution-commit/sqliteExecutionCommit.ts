@@ -7,6 +7,7 @@ import { SQLiteEventStore } from '../event-store';
 import { SqliteCheckpointer } from '../checkpointer';
 import { SQLiteRunRegistryStore } from '../run-registry';
 import { SqliteRunDescriptorStore } from '../run-descriptors';
+import { notifyRunStepChanged } from '../run-activity-signal';
 import { createClaimRevocationNoticeStore, type ClaimRevocationNoticeStore } from '../claim-revocation-notices';
 
 export type CheckpointWriter = NonNullable<
@@ -33,7 +34,7 @@ export class SqliteExecutionCommit {
 
   forExecution(runId: string, executionId: string): CheckpointWriter {
     return async ({ checkpointKey, checkpoint, events }) => {
-      createWorkspaceWriteTransaction(this.db, () => {
+      const conversationId = createWorkspaceWriteTransaction(this.db, () => {
         if (checkpointKey !== runId)
           throw new Error('Execution checkpoint key differs from run identity');
         const run = this.runs.requireCheckpointExecutionOwner(runId, executionId);
@@ -61,7 +62,10 @@ export class SqliteExecutionCommit {
         }
         this.checkpoints.saveInTransaction(checkpointKey, checkpoint);
         this.descriptors.markCheckpointCommittedInTransaction(runId);
+        return run.conversationId;
       })();
+      // 提交之后才通知：读取方据此重读“正在执行哪个工具”，不能读到未提交的位置。
+      notifyRunStepChanged(this.db, conversationId);
     };
   }
 }

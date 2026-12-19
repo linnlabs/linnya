@@ -18,6 +18,9 @@ export function projectCommandApprovalPending(input: {
     origin_tool_call_id: input.request.proposal.identity.origin_tool_call_id,
     command_execution_id: input.request.proposal.identity.command_execution_id,
     command: input.request.proposal.command,
+    ...(input.request.proposal.description === undefined
+      ? {}
+      : { description: input.request.proposal.description }),
     cwd: input.request.proposal.cwd,
     reasons: input.request.reasons,
     available_choices: input.request.available_choices,

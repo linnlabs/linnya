@@ -14,6 +14,9 @@ import type {
 } from '../../../application/conversation-delivery/definitions/conversationDelivery';
 import { permitsDelivery } from '../../../application/conversation-delivery/functions/permissionCeiling';
 import type { RunDescriptor } from '../../../application/run-resumption';
+import { notifyConversationDeliveriesChanged } from './conversationDeliverySignal';
+
+export { subscribeConversationDeliveries } from './conversationDeliverySignal';
 
 const origin = 'conversation-delivery';
 const payload = z.object({
@@ -51,11 +54,18 @@ export function createConversationDeliveryStore(db: Database.Database) {
         .all(conversationId, Number(includeFailed))
     );
   }
+  /** 状态写入都从这里过：送达与否会显示在别的模块里，漏报一次界面就停在旧状态。 */
+  function update(sql: string, ...params: readonly unknown[]): number {
+    const { changes } = db.prepare(`UPDATE conversation_deliveries SET ${sql}`).run(...params);
+    if (changes > 0) notifyConversationDeliveriesChanged(db);
+    return changes;
+  }
   function cancelInTransaction(ids: readonly string[]) {
-    db.prepare(
-      `UPDATE conversation_deliveries SET state='cancelled', failure=NULL
-      WHERE id IN (SELECT value FROM json_each(?)) AND state IN ('pending','failed')`
-    ).run(JSON.stringify(ids));
+    update(
+      `state='cancelled', failure=NULL
+      WHERE id IN (SELECT value FROM json_each(?)) AND state IN ('pending','failed')`,
+      JSON.stringify(ids)
+    );
   }
   return {
     batch,
@@ -101,16 +111,18 @@ export function createConversationDeliveryStore(db: Database.Database) {
         .all();
     },
     retry(conversationId?: string) {
-      db.prepare(
-        `UPDATE conversation_deliveries SET state='pending', failure=NULL
-        WHERE state='failed' AND (? IS NULL OR conversation_id=?)`
-      ).run(conversationId ?? null, conversationId ?? null);
+      update(
+        `state='pending', failure=NULL WHERE state='failed' AND (? IS NULL OR conversation_id=?)`,
+        conversationId ?? null,
+        conversationId ?? null
+      );
     },
     fail(eventIds: readonly string[], reason: string) {
-      db.prepare(
-        `UPDATE conversation_deliveries SET state='failed', failure=?
-        WHERE state='pending' AND event_id IN (SELECT value FROM json_each(?))`
-      ).run(reason, JSON.stringify(eventIds));
+      update(
+        `state='failed', failure=? WHERE state='pending' AND event_id IN (SELECT value FROM json_each(?))`,
+        reason,
+        JSON.stringify(eventIds)
+      );
     },
     pending(descriptor: RunDescriptor, start: boolean): PendingNotification[] {
       // 专用工具入口与定时执行没有用户在原对话发话的语义，不接走其待办。
@@ -140,13 +152,15 @@ export function createConversationDeliveryStore(db: Database.Database) {
         event.attrs?.origin !== origin
       )
         return;
-      const result = db
-        .prepare(
-          `UPDATE conversation_deliveries SET state='delivered', run_id=?, delivered_at=?, failure=NULL
-        WHERE event_id=? AND conversation_id=? AND state IN ('pending','failed')`
-        )
-        .run(event.run_id, event.timestamp, event.id, event.conversation_id);
-      if (result.changes !== 1)
+      const changes = update(
+        `state='delivered', run_id=?, delivered_at=?, failure=NULL
+        WHERE event_id=? AND conversation_id=? AND state IN ('pending','failed')`,
+        event.run_id,
+        event.timestamp,
+        event.id,
+        event.conversation_id
+      );
+      if (changes !== 1)
         throw new Error(`Conversation delivery is no longer pending: ${event.id}`);
     },
   };

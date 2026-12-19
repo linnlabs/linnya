@@ -525,7 +525,7 @@ CLI 的 `web_search` 只允许普通搜索，`deep_search=true` 明确拒绝，�
 
 ### 与对话 Shell 里的 `linnya` 是同一棵命令树
 
-Linnya Agent 在对话的 Shell 里也有 `linnya`：`history`、`diff`、`restore`、`changes`、`conversations`、`schema`、`props`、`query`、`links`、`palette`、`image`、`schedules`
+Linnya Agent 在对话的 Shell 里也有 `linnya`：`history`、`diff`、`restore`、`changes`、`conversations`、`schema`、`props`、`query`、`links`、`palette`、`image`、`schedules`、`progress`
 （见 [Agent Shell 内建 CLI](../../src/app-hosts/linnya/application/core-cli/README.md)）。两边命令集不同，但共用一份命令目录
 （`@app/schemas/linnya-commands`）：`linnya --help` 末尾的 “All linnya commands” 在两种环境一字不差，写明每条命令在哪里可用；其中 `history`、`diff` 与 `restore` 同时支持经 `linnya tools call core_cli` 在外部无模型入口调用。
 

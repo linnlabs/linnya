@@ -37,6 +37,7 @@ adapter 的 `citation-ref-claims/schema-provider.ts` 独立拥有：
 | `conversation_citation_ref_claims` | 生产控制状态 | Conversation 内稳定来源身份 ↔ 6 位 ref 的持久原子声明；不是 event/read model |
 | `conversation_ui_projection_state` | read model 元数据 | `status('pending'|'ready') + revision + last_event_rowid + rebuilt_at` |
 | `conversation_ui_projection_failures` | read model 元数据 | 启动维护重建失败的会话：`failed_at + reason`；重建成功即删除，随会话级联删除 |
+| `conversation_decisions` | 产品事实 | [决策卡](../../src/app-hosts/linnya/application/conversation-decisions/README.md)的提案、关闭、转交与答复；不是 RuntimeEvent，随提出它的运行一起截断，随会话级联删除 |
 | `conversation_event_asset_links` | 事实关联 | immutable event ↔ workspace asset 的有序引用；`UNIQUE(event_id, ordinal)` |
 
 `runs` 是按父级查询 child 生命周期的**唯一 owner**（[INV-27](./00-invariants.md#inv-27--subrun-lifecycle-汇总只属于-runsupervisor)）。EventStore 保存 child facts，parent `subrun_trace` 形成可重建 UI read model，Telemetry / CostCollector / LLM Audit 只做观测。

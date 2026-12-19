@@ -42,6 +42,7 @@ import { confirm } from '@shared/composables/confirmDialog';
 import { conversationRenameNotificationKey, useNotificationStore } from '@/app/notification';
 import { useHistoryTime } from '@app/localization';
 import { useConversationLocalization } from '../useConversationLocalization';
+import { useDelegatedConversationFolding } from './useDelegatedConversationFolding';
 import {
   buildChatMenuOptions,
   buildContextMenuOptions,
@@ -145,20 +146,32 @@ export function useSidebarChatList(
     || displayMode.value === 'full'
     || normalizedSearchQuery.value.length > 0
   ));
-  const visibleConversations = computed(() => {
-    return getVisibleSidebarConversations(filteredConversations.value, {
+  const {
+    rootConversations,
+    withDelegated,
+    delegatedGroupOf,
+    toggleDelegated,
+    isDelegatedRow,
+  } = useDelegatedConversationFolding({
+    conversations: filteredConversations,
+    enabled: computed(() => variant.value === 'sidebar' && normalizedSearchQuery.value.length === 0),
+    activeConversationId,
+  });
+  // 只数各占一行的对话：折在下面的不该把别的对话挤出默认显示的那几行。
+  const visibleConversations = computed(() => withDelegated(
+    getVisibleSidebarConversations(rootConversations.value, {
       bypassCollapse: shouldBypassDisplayCollapse.value,
       expanded: isConversationListExpanded.value,
-    });
-  });
+    }),
+  ));
   const shouldShowExpandControl = computed(() => (
-    shouldShowSidebarExpandControl(filteredConversations.value.length, {
+    shouldShowSidebarExpandControl(rootConversations.value.length, {
       bypassCollapse: shouldBypassDisplayCollapse.value,
       expanded: isConversationListExpanded.value,
     })
   ));
   const shouldShowCollapseControl = computed(() => (
-    shouldShowSidebarCollapseControl(filteredConversations.value.length, {
+    shouldShowSidebarCollapseControl(rootConversations.value.length, {
       bypassCollapse: shouldBypassDisplayCollapse.value,
       expanded: isConversationListExpanded.value,
     })
@@ -657,6 +670,9 @@ export function useSidebarChatList(
     filteredConversations,
     normalizedSearchQuery,
     visibleConversations,
+    delegatedGroupOf,
+    toggleDelegated,
+    isDelegatedRow,
     isConversationActive,
     isConversationBatchSelected,
     isConversationDeleting,

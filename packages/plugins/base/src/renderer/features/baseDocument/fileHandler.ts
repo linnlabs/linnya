@@ -34,12 +34,13 @@ export const baseFileHandler: FileTypeLifecycleHandler = {
     if (!opened.success) throw new Error(opened.error);
     throwIfFileSessionOpenCancelled(session);
     const parameters = session.payload?.navigationParameters;
+    // recordId 是 Host 通用的记录定位参数，工作台等不认识表格的入口也用它打开某一条。
     const rowId =
       parameters &&
       typeof parameters === 'object' &&
-      'rowId' in parameters &&
-      typeof parameters.rowId === 'string'
-        ? parameters.rowId
+      'recordId' in parameters &&
+      typeof parameters.recordId === 'string'
+        ? parameters.recordId
         : undefined;
     openedTable.value = { documentId: target.documentId, layout, rowId, firstWindow };
   },

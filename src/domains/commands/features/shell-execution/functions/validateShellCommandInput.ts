@@ -37,6 +37,9 @@ export function validateShellCommandInput(value: unknown): ShellCommandInputVali
 
   const input = Object.freeze({
     command: parsed.data.command,
+    ...(parsed.data.description === undefined
+      ? {}
+      : { description: parsed.data.description }),
     ...(parsed.data.cwd === undefined ? {} : { requestedCwd: parsed.data.cwd }),
     interactive: parsed.data.interactive ?? false,
     requiresWriteAccess: parsed.data.requires_write_access ?? false,

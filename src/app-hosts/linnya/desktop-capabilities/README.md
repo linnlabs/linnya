@@ -26,6 +26,10 @@ Desktop 投影到既有 `models-updated` channel。Renderer 先订阅再初次�
 对话运行状态同理：runs 表写入后 `publishConversationActivityChanged()` 发出无 payload 的失效通知（50 ms 内合并），
 Desktop 投影到 `conversation-activity-changed` 并发给所有窗口；侧栏先订阅再读 `GET /api/v1/conversation/activity`。
 信号来源与合并见 [conversation-activity](../application/conversation-activity/README.md)。
+[决策卡](../application/conversation-decisions/README.md)提出、答复、撤回或送达后，`publishConversationDecisionsChanged()` 按同样方式投影到 `conversation-decisions-changed`。
+
+跨项目工作台由 `publishWorkbenchChanged(stepOnly)` 发出 `workbench-changed`，只说明是否仅工具步骤变了；
+合并时间与重读条件见 [workbench](../application/workbench/README.md#变化通知)。
 
 定时任务通过只返回 IANA 时区名的反向 RPC 读取 Desktop 时区。macOS 读取系统时区链接，Windows 使用 Chromium 的时区视图。App Server 用该事实更新固定 Node 进程的时区并重新计算日历计划。
 

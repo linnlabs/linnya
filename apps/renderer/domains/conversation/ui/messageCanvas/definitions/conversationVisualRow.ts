@@ -1,5 +1,6 @@
 import type { BaseMessage } from '../../../types';
 import type { ConversationVisualTurnId } from '@app/schemas';
+import type { DecisionCard } from '@app/schemas/conversation-decisions';
 
 export interface ConversationVisualTurnContext {
   readonly id: ConversationVisualTurnId;
@@ -38,5 +39,14 @@ export interface ConversationTurnWorkFoldVisualRow extends ConversationVisualRow
   };
 }
 
+/** 决策卡行：排在提出（或转交）它的那次运行末尾，运行还在继续时也在。只由主时间线插入。 */
+export interface ConversationDecisionCardsVisualRow extends ConversationVisualRowBase {
+  readonly kind: 'decision-cards';
+  readonly cards: readonly DecisionCard[];
+}
+
 /** 消息画布的唯一展示 item。 */
-export type ConversationVisualRow = ConversationMessageVisualRow | ConversationTurnWorkFoldVisualRow;
+export type ConversationVisualRow =
+  | ConversationMessageVisualRow
+  | ConversationTurnWorkFoldVisualRow
+  | ConversationDecisionCardsVisualRow;

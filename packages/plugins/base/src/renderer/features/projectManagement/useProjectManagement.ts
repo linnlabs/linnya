@@ -37,7 +37,7 @@ export function useProjectManagement(props: { projectId: string; host: ProjectOv
         projectId: props.projectId,
         documentId: id,
         displayName: name,
-        parameters: rowId ? { rowId } : undefined,
+        parameters: rowId ? { recordId: rowId } : undefined,
       });
     },
   });
