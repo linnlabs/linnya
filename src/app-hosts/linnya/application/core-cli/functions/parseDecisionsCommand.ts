@@ -9,6 +9,7 @@ linnya decisions answer CARD_ID --option ID [--note TEXT] [--accept-changed MATE
 linnya decisions forward CARD_ID --recommendation TEXT
 决策卡请用户（或派出本对话的主控）在几个方案中选定一个，并留下记录；当场补充信息请用 ask 工具。
 --change 写要改什么，--approach 写打算怎么改，--reason 写为什么；--option-detail 写选它会怎样；--meanwhile 写不等答复时先怎么做。
+推荐哪个只用 --recommend（JSON 里的 recommend）标出，界面会注明；选项名会显示在按钮上，写短，不再加“推荐”二字。
 2–6 个选项，ID 用小写字母、数字、- 或 _。图片路径相对对话工作目录。--option、--option-detail 和材料参数可重复。
 文字较长，或含双引号、换行时，把内容写成对话工作目录里的 JSON 文件再用 --file（Windows PowerShell 会去掉参数里的双引号）：
 {"title":"","change":"","approach":"","reason":"","options":[{"id":"a","label":"","detail":""},{"id":"b","label":"","detail":""}],"recommend":"a","meanwhile":""}
