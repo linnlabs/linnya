@@ -21,12 +21,14 @@ const fact = z.object({
   updated: z.number(),
   paused: z.number().nullable(),
   reason: z.string().nullable(),
+  cancelReason: z.string().nullable(),
   interaction: z.string().nullable(),
   errorCode: z.string().nullable(),
   errorMessage: z.string().nullable(),
   denied: z.number(),
 });
 const foreground = `SELECT id, status, COALESCE(updated_ts,start_ts) AS updated, paused_ts AS paused,
+  json_extract(metadata_json,'$.cancel.reason') AS cancelReason,
   pause_reason AS reason, json_extract(metadata_json,'$.awaitingUser.interaction.interactionId') AS interaction,
   json_extract(error_json,'$.errorCode') AS errorCode, json_extract(error_json,'$.message') AS errorMessage,
   EXISTS(SELECT 1 FROM events WHERE run_id=runs.id AND type='tool_output'

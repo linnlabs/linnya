@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
+import { CommandRunPermissionSnapshotV1Schema } from '@app/schemas/commands';
 import { generateConversationId } from '@linnlabs/linnkit/contracts';
 import { PromptKeys, readConversationSelectedAgentId } from '@app/schemas';
 import {
@@ -13,13 +14,17 @@ import type { ConversationDelegationReader } from '../../../application/conversa
 import type {
   DelegationActor,
   DispatchCommand,
-  DelegatedRun,
+  DelegationWakeTarget,
 } from '../../../application/conversation-delegation/definitions/dispatch';
 import type { ConversationDeliveryStore } from '../conversation-delivery';
 import { materializeConversation } from '../event-store/functions/materializeConversation';
 import { notifyRunActivityChanged } from '../run-activity-signal';
 import { createDelegationRunFacts } from './runFacts';
 
+const permissionCeiling = CommandRunPermissionSnapshotV1Schema.pick({
+  permission_level: true,
+  internal_data_access: true,
+});
 const selectLink = `SELECT id, project_id, title, agent_id, lead_conversation_id, conversation_id, created_at FROM conversation_delegations`;
 type Link = Omit<ConversationDelegation, 'dispatches'>;
 
@@ -195,6 +200,18 @@ export function createDelegationStore(
     );
     return { id, conversationId };
   }
+  function latestPermissionCeiling(delegationId: string) {
+    // 关系与首次派单同事务建立。缺失或无效时拒绝起轮，不能放宽到全局档位。
+    return permissionCeiling.parse(
+      db
+        .prepare(
+          `SELECT c.permission_level,c.internal_data_access
+      FROM conversation_dispatches c JOIN conversation_deliveries d ON c.delivery_id=d.id
+      WHERE c.delegation_id=? ORDER BY d.ordinal DESC LIMIT 1`
+        )
+        .get(delegationId)
+    );
+  }
   function reserved(conversationId: string, value: boolean) {
     db.prepare('UPDATE conversation_delegations SET reserved=? WHERE conversation_id=?').run(
       Number(value),
@@ -213,16 +230,30 @@ export function createDelegationStore(
   }
   function unsettled() {
     return db
-      .prepare<[], DelegatedRun>(
-        `SELECT r.run_id AS runId,d.id,d.conversation_id AS conversationId,
+      .prepare<[], DelegationWakeTarget>(
+        `SELECT 'delegation' AS origin,r.run_id AS runId,d.id,d.conversation_id AS conversationId,
       d.title,d.lead_conversation_id AS lead,(SELECT request_id FROM conversation_dispatches
         WHERE started_run_id=r.run_id ORDER BY rowid DESC LIMIT 1) AS requestId
       FROM conversation_delegated_runs r JOIN conversation_delegations d ON d.id=r.delegation_id
-      WHERE r.terminal_notified=0`
+      WHERE r.terminal_notified=0
+      UNION ALL
+      SELECT 'user',u.run_id,d.id,d.conversation_id,d.title,d.lead_conversation_id,NULL
+      FROM conversation_delegation_user_runs u JOIN conversation_delegations d ON d.id=u.delegation_id
+      JOIN runs r ON r.id=u.run_id
+      WHERE u.delivery_id IS NULL AND d.lead_conversation_id IS NOT NULL
+        AND r.status IN ('completed','failed','cancelled')`
       )
       .all();
   }
-  function recordWake(runId: string, deliveryId: string, waitId: string | null) {
+  function recordWake(run: DelegationWakeTarget, deliveryId: string, waitId: string | null) {
+    const { runId } = run;
+    if (run.origin === 'user') {
+      db.prepare('UPDATE conversation_delegation_user_runs SET delivery_id=? WHERE run_id=?').run(
+        deliveryId,
+        runId
+      );
+      return;
+    }
     db.prepare(
       `INSERT INTO conversation_delegation_wakes(delivery_id,run_id,wait_id) VALUES(?,?,?)`
     ).run(deliveryId, runId, waitId);
@@ -249,6 +280,7 @@ export function createDelegationStore(
     previous,
     direct,
     register,
+    latestPermissionCeiling,
     reserved,
     admitted,
     unsettled,

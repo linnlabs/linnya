@@ -15,6 +15,7 @@ import {
 } from '../../application/conversation-activity';
 import { createConversationDelivery } from '../../application/conversation-delivery';
 import {
+  DELEGATION_STOP,
   executeDelegation,
   reconcileDelegatedRuns,
   type DelegationCommandPort,
@@ -125,7 +126,7 @@ export function createConversationDelegationRuntime(input: {
         actor: { conversationId, projectId, runId, ...permission.snapshot },
         checkAgent: independentAgent,
         start: delivery.start,
-        stop: (id, conversation) => flow.cancelRun(id, conversation, 'delegation_stop'),
+        stop: (id, conversation) => flow.cancelRun(id, conversation, DELEGATION_STOP),
       });
     },
   };

@@ -60,6 +60,8 @@ Flow 不负责：
 
 Foreground cancel command 有额外完成屏障：`RunSupervisor.cancel()` 只表示 abort 已触发且 cancelled 控制态已写入，不表示正在执行的 ToolNode、execution settlement 与 Host persistence 已收口。`FlowOrchestrator` 按精确 runId 读取持久身份并等待原 Flow execution 完成 drain 与 Host finalize 后，取消 HTTP 才能返回成功；Renderer 只可在成功响应后读取 durable window / subrun trace。自然完成可能先于取消，成功响应因此明确区分 `cancelled` 与 `already_terminal`，并携带真实 `terminal_status`。纯 `awaiting_user` 没有在途 execution，可以直接取消；但 resume 从 claim 前就必须登记新的 completion，即使 RunRecord 在 incoming fact 持久化期间仍显示 `awaiting_user`，cancel 也必须等待该 resume transport 完整收尾。RunRecord 状态不能替代 Host execution registry，active-run 列表也不能作为 cancel admission。
 
+主控和用户同时停止被派运行时，取消回执无法单独证明谁先改变了状态。[派活规则](../../application/conversation-delegation/README.md)读取运行记录的取消原因。进程内主控操作传入专用身份，HTTP 和外部 CLI 的自由文本即使同名也保留为外部来源。
+
 incoming facts 与 generated facts 的写入入口不同是有意设计：incoming facts 在执行前已经存在并需要先提交；generated facts 必须从 RuntimeEventPublisher 进入 EventBus。自动 compaction 的 `history_summary` 仍是 generated fact，但为保证 durable-before-fanout，会先由 `RuntimeEventCommitPort` 在同一队列完成提交，再由唯一 publisher fan-out；EventBus persistence consumer 按 fact ID 去重。两者不能互相 fallback，也不能写出第二份摘要事实。
 
 应用装配层必须通过 `FlowRuntimePersistencePort` 把同一个 Linnkit EventStore 与同一游标生成器显式交给 Flow。FlowOrchestrator 不读取进程全局 EventStore，也不自行创建 MemoryEventStore。RunSupervisor registration 与 EventBus persistence 必须消费这一个注入实例；incoming facts 虽经 ConversationPersistencePort 写入，但它与 Linnkit adapter 必须连接同一个底层事实库。

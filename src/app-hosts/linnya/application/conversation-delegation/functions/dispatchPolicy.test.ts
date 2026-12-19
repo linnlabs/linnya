@@ -9,16 +9,18 @@ it('同因只补救一次，服务端请求编号变化不重置预算，权限�
     updated: 100,
     paused: null,
     reason: null,
+    cancelReason: null,
     interaction: null,
     errorCode: 'llm.request_timeout',
     errorMessage: 'Timeout for request 1',
     denied: 0,
   };
-  expect(continuationBlock([run], false)).toBeNull();
+  const lead = { waitingApproval: false, answered: false };
+  expect(continuationBlock([run], lead)).toBeNull();
   const retry = { ...run, id: 'retry', errorMessage: 'Timeout for request 2' };
-  expect(continuationBlock([retry, run], false)).toContain('Timeout for request 2');
-  expect(continuationBlock([{ ...retry, errorCode: 'storage.full' }, run], false)).toBeNull();
-  expect(
-    continuationBlock([{ ...retry, errorCode: 'command.permission_denied' }], false)
-  ).toContain('User action');
+  expect(continuationBlock([retry, run], lead)).toContain('Timeout for request 2');
+  expect(continuationBlock([{ ...retry, errorCode: 'storage.full' }, run], lead)).toBeNull();
+  expect(continuationBlock([{ ...retry, errorCode: 'command.permission_denied' }], lead)).toContain(
+    'User action'
+  );
 });

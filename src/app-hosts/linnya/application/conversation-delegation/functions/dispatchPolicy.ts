@@ -1,4 +1,4 @@
-import type { ForegroundFact } from '../definitions/dispatch';
+import { DELEGATION_STOP, type ForegroundFact } from '../definitions/dispatch';
 
 export function occupiesSlot(run: ForegroundFact | undefined, waitingApproval: boolean) {
   return (
@@ -9,20 +9,43 @@ export function occupiesSlot(run: ForegroundFact | undefined, waitingApproval: b
   );
 }
 
-export function mayStartDelivery(run: ForegroundFact | undefined, dispatch: boolean) {
-  return !run || run.status === 'completed' || (dispatch && run.status === 'failed');
+/** HTTP 和外部 CLI 都能自由填写原因。专用标记只允许进程内派单操作写入。 */
+export function resolveCancellationReason(reason: string | typeof DELEGATION_STOP) {
+  if (typeof reason !== 'string') return reason.hostReason;
+  return reason === DELEGATION_STOP.hostReason ? `user:${reason}` : reason;
 }
 
+/** 并发取消时两个调用都可能收到 cancelled。只认控制锁内实际写入的原因。 */
+export function stoppedByLead(run: ForegroundFact) {
+  return run.status === 'cancelled' && run.cancelReason === DELEGATION_STOP.hostReason;
+}
+
+export function mayStartDelivery(run: ForegroundFact | undefined, explicitInput: boolean) {
+  return (
+    !run ||
+    run.status === 'completed' ||
+    (explicitInput && (run.status === 'failed' || stoppedByLead(run)))
+  );
+}
+
+/**
+ * 命令被拒后不能替用户重试。用户在决策卡上作答，是看过被拒之后的新表态，常常就是在选另一种做法，
+ * 所以 `answered` 时不再因为那次拒绝留住答复。用户停止、正在等用户和连续同因失败仍然拦。
+ */
 export function continuationBlock(
   runs: readonly ForegroundFact[],
-  waitingApproval: boolean
+  { waitingApproval, answered }: { waitingApproval: boolean; answered: boolean }
 ): string | null {
   const [last, previous] = runs;
   if (!last) return null;
   if (last.status === 'awaiting_user' || waitingApproval)
     return 'Waiting for the user. Do not retry or answer on their behalf.';
-  if (last.status === 'cancelled') return 'The run was stopped. The user must resume work.';
-  if (last.denied || /(?:permission|approval|access)[_.-]denied/iu.test(last.errorCode ?? '')) {
+  if (last.status === 'cancelled' && !stoppedByLead(last))
+    return 'The run was stopped. The user must resume work.';
+  if (
+    !answered &&
+    (last.denied || /(?:permission|approval|access)[_.-]denied/iu.test(last.errorCode ?? ''))
+  ) {
     return 'Permission was denied. User action is required.';
   }
   if (

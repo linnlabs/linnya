@@ -234,7 +234,9 @@ Renderer 发送 → POST /runs/:runId/steer（校验 conversation、root、foreg
 
 [后台送达](../../src/app-hosts/linnya/application/conversation-delivery/README.md)处理用户选择、主控指令和系统提醒。前台工具批次只能带入 `next_step`。`when_idle` 等空闲，同一对话积压项合并到一次 Host 起轮，或随用户本次发话送达。回复起点使用持久围栏，时间线按系统通知展示真实来源。自动操作不得恢复用户停止的工作、越过审批、回答原生交互或替换断点。
 
-[主控派活](../../src/app-hosts/linnya/application/conversation-delegation/README.md)使用独立对话的前台根运行。运行和审批变化触发重读，等原执行收口后按交互、审批或终态登记唤醒。重启从未完成登记补查。项目名额检查发生在写事务内，用户主动操作不受拦截。
+[主控派活](../../src/app-hosts/linnya/application/conversation-delegation/README.md)使用独立对话的前台根运行。运行和审批变化触发重读，等原执行收口后按交互、审批或终态登记唤醒。重启从未完成登记补查。主控自己停止的运行可改派，收口时免发结果提醒。用户运行实际接收续派时仅在终态提醒一次，给用户的答复不计作派单结果。
+
+决策答复和派单消息均可在单次失败后起轮，连续同因失败仍需用户处理。命令权限被拒后派单消息不起轮，决策答复可以。仅有结果提醒时不因失败自动起轮。被派对话的 Host 起轮始终受到派单权限上限约束，批次没有派单时沿用最近一份。项目名额检查发生在写事务内，用户主动操作不受拦截。
 
 ## 4. HITL
 

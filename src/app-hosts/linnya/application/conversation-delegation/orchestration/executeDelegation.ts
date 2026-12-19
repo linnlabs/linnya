@@ -76,10 +76,10 @@ export async function executeDelegation(input: {
     const recent = link ? store.runs.recent(link.conversation_id) : [];
     const latest = recent[0];
     if (link && latest) {
-      const reason = continuationBlock(
-        recent,
-        store.runs.waiting(link.conversation_id, latest).length > 0
-      );
+      const reason = continuationBlock(recent, {
+        waitingApproval: store.runs.waiting(link.conversation_id, latest).length > 0,
+        answered: false,
+      });
       if (reason) throw new Error(reason);
     }
     const start = mayStartDelivery(latest, true) && !target?.clearing;
