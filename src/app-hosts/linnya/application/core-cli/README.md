@@ -35,6 +35,7 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 - `start` 指定 `--agent`、`--title` 和 `--request-id`，新建同项目的独立对话。`continue` 以派活关系编号为位置参数，使用新请求编号。两者都在 `--prompt` 和 `--prompt-file` 中选一项。文件通过当前对话的受限读取端口解析。
 - `list` 列出本对话直接派出的工作。`show` 和 `stop` 按关系编号选择工作，可用 `--request-id` 定位具体派单，省略时取最近派单。`show` 还可用提醒给出的 `--run-id` 定位一次后台运行。
+- 主控用 `stop` 停止自己派出的运行后可重新续派。用户停止后须等用户恢复。续派由用户发起的运行接收时，`show` 的 `started_by_delegation` 为 `false`，`stop` 无权停止该运行。收口提醒只引导主控先读对话。
 - 接纳和执行完成分开。超时后使用同一请求编号和原输入重查。满额返回 `project_limit` 和占用名额的工作。续接前用对话读取命令核对用户最新要求。
 
 ## 配色
@@ -123,6 +124,10 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 权限按“写到哪里”区分。提卡、撤回和转交只写自己对话的界面，申报 `conversationDecisions: write`，只读档也可以用。`answer` 会改变另一个对话接下来做什么，需要内部数据写权限。带文档材料还要内部数据读取，带图片或 `--file` 还要读工作目录。
 
 输出不含本机绝对路径。退出码：0 成功，1 业务失败，2 用法错误。
+
+## 进展文档
+
+`linnya progress show` 查看当前项目指定的进展文档，`set <workspace:/路径>` 指定一份 Markdown 文档并替换原来的，`clear` 取消指定。只改指定关系，不碰文档内容；三个命令都返回 `{"progressDocument": null | {documentId, locator}}`。`set` 与 `clear` 要求 Shell 写权限。文档改名或移动后无须重新指定，规则见 [workbench](../workbench/README.md#进展文档)。
 
 ## 文档历史、比较与恢复
 

@@ -1,5 +1,4 @@
 import { computed, ref, shallowRef, watch, type ComputedRef } from 'vue';
-import { useLocalization } from '@app/localization';
 import { useRepeatingTimer } from '@linnya/renderer-ui';
 import {
   isInteractiveRunUnfinished,
@@ -12,9 +11,9 @@ import { readConversationMessageRunId } from '../../../functions/readConversatio
 import { formatConversationDuration } from '../../../functions/formatConversationDuration';
 import { useConversationLocalization } from '../../../ui/useConversationLocalization';
 import type { BaseMessage, ToolCallMessage } from '../../../types';
+import { useRunStatusLabelText } from './useRunStatusLabelText';
 import {
   RUN_STATUS_TICK_MS,
-  type RunStatusLabel,
   type RunStatusRowView,
   type ToolStatusFacts,
 } from '../definitions/runStatus';
@@ -53,11 +52,7 @@ export function useRunStatusRow(input: {
   const annotation = useAnnotationRunExecutionStore();
   const approvals = useCommandApprovalProjectionStore();
   const { conversationMessage } = useConversationLocalization();
-  const { message } = useLocalization();
-  // 工具 owner 的文字来自插件注册的文案表，和工具卡标题一样按当前语言解析。
-  const readLabel = (label: RunStatusLabel): string => (label.source === 'conversation'
-    ? conversationMessage(label.key)
-    : message(label.text.key, label.text.fallback, label.text.params));
+  const readLabel = useRunStatusLabelText();
 
   const activeRun = computed<ActiveRun | null>(() => {
     const conversationId = input.conversationId();

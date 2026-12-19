@@ -1,5 +1,7 @@
 import type { DelegationCommand } from './definitions/dispatch';
 export type { ConversationDelegationReader } from './definitions/conversationDelegation';
+export { DELEGATION_STOP } from './definitions/dispatch';
+export { resolveCancellationReason } from './functions/dispatchPolicy';
 export type { DelegationCommand } from './definitions/dispatch';
 export { DelegationCapacityError, executeDelegation } from './orchestration/executeDelegation';
 export { reconcileDelegatedRuns } from './orchestration/reconcileDelegatedRuns';

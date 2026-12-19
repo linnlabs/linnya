@@ -18,11 +18,14 @@
       :is-plugin-store-active="isPluginStoreActive()"
       :is-scheduled-tasks-active="activeScene === 'scheduled-tasks'"
       :scheduled-tasks-unread="scheduledTasksStore.unreadTotal"
+      :is-workbench-active="activeScene === 'workbench'"
+      :workbench-needs="workbenchStore.needsUserCount"
       @new-conversation="handleNewConversation"
       @create-project="handleCreateProjectRequest"
       @knowledge-base-click="handleKnowledgeBaseClick"
       @plugin-store-click="handlePluginStoreClick"
       @scheduled-tasks-click="handleOpenScheduledTasks(null)"
+      @workbench-click="handleOpenWorkbench"
     />
 
     <SidebarProjectNav
@@ -168,6 +171,7 @@ import { getNavigationScopeKey, useNavigationScope } from '@/app/navigation';
 import { useSidebarConversationHistoryRevealStore } from '@/app/layout/store/sidebarConversationHistoryRevealStore';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import { useScheduledTasksStore } from '@/domains/scheduled-tasks';
+import { useWorkbenchStore } from '@/domains/workbench';
 import { AlertDialog, SkeletonRows } from '@linnya/renderer-ui';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
 import {
@@ -232,6 +236,7 @@ const historyListStore = useHistoryList();
 const fileStore = useFileStore();
 const notificationStore = useNotificationStore();
 const scheduledTasksStore = useScheduledTasksStore();
+const workbenchStore = useWorkbenchStore();
 const enabledPluginsStore = useEnabledPluginsStore();
 const navigationScope = useNavigationScope();
 const sidebarHistoryRevealStore = useSidebarConversationHistoryRevealStore();
@@ -573,6 +578,15 @@ const handleOpenScheduledTasks = async (projectId) => {
     await getWorkspaceNavigationPort().openScheduledTasks({ projectId });
   } catch (error) {
     console.warn('[WorkspaceSidebarSurface] 打开定时任务已取消：', error);
+  }
+};
+
+const handleOpenWorkbench = async () => {
+  try {
+    await ensureViewSwitchSafety();
+    await getWorkspaceNavigationPort().openWorkbench();
+  } catch (error) {
+    console.warn('[WorkspaceSidebarSurface] 打开工作台已取消：', error);
   }
 };
 

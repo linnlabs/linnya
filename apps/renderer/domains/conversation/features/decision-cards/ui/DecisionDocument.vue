@@ -7,14 +7,14 @@
         <span v-if="noticeKey" class="decision-document__notice">{{ conversationMessage(noticeKey) }}</span>
       </div>
       <div v-if="target" class="decision-document__actions">
-        <BaseButton v-if="port.canPreviewDocument(target.projectId)" variant="ghost" :aria-expanded="previewing" @click="previewing = !previewing">
+        <BaseButton v-if="canPreview" variant="ghost" :aria-expanded="previewing" @click="previewing = !previewing">
           {{ conversationMessage(previewing
             ? 'conversation.decision.material.collapsePreview' : 'conversation.decision.material.preview') }}
         </BaseButton>
         <BaseButton variant="ghost" @click="open">{{ conversationMessage('conversation.decision.material.open') }}</BaseButton>
       </div>
     </div>
-    <div v-if="previewing && target" class="decision-document__preview">
+    <div v-if="previewing && canPreview && target" class="decision-document__preview">
       <component :is="port.documentPreview" v-bind="target" />
     </div>
   </div>
@@ -43,6 +43,8 @@ const target = computed<DecisionDocumentPreviewProps | null>(() => (
   props.projectId === null || props.state === 'missing' ? null
     : { documentId: props.material.node_id, projectId: props.projectId, label: props.material.title }
 ));
+// 只读预览限当前项目；切走后收起，不留一块“不在当前项目”的错误区域。
+const canPreview = computed(() => target.value !== null && props.port.canPreviewDocument(target.value.projectId));
 const noticeKey = computed<ConversationMessageKey | null>(() => {
   if (openFailed.value) return 'conversation.decision.material.openFailed';
   if (props.state === 'missing') return 'conversation.decision.material.documentMissing';

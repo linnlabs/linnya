@@ -43,7 +43,8 @@ export function useDecisionImage(input: {
     }
   }
 
-  watch(() => [input.cardId(), input.image().sha256, input.state()], () => void load(), { immediate: true });
+  // 分开列出来源：卡片列表每次重读都会换新对象，内容没变时不重新取图，否则会闪一下并关掉大图。
+  watch([input.cardId, () => input.image().sha256, input.state], () => void load(), { immediate: true });
   onBeforeUnmount(release);
   return { view, reload: load };
 }

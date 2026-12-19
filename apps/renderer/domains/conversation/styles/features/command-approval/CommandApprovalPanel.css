@@ -53,7 +53,7 @@
 .command-approval-model-description {
   display: flex;
   gap: var(--space-1-5);
-  margin: 7px 0 0;
+  margin: var(--space-2) 0 0;
   color: var(--color-text-secondary);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);

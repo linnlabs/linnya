@@ -1,1 +1,1 @@
-export { notifyRunActivityChanged, subscribeRunActivity } from './runActivitySignal';
+export { notifyRunActivityChanged, notifyRunStepChanged, subscribeRunActivity, subscribeRunSteps } from './runActivitySignal';

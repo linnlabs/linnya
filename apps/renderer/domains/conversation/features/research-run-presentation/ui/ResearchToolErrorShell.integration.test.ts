@@ -91,7 +91,7 @@ beforeEach(() => {
   });
   useEnabledPluginsStore().seedFromRegisteredRendererPlugins();
   registerWorkspaceNavigationPort({
-    openWorkspace: async () => {}, openEmptyProjectFiles: async () => {}, openKnowledgeBase: async () => {},
+    openWorkspace: async () => {}, openEmptyProjectFiles: async () => {}, openKnowledgeBase: async () => {}, openWorkbench: async () => {},
     openPluginStore: async () => {}, openProjectOverview: async () => {}, openScheduledTasks: async () => {}, openDocumentTarget: async () => {}, openDocumentByNodeType: async () => {},
     openConversation: async () => {}, openDocument: async () => {}, closeWorkspaceDocument: async () => {},
     toggleWorkspacePanePlacement: () => {}, toggleWorkspaceRightPaneVisibility: () => {},

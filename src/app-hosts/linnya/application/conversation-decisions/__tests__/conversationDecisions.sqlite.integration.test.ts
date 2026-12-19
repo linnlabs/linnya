@@ -186,6 +186,16 @@ describe('决策卡：派活中的责任', () => {
     expect(app.deliveries.list()).toMatchObject([{ conversation_id: 'worker' }]);
   });
 
+  it('转交意见过长当场退回，卡片仍能读、仍归主控', async () => {
+    const lead = await app.startRun('lead', 'run-lead');
+    const worker = await app.startRun('worker', 'run-worker');
+    const id = await createCard('worker', worker.runId);
+    const rejected = await app.cli('lead', lead.runId, ['forward', id, '--recommendation', '长'.repeat(4001)]);
+    expect(rejected.exitCode).not.toBe(0);
+    expect(rejected.stderr).toContain('recommendation');
+    expect(await app.decisions.listForConversation('worker')).toMatchObject([{ id, responsible: 'lead', forward: null }]);
+  });
+
   it('主控答复写明不是用户本人；用户随时可以在原对话直接作答', async () => {
     const lead = await app.startRun('lead', 'run-lead');
     const worker = await app.startRun('worker', 'run-worker');

@@ -18,7 +18,7 @@ export function createConversationDelivery(input: {
   store: DelegationStore;
   deliveries: ConversationDeliveryStore;
   flow: Pick<FlowOrchestrator, 'nextDetached'>;
-  checkAgent: (agent: string, dispatch: boolean) => void;
+  checkAgent: (agent: string, dispatch: boolean, modelId: string | undefined) => void;
   onError: (error: unknown) => void;
 }) {
   const { store, deliveries, flow } = input;
@@ -32,18 +32,20 @@ export function createConversationDelivery(input: {
       return;
     }
     const dispatch = batch.some(item => item.source === 'delegation_message');
+    const answered = batch.some(item => item.source === 'decision_answer');
+    const explicitInput = dispatch || answered;
     const recent = store.runs.recent(id);
     const previous = recent[0];
-    // 续派排队后，原运行可能才收到拒绝或再次失败，后台接纳也要遵守相同的重试规则。
-    if (dispatch && continuationBlock(recent, false)) return;
-    if (!batch.length || stopped || target.clearing || !mayStartDelivery(previous, dispatch))
+    // 排队后原运行可能才被拒绝或再次失败。决策答复和续派都要重新核对，单独的提醒不能重试。
+    if (explicitInput && continuationBlock(recent, { waitingApproval: false, answered })) return;
+    if (!batch.length || stopped || target.clearing || !mayStartDelivery(previous, explicitInput))
       return;
     if (previous && store.runs.isSettling(previous)) return;
     const link = store.reader.findByConversation(id);
     if (link && store.runs.occupied(link.project_id, id).length >= DELEGATION_PROJECT_RUN_LIMIT)
       return;
     const eventIds = batch.map(item => item.eventId);
-    const ceiling = batch.reduce<PermissionCeiling | undefined>((limit, item) => {
+    const batchCeiling = batch.reduce<PermissionCeiling | undefined>((limit, item) => {
       if (!item.permission_level || !item.internal_data_access) return limit;
       const next = {
         permission_level: item.permission_level,
@@ -52,7 +54,9 @@ export function createConversationDelivery(input: {
       return limit ? intersectPermissions(limit, next) : next;
     }, undefined);
     try {
-      input.checkAgent(target.agent, dispatch);
+      // 只收到答复时仍延续最近一次派单的授权边界。用户亲自发话不走这个入口。
+      const ceiling = batchCeiling ?? (link ? store.latestPermissionCeiling(link.id) : undefined);
+      input.checkAgent(target.agent, dispatch, target.model?.model_id);
       await flow.nextDetached(
         {
           conversation_id: id,
@@ -64,6 +68,7 @@ export function createConversationDelivery(input: {
             execution_start_node: 'llm',
             selected_agent_id: ConversationSelectedAgentIdSchema.parse(target.agent),
             project_metadata: target.project ? { id: target.project } : undefined,
+            ...target.model,
           },
         },
         {

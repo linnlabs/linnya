@@ -1,5 +1,6 @@
 import { CONVERSATION_DELIVERY_SCHEMAS } from '../conversation-delivery/schema';
 import { CONVERSATION_DELEGATION_SCHEMAS } from '../conversation-delegation/schema';
+import { CONVERSATION_MODEL_CHOICE_SCHEMAS } from '../conversation-model-choice/schema';
 import { CONVERSATION_COMMAND_PERMISSION_SCHEMAS } from '../conversation-command-permissions/schema';
 import { READABLE_CONVERSATION_SCHEMAS } from '../readable-conversation/readableConversation.schema';
 /**
@@ -42,6 +43,7 @@ export const CONVERSATION_SCHEMAS = [
   ...CONVERSATION_DECISION_SCHEMAS,
   ...CONVERSATION_DELIVERY_SCHEMAS,
   ...CONVERSATION_DELEGATION_SCHEMAS,
+  ...CONVERSATION_MODEL_CHOICE_SCHEMAS,
 
   // run 事实表。kind 的活协议是 user_input | agent，权威定义见 persistence/definitions/conversationRunKind.ts。
   `CREATE TABLE IF NOT EXISTS runs (

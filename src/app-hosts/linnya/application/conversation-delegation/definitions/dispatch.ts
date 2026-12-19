@@ -16,18 +16,22 @@ export type DelegationCommand =
   | { kind: 'show' | 'stop'; id: string; requestId?: string }
   | { kind: 'show'; id: string; runId: string };
 
+export const DELEGATION_STOP = { hostReason: 'delegation_stop' } as const;
+
 export interface ForegroundFact {
   id: string;
   status: ConversationControlRunRecord['status'];
   updated: number;
   paused: number | null;
   reason: string | null;
+  cancelReason: string | null;
   interaction: string | null;
   errorCode: string | null;
   errorMessage: string | null;
   denied: number;
 }
-export interface DelegatedRun {
+export interface DelegationWakeTarget {
+  origin: 'delegation' | 'user';
   runId: string;
   conversationId: string;
   lead: string | null;

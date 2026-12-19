@@ -10,6 +10,7 @@ import type {
 } from '../definitions/conversationRunStatus';
 import {
   resolveConversationRunStatus,
+  summarizeConversationRunStatuses,
   summarizeProjectConversationRunStatuses,
 } from '../functions/resolveConversationRunStatus';
 import { useConversationActivityStore } from '../store/conversationActivityStore';
@@ -88,12 +89,20 @@ export function useConversationRunStatus() {
     return key ? conversationMessage(key) : null;
   }
 
-  function projectSummaryOf(projectId: string): ConversationRunStatusPresentation | null {
-    const summary = projectSummaries.value.get(projectId);
+  function presentSummary(summary: ConversationRunStatusSummary | null | undefined): ConversationRunStatusPresentation | null {
     return summary
       ? { status: summary.status, label: conversationMessage(PROJECT_LABEL_KEYS[summary.status], { count: summary.count }) }
       : null;
   }
 
-  return { statusOf, presentationOf, trailingTextOf, projectSummaryOf };
+  function projectSummaryOf(projectId: string): ConversationRunStatusPresentation | null {
+    return presentSummary(projectSummaries.value.get(projectId));
+  }
+
+  /** 折起来的一组对话里最需要处理的一种状态。 */
+  function groupSummaryOf(conversationIds: readonly string[]): ConversationRunStatusPresentation | null {
+    return presentSummary(summarizeConversationRunStatuses(conversationIds.map(statusOf)));
+  }
+
+  return { statusOf, presentationOf, trailingTextOf, projectSummaryOf, groupSummaryOf };
 }

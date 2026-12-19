@@ -17,6 +17,20 @@
     </NavListItem>
 
     <NavListItem
+      class="sidebar-entry"
+      :selected="isWorkbenchActive"
+      data-testid="sidebar-workbench"
+      :aria-current="isWorkbenchActive ? 'page' : undefined"
+      @click="$emit('workbench-click')"
+    >
+      <template #icon><GlanceIcon /></template>
+      <span class="nav-label">{{ layoutMessage('layout.sidebar.nav.workbench') }}</span>
+      <template v-if="workbenchNeeds > 0" #trailing>
+        <span class="nav-badge">{{ workbenchNeeds }}</span>
+      </template>
+    </NavListItem>
+
+    <NavListItem
       v-if="applicationSurface"
       class="sidebar-entry"
       :selected="activeScene === 'knowledge-base'"
@@ -56,7 +70,7 @@
 <script setup lang="ts">
 import { useApplicationSurface } from '@/app/plugins/composables';
 import { useLocalization } from '@/app/localization';
-import { AppsIcon, ClockIcon } from '@linnya/renderer-ui/icons';
+import { AppsIcon, ClockIcon, GlanceIcon } from '@linnya/renderer-ui/icons';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { AddCircleIcon } from '@linnya/renderer-ui/icons';
 import { NavListItem } from '@linnya/renderer-ui';
@@ -66,6 +80,9 @@ defineProps<{
   activeScene: string;
   isPluginStoreActive: boolean;
   isScheduledTasksActive: boolean;
+  isWorkbenchActive: boolean;
+  /** 各项目合计有几件事等用户处理。 */
+  workbenchNeeds: number;
   /** 全部定时任务里完成后还没打开过的运行次数。 */
   scheduledTasksUnread: number;
 }>();
@@ -76,6 +93,7 @@ defineEmits<{
   'knowledge-base-click': [];
   'plugin-store-click': [];
   'scheduled-tasks-click': [];
+  'workbench-click': [];
 }>();
 
 const applicationSurface = useApplicationSurface('knowledge-base');

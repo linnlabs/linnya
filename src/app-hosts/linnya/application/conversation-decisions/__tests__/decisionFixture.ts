@@ -86,7 +86,7 @@ export async function createDecisionFixture() {
     });
     const coreCli = createCoreCli(db, 30_000, fileReader, createVisionForegroundMask(), {
       runs: { readCandidates: async () => new Map() }, approvals: { readControlPending: () => [] },
-    }, undefined, undefined, () => decisions);
+    }, { readDecisions: () => decisions });
 
     return {
       db, eventStore, decisions, deliveries, changes, close: () => service.close(),

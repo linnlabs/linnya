@@ -19,6 +19,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { ScriptedInferenceScript } from '@linnlabs/linnkit/testkit';
 import { createProjectLifecycle } from 'src/domains/projects';
+import { modelCatalog, type ModelConfig } from 'src/domains/model-catalog';
 import { DEFAULT_COMMAND_PERMISSION_SETTINGS, serializeCommandPermissionSettings } from 'src/domains/commands/features/permission-settings';
 import { resetAgentRuntimeSingletonsForTest } from 'src/electron-main/services/agentRuntimeSingletons';
 import { AskTool } from 'src/tools/agent_control/ask/AskTool';
@@ -56,10 +57,10 @@ async function close() {
   fixture = undefined;
   resetAgentRuntimeSingletonsForTest();
 }
-async function open(script: ScriptedInferenceScript, start = true, tools: BaseTool[] = []) {
+async function open(script: ScriptedInferenceScript, start = true, tools: BaseTool[] = [], globalLevel: CommandPermissionLevel = 'standard') {
   const f = fixture = await createDurableFlowHarness(join(directory, 'workspace.sqlite'), script, [new AskTool(), ...tools], true, {
     commandPermissionSettings: {
-      read: () => ({ status: 'found', serialized: serializeCommandPermissionSettings(DEFAULT_COMMAND_PERMISSION_SETTINGS) }),
+      read: () => ({ status: 'found', serialized: serializeCommandPermissionSettings({ ...DEFAULT_COMMAND_PERMISSION_SETTINGS, permission_level: globalLevel }) }),
       write: () => { throw new Error('Unexpected global change'); },
     },
     readConversationCommandPermission(id) { return { permission_level: levels.get(id) ?? null, revision: levels.has(id) ? 1 : 0 }; },
@@ -77,6 +78,18 @@ async function open(script: ScriptedInferenceScript, start = true, tools: BaseTo
         project_metadata: { id: projectId }, ...(scheduled ? { scheduled_run: {
           task_id: 'task', task_run_id: 'scheduled-run', planned_at: Date.now(),
         } } : {}) } });
+  }
+  function decide(id: string, conversationId: string) {
+    createWorkspaceWriteTransaction(f.db, () => runtime.delivery.enqueueInTransaction({ id, conversationId,
+      source: 'decision_answer', timing: 'next_step', content: 'User selected option two', summary: { key: 'decision.choice', params: {} } }))();
+    runtime.delivery.poke(conversationId);
+  }
+  async function respond(id: string) {
+    const pending = (await f.flow.getActiveForegroundRun(id)).run?.pending_interaction;
+    if (!pending) throw new Error('Missing ask');
+    const response = { answers: { choice: '1' } };
+    await f.flow.respondInteractionDetached({ ...pending, conversation_id: id, project_id: projectId, tool_name: 'ask',
+      observation: '1', data: response, interaction_status: 'submitted', interaction_submitted_at: Date.now(), interaction_response: response });
   }
   async function command(id: string, ...args: string[]) {
     const run = (await f.flow.getActiveForegroundRun(id)).run;
@@ -98,7 +111,7 @@ async function open(script: ScriptedInferenceScript, start = true, tools: BaseTo
   function notices(id: string) { return f.db.prepare<[string], { content: string }>(`SELECT json_extract(payload,'$.content') AS content
     FROM events e JOIN runs r ON r.id=e.run_id WHERE r.conversation_id=? AND e.type='context_injection' ORDER BY e.rowid`).all(id); }
   async function idle(id: string) { await vi.waitFor(async () => expect((await f.flow.getActiveForegroundRun(id)).run).toBeNull()); }
-  return { ...f, host: runtime, send, command, startTask, waitFor, count, notices, idle, pending, approvals };
+  return { ...f, host: runtime, send, decide, respond, command, startTask, waitFor, count, notices, idle, pending, approvals };
 }
 
 beforeEach(() => {
@@ -264,12 +277,7 @@ it('主控等待提问时不送，恢复并完成后再起一轮', async () => {
   await f.waitFor(lead, root.runId, 'awaiting_user');
   await f.host.refresh();
   expect(f.notices(lead)).toHaveLength(0);
-  const interaction = (await f.flow.getActiveForegroundRun(lead)).run?.pending_interaction;
-  if (!interaction) throw new Error('Expected pending ask');
-  const response = { answers: { choice: '1' } };
-  await f.flow.respondInteractionDetached({ ...interaction, conversation_id: lead, project_id: projectId,
-    tool_name: 'ask', observation: '1', data: response, interaction_status: 'submitted',
-    interaction_submitted_at: Date.now(), interaction_response: response });
+  await f.respond(lead);
   await f.waitFor(lead, root.runId);
   await vi.waitFor(() => expect(f.notices(lead)).toHaveLength(1));
   await f.idle(lead);
@@ -393,11 +401,7 @@ it('同一等待只唤醒一次，原生问卷恢复后另记终态，主控无�
   hold.release();
   await vi.waitFor(() => expect(f.notices(lead)).toHaveLength(1));
   await f.idle(lead);
-  const pending = (await f.flow.getActiveForegroundRun(id)).run?.pending_interaction;
-  if (!pending) throw new Error('Missing ask');
-  const response = { answers: { choice: '1' } };
-  await f.flow.respondInteractionDetached({ ...pending, conversation_id: id, project_id: projectId, tool_name: 'ask',
-    observation: '1', data: response, interaction_status: 'submitted', interaction_submitted_at: Date.now(), interaction_response: response });
+  await f.respond(id);
   await f.waitFor(id, task.dispatch.run_id);
   await vi.waitFor(() => expect(f.notices(lead)).toHaveLength(2));
   await f.idle(lead);
@@ -483,10 +487,28 @@ it('审批时释放名额，拒绝后同一派单不能续派，等待和完成�
   await Promise.all([lead, ...workers.map(item => item.conversation_id)].map(f.idle));
 });
 
+it('命令被拒后 Agent 换个做法请用户选，用户的答复照常让对话继续', async () => {
+  class Denied extends BaseTool {
+    readonly name = 'shell';
+    readonly description = 'Denied command fixture';
+    readonly parameters = { type: 'object' as const, properties: {}, required: [] };
+    async run() {
+      return JSON.stringify({ data: { status: 'rejected', code: 'approval_denied', presentationText: 'Rejected' }, observation: 'Rejected' });
+    }
+  }
+  const f = await open([{ toolCalls: [{ name: 'shell', arguments: {} }] }, answer('Asked for another way'), answer('Took option two')], true, [new Denied()]);
+  const first = await f.send(lead);
+  await f.waitFor(lead, first.runId);
+  f.decide('after-denial', lead);
+  await vi.waitFor(() => expect(f.host.delivery.read(['after-denial']).get('after-denial')?.state).toBe('delivered'));
+  await f.idle(lead);
+  expect(f.count(lead)).toBe(2);
+});
+
 it('主控可以停止自己派出的运行，侧栏 HTTP 只公开关系，隐藏 Agent 不接单', async () => {
   const hold = barrier();
   const tool = blockedRead();
-  const f = await open([{ ...answer('Lead'), assertCall: hold.wait }, read], true, [tool.tool]);
+  const f = await open([{ ...answer('Lead'), assertCall: hold.wait }, read, answer('Corrected')], true, [tool.tool]);
   await f.send(lead);
   await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(1));
   const unavailable = await f.command(lead, 'start', '--agent', 'project_planning', '--title', 'Hidden', '--request-id', 'x', '--prompt', 'Work');
@@ -510,7 +532,12 @@ it('主控可以停止自己派出的运行，侧栏 HTTP 只公开关系，隐�
   const result = await f.command(lead, 'stop', task.id, '--request-id', 'stop');
   expect(JSON.parse(result.stdout)).toMatchObject({ outcome: 'cancelled', run_id: task.dispatch.run_id });
   await f.waitFor(task.conversation_id, task.dispatch.run_id, 'cancelled');
-  expect((await f.command(lead, 'continue', task.id, '--request-id', 'no', '--prompt', 'Retry')).stderr).toContain('stopped');
+  await f.host.refresh();
+  expect(f.db.prepare(`SELECT id FROM conversation_deliveries WHERE source='delegation_result'`).all()).toEqual([]);
+  const follow = await f.command(lead, 'continue', task.id, '--request-id', 'corrected', '--prompt', 'New direction');
+  const next = receipt.parse(JSON.parse(follow.stdout));
+  await f.waitFor(task.conversation_id, next.dispatch.run_id);
+  expect(f.count(task.conversation_id)).toBe(2);
   await f.host.stop();
   hold.release();
   await f.idle(lead);
@@ -560,8 +587,7 @@ it('满额等待的答复在用户主动运行释放名额后自动送达', asyn
   const personal = await f.send(other.conversation_id);
   await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(6));
   await expect(f.startTask('fourth')).rejects.toThrow('project_limit');
-  createWorkspaceWriteTransaction(f.db, () => f.host.delivery.enqueueInTransaction({ id: 'waiting', conversationId: target.conversation_id,
-    source: 'decision_answer', timing: 'next_step', content: 'User selected option two', summary: { key: 'decision.choice', params: {} } }))();
+  f.decide('waiting', target.conversation_id);
   await f.host.refresh();
   expect(f.host.delivery.read(['waiting']).get('waiting')).toEqual({ state: 'pending' });
   user.release();
@@ -577,4 +603,150 @@ it('满额等待的答复在用户主动运行释放名额后自动送达', asyn
   await f.host.stop();
   hold.release();
   await Promise.all([lead, a.conversation_id, b.conversation_id].map(f.idle));
+});
+
+it('派活、决策答复和叫醒主控都沿用用户为对话选的模型与思考档位，不换成目录默认', async () => {
+  const fixture = modelCatalog.getModel('scripted-test-model');
+  if (!fixture) throw new Error('Missing model fixture');
+  const chosen: ModelConfig = { ...fixture, id: 'chosen-model', reasoning: { supported_efforts: ['low', 'high'], default_effort: 'low' } };
+  vi.spyOn(modelCatalog, 'getModel').mockImplementation(id => [fixture, chosen].find(model => model.id === id));
+  const hold = barrier();
+  const f = await open([{ ...answer('Lead'), assertCall: hold.wait }, answer('Work'), answer('Selection'), answer('Reviewed')]);
+  await f.flow.nextDetached({ conversation_id: lead, project_id: projectId,
+    new_events: [{ type: 'user_input', content: 'User request', timestamp: Date.now(), source: 'user' }],
+    options: { promptKey: 'default', model_id: chosen.id, reasoning_effort: 'high', project_metadata: { id: projectId } } });
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(1));
+  const task = await f.startTask('model');
+  await f.waitFor(task.conversation_id, task.dispatch.run_id);
+  f.decide('choice', task.conversation_id);
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(3));
+  await f.idle(task.conversation_id);
+  hold.release();
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(4));
+  await f.idle(lead);
+  expect(f.ai.getCalls().map(call => [call.modelId, call.options.reasoning_effort])).toEqual(
+    Array.from({ length: 4 }, () => [chosen.id, 'high']));
+});
+
+it('只含决策答复的后台轮次沿用派单上限，普通对话和用户自己发话保留全局权限', async () => {
+  const hold = barrier();
+  levels.set(lead, 'standard');
+  const f = await open([{ ...answer('Lead'), assertCall: hold.wait }, answer('Work'), answer('Selection'),
+    answer('Personal'), answer('Ordinary')], true, [], 'full_access');
+  await f.send(lead);
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(1));
+  const task = await f.startTask('decision');
+  await f.waitFor(task.conversation_id, task.dispatch.run_id);
+  const permission = (id: string) => f.db.prepare('SELECT permission_level FROM conversation_run_command_permissions WHERE run_id=?').get(id);
+  async function decisionPermission(conversationId: string) {
+    f.decide(conversationId, conversationId);
+    const runId = await vi.waitFor(() => {
+      const item = f.host.delivery.read([conversationId]).get(conversationId);
+      if (item?.state !== 'delivered') throw new Error('Expected delivered choice');
+      return item.runId;
+    });
+    await f.waitFor(conversationId, runId);
+    return permission(runId);
+  }
+  expect(await decisionPermission(task.conversation_id)).toEqual({ permission_level: 'standard' });
+  const personal = await f.send(task.conversation_id);
+  await f.waitFor(task.conversation_id, personal.runId);
+  expect(permission(personal.runId)).toEqual({ permission_level: 'full_access' });
+  await f.eventStore.ensureConversation('ordinary', []);
+  expect(await decisionPermission('ordinary')).toEqual({ permission_level: 'full_access' });
+  await f.host.stop();
+  hold.release();
+  await f.idle(lead);
+});
+
+it.each(['lead', 'user'] as const)('%s 停止与另一方竞争，重启后只认促成取消的一方', async winner => {
+  const hold = barrier();
+  const stopped = barrier();
+  const f = await open([{ ...answer('Lead'), assertCall: hold.wait }, { ...answer('Work'), assertCall: stopped.wait }], false);
+  await f.send(lead);
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(1));
+  const task = await f.startTask('stop');
+  const id = task.conversation_id;
+  const runId = task.dispatch.run_id;
+  if (!runId) throw new Error('Expected dispatch run');
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(2));
+  // 主控和外部请求即使使用相同的原因文字，也必须能区分。取消后原执行尚未收尾。
+  const byLead = () => f.command(lead, 'stop', task.id);
+  const byUser = () => f.flow.cancelRun(runId, id, 'delegation_stop');
+  const first = winner === 'lead' ? byLead() : byUser();
+  await vi.waitFor(() => expect(f.db.prepare('SELECT status FROM runs WHERE id=?').get(runId)).toEqual({ status: 'cancelled' }));
+  const second = winner === 'lead' ? byUser() : byLead();
+  stopped.release();
+  await Promise.all([first, second]);
+  if (winner === 'user') {
+    const retry = await f.command(lead, 'continue', task.id, '--request-id', 'before', '--prompt', 'Retry');
+    expect(retry.stderr).toContain('stopped');
+  }
+  hold.release();
+  await f.idle(lead);
+  await close();
+  const barrierForRetry = barrier();
+  const next = await open([{ ...answer('Lead again'), assertCall: barrierForRetry.wait }, answer('New direction')], false);
+  await next.send(lead);
+  await vi.waitFor(() => expect(next.ai.getCalls()).toHaveLength(1));
+  next.host.start();
+  await next.host.refresh();
+  expect(next.db.prepare(`SELECT id FROM conversation_deliveries WHERE source='delegation_result'`).all()).toHaveLength(winner === 'lead' ? 0 : 1);
+  const retry = await next.command(lead, 'continue', task.id, '--request-id', 'retry', '--prompt', 'New direction');
+  if (winner === 'user') {
+    expect(retry.stderr).toContain('stopped');
+    next.decide('blocked', id);
+    await next.host.refresh();
+    expect(next.host.delivery.read(['blocked']).get('blocked')).toEqual({ state: 'pending' });
+    expect(next.count(id)).toBe(1);
+  } else await next.waitFor(id, receipt.parse(JSON.parse(retry.stdout)).dispatch.run_id);
+  await next.host.stop();
+  barrierForRetry.release();
+  await next.idle(lead);
+});
+
+it('用户运行收下两条续派，等待不唤醒，终态跨重启只提醒一次且不交出用户答复', async () => {
+  const first = barrier();
+  const review = barrier();
+  const tool = blockedRead();
+  const f = await open([{ ...answer('Lead'), assertCall: first.wait }, answer('Report'),
+    { ...answer('Review'), assertCall: review.wait }, read, ask, answer('Personal reply')], true, [tool.tool]);
+  await f.send(lead);
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(1));
+  const task = await f.startTask('follow');
+  const id = task.conversation_id;
+  await f.waitFor(id, task.dispatch.run_id);
+  first.release();
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(3));
+  const personal = await f.send(id);
+  await tool.entered();
+  for (const key of ['a', 'b']) {
+    expect((await f.command(lead, 'continue', task.id, '--request-id', key, '--prompt', `Add ${key}`)).exitCode).toBe(0);
+  }
+  tool.finish();
+  await f.waitFor(id, personal.runId, 'awaiting_user');
+  expect(f.notices(id)).toHaveLength(3);
+  expect(JSON.parse((await f.command(lead, 'show', task.id)).stdout)).toMatchObject({ started_by_delegation: false, run: null });
+  expect((await f.command(lead, 'show', task.id, '--run-id', personal.runId)).exitCode).not.toBe(0);
+  expect((await f.command(lead, 'stop', task.id)).exitCode).not.toBe(0);
+  review.release();
+  await f.idle(lead);
+  await f.host.refresh();
+  expect(f.count(lead)).toBe(2);
+  await f.host.stop();
+  await f.respond(id);
+  await f.waitFor(id, personal.runId);
+  await close();
+  const resumed = await open([answer('Read before continuing'), answer('Another personal reply')]);
+  await vi.waitFor(() => expect(resumed.notices(lead)).toHaveLength(2));
+  await resumed.idle(lead);
+  const notice = resumed.notices(lead)[1].content;
+  expect(notice).toContain('user-initiated');
+  expect(notice).toContain('must not be treated as a delegation result');
+  expect(notice).toContain(`linnya conversations read ${id}`);
+  expect(notice).not.toContain('Personal reply');
+  await resumed.waitFor(id, (await resumed.send(id)).runId);
+  await resumed.host.refresh();
+  expect(resumed.count(lead)).toBe(3);
+  expect(resumed.notices(lead)).toHaveLength(2);
 });

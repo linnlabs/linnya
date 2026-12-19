@@ -89,6 +89,9 @@ export const DecisionAnswerSchema = z.object({
 }).strict();
 export type DecisionAnswer = z.infer<typeof DecisionAnswerSchema>;
 
+/** 主控转交时附的建议；写入和读取同一条长度合同，否则写得进、读不出。 */
+export const DecisionRecommendationSchema = text(4000);
+
 export const DecisionCardSchema = z.object({
   id: z.string().min(1),
   conversation_id: z.string().min(1),
@@ -106,7 +109,7 @@ export const DecisionCardSchema = z.object({
   forward: z.object({
     conversation_id: z.string().min(1),
     run_id: z.string().min(1),
-    recommendation: text(4000),
+    recommendation: DecisionRecommendationSchema,
     forwarded_at: z.number().int().nonnegative(),
   }).strict().nullable(),
   answer: DecisionAnswerSchema.nullable(),

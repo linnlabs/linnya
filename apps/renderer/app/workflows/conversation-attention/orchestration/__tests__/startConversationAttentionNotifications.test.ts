@@ -53,6 +53,7 @@ function createStubNavigationPort(): WorkspaceNavigationPort {
     openPluginStore: vi.fn(async () => undefined),
     openProjectOverview: vi.fn(async () => undefined),
     openScheduledTasks: vi.fn(async () => undefined),
+    openWorkbench: vi.fn(async () => undefined),
     returnToWorkspace: vi.fn(async () => undefined),
     openDocumentTarget: vi.fn(async () => undefined),
     openDocumentByNodeType: vi.fn(async () => undefined),

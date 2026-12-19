@@ -127,7 +127,11 @@ publisher.route() → admission transaction 内写 events → commit
 
 [对话送达表](../../src/app-hosts/linnya/adapters/persistence/conversation-delivery/schema.ts)保存请求、来源、内容、摘要、时机与送达状态。登记和调用方业务写入共用事务。运行接纳只绑定身份，随后 `SqliteExecutionCommit` 在同一事务中写入通知事实、UI 投影、送达运行和断点。失败回滚保留原事件编号。
 
-[派活关系表](../../src/app-hosts/linnya/adapters/persistence/conversation-delegation/schema.ts)分别记录直接关系、派单请求、Host 启动的运行以及等待和终态提醒。跨对话派活不写 `parent_run_id`。用户自行发话的运行不属于派单。主控删除后关系中的主控编号置空，被派对话或项目删除时清理所属记录，失效提醒同步撤销。
+[派活关系表](../../src/app-hosts/linnya/adapters/persistence/conversation-delegation/schema.ts)分别记录直接关系、派单请求、Host 启动的运行以及等待和终态提醒。跨对话派活不写 `parent_run_id`。派单上限按持久送达序号确定先后。取消来源复用运行元数据中实际写入的原因。
+
+用户自行发话的运行不属于派单。`conversation_delegation_user_runs` 在派单消息送达事务中按用户运行编号去重，记录终态提醒的投递编号。该表不授予读取派单结果或停止运行的权限。主控删除后关系中的主控编号置空，被派对话或项目删除时清理所属记录，失效提醒同步撤销。
+
+`conversation_model_choices` 每段对话一行，在运行接纳事务中写入前台根运行实际使用的模型、思考档位和各用途模型，供 Host 自己起轮时沿用。运行描述符在终态后清理，不能承担这份事实。
 
 ## 4. 分层隔离（[INV-44](./00-invariants.md#inv-44--durable-ui-与-foreground-context-按-routing-identity-隔离)）
 

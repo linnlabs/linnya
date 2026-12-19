@@ -55,6 +55,7 @@ import {
   resolveConversationAgentPromptKey,
 } from './functions/admitConversationAgentChoice';
 import { RetiredAgentRunTerminatedError } from '../../agent-registry/assertAgentNewRunAvailable';
+import { resolveCancellationReason, type DELEGATION_STOP } from '../../application/conversation-delegation';
 import type { FlowCommand } from './definitions/flowCommand';
 import { createFlowRunExecutor } from './orchestration/createFlowRunExecutor';
 
@@ -212,13 +213,13 @@ export class FlowOrchestrator {
   async cancelRun(
     runId: string,
     conversationId: string,
-    reason: string
+    reason: string | typeof DELEGATION_STOP
   ): Promise<ConversationRunCancelResponse> {
     const admittedRunId = RunIdSchema.parse(runId);
     const settlement = await stopFlowRunAndWait({
       runId: admittedRunId,
       conversationId,
-      reason,
+      reason: resolveCancellationReason(reason),
       runtime: {
         supervisor: this.runtime.supervisor,
         executionCompletions: this.executionCompletions,

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { createPinia } from 'pinia';
-import { createApp, defineComponent, h, nextTick, shallowRef, type App } from 'vue';
+import { createApp, defineComponent, h, nextTick, ref, shallowRef, type App } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { conversationVisualTurnIdFromUserMessageId } from '@app/schemas';
 import type { DecisionAnswerResponse, DecisionCard as DecisionCardFact } from '@app/schemas/conversation-decisions';
@@ -134,6 +134,46 @@ describe('对话里的决策卡', () => {
     notify();
     await settle();
     expect(host.textContent).toContain('已送达');
+  });
+
+  it('别的卡有变化时重读列表，已加载的图片不重新取、不闪', async () => {
+    const image = { kind: 'image', title: '新行高', image: { path: 'shots/after.png', sha256: 'a'.repeat(64), width: 800, height: 600 } } as const;
+    const withImage = () => card({ proposal: { ...card().proposal, materials: [image] }, material_states: ['current'] });
+    const loadImage = vi.fn(async () => null);
+    registerDecisionCardPort({ ...port, loadImage });
+    served = [withImage()];
+    await mountConversation('worker');
+    expect(loadImage).toHaveBeenCalledTimes(1);
+
+    served = [withImage()];
+    notify();
+    await settle();
+    expect(loadImage).toHaveBeenCalledTimes(1);
+
+    served = [{ ...withImage(), material_states: ['changed'] }];
+    notify();
+    await settle();
+    expect(loadImage).toHaveBeenCalledTimes(2);
+  });
+
+  it('展开文档预览后切到别的项目，预览收起，只留“打开”', async () => {
+    const document = { kind: 'document', title: '说明', node_id: 'doc', path: 'workspace:/说明', version: '1' } as const;
+    const inProject = ref(true);
+    registerDecisionCardPort({
+      ...port,
+      canPreviewDocument: () => inProject.value,
+      documentPreview: defineComponent({ setup: () => () => h('output', '正文') }),
+    });
+    served = [card({ proposal: { ...card().proposal, materials: [document] }, material_states: ['current'] })];
+    const { host } = await mountConversation('worker');
+    [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === '预览')?.click();
+    await settle();
+    expect(host.querySelector('output')?.textContent).toBe('正文');
+
+    inProject.value = false;
+    await settle();
+    expect(host.querySelector('output')).toBeNull();
+    expect(host.textContent).toContain('打开');
   });
 
   it('材料变过先退回重看，再次提交才算确认', async () => {

@@ -172,13 +172,15 @@ export async function createCommandProductionScope(input: {
     createNodePhysicalFileReader(),
     createVisionForegroundMask(),
     createConversationActivityPorts(input.db, input.approvalHost),
-    input.readScheduledTasks,
     {
-      cli: (...args) => workspaceSchemaWorker(input.db).cli(...args),
-      write: (write, signal) => workspaceSchemaWorker(input.db).write(write, signal),
+      schemaExecution: {
+        cli: (...args) => workspaceSchemaWorker(input.db).cli(...args),
+        write: (write, signal) => workspaceSchemaWorker(input.db).write(write, signal),
+      },
+      readScheduledTasks: input.readScheduledTasks,
+      readDecisions: input.readConversationDecisions,
+      readDelegations: input.readDelegations,
     },
-    input.readConversationDecisions,
-    input.readDelegations,
   );
   const pluginCliToolRuntime = createPluginCliToolRuntime({
     dependencies: pluginCliInvocationDependencies,

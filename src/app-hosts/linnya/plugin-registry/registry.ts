@@ -428,6 +428,10 @@ class BackendPluginRegistry {
       (projectTemplates ?? []).map(template => ({ pluginId: meta.id, template })));
   }
 
+  getProjectWorkItems(enabledIds: ReadonlySet<PluginId> | null) {
+    return this.effective(enabledIds).flatMap(({ projectWorkItems }) => projectWorkItems ? [projectWorkItems] : []);
+  }
+
   getAgentDefinitions(enabledIds: ReadonlySet<PluginId> | null): AgentDefinition[] {
     // 中文说明：promptKey 是 agent 的运行期路由键（childRunHarness 等用 promptKey→definition 的 Map 解析），
     // host 类型层面 PromptKey 只是 string，不做白名单约束，因此必须在聚合处守住全局唯一性，

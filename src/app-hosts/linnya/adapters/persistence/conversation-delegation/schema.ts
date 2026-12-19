@@ -24,7 +24,7 @@ export const CONVERSATION_DELEGATION_SCHEMAS = [
     started_run_id TEXT,
     UNIQUE(delegation_id, request_id)
   )`,
-  // 用户的运行也能收到续派消息。只有 Host 另外启动的运行有控制权和唤醒责任。
+  // 这里只登记 Host 启动的运行。show 和 stop 依赖这条界线判断控制权。
   `CREATE TABLE IF NOT EXISTS conversation_delegated_runs (
     run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
     delegation_id TEXT NOT NULL REFERENCES conversation_delegations(id) ON DELETE CASCADE,
@@ -37,6 +37,22 @@ export const CONVERSATION_DELEGATION_SCHEMAS = [
     wait_id TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS idx_delegation_wakes_run ON conversation_delegation_wakes(run_id)`,
+  // 用户运行仅在派单围栏真正提交时承担终态提醒。多次收件共用一条，不能授予派单控制权。
+  `CREATE TABLE IF NOT EXISTS conversation_delegation_user_runs (
+    run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+    delegation_id TEXT NOT NULL REFERENCES conversation_delegations(id) ON DELETE CASCADE,
+    delivery_id TEXT UNIQUE REFERENCES conversation_deliveries(id) ON DELETE CASCADE
+  )`,
+  `CREATE TRIGGER IF NOT EXISTS delegation_user_received AFTER UPDATE OF state ON conversation_deliveries
+    WHEN new.source='delegation_message' AND new.state='delivered'
+      AND NOT EXISTS (SELECT 1 FROM conversation_delegated_runs WHERE run_id=new.run_id) BEGIN
+    INSERT INTO conversation_delegation_user_runs(run_id,delegation_id)
+      SELECT new.run_id,delegation_id FROM conversation_dispatches WHERE delivery_id=new.id
+      ON CONFLICT(run_id) DO NOTHING;
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS delegation_user_run_removed AFTER DELETE ON conversation_delegation_user_runs BEGIN
+    UPDATE conversation_deliveries SET state='cancelled',failure=NULL WHERE id=old.delivery_id AND state IN ('pending','failed');
+  END`,
   // 清理作业可能先删 runs，再删 conversations。撤销还没有交给主控的提醒，保留已送达事实。
   `CREATE TRIGGER IF NOT EXISTS delegation_wake_removed AFTER DELETE ON conversation_delegation_wakes BEGIN
     UPDATE conversation_deliveries SET state='cancelled',failure=NULL WHERE id=old.delivery_id AND state IN ('pending','failed');

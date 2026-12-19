@@ -210,6 +210,8 @@ import { createProjectConversationsRouter } from 'src/features/project-conversat
 import { createConversationActivityPorts, createRunExternalSenderReader } from 'src/app-hosts/linnya/adapters/persistence/run-registry';
 import { subscribeRunActivity } from 'src/app-hosts/linnya/adapters/persistence/run-activity-signal';
 import { connectConversationActivityChanges, listConversationActivities } from 'src/app-hosts/linnya/application/conversation-activity';
+import { createWorkbenchRouter } from '../../features/workbench/workbenchRouter';
+import { connectWorkbenchSources, createWorkbenchPorts } from 'src/app-hosts/linnya/adapters/workbench';
 import {
   connectConversationAttention,
   createConversationAttentionVisibilityTracker,
@@ -986,7 +988,9 @@ export async function configureRoutes(
       subscribe(listener) {
         const decisions = subscribeConversationDecisions(db, listener);
         const deliveries = subscribeConversationDeliveries(db, listener);
-        return () => { decisions(); deliveries(); };
+        // 主控没有可用模型时，卡片改归用户处理，打开着的对话也要换成可答的样子。
+        const models = modelCatalog.onUserModelCatalogChanged(() => listener());
+        return () => { decisions(); deliveries(); models(); };
       },
       publish: () => dependencies.rendererIntegration.publishConversationDecisionsChanged(),
       onPublishFailure: error => logger.warn('[ConversationDecisions] 决策卡失效信号发送失败', {
@@ -1067,6 +1071,24 @@ export async function configureRoutes(
       conversationDirectories: conversationLifecycle.workDirectoryAdmission,
       auditControl: agentRuntime.audit,
       ...(imagePreview ? { attachmentImages: imagePreview } : {}),
+    });
+    app.use('/api/v1/workbench', createWorkbenchRouter(createWorkbenchPorts(db, {
+      activity: createConversationActivityPorts(db, dependencies.commandApprovalControl),
+      readMessageTail: conversationId => initializedHistoryService.readUiMessagesTail(conversationId, 200),
+      listSchedules: () => createSqliteScheduledTasks(db).list(),
+      decisions: conversationDecisions,
+      delegations: delegations.reader,
+      reportFailure: (source, error) => logger.warn(`[Workbench] 来源 ${source} 读取失败`, error),
+    })));
+    connectWorkbenchSources(db, {
+      subscribeApprovals: executionRuntime.subscribeCommandApprovals,
+      // 主控没有可用模型时，等它处理的卡会改归用户，所以模型目录变化也要重读。
+      additional: [
+        listener => subscribeConversationDecisions(db, listener),
+        listener => modelCatalog.onUserModelCatalogChanged(() => listener()),
+      ],
+      publish: stepOnly => dependencies.rendererIntegration.publishWorkbenchChanged(stepOnly),
+      onPublishFailure: error => logger.warn('[Workbench] 失效信号发送失败', error),
     });
     // 对话等待（批准命令、回答提问）与归用户处理的待答决策卡通知。
     // 设置与可见性上报随桌面会话挂载。

@@ -1,0 +1,91 @@
+import type { ProjectWorkItems } from '@linnya/plugin-host-contract/backend/projectWorkItems';
+import type { DecisionCard } from '@app/schemas/conversation-decisions';
+import type {
+  WorkbenchNeed, WorkbenchProgress, WorkbenchProject, WorkbenchSource, WorkbenchSummary, WorkbenchTasks,
+} from '@app/schemas/workbench';
+import type { RecentProjectOutput } from 'src/domains/action-ledger';
+import type { WorkbenchPorts } from '../definitions/workbenchPorts';
+import { compareProjects } from '../functions/compareProjects';
+import { compareNeeds, projectDecisionNeed, projectTaskNeeds } from '../functions/projectNeeds';
+import { projectScheduleNotices } from '../functions/projectNotices';
+import { projectTasks } from '../functions/projectWorkItemTotals';
+import { readProgressDocuments } from './readProgressDocuments';
+import { readRunActivities } from './readRunActivities';
+
+const OUTPUTS_PER_PROJECT = 3;
+
+/**
+ * 把各来源合成一份跨项目汇总。
+ *
+ * 来源互相隔离：一个读不到只记进 `unavailable`，其他照常给。项目列表本身读不到时没有可展示的东西，直接失败。
+ * 没有所属项目的对话不在任何项目卡片里，不计入。
+ */
+export async function readWorkbenchSummary(ports: WorkbenchPorts): Promise<WorkbenchSummary> {
+  const projects = ports.listProjects();
+  const projectIds = projects.map(project => project.id);
+  const unavailable = new Set<WorkbenchSource>();
+  const fail = (source: WorkbenchSource, error: unknown): void => {
+    unavailable.add(source);
+    ports.reportFailure(source, error);
+  };
+  async function attempt<T>(source: WorkbenchSource, read: () => T | Promise<T>, empty: T): Promise<T> {
+    try {
+      return await read();
+    } catch (error: unknown) {
+      fail(source, error);
+      return empty;
+    }
+  }
+
+  const activities = await attempt('runs', () => readRunActivities(ports, fail), null);
+  // 提问和审批都挂在运行上：运行读不到时不能说它们没有。
+  if (activities === null) for (const source of ['questions', 'approvals'] as const) unavailable.add(source);
+  const schedules = await attempt('schedules', () => projectScheduleNotices(ports.listSchedules()), []);
+  const decisions = await attempt<readonly DecisionCard[]>('decisions', () => ports.decisions.listAwaitingUser(), []);
+  const workItems = await attempt<readonly ProjectWorkItems[] | null>('tasks', () => ports.workItems.read(projectIds), null);
+  const progress = await attempt('progress',
+    () => readProgressDocuments(ports.progress, error => fail('progress', error)), new Map<string, WorkbenchProgress>());
+  // 产出没有自己的来源名，和进展同在“项目进展”一栏，读不到时一并说明。
+  const outputs = await attempt<readonly RecentProjectOutput[]>('progress', () => ports.readOutputs(projectIds, OUTPUTS_PER_PROJECT), []);
+
+  const itemsByProject = new Map((workItems ?? []).map(item => [item.projectId, item]));
+  const readProjectTasks = (projectId: string): WorkbenchTasks => (
+    // 没有启用任何任务来源时也是 unavailable，但不进 `unavailable` 列表：界面据此区分“没启用”和“没读到”。
+    workItems === null ? { state: 'unavailable' } : projectTasks(itemsByProject.get(projectId))
+  );
+
+  const summary = projects.map<WorkbenchProject>(project => {
+    const own = (activities ?? []).filter(entry => entry.projectId === project.id).map(entry => entry.item);
+    const tasks = itemsByProject.get(project.id);
+    const needs: WorkbenchNeed[] = [
+      ...own.flatMap(item => item.kind === 'need' ? [item.need] : []),
+      ...decisions.filter(card => card.project_id === project.id).map(projectDecisionNeed),
+      ...(tasks ? projectTaskNeeds(tasks) : []),
+    ];
+    return {
+      project_id: project.id,
+      name: project.name,
+      last_active_at: project.lastActiveAt,
+      tasks: readProjectTasks(project.id),
+      progress: progress.get(project.id) ?? null,
+      outputs: outputs.filter(output => output.projectId === project.id).map(output => ({
+        document_node_id: output.documentId, title: output.title, document_type: output.documentType,
+        action: output.action, at: output.at, conversation_id: output.conversationId,
+      })),
+      running: own.flatMap(item => item.kind === 'run' ? [item.run] : [])
+        .sort((left, right) => right.started_at - left.started_at),
+      needs: needs.sort(compareNeeds),
+      notices: [
+        ...own.flatMap(item => item.kind === 'notice' ? [item.notice] : []),
+        ...schedules.filter(entry => entry.projectId === project.id).map(entry => entry.notice),
+      ].sort((left, right) => right.at - left.at),
+    };
+  }).sort(compareProjects);
+
+  return {
+    generated_at: ports.now(),
+    projects: summary,
+    needs_user_count: summary.reduce((total, project) => total + project.needs.length, 0),
+    unavailable: [...unavailable],
+  };
+}

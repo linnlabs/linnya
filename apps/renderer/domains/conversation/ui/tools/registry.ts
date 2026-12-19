@@ -89,7 +89,19 @@ export function readToolMessageActivity(message: ToolCallMessage): ToolUiActivit
 /** 状态行读取工具 owner 的声明：最终 uiKey（判断一段工作在哪个工具开始时结束）、活动类别与专用文字。 */
 export function readToolMessageStatusFacts(message: ToolCallMessage): ToolStatusFacts | null {
   const resolved = readToolMessageUiConfig(message);
-  if (!resolved) return null;
+  return resolved ? projectToolStatusFacts(resolved) : null;
+}
+
+/**
+ * 只有工具名、没有消息时的状态声明（工作台列出别的对话正在做什么）。
+ * 别名工具要看参数才知道落到哪张卡，这里解析不出时返回 null，由调用方落到通用文字。
+ */
+export function readToolStatusFacts(toolName: string): ToolStatusFacts | null {
+  const resolved = resolveToolUiConfigWithKey(toolName, {});
+  return resolved ? projectToolStatusFacts(resolved) : null;
+}
+
+function projectToolStatusFacts(resolved: ResolvedToolUiConfig): ToolStatusFacts {
   return {
     uiKey: resolved.uiKey,
     ...(resolved.config.activity ? { activity: resolved.config.activity } : {}),

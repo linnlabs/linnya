@@ -48,6 +48,7 @@ export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'image', environment: 'agent_shell', summary: 'Process images in the conversation directory' },
   { name: 'delegations', environment: 'agent_shell', summary: 'Delegate work to an independent conversation and inspect its result' },
   { name: 'schedules', environment: 'agent_shell', summary: 'Manage scheduled tasks' },
+  { name: 'progress', environment: 'agent_shell', summary: 'Show, set or clear the progress document of the current project' },
   { name: 'decisions', environment: 'agent_shell', summary: 'Put a proposal with options to the user for a recorded decision' },
 ];
 

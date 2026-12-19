@@ -16,6 +16,7 @@ import path from 'node:path';
 import { reviewMigration, reviewAuthorMigration } from './features/tasks/reviews';
 import { rowChanged } from '../shared/features/rowWindow/messages';
 import { createRowSubscriptions } from './adapters/rowSubscriptions';
+import { projectWorkItems } from './features/projectManagement/workItems';
 import { projectTemplates } from './features/projectTemplates/initialize';
 import { rowIpc } from './adapters/rowIpc';
 import { agentReviewMigration, agentReviewRecordsMigration } from './features/agentReview';
@@ -54,6 +55,7 @@ export function createBaseBackendPlugin(
   let serviceManager: unknown;
   return {
     projectTemplates: projectTemplates(() => workspaceDatabase(serviceManager)),
+    projectWorkItems: projectWorkItems(() => workspaceDatabase(serviceManager), open),
     ipc: {
       ...ipc,
       register(manager, registrar) {
