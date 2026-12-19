@@ -71,6 +71,10 @@ textarea {
   outline: none;
 }
 
+:where([contenteditable]:focus-visible, [tabindex='-1']:focus-visible) {
+  outline: none;
+}
+
 :where(:focus-visible):not(:where([contenteditable], [tabindex='-1'])) {
   outline: var(--focus-ring-width) solid var(--color-focus-ring);
   outline-offset: var(--focus-ring-offset);

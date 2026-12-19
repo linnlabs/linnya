@@ -8,9 +8,19 @@ export interface DecisionDraft {
   readonly note: string;
 }
 
+/** 一次性定位到指定决策卡的请求；requestId 递增，确保重复点击同一张卡也能再次触发。 */
+export interface DecisionCardJumpRequest {
+  readonly requestId: number;
+  readonly conversationId: string;
+  readonly decisionCardId: string;
+  readonly initialActiveElement: Element | null;
+}
+
 export const useDecisionCardStore = defineStore('conversation-decision-cards', () => {
   const cardsByConversation = shallowRef<ReadonlyMap<string, readonly DecisionCard[]>>(new Map());
   const drafts = shallowRef<ReadonlyMap<string, DecisionDraft>>(new Map());
+  const pendingJump = shallowRef<DecisionCardJumpRequest | null>(null);
+  let nextJumpRequestId = 0;
 
   function replaceCards(conversationId: string, cards: readonly DecisionCard[]): void {
     cardsByConversation.value = new Map(cardsByConversation.value).set(conversationId, cards);
@@ -33,5 +43,20 @@ export const useDecisionCardStore = defineStore('conversation-decision-cards', (
     drafts.value = next;
   }
 
-  return { cardsByConversation, drafts, replaceCards, applyCard, setDraft, clearDraft };
+  function requestJump(conversationId: string, decisionCardId: string, initialActiveElement: Element | null): void {
+    pendingJump.value = { requestId: ++nextJumpRequestId, conversationId, decisionCardId, initialActiveElement };
+  }
+
+  function consumeJump(requestId: number): void {
+    if (pendingJump.value?.requestId === requestId) pendingJump.value = null;
+  }
+
+  function clearJump(): void {
+    pendingJump.value = null;
+  }
+
+  return {
+    cardsByConversation, drafts, pendingJump,
+    replaceCards, applyCard, setDraft, clearDraft, requestJump, consumeJump, clearJump,
+  };
 });

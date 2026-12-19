@@ -48,6 +48,10 @@ import { useHistoryLoader } from '@/domains/conversation/history/loader';
 import type { HistoryLoadingIntent } from '@/domains/conversation/history/definitions/historyLoader';
 import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
 import { startDraftConversation } from '@/domains/conversation/services/orchestration/startDraftConversation';
+import {
+  clearDecisionCardJump,
+  requestDecisionCardJump,
+} from '@/domains/conversation/features/decision-cards/navigation';
 import { useProjectKnowledgeBaseModalStore } from '@/domains/workspace/features/project-overview/store/projectKnowledgeBaseModalStore';
 
 interface DocumentOpenIntent {
@@ -716,11 +720,16 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
        */
       if (loadResult.status === 'committed') {
         navigationScope.rememberLastActiveConversation(request.scope, request.conversationId);
-        // 合并接线点：request.decisionCardId 在决策卡界面合入后由该界面消费并定位到指定卡片。
+        if (request.decisionCardId) {
+          requestDecisionCardJump(request.conversationId, request.decisionCardId);
+        } else {
+          clearDecisionCardJump();
+        }
       }
     },
 
     async openDraftConversation(scope) {
+      clearDecisionCardJump();
       startDraftConversation(scope);
       await port.openWorkspace(scope);
       const layout = useLayoutStore().state;

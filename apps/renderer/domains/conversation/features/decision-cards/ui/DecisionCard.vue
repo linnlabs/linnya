@@ -11,7 +11,7 @@
       <p class="decision-card__status" :class="{ 'needs-you': isOpen && card.responsible === 'user' }">
         {{ conversationMessage(resolveDecisionStatusKey(card, placement)) }}
       </p>
-      <h3 :id="titleId" class="decision-card__title">{{ proposal.title }}</h3>
+      <h3 :id="titleId" tabindex="-1" class="decision-card__title">{{ proposal.title }}</h3>
     </header>
 
     <template v-if="isOpen">

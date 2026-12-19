@@ -113,9 +113,9 @@ TanStack Virtual 是位置与测量的唯一执行者：
 - `scrollMargin` 来自真实滚动原点到画布顶部的几何；sticky footer 与内容 padding 进入 `scrollEndThreshold`，最后一行 tail 已属于 virtual row 实测高度，禁止再次累计。
 - 生成期 waiting 只作为 trailing status 传给共享 message canvas，由最后一个 turn-end row 的单一 tail region 持有。通用图标、工具自带 loading 与 answer actions 的显隐不能改变 tail 高度；run terminal 后只释放 waiting ownership，有回答操作时 row tail 继续保留。
 
-`useConversationScrollController` 只维护产品意图：`follow-bottom`、`anchored`、`free`。它不直接修改 `scrollTop`。发送、编辑重发和重新生成必须由编排显式确保真实尾窗后再提交落底意图，禁止根据“末条消息是 user”猜测。
+`useConversationScrollController` 只维护产品意图：`follow-bottom`、`anchored`、`free`。它不直接修改 `scrollTop`。发送、编辑重发和重新生成必须由编排显式确保真实尾窗后再提交落底意图，禁止根据“末条消息是 user”猜测。决策卡定位同样复用该控制器与 TanStack 虚拟列表的同一逐帧滚动校验（`scrollToDecisionCard`）：取消待执行的初始落底、切入 `free`，卡片已完整落在可视区内（扣除底部 sticky 输入区）则不滚动，否则滚到所在行并留出顶部正常间距，行落定后按卡片实测顶边修正一次。
 
-`hasMoreAfter=true` 表示当前底部是假底，即使处于 `follow-bottom` 也必须允许 `loadAfter`。时间轴与“回到底部”共用 Host 的导航代次，before/after backfill 从发起请求到滚动实际落定全程暂停。回底仍直接读取 80 条尾页，不逐页遍历历史；控制器先设置 follow-bottom，再由 virtualizer 完成测高后的定位。连续点击、切换会话、关闭 pane 或另一种导航会取消旧请求和定位；迟到响应不得覆盖当前窗口，旧任务也不得解除新任务的分页锁。
+`hasMoreAfter=true` 表示当前底部是假底，即使处于 `follow-bottom` 也必须允许 `loadAfter`。时间轴、决策卡定位与“回到底部”共用 Host 的导航代次，before/after backfill 从发起请求到滚动实际落定全程暂停。回底仍直接读取 80 条尾页，不逐页遍历历史；控制器先设置 follow-bottom，再由 virtualizer 完成测高后的定位。连续点击、切换会话、关闭 pane 或另一种导航会取消旧请求和定位；迟到响应不得覆盖当前窗口，旧任务也不得解除新任务的分页锁。
 
 ### 流式视觉跟随
 

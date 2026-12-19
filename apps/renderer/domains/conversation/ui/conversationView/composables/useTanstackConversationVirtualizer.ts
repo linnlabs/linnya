@@ -21,6 +21,11 @@ import type { ConversationScrollMode } from '../functions/scrollPositionControll
 import type { ConversationVisualRow } from '../../messageCanvas';
 import type { ConversationVisualTurnId } from '@app/schemas';
 import { resolveRemovalViewportAnchor, type ViewportRowGeometry } from '../functions/removalViewportAnchor';
+import {
+  DECISION_CARD_SCROLL_TOP_OFFSET_PX,
+  findDecisionCardRowIndex,
+  resolveMountedDecisionCardScroll,
+} from '../../../features/decision-cards/navigation';
 
 export interface TanstackConversationVisibleItem {
   readonly item: ConversationVisualRow;
@@ -355,12 +360,14 @@ export function useTanstackConversationVirtualizer(params: {
   );
 
   const scrollToTarget = (
-    target: { readonly kind: 'turn'; readonly visualTurnId: ConversationVisualTurnId } | { readonly kind: 'end' },
+    target:
+      | { readonly kind: 'row'; readonly findIndex: () => number; readonly topOffsetPx: number; readonly label: string }
+      | { readonly kind: 'end' },
     signal?: AbortSignal,
   ): Promise<boolean> => {
-    const targetIndex = (): number => target.kind === 'turn'
-      ? findVisualTurnIndex(target.visualTurnId)
-      : params.items.value.length - 1;
+    const targetIndex = (): number => (
+      target.kind === 'row' ? target.findIndex() : params.items.value.length - 1
+    );
     const initialIndex = targetIndex();
     if (target.kind === 'end' && initialIndex < 0) return Promise.resolve(true);
     if (initialIndex < 0) return Promise.resolve(false);
@@ -384,12 +391,23 @@ export function useTanstackConversationVirtualizer(params: {
       const handleAbort = (): void => finish(false, createTimelineScrollAbortError());
       const cancelForUnmount = (): void => finish(false);
 
+      const resolveTargetOffset = (index: number): number | undefined => {
+        if (target.kind === 'row' && target.topOffsetPx > 0) {
+          const item = virtualizer.value.measurementsCache[index];
+          return item ? virtualizer.value.getOffsetForAlignment(item.start - target.topOffsetPx, 'start') : undefined;
+        }
+        return virtualizer.value.getOffsetForIndex(index, target.kind === 'end' ? 'end' : 'start')?.[0];
+      };
+
       const issueScroll = (index: number): void => {
         currentIndex = index;
         previousTargetOffset = null;
         stableFrameCount = 0;
         if (target.kind === 'end') virtualizer.value.scrollToEnd();
-        else virtualizer.value.scrollToIndex(index, { align: 'start' });
+        else if (target.topOffsetPx > 0) {
+          const offset = resolveTargetOffset(index);
+          if (offset !== undefined) virtualizer.value.scrollToOffset(offset);
+        } else virtualizer.value.scrollToIndex(index, { align: 'start' });
       };
 
       const verification = createFrameLoop(now => {
@@ -398,19 +416,25 @@ export function useTanstackConversationVirtualizer(params: {
           finish(false);
           return;
         }
-        // 窗口 prepend/trim 会移动数字 index；导航身份始终由稳定 visual turn key 决定。
-        if (latestIndex !== currentIndex) issueScroll(latestIndex);
+        // 窗口 prepend/trim 会移动数字 index；导航身份始终由稳定行键决定。
+        if (latestIndex !== currentIndex) {
+          issueScroll(latestIndex);
+          return;
+        }
 
-        const offsetInfo = virtualizer.value.getOffsetForIndex(latestIndex, target.kind === 'end' ? 'end' : 'start');
         const actualOffset = params.scrollElement.value?.scrollTop
           ?? virtualizer.value.scrollOffset
           ?? 0;
-        const targetOffset = offsetInfo?.[0];
+        const targetOffset = resolveTargetOffset(latestIndex);
+        const landed = targetOffset !== undefined
+          && Math.abs(actualOffset - targetOffset) < TIMELINE_SCROLL_SETTLE_EPSILON_PX;
+        if (target.kind === 'row' && target.topOffsetPx > 0 && targetOffset !== undefined && !landed) {
+          virtualizer.value.scrollToOffset(targetOffset);
+        }
+
         const targetUnchanged = targetOffset !== undefined
           && previousTargetOffset !== null
           && Math.abs(targetOffset - previousTargetOffset) < TIMELINE_SCROLL_SETTLE_EPSILON_PX;
-        const landed = targetOffset !== undefined
-          && Math.abs(actualOffset - targetOffset) < TIMELINE_SCROLL_SETTLE_EPSILON_PX;
 
         // 流式输出期间底部仍可增长；连续贴底即可完成导航，不要求内容停止增长。
         stableFrameCount = (target.kind === 'end' || targetUnchanged) && landed ? stableFrameCount + 1 : 0;
@@ -420,7 +444,7 @@ export function useTanstackConversationVirtualizer(params: {
           return;
         }
         if (now - startedAt >= TIMELINE_SCROLL_TIMEOUT_MS) {
-          finish(false, new Error(`conversation scroll did not settle: ${target.kind === 'turn' ? target.visualTurnId : 'end'}`));
+          finish(false, new Error(`conversation scroll did not settle: ${target.kind === 'row' ? target.label : 'end'}`));
           return;
         }
       });
@@ -434,6 +458,39 @@ export function useTanstackConversationVirtualizer(params: {
       issueScroll(initialIndex);
       verification.start();
     });
+  };
+
+  const scrollToDecisionCard = async (
+    decisionCardId: string,
+    signal?: AbortSignal,
+  ): Promise<boolean> => {
+    const findIndex = () => findDecisionCardRowIndex(params.items.value, decisionCardId);
+    if (findIndex() < 0) return false;
+
+    const alignMountedCard = (skipIfVisible: boolean): boolean => {
+      const el = params.scrollElement.value;
+      const result = el ? resolveMountedDecisionCardScroll(el, decisionCardId, skipIfVisible) : null;
+      if (!el || result === null) return false;
+      if (typeof result === 'number' && Math.abs(result - el.scrollTop) >= TIMELINE_SCROLL_SETTLE_EPSILON_PX) {
+        virtualizer.value.scrollToOffset(result);
+      }
+      return true;
+    };
+
+    if (alignMountedCard(true)) return true;
+    const landed = await scrollToTarget({
+      kind: 'row',
+      findIndex,
+      topOffsetPx: DECISION_CARD_SCROLL_TOP_OFFSET_PX,
+      label: decisionCardId,
+    }, signal);
+    if (!landed || signal?.aborted) return false;
+
+    await nextTick();
+    if (signal?.aborted) return false;
+    // 行内边距或同运行多张卡会让卡片顶边与行顶有差值，行落定后按卡片实测顶边修正一次。
+    alignMountedCard(false);
+    return true;
   };
 
   onUnmounted(() => {
@@ -454,8 +511,14 @@ export function useTanstackConversationVirtualizer(params: {
     timelinePositions,
     measureElement,
     scrollToVisualTurn: (visualTurnId: ConversationVisualTurnId, signal?: AbortSignal) => (
-      scrollToTarget({ kind: 'turn', visualTurnId }, signal)
+      scrollToTarget({
+        kind: 'row',
+        findIndex: () => findVisualTurnIndex(visualTurnId),
+        topOffsetPx: 0,
+        label: visualTurnId,
+      }, signal)
     ),
+    scrollToDecisionCard,
     scrollToEndAndWait: (signal: AbortSignal) => scrollToTarget({ kind: 'end' }, signal),
     scrollToEnd: () => virtualizer.value.scrollToEnd(),
     getDistanceFromEnd: () => virtualizer.value.getDistanceFromEnd(),
