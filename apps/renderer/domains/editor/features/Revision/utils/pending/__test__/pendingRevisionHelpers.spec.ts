@@ -423,27 +423,28 @@ describe('resolvePendingMarkdownForSingleBlock', () => {
     expect(parsePendingMarkdownToInlineProjection).not.toHaveBeenCalled()
   })
 
-  it('uses admitted document spacing instead of guessing from isolated list-item Markdown', async () => {
+  it('优先使用全文确认的层级和间隔，旧修订沿用单块解析层级', async () => {
     vi.mocked(classifyPendingMarkdownTopLevelBlock).mockResolvedValue({
       status: 'single-block',
       event: { block_type: 'ListItemBlock', list_type: 'ordered', raw_content_fallback: 'item' },
       block: {
-        contentType: 'listItemBlock', blockAttrs: { listType: 'ordered', start: 0, marker: ')' },
+        contentType: 'listItemBlock', blockAttrs: { listType: 'ordered', start: 0, marker: ')', level: 2 },
         cleanMarkdown: 'item', inlineProjection: null, sourceBlockType: 'ListItemBlock',
       },
     })
     const result = await resolvePendingMarkdownForSingleBlock(
-      createSchemaOnlyEditor(), '0) item',
-      { operation: 'testResolve', blockId: 'list', listSeparatorBefore: 'tight' }
+      createSchemaOnlyEditor(), '    0) item',
+      { operation: 'testResolve', blockId: 'list', listSeparatorBefore: 'tight', listLevel: 1 }
     )
     expect(result.kind).toBe('content-block')
     if (result.kind !== 'content-block') throw new Error('Expected list block')
-    expect(result.blockAttrs).toEqual({ listType: 'ordered', start: 0, marker: ')', separatorBefore: 'tight' })
+    expect(result.blockAttrs).toEqual({ listType: 'ordered', start: 0, marker: ')', separatorBefore: 'tight', level: 1 })
     const oldPending = await resolvePendingMarkdownForSingleBlock(
-      createSchemaOnlyEditor(), '0) item', { operation: 'testResolve', blockId: 'list' }
+      createSchemaOnlyEditor(), '    0) item', { operation: 'testResolve', blockId: 'list' }
     )
     if (oldPending.kind !== 'content-block') throw new Error('Expected list block')
     expect(oldPending.blockAttrs).not.toHaveProperty('separatorBefore')
+    expect(oldPending.blockAttrs.level).toBe(2)
   })
 
   it('returns a dedicated table-block resolution instead of masquerading as baseBlock', async () => {

@@ -497,11 +497,6 @@
       "count": 14
     }
   },
-  "apps/renderer/domains/editor/features/Revision/utils/pending/pendingRevisionHelpers.ts": {
-    "@typescript-eslint/ban-ts-comment": {
-      "count": 4
-    }
-  },
   "apps/renderer/domains/editor/features/Revision/utils/revisionInlineRevisionSupport.spec.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4

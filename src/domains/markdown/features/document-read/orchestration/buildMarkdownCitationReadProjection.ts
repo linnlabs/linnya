@@ -1,4 +1,3 @@
-import type { FlattenedBlock } from '@app/schemas';
 import {
   admitDocumentCitationNodeSnapshots,
   collectDocumentCitationNodeSnapshots,
@@ -9,12 +8,12 @@ import {
 } from '../../../../citation';
 import { isMarkdownHtmlBlock, buildCitationNodeAttrs, type CitationNodeHydrationData } from '../../normalization';
 import type { MarkdownInlineNodeProjector } from '../../normalization';
-import type { MarkdownPendingRevisionLike } from '../../pending-revisions';
+import { buildMarkdownPreviewBlocks, type MarkdownPendingRevisionLike } from '../../pending-revisions';
 import {
   flattenMarkdownDocumentBlocks,
   isValidDocumentBlockId,
+  type FlattenedMarkdownBlock,
 } from '../../../shared/markdownBlockProjection';
-import { buildMarkdownPreviewBlocks } from '../functions/markdownPreviewBlocks';
 import { isRecord } from '@linnya/foundation';
 
 interface PendingCitationFacts {
@@ -24,8 +23,8 @@ interface PendingCitationFacts {
 
 export interface MarkdownCitationReadProjection {
   readonly citationProjection: DocumentCitationProjection;
-  readonly baseBlocks: readonly FlattenedBlock[];
-  readonly viewBlocks: readonly FlattenedBlock[];
+  readonly baseBlocks: readonly FlattenedMarkdownBlock[];
+  readonly viewBlocks: readonly FlattenedMarkdownBlock[];
 }
 
 function readOptionalString(

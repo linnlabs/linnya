@@ -437,7 +437,7 @@ impl StreamingParserCore {
                     if !quote_indented_code {
                         if let Some(item) = parse_list_item(&cursor) {
                             Self::flush_paragraph(&mut self.current_block_state, &mut events);
-                            new_containers.push(Container::ListItem(item.content_indent));
+                            let indent_level = item.enter(&mut new_containers);
 
                             // 列表首行直接开围栏（如 `- ```ts` 或 `- > ```ts`）。
                             let mut after_item_cursor = item.after_indent_cursor;
@@ -476,7 +476,6 @@ impl StreamingParserCore {
                                 }
                             } else if !item.content_trimmed_start.trim().is_empty() {
                                 let raw_text = item.content_trimmed_start.trim_end().to_string();
-                                let indent_level = (item.leading_cols_from_line_start / 2) as u8;
                                 let list_type = if item.is_ordered {
                                     Some("ordered".to_string())
                                 } else {
@@ -915,6 +914,26 @@ mod tests {
         assert_eq!(events[3].block_type, BlockType::ListItemBlock);
         assert_eq!(events[3].list_type.as_deref(), Some("bullet"));
         assert_eq!(events[3].list_level, Some(1));
+    }
+
+    #[test]
+    fn list_levels_follow_parent_content_columns_across_chunks() {
+        let source = "9. 甲\n   - [x] 任务\n     + 子项\n10. 乙\n    1) 内层\n       - 孙项\n\n    2) 同级\n11. 丙\n\n段落\n\n10) 重开\n    * 子项";
+        let levels = |events: Vec<BlockEvent>| {
+            events.into_iter().filter_map(|event| event.list_level).collect::<Vec<_>>()
+        };
+        let expected = vec![0, 1, 2, 0, 1, 2, 1, 0, 0, 1];
+        assert_eq!(levels(crate::legacy_parse_lines_to_block_events(source)), expected);
+        for (split, _) in source.char_indices() {
+            let mut core = StreamingParserCore::new();
+            let mut events = core.process_chunk(&source[..split]);
+            events.extend(core.process_chunk(&source[split..]));
+            events.extend(core.finalize_parsing());
+            assert_eq!(levels(events), expected, "chunk boundary {split}");
+        }
+        // 复制选段可能从深层列表开始，第一项没有父容器，下一项仍相对于它嵌套。
+        assert_eq!(levels(parse_with_core("    10. 独立\n        - 子项")), vec![2, 3]);
+        assert_eq!(levels(parse_with_core("  - 旧提议")), vec![1]);
     }
 
     #[test]

@@ -161,31 +161,10 @@ export async function serializeDocumentViewFromEditor(
 
   const { documentId = 'unknown', maxChars, offsetChars = 0 } = options;
 
-  // 使用 NodeFinder 获取所有 rootBlock 节点
-  const finder = new NodeFinder(editor);
-  const allRootBlocks = finder.findAllNodesOfType('rootBlock');
-
-  if (allRootBlocks.length === 0) {
+  const flattenedBlocks = flattenBlocksFromEditor(editor);
+  if (!flattenedBlocks?.length) {
     console.warn('[documentViewSerializer] 未找到任何 rootBlock');
     return null;
-  }
-
-  // 步骤 1：展平所有 rootBlock，提取 blockId 和 Markdown 内容
-  const flattenedBlocks: FlattenedBlock[] = [];
-  const admittedIds = new Set<string>();
-
-  for (let i = 0; i < allRootBlocks.length; i++) {
-    const { node } = allRootBlocks[i];
-    const blockId = admitDocumentBlockId(node.attrs?.id, i + 1, admittedIds);
-
-    // 使用 markdownSerializer 序列化块内容
-    const markdown = markdownSerializer.serialize(node);
-
-    flattenedBlocks.push({
-      index: i + 1, // index 从 1 开始
-      blockId,
-      markdown
-    });
   }
 
   // 步骤 2：构建正文（[#ref] 格式）
@@ -256,20 +235,11 @@ export function flattenBlocksFromEditor(editor: Editor): FlattenedBlock[] | null
     return [];
   }
 
-  const flattenedBlocks: FlattenedBlock[] = [];
   const admittedIds = new Set<string>();
-
-  for (let i = 0; i < allRootBlocks.length; i++) {
-    const { node } = allRootBlocks[i];
-    const blockId = admitDocumentBlockId(node.attrs?.id, i + 1, admittedIds);
-    const markdown = markdownSerializer.serialize(node);
-
-    flattenedBlocks.push({
-      index: i + 1,
-      blockId,
-      markdown
-    });
-  }
-
-  return flattenedBlocks;
+  const markdown = markdownSerializer.serializeRootBlocks(allRootBlocks.map(({ node }) => node));
+  return allRootBlocks.map(({ node }, index) => ({
+    index: index + 1,
+    blockId: admitDocumentBlockId(node.attrs?.id, index + 1, admittedIds),
+    markdown: markdown[index],
+  }));
 }
