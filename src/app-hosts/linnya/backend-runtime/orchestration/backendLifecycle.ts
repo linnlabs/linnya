@@ -85,6 +85,9 @@ export async function initializeAppServerBackend(
         scheduledTaskSchedulerLifecycleRegistration: {
           register: (tasks, lifecycle) => runtimeOwner.registerScheduledTasks(tasks, lifecycle),
         },
+        conversationAttentionRegistration: {
+          register: control => runtimeOwner.registerConversationAttention(control),
+        },
         notifyScheduledTask: hostDependencies.notifyScheduledTask,
         notifyConversationAttention: hostDependencies.notifyConversationAttention,
         readScheduledTaskTimezone: hostDependencies.readScheduledTaskTimezone,

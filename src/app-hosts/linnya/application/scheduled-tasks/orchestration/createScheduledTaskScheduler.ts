@@ -94,12 +94,9 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
       else if (fact) {
         const waiting = fact.state === 'awaiting_approval';
         const approval_pending: ScheduledRunRecord['approval_pending'] = waiting ? 1 : 0;
-        if (waiting && run.approval_notified_at === null && run.conversation_id) {
-          const task = store.read(run.task_id);
-          if (!task || task.deleted_at !== null) continue;
-          store.writeRun({ ...run, approval_pending, approval_notified_at: ports.now() });
-          notify({ kind: 'awaiting_approval', task_id: task.id, task_name: task.name, conversation_id: run.conversation_id });
-        } else if (approval_pending !== run.approval_pending) {
+        // 实时等待批准由 conversation-attention 统一按 scheduled 来源通知并去重；
+        // 这里仍记录 approval_pending，供重启后原审批失效时发出 interrupted 提醒。
+        if (approval_pending !== run.approval_pending) {
           store.writeRun({ ...run, approval_pending });
         }
       }

@@ -241,9 +241,11 @@ onNextPaint(() => {
 if (!isConversationFixture) {
   const dispose = startScheduledNotificationNavigation()
   if (dispose) app.onUnmount(dispose)
-  // 外部入口发起的运行等用户处理：前台用应用内提示，点系统通知打开对应对话。
-  const disposeAttention = startConversationAttentionNotifications(text => {
-    useNotificationStore().show(text, 'warning')
+  // 对话停下等用户（批准命令、回答提问、待处理决策卡）：上报可见对话；前台看别处时发可点击应用内提示，点通知直达原处。
+  const disposeAttention = startConversationAttentionNotifications(({ text, actionLabel, onOpen }) => {
+    useNotificationStore().show(text, 'warning', {
+      action: { label: actionLabel, onClick: onOpen },
+    })
   })
   if (disposeAttention) app.onUnmount(disposeAttention)
   app.onUnmount(startScheduledConversationViewedReporting())
