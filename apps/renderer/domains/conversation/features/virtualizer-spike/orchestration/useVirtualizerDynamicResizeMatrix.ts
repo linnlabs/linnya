@@ -143,7 +143,7 @@ export function useVirtualizerDynamicResizeMatrix(scrollerRef: Ref<HTMLElement |
       return;
     }
 
-    // 3.17.3 只读取实例属性；放进 options 会静默失效。
+    // virtual-core 只读取实例属性；放进 options 会静默失效。
     virtualizer.value.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
       predicateCalls += 1;
       const matched = item.end <= (instance.scrollOffset ?? 0);

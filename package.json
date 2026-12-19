@@ -627,7 +627,7 @@
     "@napi-rs/canvas": "1.0.8",
     "@node-rs/jieba": "^2.0.1",
     "@qdrant/js-client-rest": "^1.15.0",
-    "@tanstack/vue-virtual": "3.13.31",
+    "@tanstack/vue-virtual": "3.13.33",
     "@tiptap/core": "^3.31.3",
     "@tiptap/extension-code-block-lowlight": "^3.31.3",
     "@tiptap/extension-document": "^3.31.3",
