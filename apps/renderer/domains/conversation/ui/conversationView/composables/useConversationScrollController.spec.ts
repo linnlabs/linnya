@@ -35,9 +35,7 @@ async function mountHarness() {
           scrollToEnd,
           scrollToVisualTurn,
           scrollToEndAndWait: async () => true,
-          hasDecisionCardRow: () => false,
-          isDecisionCardVisible: () => false,
-          scrollToDecisionCard: async () => 'not-found',
+          scrollToDecisionCard: async () => false,
         },
       });
       return () => h('div', { ref: conversationRef, tabindex: 0 });
@@ -188,10 +186,9 @@ describe('useConversationScrollController', () => {
     expect(harness.readDomWriteCount()).toBe(0);
   });
 
-  it('决策卡定位在卡片离屏时取消待执行的初始落底并切到 free，已在视口内时不触发滚动', async () => {
+  it('决策卡定位会取消排队中的初始落底并切到 free，转交给虚拟器执行', async () => {
     const scrollToEnd = vi.fn();
-    const scrollToDecisionCard = vi.fn(async () => 'scrolled' as const);
-    let visible = false;
+    const scrollToDecisionCard = vi.fn(async () => true);
     const resetKey = ref('conv-1');
     const initialRenderableContentKey = ref<string | null>(null);
     const conversationRef = ref<HTMLElement>();
@@ -211,8 +208,6 @@ describe('useConversationScrollController', () => {
             scrollToEnd,
             scrollToEndAndWait: async () => true,
             scrollToVisualTurn: async () => true,
-            hasDecisionCardRow: id => id === 'dec_1',
-            isDecisionCardVisible: () => visible,
             scrollToDecisionCard,
           },
         });
@@ -226,19 +221,12 @@ describe('useConversationScrollController', () => {
     mountedApps.push(app);
     await nextTick();
 
-    // 内容就绪后立刻进入决策卡定位，排队中的初始 scrollToEnd 不得再覆盖。
     initialRenderableContentKey.value = 'conv-1:row-last';
     await nextTick();
-    await expect(holder.current!.scrollToDecisionCard('dec_1')).resolves.toBe('scrolled');
+    await expect(holder.current!.scrollToDecisionCard('dec_1')).resolves.toBe(true);
     await nextTick();
     expect(scrollToEnd).not.toHaveBeenCalled();
     expect(scrollToDecisionCard).toHaveBeenCalledWith('dec_1', undefined);
     expect(holder.current!.mode.value).toBe('free');
-
-    // 卡已在可视区内时不再调用虚拟器滚动。
-    visible = true;
-    await expect(holder.current!.scrollToDecisionCard('dec_1')).resolves.toBe('already-visible');
-    expect(scrollToDecisionCard).toHaveBeenCalledTimes(1);
-    await expect(holder.current!.scrollToDecisionCard('dec_missing')).resolves.toBe('not-found');
   });
 });

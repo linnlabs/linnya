@@ -1,55 +1,59 @@
+import {
+  isDecisionCardVisibleInViewport,
+  resolveDecisionCardTargetScrollOffset,
+} from '../functions/decisionCardJump';
+
 const NON_TEXT_INPUT_TYPES = new Set([
   'button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit',
 ]);
 
-function isContentEditableElement(element: HTMLElement): boolean {
-  if (element.isContentEditable) return true;
-  const attr = element.getAttribute('contenteditable');
-  return attr === '' || attr === 'true' || attr === 'plaintext-only';
-}
-
 export function isTextEntryElement(element: Element | null): boolean {
   if (!(element instanceof HTMLElement)) return false;
-  if (isContentEditableElement(element)) return true;
-  if (element instanceof HTMLTextAreaElement) {
-    return !element.disabled && !element.readOnly;
-  }
+  const editable = element.getAttribute('contenteditable');
+  if (element.isContentEditable || editable === '' || editable === 'true' || editable === 'plaintext-only') return true;
+  if (element instanceof HTMLTextAreaElement) return !element.disabled && !element.readOnly;
   if (element instanceof HTMLInputElement) {
-    if (element.disabled || element.readOnly) return false;
-    return !NON_TEXT_INPUT_TYPES.has(element.type.toLowerCase());
+    return !element.disabled && !element.readOnly && !NON_TEXT_INPUT_TYPES.has(element.type.toLowerCase());
   }
   return false;
 }
 
-export function findDecisionCardElement(
-  container: ParentNode,
-  decisionCardId: string,
-): HTMLElement | null {
-  const candidates = container.querySelectorAll<HTMLElement>('[data-decision-id]');
-  for (const candidate of candidates) {
-    if (candidate.dataset.decisionId === decisionCardId) return candidate;
+export function findDecisionCardElement(container: ParentNode, decisionCardId: string): HTMLElement | null {
+  for (const el of container.querySelectorAll<HTMLElement>('[data-decision-id]')) {
+    if (el.dataset.decisionId === decisionCardId) return el;
   }
   return null;
 }
 
-export function findDecisionCardFocusTarget(cardElement: HTMLElement): HTMLElement {
-  return cardElement.querySelector<HTMLElement>('.decision-card__title[tabindex="-1"]') ?? cardElement;
-}
-
 /**
- * 读取对话滚动容器的真实可视垂直范围：扣除底部 sticky 输入区，
- * 避免卡片被输入框遮住时仍被误判为“已在可视区内”。
+ * 卡片已挂载时返回目标 scrollTop；若 skipIfVisible 且卡片完整落在可视区（扣除底部 sticky 输入区）内则返回 'visible'；未挂载返回 null。
  */
-export function readDecisionCardViewportBounds(
+export function resolveMountedDecisionCardScroll(
   scrollElement: HTMLElement,
-): { readonly viewportTop: number; readonly viewportBottom: number } | null {
+  decisionCardId: string,
+  skipIfVisible: boolean,
+): number | 'visible' | null {
   const scrollRect = scrollElement.getBoundingClientRect();
-  if (scrollRect.height <= 0) return null;
-  const viewportTop = scrollRect.top + scrollElement.clientTop;
+  const card = scrollRect.height > 0 ? findDecisionCardElement(scrollElement, decisionCardId) : null;
+  if (!card) return null;
   const footer = scrollElement.querySelector('.panel-footer');
   const footerRect = footer instanceof HTMLElement ? footer.getBoundingClientRect() : null;
+  const viewportTop = scrollRect.top + scrollElement.clientTop;
   const viewportBottom = footerRect && footerRect.height > 0
     ? Math.min(scrollRect.bottom, footerRect.top)
     : scrollRect.bottom;
-  return { viewportTop, viewportBottom };
+  const rect = card.getBoundingClientRect();
+  if (skipIfVisible && isDecisionCardVisibleInViewport({
+    cardTop: rect.top,
+    cardBottom: rect.bottom,
+    viewportTop,
+    viewportBottom,
+  })) return 'visible';
+  return resolveDecisionCardTargetScrollOffset({
+    scrollTop: scrollElement.scrollTop,
+    scrollHeight: scrollElement.scrollHeight,
+    clientHeight: scrollElement.clientHeight,
+    viewportTop,
+    cardTop: rect.top,
+  });
 }

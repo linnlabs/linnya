@@ -1,12 +1,19 @@
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 import type { DecisionCard } from '@app/schemas/conversation-decisions';
-import type { DecisionCardJumpRequest } from '../definitions/decisionCardNavigation';
 
 /** 还没提交的选择。虚拟列表会卸载离开视口的卡片，草稿留在这里才不会丢。 */
 export interface DecisionDraft {
   readonly optionId: string | null;
   readonly note: string;
+}
+
+/** 一次性定位到指定决策卡的请求；requestId 递增，确保重复点击同一张卡也能再次触发。 */
+export interface DecisionCardJumpRequest {
+  readonly requestId: number;
+  readonly conversationId: string;
+  readonly decisionCardId: string;
+  readonly initialActiveElement: Element | null;
 }
 
 export const useDecisionCardStore = defineStore('conversation-decision-cards', () => {
@@ -36,20 +43,12 @@ export const useDecisionCardStore = defineStore('conversation-decision-cards', (
     drafts.value = next;
   }
 
-  function requestJump(conversationId: string, decisionCardId: string): DecisionCardJumpRequest {
-    const request: DecisionCardJumpRequest = {
-      requestId: ++nextJumpRequestId,
-      conversationId,
-      decisionCardId,
-    };
-    pendingJump.value = request;
-    return request;
+  function requestJump(conversationId: string, decisionCardId: string, initialActiveElement: Element | null): void {
+    pendingJump.value = { requestId: ++nextJumpRequestId, conversationId, decisionCardId, initialActiveElement };
   }
 
   function consumeJump(requestId: number): void {
-    if (pendingJump.value?.requestId === requestId) {
-      pendingJump.value = null;
-    }
+    if (pendingJump.value?.requestId === requestId) pendingJump.value = null;
   }
 
   function clearJump(): void {
@@ -57,15 +56,7 @@ export const useDecisionCardStore = defineStore('conversation-decision-cards', (
   }
 
   return {
-    cardsByConversation,
-    drafts,
-    pendingJump,
-    replaceCards,
-    applyCard,
-    setDraft,
-    clearDraft,
-    requestJump,
-    consumeJump,
-    clearJump,
+    cardsByConversation, drafts, pendingJump,
+    replaceCards, applyCard, setDraft, clearDraft, requestJump, consumeJump, clearJump,
   };
 });

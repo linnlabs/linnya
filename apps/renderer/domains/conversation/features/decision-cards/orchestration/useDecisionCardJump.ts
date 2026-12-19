@@ -1,111 +1,90 @@
 import { nextTick, watch } from 'vue';
 import type { ConversationContentPhase } from '../../../functions/conversationContentPhase';
-import type {
-  DecisionCardJumpRequest,
-  DecisionCardLocateResult,
-} from '../definitions/decisionCardNavigation';
-import { shouldMoveFocusToDecisionCard } from '../functions/decisionCardJump';
-import { useDecisionCardStore } from '../store/decisionCardStore';
-import { findDecisionCardFocusTarget, isTextEntryElement } from './decisionCardElement';
-import {
-  consumeDecisionCardJump,
-  readDecisionCardJumpFocusSnapshot,
-} from './requestDecisionCardJump';
+import { useDecisionCardStore, type DecisionCardJumpRequest } from '../store/decisionCardStore';
+import { findDecisionCardElement, isTextEntryElement } from './decisionCardElement';
 
-function isAbortError(value: unknown): boolean {
-  return value instanceof Error && value.name === 'AbortError';
+/** 发起一次定位到决策卡的请求；由导航层在打开对话提交后调用，由对话宿主一次性消费。 */
+export function requestDecisionCardJump(conversationId: string, decisionCardId: string): void {
+  useDecisionCardStore().requestJump(
+    conversationId,
+    decisionCardId,
+    typeof document !== 'undefined' ? document.activeElement : null,
+  );
 }
 
-function applyDecisionCardFocus(requestId: number, cardElement: HTMLElement | null): void {
+export function clearDecisionCardJump(): void {
+  useDecisionCardStore().clearJump();
+}
+
+/** 定位完成时，焦点已在目标卡内或用户后来点进了另一个文字输入框就不移焦点，其余都移到卡片标题。 */
+function focusDecisionCard(request: DecisionCardJumpRequest, cardElement: HTMLElement | null): void {
   if (!cardElement || typeof document === 'undefined') return;
-  const activeElement = document.activeElement;
-  const snapshot = readDecisionCardJumpFocusSnapshot(requestId);
-  const shouldMove = shouldMoveFocusToDecisionCard({
-    activeElementIsTextEntry: isTextEntryElement(activeElement),
-    activeElementInsideTargetCard: activeElement !== null && cardElement.contains(activeElement),
-    activeElementChangedSinceRequest: snapshot ? activeElement !== snapshot.initialActiveElement : true,
-    userTypedSinceRequest: snapshot?.userTypedSinceRequest ?? false,
-  });
-  if (!shouldMove) return;
-  findDecisionCardFocusTarget(cardElement).focus({ preventScroll: true });
+  const active = document.activeElement;
+  if (active && cardElement.contains(active)) return;
+  if (active !== request.initialActiveElement && isTextEntryElement(active)) return;
+  (cardElement.querySelector<HTMLElement>('.decision-card__title[tabindex="-1"]') ?? cardElement)
+    .focus({ preventScroll: true });
 }
 
-export interface UseDecisionCardJumpParams {
+/** 对话宿主消费一次性决策卡定位请求：就绪后退出子运行详情，通过主时间线导航锁定位并移焦。 */
+export function useDecisionCardJump(params: {
   readonly isActive: () => boolean;
   readonly conversationId: () => string | null;
   readonly contentPhase: () => ConversationContentPhase;
-  readonly isViewLoadFailed: () => boolean;
   readonly hasSubrunDetail: () => boolean;
   readonly closeSubrunDetail: () => void;
-  readonly canLocate: () => boolean;
+  readonly getLocator: () => ((decisionCardId: string, signal: AbortSignal) => Promise<boolean>) | null;
   readonly runNavigation: (navigate: (signal: AbortSignal) => Promise<void>) => Promise<void>;
-  readonly locateCard: (decisionCardId: string, signal: AbortSignal) => Promise<DecisionCardLocateResult>;
-  readonly readCardElement: (decisionCardId: string) => HTMLElement | null;
-}
-
-/**
- * 对话宿主消费一次性决策卡定位请求：
- * 等对话内容就绪、若正停在子运行详情则先退出，再通过主时间线的虚拟滚动和导航锁完成定位与聚焦。
- */
-export function useDecisionCardJump(params: UseDecisionCardJumpParams): void {
+  readonly containerElement: () => ParentNode | null;
+}): void {
   const store = useDecisionCardStore();
   let inFlightRequestId: number | null = null;
 
-  async function executeJump(request: DecisionCardJumpRequest): Promise<void> {
+  async function executeJump(
+    request: DecisionCardJumpRequest,
+    locate: (decisionCardId: string, signal: AbortSignal) => Promise<boolean>,
+  ): Promise<void> {
     try {
       await params.runNavigation(async (signal) => {
-        const outcome = await params.locateCard(request.decisionCardId, signal);
-        if (signal.aborted) return;
-        if (outcome !== 'scrolled' && outcome !== 'already-visible') return;
+        const located = await locate(request.decisionCardId, signal);
+        if (signal.aborted || !located) return;
         await nextTick();
-        if (signal.aborted) return;
-        applyDecisionCardFocus(request.requestId, params.readCardElement(request.decisionCardId));
+        const container = params.containerElement();
+        if (!signal.aborted && container) {
+          focusDecisionCard(request, findDecisionCardElement(container, request.decisionCardId));
+        }
       });
-    } catch (caught: unknown) {
-      if (!isAbortError(caught)) {
+    } catch (error: unknown) {
+      if (!(error instanceof Error && error.name === 'AbortError')) {
         console.warn('[DecisionCards] 定位到决策卡失败', {
-          conversationId: request.conversationId,
-          decisionCardId: request.decisionCardId,
-          error: caught,
+          conversationId: request.conversationId, decisionCardId: request.decisionCardId, error,
         });
       }
     } finally {
-      if (inFlightRequestId === request.requestId) {
-        inFlightRequestId = null;
-      }
-      consumeDecisionCardJump(request.requestId);
+      if (inFlightRequestId === request.requestId) inFlightRequestId = null;
+      store.consumeJump(request.requestId);
     }
   }
 
   watch(
     () => [
-      store.pendingJump,
-      params.isActive(),
-      params.conversationId(),
-      params.contentPhase(),
-      params.isViewLoadFailed(),
-      params.hasSubrunDetail(),
-      params.canLocate(),
+      store.pendingJump, params.isActive(), params.conversationId(),
+      params.contentPhase(), params.hasSubrunDetail(), params.getLocator(),
     ] as const,
-    ([request, isActive, conversationId, contentPhase, isViewLoadFailed, hasSubrunDetail, canLocate]) => {
+    ([request, isActive, conversationId, contentPhase, hasSubrunDetail, locate]) => {
       if (!request || !isActive || conversationId !== request.conversationId) return;
-      if (isViewLoadFailed) {
-        consumeDecisionCardJump(request.requestId);
+      if (contentPhase !== 'history-loading' && contentPhase !== 'ready') {
+        store.consumeJump(request.requestId);
         return;
       }
-      if (contentPhase === 'history-loading') return;
-      if (contentPhase !== 'ready') {
-        consumeDecisionCardJump(request.requestId);
-        return;
-      }
+      if (contentPhase !== 'ready') return;
       if (hasSubrunDetail) {
         params.closeSubrunDetail();
         return;
       }
-      if (!canLocate || inFlightRequestId === request.requestId) return;
-
+      if (!locate || inFlightRequestId === request.requestId) return;
       inFlightRequestId = request.requestId;
-      void executeJump(request);
+      void executeJump(request, locate);
     },
     { immediate: true, flush: 'post' },
   );

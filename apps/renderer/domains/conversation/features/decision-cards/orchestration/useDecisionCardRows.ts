@@ -4,17 +4,15 @@ import type { ConversationVisualRow } from '../../../ui/messageCanvas';
 import { insertDecisionCardRows } from '../functions/insertDecisionCardRows';
 import { useConversationDecisionCards } from './useConversationDecisionCards';
 
-export interface DecisionCardRowsController {
-  readonly rows: ComputedRef<ConversationVisualRow[]>;
-  ensureCardsForJump(decisionCardId: string, signal?: AbortSignal): Promise<readonly DecisionCard[]>;
-}
-
 /** 主时间线接线：折叠投影之后插入决策卡那一行。Subrun 详情不插。 */
 export function useDecisionCardRows(input: {
   readonly conversationId: () => string;
   readonly rows: Readonly<Ref<ConversationVisualRow[]>>;
-}): DecisionCardRowsController {
-  const { cards, ensureCardsForJump } = useConversationDecisionCards(input.conversationId);
+}): {
+  readonly rows: ComputedRef<ConversationVisualRow[]>;
+  readonly refreshForJump: () => Promise<readonly DecisionCard[]>;
+} {
+  const { cards, refreshForJump } = useConversationDecisionCards(input.conversationId);
   let previousRows: ReadonlyMap<string, ConversationVisualRow> = new Map();
   const rows = computed(() => {
     const nextRows = insertDecisionCardRows({
@@ -24,5 +22,5 @@ export function useDecisionCardRows(input: {
     previousRows = new Map(nextRows.map(row => [row.key, row]));
     return [...nextRows];
   });
-  return { rows, ensureCardsForJump };
+  return { rows, refreshForJump };
 }
