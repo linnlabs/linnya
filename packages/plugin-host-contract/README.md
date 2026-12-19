@@ -354,6 +354,12 @@ Renderer 的 `projectOverviewPage` 可声明一个项目概览页。页 ID 归�
 
 Backend 的 `projectTemplates` 声明插件内稳定的模板 ID、名称和说明的文案键、可选文本图标以及初始化入口。Host 仅列出启用插件的模板，并在项目创建提交后交付项目 ID 和选中的模板 ID。插件可以报告失败的具体步骤；调用结果仍含已建项目 ID。
 
+### 项目工作项
+
+Backend 的 `projectWorkItems` 让插件说明每个项目有多少工作项、各到哪一步、哪些等用户处理，供宿主的跨项目汇总使用。`read(projectIds)` 一次给出全部项目，每个项目恰好一条；没有来源返回 `no_source`，读不出来就抛错，不要用空结果代替。宿主会在界面打开和数据变化时反复调用，读取不能产生写入，也不应按项目逐个扫描。
+
+“等用户处理”的规则由插件沿用自己的查询，宿主不另算。待办带 `documentId` 与 `recordId`，宿主打开文档时把后者放进导航参数 `recordId`，由插件的 file handler 定位。
+
 ### 项目资产与记录查询
 
 `projectReadRuntime.listProjectAssetOriginalNames(projectId, assetIds)` 返回以资产 ID 为键的原名，只包含当前活动项目可用且有原名的资产。文件选择导入取来源 basename，字节上传在接管时传 `fileName`，先准备字节再登记归属时可传 `fileNames`。同一项目同内容取第一次登记的名字，其他项目独立。生成或旧资产缺少原名时省略。
