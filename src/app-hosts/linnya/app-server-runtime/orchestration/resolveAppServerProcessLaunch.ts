@@ -73,7 +73,7 @@ export async function resolveAppServerProcessLaunch(input: {
     workingDirectory: input.backendFacts.packaged
       ? input.backendFacts.runtimePathRoots.appDataRoot
       : input.backendFacts.runtimePathRoots.developmentRoot,
-    environment: createAppServerProcessEnvironment(input.processEnvironment),
+    environment: createAppServerProcessEnvironment(input.processEnvironment, input.backendFacts.platform),
     bootstrapBytes: encodeAppServerBootstrap({
       schema_version: APP_SERVER_BOOTSTRAP_SCHEMA_VERSION,
       host_kind: input.hostKind,

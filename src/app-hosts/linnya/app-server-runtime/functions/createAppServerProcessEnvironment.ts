@@ -75,11 +75,14 @@ const APP_SERVER_ENVIRONMENT_KEYS = Object.freeze([
  */
 export function createAppServerProcessEnvironment(
   source: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
 ): Readonly<Record<string, string>> {
   const environment: Record<string, string> = {};
   for (const key of APP_SERVER_ENVIRONMENT_KEYS) {
     const value = source[key];
     if (typeof value === 'string') environment[key] = value;
   }
+  // 多图上传的 Buffer 释放后，macOS 仍可能缓存数百 MiB 空闲大块。只在 App Server 启动时关闭这层缓存。
+  if (platform === 'darwin') environment.MallocLargeCache = '0';
   return Object.freeze(environment);
 }
