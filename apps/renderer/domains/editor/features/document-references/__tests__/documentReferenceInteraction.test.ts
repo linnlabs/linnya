@@ -12,6 +12,7 @@ import { EDITOR_MESSAGE_CATALOG } from '../../../definitions/editorMessageCatalo
 import { createMarkdownDocumentExtensions } from '@linnya/markdown-document-core';
 import type { DocumentReferencePresentation } from '@app/schemas';
 import { createDocumentReferenceExtension } from '../orchestration/createDocumentReferenceExtension';
+import { formatDocumentReferenceMarkdown } from '../functions/documentReferenceMarkdown';
 import { createDocumentReferenceNodeView } from '../ui/createDocumentReferenceNodeView';
 import { createDocumentReferenceSuggestionView } from '../ui/createDocumentReferenceSuggestionView';
 import type { DocumentReferenceUiPort } from '../definitions/documentReferenceUi';
@@ -59,6 +60,12 @@ function port() {
 const wholeDocument = { documentId: 'target', referenceId: 'ref', blockId: null };
 const fromSource = { readSourceDocumentId: () => 'source' };
 describe('document reference interaction', () => {
+  it('writes readable Unicode paths through the shared reference path encoding', () => {
+    expect(formatDocumentReferenceMarkdown({
+      documentId: 'target', title: '待定事项.md', nodeType: 'document',
+      path: 'workspace:/工作底稿/待定事项（建议） (100%) #1.md', status: 'available',
+    })).toBe('[待定事项.md](workspace:/工作底稿/待定事项（建议）%20%28100%25%29%20%231.md)');
+  });
   it('uses the production content schema and keeps reference IDs through JSON reload', () => {
     const f = port();
     const editor = new Editor({
