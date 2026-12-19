@@ -67,6 +67,7 @@ window rows + live messages
   -> selectors 合成 activeMessages
   -> useAppendOnlyConversationVisualRows（消息行）
   -> features/turn-work-fold 的 useTurnWorkFoldRows（终态折叠投影）
+  -> features/decision-cards 的 useDecisionCardRows（决策卡插到所属运行的末尾）
   -> ConversationVisualRow[]
   -> useTanstackConversationVirtualizer
   -> VirtualConversationCanvas（只适配 placement / measureElement）
@@ -79,7 +80,7 @@ window rows + live messages
 `functions/removalViewportAnchor.ts` 记下被删行之后第一条保留行的位置，测量后恢复，正在读的回答不会跳动。
 时间线索引、`scrollToMessage` 仍读未折叠的消息行。
 
-`ConversationVisualRow` 是消息画布的唯一展示 item，粒度为一条可见 message（`kind: 'message'`），主时间线另有终态折叠行（`kind: 'turn-work-fold'`）。主时间线把它作为唯一虚拟 item；Subrun 详情把它作为普通文档流 row。每行携带稳定 `key`、`visualTurnId`、turn 边界、估高和 bounded 标记。父工具下的 subrun collection 属于工具消息 leaf，内部展开由 `SubrunCard/UiCardGroup` 自己管理，不提升为额外顶层 visual-row。
+`ConversationVisualRow` 是消息画布的唯一展示 item，粒度为一条可见 message（`kind: 'message'`），主时间线另有终态折叠行（`kind: 'turn-work-fold'`）和[决策卡](../../features/decision-cards/README.md)行（`kind: 'decision-cards'`）。主时间线把它作为唯一虚拟 item；Subrun 详情把它作为普通文档流 row。每行携带稳定 `key`、`visualTurnId`、turn 边界、估高和 bounded 标记。父工具下的 subrun collection 属于工具消息 leaf，内部展开由 `SubrunCard/UiCardGroup` 自己管理，不提升为额外顶层 visual-row。
 
 TanStack 仍是主时间线几何的唯一 owner。`VirtualConversationCanvas` 只能把 visible item 转成 placement，不能复制共享 row 模板；`ConversationMessageCanvas` 只接收 placement，不能 import TanStack 或写滚动位置。Subrun 详情不需要虚拟化，也不得因此绕开共享 row、直接循环 `Message.vue` 或另加统一消息 `gap`。
 

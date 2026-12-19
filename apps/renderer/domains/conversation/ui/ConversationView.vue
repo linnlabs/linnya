@@ -91,6 +91,7 @@ import { CONVERSATION_RENDER_SCHEDULING_PORT_KEY } from '../definitions/conversa
 import type { ConversationUiWindowLeadingTurn, ConversationVisualTurnId } from '@app/schemas';
 import { useRunStatusRow } from '../shared/execution-presentation';
 import { useTurnWorkFoldRows } from '../features/turn-work-fold';
+import { useDecisionCardRows } from '../features/decision-cards';
 import { readToolMessageActivity, readToolMessageStatusFacts } from './tools/registry';
 
 /**
@@ -251,7 +252,10 @@ const turnWorkFold = useTurnWorkFoldRows({
   foldRowEstimatedHeight: () => estimationRegistry.message.min,
   isDeliverableTool: message => readToolMessageActivity(message) === 'image',
 });
-const displayRows = turnWorkFold.rows;
+const displayRows = useDecisionCardRows({
+  conversationId: () => props.conversationId,
+  rows: turnWorkFold.rows,
+});
 const handleToggleWorkFold = (rootUserMessageId: string): Promise<void> => {
   holdReadingPosition();
   return turnWorkFold.toggle(rootUserMessageId);
