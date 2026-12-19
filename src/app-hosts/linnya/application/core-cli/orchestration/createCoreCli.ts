@@ -62,7 +62,9 @@ export function createCoreCli(
 ): BackendPluginCliContribution {
   return {
     prepare({ argv, conversationRoot }) {
-      const [command, ...args] = argv;
+      const [command, ...rest] = argv;
+      // Agent 习惯先问子命令怎么写（decisions create --help）：凡以 --help 结尾，都给这条命令的用法。
+      const args = rest[rest.length - 1] === '--help' ? ['--help'] : rest;
       if (command === 'delegations') return prepareDelegationsCli(args, conversationRoot, fileReader, readDelegations);
       if (command === 'schedules') return prepareSchedulesCli(db, args, readScheduledTasks);
       if (command === 'progress') return prepareProgressCli(db, args);

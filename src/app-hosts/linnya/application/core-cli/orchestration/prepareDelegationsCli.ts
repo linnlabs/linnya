@@ -27,7 +27,7 @@ export function prepareDelegationsCli(
   reader: PhysicalFileReaderPort,
   readCommands?: () => DelegationCommandPort | undefined
 ): BackendPluginCliPreparation {
-  if (argv[argv.length - 1] === '--help')
+  if (argv.length === 1 && argv[0] === '--help')
     return {
       status: 'completed',
       result: { exitCode: 0, stdout: `${DELEGATIONS_USAGE}\n`, stderr: '' },

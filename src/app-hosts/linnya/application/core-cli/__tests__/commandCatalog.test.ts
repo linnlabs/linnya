@@ -40,6 +40,13 @@ describe('linnya 命令目录（对话 Shell 一侧）', () => {
     }
   });
 
+  it('先问子命令怎么写时给出这条命令的用法，不当成写错', () => {
+    for (const argv of [['decisions', 'create'], ['delegations', 'start'], ['schedules', 'create'], ['progress', 'set'], ['image', 'cutout'], ['conversations', 'show']]) {
+      expect(prepare([...argv, '--help']), argv.join(' ')).toEqual(prepare([argv[0], '--help']));
+      expect(prepare([...argv, '--help']), argv.join(' ')).toMatchObject({ status: 'completed', result: { exitCode: 0, stderr: '' } });
+    }
+  });
+
   it('目录里的 Shell 命令都有实现，目录外的名字才落到整份帮助', () => {
     for (const command of LINNYA_COMMANDS.filter(entry => entry.environment === 'agent_shell')) {
       const preparation = prepare([command.name, '--definitely-not-an-option']);

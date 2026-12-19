@@ -13,7 +13,7 @@
 
 外部终端里的 `linnya`（对话控制，见 [Linnya CLI](../../../../../apps/linnya-cli/README.md)）和这里的内建命令同名，命令集不同。两边共用 `@app/schemas/linnya-commands` 的命令目录：
 
-- `linnya --help` 在本环境各命令的用法之后，附上与外部终端一字不差的总览，写明每条命令在哪种环境可用。
+- `linnya --help` 在本环境各命令的用法之后，附上与外部终端一字不差的总览，写明每条命令在哪种环境可用。命令或子命令以 `--help` 结尾时，一律返回这条命令的用法，由 `createCoreCli` 在入口统一处理。
 - 在 Shell 里调用外部终端的命令（例如 `linnya send`）时，退出码 2，stderr 只有一句去处，不倒出整份用法；目录外的名字才输出完整帮助。
 - 新增或删除命令要在目录里登记，`__tests__/commandCatalog.test.ts` 核对目录与实际分发一致。
 
