@@ -44,4 +44,4 @@ Agent 有了方案、推荐和可看的材料，需要别人拍板时，提交�
 
 ## 装配
 
-`ConversationDecisionCollaborators` 需要派活关系读取和送达两个端口，由组合根的 `conversationDecisionCollaborators` 提供。没有提供时命令返回 `unavailable`，HTTP 返回 503，不写入任何卡片。送达状态变化后，送达一方要调用 `notifyConversationDecisionsChanged(db)`，界面才会把“等待送达”换成“已送达”。
+`ConversationDecisionCollaborators` 需要派活关系读取和送达两个端口，由 `src/electron-main/routes/index.ts` 装配时传入。界面的重读信号合并了三个来源：卡片自身变化、送达登记变化（“等待送达”换成“已送达”）和模型目录变化（主控不可用时卡片改归用户）。

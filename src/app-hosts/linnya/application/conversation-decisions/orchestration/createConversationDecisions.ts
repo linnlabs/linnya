@@ -3,6 +3,7 @@ import {
   DecisionAnswerRequestSchema,
   DecisionCardSchema,
   DecisionProposalSchema,
+  DecisionRecommendationSchema,
   type DecisionAnswerRequest,
   type DecisionAnswerResponse,
   type DecisionCard,
@@ -156,8 +157,10 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
     async forward(caller, id, recommendation) {
       const target = leadDelegation(caller, id);
       if (!target.ok) return target;
+      const advice = DecisionRecommendationSchema.safeParse(recommendation);
+      if (!advice.success) return reject('invalid_proposal', `recommendation: ${advice.error.issues[0].message}`);
       const forwarded = store.forward(id, {
-        conversation_id: caller.conversationId, run_id: caller.runId, recommendation, forwarded_at: now(),
+        conversation_id: caller.conversationId, run_id: caller.runId, recommendation: advice.data, forwarded_at: now(),
       });
       if (!forwarded) return reject('not_open', '这张决策卡刚刚已有答复或已转交。');
       input.onChanged();

@@ -988,7 +988,9 @@ export async function configureRoutes(
       subscribe(listener) {
         const decisions = subscribeConversationDecisions(db, listener);
         const deliveries = subscribeConversationDeliveries(db, listener);
-        return () => { decisions(); deliveries(); };
+        // 主控没有可用模型时，卡片改归用户处理，打开着的对话也要换成可答的样子。
+        const models = modelCatalog.onUserModelCatalogChanged(() => listener());
+        return () => { decisions(); deliveries(); models(); };
       },
       publish: () => dependencies.rendererIntegration.publishConversationDecisionsChanged(),
       onPublishFailure: error => logger.warn('[ConversationDecisions] 决策卡失效信号发送失败', {

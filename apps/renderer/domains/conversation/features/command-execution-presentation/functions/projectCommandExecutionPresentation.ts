@@ -60,10 +60,11 @@ export function projectCommandExecutionCompactStep(
 ): ToolCompactStepPresentation {
   if (input.sourceToolName === 'shell' && input.uiKey === 'shell') {
     if (input.status === 'error') {
+      const description = readShellLifecycleArguments(input.args)?.description;
       return {
-        title: createConversationToolLocalizedTextDescriptor(
-          'conversation.tool.command.failed',
-        ),
+        title: description
+          ? createConversationToolLocalizedTextDescriptor('conversation.tool.command.descriptionFailed', { description })
+          : createConversationToolLocalizedTextDescriptor('conversation.tool.command.failed'),
       };
     }
     if (input.status === 'loading') {
