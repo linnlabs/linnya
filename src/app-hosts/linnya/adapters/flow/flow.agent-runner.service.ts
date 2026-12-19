@@ -254,13 +254,15 @@ export class AgentRunnerService {
     const signal = runHandle.signal;
     const { sequencer, realtimeSink, runtimeEventSink } = hostPorts;
     const executionStartedAtMs = Date.now();
-    const userMessageId = runRequest.recoveryInputs?.deliveryEventIds ? undefined : resolveExecutionUserMessageId(history, newEvents);
+    const openingNotificationId = runRequest.recoveryInputs?.deliveryEventIds?.[0];
+    const userMessageId = openingNotificationId ? undefined : resolveExecutionUserMessageId(history, newEvents);
     const lifecycleCoordinator = new RunLifecycleCoordinator({
       executionId: sequencer.getExecutionId(),
       conversationId,
       turnId,
       options,
       ...(userMessageId ? { userMessageId } : {}),
+      ...(openingNotificationId ? { openingNotificationId } : {}),
     });
     const steers = this.runtime.pendingUserInputs?.portFor(runHandle.runId);
     const notices = this.runtime.claimRevocationNotices;
@@ -270,8 +272,9 @@ export class AgentRunnerService {
       && recoveryInputs.options?.run_lane !== 'auxiliary' && recoveryInputs.options?.event_visibility !== 'none'
       && !runCompletesWithoutModel(recoveryInputs.options)
       ? bindPendingNotifications(start => [
-          ...(notices?.pending(conversationId, runHandle.runId) ?? []),
+          // 送达排在前面：它可能是开启这一轮的那条提醒，前面不能再有本轮的其他行。
           ...(deliveries?.pending(recoveryInputs, start) ?? []),
+          ...(notices?.pending(conversationId, runHandle.runId) ?? []),
         ])
       : undefined;
     const scopedRuntimeEventSink: graph.RuntimeEventSink = (event, source) =>

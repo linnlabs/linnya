@@ -95,11 +95,16 @@ it('首次回复只用持久围栏，用户计数为零，事务回滚不产生�
       .prepare('SELECT user_message_count FROM conversations WHERE conversation_id=?')
       .get(conversationId)
   ).toEqual({ user_message_count: 0 });
+  // 没有用户消息，这一轮由这条提醒开启：界面按它划分轮次，结算也写在它上面。
   expect(
     f.db
-      .prepare(`SELECT role FROM conversation_ui_messages WHERE message_type='context_injection'`)
+      .prepare(
+        `SELECT role, json_extract(payload_json,'$.opens_turn') AS opens,
+          json_extract(payload_json,'$.agent_work.outcome') AS outcome
+        FROM conversation_ui_messages WHERE message_type='context_injection'`
+      )
       .all()
-  ).toEqual([{ role: 'system' }]);
+  ).toEqual([{ role: 'system', opens: 1, outcome: 'completed' }]);
 });
 
 it('首批通知的断点失败则事件和送达标记一起回滚，恢复原轮仍使用原通知身份', async () => {

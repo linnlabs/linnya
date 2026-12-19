@@ -138,8 +138,11 @@ function mergeWindowMessageWithLivePatch(
     case 'partial_answer':
       if (!isAnswerMessage(livePatch)) return windowMessage;
       return mergeAnswerMessage(windowMessage, livePatch);
-    case 'client_notice':
     case 'context_injection':
+      // 开启一轮的提醒和用户消息一样带着本轮的用量与结算，运行中由实时一侧补上。
+      if (livePatch.type !== 'context_injection' || !livePatch.metadata.opens_turn) return windowMessage;
+      return { ...windowMessage, metadata: { ...windowMessage.metadata, ...livePatch.metadata } };
+    case 'client_notice':
     case 'command_permission_change':
       return windowMessage;
     case 'execution_notice':

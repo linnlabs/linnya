@@ -328,7 +328,7 @@ describe('useTanstackConversationVirtualizer', () => {
     await nextTick();
 
     expect(fixture.adapter.timelinePositions.value).toEqual([
-      { visualTurnId: 'visual_turn_a', top: 12, height: 100, measured: false },
+      { visualTurnId: 'visual_turn_a', startsUserTurn: false, top: 12, height: 100, measured: false },
     ]);
     await expect(fixture.adapter.scrollToVisualTurn(
       ConversationVisualTurnIdSchema.parse('visual_turn_a'),

@@ -1461,7 +1461,7 @@ describe('长运行：窗口之前最近的一轮跟着窗口移动', () => {
   it('打开只读尾部时记下这一轮；往前翻到用户消息、往后翻裁掉它之后都指向正确的一轮', async () => {
     const store = useMessageWindowStore();
     const agentWork = { duration_ms: 2_125_000, ended_at: 9, outcome: 'completed' as const };
-    const turn = { user_message_id: 'user-long', agent_work: agentWork };
+    const turn = { root_message_id: 'user-long', agent_work: agentWork };
     const step = (sortSeq: number): UiMessageDto => createMessageDto({ message_id: `step-${sortSeq}`, sort_seq: sortSeq });
     const steps = (from: number, to: number): UiMessageDto[] => (
       Array.from({ length: to - from + 1 }, (_, index) => step(from + index))

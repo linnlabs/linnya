@@ -877,16 +877,16 @@ describe('窗口之前最近的一轮', () => {
       const tail = readTail(db, 'long-run', 80);
       if (tail.status !== 'ready') throw new Error('expected ready window');
       expect(tail.messages.some(message => message.message_type === 'user_input')).toBe(false);
-      expect(tail.leading_turn).toEqual({ user_message_id: 'user-2', agent_work: agentWork });
+      expect(tail.leading_turn).toEqual({ root_message_id: 'user-2', agent_work: agentWork });
       // 往前翻到插话所在的一页：这一页开头仍属于第二轮，不是“插话开启的一轮”。
       const middle = readBefore(db, 'long-run', 144, 80);
       if (middle.status !== 'ready') throw new Error('expected ready window');
       expect(middle.messages.some(message => message.message_id === 'steer')).toBe(true);
-      expect(middle.leading_turn).toEqual({ user_message_id: 'user-2', agent_work: agentWork });
+      expect(middle.leading_turn).toEqual({ root_message_id: 'user-2', agent_work: agentWork });
       // 窗口正好从第二轮的用户消息开始：它之前最近的一轮是第一轮，那一轮没有结算。
       const fromRoot = readAfter(db, 'long-run', 2, 80);
       if (fromRoot.status !== 'ready') throw new Error('expected ready window');
-      expect(fromRoot.leading_turn).toEqual({ user_message_id: 'user-1' });
+      expect(fromRoot.leading_turn).toEqual({ root_message_id: 'user-1' });
       // 从会话开头开始的窗口之前没有任何一轮。
       const head = readBefore(db, 'long-run', 3, 80);
       if (head.status !== 'ready') throw new Error('expected ready window');
@@ -1007,7 +1007,7 @@ describe('按收起的轮次读取窗口', () => {
       const rest = ready(readAfter(db, 'long', lastSeq, 200, expanded));
       expect(ids(rest).slice(-5)).toEqual(['tool-199', 'answer-2', 'user-3', 'say-stopped', 'tool-stopped']);
       // 这一页从长运行中段开始，带回它的用户消息身份与结算。
-      expect(rest.leading_turn).toEqual({ user_message_id: 'user-2', agent_work: agentWork });
+      expect(rest.leading_turn).toEqual({ root_message_id: 'user-2', agent_work: agentWork });
       expect(rest.foldable_turn_ids).toEqual(['user-2']);
 
       // 对话没有新内容、收起范围也没变时，后台刷新不重读。
@@ -1029,7 +1029,7 @@ describe('按收起的轮次读取窗口', () => {
       const tail = ready(readTail(db, 'long', 4, scope));
       expect(ids(tail)).toEqual(['answer-2', 'user-3', 'say-stopped', 'tool-stopped']);
       expect(tail.has_more_before).toBe(true);
-      expect(tail.leading_turn).toEqual({ user_message_id: 'user-2', agent_work: agentWork });
+      expect(tail.leading_turn).toEqual({ root_message_id: 'user-2', agent_work: agentWork });
       expect(tail.foldable_turn_ids).toEqual(['user-2']);
 
       // 再往前一页越过 400 步过程，直接拿到开启这一轮的用户消息和更早的一轮。
@@ -1042,6 +1042,46 @@ describe('按收起的轮次读取窗口', () => {
       expect(ids(around)).toEqual([
         'user-1', 'answer-1', 'user-2', 'steer', 'answer-2', 'user-3', 'say-stopped', 'tool-stopped',
       ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('系统提醒叫醒的一轮单独收起，窗口从它中段开始时带回它自己的结算', () => {
+    const db = createDb();
+    try {
+      seedLongConversation(db, 'lead');
+      const seedNotification = (messageId: string, sortSeq: number, payload: Record<string, unknown>): void => {
+        seedMessage(db, 'lead', { messageId, sortSeq, messageType: 'context_injection', content: '' });
+        db.prepare("UPDATE conversation_ui_messages SET role = 'system', payload_json = ? WHERE message_id = ?")
+          .run(JSON.stringify({
+            source: 'host', delivery: 'run_start', fence_kind: 'host-notification',
+            summary: { key: 'fixture.reported', params: {} }, ...payload,
+          }), messageId);
+      };
+      const agentWork = { duration_ms: 30_000, ended_at: 12_000, outcome: 'completed' };
+      seedNotification('woken', 408, { opens_turn: true, agent_work: agentWork });
+      seedMessage(db, 'lead', { messageId: 'woken-tool', sortSeq: 409, messageType: 'tool_calls' });
+      db.prepare('UPDATE conversation_ui_messages SET payload_json = ? WHERE message_id = ?').run(JSON.stringify({
+        tool_call_id: 'call-woken', tool_name: 'shell', status: 'success', phase: 'complete',
+        data: { ok: true }, started_at: 40_890, completed_at: 40_900,
+      }), 'woken-tool');
+      // 同一轮里顺带送达的提醒不开启新一轮。
+      seedNotification('alongside', 410, {});
+      seedMessage(db, 'lead', { messageId: 'woken-answer', sortSeq: 411 });
+
+      const scope = { fullTurnIds: [], keptToolNames: [] };
+      const tail = ready(readTail(db, 'lead', 80, scope));
+      // 前一轮被用户停止，过程照旧全部显示；被叫醒的这一轮只收自己的过程。
+      expect(ids(tail).slice(-6)).toEqual([
+        'user-3', 'say-stopped', 'tool-stopped', 'woken', 'alongside', 'woken-answer',
+      ]);
+      expect(tail.foldable_turn_ids).toEqual(['user-2', 'woken']);
+
+      const middle = ready(readTail(db, 'lead', 1, scope));
+      expect(ids(middle)).toEqual(['woken-answer']);
+      expect(middle.leading_turn).toEqual({ root_message_id: 'woken', agent_work: agentWork });
+      expect(middle.foldable_turn_ids).toEqual(['woken']);
     } finally {
       db.close();
     }

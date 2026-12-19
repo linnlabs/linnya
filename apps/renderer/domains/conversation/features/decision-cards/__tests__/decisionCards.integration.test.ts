@@ -7,7 +7,10 @@ import { conversationVisualTurnIdFromUserMessageId } from '@app/schemas';
 import type { DecisionAnswerResponse, DecisionCard as DecisionCardFact } from '@app/schemas/conversation-decisions';
 import type { BaseMessage } from '../../../types';
 import type { ConversationVisualRow } from '../../../ui/messageCanvas';
-import { createTestAnswerMessage, createTestUserMessage } from '../../../testing/functions/createConversationTestMessage';
+import {
+  createTestAnswerMessage, createTestHostNotificationMessage, createTestUserMessage,
+} from '../../../testing/functions/createConversationTestMessage';
+import { projectConversationVisualRows } from '../../../ui/conversationView/logic/projectConversationVisualRows';
 import type { DecisionCardPort } from '../definitions/decisionCardPort';
 import { insertDecisionCardRows } from '../functions/insertDecisionCardRows';
 import { useDecisionCardRows } from '../orchestration/useDecisionCardRows';
@@ -249,6 +252,19 @@ describe('对话里的决策卡', () => {
     const result = insertDecisionCardRows({ rows, cards: [...history, card()], conversationId: 'worker', previousRows: new Map() });
     expect(result[result.length - 1]).toMatchObject({ kind: 'decision-cards', cards: [{ id: 'dec_1' }] });
     expect(reads).toBeLessThanOrEqual(rows.length * 2);
+  });
+
+  it('主控之后又被叫醒几轮，卡片仍留在转交它的那一轮末尾', () => {
+    const woken = (id: string, runId: string) => [
+      createTestHostNotificationMessage({ id, metadata: { run_id: runId, delivery: 'run_start', opens_turn: true } }),
+      createTestAnswerMessage({ id: `${id}-answer`, metadata: { run_id: runId } }),
+    ];
+    const rows = insertDecisionCardRows({
+      rows: projectConversationVisualRows([user, reply('a1'), ...woken('n2', 'run-2'), ...woken('n3', 'run-3')]),
+      cards: [card({ conversation_id: 'lead', run_id: 'run-2' })], conversationId: 'lead', previousRows: new Map(),
+    });
+    expect(rows.map(row => (row.kind === 'message' ? row.payload.id : row.kind)))
+      .toEqual(['user-1', 'a1', 'n2', 'n2-answer', 'decision-cards', 'n3', 'n3-answer']);
   });
 
   it('转交的卡在主控对话里跟着转交它的那轮显示，并带主控的建议', async () => {

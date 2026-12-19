@@ -15,7 +15,7 @@
         <TurnWorkFoldRow
           v-if="item.kind === 'turn-work-fold'"
           :fold="item.fold"
-          @toggle="$emit('toggle-work-fold', item.fold.rootUserMessageId)"
+          @toggle="$emit('toggle-work-fold', item.fold.rootMessageId)"
         />
         <ConversationDecisionCards
           v-else-if="item.kind === 'decision-cards'"
@@ -132,7 +132,7 @@ defineEmits<{
   'row-mouseleave': [row: ConversationVisualRowModel, event: globalThis.MouseEvent];
   'edit-message': [command: EditUserMessageCommand];
   'regenerate-response': [command: RegenerateUserMessageCommand];
-  'toggle-work-fold': [rootUserMessageId: string];
+  'toggle-work-fold': [rootMessageId: string];
 }>();
 
 const isTurnStreaming = computed(() => (

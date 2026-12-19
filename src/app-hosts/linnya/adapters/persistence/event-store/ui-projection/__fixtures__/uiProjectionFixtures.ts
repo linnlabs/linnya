@@ -633,6 +633,40 @@ const unroutedUiProjectionFixtures = [
       }),
     ],
   },
+  {
+    name: 'run opened by a host notification settles on that notification',
+    runId: 'run_opened_by_notification',
+    events: [
+      {
+        ...createContextInjectionEvent('evt_opening_notification', conversationId, 'turn_opened_by_notification', {
+          delivery: 'run_start', fence_kind: 'host-notification',
+          attrs: { origin: 'fixture', summary: { key: 'fixture.reported', params: { title: '第三章' } } },
+          content: '对话「第三章」已交回结果。',
+        }),
+        metadata: { opening_notification_id: 'evt_opening_notification' },
+      },
+      createContextInjectionEvent('evt_notification_alongside', conversationId, 'turn_opened_by_notification', {
+        delivery: 'run_start', fence_kind: 'host-notification',
+        attrs: { origin: 'fixture', summary: { key: 'fixture.changed', params: { title: '稿件' } } },
+        content: '任务「第05章」的领取已结束。',
+      }),
+      createFinalAnswerChunkEvent(
+        'evt_chunk_opened_by_notification', conversationId, 'turn_opened_by_notification',
+        'answer_opened_by_notification', 0, '看过了', { timestamp: 819, is_last: true },
+      ),
+      createFinalAnswerEvent('answer_opened_by_notification', conversationId, 'turn_opened_by_notification', '看过了', {
+        timestamp: 820,
+        completion_reason: 'terminal',
+      }),
+      createRunExecutionMetricsEvent('evt_metrics_opened_by_notification', conversationId, 'turn_opened_by_notification', {
+        timestamp: 830,
+        execution_id: 'execution_opened_by_notification',
+        outcome: 'completed',
+        duration_ms: 30,
+        metadata: { opening_notification_id: 'evt_opening_notification' },
+      }),
+    ],
+  },
 ] satisfies readonly UnroutedUiProjectionFixture[];
 
 export const uiProjectionFixtures: readonly UiProjectionFixture[] =

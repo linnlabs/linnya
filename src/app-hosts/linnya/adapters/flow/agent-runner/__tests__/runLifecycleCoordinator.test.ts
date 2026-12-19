@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { runContext } from '@linnlabs/linnkit/runtime-kernel';
+import { readOpeningNotificationId } from '@app/schemas';
 import {
+  createContextInjectionEvent,
   createContextUsageSnapshotEvent,
+  createRunExecutionMetricsEvent,
   type RequiresUserInteractionEvent,
+  type RuntimeEvent,
 } from '@linnlabs/linnkit/contracts';
 import { RunLifecycleCoordinator } from '../runLifecycleCoordinator';
 import { RunIdSchema, ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
@@ -98,5 +102,25 @@ describe('RunLifecycleCoordinator execution-scoped 事件上下文', () => {
       type: 'context_usage_snapshot',
       user_message_id: userMessageId,
     });
+  });
+
+  it('由系统提醒叫醒的运行：开启它的提醒和结算带同一个绑定，顺带送达的提醒不带', () => {
+    const conversationId = 'conversation-woken';
+    const turnId = 'turn-woken';
+    const openingNotificationId = 'notification-opener';
+    const coordinator = new RunLifecycleCoordinator({
+      executionId: 'execution-test', conversationId, turnId, openingNotificationId, options: {},
+    });
+    const notification = (id: string) => createContextInjectionEvent(id, conversationId, turnId, {
+      delivery: 'run_start', fence_kind: 'host-notification', content: '已交回结果。',
+    });
+    const metrics = createRunExecutionMetricsEvent('metrics-woken', conversationId, turnId, {
+      execution_id: 'execution-test', outcome: 'completed', duration_ms: 30,
+    });
+    const boundTo = (event: RuntimeEvent) => readOpeningNotificationId(coordinator.enrichRuntimeEvent(event));
+
+    expect(boundTo(notification(openingNotificationId))).toBe(openingNotificationId);
+    expect(boundTo(metrics)).toBe(openingNotificationId);
+    expect(boundTo(notification('notification-alongside'))).toBeNull();
   });
 });

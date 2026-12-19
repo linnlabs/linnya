@@ -13,7 +13,7 @@ export function findLiveContextUsage(
 ): ConversationContextUsage | null {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
-    if (message?.type === 'user_input' && message.metadata?.run_id === runId
+    if ((message?.type === 'user_input' || message?.type === 'context_injection') && message.metadata?.run_id === runId
       && message.metadata.context_usage?.budget_model_id === modelId) {
       return message.metadata.context_usage;
     }

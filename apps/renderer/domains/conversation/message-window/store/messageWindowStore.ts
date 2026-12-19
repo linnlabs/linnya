@@ -12,7 +12,7 @@ import { WINDOW_MAX_ROWS } from '../definitions/messageWindow';
 import type { ConversationUiWindowLeadingTurn } from '@app/schemas';
 import type { BaseMessage } from '../../types';
 import { cloneConversationMessage } from '../../functions/cloneConversationMessage';
-import { isTurnRootUserMessage } from '../../functions/isTurnRootUserMessage';
+import { isTurnRootMessage } from '../../functions/isTurnRootMessage';
 import {
   isConversationPerfEnabled,
   publishConversationPerf,
@@ -58,9 +58,9 @@ function resolveLeadingTurnAfterHeadTrim(
 ): ConversationUiWindowLeadingTurn | null {
   for (let index = trimmedRows.length - 1; index >= 0; index -= 1) {
     const message = trimmedRows[index]?.message;
-    if (!message || !isTurnRootUserMessage(message)) continue;
+    if (!message || !isTurnRootMessage(message)) continue;
     const agentWork = message.metadata?.agent_work;
-    return { user_message_id: message.id, ...(agentWork ? { agent_work: agentWork } : {}) };
+    return { root_message_id: message.id, ...(agentWork ? { agent_work: agentWork } : {}) };
   }
   return leadingTurn;
 }

@@ -74,7 +74,10 @@ import { useTimelineLayoutReserveAnimation } from './conversationView/composable
 import { useSettledConversationContentWidth } from './conversationView/composables/useSettledConversationContentWidth';
 import VirtualConversationCanvas from './conversationView/components/VirtualConversationCanvas.vue';
 import { cloneEstimationRegistry } from './conversationView/utils/estimationRegistry';
-import { useTanstackConversationVirtualizer } from './conversationView/composables/useTanstackConversationVirtualizer';
+import {
+  useTanstackConversationVirtualizer,
+  type TanstackConversationTimelinePosition,
+} from './conversationView/composables/useTanstackConversationVirtualizer';
 import { useConversationVirtualizerGeometry } from './conversationView/composables/useConversationVirtualizerGeometry';
 import { useConversationFooterMaskLayout } from './conversationView/composables/useConversationFooterMaskLayout';
 import type { PositionInfo } from './components/timeline/composables/useTimelinePositions';
@@ -88,7 +91,7 @@ import {
 import { MESSAGE_ENTRY_ANIMATION_PORT_KEY } from '../definitions/messageEntryAnimation';
 import { CONVERSATION_RENDER_SCOPE_KEY } from '../definitions/conversationRenderScope';
 import { CONVERSATION_RENDER_SCHEDULING_PORT_KEY } from '../definitions/conversationRenderScheduling';
-import type { ConversationUiWindowLeadingTurn, ConversationVisualTurnId } from '@app/schemas';
+import type { ConversationUiWindowLeadingTurn } from '@app/schemas';
 import { useRunStatusRow } from '../shared/execution-presentation';
 import { useTurnWorkFoldRows } from '../features/turn-work-fold';
 import { useDecisionCardRows } from '../features/decision-cards';
@@ -261,9 +264,9 @@ const decisionCards = useDecisionCardRows({
   rows: turnWorkFold.rows,
 });
 const displayRows = decisionCards.rows;
-const handleToggleWorkFold = (rootUserMessageId: string): Promise<void> => {
+const handleToggleWorkFold = (rootMessageId: string): Promise<void> => {
   holdReadingPosition();
-  return turnWorkFold.toggle(rootUserMessageId);
+  return turnWorkFold.toggle(rootMessageId);
 };
 // 用户消息在行里时折叠行排在它后面；第一行就是收起的折叠行，说明这一轮的用户消息还在窗口之前。
 const leadingRowsCollapsed = computed(() => {
@@ -381,14 +384,7 @@ onBeforeUnmount(() => {
   destroyOverlayScroll();
 });
 
-const handleVirtualTurnLayoutChange = (
-  positions: Array<{
-    visualTurnId: ConversationVisualTurnId;
-    top: number;
-    height: number;
-    measured: boolean;
-  }>
-) => {
+const handleVirtualTurnLayoutChange = (positions: TanstackConversationTimelinePosition[]) => {
   updateTurnPositionsToTimeline(positions);
 };
 

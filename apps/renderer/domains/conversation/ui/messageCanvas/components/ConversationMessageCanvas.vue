@@ -66,7 +66,7 @@ const props = withDefaults(defineProps<{
 defineEmits<{
   'edit-message': [command: EditUserMessageCommand];
   'regenerate-response': [command: RegenerateUserMessageCommand];
-  'toggle-work-fold': [rootUserMessageId: string];
+  'toggle-work-fold': [rootMessageId: string];
 }>();
 
 const hoveredVisualTurnId = ref<ConversationVisualTurnId | null>(null);

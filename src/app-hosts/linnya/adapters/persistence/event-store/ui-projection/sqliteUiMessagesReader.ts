@@ -15,7 +15,7 @@ import {
   type ConversationUiWindowLeadingTurn,
 } from '@app/schemas';
 import { hasConversationUiProjectionRebuildFailure } from './projectionRebuildFailures';
-import { buildWindowRowFilter, type WindowRowFilter } from './collapsedTurnRows';
+import { buildWindowRowFilter, TURN_ROOT_SQL, type WindowRowFilter } from './collapsedTurnRows';
 import { toUiMessageView, UI_ROWS_WITH_EVENT_SOURCES, type UiMessageSqlRow } from './sqliteUiMessageRow';
 import type { DurableSubrunTraceKind } from '../../subrun-trace-history/definitions/subrunTraceHistory';
 import { decodeSubrunTraceHistoryEvent } from '../../subrun-trace-history/functions/subrunTraceHistoryPayload';
@@ -556,12 +556,12 @@ function buildWindowResult(
     messages,
     latest_context_usage: readLatestContextUsage(db, conversationId),
     leading_turn: leadingTurn,
-    // 只列与这个窗口有关的：用户消息在窗口里的轮次，以及窗口开头所属的那一轮。
-    foldable_turn_ids: [...filter.foldableTurns].flatMap(([userMessageId, sortSeq]) => (
-      userMessageId === leadingTurn?.user_message_id
+    // 只列与这个窗口有关的：开启它的消息在窗口里的轮次，以及窗口开头所属的那一轮。
+    foldable_turn_ids: [...filter.foldableTurns].flatMap(([rootMessageId, sortSeq]) => (
+      rootMessageId === leadingTurn?.root_message_id
       || (typeof firstSortSeq === 'number' && typeof lastSortSeq === 'number'
         && sortSeq >= firstSortSeq && sortSeq <= lastSortSeq)
-        ? [userMessageId] : []
+        ? [rootMessageId] : []
     )),
     citation_dependencies: readUiMessageCitationDependencies(db, conversationId, messages),
     has_more_before: typeof firstSortSeq === 'number'
@@ -601,8 +601,7 @@ function readLatestContextUsage(
 }
 
 /**
- * 窗口从一轮中段开始时，这一轮的结算写在窗口外的用户消息上。只读那一条，不为它扩大窗口。
- * 运行中途的插话不开启新一轮，与界面划分轮次的口径一致。
+ * 窗口从一轮中段开始时，这一轮的结算写在窗口外开启它的那条消息上。只读那一条，不为它扩大窗口。
  */
 function readLeadingTurn(
   db: Database.Database,
@@ -611,18 +610,16 @@ function readLeadingTurn(
 ): ConversationUiWindowLeadingTurn | null {
   const row = db.prepare<unknown[], UiMessageSqlRow>(`
     SELECT * FROM ${UI_ROWS_WITH_EVENT_SOURCES}
-    WHERE conversation_id = ? AND ${VISIBLE_ROW_SQL}
-      AND message_type = 'user_input' AND sort_seq < ?
-      AND json_extract(payload_json, '$.delivery') IS NULL
+    WHERE conversation_id = ? AND ${VISIBLE_ROW_SQL} AND ${TURN_ROOT_SQL} AND sort_seq < ?
     ORDER BY sort_seq DESC LIMIT 1
   `).get(conversationId, firstSortSeq);
   if (!row) return null;
   const message = toUiMessageView(row);
-  if (message.message_type !== 'user_input') {
-    throw new Error('[SQLiteUiMessagesReader] leading turn query returned a non-user row');
+  if (message.message_type !== 'user_input' && message.message_type !== 'context_injection') {
+    throw new Error('[SQLiteUiMessagesReader] leading turn query returned a row that cannot open a turn');
   }
   return {
-    user_message_id: message.message_id,
+    root_message_id: message.message_id,
     ...(message.payload?.agent_work ? { agent_work: message.payload.agent_work } : {}),
   };
 }

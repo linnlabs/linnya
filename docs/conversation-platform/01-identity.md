@@ -144,6 +144,7 @@ Host durable projector 与 Renderer live projector 必须**共同**调用它，�
 
 - 完整 visual turn **只能**从可见 user message ID 派生。
 - 历史窗口从 assistant 中段开始时只能创建 partial 身份。
+- 系统提醒叫醒的一轮没有用户消息，同样只用 partial 身份分组，不进 timeline index。
 - 完整与 partial schema **互斥**；timeline index 只允许完整身份。
 - partial 身份不得写入 Runtime fact、持久化 UI row 或 `/turns` 响应。
 

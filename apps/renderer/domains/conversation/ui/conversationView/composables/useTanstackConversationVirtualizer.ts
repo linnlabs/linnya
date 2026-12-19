@@ -35,6 +35,8 @@ export interface TanstackConversationVisibleItem {
 
 export interface TanstackConversationTimelinePosition {
   readonly visualTurnId: ConversationVisualTurnId;
+  /** 这一轮由用户消息开启；时间轴只标这样的轮次。 */
+  readonly startsUserTurn: boolean;
   readonly top: number;
   readonly height: number;
   readonly measured: boolean;
@@ -343,6 +345,7 @@ export function useTanstackConversationVirtualizer(params: {
       if (!item?.isTurnStart || !measurement) continue;
       positions.push({
         visualTurnId: item.visualTurnId,
+        startsUserTurn: item.turnContext.userMessageId !== null,
         top: measurement.start,
         height: measurement.size,
         measured: virtualizer.value.itemSizeCache.has(measurement.key),

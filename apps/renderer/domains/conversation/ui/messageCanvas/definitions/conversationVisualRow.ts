@@ -32,8 +32,8 @@ export interface ConversationMessageVisualRow extends ConversationVisualRowBase 
 export interface ConversationTurnWorkFoldVisualRow extends ConversationVisualRowBase {
   readonly kind: 'turn-work-fold';
   readonly fold: {
-    /** 触发本轮的用户消息；折叠的展开状态按它记。 */
-    readonly rootUserMessageId: string;
+    /** 开启本轮的消息；折叠的展开状态按它记。 */
+    readonly rootMessageId: string;
     readonly durationMs: number;
     readonly expanded: boolean;
   };
