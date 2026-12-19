@@ -5,11 +5,7 @@ import { findDecisionCardElement, isTextEntryElement } from './decisionCardEleme
 
 /** 发起一次定位到决策卡的请求；由导航层在打开对话提交后调用，由对话宿主一次性消费。 */
 export function requestDecisionCardJump(conversationId: string, decisionCardId: string): void {
-  useDecisionCardStore().requestJump(
-    conversationId,
-    decisionCardId,
-    typeof document !== 'undefined' ? document.activeElement : null,
-  );
+  useDecisionCardStore().requestJump(conversationId, decisionCardId, document.activeElement);
 }
 
 export function clearDecisionCardJump(): void {
@@ -18,7 +14,7 @@ export function clearDecisionCardJump(): void {
 
 /** 定位完成时，焦点已在目标卡内或用户后来点进了另一个文字输入框就不移焦点，其余都移到卡片标题。 */
 function focusDecisionCard(request: DecisionCardJumpRequest, cardElement: HTMLElement | null): void {
-  if (!cardElement || typeof document === 'undefined') return;
+  if (!cardElement) return;
   const active = document.activeElement;
   if (active && cardElement.contains(active)) return;
   if (active !== request.initialActiveElement && isTextEntryElement(active)) return;
