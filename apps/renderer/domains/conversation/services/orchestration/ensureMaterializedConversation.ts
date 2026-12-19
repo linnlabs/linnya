@@ -5,6 +5,7 @@ import {
 } from '@/app/navigation';
 import { hasRenderableConversationMessages } from '../../functions/renderableConversationMessage';
 import { useConversationTitleFeature } from '../../features/conversation-title';
+import { useMessageWindowStore } from '../../message-window';
 
 export interface ConversationMaterializationAssistantStore {
   activeConversation: Conversation | null;
@@ -41,6 +42,9 @@ export function ensureMaterializedConversation(
   // 所有正式化入口共用此交接，避免选 Agent/批注先创建会话时丢下草稿错误。
   getConversationClientNotices().bindDraft(noticeDraftKey, conversationId);
   scopeStore.materializeCurrentDraft(conversationId);
+  // 消息窗口同一时间只装一段对话。进入草稿时它还装着刚才那段，不清掉的话，新对话会一直被当成
+  // “窗口属于别的对话”而跳过后台检查，Host 随后发起的轮次（例如主控被叫醒）就不会出现。
+  useMessageWindowStore().clear();
   useConversationTitleFeature().registerAutomaticCandidate(conversationId);
 
   return assistantStore.activeConversation;
