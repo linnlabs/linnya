@@ -6,7 +6,7 @@ import {
   agentOrchestration,
   mergeContextPolicy,
 } from '@linnlabs/linnkit/context-manager';
-import { defineContextPolicy } from '@linnlabs/linnkit/contracts';
+import { ContextTokenComponent, defineContextPolicy } from '@linnlabs/linnkit/contracts';
 import type { AgentSpecContextPolicy, AiMessage, RuntimeEvent, TokenRoute } from '@linnlabs/linnkit/contracts';
 import type {
   CanonicalInferencePort,
@@ -474,6 +474,16 @@ describe('graphRuntimeFactory tokenizer wiring', () => {
         estimatedTokens: 80,
       }],
     });
+    const components = ContextTokenComponent.array().parse(result.tokenComponents);
+    // 升级框架时检查原始分项仍符合账本合同，不能多带图片正文或其它未声明字段。
+    expect(result.tokenComponents).toStrictEqual(components);
+    expect(components.filter(component => component.kind === 'image-attachment')).toMatchObject([{
+      attachmentId: 'attachment-1',
+      resourceId: 'asset-1',
+      placement: 'user_image',
+      kept: true,
+      tokens: 80,
+    }]);
   });
 
   it('关闭校准时基线不漂；开启且样本足够后，同 route actual 样本会改变默认 contextBuilder 的截断结果', async () => {
@@ -601,6 +611,11 @@ describe('graphRuntimeFactory tokenizer wiring', () => {
     );
     expect(calibratedDecision).toBeDefined();
     expect(enabledTrace.truncated).toBe(true);
+    // 账本需要区分被裁剪的历史与保留的消息，不能在交接时只留下最终 Prompt 的分项。
+    expect(enabledResult.tokenComponents).toEqual(enabledTrace.tokenComponents);
+    expect(enabledResult.tokenComponents).toContainEqual(expect.objectContaining({
+      role: 'assistant', kept: false,
+    }));
   });
 
   it('模型流式输出 tool_call_start 时触发 onToolCallStart 旁路预热钩子，且钩子异常不中断推理流', async () => {

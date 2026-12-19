@@ -19,15 +19,11 @@ import type { AgentInvokeRequest } from 'src/app-hosts/linnya/context/agent/cont
 import { withLinnyaFenceInjections } from 'src/app-hosts/linnya/context/agent/createLinnyaFenceInjections';
 import { linnyaFenceRegistry } from 'src/app-hosts/linnya/context/agent/registerLinnyaFences';
 import type {
+  AgentSpecContextPolicy,
   AiMessage,
   ContextBuildTokenEstimate,
-  ContextTokenComponent,
   TokenRoute,
 } from '@linnlabs/linnkit/contracts';
-import {
-  ContextTokenComponent as ContextTokenComponentSchema,
-} from '@linnlabs/linnkit/contracts';
-import type { AgentSpecContextPolicy } from '@linnlabs/linnkit/contracts';
 import type {
   CanonicalInferenceCachePolicy,
   ImageInputAdmissionEvidence,
@@ -71,20 +67,6 @@ function readTokenEstimate(contextBuildResult: unknown): ContextBuildTokenEstima
   }
   const candidate = contextBuildResult.tokenEstimate;
   return isContextBuildTokenEstimate(candidate) ? candidate : undefined;
-}
-
-function readTokenComponents(contextBuildResult: unknown): ContextTokenComponent[] | undefined {
-  if (!isRecord(contextBuildResult) || !Array.isArray(contextBuildResult.tokenComponents)) {
-    return undefined;
-  }
-  const parsed: ContextTokenComponent[] = [];
-  for (const component of contextBuildResult.tokenComponents) {
-    const result = ContextTokenComponentSchema.safeParse(component);
-    if (result.success) {
-      parsed.push(result.data);
-    }
-  }
-  return parsed.length > 0 ? parsed : undefined;
 }
 
 function readImageInputAdmissionEvidence(
@@ -350,6 +332,7 @@ export class DefaultGraphExecutorContextBuilder implements GraphExecutorContextB
   ): GraphExecutorContextBuildOutput {
     const formattedContext = formatMessagesWithCachePolicy(processingResult.messages);
     const llmMessages = formattedContext.messages;
+    const { tokenComponents } = processingResult.contextBuildResult;
     recordAfterContextManager({
       contextMessages: processingResult.messages,
       llmMessages,
@@ -370,7 +353,8 @@ export class DefaultGraphExecutorContextBuilder implements GraphExecutorContextB
         processingResult.contextBuildResult.contextCompactionPolicy,
       contextTrace: readContextTrace(processingResult.contextBuildResult),
       tokenEstimate: readTokenEstimate(processingResult.contextBuildResult),
-      tokenComponents: readTokenComponents(processingResult.contextBuildResult),
+      // 同一次构建的分项已由 Linnkit 按 Graph 合同生成。逐条重解析会为整段历史再创建一份对象。
+      tokenComponents: tokenComponents?.length ? tokenComponents : undefined,
       imageInputAdmissionEvidence: readImageInputAdmissionEvidence(
         processingResult.contextBuildResult,
       ),
