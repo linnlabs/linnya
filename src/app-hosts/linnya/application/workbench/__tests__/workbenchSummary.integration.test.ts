@@ -88,6 +88,9 @@ async function read(overrides?: Partial<WorkbenchPorts>, project = projectId) {
 }
 
 async function startRun(id: string, input: { parent?: string; conversation?: string; metadata?: Record<string, unknown> } = {}) {
+  // 同一段对话的两次运行不会落在同一毫秒；测试跑得太快时等到下一毫秒，“最近一次”才有确定答案。
+  const previous = Date.now();
+  while (Date.now() === previous) await new Promise<void>(resolve => { setImmediate(resolve); });
   const handle = await supervisor.registerRun({
     runId: RunIdSchema.parse(id), conversationId: input.conversation ?? 'talk', agentSpec, request: { query: 'fixture' },
     ...(input.parent ? { parentRunId: RunIdSchema.parse(input.parent) } : {}),
