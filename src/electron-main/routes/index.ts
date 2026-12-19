@@ -225,6 +225,10 @@ import {
 } from 'src/app-hosts/linnya/application/project-deletion';
 import type { ConversationAttentionNotification } from '@app/schemas/conversation-attention';
 import type { ScheduledTaskNotification } from '@app/schemas/scheduled-tasks';
+import type { ConversationDecisionCollaborators, ConversationDecisions } from 'src/app-hosts/linnya/application/conversation-decisions';
+import { createConversationDecisionRuntime } from 'src/app-hosts/linnya/adapters/conversation-decisions';
+import { subscribeConversationDecisions } from 'src/app-hosts/linnya/adapters/persistence/conversation-decisions';
+import { createConversationDecisionRouter } from 'src/features/conversation/decisions/conversationDecisionRouter';
 import { createScheduledTasks, type ScheduledTasks, type ScheduledTaskSchedulerLifecycle } from 'src/app-hosts/linnya/application/scheduled-tasks';
 import { createSqliteScheduledTasks } from 'src/app-hosts/linnya/adapters/persistence/scheduled-tasks/sqliteScheduledTasks';
 import { createScheduledTaskExecution } from 'src/app-hosts/linnya/adapters/scheduled-tasks/createScheduledTaskExecution';
@@ -270,6 +274,8 @@ export interface RouteDependencies {
   readonly scheduledTaskSchedulerLifecycleRegistration?: {
     register(tasks: ScheduledTasks, lifecycle: ScheduledTaskSchedulerLifecycle): void;
   };
+  /** 决策卡要靠派活关系判断该谁处理、靠送达把答复送回原对话；两个能力接入前决策卡整体不可用。 */
+  readonly conversationDecisionCollaborators?: ConversationDecisionCollaborators;
   readonly projectDeletionRegistration: { register(deletion: ProjectDeletionUseCasePort): void };
   readonly registerClaimRevocationCancel: (cancel: CancelClaimRevocationRun) => void;
   readonly agentToolEnvironment?: AgentToolEnvironment;
@@ -395,6 +401,7 @@ export async function configureRoutes(
     });
   }
   let scheduledTasks: ScheduledTasks | undefined;
+  let conversationDecisions: ConversationDecisions | undefined;
   const configuredModelRemoval = createConfiguredModelRemovalUseCase({
     modelCatalog,
     providerConfigurations: providerConfigurationRegistry,
@@ -769,6 +776,7 @@ export async function configureRoutes(
       db,
       conversationAdmission: conversationLifecycle.workDirectoryAdmission,
       readScheduledTasks: () => scheduledTasks,
+      readConversationDecisions: () => conversationDecisions,
       commandExecutionAudit: createEventStoreCommandExecutionAuditPort({
         auditPort,
         runs: agentRuntime.supervisor,
@@ -943,6 +951,25 @@ export async function configureRoutes(
       })
     );
     historyService = initializedHistoryService;
+    if (dependencies.conversationDecisionCollaborators) {
+      conversationDecisions = createConversationDecisionRuntime({
+        db,
+        admission: conversationLifecycle.workDirectoryAdmission,
+        fileReader: physicalFileReader,
+        collaborators: dependencies.conversationDecisionCollaborators,
+      });
+      app.use('/api/v1/conversation-decisions', createConversationDecisionRouter(conversationDecisions));
+      // 写入可能还在事务里，合并延迟后再发信号，界面重读时事务已结束。
+      connectConversationActivityChanges({
+        subscribe: listener => subscribeConversationDecisions(db, listener),
+        publish: () => dependencies.rendererIntegration.publishConversationDecisionsChanged(),
+        onPublishFailure: error => logger.warn('[ConversationDecisions] 决策卡失效信号发送失败', {
+          errorName: error instanceof Error ? error.name : typeof error,
+        }),
+      });
+    } else {
+      app.use('/api/v1/conversation-decisions', respondCapabilityUnavailable('Decision cards are unavailable.'));
+    }
     if (executionRuntime.conversationPermissions && dependencies.scheduledTaskSchedulerLifecycleRegistration) {
       const settings = createScheduledTaskSettings(path.join(appDataRoot, 'config', 'scheduled_tasks.json'));
       const usage = createScheduledTaskUsage(db);
