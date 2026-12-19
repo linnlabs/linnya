@@ -4,7 +4,7 @@ import {
   DecisionAnswerSchema, DecisionCardSchema, DecisionProposalSchema, DecisionStatusSchema,
 } from '@app/schemas/conversation-decisions';
 import { createWorkspaceWriteTransaction } from 'src/infra/sqlite/workspaceWriteTransaction';
-import type { ConversationDecisionStore, StoredDecision } from '../../../application/conversation-decisions';
+import { decisionIdFromDelivery, type ConversationDecisionStore, type StoredDecision } from '../../../application/conversation-decisions';
 
 /** 送达状态归送达登记，不在卡片上再存一份。 */
 const StoredAnswerSchema = DecisionAnswerSchema.omit({ delivery: true });
@@ -29,6 +29,22 @@ const SELECT = `SELECT d.id, d.conversation_id AS conversationId, c.project_id A
     'run_id', d.forward_run_id, 'recommendation', d.forward_recommendation, 'forwarded_at', d.forwarded_at) END AS forward
   FROM conversation_decisions d JOIN conversations c ON c.conversation_id = d.conversation_id`;
 const ORDER = 'ORDER BY d.created_at, d.rowid';
+
+/** 已转交的卡始终归用户。只有直接派出、尚未转交的开放卡会随主控资格变化。 */
+export function hasOpenLeadDecisions(db: Database.Database, conversationId: string): boolean {
+  return !!db.prepare(`SELECT 1 FROM conversation_delegations link
+    JOIN conversation_decisions card ON card.conversation_id = link.conversation_id
+    WHERE link.lead_conversation_id = ? AND card.status = 'open' AND card.forward_conversation_id IS NULL LIMIT 1`)
+    .get(conversationId);
+}
+
+/** 只核对此批投递关联的卡。权限上限、摘要文案和早先答过的其他卡都不能证明用户这次作答。 */
+export function hasUserDecisionAnswer(db: Database.Database, conversationId: string, deliveryIds: readonly string[]): boolean {
+  const ids = deliveryIds.map(decisionIdFromDelivery).filter(id => id !== null);
+  return !!db.prepare(`SELECT 1 FROM conversation_decisions WHERE conversation_id = ?
+    AND id IN (SELECT value FROM json_each(?)) AND json_extract(answer_json, '$.answered_by') = 'user' LIMIT 1`)
+    .get(conversationId, JSON.stringify(ids));
+}
 
 export function createSqliteConversationDecisions(db: Database.Database): ConversationDecisionStore {
   function read(where: string, ...params: readonly string[]): StoredDecision[] {

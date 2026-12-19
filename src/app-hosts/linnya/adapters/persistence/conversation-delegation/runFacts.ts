@@ -38,12 +38,18 @@ const foreground = `conversation_id=? AND parent_run_id IS NULL AND json_extract
 /** 执行中优先于终态。 */
 const newestFirst = `ORDER BY status IN ('pending','running','paused','awaiting_user') DESC,
   COALESCE(updated_ts,start_ts) DESC, start_ts DESC, rowid DESC`;
+// 同步子任务的命令也属于这一轮。按父运行展开，再按运行编号读事件，避免按类型遍历整个工作区的工具输出。
 const facts = `SELECT id, status, COALESCE(updated_ts,start_ts) AS updated, paused_ts AS paused,
   json_extract(metadata_json,'$.cancel.reason') AS cancelReason,
   pause_reason AS reason, json_extract(metadata_json,'$.awaitingUser.interaction.interactionId') AS interaction,
   COALESCE(json_extract(metadata_json,'$.awaitingUser.interaction.status')='pending',0) AS unanswered,
   json_extract(error_json,'$.errorCode') AS errorCode, json_extract(error_json,'$.message') AS errorMessage,
-  EXISTS(SELECT 1 FROM events WHERE run_id=runs.id AND type='tool_output'
+  EXISTS(WITH RECURSIVE scope(id, conversation_id) AS (
+    SELECT runs.id, runs.conversation_id UNION ALL
+    SELECT child.id, child.conversation_id FROM runs child JOIN scope parent
+      ON child.parent_run_id=parent.id AND child.conversation_id=parent.conversation_id
+  ) SELECT 1 FROM scope JOIN events INDEXED BY idx_events_run_id ON events.run_id=scope.id
+    WHERE type='tool_output'
     AND json_extract(payload,'$.tool_name') IN ('shell','process')
     AND json_extract(payload,'$.data.status')='rejected'
     AND json_extract(payload,'$.data.code') IN ('permission_denied','approval_denied')) AS denied,
@@ -82,7 +88,7 @@ export function createDelegationRunFacts(
   function leadBlock(conversationId: string, run: ForegroundFact) {
     const runs = recent(conversationId);
     if (runs[0]?.id !== run.id) return null;
-    return continuationBlock(runs, { waitingApproval: false, answered: false });
+    return continuationBlock(runs, { waitingApproval: false, userAnswered: false });
   }
   function isSettling(run: ForegroundFact) {
     return run.status !== 'running' && run.status !== 'pending' && settling(run.id);

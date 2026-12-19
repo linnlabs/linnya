@@ -32,7 +32,10 @@ const row = payload.extend({
   summary: z.string().transform(value => HostNotificationSummarySchema.parse(JSON.parse(value))),
   permission_level: CommandPermissionLevelSchema.nullable(),
   internal_data_access: CommandInternalDataAccessSchema.nullable(),
-});
+}).transform(({ permission_level, internal_data_access, ...item }) => ({
+  ...item,
+  ceiling: permission_level && internal_data_access ? { permission_level, internal_data_access } : undefined,
+}));
 const selection = `SELECT d.id, d.conversation_id AS conversationId, d.event_id AS eventId, d.content,
   d.summary, d.source, d.timing,
   COALESCE(c.permission_level, l.permission_level) AS permission_level,
@@ -119,12 +122,12 @@ export function createConversationDeliveryStore(db: Database.Database) {
         >(`SELECT DISTINCT conversation_id AS id FROM conversation_deliveries WHERE state='pending'`)
         .all();
     },
-    retry(conversationId?: string) {
-      update(
-        `state='pending', failure=NULL WHERE state='failed' AND (? IS NULL OR conversation_id=?)`,
-        conversationId ?? null,
-        conversationId ?? null
-      );
+    retry(scope?: { conversationId: string } | { deliveryId: string }) {
+      const reset = `state='pending', failure=NULL WHERE state='failed'`;
+      if (!scope) return update(reset);
+      return 'deliveryId' in scope
+        ? update(`${reset} AND id=?`, scope.deliveryId)
+        : update(`${reset} AND conversation_id=?`, scope.conversationId);
     },
     fail(eventIds: readonly string[], reason: string) {
       update(
@@ -141,11 +144,7 @@ export function createConversationDeliveryStore(db: Database.Database) {
         .filter(item => {
           if (start && ids && !ids.includes(item.eventId)) return false;
           if (!start && item.timing !== 'next_step') return false;
-          if (!item.permission_level || !item.internal_data_access) return true;
-          return permitsDelivery(descriptor.commandPermission, {
-            permission_level: item.permission_level,
-            internal_data_access: item.internal_data_access,
-          });
+          return !item.ceiling || permitsDelivery(descriptor.commandPermission, item.ceiling);
         })
         .map(item => ({
           id: item.eventId,

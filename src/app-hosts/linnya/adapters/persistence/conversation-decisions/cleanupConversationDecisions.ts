@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import { decisionDeliveryId } from '../../../application/conversation-decisions';
 import { createConversationDeliveryStore } from '../conversation-delivery';
 import { notifyConversationDecisionsChanged } from './conversationDecisionSignal';
+import { hasOpenLeadDecisions } from './sqliteConversationDecisions';
 
 const RELEASE_FORWARD = `UPDATE conversation_decisions SET forward_conversation_id = NULL, forward_run_id = NULL,
   forward_recommendation = NULL, forwarded_at = NULL WHERE forward_conversation_id = ?`;
@@ -14,10 +15,7 @@ export function deleteDecisionsForConversation(db: Database.Database, conversati
   const deleted = db.prepare('DELETE FROM conversation_decisions WHERE conversation_id = ?').run(conversationId).changes;
   const released = db.prepare(RELEASE_FORWARD).run(conversationId).changes;
   // 外键稍后会置空主控编号。即使从未转交、卡片本身没有改动，待答责任也会转给用户。
-  const pending = db.prepare(`SELECT 1 FROM conversation_delegations link
-    JOIN conversation_decisions card ON card.conversation_id = link.conversation_id
-    WHERE link.lead_conversation_id = ? AND card.status = 'open' LIMIT 1`).get(conversationId);
-  if (deleted + released > 0 || pending) notifyConversationDecisionsChanged(db);
+  if (deleted + released > 0 || hasOpenLeadDecisions(db, conversationId)) notifyConversationDecisionsChanged(db);
 }
 
 /**

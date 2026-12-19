@@ -15,6 +15,17 @@ export function intersectPermissions(
   };
 }
 
+/** 同批每份派单和代答都能收紧上限。没有新派单时还要保留原派单的限制。 */
+export function batchPermissionCeiling(
+  batch: readonly { ceiling?: PermissionCeiling }[],
+  previousDispatch?: PermissionCeiling
+) {
+  return batch.reduce<PermissionCeiling | undefined>((limit, { ceiling }) => {
+    if (!ceiling) return limit;
+    return limit ? intersectPermissions(limit, ceiling) : ceiling;
+  }, previousDispatch);
+}
+
 export function restrictDeliveryPermission(
   permission: RunDescriptor['commandPermission'],
   ceiling?: PermissionCeiling

@@ -1,4 +1,9 @@
-import { DELEGATION_STOP, type ForegroundFact } from '../definitions/dispatch';
+import { DELEGATION_STOP, type DelegationCommand, type ForegroundFact } from '../definitions/dispatch';
+
+/** CLI 申报和 Host 复核必须按同一份命令分类，查询回执不需要写权限。 */
+export function delegationAccess(kind: DelegationCommand['kind']) {
+  return kind === 'list' || kind === 'show' ? 'required' : 'write';
+}
 
 export function occupiesSlot(run: ForegroundFact | undefined, waitingApproval: boolean) {
   return (
@@ -28,6 +33,16 @@ export function isInterrupted(run: ForegroundFact) {
   return run.status === 'paused' && run.paused !== null && run.reason !== 'user_pause';
 }
 
+/** 停止会丢掉断点，和另起一轮取代断点一样，主控不能替用户做这个决定。 */
+export function userPauseBlock(run: ForegroundFact): string | null {
+  if (run.status !== 'paused') return null;
+  if (run.reason === 'user_pause')
+    return 'The user paused this run. Only the user can decide how to proceed.';
+  if (run.reason === 'tool_reconciliation_required')
+    return 'A command may already have taken effect (tool_reconciliation_required). The user must check the result before proceeding.';
+  return null;
+}
+
 export function mayStartDelivery(run: ForegroundFact | undefined, explicitInput: boolean) {
   return (
     !run ||
@@ -50,24 +65,22 @@ function failureCause(run: ForegroundFact): string | null {
 
 /**
  * 命令被拒后不能替用户重试。用户在决策卡上作答，是看过被拒之后的新表态，常常就是在选另一种做法，
- * 所以 `answered` 时不再因为那次拒绝留住答复。用户停止或暂停、正在等用户和连续同因失败仍然拦。
+ * 所以 `userAnswered` 时不再因为那次拒绝留住答复。用户停止或暂停、正在等用户和连续同因失败仍然拦。
  */
 export function continuationBlock(
   runs: readonly ForegroundFact[],
-  { waitingApproval, answered }: { waitingApproval: boolean; answered: boolean }
+  { waitingApproval, userAnswered }: { waitingApproval: boolean; userAnswered: boolean }
 ): string | null {
   const [last, previous] = runs;
   if (!last) return null;
+  const pause = userPauseBlock(last);
+  if (pause) return pause;
   if (last.status === 'awaiting_user' || waitingApproval)
     return 'Waiting for the user. Do not retry or answer on their behalf.';
   if (last.status === 'cancelled' && !stoppedByLead(last))
     return 'The run was stopped. The user must resume work.';
-  if (last.status === 'paused' && last.reason === 'user_pause')
-    return 'The user paused this run. Only the user can continue it.';
-  if (last.status === 'paused' && last.reason === 'tool_reconciliation_required')
-    return 'A command may already have taken effect (tool_reconciliation_required). The user must check it and continue the run.';
   if (
-    !answered &&
+    !userAnswered &&
     (last.denied || /(?:permission|approval|access)[_.-]denied/iu.test(last.errorCode ?? ''))
   ) {
     return 'Permission was denied. User action is required.';

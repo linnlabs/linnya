@@ -3,4 +3,4 @@ export type {
   ConversationDeliveryPort,
   ConversationDeliveryState,
 } from './definitions/conversationDelivery';
-export { createConversationDelivery } from './orchestration/createConversationDelivery';
+export { createConversationDelivery, DeliveryAdmissionChanged } from './orchestration/createConversationDelivery';

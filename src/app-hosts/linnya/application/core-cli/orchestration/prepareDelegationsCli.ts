@@ -2,6 +2,7 @@ import { errorToString } from '@linnya/foundation';
 import type { BackendPluginCliPreparation } from '@linnya/plugin-host-contract/backend';
 import {
   DelegationCapacityError,
+  delegationAccess,
   type DelegationCommandPort,
   type DelegationCommand,
 } from '../../conversation-delegation';
@@ -48,7 +49,7 @@ export function prepareDelegationsCli(
     status: 'ready',
     plan: {
       access: {
-        internalDataAccess: parsed.kind === 'list' || parsed.kind === 'show' ? 'required' : 'write',
+        internalDataAccess: delegationAccess(parsed.kind),
         conversationFiles: 'file' in parsed && parsed.file ? 'read' : 'none',
         externalFiles: 'denied',
         network: 'denied',

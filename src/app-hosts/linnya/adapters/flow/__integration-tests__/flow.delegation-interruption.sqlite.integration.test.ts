@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import {
-  answer, barrier, blockedRead, close, installDelegationScenario, lead, open, read, receipt,
+  answer, barrier, blockedRead, close, installDelegationScenario, lead, open, read, receipt, scenario,
 } from '../__test-helpers__/delegationScenario';
 
 installDelegationScenario();
@@ -41,6 +41,11 @@ it('模型报错让派出的活停下，主控被叫醒后补救一次，再次�
   await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(3));
   expect(f.notices(lead)).toHaveLength(1);
   expect(f.notices(lead)[0].content).toContain('interrupted (execution_interrupted)');
+  // 这份续派没有进到模型。另一份补救再次中断后，重放它也不能越过同因上限。
+  scenario.modelAvailable = false;
+  const failed = receipt.parse(JSON.parse((await follow(f, task.id, 'no-model')).stdout));
+  expect(failed.dispatch.state).toBe('failed');
+  scenario.modelAvailable = true;
   const retry = receipt.parse(JSON.parse((await follow(f, task.id, 'retry')).stdout));
   expect(retry.dispatch.state).toBe('started');
   await interrupted(f, worker, 2);
@@ -52,6 +57,7 @@ it('模型报错让派出的活停下，主控被叫醒后补救一次，再次�
   expect(f.notices(lead)).toHaveLength(2);
   expect(await show(f, task.id)).toMatchObject({ status: 'interrupted', waiting_for: 'user_continue' });
   expect((await follow(f, task.id, 'again')).stderr).toContain('execution_interrupted');
+  expect((await follow(f, task.id, 'no-model')).stderr).toContain('Repeated failure');
   // 先停掉再派也算同一件事的重试，不能绕过上限。
   expect((await f.command(lead, 'stop', task.id)).exitCode).toBe(0);
   expect((await follow(f, task.id, 'after-stop')).stderr).toContain('Repeated failure');
@@ -113,7 +119,7 @@ it('主控还没看到中断提醒时用户已经继续，再次中断只提醒�
   await f.idle(lead);
 });
 
-it('用户主动暂停不叫醒主控，续派当场说明原因，答复等用户继续后随原运行送达', async () => {
+it('用户暂停后主控不能停止或续派，排队的答复等用户继续后随原运行送达一次', async () => {
   const hold = barrier();
   const tool = blockedRead();
   const f = await open([{ ...answer('Lead'), assertCall: hold.wait }, read, answer('Finished')], true, [tool.tool]);
@@ -133,16 +139,37 @@ it('用户主动暂停不叫醒主控，续派当场说明原因，答复等用�
   expect(rejected.exitCode).not.toBe(0);
   expect(rejected.stderr).toContain('paused');
   f.decide('choice', worker);
+  const stop = await f.command(lead, 'stop', task.id);
+  expect(stop.exitCode).not.toBe(0);
+  expect(stop.stderr).toBe(rejected.stderr);
   await f.host.refresh();
   expect(f.host.delivery.read(['choice']).get('choice')).toEqual({ state: 'pending' });
-  expect(f.count(worker)).toBe(1);
+  expect(statuses(f, worker)).toEqual(['paused']);
   tool.finish();
   await f.flow.continueRunDetached(active.run_id, { conversation_id: worker, expected_execution_id: active.execution_id,
     expected_updated_at: paused.run.pause.updated_at });
   await f.waitFor(worker, active.run_id);
+  expect(f.host.delivery.read(['choice']).get('choice')).toEqual({ state: 'delivered', runId: active.run_id });
+  expect(f.notices(worker).filter(item => item.content.includes('User selected option two'))).toHaveLength(1);
   await f.host.stop();
   hold.release();
   await f.idle(lead);
+});
+
+it('后台答复正准备取代中断时用户先停止，答复留到用户下次发话只送一次', async () => {
+  const f = await open([modelError, answer('Received')]);
+  const root = await f.send(lead);
+  await interrupted(f, lead);
+  f.decide('choice', lead);
+  expect(await f.flow.cancelRun(root.runId, lead, 'user_stop')).toMatchObject({ outcome: 'cancelled' });
+  await f.host.refresh();
+  await f.idle(lead);
+  expect(statuses(f, lead)).toEqual(['cancelled']);
+  expect(f.host.delivery.read(['choice']).get('choice')).toEqual({ state: 'pending' });
+  const user = await f.send(lead, 'Continue now');
+  await f.waitFor(lead, user.runId);
+  expect(f.host.delivery.read(['choice']).get('choice')).toEqual({ state: 'delivered', runId: user.runId });
+  expect(f.notices(lead)).toHaveLength(1);
 });
 
 it.each(['execution_interrupted', 'tool_reconciliation_required'])('用户在 %s 的对话里答复决策卡，只有命令结果不明时等用户继续', async reason => {
@@ -165,7 +192,7 @@ it.each(['execution_interrupted', 'tool_reconciliation_required'])('用户在 %s
   expect(statuses(f, lead)).toEqual(['paused']);
 });
 
-it('命令结果不明的派活会提醒主控，但续派被当场拦住', async () => {
+it('命令结果不明时主控不能停止或续派，断点留给用户核对', async () => {
   const hold = barrier();
   const f = await open([{ ...answer('Lead'), assertCall: hold.wait }, modelError], false);
   await f.send(lead);
@@ -180,7 +207,14 @@ it('命令结果不明的派活会提醒主控，但续派被当场拦住', asyn
   const rejected = await follow(f, task.id, 'rerun');
   expect(rejected.exitCode).not.toBe(0);
   expect(rejected.stderr).toContain('tool_reconciliation_required');
-  expect(f.count(task.conversation_id)).toBe(1);
+  const stop = await f.command(lead, 'stop', task.id, '--request-id', 'unknown-effect');
+  expect(stop.exitCode).not.toBe(0);
+  expect(stop.stderr).toBe(rejected.stderr);
+  await f.host.refresh();
+  expect(statuses(f, task.conversation_id)).toEqual(['paused']);
+  expect((await f.flow.getActiveForegroundRun(task.conversation_id)).run).toMatchObject({
+    run_id: task.dispatch.run_id, pause: { settled: true, reason: 'tool_reconciliation_required' },
+  });
   await f.host.stop();
   hold.release();
   await f.idle(lead);

@@ -1,3 +1,4 @@
+import { DeliveryAdmissionChanged } from '../../application/conversation-delivery';
 import { restrictDeliveryPermission } from '../../application/conversation-delivery/functions/permissionCeiling';
 import type { FlowDeliveryStart } from '../../application/conversation-delivery/definitions/flowDeliveryStart';
 import { RunDescriptorSchema } from '../../application/run-resumption';
@@ -50,10 +51,8 @@ export async function admitDurableFlowStart(input: {
           run => run.metadata?.lane === 'foreground'
         )
       : undefined;
-  const mayReplace =
-    !input.delivery ||
-    (active?.runId === input.delivery.replaces?.runId &&
-      active?.pausedAt === input.delivery.replaces?.pausedAt);
+  const expected = input.delivery?.replaces;
+  const mayReplace = !input.delivery || (expected && active?.runId === expected.runId);
   const replacesPausedRun =
     mayReplace && active?.status === 'paused' && active.pausedAt !== undefined
       ? {
@@ -86,6 +85,13 @@ export async function admitDurableFlowStart(input: {
       ...externalSenderRunMetadata(input.request),
     },
     admissionCommit: (record, replacement) => {
+      // 准备期间用户可能已经停止原运行。指定取代时必须有匹配的旧断点，不能改按普通新建提交。
+      const previous = replacement?.previous;
+      if (
+        expected &&
+        (previous?.status !== 'paused' || previous.runId !== expected.runId || previous.pausedAt !== expected.pausedAt)
+      )
+        throw new DeliveryAdmissionChanged();
       return admission.start({
         record,
         replacement,

@@ -4,6 +4,7 @@ import { findRegisteredAgentDefinitionById } from '../../agent-registry/agentDef
 import { resolveModelIdFromPolicy } from '../../agent-registry/modelPolicyResolver';
 import { createDefaultModelResolver } from '../runtime-assembly/graphRuntimeFactory';
 import { createConversationDeliveryStore } from '../persistence/conversation-delivery';
+import { hasUserDecisionAnswer } from '../persistence/conversation-decisions';
 import { createDelegationStore } from '../persistence/conversation-delegation';
 import { subscribeRunActivity } from '../persistence/run-activity-signal';
 import { SqliteRunDescriptorStore } from '../persistence/run-descriptors';
@@ -16,6 +17,7 @@ import {
 import { createConversationDelivery } from '../../application/conversation-delivery';
 import {
   DELEGATION_STOP,
+  delegationAccess,
   executeDelegation,
   reconcileDelegatedRuns,
   type DelegationCommandPort,
@@ -88,6 +90,7 @@ export function createConversationDelegationRuntime(input: {
     deliveries,
     flow,
     checkAgent,
+    hasUserAnswer: (id, deliveryIds) => hasUserDecisionAnswer(db, id, deliveryIds),
     onError: input.onError,
   });
   const registry = new SQLiteRunRegistryStore(db);
@@ -118,12 +121,13 @@ export function createConversationDelegationRuntime(input: {
         throw new Error('Only a default foreground lead run can manage delegations.');
       }
       const permission = descriptor.commandPermission;
+      if (permission.status !== 'available' || permission.snapshot.internal_data_access !== 'allowed')
+        throw new Error('Delegation requires internal data access.');
       if (
-        permission.status !== 'available' ||
-        permission.snapshot.internal_data_access !== 'allowed' ||
+        delegationAccess(command.kind) === 'write' &&
         permission.snapshot.permission_level === 'read_only'
       )
-        throw new Error('Delegation requires internal data and write access.');
+        throw new Error('This delegation command requires write access.');
       return executeDelegation({
         store,
         command,

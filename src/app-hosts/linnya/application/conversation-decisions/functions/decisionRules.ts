@@ -6,8 +6,14 @@ import type { ConversationDeliveryState } from '../../conversation-delivery/defi
 import type { DecisionMaterialInspection, StoredDecision } from '../definitions/conversationDecisions';
 
 /** 一张卡只收一份答复，所以送达编号由卡片编号得出，不另存。 */
+const ANSWER_PREFIX = 'decision-answer:';
+
 export function decisionDeliveryId(decisionId: string): string {
-  return `decision-answer:${decisionId}`;
+  return `${ANSWER_PREFIX}${decisionId}`;
+}
+
+export function decisionIdFromDelivery(deliveryId: string): string | null {
+  return deliveryId.startsWith(ANSWER_PREFIX) ? deliveryId.slice(ANSWER_PREFIX.length) : null;
 }
 
 /** 被派对话的卡先归主控；主控转交过，或已经不能处理时归用户。责任不落库，主控被删后自然回到用户。 */

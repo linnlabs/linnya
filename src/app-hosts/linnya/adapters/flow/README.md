@@ -138,7 +138,7 @@ RunEventPersistence 的首个写入错误会阻止后续写入；drain 将错误
 
 ### 5.2 Host 持久输入
 
-[后台送达](../../application/conversation-delivery/README.md)复用 `PendingNotificationPort`。Host 在空闲时通过 `nextDetached` 的进程内参数指明批次，入口为模型节点，空查询不复制上一条用户消息。起点围栏与断点一起提交。普通用户发送仍从用户节点开始，可一并接纳积压消息。后台接纳不得替换可恢复暂停或重新创建已删身份。HTTP 请求不能设置批次、名额回调或权限上限。
+[后台送达](../../application/conversation-delivery/README.md)复用 `PendingNotificationPort`。Host 在空闲时通过 `nextDetached` 的进程内参数指明批次，入口为模型节点，空查询不复制上一条用户消息。起点围栏与断点一起提交。普通用户发送仍从用户节点开始，可一并接纳积压消息。后台接纳只可取代送达请求明确指定的中断断点。提交前按运行编号、暂停状态和停下时间核对原运行，随后由同一事务条件更新。用户已停止或继续时保留投递，不能转为普通新建。后台接纳不得重新创建已删身份。HTTP 请求不能设置批次、名额回调或权限上限。
 
 ## 6. 身份与并发
 

@@ -107,7 +107,9 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
     }
     const inspection = await materials.inspect(decision);
     const stale = hasStaleDecisionMaterials(inspection.states);
-    if (stale && request.materials_revision !== inspection.revision) return { ok: true, value: 'materials_changed' };
+    // 带版本确认的是刚重看的材料。即使文件恢复成提卡时的内容，中间版本的确认也已经失效。
+    if (request.materials_revision === null ? stale : request.materials_revision !== inspection.revision)
+      return { ok: true, value: 'materials_changed' };
     const accepted = store.writeTransaction(() => {
       if (!stillAllowed()) return false;
       const answer = { option_id: request.option_id, note: request.note, answered_by: author.by, answered_at: now() };

@@ -1,6 +1,6 @@
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import { deleteConversationCommandPermissions } from '../conversation-command-permissions/deleteConversationCommandPermissions';
-import { deleteDecisionsForConversation } from '../conversation-decisions/cleanupConversationDecisions';
+import { deleteDecisionsForConversation, hasOpenLeadDecisions, notifyConversationDecisionsChanged } from '../conversation-decisions';
 import { notifyLeadOfDeletedConversation } from '../conversation-delegation/notifyLeadOfDeletedConversation';
 import { materializeConversation } from './functions/materializeConversation';
 /**
@@ -918,13 +918,21 @@ export class SQLiteEventStore implements IEventStore {
     });
 
     const result = createWorkspaceWriteTransaction(this.db, () => {
+      const previous = this.db.prepare<[string], { selected_agent_id: string | null }>(
+        'SELECT selected_agent_id FROM conversations WHERE conversation_id = ?'
+      ).get(conversationId);
       materializeConversation(this.db, { conversationId, projectId, at: Date.now() });
-      return this.db
+      const { changes } = this.db
         .prepare('UPDATE conversations SET selected_agent_id = ? WHERE conversation_id = ?')
         .run(selectedAgentId, conversationId);
+      // 只有默认角色能当主控。默认值与历史上存下来的 default 是同一个角色。
+      const leadChanged = previous && (readConversationSelectedAgentId(previous.selected_agent_id) === null)
+        !== (readConversationSelectedAgentId(selectedAgentId) === null);
+      return { changes, decisionsChanged: changes > 0 && leadChanged && hasOpenLeadDecisions(this.db, conversationId) };
     })();
     // 角色决定这段对话能不能接着当主控；换回来时要重查留着没送的结果。
     if (result.changes > 0) notifyRunActivityChanged(this.db, conversationId);
+    if (result.decisionsChanged) notifyConversationDecisionsChanged(this.db);
 
     return result.changes > 0;
   }

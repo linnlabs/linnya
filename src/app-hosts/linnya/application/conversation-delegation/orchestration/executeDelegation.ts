@@ -3,8 +3,9 @@ import {
   type ConversationDelegation,
 } from '@app/schemas/conversation-delegations';
 import type { DelegationStore } from '../../../adapters/persistence/conversation-delegation';
+import { ACTIVE_RUN_STATUSES } from '../../conversation-control';
 import type { DelegationActor, DelegationCommand } from '../definitions/dispatch';
-import { continuationBlock, mayStartDelivery } from '../functions/dispatchPolicy';
+import { continuationBlock, mayStartDelivery, userPauseBlock } from '../functions/dispatchPolicy';
 
 export class DelegationCapacityError extends Error {
   constructor(readonly running: ReturnType<DelegationStore['runs']['occupied']>) {
@@ -58,37 +59,43 @@ export async function executeDelegation(input: {
       };
     }
     const current = receipt(link, command.requestId);
-    const runId = current.dispatch.run_id;
-    const owned = !!runId && store.owns(link.id, runId);
+    const latest = store.runs.recent(link.conversation_id)[0];
+    // 工具结算前续派还没有运行编号。无请求号时按关系找当前执行，不能把它写成续派已送达。
+    const useCurrent =
+      !command.requestId && latest && ACTIVE_RUN_STATUSES.includes(latest.status) && store.owns(link.id, latest.id);
+    const runId = useCurrent ? latest.id : current.dispatch.run_id;
+    const owned = useCurrent || (!!runId && store.owns(link.id, runId));
     if (command.kind === 'stop') {
-      if (!runId || !owned || store.runs.recent(link.conversation_id)[0]?.id !== runId) {
+      if (!runId || !owned || latest?.id !== runId) {
         throw new Error('Only the current run started by this delegation can be stopped.');
       }
+      const pause = userPauseBlock(latest);
+      if (pause) throw new Error(pause);
       return input.stop(runId, link.conversation_id);
     }
     return {
       ...current,
       started_by_delegation: owned,
       run: owned && runId ? await store.runs.result(link.conversation_id, runId) : null,
-      current_run_id: store.runs.recent(link.conversation_id)[0]?.id ?? null,
+      current_run_id: latest?.id ?? null,
     };
   }
   if (command.kind !== 'start' && command.kind !== 'continue')
     throw new Error('Unknown dispatch command.');
   const accepted = store.write(() => {
-    const previous = store.previous(actor, command);
-    if (previous)
-      return { id: previous.id, conversationId: previous.conversation_id, start: false };
-    const link = command.kind === 'start' ? null : store.direct(actor, command.id);
+    const replay = store.replay(actor, command);
+    const existing = replay && { id: replay.link.id, conversationId: replay.link.conversation_id };
+    if (existing && !replay.retry) return { ...existing, start: false };
+    const link = replay?.link ?? (command.kind === 'start' ? null : store.direct(actor, command.id));
     const target = link && store.target(link.conversation_id);
-    if (command.kind === 'start') input.checkAgent(command.agentId);
-    else if (target) input.checkAgent(target.agent);
+    if (target) input.checkAgent(target.agent);
+    else if (command.kind === 'start') input.checkAgent(command.agentId);
     const recent = link ? store.runs.recent(link.conversation_id) : [];
     const latest = recent[0];
     if (link && latest) {
       const reason = continuationBlock(recent, {
         waitingApproval: store.runs.waiting(link.conversation_id, latest).length > 0,
-        answered: false,
+        userAnswered: false,
       });
       if (reason) throw new Error(reason);
     }
@@ -99,7 +106,7 @@ export async function executeDelegation(input: {
         throw new DelegationCapacityError(occupied);
     }
     // 预占与身份、派单、投递同一事务。Flow 接纳后以真实运行取代预占，不等待模型。
-    const registered = store.register(actor, command, link);
+    const registered = existing ?? store.register(actor, command, link);
     if (start) store.reserved(registered.conversationId, true);
     return { ...registered, start };
   });

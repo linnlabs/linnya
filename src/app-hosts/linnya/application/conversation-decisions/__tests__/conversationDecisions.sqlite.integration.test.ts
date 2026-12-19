@@ -255,6 +255,28 @@ describe('决策卡：派活中的责任', () => {
     await expectHidden('main', id);
   });
 
+  it.each(['用户', '主控'])('图片改动后又还原，%s不能用中间版本确认，重看后只能送一次', async who => {
+    await app.startRun('lead', 'main');
+    await app.startRun('worker', 'worker-run');
+    const original = await fixture.image('red');
+    await app.writeFile('worker', 'a.png', original);
+    const id = await createCard('worker', 'worker-run', [...TEXT_CARD, '--image', '示例=a.png']);
+    await app.writeFile('worker', 'a.png', await fixture.image('blue'));
+    const changed = await userAnswer(id);
+    expect(changed.outcome).toBe('materials_changed');
+    await app.writeFile('worker', 'a.png', original);
+    const confirm = (revision: string) => app.cli('lead', 'main', ['answer', id, '--option', 'compact', '--accept-changed', revision]);
+    const revision = changed.card.materials_revision;
+    if (who === '主控') expect((await confirm(revision)).exitCode).not.toBe(0);
+    else expect((await userAnswer(id, choose('compact', revision))).outcome).toBe('materials_changed');
+    const [latest] = await app.decisions.listForConversation('worker');
+    expect(latest).toMatchObject({ status: 'open', answer: null, material_states: ['current'] });
+    expect(app.deliveries.list()).toEqual([]);
+    if (who === '主控') expect((await confirm(latest.materials_revision)).exitCode).toBe(0);
+    else expect((await userAnswer(id)).outcome).toBe('accepted');
+    expect(app.deliveries.list()).toHaveLength(1);
+  });
+
   it('先归主控，主控转交后归用户；只有一张能回答的卡，答复回到原对话', async () => {
     const lead = await app.startRun('lead', 'run-lead');
     const worker = await app.startRun('worker', 'run-worker');

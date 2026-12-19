@@ -409,24 +409,6 @@ it('审批时释放名额，拒绝后同一派单不能续派，等待和完成�
   await Promise.all([lead, ...workers.map(item => item.conversation_id)].map(f.idle));
 });
 
-it('命令被拒后 Agent 换个做法请用户选，用户的答复照常让对话继续', async () => {
-  class Denied extends BaseTool {
-    readonly name = 'shell';
-    readonly description = 'Denied command fixture';
-    readonly parameters = { type: 'object' as const, properties: {}, required: [] };
-    async run() {
-      return JSON.stringify({ data: { status: 'rejected', code: 'approval_denied', presentationText: 'Rejected' }, observation: 'Rejected' });
-    }
-  }
-  const f = await open([{ toolCalls: [{ name: 'shell', arguments: {} }] }, answer('Asked for another way'), answer('Took option two')], true, [new Denied()]);
-  const first = await f.send(lead);
-  await f.waitFor(lead, first.runId);
-  f.decide('after-denial', lead);
-  await vi.waitFor(() => expect(f.host.delivery.read(['after-denial']).get('after-denial')?.state).toBe('delivered'));
-  await f.idle(lead);
-  expect(f.count(lead)).toBe(2);
-});
-
 it('主控可以停止自己派出的运行，侧栏 HTTP 只公开关系，隐藏 Agent 不接单', async () => {
   const hold = barrier();
   const tool = blockedRead();

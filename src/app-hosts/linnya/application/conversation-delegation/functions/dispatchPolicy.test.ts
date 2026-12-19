@@ -17,7 +17,7 @@ it('同因只补救一次，服务端请求编号变化不重置预算，权限�
     denied: 0,
     userInput: 0,
   };
-  const lead = { waitingApproval: false, answered: false };
+  const lead = { waitingApproval: false, userAnswered: false };
   expect(continuationBlock([run], lead)).toBeNull();
   const retry = { ...run, id: 'retry', errorMessage: 'Timeout for request 2' };
   expect(continuationBlock([retry, run], lead)).toContain('Timeout for request 2');
@@ -45,7 +45,7 @@ it('主控停掉等用户回答的一轮不算失败，问题原文相同也不�
   expect(
     continuationBlock([{ ...asked, id: 'again' }, asked], {
       waitingApproval: false,
-      answered: false,
+      userAnswered: false,
     })
   ).toBeNull();
 });

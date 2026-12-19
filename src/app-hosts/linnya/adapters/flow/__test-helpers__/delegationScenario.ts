@@ -100,6 +100,15 @@ export async function open(script: ScriptedInferenceScript, start = true, tools:
   return { ...f, host: runtime, send, decide, respond, command, startTask, waitFor, count, notices, idle, pending, approvals };
 }
 
+export class Denied extends BaseTool {
+  readonly name = 'shell';
+  readonly description = 'Denied command fixture';
+  readonly parameters = { type: 'object' as const, properties: {}, required: [] };
+  async run() {
+    return JSON.stringify({ data: { status: 'rejected', code: 'approval_denied', presentationText: 'Rejected' }, observation: 'Rejected' });
+  }
+}
+
 export function blockedRead() {
   const entered = barrier();
   const finish = barrier();

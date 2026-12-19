@@ -10,5 +10,5 @@ export type {
   NewDecision,
   StoredDecision,
 } from './definitions/conversationDecisions';
-export { decisionDeliveryId } from './functions/decisionRules';
+export { decisionDeliveryId, decisionIdFromDelivery } from './functions/decisionRules';
 export { createConversationDecisions } from './orchestration/createConversationDecisions';

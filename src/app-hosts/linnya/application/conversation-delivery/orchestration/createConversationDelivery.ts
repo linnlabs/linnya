@@ -5,21 +5,21 @@ import type { DelegationStore } from '../../../adapters/persistence/conversation
 import type { ConversationDeliveryStore } from '../../../adapters/persistence/conversation-delivery';
 import type { FlowOrchestrator } from '../../../adapters/flow/flow.orchestrator';
 import type { ConversationDeliveryPort } from '../definitions/conversationDelivery';
-import type { PermissionCeiling } from '../definitions/flowDeliveryStart';
-import { intersectPermissions } from '../functions/permissionCeiling';
+import { batchPermissionCeiling } from '../functions/permissionCeiling';
 import {
   continuationBlock,
   isInterrupted,
   mayStartDelivery,
 } from '../../conversation-delegation/functions/dispatchPolicy';
 
-class AdmissionChanged extends Error {}
+export class DeliveryAdmissionChanged extends Error {}
 
 export function createConversationDelivery(input: {
   store: DelegationStore;
   deliveries: ConversationDeliveryStore;
   flow: Pick<FlowOrchestrator, 'nextDetached'>;
   checkAgent: (agent: string, dispatch: boolean, modelId: string | undefined) => void;
+  hasUserAnswer: (conversationId: string, deliveryIds: readonly string[]) => boolean;
   onError: (error: unknown) => void;
 }) {
   const { store, deliveries, flow } = input;
@@ -33,33 +33,28 @@ export function createConversationDelivery(input: {
       return;
     }
     const dispatch = batch.some(item => item.source === 'delegation_message');
-    const answered = batch.some(item => item.source === 'decision_answer');
-    const explicitInput = dispatch || answered;
+    const answers = batch.filter(item => item.source === 'decision_answer').map(item => item.id);
+    const explicitInput = dispatch || answers.length > 0;
     const recent = store.runs.recent(id);
     const previous = recent[0];
     if (batch.every(item => item.timing === 'with_next_round')) return;
     // 自动起轮用的是对话当前的角色。用户给主控换了角色或它没有可用模型时，结果留着，不替用户启动那个角色。
     if (!explicitInput && !store.canLead(target)) return;
-    // 排队后原运行可能才被拒绝或再次失败。决策答复和续派都要重新核对，单独的提醒不能重试。
-    if (explicitInput && continuationBlock(recent, { waitingApproval: false, answered })) return;
     if (stopped || target.clearing || !mayStartDelivery(previous, explicitInput)) return;
     if (previous && store.runs.isSettling(previous)) return;
+    // 主控代答也是明确输入，可以接续普通中断，但不能代替命令被拒后的用户表态。
+    const userAnswered = answers.length > 0 && input.hasUserAnswer(id, answers);
+    if (explicitInput && continuationBlock(recent, { waitingApproval: false, userAnswered })) return;
     const link = store.reader.findByConversation(id);
     if (link && store.runs.occupied(link.project_id, id).length >= DELEGATION_PROJECT_RUN_LIMIT)
       return;
     const interrupted = previous && isInterrupted(previous) ? previous : undefined;
     const eventIds = batch.map(item => item.eventId);
-    const batchCeiling = batch.reduce<PermissionCeiling | undefined>((limit, item) => {
-      if (!item.permission_level || !item.internal_data_access) return limit;
-      const next = {
-        permission_level: item.permission_level,
-        internal_data_access: item.internal_data_access,
-      };
-      return limit ? intersectPermissions(limit, next) : next;
-    }, undefined);
     try {
-      // 只收到答复时仍延续最近一次派单的授权边界。用户亲自发话不走这个入口。
-      const ceiling = batchCeiling ?? (link ? store.latestPermissionCeiling(link.id) : undefined);
+      const ceiling = batchPermissionCeiling(
+        batch,
+        link && !dispatch ? store.latestPermissionCeiling(link.id) : undefined
+      );
       input.checkAgent(target.agent, dispatch, target.model?.model_id);
       await flow.nextDetached(
         {
@@ -96,11 +91,11 @@ export function createConversationDelivery(input: {
               prior?.id !== previous?.id ||
               !eventIds.every(event => pending.has(event))
             )
-              throw new AdmissionChanged();
+              throw new DeliveryAdmissionChanged();
             if (interrupted) store.superseded(interrupted.id);
             if (link) {
               if (store.runs.occupied(link.project_id, id).length >= DELEGATION_PROJECT_RUN_LIMIT)
-                throw new AdmissionChanged();
+                throw new DeliveryAdmissionChanged();
               store.admitted(link.id, runId, eventIds);
               store.reserved(id, false);
             }
@@ -112,9 +107,10 @@ export function createConversationDelivery(input: {
       const current = store.runs.recent(id)[0];
       if (
         stopped ||
-        error instanceof AdmissionChanged ||
+        error instanceof DeliveryAdmissionChanged ||
         !store.target(id) ||
         current?.id !== previous?.id ||
+        current?.status !== previous?.status ||
         current?.paused !== previous?.paused
       )
         return;
@@ -137,7 +133,7 @@ export function createConversationDelivery(input: {
     cancelInTransaction: deliveries.cancelInTransaction,
     poke(id) {
       if (stopped) return;
-      deliveries.retry(id);
+      deliveries.retry({ conversationId: id });
       void start(id).catch(input.onError);
     },
   };

@@ -131,10 +131,10 @@ export function createDelegationStore(
   function promptDigest(command: DispatchCommand) {
     return createHash('sha256').update(command.prompt).digest('hex');
   }
-  function previous(actor: DelegationActor, command: DispatchCommand) {
+  function replay(actor: DelegationActor, command: DispatchCommand) {
     const row = db
-      .prepare<[string, string], { id: string; kind: string; prompt: string }>(
-        `SELECT l.id, c.kind, c.prompt_digest AS prompt
+      .prepare<[string, string], { id: string; kind: string; prompt: string; deliveryId: string }>(
+        `SELECT l.id, c.kind, c.prompt_digest AS prompt, c.delivery_id AS deliveryId
       FROM conversation_dispatches c JOIN conversation_delegations l ON c.delegation_id=l.id
       WHERE l.lead_conversation_id=? AND c.request_id=?`
       )
@@ -150,7 +150,8 @@ export function createDelegationStore(
     ) {
       throw new Error('Request ID was reused with different input.');
     }
-    return link;
+    // 只重试这个请求的失败投递。若续接或名额检查不通过，外层派单事务一并回滚。
+    return { link, retry: deliveries.retry({ deliveryId: row.deliveryId }) > 0 };
   }
   function message(actor: DelegationActor, command: DispatchCommand) {
     return `Delegation from lead conversation ${actor.conversationId} (request ${command.requestId}). Follow the user's latest instructions first.\n${command.prompt}`;
@@ -302,7 +303,7 @@ export function createDelegationStore(
     links,
     runs,
     target,
-    previous,
+    replay,
     direct,
     register,
     latestPermissionCeiling,
