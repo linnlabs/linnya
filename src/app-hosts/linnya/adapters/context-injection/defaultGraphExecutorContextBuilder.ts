@@ -368,22 +368,16 @@ function formatMessagesWithCachePolicy(
   messages: ReturnType<typeof formatAgentLlmMessages>;
   cachePolicy?: CanonicalInferenceCachePolicy;
 } {
-  const formattedMessages: ReturnType<typeof formatAgentLlmMessages> = [];
-  let formattedIndex = -1;
   let systemPromptEndIndex: number | undefined;
   let historySummaryEndIndex: number | undefined;
-  for (const message of messages) {
-    const formatted = formatAgentLlmMessages([message], { fenceRegistry: linnyaFenceRegistry });
-    if (formatted.length === 0) continue;
-    formattedMessages.push(...formatted);
-    formattedIndex += formatted.length;
-    if (message.type === 'system_prompt') {
-      systemPromptEndIndex = formattedIndex;
-    }
-    if (message.type === 'history_summary') {
-      historySummaryEndIndex = formattedIndex;
-    }
-  }
+  // 由格式化器报告真正输出的位置，跳过的内部消息不能计入缓存断点。
+  const formattedMessages = formatAgentLlmMessages(messages, {
+    fenceRegistry: linnyaFenceRegistry,
+    onFormattedMessage(message, index) {
+      if (message.type === 'system_prompt') systemPromptEndIndex = index;
+      if (message.type === 'history_summary') historySummaryEndIndex = index;
+    },
+  });
   const breakpoints = [
     ...(systemPromptEndIndex !== undefined
       ? [{ anchor: 'end_of_system_prompt' as const, message_index: systemPromptEndIndex }]

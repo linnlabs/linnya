@@ -105,7 +105,7 @@
   },
   "dependencies": {
     "@app/schemas": "workspace:*",
-    "@linnlabs/linnkit": "0.50.2",
+    "@linnlabs/linnkit": "0.51.0",
     "zod": "^4.6.7"
   },
   "peerDependencies": {

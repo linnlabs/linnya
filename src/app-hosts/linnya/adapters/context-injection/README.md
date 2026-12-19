@@ -81,6 +81,7 @@ src/app-hosts/linnya/adapters/context-injection/
 
 自动 compaction 在这里仅完成 Host 装配，不在 Context build 内调用 LLM：Context Manager 只产出纯替换计划；Graph 逐条复用普通 reminder 已注入的完整 canonical Prompt，再追加一条瞬态 user-role 消息承载专用 compaction reminder，并以当前已锁定模型、同一工具 schema 顺序和 `tool_choice=none` 执行内部调用。Graph 随后调用 `applyCompaction(...)`，本 adapter 再把固定格式内容交给 Context Manager 校验并重跑同一上下文 pipeline，返回重建候选与 pending `history_summary` draft。最终容量接纳、Host durable-before-fanout 提交、progress end、唯一 publisher fan-out 与失败结算全部仍由 Graph / Flow 拥有。
 
+整批消息一次交给 Linnkit 格式化，按 `onFormattedMessage` 回报的实际输出位置建立断点，内部过滤的消息不计入位置。
 主 Prompt 与 compaction 请求共用同一个 cache policy 形状：仅在 system prompt 末尾和最新 `history_summary` 末尾声明稳定 breakpoint；Provider wire 形态由 inference adapter 投影。本 adapter 不识别 Provider 名称，也不按 route 选择另一套压缩算法。
 
 开启 `LINNYA_AUDIT_LEVEL=stream`（并且进程处于开发模式）时，这里会在
