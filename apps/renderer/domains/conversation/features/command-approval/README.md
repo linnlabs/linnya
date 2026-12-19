@@ -21,7 +21,7 @@ App 和独立审批验收页各自挂载一个无界面的 `CommandApprovalPageO
 
 ## 3. 展示字段
 
-投影允许展示：命令摘要、工作目录的用户可读摘要、审批原因、可用选择、请求状态和错误提示。完整环境、PID、内部 appData 路径、保护输入和原始 artifact 不进入 Vue。
+投影允许展示：命令摘要、可选的模型说明、工作目录的用户可读摘要、审批原因、可用选择、请求状态和错误提示。模型说明来自冻结 proposal，只作为单行展示并必须与完整原始命令同时出现；它不能替换命令，也不能作为可信警告或风险原因。完整环境、PID、内部 appData 路径、保护输入和原始 artifact 不进入 Vue。
 
 pending 同时携带 `agent_run_id / origin_tool_call_id / command_execution_id`。
 命令卡通过本 feature 的公开投影 store 按 conversation + run + tool 精确显示审批等待；

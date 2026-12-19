@@ -127,6 +127,23 @@ describe('shell command input validation', () => {
     expect(validateShellCommandInput(value)).toEqual({ status: 'rejected', code });
   });
 
+  it('carries a display-only description on accepted input without rejecting the command', () => {
+    const described = validateShellCommandInput({
+      command: 'pwd',
+      description: '  查看当前目录  ',
+    });
+    expect(described).toMatchObject({
+      status: 'accepted',
+      input: { command: 'pwd', description: '查看当前目录' },
+    });
+
+    for (const description of ['   ', '第一行\n第二行']) {
+      const blank = validateShellCommandInput({ command: 'pwd', description });
+      expect(blank).toMatchObject({ status: 'accepted', input: { command: 'pwd' } });
+      expect(blank.status === 'accepted' && 'description' in blank.input).toBe(false);
+    }
+  });
+
   it('keeps Windows transport floor separate from the Agent requested wait', () => {
     expect(resolveShellInitialWait({ platform: 'macos', requestedMs: 250 })).toBe(250);
     expect(resolveShellInitialWait({ platform: 'windows', requestedMs: 250 })).toBe(10_000);

@@ -16,10 +16,12 @@
 | `createShellCommandRuntimeBackend` | 为 pipe/PTY 创建统一 backend |
 | `withShellWorkingDirectoryAdmission` | 解析并冻结 cwd 与当前 conversation 根的关系 |
 
-Shell 参数来自 `ShellToolArgumentsV1`：`command` 最多 12,000 个字符且不能含 NUL；`cwd`
+Shell 参数来自 `ShellToolArgumentsV1`：`command` 最多 12,000 个字符且不能含 NUL；`description`
+是可选的展示说明（单行、去除首尾空白、最多 200 字符，异常内容在 schema 边界忽略）；`cwd`
 省略时使用 conversation 根，相对路径以该根为基准，绝对路径按物理文件系统解析；`interactive`
 决定是否显式使用 PTY；`requires_write_access` 表示模型声明需要写权限；`initial_wait_ms` 范围
-250-30,000，默认 10,000；`hard_timeout_seconds` 范围 1-600，默认 180。
+250-30,000，默认 10,000；`hard_timeout_seconds` 范围 1-600，默认 180。`description` 随冻结 proposal
+投影到审批卡，不进入授权规则、命令身份、幂等或去重。
 
 `toolOutputInstanceId` 不是 Agent 参数，而是 `ShellTool` 从当前 `ToolContext` 派生的会话实例身份。
 runtime 必须把它原样传给文本 writer，使 Shell 产出的 `blob_id` 与同一上下文中的

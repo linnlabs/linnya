@@ -50,6 +50,22 @@
   line-height: var(--line-height-body);
 }
 
+.command-approval-model-description {
+  display: flex;
+  gap: var(--space-1-5);
+  margin: 7px 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+.command-approval-model-description-label {
+  flex: 0 0 auto;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+}
+
 .command-approval-command {
   min-width: 0;
   max-height: 90px;
