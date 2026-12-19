@@ -118,6 +118,7 @@ export function createConversationExecutionRuntimeFactory(input: {
           db: scopeInput.db,
           readScheduledTasks: scopeInput.readScheduledTasks,
           readConversationDecisions: scopeInput.readConversationDecisions,
+          readDelegations: scopeInput.readDelegations,
           conversationAdmission: scopeInput.conversationAdmission,
           approvalHost: input.commandApprovalHost,
           commandExecutionAudit: scopeInput.commandExecutionAudit,

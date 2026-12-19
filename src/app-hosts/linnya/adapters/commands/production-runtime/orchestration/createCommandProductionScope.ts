@@ -1,3 +1,4 @@
+import type { DelegationCommandPort } from 'src/app-hosts/linnya/application/conversation-delegation';
 import { workspaceSchemaWorker } from '../../../semantic-schema-worker/schemaWorker';
 import type { ScheduledTasks } from '../../../../application/scheduled-tasks';
 import type { ConversationDecisions } from '../../../../application/conversation-decisions';
@@ -94,6 +95,7 @@ const DISABLED_RUNNER_PREWARM_METRICS: CommandRunnerPrewarmMetricsSnapshot = Obj
 export async function createCommandProductionScope(input: {
   readonly credentialFilePath: string;
   readonly db: Database.Database;
+  readonly readDelegations?: () => DelegationCommandPort | undefined;
   readonly readScheduledTasks?: () => ScheduledTasks | undefined;
   readonly readConversationDecisions?: () => ConversationDecisions | undefined;
   readonly conversationAdmission: ConversationWorkDirectoryAdmissionPort;
@@ -176,6 +178,7 @@ export async function createCommandProductionScope(input: {
       write: (write, signal) => workspaceSchemaWorker(input.db).write(write, signal),
     },
     input.readConversationDecisions,
+    input.readDelegations,
   );
   const pluginCliToolRuntime = createPluginCliToolRuntime({
     dependencies: pluginCliInvocationDependencies,

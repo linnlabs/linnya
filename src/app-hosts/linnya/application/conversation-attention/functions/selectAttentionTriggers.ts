@@ -228,6 +228,19 @@ export function selectNewAttentionTriggers(
 }
 
 /**
+ * 去掉用户此刻已经看得见的等待。主控转交的卡同时显示在主控对话里，
+ * 所以看着原对话或看着主控对话，都算已经看见这张卡。
+ */
+export function withoutVisibleWaits(
+  trigger: ConversationAttentionTrigger,
+  isVisible: (conversationId: string) => boolean,
+): ConversationAttentionTrigger | null {
+  if (isVisible(trigger.conversationId)) return null;
+  const newDecisions = trigger.newDecisions.filter(card => !card.forward || !isVisible(card.forward.conversation_id));
+  return newDecisions.length + trigger.newApprovalCount + trigger.newAnswerCount > 0 ? { ...trigger, newDecisions } : null;
+}
+
+/**
  * 如实区分四种来源：外部入口、定时、被派、本人。
  * 只有外部入口带自报发件人；派活按具体派单 run_id 核对，用户自己在被派或定时对话里后续发起的运行归为本人。
  */
@@ -236,12 +249,12 @@ export function resolveConversationAttentionSource(input: {
   readonly runId: string;
   readonly readExternalSender: (runId: string) => ConversationExternalSender | null;
   readonly isScheduledRun: (runId: string) => boolean;
-  readonly delegations?: Pick<ConversationDelegationReader, 'findByConversation'>;
+  readonly delegations: Pick<ConversationDelegationReader, 'findByConversation'>;
 }): ConversationAttentionSource {
   const sender = input.readExternalSender(input.runId);
   if (sender) return { kind: 'external', sender };
   if (input.isScheduledRun(input.runId)) return { kind: 'scheduled' };
-  const delegation = input.delegations?.findByConversation(input.conversationId) ?? null;
+  const delegation = input.delegations.findByConversation(input.conversationId);
   if (delegation?.dispatches.some(dispatch => dispatch.run_id === input.runId)) {
     return { kind: 'delegated' };
   }

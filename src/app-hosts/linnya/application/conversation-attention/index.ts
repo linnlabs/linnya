@@ -1,6 +1,5 @@
 export type {
   ConversationAttentionControl,
-  ConversationAttentionDecisionReader,
   ConversationAttentionHandle,
   ConversationAttentionMeta,
   ConversationAttentionPorts,

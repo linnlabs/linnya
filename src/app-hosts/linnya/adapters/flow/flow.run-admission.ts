@@ -1,3 +1,6 @@
+import { restrictDeliveryPermission } from '../../application/conversation-delivery/functions/permissionCeiling';
+import type { FlowDeliveryStart } from '../../application/conversation-delivery/definitions/flowDeliveryStart';
+import { RunDescriptorSchema } from '../../application/run-resumption';
 import { ExecutionIdSchema, generateRunId, type AgentSpec } from '@linnlabs/linnkit/contracts';
 import type { ConversationNextRequest } from '@app/schemas';
 import type { FlowRuntimePort } from './flow.runtime';
@@ -12,6 +15,7 @@ export async function admitDurableFlowStart(input: {
   runner: FlowAgentRunnerPort;
   host: FlowHostSessionService;
   prepared: PreparedFlowRunInput;
+  delivery?: FlowDeliveryStart;
   request: ConversationNextRequest;
   conversationId: string;
   turnId: string;
@@ -26,7 +30,7 @@ export async function admitDurableFlowStart(input: {
   const runId = generateRunId();
   input.host.bindRunIdentity({ runId, lane: input.lane, visibility: input.visibility });
   const incoming = input.host.routeIncomingEventBatch(input.prepared.incomingBatch);
-  const descriptor = await prepare({
+  const prepared = await prepare({
     conversationId: input.conversationId,
     turnId: input.turnId,
     runId,
@@ -36,6 +40,10 @@ export async function admitDurableFlowStart(input: {
     newEvents: [...incoming.events],
     options: input.prepared.effectiveOptions,
   });
+  const descriptor = input.delivery ? RunDescriptorSchema.parse({
+    ...prepared, deliveryEventIds: input.delivery.eventIds,
+    commandPermission: restrictDeliveryPermission(prepared.commandPermission, input.delivery.ceiling),
+  }) : prepared;
   const active =
     input.lane === 'foreground'
       ? (await input.runtime.supervisor.findActiveByConversation(input.conversationId)).find(
@@ -43,7 +51,7 @@ export async function admitDurableFlowStart(input: {
         )
       : undefined;
   const replacesPausedRun =
-    active?.status === 'paused' && active.pausedAt !== undefined
+    !input.delivery && active?.status === 'paused' && active.pausedAt !== undefined
       ? {
           runId: active.runId,
           expectedUpdatedAt: active.updatedAt,
@@ -77,6 +85,7 @@ export async function admitDurableFlowStart(input: {
       return admission.start({
         record,
         replacement,
+        commitDelivery: input.delivery?.commitInTransaction,
         descriptor,
         incoming: { ...incoming, replaceTargetId: input.request.options?.truncateFromMessageId },
       });

@@ -1,0 +1,126 @@
+import { readRunFinalAnswer } from '../event-store/ui-projection/sqliteUiMessagesReader';
+import type Database from 'better-sqlite3';
+import { z } from 'zod';
+import type { ConversationActivityPorts } from '../../../application/conversation-activity';
+import { createConversationActivityPorts } from '../run-registry';
+import { selectCommandApprovalRunScope } from '../../../application/conversation-control';
+import { occupiesSlot, waitingFor } from '../../../application/conversation-delegation/functions/dispatchPolicy';
+import type { ForegroundFact } from '../../../application/conversation-delegation/definitions/dispatch';
+
+const fact = z.object({
+  id: z.string(),
+  status: z.enum([
+    'pending',
+    'running',
+    'awaiting_user',
+    'paused',
+    'completed',
+    'failed',
+    'cancelled',
+  ]),
+  updated: z.number(),
+  paused: z.number().nullable(),
+  reason: z.string().nullable(),
+  interaction: z.string().nullable(),
+  errorCode: z.string().nullable(),
+  errorMessage: z.string().nullable(),
+  denied: z.number(),
+});
+const foreground = `SELECT id, status, COALESCE(updated_ts,start_ts) AS updated, paused_ts AS paused,
+  pause_reason AS reason, json_extract(metadata_json,'$.awaitingUser.interaction.interactionId') AS interaction,
+  json_extract(error_json,'$.errorCode') AS errorCode, json_extract(error_json,'$.message') AS errorMessage,
+  EXISTS(SELECT 1 FROM events WHERE run_id=runs.id AND type='tool_output'
+    AND json_extract(payload,'$.tool_name') IN ('shell','process')
+    AND json_extract(payload,'$.data.status')='rejected'
+    AND json_extract(payload,'$.data.code') IN ('permission_denied','approval_denied')) AS denied
+  FROM runs WHERE conversation_id=? AND parent_run_id IS NULL AND json_extract(metadata_json,'$.lane')='foreground'`;
+
+/** 执行中优先于终态。名额判断与占用在同一个写事务内，不跨 await 读取活动投影。 */
+export function createDelegationRunFacts(
+  db: Database.Database,
+  approvals: ConversationActivityPorts['approvals'],
+  settling: (runId: string) => boolean
+) {
+  function recent(conversationId: string): ForegroundFact[] {
+    return fact.array().parse(
+      db
+        .prepare(
+          `${foreground} ORDER BY status IN ('pending','running','paused','awaiting_user') DESC,
+      updated DESC, start_ts DESC, rowid DESC LIMIT 2`
+        )
+        .all(conversationId)
+    );
+  }
+  function exact(conversationId: string, runId: string) {
+    return fact.optional().parse(db.prepare(`${foreground} AND id=?`).get(conversationId, runId));
+  }
+  function waiting(conversationId: string, run: ForegroundFact) {
+    // 子任务单独等审批时，前台根仍可能在执行另一项工作。只有根的审批才释放名额并唤醒。
+    return (
+      approvals
+        .readControlPending(conversationId)
+        ?.filter(item => item.status === 'awaiting_reply' && item.agent_run_id === run.id) ?? []
+    );
+  }
+  function isSettling(run: ForegroundFact) {
+    return run.status !== 'running' && run.status !== 'pending' && settling(run.id);
+  }
+  function occupied(projectId: string, except?: string) {
+    const candidates = db
+      .prepare<[string], { id: string; conversation_id: string; title: string; reserved: number }>(
+        `
+      SELECT id,conversation_id,title,reserved FROM conversation_delegations d WHERE project_id=?
+        AND (reserved=1 OR EXISTS(SELECT 1 FROM runs WHERE conversation_id=d.conversation_id
+        AND parent_run_id IS NULL AND status IN ('pending','running','paused') AND json_extract(metadata_json,'$.lane')='foreground')
+        OR EXISTS(SELECT 1 FROM conversation_delegated_runs r WHERE r.delegation_id=d.id AND r.terminal_notified=0))`
+      )
+      .all(projectId);
+    return candidates.flatMap(({ id, conversation_id, title, reserved }) => {
+      if (conversation_id === except) return [];
+      const run = recent(conversation_id)[0];
+      return reserved ||
+        (run && isSettling(run)) ||
+        occupiesSlot(run, !!run && waiting(conversation_id, run).length > 0)
+        ? [{ id, conversation_id, title, run_id: run?.id ?? null }]
+        : [];
+    });
+  }
+  const activity = createConversationActivityPorts(db, approvals);
+  async function result(conversationId: string, runId: string) {
+    const records = await activity.runs.readCandidates([conversationId], [runId]);
+    const run = exact(conversationId, runId);
+    if (!run) return null;
+    const scope = selectCommandApprovalRunScope(
+      conversationId,
+      runId,
+      records.get(conversationId) ?? []
+    );
+    const pending = approvals.readControlPending(conversationId);
+    const approval =
+      pending?.filter(item => item.status === 'awaiting_reply' && scope.has(item.agent_run_id)) ??
+      [];
+    const answer = readRunFinalAnswer(db, conversationId, runId);
+    const latest = db
+      .prepare<
+        [string],
+        { time: number | null }
+      >('SELECT MAX(ts) AS time FROM events WHERE run_id IN (SELECT value FROM json_each(?))')
+      .get(JSON.stringify([...scope]));
+    return {
+      run_id: runId,
+      status: run.status,
+      last_activity_at: Math.max(
+        run.updated,
+        latest?.time ?? 0,
+        ...approval.map(item => item.requested_at_ms)
+      ),
+      answer_status: answer.status,
+      final_answer: answer.status === 'ready' ? (answer.message?.content ?? null) : null,
+      permission_denied: !!run.denied,
+      failure: run.errorMessage ?? run.reason,
+      error_code: run.errorCode,
+      waiting_for: waitingFor(run, isSettling(run), pending ? approval.length : null),
+    };
+  }
+  return { recent, exact, waiting, occupied, result, isSettling };
+}

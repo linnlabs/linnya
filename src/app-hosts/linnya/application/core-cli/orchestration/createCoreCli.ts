@@ -1,3 +1,6 @@
+import type { DelegationCommandPort } from '../../conversation-delegation';
+import { DELEGATIONS_USAGE } from '../functions/parseDelegationsCommand';
+import { prepareDelegationsCli } from './prepareDelegationsCli';
 import type { SchemaCliExecution } from './executeSchemaCliWork';
 import type Database from 'better-sqlite3';
 import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
@@ -30,7 +33,7 @@ import { prepareSemanticCli, SEMANTIC_CLI_COMMANDS, SEMANTIC_USAGE } from './pre
 import { DIFF_USAGE, HISTORY_USAGE, RESTORE_USAGE } from '../functions/parseDocumentHistoryDiffCommand';
 import { prepareDiffCli, prepareHistoryCli, prepareRestoreCli } from './prepareDocumentHistoryDiffCli';
 
-const CORE_USAGE = `${CHANGES_USAGE}\n${HISTORY_USAGE}\n${DIFF_USAGE}\n${RESTORE_USAGE}\n${CONVERSATIONS_USAGE}\n${PALETTE_USAGE}\n${IMAGE_USAGE}\n${SEMANTIC_USAGE}\n${SCHEDULES_USAGE}\n${DECISIONS_USAGE}`;
+const CORE_USAGE = `${CHANGES_USAGE}\n${HISTORY_USAGE}\n${DIFF_USAGE}\n${RESTORE_USAGE}\n${CONVERSATIONS_USAGE}\n${PALETTE_USAGE}\n${IMAGE_USAGE}\n${SEMANTIC_USAGE}\n${SCHEDULES_USAGE}\n${DECISIONS_USAGE}\n${DELEGATIONS_USAGE}`;
 /** 完整帮助：本环境各命令的用法，加上与外部终端共用的命令总览。 */
 const CORE_HELP = `${CORE_USAGE}\n\n${formatLinnyaCommandOverview('agent_shell')}`;
 const INTERNAL_READ_ACCESS = {
@@ -48,10 +51,12 @@ export function createCoreCli(
   readScheduledTasks?: () => ScheduledTasks | undefined,
   schemaExecution?: SchemaCliExecution,
   readDecisions?: () => ConversationDecisions | undefined,
+  readDelegations?: () => DelegationCommandPort | undefined,
 ): BackendPluginCliContribution {
   return {
     prepare({ argv, conversationRoot }) {
       const [command, ...args] = argv;
+      if (command === 'delegations') return prepareDelegationsCli(args, conversationRoot, fileReader, readDelegations);
       if (command === 'schedules') return prepareSchedulesCli(db, args, readScheduledTasks);
       if (command === 'decisions') {
         return prepareDecisionsCli(args, conversationRoot, {

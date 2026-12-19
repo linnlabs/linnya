@@ -4,22 +4,8 @@ import type {
   ConversationAttentionSettings,
   ConversationAttentionSettingsSetRequest,
 } from '@app/schemas/conversation-attention';
-import type { DecisionCard } from '@app/schemas/conversation-decisions';
+import type { ConversationDecisions } from '../../conversation-decisions';
 import type { ConversationDelegationReader } from '../../conversation-delegation/definitions/conversationDelegation';
-
-/**
- * 决策卡的窄读口：由决策卡 owner 在组合根接入。
- * 只读归用户处理、仍待答的卡；等主控处理的卡不返回（纯规则层也会复核 `status` 与 `responsible`）。
- */
-export interface ConversationAttentionDecisionReader {
-  /**
-   * 读当前归用户处理、仍待答的决策卡。
-   * 传 conversationId 时只查该对话；省略时查全工作区，用于发现已空闲对话里待答或刚转交的卡。
-   */
-  listPendingUserDecisions(conversationId?: string): Promise<readonly DecisionCard[]> | readonly DecisionCard[];
-  /** 决策卡创建、答复、撤回、替换、转交或主控可用性变化时触发。 */
-  subscribe(listener: () => void): () => void;
-}
 
 export interface ConversationAttentionSettingsPort {
   read(): ConversationAttentionSettings;
@@ -63,10 +49,9 @@ export interface ConversationAttentionPorts {
   readonly readExternalSender: (runId: string) => ConversationExternalSender | null;
   /** 判断本次运行是否由定时任务发起（用户后来在同一对话追问产生的新运行返回 false）。 */
   readonly isScheduledRun: (runId: string) => boolean;
-  /** 派活关系只读端口；尚未合入或未接线时可省略。 */
-  readonly delegations?: Pick<ConversationDelegationReader, 'findByConversation'>;
-  /** 决策卡只读与变化订阅端口；尚未合入或未接线时可省略。 */
-  readonly decisions?: ConversationAttentionDecisionReader;
+  readonly delegations: Pick<ConversationDelegationReader, 'findByConversation'>;
+  /** 全工作区归用户处理、仍待答的卡；等主控处理的不在内。 */
+  readonly decisions: Pick<ConversationDecisions, 'listAwaitingUser'>;
   /** 对话已删除时返回 null；用于补全项目名与对话标题。 */
   readonly readConversationMeta: (conversationId: string) => Promise<ConversationAttentionMeta | null>;
   /** 读取“需要你处理时发送通知”开关；关闭时不发通知，侧栏与工作台标记照常保留。 */

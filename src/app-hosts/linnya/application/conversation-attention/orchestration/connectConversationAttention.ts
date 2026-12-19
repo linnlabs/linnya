@@ -8,6 +8,7 @@ import {
   createEmptyAttentionHandledState,
   resolveConversationAttentionSource,
   selectNewAttentionTriggers,
+  withoutVisibleWaits,
   type AttentionHandledState,
 } from '../functions/selectAttentionTriggers';
 
@@ -35,7 +36,7 @@ export function connectConversationAttention(input: {
   async function readSnapshots() {
     const [activities, pendingUserDecisions] = await Promise.all([
       ports.listActivities(),
-      ports.decisions ? Promise.resolve(ports.decisions.listPendingUserDecisions()) : Promise.resolve([]),
+      ports.decisions.listAwaitingUser(),
     ]);
     return collectConversationWaitingSnapshots({
       activities,
@@ -52,10 +53,11 @@ export function connectConversationAttention(input: {
     handledState = nextState;
     if (!options.notify) return;
 
-    for (const trigger of triggers) {
+    for (const candidate of triggers) {
       if (stopped) return;
       if (!ports.isEnabled()) continue;
-      if (ports.isConversationVisible(trigger.conversationId)) continue;
+      const trigger = withoutVisibleWaits(candidate, ports.isConversationVisible);
+      if (!trigger) continue;
       const meta = await ports.readConversationMeta(trigger.conversationId);
       if (!meta) continue;
       const source = resolveConversationAttentionSource({

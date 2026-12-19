@@ -33,7 +33,6 @@ import type { ConversationDelegationReader } from '../../conversation-delegation
 import {
   connectConversationAttention,
   createConversationAttentionVisibilityTracker,
-  type ConversationAttentionDecisionReader,
   type ConversationAttentionHandle,
 } from '..';
 
@@ -90,7 +89,7 @@ function createDelegationReader(): ConversationDelegationReader {
   };
 }
 
-function createDecisionReader(delegations: ConversationDelegationReader): ConversationAttentionDecisionReader {
+function createDecisionReader(delegations: ConversationDelegationReader) {
   const project = (record: MutableDecisionRecord): DecisionCard => {
     const delegation = delegations.findByConversation(record.conversation_id);
     const responsible: DecisionCard['responsible'] = !delegation
@@ -126,13 +125,13 @@ function createDecisionReader(delegations: ConversationDelegationReader): Conver
     });
   };
   return {
-    listPendingUserDecisions(conversationId) {
+    async listAwaitingUser() {
       return decisionRecords
-        .filter(record => record.status === 'open' && (!conversationId || record.conversation_id === conversationId))
+        .filter(record => record.status === 'open')
         .map(project)
         .filter(card => card.responsible === 'user');
     },
-    subscribe(listener) {
+    subscribe(listener: () => void) {
       decisionListeners.add(listener);
       return () => { decisionListeners.delete(listener); };
     },
@@ -660,6 +659,25 @@ it('决策卡提卡后继续干不发、停下才发；归主控不发、转交�
   await mergedApprovalReply;
   await settle();
   expect(notices).toHaveLength(4);
+});
+
+it('主控转交的卡同时显示在主控对话里，用户正看着主控对话时不再提醒；看着别处照常提醒', async () => {
+  const run = await registerRun('run-forwarded', 'delegated-conv', { delegatedByLead: 'lead-conv' });
+  await run.markCompleted();
+  const forward = { conversation_id: 'lead-conv', run_id: 'lead-run', recommendation: '建议选方案 A', forwarded_at: 20 };
+  const card = { conversation_id: 'delegated-conv', project_id: 'project-1', run_id: run.runId, created_at: 10, status: 'open' as const, forward };
+
+  visibility.report('win-1', { windowFocused: true, visibleConversationId: 'lead-conv' });
+  decisionRecords.push({ ...card, id: 'card-seen', title: '看得见的卡' });
+  notifyDecisionsChanged();
+  await settle();
+  expect(notices).toEqual([]);
+
+  visibility.report('win-1', { windowFocused: true, visibleConversationId: 'user-conv' });
+  decisionRecords.push({ ...card, id: 'card-unseen', title: '看不见的卡' });
+  notifyDecisionsChanged();
+  await settle();
+  expect(notices.map(item => [item.decision_card_id, item.counts.decision])).toEqual([['card-unseen', 1]]);
 });
 
 it('同一段等待状态反复变化只发一次；处理完进入新等待会再发；投递失败只记日志不阻塞后续', async () => {

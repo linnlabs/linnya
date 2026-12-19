@@ -142,6 +142,10 @@ ready 缓存也不能证明全部原始事件已重新校验；遇到当前版�
 - host-only 路径：只能通过 `beginRunSession(conversationId, runId, metadata)` 使用显式 runId 创建，不允许存储层自己生成平行 runId。
 - RunRegistry 保存 root/child Agent run 时固定写入 `agent`；Host incoming 事实才能显式创建 `user_input` run。两者不得通过 event 类型、metadata 或 payload 猜测。
 
+## 持久输入与独立对话
+
+建表入口同时装配[后台送达表](../conversation-delivery/schema.ts)和[派活关系表](../conversation-delegation/schema.ts)。首次派单复用身份物化动作，标题、所选角色、派单和队列同事务落库。被派运行仍是独立前台根。删除被派对话、主控对话的不同语义见[主控派活](../../../application/conversation-delegation/README.md)。
+
 ## 相关文档
 
 - [`ui-projection/README.md`](./ui-projection/README.md)：Runtime fact 到 disposable Conversation UI read model 的权威投影边界
