@@ -5,7 +5,9 @@ export function useConversationWindowNavigation() {
   const isNavigating = ref(false);
   let active: AbortController | null = null;
 
-  const cancel = (): void => {
+  const cancel = (signal?: AbortSignal): void => {
+    // 带 signal 时只取消仍由它持有的代次；新导航已经接管时不能误取消。
+    if (signal && active?.signal !== signal) return;
     active?.abort();
     active = null;
     isNavigating.value = false;

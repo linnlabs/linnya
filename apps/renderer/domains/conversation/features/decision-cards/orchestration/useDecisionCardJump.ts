@@ -31,10 +31,12 @@ export function useDecisionCardJump(params: {
   readonly closeSubrunDetail: () => void;
   readonly getLocator: () => ((decisionCardId: string, signal: AbortSignal) => Promise<boolean>) | null;
   readonly runNavigation: (navigate: (signal: AbortSignal) => Promise<void>) => Promise<void>;
+  readonly cancelNavigation: (signal: AbortSignal) => void;
   readonly containerElement: () => ParentNode | null;
 }): void {
   const store = useDecisionCardStore();
   let inFlightRequestId: number | null = null;
+  let ownedNavigation: { readonly requestId: number; readonly signal: AbortSignal } | null = null;
 
   async function executeJump(
     request: DecisionCardJumpRequest,
@@ -42,6 +44,7 @@ export function useDecisionCardJump(params: {
   ): Promise<void> {
     try {
       await params.runNavigation(async (signal) => {
+        ownedNavigation = { requestId: request.requestId, signal };
         const located = await locate(request.decisionCardId, signal);
         if (signal.aborted || !located) return;
         await nextTick();
@@ -57,10 +60,24 @@ export function useDecisionCardJump(params: {
         });
       }
     } finally {
+      if (ownedNavigation?.requestId === request.requestId) ownedNavigation = null;
       if (inFlightRequestId === request.requestId) inFlightRequestId = null;
       store.consumeJump(request.requestId);
     }
   }
+
+  watch(
+    () => store.pendingJump,
+    request => {
+      // 请求被清空或换成下一个时只取消它自己发起的导航；正常完成会先清掉归属再 consumeJump。
+      if (!ownedNavigation || request?.requestId === ownedNavigation.requestId) return;
+      const navigation = ownedNavigation;
+      ownedNavigation = null;
+      if (inFlightRequestId === navigation.requestId) inFlightRequestId = null;
+      params.cancelNavigation(navigation.signal);
+    },
+    { flush: 'sync' },
+  );
 
   watch(
     () => [

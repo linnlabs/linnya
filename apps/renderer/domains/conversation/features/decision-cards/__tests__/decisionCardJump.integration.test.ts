@@ -243,6 +243,7 @@ describe('对话内决策卡定位业务流程', () => {
           closeSubrunDetail: () => { hasSubrunDetail.value = false; },
           getLocator: () => (hasSubrunDetail.value ? null : locateCard),
           runNavigation: navigate => windowNavigationRef.run(navigate),
+          cancelNavigation: signal => windowNavigationRef.cancel(signal),
           containerElement: () => scrollViewportRef.value,
         });
 
@@ -344,6 +345,9 @@ describe('对话内决策卡定位业务流程', () => {
       scrollToSpy,
       readScrollTop: () => currentScrollTop,
       readScrollMode: () => scrollControllerRef.mode.value,
+      readWindowNavigating: () => windowNavigationRef.isNavigating.value,
+      runWindowNavigation: (navigate: (signal: AbortSignal) => Promise<void>) =>
+        windowNavigationRef.run(navigate),
       setManualScrollTop: (top: number) => {
         viewport.dispatchEvent(new WheelEvent('wheel'));
         viewport.scrollTop = top;
@@ -515,5 +519,72 @@ describe('对话内决策卡定位业务流程', () => {
     requestDecisionCardJump('conv-long', 'dec_mid');
     await waitForJumpSettled(harness.store);
     expect(document.activeElement).toBe(cardNote);
+  });
+
+  it('清空定位请求会取消它发起的导航，放回列表后不再滚动和移焦，并立即释放锁', async () => {
+    const deferred = createDeferred<readonly DecisionCardFact[]>();
+    const cards = [makeCard({ id: 'dec_mid', run_id: 'run-10' })];
+    let reads = 0;
+    listCardsImpl = () => {
+      reads += 1;
+      return reads === 1 ? Promise.resolve(cards) : deferred.promise;
+    };
+
+    const harness = await mountConversationHarness({ turnCount: 25 });
+    const initialScrollTop = harness.readScrollTop();
+    const initialFocus = document.activeElement;
+
+    requestDecisionCardJump('conv-long', 'dec_mid');
+    await flushUi();
+    expect(reads).toBe(2);
+    expect(harness.readWindowNavigating()).toBe(true);
+
+    clearDecisionCardJump();
+    expect(harness.readWindowNavigating()).toBe(false);
+
+    deferred.resolve(cards);
+    await flushUi(8);
+    expect(harness.store.pendingJump).toBeNull();
+    expect(harness.readScrollTop()).toBe(initialScrollTop);
+    expect(document.activeElement).toBe(initialFocus);
+    expect(harness.readWindowNavigating()).toBe(false);
+  });
+
+  it('清空旧定位请求时，已经被时间轴或回到底部接管的新导航不受影响', async () => {
+    const deferred = createDeferred<readonly DecisionCardFact[]>();
+    const cards = [makeCard({ id: 'dec_mid', run_id: 'run-10' })];
+    let reads = 0;
+    listCardsImpl = () => {
+      reads += 1;
+      return reads === 1 ? Promise.resolve(cards) : deferred.promise;
+    };
+
+    const harness = await mountConversationHarness({ turnCount: 25 });
+    requestDecisionCardJump('conv-long', 'dec_mid');
+    await flushUi();
+    expect(reads).toBe(2);
+
+    const externalLanded = createDeferred<void>();
+    let externalSignal: AbortSignal | undefined;
+    const externalNavigation = harness.runWindowNavigation(async signal => {
+      externalSignal = signal;
+      await externalLanded.promise;
+    });
+    expect(externalSignal?.aborted).toBe(false);
+    expect(harness.readWindowNavigating()).toBe(true);
+
+    clearDecisionCardJump();
+    await flushUi();
+    expect(externalSignal?.aborted).toBe(false);
+    expect(harness.readWindowNavigating()).toBe(true);
+
+    deferred.resolve(cards);
+    await flushUi(8);
+    expect(externalSignal?.aborted).toBe(false);
+    expect(harness.readWindowNavigating()).toBe(true);
+
+    externalLanded.resolve();
+    await externalNavigation;
+    expect(harness.readWindowNavigating()).toBe(false);
   });
 });

@@ -398,6 +398,7 @@ useDecisionCardJump({
   closeSubrunDetail: () => subrunDetailNavigation.reset(),
   getLocator: () => conversationViewRef.value?.locateDecisionCard ?? null,
   runNavigation: navigate => windowNavigation.run(navigate),
+  cancelNavigation: signal => windowNavigation.cancel(signal),
   containerElement: () => panelContentRef.value,
 });
 
