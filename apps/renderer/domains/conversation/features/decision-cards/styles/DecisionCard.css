@@ -68,6 +68,11 @@
   line-height: var(--line-height-body);
 }
 
+/* 从通知跳到卡片时由脚本聚焦标题，只为让读屏从这里读起；它不能操作，不画焦点框。 */
+.decision-card__title:focus-visible {
+  outline: none;
+}
+
 .decision-card.is-open .decision-card__title {
   font-size: var(--font-size-subtitle);
   font-weight: var(--font-weight-semibold);
