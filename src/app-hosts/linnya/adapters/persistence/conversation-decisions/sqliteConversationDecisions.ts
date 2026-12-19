@@ -46,6 +46,13 @@ export function hasUserDecisionAnswer(db: Database.Database, conversationId: str
     .get(conversationId, JSON.stringify(ids));
 }
 
+/** 用户在这个时间之后答过这段对话自己提的决策卡；主控代答的不算。 */
+export function hasUserDecisionSince(db: Database.Database, conversationId: string, since: number): boolean {
+  return !!db.prepare(`SELECT 1 FROM conversation_decisions WHERE conversation_id = ?
+    AND json_extract(answer_json, '$.answered_by') = 'user' AND json_extract(answer_json, '$.answered_at') > ? LIMIT 1`)
+    .get(conversationId, since);
+}
+
 export function createSqliteConversationDecisions(db: Database.Database): ConversationDecisionStore {
   function read(where: string, ...params: readonly string[]): StoredDecision[] {
     return db.prepare<unknown[], unknown>(`${SELECT} WHERE ${where} ${ORDER}`).all(...params).map(row => RowSchema.parse(row));

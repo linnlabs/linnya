@@ -591,10 +591,11 @@ it.each(['lead', 'user'] as const)('%s 停止与另一方竞争，重启后只�
   await close();
   const barrierForRetry = barrier();
   const next = await open([{ ...answer('Lead again'), assertCall: barrierForRetry.wait }, answer('New direction')], false);
-  await next.send(lead);
-  await vi.waitFor(() => expect(next.ai.getCalls()).toHaveLength(1));
+  // 用户停掉后主控由结果提醒叫醒。这里不替用户发话，否则就成了他在主控对话里重新表态。
+  if (winner === 'lead') await next.send(lead);
   next.host.start();
   await next.host.refresh();
+  await vi.waitFor(() => expect(next.ai.getCalls()).toHaveLength(1));
   expect(next.db.prepare(`SELECT id FROM conversation_deliveries WHERE source='delegation_result'`).all()).toHaveLength(winner === 'lead' ? 0 : 1);
   const retry = await next.command(lead, 'continue', task.id, '--request-id', 'retry', '--prompt', 'New direction');
   if (winner === 'user') {

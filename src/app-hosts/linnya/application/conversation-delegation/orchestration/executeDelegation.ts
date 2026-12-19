@@ -69,7 +69,7 @@ export async function executeDelegation(input: {
       if (!runId || !owned || latest?.id !== runId) {
         throw new Error('Only the current run started by this delegation can be stopped.');
       }
-      const pause = userPauseBlock(latest);
+      const pause = userPauseBlock(latest, store.runs.userSpokeToLead(link.conversation_id, latest));
       if (pause) throw new Error(pause);
       return input.stop(runId, link.conversation_id);
     }
@@ -92,14 +92,16 @@ export async function executeDelegation(input: {
     else if (command.kind === 'start') input.checkAgent(command.agentId);
     const recent = link ? store.runs.recent(link.conversation_id) : [];
     const latest = recent[0];
+    const userSpoke = !!link && !!latest && store.runs.userSpokeToLead(link.conversation_id, latest);
     if (link && latest) {
       const reason = continuationBlock(recent, {
         waitingApproval: store.runs.waiting(link.conversation_id, latest).length > 0,
         userAnswered: false,
+        userSpoke,
       });
       if (reason) throw new Error(reason);
     }
-    const start = mayStartDelivery(latest, true) && !target?.clearing;
+    const start = mayStartDelivery(latest, true, userSpoke) && !target?.clearing;
     if (start) {
       const occupied = store.runs.occupied(actor.projectId, link?.conversation_id);
       if (occupied.length >= DELEGATION_PROJECT_RUN_LIMIT)

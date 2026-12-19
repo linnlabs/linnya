@@ -8,8 +8,8 @@ import type { ConversationDeliveryPort } from '../definitions/conversationDelive
 import { batchPermissionCeiling } from '../functions/permissionCeiling';
 import {
   continuationBlock,
-  isInterrupted,
   mayStartDelivery,
+  stoppedAt,
 } from '../../conversation-delegation/functions/dispatchPolicy';
 
 export class DeliveryAdmissionChanged extends Error {}
@@ -40,15 +40,20 @@ export function createConversationDelivery(input: {
     if (batch.every(item => item.timing === 'with_next_round')) return;
     // 自动起轮用的是对话当前的角色。用户给主控换了角色或它没有可用模型时，结果留着，不替用户启动那个角色。
     if (!explicitInput && !store.canLead(target)) return;
-    if (stopped || target.clearing || !mayStartDelivery(previous, explicitInput)) return;
+    // 用户停下那一轮之后才登记的派单，登记时已经核对过他又在主控对话里表了态。
+    // 之前就排着队的消息不能借他后来说的别的话把停下的活重新拉起来。
+    const resumed =
+      !!previous &&
+      batch.some(item => item.dispatchedAt !== null && item.dispatchedAt > stoppedAt(previous));
+    if (stopped || target.clearing || !mayStartDelivery(previous, explicitInput, resumed)) return;
     if (previous && store.runs.isSettling(previous)) return;
     // 主控代答也是明确输入，可以接续普通中断，但不能代替命令被拒后的用户表态。
     const userAnswered = answers.length > 0 && input.hasUserAnswer(id, answers);
-    if (explicitInput && continuationBlock(recent, { waitingApproval: false, userAnswered })) return;
+    if (explicitInput && continuationBlock(recent, { waitingApproval: false, userAnswered, userSpoke: resumed })) return;
     const link = store.reader.findByConversation(id);
     if (link && store.runs.occupied(link.project_id, id).length >= DELEGATION_PROJECT_RUN_LIMIT)
       return;
-    const interrupted = previous && isInterrupted(previous) ? previous : undefined;
+    const interrupted = previous?.status === 'paused' ? previous : undefined;
     const eventIds = batch.map(item => item.eventId);
     try {
       const ceiling = batchPermissionCeiling(

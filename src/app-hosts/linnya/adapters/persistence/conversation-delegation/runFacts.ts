@@ -3,11 +3,13 @@ import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import type { ConversationActivityPorts } from '../../../application/conversation-activity';
 import { createConversationActivityPorts } from '../run-registry';
+import { hasUserDecisionSince } from '../conversation-decisions';
 import { selectCommandApprovalRunScope } from '../../../application/conversation-control';
 import {
   continuationBlock,
   isInterrupted,
   occupiesSlot,
+  stoppedAt,
   waitingFor,
 } from '../../../application/conversation-delegation/functions/dispatchPolicy';
 import type { ForegroundFact } from '../../../application/conversation-delegation/definitions/dispatch';
@@ -84,11 +86,43 @@ export function createDelegationRunFacts(
         ?.filter(item => item.status === 'awaiting_reply' && item.agent_run_id === run.id) ?? []
     );
   }
+  /**
+   * 这一轮停下之后，用户有没有在主控对话里再表态：发消息、答主控的提问，或答主控自己提的决策卡。
+   * 只在判断能否续派时查一次，不放进上面每次运行变化都要读的事实里。
+   */
+  function userSpokeToLead(conversationId: string, run: ForegroundFact): boolean {
+    const lead = db
+      .prepare<[string], { id: string | null }>(
+        'SELECT lead_conversation_id AS id FROM conversation_delegations WHERE conversation_id=?'
+      )
+      .get(conversationId)?.id;
+    if (!lead) return false;
+    const since = stoppedAt(run);
+    const spoke = db
+      .prepare(
+        `SELECT 1 FROM events INDEXED BY idx_events_type_ts JOIN runs ON runs.id=events.run_id
+        WHERE events.type='user_input' AND events.ts>? AND runs.conversation_id=? LIMIT 1`
+      )
+      .get(since, lead);
+    if (spoke || hasUserDecisionSince(db, lead, since)) return true;
+    return !!db
+      .prepare(
+        `SELECT 1 FROM runs JOIN events INDEXED BY idx_events_run_id ON events.run_id=runs.id
+        WHERE runs.conversation_id=? AND COALESCE(runs.updated_ts,runs.start_ts)>?
+          AND events.type='tool_output' AND events.ts>?
+          AND json_extract(events.payload,'$.metadata.interaction.status')='submitted' LIMIT 1`
+      )
+      .get(lead, since, since);
+  }
   /** 这一轮停下后，主控为什么不能接着派；已有更新的一轮时由那一轮决定。 */
   function leadBlock(conversationId: string, run: ForegroundFact) {
     const runs = recent(conversationId);
     if (runs[0]?.id !== run.id) return null;
-    return continuationBlock(runs, { waitingApproval: false, userAnswered: false });
+    return continuationBlock(runs, {
+      waitingApproval: false,
+      userAnswered: false,
+      userSpoke: userSpokeToLead(conversationId, run),
+    });
   }
   function isSettling(run: ForegroundFact) {
     return run.status !== 'running' && run.status !== 'pending' && settling(run.id);
@@ -162,5 +196,5 @@ export function createDelegationRunFacts(
       final_answer: answer.status === 'ready' ? (answer.message?.content ?? null) : null,
     };
   }
-  return { recent, exact, waiting, leadBlock, occupied, state, result, isSettling };
+  return { recent, exact, waiting, userSpokeToLead, leadBlock, occupied, state, result, isSettling };
 }

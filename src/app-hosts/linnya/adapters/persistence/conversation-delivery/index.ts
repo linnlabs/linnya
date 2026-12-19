@@ -32,12 +32,14 @@ const row = payload.extend({
   summary: z.string().transform(value => HostNotificationSummarySchema.parse(JSON.parse(value))),
   permission_level: CommandPermissionLevelSchema.nullable(),
   internal_data_access: CommandInternalDataAccessSchema.nullable(),
+  /** 派单登记的时间；决策答复和结果提醒没有。 */
+  dispatchedAt: z.number().nullable(),
 }).transform(({ permission_level, internal_data_access, ...item }) => ({
   ...item,
   ceiling: permission_level && internal_data_access ? { permission_level, internal_data_access } : undefined,
 }));
 const selection = `SELECT d.id, d.conversation_id AS conversationId, d.event_id AS eventId, d.content,
-  d.summary, d.source, d.timing,
+  d.summary, d.source, d.timing, c.created_at AS dispatchedAt,
   COALESCE(c.permission_level, l.permission_level) AS permission_level,
   COALESCE(c.internal_data_access, l.internal_data_access) AS internal_data_access
   FROM conversation_deliveries d LEFT JOIN conversation_dispatches c ON c.delivery_id = d.id

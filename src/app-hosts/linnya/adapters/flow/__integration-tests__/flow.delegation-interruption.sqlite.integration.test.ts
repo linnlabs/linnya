@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import {
-  answer, barrier, blockedRead, close, installDelegationScenario, lead, open, read, receipt, scenario,
+  answer, ask, barrier, blockedRead, close, installDelegationScenario, lead, open, read, receipt, scenario,
 } from '../__test-helpers__/delegationScenario';
 
 installDelegationScenario();
@@ -154,6 +154,90 @@ it('用户暂停后主控不能停止或续派，排队的答复等用户继续�
   await f.host.stop();
   hold.release();
   await f.idle(lead);
+});
+
+it.each(['pause', 'stop'] as const)('用户停下被派的活（%s）又在主控对话里让它接着做，主控续派由新一轮接手', async how => {
+  const hold = barrier();
+  const second = barrier();
+  const tool = blockedRead();
+  // 用户停掉会给主控一条结果提醒，多起一轮；暂停不提醒。
+  const noted = how === 'stop' ? [answer('Noted')] : [];
+  const f = await open([{ ...answer('Lead'), assertCall: hold.wait }, read, ...noted,
+    { ...answer('Resuming'), assertCall: second.wait }, answer('Finished'), answer('Reported')], true, [tool.tool]);
+  await f.send(lead);
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(1));
+  const task = await f.startTask('manual');
+  const worker = task.conversation_id;
+  await tool.entered();
+  const active = (await f.flow.getActiveForegroundRun(worker)).run;
+  if (!active?.execution_id) throw new Error('Expected the delegated run');
+  if (how === 'pause') await f.flow.pauseRun(active.run_id, worker, active.execution_id);
+  else await f.flow.cancelRun(active.run_id, worker, 'user_stop');
+  await vi.waitFor(() => expect(statuses(f, worker)).toEqual([how === 'pause' ? 'paused' : 'cancelled']));
+  // 用户停下之后还没有说过话，主控不能自己接着派。
+  expect((await follow(f, task.id, 'override')).stderr).toContain('user');
+  hold.release();
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(2 + noted.length));
+  await f.idle(lead);
+
+  await f.send(lead, 'I paused that by mistake. Let it finish.');
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(3 + noted.length));
+  if (how === 'pause') expect(await show(f, task.id)).toMatchObject({ status: 'paused', waiting_for: 'lead_continue' });
+  const resumed = receipt.parse(JSON.parse((await follow(f, task.id, 'resume')).stdout));
+  expect(resumed.dispatch.state).toBe('started');
+  await f.waitFor(worker, resumed.dispatch.run_id);
+  expect(statuses(f, worker)).toEqual(['cancelled', 'completed']);
+  second.release();
+  await f.idle(lead);
+});
+
+it('用户暂停后答了主控的提问，也算在主控对话里表了态', async () => {
+  const hold = barrier();
+  const second = barrier();
+  const tool = blockedRead();
+  const f = await open([{ ...ask, assertCall: hold.wait }, read,
+    { ...answer('Resuming'), assertCall: second.wait }, answer('Finished'), answer('Reported')], true, [tool.tool]);
+  await f.send(lead);
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(1));
+  const task = await f.startTask('manual');
+  const worker = task.conversation_id;
+  await tool.entered();
+  const active = (await f.flow.getActiveForegroundRun(worker)).run;
+  if (!active?.execution_id) throw new Error('Expected the delegated run');
+  await f.flow.pauseRun(active.run_id, worker, active.execution_id);
+  await vi.waitFor(() => expect(statuses(f, worker)).toEqual(['paused']));
+  hold.release();
+  await vi.waitFor(() => expect(statuses(f, lead)).toEqual(['awaiting_user']));
+  await f.respond(lead);
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(3));
+  const resumed = receipt.parse(JSON.parse((await follow(f, task.id, 'resume')).stdout));
+  await f.waitFor(worker, resumed.dispatch.run_id);
+  second.release();
+  await f.idle(lead);
+});
+
+it('用户暂停前就排着队的续派，不会因为他后来在主控对话里说别的事而自己恢复', async () => {
+  const hold = barrier();
+  const tool = blockedRead();
+  const f = await open([{ ...answer('Lead'), assertCall: hold.wait }, read, answer('Other work')], true, [tool.tool]);
+  await f.send(lead);
+  await vi.waitFor(() => expect(f.ai.getCalls()).toHaveLength(1));
+  const task = await f.startTask('queued');
+  const worker = task.conversation_id;
+  await tool.entered();
+  expect(receipt.parse(JSON.parse((await follow(f, task.id, 'add')).stdout)).dispatch.state).toBe('accepted');
+  const active = (await f.flow.getActiveForegroundRun(worker)).run;
+  if (!active?.execution_id) throw new Error('Expected the delegated run');
+  await f.flow.pauseRun(active.run_id, worker, active.execution_id);
+  await vi.waitFor(() => expect(statuses(f, worker)).toEqual(['paused']));
+  hold.release();
+  await f.idle(lead);
+  const other = await f.send(lead, 'Work on something else');
+  await f.waitFor(lead, other.runId);
+  await f.host.refresh();
+  f.host.delivery.poke(worker);
+  await f.idle(lead);
+  expect(statuses(f, worker)).toEqual(['paused']);
 });
 
 it('后台答复正准备取代中断时用户先停止，答复留到用户下次发话只送一次', async () => {
