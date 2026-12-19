@@ -260,34 +260,39 @@ export function useTanstackConversationVirtualizer(params: {
     { flush: 'sync' },
   );
 
-  // 列表中段移除行（本轮结束收起工作过程、用户收起折叠行）时保持正在看的行不动。
+  // 列表中段增减行时视口该停在哪。跟随底部时继续贴底：决策卡等行在对话打开后才读到，插在某一轮末尾，
+  // 首尾行没变，virtual-core 不把它当追加，停在原位就离最新一轮差出整张卡。
+  // 其余情况下移除行（本轮结束收起工作过程、用户收起折叠行）要保持正在看的行不动。
   // 必须同步捕获：此时 virtualizer 还是旧几何，等到 pre/post flush 新行已经写入测量。
-  let removalAnchorRevision = 0;
+  let middleChangeRevision = 0;
   watch(
     params.items,
     (next, previous) => {
-      if (params.scrollMode.value === 'follow-bottom' || previous.length === 0 || next.length === 0) return;
+      if (previous.length === 0 || next.length === 0) return;
       // 首尾变化属于窗口分页或追加，由 prepend 事务与 followOnAppend 负责。
       if (previous[0]?.key !== next[0]?.key || previous[previous.length - 1]?.key !== next[next.length - 1]?.key) {
         return;
       }
+      const scrollMode = params.scrollMode.value;
       const nextKeys = new Set(next.map(item => item.key));
-      if (previous.every(item => nextKeys.has(item.key))) return;
+      const removed = previous.some(item => !nextKeys.has(item.key));
+      const following = scrollMode === 'follow-bottom';
+      // 跟随底部时移除行由浏览器钳位，本来就还在底部。
+      if (following ? removed || next.length === previous.length : !removed) return;
       const instance = virtualizer.value;
-      const anchor = resolveRemovalViewportAnchor({
+      const anchor = following ? null : resolveRemovalViewportAnchor({
         previous: renderedRowGeometry,
         nextKeys,
         scrollOffset: instance.scrollOffset ?? params.scrollElement.value?.scrollTop ?? 0,
         viewportHeight: instance.scrollRect?.height ?? params.scrollElement.value?.clientHeight ?? 0,
       });
-      if (!anchor) return;
-      const revision = ++removalAnchorRevision;
-      const scrollMode = params.scrollMode.value;
+      if (!following && !anchor) return;
+      const revision = ++middleChangeRevision;
       // 第一次 tick 后新行数提交到 virtualizer，第二次 tick 后画布高度提交，才能按新几何定位。
       void nextTick(() => {
-        if (revision !== removalAnchorRevision) return;
+        if (revision !== middleChangeRevision) return;
         void nextTick(() => {
-          if (revision !== removalAnchorRevision) return;
+          if (revision !== middleChangeRevision) return;
           restoreViewportAnchor({ anchor, instance, items: params.items.value, scrollMode });
         });
       });
@@ -498,7 +503,7 @@ export function useTanstackConversationVirtualizer(params: {
 
   onUnmounted(() => {
     estimateInvalidationRevision += 1;
-    removalAnchorRevision += 1;
+    middleChangeRevision += 1;
     for (const cleanup of [...activeTimelineScrollCleanups]) cleanup();
     activeTimelineScrollCleanups.clear();
   });

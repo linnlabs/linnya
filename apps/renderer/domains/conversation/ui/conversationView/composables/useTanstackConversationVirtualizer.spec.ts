@@ -296,6 +296,29 @@ describe('useTanstackConversationVirtualizer', () => {
     expect(fixture.adapter.visibleItems.value.map(visible => visible.item.key)).toEqual(collapsed.map(item => item.key));
   });
 
+  it('stays at the end when a decision card row arrives inside an earlier turn after opening', async () => {
+    const rows = Array.from({ length: 40 }, (_, index) => createVisualRow(`row-${index}`, 100));
+    const fixture = mountAdapter({ items: rows, viewportHeight: 600, scrollHeight: 4_000, scrollMode: 'follow-bottom' });
+    await nextTick();
+    fixture.adapter.scrollToEnd();
+    await nextTick();
+    expect(fixture.element.scrollTop).toBe(3_400);
+
+    fixture.setScrollHeight(4_300);
+    fixture.items.value = [...rows.slice(0, 30), createVisualRow('decision-cards', 300, false), ...rows.slice(30)];
+    await flushEstimateInvalidation();
+    expect(fixture.element.scrollTop).toBe(3_700);
+
+    // 用户已经往上翻去看别处时，后到的卡不能把他拉回末尾。
+    fixture.scrollMode.value = 'anchored';
+    fixture.element.scrollTop = 1_000;
+    fixture.element.dispatchEvent(new Event('scroll'));
+    fixture.setScrollHeight(4_600);
+    fixture.items.value = [...fixture.items.value.slice(0, 35), createVisualRow('decision-cards-2', 300, false), ...fixture.items.value.slice(35)];
+    await flushEstimateInvalidation();
+    expect(fixture.element.scrollTop).toBe(1_000);
+  });
+
   it('keeps follow-bottom pinned across repeated width round trips', async () => {
     const fixture = mountAdapter({
       items: Array.from({ length: 20 }, (_, index) => createVisualRow(`row-${index}`, 100)),
