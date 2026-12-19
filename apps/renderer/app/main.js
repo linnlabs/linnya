@@ -69,6 +69,7 @@ import { startScheduledConversationViewedReporting } from './workflows/scheduled
 import { startScheduledConversationHistorySync } from './workflows/scheduled-tasks/orchestration/startScheduledConversationHistorySync'
 import { startConversationActivityLifecycle } from '../domains/conversation/features/conversation-activity'
 import { startScheduledTasksAppLifecycle } from '../domains/scheduled-tasks'
+import { startWorkbenchAppLifecycle } from './workflows/workbench/orchestration/startWorkbenchAppLifecycle'
 import { useUpdateActions } from './update/runtime'
 import {
   ensureHostPerfBudgetsRegistered,
@@ -196,6 +197,8 @@ if (!isConversationFixture) {
   startBackendHealthLifecycle()
   // 侧栏运行状态：先订阅 App Server 的失效信号，再读一次全工作区状态。
   startConversationActivityLifecycle()
+  // 工作台：侧栏“需要你”的数字一直可见，所以随应用启动，不等打开页面。
+  startWorkbenchAppLifecycle()
   // 定时任务：侧栏角标、整页视图共用一份任务快照；窗口在前台时的通知走应用内提示。
   startScheduledTasksAppLifecycle(({ text, type }) => {
     useNotificationStore().show(text, type)

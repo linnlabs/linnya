@@ -23,6 +23,8 @@
 
 外部入口（Linnya CLI）发起的运行开始等用户时，Host 另发一条提醒事件（`@app/schemas` 的 `conversation-attention.ts`，规则见 `src/app-hosts/linnya/application/external-run-attention/README.md`）。`functions/formatConversationAttentionNotice.ts` 把它写成一句应用内提示，例如“对话“周报”在等你批准命令（Codex 发起）。”。何时显示、点系统通知后打开对话由 `app/workflows/conversation-attention/` 编排：正看着那段对话时不提示；提示停留 6 秒，错过了侧栏标记仍在。
 
+[跨项目工作台](../../../workbench/README.md)用 `useInterruptionSeen` 读同一份记录：在任一处看过，另一处也不再提示。
+
 ## 文件
 
 - `functions/resolveConversationRunStatus.ts`：状态映射、看过判断、项目汇总与记录裁剪，纯函数。

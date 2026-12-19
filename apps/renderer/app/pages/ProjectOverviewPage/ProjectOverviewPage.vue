@@ -48,7 +48,7 @@ import ProjectExtensionPage from './ProjectExtensionPage.vue';
 import { useProjectExtensionTabs } from './orchestration/useProjectExtensionTabs';
 import ReadonlyDocumentPreview from '@/app/workflows/document-preview/ui/ReadonlyDocumentPreview.vue';
 import { useProjectOverviewConversations } from './orchestration/useProjectOverviewConversations';
-import { useProjectOverviewDocumentNavigation } from './orchestration/useProjectOverviewDocumentNavigation';
+import { useWorkspaceDocumentOpen } from '@/app/workflows/workspace-document-open/useWorkspaceDocumentOpen';
 import type {
   ProjectOverviewDocumentTarget,
   ProjectOverviewDocumentTypePresentation,
@@ -65,7 +65,7 @@ const knowledgeBaseModalStore = useProjectKnowledgeBaseModalStore();
 const knowledgeSurface = useApplicationSurface('knowledge-base');
 const knowledgeBaseAvailable = computed(() => Boolean(knowledgeSurface.value?.contribution.projectAssociationComponent));
 const navigation = getWorkspaceNavigationPort();
-const openDocument = useProjectOverviewDocumentNavigation();
+const openDocument = useWorkspaceDocumentOpen();
 const documentTypes = useDocumentTypes();
 const actorNames = useActorDisplayNames();
 const {
