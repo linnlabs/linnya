@@ -1,9 +1,9 @@
 import type Database from 'better-sqlite3';
-import { createConnectionSignal } from '../../../../../infra/sqlite/connectionSignal';
+import { createDatabaseSignal } from 'src/infra/sqlite/databaseSignal';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type { ProgressDocumentNode, ProgressDocumentStore } from '../../../application/workbench';
 
-const progressDocuments = createConnectionSignal<[]>();
+const progressDocuments = createDatabaseSignal();
 
 /** 有项目改了指定。命令与界面是两处写入，都经这个 store 通知。 */
 export const subscribeProgressDocumentChanges = progressDocuments.subscribe;

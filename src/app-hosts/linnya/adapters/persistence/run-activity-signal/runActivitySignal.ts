@@ -1,7 +1,7 @@
-import { createConnectionSignal } from '../../../../../infra/sqlite/connectionSignal';
+import { createDatabaseSignal } from 'src/infra/sqlite/databaseSignal';
 
-const runActivity = createConnectionSignal<[conversationId: string]>();
-const runSteps = createConnectionSignal<[conversationId: string]>();
+const runActivity = createDatabaseSignal<string>();
+const runSteps = createDatabaseSignal<string>();
 
 /**
  * runs 表的写入者报告运行状态可能变了，读取方重读 conversation activity。
