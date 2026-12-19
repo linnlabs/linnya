@@ -16,6 +16,7 @@ import {
   isPublicFontFamily,
 } from '../functions/scriptCoverage.js';
 import {
+  collectCatalogFonts,
   parseCacheFile,
   serializeCacheFile,
   type FontCatalogCacheEntry,
@@ -135,8 +136,7 @@ export class FontCatalog {
 
     if (raw !== undefined) await writeCache(this.cacheFilePath, raw, signal);
     if (this.isDisposed()) return;
-    const fonts: FontMetadata[] = [];
-    for (const entry of entries) for (const font of entry.fonts) fonts.push(font);
+    const fonts = collectCatalogFonts(entries);
     this.fonts = fonts;
     this.fontsByFamily = buildFamilyIndex(fonts);
   }

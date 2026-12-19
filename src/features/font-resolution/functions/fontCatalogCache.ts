@@ -30,6 +30,35 @@ export function createCoveragePool(): (font: FontMetadata) => FontMetadata {
   };
 }
 
+/**
+ * 两份不同的 CJK 覆盖表也会有大量相同的小区间。发布目录前仅遍历每份表一次，
+ * 共享只读数对，不改写解析器的输入，也不让临时索引跟随目录常驻。
+ */
+export function collectCatalogFonts(entries: Iterable<FontCatalogCacheEntry>): FontMetadata[] {
+  const tables = new Map<Coverage, Coverage>();
+  const intervals = new Map<number, Coverage[number]>();
+  const fonts: FontMetadata[] = [];
+  for (const entry of entries) {
+    for (const font of entry.fonts) {
+      const source = font.glyphCodePointRanges;
+      let ranges = tables.get(source);
+      if (!ranges) {
+        ranges = source.map(range => {
+          // 两个 Unicode 码点各占 21 位。用乘法保留完整 42 位，位运算会截断高位。
+          const key = range[0] * 0x200000 + range[1];
+          const shared = intervals.get(key);
+          if (shared) return shared;
+          intervals.set(key, range);
+          return range;
+        });
+        tables.set(source, ranges);
+      }
+      fonts.push({ ...font, glyphCodePointRanges: ranges });
+    }
+  }
+  return fonts;
+}
+
 export function serializeCacheFile(entries: readonly FontCatalogCacheEntry[]): string {
   // 扫描时已经按内容合并，落盘只需按同一对象分配索引。文件删除后不会残留孤立区间。
   const indices = new Map<Coverage, number>();

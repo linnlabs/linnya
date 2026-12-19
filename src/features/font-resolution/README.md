@@ -34,7 +34,7 @@ App Server 只枚举一次目录。无可用缓存且需要解码时，按 Host 
 - 原始请求字体名和解析后的字体名要同时保留：渲染/测量使用解析结果，PPTX 导出继续写原始字体名。
 - OS/2 Unicode Range 只用于 `latin`、`eastAsian`、`complex` 候选池。bit 60 是 Private Use Area，不属于 CJK。最终覆盖事实来自 fontkit `characterSet` 压缩后的 cmap 闭区间；FontCatalog cache 持久化这些区间，不持久化字体文件本体。
 - macOS 点号前缀 family 是系统内部 UI 实现：精确请求仍可查询安装事实，但不能进入 AI 设计列表或缺失字体替代池。
-- 对外样式只承诺 regular、bold、italic；bold 二档包含 OS/2 bold 标志或 weight class ≥600 的字面，让 PingFang 等仅提供 Semibold 的字体正确参与粗体匹配。数值字重不在当前查询合同内。目录缓存 v6 把内容完全相同的闭区间保存一次，各字面只保存索引。读取时按表校验，再恢复只读二维数组。旧版缓存首次使用时重建，文件身份、字重和字面指纹仍逐项保留。
+- 对外样式只承诺 regular、bold、italic；bold 二档包含 OS/2 bold 标志或 weight class ≥600 的字面，让 PingFang 等仅提供 Semibold 的字体正确参与粗体匹配。数值字重不在当前查询合同内。目录缓存 v6 把内容完全相同的闭区间保存一次，各字面只保存索引。读取时按表校验，再恢复只读二维数组。发布内存目录时，不同表中起止码点都相同的闭区间也共享同一个只读数对。索引只在本次构建期间存在，文件内容和插件读取的数组形状不变。旧版缓存首次使用时重建，文件身份、字重和字面指纹仍逐项保留。
 
 ## 验证入口
 

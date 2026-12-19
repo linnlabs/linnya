@@ -83,9 +83,9 @@ describe('FontCatalog', () => {
         cacheFilePath: join(root, 'catalog.json'),
         parseFontFileMetadata: filePath => {
           parsed.push(filePath);
-          const regular = makeMeta({ filePath, glyphCodePointRanges: [[65, 90]] });
+          const regular = makeMeta({ filePath, glyphCodePointRanges: [[65, 90], [0x20000, 0x2FFFF]] });
           return filePath === a ? [regular, makeMeta({
-            filePath, faceIndex: 1, bold: true, glyphCodePointRanges: [[65, 91]],
+            filePath, faceIndex: 1, bold: true, glyphCodePointRanges: [[65, 91], [0x20000, 0x2FFFF]],
           })] : [regular];
         },
       });
@@ -94,8 +94,9 @@ describe('FontCatalog', () => {
       expect(first.filePath).toBe(a);
       expect(other.filePath).toBe(b);
       expect(first.glyphCodePointRanges).toBe(other.glyphCodePointRanges);
-      expect(bold.glyphCodePointRanges).toEqual([[65, 91]]);
-      expect(first.glyphCodePointRanges).toEqual([[65, 90]]);
+      expect(first.glyphCodePointRanges[1]).toBe(bold.glyphCodePointRanges[1]);
+      expect(bold.glyphCodePointRanges).toEqual([[65, 91], [0x20000, 0x2FFFF]]);
+      expect(first.glyphCodePointRanges).toEqual([[65, 90], [0x20000, 0x2FFFF]]);
     };
     await openCatalog();
     await openCatalog();
