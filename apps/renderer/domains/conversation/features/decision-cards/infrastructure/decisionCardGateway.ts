@@ -1,5 +1,5 @@
 import {
-  DecisionAnswerResponseSchema, DecisionCardListSchema,
+  DecisionAnswerResponseSchema, DecisionCardListSchema, DecisionCardSchema,
 } from '@app/schemas/conversation-decisions';
 import { apiFetch, getApiBaseUrl } from '@shared/services/aiService/common';
 import type { DecisionCardPort } from '../definitions/decisionCardPort';
@@ -15,11 +15,16 @@ function assertOk(response: Response, operation: string): void {
 }
 
 /** App Server 的决策卡接口；对话和工作台共用。 */
-export const decisionCardGateway: Pick<DecisionCardPort, 'list' | 'answer' | 'loadImage' | 'watch'> = {
+export const decisionCardGateway: Pick<DecisionCardPort, 'list' | 'read' | 'answer' | 'loadImage' | 'watch'> = {
   async list(conversationId) {
     const response = await request(`?conversation_id=${encodeURIComponent(conversationId)}`);
     assertOk(response, 'list decision cards');
     return DecisionCardListSchema.parse(await response.json()).cards;
+  },
+  async read(cardId, signal) {
+    const response = await request(`/${encodeURIComponent(cardId)}`, { signal });
+    assertOk(response, 'read decision card');
+    return DecisionCardSchema.parse(await response.json());
   },
   async answer(cardId, body) {
     const response = await request(`/${encodeURIComponent(cardId)}/answer`, {

@@ -29,6 +29,11 @@ function digest(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
+function observe(version: string | null, original: string | null) {
+  const state: DecisionMaterialState = version === null ? 'missing' : version === original ? 'current' : 'changed';
+  return { state, version };
+}
+
 export function createDecisionMaterialReader(input: {
   readonly db: Database.Database;
   readonly admission: ConversationWorkDirectoryAdmissionPort;
@@ -47,32 +52,37 @@ export function createDecisionMaterialReader(input: {
     }
   }
 
-  async function imageState(conversationId: string, image: DecisionImageRef): Promise<DecisionMaterialState> {
+  async function inspectImage(conversationId: string, image: DecisionImageRef) {
     const content = await readImage(conversationId, image);
-    if (!content) return 'missing';
-    return digest(content.bytes) === image.sha256 ? 'current' : 'changed';
+    return observe(content && digest(content.bytes), image.sha256);
   }
 
-  function documentState(projectId: string | null, material: Extract<DecisionMaterial, { kind: 'document' }>): DecisionMaterialState {
+  function inspectDocument(projectId: string | null, material: Extract<DecisionMaterial, { kind: 'document' }>) {
     const node = readPersistedWorkspaceVfsNode(input.db, material.node_id);
-    if (!node || projectId === null || node.project_id !== projectId) return 'missing';
-    if (material.version === null) return 'current';
-    const version = readDocumentSourceKey(adaptDocumentTypeBackendDatabase(input.db), projectId, material.node_id);
-    if (version === null) return 'missing';
-    return version === material.version ? 'current' : 'changed';
+    if (!node || projectId === null || node.project_id !== projectId) return observe(null, material.version);
+    // 不提供版本的文档只能跟踪节点是否还在原项目。
+    if (material.version === null) return { state: 'current', version: null } as const;
+    return observe(readDocumentSourceKey(adaptDocumentTypeBackendDatabase(input.db), projectId, material.node_id), material.version);
   }
 
   return {
-    inspect: (decision, materials) => Promise.all(materials.map(async material => {
-      switch (material.kind) {
-        case 'document': return documentState(decision.projectId, material);
-        case 'image': return imageState(decision.conversationId, material.image);
-        case 'comparison': {
-          const states = await Promise.all([material.before, material.after].map(image => imageState(decision.conversationId, image)));
-          return states.find(state => state === 'missing') ?? states.find(state => state === 'changed') ?? 'current';
+    async inspect(decision) {
+      const observations = await Promise.all(decision.proposal.materials.map(async material => {
+        switch (material.kind) {
+          case 'document': return inspectDocument(decision.projectId, material);
+          case 'image': return inspectImage(decision.conversationId, material.image);
+          case 'comparison': {
+            const pair = await Promise.all([material.before, material.after].map(image => inspectImage(decision.conversationId, image)));
+            const states = pair.map(item => item.state);
+            const state: DecisionMaterialState = states.includes('missing') ? 'missing' : states.includes('changed') ? 'changed' : 'current';
+            return { state, version: pair };
+          }
         }
-      }
-    })),
+      }));
+      // 连续改写两次仍显示“已变化”。确认绑定卡号和每份原件（含对比两侧）的当前版本，不能只看提示状态。
+      const revision = createHash('sha256').update(JSON.stringify([decision.id, observations])).digest('hex');
+      return { states: observations.map(item => item.state), revision };
+    },
     async readImage(conversationId, image) {
       const content = await readImage(conversationId, image);
       return content && digest(content.bytes) === image.sha256 ? content : null;

@@ -57,6 +57,7 @@ function makeCard(patch: Partial<DecisionCardFact> = {}): DecisionCardFact {
     forward: null,
     answer: null,
     material_states: [],
+    materials_revision: 'initial',
     proposal: {
       title: '确认数据导出方案',
       change: '导出前先筛选列',
@@ -141,6 +142,7 @@ describe('对话内决策卡定位业务流程', () => {
     notifyCardsChanged = () => undefined;
     const port: DecisionCardPort = {
       list: conversationId => listCardsImpl(conversationId),
+      read: async () => { throw new Error('unused'); },
       answer: async () => { throw new Error('unused'); },
       loadImage: async () => null,
       watch(onChange) {

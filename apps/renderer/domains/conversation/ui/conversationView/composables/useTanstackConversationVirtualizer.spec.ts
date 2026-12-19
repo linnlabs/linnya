@@ -350,6 +350,7 @@ describe('useTanstackConversationVirtualizer', () => {
       forward: null,
       answer: null,
       material_states: [],
+      materials_revision: 'initial',
       proposal: {
         title: `选择方案 ${id}`,
         change: '调整布局',

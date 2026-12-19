@@ -49,7 +49,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { DecisionCard } from '@app/schemas/conversation-decisions';
+import type { PendingDecision } from '@app/schemas/conversation-decisions';
 import type { WorkbenchNeed, WorkbenchNotice, WorkbenchProject } from '@app/schemas/workbench';
 import { CustomSelect, type CustomSelectOption } from '@linnya/renderer-ui';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
@@ -68,7 +68,7 @@ const emit = defineEmits<{
 }>();
 defineSlots<{
   excerpt?: (props: { markdown: string }) => unknown;
-  decision?: (props: { card: DecisionCard }) => unknown;
+  decision?: (props: { card: PendingDecision }) => unknown;
 }>();
 
 const { workbenchMessage } = useWorkbenchLocalization();

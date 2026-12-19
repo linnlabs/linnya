@@ -41,7 +41,8 @@ export function readRecentProjectOutputs(
     )
     SELECT project_id AS projectId, document_id AS documentId, document_type AS documentType, title, at,
       conversation_id AS conversationId,
-      CASE WHEN EXISTS (SELECT 1 FROM recent WHERE recent.document_id = ranked.document_id AND recent.action = 'create')
+      CASE WHEN EXISTS (SELECT 1 FROM recent WHERE recent.project_id = ranked.project_id
+        AND recent.document_id = ranked.document_id AND recent.action = 'create')
         THEN 'created' ELSE 'updated' END AS action
     FROM ranked WHERE position <= $limit
     ORDER BY project_id, position

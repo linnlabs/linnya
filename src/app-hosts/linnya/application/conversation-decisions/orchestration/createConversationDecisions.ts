@@ -4,6 +4,7 @@ import {
   DecisionCardSchema,
   DecisionProposalSchema,
   DecisionRecommendationSchema,
+  hasStaleDecisionMaterials,
   type DecisionAnswerRequest,
   type DecisionAnswerResponse,
   type DecisionCard,
@@ -23,7 +24,7 @@ import type {
 import type { PermissionCeiling } from '../../conversation-delivery/definitions/flowDeliveryStart';
 import { buildDecisionAnswerDelivery } from '../functions/decisionAnswerDelivery';
 import {
-  decisionDeliveryId, findDecisionImage, hasStaleMaterials, projectDecisionCard, resolveDecisionResponsible,
+  canManageDecision, decisionDeliveryId, findDecisionImages, projectDecisionCard, projectPendingDecision, resolveDecisionResponsible,
 } from '../functions/decisionRules';
 
 const CLOSED_MESSAGE: Record<Exclude<DecisionCard['status'], 'open'>, string> = {
@@ -59,7 +60,7 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
     return Promise.all(decisions.map(async decision => DecisionCardSchema.parse(projectDecisionCard({
       decision,
       responsible: responsibleFor(decision),
-      materialStates: await materials.inspect(decision, decision.proposal.materials),
+      materials: await materials.inspect(decision),
       delivery: states.get(decisionDeliveryId(decision.id)),
     }))));
   }
@@ -70,18 +71,18 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
     return (await project([decision]))[0];
   }
 
-  /** 别的对话的卡一律回答“不存在”，不透露它的编号有效。 */
-  function leadDelegation(caller: DecisionCaller, id: string): DecisionResult<{ decision: StoredDecision; delegation: ConversationDelegation }> {
+  const hidden = () => reject('not_found', '没有这张决策卡，或它已有答复、已转交用户、不归本对话处理。');
+
+  /** 同一次列表查询只查一次发起运行，进入写事务后重新取得资格。 */
+  function leadAccess(caller: DecisionCaller) {
+    const actor = { conversationId: caller.conversationId, isLeadRun: caller.isLeadRun() };
+    return (decision: StoredDecision, delegation: ConversationDelegation | null) =>
+      canManageDecision(actor, decision, delegation, item => delegations.isLeadReachable(item));
+  }
+
+  function leadDecision(caller: DecisionCaller, id: string): StoredDecision | null {
     const decision = store.get(id);
-    const delegation = decision && delegations.findByConversation(decision.conversationId);
-    if (!decision || !delegation || delegation.lead_conversation_id !== caller.conversationId) {
-      return decision?.conversationId === caller.conversationId
-        ? reject('not_lead', '本对话提出的决策卡不能由自己答复或转交。')
-        : reject('not_found', '没有这张决策卡，或它不属于本对话直接派出的对话。');
-    }
-    if (decision.status !== 'open') return reject('not_open', CLOSED_MESSAGE[decision.status]);
-    if (decision.forward) return reject('already_forwarded', '这张决策卡已转交用户，由用户决定。');
-    return { ok: true, value: { decision, delegation } };
+    return decision && leadAccess(caller)(decision, delegations.findByConversation(decision.conversationId)) ? decision : null;
   }
 
   function ownOpenDecision(caller: DecisionCaller, id: string): DecisionResult<StoredDecision> {
@@ -104,8 +105,9 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
     if (!decision.proposal.options.some(option => option.id === request.option_id)) {
       return reject('invalid_option', `没有选项 ${request.option_id}。可选：${decision.proposal.options.map(option => option.id).join('、')}。`);
     }
-    const stale = hasStaleMaterials(await materials.inspect(decision, decision.proposal.materials));
-    if (stale && !request.accept_changed_materials) return { ok: true, value: 'materials_changed' };
+    const inspection = await materials.inspect(decision);
+    const stale = hasStaleDecisionMaterials(inspection.states);
+    if (stale && request.materials_revision !== inspection.revision) return { ok: true, value: 'materials_changed' };
     const accepted = store.writeTransaction(() => {
       if (!stillAllowed()) return false;
       const answer = { option_id: request.option_id, note: request.note, answered_by: author.by, answered_at: now() };
@@ -122,11 +124,13 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
     return { ok: true, value: 'accepted' };
   }
 
-  async function listVisible(conversationId: string): Promise<readonly DecisionListing[]> {
-    const dispatched = delegations.listByLead(conversationId);
-    const titles = new Map(dispatched.map(item => [item.conversation_id, item.title]));
-    const cards = await project(store.listByOrigin([conversationId, ...titles.keys()]));
-    return cards.map(item => ({ card: item, delegationTitle: titles.get(item.conversation_id) ?? null }));
+  async function listVisible(caller: DecisionCaller): Promise<readonly DecisionListing[]> {
+    const dispatched = new Map(delegations.listByLead(caller.conversationId).map(item => [item.conversation_id, item]));
+    const allowed = leadAccess(caller);
+    const visible = store.listByOrigin([caller.conversationId, ...dispatched.keys()]).filter(decision =>
+      decision.conversationId === caller.conversationId || allowed(decision, dispatched.get(decision.conversationId) ?? null));
+    const cards = await project(visible);
+    return cards.map(item => ({ card: item, delegationTitle: dispatched.get(item.conversation_id)?.title ?? null }));
   }
 
   return {
@@ -159,34 +163,33 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
     },
 
     async forward(caller, id, recommendation) {
-      const target = leadDelegation(caller, id);
-      if (!target.ok) return target;
+      if (!leadDecision(caller, id)) return hidden();
       const advice = DecisionRecommendationSchema.safeParse(recommendation);
       if (!advice.success) return reject('invalid_proposal', `recommendation: ${advice.error.issues[0].message}`);
-      const forwarded = store.forward(id, {
+      const forwarded = store.writeTransaction(() => leadDecision(caller, id) && store.forward(id, {
         conversation_id: caller.conversationId, run_id: caller.runId, recommendation: advice.data, forwarded_at: now(),
-      });
-      if (!forwarded) return reject('not_open', '这张决策卡刚刚已有答复或已转交。');
+      }));
+      if (!forwarded) return hidden();
       input.onChanged();
       return { ok: true, value: await card(id) };
     },
 
     async answerAsLead(caller, id, rawRequest) {
-      const target = leadDelegation(caller, id);
-      if (!target.ok) return target;
+      const target = leadDecision(caller, id);
+      if (!target) return hidden();
       const request = DecisionAnswerRequestSchema.parse(rawRequest);
       // 用户调低主控的权限后，主控不能借一句答复让被派对话按更高的旧档位去做。
       if (caller.commandPermission.status !== 'available') throw new Error('Cannot verify the permissions of the answering run.');
       const { permission_level, internal_data_access } = caller.commandPermission.snapshot;
       const author = { by: 'lead', ceiling: { permission_level, internal_data_access } } as const;
       // 核对材料期间用户可能已直接作答，或主控自己转交了出去，写入前在事务里再看一次。
-      const outcome = await settle(target.value.decision, request, author, () => leadDelegation(caller, id).ok);
+      const outcome = await settle(target, request, author, () => leadDecision(caller, id) !== null);
       if (!outcome.ok) return outcome;
       switch (outcome.value) {
         case 'accepted': return { ok: true, value: await card(id) };
-        case 'materials_changed': return reject('materials_changed', '提卡后有材料发生变化或无法打开。请先用 show 核对；仍要按原方案决定时加 --accept-changed。');
-        case 'already_answered': return reject('already_answered', CLOSED_MESSAGE.answered);
-        case 'not_open': return reject('not_open', '这张决策卡刚刚已撤回、被替换或已转交用户。');
+        case 'materials_changed': return reject('materials_changed', '材料已变化或无法打开。请核对最新的卡片，仍要选定时传入 --accept-changed MATERIALS_REVISION。');
+        case 'already_answered':
+        case 'not_open': return hidden();
       }
     },
 
@@ -203,24 +206,33 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
 
     listVisible,
 
-    async findVisible(conversationId, id) {
+    async findVisible(caller, id) {
       const decision = store.get(id);
       if (!decision) return null;
-      if (decision.conversationId === conversationId) return { card: await card(id), delegationTitle: null };
+      if (decision.conversationId === caller.conversationId) return { card: await card(id), delegationTitle: null };
       const delegation = delegations.findByConversation(decision.conversationId);
-      return delegation?.lead_conversation_id === conversationId
+      return delegation && leadAccess(caller)(decision, delegation)
         ? { card: await card(id), delegationTitle: delegation.title } : null;
     },
 
     listForConversation: async conversationId => project(store.listForConversation(conversationId)),
 
-    listAwaitingUser: async () => project(store.listOpen().filter(decision => responsibleFor(decision) === 'user')),
+    async readCard(id) {
+      const decision = store.get(id);
+      return decision ? (await project([decision]))[0] : null;
+    },
+
+    listAwaitingUser: async () => store.listOpen().filter(decision => responsibleFor(decision) === 'user').map(projectPendingDecision),
 
     async readImage(id, sha256) {
       const decision = store.get(id);
-      const image = decision && findDecisionImage(decision.proposal.materials, sha256);
-      // 转交后的卡仍从提出它的对话读图：路径只在那段对话的工作目录里成立。
-      return image ? materials.readImage(decision.conversationId, image) : null;
+      if (!decision) return null;
+      // 同一摘要可以来自多个路径。只在原对话、这张卡引用过的路径里找仍与原图一致的那一份。
+      for (const image of findDecisionImages(decision.proposal.materials, sha256)) {
+        const content = await materials.readImage(decision.conversationId, image);
+        if (content) return content;
+      }
+      return null;
     },
   };
 }

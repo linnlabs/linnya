@@ -2,6 +2,7 @@
 import { createApp, nextTick } from 'vue';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DecisionAnswerResponse } from '@app/schemas/conversation-decisions';
 import type { WorkbenchSummary } from '@app/schemas/workbench';
 
 const source = vi.hoisted(() => ({
@@ -84,23 +85,35 @@ describe('工作台页面', () => {
 
   it('决策卡点开就地选定，数字随之减少；也能打开提出它的对话并定位到那张卡', async () => {
     const busy = workbenchScenarios.busy(NOW);
-    const answer = vi.fn(async (_id: string, _request: unknown) => {
+    const detail = workbenchScenarios.decisionCard(NOW, 'project-launch');
+    detail.proposal.materials.push({ kind: 'document', title: '方案', node_id: 'doc', path: 'workspace:/方案', version: 'v1' });
+    detail.material_states.push('current');
+    const read = vi.fn(async (_id: string, _signal: AbortSignal) => detail).mockRejectedValueOnce(new Error('offline'));
+    const answer = vi.fn(async (_id: string, _request: unknown): Promise<DecisionAnswerResponse> => {
       const [need] = busy.projects.flatMap(project => project.needs.flatMap(item => (item.kind === 'decision' ? [item] : [])));
       if (!need) throw new Error('场景缺少决策卡');
       source.summary = { ...busy, projects: busy.projects.map(project => ({ ...project, needs: project.needs.filter(item => item !== need) })) };
-      return { outcome: 'accepted' as const, card: need.card };
+      return { outcome: 'accepted', card: { ...detail, status: 'answered' } };
+    }).mockResolvedValueOnce({
+      outcome: 'materials_changed', card: { ...detail, material_states: ['changed'], materials_revision: 'reviewed' },
     });
     registerDecisionCardPort({
-      answer, list: async () => [], loadImage: async () => null, watch: () => () => undefined,
+      read, answer, list: async () => [], loadImage: async () => null, watch: () => () => undefined,
       canPreviewDocument: () => false, documentPreview: {}, openDocument: async () => undefined,
     });
     const root = await open(busy);
+    expect(read).not.toHaveBeenCalled();
     click(root, 'workbench-need', '定价页先上两档还是三档');
     const card = await vi.waitFor(() => {
       const found = root.querySelector<HTMLElement>('[data-testid="workbench-decision"]');
       if (!found) throw new Error('卡片没有展开');
       return found;
     });
+    await vi.waitFor(() => expect(card.querySelector('[role=alert] button')).not.toBeNull());
+    expect(read).toHaveBeenCalledTimes(1);
+    card.querySelector<HTMLButtonElement>('[role=alert] button')?.click();
+    await vi.waitFor(() => expect(card.querySelector('form')).not.toBeNull());
+    expect(read.mock.calls.map(([id]) => id)).toEqual([detail.id, detail.id]);
     expect(navigation.openConversation).not.toHaveBeenCalled();
     [...card.querySelectorAll('button')].find(button => button.textContent?.trim() === '打开对话')?.click();
     expect(navigation.openConversation).toHaveBeenCalledWith({
@@ -111,7 +124,10 @@ describe('工作台页面', () => {
     card.querySelector<HTMLInputElement>('input[type="radio"]')?.click();
     await nextTick();
     card.querySelector('form')?.requestSubmit();
-    await vi.waitFor(() => expect(answer).toHaveBeenCalledWith('decision-pricing', { option_id: 'two', note: null, accept_changed_materials: false }));
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledWith('decision-pricing', { option_id: 'two', note: null, materials_revision: null }));
+    await nextTick();
+    card.querySelector('form')?.requestSubmit();
+    await vi.waitFor(() => expect(answer).toHaveBeenLastCalledWith(detail.id, { option_id: 'two', note: null, materials_revision: 'reviewed' }));
     await vi.waitFor(() => expect(root.querySelector('[data-testid="workbench-decision"]')).toBeNull());
     expect(root.textContent).not.toContain('定价页先上两档还是三档');
   });

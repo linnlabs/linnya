@@ -45,6 +45,13 @@ export type DecisionMaterial = z.infer<typeof DecisionMaterialSchema>;
 export const DecisionMaterialStateSchema = z.enum(['current', 'changed', 'missing']);
 export type DecisionMaterialState = z.infer<typeof DecisionMaterialStateSchema>;
 
+/** 变更和缺失都需要重看，界面提示与服务端接纳共用这一判断。 */
+export function hasStaleDecisionMaterials(states: readonly DecisionMaterialState[]): boolean {
+  return states.some(state => state !== 'current');
+}
+
+const MaterialsRevisionSchema = z.string().min(1);
+
 export const DecisionProposalSchema = z.object({
   title: text(120),
   /** 要改什么。 */
@@ -104,6 +111,8 @@ export const DecisionCardSchema = z.object({
   proposal: DecisionProposalSchema,
   /** 与 `proposal.materials` 同序。 */
   material_states: z.array(DecisionMaterialStateSchema),
+  /** 服务端根据此卡全部材料的当前版本计算，调用者只原样回传。 */
+  materials_revision: MaterialsRevisionSchema,
   replaced_by: z.string().min(1).nullable(),
   /** 主控转交时引用原卡并附自己的意见，不产生第二张能回答的卡。 */
   forward: z.object({
@@ -116,6 +125,18 @@ export const DecisionCardSchema = z.object({
 }).strict();
 export type DecisionCard = z.infer<typeof DecisionCardSchema>;
 
+/** 汇总、角标和通知只需要待办事实，读取它们无需打开材料。 */
+export const PendingDecisionSchema = DecisionCardSchema.pick({
+  id: true, conversation_id: true, project_id: true, run_id: true, created_at: true,
+}).extend({
+  status: z.literal('open'),
+  responsible: z.literal('user'),
+  title: DecisionProposalSchema.shape.title,
+  recommended_label: DecisionOptionSchema.shape.label.nullable(),
+  forward: DecisionCardSchema.shape.forward.unwrap().pick({ conversation_id: true, forwarded_at: true }).nullable(),
+});
+export type PendingDecision = z.infer<typeof PendingDecisionSchema>;
+
 /** 一段对话里要显示的卡：它自己发的，加上转交到它这里的。 */
 export const DecisionCardListSchema = z.object({ cards: z.array(DecisionCardSchema) }).strict();
 export type DecisionCardList = z.infer<typeof DecisionCardListSchema>;
@@ -123,8 +144,8 @@ export type DecisionCardList = z.infer<typeof DecisionCardListSchema>;
 export const DecisionAnswerRequestSchema = z.object({
   option_id: z.string().min(1),
   note: z.string().trim().min(1).max(4000).nullable(),
-  /** 用户已看到“材料变过”的提示仍要选时为 true；否则材料变过就先退回让人重看。 */
-  accept_changed_materials: z.boolean(),
+  /** 只有在看到材料变化后仍要选定才回传看到的版本，普通提交为 null。 */
+  materials_revision: MaterialsRevisionSchema.nullable(),
 }).strict();
 export type DecisionAnswerRequest = z.infer<typeof DecisionAnswerRequestSchema>;
 

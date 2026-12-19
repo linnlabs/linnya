@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { hostFileLocatorName, HostFileLocatorSchema } from '@app/schemas';
+import { ShellCommandDescriptionSchema } from '@app/schemas/commands';
 import type { WorkbenchRunStep } from '@app/schemas/workbench';
 import type { WorkbenchExecutingCall } from '../definitions/workbenchPorts';
 
@@ -52,11 +53,6 @@ function readArguments(call: WorkbenchExecutingCall): Record<string, unknown> {
   return call.argumentsJson === '' ? {} : ArgumentsSchema.parse(JSON.parse(call.argumentsJson));
 }
 
-/** Shell 的一句说明由模型填写，没填为 null。 */
-export function readCallDescription(call: WorkbenchExecutingCall): string | null {
-  return call.toolName === 'shell' ? clip(readText(readArguments(call), 'description')) : null;
-}
-
 /** 正在执行的工具里最后开始的那个。没有正在执行的工具（例如在等模型回答）时为 null，不拿做完的顶替。 */
 export function projectRunStep(calls: readonly WorkbenchExecutingCall[]): WorkbenchRunStep | null {
   const call = calls[calls.length - 1];
@@ -65,7 +61,8 @@ export function projectRunStep(calls: readonly WorkbenchExecutingCall[]): Workbe
   const raw = target ? readText(readArguments(call), target.field) : null;
   return {
     tool_name: call.toolName,
-    description: readCallDescription(call),
+    // 断点保存模型的原始参数，先按命令合同剔除无效说明，再按工作台版面裁剪。
+    description: call.toolName === 'shell' ? clip(ShellCommandDescriptionSchema.parse(readArguments(call).description) ?? null) : null,
     target: target && raw !== null ? clip(target.read(raw)) : null,
     started_at: call.startedAt,
   };

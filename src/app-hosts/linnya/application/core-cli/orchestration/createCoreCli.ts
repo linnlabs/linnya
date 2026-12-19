@@ -25,7 +25,7 @@ import type { ConversationDecisions } from '../../conversation-decisions';
 import { createDecisionMaterialPinner } from '../../../adapters/conversation-decisions';
 import { DECISIONS_USAGE } from '../functions/parseDecisionsCommand';
 import { prepareDecisionsCli } from './prepareDecisionsCli';
-import { readOriginRun } from './readOriginRun';
+import { readDecisionCaller } from './readOriginRun';
 import { prepareSchedulesCli, SCHEDULES_USAGE } from './prepareSchedulesCli';
 import { prepareProgressCli } from './prepareProgressCli';
 import { PROGRESS_USAGE } from '../functions/parseProgressCommand';
@@ -70,7 +70,7 @@ export function createCoreCli(
         return prepareDecisionsCli(args, conversationRoot, {
           decisions: () => readDecisions?.(),
           pin: createDecisionMaterialPinner({ db, fileReader }),
-          readOrigin: (agentRunId, conversationId) => readOriginRun(db, agentRunId, conversationId),
+          readOrigin: (agentRunId, conversationId) => readDecisionCaller(db, agentRunId, conversationId),
           fileReader,
         });
       }

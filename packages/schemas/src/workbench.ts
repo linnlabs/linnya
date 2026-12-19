@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { ConversationActivitySchema } from './conversation-activity';
-import { DecisionCardSchema } from './conversation-decisions';
+import { PendingDecisionSchema } from './conversation-decisions';
 
 /**
  * 跨项目工作台的只读汇总。
@@ -60,7 +60,7 @@ export const WorkbenchNeedSchema = z.discriminatedUnion('kind', [
     conversation_id: z.string().min(1), run_id: z.string().min(1),
     description: z.string().min(1).nullable(), reason: z.string().min(1).nullable(),
   }).strict(),
-  z.object({ kind: z.literal('decision'), id: z.string().min(1), since: timestamp, card: DecisionCardSchema }).strict(),
+  z.object({ kind: z.literal('decision'), id: z.string().min(1), since: timestamp, card: PendingDecisionSchema }).strict(),
   z.object({
     kind: z.literal('task'), id: z.string().min(1), since: timestamp,
     title: z.string().nullable(),

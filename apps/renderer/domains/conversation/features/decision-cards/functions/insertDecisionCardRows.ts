@@ -23,13 +23,20 @@ export function insertDecisionCardRows(input: {
   const cardsByRun = new Map<string, DecisionCard[]>();
   for (const card of input.cards) {
     const runId = card.conversation_id === input.conversationId ? card.run_id : card.forward?.run_id;
-    if (runId) cardsByRun.set(runId, [...cardsByRun.get(runId) ?? [], card]);
+    if (!runId) continue;
+    const group = cardsByRun.get(runId);
+    if (group) group.push(card);
+    else cardsByRun.set(runId, [card]);
   }
+  const ends = indexRunEnds(input.rows);
   const runsEndingAt = new Map<number, string[]>();
   for (const runId of cardsByRun.keys()) {
-    const index = findRunEnd(input.rows, runId);
+    const index = ends.get(runId);
     // 这次运行不在已加载的窗口里，往前翻到它时再显示。
-    if (index >= 0) runsEndingAt.set(index, [...runsEndingAt.get(index) ?? [], runId]);
+    if (index === undefined) continue;
+    const group = runsEndingAt.get(index);
+    if (group) group.push(runId);
+    else runsEndingAt.set(index, [runId]);
   }
   if (runsEndingAt.size === 0) return input.rows;
 
@@ -58,15 +65,19 @@ export function insertDecisionCardRows(input: {
   });
 }
 
-/** 运行的最后一行；运行途中插话会另起视觉轮次，所以按运行而不是按轮次找。 */
-function findRunEnd(rows: readonly ConversationVisualRow[], runId: string): number {
-  let end = -1;
-  rows.forEach((row, index) => {
-    if (row.kind === 'message' && readConversationMessageRunId(row.payload) === runId) end = index;
-  });
-  // 收起的过程行没有运行身份；它后面没有回答时，仍要排在同一轮的末尾。
-  while (end >= 0 && rows[end + 1]?.visualTurnId === rows[end].visualTurnId) end += 1;
-  return end;
+/** 从后往前只认每次运行的最后一条消息，插话另起视觉轮次也不会让卡落在前一轮。 */
+function indexRunEnds(rows: readonly ConversationVisualRow[]): Map<string, number> {
+  const ends = new Map<string, number>();
+  let turnEnd = rows.length - 1;
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const row = rows[index];
+    // 收起的过程行没有运行身份，也属于同一轮，卡片排在它之后。
+    if (row.visualTurnId !== rows[index + 1]?.visualTurnId) turnEnd = index;
+    if (row.kind !== 'message') continue;
+    const runId = readConversationMessageRunId(row.payload);
+    if (runId && !ends.has(runId)) ends.set(runId, turnEnd);
+  }
+  return ends;
 }
 
 function isSameRow(left: ConversationVisualRow, right: ConversationVisualRow): boolean {

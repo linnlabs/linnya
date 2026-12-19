@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { DecisionAnswerRequestSchema, DecisionAnswerResponseSchema, DecisionCardListSchema } from '@app/schemas/conversation-decisions';
+import { DecisionAnswerRequestSchema, DecisionAnswerResponseSchema, DecisionCardListSchema, DecisionCardSchema } from '@app/schemas/conversation-decisions';
 import type { ConversationDecisions } from '../../../app-hosts/linnya/application/conversation-decisions';
 import { getLogger } from '../../../shared/logger';
 
@@ -32,6 +32,13 @@ export function createConversationDecisionRouter(decisions: ConversationDecision
     }
     response.setHeader('Cache-Control', 'no-store');
     return response.json(DecisionCardListSchema.parse({ cards: await decisions.listForConversation(conversationId) }));
+  }));
+
+  router.get('/:id', guarded(async (request, response) => {
+    const card = await decisions.readCard(request.params.id);
+    if (!card) return response.status(404).json({ code: 'conversation_decisions.not_found' });
+    response.setHeader('Cache-Control', 'no-store');
+    return response.json(DecisionCardSchema.parse(card));
   }));
 
   router.post('/:id/answer', guarded(async (request, response) => {

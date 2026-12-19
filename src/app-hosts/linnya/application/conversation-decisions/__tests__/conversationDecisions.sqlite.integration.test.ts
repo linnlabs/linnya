@@ -1,7 +1,7 @@
 import express from 'express';
-import { DecisionAnswerResponseSchema, DecisionCardListSchema } from '@app/schemas/conversation-decisions';
+import { DecisionAnswerResponseSchema, DecisionCardListSchema, DecisionCardSchema } from '@app/schemas/conversation-decisions';
 import { createConversationDecisionRouter } from 'src/features/conversation/decisions/conversationDecisionRouter';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDecisionFixture } from './decisionFixture';
 
 type Fixture = Awaited<ReturnType<typeof createDecisionFixture>>;
@@ -36,7 +36,7 @@ async function createCard(conversationId: string, runId: string, argv = TEXT_CAR
   if (!id) throw new Error(`No card id in ${created.stdout}`);
   return id;
 }
-const choose = (option_id: string, accept_changed_materials = false) => ({ option_id, note: null, accept_changed_materials });
+const choose = (option_id: string, materials_revision: string | null = null) => ({ option_id, note: null, materials_revision });
 
 async function userAnswer(id: string, request = choose('compact'), target = app) {
   const result = await target.decisions.answerAsUser(id, request);
@@ -54,7 +54,7 @@ describe('决策卡：提出、答复与送回', () => {
     expect(await restarted.decisions.listForConversation('chat')).toMatchObject([
       { id, status: 'open', responsible: 'user', run_id: 'run-1', project_id: fixture.projectId, answer: null },
     ]);
-    const answered = await restarted.decisions.answerAsUser(id, { option_id: 'story', note: '保留旧标题', accept_changed_materials: false });
+    const answered = await restarted.decisions.answerAsUser(id, { option_id: 'story', note: '保留旧标题', materials_revision: null });
     expect(answered).toMatchObject({ ok: true, value: { outcome: 'accepted',
       card: { status: 'answered', answer: { option_id: 'story', answered_by: 'user', delivery: 'pending' } } } });
     const [delivery] = restarted.deliveries.list();
@@ -114,8 +114,28 @@ describe('决策卡：材料', () => {
     expect(await app.decisions.readImage(id, material.after.sha256)).toBeNull();
     const bounced = await userAnswer(id);
     expect(bounced).toMatchObject({ outcome: 'materials_changed', card: { status: 'open', material_states: ['changed'] } });
-    expect((await userAnswer(id, choose('compact', true))).outcome).toBe('accepted');
+    await app.writeFile('chat', 'before.png', await fixture.image('yellow'));
+    const retry = await userAnswer(id, choose('compact', bounced.card.materials_revision));
+    expect(retry).toMatchObject({ outcome: 'materials_changed', card: { material_states: ['changed'], answer: null } });
+    expect(retry.card.materials_revision).not.toBe(bounced.card.materials_revision);
+    expect(app.deliveries.list()).toEqual([]);
+    expect((await userAnswer(id, choose('compact', retry.card.materials_revision))).outcome).toBe('accepted');
     expect(app.deliveries.list()[0].content).toContain('材料发生变化');
+  });
+
+  it('同摘要的第一份图片被改写后，仍能读到同卡的另一份原图', async () => {
+    const { runId } = await app.startRun('chat', 'run-1');
+    const original = await fixture.image('red');
+    await app.writeFile('chat', 'a.png', original);
+    await app.writeFile('chat', 'b.png', original);
+    const id = await createCard('chat', runId, [...TEXT_CARD, '--compare', '对比=a.png|b.png']);
+    const [card] = await app.decisions.listForConversation('chat');
+    const material = card.proposal.materials[0];
+    if (material.kind !== 'comparison') throw new Error('expected a comparison');
+    await app.writeFile('chat', 'a.png', await fixture.image('green'));
+    expect((await app.decisions.readImage(id, material.after.sha256))?.mediaType).toBe('image/png');
+    await app.writeFile('chat', 'b.png', await fixture.image('blue'));
+    expect(await app.decisions.readImage(id, material.after.sha256)).toBeNull();
   });
 
   it('文档按节点身份跟踪：改名不算变，正文变了要重看，删除后按缺失处理', async () => {
@@ -127,15 +147,22 @@ describe('决策卡：材料', () => {
       .run(id, 'doc', order, doc(text), order);
     app.db.prepare("INSERT INTO workspace_nodes(id, project_id, type, name, created_at, updated_at) VALUES ('doc', ?, 'document', '方案.md', 1, 1)").run(fixture.projectId);
     addVersion('v1', 1, '第一稿');
-    await createCard('chat', runId, [...TEXT_CARD, '--document', 'workspace:/方案.md']);
+    const id = await createCard('chat', runId, [...TEXT_CARD, '--document', 'workspace:/方案.md']);
     const state = async () => (await app.decisions.listForConversation('chat'))[0].material_states[0];
 
     app.db.prepare("UPDATE workspace_nodes SET name = '改名.md' WHERE id = 'doc'").run();
     expect(await state()).toBe('current');
     addVersion('v2', 2, '第二稿');
     expect(await state()).toBe('changed');
+    const [seen] = await app.decisions.listForConversation('chat');
+    addVersion('v3', 3, '第三稿');
+    const retry = await userAnswer(id, choose('story', seen.materials_revision));
+    expect(retry.outcome).toBe('materials_changed');
+    expect(retry.card.materials_revision).not.toBe(seen.materials_revision);
     app.db.prepare("UPDATE workspace_nodes SET deleted_at = 9 WHERE id = 'doc'").run();
     expect(await state()).toBe('missing');
+    expect((await userAnswer(id, choose('story', retry.card.materials_revision))).outcome).toBe('materials_changed');
+    expect(app.deliveries.list()).toEqual([]);
   });
 });
 
@@ -167,13 +194,74 @@ describe('决策卡：替换、撤回与历史截断', () => {
 describe('决策卡：派活中的责任', () => {
   beforeEach(() => fixture.delegate('lead', 'worker', '对比布局'));
 
+  async function expectHidden(run: string, id: string) {
+    expect((await app.cli('lead', run, ['list', '--all'])).stdout).not.toContain(id);
+    for (const [operation, ...args] of [['show'], ['answer', '--option', 'compact'], ['forward', '--recommendation', '建议']]) {
+      const missing = await app.cli('lead', run, [operation, 'dec_000000000000', ...args]);
+      expect(missing.exitCode).toBe(1);
+      expect(await app.cli('lead', run, [operation, id, ...args])).toEqual(missing);
+    }
+  }
+
+  it('主控权限只属于直接派活且仍能处理这张卡的根前台运行，子运行仍能读本对话的卡', async () => {
+    await app.startRun('lead', 'main');
+    const own = await createCard('lead', 'main');
+    await app.startRun('worker', 'worker-run');
+    const id = await createCard('worker', 'worker-run');
+    app.db.exec(`INSERT INTO runs(id, conversation_id, kind, status, parent_run_id, agent_spec_id, start_ts)
+      VALUES ('child', 'lead', 'agent', 'running', 'main', 'subagent_general', 42)`);
+    expect((await app.cli('lead', 'child', ['show', own])).stdout).toContain(own);
+    await expectHidden('child', id);
+    await app.startRun('lead', 'special', 'specialist');
+    await expectHidden('special', id);
+    app.db.prepare('UPDATE runs SET metadata_json = ? WHERE id = ?').run(JSON.stringify({ lane: 'background' }), 'main');
+    await expectHidden('main', id);
+    app.db.prepare('UPDATE runs SET metadata_json = ? WHERE id = ?').run(JSON.stringify({ lane: 'foreground' }), 'main');
+    fixture.reachable.lead = false;
+    await expectHidden('main', id);
+    fixture.reachable.lead = true;
+    expect((await app.cli('lead', 'main', ['show', id])).stdout).toContain(id);
+    const inspect = app.materials.inspect;
+    vi.spyOn(app.materials, 'inspect').mockImplementationOnce(async (...args) => {
+      const result = await inspect(...args);
+      fixture.reachable.lead = false;
+      return result;
+    });
+    expect((await app.cli('lead', 'main', ['answer', id, '--option', 'compact'])).exitCode).toBe(1);
+    expect(app.deliveries.list()).toEqual([]);
+  });
+
+  it('主控用查看时的版本确认材料，旧版本和未带版本的确认都不能投递', async () => {
+    await app.startRun('lead', 'main');
+    await app.startRun('worker', 'worker-run');
+    await app.writeFile('worker', 'a.png', await fixture.image('red'));
+    const id = await createCard('worker', 'worker-run', [...TEXT_CARD, '--image', '示例=a.png']);
+    const show = async () => {
+      const [card] = await app.decisions.listForConversation('worker');
+      expect((await app.cli('lead', 'main', ['show', id])).stdout).toContain(card.materials_revision);
+      return card.materials_revision;
+    };
+    await app.writeFile('worker', 'a.png', await fixture.image('green'));
+    const seen = await show();
+    await app.writeFile('worker', 'a.png', await fixture.image('blue'));
+    const args = ['answer', id, '--option', 'story', '--accept-changed'];
+    expect((await app.cli('lead', 'main', args)).exitCode).toBe(2);
+    const refused = await app.cli('lead', 'main', [...args, seen]);
+    expect(refused.exitCode).not.toBe(0);
+    expect(refused.stderr).toContain(await show());
+    expect(app.deliveries.list()).toEqual([]);
+    expect((await app.cli('lead', 'main', [...args, await show()])).exitCode).toBe(0);
+    expect(app.deliveries.list()).toHaveLength(1);
+    await expectHidden('main', id);
+  });
+
   it('先归主控，主控转交后归用户；只有一张能回答的卡，答复回到原对话', async () => {
     const lead = await app.startRun('lead', 'run-lead');
     const worker = await app.startRun('worker', 'run-worker');
     const id = await createCard('worker', worker.runId);
     expect(await app.decisions.listAwaitingUser()).toEqual([]);
     expect((await app.cli('lead', lead.runId, ['list'])).stdout).toContain(id);
-    expect((await app.cli('worker', worker.runId, ['answer', id, '--option', 'compact'])).stderr).toContain('不能由自己答复');
+    expect((await app.cli('worker', worker.runId, ['answer', id, '--option', 'compact'])).exitCode).toBe(1);
 
     const forwarded = await app.cli('lead', lead.runId, ['forward', id, '--recommendation', '建议紧凑版，改动更小']);
     expect(forwarded.exitCode).toBe(0);
@@ -181,7 +269,7 @@ describe('决策卡：派活中的责任', () => {
     expect(await app.decisions.listForConversation('lead')).toMatchObject([
       { id, conversation_id: 'worker', forward: { run_id: 'run-lead', recommendation: '建议紧凑版，改动更小' } },
     ]);
-    expect((await app.cli('lead', lead.runId, ['answer', id, '--option', 'compact'])).stderr).toContain('已转交用户');
+    await expectHidden(lead.runId, id);
     await userAnswer(id);
     expect(app.deliveries.list()).toMatchObject([{ conversation_id: 'worker' }]);
   });
@@ -206,6 +294,8 @@ describe('决策卡：派活中的责任', () => {
 
     const byUser = await createCard('worker', worker.runId);
     expect(await userAnswer(byUser)).toMatchObject({ outcome: 'accepted', card: { answer: { answered_by: 'user' } } });
+    await expectHidden(lead.runId, byUser);
+    expect(app.deliveries.list()).toHaveLength(2);
   });
 
   it('主控不能处理或被删除后归用户；转交所在的回合被截断则回到主控', async () => {
@@ -222,7 +312,12 @@ describe('决策卡：派活中的责任', () => {
     await app.eventStore.truncateFromEvent('lead', lead.messageId);
     expect(await responsible()).toBe('lead');
 
+    // 删除时由真实的外键解除派活关系，卡本身没有写入。
+    app.db.prepare(`INSERT INTO conversation_delegations(id, project_id, lead_conversation_id, conversation_id, title, agent_id, created_at)
+      VALUES ('job', ?, 'lead', 'worker', '对比布局', 'default', 1)`).run(fixture.projectId);
+    const before = app.changes.count;
     await app.eventStore.deleteConversation('lead');
+    expect(app.changes.count).toBe(before + 1);
     expect(await responsible()).toBe('user');
     expect(await app.decisions.listAwaitingUser()).toMatchObject([{ id, forward: null }]);
     await app.eventStore.deleteConversation('worker');
@@ -250,10 +345,15 @@ describe('决策卡：权限档与输入方式', () => {
     fixture.delegate('lead', 'worker', '对比布局');
     const lead = await app.startRun('lead', 'run-lead');
     const worker = await app.startRun('worker', 'run-worker');
-    const own = await app.cli('lead', lead.runId, TEXT_CARD, 'read_only');
+    const own = await app.cli('lead', lead.runId, TEXT_CARD, 'read_only', 'denied');
     expect(own).toMatchObject({ exitCode: 0, stdout: expect.stringContaining('结束本轮') });
     const id = await createCard('worker', worker.runId);
     expect(await app.cli('lead', lead.runId, ['answer', id, '--option', 'compact'], 'read_only')).toMatchObject({ exitCode: 77 });
+    for (const args of [['list'], ['show', id], ['forward', id, '--recommendation', '请用户定']]) {
+      const denied = await app.cli('lead', lead.runId, args, 'read_only', 'denied');
+      expect(denied.exitCode).toBe(77);
+      expect(denied.stdout + denied.stderr).not.toContain(TEXT_CARD[2]);
+    }
     expect((await app.cli('lead', lead.runId, ['forward', id, '--recommendation', '请用户定'], 'read_only')).exitCode).toBe(0);
   });
 
@@ -291,6 +391,15 @@ describe('决策卡：对话界面与工作台共用的 HTTP 接口', () => {
     });
     try {
       const { cards } = DecisionCardListSchema.parse(await (await fetch(`${url}?conversation_id=chat`)).json());
+      await createCard('chat', runId, [...TEXT_CARD, '--image', '另一张=shot.png']);
+      const inspect = vi.spyOn(app.materials, 'inspect');
+      expect(await app.decisions.listAwaitingUser()).toMatchObject([
+        { title: '首页改版方向', recommended_label: '紧凑版' }, { title: '首页改版方向' },
+      ]);
+      expect(inspect).not.toHaveBeenCalled();
+      expect((await fetch(`${url}/dec_missing`)).status).toBe(404);
+      expect(DecisionCardSchema.parse(await (await fetch(`${url}/${id}`)).json())).toEqual(cards[0]);
+      expect(inspect).toHaveBeenCalledTimes(1);
       const material = cards[0].proposal.materials[0];
       if (material.kind !== 'image') throw new Error('expected an image');
       const image = await fetch(`${url}/${id}/images/${material.image.sha256}`);
@@ -299,7 +408,11 @@ describe('决策卡：对话界面与工作台共用的 HTTP 接口', () => {
 
       expect((await post(id, { option_id: 'compact' })).status).toBe(400);
       expect((await post('dec_missing', choose('compact'))).status).toBe(404);
-      expect(DecisionAnswerResponseSchema.parse(await (await post(id, choose('story'))).json()).outcome).toBe('accepted');
+      await app.writeFile('chat', 'shot.png', await fixture.image('blue'));
+      const bounced = DecisionAnswerResponseSchema.parse(await (await post(id, choose('story'))).json());
+      expect(bounced.outcome).toBe('materials_changed');
+      const confirmed = await post(id, choose('story', bounced.card.materials_revision));
+      expect(DecisionAnswerResponseSchema.parse(await confirmed.json()).outcome).toBe('accepted');
       expect(DecisionAnswerResponseSchema.parse(await (await post(id, choose('compact'))).json()))
         .toMatchObject({ outcome: 'already_answered', card: { answer: { option_id: 'story' } } });
     } finally {

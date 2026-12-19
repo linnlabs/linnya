@@ -23,6 +23,7 @@ function createCard(patch: Partial<DecisionCard> = {}): DecisionCard {
     forward: null,
     answer: null,
     material_states: [],
+    materials_revision: 'initial',
     proposal: {
       title: '决定方案',
       change: '修改布局',

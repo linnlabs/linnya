@@ -14,6 +14,7 @@ export interface DecisionDocumentPreviewProps {
  */
 export interface DecisionCardPort {
   list(conversationId: string): Promise<readonly DecisionCard[]>;
+  read(cardId: string, signal: AbortSignal): Promise<DecisionCard>;
   answer(cardId: string, request: DecisionAnswerRequest): Promise<DecisionAnswerResponse>;
   /** 文件已不是提卡时那张、或已不在时为 null。 */
   loadImage(cardId: string, sha256: string, signal: AbortSignal): Promise<Blob | null>;

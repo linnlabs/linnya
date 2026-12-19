@@ -1,6 +1,10 @@
 import type Database from 'better-sqlite3';
 import { readStoredRunActor } from 'src/domains/action-ledger';
 import { SqliteRunDescriptorStore } from 'src/app-hosts/linnya/adapters/persistence/run-descriptors';
+import { PromptKeys } from '@app/schemas';
+import { SQLiteRunRegistryStore } from '../../../adapters/persistence/run-registry';
+import { isForegroundRootRun } from '../../conversation-control';
+import type { DecisionCaller } from '../../conversation-decisions';
 
 /**
  * 命令是哪次根运行发起的。编号由 Host 冻结，但仍要核对它确实属于这段对话：
@@ -13,4 +17,26 @@ export async function readOriginRun(
   const origin = readStoredRunActor(db, agentRunId, conversationId);
   const descriptor = origin ? await new SqliteRunDescriptorStore(db).load(origin.rootRunId) : null;
   return descriptor?.conversationId === conversationId ? descriptor : null;
+}
+
+/** 同步子运行归档在根运行下，但不能沿这条关系继承跨对话的决策权。 */
+export async function readDecisionCaller(
+  db: Database.Database, agentRunId: string | undefined, conversationId: string | undefined,
+): Promise<DecisionCaller | null> {
+  const descriptor = await readOriginRun(db, agentRunId, conversationId);
+  if (!descriptor) return null;
+  const registry = new SQLiteRunRegistryStore(db);
+  return {
+    conversationId: descriptor.conversationId,
+    runId: descriptor.runId,
+    commandPermission: descriptor.commandPermission,
+    isLeadRun() {
+      if (agentRunId !== descriptor.runId || descriptor.child || descriptor.options?.scheduled_run || descriptor.options?.host_tool_call
+        || descriptor.agentSpec.id !== PromptKeys.DEFAULT || descriptor.request.promptKey !== PromptKeys.DEFAULT
+        || !descriptor.request.availableTools?.includes('shell')) return false;
+      const run = registry.loadRecord(agentRunId);
+      return !!run && run.conversationId === descriptor.conversationId && run.status === 'running'
+        && run.agentSpecId === PromptKeys.DEFAULT && isForegroundRootRun(run);
+    },
+  };
 }

@@ -16,7 +16,7 @@
 </template>
 
 <script setup lang="ts">
-import type { DecisionCard } from '@app/schemas/conversation-decisions';
+import type { PendingDecision } from '@app/schemas/conversation-decisions';
 import type { WorkbenchNeed } from '@app/schemas/workbench';
 import { areNeedsUncertain } from '../functions/workbenchProjects';
 import { useCappedList } from './useCappedList';
@@ -28,7 +28,7 @@ import WorkbenchNeedRow from './WorkbenchNeedRow.vue';
 
 const props = defineProps<{ readonly projectId: string; readonly needs: readonly WorkbenchNeed[] }>();
 const emit = defineEmits<{ open: [need: WorkbenchNeed] }>();
-defineSlots<{ decision?: (props: { card: DecisionCard }) => unknown }>();
+defineSlots<{ decision?: (props: { card: PendingDecision }) => unknown }>();
 
 const { workbenchMessage } = useWorkbenchLocalization();
 const unavailable = useWorkbenchUnavailable();

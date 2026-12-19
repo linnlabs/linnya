@@ -13,7 +13,7 @@ import {
 import type { WorkbenchExecutingCall, WorkbenchPorts, WorkbenchRunFacts } from '../definitions/workbenchPorts';
 import { projectApprovalNeed, projectQuestionNeed } from '../functions/projectNeeds';
 import { projectRunNotice } from '../functions/projectNotices';
-import { projectRunStep, readCallDescription } from '../functions/projectRunStep';
+import { projectRunStep } from '../functions/projectRunStep';
 
 export interface WorkbenchItem {
   readonly projectId: string;
@@ -83,7 +83,7 @@ export async function readRunActivities(
     for (const run of readRuns(ports, conversation, { title, facts, calls, titles, fail })) {
       items.push({ projectId, item: { kind: 'run', run } });
     }
-    for (const need of readApprovals(ports, conversation, calls, fail)) {
+    for (const need of readApprovals(ports, conversation, fail)) {
       items.push({ projectId, item: { kind: 'need', need } });
     }
     // 子运行等批准时主运行可能同时在等回答：两件事都要列，不能用审批盖掉提问。
@@ -159,7 +159,7 @@ function countApprovals(ports: WorkbenchPorts, run: ConversationControlRunRecord
 
 function readApprovals(
   ports: WorkbenchPorts, { root, scope }: ActiveConversation,
-  calls: ReadonlyMap<string, readonly WorkbenchExecutingCall[]>, fail: RunContext['fail'],
+  fail: RunContext['fail'],
 ): WorkbenchNeed[] {
   const pending = ports.activity.approvals.readControlPending(root.conversationId);
   if (pending === undefined) {
@@ -167,8 +167,6 @@ function readApprovals(
     return [];
   }
   const runIds = new Set(scope.map(run => run.runId));
-  return pending.filter(approval => approval.status === 'awaiting_reply' && runIds.has(approval.agent_run_id)).map(approval => {
-    const call = calls.get(approval.agent_run_id)?.find(item => item.toolCallId === approval.origin_tool_call_id);
-    return projectApprovalNeed(approval, call ? readCallDescription(call) : null);
-  });
+  return pending.filter(approval => approval.status === 'awaiting_reply' && runIds.has(approval.agent_run_id))
+    .map(projectApprovalNeed);
 }
