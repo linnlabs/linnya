@@ -55,6 +55,8 @@ jobs:
             guard:public-document-boundary \
             guard:github-actions-pinned \
             guard:markdown-domain-boundary \
+            guard:conversation-contract \
+            guard:conversation-messages-write \
             guard:shared-implementations \
             guard:shared-capability-table \
             guard:provider-package-boundary \
