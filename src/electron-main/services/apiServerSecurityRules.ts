@@ -1,5 +1,7 @@
 import { CONVERSATION_CONTROL_BRIDGE_PATH } from '@app/schemas';
 
+export const API_SERVER_BIND_HOST = '127.0.0.1';
+
 const API_CORS_EXACT_ORIGINS = new Set([
   'file://',
   'null',
