@@ -25,21 +25,26 @@
       @keydown.stop
       @keydown.esc.prevent="close()"
     >
-      <div v-if="page === 'projects'" class="workbench-display__layout" role="group" :aria-label="t('workbench.display.layout')">
+      <div
+        v-if="layouts.length"
+        class="workbench-display__layout"
+        role="group"
+        :aria-label="t(page === 'activity' ? 'workbench.display.activityLayout' : 'workbench.display.layout')"
+      >
         <button
-          v-for="view in PROJECT_VIEWS"
+          v-for="{ view, select, icon, active } in layouts"
           :key="view"
           type="button"
           class="workbench-display__choice"
-          :aria-pressed="display.projects.view === view"
+          :aria-pressed="active"
           :data-view="view"
-          @click="store.update({ projects: { ...display.projects, view } })"
+          @click="select"
         >
-          <component :is="view === 'cards' ? GridIcon : BulletListIcon" aria-hidden="true" />
+          <component :is="icon" aria-hidden="true" />
           {{ t(`workbench.display.${view}`) }}
         </button>
       </div>
-      <div class="workbench-display__row" data-setting="sort">
+      <div v-if="page !== 'activity'" class="workbench-display__row" data-setting="sort">
         <span>{{ t('workbench.display.sort') }}</span>
         <CustomSelect
           v-if="page === 'needs'"
@@ -114,9 +119,9 @@ import {
   BaseButton, CustomSelect, DropdownPanel, IconButton, containsWithControlledPopups,
   rendererUiOverlayLayer, useAnchoredPosition, useEscapeLayer,
 } from '@linnya/renderer-ui';
-import { BulletListIcon, GridIcon, OptionsIcon } from '@linnya/renderer-ui/icons';
+import { BulletListIcon, GridIcon, OptionsIcon, TimelineIcon } from '@linnya/renderer-ui/icons';
 import {
-  DEFAULT_DISPLAY, NEED_FIELDS, NEED_GROUPS, NEED_SORTS, PROJECT_FIELDS, PROJECT_SORTS, PROJECT_VIEWS,
+  ACTIVITY_FIELDS, ACTIVITY_VIEWS, DEFAULT_DISPLAY, NEED_FIELDS, NEED_GROUPS, NEED_SORTS, PROJECT_FIELDS, PROJECT_SORTS, PROJECT_VIEWS,
   START_PAGES, type OverviewPage,
 } from '../definitions/overviewDisplay';
 import { hasCustomDisplay } from '../functions/overviewDisplay';
@@ -134,13 +139,30 @@ type Choice = typeof NEED_SORTS[number] | typeof PROJECT_SORTS[number] | typeof 
 function options<T extends Choice>(values: readonly T[]) {
   return values.map(value => {
     const id: Choice = value;
-    const text = id === 'needs' || id === 'projects' ? t(`workbench.section.${id}`) : t(`workbench.display.${id}`);
+    const text = id === 'needs' || id === 'projects' || id === 'activity' ? t(`workbench.section.${id}`) : t(`workbench.display.${id}`);
     return { value, text, label: text };
   });
 }
 
+const layouts = computed(() => {
+  const { projects, activity } = display.value;
+  if (props.page === 'projects') return PROJECT_VIEWS.map(view => ({
+    view, active: projects.view === view, icon: view === 'cards' ? GridIcon : BulletListIcon,
+    select: () => store.update({ projects: { ...projects, view } }),
+  }));
+  if (props.page === 'activity') return ACTIVITY_VIEWS.map(view => ({
+    view, active: activity.view === view, icon: view === 'timeline' ? TimelineIcon : BulletListIcon,
+    select: () => store.update({ activity: { ...activity, view } }),
+  }));
+  return [];
+});
+
 const fields = computed(() => {
-  const { needs, projects } = display.value;
+  const { needs, projects, activity } = display.value;
+  if (props.page === 'activity') return ACTIVITY_FIELDS.map(key => ({
+    key, label: t(`workbench.field.${key}`), shown: activity.fields[key],
+    toggle: () => store.update({ activity: { ...activity, fields: { ...activity.fields, [key]: !activity.fields[key] } } }),
+  }));
   if (props.page === 'needs') return NEED_FIELDS.map(key => ({
     key, label: t(`workbench.field.${key}`), shown: needs.fields[key],
     toggle: () => store.update({ needs: { ...needs, fields: { ...needs.fields, [key]: !needs.fields[key] } } }),

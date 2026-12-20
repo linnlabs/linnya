@@ -11,6 +11,7 @@ import {
   type WorkbenchSource,
   type WorkbenchSummary,
 } from '@app/schemas/workbench';
+import { activityMidnight } from '../functions/activityTime';
 import {
   DAY, HOUR, MINUTE, decisionCard, launchProject, noTableProject, portalProject, quietProjects, researchProject, run,
 } from './workbenchProjectSamples';
@@ -19,12 +20,6 @@ import {
  * 跨项目总览的合成数据：页面集成测试与开发验收夹具共用，内容均为虚构。
  * 每个场景都经过正式 Zod 合同解析，合同变化时会直接报错。
  */
-
-function yesterdayMidnight(now: number): number {
-  const date = new Date(now);
-  date.setHours(0, 0, 0, 0);
-  return date.getTime() - DAY;
-}
 
 function questionDetail(runId = 'run-interview'): WorkbenchQuestionDetail {
   return WorkbenchQuestionDetailSchema.parse({
@@ -111,7 +106,7 @@ function summary(
 ): WorkbenchSummary {
   return WorkbenchSummarySchema.parse({
     generated_at: now,
-    since: yesterdayMidnight(now),
+    since: activityMidnight(now, -1),
     projects,
     needs_user_count: projects.reduce((sum, project) => sum + project.needs.length, 0),
     unavailable,

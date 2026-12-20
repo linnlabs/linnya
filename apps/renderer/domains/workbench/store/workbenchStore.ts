@@ -7,6 +7,11 @@ import type { WorkbenchLoadState } from '../definitions/workbenchState';
 /** 工作台汇总的 Renderer 快照；只保存最近一次读到的结果，读取时机归 orchestration。 */
 export const useWorkbenchStore = defineStore('workbench', () => {
   const summary = shallowRef<WorkbenchSummary | null>(null);
+  const activityRevision = ref(0);
+  function invalidateActivity(): void {
+    activityRevision.value += 1;
+  }
+
   const loadState = ref<WorkbenchLoadState>('idle');
   const needsUserCount = computed(() => summary.value?.needs_user_count ?? 0);
   /** 数字只是已知的部分：角标不能把没读到的来源当成没有。 */
@@ -29,5 +34,5 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     loadState.value = summary.value === null ? 'error' : 'stale';
   }
 
-  return { summary, loadState, needsUserCount, isNeedsCountPartial, applySummary, markLoading, markError };
+  return { activityRevision, invalidateActivity, summary, loadState, needsUserCount, isNeedsCountPartial, applySummary, markLoading, markError };
 });

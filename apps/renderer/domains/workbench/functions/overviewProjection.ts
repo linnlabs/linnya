@@ -91,7 +91,7 @@ function buildNeedOpenTarget(projectId: string, need: WorkbenchNeed): WorkbenchT
   }
 }
 
-function projectNeedItem(
+export function projectNeedItem(
   projectId: string,
   projectName: string,
   need: WorkbenchNeed,

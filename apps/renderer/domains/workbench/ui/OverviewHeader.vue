@@ -35,6 +35,7 @@ const tabs = computed(() => {
   const counts: Record<OverviewPage, number | undefined> = {
     needs: store.isNeedsCountPartial ? undefined : store.needsUserCount,
     projects: store.summary?.projects.length,
+    activity: undefined,
   };
   return OVERVIEW_PAGES.map(id => ({
     id, label: workbenchMessage(`workbench.section.${id}`), count: counts[id] === 0 ? undefined : counts[id],

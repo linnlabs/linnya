@@ -1,12 +1,14 @@
 import { z } from 'zod';
 
 /** 页签和启动页选项共用这份顺序，只登记已经能打开的页面。 */
-export const OVERVIEW_PAGES = ['needs', 'projects'] as const;
+export const OVERVIEW_PAGES = ['needs', 'projects', 'activity'] as const;
 export const START_PAGES = [...OVERVIEW_PAGES, 'last'] as const;
 export const NEED_SORTS = ['priority', 'oldest', 'newest'] as const;
 export const NEED_GROUPS = ['none', 'project', 'kind'] as const;
 export const PROJECT_SORTS = ['risk', 'recent', 'due', 'name'] as const;
 export const PROJECT_VIEWS = ['list', 'cards'] as const;
+export const ACTIVITY_VIEWS = ['timeline', 'log'] as const;
+export const ACTIVITY_FIELDS = ['step', 'outputs', 'ended'] as const;
 export const NEED_FIELDS = ['note', 'project', 'kind', 'wait'] as const;
 export const PROJECT_FIELDS = ['headline', 'count', 'due', 'updated', 'running', 'needs'] as const;
 
@@ -34,10 +36,20 @@ const projects = z.object({
   }),
 });
 
+const activity = z.object({
+  view: z.enum(ACTIVITY_VIEWS).catch('timeline'),
+  fields: z.object({
+    step: z.boolean().catch(true),
+    outputs: z.boolean().catch(true),
+    ended: z.boolean().catch(true),
+  }),
+});
+
 export const OverviewDisplaySchema = z.object({
   start: z.enum(START_PAGES).catch('needs'),
   last: z.enum(OVERVIEW_PAGES).catch('needs'),
   needs: needs.catch(() => needs.parse({ fields: {} })),
+  activity: activity.catch(() => activity.parse({ fields: {} })),
   projects: projects.catch(() => projects.parse({ fields: {} })),
 });
 export type OverviewDisplay = z.infer<typeof OverviewDisplaySchema>;

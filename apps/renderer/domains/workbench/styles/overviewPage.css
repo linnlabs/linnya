@@ -140,6 +140,7 @@
 }
 
 /* 只分隔相邻的普通行，悬停或打开面板后不叠加边线。 */
+.workbench-log .workbench-list-row:not(:hover) + .workbench-list-row:not(:hover)::before,
 .workbench-split:not(.is-open) .workbench-list-row:not(:hover) + .workbench-list-row:not(:hover)::before {
   position: absolute;
   inset: 0 var(--space-2-5) auto;

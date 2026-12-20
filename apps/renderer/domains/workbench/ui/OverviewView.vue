@@ -29,16 +29,23 @@
         >
           <template v-if="$slots.excerpt" #excerpt="slotProps"><slot name="excerpt" v-bind="slotProps" /></template>
         </OverviewProjectsPage>
+        <OverviewActivityPage
+          v-else
+          :summary="summary"
+          @open="target => emit('open', target)"
+          @need="openWaitingNeed"
+        />
       </template>
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
-import { computed, provide } from 'vue';
+import { computed, nextTick, provide } from 'vue';
 import { useHistoryTime } from '@app/localization';
 import type { WorkbenchProject, WorkbenchSummary } from '@app/schemas/workbench';
 import { BaseButton, SkeletonRows } from '@linnya/renderer-ui';
+import type { OverviewNeedItem } from '../definitions/overviewProjection';
 import type { OverviewPage } from '../definitions/overviewDisplay';
 import type { OverviewNeedSlots } from '../definitions/overviewSlots';
 import { WORKBENCH_STALE_KEY, WORKBENCH_UNAVAILABLE_KEY, type WorkbenchTarget } from '../definitions/workbenchPresentation';
@@ -46,6 +53,7 @@ import type { WorkbenchLoadState } from '../definitions/workbenchState';
 import { initialOverviewPage } from '../functions/overviewDisplay';
 import { useOverviewDisplayStore } from '../store/overviewDisplayStore';
 import { useWorkbenchViewStore } from '../store/workbenchViewStore';
+import OverviewActivityPage from './OverviewActivityPage.vue';
 import OverviewHeader from './OverviewHeader.vue';
 import OverviewNeedsPage from './OverviewNeedsPage.vue';
 import OverviewProjectsPage from './OverviewProjectsPage.vue';
@@ -74,6 +82,14 @@ function selectPage(page: OverviewPage): void {
   view.enterPage(page);
   preferences.update({ last: page });
 }
+
+async function openWaitingNeed(item: OverviewNeedItem): Promise<void> {
+  selectPage('needs');
+  // 先挂载列表，再走普通选中流程，让分栏把焦点交给面板并滚到对应行。
+  await nextTick();
+  view.openNeedPanel(item);
+}
+
 // 启动偏好只决定从侧栏进入时的首屏，返回时沿用会话里的页面和面板。
 if (!props.returning) selectPage(initialOverviewPage(preferences.display));
 
@@ -82,7 +98,7 @@ provide(WORKBENCH_STALE_KEY, computed(() => props.loadState === 'stale'));
 
 /** 整次没读到比缺几个来源更要紧，两者都有时只说前者。 */
 const readProblem = computed(() => {
-  if (!props.summary) return null;
+  if (!props.summary || view.page === 'activity') return null;
   if (props.loadState === 'stale') {
     return workbenchMessage('workbench.stale', { time: historyTime(props.summary.generated_at) });
   }

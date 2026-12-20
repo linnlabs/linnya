@@ -5,24 +5,21 @@ import {
   type DocumentReferencePresentation,
 } from '@app/schemas';
 import {
+  WorkbenchActivityQuerySchema,
   WorkbenchProjectStatusInputSchema,
   WorkbenchQuestionAnswerSchema,
   WorkbenchTaskReviewSchema,
   type WorkbenchNeed,
   type WorkbenchSummary,
 } from '@app/schemas/workbench';
+import { workbenchActivitySample } from '@/domains/workbench/testing/workbenchActivitySamples';
 import { workbenchScenarios } from '@/domains/workbench/testing/workbenchScenarios';
 
-export type WorkbenchFixtureScenarioName =
-  | 'busy'
-  | 'allHandled'
-  | 'partial'
-  | 'empty'
-  | 'quiet'
-  | 'noTable'
-  | 'longText'
-  | 'thirtyNeeds'
-  | 'twentyFiveProjects';
+const SCENARIOS = [
+  'busy', 'allHandled', 'partial', 'empty', 'quiet', 'noTable', 'longText', 'thirtyNeeds', 'twentyFiveProjects',
+  'fortyRows', 'truncated',
+] as const;
+export type WorkbenchFixtureScenarioName = typeof SCENARIOS[number];
 
 const FIXTURE_API_PORT = 43129;
 const FIXTURE_API_TOKEN = 'workbench-overview-fixture-token';
@@ -145,6 +142,7 @@ const FIXTURE_DOCS: Readonly<Record<string, FixturePreviewDoc>> = {
 };
 
 const listeners = new Set<(stepOnly: boolean) => void>();
+let activeScenario: WorkbenchFixtureScenarioName = 'busy';
 let activeSummary: WorkbenchSummary = workbenchScenarios.busy(FIXTURE_NOW);
 
 function notifyChanged(): void {
@@ -167,35 +165,9 @@ export function completeFixtureNeed(matches: (need: WorkbenchNeed, projectId: st
 }
 
 export function loadFixtureScenario(name: WorkbenchFixtureScenarioName): WorkbenchSummary {
-  switch (name) {
-    case 'allHandled':
-      activeSummary = workbenchScenarios.allHandled(FIXTURE_NOW);
-      break;
-    case 'partial':
-      activeSummary = workbenchScenarios.partial(FIXTURE_NOW);
-      break;
-    case 'empty':
-      activeSummary = workbenchScenarios.empty(FIXTURE_NOW);
-      break;
-    case 'quiet':
-      activeSummary = workbenchScenarios.quiet(FIXTURE_NOW);
-      break;
-    case 'noTable':
-      activeSummary = workbenchScenarios.noTable(FIXTURE_NOW);
-      break;
-    case 'longText':
-      activeSummary = workbenchScenarios.longText(FIXTURE_NOW);
-      break;
-    case 'thirtyNeeds':
-      activeSummary = workbenchScenarios.thirtyNeeds(FIXTURE_NOW);
-      break;
-    case 'twentyFiveProjects':
-      activeSummary = workbenchScenarios.twentyFiveProjects(FIXTURE_NOW);
-      break;
-    default:
-      activeSummary = workbenchScenarios.busy(FIXTURE_NOW);
-      break;
-  }
+  activeScenario = name;
+  const sample = name === 'fortyRows' || name === 'truncated' ? 'busy' : name;
+  activeSummary = workbenchScenarios[sample](FIXTURE_NOW);
   notifyChanged();
   return activeSummary;
 }
@@ -296,6 +268,11 @@ async function fixtureFetch(
     return jsonResponse(activeSummary);
   }
 
+  if (url.pathname === '/api/v1/workbench/activity' && method === 'GET') {
+    const query = WorkbenchActivityQuerySchema.parse(Object.fromEntries(url.searchParams));
+    return jsonResponse(workbenchActivitySample(activeSummary, query, activeScenario, FIXTURE_NOW));
+  }
+
   const statusMatch = /^\/api\/v1\/workbench\/projects\/([^/]+)\/status$/.exec(url.pathname);
   if (statusMatch) {
     const projectId = decodeURIComponent(statusMatch[1] ?? '');
@@ -364,20 +341,7 @@ async function fixtureFetch(
  */
 export function installWorkbenchOverviewFixtureHost(): void {
   const initialScenario = new URLSearchParams(window.location.search).get('scenario');
-  if (
-    initialScenario === 'allHandled'
-    || initialScenario === 'partial'
-    || initialScenario === 'empty'
-    || initialScenario === 'quiet'
-    || initialScenario === 'noTable'
-    || initialScenario === 'longText'
-    || initialScenario === 'thirtyNeeds'
-    || initialScenario === 'twentyFiveProjects'
-  ) {
-    loadFixtureScenario(initialScenario);
-  } else {
-    loadFixtureScenario('busy');
-  }
+  loadFixtureScenario(SCENARIOS.find(name => name === initialScenario) ?? 'busy');
 
   const originalFetch = globalThis.fetch.bind(globalThis);
   const originalElectronApiDescriptor = Object.getOwnPropertyDescriptor(window, 'electronAPI');

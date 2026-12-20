@@ -1,4 +1,7 @@
 import {
+  WorkbenchActivitySchema,
+  type WorkbenchActivity,
+  type WorkbenchActivityQuery,
   WorkbenchProjectStatusInputSchema,
   WorkbenchQuestionAnswerSchema,
   WorkbenchQuestionDetailSchema,
@@ -35,6 +38,14 @@ export function isWorkbenchConflictError(error: unknown): boolean {
 export async function readWorkbenchSummary(): Promise<WorkbenchSummary> {
   const response = await request('/summary');
   return WorkbenchSummarySchema.parse(await response.json());
+}
+
+export async function readWorkbenchActivity(
+  { from, to }: WorkbenchActivityQuery,
+  signal: AbortSignal,
+): Promise<WorkbenchActivity> {
+  const response = await request(`/activity?from=${from}&to=${to}`, { signal });
+  return WorkbenchActivitySchema.parse(await response.json());
 }
 
 /** 指定一份文档当项目叙述；按文档身份保存，之后改名、移动都不用重选。 */

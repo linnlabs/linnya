@@ -3,12 +3,13 @@ import { ref } from 'vue';
 import type { QuestionnaireAnswers } from '@app/schemas';
 import type { OverviewNeedItem } from '../definitions/overviewProjection';
 import type { OverviewPage } from '../definitions/overviewDisplay';
-import type { OverviewScroll, TaskApproveRequest, TaskReturnDraft, WorkbenchActivePanel } from '../definitions/workbenchState';
+import type { ActivityPosition, OverviewScroll, TaskApproveRequest, TaskReturnDraft, WorkbenchActivePanel } from '../definitions/workbenchState';
 
 /** 只在返回总览时恢复原页、两侧滚动位置和打开的面板，表单草稿则在切页时也保留。 */
 export const useWorkbenchViewStore = defineStore('workbench-view', () => {
   const page = ref<OverviewPage>('needs');
   const scroll = ref<OverviewScroll>({ list: 0, panel: 0, beforeOpen: 0 });
+  const activityPosition = ref<ActivityPosition | null>(null);
   const activePanel = ref<WorkbenchActivePanel | null>(null);
 
   const taskReturnDrafts = ref<Record<string, TaskReturnDraft>>({});
@@ -17,8 +18,13 @@ export const useWorkbenchViewStore = defineStore('workbench-view', () => {
 
   function enterPage(next: OverviewPage): void {
     page.value = next;
+    activityPosition.value = null;
     activePanel.value = null;
     scroll.value = { list: 0, panel: 0, beforeOpen: 0 };
+  }
+
+  function rememberActivity(position: ActivityPosition): void {
+    activityPosition.value = position;
   }
 
   function rememberScroll(position: OverviewScroll): void {
@@ -102,6 +108,8 @@ export const useWorkbenchViewStore = defineStore('workbench-view', () => {
     taskReturnDrafts,
     taskApproveRequests,
     questionDrafts,
+    activityPosition,
+    rememberActivity,
     rememberScroll,
     openNeedPanel,
     syncNeedSnapshot,

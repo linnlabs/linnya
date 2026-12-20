@@ -1,5 +1,5 @@
 import {
-  DEFAULT_DISPLAY, NEED_FIELDS, PROJECT_FIELDS, OverviewDisplaySchema,
+  ACTIVITY_FIELDS, DEFAULT_DISPLAY, NEED_FIELDS, PROJECT_FIELDS, OverviewDisplaySchema,
   type OverviewDisplay, type OverviewPage,
 } from '../definitions/overviewDisplay';
 
@@ -19,6 +19,11 @@ export function hasCustomDisplay(display: OverviewDisplay, page: OverviewPage): 
     const defaults = DEFAULT_DISPLAY.needs;
     return sort !== defaults.sort || group !== defaults.group
       || NEED_FIELDS.some(key => fields[key] !== defaults.fields[key]);
+  }
+  if (page === 'activity') {
+    const { view, fields } = display.activity;
+    const defaults = DEFAULT_DISPLAY.activity;
+    return view !== defaults.view || ACTIVITY_FIELDS.some(key => fields[key] !== defaults.fields[key]);
   }
   const { sort, view, fields } = display.projects;
   const defaults = DEFAULT_DISPLAY.projects;
