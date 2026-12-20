@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  API_SERVER_BIND_HOST,
   isAllowedApiCorsOrigin,
   isConversationControlApiPath,
 } from './apiServerSecurityRules';
+import { API_SERVER_BIND_HOST } from '../constants/apiServer';
 
 describe('api server security boundary', () => {
   it('binds the local HTTP server to loopback only', () => {

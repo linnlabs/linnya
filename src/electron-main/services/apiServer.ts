@@ -25,11 +25,11 @@ import {
   getRouteSummary,
 } from '../routes';
 import {
-  API_SERVER_BIND_HOST,
   isAllowedApiCorsOrigin,
   isConversationControlApiPath,
   resolveApiCorsOrigin,
 } from './apiServerSecurityRules';
+import { API_SERVER_BIND_HOST } from '../constants/apiServer';
 
 const DEFAULT_BODY_LIMIT = '10mb';
 

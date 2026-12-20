@@ -6,6 +6,7 @@ import process from 'node:process';
 import { CONVERSATION_CONTROL_CONNECTION_FILE_NAME } from '@app/schemas/conversation-control';
 import { bootstrapDevEnv } from '../infra/adapters/development-environment/functions/bootstrapDevEnv';
 import { claimPrimaryAppInstance, configureDevelopmentAppProfile } from './app-instance';
+import { liftApiConnectionLimit } from './app-server-runtime/functions/liftApiConnectionLimit';
 import { registerAppProtocolSchemesAsPrivileged } from './protocols/registerAppProtocolSchemes';
 import { configureWindowsAppIdentity } from './windows-app-identity/configureWindowsAppIdentity';
 
@@ -23,6 +24,7 @@ async function startNormalAppMode(): Promise<void> {
   if (tryStartPluginCliMode()) return;
 
   configureWindowsAppIdentity(app);
+  liftApiConnectionLimit(app);
 
   const developmentProfile = configureDevelopmentAppProfile({
     app,
