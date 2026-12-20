@@ -105,8 +105,8 @@ importers:
         specifier: ^0.10.0
         version: 0.10.0(encoding@0.1.13)
       '@linnlabs/linnkit':
-        specifier: 0.51.2
-        version: 0.51.2(vitest@4.1.12)(zod@4.6.7)
+        specifier: 0.51.3
+        version: 0.51.3(vitest@4.1.12)(zod@4.6.7)
       '@linnlabs/linnkit-provider-ai-sdk':
         specifier: workspace:*
         version: link:packages/linnkit-provider-ai-sdk
@@ -732,8 +732,8 @@ importers:
         version: 4.7.0(ai@7.1.5(zod@4.6.7))(zod@4.6.7)
     devDependencies:
       '@linnlabs/linnkit':
-        specifier: 0.51.2
-        version: 0.51.2(vitest@4.1.12)(zod@4.6.7)
+        specifier: 0.51.3
+        version: 0.51.3(vitest@4.1.12)(zod@4.6.7)
       '@linnya/foundation':
         specifier: workspace:*
         version: link:../foundation
@@ -827,8 +827,8 @@ importers:
         specifier: workspace:*
         version: link:../schemas
       '@linnlabs/linnkit':
-        specifier: 0.51.2
-        version: 0.51.2(vitest@4.1.12)(zod@4.6.7)
+        specifier: 0.51.3
+        version: 0.51.3(vitest@4.1.12)(zod@4.6.7)
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -975,8 +975,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@linnlabs/linnkit':
-        specifier: 0.51.2
-        version: 0.51.2(vitest@4.1.12)(zod@4.6.7)
+        specifier: 0.51.3
+        version: 0.51.3(vitest@4.1.12)(zod@4.6.7)
       '@linnya/plugin-host-contract':
         specifier: workspace:*
         version: link:../../plugin-host-contract
@@ -1139,8 +1139,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@linnlabs/linnkit':
-        specifier: 0.51.2
-        version: 0.51.2(vitest@4.1.12)(zod@4.6.7)
+        specifier: 0.51.3
+        version: 0.51.3(vitest@4.1.12)(zod@4.6.7)
       '@linnya/foundation':
         specifier: workspace:*
         version: link:../../foundation
@@ -2251,8 +2251,8 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@linnlabs/linnkit@0.51.2':
-    resolution: {integrity: sha512-MMf7El5o8X2V+a2XVi3CZ0dzvS5vCIuiHdOLdMAWw8k3WG7/c13zKOPEFXaQPDDjaRkJpXhlWjexbHJFAl5cew==}
+  '@linnlabs/linnkit@0.51.3':
+    resolution: {integrity: sha512-/w/UXoBiyCmj4N3o1nWdUtq1SGtJzdQScCQMBQ7hg2rA3fc6XN/3AXjrmwr1DYgj1m5jXvBDhQnYQXz0iMUmSQ==}
     hasBin: true
     peerDependencies:
       vitest: ^2.0.0 || ^3.0.0 || ^4.0.0
@@ -7462,7 +7462,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@linnlabs/linnkit@0.51.2(vitest@4.1.12)(zod@4.6.7)':
+  '@linnlabs/linnkit@0.51.3(vitest@4.1.12)(zod@4.6.7)':
     dependencies:
       eventsource-parser: 3.1.1
       tiktoken: 1.0.22

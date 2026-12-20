@@ -1,4 +1,4 @@
-import { create, type FontKitCollection, type FontKitFont } from 'fontkit';
+import type { FontKitCollection, FontKitFont } from 'fontkit';
 import sharp from 'sharp';
 import {
   TITLE_MAX_CHARACTERS,
@@ -38,7 +38,9 @@ function nameRecord(font: FontKitFont, key: string): string | null {
 }
 
 /** fontkit 对认不出的格式和损坏的表直接抛错，这里是解析边界，转成可预期的失败。 */
-function parseFont(bytes: Uint8Array): FontKitFont | FontKitCollection | null {
+async function parseFont(bytes: Uint8Array): Promise<FontKitFont | FontKitCollection | null> {
+  // 只在渲染标题时初始化字体解析器。模块加载错误不能被归类为用户字体损坏。
+  const { create } = await import('fontkit');
   try {
     return create(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
   } catch {
@@ -70,7 +72,7 @@ export async function renderTitle(input: {
   if (!Number.isFinite(input.thicken) || input.thicken < 0 || input.thicken > MAX_THICKEN) {
     return failure('invalid_options', `加粗须在 0–${MAX_THICKEN} 之间（按字号的比例）`);
   }
-  const font = parseFont(input.fontBytes);
+  const font = await parseFont(input.fontBytes);
   if (font === null) return failure('font_unreadable', '不是能读的字体文件（TTF、OTF、WOFF、WOFF2）');
   if (isCollection(font)) return failure('font_unreadable', '这是字体集合（.ttc），请换成单个字体文件');
 

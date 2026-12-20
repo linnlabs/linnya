@@ -5,8 +5,8 @@ import { AI_SDK_INFERENCE_CAPABILITY_IDS as ids } from '../definitions/aiSdkCapa
 import type { AiSdkLanguageModelFactoryEntry, AiSdkLanguageModelFactoryInput } from '../definitions/aiSdkInferenceSurface';
 
 const MIN_IMAGE_BYTES = 1024 * 1024;
-// Base64 每 3 字节生成 4 字符。只有末块可以出现 padding。
-const CHUNK_BYTES = 3 * 128 * 1024;
+// Base64 每 3 字节生成 4 字符。每块最多生成 80 KiB，限制封存时的临时副本，且只有末块可有填充。
+const CHUNK_BYTES = 3 * 20 * 1024;
 const INDEX_LENGTH = 8;
 
 function imageIndex(index: number): string {

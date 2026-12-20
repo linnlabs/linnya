@@ -5,6 +5,7 @@ import { open } from 'node:fs/promises';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import { create, openSync } from 'fontkit';
 import type { FontKitCollection, FontKitFont } from 'fontkit';
+import { MAX_FONT_FILE_SIZE } from '../definitions/coldFontScan.js';
 import type { FontMetadata } from '../definitions/types.js';
 import { compressGlyphCodePointRanges } from './glyphCoverage.js';
 
@@ -41,8 +42,6 @@ export function parseFontFileMetadata(filePath: string): readonly FontMetadata[]
   }
 }
 
-// 与原来 fontkit.open 使用的 Node readFile 一致，超出单文件读取上限的外部文件不参与分配。
-export const MAX_FONT_FILE_SIZE = 0x7FFF_FFFF;
 const READ_CHUNK_BYTES = 512 * 1024;
 
 /** 目录串行借用同一块空间。fontkit 惰性读取表，返回前必须把所有字面转成独立的元数据。 */

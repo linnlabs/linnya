@@ -8,9 +8,8 @@ import {
   FontCatalogUnavailableError,
   type FontCatalogState,
 } from '../definitions/fontCatalogQuery.js';
-import type { ColdFontScan, FontFileIdentity } from '../definitions/coldFontScan.js';
+import { MAX_FONT_FILE_SIZE, type ColdFontScan, type FontFileIdentity } from '../definitions/coldFontScan.js';
 import { readFontEntries } from './readFontEntries.js';
-import { MAX_FONT_FILE_SIZE } from '../functions/parseFontMetadata.js';
 import {
   hasScriptCoverage,
   isPublicFontFamily,

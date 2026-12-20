@@ -15,6 +15,9 @@ App Server 只枚举一次目录。无可用缓存且需要解码时，按 Host 
 - `functions/`：字体文件解析、脚本分类、cmap 覆盖、替换打分等纯函数。
 - `orchestration/`：系统字体目录扫描、metadata 缓存、请求解析和只读字体族查询流程。
 
+目录查询和已有排版数据不需要加载 fontkit。只有实际解码文件的进程才加载解析器。同步解析函数保留在
+`functions/parseFontMetadata.ts` 供显式单文件调用，目录入口不静态转出同步解析器，避免热缓存仍触发解码库初始化。
+
 ## 归属纪律
 
 - 这里不依赖 Slides、renderer 或 Electron 窗口对象。

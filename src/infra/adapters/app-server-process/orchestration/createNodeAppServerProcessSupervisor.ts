@@ -243,8 +243,8 @@ export function createNodeAppServerProcessSupervisor(input: {
     if (startSettlement) return startSettlement;
     const launchedChild = spawn(
       input.launch.executablePath,
-      // 减少长历史临时对象与上传缓冲区的重叠。随包 V8 的节省空间策略已指定半区大小。
-      ['--optimize-for-size', input.launch.entryPath, ...(input.launch.entryArguments ?? [])],
+      // 用小半区减少长历史与上传缓冲的重叠，单独调节堆增长以保留 V8 的执行优化。
+      ['--max-semi-space-size=1', '--heap-growing-percent=1', input.launch.entryPath, ...(input.launch.entryArguments ?? [])],
       {
         cwd: input.launch.workingDirectory,
         env: input.launch.environment,

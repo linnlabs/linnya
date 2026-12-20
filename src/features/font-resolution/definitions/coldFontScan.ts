@@ -1,3 +1,6 @@
+// 冷扫准入和增量解析共用 Node 单个文件读取上限，判断大小无需加载解码器。
+export const MAX_FONT_FILE_SIZE = 0x7FFF_FFFF;
+
 export interface FontFileIdentity {
   readonly filePath: string;
   readonly size: number;
