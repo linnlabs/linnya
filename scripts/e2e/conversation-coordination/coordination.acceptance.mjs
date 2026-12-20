@@ -7,9 +7,9 @@ import { startScriptedModel } from './scriptedModel.mjs';
 
 /**
  * 主控派活到用户拍板的整条链路：只把外部模型换成本机脚本，命令、沙箱、持久化、唤醒和界面都走真实应用。
- * 用户发一句话，主控派出一段对话；那段对话交一张带前后对比图的决策卡；主控看过后转交；用户在工作台就地选定；
+ * 用户发一句话，主控派出一段对话；那段对话交一张带前后对比图的决策卡；主控看过后转交；用户在总览就地选定；
  * 答复送回原对话继续做完，主控再被叫醒收尾。另外核对被派的运行报错中断后主控接着派、命令审批卡上的用途说明，
- * 以及工作台对审批和提问的计数。
+ * 以及总览对审批和提问的计数。
  */
 const evidence = createEvidence('conversation-coordination', { files: [
   'scripts/e2e/conversation-coordination/coordination.acceptance.mjs',
@@ -131,9 +131,9 @@ async function send(text) {
   await click('发送', 'button', '.ai-assistant-input');
 }
 const openWorkbench = async () => {
-  // 工作台跨项目，入口在项目外的那层侧栏；人在项目里时先退出来。
+  // 总览跨项目，入口在项目外的那层侧栏；人在项目里时先退出来。
   if (await evaluate(`return Boolean(document.querySelector('.project-nav-create-button'));`)) await click('返回', 'button', 'aside');
-  await click(/^工作台/u, 'button', 'aside');
+  await click(/^总览/u, 'button', 'aside');
   await run('wait', '--selector', '[data-testid="workbench-view"]', '--timeout', '15000');
 };
 
@@ -160,7 +160,7 @@ try {
     await waitForText('第三章的数据核对已经派出去', 60_000);
     await run('shot');
     await waitForText('版式有两种做法，需要你定一下', 40_000);
-    const [need] = await until(needs, list => list.length === 1, '工作台只剩这一件待办');
+    const [need] = await until(needs, list => list.length === 1, '总览只剩这一件待办');
     evidence.json('forwarded-need', need);
     assert.equal(need.kind, 'decision');
     await delay(1_000);
@@ -177,7 +177,7 @@ try {
     await run('shot', '--selector', 'aside');
   });
 
-  await evidence.check('用户在工作台就地看完对比图并选定，待办随即清空', async () => {
+  await evidence.check('用户在总览就地看完对比图并选定，待办随即清空', async () => {
     await openWorkbench();
     await run('wait', '--selector', '[data-testid="workbench-need"]', '--timeout', '15000');
     await run('shot');
@@ -223,7 +223,7 @@ try {
     assert.equal(timeline.match(/已工作/gu).length, 2, '最后一轮只回了一句话，没有过程可收');
   });
 
-  await evidence.check('命令审批卡先写用途，再给命令原文；工作台计入一件', async () => {
+  await evidence.check('命令审批卡先写用途，再给命令原文；总览计入一件', async () => {
     await startNewConversation();
     await send('#清理 删掉上一版草稿的缓存。');
     await run('wait', '--selector', '.command-approval-panel', '--timeout', '60000');

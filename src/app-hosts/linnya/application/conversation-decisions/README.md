@@ -19,7 +19,7 @@ Agent 有了方案、推荐和可看的材料，需要别人拍板时，提交�
 - `functions/decisionAnswerDelivery.ts`：把答复变成一条送达登记。
 - `orchestration/createConversationDecisions.ts`：在一个事务里完成读取、判断、写入和登记。
 
-持久化在[决策卡存储](../../adapters/persistence/conversation-decisions/README.md)，材料读取与装配在 `adapters/conversation-decisions/`，Agent 入口是 [`linnya decisions`](../core-cli/README.md#决策卡)，界面与工作台用 [HTTP 接口](../../../../features/conversation/decisions/README.md)。
+持久化在[决策卡存储](../../adapters/persistence/conversation-decisions/README.md)，材料读取与装配在 `adapters/conversation-decisions/`，Agent 入口是 [`linnya decisions`](../core-cli/README.md#决策卡)，界面与总览用 [HTTP 接口](../../../../features/conversation/decisions/README.md)。
 
 ## 谁来处理
 
@@ -32,7 +32,7 @@ Agent 有了方案、推荐和可看的材料，需要别人拍板时，提交�
 
 Agent 默认只能读本对话提出的卡。同一段对话里的同步子运行也能读这些卡，提卡仍按根运行归档。唯一的跨对话例外是主控对话的根前台运行。它可以列出、查看、答复、转交直接派出的对话中仍归它处理的开放卡。`list --all` 也不扩大这个范围。四个命令共用资格判断，写入前在事务内复核，失去资格时按卡不存在处理。转交需要内部数据读取权限。
 
-工作台、侧栏角标与通知通过 `listAwaitingUser` 读取 `PendingDecision`，只含待办所需的身份、时间、来源、责任、标题和推荐项。它不打开材料文件。工作台展开时才通过 `readCard` 读取单张完整卡片。
+总览、侧栏角标与通知通过 `listAwaitingUser` 读取 `PendingDecision`，只含待办所需的身份、时间、来源、责任、标题和推荐项。它不打开材料文件。总览展开时才通过 `readCard` 读取单张完整卡片。
 
 用户随时可以直接作答，不必等主控转交。转交引用原卡，不复制一张，所以答复只有一份。
 
