@@ -74,7 +74,7 @@ Shell 生产场景的[夹具打包参数](../../scripts/e2e/shell-tool/harness/s
 原生包由目标环境加载。macOS 开发夹具链接当前工作目录的依赖，Windows 打包夹具从各自的安装清单准备运行依赖。
 调整清单后，在 macOS 顺序运行 `test:shell-tool:production-agent-command`、`production-agent-process`、`production-agent-pty`、`production-active-conversation-deletion` 和 `production-child-agent`（后四项沿用同一脚本前缀），验证打包及 Electron 执行结果。
 
-产品及官方插件使用正式 npm Linnkit 0.52.0 与 Zod 4.6.7。
+产品及官方插件使用正式 npm Linnkit 0.52.1 与 Zod 4.6.7。
 后端通过 Linnkit 按需读取分词表。生产依赖解包时须保留整个 `tiktoken` 包，包括
 `lite` 的 WASM 和 `encoders` 下的 JSON。升级时用默认 Graph 的上下文计数校验精确分词，
 只检查入口加载成功会漏掉首次使用时的词表缺失。
