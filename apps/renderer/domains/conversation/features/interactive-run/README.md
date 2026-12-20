@@ -14,7 +14,7 @@
 
 发送刚开始时仍能编辑或重新生成历史消息。取消会保留当前连接并等待本次发送的身份，再请求 Host 取消，收尾成功后才允许替换。接纳失败、恢复旧暂停或请求已更换时，放弃这次替换，不把本地断流记作已取消。
 
-- 状态按 `conversationId` 分区，切换对话只改变读取对象，不销毁后台 run。
+- 状态按 `conversationId` 分区。发送、编辑重发与重新生成在异步准备前捕获会话，直接把该编号交给 `beginStart` 和请求。切换对话只改变读取对象，不重新指定控制器归属，也不销毁后台 run。
 - `awaiting_user` 是非终态，交互须在原表单提交；SSE transport 结束不会把它改成 completed。输入框此时仍可输入，发出的是插话，不代替回答。
 - 运行中插话由相邻的 [run-steering](../run-steering/README.md) 持有：它读取这里的 run 快照决定何时插话、何时取回，不写本 feature 的控制状态。
 - 只有同 conversation/run/execution 的 `run_status` 可以更新业务状态；`context_usage_snapshot` 与

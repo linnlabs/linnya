@@ -467,15 +467,9 @@ export function useChatFlowOrchestrator(orchestratorOptions: {
       throw new Error(`Conversation not found for invocation: ${conversationId}`);
     }
 
-    // 🔥 关键修复：在创建新请求前，先显式取消当前流（如果有）
-    // 这确保旧的 AbortController 完全清理，不会干扰新请求
-    if (isInteractiveRunBusy(interactiveRunStore.snapshotFor(conversationId))) {
-      throw new Error(`Conversation ${conversationId} already has an active foreground run`);
-    }
-
-    // foreground 正文 run 只写 conversation-scoped interactive-run 状态。
+    // 尾窗或文档读取期间用户可能已经切走，登记和请求必须使用发起时的同一会话。
     const abortController = new AbortController();
-    assistantStore.startInteractiveRun(abortController);
+    interactiveRunStore.beginStart(conversationId, abortController);
     let transportOutcomeObserved = false;
 
     try {
