@@ -23,7 +23,7 @@ describe('App Server Node runtime admission', () => {
     const input = await createRuntimeFixture(true);
     const { launch, localProcessPlatformRuntime } = await resolveAppServerProcessLaunch({
       ...input,
-      processEnvironment: { MallocLargeCache: '1', MallocSpaceEfficient: '1' },
+      processEnvironment: { MallocLargeCache: '1', MallocSpaceEfficient: '0' },
     });
     const executablePath = path.join(input.backendFacts.resourcesPath, 'headless-node-runtime/darwin/arm64/bin/node');
 
@@ -36,7 +36,7 @@ describe('App Server Node runtime admission', () => {
       env: launch.environment,
     });
     expect(child.stdout.trim()).toBe(await realpath(launch.workingDirectory));
-    expect(launch.environment).toEqual({ MallocLargeCache: '0' });
+    expect(launch.environment).toEqual({ MallocSpaceEfficient: '1' });
     const bootstrap = parseAppServerBootstrap(JSON.parse(new TextDecoder().decode(launch.bootstrapBytes)));
     expect(bootstrap.command_host_environment).toEqual(input.commandHostEnvironment);
     expect(bootstrap.headless_node_executable_path).toBe(executablePath);

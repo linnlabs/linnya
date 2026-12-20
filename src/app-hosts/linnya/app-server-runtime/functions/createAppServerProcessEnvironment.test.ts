@@ -13,6 +13,7 @@ describe('createAppServerProcessEnvironment', () => {
       ELECTRON_RUN_AS_NODE: '1',
       NODE_OPTIONS: '--require=/tmp/inject.js',
       MallocLargeCache: '1',
+      MallocSpaceEfficient: '1',
       UNRELATED_SECRET: 'secret',
     }, 'win32')).toEqual({
       NODE_ENV: 'development',

@@ -82,7 +82,7 @@ export function createAppServerProcessEnvironment(
     const value = source[key];
     if (typeof value === 'string') environment[key] = value;
   }
-  // 多图上传的 Buffer 释放后，macOS 仍可能缓存数百 MiB 空闲大块。只在 App Server 启动时关闭这层缓存。
-  if (platform === 'darwin') environment.MallocLargeCache = '0';
+  // 长历史处理后，小块分配也会留在进程里。空间优先模式同时关闭大块缓存，只作用于 macOS 后端。
+  if (platform === 'darwin') environment.MallocSpaceEfficient = '1';
   return Object.freeze(environment);
 }

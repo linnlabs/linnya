@@ -6,10 +6,11 @@ AppData 私有 mailbox 根；不导入 Electron，也不读取 PATH、`process.e
 Host 解析生产启动计划时先创建 AppData 根，再将其作为固定 Node 的 cwd。全新安装不能依赖旧数据目录存在，
 也不能把 cwd 的创建推迟到尚未启动的 Backend；目录创建失败应直接上报启动错误。
 
-Desktop 与 CLI 在生成 macOS App Server 的启动环境时固定 `MallocLargeCache=0`，减少多图上传结束后
-系统分配器留存的空闲大块。该值由目标平台决定，不能透传宿主的分配器开关或改写用户命令环境。
-这是 Apple libmalloc 的实现选项，效果随系统版本变化。升级时用连续多图请求复测上传耗时、物理峰值
-和空闲回落，分别核对尚未回收的 ArrayBuffer 和已释放的大块缓存。
+Desktop 与 CLI 在生成 macOS App Server 的启动环境时固定 `MallocSpaceEfficient=1`。
+Apple libmalloc 的空间优先模式会减少分配器保留的空闲内存，包括关闭大块缓存。
+这只影响本次后端启动，不透传宿主的分配器开关，也不改写用户命令环境。
+该选项依赖系统实现，反复分配时可能增加开销。升级时复测长历史与多图的连续、间歇请求，
+分别观察处理延迟、物理峰值、空闲回落和 ArrayBuffer 占用。
 
 这里创建当前 App 唯一的命令权限 authority、审批 host 与命令卡 control host，并把它们同时交给 Conversation
 production runtime 和 typed Renderer RPC handlers。Command runner 与 Profiled Code Sandbox evaluator 使用 Main 已验证并
