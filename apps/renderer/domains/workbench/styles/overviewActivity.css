@@ -278,7 +278,6 @@
 }
 
 .workbench-log__subject,
-.workbench-log__outputs,
 .workbench-log__document,
 .workbench-log__state {
   display: flex;
@@ -292,9 +291,15 @@
   gap: var(--space-3);
 }
 
+/* 几份文档从零开始等量加宽，短名字够了就停，余下的宽度留给长名字。 */
 .workbench-log__outputs {
+  display: grid;
   flex-shrink: 0;
+  grid-auto-columns: minmax(0, max-content);
+  grid-auto-flow: column;
+  align-items: center;
   gap: var(--space-3);
+  min-width: 0;
   max-width: 60%;
 }
 
@@ -307,11 +312,9 @@
 
 .workbench-log__document {
   position: relative;
-  flex: 1 1 0;
 }
 
 .workbench-log__outputs .workbench-log__more {
-  flex: none;
   width: auto;
 }
 
