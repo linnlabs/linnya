@@ -18,7 +18,9 @@
     </span>
     <span v-if="!hideMeta" class="workbench-thumb__meta">
       <span class="workbench-thumb__name">{{ title }}</span>
-      <span v-if="at !== null" class="workbench-thumb__time">{{ historyTime(at) }}</span>
+      <span v-if="at !== null" class="workbench-thumb__time">
+        {{ projectName }}<span class="workbench-sep" aria-hidden="true">·</span>{{ historyTime(at) }}
+      </span>
     </span>
   </button>
 </template>

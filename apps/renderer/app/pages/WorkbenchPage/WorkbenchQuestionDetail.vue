@@ -19,7 +19,7 @@
 
     <div v-else-if="detail" class="ask-questions-card questionnaire-renderer">
       <QuestionnaireHeader
-        :title="questionnaireData.title || fallbackTitle"
+        :title="questionnaireData.title"
         :description="questionnaireData.description"
       />
 
@@ -93,7 +93,6 @@ import { useWorkbenchQuestionDetail } from './orchestration/useWorkbenchQuestion
 const props = defineProps<{
   readonly needKey: string;
   readonly runId: string;
-  readonly fallbackTitle: string;
 }>();
 
 const emit = defineEmits<{

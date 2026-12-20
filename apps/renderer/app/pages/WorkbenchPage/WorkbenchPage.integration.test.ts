@@ -94,6 +94,8 @@ let pinia: Pinia;
 let unmount: (() => void) | null = null;
 
 beforeEach(() => {
+  // jsdom 没有布局，不提供 scrollIntoView；滚动位置由真实窗口验收。
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: () => undefined });
   pinia = createPinia();
   setActivePinia(pinia);
   source.reads = 0;

@@ -4,7 +4,7 @@
       <!-- 键盘快捷键提示 -->
       <div v-if="!isSubmitting && !isCompleted && hasQuestions" class="keyboard-hints">
         <span class="hint-item" :class="{ 'hint-disabled': !isFormValid }">
-          <kbd>Ctrl</kbd> + <kbd>Enter</kbd> {{ conversationMessage('conversation.tool.askQuestions.shortcutSubmit') }}
+          <kbd>{{ submitModifier }}</kbd> + <kbd>Enter</kbd> {{ conversationMessage('conversation.tool.askQuestions.shortcutSubmit') }}
         </span>
         <span v-if="allowEscapeSkip" class="hint-item">
           <kbd>ESC</kbd> {{ conversationMessage('conversation.tool.askQuestions.shortcutSkip') }}
@@ -52,6 +52,7 @@ import { CheckmarkIcon } from '@linnya/renderer-ui/icons';
 import type { QuestionnaireStatus } from '../definitions/questionnaire';
 import type { ConversationMessageResolver } from '../../../../definitions/conversationMessages';
 import { useConversationLocalization } from '../../../useConversationLocalization';
+import { isMacPlatform } from '@/shared/utils/platform';
 
 const props = withDefaults(defineProps<{
   isSubmitting: boolean;
@@ -71,6 +72,8 @@ const props = withDefaults(defineProps<{
 
 const { currentLocale } = useConversationLocalization();
 const { conversationMessage } = props;
+// 键盘处理两种修饰键都认，提示按当前系统的习惯显示一种。
+const submitModifier = isMacPlatform() ? '⌘' : 'Ctrl';
 
 defineEmits<{
   submit: [];

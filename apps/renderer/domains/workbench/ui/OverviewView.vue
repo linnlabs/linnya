@@ -45,7 +45,7 @@
         </div>
 
         <div class="workbench-overview__columns">
-          <div class="workbench-overview__main">
+          <div ref="mainColumn" class="workbench-overview__main">
             <Transition name="workbench-pane-fade" mode="out-in" @after-enter="handlePaneEntered">
               <div
                 v-if="activeNeedView"
@@ -286,6 +286,7 @@ provide(WORKBENCH_UNAVAILABLE_KEY, computed(() => props.summary?.unavailable ?? 
 provide(WORKBENCH_STALE_KEY, computed(() => props.loadState === 'stale'));
 
 const scroller = useTemplateRef<HTMLElement>('scroller');
+const mainColumn = useTemplateRef<HTMLElement>('mainColumn');
 const pendingFocusOrigin = ref<
   | { readonly kind: 'need'; readonly key: string }
   | { readonly kind: 'project'; readonly projectId: string }
@@ -420,6 +421,15 @@ watch(needs, currentNeeds => {
   }
 });
 
+const panelIdentity = computed(() => {
+  const panel = view.activePanel;
+  if (!panel) return null;
+  return panel.kind === 'need' ? panel.key : panel.projectId;
+});
+watch(panelIdentity, identity => {
+  if (identity !== null) revealPanelStart();
+}, { flush: 'post' });
+
 watch(() => props.summary?.projects, projects => {
   const panel = view.activePanel;
   if (panel?.kind !== 'project' || !projects) return;
@@ -466,7 +476,15 @@ function selectNextNeed(): void {
 function openProject(projectId: string): void {
   captureOverviewScrollIfAtHome();
   view.openProjectPanel(projectId);
-  if (scroller.value) scroller.value.scrollTop = 0;
+}
+
+/** 页面滚下去之后才打开或切换面板时，左栏开头已在视野之外，滚回来；本来就看得见则不动。 */
+function revealPanelStart(): void {
+  const host = scroller.value;
+  const column = mainColumn.value;
+  if (!host || !column) return;
+  const offset = column.getBoundingClientRect().top - host.getBoundingClientRect().top;
+  if (offset < 0) host.scrollTop += offset;
 }
 
 function escapeSelectorValue(value: string): string {

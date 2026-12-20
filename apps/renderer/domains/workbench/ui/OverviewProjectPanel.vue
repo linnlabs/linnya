@@ -90,6 +90,7 @@
               variant="plain"
               size="sm"
               :disabled="savingStatus"
+              class="workbench-status-editor__clear"
               data-testid="workbench-status-clear"
               @click="handleClearStatus"
             >

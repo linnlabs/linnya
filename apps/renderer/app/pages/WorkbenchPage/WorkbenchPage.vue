@@ -34,7 +34,6 @@
         :key="item.key"
         :need-key="item.key"
         :run-id="item.need.run_id"
-        :fallback-title="item.title"
         @completed="onCompleted"
       />
     </template>

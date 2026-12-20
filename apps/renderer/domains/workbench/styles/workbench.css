@@ -4,6 +4,7 @@
  */
 
 .workbench-view {
+  container: workbench-view / size;
   height: 100%;
   min-height: 0;
   overflow-x: hidden;
@@ -535,10 +536,16 @@
 
 /* ---------- 右栏分组待办 ---------- */
 
+/* 右栏固定在可视区内、事项多时自己滚动，处理下方的事项时左侧面板不会离开视野。行的底色和焦点框比文字宽出一截，用内边距留出来免得被裁掉。 */
 .workbench-aside {
   position: sticky;
-  top: var(--space-5);
+  top: 0;
+  box-sizing: border-box;
   min-width: 0;
+  max-height: 100cqh;
+  margin: calc(-1 * var(--space-5)) calc(-1 * var(--space-4));
+  padding: var(--space-5) var(--space-4);
+  overflow-y: auto;
 }
 
 .workbench-aside__head .workbench-section__heading {
@@ -610,6 +617,7 @@
   color: var(--color-text-primary);
   text-align: left;
   cursor: pointer;
+  scroll-margin-block: var(--space-5);
   transition: background-color var(--duration-micro) var(--ease-standard);
 }
 
@@ -1050,6 +1058,11 @@
   line-height: var(--line-height-caption);
 }
 
+/* 纯文字按钮自带左右内边距，往外让出这一截，文字才与上方输入框左边对齐。 */
+.workbench-status-editor__clear {
+  margin-inline-start: calc(-1 * var(--space-3));
+}
+
 .workbench-status-editor__actions {
   display: flex;
   align-items: center;
@@ -1408,7 +1421,10 @@
 
   .workbench-aside {
     position: static;
-    padding-top: var(--space-5);
+    max-height: none;
+    margin: 0;
+    padding: var(--space-5) 0 0;
+    overflow: visible;
     border-top: var(--border-width-hairline) solid var(--color-border-light);
   }
 }

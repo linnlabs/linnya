@@ -70,6 +70,11 @@
   overflow: hidden;
 }
 
+/* 缩略图整张不可操作，宽表格等内部滚动区不显示滚不动的滚动条。 */
+.document-preview-thumb__viewport ::-webkit-scrollbar {
+  display: none;
+}
+
 .document-preview-thumb__fallback {
   display: flex;
   flex-direction: column;

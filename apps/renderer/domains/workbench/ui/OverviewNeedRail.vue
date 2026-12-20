@@ -1,5 +1,9 @@
 <template>
-  <aside class="workbench-aside" aria-labelledby="workbench-needs-heading">
+  <aside
+    ref="rail"
+    class="workbench-aside"
+    data-linnya-scrollbar="hidden"
+    aria-labelledby="workbench-needs-heading">
     <div class="workbench-aside__head">
       <h2 id="workbench-needs-heading" class="workbench-section__heading">
         <span>{{ workbenchMessage('workbench.section.needs') }}</span>
@@ -62,7 +66,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, useTemplateRef, watch } from 'vue';
 import {
   groupOverviewNeeds,
   sliceNeedGroupItems,
@@ -88,6 +92,7 @@ const { workbenchMessage } = useWorkbenchLocalization();
 const unavailable = useWorkbenchUnavailable();
 const stale = useWorkbenchStale();
 const view = useWorkbenchViewStore();
+const rail = useTemplateRef<HTMLElement>('rail');
 
 const needsUncertain = computed(() => areNeedsUncertain(unavailable.value, stale.value));
 const groups = computed(() => groupOverviewNeeds(props.needs, workbenchMessage));
@@ -105,4 +110,9 @@ watch(() => props.selectedKey, key => {
     view.setReviewGroupExpanded(true);
   }
 });
+
+// 用“上一件 / 下一件”或方向键切换时，选中的那一行可能在右栏的滚动范围之外。
+watch(() => props.selectedKey, key => {
+  if (key) rail.value?.querySelector('.workbench-need-row.is-selected')?.scrollIntoView({ block: 'nearest' });
+}, { flush: 'post' });
 </script>
