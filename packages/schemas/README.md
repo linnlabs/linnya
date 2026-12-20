@@ -122,7 +122,7 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/conversation-attention.ts` | 子路径 `@app/schemas/conversation-attention`（不进包根，理由同 `scheduled-tasks`）：对话停下等批准命令、等回答提问或有归用户处理的待答决策卡时的提醒事件、通知总开关设置与 Renderer 可见性上报合同。包含项目名、主类别与合并计数、决策卡号与标题、四种真实来源（仅外部入口带自报发件人），不含命令原文。 |
 | `src/conversation-decisions.ts` | 子路径 `@app/schemas/conversation-decisions`（不进包根，理由同 `scheduled-tasks`）：决策卡的提议、材料引用、状态、归谁处理、转交与答复。完整卡和答复用 `materials_revision` 绑定材料确认，总览与通知使用不含材料的 `PendingDecision`。卡片属于发起它的对话和那次根运行；选方案不等于批准命令或通过任务验收 |
 | `src/conversation-delegations.ts` | 子路径 `@app/schemas/conversation-delegations`：一段对话把活派给另一段独立对话的关系、每次派单的回执和每个项目的并发上限。与同一对话内的子运行（`parent_run_id`）无关 |
-| `src/workbench.ts` | 子路径 `@app/schemas/workbench`：跨项目总览的汇总、项目状态、任务审核和问卷读写合同。事实归各自 owner；读不到的来源写进 `unavailable`，“需要你”的数字等于待办条数 |
+| `src/workbench.ts` | 子路径 `@app/schemas/workbench` 提供跨项目汇总、[工作记录](../../src/app-hosts/linnya/application/workbench/README.md#工作记录)、项目状态、任务审核和问卷读写合同。事实归各自 owner，读不到的可选来源写进 `unavailable`，“需要你”的数字等于待办条数 |
 | `src/tools/ask.ts` | 问卷、答案及 `compileAnswersToText`。对话与总览用同一函数生成模型收到的回答，传入 `null` 表示跳过。Host 按当前持久问卷校验提交内容 |
 | `src/conversation/attachment-ref.ts` | 会话图片附件引用、单项与整批准入预算；独立 runtime 使用公开窄入口 |
 | `src/conversation/tool-message.ts` | Conversation 工具消息 lifecycle、payload 与 Renderer metadata 合同 |

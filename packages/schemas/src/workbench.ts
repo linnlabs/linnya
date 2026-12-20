@@ -164,6 +164,40 @@ export const WorkbenchOutputSchema = z.object({
 }).strict();
 export type WorkbenchOutput = z.infer<typeof WorkbenchOutputSchema>;
 
+/** HTTP 查询只收十进制毫秒，避免空串、数组或科学计数法被隐式转换成合法时间。 */
+const queryMillis = z.string().regex(/^\d+$/u).transform(Number).pipe(timestamp.safe());
+export const WorkbenchActivityQuerySchema = z.object({ from: queryMillis, to: queryMillis }).strict()
+  .refine(({ from, to }) => from < to && to - from <= 31 * 86_400_000);
+export type WorkbenchActivityQuery = z.infer<typeof WorkbenchActivityQuerySchema>;
+
+/** 一次运行可能多次停下来等用户。每段保留完整起止，只有仍在工作的段没有终点。 */
+export const WorkbenchActivitySegmentSchema = z.object({
+  run_id: z.string().min(1),
+  started_at: z.number().nonnegative(),
+  ended_at: timestamp.nullable(),
+  outcome: z.enum(['running', 'completed', 'waiting', 'interrupted']),
+  outputs: z.array(WorkbenchOutputSchema.omit({ at: true, conversation_id: true })),
+}).strict().refine(segment => segment.ended_at === null
+  ? segment.outcome === 'running' : segment.outcome !== 'running' && segment.started_at <= segment.ended_at);
+export type WorkbenchActivitySegment = z.infer<typeof WorkbenchActivitySegmentSchema>;
+
+export const WorkbenchActivitySchema = z.object({
+  from: timestamp,
+  to: timestamp,
+  generated_at: timestamp,
+  conversations: z.array(z.object({
+    project_id: z.string().min(1),
+    conversation_id: z.string().min(1),
+    conversation_title: z.string().nullable(),
+    /** 同一对话可能换过 Agent，取窗口内最近一段的运行身份。 */
+    agent_id: z.string().min(1).nullable(),
+    segments: z.array(WorkbenchActivitySegmentSchema),
+  }).strict()),
+  truncated: z.boolean(),
+  unavailable: z.array(WorkbenchSourceSchema),
+}).strict();
+export type WorkbenchActivity = z.infer<typeof WorkbenchActivitySchema>;
+
 export const WorkbenchProjectSchema = z.object({
   project_id: z.string().min(1),
   name: z.string().min(1),

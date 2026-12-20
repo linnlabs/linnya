@@ -1,5 +1,7 @@
 import type { ProjectWorkItemContribution } from '@linnya/plugin-host-contract/backend/projectWorkItems';
-import type { RecentProjectOutput } from 'src/domains/action-ledger';
+import type { RunExecutionOutcome } from '@linnlabs/linnkit/contracts';
+import type { WorkbenchActivityQuery, WorkbenchActivitySegment } from '@app/schemas/workbench';
+import type { RecentProjectOutput, RunOutputEntry } from 'src/domains/action-ledger';
 import type { ConversationActivityListPorts } from '../../conversation-activity';
 import type { ConversationControlMessageWindow, ConversationControlRunRecord, ConversationControlUseCase } from '../../conversation-control';
 import type { ConversationDecisions } from '../../conversation-decisions';
@@ -32,11 +34,42 @@ export interface WorkbenchExecutingCall {
   readonly startedAt: number;
 }
 
+export interface WorkbenchActivityIdentity {
+  readonly projectId: string;
+  readonly conversationId: string;
+  readonly title: string;
+  readonly runId: string;
+  readonly agentId: string | null;
+}
+
+export interface WorkbenchExecutionMetric extends WorkbenchActivityIdentity {
+  readonly endedAt: number;
+  readonly durationMs: number | null;
+  readonly outcome: RunExecutionOutcome;
+}
+
+/** 还没结算的执行和强退前没能结算的执行都只有这一段尾部事实。 */
+export interface WorkbenchExecutionTail extends WorkbenchActivityIdentity,
+  Pick<ConversationControlRunRecord, 'status' | 'startedAt' | 'pausedAt'> {
+  readonly resumedAt: number | null;
+  readonly lastEventAt: number | null;
+}
+
+/** 已分段、尚未关联账本的工作记录，保留运行归属供跨项目核对。 */
+export interface ActivitySegment {
+  readonly identity: WorkbenchActivityIdentity;
+  readonly startedAt: number;
+  readonly endedAt: number | null;
+  readonly outcome: WorkbenchActivitySegment['outcome'];
+}
+
 export interface WorkbenchPorts {
   readonly now: () => number;
   readonly listProjects: () => readonly WorkbenchProjectFacts[];
   readonly activity: ConversationActivityListPorts;
   readonly runs: {
+    readActivityMetrics(query: WorkbenchActivityQuery): readonly WorkbenchExecutionMetric[];
+    readActivityTails(query: WorkbenchActivityQuery): readonly WorkbenchExecutionTail[];
     readRunFacts(runIds: readonly string[]): ReadonlyMap<string, WorkbenchRunFacts>;
     readConversationTitles(conversationIds: readonly string[]): ReadonlyMap<string, string>;
     readExecutingCalls(runIds: readonly string[]): ReadonlyMap<string, readonly WorkbenchExecutingCall[]>;
@@ -49,6 +82,8 @@ export interface WorkbenchPorts {
   readonly workItems: () => readonly ProjectWorkItemContribution[];
   readonly countOutputs: (projectIds: readonly string[], since: number) => ReadonlyMap<string, number>;
   readonly readOutputs: (projectIds: readonly string[], perProject: number) => readonly RecentProjectOutput[];
+  /** 每个根运行的逐笔登记按时间升序，才能逐段归属并排除等用户时的改动。 */
+  readonly readRunOutputs: (rootRunIds: readonly string[]) => readonly RunOutputEntry[];
   readonly statuses: ProjectStatusStore;
   readonly progress: ProgressDocumentPorts;
   /** 归用户处理、仍待答的卡；被派对话转交上来的仍是同一张原卡，只给一份。 */

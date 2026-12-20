@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { countRecentProjectOutputs, readRecentProjectOutputs } from 'src/domains/action-ledger';
+import { countRecentProjectOutputs, readRecentProjectOutputs, readRunOutputEntries } from 'src/domains/action-ledger';
 import { createMarkdownReadDatabase, MarkdownPendingRevisionReader } from 'src/domains/markdown';
 import { createSqliteProgressDocumentStore, createSqliteProjectStatusStore, createSqliteWorkbenchReader } from '../persistence/workbench';
 import { SQLiteRunRegistryStore } from '../persistence/run-registry';
@@ -23,6 +23,7 @@ export function createWorkbenchPorts(
     workItems: getEnabledProjectWorkItems,
     countOutputs: (projectIds, since) => countRecentProjectOutputs(db, projectIds, since),
     readOutputs: (projectIds, perProject) => readRecentProjectOutputs(db, projectIds, perProject),
+    readRunOutputs: rootRunIds => readRunOutputEntries(db, rootRunIds),
     statuses: createSqliteProjectStatusStore(db),
     progress: {
       store: createSqliteProgressDocumentStore(db),

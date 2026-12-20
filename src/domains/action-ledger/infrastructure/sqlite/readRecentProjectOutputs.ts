@@ -15,6 +15,23 @@ export interface RecentProjectOutput {
 const ENTRIES_PER_PROJECT = 200;
 const OUTPUT_ACTION = "actor_kind <> 'user' AND action IN ('create', 'update')";
 
+export interface RunOutputEntry extends Omit<RecentProjectOutput, 'conversationId'> {
+  readonly rootRunId: string;
+}
+
+/** 同一根运行可跨多个工作段，必须保留每次登记的时刻，不能先按文档合并或按查询窗口截取。 */
+export function readRunOutputEntries(db: Database.Database, rootRunIds: readonly string[]): RunOutputEntry[] {
+  return db.prepare<[string], RunOutputEntry>(`
+    SELECT entry.root_run_id AS rootRunId, entry.project_id AS projectId, entry.recorded_at AS at,
+      entry.document_id AS documentId, entry.document_type AS documentType, node.name AS title,
+      CASE entry.action WHEN 'create' THEN 'created' ELSE 'updated' END AS action
+    FROM action_ledger_entries entry JOIN workspace_nodes node
+      ON node.id = entry.document_id AND node.project_id = entry.project_id AND node.deleted_at IS NULL
+    WHERE entry.root_run_id IN (SELECT value FROM json_each(?)) AND ${OUTPUT_ACTION}
+    ORDER BY entry.root_run_id, entry.recorded_at, entry.id
+  `).all(JSON.stringify(rootRunIds));
+}
+
 /**
  * 一次查出多个项目各自最近的几份产出，新的在前。只算仍在该项目里的活动文档；
  * 打标签、改属性不算产出。回看范围内见到新建那条就算新建，否则算更新。

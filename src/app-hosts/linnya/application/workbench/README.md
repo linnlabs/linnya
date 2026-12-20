@@ -1,8 +1,8 @@
 # Workbench（跨项目总览）
 
-把各 owner 已有的事实合成一份跨项目汇总，供 `GET /api/v1/workbench/summary` 使用。汇总只读。这里保存项目状态与进展文档的指定关系，审核和回答交回各自的业务入口。
+把各 owner 已有的事实合成跨项目汇总和工作记录。`GET /api/v1/workbench/summary` 提供当前汇总，`GET /api/v1/workbench/activity` 提供一段时间的工作记录。两者只读。这里保存项目状态与进展文档的指定关系，审核和回答交回各自的业务入口。
 
-合同是 [`@app/schemas/workbench`](../../../../../packages/schemas/src/workbench.ts)，入口是 `orchestration/readWorkbenchSummary.ts`，HTTP 在 [`features/workbench`](../../../../features/workbench/workbenchRouter.ts)，界面在 [Renderer workbench](../../../../../apps/renderer/domains/workbench/README.md)。
+合同是 [`@app/schemas/workbench`](../../../../../packages/schemas/src/workbench.ts)，入口是 `orchestration/readWorkbenchSummary.ts` 和 `orchestration/readWorkbenchActivity.ts`，HTTP 在 [`features/workbench`](../../../../features/workbench/workbenchRouter.ts)，界面在 [Renderer workbench](../../../../../apps/renderer/domains/workbench/README.md)。
 
 ## 来源
 
@@ -17,11 +17,24 @@
 | 定时任务被系统停用 | [scheduled-tasks](../scheduled-tasks/README.md) | 用户自己停的和一次性跑完的不算 |
 | 谁派出的 | [`conversation-delegation`](../conversation-delegation/README.md) 的 `ConversationDelegationReader` | 按对话查 |
 
-来源互相隔离：一个读不到只把它的名字写进 `unavailable`，其余照常给；项目列表读不到时整体失败。运行读不到时，提问和审批也标为未读取，因为它们挂在运行上。产出没有自己的来源名，读不到时记为 `progress`；派活关系读不到记为 `runs`。
+汇总的来源互相隔离。一个读不到只把它的名字写进 `unavailable`，其余照常给。项目列表读不到时整体失败。运行读不到时，提问和审批也标为未读取，因为它们挂在运行上。产出没有自己的来源名，读不到时记为 `progress`。派活关系读不到记为 `runs`。
 
 没有启用任何任务插件时，项目的 `tasks` 是 `unavailable`，但 `unavailable` 列表里没有 `tasks`。界面据此区分“没启用”和“没读到”。多个插件贡献时按项目累加，部分读取失败仍列出成功来源的数字和待办，并把 `tasks` 写进 `unavailable` 表示结果不完整。项目状态、进展正文、最近产出和产出份数也分别读取，任一失败都标记 `progress`。此时不能把空值或零份理解为确实没有。
 
 没有所属项目的对话不在任何卡片里。
+
+## 工作记录
+
+`GET /api/v1/workbench/activity` 要求 `from` 和 `to` 都是非负安全整数毫秒，起点早于终点，跨度最多 31 天。窗口含起点、不含终点。只要工作段与窗口相交，就给出整段及整段的产出，显示时再裁剪。`generated_at` 是本次读取的时刻。响应禁止缓存。参数非法返回 400 `workbench.invalid_request`，项目归属、运行或事件读不到返回 500 `workbench.read_failed`。
+
+只取仍属于未删除项目的对话中的前台根运行。一次运行可以停下等人回答，再用原运行编号继续。直接用 `runs.start_ts` 到 `end_ts` 会把这段等待算进工作，强退后还可能把关机时间算进去。[执行结算](../../adapters/flow/execution-settlement/README.md)和 [EventStore](../../adapters/persistence/event-store/README.md) 提供分段事实。
+
+- 每条 `run_execution_metrics` 结束一段。终点取事件时刻，往前推该次 `duration_ms` 得到起点。时长缺失、非数值、非有限、负数或推出负时间时不展示该段，仍保留结算分界。等回答记为 `waiting`，失败、取消和已收口暂停沿用 [conversation-activity](../conversation-activity/README.md) 的 `interrupted`，正常结束记为 `completed`。
+- 仍在工作的段为 `running`，终点为空，按读取时刻判断交集。第一次执行从运行开始算，有过结算则取最后一次结算后追加的第一条事件，交互续跑时就是随接纳提交的答复。此刻等回答的运行没有开放段。
+- 根或后代正等命令批准时，按 Commands 当前最早的待回复请求时刻结束该段，记为 `waiting`。已回复、处理中不算等待。审批读不到时标记 `approvals`，保留已结算段，省略无法确认的开放段。审批回复后没有独立的持久等待区间，历史用时只能按执行指标读取。
+- 强退后启动恢复可能标记失败或收口暂停，不补写执行指标。已收口却缺少本次结算时，只算到运行最后一条持久事件。没有事件就不列。前一段已经结算、之后没有事件也不再补段。
+
+按段的最后活动时刻从近到远选取，最多 200 个对话、合计 2000 段。任一限制导致遗漏时 `truncated` 为真。对话按最近活动排列，Agent 取入选的最近一段，段按起点升序。`functions/activitySegments.ts` 负责分段与选取，`functions/activityConversations.ts` 按根运行和登记时刻归入[行动账本](../../../../domains/action-ledger/README.md)的非用户产出。子运行不单列。每段每份文档只列一次，段内新建优先。账本读不到时保留工作段并标记 `progress`。只传身份、标题、时刻、结果和文档类型与动作，不传正文、命令、工具参数、路径或原始错误。
 
 ## 计数
 
@@ -77,6 +90,6 @@
 
 ## 验证
 
-`__tests__/workbenchSummary.integration.test.ts` 用真实 SQLite 覆盖汇总、跨夏令时计数、来源隔离、进展文档、状态与变化合并。`__tests__/workbenchQuestion.sqlite.integration.test.ts` 经 HTTP 和 Flow 恢复原运行，验证模型收到的工具结果。任务统计、交付和审核见 `packages/plugins/__tests__/baseWorkItems.sqlite.integration.test.ts`。
+`__tests__/workbenchActivity.sqlite.integration.test.ts` 经 HTTP 和真实 SQLite 验证问卷续跑、审批、启动恢复、时间窗口、产出归属、上限与来源隔离。`__tests__/workbenchSummary.integration.test.ts` 用真实 SQLite 覆盖汇总、跨夏令时计数、来源隔离、进展文档、状态与变化合并。`__tests__/workbenchQuestion.sqlite.integration.test.ts` 经 HTTP 和 Flow 恢复原运行，验证模型收到的工具结果。任务统计、交付和审核见 `packages/plugins/__tests__/baseWorkItems.sqlite.integration.test.ts`。
 
 用 `pnpm exec vitest bench --run packages/plugins/__tests__/workbenchSummary.sqlite.bench.ts` 复测。Node 24、内存 SQLite，25 个项目、2000 段对话、7000 次运行（25 次活跃）、600 条任务（300 条等用户处理），审批、决策卡和定时任务为空。只量应用层读取，不含建库和 HTTP。30 次平均 52.72 毫秒，范围 42.00–66.65 毫秒，停用任务来源后平均 2.36 毫秒。原记录约 30–60 毫秒，其他来源合计约 4 毫秒。
