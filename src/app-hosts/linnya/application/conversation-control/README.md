@@ -32,6 +32,7 @@ use case 只依赖这些窄接口，不导入 Express、Electron route 或 SQLit
 - `send.research_scope` 是新版研究工程入口的显式问题/读者/模式/材料范围，仅与显式 `research_v1` 选择一起接纳。控制面将其投影为 `ConversationOptions.research_scope`，不生成 `host_tool_call`。研究 Agent 首次接纳后将其保存为 descriptor 请求的 `researchScope`，主模型与受控子任务读取同一范围。完整原消息继续走用户消息通道；范围与未绑定上下文由 Research 接纳边界校验，普通 Default 请求不受影响。
 - `send / respond / tools call` 共用历史项目解析：已有会话省略项目时继承持久化绑定，显式项目必须与绑定一致，不存在的会话拒绝。无项目会话可继续聊天/审批，但不能调用 Workspace 工具；CLI 不负责迁移会话项目。CLI 的 `send` 入口另行要求显式非空项目，因而不会创建或续写无项目会话；这不改变 Host 对其他客户端的继承合同。解析出的项目同时进入 Flow 的 project identity 与 project metadata。
 - `respond` 只接纳当前 `awaiting_user` 的 exact `interaction_id`，继续同一个 `run_id`，并产生新的 `execution_id`；恢复时必须从 run 的 `agentSpecId` 还原原 Agent 路由，不能回退到 default。
+- 总览的问卷回答由内部 `QuestionnaireReply` 接入同一条 [`respond`](./orchestration/respondToInteraction.ts) 链路，额外核对打开问卷时的运行身份。Host 从持久交互读取表单、恢复令牌和断点版本，按题目校验答案或跳过权限，再用 `compileAnswersToText` 生成与对话相同的工具结果。外部 CLI 的 `respond` 协议和结果格式保持不变。
 - `resume` 只接纳 exact foreground root 的 settled `paused` 快照，并要求 `expected_run_id / expected_execution_id / expected_updated_at` 全部匹配。它调用 Flow 唯一的 `continueRun` 主链，复用原 descriptor、checkpoint、`run_id` 和 `turn_id`，只轮换 `execution_id`；不创建 `user_input`、不消费 interaction，也不重新解析项目、Agent 或模型。
 - use case 的 fence 预检查只提供清楚错误；RunSupervisor 控制锁下的持久 transition 才是最终并发裁决。Graph 的 tool receipt/reconcile 仍是副作用恢复 owner，`tool_reconciliation_required` 不能被 CLI 或 bridge 绕过。
 - CLI use case 只投影响应事实，不拥有 Agent 提示语。`approved` 的模型可见语义由 Flow Host 在创建 committed `tool_output` 时统一补足，因此 Renderer 与 CLI 必须得到相同的恢复行为。

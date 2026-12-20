@@ -1,10 +1,11 @@
-import type { ProjectWorkItems } from '@linnya/plugin-host-contract/backend/projectWorkItems';
+import type { ProjectWorkItemContribution } from '@linnya/plugin-host-contract/backend/projectWorkItems';
 import type { RecentProjectOutput } from 'src/domains/action-ledger';
 import type { ConversationActivityListPorts } from '../../conversation-activity';
-import type { ConversationControlMessageWindow } from '../../conversation-control';
+import type { ConversationControlMessageWindow, ConversationControlRunRecord, ConversationControlUseCase } from '../../conversation-control';
 import type { ConversationDecisions } from '../../conversation-decisions';
 import type { ConversationDelegationReader } from '../../conversation-delegation/definitions/conversationDelegation';
 import type { ScheduledTaskRecord } from '../../scheduled-tasks';
+import type { ProjectStatusStore } from './projectStatus';
 import type { ProgressDocumentStore } from './progressDocument';
 
 export interface WorkbenchProjectFacts {
@@ -31,11 +32,6 @@ export interface WorkbenchExecutingCall {
   readonly startedAt: number;
 }
 
-/** 启用的插件贡献的工作项；没有启用任何来源时为 null，与“项目没有来源”分开。 */
-export interface WorkbenchWorkItemReader {
-  read(projectIds: readonly string[]): Promise<readonly ProjectWorkItems[] | null>;
-}
-
 export interface WorkbenchPorts {
   readonly now: () => number;
   readonly listProjects: () => readonly WorkbenchProjectFacts[];
@@ -45,10 +41,15 @@ export interface WorkbenchPorts {
     readConversationTitles(conversationIds: readonly string[]): ReadonlyMap<string, string>;
     readExecutingCalls(runIds: readonly string[]): ReadonlyMap<string, readonly WorkbenchExecutingCall[]>;
   };
+  readonly loadRun: (runId: string) => ConversationControlRunRecord | null;
+  readonly respond: ConversationControlUseCase['respond'];
   readonly readMessageTail: (conversationId: string) => Promise<ConversationControlMessageWindow>;
   readonly listSchedules: () => readonly ScheduledTaskRecord[];
-  readonly workItems: WorkbenchWorkItemReader;
+  /** 每次读取或审核都重查已启用的插件，避免把操作转交给已停用的来源。 */
+  readonly workItems: () => readonly ProjectWorkItemContribution[];
+  readonly countOutputs: (projectIds: readonly string[], since: number) => ReadonlyMap<string, number>;
   readonly readOutputs: (projectIds: readonly string[], perProject: number) => readonly RecentProjectOutput[];
+  readonly statuses: ProjectStatusStore;
   readonly progress: ProgressDocumentPorts;
   /** 归用户处理、仍待答的卡；被派对话转交上来的仍是同一张原卡，只给一份。 */
   readonly decisions: Pick<ConversationDecisions, 'listAwaitingUser'>;

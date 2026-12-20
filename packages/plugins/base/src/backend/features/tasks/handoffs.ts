@@ -193,6 +193,21 @@ export function readClaimedFrom(db: PluginSqliteDatabasePort, table: string, row
     ? null
     : z.object({ claimedFrom: z.string().nullable() }).parse(raw).claimedFrom;
 }
+const latestSubmission = `FROM json_each(?) page JOIN base_task_handoffs h
+  ON h.table_id=? AND h.row_id=page.value AND h.action='submit' AND h.version=(SELECT max(s.version)
+  FROM base_task_handoffs s WHERE s.table_id=h.table_id AND s.row_id=h.row_id AND s.action='submit')`;
+
+// 只在总览读交付目标。其他入口只需说明，不应顺带解析整份回执中的引用和字段。
+const submission = z.object({
+  rowId: z.string(), note: z.string(), at: z.number().nullable(), outputs: deliveryRow.shape.outputs,
+});
+export function latestSubmissions(db: PluginSqliteDatabasePort, table: string, ids: readonly string[]) {
+  const rows = db.prepare(`SELECT h.row_id AS rowId, h.note, h.created_at AS at,
+    json_extract(h.receipt_json,'$.outputs') AS outputs ${latestSubmission}`)
+    .all(JSON.stringify(ids), table).map(raw => submission.parse(raw));
+  return new Map(rows.map(row => [row.rowId, row]));
+}
+
 export function submissionNotes(
   db: PluginSqliteDatabasePort,
   table: string,
@@ -201,9 +216,7 @@ export function submissionNotes(
   const rows = db
     .prepare(
       `SELECT h.row_id AS rowId,h.note,
-        json_extract(h.receipt_json,'$.authorLabel') AS authorLabel, h.conversation_id AS authorConversationId FROM json_each(?) page JOIN base_task_handoffs h
-    ON h.table_id=? AND h.row_id=page.value AND h.action='submit' AND h.version=(SELECT max(s.version)
-    FROM base_task_handoffs s WHERE s.table_id=h.table_id AND s.row_id=h.row_id AND s.action='submit')`
+        json_extract(h.receipt_json,'$.authorLabel') AS authorLabel, h.conversation_id AS authorConversationId ${latestSubmission}`
     )
     .all(JSON.stringify(ids), table);
   return new Map(

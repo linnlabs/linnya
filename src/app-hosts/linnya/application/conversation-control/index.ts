@@ -8,3 +8,5 @@ export { selectStatusRun, isForegroundRootRun, ACTIVE_RUN_STATUSES, TERMINAL_RUN
 export { readPendingInteraction } from './functions/readPendingInteraction';
 export { selectCommandApprovalRunScope } from './functions/selectCommandApprovalRunScope';
 export * from './orchestration/createConversationControlUseCase';
+export { pendingQuestionnaire } from './functions/questionnaireResponse';
+export { createInteractionResponder } from './orchestration/respondToInteraction';

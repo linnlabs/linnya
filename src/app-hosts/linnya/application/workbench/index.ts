@@ -10,5 +10,8 @@ export type {
   WorkbenchPorts,
   WorkbenchProjectFacts,
   WorkbenchRunFacts,
-  WorkbenchWorkItemReader,
 } from './definitions/workbenchPorts';
+export { changeProjectStatus } from './orchestration/changeProjectStatus';
+export type { ProjectStatusStore } from './definitions/projectStatus';
+export { reviewWorkbenchTask } from './orchestration/projectWorkItems';
+export { workbenchQuestion } from './orchestration/workbenchQuestion';

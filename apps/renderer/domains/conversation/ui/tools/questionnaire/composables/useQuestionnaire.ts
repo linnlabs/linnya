@@ -8,8 +8,8 @@
  * - **统一协议**：原始 args/result/interaction 已在 admission projector 中转为 presentation。
  */
 
+import { compileAnswersToText, type QuestionnaireAnswers } from '@app/schemas';
 import { computed, reactive, ref, watch } from 'vue';
-import type { QuestionnaireAnswers } from '@app/schemas';
 import { useToolingFlowOrchestrator } from '../../../../assistantActions';
 import type { ConversationMessageResolver } from '../../../../definitions/conversationMessages';
 import type { ToolCardPresentation } from '../../types';
@@ -274,42 +274,6 @@ export function useQuestionnaire(
   // ===============================
   // 提交/跳过：通过 Store 统一结束交互
   // ===============================
-  const compileAnswersToText = (questionnaireId: string): string => {
-    const qid = questionnaireId;
-    let t = `问卷(ID: ${qid}) 回答：\n\n`;
-    questionnaireData.value.questions.forEach((q, i) => {
-      t += `${i + 1}) ${q.question}\n`;
-      if (q.type === 'single') {
-        const selectedId = localAnswers[q.id];
-        if (selectedId === '__other__') {
-          t += `   答案: 其他 - ${localOtherAnswers[q.id] || '未填写'}\n\n`;
-          return;
-        }
-        const option = q.options?.find(opt => opt.id === selectedId);
-        t += `   答案: ${option?.label || '未选择'}\n\n`;
-        return;
-      }
-      if (q.type === 'multi') {
-        const selectedIds = localMultiAnswers[q.id] || [];
-        if (selectedIds.length === 0) {
-          t += `   答案: 未选择\n\n`;
-          return;
-        }
-        const labels = selectedIds.map(id => {
-          if (id === '__other__') return `其他 - ${localOtherAnswers[q.id] || '未填写'}`;
-          const option = q.options?.find(opt => opt.id === id);
-          return option?.label || id;
-        });
-        t += `   答案: ${labels.join(', ')}\n\n`;
-        return;
-      }
-      if (q.type === 'text') {
-        t += `   答案: ${localTextAnswers[q.id] || '未填写'}\n\n`;
-      }
-    });
-    return t;
-  };
-
   const compileAnswersToObject = (): QuestionnaireAnswers => {
     const multiAnswers: MultiAnswers = {};
     Object.entries(localMultiAnswers).forEach(([key, value]) => {
@@ -341,9 +305,8 @@ export function useQuestionnaire(
       if (options?.submit) {
         await options.submit(answersPayload);
       } else if (toolingFlow) {
-        const answersText = compileAnswersToText(canonicalQuestionnaire.questionnaireId);
         await toolingFlow.concludeAskQuestionsInteraction({
-          observation: answersText,
+          observation: compileAnswersToText(canonicalQuestionnaire, answersPayload),
           isSkipped: false,
           answersPayload,
           toolCallId: props.presentation.data.toolCallId,
@@ -370,10 +333,8 @@ export function useQuestionnaire(
       if (options?.skip) {
         await options.skip();
       } else if (toolingFlow) {
-        const qid = canonicalQuestionnaire.questionnaireId;
-        const skipText = `问卷(ID: ${qid}) - 用户选择跳过回答。请继续提供帮助。`;
         await toolingFlow.concludeAskQuestionsInteraction({
-          observation: skipText,
+          observation: compileAnswersToText(canonicalQuestionnaire, null),
           isSkipped: true,
           toolCallId: props.presentation.data.toolCallId,
           toolName: props.presentation.data.toolName,

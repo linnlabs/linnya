@@ -1,3 +1,5 @@
+import { prepareProgressCli } from '../../core-cli/orchestration/prepareProgressCli';
+import { startWorkbenchHttp } from './workbenchHttp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RunIdSchema, ToolCallIdSchema, type AgentSpec } from '@linnlabs/linnkit/contracts';
 import { execution, graph, runSupervisor } from '@linnlabs/linnkit/runtime-kernel';
@@ -17,7 +19,7 @@ import { SQLiteEventStore } from '../../../adapters/persistence/event-store';
 import { createConversationActivityPorts, SQLiteRunRegistryStore } from '../../../adapters/persistence/run-registry';
 import { createSqliteScheduledTasks } from '../../../adapters/persistence/scheduled-tasks/sqliteScheduledTasks';
 import { connectWorkbenchSources, createWorkbenchPorts } from '../../../adapters/workbench';
-import { designateProgressDocument, ProgressDocumentUnavailableError, readWorkbenchSummary, type WorkbenchPorts } from '..';
+import { changeProjectStatus, designateProgressDocument, ProgressDocumentUnavailableError, readWorkbenchSummary, type WorkbenchPorts } from '..';
 
 const agentSpec: AgentSpec = {
   id: 'default', version: '1.0.0', role: 'agent', capabilities: ['agent'], tools: [], contextPolicy: { profileId: 'agent' },
@@ -31,7 +33,8 @@ let workspace: WorkspaceService;
 let projectId: string;
 let otherId: string;
 let failures: string[];
-let workItems: (projectIds: readonly string[]) => readonly ProjectWorkItems[] | null;
+let workItems: WorkbenchPorts['workItems'];
+const noReview = () => ({ kind: 'not_found' } as const);
 let messages: ReturnType<typeof questionMessage>[];
 
 beforeEach(async () => {
@@ -47,7 +50,7 @@ beforeEach(async () => {
   otherId = projects.create({ name: '新官网' });
   failures = [];
   messages = [];
-  workItems = ids => ids.map(id => ({ projectId: id, state: 'no_source' }));
+  workItems = () => [{ review: noReview, read: ids => ids.map(id => ({ projectId: id, state: 'no_source' })) }];
   await addConversation('talk', '整理访谈', projectId);
 });
 
@@ -66,6 +69,7 @@ function ports(overrides: Partial<WorkbenchPorts> = {}): WorkbenchPorts {
   const db = service.getDb();
   return {
     ...createWorkbenchPorts(db, {
+      respond: async () => { throw new Error('场景不应恢复运行'); },
       activity: createConversationActivityPorts(db, approvals),
       readMessageTail: async conversationId => ({
         status: 'ready', conversation_id: conversationId, messages, has_more_before: false, has_more_after: false, revision: 1,
@@ -75,7 +79,7 @@ function ports(overrides: Partial<WorkbenchPorts> = {}): WorkbenchPorts {
       delegations: { findByConversation: () => null },
       reportFailure: source => { failures.push(source); },
     }),
-    workItems: { read: async ids => workItems(ids) },
+    workItems: () => workItems(),
     ...overrides,
   };
 }
@@ -222,6 +226,22 @@ describe('正在发生', () => {
 });
 
 describe('需要你', () => {
+  it('其他工具的确认仍列在待办里，但不能从问卷入口读取参数', async ({ onTestFinished }) => {
+    const root = await startRun('root');
+    const question = questionMessage('root');
+    if (question.message_type !== 'tool_calls') throw new Error('场景需要工具消息');
+    messages = [ConversationUiMessageSchema.parse({
+      ...question, payload: { ...question.payload, tool_name: 'confirm', data: { title: '确认变更' } },
+    })];
+    await root.markAwaitingUser(askInteraction);
+    expect((await read()).project.needs).toMatchObject([{ kind: 'question', question_count: null }]);
+    const http = await startWorkbenchHttp(ports());
+    onTestFinished(http.close);
+    const result = await http.request('/questions/root');
+    expect(result.status).toBe(409);
+    expect(await result.json()).toEqual({ code: 'workbench.question_closed' });
+  });
+
   it('子任务等批准、主运行等回答时两件都列；一份问卷算一件；批准后只剩提问', async () => {
     const root = await startRun('root');
     await startRun('child', { parent: 'root' });
@@ -252,13 +272,13 @@ describe('需要你', () => {
       id: 'card', conversation_id: 'talk', project_id: projectId, run_id: 'root', created_at: 3, status: 'open', responsible: 'user',
       title: '先做哪一版', recommended_label: '先做精简版', forward: null,
     };
-    workItems = ids => ids.map(id => ({
-      projectId: id, state: 'ready', sourceCount: 1, counts: COUNTS,
-      needs: [{ recordId: `row-${id}`, documentId: 'table', title: '第一章', cause: 'review', note: '写完了', since: 1 }],
-    }));
+    workItems = () => [{ review: noReview, read: ids => ids.map(id => ({
+      projectId: id, state: 'ready', sourceCount: 1, counts: COUNTS, overdueCount: 1, dueSoonCount: 2, completedCount: 3,
+      needs: [{ recordId: `row-${id}`, documentId: 'table', title: '第一章', cause: 'review', note: '写完了', since: 1, revision: 5, deliverables: [] }],
+    })) }];
     const { summary, project } = await read({ decisions: { listAwaitingUser: async () => [card] } });
     expect(project.needs.map(need => need.kind)).toEqual(['question', 'decision', 'task']);
-    expect(project.tasks).toEqual({ state: 'ready', table_count: 1, counts: COUNTS });
+    expect(project.tasks).toEqual({ state: 'ready', table_count: 1, counts: COUNTS, overdue_count: 1, due_soon_count: 2, completed_count: 3 });
     expect(summary.projects[0]?.project_id).toBe(projectId);
     expect(summary.needs_user_count).toBe(summary.projects.reduce((total, item) => total + item.needs.length, 0));
   });
@@ -268,10 +288,10 @@ describe('来源隔离', () => {
   it('没有任务表、任务来源停用、读取失败三种情况分得开', async () => {
     const none = await read();
     expect([none.project.tasks.state, none.summary.unavailable]).toEqual(['no_table', []]);
-    workItems = () => null;
+    workItems = () => [];
     const disabled = await read();
     expect([disabled.project.tasks.state, disabled.summary.unavailable]).toEqual(['unavailable', []]);
-    workItems = () => { throw new Error('broken'); };
+    workItems = () => [{ review: noReview, read() { throw new Error('broken'); } }];
     const broken = await read();
     expect([broken.project.tasks.state, broken.summary.unavailable]).toEqual(['unavailable', ['tasks']]);
   });
@@ -425,11 +445,13 @@ describe('项目进展', () => {
     workspace.deleteNode(gone);
     transferWorkspaceNode({ db: service.getDb(), nodeId: moved, targetProjectId: otherId });
     const { summary, project } = await read();
+    expect(project.recent_output_count).toBe(1);
     expect(project.outputs).toMatchObject([{ document_node_id: draft, title: '草稿.md', action: 'created', conversation_id: 'talk' }]);
     expect(summary.projects.find(item => item.project_id === otherId)?.outputs).toEqual([]);
     await addConversation('next', '接手修改', otherId);
     ledger.recorderFor({ ...actor, runId: 'r2', rootRunId: 'r2', conversationId: 'next' }, 'coarse')
       .record({ projectId: otherId, documentId: moved, documentType: 'document', action: 'update' });
+    expect((await read()).summary.projects.find(item => item.project_id === otherId)?.recent_output_count).toBe(1);
     expect((await read()).summary.projects.find(item => item.project_id === otherId)?.outputs)
       .toMatchObject([{ document_node_id: moved, action: 'updated', conversation_id: 'next' }]);
   });
@@ -455,8 +477,99 @@ it('变化合并后通知一次；工具换步单独限频，不当成待办变�
     ports().progress.store.clear(projectId);
     await vi.advanceTimersByTimeAsync(500);
     expect(published).toEqual([false, true, false]);
+    changeProjectStatus(ports().statuses, {
+      projectId, status: { health: 'at_risk', headline: '交付缺少附件' }, author: { kind: 'user' }, at: Date.now(),
+    });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(published).toEqual([false, true, false, false]);
   } finally {
     disconnect();
     vi.useRealTimers();
   }
+});
+
+it('用户和 Agent 轮流更新同一条状态，不依赖进展文档，清除或删除项目后不再保留', async ({ onTestFinished }) => {
+  const api = ports();
+  const http = await startWorkbenchHttp(api);
+  onTestFinished(http.close);
+  const path = `/projects/${projectId}/status`;
+  async function progress(args: string[]) {
+    const cli = prepareProgressCli(service.getDb(), args);
+    if (cli.status !== 'ready') throw new Error(cli.result.stderr);
+    expect(cli.plan.access.internalDataAccess).toBe(args[0] === 'show' ? 'required' : 'write');
+    const result = await cli.plan.execute({
+      projectId, hostContext: {}, conversationId: 'talk', agentRunId: 'root', signal: new AbortController().signal,
+    });
+    expect(result.exitCode).toBe(0);
+    const output: unknown = JSON.parse(result.stdout);
+    return output;
+  }
+  const start = Date.now();
+  await progress(['status', 'at_risk', ' 前两章缺少数据 ']);
+  const { project } = await read();
+  expect(project.progress).toBeNull();
+  expect(project.status).toMatchObject({ health: 'at_risk', headline: '前两章缺少数据', updated_by: 'agent', conversation_id: 'talk' });
+  expect(project.status?.updated_at).toBeGreaterThanOrEqual(start);
+  const edit = { health: 'on_track', headline: '数据已补齐' };
+  expect((await http.request(path, 'PUT', edit)).status).toBe(204);
+  expect(await progress(['show'])).toMatchObject({ status: { ...edit, updated_by: 'user', conversation_id: null } });
+  expect((await http.request(path, 'PUT', { ...edit, headline: '多\n行' })).status).toBe(400);
+  expect((await http.request(path, 'DELETE')).status).toBe(204);
+  expect(await progress(['show'])).toMatchObject({ status: null });
+  await http.request(path, 'PUT', edit);
+  await progress(['status', 'clear']);
+  expect((await read()).project.status).toBeNull();
+  await http.request(path, 'PUT', edit);
+  createProjectLifecycle(service.getDb()).delete(projectId);
+  expect(api.statuses.list().has(projectId)).toBe(false);
+  expect((await http.request(path, 'PUT', edit)).status).toBe(404);
+});
+
+it('本机昨天零点同时用于任务和产出，跨夏令时切换按日历算，产出总数不受回看和展示条数限制', async () => {
+  const ledger = createSqliteActionLedger(service.getDb(), { now: () => recordedAt });
+  const actor = { kind: 'run', runId: 'r', rootRunId: 'r', parentRunId: null, conversationId: 'talk', toolCallId: 'bulk' } as const;
+  const recorder = ledger.recorderFor(actor, 'fine');
+  const since = new Date(2026, 2, 8).getTime();
+  let recordedAt = since - 1;
+  for (let i = 0; i < 6; i++) {
+    const node = workspace.createNode({ type: 'document', projectId, name: `${i}.md`, parentId: null });
+    const entry = { projectId, documentId: node.id, documentType: 'document', action: 'update' as const };
+    recorder.record(entry);
+    recordedAt++;
+    // 同一个工具调用的多个部分一起保留，足以把其余文档挤出展示查询的回看范围。
+    if (i === 5) for (let part = 0; part < 201; part++) recorder.record({ ...entry, part: String(part) });
+  }
+  for (const [day, yesterday, today] of [
+    [new Date(2026, 2, 9, 0, 30), since, '2026-03-09'],
+    [new Date(2026, 10, 2, 23, 30), new Date(2026, 10, 1).getTime(), '2026-11-02'],
+  ] as const) {
+    const { summary, project } = await read({
+      now: () => day.getTime(),
+      workItems: () => [{ review: noReview, read: async (_ids, period) => {
+        expect(period).toEqual({ today, completedSince: yesterday });
+        return [];
+      } }],
+    });
+    expect(summary.unavailable).toEqual([]);
+    expect(summary.since).toBe(yesterday);
+    expect(project.outputs).toHaveLength(1);
+    expect(project.recent_output_count).toBe(yesterday === since ? 5 : 0);
+  }
+});
+
+it('两个插件的任务相加，其中一个读取失败时保留另一个的计数与待办', async () => {
+  const source = (id: string): ProjectWorkItems => ({
+    projectId, state: 'ready', sourceCount: 1, counts: COUNTS, overdueCount: 1, dueSoonCount: 2, completedCount: 3,
+    needs: [{ cause: 'review', title: id, recordId: id, documentId: id, note: null, revision: 1, since: 1, deliverables: [] }],
+  });
+  const first = { read: () => [source('a')], review: noReview };
+  workItems = () => [first, { read: async () => [source('b')], review: noReview }];
+  const both = await read();
+  expect(both.project.tasks).toMatchObject({ table_count: 2, overdue_count: 2, due_soon_count: 4, completed_count: 6 });
+  expect(both.summary.needs_user_count).toBe(2);
+  workItems = () => [first, { read() { throw new Error('broken'); }, review: noReview }];
+  const partial = await read();
+  expect(partial.summary.unavailable).toEqual(['tasks']);
+  expect(partial.project.tasks).toMatchObject({ table_count: 1, completed_count: 3 });
+  expect(partial.project.needs.map(need => need.id)).toEqual(['a']);
 });

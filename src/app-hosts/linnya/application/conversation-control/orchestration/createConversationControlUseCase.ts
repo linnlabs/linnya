@@ -10,7 +10,6 @@ import {
   type ConversationControlListRequest,
   type ConversationControlModelsRequest,
   type ConversationControlMessagesRequest,
-  type ConversationControlRespondRequest,
   type ConversationControlResumeRequest,
   type ConversationControlResultRequest,
   type ConversationControlSendRequest,
@@ -38,7 +37,7 @@ import { externalSender } from '../functions/externalSender';
 import { formatCliToolCallMessage } from '../functions/formatCliToolCallMessage';
 import { readPendingInteraction } from '../functions/readPendingInteraction';
 import { projectRunStatus } from '../functions/projectRunStatus';
-import { projectInteractionResponse } from '../functions/projectInteractionResponse';
+import { createInteractionResponder, readInteractionWindow, resolveConversationProjectId } from './respondToInteraction';
 import { projectExecutionAuditResponse } from '../functions/projectExecutionAudit';
 import { projectActiveExecutionProgress } from '../functions/projectActiveExecutionProgress';
 import { selectRunResumeTarget } from '../functions/selectRunResumeTarget';
@@ -111,31 +110,6 @@ function buildSendRequest(
       research_scope: request.research_scope,
     },
   };
-}
-
-async function resolveConversationProjectId(
-  ports: ConversationControlUseCasePorts,
-  request: Pick<ConversationControlSendRequest, 'conversation_id' | 'project_id'>
-): Promise<string | undefined> {
-  if (!request.conversation_id) {
-    return request.project_id;
-  }
-
-  const persistedProjectId = await ports.history.readConversationProjectId(request.conversation_id);
-  if (persistedProjectId === undefined) {
-    throw new ConversationControlError(
-      'invalid_request',
-      `Conversation ${request.conversation_id} does not exist`
-    );
-  }
-  if (request.project_id && request.project_id !== persistedProjectId) {
-    throw new ConversationControlError(
-      'invalid_request',
-      `Conversation ${request.conversation_id} belongs to another Workspace project`
-    );
-  }
-  // 续跑和审批均继承持久化作用域；无项目聊天仍合法，但不能借续跑迁移项目。
-  return persistedProjectId ?? undefined;
 }
 
 /** CLI 刚完成的工具调用在最近窗口内；更早的消息改用 messages 定位后再读。 */
@@ -244,13 +218,6 @@ function projectMessages(
     next_cursor: window.next_cursor,
     revision: window.revision,
   };
-}
-
-async function readInteractionWindow(
-  ports: ConversationControlUseCasePorts,
-  conversationId: string
-): Promise<ConversationControlMessageWindow> {
-  return ports.history.readTail(conversationId, 200);
 }
 
 async function projectStatusResponse(
@@ -530,49 +497,7 @@ export function createConversationControlUseCase(
       };
     },
 
-    async respond(request: ConversationControlRespondRequest) {
-      const runs = await ports.runs.findByConversation(request.conversation_id);
-      const run = selectStatusRun(request.conversation_id, runs);
-      if (!run || run.status !== 'awaiting_user') {
-        throw new ConversationControlError(
-          'no_active_run',
-          `Conversation ${request.conversation_id} is not awaiting user input`
-        );
-      }
-      const interaction = readPendingInteraction(
-        run,
-        await readInteractionWindow(ports, request.conversation_id)
-      );
-      if (interaction.interactionId !== request.expected_interaction_id) {
-        throw new ConversationControlError(
-          'interaction_mismatch',
-          `Expected interaction ${request.expected_interaction_id} is no longer pending`
-        );
-      }
-      const projectId = await resolveConversationProjectId(ports, request);
-      const acceptance = await ports.flow.respond(
-        projectInteractionResponse(
-          { ...request, project_id: projectId },
-          run,
-          interaction,
-          ports.now()
-        )
-      );
-      return {
-        schema_version: CONVERSATION_CONTROL_SCHEMA_VERSION,
-        ok: true,
-        command: 'respond',
-        receipt: {
-          conversation_id: acceptance.conversationId,
-          interaction_id: interaction.interactionId,
-          turn_id: acceptance.turnId,
-          run_id: acceptance.runId,
-          execution_id: acceptance.executionId,
-          agent_id: acceptance.agentId,
-          accepted_at: acceptance.acceptedAt,
-        },
-      };
-    },
+    respond: createInteractionResponder(ports),
 
     async stop(request: ConversationControlStopRequest) {
       const before = await ports.runs.findByConversation(request.conversation_id);

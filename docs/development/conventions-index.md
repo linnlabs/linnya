@@ -77,7 +77,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 设置页的布局 | 设置页 Tab 布局规范 | [设置页布局](../../apps/renderer/app/styles/setting-layout-conventions.md) |
 | 新增顶层场景或前端 domain；store、functions、orchestration 怎么分 | 场景导航、domain 目录约定、状态方向门禁 | [Renderer domains](../../apps/renderer/domains/README.md)、[代码质量第 6 节](./code-quality.md#6-全仓审计的方法与边界) |
 | 当前项目与界面导航 | `app/navigation` | [导航](../../apps/renderer/app/navigation/README.md) |
-| 跨项目看进展、运行和待用户处理的事，或给工作台加一类来源 | 跨项目工作台、`readWorkbenchSummary`、`workbench-changed` | [Workbench 读取层](../../src/app-hosts/linnya/application/workbench/README.md)、[界面](../../apps/renderer/domains/workbench/README.md) |
+| 跨项目看进展、运行和待用户处理的事，或给总览加一类来源 | 跨项目总览、`readWorkbenchSummary`、`workbench-changed` | [Workbench 读取层](../../src/app-hosts/linnya/application/workbench/README.md)、[界面](../../apps/renderer/domains/workbench/README.md) |
 | 在真实 Desktop 里验界面 | Desktop 探针 `pnpm -s probe` | [Desktop 探针](../../scripts/development/features/desktop-probe/README.md) |
 | 判断渲染端操作系统（macOS / Windows、文件管理器名称） | `@/shared/utils/platform`：`isMacPlatform`、`isWindowsPlatform`、`resolveFileManagerPlatform` | [Renderer Shared Utils](../../apps/renderer/shared/utils/README.md#操作系统平台判断sharedutilsplatform) |
 | 记录 Renderer 性能采样、标记或声明预算 | `window.__LINNYA_PERF__`、`formatPerfMarkName`、`HOST_PERF_BUDGETS`、`@plugin/renderer/perfObservability` | [Renderer 统一性能观测层](../../apps/renderer/shared/observability/README.md) |
@@ -110,7 +110,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | --- | --- | --- |
 | 开发插件的任何一部分 | 章节导航、十三条铁律 | [插件开发](../plugins/README.md) |
 | 插件需要宿主的新能力 | 窄门面 | [宿主平台门面](../plugins/guides/11-host-facades.md) |
-| 让插件的任务出现在跨项目工作台 | `projectWorkItems` 贡献 | [项目工作项](../../packages/plugin-host-contract/README.md#项目工作项) |
+| 让插件的任务出现在跨项目总览 | `projectWorkItems` 贡献 | [项目工作项](../../packages/plugin-host-contract/README.md#项目工作项) |
 | 改宿主开放给插件的合同 | Plugin host contract | [Plugin host contract](../../packages/plugin-host-contract/README.md) |
 
 ## 9. 构建、测试与门禁

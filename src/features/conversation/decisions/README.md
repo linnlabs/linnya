@@ -1,11 +1,11 @@
 # 决策卡 HTTP 接口
 
-挂在 `/api/v1/conversation-decisions`，对话界面和工作台共用。规则在[决策卡](../../../app-hosts/linnya/application/conversation-decisions/README.md)，这里只做解析和状态码。
+挂在 `/api/v1/conversation-decisions`，对话界面和总览共用。规则在[决策卡](../../../app-hosts/linnya/application/conversation-decisions/README.md)，这里只做解析和状态码。
 
 | 请求 | 结果 |
 | --- | --- |
 | `GET /?conversation_id=` | 该对话提出的卡，以及转交到该对话的卡 |
-| `GET /:id` | 工作台展开时读取单张完整卡，含当前材料状态与版本。卡不存在时返回 404 |
+| `GET /:id` | 总览展开时读取单张完整卡，含当前材料状态与版本。卡不存在时返回 404 |
 | `POST /:id/answer` | 以用户身份作答；结果为已接受、已有答复、材料有变化或已关闭 |
 | `GET /:id/images/:sha256` | 在该卡同摘要的引用中返回第一份仍匹配的原图，全部不可用时返回 404 |
 

@@ -563,9 +563,10 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       const entries = all.slice(0, page.limit);
       return { entries: structuredClone(entries), nextBefore: all.length > page.limit ? entries[entries.length - 1].entryId : null };
     },
-    readValuesChangedAt(ids) {
+    readValuesChangedAt(ids, fieldId) {
       return new Map(ids.flatMap(id => {
-        const last = record(state, id) ? [...(state.history.get(id) ?? [])].reverse().find(entry => entry.fieldIds.length > 0) : undefined;
+        const last = record(state, id) ? [...(state.history.get(id) ?? [])].reverse().find(entry =>
+          fieldId === undefined ? entry.fieldIds.length > 0 : entry.fieldIds.includes(fieldId)) : undefined;
         return last ? [[id, last.at] as const] : [];
       }));
     },

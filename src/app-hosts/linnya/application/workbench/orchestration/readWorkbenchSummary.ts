@@ -8,8 +8,10 @@ import type { WorkbenchPorts } from '../definitions/workbenchPorts';
 import { compareProjects } from '../functions/compareProjects';
 import { compareNeeds, projectDecisionNeed, projectTaskNeeds } from '../functions/projectNeeds';
 import { projectScheduleNotices } from '../functions/projectNotices';
+import { projectWorkPeriod } from '../functions/projectWorkPeriod';
 import { projectTasks } from '../functions/projectWorkItemTotals';
 import { readProgressDocuments } from './readProgressDocuments';
+import { readWorkItems } from './projectWorkItems';
 import { readRunActivities } from './readRunActivities';
 
 const OUTPUTS_PER_PROJECT = 3;
@@ -21,6 +23,8 @@ const OUTPUTS_PER_PROJECT = 3;
  * 没有所属项目的对话不在任何项目卡片里，不计入。
  */
 export async function readWorkbenchSummary(ports: WorkbenchPorts): Promise<WorkbenchSummary> {
+  const now = ports.now();
+  const period = projectWorkPeriod(now);
   const projects = ports.listProjects();
   const projectIds = projects.map(project => project.id);
   const unavailable = new Set<WorkbenchSource>();
@@ -42,16 +46,21 @@ export async function readWorkbenchSummary(ports: WorkbenchPorts): Promise<Workb
   if (activities === null) for (const source of ['questions', 'approvals'] as const) unavailable.add(source);
   const schedules = await attempt('schedules', () => projectScheduleNotices(ports.listSchedules()), []);
   const decisions = await attempt<readonly PendingDecision[]>('decisions', () => ports.decisions.listAwaitingUser(), []);
-  const workItems = await attempt<readonly ProjectWorkItems[] | null>('tasks', () => ports.workItems.read(projectIds), null);
+  const workItems = await attempt<readonly ProjectWorkItems[] | null>(
+    'tasks', () => readWorkItems(ports.workItems(), projectIds, period, error => fail('tasks', error)), null,
+  );
+  const statuses = await attempt('progress', () => ports.statuses.list(), null);
   const progress = await attempt('progress',
     () => readProgressDocuments(ports.progress, error => fail('progress', error)), new Map<string, WorkbenchProgress>());
   // 产出没有自己的来源名，和进展同在“项目进展”一栏，读不到时一并说明。
   const outputs = await attempt<readonly RecentProjectOutput[]>('progress', () => ports.readOutputs(projectIds, OUTPUTS_PER_PROJECT), []);
 
+  const totals = await attempt('progress', () => ports.countOutputs(projectIds, period.completedSince), null);
   const itemsByProject = new Map((workItems ?? []).map(item => [item.projectId, item]));
   const readProjectTasks = (projectId: string): WorkbenchTasks => (
     // 没有启用任何任务来源时也是 unavailable，但不进 `unavailable` 列表：界面据此区分“没启用”和“没读到”。
-    workItems === null ? { state: 'unavailable' } : projectTasks(itemsByProject.get(projectId))
+    workItems === null || (unavailable.has('tasks') && itemsByProject.get(projectId)?.state !== 'ready')
+      ? { state: 'unavailable' } : projectTasks(itemsByProject.get(projectId))
   );
 
   const summary = projects.map<WorkbenchProject>(project => {
@@ -66,8 +75,10 @@ export async function readWorkbenchSummary(ports: WorkbenchPorts): Promise<Workb
       project_id: project.id,
       name: project.name,
       last_active_at: project.lastActiveAt,
+      status: statuses?.get(project.id) ?? null,
       tasks: readProjectTasks(project.id),
       progress: progress.get(project.id) ?? null,
+      recent_output_count: totals?.get(project.id) ?? 0,
       outputs: outputs.filter(output => output.projectId === project.id).map(output => ({
         document_node_id: output.documentId, title: output.title, document_type: output.documentType,
         action: output.action, at: output.at, conversation_id: output.conversationId,
@@ -83,7 +94,8 @@ export async function readWorkbenchSummary(ports: WorkbenchPorts): Promise<Workb
   }).sort(compareProjects);
 
   return {
-    generated_at: ports.now(),
+    generated_at: now,
+    since: period.completedSince,
     projects: summary,
     needs_user_count: summary.reduce((total, project) => total + project.needs.length, 0),
     unavailable: [...unavailable],

@@ -91,7 +91,7 @@ Host 不再记粗账，查询结果不会重复列出。只有粗账的文档类
 
 ## 查询
 
-工作台用 `readRecentProjectOutputs` 查看各项目的最近产出。仅当回看范围内同一项目、同一文档有创建记录时标为新建。移入的文档在新项目里只发生过更新时，原项目的创建记录不参与判断。
+总览用 `readRecentProjectOutputs` 查看各项目的最近产出。仅当回看范围内同一项目、同一文档有创建记录时标为新建。移入的文档在新项目里只发生过更新时，原项目的创建记录不参与判断。
 
 Agent 通过 [Shell 内建命令](../../app-hosts/linnya/application/core-cli/README.md) 查询；对话界面经
 [`run-document-changes`](../../app-hosts/linnya/application/run-document-changes/README.md) 按一轮回复的根运行查询。
@@ -110,8 +110,10 @@ Agent 通过 [Shell 内建命令](../../app-hosts/linnya/application/core-cli/RE
 `summarizeProjectDocuments(projectId, documentIds?)` 给项目概览用：每份有账的文档一项，最早一条若是新建则给出新建者，
 另给最近一条。插件、对话身份与按运行查询一样，只在改动发生在当前项目时可见。
 
-`readRecentProjectOutputs(db, projectIds, perProject)` 给跨项目工作台用：一次读多个项目，各给最近改过的几份文档，
-只算 Agent 与插件的改动，已进回收站或已移走的不给。
+`readRecentProjectOutputs(db, projectIds, perProject)` 给跨项目总览用：一次读多个项目，各给最近改过的几份文档，
+只算非用户的新建和更新，已进回收站或已移走的不给。`countRecentProjectOutputs` 按同样的规则统计从指定时刻起改动过的不同文档，一次聚合多个项目，不受列表条数和每项目回看 200 条的限制。
+
+`readRecordValueChanges` 通过记录索引批量取最后改值时间。传入字段 ID 时只匹配 `field_ids` 含该字段的账目，避免同一行其他字段的修改影响判断。可见性由[语义层](../semantic-layer/README.md)在查询前核对。
 
 `readVersionActors(documentId, versionRefs)` 给文档历史用：每个版本引用一项，同一版本有多条时先取细账、再取最后一条；
 没有记录的版本不在结果里。插件、对话身份的可见规则同上。

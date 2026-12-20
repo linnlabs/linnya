@@ -1079,6 +1079,7 @@ export async function configureRoutes(
       ...(imagePreview ? { attachmentImages: imagePreview } : {}),
     });
     app.use('/api/v1/workbench', createWorkbenchRouter(createWorkbenchPorts(db, {
+      respond: conversationControlUseCase.respond,
       activity: createConversationActivityPorts(db, dependencies.commandApprovalControl),
       readMessageTail: conversationId => initializedHistoryService.readUiMessagesTail(conversationId, 200),
       listSchedules: () => createSqliteScheduledTasks(db).list(),

@@ -1,30 +1,29 @@
 import type Database from 'better-sqlite3';
-import { readRecentProjectOutputs } from 'src/domains/action-ledger';
+import { countRecentProjectOutputs, readRecentProjectOutputs } from 'src/domains/action-ledger';
 import { createMarkdownReadDatabase, MarkdownPendingRevisionReader } from 'src/domains/markdown';
-import { createSqliteProgressDocumentStore, createSqliteWorkbenchReader } from '../persistence/workbench';
+import { createSqliteProgressDocumentStore, createSqliteProjectStatusStore, createSqliteWorkbenchReader } from '../persistence/workbench';
+import { SQLiteRunRegistryStore } from '../persistence/run-registry';
 import { getEnabledProjectWorkItems } from '../../plugin-registry/registeredContributions';
-import { mergeWorkItems, type WorkbenchPorts } from '../../application/workbench';
+import type { WorkbenchPorts } from '../../application/workbench';
 import { readProgressDocumentText } from './readProgressDocumentText';
 
-/** 工作台读取端口的本机实现：事实都从各自的 owner 读，这里只接线。 */
+/** 总览端口的本机实现：读写都交给各自的 owner，这里只接线。 */
 export function createWorkbenchPorts(
   db: Database.Database,
-  input: Pick<WorkbenchPorts, 'activity' | 'readMessageTail' | 'listSchedules' | 'decisions' | 'delegations' | 'reportFailure'>,
+  input: Pick<WorkbenchPorts, 'activity' | 'respond' | 'readMessageTail' | 'listSchedules' | 'decisions' | 'delegations' | 'reportFailure'>,
 ): WorkbenchPorts {
   const reader = createSqliteWorkbenchReader(db);
+  const registry = new SQLiteRunRegistryStore(db);
   return {
     ...input,
     now: Date.now,
     listProjects: reader.listProjects,
     runs: reader,
-    workItems: {
-      async read(projectIds) {
-        const contributions = getEnabledProjectWorkItems();
-        if (contributions.length === 0) return null;
-        return mergeWorkItems(await Promise.all(contributions.map(contribution => contribution.read(projectIds))));
-      },
-    },
+    loadRun: runId => registry.loadRecord(runId),
+    workItems: getEnabledProjectWorkItems,
+    countOutputs: (projectIds, since) => countRecentProjectOutputs(db, projectIds, since),
     readOutputs: (projectIds, perProject) => readRecentProjectOutputs(db, projectIds, perProject),
+    statuses: createSqliteProjectStatusStore(db),
     progress: {
       store: createSqliteProgressDocumentStore(db),
       readText: documentId => readProgressDocumentText(db, documentId),

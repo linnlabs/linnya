@@ -19,6 +19,7 @@ import type {
   ConversationControlMessagesRequest,
   ConversationControlMessagesResponse,
   ConversationControlRespondRequest,
+  QuestionnaireAnswers,
   ConversationControlRespondResponse,
   ConversationControlResumeRequest,
   ConversationControlResumeResponse,
@@ -266,6 +267,15 @@ export interface ConversationControlUseCasePorts {
   readonly now: () => number;
 }
 
+/** Host 内部从总览回答。外部控制协议仍只接收原有的 respond 命令。 */
+export interface QuestionnaireReply {
+  readonly command: 'answer_questionnaire';
+  readonly conversation_id: string;
+  readonly expected_run_id: string;
+  readonly expected_interaction_id: string;
+  readonly answers: QuestionnaireAnswers | null;
+}
+
 export interface ConversationControlUseCase {
   execute(
     request: ConversationControlCommandRequest
@@ -298,7 +308,7 @@ export interface ConversationControlUseCase {
   ): Promise<ConversationControlMessagesResponse>;
   status(request: ConversationControlStatusRequest): Promise<ConversationControlStatusResponse>;
   resume(request: ConversationControlResumeRequest): Promise<ConversationControlResumeResponse>;
-  respond(request: ConversationControlRespondRequest): Promise<ConversationControlRespondResponse>;
+  respond(request: ConversationControlRespondRequest | QuestionnaireReply): Promise<ConversationControlRespondResponse>;
   stop(request: ConversationControlStopRequest): Promise<ConversationControlStopResponse>;
   result(request: ConversationControlResultRequest): Promise<ConversationControlResultResponse>;
   audit(request: ConversationControlAuditRequest): Promise<ConversationControlAuditResponse>;
