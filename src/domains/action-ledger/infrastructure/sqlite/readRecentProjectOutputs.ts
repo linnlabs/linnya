@@ -13,6 +13,7 @@ export interface RecentProjectOutput {
 
 /** 每个项目只回看这么多条账：一份文档连改几十次也够凑出几份不同的，又不随账本增长变慢。 */
 const ENTRIES_PER_PROJECT = 200;
+const OUTPUT_ACTION = "actor_kind <> 'user' AND action IN ('create', 'update')";
 
 /**
  * 一次查出多个项目各自最近的几份产出，新的在前。只算仍在该项目里的活动文档；
@@ -26,7 +27,7 @@ export function readRecentProjectOutputs(
       SELECT entry.* FROM json_each($projects) project
       JOIN action_ledger_entries entry ON entry.id IN (
         SELECT id FROM action_ledger_entries
-        WHERE project_id = project.value AND actor_kind <> 'user' AND action IN ('create', 'update')
+        WHERE project_id = project.value AND ${OUTPUT_ACTION}
         ORDER BY recorded_at DESC, id DESC LIMIT $entries
       )
     ), documents AS (
@@ -47,4 +48,19 @@ export function readRecentProjectOutputs(
     FROM ranked WHERE position <= $limit
     ORDER BY project_id, position
   `).all({ projects: JSON.stringify(projectIds), entries: ENTRIES_PER_PROJECT, limit: perProject });
+}
+
+/** 最近列表有两个截断点，不能从展示的几份文档反推这个时间段的产出总数。 */
+export function countRecentProjectOutputs(
+  db: Database.Database, projectIds: readonly string[], since: number,
+): ReadonlyMap<string, number> {
+  const rows = db.prepare<[string, number], { projectId: string; total: number }>(`
+    SELECT entry.project_id AS projectId, COUNT(DISTINCT entry.document_id) AS total
+    FROM action_ledger_entries entry JOIN workspace_nodes node
+      ON node.id = entry.document_id AND node.project_id = entry.project_id AND node.deleted_at IS NULL
+    WHERE entry.project_id IN (SELECT value FROM json_each(?)) AND entry.recorded_at >= ?
+      AND ${OUTPUT_ACTION}
+    GROUP BY entry.project_id
+  `).all(JSON.stringify(projectIds), since);
+  return new Map(rows.map(row => [row.projectId, row.total]));
 }

@@ -127,7 +127,9 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 ## 进展文档
 
-`linnya progress show` 查看当前项目指定的进展文档，`set <workspace:/路径>` 指定一份 Markdown 文档并替换原来的，`clear` 取消指定。只改指定关系，不碰文档内容；三个命令都返回 `{"progressDocument": null | {documentId, locator, shownOnWorkbench}}`，`shownOnWorkbench` 是工作台会显示的那一段，供 Agent 核对用户看到的是不是现状。`set` 与 `clear` 要求 Shell 写权限。文档改名或移动后无须重新指定，规则见 [workbench](../workbench/README.md#进展文档)。
+`linnya progress show` 返回当前项目的 `status` 和 `progressDocument`，没有填写或没有指定时对应项为 `null`。`set <workspace:/路径>` 指定一份 Markdown 文档，`clear` 只取消指定。`shownOnOverview` 是总览会显示的那一段，供 Agent 核对。文档改名或移动后无须重新指定，规则见 [workbench](../workbench/README.md#进展文档)。
+
+`status <on_track|at_risk|off_track> "一句话"` 记录当前判断与原因，`status clear` 仅清除判断。两者返回 `status`，不依赖进展文档。来源对话由 Host 提供。除查看外都要求 Shell 写权限。
 
 ## 文档历史、比较与恢复
 

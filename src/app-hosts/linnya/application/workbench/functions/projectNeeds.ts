@@ -1,10 +1,9 @@
-import { QuestionnaireDataSchema } from '@app/schemas';
 import type { CommandApprovalPendingProjectionV1 } from '@app/schemas/commands';
 import type { WorkbenchNeed } from '@app/schemas/workbench';
 import type { PendingDecision } from '@app/schemas/conversation-decisions';
 import type { ProjectWorkItems } from '@linnya/plugin-host-contract/backend/projectWorkItems';
 import { isRecord } from '@linnya/foundation';
-import type { ConversationControlRunRecord, readPendingInteraction } from '../../conversation-control';
+import { pendingQuestionnaire, type ConversationControlRunRecord, type readPendingInteraction } from '../../conversation-control';
 
 type PendingInteraction = ReturnType<typeof readPendingInteraction>;
 
@@ -12,7 +11,7 @@ type PendingInteraction = ReturnType<typeof readPendingInteraction>;
 export function projectQuestionNeed(
   run: ConversationControlRunRecord, interaction: PendingInteraction, conversationTitle: string | null,
 ): WorkbenchNeed {
-  const questionnaire = QuestionnaireDataSchema.safeParse(interaction.form);
+  const questionnaire = pendingQuestionnaire(interaction);
   const ownTitle = isRecord(interaction.form) && typeof interaction.form.title === 'string' ? interaction.form.title.trim() : '';
   return {
     kind: 'question',
@@ -21,8 +20,8 @@ export function projectQuestionNeed(
     conversation_id: run.conversationId,
     run_id: run.runId,
     tool_name: interaction.toolName,
-    title: (questionnaire.success ? questionnaire.data.questions[0]?.question : ownTitle) || conversationTitle || interaction.toolName,
-    question_count: questionnaire.success ? questionnaire.data.questions.length : null,
+    title: (questionnaire ? questionnaire.questions[0]?.question : ownTitle) || conversationTitle || interaction.toolName,
+    question_count: questionnaire?.questions.length ?? null,
   };
 }
 
@@ -55,6 +54,10 @@ export function projectTaskNeeds(items: ProjectWorkItems): WorkbenchNeed[] {
     note: need.note?.trim() || null,
     document_node_id: need.documentId,
     record_id: need.recordId,
+    revision: need.revision,
+    deliverables: need.deliverables.map(document => ({
+      document_node_id: document.documentId, title: document.title, document_type: document.documentType,
+    })),
   }));
 }
 
