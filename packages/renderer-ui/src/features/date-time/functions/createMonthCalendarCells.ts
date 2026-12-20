@@ -10,6 +10,7 @@ export function createMonthCalendarCells(input: MonthCalendarInput): readonly Mo
   const todayKey = formatDateKey(input.today);
   const selectedKey = input.selectedDate ? formatDateKey(input.selectedDate) : null;
   const minKey = input.minDate ? formatDateKey(input.minDate) : null;
+  const maxKey = input.maxDate ? formatDateKey(input.maxDate) : null;
 
   return Array.from({ length: MONTH_CALENDAR_SLOT_COUNT }, (_, index) => {
     const date = new Date(year, month, index - leadingDays + 1);
@@ -23,6 +24,7 @@ export function createMonthCalendarCells(input: MonthCalendarInput): readonly Mo
       isSelected: key === selectedKey,
       isMarked: isCurrentMonth && (input.isMarked?.(date) ?? false),
       isBeforeMin: minKey !== null && key < minKey,
+      isAfterMax: maxKey !== null && key > maxKey,
     };
   });
 }

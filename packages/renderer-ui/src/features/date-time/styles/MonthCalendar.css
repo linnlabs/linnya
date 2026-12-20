@@ -87,7 +87,8 @@
   visibility: hidden;
 }
 
-.linnya-month-calendar__cell.linnya-ui-is-before-min {
+.linnya-month-calendar__cell.linnya-ui-is-before-min,
+.linnya-month-calendar__cell.linnya-ui-is-after-max {
   color: var(--color-text-placeholder);
 }
 
