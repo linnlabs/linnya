@@ -488,7 +488,12 @@ it('变化合并后通知一次；工具换步单独限频，不当成待办变�
   }
 });
 
-it('用户和 Agent 轮流更新同一条状态，不依赖进展文档，清除或删除项目后不再保留', async ({ onTestFinished }) => {
+it('用户与 Agent 的状态逐次留存，清除保留署名，删除对话不丢历史，删除项目级联清理', async ({ onTestFinished }) => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
+  onTestFinished(() => clock.mockRestore());
+  const db = service.getDb();
+  const history = () => db.prepare(`SELECT health, headline, updated_at, updated_by, conversation_id
+    FROM project_status_changes WHERE project_id=? ORDER BY id`).all(projectId);
   const api = ports();
   const http = await startWorkbenchHttp(api);
   onTestFinished(http.close);
@@ -504,24 +509,41 @@ it('用户和 Agent 轮流更新同一条状态，不依赖进展文档，清除
     const output: unknown = JSON.parse(result.stdout);
     return output;
   }
-  const start = Date.now();
+  await progress(['status', 'clear']);
+  expect(history()).toEqual([]);
+  const risk = { health: 'at_risk', headline: '前两章缺少数据', updated_by: 'agent', conversation_id: 'talk', updated_at: 1000 };
   await progress(['status', 'at_risk', ' 前两章缺少数据 ']);
   const { project } = await read();
   expect(project.progress).toBeNull();
-  expect(project.status).toMatchObject({ health: 'at_risk', headline: '前两章缺少数据', updated_by: 'agent', conversation_id: 'talk' });
-  expect(project.status?.updated_at).toBeGreaterThanOrEqual(start);
+  expect(project.status).toEqual(risk);
+  clock.mockReturnValue(1100);
   const edit = { health: 'on_track', headline: '数据已补齐' };
+  const revised = { ...edit, updated_at: 1100, updated_by: 'user', conversation_id: null };
   expect((await http.request(path, 'PUT', edit)).status).toBe(204);
-  expect(await progress(['show'])).toMatchObject({ status: { ...edit, updated_by: 'user', conversation_id: null } });
+  expect(await progress(['show'])).toMatchObject({ status: revised });
   expect((await http.request(path, 'PUT', { ...edit, headline: '多\n行' })).status).toBe(400);
-  expect((await http.request(path, 'DELETE')).status).toBe(204);
-  expect(await progress(['show'])).toMatchObject({ status: null });
-  await http.request(path, 'PUT', edit);
+  clock.mockReturnValue(1200);
+  expect((await http.request(path, 'PUT', edit)).status).toBe(204);
+  const repeated = { ...revised, updated_at: 1200 };
+  expect((await read()).project.status).toEqual(repeated);
+  changeProjectStatus(api.statuses, { projectId: otherId, at: 1200, author: { kind: 'user' },
+    status: { health: 'off_track', headline: '待补附件' } });
+  expect(api.statuses.list().size).toBe(2);
+  // 同一毫秒清除，按追加顺序仍能识别最新事实。
   await progress(['status', 'clear']);
   expect((await read()).project.status).toBeNull();
+  expect(api.statuses.list().get(otherId)?.health).toBe('off_track');
+  expect((await http.request(path, 'DELETE')).status).toBe(204);
+  const cleared = { ...risk, health: null, headline: null, updated_at: 1200 };
+  expect(history()).toEqual([risk, revised, repeated, cleared]);
+  expect(await new SQLiteEventStore(db).deleteConversation('talk')).toBe(true);
+  expect(history()).toEqual([risk, revised, repeated, cleared]);
   await http.request(path, 'PUT', edit);
-  createProjectLifecycle(service.getDb()).delete(projectId);
+  expect((await http.request(path, 'DELETE')).status).toBe(204);
+  expect(history().slice(-1)).toEqual([{ ...repeated, health: null, headline: null }]);
+  createProjectLifecycle(db).delete(projectId);
   expect(api.statuses.list().has(projectId)).toBe(false);
+  expect(history()).toEqual([]);
   expect((await http.request(path, 'PUT', edit)).status).toBe(404);
 });
 
