@@ -1,0 +1,254 @@
+/* 长范围的工作量图。左边的名字、中间的格子和右边两列数字在轴、项目行、对话行里共用同一组宽度。 */
+.workbench-range {
+  --range-name: 200px;
+  --range-work: 72px;
+  --range-outputs: 0px;
+
+  margin: 0 var(--space-2-5);
+  padding-bottom: var(--space-4);
+}
+
+.workbench-range.has-outputs {
+  --range-outputs: 48px;
+}
+
+.workbench-range__axis {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding-left: var(--range-name);
+  color: var(--color-text-tertiary);
+}
+
+.workbench-range__axis,
+.workbench-range__axis .workbench-range__number {
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.workbench-range__axis > div {
+  position: relative;
+  flex: 1;
+  align-self: stretch;
+}
+
+/* 放不下的日期整个不写。前面的占位撑满一行，日期排不进去就换到第二行，被裁掉。 */
+.workbench-range__tick {
+  position: absolute;
+  inset-block: 0;
+  display: flex;
+  width: var(--tick-width);
+  flex-wrap: wrap;
+  align-items: center;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 最后一个可以借用数字列左边的空处。 */
+.workbench-range__tick.is-last {
+  width: calc(var(--tick-width) + var(--space-3));
+}
+
+.workbench-range__tick::before {
+  width: var(--space-1);
+  height: 100%;
+  content: '';
+}
+
+.workbench-range__number {
+  flex: 0 0 var(--range-work);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-footnote);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.workbench-range__number.is-outputs {
+  flex-basis: var(--range-outputs);
+}
+
+.workbench-range__body {
+  position: relative;
+}
+
+.workbench-range__grid {
+  position: absolute;
+  inset: 0 calc(var(--range-work) + var(--range-outputs)) 0 var(--range-name);
+  pointer-events: none;
+}
+
+.workbench-range__grid i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+/* 刻度线往上接到日期旁边，读得出这条线是哪一天的开头。 */
+.workbench-range__grid .is-tick {
+  top: calc(-1 * var(--space-5));
+  width: var(--border-width-hairline);
+  background: var(--color-border-light);
+  opacity: 0.55;
+}
+
+.workbench-range__grid .is-rest {
+  background: color-mix(in srgb, var(--color-text-primary) 2.2%, transparent);
+}
+
+.workbench-range__grid .is-hovered {
+  background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
+}
+
+.workbench-range__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 30px;
+}
+
+.workbench-range__row.is-project {
+  height: 48px;
+}
+
+.workbench-range__row.is-project::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--border-width-hairline);
+  background: var(--color-border-light);
+  content: '';
+}
+
+.workbench-range__name {
+  display: flex;
+  flex: 0 0 var(--range-name);
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  height: 100%;
+  padding-right: var(--space-3);
+}
+
+.workbench-range__name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench-range__name svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--color-text-muted);
+}
+
+.is-project > .workbench-range__name {
+  font-weight: var(--font-weight-medium);
+}
+
+.workbench-range__conversations {
+  padding-bottom: var(--space-2);
+}
+
+.workbench-range__conversations .workbench-range__name,
+.workbench-range__note {
+  padding-left: var(--space-4);
+  color: var(--color-text-secondary);
+}
+
+.workbench-range__track {
+  position: relative;
+  flex: 1;
+  align-self: stretch;
+}
+
+/* 热区占满整格，图形只是里面的一根柱子，矮柱子也好点中。 */
+.workbench-range__cell {
+  position: absolute;
+  inset-block: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+
+.workbench-range__cell::before {
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  width: clamp(3px, 62%, 14px);
+  height: calc(var(--range-height) * 0.78);
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  background: color-mix(in srgb, var(--color-text-primary) 20%, var(--color-bg-surface));
+  content: '';
+  transform: translateX(-50%);
+  transition: background-color var(--duration-micro) var(--ease-standard);
+}
+
+.workbench-range__cell:hover::before {
+  background: color-mix(in srgb, var(--color-text-primary) 38%, var(--color-bg-surface));
+}
+
+.workbench-range__cell.is-running::before {
+  background: color-mix(in srgb, var(--color-accent) 55%, var(--color-bg-surface));
+}
+
+.workbench-range__cell.is-running:hover::before {
+  background: color-mix(in srgb, var(--color-accent) 75%, var(--color-bg-surface));
+}
+
+.workbench-range__cell:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.workbench-range__note,
+.workbench-range__silent {
+  display: block;
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.workbench-range__note {
+  padding-block: var(--space-1);
+}
+
+.workbench-range__silent {
+  padding-top: var(--space-3);
+  border-top: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+@container workbench-overview (width < 900px) {
+  .workbench-range {
+    --range-name: 140px;
+    --range-work: 64px;
+  }
+
+  .workbench-activity__summary {
+    display: none;
+  }
+
+  /* 最小窗口配最宽侧栏时，英文的长短按钮放不下，换到第二行。一行时仍是 44px 高。 */
+  .workbench-activity__header {
+    flex: none;
+    flex-wrap: wrap;
+    min-height: 44px;
+    padding-block: var(--space-2);
+  }
+
+  /* 平时由前面的小结把它推到右边。 */
+  .workbench-activity__header .workbench-segments {
+    margin-inline-start: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workbench-range__cell::before {
+    transition: none;
+  }
+}

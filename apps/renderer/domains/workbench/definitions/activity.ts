@@ -1,4 +1,4 @@
-import type { WorkbenchActivitySegment, WorkbenchActivityQuery } from '@app/schemas/workbench';
+import type { WorkbenchActivityCell, WorkbenchActivityQuery, WorkbenchActivitySegment } from '@app/schemas/workbench';
 import type { OverviewNeedItem } from './overviewProjection';
 import type { WorkbenchTarget } from './workbenchPresentation';
 
@@ -35,4 +35,11 @@ export interface ActivityGroup {
   readonly id: string;
   readonly name: string;
   readonly rows: readonly ActivityRow[];
+}
+
+/** 长范围图上指到的一格：一个项目或一段对话在这段时间的工作。 */
+export interface ActivityCellDetail {
+  readonly name: string;
+  readonly cell: WorkbenchActivityCell;
+  readonly conversation?: boolean;
 }

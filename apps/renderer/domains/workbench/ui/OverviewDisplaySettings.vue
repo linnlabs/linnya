@@ -27,7 +27,7 @@
     >
       <div
         v-if="layouts.length"
-        class="workbench-display__layout"
+        class="workbench-segments workbench-display__layout"
         role="group"
         :aria-label="t(page === 'activity' ? 'workbench.display.activityLayout' : 'workbench.display.layout')"
       >
@@ -35,7 +35,7 @@
           v-for="{ view, select, icon, active } in layouts"
           :key="view"
           type="button"
-          class="workbench-display__choice"
+          class="workbench-segments__choice"
           :aria-pressed="active"
           :data-view="view"
           @click="select"
@@ -159,7 +159,9 @@ const layouts = computed(() => {
 
 const fields = computed(() => {
   const { needs, projects, activity } = display.value;
-  if (props.page === 'activity') return ACTIVITY_FIELDS.map(key => ({
+  // 步骤只画在一天的时间线上，长范围按工作量汇总，不区分是否结束。不起作用的选项不列出来。
+  if (props.page === 'activity') return ACTIVITY_FIELDS.filter(key => key === 'outputs'
+    || (activity.view === 'log' ? key === 'ended' : display.value.scale === 'day')).map(key => ({
     key, label: t(`workbench.field.${key}`), shown: activity.fields[key],
     toggle: () => store.update({ activity: { ...activity, fields: { ...activity.fields, [key]: !activity.fields[key] } } }),
   }));

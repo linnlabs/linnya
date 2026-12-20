@@ -10,6 +10,8 @@ export const useWorkbenchViewStore = defineStore('workbench-view', () => {
   const page = ref<OverviewPage>('needs');
   const scroll = ref<OverviewScroll>({ list: 0, panel: 0, beforeOpen: 0 });
   const activityPosition = ref<ActivityPosition | null>(null);
+  /** 已处理列表的滚动位置。非空时“等你处理”显示这份列表。 */
+  const handledScroll = ref<number | null>(null);
   const activePanel = ref<WorkbenchActivePanel | null>(null);
 
   const taskReturnDrafts = ref<Record<string, TaskReturnDraft>>({});
@@ -19,12 +21,21 @@ export const useWorkbenchViewStore = defineStore('workbench-view', () => {
   function enterPage(next: OverviewPage): void {
     page.value = next;
     activityPosition.value = null;
+    handledScroll.value = null;
     activePanel.value = null;
     scroll.value = { list: 0, panel: 0, beforeOpen: 0 };
   }
 
   function rememberActivity(position: ActivityPosition): void {
     activityPosition.value = position;
+  }
+
+  function openHandled(scrollTop = 0): void {
+    handledScroll.value = scrollTop;
+  }
+
+  function closeHandled(): void {
+    handledScroll.value = null;
   }
 
   function rememberScroll(position: OverviewScroll): void {
@@ -110,6 +121,9 @@ export const useWorkbenchViewStore = defineStore('workbench-view', () => {
     questionDrafts,
     activityPosition,
     rememberActivity,
+    handledScroll,
+    openHandled,
+    closeHandled,
     rememberScroll,
     openNeedPanel,
     syncNeedSnapshot,

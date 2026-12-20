@@ -12,7 +12,7 @@ export function initialOverviewPage(display: OverviewDisplay): OverviewPage {
   return display.start === 'last' ? display.last : display.start;
 }
 
-/** 启动页与上次看的页都不属于当前页的显示设置。 */
+/** 启动页、上次看的页和时间线的长短都不属于当前页的显示设置，恢复默认时不动它们。 */
 export function hasCustomDisplay(display: OverviewDisplay, page: OverviewPage): boolean {
   if (page === 'needs') {
     const { sort, group, fields } = display.needs;

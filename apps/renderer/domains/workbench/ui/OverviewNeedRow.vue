@@ -10,7 +10,7 @@
     :data-linnya-tooltip="tooltip"
     @click="emit('select')"
   >
-    <OverviewNeedIcon :item="item" />
+    <OverviewNeedIcon :kind="item.need.kind" :group="item.group" />
     <span v-if="!compact && display.fields.project && display.group !== 'project'" class="workbench-need-row__project">
       <MiddleTruncateText :text="item.projectName" />
     </span>

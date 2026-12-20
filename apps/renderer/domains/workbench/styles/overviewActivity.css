@@ -24,6 +24,29 @@
 
 .workbench-activity__summary {
   margin-left: auto;
+  padding-left: var(--space-3);
+}
+
+/* 时间线从左到右是日期、合计、长短。没有合计时长短仍靠右。 */
+.workbench-activity__header .workbench-segments {
+  margin-left: auto;
+}
+
+.workbench-activity__summary + .workbench-segments {
+  margin-left: var(--space-2);
+}
+
+.workbench-activity__header .workbench-segments__choice {
+  height: 24px;
+  padding-inline: var(--space-3);
+  font-size: var(--font-size-footnote);
+}
+
+.workbench-activity__date svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--color-text-muted);
 }
 
 .workbench-activity__header time.is-relative,
@@ -53,9 +76,9 @@
   overscroll-behavior: contain;
 }
 
-.workbench-activity__earlier {
-  margin-block: var(--space-3);
-  margin-inline-start: calc(var(--space-2-5) - var(--space-3));
+.workbench-tail {
+  display: block;
+  height: 1px;
 }
 
 .workbench-activity-link,

@@ -5,7 +5,8 @@ import { workbenchScenarios } from '../testing/workbenchScenarios';
 import { workbenchActivitySample } from '../testing/workbenchActivitySamples';
 import { activityBars, activityDays, activityGroups, visibleActivityRows } from './activityProjection';
 import { activityEndText } from './activityText';
-import { activityMidnight, activityWindow, HOUR, MINUTE } from './activityTime';
+import { activityLogWindow } from './activityRange';
+import { activityMidnight, HOUR, MINUTE } from './activityTime';
 import { activityAxis, activityTicks, positionActivityBars } from './activityTimeline';
 
 const now = new Date(2026, 11, 20, 18, 30).getTime();
@@ -70,7 +71,7 @@ describe('工作记录的日内投影', () => {
     for (const [month, day, hours] of [[2, 8, 23], [10, 1, 25]] as const) {
       const midnight = new Date(2026, month, day).getTime();
       expect(activityMidnight(midnight, 1) - midnight).toBe(hours * HOUR);
-      const window = activityWindow('log', midnight, midnight, 7);
+      const window = activityLogWindow(midnight);
       expect(window.to - window.from).toBe((6 * 24 + hours) * HOUR);
     }
   });
@@ -79,10 +80,10 @@ describe('工作记录的日内投影', () => {
     const summary = workbenchScenarios.busy(now);
     const query = { from: activityMidnight(now, -1), to: today.to };
     const conversation = (id: string, segments: WorkbenchActivitySegment[]) => ({
-      conversation_id: id, conversation_title: id, project_id: 'project-launch', segments,
+      conversation_id: id, conversation_title: id, agent_id: null, project_id: 'project-launch', segments,
     });
     const days = activityDays({
-      ...query, generated_at: now, truncated: false, unavailable: [],
+      ...query, generated_at: now, truncated: false, previous_at: null, unavailable: [],
       conversations: [
         conversation('凌晨开工还在做', [segment(from + HOUR, from + 2 * HOUR), { ...segment(now - HOUR, now, 'running'), ended_at: null }]),
         conversation('下午做完', [segment(from + 15 * HOUR, from + 16 * HOUR)]),

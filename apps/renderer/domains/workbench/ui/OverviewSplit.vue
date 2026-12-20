@@ -4,9 +4,6 @@
     role="tabpanel"
     :aria-label="workbenchMessage(`workbench.section.${page}`)"
     :class="{ 'is-open': selected !== null }"
-    @wheel.capture.passive="stopRestore"
-    @pointerdown.capture="stopRestore"
-    @keydown.capture="stopRestore"
   >
     <div ref="list" tabindex="-1" class="workbench-split__list" data-testid="workbench-list" data-linnya-scrollbar="large">
       <slot />
@@ -18,7 +15,6 @@
       class="workbench-split__panel"
       data-testid="workbench-detail"
       data-linnya-scrollbar="large"
-      @scroll.passive="onPanelScroll"
     >
       <slot name="panel" />
     </div>
@@ -29,6 +25,7 @@
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
 import { useEscapeLayer } from '@linnya/renderer-ui';
 import { useWorkbenchViewStore } from '../store/workbenchViewStore';
+import { useScrollRestore } from './useScrollRestore';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
 
 const props = defineProps<{ selected: string | null }>();
@@ -38,42 +35,15 @@ const page = view.page;
 const list = useTemplateRef('list');
 const panel = useTemplateRef('panel');
 let beforeOpen = view.scroll.beforeOpen;
-let pendingRestore: ResizeObserver | undefined;
-let restoredTop = 0;
+const { stop: stopRestore } = useScrollRestore(panel, view.scroll.panel);
 
 useEscapeLayer({ active: () => props.selected !== null, onEscape: view.closePanel });
 
-function stopRestore(): void {
-  pendingRestore?.disconnect();
-  pendingRestore = undefined;
-}
-
-function onPanelScroll(): void {
-  // 写入 scrollTop 也会触发滚动事件，只有偏离刚才实际到达的位置才表示用户接管了滚动。
-  if (pendingRestore && panel.value?.scrollTop !== restoredTop) stopRestore();
-}
-
 onMounted(() => {
   if (list.value) list.value.scrollTop = view.scroll.list;
-  const host = panel.value;
-  const top = view.scroll.panel;
-  if (!host || !top) return;
-  host.scrollTop = top;
-  restoredTop = host.scrollTop;
-  // 返回问卷、决策等异步内容时，首帧只有骨架，浏览器会把原滚动位置截到骨架底部。
-  const content = host.firstElementChild;
-  if (content && restoredTop < top) {
-    pendingRestore = new ResizeObserver(() => {
-      host.scrollTop = top;
-      restoredTop = host.scrollTop;
-      if (restoredTop >= top) stopRestore();
-    });
-    pendingRestore.observe(content);
-  }
 });
 
 onBeforeUnmount(() => {
-  stopRestore();
   // 切换页签时新页已经重置了位置，只有离开总览才留返回点。
   if (page !== view.page) return;
   view.rememberScroll({ list: list.value?.scrollTop ?? 0, panel: panel.value?.scrollTop ?? 0, beforeOpen });

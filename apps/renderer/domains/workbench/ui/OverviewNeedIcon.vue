@@ -1,6 +1,6 @@
-<!-- 待办类型图标：形状区分要用户做什么，颜色只点在图标上，行本身保持中性。 -->
+<!-- 待办类型图标：形状区分要用户做什么，颜色只点在图标上，行本身保持中性。处理完的不给 `group`，不再上色。 -->
 <template>
-  <span class="workbench-need-icon" :class="`workbench-need-icon--${item.group}`" aria-hidden="true">
+  <span class="workbench-need-icon" :class="group && `workbench-need-icon--${group}`" aria-hidden="true">
     <component :is="icon" />
   </span>
 </template>
@@ -17,7 +17,8 @@ import {
 import type { OverviewNeedItem } from '../definitions/overviewProjection';
 
 const props = defineProps<{
-  readonly item: OverviewNeedItem;
+  readonly kind: OverviewNeedItem['need']['kind'];
+  readonly group?: OverviewNeedItem['group'];
 }>();
 
 const ICON_BY_KIND = {
@@ -28,8 +29,7 @@ const ICON_BY_KIND = {
 
 /** 任务有两种来意：等用户自己接手，或等用户验收结果。 */
 const icon = computed(() => {
-  const { need, group } = props.item;
-  if (need.kind !== 'task') return ICON_BY_KIND[need.kind];
-  return group === 'handoff' ? PersonIcon : CommentCheckmarkIcon;
+  if (props.kind !== 'task') return ICON_BY_KIND[props.kind];
+  return props.group === 'handoff' ? PersonIcon : CommentCheckmarkIcon;
 });
 </script>

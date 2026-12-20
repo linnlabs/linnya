@@ -2,6 +2,11 @@ import {
   WorkbenchActivitySchema,
   type WorkbenchActivity,
   type WorkbenchActivityQuery,
+  WorkbenchActivityTotalsSchema,
+  type WorkbenchActivityTotals,
+  type WorkbenchActivityTotalsQuery,
+  WorkbenchHandledPageSchema,
+  type WorkbenchHandledPage,
   WorkbenchProjectStatusInputSchema,
   WorkbenchQuestionAnswerSchema,
   WorkbenchQuestionDetailSchema,
@@ -46,6 +51,20 @@ export async function readWorkbenchActivity(
 ): Promise<WorkbenchActivity> {
   const response = await request(`/activity?from=${from}&to=${to}`, { signal });
   return WorkbenchActivitySchema.parse(await response.json());
+}
+
+export async function readWorkbenchActivityTotals(
+  { from, to, bucket, project_id: projectId }: WorkbenchActivityTotalsQuery,
+  signal: AbortSignal,
+): Promise<WorkbenchActivityTotals> {
+  const project = projectId === undefined ? '' : `&project_id=${encodeURIComponent(projectId)}`;
+  const response = await request(`/activity/totals?from=${from}&to=${to}&bucket=${bucket}${project}`, { signal });
+  return WorkbenchActivityTotalsSchema.parse(await response.json());
+}
+
+export async function readWorkbenchHandled(before: number | null, signal: AbortSignal): Promise<WorkbenchHandledPage> {
+  const response = await request(before === null ? '/handled' : `/handled?before=${before}`, { signal });
+  return WorkbenchHandledPageSchema.parse(await response.json());
 }
 
 /** 指定一份文档当项目叙述；按文档身份保存，之后改名、移动都不用重选。 */

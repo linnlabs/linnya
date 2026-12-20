@@ -1,5 +1,6 @@
 <template>
-  <OverviewSplit :selected="active?.item.key ?? null">
+  <OverviewHandledPage v-if="view.handledScroll !== null" :summary="summary" @open="target => emit('open', target)" />
+  <OverviewSplit v-else :selected="active?.item.key ?? null">
     <p v-if="!items.length" class="workbench-empty" :data-testid="uncertain ? 'workbench-needs-unread' : 'workbench-needs-empty'">
       {{ workbenchMessage(uncertain ? 'workbench.needs.unread' : 'workbench.needs.none') }}
     </p>
@@ -18,6 +19,11 @@
         @select="view.openNeedPanel(item)"
       />
     </template>
+    <p v-if="!active" class="workbench-quiet-line">
+      <button ref="handled" type="button" class="workbench-quiet-link" data-testid="workbench-handled-open" @click="view.openHandled()">
+        {{ workbenchMessage('workbench.handled.open') }}<ChevronIcon direction="right" />
+      </button>
+    </p>
     <template #panel>
       <OverviewNeedPanel
         v-if="active"
@@ -42,14 +48,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, useTemplateRef, watch } from 'vue';
 import type { WorkbenchSummary } from '@app/schemas/workbench';
 import { MiddleTruncateText } from '@linnya/renderer-ui';
+import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import type { OverviewNeedSlots } from '../definitions/overviewSlots';
 import type { WorkbenchTarget } from '../definitions/workbenchPresentation';
 import { useOverviewNeeds } from '../orchestration/useOverviewNeeds';
 import { useWorkbenchStore } from '../store/workbenchStore';
 import { useWorkbenchViewStore } from '../store/workbenchViewStore';
+import OverviewHandledPage from './OverviewHandledPage.vue';
 import OverviewNeedPanel from './OverviewNeedPanel.vue';
 import OverviewNeedRow from './OverviewNeedRow.vue';
 import OverviewSplit from './OverviewSplit.vue';
@@ -63,6 +71,13 @@ const { workbenchMessage } = useWorkbenchLocalization();
 const view = useWorkbenchViewStore();
 const store = useWorkbenchStore();
 const uncertain = computed(() => store.isNeedsCountPartial);
+const handled = useTemplateRef('handled');
+// 从已处理返回后，焦点回到刚才点的入口。
+watch(() => view.handledScroll, async position => {
+  if (position !== null) return;
+  await nextTick();
+  handled.value?.focus();
+});
 const { active, groups, items, display, step, selectFirst, completed } = useOverviewNeeds(
   () => props.summary, useWorkbenchPresentation(), workbenchMessage,
 );

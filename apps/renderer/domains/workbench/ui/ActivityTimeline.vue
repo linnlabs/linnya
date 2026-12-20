@@ -87,10 +87,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import { useElementSize } from '@vueuse/core';
 import { useHistoryTime } from '@app/localization';
-import { DropdownPanel, rendererUiOverlayLayer, useAnchoredPosition, useEscapeLayer } from '@linnya/renderer-ui';
+import { DropdownPanel } from '@linnya/renderer-ui';
 import { DocumentTextIcon, FolderIcon, LinnyaLoadingIcon } from '@linnya/renderer-ui/icons';
 import type { ActivityDay, ActivityRow, ActivitySpan } from '../definitions/activity';
 import type { OverviewNeedItem } from '../definitions/overviewProjection';
@@ -99,6 +99,7 @@ import { activityGroups } from '../functions/activityProjection';
 import { activityDescription, activityStateText } from '../functions/activityText';
 import { activityAxis, activityTicks, positionActivityBars } from '../functions/activityTimeline';
 import { stripDocumentExtension } from '../functions/overviewProjection';
+import { useHoverDetail } from './useHoverDetail';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
 
 const props = defineProps<{ day: ActivityDay; now: number; outputs: boolean; step: boolean }>();
@@ -122,39 +123,21 @@ const groups = computed(() => activityGroups(props.day.rows).map(group => ({ ...
 
 const tail = computed(() => groups.value.some(group => group.lanes.some(item => item.text)));
 
-// 一个时间线只挂一个详情浮层。按对话与起点找最新一段，重读删除该段时一并收起。
-const detail = useTemplateRef('detail');
-const anchor = shallowRef<{ element: HTMLElement; id: string; start: number } | null>(null);
-const hovered = computed(() => {
-  const current = anchor.value;
-  if (!current) return null;
-  const row = props.day.rows.find(item => item.target.conversationId === current.id);
-  const bar = row?.bars.find(item => item.actualStart === current.start);
+// 按对话与起点找最新一段，重读删除该段时一并收起。
+function hoveredBar({ id, start }: { readonly id: string; readonly start: number }) {
+  const row = props.day.rows.find(item => item.target.conversationId === id);
+  const bar = row?.bars.find(item => item.actualStart === start);
   if (!row || !bar) return null;
   const { when } = activityDescription(row, bar, props.outputs, t, historyDateTime);
   return { title: row.title, when, outputs: props.outputs ? bar.outputs : [] };
-});
-const { style } = useAnchoredPosition({
-  anchor: () => anchor.value?.element ?? null,
-  floating: () => detail.value?.element ?? null,
-  open: () => !!hovered.value,
-  placement: { side: 'bottom', align: 'start', gap: 8 },
-});
-const detailStyle = computed(() => ({ ...style.value, zIndex: rendererUiOverlayLayer('tooltip') }));
+}
+const { detail: hovered, style: detailStyle, preview: show, leave: leaveBar, clear: clearPreview } =
+  useHoverDetail(useTemplateRef<InstanceType<typeof DropdownPanel>>('detail'), hoveredBar);
 function preview(event: Event, row: ActivityRow, bar: ActivitySpan): void {
-  const element = event.currentTarget;
-  if (element instanceof HTMLElement) anchor.value = { element, id: row.target.conversationId, start: bar.actualStart };
-}
-/** 鼠标和键盘焦点可能在两条上，离开其中一条不能收掉另一条的详情。 */
-function leaveBar(event: Event): void {
-  if (anchor.value?.element === event.currentTarget) clearPreview();
-}
-function clearPreview(): void {
-  anchor.value = null;
+  show(event, { id: row.target.conversationId, start: bar.actualStart });
 }
 function openBar(row: ActivityRow): void {
   clearPreview();
   emit('open', row.target);
 }
-useEscapeLayer({ active: () => !!hovered.value, onEscape: clearPreview });
 </script>

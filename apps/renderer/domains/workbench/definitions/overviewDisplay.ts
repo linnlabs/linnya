@@ -8,6 +8,8 @@ export const NEED_GROUPS = ['none', 'project', 'kind'] as const;
 export const PROJECT_SORTS = ['risk', 'recent', 'due', 'name'] as const;
 export const PROJECT_VIEWS = ['list', 'cards'] as const;
 export const ACTIVITY_VIEWS = ['timeline', 'log'] as const;
+/** 时间线一屏看多长。清单一直往前读，没有这一项。 */
+export const ACTIVITY_SCALES = ['day', 'week', 'month', 'year'] as const;
 export const ACTIVITY_FIELDS = ['step', 'outputs', 'ended'] as const;
 export const NEED_FIELDS = ['note', 'project', 'kind', 'wait'] as const;
 export const PROJECT_FIELDS = ['headline', 'count', 'due', 'updated', 'running', 'needs'] as const;
@@ -48,10 +50,12 @@ const activity = z.object({
 export const OverviewDisplaySchema = z.object({
   start: z.enum(START_PAGES).catch('needs'),
   last: z.enum(OVERVIEW_PAGES).catch('needs'),
+  scale: z.enum(ACTIVITY_SCALES).catch('day'),
   needs: needs.catch(() => needs.parse({ fields: {} })),
   activity: activity.catch(() => activity.parse({ fields: {} })),
   projects: projects.catch(() => projects.parse({ fields: {} })),
 });
 export type OverviewDisplay = z.infer<typeof OverviewDisplaySchema>;
 export type OverviewPage = typeof OVERVIEW_PAGES[number];
+export type ActivityScale = typeof ACTIVITY_SCALES[number];
 export const DEFAULT_DISPLAY = OverviewDisplaySchema.parse({});

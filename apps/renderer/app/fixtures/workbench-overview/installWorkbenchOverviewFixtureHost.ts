@@ -6,13 +6,16 @@ import {
 } from '@app/schemas';
 import {
   WorkbenchActivityQuerySchema,
+  WorkbenchActivityTotalsQuerySchema,
+  WorkbenchHandledQuerySchema,
   WorkbenchProjectStatusInputSchema,
   WorkbenchQuestionAnswerSchema,
   WorkbenchTaskReviewSchema,
   type WorkbenchNeed,
   type WorkbenchSummary,
 } from '@app/schemas/workbench';
-import { workbenchActivitySample } from '@/domains/workbench/testing/workbenchActivitySamples';
+import { workbenchActivitySample, workbenchActivityTotalsSample } from '@/domains/workbench/testing/workbenchActivitySamples';
+import { workbenchHandledSample } from '@/domains/workbench/testing/workbenchHandledSamples';
 import { workbenchScenarios } from '@/domains/workbench/testing/workbenchScenarios';
 
 const SCENARIOS = [
@@ -271,6 +274,16 @@ async function fixtureFetch(
   if (url.pathname === '/api/v1/workbench/activity' && method === 'GET') {
     const query = WorkbenchActivityQuerySchema.parse(Object.fromEntries(url.searchParams));
     return jsonResponse(workbenchActivitySample(activeSummary, query, activeScenario, FIXTURE_NOW));
+  }
+
+  if (url.pathname === '/api/v1/workbench/activity/totals' && method === 'GET') {
+    const query = WorkbenchActivityTotalsQuerySchema.parse(Object.fromEntries(url.searchParams));
+    return jsonResponse(workbenchActivityTotalsSample(activeSummary, query, activeScenario, FIXTURE_NOW));
+  }
+
+  if (url.pathname === '/api/v1/workbench/handled' && method === 'GET') {
+    const { before } = WorkbenchHandledQuerySchema.parse(Object.fromEntries(url.searchParams));
+    return jsonResponse(workbenchHandledSample(activeSummary, before ?? null, activeScenario, FIXTURE_NOW));
   }
 
   const statusMatch = /^\/api\/v1\/workbench\/projects\/([^/]+)\/status$/.exec(url.pathname);

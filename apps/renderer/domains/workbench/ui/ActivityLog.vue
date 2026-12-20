@@ -63,6 +63,7 @@ import { CustomSelect } from '@linnya/renderer-ui';
 import { DocumentTextIcon, LinnyaLoadingIcon } from '@linnya/renderer-ui/icons';
 import type { ActivityDay, ActivityDocument, ActivityRow } from '../definitions/activity';
 import type { WorkbenchTarget } from '../definitions/workbenchPresentation';
+import { activityDayText } from '../functions/activityRangeText';
 import { activityEndText, activityStateText } from '../functions/activityText';
 import { activityDuration } from '../functions/activityTime';
 import { stripDocumentExtension } from '../functions/overviewProjection';
@@ -73,10 +74,10 @@ const emit = defineEmits<{ open: [target: WorkbenchTarget] }>();
 const { workbenchMessage: t, currentLocale } = useWorkbenchLocalization();
 const { width } = useElementSize(useTemplateRef('log'));
 const sections = computed(() => props.days.map(day => {
-  const { relative, date } = formatCalendarDay(day.from, props.now, currentLocale.value);
+  const { relative } = formatCalendarDay(day.from, props.now, currentLocale.value);
   const limit = width.value < 760 ? 1 : 2;
   return {
-    from: day.from, label: relative || date,
+    from: day.from, label: relative || activityDayText(day.from, props.now, currentLocale.value),
     rows: day.rows.map(row => ({
       row,
       time: activityEndText(day, row, t),
