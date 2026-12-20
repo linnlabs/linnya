@@ -53,6 +53,7 @@ export const WORKBENCH_MESSAGE_FALLBACKS = {
   'workbench.status.writtenByUser': '你更新于 {time}',
   'workbench.status.edit': '修改',
   'workbench.status.writePrompt': '写一句现在怎样',
+  'workbench.status.none': '还没有写项目状态',
   'workbench.status.sectionTitle': '当前状态',
   'workbench.status.healthLabel': '项目状态',
   'workbench.status.headlineLabel': '一句话说明',
@@ -175,6 +176,7 @@ export const WORKBENCH_MESSAGE_FALLBACKS = {
 
 export type WorkbenchMessageKey = keyof typeof WORKBENCH_MESSAGE_FALLBACKS;
 
+/** 英文里带数量的句子写成“名称: 数字”，数量为 1 时也通顺，不必为单复数各留一条文案。 */
 const EN: Record<WorkbenchMessageKey, string> = {
   'workbench.title': 'Overview',
   'workbench.loadFailed': 'Unable to load the overview.',
@@ -186,8 +188,8 @@ const EN: Record<WorkbenchMessageKey, string> = {
   'workbench.open': 'Open',
   'workbench.backToOverview': 'Back to overview',
 
-  'workbench.summary.withBlocking': '{total} items waiting for you, including {blocking} pausing an agent.',
-  'workbench.summary.withoutBlocking': '{total} items waiting for you.',
+  'workbench.summary.withBlocking': 'Waiting for you: {total}. Holding up an agent: {blocking}.',
+  'workbench.summary.withoutBlocking': 'Waiting for you: {total}.',
   'workbench.summary.none': 'Nothing is waiting for you right now.',
   'workbench.summary.uncertain': 'Some pending sources were not read, so there may be items waiting for you.',
 
@@ -210,11 +212,11 @@ const EN: Record<WorkbenchMessageKey, string> = {
   'workbench.section.sinceYesterday': 'Since yesterday',
   'workbench.section.needs': 'Needs you',
 
-  'workbench.sinceYesterday.completed': '{count} tasks completed',
-  'workbench.sinceYesterday.outputs': '{count} documents produced',
+  'workbench.sinceYesterday.completed': 'Tasks completed: {count}',
+  'workbench.sinceYesterday.outputs': 'Documents produced: {count}',
 
-  'workbench.quiet.line': '{count} other projects have no recent activity: ',
-  'workbench.quiet.uncertainLine': '{count} other projects: ',
+  'workbench.quiet.line': 'No recent activity ({count}): ',
+  'workbench.quiet.uncertainLine': 'Other projects ({count}): ',
 
   'workbench.status.on_track': 'On track',
   'workbench.status.at_risk': 'At risk',
@@ -224,6 +226,7 @@ const EN: Record<WorkbenchMessageKey, string> = {
   'workbench.status.writtenByUser': 'Updated by you {time}',
   'workbench.status.edit': 'Edit',
   'workbench.status.writePrompt': 'Write a status update',
+  'workbench.status.none': 'No status update yet',
   'workbench.status.sectionTitle': 'Status',
   'workbench.status.healthLabel': 'Project status',
   'workbench.status.headlineLabel': 'Headline',
@@ -242,7 +245,7 @@ const EN: Record<WorkbenchMessageKey, string> = {
 
   'workbench.progress.title': 'Progress document',
   'workbench.progress.updated': 'Updated {time}',
-  'workbench.progress.pending': 'Includes {count} unconfirmed changes',
+  'workbench.progress.pending': 'Unconfirmed changes: {count}',
   'workbench.progress.pendingUnread': 'Unconfirmed change count not loaded',
   'workbench.progress.openDocument': 'Open document',
   'workbench.progress.choose': 'Choose a progress document',
@@ -297,7 +300,7 @@ const EN: Record<WorkbenchMessageKey, string> = {
   'workbench.needs.next': 'Next item',
   'workbench.needs.blockingLabel': 'Agent waiting for you',
   'workbench.needs.question': 'Question',
-  'workbench.needs.questionCount': '{count} questions',
+  'workbench.needs.questionCount': 'Questions: {count}',
   'workbench.needs.questionReadFailed': 'Unable to load the question details.',
   'workbench.needs.questionOpenHint': 'Open the original conversation to handle this confirmation.',
   'workbench.needs.openConversationToHandle': 'Open conversation to handle',

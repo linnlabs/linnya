@@ -6,6 +6,8 @@
 
   /* Background */
   --color-bg-default: var(--color-white);
+  /* 卡片页的画布：只给铺满内容卡片的整页做底，比卡片表面暗一层，卡片才有明度差。正文页仍用 default。 */
+  --color-bg-canvas: var(--color-gray-50);
   --color-bg-surface: var(--color-white);
   --color-bg-elevated: var(--color-bg-surface);
   --color-bg-sidebar: var(--color-gray-50);
@@ -82,6 +84,7 @@
 
   /* Background：页面最暗，卡片、浮层逐级提亮，不能让同一层表面在暗色下出现两种底色。 */
   --color-bg-default: var(--color-gray-900);
+  --color-bg-canvas: var(--color-bg-default);
   --color-bg-surface: var(--color-gray-800);
   --color-bg-elevated: var(--color-gray-775);
   --color-bg-sidebar: var(--color-gray-800);
@@ -162,6 +165,7 @@
 
   /* Background */
   --color-bg-default: var(--color-moon-50);
+  --color-bg-canvas: var(--color-moon-75);
   --color-bg-surface: var(--color-moon-25);
   --color-bg-elevated: var(--color-bg-surface);
   --color-bg-sidebar: var(--color-moon-75);

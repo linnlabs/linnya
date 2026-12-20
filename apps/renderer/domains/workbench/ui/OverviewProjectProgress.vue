@@ -3,12 +3,6 @@
     {{ unavailableText }}
   </p>
   <div v-else class="workbench-progress-meter" data-testid="workbench-project-progress">
-    <div class="workbench-progress-meter__track" aria-hidden="true">
-      <div
-        class="workbench-progress-meter__fill"
-        :style="{ '--workbench-progress-width': `${Math.round(progress.ratio * 100)}%` }"
-      />
-    </div>
     <span class="workbench-progress-meter__caption">
       <span class="workbench-progress-meter__ratio">
         {{ workbenchMessage('workbench.project.progressRatio', { done: progress.done, total: progress.total }) }}

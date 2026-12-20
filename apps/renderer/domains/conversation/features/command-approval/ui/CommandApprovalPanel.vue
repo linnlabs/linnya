@@ -2,6 +2,7 @@
   <section
     v-if="view"
     class="command-approval-panel"
+    :class="{ 'is-frameless': frameless }"
     :aria-labelledby="titleId"
   >
     <div class="command-approval-surface">
@@ -140,6 +141,8 @@ type CommandApprovalButtonAttributes = ButtonHTMLAttributes & {
 
 const props = defineProps<{
   readonly conversationId?: string | null;
+  /** 宿主自己已经是一张卡片时传入，只显示内容、不画外框。 */
+  readonly frameless?: boolean;
 }>();
 
 const store = useCommandApprovalProjectionStore();

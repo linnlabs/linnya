@@ -8,13 +8,15 @@
     @click="emit('open')"
   >
     <span class="workbench-thumb__frame">
-      <slot
-        name="preview"
-        :project-id="projectId"
-        :document-id="documentId"
-        :title="title"
-        :document-type="documentType"
-      />
+      <span class="workbench-thumb__paper">
+        <slot
+          name="preview"
+          :project-id="projectId"
+          :document-id="documentId"
+          :title="title"
+          :document-type="documentType"
+        />
+      </span>
     </span>
     <span v-if="!hideMeta" class="workbench-thumb__meta">
       <span class="workbench-thumb__name">{{ title }}</span>

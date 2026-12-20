@@ -22,6 +22,7 @@
       'app-layout--sidebar-animating': isSidebarAnimating,
       'app-layout--sidebar-collapsed': !uiStore.sidebarVisible,
       'app-layout--workspace-stage': isWorkspaceStageActive,
+      'app-layout--card-canvas': isWorkbenchScene,
     }"
   >
     <!-- 头部导航栏 -->

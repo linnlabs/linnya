@@ -1,0 +1,212 @@
+/* 总览右栏：等你处理的事项。 */
+
+/* ---------- 右栏待办卡 ---------- */
+
+/* 右栏固定在可视区内、事项多时在卡片内滚动，处理下方的事项时左侧面板不会离开视野。 */
+.workbench-aside {
+  position: sticky;
+  top: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  max-height: calc(100cqh - 2 * var(--space-6));
+  overflow: hidden;
+}
+
+.workbench-aside__head {
+  flex-shrink: 0;
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+
+.workbench-aside__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-prose);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-prose);
+}
+
+.workbench-aside__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-full);
+  background: var(--color-accent-bg-hover);
+  color: var(--color-accent-text);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-medium);
+  line-height: 1;
+}
+
+.workbench-aside__empty {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-4);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.workbench-groups {
+  min-height: 0;
+  padding: 0 var(--space-2) var(--space-2);
+  overflow-y: auto;
+}
+
+.workbench-group {
+  min-width: 0;
+}
+
+.workbench-need-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workbench-need-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2-5);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+  scroll-margin-block: var(--space-5);
+  transition: background-color var(--duration-micro) var(--ease-standard);
+}
+
+.workbench-need-row:hover {
+  background: var(--color-bg-hover-subtle);
+}
+
+.workbench-need-row.is-selected {
+  background: var(--color-bg-active-subtle);
+}
+
+.workbench-need-row__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.workbench-need-row__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.workbench-need-row__title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench-need-row__wait {
+  flex-shrink: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-caption);
+  white-space: nowrap;
+}
+
+.workbench-need-row__meta {
+  display: block;
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 待办是人要做的动作，图标放在小圆底里，当作这一行的“头像”；颜色只到这里，行本身保持中性。 */
+.workbench-need-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-top: var(--space-1-5);
+  border-radius: 50%;
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+}
+
+.workbench-need-icon > * {
+  width: 14px;
+  height: 14px;
+}
+
+.workbench-need-icon--blocking {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.workbench-need-icon--decision {
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
+}
+
+.workbench-need-icon--review {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.workbench-more {
+  width: 100%;
+  padding: var(--space-1-5) var(--space-2) var(--space-1-5) calc(var(--space-2) + 24px + var(--space-2-5));
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-micro) var(--ease-standard);
+}
+
+.workbench-more:hover {
+  background: var(--color-bg-hover-subtle);
+}
+
+/* ---------- 窄窗口与减少动态效果 ---------- */
+
+@container workbench-overview (max-width: 720px) {
+  .workbench-aside {
+    position: static;
+    max-height: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workbench-need-row,
+  .workbench-more {
+    transition: none;
+  }
+}

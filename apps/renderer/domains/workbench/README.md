@@ -10,7 +10,8 @@
 
 ## 显示与交互规则
 
-- **双栏结构**：左栏放项目两列网格与“昨天以来”产出，右栏宽 340px 吸顶放按动作分组的待办（`停下等你`、`等你选择`、`等你接手`、`等你验收`）。右栏高度不超过可视区，待办多时自己滚动。
+- **双栏结构**：左栏放项目两列网格与“昨天以来”产出，右栏宽 340px 吸顶放待办，按动作排序（`停下等你`、`等你选择`、`等你接手`、`等你验收`）；动作写在每行第二行，并用图标形状和颜色区分，分组标题只留给读屏。右栏高度不超过可视区，待办多时自己滚动。
+- **外观**：浅灰画布上放白色卡片，底色规则见 [design.md](../../../../packages/renderer-ui/docs/design.md) 9.4。只有页名用大字号；加粗只给项目名和区块标题，待办标题用常规字重。颜色只出现在五处，含义固定：进度环与状态标签（项目状态）、待办图标（要你做什么）、逾期数字、运行中标记、中断标记。没有项目状态的卡片写“还没有写项目状态”，不留空白。
 - **左栏原地切换**：点待办行或项目块（点项目名仍打开项目概览）在左栏原地切换为待办面板或项目面板，右栏保持不动；页面已经滚下去时，打开或切换面板会让面板开头回到视野内；关闭后恢复滚动位置与焦点。
 - **就地处理**：
   - 决策卡：挂载 `DecisionCard`（`placement="workbench"`）。
@@ -33,6 +34,7 @@
 - `functions/`：项目活跃/安静切分、已看异常过滤、待办排序分组、进度与昨天以来纯投影。
 - `orchestration/`：汇总刷新、生命周期订阅、项目状态保存/清除、待审核任务幂等提交。
 - `store/`：`workbenchStore` 保存最近一次汇总，`workbenchViewStore` 保存滚动位置、打开的面板与表单草稿。
-- `ui/`：`OverviewView`、`OverviewProjectBlock`、`OverviewProjectPanel`、`OverviewNeedRail`、`OverviewNeedRow`、`OverviewNeedPanel`、`OverviewOutputThumb`、`OverviewStatusBadge`、`OverviewProjectProgress`，以及复用的 `ProgressDocumentDialog`、`WorkbenchRunRow`、`WorkbenchNoticeList`、`WorkbenchTaskCounts`。
+- `ui/`：`OverviewView`、`OverviewProjectBlock`、`OverviewProjectPanel`、`OverviewNeedRail`、`OverviewNeedRow`、`OverviewNeedPanel`、`OverviewOutputThumb`、`OverviewNeedIcon`、`OverviewStatusBadge`、`OverviewProgressRing`、`OverviewProjectProgress`，以及复用的 `ProgressDocumentDialog`、`WorkbenchRunRow`、`WorkbenchNoticeList`、`WorkbenchTaskCounts`。
+- `styles/`：`workbench.css` 是入口，按整页骨架、左栏首页、右栏待办、详情面板、列表行分文件。
 - `testing/workbenchScenarios.ts`：符合最新合同的合成场景（含逾期、已误期、无状态、长文本、来源缺失、30 件待办、25 个项目等），供集成测试与开发夹具验收共用。
 - 业务测试在 `app/pages/WorkbenchPage/WorkbenchPage.integration.test.ts`。

@@ -5,9 +5,9 @@
     data-linnya-scrollbar="hidden"
     aria-labelledby="workbench-needs-heading">
     <div class="workbench-aside__head">
-      <h2 id="workbench-needs-heading" class="workbench-section__heading">
+      <h2 id="workbench-needs-heading" class="workbench-aside__title">
         <span>{{ workbenchMessage('workbench.section.needs') }}</span>
-        <span v-if="needs.length > 0" class="workbench-heading-count">{{ needs.length }}</span>
+        <span v-if="needs.length > 0" class="workbench-aside__count">{{ needs.length }}</span>
       </h2>
     </div>
 
@@ -33,11 +33,7 @@
         class="workbench-group"
         :data-need-group="group.key"
       >
-        <h3 class="workbench-group__title">
-          <span v-if="group.warningDot" class="workbench-group__dot" aria-hidden="true" />
-          <span>{{ group.title }}</span>
-          <span class="workbench-group__count">{{ group.items.length }}</span>
-        </h3>
+        <h3 class="workbench-visually-hidden">{{ group.title }} {{ group.items.length }}</h3>
 
         <ul class="workbench-need-list">
           <li v-for="item in slice.visible" :key="item.key">

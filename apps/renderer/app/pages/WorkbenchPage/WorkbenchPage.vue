@@ -55,6 +55,7 @@
         :document-id="documentId"
         :title="title"
         :document-type="documentType"
+        :virtual-width-px="THUMBNAIL_PAGE_WIDTH_PX"
       />
     </template>
   </WorkbenchView>
@@ -102,6 +103,9 @@ const MarkstreamRenderer = defineAsyncComponent(
 );
 
 defineProps<{ readonly scene: { readonly returning: boolean } }>();
+
+/** 缩略图按更宽的版心排版再缩小，看起来是一页纸，纸上的标题不会比界面文字还大。 */
+const THUMBNAIL_PAGE_WIDTH_PX = 480;
 
 /** 进展摘要取自正文，目前只有 Markdown 文档能作为进展文档。 */
 const MARKDOWN_NODE_TYPE = 'document';

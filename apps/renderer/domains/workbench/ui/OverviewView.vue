@@ -133,7 +133,7 @@
                     class="workbench-section"
                     aria-labelledby="workbench-projects-heading"
                   >
-                    <h2 id="workbench-projects-heading" class="workbench-section__heading">
+                    <h2 id="workbench-projects-heading" class="workbench-visually-hidden">
                       {{ workbenchMessage('workbench.section.projects') }}
                     </h2>
 

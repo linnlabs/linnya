@@ -1,0 +1,417 @@
+/* 总览左栏首页：项目卡、安静项目一行、昨天以来的成果。 */
+
+/* ---------- 项目卡 ---------- */
+
+.workbench-project-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.workbench-project-block {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.workbench-project-block__hit {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.workbench-project-block__hit:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.workbench-project-block__content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 122px;
+  padding: var(--space-3) var(--space-4);
+  pointer-events: none;
+}
+
+.workbench-project-block__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.workbench-project-block__folder {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-muted);
+}
+
+.workbench-project-block__name {
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-prose);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-prose);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.workbench-project-block__name:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-hover);
+  text-underline-offset: 3px;
+}
+
+.workbench-project-block__chat-btn {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-1);
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+}
+
+.workbench-project-block:hover .workbench-project-block__chat-btn,
+.workbench-project-block:focus-within .workbench-project-block__chat-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.workbench-project-block__summary {
+  display: -webkit-box;
+  margin: var(--space-1-5) 0 var(--space-2-5);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  text-wrap: pretty;
+}
+
+.workbench-project-block__summary.is-empty {
+  color: var(--color-text-tertiary);
+}
+
+.workbench-project-block__stale {
+  flex-shrink: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-caption);
+  white-space: nowrap;
+}
+
+.workbench-project-block__progress {
+  margin-top: auto;
+}
+
+/* 卡片底栏：这个项目此刻在发生什么。与正文之间只用一条发丝线分开。 */
+.workbench-project-block__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 36px;
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-top: var(--border-width-hairline) solid var(--color-border-light);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-footnote);
+}
+
+.workbench-project-block__foot-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-muted);
+}
+
+.workbench-project-block__foot-icon > * {
+  width: 100%;
+  height: 100%;
+}
+
+.workbench-project-block__foot.is-interruption .workbench-project-block__foot-icon {
+  color: var(--color-error);
+}
+
+.workbench-project-block__foot.is-running .workbench-project-block__foot-icon {
+  color: var(--color-accent);
+}
+
+.workbench-project-block__foot-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench-project-block__foot-state {
+  flex-shrink: 0;
+  margin-left: auto;
+  white-space: nowrap;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+}
+
+/* 悬停或聚焦时这一角让给“新建对话”按钮，和侧栏对话行的时间与操作按钮同一种做法。 */
+.workbench-project-block:hover .workbench-project-block__foot-state,
+.workbench-project-block:focus-within .workbench-project-block__foot-state {
+  opacity: 0;
+}
+
+.workbench-project-block__foot.is-interruption .workbench-project-block__foot-state {
+  color: var(--color-error-text);
+}
+
+/* ---------- 进度环与状态标签：卡片上仅有的两处颜色 ---------- */
+
+.workbench-ring {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-muted);
+}
+
+.workbench-ring__track,
+.workbench-ring__arc {
+  fill: none;
+  stroke-width: 2.25;
+}
+
+.workbench-ring__track {
+  stroke: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.workbench-ring__arc {
+  stroke: currentColor;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.workbench-ring--on_track {
+  color: var(--color-success);
+}
+
+.workbench-ring--at_risk {
+  color: var(--color-warning);
+}
+
+.workbench-ring--off_track {
+  color: var(--color-error);
+}
+
+.workbench-status {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-caption);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.workbench-status--on_track {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.workbench-status--at_risk {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.workbench-status--off_track {
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
+}
+
+/* ---------- 任务数字 ---------- */
+
+.workbench-progress-unavailable {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.workbench-progress-meter {
+  min-width: 0;
+}
+
+.workbench-progress-meter__caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  min-width: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-footnote);
+}
+
+.workbench-progress-meter__ratio,
+.workbench-progress-meter__overdue,
+.workbench-progress-meter__due {
+  white-space: nowrap;
+}
+
+.workbench-progress-meter__overdue {
+  color: var(--color-warning-text);
+}
+
+.workbench-progress-meter__sep {
+  margin-inline: var(--space-1);
+  color: var(--color-text-muted);
+}
+
+/* ---------- 安静项目合并行 ---------- */
+
+.workbench-quiet-line {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.workbench-quiet-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  transition: color var(--duration-micro) var(--ease-standard);
+}
+
+.workbench-quiet-link:hover {
+  color: var(--color-text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-hover);
+  text-underline-offset: 2px;
+}
+
+/* ---------- 昨天以来的成果：一张张“纸”，内容在底部自然淡出 ---------- */
+
+.workbench-outputs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.workbench-thumb {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 凹下去的托底上露出一截纸，下半截被卡片裁掉；纸上的正文按整页比例缩小，不和界面文字抢。 */
+.workbench-thumb__frame {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  overflow: hidden;
+  padding: var(--space-3) var(--space-4) 0;
+  /* 用画布色而不是 subtle：深色主题的 subtle 比卡片更亮，纸会显得陷下去。 */
+  background: var(--color-bg-canvas);
+}
+
+.workbench-thumb__paper {
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.workbench-thumb__meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+.workbench-thumb__name {
+  display: block;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench-thumb__time {
+  display: block;
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 窄窗口与减少动态效果 ---------- */
+
+@container workbench-main (max-width: 560px) {
+  .workbench-project-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  /* 单列时没有左右两张卡需要对齐高度。 */
+  .workbench-project-block__content {
+    min-height: 0;
+  }
+
+  .workbench-outputs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workbench-project-block__chat-btn,
+  .workbench-project-block__foot-state,
+  .workbench-quiet-link {
+    transition: none;
+  }
+}

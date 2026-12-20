@@ -1,0 +1,246 @@
+/* 总览的整页骨架：画布、页头、左右两栏、空态，以及各处共用的卡片表面。 */
+
+.workbench-view {
+  container: workbench-view / size;
+  height: 100%;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  scrollbar-gutter: stable;
+}
+
+/* 只重置领域自己的裸按钮；共享按钮的字号由组件库决定。 */
+:where(.workbench-view) button:where(:not([class*='linnya-ui-'])) {
+  font: inherit;
+}
+
+.workbench-overview {
+  box-sizing: border-box;
+  container: workbench-overview / inline-size;
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  /* 顶部多出的一档让标题与知识库、插件等整页的标题同高，切换页面时标题不跳。 */
+  padding: calc(var(--space-8) + var(--space-1)) var(--space-8) var(--space-10);
+}
+
+.workbench-view__skeleton {
+  max-width: 1040px;
+  margin-top: var(--space-6);
+}
+
+.workbench-view__state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: calc(2 * var(--space-10)) var(--space-6);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  text-align: center;
+}
+
+.workbench-view__state p {
+  margin: 0;
+}
+
+/* ---------- 页头与来源未读取提示 ---------- */
+
+.workbench-overview__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin-bottom: var(--space-6);
+}
+
+.workbench-overview__title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-headline);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-headline);
+  white-space: nowrap;
+}
+
+.workbench-overview__summary {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-prose);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-prose);
+}
+
+.workbench-view__partial {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin: calc(-1 * var(--space-2)) 0 var(--space-6);
+  padding: var(--space-2-5) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.workbench-link {
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.workbench-link:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-hover);
+  text-underline-offset: 3px;
+}
+
+.workbench-view__partial .workbench-link {
+  color: inherit;
+  font-weight: var(--font-weight-medium);
+}
+
+/* ---------- 主双栏骨架 ---------- */
+
+.workbench-overview__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.workbench-overview__main {
+  container: workbench-main / inline-size;
+  min-width: 0;
+}
+
+.workbench-overview__panel-host {
+  min-width: 0;
+}
+
+.workbench-overview__home > .workbench-section:first-child {
+  margin-top: 0;
+}
+
+/* 左栏切换：仅淡入淡出，不做位移（design.md 第 7 节动效刻度）。 */
+.workbench-pane-fade-enter-active {
+  transition: opacity var(--duration-short) var(--ease-enter);
+}
+
+.workbench-pane-fade-leave-active {
+  transition: opacity var(--duration-micro) var(--ease-exit);
+}
+
+.workbench-pane-fade-enter-from,
+.workbench-pane-fade-leave-to {
+  opacity: 0;
+}
+
+.workbench-section {
+  margin-top: var(--space-8);
+}
+
+.workbench-section--outputs {
+  margin-top: var(--space-6);
+}
+
+.workbench-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.workbench-section__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2-5);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-body);
+}
+
+.workbench-heading-count {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-footnote);
+}
+
+.workbench-sep {
+  margin-inline: var(--space-1);
+  color: var(--color-text-muted);
+}
+
+/* ---------- 首次使用空态（不画空框） ---------- */
+
+.workbench-first-empty {
+  padding-top: var(--space-2);
+}
+
+.workbench-first-empty__text {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-prose);
+  line-height: var(--line-height-prose);
+}
+
+/* ---------- 卡片表面：项目、待办、成果共用同一种白底卡 ---------- */
+
+/* 画布已经比卡片暗一层，轮廓不必再靠深描边，用最浅的一档即可，免得满页线框。 */
+.workbench-project-block,
+.workbench-aside,
+.workbench-panel,
+.workbench-thumb {
+  border: var(--border-width-hairline) solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.workbench-project-block,
+.workbench-thumb {
+  transition:
+    border-color var(--duration-micro) var(--ease-standard),
+    box-shadow var(--duration-micro) var(--ease-standard);
+}
+
+.workbench-project-block:hover,
+.workbench-thumb:hover,
+.workbench-thumb:focus-visible {
+  border-color: var(--color-border-hover);
+  box-shadow: var(--shadow-card-hover);
+}
+
+/* ---------- 窄窗口与减少动态效果 ---------- */
+
+@container workbench-overview (max-width: 720px) {
+  .workbench-overview__columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workbench-pane-fade-enter-active,
+  .workbench-pane-fade-leave-active,
+  .workbench-project-block,
+  .workbench-thumb {
+    transition: none;
+  }
+}

@@ -1,7 +1,6 @@
 <template>
   <span class="workbench-status" :class="`workbench-status--${health}`" :data-health="health">
-    <span class="workbench-status__dot" aria-hidden="true" />
-    <span>{{ workbenchMessage(`workbench.status.${health}`) }}</span>
+    {{ workbenchMessage(`workbench.status.${health}`) }}
   </span>
 </template>
 

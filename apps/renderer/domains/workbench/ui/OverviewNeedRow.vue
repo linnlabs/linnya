@@ -9,16 +9,13 @@
     :data-need-kind="item.need.kind"
     @click="emit('select')"
   >
-    <span class="workbench-need-row__head">
-      <span class="workbench-need-row__title" :title="item.title">{{ item.title }}</span>
-      <span class="workbench-need-row__wait">{{ item.shortWaitingText }}</span>
-    </span>
-    <span class="workbench-need-row__meta" :title="metaTitle">
-      <span>{{ item.projectName }}</span>
-      <template v-if="item.compactSupplement">
-        <span class="workbench-sep" aria-hidden="true">·</span>
-        <span>{{ item.compactSupplement }}</span>
-      </template>
+    <OverviewNeedIcon :item="item" />
+    <span class="workbench-need-row__body">
+      <span class="workbench-need-row__head">
+        <span class="workbench-need-row__title" :title="item.title">{{ item.title }}</span>
+        <span class="workbench-need-row__wait">{{ item.shortWaitingText }}</span>
+      </span>
+      <span class="workbench-need-row__meta" :title="metaText">{{ metaText }}</span>
     </span>
   </button>
 </template>
@@ -26,6 +23,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { OverviewNeedItem } from '../functions/overviewProjection';
+import OverviewNeedIcon from './OverviewNeedIcon.vue';
+import { useWorkbenchLocalization } from './useWorkbenchLocalization';
 
 const props = defineProps<{
   readonly item: OverviewNeedItem;
@@ -36,9 +35,13 @@ const emit = defineEmits<{
   select: [];
 }>();
 
-const metaTitle = computed(() => (
-  props.item.compactSupplement
-    ? `${props.item.projectName} · ${props.item.compactSupplement}`
-    : props.item.projectName
-));
+const GROUPS = ['blocking', 'decision', 'handoff', 'review'] as const;
+const { workbenchMessage } = useWorkbenchLocalization();
+
+/** 第二行先说要做什么，再说是哪个项目；分组标题因此不必再占一行。 */
+const metaText = computed(() => [
+  workbenchMessage(`workbench.needs.group.${GROUPS[props.item.priorityTier]}`),
+  props.item.projectName,
+  props.item.compactSupplement,
+].filter(Boolean).join(' · '));
 </script>

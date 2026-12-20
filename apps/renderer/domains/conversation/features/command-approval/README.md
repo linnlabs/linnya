@@ -18,6 +18,7 @@ command-approval/
 数据方向固定为：App Server host → gateway → projection store → panel；用户点击 → orchestration → IPC → App Server host。store 只保存投影和 loading/error，不持有 resolver、不写权限文件、不调用业务规则。
 
 App 和独立审批验收页各自挂载一个无界面的 `CommandApprovalPageOwner`。它在挂载时订阅并打开审批页，卸载时中止当前页。切换对话只改变 `CommandApprovalPanel` 的筛选范围，不重建审批订阅。
+总览把这个面板放进自己的卡片里，传 `frameless` 去掉外框，避免卡片套卡片。
 
 ## 3. 展示字段
 

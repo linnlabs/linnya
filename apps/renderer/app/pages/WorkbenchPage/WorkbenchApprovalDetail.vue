@@ -3,7 +3,7 @@
 -->
 <template>
   <div class="workbench-review__approval-host">
-    <CommandApprovalPanel v-if="matchingPending" :conversation-id="conversationId" />
+    <CommandApprovalPanel v-if="matchingPending" :conversation-id="conversationId" frameless />
     <div v-else class="workbench-review__content">
       <p class="workbench-review__prose">{{ workbenchMessage('workbench.needs.approvalUnavailable') }}</p>
       <div class="workbench-review__actions">

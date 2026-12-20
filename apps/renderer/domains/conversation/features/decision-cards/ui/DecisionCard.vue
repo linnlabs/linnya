@@ -1,7 +1,7 @@
 <template>
   <article
     class="decision-card"
-    :class="{ 'is-open': isOpen }"
+    :class="{ 'is-open': isOpen, 'is-frameless': placement === 'workbench' }"
     :aria-labelledby="titleId"
     data-testid="decision-card"
     :data-decision-id="card.id"

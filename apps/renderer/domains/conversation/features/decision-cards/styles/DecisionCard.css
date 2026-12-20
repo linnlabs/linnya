@@ -31,6 +31,13 @@
   background: var(--color-bg-surface);
 }
 
+/* 总览的处理面板本身就是一张卡片，待决定的内容直接放在上面，不再套第二层外框。 */
+.decision-card.is-open.is-frameless {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
 .decision-card__header {
   display: flex;
   flex-direction: column;
