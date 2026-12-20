@@ -42,7 +42,7 @@
 
       <div class="workbench-panel__header-actions">
         <BaseButton
-          v-if="!handledElsewhere"
+          v-if="!handledElsewhere && !openIsPrimary"
           variant="plain"
           size="sm"
           data-testid="workbench-need-open-origin"
@@ -335,6 +335,13 @@ const groupTypeLabel = computed(() => {
     default:
       return workbenchMessage('workbench.needs.group.review');
   }
+});
+
+/** 只能去原处处理的事项，正文里的主按钮就是“打开”，顶部不再重复一个。 */
+const openIsPrimary = computed(() => {
+  const need = props.item.need;
+  if (need.kind === 'question') return need.question_count === null;
+  return need.kind === 'task' && need.cause !== 'review';
 });
 
 const returnDraft = computed(() => view.readTaskReturnDraft(props.item.key));
