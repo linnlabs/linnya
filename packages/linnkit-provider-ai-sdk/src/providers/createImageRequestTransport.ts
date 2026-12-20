@@ -8,9 +8,9 @@ import { AI_SDK_INFERENCE_CAPABILITY_IDS as ids } from '../definitions/aiSdkCapa
 import type { AiSdkLanguageModelFactoryEntry, AiSdkLanguageModelFactoryInput } from '../definitions/aiSdkInferenceSurface';
 
 const LARGE_PAYLOAD_BYTES = 1024 * 1024;
-// 封存需要额外复制快照，使用较小的块。流式传输按下游背压拉取。
+// Blob 封存逐块复制快照。流式路径按背压拉取，将每块编码输出限制在 64 KiB，减少并发上传时的峰值。
 const BLOB_CHUNK_BYTES = 3 * 20 * 1024;
-const STREAM_CHUNK_BYTES = 3 * 32 * 1024;
+const STREAM_CHUNK_BYTES = 3 * 16 * 1024;
 const INDEX_LENGTH = 8;
 
 function imageIndex(index: number): string {

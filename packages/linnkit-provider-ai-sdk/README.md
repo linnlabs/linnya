@@ -245,7 +245,8 @@ OpenAI Chat、OpenAI Responses、OpenAI-compatible Chat、DeepSeek Chat 和 Anth
 此时输入已经是本次调用的只读快照，调用方在整个调用结束前不得修改或转移缓冲区。
 同一视图出现在多个位置时逐次编码，不保留编码后的整图，也不跨请求缓存图片。
 Content-Length 由 UTF-8 正文长度和逐图含填充的 Base64 长度相加得到。每次 POST 都从头按需读取，
-AI SDK 每块最多编码 96 KiB 原图，只有尾块允许填充。网络层负责背压，编码和写入仍会产生临时字节。
+AI SDK 每块最多编码 48 KiB 原图，输出最多 64 KiB 的 Base64，只有尾块允许填充。
+较小的块减少并发上传时重叠的临时字节，代价是单路写入次数增加。网络层负责背压，编码和写入仍会产生临时字节。
 Fetch 继续处理跳转、凭据和取消。307、308 保留 POST 时重新编码，改为 GET 后不再附加正文。
 请求只在本次 dispatch 交付字节，不修改全局 dispatcher，也不落盘。
 
