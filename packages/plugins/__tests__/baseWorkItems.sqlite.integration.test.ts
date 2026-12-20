@@ -193,6 +193,10 @@ it('总览按最近交付的顺序列活动文档和记录所在表，审核沿�
   expect((await review(sendBack)).status).toBe(204);
   expect(records.read(next)?.values).toMatchObject({ [roles.status]: p.todo, [acceptance.id]: acceptance.rejectedId });
   expect((await review({ ...approval, document_node_id: first.id })).status).toBe(404);
+  // 面板还开着时表被移进回收站：按“已变动”处理，界面会重读汇总，不能报成找不到来源。
+  const orphan = p.seed({ [roles.status]: p.review });
+  p.context.workspaceService.deleteNode(table);
+  expect((await review({ ...approval, record_id: orphan, revision: 1, request_id: 'trashed' })).status).toBe(409);
   enabled = false;
   const disabled = await review(approval);
   expect(disabled.status).toBe(404);

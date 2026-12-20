@@ -262,7 +262,8 @@ export function createSqliteRecordPort(
       const rows = db.prepare<[{ ids: string; field: string | null }], { id: string; container: string }>(`
         SELECT r.id, r.container_id AS container FROM json_each($ids) ids
         JOIN semantic_records r ON r.id=ids.value
-        WHERE $field IS NULL OR ${recordFieldVisible('r.id', "'record'", '$field')}
+        WHERE $field IS NULL OR (EXISTS (SELECT 1 FROM semantic_properties WHERE id=$field AND deleted_at IS NULL)
+          AND ${recordFieldVisible('r.id', "'record'", '$field')})
       `).all({ ids: JSON.stringify(ids), field: fieldId ?? null });
       const containers = new Set(rows.map(row => row.container));
       const visible = new Set([...containers].filter(active));
