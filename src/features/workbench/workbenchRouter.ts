@@ -2,7 +2,8 @@ import { json, Router, type NextFunction, type Request, type Response } from 'ex
 import { z } from 'zod';
 import { ProjectNotFoundError } from 'src/domains/projects';
 import {
-  WorkbenchActivityQuerySchema, WorkbenchActivitySchema,
+  WorkbenchActivityQuerySchema, WorkbenchActivitySchema, WorkbenchActivityTotalsQuerySchema, WorkbenchActivityTotalsSchema,
+  WorkbenchHandledPageSchema, WorkbenchHandledQuerySchema,
   WorkbenchProjectStatusInputSchema, WorkbenchSummarySchema, WorkbenchTaskReviewSchema, type WorkbenchProjectStatusInput,
   WorkbenchQuestionAnswerSchema, WorkbenchQuestionDetailSchema,
 } from '@app/schemas/workbench';
@@ -10,8 +11,8 @@ import {
   changeProjectStatus,
   designateProgressDocument,
   ProgressDocumentUnavailableError,
-  readWorkbenchActivity,
-  readWorkbenchSummary,
+  readWorkbenchActivity, readWorkbenchActivityTotals,
+  readWorkbenchHandled, readWorkbenchSummary,
   reviewWorkbenchTask,
   workbenchQuestion,
   type WorkbenchPorts,
@@ -29,20 +30,26 @@ const DesignateSchema = z.object({ document_node_id: z.string().min(1) }).strict
 export function createWorkbenchRouter(ports: WorkbenchPorts): Router {
   const router = Router();
   router.use(json());
-  router.get('/activity', async (request, response) => {
-    response.setHeader('Cache-Control', 'no-store');
-    const query = WorkbenchActivityQuerySchema.safeParse(request.query);
-    if (!query.success) {
-      response.status(400).json({ code: 'workbench.invalid_request' });
-      return;
-    }
-    try {
-      response.json(WorkbenchActivitySchema.parse(await readWorkbenchActivity(ports, query.data)));
-    } catch (error: unknown) {
-      logger.error('读取工作记录失败', { errorName: error instanceof Error ? error.name : typeof error });
-      response.status(500).json({ code: 'workbench.read_failed' });
-    }
-  });
+  function history<Query, Result>(path: string, input: z.ZodType<Query>, output: z.ZodType<Result>,
+    read: (ports: WorkbenchPorts, query: Query) => Promise<Result>) {
+    router.get(path, async (request, response) => {
+      response.setHeader('Cache-Control', 'no-store');
+      const query = input.safeParse(request.query);
+      if (!query.success) {
+        response.status(400).json({ code: 'workbench.invalid_request' });
+        return;
+      }
+      try {
+        response.json(output.parse(await read(ports, query.data)));
+      } catch (error: unknown) {
+        logger.error('读取总览历史失败', { path, errorName: error instanceof Error ? error.name : typeof error });
+        response.status(500).json({ code: 'workbench.read_failed' });
+      }
+    });
+  }
+  history('/activity', WorkbenchActivityQuerySchema, WorkbenchActivitySchema, readWorkbenchActivity);
+  history('/activity/totals', WorkbenchActivityTotalsQuerySchema, WorkbenchActivityTotalsSchema, readWorkbenchActivityTotals);
+  history('/handled', WorkbenchHandledQuerySchema, WorkbenchHandledPageSchema, readWorkbenchHandled);
   router.get('/summary', async (_request, response) => {
     try {
       response.setHeader('Cache-Control', 'no-store');

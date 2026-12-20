@@ -8,11 +8,20 @@ import { pendingQuestionnaire, type ConversationControlRunRecord, type readPendi
 type PendingInteraction = ReturnType<typeof readPendingInteraction>;
 
 /** 一份问卷算一件事：标题取第一题，另给题数。其他需要确认的工具用它自己的标题。 */
+export function questionSummary(interaction: Pick<PendingInteraction, 'toolName' | 'form'>, conversationTitle: string | null) {
+  const questionnaire = pendingQuestionnaire(interaction);
+  const ownTitle = isRecord(interaction.form) && typeof interaction.form.title === 'string' ? interaction.form.title.trim() : '';
+  return {
+    questionnaire,
+    title: (questionnaire ? questionnaire.questions[0]?.question : ownTitle) || conversationTitle || interaction.toolName,
+    question_count: questionnaire?.questions.length ?? null,
+  };
+}
+
 export function projectQuestionNeed(
   run: ConversationControlRunRecord, interaction: PendingInteraction, conversationTitle: string | null,
 ): WorkbenchNeed {
-  const questionnaire = pendingQuestionnaire(interaction);
-  const ownTitle = isRecord(interaction.form) && typeof interaction.form.title === 'string' ? interaction.form.title.trim() : '';
+  const { title, question_count } = questionSummary(interaction, conversationTitle);
   return {
     kind: 'question',
     id: interaction.interactionId,
@@ -20,8 +29,7 @@ export function projectQuestionNeed(
     conversation_id: run.conversationId,
     run_id: run.runId,
     tool_name: interaction.toolName,
-    title: (questionnaire ? questionnaire.questions[0]?.question : ownTitle) || conversationTitle || interaction.toolName,
-    question_count: questionnaire?.questions.length ?? null,
+    title, question_count,
   };
 }
 

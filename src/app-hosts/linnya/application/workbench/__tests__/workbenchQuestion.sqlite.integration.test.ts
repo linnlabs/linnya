@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { compileAnswersToText, type QuestionnaireAnswers } from '@app/schemas';
-import { WorkbenchQuestionDetailSchema } from '@app/schemas/workbench';
+import { createProjectLifecycle } from 'src/domains/projects';
+import { WorkbenchHandledPageSchema, WorkbenchQuestionDetailSchema } from '@app/schemas/workbench';
 import { AskTool } from 'src/tools/agent_control/ask/AskTool';
 import { createFlowScenario, type FlowScenario } from '../../../adapters/flow/__test-helpers__/flowScenario';
 import { readTail } from '../../../adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
@@ -108,4 +109,38 @@ it('原运行再次提问时，上一份问卷的迟到答复不能提交到新�
   expect((await request.post({ interaction_id: next.interaction_id, answers: null })).status).toBe(204);
   await vi.waitFor(() => expect(request.run()?.status).toBe('completed'));
   expect(scenario.modelCalls()).toHaveLength(3);
+});
+
+it.for(['text', 'single', 'multi', 'skip'])('已处理按原问卷还原单题答复或跳过，类型为 %s', async (kind, { onTestFinished }) => {
+  const type = kind === 'skip' ? 'text' : kind;
+  const question = { id: 'route', type, question: '怎么去？', ...(type === 'text' ? {} : {
+    options: [{ id: 'train', label: '火车' }], allowOther: true,
+  }) };
+  const scenario = await createFlowScenario({
+    model: [{ toolCalls: [{ name: 'ask', arguments: { questions: [question] } }] }, { contentChunks: ['收到'] }],
+    productTools: [new AskTool()],
+  });
+  onTestFinished(() => scenario.close());
+  const api = await openQuestion(scenario);
+  onTestFinished(api.close);
+  const { db } = scenario.fixture;
+  const project = createProjectLifecycle(db).create({ name: '行程' });
+  db.prepare('UPDATE conversations SET project_id=? WHERE conversation_id=?').run(project, scenario.conversationId);
+  const detail = WorkbenchQuestionDetailSchema.parse(await (await api.get()).json());
+  const read = async () => WorkbenchHandledPageSchema.parse(await (await api.request('/handled')).json());
+  expect((await read()).items).toEqual([]);
+  const input: QuestionnaireAnswers = { answers: {}, textAnswers: {}, multiAnswers: {}, otherAnswers: {} };
+  if (kind === 'text') input.textAnswers.route = '坐船';
+  if (kind === 'single') input.answers.route = 'train';
+  if (kind === 'multi') {
+    input.multiAnswers.route = ['__other__', 'train'];
+    input.otherAnswers.route = '骑车';
+  }
+  expect((await api.post({ interaction_id: detail.interaction_id, answers: kind === 'skip' ? null : input })).status).toBe(204);
+  await vi.waitFor(() => expect(api.run()?.status).toBe('completed'));
+  expect(await read()).toMatchObject({ items: [{
+    kind: 'question', project_id: project, id: detail.interaction_id, title: '怎么去？', question_count: 1,
+    outcome: kind === 'skip' ? 'skipped' : 'answered',
+    answers: kind === 'text' ? ['坐船'] : kind === 'multi' ? ['骑车', '火车'] : kind === 'single' ? ['火车'] : [],
+  }], next_before: null, unavailable: [] });
 });

@@ -81,7 +81,27 @@ export type ProjectWorkItemReviewResult =
   /** 这个插件没有这份文档；宿主接着问下一个来源。 */
   | { readonly kind: 'not_found' };
 
+/** 一个用户动作一条，重复处理同一行时仍有各自的身份。只给仍能打开的工作项。 */
+export interface HandledProjectWorkItem {
+  readonly id: string;
+  readonly projectId: string;
+  readonly documentId: string;
+  readonly recordId: string;
+  readonly at: number;
+  readonly title: string | null;
+  readonly outcome: 'approved' | 'returned' | 'reclaimed' | 'cancelled' | 'completed';
+  /** 仅用户本人写下的意见，自动说明不在这里。 */
+  readonly note: string | null;
+}
+
 export interface ProjectWorkItemContribution {
+  /**
+   * 全部给定项目合计，按动作时间倒序读取严格早于 before 的记录。
+   * 至少取 limit 条，不足则全部返回。与第 limit 条同一毫秒的动作也要全部返回，避免翻页漏掉批量操作。
+   */
+  readHandled(
+    projectIds: readonly string[], before: number, limit: number
+  ): readonly HandledProjectWorkItem[] | Promise<readonly HandledProjectWorkItem[]>;
   /**
    * 一次给出多个项目的结果，每个项目恰好一条。宿主会在界面打开和数据变化时反复调用，只读、不产生写入。
    * 读不出来就抛错，宿主会显示“未读取”；不要用空结果冒充没有。

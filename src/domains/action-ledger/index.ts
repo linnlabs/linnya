@@ -25,6 +25,6 @@ export { describeTrashActor, readRecordTrashActors, unknownTrashActor } from './
 export { readRecordCreations } from './infrastructure/sqlite/readRecordCreations';
 export { readRecordValueChanges } from './infrastructure/sqlite/readRecordValueChanges';
 export {
-  countRecentProjectOutputs, readRecentProjectOutputs, readRunOutputEntries,
+  countRecentProjectOutputs, readRecentProjectOutputs, readRunOutputEntries, readWindowOutputEntries,
   type RecentProjectOutput, type RunOutputEntry,
 } from './infrastructure/sqlite/readRecentProjectOutputs';

@@ -19,17 +19,32 @@ export interface RunOutputEntry extends Omit<RecentProjectOutput, 'conversationI
   readonly rootRunId: string;
 }
 
-/** 同一根运行可跨多个工作段，必须保留每次登记的时刻，不能先按文档合并或按查询窗口截取。 */
-export function readRunOutputEntries(db: Database.Database, rootRunIds: readonly string[]): RunOutputEntry[] {
-  return db.prepare<[string], RunOutputEntry>(`
+const RUN_OUTPUTS = `
     SELECT entry.root_run_id AS rootRunId, entry.project_id AS projectId, entry.recorded_at AS at,
       entry.document_id AS documentId, entry.document_type AS documentType, node.name AS title,
       CASE entry.action WHEN 'create' THEN 'created' ELSE 'updated' END AS action
     FROM action_ledger_entries entry JOIN workspace_nodes node
       ON node.id = entry.document_id AND node.project_id = entry.project_id AND node.deleted_at IS NULL
-    WHERE entry.root_run_id IN (SELECT value FROM json_each(?)) AND ${OUTPUT_ACTION}
-    ORDER BY entry.root_run_id, entry.recorded_at, entry.id
+    WHERE ${OUTPUT_ACTION}`;
+const RUN_OUTPUT_ORDER = 'ORDER BY entry.root_run_id, entry.recorded_at, entry.id';
+
+/** 逐段清单给整段产出，不能先按文档合并或按窗口截取。 */
+export function readRunOutputEntries(db: Database.Database, rootRunIds: readonly string[]): RunOutputEntry[] {
+  return db.prepare<[string], RunOutputEntry>(`
+    ${RUN_OUTPUTS} AND entry.root_run_id IN (SELECT value FROM json_each(?))
+    ${RUN_OUTPUT_ORDER}
   `).all(JSON.stringify(rootRunIds));
+}
+
+/** 汇总只显示窗口内登记的产出。按项目和时间查，避免传入全年数万个运行编号。等待期由工作段归属规则排除。 */
+export function readWindowOutputEntries(
+  db: Database.Database, projectIds: readonly string[], from: number, to: number,
+): RunOutputEntry[] {
+  return db.prepare<[string, number, number], RunOutputEntry>(`
+    ${RUN_OUTPUTS} AND entry.root_run_id IS NOT NULL AND entry.project_id IN (SELECT value FROM json_each(?))
+      AND entry.recorded_at >= ? AND entry.recorded_at < ?
+    ${RUN_OUTPUT_ORDER}
+  `).all(JSON.stringify(projectIds), from, to);
 }
 
 /**

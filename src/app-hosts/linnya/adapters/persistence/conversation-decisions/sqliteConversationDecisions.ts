@@ -53,6 +53,20 @@ export function hasUserDecisionSince(db: Database.Database, conversationId: stri
     .get(conversationId, since);
 }
 
+const answeredRow = RowSchema.pick({ id: true, conversationId: true, proposal: true }).extend({
+  projectId: z.string().min(1), answer: json.pipe(StoredAnswerSchema),
+});
+
+/** 转交不改变卡片归属。只读原卡上用户本人已提交的选择，不加载材料或送达详情。 */
+export function readUserDecisionAnswers(db: Database.Database, before: number, limit: number) {
+  return db.prepare<[number, number], unknown>(`${SELECT}
+    JOIN projects p ON p.id = c.project_id AND p.deleted_at IS NULL
+    WHERE d.status = 'answered' AND json_extract(d.answer_json, '$.answered_by') = 'user'
+      AND json_extract(d.answer_json, '$.answered_at') < ?
+    ORDER BY json_extract(d.answer_json, '$.answered_at') DESC, d.rowid DESC LIMIT ?
+  `).all(before, limit).map(row => answeredRow.parse(row));
+}
+
 export function createSqliteConversationDecisions(db: Database.Database): ConversationDecisionStore {
   function read(where: string, ...params: readonly string[]): StoredDecision[] {
     return db.prepare<unknown[], unknown>(`${SELECT} WHERE ${where} ${ORDER}`).all(...params).map(row => RowSchema.parse(row));

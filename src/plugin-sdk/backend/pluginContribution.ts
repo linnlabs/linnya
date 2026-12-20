@@ -48,6 +48,7 @@ export type {
   ToolClassCtor,
 } from '@linnya/plugin-host-contract/backend/pluginContribution';
 export type {
+  HandledProjectWorkItem,
   ProjectWorkItemContribution,
   ProjectWorkItemCounts,
   ProjectWorkItemNeed,

@@ -50,7 +50,7 @@ beforeEach(async () => {
   otherId = projects.create({ name: '新官网' });
   failures = [];
   messages = [];
-  workItems = () => [{ review: noReview, read: ids => ids.map(id => ({ projectId: id, state: 'no_source' })) }];
+  workItems = () => [{ readHandled: () => [], review: noReview, read: ids => ids.map(id => ({ projectId: id, state: 'no_source' })) }];
   await addConversation('talk', '整理访谈', projectId);
 });
 
@@ -272,7 +272,7 @@ describe('需要你', () => {
       id: 'card', conversation_id: 'talk', project_id: projectId, run_id: 'root', created_at: 3, status: 'open', responsible: 'user',
       title: '先做哪一版', recommended_label: '先做精简版', forward: null,
     };
-    workItems = () => [{ review: noReview, read: ids => ids.map(id => ({
+    workItems = () => [{ readHandled: () => [], review: noReview, read: ids => ids.map(id => ({
       projectId: id, state: 'ready', sourceCount: 1, counts: COUNTS, overdueCount: 1, dueSoonCount: 2, completedCount: 3,
       needs: [{ recordId: `row-${id}`, documentId: 'table', title: '第一章', cause: 'review', note: '写完了', since: 1, revision: 5, deliverables: [] }],
     })) }];
@@ -291,7 +291,7 @@ describe('来源隔离', () => {
     workItems = () => [];
     const disabled = await read();
     expect([disabled.project.tasks.state, disabled.summary.unavailable]).toEqual(['unavailable', []]);
-    workItems = () => [{ review: noReview, read() { throw new Error('broken'); } }];
+    workItems = () => [{ readHandled: () => [], review: noReview, read() { throw new Error('broken'); } }];
     const broken = await read();
     expect([broken.project.tasks.state, broken.summary.unavailable]).toEqual(['unavailable', ['tasks']]);
   });
@@ -545,7 +545,7 @@ it('本机昨天零点同时用于任务和产出，跨夏令时切换按日历�
   ] as const) {
     const { summary, project } = await read({
       now: () => day.getTime(),
-      workItems: () => [{ review: noReview, read: async (_ids, period) => {
+      workItems: () => [{ readHandled: () => [], review: noReview, read: async (_ids, period) => {
         expect(period).toEqual({ today, completedSince: yesterday });
         return [];
       } }],
@@ -562,12 +562,12 @@ it('两个插件的任务相加，其中一个读取失败时保留另一个的�
     projectId, state: 'ready', sourceCount: 1, counts: COUNTS, overdueCount: 1, dueSoonCount: 2, completedCount: 3,
     needs: [{ cause: 'review', title: id, recordId: id, documentId: id, note: null, revision: 1, since: 1, deliverables: [] }],
   });
-  const first = { read: () => [source('a')], review: noReview };
-  workItems = () => [first, { read: async () => [source('b')], review: noReview }];
+  const first = { read: () => [source('a')], readHandled: () => [], review: noReview };
+  workItems = () => [first, { read: async () => [source('b')], readHandled: () => [], review: noReview }];
   const both = await read();
   expect(both.project.tasks).toMatchObject({ table_count: 2, overdue_count: 2, due_soon_count: 4, completed_count: 6 });
   expect(both.summary.needs_user_count).toBe(2);
-  workItems = () => [first, { read() { throw new Error('broken'); }, review: noReview }];
+  workItems = () => [first, { read() { throw new Error('broken'); }, readHandled: () => [], review: noReview }];
   const partial = await read();
   expect(partial.summary.unavailable).toEqual(['tasks']);
   expect(partial.project.tasks).toMatchObject({ table_count: 1, completed_count: 3 });
