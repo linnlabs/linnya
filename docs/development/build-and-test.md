@@ -74,7 +74,7 @@ Shell 生产场景的[夹具打包参数](../../scripts/e2e/shell-tool/harness/s
 原生包由目标环境加载。macOS 开发夹具链接当前工作目录的依赖，Windows 打包夹具从各自的安装清单准备运行依赖。
 调整清单后，在 macOS 顺序运行 `test:shell-tool:production-agent-command`、`production-agent-process`、`production-agent-pty`、`production-active-conversation-deletion` 和 `production-child-agent`（后四项沿用同一脚本前缀），验证打包及 Electron 执行结果。
 
-产品及官方插件使用正式 npm Linnkit 0.51.3 与 Zod 4.6.7。Zod 主版本升级必须同时检查
+产品及官方插件使用正式 npm Linnkit 0.51.4 与 Zod 4.6.7。Zod 主版本升级必须同时检查
 模型列表的缺省字段、工具错误路径、图表诊断与递归 JSON 输入类型，并重建 schemas 的 CJS/ESM
 产物和生产锁。不能只通过依赖覆盖声明兼容；运行合同与独立打包消费门禁都必须通过。
 

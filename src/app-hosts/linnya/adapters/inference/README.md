@@ -170,6 +170,11 @@ SDK合同不接收Linnya连接字段。相同URL、endpoint名或错误文案不
 `policy_applied` 分别保留，Host 审计和 caller 使用同一有效事件。规则、风险及回退由
 [provider-failure-policy](./features/provider-failure-policy/README.md) 持有，不新增 SDK 重试或自动继续。
 
+正式语言模型注册表向 SDK 适配器声明图片在本次调用期间只读。Workspace 已按持久身份核验并提供本次物化的
+[只读快照](../../../../domains/assets/README.md)，使用方不得写入、转移或复用其缓冲区做其他工作。
+默认 Node 传输从这些视图按需编码，每次重定向保留 POST 时重新读取同一内容。
+自定义 fetch 仍接收标准的、可克隆的完整请求体。这个约定不共享不同尝试之间的图片，也不改变准入与逐位置预算。
+
 正式 profile 均通过真实第三方 SDK
 codec 的受控流式 fixture；Chat 额外锁住图片、工具增量、usage
 provenance、零 SDK 重试、headers 和单 fetch。DeepSeek、MiniMax、Moonshot、Alibaba 与 Z.AI 还有独立 package

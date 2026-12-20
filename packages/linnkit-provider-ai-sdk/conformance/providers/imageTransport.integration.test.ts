@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   createAiSdkInferenceCapability,
@@ -105,11 +107,63 @@ describe('大图传输', () => {
     expect(JSON.stringify(diagnostics)).not.toMatch(/fixture-secret|QUJDREVGRw|data:image|比较图片/);
   });
 
+  it.each([compatible, deepseek, chat, responses, anthropic])(
+    '$capability_id 307、308 从只读视图重发原始 SDK 正文，303 只发 GET',
+    async route => {
+      const invocation = multiImage(route, 2);
+      const requests: { method?: string; length?: string; size: number; sha: string }[] = [];
+      const server = createServer((req, res) => {
+        const hash = createHash('sha256');
+        let size = 0;
+        req.on('data', (chunk: Buffer) => {
+          hash.update(chunk);
+          size += chunk.length;
+        });
+        req.on('end', () => {
+          requests.push({ method: req.method, length: req.headers['content-length'], size, sha: hash.digest('hex') });
+          const redirect = [307, 308, 303][requests.length - 2];
+          if (redirect) res.writeHead(redirect, { location: '/next' }).end();
+          else res.writeHead(503, { 'content-type': 'application/json' }).end('{"error":{"message":"offline"}}');
+        });
+      });
+      onTestFinished(() => {
+        server.close();
+        server.closeAllConnections();
+      });
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('本机服务未获得端口');
+      const registry = createAiSdkLanguageModelRegistry(undefined, { immutable_image_bytes: true });
+      for (const native of [true, false]) {
+        const capability = createAiSdkInferenceCapability(route.capability_id, route.surface, {
+          language_models: native ? {
+            ...registry,
+            languageModel: input => registry.languageModel({ ...input, image_bytes: undefined }),
+          } : registry,
+        });
+        const events = await collectProviderSurfaceEvents(capability.stream({
+          ...invocation,
+          route: { ...invocation.route, base_url: `http://127.0.0.1:${address.port}` },
+        }));
+        expect(events.at(-1)).toMatchObject({ type: 'failure', code: 'provider_http_503' });
+      }
+      const [original] = requests;
+      expect(original.size).toBeGreaterThan(1024 * 1024);
+      expect(original.length).toBe(String(original.size));
+      expect(original.method).toBe('POST');
+      expect(requests.slice(1)).toEqual([
+        original, original, original,
+        { method: 'GET', length: undefined, size: 0, sha: createHash('sha256').digest('hex') },
+      ]);
+    },
+  );
+
   it.each([compatible, deepseek])('$capability_id 首段后取消多图请求，服务端观察到断连', async route => {
     const server = await startProviderStreamServer(route.surface, 'open');
     onTestFinished(server.close);
     const capability = createAiSdkInferenceCapability(route.capability_id, route.surface, {
-      language_models: createAiSdkLanguageModelRegistry(),
+      language_models: createAiSdkLanguageModelRegistry(undefined, { immutable_image_bytes: true }),
     });
     const caller = new AbortController();
     const invocation = multiImage(route, 3);

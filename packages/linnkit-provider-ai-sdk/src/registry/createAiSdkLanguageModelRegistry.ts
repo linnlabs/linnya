@@ -10,7 +10,9 @@ const FACTORIES_BY_CAPABILITY = new Map(
 );
 
 export function createAiSdkLanguageModelRegistry(
-  fetch?: AiSdkLanguageModelFactoryInput['fetch']
+  fetch?: AiSdkLanguageModelFactoryInput['fetch'],
+  /** 只有 Host 能保证整个调用期间图片视图不可变且不被转移，才允许重读原图。 */
+  options?: { readonly immutable_image_bytes: true },
 ): AiSdkLanguageModelRegistry {
   return {
     entries: FACTORY_ENTRIES,
@@ -38,7 +40,7 @@ export function createAiSdkLanguageModelRegistry(
           `[AiSdkInference] ${entry.capability_id} capability 不接受 ${authProfile} 凭据。`
         );
       }
-      return createImageRequestTransport(entry, attemptInput);
+      return createImageRequestTransport(entry, attemptInput, options?.immutable_image_bytes === true);
     },
   };
 }

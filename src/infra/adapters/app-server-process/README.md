@@ -4,9 +4,9 @@
 `headless-node-runtime` resolver 得到固定随包 Node，再把绝对 executable、entry、cwd 和白名单环境注入这里；
 adapter 不读取 PATH、不使用 `process.execPath` fallback，也不认识 Electron Utility。
 
-Desktop 和 CLI 启动的 App Server 使用随包 Node 24.24.0 的 `--max-semi-space-size=1` 和
+Desktop 和 CLI 启动的 App Server 使用随包 Node 24.24.0 的 `--memory-saver-mode`、`--max-semi-space-size=1` 和
 `--heap-growing-percent=1`。新生代半区上限为 1 MiB，以减少历史临时对象与图片编码、上传缓冲区的重叠。
-堆增长因子设为 1.01，保留 V8 默认的执行优化。实际扩容仍受最小增长步长等约束，没有设置老生代硬上限。
+节省内存模式让 V8 更积极地回收短命对象，堆增长因子设为 1.01。实际扩容仍受最小增长步长等约束，没有设置老生代硬上限。
 这组参数也影响同进程的 Worker 线程，持续分配时可能增加回收次数。升级随包 Node 时需复测启动、
 长历史重放、混合上传、空闲回落和处理延迟。
 独立字体扫描、命令和沙箱子进程沿用各自的启动参数。
