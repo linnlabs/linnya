@@ -25,9 +25,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, provide, ref, watch, type Ref } from 'vue';
+import { computed, onBeforeUnmount, provide, ref, watch } from 'vue';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
 import { documentPaneFollowsSidebarTransition } from '@/app/layout/functions/workspacePaneGeometry';
+import { observeElementHeight } from '@/app/layout/composables/observeElementHeight';
 import { useEditorDocumentSettingsStore } from '@/domains/editor/features/DocumentSettings';
 import EditorCommandBar from '@/domains/editor/ui/EditorCommandBar.vue';
 import EditorCommandBarToggle from '@/domains/editor/ui/EditorCommandBarToggle.vue';
@@ -64,23 +65,6 @@ const commandBarDock = ref<HTMLElement | null>(null);
 const footerEnd = ref<HTMLElement | null>(null);
 const commandBarHeight = ref(0);
 const footerEndHeight = ref(0);
-
-function observeElementHeight(target: Ref<HTMLElement | null>, height: Ref<number>): () => void {
-  let observer: ResizeObserver | null = null;
-  const measure = (element: HTMLElement) => {
-    height.value = element.offsetHeight;
-  };
-  watch(target, (element) => {
-    observer?.disconnect();
-    observer = null;
-    height.value = 0;
-    if (!element) return;
-    measure(element);
-    observer = new ResizeObserver(() => measure(element));
-    observer.observe(element);
-  });
-  return () => observer?.disconnect();
-}
 
 const stopCommandBarObserve = observeElementHeight(commandBarDock, commandBarHeight);
 const stopFooterEndObserve = observeElementHeight(footerEnd, footerEndHeight);
