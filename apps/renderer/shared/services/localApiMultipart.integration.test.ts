@@ -26,6 +26,32 @@ async function loadClient(port: number, refresh = false) {
   return import('./localApiClient');
 }
 
+it('上传拒绝外部地址，不能携带本机会话发出请求', async () => {
+  const client = await loadClient(3101);
+  const open = vi.spyOn(XMLHttpRequest.prototype, 'open');
+  try {
+    await expect(client.apiMultipartPost('//example.org/upload', new FormData())).rejects.toThrow('local address');
+    expect(open).not.toHaveBeenCalled();
+  } finally {
+    open.mockRestore();
+  }
+});
+
+it('本机接口重定向时不把令牌转发给另一个服务', async () => {
+  const received: string[] = [];
+  const otherPort = await fixture((request, response) => {
+    received.push(`other:${request.headers['x-api-token']}`);
+    response.end();
+  });
+  const port = await fixture((request, response) => {
+    received.push(`local:${request.headers['x-api-token']}`);
+    response.writeHead(302, { Location: `http://127.0.0.1:${otherPort}/other` }).end();
+  });
+  const client = await loadClient(port);
+  await expect(client.apiFetch('/api/v1/redirect')).rejects.toThrow();
+  expect(received).toEqual(['local:test-session']);
+});
+
 it('发送真实multipart、认证与进度，正式响应交给调用方解码', async () => {
   let received = '';
   let contentType = '';

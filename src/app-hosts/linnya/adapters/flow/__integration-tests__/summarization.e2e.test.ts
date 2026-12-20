@@ -251,6 +251,7 @@ describe('Summarization flow contract regression', () => {
 
     expect(sseEventTypes).toEqual([
       'user_input_committed',
+      'run_status',
       'summarization_start',
       'summarization_end',
       'history_summary',

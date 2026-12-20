@@ -4,7 +4,7 @@ import { createSSETransportEndEvent, serializeServerSentEventFrame } from '@linn
 import { createIncrementalUserInputEvent, ONE_SHOT_GENERATION_PATH, PromptKeys } from '@app/schemas';
 import { runOneShot, streamAgentRun } from '@app/model-inference';
 import { streamConversation } from '@/domains/conversation/services/conversationService';
-import { refreshWorkbench, useWorkbenchStore } from '@/domains/workbench';
+import { readConversationActivityList } from '@/domains/conversation/features/conversation-activity/infrastructure/conversationActivityGateway';
 
 vi.mock('@/domains/model-configuration', () => ({
   readAuxiliaryPurposeExecutionBinding: () => ({ modelId: 'title', reasoningEffort: null }),
@@ -15,15 +15,15 @@ vi.mock('@/domains/model-configuration', () => ({
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('八段对话、独立审阅和自动标题同时开流时各用独立主机，总览仍从原地址读取', async () => {
+it('八段对话、独立审阅和自动标题同时开流时各用独立主机，对话状态仍从原地址读取', async () => {
   setActivePinia(createPinia());
   vi.stubGlobal('window', { electronAPI: { invoke: async () => ({ port: 3101, token: 'test-token' }) } });
   const streams: URL[] = [];
   const finish: Array<() => void> = [];
-  const summary = { generated_at: 100, since: 0, projects: [], needs_user_count: 0, unavailable: [] };
+  const activity = { conversations: [] };
   const network = vi.fn<typeof fetch>(async input => {
     const url = new URL(String(input));
-    if (url.pathname === '/api/v1/workbench/summary') return Response.json(summary);
+    if (url.pathname === '/api/v1/conversation/activity') return Response.json(activity);
 
     streams.push(url);
     const id = String(streams.length);
@@ -32,7 +32,7 @@ it('八段对话、独立审阅和自动标题同时开流时各用独立主机�
       : createSSETransportEndEvent(`end-${id}`, `conv-${id}`, `turn-${id}`, {
           execution_id: `exec-${id}`, reason: 'complete',
         });
-    // 只先返回响应头，直到总览读完才放行所有 SSE 的结束帧。
+    // 只先返回响应头，直到对话状态读完才放行所有 SSE 的结束帧。
     return new Response(new ReadableStream<Uint8Array>({
       start(controller) {
         finish.push(() => {
@@ -61,9 +61,8 @@ it('八段对话、独立审阅和自动标题同时开流时各用独立主机�
   const title = runOneShot(PromptKeys.CONVERSATION_TITLE, { userText: '生成计划' });
 
   await vi.waitFor(() => expect(streams).toHaveLength(10));
-  await refreshWorkbench();
-  expect(useWorkbenchStore().summary).toEqual(summary);
-  expect(network.mock.calls.map(([url]) => url)).toContain('http://127.0.0.1:3101/api/v1/workbench/summary');
+  await expect(readConversationActivityList()).resolves.toEqual(activity);
+  expect(network.mock.calls.map(([url]) => url)).toContain('http://127.0.0.1:3101/api/v1/conversation/activity');
   expect(new Set(streams.map(url => url.hostname)).size).toBe(streams.length);
   for (const url of streams) {
     expect(url.hostname).toMatch(/^[^.]+\.localhost$/);

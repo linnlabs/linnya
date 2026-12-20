@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 
 import { useAssistantStore } from './assistantStore';
+import { useInteractiveRunStore } from '../features/interactive-run';
 import { cancelAssistantActivity } from '../services/orchestration/cancelAssistantActivity';
 import { useConversationState } from './conversationState';
 import {
@@ -141,7 +142,8 @@ describe('assistantStore interrupted follow-up e2e regression', () => {
     conversation.messages = baseMessages();
 
     const firstController = new AbortController();
-    assistantStore.startInteractiveRun(firstController);
+    const runs = useInteractiveRunStore();
+    runs.beginStart(conversationId, firstController);
 
     await useConversationProjectionActions().handleSseEvent(conversationId, {
       type: 'final_answer_chunk',
@@ -186,7 +188,7 @@ describe('assistantStore interrupted follow-up e2e regression', () => {
     ]);
 
     const secondController = new AbortController();
-    assistantStore.startInteractiveRun(secondController);
+    runs.beginStart(conversationId, secondController);
 
     await useConversationProjectionActions().handleSseEvent(conversationId, {
       type: 'final_answer_chunk',
