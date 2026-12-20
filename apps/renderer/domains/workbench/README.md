@@ -1,31 +1,38 @@
-# Workbench（跨项目工作台）
+# Workbench（跨项目总览）
 
-按项目显示进展、正在进行的工作和需要用户处理的事。数据来自 `GET /api/v1/workbench/summary`，规则见[读取层](../../../../src/app-hosts/linnya/application/workbench/README.md)；这里只负责取数、分组和显示。
+跨项目总览页面（代码标识沿用 `workbench`，界面文字统一为“总览”）。按项目汇总状态、任务进度、正在进行的工作、异常、昨天以来的产出，以及按动作分组的待办清单。数据来自 `GET /api/v1/workbench/summary` 及配套的就地处理接口，合同见 [`packages/schemas/src/workbench.ts`](../../../../packages/schemas/src/workbench.ts)，后端读取规则见[读取层](../../../../src/app-hosts/linnya/application/workbench/README.md)。
 
 ## 边界
 
-- 本 domain 不引用其他 domain。运行步骤与审批原因的说法归 Conversation，时间的写法归本地化，跳转归导航，都经 `definitions/workbenchPresentation.ts` 的 `WORKBENCH_PRESENTATION_KEY` 由 [`WorkbenchPage`](../../app/pages/WorkbenchPage/) 提供。
-- 会让工作台过时、但 Host 不转发的事件（文档改动、定时任务、插件启停）由 [`app/workflows/workbench`](../../app/workflows/workbench/) 接上。
-- 决策卡收起时只用汇总中的 `PendingDecision` 摘要，角标刷新也不读取材料。展开后页面通过 `decision` 插槽按卡号读取完整卡片，就地显示 Conversation 的卡片组件。读取时显示骨架，失败可重试，收起取消读取。材料变化后由详情接收最新卡片并重新确认。
-- 不在这里回答问题、批准命令或改任务状态。这些都打开它原来的地方。
+- 本 domain 不引用其他 domain。Agent 名、步骤说法、审批与异常原因由 [`WorkbenchPage`](../../app/pages/WorkbenchPage/) 通过 `WORKBENCH_PRESENTATION_KEY` 注入；决策卡、问卷、命令审批、进展摘录与只读文档缩略图均由页面经插槽传入。
+- 会让总览过时、但 Host 不转发的事件（文档改动、定时任务、插件启停）由 [`app/workflows/workbench`](../../app/workflows/workbench/) 接上。
+- 业务规则全部放在 `functions/`，接口与提交放在 `adapters/` 和 `orchestration/`，界面状态与未提交草稿放在 `store/`，`ui/` 组件只做展示。
 
-## 显示规则
+## 显示与交互规则
 
-- 一个项目一张卡。有事、在跑或有异常的项目展开显示。最近一天更新过、有进展文档或产出可看的也展开：活刚做完时，用户回来正是要看进展。其余收成一行，点开可看详情。
-- 正在跑的和要处理的都没有时，卡片不画这两栏。
-- 失败与中断单独一栏，不计入“需要你”。打开过那段对话后就不再显示，已看记录与侧栏红点共用。真实待办不能关掉，办完自然消失。
-- 每个列表先显示前几条，其余点“展开”。展开的项目、列表和滚动位置记在 `store/workbenchViewStore.ts`，从别处返回时还原；重启后清空。
-- 有来源没读到时，顶部说明是哪几类并给“重新读取”，对应位置写“未读取”，不显示成零，也不说“没有事”或“没有动静”。单份进展文档读不出来时仍显示文档名，正文处写“未读取”；只有待确认修订数读不出来时仍显示文档内容与入口，数量处说明未读取。侧栏没有已知待办时写“未读取”，有则照常显示已知的数字。
-- 重读失败时留着上次的内容，顶部写明是什么时候读到的；期间到达的变化照样补读。整次结果不是最新时，待办和运行的空栏也按“未读取”说明，不当成确定的“没有”。
-- 不显示命令原文、本机路径、模型和内部工具名。
+- **双栏结构**：左栏放项目两列网格与“昨天以来”产出，右栏宽 340px 吸顶放按动作分组的待办（`停下等你`、`等你选择`、`等你接手`、`等你验收`）。
+- **左栏原地切换**：点待办行或项目块（点项目名仍打开项目概览）在左栏原地切换为待办面板或项目面板，右栏保持不动；关闭后恢复滚动位置与焦点。
+- **就地处理**：
+  - 决策卡：挂载 `DecisionCard`（`placement="workbench"`）。
+  - 提问：`question_count !== null` 时按 `runId` 读全文（`GET /api/v1/workbench/questions/:runId`），复用对话的问卷题目与动作组件提交/跳过（`POST …/answer`），并关闭 Escape 跳过以免与关闭面板冲突；`question_count === null` 给打开原对话入口。
+  - 命令审批：挂载对话的 `CommandApprovalPanel`（按对话筛选）。
+  - 待审核任务：展示交付说明与最多 3 份真实只读预览缩略图，就地通过或退回并说明（`POST /api/v1/workbench/tasks/review`），`request_id` 每次提交生成、失败重试沿用；409 冲突提示“内容刚刚变了，请重新查看”并重读。
+  - 项目状态：项目面板内支持修改/保存/清除项目状态词与一句话说明（`PUT/DELETE /api/v1/workbench/projects/:projectId/status`），以及指定/更换/取消进展文档。
+- **外部变化与草稿**：正在查看的待办在别处处理后留在面板并提示“这件事已经处理了”，不突然跳走；问卷已选答案与任务退回说明在切走再切回时保留，应用重启后清空。
+- **昨天以来**：统计任务完成数与文档产出数，展示最多 3 份 `at >= since` 且不与项目块底行重复的真实只读预览缩略图（进入视口挂载、离开释放，读不出时回退类型图标与标题）。
+- **来源缺失与重读失败**：沿用未读取语义，顶部提示缺失来源并给“重新读取”，对应位置写“未读取”，不把未知显示成 0 或“没有等你处理的事”。
 
 ## 取数
 
-`orchestration/startWorkbenchLifecycle.ts` 在应用启动时开始，先订阅再读。“需要你”的变化随时重读，侧栏角标要用；只换工具步骤时，工作台打开且窗口可见才读。同一时刻只有一个请求，期间的变化在结束后补读一次。
+`orchestration/startWorkbenchLifecycle.ts` 在应用启动时开始，先订阅再读。“需要你”的变化随时重读以驱动侧栏角标；只换工具步骤时，总览打开且窗口可见才读。同一时刻只有一个汇总请求，期间到达的变化在结束后补读一次。
 
 ## 文件
 
-- `functions/`：项目分组、已看异常的过滤、待办的说法，纯函数。
-- `store/`：`workbenchStore` 是最近一次汇总，`workbenchViewStore` 是展开与滚动。
-- `testing/workbenchScenarios.ts`：合成场景（忙碌、没有任务表、全部安静、空、部分来源读不到）。改外观时先用它们看效果，见 [Desktop 探针](../../../../scripts/development/features/desktop-probe/README.md)。
-- 业务测试在 `app/pages/WorkbenchPage/WorkbenchPage.integration.test.ts`，覆盖整次重读失败与部分来源失败时的空栏文案。
+- `adapters/`：HTTP 客户端与 `WorkbenchHttpError`（区分 409 冲突）。
+- `definitions/`：中英文文案目录（`workbenchMessageCatalog.ts`）与 presentation / target 合同。
+- `functions/`：项目活跃/安静切分、已看异常过滤、待办排序分组、进度与昨天以来纯投影。
+- `orchestration/`：汇总刷新、生命周期订阅、项目状态保存/清除、待审核任务幂等提交。
+- `store/`：`workbenchStore` 保存最近一次汇总，`workbenchViewStore` 保存滚动位置、打开的面板与表单草稿。
+- `ui/`：`OverviewView`、`OverviewProjectBlock`、`OverviewProjectPanel`、`OverviewNeedRail`、`OverviewNeedRow`、`OverviewNeedPanel`、`OverviewOutputThumb`、`OverviewStatusBadge`、`OverviewProjectProgress`，以及复用的 `ProgressDocumentDialog`、`WorkbenchRunRow`、`WorkbenchNoticeList`、`WorkbenchTaskCounts`。
+- `testing/workbenchScenarios.ts`：符合最新合同的合成场景（含逾期、已误期、无状态、长文本、来源缺失、30 件待办、25 个项目等），供集成测试与开发夹具验收共用。
+- 业务测试在 `app/pages/WorkbenchPage/WorkbenchPage.integration.test.ts`。

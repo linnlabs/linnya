@@ -1,8 +1,36 @@
-import { WorkbenchSummarySchema, type WorkbenchSummary } from '@app/schemas/workbench';
+import {
+  WorkbenchProjectStatusInputSchema,
+  WorkbenchQuestionAnswerSchema,
+  WorkbenchQuestionDetailSchema,
+  WorkbenchSummarySchema,
+  WorkbenchTaskReviewSchema,
+  type WorkbenchProjectStatusInput,
+  type WorkbenchQuestionAnswer,
+  type WorkbenchQuestionDetail,
+  type WorkbenchSummary,
+  type WorkbenchTaskReview,
+} from '@app/schemas/workbench';
+import { isRecord } from '@linnya/foundation';
 import { apiFetch, getApiBaseUrl } from '@shared/services/aiService/common';
 
 /** App Server 的失效信号：只说“变了”，界面据此重读，不带数据。 */
 const WORKBENCH_CHANGED_CHANNEL = 'workbench-changed';
+
+export class WorkbenchHttpError extends Error {
+  readonly status: number;
+  readonly code: string | null;
+
+  constructor(status: number, path: string, code: string | null = null) {
+    super(code ? `HTTP ${status}: workbench${path} (${code})` : `HTTP ${status}: workbench${path}`);
+    this.name = 'WorkbenchHttpError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function isWorkbenchConflictError(error: unknown): boolean {
+  return error instanceof WorkbenchHttpError && error.status === 409;
+}
 
 export async function readWorkbenchSummary(): Promise<WorkbenchSummary> {
   const response = await request('/summary');
@@ -22,14 +50,70 @@ export async function clearProgressDocument(projectId: string): Promise<void> {
   await request(`/projects/${encodeURIComponent(projectId)}/progress-document`, { method: 'DELETE' });
 }
 
-/** `stepOnly`：只是某个运行换了一步工具，正在看工作台时才值得重读。 */
+export async function setProjectStatus(projectId: string, input: WorkbenchProjectStatusInput): Promise<void> {
+  const validated = WorkbenchProjectStatusInputSchema.parse(input);
+  await request(`/projects/${encodeURIComponent(projectId)}/status`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(validated),
+  });
+}
+
+export async function clearProjectStatus(projectId: string): Promise<void> {
+  await request(`/projects/${encodeURIComponent(projectId)}/status`, { method: 'DELETE' });
+}
+
+export async function readWorkbenchQuestion(
+  runId: string,
+  signal?: AbortSignal,
+): Promise<WorkbenchQuestionDetail> {
+  const response = await request(`/questions/${encodeURIComponent(runId)}`, { signal });
+  return WorkbenchQuestionDetailSchema.parse(await response.json());
+}
+
+export async function answerWorkbenchQuestion(
+  runId: string,
+  body: WorkbenchQuestionAnswer,
+): Promise<void> {
+  const validated = WorkbenchQuestionAnswerSchema.parse(body);
+  await request(`/questions/${encodeURIComponent(runId)}/answer`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(validated),
+  });
+}
+
+export async function reviewWorkbenchTask(body: WorkbenchTaskReview): Promise<void> {
+  const validated = WorkbenchTaskReviewSchema.parse(body);
+  await request('/tasks/review', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(validated),
+  });
+}
+
+/** `stepOnly`：只是某个运行换了一步工具，正在看总览时才值得重读。 */
 export function subscribeWorkbenchChanged(listener: (stepOnly: boolean) => void): () => void {
   return window.electronAPI.on(WORKBENCH_CHANGED_CHANNEL, (stepOnly: unknown) => listener(stepOnly === true))
     ?? (() => undefined);
 }
 
+async function readErrorCode(response: Response): Promise<string | null> {
+  try {
+    const payload: unknown = await response.json();
+    if (isRecord(payload) && typeof payload.code === 'string' && payload.code.length > 0) {
+      return payload.code;
+    }
+  } catch {
+    // 响应体可能为空或非 JSON。
+  }
+  return null;
+}
+
 async function request(path: string, init?: RequestInit): Promise<Response> {
   const response = await apiFetch(`${await getApiBaseUrl()}/api/v1/workbench${path}`, init);
-  if (!response.ok) throw new Error(`HTTP ${response.status}: workbench${path}`);
+  if (!response.ok) {
+    throw new WorkbenchHttpError(response.status, path, await readErrorCode(response));
+  }
   return response;
 }

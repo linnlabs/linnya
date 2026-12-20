@@ -1,7 +1,8 @@
 <!--
   apps/renderer/app/pages/WorkbenchPage/WorkbenchPage.vue
 
-  工作台页面：装配 workbench 领域的整页视图，把 Agent 与工具的说法、文档摘要渲染和“点开原处”接到各自 owner。
+  总览页面：装配 workbench 领域的整页视图，把 Agent 与工具的说法、文档摘要与只读预览、
+  决策卡、问卷、命令审批和“点开原处”接到各自 owner。
 -->
 <template>
   <WorkbenchView
@@ -13,16 +14,52 @@
     @choose-progress="chooseProgress"
     @clear-progress="project => saveProgress(() => clearProgressDocument(project.project_id))"
   >
-    <template #excerpt="{ markdown }"><MarkstreamRenderer :content="markdown" /></template>
-    <template v-if="decisionCardPort" #decision="{ card }">
+    <template #excerpt="{ markdown }">
+      <MarkstreamRenderer :content="markdown" />
+    </template>
+
+    <template v-if="decisionCardPort" #decision="{ card, onAnswered }">
       <WorkbenchDecisionDetail
         :key="card.id"
         :card-id="card.id"
         :working="statusOf(card.conversation_id) === 'running'"
         :port="decisionCardPort"
+        @answered="onAnswered"
+      />
+    </template>
+
+    <template #question="{ item, onCompleted }">
+      <WorkbenchQuestionDetail
+        v-if="item.need.kind === 'question'"
+        :key="item.key"
+        :need-key="item.key"
+        :run-id="item.need.run_id"
+        @completed="onCompleted"
+      />
+    </template>
+
+    <template #approval="{ item, onCompleted }">
+      <WorkbenchApprovalDetail
+        v-if="item.need.kind === 'approval'"
+        :key="item.key"
+        :conversation-id="item.need.conversation_id"
+        :title="item.title"
+        :open-target="item.openTarget"
+        @completed="onCompleted"
+        @open="openTarget"
+      />
+    </template>
+
+    <template #preview="{ projectId, documentId, title, documentType }">
+      <DocumentPreviewThumbnail
+        :project-id="projectId"
+        :document-id="documentId"
+        :title="title"
+        :document-type="documentType"
       />
     </template>
   </WorkbenchView>
+
   <ProgressDocumentDialog
     :visible="choosing !== null"
     :current-document-id="choosing?.progress?.document_node_id ?? null"
@@ -39,6 +76,7 @@ import type { WorkbenchProject } from '@app/schemas/workbench';
 import { errorToString } from '@linnya/foundation';
 import { queryDocumentReferences } from '@plugin/renderer/documentReferences';
 import { useNotificationStore } from '@/app/notification';
+import { DocumentPreviewThumbnail } from '@/app/workflows/document-preview';
 import { useConversationRunStatus, useInterruptionSeen } from '@/domains/conversation/features/conversation-activity';
 import { findDecisionCardPort } from '@/domains/conversation/features/decision-cards';
 import {
@@ -53,12 +91,16 @@ import {
   WORKBENCH_PRESENTATION_KEY,
   WorkbenchView,
 } from '@/domains/workbench';
+import WorkbenchApprovalDetail from './WorkbenchApprovalDetail.vue';
 import WorkbenchDecisionDetail from './WorkbenchDecisionDetail.vue';
+import WorkbenchQuestionDetail from './WorkbenchQuestionDetail.vue';
 import { useWorkbenchNavigation } from './orchestration/useWorkbenchNavigation';
 import { useWorkbenchPresentation } from './orchestration/useWorkbenchPresentation';
 
-/** 摘要用对话正文的同一个渲染器，标题、列表、链接的样子一致。 */
-const MarkstreamRenderer = defineAsyncComponent(() => import('@/domains/conversation/ui/message/components/MarkstreamRenderer.vue'));
+/** 进展文档摘录用对话正文的同一个渲染器，标题、列表、链接的样子一致。 */
+const MarkstreamRenderer = defineAsyncComponent(
+  () => import('@/domains/conversation/ui/message/components/MarkstreamRenderer.vue'),
+);
 
 defineProps<{ readonly scene: { readonly returning: boolean } }>();
 
@@ -73,9 +115,10 @@ provide(WORKBENCH_PRESENTATION_KEY, useWorkbenchPresentation());
 
 // 运行的失败和中断与侧栏记号共用“看过”的记录；定时任务暂停不属于某次运行，恢复之前一直提示。
 const isInterruptionSeen = useInterruptionSeen();
-const summary = computed(() => store.summary && hideSeenNotices(store.summary, notice =>
+const summary = computed(() => store.summary && hideSeenNotices(store.summary, notice => (
   notice.conversation_id !== null
-  && isInterruptionSeen({ conversationId: notice.conversation_id, runId: notice.id, endedAt: notice.at })));
+  && isInterruptionSeen({ conversationId: notice.conversation_id, runId: notice.id, endedAt: notice.at })
+)));
 
 const decisionCardPort = findDecisionCardPort();
 const { statusOf } = useConversationRunStatus();

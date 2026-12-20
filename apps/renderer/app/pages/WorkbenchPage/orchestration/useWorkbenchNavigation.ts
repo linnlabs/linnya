@@ -6,7 +6,7 @@ import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLoc
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import { readDocumentReference } from '@plugin/renderer/documentReferences';
 
-/** 工作台每一项点开后回到原处，并在标题栏留下“返回工作台”。 */
+/** 总览每一项点开后回到原处，并在标题栏留下“返回总览”。 */
 export function useWorkbenchNavigation() {
   const navigation = getWorkspaceNavigationPort();
   const returnStore = useWorkbenchReturnStore();
@@ -23,6 +23,9 @@ export function useWorkbenchNavigation() {
           ...(target.decisionCardId ? { decisionCardId: target.decisionCardId } : {}),
         });
         return;
+      case 'new-conversation':
+        await navigation.openDraftConversation({ kind: 'project', projectId: target.projectId });
+        return;
       case 'project':
         await navigation.openProjectOverview(target.projectId);
         return;
@@ -35,7 +38,7 @@ export function useWorkbenchNavigation() {
     }
   }
 
-  /** 工作台只给文档身份；类型、现名在点开时现查，列表显示之后改过名也能打开。 */
+  /** 总览只给文档身份；类型、现名在点开时现查，列表显示之后改过名也能打开。 */
   async function openWorkbenchDocument(target: Extract<WorkbenchTarget, { kind: 'document' | 'record' }>): Promise<void> {
     const current = await readDocumentReference({ projectId: target.projectId, documentId: target.documentId });
     if (!current.nodeType) {

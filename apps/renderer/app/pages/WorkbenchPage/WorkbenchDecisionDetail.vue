@@ -15,6 +15,11 @@ import { useWorkbenchLocalization } from '@/domains/workbench';
 import { useWorkbenchDecisionDetail } from './orchestration/useWorkbenchDecisionDetail';
 
 const props = defineProps<{ cardId: string; working: boolean; port: DecisionCardPort }>();
+const emit = defineEmits<{ answered: [] }>();
 const { workbenchMessage } = useWorkbenchLocalization();
-const { card, failed, read, update } = useWorkbenchDecisionDetail(props.cardId, props.port);
+const { card, failed, read, update } = useWorkbenchDecisionDetail(
+  props.cardId,
+  props.port,
+  () => emit('answered'),
+);
 </script>
