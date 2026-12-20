@@ -15,7 +15,7 @@ import {
 
 const contentRow = z.object({ content_json: z.string() });
 export const emptyBaseDocument = emptyContentSchema.parse({ formatVersion: 1, views: [] });
-class BaseTableUnavailable extends Error {
+export class BaseTableUnavailable extends Error {
   readonly code = 'table_unavailable';
 }
 export function requireBaseProject(

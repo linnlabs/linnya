@@ -30,6 +30,8 @@ const review = noteAuthor.extend({
   action: z.enum(['return', 'approve', 'reclaim', 'cancel']),
   note: z.string(),
 });
+// 早期审核没有记录时刻，按原始事实保留空值。
+const datedReview = review.extend({ at: z.number().nullable() });
 export function latestPageReviews(
   db: PluginSqliteDatabasePort,
   table: string,
@@ -37,7 +39,7 @@ export function latestPageReviews(
 ) {
   const rows = db
     .prepare(
-      `SELECT h.row_id AS rowId, h.version, h.action, h.note, h.author_label AS authorLabel,
+      `SELECT h.row_id AS rowId, h.version, h.action, h.note, h.created_at AS at, h.author_label AS authorLabel,
       h.author_conversation_id AS authorConversationId FROM json_each(?) page
     JOIN base_task_reviews h ON h.table_id=? AND h.row_id=page.value AND h.version=(
       SELECT max(latest.version) FROM base_task_reviews latest WHERE latest.table_id=h.table_id AND latest.row_id=h.row_id
@@ -46,7 +48,7 @@ export function latestPageReviews(
     .all(JSON.stringify(ids), table);
   return new Map(
     rows.map(raw => {
-      const result = review.parse(raw);
+      const result = datedReview.parse(raw);
       return [result.rowId, result];
     })
   );

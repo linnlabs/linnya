@@ -8,6 +8,7 @@ import type { HiddenWorkerDefinition } from './hiddenWorkerRuntime';
 import type { BackendPluginCliContribution } from './pluginCli';
 import type { SandboxJsonValue, SandboxProfile } from './sandboxRuntime';
 import type { ProjectWorkItemContribution } from './projectWorkItems';
+export type * from './projectWorkItems';
 
 export type BackendPluginMeta = PluginMeta;
 

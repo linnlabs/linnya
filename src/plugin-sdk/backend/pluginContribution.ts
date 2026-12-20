@@ -51,6 +51,10 @@ export type {
   ProjectWorkItemContribution,
   ProjectWorkItemCounts,
   ProjectWorkItemNeed,
+  ProjectWorkItemDeliverable,
+  ProjectWorkItemPeriod,
+  ProjectWorkItemReview,
+  ProjectWorkItemReviewResult,
   ProjectWorkItems,
 } from '@linnya/plugin-host-contract/backend/projectWorkItems';
 export type {

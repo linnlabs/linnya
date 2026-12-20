@@ -257,12 +257,17 @@ export function createSqliteRecordPort(
       if (!row || !active(row.containerId)) return { entries: [], nextBefore: null };
       return readRecordHistory(db, project, id, page);
     }).deferred,
-    readValuesChangedAt: db.transaction((ids: readonly string[]) =>
-      readRecordValueChanges(db, ids.filter(id => {
-        const row = lookup.get(id);
-        return !!row && active(row.containerId);
-      }))
-    ).deferred,
+    readValuesChangedAt: db.transaction((ids: readonly string[], fieldId?: string) => {
+      // 同表成批读取时只核对一次容器归属，不能为每一行再打开一次文档或翻阅历史。
+      const rows = db.prepare<[{ ids: string; field: string | null }], { id: string; container: string }>(`
+        SELECT r.id, r.container_id AS container FROM json_each($ids) ids
+        JOIN semantic_records r ON r.id=ids.value
+        WHERE $field IS NULL OR ${recordFieldVisible('r.id', "'record'", '$field')}
+      `).all({ ids: JSON.stringify(ids), field: fieldId ?? null });
+      const containers = new Set(rows.map(row => row.container));
+      const visible = new Set([...containers].filter(active));
+      return readRecordValueChanges(db, rows.filter(row => visible.has(row.container)).map(row => row.id), fieldId);
+    }).deferred,
     readCellSource: db.transaction((id: string, fieldId: string) => {
       const row = lookup.get(id);
       if (!row || !active(row.containerId)) return null;
