@@ -63,7 +63,7 @@
     "undici": "6.29.1"
   },
   "devDependencies": {
-    "@linnlabs/linnkit": "0.51.5",
+    "@linnlabs/linnkit": "0.51.6",
     "@types/node": "^24.3.0",
     "tsup": "^8.0.0",
     "tsx": "^4.20.3",
