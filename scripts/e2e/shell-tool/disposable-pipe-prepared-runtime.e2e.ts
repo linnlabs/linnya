@@ -418,11 +418,14 @@ async function runCancellationScenario(storageRoot: string): Promise<void> {
     generationId: OWNER_GENERATION,
     lifecycle: 'active',
     reservedCount: 0,
+    queuedCount: 0,
     startingCount: 0,
     runningCount: 0,
     stoppingCount: 0,
+    agentRunStopBarrierCount: 0,
     pendingHandleDecisionCount: 0,
     terminalReplayCount: 1,
+    expiredHandleCount: 0,
   });
 }
 

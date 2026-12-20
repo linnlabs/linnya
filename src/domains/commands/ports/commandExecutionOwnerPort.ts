@@ -42,8 +42,14 @@ export interface CommandExecutionOwnerPort {
     readonly agentRunId: CommandAgentRunId;
   }): void;
 
+  /**
+   * 运行名额已满时先排队，按先来先得启动；停止运行、删除对话或结束 owner 会把它从队列撤下。
+   * 排队到期仍无名额则以 `capacity_unavailable` 拒绝，此时 prepareRuntime 从未被调用。
+   */
   claimAndStart(input: {
     readonly binding: CommandExecutionOwnerBindingV1;
+    /** 最多排队多久；生产入口传这条命令自己的总时限，省略时按默认总时限。 */
+    readonly maximumQueueWaitMs?: number;
     readonly prepareRuntime: () => PreparedCommandExecutionRuntime;
   }): Promise<CommandExecutionStartResult>;
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  SHELL_HARD_TIMEOUT_DEFAULT_SECONDS,
   CommandOwnerGenerationIdSchema,
   CommandProcessHandleSchema,
   hasSameCommandExecutionIdentity,
@@ -38,11 +39,12 @@ import {
   type PreparedCommandExecutionRuntime,
   type ProcessCancellationRequestV1,
   type ProcessOwnerLifecycle,
-  COMMAND_MAXIMUM_ACTIVE_EXECUTIONS,
+  COMMAND_MINIMUM_ACTIVE_EXECUTION_LIMIT,
 } from '../../../../../../domains/commands';
 import type { LocalCommandExecutionEntry } from '../definitions/localCommandExecutionEntry';
 import { LocalCommandExecutionOwnerError } from '../definitions/localCommandExecutionOwnerError';
 import { createLocalCommandExecutionEntry } from '../functions/createLocalCommandExecutionEntry';
+import { createLocalCommandStartQueue } from '../functions/createLocalCommandStartQueue';
 import {
   createLocalCommandTerminalReplayRegistry,
   type LocalCommandTerminalReplay,
@@ -78,11 +80,15 @@ export function createLocalCommandExecutionOwner(input: {
   const createProcessHandle = input.createProcessHandle ?? defaultProcessHandle;
   const now = input.now ?? Date.now;
   const maximumActiveExecutions = input.maximumActiveExecutions
-    ?? COMMAND_MAXIMUM_ACTIVE_EXECUTIONS;
+    ?? COMMAND_MINIMUM_ACTIVE_EXECUTION_LIMIT;
   if (!Number.isSafeInteger(maximumActiveExecutions) || maximumActiveExecutions <= 0) {
     throw new Error('maximumActiveExecutions must be a positive safe integer');
   }
   const entries = new Map<string, LocalCommandExecutionEntry>();
+  const startQueue = createLocalCommandStartQueue({
+    maximumActiveExecutions,
+    readActiveEntries: () => entries.values(),
+  });
   const terminalReplays = createLocalCommandTerminalReplayRegistry({ now });
   const stoppingConversations = new Set<CommandConversationId>();
   const stoppingAgentRuns = new Set<string>();
@@ -172,10 +178,16 @@ export function createLocalCommandExecutionOwner(input: {
     return terminalReplays.discardPending(binding);
   }
 
+  /** 活动记录的唯一移除点：名额随记录一起腾出，排队的命令在同一步补上。 */
+  function removeActiveEntry(entry: LocalCommandExecutionEntry): void {
+    entries.delete(entry.binding.identity.command_execution_id);
+    startQueue.onEntryRemoved(entry);
+  }
+
   function settleReleased(entry: LocalCommandExecutionEntry): void {
     if (entry.settlementPublished) return;
     if (entries.get(entry.binding.identity.command_execution_id) === entry) {
-      entries.delete(entry.binding.identity.command_execution_id);
+      removeActiveEntry(entry);
     }
     entry.settlementPublished = true;
     entry.runtime = undefined;
@@ -250,7 +262,7 @@ export function createLocalCommandExecutionOwner(input: {
           // 直到调用方明确 publish 或 discard，不能让刚准备返回的 handle 瞬间变 unknown。
           terminalReplays.stagePending(terminalRecord);
         }
-        entries.delete(entry.binding.identity.command_execution_id);
+        removeActiveEntry(entry);
       }
       entry.settlementPublished = true;
       entry.runtime = undefined;
@@ -325,7 +337,7 @@ export function createLocalCommandExecutionOwner(input: {
     stoppingConversations.add(conversationId);
     for (const entry of entries.values()) {
       if (entry.binding.identity.conversation_id !== conversationId) continue;
-      if (entry.state === 'reserved') {
+      if (entry.state === 'reserved' || entry.state === 'queued') {
         settleReservedForOwnerEnd(entry);
         continue;
       }
@@ -351,7 +363,7 @@ export function createLocalCommandExecutionOwner(input: {
         entry.binding.identity.conversation_id !== input.conversationId
         || entry.binding.identity.agent_run_id !== input.agentRunId
       ) continue;
-      if (entry.state === 'reserved') {
+      if (entry.state === 'reserved' || entry.state === 'queued') {
         settleReservedForOwnerEnd(entry);
         continue;
       }
@@ -592,9 +604,6 @@ export function createLocalCommandExecutionOwner(input: {
             agentRunId: request.identity.agent_run_id,
           })),
         executionAlreadyExists: entries.has(executionId),
-        // reserve 是同步线性化点。Map 中只存在四类活动项，因此这里同时覆盖审批等待、
-        // 启动、运行和可信收尾，且并发调用不能一起穿过上限。
-        capacityReached: entries.size >= maximumActiveExecutions,
       });
       if (acceptance.status === 'rejected') return acceptance;
 
@@ -657,9 +666,23 @@ export function createLocalCommandExecutionOwner(input: {
         return { status: 'rejected', code: 'unknown_reservation' };
       }
 
+      if (!startQueue.tryStart(entry)) {
+        const outcome = await startQueue.waitForSlot(
+          entry,
+          request.maximumQueueWaitMs ?? SHELL_HARD_TIMEOUT_DEFAULT_SECONDS * 1_000,
+        );
+        if (outcome === 'withdrawn') {
+          // 排队期间只有停止运行、删除对话或结束 owner 会撤下命令，三者都已形成“未启动”终态。
+          return { status: 'rejected', code: 'conversation_stopping' };
+        }
+        if (outcome === 'timed_out') {
+          settleReleased(entry);
+          return { status: 'rejected', code: 'capacity_unavailable' };
+        }
+      }
+
       // prepareRuntime 必须同步且不得创建 OS 资源。owner 先保存 runtime，再允许 start 内 spawn；
       // 这样启动握手、reader 或平台 setup 失败时，停止与终态仍有明确 owner。
-      entry.state = 'starting';
       let runtime: PreparedCommandExecutionRuntime;
       try {
         runtime = request.prepareRuntime();
@@ -883,6 +906,7 @@ export function createLocalCommandExecutionOwner(input: {
     readActivitySnapshot() {
       const counts: Record<CommandExecutionActivityState, number> = {
         reserved: 0,
+        queued: 0,
         starting: 0,
         running: 0,
         stopping: 0,
@@ -893,6 +917,7 @@ export function createLocalCommandExecutionOwner(input: {
         generationId,
         lifecycle,
         reservedCount: counts.reserved,
+        queuedCount: counts.queued,
         startingCount: counts.starting,
         runningCount: counts.running,
         stoppingCount: counts.stopping,

@@ -12,11 +12,19 @@ import type { CommandSettledTextOutput } from '../../../definitions/commandSettl
 import type { ProcessOwnerLifecycle } from './processOwnerState';
 import type { CommandExecutionInteractionCapability } from './processInput';
 
-/** Validation 109 在 8 GiB Windows 普通用户环境冻结的 App 活跃命令保护线。 */
-export const COMMAND_MAXIMUM_ACTIVE_EXECUTIONS = 4;
+/** Validation 109 在 8 GiB Windows 普通用户环境冻结的保护线；内存更小的机器也不再往下降。 */
+export const COMMAND_MINIMUM_ACTIVE_EXECUTION_LIMIT = 4;
 
+/** 容量实测只覆盖到 16 条并行（macOS 峰值约 2.8 GB，不含命令自身的负载），内存再大也不外推。 */
+export const COMMAND_MAXIMUM_ACTIVE_EXECUTION_LIMIT = 16;
+
+/**
+ * `reserved` 只登记了业务身份，等批准多久都不持有系统资源；`queued` 已获授权，正在等名额。
+ * 这两个状态不占运行名额，其余三个都已经或即将持有进程资源。
+ */
 export type CommandExecutionActivityState =
   | 'reserved'
+  | 'queued'
   | 'starting'
   | 'running'
   | 'stopping';
@@ -26,8 +34,7 @@ export type CommandExecutionReservationRejectionCode =
   | 'owner_ended'
   | 'scope_mismatch'
   | 'conversation_stopping'
-  | 'duplicate_execution'
-  | 'capacity_unavailable';
+  | 'duplicate_execution';
 
 export type CommandExecutionStartRejectionCode =
   | 'owner_ending'
@@ -35,7 +42,9 @@ export type CommandExecutionStartRejectionCode =
   | 'scope_mismatch'
   | 'conversation_stopping'
   | 'unknown_reservation'
-  | 'incompatible_state';
+  | 'incompatible_state'
+  /** 排队等到期限仍没有空名额；命令从未启动，reservation 已经释放。 */
+  | 'capacity_unavailable';
 
 export type CommandExecutionReleaseRejectionCode =
   | 'scope_mismatch'
@@ -121,6 +130,8 @@ export interface CommandExecutionOwnerActivitySnapshot {
   readonly generationId: CommandOwnerGenerationId;
   readonly lifecycle: ProcessOwnerLifecycle;
   readonly reservedCount: number;
+  /** 已获授权、正在等运行名额；不持有平台资源。 */
+  readonly queuedCount: number;
   readonly startingCount: number;
   readonly runningCount: number;
   readonly stoppingCount: number;

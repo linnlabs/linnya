@@ -132,110 +132,156 @@ function reserve(owner: ReturnType<typeof createOwner>, identity: CommandExecuti
   return result.binding;
 }
 
+/** 一条由测试决定何时退出的命令，默认各属不同对话和运行。 */
+function createControlledCommand(owner: ReturnType<typeof createOwner>) {
+  const identity = createIdentity({
+    conversationId: `slot-conversation-${randomUUID()}`,
+    agentRunId: `slot-run-${randomUUID()}`,
+  });
+  const binding = reserve(owner, identity);
+  const terminal = createDeferred<CommandExecutionTerminalV1>();
+  const stopRequested = createDeferred<void>();
+  let prepared = 0;
+  return {
+    identity,
+    stopRequested: stopRequested.promise,
+    prepareCount: () => prepared,
+    exit: (cause: 'natural_exit' | 'owner_ended' = 'natural_exit') => (
+      terminal.resolve(createTerminal({ identity, cause }))
+    ),
+    start: (maximumQueueWaitMs?: number) => owner.claimAndStart({
+      binding,
+      ...(maximumQueueWaitMs === undefined ? {} : { maximumQueueWaitMs }),
+      prepareRuntime: () => {
+        prepared += 1;
+        return {
+          interaction: CLOSED_COMMAND_EXECUTION_INTERACTION,
+          outputObservation: createOutputObservation(),
+          settledTextOutput: unavailableSettledTextOutput(),
+          terminal: terminal.promise,
+          async start() { return { status: 'running', startedAtMs: 200 }; },
+          async stopAndWait() {
+            stopRequested.resolve();
+            return terminal.promise;
+          },
+        };
+      },
+    }),
+  };
+}
+
 describe('local command execution owner', () => {
-  it('并发 reservation 原子占用四个名额，第五条立即拒绝且不同 owner 不共享容量', async () => {
+  it('等待批准的命令不占运行名额，其他对话的命令照常启动', async () => {
     const owner = createOwner();
-    const identities = Array.from({ length: 5 }, (_, index) => createIdentity({
-      executionId: `command_execution_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4d3${index}`,
-    }));
-    const reservations = await Promise.all(identities.map(identity => (
-      Promise.resolve().then(() => owner.reserve({ identity, mode: 'pipe' }))
-    )));
+    // 六条都停在等用户批准，已经超过四条的运行上限。
+    const awaitingApproval = Array.from({ length: 6 }, () => reserve(owner, createIdentity()));
+    const running = Array.from({ length: 4 }, () => createControlledCommand(owner));
 
-    const accepted = reservations.filter(result => result.status === 'reserved');
-    expect(accepted).toHaveLength(4);
-    expect(reservations.filter(result => result.status === 'rejected')).toEqual([{
-      status: 'rejected',
-      code: 'capacity_unavailable',
-    }]);
-    expect(owner.readActivitySnapshot().reservedCount).toBe(4);
+    await expect(Promise.all(running.map(command => command.start())))
+      .resolves.toMatchObject(Array.from({ length: 4 }, () => ({ status: 'running' })));
+    expect(owner.readActivitySnapshot()).toMatchObject({ reservedCount: 6, runningCount: 4 });
 
-    const independentOwner = createOwner();
-    expect(independentOwner.reserve({ identity: createIdentity(), mode: 'pipe' }).status)
-      .toBe('reserved');
-
-    const released = accepted[0];
-    if (released?.status !== 'reserved') throw new Error('first reservation must be accepted');
-    expect(owner.release(released.binding)).toEqual({ status: 'released' });
-    expect(owner.reserve({ identity: identities[4], mode: 'pipe' }).status).toBe('reserved');
+    for (const command of running) command.exit();
+    for (const binding of awaitingApproval) {
+      expect(owner.release(binding)).toEqual({ status: 'released' });
+    }
   });
 
-  it('starting、running 和 stopping 都持续占用名额，可信收尾后才允许重试', async () => {
+  it('名额满时先来先得排队，停止中的命令收尾确认后才让出名额', async () => {
     const owner = createOwner();
-    const retainedBindings = Array.from({ length: 3 }, (_, index) => reserve(owner, createIdentity({
-      executionId: `command_execution_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4e0${index}`,
-    })));
-    const transitioningIdentity = createIdentity({
-      agentRunId: 'capacity-transition-run',
-      executionId: 'command_execution_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4ef0',
-    });
-    const transitioningBinding = reserve(owner, transitioningIdentity);
-    const retryIdentity = createIdentity({
-      executionId: 'command_execution_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4ef1',
-    });
-    const startEntered = createDeferred<void>();
-    const continueStart = createDeferred<void>();
-    const stopEntered = createDeferred<void>();
-    const runtimeTerminal = createDeferred<CommandExecutionTerminalV1>();
-    const starting = owner.claimAndStart({
-      binding: transitioningBinding,
-      prepareRuntime: () => ({
-        interaction: CLOSED_COMMAND_EXECUTION_INTERACTION,
-        outputObservation: createOutputObservation(),
-        settledTextOutput: unavailableSettledTextOutput(),
-        terminal: runtimeTerminal.promise,
-        async start() {
-          startEntered.resolve();
-          await continueStart.promise;
-          return { status: 'running', startedAtMs: 200 };
-        },
-        async stopAndWait() {
-          stopEntered.resolve();
-          return runtimeTerminal.promise;
-        },
-      }),
-    });
+    const running = Array.from({ length: 4 }, () => createControlledCommand(owner));
+    await Promise.all(running.map(command => command.start()));
 
-    await startEntered.promise;
-    expect(owner.readActivitySnapshot()).toMatchObject({
-      reservedCount: 3,
-      startingCount: 1,
-    });
-    expect(owner.reserve({ identity: retryIdentity, mode: 'pipe' }))
-      .toEqual({ status: 'rejected', code: 'capacity_unavailable' });
+    const first = createControlledCommand(owner);
+    const second = createControlledCommand(owner);
+    const firstStart = first.start();
+    const secondStart = second.start();
+    expect(owner.readActivitySnapshot()).toMatchObject({ runningCount: 4, queuedCount: 2 });
 
-    continueStart.resolve();
-    await expect(starting).resolves.toMatchObject({ status: 'running' });
-    expect(owner.readActivitySnapshot()).toMatchObject({
-      reservedCount: 3,
-      runningCount: 1,
-    });
-    expect(owner.reserve({ identity: retryIdentity, mode: 'pipe' }))
-      .toEqual({ status: 'rejected', code: 'capacity_unavailable' });
-
-    owner.beginAgentRunStop({
-      conversationId: transitioningIdentity.conversation_id,
-      agentRunId: transitioningIdentity.agent_run_id,
-    });
+    // 停止请求已发出但进程树还没确认归零，这时补位会让真实进程数超过上限。
     const stopping = owner.stopAgentRunAndWait({
-      conversationId: transitioningIdentity.conversation_id,
-      agentRunId: transitioningIdentity.agent_run_id,
+      conversationId: running[0].identity.conversation_id,
+      agentRunId: running[0].identity.agent_run_id,
     });
-    await stopEntered.promise;
-    expect(owner.readActivitySnapshot()).toMatchObject({
-      reservedCount: 3,
-      stoppingCount: 1,
-    });
-    expect(owner.reserve({ identity: retryIdentity, mode: 'pipe' }))
-      .toEqual({ status: 'rejected', code: 'capacity_unavailable' });
+    await running[0].stopRequested;
+    expect(owner.readActivitySnapshot()).toMatchObject({ stoppingCount: 1, queuedCount: 2 });
+    expect(first.prepareCount()).toBe(0);
 
-    runtimeTerminal.resolve(createTerminal({
-      identity: transitioningIdentity,
-      cause: 'owner_ended',
-    }));
+    running[0].exit('owner_ended');
     await stopping;
-    expect(owner.reserve({ identity: retryIdentity, mode: 'pipe' }).status).toBe('reserved');
-    for (const binding of retainedBindings) owner.release(binding);
+    await expect(firstStart).resolves.toMatchObject({ status: 'running' });
+    expect(second.prepareCount()).toBe(0);
+
+    // 空出名额的同时又来了新命令：必须先轮到已经在排队的。
+    running[1].exit();
+    const late = createControlledCommand(owner);
+    const lateStart = late.start();
+    await expect(secondStart).resolves.toMatchObject({ status: 'running' });
+    expect(late.prepareCount()).toBe(0);
+
+    running[2].exit();
+    await expect(lateStart).resolves.toMatchObject({ status: 'running' });
+    for (const command of [running[3], first, second, late]) command.exit();
+  });
+
+  it('排队中停止运行、删除对话或退出应用都会撤下命令，且不影响后面的排队', async () => {
+    const owner = createOwner();
+    const running = Array.from({ length: 4 }, () => createControlledCommand(owner));
+    await Promise.all(running.map(command => command.start()));
+    const stoppedRun = createControlledCommand(owner);
+    const deletedConversation = createControlledCommand(owner);
+    const survivor = createControlledCommand(owner);
+    const atAppExit = createControlledCommand(owner);
+    const starts = {
+      stoppedRun: stoppedRun.start(),
+      deletedConversation: deletedConversation.start(),
+      survivor: survivor.start(),
+      atAppExit: atAppExit.start(),
+    };
+
+    await owner.stopAgentRunAndWait({
+      conversationId: stoppedRun.identity.conversation_id,
+      agentRunId: stoppedRun.identity.agent_run_id,
+    });
+    await owner.stopConversationAndWait(deletedConversation.identity.conversation_id);
+    await expect(starts.stoppedRun)
+      .resolves.toEqual({ status: 'rejected', code: 'conversation_stopping' });
+    await expect(starts.deletedConversation)
+      .resolves.toEqual({ status: 'rejected', code: 'conversation_stopping' });
+    expect(owner.readActivitySnapshot()).toMatchObject({ runningCount: 4, queuedCount: 2 });
+
+    running[0].exit();
+    await expect(starts.survivor).resolves.toMatchObject({ status: 'running' });
+
+    const ending = owner.endAndWait();
+    for (const command of [...running.slice(1), survivor]) command.exit('owner_ended');
+    await ending;
+    await expect(starts.atAppExit)
+      .resolves.toEqual({ status: 'rejected', code: 'conversation_stopping' });
+    expect([stoppedRun, deletedConversation, atAppExit].map(command => command.prepareCount()))
+      .toEqual([0, 0, 0]);
+    expect(owner.readActivitySnapshot()).toMatchObject({
+      lifecycle: 'ended', reservedCount: 0, queuedCount: 0, startingCount: 0, runningCount: 0,
+    });
+  });
+
+  it('排队到期后以名额不足拒绝，命令从未启动，后面的命令继续等', async () => {
+    const owner = createOwner();
+    const running = Array.from({ length: 4 }, () => createControlledCommand(owner));
+    await Promise.all(running.map(command => command.start()));
+    const impatient = createControlledCommand(owner);
+    const patient = createControlledCommand(owner);
+    const impatientStart = impatient.start(20);
+    const patientStart = patient.start();
+
+    await expect(impatientStart)
+      .resolves.toEqual({ status: 'rejected', code: 'capacity_unavailable' });
+    expect(impatient.prepareCount()).toBe(0);
+    expect(owner.readActivitySnapshot()).toMatchObject({ reservedCount: 0, queuedCount: 1 });
+
+    running[0].exit();
+    await expect(patientStart).resolves.toMatchObject({ status: 'running' });
+    for (const command of [...running.slice(1), patient]) command.exit();
   });
 
   it('在审批前登记 reservation，并拒绝重复 execution 与错误 generation', () => {

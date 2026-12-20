@@ -33,7 +33,7 @@ import { CONVERSATION_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/
 import { COMMAND_RUNNER_READY_FRAME } from 'src/infra/adapters/command-runtime/runner';
 import { createCommandApprovalHost } from '../../approval-host';
 import { createCommandCardControlHost } from '../../command-card-control-host';
-import { LINNYA_COMMAND_PRODUCTION_CONSTRUCTION_POLICY } from '../definitions/linnyaCommandConstructionPolicy';
+import { resolveLinnyaCommandConstructionPolicy } from '../functions/resolveLinnyaCommandConstructionPolicy';
 import { createCommandProductionScope } from './createCommandProductionScope';
 
 const tempRoots: string[] = [];
@@ -186,7 +186,7 @@ describe('createCommandProductionScope prewarm wiring', () => {
       approvalHost: createCommandApprovalHost(),
       commandExecutionAudit: { async record() {} },
       presentationHost: createCommandCardControlHost({}),
-      constructionPolicy: LINNYA_COMMAND_PRODUCTION_CONSTRUCTION_POLICY,
+      constructionPolicy: resolveLinnyaCommandConstructionPolicy(8 * 1_024 ** 3),
       runtimeFacts: {
         shell: CommandResolvedShellV1Schema.parse({
           platform: 'macos',
@@ -282,7 +282,7 @@ describe('createCommandProductionScope prewarm wiring', () => {
       approvalHost: createCommandApprovalHost(),
       commandExecutionAudit: { async record() {} },
       presentationHost: createCommandCardControlHost({}),
-      constructionPolicy: LINNYA_COMMAND_PRODUCTION_CONSTRUCTION_POLICY,
+      constructionPolicy: resolveLinnyaCommandConstructionPolicy(8 * 1_024 ** 3),
       runtimeFacts: {
         shell: CommandResolvedShellV1Schema.parse({
           platform: 'macos',

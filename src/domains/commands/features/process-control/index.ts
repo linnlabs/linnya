@@ -8,5 +8,7 @@ export * from './functions/acceptCommandExecutionStart';
 export * from './functions/acceptProcessAction';
 export * from './functions/advanceProcessTerminalState';
 export * from './functions/createOwnerEndedBeforeStartTerminal';
+export * from './functions/doesCommandExecutionOccupySlot';
 export * from './functions/evaluateCommandExecutionStopRelease';
 export * from './functions/hasSameCommandExecutionOwnerBinding';
+export * from './functions/resolveCommandActiveExecutionLimit';

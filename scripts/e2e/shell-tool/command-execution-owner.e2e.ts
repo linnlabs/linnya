@@ -19,6 +19,10 @@ import type {
   CommandExecutionRuntimeStopCause,
   PreparedCommandExecutionRuntime,
 } from '../../../src/domains/commands';
+import {
+  CLOSED_COMMAND_EXECUTION_INTERACTION,
+  createUnavailableCommandSettledTextOutput,
+} from '../../../src/domains/commands';
 import { createLocalCommandExecutionOwner } from '../../../src/app-hosts/linnya/adapters/commands/process-owner';
 import { createConversationCleanupActivityPort } from '../../../src/app-hosts/linnya/application/conversation-lifecycle';
 import {
@@ -179,14 +183,16 @@ async function main(): Promise<void> {
     const startMarker = path.join(runRoot, 'start-first-started.txt');
     const stopMarker = path.join(runRoot, 'start-first-stopped.txt');
     const runtime: PreparedCommandExecutionRuntime = {
+      interaction: CLOSED_COMMAND_EXECUTION_INTERACTION,
       outputObservation: createOutputObservation(),
+      settledTextOutput: Promise.resolve(createUnavailableCommandSettledTextOutput('pipe')),
       terminal: terminal.promise,
       async start() {
         startEntered.resolve();
         await releaseStart.promise;
         await fsp.writeFile(startMarker, 'started', 'utf8');
         startReturned.resolve();
-        return { status: 'running' };
+        return { status: 'running', startedAtMs: Date.now() };
       },
       async stopAndWait(cause) {
         await fsp.writeFile(stopMarker, cause, 'utf8');
@@ -236,7 +242,9 @@ async function main(): Promise<void> {
     const failedStart = owner.claimAndStart({
       binding: setupFailureReservation.binding,
       prepareRuntime: () => ({
+        interaction: CLOSED_COMMAND_EXECUTION_INTERACTION,
         outputObservation: createOutputObservation(),
+        settledTextOutput: Promise.resolve(createUnavailableCommandSettledTextOutput('pipe')),
         terminal: setupFailureTerminal.promise,
         async start() {
           setupFailureChild = spawn(
@@ -275,7 +283,13 @@ async function main(): Promise<void> {
         },
       }),
     });
-    await assert.rejects(failedStart, /start failed after owner handoff/u);
+    // 清理成功时 owner 交回可信终态，而不是抛出 start 的 JavaScript 异常。
+    const failedStartResult = await failedStart;
+    assert.equal(failedStartResult.status, 'terminal');
+    assert.equal(
+      failedStartResult.status === 'terminal' && failedStartResult.terminal.outcome,
+      'runtime_failure',
+    );
     assert.equal(setupFailureStopCause, 'runtime_start_failed');
     assert.equal(typeof setupFailureChildPid, 'number');
     assert.notEqual(setupFailureChildPid, process.pid);
@@ -301,10 +315,12 @@ async function main(): Promise<void> {
     const blockedStart = await blockedOwner.claimAndStart({
       binding: blockedReservation.binding,
       prepareRuntime: () => ({
+        interaction: CLOSED_COMMAND_EXECUTION_INTERACTION,
         outputObservation: createOutputObservation(),
+        settledTextOutput: Promise.resolve(createUnavailableCommandSettledTextOutput('pipe')),
         terminal: blockedTerminal.promise,
         async start() {
-          return { status: 'running' };
+          return { status: 'running', startedAtMs: Date.now() };
         },
         async stopAndWait() {
           blockedStopCount += 1;
@@ -344,10 +360,12 @@ async function main(): Promise<void> {
     const startedB = await owner.claimAndStart({
       binding: reservationB.binding,
       prepareRuntime: () => ({
+        interaction: CLOSED_COMMAND_EXECUTION_INTERACTION,
         outputObservation: createOutputObservation(),
+        settledTextOutput: Promise.resolve(createUnavailableCommandSettledTextOutput('pipe')),
         terminal: terminalB.promise,
         async start() {
-          return { status: 'running' };
+          return { status: 'running', startedAtMs: Date.now() };
         },
         stopAndWait: async () => terminalB.promise,
       }),
@@ -369,11 +387,14 @@ async function main(): Promise<void> {
       generationId: OWNER_GENERATION,
       lifecycle: 'active',
       reservedCount: 0,
+      queuedCount: 0,
       startingCount: 0,
       runningCount: 0,
       stoppingCount: 0,
+      agentRunStopBarrierCount: 0,
       pendingHandleDecisionCount: 0,
       terminalReplayCount: 0,
+      expiredHandleCount: 0,
     });
 
     const oldConversationId = CommandConversationIdSchema.parse('owner-e2e-old-generation');
