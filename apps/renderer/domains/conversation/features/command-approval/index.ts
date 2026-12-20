@@ -1,3 +1,4 @@
+export { default as CommandApprovalPanel } from './ui/CommandApprovalPanel.vue';
 export { projectCommandApprovalView } from './definitions/commandApprovalView';
 export {
   mountCommandApprovalPage,

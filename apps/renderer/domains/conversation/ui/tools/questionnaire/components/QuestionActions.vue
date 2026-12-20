@@ -6,7 +6,7 @@
         <span class="hint-item" :class="{ 'hint-disabled': !isFormValid }">
           <kbd>Ctrl</kbd> + <kbd>Enter</kbd> {{ conversationMessage('conversation.tool.askQuestions.shortcutSubmit') }}
         </span>
-        <span class="hint-item">
+        <span v-if="allowEscapeSkip" class="hint-item">
           <kbd>ESC</kbd> {{ conversationMessage('conversation.tool.askQuestions.shortcutSkip') }}
         </span>
       </div>
@@ -34,6 +34,7 @@
       <!-- 未完成时显示操作按钮 -->
       <ActionButtons
         v-if="!isCompleted"
+        :show-secondary-action="allowSkip"
         :secondary-action-text="conversationMessage('conversation.tool.askQuestions.skipAction')"
         :primary-action-text="isSubmitting ? conversationMessage('conversation.tool.askQuestions.submitting') : submitLabel"
         :is-primary-action-disabled="isSubmitting || !isFormValid || !canRespond"
@@ -52,7 +53,7 @@ import type { QuestionnaireStatus } from '../definitions/questionnaire';
 import type { ConversationMessageResolver } from '../../../../definitions/conversationMessages';
 import { useConversationLocalization } from '../../../useConversationLocalization';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   isSubmitting: boolean;
   isCompleted: boolean;
   canRespond: boolean;
@@ -61,7 +62,12 @@ const props = defineProps<{
   submitLabel: string;
   questionnaireStatus: QuestionnaireStatus;
   conversationMessage: ConversationMessageResolver;
-}>();
+  allowSkip?: boolean;
+  allowEscapeSkip?: boolean;
+}>(), {
+  allowSkip: true,
+  allowEscapeSkip: true,
+});
 
 const { currentLocale } = useConversationLocalization();
 const { conversationMessage } = props;
