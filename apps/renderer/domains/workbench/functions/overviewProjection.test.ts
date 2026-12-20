@@ -89,8 +89,8 @@ describe('overviewProjection', () => {
     const boundary = ordered.findIndex(item => item.key === 'project-launch:approval:approval-1');
     const last = ordered.length - 1;
     expect(nextAfterCompletion(ordered, boundary, boundary)).toEqual(groups[1]?.items[0]);
-    expect(nextAfterCompletion(ordered, last, last)).toEqual(ordered.at(-2));
-    expect(nextAfterCompletion(ordered.slice(0, last), -1, last)).toEqual(ordered.at(-2));
+    expect(nextAfterCompletion(ordered, last, last)).toEqual(ordered[last - 1]);
+    expect(nextAfterCompletion(ordered.slice(0, last), -1, last)).toEqual(ordered[last - 1]);
     expect(nextAfterCompletion([], -1, 0)).toBeUndefined();
   });
 
