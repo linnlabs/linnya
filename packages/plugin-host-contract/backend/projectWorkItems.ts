@@ -1,8 +1,8 @@
 /**
  * 插件向宿主说明项目里的工作项：有多少、各到哪一步、哪些等用户动手。
  *
- * 宿主只负责汇总显示和跳转，不知道工作项存在哪、规则是什么；什么算“等用户处理”由插件沿用自己的规则，
- * 宿主不另算一遍。
+ * 宿主只负责汇总显示、跳转和转交用户的审核，不知道工作项存在哪、规则是什么；什么算“等用户处理”由插件沿用
+ * 自己的规则，宿主不另算一遍。
  */
 export interface ProjectWorkItemCounts {
   readonly triage: number;
@@ -26,6 +26,16 @@ export interface ProjectWorkItemNeed {
   readonly note: string | null;
   /** 从什么时候开始等，Unix 毫秒；用来把等得久的排在前面。 */
   readonly since: number;
+  /** 这条记录当前的版本；宿主转交审核时原样带回，插件据此拒绝过期的判断。 */
+  readonly revision: number;
+  /** 最近一次交付的产出文档，只列仍在本项目里的活动文档。不是等验收的、没有产出的为空。 */
+  readonly deliverables: readonly ProjectWorkItemDeliverable[];
+}
+
+export interface ProjectWorkItemDeliverable {
+  readonly documentId: string;
+  readonly title: string;
+  readonly documentType: string;
 }
 
 export type ProjectWorkItems =
@@ -37,13 +47,49 @@ export type ProjectWorkItems =
       /** 汇总了几个来源，例如几份文档。 */
       readonly sourceCount: number;
       readonly counts: ProjectWorkItemCounts;
+      /** 截止日期早于 `today`、还没完成也没取消的。没有截止日期的不算。 */
+      readonly overdueCount: number;
+      /** `today` 起三天内（含当天）到期、还没完成也没取消的，不含已逾期。 */
+      readonly dueSoonCount: number;
+      /** `completedSince` 之后变为完成、现在仍是完成的。之后只改别的内容不算。 */
+      readonly completedCount: number;
       readonly needs: readonly ProjectWorkItemNeed[];
     };
+
+/** “今天”和“最近”由宿主给，几个插件用同一把尺子。 */
+export interface ProjectWorkItemPeriod {
+  /** 本机时区的今天，`YYYY-MM-DD`。 */
+  readonly today: string;
+  /** Unix 毫秒。 */
+  readonly completedSince: number;
+}
+
+/** 用户在宿主界面里对一条等验收的工作项作出的决定。 */
+export type ProjectWorkItemReview = {
+  readonly projectId: string;
+  readonly documentId: string;
+  readonly recordId: string;
+  readonly revision: number;
+  /** 同一次点击的重试带同一个值，插件据此只处理一次。 */
+  readonly requestId: string;
+} & ({ readonly action: 'approve' } | { readonly action: 'return'; readonly note: string });
+
+export type ProjectWorkItemReviewResult =
+  | { readonly kind: 'done' }
+  /** 记录已经变了、不在等验收或不存在；宿主会重新读取，让用户看过再决定。 */
+  | { readonly kind: 'changed' }
+  /** 这个插件没有这份文档；宿主接着问下一个来源。 */
+  | { readonly kind: 'not_found' };
 
 export interface ProjectWorkItemContribution {
   /**
    * 一次给出多个项目的结果，每个项目恰好一条。宿主会在界面打开和数据变化时反复调用，只读、不产生写入。
    * 读不出来就抛错，宿主会显示“未读取”；不要用空结果冒充没有。
    */
-  read(projectIds: readonly string[]): readonly ProjectWorkItems[] | Promise<readonly ProjectWorkItems[]>;
+  read(
+    projectIds: readonly string[],
+    period: ProjectWorkItemPeriod
+  ): readonly ProjectWorkItems[] | Promise<readonly ProjectWorkItems[]>;
+  /** 以用户身份审核，规则与插件自己界面上的通过、退回相同。 */
+  review(input: ProjectWorkItemReview): ProjectWorkItemReviewResult | Promise<ProjectWorkItemReviewResult>;
 }

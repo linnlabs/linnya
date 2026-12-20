@@ -2,9 +2,10 @@ import { z } from 'zod';
 
 import { ConversationActivitySchema } from './conversation-activity';
 import { PendingDecisionSchema } from './conversation-decisions';
+import { QuestionnaireAnswersSchema, QuestionnaireDataSchema } from './tools/ask';
 
 /**
- * 跨项目工作台的只读汇总。
+ * 跨项目总览（界面名“总览”，代码沿用 workbench）的只读汇总，以及在总览里就地处理的几个请求。
  *
  * 每项事实都归原来的 owner：运行归 run registry，审批归 Commands，提问归对话交互，
  * 决策归发起它的对话，任务归贡献它的插件。这里只合并、去重、计数和给出跳转目标，不缓存也不改写。
@@ -68,6 +69,12 @@ export const WorkbenchNeedSchema = z.discriminatedUnion('kind', [
     /** 最近一次交付或退回写下的说明。 */
     note: z.string().min(1).nullable(),
     document_node_id: z.string().min(1), record_id: z.string().min(1),
+    /** 就地审核时原样带回；期间任务变过就拒绝，不把旧判断用在新内容上。 */
+    revision: z.number().int().nonnegative(),
+    /** 最近一次交付的产出文档，只列仍在本项目里的。没有或不是待审核时为空。 */
+    deliverables: z.array(z.object({
+      document_node_id: z.string().min(1), title: z.string().min(1), document_type: z.string().min(1),
+    }).strict()),
   }).strict(),
 ]);
 export type WorkbenchNeed = z.infer<typeof WorkbenchNeedSchema>;
@@ -97,11 +104,43 @@ export type WorkbenchTaskCounts = z.infer<typeof WorkbenchTaskCountsSchema>;
 
 /** `no_table` 与 `unavailable` 必须分开：前者是项目没设任务表，后者是插件停用或读取失败。 */
 export const WorkbenchTasksSchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('ready'), counts: WorkbenchTaskCountsSchema, table_count: z.number().int().positive() }).strict(),
+  z.object({
+    state: z.literal('ready'), counts: WorkbenchTaskCountsSchema, table_count: z.number().int().positive(),
+    /** 截止日期早于今天、还没完成的。没有截止日期列时为 0。 */
+    overdue_count: z.number().int().nonnegative(),
+    /** 今天起三天内（含今天）到期、还没完成的，不含已逾期。 */
+    due_soon_count: z.number().int().nonnegative(),
+    /** `since` 之后变为完成、现在仍是完成的。之后只改别的列不算。 */
+    completed_count: z.number().int().nonnegative(),
+  }).strict(),
   z.object({ state: z.literal('no_table') }).strict(),
   z.object({ state: z.literal('unavailable') }).strict(),
 ]);
 export type WorkbenchTasks = z.infer<typeof WorkbenchTasksSchema>;
+
+/**
+ * 项目现在怎样。由 Agent 更新进展时填写，用户可以改；系统不从任务数推断。
+ * 与任务事实并排显示，互不覆盖。
+ */
+export const WorkbenchProjectHealthSchema = z.enum(['on_track', 'at_risk', 'off_track']);
+export type WorkbenchProjectHealth = z.infer<typeof WorkbenchProjectHealthSchema>;
+
+export const WORKBENCH_HEADLINE_MAX_LENGTH = 60;
+
+/** 写状态时两样一起给：只有状态词没有原因，用户看不出为什么。 */
+export const WorkbenchProjectStatusInputSchema = z.object({
+  health: WorkbenchProjectHealthSchema,
+  headline: z.string().trim().min(1).max(WORKBENCH_HEADLINE_MAX_LENGTH).regex(/^[^\r\n]*$/u),
+}).strict();
+export type WorkbenchProjectStatusInput = z.infer<typeof WorkbenchProjectStatusInputSchema>;
+
+export const WorkbenchProjectStatusSchema = WorkbenchProjectStatusInputSchema.extend({
+  updated_at: timestamp,
+  updated_by: z.enum(['user', 'agent']),
+  /** Agent 写的那段对话；用户写的为 null。 */
+  conversation_id: z.string().min(1).nullable(),
+}).strict();
+export type WorkbenchProjectStatus = z.infer<typeof WorkbenchProjectStatusSchema>;
 
 /** 项目叙述：选定文档最上面一段。含未确认修订时照样显示最新内容，并说明还有几处没确认。 */
 export const WorkbenchProgressSchema = z.object({
@@ -129,9 +168,13 @@ export const WorkbenchProjectSchema = z.object({
   project_id: z.string().min(1),
   name: z.string().min(1),
   last_active_at: timestamp,
+  status: WorkbenchProjectStatusSchema.nullable(),
   tasks: WorkbenchTasksSchema,
   progress: WorkbenchProgressSchema.nullable(),
+  /** 最近几份，新的在前；数量有上限，总数看 `recent_output_count`。 */
   outputs: z.array(WorkbenchOutputSchema),
+  /** `since` 之后有过改动的产出份数。 */
+  recent_output_count: z.number().int().nonnegative(),
   running: z.array(WorkbenchRunSchema),
   needs: z.array(WorkbenchNeedSchema),
   notices: z.array(WorkbenchNoticeSchema),
@@ -140,9 +183,43 @@ export type WorkbenchProject = z.infer<typeof WorkbenchProjectSchema>;
 
 export const WorkbenchSummarySchema = z.object({
   generated_at: timestamp,
+  /** “昨天以来”的起点：本机时区昨天零点。 */
+  since: timestamp,
   projects: z.array(WorkbenchProjectSchema),
   /** 等于各项目 `needs` 条数之和；侧栏角标与页面同用它。 */
   needs_user_count: z.number().int().nonnegative(),
   unavailable: z.array(WorkbenchSourceSchema),
 }).strict();
 export type WorkbenchSummary = z.infer<typeof WorkbenchSummarySchema>;
+
+/** 一份等待回答的问卷全文，点开时才读。 */
+export const WorkbenchQuestionDetailSchema = z.object({
+  run_id: z.string().min(1),
+  conversation_id: z.string().min(1),
+  interaction_id: z.string().min(1),
+  tool_call_id: z.string().min(1),
+  questionnaire: QuestionnaireDataSchema,
+}).strict();
+export type WorkbenchQuestionDetail = z.infer<typeof WorkbenchQuestionDetailSchema>;
+
+/** 回答或跳过。走原来那次运行的恢复链路；给 Agent 看的文字由 Host 按问卷生成，不接受界面传入。 */
+export const WorkbenchQuestionAnswerSchema = z.object({
+  interaction_id: z.string().min(1),
+  /** 为 null 表示跳过。 */
+  answers: QuestionnaireAnswersSchema.nullable(),
+}).strict();
+export type WorkbenchQuestionAnswer = z.infer<typeof WorkbenchQuestionAnswerSchema>;
+
+/** 就地审核一条待审核任务，规则仍归任务所在的插件。 */
+export const WorkbenchTaskReviewSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('approve'), project_id: z.string().min(1), document_node_id: z.string().min(1),
+    record_id: z.string().min(1), revision: z.number().int().nonnegative(), request_id: z.string().min(1),
+  }).strict(),
+  z.object({
+    action: z.literal('return'), project_id: z.string().min(1), document_node_id: z.string().min(1),
+    record_id: z.string().min(1), revision: z.number().int().nonnegative(), request_id: z.string().min(1),
+    note: z.string().trim().min(1),
+  }).strict(),
+]);
+export type WorkbenchTaskReview = z.infer<typeof WorkbenchTaskReviewSchema>;
