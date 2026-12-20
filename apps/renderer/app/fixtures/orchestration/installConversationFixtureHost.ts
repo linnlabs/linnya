@@ -10,6 +10,13 @@ if (conversationFixtureId === 'conversation-image-attachments') {
   installConversationImageAttachmentFixtureHost();
 }
 
+if (conversationFixtureId === 'workbench-overview') {
+  const { installWorkbenchOverviewFixtureHost } = await import(
+    '../workbench-overview/installWorkbenchOverviewFixtureHost'
+  );
+  installWorkbenchOverviewFixtureHost();
+}
+
 // 此页面只消费真实通知组件与内存控制快照，不接入 Electron 或真实模型。
 if (conversationFixtureId === 'conversation-execution-notice') {
   Object.defineProperty(window, 'electronAPI', {

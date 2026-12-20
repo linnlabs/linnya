@@ -86,6 +86,7 @@ const isConversationFixture = conversationFixtureId === 'conversation-virtualize
   || conversationFixtureId === 'conversation-image-attachments'
   || conversationFixtureId === 'command-approval-dom'
   || conversationFixtureId === 'conversation-execution-notice'
+  || conversationFixtureId === 'workbench-overview'
 const conversationVirtualizerFixtures = conversationFixtureId === 'conversation-virtualizer-spike'
   || conversationFixtureId === 'conversation-visual-row'
   ? await import('../domains/conversation/features/virtualizer-spike')
@@ -99,6 +100,9 @@ const commandApprovalDomFixture = conversationFixtureId === 'command-approval-do
 const executionNoticeFixture = conversationFixtureId === 'conversation-execution-notice'
   ? await import('./fixtures/conversation-execution-notice')
   : null
+const workbenchOverviewFixture = conversationFixtureId === 'workbench-overview'
+  ? await import('./fixtures/workbench-overview')
+  : null
 const rootComponent = conversationFixtureId === 'conversation-virtualizer-spike'
   ? conversationVirtualizerFixtures.ConversationVirtualizerSpikePage
   : conversationFixtureId === 'conversation-visual-row'
@@ -109,7 +113,9 @@ const rootComponent = conversationFixtureId === 'conversation-virtualizer-spike'
         ? commandApprovalDomFixture.CommandApprovalDomFixturePage
         : conversationFixtureId === 'conversation-execution-notice'
           ? executionNoticeFixture.ConversationExecutionNoticeFixturePage
-          : App
+          : conversationFixtureId === 'workbench-overview'
+            ? workbenchOverviewFixture.WorkbenchOverviewFixturePage
+            : App
 
 // 入口依赖求值和首次挂载连在一起会阻塞主线程。趁还没有应用状态和订阅时让出一次任务，
 // 保持后面的装配、挂载和首帧握手连续执行。

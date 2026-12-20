@@ -1,0 +1,129 @@
+<template>
+  <div class="workbench-fixture-shell" data-workbench-fixture-ready="true">
+    <aside class="workbench-fixture-shell__sidebar">
+      <SidebarListNav
+        active-scene="workbench"
+        :is-plugin-store-active="false"
+        :is-scheduled-tasks-active="false"
+        :is-workbench-active="true"
+        :workbench-needs="workbenchStore.needsUserCount"
+        :workbench-needs-partial="workbenchStore.isNeedsCountPartial"
+        :scheduled-tasks-unread="0"
+      />
+    </aside>
+    <div class="workbench-fixture-shell__stage">
+      <WorkbenchPage :scene="{ returning: false }" />
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onBeforeUnmount, provide } from 'vue';
+import { useHoverTooltipService } from '@linnya/renderer-ui';
+import SidebarListNav from '@/app/layout/sidebar/components/SidebarListNav.vue';
+import { applyThemeToDom } from '@/app/layout/functions/themeClassManagement';
+import {
+  disposeBuiltinRendererPlugins,
+  ensureBuiltinRendererPluginsRegistered,
+} from '@/app/plugins/builtin';
+import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
+import { DOCUMENT_PREVIEW_READ_PORTS_KEY } from '@/app/workflows/document-preview';
+import { useCommandApprovalProjectionStore } from '@/domains/conversation/features/command-approval';
+import { registerDecisionCardPort } from '@/domains/conversation/features/decision-cards';
+import {
+  refreshWorkbench,
+  useWorkbenchStore,
+  useWorkbenchViewStore,
+} from '@/domains/workbench';
+import { workbenchScenarios } from '@/domains/workbench/testing/workbenchScenarios';
+import { registerWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
+import WorkbenchPage from '@/app/pages/WorkbenchPage/WorkbenchPage.vue';
+import {
+  buildDocumentPreview,
+  buildDocumentReference,
+  loadFixtureScenario,
+  type WorkbenchFixtureScenarioName,
+} from './installWorkbenchOverviewFixtureHost';
+import './workbenchOverviewFixture.css';
+
+const FIXTURE_NOW = Date.now();
+
+useHoverTooltipService();
+ensureBuiltinRendererPluginsRegistered();
+useEnabledPluginsStore().seedFromRegisteredRendererPlugins();
+provide(DOCUMENT_PREVIEW_READ_PORTS_KEY, {
+  readReference: async input => buildDocumentReference(input.documentId),
+  readPreview: async input => buildDocumentPreview(input.documentId),
+});
+
+const workbenchStore = useWorkbenchStore();
+const workbenchViewStore = useWorkbenchViewStore();
+const approvalStore = useCommandApprovalProjectionStore();
+
+const noopAsync = async () => undefined;
+registerWorkspaceNavigationPort({
+  openWorkspace: noopAsync,
+  openEmptyProjectFiles: noopAsync,
+  openKnowledgeBase: noopAsync,
+  openProjectOverview: noopAsync,
+  openScheduledTasks: noopAsync,
+  openWorkbench: noopAsync,
+  openPluginStore: noopAsync,
+  returnToWorkspace: noopAsync,
+  toggleWorkspacePanePlacement: () => undefined,
+  toggleWorkspaceRightPaneVisibility: () => undefined,
+  closeWorkspaceDocument: noopAsync,
+  openDocumentByNodeType: noopAsync,
+  openDocumentTarget: noopAsync,
+  openConversation: noopAsync,
+  openDraftConversation: noopAsync,
+  openDocument: noopAsync,
+});
+
+const pricingCard = workbenchScenarios.decisionCard(FIXTURE_NOW, 'project-launch');
+registerDecisionCardPort({
+  read: async () => pricingCard,
+  answer: async () => ({ outcome: 'accepted', card: { ...pricingCard, status: 'answered' } }),
+  list: async () => [],
+  loadImage: async () => null,
+  watch: () => () => undefined,
+  canPreviewDocument: () => false,
+  documentPreview: {},
+  openDocument: noopAsync,
+});
+
+approvalStore.pageOpened(workbenchScenarios.approvalSnapshot(FIXTURE_NOW));
+
+interface WorkbenchFixtureApi {
+  loadScenario: (name: WorkbenchFixtureScenarioName) => Promise<void>;
+  setTheme: (theme: 'light' | 'dark') => void;
+  closePanel: () => void;
+}
+
+const api: WorkbenchFixtureApi = {
+  async loadScenario(name) {
+    workbenchViewStore.closePanel();
+    workbenchViewStore.rememberScroll(0);
+    workbenchViewStore.rememberOverviewScroll(null);
+    loadFixtureScenario(name);
+    approvalStore.pageOpened(workbenchScenarios.approvalSnapshot(FIXTURE_NOW));
+    await refreshWorkbench();
+  },
+  setTheme(theme) {
+    applyThemeToDom(theme, {
+      root: document.documentElement,
+      body: document.body,
+    });
+  },
+  closePanel() {
+    workbenchViewStore.closePanel();
+  },
+};
+
+Reflect.set(window, '__WORKBENCH_FIXTURE__', api);
+
+onBeforeUnmount(() => {
+  Reflect.deleteProperty(window, '__WORKBENCH_FIXTURE__');
+  disposeBuiltinRendererPlugins();
+});
+</script>
