@@ -183,9 +183,11 @@ export function groupOverviewNeeds(
   return [...groups.values()];
 }
 
-/** 从最后一件提交时退到上一件。汇总先于提交回执到达时，原件可能已经移出。 */
-export function nextAfterCompletion(items: readonly OverviewNeedItem[], key: string): OverviewNeedItem | undefined {
-  const index = items.findIndex(item => item.key === key);
+/** 汇总先到时下一件已补到原位。原位已超出列表时，退到剩余的最后一件。 */
+export function nextAfterCompletion(
+  items: readonly OverviewNeedItem[], index: number, lastVisibleIndex: number,
+): OverviewNeedItem | undefined {
+  if (index < 0) return items[Math.min(lastVisibleIndex, items.length - 1)];
   return items[index + 1] ?? items[index - 1];
 }
 

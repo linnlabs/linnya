@@ -99,13 +99,13 @@
           class="workbench-review__decision-host"
           data-testid="workbench-decision"
         >
-          <slot name="decision" :card="item.need.card" :on-answered="() => emit('completed', item.key)" />
+          <slot name="decision" :card="item.need.card" :on-answered="completeItem" />
         </div>
 
         <!-- 提问 -->
         <template v-else-if="item.need.kind === 'question'">
           <div v-if="item.need.question_count !== null" data-testid="workbench-question">
-            <slot name="question" :item="item" :on-completed="() => emit('completed', item.key)" />
+            <slot name="question" :item="item" :on-completed="completeItem" />
           </div>
           <template v-else>
             <h3 class="workbench-review__title" data-testid="workbench-question-external">{{ item.title }}</h3>
@@ -122,7 +122,7 @@
         <template v-else-if="item.need.kind === 'approval'">
           <h3 class="workbench-review__title">{{ item.title }}</h3>
           <div data-testid="workbench-approval">
-            <slot name="approval" :item="item" :on-completed="() => emit('completed', item.key)" />
+            <slot name="approval" :item="item" :on-completed="completeItem" />
           </div>
         </template>
 
@@ -273,7 +273,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import type { OverviewNeedSlots } from '../definitions/overviewSlots';
 import { BaseButton, CustomTextarea, IconButton, MiddleTruncateText } from '@linnya/renderer-ui';
 import { ChevronIcon, CloseIcon } from '@linnya/renderer-ui/icons';
@@ -293,6 +293,7 @@ const props = defineProps<{
   readonly item: OverviewNeedItem;
   readonly index: number;
   readonly total: number;
+  readonly complete: (key: string) => void;
 }>();
 
 const emit = defineEmits<{
@@ -300,7 +301,6 @@ const emit = defineEmits<{
   next: [];
   'next-available': [];
   close: [];
-  completed: [key: string];
   open: [target: WorkbenchTarget];
 }>();
 
@@ -314,6 +314,9 @@ const returnTextarea = useTemplateRef<{ focus?: () => void }>('returnTextarea');
 
 const submitting = ref(false);
 const reviewError = ref<string | null>(null);
+// 面板按条目重建。切走后 Vue 不再转发旧实例的事件，已提交的请求仍要用原身份通知汇总刷新。
+const key = props.item.key;
+const completeItem = () => props.complete(key);
 
 /** 只能去原处处理的事项，正文里的主按钮就是“打开”，顶部不再重复一个。 */
 const openIsPrimary = computed(() => {
@@ -322,7 +325,7 @@ const openIsPrimary = computed(() => {
   return need.kind === 'task' && need.cause !== 'review';
 });
 
-const returnDraft = computed(() => view.readTaskReturnDraft(props.item.key));
+const returnDraft = computed(() => view.readTaskReturnDraft(key));
 
 const visibleDeliverables = computed(() => (
   props.item.need.kind === 'task'
@@ -336,12 +339,8 @@ const extraDeliverablesCount = computed(() => (
     : 0
 ));
 
-watch(() => props.item.key, () => {
-  reviewError.value = null;
-});
-
 function updateReturnNote(note: string): void {
-  view.writeTaskReturnDraft(props.item.key, {
+  view.writeTaskReturnDraft(key, {
     ...returnDraft.value,
     open: true,
     note,
@@ -350,7 +349,7 @@ function updateReturnNote(note: string): void {
 
 async function openReturn(): Promise<void> {
   reviewError.value = null;
-  view.writeTaskReturnDraft(props.item.key, {
+  view.writeTaskReturnDraft(key, {
     ...returnDraft.value,
     open: true,
   });
@@ -361,7 +360,7 @@ async function openReturn(): Promise<void> {
 function cancelReturn(): void {
   if (submitting.value) return;
   reviewError.value = null;
-  view.writeTaskReturnDraft(props.item.key, {
+  view.writeTaskReturnDraft(key, {
     ...returnDraft.value,
     open: false,
   });
@@ -380,11 +379,10 @@ async function handleApprove(): Promise<void> {
   if (submitting.value || props.item.need.kind !== 'task') return;
   submitting.value = true;
   reviewError.value = null;
-  const key = props.item.key;
   try {
     const result = await approveWorkbenchTask(key, props.item.projectId, props.item.need);
     if (result.outcome === 'ok') {
-      emit('completed', key);
+      completeItem();
       return;
     }
     if (result.outcome === 'conflict') {
@@ -402,7 +400,6 @@ async function handleReturn(): Promise<void> {
   if (returnDraft.value.note.trim().length === 0) return;
   submitting.value = true;
   reviewError.value = null;
-  const key = props.item.key;
   try {
     const result = await returnWorkbenchTask(
       key,
@@ -411,7 +408,7 @@ async function handleReturn(): Promise<void> {
       returnDraft.value.note,
     );
     if (result.outcome === 'ok') {
-      emit('completed', key);
+      completeItem();
       return;
     }
     if (result.outcome === 'conflict') {

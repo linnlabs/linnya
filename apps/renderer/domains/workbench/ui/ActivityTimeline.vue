@@ -35,9 +35,9 @@
             :aria-label="description.label"
             :data-activity-status="bar.status"
             @mouseenter="preview($event, row, bar)"
-            @mouseleave="clearPreview"
+            @mouseleave="leaveBar"
             @focus="preview($event, row, bar)"
-            @blur="clearPreview"
+            @blur="leaveBar"
             @click="openBar(row)"
           >
             <template v-if="outputs && bar.outputs.length">
@@ -144,6 +144,10 @@ const detailStyle = computed(() => ({ ...style.value, zIndex: rendererUiOverlayL
 function preview(event: Event, row: ActivityRow, bar: ActivitySpan): void {
   const element = event.currentTarget;
   if (element instanceof HTMLElement) anchor.value = { element, id: row.target.conversationId, start: bar.actualStart };
+}
+/** 鼠标和键盘焦点可能在两条上，离开其中一条不能收掉另一条的详情。 */
+function leaveBar(event: Event): void {
+  if (anchor.value?.element === event.currentTarget) clearPreview();
 }
 function clearPreview(): void {
   anchor.value = null;

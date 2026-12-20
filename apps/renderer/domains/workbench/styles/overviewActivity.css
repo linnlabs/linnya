@@ -54,7 +54,8 @@
 }
 
 .workbench-activity__earlier {
-  margin: var(--space-3) var(--space-1);
+  margin-block: var(--space-3);
+  margin-inline-start: calc(var(--space-2-5) - var(--space-3));
 }
 
 .workbench-activity-link,
@@ -92,7 +93,7 @@
 }
 
 .workbench-timeline {
-  --activity-name: 176px;
+  --activity-name: 220px;
   --activity-tail: 0px;
 
   position: relative;
@@ -250,7 +251,7 @@
 }
 
 .workbench-lane__step {
-  right: calc(-1 * var(--space-2));
+  right: 0;
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -306,6 +307,7 @@
 
 .workbench-log__document {
   position: relative;
+  flex: 1 1 0;
 }
 
 .workbench-log__outputs .workbench-log__more {

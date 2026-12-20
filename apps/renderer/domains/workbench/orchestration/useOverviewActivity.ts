@@ -97,11 +97,12 @@ export function useOverviewActivity(
     });
   });
   const showOutputs = computed(() => display.value.fields.outputs && !sources.value.includes('progress'));
+  /** 对话没读全时，列出来的只是一部分，页头和清单都不报数量。 */
+  const complete = computed(() => !result.value?.truncated && sources.value.every(source => source === 'progress'));
   const totals = computed(() => {
-    const item = allDays.value[0];
-    if (!item || result.value?.truncated) return '';
-    const incomplete = sources.value.some(source => source !== 'progress');
-    return incomplete ? '' : activitySummary(item, showOutputs.value, t);
+    // 只数屏幕上列出的对话，关掉“已结束的”以后数字要和下面对得上。
+    const item = visibleDays.value[0];
+    return item && complete.value ? activitySummary(item, showOutputs.value, t) : '';
   });
   const empty = computed(() => {
     if (!result.value || visibleDays.value.length || problem.value || result.value.truncated) return null;
@@ -118,6 +119,6 @@ export function useOverviewActivity(
   }
   return {
     layout, display, today, day, days, now, visibleDays, showOutputs, result,
-    move, earlier, loading, problem, totals, empty,
+    move, earlier, loading, problem, complete, totals, empty,
   };
 }

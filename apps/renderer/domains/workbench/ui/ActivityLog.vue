@@ -2,7 +2,7 @@
   <div ref="log" class="workbench-log" data-testid="activity-log">
     <section v-for="day in sections" :key="day.from">
       <h2 class="workbench-group-title">
-        {{ day.label }}<span class="workbench-group-title__count">{{ day.rows.length }}</span>
+        {{ day.label }}<span v-if="counted" class="workbench-group-title__count">{{ day.rows.length }}</span>
       </h2>
       <div v-for="{ row, shown, more } in day.rows" :key="row.target.conversationId" class="workbench-log__row workbench-list-row">
         <time>{{ activityClock(row.start) }}</time>
@@ -68,7 +68,7 @@ import { activityClock, activityDuration } from '../functions/activityTime';
 import { stripDocumentExtension } from '../functions/overviewProjection';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
 
-const props = defineProps<{ days: readonly ActivityDay[]; now: number; outputs: boolean }>();
+const props = defineProps<{ days: readonly ActivityDay[]; counted: boolean; now: number; outputs: boolean }>();
 const emit = defineEmits<{ open: [target: WorkbenchTarget] }>();
 const { workbenchMessage: t, currentLocale } = useWorkbenchLocalization();
 const { width } = useElementSize(useTemplateRef('log'));

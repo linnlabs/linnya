@@ -207,6 +207,16 @@ describe('总览工作记录', () => {
     expect(document.querySelector('[data-activity-output]')).toBeNull();
   });
 
+  it('隔夜回到窗口时立刻换成新的一天', async () => {
+    await open();
+    await click(activityTab);
+    const tomorrow = new Date(2026, 11, 21);
+    vi.setSystemTime(tomorrow.getTime() + 8 * 60 * 60 * 1000);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(element('[data-day]').dataset.day).toBe(String(tomorrow.getTime())));
+    expect(source.activity.mock.lastCall?.[0].from).toBe(tomorrow.getTime());
+  });
+
   it('审批和产出缺失不显示确定总数，仍保留确认过的工作与提问', async () => {
     const partial = workbenchScenarios.partial(now);
     source.summary.mockResolvedValue(partial);
@@ -218,6 +228,10 @@ describe('总览工作记录', () => {
     expect(document.querySelector('[data-activity-need]')).not.toBeNull();
     expect(document.querySelector('[data-activity-status="running"]')).toBeNull();
     expect(document.querySelector('[data-testid=activity-empty]')).toBeNull();
+    await click(settings);
+    await click('[data-view=log]');
+    await waitFor('[data-testid=activity-log]');
+    expect(document.querySelector('[data-testid=activity-log] h2')?.childElementCount).toBe(0);
   });
 
   it('向前扩展清单失败时仍能查看已读取的一周，重试补齐更早的记录', async () => {

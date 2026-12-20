@@ -16,7 +16,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
+import type { CommandApprovalRequestId } from '@app/schemas/commands';
 import { BaseButton } from '@linnya/renderer-ui';
 import {
   CommandApprovalPanel,
@@ -31,7 +32,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  completed: [];
+  submitting: [id: CommandApprovalRequestId];
   open: [target: WorkbenchTarget];
 }>();
 
@@ -42,28 +43,14 @@ const matchingPending = computed(() => (
   approvalStore.snapshot?.pending.find(item => item.conversation_id === props.conversationId) ?? null
 ));
 
-/** 只追踪由当前面板提交的审批请求；完成后通知外层切到下一件，避免误把外部消失当本地提交。 */
-const submittedRequestId = ref<string | null>(null);
-
+// 在用户切走前把本次审批交给页面跟踪，其他对话的请求与当前条目无关。
 watch(
   () => approvalStore.submittingRequestId,
   requestId => {
     if (requestId && matchingPending.value?.approval_request_id === requestId) {
-      submittedRequestId.value = requestId;
+      emit('submitting', requestId);
     }
   },
-);
-
-watch(
-  () => approvalStore.snapshot?.pending,
-  pendingList => {
-    const tracked = submittedRequestId.value;
-    if (!tracked) return;
-    const stillPending = pendingList?.some(item => item.approval_request_id === tracked) ?? false;
-    if (!stillPending) {
-      submittedRequestId.value = null;
-      emit('completed');
-    }
-  },
+  { flush: 'sync' },
 );
 </script>

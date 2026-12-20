@@ -21,14 +21,15 @@
     <template #panel>
       <OverviewNeedPanel
         v-if="active"
+        :key="active.item.key"
         :item="active.item"
         :index="active.index"
         :total="items.length"
+        :complete="completed"
         @prev="step(-1)"
         @next="step(1)"
         @next-available="selectFirst"
         @close="view.closePanel"
-        @completed="completed"
         @open="target => emit('open', target)"
       >
         <template v-if="$slots.decision" #decision="slotProps"><slot name="decision" v-bind="slotProps" /></template>

@@ -33,6 +33,7 @@
       <ActivityLog
         v-else-if="layout === 'log'"
         :days="visibleDays"
+        :counted="complete"
         :now="now"
         :outputs="showOutputs"
         @open="target => emit('open', target)"
@@ -75,7 +76,7 @@ const { currentLocale, workbenchMessage: t } = useWorkbenchLocalization();
 const view = useWorkbenchViewStore();
 const {
   layout, display, today, day, days, now, visibleDays, showOutputs, result,
-  move, earlier, loading, problem, totals, empty,
+  move, earlier, loading, problem, complete, totals, empty,
 } = useOverviewActivity(() => props.summary, useWorkbenchPresentation(), t);
 const date = computed(() => formatCalendarDay(day.value, today.value, currentLocale.value));
 const scroll = useTemplateRef('scroll');

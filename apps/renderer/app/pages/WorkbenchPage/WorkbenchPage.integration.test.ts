@@ -359,6 +359,8 @@ describe('总览页面', () => {
 
     expect(root.querySelector('[data-testid="workbench-need-handled"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="workbench-need-panel"]')?.getAttribute('data-need-key')).toBe('project-launch:task:task-1');
+    await click('[data-testid=workbench-panel-close]');
+    expect(document.activeElement).toBe(element('[data-testid=workbench-list]'));
   });
 
   it('按对话展示命令审批，面板标题已给出用途时仍显示完整命令和读屏名称', async () => {
@@ -458,7 +460,8 @@ describe('总览页面', () => {
       note: null,
       materials_revision: null,
     }));
-    await nextTick();
+    // 收到新材料版本、卡片重新允许提交后，用户才能再次确认。
+    await vi.waitFor(() => expect(card.querySelector('form button[type=submit]:enabled')).not.toBeNull());
     card.querySelector('form')?.requestSubmit();
     await vi.waitFor(() => expect(answer).toHaveBeenLastCalledWith(detail.id, {
       option_id: 'two',

@@ -93,10 +93,7 @@ import { useWorkbenchQuestionDetail } from './orchestration/useWorkbenchQuestion
 const props = defineProps<{
   readonly needKey: string;
   readonly runId: string;
-}>();
-
-const emit = defineEmits<{
-  completed: [];
+  readonly complete: () => void;
 }>();
 
 const { workbenchMessage } = useWorkbenchLocalization();
@@ -140,7 +137,7 @@ async function runAnswer(answers: QuestionnaireAnswers | null): Promise<void> {
   submitError.value = null;
   const result = await submitAnswers(answers);
   if (result.outcome === 'ok') {
-    emit('completed');
+    props.complete();
     return;
   }
   if (result.outcome === 'conflict') {

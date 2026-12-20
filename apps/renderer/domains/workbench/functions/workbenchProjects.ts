@@ -32,9 +32,9 @@ export function areRunsUncertain(unavailable: readonly WorkbenchSource[], stale 
   return stale || unavailable.includes('runs');
 }
 
-/** 项目进展没读到不影响判断有没有动静，其余来源都影响。 */
+/** 进展与产出也算新动静，任一来源缺失时都不能断言项目没有动静。 */
 export function isQuietUncertain(unavailable: readonly WorkbenchSource[]): boolean {
-  return unavailable.some(source => source !== 'progress');
+  return unavailable.length > 0;
 }
 
 export interface WorkbenchRunGroup {

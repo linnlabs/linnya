@@ -12,17 +12,24 @@ const sharedNow: Ref<number> = ref(Date.now());
 const clock = createRepeatingTimer();
 let subscribers = 0;
 
+function tick(): void {
+  sharedNow.value = Date.now();
+}
+
 function subscribeClock(): void {
   subscribers += 1;
   if (clock.running) return;
-  sharedNow.value = Date.now();
-  clock.start(() => { sharedNow.value = Date.now(); }, CLOCK_INTERVAL_MS);
+  tick();
+  clock.start(tick, CLOCK_INTERVAL_MS);
+  // 窗口隐藏或电脑睡眠时定时器不准。隔夜回来的第一眼就要按现在算“今天”，不能等下一次跳动。
+  document.addEventListener('visibilitychange', tick);
 }
 
 function unsubscribeClock(): void {
   subscribers = Math.max(0, subscribers - 1);
   if (subscribers > 0 || !clock.running) return;
   clock.stop();
+  document.removeEventListener('visibilitychange', tick);
 }
 
 /**

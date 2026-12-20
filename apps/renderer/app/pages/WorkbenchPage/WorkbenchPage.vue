@@ -24,7 +24,7 @@
         :card-id="card.id"
         :working="statusOf(card.conversation_id) === 'running'"
         :port="decisionCardPort"
-        @answered="onAnswered"
+        :complete="onAnswered"
       />
     </template>
 
@@ -34,7 +34,7 @@
         :key="item.key"
         :need-key="item.key"
         :run-id="item.need.run_id"
-        @completed="onCompleted"
+        :complete="onCompleted"
       />
     </template>
 
@@ -45,7 +45,7 @@
         :conversation-id="item.need.conversation_id"
         :panel-title="item.title"
         :open-target="item.openTarget"
-        @completed="onCompleted"
+        @submitting="id => trackApproval(id, onCompleted)"
         @open="openTarget"
       />
     </template>
@@ -95,6 +95,7 @@ import {
 import WorkbenchApprovalDetail from './WorkbenchApprovalDetail.vue';
 import WorkbenchDecisionDetail from './WorkbenchDecisionDetail.vue';
 import WorkbenchQuestionDetail from './WorkbenchQuestionDetail.vue';
+import { useWorkbenchApprovalCompletion } from './orchestration/useWorkbenchApprovalCompletion';
 import { useWorkbenchNavigation } from './orchestration/useWorkbenchNavigation';
 import { useWorkbenchPresentation } from './orchestration/useWorkbenchPresentation';
 
@@ -125,6 +126,7 @@ const summary = computed(() => store.summary && hideSeenNotices(store.summary, n
 )));
 
 const decisionCardPort = findDecisionCardPort();
+const trackApproval = useWorkbenchApprovalCompletion();
 const { statusOf } = useConversationRunStatus();
 
 const stopWatching = watchWorkbench();

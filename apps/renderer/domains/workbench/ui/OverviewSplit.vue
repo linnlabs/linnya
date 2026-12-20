@@ -4,8 +4,11 @@
     role="tabpanel"
     :aria-label="workbenchMessage(`workbench.section.${page}`)"
     :class="{ 'is-open': selected !== null }"
+    @wheel.capture.passive="stopRestore"
+    @pointerdown.capture="stopRestore"
+    @keydown.capture="stopRestore"
   >
-    <div ref="list" class="workbench-split__list" data-testid="workbench-list" data-linnya-scrollbar="large">
+    <div ref="list" tabindex="-1" class="workbench-split__list" data-testid="workbench-list" data-linnya-scrollbar="large">
       <slot />
     </div>
     <div
@@ -15,6 +18,7 @@
       class="workbench-split__panel"
       data-testid="workbench-detail"
       data-linnya-scrollbar="large"
+      @scroll.passive="onPanelScroll"
     >
       <slot name="panel" />
     </div>
@@ -35,8 +39,19 @@ const list = useTemplateRef('list');
 const panel = useTemplateRef('panel');
 let beforeOpen = view.scroll.beforeOpen;
 let pendingRestore: ResizeObserver | undefined;
+let restoredTop = 0;
 
 useEscapeLayer({ active: () => props.selected !== null, onEscape: view.closePanel });
+
+function stopRestore(): void {
+  pendingRestore?.disconnect();
+  pendingRestore = undefined;
+}
+
+function onPanelScroll(): void {
+  // 写入 scrollTop 也会触发滚动事件，只有偏离刚才实际到达的位置才表示用户接管了滚动。
+  if (pendingRestore && panel.value?.scrollTop !== restoredTop) stopRestore();
+}
 
 onMounted(() => {
   if (list.value) list.value.scrollTop = view.scroll.list;
@@ -44,26 +59,28 @@ onMounted(() => {
   const top = view.scroll.panel;
   if (!host || !top) return;
   host.scrollTop = top;
+  restoredTop = host.scrollTop;
   // 返回问卷、决策等异步内容时，首帧只有骨架，浏览器会把原滚动位置截到骨架底部。
   const content = host.firstElementChild;
-  if (content && host.scrollTop < top) {
+  if (content && restoredTop < top) {
     pendingRestore = new ResizeObserver(() => {
       host.scrollTop = top;
-      if (host.scrollTop >= top) pendingRestore?.disconnect();
+      restoredTop = host.scrollTop;
+      if (restoredTop >= top) stopRestore();
     });
     pendingRestore.observe(content);
   }
 });
 
 onBeforeUnmount(() => {
-  pendingRestore?.disconnect();
+  stopRestore();
   // 切换页签时新页已经重置了位置，只有离开总览才留返回点。
   if (page !== view.page) return;
   view.rememberScroll({ list: list.value?.scrollTop ?? 0, panel: panel.value?.scrollTop ?? 0, beforeOpen });
 });
 
 watch(() => props.selected, (key, previous) => {
-  pendingRestore?.disconnect();
+  stopRestore();
   // 打开项目时卡片网格会重排成紧凑列表，先记下原网格的位置。
   if (key !== null && previous === null) beforeOpen = list.value?.scrollTop ?? 0;
 });
@@ -75,12 +92,13 @@ watch(() => props.selected, (key, previous) => {
     host.scrollTop = beforeOpen;
     const origin = [...host.querySelectorAll<HTMLElement>('[data-overview-id]')]
       .find(row => row.dataset.overviewId === previous);
-    origin?.focus();
+    (origin ?? host).focus();
     return;
   }
   if (panel.value) {
     panel.value.scrollTop = 0;
-    if (previous === null) panel.value.focus({ preventScroll: true });
+    // 换件时旧控件随面板销毁，焦点若已丢失就交给新的详情区。用户仍在列表上时不抢焦点。
+    if (previous === null || document.activeElement === document.body) panel.value.focus({ preventScroll: true });
   }
   host.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
 }, { flush: 'post' });

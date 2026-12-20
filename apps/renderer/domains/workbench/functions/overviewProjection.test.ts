@@ -10,6 +10,7 @@ import {
   groupOverviewNeeds,
   nextAfterCompletion,
 } from './overviewProjection';
+import { isQuietUncertain } from './workbenchProjects';
 import { workbenchScenarios } from '../testing/workbenchScenarios';
 
 const NOW = Date.UTC(2026, 5, 1, 10, 0);
@@ -32,6 +33,11 @@ const presentation: WorkbenchPresentation = {
 };
 
 describe('overviewProjection', () => {
+  it('仅进展来源未读取时也不能断定项目没有新动静', () => {
+    expect(isQuietUncertain(['progress'])).toBe(true);
+    expect(isQuietUncertain([])).toBe(false);
+  });
+
   it('项目进度总数按 counts 各项相加（不含已取消）并透出逾期与 3 天内到期数量', () => {
     const busy = workbenchScenarios.busy(NOW);
     const launch = busy.projects.find(p => p.project_id === 'project-launch');
@@ -80,8 +86,12 @@ describe('overviewProjection', () => {
     const groups = groupOverviewNeeds(oldest, 'project');
     expect(groups.map(group => group.key)).toEqual(['project-launch', 'project-portal']);
     const ordered = groups.flatMap(group => group.items);
-    expect(nextAfterCompletion(ordered, 'project-launch:approval:approval-1')).toEqual(groups[1]?.items[0]);
-    expect(nextAfterCompletion(ordered, 'project-portal:task:task-portal-review-1')).toEqual(ordered.at(-2));
+    const boundary = ordered.findIndex(item => item.key === 'project-launch:approval:approval-1');
+    const last = ordered.length - 1;
+    expect(nextAfterCompletion(ordered, boundary, boundary)).toEqual(groups[1]?.items[0]);
+    expect(nextAfterCompletion(ordered, last, last)).toEqual(ordered.at(-2));
+    expect(nextAfterCompletion(ordered.slice(0, last), -1, last)).toEqual(ordered.at(-2));
+    expect(nextAfterCompletion([], -1, 0)).toBeUndefined();
   });
 
   it('问题排序沿用状态优先级，最近动静按时间，到期先看逾期，名称按当前语言自然排序', () => {

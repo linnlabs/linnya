@@ -27,6 +27,11 @@ export function useOverviewNeeds(
     const index = items.value.findIndex(item => item.key === panel.key);
     return { index, item: items.value[index] ?? panel.snapshot };
   });
+  // 打开、重新分组或汇总刷新都可能改变位置。原件移出时保留它最后一次可见的行号。
+  let lastVisibleIndex = 0;
+  watch(active, current => {
+    if (current && current.index >= 0) lastVisibleIndex = current.index;
+  }, { immediate: true });
   watch(items, () => {
     const current = active.value;
     if (current && current.index >= 0) view.syncNeedSnapshot(current.item);
@@ -45,10 +50,13 @@ export function useOverviewNeeds(
   }
 
   function completed(key: string): void {
-    const next = nextAfterCompletion(items.value, key);
+    // 提交结果属于原件，汇总始终要读，但不能替用户切走后来打开的面板。
+    void refreshWorkbench();
+    const current = active.value;
+    if (current?.item.key !== key) return;
+    const next = nextAfterCompletion(items.value, current.index, lastVisibleIndex);
     if (next) view.openNeedPanel(next);
     else view.closePanel();
-    void refreshWorkbench();
   }
 
   function handleKeyDown(event: KeyboardEvent): void {
