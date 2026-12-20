@@ -27,6 +27,8 @@ function multiImage(route: ProviderSurfaceConformanceRoute, seed: number): AiSdk
   // 跨越多个完整编码块并保留非整块尾部，交换两个块也必须能被正文校验发现。
   for (let i = 0; i < bytes.length; i++) bytes[i] = (seed + i) % 251;
   const toolBytes = buffer.subarray(896 * 1024 + 4).fill(seed + 1);
+  // 并发覆盖短正文和超过 1 MiB 的长正文，两种封存路径都必须与原生 SDK 的字节一致。
+  const repetitions = seed === 1 ? 3000 : 50_000;
   const image = { type: 'image', media_type: 'image/png', bytes } as const;
   return {
     ...initial,
@@ -34,7 +36,7 @@ function multiImage(route: ProviderSurfaceConformanceRoute, seed: number): AiSdk
     request: {
       ...initial.request,
       messages: [
-        { role: 'user', content: [image, { type: 'text', text: '比较图片😀"\\\n\ud800'.repeat(3000) }, image] },
+        { role: 'user', content: [image, { type: 'text', text: '比较图片😀"\\\n\ud800'.repeat(repetitions) }, image] },
         { role: 'assistant', parts: [{ type: 'tool_call', call: {
           id: 'read', name: 'read_file', arguments: { name: '中文.png' },
         } }] },

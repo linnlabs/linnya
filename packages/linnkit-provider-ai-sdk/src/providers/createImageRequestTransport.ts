@@ -1,10 +1,11 @@
+import { Buffer } from 'node:buffer';
 import { randomBytes } from 'node:crypto';
 import { convertDataContentToBase64String, wrapLanguageModel } from 'ai';
 import type { LanguageModelV4, LanguageModelV4FilePart, LanguageModelV4Prompt } from '@ai-sdk/provider';
 import { AI_SDK_INFERENCE_CAPABILITY_IDS as ids } from '../definitions/aiSdkCapabilityIds';
 import type { AiSdkLanguageModelFactoryEntry, AiSdkLanguageModelFactoryInput } from '../definitions/aiSdkInferenceSurface';
 
-const MIN_IMAGE_BYTES = 1024 * 1024;
+const LARGE_PAYLOAD_BYTES = 1024 * 1024;
 // Base64 每 3 字节生成 4 字符。每块最多生成 80 KiB，限制封存时的临时副本，且只有末块可有填充。
 const CHUNK_BYTES = 3 * 20 * 1024;
 const INDEX_LENGTH = 8;
@@ -13,24 +14,34 @@ function imageIndex(index: number): string {
   return String(index).padStart(INDEX_LENGTH, '0');
 }
 
-function encodeImage(bytes: Uint8Array): Blob {
+function encodeImage(bytes: Uint8Array, scratch: Buffer<ArrayBuffer> | undefined): Blob {
   // 单张大图也要逐块封存，避免同时保留整张图的 Base64 字符串与编码后的字节。
   const chunks: Blob[] = [];
   for (let start = 0; start < bytes.length; start += CHUNK_BYTES) {
     const chunk = bytes.subarray(start, start + CHUNK_BYTES);
-    chunks.push(new Blob([convertDataContentToBase64String(chunk)]));
+    const data = convertDataContentToBase64String(chunk);
+    if (!scratch) {
+      chunks.push(new Blob([data]));
+      continue;
+    }
+    // Base64 只含 ASCII。Blob 会复制有效区间，下一块可复用缓冲区，尾块不会带上旧字节。
+    const length = scratch.write(data, 'ascii');
+    chunks.push(new Blob([scratch.subarray(0, length)]));
   }
   return new Blob(chunks);
 }
 
 function restoreImages(body: BodyInit | null | undefined, marker: string, images: readonly Uint8Array[]) {
-  const fragments = typeof body === 'string' ? body.split(marker) : [];
+  if (typeof body !== 'string') throw new Error('[AiSdkInference] 图片请求需要 SDK 序列化的 JSON 正文。');
+  const fragments = body.split(marker);
   if (fragments.length !== images.length + 1) {
     throw new Error('[AiSdkInference] 请求正文与图片数量不一致。');
   }
   const parts: BlobPart[] = [fragments[0]];
   // 同批资产可在多条消息中出现。只复用同一个视图，不能按底层 buffer 合并切片。
   const encoded = new Map<Uint8Array, Blob>();
+  // 长正文与图片同时驻留时，复用暂存区以减少编码副本。短正文直接封存，间歇上传后回落更快。
+  const scratch = Buffer.byteLength(body) >= LARGE_PAYLOAD_BYTES ? Buffer.alloc(CHUNK_BYTES / 3 * 4) : undefined;
   for (const [index, bytes] of images.entries()) {
     const suffix = fragments[index + 1];
     if (!suffix.startsWith(`${imageIndex(index)}"`)) {
@@ -38,7 +49,7 @@ function restoreImages(body: BodyInit | null | undefined, marker: string, images
     }
     let image = encoded.get(bytes);
     if (!image) {
-      image = encodeImage(bytes);
+      image = encodeImage(bytes, scratch);
       encoded.set(bytes, image);
     }
     parts.push(image, suffix.slice(INDEX_LENGTH));
@@ -87,7 +98,7 @@ export function createImageRequestTransport(
   input: AiSdkLanguageModelFactoryInput,
 ): LanguageModelV4 {
   const model = entry.createLanguageModel(input);
-  if ((input.image_bytes ?? 0) < MIN_IMAGE_BYTES) return model;
+  if ((input.image_bytes ?? 0) < LARGE_PAYLOAD_BYTES) return model;
   // 普通 Chat 工具结果按文本序列化，不能将其中的文件当作原生图片。
   const id = entry.capability_id;
   const toolImages = id === ids.OPENAI_RESPONSES || id === ids.ANTHROPIC_MESSAGES || id === ids.DEEPSEEK_CHAT
