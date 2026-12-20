@@ -51,7 +51,10 @@ export function createReadonlyDocumentSurface(input: {
     clipped,
     clear,
     async render(
-      options: Omit<DocumentPreviewSurfaceInput, 'document' | 'signal'>,
+      options: Omit<DocumentPreviewSurfaceInput, 'document' | 'signal'> & {
+        /** 缩略图场景外部已有文件名时，不挂载预览表面自带的标题行。 */
+        readonly hideTitle?: boolean;
+      },
       isCurrent: () => boolean
     ) {
       active?.abort();
@@ -62,14 +65,18 @@ export function createReadonlyDocumentSurface(input: {
         await nextTick();
         const element = input.element();
         if (!element || cancellation.signal.aborted || !isCurrent()) return;
+        const { hideTitle, ...surfaceOptions } = options;
         const result = await (input.build ?? createDocumentPreviewSurface)({
-          ...options,
+          ...surfaceOptions,
           document: element.ownerDocument,
           signal: cancellation.signal,
         });
         if (cancellation.signal.aborted || !isCurrent()) {
           result.dispose();
           return;
+        }
+        if (hideTitle) {
+          result.element.querySelector('.document-preview-title')?.remove();
         }
         element.replaceChildren(result.element);
         release?.();

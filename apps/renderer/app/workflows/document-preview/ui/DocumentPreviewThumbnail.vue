@@ -21,6 +21,7 @@
 
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { DOCUMENT_PREVIEW_LAYOUT } from '@linnya/document-preview';
 import { RENDERER_UI_THEME_ATTRIBUTE } from '@linnya/renderer-ui/theme';
 import { useLocalization } from '@app/localization';
 import { readDocumentTypeIcon } from '@/app/plugins/documentTypePresentation';
@@ -142,8 +143,9 @@ function startLoading(): void {
             ...preview,
             title: props.title,
           },
+          hideTitle: true,
           widthPx: props.virtualWidthPx,
-          maxHeight: virtualHeightPx.value,
+          maxHeight: virtualHeightPx.value + DOCUMENT_PREVIEW_LAYOUT.titleHeight + DOCUMENT_PREVIEW_LAYOUT.titleGap,
           fitContentHeight: false,
           theme: theme.value,
           locale: currentLocale.value,
