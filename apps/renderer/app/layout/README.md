@@ -133,7 +133,7 @@ app/layout/
 - `documentPane` / `conversationPane`：placement、visible
 - `workspaceSplit.preferredRightPaneWidth`：当前物理分割的右侧宽度偏好；拖拽时直接更新，交换主/右 pane 时按实际宽度镜像更新
 - `workspaceStageWidth`：不持久化的实时内容区测量值
-- `documentPaneBottomDockHeight` / `conversationComposerHeight`：文档底栏与对话居中版式输入区的实测高度，供全局通知条避让
+- `documentPaneBottomDockHeight` / `conversationComposerHeight`：文档底栏与对话居中版式输入区的实测高度，供全局通知条避让；后者由 `ChatCentricPage` 接收对话域端口上报后写入，空态居中输入框不上报
 
 它不保存：
 

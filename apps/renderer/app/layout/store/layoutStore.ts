@@ -49,7 +49,7 @@ export const useLayoutStore = defineStore('layout', () => {
   const workspaceStageWidth = ref(0);
   /** 文档栏底部命令条与右下底栏的实测高度，只由 DocumentPane 写入；全局通知条据此避让。 */
   const documentPaneBottomDockHeight = ref(0);
-  /** 对话居中版式里输入框区域的实测高度，只由 ChatCentricPage 写入；全局通知条据此避让。 */
+  /** 对话居中版式里输入区的实测高度，由 ChatCentricPage 的对话高度端口写入；全局通知条据此避让。 */
   const conversationComposerHeight = ref(0);
   /**
    * 侧栏按钮收放（或程序改侧栏宽度）的 CSS 过渡正在进行；拖拽分割条不算，拖拽是逐帧硬夹紧的实时布局。

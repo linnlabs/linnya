@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { createApp, defineComponent, h, nextTick, ref } from 'vue';
+import { createApp, defineComponent, h, nextTick, provide, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import type {
@@ -9,6 +9,7 @@ import type {
 } from '@linnya/renderer-ui/scroll';
 import ConversationChatSurface from '@/domains/conversation/ui/ConversationChatSurface.vue';
 import ConversationSidePane from '@/app/layout/chat/ConversationSidePane.vue';
+import { CONVERSATION_COMPOSER_HEIGHT_PORT_KEY } from '@/domains/conversation/definitions/conversationComposerHeight';
 
 interface MockOverlayController extends OverlayScrollViewportController {
   init: Mock<OverlayScrollViewportController['init']>;
@@ -140,6 +141,43 @@ vi.mock('@/app/pages/WorkspaceConversationSurface/ProjectConversationSurface.vue
   };
 });
 
+interface TestResizeObserverRecord {
+  readonly callback: ResizeObserverCallback;
+  readonly targets: Element[];
+  readonly instance: ResizeObserver;
+}
+
+let resizeObservers: TestResizeObserverRecord[] = [];
+
+class TestResizeObserver implements ResizeObserver {
+  private readonly record: TestResizeObserverRecord;
+
+  constructor(callback: ResizeObserverCallback) {
+    this.record = { callback, targets: [], instance: this };
+    resizeObservers.push(this.record);
+  }
+
+  observe(target: Element): void {
+    if (!this.record.targets.includes(target)) this.record.targets.push(target);
+  }
+
+  unobserve(target: Element): void {
+    const index = this.record.targets.indexOf(target);
+    if (index >= 0) this.record.targets.splice(index, 1);
+  }
+
+  disconnect(): void {
+    this.record.targets.length = 0;
+  }
+}
+
+function notifyResize(target: Element): void {
+  for (const record of resizeObservers) {
+    if (!record.targets.includes(target)) continue;
+    record.callback([], record.instance);
+  }
+}
+
 async function flushDomUpdates(): Promise<void> {
   await nextTick();
   await Promise.resolve();
@@ -163,11 +201,8 @@ function mountComponent(component: object, pinia = createPinia()) {
 describe('overlay scroll adoption', () => {
   beforeEach(() => {
     overlayMockState.calls.length = 0;
-    vi.stubGlobal('ResizeObserver', class {
-      observe = vi.fn();
-      unobserve = vi.fn();
-      disconnect = vi.fn();
-    });
+    resizeObservers = [];
+    vi.stubGlobal('ResizeObserver', TestResizeObserver);
     conversationSurfaceMockState.activeMessages = [
       {
         id: 'message-1',
@@ -263,5 +298,52 @@ describe('overlay scroll adoption', () => {
     expect(overlayCall.controller.destroy).toHaveBeenCalled();
 
     app.unmount();
+  });
+
+  it('ConversationHost reports footer height changes through the injected port and resets on unmount', async () => {
+    const reportedHeights: number[] = [];
+    const ChatSurfaceWithComposerPort = defineComponent({
+      setup() {
+        provide(CONVERSATION_COMPOSER_HEIGHT_PORT_KEY, {
+          reportHeight: (height: number) => {
+            reportedHeights.push(height);
+          },
+        });
+        return () => h(ConversationChatSurface, {
+          emptyHeading: 'Linnya',
+          inputPlaceholder: '说点什么',
+        });
+      },
+    });
+
+    const { app, container } = mountComponent(ChatSurfaceWithComposerPort);
+    await vi.dynamicImportSettled();
+    await flushDomUpdates();
+
+    const footer = container.querySelector<HTMLElement>('.panel-footer');
+    expect(footer).not.toBeNull();
+    if (!footer) throw new Error('conversation footer did not mount');
+    let footerHeight = 148;
+    Object.defineProperty(footer, 'offsetHeight', {
+      configurable: true,
+      get: () => footerHeight,
+    });
+
+    const footerObserver = resizeObservers.find(record => record.targets.includes(footer));
+    expect(footerObserver).toBeDefined();
+
+    const lastReportedHeight = () => reportedHeights[reportedHeights.length - 1];
+
+    notifyResize(footer);
+    await nextTick();
+    expect(lastReportedHeight()).toBe(148);
+
+    footerHeight = 260;
+    notifyResize(footer);
+    await nextTick();
+    expect(lastReportedHeight()).toBe(260);
+
+    app.unmount();
+    expect(lastReportedHeight()).toBe(0);
   });
 });

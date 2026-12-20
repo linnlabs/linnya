@@ -28,7 +28,7 @@
 import { computed, onBeforeUnmount, provide, ref, watch } from 'vue';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
 import { documentPaneFollowsSidebarTransition } from '@/app/layout/functions/workspacePaneGeometry';
-import { observeElementHeight } from '@/app/layout/composables/observeElementHeight';
+import { observeElementHeight } from '@/shared/composables/observeElementHeight';
 import { useEditorDocumentSettingsStore } from '@/domains/editor/features/DocumentSettings';
 import EditorCommandBar from '@/domains/editor/ui/EditorCommandBar.vue';
 import EditorCommandBarToggle from '@/domains/editor/ui/EditorCommandBarToggle.vue';
