@@ -5,7 +5,6 @@
   <div class="workbench-review__approval-host">
     <CommandApprovalPanel v-if="matchingPending" :conversation-id="conversationId" />
     <div v-else class="workbench-review__content">
-      <h3 class="workbench-review__title">{{ title }}</h3>
       <p class="workbench-review__prose">{{ workbenchMessage('workbench.needs.approvalUnavailable') }}</p>
       <div class="workbench-review__actions">
         <BaseButton variant="primary" size="md" @click="emit('open', openTarget)">
@@ -27,7 +26,6 @@ import { useWorkbenchLocalization, type WorkbenchTarget } from '@/domains/workbe
 
 const props = defineProps<{
   readonly conversationId: string;
-  readonly title: string;
   readonly openTarget: WorkbenchTarget;
 }>();
 

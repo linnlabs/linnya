@@ -70,6 +70,7 @@
             <CustomTextInput
               :id="headlineInputId"
               ref="headlineInput"
+              size="compact"
               :model-value="draftHeadline"
               :disabled="savingStatus"
               :maxlength="WORKBENCH_HEADLINE_MAX_LENGTH"

@@ -42,6 +42,10 @@ export function useWorkbenchQuestionDetail(needKey: string, runId: string) {
       detail.value = loaded;
     } catch (error: unknown) {
       if (controller.signal.aborted) return;
+      if (isWorkbenchConflictError(error)) {
+        void refreshWorkbench();
+        return;
+      }
       readFailed.value = true;
       console.warn('[workbench] 读取提问全文失败', { runId, error });
     } finally {

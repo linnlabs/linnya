@@ -1,5 +1,5 @@
 <!--
-  左栏原地展开的待办处理面板：决策、提问、命令审批、待审核任务、退回/无人接手任务均在此处理或打开。
+  左栏原地展开的待办处理面板：五种待办统一顺序——先一行类型、项目、等待时间，再是标题（决策卡内部自带标题不重复）。
   别处已处理的待办不会突然跳走，而是保留标题并提示“这件事已经处理了”。
 -->
 <template>
@@ -65,10 +65,12 @@
     <div class="workbench-review__body">
       <!-- 别处已处理 -->
       <div v-if="handledElsewhere" class="workbench-review__content" data-testid="workbench-need-handled">
-        <h3 class="workbench-review__title">{{ item.title }}</h3>
         <p class="workbench-review__meta">
+          <span :class="{ 'workbench-review__blocking': item.isBlocking }">{{ groupTypeLabel }}</span>
+          <span class="workbench-sep" aria-hidden="true">·</span>
           <span>{{ item.projectName }}</span>
         </p>
+        <h3 class="workbench-review__title">{{ item.title }}</h3>
         <p class="workbench-review__handled-note" role="status">
           {{ workbenchMessage('workbench.needs.handledElsewhere') }}
         </p>
@@ -82,221 +84,193 @@
         </div>
       </div>
 
-      <!-- 决策 -->
-      <template v-else-if="item.need.kind === 'decision'">
-        <p class="workbench-review__meta workbench-review__meta--spaced">
+      <div v-else class="workbench-review__content">
+        <p class="workbench-review__meta" data-testid="workbench-need-meta">
+          <span :class="{ 'workbench-review__blocking': item.isBlocking }">{{ groupTypeLabel }}</span>
+          <span class="workbench-sep" aria-hidden="true">·</span>
           <span>{{ item.projectName }}</span>
           <span class="workbench-sep" aria-hidden="true">·</span>
           <span>{{ item.waitingText }}</span>
         </p>
-        <div class="workbench-review__decision-host" data-testid="workbench-decision">
+
+        <!-- 决策（决策卡内部已有标题，外面不重复） -->
+        <div
+          v-if="item.need.kind === 'decision'"
+          class="workbench-review__decision-host"
+          data-testid="workbench-decision"
+        >
           <slot name="decision" :card="item.need.card" :on-answered="() => emit('completed', item.key)" />
         </div>
-      </template>
 
-      <!-- 提问 -->
-      <template v-else-if="item.need.kind === 'question'">
-        <div v-if="item.need.question_count !== null" class="workbench-review__content" data-testid="workbench-question">
-          <p class="workbench-review__meta">
-            <span class="workbench-review__blocking">{{ workbenchMessage('workbench.needs.blockingLabel') }}</span>
-            <span class="workbench-sep" aria-hidden="true">·</span>
-            <span>{{ item.projectName }}</span>
-            <span class="workbench-sep" aria-hidden="true">·</span>
-            <span>{{ item.waitingText }}</span>
-          </p>
-          <slot name="question" :item="item" :on-completed="() => emit('completed', item.key)" />
-        </div>
-        <div v-else class="workbench-review__content" data-testid="workbench-question-external">
-          <h3 class="workbench-review__title">{{ item.title }}</h3>
-          <p class="workbench-review__meta">
-            <span class="workbench-review__blocking">{{ workbenchMessage('workbench.needs.blockingLabel') }}</span>
-            <span class="workbench-sep" aria-hidden="true">·</span>
-            <span>{{ item.projectName }}</span>
-            <span class="workbench-sep" aria-hidden="true">·</span>
-            <span>{{ item.waitingText }}</span>
-          </p>
-          <p class="workbench-review__prose">{{ workbenchMessage('workbench.needs.questionOpenHint') }}</p>
-          <div class="workbench-review__actions">
-            <BaseButton variant="primary" size="md" @click="emit('open', item.openTarget)">
-              {{ workbenchMessage('workbench.needs.openConversationToHandle') }}
-            </BaseButton>
+        <!-- 提问 -->
+        <template v-else-if="item.need.kind === 'question'">
+          <div v-if="item.need.question_count !== null" data-testid="workbench-question">
+            <slot name="question" :item="item" :on-completed="() => emit('completed', item.key)" />
           </div>
-        </div>
-      </template>
-
-      <!-- 命令审批 -->
-      <template v-else-if="item.need.kind === 'approval'">
-        <div class="workbench-review__content" data-testid="workbench-approval">
-          <p class="workbench-review__meta">
-            <span class="workbench-review__blocking">{{ workbenchMessage('workbench.needs.blockingLabel') }}</span>
-            <span class="workbench-sep" aria-hidden="true">·</span>
-            <span>{{ item.projectName }}</span>
-            <span class="workbench-sep" aria-hidden="true">·</span>
-            <span>{{ item.waitingText }}</span>
-          </p>
-          <slot name="approval" :item="item" :on-completed="() => emit('completed', item.key)" />
-        </div>
-      </template>
-
-      <!-- 待审核任务 -->
-      <template v-else-if="item.need.kind === 'task' && item.need.cause === 'review'">
-        <div class="workbench-review__content" data-testid="workbench-task-review">
-          <h3 class="workbench-review__title">{{ item.title }}</h3>
-          <p class="workbench-review__meta">
-            <span>{{ item.projectName }}</span>
-            <span class="workbench-sep" aria-hidden="true">·</span>
-            <span>{{ item.waitingText }}</span>
-          </p>
-
-          <div class="workbench-review__prose">
-            {{ item.need.note ?? workbenchMessage('workbench.needs.reviewDefaultNote') }}
-          </div>
-
-          <div v-if="item.need.deliverables.length > 0" class="workbench-review__deliverables">
-            <div class="workbench-review__deliverables-label">
-              {{ workbenchMessage('workbench.needs.deliverablesTitle') }}
+          <template v-else>
+            <h3 class="workbench-review__title" data-testid="workbench-question-external">{{ item.title }}</h3>
+            <p class="workbench-review__prose">{{ workbenchMessage('workbench.needs.questionOpenHint') }}</p>
+            <div class="workbench-review__actions">
+              <BaseButton variant="primary" size="md" @click="emit('open', item.openTarget)">
+                {{ workbenchMessage('workbench.needs.openConversationToHandle') }}
+              </BaseButton>
             </div>
-            <div
-              class="workbench-review__deliverables-grid"
-              :class="{ 'is-single': visibleDeliverables.length === 1 }"
-            >
+          </template>
+        </template>
+
+        <!-- 命令审批 -->
+        <template v-else-if="item.need.kind === 'approval'">
+          <h3 class="workbench-review__title">{{ item.title }}</h3>
+          <div data-testid="workbench-approval">
+            <slot name="approval" :item="item" :on-completed="() => emit('completed', item.key)" />
+          </div>
+        </template>
+
+        <!-- 待审核任务 -->
+        <template v-else-if="item.need.kind === 'task' && item.need.cause === 'review'">
+          <div class="workbench-review__content" data-testid="workbench-task-review">
+            <h3 class="workbench-review__title">{{ item.title }}</h3>
+
+            <div class="workbench-review__prose">
+              {{ item.need.note ?? workbenchMessage('workbench.needs.reviewDefaultNote') }}
+            </div>
+
+            <div v-if="item.need.deliverables.length > 0" class="workbench-review__deliverables">
+              <div class="workbench-review__deliverables-label">
+                {{ workbenchMessage('workbench.needs.deliverablesTitle') }}
+              </div>
               <div
-                v-for="doc in visibleDeliverables"
-                :key="doc.document_node_id"
-                class="workbench-review__deliverable-card"
-                data-testid="workbench-deliverable"
+                class="workbench-review__deliverables-grid"
+                :class="{ 'is-single': visibleDeliverables.length === 1 }"
               >
-                <OverviewOutputThumb
-                  :project-id="item.projectId"
-                  :project-name="item.projectName"
-                  :document-id="doc.document_node_id"
-                  :document-type="doc.document_type"
-                  :title="stripDocumentExtension(doc.title)"
-                  hide-meta
-                  @open="openDeliverable(doc.document_node_id, doc.title)"
+                <div
+                  v-for="doc in visibleDeliverables"
+                  :key="doc.document_node_id"
+                  class="workbench-review__deliverable-card"
+                  data-testid="workbench-deliverable"
                 >
-                  <template #preview="slotProps">
-                    <slot name="preview" v-bind="slotProps" />
-                  </template>
-                </OverviewOutputThumb>
-                <div class="workbench-review__deliverable-bar">
-                  <span
-                    class="workbench-review__deliverable-name"
+                  <OverviewOutputThumb
+                    :project-id="item.projectId"
+                    :project-name="item.projectName"
+                    :document-id="doc.document_node_id"
+                    :document-type="doc.document_type"
                     :title="stripDocumentExtension(doc.title)"
+                    hide-meta
+                    @open="openDeliverable(doc.document_node_id, doc.title)"
                   >
-                    {{ stripDocumentExtension(doc.title) }}
-                  </span>
-                  <BaseButton
-                    class="workbench-review__deliverable-open"
-                    variant="plain"
-                    size="sm"
-                    @click="openDeliverable(doc.document_node_id, doc.title)"
-                  >
-                    {{ workbenchMessage('workbench.open') }}
-                  </BaseButton>
+                    <template #preview="slotProps">
+                      <slot name="preview" v-bind="slotProps" />
+                    </template>
+                  </OverviewOutputThumb>
+                  <div class="workbench-review__deliverable-bar">
+                    <span
+                      class="workbench-review__deliverable-name"
+                      :title="stripDocumentExtension(doc.title)"
+                    >
+                      {{ stripDocumentExtension(doc.title) }}
+                    </span>
+                    <BaseButton
+                      class="workbench-review__deliverable-open"
+                      variant="plain"
+                      size="sm"
+                      @click="openDeliverable(doc.document_node_id, doc.title)"
+                    >
+                      {{ workbenchMessage('workbench.open') }}
+                    </BaseButton>
+                  </div>
                 </div>
               </div>
+              <p v-if="extraDeliverablesCount > 0" class="workbench-review__deliverables-more">
+                {{ workbenchMessage('workbench.needs.deliverablesMore', { count: extraDeliverablesCount }) }}
+              </p>
             </div>
-            <p v-if="extraDeliverablesCount > 0" class="workbench-review__deliverables-more">
-              {{ workbenchMessage('workbench.needs.deliverablesMore', { count: extraDeliverablesCount }) }}
+
+            <p
+              v-if="reviewError"
+              class="workbench-panel__error"
+              role="alert"
+              data-testid="workbench-review-error"
+            >
+              {{ reviewError }}
             </p>
-          </div>
 
-          <p
-            v-if="reviewError"
-            class="workbench-panel__error"
-            role="alert"
-            data-testid="workbench-review-error"
-          >
-            {{ reviewError }}
-          </p>
+            <div v-if="returnDraft.open" class="workbench-review__return-box">
+              <CustomTextarea
+                ref="returnTextarea"
+                size="compact"
+                :model-value="returnDraft.note"
+                :disabled="submitting"
+                :rows="3"
+                auto-grow
+                :placeholder="workbenchMessage('workbench.needs.reviewReturnPlaceholder')"
+                :aria-label="workbenchMessage('workbench.needs.reviewReturnLabel')"
+                data-testid="workbench-return-note"
+                @update:model-value="updateReturnNote"
+              />
+              <div class="workbench-review__actions">
+                <BaseButton
+                  variant="plain"
+                  size="md"
+                  :disabled="submitting"
+                  data-testid="workbench-return-cancel"
+                  @click="cancelReturn"
+                >
+                  {{ workbenchMessage('workbench.cancel') }}
+                </BaseButton>
+                <BaseButton
+                  variant="primary"
+                  size="md"
+                  :disabled="submitting || returnDraft.note.trim().length === 0"
+                  data-testid="workbench-return-submit"
+                  @click="handleReturn"
+                >
+                  {{ workbenchMessage('workbench.needs.reviewConfirmReturn') }}
+                </BaseButton>
+              </div>
+            </div>
 
-          <div v-if="returnDraft.open" class="workbench-review__return-box">
-            <CustomTextarea
-              ref="returnTextarea"
-              :model-value="returnDraft.note"
-              :disabled="submitting"
-              :rows="3"
-              auto-grow
-              :placeholder="workbenchMessage('workbench.needs.reviewReturnPlaceholder')"
-              :aria-label="workbenchMessage('workbench.needs.reviewReturnLabel')"
-              data-testid="workbench-return-note"
-              @update:model-value="updateReturnNote"
-            />
-            <div class="workbench-review__actions">
+            <div v-else class="workbench-review__actions">
               <BaseButton
-                variant="plain"
+                variant="secondary"
                 size="md"
                 :disabled="submitting"
-                data-testid="workbench-return-cancel"
-                @click="cancelReturn"
+                data-testid="workbench-return-open"
+                @click="openReturn"
               >
-                {{ workbenchMessage('workbench.cancel') }}
+                {{ workbenchMessage('workbench.needs.reviewReturn') }}
               </BaseButton>
               <BaseButton
                 variant="primary"
                 size="md"
-                :disabled="submitting || returnDraft.note.trim().length === 0"
-                data-testid="workbench-return-submit"
-                @click="handleReturn"
+                :disabled="submitting"
+                data-testid="workbench-approve-submit"
+                @click="handleApprove"
               >
-                {{ workbenchMessage('workbench.needs.reviewConfirmReturn') }}
+                {{ workbenchMessage('workbench.needs.reviewApprove') }}
               </BaseButton>
             </div>
           </div>
+        </template>
 
-          <div v-else class="workbench-review__actions">
-            <BaseButton
-              variant="secondary"
-              size="md"
-              :disabled="submitting"
-              data-testid="workbench-return-open"
-              @click="openReturn"
-            >
-              {{ workbenchMessage('workbench.needs.reviewReturn') }}
-            </BaseButton>
-            <BaseButton
-              variant="primary"
-              size="md"
-              :disabled="submitting"
-              data-testid="workbench-approve-submit"
-              @click="handleApprove"
-            >
-              {{ workbenchMessage('workbench.needs.reviewApprove') }}
-            </BaseButton>
+        <!-- 被退回 / 无人接手 -->
+        <template v-else>
+          <div class="workbench-review__content" data-testid="workbench-task-handoff">
+            <h3 class="workbench-review__title">{{ item.title }}</h3>
+            <div class="workbench-review__prose">
+              {{ item.need.note ?? workbenchMessage(
+                item.need.cause === 'unclaimed'
+                  ? 'workbench.needs.unclaimedDefaultNote'
+                  : 'workbench.needs.returnedDefaultNote',
+              ) }}
+            </div>
+            <div class="workbench-review__actions">
+              <BaseButton variant="primary" size="md" @click="emit('open', item.openTarget)">
+                {{ workbenchMessage('workbench.needs.openTask') }}
+              </BaseButton>
+            </div>
           </div>
-        </div>
-      </template>
-
-      <!-- 被退回 / 无人接手 -->
-      <template v-else>
-        <div class="workbench-review__content" data-testid="workbench-task-handoff">
-          <h3 class="workbench-review__title">{{ item.title }}</h3>
-          <p class="workbench-review__meta">
-            <span>{{ item.projectName }}</span>
-            <span class="workbench-sep" aria-hidden="true">·</span>
-            <span>{{ item.waitingText }}</span>
-            <span class="workbench-sep" aria-hidden="true">·</span>
-            <span>
-              {{ item.need.cause === 'returned'
-                ? workbenchMessage('workbench.needs.returned')
-                : workbenchMessage('workbench.needs.unclaimed') }}
-            </span>
-          </p>
-          <div class="workbench-review__prose">
-            {{ item.need.note ?? workbenchMessage(
-              item.need.cause === 'unclaimed'
-                ? 'workbench.needs.unclaimedDefaultNote'
-                : 'workbench.needs.returnedDefaultNote',
-            ) }}
-          </div>
-          <div class="workbench-review__actions">
-            <BaseButton variant="primary" size="md" @click="emit('open', item.openTarget)">
-              {{ workbenchMessage('workbench.needs.openTask') }}
-            </BaseButton>
-          </div>
-        </div>
-      </template>
+        </template>
+      </div>
     </div>
   </section>
 </template>
@@ -349,6 +323,19 @@ const returnTextarea = useTemplateRef<{ focus?: () => void }>('returnTextarea');
 
 const submitting = ref(false);
 const reviewError = ref<string | null>(null);
+
+const groupTypeLabel = computed(() => {
+  switch (props.item.priorityTier) {
+    case 0:
+      return workbenchMessage('workbench.needs.group.blocking');
+    case 1:
+      return workbenchMessage('workbench.needs.group.decision');
+    case 2:
+      return workbenchMessage('workbench.needs.group.handoff');
+    default:
+      return workbenchMessage('workbench.needs.group.review');
+  }
+});
 
 const returnDraft = computed(() => view.readTaskReturnDraft(props.item.key));
 

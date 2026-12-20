@@ -24,7 +24,7 @@
 
     <div v-else class="workbench-groups">
       <section
-        v-for="group in groups"
+        v-for="{ group, slice } in groupEntries"
         :key="group.key"
         class="workbench-group"
         :data-need-group="group.key"
@@ -36,7 +36,7 @@
         </h3>
 
         <ul class="workbench-need-list">
-          <li v-for="item in visibleGroupItems(group)" :key="item.key">
+          <li v-for="item in slice.visible" :key="item.key">
             <OverviewNeedRow
               :item="item"
               :selected="selectedKey === item.key"
@@ -46,15 +46,15 @@
         </ul>
 
         <button
-          v-if="group.defaultVisibleCount !== null && group.items.length > group.defaultVisibleCount"
+          v-if="slice.canToggle"
           type="button"
           class="workbench-more"
           data-testid="workbench-review-expand"
           @click="view.setReviewGroupExpanded(!view.reviewGroupExpanded)"
         >
-          {{ view.reviewGroupExpanded
+          {{ slice.hiddenCount === 0
             ? workbenchMessage('workbench.needs.less')
-            : workbenchMessage('workbench.needs.more', { count: group.items.length - group.defaultVisibleCount }) }}
+            : workbenchMessage('workbench.needs.more', { count: slice.hiddenCount }) }}
         </button>
       </section>
     </div>
@@ -65,7 +65,7 @@
 import { computed, watch } from 'vue';
 import {
   groupOverviewNeeds,
-  type OverviewNeedGroup,
+  sliceNeedGroupItems,
   type OverviewNeedItem,
 } from '../functions/overviewProjection';
 import { areNeedsUncertain } from '../functions/workbenchProjects';
@@ -91,20 +91,17 @@ const view = useWorkbenchViewStore();
 
 const needsUncertain = computed(() => areNeedsUncertain(unavailable.value, stale.value));
 const groups = computed(() => groupOverviewNeeds(props.needs, workbenchMessage));
-
-function visibleGroupItems(group: OverviewNeedGroup): readonly OverviewNeedItem[] {
-  if (group.defaultVisibleCount === null || view.reviewGroupExpanded) {
-    return group.items;
-  }
-  return group.items.slice(0, group.defaultVisibleCount);
-}
+const groupEntries = computed(() => groups.value.map(group => ({
+  group,
+  slice: sliceNeedGroupItems(group, view.reviewGroupExpanded),
+})));
 
 watch(() => props.selectedKey, key => {
   if (!key || view.reviewGroupExpanded) return;
-  const reviewGroup = groups.value.find(group => group.key === 'review');
-  if (!reviewGroup || reviewGroup.defaultVisibleCount === null) return;
-  const index = reviewGroup.items.findIndex(item => item.key === key);
-  if (index >= reviewGroup.defaultVisibleCount) {
+  const entry = groupEntries.value.find(candidate => candidate.group.key === 'review');
+  if (!entry || entry.slice.hiddenCount === 0 || entry.group.defaultVisibleCount === null) return;
+  const index = entry.group.items.findIndex(item => item.key === key);
+  if (index >= entry.group.defaultVisibleCount) {
     view.setReviewGroupExpanded(true);
   }
 });

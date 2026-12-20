@@ -772,10 +772,6 @@
   line-height: var(--line-height-footnote);
 }
 
-.workbench-review__meta--spaced {
-  margin-bottom: var(--space-3);
-}
-
 .workbench-review__blocking {
   color: var(--color-warning-text);
   font-weight: var(--font-weight-medium);

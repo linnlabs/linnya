@@ -48,6 +48,12 @@ export interface OverviewNeedGroup {
   readonly items: readonly OverviewNeedItem[];
 }
 
+export interface OverviewNeedGroupSlice {
+  readonly visible: readonly OverviewNeedItem[];
+  readonly hiddenCount: number;
+  readonly canToggle: boolean;
+}
+
 export type OverviewProjectProgress =
   | {
     readonly state: 'ready';
@@ -344,6 +350,28 @@ export function groupOverviewNeeds(
   ];
 
   return groups.filter(group => group.items.length > 0);
+}
+
+/** 只多出一件时直接显示，多出两件及以上才折叠（“再显示 1 件”本身占一行，没有折叠价值）。 */
+export function sliceNeedGroupItems(
+  group: OverviewNeedGroup,
+  expanded: boolean,
+): OverviewNeedGroupSlice {
+  if (group.defaultVisibleCount === null) {
+    return { visible: group.items, hiddenCount: 0, canToggle: false };
+  }
+  const overflow = group.items.length - group.defaultVisibleCount;
+  if (overflow < 2) {
+    return { visible: group.items, hiddenCount: 0, canToggle: false };
+  }
+  if (expanded) {
+    return { visible: group.items, hiddenCount: 0, canToggle: true };
+  }
+  return {
+    visible: group.items.slice(0, group.defaultVisibleCount),
+    hiddenCount: overflow,
+    canToggle: true,
+  };
 }
 
 /** 进度总数沿用 counts 各项相加（已不含已取消）。 */

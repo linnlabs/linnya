@@ -102,10 +102,14 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-afterEach(() => {
+function closeMounted(): void {
   unmount?.();
   unmount = null;
   document.body.innerHTML = '';
+}
+
+afterEach(() => {
+  closeMounted();
 });
 
 async function open(summary: WorkbenchSummary, returning = false): Promise<HTMLElement> {
@@ -311,7 +315,7 @@ describe('总览页面', () => {
     await nextTick();
 
     expect(root.querySelector('[data-testid="workbench-need-handled"]')).not.toBeNull();
-    expect(root.querySelector('[data-testid="workbench-need-panel"]')?.dataset.needKey).toBe('project-launch:task:task-1');
+    expect(root.querySelector('[data-testid="workbench-need-panel"]')?.getAttribute('data-need-key')).toBe('project-launch:task:task-1');
   });
 
   it('命令审批挂载现有 CommandApprovalPanel 并按对话筛选', async () => {
@@ -427,7 +431,7 @@ describe('总览页面', () => {
       note: null,
       materials_revision: 'reviewed',
     }));
-    await vi.waitFor(() => expect(root.querySelector('[data-testid="workbench-need-panel"]')?.dataset.needKey).not.toBe('project-launch:decision:decision-pricing'));
+    await vi.waitFor(() => expect(root.querySelector('[data-testid="workbench-need-panel"]')?.getAttribute('data-need-key')).not.toBe('project-launch:decision:decision-pricing'));
   });
 
   it('从别处返回总览时保留之前打开的面板，非返回进入则回到首页', async () => {
@@ -437,17 +441,13 @@ describe('总览页面', () => {
     await nextTick();
     expect(useWorkbenchViewStore().activePanel?.kind).toBe('need');
 
-    unmount?.();
-    unmount = null;
-    document.body.innerHTML = '';
+    closeMounted();
 
     const returnedRoot = await open(busy, true);
-    expect(returnedRoot.querySelector('[data-testid="workbench-need-panel"]')?.dataset.needKey)
+    expect(returnedRoot.querySelector('[data-testid="workbench-need-panel"]')?.getAttribute('data-need-key'))
       .toBe('project-launch:task:task-1');
 
-    unmount?.();
-    unmount = null;
-    document.body.innerHTML = '';
+    closeMounted();
 
     const freshRoot = await open(busy, false);
     expect(freshRoot.querySelector('[data-testid="workbench-need-panel"]')).toBeNull();

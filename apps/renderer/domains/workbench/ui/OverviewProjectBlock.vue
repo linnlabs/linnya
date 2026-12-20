@@ -56,7 +56,9 @@
           <span class="workbench-project-block__foot-muted">{{ entry.foot.stateText }}</span>
         </template>
         <template v-else>
-          <span class="workbench-project-block__foot-primary">{{ entry.foot.title }}</span>
+          <span class="workbench-project-block__foot-primary">
+            {{ workbenchMessage('workbench.project.footOutput', { title: entry.foot.title }) }}
+          </span>
           <span class="workbench-sep" aria-hidden="true">·</span>
           <span class="workbench-project-block__foot-muted">{{ historyTime(entry.foot.at) }}</span>
         </template>

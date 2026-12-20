@@ -34,6 +34,7 @@
         :key="item.key"
         :need-key="item.key"
         :run-id="item.need.run_id"
+        :fallback-title="item.title"
         @completed="onCompleted"
       />
     </template>
@@ -43,7 +44,6 @@
         v-if="item.need.kind === 'approval'"
         :key="item.key"
         :conversation-id="item.need.conversation_id"
-        :title="item.title"
         :open-target="item.openTarget"
         @completed="onCompleted"
         @open="openTarget"

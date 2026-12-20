@@ -11,16 +11,6 @@ export type TaskReviewOutcome =
   | { readonly outcome: 'conflict' }
   | { readonly outcome: 'error'; readonly reason: string };
 
-let fallbackCounter = 0;
-
-function createRequestId(): string {
-  if (typeof globalThis.crypto?.randomUUID === 'function') {
-    return globalThis.crypto.randomUUID();
-  }
-  fallbackCounter += 1;
-  return `review-${Date.now()}-${fallbackCounter}`;
-}
-
 /**
  * 就地通过任务：每次新提交生成 request_id，失败后重试沿用同一 request_id，409 冲突时清除并重读汇总。
  */
@@ -33,7 +23,7 @@ export async function approveWorkbenchTask(
   const existing = view.readTaskApproveRequest(needKey);
   const requestId = existing && existing.revision === need.revision
     ? existing.requestId
-    : createRequestId();
+    : crypto.randomUUID();
   view.writeTaskApproveRequest(needKey, { revision: need.revision, requestId });
 
   try {
@@ -72,7 +62,7 @@ export async function returnWorkbenchTask(
   const reuse = draft.pendingRequest !== null
     && draft.pendingRequest.revision === need.revision
     && draft.pendingRequest.note === trimmed;
-  const requestId = reuse ? draft.pendingRequest.requestId : createRequestId();
+  const requestId = reuse ? draft.pendingRequest.requestId : crypto.randomUUID();
 
   view.writeTaskReturnDraft(needKey, {
     open: true,
