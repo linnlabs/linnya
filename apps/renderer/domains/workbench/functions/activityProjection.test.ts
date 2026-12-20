@@ -4,6 +4,7 @@ import type { WorkbenchPresentation } from '../definitions/workbenchPresentation
 import { workbenchScenarios } from '../testing/workbenchScenarios';
 import { workbenchActivitySample } from '../testing/workbenchActivitySamples';
 import { activityBars, activityDays, activityGroups, visibleActivityRows } from './activityProjection';
+import { activityEndText } from './activityText';
 import { activityMidnight, activityWindow, HOUR, MINUTE } from './activityTime';
 import { activityAxis, activityTicks, positionActivityBars } from './activityTimeline';
 
@@ -72,6 +73,27 @@ describe('工作记录的日内投影', () => {
       const window = activityWindow('log', midnight, midnight, 7);
       expect(window.to - window.from).toBe((6 * 24 + hours) * HOUR);
     }
+  });
+
+  it('清单按最近一次工作排，凌晨开工还在做的排最前，做过零点的当天写到 24:00', () => {
+    const summary = workbenchScenarios.busy(now);
+    const query = { from: activityMidnight(now, -1), to: today.to };
+    const conversation = (id: string, segments: WorkbenchActivitySegment[]) => ({
+      conversation_id: id, conversation_title: id, project_id: 'project-launch', segments,
+    });
+    const days = activityDays({
+      ...query, generated_at: now, truncated: false, unavailable: [],
+      conversations: [
+        conversation('凌晨开工还在做', [segment(from + HOUR, from + 2 * HOUR), { ...segment(now - HOUR, now, 'running'), ended_at: null }]),
+        conversation('下午做完', [segment(from + 15 * HOUR, from + 16 * HOUR)]),
+        conversation('做过零点', [segment(from - HOUR, from + HOUR)]),
+      ],
+    }, summary, now, presentation, message);
+    const texts = days.map(day => day.rows.map(row => [row.title, activityEndText(day, row, key => key)]));
+    expect(texts).toEqual([
+      [['凌晨开工还在做', 'workbench.activity.now'], ['下午做完', '16:00'], ['做过零点', '01:00']],
+      [['做过零点', '24:00']],
+    ]);
   });
 
   it('空的一天仍有日期，不能带入相邻日的对话', () => {

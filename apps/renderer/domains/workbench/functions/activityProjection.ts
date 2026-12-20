@@ -76,6 +76,10 @@ function currentStep(
   return '';
 }
 
+function latestStart(row: ActivityRow): number {
+  return row.bars[row.bars.length - 1]?.start ?? row.start;
+}
+
 /** 清单与时间线共用同一份日内事实。过去的日子不把当前的待答状态投回去。 */
 export function activityDays(
   activity: WorkbenchActivity, summary: WorkbenchSummary, now: number,
@@ -107,7 +111,9 @@ export function activityDays(
         step: currentStep(project, last.run_id, span.status, need, presentation, t),
       });
     }
-    rows.sort((a, b) => b.start - a.start || b.end - a.end);
+    // 凌晨开工、现在还在做的对话是最新的事，按最近一次工作排，不按当天第一次开工排。
+    // 正在工作的都到现在为止，再比较最近一段的起点。
+    rows.sort((a, b) => b.end - a.end || latestStart(b) - latestStart(a));
     days.push({ from, to, today, rows });
     to = from;
   }
@@ -120,11 +126,9 @@ export function visibleActivityRows(day: ActivityDay, ended: boolean): readonly 
 
 const ORDER: Record<ActivityStatus, number> = { running: 0, waiting: 1, completed: 2, interrupted: 2 };
 
-/** 先排所有对话，按首次出现的项目分组，项目与组内的优先级就不会错开。 */
+/** 各行已按最近一次工作排好，这里只把正在工作和停下等你的提前。按首次出现的项目分组，项目与组内的优先级就不会错开。 */
 export function activityGroups(rows: readonly ActivityRow[]): ActivityGroup[] {
-  // 正在工作的条都到现在为止，同一优先级再比较最近一段的起点。
-  const latest = (row: ActivityRow) => row.bars[row.bars.length - 1]?.start ?? row.start;
-  const sorted = [...rows].sort((a, b) => ORDER[a.status] - ORDER[b.status] || b.end - a.end || latest(b) - latest(a));
+  const sorted = [...rows].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
   const groups = new Map<string, { id: string; name: string; rows: ActivityRow[] }>();
   for (const row of sorted) {
     const id = row.target.projectId;

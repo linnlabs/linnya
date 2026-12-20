@@ -4,8 +4,8 @@
       <h2 class="workbench-group-title">
         {{ day.label }}<span v-if="counted" class="workbench-group-title__count">{{ day.rows.length }}</span>
       </h2>
-      <div v-for="{ row, shown, more } in day.rows" :key="row.target.conversationId" class="workbench-log__row workbench-list-row">
-        <time>{{ activityClock(row.start) }}</time>
+      <div v-for="{ row, time, shown, more } in day.rows" :key="row.target.conversationId" class="workbench-log__row workbench-list-row">
+        <time>{{ time }}</time>
         <div class="workbench-log__subject">
           <button
             type="button"
@@ -63,8 +63,8 @@ import { CustomSelect } from '@linnya/renderer-ui';
 import { DocumentTextIcon, LinnyaLoadingIcon } from '@linnya/renderer-ui/icons';
 import type { ActivityDay, ActivityDocument, ActivityRow } from '../definitions/activity';
 import type { WorkbenchTarget } from '../definitions/workbenchPresentation';
-import { activityStateText } from '../functions/activityText';
-import { activityClock, activityDuration } from '../functions/activityTime';
+import { activityEndText, activityStateText } from '../functions/activityText';
+import { activityDuration } from '../functions/activityTime';
 import { stripDocumentExtension } from '../functions/overviewProjection';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
 
@@ -79,6 +79,7 @@ const sections = computed(() => props.days.map(day => {
     from: day.from, label: relative || date,
     rows: day.rows.map(row => ({
       row,
+      time: activityEndText(day, row, t),
       shown: props.outputs ? row.outputs.slice(0, limit) : [],
       more: props.outputs ? row.outputs.slice(limit).map(doc => ({ value: doc.document_node_id, text: doc.title })) : [],
     })),
