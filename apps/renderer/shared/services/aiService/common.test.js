@@ -118,4 +118,35 @@ describe('aiService common local API session', () => {
     expect(fetchMock.mock.calls[1][0]).toBe('http://127.0.0.1:3102/api/v1/models');
     expect(new Headers(fetchMock.mock.calls[1][1].headers).get('X-API-Token')).toBe('new-token');
   });
+
+  it.each([
+    ['401 刷新令牌', 3101, async () => new Response(null, { status: 401 })],
+    ['实例重启换端口', 3102, async () => { throw new TypeError('fetch failed'); }],
+  ])('%s 后长流仍使用独立主机，普通请求使用最新会话', async (_, port, firstAttempt) => {
+    const invoke = vi.fn()
+      .mockResolvedValueOnce({ port: 3101, token: 'old-token' })
+      .mockResolvedValue({ port, token: 'new-token' });
+    globalThis.window = { electronAPI: { invoke } };
+    const fetchMock = vi.fn().mockImplementationOnce(firstAttempt).mockResolvedValue(new Response());
+    globalThis.fetch = fetchMock;
+
+    const { apiFetch, getApiBaseUrl } = await import('./common.js');
+    const base = await getApiBaseUrl();
+    const path = '/api/v1/conversation/runs/run-1/continue';
+    const response = await apiFetch(`${base}${path}`, { method: 'POST', longStream: true });
+    expect(response.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [input] of fetchMock.mock.calls) {
+      expect(new URL(input).hostname).toMatch(/^[^.]+\.localhost$/);
+      expect(new URL(input).pathname).toBe(path);
+    }
+    const [firstUrl, firstInit] = fetchMock.mock.calls[0];
+    expect(new URL(firstUrl).port).toBe('3101');
+    expect(new Headers(firstInit.headers).get('X-API-Token')).toBe('old-token');
+    const [retryUrl, retryInit] = fetchMock.mock.calls[1];
+    expect(new URL(retryUrl).port).toBe(String(port));
+    expect(new Headers(retryInit.headers).get('X-API-Token')).toBe('new-token');
+    await apiFetch('/api/v1/conversation/activity');
+    expect(fetchMock.mock.calls[2][0]).toBe(`http://127.0.0.1:${port}/api/v1/conversation/activity`);
+  });
 });
