@@ -77,7 +77,7 @@
       </div>
 
       <!-- 底部输入区域 -->
-      <div class="panel-footer">
+      <div ref="footerRef" class="panel-footer">
         <ScrollToBottomButton
           v-if="!subrunDetailScope"
           class="conversation-scroll-to-bottom"
@@ -106,6 +106,7 @@
 
 <script setup lang="ts">
 import { cancelAssistantActivity } from '../assistantActions';
+import { useConversationComposerHeightReporting } from './composables/useConversationComposerHeightReporting';
 import { useConversationWindowNavigation } from './conversationView/composables/useConversationWindowNavigation';
 import { computed, ref, onBeforeUnmount, onMounted, nextTick, provide, watch } from 'vue';
 import type { ConversationMessageId } from '@app/schemas';
@@ -177,6 +178,7 @@ const commandCardControlPageOwner = createCommandCardControlPageOwner();
 
 // 🆕 时间轴相关状态
 const panelContentRef = ref<HTMLElement | null>(null); // 外层滚动容器
+const footerRef = ref<HTMLElement | null>(null);
 const overlayScrollHostRef = ref<HTMLElement | null>(null);
 const conversationViewportRef = ref<HTMLElement | null>(null);
 const overlayScrollViewportRef = ref<HTMLElement | null>(null);
@@ -188,6 +190,7 @@ const conversationViewRef = ref<Pick<ConversationVirtualizerCommands, 'scrollToV
   scrollToMessage: (messageId: ConversationMessageId) => Promise<boolean>;
 } | null>(null);
 const showScrollToBottomButton = ref(false);
+useConversationComposerHeightReporting(footerRef);
 const windowNavigation = useConversationWindowNavigation();
 const isWindowNavigating = windowNavigation.isNavigating;
 const {
