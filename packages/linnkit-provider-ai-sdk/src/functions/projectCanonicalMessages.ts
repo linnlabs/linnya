@@ -176,6 +176,9 @@ function projectUserContent(
   message: Extract<CanonicalInferenceMessage, { role: 'user' }>,
   imageData: ProjectImageData,
 ): UserContent {
+  // 单段正文直接交给 SDK，避免为长历史逐条生成块数组。SDK 只在数组路径过滤空文字。
+  const single = message.content.length === 1 ? message.content[0] : undefined;
+  if (single?.type === 'text' && single.text !== '') return single.text;
   return message.content.map(block =>
     block.type === 'text'
       ? { type: 'text', text: block.text }
@@ -207,6 +210,9 @@ function projectAssistantContent(
   message: Extract<CanonicalInferenceMessage, { role: 'assistant' }>,
   route: AiSdkInferenceRoute,
 ): AssistantContent {
+  // 带续接数据的文字仍需按路由校验并投影各块的 Provider 选项。
+  const single = message.parts.length === 1 ? message.parts[0] : undefined;
+  if (single?.type === 'text' && single.text !== '' && !single.continuation?.length) return single.text;
   return message.parts.map(part => {
     if (part.type === 'tool_call') {
       const continuations = continuationsForRoute(part.call.continuation ?? [], route);

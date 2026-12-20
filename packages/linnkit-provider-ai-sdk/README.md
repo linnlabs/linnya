@@ -233,6 +233,13 @@ package，不构成退回通用 codec 的理由。
 模型目录更新不修改本 package factory；Provider
 package 更新也不修改 Host 的模型资料、onboarding、Linnkit 或 Agent 语义。
 
+### 长历史的文字投影
+
+用户和助手各自只有一个非空文字块、且没有 Provider continuation 时，向 SDK 传原文字串。
+消息级缓存断点保持在同一位置。多段、空文字、推理、工具和需要续接的内容仍按块投影。
+SDK 会过滤块数组中的空文字，不能把空串和单个空文字块当作等价输入。
+有图请求只改写需要文件处理的用户消息，纯文字历史不再为替换图片引用复制一遍。
+
 ### 大图请求的传输边界
 
 OpenAI Chat、OpenAI Responses、OpenAI-compatible Chat、DeepSeek Chat 和 Anthropic Messages

@@ -22,8 +22,10 @@ const chat = providerSurfaceRoute('ai-sdk:openai-chat', 'openai_chat_completions
 const responses = providerSurfaceRoute('ai-sdk:openai-responses', 'openai_responses', 'bearer');
 const anthropic = providerSurfaceRoute('ai-sdk:anthropic-messages', 'anthropic_messages', 'api_key');
 
-function multiImage(route: ProviderSurfaceConformanceRoute, seed: number): AiSdkInferenceCapabilityInvocation {
+function multiImage(route: ProviderSurfaceConformanceRoute, seed: number, splitHistory = false): AiSdkInferenceCapabilityInvocation {
   const initial = providerSurfaceInvocation(route);
+  // 原生对照使用 SDK 会过滤尾部空块的多段路径，验证单段文字优化保持相同的整份线上字节。
+  const tail = splitHistory ? [{ type: 'text', text: '' }] as const : [];
   const buffer = new Uint8Array(960 * 1024 + 4);
   const bytes = buffer.subarray(3, 896 * 1024 + 4);
   // 跨越多个完整编码块并保留非整块尾部，交换两个块也必须能被正文校验发现。
@@ -38,6 +40,8 @@ function multiImage(route: ProviderSurfaceConformanceRoute, seed: number): AiSdk
     request: {
       ...initial.request,
       messages: [
+        { role: 'user', content: [{ type: 'text', text: '  先检查这组图片。\n' }, ...tail] },
+        { role: 'assistant', parts: [{ type: 'text', text: '请提供图片。' }, ...tail] },
         { role: 'user', content: [image, { type: 'text', text: '比较图片😀"\\\n\ud800'.repeat(repetitions) }, image] },
         { role: 'assistant', parts: [{ type: 'tool_call', call: {
           id: 'read', name: 'read_file', arguments: { name: '中文.png' },
@@ -89,7 +93,7 @@ describe('大图传输', () => {
         } : registry,
         diagnostic_sink: { publish: event => diagnostics.push(event) },
       });
-      return Promise.all([multiImage(route, 1), multiImage(route, 2), providerSurfaceInvocation(route)].map(
+      return Promise.all([multiImage(route, 1, native), multiImage(route, 2, native), providerSurfaceInvocation(route)].map(
         invocation => collectProviderSurfaceEvents(capability.stream(invocation))
       ));
     };

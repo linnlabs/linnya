@@ -107,6 +107,8 @@ function prepareImages(prompt: LanguageModelV4Prompt, toolImages: boolean, send?
 
   const messages = prompt.map<LanguageModelV4Prompt[number]>(message => {
     if (message.role === 'user') {
+      // 多图请求也可能携带很长的纯文字历史，只有文件块需要替换。
+      if (!message.content.some(part => part.type === 'file')) return message;
       return { ...message, content: message.content.map(part => part.type === 'file' ? project(part) : part) };
     }
     if (message.role !== 'tool' || !toolImages) return message;
