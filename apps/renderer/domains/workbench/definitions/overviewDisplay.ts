@@ -1,0 +1,45 @@
+import { z } from 'zod';
+
+/** 页签和启动页选项共用这份顺序，只登记已经能打开的页面。 */
+export const OVERVIEW_PAGES = ['needs', 'projects'] as const;
+export const START_PAGES = [...OVERVIEW_PAGES, 'last'] as const;
+export const NEED_SORTS = ['priority', 'oldest', 'newest'] as const;
+export const NEED_GROUPS = ['none', 'project', 'kind'] as const;
+export const PROJECT_SORTS = ['risk', 'recent', 'due', 'name'] as const;
+export const PROJECT_VIEWS = ['list', 'cards'] as const;
+export const NEED_FIELDS = ['note', 'project', 'kind', 'wait'] as const;
+export const PROJECT_FIELDS = ['headline', 'count', 'due', 'updated', 'running', 'needs'] as const;
+
+// 每个选项分别校验。升级时认不出的排序回到默认，用户选过的其他列仍然保留。
+const needs = z.object({
+  sort: z.enum(NEED_SORTS).catch('priority'),
+  group: z.enum(NEED_GROUPS).catch('none'),
+  fields: z.object({
+    note: z.boolean().catch(true),
+    project: z.boolean().catch(true),
+    kind: z.boolean().catch(true),
+    wait: z.boolean().catch(true),
+  }),
+});
+const projects = z.object({
+  view: z.enum(PROJECT_VIEWS).catch('list'),
+  sort: z.enum(PROJECT_SORTS).catch('risk'),
+  fields: z.object({
+    headline: z.boolean().catch(true),
+    count: z.boolean().catch(true),
+    due: z.boolean().catch(true),
+    updated: z.boolean().catch(false),
+    running: z.boolean().catch(false),
+    needs: z.boolean().catch(false),
+  }),
+});
+
+export const OverviewDisplaySchema = z.object({
+  start: z.enum(START_PAGES).catch('needs'),
+  last: z.enum(OVERVIEW_PAGES).catch('needs'),
+  needs: needs.catch(() => needs.parse({ fields: {} })),
+  projects: projects.catch(() => projects.parse({ fields: {} })),
+});
+export type OverviewDisplay = z.infer<typeof OverviewDisplaySchema>;
+export type OverviewPage = typeof OVERVIEW_PAGES[number];
+export const DEFAULT_DISPLAY = OverviewDisplaySchema.parse({});

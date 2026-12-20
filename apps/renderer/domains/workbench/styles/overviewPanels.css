@@ -1,6 +1,6 @@
-/* 左栏原地打开的详情：处理待办、查看项目。 */
+/* 原地打开的详情：处理待办、查看项目。 */
 
-/* ---------- 左栏原地详情面板通用骨架 ---------- */
+/* ---------- 原地详情面板通用骨架 ---------- */
 
 .workbench-panel {
   display: flex;
@@ -15,8 +15,8 @@
   justify-content: space-between;
   gap: var(--space-3);
   min-height: var(--control-height-sm);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
-  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  flex-wrap: wrap;
+  padding-top: var(--space-2);
 }
 
 .workbench-panel__header-actions {
@@ -67,7 +67,7 @@
 }
 
 .workbench-review__body {
-  padding: var(--space-4) var(--space-5) var(--space-5);
+  padding-block: var(--space-3) var(--space-5);
 }
 
 .workbench-review__content {
@@ -86,6 +86,7 @@
 }
 
 .workbench-review__meta {
+  overflow-wrap: anywhere;
   margin: 0;
   color: var(--color-text-tertiary);
   font-size: var(--font-size-footnote);
@@ -169,14 +170,10 @@
 }
 
 .workbench-review__deliverable-name {
-  min-width: 0;
-  overflow: hidden;
   color: var(--color-text-primary);
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .workbench-review__deliverable-open {
@@ -211,15 +208,13 @@
 /* ---------- 项目面板 ---------- */
 
 .workbench-project-panel__title {
+  flex: 1;
   min-width: 0;
   margin: 0;
-  overflow: hidden;
   color: var(--color-text-primary);
   font-size: var(--font-size-subtitle);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-subtitle);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .workbench-project-panel__body {
@@ -232,7 +227,7 @@
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-4) var(--space-5);
+  padding-block: var(--space-4);
 }
 
 .workbench-project-panel__section + .workbench-project-panel__section {
@@ -455,13 +450,9 @@
 }
 
 .workbench-project-panel__output-name {
-  min-width: 0;
-  overflow: hidden;
   color: var(--color-text-primary);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .workbench-project-panel__output-time {
@@ -477,4 +468,39 @@
   .workbench-project-panel__output-row {
     transition: none;
   }
+}
+
+/* 待验收交付物 */
+.workbench-thumb {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: var(--border-width-hairline) solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-default);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 凹下去的托底上露出一截纸，下半截被卡片裁掉；纸上的正文按整页比例缩小，不和界面文字抢。 */
+.workbench-thumb__frame {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  overflow: hidden;
+  padding: var(--space-3) var(--space-4) 0;
+  /* 半透明浅底叠在页面上，纸张另有一圈细描边，深色主题也能分辨边缘。 */
+  background: var(--color-bg-field);
+}
+
+.workbench-thumb__paper {
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--color-bg-surface);
+  box-shadow: 0 0 0 var(--border-width-hairline) var(--color-border-default), var(--shadow-sm);
 }

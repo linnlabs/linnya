@@ -8,13 +8,15 @@ export function resolveDecisionPlacement(card: DecisionCard, conversationId: str
   return card.conversation_id === conversationId ? 'origin' : 'lead';
 }
 
-export function resolveDecisionStatusKey(card: DecisionCard, placement: DecisionCardPlacement): ConversationMessageKey {
+export function resolveDecisionStatusKey(card: DecisionCard, placement: DecisionCardPlacement): ConversationMessageKey | null {
   switch (card.status) {
     case 'answered': return 'conversation.decision.status.answered';
     case 'withdrawn': return 'conversation.decision.status.withdrawn';
     case 'replaced': return 'conversation.decision.status.replaced';
     case 'open':
       if (card.responsible === 'lead') return 'conversation.decision.status.leadFirst';
+      // 总览已标明“等你选择”，仅省掉相同的提示，撤回或已选定等状态仍要显示。
+      if (placement === 'workbench') return null;
       return placement === 'lead'
         ? 'conversation.decision.status.needsYouForwarded' : 'conversation.decision.status.needsYou';
   }

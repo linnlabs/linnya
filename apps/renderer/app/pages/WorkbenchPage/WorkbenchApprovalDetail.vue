@@ -3,7 +3,7 @@
 -->
 <template>
   <div class="workbench-review__approval-host">
-    <CommandApprovalPanel v-if="matchingPending" :conversation-id="conversationId" frameless />
+    <CommandApprovalPanel v-if="matchingPending" :conversation-id="conversationId" :panel-title="panelTitle" frameless />
     <div v-else class="workbench-review__content">
       <p class="workbench-review__prose">{{ workbenchMessage('workbench.needs.approvalUnavailable') }}</p>
       <div class="workbench-review__actions">
@@ -26,6 +26,7 @@ import { useWorkbenchLocalization, type WorkbenchTarget } from '@/domains/workbe
 
 const props = defineProps<{
   readonly conversationId: string;
+  readonly panelTitle: string;
   readonly openTarget: WorkbenchTarget;
 }>();
 

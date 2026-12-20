@@ -1,10 +1,14 @@
 import type {
   WorkbenchNeed,
-  WorkbenchOutput,
   WorkbenchProject,
   WorkbenchProjectHealth,
   WorkbenchSummary,
 } from '@app/schemas/workbench';
+import type { LinnyaLocale } from '@app/localization';
+import type { OverviewDisplay } from '../definitions/overviewDisplay';
+import {
+  NEED_TYPES, type OverviewNeedGroup, type OverviewNeedItem, type OverviewProjectItem, type OverviewProjectProgress,
+} from '../definitions/overviewProjection';
 import type { WorkbenchMessageResolver } from '../definitions/workbenchMessages';
 import type { WorkbenchPresentation, WorkbenchTarget } from '../definitions/workbenchPresentation';
 import { isQuietProject } from './workbenchProjects';
@@ -21,101 +25,8 @@ const HEALTH_SEVERITY: Readonly<Record<WorkbenchProjectHealth, number>> = {
   on_track: 2,
 };
 
-export interface OverviewNeedItem {
-  readonly key: string;
-  readonly projectId: string;
-  readonly projectName: string;
-  readonly need: WorkbenchNeed;
-  readonly isBlocking: boolean;
-  readonly priorityTier: 0 | 1 | 2 | 3;
-  readonly title: string;
-  /** 侧栏待办行精简补充：仅提问的题数与决策的推荐项；任务与命令审批留空。 */
-  readonly compactSupplement: string | null;
-  readonly approvalReason: string | null;
-  readonly waitingText: string;
-  readonly shortWaitingText: string;
-  readonly openTarget: WorkbenchTarget;
-  readonly openActionLabel: string;
-}
-
-export type OverviewNeedGroupKey = 'blocking' | 'decision' | 'handoff' | 'review';
-
-export interface OverviewNeedGroup {
-  readonly key: OverviewNeedGroupKey;
-  readonly title: string;
-  readonly warningDot: boolean;
-  readonly defaultVisibleCount: number | null;
-  readonly items: readonly OverviewNeedItem[];
-}
-
-export interface OverviewNeedGroupSlice {
-  readonly visible: readonly OverviewNeedItem[];
-  readonly hiddenCount: number;
-  readonly canToggle: boolean;
-}
-
-export type OverviewProjectProgress =
-  | {
-    readonly state: 'ready';
-    readonly done: number;
-    readonly total: number;
-    readonly ratio: number;
-    readonly overdueCount: number;
-    readonly dueSoonCount: number;
-  }
-  | { readonly state: 'unavailable' };
-
-export type OverviewProjectFoot =
-  | {
-    readonly kind: 'interruption';
-    readonly title: string;
-    readonly stateText: string;
-  }
-  | {
-    readonly kind: 'running';
-    readonly title: string;
-    readonly stateText: string;
-  }
-  | {
-    readonly kind: 'output';
-    readonly outputKey: string;
-    readonly title: string;
-    readonly at: number;
-  };
-
-export interface OverviewProjectItem {
-  readonly project: WorkbenchProject;
-  readonly health: WorkbenchProjectHealth | null;
-  readonly summaryLine: string | null;
-  readonly staleStatusDays: number | null;
-  readonly progress: OverviewProjectProgress | null;
-  readonly foot: OverviewProjectFoot | null;
-}
-
-export interface OverviewOutputItem {
-  readonly key: string;
-  readonly projectId: string;
-  readonly projectName: string;
-  readonly documentId: string;
-  readonly documentType: string;
-  readonly rawTitle: string;
-  readonly title: string;
-  readonly at: number;
-  readonly openTarget: WorkbenchTarget;
-}
-
-export interface OverviewSinceYesterday {
-  readonly completedCount: number;
-  readonly recentOutputCount: number;
-  readonly outputs: readonly OverviewOutputItem[];
-}
-
-export function buildNeedKey(projectId: string, need: Pick<WorkbenchNeed, 'kind' | 'id'>): string {
+function buildNeedKey(projectId: string, need: Pick<WorkbenchNeed, 'kind' | 'id'>): string {
   return `${projectId}:${need.kind}:${need.id}`;
-}
-
-export function buildOutputKey(projectId: string, documentId: string): string {
-  return `${projectId}:${documentId}`;
 }
 
 export function stripDocumentExtension(title: string): string {
@@ -123,89 +34,41 @@ export function stripDocumentExtension(title: string): string {
   return cleaned.length > 0 ? cleaned : title;
 }
 
-function stripInlineMarkdown(line: string): string {
-  return line
-    .replace(/^\s*#{1,6}\s+/u, '')
-    .replace(/^\s*(?:[-*+]|\d+\.)\s+/u, '')
-    .replace(/^\s*>\s*/u, '')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/gu, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/gu, '$1')
-    .replace(/`([^`]+)`/gu, '$1')
-    .replace(/(\*\*|__|\*|_)/gu, '')
-    .replace(/\s+/gu, ' ')
-    .trim();
-}
-
-function firstSentenceOf(text: string): string {
-  const match = /^.+?(?:[。！？]|[.!?](?=\s|$))/u.exec(text);
-  return (match ? match[0] : text).trim();
-}
-
-/** 从进展文档的 Markdown 摘录中取第一句纯文字（优先跳过纯标题行，无正文时回退标题）。 */
-export function extractFirstPlainSentence(markdown: string | null | undefined): string | null {
-  if (!markdown) return null;
-  let headingFallback: string | null = null;
-  for (const rawLine of markdown.split(/\r?\n/u)) {
-    const trimmed = rawLine.trim();
-    if (!trimmed) continue;
-    const isHeading = /^#{1,6}\s+/u.test(trimmed);
-    const cleaned = stripInlineMarkdown(trimmed);
-    if (!cleaned) continue;
-    if (isHeading) {
-      headingFallback ??= cleaned;
-      continue;
-    }
-    return firstSentenceOf(cleaned);
-  }
-  return headingFallback ? firstSentenceOf(headingFallback) : null;
-}
-
 export function computeStaleStatusDays(updatedAt: number, now: number): number | null {
   const elapsed = now - updatedAt;
   if (elapsed <= STALE_STATUS_THRESHOLD_MS) return null;
-  return Math.max(4, Math.floor(elapsed / DAY_MS));
+  return Math.floor(elapsed / DAY_MS);
 }
 
-export function formatWaitingDuration(
+/** 行和面板用同一份时长，避免跨单位时显示不同的等待时间。 */
+function formatWaitingDuration(
   since: number,
   now: number,
   message: WorkbenchMessageResolver,
-): string {
+): Pick<OverviewNeedItem, 'waitingText' | 'shortWaitingText'> {
   const elapsed = Math.max(0, now - since);
-  if (elapsed < MINUTE_MS) return message('workbench.wait.longUnderMinute');
+  if (elapsed < MINUTE_MS) {
+    return { waitingText: message('workbench.wait.longUnderMinute'), shortWaitingText: message('workbench.wait.justNow') };
+  }
   if (elapsed < HOUR_MS) {
-    return message('workbench.wait.longMinutes', { count: Math.max(1, Math.floor(elapsed / MINUTE_MS)) });
+    const count = Math.floor(elapsed / MINUTE_MS);
+    return { waitingText: message('workbench.wait.longMinutes', { count }), shortWaitingText: message('workbench.wait.minutes', { count }) };
   }
-  if (elapsed < 23.5 * HOUR_MS) {
-    return message('workbench.wait.longHours', { count: Math.max(1, Math.round(elapsed / HOUR_MS)) });
+  const hours = Math.round(elapsed / HOUR_MS);
+  if (hours < 24) {
+    return { waitingText: message('workbench.wait.longHours', { count: hours }), shortWaitingText: message('workbench.wait.hours', { count: hours }) };
   }
-  return message('workbench.wait.longDays', { count: Math.max(1, Math.round(elapsed / DAY_MS)) });
+  const count = Math.round(elapsed / DAY_MS);
+  return { waitingText: message('workbench.wait.longDays', { count }), shortWaitingText: message('workbench.wait.days', { count }) };
 }
 
-export function formatWaitingShort(
-  since: number,
-  now: number,
-  message: WorkbenchMessageResolver,
-): string {
-  const elapsed = Math.max(0, now - since);
-  if (elapsed < MINUTE_MS) return message('workbench.wait.justNow');
-  if (elapsed < HOUR_MS) {
-    return message('workbench.wait.minutes', { count: Math.max(1, Math.floor(elapsed / MINUTE_MS)) });
-  }
-  if (elapsed < 23.5 * HOUR_MS) {
-    return message('workbench.wait.hours', { count: Math.max(1, Math.round(elapsed / HOUR_MS)) });
-  }
-  return message('workbench.wait.days', { count: Math.max(1, Math.round(elapsed / DAY_MS)) });
+function resolveNeedGroup(need: WorkbenchNeed): OverviewNeedItem['group'] {
+  if (need.kind === 'question' || need.kind === 'approval') return 'blocking';
+  if (need.kind === 'decision') return 'decision';
+  return need.cause === 'review' ? 'review' : 'handoff';
 }
 
-function resolveNeedTier(need: WorkbenchNeed): 0 | 1 | 2 | 3 {
-  if (need.kind === 'question' || need.kind === 'approval') return 0;
-  if (need.kind === 'decision') return 1;
-  if (need.kind === 'task' && (need.cause === 'returned' || need.cause === 'unclaimed')) return 2;
-  return 3;
-}
-
-export function buildNeedOpenTarget(projectId: string, need: WorkbenchNeed): WorkbenchTarget {
+function buildNeedOpenTarget(projectId: string, need: WorkbenchNeed): WorkbenchTarget {
   switch (need.kind) {
     case 'question':
     case 'approval':
@@ -228,7 +91,7 @@ export function buildNeedOpenTarget(projectId: string, need: WorkbenchNeed): Wor
   }
 }
 
-export function projectNeedItem(
+function projectNeedItem(
   projectId: string,
   projectName: string,
   need: WorkbenchNeed,
@@ -236,30 +99,33 @@ export function projectNeedItem(
   presentation: WorkbenchPresentation,
   message: WorkbenchMessageResolver,
 ): OverviewNeedItem {
-  const priorityTier = resolveNeedTier(need);
+  const group = resolveNeedGroup(need);
   let title: string;
-  let compactSupplement: string | null = null;
-  let approvalReason: string | null = null;
+  let supplement: string | null = null;
 
   switch (need.kind) {
     case 'question':
       title = need.title;
       if (need.question_count !== null) {
-        compactSupplement = message('workbench.needs.questionCount', { count: need.question_count });
+        supplement = message('workbench.needs.questionCount', { count: need.question_count });
       }
       break;
-    case 'approval':
-      approvalReason = need.reason === null ? null : presentation.describeApprovalReason(need.reason);
+    case 'approval': {
+      const approvalReason = need.reason === null ? null : presentation.describeApprovalReason(need.reason);
       title = need.description ?? approvalReason ?? message('workbench.needs.approvalUntitled');
+      // 没有用途说明时原因已经是标题，避免把同一句话再写一遍。
+      if (need.description) supplement = approvalReason;
       break;
+    }
     case 'decision':
       title = need.card.title;
       if (need.card.recommended_label) {
-        compactSupplement = message('workbench.needs.recommended', { option: need.card.recommended_label });
+        supplement = message('workbench.needs.recommended', { option: need.card.recommended_label });
       }
       break;
     case 'task':
       title = need.title ?? message('workbench.needs.untitledTask');
+      supplement = need.note;
       break;
   }
 
@@ -268,13 +134,11 @@ export function projectNeedItem(
     projectId,
     projectName,
     need,
-    isBlocking: priorityTier === 0,
-    priorityTier,
     title,
-    compactSupplement,
-    approvalReason,
-    waitingText: formatWaitingDuration(need.since, now, message),
-    shortWaitingText: formatWaitingShort(need.since, now, message),
+    supplement,
+    group,
+    groupLabel: message(`workbench.needs.group.${group}`),
+    ...formatWaitingDuration(need.since, now, message),
     openTarget: buildNeedOpenTarget(projectId, need),
     openActionLabel: need.kind === 'task'
       ? message('workbench.needs.openTask')
@@ -286,6 +150,7 @@ export function collectSortedNeeds(
   summary: WorkbenchSummary,
   presentation: WorkbenchPresentation,
   message: WorkbenchMessageResolver,
+  sort: OverviewDisplay['needs']['sort'],
 ): readonly OverviewNeedItem[] {
   const items: OverviewNeedItem[] = [];
   for (const project of summary.projects) {
@@ -296,82 +161,32 @@ export function collectSortedNeeds(
     }
   }
   items.sort((a, b) => {
-    if (a.priorityTier !== b.priorityTier) return a.priorityTier - b.priorityTier;
-    return a.need.since - b.need.since;
+    if (sort === 'priority' && a.group !== b.group) return NEED_TYPES.indexOf(a.group) - NEED_TYPES.indexOf(b.group);
+    return sort === 'newest' ? b.need.since - a.need.since : a.need.since - b.need.since;
   });
   return items;
 }
 
+/** 先排序，组按第一件出现的顺序排列。同名项目仍按身份分开。 */
 export function groupOverviewNeeds(
-  needs: readonly OverviewNeedItem[],
-  message: WorkbenchMessageResolver,
+  items: readonly OverviewNeedItem[],
+  group: OverviewDisplay['needs']['group'],
 ): readonly OverviewNeedGroup[] {
-  const blocking: OverviewNeedItem[] = [];
-  const decision: OverviewNeedItem[] = [];
-  const handoff: OverviewNeedItem[] = [];
-  const review: OverviewNeedItem[] = [];
-
-  for (const item of needs) {
-    if (item.priorityTier === 0) blocking.push(item);
-    else if (item.priorityTier === 1) decision.push(item);
-    else if (item.priorityTier === 2) handoff.push(item);
-    else review.push(item);
+  if (group === 'none') return [{ key: 'all', title: null, items }];
+  const groups = new Map<string, { key: string; title: string; items: OverviewNeedItem[] }>();
+  for (const item of items) {
+    const key = group === 'project' ? item.projectId : item.group;
+    const existing = groups.get(key);
+    if (existing) existing.items.push(item);
+    else groups.set(key, { key, title: group === 'project' ? item.projectName : item.groupLabel, items: [item] });
   }
-
-  const groups: OverviewNeedGroup[] = [
-    {
-      key: 'blocking',
-      title: message('workbench.needs.group.blocking'),
-      warningDot: true,
-      defaultVisibleCount: null,
-      items: blocking,
-    },
-    {
-      key: 'decision',
-      title: message('workbench.needs.group.decision'),
-      warningDot: false,
-      defaultVisibleCount: null,
-      items: decision,
-    },
-    {
-      key: 'handoff',
-      title: message('workbench.needs.group.handoff'),
-      warningDot: false,
-      defaultVisibleCount: null,
-      items: handoff,
-    },
-    {
-      key: 'review',
-      title: message('workbench.needs.group.review'),
-      warningDot: false,
-      defaultVisibleCount: 4,
-      items: review,
-    },
-  ];
-
-  return groups.filter(group => group.items.length > 0);
+  return [...groups.values()];
 }
 
-/** 只多出一件时直接显示，多出两件及以上才折叠（“再显示 1 件”本身占一行，没有折叠价值）。 */
-export function sliceNeedGroupItems(
-  group: OverviewNeedGroup,
-  expanded: boolean,
-): OverviewNeedGroupSlice {
-  if (group.defaultVisibleCount === null) {
-    return { visible: group.items, hiddenCount: 0, canToggle: false };
-  }
-  const overflow = group.items.length - group.defaultVisibleCount;
-  if (overflow < 2) {
-    return { visible: group.items, hiddenCount: 0, canToggle: false };
-  }
-  if (expanded) {
-    return { visible: group.items, hiddenCount: 0, canToggle: true };
-  }
-  return {
-    visible: group.items.slice(0, group.defaultVisibleCount),
-    hiddenCount: overflow,
-    canToggle: true,
-  };
+/** 从最后一件提交时退到上一件。汇总先于提交回执到达时，原件可能已经移出。 */
+export function nextAfterCompletion(items: readonly OverviewNeedItem[], key: string): OverviewNeedItem | undefined {
+  const index = items.findIndex(item => item.key === key);
+  return items[index + 1] ?? items[index - 1];
 }
 
 /** 进度总数沿用 counts 各项相加（已不含已取消）。 */
@@ -392,200 +207,53 @@ export function buildProjectProgress(project: WorkbenchProject): OverviewProject
   };
 }
 
-function buildProjectFoot(
-  project: WorkbenchProject,
-  presentation: WorkbenchPresentation,
-  message: WorkbenchMessageResolver,
-): OverviewProjectFoot | null {
-  const interruption = project.notices.find(
-    notice => notice.kind === 'run_failed' || notice.kind === 'run_interrupted',
-  );
-  if (interruption) {
-    return {
-      kind: 'interruption',
-      title: interruption.title ?? message('workbench.untitledConversation'),
-      stateText: message(
-        interruption.kind === 'run_failed' ? 'workbench.notices.runFailed' : 'workbench.notices.runInterrupted',
-      ),
-    };
-  }
-
-  if (project.running.length > 0) {
-    const primary = project.running.find(run => run.parent_run_id === null) ?? project.running[0];
-    if (primary) {
-      let stateText: string;
-      switch (primary.activity.state) {
-        case 'awaiting_answer':
-          stateText = message('workbench.running.awaitingAnswer');
-          break;
-        case 'awaiting_approval':
-          stateText = message('workbench.running.awaitingApproval');
-          break;
-        case 'interrupted':
-          stateText = message('workbench.running.paused');
-          break;
-        case 'unavailable':
-          stateText = message('workbench.running.unavailable');
-          break;
-        default:
-          stateText = presentation.describeStep(primary.step);
-          break;
-      }
-      return {
-        kind: 'running',
-        title: primary.conversation_title ?? message('workbench.untitledConversation'),
-        stateText,
-      };
-    }
-  }
-
-  const nonProgress = project.outputs.find(
-    output => output.document_node_id !== project.progress?.document_node_id,
-  );
-  const latest = nonProgress ?? project.outputs[0];
-  if (latest) {
-    return {
-      kind: 'output',
-      outputKey: buildOutputKey(project.project_id, latest.document_node_id),
-      title: stripDocumentExtension(latest.title),
-      at: latest.at,
-    };
-  }
-
-  return null;
+/** 汇总只给数量，没有单项截止时刻。先比较已逾期数量，再比较三天内到期数量。 */
+function compareDue(a: WorkbenchProject, b: WorkbenchProject): number {
+  const left = a.tasks.state === 'ready' ? a.tasks : null;
+  const right = b.tasks.state === 'ready' ? b.tasks : null;
+  return (right?.overdue_count ?? 0) - (left?.overdue_count ?? 0)
+    || (right?.due_soon_count ?? 0) - (left?.due_soon_count ?? 0);
 }
 
-export interface OverviewProjectsSplit {
-  readonly active: readonly OverviewProjectItem[];
-  readonly quiet: readonly WorkbenchProject[];
-  readonly shownFootOutputKeys: ReadonlySet<string>;
+function compareProjects(
+  a: WorkbenchProject,
+  b: WorkbenchProject,
+  sort: OverviewDisplay['projects']['sort'],
+  locale: LinnyaLocale,
+): number {
+  switch (sort) {
+    case 'risk': return (a.status ? HEALTH_SEVERITY[a.status.health] : 3)
+      - (b.status ? HEALTH_SEVERITY[b.status.health] : 3);
+    case 'recent': return b.last_active_at - a.last_active_at;
+    case 'due': return compareDue(a, b);
+    case 'name': return a.name.localeCompare(b.name, locale, { numeric: true });
+  }
 }
 
+/** 安静项目仍收在末行，组内同值保持汇总原序。只有真的在执行的运行才标为正在工作。 */
 export function collectProjectOverview(
   summary: WorkbenchSummary,
-  presentation: WorkbenchPresentation,
+  sort: OverviewDisplay['projects']['sort'],
+  locale: LinnyaLocale,
   message: WorkbenchMessageResolver,
-): OverviewProjectsSplit {
+) {
   const active: OverviewProjectItem[] = [];
   const quiet: WorkbenchProject[] = [];
-  const shownFootOutputKeys = new Set<string>();
-  const originalOrder = new Map<string, number>();
-
-  summary.projects.forEach((project, index) => {
-    originalOrder.set(project.project_id, index);
+  const projects = [...summary.projects].sort((a, b) => compareProjects(a, b, sort, locale));
+  for (const project of projects) {
     if (isQuietProject(project, summary.generated_at)) {
       quiet.push(project);
-      return;
+      continue;
     }
-
-    const health = project.status?.health ?? null;
-    const summaryLine = project.status
-      ? project.status.headline
-      : extractFirstPlainSentence(project.progress?.excerpt_markdown);
-    const staleStatusDays = project.status
-      ? computeStaleStatusDays(project.status.updated_at, summary.generated_at)
-      : null;
-    const foot = buildProjectFoot(project, presentation, message);
-    if (foot?.kind === 'output') {
-      shownFootOutputKeys.add(foot.outputKey);
-    }
-
+    const running = project.running.filter(run => run.activity.state === 'running');
+    const primary = running.find(run => run.parent_run_id === null) ?? running[0];
     active.push({
       project,
-      health,
-      summaryLine,
-      staleStatusDays,
+      health: project.status?.health ?? null,
+      staleStatusDays: project.status ? computeStaleStatusDays(project.status.updated_at, summary.generated_at) : null,
       progress: buildProjectProgress(project),
-      foot,
+      runningTitle: primary ? primary.conversation_title ?? message('workbench.untitledConversation') : null,
     });
-  });
-
-  active.sort((a, b) => {
-    const rankA = a.health === null ? 3 : HEALTH_SEVERITY[a.health];
-    const rankB = b.health === null ? 3 : HEALTH_SEVERITY[b.health];
-    if (rankA !== rankB) return rankA - rankB;
-    return (originalOrder.get(a.project.project_id) ?? 0) - (originalOrder.get(b.project.project_id) ?? 0);
-  });
-
-  return { active, quiet, shownFootOutputKeys };
-}
-
-function buildOutputItem(project: WorkbenchProject, output: WorkbenchOutput): OverviewOutputItem {
-  return {
-    key: buildOutputKey(project.project_id, output.document_node_id),
-    projectId: project.project_id,
-    projectName: project.name,
-    documentId: output.document_node_id,
-    documentType: output.document_type,
-    rawTitle: output.title,
-    title: stripDocumentExtension(output.title),
-    at: output.at,
-    openTarget: {
-      kind: 'document',
-      projectId: project.project_id,
-      documentId: output.document_node_id,
-      title: output.title,
-    },
-  };
-}
-
-export function collectSinceYesterday(
-  summary: WorkbenchSummary,
-  excludeOutputKeys: ReadonlySet<string>,
-  limit = 3,
-): OverviewSinceYesterday {
-  let completedCount = 0;
-  let recentOutputCount = 0;
-  const seenKeys = new Set<string>(excludeOutputKeys);
-  const progressDocKeys = new Set<string>();
-  const candidates: OverviewOutputItem[] = [];
-
-  for (const project of summary.projects) {
-    if (project.tasks.state === 'ready') {
-      completedCount += project.tasks.completed_count;
-    }
-    recentOutputCount += project.recent_output_count;
-
-    if (project.progress) {
-      progressDocKeys.add(buildOutputKey(project.project_id, project.progress.document_node_id));
-    }
-
-    for (const output of project.outputs) {
-      if (output.at < summary.since) continue;
-      const key = buildOutputKey(project.project_id, output.document_node_id);
-      if (seenKeys.has(key)) continue;
-      seenKeys.add(key);
-      candidates.push(buildOutputItem(project, output));
-    }
   }
-
-  const substantive = candidates.filter(item => !progressDocKeys.has(item.key));
-  const pool = (substantive.length >= limit ? substantive : candidates)
-    .slice()
-    .sort((a, b) => b.at - a.at);
-
-  const picked: OverviewOutputItem[] = [];
-  const seenProjects = new Set<string>();
-  const overflow: OverviewOutputItem[] = [];
-
-  for (const item of pool) {
-    if (!seenProjects.has(item.projectId)) {
-      seenProjects.add(item.projectId);
-      picked.push(item);
-    } else {
-      overflow.push(item);
-    }
-    if (picked.length >= limit) break;
-  }
-
-  for (const item of overflow) {
-    if (picked.length >= limit) break;
-    picked.push(item);
-  }
-
-  return {
-    completedCount,
-    recentOutputCount,
-    outputs: picked.slice(0, limit),
-  };
+  return { active, quiet };
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createPinia, setActivePinia } from 'pinia';
-import { createApp, h } from 'vue';
+import { createApp, h, nextTick, ref } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CommandApprovalChangedEventV1Schema,
@@ -133,12 +133,15 @@ it('挂载审批页时无 Vue 警告，待审批命令可见且卸载后停止�
   expect(useCommandApprovalProjectionStore().pageState).toBe('idle');
 });
 
-it('审批卡同时显示模型说明与完整原始命令', async () => {
+it('审批始终显示原始命令，只有无外框且宿主标题相同时才省略说明', async () => {
   ensureConversationLocalizationRegistered();
+  const description = 'Delete the generated probe file';
+  const panelTitle = ref(description);
+  const frameless = ref(false);
   const current = snapshot({
     ticket: 'page-description',
     rememberable: false,
-    description: 'Delete the generated probe file',
+    description,
   });
   const subscribe = vi.spyOn(commandApprovalGateway, 'subscribe').mockReturnValue(vi.fn());
   const open = vi.spyOn(commandApprovalGateway, 'openPage').mockResolvedValue(opened(current));
@@ -146,15 +149,25 @@ it('审批卡同时显示模型说明与完整原始命令', async () => {
   const app = createApp({
     render: () => [
       h(CommandApprovalPageOwner),
-      h(CommandApprovalPanel, { conversationId: 'conversation-renderer' }),
+      h(CommandApprovalPanel, { conversationId: 'conversation-renderer', frameless: frameless.value, panelTitle: panelTitle.value }),
     ],
   });
   app.use(createPinia());
   try {
     app.mount(host);
-    await vi.waitFor(() => expect(host.textContent).toContain('Delete the generated probe file'));
+    await vi.waitFor(() => expect(host.textContent).toContain(description));
     expect(host.querySelector('.command-approval-command')?.textContent).toBe('rm file-1.txt');
+    const title = host.querySelector('h2')?.textContent;
+    expect(title).toBeTruthy();
+    frameless.value = true;
+    await nextTick();
+    expect(host.querySelector('header, h2')).toBeNull();
+    expect(host.querySelector('section')?.getAttribute('aria-label')).toBe(title);
+    expect(host.textContent).not.toContain(description);
     expect(host.textContent).toContain('rm file-1.txt');
+    panelTitle.value = 'Approval required';
+    await nextTick();
+    expect(host.textContent).toContain(description);
   } finally {
     app.unmount();
     open.mockRestore();

@@ -2,6 +2,11 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.46.0 - 2026-12-20
+
+- `SegmentedTabs` 新增 `size="page"`，页头用 14px 字号和主文字色标识当前页，指示线不变。`PageSectionHeader` 新增 `tabsOnly`，把页签和操作放在同一行，标题保留给读屏。默认样式和交互不变，使用新选项的插件需声明最低版本 3.46.0。
+- 撤回尚未随版本交付的整页卡片画布色，单列表沿用默认页面底色。
+
 ## 3.45.0 - 2026-12-17
 
 - `CustomSelect` 的 `usePortalToBody` 默认改为 `true`：自动模式的菜单挂到 body，放不下时翻到另一侧，不再被弹窗、设置页或滚动容器裁切。确实要留在原位的调用方显式传 `:use-portal-to-body="false"`；`manualMode` 不受影响。面板不再是触发器的后代，用触发器容器限定的面板样式要改用 `classNames` 注入的类。

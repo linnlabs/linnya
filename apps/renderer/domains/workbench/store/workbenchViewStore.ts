@@ -1,44 +1,28 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import type { QuestionnaireAnswers } from '@app/schemas';
-import type { OverviewNeedItem } from '../functions/overviewProjection';
+import type { OverviewNeedItem } from '../definitions/overviewProjection';
+import type { OverviewPage } from '../definitions/overviewDisplay';
+import type { OverviewScroll, TaskApproveRequest, TaskReturnDraft, WorkbenchActivePanel } from '../definitions/workbenchState';
 
-export type WorkbenchActivePanel =
-  | { readonly kind: 'need'; readonly key: string; readonly snapshot: OverviewNeedItem }
-  | { readonly kind: 'project'; readonly projectId: string };
-
-export interface TaskReturnDraft {
-  readonly open: boolean;
-  readonly note: string;
-  readonly pendingRequest: {
-    readonly revision: number;
-    readonly note: string;
-    readonly requestId: string;
-  } | null;
-}
-
-export interface TaskApproveRequest {
-  readonly revision: number;
-  readonly requestId: string;
-}
-
-/** 总览离开前的样子、打开的左栏面板和未提交草稿；应用重启后清空。 */
+/** 只在返回总览时恢复原页、两侧滚动位置和打开的面板，表单草稿则在切页时也保留。 */
 export const useWorkbenchViewStore = defineStore('workbench-view', () => {
-  const scrollTop = ref(0);
-  const savedOverviewScrollTop = ref<number | null>(null);
+  const page = ref<OverviewPage>('needs');
+  const scroll = ref<OverviewScroll>({ list: 0, panel: 0, beforeOpen: 0 });
   const activePanel = ref<WorkbenchActivePanel | null>(null);
-  const reviewGroupExpanded = ref(false);
 
   const taskReturnDrafts = ref<Record<string, TaskReturnDraft>>({});
   const taskApproveRequests = ref<Record<string, TaskApproveRequest>>({});
   const questionDrafts = ref<Record<string, QuestionnaireAnswers>>({});
 
-  function rememberScroll(top: number): void {
-    scrollTop.value = top;
+  function enterPage(next: OverviewPage): void {
+    page.value = next;
+    activePanel.value = null;
+    scroll.value = { list: 0, panel: 0, beforeOpen: 0 };
   }
 
-  function rememberOverviewScroll(top: number | null): void {
-    savedOverviewScrollTop.value = top;
+  function rememberScroll(position: OverviewScroll): void {
+    scroll.value = position;
   }
 
   function openNeedPanel(item: OverviewNeedItem): void {
@@ -57,10 +41,6 @@ export const useWorkbenchViewStore = defineStore('workbench-view', () => {
 
   function closePanel(): void {
     activePanel.value = null;
-  }
-
-  function setReviewGroupExpanded(expanded: boolean): void {
-    reviewGroupExpanded.value = expanded;
   }
 
   function readTaskReturnDraft(key: string): TaskReturnDraft {
@@ -115,20 +95,18 @@ export const useWorkbenchViewStore = defineStore('workbench-view', () => {
   }
 
   return {
-    scrollTop,
-    savedOverviewScrollTop,
+    page,
+    scroll,
     activePanel,
-    reviewGroupExpanded,
+    enterPage,
     taskReturnDrafts,
     taskApproveRequests,
     questionDrafts,
     rememberScroll,
-    rememberOverviewScroll,
     openNeedPanel,
     syncNeedSnapshot,
     openProjectPanel,
     closePanel,
-    setReviewGroupExpanded,
     readTaskReturnDraft,
     writeTaskReturnDraft,
     clearTaskDrafts,

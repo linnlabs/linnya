@@ -1,6 +1,6 @@
 <!--
-  左栏原地展开的项目面板：标题行、项目状态（查看与就地修改）、进展文档、正在进行、异常、任务与最近产出。
-  空的区块整段省略；右栏待办保持不动。
+  原地展开的项目面板：标题行、项目状态（查看与就地修改）、进展文档、正在进行、异常、任务与最近产出。
+  空的区块整段省略。
 -->
 <template>
   <section
@@ -9,7 +9,9 @@
     :data-project-id="project.project_id"
   >
     <header class="workbench-panel__header">
-      <h2 class="workbench-project-panel__title">{{ project.name }}</h2>
+      <h2 class="workbench-project-panel__title" :data-linnya-tooltip="project.name">
+        <MiddleTruncateText :text="project.name" />
+      </h2>
       <div class="workbench-panel__header-actions">
         <BaseButton
           variant="plain"
@@ -19,6 +21,14 @@
         >
           {{ workbenchMessage('workbench.project.open') }}
         </BaseButton>
+        <IconButton
+          size="sm"
+          :label="workbenchMessage('workbench.project.newConversation')"
+          data-testid="workbench-project-new-conversation"
+          @click="emit('open', { kind: 'new-conversation', projectId: project.project_id })"
+        >
+          <CommentAddIcon />
+        </IconButton>
         <IconButton
           size="sm"
           variant="ghost"
@@ -138,6 +148,8 @@
           <p class="workbench-project-panel__headline">{{ project.status.headline }}</p>
         </div>
 
+        <!-- 状态和进展文档共用同一来源标记，未读取的状态不能当作尚未填写。 -->
+        <p v-else-if="progressUnavailable" class="workbench-panel__muted">{{ workbenchMessage('workbench.project.statusUnread') }}</p>
         <div v-else class="workbench-project-panel__status-empty">
           <BaseButton
             variant="plain"
@@ -306,11 +318,10 @@
                 type="button"
                 class="workbench-project-panel__output-row"
                 data-testid="workbench-project-output"
+                :data-linnya-tooltip="output.title"
                 @click="openDocument(output.document_node_id, output.title)"
               >
-                <span class="workbench-project-panel__output-name">
-                  {{ stripDocumentExtension(output.title) }}
-                </span>
+                <MiddleTruncateText class="workbench-project-panel__output-name" :text="stripDocumentExtension(output.title)" />
                 <span class="workbench-project-panel__output-time">
                   {{ historyTime(output.at) }}
                 </span>
@@ -333,8 +344,8 @@ import {
   type WorkbenchProjectHealth,
 } from '@app/schemas/workbench';
 import { errorToString } from '@linnya/foundation';
-import { BaseButton, CustomRadio, CustomTextInput, IconButton, useEscapeLayer } from '@linnya/renderer-ui';
-import { CloseIcon } from '@linnya/renderer-ui/icons';
+import { BaseButton, CustomRadio, CustomTextInput, IconButton, MiddleTruncateText, useEscapeLayer } from '@linnya/renderer-ui';
+import { CloseIcon, CommentAddIcon } from '@linnya/renderer-ui/icons';
 import type { WorkbenchTarget } from '../definitions/workbenchPresentation';
 import { stripDocumentExtension } from '../functions/overviewProjection';
 import { areRunsUncertain, groupRunsByParent } from '../functions/workbenchProjects';

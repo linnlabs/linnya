@@ -162,7 +162,7 @@ app/layout/
 - `plugin-store`：显示插件商店；
 - `project-overview`：携带项目身份的全部文件表；
 - `scheduled-tasks`：定时任务列表与详情；
-- `workbench`：跨项目工作台。
+- `workbench`：跨项目总览。
 
 `workspace` 以外的场景都是整页，规则相同：
 
@@ -173,7 +173,7 @@ app/layout/
 - 在整页点开同一范围的文件或对话，按进入前的布局决定放在哪一栏，原来的另一栏随之恢复；跨范围时只显示点开的内容。
 - 整页上切换侧栏列表、删除文件或插件状态变化不打开其他文件，也不离开当前页面。
 
-- 从工作台打开的对话、文档或项目，标题栏显示“返回工作台”。这个返回点记在 `store/workbenchReturnStore.ts`，用户自己转去别处时清除；工作台自己的滚动与展开由 [workbench domain](../../domains/workbench/README.md) 保存。
+- 从总览打开的对话、文档或项目，标题栏显示“返回总览”。这个返回点记在 `store/workbenchReturnStore.ts`，用户自己转去别处时清除。“返回总览”通过 `returning` 恢复原页、面板和滚动位置，侧栏入口按本机启动偏好进入。页内状态由 [workbench domain](../../domains/workbench/README.md) 保存。
 
 设置是弹窗，不属于整页。
 

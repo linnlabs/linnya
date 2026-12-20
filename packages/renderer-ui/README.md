@@ -170,6 +170,10 @@ feature 拥有。
 工作、样式如何扩展、哪些是公共合同、哪些是私有实现、怎样验证 Host 与插件没有回归。任一问题没有明确答案时，
 先把能力留在原 owner 或补设计，不通过增加开关和 fallback 推迟决定。
 
+## 整页页签
+
+自 3.46.0 起，`PageSectionHeader` 的 `tabsOnly` 用于页签本身就是可见页头的整页。`title` 仍作为读屏标题，`tabs` 与 `actions` 插槽同排，下面保留一条发丝线。副标题、元信息与标题后缀用于常规布局。`SegmentedTabs` 的 `size` 默认 `default`（12px，选中文字为强调色），`page` 为 14px，选中文字为主文字色，两者共用同一根强调色指示线。
+
 ## 按钮
 
 `BaseButton`（自 2.6.0）是所有按钮的唯一视觉 owner：七种语义 variant（primary、secondary、ghost、plain、danger、tint、outline；`soft` 自 3.6.0 起弃用并按 tint 渲染，下一个 major 删除）、作用于 outline 与 plain 的 accent / info / neutral / danger tone（ghost 只认 danger，自 3.21.0：错误色文字常显）、与 `--control-height-sm/md/lg` 对应的三档尺寸、胶囊形与占满宽度。组件只拥有展示、原生禁用与焦点环，不理解保存、提交或加载等业务状态；调用方通过 `disabled` 和文案投影进行中的状态。图标通过 `icon` 插槽放入 14px 槽位并对辅助技术隐藏，按钮文字或 `aria-label` 是可访问名称。普通属性、`aria-*`、`data-*`、`class`、`style` 与事件都落在唯一的原生 `button`；业务只能定制外围位置与宽度，不覆盖 `.linnya-ui-button*` 内部选择器。

@@ -8,6 +8,7 @@ import {
   WorkbenchProjectStatusInputSchema,
   WorkbenchQuestionAnswerSchema,
   WorkbenchTaskReviewSchema,
+  type WorkbenchNeed,
   type WorkbenchSummary,
 } from '@app/schemas/workbench';
 import { workbenchScenarios } from '@/domains/workbench/testing/workbenchScenarios';
@@ -152,8 +153,17 @@ function notifyChanged(): void {
   }
 }
 
-export function readFixtureSummary(): WorkbenchSummary {
-  return activeSummary;
+/** 决策、问卷和验收共用同一次变更，确保切到下一件后页签总数与清单一致。 */
+export function completeFixtureNeed(matches: (need: WorkbenchNeed, projectId: string) => boolean): void {
+  const projects = activeSummary.projects.map(project => ({
+    ...project,
+    needs: project.needs.filter(need => !matches(need, project.project_id)),
+  }));
+  activeSummary = {
+    ...activeSummary,
+    projects,
+    needs_user_count: projects.reduce((sum, project) => sum + project.needs.length, 0),
+  };
 }
 
 export function loadFixtureScenario(name: WorkbenchFixtureScenarioName): WorkbenchSummary {
@@ -330,37 +340,14 @@ async function fixtureFetch(
   if (questionAnswerMatch && method === 'POST') {
     const runId = decodeURIComponent(questionAnswerMatch[1] ?? '');
     WorkbenchQuestionAnswerSchema.parse(JSON.parse(String(init?.body ?? '{}')));
-    activeSummary = {
-      ...activeSummary,
-      projects: activeSummary.projects.map(project => ({
-        ...project,
-        needs: project.needs.filter(need => !(need.kind === 'question' && need.run_id === runId)),
-      })),
-    };
-    activeSummary = {
-      ...activeSummary,
-      needs_user_count: activeSummary.projects.reduce((sum, project) => sum + project.needs.length, 0),
-    };
+    completeFixtureNeed(need => need.kind === 'question' && need.run_id === runId);
     return new Response(null, { status: 204 });
   }
 
   if (url.pathname === '/api/v1/workbench/tasks/review' && method === 'POST') {
     const body = WorkbenchTaskReviewSchema.parse(JSON.parse(String(init?.body ?? '{}')));
-    activeSummary = {
-      ...activeSummary,
-      projects: activeSummary.projects.map(project => (
-        project.project_id === body.project_id
-          ? {
-              ...project,
-              needs: project.needs.filter(need => !(need.kind === 'task' && need.record_id === body.record_id)),
-            }
-          : project
-      )),
-    };
-    activeSummary = {
-      ...activeSummary,
-      needs_user_count: activeSummary.projects.reduce((sum, project) => sum + project.needs.length, 0),
-    };
+    completeFixtureNeed((need, projectId) => projectId === body.project_id
+      && need.kind === 'task' && need.record_id === body.record_id);
     return new Response(null, { status: 204 });
   }
 

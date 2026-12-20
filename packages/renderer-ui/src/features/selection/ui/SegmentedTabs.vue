@@ -3,7 +3,7 @@
   <div
     ref="listRef"
     class="segmented-tabs"
-    :class="{ 'linnya-ui-is-indicator-ready': isIndicatorReady }"
+    :class="{ 'linnya-ui-is-indicator-ready': isIndicatorReady, 'segmented-tabs--page': size === 'page' }"
     :style="indicatorStyle"
     role="tablist"
     :aria-label="resolvedAriaLabel"
@@ -38,8 +38,10 @@ const props = withDefaults(defineProps<{
   modelValue: string;
   tabs: readonly SegmentedTabItem[];
   ariaLabel?: string;
+  size?: 'default' | 'page';
 }>(), {
   ariaLabel: '',
+  size: 'default',
 });
 
 const emit = defineEmits<{
@@ -104,7 +106,7 @@ onBeforeUnmount(() => {
   resizeObserver = null;
 });
 
-watch(() => [props.modelValue, props.tabs], () => {
+watch(() => [props.modelValue, props.tabs, props.size], () => {
   void nextTick(() => {
     measureIndicator();
     observeButtons();

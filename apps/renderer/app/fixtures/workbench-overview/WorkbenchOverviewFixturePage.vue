@@ -19,6 +19,8 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, provide } from 'vue';
+import { changeLocale, type LinnyaLocale } from '@app/localization';
+import type { RendererUiTheme } from '@linnya/renderer-ui/theme';
 import { useHoverTooltipService } from '@linnya/renderer-ui';
 import SidebarListNav from '@/app/layout/sidebar/components/SidebarListNav.vue';
 import { applyThemeToDom } from '@/app/layout/functions/themeClassManagement';
@@ -41,6 +43,7 @@ import WorkbenchPage from '@/app/pages/WorkbenchPage/WorkbenchPage.vue';
 import {
   buildDocumentPreview,
   buildDocumentReference,
+  completeFixtureNeed,
   loadFixtureScenario,
   type WorkbenchFixtureScenarioName,
 } from './installWorkbenchOverviewFixtureHost';
@@ -83,7 +86,10 @@ registerWorkspaceNavigationPort({
 const pricingCard = workbenchScenarios.decisionCard(FIXTURE_NOW, 'project-launch');
 registerDecisionCardPort({
   read: async () => pricingCard,
-  answer: async () => ({ outcome: 'accepted', card: { ...pricingCard, status: 'answered' } }),
+  answer: async id => {
+    completeFixtureNeed(need => need.kind === 'decision' && need.id === id);
+    return { outcome: 'accepted', card: { ...pricingCard, status: 'answered' } };
+  },
   list: async () => [],
   loadImage: async () => null,
   watch: () => () => undefined,
@@ -96,19 +102,19 @@ approvalStore.pageOpened(workbenchScenarios.approvalSnapshot(FIXTURE_NOW));
 
 interface WorkbenchFixtureApi {
   loadScenario: (name: WorkbenchFixtureScenarioName) => Promise<void>;
-  setTheme: (theme: 'light' | 'dark') => void;
+  setTheme: (theme: RendererUiTheme) => void;
+  setLocale: (locale: LinnyaLocale) => void;
   closePanel: () => void;
 }
 
 const api: WorkbenchFixtureApi = {
   async loadScenario(name) {
-    workbenchViewStore.closePanel();
-    workbenchViewStore.rememberScroll(0);
-    workbenchViewStore.rememberOverviewScroll(null);
+    workbenchViewStore.enterPage(workbenchViewStore.page);
     loadFixtureScenario(name);
     approvalStore.pageOpened(workbenchScenarios.approvalSnapshot(FIXTURE_NOW));
     await refreshWorkbench();
   },
+  setLocale: changeLocale,
   setTheme(theme) {
     applyThemeToDom(theme, {
       root: document.documentElement,

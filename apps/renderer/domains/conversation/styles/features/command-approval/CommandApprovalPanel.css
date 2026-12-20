@@ -21,9 +21,13 @@
   box-shadow: var(--shadow-sm);
 }
 
-/* 宿主自己已经是一张卡片时（总览的处理面板）只保留内容，避免卡片套卡片。 */
+/* 总览的处理面板负责标题和段间距，说明或原始命令作为首行时不用再留标题间距。 */
 .command-approval-panel.is-frameless {
   margin-bottom: 0;
+}
+
+.command-approval-panel.is-frameless .command-approval-surface > :first-child {
+  margin-top: 0;
 }
 
 .command-approval-panel.is-frameless .command-approval-surface {

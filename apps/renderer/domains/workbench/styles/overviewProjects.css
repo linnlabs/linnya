@@ -1,193 +1,232 @@
-/* 总览左栏首页：项目卡、安静项目一行、昨天以来的成果。 */
-
-/* ---------- 项目卡 ---------- */
-
+/* 同一个项目入口，列表把事实展开为列，卡片把它们收为一行。 */
 .workbench-project-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  /* 固定卡宽，侧栏收放时只改变列数；总览版心最多放下三列。 */
+  grid-template-columns: repeat(auto-fill, min(100%, 320px));
   gap: var(--space-3);
+  padding: var(--space-2) var(--space-2-5) 0;
 }
 
-.workbench-project-block {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+.workbench-project.workbench-list-row {
+  --workbench-due-width: 108px;
+  --workbench-count-width: 60px;
+  --workbench-column-gap: var(--space-3);
+
+  gap: var(--workbench-column-gap);
+  height: 48px;
 }
 
-.workbench-project-block__hit {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  padding: 0;
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-  cursor: pointer;
+.workbench-project.workbench-list-row:lang(en) {
+  --workbench-due-width: 132px;
 }
 
-.workbench-project-block__hit:focus-visible {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: var(--focus-ring-offset);
+.workbench-project__head,
+.workbench-project__facts {
+  display: contents;
 }
 
-.workbench-project-block__content {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: 122px;
-  padding: var(--space-3) var(--space-4);
-  pointer-events: none;
-}
-
-.workbench-project-block__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.workbench-project-block__folder {
-  flex-shrink: 0;
+.workbench-project__folder {
+  flex: none;
   width: 16px;
   height: 16px;
   color: var(--color-text-muted);
 }
 
-.workbench-project-block__name {
+.workbench-project__name {
+  flex: 0 0 184px;
   min-width: 0;
-  margin-right: auto;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--color-text-primary);
   font-size: var(--font-size-prose);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-prose);
-  text-align: left;
+}
+
+.workbench-list-row .workbench-project__headline-text,
+.workbench-list-row .workbench-project__unread,
+.workbench-project__running span,
+.workbench-project__updated,
+.workbench-project__pending {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
-  pointer-events: auto;
 }
 
-.workbench-project-block__name:hover {
-  text-decoration: underline;
-  text-decoration-color: var(--color-border-hover);
-  text-underline-offset: 3px;
-}
-
-.workbench-project-block__chat-btn {
-  position: absolute;
-  right: var(--space-2);
-  bottom: var(--space-1);
-  z-index: 2;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--duration-micro) var(--ease-standard);
-}
-
-.workbench-project-block:hover .workbench-project-block__chat-btn,
-.workbench-project-block:focus-within .workbench-project-block__chat-btn {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.workbench-project-block__summary {
-  display: -webkit-box;
-  margin: var(--space-1-5) 0 var(--space-2-5);
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.workbench-project__headline {
   color: var(--color-text-secondary);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  text-wrap: pretty;
 }
 
-.workbench-project-block__summary.is-empty {
-  color: var(--color-text-tertiary);
-}
-
-.workbench-project-block__stale {
-  flex-shrink: 0;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-caption);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--line-height-caption);
-  white-space: nowrap;
-}
-
-.workbench-project-block__progress {
-  margin-top: auto;
-}
-
-/* 卡片底栏：这个项目此刻在发生什么。与正文之间只用一条发丝线分开。 */
-.workbench-project-block__foot {
+/* 天数属于现状。各行共用同一列宽，只有句子可以被截断。 */
+.workbench-list-row .workbench-project__headline {
   display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: 36px;
-  margin: 0;
-  padding: var(--space-2) var(--space-4);
-  border-top: var(--border-width-hairline) solid var(--color-border-light);
+  flex: 1 1 140px;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 80px;
+}
+
+.workbench-project__headline.is-empty {
+  color: var(--color-text-tertiary);
+}
+
+.workbench-project__facts > span,
+.workbench-project__running,
+.workbench-project__age {
   color: var(--color-text-tertiary);
   font-size: var(--font-size-footnote);
   font-variant-numeric: tabular-nums;
   line-height: var(--line-height-footnote);
 }
 
-.workbench-project-block__foot-icon {
-  display: inline-flex;
-  flex-shrink: 0;
+.workbench-project__status {
+  display: flex;
+  order: 6;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 60px;
+}
+
+.workbench-project__status:lang(en) {
+  min-width: 72px;
+}
+
+.workbench-project__age {
+  flex: none;
+  white-space: nowrap;
+}
+
+.workbench-list-row:not(:has(.workbench-project__headline)) .workbench-project__name {
+  flex-grow: 1;
+}
+
+.workbench-list-row .workbench-project__pending {
+  order: 1;
+  flex-basis: 76px;
+}
+
+.workbench-list-row .workbench-project__running {
+  order: 2;
+  flex-basis: 132px;
+}
+
+.workbench-project__running {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  color: var(--color-text-secondary);
+}
+
+.workbench-project__running svg {
+  flex: none;
   width: 14px;
   height: 14px;
-  color: var(--color-text-muted);
 }
 
-.workbench-project-block__foot-icon > * {
-  width: 100%;
-  height: 100%;
+.workbench-list-row .workbench-project__due,
+.workbench-list-row .workbench-project__unread {
+  order: 3;
+  flex: 0 0 var(--workbench-due-width);
 }
 
-.workbench-project-block__foot.is-interruption .workbench-project-block__foot-icon {
-  color: var(--color-error);
+/* 任务来源部分缺失时，同一列表中可能既有数字又有未读取提示。提示占用原来开启的任务列。 */
+.workbench-list-row .workbench-project__unread:not(.has-due) {
+  flex-basis: var(--workbench-count-width);
 }
 
-.workbench-project-block__foot.is-running .workbench-project-block__foot-icon {
-  color: var(--color-accent);
+.workbench-list-row .workbench-project__unread.has-due.has-count {
+  flex-basis: calc(var(--workbench-due-width) + var(--workbench-column-gap) + var(--workbench-count-width));
 }
 
-.workbench-project-block__foot-title {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.workbench-project-block__foot-state {
-  flex-shrink: 0;
-  margin-left: auto;
-  white-space: nowrap;
-  transition: opacity var(--duration-micro) var(--ease-standard);
-}
-
-/* 悬停或聚焦时这一角让给“新建对话”按钮，和侧栏对话行的时间与操作按钮同一种做法。 */
-.workbench-project-block:hover .workbench-project-block__foot-state,
-.workbench-project-block:focus-within .workbench-project-block__foot-state {
-  opacity: 0;
-}
-
-.workbench-project-block__foot.is-interruption .workbench-project-block__foot-state {
+.workbench-project__facts .is-overdue {
   color: var(--color-error-text);
+}
+
+.workbench-list-row .workbench-project__count {
+  order: 4;
+  flex: 0 0 var(--workbench-count-width);
+  color: var(--color-text-secondary);
+  text-align: right;
+}
+
+.workbench-list-row .workbench-project__updated {
+  order: 5;
+  flex-basis: 88px;
+  text-align: right;
+}
+
+.workbench-project--card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  padding: var(--space-2-5) var(--space-3);
+  border: var(--border-width-hairline) solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  background: var(--color-bg-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--duration-micro) var(--ease-standard), box-shadow var(--duration-micro) var(--ease-standard);
+}
+
+.workbench-project--card:hover {
+  border-color: var(--color-border-hover);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.workbench-project--card .workbench-project__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.workbench-project--card .workbench-project__name {
+  flex: 1;
+}
+
+.workbench-project--card .workbench-project__status:empty {
+  display: none;
+}
+
+.workbench-project--card .workbench-project__headline {
+  display: -webkit-box;
+  flex: none;
+  min-height: calc(2 * var(--line-height-body));
+  margin: var(--space-1-5) 0 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.workbench-project--card .workbench-project__facts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+
+.workbench-project--card .workbench-project__facts > span {
+  padding-top: var(--space-2-5);
+}
+
+.workbench-project--card .workbench-project__facts > span + span::before {
+  margin-inline: var(--space-1-5);
+  color: var(--color-text-tertiary);
+  content: '·';
+}
+
+.workbench-project--card .workbench-project__running {
+  min-height: var(--control-height-lg);
+  margin: var(--space-2-5) calc(-1 * var(--space-3)) calc(-1 * var(--space-2-5));
+  padding-inline: var(--space-3);
+  border-top: var(--border-width-hairline) solid var(--color-border-light);
 }
 
 /* ---------- 进度环与状态标签：卡片上仅有的两处颜色 ---------- */
@@ -256,49 +295,10 @@
   color: var(--color-error-text);
 }
 
-/* ---------- 任务数字 ---------- */
-
-.workbench-progress-unavailable {
-  margin: 0;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-}
-
-.workbench-progress-meter {
-  min-width: 0;
-}
-
-.workbench-progress-meter__caption {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  min-width: 0;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-footnote);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--line-height-footnote);
-}
-
-.workbench-progress-meter__ratio,
-.workbench-progress-meter__overdue,
-.workbench-progress-meter__due {
-  white-space: nowrap;
-}
-
-.workbench-progress-meter__overdue {
-  color: var(--color-warning-text);
-}
-
-.workbench-progress-meter__sep {
-  margin-inline: var(--space-1);
-  color: var(--color-text-muted);
-}
-
 /* ---------- 安静项目合并行 ---------- */
 
 .workbench-quiet-line {
-  margin: var(--space-3) 0 0;
+  margin: var(--space-3) var(--space-2-5) 0;
   color: var(--color-text-tertiary);
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
@@ -309,12 +309,14 @@
   border: 0;
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: inherit;
-  line-height: inherit;
+  max-width: 100%;
+  font: inherit;
+  overflow-wrap: anywhere;
   cursor: pointer;
   transition: color var(--duration-micro) var(--ease-standard);
 }
 
+.workbench-quiet-link[aria-current='true'],
 .workbench-quiet-link:hover {
   color: var(--color-text-primary);
   text-decoration: underline;
@@ -322,96 +324,33 @@
   text-underline-offset: 2px;
 }
 
-/* ---------- 昨天以来的成果：一张张“纸”，内容在底部自然淡出 ---------- */
-
-.workbench-outputs-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
-.workbench-thumb {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
-  padding: 0;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-/* 凹下去的托底上露出一截纸，下半截被卡片裁掉；纸上的正文按整页比例缩小，不和界面文字抢。 */
-.workbench-thumb__frame {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  overflow: hidden;
-  padding: var(--space-3) var(--space-4) 0;
-  /* 用画布色而不是 subtle：深色主题的 subtle 比卡片更亮，纸会显得陷下去。 */
-  background: var(--color-bg-canvas);
-}
-
-.workbench-thumb__paper {
-  display: block;
-  aspect-ratio: 16 / 10;
-  overflow: hidden;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  background: var(--color-bg-surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.workbench-thumb__meta {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: var(--space-2) var(--space-3);
-  border-top: var(--border-width-hairline) solid var(--color-border-light);
-}
-
-.workbench-thumb__name {
-  display: block;
-  overflow: hidden;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.workbench-thumb__time {
-  display: block;
-  overflow: hidden;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-caption);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--line-height-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ---------- 窄窗口与减少动态效果 ---------- */
-
-@container workbench-main (max-width: 560px) {
-  .workbench-project-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
+@container workbench-overview (width < 940px) {
+  .workbench-project.workbench-list-row {
+    --workbench-column-gap: var(--space-2);
   }
 
-  /* 单列时没有左右两张卡需要对齐高度。 */
-  .workbench-project-block__content {
-    min-height: 0;
-  }
-
-  .workbench-outputs-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .workbench-list-row .workbench-project__name {
+    flex-basis: 110px;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .workbench-project-block__chat-btn,
-  .workbench-project-block__foot-state,
-  .workbench-quiet-link {
-    transition: none;
+@container workbench-overview (width < 580px) {
+  .workbench-list-row .workbench-project__updated,
+  .workbench-list-row .workbench-project__running,
+  .workbench-list-row .workbench-project__pending {
+    display: none;
+  }
+}
+
+@container workbench-overview (width < 480px) {
+  .workbench-list-row .workbench-project__headline,
+  .workbench-list-row .workbench-project__count,
+  .workbench-list-row .workbench-project__due,
+  .workbench-list-row .workbench-project__unread {
+    display: none;
+  }
+
+  .workbench-list-row .workbench-project__name {
+    flex: 1;
   }
 }

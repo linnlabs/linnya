@@ -5,13 +5,10 @@ import type { WorkbenchPresentation } from '../definitions/workbenchPresentation
 import {
   buildProjectProgress,
   collectProjectOverview,
-  collectSinceYesterday,
   collectSortedNeeds,
   computeStaleStatusDays,
-  extractFirstPlainSentence,
   groupOverviewNeeds,
-  sliceNeedGroupItems,
-  stripDocumentExtension,
+  nextAfterCompletion,
 } from './overviewProjection';
 import { workbenchScenarios } from '../testing/workbenchScenarios';
 
@@ -54,73 +51,53 @@ describe('overviewProjection', () => {
     expect(buildProjectProgress(writing)).toBeNull();
   });
 
-  it('无 status 时从进展文档摘录提取第一句纯文字，写超过 3 天的状态计算天数', () => {
-    expect(extractFirstPlainSentence('# 概览\n\n**发布定在 11 月底**，目前按[计划](https://example.com)推进。第二句不取。'))
-      .toBe('发布定在 11 月底，目前按计划推进。');
-    expect(extractFirstPlainSentence(null)).toBeNull();
-    expect(extractFirstPlainSentence('   \n  ')).toBeNull();
-
+  it('三天内的状态不额外提示，超过三天保留上次更新天数', () => {
     expect(computeStaleStatusDays(NOW - 3 * DAY, NOW)).toBeNull();
+    expect(computeStaleStatusDays(NOW - 3 * DAY - 1, NOW)).toBe(3);
     expect(computeStaleStatusDays(NOW - 5 * DAY, NOW)).toBe(5);
   });
 
-  it('待办按停下等你、决策、接手、验收排序并分组，同类等待更久的排前', () => {
-    const busy = workbenchScenarios.busy(NOW);
-    const sorted = collectSortedNeeds(busy, presentation, message);
-    expect(sorted.map(item => item.priorityTier)).toEqual([...sorted.map(item => item.priorityTier)].sort((a, b) => a - b));
-
-    const groups = groupOverviewNeeds(sorted, message);
+  it('默认停下的在前，同类等得久的在前，按类型分组不截断验收清单', () => {
+    const busy = workbenchScenarios.thirtyNeeds(NOW);
+    const sorted = collectSortedNeeds(busy, presentation, message, 'priority');
+    const groups = groupOverviewNeeds(sorted, 'kind');
     expect(groups.map(group => group.key)).toEqual(['blocking', 'decision', 'handoff', 'review']);
-    expect(groups[0]?.warningDot).toBe(true);
-    expect(groups.slice(1).every(group => !group.warningDot)).toBe(true);
-    expect(groups.find(group => group.key === 'review')?.defaultVisibleCount).toBe(4);
+    expect(groups.flatMap(group => group.items)).toEqual(sorted);
+    expect(sorted).toHaveLength(30);
+    expect(sorted[0]?.need.kind).toBe('question');
+    expect(sorted[1]?.supplement).toBe(presentation.describeApprovalReason('download_and_execute'));
+    const review = sorted.find(item => item.need.id === 'task-1');
+    expect(review?.supplement).toBe(review?.need.kind === 'task' ? review.need.note : null);
   });
 
-  it('右栏分组只剩 1 条溢出时直接展开不折叠，2 条及以上才折叠并可展开', () => {
+  it('同名项目分开，按等待时间决定首组；交付后跨组前进，末件退回上一件', () => {
     const busy = workbenchScenarios.busy(NOW);
-    const reviewGroup = groupOverviewNeeds(collectSortedNeeds(busy, presentation, message), message)
-      .find(group => group.key === 'review');
-    if (!reviewGroup) throw new Error('missing review group');
-
-    // 4 条：全展开，无按钮
-    const four = sliceNeedGroupItems({ ...reviewGroup, items: reviewGroup.items.slice(0, 4) }, false);
-    expect(four.visible).toHaveLength(4);
-    expect(four.hiddenCount).toBe(0);
-
-    // 5 条（只多 1 条）：不出现“再显示 1 件”，直接全部显示
-    const five = sliceNeedGroupItems({ ...reviewGroup, items: reviewGroup.items.slice(0, 5) }, false);
-    expect(five.visible).toHaveLength(5);
-    expect(five.hiddenCount).toBe(0);
-
-    // 6 条（多 2 条）：折叠 2 条，展开后显示全部 6 条
-    const sixItems = [...reviewGroup.items, ...reviewGroup.items].slice(0, 6);
-    const sixCollapsed = sliceNeedGroupItems({ ...reviewGroup, items: sixItems }, false);
-    expect(sixCollapsed.visible).toHaveLength(4);
-    expect(sixCollapsed.hiddenCount).toBe(2);
-
-    const sixExpanded = sliceNeedGroupItems({ ...reviewGroup, items: sixItems }, true);
-    expect(sixExpanded.visible).toHaveLength(6);
-    expect(sixExpanded.hiddenCount).toBe(0);
+    const summary = { ...busy, projects: busy.projects.map(project => ({ ...project, name: '同名项目' })) };
+    const oldest = collectSortedNeeds(summary, presentation, message, 'oldest');
+    const newest = collectSortedNeeds(summary, presentation, message, 'newest');
+    expect(oldest[0]?.need.id).toBe('task-2');
+    expect(newest[0]?.need.kind).toBe('approval');
+    const groups = groupOverviewNeeds(oldest, 'project');
+    expect(groups.map(group => group.key)).toEqual(['project-launch', 'project-portal']);
+    const ordered = groups.flatMap(group => group.items);
+    expect(nextAfterCompletion(ordered, 'project-launch:approval:approval-1')).toEqual(groups[1]?.items[0]);
+    expect(nextAfterCompletion(ordered, 'project-portal:task:task-portal-review-1')).toEqual(ordered.at(-2));
   });
 
-  it('昨天以来只收集 at >= since 的产出并去重项目块底行已展示的文档', () => {
+  it('问题排序沿用状态优先级，最近动静按时间，到期先看逾期，名称按当前语言自然排序', () => {
     const busy = workbenchScenarios.busy(NOW);
-    const split = collectProjectOverview(busy, presentation, message);
-    const yesterday = collectSinceYesterday(busy, split.shownFootOutputKeys, 3);
-
-    expect(yesterday.completedCount).toBe(8);
-    expect(yesterday.recentOutputCount).toBe(6);
-    expect(yesterday.outputs.length).toBeLessThanOrEqual(3);
-    for (const item of yesterday.outputs) {
-      expect(item.at).toBeGreaterThanOrEqual(busy.since);
-      expect(split.shownFootOutputKeys.has(item.key)).toBe(false);
-    }
-    expect(stripDocumentExtension('竞品免费额度对比.md')).toBe('竞品免费额度对比');
-  });
-
-  it('项目列表按严重度（off_track -> at_risk -> on_track -> null）排序', () => {
-    const busy = workbenchScenarios.busy(NOW);
-    const split = collectProjectOverview(busy, presentation, message);
-    expect(split.active.map(item => item.health)).toEqual(['off_track', 'at_risk', 'on_track', null]);
+    const [launch, portal] = busy.projects;
+    if (!launch || !portal) throw new Error('场景缺少项目');
+    const projects = [
+      { ...launch, name: 'Project 2', last_active_at: NOW },
+      { ...portal, name: 'Project 10', last_active_at: NOW - DAY },
+    ];
+    expect(collectProjectOverview(busy, 'risk', 'zh-CN', message).active.map(item => item.health))
+      .toEqual(['off_track', 'at_risk', 'on_track', null]);
+    const first = (sort: 'due' | 'recent' | 'name') =>
+      collectProjectOverview({ ...busy, projects }, sort, 'en-US', message).active[0]?.project.name;
+    expect(first('due')).toBe('Project 10');
+    expect(first('recent')).toBe('Project 2');
+    expect(first('name')).toBe('Project 2');
   });
 });

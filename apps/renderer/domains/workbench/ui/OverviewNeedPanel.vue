@@ -1,5 +1,5 @@
 <!--
-  左栏原地展开的待办处理面板：五种待办统一顺序——先一行类型、项目、等待时间，再是标题（决策卡内部自带标题不重复）。
+  原地展开的待办处理面板：五种待办统一顺序——先一行类型、项目、等待时间，再是标题（决策卡内部自带标题不重复）。
   别处已处理的待办不会突然跳走，而是保留标题并提示“这件事已经处理了”。
 -->
 <template>
@@ -11,7 +11,7 @@
   >
     <header class="workbench-panel__header">
       <div class="workbench-review__nav">
-        <template v-if="!handledElsewhere && index >= 0">
+        <template v-if="index >= 0">
           <span class="workbench-review__counter" data-testid="workbench-need-counter">
             {{ workbenchMessage('workbench.needs.counter', { current: index + 1, total }) }}
           </span>
@@ -24,7 +24,7 @@
               data-testid="workbench-need-prev"
               @click="emit('prev')"
             >
-              <ChevronIcon direction="left" />
+              <ChevronIcon direction="up" />
             </IconButton>
             <IconButton
               size="sm"
@@ -34,7 +34,7 @@
               data-testid="workbench-need-next"
               @click="emit('next')"
             >
-              <ChevronIcon direction="right" />
+              <ChevronIcon direction="down" />
             </IconButton>
           </div>
         </template>
@@ -42,7 +42,7 @@
 
       <div class="workbench-panel__header-actions">
         <BaseButton
-          v-if="!handledElsewhere && !openIsPrimary"
+          v-if="index >= 0 && !openIsPrimary"
           variant="plain"
           size="sm"
           data-testid="workbench-need-open-origin"
@@ -63,16 +63,16 @@
     </header>
 
     <div class="workbench-review__body">
-      <!-- 别处已处理 -->
-      <div v-if="handledElsewhere" class="workbench-review__content" data-testid="workbench-need-handled">
+      <!-- 来源本次不可用时，不能把条目消失当作在别处处理过。 -->
+      <div v-if="index < 0" class="workbench-review__content" :data-testid="unread ? 'workbench-need-unread' : 'workbench-need-handled'">
         <p class="workbench-review__meta">
-          <span :class="{ 'workbench-review__blocking': item.isBlocking }">{{ groupTypeLabel }}</span>
+          <span :class="{ 'workbench-review__blocking': item.group === 'blocking' }">{{ item.groupLabel }}</span>
           <span class="workbench-sep" aria-hidden="true">·</span>
           <span>{{ item.projectName }}</span>
         </p>
         <h3 class="workbench-review__title">{{ item.title }}</h3>
         <p class="workbench-review__handled-note" role="status">
-          {{ workbenchMessage('workbench.needs.handledElsewhere') }}
+          {{ workbenchMessage(unread ? 'workbench.needs.sourceUnread' : 'workbench.needs.handledElsewhere') }}
         </p>
         <div class="workbench-review__actions">
           <BaseButton variant="plain" size="md" @click="emit('close')">
@@ -86,7 +86,7 @@
 
       <div v-else class="workbench-review__content">
         <p class="workbench-review__meta" data-testid="workbench-need-meta">
-          <span :class="{ 'workbench-review__blocking': item.isBlocking }">{{ groupTypeLabel }}</span>
+          <span :class="{ 'workbench-review__blocking': item.group === 'blocking' }">{{ item.groupLabel }}</span>
           <span class="workbench-sep" aria-hidden="true">·</span>
           <span>{{ item.projectName }}</span>
           <span class="workbench-sep" aria-hidden="true">·</span>
@@ -151,11 +151,9 @@
                 >
                   <OverviewOutputThumb
                     :project-id="item.projectId"
-                    :project-name="item.projectName"
                     :document-id="doc.document_node_id"
                     :document-type="doc.document_type"
                     :title="stripDocumentExtension(doc.title)"
-                    hide-meta
                     @open="openDeliverable(doc.document_node_id, doc.title)"
                   >
                     <template #preview="slotProps">
@@ -163,12 +161,11 @@
                     </template>
                   </OverviewOutputThumb>
                   <div class="workbench-review__deliverable-bar">
-                    <span
+                    <MiddleTruncateText
                       class="workbench-review__deliverable-name"
-                      :title="stripDocumentExtension(doc.title)"
-                    >
-                      {{ stripDocumentExtension(doc.title) }}
-                    </span>
+                      :text="stripDocumentExtension(doc.title)"
+                      :data-linnya-tooltip="doc.title"
+                    />
                     <BaseButton
                       class="workbench-review__deliverable-open"
                       variant="plain"
@@ -277,15 +274,18 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
-import type { PendingDecision } from '@app/schemas/conversation-decisions';
-import { BaseButton, CustomTextarea, IconButton } from '@linnya/renderer-ui';
+import type { OverviewNeedSlots } from '../definitions/overviewSlots';
+import { BaseButton, CustomTextarea, IconButton, MiddleTruncateText } from '@linnya/renderer-ui';
 import { ChevronIcon, CloseIcon } from '@linnya/renderer-ui/icons';
 import type { WorkbenchTarget } from '../definitions/workbenchPresentation';
-import { stripDocumentExtension, type OverviewNeedItem } from '../functions/overviewProjection';
+import type { OverviewNeedItem } from '../definitions/overviewProjection';
+import { stripDocumentExtension } from '../functions/overviewProjection';
+import { isNeedSourceMissing } from '../functions/workbenchProjects';
 import { approveWorkbenchTask, returnWorkbenchTask } from '../orchestration/submitTaskReview';
 import { useWorkbenchViewStore } from '../store/workbenchViewStore';
 import OverviewOutputThumb from './OverviewOutputThumb.vue';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
+import { useWorkbenchUnavailable } from './useWorkbenchUnavailable';
 
 const MAX_VISIBLE_DELIVERABLES = 3;
 
@@ -293,7 +293,6 @@ const props = defineProps<{
   readonly item: OverviewNeedItem;
   readonly index: number;
   readonly total: number;
-  readonly handledElsewhere: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -305,37 +304,16 @@ const emit = defineEmits<{
   open: [target: WorkbenchTarget];
 }>();
 
-defineSlots<{
-  decision?: (props: { card: PendingDecision; onAnswered: () => void }) => unknown;
-  question?: (props: { item: OverviewNeedItem; onCompleted: () => void }) => unknown;
-  approval?: (props: { item: OverviewNeedItem; onCompleted: () => void }) => unknown;
-  preview?: (props: {
-    projectId: string;
-    documentId: string;
-    title: string;
-    documentType: string;
-  }) => unknown;
-}>();
+defineSlots<OverviewNeedSlots>();
 
 const { workbenchMessage } = useWorkbenchLocalization();
 const view = useWorkbenchViewStore();
+const unavailable = useWorkbenchUnavailable();
+const unread = computed(() => isNeedSourceMissing(props.item.need, unavailable.value));
 const returnTextarea = useTemplateRef<{ focus?: () => void }>('returnTextarea');
 
 const submitting = ref(false);
 const reviewError = ref<string | null>(null);
-
-const groupTypeLabel = computed(() => {
-  switch (props.item.priorityTier) {
-    case 0:
-      return workbenchMessage('workbench.needs.group.blocking');
-    case 1:
-      return workbenchMessage('workbench.needs.group.decision');
-    case 2:
-      return workbenchMessage('workbench.needs.group.handoff');
-    default:
-      return workbenchMessage('workbench.needs.group.review');
-  }
-});
 
 /** 只能去原处处理的事项，正文里的主按钮就是“打开”，顶部不再重复一个。 */
 const openIsPrimary = computed(() => {

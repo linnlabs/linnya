@@ -57,7 +57,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 有界数值滑块 | `@linnya/renderer-ui` 的 `CustomSlider` | 受控 number；默认/紧凑密度，原生键盘和拖动；业务只提供范围、标签和值。 |
 | 复选/单选 | `@linnya/renderer-ui` 的 `CustomCheckbox`、`CustomRadio` | 表单布尔、多选、单选控件；内部节点定制使用公开 `classNames`。 |
 | 开关 | `@linnya/renderer-ui` 的 `Switch` | 二元受控开关，发出请求后继续显示 `modelValue`，由业务层确认是否切换。 |
-| 分段标签页 | `@linnya/renderer-ui` 的 `SegmentedTabs` | 轻量模式切换、筛选 tab。 |
+| 分段标签页 | `@linnya/renderer-ui` 的 `SegmentedTabs` | 轻量模式切换、筛选 tab 用默认尺寸，整页页签用 `size="page"`。 |
 | 导航列表 | `@linnya/renderer-ui` 的 `NavList`、`NavListItem` | 侧栏入口、设置窗左侧导航、主从界面左侧的条目列表；行是原生按钮，按钮 / 页签 / 选项语义由调用方用 `role` 与 `aria-*` 表达；`icon`、`trailing` 插槽放图标与行尾数量。 |
 | 标签/实体 chip | `@linnya/renderer-ui` 的 `TagChip` | 支持图标、关闭按钮、可选颜色和明确节点的 `classNames`。 |
 | 模态框 | `@linnya/renderer-ui` 的 `Modal` | 标准居中弹窗，支持明确的滚动职责、固定 footer、尺寸和关闭行为配置。按某个值挂载的弹窗用 `useModalPresence`（见“模态框的显示与卸载”）。 |
@@ -67,7 +67,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 可拖拽面板 | `@linnya/renderer-ui` 的 `DraggablePanel` | 编辑器/画布内浮层，支持拖拽和可选 resize。分栏时用 `getContainer` 指定当前实例的边界，业务内部节点样式通过 `classNames` 扩展。 |
 | 悬浮提示 | `@linnya/renderer-ui` 的 `HoverTooltip` | 简短说明，不用于承载复杂交互；插件直接依赖 package，不接触 Electron adapter。 |
 | 全局通知与复制反馈 | 宿主 `useNotificationStore`、插件 `showWorkspaceNotification`、按钮 `useCopyFeedback` | `NotificationBar` 由宿主全局通知区渲染，复制按钮就地反馈两秒。 |
-| 页块标题 | `@linnya/renderer-ui` 的 `PageSectionHeader` | 页面或面板分区标题。 |
+| 页块标题 | `@linnya/renderer-ui` 的 `PageSectionHeader` | 页面或面板分区标题。仅显示页签时用 `tabsOnly`，`title` 提供读屏标题，`tabs` 和 `actions` 插槽分别放页签与页头操作。 |
 | 回到底部按钮 | `@linnya/renderer-ui` 的 `ScrollToBottomButton` | 长滚动内容的吸底辅助按钮。 |
 | 字数统计 | `@linnya/renderer-ui` 的 `CharacterCount` | 表单输入限制提示。 |
 | 工具条筛选 | `@linnya/renderer-ui` 的 `FilterMenu`、`FilterConditionChip` | 按一个字段在选项里选一项的筛选按钮，筛选后变成带清除的标签；只能清除的条件用 `FilterConditionChip`。字段与条件的含义归调用方。 |

@@ -1,110 +1,94 @@
-<!--
-  项目卡：点卡片在左栏就地打开项目面板；点项目名打开项目概览；
-  悬停或键盘聚焦时右下角出现“在这个项目里新建对话”图标按钮，不占布局宽度。
--->
+<!-- 列表和卡片是同一个项目入口，打开项目与新建对话在详情面板里。 -->
 <template>
-  <article
-    class="workbench-project-block"
+  <button
+    type="button"
+    class="workbench-project"
+    :class="cards ? 'workbench-project--card' : 'workbench-list-row'"
     data-testid="workbench-project"
     :data-project-id="entry.project.project_id"
+    :data-overview-id="entry.project.project_id"
+    :aria-current="selected ? 'true' : undefined"
+    :data-linnya-tooltip="tooltip"
+    @click="emit('inspect')"
   >
-    <button
-      type="button"
-      class="workbench-project-block__hit"
-      :data-project-inspect-id="entry.project.project_id"
-      :aria-label="workbenchMessage('workbench.project.inspect', { name: entry.project.name })"
-      @click="emit('inspect', entry.project.project_id)"
-    />
-
-    <div class="workbench-project-block__content">
-      <div class="workbench-project-block__head">
-        <OverviewProgressRing
-          v-if="entry.progress?.state === 'ready'"
-          :ratio="entry.progress.ratio"
-          :health="entry.health"
-        />
-        <FolderIcon v-else class="workbench-project-block__folder" aria-hidden="true" />
-        <button
-          type="button"
-          class="workbench-project-block__name"
-          data-testid="workbench-project-open"
-          :title="entry.project.name"
-          :aria-label="workbenchMessage('workbench.project.openNamed', { name: entry.project.name })"
-          @click="emit('open-project', entry.project.project_id)"
-        >
-          {{ entry.project.name }}
-        </button>
-        <!-- 状态多久没更新放在标签旁：跟在那句话后面时，话一长就会被省略掉。 -->
-        <span v-if="entry.staleStatusDays !== null" class="workbench-project-block__stale">
-          {{ workbenchMessage('workbench.status.staleDays', { days: entry.staleStatusDays }) }}
-        </span>
+    <span class="workbench-project__head">
+      <OverviewProgressRing v-if="info.ready" :ratio="info.ready.ratio" :health="entry.health" />
+      <FolderIcon v-else class="workbench-project__folder" aria-hidden="true" />
+      <span class="workbench-project__name"><MiddleTruncateText :text="entry.project.name" /></span>
+      <span class="workbench-project__status">
+        <span v-if="cards && statusAge" class="workbench-project__age">{{ statusAge }}</span>
         <OverviewStatusBadge v-if="entry.health" :health="entry.health" />
-      </div>
-
-      <p v-if="entry.summaryLine" class="workbench-project-block__summary">
-        {{ entry.summaryLine }}
-      </p>
-      <p v-else class="workbench-project-block__summary is-empty">
-        {{ workbenchMessage('workbench.status.none') }}
-      </p>
-
-      <OverviewProjectProgress
-        v-if="entry.progress"
-        :progress="entry.progress"
-        class="workbench-project-block__progress"
-      />
-    </div>
-
-    <p v-if="entry.foot" class="workbench-project-block__foot" :class="`is-${entry.foot.kind}`">
-      <span class="workbench-project-block__foot-icon" aria-hidden="true">
-        <ErrorCircleIcon v-if="entry.foot.kind === 'interruption'" />
-        <LinnyaLoadingIcon v-else-if="entry.foot.kind === 'running'" />
-        <DocumentTextIcon v-else />
       </span>
-      <span class="workbench-project-block__foot-title">{{ entry.foot.title }}</span>
-      <span class="workbench-project-block__foot-state">
-        {{ entry.foot.kind === 'output' ? historyTime(entry.foot.at) : entry.foot.stateText }}
+    </span>
+    <template v-if="!compact">
+      <span v-if="fields.headline" class="workbench-project__headline" :class="{ 'is-empty': !entry.health }">
+        <span class="workbench-project__headline-text">{{ info.headline }}</span>
+        <span v-if="!cards && statusAge" class="workbench-project__age">{{ statusAge }}</span>
       </span>
-    </p>
-
-    <IconButton
-      class="workbench-project-block__chat-btn"
-      size="sm"
-      variant="ghost"
-      :label="workbenchMessage('workbench.project.newConversation')"
-      @click="emit('new-conversation', entry.project.project_id)"
-    >
-      <CommentAddIcon />
-    </IconButton>
-  </article>
+      <span class="workbench-project__facts">
+        <span
+          v-if="info.tasksUnread"
+          class="workbench-project__unread"
+          :class="{ 'has-due': fields.due, 'has-count': fields.count }"
+          data-testid="workbench-task-state"
+          :data-linnya-tooltip="unavailableText"
+        >{{ unavailableText }}</span>
+        <template v-else>
+          <span v-if="fields.count && (!cards || info.count)" class="workbench-project__count">
+            {{ cards && info.ready ? t('workbench.project.progressRatio', { done: info.ready.done, total: info.ready.total }) : info.count }}
+          </span>
+          <span v-if="fields.due && (!cards || info.due)" class="workbench-project__due" :class="{ 'is-overdue': info.overdue }">
+            {{ info.due }}
+          </span>
+        </template>
+        <span v-if="fields.needs && (!cards || info.pending)" class="workbench-project__pending">{{ info.pending }}</span>
+        <span v-if="fields.updated" class="workbench-project__updated">{{ updated }}</span>
+      </span>
+      <span v-if="fields.running" class="workbench-project__running">
+        <LinnyaLoadingIcon v-if="entry.runningTitle" color="currentColor" aria-hidden="true" />
+        <span>{{ info.running || (cards ? t('workbench.project.idle') : '') }}</span>
+      </span>
+    </template>
+  </button>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useHistoryTime } from '@app/localization';
-import { IconButton } from '@linnya/renderer-ui';
-import {
-  CommentAddIcon,
-  DocumentTextIcon,
-  ErrorCircleIcon,
-  FolderIcon,
-  LinnyaLoadingIcon,
-} from '@linnya/renderer-ui/icons';
-import type { OverviewProjectItem } from '../functions/overviewProjection';
+import { MiddleTruncateText } from '@linnya/renderer-ui';
+import { FolderIcon, LinnyaLoadingIcon } from '@linnya/renderer-ui/icons';
+import type { OverviewDisplay } from '../definitions/overviewDisplay';
+import type { OverviewProjectItem } from '../definitions/overviewProjection';
+import { projectDisplay } from '../functions/projectDisplay';
 import OverviewProgressRing from './OverviewProgressRing.vue';
-import OverviewProjectProgress from './OverviewProjectProgress.vue';
 import OverviewStatusBadge from './OverviewStatusBadge.vue';
+import { useTasksUnavailableText } from './useTasksUnavailableText';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
+import { useWorkbenchStale } from './useWorkbenchStale';
+import { useWorkbenchUnavailable } from './useWorkbenchUnavailable';
 
-defineProps<{
-  readonly entry: OverviewProjectItem;
+const props = defineProps<{
+  entry: OverviewProjectItem;
+  fields: OverviewDisplay['projects']['fields'];
+  cards: boolean;
+  compact: boolean;
+  selected: boolean;
 }>();
-
-const emit = defineEmits<{
-  inspect: [projectId: string];
-  'open-project': [projectId: string];
-  'new-conversation': [projectId: string];
-}>();
-
-const { workbenchMessage } = useWorkbenchLocalization();
+const emit = defineEmits<{ inspect: [] }>();
+const { workbenchMessage: t } = useWorkbenchLocalization();
 const { historyTime } = useHistoryTime();
+const unavailableText = useTasksUnavailableText();
+const unavailable = useWorkbenchUnavailable();
+const stale = useWorkbenchStale();
+const info = computed(() => projectDisplay(props.entry, props.fields, unavailable.value, stale.value, t));
+const statusAge = computed(() => props.entry.staleStatusDays === null
+  ? null : t('workbench.status.staleDays', { days: props.entry.staleStatusDays }));
+const updated = computed(() => historyTime(props.entry.project.last_active_at));
+const tooltip = computed(() => [
+  props.entry.project.name,
+  props.fields.headline && info.value.headline,
+  props.fields.needs && info.value.pending,
+  props.fields.running && info.value.running,
+  props.fields.updated && updated.value,
+].filter(Boolean).join(' · '));
 </script>

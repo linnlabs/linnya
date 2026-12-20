@@ -1,0 +1,193 @@
+<template>
+  <IconButton
+    ref="button"
+    size="md"
+    :label="label"
+    :active="open"
+    aria-haspopup="dialog"
+    :aria-expanded="open"
+    :aria-controls="open ? panelId : undefined"
+    data-testid="workbench-display"
+    @click="open = !open"
+  >
+    <OptionsIcon />
+  </IconButton>
+  <Teleport to="body">
+    <DropdownPanel
+      :id="panelId"
+      ref="dropdown"
+      :show="open"
+      :style="panelStyle"
+      class="workbench-display"
+      role="dialog"
+      tabindex="-1"
+      :aria-label="label"
+      @keydown.stop
+      @keydown.esc.prevent="close()"
+    >
+      <div v-if="page === 'projects'" class="workbench-display__layout" role="group" :aria-label="t('workbench.display.layout')">
+        <button
+          v-for="view in PROJECT_VIEWS"
+          :key="view"
+          type="button"
+          class="workbench-display__choice"
+          :aria-pressed="display.projects.view === view"
+          :data-view="view"
+          @click="store.update({ projects: { ...display.projects, view } })"
+        >
+          <component :is="view === 'cards' ? GridIcon : BulletListIcon" aria-hidden="true" />
+          {{ t(`workbench.display.${view}`) }}
+        </button>
+      </div>
+      <div class="workbench-display__row" data-setting="sort">
+        <span>{{ t('workbench.display.sort') }}</span>
+        <CustomSelect
+          v-if="page === 'needs'"
+          v-bind="selectProps"
+          :trigger-aria-label="t('workbench.display.sort')"
+          :model-value="display.needs.sort"
+          :options="options(NEED_SORTS)"
+          @update:model-value="sort => store.update({ needs: { ...display.needs, sort } })"
+        />
+        <CustomSelect
+          v-else
+          v-bind="selectProps"
+          :trigger-aria-label="t('workbench.display.sort')"
+          :model-value="display.projects.sort"
+          :options="options(PROJECT_SORTS)"
+          @update:model-value="sort => store.update({ projects: { ...display.projects, sort } })"
+        />
+      </div>
+      <div v-if="page === 'needs'" class="workbench-display__row" data-setting="group">
+        <span>{{ t('workbench.display.group') }}</span>
+        <CustomSelect
+          v-bind="selectProps"
+          :trigger-aria-label="t('workbench.display.group')"
+          :model-value="display.needs.group"
+          :options="options(NEED_GROUPS)"
+          @update:model-value="group => store.update({ needs: { ...display.needs, group } })"
+        />
+      </div>
+      <div class="workbench-display__fields" role="group" :aria-label="t('workbench.display.fields')">
+        <span>{{ t('workbench.display.fields') }}</span>
+        <div class="workbench-display__chips">
+          <button
+            v-for="field in fields"
+            :key="field.key"
+            type="button"
+            class="workbench-display__chip"
+            :aria-pressed="field.shown"
+            :data-field="field.key"
+            @click="field.toggle"
+          >
+            {{ field.label }}
+          </button>
+        </div>
+      </div>
+      <div class="workbench-display__row workbench-display__start" data-setting="start">
+        <span>{{ t('workbench.display.start') }}</span>
+        <CustomSelect
+          v-bind="selectProps"
+          :trigger-aria-label="t('workbench.display.start')"
+          :model-value="display.start"
+          :options="options(START_PAGES)"
+          @update:model-value="start => store.update({ start })"
+        />
+      </div>
+      <BaseButton
+        v-if="hasCustomDisplay(display, page)"
+        class="workbench-display__reset"
+        variant="plain"
+        size="sm"
+        data-testid="workbench-display-reset"
+        @click="resetPage"
+      >
+        {{ t('workbench.display.reset') }}
+      </BaseButton>
+    </DropdownPanel>
+  </Teleport>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
+import {
+  BaseButton, CustomSelect, DropdownPanel, IconButton, containsWithControlledPopups,
+  rendererUiOverlayLayer, useAnchoredPosition, useEscapeLayer,
+} from '@linnya/renderer-ui';
+import { BulletListIcon, GridIcon, OptionsIcon } from '@linnya/renderer-ui/icons';
+import {
+  DEFAULT_DISPLAY, NEED_FIELDS, NEED_GROUPS, NEED_SORTS, PROJECT_FIELDS, PROJECT_SORTS, PROJECT_VIEWS,
+  START_PAGES, type OverviewPage,
+} from '../definitions/overviewDisplay';
+import { hasCustomDisplay } from '../functions/overviewDisplay';
+import { useOverviewDisplayStore } from '../store/overviewDisplayStore';
+import { useWorkbenchLocalization } from './useWorkbenchLocalization';
+
+const props = defineProps<{ page: OverviewPage }>();
+const { workbenchMessage: t } = useWorkbenchLocalization();
+const store = useOverviewDisplayStore();
+const display = computed(() => store.display);
+const label = computed(() => t('workbench.display.title'));
+const selectProps = { class: 'workbench-display__select', minWidth: '144px', optionsAlign: 'end', bordered: false } as const;
+
+type Choice = typeof NEED_SORTS[number] | typeof PROJECT_SORTS[number] | typeof NEED_GROUPS[number] | typeof START_PAGES[number];
+function options<T extends Choice>(values: readonly T[]) {
+  return values.map(value => {
+    const id: Choice = value;
+    const text = id === 'needs' || id === 'projects' ? t(`workbench.section.${id}`) : t(`workbench.display.${id}`);
+    return { value, text, label: text };
+  });
+}
+
+const fields = computed(() => {
+  const { needs, projects } = display.value;
+  if (props.page === 'needs') return NEED_FIELDS.map(key => ({
+    key, label: t(`workbench.field.${key}`), shown: needs.fields[key],
+    toggle: () => store.update({ needs: { ...needs, fields: { ...needs.fields, [key]: !needs.fields[key] } } }),
+  }));
+  return PROJECT_FIELDS.map(key => ({
+    key, label: key === 'needs' ? t('workbench.section.needs') : t(`workbench.field.${key}`), shown: projects.fields[key],
+    toggle: () => store.update({ projects: { ...projects, fields: { ...projects.fields, [key]: !projects.fields[key] } } }),
+  }));
+});
+
+function resetPage(): void {
+  store.update({ [props.page]: DEFAULT_DISPLAY[props.page] });
+  panel.value?.focus();
+}
+
+const button = useTemplateRef('button');
+const dropdown = useTemplateRef('dropdown');
+const trigger = computed(() => button.value?.element ?? null);
+const panel = computed(() => dropdown.value?.element ?? null);
+const panelId = useId();
+const open = ref(false);
+const { style } = useAnchoredPosition({
+  anchor: trigger, floating: panel, open,
+  placement: () => ({ side: 'bottom', align: 'end', gap: 8 }),
+});
+const panelStyle = computed(() => ({ ...style.value, zIndex: rendererUiOverlayLayer('portalMenu') }));
+
+function close(): void {
+  open.value = false;
+  trigger.value?.focus();
+}
+useEscapeLayer({ active: open, onEscape: close });
+
+// 选择器菜单会移到 body，须在选项卸载前判定点击归属，才能连续修改多项设置。
+watch(open, (shown, _, onCleanup) => {
+  if (!shown) return;
+  function outside(event: Event): void {
+    if (!(event.target instanceof Node) || trigger.value?.contains(event.target)) return;
+    if (panel.value && containsWithControlledPopups(panel.value, event.target)) return;
+    open.value = false;
+  }
+  document.addEventListener('pointerdown', outside, true);
+  document.addEventListener('focusin', outside, true);
+  onCleanup(() => {
+    document.removeEventListener('pointerdown', outside, true);
+    document.removeEventListener('focusin', outside, true);
+  });
+  void nextTick(() => panel.value?.focus());
+});
+</script>

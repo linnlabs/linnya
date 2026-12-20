@@ -11,7 +11,7 @@ export {
   type WorkbenchPresentation,
   type WorkbenchTarget,
 } from './definitions/workbenchPresentation';
-export type { OverviewNeedItem } from './functions/overviewProjection';
+export type { OverviewNeedItem } from './definitions/overviewProjection';
 export { hideSeenNotices } from './functions/workbenchProjects';
 export {
   answerWorkbenchQuestion,

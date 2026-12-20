@@ -24,7 +24,6 @@
 | `--color-bg-default` | 页面与内容画布，例如对话流、文档编辑区 |
 | `--color-bg-sidebar` | 侧栏与导航区 |
 | `--color-bg-surface` | 独立面板与卡片 |
-| `--color-bg-canvas` | 铺满卡片的整页画布（目前只有总览），比卡片暗一层；阅读与编辑页面仍用 `default` |
 | `--color-bg-elevated` | 浮在其他表面之上的菜单、弹出层和对话框 |
 | `--color-bg-subtle` | 凹陷区域：代码块、只读值、轻量标签底色 |
 
@@ -403,7 +402,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 
 - 卡片：`--color-bg-surface` 底、`--color-border-light` 描边、`--radius-lg`、内边距 `--space-3`～`--space-4`；可点击卡片 hover 时提升描边到 `--color-border-hover`，不使用位移动画。
 - 内容卡片（知识库列表、看板、多维表格画廊这类成排摆放、整张可点的卡片）统一为：`--color-bg-surface` 底、`--border-width-hairline` 的 `--color-border-default` 描边、`--radius-lg`、`--shadow-card`、内边距 `--space-2-5` `--space-3`；hover 时描边到 `--color-border-hover`、投影到 `--shadow-card-hover`。轮廓由一条发丝描边负责，投影只贴边一层，不再叠粗边框和扩散阴影；滚动容器要给投影留出位置，不裁掉左右两侧。
-- 整页都由内容卡片组成时（例如总览），用 `--color-bg-canvas` 做底、卡片保持 `--color-bg-surface`：靠底色差分出前后，描边降到 `--color-border-light`，投影不变。画布一直铺到窗口顶栏，不在顶部留一条白边。不要反过来用白底配灰卡：状态浅底、选中底和输入框底都是按白卡调的，放到灰卡上会糊在一起。
+- 整页只有一份列表时，列表直接放在页面底色上，行间用发丝线分隔，不套卡片外框。几份内容并排时才用卡片分开。
 - 内容卡片成排摆放时宽度固定，可用宽度只增减每行张数，余下的留在行尾，不把卡片拉满整行。拉满时，开关侧栏的过渡里每跨过一次列数门槛，卡片就会突然变宽或变窄。
 - 看板卡片里标题最抢眼：`--font-weight-medium`，放不下时换到第二行再省略（文件名用中间省略，保持一行）；菜单按钮浮在右上角，不给它预留标题宽度。标签合成一行，用常规字重和 `--color-text-secondary`。单看值就懂的字段（标签、人员、文字、链接）不写字段名，指上去用共享提示显示；数字、日期、勾选这类保留字段名。
 - 面板与浮层：`--color-bg-elevated` 底、`--shadow-floating-panel`、`--radius-lg`；对话框使用 `Modal`。

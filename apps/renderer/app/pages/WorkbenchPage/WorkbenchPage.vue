@@ -8,7 +8,7 @@
   <WorkbenchView
     :summary="summary"
     :load-state="store.loadState"
-    :restore-scroll="scene.returning"
+    :returning="scene.returning"
     @open="openTarget"
     @retry="refreshWorkbench"
     @choose-progress="chooseProgress"
@@ -43,6 +43,7 @@
         v-if="item.need.kind === 'approval'"
         :key="item.key"
         :conversation-id="item.need.conversation_id"
+        :panel-title="item.title"
         :open-target="item.openTarget"
         @completed="onCompleted"
         @open="openTarget"

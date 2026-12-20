@@ -1,4 +1,4 @@
-import type { WorkbenchNotice, WorkbenchProject, WorkbenchRun, WorkbenchSource, WorkbenchSummary } from '@app/schemas/workbench';
+import type { WorkbenchNeed, WorkbenchNotice, WorkbenchProject, WorkbenchRun, WorkbenchSource, WorkbenchSummary } from '@app/schemas/workbench';
 
 /** 刚做完的项目还要看多久。用户做完别的事回来，正是想看这期间的进展。 */
 const RECENT_ACTIVITY_MS = 24 * 60 * 60 * 1_000;
@@ -13,11 +13,18 @@ export function isQuietProject(project: WorkbenchProject, now: number): boolean 
   return !hasResults || now - project.last_active_at >= RECENT_ACTIVITY_MS;
 }
 
-const NEED_SOURCES: ReadonlySet<WorkbenchSource> = new Set(['questions', 'approvals', 'decisions', 'tasks']);
+const NEED_SOURCES: Record<WorkbenchNeed['kind'], WorkbenchSource> = {
+  question: 'questions', approval: 'approvals', decision: 'decisions', task: 'tasks',
+};
+
+/** 只有本项所属来源读全了，清单里不再出现才意味着已经处理。 */
+export function isNeedSourceMissing(need: WorkbenchNeed, unavailable: readonly WorkbenchSource[]): boolean {
+  return unavailable.includes(NEED_SOURCES[need.kind]);
+}
 
 /** 有待办来源没读到时，列出来的只是已知的部分；一条都没有也不能说“没有”。 */
 export function areNeedsUncertain(unavailable: readonly WorkbenchSource[], stale = false): boolean {
-  return stale || unavailable.some(source => NEED_SOURCES.has(source));
+  return stale || Object.values(NEED_SOURCES).some(source => unavailable.includes(source));
 }
 
 /** 运行来源没读到或整次结果不是最新时，没有运行也不能说“没有”。 */

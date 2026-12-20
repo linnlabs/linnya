@@ -7,11 +7,6 @@
   -webkit-app-region: drag;
 }
 
-/* 卡片页把画布底色一直铺到窗口顶部，顶栏与页面之间不留一条白边。 */
-.app-layout--card-canvas .app-header {
-  background-color: var(--color-bg-canvas);
-}
-
 /* 与 .sidebar-shell 一样用右缘贴正文左缘。必须是 fixed：锚点只能是在它之前排好版的元素，
    Header 里的绝对定位元素先于正文排版，拿不到正文的位置；fixed 元素在全部常规内容之后排版。
    fixed 不跳出 .app-header 的层叠上下文，仍压在标题栏按钮下面。 */

@@ -8,8 +8,8 @@
     :data-status="card.status"
   >
     <header class="decision-card__header">
-      <p class="decision-card__status" :class="{ 'needs-you': isOpen && card.responsible === 'user' }">
-        {{ conversationMessage(resolveDecisionStatusKey(card, placement)) }}
+      <p v-if="statusKey" class="decision-card__status" :class="{ 'needs-you': isOpen && card.responsible === 'user' }">
+        {{ conversationMessage(statusKey) }}
       </p>
       <h3 :id="titleId" ref="title" tabindex="-1" class="decision-card__title">{{ proposal.title }}</h3>
     </header>
@@ -121,6 +121,7 @@ const { conversationMessage } = useConversationLocalization();
 const titleId = useId();
 const proposal = computed(() => props.card.proposal);
 const isOpen = computed(() => props.card.status === 'open');
+const statusKey = computed(() => resolveDecisionStatusKey(props.card, props.placement));
 const stale = computed(() => hasStaleDecisionMaterials(props.card.material_states));
 const answer = useDecisionAnswer({
   card: () => props.card, port: () => props.port, onUpdated: card => emit('updated', card),
