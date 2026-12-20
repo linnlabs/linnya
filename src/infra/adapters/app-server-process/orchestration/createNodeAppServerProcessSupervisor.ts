@@ -243,9 +243,9 @@ export function createNodeAppServerProcessSupervisor(input: {
     if (startSettlement) return startSettlement;
     const launchedChild = spawn(
       input.launch.executablePath,
-      // 让 V8 更早回收长历史临时对象，减少它们和连续上传缓冲区的重叠。
+      // 半区过小会让长历史反复触发回收，过大又会让临时对象和连续上传的缓冲区重叠。
       [
-        '--memory-saver-mode', '--max-semi-space-size=1', '--heap-growing-percent=1',
+        '--memory-saver-mode', '--max-semi-space-size=2', '--heap-growing-percent=1',
         input.launch.entryPath, ...(input.launch.entryArguments ?? []),
       ],
       {
