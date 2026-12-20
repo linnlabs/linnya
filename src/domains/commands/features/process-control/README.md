@@ -43,6 +43,10 @@ current conversation/run scope
 ```text
 reserved
   ├─ invalidated / owner_ended
+  ├─ queued（运行名额已满，先来先得）
+  │    ├─ invalidated / owner_ended
+  │    ├─ 到期 → capacity_unavailable，从未启动
+  │    └─ 轮到 → prepared
   └─ prepared
        ├─ stopping_before_start
        └─ started
@@ -58,6 +62,7 @@ reserved
 | 状态 | poll/wait | cancel | PTY action | publish handle |
 | --- | --- | --- | --- | --- |
 | reserved | 拒绝/尚未可观察 | 允许 owner end | 拒绝 | 尚未公开 |
+| queued | 拒绝/尚未可观察 | 允许 owner end | 拒绝 | 尚未公开 |
 | prepared | 拒绝 | 允许 | 拒绝 | 尚未公开 |
 | running | 允许 | 允许 | 仅 PTY 允许 | 已公开 |
 | stopping | 允许读取已接收输出 | 幂等复用 stop promise | 拒绝新输入 | 已公开 |
@@ -69,6 +74,23 @@ reserved
 ### reserve
 
 命令入口在 conversation admission callback 返回前完成 reservation。reservation 只保存业务身份、权限、mode 和生命周期状态，不创建 child、pipe、PTY 或文件 writer。
+
+### 运行名额
+
+同时运行的命令数有 App 级上限，所有对话共用：
+
+- 名额从 `claimAndStart` 起算，到可信终态确认后归还。`reserved`（含等待用户批准）不占名额，
+  否则一条没人批准的命令会让其他对话的命令全部停下。
+- 名额满时进入 `queued`，先来先得；后到的命令不能插队。排队不创建 runtime、child 或文件 writer。
+- 排队时间以这条命令自己的 hard timeout 为上限，与启动后的 hard timeout 分开计时。到期以
+  `capacity_unavailable` 拒绝，并向 Agent 说明命令没有启动；用户刚给的对话内批准保留。
+- 停止运行、删除对话和 owner end 会立即撤下排队项，后面的命令继续按顺序等。
+- 上限由 `resolveCommandActiveExecutionLimit` 按物理内存定：每 2 GiB 一条，最少 4 条、最多 16 条。
+  4 来自 8 GiB Windows 的实测保护线；16 是容量实测覆盖到的最大并行数，内存再大也不外推。
+  复测用 `scripts/e2e/shell-tool/command-capacity-timeout.workload.mjs`。
+
+排队不解决“命令在等另一段对话、那段对话又在等名额”：每条命令都有 hard timeout，最坏情况是等到到期，
+不会永久卡死。
 
 ### prepareRuntime
 
@@ -152,6 +174,8 @@ App end 使用同一 owner end 合同。Renderer 销毁不等于 owner end；主
 | `definitions/processOwnerState.ts` | owner 状态和生命周期字段 |
 | `definitions/processControlAction.ts` | action schema |
 | `functions/acceptProcessAction.ts` | 状态和 action 准入 |
+| `functions/doesCommandExecutionOccupySlot.ts` | 哪些状态占运行名额 |
+| `functions/resolveCommandActiveExecutionLimit.ts` | 按物理内存定运行上限 |
 | `functions/advanceProcessTerminalState.ts` | 终态竞争仲裁 |
 | `functions/evaluateCommandExecutionStopRelease.ts` | 删除/退出是否可放行 |
 | `ports/commandExecutionOwnerPort.ts` | App Host owner port |
@@ -161,6 +185,7 @@ App end 使用同一 owner end 合同。Renderer 销毁不等于 owner end；主
 ## 13. 测试矩阵
 
 - scope-first handle lookup；
+- 等待批准不占名额、排队顺序、排队到期、排队中停止/删除/退出；
 - starting 期间 cancel/delete；
 - terminal 与 timeout/cancel 竞态；
 - root exit、double EOF、tree empty、release 分离；

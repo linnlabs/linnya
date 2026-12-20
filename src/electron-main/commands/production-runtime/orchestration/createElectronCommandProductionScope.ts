@@ -1,3 +1,5 @@
+import os from 'node:os';
+
 import type Database from 'better-sqlite3';
 
 import type { CommandRunnerProcessPort } from '../../../../domains/commands';
@@ -12,7 +14,7 @@ import { createElectronCommandRunnerProcessPort } from '../../runner-runtime';
 import type { BackendPluginCliRegistration } from '../../../../app-hosts/linnya/plugin-registry/registry';
 import {
   createCommandProductionScope,
-  LINNYA_COMMAND_PRODUCTION_CONSTRUCTION_POLICY,
+  resolveLinnyaCommandConstructionPolicy,
   type CommandRuntimeFacts,
   type CommandProductionScope,
 } from '../../../../app-hosts/linnya/adapters/commands/production-runtime';
@@ -52,7 +54,7 @@ export async function createElectronCommandProductionScope(input: {
     approvalHost: input.approvalHost,
     commandExecutionAudit: input.commandExecutionAudit,
     presentationHost: cardControlHost,
-    constructionPolicy: LINNYA_COMMAND_PRODUCTION_CONSTRUCTION_POLICY,
+    constructionPolicy: resolveLinnyaCommandConstructionPolicy(os.totalmem()),
     runtimeFacts: input.runtimeFacts,
     runnerProcess,
     artifactStorageRoot: input.artifactStorageRoot,

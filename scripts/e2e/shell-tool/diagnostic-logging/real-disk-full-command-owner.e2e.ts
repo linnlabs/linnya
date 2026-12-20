@@ -413,11 +413,14 @@ async function main(): Promise<void> {
       generationId: ownerGenerationId,
       lifecycle: 'ended',
       reservedCount: 0,
+      queuedCount: 0,
       startingCount: 0,
       runningCount: 0,
       stoppingCount: 0,
+      agentRunStopBarrierCount: 0,
       pendingHandleDecisionCount: 0,
       terminalReplayCount: 0,
+      expiredHandleCount: 0,
     });
     const loggerShutdown = await writer.shutdown();
     assert.equal(loggerShutdown.complete, true);

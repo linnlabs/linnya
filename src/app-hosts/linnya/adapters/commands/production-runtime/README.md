@@ -3,7 +3,8 @@
 本目录是 Commands 的 App Host 唯一组合根。它拥有唯一 command execution owner、Shell/process runtime、
 output artifact、审批/卡片持久化和 App end 收口顺序，但不依赖 Electron、Renderer page 或具体进程载体。
 Shell/环境冻结、Plugin CLI client 路径与已验证的产品容量/超时策略也属于这里，不再以 `Electron*`
-命名或由不同宿主各复制一份。
+命名或由不同宿主各复制一份。并行上限随本机内存变化：宿主只把物理内存大小交给
+`resolveLinnyaCommandConstructionPolicy`，不能自己另定上限。
 
 Electron Main 当前只在外层注入审批/卡片 presentation host 和 Utility runner adapter；headless App Server
 使用现有 `createNodeCommandRunnerProcessPort` 注入一次性 packaged Node runner。两者不能同时成为 production owner，也不能创建
