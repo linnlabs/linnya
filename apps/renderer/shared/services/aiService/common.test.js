@@ -16,6 +16,32 @@ describe('aiService common local API session', () => {
     vi.restoreAllMocks();
   });
 
+  it('本机请求拒绝外部目标，不发送令牌也不触发会话刷新', async () => {
+    const invoke = vi.fn().mockResolvedValue({ port: 3101, token: 'local-token' });
+    globalThis.window = { electronAPI: { invoke } };
+    globalThis.fetch = vi.fn();
+    const { apiFetch } = await import('./common.js');
+
+    await expect(apiFetch('https://example.org/api')).rejects.toThrow('local address');
+    await expect(apiFetch(new URL('https://localhost.example.org/api'), { longStream: true }))
+      .rejects.toThrow('local address');
+    await expect(apiFetch(new Request('https://notlocalhost.example.org/'))).rejects.toThrow('local address');
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(invoke).toHaveBeenCalledOnce();
+  });
+
+  it('已有回环子域的长流仍使用当前会话的端口和令牌', async () => {
+    globalThis.window = { electronAPI: { invoke: async () => ({ port: 3101, token: 'local-token' }) } };
+    const network = vi.fn().mockResolvedValue(new Response());
+    globalThis.fetch = network;
+    const { apiFetch } = await import('./common.js');
+    await apiFetch('http://stream-old.localhost:3100/api/v1/conversation/next', { longStream: true });
+    const [target, init] = network.mock.calls[0];
+    expect(new URL(target).hostname).toMatch(/^[^.]+\.localhost$/);
+    expect(new URL(target).port).toBe('3101');
+    expect(new Headers(init.headers).get('X-API-Token')).toBe('local-token');
+  });
+
   it('401 后刷新本地 API 会话，并用同一份端口/token 快照重试一次', async () => {
     const invoke = vi
       .fn()

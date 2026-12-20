@@ -10,6 +10,8 @@
 
 Chromium 限制同一主机和端口的并发 HTTP/1.1 连接数。为让普通请求及其跨域预检在多条流运行时仍能发出，客户端给每条长流分配独立的 `*.localhost` 主机名。调用方只传原 API 地址，端口、令牌和会话刷新由客户端统一处理。每条流仍独立读取、取消和收尾。并发行为见[跨入口集成测试](../orchestration/localApiStreams.integration.test.ts)。
 
+本地客户端只接受相对路径和主机为 `127.0.0.1`、`localhost` 或 `*.localhost` 的地址。普通请求和上传都使用当前会话端口，外部地址在发出请求前被拒绝。`apiFetch` 禁止自动重定向，避免转发本机令牌。供应商地址只作为本地接口的业务参数提交。
+
 ## 一次性 AI 调用（`runOneShot` / `streamOneShot`）
 
 自动补全、AI 写作、翻译、音频纪要和对话标题统一通过 `@app/model-inference` 的 `runOneShot`（等待完整结果）或 `streamOneShot`（边生成边接收 `onDelta`）请求 `POST /api/v1/ai/one-shot`。

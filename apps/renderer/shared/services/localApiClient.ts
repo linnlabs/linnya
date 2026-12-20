@@ -59,24 +59,18 @@ function isSameApiSession(left: LocalApiSession, right: LocalApiSession): boolea
   return left.port === right.port && left.token === right.token;
 }
 
-function isAbortError(error: unknown): boolean {
-  return error instanceof DOMException && error.name === 'AbortError';
-}
-
-function buildLocalApiUrl(input: RequestInfo | URL, session: LocalApiSession, hostname: string): string | URL {
+function buildLocalApiUrl(input: RequestInfo | URL, session: LocalApiSession, hostname: string): string {
   const rawUrl = input instanceof Request ? input.url : input;
   const url = new URL(rawUrl, session.baseUrl);
-  if (url.hostname !== API_HTTP_HOST && url.hostname !== 'localhost') return rawUrl;
+  // 长流使用独立的回环子域。鉴权请求只能发往本次会话，不能原样放行外部地址。
+  if (url.hostname !== API_HTTP_HOST && url.hostname !== 'localhost' && !url.hostname.endsWith('.localhost')) {
+    throw new Error('Local API requests require a local address');
+  }
 
   url.protocol = 'http:';
   url.hostname = hostname;
   url.port = String(session.port);
   return url.toString();
-}
-
-function buildApiFetchInput(input: RequestInfo | URL, session: LocalApiSession, hostname: string): RequestInfo | URL {
-  const url = buildLocalApiUrl(input, session, hostname);
-  return input instanceof Request ? new Request(url, input) : url;
 }
 
 async function fetchWithApiSession(
@@ -85,9 +79,12 @@ async function fetchWithApiSession(
   session: LocalApiSession,
   hostname: string,
 ): Promise<Response> {
+  const url = buildLocalApiUrl(input, session, hostname);
+  const target = input instanceof Request ? new Request(url, input) : url;
   const headers = new Headers(init.headers);
   headers.set('X-API-Token', session.token);
-  return fetch(buildApiFetchInput(input, session, hostname), { ...init, headers });
+  // 自动重定向会将自定义令牌头转发到未经本地地址校验的目标。
+  return fetch(target, { ...init, headers, redirect: 'error' });
 }
 
 /** 获取 Electron 主进程托管的本地 HTTP API 地址。 */
@@ -117,10 +114,10 @@ export async function apiFetch(
       ? response
       : fetchWithApiSession(input, init, refreshedSession, hostname);
   } catch (error) {
-    if (isAbortError(error)) throw error;
+    if (!(error instanceof TypeError)) throw error;
 
     const refreshedSession = await fetchApiSessionFromMainProcess(true);
-    if (!(error instanceof TypeError) || isSameApiSession(session, refreshedSession)) {
+    if (isSameApiSession(session, refreshedSession)) {
       throw error;
     }
     return fetchWithApiSession(input, init, refreshedSession, hostname);
@@ -147,7 +144,7 @@ export async function apiMultipartPost(
     const xhr = new XMLHttpRequest();
     const abort = (): void => xhr.abort();
     const cleanup = (): void => options.signal?.removeEventListener('abort', abort);
-    xhr.open('POST', new URL(path, session.baseUrl).toString());
+    xhr.open('POST', buildLocalApiUrl(path, session, API_HTTP_HOST));
     xhr.setRequestHeader('X-API-Token', session.token);
     xhr.responseType = 'json';
     xhr.timeout = 180_000;
