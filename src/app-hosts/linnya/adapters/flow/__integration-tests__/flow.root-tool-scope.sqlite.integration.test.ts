@@ -1,4 +1,6 @@
 import { createProjectLifecycle } from 'src/domains/projects';
+import { createServer } from 'node:http';
+import express from 'express';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +21,7 @@ import {
   installRecoveryModelFixture,
 } from '../__test-helpers__/createDurableFlowHarness';
 import { toolRegistry } from '../../tools/toolRegistry';
+import { createConversationFlowRouter } from '../flow.router';
 
 let directory: string;
 let fixture: Awaited<ReturnType<typeof createDurableFlowHarness>> | undefined;
@@ -291,6 +294,30 @@ describe('root run tool execution scope', () => {
 
     setPluginRuntimeStateForTests({ enabledPluginIds: ['platform', pluginId] });
     toolRegistry.reinitialize();
+    const app = express();
+    app.use('/api/v1/conversation', createConversationFlowRouter(fixture.flow));
+    const server = createServer(app);
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Missing test server port');
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/api/v1/conversation/runs/${encodeURIComponent(active.run_id)}/continue`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(command),
+        }
+      );
+      expect(response.status).toBe(409);
+      await expect(response.json()).resolves.toMatchObject({
+        success: false,
+        error_code: 'RUN_RUNTIME_INCOMPATIBLE',
+      });
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
     await expect(fixture.flow.continueRun(active.run_id, command, () => {}))
       .rejects.toThrow('Original run capabilities changed');
     expect((await fixture.flow.getActiveForegroundRun(conversationId)).run).toEqual(active);

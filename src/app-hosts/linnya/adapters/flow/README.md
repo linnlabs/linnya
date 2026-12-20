@@ -47,7 +47,9 @@ Flow 不负责：
 和 incoming facts 提交。resume / continue / persist-only 不执行此检查，仍使用原身份。
 例外是定义已删除的旧版深度研究身份（`RETIRED_DEEP_RESEARCH_AGENT_IDS`）：start 同样以
 `AGENT_NEW_RUN_UNAVAILABLE` 拒绝；continue 与 interaction response 在恢复兼容检查之前取消原根运行并返回
-`AGENT_RETIRED`，HTTP 拒绝体带同名 `error_code`，不换用其它 Agent 续跑。
+`AGENT_RETIRED`，HTTP 拒绝体带同名 `error_code`，不换用其它 Agent 续跑。原运行兼容性检查拒绝时
+`RunRuntimeCompatibilityError` 带 `RUN_RUNTIME_INCOMPATIBLE`，HTTP 控制拒绝体同样带 `error_code`，
+原运行与断点保持暂停。
 
 首次准备通过 Registry 调用可选 `requestAdmission`，接纳规则归具体 Agent；Flow 不判断研究
 或其它业务。接纳后的 Host 请求交给后续冻结，持久化后的准备只刷新 context history，保留原

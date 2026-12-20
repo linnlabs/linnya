@@ -170,6 +170,7 @@ const notificationPlacement = computed(() => resolveNotificationPlacement({
   layoutMode: layoutStore.state.layoutMode,
   rightPaneOccupiedWidth: workspacePaneGeometry.value.rightPaneOccupiedWidth,
   documentBottomDockHeight: layoutStore.documentPaneBottomDockHeight,
+  conversationComposerHeight: layoutStore.conversationComposerHeight,
 }));
 
 // 初始化 composables
