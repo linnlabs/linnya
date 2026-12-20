@@ -341,12 +341,6 @@ export function useChatFlowOrchestrator(orchestratorOptions: {
       }
     }
 
-    // rerun 必须先终止旧请求，避免旧流在新请求提交期间继续追加事件。
-    // 本地投影不能在这里提前截断；只有 durable replace ack 才能改写历史。
-    if (isInteractiveRunBusy(interactiveRunStore.snapshotFor(conversation.id))) {
-      await cancelInteractiveRun(conversation.id, { reason: 'rerun_replaced_foreground_run' });
-    }
-
     const admission = createConversationUserInputAdmission({
       expectation: {
         conversationId: conversation.id,
@@ -369,6 +363,11 @@ export function useChatFlowOrchestrator(orchestratorOptions: {
     console.log(`[ChatFlowOrchestrator] 准备${request.action === 'edit' ? '编辑重发' : '重新生成'}消息 ${messageId}，等待 durable replace ack`);
 
     try {
+      // 只有 Host 确认旧请求已收口才能替换历史，接纳失败时保留原消息和编辑内容。
+      if (isInteractiveRunBusy(interactiveRunStore.snapshotFor(conversation.id))) {
+        const settled = await cancelInteractiveRun(conversation.id, { reason: 'rerun_replaced_foreground_run' });
+        if (!settled) return false;
+      }
       // 与 sendChatMessage 保持一致，重新获取文档上下文
       const editor = getEditorIfEditorView();
       const documentContext = await getSidebarDocumentContext(editor);
@@ -396,16 +395,14 @@ export function useChatFlowOrchestrator(orchestratorOptions: {
           summaryContextId,
         }
       });
+      return admission.committedMessage !== null;
+    } catch (error) {
+      console.error(`[ChatFlowOrchestrator] ${request.action} user message failed:`, error);
+      return false;
+    } finally {
       if (!admission.committedMessage && request.action === 'edit') {
         getActiveConversationImageEditSessionController()?.failSubmission(messageId);
       }
-      return admission.committedMessage !== null;
-    } catch (error) {
-      if (request.action === 'edit') {
-        getActiveConversationImageEditSessionController()?.failSubmission(messageId);
-      }
-      console.error(`[ChatFlowOrchestrator] ${request.action} user message failed:`, error);
-      return false;
     }
   };
 
@@ -596,11 +593,14 @@ export function useChatFlowOrchestrator(orchestratorOptions: {
       // 忽略用户中止的错误
       if (errorMessage !== 'The user aborted a request.') {
         console.error(`[ChatFlowOrchestrator] Invocation failed for message ${messageId}:`, error);
-        if (!transportOutcomeObserved) captureConversationClientNotice(conversationId, { error_kind: 'unknown', operation: 'send' });
-        interactiveRunStore.recordCommandError(
-          conversationId,
-          resolveCurrentConversationMessage('conversation.flow.chatInvocationFailed'),
-        );
+        const message = resolveCurrentConversationMessage('conversation.flow.chatInvocationFailed');
+        if (!transportOutcomeObserved) {
+          // 请求构造失败没有 reader 回执，必须结束 starting，释放等待接纳的编辑重发。
+          captureConversationClientNotice(conversationId, { error_kind: 'unknown', operation: 'send' });
+          interactiveRunStore.failRun(conversationId, message);
+        } else {
+          interactiveRunStore.recordCommandError(conversationId, message);
+        }
       } else {
         console.log(`[ChatFlowOrchestrator] Stream for message ${messageId} was cancelled by user.`);
       }

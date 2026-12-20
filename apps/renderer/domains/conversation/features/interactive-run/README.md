@@ -10,6 +10,10 @@
 
 模型自动重试、持久继续、交互响应和真正终止的跨链路规则见 [Conversation 执行恢复规范](../../../../../../docs/conversation-platform/13-retry-and-resumption.md)。本 feature 只持有前端控制投影，不决定 Provider 重试资格。
 
+新消息先收到 `user_input_committed`，随后由 Host session 的 `run_status=pending` 交付控制身份。无消息继续和回答交互在原 run 激活后收到 `run_status=running` 与新的 executionId。空草稿在本次 runId 和 executionId 齐备时即可暂停，无需等待模型输出。断线后从精确结算或 active-run 查询接回同一组身份。
+
+发送刚开始时仍能编辑或重新生成历史消息。取消会保留当前连接并等待本次发送的身份，再请求 Host 取消，收尾成功后才允许替换。接纳失败、恢复旧暂停或请求已更换时，放弃这次替换，不把本地断流记作已取消。
+
 - 状态按 `conversationId` 分区，切换对话只改变读取对象，不销毁后台 run。
 - `awaiting_user` 是非终态，交互须在原表单提交；SSE transport 结束不会把它改成 completed。输入框此时仍可输入，发出的是插话，不代替回答。
 - 运行中插话由相邻的 [run-steering](../run-steering/README.md) 持有：它读取这里的 run 快照决定何时插话、何时取回，不写本 feature 的控制状态。

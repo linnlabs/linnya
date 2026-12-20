@@ -79,7 +79,7 @@ const harness = vi.hoisted(() => {
       conversations: [conversationA, conversationB],
     },
     invokeAssistantMock,
-    cancelInteractiveRun: vi.fn(async () => undefined),
+    cancelInteractiveRun: vi.fn(async () => true),
     interactiveRunStore: {
       snapshotFor: vi.fn<(_conversationId: string) => { status: string } | undefined>(() => undefined),
       failRun: vi.fn(),

@@ -276,6 +276,8 @@ export function createFlowRunExecutor({
           runAccepted = true;
         }
         hostSession.emitCommittedUserInputs(request, incomingBatch);
+        // 注册只创建 pending 记录，交互响应激活时已将原运行切到 running。
+        hostSession.emitAdmittedRunStatus(turnId, command.kind === 'start' ? 'pending' : 'running');
         hostSession.publishCommittedIncomingEvents(incomingBatch);
         // 回执之后的 draft/旧断点维护不撤销已提交的用户输入；恢复数据仍以新 run 为 owner。
         try {
