@@ -97,6 +97,7 @@ export async function streamConversation(
   try {
     const baseUrl = await getApiBaseUrl();
     response = await apiFetch(`${baseUrl}${endpoint}`, {
+      longStream: true,
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

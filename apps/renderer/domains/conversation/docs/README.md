@@ -23,6 +23,8 @@ Conversation 域是 Linnya 的前端对话投影与渲染边界。它消费 Linn
 
 执行活动的展示 owner 见 [`shared/execution-presentation`](../shared/execution-presentation/README.md)。
 
+发送、继续和回答交互统一从 [`streamConversation`](../services/conversationService.ts) 开流。新增 SSE 调用时遵循[本地长流连接约定](../../../app/model-inference/README.md#本地长流连接)，历史和控制请求保留普通连接。
+
 更贴代码的说明：`../history/README.md`、`../ui/messageCanvas/README.md`、`../ui/conversationView/README.md`、`../ui/components/timeline/README.md`。
 
 ---
