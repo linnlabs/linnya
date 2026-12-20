@@ -70,8 +70,12 @@ src/app-hosts/linnya/adapters/context-injection/
    - `llmMessages`
    - prepared model route 驱动的 `promptBudget`
    - 已解析的 `contextCompactionPolicy`
-   - 存在连续可替换历史时的 `contextCompactionCandidate`
+   - 直接构建且存在连续可替换历史时的 `contextCompactionCandidate`
    - system prompt 末尾与最新 `history_summary` 末尾的 canonical cache breakpoints
+
+Graph 传入 `deferContextCompaction` 时，builder 将它交给 Linnkit 注册本轮的候选计算。等提醒和工具定义计入最终用量，
+由 Graph 在达到压缩条件时计算替换范围和指纹。选择器只在本次构建到计量之间使用，不存入会话或跨轮复用。
+直接调用未传该选项时仍即时返回候选，压缩后重建沿用原路径。
 
 默认构建与压缩后重建都直接交接 Linnkit 在本次构建中生成的 `tokenComponents`。Graph、用量估算和账本只读这些分项，
 保留图片和被裁剪消息的身份与顺序，空集合沿用无分项的语义。该约定仅适用于同一进程的类型化构建结果，

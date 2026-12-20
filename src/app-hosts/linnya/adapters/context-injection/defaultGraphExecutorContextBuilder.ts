@@ -278,6 +278,7 @@ export class DefaultGraphExecutorContextBuilder implements GraphExecutorContextB
       input.history,
       this.toolManager,
       {
+        deferContextCompaction: input.deferContextCompaction,
         promptBudgetLimits: {
           modelContextWindowTokens: route.context_window_tokens,
           modelMaxOutputTokens: route.max_output_tokens,

@@ -12,6 +12,7 @@ import {
   createHistorySummaryEvent,
   defineContextPolicy,
   type AiMessage,
+  type ContextCompactionCandidate,
 } from '@linnlabs/linnkit/contracts';
 
 vi.mock('src/domains/model-catalog', () => ({
@@ -259,7 +260,7 @@ describe('createDefaultGraphExecutorContextBuilder', () => {
       agentTaskResolver: () => task,
     });
 
-    const result = await builder.build({
+    const input = {
       request: { model_id: 'main-model', promptKey: 'default', query: '继续' },
       history: [createHistorySummaryEvent(
         'summary-old',
@@ -273,8 +274,20 @@ describe('createDefaultGraphExecutorContextBuilder', () => {
       )],
       modelId: 'main-model',
       toolDefinitionTokens: 0,
-    });
+    };
 
+    const result = await builder.build(input);
+    const selectors: Array<() => ContextCompactionCandidate | undefined> = [];
+    const deferred = await builder.build({
+      ...input,
+      deferContextCompaction: select => selectors.push(select),
+    });
+    expect(deferred.llmMessages).toEqual(result.llmMessages);
+    expect(deferred.tokenComponents).toEqual(result.tokenComponents);
+    expect(deferred.contextCompactionCandidate).toBeUndefined();
+    expect(selectors).toHaveLength(1);
+    expect(result.contextCompactionCandidate).toBeDefined();
+    expect(selectors[0]()).toEqual(result.contextCompactionCandidate);
     expect(result.contextCompactionPolicy).toMatchObject({
       enabled: true,
       triggerRatio: 0.8,
