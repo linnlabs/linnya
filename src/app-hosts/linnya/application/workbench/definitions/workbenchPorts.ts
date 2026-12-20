@@ -1,10 +1,11 @@
 import type { ProjectWorkItemContribution } from '@linnya/plugin-host-contract/backend/projectWorkItems';
 import type { RunExecutionOutcome } from '@linnlabs/linnkit/contracts';
+import type { ConversationTerminalToolInteraction, JsonValue } from '@app/schemas';
 import type { WorkbenchActivityQuery, WorkbenchActivitySegment } from '@app/schemas/workbench';
 import type { RecentProjectOutput, RunOutputEntry } from 'src/domains/action-ledger';
 import type { ConversationActivityListPorts } from '../../conversation-activity';
 import type { ConversationControlMessageWindow, ConversationControlRunRecord, ConversationControlUseCase } from '../../conversation-control';
-import type { ConversationDecisions } from '../../conversation-decisions';
+import type { ConversationDecisions, StoredDecision } from '../../conversation-decisions';
 import type { ConversationDelegationReader } from '../../conversation-delegation/definitions/conversationDelegation';
 import type { ScheduledTaskRecord } from '../../scheduled-tasks';
 import type { ProjectStatusStore } from './projectStatus';
@@ -34,7 +35,10 @@ export interface WorkbenchExecutingCall {
   readonly startedAt: number;
 }
 
+export type ActivityWindow = WorkbenchActivityQuery & { project_id?: string };
+
 export interface WorkbenchActivityIdentity {
+  readonly projectName: string;
   readonly projectId: string;
   readonly conversationId: string;
   readonly title: string;
@@ -63,13 +67,31 @@ export interface ActivitySegment {
   readonly outcome: WorkbenchActivitySegment['outcome'];
 }
 
+export interface InteractionReply {
+  readonly interactionId: string;
+  readonly projectId: string;
+  readonly conversationId: string;
+  readonly conversationTitle: string;
+  readonly at: number;
+  readonly toolName: string;
+  readonly form: JsonValue;
+  readonly interaction: ConversationTerminalToolInteraction;
+}
+
+export interface UserDecisionAnswer extends Pick<StoredDecision, 'id' | 'conversationId' | 'proposal'> {
+  readonly projectId: string;
+  readonly answer: NonNullable<StoredDecision['answer']>;
+}
+
 export interface WorkbenchPorts {
   readonly now: () => number;
+  readonly listProjectIds: () => readonly string[];
   readonly listProjects: () => readonly WorkbenchProjectFacts[];
   readonly activity: ConversationActivityListPorts;
   readonly runs: {
-    readActivityMetrics(query: WorkbenchActivityQuery): readonly WorkbenchExecutionMetric[];
-    readActivityTails(query: WorkbenchActivityQuery): readonly WorkbenchExecutionTail[];
+    previousMetrics(query: ActivityWindow): Iterable<WorkbenchExecutionMetric>;
+    readActivityMetrics(query: ActivityWindow): readonly WorkbenchExecutionMetric[];
+    readActivityTails(query: ActivityWindow): readonly WorkbenchExecutionTail[];
     readRunFacts(runIds: readonly string[]): ReadonlyMap<string, WorkbenchRunFacts>;
     readConversationTitles(conversationIds: readonly string[]): ReadonlyMap<string, string>;
     readExecutingCalls(runIds: readonly string[]): ReadonlyMap<string, readonly WorkbenchExecutingCall[]>;
@@ -77,6 +99,8 @@ export interface WorkbenchPorts {
   readonly loadRun: (runId: string) => ConversationControlRunRecord | null;
   readonly respond: ConversationControlUseCase['respond'];
   readonly readMessageTail: (conversationId: string) => Promise<ConversationControlMessageWindow>;
+  readonly readInteractionReplies: (before: number, limit: number) => readonly InteractionReply[];
+  readonly readDecisionAnswers: (before: number, limit: number) => readonly UserDecisionAnswer[];
   readonly listSchedules: () => readonly ScheduledTaskRecord[];
   /** 每次读取或审核都重查已启用的插件，避免把操作转交给已停用的来源。 */
   readonly workItems: () => readonly ProjectWorkItemContribution[];
@@ -84,6 +108,7 @@ export interface WorkbenchPorts {
   readonly readOutputs: (projectIds: readonly string[], perProject: number) => readonly RecentProjectOutput[];
   /** 每个根运行的逐笔登记按时间升序，才能逐段归属并排除等用户时的改动。 */
   readonly readRunOutputs: (rootRunIds: readonly string[]) => readonly RunOutputEntry[];
+  readonly readWindowOutputs: (projectIds: readonly string[], window: WorkbenchActivityQuery) => readonly RunOutputEntry[];
   readonly statuses: ProjectStatusStore;
   readonly progress: ProgressDocumentPorts;
   /** 归用户处理、仍待答的卡；被派对话转交上来的仍是同一张原卡，只给一份。 */

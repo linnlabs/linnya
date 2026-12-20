@@ -194,9 +194,112 @@ export const WorkbenchActivitySchema = z.object({
     segments: z.array(WorkbenchActivitySegmentSchema),
   }).strict()),
   truncated: z.boolean(),
+  /** from 之前最近一次还在工作的时刻。跨过起点的段取 from - 1，仍在工作按读取时刻收口，没有更早的工作为 null。 */
+  previous_at: timestamp.nullable(),
   unavailable: z.array(WorkbenchSourceSchema),
 }).strict();
 export type WorkbenchActivity = z.infer<typeof WorkbenchActivitySchema>;
+
+/** 长范围不逐段返回，按时间格汇总。每种格子各有跨度上限，一次最多约六十格。 */
+export const WorkbenchActivityBucketSchema = z.enum(['three_hours', 'day', 'week']);
+export type WorkbenchActivityBucket = z.infer<typeof WorkbenchActivityBucketSchema>;
+const MAX_BUCKET_DAYS: Readonly<Record<WorkbenchActivityBucket, number>> = { three_hours: 8, day: 32, week: 372 };
+
+export const WorkbenchActivityTotalsQuerySchema = z.object({
+  from: queryMillis,
+  to: queryMillis,
+  bucket: WorkbenchActivityBucketSchema,
+  /** 给出时按这个项目里的对话分行，不给时按项目分行。 */
+  project_id: z.string().min(1).optional(),
+}).strict().refine(({ from, to, bucket }) => from < to && to - from <= MAX_BUCKET_DAYS[bucket] * 86_400_000);
+export type WorkbenchActivityTotalsQuery = z.infer<typeof WorkbenchActivityTotalsQuerySchema>;
+
+export const WORKBENCH_CELL_OUTPUT_LIMIT = 4;
+
+/** 一行在一个时间格里的工作。没有工作也没有产出的格子不返回。 */
+export const WorkbenchActivityCellSchema = z.object({
+  /** 对应 `edges[index]` 到 `edges[index + 1]`。 */
+  index: z.number().int().nonnegative(),
+  /** 各对话工作时间相加，同时进行的会重复计入。 */
+  work_ms: z.number().nonnegative(),
+  conversation_count: z.number().int().nonnegative(),
+  /** 这一格里改过的不同文档数，`outputs` 只列其中最近几份。 */
+  output_count: z.number().int().nonnegative(),
+  outputs: z.array(WorkbenchOutputSchema.pick({ title: true, document_type: true })).max(WORKBENCH_CELL_OUTPUT_LIMIT),
+}).strict();
+export type WorkbenchActivityCell = z.infer<typeof WorkbenchActivityCellSchema>;
+
+export const WorkbenchActivityRowSchema = z.object({
+  /** 项目或对话的身份，取决于查询有没有给 `project_id`。 */
+  id: z.string().min(1),
+  title: z.string().nullable(),
+  /** 此刻仍在工作。 */
+  running: z.boolean(),
+  last_worked_at: timestamp,
+  work_ms: z.number().nonnegative(),
+  conversation_count: z.number().int().nonnegative(),
+  /** 整个范围内的不同文档数，不等于各格相加。 */
+  output_count: z.number().int().nonnegative(),
+  cells: z.array(WorkbenchActivityCellSchema),
+}).strict();
+export type WorkbenchActivityRow = z.infer<typeof WorkbenchActivityRowSchema>;
+
+export const WorkbenchActivityTotalsSchema = z.object({
+  from: timestamp,
+  to: timestamp,
+  generated_at: timestamp,
+  /** 时间格的边界，比格数多一个。按本机日历切分，夏令时当天的格子可能长短不一。 */
+  edges: z.array(timestamp).min(2),
+  rows: z.array(WorkbenchActivityRowSchema),
+  /** 有工作的总行数。对话行有上限，超出的只计数。 */
+  row_count: z.number().int().nonnegative(),
+  /** from 之前最近一次还在工作的时刻。跨过起点的段取 from - 1，仍在工作按读取时刻收口，没有更早的工作为 null。 */
+  previous_at: timestamp.nullable(),
+  unavailable: z.array(WorkbenchSourceSchema),
+}).strict();
+export type WorkbenchActivityTotals = z.infer<typeof WorkbenchActivityTotalsSchema>;
+
+/**
+ * 用户处理过的一件事。只列用户本人的动作，主控代答的决策和 Agent 退回的任务不算。
+ * 命令审批没有持久的答复记录，不在这里。
+ */
+export const WorkbenchHandledSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('question'), id: z.string().min(1), at: timestamp,
+    project_id: z.string().min(1), conversation_id: z.string().min(1),
+    /** 与待办的标题同一规则：问卷取第一题，其他确认取它自己的标题。 */
+    title: z.string().min(1), question_count: z.number().int().positive().nullable(),
+    outcome: z.enum(['answered', 'skipped', 'approved', 'modified']),
+    /** 只有一道题时给所选项的名称或填写的内容，多题为空。 */
+    answers: z.array(z.string().min(1)),
+  }).strict(),
+  z.object({
+    kind: z.literal('decision'), id: z.string().min(1), at: timestamp,
+    project_id: z.string().min(1), conversation_id: z.string().min(1),
+    title: z.string().min(1), option_label: z.string().min(1), note: z.string().min(1).nullable(),
+  }).strict(),
+  z.object({
+    kind: z.literal('task'), id: z.string().min(1), at: timestamp,
+    project_id: z.string().min(1), document_node_id: z.string().min(1), record_id: z.string().min(1),
+    title: z.string().nullable(),
+    /** completed：退回给用户的任务由用户做完；reclaimed：放回待办。 */
+    outcome: z.enum(['approved', 'returned', 'reclaimed', 'cancelled', 'completed']),
+    note: z.string().min(1).nullable(),
+  }).strict(),
+]);
+export type WorkbenchHandled = z.infer<typeof WorkbenchHandledSchema>;
+
+/** 从新到旧翻页；`before` 不含自身，不给时从现在开始。 */
+export const WorkbenchHandledQuerySchema = z.object({ before: queryMillis.optional() }).strict();
+export type WorkbenchHandledQuery = z.infer<typeof WorkbenchHandledQuerySchema>;
+
+export const WorkbenchHandledPageSchema = z.object({
+  items: z.array(WorkbenchHandledSchema),
+  /** 原样带回就能读下一页，没有更早的为 null。 */
+  next_before: timestamp.nullable(),
+  unavailable: z.array(WorkbenchSourceSchema),
+}).strict();
+export type WorkbenchHandledPage = z.infer<typeof WorkbenchHandledPageSchema>;
 
 export const WorkbenchProjectSchema = z.object({
   project_id: z.string().min(1),

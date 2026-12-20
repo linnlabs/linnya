@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runSupervisor } from '@linnlabs/linnkit/runtime-kernel';
 import type { RunExecutionOutcome } from '@linnlabs/linnkit/contracts';
 import { CommandApprovalPendingProjectionV1Schema, type CommandApprovalPendingProjectionV1 } from '@app/schemas/commands';
-import { WorkbenchActivitySchema, type WorkbenchActivity } from '@app/schemas/workbench';
+import { WorkbenchActivitySchema, WorkbenchActivityTotalsSchema, type WorkbenchActivity, type WorkbenchActivityBucket } from '@app/schemas/workbench';
 import { createSqliteActionLedger, type ActionActor } from 'src/domains/action-ledger';
 import { createProjectLifecycle } from 'src/domains/projects';
 import { DatabaseService } from 'src/electron-main/services/database';
@@ -36,6 +36,15 @@ async function read(http: Http, from = 0, to = 10_000) {
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toBe('no-store');
   return WorkbenchActivitySchema.parse(await response.json());
+}
+
+async function totals(http: Http, from: number, to: number, bucket: WorkbenchActivityBucket, project?: string) {
+  const query = new URLSearchParams({ from: String(from), to: String(to), bucket });
+  if (project) query.set('project_id', project);
+  const response = await http.request(`/activity/totals?${query}`);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  return WorkbenchActivityTotalsSchema.parse(await response.json());
 }
 
 it('真实问卷答复接续原运行，工作中从答复起算，结算后两段各自按执行用时还原', async ({ onTestFinished }) => {
@@ -129,7 +138,37 @@ describe('跨项目工作记录', () => {
     expect(result.conversations[0]?.segments).toMatchObject([
       { started_at: 90, ended_at: 140 }, { started_at: 100, ended_at: 100 }, { started_at: 190, ended_at: 220 },
     ]);
-    expect((await read(http, 141, 190)).conversations).toEqual([]);
+    expect(result.previous_at).toBe(99);
+    expect(await read(http, 141, 190)).toMatchObject({ previous_at: 140, conversations: [] });
+    expect(await totals(http, 100, 200, 'day')).toMatchObject({ previous_at: 99, rows: [{ work_ms: 50 }] });
+    expect(await totals(http, 100, 101, 'day')).toMatchObject({ rows: [{ conversation_count: 1 }] });
+  });
+
+  it('从午夜往前翻能看到昨晚的一小时，只有这一段或上一次工作在五天前都不会跳过昨天', async () => {
+    const hour = 3_600_000;
+    const midnight = new Date(2026, 5, 15).getTime();
+    const yesterday = new Date(2026, 5, 14).getTime();
+    const earlier = new Date(2026, 5, 10, 12).getTime();
+    const end = midnight + hour;
+    http.close();
+    http = await startWorkbenchHttp({ ...ports, now: () => end });
+    run('overnight', 'completed', { start: midnight - hour });
+    metric('overnight', end, 2 * hour);
+    async function checkPreviousDay(previous: number | null) {
+      expect((await read(http, midnight, end)).previous_at).toBe(midnight - 1);
+      expect((await totals(http, midnight, end, 'day')).previous_at).toBe(midnight - 1);
+      expect(await read(http, yesterday, midnight)).toMatchObject({
+        previous_at: previous, conversations: [{ segments: [{ run_id: 'overnight' }] }],
+      });
+      expect(await totals(http, yesterday, midnight, 'day')).toMatchObject({
+        previous_at: previous, rows: [{ work_ms: hour }],
+      });
+    }
+    await checkPreviousDay(null);
+    run('earlier', 'completed', { start: earlier - hour });
+    metric('earlier', earlier, hour);
+    await checkPreviousDay(earlier);
+    expect((await read(http, midnight - hour, end)).previous_at).toBe(earlier);
   });
 
   it('首次执行尚未产出事件仍从登记时刻开始，暂停意图未收口时仍在工作', async () => {
@@ -138,6 +177,8 @@ describe('跨项目工作记录', () => {
     run('pausing', 'paused', { start: 110, chat: 'stopping' });
     event('pausing', 'thought', 130);
     const result = await read(http, 500, 600);
+    expect(result.previous_at).toBe(499);
+    expect((await totals(http, 9500, 10000, 'day')).previous_at).toBe(9000);
     expect(result.conversations.flatMap(item => item.segments)).toMatchObject([
       { run_id: 'pausing', started_at: 110, ended_at: null, outcome: 'running' },
       { run_id: 'new', started_at: 90, ended_at: null, outcome: 'running' },
@@ -161,7 +202,8 @@ describe('跨项目工作记录', () => {
       { run_id: 'resumed', started_at: 45, ended_at: 65, outcome: 'waiting' },
       { run_id: 'resumed', started_at: 500, ended_at: 550, outcome: 'interrupted' },
     ]);
-    expect((await read(http, 551, 8500)).conversations).toEqual([]);
+    expect(await read(http, 551, 8500)).toMatchObject({ previous_at: 550, conversations: [] });
+    expect((await totals(http, 8500, 9000, 'week')).previous_at).toBe(550);
   });
 
   it('只给未删除项目的前台根，失败、取消和已收口暂停算中断', async () => {
@@ -217,6 +259,10 @@ describe('跨项目工作记录', () => {
     write(700, draft, 'update', { ...root, kind: 'subrun', runId: 'child', parentRunId: 'root' });
     workspace.deleteNode(gone);
     transferWorkspaceNode({ db, nodeId: moved, targetProjectId: createProjectLifecycle(db).create({ name: '其他项目' }) });
+    expect((await totals(http, 50, 650, 'day')).rows).toMatchObject([{ work_ms: 100, output_count: 0 }]);
+    expect((await totals(http, 20, 701, 'day')).rows).toMatchObject([{
+      output_count: 1, cells: [{ output_count: 1, outputs: [{ title: '草稿.md' }] }],
+    }]);
     const result = await read(http, 50, 650);
     expect(result.unavailable).toEqual([]);
     expect(result.conversations[0]?.segments.map(s => s.outputs)).toEqual([
@@ -244,6 +290,7 @@ describe('跨项目工作记录', () => {
       { run_id: 'r', started_at: 400, ended_at: 500, outcome: 'waiting', outputs: [] },
     ]);
     expect(JSON.stringify(result)).not.toContain('private');
+    expect((await totals(http, 501, 600, 'day')).previous_at).toBe(500);
     pending = pending.map(item => ({ ...item, status: 'processing' }));
     expect((await read(http, 100, 1000)).conversations[0]?.segments).toMatchObject([
       { started_at: 400, ended_at: null, outcome: 'running' },
@@ -260,23 +307,114 @@ describe('跨项目工作记录', () => {
     metric('r', 30, 20, 'awaiting_user');
     for (const duration of [undefined, '15', true, null, -1, 200]) metric('r', 100, duration);
     expect((await read(http)).conversations[0]?.segments).toMatchObject([{ started_at: 10, ended_at: 30 }]);
+    expect((await totals(http, 101, 200, 'day', projectId)).previous_at).toBe(30);
   });
 
-  it('对话只取最近活动的 200 个，仍收录这些对话较早的段', async () => {
+  it('项目按最近有工作的格子和总用时排序，展开后的上一条只在本项目查找', async () => {
+    const hour = 3_600_000;
+    const start = new Date(2026, 9, 6).getTime();
+    const short = createProjectLifecycle(db).create({ name: '短任务' });
+    const older = createProjectLifecycle(db).create({ name: '上一格' });
+    conversation('short', short);
+    conversation('older', older);
+    for (const [chat, end, duration] of [['older', 2, 2], ['chat', 4, 1], ['short', 5, 0.5]] as const) {
+      run(chat, 'completed', { chat, start: start + (end - duration) * hour });
+      metric(chat, start + end * hour, duration * hour);
+    }
+    const view = await totals(http, start, start + 6 * hour, 'three_hours');
+    expect(view.rows.map(row => row.id)).toEqual([projectId, short, older]);
+    const next = await totals(http, start + 6 * hour, start + 7 * hour, 'three_hours', older);
+    expect(next).toMatchObject({ rows: [], previous_at: start + 2 * hour });
+  });
+
+  it('一周三百多段对话完整返回，展开项目只取用时最长的一百行', async () => {
     createWorkspaceWriteTransaction(db, () => {
-      for (let i = 0; i <= 200; i++) {
+      for (let i = 0; i <= 310; i++) {
         conversation(`c${i}`, projectId);
         run(`r${i}`, 'completed', { chat: `c${i}` });
         metric(`r${i}`, 100 + i, 10);
       }
-      run('earliest', 'completed', { chat: 'c200' });
+      run('earliest', 'completed', { chat: 'c310' });
       metric('earliest', 20, 10);
     })();
-    const result = await read(http);
-    expect(result.truncated).toBe(true);
-    expect(result.conversations).toHaveLength(200);
-    expect(result.conversations[0]?.segments.map(segment => segment.run_id)).toEqual(['earliest', 'r200']);
-    expect(result.conversations.some(item => item.conversation_id === 'c0')).toBe(false);
+    const result = await read(http, 0, 7 * 86_400_000);
+    expect(result.truncated).toBe(false);
+    expect(result.conversations).toHaveLength(311);
+    expect(result.conversations[0]?.segments.map(segment => segment.run_id)).toEqual(['earliest', 'r310']);
+    const expanded = await totals(http, 0, 1000, 'day', projectId);
+    expect(expanded.row_count).toBe(311);
+    expect(expanded.rows).toHaveLength(100);
+    expect(expanded.rows[0]).toMatchObject({ id: 'c310', title: '对话 c310', work_ms: 20 });
+  });
+
+  it('跨午夜、隔日续跑、正在工作和等待批准，周月年汇总与逐日清单裁剪相加一致', async () => {
+    const day = (offset: number, hour = 0) => new Date(2026, 2, 5 + offset, hour).getTime();
+    const hour = 3_600_000;
+    const now = day(6, 12);
+    http.close();
+    http = await startWorkbenchHttp({ ...ports, now: () => now });
+    run('ask', 'completed', { start: day(0, 23) });
+    metric('ask', day(1, 1), 2 * hour, 'awaiting_user');
+    metric('ask', day(4, 12), hour);
+    conversation('live', projectId);
+    run('live', 'running', { chat: 'live', start: day(6, 10) });
+    conversation('approval', projectId);
+    run('approval', 'running', { chat: 'approval', start: day(5, 8) });
+    pending = [CommandApprovalPendingProjectionV1Schema.parse({
+      protocol_version: 1, kind: 'command_approval_pending_projection', conversation_id: 'approval',
+      approval_request_id: 'command_approval_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4d21', agent_run_id: 'approval',
+      origin_tool_call_id: 'tool', command_execution_id: 'command_execution_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4d21',
+      command: 'echo test', cwd: '/tmp', description: '执行命令',
+      reasons: [{ type: 'fixed_risk_rule', rule_id: 'macos.delete.file', category: 'delete' }],
+      available_choices: ['allow_once', 'deny'], requested_at_ms: day(5, 9), status: 'awaiting_reply',
+    })];
+    expect((await read(http, day(5), day(6))).previous_at).toBe(day(4, 12));
+    expect((await totals(http, day(5), day(6), 'week', projectId)).previous_at).toBe(day(4, 12));
+    expect((await read(http, day(0), day(1))).previous_at).toBeNull();
+    let sum = 0;
+    for (let i = 0; i < 365; i++) {
+      const result = await read(http, day(i), day(i + 1));
+      for (const segment of result.conversations.flatMap(item => item.segments)) {
+        sum += Math.min(day(i + 1), segment.ended_at ?? now) - Math.max(day(i), segment.started_at);
+      }
+      const bucket = i === 6 ? 'three_hours' : i === 30 ? 'day' : i === 364 ? 'week' : null;
+      if (!bucket) continue;
+      const view = await totals(http, day(0), day(i + 1), bucket);
+      expect(sum).toBe(6 * hour);
+      expect(view).toMatchObject({ previous_at: null, rows: [{ id: projectId, title: '报告', running: true,
+        work_ms: sum, last_worked_at: now, conversation_count: 3 }] });
+      expect(view.rows[0]?.cells.reduce((total, cell) => total + cell.work_ms, 0)).toBe(sum);
+      if (bucket === 'week') expect(view.edges.slice(0, 3)).toEqual([day(0), day(4), day(11)]);
+      if (bucket === 'day') expect(view.edges).toEqual(Array.from({ length: 32 }, (_, d) => day(d)));
+      if (bucket === 'three_hours') expect(view.edges).toEqual(Array.from({ length: 57 }, (_, n) => day(0, n * 3)));
+    }
+  });
+
+  it('秋季换时仍在本地三点切格，零时长有计数，文档逐格取最近四份并在整行去重', async () => {
+    const time = (hour: number) => new Date(2026, 10, 1, hour).getTime();
+    run('r', 'completed', { start: time(0) });
+    metric('r', time(4), time(4) - time(0));
+    metric('r', time(6), 0);
+    const workspace = new WorkspaceService(db);
+    let at = time(0);
+    const ledger = createSqliteActionLedger(db, { now: () => at });
+    const recorder = ledger.recorderFor({ kind: 'run', runId: 'r', rootRunId: 'r', parentRunId: null,
+      conversationId: 'chat', toolCallId: null }, 'coarse');
+    for (let i = 0; i < 5; i++) {
+      const documentId = workspace.createNode({ type: 'document', projectId, name: `${i}.md`, parentId: null }).id;
+      at = time(0) + i;
+      recorder.record({ projectId, documentId, documentType: 'document', action: 'create' });
+      if (i === 4) {
+        at = time(3);
+        recorder.record({ projectId, documentId, documentType: 'document', action: 'update' });
+      }
+    }
+    const view = await totals(http, time(0), time(7), 'three_hours');
+    expect(view.edges).toEqual([time(0), time(3), time(6), time(7)]);
+    expect(view.rows).toMatchObject([{ output_count: 5, cells: [
+      { work_ms: time(3) - time(0), output_count: 5, outputs: [4, 3, 2, 1].map(i => ({ title: `${i}.md` })) },
+      { output_count: 1, outputs: [{ title: '4.md' }] }, { conversation_count: 1, work_ms: 0 },
+    ] }]);
   });
 
   it('2000 段是所有对话合计上限，按最近活动保留，对话内从早到晚读', async () => {
@@ -293,6 +431,7 @@ describe('跨项目工作记录', () => {
     expect(result.conversations[0]?.segments[0]?.run_id).toBe('r2');
     expect(result.conversations[0]?.segments[999]?.run_id).toBe('r2000');
     expect((await read(http, 12)).truncated).toBe(false);
+    expect((await totals(http, 0, 5000, 'week')).rows[0]?.work_ms).toBe(2001);
   });
 
   it('非法窗口拒绝，刚好 31 天有效', async () => {
@@ -305,6 +444,11 @@ describe('跨项目工作记录', () => {
       expect(await response.json()).toEqual({ code: 'workbench.invalid_request' });
     }
     expect((await read(http, 0, month)).truncated).toBe(false);
+    for (const query of ['bucket=hour&to=1', `bucket=three_hours&to=${month}`, 'bucket=week&to=1&project_id=']) {
+      const invalid = await http.request(`/activity/totals?from=0&${query}`);
+      expect(invalid.status).toBe(400);
+      expect(await invalid.json()).toEqual({ code: 'workbench.invalid_request' });
+    }
   });
 
   it('账本不可读只缺产出，运行不可读则整体失败，异常不离开 Host', async () => {
@@ -312,15 +456,17 @@ describe('跨项目工作记录', () => {
     metric('r', 50, 30);
     const fail = (): never => { throw new Error('private database details'); };
     http.close();
-    http = await startWorkbenchHttp({ ...ports, readRunOutputs: fail });
+    http = await startWorkbenchHttp({ ...ports, readRunOutputs: fail, readWindowOutputs: fail });
     const degraded = await read(http);
     expect(failures).toEqual(['progress']);
     expect(degraded.unavailable).toEqual(['progress']);
     expect(degraded.conversations[0]?.segments).toMatchObject([{ run_id: 'r', outputs: [] }]);
+    expect(await totals(http, 0, 100, 'day')).toMatchObject({ unavailable: ['progress'], rows: [{ work_ms: 30, output_count: 0 }] });
     http.close();
     http = await startWorkbenchHttp({ ...ports, runs: { ...ports.runs, readActivityMetrics: fail } });
     const broken = await http.request('/activity?from=0&to=100');
     expect(broken.status).toBe(500);
+    expect((await http.request('/activity/totals?from=0&to=100&bucket=week')).status).toBe(500);
     expect(await broken.json()).toEqual({ code: 'workbench.read_failed' });
   });
 });

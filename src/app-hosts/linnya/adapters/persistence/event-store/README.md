@@ -87,6 +87,8 @@ Host Web adapter 用此投影生成访问反馈；业务分类及用户文案仍
 JSON 字段里的 URL。它仅回答地址是否曾被正式结果交付，不证明当前页面可读或内容可信。
 URL 身份归一和具体提示由 Host/Web owner 负责；没有新缓存、索引或可独立漂移的状态。
 
+`readInteractionReplies` 用事件类型索引找到 `requires_user_interaction`，按运行索引查同一工具调用随后提交的 `tool_output`。只取原表单和终态交互，按答复事件时刻翻页，避免解析无关工具的大段输出。执行结算与无指标尾段的读取见[工作记录](../../../application/workbench/README.md#工作记录)，根运行的结束时间索引用于排除过早结束的候选。单项目汇总通过对话先限定运行，`idx_events_run_metric` 只索引执行结算，按运行和时间定位，避免读取其他工具事实。
+
 ## 对话的 Agent 汇总
 
 `readConversationRunAgents` 按对话汇总 `kind = agent` 的运行由哪些 Agent（`agent_spec_id`）完成，根运行与子运行

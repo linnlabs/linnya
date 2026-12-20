@@ -1,9 +1,8 @@
 import { z } from 'zod';
 import type Database from 'better-sqlite3';
 import { RUN_EXTERNAL_SENDER_METADATA_KEY } from 'src/domains/action-ledger';
-import type { WorkbenchExecutingCall, WorkbenchProjectFacts, WorkbenchRunFacts } from '../../../application/workbench';
-import type { WorkbenchActivityQuery } from '@app/schemas/workbench';
-import { readActivityMetrics, readActivityTails } from './readActivityExecutions';
+import type { ActivityWindow, WorkbenchExecutingCall, WorkbenchProjectFacts, WorkbenchRunFacts } from '../../../application/workbench';
+import { previousMetrics, readActivityMetrics, readActivityTails } from './readActivityExecutions';
 
 interface RunFactsRow {
   readonly id: string;
@@ -35,8 +34,9 @@ function parseJson(text: string): unknown {
  */
 export function createSqliteWorkbenchReader(db: Database.Database) {
   return {
-    readActivityMetrics: (query: WorkbenchActivityQuery) => readActivityMetrics(db, query),
-    readActivityTails: (query: WorkbenchActivityQuery) => readActivityTails(db, query),
+    previousMetrics: (query: ActivityWindow) => previousMetrics(db, query),
+    readActivityMetrics: (query: ActivityWindow) => readActivityMetrics(db, query),
+    readActivityTails: (query: ActivityWindow) => readActivityTails(db, query),
 
     listProjects(): WorkbenchProjectFacts[] {
       return db.prepare<[], WorkbenchProjectFacts>(`

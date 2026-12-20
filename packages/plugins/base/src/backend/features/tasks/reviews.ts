@@ -53,6 +53,16 @@ export function latestPageReviews(
     })
   );
 }
+const userReview = review.pick({ rowId: true, version: true, action: true, note: true }).extend({ at: z.number() });
+
+/** 未记时间的旧审核不能参与时间翻页。没有名称的 Agent 仍有对话署名。 */
+export function readUserReviews(db: PluginSqliteDatabasePort, table: string, before: number, limit: number, offset: number) {
+  return db.prepare(`SELECT row_id AS rowId, version, action, note, created_at AS at FROM base_task_reviews
+    WHERE table_id=? AND created_at < ? AND author_label IS NULL AND author_conversation_id IS NULL
+    ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`)
+    .all(table, before, limit, offset).map(raw => userReview.parse(raw));
+}
+
 export function latestReturnedRowIds(db: PluginSqliteDatabasePort, table: string): string[] {
   return db
     .prepare(

@@ -21,6 +21,7 @@ import { latestSubmissions } from '../tasks/handoffs';
 import { taskScope } from '../tasks/query';
 import { latestPageReviews } from '../tasks/reviews';
 import { projectDeliverables } from './workItemDeliverables';
+import { readHandledWorkItems } from './handledWorkItems';
 import { reviewWorkItem } from './reviewWorkItem';
 
 const causeOf = { review: 'review', todo: 'returned', doing: 'unclaimed' } as const;
@@ -151,6 +152,7 @@ export function projectWorkItems(
   open: OpenBaseRecords
 ): ProjectWorkItemContribution {
   return {
+    readHandled: (projectIds, before, limit) => readHandledWorkItems(database(), open, projectIds, before, limit),
     review: input => reviewWorkItem(database(), open, input),
     read(projectIds, period) {
       const db = database();

@@ -9,10 +9,10 @@ export function changeProjectStatus(store: ProjectStatusStore, input: {
   at: number;
 }): WorkbenchProjectStatus | null {
   const { author, status } = input;
-  const next = status && {
-    ...status, updated_at: input.at, updated_by: author.kind,
+  const attribution = {
+    updated_at: input.at, updated_by: author.kind,
     conversation_id: author.kind === 'agent' ? author.conversationId : null,
   };
-  store.replace(input.projectId, next);
-  return next;
+  store.append(input.projectId, status, attribution);
+  return status && { ...status, ...attribution };
 }

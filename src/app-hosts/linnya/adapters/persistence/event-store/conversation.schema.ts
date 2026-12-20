@@ -215,8 +215,12 @@ export const CONVERSATION_SCHEMAS = [
   `CREATE INDEX IF NOT EXISTS idx_runs_conversation_id ON runs(conversation_id)`,
   `CREATE INDEX IF NOT EXISTS idx_runs_parent_run_id ON runs(parent_run_id)`,
   `CREATE INDEX IF NOT EXISTS idx_runs_agent_spec_id ON runs(agent_spec_id)`,
+  // 工作记录按最近结算缩小未结算尾段的候选，结束时间为空的运行也在同一索引中。
+  `CREATE INDEX IF NOT EXISTS idx_runs_end_ts ON runs(end_ts) WHERE parent_run_id IS NULL`,
   `CREATE INDEX IF NOT EXISTS idx_runs_status_start_ts ON runs(status, start_ts DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_events_run_id ON events(run_id)`,
+  // 从项目对话进入运行时只查结算，避开同一运行的大量工具事件。
+  `CREATE INDEX IF NOT EXISTS idx_events_run_metric ON events(run_id, ts) WHERE type = 'run_execution_metrics'`,
   `CREATE INDEX IF NOT EXISTS idx_events_type_ts ON events(type, ts)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_events_event_store_id_unique ON events(event_store_id) WHERE event_store_id IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS idx_subrun_trace_runs_parent

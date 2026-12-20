@@ -6,7 +6,7 @@ import { ConversationControlError } from '../definitions/conversationControlErro
 import type { PendingInteractionControl } from './readPendingInteraction';
 
 /** 待办摘要、展开和提交用同一条识别规则，避免把其他工具的确认表单当作问卷。 */
-export function pendingQuestionnaire(interaction: PendingInteractionControl): QuestionnaireData | null {
+export function pendingQuestionnaire(interaction: Pick<PendingInteractionControl, 'toolName' | 'form'>): QuestionnaireData | null {
   if (interaction.toolName !== 'ask' && interaction.toolName !== 'ask_questions') return null;
   const parsed = QuestionnaireDataSchema.safeParse(interaction.form);
   return parsed.success ? parsed.data : null;

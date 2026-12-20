@@ -1,22 +1,36 @@
 import assert from 'node:assert/strict';
+import { dispatchRecordClaimRevocation } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
 import { createHostSemanticLayer } from 'src/app-hosts/linnya/application/semantic-schema';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
 import { transferWorkspaceNode } from 'src/features/workspace/node-transfer/orchestration/transferWorkspaceNode';
 import { startWorkbenchHttp } from 'src/app-hosts/linnya/application/workbench/__tests__/workbenchHttp';
+import { createSqliteConversationDecisions } from 'src/app-hosts/linnya/adapters/persistence/conversation-decisions';
 import { createConversationActivityPorts } from 'src/app-hosts/linnya/adapters/persistence/run-registry';
 import { createWorkbenchPorts } from 'src/app-hosts/linnya/adapters/workbench';
-import { WorkbenchSummarySchema } from '@app/schemas/workbench';
+import { withActionActor } from 'src/domains/action-ledger';
+import { WorkbenchHandledPageSchema, WorkbenchSummarySchema } from '@app/schemas/workbench';
 import { expect, it, vi } from 'vitest';
 import { createProjectLifecycle } from 'src/domains/projects';
 import { subscribeToAnyRecordChange } from 'src/domains/semantic-layer';
 import { openBaseRecords } from '../base/src/backend/adapters/baseHost';
+import { setColumnValues } from '../base/src/backend/features/gridOperations/setColumnValues';
 import { readManagementWindow } from '../base/src/backend/features/projectManagement/taskWindow';
 import { projectWorkItems } from '../base/src/backend/features/projectManagement/workItems';
+import { claimEndNotice } from '../base/src/shared/features/tasks/claimEndNotice';
 import { taskTable } from './fixtures/baseTaskTable';
 
 const period = { today: '2026-12-30', completedSince: 0 };
 const me = { kind: 'actor', actor: { kind: 'user', id: 'local' } } as const;
+
+function taskWorkbenchPorts(db: Parameters<typeof createWorkbenchPorts>[0], reportFailure: (name: string, error: unknown) => void) {
+  const fail = (): never => { throw new Error('不应恢复运行或读消息'); };
+  return createWorkbenchPorts(db, {
+    activity: createConversationActivityPorts(db, { readControlPending: () => [] }),
+    respond: fail, readMessageTail: fail, listSchedules: () => [], decisions: { listAwaitingUser: async () => [] },
+    delegations: { findByConversation: () => null }, reportFailure,
+  });
+}
 
 // 宿主的跨项目汇总与项目管理页用同一条“等用户处理”规则，只多给出原因、说明和等待起点。
 it('summarises the tasks waiting for the user exactly as the management page lists them', async ({ onTestFinished }) => {
@@ -160,13 +174,7 @@ it('总览按最近交付的顺序列活动文档和记录所在表，审核沿�
   transferWorkspaceNode({ db, nodeId: moved.id, targetProjectId: createProjectLifecycle(db).create({ name: '另一个项目' }) });
   let enabled = true;
   const api = await startWorkbenchHttp({
-    ...createWorkbenchPorts(db, {
-      respond: async () => { throw new Error('场景不应恢复运行'); },
-      activity: createConversationActivityPorts(db, { readControlPending: () => [] }),
-      readMessageTail: async () => { throw new Error('没有待答对话'); }, listSchedules: () => [],
-      decisions: { listAwaitingUser: async () => [] }, delegations: { findByConversation: () => null },
-      reportFailure: (_source, error) => { throw error; },
-    }),
+    ...taskWorkbenchPorts(db, (_, error) => { throw error; }),
     workItems: () => enabled ? [projectWorkItems(() => db, openBaseRecords)] : [],
   });
   onTestFinished(api.close);
@@ -193,12 +201,214 @@ it('总览按最近交付的顺序列活动文档和记录所在表，审核沿�
   expect((await review(sendBack)).status).toBe(204);
   expect(records.read(next)?.values).toMatchObject({ [roles.status]: p.todo, [acceptance.id]: acceptance.rejectedId });
   expect((await review({ ...approval, document_node_id: first.id })).status).toBe(404);
+  const handled = async () => WorkbenchHandledPageSchema.parse(await (await api.request('/handled')).json());
+  expect((await handled()).items).toEqual(expect.arrayContaining([
+    expect.objectContaining({ kind: 'task', record_id: id, outcome: 'approved', note: null }),
+    expect.objectContaining({ kind: 'task', record_id: next, outcome: 'returned', note: '补上依据' }),
+  ]));
   // 面板还开着时表被移进回收站：按“已变动”处理，界面会重读汇总，不能报成找不到来源。
   const orphan = p.seed({ [roles.status]: p.review });
   p.context.workspaceService.deleteNode(table);
   expect((await review({ ...approval, record_id: orphan, revision: 1, request_id: 'trashed' })).status).toBe(409);
+  expect((await handled()).items).toEqual([]);
   enabled = false;
   const disabled = await review(approval);
   expect(disabled.status).toBe(404);
   expect(await disabled.json()).toEqual({ code: 'workbench.task_not_found' });
+});
+
+it('只列用户本人的审核和退回后做完的任务，改说明不刷新时刻，回收后不再显示', async ({ onTestFinished }) => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(100);
+  onTestFinished(() => clock.mockRestore());
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const { projectId, table, roles: { status, assignee, instructions } } = p;
+  const source = projectWorkItems(() => p.db, openBaseRecords);
+  const read = (before = 10000) => source.readHandled([projectId], before, 51);
+  const returned = p.seed({ [status]: p.review, [assignee]: me });
+  const synced = p.seed({ [status]: p.review, [assignee]: me });
+  for (const id of [returned, synced]) {
+    expect(await p.cli(['task', 'return', table, id, '1', `return-${id}`, '交给用户'])).toMatchObject({ ok: true });
+  }
+  expect(await read()).toEqual([]);
+  clock.mockReturnValue(200);
+  const complete = (id: string) => p.records.write({ kind: 'set', id, expectedRevision: 2, cells: { [status]: { value: p.done } } });
+  expect(complete(returned)).toMatchObject({ kind: 'written' });
+  expect(withActionActor({ kind: 'run', runId: 'r', rootRunId: 'r', parentRunId: null, conversationId: 'editor', toolCallId: null },
+    () => complete(synced))).toMatchObject({ kind: 'written' });
+  clock.mockReturnValue(300);
+  expect(p.records.write({ kind: 'set', id: returned, expectedRevision: 3, cells: { [instructions]: { value: '整理完成' } } }))
+    .toMatchObject({ kind: 'written' });
+  const reclaim = p.seed({ [status]: p.doing });
+  expect(p.ui({ table, rowId: reclaim, revision: 1, key: 'back', action: 'reclaim' })).toMatchObject({ ok: true });
+  clock.mockReturnValue(400);
+  const cancel = p.seed({ [status]: p.doing });
+  expect(p.ui({ table, rowId: cancel, revision: 1, key: 'stop', action: 'cancel', note: '不用做了' })).toMatchObject({ ok: true });
+  expect(await read()).toMatchObject([
+    { recordId: cancel, at: 400, outcome: 'cancelled', note: '不用做了' },
+    { recordId: reclaim, at: 300, outcome: 'reclaimed', note: null },
+    { recordId: returned, at: 200, outcome: 'completed', note: null },
+  ]);
+  expect(await read(200)).toEqual([]);
+  expect(p.records.write({ kind: 'trash', id: cancel, expectedRevision: 2 })).toMatchObject({ kind: 'written' });
+  expect(await source.readHandled([projectId], 500, 1)).toMatchObject([{ recordId: reclaim }]);
+});
+
+it('直接改状态结束领取保留用户动作，不把自动说明当作用户留言', async ({ onTestFinished }) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  p.db.prepare(`INSERT INTO conversations (conversation_id, project_id, created_at, last_event_at)
+    VALUES ('editor', ?, 1, 1)`).run(p.projectId);
+  const rowId = p.seed({ [p.roles.status]: p.todo });
+  expect(await p.cli(['task', 'claim', p.table, rowId, '1', 'claim'])).toMatchObject({ ok: true });
+  const source = p.rowsFor(p.db, p.projectId, true, p.event).source;
+  const edit = await withActionActor({ kind: 'user' }, () => dispatchRecordClaimRevocation(
+    p.event, { projectId: p.projectId, id: rowId, expectedRevision: 3 }, new AbortController().signal,
+    () => source.writeCell({ containerId: p.table, rowId, expectedVersion: 3, columnId: p.roles.status, value: p.done })
+  ));
+  expect(edit).toMatchObject({ ok: true });
+  const plugin = projectWorkItems(() => p.db, openBaseRecords);
+  expect(await plugin.readHandled([p.projectId], Date.now() + 1, 51)).toMatchObject([
+    { recordId: rowId, outcome: 'reclaimed', note: null },
+  ]);
+});
+
+it('一次批量改完六十条已领取的任务，同毫秒的审核都在首页，翻到末页每件恰好出现一次', async ({ onTestFinished }) => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(100);
+  onTestFinished(() => clock.mockRestore());
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const { db, projectId, table, roles: { status } } = p;
+  db.prepare('INSERT INTO conversations (conversation_id,title,project_id,created_at,last_event_at) VALUES (?,?,?,1,1)')
+    .run('editor', '编辑', projectId);
+  const earlier = Array.from({ length: 3 }, () => p.seed({ [status]: p.review }));
+  for (const rowId of earlier) {
+    expect(p.ui({ action: 'approve', table, rowId, revision: 1, key: rowId })).toMatchObject({ ok: true });
+  }
+  const batch = Array.from({ length: 60 }, () => p.seed({ [status]: p.todo }));
+  for (const id of batch) {
+    expect(await p.cli(['task', 'claim', table, id, '1', id])).toMatchObject({ ok: true });
+  }
+  const targets = batch.map(id => ({
+    id, projectId, expectedRevision: 3, notice: claimEndNotice(id, { kind: 'status', label: '定稿' }), stopActiveRun: false,
+  }));
+  const claimEnds = Object.fromEntries(targets.map(({ id, notice, stopActiveRun }) => [id, { notice, stopActiveRun }]));
+  const runtime = p.rowsFor(db, projectId, true, p.event);
+  clock.mockReturnValue(200);
+  const edit = await withActionActor({ kind: 'user' }, () => dispatchRecordClaimRevocation(
+    p.event, targets, new AbortController().signal, () => setColumnValues(runtime, {
+      containerId: table, columnId: status, value: p.done, rows: batch.map(rowId => ({ rowId, expectedVersion: 3 })),
+    }, { kind: 'renderer', event: p.event, claimEnds })
+  ));
+  expect(edit).toMatchObject({ ok: true });
+  const api = await startWorkbenchHttp({
+    ...taskWorkbenchPorts(db, (_, error) => { throw error; }), workItems: () => [projectWorkItems(() => db, openBaseRecords)],
+  });
+  onTestFinished(api.close);
+  async function page(path: string) {
+    const result = WorkbenchHandledPageSchema.parse(await (await api.request(path)).json());
+    expect(result.unavailable).toEqual([]);
+    const ids = result.items.map(item => {
+      assert(item.kind === 'task');
+      return item.record_id;
+    });
+    return { ids: ids.sort(), next: result.next_before };
+  }
+  const first = await page('/handled');
+  expect(first).toEqual({ ids: batch.sort(), next: 200 });
+  expect(await page(`/handled?before=${first.next}`)).toEqual({ ids: earlier.sort(), next: null });
+});
+
+it('已处理按答复时间合并工具、决策、任务，同毫秒跨来源一起翻页，失败来源不影响其余来源', async ({ onTestFinished }) => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
+  onTestFinished(() => clock.mockRestore());
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const { db, projectId } = p;
+  db.prepare('INSERT INTO conversations(conversation_id, project_id, title, created_at, last_event_at) VALUES (?,?,?,1,1)')
+    .run('chat', projectId, '整理计划');
+  db.prepare(`INSERT INTO runs(id, conversation_id, kind, status, start_ts, metadata_json)
+    VALUES ('run','chat','agent','completed',1,'{"lane":"foreground"}')`).run();
+  const append = db.prepare('INSERT INTO events(id, run_id, type, ts, payload) VALUES (?,\'run\',?,?,?)');
+  function reply(id: string, at: number, status: string, ask = false) {
+    const data = ask ? { questionnaireId: id, allowSkip: true, submitLabel: '提交', questions: [
+      { type: 'text', id: 'a', question: '第一题' }, { type: 'text', id: 'b', question: '第二题' },
+    ] } : status === 'modified' ? undefined : { title: '确认时间', path: '/private/plan' };
+    append.run(`wait-${id}`, 'requires_user_interaction', 10, JSON.stringify({
+      interaction_id: id, tool_call_id: id, form: { data }, resume_token: 'private-token',
+    }));
+    append.run(`reply-${id}`, 'tool_output', at, JSON.stringify({
+      tool_name: ask ? 'ask' : 'confirm', tool_call_id: id, observation: 'private-command',
+      metadata: { interaction: { status, submittedAt: at, response: { secret: 'private-args' } } },
+    }));
+  }
+  const proposal = { title: '发布哪一版', change: '调整', approach: null, reason: '审核',
+    options: [{ id: 'a', label: '精简版', detail: null }, { id: 'b', label: '完整版', detail: null }],
+    recommended_option_id: 'b', meanwhile: null, materials: [] };
+  const cards = createSqliteConversationDecisions(db);
+  const propose = (id: string) => cards.insert({ id, conversationId: 'chat', runId: 'run', createdAt: 2, proposal });
+  function decision(id: string, at: number, by: 'user' | 'lead' = 'user') {
+    propose(id);
+    cards.answer(id, { option_id: 'a', note: '先试用', answered_by: by, answered_at: at });
+  }
+  propose('withdrawn');
+  cards.close('withdrawn', { runId: 'run', replacedBy: null });
+  propose('replaced');
+  cards.close('replaced', { runId: 'run', replacedBy: 'same' });
+  for (let n = 0; n < 48; n++) decision(`choice-${n}`, 1100 + n);
+  decision('lead', 1199, 'lead');
+  decision('same', 1000);
+  reply('confirmation', 1000, 'approved');
+  reply('form', 700, 'modified');
+  reply('survey', 600, 'submitted', true);
+  const rowId = p.seed({ [p.roles.status]: p.review });
+  expect(p.ui({ action: 'approve', table: p.table, rowId, key: 'approve', revision: 1, note: '可交付' })).toMatchObject({ ok: true });
+  const source = projectWorkItems(() => db, openBaseRecords);
+  const fail = (): never => { throw new Error('private-details'); };
+  const failures: string[] = [];
+  let broken = false;
+  let questionsFailed = false;
+  const ports = taskWorkbenchPorts(db, name => failures.push(name));
+  const api = await startWorkbenchHttp({
+    ...ports, now: () => 1200,
+    readInteractionReplies: (before, limit) => questionsFailed ? fail() : ports.readInteractionReplies(before, limit),
+    readDecisionAnswers: (before, limit) => broken ? fail() : ports.readDecisionAnswers(before, limit),
+    workItems: () => broken ? [source, { ...source, readHandled: fail }] : [source],
+  });
+  onTestFinished(api.close);
+  async function page(path = '') {
+    const response = await api.request(`/handled${path}`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    return WorkbenchHandledPageSchema.parse(await response.json());
+  }
+  const first = await page();
+  expect(first.items.slice(0, 48).map(item => item.id)).toEqual(Array.from({ length: 48 }, (_, i) => `choice-${47 - i}`));
+  expect(first.next_before).toBe(1000);
+  const sameTime = first.items.slice(48);
+  expect(sameTime).toMatchObject([
+    { kind: 'decision', at: 1000, id: 'same', option_label: '精简版', note: '先试用' },
+    { kind: 'question', at: 1000, id: 'confirmation', title: '确认时间', question_count: null, outcome: 'approved', answers: [] },
+    { kind: 'task', at: 1000, record_id: rowId, outcome: 'approved', note: '可交付' },
+  ]);
+  const second = await page(`?before=${first.next_before}`);
+  expect(second).toMatchObject({ unavailable: [], next_before: null, items: [
+    { kind: 'question', at: 700, title: '整理计划', outcome: 'modified', answers: [] },
+    { kind: 'question', at: 600, title: '第一题', question_count: 2, outcome: 'answered', answers: [] },
+  ] });
+  expect(JSON.stringify([first, second])).not.toContain('private');
+  expect((await api.request('/handled?before=-1')).status).toBe(400);
+  broken = true;
+  const partial = await page();
+  expect(partial.unavailable.sort()).toEqual(['decisions', 'tasks']);
+  expect(failures.sort()).toEqual(['decisions', 'tasks']);
+  expect(partial.items).toEqual([...sameTime, ...second.items].filter(item => item.kind !== 'decision'));
+  broken = false;
+  questionsFailed = true;
+  expect(await page('?before=1001')).toEqual({
+    items: sameTime.filter(item => item.kind !== 'question'), unavailable: ['questions'], next_before: null,
+  });
+  questionsFailed = false;
+  db.prepare('UPDATE projects SET deleted_at=1200 WHERE id=?').run(projectId);
+  expect(await page()).toEqual({ items: [], next_before: null, unavailable: [] });
 });

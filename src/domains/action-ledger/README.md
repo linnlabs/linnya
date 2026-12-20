@@ -113,9 +113,9 @@ Agent 通过 [Shell 内建命令](../../app-hosts/linnya/application/core-cli/RE
 `readRecentProjectOutputs(db, projectIds, perProject)` 给跨项目总览用：一次读多个项目，各给最近改过的几份文档，
 只算非用户的新建和更新，已进回收站或已移走的不给。`countRecentProjectOutputs` 按同样的规则统计从指定时刻起改动过的不同文档，一次聚合多个项目，不受列表条数和每项目回看 200 条的限制。
 
-`readRunOutputEntries` 给[工作记录](../../app-hosts/linnya/application/workbench/README.md#工作记录)批量读取根运行及其子运行的产出。沿用最近产出的非用户新建与更新规则，只列仍在登记项目内且未删除的文档。每个根运行按登记时刻升序保留逐笔事实。同一运行可能跨过多次等待，过早按文档合并会丢失各段的归属与新建记录。工作记录按完整工作段归入并去重，账本不读取运行状态或事件。
+`readRunOutputEntries` 给[工作记录](../../app-hosts/linnya/application/workbench/README.md#工作记录)批量读取根运行及其子运行的产出。沿用最近产出的非用户新建与更新规则，只列仍在登记项目内且未删除的文档。每个根运行按登记时刻升序保留逐笔事实。同一运行可能跨过多次等待，过早按文档合并会丢失各段的归属与新建记录。逐段清单按完整工作段归入并去重。时间格汇总改用 `readWindowOutputEntries`，按项目和登记时刻查窗口内的逐笔产出，避免传全年运行编号。两者共用产出条件和排序，等用户时的改动由同一套工作段规则排除，账本不读运行状态或事件。
 
-`readRecordValueChanges` 通过记录索引批量取最后改值时间。传入字段 ID 时只匹配 `field_ids` 含该字段的账目，避免同一行其他字段的修改影响判断。可见性由[语义层](../semantic-layer/README.md)在查询前核对。
+`readRecordValueChanges` 通过记录索引批量取最后改值时间。传入字段 ID 时只匹配 `field_ids` 含该字段的账目，避免同一行其他字段的修改影响判断。同毫秒按追加顺序取最后一笔。传入 `lastActor` 时在定位最后一笔之后筛选执行者，保证后续由 Agent 同步的值不会被算成用户操作。可见性由[语义层](../semantic-layer/README.md)在查询前核对。
 
 `readVersionActors(documentId, versionRefs)` 给文档历史用：每个版本引用一项，同一版本有多条时先取细账、再取最后一条；
 没有记录的版本不在结果里。插件、对话身份的可见规则同上。
