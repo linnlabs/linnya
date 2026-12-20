@@ -37,11 +37,19 @@ function failureNotice(failure: unknown, fallback: DocumentPreviewMessageKey): s
     : resolveCurrentDocumentPreviewMessage(fallback);
 }
 
+export interface DocumentPreviewReadPorts {
+  readonly readReference?: typeof readDocumentReference;
+  readonly readPreview?: typeof readDocumentPreview;
+}
+
 /** App唯一只读预览读取与订阅生命周期；不改正文、引用快照或文件会话。 */
 export function createDocumentPreviewController(
   readTarget: () => DocumentPreviewTarget,
-  currentProjectId: () => string | null
+  currentProjectId: () => string | null,
+  ports?: DocumentPreviewReadPorts
 ) {
+  const readRef = ports?.readReference ?? readDocumentReference;
+  const readPrev = ports?.readPreview ?? readDocumentPreview;
   const state = createDocumentPreviewState();
   let generation = 0,
     disposed = false;
@@ -56,10 +64,10 @@ export function createDocumentPreviewController(
       const identity = target();
       // 同一目标重新读取时旧内容留在原处，读完再替换，否则每次工作区变更都会闪一下；换目标才撤下。
       if (!isSameDocumentPreviewTarget(state.peek()?.target, identity)) state.loading();
-      const presentation = await readDocumentReference(identity);
+      const presentation = await readRef(identity);
       target();
       if (disposed || token !== generation) return;
-      const preview = await readDocumentPreview({
+      const preview = await readPrev({
         ...identity,
         widthPx: 640,
         pixelRatio: Math.min(devicePixelRatio, 2),
