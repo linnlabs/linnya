@@ -38,6 +38,9 @@ const translated: ConversationMessageResolver = (key, params) => {
   if (key === 'conversation.error.auth') return 'translated-auth';
   if (key === 'conversation.error.badRequest') return 'translated-bad-request';
   if (key === 'conversation.error.openCodeSessionRequired') return 'translated-opencode-session-required';
+  if (key === 'conversation.clientNotice.reason.run_runtime_incompatible') {
+    return 'translated-run-runtime-incompatible';
+  }
   return params ? `${key}:${JSON.stringify(params)}` : key;
 };
 
@@ -61,6 +64,17 @@ describe('errorNormalizer', () => {
     expect(result.errorCode).toBe('AGENT_RETIRED');
     expect(result.retryable).toBe(false);
     expect(result.rawMessage).toBe('backend text');
+  });
+
+  it('maps a runtime compatibility rejection to the update guidance notice', () => {
+    const result = normalizeHttpErrorPayload({
+      status: 409,
+      bodyText: JSON.stringify({ success: false, error: 'backend text', error_code: 'RUN_RUNTIME_INCOMPATIBLE' }),
+    }, { resolveMessage: translated });
+
+    expect(result.userMessage).toBe('translated-run-runtime-incompatible');
+    expect(result.errorCode).toBe('RUN_RUNTIME_INCOMPATIBLE');
+    expect(result.retryable).toBe(false);
   });
 
   it('uses localized quota message instead of backend raw Chinese text', () => {

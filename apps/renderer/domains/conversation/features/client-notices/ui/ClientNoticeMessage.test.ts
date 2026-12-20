@@ -56,6 +56,11 @@ it.each<{
     zh: '引用读取失败，消息尚未发送。草稿和引用已保留，请检查引用后重试。',
     en: 'Could not read the references. The message was not sent. Your draft and references are preserved. Check the references and try again.',
   },
+  {
+    failure: { error_kind: 'http', operation: 'continue', http_status: 409, reason_code: 'run_runtime_incompatible' },
+    zh: '应用已更新，这次运行不能从断点恢复。直接发送消息即可继续。',
+    en: "Linnya was updated, so this run can't resume from where it paused. Send a message to continue.",
+  },
 ])('local, saved and reloaded notices keep the same useful message: $zh', async ({ failure, zh, en }) => {
   const id = '3bc05782-a8f4-400b-8a87-ded268962652';
   const command = { notice_id: id, observed_at: 10, ...failure };
