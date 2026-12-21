@@ -3,11 +3,12 @@ import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { formatHostFileLocator } from '@app/schemas/file-locator';
 import express from 'express';
-import { DecisionAnswerResponseSchema, DecisionCardListSchema, DecisionCardSchema } from '@app/schemas/conversation-decisions';
+import { DecisionAnswerResponseSchema, DecisionCardListSchema, DecisionCardSchema, type DecisionAnswerRequest } from '@app/schemas/conversation-decisions';
 import { createProjectLifecycle } from 'src/domains/projects';
 import { runMigrationStep } from 'src/electron-main/services/database/migrations';
 import { createConversationDecisionRouter } from 'src/features/conversation/decisions/conversationDecisionRouter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { controlDecisions } from '../../conversation-control/orchestration/controlDecisions';
 import { createDecisionFixture } from './decisionFixture';
 
 type Fixture = Awaited<ReturnType<typeof createDecisionFixture>>;
@@ -47,7 +48,7 @@ async function createCard(conversationId: string, runId: string, argv = TEXT_CAR
 }
 const choose = (option_id: string, materials_revision: string | null = null) => ({ option_id, note: null, materials_revision });
 
-async function userAnswer(id: string, request = choose('compact'), target = app) {
+async function userAnswer(id: string, request: DecisionAnswerRequest = choose('compact'), target = app) {
   const result = await target.decisions.answerAsUser(id, request);
   if (!result.ok) throw new Error(result.message);
   return result.value;
@@ -646,6 +647,29 @@ describe('外部 Agent 经命令行提的卡', () => {
     const second = await createExternal('tools-2', 'tool-2', [...TEXT_CARD, '--replaces', first]);
     expect(await app.decisions.readCard(first)).toMatchObject({ status: 'replaced', replaced_by: second });
     expect(await app.decisions.listAwaitingUser()).toMatchObject([{ id: second }]);
+  });
+
+  it('在终端等答复：未答时只看到待决定，答复后拿到所选方案并记为已读取；对话里的 Agent 提的卡不能从这里等', async () => {
+    const id = await createExternal('tools-1', 'tool-1');
+    const read = (card: string) => controlDecisions(app.decisions, { schema_version: 1, command: 'decisions', action: 'read_external', id: card }).decision;
+    expect(read(id)).toMatchObject({ status: 'open', answer: null });
+
+    await userAnswer(id, { option_id: 'story', note: '保留旧标题', materials_revision: null });
+    expect(read(id)).toMatchObject({ project_id: fixture.projectId, title: '首页改版方向', status: 'answered',
+      answer: { option: { id: 'story', label: '叙事版' }, note: '保留旧标题' } });
+    expect((await app.decisions.readCard(id))?.answer?.delivery).toBe('delivered');
+    // 已读取只变一次，继续读不能让总览反复刷新。
+    const changes = app.changes.count;
+    read(id);
+    expect(app.changes.count).toBe(changes);
+
+    const none = await createExternal('tools-1', 'tool-2');
+    await userAnswer(none, { option_id: null, note: '两个都不合适', materials_revision: null });
+    expect(read(none)).toMatchObject({ status: 'answered', answer: { option: null, note: '两个都不合适' } });
+
+    const { runId } = await app.startRun('chat', 'run-1');
+    const inside = await createCard('chat', runId);
+    for (const missing of [inside, 'dec_000000000000']) expect(() => read(missing)).toThrow(`No decision card ${missing}`);
   });
 
   it('借用被派出的对话提卡时直接归用户，主控看不到也不能代答', async () => {

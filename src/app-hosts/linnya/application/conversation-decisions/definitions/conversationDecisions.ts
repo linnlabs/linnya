@@ -111,6 +111,11 @@ export interface ConversationDecisions {
   listVisible(caller: DecisionCaller): Promise<readonly DecisionListing[]>;
   /** 外部 Agent 读到已有答复的卡时，同时记下它已读取。 */
   findVisible(caller: DecisionCaller, id: string): Promise<DecisionListing | null>;
+  /**
+   * 外部 Agent 等答复时反复读取，所以不核对材料；读到答复时同样记下已读取。
+   * 不是外部 Agent 提的卡返回 null：那些卡的答复会送回原对话。
+   */
+  readExternal(id: string): StoredDecision | null;
   /** 一段对话里要显示的卡。 */
   listForConversation(conversationId: string): Promise<readonly DecisionCard[]>;
   /** 展开时才读取这一张卡的材料状态。 */

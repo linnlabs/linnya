@@ -1079,6 +1079,7 @@ export async function configureRoutes(
       tools: dependencies.agentToolEnvironment?.toolRuntime ?? defaultToolRuntimePort,
       conversationDirectories: conversationLifecycle.workDirectoryAdmission,
       auditControl: agentRuntime.audit,
+      decisions: conversationDecisions,
       ...(imagePreview ? { attachmentImages: imagePreview } : {}),
     });
     const workbenchPorts = createWorkbenchPorts(db, {

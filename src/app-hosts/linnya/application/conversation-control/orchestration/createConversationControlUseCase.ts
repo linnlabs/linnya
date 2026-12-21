@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import { isNeedsConfirmationCall } from '@app/schemas/linnya-commands';
 import { createHash } from 'node:crypto';
+import { controlDecisions } from './controlDecisions';
 import { controlSkills } from './controlSkills';
 import { controlProjects } from './controlProjects';
 import {
@@ -306,6 +307,7 @@ export function createConversationControlUseCase(
     async execute(request: ConversationControlCommandRequest, connection) {
       switch (request.command) {
         case 'skills': return controlSkills(ports.skills, request.request);
+        case 'decisions': return controlDecisions(ports.decisions, request);
         case 'command_approvals':
           return useCase.commandApprovals(request);
         case 'send':

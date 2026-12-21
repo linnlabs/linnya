@@ -257,6 +257,17 @@ function parseCommand(
         schema_version: CONVERSATION_CONTROL_SCHEMA_VERSION, command: 'skills', request,
       }) };
     }
+    case 'decisions': {
+      // 只有等待在终端里直接用；提卡、查看和撤回走 core_cli，与对话里的内建命令共用一套。
+      const [action, id] = tokens.positionals;
+      if (action !== 'wait') {
+        const inShell = findLinnyaCommand('decisions');
+        usageError(inShell ? describeLinnyaCommandElsewhere(inShell) : 'decisions wait CARD_ID');
+      }
+      assertAllowedOptions(tokens, []);
+      if (!id || tokens.positionals.length !== 2) usageError('decisions wait CARD_ID');
+      return { kind: 'decision-wait', id, pretty };
+    }
     case 'runtime': {
       assertAllowedOptions(tokens, ['workspace', 'api-port', 'qdrant-port', 'allow-external-approval']);
       if (tokens.positionals.length !== 1 || tokens.positionals[0] !== 'start') {

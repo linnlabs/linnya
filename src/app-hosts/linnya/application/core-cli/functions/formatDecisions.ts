@@ -32,7 +32,9 @@ export function formatDecisionCreated(card: DecisionCard, replaced: string | nul
   if (card.external_sender) {
     return [
       `已提交决策卡 ${card.id}「${card.proposal.title}」，等用户在 Linnya 里决定。${replaced ? `原卡 ${replaced} 已失效。` : ''}`,
-      `答复不会自动送到这里，也不要循环查询。告诉用户在 Linnya 的总览里决定，用户说已答复后，或你下次开工时，用 decisions show ${card.id} 读取。`,
+      '告诉用户在 Linnya 的总览里决定，不要循环查询。',
+      `想在答复后自动继续，请在后台运行 linnya decisions wait ${card.id}。用户答复时，它输出答复并结束。写法见 decisions --help。`,
+      `没有在后台等待时，用户说已答复后，或你下次开工时，用 decisions show ${card.id} 读取。`,
       '读到答复之前，不要把推荐方案当成已经选定。',
     ].join('\n') + '\n';
   }

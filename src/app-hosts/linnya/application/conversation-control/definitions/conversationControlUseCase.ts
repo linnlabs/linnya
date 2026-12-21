@@ -1,7 +1,8 @@
 import type { AuditControlPort } from 'src/domains/audit';
 import type { SkillManagementPort } from 'src/features/skills';
+import type { ConversationDecisions } from '../../conversation-decisions';
 import type { ProjectLifecyclePort } from 'src/domains/projects';
-import type { ConversationControlSkillsResponse } from '@app/schemas';
+import type { ConversationControlDecisionsResponse, ConversationControlSkillsResponse } from '@app/schemas';
 import type {
   ConversationControlCommandApprovalsRequest,
   ConversationControlCommandApprovalsResponse,
@@ -246,6 +247,8 @@ export interface ConversationControlAttachmentImagePort {
 
 export interface ConversationControlUseCasePorts {
   readonly skills?: SkillManagementPort;
+  /** 会话运行时没有决策卡时缺省。 */
+  readonly decisions?: Pick<ConversationDecisions, 'readExternal'>;
   readonly attachmentImages?: ConversationControlAttachmentImagePort;
   readonly flow: ConversationControlFlowPort;
   readonly runs: ConversationControlRunPort;
@@ -282,6 +285,7 @@ export interface ConversationControlUseCase {
     request: ConversationControlCommandRequest, connection?: AbortSignal
   ): Promise<
     | ConversationControlSkillsResponse
+    | ConversationControlDecisionsResponse
     | ConversationControlCommandApprovalsResponse
     | ConversationControlSendResponse
     | ConversationControlModelsResponse

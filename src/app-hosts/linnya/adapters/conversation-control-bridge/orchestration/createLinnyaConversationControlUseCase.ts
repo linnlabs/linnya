@@ -67,6 +67,7 @@ interface LinnyaConversationControlUseCaseOwners {
   readonly conversationDirectories: ConversationWorkDirectoryAdmissionPort;
   /** 受管图片读取（已复核账本与内容）；会话运行时没有图片存储时缺省。 */
   readonly attachmentImages?: ConversationControlUseCasePorts['attachmentImages'];
+  readonly decisions?: ConversationControlUseCasePorts['decisions'];
   readonly history: Pick<
     HistoryService,
     | 'listConversations'
@@ -122,6 +123,7 @@ export function createLinnyaConversationControlUseCase(
   });
   return createConversationControlUseCase({
     skills: skillManagement,
+    ...(owners.decisions ? { decisions: owners.decisions } : {}),
     ...(owners.attachmentImages ? { attachmentImages: owners.attachmentImages } : {}),
     flow: {
       start: request => owners.flow.nextDetached(request),

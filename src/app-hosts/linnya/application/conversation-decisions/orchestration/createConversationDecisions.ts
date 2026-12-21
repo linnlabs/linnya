@@ -131,6 +131,10 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
     return { ok: true, value: 'accepted' };
   }
 
+  function noteAnswerRead(decision: StoredDecision): void {
+    if (decision.status === 'answered' && store.markAnswerRead(decision.id, now())) input.onChanged();
+  }
+
   async function listVisible(caller: DecisionCaller): Promise<readonly DecisionListing[]> {
     if (caller.externalSender) {
       const cards = caller.projectId ? await project(store.listExternalByProject(caller.projectId)) : [];
@@ -227,12 +231,19 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
       const decision = store.get(id);
       if (!decision) return null;
       if (isOwnDecision(caller, decision)) {
-        if (caller.externalSender && decision.status === 'answered' && store.markAnswerRead(id, now())) input.onChanged();
+        if (caller.externalSender) noteAnswerRead(decision);
         return { card: await card(id), delegationTitle: null };
       }
       const delegation = delegations.findByConversation(decision.conversationId);
       return delegation && leadAccess(caller)(decision, delegation)
         ? { card: await card(id), delegationTitle: delegation.title } : null;
+    },
+
+    readExternal(id) {
+      const decision = store.get(id);
+      if (!decision?.externalSender) return null;
+      noteAnswerRead(decision);
+      return decision;
     },
 
     listForConversation: async conversationId => project(store.listForConversation(conversationId)),

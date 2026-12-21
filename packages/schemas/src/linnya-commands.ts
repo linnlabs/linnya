@@ -84,6 +84,7 @@ export function formatLinnyaCommandOverview(current: LinnyaCommandEnvironment): 
     "  Plugin commands (linnya-<plugin>, for example linnya-slides) run in the agent's shell;",
     '  from a terminal, run them with: linnya tools call plugin_cli',
     '  From a terminal, run history, diff, restore, needs and decisions with: linnya tools call core_cli --project ID --args-json \'{"argv":["history","workspace:/..."]}\'',
+    '  From a terminal, wait for the answer to a decision card with: linnya decisions wait CARD_ID',
   ].join('\n');
 }
 

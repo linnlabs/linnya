@@ -1,3 +1,4 @@
+import { ConversationControlDecisionsRequestSchema } from './decisions';
 import { ConversationControlSkillsRequestSchema } from './skills';
 import { ConversationControlProjectsRequestSchema } from './projects';
 import { z } from 'zod';
@@ -275,6 +276,7 @@ export const ConversationControlCommandRequestSchema = z.union([
   ConversationControlAuditLevelRequestSchema,
   ConversationControlToolsRequestSchema,
   ConversationControlCommandApprovalsRequestSchema,
+  ConversationControlDecisionsRequestSchema,
 ]);
 
 export type ConversationControlSendRequest = z.infer<

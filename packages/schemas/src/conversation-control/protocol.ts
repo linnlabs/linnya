@@ -24,6 +24,7 @@ export const ConversationControlCapabilitySchema = z.enum([
   'audit_level',
   'tools',
   'command_approvals',
+  'decisions',
 ]);
 
 export type ConversationControlCapability = z.infer<

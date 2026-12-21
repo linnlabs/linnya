@@ -27,6 +27,7 @@ import { reportApprovalNeedingUser } from './reportApprovalNeedingUser';
 import { watchConversationStatus } from './watchConversationStatus';
 import { executeToolCall } from './executeToolCall';
 import { stopConversationRun } from './stopConversationRun';
+import { waitForDecision } from './waitForDecision';
 import { resumeConversationRun } from './resumeConversationRun';
 
 interface RunCliOptions {
@@ -75,6 +76,7 @@ export function linnyaCliUsage(): string {
     '  linnya result <conversation-id> [--run ID]',
     '  linnya audit <conversation-id> [--run ID]',
     '  linnya audit level [off|behavior|response|stream]',
+    '  linnya decisions wait <card-id>   Wait until the user answers a decision card you submitted, then print the answer',
     '  linnya tools list',
     '  linnya tools web <on|off|status>',
     '  linnya tools describe <tool-name>',
@@ -98,7 +100,8 @@ export function linnyaCliUsage(): string {
     '  For pending items, use linnya tools call core_cli --project ID --args-json \'{"argv":["needs","list"]}\'.',
     '  Use ["needs","confirm"] only on explicit user request. Confirm in the Linnya window. Timeout or disconnect withdraws the pending list.',
     '  To ask the user to choose between options, use ["decisions","create",...] with core_cli; run ["decisions","--help"] first. The card waits in Linnya.',
-    '  Answers are not pushed to the terminal. Read them with ["decisions","show","CARD_ID"] after the user answers; do not poll.',
+    '  To continue when the user answers, run "linnya decisions wait CARD_ID" as a background command. It prints the answer and exits 0; exit 6 means the card was withdrawn or replaced.',
+    '  It makes no model calls, has no time limit, and keeps waiting while the App is closed. Otherwise read the answer later with ["decisions","show","CARD_ID"]; do not poll.',
     '  Use tools call core_cli for history, diff and restore. Check history first. Only restore at the user\'s request.',
     '  Example: linnya tools call core_cli --project ID --args-json \'{"argv":["restore","workspace:/deck.slides","--to","1","--yes"]}\'',
     '  Restore creates a new current version and clears failed drafts. Review pending text edits in the app first.',
@@ -213,7 +216,8 @@ export async function runCli(
       return LINNYA_CLI_EXIT.success;
     }
 
-    const client = await (options.connection ?? createConversationControlConnection({ sourceCheckout })).connect();
+    const connection = options.connection ?? createConversationControlConnection({ sourceCheckout });
+    const client = await connection.connect();
     connectionContext = { ...connectionContext, state: 'connected', instance: client.handshake.instance };
     if (invocation.kind === 'skill-write') {
       const content = new TextDecoder('utf-8', { fatal: true }).decode(await readFile(invocation.file));
@@ -247,6 +251,12 @@ export async function runCli(
         limits: client.handshake.limits,
       }, invocation.pretty));
       return LINNYA_CLI_EXIT.success;
+    }
+    if (invocation.kind === 'decision-wait') {
+      const outcome = await waitForDecision({ id: invocation.id, client, connection, sleep: options.sleep });
+      io.write(serialize(outcome.response, invocation.pretty));
+      // 撤回或被替换时没有答复可用，非零退出让 `wait && 后续命令` 停下。
+      return outcome.answered ? LINNYA_CLI_EXIT.success : LINNYA_CLI_EXIT.conflict;
     }
     if (invocation.kind === 'stop') {
       const response = await stopConversationRun({ client, request: invocation.request,
