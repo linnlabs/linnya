@@ -23,11 +23,10 @@ const operationFailure = z.looseObject({
 });
 
 export function createPreloadOperationClient(owner: string, namespace: string) {
-  const api = window.electronAPI;
-  if (!api) throw new Error(`[${owner}] window.electronAPI is not available`);
-
   // Workspace 和块历史的白名单是 preload 暴露的方法，保留原调用绑定和失败回执。
   const request = createIpcClient((channel, ...args) => {
+    const api = window.electronAPI;
+    if (!api) throw new Error(`[${owner}] window.electronAPI is not available`);
     const method: unknown = Reflect.get(api, channel);
     if (typeof method !== 'function') {
       throw new Error(`IPC channel "${channel}" is not a function on electronAPI.`);
