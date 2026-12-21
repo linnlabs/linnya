@@ -228,6 +228,7 @@ export const rendererUiRuntimeEntries = Object.freeze([
     'SearchIcon',
     'SelectObjectIcon',
     'SendToBackIcon',
+    'SequenceIcon',
     'SettingsIcon',
     'ShieldCheckmarkIcon',
     'ShieldErrorIcon',
