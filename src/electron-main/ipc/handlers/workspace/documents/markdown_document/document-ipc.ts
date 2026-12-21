@@ -25,9 +25,10 @@ import { readWorkspaceEditorDocument } from '../../../../../../features/workspac
 import { writeWorkspaceEditorDocument } from '../../../../../../features/workspace/document-editor/orchestration/writeWorkspaceEditorDocument';
 import { createWorkspaceDocumentEditorProviderResolver } from '../../../../../../app-hosts/linnya/adapters/document-editor/createWorkspaceDocumentEditorProviderResolver';
 import {
-  BACKEND_RENDERER_REQUEST_MAILBOX_CONTENT_MAX_BYTES,
-  isBackendRendererJsonValue,
-  type BackendRendererIpcStyleRegistrarPort,
+  checkMarkdownSnapshot,
+  canEncodeMarkdownBytes,
+  type BackendRendererRequestRegistryPort,
+  createBackendRendererIpcStyleRegistrar,
 } from '../../../../../../app-hosts/linnya/adapters/backend-renderer-requests';
 
 const logger = new Logger('DocumentIPC');
@@ -37,10 +38,11 @@ type MarkdownDocumentRuntimeOwner = {
 
 export function registerMarkdownDocumentHandlers(
   runtimeOwner: MarkdownDocumentRuntimeOwner,
-  ipcMain: BackendRendererIpcStyleRegistrarPort,
+  registry: BackendRendererRequestRegistryPort,
 ): void {
   logger.info('🔌 [IPC-LIFECYCLE] REGISTER | Registering Document IPC handlers (with type routing)...');
 
+  const ipcMain = createBackendRendererIpcStyleRegistrar(registry);
   const services = runtimeOwner.getServices();
   const databaseService = services.databaseService;
   const workspaceMutationPublisher = createWorkspaceMutationPublisher();
@@ -73,9 +75,8 @@ export function registerMarkdownDocumentHandlers(
       });
 
       const response = { success: true, data: result };
-      // 跨 Main 和 contextBridge 逐节点复制长文代价高。先按原响应检查完整图的容量和类型，
-      // 只有主动接收字节的会话才合并传输；带扩展值的结果仍由通用 codec 处理。
-      if (acceptJsonBytes === true && result.versionNumber !== undefined && isBackendRendererJsonValue(response)) {
+      // 分片在同一 mailbox 内交付，编辑器已接受对象与 UTF-8 两种结果。
+      if (acceptJsonBytes === true && result.versionNumber !== undefined && canEncodeMarkdownBytes(response)) {
         return { success: true, data: Buffer.from(JSON.stringify(result)) };
       }
       return response;
@@ -122,7 +123,7 @@ export function registerMarkdownDocumentHandlers(
     }
   });
 
-  ipcMain.handle('workspace:commit-markdown-revision', async (_event, input: unknown) => {
+  registry.handleWithContext('workspace:commit-markdown-revision', async (context, input: unknown) => {
     try {
       const request = MarkdownRevisionRequestSchema.parse(input);
       const db = databaseService.getDb();
@@ -136,17 +137,11 @@ export function registerMarkdownDocumentHandlers(
         });
       };
       const result = 'rootIndex' in request
-        ? service.commitRootEdit(request, (snapshot, contentJson) => {
-            // 只回传一块也必须保证下一次完整打开仍能通过传输预算。
-            if (!isBackendRendererJsonValue({ success: true, data: snapshot })) throw new Error('Markdown snapshot is not JSON');
-            // 重开时只有 data 会编码成二进制。用已入库的规范 JSON 替换 null 的长度，避免再序列化整篇长文。
-            const envelope = JSON.stringify({ ...snapshot, content: null });
-            const bytes = Buffer.byteLength(envelope) - 'null'.length + Buffer.byteLength(contentJson);
-            if (bytes > BACKEND_RENDERER_REQUEST_MAILBOX_CONTENT_MAX_BYTES) {
-              throw new Error('Markdown 快照超过桌面传输容量上限');
-            }
-          }, recordChange)
-        : await service.commitEditorRevision(request, recordChange);
+        ? service.commitRootEdit(request, checkMarkdownSnapshot, recordChange)
+        : await service.commitEditorRevision(request, recordChange, {
+            signal: context?.signal,
+            checkSnapshot: (snapshot, json) => checkMarkdownSnapshot(snapshot, json, 'commit'),
+          });
       if ('status' in result && result.status === 'stale') return { success: true, data: result };
       const event = createWorkspaceDocumentUpdatedEvent({
         node, mutationKind: 'version', versionNumber: result.versionNumber, source: 'user',

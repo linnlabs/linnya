@@ -56,7 +56,10 @@ Citation 窗口只接收实际取得的正文，不包含截断提示。正文�
 
 `MarkdownDocumentService.saveNewVersion()` 是正文版本进入 SQLite 前的强制闸门：先执行完整 schema 校验和规范化，再保存规范化后的 JSON；`readMarkdownVfsContent()` 和 `getDocument()` 读回时也重复校验。块历史快照通过 `validateBlockHistoryContentJson()` 使用同一 schema，并要求快照的 `rootBlock.id` 与目标块一致；BlockHistory 的查询路径也会重新校验已存快照。旧格式不做兼容或降级。
 
-编辑器通过 `getEditorSnapshot()` 从同一条版本记录读取正文和版本号。每次重新读库，解析结构、校验块身份，并另取当前 Pending。只有通过完整 schema 校验且规范化后与数据库文本完全一致的正文，才能在同一数据库连接内按 SHA-256 复用校验结果。普通编辑器保存完成后，严格校验且已规范化的入库 JSON 也登记同一摘要。最多保存最近八份摘要，不保留正文、节点或视图。内容变化即使版本号没变也要重新验证。DocumentView 与 file-style 写入准备仍经 `getDocument()` 完整校验。
+编辑器通过 `getEditorSnapshot()` 从同一次 SQLite 只读快照取得正文、版本号和 Pending，解析结构、校验块身份。只有通过完整 schema 校验且规范化后与数据库文本完全一致的正文，才能在同一数据库连接内按 SHA-256 复用校验结果。普通编辑器保存完成后，严格校验且已规范化的入库 JSON 也登记同一摘要。最多保存最近八份摘要，不保留正文、节点或视图。内容变化即使版本号没变也要重新验证。DocumentView 与 file-style 写入准备仍经 `getDocument()` 完整校验。
+
+超过通用 JSON 节点预算的编辑器快照及整篇修订提交，沿用原有文档入口，由 [Host 传输层](../../app-hosts/linnya/adapters/backend-renderer-requests/README.md) 按根块分片。分片只发生在 App Server 与 Main 之间。版本与 Pending 同属一次快照，正文不跨版本拼接。业务层只接收完整文档，仍按原 schema、预期版本及修订身份校验。
+
 `getDocument()` 读不出时按两类抛 `MarkdownDocumentContentError`：正文不是合法 JSON 为 `unreadable`，能解析但不符合格式为 `invalid_format`。它只影响这一篇，目录与其他文档照常可用；读取 IPC 把它投影成对应的用户消息键，编辑器据此说明原因，不显示成空文档。真实数据库夹具见 `app-hosts/linnya/adapters/document-editor/__tests__/damagedDocumentIsolation.integration.test.ts`。
 早期把原文存进 `baseBlock.attrs.rawMarkdownSource` 的占位正文不是合法属性，按旧格式拒绝加载；新建文档始终先编译为结构化 JSON 再提交。
 
@@ -255,4 +258,4 @@ Agent 文件接口不变。引用、链接、图片、批注不扫描 HTML 源�
 
 长文单块编辑可通过原修订提交入口缩小传输范围。后端在同一事务内读取最新严格快照、检查版本与空 Pending，按位置和旧块原文核对后才替换。过期时不写入，由会话读取最新快照合并。正式文法为相互独立的 rootBlock 序列，旧正文由存储层从当前版本严格读取，新块用同一文档 schema 独立校验并规范化。只允许原位置同身份替换，未变块沿用已验证结果。整篇仍检查块身份、修订标记、可重开容量、图片与引用，复用编辑器保存的版本、投影、清理及变更事务。若将来文法引入相邻块约束，需要同步调整这条路径。回执只带规范化后的根块和版本。保存错误直接交回调用方。
 
-单块提交的可重开检查由 Host 在事务内执行。结构预算按完整响应检查，字节预算按下次读取的 UTF-8 快照检查。复用本次保存生成的规范正文 JSON，连同实际版本号和空 Pending 清单计量。任一项超限都撤销本次更改，不发布变更通知。
+Host 在写事务提交前检查最终正文、实际版本号和剩余 Pending 能否通过下次编辑器读取的结构与字节预算。整篇修订还要能回传完整结果。分片时计入版本头和所有页，普通单块保存复用规范正文 JSON 按 UTF-8 快照计量。编辑器整篇保存、单块保存、修订决策及文件工具新建和更新任一检查失败，均撤销本次写入，不发布变更。修订异步准备阶段接收请求取消信号。同步事务一旦开始，提交或回滚均由事务负责，响应传输中断不会撤销已提交的版本。

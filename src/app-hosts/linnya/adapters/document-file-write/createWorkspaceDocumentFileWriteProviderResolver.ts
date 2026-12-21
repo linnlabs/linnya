@@ -1,3 +1,4 @@
+import { checkMarkdownSnapshot } from '../backend-renderer-requests';
 import { getMarkdownDocumentReferences, projectMarkdownReferenceContent, projectMarkdownReferencePendings, buildMarkdownReferenceReadProjection } from '../../../../domains/markdown/features/document-references';
 import { getMarkdownDocumentReferenceRuntime } from '../../application/markdown-document-references';
 import { createMarkdownDocumentStore } from '../../application/markdown-image-assets';
@@ -135,6 +136,7 @@ function createMarkdownFileWriteProvider(params: {
       });
       const referenced = await prepareMarkdownDocumentReferences({ port: references, readerId, sourceDocumentId: request.identity.documentId, sourceKey: snapshot.sourceKey, existingContent: documentStore.getDocument(request.identity.documentId), pendings: documentStore.getPendingRevisions(request.identity.documentId), targetText: prepared.targetText, pendingMetaByMarkdown: prepared.pendingMetaByMarkdown });
       const write = await writeMarkdownDocumentFromText({
+        checkSnapshot: checkMarkdownSnapshot,
         projectPendings: pendings => projectMarkdownReferencePendings(references, request.identity.documentId, pendings),
         projectContent: content => projectMarkdownReferenceContent(references, request.identity.documentId, content).content,
         assertReferenceBindings: () => references.assertBindings({ sourceDocumentId: request.identity.documentId, bindings: referenced.bindings }),

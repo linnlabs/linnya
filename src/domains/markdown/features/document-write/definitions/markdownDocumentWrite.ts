@@ -1,4 +1,4 @@
-import type { PendingRevisionMetadata } from '../../pending-revisions';
+import type { PendingRevision, PendingRevisionMetadata } from '../../pending-revisions';
 import type { DocumentVersion } from '../../document-storage';
 import type { MarkdownDocJson } from '../../normalization/runtime';
 import type { TextCharacterMetrics } from '@app/schemas';
@@ -66,12 +66,12 @@ export interface MarkdownDocumentWriteStore {
   getDocument(documentId: string): MarkdownDocJson;
   getLatestVersion(documentId: string): DocumentVersion | null;
   updateDocument(documentId: string, content: MarkdownDocJson): DocumentVersion;
-  getPendingRevisions(documentId: string): Array<{
-    readonly target_block_id: string;
-    readonly new_markdown: string | null;
-    readonly operation?: 'insert' | 'update' | 'delete' | null;
-    readonly meta_json: string | null;
-  }>;
+  getPendingRevisions(documentId: string): PendingRevision[];
+  getEditorSnapshot(documentId: string): {
+    readonly content: MarkdownDocJson;
+    readonly versionNumber: number;
+    readonly pendings: PendingRevision[];
+  };
   runInTransaction<T>(fn: () => T): T;
   insertEmptyBlockAfter(documentId: string, anchorBlockId: string | null, newBlockId: string): void;
   clearPendingRevision(documentId: string, blockId: string): number;

@@ -79,6 +79,10 @@ export class PendingRevisionApplyService {
   async commitEditorRevision(
     request: MarkdownRevisionCommit,
     onChange?: (before: number, after: number) => void,
+    options?: {
+      readonly signal?: AbortSignal;
+      readonly checkSnapshot?: (snapshot: CommittedMarkdownRevision, contentJson?: string) => void;
+    },
   ): Promise<CommittedMarkdownRevision> {
     const initial = this.readInitial(request);
     const initialDoc = initial.document;
@@ -94,6 +98,7 @@ export class PendingRevisionApplyService {
             document: baseline,
             pendings: replaced,
             importer: this.importer,
+            signal: options?.signal,
             hydrateReferences: (content, metadata) =>
               this.markdownService.hydratePendingDocumentReferences(content, metadata),
           })
@@ -105,6 +110,7 @@ export class PendingRevisionApplyService {
     >();
     if (decision?.mode === 'resolve' && decision.remainingMarkdown !== null) {
       for (const pending of selected) {
+        options?.signal?.throwIfAborted();
         const imported = await importPendingMarkdownRootBlock(
           decision.remainingMarkdown, this.importer, parsePendingMetadata(pending.meta_json),
         );
@@ -119,7 +125,9 @@ export class PendingRevisionApplyService {
       }
     }
 
-    return this.commitPrepared({ request, initial, baseline, selected, decision, replaced, prepared, remaining }, onChange);
+    // 等待异步导入时窗口可能已经关闭。只在同步写事务开始之前接纳取消。
+    options?.signal?.throwIfAborted();
+    return this.commitPrepared({ request, initial, baseline, selected, decision, replaced, prepared, remaining }, onChange, options?.checkSnapshot);
   }
 
   /**
@@ -158,6 +166,7 @@ export class PendingRevisionApplyService {
       readonly remaining: ReadonlyMap<string, { readonly markdown: string; readonly metadata: PendingRevisionMetadata }>;
     },
     onChange?: (before: number, after: number) => void,
+    checkSnapshot?: (snapshot: CommittedMarkdownRevision, contentJson?: string) => void,
   ): CommittedMarkdownRevision {
     const { request, baseline, selected, decision, replaced, prepared, remaining } = input;
     const initialVersion = input.initial.version;
@@ -223,15 +232,18 @@ export class PendingRevisionApplyService {
       });
 
       const latestVersionNumber = committed.latestVersion?.version_number ?? version.version_number;
-      // 用户接受或拒绝也会改变提议，正文版本可能保持原值。
-      if (latestVersionNumber !== version.version_number || selected.length > 0) {
-        onChange?.(version.version_number, latestVersionNumber);
-      }
-      return {
+      const snapshot = {
         content: committed.documentContent,
         pendingRevisions: projectMarkdownEditorPendingRevisions(committed.pendingRevisions),
         versionNumber: latestVersionNumber,
       };
+      // 决策可能扩展正文，也可能只更新 Pending。校验最终结果失败时，两者必须一起撤销。
+      checkSnapshot?.(snapshot, committed.latestVersion?.content_json);
+      // 用户接受或拒绝也会改变提议，正文版本可能保持原值。
+      if (latestVersionNumber !== version.version_number || selected.length > 0) {
+        onChange?.(version.version_number, latestVersionNumber);
+      }
+      return snapshot;
     });
   }
 

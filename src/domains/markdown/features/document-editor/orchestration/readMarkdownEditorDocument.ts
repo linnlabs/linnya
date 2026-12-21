@@ -6,10 +6,6 @@ export async function readMarkdownEditorDocument(params: {
   readonly documentId: string;
   readonly documentStore: MarkdownDocumentService;
 }): Promise<MarkdownEditorDocumentReadResult> {
-  return {
-    ...params.documentStore.getEditorSnapshot(params.documentId),
-    pendingRevisions: projectMarkdownEditorPendingRevisions(
-      params.documentStore.getPendingRevisions(params.documentId),
-    ),
-  };
+  const { content, versionNumber, pendings } = params.documentStore.getEditorSnapshot(params.documentId);
+  return { content, versionNumber, pendingRevisions: projectMarkdownEditorPendingRevisions(pendings) };
 }

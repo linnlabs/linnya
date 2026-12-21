@@ -519,6 +519,24 @@ describe('PendingRevisionApplyService', () => {
     expect(markdownService.getPendingRevisions(documentId)).toHaveLength(2);
   });
 
+  it('解析部分决策时会话已结束，保留原正文和完整 Pending', async () => {
+    const { markdownService, documentId, db } = setup(doc([rootBlock('b1', 'old')]));
+    try {
+      pending(markdownService, documentId, 'b1', 'new', 'update');
+      const controller = new AbortController();
+      const apply = new PendingRevisionApplyService(markdownService, async markdown => {
+        controller.abort(new Error('closed'));
+        return { docJson: doc([rootBlock('b1', markdown)]), blockEvents: [] };
+      });
+      const before = markdownService.getEditorSnapshot(documentId);
+      await expect(apply.commitEditorRevision({
+        ...editorRequest(markdownService, documentId),
+        decision: { mode: 'resolve', blockId: 'b1', remainingMarkdown: 'remaining' },
+      }, undefined, { signal: controller.signal })).rejects.toThrow('closed');
+      expect(markdownService.getEditorSnapshot(documentId)).toEqual(before);
+    } finally { db.close(); }
+  });
+
   it('预解析失败时不更新正文也不清 pending', async () => {
     const { markdownService, documentId } = setup(doc([rootBlock('b1', 'old')]));
     const failingImporter: MarkdownImporter = async () => {
