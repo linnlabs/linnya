@@ -21,7 +21,7 @@ import { workbenchHandledSample } from '@/domains/workbench/testing/workbenchHan
 import { workbenchScenarios } from '@/domains/workbench/testing/workbenchScenarios';
 
 const SCENARIOS = [
-  'busy', 'allHandled', 'partial', 'empty', 'quiet', 'noTable', 'longText', 'thirtyNeeds', 'twentyFiveProjects',
+  'busy', 'allHandled', 'partial', 'tasksOff', 'empty', 'quiet', 'noTable', 'longText', 'thirtyNeeds', 'twentyFiveProjects',
   'fortyRows', 'truncated',
 ] as const;
 export type WorkbenchFixtureScenarioName = typeof SCENARIOS[number];

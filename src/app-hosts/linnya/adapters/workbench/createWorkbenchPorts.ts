@@ -6,6 +6,7 @@ import { createSqliteProgressDocumentStore, createSqliteProjectStatusStore, crea
 import { readInteractionReplies } from '../persistence/event-store';
 import { readUserDecisionAnswers } from '../persistence/conversation-decisions';
 import { SQLiteRunRegistryStore } from '../persistence/run-registry';
+import { listInactiveWorkItemFormats } from '../../plugin-registry/formatOwnershipCatalog';
 import { getEnabledProjectWorkItems } from '../../plugin-registry/registeredContributions';
 import type { WorkbenchPorts } from '../../application/workbench';
 import { readProgressDocumentText } from './readProgressDocumentText';
@@ -28,6 +29,8 @@ export function createWorkbenchPorts(
     readDecisionAnswers: (before, limit) => readUserDecisionAnswers(db, before, limit),
     loadRun: runId => registry.loadRecord(runId),
     workItems: getEnabledProjectWorkItems,
+    inactiveTaskPlugins: () => new Map(listInactiveWorkItemFormats().flatMap(({ nodeType, pluginName, installed }) =>
+      reader.listProjectIdsWithDocuments(nodeType).map(projectId => [projectId, { name: pluginName, installed }] as const))),
     countOutputs: (projectIds, since) => countRecentProjectOutputs(db, projectIds, since),
     readOutputs: (projectIds, perProject) => readRecentProjectOutputs(db, projectIds, perProject),
     readRunOutputs: rootRunIds => readRunOutputEntries(db, rootRunIds),

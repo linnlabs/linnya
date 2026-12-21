@@ -1,7 +1,7 @@
 <!-- 各状态的任务数。没设任务表和没读到要说清楚，不能显示成 0。 -->
 <template>
   <p v-if="tasks.state !== 'ready'" class="workbench-counts__none" data-testid="workbench-task-state">
-    {{ tasks.state === 'no_table' ? workbenchMessage('workbench.tasks.none') : unavailableText }}
+    {{ missingTasksText(tasks, workbenchMessage) }}
   </p>
   <dl v-else class="workbench-counts" data-testid="workbench-task-counts">
     <div v-for="item in items" :key="item.key" class="workbench-counts__item" :class="{ 'is-zero': item.count === 0 }">
@@ -14,12 +14,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { WorkbenchTaskCounts, WorkbenchTasks } from '@app/schemas/workbench';
-import { useTasksUnavailableText } from './useTasksUnavailableText';
+import { missingTasksText } from '../functions/taskAvailability';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
 
 const props = defineProps<{ readonly tasks: WorkbenchTasks }>();
 const { workbenchMessage } = useWorkbenchLocalization();
-const unavailableText = useTasksUnavailableText();
 
 const ORDER: readonly (keyof WorkbenchTaskCounts)[] = ['triage', 'todo', 'doing', 'review', 'done'];
 

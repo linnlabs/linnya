@@ -2,8 +2,15 @@ import { hasStaleDecisionMaterials, type DecisionCard } from '@app/schemas/conve
 import type { WorkbenchNeed, WorkbenchProject } from '@app/schemas/workbench';
 import type { WorkbenchBatch, WorkbenchBatchItem, WorkbenchBatchResult, WorkbenchBatchSkipReason } from '@app/schemas/workbench-batch';
 import { NeedsRequestError, type BatchPlan, type BatchSelection, type NeedsReport } from '../definitions/workbenchBatch';
+import type { InactiveTaskPlugin } from '../definitions/workbenchPorts';
 
 type NeedsProject = Pick<WorkbenchProject, 'name' | 'project_id' | 'needs'>;
+
+/** 只看当前项目：其他项目的情况不交给命令端。 */
+export function inactiveTaskPlugin(projects: readonly Pick<WorkbenchProject, 'project_id' | 'tasks'>[], projectId: string): InactiveTaskPlugin | null {
+  const tasks = projects.find(project => project.project_id === projectId)?.tasks;
+  return tasks?.state === 'plugin_off' ? { name: tasks.plugin_name, installed: tasks.installed } : null;
+}
 
 /** 先在当前项目解释参数，不能通过 --except / --choose 试探其他项目是否存在某个编号。 */
 export function selectBatchNeeds(projects: readonly NeedsProject[], projectId: string, selection?: BatchSelection) {
@@ -71,7 +78,7 @@ export function buildBatchPlan(
   return { items, skipped, decisions, kinds };
 }
 
-export function reportNeeds(plan: BatchPlan, projectId: string, state: NeedsReport['state'], result?: WorkbenchBatchResult): NeedsReport {
+export function reportNeeds(plan: BatchPlan & Pick<NeedsReport, 'inactiveTaskPlugin'>, projectId: string, state: NeedsReport['state'], result?: WorkbenchBatchResult): NeedsReport {
   const entries: NeedsReport['entries'][number][] = [];
   const outcomes = new Map(result?.results.map(entry => [entry.id, entry.outcome]));
   for (const item of plan.items) {
@@ -86,7 +93,8 @@ export function reportNeeds(plan: BatchPlan, projectId: string, state: NeedsRepo
     if (!kind) throw new Error('缺少待处理项类型');
     entries.push({ id: item.id, title: item.title, kind, action: item.reason });
   }
-  return { entries, otherProjects: plan.items.length + plan.skipped.length - entries.length, state };
+  return { entries, otherProjects: plan.items.length + plan.skipped.length - entries.length, state,
+    inactiveTaskPlugin: plan.inactiveTaskPlugin };
 }
 
 export function selectedBatchItems(items: WorkbenchBatchItem[], ids: string[] | null) {

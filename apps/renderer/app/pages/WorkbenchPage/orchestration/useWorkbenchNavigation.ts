@@ -29,6 +29,9 @@ export function useWorkbenchNavigation() {
       case 'project':
         await navigation.openProjectOverview(target.projectId);
         return;
+      case 'plugins':
+        await navigation.openPluginStore();
+        return;
       case 'scheduled-task':
         await navigation.openScheduledTasks({ projectId: target.projectId, scheduledTaskId: target.scheduledTaskId });
         return;

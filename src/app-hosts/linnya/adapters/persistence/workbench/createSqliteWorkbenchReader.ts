@@ -54,6 +54,12 @@ export function createSqliteWorkbenchReader(db: Database.Database) {
       `).all();
     },
 
+    listProjectIdsWithDocuments(nodeType: string): string[] {
+      return db.prepare<[string], string>(
+        'SELECT DISTINCT project_id FROM workspace_nodes WHERE type = ? AND deleted_at IS NULL AND project_id IS NOT NULL',
+      ).pluck().all(nodeType);
+    },
+
     readRunFacts(runIds: readonly string[]): Map<string, WorkbenchRunFacts> {
       const rows = db.prepare<[string], RunFactsRow>(`
         SELECT runs.id, runs.agent_spec_id AS agentId,

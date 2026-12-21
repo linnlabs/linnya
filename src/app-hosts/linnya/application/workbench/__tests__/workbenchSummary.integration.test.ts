@@ -285,12 +285,16 @@ describe('需要你', () => {
 });
 
 describe('来源隔离', () => {
-  it('没有任务表、任务来源停用、读取失败三种情况分得开', async () => {
+  it('没有任务表、任务插件没启用、读取失败三种情况分得开', async () => {
     const none = await read();
     expect([none.project.tasks.state, none.summary.unavailable]).toEqual(['no_table', []]);
     workItems = () => [];
-    const disabled = await read();
-    expect([disabled.project.tasks.state, disabled.summary.unavailable]).toEqual(['unavailable', []]);
+    const unused = await read();
+    expect([unused.project.tasks.state, unused.summary.unavailable]).toEqual(['no_table', []]);
+    const inactiveTaskPlugins = () => new Map([[projectId, { name: '任务表', installed: false }]]);
+    const disabled = await read({ inactiveTaskPlugins });
+    expect([disabled.project.tasks, disabled.summary.unavailable]).toEqual([{ state: 'plugin_off', plugin_name: '任务表', installed: false }, []]);
+    expect(disabled.summary.projects.find(project => project.project_id === otherId)?.tasks.state).toBe('no_table');
     workItems = () => [{ readHandled: () => [], review: noReview, read() { throw new Error('broken'); } }];
     const broken = await read();
     expect([broken.project.tasks.state, broken.summary.unavailable]).toEqual(['unavailable', ['tasks']]);

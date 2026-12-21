@@ -10,6 +10,7 @@
       <span>{{ problem }}</span>
       <BaseButton v-if="failed" variant="plain" size="sm" @click="loadNext">{{ t('workbench.retry') }}</BaseButton>
     </div>
+    <OverviewTaskPluginNote :tasks="findInactiveTasks(summary.projects)" message="workbench.handled.tasksOff" @open="target => emit('open', target)" />
     <div ref="scroll" class="workbench-activity__scroll" data-linnya-scrollbar="large">
       <div>
         <p v-if="pages.length && !days.length && !problem" class="workbench-empty">{{ t('workbench.handled.empty') }}</p>
@@ -47,10 +48,12 @@ import { BaseButton, IconButton, MiddleTruncateText, SkeletonRows, useEscapeLaye
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import type { WorkbenchTarget } from '../definitions/workbenchPresentation';
 import { activityDayText } from '../functions/activityRangeText';
+import { findInactiveTasks } from '../functions/taskAvailability';
 import { useHandledNeeds } from '../orchestration/useHandledNeeds';
 import { useWorkbenchViewStore } from '../store/workbenchViewStore';
 import LoadMoreTail from './LoadMoreTail.vue';
 import OverviewNeedIcon from './OverviewNeedIcon.vue';
+import OverviewTaskPluginNote from './OverviewTaskPluginNote.vue';
 import { useScrollRestore } from './useScrollRestore';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
 

@@ -1,6 +1,12 @@
 import { createWorkbenchBatches } from 'src/app-hosts/linnya/application/workbench';
+import { formatNeeds } from 'src/app-hosts/linnya/application/core-cli/functions/needsCommand';
+import { clearPluginRuntimeStateForTests, setPluginRuntimeStateForTests } from 'src/app-hosts/linnya/plugin-registry/pluginRuntimeState';
+import { backendPluginRegistry } from 'src/app-hosts/linnya/plugin-registry/registry';
 import { WorkbenchBatchPendingSchema, WorkbenchBatchResultSchema } from '@app/schemas/workbench-batch';
 import assert from 'node:assert/strict';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { dispatchRecordClaimRevocation } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
 import { createHostSemanticLayer } from 'src/app-hosts/linnya/application/semantic-schema';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
@@ -19,6 +25,7 @@ import { openBaseRecords } from '../base/src/backend/adapters/baseHost';
 import { setColumnValues } from '../base/src/backend/features/gridOperations/setColumnValues';
 import { readManagementWindow } from '../base/src/backend/features/projectManagement/taskWindow';
 import { projectWorkItems } from '../base/src/backend/features/projectManagement/workItems';
+import { basePluginMeta } from '../base/src/shared/manifest/basePlugin';
 import { claimEndNotice } from '../base/src/shared/features/tasks/claimEndNotice';
 import { taskTable } from './fixtures/baseTaskTable';
 
@@ -462,4 +469,55 @@ it('一并确认只通过用户勾选且版本仍相同的待审核任务，逐�
       { kind: 'task', record_id: approve, outcome: 'approved' },
       { kind: 'task', record_id: manual, outcome: 'returned' },
     ]);
+});
+
+it('停用、卸载表格插件后说明任务未计入，不说成没有待办；没有表格的项目不受影响，重新启用后恢复', async ({ onTestFinished }) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const { db, roles, projectId } = p;
+  const emptyId = createProjectLifecycle(db).create({ name: '没有表格的项目' });
+  p.seed({ [roles.status]: p.review, [roles.instructions]: '第一章' });
+  backendPluginRegistry.clear();
+  backendPluginRegistry.register({ meta: basePluginMeta });
+  onTestFinished(() => { backendPluginRegistry.clear(); clearPluginRuntimeStateForTests(); });
+  let enabled = false;
+  setPluginRuntimeStateForTests({ installedPluginIds: ['base'] });
+  const ports = {
+    ...taskWorkbenchPorts(db, (_, error) => { throw error; }),
+    workItems: () => enabled ? [projectWorkItems(() => db, openBaseRecords)] : [],
+  };
+  const unused = async (): Promise<never> => { throw new Error('没有决策卡'); };
+  const batches = createWorkbenchBatches({ ports, decisions: { readCard: unused, answerAsUser: unused },
+    onChanged: vi.fn(), notify: async () => undefined });
+  const api = await startWorkbenchHttp(ports, batches);
+  onTestFinished(api.close);
+  const tasks = async () => new Map(WorkbenchSummarySchema.parse(await (await api.request('/summary')).json())
+    .projects.map(project => [project.project_id, project.tasks]));
+  const list = async (id: string) => formatNeeds(await batches.list(id, new AbortController().signal));
+
+  const off = await tasks();
+  expect(off.get(projectId)).toEqual({ state: 'plugin_off', plugin_name: '多维表格', installed: true });
+  expect(off.get(emptyId)).toEqual({ state: 'no_table' });
+  expect(await list(projectId)).toContain('当前项目的任务待办未计入：需要“多维表格”插件，目前未启用');
+  expect(await list(emptyId)).not.toContain('多维表格');
+
+  // 卸载并重启后插件不再加载，只剩安装包里的清单认得这种文件。
+  const bundledRoot = mkdtempSync(join(tmpdir(), 'bundled-plugins-'));
+  onTestFinished(() => rmSync(bundledRoot, { recursive: true, force: true }));
+  mkdirSync(join(bundledRoot, 'base'));
+  copyFileSync(new URL('../base/plugin.json', import.meta.url), join(bundledRoot, 'base/plugin.json'));
+  vi.stubEnv('LINNYA_RESOLVED_BUNDLED_PLUGIN_ROOT', bundledRoot);
+  onTestFinished(() => { vi.unstubAllEnvs(); });
+  backendPluginRegistry.clear();
+  setPluginRuntimeStateForTests({});
+  const removed = await tasks();
+  expect(removed.get(projectId)).toEqual({ state: 'plugin_off', plugin_name: '多维表格', installed: false });
+  expect(removed.get(emptyId)).toEqual({ state: 'no_table' });
+  expect(await list(projectId)).toContain('需要“多维表格”插件，目前未安装');
+
+  enabled = true;
+  setPluginRuntimeStateForTests({ enabledPluginIds: ['base'] });
+  expect((await tasks()).get(projectId)?.state).toBe('ready');
+  expect(await list(projectId)).toContain('第一章');
+  expect(await list(projectId)).not.toContain('未计入');
 });

@@ -83,6 +83,11 @@ export interface UserDecisionAnswer extends Pick<StoredDecision, 'id' | 'convers
   readonly answer: NonNullable<StoredDecision['answer']>;
 }
 
+export interface InactiveTaskPlugin {
+  readonly name: string;
+  readonly installed: boolean;
+}
+
 export interface WorkbenchPorts {
   readonly now: () => number;
   readonly listProjectIds: () => readonly string[];
@@ -104,6 +109,8 @@ export interface WorkbenchPorts {
   readonly listSchedules: () => readonly ScheduledTaskRecord[];
   /** 每次读取或审核都重查已启用的插件，避免把操作转交给已停用的来源。 */
   readonly workItems: () => readonly ProjectWorkItemContribution[];
+  /** 有任务文件、但提供任务的插件没启用或没安装的项目。这些任务不在 `workItems` 里，不能当成没有。 */
+  readonly inactiveTaskPlugins: () => ReadonlyMap<string, InactiveTaskPlugin>;
   readonly countOutputs: (projectIds: readonly string[], since: number) => ReadonlyMap<string, number>;
   readonly readOutputs: (projectIds: readonly string[], perProject: number) => readonly RecentProjectOutput[];
   /** 每个根运行的逐笔登记按时间升序，才能逐段归属并排除等用户时的改动。 */

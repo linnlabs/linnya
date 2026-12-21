@@ -5,8 +5,10 @@ import { useNotificationStore } from '@/app/notification';
 import { confirm } from '@/shared/composables/confirmDialog';
 import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
 import { normalizePluginRuntimeUserError } from '@/app/plugins/definitions/pluginRuntimeErrors';
+import type { ReadPluginTaskImpact } from '../definitions/pluginTaskImpact';
 import { canUninstallPlugin } from '../functions/pluginStorePresentation';
 import { usePluginStoreLocalization } from '../ui/usePluginStoreLocalization';
+import { describePluginTaskImpact } from './describePluginTaskImpact';
 import type { usePluginStoreOperations } from './usePluginStoreOperations';
 import { usePluginRemoteInstallView } from './usePluginRemoteInstallView';
 
@@ -15,6 +17,7 @@ export function usePluginUninstallFlow(input: {
   readonly operations: ReturnType<typeof usePluginStoreOperations>;
   readonly selectedDetail: Readonly<Ref<PluginStoreListItem | null>>;
   readonly refreshSelectedPluginDetail: (pluginId: PluginId) => Promise<void>;
+  readonly readTaskImpact?: ReadPluginTaskImpact;
 }) {
   const { operations, selectedDetail, refreshSelectedPluginDetail } = input;
   const pluginsStore = useEnabledPluginsStore();
@@ -34,11 +37,11 @@ export function usePluginUninstallFlow(input: {
       deleteDataChecked.value = false;
       return;
     }
+    const impact = await describePluginTaskImpact(item, 'uninstall', input.readTaskImpact, pluginStoreMessage);
+    const message = pluginStoreMessage('pluginStore.confirm.uninstall', { pluginName: item.meta.name });
     const confirmed = await confirm({
       title: pluginStoreMessage('pluginStore.dialog.uninstallTitle'),
-      message: pluginStoreMessage('pluginStore.confirm.uninstall', {
-        pluginName: item.meta.name,
-      }),
+      message: impact ? `${message}\n${impact}` : message,
       confirmText: pluginStoreMessage('pluginStore.action.uninstall'),
       isDangerousAction: true,
     });

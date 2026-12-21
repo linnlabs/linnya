@@ -1,8 +1,9 @@
 <template>
   <OverviewHandledPage v-if="view.handledScroll !== null" :summary="summary" @open="target => emit('open', target)" />
   <OverviewSplit v-else :selected="active?.item.key ?? null">
+    <OverviewTaskPluginNote :tasks="inactiveTasks" message="workbench.needs.tasksOff" @open="target => emit('open', target)" />
     <p v-if="!items.length" class="workbench-empty" :data-testid="uncertain ? 'workbench-needs-unread' : 'workbench-needs-empty'">
-      {{ workbenchMessage(uncertain ? 'workbench.needs.unread' : 'workbench.needs.none') }}
+      {{ workbenchMessage(uncertain ? 'workbench.needs.unread' : inactiveTasks ? 'workbench.needs.noneOther' : 'workbench.needs.none') }}
     </p>
     <template v-for="group in groups" :key="group.key">
       <h2 v-if="group.title" class="workbench-group-title" :data-need-group="group.key">
@@ -54,6 +55,7 @@ import { MiddleTruncateText } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import type { OverviewNeedSlots } from '../definitions/overviewSlots';
 import type { WorkbenchTarget } from '../definitions/workbenchPresentation';
+import { findInactiveTasks } from '../functions/taskAvailability';
 import { refreshWorkbench } from '../orchestration/refreshWorkbench';
 import { useOverviewNeeds } from '../orchestration/useOverviewNeeds';
 import { useWorkbenchStore } from '../store/workbenchStore';
@@ -62,6 +64,7 @@ import OverviewHandledPage from './OverviewHandledPage.vue';
 import OverviewNeedPanel from './OverviewNeedPanel.vue';
 import OverviewNeedRow from './OverviewNeedRow.vue';
 import OverviewSplit from './OverviewSplit.vue';
+import OverviewTaskPluginNote from './OverviewTaskPluginNote.vue';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
 import { useWorkbenchPresentation } from './useWorkbenchPresentation';
 
@@ -72,6 +75,7 @@ const { workbenchMessage } = useWorkbenchLocalization();
 const view = useWorkbenchViewStore();
 const store = useWorkbenchStore();
 const uncertain = computed(() => store.isNeedsCountPartial);
+const inactiveTasks = computed(() => findInactiveTasks(props.summary.projects));
 const handled = useTemplateRef('handled');
 // 从已处理返回后，焦点回到刚才点的入口。
 watch(() => view.handledScroll, async position => {

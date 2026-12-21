@@ -143,6 +143,7 @@ export const rendererUiRuntimeEntries = Object.freeze([
     'ChartRadarIcon',
     'ChartScatterIcon',
     'ChatIcon',
+    'CheckboxCheckedIcon',
     'CheckmarkIcon',
     'ChevronCircleIcon',
     'ChevronIcon',

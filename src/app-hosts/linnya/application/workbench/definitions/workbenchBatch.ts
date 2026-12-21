@@ -1,3 +1,4 @@
+import type { InactiveTaskPlugin } from './workbenchPorts';
 import type { WorkbenchNeed } from '@app/schemas/workbench';
 import type { WorkbenchBatch, WorkbenchBatchReply, WorkbenchBatchResult, WorkbenchBatchSkipReason } from '@app/schemas/workbench-batch';
 
@@ -20,6 +21,8 @@ export interface NeedsReport {
   }[];
   readonly otherProjects: number;
   readonly state: 'list' | 'empty' | 'cancelled' | 'completed';
+  /** 当前项目有任务文件、但提供任务的插件没启用或没安装时的插件。清单里没有任务，不等于没有任务待办。 */
+  readonly inactiveTaskPlugin: InactiveTaskPlugin | null;
 }
 
 export interface BatchPlan extends Pick<WorkbenchBatch, 'items' | 'skipped'> {

@@ -320,6 +320,14 @@ export const workbenchScenarios = {
       ['tasks', 'approvals'],
     );
   },
+  /** 任务插件没启用：有表格的项目说明任务未计入，决策和提问照常。 */
+  tasksOff: (now: number) => {
+    const launch = launchProject(now);
+    return summary(now, [
+      { ...launch, tasks: { state: 'plugin_off', plugin_name: '多维表格', installed: true }, needs: launch.needs.filter(need => need.kind !== 'task') },
+      noTableProject(now),
+    ]);
+  },
   /** 超长项目名、60 字一句话、超长待办标题与交付物名称。 */
   longText: longTextScenario,
   /** 30 件待办覆盖四类动作与跨组切换。 */

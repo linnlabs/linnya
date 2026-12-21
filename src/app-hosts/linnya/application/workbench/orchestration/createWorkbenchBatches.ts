@@ -4,7 +4,7 @@ import { WorkbenchBatchSchema, type WorkbenchBatch, type WorkbenchBatchItem, typ
 import type { ConversationDecisions } from '../../conversation-decisions';
 import { NeedsRequestError, type BatchOutcome, type BatchSelection, type WorkbenchBatches } from '../definitions/workbenchBatch';
 import type { WorkbenchPorts } from '../definitions/workbenchPorts';
-import { buildBatchPlan, reportNeeds, selectBatchNeeds, selectedBatchItems } from '../functions/workbenchBatch';
+import { buildBatchPlan, inactiveTaskPlugin, reportNeeds, selectBatchNeeds, selectedBatchItems } from '../functions/workbenchBatch';
 import { reviewWorkbenchTask } from './projectWorkItems';
 import { readWorkbenchNeeds } from './readWorkbenchSummary';
 
@@ -39,7 +39,8 @@ export function createWorkbenchBatches(input: {
       signal.throwIfAborted();
       if (card) cards.set(need.id, card);
     }
-    return buildBatchPlan(selected, cards, selection?.choices);
+    return { ...buildBatchPlan(selected, cards, selection?.choices),
+      inactiveTaskPlugin: inactiveTaskPlugin(summary.projects, projectId) };
   }
 
   async function apply(current: Pending, item: WorkbenchBatchItem): Promise<BatchOutcome> {

@@ -200,7 +200,7 @@ export function nextAfterCompletion(
 /** 进度总数沿用 counts 各项相加（已不含已取消）。 */
 export function buildProjectProgress(project: WorkbenchProject): OverviewProjectProgress | null {
   if (project.tasks.state === 'no_table') return null;
-  if (project.tasks.state === 'unavailable') return { state: 'unavailable' };
+  if (project.tasks.state !== 'ready') return { state: 'unavailable' };
   const { counts, overdue_count: overdueCount, due_soon_count: dueSoonCount } = project.tasks;
   const total = counts.triage + counts.todo + counts.doing + counts.review + counts.done + counts.uncategorized;
   const done = counts.done;

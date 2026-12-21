@@ -94,6 +94,7 @@ export interface HandledProjectWorkItem {
   readonly note: string | null;
 }
 
+/** 贡献它的插件要在清单的 `ownedFileTypes` 给对应类型标 `workItems: true`，否则停用后宿主会当成没有任务。 */
 export interface ProjectWorkItemContribution {
   /**
    * 全部给定项目合计，按动作时间倒序读取严格早于 before 的记录。

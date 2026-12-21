@@ -102,7 +102,10 @@ export const WorkbenchTaskCountsSchema = z.object({
 }).strict();
 export type WorkbenchTaskCounts = z.infer<typeof WorkbenchTaskCountsSchema>;
 
-/** `no_table` 与 `unavailable` 必须分开：前者是项目没设任务表，后者是插件停用或读取失败。 */
+/**
+ * 三种给不出任务数的情况必须分开：`no_table` 是项目没设任务表；`plugin_off` 是项目里有任务文件，但提供任务的插件
+ * 没启用或没安装，要用户去启用或安装；`unavailable` 是这次没读到，会自己恢复。
+ */
 export const WorkbenchTasksSchema = z.discriminatedUnion('state', [
   z.object({
     state: z.literal('ready'), counts: WorkbenchTaskCountsSchema, table_count: z.number().int().positive(),
@@ -114,6 +117,7 @@ export const WorkbenchTasksSchema = z.discriminatedUnion('state', [
     completed_count: z.number().int().nonnegative(),
   }).strict(),
   z.object({ state: z.literal('no_table') }).strict(),
+  z.object({ state: z.literal('plugin_off'), plugin_name: z.string().min(1), installed: z.boolean() }).strict(),
   z.object({ state: z.literal('unavailable') }).strict(),
 ]);
 export type WorkbenchTasks = z.infer<typeof WorkbenchTasksSchema>;

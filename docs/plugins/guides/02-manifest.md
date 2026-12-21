@@ -46,7 +46,7 @@
 | `dependsOn` | 依赖插件 ID 列表，例如依赖 `platform`。 |
 | `permissions` | 桌面文件链接需显式声明 `localFileLinks` 并通过[来源与运行态准入](../production-distribution-and-trust.md)。`filesystem` 等其他值只用于描述。接口见[文件链接](../../../packages/plugin-host-contract/README.md#桌面本机文件链接)。 |
 | `compat.minApp` | 最低主应用版本。安装和加载都会校验。 |
-| `ownedFileTypes` | 插件拥有的文件类型归属，用于缺失态识别和安装引导。 |
+| `ownedFileTypes` | 插件拥有的文件类型归属，用于缺失态识别和安装引导。文件里带项目任务时加 `workItems: true`：插件没启用或没安装时，总览和项目概览据此说明任务未计入，停用和卸载前也会说明影响。 |
 | `ownedTables` | 插件拥有的数据表，用于升级备份和数据归属。 |
 | `migrations` | 对外声明的插件迁移编号和说明，版本必须严格递增。 |
 

@@ -30,6 +30,11 @@ const outcomes = { done: '已处理', changed: '已变化，未执行', failed: 
 const actions = { approve: '通过', choose: '选定', needs_answer: '需本人单独处理', no_recommendation: '没有推荐方案',
   materials_changed: '材料已变化或缺失，需重看', command: '命令须逐条审批' };
 
+/** 清单里没有任务不等于没有任务待办。插件只能由用户启停，命令端只说明。 */
+function inactiveTaskNotice({ name, installed }: NonNullable<NeedsReport['inactiveTaskPlugin']>): string {
+  return `当前项目的任务待办未计入：需要“${name}”插件，目前${installed ? '未启用' : '未安装'}。由用户在插件页${installed ? '启用' : '安装'}后恢复，已有数据不受影响。`;
+}
+
 export function formatNeeds(report: NeedsReport): string {
   const heading = {
     list: report.entries.length ? '当前项目待处理事项（以下为默认处理方式）' : '当前项目没有待处理事项。',
@@ -39,5 +44,6 @@ export function formatNeeds(report: NeedsReport): string {
     entry.id, kinds[entry.kind], entry.title ?? '未命名',
     `${actions[entry.action]}${entry.option ? ` ${entry.option}` : ''}`,
     ...(entry.outcome ? [outcomes[entry.outcome]] : []),
-  ].join(' | ')), ...(report.otherProjects ? [`其他项目共 ${report.otherProjects} 件。`] : [])].join('\n') + '\n';
+  ].join(' | ')), ...(report.otherProjects ? [`其他项目共 ${report.otherProjects} 件。`] : []),
+  ...(report.inactiveTaskPlugin ? [inactiveTaskNotice(report.inactiveTaskPlugin)] : [])].join('\n') + '\n';
 }

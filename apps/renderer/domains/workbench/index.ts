@@ -27,5 +27,7 @@ export {
   setProjectStatus,
   WorkbenchHttpError,
 } from './adapters/workbenchClient';
+export { readTaskImpact } from './orchestration/readTaskImpact';
+export { findInactiveTasks, requiredPluginText, type InactiveTasks, type TaskImpact } from './functions/taskAvailability';
 export { refreshWorkbench } from './orchestration/refreshWorkbench';
 export { refreshWorkbenchIfViewed, startWorkbenchLifecycle, watchWorkbench } from './orchestration/startWorkbenchLifecycle';

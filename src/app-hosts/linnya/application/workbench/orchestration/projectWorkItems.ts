@@ -15,7 +15,7 @@ export async function readWorkItems(
     fail(result.reason);
     return [];
   });
-  return available.length ? mergeWorkItems(available) : null;
+  return mergeWorkItems(available);
 }
 
 export async function reviewWorkbenchTask(

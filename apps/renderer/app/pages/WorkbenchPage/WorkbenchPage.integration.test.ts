@@ -46,6 +46,7 @@ const navigation = vi.hoisted(() => ({
   openDraftConversation: vi.fn(async (_scope: unknown) => undefined),
   openProjectOverview: vi.fn(async (_projectId: string) => undefined),
   openScheduledTasks: vi.fn(async (_target: unknown) => undefined),
+  openPluginStore: vi.fn(async () => undefined),
 }));
 
 vi.mock('@/domains/workbench/adapters/workbenchClient', () => ({
@@ -531,6 +532,28 @@ describe('总览页面', () => {
     expect(root.querySelectorAll('[data-testid=mock-doc-preview]')).toHaveLength(1);
   });
 
+  it('任务插件没启用时说明任务未计入并能打开插件页，其他待办照常，没有表格的项目不提示', async () => {
+    const off = workbenchScenarios.tasksOff(NOW);
+    const root = await open(off);
+    const note = '[data-testid="workbench-tasks-off"]';
+    expect(element(note).textContent).toContain('任务待办未计入，需要启用多维表格插件。');
+    expect(root.querySelectorAll('[data-testid="workbench-need"]')).toHaveLength(off.needs_user_count);
+    await click(`${note} button`);
+    expect(navigation.openPluginStore).toHaveBeenCalledOnce();
+
+    const cleared = { ...off, projects: off.projects.map(project => ({ ...project, needs: [] })), needs_user_count: 0 };
+    useWorkbenchStore().applySummary(cleared);
+    await nextTick();
+    expect(element('[data-testid="workbench-needs-empty"]').textContent).toContain('没有其他等你处理的事');
+    await click(projectsTab);
+    expect(root.querySelector('[data-testid="workbench-task-state"]')?.textContent).toContain('需要启用多维表格插件');
+
+    useWorkbenchStore().applySummary({ ...cleared, projects: cleared.projects.filter(project => project.tasks.state === 'no_table') });
+    await click(needsTab);
+    expect(root.querySelector(note)).toBeNull();
+    expect(element('[data-testid="workbench-needs-empty"]').textContent).toContain('没有等你处理的事');
+  });
+
   it('来源缺失与重读失败时不把未知待办说成没有事，任务未读取与插件未启用区分显示', async () => {
     const partial = workbenchScenarios.partial(NOW);
     const root = await open(partial);
@@ -541,7 +564,8 @@ describe('总览页面', () => {
     expect(unavailableText).toBeTruthy();
     expect(root.querySelector('[data-testid="workbench-partial"]')).not.toBeNull();
 
-    useWorkbenchStore().applySummary({ ...partial, unavailable: [] });
+    useWorkbenchStore().applySummary({ ...partial, unavailable: [], projects: partial.projects.map(project => (
+      { ...project, tasks: { state: 'plugin_off' as const, plugin_name: '多维表格', installed: false } })) });
     await nextTick();
     expect(element(needsTab).textContent).toContain(String(partial.needs_user_count));
     expect(taskStateText()).not.toBe(unavailableText);

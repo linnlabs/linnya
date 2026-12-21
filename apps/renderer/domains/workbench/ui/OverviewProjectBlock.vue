@@ -60,9 +60,9 @@ import { FolderIcon, LinnyaLoadingIcon } from '@linnya/renderer-ui/icons';
 import type { OverviewDisplay } from '../definitions/overviewDisplay';
 import type { OverviewProjectItem } from '../definitions/overviewProjection';
 import { projectDisplay } from '../functions/projectDisplay';
+import { missingTasksText } from '../functions/taskAvailability';
 import OverviewProgressRing from './OverviewProgressRing.vue';
 import OverviewStatusBadge from './OverviewStatusBadge.vue';
-import { useTasksUnavailableText } from './useTasksUnavailableText';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
 import { useWorkbenchStale } from './useWorkbenchStale';
 import { useWorkbenchUnavailable } from './useWorkbenchUnavailable';
@@ -77,7 +77,10 @@ const props = defineProps<{
 const emit = defineEmits<{ inspect: [] }>();
 const { workbenchMessage: t } = useWorkbenchLocalization();
 const { historyTime } = useHistoryTime();
-const unavailableText = useTasksUnavailableText();
+const unavailableText = computed(() => {
+  const { tasks } = props.entry.project;
+  return tasks.state === 'ready' ? '' : missingTasksText(tasks, t);
+});
 const unavailable = useWorkbenchUnavailable();
 const stale = useWorkbenchStale();
 const info = computed(() => projectDisplay(props.entry, props.fields, unavailable.value, stale.value, t));

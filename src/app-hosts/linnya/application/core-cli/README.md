@@ -128,7 +128,7 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 ## 等用户处理的事
 
-`linnya needs list` 只读当前项目，逐件给编号、种类、标题以及默认做法或留给用户的原因。用户在当前对话明确要求一并同意时，`needs confirm` 可以向 [工作台](../workbench/README.md#一并确认) 请求清单。默认当前项目，`--all-projects` 才扩展范围，命令输出只报告其他项目的总件数。`--except` 和 `--choose` 可重复，只接受本项目待办编号和卡上已有的选项。
+`linnya needs list` 只读当前项目，逐件给编号、种类、标题以及默认做法或留给用户的原因。用户在当前对话明确要求一并同意时，`needs confirm` 可以向 [工作台](../workbench/README.md#一并确认) 请求清单。默认当前项目，`--all-projects` 才扩展范围，命令输出只报告其他项目的总件数。当前项目有任务表、但提供任务的插件停用或卸载时，末尾说明任务待办未计入、需要哪个插件。`--except` 和 `--choose` 可重复，只接受本项目待办编号和卡上已有的选项。
 
 确认申报内部写入。只读对话、同步子运行、定时运行和被派出的对话不能发起。外部终端经 [core_cli](../core-cli-tool/README.md) 请求。两条入口都等用户在 Linnya 窗口里确认。Shell 默认总时限 180 秒，首次返回运行句柄时可用 process 续等，原生客户端的读取超时为 300 秒。停止、断连或超时会撤下仍在等待的清单。
 

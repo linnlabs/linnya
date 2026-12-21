@@ -1,10 +1,9 @@
-import type { ProjectWorkItems } from '@linnya/plugin-host-contract/backend/projectWorkItems';
 import type { PendingDecision } from '@app/schemas/conversation-decisions';
 import type {
   WorkbenchNeed, WorkbenchProgress, WorkbenchProject, WorkbenchSource, WorkbenchSummary, WorkbenchTasks,
 } from '@app/schemas/workbench';
 import type { RecentProjectOutput } from 'src/domains/action-ledger';
-import type { WorkbenchPorts } from '../definitions/workbenchPorts';
+import type { InactiveTaskPlugin, WorkbenchPorts } from '../definitions/workbenchPorts';
 import { compareProjects } from '../functions/compareProjects';
 import { compareNeeds, projectDecisionNeed, projectTaskNeeds } from '../functions/projectNeeds';
 import { projectScheduleNotices } from '../functions/projectNotices';
@@ -45,15 +44,18 @@ async function readNeedSources(ports: WorkbenchPorts, onlyProject?: string) {
   // 提问和审批都挂在运行上：运行读不到时不能说它们没有。
   if (activities === null) for (const source of ['questions', 'approvals'] as const) unavailable.add(source);
   const decisions = await attempt<readonly PendingDecision[]>('decisions', () => ports.decisions.listAwaitingUser(), []);
-  const workItems = await attempt<readonly ProjectWorkItems[] | null>(
-    'tasks', () => readWorkItems(ports.workItems(), projectIds, period, error => fail('tasks', error)), null,
+  const workItems = await attempt(
+    'tasks', () => readWorkItems(ports.workItems(), projectIds, period, error => fail('tasks', error)), [],
   );
-  const itemsByProject = new Map((workItems ?? []).map(item => [item.projectId, item]));
-  const readProjectTasks = (projectId: string): WorkbenchTasks => (
-    // 没有启用任何任务来源时也是 unavailable，但不进 `unavailable` 列表：界面据此区分“没启用”和“没读到”。
-    workItems === null || (unavailable.has('tasks') && itemsByProject.get(projectId)?.state !== 'ready')
-      ? { state: 'unavailable' } : projectTasks(itemsByProject.get(projectId))
-  );
+  const inactivePlugins = await attempt('tasks', () => ports.inactiveTaskPlugins(), new Map<string, InactiveTaskPlugin>());
+  const itemsByProject = new Map(workItems.map(item => [item.projectId, item]));
+  const readProjectTasks = (projectId: string): WorkbenchTasks => {
+    const tasks = projectTasks(itemsByProject.get(projectId));
+    if (tasks.state === 'ready') return tasks;
+    if (unavailable.has('tasks')) return { state: 'unavailable' };
+    const plugin = inactivePlugins.get(projectId);
+    return plugin ? { state: 'plugin_off', plugin_name: plugin.name, installed: plugin.installed } : tasks;
+  };
 
   const entries = projects.map(project => {
     const own = (activities ?? []).filter(entry => entry.projectId === project.id).map(entry => entry.item);
@@ -70,9 +72,9 @@ async function readNeedSources(ports: WorkbenchPorts, onlyProject?: string) {
 
 /** 只为清单读取待办来源。进展正文、产出和定时任务与这次确认无关。 */
 export async function readWorkbenchNeeds(ports: WorkbenchPorts, onlyProject?: string) {
-  const { entries, unavailable } = await readNeedSources(ports, onlyProject);
+  const { entries, unavailable, readProjectTasks } = await readNeedSources(ports, onlyProject);
   return {
-    projects: entries.map(({ project, needs }) => ({ project_id: project.id, name: project.name, needs })),
+    projects: entries.map(({ project, needs }) => ({ project_id: project.id, name: project.name, needs, tasks: readProjectTasks(project.id) })),
     unavailable,
   };
 }

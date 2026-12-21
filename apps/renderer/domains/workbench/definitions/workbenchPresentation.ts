@@ -30,4 +30,5 @@ export type WorkbenchTarget =
   /** 文档里的一条记录，例如任务。 */
   | { readonly kind: 'record'; readonly projectId: string; readonly documentId: string; readonly recordId: string; readonly title: string }
   | { readonly kind: 'scheduled-task'; readonly projectId: string; readonly scheduledTaskId: string }
-  | { readonly kind: 'project'; readonly projectId: string };
+  | { readonly kind: 'project'; readonly projectId: string }
+  | { readonly kind: 'plugins' };
