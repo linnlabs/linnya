@@ -22,6 +22,8 @@
   color: var(--color-text-primary);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
+  /* 标题、选项和答复都是写给人看的内容，常要复制出去讨论，整张卡可选中。 */
+  user-select: text;
 }
 
 .decision-card.is-open {
@@ -256,6 +258,7 @@
   background: none;
   color: var(--color-text-secondary);
   cursor: pointer;
+  user-select: none;
   font: inherit;
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);

@@ -15,7 +15,7 @@
           :key="option.id"
           class="radio-option"
           :class="{ 'selected': props.answers[props.question.id] === option.id, 'option-disabled': props.isCompleted }"
-          @click="props.isCompleted ? null : props.updateSingleAnswer(props.question.id, option.id)"
+          @click="onRadioRowClick($event, option.id)"
         >
           <CustomRadio
             :class-names="questionRadioClassNames"
@@ -38,7 +38,7 @@
           v-if="props.question.allowOther"
           class="radio-option other-option"
           :class="{ 'selected': props.answers[props.question.id] === '__other__', 'option-disabled': props.isCompleted }"
-          @click="props.isCompleted ? null : props.updateSingleAnswer(props.question.id, '__other__')"
+          @click="onRadioRowClick($event, '__other__')"
         >
           <CustomRadio
             :class-names="questionRadioClassNames"
@@ -80,7 +80,7 @@
           :key="option.id"
           class="checkbox-option"
           :class="{ 'selected': (props.multiAnswers[props.question.id] || []).includes(option.id), 'option-disabled': props.isCompleted }"
-          @click="props.isCompleted ? null : onCheckboxRowClick($event, option.id)"
+          @click="onCheckboxRowClick($event, option.id)"
         >
           <CustomCheckbox
             :class-names="questionCheckboxClassNames"
@@ -103,7 +103,7 @@
           v-if="props.question.allowOther"
           class="checkbox-option other-option"
           :class="{ 'selected': (props.multiAnswers[props.question.id] || []).includes('__other__'), 'option-disabled': props.isCompleted }"
-          @click="props.isCompleted ? null : onCheckboxRowClick($event, '__other__')"
+          @click="onCheckboxRowClick($event, '__other__')"
         >
           <CustomCheckbox
             :class-names="questionCheckboxClassNames"
@@ -223,8 +223,16 @@ const onCheckboxModelValueUpdate = (optionId: string) => {
   props.updateMultiAnswer(props.question, optionId);
 };
 
+/** 拖选文字松手时也会触发整行点击；用户是要复制，不能因此改掉答案。键盘触发的点击 detail 为 0，不受影响。 */
+const isSelectingText = (event: MouseEvent) => event.detail > 0 && window.getSelection()?.isCollapsed === false;
+
+const onRadioRowClick = (event: MouseEvent, optionId: string) => {
+  if (props.isCompleted || isSelectingText(event)) return;
+  props.updateSingleAnswer(props.question.id, optionId);
+};
+
 const onCheckboxRowClick = (event: MouseEvent, optionId: string) => {
-  if (props.isCompleted) return;
+  if (props.isCompleted || isSelectingText(event)) return;
   const target = event.target;
   if (!(target instanceof HTMLElement)) {
     props.updateMultiAnswer(props.question, optionId);
