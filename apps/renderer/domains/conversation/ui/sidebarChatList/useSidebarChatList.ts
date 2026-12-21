@@ -21,6 +21,7 @@ import { isMacPlatform } from '@/shared/utils/platform';
 import type { ConversationListItem } from '../../history/services/historyApiService';
 import { useHistoryList } from '../../history/list';
 import { useConversationDeletionStore } from '../../history/store/conversationDeletionStore';
+import { confirmConversationDeletion } from '../../history/orchestration/confirmConversationDeletion';
 import {
   deleteConversationFromHistory,
   retryConversationCleanupFromHistory,
@@ -304,13 +305,9 @@ export function useSidebarChatList(
       return;
     }
 
-    const confirmed = await confirm({
-      title: conversationMessage('conversation.sidebar.batchDelete.title'),
-      message: conversationMessage('conversation.sidebar.batchDelete.message', { count: targets.length }),
-      confirmText: conversationMessage('conversation.sidebar.delete.confirm'),
-      cancelText: conversationMessage('conversation.sidebar.delete.cancel'),
-      isDangerousAction: true,
-    });
+    const confirmed = await confirmConversationDeletion(
+      { conversationIds: targets.map(conversation => conversation.conversation_id) }, conversationMessage,
+    );
     if (!confirmed) return;
 
     let result: DeleteConversationsFromHistoryResult;
@@ -490,13 +487,9 @@ export function useSidebarChatList(
   const deleteConversation = async (conversation: ConversationListItem): Promise<void> => {
     if (isConversationDeleting(conversation.conversation_id)) return;
     const title = conversation.title || conversationMessage('conversation.sidebar.untitled');
-    const confirmed = await confirm({
-      title: conversationMessage('conversation.sidebar.delete.title'),
-      message: conversationMessage('conversation.sidebar.delete.message', { title }),
-      confirmText: conversationMessage('conversation.sidebar.delete.confirm'),
-      cancelText: conversationMessage('conversation.sidebar.delete.cancel'),
-      isDangerousAction: true,
-    });
+    const confirmed = await confirmConversationDeletion(
+      { conversationId: conversation.conversation_id, title }, conversationMessage,
+    );
 
     if (!confirmed) return;
 

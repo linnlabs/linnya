@@ -129,6 +129,7 @@
     <AlertDialog
       :visible="showDeleteProjectDialog"
       :message="deleteDialogMessage"
+      :risk-message="deleteDialogRisk"
       :is-confirmation="true"
       :title="workspaceMessage('workspace.sidebar.project.delete.title')"
       :confirm-text="workspaceMessage('workspace.sidebar.project.delete.confirm')"
@@ -431,12 +432,14 @@ const isProjectFilesPanelVisible = computed(() => {
 const {
   showDeleteProjectDialog,
   deleteDialogMessage,
+  deleteDialogRisk,
   handleDeleteProject,
   handleConfirmDeleteProject,
   handleCancelDeleteProject,
 } = useSidebarProjectDelete({
   getProjects: () => projectsStore.projects,
   deleteProject,
+  countNeeds: projectId => workbenchStore.summary?.projects.find(project => project.project_id === projectId)?.needs.length ?? 0,
   workspaceMessage,
 });
 

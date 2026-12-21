@@ -1,4 +1,5 @@
 export type { ConversationRunStatus } from './definitions/conversationRunStatus';
+export { useConversationActivityStore } from './store/conversationActivityStore';
 export { useInterruptionSeen } from './composables/useInterruptionSeen';
 export { useConversationRunStatus, type ConversationRunStatusPresentation } from './composables/useConversationRunStatus';
 export {

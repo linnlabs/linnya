@@ -1,12 +1,15 @@
 import { scheduledTasksClient } from '@/domains/scheduled-tasks';
 import { refreshWorkbench, refreshWorkbenchIfViewed, startWorkbenchLifecycle } from '@/domains/workbench';
+import { registerConversationNeedsPort } from '@/shared/ports/conversationNeedsPort';
 import { subscribeToWorkspaceMutation } from '@/shared/ipc/workspaceMutationSubscription';
+import { createConversationNeedsPort } from './createConversationNeedsPort';
 
 /**
  * 工作台同时汇总项目、文档、定时任务和插件的数据，它们各自已有发给界面的变化信号，
  * 这里接上即可，App Server 不必再转发一遍。
  */
 export function startWorkbenchAppLifecycle(): () => void {
+  registerConversationNeedsPort(createConversationNeedsPort());
   const stops = [
     startWorkbenchLifecycle(),
     subscribeToWorkspaceMutation(event => {
