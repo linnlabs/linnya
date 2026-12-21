@@ -60,6 +60,13 @@
   align-items: center;
 }
 
+.modal-header-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 /* 标题是弹窗的第一层级：主文字色、副标题字阶；不再用比占位符还浅的元信息灰。 */
 .modal-header h2 {
   min-width: 0;

@@ -10,18 +10,17 @@
     @close="emit('close')"
     @after-leave="emit('after-leave')"
   >
+    <template #header-actions>
+      <BaseButton
+        variant="plain"
+        :disabled="state.phase !== 'ready' || confirming"
+        @click="controller.load()"
+      >
+        <template #icon><RefreshIcon aria-hidden="true" /></template>
+        {{ message('history.refresh') }}
+      </BaseButton>
+    </template>
     <div class="document-history-content">
-      <div class="document-history-toolbar">
-        <span>{{ message('history.readonly') }}</span>
-        <BaseButton
-          variant="plain"
-          :disabled="state.phase !== 'ready' || confirming"
-          @click="controller.load()"
-        >
-          <template #icon><RefreshIcon aria-hidden="true" /></template>
-{{ message('history.refresh') }}
-        </BaseButton>
-      </div>
       <p v-if="state.restored" class="document-history-notice" role="status">
         {{ message('history.restored') }}
       </p>
