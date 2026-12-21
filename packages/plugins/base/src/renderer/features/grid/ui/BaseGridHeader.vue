@@ -687,7 +687,10 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         :data-task-column-sticky="String(columnSplit.isActionColumnSticky)"
         :style="{ width: `${columnSplit.taskColumnWidth}px` }"
       >
-        <span class="base-grid-task__header-label">
+        <span
+          class="base-grid-task__header-label"
+          :data-linnya-tooltip="formatTaskMessage(translate, 'base.grid.task.headerHint')"
+        >
           {{ formatTaskMessage(translate, 'base.grid.task.headerLabel') }}
         </span>
       </div>

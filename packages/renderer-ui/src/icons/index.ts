@@ -107,6 +107,7 @@ export { default as SaveIcon } from './ui/SaveIcon.vue';
 export { default as SearchIcon } from './ui/SearchIcon.vue';
 export { default as SelectObjectIcon } from './ui/SelectObjectIcon.vue';
 export { default as SendToBackIcon } from './ui/SendToBackIcon.vue';
+export { default as SequenceIcon } from './ui/SequenceIcon.vue';
 export { default as SettingsIcon } from './ui/SettingsIcon.vue';
 export { default as ShieldCheckmarkIcon } from './ui/ShieldCheckmarkIcon.vue';
 export { default as ShieldErrorIcon } from './ui/ShieldErrorIcon.vue';

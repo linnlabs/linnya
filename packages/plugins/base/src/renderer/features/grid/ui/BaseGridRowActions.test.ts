@@ -253,7 +253,7 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
   it('任务表：行号列在最左，「＋」紧跟最后一个数据列且位于任务列之前，点击行首手柄或右键均可打开行菜单', async () => {
     const ctx = await mountGrid({ withTasks: true });
     try {
-      // 表头顺序：行号列 -> 标题列 -> 滚动轨道 -> 「＋」列 -> 任务协作列
+      // 表头顺序：行号列 -> 标题列 -> 滚动轨道 -> 「＋」列 -> 执行与审核列
       const headerRow = ctx.host.querySelector<HTMLElement>('.base-grid__header-row')!;
       // 冻结列的列宽手柄锚点是零宽粘性项，不占列位，比较列顺序时排除。
       const headerChildren = Array.from(headerRow.children).filter(

@@ -248,6 +248,17 @@ describe('Human task actions: reclaim / approve / return', () => {
       // 待办、已完成行只展示状态信息，不显示动作按钮。
       expect(host.querySelector('[data-task-row="r_todo"] button')).toBeNull();
       expect(host.querySelector('[data-task-row="r_done"] button')).toBeNull();
+      // 没人领取也没有交付的行留空，不逐行写“未领取、暂无活动”。
+      expect(host.querySelector('[data-task-row="r_todo"]')?.textContent?.trim()).toBe('');
+      // 待审核的行不用悬停就能看到“通过、退回”；进行中的动作悬停后才出现。
+      expect(
+        host.querySelector('[data-task-row="r_review"]')?.getAttribute('data-task-actions-visible')
+      ).toBe('true');
+      expect(
+        host
+          .querySelector('[data-task-row="r_doing_reclaimable"]')
+          ?.getAttribute('data-task-actions-visible')
+      ).toBeNull();
 
       // 进行中暂不可收回：按端口状态禁态并透传原样 disabledReason。
       const lockedRow = host.querySelector<HTMLElement>('[data-task-row="r_doing_locked"]')!;
