@@ -80,7 +80,7 @@ export function useProjectOverviewConversations(projectId: Readonly<Ref<string>>
     },
     remove: async (conversationId, title) => {
       const displayTitle = untitled(title);
-      const confirmed = await confirmConversationDeletion({ conversationId, title: displayTitle }, conversationMessage);
+      const confirmed = await confirmConversationDeletion([{ conversationId, title: displayTitle }], conversationMessage);
       if (!confirmed) return false;
       try {
         await deleteConversationFromHistory({ conversationId, scope: scope.value });

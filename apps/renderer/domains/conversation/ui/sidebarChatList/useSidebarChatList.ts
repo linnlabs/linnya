@@ -306,7 +306,11 @@ export function useSidebarChatList(
     }
 
     const confirmed = await confirmConversationDeletion(
-      { conversationIds: targets.map(conversation => conversation.conversation_id) }, conversationMessage,
+      targets.map(conversation => ({
+        conversationId: conversation.conversation_id,
+        title: conversation.title || conversationMessage('conversation.sidebar.untitled'),
+      })),
+      conversationMessage,
     );
     if (!confirmed) return;
 
@@ -488,7 +492,7 @@ export function useSidebarChatList(
     if (isConversationDeleting(conversation.conversation_id)) return;
     const title = conversation.title || conversationMessage('conversation.sidebar.untitled');
     const confirmed = await confirmConversationDeletion(
-      { conversationId: conversation.conversation_id, title }, conversationMessage,
+      [{ conversationId: conversation.conversation_id, title }], conversationMessage,
     );
 
     if (!confirmed) return;

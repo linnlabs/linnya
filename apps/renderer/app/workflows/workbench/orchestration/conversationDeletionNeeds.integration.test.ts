@@ -45,14 +45,15 @@ const awaiting: ConversationActivity = {
   updated_at: 1, pause: null, pending_approval_count: 0,
 };
 
-async function riskShown(request: Parameters<typeof confirmConversationDeletion>[0]): Promise<string> {
-  const answer = confirmConversationDeletion(request, useConversationLocalization().conversationMessage);
+async function riskShown(...conversationIds: string[]): Promise<string> {
+  const answer = confirmConversationDeletion(
+    conversationIds.map(conversationId => ({ conversationId, title: '统筹新版' })), useConversationLocalization().conversationMessage,
+  );
   const { riskMessage } = confirmDialogState;
   cancelConfirmDialog();
   expect(await answer).toBe(false);
   return riskMessage;
 }
-const one = (conversationId: string) => ({ conversationId, title: '统筹新版' });
 
 beforeEach(() => {
   setActivePinia(createPinia());
@@ -64,10 +65,10 @@ afterEach(() => unregisterMessageCatalogOwner(CONVERSATION_MESSAGE_CATALOG.owner
 
 it('只数会跟着对话一起删的事，转交过的决策卡归提出它的对话，任务不算', async () => {
   useWorkbenchStore().applySummary(summary([question('lead'), approval('lead'), forwarded('child', 'lead'), review]));
-  expect(await riskShown(one('lead'))).toContain('2 件');
-  expect(await riskShown(one('child'))).toContain('1 件');
-  expect(await riskShown({ conversationIds: ['lead', 'child', 'other'] })).toContain('3 件');
-  expect(await riskShown(one('other'))).toBe('');
+  expect(await riskShown('lead')).toContain('2 件');
+  expect(await riskShown('child')).toContain('1 件');
+  expect(await riskShown('lead', 'child', 'other')).toContain('3 件');
+  expect(await riskShown('other')).toBe('');
 });
 
 it('不属于任何项目的对话不在总览里，仍提醒它正停着等回答；项目内的对话不重复计', async () => {
@@ -76,6 +77,6 @@ it('不属于任何项目的对话不在总览里，仍提醒它正停着等回�
     { conversation_id: 'loose', project_id: null, activity: awaiting },
     { conversation_id: 'lead', project_id: 'p1', activity: awaiting },
   ] });
-  expect(await riskShown(one('loose'))).toContain('1 件');
-  expect(await riskShown(one('lead'))).toContain('1 件');
+  expect(await riskShown('loose')).toContain('1 件');
+  expect(await riskShown('lead')).toContain('1 件');
 });
