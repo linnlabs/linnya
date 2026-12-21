@@ -1501,3 +1501,106 @@ it('lets an agent set priority until a person turns off agent editing for that c
     failure: { kind: 'agent_edit_disabled', fieldId: p.roles.priority },
   });
 });
+
+// 外部命令由宿主会话代跑，会话的 Agent ID 不是干活的一方；按它取名会把 Claude Code 显示成宿主 Agent。
+it('shows who really executed a task when a conversation is shared by a terminal and a managed agent', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const agents = await import('@plugin/backend/projectReadRuntime');
+  const list = vi
+    .spyOn(agents, 'listProjectAgents')
+    .mockReturnValue([{ id: 'default', displayName: 'Linnya Agent', assignable: true }]);
+  onTestFinished(() => list.mockRestore());
+  p.db
+    .prepare('INSERT INTO conversations(conversation_id,project_id,created_at,last_event_at) VALUES(?,?,1,1)')
+    .run('shared', p.projectId);
+  p.db
+    .prepare(
+      "INSERT INTO runs(id,conversation_id,kind,status,start_ts,agent_spec_id) VALUES('run-shared','shared','agent','running',1,'default')"
+    )
+    .run();
+  const row = p.seed({ [p.roles.status]: p.todo });
+  let attempt = 0;
+  const run = (action: string, external: boolean, ...note: string[]) =>
+    p.cli(
+      ['task', action, p.table, row, String(p.records.read(row)?.revision), `step-${++attempt}`, ...note],
+      'shared',
+      external
+    );
+  const handler = async () =>
+    (
+      await p.rowsFor(p.db, p.projectId, true).source.readWindow({
+        containerId: p.table,
+        sorts: [],
+        columnIds: [],
+        window: { kind: 'range', start: 0, limit: 1 },
+      })
+    ).rows[0].task?.handler;
+  expect(await run('claim', true)).toMatchObject({ ok: true });
+  expect(await handler()).toMatchObject({ kind: 'claimed', agentLabel: '编辑' });
+  expect(
+    await p.cli(['task', 'claim', p.table, row, String(p.records.read(row)?.revision), 'late'], 'other')
+  ).toMatchObject({ code: 'already_claimed', message: expect.stringContaining('中的 编辑 ') });
+  expect(await run('submit', true, '初稿')).toMatchObject({ ok: true });
+  expect(await handler()).toMatchObject({ kind: 'delivered', agentLabel: '编辑' });
+  expect(p.ui({ action: 'return', table: p.table, rowId: row, revision: p.records.read(row)?.revision, key: 'back', note: '补出处' })).toMatchObject({ ok: true });
+  // 终端领取、对话里的 Agent 接着做完并交付：交付者是后者。
+  expect(await run('claim', true)).toMatchObject({ ok: true });
+  expect(await run('submit', false, '补好了')).toMatchObject({ ok: true });
+  expect(await handler()).toMatchObject({ kind: 'delivered', agentLabel: 'Linnya Agent' });
+  // 此前的交付回执没有执行者身份，仍按当时的持有者显示。
+  p.db
+    .prepare(
+      `UPDATE base_task_handoffs SET receipt_json=json_remove(receipt_json,'$.agentId') WHERE row_id=? AND action='submit'`
+    )
+    .run(row);
+  expect(await handler()).toMatchObject({ kind: 'delivered', agentLabel: '编辑' });
+});
+
+// 前置任务指向自己就永远领不了：候选不列当前记录，各写入入口都拒绝。
+it('keeps a task from becoming its own prerequisite in the picker, cells, sync files and CSV', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const { relationCandidates } = await import('../base/src/backend/features/rowWindow/relationCandidates');
+  const { previewCsv } = await import('../base/src/backend/features/csv/importView');
+  const { upsertRows } = await import('../base/src/backend/features/recordWrites/upsert');
+  const { roles: r, table, records } = p;
+  const first = p.seed({ [r.status]: p.todo, [r.instructions]: '第一章' }),
+    second = p.seed({ [r.status]: p.todo, [r.instructions]: '第二章' });
+  const candidates = (rowId?: string) =>
+    relationCandidates(p.db, p.projectId, records, { containerId: table, columnId: r.prerequisites, query: '', rowId })
+      .map(item => item.id)
+      .sort();
+  expect(candidates()).toEqual([first, second].sort());
+  expect(candidates(first)).toEqual([second]);
+  const link = (...ids: string[]) => ({ kind: 'relation' as const, targets: ids.map(id => ({ kind: 'record' as const, id })) });
+  const runtime = p.rowsFor(p.db, p.projectId);
+  const version = () => records.read(first)?.revision ?? 0;
+  const refused = { ok: false, code: 'self_prerequisite' };
+  expect(
+    await p.cli(['write', 'set', table, first, String(version()), r.prerequisites, JSON.stringify(link(second, first))])
+  ).toMatchObject({ ...refused, failure: { fieldId: r.prerequisites } });
+  expect(
+    pasteCells(p.db, runtime, table, [
+      { rowId: first, columnId: r.prerequisites, expectedVersion: version(), value: link(first) },
+      { rowId: second, columnId: r.prerequisites, expectedVersion: records.read(second)?.revision ?? 0, value: link(first) },
+    ])
+  ).toMatchObject(refused);
+  expect(records.read(second)?.values[r.prerequisites]).toBeUndefined();
+  // 按编号同步和 CSV 匹配更新走另一条预检，要给出同样的原因和行列位置。
+  const label = (id: string) => p.layout().columns.find(c => c.columnId === id)?.label ?? '';
+  const [title, before] = [label(r.instructions), label(r.prerequisites)];
+  expect(
+    upsertRows(runtime, table, title, [{ [title]: '第一章', [before]: link(first) }], 'editor')
+  ).toMatchObject({ ...refused, committed: 0, fieldId: r.prerequisites });
+  expect(
+    previewCsv(p.db, p.projectId, runtime, table, `${title},${before}\n第一章,第一章\n第二章,第一章`, { match: r.instructions })
+  ).toMatchObject({ issues: [{ row: 2, column: before, code: 'self_prerequisite' }] });
+  expect(
+    await p.cli(['write', 'set', table, first, String(version()), r.prerequisites, JSON.stringify(link(second))])
+  ).toMatchObject({ ok: true });
+});

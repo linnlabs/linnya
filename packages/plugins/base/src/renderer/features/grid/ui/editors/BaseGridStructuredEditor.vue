@@ -194,6 +194,7 @@ async function loadRelationCandidates(query: string): Promise<void> {
       columnId: props.session.columnId,
       targetTableId: props.session.column?.targetTableId,
       query,
+      rowId: props.session.rowId,
     });
     if (myGen !== relationSearchGen) return;
     relationCandidates.value = results;

@@ -5,7 +5,7 @@ import type { SemanticRecord } from '@plugin/backend/semanticRecords';
 import { formatAgentTimestamp } from '@app/schemas';
 import { z } from 'zod';
 import { mainLine, type TaskCaller } from './functions/taskRules';
-import { createHolderReader } from './handoffs';
+import { createHolderReader, type HandoffExecutor } from './handoffs';
 
 /**
  * “谁在哪个对话里做”的读法：Agent 名按项目目录取当前显示名，对话标题按宿主只读投影取。
@@ -23,6 +23,10 @@ export function createHandlerNames(db: PluginSqliteDatabasePort, project: string
   }
   return {
     agentName,
+    /** 外部执行者用自报名称；受管 Agent 用项目目录里的当前显示名。 */
+    executorLabel(executor: HandoffExecutor | null) {
+      return executor && (executor.executorName ?? agentName(executor.agentId));
+    },
     title(conversationId: string) {
       if (!titles.has(conversationId))
         titles.set(
@@ -52,7 +56,7 @@ export function describeClaim(
     caller.line === (holder?.line ?? mainLine)
   )
     return { message: '当前对话已领取此任务，可直接继续执行，无需重复领取。' };
-  const agentLabel = names.agentName(holder?.agentId ?? null);
+  const agentLabel = names.executorLabel(holder);
   const agent = agentLabel ?? holder?.agentId;
   const title = names.title(owner);
   const who = `对话${title ? `「${title}」` : ''}（${owner}）${agent ? `中的 ${agent} ` : ''}`;

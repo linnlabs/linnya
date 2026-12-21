@@ -289,7 +289,7 @@ const commands = [
   ),
   command(
     `task claim TABLE ROW 行version 幂等键`,
-    `添加任务状态列（task_status）后即可领取和交付。claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy、not_claimable（任务待分诊，暂不可领取）；prerequisites_incomplete、output_busy 的说明给出相关行的标题、ID 和当前状态。`,
+    `添加任务状态列（task_status）后即可领取和交付。claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy、not_claimable（任务待分诊，暂不可领取）；prerequisites_incomplete、output_busy 的说明给出相关行的标题、ID 和当前状态。前置任务列不能包含本行自己，写入时返回 self_prerequisite。`,
     claimData,
     `上次交接说明及留言者分别见 releaseNote、releaseNoteAuthorLabel。`,
     handoffKey

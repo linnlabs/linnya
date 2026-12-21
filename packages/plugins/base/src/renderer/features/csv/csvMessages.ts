@@ -95,6 +95,7 @@ export const CSV_MESSAGES_ZH = {
   'base.csv.issue.missingStatusOption':
     '任务状态列缺少待办类别的选项，请先在列设置中添加待办选项后再导入。',
   'base.csv.issue.generatedColumnReadonly': '此列为生成列，不支持直接导入，请将此列设为跳过。',
+  'base.csv.issue.selfPrerequisite': '任务不能把自己设为前置任务，请从此单元格中移除此任务。',
   'base.csv.issue.unknownCell': '该单元格无法导入，请核对内容后再导入。',
   'base.csv.issue.unknownRow': '该记录无法导入，请核对内容后再导入。',
 } as const;
@@ -215,6 +216,8 @@ export const CSV_MESSAGES_EN: Readonly<Record<CsvMessageKey, string>> = {
     'Updating this task status would end its active claim and cannot be applied via import. Confirm the change in the table status cell first, or set this column to Skipped before importing.',
   'base.csv.issue.missingStatusOption':
     'The task status column has no To Do option. Add a To Do option in column settings before importing.',
+  'base.csv.issue.selfPrerequisite':
+    'A task cannot be its own prerequisite. Remove it from this cell.',
   'base.csv.issue.generatedColumnReadonly':
     'Generated columns cannot be imported directly. Set this column to Skipped.',
   'base.csv.issue.unknownCell':

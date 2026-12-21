@@ -68,6 +68,7 @@ const ROW_ISSUE_CODES = new Set([
   'user_interface_required',
   'missing_status_option',
   'generated_column_readonly',
+  'self_prerequisite',
 ]);
 
 /** 用户没改过的列沿用预检的匹配：同名列导入，未知列跳过。 */
@@ -358,6 +359,8 @@ function csvIssueDetailText(
       return text('base.csv.issue.missingStatusOption');
     case 'generated_column_readonly':
       return text('base.csv.issue.generatedColumnReadonly');
+    case 'self_prerequisite':
+      return text('base.csv.issue.selfPrerequisite');
     default:
       return column ? text('base.csv.issue.unknownCell') : text('base.csv.issue.unknownRow');
   }

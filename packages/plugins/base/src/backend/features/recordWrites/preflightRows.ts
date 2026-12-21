@@ -10,6 +10,7 @@ import { withoutUnchangedCells, type AgentWritePlan } from '../tasks/functions/t
 import { taskWriteSummary } from '../tasks/strandedTasks';
 import { guardAgentChange } from './agentGuard';
 import { statusEditProblem } from '../tasks/statusEdit';
+import { selfPrerequisiteProblem } from '../tasks/functions/selfPrerequisite';
 import { MatchFailure, matchByIndex } from './matchRows';
 import { appendPositions, InputFailure } from './prepareChange';
 import { uniqueIssues, uniqueOccupant } from './uniqueConflicts';
@@ -124,7 +125,11 @@ export function preflightRows(
     }
     try {
       const current = match?.current ?? null;
-      if (current) matchedIds.set(index, current.id);
+      if (current) {
+        matchedIds.set(index, current.id);
+        const loop = selfPrerequisiteProblem(layout, current.id, cells);
+        if (loop) throw new InputFailure(loop.code, loop.message, loop.fieldId);
+      }
       // CSV 无法取得结束领取的一次性授权。界面匹配更新也要和直接改格一样拒绝这类改动。
       if (!agent && current?.claimedByConversationId) {
         const problem = statusEditProblem(
