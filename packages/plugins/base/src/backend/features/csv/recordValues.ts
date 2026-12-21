@@ -100,6 +100,9 @@ export function csvDecoder(
         value = csvOptionLabels('multi_select', raw).map(option);
         break;
       case 'assignee':
+        // 名称原样交给列校验，结构化的值导出时就是 JSON。
+        value = raw.startsWith('{') ? JSON.parse(raw) : raw;
+        break;
       case 'recurrence':
         value = JSON.parse(raw);
         break;

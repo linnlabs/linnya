@@ -6,6 +6,7 @@ import {
   fileLinkPath,
   parseFileLinkPath,
 } from '../../../../shared/features/fileLinks/fileLinkPaths';
+import { LOCAL_USER_ACTOR } from '../../../../shared/definitions/columnTypes';
 import { defineColumnType } from './defineColumnType';
 
 const id = z.string().regex(/\S/u);
@@ -59,6 +60,19 @@ const actor = z.strictObject({
     z.strictObject({ kind: z.literal('external') }),
   ]),
 });
+const LOCAL_USER_TEXT = '本机用户';
+const EXTERNAL_TEXT = '外部 Agent';
+
+/**
+ * 负责人可以直接写名称，读回时显示什么就能写什么。用户的编号由这里定，不采用调用方写的：
+ * 命令行和 Agent 无从得知编号，各写各的会让同一个人变成几个执行者，按负责人筛选时漏行。
+ */
+function actorInput(raw: unknown): unknown {
+  if (raw === '用户' || raw === LOCAL_USER_TEXT) return { kind: 'actor', actor: LOCAL_USER_ACTOR };
+  if (raw === EXTERNAL_TEXT) return { kind: 'actor', actor: { kind: 'external' } };
+  const wrapped = z.object({ kind: z.literal('actor'), actor: z.object({ kind: z.literal('user') }) }).safeParse(raw);
+  return wrapped.success ? { kind: 'actor', actor: LOCAL_USER_ACTOR } : raw;
+}
 // 同一共享字段也会被其他入口填写，读取必须能展示宿主保存的全部合法时间表。
 const recurrence = z
   .strictObject({
@@ -121,13 +135,14 @@ export const structuredColumns = {
   }),
   assignee: defineColumnType('assignee', {
     schema: actor,
-    expected: '用户、Agent 或外部执行者',
-
+    expected:
+      '“用户”、“外部 Agent”，或已登记的 Agent，例如 {"kind":"actor","actor":{"kind":"agent","id":"default"}}',
+    input: actorInput,
     text: ({ actor }) =>
       actor.kind === 'external'
-        ? '外部 Agent'
-        : actor.kind === 'user' && actor.id === 'local'
-          ? '本机用户'
+        ? EXTERNAL_TEXT
+        : actor.kind === 'user' && actor.id === LOCAL_USER_ACTOR.id
+          ? LOCAL_USER_TEXT
           : `${actor.kind === 'user' ? '用户' : 'Agent'} ${actor.id}`,
     // 负责人列不能在视图里排序（见列查询能力表）；这条规则只给行读回的 presentation.sortKey，
     // 让命令行读者能把同一执行者的行排在一起。
