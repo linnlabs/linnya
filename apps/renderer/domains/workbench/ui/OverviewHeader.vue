@@ -1,8 +1,8 @@
 <template>
-  <PageSectionHeader class="workbench-header" tabs-only :title="title">
+  <PageSectionHeader class="workbench-header" size="compact" :title="title">
+    <template #icon><GaugeIcon /></template>
     <template #tabs>
       <SegmentedTabs
-        class="workbench-header__tabs"
         size="page"
         :aria-label="title"
         :model-value="page"
@@ -19,6 +19,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { PageSectionHeader, SegmentedTabs } from '@linnya/renderer-ui';
+import { GaugeIcon } from '@linnya/renderer-ui/icons';
 import { OVERVIEW_PAGES, type OverviewPage } from '../definitions/overviewDisplay';
 import { useWorkbenchStore } from '../store/workbenchStore';
 import OverviewDisplaySettings from './OverviewDisplaySettings.vue';

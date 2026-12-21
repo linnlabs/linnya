@@ -23,7 +23,7 @@
       :aria-current="isWorkbenchActive ? 'page' : undefined"
       @click="$emit('workbench-click')"
     >
-      <template #icon><GlanceIcon /></template>
+      <template #icon><GaugeIcon /></template>
       <span class="nav-label">{{ layoutMessage('layout.sidebar.nav.workbench') }}</span>
       <template v-if="workbenchNeeds > 0 || workbenchNeedsPartial" #trailing>
         <span v-if="workbenchNeedsPartial" class="nav-note">{{ layoutMessage('layout.sidebar.nav.workbenchUnread') }}</span>
@@ -71,7 +71,7 @@
 <script setup lang="ts">
 import { useApplicationSurface } from '@/app/plugins/composables';
 import { useLocalization } from '@/app/localization';
-import { AppsIcon, ClockIcon, GlanceIcon } from '@linnya/renderer-ui/icons';
+import { AppsIcon, ClockIcon, GaugeIcon } from '@linnya/renderer-ui/icons';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { AddCircleIcon } from '@linnya/renderer-ui/icons';
 import { NavListItem } from '@linnya/renderer-ui';

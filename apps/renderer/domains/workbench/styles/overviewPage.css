@@ -22,14 +22,9 @@
 }
 
 .workbench-header {
-  flex: 0 0 44px;
+  flex: none;
   margin-bottom: var(--space-2);
-}
-
-.workbench-header__tabs {
-  align-self: flex-end;
-  margin-bottom: calc(-1 * var(--border-width-hairline));
-  margin-left: calc(-1 * var(--space-3));
+  padding-top: var(--space-1);
 }
 
 .workbench-view__skeleton {
