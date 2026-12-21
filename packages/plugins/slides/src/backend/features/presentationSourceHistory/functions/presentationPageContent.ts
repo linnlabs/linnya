@@ -1,3 +1,4 @@
+import { isRecord } from '@linnya/foundation';
 import type { DeckSpec, SlideEntry } from '@plugin/slides/shared';
 
 /** 比较两版页面时一页的身份与内容。 */
@@ -51,8 +52,4 @@ export function visualContent(value: unknown): unknown {
 /** 插页后面的页只有页码变，不算改动；从 9 到 10 连宽度和位置都会变，所以整个元素不比较。 */
 export function isPageNumber(value: unknown): boolean {
   return isRecord(value) && value._semanticRole === 'page-number';
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

@@ -23,7 +23,8 @@ export interface PresentationComparedPage {
  * 几十页的文稿不必把每页的图片都送到前端。
  */
 export type PresentationPageComparison =
-  | { readonly kind: 'same' | 'moved'; readonly beforePageNumber: number; readonly afterPageNumber: number }
+  | { readonly kind: 'same'; readonly beforePageNumber: number; readonly afterPageNumber: number }
+  | { readonly kind: 'moved'; readonly beforePageNumber: number; readonly afterPageNumber: number }
   | {
       readonly kind: 'changed';
       /** 页面元素没变时说明变的是什么；这两种情况画面上没有可圈的位置。 */
