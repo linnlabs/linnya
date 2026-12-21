@@ -11,6 +11,7 @@ import type {
   BaseGridHumanTaskActionKind,
   BaseGridTaskRowState,
 } from '../definitions/taskTypes';
+import { agentLabelBesideConversation } from '../functions/taskAgentLabel';
 import { formatTaskLastActivity } from '../orchestration/useGridTasks';
 
 const props = withDefaults(
@@ -44,12 +45,13 @@ const claimantText = computed(() => {
   if (handler) {
     const conversation = handler.conversationTitle ?? tTask('base.grid.task.untitledConversation');
     // 外部终端没有登记的 Agent 时只剩对话，交付后用“对话 已交付”。
-    const agent = handler.agentLabel ?? conversation;
-    return handler.kind === 'delivered'
-      ? tTask('base.grid.task.handlerDelivered', { agent })
-      : handler.agentLabel
-        ? tTask('base.grid.task.handlerInConversation', { agent, conversation })
-        : conversation;
+    if (handler.kind === 'delivered') {
+      return tTask('base.grid.task.handlerDelivered', { agent: handler.agentLabel ?? conversation });
+    }
+    const agent = agentLabelBesideConversation(handler.agentLabel, handler.conversationTitle);
+    return agent
+      ? tTask('base.grid.task.handlerInConversation', { agent, conversation })
+      : conversation;
   }
   // 没人领取也没有交付时留空：大多数待办都是这样，逐行写“未领取”只会淹没有内容的行。
   return props.state.claimantLabel ?? '';

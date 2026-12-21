@@ -13,6 +13,7 @@ import {
   cloneUndoJsonValue,
   type TableUndoStep,
 } from '../grid/functions/tableUndoStack';
+import { agentLabelBesideConversation } from '../grid/functions/taskAgentLabel';
 import type { CsvMessageKey } from './csvMessages';
 
 export type CsvTextFn = (
@@ -243,10 +244,11 @@ function formatRecordTitles(records: BaseCsvIssue['records'], text: CsvTextFn): 
 function formatClaimant(claim: BaseCsvIssue['claim'], text: CsvTextFn): string {
   const agent = claim?.agentLabel?.trim() || '';
   const conversation = claim?.conversationTitle?.trim() || '';
-  if (agent && conversation) {
-    return text('base.csv.claimantAgentInConversation', { agent, conversation });
+  if (agent && !conversation) return agent;
+  const agentBeside = agentLabelBesideConversation(agent, conversation);
+  if (agentBeside) {
+    return text('base.csv.claimantAgentInConversation', { agent: agentBeside, conversation });
   }
-  if (agent) return agent;
   if (conversation) return text('base.csv.claimantConversation', { conversation });
   return text('base.csv.claimantGeneric');
 }

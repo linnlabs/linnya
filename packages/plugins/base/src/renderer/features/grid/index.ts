@@ -42,6 +42,7 @@ export {
 export type { FormattedStatisticCell, GridStatisticChoice } from './functions/gridStatistics';
 export { useGridStatistics } from './orchestration/useGridStatistics';
 export type { GridStatisticsSnapshot, UseGridStatisticsOptions } from './orchestration/useGridStatistics';
+export { agentLabelBesideConversation } from './functions/taskAgentLabel';
 export {
   TASK_MESSAGES_EN,
   TASK_MESSAGES_ZH,
