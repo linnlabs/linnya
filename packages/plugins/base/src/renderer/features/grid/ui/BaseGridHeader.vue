@@ -3,10 +3,8 @@ import type { BaseSort } from '@plugin/base/shared';
 import { CustomCheckbox, IconButton } from '@linnya/renderer-ui';
 import {
   AddIcon,
-  ArrowSortIcon,
   ChevronIcon,
   LoadingIcon,
-  PersonIcon,
   StopCircleIcon,
 } from '@linnya/renderer-ui/icons';
 import {
@@ -26,6 +24,7 @@ import type { FrozenColumnEntry, VirtualColumnEntry } from '../orchestration/use
 import type { GenerationHeaderState } from '../orchestration/useGridGeneration';
 import type { ColumnDragState } from '../orchestration/useGridStructureOps';
 import BaseGridColumnTypeIcon from './BaseGridColumnTypeIcon.vue';
+import BaseGridHeaderTitle from './BaseGridHeaderTitle.vue';
 import { columnKindOf, taskColumnHeaderTip } from '../functions/taskColumns';
 
 const props = withDefaults(
@@ -36,6 +35,8 @@ const props = withDefaults(
     virtualColumns: readonly VirtualColumnEntry[];
     horizontalMetrics: HorizontalScrollMetrics;
     sorts?: readonly BaseSort[];
+    /** 当前筛选用到的列。 */
+    filteredColumnIds?: ReadonlySet<string>;
     columnDrag: ColumnDragState | null;
     insertIndicator?: { readonly columnId: string; readonly side: 'left' | 'right' } | null;
     canResizeColumns: boolean;
@@ -63,6 +64,7 @@ const props = withDefaults(
   }>(),
   {
     sorts: () => [],
+    filteredColumnIds: () => new Set(),
     insertIndicator: null,
     resizingColumnId: null,
     resizeGuideHeight: 0,
@@ -349,26 +351,12 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             :type="entry.column.type"
             class="base-grid__header-type-icon"
           />
-          <span class="base-grid__header-title">
-            <span class="base-grid__header-label">{{ entry.column.label }}</span>
-            <span
-              v-if="entry.column.agentLock"
-              class="base-grid__header-lock"
-              role="img"
-              :aria-label="tGrid('base.grid.column.access.headerLocked')"
-              :data-linnya-tooltip="tGrid('base.grid.column.access.headerLocked')"
-              :data-header-agent-lock="entry.column.agentLock"
-            >
-              <PersonIcon aria-hidden="true" />
-            </span>
-            <ArrowSortIcon
-              v-if="getSortDirection(entry.column.id)"
-              :direction="getSortDirection(entry.column.id) === 'asc' ? 'up' : 'down'"
-              class="base-grid__header-sort-icon"
-              :data-header-sort="getSortDirection(entry.column.id)"
-              aria-hidden="true"
-            />
-          </span>
+          <BaseGridHeaderTitle
+            :column="entry.column"
+            :sort-direction="getSortDirection(entry.column.id)"
+            :filtered="filteredColumnIds.has(entry.column.id)"
+            :translate="translate"
+          />
           <span
             v-if="!entry.isTitleColumn && hasVisibleGenState(entry.column)"
             class="base-grid-gen__header-meta"
@@ -541,26 +529,12 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             :type="entry.column.type"
             class="base-grid__header-type-icon"
           />
-          <span class="base-grid__header-title">
-            <span class="base-grid__header-label">{{ entry.column.label }}</span>
-            <span
-              v-if="entry.column.agentLock"
-              class="base-grid__header-lock"
-              role="img"
-              :aria-label="tGrid('base.grid.column.access.headerLocked')"
-              :data-linnya-tooltip="tGrid('base.grid.column.access.headerLocked')"
-              :data-header-agent-lock="entry.column.agentLock"
-            >
-              <PersonIcon aria-hidden="true" />
-            </span>
-            <ArrowSortIcon
-              v-if="getSortDirection(entry.column.id)"
-              :direction="getSortDirection(entry.column.id) === 'asc' ? 'up' : 'down'"
-              class="base-grid__header-sort-icon"
-              :data-header-sort="getSortDirection(entry.column.id)"
-              aria-hidden="true"
-            />
-          </span>
+          <BaseGridHeaderTitle
+            :column="entry.column"
+            :sort-direction="getSortDirection(entry.column.id)"
+            :filtered="filteredColumnIds.has(entry.column.id)"
+            :translate="translate"
+          />
           <span
             v-if="hasVisibleGenState(entry.column)"
             class="base-grid-gen__header-meta"

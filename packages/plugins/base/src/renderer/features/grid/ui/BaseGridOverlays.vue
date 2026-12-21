@@ -157,6 +157,7 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @close="columnMenu.closeMenu"
     @open-relation-table="columnMenu.openRelationTable"
     @select-query-action="columnMenu.triggerQueryAction"
+    @select-choice-filter="columnMenu.triggerChoiceFilter"
     @select-column-action="columnMenu.triggerColumnAction"
     @select-generation-action="handleColumnGenerationAction"
     @select-setting="columnMenu.triggerSettingCommand"

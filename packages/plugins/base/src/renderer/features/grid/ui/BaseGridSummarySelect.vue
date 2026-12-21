@@ -25,6 +25,7 @@ import {
  */
 const CLASS_NAMES: CustomSelectClassNames = Object.freeze({
   trigger: 'base-grid__summary-trigger',
+  arrowIcon: 'base-grid__summary-arrow',
   options: 'base-grid__summary-options',
 });
 

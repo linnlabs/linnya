@@ -2,6 +2,12 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.48.0 - 2026-12-21
+
+- `CustomSelect` 的选项新增 `keepOpen`：选中后菜单和焦点都留在原处，用于一次要勾几项的菜单（例如按标签筛选）。不带时行为不变。
+- 菜单开着时换了 `options`，已展开的子菜单按 `value` 换成新的父项，勾选和文字不再停在展开那一刻；父项已不在或没有子项时收起子菜单。
+- 用到 `keepOpen` 的插件（目前是 Base）把兼容范围提到 `^3.48.0`。
+
 ## 3.47.0 - 2026-12-21
 
 - `SegmentedTabs` 新增 `size="page"`，页头用 14px 字号和主文字色标识当前页，指示线不变。`PageSectionHeader` 新增小号页头 `size="compact"` 和标题前的 `icon` 插槽。新增 `GaugeIcon`（仪表）。默认样式和交互不变，使用新选项的插件需声明最低版本 3.46.0。

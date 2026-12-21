@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { isEditableEventTarget } from '../../../shared/functions/isEditableEventTarget';
 import type {
+  BaseFilter,
   BaseRecoverableGenerationBatch,
   BaseView,
   BaseViewOrder,
@@ -28,6 +29,7 @@ import {
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import { taskColumnHolders } from '../functions/taskColumns';
 import { formatInvalidReferenceNotices } from '../functions/gridColumnMenu';
+import { filteredColumnIds } from '../functions/columnChoiceFilter';
 import { countFilterConditions } from '../functions/gridViewQuery';
 import type { GenerationKind } from '../functions/gridGeneration';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
@@ -71,6 +73,7 @@ const emit = defineEmits<{
   'update:collapsedGroupKeys': [keys: readonly string[]];
   'update:frozenColumnCount': [count: number];
   filterByColumn: [columnId: string];
+  'update:filter': [filter: BaseFilter];
   clearFilter: [];
 }>();
 
@@ -83,6 +86,8 @@ const props = withDefaults(
     hiddenColumns?: readonly BaseGridColumn[];
     titleColumnId?: string | null;
     frozenColumnCount?: number;
+    /** 正在编辑、可能还没保存完的筛选；列头的勾选与标记按它显示。缺省时用表数据源当前的筛选。 */
+    filter?: BaseView['filter'];
     groupColumnId?: string;
     groupDateUnit?: BaseGridDateGroupUnit;
     collapsedGroupKeys?: readonly string[];
@@ -113,6 +118,7 @@ const props = withDefaults(
     hiddenColumns: undefined,
     titleColumnId: null,
     frozenColumnCount: undefined,
+    filter: undefined,
     groupColumnId: undefined,
     groupDateUnit: undefined,
     collapsedGroupKeys: undefined,
@@ -150,6 +156,7 @@ const grid = useGridRuntime({
   hiddenColumns: computed(() => props.hiddenColumns ?? props.table.hiddenColumns),
   titleColumnId: computed<string | null>(() => props.titleColumnId ?? null),
   frozenColumnCount: computed(() => props.frozenColumnCount),
+  filter: computed(() => props.filter),
   groupColumnId: computed(() => props.groupColumnId ?? props.table.groupColumnId),
   groupDateUnit: computed(() => props.groupDateUnit ?? props.table.groupDateUnit),
   collapsedGroupKeys: computed(() => props.collapsedGroupKeys),
@@ -182,6 +189,9 @@ const grid = useGridRuntime({
   },
   onFilterByColumn: columnId => {
     emit('filterByColumn', columnId);
+  },
+  onUpdateFilter: filter => {
+    emit('update:filter', filter);
   },
   onInsertColumn: ({ column, side, anchorEl }) => {
     requestAddOrInsertColumn({
@@ -351,6 +361,7 @@ const hasRowReorderPort = computed(() =>
 const activeMenuColumnId = computed(() =>
   columnMenu.openMenu.value?.kind === 'column' ? columnMenu.openMenu.value.column.id : null
 );
+const activeFilterColumnIds = computed(() => filteredColumnIds(props.filter ?? props.table.filter));
 const invalidReferenceNotices = computed(() =>
   formatInvalidReferenceNotices(
     props.invalidReferences ?? props.table.invalidReferences,
@@ -557,6 +568,7 @@ defineExpose({
         :virtual-columns="virtualColumns"
         :horizontal-metrics="horizontalMetrics"
         :sorts="sorts"
+        :filtered-column-ids="activeFilterColumnIds"
         :column-drag="structureOps.columnDrag.value"
         :insert-indicator="effectiveInsertIndicator"
         :can-resize-columns="canResizeColumns"

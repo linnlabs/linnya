@@ -50,6 +50,13 @@
   color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
 }
 
+/* 按标签筛选：选项前的标签颜色圆点，与筛选面板里的同尺寸。 */
+.base-grid__menu-option-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+}
+
 /* 详情在右侧打开：侧栏图标左右翻转成“右侧栏”，与应用顶栏右侧栏按钮的画法一致。 */
 .base-grid__right-pane-icon,
 .base-grid__menu-opt--row-open-detail svg {

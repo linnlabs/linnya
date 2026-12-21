@@ -79,13 +79,11 @@
 }
 
 /*
- * 统计选择器用共享 CustomSelect 的触发器，箭头开合动画与悬停浅底都由它提供；这里只收紧尺寸：
+ * 统计选择器用共享 CustomSelect 的触发器，箭头开合动画与悬停浅底都由它提供；这里只收紧尺寸，
+ * 触发器与箭头都用 classNames 注入的类，不碰组件库的内部类和变量。
  * 浅底离格边留白，文字距格边仍是 10px，与上方单元格内容对齐。
  */
-.custom-select.base-grid__summary-select {
-  --linnya-ui-select-arrow-size: 12px;
-  --linnya-ui-select-arrow-inset: var(--space-1-5);
-
+.base-grid__summary-cell .base-grid__summary-select {
   display: flex;
   align-items: center;
   height: 100%;
@@ -93,24 +91,33 @@
   padding: 0 var(--space-1);
 }
 
-.custom-select.base-grid__summary-select .base-grid__summary-trigger {
+.base-grid__summary-cell .base-grid__summary-select .base-grid__summary-trigger {
+  --base-grid-summary-arrow-size: 12px;
+
   justify-content: flex-start;
   gap: var(--space-1);
   width: 100%;
   min-width: 0;
   height: 20px;
-  padding: 0 calc(var(--space-1-5) + var(--linnya-ui-select-arrow-size) + var(--space-1)) 0 var(--space-1-5);
+  padding: 0 calc(var(--space-1-5) + var(--base-grid-summary-arrow-size) + var(--space-1)) 0 var(--space-1-5);
   color: var(--color-text-secondary);
   line-height: inherit;
 }
 
-.custom-select.base-grid__summary-select .base-grid__summary-trigger:focus-visible,
-.custom-select.base-grid__summary-select .base-grid__summary-trigger[aria-expanded='true'] {
+.base-grid__summary-cell .base-grid__summary-select .base-grid__summary-arrow {
+  right: var(--space-1-5);
+  width: var(--base-grid-summary-arrow-size);
+  height: var(--base-grid-summary-arrow-size);
+  transition: transform var(--duration-medium) var(--ease-standard), opacity var(--duration-micro);
+}
+
+.base-grid__summary-cell .base-grid__summary-select .base-grid__summary-trigger:focus-visible,
+.base-grid__summary-cell .base-grid__summary-select .base-grid__summary-trigger[aria-expanded='true'] {
   background-color: var(--color-bg-hover);
 }
 
 /* 首格左侧是记录数，选择器只包住自己的文字，紧跟在记录数后面。 */
-.custom-select.base-grid__summary-select--compact {
+.base-grid__summary-cell .base-grid__summary-select--compact {
   flex: 0 1 auto;
   width: auto;
   padding: 0;
@@ -119,12 +126,12 @@
 /* 统计值跟随本列内容的对齐方向：数字列靠右，箭头让到左侧，数值才能与上方数字对齐。 */
 .base-grid__summary-cell--numeric .base-grid__summary-select .base-grid__summary-trigger {
   justify-content: flex-end;
-  padding: 0 var(--space-1-5) 0 calc(var(--space-1-5) + var(--linnya-ui-select-arrow-size) + var(--space-1));
+  padding: 0 var(--space-1-5) 0 calc(var(--space-1-5) + var(--base-grid-summary-arrow-size) + var(--space-1));
 }
 
-.base-grid__summary-cell--numeric .base-grid__summary-select .arrow-icon {
+.base-grid__summary-cell--numeric .base-grid__summary-select .base-grid__summary-arrow {
   right: auto;
-  left: var(--linnya-ui-select-arrow-inset);
+  left: var(--space-1-5);
 }
 
 .base-grid__summary-select--loading {
@@ -133,7 +140,7 @@
 
 /* 占位文字和箭头平时隐藏，指到这一格、键盘聚焦或菜单打开时出现。 */
 .base-grid__summary-placeholder,
-.base-grid__summary-select .arrow-icon {
+.base-grid__summary-select .base-grid__summary-arrow {
   opacity: 0;
 }
 
@@ -143,12 +150,8 @@
   transition: opacity var(--duration-micro);
 }
 
-.custom-select.base-grid__summary-select .arrow-icon {
-  transition: transform var(--duration-medium) var(--ease-standard), opacity var(--duration-micro);
-}
-
-.base-grid__summary-cell:hover :is(.base-grid__summary-placeholder, .arrow-icon),
-.base-grid__summary-trigger:is(:focus-visible, [aria-expanded='true']) :is(.base-grid__summary-placeholder, .arrow-icon) {
+.base-grid__summary-cell:hover :is(.base-grid__summary-placeholder, .base-grid__summary-arrow),
+.base-grid__summary-trigger:is(:focus-visible, [aria-expanded='true']) :is(.base-grid__summary-placeholder, .base-grid__summary-arrow) {
   opacity: 1;
 }
 
