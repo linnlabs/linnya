@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readAdvanceFont } from './readAdvanceFont.js';
 import { HeuristicMeasureAdapter } from '../../adapters/HeuristicMeasureAdapter.js';
 import type {
   ClusterAdvanceMeasureResult,
@@ -155,12 +155,7 @@ export class HarfBuzzClusterAdvanceProvider {
       return cached;
     }
 
-    const fontBytes = readFileSync(filePath);
-    const fontData = fontBytes.buffer.slice(
-      fontBytes.byteOffset,
-      fontBytes.byteOffset + fontBytes.byteLength,
-    );
-    const blob = new harfbuzz.Blob(fontData);
+    const blob = new harfbuzz.Blob(readAdvanceFont(filePath));
     if (this.fileBlobCache.size >= DEFAULT_FILE_BLOB_CACHE_MAX_ENTRIES) {
       const oldestKey = this.fileBlobCache.keys().next().value;
       if (oldestKey !== undefined) this.fileBlobCache.delete(oldestKey);
