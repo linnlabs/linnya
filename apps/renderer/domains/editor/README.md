@@ -229,7 +229,7 @@ apps/renderer/domains/editor/
 - 编辑器上下文提供者
 - 负责创建编辑器实例
 - 通过 provide/inject 提供编辑器和相关服务
-- 管理编辑器生命周期
+- 管理编辑器生命周期。最终卸载时解除滚动监听并释放容器引用，实例销毁后再解除 Tiptap 的挂载元素。ProseMirror 的历史和方向键处理会暂存最近的插件或状态，不能让这些引用继续连到已关闭的页面。会话内更新和 NodeView 重绑仍由现有渲染流程管理。
 
 #### `ui/EditorContent.vue`
 - 仅负责渲染编辑器内容
