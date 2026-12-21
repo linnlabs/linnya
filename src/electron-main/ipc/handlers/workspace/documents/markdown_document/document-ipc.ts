@@ -24,12 +24,19 @@ import { createWorkspaceDocumentUpdatedEvent } from '../../../../../../features/
 import { readWorkspaceEditorDocument } from '../../../../../../features/workspace/document-editor/orchestration/readWorkspaceEditorDocument';
 import { writeWorkspaceEditorDocument } from '../../../../../../features/workspace/document-editor/orchestration/writeWorkspaceEditorDocument';
 import { createWorkspaceDocumentEditorProviderResolver } from '../../../../../../app-hosts/linnya/adapters/document-editor/createWorkspaceDocumentEditorProviderResolver';
-import { isBackendRendererJsonValue, type BackendRendererIpcStyleRegistrarPort } from '../../../../../../app-hosts/linnya/adapters/backend-renderer-requests';
+import {
+  BACKEND_RENDERER_REQUEST_MAILBOX_CONTENT_MAX_BYTES,
+  isBackendRendererJsonValue,
+  type BackendRendererIpcStyleRegistrarPort,
+} from '../../../../../../app-hosts/linnya/adapters/backend-renderer-requests';
 
 const logger = new Logger('DocumentIPC');
+type MarkdownDocumentRuntimeOwner = {
+  getServices(): Pick<ReturnType<BackendRuntimeOwner['getServices']>, 'databaseService'>;
+};
 
 export function registerMarkdownDocumentHandlers(
-  runtimeOwner: BackendRuntimeOwner,
+  runtimeOwner: MarkdownDocumentRuntimeOwner,
   ipcMain: BackendRendererIpcStyleRegistrarPort,
 ): void {
   logger.info('🔌 [IPC-LIFECYCLE] REGISTER | Registering Document IPC handlers (with type routing)...');
@@ -129,9 +136,15 @@ export function registerMarkdownDocumentHandlers(
         });
       };
       const result = 'rootIndex' in request
-        ? service.commitRootEdit(request, snapshot => {
+        ? service.commitRootEdit(request, (snapshot, contentJson) => {
             // 只回传一块也必须保证下一次完整打开仍能通过传输预算。
             if (!isBackendRendererJsonValue({ success: true, data: snapshot })) throw new Error('Markdown snapshot is not JSON');
+            // 重开时只有 data 会编码成二进制。用已入库的规范 JSON 替换 null 的长度，避免再序列化整篇长文。
+            const envelope = JSON.stringify({ ...snapshot, content: null });
+            const bytes = Buffer.byteLength(envelope) - 'null'.length + Buffer.byteLength(contentJson);
+            if (bytes > BACKEND_RENDERER_REQUEST_MAILBOX_CONTENT_MAX_BYTES) {
+              throw new Error('Markdown 快照超过桌面传输容量上限');
+            }
           }, recordChange)
         : await service.commitEditorRevision(request, recordChange);
       if ('status' in result && result.status === 'stale') return { success: true, data: result };

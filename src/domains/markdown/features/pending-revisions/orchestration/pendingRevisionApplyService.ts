@@ -56,7 +56,7 @@ export class PendingRevisionApplyService {
   /** 单块编辑复用已验证的旧块。数据库读取、跨块校验和更新在同一个同步事务中完成。 */
   commitRootEdit(
     request: MarkdownRootEdit,
-    checkSnapshot: (snapshot: CommittedMarkdownRevision) => void,
+    checkSnapshot: (snapshot: CommittedMarkdownRevision, contentJson: string) => void,
     onChange?: (before: number, after: number) => void,
   ) {
     const { rootIndex } = request;
@@ -67,7 +67,7 @@ export class PendingRevisionApplyService {
       const versionNumber = saved.version.version_number;
       // 这些检查也在事务内，未通过时连同引用、图片投影和版本一起撤销。
       assertRevisionFreeBaseline(saved.documentContent);
-      checkSnapshot({ content: saved.documentContent, versionNumber, pendingRevisions: [] });
+      checkSnapshot({ content: saved.documentContent, versionNumber, pendingRevisions: [] }, saved.version.content_json);
       if (saved.changed) onChange?.(saved.previous.version_number, versionNumber);
       return { status: 'saved', versionNumber, root } as const;
     });
