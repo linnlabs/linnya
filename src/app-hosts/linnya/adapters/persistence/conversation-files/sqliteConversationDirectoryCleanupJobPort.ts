@@ -78,7 +78,10 @@ function serializeFailure(failure: ConversationDirectoryCleanupFailure): string 
 
 export class SqliteConversationDirectoryCleanupJobPort
 implements ConversationDirectoryCleanupJobPort {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly onDeletion?: (conversationId: string) => void,
+  ) {}
 
   async begin(
     requested: ConversationDirectoryCleanupJob,
@@ -199,11 +202,15 @@ implements ConversationDirectoryCleanupJobPort {
 
   async complete(scope: ConversationDirectoryCleanupJobScope): Promise<boolean> {
     try {
-      const result = this.db.prepare<[string, string, string]>(`
-        DELETE FROM conversation_directory_cleanup_jobs
-        WHERE conversation_id = ? AND job_id = ? AND operation_kind = ?
-      `).run(scope.conversationId, scope.jobId, scope.operation);
-      return result.changes > 0;
+      return createWorkspaceWriteTransaction(this.db, () => {
+        const result = this.db.prepare<[string, string, string]>(`
+          DELETE FROM conversation_directory_cleanup_jobs
+          WHERE conversation_id = ? AND job_id = ? AND operation_kind = ?
+        `).run(scope.conversationId, scope.jobId, scope.operation);
+        // 只有解除本代删除屏障的执行者才能收尾。任一写入失败时，屏障也要恢复供下一轮重试。
+        if (result.changes && scope.operation === 'delete_conversation') this.onDeletion?.(scope.conversationId);
+        return result.changes > 0;
+      })();
     } catch (error: unknown) {
       throw mapPersistenceFailure(error, 'complete');
     }

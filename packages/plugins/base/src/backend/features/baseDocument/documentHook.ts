@@ -16,6 +16,7 @@ import { projectStructure, emptyBaseDocument, readBaseContent, readStoredContent
 
 import { initialLayout } from './initialLayout';
 import { copyBaseLayout } from './copyLayout';
+import { readRecordClaimReleasePatch } from '../tasks/statusEdit';
 
 export function createBaseDocument(
   params: DocumentTypeBackendCreateParams | DocumentTypeBackendDuplicateParams,
@@ -69,6 +70,7 @@ export function createBaseDocument(
 export function createBaseDocumentHook(open: OpenBaseRecords): DocumentTypeBackendHook {
   return {
     ownsRecordTag: true,
+    readRecordClaimReleasePatch,
     preview: createBasePreview(open),
     readRecordTagIds({ db, documentId }) {
       const content = readStoredContent(db, documentId);

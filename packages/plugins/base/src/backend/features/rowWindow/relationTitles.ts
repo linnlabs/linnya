@@ -17,7 +17,11 @@ export function recordTitle(row: SemanticRecord, field: string | undefined) {
   return typeof value === 'string' && value.trim() ? value : undefined;
 }
 /** 只对宿主判为可见的活动目标展开标题。缓存限于一次投影，改名或回收后的下次读取立即生效。 */
-export function relationTitles(db: DocumentTypeBackendReadDatabase, records: SemanticRecordPort) {
+export function relationTitles(
+  db: DocumentTypeBackendReadDatabase,
+  records: SemanticRecordPort,
+  onRecordContainer?: (containerId: string) => void
+) {
   const titles = new Map<string, string>();
   const fields = new Map<string, string | undefined>();
   return ({ target, state }: SemanticRecordRelationTarget) => {
@@ -33,6 +37,7 @@ export function relationTitles(db: DocumentTypeBackendReadDatabase, records: Sem
       if (row && !row.inTrash) {
         if (!fields.has(row.containerId)) {
           const doc = readWorkspaceDocumentIdentity(db, row.containerId);
+          if (doc?.nodeType === 'base') onRecordContainer?.(row.containerId);
           fields.set(
             row.containerId,
             doc?.nodeType === 'base'

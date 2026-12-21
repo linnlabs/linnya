@@ -1,3 +1,4 @@
+import { createSemanticObjectAdmission } from './semanticObjectAdmission';
 import { allocateRecordNumbers, initializeRecordSequence } from './records/recordSequences';
 import { propertyNamePeers } from './propertyNamePeers';
 import { isDocumentRecordTag } from './records/documentRecordTags';
@@ -78,6 +79,8 @@ interface TagFieldRow { readonly tag_id: string; readonly property_id: string; r
 interface ValueRow { readonly revision: number; readonly property_values: string }
 
 type Values = Record<string, SemanticValue>;
+type FieldPatch = Readonly<Record<string, unknown>>;
+type ClaimReleasePatch = FieldPatch | ((state: SemanticObjectState) => FieldPatch);
 
 interface ObjectDraft {
   readonly claimedBy?: string | null;
@@ -121,6 +124,7 @@ export function createSqliteSemanticLayer(
   documents: SemanticDocumentPort,
   options: SemanticLayerOptions = {}
 ) {
+  const admitObject = createSemanticObjectAdmission(db, documents);
   const activity = createRecordActivity(db);
   const references = createRecordReferences(db, documents, options.acceptsRecords);
   const bindings = createRoleBindings(db);
@@ -293,32 +297,6 @@ export function createSqliteSemanticLayer(
     return { ref, revision, tags: objectTags, fields: [...fields.values()], values };
   }
 
-  /** 读写共用的对象检查；文档必须在调用方的项目内。写入另要求不在回收站。 */
-  function admitObject(projectId: string, ref: SemanticObjectRef, forWrite: boolean) {
-    if (ref.kind === 'conversation') {
-      throw new SemanticLayerError('unsupported_kind', '对话暂不开放语义对象读写', { kind: ref.kind });
-    }
-    const record = ref.kind === 'record' ? db.prepare<[string], { container_id: string; deleted_at: number | null }>(
-      'SELECT container_id, deleted_at FROM semantic_records WHERE id = ?').get(ref.id) : undefined;
-    if (ref.kind === 'record' && (!record || (forWrite && record.deleted_at !== null))) {
-      throw new SemanticLayerError('object_not_found', '记录不可用');
-    }
-    const document = documents.read(record?.container_id ?? ref.id);
-    if (record && document?.deletedAt !== null) throw new SemanticLayerError('object_not_found', '记录容器不可用');
-    if (!document || (forWrite && document.deletedAt !== null)) {
-      throw new SemanticLayerError('object_not_found', `找不到文档 ${ref.id}`);
-    }
-    if (document.projectId !== projectId) {
-      throw new SemanticLayerError('outside_project', '文档不在当前项目内');
-    }
-    if (document.nodeType === 'folder') {
-      throw new SemanticLayerError('unsupported_kind', '文件夹不支持添加标签');
-    }
-    return { ...document, containerId:record?.container_id ?? ref.id };
-  }
-
-  const objectColumns = (ref: SemanticObjectRef) => semanticObjectColumns(ref.kind, ref.id);
-
   function commit(
     write: SemanticObjectWrite,
     action: ActionLedgerAction,
@@ -326,7 +304,7 @@ export function createSqliteSemanticLayer(
     claimAction?: 'claim' | 'revoke_claim',
   ): SemanticObjectState {
     return createWorkspaceWriteTransaction(db, (): SemanticObjectState => {
-      const document = admitObject(write.projectId, write.ref, true);
+      const document = admitObject(write.projectId, write.ref, claimAction === 'revoke_claim' ? 'revoke_claim' : 'write');
       const current = readDraft(write.ref);
       const conversation = write.ref.kind === 'record' ? callingConversation() : null;
       const wasRevoked = activity.revoked(write.ref.id, conversation);
@@ -353,7 +331,7 @@ export function createSqliteSemanticLayer(
       const at = now();
       if (claimChanged && next.claimedBy !== undefined) activity.set(write.ref.id,next.claimedBy,at);
       const revision = current.revision + 1;
-      const columns = objectColumns(write.ref);
+      const columns = semanticObjectColumns(write.ref.kind, write.ref.id);
       const removed = current.tagIds.filter(id => !next.tagIds.includes(id));
       const added = next.tagIds.filter(id => !current.tagIds.includes(id));
       const removeTag = db.prepare('DELETE FROM semantic_object_tags WHERE object_kind = ? AND object_id = ? AND tag_id = ?');
@@ -404,8 +382,9 @@ export function createSqliteSemanticLayer(
     return { tagIds: [...current.tagIds, ...new Set(adding.map(tag => tag.id))], values };
   }
 
-  function patchedDraft(write: SemanticObjectWrite, current: ObjectDraft, patch: Readonly<Record<string, unknown>>, idsOnly = false) {
-    const state = project(write.ref, 0, current);
+  function patchedDraft(write: SemanticObjectWrite, current: ObjectDraft, input: ClaimReleasePatch, idsOnly = false) {
+    const state = project(write.ref, write.expectedRevision, current);
+    const patch = typeof input === 'function' ? input(state) : input;
     const available = state.fields.map(field => field.property);
     const values = { ...current.values };
     for (const [key, raw] of Object.entries(patch)) {
@@ -493,11 +472,11 @@ export function createSqliteSemanticLayer(
         return patchedDraft(write, draft, patch, true);
       });
     },
-    revokeRecordClaim(write: SemanticObjectWrite & { ref: { kind: 'record'; id: string } }, patch: Readonly<Record<string, unknown>>) {
+    revokeRecordClaim(write: SemanticObjectWrite & { ref: { kind: 'record'; id: string } }, patch: ClaimReleasePatch) {
       return commit(write, 'set_props', current => ({ ...patchedDraft(write, current, patch, true), claimedBy: null }), 'revoke_claim');
     },
     recordLifecycleAction(project: string, id: string, action: Extract<RecordLedgerAction,'move'|'trash'|'restore'>, before:number, after:number) {
-      const doc = admitObject(project,{kind:'record',id},false);
+      const doc = admitObject(project, { kind: 'record', id }, 'read');
       ledger ??= createSqliteActionLedger(db,{now});
       ledger.recordRecordAction(currentActionActor() ?? {kind:'user'}, {projectId:project,recordId:id,documentId:doc.containerId,documentType:doc.nodeType,
         action,part:action==='move'?'position':'lifecycle',beforeRef:String(before),afterRef:String(after)});
@@ -514,7 +493,7 @@ export function createSqliteSemanticLayer(
       return commit(write,'set_props',current => ({ ...current, claimedBy: claimed ? activity.claimForCaller() : null }), claimed ? 'claim' : undefined);
     },
     touchRecordActivity: createWorkspaceWriteTransaction(db, (projectId: string,id: string) => {
-      admitObject(projectId,{kind:'record',id},true);
+      admitObject(projectId, { kind: 'record', id }, 'write');
       return activity.touch(id,now());
     }),
     readTargets: db.transaction(references.readTargets).deferred,
@@ -639,7 +618,7 @@ export function createSqliteSemanticLayer(
     },
 
     readObject: db.transaction((projectId: string, ref: SemanticObjectRef): SemanticObjectState => {
-      admitObject(projectId, ref, false);
+      admitObject(projectId, ref, 'read');
       const draft = readDraft(ref);
       return project(ref, draft.revision, draft);
     }).deferred,

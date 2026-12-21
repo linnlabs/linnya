@@ -59,7 +59,7 @@ export function todoOptionToRestore(bindings: TaskBindings, claimedFrom: string 
     return claimedFrom;
   return claimableTodoOption(bindings);
 }
-export function categoryOf(bindings: TaskBindings, row: SemanticRecord) {
+export function categoryOf(bindings: TaskBindings, row: Pick<SemanticRecord, 'values'>) {
   return bindings.status.options?.find(o => o.id === row.values[bindings.status.columnId])
     ?.category;
 }

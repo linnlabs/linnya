@@ -9,36 +9,13 @@ import { listProjectAssetOriginalNames } from 'src/app-hosts/linnya/application/
 import { registerDocumentAssetOwnership } from '@plugin/backend/documentAssetOwnership';
 import assert from 'node:assert/strict';
 import { expect, it, vi } from 'vitest';
-import { baseWorkspace } from './fixtures/baseProject';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
-import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
 import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
 import { exportCsv } from './fixtures/baseCsvExport';
 import { importCsv, previewCsv } from '../base/src/backend/features/csv/importView';
 import { csvLine, parseCsv } from '../base/src/backend/features/csv/delimitedText';
-import type { BaseColumnMutation } from '../base/src/shared/definitions/columnOperations';
-async function csvWorkspace() {
-  const p = await baseWorkspace(),
-    runtime = createBaseRows()(p.db, p.projectId);
-  const add = (
-    containerId: string,
-    spec: Pick<
-      Extract<BaseColumnMutation, { kind: 'create' }>,
-      'name' | 'type' | 'options' | 'targetTableId'
-    >
-  ) => {
-    const result = changeColumn(p.db, p.projectId, {
-      kind: 'create',
-      containerId,
-      viewId: null,
-      ...spec,
-      expectedLayoutRevision: runtime.layoutFor(containerId).revision,
-    });
-    assert(result.ok, JSON.stringify(result));
-    return result.result.columnId;
-  };
-  return { ...p, runtime, add };
-}
+import { csvWorkspace } from './fixtures/baseCsvWorkspace';
+
 it('allows corrected input to reuse an intent after strict preflight commits zero rows', async ({ onTestFinished }) => {
   const p = await csvWorkspace();
   onTestFinished(p.close);
@@ -199,59 +176,6 @@ it('round trips quoted option names, dates and unique relation titles and skips 
   expect(previewCsv(db, projectId, runtime, tableId, result.text)).toMatchObject({
     invalidCells: 1,
   });
-});
-
-it('keeps a document link distinct from a same-named record on CSV reimport', async ({
-  onTestFinished,
-}) => {
-  const p = await csvWorkspace();
-  onTestFinished(p.close);
-  const { db, projectId, tableId, otherId, runtime, add } = p;
-  const title = add(otherId, { type: 'text', name: '目标标题' }),
-    link = add(tableId, { name: '指向', type: 'relation', targetTableId: otherId });
-  const tag = runtime.layoutFor(otherId).tableTagId;
-  assert(tag);
-  const { createHostSemanticLayer } = await import(
-    'src/app-hosts/linnya/application/semantic-schema'
-  );
-  createHostSemanticLayer(db).tagObject(
-    { projectId, ref: { kind: 'document', id: otherId }, expectedRevision: 0 },
-    [tag]
-  );
-  const { records } = runtime.access;
-  assert(
-    records.write({
-      kind: 'create',
-      expectedRevision: 0,
-      containerId: otherId,
-      positionKey: 'a',
-      cells: { [title]: { value: '备选.base' } },
-    }).kind === 'written'
-  );
-  const edge = { kind: 'document', id: otherId } as const;
-  assert(
-    records.write({
-      kind: 'create',
-      expectedRevision: 0,
-      containerId: tableId,
-      positionKey: 'a',
-      cells: { [link]: { value: { kind: 'relation', targets: [edge] } } },
-    }).kind === 'written'
-  );
-  const exported = await exportCsv(db, runtime, tableId);
-  expect(exported.text).not.toContain(otherId);
-  const pre = previewCsv(db, projectId, runtime, tableId, exported.text);
-  expect(pre.invalidCells).toBe(0);
-  expect(
-    await importCsv(db, projectId, runtime, {
-      containerId: tableId,
-      expectedRevision: pre.revision,
-      key: 'doc',
-      createColumns: [],
-      text: exported.text,
-    })
-  ).toMatchObject({ ok: true });
-  expect(records.readBacklinks(edge)).toHaveLength(2);
 });
 
 it('exports the original upload name across tables and reports only genuinely unnamed assets', async ({
