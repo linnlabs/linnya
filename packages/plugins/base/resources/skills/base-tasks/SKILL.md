@@ -50,7 +50,7 @@ metadata:
 
 **派子 Agent 做任务时。** 领取、交付和放弃要由同一个 Agent 完成：让子 Agent 自己 `task claim` 和 `task submit`，幂等键带上自己的区分（例如章节名），不要几个子 Agent 共用同一个键。子 Agent 领取的任务，主 Agent 不能直接替它交付或放弃（返回 `not_claimant`）。子 Agent 已经结束却没交付、或你要接着它的进度做时，先 `task takeover TABLE ROW 行version 幂等键` 接手，回执和领取一样带依据与产出，之后由你交付或放弃。
 
-**自己动手的任务一律用 `task claim` 和 `task submit`。** 直接写状态只用于同步、整理和纠正。状态列允许 Agent 编辑时，可登记和更新状态。别的对话领着时不能改状态（`already_claimed`）。待审核转已完成始终要用户通过，有验收列时从任何状态写已完成都要用户操作（`approval_required`）。交付后等人审核。只有用户在当前对话明确要求一并同意时，才用 `linnya needs confirm` 请用户在窗口确认。
+**自己动手的任务一律用 `task claim` 和 `task submit`。** 直接写状态只用于同步、整理和纠正。状态列允许 Agent 编辑时，可登记和更新状态。别的对话领着时不能改状态（`already_claimed`）。待审核的任务不能靠改格离开：通过由用户决定，要重做用 `task return` 写明原因。有验收列时从任何状态写已完成都要用户操作（`approval_required`）。交付后等人审核。只有用户在当前对话明确要求一并同意时，才用 `linnya needs confirm` 请用户在窗口确认。
 
 别的对话领着的行只能补任务说明或改普通列，同步时带上值没变的单元格不会被拒。同一对话也由持有任务的执行线改状态。进行中类别内换选项保留领取，离开进行中会结束领取，包括直接改成待审核。直接改状态不会代领、代交付，也不写验收结论。`result.strandedTasks` 的 `doing` 和 `review` 分别提示进行中无人领取和待审核无交付的行数。`write set-column` 的 `strandedTasks` 与 `result` 同层。提示时命令仍成功，退出码为 0。
 

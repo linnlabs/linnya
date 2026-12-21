@@ -311,6 +311,29 @@ it('repeats a sync over approved and held rows, skips their unchanged cells and 
   });
 });
 
+it('keeps a task under review until the user decides, even when an agent tries to go through todo', async ({
+  onTestFinished,
+}) => {
+  const p = await attachProjectCli(await taskTable());
+  onTestFinished(p.close);
+  const { table, roles, command, records } = p;
+  const options = p.layout().columns.find(c => c.columnId === roles.status)?.options ?? [];
+  const option = (category: string) => {
+    const found = options.find(o => o.category === category);
+    if (!found) throw new Error(`Missing ${category} option`);
+    return found;
+  };
+  const waiting = p.seed({ [roles.instructions]: '待审稿', [roles.status]: option('review').id });
+  const before = records.read(waiting);
+  const upsert = ['write', 'upsert', table, '--key', '提纲', '--file', p.locator];
+  for (const category of ['todo', 'doing', 'canceled', 'done'])
+    expect(await command(upsert, [{ 提纲: '待审稿', 交付环节: option(category).name }], 1)).toMatchObject({
+      code: 'approval_required',
+      committed: 0,
+    });
+  expect(records.read(waiting)).toEqual(before);
+});
+
 it('reports only synced rows in add, matched CSV and replay, and restarts duplicates and linked tasks in todo', async ({
   onTestFinished,
 }) => {

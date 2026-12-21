@@ -79,7 +79,7 @@ it('提交失败时清单留在原处可以重试；请求方停止后清单撤�
   client.reply.mockRejectedValueOnce(new Error('offline'));
   confirm()?.click();
   await settle();
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain('提交失败');
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain('没有完成');
 
   client.reply.mockImplementationOnce(async () => {
     client.batch.mockResolvedValue(null);

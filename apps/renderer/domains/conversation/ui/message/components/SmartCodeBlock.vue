@@ -31,7 +31,7 @@
     </div>
 
     <!-- 代码内容区域 -->
-    <CodePreview v-if="running" class="code-preview" :code="code" />
+    <CodePreview v-if="running && runnable" class="code-preview" :code="code" />
     <div v-else class="code-content" data-linnya-scrollbar-reveal="hover">
       <pre :data-language="language" spellcheck="false"><code :class="`language-${language} hljs`" v-html="highlightedCodeWithCursor"></code></pre>
     </div>

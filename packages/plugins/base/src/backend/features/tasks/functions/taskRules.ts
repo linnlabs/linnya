@@ -355,13 +355,15 @@ export function guardAgentWrite(
       '任务状态不可清空，请选择一个状态。',
       status.columnId
     );
-  // 待审核本身就要求人通过。CSV 预检也要把这格作为受保护格，保留同一行的其他可写更新。
-  if (next?.category === 'done' && (category === 'review' || statusContext.gated))
+  // 待审核本身就要求人通过。只拦“改成已完成”不够：先改回待办、再改成已完成，就绕开了审核，
+  // 所以直接改格不能离开待审核，要重做走 task return 留下原因。CSV 预检也要把这格作为受保护格，保留同一行的其他可写更新。
+  const leavesReview = category === 'review' && !!next && next.category !== 'review';
+  if (leavesReview || (next?.category === 'done' && statusContext.gated))
     protect(
       status.columnId,
       'approval_required',
-      category === 'review'
-        ? '任务待审核，请等待用户通过。用户明确要求一并同意时，可用 linnya needs confirm 请用户确认。'
+      leavesReview
+        ? '任务待审核，请等待用户通过。用户明确要求一并同意时，可用 linnya needs confirm 请用户确认；需要重做时用 task return 写明原因退回。'
         : '本表设有验收列，仅用户可将任务改为已完成。请使用 task submit 交付后等待审核。'
     );
   if (!next || !providedCell(change, status.columnId)) {

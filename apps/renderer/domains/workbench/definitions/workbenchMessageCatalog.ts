@@ -250,7 +250,7 @@ export const WORKBENCH_MESSAGE_FALLBACKS = {
   'workbench.batch.cancel': '取消',
   'workbench.batch.confirm': '处理 {count} 件',
   'workbench.batch.submitting': '正在处理',
-  'workbench.batch.submitFailed': '提交失败，请重试。',
+  'workbench.batch.submitFailed': '刚才的操作没有完成，清单仍在等你确认或取消。',
   'workbench.batch.closed': '这份清单已经撤下，没有处理任何一件。',
   'workbench.batch.partial': '已处理 {done} 件；{changed} 件内容已变化，{failed} 件处理失败，这些没有处理。',
 
@@ -521,7 +521,7 @@ const EN: Record<WorkbenchMessageKey, string> = {
   'workbench.batch.cancel': 'Cancel',
   'workbench.batch.confirm': 'Handle {count}',
   'workbench.batch.submitting': 'Handling',
-  'workbench.batch.submitFailed': 'Could not submit. Try again.',
+  'workbench.batch.submitFailed': 'That did not go through. The list is still waiting for you to confirm or cancel.',
   'workbench.batch.closed': 'This list was withdrawn. Nothing was handled.',
   'workbench.batch.partial': 'Handled: {done}. Not handled: {changed} changed, {failed} failed.',
 

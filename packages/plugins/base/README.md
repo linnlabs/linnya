@@ -292,7 +292,7 @@ CLI 在其 Host 调用范围内为语义记录端口登记实际写入。批量�
 
 添加任务状态列即可启用任务查询、领取和交付。默认选项为待分诊、待办、进行中、待审核、已完成、已取消。命令根据类别识别状态。释放、移回待办和退回优先恢复领取前的待办选项。原选项失效时使用首个可领取的待办选项，没有可领取选项时使用首个待办选项，其他目标类别使用首个对应选项。将任务状态改回普通状态列后保留值，本表退出任务查询。
 
-Agent 自己动手的任务一律用 `task claim` 领取、用 `task submit` 交付。直接写状态只用于同步、整理和纠正。状态列允许 Agent 编辑时，`write add`、`write set`、`write batch`、`write upsert`、`write set-column` 和 CSV 新增、更新共用任务写入规则。其他对话领着的行不能改状态。待审核转已完成始终由用户决定，即使没有验收列也一样。有验收列时所有写入已完成的操作都只允许用户执行。Agent 和外部终端收到 `approval_required` 后要等用户通过。用户在当前对话明确要求一并同意时，可通过 [needs](../../../src/app-hosts/linnya/application/workbench/README.md#一并确认) 请求用户确认，仍走原审核事务。
+Agent 自己动手的任务一律用 `task claim` 领取、用 `task submit` 交付。直接写状态只用于同步、整理和纠正。状态列允许 Agent 编辑时，`write add`、`write set`、`write batch`、`write upsert`、`write set-column` 和 CSV 新增、更新共用任务写入规则。其他对话领着的行不能改状态。待审核的任务不能靠改格离开，没有验收列也一样：通过由用户决定，要重做用 `task return` 写明原因；只拦“改成已完成”会被“先改回待办、再改成已完成”绕开。有验收列时所有写入已完成的操作都只允许用户执行。Agent 和外部终端收到 `approval_required` 后要等用户通过。用户在当前对话明确要求一并同意时，可通过 [needs](../../../src/app-hosts/linnya/application/workbench/README.md#一并确认) 请求用户确认，仍走原审核事务。
 
 登记时未填状态，默认取待办类别中第一个待分诊选项，没有就取第一个待办选项。人复制行和从关联列新建时取第一个可领取的待办选项，没有可领取选项时取待办类别第一个选项。更新时省略状态保留原值，显式清空任务状态会收到 `task_action_required`。状态列不允许 Agent 编辑时，显式写入返回 `agent_edit_disabled`，仍可使用任务命令。其他任务列的可写性同样由[列权限](#列权限)决定。
 
