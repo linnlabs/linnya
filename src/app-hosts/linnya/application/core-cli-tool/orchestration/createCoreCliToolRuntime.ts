@@ -22,6 +22,7 @@ function formatExternalCoreCliHelp(allowed: readonly string[]): string {
     `Allowed subcommands: ${allowed.join(', ')}`,
     'Usage: linnya tools call core_cli --project ID --args-json \'{"argv":["<subcommand>",...]}\'',
     'Run ["<subcommand>","--help"] for options.',
+    ...(allowed.includes('needs') ? ['Use needs list or needs confirm. The user must confirm in the Linnya window.'] : []),
     ...(allowed.includes('restore') ? ['Restore requires --to <order>, --yes and internal write access.'] : []),
   ].join('\n');
 }
@@ -70,49 +71,53 @@ export function createCoreCliToolRuntime(input: {
     }
 
     try {
-      return await input.conversationAdmission.withAdmission(
-        { conversationId: request.conversationId },
-        async directory => {
-          const externalSender = input.readExternalSender(request.agentRunId);
-          const createConversationInput = dependencies.createConversationInput;
-          const admittedDependencies: PluginCliInvocationDependencies = createConversationInput
-            ? Object.freeze({
-                ...dependencies,
-                createConversationInput: options =>
-                  createConversationInput({ ...options, admittedRoot: directory.absolutePath }),
-              })
-            : dependencies;
-          const result = await invokePluginCliContribution({
-            target: { kind: 'core' },
-            argv: [subcommand, ...rest],
-            scope: {
-              conversationId: request.conversationId,
-              agentRunId: request.agentRunId,
-              conversationRoot: directory.absolutePath,
-              invocationIdPrefix: request.toolCallId,
-              permission: {
-                internalDataAccess: request.permission.internal_data_access,
-                effectiveLevel: request.permission.permission_level,
-              },
-              permissionSubject: 'this run',
-              hostInference: {
-                status: 'unavailable',
-                reason: 'core_cli runs without Linnya models.',
-              },
-              signals: request.signal ? [request.signal] : [],
-              ...(externalSender ? { externalSender } : {}),
-              ...(request.actionActor ? { actionActor: request.actionActor } : {}),
+      const execute = async (root: string) => {
+        const externalSender = input.readExternalSender(request.agentRunId);
+        const createConversationInput = dependencies.createConversationInput;
+        const admittedDependencies: PluginCliInvocationDependencies = createConversationInput
+          ? Object.freeze({
+              ...dependencies,
+              createConversationInput: options =>
+                createConversationInput({ ...options, admittedRoot: root }),
+            })
+          : dependencies;
+        const result = await invokePluginCliContribution({
+          target: { kind: 'core', externalTool: true },
+          argv: [subcommand, ...rest],
+          scope: {
+            conversationId: request.conversationId,
+            agentRunId: request.agentRunId,
+            conversationRoot: root,
+            invocationIdPrefix: request.toolCallId,
+            permission: {
+              internalDataAccess: request.permission.internal_data_access,
+              effectiveLevel: request.permission.permission_level,
             },
-            dependencies: admittedDependencies,
-          });
-          return {
-            status: 'completed' as const,
-            exitCode: result.exitCode,
-            stdout: result.stdout,
-            stderr: result.stderr,
-          };
-        },
-      );
+            permissionSubject: 'this run',
+            hostInference: {
+              status: 'unavailable',
+              reason: 'core_cli runs without Linnya models.',
+            },
+            signals: request.signal ? [request.signal] : [],
+            ...(externalSender ? { externalSender } : {}),
+            ...(request.actionActor ? { actionActor: request.actionActor } : {}),
+          },
+          dependencies: admittedDependencies,
+        });
+        return {
+          status: 'completed' as const,
+          exitCode: result.exitCode,
+          stdout: result.stdout,
+          stderr: result.stderr,
+        };
+      };
+      const conversationId = request.conversationId;
+      // needs 不使用工作目录。先释放调用对话的排他准入，否则复核同一对话的卡片会等自己释放目录。
+      if (subcommand === 'needs') {
+        const root = await input.conversationAdmission.withAdmission({ conversationId }, directory => directory.absolutePath);
+        return await execute(root);
+      }
+      return await input.conversationAdmission.withAdmission({ conversationId }, directory => execute(directory.absolutePath));
     } catch (error: unknown) {
       if (error instanceof PluginCliBridgeFailure) {
         return { status: 'rejected', code: error.code, exitCode: error.exitCode, message: error.message };

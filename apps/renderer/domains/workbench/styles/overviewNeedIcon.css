@@ -1,0 +1,32 @@
+/* 待办是人要做的动作，图标放在小圆底里，当作这一行的“头像”；颜色只到这里，行本身保持中性。 */
+.workbench-need-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+}
+
+.workbench-need-icon > * {
+  width: 14px;
+  height: 14px;
+}
+
+.workbench-need-icon--blocking {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.workbench-need-icon--decision {
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
+}
+
+.workbench-need-icon--review {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}

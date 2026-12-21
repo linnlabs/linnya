@@ -215,3 +215,5 @@ Schema provider 的静态合同由 `schema-provider-contract.test.ts` 检查；r
 工作区主进程和插件 Worker 可以同时写同一个 WAL 文件。需要提交写入时使用 [工作区写事务入口](../../../../infra/sqlite/workspaceWriteTransaction.ts)，在读业务前置条件前取得写锁。嵌套调用继续使用 SQLite 保存点。跨多次读取的一致快照显式选择 deferred，允许其他连接在读取期间提交。插件旧合同里的直接调用和 immediate 均通过宿主取得写锁。
 
 v88→v89 由语义层建立记录唯一约束与键表，旧字段默认无约束，不扫描或改写旧记录。版本升级防止不维护唯一键的旧宿主继续写入。
+
+v89→v90 在原表内一次升级[决策卡](../../../../app-hosts/linnya/adapters/persistence/conversation-decisions/README.md)的提案 JSON。旧文字合并为 Markdown，材料改为按地址索引，原卡身份、原件版本和答复保持不变。事务失败整步回滚。新库直接使用现行格式，无需新表。

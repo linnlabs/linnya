@@ -199,6 +199,8 @@ Host 仅提供 `{ runId, toolCallId }`，与 `conversationId` 分别声明；不
 
 ## 5. Plugin CLI 与 Hidden Worker
 
+插件的 CLI 仍不能申报外部文件读取。共用权限计划中的 `externalFiles` 读取只供 Host 内建决策卡固定本机文件，命令桥会在插件执行前拒绝该声明。
+
 Plugin CLI 的 execute context 可包含 `conversationId` 和 `projectId`。前者由已授权父 Shell 的冻结身份提供，后者在 internal-data 权限通过后由 App 查询 Conversation 正式归属；插件不能用 argv 自报项目替代。两字段对旧 Host 可缺省，依赖它们的插件必须明确报告接入缺失。它们是上下文，不扩大 CLI access plan 的权限。
 
 申报 `internalDataAccess: write` 的命令另有 `recordDocumentChange`：插件在自己的提交事务里登记改了哪份用户文档，进 Host 的行动账本。执行者与项目由 Host 绑定，插件只给文档、动作、部分、版本引用与计数；它同步写入 `hostContext` 给的同一个数据库连接，随插件事务提交或回滚。没有行动账本的宿主不提供，插件照常提交、不入账。

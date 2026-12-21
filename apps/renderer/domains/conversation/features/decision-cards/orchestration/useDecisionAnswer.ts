@@ -2,7 +2,7 @@ import { computed, ref } from 'vue';
 import { hasStaleDecisionMaterials, type DecisionCard } from '@app/schemas/conversation-decisions';
 import type { ConversationMessageKey } from '../../../definitions/conversationMessages';
 import type { DecisionCardPort } from '../definitions/decisionCardPort';
-import { useDecisionCardStore } from '../store/decisionCardStore';
+import { useDecisionCardStore, type DecisionDraft } from '../store/decisionCardStore';
 
 /** 一张卡的选择、补充说明与提交。草稿按卡片编号存，默认落在推荐项上。 */
 export function useDecisionAnswer(input: {
@@ -13,20 +13,28 @@ export function useDecisionAnswer(input: {
   const store = useDecisionCardStore();
   const submitting = ref(false);
   const noticeKey = ref<ConversationMessageKey | null>(null);
-  const draft = computed(() => store.drafts.get(input.card().id)
-    ?? { optionId: input.card().proposal.recommended_option_id, note: '' });
+  const draft = computed<DecisionDraft>(() => {
+    const { id, proposal } = input.card();
+    const recommended = proposal.recommended_option_id;
+    return store.drafts.get(id) ?? { choice: recommended === null ? null : { optionId: recommended }, note: '' };
+  });
+  /** 几个方案都不合适时，不说明想要什么，提卡的一方无从继续。 */
+  const canSubmit = computed(() => {
+    const { choice, note } = draft.value;
+    return !submitting.value && choice !== null && (choice.optionId !== null || note.trim() !== '');
+  });
 
   async function submit(): Promise<void> {
     const card = input.card();
-    const { optionId, note } = draft.value;
-    if (optionId === null || submitting.value) return;
+    const { choice, note } = draft.value;
+    if (choice === null || !canSubmit.value) return;
     submitting.value = true;
     noticeKey.value = null;
     try {
       // 只有界面已经标出变化时，才确认用户刚看到的版本。
       const revision = hasStaleDecisionMaterials(card.material_states) ? card.materials_revision : null;
       const { outcome, card: updated } = await input.port().answer(card.id, {
-        option_id: optionId,
+        option_id: choice.optionId,
         note: note.trim() || null,
         materials_revision: revision,
       });
@@ -45,15 +53,16 @@ export function useDecisionAnswer(input: {
   }
 
   return {
-    optionId: computed({
-      get: () => draft.value.optionId,
-      set: (optionId) => store.setDraft(input.card().id, { ...draft.value, optionId }),
+    choice: computed({
+      get: () => draft.value.choice,
+      set: (choice) => store.setDraft(input.card().id, { ...draft.value, choice }),
     }),
     note: computed({
       get: () => draft.value.note,
       set: (note) => store.setDraft(input.card().id, { ...draft.value, note }),
     }),
     submitting,
+    canSubmit,
     noticeKey,
     submit,
   };

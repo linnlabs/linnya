@@ -14,6 +14,7 @@
     <div class="workbench-fixture-shell__stage">
       <WorkbenchPage :scene="{ returning: false }" />
     </div>
+    <WorkbenchBatchConfirmation />
   </div>
 </template>
 
@@ -34,17 +35,20 @@ import { useCommandApprovalProjectionStore } from '@/domains/conversation/featur
 import { registerDecisionCardPort } from '@/domains/conversation/features/decision-cards';
 import {
   refreshWorkbench,
+  startWorkbenchLifecycle,
   useWorkbenchStore,
   useWorkbenchViewStore,
 } from '@/domains/workbench';
 import { workbenchScenarios } from '@/domains/workbench/testing/workbenchScenarios';
 import { registerWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
+import WorkbenchBatchConfirmation from '@/app/workflows/workbench/ui/WorkbenchBatchConfirmation.vue';
 import WorkbenchPage from '@/app/pages/WorkbenchPage/WorkbenchPage.vue';
 import {
   buildDocumentPreview,
   buildDocumentReference,
   completeFixtureNeed,
   loadFixtureScenario,
+  requestFixtureBatch,
   type WorkbenchFixtureScenarioName,
 } from './installWorkbenchOverviewFixtureHost';
 import './workbenchOverviewFixture.css';
@@ -93,9 +97,8 @@ registerDecisionCardPort({
   list: async () => [],
   loadImage: async () => null,
   watch: () => () => undefined,
-  canPreviewDocument: () => false,
-  documentPreview: {},
   openDocument: noopAsync,
+  openFile: async () => 'opened',
 });
 
 approvalStore.pageOpened(workbenchScenarios.approvalSnapshot(FIXTURE_NOW));
@@ -105,6 +108,7 @@ interface WorkbenchFixtureApi {
   setTheme: (theme: RendererUiTheme) => void;
   setLocale: (locale: LinnyaLocale) => void;
   closePanel: () => void;
+  requestBatch: () => void;
 }
 
 const api: WorkbenchFixtureApi = {
@@ -115,6 +119,7 @@ const api: WorkbenchFixtureApi = {
     await refreshWorkbench();
   },
   setLocale: changeLocale,
+  requestBatch: requestFixtureBatch,
   setTheme(theme) {
     applyThemeToDom(theme, {
       root: document.documentElement,
@@ -128,7 +133,9 @@ const api: WorkbenchFixtureApi = {
 
 Reflect.set(window, '__WORKBENCH_FIXTURE__', api);
 
+const stopWorkbench = startWorkbenchLifecycle();
 onBeforeUnmount(() => {
+  stopWorkbench();
   Reflect.deleteProperty(window, '__WORKBENCH_FIXTURE__');
   disposeBuiltinRendererPlugins();
 });

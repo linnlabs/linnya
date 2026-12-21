@@ -20,3 +20,5 @@ export type { ProjectStatusStore } from './definitions/projectStatus';
 export { reviewWorkbenchTask } from './orchestration/projectWorkItems';
 export { workbenchQuestion } from './orchestration/workbenchQuestion';
 export { readWorkbenchHandled } from './orchestration/readWorkbenchHandled';
+export { createWorkbenchBatches } from './orchestration/createWorkbenchBatches';
+export { NeedsRequestError, type BatchSelection, type NeedsReport, type WorkbenchBatches } from './definitions/workbenchBatch';

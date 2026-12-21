@@ -22,6 +22,7 @@
   - 命令审批：挂载对话的 `CommandApprovalPanel`（按对话筛选）。
   - 待审核任务：展示交付说明与最多 3 份真实只读预览缩略图，就地通过或退回并说明（`POST /api/v1/workbench/tasks/review`），`request_id` 每次提交生成、失败重试沿用；409 冲突提示“内容刚刚变了，请重新查看”并重读。
   - 项目状态：项目面板内支持修改/保存/清除项目状态词与一句话说明（`PUT/DELETE /api/v1/workbench/projects/:projectId/status`），以及指定/更换/取消进展文档。
+- **一次确认多件**：用户在对话里要求一并同意后，Agent 请求的清单由 `app/workflows/workbench` 的 `WorkbenchBatchConfirmation` 弹出，停在哪一页都能看到。每件写明会通过任务还是选定哪个方案，可以去掉其中几件，确认一次后由 Host 逐件执行。不能一并处理的列在下面并写原因，不能勾选。清单只在 Host 内存里，请求方停止或断开就撤下。规则见[一并确认](../../../../src/app-hosts/linnya/application/workbench/README.md#一并确认)。
 - **外部变化与草稿**：正在查看的待办在别处处理后留在面板并提示“这件事已经处理了”，不突然跳走；问卷已选答案与任务退回说明在切走再切回时保留，应用重启后清空。
 - **来源缺失与重读失败**：沿用未读取语义，顶部提示缺失来源并给“重新读取”，对应位置写“未读取”，不把未知显示成 0 或“没有等你处理的事”。当前待办随所属来源一起消失时保留面板，提示最新状态未读取。
 
@@ -47,9 +48,9 @@
 
 - `adapters/`：HTTP 客户端与 `WorkbenchHttpError`（区分 409 冲突）。
 - `definitions/`：中英文文案目录（`workbenchMessageCatalog.ts`）、显示偏好与页面状态、投影与插槽类型、presentation / target 合同。
-- `functions/`：`overviewProjection` 排序分组与项目进度，`workbenchProjects` 活跃与安静切分、已看异常过滤和来源判断，`projectDisplay` 列表与卡片的显示规则，`overviewDisplay` 本机偏好解析与启动页选择。`activityTime` 计算日界和时长，`activityRange` 决定看哪一段、怎么往前翻，`activityProjection` 合并、分组与排序，`activityTimeline` 计算刻度与条形位置，`activityText` 与 `activityRangeText` 生成界面和读屏文字，`handledProjection` 按天排列已处理的事。
-- `orchestration/`：汇总刷新、生命周期订阅、按窗口读取与往前续读、待办切换与完成后的前进、项目状态保存与清除、待审核任务幂等提交。
-- `store/`：`workbenchStore` 保存汇总，`workbenchViewStore` 保存本次会话的页、面板、位置和草稿，`overviewDisplayStore` 通过 Renderer 的 Pinia 持久化保存本机偏好。
+- `functions/`：`overviewProjection` 排序分组与项目进度，`workbenchProjects` 活跃与安静切分、已看异常过滤和来源判断，`projectDisplay` 列表与卡片的显示规则，`overviewDisplay` 本机偏好解析与启动页选择。`activityTime` 计算日界和时长，`activityRange` 决定看哪一段、怎么往前翻，`activityProjection` 合并、分组与排序，`activityTimeline` 计算刻度与条形位置，`activityText` 与 `activityRangeText` 生成界面和读屏文字，`handledProjection` 按天排列已处理的事，`batchProjection` 给确认清单分组并汇总执行结果。
+- `orchestration/`：汇总刷新、生命周期订阅、按窗口读取与往前续读、待办切换与完成后的前进、项目状态保存与清除、待审核任务幂等提交、确认清单的读取与答复。
+- `store/`：`workbenchStore` 保存汇总，`workbenchViewStore` 保存本次会话的页、面板、位置和草稿，`overviewDisplayStore` 通过 Renderer 的 Pinia 持久化保存本机偏好，`workbenchBatchStore` 保存正在等确认的清单。
 - `ui/`：`OverviewView` 负责加载状态、未读取提示和切页。`OverviewHeader` 装配页签与 `OverviewDisplaySettings`。`OverviewNeedsPage`、`OverviewProjectsPage` 共用 `OverviewSplit`。`OverviewNeedsPage` 在打开已处理时换成 `OverviewHandledPage`。`OverviewActivityPage` 装配 `ActivityHeader`、`ActivityTimeline`、`ActivityRangeChart` 和 `ActivityLog`，悬停详情共用 `useHoverDetail`。`OverviewOutputThumb` 仅在待验收交付物中使用。
 - `styles/`：`workbench.css` 是入口，按整页骨架、设置、待办、项目、工作记录、面板与行分文件。
 - `testing/`：`workbenchProjectSamples` 提供项目样本，`workbenchScenarios` 经正式合同解析生成场景，供[页面集成测试](../../app/pages/WorkbenchPage/WorkbenchPage.integration.test.ts)与[开发夹具](../../app/fixtures/workbench-overview/)共用。夹具支持切换场景、语言和三套主题。

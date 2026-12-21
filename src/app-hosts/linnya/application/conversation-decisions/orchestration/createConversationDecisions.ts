@@ -102,7 +102,7 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
     author: { readonly by: 'user' } | { readonly by: 'lead'; readonly ceiling: PermissionCeiling },
     stillAllowed: () => boolean,
   ): Promise<DecisionResult<DecisionAnswerResponse['outcome']>> {
-    if (!decision.proposal.options.some(option => option.id === request.option_id)) {
+    if (request.option_id !== null && !decision.proposal.options.some(option => option.id === request.option_id)) {
       return reject('invalid_option', `没有选项 ${request.option_id}。可选：${decision.proposal.options.map(option => option.id).join('、')}。`);
     }
     const inspection = await materials.inspect(decision);
@@ -195,12 +195,17 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
       }
     },
 
-    async answerAsUser(id, rawRequest) {
+    async answerAsUser(id, rawRequest, pendingInProject) {
       const request = DecisionAnswerRequestSchema.parse(rawRequest);
       const decision = store.get(id);
       if (!decision) return reject('not_found', '没有这张决策卡。');
       const outcome = decision.status === 'open'
-        ? await settle(decision, request, { by: 'user' }, () => true)
+        ? await settle(decision, request, { by: 'user' }, () => {
+          // 主控的可用性会变。它重新接手的卡已退出用户待办，不能用旧清单代为作答。
+          if (pendingInProject === undefined) return true;
+          const current = store.get(id);
+          return current?.projectId === pendingInProject && responsibleFor(current) === 'user';
+        })
         : { ok: true, value: decision.status === 'answered' ? 'already_answered' : 'not_open' } as const;
       if (!outcome.ok) return outcome;
       return { ok: true, value: { outcome: outcome.value, card: await card(id) } };

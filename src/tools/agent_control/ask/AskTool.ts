@@ -162,7 +162,7 @@ export class AskTool extends BaseTool {
 - When you are uncertain or not confident based on the information you have, ask for clarification instead of guessing or making assumptions.
 
 # When not to use it
-- When you have a proposal with alternatives, a recommendation, and material to look at (screenshots, a before/after comparison, a document), or the choice should be kept on record: submit a decision card with \`linnya decisions create\` in the shell tool instead. A decision card does not pause this run, so you can keep working or end the turn while the user decides. If the shell tool is unavailable, use this tool.
+- For a proposal with alternatives or a choice worth recording, use \`linnya decisions create\` in the shell tool. Give separate options and a short Markdown explanation via \`--body\` or \`--body-file\`. It can include tables, images, document, file or web links, and code blocks. You can continue other work or end the turn while the user decides. If the shell tool is unavailable, use this tool.
 
 # Usage Strategy
 - Questions should be concise and clear, avoiding excessive complexity.

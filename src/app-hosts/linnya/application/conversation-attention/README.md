@@ -14,7 +14,8 @@
   - 同一件事只发一次：命令审批按 `approval_request_id`、提问交互按 `run_id + interaction_id`、决策卡按 `card.id` 去重（缺少细分编号时回退到当次等待段键）。状态反复变化、审批与提问并存切换、或后续新运行再次停下时，已处理过的同一件事都不重发。
   - 同一次停下新出现的多件事（例如多条审批、审批加提问、或停下时同时有提问和决策卡）在 50 ms 检查窗口内合并成一条通知，携带主类别与合并计数。
 - **用户可见性**：由 Renderer 通过 `conversation-attention:visibility-report` 如实上报窗口焦点与当前实际可见的对话（覆盖整页切换、编辑器模式下对话栏收起、失焦、最小化与多窗口）。任意已聚焦窗口正在显示该对话时不发通知；主控转交的卡同时显示在主控对话里，看着主控对话也不发；窗口在前台但用户看着别处时，由 Main 转成可点击的应用内提示；窗口不在前台时发系统通知。Renderer 会话导航、崩溃或关闭时由 `sessionSignal` 自动移除其可见性记录。
-- **开关边界**：`conversation_attention.json` 保存总开关（默认开启），只管对话等待与决策卡通知，不影响定时任务自己的完成、失败、暂停与补跑通知。
+- **开关边界**：`conversation_attention.json` 保存总开关（默认开启），管对话等待、决策卡和一并确认清单的通知，不影响定时任务自己的完成、失败、暂停与补跑通知。
+- **一并确认**由 [Workbench](../workbench/README.md#一并确认) 创建清单时投递一次，复用上述开关和 Desktop 投递端口。清单可能来自终端、跨越多个项目，没有单个对话身份。仅 Desktop RPC 增加 `workbench_batch` 和件数，窗口在前台时不提醒，后台点击通知只拉起窗口。界面按工作台失效信号重读。
 - **定时任务去重**：定时运行实时等批准时由本模块以 `scheduled` 来源通知，[`scheduled-tasks`](../scheduled-tasks/README.md) 不再重复发送实时 `awaiting_approval` 通知；定时任务自己的 `completed`、`failed`、`auto_paused`、`catch_up` 与重启导致原审批失效时的 `interrupted: true` 提醒照旧。
 - **重启恢复与防重播**：
   - 核实启动恢复（`bootstrapAgentRuntimeSingletons` + Linnkit `recoverOnBoot`）的实际行为：命令审批只存在于内存，重启后不存在；但具备持久 `RunDescriptor` 的 `awaiting_user` 运行会在重启后保持 `awaiting_user` 并重建控制 handle（提交与 lifecycle 间崩溃的窗口也会由 `restoreCheckpointInteraction` 补回 `awaiting_user`），且已落库的待答决策卡同样跨重启保留。

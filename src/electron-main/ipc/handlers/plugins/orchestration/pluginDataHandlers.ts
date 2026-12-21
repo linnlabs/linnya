@@ -154,7 +154,7 @@ function schedulePluginDataSummary(
 export function registerPluginDataHandlers(options: {
   ipc: BackendRendererIpcStyleRegistrarPort;
   getDb: () => Database.Database;
-  fileReveal: DesktopFileRevealPort;
+  fileReveal: Pick<DesktopFileRevealPort, 'revealInFileManager'>;
   publishPluginDataChanged: (pluginId: string) => void;
 }) {
   const { ipc, getDb, fileReveal, publishPluginDataChanged } = options;

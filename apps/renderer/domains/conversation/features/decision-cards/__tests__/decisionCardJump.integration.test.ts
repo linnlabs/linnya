@@ -60,9 +60,7 @@ function makeCard(patch: Partial<DecisionCardFact> = {}): DecisionCardFact {
     materials_revision: 'initial',
     proposal: {
       title: '确认数据导出方案',
-      change: '导出前先筛选列',
-      approach: null,
-      reason: '减少冗余字段',
+      body: '导出前先筛选列，减少冗余字段。',
       options: [
         { id: 'keep', label: '保留全部列', detail: null },
         { id: 'filter', label: '只导出当前列', detail: '更简洁' },
@@ -151,9 +149,8 @@ describe('对话内决策卡定位业务流程', () => {
         notifyCardsChanged = onChange;
         return () => undefined;
       },
-      canPreviewDocument: () => false,
-      documentPreview: defineComponent({ setup: () => () => null }),
       openDocument: async () => undefined,
+      openFile: async () => 'opened',
     };
     registerDecisionCardPort(port);
   });

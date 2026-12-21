@@ -43,10 +43,11 @@ function isActive(run: ConversationControlRunRecord): boolean {
  * 单个对话的提问或派活读不出来只记下来源，不影响别的对话。
  */
 export async function readRunActivities(
-  ports: WorkbenchPorts, fail: (source: WorkbenchSource, error: unknown) => void,
+  ports: WorkbenchPorts, fail: (source: WorkbenchSource, error: unknown) => void, onlyProject?: string,
 ): Promise<WorkbenchItem[]> {
   const candidates = await ports.activity.runs.listActivityCandidates();
-  const projectOf = new Map(candidates.flatMap(({ conversationId, projectId }) => projectId === null ? [] : [[conversationId, projectId] as const]));
+  const projectOf = new Map(candidates.flatMap(({ conversationId, projectId }) =>
+    projectId === null || (onlyProject !== undefined && onlyProject !== projectId) ? [] : [[conversationId, projectId] as const]));
   const conversationIds = [...projectOf.keys()];
   if (conversationIds.length === 0) return [];
 

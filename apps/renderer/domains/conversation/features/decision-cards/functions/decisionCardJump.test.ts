@@ -27,9 +27,7 @@ function createCard(patch: Partial<DecisionCard> = {}): DecisionCard {
     materials_revision: 'initial',
     proposal: {
       title: '决定方案',
-      change: '修改布局',
-      approach: null,
-      reason: '需要取舍',
+      body: '修改布局，需要取舍。',
       options: [
         { id: 'a', label: '方案 A', detail: null },
         { id: 'b', label: '方案 B', detail: null },

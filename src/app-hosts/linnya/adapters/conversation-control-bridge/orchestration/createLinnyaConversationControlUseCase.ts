@@ -37,7 +37,7 @@ interface LinnyaConversationControlUseCaseOwners {
   readonly projects: Pick<ProjectLifecyclePort, 'list' | 'get' | 'create' | 'update' | 'deleteEmpty'>;
   readonly flow: Pick<
     FlowOrchestrator,
-    'nextDetached' | 'respondInteractionDetached' | 'continueRunDetached' | 'cancelRun'
+    'pendingExecution' | 'nextDetached' | 'respondInteractionDetached' | 'continueRunDetached' | 'cancelRun'
   >;
   readonly runs: {
     findByConversation(
@@ -125,6 +125,7 @@ export function createLinnyaConversationControlUseCase(
     ...(owners.attachmentImages ? { attachmentImages: owners.attachmentImages } : {}),
     flow: {
       start: request => owners.flow.nextDetached(request),
+      pendingExecution: runId => owners.flow.pendingExecution(runId),
       respond: request => owners.flow.respondInteractionDetached(request),
       resume: (runId, request) => owners.flow.continueRunDetached(runId, request),
       stop: (runId, conversationId, reason) =>

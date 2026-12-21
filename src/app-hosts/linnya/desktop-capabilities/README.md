@@ -72,3 +72,9 @@ Web Read 的 Chromium fallback 同样由 Desktop Host 拥有隐藏页面与隔�
 最终 DOM 允许达到既有 5 MiB 上限，因此请求与结果统一走私有 mailbox，不进入 1 MiB JSON frame；远程错误会还原为
 原 `WebPageRenderError` kind 与可选主响应、数值 net 错误码及子资源失败计数。脚本/样式表与 XHR/fetch 的失败分别传递，
 只含计数与合法 net 错误名，不传请求地址或响应内容；网页读取的 policy、timeout 与失败映射不因进程迁移改变。
+
+## 用户确认与打开材料
+
+[文件 RPC](./features/file-reveal-rpc.ts) 在 Backend 完成准入后把绝对路径和原文件名交给 Desktop 检查并打开，界面只得到打开或定位的结果。插件仍只拿原有定位能力。
+
+[提醒 RPC](./features/conversation-attention-notification-rpc.ts) 支持只含类型和件数的清单提示。它没有单一对话导航目标，点击系统通知只唤起窗口，不占用对话跳转事件。

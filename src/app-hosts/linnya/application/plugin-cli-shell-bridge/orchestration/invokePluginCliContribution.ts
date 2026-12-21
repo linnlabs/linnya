@@ -1,6 +1,5 @@
 import {withPluginRecordActor} from '../../semantic-records/orchestration/pluginRecordActor';
 import type {
-  BackendPluginCliContribution,
   BackendPluginDocumentChangeRecorder,
 } from '@linnya/plugin-host-contract/backend';
 
@@ -13,6 +12,7 @@ import {
 import {
   PluginCliBridgeFailure,
   PluginCliInvocationUnexpectedError,
+  type CoreCliContribution,
   type PluginCliInvocationDependencies,
   type PluginCliInvocationScope,
   type PluginCliInvocationTarget,
@@ -72,7 +72,7 @@ export async function invokePluginCliContribution(input: {
   let fileInput: PluginCliConversationInputSession | undefined;
   let inferenceSession: ReturnType<NonNullable<PluginCliInvocationDependencies['createInferenceSession']>> | undefined;
   try {
-    let cli: BackendPluginCliContribution;
+    let cli: CoreCliContribution;
     if (input.target.kind === 'core') {
       if (!dependencies.coreCli) throw new PluginCliBridgeFailure('runtime_failure', 69, 'Core CLI is unavailable.');
       cli = dependencies.coreCli;
@@ -88,10 +88,11 @@ export async function invokePluginCliContribution(input: {
     }
     signals.signal.throwIfAborted();
     stage = 'prepare';
-    const preparation = cli.prepare({
+    const preparation = await cli.prepare({
       argv: [...input.argv],
       invocationId,
       conversationRoot: scope.conversationRoot,
+      ...(input.target.kind === 'core' && input.target.externalTool ? { externalTool: true } : {}),
     });
     if (preparation.status === 'completed') {
       stage = 'project_result';
@@ -100,6 +101,10 @@ export async function invokePluginCliContribution(input: {
     stage = 'validate_access';
     const access = parsePluginCliAccessPlan(preparation.plan.access);
     const needsInternalData = access.internalDataAccess !== 'none';
+    // 三档对物理文件的读取范围相同。只让已由父 Shell 授权的内建提卡命令读取，不向插件扩权。
+    if (access.externalFiles === 'read' && (input.target.kind !== 'core' || !access.conversationDecisions)) {
+      throw new PluginCliBridgeFailure('permission_denied', 77, 'External file reads require a built-in decision proposal.');
+    }
     if (access.conversationDecisions && input.target.kind !== 'core') {
       throw new PluginCliBridgeFailure('permission_denied', 77, 'Only built-in commands can submit decision cards.');
     }

@@ -1,3 +1,4 @@
+import type { WorkbenchBatches } from 'src/app-hosts/linnya/application/workbench';
 import type { DelegationCommandPort } from 'src/app-hosts/linnya/application/conversation-delegation';
 import { workspaceSchemaWorker } from '../../../semantic-schema-worker/schemaWorker';
 import type { ScheduledTasks } from '../../../../application/scheduled-tasks';
@@ -97,6 +98,7 @@ export async function createCommandProductionScope(input: {
   readonly db: Database.Database;
   readonly readDelegations?: () => DelegationCommandPort | undefined;
   readonly readScheduledTasks?: () => ScheduledTasks | undefined;
+  readonly readWorkbenchBatches?: () => WorkbenchBatches | undefined;
   readonly readConversationDecisions?: () => ConversationDecisions | undefined;
   readonly conversationAdmission: ConversationWorkDirectoryAdmissionPort;
   readonly approvalHost: CommandApprovalHostPort;
@@ -178,6 +180,7 @@ export async function createCommandProductionScope(input: {
         write: (write, signal) => workspaceSchemaWorker(input.db).write(write, signal),
       },
       readScheduledTasks: input.readScheduledTasks,
+      readBatches: input.readWorkbenchBatches,
       readDecisions: input.readConversationDecisions,
       readDelegations: input.readDelegations,
     },

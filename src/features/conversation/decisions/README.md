@@ -9,6 +9,8 @@
 | `POST /:id/answer` | 以用户身份作答；结果为已接受、已有答复、材料有变化或已关闭 |
 | `GET /:id/images/:sha256` | 在该卡同摘要的引用中返回第一份仍匹配的原图，全部不可用时返回 404 |
 
-答复提供 `option_id`、`note` 和 `materials_revision`。普通提交的版本为 `null`，确认材料变化时原样回传已展示的版本。若材料已变且版本不符，返回 `materials_changed` 和最新卡片供重新查看。
+完整卡的 `proposal.body` 是 Markdown 原文。图片、文档和文件按归一化地址对应 `proposal.materials`，状态数组与其同序。两张并排的图分别按摘要取图。远端内容不由此接口代理。
+
+答复提供 `option_id`、`note` 和 `materials_revision`。都不选时 `option_id` 为 `null`，需在 `note` 写非空要求，否则返回 400。普通提交的版本为 `null`，确认材料变化时原样回传已展示的版本。若材料已变且版本不符，返回 `materials_changed` 和最新卡片供重新查看。
 
 卡片变化时 Desktop 收到 `conversation-decisions-changed`，不带内容，界面重新读取。

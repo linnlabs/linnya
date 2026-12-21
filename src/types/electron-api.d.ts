@@ -333,6 +333,9 @@ declare global {
           import('@app/schemas').ConversationFileLinkResolution
         >
       >;
+      openConversationFileLink: (
+        request: import('@app/schemas').ConversationFileLinkOpenRequest
+      ) => Promise<import('@app/schemas').OperationResult<import('@app/schemas').ConversationFileLinkOpenResult>>;
       revealConversationFileLink: (
         request: import('@app/schemas').ConversationFileLinkRevealRequest
       ) => Promise<import('@app/schemas').OperationResult<void>>;

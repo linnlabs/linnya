@@ -14,7 +14,13 @@ export interface LinnyaCommandEntry {
 }
 
 // 外部帮助与 Host 准入共享这份清单，新增 Shell 命令不会自动开放给外部工具。
-export const CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS = Object.freeze(['history', 'diff', 'restore'] as const);
+export const CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS = Object.freeze(['history', 'diff', 'restore', 'needs'] as const);
+
+/** 外部终端只有这条调用需要一直连接，超时或断开即撤销正在等待的确认。 */
+export function isNeedsConfirmationCall(request: { readonly tool_name: string; readonly args: Readonly<Record<string, unknown>> }): boolean {
+  const argv = request.args.argv;
+  return request.tool_name === 'core_cli' && Array.isArray(argv) && argv[0] === 'needs' && argv[1] === 'confirm';
+}
 
 export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'doctor', environment: 'terminal', summary: 'Check the CLI build, the App connection and its capabilities' },
@@ -49,6 +55,7 @@ export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'delegations', environment: 'agent_shell', summary: 'Delegate work to an independent conversation and inspect its result' },
   { name: 'schedules', environment: 'agent_shell', summary: 'Manage scheduled tasks' },
   { name: 'progress', environment: 'agent_shell', summary: 'Show, set or clear the current project status and progress document' },
+  { name: 'needs', environment: 'agent_shell', summary: 'List pending items or request user confirmation in the Linnya window (list, confirm)' },
   { name: 'decisions', environment: 'agent_shell', summary: 'Put a proposal with options to the user for a recorded decision' },
 ];
 
@@ -76,7 +83,7 @@ export function formatLinnyaCommandOverview(current: LinnyaCommandEnvironment): 
     ...sections,
     "  Plugin commands (linnya-<plugin>, for example linnya-slides) run in the agent's shell;",
     '  from a terminal, run them with: linnya tools call plugin_cli',
-    '  From a terminal, run history, diff and restore with: linnya tools call core_cli --project ID --args-json \'{"argv":["history","workspace:/..."]}\'',
+    '  From a terminal, run history, diff, restore and needs with: linnya tools call core_cli --project ID --args-json \'{"argv":["history","workspace:/..."]}\'',
   ].join('\n');
 }
 

@@ -1,3 +1,5 @@
+import { createWorkbenchBatches } from 'src/app-hosts/linnya/application/workbench';
+import { WorkbenchBatchPendingSchema, WorkbenchBatchResultSchema } from '@app/schemas/workbench-batch';
 import assert from 'node:assert/strict';
 import { dispatchRecordClaimRevocation } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
 import { createHostSemanticLayer } from 'src/app-hosts/linnya/application/semantic-schema';
@@ -342,7 +344,7 @@ it('已处理按答复时间合并工具、决策、任务，同毫秒跨来源�
       metadata: { interaction: { status, submittedAt: at, response: { secret: 'private-args' } } },
     }));
   }
-  const proposal = { title: '发布哪一版', change: '调整', approach: null, reason: '审核',
+  const proposal = { title: '发布哪一版', body: '调整后请审核',
     options: [{ id: 'a', label: '精简版', detail: null }, { id: 'b', label: '完整版', detail: null }],
     recommended_option_id: 'b', meanwhile: null, materials: [] };
   const cards = createSqliteConversationDecisions(db);
@@ -411,4 +413,48 @@ it('已处理按答复时间合并工具、决策、任务，同毫秒跨来源�
   questionsFailed = false;
   db.prepare('UPDATE projects SET deleted_at=1200 WHERE id=?').run(projectId);
   expect(await page()).toEqual({ items: [], next_before: null, unavailable: [] });
+});
+
+it('一并确认只通过用户勾选且版本仍相同的待审核任务，逐件失败不影响其余任务', async ({ onTestFinished }) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const { db, roles, projectId, table, records } = p;
+  const seed = () => p.seed({ [roles.status]: p.review });
+  const stale = seed(), broken = seed(), approve = seed(), omitted = seed();
+  const manual = p.seed({ [roles.status]: p.doing });
+  const source = projectWorkItems(() => db, openBaseRecords);
+  const realReview = source.review.bind(source);
+  const review = vi.spyOn(source, 'review').mockImplementation(request => {
+    if (request.recordId === broken) throw new Error('该条目审核失败');
+    return realReview(request);
+  });
+  const ports = { ...taskWorkbenchPorts(db, vi.fn()), workItems: () => [source] };
+  const unused = async (): Promise<never> => { throw new Error('没有决策卡'); };
+  const batches = createWorkbenchBatches({ ports, decisions: { readCard: unused, answerAsUser: unused },
+    onChanged: vi.fn(), notify: async () => undefined });
+  const api = await startWorkbenchHttp(ports, batches);
+  onTestFinished(api.close);
+  const result = batches.confirm({ projectId, signal: new AbortController().signal, requester: { kind: 'external', name: null },
+    selection: { allProjects: false, choices: new Map(), except: new Set() } });
+  await vi.waitFor(() => expect(batches.pending()).not.toBeNull());
+  const { batch } = WorkbenchBatchPendingSchema.parse(await (await api.request('/batch')).json());
+  assert(batch);
+  expect(batch.skipped).toMatchObject([{ id: manual, reason: 'needs_answer' }]);
+  expect(await p.cli(['write', 'set', table, stale, '1', roles.instructions, '"已改稿"'])).toMatchObject({ ok: true });
+  const reply = () => api.request(`/batch/${batch.id}/reply`, 'POST', { item_ids: [stale, broken, approve, approve] });
+  const response = await reply();
+  expect(WorkbenchBatchResultSchema.parse(await response.json()).results).toEqual(expect.arrayContaining([
+    { id: stale, outcome: 'changed' }, { id: broken, outcome: 'failed' }, { id: approve, outcome: 'done' },
+  ]));
+  expect((await result).state).toBe('completed');
+  expect((await reply()).status).toBe(409);
+  expect(review).toHaveBeenCalledTimes(3);
+  const approval = review.mock.calls.find(([item]) => item.recordId === approve)?.[0];
+  assert(approval);
+  expect(approval.requestId).toBe(`${batch.id}:${approve}`);
+  expect(await realReview(approval)).toEqual({ kind: 'done' });
+  for (const id of [stale, broken, omitted]) expect(records.read(id)?.values[roles.status]).toBe(p.review);
+  expect(records.read(approve)?.values[roles.status]).toBe(p.done);
+  expect(WorkbenchHandledPageSchema.parse(await (await api.request('/handled')).json()).items)
+    .toMatchObject([{ kind: 'task', record_id: approve, outcome: 'approved' }]);
 });

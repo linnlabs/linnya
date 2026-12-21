@@ -116,14 +116,19 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 `linnya decisions` 提交方案请人选择，规则见[决策卡](../conversation-decisions/README.md)。
 
-- `create`：方案文字用参数给出，或用 `--file` 指向对话工作目录里的 JSON。材料只能用参数给：`--image "标题=图片"`、`--compare "标题=改动前|改动后"`、`--document workspace:/路径`。成功后写明卡片编号、由谁处理，以及接下来可以继续做还是结束本轮等答复。`--replaces <编号>` 让新卡取代旧卡。
-- `list [--all]`、`show <编号>`：默认只看本对话提出的卡，同一对话的子运行也可查看。唯一例外是仍具主控资格的根前台运行，可查看直接派出的对话中仍归主控处理的开放卡。`--all` 只扩展本对话历史，`show` 同时给出不透明的 `materials_revision`。
-- `withdraw <编号>`：撤回本对话还没有答复的卡。
-- `answer <编号> --option <选项> [--note 文字] [--accept-changed <材料版本>]`、`forward <编号> --recommendation <主控的建议>`：只用于上述主控可查看的被派对话的卡。转交后由用户决定。材料变动或缺失时先核对最新卡片，确认后将 `show` 给出的版本原样传给 `--accept-changed`。
+- `create` 用 `--title` 和可重复的 `--option` 提供标题和选项。简短的 Markdown 说明用 `--body`，已有对话内的说明文件用 `--body-file`，两者只选一项。选项影响、推荐项、等待期间的安排和要替换的卡分别用 `--option-detail`、`--recommend`、`--meanwhile`、`--replaces`。正文没有固定模板。
+- `list` 默认列本对话的开放卡，`--all` 包括自己的历史。`show` 给出原文、变过或缺失的引用及当前 `materials_revision`。同一对话的子运行也可读。主控的根前台运行还可读直接派出的对话中仍归它处理的开放卡。
+- `withdraw` 撤回本对话尚未答复的卡。主控对自己有权处理的卡可用 `forward` 附建议转交用户，也可用 `answer` 答复。选一项用 `--option`，都不合适用 `--none` 并在 `--note` 写明要求。材料有变化或缺失时需先重看，仍要回答时用 `--accept-changed` 原样提交刚看的版本。
 
-提卡、撤回和转交申报 `conversationDecisions: write`，只读档也可以用。`list`、`show` 和 `forward` 均要求内部数据读取权限，纯文字提卡无需这项权限。`answer` 会改变另一个对话接下来做什么，需要内部数据写权限。带文档材料还要内部数据读取，带图片或 `--file` 还要读工作目录。
+正文里的图片、文档和文件由 [decisionReferences](./functions/decisionReferences.ts) 按 Markdown 分词结果提取。内建命令在准备阶段只读取已准入的对话内说明文件，解析一次，冻结正文和引用，按实际地址申报权限。通过命令桥检查后才读取原件。某项失败会列出所有有问题的地址，整张卡都不提交，原卡也不会被替换。
 
-输出不含本机绝对路径。退出码：0 成功，1 业务失败，2 用法错误。
+提卡、撤回和转交申报 `conversationDecisions` 写入，只读档也可用。文档、查看、列表和转交还需要内部数据读取。对话文件和本机文件分别申报目录读取和外部读取。主控答复会改变另一段对话的后续行动，需要内部数据写权限。
+
+## 等用户处理的事
+
+`linnya needs list` 只读当前项目，逐件给编号、种类、标题以及默认做法或留给用户的原因。用户在当前对话明确要求一并同意时，`needs confirm` 可以向 [工作台](../workbench/README.md#一并确认) 请求清单。默认当前项目，`--all-projects` 才扩展范围，命令输出只报告其他项目的总件数。`--except` 和 `--choose` 可重复，只接受本项目待办编号和卡上已有的选项。
+
+确认申报内部写入。只读对话、同步子运行、定时运行和被派出的对话不能发起。外部终端经 [core_cli](../core-cli-tool/README.md) 请求。两条入口都等用户在 Linnya 窗口里确认。Shell 默认总时限 180 秒，首次返回运行句柄时可用 process 续等，原生客户端的读取超时为 300 秒。停止、断连或超时会撤下仍在等待的清单。
 
 ## 进展文档
 

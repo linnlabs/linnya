@@ -1,3 +1,4 @@
+import { inspectDecisionFile, pinDecisionFile } from './decisionFile';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -5,6 +6,7 @@ import type Database from 'better-sqlite3';
 import { formatConversationFileLocator } from '@app/schemas/file-locator';
 import type { DecisionImageRef, DecisionMaterial, DecisionMaterialState } from '@app/schemas/conversation-decisions';
 import { ConversationDirectoryError } from 'src/domains/conversation-files';
+import { isPathInsideRoot } from 'src/shared/filesystem/managedPath';
 import { readDocumentSourceKey } from 'src/plugin-sdk/backend/documentHistory';
 import { readPersistedWorkspaceVfsNode } from 'src/features/workspace/vfs';
 import type { DecisionImageContent, DecisionMaterialReader } from '../../application/conversation-decisions';
@@ -69,17 +71,12 @@ export function createDecisionMaterialReader(input: {
     async inspect(decision) {
       const observations = await Promise.all(decision.proposal.materials.map(async material => {
         switch (material.kind) {
+          case 'file': return observe(await inspectDecisionFile(input.admission, decision.conversationId, material.locator), material.sha256);
           case 'document': return inspectDocument(decision.projectId, material);
           case 'image': return inspectImage(decision.conversationId, material.image);
-          case 'comparison': {
-            const pair = await Promise.all([material.before, material.after].map(image => inspectImage(decision.conversationId, image)));
-            const states = pair.map(item => item.state);
-            const state: DecisionMaterialState = states.includes('missing') ? 'missing' : states.includes('changed') ? 'changed' : 'current';
-            return { state, version: pair };
-          }
         }
       }));
-      // 连续改写两次仍显示“已变化”。确认绑定卡号和每份原件（含对比两侧）的当前版本，不能只看提示状态。
+      // 连续改写两次仍显示“已变化”。确认绑定卡号和每份原件的当前版本，不能只看提示状态。
       const revision = createHash('sha256').update(JSON.stringify([decision.id, observations])).digest('hex');
       return { states: observations.map(item => item.state), revision };
     },
@@ -91,7 +88,7 @@ export function createDecisionMaterialReader(input: {
 }
 
 /**
- * 提卡时把引用固定下来：图片记内容摘要，文档记节点身份和当时的正文版本。
+ * 提卡时把引用固定下来：图片和文件记内容摘要，文档记节点身份和当时的正文版本。
  * `conversationRoot` 是命令桥已准入的目录，这里不再排队准入。返回 null 表示读不到。
  */
 export function createDecisionMaterialPinner(input: {
@@ -99,11 +96,13 @@ export function createDecisionMaterialPinner(input: {
   readonly fileReader: PhysicalFileReaderPort;
 }) {
   return {
+    file: pinDecisionFile,
     async image(conversationRoot: string, reference: string): Promise<DecisionImageRef | null> {
       const absolutePath = resolveConversationFilePath(conversationRoot, reference);
-      const content = absolutePath && await readImageFile(input.fileReader, conversationRoot, absolutePath);
-      if (!absolutePath || !content) return null;
-      // 卡片只留对话内的地址，命令里写了本机绝对路径也在这里换掉。
+      // 正文会原样展示，只接受可由该对话定位的图片，越界地址在触盘前拒绝。
+      if (!absolutePath || path.isAbsolute(reference) || !isPathInsideRoot(conversationRoot, absolutePath)) return null;
+      const content = await readImageFile(input.fileReader, conversationRoot, absolutePath);
+      if (!content) return null;
       const relative = path.relative(conversationRoot, absolutePath).split(path.sep).join('/');
       return { path: formatConversationFileLocator(relative), sha256: digest(content.bytes) };
     },

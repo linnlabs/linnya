@@ -103,7 +103,7 @@ export async function registerPluginsHandlers(input: {
   readonly applicationVersion: string;
   readonly packaged: boolean;
   readonly distributionIdentity: DistributionIdentity;
-  readonly fileReveal: DesktopFileRevealPort;
+  readonly fileReveal: Pick<DesktopFileRevealPort, 'revealInFileManager'>;
   readonly rendererIntegration: Pick<
     BackendRendererIntegrationPort,
     'publishPluginsChanged' | 'publishPluginDataChanged' | 'publishPluginInstallProgress'

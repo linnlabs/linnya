@@ -15,6 +15,7 @@ import {
   ShieldKeyholeIcon,
 } from '@linnya/renderer-ui/icons';
 import type { OverviewNeedItem } from '../definitions/overviewProjection';
+import '../styles/overviewNeedIcon.css';
 
 const props = defineProps<{
   readonly kind: OverviewNeedItem['need']['kind'];

@@ -81,7 +81,6 @@ export function projectDecisionCard(input: {
 
 export function findDecisionImages(materials: readonly DecisionMaterial[], sha256: string): DecisionImageRef[] {
   return materials
-    .flatMap(material => material.kind === 'image' ? [material.image]
-      : material.kind === 'comparison' ? [material.before, material.after] : [])
+    .flatMap(material => material.kind === 'image' ? [material.image] : [])
     .filter(image => image.sha256 === sha256);
 }

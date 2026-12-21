@@ -400,9 +400,7 @@ describe('useTanstackConversationVirtualizer', () => {
       materials_revision: 'initial',
       proposal: {
         title: `选择方案 ${id}`,
-        change: '调整布局',
-        approach: null,
-        reason: '对比效果',
+        body: '调整布局，对比效果',
         options: [
           { id: 'a', label: 'A', detail: null },
           { id: 'b', label: 'B', detail: null },

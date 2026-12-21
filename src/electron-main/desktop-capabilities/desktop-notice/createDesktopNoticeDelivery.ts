@@ -15,6 +15,8 @@ export interface DesktopNoticeText {
  */
 export function createDesktopNoticeDelivery<Event>(input: {
   readonly channel: string;
+  /** 仅需唤起窗口的通知没有 Renderer 导航目标，窗口聚焦时也不用再提醒。 */
+  readonly systemOnly?: (event: Event) => boolean;
   readonly describe: (event: Event, chinese: boolean) => DesktopNoticeText;
 }) {
   let readyTarget: RendererReadyTarget | undefined;
@@ -40,7 +42,9 @@ export function createDesktopNoticeDelivery<Event>(input: {
   return {
     notify(event: Event): void {
       const window = getMainWindow();
+      const systemOnly = input.systemOnly?.(event);
       if (window?.isFocused()) {
+        if (systemOnly) return;
         window.webContents.send(input.channel, event);
         return;
       }
@@ -49,7 +53,7 @@ export function createDesktopNoticeDelivery<Event>(input: {
       holdNotice(shownNotices, notice);
       notice.once('click', () => {
         // 提醒可能早于首个窗口（启动补跑）。等正式 renderer-ready 后再投递点击意图。
-        pendingOpen = event;
+        if (!systemOnly) pendingOpen = event;
         revealMainWindow();
         openWhenReady();
       });

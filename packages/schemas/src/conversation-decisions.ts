@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ConversationFileLocatorSchema, HostFileLocatorSchema } from './file-locator';
 
 /**
  * 决策卡：Agent 在对话里提给人拍板的一件事。
@@ -25,21 +26,44 @@ export const DecisionImageRefSchema = z.object({
 }).strict();
 export type DecisionImageRef = z.infer<typeof DecisionImageRefSchema>;
 
+/** `href` 是正文里写的地址，`title` 是图片替代文字或链接文字。 */
+const reference = { href: text(4096), title: z.string().trim().max(200) };
+
+/**
+ * 说明正文里引用到的图片和文件。提卡时由 Host 从 Markdown 里找出并固定，之后变了能提醒重看；
+ * 网页内容由对方服务器决定，不在其中，按普通链接打开。
+ */
 export const DecisionMaterialSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('image'), title: text(120), image: DecisionImageRefSchema }).strict(),
+  z.object({ kind: z.literal('image'), ...reference, image: DecisionImageRefSchema }).strict(),
   z.object({
-    kind: z.literal('comparison'), title: text(120),
-    before: DecisionImageRefSchema, after: DecisionImageRefSchema,
-  }).strict(),
-  z.object({
-    kind: z.literal('document'), title: text(200),
+    kind: z.literal('document'), ...reference,
     /** 文档按节点身份定位；路径只用于显示，改名或移动后仍指向同一份。 */
     node_id: z.string().min(1), path: z.string().regex(/^workspace:\/.+/),
     /** 提卡时的版本；文档类型没有版本时为 null，此时无法判断材料是否变过。 */
     version: z.string().min(1).nullable(),
   }).strict(),
+  z.object({
+    /** 真实文件，例如 HTML 预览或 Markdown。只认入口文件，不追踪它引用的资源。 */
+    kind: z.literal('file'), ...reference,
+    locator: z.union([ConversationFileLocatorSchema, HostFileLocatorSchema]),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  }).strict(),
 ]);
 export type DecisionMaterial = z.infer<typeof DecisionMaterialSchema>;
+
+/**
+ * 正文里的地址与 `materials[].href` 用同一种写法比较：两端的 Markdown 解析器对中文和空格的编码不同，
+ * `./a.html` 与 `a.html` 也是同一个文件。
+ */
+export function normalizeDecisionHref(href: string): string {
+  let decoded = href;
+  try {
+    decoded = decodeURI(href);
+  } catch {
+    // 单独的百分号不是编码，按原文比较。
+  }
+  return decoded.trim().replace(/^(?:\.\/)+/u, '');
+}
 
 /** 材料此刻的可用性，读取时现算，不落库。 */
 export const DecisionMaterialStateSchema = z.enum(['current', 'changed', 'missing']);
@@ -54,17 +78,14 @@ const MaterialsRevisionSchema = z.string().min(1);
 
 export const DecisionProposalSchema = z.object({
   title: text(120),
-  /** 要改什么。 */
-  change: text(4000),
-  /** 打算怎么改。 */
-  approach: text(4000).nullable(),
-  /** 为什么。 */
-  reason: text(4000),
+  /** Markdown 说明，写什么由提卡的一方按需要定：文字、图片、链接、表格、代码块都可以。 */
+  body: text(20_000),
   options: z.array(DecisionOptionSchema).min(2).max(6),
   recommended_option_id: z.string().min(1).nullable(),
   /** 不等答复时 Agent 先怎么做；null 表示它等这个决定。 */
   meanwhile: text(600).nullable(),
-  materials: z.array(DecisionMaterialSchema).max(8),
+  /** 说明里引用到的图片、文档和文件，每个地址一项。 */
+  materials: z.array(DecisionMaterialSchema).max(40),
 }).strict().superRefine((proposal, context) => {
   const ids = new Set(proposal.options.map(option => option.id));
   if (ids.size !== proposal.options.length) {
@@ -87,7 +108,8 @@ export const DecisionResponsibleSchema = z.enum(['user', 'lead']);
 export type DecisionResponsible = z.infer<typeof DecisionResponsibleSchema>;
 
 export const DecisionAnswerSchema = z.object({
-  option_id: z.string().min(1),
+  /** null 表示几个方案都没选，`note` 里是答复人的要求。 */
+  option_id: z.string().min(1).nullable(),
   note: z.string().trim().min(1).max(4000).nullable(),
   answered_by: z.enum(['user', 'lead']),
   answered_at: z.number().int().nonnegative(),
@@ -142,11 +164,16 @@ export const DecisionCardListSchema = z.object({ cards: z.array(DecisionCardSche
 export type DecisionCardList = z.infer<typeof DecisionCardListSchema>;
 
 export const DecisionAnswerRequestSchema = z.object({
-  option_id: z.string().min(1),
+  option_id: z.string().min(1).nullable(),
   note: z.string().trim().min(1).max(4000).nullable(),
   /** 只有在看到材料变化后仍要选定才回传看到的版本，普通提交为 null。 */
   materials_revision: MaterialsRevisionSchema.nullable(),
-}).strict();
+}).strict().superRefine((request, context) => {
+  // 几个方案都不合适时不选，改为说明想要什么；没有选择又没有说明，提卡的一方无从继续。
+  if (request.option_id === null && request.note === null) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['note'], message: 'A note is required when no option fits' });
+  }
+});
 export type DecisionAnswerRequest = z.infer<typeof DecisionAnswerRequestSchema>;
 
 /** 同一张卡只收第一份答复；其余结果都带回当前卡片，界面据此显示事实。 */

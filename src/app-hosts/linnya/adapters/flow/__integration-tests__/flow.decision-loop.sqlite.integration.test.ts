@@ -30,7 +30,7 @@ import { Denied } from '../__test-helpers__/delegationScenario';
 
 /** 派活、决策卡、送达与运行各有自己的测试；这里只证明它们接在一起时，一件事能从提出走到照办。 */
 const LEAD = 'lead';
-const CARD = ['create', '--title', '封面用哪一版', '--change', '更换封面', '--reason', '两版都可行',
+const CARD = ['create', '--title', '封面用哪一版', '--body', '更换封面，两版都可行',
   '--option', 'photo=照片版', '--option', 'plain=纯色版', '--recommend', 'plain'];
 const receipt = z.object({ id: z.string(), conversation_id: z.string(), dispatch: DelegationDispatchSchema });
 const answer = (text: string) => ({ contentChunks: [text] });
@@ -84,7 +84,7 @@ async function open(script: ScriptedInferenceScript, tools: BaseTool[] = []) {
     if (!run) throw new Error(`No active run for ${conversationId}`);
     const prepared = command === 'delegations'
       ? prepareDelegationsCli(args, directory, fileReader, () => host.commands)
-      : prepareDecisionsCli(args, directory, {
+      : await prepareDecisionsCli(args, directory, {
           decisions: () => decisions, pin: createDecisionMaterialPinner({ db: f.db, fileReader }), fileReader,
           readOrigin: (runId, id) => readDecisionCaller(f.db, runId, id),
         });

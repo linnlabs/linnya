@@ -1,5 +1,6 @@
 import { subscribeWorkbenchChanged } from '../adapters/workbenchClient';
 import { refreshWorkbench, refreshWorkbenchSummary } from './refreshWorkbench';
+import { refreshWorkbenchBatch } from './workbenchBatch';
 
 /** 正在显示工作台的页面数；为 0 时不为只影响页面内容的变化触发读取。 */
 let viewers = 0;
@@ -19,11 +20,14 @@ export function refreshWorkbenchIfViewed(): void {
  */
 export function startWorkbenchLifecycle(): () => void {
   const unsubscribe = subscribeWorkbenchChanged(stepOnly => {
-    if (!stepOnly) void refreshWorkbench();
-    else if (isBeingViewed()) void refreshWorkbenchSummary();
+    if (!stepOnly) {
+      void refreshWorkbench();
+      void refreshWorkbenchBatch();
+    } else if (isBeingViewed()) void refreshWorkbenchSummary();
   });
   document.addEventListener('visibilitychange', refreshWorkbenchIfViewed);
   void refreshWorkbench();
+  void refreshWorkbenchBatch();
   return () => {
     unsubscribe();
     document.removeEventListener('visibilitychange', refreshWorkbenchIfViewed);

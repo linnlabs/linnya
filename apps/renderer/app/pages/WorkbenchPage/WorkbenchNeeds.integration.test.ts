@@ -67,7 +67,7 @@ beforeEach(async () => {
   source.summary.mockResolvedValue(busy);
   registerDecisionCardPort({
     read: async () => decision, answer: answerDecision, list: async () => [], loadImage: async () => null,
-    watch: () => () => undefined, canPreviewDocument: () => false, documentPreview: {}, openDocument: async () => undefined,
+    watch: () => () => undefined, openDocument: async () => undefined, openFile: async () => 'opened',
   });
   const pinia = createPinia();
   setActivePinia(pinia);

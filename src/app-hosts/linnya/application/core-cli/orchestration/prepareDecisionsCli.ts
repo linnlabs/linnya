@@ -1,94 +1,67 @@
 import type {
-  BackendPluginCliAccessPlan, BackendPluginCliPreparation, BackendPluginCliResult,
+  BackendPluginCliPreparation, BackendPluginCliResult,
 } from '@linnya/plugin-host-contract/backend';
-import type { DecisionMaterial, DecisionProposal } from '@app/schemas/conversation-decisions';
+import { DecisionProposalSchema, type DecisionMaterial } from '@app/schemas/conversation-decisions';
+import { isPathInsideRoot } from 'src/shared/filesystem/managedPath';
+import { decisionsAccess, type PreparedDecision } from '../functions/decisionsAccess';
 import type { ConversationDecisions, DecisionCaller } from '../../conversation-decisions';
 import { PhysicalFileReadError, resolveConversationFilePath, type PhysicalFileReaderPort } from '../../file-read';
 import type { DecisionMaterialPinner } from '../../../adapters/conversation-decisions';
-import {
-  DECISIONS_USAGE, parseDecisionDraftFile, parseDecisionsCommand,
-  type DecisionDraft, type DecisionMaterialArgument, type DecisionsCommand,
-} from '../functions/parseDecisionsCommand';
+import { DECISIONS_USAGE, parseDecisionsCommand, type DecisionsCommand } from '../functions/parseDecisionsCommand';
+import { decisionReferences, type DecisionReference } from '../functions/decisionReferences';
 import {
   formatDecision, formatDecisionAnswered, formatDecisionCreated, formatDecisionForwarded, formatDecisionList, formatDecisionWithdrawn,
 } from '../functions/formatDecisions';
 
-const NO_ACCESS: BackendPluginCliAccessPlan = {
-  internalDataAccess: 'none', conversationFiles: 'none', externalFiles: 'denied',
-  network: 'denied', guiControl: 'denied', localIpcControl: 'denied',
-};
 const fail = (stderr: string, exitCode = 1): BackendPluginCliResult => ({ exitCode, stdout: '', stderr: `${stderr}\n` });
 const succeed = (stdout: string): BackendPluginCliResult => ({ exitCode: 0, stdout, stderr: '' });
 
-/**
- * 提交、撤回和转交申报 `conversationDecisions`：只往人面前放一件事，只读档也允许；
- * 带材料时另按原件申报读取权限，决策卡不能成为绕过读取限制的通道。
- * 主控答复会改变另一段对话接下来做什么，按写入申报，只读档不能用。
- */
-export function decisionsAccess(command: DecisionsCommand): BackendPluginCliAccessPlan {
-  switch (command.kind) {
-    case 'list':
-    case 'show': return { ...NO_ACCESS, internalDataAccess: 'required' };
-    case 'answer': return { ...NO_ACCESS, internalDataAccess: 'write' };
-    case 'withdraw': return { ...NO_ACCESS, conversationDecisions: 'write' };
-    // 转交会读取另一段对话的提案，并在回执里显示标题。
-    case 'forward': return { ...NO_ACCESS, conversationDecisions: 'write', internalDataAccess: 'required' };
-    case 'create': return {
-      ...NO_ACCESS,
-      conversationDecisions: 'write',
-      internalDataAccess: command.materials.some(material => material.kind === 'document') ? 'required' : 'none',
-      conversationFiles: 'file' in command.content || command.materials.some(material => material.kind !== 'document') ? 'read' : 'none',
-    };
+/** 先固定正文再申报权限。执行时不重读说明文件，避免正文在两次读取之间换成另一组引用。 */
+async function prepareProposal(
+  command: Extract<DecisionsCommand, { kind: 'create' }>, root: string, reader: PhysicalFileReaderPort,
+): Promise<PreparedDecision> {
+  const { source } = command;
+  let text: string;
+  if ('body' in source) text = source.body;
+  else {
+    const absolutePath = resolveConversationFilePath(root, source.file);
+    if (!absolutePath || !isPathInsideRoot(root, absolutePath)) throw new Error('--body-file 只能读取对话工作目录里的文件。');
+    try {
+      const file = await reader.readFile({ absolutePath, scope: { kind: 'conversation', rootPath: root } });
+      if (file.kind !== 'text') throw new Error('--body-file 须是 Markdown 文本。');
+      text = file.text;
+    } catch (error) {
+      if (error instanceof PhysicalFileReadError) throw new Error(`请检查 --body-file 是否为对话目录内可读的文本文件。${error.code}`);
+      throw error;
+    }
   }
-}
-
-async function readDraft(
-  content: Extract<DecisionsCommand, { kind: 'create' }>['content'], conversationRoot: string, fileReader: PhysicalFileReaderPort,
-): Promise<DecisionDraft> {
-  if ('draft' in content) return content.draft;
-  const absolutePath = resolveConversationFilePath(conversationRoot, content.file);
-  if (!absolutePath) throw new Error('--file 只能读取对话工作目录里的文件。');
-  try {
-    const file = await fileReader.readFile({ absolutePath, scope: { kind: 'conversation', rootPath: conversationRoot } });
-    if (file.kind !== 'text') throw new Error('--file 须是 JSON 文本文件。');
-    return parseDecisionDraftFile(file.text);
-  } catch (error) {
-    // 物理读取错误可能带本机路径，命令输出只说结论。
-    if (error instanceof PhysicalFileReadError) throw new Error(`无法读取 --file 指定的文件：${error.code}`);
-    throw error;
-  }
+  const body = DecisionProposalSchema.shape.body.safeParse(text);
+  if (!body.success) throw new Error('说明须为 1–20000 字的 Markdown 正文。');
+  return { ...command, body: body.data, references: decisionReferences(body.data) };
 }
 
 async function pinMaterial(
-  material: DecisionMaterialArgument,
-  context: { readonly pin: DecisionMaterialPinner; readonly conversationRoot: string; readonly projectId: string | undefined },
+  reference: DecisionReference,
+  context: { readonly pin: DecisionMaterialPinner; readonly conversationRoot: string; readonly signal: AbortSignal; readonly projectId: string | undefined },
 ): Promise<DecisionMaterial> {
-  const image = async (reference: string) => {
-    const pinned = await context.pin.image(context.conversationRoot, reference);
-    if (!pinned) throw new Error(`读不到图片 ${reference}。只支持对话工作目录里的 PNG、JPEG、WebP 等图片文件。`);
-    return pinned;
-  };
-  switch (material.kind) {
-    case 'image': return { kind: 'image', title: material.title, image: await image(material.path) };
-    case 'comparison': return {
-      kind: 'comparison', title: material.title, before: await image(material.before), after: await image(material.after),
-    };
+  const { kind, href, title, address } = reference;
+  switch (kind) {
+    case 'image': {
+      if (href.startsWith('file:')) throw new Error('请先将图片复制到对话工作目录，再用相对路径引用。');
+      const image = await context.pin.image(context.conversationRoot, href);
+      if (!image) throw new Error('请检查图片是否存在、位于对话工作目录内且为支持的图片格式（如 PNG、JPEG、WebP）。');
+      return { kind, href, title, image };
+    }
+    case 'file': {
+      const file = await context.pin.file(context.conversationRoot, href.startsWith('file:') ? address : href, context.signal);
+      return { kind, href, title, ...file };
+    }
     case 'document': {
-      const document = context.projectId ? await context.pin.document(context.projectId, material.path) : null;
-      if (!document) throw new Error(`当前项目里没有文档 ${material.path}。`);
-      return { kind: 'document', title: document.path.slice(document.path.lastIndexOf('/') + 1), ...document };
+      const document = context.projectId ? await context.pin.document(context.projectId, href) : null;
+      if (!document) throw new Error('请核对当前项目的文档地址，不能引用目录。');
+      return { kind, href, title, ...document };
     }
   }
-}
-
-function toProposal(draft: DecisionDraft, materials: readonly DecisionMaterial[]): DecisionProposal {
-  return {
-    title: draft.title, change: draft.change, approach: draft.approach?.trim() || null, reason: draft.reason,
-    options: draft.options.map(option => ({ id: option.id, label: option.label, detail: option.detail?.trim() || null })),
-    recommended_option_id: draft.recommend?.trim() || null,
-    meanwhile: draft.meanwhile?.trim() || null,
-    materials: [...materials],
-  };
 }
 
 export interface DecisionsCliPorts {
@@ -99,13 +72,14 @@ export interface DecisionsCliPorts {
 }
 
 /** 这条命令拿不到数据库连接，只有决策卡用例和材料读取，申报的权限之外没有别的可写。 */
-export function prepareDecisionsCli(
+export async function prepareDecisionsCli(
   argv: readonly string[], conversationRoot: string, ports: DecisionsCliPorts,
-): BackendPluginCliPreparation {
+): Promise<BackendPluginCliPreparation> {
   if (argv.length === 1 && argv[0] === '--help') return { status: 'completed', result: succeed(`${DECISIONS_USAGE}\n`) };
-  let command: DecisionsCommand;
+  let command: PreparedDecision;
   try {
-    command = parseDecisionsCommand(argv);
+    const parsed = parseDecisionsCommand(argv);
+    command = parsed.kind === 'create' ? await prepareProposal(parsed, conversationRoot, ports.fileReader) : parsed;
   } catch (error) {
     return { status: 'completed', result: fail(`${error instanceof Error ? error.message : '参数无效'}\n${DECISIONS_USAGE}`, 2) };
   }
@@ -124,16 +98,21 @@ export function prepareDecisionsCli(
           return listing ? succeed(formatDecision(listing)) : fail('没有这张决策卡，或本对话无权查看。');
         }
         case 'create': {
-          let proposal: DecisionProposal;
-          try {
-            const draft = await readDraft(command.content, conversationRoot, ports.fileReader);
-            const context = { pin: ports.pin, conversationRoot, projectId };
-            proposal = toProposal(draft, await Promise.all(command.materials.map(material => pinMaterial(material, context))));
-          } catch (error) {
-            return fail(error instanceof Error ? error.message : '无法读取提案或材料。', 2);
+          const materials: DecisionMaterial[] = [];
+          const problems: string[] = [];
+          // 逐项检查，避免一次打开几十份大文件。整张卡要么完整提交，要么一次报齐需修正的地址。
+          for (const reference of command.references) {
+            signal.throwIfAborted();
+            try {
+              materials.push(await pinMaterial(reference, { pin: ports.pin, conversationRoot, projectId, signal }));
+            } catch (error) {
+              signal.throwIfAborted();
+              problems.push(`${reference.address}：${error instanceof Error ? error.message : '无法读取。'}`);
+            }
           }
+          if (problems.length) return fail(problems.join('\n'), 2);
           signal.throwIfAborted();
-          const created = await decisions.create(caller, proposal, command.replaces);
+          const created = await decisions.create(caller, { ...command.proposal, body: command.body, materials }, command.replaces);
           return created.ok ? succeed(formatDecisionCreated(created.value, command.replaces)) : fail(created.message);
         }
         case 'withdraw': {

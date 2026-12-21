@@ -416,8 +416,7 @@ describe('总览页面', () => {
   it('决策卡点开就地选定，材料变更时重读并再次提交后自动前进', async () => {
     const busy = workbenchScenarios.busy(NOW);
     const detail = workbenchScenarios.decisionCard(NOW, 'project-launch');
-    detail.proposal.materials.push({ kind: 'document', title: '方案', node_id: 'doc', path: 'workspace:/方案', version: 'v1' });
-    detail.material_states.push('current');
+    detail.material_states = ['current', 'current'];
     const read = vi.fn(async (_id: string, _signal: AbortSignal) => detail).mockRejectedValueOnce(new Error('offline'));
     const answer = vi.fn(async (_id: string, _request: unknown): Promise<DecisionAnswerResponse> => {
       source.summary = {
@@ -430,7 +429,7 @@ describe('总览页面', () => {
       return { outcome: 'accepted', card: { ...detail, status: 'answered' } };
     }).mockResolvedValueOnce({
       outcome: 'materials_changed',
-      card: { ...detail, material_states: ['changed'], materials_revision: 'reviewed' },
+      card: { ...detail, material_states: ['current', 'changed'], materials_revision: 'reviewed' },
     });
     registerDecisionCardPort({
       read,
@@ -438,9 +437,8 @@ describe('总览页面', () => {
       list: async () => [],
       loadImage: async () => null,
       watch: () => () => undefined,
-      canPreviewDocument: () => false,
-      documentPreview: {},
       openDocument: async () => undefined,
+      openFile: async () => 'opened',
     });
 
     const root = await open(busy);

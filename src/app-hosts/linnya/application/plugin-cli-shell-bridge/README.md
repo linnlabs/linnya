@@ -41,7 +41,7 @@ invocation 并等待 lease 释放。Host 不把 token 写入 Agent 环境快照�
 - `internalDataAccess: write` 另需父 Shell 的写入权限，拒绝发生在项目查询、DB/worker 访问之前；
 - conversation files 声明 `none|read|write`，只读父 Shell 不得执行写入；只有显式读取或写入的命令获得 `stageConversationFile`。它在当前会话 admission 内验证正式 locator 并流式复制到现有上传暂存区，上限 50 MiB；插件接纳前由 Host 清理，接纳后归任务清理，源文件不转交；
 - `conversationDecisions: write` 只给内建命令，用来在自己对话的界面上提交、撤回或转交[决策卡](../conversation-decisions/README.md)。它不改用户的内容，也不让别的对话行动，所以只读父 Shell 也放行。转交还会读取被派对话的卡，另须 `internalDataAccess: required`。插件申报会被拒绝。
-- external files、network、GUI 和 local IPC 固定为 denied。
+- 插件外部文件、网络、GUI 和本地 IPC 固定拒绝。仅内建提卡可为正文中的本机文件链接申报 `externalFiles` 读取。三档均沿用物理读取权限和操作系统边界。内建命令可异步读取已准入的对话目录内说明文件，按同一份正文申报和执行。准备阶段不会打开引用目标、读取项目或调用插件。
 
 模型操作使用可选 `hostInference` 固定名单，并同时要求 internal-data/write 权限。只有 Host 已授信
 的官方 CLI 可以走现有 contribution 准入；插件自报身份不能获得授权。bridge 在权限检查后创建
@@ -59,12 +59,12 @@ contribution 并取得 invocation lease，调用 `prepare`，校验 access plan 
 它有两个调用方，各自拥有身份与权限的来源：
 
 - 本 bridge：身份与权限来自父 Shell execution 的冻结 launch，Host 推理按父 Shell 的用途 snapshot 提供；
-- [plugin_cli 工具](../plugin-cli-tool/README.md)：外部 `linnya tools call` 的无模型运行，权限来自该运行的冻结
+- [plugin_cli 工具](../plugin-cli-tool/README.md)和 [core_cli 工具](../core-cli-tool/README.md)：外部 `linnya tools call` 的无模型运行，权限来自该运行的冻结
   snapshot，Host 推理固定不可用。
 
-只有 plugin_cli 入口在 scope 里带 `externalSender`（运行登记时冻结的入口与调用方自报名称），由这里原样放进
+只有外部直接工具入口在 scope 里带 `externalSender`（运行登记时冻结的入口与调用方自报名称），由这里原样放进
 `execute` 的上下文，插件用它在自己的改动记录里标出执行者。本 bridge 不带：Shell 里调用插件命令的是 Linnya 自己的
-Agent，即使那次运行是外部 `send` 发起的。它只用于显示，access plan 校验与权限判断都不读它。
+Agent，即使那次运行是外部 `send` 发起的。自报名称只用于显示。入口由 Host 登记，内建命令据此识别外部确认请求。
 
 申报写内部数据、且解析出项目的调用，`execute` 上下文另带 `recordDocumentChange`，插件在自己的提交事务里登记
 改动进行动账本（依赖里的 `actionLedger`，数据库连接由 Host 装配时绑定）。执行者由入口决定：plugin_cli 入口在

@@ -92,7 +92,11 @@ export interface ConversationDecisions {
   forward(caller: DecisionCaller, id: string, recommendation: string): Promise<DecisionResult>;
   answerAsLead(caller: DecisionCaller, id: string, request: DecisionAnswerRequest): Promise<DecisionResult>;
   /** 用户在原对话、收到转交的对话或工作台里作答；谁都不能替用户调用。 */
-  answerAsUser(id: string, request: DecisionAnswerRequest): Promise<DecisionResult<DecisionAnswerResponse>>;
+  answerAsUser(
+    id: string, request: DecisionAnswerRequest,
+    /** 一并确认只涵盖清单里的项目和当时归用户的待办。直接打开单卡仍可随时回答。 */
+    pendingInProject?: string,
+  ): Promise<DecisionResult<DecisionAnswerResponse>>;
   listVisible(caller: DecisionCaller): Promise<readonly DecisionListing[]>;
   findVisible(caller: DecisionCaller, id: string): Promise<DecisionListing | null>;
   /** 一段对话里要显示的卡。 */

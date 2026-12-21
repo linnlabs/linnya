@@ -18,6 +18,14 @@ import {
   type WorkbenchSummary,
   type WorkbenchTaskReview,
 } from '@app/schemas/workbench';
+import {
+  WorkbenchBatchPendingSchema,
+  WorkbenchBatchReplySchema,
+  WorkbenchBatchResultSchema,
+  type WorkbenchBatch,
+  type WorkbenchBatchReply,
+  type WorkbenchBatchResult,
+} from '@app/schemas/workbench-batch';
 import { isRecord } from '@linnya/foundation';
 import { apiFetch, getApiBaseUrl } from '@shared/services/aiService/common';
 
@@ -120,6 +128,21 @@ export async function reviewWorkbenchTask(body: WorkbenchTaskReview): Promise<vo
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(validated),
   });
+}
+
+/** 正在等用户确认的清单；没有时为 null。 */
+export async function readWorkbenchBatch(): Promise<WorkbenchBatch | null> {
+  const response = await request('/batch');
+  return WorkbenchBatchPendingSchema.parse(await response.json()).batch;
+}
+
+export async function replyWorkbenchBatch(id: string, reply: WorkbenchBatchReply): Promise<WorkbenchBatchResult> {
+  const response = await request(`/batch/${encodeURIComponent(id)}/reply`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(WorkbenchBatchReplySchema.parse(reply)),
+  });
+  return WorkbenchBatchResultSchema.parse(await response.json());
 }
 
 /** `stepOnly`：只是某个运行换了一步工具，正在看总览时才值得重读。 */

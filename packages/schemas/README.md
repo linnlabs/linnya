@@ -120,8 +120,9 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/conversation/message-metadata.ts` | user/thought/answer metadata、answer seal 状态联合与插件 message extension |
 | `src/conversation/external-sender.ts` | 经外部入口送达的消息的发件人：Host 确认的入口加调用方自报的名称（最多 40 字符、单行、无控制或格式字符）。只用于显示，不是权限依据 |
 | `src/conversation-attention.ts` | 子路径 `@app/schemas/conversation-attention`（不进包根，理由同 `scheduled-tasks`）：对话停下等批准命令、等回答提问或有归用户处理的待答决策卡时的提醒事件、通知总开关设置与 Renderer 可见性上报合同。包含项目名、主类别与合并计数、决策卡号与标题、四种真实来源（仅外部入口带自报发件人），不含命令原文。 |
-| `src/conversation-decisions.ts` | 子路径 `@app/schemas/conversation-decisions`（不进包根，理由同 `scheduled-tasks`）：决策卡的提议、材料引用、状态、归谁处理、转交与答复。完整卡和答复用 `materials_revision` 绑定材料确认，总览与通知使用不含材料的 `PendingDecision`。卡片属于发起它的对话和那次根运行；选方案不等于批准命令或通过任务验收 |
+| `src/conversation-decisions.ts` | 子路径 `@app/schemas/conversation-decisions`（不进包根，理由同 `scheduled-tasks`）：决策卡的 Markdown 说明、结构化选项、按 `normalizeDecisionHref` 对应的图片、文件与文档、转交与答复。都不选时答复请求须有非空备注。完整卡和答复用 `materials_revision` 绑定材料确认，总览与通知使用不含材料的 `PendingDecision`。卡片属于发起它的对话和那次根运行；选方案不等于批准命令或通过任务验收 |
 | `src/conversation-delegations.ts` | 子路径 `@app/schemas/conversation-delegations`：一段对话把活派给另一段独立对话的关系、每次派单的回执和每个项目的并发上限。与同一对话内的子运行（`parent_run_id`）无关 |
+| `src/workbench-batch.ts` | 子路径 `@app/schemas/workbench-batch` 提供[一并确认](../../src/features/workbench/README.md)的用户清单、勾选答复和逐件结果。材料版本只在 Host 保存 |
 | `src/workbench.ts` | 子路径 `@app/schemas/workbench` 提供跨项目汇总、[工作记录](../../src/app-hosts/linnya/application/workbench/README.md#工作记录)与时间格汇总、[已处理](../../src/app-hosts/linnya/application/workbench/README.md#已处理)、项目状态、任务审核和问卷读写合同。事实归各自 owner，读不到的可选来源写进 `unavailable`，“需要你”的数字等于待办条数 |
 | `src/tools/ask.ts` | 问卷、答案及 `compileAnswersToText`。对话与总览用同一函数生成模型收到的回答，传入 `null` 表示跳过。Host 按当前持久问卷校验提交内容 |
 | `src/conversation/attachment-ref.ts` | 会话图片附件引用、单项与整批准入预算；独立 runtime 使用公开窄入口 |
@@ -132,7 +133,7 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/conversation/message-identity.ts` | Conversation 产品 read model 的消息身份 |
 | `src/conversation/visual-turn-identity.ts` | Conversation 视觉分组、timeline 与虚拟化导航身份 |
 | `src/conversation/subrun-trace-summary.ts` | 父工具行上的轻量 subrun 清单与事件计数 |
-| `src/conversation/file-link.ts` | Conversation 文件链接 resolve/reveal 的 IPC DTO、状态与失败码 |
+| `src/conversation/file-link.ts` | Conversation 文件链接 resolve、reveal 和用户主动 open 的 IPC DTO、状态与失败码。open 只返回 opened 或 revealed |
 | `src/tools/subrun-batch.ts` | 系统 batch 的输入、逐项结果和整体结果合同 |
 | `src/tools/subagent.ts` | 通用子 Agent 协作的参数、唯一终态与正式 artifact 结果合同 |
 | `src/tools/agent-todo.ts` | Linnya Todo 普通工具的参数与结构化结果合同；不是 Runtime 状态 |

@@ -40,3 +40,13 @@ export async function readDecisionCaller(
     },
   };
 }
+
+/** 只有在场用户可以提出一并处理。同步子运行不能借用根身份，单次 Shell 提权也不改变对话档位。 */
+export async function canRequestConfirmation(db: Database.Database, agentRunId: string | undefined, conversationId: string) {
+  const descriptor = await readOriginRun(db, agentRunId, conversationId);
+  if (!descriptor || descriptor.runId !== agentRunId || descriptor.child || descriptor.options?.scheduled_run
+    || descriptor.options?.host_tool_call || descriptor.commandPermission.status !== 'available'
+    || descriptor.commandPermission.snapshot.permission_level === 'read_only') return false;
+  const run = new SQLiteRunRegistryStore(db).loadRecord(descriptor.runId);
+  return !!run && run.conversationId === conversationId && run.status === 'running' && isForegroundRootRun(run);
+}

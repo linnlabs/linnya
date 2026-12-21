@@ -14,7 +14,9 @@ import {
   type WorkbenchNeed,
   type WorkbenchSummary,
 } from '@app/schemas/workbench';
+import { WorkbenchBatchReplySchema, type WorkbenchBatch } from '@app/schemas/workbench-batch';
 import { workbenchActivitySample, workbenchActivityTotalsSample } from '@/domains/workbench/testing/workbenchActivitySamples';
+import { workbenchBatchSample } from '@/domains/workbench/testing/workbenchBatchSamples';
 import { workbenchHandledSample } from '@/domains/workbench/testing/workbenchHandledSamples';
 import { workbenchScenarios } from '@/domains/workbench/testing/workbenchScenarios';
 
@@ -27,6 +29,13 @@ export type WorkbenchFixtureScenarioName = typeof SCENARIOS[number];
 const FIXTURE_API_PORT = 43129;
 const FIXTURE_API_TOKEN = 'workbench-overview-fixture-token';
 const FIXTURE_NOW = Date.now();
+let pendingBatch: WorkbenchBatch | null = null;
+
+/** 模拟 Agent 请求一次处理多件；界面收到变化信号后读到这份清单。 */
+export function requestFixtureBatch(): void {
+  pendingBatch = workbenchBatchSample(FIXTURE_NOW);
+  notifyChanged();
+}
 
 interface FixturePreviewDoc {
   readonly title: string;
@@ -332,6 +341,13 @@ async function fixtureFetch(
     WorkbenchQuestionAnswerSchema.parse(JSON.parse(String(init?.body ?? '{}')));
     completeFixtureNeed(need => need.kind === 'question' && need.run_id === runId);
     return new Response(null, { status: 204 });
+  }
+
+  if (url.pathname === '/api/v1/workbench/batch') return jsonResponse({ batch: pendingBatch });
+  if (/^\/api\/v1\/workbench\/batch\/[^/]+\/reply$/.test(url.pathname) && method === 'POST') {
+    const { item_ids: kept } = WorkbenchBatchReplySchema.parse(JSON.parse(String(init?.body ?? '{}')));
+    pendingBatch = null;
+    return jsonResponse({ results: (kept ?? []).map(id => ({ id, outcome: 'done' })) });
   }
 
   if (url.pathname === '/api/v1/workbench/tasks/review' && method === 'POST') {

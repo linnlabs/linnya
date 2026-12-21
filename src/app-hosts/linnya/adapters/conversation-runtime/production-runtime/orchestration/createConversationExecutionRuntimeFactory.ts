@@ -118,6 +118,7 @@ export function createConversationExecutionRuntimeFactory(input: {
           credentialFilePath: resolveProfileCredentialFilePath(input.bootstrap.runtimePathRoots),
           db: scopeInput.db,
           readScheduledTasks: scopeInput.readScheduledTasks,
+          readWorkbenchBatches: scopeInput.readWorkbenchBatches,
           readConversationDecisions: scopeInput.readConversationDecisions,
           readDelegations: scopeInput.readDelegations,
           conversationAdmission: scopeInput.conversationAdmission,

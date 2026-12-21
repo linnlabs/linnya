@@ -3,6 +3,9 @@ import { defineAsyncComponent } from 'vue';
 // 整页视图按需加载；侧栏角标只读 store，不带上页面。
 export const WorkbenchView = defineAsyncComponent(() => import('./ui/OverviewView.vue'));
 export const ProgressDocumentDialog = defineAsyncComponent(() => import('./ui/ProgressDocumentDialog.vue'));
+export const WorkbenchBatchDialog = defineAsyncComponent(() => import('./ui/WorkbenchBatchDialog.vue'));
+export { useWorkbenchBatchStore } from './store/workbenchBatchStore';
+export { submitWorkbenchBatch } from './orchestration/workbenchBatch';
 export { useWorkbenchStore } from './store/workbenchStore';
 export { useWorkbenchViewStore } from './store/workbenchViewStore';
 export { useWorkbenchLocalization } from './ui/useWorkbenchLocalization';

@@ -25,14 +25,14 @@ function prepare(argv: readonly string[]) {
 describe('linnya 命令目录（对话 Shell 一侧）', () => {
   const overview = formatLinnyaCommandOverview('agent_shell');
 
-  it('--help 带上与外部终端共用的总览', () => {
-    const help = prepare(['--help']);
+  it('--help 带上与外部终端共用的总览', async () => {
+    const help = await prepare(['--help']);
     expect(help.status === 'completed' && help.result.stdout).toContain(overview);
   });
 
-  it('外部终端的命令在 Shell 里给出去处，不倒出整份用法', () => {
+  it('外部终端的命令在 Shell 里给出去处，不倒出整份用法', async () => {
     for (const command of LINNYA_COMMANDS.filter(entry => entry.environment === 'terminal')) {
-      const preparation = prepare([command.name, 'anything']);
+      const preparation = await prepare([command.name, 'anything']);
       expect(preparation, command.name).toMatchObject({
         status: 'completed',
         result: { exitCode: 2, stdout: '', stderr: describeLinnyaCommandElsewhere(command) + '\n' },
@@ -40,20 +40,20 @@ describe('linnya 命令目录（对话 Shell 一侧）', () => {
     }
   });
 
-  it('先问子命令怎么写时给出这条命令的用法，不当成写错', () => {
+  it('先问子命令怎么写时给出这条命令的用法，不当成写错', async () => {
     for (const argv of [['decisions', 'create'], ['delegations', 'start'], ['schedules', 'create'], ['progress', 'set'], ['image', 'cutout'], ['conversations', 'show']]) {
-      expect(prepare([...argv, '--help']), argv.join(' ')).toEqual(prepare([argv[0], '--help']));
-      expect(prepare([...argv, '--help']), argv.join(' ')).toMatchObject({ status: 'completed', result: { exitCode: 0, stderr: '' } });
+      expect(await prepare([...argv, '--help']), argv.join(' ')).toEqual(await prepare([argv[0], '--help']));
+      expect(await prepare([...argv, '--help']), argv.join(' ')).toMatchObject({ status: 'completed', result: { exitCode: 0, stderr: '' } });
     }
   });
 
-  it('目录里的 Shell 命令都有实现，目录外的名字才落到整份帮助', () => {
+  it('目录里的 Shell 命令都有实现，目录外的名字才落到整份帮助', async () => {
     for (const command of LINNYA_COMMANDS.filter(entry => entry.environment === 'agent_shell')) {
-      const preparation = prepare([command.name, '--definitely-not-an-option']);
+      const preparation = await prepare([command.name, '--definitely-not-an-option']);
       const fellThrough = preparation.status === 'completed' && preparation.result.stderr.includes(overview);
       expect(fellThrough, command.name).toBe(false);
     }
-    const unknown = prepare(['no-such-command']);
+    const unknown = await prepare(['no-such-command']);
     expect(unknown.status === 'completed' && unknown.result.stderr).toContain(overview);
   });
 });

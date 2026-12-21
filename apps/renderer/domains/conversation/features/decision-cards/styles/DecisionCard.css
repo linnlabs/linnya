@@ -52,8 +52,7 @@
 .decision-card__note,
 .decision-card__delivery,
 .decision-card__meanwhile,
-.decision-card__warning,
-.decision-rationale {
+.decision-card__warning {
   margin: 0;
 }
 
@@ -303,20 +302,6 @@
   padding-top: var(--space-2);
 }
 
-.decision-rationale {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0-5);
-}
-
-.decision-rationale dd {
-  margin: 0;
-}
-
-.decision-rationale dd + dt {
-  margin-top: var(--space-2);
-}
-
 /* 材料 */
 .decision-materials {
   display: flex;
@@ -415,54 +400,6 @@ button.decision-image.is-notice {
   color: var(--color-text-tertiary);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
-}
-
-.decision-document {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-}
-
-.decision-document__icon {
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  color: var(--color-text-secondary);
-}
-
-.decision-document__text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.decision-document__title {
-  overflow: hidden;
-  font-weight: var(--font-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.decision-document__notice {
-  color: var(--color-warning-text);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-}
-
-.decision-document__actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: var(--space-1);
-}
-
-.decision-document__preview {
-  display: flex;
-  flex-direction: column;
-  max-height: 420px;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  background: var(--color-bg-subtle);
 }
 
 @container decision-card (max-width: 420px) {

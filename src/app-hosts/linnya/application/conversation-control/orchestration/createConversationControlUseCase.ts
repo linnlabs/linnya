@@ -1,3 +1,5 @@
+import { once } from 'node:events';
+import { isNeedsConfirmationCall } from '@app/schemas/linnya-commands';
 import { createHash } from 'node:crypto';
 import { controlSkills } from './controlSkills';
 import { controlProjects } from './controlProjects';
@@ -301,7 +303,7 @@ export function createConversationControlUseCase(
 ): ConversationControlUseCase {
   const toolAccess = createConversationControlToolAccess();
   const useCase: ConversationControlUseCase = {
-    async execute(request: ConversationControlCommandRequest) {
+    async execute(request: ConversationControlCommandRequest, connection) {
       switch (request.command) {
         case 'skills': return controlSkills(ports.skills, request.request);
         case 'command_approvals':
@@ -336,7 +338,7 @@ export function createConversationControlUseCase(
         case 'audit':
           return useCase.audit(request);
         case 'tools':
-          return useCase.tools(request);
+          return useCase.tools(request, connection);
       }
     },
 
@@ -588,7 +590,7 @@ export function createConversationControlUseCase(
       });
     },
 
-    async tools(request) {
+    async tools(request, connection) {
       if (request.action === 'web_access') {
         if (request.enabled !== undefined) toolAccess.setWebEnabled(request.enabled);
         return {
@@ -679,6 +681,8 @@ export function createConversationControlUseCase(
         // 落盘期间其他 CLI 可能关闭 Web，提交 Flow 前只复核会变化的工具可用性。
         assertCliToolAvailable(request.tool_name, toolAccess.isWebEnabled());
       }
+      const confirmation = isNeedsConfirmationCall(request) ? connection : undefined;
+      confirmation?.throwIfAborted();
       const acceptance = await ports.flow.start(
         buildToolRequest({
           request,
@@ -687,6 +691,13 @@ export function createConversationControlUseCase(
           timestamp: ports.now(),
         })
       );
+      // 普通工具接纳后即返回。请求用户确认要保持连接，断开时只停止本次已接纳的运行。
+      if (confirmation) {
+        const { runId } = acceptance;
+        const done = ports.flow.pendingExecution(runId);
+        if (done && !confirmation.aborted) await Promise.race([done, once(confirmation, 'abort')]);
+        if (confirmation.aborted) await ports.flow.stop(runId, conversationId, 'CLI confirmation request disconnected');
+      }
       // 插件或受限 Core 命令的产物写在会话目录；外部调用方要直接读导出文件，回执里给出本机路径。
       const conversationDirectory = (
         request.tool_name === CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME

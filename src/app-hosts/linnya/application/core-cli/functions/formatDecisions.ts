@@ -5,7 +5,8 @@ const HANDLER = { user: '用户', lead: '派出本对话的主控' } as const;
 const MATERIAL_STATE: Record<DecisionMaterialState, string> = { current: '', changed: '（提卡后内容已变化）', missing: '（现已无法打开）' };
 const DELIVERY = { pending: '等待送达原对话', delivered: '已送达原对话', failed: '未能送达原对话' } as const;
 
-function optionText(card: DecisionCard, id: string): string {
+function optionText(card: DecisionCard, id: string | null): string {
+  if (id === null) return '都没选';
   return `${card.proposal.options.find(option => option.id === id)?.label ?? id}（${id}）`;
 }
 
@@ -14,7 +15,7 @@ function describeStatus({ card, delegationTitle }: DecisionListing): string {
     case 'open':
       if (card.responsible === 'user') return card.forward ? '已转交用户，等用户决定' : '等用户决定';
       return delegationTitle === null ? '等主控决定' : '等本对话决定';
-    case 'answered': return card.answer ? `已选 ${optionText(card, card.answer.option_id)}，${DELIVERY[card.answer.delivery]}` : '已答复';
+    case 'answered': return card.answer ? `${card.answer.option_id === null ? '' : '已选 '}${optionText(card, card.answer.option_id)}，${DELIVERY[card.answer.delivery]}` : '已答复';
     case 'withdrawn': return '已撤回';
     case 'replaced': return `已被 ${card.replaced_by ?? '新卡'} 替换`;
   }
@@ -43,29 +44,27 @@ export function formatDecisionList(listings: readonly DecisionListing[], all: bo
 export function formatDecision(listing: DecisionListing): string {
   const { card, delegationTitle } = listing;
   const { proposal } = card;
-  const hasImages = proposal.materials.some(material => material.kind !== 'document');
+  const hasLocalFiles = proposal.materials.some(material => material.kind === 'image'
+    || (material.kind === 'file' && material.locator.startsWith('conversation:')));
+  const stale = proposal.materials.flatMap((material, index) => {
+    const state = card.material_states[index];
+    return state === 'current' ? [] : [`- ${material.href}${MATERIAL_STATE[state]}`];
+  });
   return [
     `${card.id}「${proposal.title}」`,
     `状态：${describeStatus(listing)}`,
     `materials_revision=${card.materials_revision}`,
     ...(delegationTitle === null ? [] : [`来自派出的对话「${delegationTitle}」（${card.conversation_id}）`]),
-    `要改什么：${proposal.change}`,
-    ...(proposal.approach ? [`打算怎么改：${proposal.approach}`] : []),
-    `为什么：${proposal.reason}`,
+    proposal.body,
+    ...(stale.length ? ['需重看的引用：', ...stale] : []),
     '选项：',
     ...proposal.options.map(option => `- ${option.id}：${option.label}${option.id === proposal.recommended_option_id ? '（推荐）' : ''}${option.detail ? `。${option.detail}` : ''}`),
     ...(proposal.meanwhile ? [`答复前先按此进行：${proposal.meanwhile}`] : []),
-    ...(proposal.materials.length > 0 ? ['材料：', ...proposal.materials.map((material, index) => {
-      const state = MATERIAL_STATE[card.material_states[index]];
-      if (material.kind === 'document') return `- 文档 ${material.title}：${material.path}${state}`;
-      if (material.kind === 'image') return `- 图片 ${material.title}：${material.image.path}${state}`;
-      return `- 对比 ${material.title}：改前 ${material.before.path}，改后 ${material.after.path}${state}`;
-    })] : []),
     // 图片路径属于提出它的对话，主控照着去读会找不到，或读到自己目录里的同名文件。
-    ...(delegationTitle !== null && hasImages ? ['图片保存在提出它的对话中，本对话无法直接读取；需要看图才能判断时，请转交用户。'] : []),
+    ...(delegationTitle !== null && hasLocalFiles ? ['图片或文件保存在提出它的对话中，本对话无法直接读取；需要查看才能判断时，请转交用户。'] : []),
     ...(card.forward ? [`主控的建议：${card.forward.recommendation}`] : []),
     ...(card.answer ? [
-      `答复：${optionText(card, card.answer.option_id)}，由${card.answer.answered_by === 'user' ? '用户' : '主控'}选定，${DELIVERY[card.answer.delivery]}`,
+      `答复：${optionText(card, card.answer.option_id)}，由${card.answer.answered_by === 'user' ? '用户' : '主控'}答复，${DELIVERY[card.answer.delivery]}`,
       ...(card.answer.note ? [`补充说明：${card.answer.note}`] : []),
     ] : []),
   ].join('\n') + '\n';
@@ -75,7 +74,7 @@ export function formatDecisionWithdrawn(card: DecisionCard): string {
   return `已撤回决策卡 ${card.id}「${card.proposal.title}」，不再等待答复。\n`;
 }
 
-export function formatDecisionAnswered(card: DecisionCard, optionId: string): string {
+export function formatDecisionAnswered(card: DecisionCard, optionId: string | null): string {
   return `已答复决策卡 ${card.id}：${optionText(card, optionId)}。答复将自动送回提出它的对话，不需要另行转告。\n`;
 }
 

@@ -15,7 +15,7 @@
     </header>
 
     <template v-if="isOpen">
-      <p class="decision-card__prose">{{ proposal.change }}</p>
+      <DecisionBody :card="card" :port="port" />
       <section v-if="card.forward" class="decision-card__lead">
         <h4 class="decision-card__label">{{ conversationMessage('conversation.decision.leadRecommendation') }}</h4>
         <p class="decision-card__prose">{{ card.forward.recommendation }}</p>
@@ -23,16 +23,12 @@
       <p v-if="stale" class="decision-card__warning" role="status">
         {{ conversationMessage('conversation.decision.materialsStale') }}
       </p>
-      <DecisionMaterials v-if="proposal.materials.length > 0" v-bind="materialProps" />
-      <DecisionDisclosure :label="conversationMessage('conversation.decision.details')">
-        <DecisionRationale :proposal="proposal" />
-      </DecisionDisclosure>
       <form class="decision-card__answer" @submit.prevent="submit">
         <DecisionOptions
           :proposal="proposal"
-          :selected="answer.optionId.value"
+          :choice="answer.choice.value"
           :disabled="answer.submitting.value"
-          @select="answer.optionId.value = $event"
+          @select="answer.choice.value = $event"
         />
         <CustomTextarea
           v-model="answer.note.value"
@@ -42,8 +38,8 @@
           control-class="decision-card__note-input"
           :maxlength="4000"
           :disabled="answer.submitting.value"
-          :placeholder="conversationMessage('conversation.decision.note')"
-          :aria-label="conversationMessage('conversation.decision.note')"
+          :placeholder="conversationMessage(noteKey)"
+          :aria-label="conversationMessage(noteKey)"
         />
         <div class="decision-card__footer">
           <p class="decision-card__meanwhile">
@@ -51,7 +47,7 @@
               ? conversationMessage('conversation.decision.meanwhile', { text: proposal.meanwhile })
               : conversationMessage('conversation.decision.waiting') }}
           </p>
-          <BaseButton type="submit" variant="primary" :disabled="answer.optionId.value === null || answer.submitting.value">
+          <BaseButton type="submit" variant="primary" :disabled="!answer.canSubmit.value">
             {{ submitLabel }}
           </BaseButton>
         </div>
@@ -59,13 +55,17 @@
     </template>
 
     <template v-else>
-      <div v-if="card.answer && chosen" class="decision-card__outcome">
+      <div v-if="card.answer" class="decision-card__outcome">
         <p class="decision-card__chosen">
           <CheckmarkIcon class="decision-card__check" />
-          <span>
+          <span v-if="card.answer.option_id === null">
+            {{ conversationMessage(card.answer.answered_by === 'user'
+              ? 'conversation.decision.noneByUser' : 'conversation.decision.noneByLead') }}
+          </span>
+          <span v-else>
             {{ conversationMessage(card.answer.answered_by === 'user'
               ? 'conversation.decision.chosenByUser' : 'conversation.decision.chosenByLead') }}
-            <strong>{{ chosen.label }}</strong>
+            <strong>{{ chosen?.label ?? card.answer.option_id }}</strong>
           </span>
         </p>
         <p v-if="card.answer.note" class="decision-card__note">{{ card.answer.note }}</p>
@@ -74,14 +74,12 @@
         </p>
       </div>
       <DecisionDisclosure :label="conversationMessage('conversation.decision.fullCard')">
-        <p class="decision-card__prose">{{ proposal.change }}</p>
+        <DecisionBody :card="card" :port="port" />
         <section v-if="card.forward" class="decision-card__lead">
           <h4 class="decision-card__label">{{ conversationMessage('conversation.decision.leadRecommendation') }}</h4>
           <p class="decision-card__prose">{{ card.forward.recommendation }}</p>
         </section>
-        <DecisionMaterials v-if="proposal.materials.length > 0" v-bind="materialProps" />
-        <DecisionRationale :proposal="proposal" />
-        <DecisionOptions :proposal="proposal" :selected="card.answer?.option_id ?? null" disabled />
+        <DecisionOptions :proposal="proposal" :choice="card.answer ? { optionId: card.answer.option_id } : null" disabled />
       </DecisionDisclosure>
     </template>
 
@@ -102,10 +100,9 @@ import {
 } from '../functions/presentDecisionCard';
 import { useDecisionAnswer } from '../orchestration/useDecisionAnswer';
 import { useConversationLocalization } from '../../../ui/useConversationLocalization';
+import DecisionBody from './DecisionBody.vue';
 import DecisionDisclosure from './DecisionDisclosure.vue';
-import DecisionMaterials from './DecisionMaterials.vue';
 import DecisionOptions from './DecisionOptions.vue';
-import DecisionRationale from './DecisionRationale.vue';
 import '../styles/DecisionCard.css';
 
 const props = defineProps<{
@@ -128,9 +125,12 @@ const answer = useDecisionAnswer({
 });
 const optionOf = (id: string | null | undefined) => proposal.value.options.find(option => option.id === id);
 const chosen = computed(() => optionOf(props.card.answer?.option_id));
+const noneFits = computed(() => answer.choice.value?.optionId === null);
+const noteKey = computed(() => noneFits.value ? 'conversation.decision.opinion' : 'conversation.decision.note');
 const submitLabel = computed(() => {
   if (answer.submitting.value) return conversationMessage('conversation.decision.submitting');
-  const option = optionOf(answer.optionId.value)?.label;
+  if (noneFits.value) return conversationMessage('conversation.decision.submitOpinion');
+  const option = optionOf(answer.choice.value?.optionId)?.label;
   if (option === undefined) return conversationMessage('conversation.decision.submitEmpty');
   return conversationMessage(stale.value
     ? 'conversation.decision.submitAnyway' : 'conversation.decision.submit', { option });
@@ -147,13 +147,4 @@ async function submit(event: Event): Promise<void> {
   await nextTick();
   if (origin?.isConnected && document.activeElement === title.value) origin.focus({ preventScroll: true });
 }
-
-const materialProps = computed(() => ({
-  cardId: props.card.id,
-  projectId: props.card.project_id,
-  materials: proposal.value.materials,
-  revision: props.card.materials_revision,
-  states: props.card.material_states,
-  port: props.port,
-}));
 </script>

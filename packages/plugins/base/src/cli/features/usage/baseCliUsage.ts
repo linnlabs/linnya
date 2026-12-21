@@ -14,7 +14,7 @@ import type { BackendPluginCliResult } from '@plugin/backend/pluginCli';
 
 const statusSync =
   '执行任务时请使用 task claim 领取、task submit 交付。直接写状态仅用于同步、整理和纠正，不产生领取、交付或验收记录。' +
-  '状态列允许 Agent 编辑时，新增和更新均可指定状态。其他对话已领取的任务不可修改状态（already_claimed）。本表有验收列时，仅用户可将任务改为已完成（approval_required）。' +
+  '状态列允许 Agent 编辑时，新增和更新均可指定状态。其他对话已领取的任务不可修改状态（already_claimed）。待审核转已完成始终要用户通过，有验收列时仅用户可写已完成（approval_required）。' +
   '进行中无人领取或待审核没有交付时，成功回执的 result.strandedTasks 分别给出 doing、review 行数和 message，退出码为 0。';
 
 const field = `FIELD 可用字段 ID 或本表唯一列名。文件内的字段引用使用 ID。`;

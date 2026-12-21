@@ -39,7 +39,7 @@ async function workDirectory(): Promise<string> {
 }
 
 async function run(root: string, argv: readonly string[]): Promise<BackendPluginCliResult & { access?: string }> {
-  const preparation = cli.prepare({ argv: ['image', ...argv], invocationId: 'test', conversationRoot: root });
+  const preparation = await cli.prepare({ argv: ['image', ...argv], invocationId: 'test', conversationRoot: root });
   if (preparation.status === 'completed') return preparation.result;
   const result = await preparation.plan.execute({ hostContext: null, signal: new AbortController().signal });
   return { ...result, access: preparation.plan.access.conversationFiles };
@@ -176,8 +176,8 @@ describe('linnya image', () => {
     expect((await run(root, ['rotate', 'src/拓片.jpg'])).exitCode).toBe(2);
   });
 
-  it('linnya --help 列出 image 的用法', () => {
-    const preparation = cli.prepare({ argv: ['--help'], invocationId: 'test', conversationRoot: '/tmp/none' });
+  it('linnya --help 列出 image 的用法', async () => {
+    const preparation = await cli.prepare({ argv: ['--help'], invocationId: 'test', conversationRoot: '/tmp/none' });
     expect(preparation.status === 'completed' && preparation.result.stdout).toContain('linnya image grid <图片>');
   });
 });

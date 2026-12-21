@@ -87,6 +87,12 @@
       "require": "./dist/workbench.js",
       "default": "./dist/esm/workbench.js"
     },
+    "./workbench-batch": {
+      "types": "./dist/workbench-batch.d.ts",
+      "import": "./dist/esm/workbench-batch.js",
+      "require": "./dist/workbench-batch.js",
+      "default": "./dist/esm/workbench-batch.js"
+    },
     "./conversation-attention": {
       "types": "./dist/conversation-attention.d.ts",
       "import": "./dist/esm/conversation-attention.js",

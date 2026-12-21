@@ -308,7 +308,8 @@ export function guardAgentWrite(
     return { change: requested };
   }
   const status = bindings.status;
-  const approved = statusContext.gated && !!current && categoryOf(bindings, current) === 'done';
+  const category = current && categoryOf(bindings, current);
+  const approved = statusContext.gated && category === 'done';
   let change = withoutUnchangedCells(
     requested,
     current,
@@ -354,11 +355,14 @@ export function guardAgentWrite(
       '任务状态不可清空，请选择一个状态。',
       status.columnId
     );
-  if (next?.category === 'done' && statusContext.gated)
+  // 待审核本身就要求人通过。CSV 预检也要把这格作为受保护格，保留同一行的其他可写更新。
+  if (next?.category === 'done' && (category === 'review' || statusContext.gated))
     protect(
       status.columnId,
       'approval_required',
-      '本表设有验收列，仅用户可将任务改为已完成。请使用 task submit 交付后等待审核。'
+      category === 'review'
+        ? '任务待审核，请等待用户通过。用户明确要求一并同意时，可用 linnya needs confirm 请用户确认。'
+        : '本表设有验收列，仅用户可将任务改为已完成。请使用 task submit 交付后等待审核。'
     );
   if (!next || !providedCell(change, status.columnId)) {
     if (change.kind === 'set') return { change };

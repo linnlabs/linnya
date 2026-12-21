@@ -20,6 +20,12 @@ export const ConversationFileLinkRevealRequestSchema = z.object({
   locator: z.union([ConversationFileLocatorSchema, HostFileLocatorSchema]),
 }).strict();
 
+export const CONVERSATION_FILE_LINK_OPEN_CHANNEL = 'conversation-file-link:open' as const;
+export const ConversationFileLinkOpenRequestSchema = ConversationFileLinkRevealRequestSchema;
+export type ConversationFileLinkOpenRequest = z.infer<typeof ConversationFileLinkOpenRequestSchema>;
+export const ConversationFileLinkOpenResultSchema = z.enum(['opened', 'revealed']);
+export type ConversationFileLinkOpenResult = z.infer<typeof ConversationFileLinkOpenResultSchema>;
+
 export const ConversationFileLinkIssueCodeSchema = z.enum([
   'target_missing',
   'target_not_regular_file',

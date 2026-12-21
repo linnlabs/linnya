@@ -52,6 +52,7 @@ use case 只依赖这些窄接口，不导入 Express、Electron route 或 SQLit
   `workspace_documents` 另行报告成功保存中的文档诊断严重度计数与截断数；不把它混入
   tool failure，不输出诊断 code/message/target，也不从零 error 推断编译通过。
 - `tools` 默认开放五个 Workspace 工具：`list_files / read_file / grep / write_file / edit_file`，以及 `plugin_cli`（执行规则见 [plugin_cli 工具运行时](../plugin-cli-tool/README.md)）、`core_cli` 和 `tool_output_read`。`web_access` 临时开放或关闭 `web_search / web_read / image_search`；状态归当前 use case 实例，Host 重启重置为关闭，不进入用户设置。`list / describe` 读取真实 Tool registry schema；`call` 必须绑定项目或已有 Conversation，并复用正式 Flow admission 与 ToolNode 执行。
+- `core_cli` 请求 `needs confirm` 时保持本次工具调用的 HTTP 连接到运行结束。客户端超时或断开时按本次接纳的运行编号停止，撤下未确认的清单。其他工具仍在接纳后返回，工具执行不依赖轮询连接。
 - `tools call` 留在对话里的那条用户消息由 `functions/formatCliToolCallMessage.ts` 生成：文件类工具写工具名；`plugin_cli` / `core_cli` 写实际运行的命令与子命令（例如 `linnya-slides export`），短名规则与工具卡标题共用 `@app/schemas` 的 `formatCliCommandName`。这里只按展示合同读参数，不改写、不参与准入。
 - `plugin_cli` 和 `core_cli` 的 `call` 回执都带 `conversation_directory`。该路径由会话目录准入端口解析，只回给命令行调用方，不进入工具结果、事件或界面。其他工具的回执不带它。CLI 用这个目录核对命令报告中的文件，找到实际产物时才输出 `conversation_files`。
 - `tools call` 先使用工具 registry 的同一个 `validateArguments` 做命令准入。非法 locator、双身份等返回 `invalid_request`（CLI 退出 2），不创建运行。ToolNode 继续拥有所有调用方的执行前 admission，CLI 不复制 locator 或工具参数规则。

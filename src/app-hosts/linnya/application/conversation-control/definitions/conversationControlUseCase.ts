@@ -64,6 +64,7 @@ export interface ConversationControlFlowAcceptance {
 
 export interface ConversationControlFlowPort {
   start(request: ConversationNextRequest): Promise<ConversationControlFlowAcceptance>;
+  pendingExecution(runId: string): Promise<void> | undefined;
   respond(
     request: ConversationInteractionResponseRequest
   ): Promise<ConversationControlFlowAcceptance>;
@@ -278,7 +279,7 @@ export interface QuestionnaireReply {
 
 export interface ConversationControlUseCase {
   execute(
-    request: ConversationControlCommandRequest
+    request: ConversationControlCommandRequest, connection?: AbortSignal
   ): Promise<
     | ConversationControlSkillsResponse
     | ConversationControlCommandApprovalsResponse
@@ -313,6 +314,6 @@ export interface ConversationControlUseCase {
   result(request: ConversationControlResultRequest): Promise<ConversationControlResultResponse>;
   audit(request: ConversationControlAuditRequest): Promise<ConversationControlAuditResponse>;
   tools(
-    request: ConversationControlToolsRequest
+    request: ConversationControlToolsRequest, connection?: AbortSignal
   ): Promise<ConversationControlToolsResponse>;
 }

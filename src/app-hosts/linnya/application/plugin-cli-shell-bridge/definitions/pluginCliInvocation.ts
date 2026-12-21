@@ -1,5 +1,5 @@
 import type { ConversationExternalSender, ModelPurposeSnapshot } from '@app/schemas';
-import type { BackendPluginCliContribution, BackendPluginCliExecutionContext } from '@linnya/plugin-host-contract/backend';
+import type { BackendPluginCliContribution, BackendPluginCliExecutionContext, BackendPluginCliPreparation } from '@linnya/plugin-host-contract/backend';
 import type { ActionActor, ActionLedgerEntryInput } from 'src/domains/action-ledger';
 import type { PluginInferenceOperation, PluginInferencePort } from '@linnya/plugin-host-contract/backend/inferenceRuntime';
 
@@ -53,7 +53,7 @@ export interface PluginCliInvocationScope {
 }
 
 export type PluginCliInvocationTarget =
-  | { readonly kind: 'core' }
+  | { readonly kind: 'core'; readonly externalTool?: true }
   | { readonly kind: 'plugin'; readonly pluginId: string };
 
 /** 插件命令改用户文档时的行动账本登记口；数据库连接由 Host 装配时绑定。 */
@@ -64,8 +64,16 @@ export interface PluginCliActionLedgerPort {
   record(actor: ActionActor, entry: ActionLedgerEntryInput): void;
 }
 
+/** 内建命令可先从已准入的对话目录读取参数文件，再根据实际引用申报权限。插件仍使用同步 prepare。 */
+export interface CoreCliContribution {
+  prepare(input: Parameters<BackendPluginCliContribution['prepare']>[0] & {
+    /** 仅由外部工具入口设置，Shell 参数和发件人署名都不能改变入口。 */
+    readonly externalTool?: true;
+  }): BackendPluginCliPreparation | Promise<BackendPluginCliPreparation>;
+}
+
 export interface PluginCliInvocationDependencies {
-  readonly coreCli?: BackendPluginCliContribution;
+  readonly coreCli?: CoreCliContribution;
   readonly resolveCli: (pluginId: string) => BackendPluginCliRegistration | undefined;
   readonly internalDataContext: unknown;
   readonly createInferenceSession?: (input: {

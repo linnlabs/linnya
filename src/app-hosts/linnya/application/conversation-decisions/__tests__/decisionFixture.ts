@@ -92,7 +92,7 @@ export async function createDecisionFixture() {
     }, { readDecisions: () => decisions });
 
     return {
-      db, eventStore, decisions, materials, deliveries, changes, close: () => service.close(),
+      db, eventStore, decisions, materials, deliveries, changes, delegationReader, fileReader, workDirectoryAdmission, close: () => service.close(),
       async cli(conversationId: string, runId: string, argv: readonly string[], level: 'read_only' | 'standard' = 'standard',
         internalDataAccess: 'allowed' | 'denied' = 'allowed') {
         const { absolutePath } = await directories.ensureDirectory(deriveConversationWorkDirectoryIdentity(conversationId));
@@ -115,11 +115,11 @@ export async function createDecisionFixture() {
         }
       },
       /** 一轮真实运行：运行登记、用户消息和 Host 接纳时写下的运行说明。 */
-      async startRun(conversationId: string, name: string, role: 'default' | 'specialist' = 'default') {
+      async startRun(conversationId: string, name: string, role: 'default' | 'specialist' = 'default', runProject = projectId) {
         const agent = role === 'default' ? AGENT_DEFINITION : researchAgent;
         const runId = RunIdSchema.parse(name);
         const message = createUserInputEvent(`input-${name}`, conversationId, `turn-${name}`, name, { timestamp: Date.now() });
-        await eventStore.ensureConversation(conversationId, [message], projectId);
+        await eventStore.ensureConversation(conversationId, [message], runProject);
         const session = await eventStore.beginRunSession(conversationId, runId, { kind: 'agent' });
         await eventStore.appendEventToRun(session, routeRuntimeEvent(message, { run_id: runId, lane: 'foreground', visibility: 'conversation' }));
         db.prepare("UPDATE runs SET agent_spec_id = ?, status = 'running', metadata_json = ? WHERE id = ?")

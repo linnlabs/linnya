@@ -25,7 +25,7 @@ function formatObservation(data: CoreCliToolResultData): string {
 }
 
 /**
- * 外部命令行调用安全无模型的 Linnya Core CLI 命令（history / diff / restore）。
+ * 外部命令行调用安全无模型的 Linnya Core CLI 命令（history / diff / restore / needs）。
  *
  * 与 PluginCliTool 相同，严格只开放给外部命令行无模型工具批次；
  * 绝不进入 Linnya Agent 自己的工具白名单（对话内 Agent 在 Shell 里直接运行 `linnya <cmd>`）。
@@ -33,7 +33,8 @@ function formatObservation(data: CoreCliToolResultData): string {
 export class CoreCliTool extends BaseTool {
   readonly name = 'core_cli';
 
-  readonly description = `Run an allowed model-less Linnya Core CLI command (history, diff or restore).
+  readonly description = `Run an allowed model-less Linnya Core CLI command (history, diff, restore or needs).
+Use ["needs","list"] for pending items. Only on the user’s explicit request in this conversation, use ["needs","confirm"] and wait for confirmation in the Linnya window.
 
 This shares the exact same execution engine and permissions as running \`linnya <subcommand>\`
 inside Linnya's conversation shell. Pass argv starting with the subcommand, for example:

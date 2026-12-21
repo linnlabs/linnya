@@ -507,6 +507,8 @@ describe('Plugin CLI Shell bridge', () => {
   it.each([
     { name: '超出父 Shell 权限', launchPermission: { permissionLevel: 'read_only', internalDataAccess: 'denied' },
       access: { internalDataAccess: 'required', conversationFiles: 'write' } },
+    { name: '插件申报只给内建命令的外部文件读取', launchPermission: { permissionLevel: 'standard', internalDataAccess: 'allowed' },
+      access: { internalDataAccess: 'none', conversationFiles: 'none', externalFiles: 'read' } },
     { name: '插件申报只给内建命令的决策卡写入', launchPermission: { permissionLevel: 'standard', internalDataAccess: 'allowed' },
       access: { internalDataAccess: 'none', conversationFiles: 'none', conversationDecisions: 'write' } },
   ] as const)('在插件接触 DB/worker 前拒绝 access plan：$name', async ({ launchPermission, access }) => {
@@ -516,8 +518,8 @@ describe('Plugin CLI Shell bridge', () => {
         status: 'ready',
         plan: {
           access: {
-            ...access,
             externalFiles: 'denied',
+            ...access,
             network: 'denied',
             guiControl: 'denied',
             localIpcControl: 'denied',

@@ -276,7 +276,9 @@ export const WorkbenchHandledSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('decision'), id: z.string().min(1), at: timestamp,
     project_id: z.string().min(1), conversation_id: z.string().min(1),
-    title: z.string().min(1), option_label: z.string().min(1), note: z.string().min(1).nullable(),
+    title: z.string().min(1),
+    /** 几个方案都没选时为 null，要求写在 note 里。 */
+    option_label: z.string().min(1).nullable(), note: z.string().min(1).nullable(),
   }).strict(),
   z.object({
     kind: z.literal('task'), id: z.string().min(1), at: timestamp,

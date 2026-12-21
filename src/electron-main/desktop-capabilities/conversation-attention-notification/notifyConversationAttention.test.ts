@@ -113,3 +113,18 @@ it('窗口不在前台时按四种来源、决策卡与合并事项生成一句�
     notifications.dispose();
   }
 });
+
+it('一并确认仅在后台发系统通知，点击只拉起窗口，不向对话投递虚构的导航请求', () => {
+  const notifications = createConversationAttentionDesktopNotifications();
+  const send = vi.fn();
+  desktop.mainWindow = { isFocused: () => true, webContents: { send } };
+  notifications.notify({ kind: 'workbench_batch', count: 3 });
+  expect(desktop.notices).toHaveLength(0);
+  desktop.mainWindow.isFocused = () => false;
+  notifications.notify({ kind: 'workbench_batch', count: 3 });
+  expect(desktop.notices).toHaveLength(1);
+  desktop.notices[0].handlers.get('click')?.();
+  expect(desktop.reveal).toHaveBeenCalledOnce();
+  expect(send).not.toHaveBeenCalled();
+  notifications.dispose();
+});

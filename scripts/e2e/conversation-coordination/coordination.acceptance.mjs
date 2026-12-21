@@ -59,7 +59,7 @@ const model = await startScriptedModel([
   ] },
   { marker: '#第三章', steps: [
     () => shell('生成版式对比图', `printf %s ${before} | base64 -d > before.png && printf %s ${after} | base64 -d > after.png && ls`),
-    () => shell('提交版式方案', 'linnya decisions create --title "第三章数据表的版式" --change "原表 12 行 9 列，正文宽度下字号只剩 7 磅" --approach "按指标拆成两张表，列宽随内容" --reason "读者要来回对行，打印后看不清" --compare "第三章数据表=before.png|after.png" --option split="拆成两张表" --option-detail split="每张 6 行，字号回到 9 磅，多占半页" --option keep="保留一张表，改横排" --option-detail keep="不增加篇幅，这一页需要转向阅读" --recommend split --meanwhile "先核对第四章引用的数字"'),
+    () => shell('提交版式方案', `linnya decisions create --title "第三章数据表的版式" --body '原表 12 行 9 列，正文宽度下字号只剩 7 磅，打印后看不清。建议按指标拆成两张表，列宽随内容。\n\n![原表](before.png) ![拆分后](after.png)' --option split="拆成两张表" --option-detail split="每张 6 行，字号回到 9 磅，多占半页" --option keep="保留一张表，改横排" --option-detail keep="不增加篇幅，这一页需要转向阅读" --recommend split --meanwhile "先核对第四章引用的数字"`),
     () => ({ text: '数字已核对，改正两处。版式方案已提交。' }),
     () => ({ text: '已拆成两张表，合计与原表一致。' }),
   ] },

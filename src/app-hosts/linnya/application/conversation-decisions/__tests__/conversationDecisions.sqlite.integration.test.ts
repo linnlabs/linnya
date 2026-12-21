@@ -1,5 +1,10 @@
+import { createHash } from 'node:crypto';
+import { rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { formatHostFileLocator } from '@app/schemas/file-locator';
 import express from 'express';
 import { DecisionAnswerResponseSchema, DecisionCardListSchema, DecisionCardSchema } from '@app/schemas/conversation-decisions';
+import { runMigrationStep } from 'src/electron-main/services/database/migrations';
 import { createConversationDecisionRouter } from 'src/features/conversation/decisions/conversationDecisionRouter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDecisionFixture } from './decisionFixture';
@@ -7,8 +12,11 @@ import { createDecisionFixture } from './decisionFixture';
 type Fixture = Awaited<ReturnType<typeof createDecisionFixture>>;
 type App = ReturnType<Fixture['open']>;
 
-const TEXT_CARD = ['create', '--title', '首页改版方向', '--change', '调整首页首屏', '--reason', '现有首屏没有说明产品用途',
+const CARD_OPTIONS = ['create', '--title', '首页改版方向',
   '--option', 'compact=紧凑版', '--option', 'story=叙事版', '--option-detail', 'story=首屏更高，先讲故事', '--recommend', 'compact'];
+
+const withBody = (body: string) => [...CARD_OPTIONS, '--body', body];
+const TEXT_CARD = withBody('现有首屏没有说明产品用途，建议调整首页首屏。');
 
 let fixture: Fixture;
 let app: App;
@@ -96,27 +104,144 @@ describe('决策卡：提出、答复与送回', () => {
   });
 });
 
+it('旧卡在启动时一次升级，保留前后图的原始摘要、转交和历史答复，待答卡仍能核对并作答', async () => {
+  const { runId } = await app.startRun('chat', 'old');
+  const bytes = await fixture.image('red');
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  for (const name of ['甲.png', '乙.png']) await app.writeFile('chat', name, bytes);
+  const proposal = {
+    title: '版式', change: '调整首屏', approach: '精简标题', reason: '减少换行',
+    options: [{ id: 'compact', label: '紧凑', detail: null }, { id: 'story', label: '叙事', detail: null }],
+    recommended_option_id: 'compact', meanwhile: null,
+    materials: [{ kind: 'comparison', title: '首屏', before: { path: 'conversation:/甲.png', sha256 }, after: { path: 'conversation:/乙.png', sha256 } }],
+  };
+  const insert = app.db.prepare(`INSERT INTO conversation_decisions (id, conversation_id, run_id, created_at, proposal_json)
+    VALUES (?, 'chat', ?, 1, ?)`);
+  insert.run('pending', runId, JSON.stringify(proposal));
+  insert.run('answered', runId, JSON.stringify({ ...proposal, materials: [
+    { kind: 'document', title: '已删除的文档', node_id: 'gone', path: 'workspace:/说明.md', version: 'old-version' },
+  ] }));
+  app.db.prepare(`UPDATE conversation_decisions SET status='answered', answer_json=? WHERE id='answered'`)
+    .run(JSON.stringify({ option_id: 'story', note: '已看过', answered_by: 'user', answered_at: 2 }));
+  app.db.exec(`UPDATE conversation_decisions SET forward_conversation_id='lead', forward_run_id='lead-run',
+    forward_recommendation='建议紧凑', forwarded_at=2 WHERE id='pending'; PRAGMA user_version = 89`);
+  // 第二笔落库被拒时，第一笔和版本号也不能提前生效。
+  app.db.exec(`CREATE TEMP TRIGGER reject_upgrade BEFORE UPDATE ON conversation_decisions WHEN OLD.id='answered'
+    BEGIN SELECT RAISE(ABORT, 'stop'); END`);
+  expect(() => runMigrationStep(app.db, 89)).toThrow();
+  expect(app.db.pragma('user_version', { simple: true })).toBe(89);
+  expect(app.db.prepare(`SELECT COUNT(*) AS n FROM conversation_decisions WHERE json_type(proposal_json, '$.change') IS NOT NULL`).get()).toEqual({ n: 2 });
+  app.close();
+  const upgraded = open();
+  const [pending, answered] = await upgraded.decisions.listForConversation('chat');
+  expect(pending).toMatchObject({ forward: { recommendation: '建议紧凑' }, material_states: ['current', 'current'],
+    proposal: { materials: [{ kind: 'image', href: 'conversation:/甲.png' }, { kind: 'image', href: 'conversation:/乙.png' }] } });
+  for (const text of ['调整首屏', '精简标题', '减少换行', '甲.png', '乙.png']) expect(pending.proposal.body).toContain(text);
+  expect(answered).toMatchObject({ answer: { option_id: 'story', note: '已看过' }, material_states: ['missing'],
+    proposal: { materials: [{ kind: 'document', href: 'workspace:/说明.md', version: 'old-version' }] } });
+  expect(await upgraded.decisions.listAwaitingUser()).toMatchObject([{ id: 'pending' }]);
+  expect((await userAnswer('pending', choose('compact'), upgraded)).outcome).toBe('accepted');
+});
+
 describe('决策卡：材料', () => {
+  it('引用式链接、表格和图片从 Markdown 提取，重复地址只固定一次，示例代码和远端地址不打开', async () => {
+    const { runId } = await app.startRun('chat', 'markdown');
+    await app.writeFile('chat', '资料 甲.md', '正文');
+    await app.writeFile('chat', '画面.png', await fixture.image('red'));
+    const body = [
+      '| 资料 | 页面 |', '| --- | --- |', `| [${'长'.repeat(201)}][ref] | ![画面](conversation:/画面.png) |`,
+      '', '[ref]: ./资料%20甲.md', '', '[同一份](<资料 甲.md>)',
+      '`[示例](missing.md)` ![远端](https://example.org/p.png) [网页](http://example.org) [标题](#heading) [信箱](mailto:test@example.org)',
+      '', '```html', '![图片](missing.png)', '```', '```svg', '[文档](workspace:/不存在.md)', '```',
+    ].join('\n');
+    const id = await createCard('chat', runId, withBody(body));
+    const card = await app.decisions.readCard(id);
+    expect(card?.proposal).toMatchObject({ body, materials: [
+      { kind: 'file', title: '长'.repeat(200), href: '资料 甲.md', locator: 'conversation:/资料 甲.md' },
+      { kind: 'image', title: '画面', href: 'conversation:/画面.png' },
+    ] });
+  });
+
+  it('一次指出失效的文件、图片和文档，不提交部分卡片', async () => {
+    const { runId } = await app.startRun('chat', 'invalid');
+    await app.writeFile('chat', 'preview/not-image.png', '不是图片');
+    const files = ['preview', '../workspace.sqlite', 'conversation:/missing', 'conversation:/../outside', 'workspace:/消失.md'];
+    const images = ['preview/not-image.png', 'file:///tmp/outside.png'];
+    const body = [...files.map(address => `[资料](${address})`), ...images.map(address => `![图](${address})`)].join('\n');
+    const failed = await app.cli('chat', runId, withBody(body));
+    expect(failed.exitCode).toBe(2);
+    for (const address of [...files, ...images]) expect(failed.stderr).toContain(address);
+    expect(await app.decisions.listForConversation('chat')).toEqual([]);
+  });
+
+  it('固定 HTML 预览与本机文件，网页不抓取。文件变化后须重看，随后缺失不能沿用刚看的版本', async () => {
+    const { runId } = await app.startRun('chat', 'run-link');
+    const file = join(fixture.root, 'external.dat');
+    await writeFile(file, Buffer.alloc(21 * 1024 * 1024));
+    await app.writeFile('chat', 'preview/index.html', '<p>初稿</p>');
+    const local = await app.workDirectoryAdmission.withAdmission({ conversationId: 'chat' }, directory =>
+      formatHostFileLocator(join(directory.absolutePath, 'preview/index.html')));
+    const localId = await createCard('chat', runId, withBody(`[预览](${local})`));
+    expect((await app.decisions.readCard(localId))?.proposal.materials).toMatchObject([
+      { kind: 'file', locator: 'conversation:/preview/index.html' },
+    ]);
+    const external = formatHostFileLocator(file);
+    const id = await createCard('chat', runId, withBody(`[预览](preview/index.html) [附录](${external}) [来源](https://example.org/page?a=b)`));
+    const original = await app.decisions.readCard(id);
+    expect(original).toMatchObject({ material_states: ['current', 'current'], proposal: { materials: [
+      { kind: 'file', locator: 'conversation:/preview/index.html' }, { kind: 'file', locator: external },
+    ] } });
+    await app.writeFile('chat', 'preview/index.html', '<p>新稿</p>');
+    const changed = await userAnswer(id);
+    expect(changed).toMatchObject({ outcome: 'materials_changed', card: { material_states: ['changed', 'current'] } });
+    expect(changed.card.materials_revision).not.toBe(original?.materials_revision);
+    await rm(file);
+    const missing = await userAnswer(id, choose('compact', changed.card.materials_revision));
+    expect(missing).toMatchObject({ outcome: 'materials_changed', card: { material_states: ['changed', 'missing'] } });
+    expect((await userAnswer(id, choose('compact', missing.card.materials_revision))).outcome).toBe('accepted');
+    const output = (await app.cli('chat', runId, ['show', id])).stdout;
+    // 原文各引用一次，重看清单只列变化和缺失的两项。
+    expect(output.split('preview/index.html')).toHaveLength(3);
+    expect(output.split(external)).toHaveLength(3);
+    expect(output.split('https://example.org/page?a=b')).toHaveLength(2);
+  });
+
+  it('主控可以不选，但不能省略要求或又选一个方案', async () => {
+    fixture.delegate('lead', 'worker', '对比布局');
+    const lead = await app.startRun('lead', 'lead-run');
+    const worker = await app.startRun('worker', 'worker-run');
+    const id = await createCard('worker', worker.runId);
+    const answer = ['answer', id, '--none'];
+    for (const args of [answer, [...answer, '--note', '  '], [...answer, '--note', '调整', '--option', 'compact']]) {
+      expect((await app.cli('lead', lead.runId, args)).exitCode).toBe(2);
+    }
+    const note = '保留原来的导航，重新设计首屏。';
+    expect((await app.cli('lead', lead.runId, [...answer, '--note', note])).exitCode).toBe(0);
+    expect((await app.decisions.readCard(id))?.answer).toMatchObject({ option_id: null, note, answered_by: 'lead' });
+    expect(app.deliveries.list()[0].content).toContain(note);
+    for (const args of [['list', '--all'], ['show', id]]) expect((await app.cli('worker', worker.runId, args)).stdout).toContain('都没选');
+  });
+
   it('图片被改写后先退回重看，确认后才收下；看到的图与提卡时不同就不再给出', async () => {
     const { runId } = await app.startRun('chat', 'run-1');
     await app.writeFile('chat', 'before.png', await fixture.image('red'));
     await app.writeFile('chat', 'shots/after.png', await fixture.image('green'));
-    const id = await createCard('chat', runId, [...TEXT_CARD, '--compare', '首页=before.png|shots/after.png']);
+    const id = await createCard('chat', runId, withBody('![改前](before.png) ![改后](shots/after.png)'));
     const [card] = await app.decisions.listForConversation('chat');
-    expect(card.material_states).toEqual(['current']);
-    const material = card.proposal.materials[0];
-    if (material.kind !== 'comparison') throw new Error('expected a comparison');
-    expect(material.after.path).toBe('conversation:/shots/after.png');
-    expect((await app.decisions.readImage(id, material.after.sha256))?.mediaType).toBe('image/png');
+    expect(card.material_states).toEqual(['current', 'current']);
+    const material = card.proposal.materials[1];
+    if (material.kind !== 'image') throw new Error('expected second image');
+    expect(material.image.path).toBe('conversation:/shots/after.png');
+    expect((await app.decisions.readImage(id, material.image.sha256))?.mediaType).toBe('image/png');
     expect(await app.decisions.readImage(id, 'f'.repeat(64))).toBeNull();
 
     await app.writeFile('chat', 'shots/after.png', await fixture.image('blue'));
-    expect(await app.decisions.readImage(id, material.after.sha256)).toBeNull();
+    expect(await app.decisions.readImage(id, material.image.sha256)).toBeNull();
     const bounced = await userAnswer(id);
-    expect(bounced).toMatchObject({ outcome: 'materials_changed', card: { status: 'open', material_states: ['changed'] } });
+    expect(bounced).toMatchObject({ outcome: 'materials_changed', card: { status: 'open', material_states: ['current', 'changed'] } });
     await app.writeFile('chat', 'before.png', await fixture.image('yellow'));
     const retry = await userAnswer(id, choose('compact', bounced.card.materials_revision));
-    expect(retry).toMatchObject({ outcome: 'materials_changed', card: { material_states: ['changed'], answer: null } });
+    expect(retry).toMatchObject({ outcome: 'materials_changed', card: { material_states: ['changed', 'changed'], answer: null } });
     expect(retry.card.materials_revision).not.toBe(bounced.card.materials_revision);
     expect(app.deliveries.list()).toEqual([]);
     expect((await userAnswer(id, choose('compact', retry.card.materials_revision))).outcome).toBe('accepted');
@@ -128,14 +253,14 @@ describe('决策卡：材料', () => {
     const original = await fixture.image('red');
     await app.writeFile('chat', 'a.png', original);
     await app.writeFile('chat', 'b.png', original);
-    const id = await createCard('chat', runId, [...TEXT_CARD, '--compare', '对比=a.png|b.png']);
+    const id = await createCard('chat', runId, withBody('![改前](a.png) ![改后](b.png)'));
     const [card] = await app.decisions.listForConversation('chat');
-    const material = card.proposal.materials[0];
-    if (material.kind !== 'comparison') throw new Error('expected a comparison');
+    const material = card.proposal.materials[1];
+    if (material.kind !== 'image') throw new Error('expected second image');
     await app.writeFile('chat', 'a.png', await fixture.image('green'));
-    expect((await app.decisions.readImage(id, material.after.sha256))?.mediaType).toBe('image/png');
+    expect((await app.decisions.readImage(id, material.image.sha256))?.mediaType).toBe('image/png');
     await app.writeFile('chat', 'b.png', await fixture.image('blue'));
-    expect(await app.decisions.readImage(id, material.after.sha256)).toBeNull();
+    expect(await app.decisions.readImage(id, material.image.sha256)).toBeNull();
   });
 
   it('文档按节点身份跟踪：改名不算变，正文变了要重看，删除后按缺失处理', async () => {
@@ -147,7 +272,7 @@ describe('决策卡：材料', () => {
       .run(id, 'doc', order, doc(text), order);
     app.db.prepare("INSERT INTO workspace_nodes(id, project_id, type, name, created_at, updated_at) VALUES ('doc', ?, 'document', '方案.md', 1, 1)").run(fixture.projectId);
     addVersion('v1', 1, '第一稿');
-    const id = await createCard('chat', runId, [...TEXT_CARD, '--document', 'workspace:/方案.md']);
+    const id = await createCard('chat', runId, withBody('[设计稿](workspace:/方案.md)'));
     const state = async () => (await app.decisions.listForConversation('chat'))[0].material_states[0];
 
     app.db.prepare("UPDATE workspace_nodes SET name = '改名.md' WHERE id = 'doc'").run();
@@ -235,7 +360,7 @@ describe('决策卡：派活中的责任', () => {
     await app.startRun('lead', 'main');
     await app.startRun('worker', 'worker-run');
     await app.writeFile('worker', 'a.png', await fixture.image('red'));
-    const id = await createCard('worker', 'worker-run', [...TEXT_CARD, '--image', '示例=a.png']);
+    const id = await createCard('worker', 'worker-run', withBody('![示例](a.png)'));
     const show = async () => {
       const [card] = await app.decisions.listForConversation('worker');
       expect((await app.cli('lead', 'main', ['show', id])).stdout).toContain(card.materials_revision);
@@ -260,7 +385,7 @@ describe('决策卡：派活中的责任', () => {
     await app.startRun('worker', 'worker-run');
     const original = await fixture.image('red');
     await app.writeFile('worker', 'a.png', original);
-    const id = await createCard('worker', 'worker-run', [...TEXT_CARD, '--image', '示例=a.png']);
+    const id = await createCard('worker', 'worker-run', withBody('![示例](a.png)'));
     await app.writeFile('worker', 'a.png', await fixture.image('blue'));
     const changed = await userAnswer(id);
     expect(changed.outcome).toBe('materials_changed');
@@ -379,21 +504,23 @@ describe('决策卡：权限档与输入方式', () => {
     expect((await app.cli('lead', lead.runId, ['forward', id, '--recommendation', '请用户定'], 'read_only')).exitCode).toBe(0);
   });
 
-  it('长文字从工作目录的 JSON 文件读入，引号和换行不经过 Shell；目录外的文件读不到', async () => {
+  it('说明文件按实际引用申报权限，读取前核对对话目录，声明后不再换正文', async () => {
     const { runId } = await app.startRun('chat', 'run-1');
-    await app.writeFile('chat', 'proposal.json', JSON.stringify({
-      title: '标题含 "引号"', change: '第一行\n第二行', reason: '原因', meanwhile: '先做正文',
-      options: [{ id: 'a', label: '甲' }, { id: 'b', label: '乙', detail: '更慢' }], recommend: 'a',
-    }));
-    await createCard('chat', runId, ['create', '--file', 'proposal.json']);
-    expect((await app.decisions.listForConversation('chat'))[0].proposal).toMatchObject({
-      title: '标题含 "引号"', change: '第一行\n第二行', meanwhile: '先做正文', recommended_option_id: 'a',
-    });
-    const outside = await app.cli('chat', runId, ['create', '--file', `${fixture.root}/workspace.sqlite`]);
-    expect(outside).toMatchObject({ exitCode: 2, stdout: '' });
-    const missing = await app.cli('chat', runId, [...TEXT_CARD, '--image', '截图=nowhere.png']);
-    expect(missing.exitCode).toBe(2);
-    expect(`${outside.stderr}${missing.stderr}`).not.toContain(`${fixture.root}/v1`);
+    const external = join(fixture.root, '外部资料.md');
+    await writeFile(external, '附录');
+    const body = `第一行 "标题"\n第二行 [附录](${formatHostFileLocator(external)})`;
+    const fromFile = [...CARD_OPTIONS, '--body-file', 'proposal.md'];
+    await app.writeFile('chat', 'proposal.md', '[设计稿](workspace:/方案.md)');
+    expect((await app.cli('chat', runId, fromFile, 'standard', 'denied')).exitCode).toBe(77);
+    await app.writeFile('chat', 'proposal.md', body);
+    const id = await createCard('chat', runId, fromFile);
+    expect((await app.decisions.readCard(id))?.proposal).toMatchObject({ body, materials: [
+      { kind: 'file', title: '附录', href: decodeURI(formatHostFileLocator(external)), locator: formatHostFileLocator(external) },
+    ] });
+    expect((await app.cli('chat', runId, ['show', id])).stdout).toContain(body);
+    for (const args of [CARD_OPTIONS, [...fromFile, '--body', '另一个版本'], [...CARD_OPTIONS, '--body-file', '../workspace.sqlite']]) {
+      expect((await app.cli('chat', runId, args)).exitCode).toBe(2);
+    }
   });
 });
 
@@ -401,7 +528,7 @@ describe('决策卡：对话界面与工作台共用的 HTTP 接口', () => {
   it('读卡、取图、作答走同一份事实；重复作答带回已选定的卡，失败不透露内部信息', async () => {
     const { runId } = await app.startRun('chat', 'run-1');
     await app.writeFile('chat', 'shot.png', await fixture.image('red'));
-    const id = await createCard('chat', runId, [...TEXT_CARD, '--image', '截图=shot.png']);
+    const id = await createCard('chat', runId, withBody('![截图](shot.png)'));
     const host = express().use(express.json()).use('/decisions', createConversationDecisionRouter(app.decisions));
     const server = host.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
@@ -413,7 +540,7 @@ describe('决策卡：对话界面与工作台共用的 HTTP 接口', () => {
     });
     try {
       const { cards } = DecisionCardListSchema.parse(await (await fetch(`${url}?conversation_id=chat`)).json());
-      await createCard('chat', runId, [...TEXT_CARD, '--image', '另一张=shot.png']);
+      await createCard('chat', runId, withBody('![另一张](shot.png)'));
       const inspect = vi.spyOn(app.materials, 'inspect');
       expect(await app.decisions.listAwaitingUser()).toMatchObject([
         { title: '首页改版方向', recommended_label: '紧凑版' }, { title: '首页改版方向' },
@@ -437,6 +564,16 @@ describe('决策卡：对话界面与工作台共用的 HTTP 接口', () => {
       expect(DecisionAnswerResponseSchema.parse(await confirmed.json()).outcome).toBe('accepted');
       expect(DecisionAnswerResponseSchema.parse(await (await post(id, choose('compact'))).json()))
         .toMatchObject({ outcome: 'already_answered', card: { answer: { option_id: 'story' } } });
+      const none = await createCard('chat', runId);
+      expect((await post(none, { option_id: null, note: ' ', materials_revision: null })).status).toBe(400);
+      const request = { option_id: null, note: '原样保留首页。\n另外提供移动版。', materials_revision: null };
+      expect(DecisionAnswerResponseSchema.parse(await (await post(none, request)).json())).toMatchObject({
+        outcome: 'accepted', card: { answer: { option_id: null, note: request.note, answered_by: 'user' } },
+      });
+      app.close();
+      const restarted = open();
+      expect((await restarted.decisions.readCard(none))?.answer).toMatchObject({ option_id: null, note: request.note, answered_by: 'user' });
+      expect(restarted.deliveries.list().find(row => row.id.endsWith(none))?.content).toContain(request.note);
     } finally {
       await new Promise(resolve => server.close(resolve));
     }

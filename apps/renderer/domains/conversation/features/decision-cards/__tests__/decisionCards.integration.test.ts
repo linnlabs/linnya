@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
 import { createPinia } from 'pinia';
-import { createApp, defineComponent, h, nextTick, ref, shallowRef, type App } from 'vue';
+import { createApp, defineComponent, h, nextTick, shallowRef, type App } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { conversationVisualTurnIdFromUserMessageId } from '@app/schemas';
-import type { DecisionAnswerResponse, DecisionCard as DecisionCardFact } from '@app/schemas/conversation-decisions';
+import { ConversationFileLocatorSchema, conversationVisualTurnIdFromUserMessageId } from '@app/schemas';
+import type { DecisionAnswerResponse, DecisionCard as DecisionCardFact, DecisionMaterial } from '@app/schemas/conversation-decisions';
 import type { BaseMessage } from '../../../types';
 import type { ConversationVisualRow } from '../../../ui/messageCanvas';
 import {
@@ -22,13 +22,23 @@ function card(patch: Partial<DecisionCardFact> = {}): DecisionCardFact {
     id: 'dec_1', conversation_id: 'worker', project_id: 'project', run_id: 'run-1', created_at: 1,
     status: 'open', responsible: 'user', replaced_by: null, forward: null, answer: null, material_states: [], materials_revision: 'initial',
     proposal: {
-      title: '选择列表布局', change: '调整列表行高', approach: null, reason: '现在一屏只能看到六行',
+      title: '选择列表布局', body: '调整列表行高。现在一屏只能看到六行。',
       options: [{ id: 'compact', label: '紧凑', detail: '一屏十二行' }, { id: 'roomy', label: '宽松', detail: null }],
       recommended_option_id: 'compact', meanwhile: null, materials: [],
     },
     ...patch,
   };
 }
+
+const file = (href: string) => ({
+  kind: 'file', href, title: href, locator: ConversationFileLocatorSchema.parse(`conversation:/${href}`), sha256: 'a'.repeat(64),
+} as const);
+const image = (href: string, sha: string) => ({
+  kind: 'image', href, title: '', image: { path: `conversation:/${href}`, sha256: sha.repeat(64) },
+} as const);
+const linkedDocument = { kind: 'document', href: 'workspace:/说明', title: '说明', node_id: 'doc', path: 'workspace:/说明', version: '1' } as const;
+const withBody = (body: string, materials: DecisionMaterial[]) => ({ ...card().proposal, body, materials });
+const links = (host: HTMLElement) => [...host.querySelectorAll<HTMLAnchorElement>('.decision-card__body a')];
 
 const answered = (optionId: string, delivery: 'pending' | 'delivered'): Partial<DecisionCardFact> => ({
   status: 'answered', answer: { option_id: optionId, note: null, answered_by: 'user', answered_at: 2, delivery },
@@ -97,9 +107,8 @@ beforeEach(() => {
       notify = onChange;
       return () => undefined;
     },
-    canPreviewDocument: () => false,
-    documentPreview: defineComponent({ setup: () => () => null }),
     openDocument: async () => undefined,
+    openFile: async () => 'opened',
   };
   registerDecisionCardPort(port);
 });
@@ -140,9 +149,56 @@ describe('对话里的决策卡', () => {
     expect(host.textContent).toContain('已送达');
   });
 
+  it('几个方案都不合适：写明要求才能提交，处理完显示没有选用和写下的要求', async () => {
+    const { host } = await mountConversation('worker');
+    choose(host, '');
+    await settle();
+    expect(button(host)?.disabled).toBe(true);
+    const note = host.querySelector('textarea');
+    if (!note) throw new Error('missing note');
+    note.value = '两种都太挤，按现在的行高只加分隔线';
+    note.dispatchEvent(new Event('input'));
+    await settle();
+    answer.mockResolvedValue({ outcome: 'accepted', card: card({
+      status: 'answered',
+      answer: { option_id: null, note: note.value, answered_by: 'user', answered_at: 2, delivery: 'pending' },
+    }) });
+    await submit(host);
+    expect(answer).toHaveBeenCalledExactlyOnceWith('dec_1', {
+      option_id: null, note: '两种都太挤，按现在的行高只加分隔线', materials_revision: null,
+    });
+    expect(host.textContent).toContain('你没有选用这些方案');
+    expect(host.textContent).toContain('两种都太挤');
+  });
+
+  it('说明里的链接点开就看：文件和文档走各自的打开方式，不能直接打开的说明已在文件夹中显示，已删除的点不动', async () => {
+    const openFile = vi.fn<DecisionCardPort['openFile']>().mockResolvedValueOnce('opened').mockResolvedValueOnce('revealed');
+    const openDocument = vi.fn<DecisionCardPort['openDocument']>().mockResolvedValue(undefined);
+    registerDecisionCardPort({ ...port, openFile, openDocument });
+    served = [card({
+      proposal: withBody(
+        '看[新版预览](./preview.html)、[脚本](build.sh)、[旧稿](old.html)和[说明](workspace:/说明)，参考[线上版](https://preview.example.com/a)。',
+        [file('preview.html'), file('build.sh'), file('old.html'), linkedDocument],
+      ),
+      material_states: ['current', 'current', 'missing', 'changed'],
+    })];
+    const { host } = await mountConversation('worker');
+    expect(links(host).map(item => item.textContent?.trim())).toEqual([
+      '新版预览', '脚本', '旧稿已不存在', '说明提出方案后有改动', '线上版',
+    ]);
+    for (const item of links(host).slice(0, 4)) item.click();
+    await settle();
+    expect(openFile.mock.calls.map(([target]) => target)).toEqual([
+      { conversationId: 'worker', locator: 'conversation:/preview.html' },
+      { conversationId: 'worker', locator: 'conversation:/build.sh' },
+    ]);
+    expect(openDocument).toHaveBeenCalledExactlyOnceWith({ documentId: 'doc', projectId: 'project', label: '说明' });
+    expect(host.textContent).toContain('已在文件夹中显示');
+    expect(links(host)[4].href).toBe('https://preview.example.com/a');
+  });
+
   it('别的卡有变化时重读列表，已加载的图片不重新取、不闪', async () => {
-    const image = { kind: 'image', title: '新行高', image: { path: 'shots/after.png', sha256: 'a'.repeat(64), width: 800, height: 600 } } as const;
-    const withImage = () => card({ proposal: { ...card().proposal, materials: [image] }, material_states: ['current'] });
+    const withImage = () => card({ proposal: withBody('![新行高](after.png)', [image('after.png', 'a')]), material_states: ['current'] });
     const loadImage = vi.fn(async () => null);
     registerDecisionCardPort({ ...port, loadImage });
     served = [withImage()];
@@ -154,35 +210,28 @@ describe('对话里的决策卡', () => {
     await settle();
     expect(loadImage).toHaveBeenCalledTimes(1);
 
-    served = [{ ...withImage(), material_states: ['changed'] }];
+    served = [{ ...withImage(), material_states: ['changed'], materials_revision: 'second' }];
     notify();
     await settle();
     expect(loadImage).toHaveBeenCalledTimes(2);
   });
 
-  it('展开文档预览后切到别的项目，预览收起，只留“打开”', async () => {
-    const document = { kind: 'document', title: '说明', node_id: 'doc', path: 'workspace:/说明', version: '1' } as const;
-    const inProject = ref(true);
-    registerDecisionCardPort({
-      ...port,
-      canPreviewDocument: () => inProject.value,
-      documentPreview: defineComponent({ setup: () => () => h('output', '正文') }),
-    });
-    served = [card({ proposal: { ...card().proposal, materials: [document] }, material_states: ['current'] })];
+  it('同一段里的两张图显示成前后对比，夹着文字或多于两张时依次排列', async () => {
+    const materials = [image('a.png', 'a'), image('b.png', 'b')];
+    served = [card({ proposal: withBody('![旧版](a.png) ![新版](b.png)', materials), material_states: ['current', 'current'] })];
     const { host } = await mountConversation('worker');
-    [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === '预览')?.click();
-    await settle();
-    expect(host.querySelector('output')?.textContent).toBe('正文');
+    expect(host.querySelectorAll('.decision-comparison')).toHaveLength(1);
+    expect(host.textContent).toContain('旧版');
 
-    inProject.value = false;
+    served = [card({ proposal: withBody('![旧版](a.png)\n\n![新版](b.png)', materials), material_states: ['current', 'current'] })];
+    notify();
     await settle();
-    expect(host.querySelector('output')).toBeNull();
-    expect(host.textContent).toContain('打开');
+    expect(host.querySelectorAll('.decision-comparison')).toHaveLength(0);
+    expect(host.querySelectorAll('.decision-material')).toHaveLength(2);
   });
 
   it('材料变过先退回重看，再次提交才算确认', async () => {
-    const document = { kind: 'document', title: '说明', node_id: 'doc', path: 'workspace:/说明', version: '1' } as const;
-    const proposal = { ...card().proposal, materials: [document] };
+    const proposal = withBody('见[说明](workspace:/说明)。', [linkedDocument]);
     served = [card({ proposal, material_states: ['current'] })];
     const { host } = await mountConversation('worker');
     answer.mockResolvedValueOnce({ outcome: 'materials_changed', card: card({ proposal, material_states: ['changed'], materials_revision: 'seen' }) });
@@ -198,12 +247,8 @@ describe('对话里的决策卡', () => {
   });
 
   it('已经提示变化的对比图又变了，退回后重新取图并只确认最新版本', async () => {
-    const comparison = {
-      kind: 'comparison', title: '对比', before: { path: 'conversation:/a.png', sha256: 'a'.repeat(64) },
-      after: { path: 'conversation:/b.png', sha256: 'b'.repeat(64) },
-    } as const;
     const changed = (revision: string) => card({
-      proposal: { ...card().proposal, materials: [comparison] }, material_states: ['changed'], materials_revision: revision,
+      proposal: withBody('![改前](a.png) ![改后](b.png)', [image('a.png', 'a'), image('b.png', 'b')]), material_states: ['changed', 'changed'], materials_revision: revision,
     });
     const loadImage = vi.fn(async () => null);
     registerDecisionCardPort({ ...port, loadImage });

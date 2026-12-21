@@ -135,7 +135,7 @@ describe('Project deletion through the shared conversation lifecycle', () => {
       decisions.insert({
         id: `card-${conversationId}`, conversationId, runId: `run-${conversationId}`, createdAt: 1,
         proposal: {
-          title: '选择方案', change: '调整', approach: null, reason: '对比', recommended_option_id: null, meanwhile: null, materials: [],
+          title: '选择方案', body: '调整对比', recommended_option_id: null, meanwhile: null, materials: [],
           options: [{ id: 'a', label: '方案一', detail: null }, { id: 'b', label: '方案二', detail: null }],
         },
       });

@@ -129,9 +129,11 @@ export function createConversationControlBridgeRouter(
       return;
     }
 
+    const connection = new AbortController();
+    res.once('close', () => { if (!res.writableFinished) connection.abort(); });
     try {
       const response = ConversationControlCommandResponseSchema.parse(
-        await options.useCase.execute(parsed.data),
+        await options.useCase.execute(parsed.data, connection.signal),
       );
       res.json(response);
     } catch (error: unknown) {

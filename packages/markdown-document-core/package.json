@@ -7,6 +7,7 @@
   "description": "Portable and Workspace Markdown schemas and user-facing presentation shared by editors and rendering workers.",
   "exports": {
     ".": "./src/index.ts",
+    "./marked": "./src/functions/createIsolatedMarked.ts",
     "./readonly": "./src/functions/readonlyMarkdownDocument.ts",
     "./style.css": "./src/style.css",
     "./validation": "./src/functions/assertMarkdownDocument.ts",

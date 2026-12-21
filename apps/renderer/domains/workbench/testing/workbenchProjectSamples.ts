@@ -1,4 +1,4 @@
-import type { ConversationActivity } from '@app/schemas';
+import { ConversationFileLocatorSchema, type ConversationActivity } from '@app/schemas';
 import type { DecisionCard } from '@app/schemas/conversation-decisions';
 import type { WorkbenchNeed, WorkbenchProject, WorkbenchRun } from '@app/schemas/workbench';
 
@@ -54,18 +54,40 @@ export function decisionCard(now: number, projectId: string): DecisionCard {
     responsible: 'user',
     proposal: {
       title: '定价页先上两档还是三档',
-      change: '调整定价页的套餐数量，并同步修改预约入口文案。',
-      approach: '先只公开个人版与专业版，团队版保留预约表单，待权限验收后再放出公开价格。',
-      reason: '三档能覆盖团队用户，但团队版的权限与计费还没有做完，提前公开会增加售前解释成本。',
+      body: [
+        '定价页先公开几档套餐，会一起影响预约入口的文案。',
+        '',
+        '三档能覆盖团队用户，但团队版的权限与计费还没有做完，提前公开会增加售前解释成本。',
+        '',
+        '- 预览：[两档定价页](previews/pricing-two.html)',
+        '- 说明：[定价测算](workspace:/定价测算)',
+        '- 参考：[竞品定价页](https://www.example.com/pricing)',
+        '',
+        '```html',
+        '<style>body{font:14px system-ui;display:flex;gap:16px;padding:24px}',
+        'section{flex:1;border:1px solid #ddd;border-radius:12px;padding:16px}</style>',
+        '<section><h3>个人版</h3><p>￥39 / 月</p></section>',
+        '<section><h3>专业版</h3><p>￥99 / 月</p></section>',
+        '```',
+      ].join('\n'),
       options: [
         { id: 'two', label: '先上两档', detail: '个人版和专业版公开标价，团队版只放预约入口。' },
         { id: 'three', label: '直接上三档', detail: '团队版标注“即将推出”并提前展示预计价格。' },
       ],
       recommended_option_id: 'two',
       meanwhile: '先按两档准备文案和问答页。',
-      materials: [],
+      materials: [
+        {
+          kind: 'file', href: 'previews/pricing-two.html', title: '两档定价页',
+          locator: ConversationFileLocatorSchema.parse('conversation:/previews/pricing-two.html'), sha256: 'a'.repeat(64),
+        },
+        {
+          kind: 'document', href: 'workspace:/定价测算', title: '定价测算', node_id: 'document-1',
+          path: 'workspace:/定价测算', version: '1',
+        },
+      ],
     },
-    material_states: [],
+    material_states: ['current', 'changed'],
     materials_revision: 'initial',
     replaced_by: null,
     forward: null,

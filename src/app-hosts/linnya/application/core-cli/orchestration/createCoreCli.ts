@@ -3,6 +3,7 @@ import { DELEGATIONS_USAGE } from '../functions/parseDelegationsCommand';
 import { prepareDelegationsCli } from './prepareDelegationsCli';
 import type { SchemaCliExecution } from './executeSchemaCliWork';
 import type Database from 'better-sqlite3';
+import type { CoreCliContribution } from '../../plugin-cli-shell-bridge';
 import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
 import { describeLinnyaCommandElsewhere, findLinnyaCommand, formatLinnyaCommandOverview } from '@app/schemas/linnya-commands';
 import { createSqliteActionLedger } from 'src/domains/action-ledger';
@@ -27,6 +28,9 @@ import { DECISIONS_USAGE } from '../functions/parseDecisionsCommand';
 import { prepareDecisionsCli } from './prepareDecisionsCli';
 import { readDecisionCaller } from './readOriginRun';
 import { prepareSchedulesCli, SCHEDULES_USAGE } from './prepareSchedulesCli';
+import type { WorkbenchBatches } from '../../workbench';
+import { NEEDS_USAGE } from '../functions/needsCommand';
+import { prepareNeedsCli } from './prepareNeedsCli';
 import { prepareProgressCli } from './prepareProgressCli';
 import { PROGRESS_USAGE } from '../functions/parseProgressCommand';
 import { prepareImageCli } from './prepareImageCli';
@@ -35,7 +39,7 @@ import { prepareSemanticCli, SEMANTIC_CLI_COMMANDS, SEMANTIC_USAGE } from './pre
 import { DIFF_USAGE, HISTORY_USAGE, RESTORE_USAGE } from '../functions/parseDocumentHistoryDiffCommand';
 import { prepareDiffCli, prepareHistoryCli, prepareRestoreCli } from './prepareDocumentHistoryDiffCli';
 
-const CORE_USAGE = `${CHANGES_USAGE}\n${HISTORY_USAGE}\n${DIFF_USAGE}\n${RESTORE_USAGE}\n${CONVERSATIONS_USAGE}\n${PALETTE_USAGE}\n${IMAGE_USAGE}\n${SEMANTIC_USAGE}\n${SCHEDULES_USAGE}\n${DECISIONS_USAGE}\n${DELEGATIONS_USAGE}\n${PROGRESS_USAGE}`;
+const CORE_USAGE = `${CHANGES_USAGE}\n${HISTORY_USAGE}\n${DIFF_USAGE}\n${RESTORE_USAGE}\n${CONVERSATIONS_USAGE}\n${PALETTE_USAGE}\n${IMAGE_USAGE}\n${SEMANTIC_USAGE}\n${SCHEDULES_USAGE}\n${DECISIONS_USAGE}\n${DELEGATIONS_USAGE}\n${PROGRESS_USAGE}\n${NEEDS_USAGE}`;
 /** 完整帮助：本环境各命令的用法，加上与外部终端共用的命令总览。 */
 const CORE_HELP = `${CORE_USAGE}\n\n${formatLinnyaCommandOverview('agent_shell')}`;
 const INTERNAL_READ_ACCESS = {
@@ -47,26 +51,28 @@ const INTERNAL_READ_ACCESS = {
 export interface CoreCliLateOwners {
   readonly schemaExecution?: SchemaCliExecution;
   readonly readScheduledTasks?: () => ScheduledTasks | undefined;
+  readonly readBatches?: () => WorkbenchBatches | undefined;
   readonly readDecisions?: () => ConversationDecisions | undefined;
   readonly readDelegations?: () => DelegationCommandPort | undefined;
 }
 
-/** 复用现有 prepare/execute 合同。prepare 只解析参数；通过父 Shell 权限校验后才读项目与数据库。 */
+/** 复用现有 prepare/execute 合同。prepare 解析参数和对话内的说明文件；通过父 Shell 权限校验后才读项目与数据库。 */
 export function createCoreCli(
   db: Database.Database,
   maxOutputCharacters: number,
   fileReader: PhysicalFileReaderPort,
   foregroundMask: ForegroundMaskPort,
   activity: ConversationActivityPorts,
-  { schemaExecution, readScheduledTasks, readDecisions, readDelegations }: CoreCliLateOwners = {},
-): BackendPluginCliContribution {
+  { schemaExecution, readScheduledTasks, readDecisions, readDelegations, readBatches }: CoreCliLateOwners = {},
+): CoreCliContribution {
   return {
-    prepare({ argv, conversationRoot }) {
+    prepare({ argv, conversationRoot, externalTool }) {
       const [command, ...rest] = argv;
       // Agent 习惯先问子命令怎么写（decisions create --help）：凡以 --help 结尾，都给这条命令的用法。
       const args = rest[rest.length - 1] === '--help' ? ['--help'] : rest;
       if (command === 'delegations') return prepareDelegationsCli(args, conversationRoot, fileReader, readDelegations);
       if (command === 'schedules') return prepareSchedulesCli(db, args, readScheduledTasks);
+      if (command === 'needs') return prepareNeedsCli(db, args, externalTool === true, readBatches);
       if (command === 'progress') return prepareProgressCli(db, args);
       if (command === 'decisions') {
         return prepareDecisionsCli(args, conversationRoot, {

@@ -2,9 +2,14 @@ import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 import type { DecisionCard } from '@app/schemas/conversation-decisions';
 
+/** 用户的一次选择；`optionId` 为 null 表示几个方案都不合适，与还没选是两回事。 */
+export interface DecisionChoice {
+  readonly optionId: string | null;
+}
+
 /** 还没提交的选择。虚拟列表会卸载离开视口的卡片，草稿留在这里才不会丢。 */
 export interface DecisionDraft {
-  readonly optionId: string | null;
+  readonly choice: DecisionChoice | null;
   readonly note: string;
 }
 

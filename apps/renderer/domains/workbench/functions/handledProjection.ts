@@ -22,7 +22,10 @@ export interface HandledDay {
 function verdict(item: WorkbenchHandled, t: WorkbenchMessageResolver): string {
   switch (item.kind) {
     case 'decision':
-      return [t('workbench.handled.chose', { option: item.option_label }), item.note].filter(Boolean).join(' · ');
+      return [
+        item.option_label === null ? t('workbench.handled.choseNone') : t('workbench.handled.chose', { option: item.option_label }),
+        item.note,
+      ].filter(Boolean).join(' · ');
     case 'task':
       return [t(`workbench.handled.${item.outcome}`), item.note].filter(Boolean).join(' · ');
     case 'question':

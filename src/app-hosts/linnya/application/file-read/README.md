@@ -87,3 +87,5 @@ ref 唯一性。正文改写复用 Citation domain 的 Markdown parser，fenced/
 Host `file:` 读取遵循当前操作系统用户权限，不增加内部存储专用审批。Shell 中的可见凭据
 路径风险提示不约束文件工具，也不构成同用户文件读取隔离。`conversation:` 继续在原生命周期
 准入内执行目录包含检查和 leaf symlink 拒绝，不引入额外权限等待。
+
+`withPhysicalTarget` 让[对话链接](../file-link/README.md)和[决策卡](../conversation-decisions/README.md)在相同的目录准入期间操作物理目标。仅检查普通文件和按字节计算摘要时使用 `inspectNodePhysicalRegularFile`，不套用正文提取的格式和大小限制。

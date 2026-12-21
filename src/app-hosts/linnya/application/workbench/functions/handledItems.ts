@@ -36,7 +36,7 @@ export function handledQuestion(reply: InteractionReply): WorkbenchHandled {
 }
 
 export function handledDecision({ id, projectId, conversationId, proposal, answer }: UserDecisionAnswer): WorkbenchHandled {
-  const option = proposal.options.find(item => item.id === answer.option_id);
+  const option = answer.option_id === null ? { label: null } : proposal.options.find(item => item.id === answer.option_id);
   if (!option) throw new Error('决策答复与提案选项不符');
   return {
     kind: 'decision', id, project_id: projectId, conversation_id: conversationId, at: answer.answered_at,

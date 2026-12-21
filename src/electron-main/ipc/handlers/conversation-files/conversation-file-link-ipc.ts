@@ -1,6 +1,9 @@
 import {
   CONVERSATION_FILE_LINK_RESOLVE_CHANNEL,
   CONVERSATION_FILE_LINK_REVEAL_CHANNEL,
+  CONVERSATION_FILE_LINK_OPEN_CHANNEL,
+  ConversationFileLinkOpenRequestSchema,
+  type ConversationFileLinkOpenResult,
   ConversationFileLinkResolveRequestSchema,
   ConversationFileLinkRevealRequestSchema,
   type ConversationFileLinkResolution,
@@ -31,6 +34,21 @@ export function registerConversationFileLinkHandlers(input: {
         return { success: true, data };
       } catch (error: unknown) {
         return failure(error);
+      }
+    },
+  );
+
+  input.ipc.handle(
+    CONVERSATION_FILE_LINK_OPEN_CHANNEL,
+    async (_event, rawRequest: unknown): Promise<OperationResult<ConversationFileLinkOpenResult>> => {
+      try {
+        const request = ConversationFileLinkOpenRequestSchema.parse(rawRequest);
+        const data = await getConversationFileLinkRuntime().open(request,
+          (absolutePath, fileName) => input.fileReveal.openConversationFile(absolutePath, fileName));
+        return { success: true, data };
+      } catch {
+        // 文件系统和默认应用的原始异常都可能包含本机绝对路径。
+        return { success: false, error: '无法打开文件，请检查文件是否存在并可读。' };
       }
     },
   );

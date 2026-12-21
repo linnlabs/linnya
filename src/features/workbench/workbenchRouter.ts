@@ -1,5 +1,6 @@
 import { json, Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { WorkbenchBatchPendingSchema, WorkbenchBatchReplySchema, WorkbenchBatchResultSchema } from '@app/schemas/workbench-batch';
 import { ProjectNotFoundError } from 'src/domains/projects';
 import {
   WorkbenchActivityQuerySchema, WorkbenchActivitySchema, WorkbenchActivityTotalsQuerySchema, WorkbenchActivityTotalsSchema,
@@ -15,7 +16,7 @@ import {
   readWorkbenchHandled, readWorkbenchSummary,
   reviewWorkbenchTask,
   workbenchQuestion,
-  type WorkbenchPorts,
+  type WorkbenchPorts, type WorkbenchBatches,
 } from '../../app-hosts/linnya/application/workbench';
 import { getLogger } from '../../shared/logger';
 
@@ -27,7 +28,7 @@ const DesignateSchema = z.object({ document_node_id: z.string().min(1) }).strict
  * 跨项目总览的读取、状态更新、审核与回答入口。错误只返回 code。
  * 何时重读由 Host 的 workbench-changed 失效信号决定，见 application/workbench README。
  */
-export function createWorkbenchRouter(ports: WorkbenchPorts): Router {
+export function createWorkbenchRouter(ports: WorkbenchPorts, batches: Pick<WorkbenchBatches, 'pending' | 'reply'>): Router {
   const router = Router();
   router.use(json());
   function history<Query, Result>(path: string, input: z.ZodType<Query>, output: z.ZodType<Result>,
@@ -50,6 +51,21 @@ export function createWorkbenchRouter(ports: WorkbenchPorts): Router {
   history('/activity', WorkbenchActivityQuerySchema, WorkbenchActivitySchema, readWorkbenchActivity);
   history('/activity/totals', WorkbenchActivityTotalsQuerySchema, WorkbenchActivityTotalsSchema, readWorkbenchActivityTotals);
   history('/handled', WorkbenchHandledQuerySchema, WorkbenchHandledPageSchema, readWorkbenchHandled);
+  router.get('/batch', (_request, response) => {
+    response.setHeader('Cache-Control', 'no-store');
+    response.json(WorkbenchBatchPendingSchema.parse({ batch: batches.pending() }));
+  });
+  router.post('/batch/:id/reply', async (request, response) => {
+    const body = WorkbenchBatchReplySchema.safeParse(request.body);
+    if (!body.success) {
+      response.status(400).json({ code: 'workbench.invalid_request' });
+      return;
+    }
+    const result = await batches.reply(request.params.id, body.data);
+    if (result === 'closed') response.status(409).json({ code: 'workbench.batch_closed' });
+    else if (result === 'invalid') response.status(400).json({ code: 'workbench.invalid_request' });
+    else response.json(WorkbenchBatchResultSchema.parse(result));
+  });
   router.get('/summary', async (_request, response) => {
     try {
       response.setHeader('Cache-Control', 'no-store');

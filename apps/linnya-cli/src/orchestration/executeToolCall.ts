@@ -1,3 +1,4 @@
+import { isNeedsConfirmationCall } from '@app/schemas/linnya-commands';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -122,7 +123,9 @@ export async function executeToolCall(options: ExecuteToolCallOptions) {
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? (durationMs => new Promise(resolve => setTimeout(resolve, durationMs)));
   const startedAt = now();
-  const accepted = await options.client.execute(options.request, { remainingMs: options.timeoutMs });
+  // 一并确认在接纳连接上等待用户，使用整个 --timeout 预算，不能被普通接纳请求的 60 秒上限截断。
+  const accepted = await options.client.execute(options.request, isNeedsConfirmationCall(options.request)
+    ? { timeoutMs: options.timeoutMs } : { remainingMs: options.timeoutMs });
   if (accepted.command !== 'tools' || accepted.action !== 'call') {
     throw new LinnyaCliError(
       'protocol_incompatible',

@@ -210,6 +210,7 @@ import { createProjectConversationsRouter } from 'src/features/project-conversat
 import { createConversationActivityPorts, createRunExternalSenderReader } from 'src/app-hosts/linnya/adapters/persistence/run-registry';
 import { subscribeRunActivity } from 'src/app-hosts/linnya/adapters/persistence/run-activity-signal';
 import { connectConversationActivityChanges, listConversationActivities } from 'src/app-hosts/linnya/application/conversation-activity';
+import { createWorkbenchBatches, type WorkbenchBatches } from 'src/app-hosts/linnya/application/workbench';
 import { createWorkbenchRouter } from '../../features/workbench/workbenchRouter';
 import { connectWorkbenchSources, createWorkbenchPorts } from 'src/app-hosts/linnya/adapters/workbench';
 import {
@@ -235,7 +236,7 @@ import {
   createProjectDeletionUseCase,
   type ProjectDeletionUseCasePort,
 } from 'src/app-hosts/linnya/application/project-deletion';
-import type { ConversationAttentionNotification } from '@app/schemas/conversation-attention';
+import type { DesktopAttention } from 'src/app-hosts/linnya/desktop-capabilities/features/conversation-attention-notification-rpc';
 import { createMarkdownRevisionSettings, type MarkdownRevisionSettingsPort } from 'src/app-hosts/linnya/adapters/document-file-write/createMarkdownRevisionSettings';
 import type { ScheduledTaskNotification } from '@app/schemas/scheduled-tasks';
 import type { ConversationDecisions } from 'src/app-hosts/linnya/application/conversation-decisions';
@@ -282,7 +283,7 @@ function respondCapabilityUnavailable(message: string): RequestHandler {
  */
 export interface RouteDependencies {
   readonly notifyScheduledTask?: (event: ScheduledTaskNotification) => Promise<void>;
-  readonly notifyConversationAttention?: (event: ConversationAttentionNotification) => Promise<void>;
+  readonly notifyConversationAttention?: (event: DesktopAttention) => Promise<void>;
   readonly readScheduledTaskTimezone?: () => Promise<string>;
   readonly scheduledTaskSchedulerLifecycleRegistration?: {
     register(tasks: ScheduledTasks, lifecycle: ScheduledTaskSchedulerLifecycle): void;
@@ -418,6 +419,7 @@ export async function configureRoutes(
   }
   let delegations: ConversationDelegationRuntime | undefined;
   let scheduledTasks: ScheduledTasks | undefined;
+  let workbenchBatches: WorkbenchBatches | undefined;
   let conversationDecisions: ConversationDecisions | undefined;
   const configuredModelRemoval = createConfiguredModelRemovalUseCase({
     modelCatalog,
@@ -793,6 +795,7 @@ export async function configureRoutes(
       db,
       conversationAdmission: conversationLifecycle.workDirectoryAdmission,
       readScheduledTasks: () => scheduledTasks,
+      readWorkbenchBatches: () => workbenchBatches,
       readConversationDecisions: () => conversationDecisions,
       readDelegations: () => delegations?.commands,
       commandExecutionAudit: createEventStoreCommandExecutionAuditPort({
@@ -1078,7 +1081,7 @@ export async function configureRoutes(
       auditControl: agentRuntime.audit,
       ...(imagePreview ? { attachmentImages: imagePreview } : {}),
     });
-    app.use('/api/v1/workbench', createWorkbenchRouter(createWorkbenchPorts(db, {
+    const workbenchPorts = createWorkbenchPorts(db, {
       respond: conversationControlUseCase.respond,
       activity: createConversationActivityPorts(db, dependencies.commandApprovalControl),
       readMessageTail: conversationId => initializedHistoryService.readUiMessagesTail(conversationId, 200),
@@ -1086,7 +1089,7 @@ export async function configureRoutes(
       decisions: conversationDecisions,
       delegations: delegations.reader,
       reportFailure: (source, error) => logger.warn(`[Workbench] 来源 ${source} 读取失败`, error),
-    })));
+    });
     connectWorkbenchSources(db, {
       subscribeApprovals: executionRuntime.subscribeCommandApprovals,
       // 主控没有可用模型时，等它处理的卡会改归用户，所以模型目录变化也要重读。
@@ -1104,6 +1107,16 @@ export async function configureRoutes(
     );
     const conversationAttentionVisibility = createConversationAttentionVisibilityTracker();
     const notifyConversationAttention = dependencies.notifyConversationAttention;
+    workbenchBatches = createWorkbenchBatches({
+      ports: workbenchPorts, decisions: conversationDecisions,
+      onChanged: () => dependencies.rendererIntegration.publishWorkbenchChanged(false),
+      notify: async count => {
+        if (notifyConversationAttention && conversationAttentionSettings.read().enabled) {
+          await notifyConversationAttention({ kind: 'workbench_batch', count });
+        }
+      },
+    });
+    app.use('/api/v1/workbench', createWorkbenchRouter(workbenchPorts, workbenchBatches));
     let disposeConversationAttention: (() => void) | null = null;
     if (notifyConversationAttention) {
       const attentionActivity = createConversationActivityPorts(db, dependencies.commandApprovalControl);

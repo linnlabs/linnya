@@ -55,6 +55,8 @@ import { createConversationMarkdown } from './createConversationMarkdown'
 import { parseMarkdownWithBlockFallback } from './parseMarkdownWithBlockFallback'
 import ConversationResourceLinkNode from '../../../../features/resource-link/ui/ConversationResourceLinkNode.vue'
 import { isMarkdownFileLocatorCandidate } from '../../../../features/resource-link/functions/normalizeMarkdownFileLocatorHref'
+import { openExternalUrl } from '@/shared/utils/openExternalUrl'
+import type { ConversationMarkdownImage } from '../../../../definitions/conversationMarkdownResources'
 import { CONVERSATION_RENDER_SCHEDULING_PORT_KEY } from '../../../../definitions/conversationRenderScheduling'
 
 type RecordLike = Record<string, unknown>
@@ -104,6 +106,19 @@ function readPlainText(nodes: ParsedNode[]): string {
     }
     return readPlainText(getChildren((node as RecordLike).children))
   }).join('')
+}
+
+function readImage(node: ParsedNode): ConversationMarkdownImage {
+  return {
+    src: hasStringProp(node, 'src') ? String((node as RecordLike).src) : '',
+    alt: hasStringProp(node, 'alt') ? String((node as RecordLike).alt) : '',
+  }
+}
+
+/** 整段只有图片时返回它们；夹着文字就返回 null，图片留在文字中间。 */
+function readImagesOnly(nodes: ParsedNode[]): ConversationMarkdownImage[] | null {
+  const content = nodes.filter(node => node.type !== 'hardbreak' && !(node.type === 'text' && readPlainText([node]).trim() === ''))
+  return content.length > 0 && content.every(node => node.type === 'image') ? content.map(readImage) : null
 }
 
 function hasStringProp(node: ParsedNode, key: string): boolean {
@@ -281,8 +296,11 @@ function renderNode(
       }
       return parts
     }
-    case 'paragraph':
+    case 'paragraph': {
+      const images = ctx.resources ? readImagesOnly(getChildren((node as RecordLike).children)) : null
+      if (ctx.resources && images) return h(ctx.resources.images, { images })
       return h('p', { class: 'md-paragraph' }, getChildren((node as RecordLike).children).map(child => renderNode(child, ctx)))
+    }
     case 'heading': {
       const level = hasNumberProp(node, 'level') ? Number((node as RecordLike).level) : 1
       return h(`h${Math.min(6, Math.max(1, level))}`, { class: 'md-heading' }, getChildren((node as RecordLike).children).map(child => renderNode(child, ctx)))
@@ -351,6 +369,9 @@ function renderNode(
       if (isUnsafeHtmlUrl(href, { tagName: 'a', attrName: 'href' })) {
         return h('span', { class: 'md-link-blocked' }, children.map(child => renderNode(child, ctx)))
       }
+      if (ctx.resources?.ownsLink(href)) {
+        return h(ctx.resources.link, { key: href, href, title: readPlainText(children) })
+      }
       if (isMarkdownFileLocatorCandidate(href)) {
         return h(ConversationResourceLinkNode, {
           key: href,
@@ -366,11 +387,18 @@ function renderNode(
           target: '_blank',
           rel: 'noreferrer noopener',
           class: 'md-link',
+          // 主窗口不放行新窗口，网页交给系统浏览器；页内锚点等其他地址保持默认行为。
+          onClick: (event: MouseEvent) => {
+            if (!/^https?:/i.test(href)) return
+            event.preventDefault()
+            void openExternalUrl(href)
+          },
         },
         children.map(child => renderNode(child, ctx)),
       )
     }
     case 'image':
+      if (ctx.resources) return h(ctx.resources.images, { images: [readImage(node)] })
       return h('img', {
         src: hasStringProp(node, 'src') ? String((node as RecordLike).src) : '',
         alt: hasStringProp(node, 'alt') ? String((node as RecordLike).alt) : '',

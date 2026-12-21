@@ -78,7 +78,8 @@ tail region，以及主时间线的运行状态行是否归属于该 region；an
 投影，不改消息事实；规则见 [`features/turn-work-fold`](../../apps/renderer/domains/conversation/features/turn-work-fold/README.md)。
 
 折叠投影之后，主时间线再把决策卡插到提出它的那次运行末尾，自成一行，键不随新步骤变化；卡片不是消息，
-不进消息事实与历史窗口容量。规则见 [`features/decision-cards`](../../apps/renderer/domains/conversation/features/decision-cards/README.md)。
+不进消息事实与历史窗口容量。卡片说明复用正文渲染器，经 `conversationMarkdownResources.ts` 注入自带的图片和文件，
+正文消息不注入。规则见 [`features/decision-cards`](../../apps/renderer/domains/conversation/features/decision-cards/README.md)。
 
 ---
 
