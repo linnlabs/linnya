@@ -418,6 +418,7 @@ async function runCancellationScenario(storageRoot: string): Promise<void> {
     generationId: OWNER_GENERATION,
     lifecycle: 'active',
     reservedCount: 0,
+    queuedCount: 0,
     startingCount: 0,
     runningCount: 0,
     stoppingCount: 0,

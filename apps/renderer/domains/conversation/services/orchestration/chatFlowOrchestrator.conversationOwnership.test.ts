@@ -1,5 +1,8 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RunIdSchema } from '@linnlabs/linnkit/contracts';
+import { pauseInteractiveRun, useInteractiveRunStore } from '../../features/interactive-run';
+import { requestForegroundRunCancellation, requestForegroundRunPause } from '../../features/interactive-run/orchestration/interactiveRunApi';
 import type { AssistantServiceCallbacks, Conversation } from '../../types';
 import type { InvokeAssistantParams } from '../assistantService';
 import {
@@ -10,6 +13,8 @@ import {
 
 const RETIRED_LEADER_AGENT_ID = ConversationSelectedAgentIdSchema.parse('deep_research_leader');
 import { consumeQuotaOrNull } from '../../../../shared/quota/quotaClient';
+
+vi.mock('../../features/composer-drafts', () => ({ assignComposerDraftToConversation: vi.fn() }));
 
 vi.mock('../../features/client-notices/orchestration/clientNoticeApi', () => ({ sendClientNotice: vi.fn(async () => { throw new Error('notice offline'); }) }));
 
@@ -58,7 +63,6 @@ const harness = vi.hoisted(() => {
     updateMessageById: vi.fn(),
     cancelCurrentStream: vi.fn(),
     startExecution: vi.fn(),
-    startInteractiveRun: vi.fn(),
     handleSseEvent: vi.fn(async () => ({ success: true })),
     setError: vi.fn(),
     setSelectedConversation: vi.fn(),
@@ -77,12 +81,6 @@ const harness = vi.hoisted(() => {
       conversations: [conversationA, conversationB],
     },
     invokeAssistantMock,
-    cancelInteractiveRun: vi.fn(async () => undefined),
-    interactiveRunStore: {
-      snapshotFor: vi.fn<(_conversationId: string) => { status: string } | undefined>(() => undefined),
-      failRun: vi.fn(),
-      recordCommandError: vi.fn(),
-    },
     messageWindowStore: {
       conversationId: conversationA.id,
       truncateAfterMessage: vi.fn(),
@@ -121,10 +119,13 @@ vi.mock('../../store/assistantStore', () => ({
   useAssistantStore: () => harness.assistantStore,
 }));
 
-vi.mock('../../features/interactive-run', () => ({
-  useInteractiveRunStore: () => harness.interactiveRunStore,
-  isInteractiveRunBusy: (run: unknown) => run !== undefined,
-  cancelInteractiveRun: harness.cancelInteractiveRun,
+vi.mock('../../features/interactive-run/orchestration/interactiveRunApi', () => ({
+  requestForegroundRunCancellation: vi.fn(),
+  requestForegroundRunPause: vi.fn(),
+}));
+
+vi.mock('./reconcileTerminalConversationView', () => ({
+  reconcileTerminalConversationView: vi.fn(),
 }));
 
 vi.mock('../../message-window', () => ({
@@ -203,6 +204,14 @@ vi.mock('../../features/conversation-title', () => ({
 
 import { useChatFlowOrchestrator } from './chatFlowOrchestrator';
 
+function admitRun(conversationId: string, runId: string) {
+  useInteractiveRunStore().observeEvent({
+    type: 'run_status', status: 'pending', id: `admission-${runId}`, timestamp: 1,
+    conversation_id: conversationId, turn_id: `turn-${runId}`, run_id: RunIdSchema.parse(runId),
+    execution_id: `execution-${runId}`, lane: 'foreground', visibility: 'conversation',
+  });
+}
+
 describe('chatFlowOrchestrator edit and resend', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -215,9 +224,16 @@ describe('chatFlowOrchestrator edit and resend', () => {
     harness.assistantStore.isLoading = false;
     harness.invokeAssistantMock.mockClear();
     harness.assistantStore.cancelCurrentStream.mockClear();
-    harness.cancelInteractiveRun.mockClear();
-    harness.interactiveRunStore.snapshotFor.mockReset();
-    harness.interactiveRunStore.snapshotFor.mockReturnValue(undefined);
+    vi.mocked(requestForegroundRunCancellation).mockReset().mockImplementation(async runId => ({
+      success: true, run_id: runId, outcome: 'cancelled', terminal_status: 'cancelled',
+    }));
+    vi.mocked(requestForegroundRunPause).mockReset().mockImplementation(async (runId, conversationId, executionId) => ({
+      conversation_id: conversationId,
+      run: {
+        run_id: runId, execution_id: executionId, turn_id: `turn-${runId}`, lane: 'foreground',
+        status: 'paused', started_at: 1, pause: { settled: true, updated_at: 2 },
+      },
+    }));
     harness.assistantStore.commitUserInput.mockClear();
     harness.assistantStore.truncateProjectionStateAfterMessage.mockClear();
     harness.assistantStore.updateMessageById.mockClear();
@@ -246,11 +262,11 @@ describe('chatFlowOrchestrator edit and resend', () => {
 
   it('已退役旧研究重新生成在取消暂停运行之前拒绝，保留历史与原选择', async () => {
     harness.conversationA.selectedAgentId = RETIRED_LEADER_AGENT_ID;
-    harness.interactiveRunStore.snapshotFor.mockReturnValue({ status: 'paused' });
+    useInteractiveRunStore().synchronizeSnapshot('conversation-a', { conversationId: 'conversation-a', status: 'paused' });
     const messages = [...harness.conversationA.messages];
     const committed = await useChatFlowOrchestrator().regenerateResponseForMessage({ messageId: 'message-a' });
     expect(committed).toBe(false);
-    expect(harness.cancelInteractiveRun).not.toHaveBeenCalled();
+    expect(requestForegroundRunCancellation).not.toHaveBeenCalled();
     expect(harness.invokeAssistantMock).not.toHaveBeenCalled();
     expect(harness.assistantStore.commitUserInput).not.toHaveBeenCalled();
     expect(harness.conversationA.messages).toEqual(messages);
@@ -338,6 +354,31 @@ describe('chatFlowOrchestrator edit and resend', () => {
     expect(onUserMessageCommitted).not.toHaveBeenCalled();
   });
 
+  it('读取发送上下文时切到另一段运行中的对话，两次暂停各自指向原运行', async () => {
+    const store = useInteractiveRunStore();
+    const controllerB = new AbortController();
+    store.beginStart('conversation-b', controllerB);
+    admitRun('conversation-b', 'run-b');
+    await useChatFlowOrchestrator().sendChatMessage({ text: '问题 A' });
+    const signalA = harness.invokeAssistantMock.mock.calls[0]?.[2];
+    expect(harness.assistantStore.activeConversationId).toBe('conversation-b');
+    expect(store.snapshotFor('conversation-a')).toMatchObject({ status: 'starting' });
+    expect(store.snapshotFor('conversation-b')?.runId).toBe('run-b');
+    admitRun('conversation-a', 'run-a');
+    await pauseInteractiveRun(harness.assistantStore.activeConversationId);
+    expect(controllerB.signal.aborted).toBe(true);
+    expect(signalA?.aborted).toBe(false);
+    expect(store.snapshotFor('conversation-b')?.status).toBe('paused');
+    harness.assistantStore.activeConversation = harness.conversationA;
+    await pauseInteractiveRun(harness.assistantStore.activeConversationId);
+    expect(signalA?.aborted).toBe(true);
+    expect(store.snapshotFor('conversation-a')?.status).toBe('paused');
+    expect(vi.mocked(requestForegroundRunPause).mock.calls).toEqual([
+      ['run-b', 'conversation-b', 'execution-run-b'],
+      ['run-a', 'conversation-a', 'execution-run-a'],
+    ]);
+  });
+
   it('编辑上下文等待期间切换活跃会话，仍应向发起时的会话请求', async () => {
     const orchestrator = useChatFlowOrchestrator();
 
@@ -348,6 +389,8 @@ describe('chatFlowOrchestrator edit and resend', () => {
     });
 
     expect(harness.assistantStore.activeConversation.id).toBe('conversation-b');
+    expect(useInteractiveRunStore().hasTransport('conversation-a')).toBe(true);
+    expect(useInteractiveRunStore().hasTransport('conversation-b')).toBe(false);
     expect(harness.invokeAssistantMock).toHaveBeenCalledTimes(1);
     expect(harness.invokeAssistantMock.mock.calls[0]?.[0]).toMatchObject({
       options: { conversationId: 'conversation-a' },
@@ -355,20 +398,27 @@ describe('chatFlowOrchestrator edit and resend', () => {
     });
   });
 
-  it('编辑重发先取消旧流，但 commit 前不改写旧历史', async () => {
-    harness.interactiveRunStore.snapshotFor.mockReturnValueOnce({ status: 'running' });
-
+  it('发送后立即编辑旧消息，等待接纳和后端取消后才重发，替换提交前保留历史', async () => {
     const orchestrator = useChatFlowOrchestrator();
-
-    await orchestrator.editAndResendMessage({
-      messageId: 'message-a',
-      text: '修改后的问题',
-      attachmentSelection: { mode: 'replace', items: [] },
+    const store = useInteractiveRunStore();
+    harness.invokeAssistantMock.mockImplementationOnce(async () => {
+      harness.assistantStore.activeConversation = harness.conversationA;
+      const editing = orchestrator.editAndResendMessage({
+        messageId: 'message-a', text: '修改后的问题', attachmentSelection: { mode: 'replace', items: [] },
+      });
+      admitRun('conversation-a', 'run-first');
+      await editing;
     });
-
-    expect(harness.cancelInteractiveRun).toHaveBeenCalledWith('conversation-a', {
-      reason: 'rerun_replaced_foreground_run',
+    await orchestrator.sendChatMessage({ text: '新问题' });
+    expect(requestForegroundRunCancellation).toHaveBeenCalledExactlyOnceWith('run-first', {
+      conversation_id: 'conversation-a', reason: 'rerun_replaced_foreground_run',
     });
+    expect(harness.invokeAssistantMock.mock.calls[0]?.[2].aborted).toBe(true);
+    expect(harness.invokeAssistantMock.mock.calls[1]?.[0].options).toMatchObject({
+      conversationId: 'conversation-a', truncateReason: 'edit', truncateFromMessageId: 'message-a',
+    });
+    expect(store.snapshotFor('conversation-a')).toEqual({ conversationId: 'conversation-a', status: 'starting' });
+    expect(store.hasTransport('conversation-b')).toBe(false);
     expect(harness.assistantStore.commitUserInput).not.toHaveBeenCalled();
     expect(harness.messageWindowStore.truncateAfterMessage).not.toHaveBeenCalled();
   });
@@ -475,6 +525,8 @@ describe('chatFlowOrchestrator edit and resend', () => {
 
     await useChatFlowOrchestrator().regenerateResponseForMessage({ messageId: targetMessage.id });
 
+    expect(useInteractiveRunStore().hasTransport('conversation-a')).toBe(true);
+    expect(useInteractiveRunStore().hasTransport('conversation-b')).toBe(false);
     expect(harness.invokeAssistantMock.mock.calls[0]?.[0]).toMatchObject({
       userMessage: {
         text: '原问题',

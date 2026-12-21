@@ -8,6 +8,8 @@ export interface PendingRevisionMetadata {
   readonly oldMarkdownHash?: string;
   /** 全文导入按目标块索引保存的列表间隔；null 表示目标不是列表项。 */
   readonly listSeparatorBefore?: 'tight' | 'loose' | null;
+  /** 全文的实际列表层级。旧提议没有这个字段，沿用独立块解析结果。 */
+  readonly listLevel?: number;
   /** 全文解析出的 HTML 可能依赖上一个列表项的缩进上下文，源码只存于 new_markdown。 */
   readonly blockType?: 'html';
   [key: string]: unknown;

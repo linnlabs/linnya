@@ -51,9 +51,6 @@ export const useConversationImageEditSessionStore = defineStore('conversationIma
       this.draftItems = this.draftItems.filter(item => item.clientId !== clientId);
       this.order = this.order.filter(item => item.source !== 'draft' || item.clientId !== clientId);
     },
-    clearDraftItems(): void {
-      this.draftItems = [];
-    },
     removeExisting(attachmentId: string): void {
       this.order = this.order.filter(item => item.source !== 'existing' || item.attachmentId !== attachmentId);
     },

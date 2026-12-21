@@ -15,48 +15,54 @@ function readBase(item: ConversationImageDraftItem) {
   };
 }
 
+/** 一张草稿图片和它属于哪份输入框草稿。图片编号全局唯一，上传结果按编号写回，不受切换对话影响。 */
+interface OwnedImageDraft {
+  readonly owner: string;
+  readonly item: ConversationImageDraftItem;
+}
+
 /** 只持有草稿展示状态；上传、取消、URL 和 release 副作用全部由 orchestration 负责。 */
 export const useConversationImageAttachmentDraftStore = defineStore(
   'conversation-image-attachment-drafts',
   () => {
-    const items = ref<ConversationImageDraftItem[]>([]);
+    const drafts = ref<OwnedImageDraft[]>([]);
 
-    const appendUploading = (item: Extract<ConversationImageDraftItem, { status: 'uploading' }>) => {
-      items.value.push(item);
+    const itemsOf = (owner: string): ConversationImageDraftItem[] =>
+      drafts.value.filter(draft => draft.owner === owner).map(draft => draft.item);
+
+    const update = (clientId: string, project: (item: ConversationImageDraftItem) => ConversationImageDraftItem): void => {
+      drafts.value = drafts.value.map(draft => draft.item.clientId === clientId
+        ? { owner: draft.owner, item: project(draft.item) }
+        : draft);
+    };
+
+    const appendUploading = (
+      owner: string,
+      item: Extract<ConversationImageDraftItem, { status: 'uploading' }>,
+    ): void => {
+      drafts.value.push({ owner, item });
     };
 
     const markUploading = (clientId: string): void => {
-      items.value = items.value.map(item => item.clientId === clientId
-        ? { ...readBase(item), status: 'uploading' }
-        : item);
+      update(clientId, item => ({ ...readBase(item), status: 'uploading' }));
     };
 
-    const markReady = (
-      clientId: string,
-      staged: ConversationImageDraftStageResponse,
-    ): void => {
-      items.value = items.value.map(item => item.clientId === clientId
-        ? { ...readBase(item), status: 'ready', staged }
-        : item);
+    const markReady = (clientId: string, staged: ConversationImageDraftStageResponse): void => {
+      update(clientId, item => ({ ...readBase(item), status: 'ready', staged }));
     };
 
-    const markFailed = (
-      clientId: string,
-      errorCode: ConversationImageAttachmentErrorCode,
-    ): void => {
-      items.value = items.value.map(item => item.clientId === clientId
-        ? { ...readBase(item), status: 'failed', errorCode }
-        : item);
+    const markFailed = (clientId: string, errorCode: ConversationImageAttachmentErrorCode): void => {
+      update(clientId, item => ({ ...readBase(item), status: 'failed', errorCode }));
     };
 
     const remove = (clientId: string): void => {
-      items.value = items.value.filter(item => item.clientId !== clientId);
+      drafts.value = drafts.value.filter(draft => draft.item.clientId !== clientId);
     };
 
-    const clear = (): void => {
-      items.value = [];
+    const move = (from: string, to: string): void => {
+      drafts.value = drafts.value.map(draft => draft.owner === from ? { owner: to, item: draft.item } : draft);
     };
 
-    return { items, appendUploading, markUploading, markReady, markFailed, remove, clear };
+    return { itemsOf, appendUploading, markUploading, markReady, markFailed, remove, move };
   },
 );

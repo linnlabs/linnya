@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
+import { RunIdSchema } from '@linnlabs/linnkit/contracts';
 
 const { apiFetchMock } = vi.hoisted(() => ({
   apiFetchMock: vi.fn<typeof fetch>(),
@@ -41,6 +42,45 @@ describe('cancelInteractiveRun', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     apiFetchMock.mockReset();
+  });
+
+  it('编辑紧跟发送时保留原连接，收到接纳身份后才向后台取消', async () => {
+    const store = useInteractiveRunStore();
+    const controller = new AbortController();
+    store.beginStart('conversation-1', controller);
+    apiFetchMock.mockResolvedValueOnce(createCancellationResponse({
+      outcome: 'cancelled', terminal_status: 'cancelled',
+    }));
+    const cancelling = cancelInteractiveRun('conversation-1', {
+      reason: 'rerun_replaced_foreground_run', reconcileSettledView: async () => {},
+    });
+    expect(controller.signal.aborted).toBe(false);
+    expect(store.snapshotFor('conversation-1')?.status).toBe('starting');
+    expect(apiFetchMock).not.toHaveBeenCalled();
+    store.observeEvent({
+      type: 'run_status', status: 'pending', id: 'admission', timestamp: 1,
+      conversation_id: 'conversation-1', turn_id: 'turn-1', run_id: RunIdSchema.parse('run-1'),
+      execution_id: 'execution-1', lane: 'foreground', visibility: 'conversation',
+    });
+    await expect(cancelling).resolves.toBe(true);
+    expect(apiFetchMock).toHaveBeenCalledExactlyOnceWith(
+      'http://conversation.test/api/v1/conversation/runs/run-1/cancel',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(controller.signal.aborted).toBe(true);
+    expect(store.snapshotFor('conversation-1')?.status).toBe('cancelled');
+  });
+
+  it('接纳失败恢复旧暂停时，等待中的取消不能改写旧运行', async () => {
+    const store = useInteractiveRunStore();
+    store.beginStart('conversation-1', new AbortController());
+    const cancelling = cancelInteractiveRun('conversation-1');
+    store.synchronizeSnapshot('conversation-1', {
+      conversationId: 'conversation-1', runId: 'previous', status: 'paused',
+    });
+    await expect(cancelling).resolves.toBe(false);
+    expect(apiFetchMock).not.toHaveBeenCalled();
+    expect(store.snapshotFor('conversation-1')?.status).toBe('paused');
   });
 
   it('取消命令失败后以服务端 active-run 为准恢复 awaiting_user，不永久卡在 cancelling', async () => {

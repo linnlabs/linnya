@@ -16,6 +16,11 @@ import {
   type MarkdownInlineSegment,
   escapeMarkdownBlockStart,
   escapePipeTableCell,
+  createMarkdownListLayout,
+  indentMarkdownListComment,
+  indentMarkdownListContinuation,
+  markdownListItem,
+  type MarkdownListLayout,
   formatListItemInlineMarkdown,
   protectMarkdownLeadingWhitespace,
   protectQuoteLeadingWhitespace,
@@ -188,29 +193,16 @@ function renderProtectedInline(
   stateLike.out = stateLike.out.slice(0, start) + transform(rendered)
 }
 
-function renderListItem(state: MarkdownSerializerState, node: ProsemirrorNode, continueList: boolean) {
+function renderListItem(
+  state: MarkdownSerializerState, node: ProsemirrorNode, continueList: boolean, layout: MarkdownListLayout,
+) {
   const lineBreakStyle = getLineBreakStyle(state)
-
-  // 根据 level 进行缩进，每个 level 两个空格
-  state.write(state.repeat('  ', node.attrs.level))
-
-  // 列表 marker：
-  // 显式来源编号与 marker 保留；旧节点未记录 marker 时使用 canonical 默认。
-  if (node.attrs.listType === 'ordered') {
-    const startRaw = node.attrs.start
-    const start =
-      typeof startRaw === 'number' && Number.isFinite(startRaw) && startRaw >= 0
-        ? Math.floor(startRaw)
-        : 1
-    state.write(`${start}${node.attrs.marker === ')' ? ')' : '.'} `)
-  } else {
-    state.write(`${node.attrs.marker === '+' || node.attrs.marker === '*' ? node.attrs.marker : '-'} `)
-  }
+  state.write(layout.indent + layout.marker)
 
   if (lineBreakStyle === 'newline') {
     renderProtectedInline(state, node, true, unescapeLeadingTaskListPrefix)
   } else {
-    renderProtectedInline(state, node, true, formatListItemInlineMarkdown)
+    renderProtectedInline(state, node, true, text => indentMarkdownListContinuation(formatListItemInlineMarkdown(text), layout))
   }
 
   if (lineBreakStyle === 'newline') {
@@ -223,6 +215,33 @@ function renderListItem(state: MarkdownSerializerState, node: ProsemirrorNode, c
   }
 }
 
+function createRootBlockRenderer(lists: ReturnType<typeof createMarkdownListLayout>): NodeSerializer {
+  return (state, node, parent, index) => {
+    const child = node.firstChild
+    const layout = child?.type.name === 'listItemBlock' ? lists.next(markdownListItem(child.attrs)) : undefined
+    const next = index + 1 < parent.childCount ? parent.child(index + 1).firstChild : null
+    const continueList = child?.type.name === 'listItemBlock' &&
+      next?.type.name === 'listItemBlock' && next.attrs.separatorBefore === 'tight'
+    const annotations = MarkdownAnnotationsSchema.parse(node.attrs.annotations ?? [])
+    const empty = hasEmptyMarkdownAnnotationTarget(node)
+    if (!layout && (!empty || annotations.length > 0)) lists.reset()
+    if (empty && annotations.length > 0) {
+      state.write(encodeMarkdownEmptyBlockAnnotationAnchorComment())
+      state.closeBlock(node)
+    } else if (child && layout) {
+      renderListItem(state, child, continueList && annotations.length === 0, layout)
+    } else {
+      state.renderContent(node)
+    }
+    for (const [annotationIndex, annotation] of annotations.entries()) {
+      state.ensureNewLine()
+      state.write(indentMarkdownListComment(encodeMarkdownAnnotationComment(annotation), layout))
+      if (continueList && annotationIndex === annotations.length - 1) state.ensureNewLine()
+      else state.closeBlock(node)
+    }
+  }
+}
+
 // 定义节点序列化规则
 const nodes: { [key: string]: NodeSerializer } = {
   doc(state, node) {
@@ -230,28 +249,6 @@ const nodes: { [key: string]: NodeSerializer } = {
   },
   text(state, node) {
     state.text(node.text || '')
-  },
-  rootBlock(state, node, parent, index) {
-    const child = node.firstChild
-    const next = index + 1 < parent.childCount ? parent.child(index + 1).firstChild : null
-    const continueList = child?.type.name === 'listItemBlock' &&
-      next?.type.name === 'listItemBlock' && next.attrs.separatorBefore === 'tight'
-    const annotations = MarkdownAnnotationsSchema.parse(node.attrs.annotations ?? [])
-    const needsEmptyBlockAnchor = annotations.length > 0 && hasEmptyMarkdownAnnotationTarget(node)
-    if (needsEmptyBlockAnchor) {
-      state.write(encodeMarkdownEmptyBlockAnnotationAnchorComment())
-      state.closeBlock(node)
-    } else if (child?.type.name === 'listItemBlock') {
-      renderListItem(state, child, continueList && annotations.length === 0)
-    } else {
-      state.renderContent(node)
-    }
-    for (const [annotationIndex, annotation] of annotations.entries()) {
-      state.ensureNewLine()
-      state.write(encodeMarkdownAnnotationComment(annotation))
-      if (continueList && annotationIndex === annotations.length - 1) state.ensureNewLine()
-      else state.closeBlock(node)
-    }
   },
   baseBlock(state, node) {
     const lineBreakStyle = getLineBreakStyle(state)
@@ -337,9 +334,6 @@ const nodes: { [key: string]: NodeSerializer } = {
       state.write(fence)
       state.closeBlock(node)
     }
-  },
-  listItemBlock(state, node) {
-    renderListItem(state, node, false)
   },
   table(state, node) {
     const lineBreakStyle = getLineBreakStyle(state)
@@ -574,19 +568,33 @@ export function createMarkdownSerializer(settings: MarkdownExportSettings = {}) 
   const serializerOptions = { escapeExtraCharacters: LITERAL_HTML_PATTERN }
   const serializer = new MarkdownSerializer(customNodes, marks, serializerOptions)
 
-  serializer.serialize = function (content: ProsemirrorNode, options?: unknown) {
+  function serialize(content: ProsemirrorNode, options?: unknown, lists = createMarkdownListLayout()) {
     // 使用自定义 State 子类按共享 Markdown 语法优先级序列化 marks，并传入 lineBreakStyle 等选项。
     const stateOptions = {
       ...serializerOptions,
       ...normalizeSerializeOptions(options),
       ...settings,
     }
-    const state = new OrderedMarkMarkdownSerializerState(customNodes, marks, stateOptions)
+    // 全篇和逐块 DocumentView 都在各自的投影中共享父项栈，不让导出状态跨文档泄漏。
+    const state = new OrderedMarkMarkdownSerializerState({
+      ...customNodes,
+      rootBlock: createRootBlockRenderer(lists),
+      listItemBlock(state, node) {
+        renderListItem(state, node, false, lists.next(markdownListItem(node.attrs)))
+      },
+    }, marks, stateOptions)
     state.renderContent(content)
     return state.out
   }
 
-  return serializer
+  serializer.serialize = serialize
+  return Object.assign(serializer, {
+    serializeRootBlocks(roots: readonly ProsemirrorNode[]): string[] {
+      const lists = createMarkdownListLayout()
+      // 逐块渲染仍经过 rootBlock 规则，保留该块的批注，不把块间分隔写进块文本。
+      return roots.map(root => serialize(root.type.schema.topNodeType.create(null, root), undefined, lists))
+    },
+  })
 }
 
 // 保持向后兼容的默认导出

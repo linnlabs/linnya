@@ -17,7 +17,11 @@ import { mapUiMessagesWindowDtoToRows } from '@/domains/conversation/message-win
 import { readUiMessagesWindowDto } from '@/domains/conversation/message-window/functions/uiMessagesDtoGuards';
 import { createConversationImageDraftSubmissionSnapshot } from '@/domains/conversation/features/image-attachments/functions/conversationImageDraftRules';
 import { createConversationImageAttachmentApi } from '@/domains/conversation/features/image-attachments/orchestration/conversationImageAttachmentApi';
-import { createConversationImageAttachmentDraftController } from '@/domains/conversation/features/image-attachments/orchestration/conversationImageAttachmentDraftController';
+import { bindImageDraftStoreToOwner } from '@/domains/conversation/features/image-attachments/orchestration/bindImageDraftStoreToOwner';
+import {
+  createConversationImageAttachmentDraftController,
+  type ConversationImageDraftStorePort,
+} from '@/domains/conversation/features/image-attachments/orchestration/conversationImageAttachmentDraftController';
 import { createConversationImagePreviewApi } from '@/domains/conversation/features/image-attachments/orchestration/conversationImagePreviewApi';
 import { useConversationImageAttachmentDraftStore } from '@/domains/conversation/features/image-attachments/store/conversationImageAttachmentDraftStore';
 import {
@@ -130,7 +134,7 @@ async function closeServer(server: Server): Promise<void> {
 }
 
 async function waitForDraftsToSettle(
-  store: ReturnType<typeof useConversationImageAttachmentDraftStore>
+  store: ConversationImageDraftStorePort
 ): Promise<void> {
   for (let attempt = 0; attempt < 100; attempt += 1) {
     if (store.items.length > 0 && store.items.every(item => item.status !== 'uploading')) return;
@@ -244,7 +248,7 @@ describe('Flow image attachment durable lifecycle', () => {
     const running = await listenForConversationImages({ ingress, db, appDataRoot });
     servers.push(running.server);
     setActivePinia(createPinia());
-    const draftStore = useConversationImageAttachmentDraftStore();
+    const draftStore = bindImageDraftStoreToOwner(useConversationImageAttachmentDraftStore(), () => 'conversation-a');
     const revokedUrls: string[] = [];
     const imageApi = createConversationImageAttachmentApi({
       getBaseUrl: async () => running.baseUrl,
@@ -411,7 +415,7 @@ describe('Flow image attachment durable lifecycle', () => {
       conversation_id: incremental.conversation_id,
       messages: incremental.messages,
       citation_dependencies: incremental.citation_dependencies,
-      latest_context_usage: incremental.latest_context_usage, leading_turn: null, foldable_turn_ids: [],
+      leading_turn: null, foldable_turn_ids: [],
       has_more_before: incremental.has_more_before,
       has_more_after: incremental.has_more_after,
       prev_cursor: incremental.prev_cursor,

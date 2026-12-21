@@ -15,7 +15,7 @@
  * 4. 持久化边界：本 store 只维护运行期状态，历史持久化由 history 编排负责
  */
 
-import { ref, type Ref } from 'vue';
+import { computed, ref, type Ref } from 'vue';
 import { defineStore } from 'pinia';
 import { useNavigationScope } from '@/app/navigation';
 import { generateConversationId } from '@shared/utils/idUtils';
@@ -62,7 +62,7 @@ export interface ConversationStateActions {
   /** 更新对话标题 */
   updateConversationTitle: (conversationId: string, title: string, titleOrigin: ConversationTitleOrigin) => void;
   /** 设置输入文本 */
-  setInputText: (text: string) => void;
+  setInputText: (text: string, owner?: string) => void;
   /** 设置正在进行历史加载的会话ID */
   setHistoryLoadingConversation: (conversationId: string | null) => void;
   /** 重置对话状态 */
@@ -81,8 +81,11 @@ export const useConversationState = defineStore('conversationState', () => {
   /** 显式固定业务实体类型，避免 Vue 对递归 JSON metadata 重复展开类型；运行时仍是深层 ref。 */
   const conversations: Ref<Conversation[]> = ref([]);
   
-  /** 输入文本 */
-  const inputText = ref<string>('');
+  /** 各对话没发出去的正文，按草稿归属存放；只在内存里，重启不保留。 */
+  const inputTextByDraftOwner = ref<Record<string, string>>({});
+
+  /** 本窗口新建、还没提交过消息的对话，记它开始时的 scope。选 Agent、改权限都会先建出这种对话。 */
+  const unsentConversationScopes = ref<Record<string, string>>({});
 
   /**
    * 历史加载事实源。
@@ -96,6 +99,20 @@ export const useConversationState = defineStore('conversationState', () => {
 
   /** 当前 workspace scope 是对话归属的唯一来源。 */
   const navigationScope = useNavigationScope();
+
+  /**
+   * 输入框草稿（正文、引用、图片）现在属于谁：发过消息的对话用对话编号，新对话按 scope 各一份。
+   * 直接由当前位置算出，不另存“当前草稿”，所以切换对话时没有需要保存和换上的步骤。
+   * 只有编号、还没发过消息的对话不在历史列表里，离开后找不回来，草稿必须仍算“新对话”的。
+   * 新对话也不按创建时刻区分：写了一半去看别的对话，再点“新对话”，要能接着写。
+   */
+  const composerDraftOwner = computed(() => {
+    const conversationId = activeConversationId.value;
+    if (conversationId === null) return `new:${navigationScope.currentScopeKey}`;
+    const unsentScope = unsentConversationScopes.value[conversationId];
+    return unsentScope === undefined ? conversationId : `new:${unsentScope}`;
+  });
+  const inputText = computed(() => inputTextByDraftOwner.value[composerDraftOwner.value] ?? '');
 
   // ===============================
   // 内部辅助方法
@@ -141,6 +158,7 @@ export const useConversationState = defineStore('conversationState', () => {
 
     // 将新对话添加到列表开头
     conversations.value.unshift(newConversation);
+    unsentConversationScopes.value[newConversation.id] = navigationScope.currentScopeKey;
     
     // 设置为活跃对话
     activeConversationId.value = newConversation.id;
@@ -227,10 +245,24 @@ export const useConversationState = defineStore('conversationState', () => {
    * 设置输入文本
    * 
    * @param text 新的输入文本
+   * @param owner 草稿归属。等待网络后才写入的调用方要传发起时的归属，期间用户可能已经切走
    */
-  const setInputText = (text: string): void => {
-    // 核心修复：直接赋值，而不是追加，防止重复
-    inputText.value = text;
+  const setInputText = (text: string, owner: string = composerDraftOwner.value): void => {
+    if (text) inputTextByDraftOwner.value[owner] = text;
+    else delete inputTextByDraftOwner.value[owner];
+  };
+
+  /** 对话有了第一条消息：草稿归属从新对话改为对话编号。返回原归属，早已发过消息的对话返回 null。 */
+  const markConversationSent = (conversationId: string): string | null => {
+    const unsentScope = unsentConversationScopes.value[conversationId];
+    if (unsentScope === undefined) return null;
+    delete unsentConversationScopes.value[conversationId];
+    return `new:${unsentScope}`;
+  };
+
+  const moveInputText = (from: string, to: string): void => {
+    setInputText(inputTextByDraftOwner.value[from] ?? '', to);
+    setInputText('', from);
   };
 
   const setHistoryLoadingConversation = (conversationId: string | null): void => {
@@ -269,7 +301,8 @@ export const useConversationState = defineStore('conversationState', () => {
     activeConversationId.value = null;
     historyLoadingConversationId.value = null;
     conversations.value = [];
-    inputText.value = '';
+    inputTextByDraftOwner.value = {};
+    unsentConversationScopes.value = {};
   };
 
   // ===============================
@@ -344,6 +377,7 @@ export const useConversationState = defineStore('conversationState', () => {
     // 响应式状态
     activeConversationId,
     conversations,
+    composerDraftOwner,
     inputText,
     historyLoadingConversationId,
     
@@ -354,6 +388,8 @@ export const useConversationState = defineStore('conversationState', () => {
     setActiveConversation,
     updateConversationTitle,
     setInputText,
+    markConversationSent,
+    moveInputText,
     setHistoryLoadingConversation,
     setConversationSelectedAgent,
     resetConversationState,

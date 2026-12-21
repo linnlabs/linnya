@@ -1,4 +1,14 @@
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import express from 'express';
+import { createPinia, setActivePinia } from 'pinia';
+import { streamConversation } from '@/domains/conversation/services/conversationService';
+import { useInteractiveRunStore } from '@/domains/conversation/features/interactive-run/store/interactiveRunStore';
+import { resolveComposerRunControl } from '@/domains/conversation/features/interactive-run/functions/resolveComposerRunControl';
+import { pauseInteractiveRun } from '@/domains/conversation/features/interactive-run/orchestration/pauseInteractiveRun';
+import { cancelInteractiveRun } from '@/domains/conversation/features/interactive-run/orchestration/cancelInteractiveRun';
+import { createConversationFlowRouter } from '../flow.router';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +22,12 @@ import { RunIdSchema } from '@linnlabs/linnkit/contracts';
 import { toolRegistry } from '../../tools/toolRegistry';
 import type { BaseTool } from 'src/tools/types';
 import type { SSESink } from '../flow.schemas';
+
+let baseUrl: string;
+vi.mock('@/shared/services/aiService/common', () => ({
+  getApiBaseUrl: async () => baseUrl,
+  apiFetch: fetch,
+}));
 
 function barrier() {
   let release!: () => void;
@@ -42,6 +58,72 @@ afterEach(() => {
 });
 
 describe('cancel through real Graph, SQLite, durable tool projection and Host completion', () => {
+  it.each(['pause', 'cancel'] as const)('首包前通过新连接给出的身份请求 %s，中断模型且不执行工具', async command => {
+    setActivePinia(createPinia());
+    const conversationId = 'early-control';
+    const entered = barrier();
+    const harness = await createDurableFlowHarness(join(directory, 'early.sqlite'), [{
+      // 上游尚未返回首包，只有真实的运行中止信号才能放行。
+      assertCall: async ({ request }) => {
+        if (!request.signal) throw new Error('Missing model abort signal');
+        entered.release();
+        await once(request.signal, 'abort');
+      },
+      toolCalls: [{ name: 'edit_file', argumentsJson: JSON.stringify({
+        locator: 'workspace:/fixture.md', old_string: 'before', new_string: 'after',
+      }) }],
+    }]);
+    fixture = harness;
+    const app = express();
+    app.use('/api/v1/conversation', createConversationFlowRouter(harness.flow));
+    const server = createServer(app);
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Missing HTTP port');
+      baseUrl = `http://127.0.0.1:${address.port}`;
+      const store = useInteractiveRunStore();
+      const controller = new AbortController();
+      store.beginStart(conversationId, controller);
+      const admitted = barrier();
+      const events: string[] = [];
+      const reading = streamConversation({
+        conversation_id: conversationId,
+        new_events: [{ type: 'user_input', content: 'Edit', source: 'user', timestamp: 1 }],
+        options: { promptKey: 'default', model_id: 'scripted-test-model' },
+      }, {
+        onUserInputCommitted() { events.push('user_input_committed'); },
+        onEvent(event) {
+          events.push(event.type);
+          store.observeEvent(event);
+          if (event.type === 'run_status' && event.status === 'pending') admitted.release();
+        },
+      }, controller.signal);
+      await Promise.race([Promise.all([admitted.promise, entered.promise]), reading]);
+      expect(events).toEqual(['user_input_committed', 'run_status']);
+      const run = store.snapshotFor(conversationId);
+      expect(resolveComposerRunControl({ run, hasDraft: false, extensionStreaming: false }))
+        .toEqual({ action: 'pause', disabled: false });
+      expect((await harness.flow.getForegroundRunSettlement(conversationId, RunIdSchema.parse(run?.runId))).run)
+        .toMatchObject({ run_id: run?.runId, execution_id: run?.executionId, status: 'running' });
+      if (command === 'pause') await pauseInteractiveRun(conversationId);
+      else await cancelInteractiveRun(conversationId);
+      await reading;
+      const status = command === 'pause' ? 'paused' : 'cancelled';
+      expect(store.snapshotFor(conversationId)).toMatchObject({ status, runId: run?.runId });
+      expect(await harness.runtime.supervisor.peek(RunIdSchema.parse(run?.runId))).toMatchObject({ status });
+      expect(harness.ai.getCalls()).toHaveLength(1);
+      expect(harness.ai.getCalls()[0].request.signal?.aborted).toBe(true);
+      expect(harness.getToolExecutions()).toEqual([]);
+      const { events: facts } = await harness.eventStore.readEvents(conversationId, { limit: 100 });
+      expect(facts.filter(event => event.type === 'user_input')).toHaveLength(1);
+      expect(facts.map(event => event.type)).not.toContain('run_status');
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+
   it('原 run 暂停后继续并取消，累计预算与最后提交的 checkpoint 相同，不再叠加暂停前预算', async () => {
     const entered = barrier();
     const tool = new EditFileTool();

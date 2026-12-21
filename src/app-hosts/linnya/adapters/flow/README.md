@@ -37,15 +37,15 @@ Flow 不负责：
 1. Router 建立当前 HTTP/SSE transport；
 2. FlowOrchestrator 准备 incoming events 与 history；
 3. RunSupervisor 原子注册 start，或 claim 原 wait-user run 的 resume；
-4. Host 打开与 Linnkit runId 相同的 root RunSession；
-5. incoming user input / interaction tool output 先 durable commit；
-6. resume claim 在 incoming commit 后 activate；
-7. Host 绑定正式 `run_id / lane / visibility` 并创建 RuntimeEventPublisher；
+4. Host 绑定正式 `run_id / lane / visibility`、创建 RuntimeEventPublisher，打开同编号的 root RunSession；
+5. incoming user input / interaction tool output 先 durable commit，生产 start 与注册同事务；
+6. resume claim 在提交交互响应时 activate；
+7. Host session 确认用户输入提交后，向持久前台连接发接纳 `run_status`，再分发已提交的输入事实、派发 Runner；
 8. AgentRunner 只在 publisher 前补充 execution-scoped 非路由 metadata（运行错误/重试及对应 child trace 的 `notice_execution_id` 绑定当前 sequencer，供冷重载辨别展示归属，不参与控制或模型上下文），并将该 runtimeEventSink 与基于同一 persistence 队列的 durable commit port 注入 Graph；
 9. Graph 发布的每个 RuntimeEvent 进入 EventBus；
 10. SsePort 与 RunEventPersistence 独立消费同一 envelope；
 11. 生产 Graph 将步骤事实与 checkpoint 同事务提交；drain 成功后先写 completed，再释放恢复输入；awaiting_user 保留原等待断点，Host 此时才写等待态；
-12. Host 发布权威 `run_status`；
+12. Host 在 drain 后发布收尾 `run_status`；
 13. Host 发布 `transport_end`，结束当前 transport 并关闭 EventBus。
 
 首次准备先执行 Agent Registry 的新运行可用性接纳。旧入口可保留 definition 和历史身份，
@@ -53,7 +53,9 @@ Flow 不负责：
 和 incoming facts 提交。resume / continue / persist-only 不执行此检查，仍使用原身份。
 例外是定义已删除的旧版深度研究身份（`RETIRED_DEEP_RESEARCH_AGENT_IDS`）：start 同样以
 `AGENT_NEW_RUN_UNAVAILABLE` 拒绝；continue 与 interaction response 在恢复兼容检查之前取消原根运行并返回
-`AGENT_RETIRED`，HTTP 拒绝体带同名 `error_code`，不换用其它 Agent 续跑。
+`AGENT_RETIRED`，HTTP 拒绝体带同名 `error_code`，不换用其它 Agent 续跑。原运行兼容性检查拒绝时
+`RunRuntimeCompatibilityError` 带 `RUN_RUNTIME_INCOMPATIBLE`，HTTP 控制拒绝体同样带 `error_code`，
+原运行与断点保持暂停。
 
 首次准备通过 Registry 调用可选 `requestAdmission`，接纳规则归具体 Agent；Flow 不判断研究
 或其它业务。接纳后的 Host 请求交给后续冻结，持久化后的准备只刷新 context history，保留原
@@ -160,6 +162,8 @@ RunEventPersistence 的首个写入错误会阻止后续写入；drain 将错误
 
 `user_input_committed` 是 incoming fact durable commit 后的确认，不是新的 RuntimeEvent；它不会再次进入 EventBus 或持久化。
 
+前台运行无需等模型首包即可控制。新发送在 `user_input_committed` 后投影注册状态 `pending`，回答交互在原 run 激活后投影 `running`，无消息继续在恢复暂停运行后直接投影 `running`。三者均在请求模型前携带本次 `run_id / execution_id`。接纳和收尾各用独立事件 ID，避免同一连接去重时丢失收尾。接纳回执只走当前 SSE，不写事件库，不用于仅保存消息或辅助运行。
+
 上下文压缩的 start / end / error 是 SSE-only UI 进度信号，callback 只能发这些 presentation。Context Manager 只创建纯压缩计划与 pending `history_summary` draft；Graph 的 `commit_context_compaction` 在重建 Prompt 通过容量接纳后，先调用 AgentRunner 注入的 `RuntimeEventCommitPort` 完成 routing admission、落盘与 ack，但不 fan-out。成功后 Graph 才发送 `end(summary_id=history_summary.id)`，并通过既有 RuntimeEventPublisher 发布同一摘要事实；persistence consumer 按 fact ID 去重，随后主 Provider 才能执行。Renderer 用该精确 ID 归并 progress 与 durable summary，不按 run 或“最近一条”猜测。提交失败必须形成 `start → error`，不得出现 end、summary 或主调用。durable commit 成功后不可回滚：生产 progress callback 必须 no-throw，SSE transport 失败只记录日志；后续 publisher 异常可以让 execution 失败，但不能再发 summarization error 或删除已提交摘要。
 
 压缩生成、校验或重建失败使用 `llm.context.compaction_failed` / `llm.context.compaction_insufficient` 进入标准 execution settlement，最多结算一份 durable error fact。软阈值失败且原 Prompt 合法时可以继续；严格超限、无可替换区段或提交失败必须阻止主 Provider。Renderer 仍只看到原有摘要进度与 `history_summary`，没有新的工具卡、设置项或交互入口。
@@ -170,7 +174,7 @@ execution 收尾固定分为三层：
 |---|---|---|---|
 | `context_usage_snapshot` | ephemeral RuntimeEvent | LlmNode + execution-scoped Host enrichment | 每次成功 Prompt 后实时刷新；不持久化、不按工具补发 |
 | `run_execution_metrics` | durable RuntimeEvent | execution-settlement feature | 记录 outcome、duration 与最终 context usage，参与实时投影和历史重建 |
-| `run_status` | SSE-only | RunSupervisor / Host session | 在 durable drain 后投影权威 run 状态 |
+| `run_status` | SSE-only | RunSupervisor / Host session | 接纳时提供控制身份，收尾时在 durable drain 后投影权威状态 |
 | `transport_end` | SSE-only | Host session | 关闭当前 execution 连接，不推断 run 终态 |
 
 run admission 前失败使用 `transport_error`；run admission 后失败使用 durable RuntimeEvent `error`。Graph 内部的 `admit_prompt_capacity` 属于已接纳 execution 的 Provider 前容量门禁，超限以 `llm.prompt.input_budget_exceeded` 走后者，不调 Provider、不发成功 `context_usage_snapshot`。Host 和 Renderer 都不得在另一条分支补造业务终态。

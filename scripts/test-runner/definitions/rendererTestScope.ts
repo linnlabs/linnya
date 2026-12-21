@@ -58,5 +58,6 @@ export const RENDERER_HOST_INTEGRATION_TESTS = [
   'apps/renderer/domains/editor/features/Revision/utils/pending/__test__/latexPendingRevision.test.ts',
   'apps/renderer/domains/editor/features/Revision/utils/pending/__test__/annotationSyncWithPending.test.ts',
   'apps/renderer/domains/editor/features/Revision/utils/pending/__test__/linkPendingRevision.test.ts',
+  'apps/renderer/domains/editor/features/Revision/utils/pending/__test__/listInsertPendingRevision.test.ts',
   'apps/renderer/domains/editor/features/Revision/utils/pending/__test__/tablePendingRevision.test.ts',
 ];

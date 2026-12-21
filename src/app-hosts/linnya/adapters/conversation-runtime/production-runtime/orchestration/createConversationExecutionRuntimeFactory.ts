@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
 
 import type { CommandRunnerProcessPort, CommandPermissionSettingsPort } from 'src/domains/commands';
@@ -8,8 +9,8 @@ import {
 } from 'src/app-hosts/linnya/adapters/commands/plugin-cli-launcher';
 import {
   createCommandProductionScope,
-  LINNYA_COMMAND_PRODUCTION_CONSTRUCTION_POLICY,
   resolveCommandRuntimeFacts,
+  resolveLinnyaCommandConstructionPolicy,
   resolvePluginCliClientPath,
   type CommandApprovalHostPort,
   type CommandExecutionPresentationHostPort,
@@ -121,7 +122,7 @@ export function createConversationExecutionRuntimeFactory(input: {
           approvalHost: input.commandApprovalHost,
           commandExecutionAudit: scopeInput.commandExecutionAudit,
           presentationHost: input.commandPresentationHost,
-          constructionPolicy: LINNYA_COMMAND_PRODUCTION_CONSTRUCTION_POLICY,
+          constructionPolicy: resolveLinnyaCommandConstructionPolicy(os.totalmem()),
           runtimeFacts: commandRuntimeFacts,
           runnerProcess: input.commandRunnerProcess,
           artifactStorageRoot: scopeInput.commandArtifactStorageRoot,

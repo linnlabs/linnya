@@ -36,7 +36,7 @@ const steps = Array.from({ length: 3 }, (_, index) => row({
 
 function windowDto(messages: readonly ConversationUiMessage[]): UiMessagesWindowReadyDto {
   return {
-    success: true, conversation_id: CONVERSATION, messages, latest_context_usage: null, leading_turn: null,
+    success: true, conversation_id: CONVERSATION, messages, leading_turn: null,
     foldable_turn_ids: ['user-long'], has_more_before: false, has_more_after: false, revision: 4, citation_dependencies: {},
   };
 }

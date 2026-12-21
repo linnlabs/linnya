@@ -89,7 +89,12 @@ not as ordinary files on disk; use formal document tools to read or change them.
 maps to the current conversation directory; file:/// identifies an absolute host file. These
 spaces do not synchronize automatically. Do not search application storage or databases for
 Workspace documents. /tmp is shared across conversations and is outside Linnya's conversation
-cleanup; prefer the current directory unless the user requests another permitted location.`;
+cleanup; prefer the current directory unless the user requests another permitted location.
+
+On macOS, commands at the standard permission level can write only inside this conversation's
+work directory. Anywhere else, including /tmp, fails with "Operation not permitted". The permission
+level causes this, so rewording the command or retrying does not help: write inside the work
+directory, or tell the user that this location needs full access for the conversation.`;
 
   readonly parameters: ToolParameterSchema = {
     type: 'object',

@@ -1,6 +1,7 @@
 import { createDefaultMarkdownDocument } from '../../document-lifecycle';
 import { importPendingMarkdownRootBlock } from './importPendingMarkdownRootBlock';
 import { preparePendingReplacements } from './preparePendingReplacements';
+import { projectRemainingListMarkdown } from '../functions/markdownPreviewBlocks';
 import {
   assertRevisionFreeBaseline,
   prepareEditorRevisionCommit,
@@ -36,6 +37,7 @@ import {
   applyAcceptedPendingsToDocument,
   applyRejectedPendingsToDocument,
   isMarkdownDocJson,
+  parsePendingMetadata,
 } from '../functions/pendingRevisionApplyRules';
 
 type CommittedMarkdownRevision = MarkdownRevisionSnapshot & { content: MarkdownDocJson };
@@ -102,21 +104,19 @@ export class PendingRevisionApplyService {
       { readonly markdown: string; readonly metadata: PendingRevisionMetadata }
     >();
     if (decision?.mode === 'resolve' && decision.remainingMarkdown !== null) {
-      const imported = await importPendingMarkdownRootBlock(
-        decision.remainingMarkdown,
-        this.importer
-      );
-      for (const pending of selected)
-        remaining.set(
-          pending.id,
-          this.markdownService.prepareRemainingReferenceRevision(
-            request.documentId,
-            baseline,
-            pending,
-            { type: 'doc', content: imported ? [imported] : [] },
-            decision.remainingMarkdown
-          )
+      for (const pending of selected) {
+        const imported = await importPendingMarkdownRootBlock(
+          decision.remainingMarkdown, this.importer, parsePendingMetadata(pending.meta_json),
         );
+        const preparedRemaining = this.markdownService.prepareRemainingReferenceRevision(
+          request.documentId, baseline, pending,
+          { type: 'doc', content: imported ? [imported] : [] }, decision.remainingMarkdown,
+        );
+        remaining.set(pending.id, {
+          ...preparedRemaining,
+          markdown: projectRemainingListMarkdown(baseline, initial.pendings, pending.target_block_id, preparedRemaining),
+        });
+      }
     }
 
     return this.commitPrepared({ request, initial, baseline, selected, decision, replaced, prepared, remaining }, onChange);

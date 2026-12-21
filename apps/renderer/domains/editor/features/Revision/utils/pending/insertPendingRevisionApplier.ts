@@ -79,7 +79,8 @@ export async function applyInsertPendingRevision(
     operation: 'applyInsertPendingRevision',
     blockId,
     listSeparatorBefore: parsed.metadata?.listSeparatorBefore,
-        documentReferenceBindings: readPendingDocumentReferenceBindings(parsed.metadata),
+    listLevel: parsed.metadata?.listLevel,
+    documentReferenceBindings: readPendingDocumentReferenceBindings(parsed.metadata),
     hydration: hydrationPrepared.hydration,
   })
   const { source: resolutionSource } = resolution
@@ -304,7 +305,8 @@ export async function batchApplyInsertPendingRevisions(
       operation: 'batchApplyInsert',
       blockId,
       listSeparatorBefore: parsed.metadata?.listSeparatorBefore,
-        documentReferenceBindings: readPendingDocumentReferenceBindings(parsed.metadata),
+      listLevel: parsed.metadata?.listLevel,
+      documentReferenceBindings: readPendingDocumentReferenceBindings(parsed.metadata),
       hydration: hydrationPrepared.hydration,
     })
     const { source: resolutionSource } = resolution

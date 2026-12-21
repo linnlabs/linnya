@@ -58,6 +58,21 @@ async function read(args: Record<string, unknown>) {
 }
 
 describe('text metrics follow actual saved current projection', () => {
+  it('编号列表保留三格缩进，edit_file 可直接用写入原文替换，读写计量一致', async () => {
+    const locator = 'workspace:/nested.md';
+    const content = '1. 甲\n   - 子项一\n2. 乙';
+    const created = WorkspaceWriteFileResultSchema.parse(JSON.parse(await writer.run({ locator, content }, context)));
+    const next = content.replace('子项一', '子项一改');
+    const edited = WorkspaceEditFileResultSchema.parse(JSON.parse(await editor.run({
+      locator, old_string: content, new_string: next,
+    }, context)));
+    expect(created.data.text_metrics?.characters).toBe(content.length);
+    expect(edited.data.text_metrics?.characters).toBe(next.length);
+    const current = await read({ locator });
+    expect(current.observation).toContain('   - 子项一改');
+    expect(current.data).toMatchObject({ text_metrics: { full_text: edited.data.text_metrics } });
+  });
+
   it('创建、pending编辑、接受与撤回使用实际规范化全文，Unicode码点不等于UTF-16或字词数', async () => {
     // 尾换行会被规范化，列表保持紧凑；扩展汉字、emoji、组合音标分别覆盖不同计量。
     const created = WorkspaceWriteFileResultSchema.parse(JSON.parse(await writer.run({

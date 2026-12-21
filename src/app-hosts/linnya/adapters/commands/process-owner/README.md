@@ -16,6 +16,7 @@ process-owner/
 │   └── localCommandExecutionOwnerError.ts
 ├── functions/
 │   ├── createLocalCommandExecutionEntry.ts
+│   ├── createLocalCommandStartQueue.ts  # 运行名额与先来先得的排队
 │   ├── createLocalCommandTerminalReplayRegistry.ts
 │   └── resolveLocalCommandProcessTarget.ts
 ├── orchestration/
@@ -51,7 +52,9 @@ PID、Job、PGID、Utility generation 和内部路径不进入 Agent observation
 
 ```text
 reserved
-  └─ approval settled → prepared
+  └─ approval settled → claimAndStart
+       ├─ 有空名额 → prepared
+       └─ 名额已满 → queued → 轮到后 prepared
 prepared
   └─ claimAndStart → running
 running
@@ -68,8 +71,10 @@ draining
 
 1. `reserve` 只写内存 entry，不创建 OS 资源。
 2. 上层完成 admission、授权和必要的审批记忆后调用 `prepare`。
-3. `claimAndStart` 一次性检查 owner generation、conversation admission 和 entry 状态，然后安装 runtime observers 并允许 spawn。
+3. `claimAndStart` 一次性检查 owner generation、conversation admission 和 entry 状态；运行名额已满时先排队，取得名额后才安装 runtime observers 并允许 spawn。名额规则见 [Process Control](../../../../../domains/commands/features/process-control/README.md#运行名额)。
 4. claim 之后的任何失败都必须带着“是否已经启动”的事实返回，不能把已启动的进程伪装成未启动。
+
+活动记录只能经 `removeActiveEntry` 移除，它同时撤下排队项并让下一条补位；绕开它直接删 entry 会让排队的命令一直等到到期。停止失败的命令会留在活动记录里继续占名额，因为它的进程可能还活着。
 
 删除屏障建立后，新的 reserve/claim/control/publish 都拒绝。迟到消息按 generation 和 entry 状态丢弃，但要保留可诊断的原因。
 
@@ -96,4 +101,4 @@ owner 只保存小型 observation cursor、状态和 terminal projection；完�
 
 ## 9. 测试门禁
 
-必须覆盖 reservation 与 approval 竞态、双重 claim、跨对话 handle、cancel/wait 并发、root run 结束、删除屏障、迟到 terminal、重复 terminal、replay 上限和长会话清理。测试要穿过真实 owner + runtime 组合；只 mock `ChildProcess` 不能证明 ownership 合同。
+必须覆盖 reservation 与 approval 竞态、名额排队的顺序与撤下、双重 claim、跨对话 handle、cancel/wait 并发、root run 结束、删除屏障、迟到 terminal、重复 terminal、replay 上限和长会话清理。测试要穿过真实 owner + runtime 组合；只 mock `ChildProcess` 不能证明 ownership 合同。

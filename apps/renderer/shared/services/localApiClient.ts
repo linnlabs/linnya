@@ -4,6 +4,11 @@ interface LocalApiSession {
   readonly baseUrl: string;
 }
 
+interface LocalApiRequestInit extends RequestInit {
+  /** 响应会持续占用连接，需与普通请求隔离。 */
+  readonly longStream?: boolean;
+}
+
 const API_HTTP_HOST = '127.0.0.1';
 
 let apiSession: LocalApiSession | null = null;
@@ -54,34 +59,32 @@ function isSameApiSession(left: LocalApiSession, right: LocalApiSession): boolea
   return left.port === right.port && left.token === right.token;
 }
 
-function isAbortError(error: unknown): boolean {
-  return error instanceof DOMException && error.name === 'AbortError';
-}
-
-function buildLocalApiUrl(input: RequestInfo | URL, session: LocalApiSession): string | URL {
+function buildLocalApiUrl(input: RequestInfo | URL, session: LocalApiSession, hostname: string): string {
   const rawUrl = input instanceof Request ? input.url : input;
   const url = new URL(rawUrl, session.baseUrl);
-  if (url.hostname !== API_HTTP_HOST && url.hostname !== 'localhost') return rawUrl;
+  // 长流使用独立的回环子域。鉴权请求只能发往本次会话，不能原样放行外部地址。
+  if (url.hostname !== API_HTTP_HOST && url.hostname !== 'localhost' && !url.hostname.endsWith('.localhost')) {
+    throw new Error('Local API requests require a local address');
+  }
 
   url.protocol = 'http:';
-  url.hostname = API_HTTP_HOST;
+  url.hostname = hostname;
   url.port = String(session.port);
   return url.toString();
-}
-
-function buildApiFetchInput(input: RequestInfo | URL, session: LocalApiSession): RequestInfo | URL {
-  const url = buildLocalApiUrl(input, session);
-  return input instanceof Request ? new Request(url, input) : url;
 }
 
 async function fetchWithApiSession(
   input: RequestInfo | URL,
   init: RequestInit,
   session: LocalApiSession,
+  hostname: string,
 ): Promise<Response> {
+  const url = buildLocalApiUrl(input, session, hostname);
+  const target = input instanceof Request ? new Request(url, input) : url;
   const headers = new Headers(init.headers);
   headers.set('X-API-Token', session.token);
-  return fetch(buildApiFetchInput(input, session), { ...init, headers });
+  // 自动重定向会将自定义令牌头转发到未经本地地址校验的目标。
+  return fetch(target, { ...init, headers, redirect: 'error' });
 }
 
 /** 获取 Electron 主进程托管的本地 HTTP API 地址。 */
@@ -96,25 +99,28 @@ export async function getApiBaseUrl(): Promise<string> {
  */
 export async function apiFetch(
   input: RequestInfo | URL,
-  init: RequestInit = {},
+  { longStream, ...init }: LocalApiRequestInit = {},
 ): Promise<Response> {
+  // Chromium 限制同一主机和端口的 HTTP/1.1 连接数，长流占满后普通请求的 CORS 预检也会排队。
+  // 每条流独用一个回环主机名，普通请求保留原连接组。刷新会话时仍按最新端口和令牌重试。
+  const hostname = longStream ? `stream-${crypto.randomUUID()}.localhost` : API_HTTP_HOST;
   const session = await fetchApiSessionFromMainProcess();
   try {
-    const response = await fetchWithApiSession(input, init, session);
+    const response = await fetchWithApiSession(input, init, session, hostname);
     if (response.status !== 401) return response;
 
     const refreshedSession = await fetchApiSessionFromMainProcess(true);
     return isSameApiSession(session, refreshedSession)
       ? response
-      : fetchWithApiSession(input, init, refreshedSession);
+      : fetchWithApiSession(input, init, refreshedSession, hostname);
   } catch (error) {
-    if (isAbortError(error)) throw error;
+    if (!(error instanceof TypeError)) throw error;
 
     const refreshedSession = await fetchApiSessionFromMainProcess(true);
-    if (!(error instanceof TypeError) || isSameApiSession(session, refreshedSession)) {
+    if (isSameApiSession(session, refreshedSession)) {
       throw error;
     }
-    return fetchWithApiSession(input, init, refreshedSession);
+    return fetchWithApiSession(input, init, refreshedSession, hostname);
   }
 }
 
@@ -138,7 +144,7 @@ export async function apiMultipartPost(
     const xhr = new XMLHttpRequest();
     const abort = (): void => xhr.abort();
     const cleanup = (): void => options.signal?.removeEventListener('abort', abort);
-    xhr.open('POST', new URL(path, session.baseUrl).toString());
+    xhr.open('POST', buildLocalApiUrl(path, session, API_HTTP_HOST));
     xhr.setRequestHeader('X-API-Token', session.token);
     xhr.responseType = 'json';
     xhr.timeout = 180_000;

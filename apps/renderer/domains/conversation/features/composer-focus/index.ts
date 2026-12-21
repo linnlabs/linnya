@@ -1,1 +1,6 @@
-export { registerComposerInputFocus, focusRegisteredComposerInput } from './ports/composerFocusPort';
+export {
+  focusRegisteredComposerInput,
+  offerComposerInputFocus,
+  registerComposerInputFocus,
+  takeOfferedComposerInputFocus,
+} from './ports/composerFocusPort';

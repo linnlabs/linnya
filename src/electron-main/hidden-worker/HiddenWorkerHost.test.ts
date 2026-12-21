@@ -152,7 +152,9 @@ function createHost(input: {
     }),
     parseResponsePayload: (payload: unknown) => ({ requestId: 'unused', response: payload }),
     parseReadyPayload: () => undefined,
-    createBrowserWindow: () => window,
+    createBrowserWindow: () => window.isDestroyed()
+      ? new FakeWindow(ipcMain, 'worker:ready', input.autoReady)
+      : window,
     ipcMain,
     renderViewport: input.renderViewport,
     readDisplayScaleFactor: () => 2,
@@ -266,6 +268,35 @@ describe('HiddenWorkerHost cancellation', () => {
       { channel: 'worker:cancel', payload: { requestId: 'request-timeout' } },
     ]);
     await fixture.host.dispose();
+  });
+});
+
+describe('HiddenWorkerHost render-process-gone after ready', () => {
+  it('ready 后进程退出会拒绝挂起请求并回收旧窗', async () => {
+    const { host, window } = createHost({ supportsCancellation: false });
+    await host.ensureReady();
+    const invocation = host.invoke({ requestId: 'pending-1' });
+    await vi.waitFor(() => expect(window.webContents.sent).toHaveLength(1));
+
+    const crash = () => window.webContents.emit('render-process-gone', undefined, { reason: 'crashed', exitCode: 11 });
+    crash();
+    await expect(invocation).rejects.toThrow('Hidden worker renderer exited');
+    expect(window.isDestroyed()).toBe(true);
+
+    const successor = await host.ensureReady();
+    crash();
+    expect(successor.isDestroyed()).toBe(false);
+    expect(await host.ensureReady()).toBe(successor);
+    await host.dispose();
+  });
+
+  it('ready 前进程退出也保留崩溃原因并关闭窗口', async () => {
+    const { host, window } = createHost({ supportsCancellation: false, autoReady: false });
+    const ready = host.ensureReady();
+    window.webContents.emit('render-process-gone', undefined, { reason: 'crashed', exitCode: 11 });
+    await expect(ready).rejects.toThrow('Hidden worker crashed before ready');
+    expect(window.isDestroyed()).toBe(true);
+    await host.dispose();
   });
 });
 

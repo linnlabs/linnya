@@ -1,3 +1,4 @@
+import type { ConversationUserMessagePayload } from '@app/schemas';
 import type {
   AnswerMessage,
   BaseMessage,
@@ -23,6 +24,7 @@ interface IndexedWindowRow {
 }
 
 export interface MergeWindowAndLiveMessagesOptions {
+  readonly hasMoreBefore?: boolean;
   readonly hasMoreAfter?: boolean;
   /** 当前窗口已在无 reader 的同一 transport 代次完成正式同步。 */
   readonly preferDurableTools?: boolean;
@@ -50,7 +52,9 @@ export function mergeWindowAndLiveMessages(
   }
 
   const mergedMessages = sortedRows.map(row => row.message);
-  const liveOnly: BaseMessage[] = [];
+  /** 还不知道该放在哪一行之前的 live-only 消息；遇到下一条窗口里有的消息时才定下来。 */
+  let liveOnly: BaseMessage[] = [];
+  const liveOnlyBefore = new Map<number, BaseMessage[]>();
   const conflicts: MergeWindowAndLiveResult['conflicts'][number][] = [];
 
   for (const live of liveMessages) {
@@ -61,6 +65,13 @@ export function mergeWindowAndLiveMessages(
     if (!match) {
       liveOnly.push(live);
       continue;
+    }
+    if (liveOnly.length > 0) {
+      // 排在窗口第一行之前的，属于还没加载的更早历史，往前翻页时会读到。
+      if (match.index > 0 || options.hasMoreBefore !== true) {
+        liveOnlyBefore.set(match.index, [...(liveOnlyBefore.get(match.index) ?? []), ...liveOnly]);
+      }
+      liveOnly = [];
     }
 
     const conflict = findWindowLiveMessageConflictForPair(match.row.message, live);
@@ -73,14 +84,20 @@ export function mergeWindowAndLiveMessages(
   }
 
   /**
-   * 当历史窗口尾部不是会话真实尾部时，liveOnly 与窗口之间存在一段未加载消息。
-   * 这时只能让 live 覆盖窗口内已有行，不能把 liveOnly 接到窗口尾部伪造成连续列表。
+   * 窗口刷新时会跳过收起轮次的过程行，而实时投影仍留着它们。这些行要按实时列表自己的先后放回原处：
+   * 一律接到末尾的话，前一轮的过程会落进后面那一轮。
+   *
+   * 走到这里还没放下的，是比窗口更新的尾部。当历史窗口尾部不是会话真实尾部时，它们与窗口之间存在
+   * 一段未加载消息，只能让 live 覆盖窗口内已有行，不能接到窗口尾部伪造成连续列表。
    */
+  const messages = liveOnlyBefore.size === 0
+    ? mergedMessages
+    : mergedMessages.flatMap((message, index) => [...(liveOnlyBefore.get(index) ?? []), message]);
   const tailMessages = options.hasMoreAfter === true ? [] : liveOnly;
 
   const result = {
     rows: sortedRows,
-    messages: [...mergedMessages, ...tailMessages],
+    messages: [...messages, ...tailMessages],
     conflicts,
   };
   if (shouldRecordPerf) {
@@ -187,8 +204,18 @@ function mergeUserMessage(windowMessage: UserMessage, livePatch: UserMessage): U
     ...mergeCommonFields(windowMessage, livePatch),
     role: 'user',
     type: 'user_input',
-    metadata: { ...(windowMessage.metadata ?? {}), ...(livePatch.metadata ?? {}) },
+    metadata: mergeUserMetadata(windowMessage.metadata ?? {}, livePatch.metadata ?? {}),
   };
+}
+
+/**
+ * 一轮的结算写在用户消息上，等用户回答时先记一次，答完跑完再记一次。在别的窗口作答，或实时连接中途断开时，
+ * 本窗口只有前一次，后一次由历史带回来；让旧的盖回去，这一轮就一直显示成还在等回答。
+ */
+function mergeUserMetadata<T extends Pick<ConversationUserMessagePayload, 'agent_work'>>(durable: T, live: T): T {
+  const settledLater = durable.agent_work !== undefined && live.agent_work !== undefined
+    && durable.agent_work.ended_at > live.agent_work.ended_at;
+  return settledLater ? { ...live, ...durable } : { ...durable, ...live };
 }
 
 function mergeThoughtMessage(windowMessage: ThoughtMessage, livePatch: ThoughtMessage): ThoughtMessage {

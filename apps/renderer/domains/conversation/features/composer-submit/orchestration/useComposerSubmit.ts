@@ -26,7 +26,7 @@ export function useComposerSubmit(input: {
   readonly chatFlow: Pick<ReturnType<typeof useChatFlowOrchestrator>, 'sendChatMessage'>;
   readonly runSteering: ReturnType<typeof useRunSteering>;
   readonly composerReferences: ReturnType<typeof useComposerReferences>;
-  readonly imageDraftStore: ReturnType<typeof useConversationImageAttachmentDrafts>['store'];
+  readonly imageDraftItems: ReturnType<typeof useConversationImageAttachmentDrafts>['items'];
   readonly activeInputExtension: Readonly<Ref<HostConversationInputExtension | null>>;
   /** 编辑器里当前可发送的纯文本（保留换行）。 */
   readonly readPlainText: () => string;
@@ -42,7 +42,7 @@ export function useComposerSubmit(input: {
     chatFlow,
     runSteering,
     composerReferences,
-    imageDraftStore,
+    imageDraftItems,
     activeInputExtension,
     isSubmissionStarting,
   } = input;
@@ -57,7 +57,7 @@ export function useComposerSubmit(input: {
       if (!conversationId) return;
       try {
         if (input.primaryAction.value === 'pause') await pauseInteractiveRun(conversationId);
-        else await continueInteractiveRun(conversationId, useConversationProjectionActions().handleSseEvent);
+        else await continueInteractiveRun(conversationId, useConversationProjectionActions());
       } catch (error) {
         console.error('[AiAssistantInput] 运行控制失败:', error);
       }
@@ -69,12 +69,14 @@ export function useComposerSubmit(input: {
       // 运行中：发出的是插话，等这一批工具做完后交给正在运行的这次回复。
       const steerText = input.readPlainText().replace(/\r\n/g, '\n').trimEnd();
       if (steerText.trim().length === 0) return;
+      const draftOwner = assistantStore.composerDraftOwner;
       input.clearComposerDraft();
       try {
         await runSteering.submit(steerText);
       } catch (error) {
         console.error('[AiAssistantInput] 插话失败:', error);
-        assistantStore.setInputText(steerText);
+        // 等待期间可能已经切到别的对话，放回发起插话的那一份。
+        assistantStore.setInputText(steerText, draftOwner);
       }
       return;
     }
@@ -85,7 +87,7 @@ export function useComposerSubmit(input: {
     const rawText = input.readPlainText();
     const normalizedText = rawText.replace(/\r\n/g, '\n');
     const message = normalizedText.trimEnd();
-    const imageSubmission = createConversationImageDraftSubmissionSnapshot(imageDraftStore.items);
+    const imageSubmission = createConversationImageDraftSubmissionSnapshot(imageDraftItems.value);
 
     // 在清空之前快照当前扩展与引用，确保结构化 userQuote 不因清空 composer 丢失。
     const extensionSnapshot = activeInputExtension.value;
@@ -114,7 +116,7 @@ export function useComposerSubmit(input: {
         await executeConversationInputExtensionSubmit({
           extension: extensionSnapshot,
           payload: extensionSubmitPayload,
-          clearDraftAfterStart: input.clearComposerDraft,
+          clearDraftAfterStart: () => input.clearComposerDraft(),
         });
       } else {
         await chatFlow.sendChatMessage(

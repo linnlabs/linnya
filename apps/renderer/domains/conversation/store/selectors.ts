@@ -86,6 +86,7 @@ export function useConversationSelectors(conversationState: ReturnType<typeof us
       && messageWindowStore.rows.length > 0
     ) {
       return aggregateCommandExecutionMessages(mergeWindowAndLiveMessages(messageWindowStore.rows, liveMessages, {
+        hasMoreBefore: messageWindowStore.hasMoreBefore,
         hasMoreAfter: messageWindowStore.hasMoreAfter,
         preferDurableTools: messageWindowStore.detachedRefreshGeneration
           === interactiveRunStore.transportGenerationFor(activeConversationId.value)

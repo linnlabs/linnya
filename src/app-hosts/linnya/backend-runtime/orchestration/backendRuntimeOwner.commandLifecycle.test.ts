@@ -33,6 +33,18 @@ vi.mock('../../../../electron-main/services/qdrantManager', () => ({
 }));
 
 import { createRegisteredPluginVectorRuntime } from '../../plugin-registry/pluginVectorRuntimeFactory';
+import type { BackendPluginCliRegistration } from '../../plugin-registry/registry';
+import { createPluginRemoteWork } from '../../../../features/plugins/install/orchestration/createPluginRemoteWork';
+import {
+  acquireBackendPluginCliInvocation,
+  activateDesiredBackendPluginClis,
+  clearBackendPluginClisForTests,
+  settlePluginCliBeforeRestart,
+} from '../../plugin-registry/pluginCliInvocationRuntime';
+import {
+  clearSyncedBackendPluginRuntimeEffectsForTests,
+  syncBackendPluginRuntimeEffects,
+} from '../../plugin-registry/runtimeEffectRuntime';
 import { QueueManager } from '../../../../infra/task-queue/queues';
 import { QdrantManager } from '../../../../electron-main/services/qdrantManager';
 import { ServiceInitializer } from '../../../../electron-main/services/serviceInitializer';
@@ -154,6 +166,92 @@ describe('BackendRuntimeOwner command owner lifecycle', () => {
     await manager.stop();
     expect(order).toEqual(['maintenance', 'api', 'command', 'sandbox', 'queue']);
     await expect(manager.start(BACKEND_CONFIGURATION)).rejects.toThrow('App 运行时已经结束');
+  });
+
+  it('退出先停接单，等待命令、沙箱和插件 CLI，释放失败由关停阶段接收', async ({ onTestFinished }) => {
+    const manager = new TestBackendRuntimeOwner();
+    const events: string[] = [];
+    const registration: BackendPluginCliRegistration = {
+      pluginId: 'demo',
+      cli: { prepare: () => ({ status: 'completed', result: { exitCode: 0, stdout: '', stderr: '' } }) },
+    };
+    activateDesiredBackendPluginClis([registration]);
+    const invocation = acquireBackendPluginCliInvocation(registration);
+    if (!invocation) throw new Error('未建立在途调用');
+    onTestFinished(async () => {
+      invocation.release();
+      await clearBackendPluginClisForTests();
+      await clearSyncedBackendPluginRuntimeEffectsForTests();
+    });
+    invocation.signal.addEventListener('abort', () => events.push('cancel'));
+    let first = true;
+    await syncBackendPluginRuntimeEffects([{
+      pluginId: 'demo',
+      effect: {
+        id: 'fixture',
+        activate() {},
+        beginDeactivation() { events.push('begin'); },
+        async deactivate(reason) {
+          events.push('release:' + reason);
+          if (first) {
+            first = false;
+            throw new Error('插件收尾失败');
+          }
+        },
+      },
+    }]);
+    vi.spyOn(manager.getApiServer(), 'stop').mockImplementation(async () => {
+      await new Promise(resolve => setImmediate(resolve));
+      events.push('http');
+    });
+    manager.registerCommandOwnerLifecycle({
+      hasExecutingCommands: () => true,
+      async endOwnerAndWait() { events.push('command'); },
+    });
+    manager.registerSandboxOwnerLifecycle({ async endOwnerAndWait() { events.push('sandbox'); } });
+    vi.spyOn(QueueManager.getInstance(), 'shutdown').mockImplementation(async () => { events.push('queue'); });
+
+    const stopped = expect(manager.stop()).rejects.toThrow(BackendRuntimeShutdownError);
+    await vi.waitFor(() => expect(events).toContain('queue'));
+    expect(events).toEqual(['begin', 'cancel', 'http', 'command', 'sandbox', 'queue']);
+    expect(acquireBackendPluginCliInvocation(registration)).toBeUndefined();
+    invocation.release();
+    await stopped;
+    expect(events[events.length - 1]).toBe('release:host-shutdown');
+    await syncBackendPluginRuntimeEffects([]);
+    expect(events.slice(-2)).toEqual(['release:host-shutdown', 'release:host-shutdown']);
+  });
+
+  it('升级已暂存时，先停插件发布，再由下载 owner 的退出信号结束在途 CLI', async () => {
+    const manager = new TestBackendRuntimeOwner();
+    const downloads = createPluginRemoteWork();
+    manager.registerPluginRemoteWork(downloads);
+    manager.registerSandboxOwnerLifecycle({ async endOwnerAndWait() {} });
+    const events: string[] = [];
+    const registration: BackendPluginCliRegistration = {
+      pluginId: 'staged',
+      cli: { prepare: () => ({ status: 'completed', result: { exitCode: 0, stdout: '', stderr: '' } }) },
+    };
+    activateDesiredBackendPluginClis([registration]);
+    const lease = acquireBackendPluginCliInvocation(registration);
+    if (!lease) throw new Error('未建立在途调用');
+    lease.signal.addEventListener('abort', () => {
+      events.push('cancel');
+      lease.release();
+    });
+    await syncBackendPluginRuntimeEffects([{
+      pluginId: registration.pluginId,
+      effect: {
+        id: 'staged',
+        activate() {},
+        beginDeactivation() { events.push('begin'); },
+        deactivate() { events.push('release'); },
+      },
+    }]);
+    const waiting = downloads.run(signal => settlePluginCliBeforeRestart(registration.pluginId, signal));
+    await manager.stop();
+    await waiting;
+    expect(events).toEqual(['begin', 'cancel', 'release']);
   });
 
   it('是否有执行中的命令只读取命令 owner，不受 Sandbox owner 影响', () => {

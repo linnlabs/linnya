@@ -6,8 +6,9 @@ import { alignMarkdownAnnotationComments } from '../functions/alignMarkdownAnnot
 
 import { v4 as uuidv4 } from 'uuid';
 import { generateRefId } from '../../../../../shared/utils/refIdGenerator';
-import type { PendingRevisionMetadata } from '../../pending-revisions';
-import { importPendingMarkdownRootBlock } from '../../pending-revisions';
+import {
+  importPendingMarkdownRootBlock, parsePendingMetadata, resolvePendingOperation, type PendingRevisionMetadata,
+} from '../../pending-revisions';
 import { buildMarkdownCitationReadProjection } from '../../document-read';
 import { planMarkdownBlocks } from '../../normalization';
 import { countMarkdownTextCharacters, serializeMarkdownBlocks, type FlattenedMarkdownBlock } from '../../../shared';
@@ -171,18 +172,20 @@ export async function writeMarkdownDocumentFromText(params: {
   const baseline = buildMarkdownCitationReadProjection({
     content: projectedContent, pendings: [], viewMode: 'original', includeAnnotations: false,
   });
-  const pendingByBlock = new Map(pendings.map(pending => [pending.target_block_id, pending]));
+  const pendingOperations = new Map(pendings.map(pending => [
+    pending.target_block_id, pending.operation ?? resolvePendingOperation(pending, parsePendingMetadata(pending.meta_json)),
+  ]));
   const currentByBlock = new Map(currentBlocks.map(block => [block.blockId, block]));
   const steps = planMarkdownBlockWrites({
     candidates: baseline.baseBlocks.map(block => ({
       block,
-      currentText: currentByBlock.get(block.blockId)?.text ?? block.text,
-      currentListSeparatorBefore: currentByBlock.get(block.blockId)?.listSeparatorBefore,
-      pending: pendingByBlock.get(block.blockId),
+      current: currentByBlock.get(block.blockId) ?? block,
+      pendingOperation: pendingOperations.get(block.blockId),
     })),
     markdown: targetBlocks,
     comparison: targetComparisonBlocks,
     listSeparators: planned.listSeparators,
+    listLevels: planned.listLevels,
   });
 
   const annotationChanges = planMarkdownFileAnnotationChanges({
@@ -200,6 +203,7 @@ export async function writeMarkdownDocumentFromText(params: {
     ...(imageWrites.has(index) ? { image: imageWrites.get(index)?.image } : {}),
     ...(planned.docJson?.content[index]?.content?.[0]?.type === 'htmlBlock' ? { blockType: 'html' } : {}),
     listSeparatorBefore: planned.listSeparators[index] ?? null,
+    listLevel: planned.listLevels[index],
   });
 
   // 单块序列化并不天然保证再解析仍是一块。逐条准入最终将入库的 Markdown，任何失败均早于正文/Pending 写入。

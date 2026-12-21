@@ -88,15 +88,6 @@ export const ConversationContextUsageSchema = z.object({
 });
 export type ConversationContextUsage = z.infer<typeof ConversationContextUsageSchema>;
 
-/** 窗口外的最新成功 Prompt 依赖；不把来源用户消息塞回可视窗口或 live 槽。 */
-export const ConversationContextUsageSourceSchema = z.object({
-  user_message_id: ConversationMessageIdSchema,
-  sort_seq: z.number().int().positive(),
-  timestamp: z.number().finite(),
-  usage: ConversationContextUsageSchema,
-}).strict();
-export type ConversationContextUsageSource = z.infer<typeof ConversationContextUsageSourceSchema>;
-
 /**
  * 窗口第一行之前最近的一轮：它的用户消息身份与运行结算。
  * 历史窗口常从一轮的中段开始（长运行只加载尾部），这一轮是否正常结束、用了多久写在窗口外的用户消息上；

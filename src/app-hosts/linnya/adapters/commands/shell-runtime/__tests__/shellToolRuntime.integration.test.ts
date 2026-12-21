@@ -1,14 +1,13 @@
 import type { ModelPurposeSnapshot } from '@app/schemas';
 import { randomUUID } from 'node:crypto';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CommandAgentRunIdSchema,
   CommandApprovalReplyV1Schema,
   CommandApprovalReplySubmissionV1Schema,
   CommandControlToolCallIdSchema,
   CommandConversationIdSchema,
-  CommandExecutionIdentitySchema,
   CommandLaunchEnvironmentV1Schema,
   CommandResolvedShellV1Schema,
   CommandRunPermissionSnapshotV1Schema,
@@ -638,30 +637,69 @@ describe('ShellToolRuntime production orchestration', () => {
     expect(f.launches).toHaveLength(0);
   });
 
-  it('App 四个 reservation 已满时投影稳定 capacity_unavailable，且不进入审批或启动', async () => {
-    const f = fixture({ immediate: true });
-    const ownerGenerationId = f.owner.readActivitySnapshot().generationId;
-    const bindings = Array.from({ length: 4 }, (_, index) => {
-      const reservation = f.owner.reserve({
-        identity: CommandExecutionIdentitySchema.parse({
-          conversation_id: CONVERSATION_ID,
-          agent_run_id: 'capacity-existing-run',
-          origin_tool_call_id: `capacity-existing-call-${index}`,
-          command_execution_id: `command_execution_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4f0${index}`,
-          owner_generation_id: ownerGenerationId,
-          created_at_ms: NOW,
-        }),
-        mode: 'pipe',
-      });
-      if (reservation.status !== 'reserved') throw new Error('capacity fixture must reserve');
-      return reservation.binding;
+  it('多条命令停在等用户批准时，其余命令照常完成', async () => {
+    const decision = deferred<CommandApprovalResponse>();
+    const f = fixture({
+      immediate: true,
+      approval: {
+        async request() { return decision.promise; },
+        async settle() {},
+      },
     });
+    // 四条等批准已经等于运行上限，修复前第五条起会被直接拒绝。
+    const awaiting = Array.from({ length: 4 }, (_, index) => f.runtime.executeShell(
+      shellRequest({ command: `rm -r old-output-${index}`, runId: `run-awaiting-${index}` }),
+    ));
+    await vi.waitFor(() => expect(f.owner.readActivitySnapshot().reservedCount).toBe(4));
 
-    await expect(f.runtime.executeShell(shellRequest({ command: 'printf fifth' })))
-      .resolves.toMatchObject({ status: 'rejected', code: 'capacity_unavailable' });
-    expect(f.lifecycle).toEqual(['admission']);
-    expect(f.launches).toHaveLength(0);
-    for (const binding of bindings) f.owner.release(binding);
+    const others = await Promise.all(Array.from({ length: 6 }, (_, index) => (
+      f.runtime.executeShell(shellRequest({ command: `printf ${index}`, runId: `run-other-${index}` }))
+    )));
+    expect(others.map(result => result.status)).toEqual(Array(6).fill('completed'));
+
+    decision.resolve({ status: 'invalidated', reason: 'run_cancelled' });
+    expect((await Promise.all(awaiting)).map(result => result.status))
+      .toEqual(Array(4).fill('rejected'));
+    expect(f.owner.readActivitySnapshot().reservedCount).toBe(0);
+  });
+
+  it('名额满时第五条命令排队，前面的命令结束后自动启动', async () => {
+    const f = fixture();
+    const running = await Promise.all(Array.from({ length: 4 }, (_, index) => (
+      f.runtime.executeShell(shellRequest({ command: `sleep ${index}`, runId: `run-${index}` }))
+    )));
+    expect(running.map(result => result.status)).toEqual(Array(4).fill('running'));
+
+    const fifth = f.runtime.executeShell(shellRequest({ command: 'printf fifth', runId: 'run-fifth' }));
+    await vi.waitFor(() => expect(f.owner.readActivitySnapshot().queuedCount).toBe(1));
+    expect(f.launches).toHaveLength(4);
+
+    await f.owner.stopAgentRunAndWait({
+      conversationId: CommandConversationIdSchema.parse(CONVERSATION_ID),
+      agentRunId: CommandAgentRunIdSchema.parse('run-0'),
+    });
+    await expect(fifth).resolves.toMatchObject({ status: 'running' });
+    expect(f.launches).toHaveLength(5);
+    await f.owner.endAndWait();
+  });
+
+  it('排队到期时说明命令没有启动，并保留用户刚给的对话内批准', async () => {
+    const f = fixture({ approvalChoice: 'allow_for_conversation' });
+    await Promise.all(Array.from({ length: 4 }, (_, index) => (
+      f.runtime.executeShell(shellRequest({ command: `sleep ${index}`, runId: `run-${index}` }))
+    )));
+
+    const result = await f.runtime.executeShell(shellRequest({
+      command: 'rm -r old-output', runId: 'run-fifth', hardTimeoutSeconds: 1,
+    }));
+    expect(result).toMatchObject({ status: 'rejected', code: 'capacity_unavailable' });
+    expect(result.observation).toContain('within 1 seconds, so this command never started');
+    expect(f.launches).toHaveLength(4);
+    expect(f.approvals.values).toHaveLength(1);
+    expect(f.auditEvents[f.auditEvents.length - 1]).toMatchObject({
+      kind: 'execution_rejected', reason: 'owner_rejected', resource_state: 'not_acquired',
+    });
+    await f.owner.endAndWait();
   });
 
   it('持久化对话批准后才 claim/start，并让超快终态不发布 handle', async () => {

@@ -222,6 +222,16 @@ export function normalizeHttpErrorPayload(input: {
     };
   }
 
+  if (bodyErrorCode === 'RUN_RUNTIME_INCOMPATIBLE') {
+    return {
+      userMessage: resolveErrorMessage('conversation.clientNotice.reason.run_runtime_incompatible', options),
+      errorCode: bodyErrorCode,
+      retryable: false,
+      rawMessage,
+      details: { status, statusText, bodyText: bodyText.slice(0, 2000) },
+    };
+  }
+
   // 用户友好文案（不把供应商/协议细节直接甩给用户）
   const userMessage = (() => {
     if (status === 429) {
@@ -283,6 +293,15 @@ export function normalizeConversationError(
   if (normalizedErrorCode === 'llm.opencode_session_required') {
     return {
       userMessage: resolveErrorMessage('conversation.error.openCodeSessionRequired', options),
+      errorCode,
+      retryable: false,
+      rawMessage,
+    };
+  }
+
+  if (normalizedErrorCode === 'run_runtime_incompatible') {
+    return {
+      userMessage: resolveErrorMessage('conversation.clientNotice.reason.run_runtime_incompatible', options),
       errorCode,
       retryable: false,
       rawMessage,

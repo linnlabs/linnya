@@ -10,7 +10,6 @@ import {
   conversationVisualTurnIdFromUserMessageId,
   type ConversationUiMessage,
   type ConversationCompleteVisualTurnId,
-  type ConversationContextUsageSource,
   type ConversationUiWindowCollapseScope,
   type ConversationUiWindowLeadingTurn,
 } from '@app/schemas';
@@ -83,7 +82,6 @@ export interface UiMessagesWindowReady {
   readonly status: 'ready';
   readonly conversation_id: string;
   readonly messages: readonly UiMessageView[];
-  readonly latest_context_usage: ConversationContextUsageSource | null;
   /** 窗口第一行之前最近的一轮；窗口从会话开头开始时为 null。 */
   readonly leading_turn: ConversationUiWindowLeadingTurn | null;
   /** 按收起读取时，与这个窗口有关的被收起轮次（开启它的用户消息 ID）；它们的过程行不在 messages 里。 */
@@ -554,7 +552,6 @@ function buildWindowResult(
     status: 'ready',
     conversation_id: conversationId,
     messages,
-    latest_context_usage: readLatestContextUsage(db, conversationId),
     leading_turn: leadingTurn,
     // 只列与这个窗口有关的：用户消息在窗口里的轮次，以及窗口开头所属的那一轮。
     foldable_turn_ids: [...filter.foldableTurns].flatMap(([userMessageId, sortSeq]) => (
@@ -573,30 +570,6 @@ function buildWindowResult(
     ...(typeof firstSortSeq === 'number' ? { prev_cursor: firstSortSeq } : {}),
     ...(typeof lastSortSeq === 'number' ? { next_cursor: lastSortSeq } : {}),
     revision,
-  };
-}
-
-function readLatestContextUsage(
-  db: Database.Database,
-  conversationId: string,
-): ConversationContextUsageSource | null {
-  // 来源可能早于整个 320 行窗口；只读取带成功快照的最新 user_input，不重放事件历史。
-  const row = db.prepare<unknown[], UiMessageSqlRow>(`
-    SELECT * FROM ${UI_ROWS_WITH_EVENT_SOURCES}
-    WHERE conversation_id = ? AND message_type = 'user_input'
-      AND json_type(payload_json, '$.context_usage') = 'object'
-    ORDER BY sort_seq DESC LIMIT 1
-  `).get(conversationId);
-  if (!row) return null;
-  const message = toUiMessageView(row);
-  if (message.message_type !== 'user_input' || !message.payload?.context_usage) {
-    throw new Error('[SQLiteUiMessagesReader] invalid context usage source');
-  }
-  return {
-    user_message_id: message.message_id,
-    sort_seq: message.sort_seq,
-    timestamp: message.timestamp,
-    usage: message.payload.context_usage,
   };
 }
 

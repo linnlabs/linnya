@@ -99,11 +99,7 @@ const canonicalFiles = new Map([
   ],
   [
     'apps/renderer/domains/conversation/ui/messageCanvas/components/ConversationMessageCanvas.vue',
-    [
-      'ConversationVisualRow',
-      'indexConversationVisualTurnMessages',
-      'ConversationAnswerRenderHost',
-    ],
+    ['ConversationVisualRow', 'indexConversationVisualTurnMessages'],
   ],
   [
     'apps/renderer/domains/conversation/ui/messageCanvas/components/ConversationVisualRow.vue',

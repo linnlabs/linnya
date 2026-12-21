@@ -98,6 +98,7 @@ export async function continueFlowRun(input: ContinueFlowRunInput): Promise<Flow
     );
     host.bindRunIdentity({ runId, lane: 'foreground', visibility: 'conversation' });
     await host.openRootRunSession(runId);
+    host.emitAdmittedRunStatus(descriptor.turnId, 'running');
     input.lifecycleObserver?.onAccepted({
       conversationId: descriptor.conversationId,
       incomingEventIds: [],

@@ -1,4 +1,6 @@
 import Database from 'better-sqlite3';
+import type { MarkdownRevisionCommit } from '@app/schemas';
+import { marked, type Token, type Tokens } from 'marked';
 import { Transform } from 'prosemirror-transform';
 import { parseMarkdownDocJson, workspaceMarkdownSchemaLite, type MarkdownDocJson } from '../../normalization/runtime';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -10,7 +12,7 @@ import { BLOCK_HISTORY_SCHEMAS } from '../../document-storage/infrastructure/sql
 import { IMAGE_BLOCK_SCHEMAS } from '../../document-storage/infrastructure/sqlite/schemas/blocks/image.schema';
 import { MarkdownDocumentService } from '../../document-storage';
 import { PendingRevisionApplyService } from '../../pending-revisions';
-import { readMarkdownVfsContent } from '../../document-read';
+import { readMarkdownDocumentView, readMarkdownVfsContent } from '../../document-read';
 import { createMarkdownReadDatabase } from '../../../infrastructure/sqlite/markdownReadDatabaseAdapter';
 import { buildMarkdownDocumentFromText, markdownTextDocumentBuilder } from '../orchestration/buildMarkdownDocumentFromText';
 import { writeMarkdownDocumentFromText } from '../orchestration/writeMarkdownDocumentFromText';
@@ -35,10 +37,137 @@ function setup() {
     annotationAdmission: { author: 'AI', meta: { source: 'agent' } },
     touchDocumentUpdatedAt: () => undefined,
   });
-  return { store, normalizer, read, write };
+  const view = () => readMarkdownDocumentView({
+    readDb: createMarkdownReadDatabase(db), store,
+    request: { documentId: 'doc', documentName: 'test', viewMode: 'preview', maxChars: 4000, offsetChars: 0, structureOnly: false },
+  });
+  const commit = (decision: MarkdownRevisionCommit['decision']) => {
+    const version = store.getLatestVersion('doc');
+    if (!version) throw new Error('Missing test document');
+    return new PendingRevisionApplyService(store).commitEditorRevision({
+      documentId: 'doc', expectedVersionNumber: version.version_number,
+      expectedPending: store.getPendingRevisions('doc').map(({ id, revision }) => ({ id, revision })),
+      baseline: store.getDocument('doc'), decision,
+    });
+  };
+  return { store, normalizer, read, write, view, commit, accept: () => commit({ mode: 'accept' }) };
+}
+
+function markedLevels(tokens: Token[], depth = 0): number[] {
+  return tokens.filter((token): token is Tokens.List => token.type === 'list')
+    .flatMap(list => list.items.flatMap(item => [depth, ...markedLevels(item.tokens, depth + 1)]));
 }
 
 describe('readable Markdown projection create → pending → accept → current', () => {
+  it('编号跨位、任务与多级混排经过待审、DocumentView 和接受后与 marked 层级一致', async () => {
+    const { store, normalizer, read, write, view, accept } = setup();
+    const created = await buildMarkdownDocumentFromText({ markdown: '开头', normalizer, resolveCitationSources: async () => [] });
+    store.createDocument('doc', created.content);
+    const markdown = '开头\n\n9. 甲\n   - [x] 任务\n     + 后续\n10. 乙\n    1) 内层\n       - 孙项\n\n    2) 同级\n\n分隔\n\n10) 重开\n    * 子项';
+    const expected = [0, 1, 2, 0, 1, 2, 1, 0, 1];
+    await write(markdown);
+    const preview = read()?.text ?? '';
+    expect(markedLevels(marked.lexer(preview))).toEqual(expected);
+    expect(preview).toBe(markdown);
+    const presentation = (await view()).data.presentation;
+    if (presentation?.kind !== 'blocks') throw new Error('Missing DocumentView block ranges');
+    expect(presentation.items.map(item => item.text)).toEqual(markdown.split(/\n+/));
+    const child = store.getPendingRevisions('doc').find(row => row.new_markdown === '    1) 内层');
+    expect(JSON.parse(child?.meta_json ?? '{}')).toMatchObject({ listLevel: 1, listSeparatorBefore: 'tight' });
+    expect((await write(preview)).edits).toEqual([]);
+    await accept();
+    const levels = store.getDocument('doc').content.map(root => root.content?.[0])
+      .filter(node => node?.type === 'listItemBlock').map(node => node?.attrs?.level);
+    expect(levels).toEqual(expected);
+    expect(read()?.text).toBe(markdown);
+    expect((await write(markdown)).edits).toEqual([]);
+  });
+
+  it('旧两格提议随可见父项重新缩进，改父项编号不重写子项，接受后保持原层级', async () => {
+    const { store, normalizer, read, write, view, accept } = setup();
+    const markdown = '9. 甲\n   - 原稿\n   - 同文\n   - 保留';
+    const created = await buildMarkdownDocumentFromText({ markdown, normalizer, resolveCitationSources: async () => [] });
+    store.createDocument('doc', created.content);
+    const roots = store.getDocument('doc').content;
+    const id = roots[1].attrs?.id;
+    const same = roots[2].attrs?.id;
+    if (typeof id !== 'string' || typeof same !== 'string') throw new Error('Missing child identity');
+    store.setPendingRevision('doc', id, '  - 旧提议', 'ai', { operation: 'update', listSeparatorBefore: 'tight' });
+    store.setPendingRevision('doc', same, '  - 同文', 'ai', { operation: 'update' });
+    const old = store.getPendingRevisions('doc');
+    const preview = markdown.replace('原稿', '旧提议');
+    expect(read()?.text).toBe(preview);
+    expect(await write(preview)).toMatchObject({ edits: [], cancelledCount: 0 });
+    const wider = '10. 甲\n    - 旧提议\n    - 同文\n    - 保留';
+    expect((await write(wider)).edits).toMatchObject([{ operation: 'update', blockId: roots[0].attrs?.id }]);
+    expect(read()?.text).toBe(wider);
+    expect((await view()).data.details).toMatchObject({
+      pendingDiffs: expect.arrayContaining([expect.objectContaining({ newText: '    - 旧提议' })]),
+    });
+    expect((await write(wider)).edits).toEqual([]);
+    expect(store.getPendingRevisions('doc')).toEqual(expect.arrayContaining(old));
+    await accept();
+    expect(store.getDocument('doc').content.map(root => root.content?.[0].attrs?.level)).toEqual([0, 1, 1, 1]);
+    expect(read()?.text).toBe(wider);
+    expect((await write(wider)).edits).toEqual([]);
+  });
+
+  it('同样四格的子项从两层无序改为一层编号，能够识别层级变化并撤销', async () => {
+    const { store, normalizer, read, write, accept } = setup();
+    const original = '- 外\n  - 内\n    - 子项';
+    const created = await buildMarkdownDocumentFromText({ markdown: original, normalizer, resolveCitationSources: async () => [] });
+    store.createDocument('doc', created.content);
+    const next = '- 外\n10. 内\n    - 子项';
+    const childId = store.getDocument('doc').content[2].attrs?.id;
+    expect((await write(next)).edits).toContainEqual(expect.objectContaining({ operation: 'update', blockId: childId }));
+    const child = store.getPendingRevisions('doc').find(row => row.target_block_id === childId);
+    expect(child?.new_markdown).toBe('    - 子项');
+    expect(JSON.parse(child?.meta_json ?? '{}')).toMatchObject({ listLevel: 1 });
+    expect(read()?.text).toBe(next);
+    expect((await write(next)).edits).toEqual([]);
+    await write(original);
+    expect(store.getPendingRevisions('doc')).toEqual([]);
+    await write(next);
+    await accept();
+    expect(store.getDocument('doc').content.map(root => root.content?.[0].attrs?.level)).toEqual([0, 0, 1]);
+    expect(read()?.text).toBe(next);
+  });
+
+  it('部分审阅写回剩余子项时沿用待确认父项的内容列与全文层级', async () => {
+    const { store, normalizer, read, write, commit, accept } = setup();
+    const created = await buildMarkdownDocumentFromText({
+      markdown: '9. 父项\n   - 原文', normalizer, resolveCitationSources: async () => [],
+    });
+    store.createDocument('doc', created.content);
+    await write('10. 父项\n    - 第一处和第二处');
+    const id = store.getDocument('doc').content[1].attrs?.id;
+    if (typeof id !== 'string') throw new Error('Missing child identity');
+    // 行内决策提交的是独立的 rootBlock，编辑器没有投影整篇的父项。
+    await commit({ mode: 'resolve', blockId: id, remainingMarkdown: '  - 第二处' });
+    expect(store.getPendingRevisions('doc').find(row => row.target_block_id === id)?.new_markdown).toBe('    - 第二处');
+    expect(read()?.text).toBe('10. 父项\n    - 第二处');
+    await accept();
+    expect(store.getDocument('doc').content[1].content?.[0].attrs?.level).toBe(1);
+  });
+
+  it('删除父项后按前一可见项重新对齐子项、批注和孙项，只产生删除修订', async () => {
+    const { store, normalizer, read, write, accept } = setup();
+    const created = await buildMarkdownDocumentFromText({
+      markdown: '9. 甲\n10. 乙\n    - 子项\n\n      <!-- 备注 -->\n      - 孙项',
+      normalizer, resolveCitationSources: async () => [],
+    });
+    store.createDocument('doc', created.content);
+    const original = read()?.text ?? '';
+    expect(original).toContain('\n      <!-- linnya-annotation:v1');
+    const next = original.replace('10. 乙\n', '').replace(/^ /gm, '');
+    expect((await write(next)).edits).toMatchObject([{ operation: 'delete' }]);
+    expect(read()?.text).toBe(next);
+    expect(markedLevels(marked.lexer(next))).toEqual([0, 1, 2]);
+    expect((await write(next)).edits).toEqual([]);
+    await accept();
+    expect(read()?.text).toBe(next);
+  });
+
   it('keeps lists, table alignment and literal prose stable without creating normalization-only edits', async () => {
     const { store, normalizer, read, write } = setup();
     const markdown = 'Clause 202(c) has foo_bar and 10 > 2.\n\n3) first\n4) second\n\nPause.\n\n7. third\n\n| Name | Value |\n| :--- | ---: |\n| Alpha | 12 |';

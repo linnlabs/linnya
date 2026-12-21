@@ -82,8 +82,8 @@ PACKAGES
 - @sevinf/maybe@0.5.0 — MIT — https://www.npmjs.com/package/@sevinf/maybe/v/0.5.0 — sha512-ARhyoYDnY1LES3vYI0fiG6e9esWfTNcXcO6+MPJJXcnyMV3bim4lnFt45VXouV7y82F4x3YH8nOQ6VztuvUiWg==
 - @standard-schema/spec@1.1.0 — MIT — https://github.com/standard-schema/standard-schema — sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==
 - @swc/helpers@0.5.23 — Apache-2.0 — https://github.com/swc-project/swc — sha512-5lSsMOTXURePglDfvuAQUqkGek9Hg2kksOYay2m0+XR++b2NWYL/4sWyuvVBIs8oKnJaxkdi9whaL/sqN13afw==
-- @tanstack/virtual-core@3.17.3 — MIT — https://github.com/TanStack/virtual — sha512-8Np/TFELpI0ySuJoVmjvOrQYXH/8sTX0Biv9szhFhY39xOdAAY+smrMxjxOum/ux3eM8MUJQsEJ0/R0UpvC8dw==
-- @tanstack/vue-virtual@3.13.31 — MIT — https://github.com/TanStack/virtual — sha512-wZMEoSf852jQqaf3Ika1J7PiBae6341LNy/2CxmIyn0XKDQXMuK41wVX+xp6G0yx8jyR95Ef+Tdr13DK7mbJtQ==
+- @tanstack/virtual-core@3.17.5 — MIT — https://github.com/TanStack/virtual — sha512-AXfBC3sq6PuYSwyxYORqqgHCNjPGAvKJvZuBBJ1klhztWBB5cgqgwsq8+fNfaQJG7/K4xYBja9S90QFn2zmQAg==
+- @tanstack/vue-virtual@3.13.33 — MIT — https://github.com/TanStack/virtual — sha512-R1j/o/5pdgzDqV3Us/s7VEV1Il6ocTsElKxK9g04rq66V3m7kIULgKXD04BAQwCO0IMemXsw3ex6LSH4ug3Feg==
 - @tiptap/core@3.31.3 — MIT — https://github.com/ueberdosis/tiptap — sha512-Cz50pvciQrxdSxgTkHOVz0uD0Yl/8Xt0QatGD6ILm47jW8EzyHR9RkUGs/D5IqzXKuVPntfw1ttaT926vXfiRg==
 - @tiptap/extension-blockquote@3.31.3 — MIT — https://github.com/ueberdosis/tiptap — sha512-fyY2XMbyDDDfOTQ1Qdrnqa1qwC9DWE4n7AfE0EKQI0G8MfLV8RaDlLDcOZDJ9JbMPY7/Gx7EjyK4NKxSW9n2hQ==
 - @tiptap/extension-bold@3.31.3 — MIT — https://github.com/ueberdosis/tiptap — sha512-dIuYhKk8TitKU/FeDpoTeWZhU42YgDN5npgWNjAmMmRktPdoxnH3/wGSiwXlqZgJWjehN7kPWDePWpJeAImGpQ==
@@ -11815,7 +11815,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----- LICENSE a405ee70c632bb938acb7ac5f210e814409b3760ea9d2329d8ed8ffcfd11a0e7 -----
-Applies to: @tanstack/virtual-core@3.17.3, @tanstack/vue-virtual@3.13.31
+Applies to: @tanstack/virtual-core@3.17.5, @tanstack/vue-virtual@3.13.33
 Installed file names: LICENSE
 
 MIT License

@@ -136,6 +136,10 @@ current Markdown 投影按连续 mark 范围输出强调，Citation atom 与相�
 不在 code span 内插入会成为正文的反斜杠。新导入列表的编号和 marker 来自 parser
 `attrs.start/marker`（有序起始号含 0），表格列对齐进入已有 cell `align`；旧 JSON 未保存的样式不能恢复。
 
+前后端通过 [editing](./editing.ts) 共用[列表标记与缩进](./shared/functions/markdownListLayout.ts)。全文按可见根块顺序保留父项，子项对齐父项内容起始列，累计每层实际标记宽度。无序和任务项占两列，编号项包括所有数字、句点或右括号及一个空格。所属块明确的批注也对齐该项的内容列，避免提前结束列表。独立段落和代码块结束这段列表，不从前文推断其归属。没有父项时，独立导出的嵌套项保留每级两格。跳级时文档内部层级不变，写出只对齐最近的实际父项，再导入以 Markdown 能表达的嵌套层级为准。
+
+全文写入按目标块下标把 `listLevel` 随间隔存入 Pending，预览和接受优先使用全文确认的层级。旧提议没有该字段时沿用[独立块解析](../../../packages/parser-wasm/README.md#列表与表格来源属性)，不迁移或回写。VFS、DocumentView 与部分审阅后剩余的列表提议共用[可见块投影](./features/pending-revisions/functions/markdownPreviewBlocks.ts)，先合并插入、修改、删除，再计算各项缩进。块对齐比较自身层级和带标记的正文，随后按位置比较间隔。原样写回当前稿会保留已有提议，即使规范化后它与基线同文。父项改号引起的列宽变化不生成子项修订。
+
 相邻列表项的间隔由 parser 的 `attrs.separatorBefore`（`tight/loose`）进入正式 JSON。
 块投影、VFS、DocumentView、Editor 导出使用这一事实，非列表块之间仍保留段落分隔。
 全文写入按目标块索引携带 `listSeparatorBefore` 到 Pending metadata，不以 Markdown 字符串作 key；

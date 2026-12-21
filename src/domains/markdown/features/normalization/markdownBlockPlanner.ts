@@ -20,6 +20,8 @@ export interface PlannedMarkdownBlocks {
   /** HTML 中的引用写法只是示例。保留空位以便按原根块下标接纳链接。 */
   readonly citationBlocks: string[];
   readonly listSeparators: readonly ('tight' | 'loose' | null)[];
+  /** 与正文块下标对应，单块的前导列数无法唯一还原层级。 */
+  readonly listLevels: readonly (number | undefined)[];
   readonly text: string;
   /** comment 与其目标块的规划结果；这里只保存 draft/canonical 事实，不生成业务身份。 */
   readonly annotationComments: readonly PlannedMarkdownAnnotationComment[];
@@ -48,6 +50,7 @@ export async function planMarkdownBlocks(
       bodyBlocks: [],
       citationBlocks: [],
       listSeparators: [],
+      listLevels: [],
       text: '',
       annotationComments: [],
     };
@@ -81,15 +84,17 @@ export async function planMarkdownBlocks(
       bodyBlocks: [],
       citationBlocks: [],
       listSeparators: [],
+      listLevels: [],
       text: '',
       annotationComments,
     };
   }
 
-  const blocks = flattenMarkdownDocumentBlocks(docJson)
+  const projection = flattenMarkdownDocumentBlocks(docJson, { skipBlockRefs: true });
+  const blocks = projection
     .map((block) => block.text)
     .filter((text) => text.trim().length > 0);
-  const bodyProjection = flattenMarkdownDocumentBlocks(docJson, { includeAnnotations: false });
+  const bodyProjection = flattenMarkdownDocumentBlocks(docJson, { includeAnnotations: false, skipBlockRefs: true });
   const bodyBlocks = bodyProjection.map(block => block.text);
 
   return {
@@ -99,7 +104,8 @@ export async function planMarkdownBlocks(
     bodyBlocks,
     citationBlocks: bodyProjection.map(block => block.html ? '' : block.text),
     listSeparators: bodyProjection.map(block => block.listSeparatorBefore ?? null),
-    text: serializeMarkdownBlocks(flattenMarkdownDocumentBlocks(docJson)),
+    listLevels: bodyProjection.map(block => block.listItem?.level),
+    text: serializeMarkdownBlocks(projection),
     annotationComments,
   };
 }

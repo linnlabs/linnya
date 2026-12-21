@@ -29,14 +29,15 @@ runtime 必须把它原样传给文本 writer，使 Shell 产出的 `blob_id` �
 
 ```text
 parse input
-  → resolve conversation cwd
   → capture run permission snapshot
+  → resolve conversation cwd + reserve owner（同一准入回调内，只登记身份，不占运行名额）
   → evaluate authorization
   → approval (if needed)
   → persist conversation approval (if selected)
-  → reserve owner
-  → prepare runtime
   → claimAndStart
+      → 运行名额已满时排队（上限为本次 hard timeout）
+      → prepare runtime
+      → spawn
   → observe output / terminal facts
   → settle sinks and durable facts
   → return Agent projection
@@ -65,7 +66,7 @@ cwd admission 只冻结进程从哪里启动，不授予该目录写权限。`re
 
 Agent 得到稳定的文本 observation、状态和受控 artifact 引用；Renderer 得到命令摘要、运行状态、时间、复制内容和必要的 PTY 屏幕。raw byte、PID、环境、内部路径和完整审计 envelope 不直接进入模型。生产文本预算还必须给通用 ToolNode observation 治理留出控制行与续读说明空间，避免同一份 Shell 全文再次落成第二个 blob。
 
-公开拒绝要区分输入无效、权限不可用、审批拒绝、cwd 不安全、进程启动失败和运行时丢失。不要把所有失败归成“命令失败”，否则用户无法知道该修设置、重试命令还是检查平台环境。
+公开拒绝要区分输入无效、权限不可用、审批拒绝、cwd 不安全、进程启动失败和运行时丢失。排队到期使用 `capacity_unavailable`，说明里写清命令从未启动、以及名额可能被它自己留在后台的命令占着。不要把所有失败归成“命令失败”，否则用户无法知道该修设置、重试命令还是检查平台环境。
 
 ## 7. 资源和退出
 

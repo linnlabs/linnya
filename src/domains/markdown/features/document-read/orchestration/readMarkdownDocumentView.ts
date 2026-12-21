@@ -58,7 +58,8 @@ export async function readMarkdownDocumentView(params: {
     viewMode: params.request.viewMode === 'preview' ? 'preview' : 'original',
   });
   const pendingDiffs = buildMarkdownPendingDiffs({
-    baseBlocks: [...citationRead.baseBlocks],
+    baseBlocks: citationRead.baseBlocks,
+    previewBlocks: params.request.viewMode === 'preview' ? citationRead.viewBlocks : undefined,
     pendings: references.pendings,
   });
   const viewBlocks = [...citationRead.viewBlocks];

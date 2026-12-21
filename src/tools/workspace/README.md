@@ -321,7 +321,7 @@ Workspace 工具不要只测单工具参数校验，至少应覆盖这些真实�
     - `src/domains/markdown/shared/markdownBlockProjection.ts`（canonical block projection）
     - `src/domains/markdown/features/document-read/functions/markdownOutline.ts`
     - `src/domains/markdown/features/document-read/functions/markdownPendingDiffs.ts`
-    - `src/domains/markdown/features/document-read/functions/markdownPreviewBlocks.ts`
+    - `src/domains/markdown/features/pending-revisions/functions/markdownPreviewBlocks.ts`（读取和部分审阅写回共用）
     - `src/domains/markdown/features/document-read/functions/markdownReadPresentation.ts`（UI 友好块列表构建）
   - ref 解析：
     - `src/domains/markdown/features/annotations/functions/resolveMarkdownAnnotationTarget.ts`

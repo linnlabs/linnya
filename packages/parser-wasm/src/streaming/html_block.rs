@@ -38,7 +38,7 @@ pub(super) fn open(
     let mut starts_item = false;
     while let Some(item) = parse_list_item(&cursor) {
         starts_item = true;
-        containers.push(Container::ListItem(item.content_indent));
+        item.enter(containers);
         cursor = item.after_indent_cursor;
         while cursor.try_consume_blockquote() {
             containers.push(Container::BlockQuote);

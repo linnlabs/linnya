@@ -45,6 +45,7 @@ import type {
 } from '../definitions';
 import {
   describeCommandApprovalDenial,
+  describeCommandQueueTimeout,
   freezeShellLaunchRuntimeContext,
   projectCommandOutputStore,
   projectCommandExecutionPresentationFacts,
@@ -482,6 +483,7 @@ export function createShellToolRuntime(
     try {
       started = await owner.claimAndStart({
         binding: admitted.binding,
+        maximumQueueWaitMs: hardTimeout.hardTimeoutMs,
         prepareRuntime: () => {
           prepared = launch.launch.mode === 'pipe'
             ? dependencies.backend.preparePipe(launch.launch, {
@@ -502,6 +504,15 @@ export function createShellToolRuntime(
         resourceState,
         code: 'execution_failed',
         observation: 'The command could not be started.',
+      });
+    }
+    if (started.status === 'rejected' && started.code === 'capacity_unavailable') {
+      // 排队到期与用户的批准无关：保留“本对话内允许”，重试时不再为同一条命令打扰用户。
+      return rejectAuthorizedExecution({
+        reason: 'owner_rejected',
+        resourceState: 'not_acquired',
+        code: 'capacity_unavailable',
+        observation: describeCommandQueueTimeout(hardTimeout.hardTimeoutMs),
       });
     }
     if (started.status === 'rejected') {
