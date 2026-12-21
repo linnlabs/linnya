@@ -18,7 +18,7 @@ export interface OverviewNeedItem {
   readonly openActionLabel: string;
 }
 
-export const NEED_TYPES = ['blocking', 'decision', 'handoff', 'review'] as const;
+export const NEED_TYPES = ['blocking', 'decision', 'todo', 'review'] as const;
 
 export interface OverviewNeedGroup {
   readonly key: string;

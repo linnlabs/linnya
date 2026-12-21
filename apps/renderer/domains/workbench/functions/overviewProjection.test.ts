@@ -67,7 +67,7 @@ describe('overviewProjection', () => {
     const busy = workbenchScenarios.thirtyNeeds(NOW);
     const sorted = collectSortedNeeds(busy, presentation, message, 'priority');
     const groups = groupOverviewNeeds(sorted, 'kind');
-    expect(groups.map(group => group.key)).toEqual(['blocking', 'decision', 'handoff', 'review']);
+    expect(groups.map(group => group.key)).toEqual(['blocking', 'decision', 'todo', 'review']);
     expect(groups.flatMap(group => group.items)).toEqual(sorted);
     expect(sorted).toHaveLength(30);
     expect(sorted[0]?.need.kind).toBe('question');

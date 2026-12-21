@@ -40,7 +40,8 @@ it('summarises the tasks waiting for the user exactly as the management page lis
   onTestFinished(p.close);
   const { status, instructions, assignee } = p.roles;
   const submitted = p.seed({ [status]: p.todo, [instructions]: '第一章' });
-  const unclaimed = p.seed({ [status]: p.doing, [instructions]: '第二章' });
+  // 标着进行中却没有执行者：该由 Agent 核实，不报告成用户待办。
+  p.seed({ [status]: p.doing, [instructions]: '第二章' });
   const returned = p.seed({ [status]: p.review, [instructions]: '第三章', [assignee]: me });
   const claimed = p.seed({ [status]: p.todo, [instructions]: '第四章' });
   for (const value of [p.todo, p.done, p.done, p.canceled]) p.seed({ [status]: value, [instructions]: '其他' });
@@ -64,7 +65,6 @@ it('summarises the tasks waiting for the user exactly as the management page lis
   expect(Object.fromEntries(items.needs.map(need => [need.recordId, [need.cause, need.note]]))).toEqual({
     [submitted]: ['review', '初稿已写完'],
     [returned]: ['returned', '请核对引文'],
-    [unclaimed]: ['unclaimed', null],
   });
   expect(items.needs.every(need => need.since > before - 60_000 && need.documentId === p.table)).toBe(true);
   const listed = readManagementWindow(p.db, p.projectId, p.records, 'waiting', 0, 50);
@@ -421,7 +421,9 @@ it('一并确认只通过用户勾选且版本仍相同的待审核任务，逐�
   const { db, roles, projectId, table, records } = p;
   const seed = () => p.seed({ [roles.status]: p.review });
   const stale = seed(), broken = seed(), approve = seed(), omitted = seed();
-  const manual = p.seed({ [roles.status]: p.doing });
+  // 退回给用户本人做的任务没有可通过的交付，不进清单。
+  const manual = p.seed({ [roles.status]: p.review, [roles.assignee]: me });
+  expect(p.ui({ table, rowId: manual, revision: 1, key: 'back-to-me', action: 'return', note: '我来改' })).toMatchObject({ ok: true });
   const source = projectWorkItems(() => db, openBaseRecords);
   const realReview = source.review.bind(source);
   const review = vi.spyOn(source, 'review').mockImplementation(request => {
@@ -456,5 +458,8 @@ it('一并确认只通过用户勾选且版本仍相同的待审核任务，逐�
   for (const id of [stale, broken, omitted]) expect(records.read(id)?.values[roles.status]).toBe(p.review);
   expect(records.read(approve)?.values[roles.status]).toBe(p.done);
   expect(WorkbenchHandledPageSchema.parse(await (await api.request('/handled')).json()).items)
-    .toMatchObject([{ kind: 'task', record_id: approve, outcome: 'approved' }]);
+    .toMatchObject([
+      { kind: 'task', record_id: approve, outcome: 'approved' },
+      { kind: 'task', record_id: manual, outcome: 'returned' },
+    ]);
 });

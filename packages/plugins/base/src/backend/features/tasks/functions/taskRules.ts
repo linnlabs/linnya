@@ -72,24 +72,25 @@ export function assignedTo(value: SemanticRecordValue | undefined) {
     : null;
 }
 /**
- * 等人处理的任务：待审核、退回给人的待办，以及进行中却没有对话领取的行。
- * 最后一种只有人能移回待办或改状态，不列在这里就只能切到“全部”或“进行中”才看得到。
+ * 等人处理的任务：待审核，以及退回给人的待办。
+ * 进行中却没有执行者的行不算：该去核对进度、重新领取的是 Agent，列给用户他也无事可做。
+ * 这种行只在项目管理页标出（见 strandedKind）。
  */
 export function waitingForUser(
   category: string | null | undefined,
   assignee: ReturnType<typeof assignedTo>,
-  reviewAction: string | undefined,
-  claimed: boolean
+  reviewAction: string | undefined
 ) {
   return (
     category === 'review' ||
-    (category === 'todo' && assignee?.kind === 'user' && reviewAction === 'return') ||
-    strandedKind(category, claimed, true, assignee) === 'unclaimed'
+    (category === 'todo' && assignee?.kind === 'user' && reviewAction === 'return')
   );
 }
 /**
  * 手动改格和外部同步只更新状态。项目窗口、待处理列表与写入回执按相同的领取、交付事实标记行。
  * 负责人是用户时由用户自己执行，不经过领取和交付，两种标记都不适用。
+ * 负责人是外部执行者时，它可以在自己的环境里做，不来领取，所以进行中算有人在做；
+ * 负责人是 Linnya Agent 时，没有领取就是没有在做。
  */
 export function strandedKind(
   category: string | null | undefined,
@@ -98,7 +99,7 @@ export function strandedKind(
   assignee: ReturnType<typeof assignedTo>
 ): 'unclaimed' | 'undelivered' | null {
   if (assignee?.kind === 'user') return null;
-  if (category === 'doing' && !claimed) return 'unclaimed';
+  if (category === 'doing' && !claimed && assignee?.kind !== 'external') return 'unclaimed';
   if (category === 'review' && !delivered) return 'undelivered';
   return null;
 }

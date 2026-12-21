@@ -22,6 +22,7 @@ export { default as ChartPieIcon } from './ui/ChartPieIcon.vue';
 export { default as ChartRadarIcon } from './ui/ChartRadarIcon.vue';
 export { default as ChartScatterIcon } from './ui/ChartScatterIcon.vue';
 export { default as ChatIcon } from './ui/ChatIcon.vue';
+export { default as CheckboxCheckedIcon } from './ui/CheckboxCheckedIcon.vue';
 export { default as CheckmarkIcon } from './ui/CheckmarkIcon.vue';
 export { default as ChevronCircleIcon } from './ui/ChevronCircleIcon.vue';
 export { default as ChevronIcon } from './ui/ChevronIcon.vue';

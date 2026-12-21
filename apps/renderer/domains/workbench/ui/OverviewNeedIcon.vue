@@ -8,9 +8,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import {
+  CheckboxCheckedIcon,
   CommentCheckmarkIcon,
   OptionsIcon,
-  PersonIcon,
   QuestionIcon,
   ShieldKeyholeIcon,
 } from '@linnya/renderer-ui/icons';
@@ -28,9 +28,9 @@ const ICON_BY_KIND = {
   decision: OptionsIcon,
 } as const;
 
-/** 任务有两种来意：等用户自己接手，或等用户验收结果。 */
+/** 任务有两种来意：要用户本人去做，或等用户验收结果。 */
 const icon = computed(() => {
   if (props.kind !== 'task') return ICON_BY_KIND[props.kind];
-  return props.group === 'handoff' ? PersonIcon : CommentCheckmarkIcon;
+  return props.group === 'todo' ? CheckboxCheckedIcon : CommentCheckmarkIcon;
 });
 </script>

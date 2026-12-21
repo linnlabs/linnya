@@ -258,16 +258,12 @@
           </div>
         </template>
 
-        <!-- 被退回 / 无人接手 -->
+        <!-- 退回给用户，由他本人做 -->
         <template v-else>
-          <div class="workbench-review__content" data-testid="workbench-task-handoff">
+          <div class="workbench-review__content" data-testid="workbench-task-todo">
             <h3 class="workbench-review__title">{{ item.title }}</h3>
             <div class="workbench-review__prose">
-              {{ item.need.note ?? workbenchMessage(
-                item.need.cause === 'unclaimed'
-                  ? 'workbench.needs.unclaimedDefaultNote'
-                  : 'workbench.needs.returnedDefaultNote',
-              ) }}
+              {{ item.need.note ?? workbenchMessage('workbench.needs.returnedDefaultNote') }}
             </div>
             <div class="workbench-review__actions">
               <BaseButton variant="primary" size="md" @click="emit('open', item.openTarget)">

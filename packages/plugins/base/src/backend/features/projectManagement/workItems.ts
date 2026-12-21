@@ -24,27 +24,26 @@ import { projectDeliverables } from './workItemDeliverables';
 import { readHandledWorkItems } from './handledWorkItems';
 import { reviewWorkItem } from './reviewWorkItem';
 
-const causeOf = { review: 'review', todo: 'returned', doing: 'unclaimed' } as const;
+const causeOf = { review: 'review', todo: 'returned' } as const;
 
 type Candidate = { row: SemanticRecord; category: keyof typeof causeOf };
 type Counts = { -readonly [Key in keyof ProjectWorkItemCounts]: number };
 
-/** 等待起点取交付、退回或最后一次执行活动的时间。手工改格没有活动，才需要读取最后改值时间。 */
+/** 等待起点取交付或退回的时间。手工改成待审核的没有交付记录，才需要读取最后改值时间。 */
 function readNeeds(
   db: PluginSqliteDatabasePort, projectId: string, records: SemanticRecordPort,
   table: string, fields: TaskBindings, candidates: readonly Candidate[]
 ): ProjectWorkItemNeed[] {
   const reviews = latestPageReviews(db, table, candidates.map(({ row }) => row.id));
   const waiting = candidates.filter(({ row, category }) => waitingForUser(
-    category, assignedTo(fieldValue(row, fields.roles.assignee)),
-    reviews.get(row.id)?.action, !!row.claimedByConversationId
+    category, assignedTo(fieldValue(row, fields.roles.assignee)), reviews.get(row.id)?.action
   ));
   const submissions = latestSubmissions(db, table,
     waiting.flatMap(({ row, category }) => category === 'review' ? [row.id] : []));
   const items = waiting.map(({ row, category }) => {
     const review = reviews.get(row.id);
     const submission = submissions.get(row.id);
-    const started = { review: submission?.at, todo: review?.at, doing: row.lastActivityAt }[category];
+    const started = { review: submission?.at, todo: review?.at }[category];
     return { row, category, review, submission, started };
   });
   const missing = items.flatMap(({ row, started }) => started == null ? [row.id] : []);
@@ -101,7 +100,7 @@ function readTable(
         if (due < period.today) overdueCount++;
         else if (due <= lastDay) dueSoonCount++;
       }
-      if (category === 'review' || category === 'todo' || category === 'doing') candidates.push({ row, category });
+      if (category === 'review' || category === 'todo') candidates.push({ row, category });
     }
     if (candidates.length) needs.push(...readNeeds(db, projectId, records, table, fields, candidates));
     after = page.hasNext ? page.last : null;

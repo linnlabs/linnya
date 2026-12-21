@@ -20,8 +20,8 @@ export interface ProjectWorkItemNeed {
   /** 工作项所在的文档；宿主打开它并定位到这条记录。 */
   readonly documentId: string;
   readonly title: string | null;
-  /** review：等验收；returned：退回给用户；unclaimed：标着进行中但没有人在做。 */
-  readonly cause: 'review' | 'returned' | 'unclaimed';
+  /** review：等验收；returned：退回给用户，由他本人做。没有执行者的任务不是用户待办，不在这里报告。 */
+  readonly cause: 'review' | 'returned';
   /** 最近一次交付或退回写下的说明。 */
   readonly note: string | null;
   /** 从什么时候开始等，Unix 毫秒；用来把等得久的排在前面。 */

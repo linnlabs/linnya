@@ -43,7 +43,7 @@ export function buildBatchPlan(
       case 'approval': skip(need.description, 'command'); break;
       case 'question': skip(need.title, 'needs_answer'); break;
       case 'task': {
-        // 退回给人和无人领取也出现在“需要你”里，但这两类没有可通过的交付。
+        // 退回给人的待办也出现在“需要你”里，但它没有可通过的交付。
         if (need.cause !== 'review') skip(need.title, 'needs_answer');
         else items.push({ ...base, kind: 'task', title: need.title, document_node_id: need.document_node_id,
           record_id: need.record_id, revision: need.revision });

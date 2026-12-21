@@ -65,7 +65,7 @@ export const WorkbenchNeedSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('task'), id: z.string().min(1), since: timestamp,
     title: z.string().nullable(),
-    cause: z.enum(['review', 'returned', 'unclaimed']),
+    cause: z.enum(['review', 'returned']),
     /** 最近一次交付或退回写下的说明。 */
     note: z.string().min(1).nullable(),
     document_node_id: z.string().min(1), record_id: z.string().min(1),

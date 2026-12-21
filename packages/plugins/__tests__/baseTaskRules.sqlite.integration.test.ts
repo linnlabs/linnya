@@ -479,15 +479,15 @@ it('lists stranded rows one by one and lets a person put them back or return the
   const read = () => readManagementWindow(p.db, p.projectId, p.records, 'all', 0, 50);
   const flag = (id: string) => read().rows.find(r => r.rowId === id)?.stranded;
   expect([flag(unclaimed), flag(undelivered), flag(normal)]).toEqual(['unclaimed', 'undelivered', null]);
-  // 两种卡住的行都只有人能处理，都列在“我的待处理任务”里；正常待办不列。
+  // 待审核的等人看，列进“我的待处理任务”；没有执行者的进行中任务该由 Agent 核实，只标记不列。
   const waiting = () => readManagementWindow(p.db, p.projectId, p.records, 'waiting', 0, 50);
-  expect(waiting().rows.map(r => r.rowId).sort()).toEqual([unclaimed, undelivered].sort());
-  expect(waiting().total).toBe(2);
+  expect(waiting().rows.map(r => r.rowId)).toEqual([undelivered]);
+  expect(waiting().total).toBe(1);
   // 命令行的 task waiting 与项目窗口用同一条规则。
   const listed = z
     .object({ result: z.array(z.object({ rowId: z.string() }).passthrough()) })
     .parse(await p.cli(['task', 'waiting']));
-  expect(listed.result.map(row => row.rowId).sort()).toEqual([unclaimed, undelivered].sort());
+  expect(listed.result.map(row => row.rowId)).toEqual([undelivered]);
   expect(p.ui({ table: p.table, rowId: unclaimed, revision: p.records.read(unclaimed)?.revision, key: 'back', action: 'reclaim' })).toMatchObject({
     ok: true,
   });
@@ -500,40 +500,45 @@ it('lists stranded rows one by one and lets a person put them back or return the
   expect(waiting().total).toBe(0);
 });
 
-// 负责人是用户时由用户自己执行，不经过领取和交付：不标卡住，也不因此列入待处理。
-it('does not flag or list tasks the user is doing as stranded', async ({ onTestFinished }) => {
+// 负责人是用户时由用户自己执行，外部执行者在自己的环境里做：进行中都不标“无人执行”。
+it('does not flag tasks the user or an external executor is doing as stranded', async ({ onTestFinished }) => {
   const p = await taskTable();
   onTestFinished(p.close);
   const me = { kind: 'actor', actor: { kind: 'user', id: 'local' } } as const;
   const external = { kind: 'actor', actor: { kind: 'external' } } as const;
   const mineDoing = p.seed({ [p.roles.status]: p.doing, [p.roles.assignee]: me }),
     mineReview = p.seed({ [p.roles.status]: p.review, [p.roles.assignee]: me }),
-    agentDoing = p.seed({ [p.roles.status]: p.doing, [p.roles.assignee]: external }),
+    externalDoing = p.seed({ [p.roles.status]: p.doing, [p.roles.assignee]: external }),
+    nobodyDoing = p.seed({ [p.roles.status]: p.doing }),
     nobodyReview = p.seed({ [p.roles.status]: p.review });
   const all = () => readManagementWindow(p.db, p.projectId, p.records, 'all', 0, 50);
   const flag = (id: string) => all().rows.find(r => r.rowId === id)?.stranded;
-  expect([flag(mineDoing), flag(mineReview), flag(agentDoing), flag(nobodyReview)]).toEqual([
+  expect([flag(mineDoing), flag(mineReview), flag(externalDoing), flag(nobodyDoing), flag(nobodyReview)]).toEqual([
+    null,
     null,
     null,
     'unclaimed',
     'undelivered',
   ]);
-  // 待审核本来就等人审核，与是否卡住无关；用户自己在做的进行中任务不列。
+  // 待审核本来就等人审核，与是否卡住无关；进行中的任务谁在做都不列。
   const waiting = readManagementWindow(p.db, p.projectId, p.records, 'waiting', 0, 50);
-  const expected = [mineReview, agentDoing, nobodyReview].sort();
+  const expected = [mineReview, nobodyReview].sort();
   expect(waiting.rows.map(r => r.rowId).sort()).toEqual(expected);
   const listed = z
     .object({ result: z.array(z.object({ rowId: z.string() }).passthrough()) })
     .parse(await p.cli(['task', 'waiting']));
   expect(listed.result.map(row => row.rowId).sort()).toEqual(expected);
-  // 写入回执用同一判断：把用户自己的任务同步为进行中不提示无人领取，指给外部执行者的照常提示。
+  // 写入回执用同一判断：用户自己的和指给外部执行者的，同步为进行中都不提示；没有负责人的照常提示。
   const mineTodo = p.seed({ [p.roles.status]: p.todo, [p.roles.assignee]: me }),
-    agentTodo = p.seed({ [p.roles.status]: p.todo, [p.roles.assignee]: external });
-  const mineSynced = await p.cli(['write', 'set', p.table, mineTodo, revisionOf(p, mineTodo), p.roles.status, JSON.stringify(p.doing)]);
-  expect(mineSynced).toMatchObject({ ok: true });
-  expect(mineSynced.result).not.toHaveProperty('strandedTasks');
+    externalTodo = p.seed({ [p.roles.status]: p.todo, [p.roles.assignee]: external }),
+    nobodyTodo = p.seed({ [p.roles.status]: p.todo });
+  for (const row of [mineTodo, externalTodo]) {
+    const synced = await p.cli(['write', 'set', p.table, row, revisionOf(p, row), p.roles.status, JSON.stringify(p.doing)]);
+    expect(synced).toMatchObject({ ok: true });
+    expect(synced.result).not.toHaveProperty('strandedTasks');
+  }
   expect(
-    await p.cli(['write', 'set', p.table, agentTodo, revisionOf(p, agentTodo), p.roles.status, JSON.stringify(p.doing)])
+    await p.cli(['write', 'set', p.table, nobodyTodo, revisionOf(p, nobodyTodo), p.roles.status, JSON.stringify(p.doing)])
   ).toMatchObject({ ok: true, result: { strandedTasks: { doing: 1, review: 0 } } });
 });
 

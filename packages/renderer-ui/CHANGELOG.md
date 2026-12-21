@@ -9,6 +9,7 @@
 - 新增 `CodePreview` 与 `canRunCodePreview`：在沙箱里运行 HTML、SVG 代码，不联网，可放大。
 - 共享提示服务新增 `data-linnya-tooltip-truncated-only`：带上它的元素只在自己或后代的文字被横向截断时才弹提示。不带时行为不变。
 - 撤回尚未随版本交付的整页卡片画布色，单列表沿用默认页面底色。
+- 新增 `CheckboxCheckedIcon`（待办勾选框）。
 
 ## 3.46.0 - 2026-12-21
 

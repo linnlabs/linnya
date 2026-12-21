@@ -65,7 +65,7 @@ function formatWaitingDuration(
 function resolveNeedGroup(need: WorkbenchNeed): OverviewNeedItem['group'] {
   if (need.kind === 'question' || need.kind === 'approval') return 'blocking';
   if (need.kind === 'decision') return 'decision';
-  return need.cause === 'review' ? 'review' : 'handoff';
+  return need.cause === 'review' ? 'review' : 'todo';
 }
 
 function buildNeedOpenTarget(projectId: string, need: WorkbenchNeed): WorkbenchTarget {

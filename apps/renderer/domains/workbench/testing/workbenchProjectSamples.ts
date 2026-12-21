@@ -350,18 +350,6 @@ export function portalProject(now: number): WorkbenchProject {
         revision: 1,
         deliverables: [],
       },
-      {
-        kind: 'task',
-        id: 'task-portal-unclaimed',
-        since: now - 30 * HOUR,
-        title: '排查历史工单附件下载签名过期',
-        cause: 'unclaimed',
-        note: '当前尚未指派负责人。',
-        document_node_id: 'base-portal',
-        record_id: 'row-p3',
-        revision: 1,
-        deliverables: [],
-      },
     ],
     notices: [],
   };

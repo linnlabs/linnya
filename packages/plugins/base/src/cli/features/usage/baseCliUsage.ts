@@ -284,7 +284,7 @@ const commands = [
   command(`task mine`, `mine 返回当前可信对话正在处理的行、最后活动时间。`, taskFields),
   command(
     `task waiting`,
-    `waiting 返回本项目待审核、退回给用户的待办，以及进行中却没有对话领取的行。普通表没有任务结果。交付说明和留言者见 submissionNote、submissionNoteAuthorLabel。`,
+    `waiting 返回本项目等用户处理的任务：待审核，以及退回给用户的待办。进行中却无人领取的行不在其中，由 Agent 核实进度。普通表没有任务结果。交付说明和留言者见 submissionNote、submissionNoteAuthorLabel。`,
     taskFields
   ),
   command(

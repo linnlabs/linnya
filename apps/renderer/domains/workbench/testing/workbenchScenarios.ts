@@ -161,13 +161,13 @@ function thirtyNeedsScenario(now: number): WorkbenchSummary {
   const baseLaunch = launchProject(now);
   const basePortal = portalProject(now);
   const extraNeeds: WorkbenchNeed[] = [];
-  for (let i = 1; i <= 20; i += 1) {
+  for (let i = 1; i <= 21; i += 1) {
     extraNeeds.push({
       kind: 'task',
       id: `task-bulk-${i}`,
       since: now - (i + 1) * HOUR,
       title: `核对第 ${i} 批交付清单与发布说明`,
-      cause: i % 5 === 0 ? 'returned' : i % 7 === 0 ? 'unclaimed' : 'review',
+      cause: i % 5 === 0 ? 'returned' : 'review',
       note: `第 ${i} 批材料已整理完毕，请确认细节。`,
       document_node_id: 'base-launch',
       record_id: `row-bulk-${i}`,
@@ -293,7 +293,7 @@ export const workbenchScenarios = {
   decisionCard,
   questionDetail,
   approvalSnapshot,
-  /** 典型忙碌工作台：含已误期、有风险、按计划、无状态、逾期、近期到期、提问、审批、决策、待审核、退回、无人接手与安静项目。 */
+  /** 典型忙碌工作台：含已误期、有风险、按计划、无状态、逾期、近期到期、提问、审批、决策、待审核、退回与安静项目。 */
   busy: (now: number) => summary(now, [
     launchProject(now),
     portalProject(now),
