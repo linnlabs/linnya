@@ -23,6 +23,7 @@ import {
   decodeBackendRendererRequestValue,
   encodeBackendRendererRequestValue,
 } from '../functions/backendRendererRequestValueCodec';
+import { isPlainRecord } from '../functions/backendRendererJsonValue';
 import { planMarkdownTransfer } from '../functions/markdownDocumentPages';
 
 export function createBackendRendererRequestRpcGateway(input: {
@@ -92,6 +93,7 @@ export function createBackendRendererRequestRpcGateway(input: {
             operationId,
             token,
             expectedChannel: channel,
+            acceptJsonBytes: isPlainRecord(args[0]) && args[0].acceptJsonBytes === true,
             signal: options?.signal,
           });
       } finally {

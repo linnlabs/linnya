@@ -136,7 +136,7 @@ export function registerMarkdownDocumentHandlers(
           beforeRef: String(before), afterRef: String(after),
         });
       };
-      const result = 'rootIndex' in request
+      const result = 'edits' in request
         ? service.commitRootEdit(request, checkMarkdownSnapshot, recordChange)
         : await service.commitEditorRevision(request, recordChange, {
             signal: context?.signal,

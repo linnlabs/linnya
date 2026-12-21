@@ -48,8 +48,8 @@ it('单块保存超过可重开字节预算时回滚，恰好达到上限时能�
   const room = BACKEND_RENDERER_REQUEST_MAILBOX_CONTENT_MAX_BYTES - original.length;
   const text = 'a' + '文'.repeat(Math.floor(room / 3)) + 'x'.repeat(room % 3);
   const save = (next: string) => registry.invoke('workspace:commit-markdown-revision', [{
-    documentId, expectedVersionNumber: initial.versionNumber, rootIndex: 1,
-    before: initial.content.content[1], after: paragraph(1, next),
+    documentId, expectedVersionNumber: initial.versionNumber,
+    edits: [{ rootIndex: 1, before: initial.content.content[1], after: paragraph(1, next) }],
   }]);
 
   await expect(save(text + 'x')).resolves.toMatchObject({ success: false, error: expect.stringContaining('容量') });

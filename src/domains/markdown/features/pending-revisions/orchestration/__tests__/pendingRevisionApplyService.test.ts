@@ -114,11 +114,11 @@ describe('PendingRevisionApplyService', () => {
     const { db, markdownService, documentId, applyService } = setup(doc([rootBlock('a', '甲'), rootBlock('b', '乙')]));
     try {
       const initial = markdownService.getEditorSnapshot(documentId);
-      const edit = { documentId, expectedVersionNumber: initial.versionNumber, rootIndex: 1,
-        before: { ...initial.content.content[1] }, after: { ...rootBlock('b', '修改') } };
+      const replacement = { rootIndex: 1, before: { ...initial.content.content[1] }, after: { ...rootBlock('b', '修改') } };
+      const edit = { documentId, expectedVersionNumber: initial.versionNumber, edits: [replacement] };
       const check = () => {};
-      expect(applyService.commitRootEdit({ ...edit, rootIndex: 0 }, check)).toEqual({ status: 'stale' });
-      expect(() => applyService.commitRootEdit({ ...edit, after: { ...rootBlock('a', '重复') } }, check)).toThrow();
+      expect(applyService.commitRootEdit({ ...edit, edits: [{ ...replacement, rootIndex: 0 }] }, check)).toEqual({ status: 'stale' });
+      expect(() => applyService.commitRootEdit({ ...edit, edits: [{ ...replacement, after: { ...rootBlock('a', '重复') } }] }, check)).toThrow();
       expect(() => applyService.commitRootEdit(edit, () => { throw new Error('超过容量'); })).toThrow('超过容量');
       expect(markdownService.getEditorSnapshot(documentId)).toEqual(initial);
       const changes: number[][] = [];
@@ -129,7 +129,7 @@ describe('PendingRevisionApplyService', () => {
       expect(applyService.commitRootEdit(edit, check)).toEqual({ status: 'stale' });
       pending(markdownService, documentId, 'a', '待审', 'update');
       const fresh = markdownService.getEditorSnapshot(documentId);
-      expect(applyService.commitRootEdit({ ...edit, expectedVersionNumber: 2, before: { ...fresh.content.content[1] } }, check))
+      expect(applyService.commitRootEdit({ ...edit, expectedVersionNumber: 2, edits: [{ ...replacement, before: { ...fresh.content.content[1] } }] }, check))
         .toEqual({ status: 'stale' });
       expect(markdownService.getPendingRevisions(documentId)).toHaveLength(1);
     } finally { db.close(); }
@@ -140,14 +140,16 @@ describe('PendingRevisionApplyService', () => {
     try {
       const initial = markdownService.getEditorSnapshot(documentId);
       const before = { ...initial.content.content[0] };
-      const edit = { documentId, expectedVersionNumber: initial.versionNumber, rootIndex: 0, before, after: before };
+      const edit = (after: Record<string, unknown>) => ({
+        documentId, expectedVersionNumber: initial.versionNumber, edits: [{ rootIndex: 0, before, after }],
+      });
       const check = () => {};
-      expect(applyService.commitRootEdit(edit, check)).toMatchObject({ status: 'saved', versionNumber: initial.versionNumber });
-      expect(() => applyService.commitRootEdit({ ...edit, after: { ...before, content: [{ type: 'invalid' }] } }, check)).toThrow();
+      expect(applyService.commitRootEdit(edit(before), check)).toMatchObject({ status: 'saved', versionNumber: initial.versionNumber });
+      expect(() => applyService.commitRootEdit(edit({ ...before, content: [{ type: 'invalid' }] }), check)).toThrow();
       expect(markdownService.getEditorSnapshot(documentId)).toEqual(initial);
       const broken = { type: 'doc', content: [before, { type: 'invalid' }] };
       db.prepare('UPDATE document_versions SET content_json = ? WHERE node_id = ?').run(JSON.stringify(broken), documentId);
-      expect(() => applyService.commitRootEdit({ ...edit, after: { ...rootBlock('a', '新正文') } }, check)).toThrow();
+      expect(() => applyService.commitRootEdit(edit({ ...rootBlock('a', '新正文') }), check)).toThrow();
       expect(markdownService.getLatestVersion(documentId)?.version_number).toBe(initial.versionNumber);
     } finally { db.close(); }
   });

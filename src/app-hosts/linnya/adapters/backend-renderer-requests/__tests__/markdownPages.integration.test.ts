@@ -21,7 +21,7 @@ const paragraph = (id: number, text: string) => ({
   content: [{ type: 'baseBlock', attrs: { id: `p-${id}`, blockType: 'base' }, content: [{ type: 'text', text }] }],
 });
 
-it('万段正文通过真实 mailbox 读写、接受修订并重开，单块保存仍检查整份快照', async () => {
+it('万段正文通过真实 mailbox 读写、接受修订并重开，多块原位保存同成同败', async () => {
   const databaseService = new DatabaseService(':memory:');
   databaseService.initialize();
   const db = databaseService.getDb();
@@ -65,18 +65,34 @@ it('万段正文通过真实 mailbox 读写、接受修订并重开，单块保�
   const read = async () => {
     const result = await pair.gateway.invoke('workspace:read-document', [{ documentId, acceptJsonBytes: true }]);
     if (!isRecord(result) || !result.success) throw new Error('未能重开长文');
-    return MarkdownRevisionSnapshotSchema.parse(result.data);
+    if (!(result.data instanceof Uint8Array)) throw new Error('未收到长文字节快照');
+    return MarkdownRevisionSnapshotSchema.parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(result.data)));
   };
   const initial = await read();
   const doc = store.getEditorSnapshot(documentId).content;
   expect(JSON.stringify(initial.content)).toBe(JSON.stringify(doc));
   expect(() => encodeBackendRendererRequestValue(doc)).toThrow(/容量/);
   const save = (input: unknown) => pair.gateway.invoke('workspace:commit-markdown-revision', [input]);
-  await expect(save({ documentId, expectedVersionNumber: initial.versionNumber, rootIndex: 1024,
-    before: doc.content[1024], after: paragraph(1024, '单块改写'),
-  })).resolves.toMatchObject({ success: true, data: { status: 'saved', versionNumber: 2 } });
+  const replace = (rootIndex: number, text: string) => ({
+    rootIndex, before: doc.content[rootIndex], after: paragraph(rootIndex, text),
+  });
+  const first = replace(1024, '跨页首块');
+  const last = replace(9998, '跨页尾块');
+  const commit = (edits: unknown[]) => save({ documentId, expectedVersionNumber: initial.versionNumber, edits });
+  await expect(commit([first, first])).resolves.toMatchObject({ success: false });
+  await expect(commit([last, first])).resolves.toMatchObject({ success: false });
+  await expect(commit([first, { ...last, before: doc.content[9999] }]))
+    .resolves.toEqual({ success: true, data: { status: 'stale' } });
+  await expect(commit([first, { ...last, after: paragraph(4, '错位') }])).resolves.toMatchObject({ success: false });
+  expect(store.getEditorSnapshot(documentId).content).toEqual(doc);
+  expect(notify).not.toHaveBeenCalled();
+  await expect(commit([first, last])).resolves.toMatchObject({
+    success: true, data: { status: 'saved', versionNumber: 2, roots: [first.after, last.after] },
+  });
   store.setPendingRevision(documentId, 'root-4096', '保留修订', 'ai');
   const current = await read();
+  await expect(save({ documentId, expectedVersionNumber: current.versionNumber, edits: [replace(1, '期间新增待审')] }))
+    .resolves.toEqual({ success: true, data: { status: 'stale' } });
   expect(current.pendingRevisions).toHaveLength(1);
   const baseline = store.getEditorSnapshot(documentId).content;
   baseline.content[0] = paragraph(0, '第一段');
@@ -108,7 +124,7 @@ it('万段正文通过真实 mailbox 读写、接受修订并重开，单块保�
   expect(reopened.pendingRevisions).toEqual([]);
   const stored = store.getEditorSnapshot(documentId).content;
   expect(stored.content).toHaveLength(10_000);
-  for (const [index, text] of [[0, '第一段'], [1024, '单块改写'], [4096, '保留修订'], [9999, '末段']] as const) {
+  for (const [index, text] of [[0, '第一段'], [1024, '跨页首块'], [4096, '保留修订'], [9998, '跨页尾块'], [9999, '末段']] as const) {
     expect(JSON.stringify(stored.content[index])).toContain(text);
   }
   expect(JSON.stringify(reopened.content)).toBe(JSON.stringify(stored));

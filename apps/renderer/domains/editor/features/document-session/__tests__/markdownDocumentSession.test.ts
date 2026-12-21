@@ -142,32 +142,73 @@ it('长文保存只传修改块，保留在途输入，跳过自己的通知并�
   const editor = createEditor();
   const lines = Array.from({ length: 1500 }, (_, i) => '原文' + i);
   const session = await open(editor, snapshot(lines, []));
+  editBlock(editor, 1499, '文末改动');
   editBlock(editor, 728, '提交稿');
+  const last = editor.state.doc.child(1499);
   const saved = editor.state.doc.child(728);
   mocks.edit.mockImplementationOnce(() => {
     editBlock(editor, 728, '在途输入');
-    return { success: true, data: { status: 'saved', versionNumber: 2, mutationId: 'own', root: saved.toJSON() } };
+    return { success: true, data: { status: 'saved', versionNumber: 2, mutationId: 'own', roots: [saved.toJSON(), last.toJSON()] } };
   });
   await saveMarkdownDocumentSession(editor, 'doc-a');
-  expect(mocks.edit).toHaveBeenCalledWith({ documentId: 'doc-a', expectedVersionNumber: 1, rootIndex: 728,
-    before: expect.objectContaining({ attrs: expect.objectContaining({ id: 'b728' }) }), after: saved.toJSON() });
+  expect(mocks.edit).toHaveBeenCalledOnce();
+  expect(mocks.edit).toHaveBeenCalledWith({ documentId: 'doc-a', expectedVersionNumber: 1, edits: [
+    { rootIndex: 728, before: expect.objectContaining({ attrs: expect.objectContaining({ id: 'b728' }) }), after: saved.toJSON() },
+    { rootIndex: 1499, before: expect.objectContaining({ attrs: expect.objectContaining({ id: 'b1499' }) }), after: last.toJSON() },
+  ] });
+  expect(session.snapshot?.baseline.child(1499)).toBe(last);
   expect(session.snapshot?.baseline.child(728).textContent).toBe('提交稿');
   expect(editor.state.doc.child(728).textContent).toBe('在途输入');
   expect(mocks.dirty).toHaveBeenLastCalledWith(true);
   await refreshMarkdownDocumentSession(editor, 'doc-a', 'own');
   expect(mocks.read).toHaveBeenCalledTimes(1);
   lines[728] = '提交稿';
+  lines[1499] = '文末改动';
   mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(lines, [], 2) });
   await refreshMarkdownDocumentSession(editor, 'doc-a', 'other');
   expect(mocks.read).toHaveBeenCalledTimes(2);
 });
 
-it('大根块保存改走完整合并，不把前后两份大块同时送入窄请求', async () => {
+it('原位保存核对回执顺序，规范化的两块一起推进且保留其他段的新输入', async () => {
   const editor = createEditor();
-  const session = await open(editor, snapshot(['原文', '另一段'], []));
-  const largeText = 'x'.repeat(140 * 1024);
-  editBlock(editor, 1, largeText);
-  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(['原文', '另一段'], [], 2) });
+  const lines = Array.from({ length: 1500 }, (_, i) => '原文' + i);
+  const session = await open(editor, snapshot(lines, []));
+  editBlock(editor, 0, '开头');
+  editBlock(editor, 1499, '结尾');
+  const first = editor.state.doc.child(0);
+  const last = editor.state.doc.child(1499);
+  const reply = { status: 'saved', versionNumber: 2, mutationId: 'save' };
+  mocks.edit.mockResolvedValueOnce({ success: true, data: { ...reply, roots: [last.toJSON(), first.toJSON()] } });
+  await expect(saveMarkdownDocumentSession(editor, 'doc-a')).rejects.toThrow('身份不匹配');
+  expect(session.snapshot?.versionNumber).toBe(1);
+  expect(mocks.commit).not.toHaveBeenCalled();
+  expect(editor.state.doc.child(0)).toBe(first);
+
+  const annotation = (id: string) => createMarkdownAnnotation({
+    id, content: '校对', author: '我', timestamp: '2026-12-01T00:00:00Z', meta: { source: 'manual' },
+  });
+  const normalized = (root: typeof first, id: string) => ({
+    ...root.toJSON(), attrs: { ...root.attrs, annotations: [annotation(id)] },
+  });
+  mocks.edit.mockImplementationOnce(() => {
+    editBlock(editor, 2, '在途');
+    return { success: true, data: { ...reply, roots: [normalized(first, 'a'), normalized(last, 'b')] } };
+  });
+  await saveMarkdownDocumentSession(editor, 'doc-a');
+  expect(session.snapshot?.baseline.child(0).attrs.annotations).toEqual([annotation('a')]);
+  expect(editor.state.doc.child(1499).attrs.annotations).toEqual([annotation('b')]);
+  expect(session.snapshot?.baseline.child(2).textContent).toBe('原文2');
+  expect(editor.state.doc.child(2).textContent).toBe('在途');
+  expect(mocks.dirty).toHaveBeenLastCalledWith(true);
+});
+
+it.each([1, 2])('长文修改 %i 处，累计超出请求预算时仍通过完整合并保存', async count => {
+  const editor = createEditor();
+  const lines = Array.from({ length: 1500 }, (_, i) => '原文' + i);
+  const session = await open(editor, snapshot(lines, []));
+  const largeText = 'x'.repeat(140 * 1024 / count);
+  for (let i = 1; i <= count; i++) editBlock(editor, i, largeText);
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(lines, [], 2) });
   mocks.commit.mockImplementationOnce((input: MarkdownRevisionCommit) => ({
     success: true,
     data: { versionNumber: 3, pendingRevisions: [], content: input.baseline },
@@ -178,7 +219,7 @@ it('大根块保存改走完整合并，不把前后两份大块同时送入窄�
   expect(mocks.edit).not.toHaveBeenCalled();
   expect(mocks.commit).toHaveBeenCalledTimes(1);
   expect(session.snapshot?.versionNumber).toBe(3);
-  expect(editor.state.doc.child(1).textContent).toBe(largeText);
+  for (let i = 1; i <= count; i++) expect(editor.state.doc.child(i).textContent).toBe(largeText);
 });
 
 it('长文提交失败不回退重写，明确过期才读取并合并远端改动', async () => {

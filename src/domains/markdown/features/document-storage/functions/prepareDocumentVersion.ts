@@ -16,13 +16,19 @@ export function prepareDocumentVersion(content: unknown) {
 
 /** 只能接收事务内严格读回的版本。doc 的文法是 rootBlock+，原位替换不会改变其他块的准入结果。 */
 export function prepareEditorRootEdit(current: MarkdownDocJson, edit: MarkdownRootEdit) {
-  const previous = current.content[edit.rootIndex];
-  if (!isDeepStrictEqual(previous, edit.before)) return null;
-
-  const replacement = validateMarkdownDocJson(parseMarkdownDocJson({ type: 'doc', content: [edit.after] })).content[0];
-  if (replacement.attrs?.id !== previous.attrs?.id) throw new Error('单块编辑不能改变根块身份');
+  // 每个前值都与同一份原文核对，任意一处过期就交还完整合并。
+  for (const { rootIndex, before } of edit.edits) {
+    if (!isDeepStrictEqual(current.content[rootIndex], before)) return null;
+  }
+  const replacements = validateMarkdownDocJson(parseMarkdownDocJson({
+    type: 'doc', content: edit.edits.map(({ after }) => after),
+  }));
   const content = current.content.slice();
-  content[edit.rootIndex] = replacement;
+  edit.edits.forEach(({ rootIndex }, i) => {
+    const replacement = replacements.content[i];
+    if (replacement.attrs?.id !== current.content[rootIndex].attrs?.id) throw new Error('原位编辑不能改变根块身份');
+    content[rootIndex] = replacement;
+  });
   return serializeVersion({ ...current, content });
 }
 
