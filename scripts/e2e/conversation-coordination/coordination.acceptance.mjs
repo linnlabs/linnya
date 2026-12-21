@@ -86,6 +86,15 @@ const model = await startScriptedModel([
     () => shell('删除上一版草稿的缓存', APPROVAL_COMMAND),
     () => ({ text: '缓存已删除。' }),
   ] },
+  { marker: '#配图', steps: [
+    () => shell('提交配图方案', 'linnya decisions create --title "封面配图用哪一种" --body "两种都能赶上排期。" --option photo="照片" --option draw="插画" --recommend photo'),
+    () => ({ text: '配图方案已提交。' }),
+    () => ({ text: '好，封面用照片。' }),
+  ] },
+  { marker: '#一并处理', steps: [
+    () => ({ tool: 'shell', args: { description: '请用户确认一次', command: 'linnya needs confirm', initial_wait_ms: 30_000 } }),
+    () => ({ text: '已按确认的清单处理。' }),
+  ] },
   { marker: '#提问', steps: [
     () => ({ tool: 'ask', args: { questions: [{ id: 'reader', type: 'text', question: '这份报告主要给谁看？' }] } }),
     () => ({ text: '明白，按管理层的阅读习惯来写。' }),
@@ -185,7 +194,7 @@ try {
     await run('wait', '--selector', '[data-testid="workbench-decision"] [data-testid="decision-card"] img', '--timeout', '15000');
     await delay(500);
     await run('shot');
-    await click('打开对话', 'button', '[data-testid="workbench-decision"]');
+    await run('click', '--selector', '[data-testid="workbench-need-open-origin"]');
     await run('wait', '--expr', `document.activeElement?.closest('[data-testid="decision-card"]') !== null`, '--timeout', '15000');
     await delay(500);
     const landed = await evaluate(`const card = document.activeElement.closest('[data-testid="decision-card"]').getBoundingClientRect();
@@ -193,7 +202,10 @@ try {
     evidence.json('landed-card', landed);
     assert.ok(landed.top >= 0 && landed.top < landed.height, '打开对话后卡片在可视区内');
     await run('shot');
+    // 从侧栏进总览是重新开始，不沿用上次展开的那一件。
     await openWorkbench();
+    await run('wait', '--selector', '[data-testid="workbench-need"]', '--timeout', '15000');
+    await run('click', '--selector', '[data-testid="workbench-need"]');
     await run('wait', '--selector', '[data-testid="workbench-decision"] [data-testid="decision-card"] img', '--timeout', '15000');
     // 单选框本身是隐藏的，用户点的是整行；选非推荐项，证明送回去的是用户的选择。
     await run('click', 'text=保留一张表，改横排');
@@ -237,8 +249,24 @@ try {
     await run('click', '--selector', '[data-testid="workbench-need"]');
     await run('wait', '--selector', '.command-approval-allow-once-button', '--timeout', '15000');
     await run('click', '--selector', '.command-approval-allow-once-button');
-    await waitForText('缓存已删除', 60_000);
+    // 在总览就地批准，不跳回对话；脚本走完说明命令已放行，Agent 也收了尾。
     await until(needs, list => list.length === 0, '批准后没有待办');
+    await until(async () => model.remaining(), left => left['#清理'] === 0, '批准后 Agent 做完', 60_000);
+  });
+
+  await evidence.check('用户说全都同意：核对清单确认一次，按推荐项记为用户的决定，原对话接着做', async () => {
+    await startNewConversation();
+    await send('#配图 给出封面配图的方案。');
+    await until(needs, list => list.length === 1, '配图方案计入一件');
+    await startNewConversation();
+    await send('#一并处理 全都同意，帮我处理掉。');
+    await run('wait', '--selector', '[data-testid="workbench-batch"]', '--timeout', '60000');
+    assert.match(await evaluate(`return document.querySelector('[data-testid="workbench-batch"]').innerText;`), /封面配图用哪一种[^]*照片/u);
+    assert.equal((await needs()).length, 1, '确认之前什么都没有改');
+    await run('shot');
+    await run('click', '--selector', '[data-testid="workbench-batch-confirm"]');
+    await until(needs, list => list.length === 0, '确认后没有待办');
+    await until(async () => model.remaining(), left => left['#配图'] === 0 && left['#一并处理'] === 0, '两段对话都收到结果', 60_000);
   });
 
   await evidence.check('Agent 提问也计入一件，点开回到那段对话作答', async () => {
