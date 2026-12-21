@@ -19,15 +19,11 @@ import type { AgentInvokeRequest } from 'src/app-hosts/linnya/context/agent/cont
 import { withLinnyaFenceInjections } from 'src/app-hosts/linnya/context/agent/createLinnyaFenceInjections';
 import { linnyaFenceRegistry } from 'src/app-hosts/linnya/context/agent/registerLinnyaFences';
 import type {
+  AgentSpecContextPolicy,
   AiMessage,
   ContextBuildTokenEstimate,
-  ContextTokenComponent,
   TokenRoute,
 } from '@linnlabs/linnkit/contracts';
-import {
-  ContextTokenComponent as ContextTokenComponentSchema,
-} from '@linnlabs/linnkit/contracts';
-import type { AgentSpecContextPolicy } from '@linnlabs/linnkit/contracts';
 import type {
   CanonicalInferenceCachePolicy,
   ImageInputAdmissionEvidence,
@@ -71,20 +67,6 @@ function readTokenEstimate(contextBuildResult: unknown): ContextBuildTokenEstima
   }
   const candidate = contextBuildResult.tokenEstimate;
   return isContextBuildTokenEstimate(candidate) ? candidate : undefined;
-}
-
-function readTokenComponents(contextBuildResult: unknown): ContextTokenComponent[] | undefined {
-  if (!isRecord(contextBuildResult) || !Array.isArray(contextBuildResult.tokenComponents)) {
-    return undefined;
-  }
-  const parsed: ContextTokenComponent[] = [];
-  for (const component of contextBuildResult.tokenComponents) {
-    const result = ContextTokenComponentSchema.safeParse(component);
-    if (result.success) {
-      parsed.push(result.data);
-    }
-  }
-  return parsed.length > 0 ? parsed : undefined;
 }
 
 function readImageInputAdmissionEvidence(
@@ -157,6 +139,7 @@ export interface DefaultGraphExecutorContextBuilderDependencies {
   toolManager?: agentTools.ToolManager;
   agentTaskResolver?: AgentTaskResolver;
   tokenizer?: TokenizerPort;
+  yieldDuringTokenization?: () => Promise<void>;
   tokenCounter?: TokenCounterPort;
   imageInputEstimator?: LlmImageInputEstimatorPort;
   tokenCalibrationCollector?: LinnyaTokenCalibrationCollector;
@@ -202,7 +185,11 @@ function resolveDefaultGraphExecutorContextBuilderDependencies(
       dependencies.agentOrchestrator ??
       new agentOrchestration.AgentMessageOrchestrator({
         tokenBudget,
-        processing: { debugMode: false, preserveMetadata: true },
+        processing: {
+          debugMode: false,
+          preserveMetadata: true,
+          yieldDuringTokenization: dependencies.yieldDuringTokenization,
+        },
         taskResolver: dependencies.agentTaskResolver ?? getAgentTask,
         providerRegistry: createDefaultAgentProviderRegistry({
           providerOptions: contextPolicyToProviderOptions(
@@ -291,6 +278,7 @@ export class DefaultGraphExecutorContextBuilder implements GraphExecutorContextB
       input.history,
       this.toolManager,
       {
+        deferContextCompaction: input.deferContextCompaction,
         promptBudgetLimits: {
           modelContextWindowTokens: route.context_window_tokens,
           modelMaxOutputTokens: route.max_output_tokens,
@@ -350,6 +338,7 @@ export class DefaultGraphExecutorContextBuilder implements GraphExecutorContextB
   ): GraphExecutorContextBuildOutput {
     const formattedContext = formatMessagesWithCachePolicy(processingResult.messages);
     const llmMessages = formattedContext.messages;
+    const { tokenComponents } = processingResult.contextBuildResult;
     recordAfterContextManager({
       contextMessages: processingResult.messages,
       llmMessages,
@@ -370,7 +359,8 @@ export class DefaultGraphExecutorContextBuilder implements GraphExecutorContextB
         processingResult.contextBuildResult.contextCompactionPolicy,
       contextTrace: readContextTrace(processingResult.contextBuildResult),
       tokenEstimate: readTokenEstimate(processingResult.contextBuildResult),
-      tokenComponents: readTokenComponents(processingResult.contextBuildResult),
+      // 同一次构建的分项已由 Linnkit 按 Graph 合同生成。逐条重解析会为整段历史再创建一份对象。
+      tokenComponents: tokenComponents?.length ? tokenComponents : undefined,
       imageInputAdmissionEvidence: readImageInputAdmissionEvidence(
         processingResult.contextBuildResult,
       ),
@@ -384,22 +374,16 @@ function formatMessagesWithCachePolicy(
   messages: ReturnType<typeof formatAgentLlmMessages>;
   cachePolicy?: CanonicalInferenceCachePolicy;
 } {
-  const formattedMessages: ReturnType<typeof formatAgentLlmMessages> = [];
-  let formattedIndex = -1;
   let systemPromptEndIndex: number | undefined;
   let historySummaryEndIndex: number | undefined;
-  for (const message of messages) {
-    const formatted = formatAgentLlmMessages([message], { fenceRegistry: linnyaFenceRegistry });
-    if (formatted.length === 0) continue;
-    formattedMessages.push(...formatted);
-    formattedIndex += formatted.length;
-    if (message.type === 'system_prompt') {
-      systemPromptEndIndex = formattedIndex;
-    }
-    if (message.type === 'history_summary') {
-      historySummaryEndIndex = formattedIndex;
-    }
-  }
+  // 由格式化器报告真正输出的位置，跳过的内部消息不能计入缓存断点。
+  const formattedMessages = formatAgentLlmMessages(messages, {
+    fenceRegistry: linnyaFenceRegistry,
+    onFormattedMessage(message, index) {
+      if (message.type === 'system_prompt') systemPromptEndIndex = index;
+      if (message.type === 'history_summary') historySummaryEndIndex = index;
+    },
+  });
   const breakpoints = [
     ...(systemPromptEndIndex !== undefined
       ? [{ anchor: 'end_of_system_prompt' as const, message_index: systemPromptEndIndex }]

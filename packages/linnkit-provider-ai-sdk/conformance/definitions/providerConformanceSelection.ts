@@ -9,18 +9,23 @@ type ProviderConformanceTestFile = `conformance/providers/${string}.test.ts`;
 
 const CONTEXT_COMPACTION_CONFORMANCE_FILE =
   'conformance/providers/contextCompactionRequestCodec.integration.test.ts' satisfies ProviderConformanceTestFile;
+const IMAGE_TRANSPORT_CONFORMANCE_FILE =
+  'conformance/providers/imageTransport.integration.test.ts' satisfies ProviderConformanceTestFile;
 
 const CAPABILITY_CONFORMANCE_FILES = {
   [AI_SDK_INFERENCE_CAPABILITY_IDS.OPENAI_CHAT]: [
+    IMAGE_TRANSPORT_CONFORMANCE_FILE,
     'conformance/providers/openAiChatCapability.integration.test.ts',
   ],
   [AI_SDK_INFERENCE_CAPABILITY_IDS.OPENAI_COMPATIBLE_CHAT]: [
+    IMAGE_TRANSPORT_CONFORMANCE_FILE,
     'conformance/providers/streamCancellation.integration.test.ts',
     'conformance/providers/openAiChatCapability.integration.test.ts',
     'conformance/providers/compatibleProviderCodecs.integration.test.ts',
     'conformance/providers/responseFailures.integration.test.ts',
   ],
   [AI_SDK_INFERENCE_CAPABILITY_IDS.OPENAI_RESPONSES]: [
+    IMAGE_TRANSPORT_CONFORMANCE_FILE,
     'conformance/providers/chatGptCodexProviderCodec.integration.test.ts',
     'conformance/providers/openAiResponsesCodec.integration.test.ts',
     'conformance/providers/providerContinuationRoundTrip.integration.test.ts',
@@ -28,6 +33,7 @@ const CAPABILITY_CONFORMANCE_FILES = {
     'conformance/providers/streamReliability.integration.test.ts',
   ],
   [AI_SDK_INFERENCE_CAPABILITY_IDS.ANTHROPIC_MESSAGES]: [
+    IMAGE_TRANSPORT_CONFORMANCE_FILE,
     'conformance/providers/anthropicMessagesCodec.integration.test.ts',
     'conformance/providers/providerContinuationRoundTrip.integration.test.ts',
     'conformance/providers/providerSurfaceCodecs.integration.test.ts',
@@ -38,6 +44,7 @@ const CAPABILITY_CONFORMANCE_FILES = {
     'conformance/providers/providerSurfaceCodecs.integration.test.ts',
   ],
   [AI_SDK_INFERENCE_CAPABILITY_IDS.DEEPSEEK_CHAT]: [
+    IMAGE_TRANSPORT_CONFORMANCE_FILE,
     'conformance/providers/deepSeekProviderCodec.integration.test.ts',
     'conformance/providers/responseFailures.integration.test.ts',
   ],

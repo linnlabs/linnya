@@ -62,7 +62,7 @@ apps/renderer/domains/workspace/
 
 ## 重要约定
 
-- 批量导出 Markdown 逐篇处理：某篇读取或解析失败时记下文档名继续，写出全部成功的文档，结束时提示“已导出 N 篇，M 篇失败：…”，并说明有几份插件文档不在 Markdown 导出范围内；不另写结果清单文件。正文由 Editor 公开入口 `parseMarkdownDocumentForExport` 解析，不取自活动编辑器。
+- 批量导出 Markdown 逐篇处理：某篇读取或解析失败时记下文档名继续，未展开文件夹读取失败时保留其未加载状态以便重试并记下目录名（真实空目录不报错），写出全部可导出的文档；结束时分别按上限规则合并提示失败文档、失败文件夹与不在 Markdown 导出范围内的插件文档份数；若仅文件夹读取失败且无任何可导出文档，则不打开保存对话框，不显示“无文档”或导出成功；不另写结果清单文件。正文由 Editor 公开入口 `parseMarkdownDocumentForExport` 解析，不取自活动编辑器。
 - Markdown PDF 导出通过 Editor 公开入口 `prepareMarkdownHtmlForPdf` 生成完整静态内容后再交给 Electron；Workspace 只拥有纸张、打印 CSS、保存框与交付。图表不能直接使用 `editor.getHTML()` 中仅用于往返的标题和规格，也不能截取可能被虚拟化卸载的 NodeView；任一图表生成失败时中止导出并提示错误。
 - 工作区同一项目、同一父目录下的未删除节点名必须唯一；历史重名由数据库迁移自动改为 `名称 (1)`、`名称 (2)`。
 - `WorkspaceTreeStore` 只持有响应式状态、同步 action；VFS 加载/刷新归属 `tree-loading`，异步节点变更归属 `tree-node-mutations`。公开入口 `tree.ts` 按 Pinia 实例装配流程，调用方通过 `useWorkspaceTree` 发命令和读取状态。树 DTO 投影和无副作用的节点变更计划属于 workspace domain shared，禁止全局 shared 反向依赖 Store 内部类型。

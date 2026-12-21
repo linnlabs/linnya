@@ -37,9 +37,7 @@ export const markdownHandler: FileTypeLifecycleHandler = {
    * 打开 Markdown 文档
    * 
    * 流程:
-   * 1. 调用 workspaceGateway 从后端加载文档
-   * 2. 检查 EditorContext 是否已挂载
-   * 3. EditorContext 会监听 fileStore.currentFilePath 的变化，自动加载内容到编辑器
+   * 等待外壳就绪，交给文档会话安装本次打开的快照。只有成功装入才通知打开完成。
    */
   async open(session: FileSessionDescriptor): Promise<void> {
     const fileStore = useFileStore();
@@ -64,6 +62,7 @@ export const markdownHandler: FileTypeLifecycleHandler = {
         editor,
         stores: { fileStore, uiStore, notificationStore },
         documentType: 'markdown',
+        openSignal: session.openSignal,
         throwIfCancelled: () => throwIfFileSessionOpenCancelled(session),
       });
       throwIfFileSessionOpenCancelled(session);

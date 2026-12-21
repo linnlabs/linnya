@@ -3,6 +3,8 @@
 export * from './definitions/backendRendererRequest';
 export * from './definitions/backendRendererRequestRpc';
 export * from './functions/backendRendererRequestMailbox';
+export { isBackendRendererJsonValue } from './functions/backendRendererJsonValue';
+export { checkMarkdownSnapshot, canEncodeMarkdownBytes } from './functions/markdownDocumentPages';
 export * from './functions/backendRendererRequestRpcCodec';
 export * from './functions/backendRendererRequestValueCodec';
 export * from './orchestration/createBackendRendererRequestRegistry';

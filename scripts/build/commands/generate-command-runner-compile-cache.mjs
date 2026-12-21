@@ -118,7 +118,7 @@ function collectCacheFiles(baseDirectory, currentDirectory, results = []) {
 }
 
 /**
- * 构建期使用随包 Headless Node 24.18.1 为目标平台的 command runner bundle 预生成
+ * 构建期使用随包 Headless Node 为目标平台的 command runner bundle 预生成
  * `portable: true` V8 编译缓存，并在写完 manifest 后锁定为只读（POSIX 0555/0444）。
  *
  * 绝不使用系统临时目录 `/tmp` 或 `$TMPDIR`；跨平台目标或尚未准备随包 Node 的本地开发态

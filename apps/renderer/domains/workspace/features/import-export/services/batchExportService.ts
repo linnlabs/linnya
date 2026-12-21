@@ -6,7 +6,8 @@
  * - 导出源：当前项目下的所有 Markdown 文档（type === 'document'）
  * - 导出目标：用户在系统对话框中选择的“本地目录”
  * - 仅导出 type === 'document' 的 platform Markdown 节点；插件文档由各自的导出能力负责，结果里只报份数
- * - 逐篇处理：某篇读取或解析失败时记下文档名继续下一篇，写出全部成功的文档；不另写结果清单文件
+ * - 逐篇处理：某篇读取或解析失败时记下文档名继续下一篇，未展开文件夹读取失败时记下目录名继续，写出全部成功的文档；不另写结果清单文件
+ * - 若因目录读取失败导致没有收集到可导出文档，不打开保存对话框也不提示“无文档”
  * - 正文由 Editor 域按打开文档时的同一 schema 严格解析，不取自活动编辑器：没有打开任何文档时也能导出
  * - 文件名重名处理：同一批次/目标目录内如果冲突，按 `name(1).md`、`name(2).md` 递增
  */
@@ -42,6 +43,8 @@ export type BatchExportResult =
       readonly exportedCount: number;
       /** 读取或解析失败、没有写出的文档名，按目录顺序。 */
       readonly failedDocumentNames: readonly string[];
+      /** 加载子项失败、未能遍历其中文档的文件夹名，按目录顺序。 */
+      readonly failedFolderNames: readonly string[];
       /** 不在 Markdown 导出范围内的插件文档份数。 */
       readonly skippedPluginDocumentCount: number;
     }
@@ -88,9 +91,14 @@ function buildUniqueNames(fileBaseNames: string[]): string[] {
 async function collectDocumentsRecursively(params: {
   treeStore: TreeStoreLike;
   startNodes: WorkspaceNode[];
-}): Promise<{ readonly documents: WorkspaceNode[]; readonly pluginDocumentCount: number }> {
+}): Promise<{
+  readonly documents: WorkspaceNode[];
+  readonly pluginDocumentCount: number;
+  readonly failedFolderNames: string[];
+}> {
   const { treeStore, startNodes } = params;
   const docs: WorkspaceNode[] = [];
+  const failedFolderNames: string[] = [];
   let pluginDocumentCount = 0;
 
   const walk = async (node: WorkspaceNode): Promise<void> => {
@@ -107,6 +115,11 @@ async function collectDocumentsRecursively(params: {
     if (node.children === null) {
       await treeStore.loadNodeChildren(node);
     }
+    if (node.children === null) {
+      // 中文说明：加载失败后 children 保持 null；真实空目录会得到 []，因此只在仍为 null 时记录失败目录名。
+      failedFolderNames.push(node.name);
+      return;
+    }
     const children = Array.isArray(node.children) ? node.children : [];
     for (const child of children) {
       await walk(child);
@@ -116,7 +129,7 @@ async function collectDocumentsRecursively(params: {
   for (const n of startNodes) {
     await walk(n);
   }
-  return { documents: docs, pluginDocumentCount };
+  return { documents: docs, pluginDocumentCount, failedFolderNames };
 }
 
 export async function batchExportProjectAsMarkdown(params: {
@@ -131,12 +144,26 @@ export async function batchExportProjectAsMarkdown(params: {
     return { success: false, error: { key: 'workspace.export.batch.apiUnavailable' } };
   }
 
-  // 1) 递归收集当前项目所有 platform document 节点（插件文档只计数）
-  const { documents: documentNodes, pluginDocumentCount } = await collectDocumentsRecursively({
+  // 1) 递归收集当前项目所有 platform document 节点（插件文档只计数，读取失败的文件夹记录名称）
+  const {
+    documents: documentNodes,
+    pluginDocumentCount,
+    failedFolderNames,
+  } = await collectDocumentsRecursively({
     treeStore,
     startNodes: treeStore.projectTree,
   });
   if (documentNodes.length === 0) {
+    if (failedFolderNames.length > 0) {
+      // 中文说明：因目录读取失败导致未收集到文档时，不打开保存对话框也不报“无文档”，交由结果提示报告失败目录。
+      return {
+        success: true,
+        exportedCount: 0,
+        failedDocumentNames: [],
+        failedFolderNames,
+        skippedPluginDocumentCount: pluginDocumentCount,
+      };
+    }
     return { success: false, error: { key: 'workspace.export.batch.noDocuments' } };
   }
 
@@ -202,6 +229,7 @@ export async function batchExportProjectAsMarkdown(params: {
     success: true,
     exportedCount,
     failedDocumentNames,
+    failedFolderNames,
     skippedPluginDocumentCount: pluginDocumentCount,
   };
 }

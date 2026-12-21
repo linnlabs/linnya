@@ -65,6 +65,8 @@ export interface AiSdkLanguageModelFactoryInput {
     readonly profile: AiSdkCredentialProfile;
     readonly secret: string;
   };
+  /** 仅用于选择本次传输的内存策略，不进入厂商请求。 */
+  readonly image_bytes?: number;
   readonly fetch?: typeof globalThis.fetch;
 }
 

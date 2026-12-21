@@ -6,6 +6,12 @@ AppData 私有 mailbox 根；不导入 Electron，也不读取 PATH、`process.e
 Host 解析生产启动计划时先创建 AppData 根，再将其作为固定 Node 的 cwd。全新安装不能依赖旧数据目录存在，
 也不能把 cwd 的创建推迟到尚未启动的 Backend；目录创建失败应直接上报启动错误。
 
+Desktop 与 CLI 在生成 macOS App Server 的启动环境时固定 `MallocSpaceEfficient=1`。
+Apple libmalloc 的空间优先模式会减少分配器保留的空闲内存，包括关闭大块缓存。
+这只影响本次后端启动，不透传宿主的分配器开关，也不改写用户命令环境。
+该选项依赖系统实现，反复分配时可能增加开销。升级时复测长历史与多图的连续、间歇请求，
+分别观察处理延迟、物理峰值、空闲回落和 ArrayBuffer 占用。
+
 这里创建当前 App 唯一的命令权限 authority、审批 host 与命令卡 control host，并把它们同时交给 Conversation
 production runtime 和 typed Renderer RPC handlers。Command runner 与 Profiled Code Sandbox evaluator 使用 Main 已验证并
 通过 bootstrap 传入的固定 Node executable；Qdrant、Queue Worker 与普通进程树 owner 也只消费冻结事实。
@@ -17,8 +23,14 @@ Renderer projection、hidden worker、Browser Pretext、raster PDF、OAuth brows
 
 bootstrap 的 `host_kind` 只在 composition root 选择投影 presenter：Desktop 使用已验证 Renderer page，交互式 CLI Runtime 使用独立 Host presenter RPC。两者共享唯一 command approval owner、pending 与 settlement；CLI 不伪造 Renderer sender/page ticket。无 TTY 时 Host 不声明审批 presenter，命令权限层 fail closed。
 
-构建产物分成 tiny `app-server-entry.cjs` 与完整 `app-server-backend.cjs`。tiny entry 在动态加载 Backend 前先把全局
+冷建系统字体目录时，组合根经 Backend 排版依赖注入一次性扫描能力。`app-server-font-scan.cjs` 与 Backend 一同解包，
+使用同一个固定 Node 和 4 MiB 新生代半区，避免解码临时分配长期留在 Backend。目录与缓存路径归父进程，
+子进程不继承应用环境、工作区配置或命令行开关。IPC 断开时退出，正常关闭由字体 effect 等待回收。
+
+App Server 启动链分成 tiny `app-server-entry.cjs` 与完整 `app-server-backend.cjs`。tiny entry 在动态加载 Backend 前先把全局
 console 固定到 stderr，保证任何模块初始化日志都不能污染 lifecycle stdout；fd 3/4/5 之外不复用命令行或 Renderer IPC。
+
+单次构建时，`tsup.backend.config.ts` 在写盘前仅对完整后端包中的宽字符正则使用等价字符串构造，避免 V8 为整包源码保留双字节字符串。正则本身的 source、flags 和独立匹配状态必须保持。watch 跳过这轮语法分析，带 source map 的调试构建保留原坐标。
 
 `resolveAppServerProcessLaunch` 同时返回纯进程启动计划与冻结的平台 runtime DTO。Windows App 签名只异步检测一次，Desktop 的首次隔离设置与 child bootstrap 共用该结果；不能在 Electron Main 上同步阻塞或为同一 App 重复检测。
 bootstrap 同时冻结直接 parent PID。stdio/RPC EOF 是正常 parent-death 信号；平台未及时投递 EOF 时，App Server 的 parent-liveness monitor 会触发同一 shutdown，并关闭失联对端的残余 pipe，避免 launcher 被 `SIGKILL` 后留下半死 Backend。

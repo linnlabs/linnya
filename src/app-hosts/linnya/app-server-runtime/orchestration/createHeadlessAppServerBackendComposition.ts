@@ -49,6 +49,7 @@ import {
 } from '../../adapters/commands/host-presenter-rpc';
 import { createExternalCommandApprovalPort } from '../../adapters/conversation-control-bridge';
 import { createHeadlessNodeConversationExecutionRuntimeFactory } from '../../adapters/conversation-runtime/headless-node-runtime';
+import { createNodeColdFontScan } from '../../../../infra/adapters/app-server-process/orchestration/createNodeColdFontScan';
 import { createLocalProcessPlatformLauncher } from '../../../../infra/adapters/local-process-runtime/production-runtime';
 import { resolveQdrantProcessRuntime } from '../../../../infra/adapters/vector-store/qdrant';
 import { resolveQueueWorkerRuntime } from '../../../../infra/task-queue/functions/resolveQueueWorkerRuntime';
@@ -215,6 +216,11 @@ export function createHeadlessAppServerBackendComposition(input: {
           })
         : null,
       textMeasurement: Object.freeze({
+        scanColdFonts: createNodeColdFontScan({
+          executablePath: input.bootstrap.headless_node_executable_path,
+          bundleDirectory: input.bootstrap.backend_facts.mainBundleDirectory,
+          systemRoot: process.env.SystemRoot,
+        }),
         worker: createDesktopTextMeasurementWorkerRpcClient({
           rpc: input.rpc,
           mailbox,

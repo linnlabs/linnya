@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   defer: false,
   enabled: true,
 }));
+vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: { 'read-document': vi.fn() } }));
 vi.mock('@/app/layout/store/layoutStore', () => ({ useLayoutStore: () => ({
   state: { scene: { kind: 'workspace' }, layoutMode: 'chat-centric', activeDocument: null, workspaceSplit: { preferredRightPaneWidth: 480 } },
   workspaceStageWidth: 1020,

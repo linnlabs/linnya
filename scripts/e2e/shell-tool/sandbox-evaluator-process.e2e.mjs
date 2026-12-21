@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
+import catalogReader from '../../build/headless-node-runtime/definitions/headless-node-runtime-catalog.cjs';
 
 const repositoryRoot = path.resolve(fileURLToPath(new URL('../../..', import.meta.url)));
 const runtimeArchitecture = process.arch;
@@ -64,7 +65,7 @@ async function main() {
       runtimeArchitecture,
       'runtime-manifest.json',
     ), 'utf8'));
-    assert.equal(manifest.node_version, '24.18.1');
+    assert.equal(manifest.node_version, catalogReader.readHeadlessNodeRuntimeCatalog().nodeVersion);
     assert.equal(manifest.platform, process.platform);
     assert.equal(manifest.architecture, runtimeArchitecture);
     assert.equal(nodeExecutable.includes('.app/'), false);

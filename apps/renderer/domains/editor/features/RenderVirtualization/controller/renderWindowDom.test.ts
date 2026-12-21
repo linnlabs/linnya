@@ -34,10 +34,16 @@ describe('syncExistingPlaceholderHeights', () => {
     placeholder.style.minHeight = '120px'
     editorRoot.appendChild(placeholder)
 
-    const result = syncExistingPlaceholderHeights({ editorRoot, owner })
+    const known = placeholder.cloneNode()
+    if (!(known instanceof HTMLElement)) throw new Error('缺少占位')
+    known.dataset.id = 'tall-block'
+    editorRoot.appendChild(known)
+    recordRenderVirtualizationBlockHeight('tall-block', createMeasuredElement(144), owner)
 
-    expect(result.checkedCount).toBe(1)
-    expect(result.updatedCount).toBe(1)
-    expect(placeholder.style.minHeight).toBe('48px')
+    syncExistingPlaceholderHeights({ editorRoot, owner })
+    expect(editorRoot.style.getPropertyValue('--editor-placeholder-height')).toBe('59px')
+    expect(placeholder.style.minHeight).toBe('')
+    expect(known.style.minHeight).toBe('144px')
+    expect(syncExistingPlaceholderHeights({ editorRoot, owner }).updatedCount).toBe(0)
   })
 })

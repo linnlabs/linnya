@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
-import type { Node as ProseMirrorNode } from 'prosemirror-model'
+import { Schema, type Node as ProseMirrorNode } from 'prosemirror-model'
 import { DecorationSet, type Decoration } from 'prosemirror-view'
 import { describe, expect, it } from 'vitest'
+import { getRootBlockNodeViewLifecycleEntry } from '../state/nodeViewLifecycle'
 import { createPlaceholderShellView } from './PlaceholderShellView'
 import { ROOT_BLOCK_RENDER_MODE_SPEC_KEY } from './rootBlockRenderMode'
 
@@ -19,7 +20,6 @@ function createRootBlockNode(id: string): ProseMirrorNode {
 describe('createPlaceholderShellView', () => {
   it('creates a rootBlock placeholder without contentDOM', () => {
     const view = createPlaceholderShellView(createRootBlockNode('block-a'), {
-      estimatedHeight: 88,
       runtimeRegistryOwner: owner,
     })
     const dom = view.dom as HTMLElement
@@ -28,8 +28,30 @@ describe('createPlaceholderShellView', () => {
     expect(dom.dataset.id).toBe('block-a')
     expect(dom.dataset.placeholder).toBe('true')
     expect(dom.dataset.rootBlockRenderMode).toBe('placeholder')
-    expect(dom.style.minHeight).toBe('88px')
+    expect(dom.style.minHeight).toBe('')
     expect('contentDOM' in view).toBe(false)
+  })
+
+  it('仅在离屏段落带批注时保留面板定位元素，原地接收和撤下批注', () => {
+    const schema = new Schema({ nodes: {
+      doc: { content: 'rootBlock+' },
+      rootBlock: { attrs: { id: { default: null }, annotations: { default: [] } } },
+      text: {},
+    } })
+    const plain = schema.node('rootBlock', { id: 'a' })
+    const annotated = schema.node('rootBlock', { id: 'a', annotations: [{ id: 'note' }] })
+    const view = createPlaceholderShellView(plain, { runtimeRegistryOwner: owner })
+    const dom = view.dom
+    if (!(dom instanceof HTMLElement)) throw new Error('根块必须提供元素')
+    expect(dom.childElementCount).toBe(0)
+    expect(view.update?.(annotated, [], DecorationSet.empty)).toBe(true)
+    const anchor = dom.querySelector(':scope > .root-block')
+    expect(anchor).not.toBeNull()
+    expect(view.update?.(annotated, [], DecorationSet.empty)).toBe(true)
+    expect(dom.firstElementChild).toBe(anchor)
+    expect(view.update?.(plain, [], DecorationSet.empty)).toBe(true)
+    expect(dom.childElementCount).toBe(0)
+    view.destroy?.()
   })
 
   it('updates in place while the decoration mode remains placeholder', () => {
@@ -45,7 +67,10 @@ describe('createPlaceholderShellView', () => {
     const updated = view.update?.(nextNode, decorations, DecorationSet.empty)
 
     expect(updated).toBe(true)
-    expect((view.dom as HTMLElement).dataset.id).toBe('block-b')
+    expect(getRootBlockNodeViewLifecycleEntry('block-a', owner)).toBeNull()
+    expect(getRootBlockNodeViewLifecycleEntry('block-b', owner)?.dom).toBe(view.dom)
+    view.destroy?.()
+    expect(getRootBlockNodeViewLifecycleEntry('block-b', owner)).toBeNull()
   })
 
   it('asks ProseMirror to rebuild when the mode becomes hydrated', () => {

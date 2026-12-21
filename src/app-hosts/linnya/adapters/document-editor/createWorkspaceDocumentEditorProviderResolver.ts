@@ -1,3 +1,4 @@
+import { checkMarkdownSnapshot } from '../backend-renderer-requests';
 import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import { recordScopedDocumentAction } from 'src/domains/action-ledger';
 import { createMarkdownDocumentStore } from '../../application/markdown-image-assets';
@@ -93,7 +94,7 @@ function createMarkdownEditorProvider(params: {
     }),
     write: async (identity, content) => {
       const result = writeMarkdownEditorDocument({
-        documentId: identity.documentId, content, documentStore,
+        documentId: identity.documentId, content, documentStore, checkSnapshot: checkMarkdownSnapshot,
         onChange: (before, after) => {
           if (identity.projectId) recordScopedDocumentAction(params.db, {
             projectId: identity.projectId, documentId: identity.documentId, documentType: identity.documentType, action: 'update',

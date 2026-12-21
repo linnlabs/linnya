@@ -17,6 +17,7 @@ export interface WorkspaceVerifiedImageExpectation {
 
 export interface WorkspaceVerifiedImageRequest {
   readonly assetId: string;
+  /** 提供完整身份时，同批同资产可共享已验证的字节，调用方只读。 */
   readonly expected?: WorkspaceVerifiedImageExpectation;
 }
 

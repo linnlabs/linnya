@@ -1,27 +1,18 @@
 import type { JsonValue } from '@app/schemas';
-import { isBackendRendererJsonValue } from './backendRendererJsonValue';
-
-const MAX_VALUE_DEPTH = 128;
-const MAX_VALUE_NODES = 200_000;
+import { isBackendRendererJsonValue, isPlainRecord, MAX_JSON_DEPTH, MAX_JSON_NODES } from './backendRendererJsonValue';
 
 interface EncodingBudget {
   nodes: number;
 }
 
 function consumeNode(budget: EncodingBudget, depth: number): void {
-  if (depth > MAX_VALUE_DEPTH) {
-    throw new Error(`Backend Renderer request value 超过最大深度 ${MAX_VALUE_DEPTH}`);
+  if (depth > MAX_JSON_DEPTH) {
+    throw new Error(`Backend Renderer request value 超过最大深度 ${MAX_JSON_DEPTH}`);
   }
   budget.nodes += 1;
-  if (budget.nodes > MAX_VALUE_NODES) {
-    throw new Error(`Backend Renderer request value 超过最大节点数 ${MAX_VALUE_NODES}`);
+  if (budget.nodes > MAX_JSON_NODES) {
+    throw new Error(`Backend Renderer request value 超过最大节点数 ${MAX_JSON_NODES}`);
   }
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
 }
 
 /**

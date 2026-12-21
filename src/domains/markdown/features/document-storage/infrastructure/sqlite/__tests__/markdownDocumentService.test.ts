@@ -160,6 +160,35 @@ describe('MarkdownDocumentService', () => {
     expect(service.getLatestVersion(documentId)).toBeNull();
   });
 
+  it('切回同版正文拿到独立快照，原地修改或破坏版本行后也会重新校验', async () => {
+    const { db, service, documentId } = setup();
+    const saved = service.saveNewVersion(documentId, JSON.stringify(createValidDocument()));
+    const read = () => readMarkdownEditorDocument({ documentId, documentStore: new MarkdownDocumentService(db) });
+    const first = await read();
+    const second = await read();
+    expect(second).toStrictEqual(first);
+    expect(second.content).not.toBe(first.content);
+
+    const update = db.prepare('UPDATE document_versions SET content_json = ? WHERE id = ?');
+    const changed = saved.content_json.replace('root-valid', 'root-changed');
+    update.run(changed, saved.id);
+    expect((await read()).content).toMatchObject({ content: [{ attrs: { id: 'root-changed' } }] });
+
+    // 省略默认属性的旧记录需要规范化，每次打开都应得到同一份完整结构。
+    update.run(JSON.stringify(createValidDocument()), saved.id);
+    const normalized = await read();
+    expect(JSON.stringify(normalized.content)).toBe(saved.content_json);
+    expect(await read()).toStrictEqual(normalized);
+    update.run(changed.replace('"root-changed"', '"root-changed","unknown":true'), saved.id);
+    await expect(read()).rejects.toMatchObject({ failure: 'invalid_format' });
+    update.run('{', saved.id);
+    await expect(read()).rejects.toMatchObject({ failure: 'unreadable' });
+
+    update.run(saved.content_json, saved.id);
+    expect(await read()).toStrictEqual(first);
+    db.close();
+  });
+
   it('读回时同样严格校验：旧 rawMarkdownSource 占位正文按旧格式拒绝，读取不做转换', async () => {
     const { db, service, documentId } = setup();
     // 现行保存入口拒绝占位属性；早期遗留的版本行只能直接写入。

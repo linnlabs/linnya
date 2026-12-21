@@ -10,7 +10,8 @@ import { assertFormalProviderRuntimeManifestCovered } from '../../../capabilitie
 export function createLinnyaAiSdkLanguageModelRegistry(
   fetch?: AiSdkLanguageModelFactoryInput['fetch']
 ): AiSdkLanguageModelRegistry {
-  const registry = createAiSdkLanguageModelRegistry(fetch);
+  // 已物化的资产是本次请求独占的只读快照，允许 Node 在 POST 重放时重读，不额外复制原图。
+  const registry = createAiSdkLanguageModelRegistry(fetch, { immutable_image_bytes: true });
   assertFormalProviderRuntimeManifestCovered({
     bindings: formalProviderRuntimeManifestRegistry.bindings,
     factories: registry.entries,

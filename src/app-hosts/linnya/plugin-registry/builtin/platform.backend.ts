@@ -63,7 +63,7 @@ export const platformBackendPlugin: PluginBackendContribution = {
     },
     {
       id: 'font-resolution',
-      activate: configureDefaultSystemFontResolution,
+      activate: () => configureDefaultSystemFontResolution(getBackendTextMeasurementRuntimeDependencies().scanColdFonts),
       deactivate: resetDefaultSystemFontResolution,
     },
   ],

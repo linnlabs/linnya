@@ -81,18 +81,18 @@ function readLedgerIdentity(
 }
 
 function assertExpectedIdentity(
-  expected: WorkspaceVerifiedImageExpectation | undefined,
-  ledger: WorkspaceImageLedgerIdentity,
+  actual: WorkspaceVerifiedImageExpectation,
   request: WorkspaceVerifiedImageRequest,
   requestIndex: number,
 ): void {
+  const { expected } = request;
   if (!expected) return;
   if (
-    expected.mediaType !== ledger.mediaType
-    || expected.byteLength !== ledger.byteLength
-    || expected.width !== ledger.width
-    || expected.height !== ledger.height
-    || expected.sha256 !== ledger.sha256
+    expected.mediaType !== actual.mediaType
+    || expected.byteLength !== actual.byteLength
+    || expected.width !== actual.width
+    || expected.height !== actual.height
+    || expected.sha256 !== actual.sha256
   ) {
     fail(request, requestIndex, 'integrity_failed', 'durable_ref_mismatch');
   }
@@ -114,7 +114,7 @@ async function loadImage(params: {
   }
 
   const ledger = readLedgerIdentity(row, request, requestIndex);
-  assertExpectedIdentity(request.expected, ledger, request, requestIndex);
+  assertExpectedIdentity(ledger, request, requestIndex);
 
   // 整个 AppData 不能充当当前数据库的内容目录。
   if (!isPathInsideRoot(storage.appDataRoot, storage.contentRoot)) {
@@ -226,14 +226,24 @@ export function createWorkspaceVerifiedImageLoader(params: {
     },
     async loadImages(requests): Promise<readonly VerifiedWorkspaceImage[]> {
       const resolved: VerifiedWorkspaceImage[] = [];
+      // 用户消息和工具结果可以引用同一资产。快照只属于这次物化，下一轮必须重新验盘。
+      const snapshots = new Map<string, VerifiedWorkspaceImage>();
       for (const [requestIndex, request] of requests.entries()) {
-        resolved.push(await loadImage({
+        const snapshot = request.expected && snapshots.get(request.assetId);
+        if (snapshot) {
+          assertExpectedIdentity(snapshot, request, requestIndex);
+          resolved.push(snapshot);
+          continue;
+        }
+        const image = await loadImage({
           request,
           requestIndex,
           row: getAsset.get(request.assetId),
           storage: params.storage,
           maxImagePixels: params.maxImagePixels,
-        }));
+        });
+        if (request.expected) snapshots.set(request.assetId, image);
+        resolved.push(image);
       }
       return resolved;
     },

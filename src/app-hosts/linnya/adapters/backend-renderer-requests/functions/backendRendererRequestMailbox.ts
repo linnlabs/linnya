@@ -1,9 +1,9 @@
 import { open, mkdir, readFile, rm, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { TextDecoder } from 'node:util';
 
 import type { JsonValue } from '@app/schemas';
-import { isBackendRendererJsonValue } from './backendRendererJsonValue';
 
 import {
   BACKEND_RENDERER_REQUEST_EXTERNAL_LEAF_MIN_BYTES,
@@ -11,6 +11,8 @@ import {
   BACKEND_RENDERER_REQUEST_MAILBOX_METADATA_MAX_BYTES,
   BACKEND_RENDERER_REQUEST_PROTOCOL_VERSION,
 } from '../definitions/backendRendererRequestRpc';
+import { isBackendRendererJsonValue, isPlainRecord } from './backendRendererJsonValue';
+import { restoreMarkdownHeader, type MarkdownPagePlan } from './markdownDocumentPages';
 import {
   parseBackendRendererRequestOperationId,
   parseBackendRendererRequestToken,
@@ -91,6 +93,8 @@ export async function publishBackendRendererRequestMailbox(input: {
   readonly token: string;
   readonly channel: string;
   readonly args: readonly unknown[];
+  readonly markdown?: MarkdownPagePlan;
+  readonly signal?: AbortSignal;
 }): Promise<void> {
   const operationId = parseBackendRendererRequestOperationId(input.operationId);
   const token = parseBackendRendererRequestToken(input.token);
@@ -101,7 +105,8 @@ export async function publishBackendRendererRequestMailbox(input: {
     budget: { bytes: 0, files: 0 },
   };
   const args: JsonValue[] = [];
-  for (const value of input.args) args.push(await encodeMailboxValue(value, context));
+  if (input.markdown) args.push(await encodeMarkdownPages(input.markdown, context, input.signal));
+  else for (const value of input.args) args.push(await encodeMailboxValue(value, context));
   await publishMetadata(path.join(directory, REQUEST_METADATA_FILE), {
     protocol_version: BACKEND_RENDERER_REQUEST_PROTOCOL_VERSION,
     kind: 'backend_renderer_request',
@@ -116,6 +121,7 @@ export async function readBackendRendererRequestMailbox(input: {
   readonly operationId: string;
   readonly token: string;
   readonly expectedChannel: string;
+  readonly signal?: AbortSignal;
 }): Promise<readonly unknown[]> {
   const directory = resolveOperationDirectory(input.root, input.operationId);
   const metadata = readRecord(
@@ -129,7 +135,7 @@ export async function readBackendRendererRequestMailbox(input: {
   if (!Array.isArray(metadata.args)) throw new Error('Backend Renderer mailbox args 不合法');
   const values: unknown[] = [];
   for (const value of metadata.args) {
-    values.push(await decodeMailboxValue(value, directory, 'request'));
+    values.push(await decodeTopLevel(value, directory, 'request', input.expectedChannel, input.signal));
   }
   return values;
 }
@@ -139,15 +145,20 @@ export async function publishBackendRendererResponseMailbox(input: {
   readonly operationId: string;
   readonly token: string;
   readonly result: unknown;
+  readonly markdown?: MarkdownPagePlan;
+  readonly signal?: AbortSignal;
 }): Promise<void> {
   const operationId = parseBackendRendererRequestOperationId(input.operationId);
   const token = parseBackendRendererRequestToken(input.token);
   const directory = await prepareOperationDirectory(input.root, operationId);
-  const result = await encodeMailboxValue(input.result, {
+  const context: MailboxContext = {
     directory,
     prefix: 'response',
     budget: { bytes: 0, files: 0 },
-  });
+  };
+  const result = input.markdown
+    ? await encodeMarkdownPages(input.markdown, context, input.signal)
+    : await encodeMailboxValue(input.result, context);
   await publishMetadata(path.join(directory, RESPONSE_METADATA_FILE), {
     protocol_version: BACKEND_RENDERER_REQUEST_PROTOCOL_VERSION,
     kind: 'backend_renderer_response',
@@ -160,6 +171,8 @@ export async function readBackendRendererResponseMailbox(input: {
   readonly root: string;
   readonly operationId: string;
   readonly token: string;
+  readonly expectedChannel?: string;
+  readonly signal?: AbortSignal;
 }): Promise<unknown> {
   const directory = resolveOperationDirectory(input.root, input.operationId);
   const metadata = readRecord(
@@ -168,7 +181,61 @@ export async function readBackendRendererResponseMailbox(input: {
   );
   requireMetadata(metadata, 'backend_renderer_response', input.token);
   if (metadata.result === undefined) throw new Error('Backend Renderer mailbox result 缺失');
-  return decodeMailboxValue(metadata.result, directory, 'response');
+  return decodeTopLevel(metadata.result, directory, 'response', input.expectedChannel, input.signal);
+}
+
+// 第一个文件始终是版本头，与正文页共用同一份字节预算。最后才发布清单。
+async function encodeMarkdownPages(plan: MarkdownPagePlan, context: MailboxContext, signal?: AbortSignal): Promise<JsonValue> {
+  async function writePart(part: unknown) {
+    signal?.throwIfAborted();
+    const json = JSON.stringify(part);
+    const bytes = Buffer.byteLength(json);
+    await publishExternalFile(context, 'json', json, bytes);
+    return { bytes, digest: createHash('sha256').update(json).digest('hex') };
+  }
+  const header = await writePart(plan.header);
+  const pages: JsonValue[] = [];
+  let roots = 0;
+  for (const page of plan.pages) {
+    pages.push(await writePart(page));
+    roots += page.length;
+  }
+  signal?.throwIfAborted();
+  return { kind: 'markdown_pages', channel: plan.channel, header, pages, roots };
+}
+
+async function decodeTopLevel(
+  value: JsonValue, directory: string, prefix: MailboxContext['prefix'], channel?: string, signal?: AbortSignal,
+): Promise<unknown> {
+  if (!isJsonRecord(value) || value.kind !== 'markdown_pages') return decodeMailboxValue(value, directory, prefix);
+  requireExactKeys(value, ['kind', 'channel', 'header', 'pages', 'roots']);
+  const { header, pages, roots } = value;
+  if (!channel || value.channel !== channel || !Array.isArray(pages)) throw new Error('Markdown 分片清单不合法');
+  let bytes = 0;
+  let file = 0;
+  async function readPart(entry: JsonValue): Promise<unknown> {
+    signal?.throwIfAborted();
+    if (!isJsonRecord(entry)) throw new Error('Markdown 分片记录不合法');
+    requireExactKeys(entry, ['bytes', 'digest']);
+    const length = entry.bytes;
+    if (typeof length !== 'number' || !Number.isSafeInteger(length) || length <= 0
+      || bytes + length > BACKEND_RENDERER_REQUEST_MAILBOX_CONTENT_MAX_BYTES) throw new Error('Markdown 分片容量不合法');
+    bytes += length;
+    const name = externalFileName(prefix, ++file, 'json');
+    const buffer = await readExternalFile(path.join(directory, name), length);
+    if (createHash('sha256').update(buffer).digest('hex') !== entry.digest) throw new Error('Markdown 分片摘要不匹配');
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer));
+  }
+  const result = restoreMarkdownHeader(channel, prefix, await readPart(header), pages.length);
+  let total = 0;
+  for (const page of pages) total = result.append(await readPart(page));
+  signal?.throwIfAborted();
+  if (total !== roots) throw new Error('Markdown 分片块数不匹配');
+  return result.value;
+}
+
+function externalFileName(prefix: string, file: number, extension: string) {
+  return `${prefix}-${String(file).padStart(4, '0')}.${extension}`;
 }
 
 async function encodeMailboxValue(value: unknown, context: MailboxContext): Promise<JsonValue> {
@@ -283,7 +350,7 @@ async function publishExternalFile(
     || context.budget.bytes > BACKEND_RENDERER_REQUEST_MAILBOX_CONTENT_MAX_BYTES) {
     throw new Error('Backend Renderer mailbox 外部内容超过容量上限');
   }
-  const fileName = `${context.prefix}-${String(context.budget.files).padStart(4, '0')}.${extension}`;
+  const fileName = externalFileName(context.prefix, context.budget.files, extension);
   const handle = await open(path.join(context.directory, fileName), 'wx', 0o600);
   try {
     await handle.writeFile(data);
@@ -356,12 +423,6 @@ function requireMetadata(
     || metadata.token !== token) {
     throw new Error('Backend Renderer mailbox metadata identity 不匹配');
   }
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
 }
 
 function isJsonRecord(value: JsonValue): value is { [key: string]: JsonValue } {

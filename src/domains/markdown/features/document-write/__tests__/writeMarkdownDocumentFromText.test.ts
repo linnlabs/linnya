@@ -5,10 +5,9 @@ import {
 } from '../orchestration/writeMarkdownDocumentFromText';
 import { planMarkdownBlocks } from '../../normalization';
 import type { MarkdownDocJson } from '../../normalization/runtime';
+import type { PendingRevision } from '../../pending-revisions';
 import type { DocumentVersion, MarkdownRevisionBatch } from '../../document-storage';
 import { encodeMarkdownAnnotationComment, type MarkdownAnnotation } from '@app/schemas';
-
-import type { MarkdownFilePending } from '../definitions/markdownDocumentWrite';
 
 function createTouchRecorder() {
   const calls: Array<readonly [string, number]> = [];
@@ -21,7 +20,7 @@ function createTouchRecorder() {
 }
 
 class FakeMarkdownService implements MarkdownDocumentWriteStore {
-  readonly pending = new Map<string, MarkdownFilePending>();
+  readonly pending = new Map<string, PendingRevision>();
 
   private versionNumber = 1;
 
@@ -49,7 +48,7 @@ class FakeMarkdownService implements MarkdownDocumentWriteStore {
     return this.getLatestVersion();
   }
 
-  getPendingRevisions(): MarkdownFilePending[] {
+  getPendingRevisions(): PendingRevision[] {
     return Array.from(this.pending.values());
   }
 
@@ -67,6 +66,9 @@ class FakeMarkdownService implements MarkdownDocumentWriteStore {
     for (const item of params.setRevisions ?? []) {
       const operation = item.meta?.operation;
       this.pending.set(item.blockId, {
+        id: `pending-${item.blockId}`, document_node_id: params.documentId,
+        revision: (this.pending.get(item.blockId)?.revision ?? 0) + 1,
+        created_at: 0, updated_at: null,
         target_block_id: item.blockId,
         new_markdown: item.newMarkdown,
         source: item.source,

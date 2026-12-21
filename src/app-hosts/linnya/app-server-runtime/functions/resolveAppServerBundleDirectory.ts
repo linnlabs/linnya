@@ -4,6 +4,7 @@ import path from 'node:path';
 const REQUIRED_APP_SERVER_FILES = [
   'app-server-entry.cjs',
   'app-server-backend.cjs',
+  'app-server-font-scan.cjs',
 ] as const;
 
 /** 独立 Node 不理解 Electron asar；发布态只能执行显式解包的 App Server 产物。 */

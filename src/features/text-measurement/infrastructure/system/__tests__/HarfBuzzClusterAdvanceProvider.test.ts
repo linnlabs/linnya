@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -12,6 +12,7 @@ import type {
   ResolvedFontFile,
 } from '../../../index.js';
 import { parseFontMetadata } from '../../../../font-resolution/functions/parseFontMetadata.js';
+import { readAdvanceFont } from '../readAdvanceFont.js';
 import { HarfBuzzClusterAdvanceProvider } from '../HarfBuzzClusterAdvanceProvider.js';
 import {
   ensureHarfBuzzModule,
@@ -132,6 +133,39 @@ describe('HarfBuzzClusterAdvanceProvider', () => {
     expect(result.fontUnits).toBeUndefined();
     expect(result.advances).toHaveLength(2);
     expect(result.advances.every((advance) => advance > 0)).toBe(true);
+  });
+
+  it('静态集合保留两个字面的原始横向字宽，定位表存在时完整交付', () => {
+    // 用确定性的真实字库构造两个共享表的字面，不依赖测试机的系统字体。
+    const sfnt = readFileSync(tempFontPath);
+    const tableCount = sfnt.readUInt16BE(4);
+    const directorySize = 12 + 16 * tableCount;
+    const headerSize = 20 + directorySize;
+    const collection = Buffer.alloc(headerSize + sfnt.length);
+    collection.write('ttcf');
+    collection.writeUInt32BE(0x00010000, 4);
+    collection.writeUInt32BE(2, 8);
+    collection.writeUInt32BE(20, 12);
+    collection.writeUInt32BE(headerSize, 16);
+    for (let i = 0; i < tableCount; i++) {
+      const field = 12 + 16 * i + 8;
+      sfnt.writeUInt32BE(sfnt.readUInt32BE(field) + headerSize, field);
+    }
+    sfnt.copy(collection, 20, 0, directorySize);
+    sfnt.copy(collection, headerSize);
+    const filePath = join(tempDir, 'two-faces.ttc');
+    writeFileSync(filePath, collection);
+    expect(readAdvanceFont(filePath).byteLength).toBeLessThan(collection.byteLength);
+    for (const faceIndex of [0, 1]) {
+      const provider = createProvider({ ...resolvedFont, filePath, faceIndex });
+      const result = provider.measureClusterAdvancesWithSource(createRequest(['f', 'i', ' ', 'A']));
+      expect(result.source).toBe('harfbuzz');
+      expect(result.advances).toEqual([...GOLDEN_ADVANCES]);
+    }
+    // 只要第二个字面需要完整输入，整个集合都必须保留，不能改变共享 Blob 的索引。
+    collection.write('GPOS', headerSize + 12);
+    writeFileSync(filePath, collection);
+    expect(Buffer.from(readAdvanceFont(filePath)).equals(collection)).toBe(true);
   });
 
   it('reuses a single HarfBuzz Buffer across shaping calls and shares one Blob per font file path', () => {

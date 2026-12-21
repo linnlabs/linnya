@@ -70,6 +70,41 @@ describe('FontCatalog', () => {
     expect(secondCatalog.findByFamily('Cached Sans')).toHaveLength(1);
   });
 
+  it('冷扫描、重开和增量更新只共享完全相同的覆盖区间，不合并字面身份', async () => {
+    const root = createTempDir();
+    const a = join(root, 'A.ttc');
+    const b = join(root, 'B.ttf');
+    writeFileSync(a, 'collection');
+    writeFileSync(b, 'single');
+    const parsed: string[] = [];
+    const openCatalog = async () => {
+      const catalog = new FontCatalog({
+        scanRoots: [root],
+        cacheFilePath: join(root, 'catalog.json'),
+        parseFontFileMetadata: filePath => {
+          parsed.push(filePath);
+          const regular = makeMeta({ filePath, glyphCodePointRanges: [[65, 90], [0x20000, 0x2FFFF]] });
+          return filePath === a ? [regular, makeMeta({
+            filePath, faceIndex: 1, bold: true, glyphCodePointRanges: [[65, 91], [0x20000, 0x2FFFF]],
+          })] : [regular];
+        },
+      });
+      await catalog.scan();
+      const [first, bold, other] = catalog.allFonts();
+      expect(first.filePath).toBe(a);
+      expect(other.filePath).toBe(b);
+      expect(first.glyphCodePointRanges).toBe(other.glyphCodePointRanges);
+      expect(first.glyphCodePointRanges[1]).toBe(bold.glyphCodePointRanges[1]);
+      expect(bold.glyphCodePointRanges).toEqual([[65, 91], [0x20000, 0x2FFFF]]);
+      expect(first.glyphCodePointRanges).toEqual([[65, 90], [0x20000, 0x2FFFF]]);
+    };
+    await openCatalog();
+    await openCatalog();
+    writeFileSync(b, 'updated single');
+    await openCatalog();
+    expect(parsed).toEqual([a, b, b]);
+  });
+
   it('缓存命中且字体清单未变化时不重写紧凑缓存文件，删除字体时自动刷新缓存', async () => {
     const root = createTempDir();
     const fontA = join(root, 'A.ttf');

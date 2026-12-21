@@ -36,7 +36,7 @@
     "pack-smoke": "pnpm run build && node scripts/verifyPackedRuntime.mjs"
   },
   "peerDependencies": {
-    "@linnlabs/linnkit": "^0.49.0 || ^0.50.0"
+    "@linnlabs/linnkit": "^0.49.0 || ^0.50.0 || ^0.51.0 || ^0.52.0"
   },
   "dependencies": {
     "@ai-sdk/alibaba": "2.0.104",
@@ -59,10 +59,11 @@
     "@ai-sdk/zai": "3.0.69",
     "@openrouter/ai-sdk-provider": "3.1.0",
     "ai": "7.1.5",
-    "ai-sdk-ollama": "4.7.0"
+    "ai-sdk-ollama": "4.7.0",
+    "undici": "6.29.1"
   },
   "devDependencies": {
-    "@linnlabs/linnkit": "0.50.1",
+    "@linnlabs/linnkit": "0.52.1",
     "@types/node": "^24.3.0",
     "tsup": "^8.0.0",
     "tsx": "^4.20.3",

@@ -114,7 +114,7 @@ async function startHost(scenario: AuditScenario): Promise<StartedHost> {
   const backendEnvironment = createAppServerProcessEnvironment({
     PATH: '/usr/bin',
     ...scenario.environment,
-  });
+  }, process.platform);
   for (const key of BACKEND_AUDIT_ENVIRONMENT_KEYS) vi.stubEnv(key, backendEnvironment[key]);
   const db = createDatabase();
   const { runtime } = await bootstrapAgentRuntimeSingletons({

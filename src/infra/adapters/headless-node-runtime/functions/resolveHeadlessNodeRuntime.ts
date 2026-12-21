@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
+import { open, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import type {
@@ -66,9 +66,7 @@ export async function resolveHeadlessNodeRuntime(input: {
     if (executableStat.size !== manifest.preparedExecutableSizeBytes) {
       throw new Error('Headless Node runtime executable size 与 manifest 不一致');
     }
-    const executableSha256 = createHash('sha256')
-      .update(await readFile(executablePath))
-      .digest('hex');
+    const executableSha256 = await hashPreparedExecutable(executablePath);
     if (executableSha256 !== manifest.preparedExecutableSha256) {
       throw new Error('Headless Node runtime 开发产物 hash 不匹配');
     }
@@ -78,6 +76,22 @@ export async function resolveHeadlessNodeRuntime(input: {
     manifestPath,
     executablePath,
   });
+}
+
+async function hashPreparedExecutable(executablePath: string): Promise<string> {
+  const digest = createHash('sha256');
+  // App Server 和 Sandbox 装配都要验完整文件，逐块复用空间，避免各自保留整份 Node。
+  const buffer = Buffer.allocUnsafe(512 * 1024);
+  const file = await open(executablePath, 'r');
+  try {
+    while (true) {
+      const { bytesRead } = await file.read(buffer);
+      if (bytesRead === 0) return digest.digest('hex');
+      digest.update(buffer.subarray(0, bytesRead));
+    }
+  } finally {
+    await file.close();
+  }
 }
 
 interface HeadlessNodeRuntimeManifest {

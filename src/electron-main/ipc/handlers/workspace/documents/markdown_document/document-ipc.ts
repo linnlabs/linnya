@@ -1,7 +1,7 @@
 import { recordScopedDocumentAction } from 'src/domains/action-ledger';
 import { createMarkdownDocumentStore } from 'src/app-hosts/linnya/application/markdown-image-assets';
 import {
-  MarkdownRevisionCommitSchema,
+  MarkdownRevisionRequestSchema,
   createOperationFailure,
   createUserFacingMessage,
 } from '@app/schemas';
@@ -24,16 +24,25 @@ import { createWorkspaceDocumentUpdatedEvent } from '../../../../../../features/
 import { readWorkspaceEditorDocument } from '../../../../../../features/workspace/document-editor/orchestration/readWorkspaceEditorDocument';
 import { writeWorkspaceEditorDocument } from '../../../../../../features/workspace/document-editor/orchestration/writeWorkspaceEditorDocument';
 import { createWorkspaceDocumentEditorProviderResolver } from '../../../../../../app-hosts/linnya/adapters/document-editor/createWorkspaceDocumentEditorProviderResolver';
-import type { BackendRendererIpcStyleRegistrarPort } from '../../../../../../app-hosts/linnya/adapters/backend-renderer-requests';
+import {
+  checkMarkdownSnapshot,
+  canEncodeMarkdownBytes,
+  type BackendRendererRequestRegistryPort,
+  createBackendRendererIpcStyleRegistrar,
+} from '../../../../../../app-hosts/linnya/adapters/backend-renderer-requests';
 
 const logger = new Logger('DocumentIPC');
+type MarkdownDocumentRuntimeOwner = {
+  getServices(): Pick<ReturnType<BackendRuntimeOwner['getServices']>, 'databaseService'>;
+};
 
 export function registerMarkdownDocumentHandlers(
-  runtimeOwner: BackendRuntimeOwner,
-  ipcMain: BackendRendererIpcStyleRegistrarPort,
+  runtimeOwner: MarkdownDocumentRuntimeOwner,
+  registry: BackendRendererRequestRegistryPort,
 ): void {
   logger.info('🔌 [IPC-LIFECYCLE] REGISTER | Registering Document IPC handlers (with type routing)...');
 
+  const ipcMain = createBackendRendererIpcStyleRegistrar(registry);
   const services = runtimeOwner.getServices();
   const databaseService = services.databaseService;
   const workspaceMutationPublisher = createWorkspaceMutationPublisher();
@@ -51,7 +60,7 @@ export function registerMarkdownDocumentHandlers(
    * 读取文档内容。
    * 这里只保留 IPC admission 和结果封装，不解释 Markdown 或插件内部格式。
    */
-  ipcMain.handle('workspace:read-document', async (event, { documentId }) => {
+  ipcMain.handle('workspace:read-document', async (event, { documentId, acceptJsonBytes }) => {
     try {
       const db = databaseService.getDb();
 
@@ -65,10 +74,12 @@ export function registerMarkdownDocumentHandlers(
         }),
       });
 
-      return {
-        success: true,
-        data: result,
-      };
+      const response = { success: true, data: result };
+      // 分片在同一 mailbox 内交付，编辑器已接受对象与 UTF-8 两种结果。
+      if (acceptJsonBytes === true && result.versionNumber !== undefined && canEncodeMarkdownBytes(response)) {
+        return { success: true, data: Buffer.from(JSON.stringify(result)) };
+      }
+      return response;
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       logger.error('[workspace:read-document] Error:', error);
@@ -112,22 +123,31 @@ export function registerMarkdownDocumentHandlers(
     }
   });
 
-  ipcMain.handle('workspace:commit-markdown-revision', async (_event, input: unknown) => {
+  registry.handleWithContext('workspace:commit-markdown-revision', async (context, input: unknown) => {
     try {
-      const request = MarkdownRevisionCommitSchema.parse(input);
+      const request = MarkdownRevisionRequestSchema.parse(input);
       const db = databaseService.getDb();
       const node = new WorkspaceService(db).getNode(request.documentId);
       if (node?.type !== 'document') throw new Error('Markdown document not found');
-      const result = await new PendingRevisionApplyService(createMarkdownDocumentStore(db)).commitEditorRevision(request, (before, after) => {
+      const service = new PendingRevisionApplyService(createMarkdownDocumentStore(db));
+      const recordChange = (before: number, after: number) => {
         if (node.project_id) recordScopedDocumentAction(db, {
           projectId: node.project_id, documentId: node.id, documentType: node.type, action: 'update',
           beforeRef: String(before), afterRef: String(after),
         });
-      });
-      workspaceMutationPublisher.publish(createWorkspaceDocumentUpdatedEvent({
+      };
+      const result = 'rootIndex' in request
+        ? service.commitRootEdit(request, checkMarkdownSnapshot, recordChange)
+        : await service.commitEditorRevision(request, recordChange, {
+            signal: context?.signal,
+            checkSnapshot: (snapshot, json) => checkMarkdownSnapshot(snapshot, json, 'commit'),
+          });
+      if ('status' in result && result.status === 'stale') return { success: true, data: result };
+      const event = createWorkspaceDocumentUpdatedEvent({
         node, mutationKind: 'version', versionNumber: result.versionNumber, source: 'user',
-      }));
-      return { success: true, data: result };
+      });
+      workspaceMutationPublisher.publish(event);
+      return { success: true, data: 'status' in result ? { ...result, mutationId: event.mutationId } : result };
     } catch (error: unknown) {
       logger.error('[workspace:commit-markdown-revision] Commit failed:', error);
       const message = error instanceof Error ? error.message : String(error);

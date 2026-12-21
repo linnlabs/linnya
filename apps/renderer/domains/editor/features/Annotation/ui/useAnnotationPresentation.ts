@@ -18,7 +18,7 @@ import type {
   AnnotationPresentation,
 } from '../definitions/injectionKeys'
 import { resolveAnnotationColumnWidth, resolveAnnotationLayoutMode } from '../functions/resolveAnnotationLayout'
-import { useAnnotationActiveRootBlockIds, type AnnotationRuntimeStoreLike } from '../readModel'
+import { useAnnotationActiveRootBlockIds, useAnnotationPanelPresence, type AnnotationRuntimeStoreLike } from '../readModel'
 
 export interface UseAnnotationPresentationOptions {
   readonly editor: Readonly<Ref<Editor | null>>
@@ -67,6 +67,13 @@ export function useAnnotationPresentation(options: UseAnnotationPresentationOpti
       previousMode: mode.value,
     })
   }
+
+  // 首批已保存的批注可能早于 ResizeObserver 到达。窄窗直接用卡片，避免先排一整列再拆掉。
+  // 新建草稿沿用交互开始时的摆法，避免在确认过程中把它重新打开。
+  const presence = useAnnotationPanelPresence(options.annotationStore)
+  watch(() => presence.value.hasPanels, (hasPanels) => {
+    if (hasPanels && !pendingBlockIds.value.length) measure()
+  })
 
   const measureFrame = useFrameBatch(measure)
 

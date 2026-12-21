@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ConversationSelectedAgentIdSchema } from '@app/schemas';
 import { mergeContextPolicy } from '@linnlabs/linnkit/context-manager';
+import { createUserInputEvent } from '@linnlabs/linnkit/contracts';
 import { llm } from '@linnlabs/linnkit/runtime-kernel';
 import { installRecoveryModelFixture } from 'src/app-hosts/linnya/adapters/flow/__test-helpers__/createDurableFlowHarness';
 import { RESEARCH_LEADER_PROMPT_V1 } from 'src/app-hosts/linnya/agent-registry/agents/research_v1/leaderPrompt';
@@ -62,6 +63,44 @@ describe('conversation context usage reader', () => {
 
     expect(usage?.budget_model_id).toBe(MODEL_ID);
     expect(usage?.components.system_prompt_tokens).toBeGreaterThan(0);
+  });
+
+  it('打开对话时并发轮询共享完整估算，追加消息后按新历史计算', async () => {
+    const history = [createUserInputEvent('first', CONVERSATION_ID, 'turn-1', '初始问题')];
+    let reads = 0;
+    const read = createConversationContextUsageReader({
+      readMetadata: async () => ({ ...metadata(null), total_events: history.length, user_message_count: history.length }),
+      readHistory: async () => {
+        reads += 1;
+        return history.slice();
+      },
+      toolRuntime: { getToolSchemas: () => [] },
+    });
+    const estimate = () => read(CONVERSATION_ID, MODEL_ID);
+    const [opened, polled] = await Promise.all([estimate(), estimate()]);
+    expect(polled).toEqual(opened);
+    expect(reads).toBe(1);
+
+    history.push(createUserInputEvent('next', CONVERSATION_ID, 'turn-2', '补充背景'.repeat(100)));
+    const next = await estimate();
+    if (!opened || !next) throw new Error('Expected both histories to admit an estimate');
+    expect(next.components.conversation_tokens).toBeGreaterThan(opened.components.conversation_tokens);
+    expect(reads).toBe(2);
+  });
+
+  it('重新打开历史时只复用分词结果，不把另一会话的用量带回当前会话', async () => {
+    const read = createConversationContextUsageReader({
+      readMetadata: async id => ({ ...metadata(null), conversation_id: id, total_events: 1, user_message_count: 1 }),
+      readHistory: async id => [createUserInputEvent(
+        `user-${id}`, id, `turn-${id}`, id === CONVERSATION_ID ? '共同前缀' : '共同前缀'.repeat(100),
+      )],
+      toolRuntime: { getToolSchemas: () => [] },
+    });
+    const first = await read(CONVERSATION_ID, MODEL_ID);
+    const other = await read('another-conversation', MODEL_ID);
+    if (!first || !other) throw new Error('Expected both conversations to admit an estimate');
+    expect(other.components.conversation_tokens).toBeGreaterThan(first.components.conversation_tokens);
+    expect(await read(CONVERSATION_ID, MODEL_ID)).toEqual(first);
   });
 
   it('estimates a research conversation before the first message has admitted a research scope', async () => {

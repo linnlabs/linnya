@@ -4,7 +4,7 @@ import type { PendingRevision } from '../definitions/pendingRevision';
 import { isEmptyPendingPlaceholder, parsePendingMetadata, resolvePendingOperation } from './pendingRevisionApplyRules';
 
 /** 通用 PM schema 可描述显示标记，但提交合同只能接收正文，不能把投影视图存成下一次基线。 */
-function assertRevisionFreeBaseline(node: ProseMirrorJsonNode): void {
+export function assertRevisionFreeBaseline(node: ProseMirrorJsonNode): void {
   if (node.marks?.some(mark => mark.type === 'revisionMark')) {
     throw new Error('提交正文仍包含修订显示标记，请重新同步文档后重试。');
   }

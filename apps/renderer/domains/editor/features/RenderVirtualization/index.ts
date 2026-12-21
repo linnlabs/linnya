@@ -47,6 +47,7 @@ export type {
 } from './state/keepAlivePort'
 export { useRenderVirtualizationKeepAliveLease } from './state/useRenderVirtualizationKeepAliveLease'
 export {
+  getMountedRootBlockElement,
   getHydratedRootBlockRuntimeHandle,
   subscribeRootBlockRuntimeHandles,
 } from './runtime/rootBlockRuntimePort'

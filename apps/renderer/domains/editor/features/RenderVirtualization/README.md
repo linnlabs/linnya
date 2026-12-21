@@ -34,6 +34,7 @@ ProseMirror doc 始终完整；虚拟化只发生在 NodeView 渲染层。离屏
 - Engine 与 snapshot：`createRenderVirtualizationEngine`、`RenderVirtualizationEngineSnapshot`。
 - 交互前水合：scroll / selection / keyboard handshake。
 - keep-alive 租约入口：Vue lease、显式 `KeepAlivePort`、语义化 command helper、NodeView / position keep-alive。
+- 已挂载根块的定位外壳：`getMountedRootBlockElement` 只供几何查询，包括带批注的占位。不能用于读取正文或替代交互前的水合。
 - runtime handle 只读端口：按 owner 查询 hydrated handle、订阅 runtime target 变化。
 - transaction 观察窄口：判断一个 transaction 是否携带 RenderVirtualization meta。
 - 排版整体变化时保持视口：`preserveViewportDuringRelayout` 记下视口中间那一块，等调用方让新排版生效后重测已渲染窗口、把那一块放回原位；停在文首时保持文首。阅读字号、字体切换使用它。
@@ -89,7 +90,7 @@ Revision、Annotation、toolbar 不能自己监听滚动、全量扫 DOM 或用 
 
 调参依据来自 864px 高的混排视口。每屏约 14 块，原先 900px 预取下的窗口约 50 块，16% 的边缘余量只够放下锚点到视口边界的半屏。连续滚动 900px 前需要在这一侧再留约一屏。扩大预取后通常有约 65–70 块，三分之一约 22 块。每次预取约一屏能减少逐块替换引起的相邻样式重算。调参时同时检查连续小步、整屏滚轮、反向和停稳后的可见正文。
 
-占位保留正文定位壳、排版留白和测量高度，省去空壳的选中遮罩、选中色继承与过渡。换窗时浏览器仍会因相邻块间距检查离屏兄弟节点，避免在全局样式中使用通配相邻选择器，防止重算扩展到整棵子树。
+首开从文首装入，切回时围绕记录的阅读块装入首批正文。所有离屏块保持单独的定位外壳、排版留白和高度，保证 ProseMirror 位置与块 ID 的对应。只有带持久化批注的占位需要内层 `.root-block` 供批注面板测量，创建与编辑中的批注仍由保活协议管理。换窗时浏览器仍会因相邻块间距检查离屏兄弟节点，避免在全局样式中使用通配相邻选择器，防止重算扩展到整棵子树。
 
 高度缓存有两个概念：
 
@@ -121,7 +122,7 @@ CSS 只根据这些外壳属性决定相邻块间隔，不依赖入屏后才存�
 
 纠偏等需要测高的提交只同步测量本次新增 hydrate 的块。header、图片、表格等后续布局变化通过显式 `remeasureHydratedWindow(...)` 或后续刷新回写高度缓存。
 
-direct-state 首开是例外：前几个 hydrated rootBlock 已经来自初始 plugin state，`file-content-loaded` 刷新时可能没有“本次新增 hydrate”。这时必须测量当前 hydrated window 来 seed `BlockHeightCache`，并立刻把已存在 placeholder 的 `min-height` 同步到新的缓存高度。否则未知 placeholder 会以默认 `120px` 起跑，滚动过程中再塌到真实均值，表现为滚动条回弹、不跟手和自动滚动追逐变化中的 `maxScrollTop`。
+direct-state 首开是例外：前几个 hydrated rootBlock 已经来自初始 plugin state，`file-content-loaded` 刷新时可能没有“本次新增 hydrate”。这时必须测量当前 hydrated window 来 seed `BlockHeightCache`，测高通过当前 editor 的 NodeView 生命周期表按 ID 取已挂载的块。同种占位视图换用另一个块 ID 时，先在本编辑器注销旧 ID，再以新 ID 登记。首次装载与恢复滚动在同一帧时保留装载测高，用编辑器根上的 `--editor-placeholder-height` 一次更新所有未知高度。已测量或有单独规格的块使用行内高度。写回后再补偿阅读锚点。否则未知 placeholder 会以默认 `120px` 起跑，滚动过程中再塌到真实均值，表现为滚动条回弹、不跟手和自动滚动追逐变化中的 `maxScrollTop`。
 
 普通原生滚动期间不能持续把路过块写入 `BlockHeightCache`。拖动滚动条时如果逐块回写真实高度，`scrollHeight` 会边拖边变化，用户看到的就是滚动条慢一拍、越拖越偏、松手后又被拉回。普通滚动热路径只负责换窗；真实高度测量留给首开 seed、跳转 / 纠偏、editor 主动滚动等需要锚点修正的路径。
 

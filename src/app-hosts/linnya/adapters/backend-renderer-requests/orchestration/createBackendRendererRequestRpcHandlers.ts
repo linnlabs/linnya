@@ -25,6 +25,7 @@ import {
   decodeBackendRendererRequestValue,
   encodeBackendRendererRequestValue,
 } from '../functions/backendRendererRequestValueCodec';
+import { planMarkdownTransfer } from '../functions/markdownDocumentPages';
 
 export function createBackendRendererRequestRpcHandlers(input: {
   readonly registry: BackendRendererRequestRegistryPort;
@@ -49,6 +50,7 @@ export function createBackendRendererRequestRpcHandlers(input: {
       const request = parseBackendRendererRequestRpcRequest(payload);
       // 在第一次 await 前登记；加载大 mailbox 途中关闭窗口也能取消同一上下文。
       const context = contextFor(request.renderer_session_id, signal);
+      const active = context?.signal ?? signal;
       const args = request.args.kind === 'inline'
         ? request.args.values.map(decodeBackendRendererRequestValue)
         : await readBackendRendererRequestMailbox({
@@ -56,11 +58,13 @@ export function createBackendRendererRequestRpcHandlers(input: {
           operationId: request.operation_id,
           token: request.token,
           expectedChannel: request.channel,
+          signal: active,
         });
-      signal.throwIfAborted();
+      active.throwIfAborted();
       const result = await input.registry.invoke(request.channel, args, context);
-      signal.throwIfAborted();
-      if (!shouldUseBackendRendererRequestMailbox([result])) {
+      active.throwIfAborted();
+      const markdown = planMarkdownTransfer(request.channel, 'response', result);
+      if (!markdown && !shouldUseBackendRendererRequestMailbox([result])) {
         const encoded = encodeBackendRendererRequestValue(result);
         if (Buffer.byteLength(JSON.stringify(encoded), 'utf8') <= BACKEND_RENDERER_REQUEST_INLINE_MAX_BYTES) {
           return {
@@ -75,6 +79,8 @@ export function createBackendRendererRequestRpcHandlers(input: {
         operationId: request.operation_id,
         token: request.token,
         result,
+        markdown,
+        signal: active,
       });
       const response: JsonValue = {
         protocol_version: BACKEND_RENDERER_REQUEST_PROTOCOL_VERSION,

@@ -1,0 +1,24 @@
+import { runInNewContext } from 'node:vm';
+import { describe, expect, it } from 'vitest';
+import { encodeBackendRegExpLiterals } from '../encodeBackendRegExpLiterals';
+
+describe('后端包中的宽字符正则', () => {
+  it('保留原始 pattern、标志、字符类中的斜线、独立匹配状态和除法语义', () => {
+    const source = String.raw`(() => {
+      const RegExp = null;
+      function make(){return/([中/😀]+)\s+\1/giu}
+      const first = make();
+      const sample = "\u4e2d/\u{1f600} \u4e2d/\u{1f600}";
+      return [first.source, first.flags, first.test(sample), first.lastIndex, make().lastIndex,
+        /字\/["\\]/u.test('\u5b57/"'), 12 / /中/.test('\u4e2d')];
+    })()`;
+    const encoded = encodeBackendRegExpLiterals(source);
+    expect(encoded).not.toMatch(/[\u0100-\uFFFF]/);
+    expect(runInNewContext(encoded)).toEqual(runInNewContext(source));
+  });
+
+  it('不改写用户字符串、注释、模板原文或普通正则', () => {
+    const code = 'const s = `/中文/u` + "/斜杠/"; /* /注释/ */ const r = /[a-z]/;';
+    expect(encodeBackendRegExpLiterals(code)).toBe(code);
+  });
+});

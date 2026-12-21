@@ -1,3 +1,4 @@
+import { nextTick } from 'vue';
 import type {
   WorkspaceNodeTransferredEvent,
   WorkspaceNodeTransferRequest,
@@ -100,28 +101,43 @@ export function createWorkspaceNodeTransfer(): WorkspaceNodeTransferPort {
       const inspection = await inspectTransfer(request);
       const treeStore = useWorkspaceTree();
       const nodesBeforeRemoval = flattenLoadedWorkspaceTree(treeStore.projectTree);
-      const activeDocumentId = useLayoutStore().state.activeDocument?.id ?? null;
-      const activeDocumentWillMove = Boolean(
-        activeDocumentId && inspection.movedNodeIds.includes(activeDocumentId),
-      );
+      const layoutStore = useLayoutStore();
+      const activeDocumentId = layoutStore.state.activeDocument?.id ?? null;
+      const lockedDocumentId = (
+        activeDocumentId && inspection.movedNodeIds.includes(activeDocumentId)
+      )
+        ? activeDocumentId
+        : null;
 
-      if (activeDocumentWillMove) {
-        const saved = await saveBeforeAction('view-switch');
-        if (!saved) {
-          throw new WorkspaceNodeTransferSaveError(
-            resolveCurrentWorkspaceMessage('workspace.sidebar.node.transferSaveFailed'),
-          );
-        }
+      if (lockedDocumentId) {
+        // 命中活动文档时先按文档 ID 锁定文档区并等待 DOM 提交 inert，避免保存成功后、停用前继续落入新编辑。
+        layoutStore.lockDocumentTransfer(lockedDocumentId);
       }
 
-      markLocalTransferRoot(request.nodeId);
       try {
-        const result = await executeTransfer(request);
-        await reconcileSourceProjectAfterTransfer(result, nodesBeforeRemoval, activeDocumentId);
-        return result;
-      } catch (error) {
-        localTransferRootIds.delete(request.nodeId);
-        throw error;
+        if (lockedDocumentId) {
+          await nextTick();
+          const saved = await saveBeforeAction('view-switch');
+          if (!saved) {
+            throw new WorkspaceNodeTransferSaveError(
+              resolveCurrentWorkspaceMessage('workspace.sidebar.node.transferSaveFailed'),
+            );
+          }
+        }
+
+        markLocalTransferRoot(request.nodeId);
+        try {
+          const result = await executeTransfer(request);
+          await reconcileSourceProjectAfterTransfer(result, nodesBeforeRemoval, activeDocumentId);
+          return result;
+        } catch (error) {
+          localTransferRootIds.delete(request.nodeId);
+          throw error;
+        }
+      } finally {
+        if (lockedDocumentId) {
+          layoutStore.unlockDocumentTransfer(lockedDocumentId);
+        }
       }
     },
   };

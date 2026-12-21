@@ -66,6 +66,9 @@ declare module 'fontkit' {
   }
 
   export interface FontKitFont {
+    readonly directory: {
+      readonly tables: { readonly cmap?: { readonly offset: number; readonly length: number } };
+    };
     familyName: string;
     subfamilyName: string;
     postscriptName: string;

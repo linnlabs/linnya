@@ -27,7 +27,7 @@ route 的最终输入。
   根据 wire 编码、厂商合同或请求体容量进一步收窄；当前 Anthropic Messages 仍保留更严格的
   20 MiB raw bytes profile。
 - 通过 Workspace resolver 重新核验 durable identity、hash、MIME 和尺寸。
-- 保持 message/attachment 顺序与 user/tool placement。
+- 保持 message/attachment 顺序与 user/tool placement。同一资产重复出现时，预算、审计和发送仍按全部位置计。解析失败按批次下标定位，附件 ID 可以重复。
 - 在 Provider 调用前阻断仍携带 durable ref 的输入。
 - 写入 metadata-only 的 materialization evidence，不记录 bytes、路径或正文。
 
@@ -88,7 +88,7 @@ Workspace/Canonical 当前仅接纳 JPEG、PNG、WebP；厂商支持 GIF 不意�
 每边尺寸在读取 bytes 前按 durable metadata 检查；通过后仍由 Workspace resolver 核对账本、hash、
 真实 MIME 和解码尺寸，声明通过不代表真实图片已经通过。新增工具图片使计数达到 15 时，历史图片
 也必须按 4096 px 重检。尺寸失败保持 `ROUTE_LIMIT_EXCEEDED`，附真实 actual/limit 与附件位置；
-Linnkit 0.37.x 尚未定义尺寸专属 `limit_kind`，该可选字段不填，不能冒用 bytes 类型。
+当前 Linnkit 的 `LlmImageInputLimitKind` 尚未定义尺寸专属 `limit_kind`，该可选字段不填，不能冒用 bytes 类型。
 
 ## 测试要求
 

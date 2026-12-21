@@ -509,6 +509,7 @@ runtimeSuite('built CLI Runtime -> fixed Node App Server', () => {
     expect(replacementDescriptor.appInstanceId).not.toBe(previousDescriptor.appInstanceId);
     restarted.child.kill('SIGTERM');
     expect(await waitForClose(restarted.child), restarted.stderr).toBe(0);
+    expect(restarted.stderr).toContain('App Server Backend 已关停');
     expect(restarted.stderr).toContain('fixture-delayed-shutdown-diagnostic');
     removeLiveRuntime(restarted.child);
   }, 45_000);

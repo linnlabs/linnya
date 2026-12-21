@@ -1,13 +1,14 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
 import type { NodeView } from 'prosemirror-view'
-import { DEFAULT_PLACEHOLDER_ROOT_BLOCK_HEIGHT } from '../renderVirtualizationConstants'
+import { estimateRootBlockHeight } from '../functions/estimateRootBlockHeight'
 import { readExplicitRootBlockRenderModeFromDecorations } from './rootBlockRenderMode'
 import {
   publishRootBlockNodeViewMounted,
   publishRootBlockNodeViewUnmounted,
 } from '../state/nodeViewLifecycle'
 import { readRootBlockAttrs, readRootBlockId } from '../functions/readRootBlockAttrs'
-import { setOptionalAttribute } from './nodeViewDomUtils'
+import { getKnownBlockHeight } from '../state/blockHeightCacheRegistry'
+import { setOptionalAttribute, syncPlaceholderHeight } from './nodeViewDomUtils'
 import type { RenderVirtualizationOwner } from '../definitions/renderVirtualizationOwner'
 import {
   ROOT_BLOCK_DOM_ATTRS,
@@ -31,7 +32,6 @@ import {
  */
 
 interface PlaceholderShellViewOptions {
-  estimatedHeight?: number
   runtimeRegistryOwner: RenderVirtualizationOwner
   canReuse?: (
     node: ProseMirrorNode,
@@ -43,26 +43,47 @@ function getRootBlockId(node: ProseMirrorNode): string {
   return readRootBlockId(node) ?? ''
 }
 
-function syncPlaceholderDom(dom: HTMLElement, node: ProseMirrorNode, height: number): void {
+// 同一个壳始终是占位，换到正文时由 ProseMirror 重建。静态属性只初始化一次。
+let placeholderTemplate: HTMLDivElement | undefined
+
+function createPlaceholderElement(): HTMLDivElement {
+  if (!placeholderTemplate) {
+    const dom = document.createElement('div')
+    dom.contentEditable = 'false'
+    dom.classList.add(
+      ROOT_BLOCK_DOM_CLASSES.outer,
+      ROOT_BLOCK_DOM_CLASSES.placeholder,
+      ROOT_BLOCK_DOM_CLASSES.virtualPlaceholder
+    )
+    dom.setAttribute(ROOT_BLOCK_DOM_ATTRS.nodeType, ROOT_BLOCK_DOM_NODE_TYPES.outer)
+    dom.setAttribute(ROOT_BLOCK_DOM_ATTRS.placeholder, 'true')
+    dom.setAttribute(ROOT_BLOCK_DOM_ATTRS.renderMode, ROOT_BLOCK_DOM_RENDER_MODES.placeholder)
+    placeholderTemplate = dom
+  }
+  return document.importNode(placeholderTemplate, false)
+}
+
+function syncPlaceholderDom(dom: HTMLElement, node: ProseMirrorNode, owner: RenderVirtualizationOwner): void {
   applyRootBlockContentAttributes(dom, node.firstChild)
   const attrs = readRootBlockAttrs(node)
   const id = getRootBlockId(node)
 
-  dom.classList.add(
-    ROOT_BLOCK_DOM_CLASSES.outer,
-    ROOT_BLOCK_DOM_CLASSES.placeholder,
-    ROOT_BLOCK_DOM_CLASSES.virtualPlaceholder
-  )
-  dom.classList.remove(ROOT_BLOCK_DOM_CLASSES.hydrated)
-  dom.setAttribute(ROOT_BLOCK_DOM_ATTRS.nodeType, ROOT_BLOCK_DOM_NODE_TYPES.outer)
-  dom.setAttribute(ROOT_BLOCK_DOM_ATTRS.placeholder, 'true')
-  dom.setAttribute(ROOT_BLOCK_DOM_ATTRS.renderMode, ROOT_BLOCK_DOM_RENDER_MODES.placeholder)
   setOptionalAttribute(dom, ROOT_BLOCK_DOM_ATTRS.id, id)
   setOptionalAttribute(dom, ROOT_BLOCK_DOM_ATTRS.position, attrs.position)
   setOptionalAttribute(dom, ROOT_BLOCK_DOM_ATTRS.backgroundColor, attrs.backgroundColor)
   setOptionalAttribute(dom, ROOT_BLOCK_DOM_ATTRS.textColor, attrs.textColor)
 
-  dom.style.minHeight = `${Math.max(1, Math.round(height))}px`
+  // 占位不挂正文。只有带批注的段落需要保留正文宽度的定位元素，原地增删批注也走这里。
+  const needsAnchor = Array.isArray(attrs.annotations) && attrs.annotations.length > 0
+  if (needsAnchor && !dom.firstElementChild) {
+    const anchor = createRootBlockBodyElement()
+    anchor.setAttribute('aria-hidden', 'true')
+    dom.appendChild(anchor)
+  } else if (!needsAnchor) {
+    dom.firstElementChild?.remove()
+  }
+
+  syncPlaceholderHeight(dom, getKnownBlockHeight(id, owner) ?? estimateRootBlockHeight(node))
 }
 
 export function createPlaceholderShellView(
@@ -70,17 +91,26 @@ export function createPlaceholderShellView(
   options: PlaceholderShellViewOptions
 ): NodeView {
   let currentNode = node
-  const height = options.estimatedHeight ?? DEFAULT_PLACEHOLDER_ROOT_BLOCK_HEIGHT
 
-  const dom = document.createElement('div')
-  dom.contentEditable = 'false'
-  const visualBlock = createRootBlockBodyElement()
-  visualBlock.setAttribute('aria-hidden', 'true')
-  dom.appendChild(visualBlock)
+  const dom = createPlaceholderElement()
 
-  syncPlaceholderDom(dom, currentNode, height)
+  function mount(): void {
+    syncPlaceholderDom(dom, currentNode, options.runtimeRegistryOwner)
+    publishRootBlockNodeViewMounted(
+      { blockId: getRootBlockId(currentNode), mode: 'placeholder', dom },
+      options.runtimeRegistryOwner
+    )
+  }
 
-  const view: NodeView = {
+  function unmount(): void {
+    publishRootBlockNodeViewUnmounted(
+      { blockId: getRootBlockId(currentNode), mode: 'placeholder', dom },
+      options.runtimeRegistryOwner
+    )
+  }
+
+  mount()
+  return {
     dom,
     update(nextNode, decorations) {
       if (nextNode.type !== currentNode.type) return false
@@ -89,41 +119,15 @@ export function createPlaceholderShellView(
         readExplicitRootBlockRenderModeFromDecorations(decorations) !== 'hydrated'
       if (!canReuse) return false
 
+      // 同种 NodeView 可以跨块复用。先撤掉旧身份，防止注销新块后旧记录仍持有同一个 DOM。
+      if (getRootBlockId(nextNode) !== getRootBlockId(currentNode)) unmount()
       currentNode = nextNode
-      syncPlaceholderDom(dom, currentNode, height)
-      publishRootBlockNodeViewMounted(
-        {
-          blockId: getRootBlockId(currentNode),
-          mode: 'placeholder',
-          dom,
-        },
-        options.runtimeRegistryOwner
-      )
+      mount()
       return true
     },
     ignoreMutation() {
       return true
     },
-    destroy() {
-      // ProseMirror 会负责移除 NodeView DOM。这里保持空实现，避免文档切换时主动清空仍在树上的旧 DOM。
-      publishRootBlockNodeViewUnmounted(
-        {
-          blockId: getRootBlockId(currentNode),
-          mode: 'placeholder',
-          dom,
-        },
-        options.runtimeRegistryOwner
-      )
-    },
+    destroy: unmount,
   }
-
-  publishRootBlockNodeViewMounted(
-    {
-      blockId: getRootBlockId(currentNode),
-      mode: 'placeholder',
-      dom,
-    },
-    options.runtimeRegistryOwner
-  )
-  return view
 }

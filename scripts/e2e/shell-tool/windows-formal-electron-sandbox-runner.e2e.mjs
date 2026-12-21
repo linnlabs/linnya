@@ -5,6 +5,7 @@ import { copyFile, cp, mkdir, readFile, stat, writeFile } from 'node:fs/promises
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
+import catalogReader from '../../build/headless-node-runtime/definitions/headless-node-runtime-catalog.cjs';
 
 import { createIsolatedRunRoot } from './harness/isolatedRunRoot.mjs';
 import { buildFormalSandboxFixture } from './harness/buildFormalSandboxFixture.mjs';
@@ -13,6 +14,7 @@ import {
   expectedElectronVersion,
 } from './harness/electronRuntimeIdentity.mjs';
 
+const expectedSandboxNodeVersion = `v${catalogReader.readHeadlessNodeRuntimeCatalog().nodeVersion}`;
 const fixtureDirectory = fileURLToPath(new URL(
   './fixtures/formal-sandbox-runner/',
   import.meta.url,
@@ -252,7 +254,7 @@ function assertSummary(summary) {
   assert.equal(summary.standardUser, true);
   assert.equal(summary.packaged, true);
   assert.equal(summary.runAsNodeDisabled, true);
-  assert.equal(summary.sandboxNodeVersion, 'v24.18.1');
+  assert.equal(summary.sandboxNodeVersion, expectedSandboxNodeVersion);
   assert.equal(summary.sandboxNodeAuthenticodeVerified, true);
   assert.equal(summary.scenarioCount >= 7, true);
   assert.equal(summary.utilityParentChainVerified, true);
@@ -312,6 +314,8 @@ async function runWindowsValidation(outputDirectory, buildRoot) {
       remoteArchive,
       '-ExpectedElectronVersion',
       expectedElectronVersion,
+      '-ExpectedSandboxNodeVersion',
+      expectedSandboxNodeVersion,
     ], { timeoutMs: 240_000 });
     const summary = JSON.parse(result.stdout.trim().split(/\r?\n/u).at(-1));
     assertSummary(summary);

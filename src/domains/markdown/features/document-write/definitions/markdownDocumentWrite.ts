@@ -56,7 +56,7 @@ export interface MarkdownDocumentWriteStore {
   hydratePendingDocumentReferences(content: MarkdownDocJson, metadata: unknown): MarkdownDocJson;
   commitEditorRevisionBatch(params: MarkdownRevisionBatch): {
     readonly documentContent: MarkdownDocJson;
-    readonly pendingRevisions: readonly MarkdownFilePending[];
+    readonly pendingRevisions: readonly PendingRevision[];
     readonly latestVersion: DocumentVersion | null;
   };
 }

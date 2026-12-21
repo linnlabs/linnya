@@ -36,6 +36,8 @@ source，不能把精确匹配后发生的并发变化覆盖。
 仍通过 `expectedCurrentText` 传递，完整文档结构、版本和 Pending metadata 的摘要通过内部
 `expectedSourceKey` 传递。别名不进入并发基线。Markdown owner 在解析后比对文本，在写事务内再次核对来源快照，冲突抛出 `MARKDOWN_FILE_WRITE_CONFLICT`。主动全文覆盖也会校验本次
 异步准备开始后的来源版本变化，不把开始之后的并发修改覆盖掉。
+Markdown provider 在回执前复用计量所读的最终正文与 Pending，按编辑器实际重开预算检查。超限时一并回滚正文、待审修订和批注，不发布变更。
+
 provider 不存在或禁用时由本 feature 返回 `WORKSPACE_DOCUMENT_WRITE_PROVIDER_UNAVAILABLE`；
 正文、引用、并发冲突等错误由对应 owner 分类，分派层不吞并或重新包装未知异常。
 

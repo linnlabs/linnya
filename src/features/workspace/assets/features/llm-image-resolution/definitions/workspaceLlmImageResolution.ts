@@ -18,6 +18,7 @@ export interface VerifiedWorkspaceLlmImage {
   readonly byteLength: number;
   readonly width: number;
   readonly height: number;
+  /** 同批重复引用可共享同一视图，消费方不得修改。 */
   readonly bytes: Uint8Array;
 }
 
@@ -33,8 +34,7 @@ export class WorkspaceLlmImageResolutionError extends Error {
   constructor(
     readonly code: WorkspaceLlmImageResolutionErrorCode,
     readonly failure: WorkspaceLlmImageResolutionFailure,
-    readonly attachmentId: string,
-    readonly resourceId: string,
+    readonly requestIndex: number,
   ) {
     super(`Workspace image resolution failed: ${failure}`);
   }

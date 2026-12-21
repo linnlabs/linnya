@@ -72,6 +72,8 @@ owner，竞争启动以 `conversation_busy` 拒绝，不做隐式 attach、接�
 全新 checkout 不依赖曾经运行 Desktop 构建留下的 `extraResources`。进程 E2E 的独立入口
 `test:linnya-runtime:e2e` 会先调用这个构建入口。平台 CI 已经完成同一工作流中的 Backend、Worker、CLI 和运行时资源构建时，
 使用 `test:linnya-runtime:e2e:prepared` 只运行 E2E 本身，避免同一 job 重复构建。
+重启回归在测试进程中控制真实管道的交付次序，核实关停确认到达时仍有诊断响应待写，并要求 CLI 与 Backend 正常退出。
+生产关停不等待末条异步诊断。
 
 关闭某个 `send/status`
 客户端不会停止已接纳的 run。关闭 Runtime 终端、Ctrl+C 或 SIGTERM 会停止该 Runtime 拥有的 Backend、所有任务和子进程；CLI

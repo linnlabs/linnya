@@ -19,25 +19,22 @@ export function collectRequiredGlyphCodePoints(text: string): readonly number[] 
 export function compressGlyphCodePointRanges(
   codePoints: readonly number[],
 ): readonly (readonly [number, number])[] {
-  const normalized = [...new Set(codePoints)]
-    .filter(isUnicodeCodePoint)
-    .sort((first, second) => first - second);
-  const first = normalized[0];
-  if (first == null) return [];
-
   const ranges: Array<readonly [number, number]> = [];
-  let start = first;
-  let end = first;
-  for (const codePoint of normalized.slice(1)) {
-    if (codePoint === end + 1) {
-      end = codePoint;
-      continue;
+  let start = -1;
+  let end = -1;
+  for (const codePoint of codePoints) {
+    if (!isUnicodeCodePoint(codePoint) || codePoint === end) continue;
+    if (codePoint < end) {
+      // 常见 cmap 已经升序，无需展开第二份数组；乱序输入才复制排序，保留原输入。
+      return compressGlyphCodePointRanges(codePoints.filter(isUnicodeCodePoint).sort((a, b) => a - b));
     }
-    ranges.push([start, end]);
-    start = codePoint;
+    if (end < 0 || codePoint > end + 1) {
+      if (end >= 0) ranges.push([start, end]);
+      start = codePoint;
+    }
     end = codePoint;
   }
-  ranges.push([start, end]);
+  if (end >= 0) ranges.push([start, end]);
   return ranges;
 }
 
