@@ -120,12 +120,17 @@ describe('BaseGrid 底部统计行', () => {
     expect(statsCallCount).toBe(0);
 
     // 1. 文本列只显示：不统计、已填、未填
-    const c2Trigger = host.querySelector<HTMLButtonElement>('[data-summary-column-trigger="c2"]');
+    const c2Trigger = host.querySelector<HTMLButtonElement>('[data-summary-column-trigger="c2"] button');
     expect(c2Trigger).not.toBeNull();
     c2Trigger!.click();
     await nextTick();
-    const extractSummaryChoices = () =>
-      Array.from(document.querySelectorAll<HTMLElement>('[data-summary-menu="true"] [role="menuitem"]'))
+    // 只看这个按钮打开的菜单：刚关掉的另一份还在播退场动画，仍留在页面上。
+    const extractSummaryChoices = (trigger: HTMLButtonElement) =>
+      Array.from(
+        document
+          .getElementById(trigger.getAttribute('aria-controls') ?? '')
+          ?.querySelectorAll<HTMLElement>('[role="option"]') ?? []
+      )
         .map(el =>
           Array.from(el.classList)
             .find(name => name.startsWith('base-grid__menu-opt--summary-'))
@@ -133,18 +138,18 @@ describe('BaseGrid 底部统计行', () => {
         )
         .filter((choice): choice is string => Boolean(choice));
 
-    const textOptions = extractSummaryChoices();
+    const textOptions = extractSummaryChoices(c2Trigger!);
     expect(textOptions).toEqual(['none', 'filled', 'unfilled']);
     // 关掉再点数字列 c1
     c2Trigger!.click();
     await nextTick();
 
     // 2. 数字列包含求和、平均、最小、最大
-    const c1Trigger = host.querySelector<HTMLButtonElement>('[data-summary-column-trigger="c1"]');
+    const c1Trigger = host.querySelector<HTMLButtonElement>('[data-summary-column-trigger="c1"] button');
     expect(c1Trigger).not.toBeNull();
     c1Trigger!.click();
     await nextTick();
-    const numberOptions = extractSummaryChoices();
+    const numberOptions = extractSummaryChoices(c1Trigger!);
     expect(numberOptions).toEqual(['none', 'filled', 'unfilled', 'sum', 'average', 'min', 'max']);
 
     // 选择「求和」
