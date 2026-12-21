@@ -162,6 +162,25 @@ it('长文保存只传修改块，保留在途输入，跳过自己的通知并�
   expect(mocks.read).toHaveBeenCalledTimes(2);
 });
 
+it('大根块保存改走完整合并，不把前后两份大块同时送入窄请求', async () => {
+  const editor = createEditor();
+  const session = await open(editor, snapshot(['原文', '另一段'], []));
+  const largeText = 'x'.repeat(140 * 1024);
+  editBlock(editor, 1, largeText);
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(['原文', '另一段'], [], 2) });
+  mocks.commit.mockImplementationOnce((input: MarkdownRevisionCommit) => ({
+    success: true,
+    data: { versionNumber: 3, pendingRevisions: [], content: input.baseline },
+  }));
+
+  await saveMarkdownDocumentSession(editor, 'doc-a');
+
+  expect(mocks.edit).not.toHaveBeenCalled();
+  expect(mocks.commit).toHaveBeenCalledTimes(1);
+  expect(session.snapshot?.versionNumber).toBe(3);
+  expect(editor.state.doc.child(1).textContent).toBe(largeText);
+});
+
 it('长文提交失败不回退重写，明确过期才读取并合并远端改动', async () => {
   const editor = createEditor();
   const lines = Array.from({ length: 1500 }, (_, i) => '原文' + i);
