@@ -56,7 +56,7 @@ Citation 窗口只接收实际取得的正文，不包含截断提示。正文�
 
 `MarkdownDocumentService.saveNewVersion()` 是正文版本进入 SQLite 前的强制闸门：先执行完整 schema 校验和规范化，再保存规范化后的 JSON；`readMarkdownVfsContent()` 和 `getDocument()` 读回时也重复校验。块历史快照通过 `validateBlockHistoryContentJson()` 使用同一 schema，并要求快照的 `rootBlock.id` 与目标块一致；BlockHistory 的查询路径也会重新校验已存快照。旧格式不做兼容或降级。
 
-编辑器通过 `getEditorSnapshot()` 从同一条版本记录读取正文和版本号。每次重新读库，解析结构、校验块身份，并另取当前 Pending。只有通过完整 schema 校验且规范化后与数据库文本完全一致的正文，才能在同一数据库连接内按 SHA-256 复用校验结果。最多保存最近八份摘要，不保留正文、节点或视图。内容变化即使版本号没变也要重新验证。DocumentView 与 file-style 写入准备仍经 `getDocument()` 完整校验。
+编辑器通过 `getEditorSnapshot()` 从同一条版本记录读取正文和版本号。每次重新读库，解析结构、校验块身份，并另取当前 Pending。只有通过完整 schema 校验且规范化后与数据库文本完全一致的正文，才能在同一数据库连接内按 SHA-256 复用校验结果。普通编辑器保存完成后，严格校验且已规范化的入库 JSON 也登记同一摘要。最多保存最近八份摘要，不保留正文、节点或视图。内容变化即使版本号没变也要重新验证。DocumentView 与 file-style 写入准备仍经 `getDocument()` 完整校验。
 `getDocument()` 读不出时按两类抛 `MarkdownDocumentContentError`：正文不是合法 JSON 为 `unreadable`，能解析但不符合格式为 `invalid_format`。它只影响这一篇，目录与其他文档照常可用；读取 IPC 把它投影成对应的用户消息键，编辑器据此说明原因，不显示成空文档。真实数据库夹具见 `app-hosts/linnya/adapters/document-editor/__tests__/damagedDocumentIsolation.integration.test.ts`。
 早期把原文存进 `baseBlock.attrs.rawMarkdownSource` 的占位正文不是合法属性，按旧格式拒绝加载；新建文档始终先编译为结构化 JSON 再提交。
 
@@ -246,3 +246,7 @@ AudioBlock 已从生产 Renderer/backend schema、创建入口和 Editor 运行�
 Agent 文件接口不变。引用、链接、图片、批注不扫描 HTML 源码；块外批注仍以空行分隔。Citation 接纳从正文投影中排除 HTML，窗口别名回投使用原始范围，避免重写同文的代码示例或从源码中段起读的窗口。Pending 以整个块增删改，接受时走正常单块准入，拒绝不改基线。净化结果只用于显示，不进入正文和历史。业务回归见 `features/document-write/__tests__/pendingWrite.integration.test.js`。
 
 全文写入按目标下标把 `blockType=html` 带入 Pending 元数据，原文只放在 `new_markdown`。深层列表的续行可能有四列以上缩进。脱离上下文在顶层重分块会把它解释为代码，因此预览和接受重放全文已接纳的块事件，仍走原有节点物化与 schema 校验。
+
+### 单块编辑的提交
+
+长文单块编辑可通过原修订提交入口缩小传输范围。后端在同一事务内读取最新严格快照、检查版本与空 Pending，按位置和旧块原文核对后才替换。过期时不写入，由会话读取最新快照合并。整篇正文仍须通过正式校验、块身份、修订标记、可重开容量和引用检查，复用编辑器保存的版本、投影、清理及变更事务。回执只带规范化后的根块和版本。保存错误直接交回调用方。

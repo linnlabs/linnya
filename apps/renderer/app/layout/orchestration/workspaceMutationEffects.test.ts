@@ -159,7 +159,7 @@ describe('workspaceMutationEffects document mutations', () => {
       versionNumber: undefined,
     }));
 
-    expect(mocks.applyMarkdownPending).toHaveBeenCalledWith('doc-1');
+    expect(mocks.applyMarkdownPending).toHaveBeenCalledWith('doc-1', 'mutation-markdown-pending');
     expect(mocks.notifyDocumentMutationHandlers).not.toHaveBeenCalled();
   });
 
@@ -179,7 +179,7 @@ describe('workspaceMutationEffects document mutations', () => {
     }));
 
     expect(mocks.applyMarkdownPending).toHaveBeenCalledTimes(1);
-    expect(mocks.applyMarkdownPending).toHaveBeenCalledWith('doc-1');
+    expect(mocks.applyMarkdownPending).toHaveBeenCalledWith('doc-1', 'mutation-markdown-annotations');
     expect(mocks.notifyDocumentMutationHandlers).not.toHaveBeenCalled();
   });
 

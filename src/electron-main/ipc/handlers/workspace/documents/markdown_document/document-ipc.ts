@@ -1,7 +1,7 @@
 import { recordScopedDocumentAction } from 'src/domains/action-ledger';
 import { createMarkdownDocumentStore } from 'src/app-hosts/linnya/application/markdown-image-assets';
 import {
-  MarkdownRevisionCommitSchema,
+  MarkdownRevisionRequestSchema,
   createOperationFailure,
   createUserFacingMessage,
 } from '@app/schemas';
@@ -117,20 +117,29 @@ export function registerMarkdownDocumentHandlers(
 
   ipcMain.handle('workspace:commit-markdown-revision', async (_event, input: unknown) => {
     try {
-      const request = MarkdownRevisionCommitSchema.parse(input);
+      const request = MarkdownRevisionRequestSchema.parse(input);
       const db = databaseService.getDb();
       const node = new WorkspaceService(db).getNode(request.documentId);
       if (node?.type !== 'document') throw new Error('Markdown document not found');
-      const result = await new PendingRevisionApplyService(createMarkdownDocumentStore(db)).commitEditorRevision(request, (before, after) => {
+      const service = new PendingRevisionApplyService(createMarkdownDocumentStore(db));
+      const recordChange = (before: number, after: number) => {
         if (node.project_id) recordScopedDocumentAction(db, {
           projectId: node.project_id, documentId: node.id, documentType: node.type, action: 'update',
           beforeRef: String(before), afterRef: String(after),
         });
-      });
-      workspaceMutationPublisher.publish(createWorkspaceDocumentUpdatedEvent({
+      };
+      const result = 'rootIndex' in request
+        ? service.commitRootEdit(request, snapshot => {
+            // 只回传一块也必须保证下一次完整打开仍能通过传输预算。
+            if (!isBackendRendererJsonValue({ success: true, data: snapshot })) throw new Error('Markdown snapshot is not JSON');
+          }, recordChange)
+        : await service.commitEditorRevision(request, recordChange);
+      if ('status' in result && result.status === 'stale') return { success: true, data: result };
+      const event = createWorkspaceDocumentUpdatedEvent({
         node, mutationKind: 'version', versionNumber: result.versionNumber, source: 'user',
-      }));
-      return { success: true, data: result };
+      });
+      workspaceMutationPublisher.publish(event);
+      return { success: true, data: 'status' in result ? { ...result, mutationId: event.mutationId } : result };
     } catch (error: unknown) {
       logger.error('[workspace:commit-markdown-revision] Commit failed:', error);
       const message = error instanceof Error ? error.message : String(error);

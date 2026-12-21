@@ -41,3 +41,20 @@ export const MarkdownRevisionCommitSchema = z.object({
   ]).optional(),
 }).strict();
 export type MarkdownRevisionCommit = z.infer<typeof MarkdownRevisionCommitSchema>;
+
+// 单块编辑是普通正文保存的窄请求，不携带修订决定。旧块与版本同时构成写入条件。
+export const MarkdownRootEditSchema = MarkdownRevisionCommitSchema.pick({
+  documentId: true, expectedVersionNumber: true,
+}).extend({
+  rootIndex: z.number().int().nonnegative(),
+  before: z.record(z.string(), z.unknown()),
+  after: z.record(z.string(), z.unknown()),
+}).strict();
+export type MarkdownRootEdit = z.infer<typeof MarkdownRootEditSchema>;
+export const MarkdownRootEditResultSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('stale') }).strict(),
+  z.object({ status: z.literal('saved'), mutationId: z.string().min(1), versionNumber: z.number().int().positive(), root: z.unknown() }).strict(),
+]);
+export type MarkdownRootEditResult = z.infer<typeof MarkdownRootEditResultSchema>;
+export const MarkdownRevisionRequestSchema = z.union([MarkdownRootEditSchema, MarkdownRevisionCommitSchema]);
+export type MarkdownRevisionRequest = z.infer<typeof MarkdownRevisionRequestSchema>;

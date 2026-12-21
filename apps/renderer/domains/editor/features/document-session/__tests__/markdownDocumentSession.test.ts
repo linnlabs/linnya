@@ -15,9 +15,9 @@ import { setFlag } from '../../../ui/services/editorFeatureFlags';
 import { createMarkdownAnnotation, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { useAnnotationStore } from '../../Annotation/useAnnotationStore.js';
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), dirty: vi.fn(), report: vi.fn(), recovered: vi.fn() }));
+const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), edit: vi.fn(), dirty: vi.fn(), report: vi.fn(), recovered: vi.fn() }));
 vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: {
-  'read-document': mocks.read, 'commit-markdown-revision': mocks.commit,
+  'read-document': mocks.read, 'commit-markdown-revision': mocks.commit, commitMarkdownRootEdit: mocks.edit,
 } }));
 // jsdom 不提供 WASM URL 服务，使用同一解析器的正式 Node 加载端口，后续投影仍走真实实现。
 vi.mock('../../../services/markdownRuntime/parser', async () => {
@@ -82,6 +82,53 @@ it('同一份校验后的正文可共享到首帧，编辑只替换修改过的�
   expect(editor.state.doc.child(1).textContent).toBe('新草稿');
   expect(editor.state.doc.child(0)).toBe(initial.child(0));
   expect(session.snapshot?.baseline).toBe(initial);
+});
+
+it('长文保存只传修改块，保留在途输入，跳过自己的通知并同步其他同版本通知', async () => {
+  const editor = createEditor();
+  const lines = Array.from({ length: 1500 }, (_, i) => '原文' + i);
+  const session = await open(editor, snapshot(lines, []));
+  editBlock(editor, 728, '提交稿');
+  const saved = editor.state.doc.child(728);
+  mocks.edit.mockImplementationOnce(() => {
+    editBlock(editor, 728, '在途输入');
+    return { success: true, data: { status: 'saved', versionNumber: 2, mutationId: 'own', root: saved.toJSON() } };
+  });
+  await saveMarkdownDocumentSession(editor, 'doc-a');
+  expect(mocks.edit).toHaveBeenCalledWith({ documentId: 'doc-a', expectedVersionNumber: 1, rootIndex: 728,
+    before: expect.objectContaining({ attrs: expect.objectContaining({ id: 'b728' }) }), after: saved.toJSON() });
+  expect(session.snapshot?.baseline.child(728).textContent).toBe('提交稿');
+  expect(editor.state.doc.child(728).textContent).toBe('在途输入');
+  expect(mocks.dirty).toHaveBeenLastCalledWith(true);
+  await refreshMarkdownDocumentSession(editor, 'doc-a', 'own');
+  expect(mocks.read).toHaveBeenCalledTimes(1);
+  lines[728] = '提交稿';
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(lines, [], 2) });
+  await refreshMarkdownDocumentSession(editor, 'doc-a', 'other');
+  expect(mocks.read).toHaveBeenCalledTimes(2);
+});
+
+it('长文提交失败不回退重写，明确过期才读取并合并远端改动', async () => {
+  const editor = createEditor();
+  const lines = Array.from({ length: 1500 }, (_, i) => '原文' + i);
+  const session = await open(editor, snapshot(lines, []));
+  editBlock(editor, 5, '本地');
+  mocks.edit.mockResolvedValueOnce({ success: false, error: '写入失败' });
+  await expect(saveMarkdownDocumentSession(editor, 'doc-a')).rejects.toThrow('写入失败');
+  expect(mocks.read).toHaveBeenCalledTimes(1);
+  expect(mocks.commit).not.toHaveBeenCalled();
+  expect(session.snapshot?.versionNumber).toBe(1);
+  expect(editor.state.doc.child(5).textContent).toBe('本地');
+  mocks.edit.mockResolvedValueOnce({ success: true, data: { status: 'stale' } });
+  lines[9] = '远端';
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(lines, [], 2) });
+  mocks.commit.mockImplementationOnce((input: MarkdownRevisionCommit) => ({
+    success: true, data: { versionNumber: 3, pendingRevisions: [], content: input.baseline },
+  }));
+  await saveMarkdownDocumentSession(editor, 'doc-a');
+  expect(editor.state.doc.child(9).textContent).toBe('远端');
+  expect(editor.state.doc.child(5).textContent).toBe('本地');
+  expect(session.snapshot?.versionNumber).toBe(3);
 });
 
 describe('审阅批注落库后的同步与保存', () => {

@@ -110,6 +110,31 @@ function readDoc(service: MarkdownDocumentService, documentId: string): Markdown
 }
 
 describe('PendingRevisionApplyService', () => {
+  it('单块保存检查旧块、版本和 Pending，容量或身份不合法时回滚，成功可重开', () => {
+    const { db, markdownService, documentId, applyService } = setup(doc([rootBlock('a', '甲'), rootBlock('b', '乙')]));
+    try {
+      const initial = markdownService.getEditorSnapshot(documentId);
+      const edit = { documentId, expectedVersionNumber: initial.versionNumber, rootIndex: 1,
+        before: { ...initial.content.content[1] }, after: { ...rootBlock('b', '修改') } };
+      const check = () => {};
+      expect(applyService.commitRootEdit({ ...edit, rootIndex: 0 }, check)).toEqual({ status: 'stale' });
+      expect(() => applyService.commitRootEdit({ ...edit, after: { ...rootBlock('a', '重复') } }, check)).toThrow();
+      expect(() => applyService.commitRootEdit(edit, () => { throw new Error('超过容量'); })).toThrow('超过容量');
+      expect(markdownService.getEditorSnapshot(documentId)).toEqual(initial);
+      const changes: number[][] = [];
+      const result = applyService.commitRootEdit(edit, check, (from, to) => changes.push([from, to]));
+      expect(result.status).toBe('saved');
+      expect(changes).toEqual([[1, 2]]);
+      expect(new MarkdownDocumentService(db).getDocument(documentId).content.map(firstText)).toEqual(['甲', '修改']);
+      expect(applyService.commitRootEdit(edit, check)).toEqual({ status: 'stale' });
+      pending(markdownService, documentId, 'a', '待审', 'update');
+      const fresh = markdownService.getEditorSnapshot(documentId);
+      expect(applyService.commitRootEdit({ ...edit, expectedVersionNumber: 2, before: { ...fresh.content.content[1] } }, check))
+        .toEqual({ status: 'stale' });
+      expect(markdownService.getPendingRevisions(documentId)).toHaveLength(1);
+    } finally { db.close(); }
+  });
+
   it('真实 WASM 导入的嵌套样式可写入修订并接受或拒绝，保留块身份和存储格式', async () => {
     const { db, markdownService, documentId } = setup(doc([rootBlock('b1', 'old')]));
     // 使用默认的真实导入器，覆盖全文块规划、pending 再导入与 SQLite 提交之间的合同。

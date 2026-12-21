@@ -1,6 +1,9 @@
 import {
   MarkdownPendingRevisionSchema,
   MarkdownRevisionSnapshotSchema,
+  MarkdownRootEditResultSchema,
+  type MarkdownRootEdit,
+  type MarkdownRootEditResult,
   WorkspaceNodeTransferResultSchema,
   type MarkdownPendingRevisionDTO,
   type MarkdownRevisionCommit,
@@ -210,6 +213,7 @@ export interface IWorkspaceGateway {
 
   // 文档操作
   'read-document'(args: { documentId: string; acceptJsonBytes?: true }): Promise<OperationResult<{ content: unknown; pendingRevisions: PendingRevisionDTO[]; versionNumber?: number }>>;
+  commitMarkdownRootEdit(args: MarkdownRootEdit): Promise<OperationResult<MarkdownRootEditResult>>;
   'commit-markdown-revision'(args: MarkdownRevisionCommit): Promise<OperationResult<MarkdownRevisionSnapshot>>;
   'save-document'(args: { documentId: string; content: unknown }): Promise<OperationResult<void>>;
 
@@ -267,6 +271,7 @@ export const workspaceGateway: IWorkspaceGateway = {
     projectId: z.string(), charCount: z.number(),
   })),
   'read-document': operation('read-document', documentSnapshot),
+  commitMarkdownRootEdit: invoke<[MarkdownRootEdit], MarkdownRootEditResult>('commit-markdown-revision', MarkdownRootEditResultSchema),
   'commit-markdown-revision': operation('commit-markdown-revision', MarkdownRevisionSnapshotSchema),
   'save-document': operation('save-document', z.void().optional()),
   'set-pending-revisions-batch': operation('set-pending-revisions-batch', z.looseObject({

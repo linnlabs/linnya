@@ -1,13 +1,15 @@
+import { isDeepStrictEqual } from 'node:util';
 import { createDefaultMarkdownDocument } from '../../document-lifecycle';
 import { importPendingMarkdownRootBlock } from './importPendingMarkdownRootBlock';
 import { preparePendingReplacements } from './preparePendingReplacements';
 import {
+  assertRevisionFreeBaseline,
   prepareEditorRevisionCommit,
   remainingRevisionMetadata,
   finalizeResolvedRevisionBaseline,
   promotePendingInserts,
 } from '../functions/prepareEditorRevisionCommit';
-import type { MarkdownRevisionCommit, MarkdownRevisionSnapshot } from '@app/schemas';
+import type { MarkdownRevisionCommit, MarkdownRevisionSnapshot, MarkdownRootEdit } from '@app/schemas';
 import { projectMarkdownEditorPendingRevisions } from '../functions/projectMarkdownEditorPendingRevisions';
 import { assertMarkdownRevisionExpectation } from '../functions/assertMarkdownRevisionExpectation';
 /**
@@ -51,6 +53,35 @@ export class PendingRevisionApplyService {
     private readonly markdownService: MarkdownDocumentService,
     private readonly importer: MarkdownImporter = importMarkdownToDocJson
   ) {}
+
+  /** 单块编辑只缩小传输范围。数据库读取、整篇校验和更新在同一个同步事务中完成。 */
+  commitRootEdit(
+    request: MarkdownRootEdit,
+    checkSnapshot: (snapshot: CommittedMarkdownRevision) => void,
+    onChange?: (before: number, after: number) => void,
+  ) {
+    const { documentId, rootIndex } = request;
+    return this.markdownService.runInTransaction(() => {
+      const current = this.markdownService.getEditorSnapshot(documentId);
+      if (current.versionNumber !== request.expectedVersionNumber ||
+          this.markdownService.getPendingRevisions(documentId).length ||
+          !isDeepStrictEqual(current.content.content[rootIndex], request.before)) {
+        return { status: 'stale' } as const;
+      }
+      const targetId = current.content.content[rootIndex].attrs?.id;
+      const content: unknown[] = current.content.content.slice();
+      content[rootIndex] = request.after;
+      const saved = this.markdownService.saveEditorDocument(documentId, { ...current.content, content });
+      const root = saved.documentContent.content[rootIndex];
+      if (root.attrs?.id !== targetId) throw new Error('单块编辑不能改变根块身份');
+      const versionNumber = saved.version.version_number;
+      // 这些检查也在事务内，未通过时连同引用、图片投影和版本一起撤销。
+      assertRevisionFreeBaseline(saved.documentContent);
+      checkSnapshot({ content: saved.documentContent, versionNumber, pendingRevisions: [] });
+      if (saved.changed) onChange?.(current.versionNumber, versionNumber);
+      return { status: 'saved', versionNumber, root } as const;
+    });
+  }
 
   /** Editor 保存、块决策和文档决策共用一个带版本校验的提交入口。 */
   async commitEditorRevision(

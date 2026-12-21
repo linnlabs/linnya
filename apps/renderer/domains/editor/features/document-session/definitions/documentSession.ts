@@ -19,6 +19,7 @@ export interface MarkdownDocumentSessionPorts {
 // 会话持有经正式 schema 校验的不可变正文，版本与修订随它一次推进，无需再留一份传输 JSON。
 export interface MarkdownSessionSnapshot extends Pick<MarkdownRevisionSnapshot, 'versionNumber' | 'pendingRevisions'> {
   readonly baseline: ProseMirrorNode;
+  readonly mutationId?: string;
 }
 
 export interface MarkdownDocumentSession {

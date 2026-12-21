@@ -228,7 +228,7 @@ conversation domain 只能通过 `workspaceDocumentExportPort` 表达导出意�
 
 - `workspace.node.*`：刷新文件树、标记新节点、处理 active document 删除；
 - `workspace.document.updated(pending)`：当前 Markdown 文档匹配时同步 pending revisions；
-- `workspace.document.updated(version)`：当前插件文档匹配时派发给插件 renderer document mutation handler。
+- `workspace.document.updated(version)`：当前插件文档匹配时派发给插件 renderer document mutation handler。Markdown 更新把事件身份交给编辑器会话，只有已确认保存的同一事件可以省去全文重读。
 
 `orchestration/workspaceNodeDeletion.ts` 统一编排用户删除与 mutation bus 外部删除：关闭被删 active runtime、刷新树、按删除前树顺序选择相邻 page，并在项目没有 page（只剩图片/附件也算没有）时让原文档 pane 显示“暂无文件”。文件空态只能替换文档内容，必须保留对话原本位于中间或右侧的布局与可见状态。删除按钮只通过 `workspaceNodeDeletionPort` 表达意图，不能直接拼接 selection、layout 和 navigation 状态。
 

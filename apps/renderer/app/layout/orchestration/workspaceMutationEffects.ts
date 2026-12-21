@@ -90,7 +90,7 @@ async function handleDocumentUpdated(event: WorkspaceDocumentUpdatedEvent): Prom
   if (currentDocument.nodeType !== event.nodeType) return;
 
   if (event.nodeType === 'document') {
-    await applyPendingRevisionsToOpenMarkdownDocument(event.documentId);
+    await applyPendingRevisionsToOpenMarkdownDocument(event.documentId, event.mutationId);
     return;
   }
 

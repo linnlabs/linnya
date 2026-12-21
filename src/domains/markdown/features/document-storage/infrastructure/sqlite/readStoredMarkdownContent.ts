@@ -13,6 +13,20 @@ import type { MarkdownDocumentVersion } from '../../definitions/documentVersion'
 const MAX_VERIFIED_DOCUMENTS = 8;
 const verifiedEditorDocuments = new WeakMap<Database.Database, readonly string[]>();
 
+function contentDigest(json: string): string {
+  return createHash('sha256').update(json, 'utf16le').digest('hex');
+}
+
+/** 正文刚经完整 schema 生成规范 JSON，切回时可按实际数据库内容复用同一校验结果。 */
+function rememberVerifiedEditorContent(connection: Database.Database, digest: string): void {
+  const verified = verifiedEditorDocuments.get(connection) ?? [];
+  verifiedEditorDocuments.set(connection, [digest, ...verified].slice(0, MAX_VERIFIED_DOCUMENTS));
+}
+
+export function rememberSavedEditorContent(connection: Database.Database, normalizedJson: string): void {
+  rememberVerifiedEditorContent(connection, contentDigest(normalizedJson));
+}
+
 /** 只复用规范文本通过 schema 的事实。即使两次打开同一版本，返回的正文对象也要相互独立。 */
 export function readStoredMarkdownContent(
   version: MarkdownDocumentVersion,
@@ -29,13 +43,13 @@ export function readStoredMarkdownContent(
     const parsed = parseMarkdownDocJson(raw);
     // 不信任可复用的版本号。按 JS 字符串的原始码元核对，避免 UTF-8 替换字符混淆不同输入。
     const verified = editorConnection && verifiedEditorDocuments.get(editorConnection);
-    const digest = editorConnection && createHash('sha256').update(json, 'utf16le').digest('hex');
+    const digest = editorConnection && contentDigest(json);
     const known = digest !== undefined && verified?.includes(digest);
     const document = known ? parsed : validateMarkdownDocJson(parsed);
     assertMarkdownDocumentBlockIdentities(document);
     // 旧数据可能省略默认属性，只有能够原样往返的正文下次才可以省掉 PM 树的构建。
     if (editorConnection && digest && !known && JSON.stringify(document) === json) {
-      verifiedEditorDocuments.set(editorConnection, [digest, ...(verified ?? [])].slice(0, MAX_VERIFIED_DOCUMENTS));
+      rememberVerifiedEditorContent(editorConnection, digest);
       // 首次与再次打开都交付从数据库解析出来的对象，避免 attrs 的原型随是否命中而变化。
       return parsed;
     }

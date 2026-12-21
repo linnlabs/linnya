@@ -44,7 +44,7 @@ import type {
 } from '../../../document-write/definitions/markdownDocumentWrite';
 import { countDocumentTextUnits } from '@linnya/markdown-document-core/document-text-units';
 import type { MarkdownDocJson } from '../../../normalization/runtime';
-import { readStoredMarkdownContent } from './readStoredMarkdownContent';
+import { readStoredMarkdownContent, rememberSavedEditorContent } from './readStoredMarkdownContent';
 import { prepareDocumentVersion } from '../../functions/prepareDocumentVersion';
 
 export class MarkdownDocumentService {
@@ -290,10 +290,11 @@ export class MarkdownDocumentService {
       const previous = this.getLatestVersion(documentId);
       const prepared = prepareDocumentVersion(content);
       if (previous?.content_json === prepared.normalizedContentJson) {
-        return { version: previous, previous, changed: false };
+        return { version: previous, previous, changed: false, documentContent: prepared.documentContent };
       }
       const { version } = this.updateDocumentInternal(documentId, prepared);
-      return { version, previous, changed: true };
+      rememberSavedEditorContent(this.db, prepared.normalizedContentJson);
+      return { version, previous, changed: true, documentContent: prepared.documentContent };
     });
   }
 
