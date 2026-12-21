@@ -305,7 +305,7 @@ Alert 与 portal menu 同为 2100，视觉前后仍由同层 DOM 顺序决定；
 
 ## 悬浮提示
 
-`HoverTooltip` 与 `IconButton` 的 `label` 只承载简短、不可交互的说明，二者由同一个共享提示服务绘制：服务在 `document.body` 下维护一个全局气泡（`.hover-tooltip`，tooltip 4000 层级），按事件委托服务带 `data-linnya-tooltip` 的元素，不给触发器包额外元素。真实指针移动到触发器时显示（首次等待 500ms，在相邻控件之间或提示刚消失 300ms 内无延迟）；键盘导航形成 `focus-visible` 时立即显示；触摸移动不显示；点击触发器或按 Esc 收起。窗口失焦会清除当前提示和输入来源，重新激活窗口本身不会恢复旧提示，必须等待下一次真实指针或键盘输入。默认放在触发器下方、8px 间距、水平视口约束，下方放不下而上方放得下时自动翻到上方；`IconButton` 不再使用原生 `title`。任何元素加上 `data-linnya-tooltip="文字"`（可选 `data-linnya-tooltip-placement`、`data-linnya-tooltip-offset`）即可获得同一套提示，Host 在应用根组件调用 `useHoverTooltipService()` 启动服务；自己写样式的图标按钮用这个属性替代 `title`，并同时提供 `aria-label`。
+`HoverTooltip` 与 `IconButton` 的 `label` 只承载简短、不可交互的说明，二者由同一个共享提示服务绘制：服务在 `document.body` 下维护一个全局气泡（`.hover-tooltip`，tooltip 4000 层级），按事件委托服务带 `data-linnya-tooltip` 的元素，不给触发器包额外元素。真实指针移动到触发器时显示（首次等待 500ms，在相邻控件之间或提示刚消失 300ms 内无延迟）；键盘导航形成 `focus-visible` 时立即显示；触摸移动不显示；点击触发器或按 Esc 收起。窗口失焦会清除当前提示和输入来源，重新激活窗口本身不会恢复旧提示，必须等待下一次真实指针或键盘输入。默认放在触发器下方、8px 间距、水平视口约束，下方放不下而上方放得下时自动翻到上方；`IconButton` 不再使用原生 `title`。任何元素加上 `data-linnya-tooltip="文字"`（可选 `data-linnya-tooltip-placement`、`data-linnya-tooltip-offset`）即可获得同一套提示；提示只用来补全被截断的文字时再加 `data-linnya-tooltip-truncated-only`，弹出前量元素与其后代的横向溢出，文字完整就不弹（不判断多行截断），Host 在应用根组件调用 `useHoverTooltipService()` 启动服务；自己写样式的图标按钮用这个属性替代 `title`，并同时提供 `aria-label`。
 
 包内只监听标准 browser 事件，不读取 Electron preload。Electron Host 在 app composition 中通过 `HOVER_TOOLTIP_WINDOW_FOCUS_PORT_KEY` 提供 `HoverTooltipWindowFocusPort`；Host 组件树中的插件自然继承该 port，无需也不得自行接触 Electron。独立 browser consumer 未注入时直接使用 browser-only 语义。该端口只传递窗口焦点事实，不得扩展为 Host UI 状态或权限入口。
 

@@ -312,6 +312,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 - 自己写样式的图标按钮（编辑器工具条、批注面板按钮、窗口控制）保留原生 `<button>`，把原来的 `:title="…"` 换成 `:data-linnya-tooltip="…"`，同时必须有 `aria-label`（`title` 原本兼任可访问名称，去掉后要补上）。可选的 `data-linnya-tooltip-placement`（`top` / `bottom`）与 `data-linnya-tooltip-offset` 调整落点。
 - 提示服务由应用根组件调用 `useHoverTooltipService()` 启动；`IconButton`、`HoverTooltip`、`ToolbarButton` 等包内组件挂载时也会各自持有它，所以 Host 之外的使用方不需要额外接入。
 - 原生 `title` 仍保留给：截断文字的完整内容、链接的目标地址、带文字按钮的补充说明、色板的颜色名、`CustomSelect` 被截断选项的完整文字（悬停时现量，文字完整可见的选项不给提示，菜单里不该出现“悬停一会儿再弹一遍选项名”）。它们要么本来就是“文字的另一个版本”，要么不属于一排并列的图标控件，不必走共享服务。
+- **提示不重复看得见的内容。** 只为补全被截断文字的提示，加上 `data-linnya-tooltip-truncated-only`：弹出前现量，文字完整时不弹。整行可点、点开就是全文的列表行不挂提示，更不要把一行里的几段文字拼成一句挂在整行上。
 - 不要再给图标按钮写原生 `title`，也不要让同一个按钮同时有两层提示。
 - 拖动手柄是例外，不挂任何悬停提示，只保留 `aria-label`：编辑器块手柄在内容外侧的留白里，表格行首手柄叠在行号格最左侧，指针经过内容就会扫到它们，弹提示只会挡住内容。悬停时图标升到 `--drag-handle-hover-color` 并出现 `--color-bg-hover` 小圆角底，按下再深一档（`--drag-handle-active-color` + `--color-bg-hover-strong`）；底色块不超出所在的留白或格子。“现在为什么不能拖”这类说明放进点手柄打开的菜单，写成禁用项的说明。
 

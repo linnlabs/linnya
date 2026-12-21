@@ -12,6 +12,8 @@ export const HOVER_TOOLTIP_DEFAULT_OFFSET = 8;
 export const HOVER_TOOLTIP_TEXT_ATTRIBUTE = 'data-linnya-tooltip';
 export const HOVER_TOOLTIP_PLACEMENT_ATTRIBUTE = 'data-linnya-tooltip-placement';
 export const HOVER_TOOLTIP_OFFSET_ATTRIBUTE = 'data-linnya-tooltip-offset';
+/** 提示只用来补全放不下的文字：带上它，文字完整可见时不弹，避免把看得见的内容再念一遍。 */
+export const HOVER_TOOLTIP_TRUNCATED_ONLY_ATTRIBUTE = 'data-linnya-tooltip-truncated-only';
 
 export interface HoverTooltipProps {
   readonly text: string;

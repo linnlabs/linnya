@@ -216,6 +216,33 @@ describe('HoverTooltip 交互来源', () => {
     expect(isTooltipPresented()).toBe(false);
   });
 
+  it('只补全截断文字的提示，按弹出那一刻的宽度决定弹不弹', async () => {
+    const mounted = mountTooltip();
+    mountedTooltips.push(mounted);
+    const row = document.createElement('div');
+    row.dataset.linnyaTooltip = '完整名称';
+    row.dataset.linnyaTooltipTruncatedOnly = '';
+    const name = row.appendChild(document.createElement('span'));
+    mounted.host.append(row);
+    let available = 200;
+    Object.defineProperties(name, { scrollWidth: { get: () => 120 }, clientWidth: { get: () => available } });
+
+    name.dispatchEvent(createPointerEvent('pointermove', { bubbles: true }));
+    await waitForOpenDelay();
+    expect(isTooltipPresented()).toBe(false);
+
+    available = 80;
+    name.dispatchEvent(createPointerEvent('pointermove', { bubbles: true }));
+    await waitForOpenDelay();
+    expect(isTooltipPresented()).toBe(true);
+    expect(tooltipElement()?.textContent).toBe('完整名称');
+
+    // 显示期间变宽到放得下，提示随之收起。
+    available = 200;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(isTooltipPresented()).toBe(false);
+  });
+
   it('鼠标产生的焦点不会被误判为键盘提示', async () => {
     const mounted = mountTooltip();
     mountedTooltips.push(mounted);
