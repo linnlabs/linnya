@@ -30,6 +30,7 @@
 @import '../features/number-entry/styles/NumberSpinButtons.css';
 @import '../features/select-menu/styles/index.css';
 @import '../features/overlays/styles/index.css';
+@import '../features/code-preview/styles/CodePreview.css';
 @import '../features/data-grid/styles/DataGrid.css';
 @import '../features/navigation-list/styles/NavList.css';
 @import '../features/date-time/styles/index.css';

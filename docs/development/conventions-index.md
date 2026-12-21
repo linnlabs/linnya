@@ -46,6 +46,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | Agent 通过 Shell 调插件命令 | Plugin CLI bridge、`linnya-<plugin>` 薄 client、`entry.command` | [Plugin CLI bridge](../../src/app-hosts/linnya/application/plugin-cli-shell-bridge/README.md)、[插件 CLI 接入](../plugins/guides/21-plugin-cli.md) |
 | 可靠送达选择、主控派活和结果提醒 | `ConversationDeliveryPort`、`ConversationDelegationReader`、`linnya delegations` | [后台送达](../../src/app-hosts/linnya/application/conversation-delivery/README.md)、[主控派活](../../src/app-hosts/linnya/application/conversation-delegation/README.md) |
 | 从命令行发消息、观察运行、处理等待用户 | `linnya` CLI | [Linnya CLI](../../apps/linnya-cli/README.md) |
+| 运行 HTML、SVG 代码并就地看结果 | `CodePreview`、`canRunCodePreview` | [代码运行预览](../../packages/renderer-ui/README.md#代码运行预览) |
 | 让 Agent 提交带预览和推荐的方案，等人选择 | 决策卡、`linnya decisions`、`ConversationDecisions` | [决策卡](../../src/app-hosts/linnya/application/conversation-decisions/README.md) |
 | 跨文档类型查询、比较与恢复保留版本 | `linnya history` / `linnya diff` / `linnya restore`、`DocumentVersionDiffCapability`、`DocumentHistoryCapability`、`@linnya/text-diff-core` | [外部 CLI 合同](../../apps/linnya-cli/README.md#查询比较和恢复文档版本)、 [文档历史](../../src/domains/document-history/README.md)、[Text Diff Core](../../packages/text-diff-core/README.md) |
 
@@ -77,6 +78,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 设置页的布局 | 设置页 Tab 布局规范 | [设置页布局](../../apps/renderer/app/styles/setting-layout-conventions.md) |
 | 新增顶层场景或前端 domain；store、functions、orchestration 怎么分 | 场景导航、domain 目录约定、状态方向门禁 | [Renderer domains](../../apps/renderer/domains/README.md)、[代码质量第 6 节](./code-quality.md#6-全仓审计的方法与边界) |
 | 当前项目与界面导航 | `app/navigation` | [导航](../../apps/renderer/app/navigation/README.md) |
+| 请求用户一次确认多件待办 | `linnya needs`、`createWorkbenchBatches`、`workbench-changed` | [一并确认](../../src/app-hosts/linnya/application/workbench/README.md#一并确认)、[HTTP](../../src/features/workbench/README.md) |
 | 跨项目看进展、运行和待用户处理的事，或给总览加一类来源 | 跨项目总览、`readWorkbenchSummary`、`workbench-changed` | [Workbench 读取层](../../src/app-hosts/linnya/application/workbench/README.md)、[界面](../../apps/renderer/domains/workbench/README.md) |
 | 在真实 Desktop 里验界面 | Desktop 探针 `pnpm -s probe` | [Desktop 探针](../../scripts/development/features/desktop-probe/README.md) |
 | 判断渲染端操作系统（macOS / Windows、文件管理器名称） | `@/shared/utils/platform`：`isMacPlatform`、`isWindowsPlatform`、`resolveFileManagerPlatform` | [Renderer Shared Utils](../../apps/renderer/shared/utils/README.md#操作系统平台判断sharedutilsplatform) |

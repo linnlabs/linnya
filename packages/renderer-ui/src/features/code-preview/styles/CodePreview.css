@@ -1,0 +1,35 @@
+.linnya-ui-code-preview {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 页面自己不设底色时按浏览器惯例是白底；深色主题下也不能透出应用底色，否则黑字看不见。 */
+.linnya-ui-code-preview__frame {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 360px;
+  border: 0;
+  background: #fff;
+}
+
+/* 放大后铺到弹窗底边，圆角跟着弹窗。 */
+.linnya-ui-code-preview__frame--enlarged {
+  height: 100%;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.linnya-ui-code-preview__footer {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-1) var(--space-1-5) var(--space-1) var(--space-3);
+}
+
+.linnya-ui-code-preview__notice {
+  min-width: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
