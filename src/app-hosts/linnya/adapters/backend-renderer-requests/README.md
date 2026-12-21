@@ -10,6 +10,8 @@ App Server 进程注册，Electron Main 只向已登记 channel 转发 data-only
 
 内部传输协议为 v3，Desktop 与 App Server 必须来自同一构建。纯 JSON 值经完整的有限数、普通对象、循环、深度和节点预算校验后，使用单个 `kind: json` envelope，不逐节点包装；含 undefined、bigint 或二进制的值继续使用 tagged 合同，不能静默转换。用户对象自身的 kind 字段位于 envelope 内。
 
+文档会话可在读取时声明接受 UTF-8 JSON 字节。返回端先对完整响应执行原有 JSON 准入和节点、深度预算，再把快照作为一个二进制值传输，避免 Electron Main 和隔离上下文逐对象复制。没有声明、包含扩展值和失败的响应保留原形式。工作区网关解码后继续校验版本与修订，编辑器对正文进行严格解析。
+
 小请求和结果直接走有界 JSON RPC。超过内联上限，或含有 64 KiB 以上字符串/二进制 leaf 时，改走
 AppData 私有 mailbox；大 leaf 独立写入权限收紧的文件，RPC 只携带 operation id、随机 token 和提交事实，
 避免在 Electron Main 对 50 MiB Slides 模板做同步 base64。纯 JSON 大值可整体写入一个受预算约束的 JSON 文件，避免 metadata 随字段数量膨胀；读取后仍执行准入。Desktop 调用结束后只清理本轮随机目录。

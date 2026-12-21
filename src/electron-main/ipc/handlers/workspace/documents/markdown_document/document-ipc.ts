@@ -24,7 +24,7 @@ import { createWorkspaceDocumentUpdatedEvent } from '../../../../../../features/
 import { readWorkspaceEditorDocument } from '../../../../../../features/workspace/document-editor/orchestration/readWorkspaceEditorDocument';
 import { writeWorkspaceEditorDocument } from '../../../../../../features/workspace/document-editor/orchestration/writeWorkspaceEditorDocument';
 import { createWorkspaceDocumentEditorProviderResolver } from '../../../../../../app-hosts/linnya/adapters/document-editor/createWorkspaceDocumentEditorProviderResolver';
-import type { BackendRendererIpcStyleRegistrarPort } from '../../../../../../app-hosts/linnya/adapters/backend-renderer-requests';
+import { isBackendRendererJsonValue, type BackendRendererIpcStyleRegistrarPort } from '../../../../../../app-hosts/linnya/adapters/backend-renderer-requests';
 
 const logger = new Logger('DocumentIPC');
 
@@ -51,7 +51,7 @@ export function registerMarkdownDocumentHandlers(
    * 读取文档内容。
    * 这里只保留 IPC admission 和结果封装，不解释 Markdown 或插件内部格式。
    */
-  ipcMain.handle('workspace:read-document', async (event, { documentId }) => {
+  ipcMain.handle('workspace:read-document', async (event, { documentId, acceptJsonBytes }) => {
     try {
       const db = databaseService.getDb();
 
@@ -65,10 +65,13 @@ export function registerMarkdownDocumentHandlers(
         }),
       });
 
-      return {
-        success: true,
-        data: result,
-      };
+      const response = { success: true, data: result };
+      // 跨 Main 和 contextBridge 逐节点复制长文代价高。先按原响应检查完整图的容量和类型，
+      // 只有主动接收字节的会话才合并传输；带扩展值的结果仍由通用 codec 处理。
+      if (acceptJsonBytes === true && result.versionNumber !== undefined && isBackendRendererJsonValue(response)) {
+        return { success: true, data: Buffer.from(JSON.stringify(result)) };
+      }
+      return response;
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       logger.error('[workspace:read-document] Error:', error);

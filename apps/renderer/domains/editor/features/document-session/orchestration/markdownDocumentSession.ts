@@ -24,7 +24,7 @@ function samePending(left: PendingSnapshot, right: PendingSnapshot): boolean {
   return revisions.size === right.pendingRevisions.length && right.pendingRevisions.every(item => revisions.get(item.id) === item.revision);
 }
 async function readSnapshot(documentId: string): Promise<MarkdownRevisionSnapshot> {
-  const response = await workspaceGateway['read-document']({ documentId });
+  const response = await workspaceGateway['read-document']({ documentId, acceptJsonBytes: true });
   // 保留后端给出的用户消息，打开入口据此说明是读取错误还是格式错误。
   if (!response.success) throw new DocumentOperationFailedError(response.error, response.userMessage);
   return MarkdownRevisionSnapshotSchema.parse(response.data);

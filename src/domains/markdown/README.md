@@ -56,7 +56,7 @@ Citation 窗口只接收实际取得的正文，不包含截断提示。正文�
 
 `MarkdownDocumentService.saveNewVersion()` 是正文版本进入 SQLite 前的强制闸门：先执行完整 schema 校验和规范化，再保存规范化后的 JSON；`readMarkdownVfsContent()` 和 `getDocument()` 读回时也重复校验。块历史快照通过 `validateBlockHistoryContentJson()` 使用同一 schema，并要求快照的 `rootBlock.id` 与目标块一致；BlockHistory 的查询路径也会重新校验已存快照。旧格式不做兼容或降级。
 
-编辑器读取、DocumentView 与 file-style 写入准备都只经 `getDocument()` 严格读取一次，不做读取前的占位规范化。
+编辑器通过 `getEditorSnapshot()` 从同一条版本记录读取正文和版本号。每次重新读库，解析结构、校验块身份，并另取当前 Pending。只有通过完整 schema 校验且规范化后与数据库文本完全一致的正文，才能在同一数据库连接内按 SHA-256 复用校验结果。最多保存最近八份摘要，不保留正文、节点或视图。内容变化即使版本号没变也要重新验证。DocumentView 与 file-style 写入准备仍经 `getDocument()` 完整校验。
 `getDocument()` 读不出时按两类抛 `MarkdownDocumentContentError`：正文不是合法 JSON 为 `unreadable`，能解析但不符合格式为 `invalid_format`。它只影响这一篇，目录与其他文档照常可用；读取 IPC 把它投影成对应的用户消息键，编辑器据此说明原因，不显示成空文档。真实数据库夹具见 `app-hosts/linnya/adapters/document-editor/__tests__/damagedDocumentIsolation.integration.test.ts`。
 早期把原文存进 `baseBlock.attrs.rawMarkdownSource` 的占位正文不是合法属性，按旧格式拒绝加载；新建文档始终先编译为结构化 JSON 再提交。
 

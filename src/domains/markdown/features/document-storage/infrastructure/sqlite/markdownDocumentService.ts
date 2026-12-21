@@ -43,14 +43,8 @@ import type {
   MarkdownToolPendingBatchOutcome,
 } from '../../../document-write/definitions/markdownDocumentWrite';
 import { countDocumentTextUnits } from '@linnya/markdown-document-core/document-text-units';
-import {
-  assertMarkdownDocumentBlockIdentities,
-  parseMarkdownDocJson,
-  validateMarkdownDocJson,
-  type MarkdownDocJson,
-} from '../../../normalization/runtime';
-import { MarkdownDocumentContentError } from '../../definitions/markdownDocumentContentError';
-
+import type { MarkdownDocJson } from '../../../normalization/runtime';
+import { readStoredMarkdownContent } from './readStoredMarkdownContent';
 import { prepareDocumentVersion } from '../../functions/prepareDocumentVersion';
 
 export class MarkdownDocumentService {
@@ -219,19 +213,13 @@ export class MarkdownDocumentService {
     if (!version) {
       throw new Error(`Document not found: ${documentNodeId}`);
     }
-    let raw: unknown;
-    try {
-      raw = JSON.parse(version.content_json);
-    } catch (error: unknown) {
-      throw new MarkdownDocumentContentError('unreadable', documentNodeId, error);
-    }
-    try {
-      const document = validateMarkdownDocJson(parseMarkdownDocJson(raw));
-      assertMarkdownDocumentBlockIdentities(document);
-      return document;
-    } catch (error: unknown) {
-      throw new MarkdownDocumentContentError('invalid_format', documentNodeId, error);
-    }
+    return readStoredMarkdownContent(version);
+  }
+
+  getEditorSnapshot(documentId: string): { content: MarkdownDocJson; versionNumber: number } {
+    const version = this.getLatestVersion(documentId);
+    if (!version) throw new Error(`Document not found: ${documentId}`);
+    return { content: readStoredMarkdownContent(version, this.db), versionNumber: version.version_number };
   }
 
   /**

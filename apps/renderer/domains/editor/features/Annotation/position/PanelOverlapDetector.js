@@ -19,8 +19,8 @@ export function createPanelOverlapDetector(panelFinder, annotationStore, editor)
   // 最小面板间隔
   const MIN_PANEL_GAP = 10;
 
-  // 内部状态/缓存 (如果需要，例如缓存高度)
-  const panelHeightCache = new Map(); // 使用 Map 缓存高度 <annotationId, height>
+  // 卡片切回列会重建面板，按挂载元素缓存，避免同一条批注继续使用旧列宽下的高度。
+  let panelHeightCache = new WeakMap();
   
   // --- IntersectionObserver 逻辑 ---
   const visibleBlockIds = new Set();
@@ -58,50 +58,24 @@ export function createPanelOverlapDetector(panelFinder, annotationStore, editor)
     return observer;
   };
 
-  /**
-   * 获取或计算面板的实际高度，并缓存结果
-   * @param {string} annotationId
-   * @returns {Promise<number>} 面板高度
-   */
-  const getPanelHeight = async (annotationId) => {
-    if (panelHeightCache.has(annotationId)) {
-      const cachedHeight = panelHeightCache.get(annotationId);
-      return cachedHeight;
-    }
+  function getPanelHeight(annotationId) {
+    const panel = panelFinder.findAnnotationPanel(annotationId);
+    if (!panel) return 120;
+    const cached = panelHeightCache.get(panel);
+    // 同一元素也会跨列宽档位复用。换行数可能已改变，即使内容没有发出编辑事件。
+    const width = panel.offsetWidth;
+    if (cached && cached.width === width) return cached.height;
 
-    const panelEl = panelFinder.findAnnotationPanel(annotationId); // 使用 annotationId 查找
-    if (!panelEl) {
-        panelHeightCache.set(annotationId, 120); // 缓存默认高度
-        return 120; // 默认高度
-    }
+    const height = panelFinder.getElementRect(panel).height;
+    if (height <= 0) return 120;
+    panelHeightCache.set(panel, { width, height });
+    return height;
+  }
 
-    await nextTick(); // 确保DOM渲染
-    try {
-      void panelEl.offsetHeight; // 触发重排以获取准确高度
-      const rect = panelFinder.getElementRect(panelEl);
-      if (rect && rect.height > 0) {
-        const domHeight = rect.height;
-        panelHeightCache.set(annotationId, domHeight); // 缓存高度
-        return domHeight;
-      } else {
-        panelHeightCache.set(annotationId, 120); // 缓存默认高度
-        return 120;
-      }
-    } catch (e) {
-      console.error(`[OverlapDetector-getPanelHeight] ${annotationId}: Error getting height:`, e);
-    }
-
-    panelHeightCache.set(annotationId, 120); // 缓存默认高度
-    return 120; // 获取失败返回默认高度
-  };
-
-  /**
-   * 清理指定批注的高度缓存
-   * @param {string} annotationId
-   */
-  const cleanupAnnotationHeight = (annotationId) => {
-    panelHeightCache.delete(annotationId);
-  };
+  function cleanupAnnotationHeight(annotationId) {
+    const panel = panelFinder.findAnnotationPanel(annotationId);
+    if (panel) panelHeightCache.delete(panel);
+  }
 
   /**
    * 获取块在文档中的位置（通过 blockPosIndex 缓存实现 O(1) 查找）
@@ -127,6 +101,8 @@ export function createPanelOverlapDetector(panelFinder, annotationStore, editor)
    * @returns {Promise<boolean>} - 是否处理了重叠情况
    */
   const handlePanelOverlaps = async () => {
+    // 先等整列更新完毕，再统一读取块位置和面板高度。
+    await nextTick();
     // 获取当前 annotations
     const annotationsRef = annotationStore?.annotations;
     let currentAnnotations = [];
@@ -147,17 +123,14 @@ export function createPanelOverlapDetector(panelFinder, annotationStore, editor)
 
     // Sorting logic
     if (editor && editor.state) {
-      const blockPositions = {};
-      for (const anno of currentAnnotations) {
-        if (!blockPositions[anno.blockId]) {
-          const rootBlockId = resolveAnnotationRootBlockId(editor, anno.blockId) || anno.blockId;
-          blockPositions[anno.blockId] = getBlockPositionInDocument(rootBlockId);
-        }
+      const blockPositions = new Map();
+      for (const { blockId } of currentAnnotations) {
+        if (!blockPositions.has(blockId)) blockPositions.set(blockId, getBlockPositionInDocument(blockId));
       }
 
       currentAnnotations.sort((a, b) => {
-        const posA = blockPositions[a.blockId] === undefined ? Infinity : blockPositions[a.blockId];
-        const posB = blockPositions[b.blockId] === undefined ? Infinity : blockPositions[b.blockId];
+        const posA = blockPositions.get(a.blockId);
+        const posB = blockPositions.get(b.blockId);
         if (posA === Infinity && posB === Infinity) return 0; // Both not found
         if (posA === Infinity) return 1; // a goes after b
         if (posB === Infinity) return -1; // b goes after a
@@ -172,123 +145,31 @@ export function createPanelOverlapDetector(panelFinder, annotationStore, editor)
       currentAnnotations.sort((a, b) => (a.position?.top ?? 0) - (b.position?.top ?? 0));
     }
 
-    // ✅ 修改：即使只有一个面板，也要计算并强制归位到理想 Top
-    // 原来是 if (length <= 1) return false;
-
-    let hasAdjustments = false;
-    let maxIterations = currentAnnotations.length * 2;
-    let iterationCount = 0;
-    let adjustmentsMadeThisRound = true;
-    const targetPositions = new Map(currentAnnotations.map(a => [a.id, {
-      top: a.position?.top ?? 0,
-      left: a.position?.left ?? 0,
-    }]));
-
-    while (adjustmentsMadeThisRound && iterationCount < maxIterations) {
-      adjustmentsMadeThisRound = false;
-      iterationCount++;
-
-      for (let i = 0; i < currentAnnotations.length; i++) {
-        const currentAnno = currentAnnotations[i];
-        const currentId = currentAnno.id;
-        const currentPositionFromLastRound = targetPositions.get(currentId);
-        const currentTopFromLastRound = currentPositionFromLastRound?.top ?? 0;
-        const currentLeftFromLastRound = currentPositionFromLastRound?.left ?? 0;
-
-        const idealPositionCSS = calculateAnnotationPanelIdealPosition({
-          blockId: currentAnno.blockId,
-          editor,
-          panelFinder,
-        });
-        let idealTop = null;
-        let idealLeft = null;
-        if (idealPositionCSS && idealPositionCSS.top) {
-            const parsedTop = parseFloat(idealPositionCSS.top);
-            if (!isNaN(parsedTop)) {
-                idealTop = standardizePrecision(parsedTop);
-            }
-        }
-        if (idealPositionCSS && idealPositionCSS.left) {
-            const parsedLeft = parseFloat(idealPositionCSS.left);
-            if (!isNaN(parsedLeft)) {
-                idealLeft = standardizePrecision(parsedLeft);
-            }
-        }
-        if (idealTop === null) {
-            idealTop = currentTopFromLastRound; // Fallback
-        }
-        if (idealLeft === null) {
-            idealLeft = currentLeftFromLastRound;
-        }
-
-        let minRequiredTop = 0;
-        if (i > 0) {
-            let maxRequiredTopBasedOnPrev = 0;
-            // Check all previous annotations in the *sorted* list
-            for (let j = 0; j < i; j++) { 
-                const prevAnno = currentAnnotations[j]; 
-                const prevId = prevAnno.id;
-                const prevTop = targetPositions.get(prevId)?.top ?? 0;
-                const prevHeight = await getPanelHeight(prevId);
-                const prevBottom = standardizePrecision(prevTop + prevHeight);
-                const requiredTopBasedOnThisPrev = standardizePrecision(prevBottom + MIN_PANEL_GAP);
-                maxRequiredTopBasedOnPrev = Math.max(maxRequiredTopBasedOnPrev, requiredTopBasedOnThisPrev);
-            }
-            minRequiredTop = maxRequiredTopBasedOnPrev;
-        }
-
-        const targetTopThisRound = Math.max(idealTop, minRequiredTop);
-        const roundedTarget = standardizePrecision(targetTopThisRound);
-        const roundedCurrent = standardizePrecision(currentTopFromLastRound);
-        const roundedLeft = standardizePrecision(idealLeft);
-        const roundedCurrentLeft = standardizePrecision(currentLeftFromLastRound);
-
-        if (roundedTarget !== roundedCurrent || roundedLeft !== roundedCurrentLeft) {
-             targetPositions.set(currentId, {
-               top: roundedTarget,
-               left: roundedLeft,
-             });
-             adjustmentsMadeThisRound = true;
-             hasAdjustments = true;
-        } else {
-             targetPositions.set(currentId, {
-               top: roundedTarget,
-               left: roundedLeft,
-             }); // Ensure map has precise value
-        }
-      }
-    }
-
-    // 应用最终调整到 store
-    if (hasAdjustments) {
-      const updatePromises = [];
-      targetPositions.forEach((finalPosition, annotationId) => {
-        const originalAnnotation = annotationStore.getAnnotationById(annotationId);
-        // 仅当计算出的 finalPosition 与 store 中不同时才更新
-        // 使用 standardizePrecision 比较避免浮点数精度问题
-        if (
-          originalAnnotation &&
-          (
-            standardizePrecision(originalAnnotation.position.top) !== standardizePrecision(finalPosition.top) ||
-            standardizePrecision(originalAnnotation.position.left) !== standardizePrecision(finalPosition.left)
-          )
-        ) {
-          // 中文说明：top 由重叠避让决定；left 是从 rootBlock / 批注入口布局派生的视觉锚点。
-          // 不继续信任旧 store left，避免历史错误位置或 Host 迁移期间的瞬时位置污染界面。
-          updatePromises.push(
-            annotationStore.updateAnnotation(annotationId, {
-              position: finalPosition
-            })
-          );
-        }
+    // 排序后每个面板的最终位置只依赖前面已排好的底边。下界单调递增，
+    // 因而不用为每条批注重新遍历所有前序面板，也无需多轮迭代。离屏面板同样参与。
+    const changes = [];
+    let minTop = 0;
+    for (const [index, annotation] of currentAnnotations.entries()) {
+      const ideal = calculateAnnotationPanelIdealPosition({
+        blockId: annotation.blockId,
+        editor,
+        panelFinder,
       });
-      // 如果有需要更新的 promise
-      if (updatePromises.length > 0) {
-         await Promise.all(updatePromises); // 并行更新 store
+      const current = annotation.position;
+      const top = standardizePrecision(Math.max(minTop, ideal ? parseFloat(ideal.top) : current.top));
+      const left = ideal ? parseFloat(ideal.left) : standardizePrecision(current.left);
+      if (top !== standardizePrecision(current.top) || left !== standardizePrecision(current.left)) {
+        changes.push({ id: annotation.id, position: { top, left } });
+      }
+      if (index + 1 < currentAnnotations.length) {
+        const bottom = standardizePrecision(top + getPanelHeight(annotation.id));
+        minTop = standardizePrecision(bottom + MIN_PANEL_GAP);
       }
     }
 
-    return hasAdjustments;
+    // 测量与写入分开，不让中间位置触发下一条批注的重排。
+    await Promise.all(changes.map(({ id, position }) => annotationStore.updateAnnotation(id, { position })));
+    return changes.length > 0;
   };
 
   /**
@@ -364,7 +245,7 @@ export function createPanelOverlapDetector(panelFinder, annotationStore, editor)
 
   // 整体清理 (如果需要)
   const cleanup = () => {
-    panelHeightCache.clear();
+    panelHeightCache = new WeakMap();
     visibleBlockIds.clear();
     observedBlockElements.clear();
     observer?.disconnect();

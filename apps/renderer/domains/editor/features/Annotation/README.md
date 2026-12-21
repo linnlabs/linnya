@@ -130,21 +130,13 @@ const idealLeft = blockRect.right - layerRect.left + handleRightOffset + panelGa
 
 ### 2.3. 重叠避让算法 (`handlePanelOverlaps`)
 
-当多个批注靠得很近时，它们的面板可能会重叠。我们采用了一个迭代算法来解决这个问题：
-
-1.  **排序**：首先，根据批注对应文本块在 ProseMirror 文档中的先后顺序，对所有面板进行排序。
-2.  **迭代调整**：
-    *   从上到下遍历排序后的面板。
-    *   对于每个面板，计算它的最小安全 `top` 值，该值必须大于或等于它前一个面板的底部 (`prevPanel.bottom`) 加上一个最小间距 (`MIN_PANEL_GAP`)。
-    *   该面板的最终 `top` 值取 `Math.max(自己的理想top, 最小安全top)`。
-3.  **循环直至稳定**：重复第二步，直到某一次遍历中没有任何面板的位置需要调整，此时布局达到稳定状态。
-4.  **批量更新**：将所有计算出的最终位置批量更新到 `AnnotationStore`，触发视图更新。
+列模式按文档位置排序，同块内按现有纵坐标保序。每个面板只受前面面板的最终底边和最小间距影响。每次按顺序取理想位置和最小安全位置中更靠下的一处，再用本面板的底边加间距推进下界。先完成测量，最后只提交有变化的坐标。排序后避让只需一轮，离屏面板同样参与。
 
 ## 3. 性能优化策略
 
 ### 3.1. 滚动时按摆法调度
 
-`EditorContext.vue` 只在列模式下按帧合并滚动引起的布局请求。卡片模式没有批注列，`AnnotationPopover` 通过图标锚点跟随滚动，图标离开窗格时关闭。不要为滚动中的卡片计算全文面板位置。切回列模式后，`BlockChromeHostAnnotationPanel.vue` 会等面板挂进当前编辑器的浮层，再请求一次完整布局。
+`EditorContext.vue` 只在列模式下按帧合并滚动引起的布局请求。卡片模式没有批注列，`AnnotationPopover` 通过图标锚点跟随滚动，图标离开窗格时关闭。文档加载、编辑和尺寸变化也可能请求全量避让。布局器只在当前 Editor 对应的浮层里挂有面板时执行。创建和移动命令仍能独立查询段落坐标。切回列模式后，`BlockChromeHostAnnotationPanel.vue` 会等面板挂进当前编辑器的浮层，再请求一次完整布局。
 
 ### 3.2. 可见性过滤的边界
 
@@ -159,7 +151,7 @@ const idealLeft = blockRect.right - layerRect.left + handleRightOffset + panelGa
 #### 为什么风险高
 
 1. **重叠避让是全局算法**
-   - `PanelOverlapDetector.handlePanelOverlaps()` 会先按文档位置排序，再迭代计算所有面板的最终 `top`
+   - `PanelOverlapDetector.handlePanelOverlaps()` 会先按文档位置排序，再依次计算所有面板的最终 `top`
    - 一个面板的位置取决于它前面所有相关面板的最终底边
    - 这意味着离屏面板虽然不在视口里，仍然可能影响屏内面板的最终布局结果
 
@@ -173,7 +165,7 @@ const idealLeft = blockRect.right - layerRect.left + handleRightOffset + panelGa
 
 #### 当前判断
 
-- **业务侧现状**：批注功能目前使用频率不高，短期内不会构成明显性能瓶颈
+- **批注密集文档**：已移除卡片模式的整列避让与列模式的重复前序扫描
 - **工程侧现状**：批注系统当前的复杂度、风险和已有视觉效果，使其不适合作为现阶段的优先优化对象
 - **当前决策**：**先不推进“批注系统按激活块消费”改造**
 
@@ -228,7 +220,7 @@ const idealLeft = blockRect.right - layerRect.left + handleRightOffset + panelGa
 
 #### `PanelOverlapDetector.js`
 *   **职责**: **布局解算与性能核心**。
-*   **内聚性**: 高。这是系统中最复杂的模块，但其所有功能都围绕一个核心任务：**解决面板间的垂直重叠**。它内部包含了排序算法、迭代避让逻辑、最终位置的精确计算公式，以及所有性能优化措施（`IntersectionObserver`）。
+*   **内聚性**: 高。这是系统中最复杂的模块，但其所有功能都围绕一个核心任务：**解决面板间的垂直重叠**。它内部包含了排序算法、顺序避让逻辑、最终位置的精确计算公式，以及所有性能优化措施（`IntersectionObserver`）。
 *   **耦合性**: 低。它依赖 `PanelFinder` 来获取DOM信息，并依赖 `AnnotationStore` 来读写面板的最终位置。它不知道 `PanelPositionCalculator` 的存在，只专注于解决布局冲突。
 
 #### `AnnoLayoutManager.js`

@@ -22,6 +22,11 @@ async function startNormalAppMode(): Promise<void> {
   const { tryStartPluginCliMode }: typeof import('./command-mode') = require('./command-mode.ts');
   if (tryStartPluginCliMode()) return;
 
+  // 频繁换文档时，旧视图与新视图的分配会叠在一起。收紧 V8 增长余量和新生代半区，
+  // 保留原有老生代上限，显式指定的调试参数优先。
+  if (!app.commandLine.hasSwitch('js-flags')) {
+    app.commandLine.appendSwitch('js-flags', '--heap-growing-percent=10 --max-semi-space-size=16');
+  }
   configureWindowsAppIdentity(app);
 
   const developmentProfile = configureDevelopmentAppProfile({
