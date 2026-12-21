@@ -2,11 +2,41 @@ import type { DocumentVersionChange } from '@app/schemas';
 import type { DeckSpec } from '@plugin/slides/shared';
 
 /**
- * 每页的比较键：物化后的页面结构。同一份 DeckSpec 序列化两次结果相同，
- * 因此两版里一模一样的页面键相同；页码不在 spec 里，插页后后面的页不会因为挪了位置算作改动。
+ * 每页的比较键只含决定画面的内容，两版里画面相同的页键相同。
+ *
+ * 整页规格不能直接序列化：编辑身份、源码行号和带页序的布局节点编号会随前面的源码增减而变，
+ * 源码开头多一行，后面每页都会被说成“改了”。元素的最终位置已在 position 里，去掉布局重放数据不会漏掉移动。
  */
 export function presentationPageKeys(deckSpec: DeckSpec): readonly string[] {
-  return deckSpec.slides.map(slide => JSON.stringify(slide.spec));
+  return deckSpec.slides.map(slide => JSON.stringify(visualContent(slide.spec)));
+}
+
+const NON_VISUAL_KEYS = new Set([
+  'layoutReplay',
+  '_authoringRef',
+  '_authoringAncestorRefs',
+  '_sourceSpan',
+  '_layoutConstraintEvidence',
+  '_semanticNodeId',
+  '_overlayId',
+  '_semanticRole',
+]);
+
+function visualContent(value: unknown): unknown {
+  if (Array.isArray(value)) return value.filter(item => !isPageNumber(item)).map(visualContent);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key]) => !NON_VISUAL_KEYS.has(key))
+    .map(([key, child]) => [key, visualContent(child)]));
+}
+
+/** 插页后面的页只有页码变，不算改动；从 9 到 10 连宽度和位置都会变，所以整个元素不比较。 */
+function isPageNumber(value: unknown): boolean {
+  return isRecord(value) && value._semanticRole === 'page-number';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
 }
 
 /**

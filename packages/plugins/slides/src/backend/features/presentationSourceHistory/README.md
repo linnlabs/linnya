@@ -52,7 +52,7 @@ draft base 必保；存在失败草稿时仍可压缩源码，但暂停资产释
 
 新建或提交版本时，在同一事务里算出相对上一版的页面变化，存进 `presentation_revisions.change_json`，
 历史列表原样返回给 Host（合同见 [Core 历史规则](../../../../../../../src/domains/document-history/README.md#每一版是谁改的改了什么)）。
-规则在 [`summarizePresentationPageChanges`](./functions/summarizePresentationPageChanges.ts)：每页规格序列化后做最长公共子序列，
+规则在 [`summarizePresentationPageChanges`](./functions/summarizePresentationPageChanges.ts)：每页规格去掉不影响画面的内部身份、源码行号和布局重放数据，也去掉页码，序列化后做最长公共子序列，
 不变的页对齐；两段对齐之间的页一一配成“改了”，多出的算新增或只计删除页数。所以中间插页不会让后面的页都算改动，
 原位改写也不会说成删一页加一页。页码按这一版；没有页面差异（只改标题、主题）记为整体改动。
 
