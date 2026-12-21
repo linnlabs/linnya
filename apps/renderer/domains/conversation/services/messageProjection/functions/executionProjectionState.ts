@@ -15,6 +15,22 @@ export interface ExecutionProjectionContext {
   readonly executionState: ExecutionProjectionState;
 }
 
+/** 取得一个 run 的在途状态；续跑会换新的 execution，但工具索引留在同一个 run 上。 */
+export function ensureRunProjectionState(
+  state: MessageProjectionState,
+  runId: string,
+): RunProjectionState {
+  const existing = state.runStates.get(runId);
+  if (existing) return existing;
+  const created: RunProjectionState = {
+    runId,
+    toolState: new Map(),
+    executionStates: new Map(),
+  };
+  state.runStates.set(runId, created);
+  return created;
+}
+
 /**
  * 取得事件所属 execution 的在途状态。
  *
@@ -32,16 +48,7 @@ export function ensureExecutionProjectionState(
     );
   }
 
-  let runState = state.runStates.get(scope.run_id);
-  if (!runState) {
-    runState = {
-      runId: scope.run_id,
-      toolState: new Map(),
-      executionStates: new Map(),
-    };
-    state.runStates.set(scope.run_id, runState);
-  }
-
+  const runState = ensureRunProjectionState(state, scope.run_id);
   const existing = runState.executionStates.get(scope.execution_id);
   if (existing) {
     if (existing.runId !== scope.run_id) {
