@@ -75,10 +75,10 @@ export function createCoreCli(
       if (command === 'needs') return prepareNeedsCli(db, args, externalTool === true, readBatches);
       if (command === 'progress') return prepareProgressCli(db, args);
       if (command === 'decisions') {
-        return prepareDecisionsCli(args, conversationRoot, {
+        return prepareDecisionsCli(args, conversationRoot, externalTool === true, {
           decisions: () => readDecisions?.(),
           pin: createDecisionMaterialPinner({ db, fileReader }),
-          readOrigin: (agentRunId, conversationId) => readDecisionCaller(db, agentRunId, conversationId),
+          readOrigin: (agentRunId, conversationId, externalSender) => readDecisionCaller(db, agentRunId, conversationId, externalSender),
           fileReader,
         });
       }

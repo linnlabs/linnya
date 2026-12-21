@@ -14,7 +14,7 @@ export interface LinnyaCommandEntry {
 }
 
 // 外部帮助与 Host 准入共享这份清单，新增 Shell 命令不会自动开放给外部工具。
-export const CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS = Object.freeze(['history', 'diff', 'restore', 'needs'] as const);
+export const CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS = Object.freeze(['history', 'diff', 'restore', 'needs', 'decisions'] as const);
 
 /** 外部终端只有这条调用需要一直连接，超时或断开即撤销正在等待的确认。 */
 export function isNeedsConfirmationCall(request: { readonly tool_name: string; readonly args: Readonly<Record<string, unknown>> }): boolean {
@@ -83,7 +83,7 @@ export function formatLinnyaCommandOverview(current: LinnyaCommandEnvironment): 
     ...sections,
     "  Plugin commands (linnya-<plugin>, for example linnya-slides) run in the agent's shell;",
     '  from a terminal, run them with: linnya tools call plugin_cli',
-    '  From a terminal, run history, diff, restore and needs with: linnya tools call core_cli --project ID --args-json \'{"argv":["history","workspace:/..."]}\'',
+    '  From a terminal, run history, diff, restore, needs and decisions with: linnya tools call core_cli --project ID --args-json \'{"argv":["history","workspace:/..."]}\'',
   ].join('\n');
 }
 

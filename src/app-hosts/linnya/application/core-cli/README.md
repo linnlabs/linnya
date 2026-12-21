@@ -124,6 +124,8 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 提卡、撤回和转交申报 `conversationDecisions` 写入，只读档也可用。文档、查看、列表和转交还需要内部数据读取。对话文件和本机文件分别申报目录读取和外部读取。主控答复会改变另一段对话的后续行动，需要内部数据写权限。
 
+外部 Agent 经 [core_cli](../core-cli-tool/README.md) 使用时，按[外部 Agent 提的卡](../conversation-decisions/README.md#外部-agent-提的卡)认卡和读取答复，`answer` 与 `forward` 不可用。
+
 ## 等用户处理的事
 
 `linnya needs list` 只读当前项目，逐件给编号、种类、标题以及默认做法或留给用户的原因。用户在当前对话明确要求一并同意时，`needs confirm` 可以向 [工作台](../workbench/README.md#一并确认) 请求清单。默认当前项目，`--all-projects` 才扩展范围，命令输出只报告其他项目的总件数。`--except` 和 `--choose` 可重复，只接受本项目待办编号和卡上已有的选项。

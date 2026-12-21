@@ -97,6 +97,8 @@ export function linnyaCliUsage(): string {
     '  With Web off, only verified read_file output from the same conversation and tool instance is available.',
     '  For pending items, use linnya tools call core_cli --project ID --args-json \'{"argv":["needs","list"]}\'.',
     '  Use ["needs","confirm"] only on explicit user request. Confirm in the Linnya window. Timeout or disconnect withdraws the pending list.',
+    '  To ask the user to choose between options, use ["decisions","create",...] with core_cli; run ["decisions","--help"] first. The card waits in Linnya.',
+    '  Answers are not pushed to the terminal. Read them with ["decisions","show","CARD_ID"] after the user answers; do not poll.',
     '  Use tools call core_cli for history, diff and restore. Check history first. Only restore at the user\'s request.',
     '  Example: linnya tools call core_cli --project ID --args-json \'{"argv":["restore","workspace:/deck.slides","--to","1","--yes"]}\'',
     '  Restore creates a new current version and clears failed drafts. Review pending text edits in the app first.',

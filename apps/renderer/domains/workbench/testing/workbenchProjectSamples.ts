@@ -89,7 +89,7 @@ export function decisionCard(now: number, projectId: string): DecisionCard {
     },
     material_states: ['current', 'changed'],
     materials_revision: 'initial',
-    replaced_by: null,
+    replaced_by: null, external_sender: null,
     forward: null,
     answer: null,
   };

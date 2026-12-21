@@ -33,8 +33,9 @@ function formatObservation(data: CoreCliToolResultData): string {
 export class CoreCliTool extends BaseTool {
   readonly name = 'core_cli';
 
-  readonly description = `Run an allowed model-less Linnya Core CLI command (history, diff, restore or needs).
+  readonly description = `Run an allowed model-less Linnya Core CLI command (history, diff, restore, needs or decisions).
 Use ["needs","list"] for pending items. Only on the user’s explicit request in this conversation, use ["needs","confirm"] and wait for confirmation in the Linnya window.
+Use ["decisions","create",...] to ask the user to choose between options, and ["decisions","show",CARD_ID] to read the answer after they decide.
 
 This shares the exact same execution engine and permissions as running \`linnya <subcommand>\`
 inside Linnya's conversation shell. Pass argv starting with the subcommand, for example:

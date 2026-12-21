@@ -20,7 +20,7 @@ import ConversationDecisionCards from '../ui/ConversationDecisionCards.vue';
 function card(patch: Partial<DecisionCardFact> = {}): DecisionCardFact {
   return {
     id: 'dec_1', conversation_id: 'worker', project_id: 'project', run_id: 'run-1', created_at: 1,
-    status: 'open', responsible: 'user', replaced_by: null, forward: null, answer: null, material_states: [], materials_revision: 'initial',
+    status: 'open', responsible: 'user', replaced_by: null, external_sender: null, forward: null, answer: null, material_states: [], materials_revision: 'initial',
     proposal: {
       title: '选择列表布局', body: '调整列表行高。现在一屏只能看到六行。',
       options: [{ id: 'compact', label: '紧凑', detail: '一屏十二行' }, { id: 'roomy', label: '宽松', detail: null }],
@@ -169,6 +169,22 @@ describe('对话里的决策卡', () => {
     });
     expect(host.textContent).toContain('你没有选用这些方案');
     expect(host.textContent).toContain('两种都太挤');
+  });
+
+  it('外部 Agent 提的卡：选定后说明它还没读取、怎么让它继续，读到后改为已读取', async () => {
+    const external = { external_sender: { entry: 'linnya_cli', name: 'Codex' } } as const;
+    served = [card(external)];
+    const { host } = await mountConversation('worker');
+    choose(host, 'roomy');
+    await settle();
+    answer.mockResolvedValue({ outcome: 'accepted', card: card({ ...external, ...answered('roomy', 'pending') }) });
+    await submit(host);
+    expect(host.textContent).toContain('等待 Codex 读取');
+
+    served = [card({ ...external, ...answered('roomy', 'delivered') })];
+    notify();
+    await settle();
+    expect(host.textContent).toContain('Codex 已读取');
   });
 
   it('说明里的链接点开就看：文件和文档走各自的打开方式，不能直接打开的说明已在文件夹中显示，已删除的点不动', async () => {

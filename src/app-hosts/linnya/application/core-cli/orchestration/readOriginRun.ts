@@ -22,12 +22,18 @@ export async function readOriginRun(
 /** 同步子运行归档在根运行下，但不能沿这条关系继承跨对话的决策权。 */
 export async function readDecisionCaller(
   db: Database.Database, agentRunId: string | undefined, conversationId: string | undefined,
+  externalSender: DecisionCaller['externalSender'],
 ): Promise<DecisionCaller | null> {
   const descriptor = await readOriginRun(db, agentRunId, conversationId);
   if (!descriptor) return null;
   const registry = new SQLiteRunRegistryStore(db);
+  const owner = db.prepare<[string], { projectId: string | null }>(
+    'SELECT project_id AS projectId FROM conversations WHERE conversation_id = ?',
+  ).get(descriptor.conversationId);
   return {
     conversationId: descriptor.conversationId,
+    projectId: owner?.projectId ?? null,
+    externalSender,
     runId: descriptor.runId,
     commandPermission: descriptor.commandPermission,
     isLeadRun() {

@@ -393,7 +393,7 @@ describe('useTanstackConversationVirtualizer', () => {
       created_at: 1,
       status: 'open' as const,
       responsible: 'user' as const,
-      replaced_by: null,
+      replaced_by: null, external_sender: null,
       forward: null,
       answer: null,
       material_states: [],

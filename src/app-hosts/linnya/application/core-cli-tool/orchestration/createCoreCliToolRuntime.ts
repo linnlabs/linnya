@@ -23,6 +23,7 @@ function formatExternalCoreCliHelp(allowed: readonly string[]): string {
     'Usage: linnya tools call core_cli --project ID --args-json \'{"argv":["<subcommand>",...]}\'',
     'Run ["<subcommand>","--help"] for options.',
     ...(allowed.includes('needs') ? ['Use needs list or needs confirm. The user must confirm in the Linnya window.'] : []),
+    ...(allowed.includes('decisions') ? ['Use decisions create to ask the user to choose between options, then decisions show to read the answer.'] : []),
     ...(allowed.includes('restore') ? ['Restore requires --to <order>, --yes and internal write access.'] : []),
   ].join('\n');
 }
@@ -112,8 +113,8 @@ export function createCoreCliToolRuntime(input: {
         };
       };
       const conversationId = request.conversationId;
-      // needs 不使用工作目录。先释放调用对话的排他准入，否则复核同一对话的卡片会等自己释放目录。
-      if (subcommand === 'needs') {
+      // 这两条命令会核对卡片引用的文件，核对时按卡所在的对话另行准入。先释放调用对话的排他准入，否则会等自己释放目录。
+      if (subcommand === 'needs' || subcommand === 'decisions') {
         const root = await input.conversationAdmission.withAdmission({ conversationId }, directory => directory.absolutePath);
         return await execute(root);
       }

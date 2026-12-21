@@ -22,11 +22,16 @@ export function resolveDecisionStatusKey(card: DecisionCard, placement: Decision
   }
 }
 
-/** 选定、送达、执行是三件事：这里说送没送到，以及原对话此刻在不在工作。 */
+/** 选定、送达、执行是三件事：这里说送没送到，以及原对话此刻在不在工作。外部 Agent 要自己来读，没读之前告诉用户怎么让它继续。 */
 export function resolveDecisionDeliveryKey(
+  card: Pick<DecisionCard, 'external_sender'>,
   answer: NonNullable<DecisionCard['answer']>,
   working: boolean,
 ): ConversationMessageKey {
+  if (card.external_sender) {
+    return answer.delivery === 'delivered'
+      ? 'conversation.decision.delivery.externalRead' : 'conversation.decision.delivery.externalPending';
+  }
   switch (answer.delivery) {
     case 'failed': return 'conversation.decision.delivery.failed';
     case 'delivered':

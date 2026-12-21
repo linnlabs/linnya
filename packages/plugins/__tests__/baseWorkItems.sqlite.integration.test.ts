@@ -348,7 +348,7 @@ it('已处理按答复时间合并工具、决策、任务，同毫秒跨来源�
     options: [{ id: 'a', label: '精简版', detail: null }, { id: 'b', label: '完整版', detail: null }],
     recommended_option_id: 'b', meanwhile: null, materials: [] };
   const cards = createSqliteConversationDecisions(db);
-  const propose = (id: string) => cards.insert({ id, conversationId: 'chat', runId: 'run', createdAt: 2, proposal });
+  const propose = (id: string) => cards.insert({ id, conversationId: 'chat', runId: 'run', externalSender: null, createdAt: 2, proposal });
   function decision(id: string, at: number, by: 'user' | 'lead' = 'user') {
     propose(id);
     cards.answer(id, { option_id: 'a', note: '先试用', answered_by: by, answered_at: at });

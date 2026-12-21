@@ -1,3 +1,4 @@
+import { migrateV90ToV91ExternalDecisions } from './v90-to-v91-external-decisions';
 import { migrateV89ToV90DecisionBody } from './v89-to-v90-decision-body';
 import { migrateV86ToV87RelationTargets } from './v86-to-v87-relation-targets';
 import { migrateV82ToV83SemanticRecords } from './v82-to-v83-semantic-records';
@@ -40,7 +41,7 @@ export type { HostSchemaMigration, MigrationFunction } from './types';
 export const HOST_SCHEMA_BASELINE_VERSION = 61;
 
 /** 当前 Host Schema 版本。修改既有表或数据语义时必须递增。 */
-export const SCHEMA_VERSION = 90;
+export const SCHEMA_VERSION = 91;
 
 /**
  * v61 基线之后的受支持迁移。
@@ -108,4 +109,5 @@ export const migrations: readonly HostSchemaMigration[] = [
   // 旧宿主不会维护唯一键。由语义层建空表，已有字段默认没有约束。
   { fromVersion: 88, migrate() {} },
   { fromVersion: 89, migrate: migrateV89ToV90DecisionBody },
+  { fromVersion: 90, migrate: migrateV90ToV91ExternalDecisions },
 ];

@@ -84,9 +84,9 @@ async function open(script: ScriptedInferenceScript, tools: BaseTool[] = []) {
     if (!run) throw new Error(`No active run for ${conversationId}`);
     const prepared = command === 'delegations'
       ? prepareDelegationsCli(args, directory, fileReader, () => host.commands)
-      : await prepareDecisionsCli(args, directory, {
+      : await prepareDecisionsCli(args, directory, false, {
           decisions: () => decisions, pin: createDecisionMaterialPinner({ db: f.db, fileReader }), fileReader,
-          readOrigin: (runId, id) => readDecisionCaller(f.db, runId, id),
+          readOrigin: (runId, id, sender) => readDecisionCaller(f.db, runId, id, sender),
         });
     const result = prepared.status === 'completed' ? prepared.result : await prepared.plan.execute({
       conversationId, projectId, agentRunId: run.run_id, signal: new AbortController().signal, hostContext: {},

@@ -53,7 +53,7 @@ function makeCard(patch: Partial<DecisionCardFact> = {}): DecisionCardFact {
     created_at: 10,
     status: 'open',
     responsible: 'user',
-    replaced_by: null,
+    replaced_by: null, external_sender: null,
     forward: null,
     answer: null,
     material_states: [],

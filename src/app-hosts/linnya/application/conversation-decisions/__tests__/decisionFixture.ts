@@ -19,10 +19,12 @@ import { createSqliteConversationDecisions, subscribeConversationDecisions } fro
 import { SqliteConversationDirectoryCleanupJobPort } from '../../../adapters/persistence/conversation-files';
 import { SQLiteEventStore } from '../../../adapters/persistence/event-store';
 import { SqliteRunDescriptorStore } from '../../../adapters/persistence/run-descriptors';
+import { createRunExternalSenderReader } from '../../../adapters/persistence/run-registry';
 import type { ConversationDeliveryPort } from '../../conversation-delivery/definitions/conversationDelivery';
 import type { ConversationDelegationReader } from '../../conversation-delegation/definitions/conversationDelegation';
 import { createConversationLifecycleApplicationScope } from '../../conversation-lifecycle';
 import { createCoreCli } from '../../core-cli';
+import { createCoreCliToolRuntime } from '../../core-cli-tool';
 import { invokePluginCliContribution, PluginCliBridgeFailure } from '../../plugin-cli-shell-bridge';
 import { RunDescriptorSchema } from '../../run-resumption';
 import { createConversationDecisions } from '..';
@@ -91,6 +93,16 @@ export async function createDecisionFixture() {
       runs: { readCandidates: async () => new Map() }, approvals: { readControlPending: () => [] },
     }, { readDecisions: () => decisions });
 
+    const dependencies = {
+      coreCli, resolveCli: () => undefined, internalDataContext: {},
+      readConversationProjectId: async (id: string) => (await eventStore.getConversationMetadata(id))?.project_id,
+    };
+    // 与正式装配一样共用同一套目录准入，才验得出核对本对话文件时会不会等自己。
+    const externalTool = createCoreCliToolRuntime({
+      dependencies, conversationAdmission: workDirectoryAdmission, readExternalSender: createRunExternalSenderReader(db),
+      diagnostics: { recordUnexpectedFailure: ({ error }) => { throw error; } },
+    });
+
     return {
       db, eventStore, decisions, materials, deliveries, changes, delegationReader, fileReader, workDirectoryAdmission, close: () => service.close(),
       async cli(conversationId: string, runId: string, argv: readonly string[], level: 'read_only' | 'standard' = 'standard',
@@ -104,15 +116,25 @@ export async function createDecisionFixture() {
               permission: { internalDataAccess, effectiveLevel: level }, permissionSubject: 'this run',
               hostInference: { status: 'unavailable', reason: 'test' }, signals: [],
             },
-            dependencies: {
-              coreCli, resolveCli: () => undefined, internalDataContext: {}, createInvocationId: () => 'invocation',
-              readConversationProjectId: async id => (await eventStore.getConversationMetadata(id))?.project_id,
-            },
+            dependencies: { ...dependencies, createInvocationId: () => 'invocation' },
           });
         } catch (error) {
           if (error instanceof PluginCliBridgeFailure) return { exitCode: error.exitCode, stdout: '', stderr: error.message };
           throw error;
         }
+      },
+      /** 外部 Agent 的一次 core_cli 调用：先登记一次带发件人的工具运行，再走外部入口。 */
+      async externalCli(conversationId: string, name: string, argv: readonly string[], sender = 'Claude Code') {
+        if (!db.prepare('SELECT 1 FROM runs WHERE id = ?').get(name)) await this.startRun(conversationId, name);
+        db.prepare("UPDATE runs SET metadata_json = json_set(metadata_json, '$.externalSender', json(?)) WHERE id = ?")
+          .run(JSON.stringify({ entry: 'linnya_cli', name: sender }), name);
+        const permission = (await descriptors.load(name))?.commandPermission;
+        if (permission?.status !== 'available') throw new Error('missing run permission');
+        const result = await externalTool.invoke({
+          argv: ['decisions', ...argv], conversationId, agentRunId: name, toolCallId: `call-${name}`,
+          permission: permission.snapshot,
+        });
+        return result.status === 'completed' ? result : { exitCode: result.exitCode, stdout: '', stderr: result.message };
       },
       /** 一轮真实运行：运行登记、用户消息和 Host 接纳时写下的运行说明。 */
       async startRun(conversationId: string, name: string, role: 'default' | 'specialist' = 'default', runProject = projectId) {

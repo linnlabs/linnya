@@ -24,7 +24,7 @@ import type {
 import type { PermissionCeiling } from '../../conversation-delivery/definitions/flowDeliveryStart';
 import { buildDecisionAnswerDelivery } from '../functions/decisionAnswerDelivery';
 import {
-  canManageDecision, decisionDeliveryId, findDecisionImages, projectDecisionCard, projectPendingDecision, resolveDecisionResponsible,
+  canManageDecision, decisionDeliveryId, findDecisionImages, isOwnDecision, projectDecisionCard, projectPendingDecision, resolveDecisionResponsible,
 } from '../functions/decisionRules';
 
 const CLOSED_MESSAGE: Record<Exclude<DecisionCard['status'], 'open'>, string> = {
@@ -87,13 +87,16 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
 
   function ownOpenDecision(caller: DecisionCaller, id: string): DecisionResult<StoredDecision> {
     const decision = store.get(id);
-    if (!decision || decision.conversationId !== caller.conversationId) return reject('not_found', '本对话没有这张决策卡。');
+    if (!decision || !isOwnDecision(caller, decision)) {
+      return reject('not_found', caller.externalSender ? '当前项目没有这张由外部 Agent 提出的决策卡。' : '本对话没有这张决策卡。');
+    }
     if (decision.status !== 'open') return reject('not_open', CLOSED_MESSAGE[decision.status]);
     return { ok: true, value: decision };
   }
 
   /**
    * 选定与“等待送达”在同一事务成立：只有前者，原对话永远不知道结果；只有后者，会送去一个没人做过的决定。
+   * 外部 Agent 提的卡只记答复，等它来读：送进那段对话会替用户启动一次 Linnya 模型运行。
    * 材料先在事务外核对，文件摘要是异步读取，不能占着写锁等磁盘。
    */
   async function settle(
@@ -114,19 +117,25 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
       if (!stillAllowed()) return false;
       const answer = { option_id: request.option_id, note: request.note, answered_by: author.by, answered_at: now() };
       if (!store.answer(decision.id, answer)) return false;
-      deliveries.enqueueInTransaction({
-        ...buildDecisionAnswerDelivery(decision, answer, stale),
-        ...(author.by === 'lead' ? { ceiling: author.ceiling } : {}),
-      });
+      if (!decision.externalSender) {
+        deliveries.enqueueInTransaction({
+          ...buildDecisionAnswerDelivery(decision, answer, stale),
+          ...(author.by === 'lead' ? { ceiling: author.ceiling } : {}),
+        });
+      }
       return true;
     });
     if (!accepted) return { ok: true, value: store.get(decision.id)?.status === 'answered' ? 'already_answered' : 'not_open' };
     input.onChanged();
-    deliveries.poke(decision.conversationId);
+    if (!decision.externalSender) deliveries.poke(decision.conversationId);
     return { ok: true, value: 'accepted' };
   }
 
   async function listVisible(caller: DecisionCaller): Promise<readonly DecisionListing[]> {
+    if (caller.externalSender) {
+      const cards = caller.projectId ? await project(store.listExternalByProject(caller.projectId)) : [];
+      return cards.map(item => ({ card: item, delegationTitle: null }));
+    }
     const dispatched = new Map(delegations.listByLead(caller.conversationId).map(item => [item.conversation_id, item]));
     const allowed = leadAccess(caller);
     const visible = store.listByOrigin([caller.conversationId, ...dispatched.keys()]).filter(decision =>
@@ -147,7 +156,8 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
           const previous = ownOpenDecision(caller, replaces);
           if (!previous.ok) return previous;
         }
-        store.insert({ id, conversationId: caller.conversationId, runId: caller.runId, createdAt: now(), proposal: parsed.data });
+        store.insert({ id, conversationId: caller.conversationId, runId: caller.runId, externalSender: caller.externalSender,
+          createdAt: now(), proposal: parsed.data });
         if (replaces !== null) store.close(replaces, { runId: caller.runId, replacedBy: id });
         return null;
       });
@@ -216,7 +226,10 @@ export function createConversationDecisions(input: ConversationDecisionCollabora
     async findVisible(caller, id) {
       const decision = store.get(id);
       if (!decision) return null;
-      if (decision.conversationId === caller.conversationId) return { card: await card(id), delegationTitle: null };
+      if (isOwnDecision(caller, decision)) {
+        if (caller.externalSender && decision.status === 'answered' && store.markAnswerRead(id, now())) input.onChanged();
+        return { card: await card(id), delegationTitle: null };
+      }
       const delegation = delegations.findByConversation(decision.conversationId);
       return delegation && leadAccess(caller)(decision, delegation)
         ? { card: await card(id), delegationTitle: delegation.title } : null;

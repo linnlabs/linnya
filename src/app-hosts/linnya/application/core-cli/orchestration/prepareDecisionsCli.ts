@@ -7,7 +7,7 @@ import { decisionsAccess, type PreparedDecision } from '../functions/decisionsAc
 import type { ConversationDecisions, DecisionCaller } from '../../conversation-decisions';
 import { PhysicalFileReadError, resolveConversationFilePath, type PhysicalFileReaderPort } from '../../file-read';
 import type { DecisionMaterialPinner } from '../../../adapters/conversation-decisions';
-import { DECISIONS_USAGE, parseDecisionsCommand, type DecisionsCommand } from '../functions/parseDecisionsCommand';
+import { DECISIONS_USAGE, EXTERNAL_DECISIONS_USAGE, parseDecisionsCommand, type DecisionsCommand } from '../functions/parseDecisionsCommand';
 import { decisionReferences, type DecisionReference } from '../functions/decisionReferences';
 import {
   formatDecision, formatDecisionAnswered, formatDecisionCreated, formatDecisionForwarded, formatDecisionList, formatDecisionWithdrawn,
@@ -67,35 +67,44 @@ async function pinMaterial(
 export interface DecisionsCliPorts {
   readonly decisions: () => ConversationDecisions | undefined;
   readonly pin: DecisionMaterialPinner;
-  readonly readOrigin: (agentRunId: string | undefined, conversationId: string | undefined) => Promise<DecisionCaller | null>;
+  readonly readOrigin: (
+    agentRunId: string | undefined, conversationId: string | undefined, externalSender: DecisionCaller['externalSender'],
+  ) => Promise<DecisionCaller | null>;
   readonly fileReader: PhysicalFileReaderPort;
 }
 
 /** 这条命令拿不到数据库连接，只有决策卡用例和材料读取，申报的权限之外没有别的可写。 */
 export async function prepareDecisionsCli(
-  argv: readonly string[], conversationRoot: string, ports: DecisionsCliPorts,
+  argv: readonly string[], conversationRoot: string, externalTool: boolean, ports: DecisionsCliPorts,
 ): Promise<BackendPluginCliPreparation> {
-  if (argv.length === 1 && argv[0] === '--help') return { status: 'completed', result: succeed(`${DECISIONS_USAGE}\n`) };
+  const usage = externalTool ? EXTERNAL_DECISIONS_USAGE : DECISIONS_USAGE;
+  if (argv.length === 1 && argv[0] === '--help') return { status: 'completed', result: succeed(`${usage}\n`) };
   let command: PreparedDecision;
   try {
     const parsed = parseDecisionsCommand(argv);
     command = parsed.kind === 'create' ? await prepareProposal(parsed, conversationRoot, ports.fileReader) : parsed;
   } catch (error) {
-    return { status: 'completed', result: fail(`${error instanceof Error ? error.message : '参数无效'}\n${DECISIONS_USAGE}`, 2) };
+    return { status: 'completed', result: fail(`${error instanceof Error ? error.message : '参数无效'}\n${usage}`, 2) };
+  }
+  // 外部 Agent 只能请用户决定。替人作答和转交是主控的职责，它没有这个身份。
+  if (externalTool && (command.kind === 'answer' || command.kind === 'forward')) {
+    return { status: 'completed', result: fail(`外部 Agent 不能使用 decisions ${command.kind}，请用户在 Linnya 里决定。`, 77) };
   }
   return { status: 'ready', plan: {
     access: decisionsAccess(command),
-    async execute({ conversationId, agentRunId, projectId, signal }) {
+    async execute({ conversationId, agentRunId, projectId, signal, externalSender }) {
       signal.throwIfAborted();
       const decisions = ports.decisions();
       if (!decisions) return fail('决策卡当前不可用。', 69);
-      const caller = await ports.readOrigin(agentRunId, conversationId);
+      const caller = externalTool && !externalSender
+        ? null : await ports.readOrigin(agentRunId, conversationId, externalTool ? externalSender ?? null : null);
       if (!caller) return fail('无法核对发起命令的运行，不能使用决策卡。', 77);
       switch (command.kind) {
         case 'list': return succeed(formatDecisionList(await decisions.listVisible(caller), command.all));
         case 'show': {
           const listing = await decisions.findVisible(caller, command.id);
-          return listing ? succeed(formatDecision(listing)) : fail('没有这张决策卡，或本对话无权查看。');
+          return listing ? succeed(formatDecision(listing)) : fail(externalTool
+            ? '当前项目没有这张由外部 Agent 提出的决策卡。' : '没有这张决策卡，或本对话无权查看。');
         }
         case 'create': {
           const materials: DecisionMaterial[] = [];

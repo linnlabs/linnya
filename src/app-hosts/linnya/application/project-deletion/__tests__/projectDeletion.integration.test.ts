@@ -133,7 +133,7 @@ describe('Project deletion through the shared conversation lifecycle', () => {
     const decisions = createSqliteConversationDecisions(f.db);
     for (const conversationId of ['project-chat-a', 'project-chat-b', 'other-chat']) {
       decisions.insert({
-        id: `card-${conversationId}`, conversationId, runId: `run-${conversationId}`, createdAt: 1,
+        id: `card-${conversationId}`, conversationId, runId: `run-${conversationId}`, externalSender: null, createdAt: 1,
         proposal: {
           title: '选择方案', body: '调整对比', recommended_option_id: null, meanwhile: null, materials: [],
           options: [{ id: 'a', label: '方案一', detail: null }, { id: 'b', label: '方案二', detail: null }],

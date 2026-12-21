@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { formatHostFileLocator } from '@app/schemas/file-locator';
 import express from 'express';
 import { DecisionAnswerResponseSchema, DecisionCardListSchema, DecisionCardSchema } from '@app/schemas/conversation-decisions';
+import { createProjectLifecycle } from 'src/domains/projects';
 import { runMigrationStep } from 'src/electron-main/services/database/migrations';
 import { createConversationDecisionRouter } from 'src/features/conversation/decisions/conversationDecisionRouter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -577,5 +578,82 @@ describe('决策卡：对话界面与工作台共用的 HTTP 接口', () => {
     } finally {
       await new Promise(resolve => server.close(resolve));
     }
+  });
+});
+
+describe('外部 Agent 经命令行提的卡', () => {
+  async function createExternal(conversationId: string, name: string, argv = TEXT_CARD): Promise<string> {
+    const created = await app.externalCli(conversationId, name, argv);
+    expect(created).toMatchObject({ exitCode: 0, stderr: '' });
+    const id = /dec_[0-9a-f]{12}/u.exec(created.stdout)?.[0];
+    if (!id) throw new Error(`No card id in ${created.stdout}`);
+    return id;
+  }
+
+  it('用户答复后不启动 Linnya 的模型，答复留到外部 Agent 换一段对话来读，读到后界面显示已读取', async () => {
+    const id = await createExternal('tools-1', 'tool-1');
+    expect(await app.decisions.listAwaitingUser()).toMatchObject([{ id, conversation_id: 'tools-1', project_id: fixture.projectId }]);
+
+    const answered = await app.decisions.answerAsUser(id, { option_id: 'story', note: '保留旧标题', materials_revision: null });
+    expect(answered).toMatchObject({ ok: true, value: { outcome: 'accepted',
+      card: { external_sender: { name: 'Claude Code' }, answer: { option_id: 'story', delivery: 'pending' } } } });
+    expect(app.deliveries.list()).toEqual([]);
+    expect(app.deliveries.poked).toEqual([]);
+
+    app.close();
+    app = open();
+    const pending = await app.externalCli('tools-2', 'tool-2', ['list']);
+    expect(pending.stdout).toContain(id);
+    // 列表只是提醒有答复，没有备注全文，不能算读过。
+    expect((await app.decisions.readCard(id))?.answer?.delivery).toBe('pending');
+
+    const before = app.changes.count;
+    const shown = await app.externalCli('tools-2', 'tool-3', ['show', id]);
+    for (const fact of ['叙事版', '保留旧标题', '由用户答复']) expect(shown.stdout).toContain(fact);
+    expect((await app.decisions.readCard(id))?.answer?.delivery).toBe('delivered');
+    expect(app.changes.count).toBeGreaterThan(before);
+    expect((await app.externalCli('tools-2', 'tool-4', ['list'])).stdout).not.toContain(id);
+    expect((await app.externalCli('tools-2', 'tool-5', ['list', '--all'])).stdout).toContain(id);
+  });
+
+  it('不能替用户作答或转交，也看不到、撤不掉对话里的 Agent 和别的项目提的卡', async () => {
+    const { runId } = await app.startRun('chat', 'run-1');
+    const inside = await createCard('chat', runId);
+    const otherProject = createProjectLifecycle(app.db).create({ name: '另一个项目' });
+    await app.startRun('elsewhere', 'tool-other', 'default', otherProject);
+    const foreign = await createExternal('elsewhere', 'tool-other');
+    const own = await createExternal('tools', 'tool-1');
+
+    for (const argv of [['answer', own, '--option', 'compact'], ['forward', own, '--recommendation', '建议紧凑版']]) {
+      expect(await app.externalCli('tools', 'tool-2', argv)).toMatchObject({ exitCode: 77 });
+    }
+    const list = (await app.externalCli('tools', 'tool-3', ['list', '--all'])).stdout;
+    expect(list).toContain(own);
+    // 即使借用提卡 Agent 自己那段对话，来源不同也不能动它的卡。
+    for (const id of [inside, foreign]) {
+      expect(list).not.toContain(id);
+      expect(await app.externalCli('chat', 'tool-4', ['show', id])).toMatchObject({ exitCode: 1 });
+      expect(await app.externalCli('chat', 'tool-5', ['withdraw', id])).toMatchObject({ exitCode: 1 });
+      expect((await app.decisions.readCard(id))?.status).toBe('open');
+    }
+    expect((await app.cli('chat', runId, ['list', '--all'])).stdout).not.toContain(own);
+  });
+
+  it('引用工具对话目录里的图片可以提交，换一段对话仍能用新卡替换旧卡', async () => {
+    await app.writeFile('tools-1', '首页.png', await fixture.image('red'));
+    const first = await createExternal('tools-1', 'tool-1', withBody('![首页](首页.png)'));
+    expect(await app.decisions.readCard(first)).toMatchObject({ material_states: ['current'] });
+    const second = await createExternal('tools-2', 'tool-2', [...TEXT_CARD, '--replaces', first]);
+    expect(await app.decisions.readCard(first)).toMatchObject({ status: 'replaced', replaced_by: second });
+    expect(await app.decisions.listAwaitingUser()).toMatchObject([{ id: second }]);
+  });
+
+  it('借用被派出的对话提卡时直接归用户，主控看不到也不能代答', async () => {
+    const lead = await app.startRun('lead', 'lead-run');
+    fixture.delegate('lead', 'worker', '改首页');
+    const id = await createExternal('worker', 'tool-1');
+    expect(await app.decisions.listAwaitingUser()).toMatchObject([{ id }]);
+    expect((await app.cli('lead', lead.runId, ['list'])).stdout).not.toContain(id);
+    expect(await app.cli('lead', lead.runId, ['answer', id, '--option', 'compact'])).toMatchObject({ exitCode: 1 });
   });
 });

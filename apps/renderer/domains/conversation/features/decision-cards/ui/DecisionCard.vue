@@ -70,7 +70,7 @@
         </p>
         <p v-if="card.answer.note" class="decision-card__note">{{ card.answer.note }}</p>
         <p class="decision-card__delivery" :class="{ 'is-failed': card.answer.delivery === 'failed' }" role="status">
-          {{ conversationMessage(resolveDecisionDeliveryKey(card.answer, working)) }}
+          {{ conversationMessage(resolveDecisionDeliveryKey(card, card.answer, working), { agent: externalAgent }) }}
         </p>
       </div>
       <DecisionDisclosure :label="conversationMessage('conversation.decision.fullCard')">
@@ -120,6 +120,7 @@ const proposal = computed(() => props.card.proposal);
 const isOpen = computed(() => props.card.status === 'open');
 const statusKey = computed(() => resolveDecisionStatusKey(props.card, props.placement));
 const stale = computed(() => hasStaleDecisionMaterials(props.card.material_states));
+const externalAgent = computed(() => props.card.external_sender?.name ?? conversationMessage('conversation.decision.externalAgent'));
 const answer = useDecisionAnswer({
   card: () => props.card, port: () => props.port, onUpdated: card => emit('updated', card),
 });

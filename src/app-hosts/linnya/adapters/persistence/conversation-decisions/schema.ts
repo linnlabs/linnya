@@ -7,6 +7,7 @@ export const CONVERSATION_DECISION_SCHEMAS = [
     id TEXT PRIMARY KEY,
     conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id) ON DELETE CASCADE,
     run_id TEXT NOT NULL,
+    external_sender TEXT,
     created_at INTEGER NOT NULL,
     proposal_json TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'answered', 'withdrawn', 'replaced')),
@@ -17,6 +18,7 @@ export const CONVERSATION_DECISION_SCHEMAS = [
     forward_recommendation TEXT,
     forwarded_at INTEGER,
     answer_json TEXT,
+    answer_read_at INTEGER,
     CHECK ((status = 'answered') = (answer_json IS NOT NULL)),
     CHECK ((status = 'replaced') = (replaced_by IS NOT NULL))
   )`,

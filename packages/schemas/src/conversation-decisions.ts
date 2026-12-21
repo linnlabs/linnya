@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ConversationExternalSenderSchema } from './conversation/external-sender';
 import { ConversationFileLocatorSchema, HostFileLocatorSchema } from './file-locator';
 
 /**
@@ -113,7 +114,7 @@ export const DecisionAnswerSchema = z.object({
   note: z.string().trim().min(1).max(4000).nullable(),
   answered_by: z.enum(['user', 'lead']),
   answered_at: z.number().int().nonnegative(),
-  /** 选定、送达、执行是三件事：这里只说答复有没有进入原对话。 */
+  /** 选定、送达、执行是三件事：这里只说提卡的一方拿到答复没有。外部 Agent 的卡以它读取答复为准。 */
   delivery: z.enum(['pending', 'delivered', 'failed']),
 }).strict();
 export type DecisionAnswer = z.infer<typeof DecisionAnswerSchema>;
@@ -130,6 +131,8 @@ export const DecisionCardSchema = z.object({
   created_at: z.number().int().nonnegative(),
   status: DecisionStatusSchema,
   responsible: DecisionResponsibleSchema,
+  /** 由外部 Agent 经命令行提出时是它的入口和自报名称，只用于展示；Linnya 对话里的 Agent 提的为 null。 */
+  external_sender: ConversationExternalSenderSchema.nullable(),
   proposal: DecisionProposalSchema,
   /** 与 `proposal.materials` 同序。 */
   material_states: z.array(DecisionMaterialStateSchema),

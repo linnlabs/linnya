@@ -20,7 +20,7 @@ function createCard(patch: Partial<DecisionCard> = {}): DecisionCard {
     created_at: 1,
     status: 'open',
     responsible: 'user',
-    replaced_by: null,
+    replaced_by: null, external_sender: null,
     forward: null,
     answer: null,
     material_states: [],
