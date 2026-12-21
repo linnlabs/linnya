@@ -115,7 +115,7 @@ const idealLeft = blockRect.right - layerRect.left + handleRightOffset + panelGa
 
 **公式解析**：
 1. `PanelFinder(editor)` 先从当前 `editor.view.dom` 解析 owner-scoped `annotation-layer`。
-2. `rootBlockBody` 是 `.root-block`，普通 Vue NodeView、虚拟化 hydrated NodeView 和 placeholder 都遵循同一 DOM 合同。
+2. `rootBlockBody` 是 `.root-block`。普通 Vue NodeView、虚拟化 hydrated NodeView 和带持久化批注的离屏段落都提供该定位元素。无批注的离屏块省略内层元素，创建与编辑中的块经保活协议保持装入。
 3. 两个 `DOMRect` 相减会把 viewport 坐标转换为 layer 本地坐标；滚动时两者同向移动，差值不受滚动位置影响。
 4. 横坐标从稳定的 rootBlock 右边界推导到批注按钮右侧，避免 Host surface 短暂换挂载点时把瞬时按钮 rect 写入 store。
 

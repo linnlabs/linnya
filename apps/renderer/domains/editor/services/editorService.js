@@ -24,7 +24,7 @@ import {
 } from '../ui/services/editorFeatureFlags';
 import {
   LARGE_DOCUMENT_ROOT_BLOCK_THRESHOLD,
-  loadDocumentJsonAtomically,
+  loadParsedDocumentAtomically,
 } from './editorDocumentStateLoader';
 import { prepareEditorStateForDocumentReload } from './editorDocumentReloadState';
 import {
@@ -85,8 +85,7 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
       scheduleCharacterCount();
     },
     // 每次完整快照都使用同一安装策略，刷新/提交后也不能瞬间水合整个大文档。
-    loadBaseline: (document, { isReload }) => {
-      const content = document.toJSON();
+    loadBaseline: (document, { isReload, initialBlockId }) => {
       const rootBlockCount = document.childCount;
       const virtual = shouldEnableVirtualRootBlockRendering({ flagEnabled: getFlag('virtualRootBlockRendering'), rootBlockCount });
       setLargeDocumentShellModeForOwner(editor, getFlag('autoRootBlockShellForLargeDocuments') && rootBlockCount >= LARGE_DOCUMENT_ROOT_BLOCK_THRESHOLD);
@@ -98,9 +97,10 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
       setDocInfo({ rootBlockCount });
       loadEditorDocumentContent({
         editor,
-        content,
+        document,
         enableVirtualRootBlockRendering: virtual.enabled,
         preserveReloadState: isReload,
+        initialBlockId,
       });
     },
   });
@@ -128,15 +128,17 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
  */
 function loadEditorDocumentContent({
   editor,
-  content,
+  document,
   enableVirtualRootBlockRendering = false,
   preserveReloadState = false,
+  initialBlockId,
 }) {
-  loadDocumentJsonAtomically(editor, content, {
+  loadParsedDocumentAtomically(editor, document, {
     keepFocus: preserveReloadState,
     prepareState: (state, { previousState }) => {
       const prepared = prepareInitialRenderVirtualizationState(state, {
         enabled: enableVirtualRootBlockRendering,
+        initialBlockId,
         ...(preserveReloadState ? { previousState } : {}),
       });
       return preserveReloadState

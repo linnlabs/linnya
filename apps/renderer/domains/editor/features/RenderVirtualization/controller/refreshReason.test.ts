@@ -27,6 +27,15 @@ describe('refreshReason', () => {
     })).toBe('scroll-correction')
   })
 
+  it('恢复滚动和首次装载在同一帧时仍测量完整首屏，离屏占位才有依据', () => {
+    const merged = mergeRenderVirtualizationRefreshReasons([
+      { type: 'content-loaded', source: 'file' },
+      { type: 'after-dispatch' },
+      { type: 'scroll', source: 'native', isJump: true },
+    ])
+    expect(merged.type).toBe('content-loaded')
+  })
+
   it('prioritizes jump/correction reasons when multiple triggers are batched', () => {
     const merged = mergeRenderVirtualizationRefreshReasons([
       { type: 'scheduled', label: 'scheduled' },

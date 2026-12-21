@@ -3,7 +3,7 @@ import { stripRevisionProjection } from '../../Revision/functions/revisionProjec
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mark, Node, type JSONContent } from '@tiptap/core';
 import { Editor } from '@tiptap/vue-3';
-import { loadDocumentJsonAtomically } from '../../../services/editorDocumentStateLoader';
+import { loadDocumentJsonAtomically, loadParsedDocumentAtomically } from '../../../services/editorDocumentStateLoader';
 import { createRenderVirtualizationPlugin, getRenderVirtualizationState, prepareInitialRenderVirtualizationState, renderVirtualizationPluginKey } from '../../RenderVirtualization/state/renderVirtualizationPlugin';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
@@ -71,6 +71,18 @@ function editBlock(editor: Editor, blockIndex: number, text: string) {
 }
 beforeEach(() => { vi.clearAllMocks(); setFlag('deferPendingProjectionForLargeDocuments', true); });
 afterEach(() => { editors.splice(0).forEach(editor => editor.destroy()); });
+
+it('同一份校验后的正文可共享到首帧，编辑只替换修改过的段落，基线不跟着改变', async () => {
+  const editor = createEditor();
+  const session = await open(editor, snapshot(['未改动', '原文'], []));
+  const initial = editor.state.doc;
+  expect(session.snapshot?.baseline).toBe(initial);
+  editBlock(editor, 1, '新草稿');
+  expect(initial.child(1).textContent).toBe('原文');
+  expect(editor.state.doc.child(1).textContent).toBe('新草稿');
+  expect(editor.state.doc.child(0)).toBe(initial.child(0));
+  expect(session.snapshot?.baseline).toBe(initial);
+});
 
 describe('审阅批注落库后的同步与保存', () => {
   const timestamp = '2026-12-01T00:00:00Z';
@@ -394,7 +406,7 @@ it('刷新和提交复用首开的虚拟化安装策略，大文档不会在新�
   const initial = snapshot(Array.from({ length: 1600 }, (_, index) => `block ${index}`), []);
   const session = beginMarkdownDocumentSession(editor, 'large-doc', {
     setDirty: mocks.dirty, reportError: mocks.report,
-    loadBaseline: document => { loadDocumentJsonAtomically(editor, document.toJSON(), {
+    loadBaseline: document => { loadParsedDocumentAtomically(editor, document, {
       prepareState: state => prepareInitialRenderVirtualizationState(state, { enabled: true, initialHydratedBlockCount: 8 }),
     }); },
   });

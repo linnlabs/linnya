@@ -20,6 +20,8 @@ import {
 } from '../view/rootBlockRenderMode'
 import { recordDecorationSetPerfSample } from '../debug/decorationSetRuntimePerf'
 import { MIN_RENDER_WINDOW_BLOCK_COUNT } from '../renderVirtualizationConstants'
+import { collectRootBlockIdsFromDoc } from '../functions/collectRootBlockIds'
+import { selectWindowAroundAnchor } from '../controller/renderWindowMath'
 import { readRootBlockId } from '../functions/readRootBlockAttrs'
 
 export const renderVirtualizationPluginKey = new PluginKey<RenderVirtualizationState>(
@@ -98,7 +100,8 @@ class ReadonlySetSnapshot<T> implements ReadonlySet<T> {
 export interface PrepareInitialRenderVirtualizationOptions {
   enabled: boolean
   initialHydratedBlockCount?: number
-  /** 同一文档重装前的状态：沿用已装入的段落；首次打开不传，从文首装入。 */
+  initialBlockId?: string
+  /** 同一文档重装前的状态：沿用已装入的段落；切回时按 initialBlockId 规划首批窗口。 */
   previousState?: EditorState
 }
 
@@ -211,21 +214,15 @@ function applyIdList(target: Set<string>, ids: readonly string[] | undefined, ac
   }
 }
 
-function collectFirstRootBlockIds(doc: ProseMirrorNode, limit: number): string[] {
+function initialWindow(doc: ProseMirrorNode, limit: number, anchorBlockId?: string): string[] {
   if (limit <= 0) return []
-
-  const blockIds: string[] = []
-  doc.descendants((node) => {
-    if (blockIds.length >= limit) return false
-    if (node.type.name !== 'rootBlock') return true
-
-    const blockId = readRootBlockId(node)
-    if (blockId) blockIds.push(blockId)
-
-    return false
-  })
-
-  return blockIds
+  // 复用首轮窗口规划也会读取的 ID 顺序。目标被删时按首开处理，不能按旧下标猜位置。
+  const blockIds = collectRootBlockIdsFromDoc(doc)
+  if (anchorBlockId) {
+    const anchored = selectWindowAroundAnchor({ blockIds, anchorBlockId, maxWindowBlockCount: limit })
+    if (anchored.length) return anchored
+  }
+  return blockIds.slice(0, limit)
 }
 
 export function findSelectionRootBlockId(state: EditorState): string | null {
@@ -389,7 +386,7 @@ export function prepareInitialRenderVirtualizationState(
   // 重装时若改从文首装入，视口和光标所在的段落会退回占位：滚动位置跳走，接着打的字也落不进正文。
   const hydrate = previous?.enabled
     ? [...previous.hydratedSet]
-    : collectFirstRootBlockIds(state.doc, initialHydratedBlockCount)
+    : initialWindow(state.doc, initialHydratedBlockCount, options.initialBlockId)
 
   return state.apply(
     state.tr.setMeta(renderVirtualizationPluginKey, {

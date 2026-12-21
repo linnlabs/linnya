@@ -16,8 +16,6 @@ import { createPlaceholderShellView } from '../../features/RenderVirtualization/
 import { createRootBlockDomNodeView } from '../../features/RenderVirtualization/view/RootBlockDomNodeView'
 import { resolveRootBlockRenderMode } from '../../features/RenderVirtualization/view/resolveRootBlockRenderMode'
 import { readRootBlockId } from '../../features/RenderVirtualization/functions/readRootBlockAttrs'
-import { estimateRootBlockHeight } from '../../features/RenderVirtualization/functions/estimateRootBlockHeight'
-import { getRenderVirtualizationBlockHeight } from '../../features/RenderVirtualization/state/blockHeightCacheRegistry'
 import {
   ROOT_BLOCK_DOM_ATTRS,
   ROOT_BLOCK_DOM_CLASSES,
@@ -164,11 +162,9 @@ export const RootBlock = Node.create({
         resolveRootBlockViewKind(editor, nextNode, nextDecorations) === kind;
 
       if (kind === 'placeholder') {
-        const blockId = readRootBlockId(node) ?? '';
         const placeholderView = createPlaceholderShellView(node, {
           canReuse,
           runtimeRegistryOwner: editor,
-          estimatedHeight: getRenderVirtualizationBlockHeight(blockId, editor, estimateRootBlockHeight(node)),
         });
         incrementNodeViewCount('placeholder', performance.now() - startedAt);
         return placeholderView;

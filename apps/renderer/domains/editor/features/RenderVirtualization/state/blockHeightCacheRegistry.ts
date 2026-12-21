@@ -25,12 +25,15 @@ function getHeightCache(owner: RenderVirtualizationOwner): BlockHeightCache {
   return cache
 }
 
+export function getKnownBlockHeight(blockId: string, owner: RenderVirtualizationOwner): number | undefined {
+  return getHeightCache(owner).getKnownHeight(blockId)
+}
+
 export function getRenderVirtualizationBlockHeight(
   blockId: string,
-  owner: RenderVirtualizationOwner,
-  initialEstimate?: number
+  owner: RenderVirtualizationOwner
 ): number {
-  return getHeightCache(owner).get(blockId, initialEstimate)
+  return getHeightCache(owner).get(blockId)
 }
 
 export function getRenderVirtualizationBlockLayoutHeight(

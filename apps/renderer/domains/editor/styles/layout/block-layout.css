@@ -32,6 +32,7 @@
 .root-block-outer.is-placeholder {
   /* placeholder 没有 contentDOM，只需要隔离自身布局与绘制，不再依赖 content-visibility 估高。 */
   contain: layout style paint;
+  min-height: var(--editor-placeholder-height, 120px);
 }
 
 /*

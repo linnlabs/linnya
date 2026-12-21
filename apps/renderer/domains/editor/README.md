@@ -67,7 +67,7 @@ YAML 头独立保存；打开、外部刷新和撤销到初始状态均保留原
 
 - `core/extensionRegistry.ts` 是生产 Editor schema 的唯一注册点；正式持久化语义由 `@linnya/markdown-document-core/workspace-schema` 的 `workspaceMarkdownSchemaContract` 拥有，Backend normalization 从该入口转出，`core/extensionRegistry.conformance.test.ts` 负责验证生产 Editor 覆盖全部 node、mark 和属性。
 - `link` 是正式 Editor mark，唯一实现位于 `marks/Link.ts`，`href/title` 与后端合同一致；输入规则、HTML parse/render、命令和 Markdown 导出不得再各自维护替代实现。
-- 普通首开、大文档首开、文档切换和 Revision Apply All 都必须调用 `services/editorDocumentStateLoader.ts` 的 `loadDocumentJsonAtomically()`。该入口先严格检查未知 node、mark、属性和内容表达式，再构建新 `EditorState`；prepare 成功前不得触碰当前 state。
+- 普通首开、大文档首开、文档切换和 Revision Apply All 统一由 `services/editorDocumentStateLoader.ts` 原子装载。原始 JSON 经 `loadDocumentJsonAtomically()` 严格检查未知 node、mark、属性和内容表达式。文档会话已用当前 schema 通过同一检查，直接把不可变节点交给 `loadParsedDocumentAtomically()`，省去全文序列化和二次建树。准备成功前不得触碰当前 state。
 - View/NodeView 切换抛错时，入口会恢复旧的 ProseMirror state 与 Tiptap Vue reactive state。失败调用方不得回退到宽松 `setContent`、不得把非法内容转成空文档，也不得继续执行标 clean 或清业务缓存等成功收尾。
 - 大文档与普通文档的正确性语义相同；`rootBlock >= 1500` 只决定是否启用临时 DOM detach 性能策略，不再决定是否严格校验。
 
@@ -407,14 +407,14 @@ window.__EDITOR_OPEN_PERF__.finalize() // 重新打印一次完整报告
 
 排查大文档首开卡顿时，先看 `pendingInject` 与 `setContent` 的占比：如果 `pendingInject` 很小但 `setContent.updateState` 很大，说明瓶颈已经不在 Revision pending 投影，而在 ProseMirror 文档落 DOM / NodeView / 样式布局链路。
 
-所有完整文档都会走 `services/editorDocumentStateLoader.ts` 的 `loadDocumentJsonAtomically()`：先用生产 schema 严格解析 JSON，再重建 `EditorState` 并一次性更新。`rootBlock >= 1500` 且 `useDirectStateDocumentLoadForLargeDocuments=true` 时只额外启用大文档 DOM 性能策略。这个入口必须同时做四件事：
+完整文档用生产 schema 严格解析后，经 `services/editorDocumentStateLoader.ts` 重建 `EditorState` 并一次性更新。`rootBlock >= 1500` 且 `useDirectStateDocumentLoadForLargeDocuments=true` 时只额外启用大文档 DOM 性能策略。这个入口必须同时做四件事：
 
 - 在改变 state 前拒绝未知 node、mark、属性以及非法内容表达式；
 - 用 `view.update({ ...view.props, state })` 同步 ProseMirror `view.state` 与 `view.props.state`；
 - 同步 `@tiptap/vue-3` 的内部 `reactiveState.value`，因为 Vue 版 `editor.state` 读的是这层响应式 state，而不是直接读 `view.state`；
 - 清理 ProseMirror DOMObserver 的旧 mutation / selection 队列；View 更新失败时用同一官方入口恢复旧 state。
 
-这里真正的根因边界是“direct-state 绕过了 Tiptap 的 `dispatchTransaction / beforeTransaction` 生命周期”。如果只更新 `view.state`，`editor.state` 会短暂停留在旧文档，后续 `editor.commands` 或 ProseMirror 内部 selection transaction 就可能把新文档回滚，或者触发 `Applying a mismatched transaction`。因此业务调用方只允许使用 `loadDocumentJsonAtomically()`；`loadDocumentJsonViaDirectState()` 是内部底层能力，业务代码不能直接调用 `view.updateState` / `view.update`。
+这里真正的根因边界是“direct-state 绕过了 Tiptap 的 `dispatchTransaction / beforeTransaction` 生命周期”。如果只更新 `view.state`，`editor.state` 会短暂停留在旧文档，后续 `editor.commands` 或 ProseMirror 内部 selection transaction 就可能把新文档回滚，或者触发 `Applying a mismatched transaction`。因此业务调用方必须使用上述原子装载入口。`loadDocumentJsonViaDirectState()` 是内部底层能力，业务代码不能直接调用 `view.updateState` / `view.update`。
 
 这条路径用于绕过 Tiptap 3 `setContent(..., { parseOptions: { preserveWhitespace: 'full' } })` 内部的全文 `replaceWith` transaction；它只用于完整文档打开/切换和 Apply All 返回文档，不用于普通编辑命令。
 
