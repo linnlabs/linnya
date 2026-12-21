@@ -1,10 +1,12 @@
 import type { DocumentHistoryEntry, DocumentVersionAuthor } from '@app/schemas';
 import type { HistoryMessageKey } from '../locales/historyMessages';
 
-/** 历史列表里一版的两行说明；都说不出时为 null，界面只显示时间。 */
+/** 历史列表里一版的说明：主行说改了什么，次行说时间和执行者。 */
 export interface DocumentVersionDescription {
-  /** “执行者 · 改了什么”；只知道其中一项时只给那一项。 */
-  readonly summary: string | null;
+  /** 改了什么；早于这项记录的版本依次退到执行者、时间。 */
+  readonly title: string;
+  /** “时间 · 执行者”，不重复主行已经说过的；没有可补充的为 null。 */
+  readonly detail: string | null;
   /** “来自对话《…》”，只有 Agent 运行、对话仍在本项目时有。 */
   readonly conversation: string | null;
 }
@@ -14,8 +16,8 @@ export interface DescribeDocumentVersionInput {
   /** 用户以外执行者的显示名（Agent、子任务、命令行调用方、插件），与项目概览同一套名字，由宿主给出。 */
   readonly nameAuthor: (author: DocumentVersionAuthor) => string;
   readonly message: (key: HistoryMessageKey, params?: Readonly<Record<string, string | number>>) => string;
-  /** 恢复来源的时间，写到分钟即可。 */
-  readonly formatSourceTime: (timestamp: number) => string;
+  /** 版本时间与恢复来源时间共用一种写法，用户才能按“恢复自”的时间在列表里找到那一版。 */
+  readonly formatTime: (timestamp: number) => string;
 }
 
 /** 分散的页码超过这么多段时只说页数，免得一行列出一长串。 */
@@ -33,14 +35,14 @@ export function describeDocumentVersion(input: DescribeDocumentVersionInput): Do
     ? null
     : author.actor === 'user' ? message('history.actor.you') : input.nameAuthor(author);
   const what = describeChange(entry, author?.actor === 'user', input);
-  // 英文的改动说明接在执行者后面是小写；没有执行者、单独成行时首字母大写（中文不受影响）。
-  const summary = who !== null && what !== null
-    ? message('history.summary', { who, what })
-    : who ?? (what === null ? null : what.charAt(0).toUpperCase() + what.slice(1));
+  const time = input.formatTime(entry.createdAt);
+  // 英文的各段改动说明是小写，合成一行后首字母大写（中文不受影响）。
+  const title = what === null ? who ?? time : what.charAt(0).toUpperCase() + what.slice(1);
+  const detail = [time, who].filter(part => part !== null && part !== title).join(' · ');
   const conversation = author?.conversationTitle
     ? message('history.fromConversation', { title: author.conversationTitle })
     : null;
-  return { summary, conversation };
+  return { title, detail: detail || null, conversation };
 }
 
 function describeChange(
@@ -50,7 +52,7 @@ function describeChange(
 ): string | null {
   const { message } = input;
   if (entry.restoredFrom) {
-    return message('history.change.restoredFrom', { time: input.formatSourceTime(entry.restoredFrom.createdAt) });
+    return message('history.change.restoredFrom', { time: input.formatTime(entry.restoredFrom.createdAt) });
   }
   const change = entry.change;
   if (change === undefined) return null;
@@ -72,6 +74,12 @@ function describeChange(
         parts.push(pages === null
           ? message('history.change.addedCount', { count: change.added.length })
           : message('history.change.added', { pages }));
+      }
+      if (change.moved?.length) {
+        const pages = formatPageNumbers(change.moved, message('history.pageSeparator'));
+        parts.push(pages === null
+          ? message('history.change.movedCount', { count: change.moved.length })
+          : message('history.change.moved', { pages }));
       }
       if (change.removedCount > 0) parts.push(message('history.change.removed', { count: change.removedCount }));
       return parts.join(message('history.change.separator'));

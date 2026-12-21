@@ -15,8 +15,10 @@ import { PRESENTATION_SVG_GRAPHIC_BINDING_SCHEMAS } from '../../../persistence/s
 import {
   PRESENTATION_HISTORY_SCHEMAS,
   PresentationHistoryRepository,
+  PresentationHistoryRuntime,
   PresentationRevisionScope,
 } from '../index';
+import { PptPresentationQueryService } from '../../../engine/coordinator/PptPresentationQueryService';
 
 interface PageFixture {
   readonly key: string;
@@ -56,6 +58,7 @@ describe('页面变化说明用真实编译与保存结果判定', () => {
   let documents: PresentationRepository;
   let scope: PresentationRevisionScope;
   let builder: CodegenDeckBuilder;
+  let runtime: PresentationHistoryRuntime;
 
   beforeEach(() => {
     db = new Database(':memory:');
@@ -85,9 +88,22 @@ describe('页面变化说明用真实编译与保存结果判定', () => {
       engine: { assembleDeck: async () => Buffer.from('pptx') },
       buildExecution: createInProcessPresentationBuildExecution(),
     });
+    const queries = new PptPresentationQueryService({
+      parse: async () => { throw new Error('历史对比不解析 PPTX'); },
+    });
+    runtime = new PresentationHistoryRuntime({
+      history, documents, scope,
+      compile: input => builder.buildHistoricalDeckSpec(input),
+      render: (documentId, version, deckSpec) => queries.getRenderModel(documentId, {
+        id: version.versionId, nodeId: documentId, versionNumber: version.order, deckSpec,
+        title: deckSpec.title, sourceKind: 'generated',
+      }),
+      assemble: async () => Buffer.from('pptx'), release: () => undefined, reportFailure: () => undefined,
+    });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await runtime.dispose();
     db.close();
   });
 
@@ -108,6 +124,89 @@ describe('页面变化说明用真实编译与保存结果判定', () => {
   }
 
   const changes = () => history.list('deck').map(row => row.change);
+
+  /** 逐页对比的概要：每行的种类、两边页码，以及两边各圈出几处。 */
+  async function compare(versionId: string) {
+    const comparison = await runtime.compare('deck', versionId);
+    return comparison && {
+      selected: comparison.selected,
+      rows: comparison.pages.map(row => {
+        switch (row.kind) {
+          case 'changed': return `${row.scope} ${row.before.pageNumber}→${row.after.pageNumber} 圈 ${row.before.marks.length}/${row.after.marks.length}`;
+          case 'added': return `added ${row.after.pageNumber}`;
+          case 'removed': return `removed ${row.before.pageNumber}`;
+          default: return `${row.kind} ${row.beforePageNumber}→${row.afterPageNumber}`;
+        }
+      }),
+      pages: comparison.pages,
+    };
+  }
+
+  it('旧版与当前版本逐页对应：只圈改了内容的元素，没变的页不带画面；选当前版本时与上一版比', async () => {
+    await save(deckSource([
+      { key: 'cover', title: '封面', pageNumber: '1' },
+      { key: 'body', title: '旧正文', pageNumber: '2', chartValue: 10 },
+      { key: 'gone', title: '后来删掉', pageNumber: '3' },
+      { key: 'closing', title: '结语', pageNumber: '4' },
+    ]));
+    const [first] = history.list('deck');
+    expect(await runtime.compare('deck', first.versionId)).toBeNull();
+    await save(deckSource([
+      { key: 'cover', title: '封面', pageNumber: '1' },
+      { key: 'inserted', title: '插页', pageNumber: '2' },
+      { key: 'body', title: '新正文', pageNumber: '3', chartValue: 11 },
+      { key: 'closing', title: '结语', pageNumber: '4' },
+    ]));
+    const [current] = history.list('deck');
+
+    const older = await compare(first.versionId);
+    expect(older).toMatchObject({
+      selected: 'before',
+      rows: ['same 1→1', 'added 2', 'content 2→3 圈 2/2', 'removed 3', 'same 4→4'],
+    });
+    const changed = older?.pages[2];
+    if (changed?.kind !== 'changed') throw new Error('第 3 页应是改动');
+    // 画面取自各自那一版；圈的是标题（文本框 x 1 y 1 宽 6 高 1）和图表，不含页码。
+    expect(JSON.stringify(changed.before.slide)).toContain('旧正文');
+    expect(JSON.stringify(changed.after.slide)).toContain('新正文');
+    expect(changed.after.marks[0]).toMatchObject({ x: 1, w: 6 });
+    expect(changed.after.marks[0].y).toBeGreaterThanOrEqual(1);
+    expect(changed.after.marks[0].y + changed.after.marks[0].h).toBeLessThanOrEqual(2);
+    expect(older?.pages[0]).toEqual({ kind: 'same', beforePageNumber: 1, afterPageNumber: 1 });
+
+    expect(await compare(current.versionId)).toMatchObject({ selected: 'after', rows: older?.rows });
+  }, 60_000);
+
+  it('内容改动带得别的元素挪位时只圈内容，圈住折行后的全部文字；只有位置变化时圈挪动的元素；只改备注单独说明', async () => {
+    const page = (captionY: number, title: string, notes = '') => `const slide = createSlide({ slideKey: 'body'${notes} });
+const title = createText({ editKey: 'title', content: '${title}', fontSize: 24 });
+title.position = 'absolute'; title.x = 1; title.y = 1; title.w = 3; title.h = 0.5; slide.add(title);
+const caption = createText({ editKey: 'caption', content: '说明', fontSize: 12 });
+caption.position = 'absolute'; caption.x = 1; caption.y = ${captionY}; caption.w = 6; caption.h = 1; slide.add(caption);
+compose({ title: 'Marks', slides: [slide] });
+`;
+    // 每存一版就看“当前版本和上一版比”，即用户刚改完打开历史看到的内容。
+    const saveAndCompare = async (source: string) => {
+      await save(source);
+      const row = (await compare(history.list('deck')[0].versionId))?.pages[0];
+      if (row?.kind !== 'changed') throw new Error('这一页应有改动');
+      return { scope: row.scope, before: row.before.marks, after: row.after.marks };
+    };
+    const longTitle = '标题改长以后在这个宽度里放不下一行';
+    await save(page(2, '标题'));
+    const edited = await saveAndCompare(page(3, longTitle));
+    expect(edited).toMatchObject({ scope: 'content', before: [{ x: 1, w: 3 }], after: [{ x: 1, w: 3 }] });
+    // 文本框只写了 0.5 英寸高，新标题要折行：圈住折行后的每一行，不停在文本框写的高度上。
+    expect(edited.after[0].h).toBeGreaterThan(edited.before[0].h * 1.9);
+    expect(edited.after[0].h).toBeGreaterThan(0.5);
+
+    const moved = await saveAndCompare(page(4, longTitle));
+    expect(moved).toMatchObject({ scope: 'content', before: [{ x: 1, w: 6 }], after: [{ x: 1, w: 6 }] });
+    expect(moved.after[0].y - moved.before[0].y).toBeCloseTo(1);
+    expect(await saveAndCompare(page(4, longTitle, ", notes: '讲到这里停一下'"))).toEqual({
+      scope: 'notes', before: [], after: [],
+    });
+  }, 60_000);
 
   it('只在源码最前面加注释和常量、画面不变时记为整体改动', async () => {
     const source = deckSource([

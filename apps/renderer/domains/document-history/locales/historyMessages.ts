@@ -3,7 +3,6 @@ import { registerMessageCatalogs, unregisterMessageCatalogOwner, useLocalization
 const zh = {
   'history.title': '历史版本',
   'history.current': '当前版本',
-  'history.summary': '{who} · {what}',
   'history.actor.you': '你',
   'history.fromConversation': '来自对话《{title}》',
   'history.pageSeparator': '、',
@@ -15,6 +14,8 @@ const zh = {
   'history.change.manualChangedCount': '手动修改 {count} 页',
   'history.change.added': '新增第 {pages} 页',
   'history.change.addedCount': '新增 {count} 页',
+  'history.change.moved': '移动第 {pages} 页',
+  'history.change.movedCount': '移动 {count} 页',
   'history.change.removed': '删除 {count} 页',
   'history.change.document': '修改整体设置',
   'history.change.manualDocument': '手动修改整体设置',
@@ -48,7 +49,6 @@ const zh = {
 const en: Record<keyof typeof zh, string> = {
   'history.title': 'Version history',
   'history.current': 'Current version',
-  'history.summary': '{who} · {what}',
   'history.actor.you': 'You',
   'history.fromConversation': 'From conversation “{title}”',
   'history.pageSeparator': ', ',
@@ -60,6 +60,8 @@ const en: Record<keyof typeof zh, string> = {
   'history.change.manualChangedCount': 'edited {count} pages',
   'history.change.added': 'added p. {pages}',
   'history.change.addedCount': 'added {count} pages',
+  'history.change.moved': 'moved p. {pages}',
+  'history.change.movedCount': 'moved {count} pages',
   'history.change.removed': 'removed {count} pages',
   'history.change.document': 'changed document settings',
   'history.change.manualDocument': 'edited document settings',
