@@ -57,7 +57,7 @@ export function useComposerSubmit(input: {
       if (!conversationId) return;
       try {
         if (input.primaryAction.value === 'pause') await pauseInteractiveRun(conversationId);
-        else await continueInteractiveRun(conversationId, useConversationProjectionActions().handleSseEvent);
+        else await continueInteractiveRun(conversationId, useConversationProjectionActions());
       } catch (error) {
         console.error('[AiAssistantInput] 运行控制失败:', error);
       }

@@ -55,6 +55,10 @@ MessageProjectionState              （按 conversation_id 持有）
 - **工具属于 run**：同一逻辑 run 的 `wait-user → resume` 会开启新 execution，但要继续更新**原来那张**工具卡。按 execution 分区会让 resume 后找不到原卡。
 - **答案 / thought / turn 属于 execution**：它们不跨 resume 复用。
 
+从历史打开的对话，还没结束的工具只在历史窗口里，而续跑收到的 `tool_output` 不再带入参。所以提交答复或继续已暂停的
+run 之前，要先由 [adoptUnsettledRunTools](../../apps/renderer/domains/conversation/services/messageProjection/functions/adoptUnsettledRunTools.ts)
+把本 run 未结束的工具消息接进工作区；少了这一步，工具卡会用空入参重建并被展示合同拒绝，用户看到的是“发送失败”。
+
 `executionRunOwners` 让投影器能从 `execution_id` 反查 owner run。同一 `execution_id` 不得改绑另一个 run。
 
 ### 2.2 Thought buffer 是分段状态
@@ -159,7 +163,7 @@ chunk/thought/subrun 的 50 ms 高频合并名单。投影器只按 Host 提供�
 
 按完成顺序最多保留两篇已结算投影，当前显示的会话优先占一个名额。新输入接纳后退出原来的保留顺序。
 超过上限时跳过在读、仍未结束或正在回放历史缓冲的会话。回收同时释放 reducer、引用工作区、消息索引和
-`conversation.messages`，保留会话记录。重开沿用[历史窗口](./06-read-model.md)，不把历史行写回 live 槽。
+`conversation.messages`，保留会话记录。重开沿用[历史窗口](./06-read-model.md)，不把历史行写回 live 槽；唯一例外是续跑前接手未结束的工具（§2.1）。
 
 终态缓存淘汰、确认删除和全局 reset 都必须**同时取消 pending commit**，避免定时器把已废弃快照写回。
 仅删除历史事实不自动证明后台 run 已终止。

@@ -9,10 +9,15 @@ import { reconcileInteractiveRunTransportOutcome } from './reconcileInteractiveR
 import { reconcileInteractiveRunCommandFailure } from './reconcileInteractiveRunCommandFailure';
 import { reconcileTerminalConversationView } from '../../../services/orchestration/reconcileTerminalConversationView';
 
+export interface ContinuedRunProjection {
+  readonly handleSseEvent: ConversationEventDispatcher;
+  readonly adoptUnsettledRunTools: (conversationId: string, runId: string) => void;
+}
+
 /** 只发送运行控制身份；绝不构建新消息、重新选模型或修改草稿。 */
 export async function continueInteractiveRun(
   conversationId: string,
-  dispatcher: ConversationEventDispatcher
+  projection: ContinuedRunProjection
 ): Promise<void> {
   const store = useInteractiveRunStore();
   const current = store.snapshotFor(conversationId);
@@ -27,6 +32,8 @@ export async function continueInteractiveRun(
   store.beginContinuation(current, controller);
   try {
     await reconcileTerminalConversationView(conversationId);
+    // 窗口刚重读过，接手的是暂停时已经落盘的工具状态。
+    projection.adoptUnsettledRunTools(conversationId, current.runId);
     const outcome = await streamConversation(
       {
         conversation_id: conversationId,
@@ -40,7 +47,7 @@ export async function continueInteractiveRun(
         routeEvent: createConversationRequestEventRouter({
           conversationId,
           signal: controller.signal,
-          dispatcher,
+          dispatcher: projection.handleSseEvent,
         }),
         resolveExecutionFailureMessage: () => 'Agent execution interrupted',
       }),

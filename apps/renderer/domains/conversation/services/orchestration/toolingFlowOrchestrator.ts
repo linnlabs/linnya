@@ -124,6 +124,8 @@ export function useToolingFlowOrchestrator() {
     if (pendingInteraction.toolCallId !== toolCallId) {
       throw new Error('[ToolingFlowOrchestrator] pending interaction 与工具调用不匹配');
     }
+    const projection = useConversationProjectionActions();
+    projection.adoptUnsettledRunTools(conversation.id, pendingInteraction.runId);
     interactiveRunStore.beginSubmitting(conversation.id, abortController);
 
     try {
@@ -158,7 +160,7 @@ export function useToolingFlowOrchestrator() {
           ),
         },
         abortController.signal,
-        useConversationProjectionActions().handleSseEvent,
+        projection.handleSseEvent,
         {
           ...options.interactionResponse,
           submittedAt: options.interactionResponse.submittedAt ?? Date.now(),
