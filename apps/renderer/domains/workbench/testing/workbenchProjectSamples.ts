@@ -89,7 +89,7 @@ export function decisionCard(now: number, projectId: string): DecisionCard {
     },
     material_states: ['current', 'changed'],
     materials_revision: 'initial',
-    replaced_by: null, external_sender: null,
+    replaced_by: null, external_sender: null, agent_id: null,
     forward: null,
     answer: null,
   };
@@ -129,6 +129,7 @@ export function launchProject(now: number): WorkbenchProject {
         created_at: pricing.created_at,
         status: 'open',
         responsible: 'user',
+        external_sender: null, agent_id: null,
         forward: null,
         title: pricing.proposal.title,
         recommended_label: '先上两档',

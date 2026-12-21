@@ -97,7 +97,7 @@ function createDecisionReader(delegations: ConversationDelegationReader) {
         if (record.status !== 'open' || (delegation && !record.forward && delegations.isLeadReachable(delegation))) return [];
         return [{
           id: record.id, conversation_id: record.conversation_id, project_id: record.project_id, run_id: record.run_id,
-          created_at: record.created_at, status: 'open', responsible: 'user', title: record.title, recommended_label: null,
+          created_at: record.created_at, status: 'open', responsible: 'user', external_sender: null, agent_id: null, title: record.title, recommended_label: null,
           forward: record.forward && { conversation_id: record.forward.conversation_id, forwarded_at: record.forward.forwarded_at },
         }];
       });

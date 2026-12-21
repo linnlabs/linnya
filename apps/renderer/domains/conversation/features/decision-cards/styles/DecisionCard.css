@@ -33,8 +33,8 @@
   background: var(--color-bg-surface);
 }
 
-/* 总览的处理面板直接承载待决定的内容，不另加外框。 */
-.decision-card.is-open.is-frameless {
+/* 总览的处理面板直接承载内容，待决定和刚选定时都不另加外框。 */
+.decision-card.is-frameless {
   padding: 0;
   border: 0;
   background: transparent;

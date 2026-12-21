@@ -1,4 +1,4 @@
-<!-- 说明里指向 Linnya 文档或真实文件的链接：点开就看，提卡后变过的标在链接旁边。 -->
+<!-- 说明里指向 Linnya 文档或真实文件的链接：点开就看。提卡后变过的由作答处统一点名，这里只说打不开。 -->
 <template>
   <a
     class="conversation-resource-link"
@@ -39,8 +39,7 @@ const address = computed(() => {
 const statusKey = computed<ConversationMessageKey | null>(() => {
   if (outcome.value === 'failed') return 'conversation.decision.material.openFailed';
   if (outcome.value === 'revealed') return 'conversation.decision.material.fileRevealed';
-  if (missing.value) return 'conversation.decision.material.missing';
-  return pinned.value?.state === 'changed' ? 'conversation.decision.material.changed' : null;
+  return missing.value ? 'conversation.decision.material.missing' : null;
 });
 
 async function open(): Promise<void> {

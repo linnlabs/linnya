@@ -11,7 +11,14 @@ export function useWorkbenchDecisionDetail(
   const card = shallowRef<DecisionCard | null>(null);
   const failed = ref(false);
   const controller = new AbortController();
-  onBeforeUnmount(() => controller.abort());
+  // 选定后卡片仍留在面板里，要跟着显示对方读到没有。未作答的卡不随信号重读，免得正在看的材料突然换掉。
+  const stopWatching = port.watch(() => {
+    if (card.value?.answer) void read();
+  });
+  onBeforeUnmount(() => {
+    stopWatching();
+    controller.abort();
+  });
 
   async function read(): Promise<void> {
     failed.value = false;

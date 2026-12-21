@@ -6,7 +6,6 @@ import type { WorkbenchPresentation } from '../definitions/workbenchPresentation
 import { collectSortedNeeds, groupOverviewNeeds, nextAfterCompletion } from '../functions/overviewProjection';
 import { useOverviewDisplayStore } from '../store/overviewDisplayStore';
 import { useWorkbenchViewStore } from '../store/workbenchViewStore';
-import { refreshWorkbench } from './refreshWorkbench';
 
 export function useOverviewNeeds(
   summary: () => WorkbenchSummary,
@@ -19,7 +18,7 @@ export function useOverviewNeeds(
   const groups = computed(() => groupOverviewNeeds(
     collectSortedNeeds(summary(), presentation, message, display.value.sort), display.value.group,
   ));
-  // 分组会改变相邻关系，面板计数、方向键和提交后的下一件都以最终显示顺序为准。
+  // 分组会改变相邻关系，面板计数、方向键和处理完的“下一件”都以最终显示顺序为准。
   const items = computed(() => groups.value.flatMap(group => group.items));
   const active = computed(() => {
     const panel = view.activePanel;
@@ -44,19 +43,11 @@ export function useOverviewNeeds(
     if (next) view.openNeedPanel(next);
   }
 
-  function selectFirst(): void {
-    const first = items.value[0];
-    if (first) view.openNeedPanel(first);
-  }
-
-  function completed(key: string): void {
-    // 提交结果属于原件，汇总始终要读，但不能替用户切走后来打开的面板。
-    void refreshWorkbench();
+  /** 从已处理的那件往下走。汇总可能还没移走它，也可能已经移走。 */
+  function advance(): void {
     const current = active.value;
-    if (current?.item.key !== key) return;
-    const next = nextAfterCompletion(items.value, current.index, lastVisibleIndex);
+    const next = current && nextAfterCompletion(items.value, current.index, lastVisibleIndex);
     if (next) view.openNeedPanel(next);
-    else view.closePanel();
   }
 
   function handleKeyDown(event: KeyboardEvent): void {
@@ -69,5 +60,5 @@ export function useOverviewNeeds(
   }
   onMounted(() => window.addEventListener('keydown', handleKeyDown));
   onBeforeUnmount(() => window.removeEventListener('keydown', handleKeyDown));
-  return { active, groups, items, display, step, selectFirst, completed };
+  return { active, groups, items, display, step, advance };
 }

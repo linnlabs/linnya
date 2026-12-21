@@ -6,6 +6,7 @@ import express from 'express';
 import { DecisionAnswerResponseSchema, DecisionCardListSchema, DecisionCardSchema, type DecisionAnswerRequest } from '@app/schemas/conversation-decisions';
 import { createProjectLifecycle } from 'src/domains/projects';
 import { runMigrationStep } from 'src/electron-main/services/database/migrations';
+import { registerDocumentTypeBackendHook, unregisterDocumentTypeBackendHook } from 'src/plugin-sdk/backend/documentTypeBackendHook';
 import { createConversationDecisionRouter } from 'src/features/conversation/decisions/conversationDecisionRouter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { controlDecisions } from '../../conversation-control/orchestration/controlDecisions';
@@ -290,6 +291,24 @@ describe('决策卡：材料', () => {
     expect(await state()).toBe('missing');
     expect((await userAnswer(id, choose('story', retry.card.materials_revision))).outcome).toBe('materials_changed');
     expect(app.deliveries.list()).toEqual([]);
+  });
+
+  it('引用任务表一类容纳记录的文档时，表里照常更新不要求重看，删掉仍按缺失处理', async () => {
+    const { runId } = await app.startRun('chat', 'run-1');
+    let edits = 0;
+    registerDocumentTypeBackendHook({
+      docType: 'record-sheet', displayName: '记录表', readRecordTagIds: () => [],
+      readVfsContent: () => ({ contentType: 'text/plain', text: '', metadata: { sourceKey: String(edits += 1) } }),
+    });
+    try {
+      app.db.prepare("INSERT INTO workspace_nodes(id, project_id, type, name, created_at, updated_at) VALUES ('sheet', ?, 'record-sheet', '任务', 1, 1)").run(fixture.projectId);
+      const id = await createCard('chat', runId, withBody('进度见[任务表](workspace:/任务)'));
+      expect(await app.decisions.readCard(id)).toMatchObject({ material_states: ['current'] });
+      app.db.prepare("UPDATE workspace_nodes SET deleted_at = 9 WHERE id = 'sheet'").run();
+      expect(await app.decisions.readCard(id)).toMatchObject({ material_states: ['missing'] });
+    } finally {
+      unregisterDocumentTypeBackendHook('record-sheet');
+    }
   });
 });
 
@@ -593,7 +612,8 @@ describe('外部 Agent 经命令行提的卡', () => {
 
   it('用户答复后不启动 Linnya 的模型，答复留到外部 Agent 换一段对话来读，读到后界面显示已读取', async () => {
     const id = await createExternal('tools-1', 'tool-1');
-    expect(await app.decisions.listAwaitingUser()).toMatchObject([{ id, conversation_id: 'tools-1', project_id: fixture.projectId }]);
+    expect(await app.decisions.listAwaitingUser()).toMatchObject([{ id, conversation_id: 'tools-1', project_id: fixture.projectId,
+      external_sender: { entry: 'linnya_cli', name: 'Claude Code' } }]);
 
     const answered = await app.decisions.answerAsUser(id, { option_id: 'story', note: '保留旧标题', materials_revision: null });
     expect(answered).toMatchObject({ ok: true, value: { outcome: 'accepted',

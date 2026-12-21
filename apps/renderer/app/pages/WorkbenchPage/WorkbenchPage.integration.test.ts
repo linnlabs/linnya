@@ -4,7 +4,7 @@ import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import { createPersistedState } from 'pinia-plugin-persistedstate';
 import { getRendererPersistStorage } from '@/shared/persistence/rendererPersistStorage';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DecisionAnswerResponse } from '@app/schemas/conversation-decisions';
+import type { DecisionAnswerResponse, DecisionCard } from '@app/schemas/conversation-decisions';
 import type {
   WorkbenchProjectStatusInput,
   WorkbenchQuestionAnswer,
@@ -413,10 +413,19 @@ describe('总览页面', () => {
     await vi.waitFor(() => expect(source.clearStatus).toHaveBeenCalledWith('project-launch'));
   });
 
-  it('决策卡点开就地选定，材料变更时重读并再次提交后自动前进', async () => {
+  it('决策卡点开就地选定，写明谁提的；材料变更时重读并再次提交，选定后留在原处等对方读到', async () => {
     const busy = workbenchScenarios.busy(NOW);
     const detail = workbenchScenarios.decisionCard(NOW, 'project-launch');
     detail.material_states = ['current', 'current'];
+    detail.external_sender = { entry: 'linnya_cli', name: 'Codex' };
+    for (const project of busy.projects) {
+      for (const need of project.needs) if (need.kind === 'decision') need.card.external_sender = detail.external_sender;
+    }
+    const answered = (delivery: 'pending' | 'delivered'): DecisionCard => ({
+      ...detail, status: 'answered',
+      answer: { option_id: 'two', note: null, answered_by: 'user', answered_at: NOW, delivery },
+    });
+    let changed = (): void => undefined;
     const read = vi.fn(async (_id: string, _signal: AbortSignal) => detail).mockRejectedValueOnce(new Error('offline'));
     const answer = vi.fn(async (_id: string, _request: unknown): Promise<DecisionAnswerResponse> => {
       source.summary = {
@@ -426,7 +435,7 @@ describe('总览页面', () => {
           needs: project.needs.filter(item => item.kind !== 'decision'),
         })),
       };
-      return { outcome: 'accepted', card: { ...detail, status: 'answered' } };
+      return { outcome: 'accepted', card: answered('pending') };
     }).mockResolvedValueOnce({
       outcome: 'materials_changed',
       card: { ...detail, material_states: ['current', 'changed'], materials_revision: 'reviewed' },
@@ -436,7 +445,10 @@ describe('总览页面', () => {
       answer,
       list: async () => [],
       loadImage: async () => null,
-      watch: () => () => undefined,
+      watch: onChange => {
+        changed = onChange;
+        return () => undefined;
+      },
       openDocument: async () => undefined,
       openFile: async () => 'opened',
     });
@@ -449,6 +461,7 @@ describe('总览页面', () => {
     card.querySelector<HTMLButtonElement>('[role=alert] button')?.click();
     await vi.waitFor(() => expect(card.querySelector('form')).not.toBeNull());
     expect(card.querySelector('.decision-card__status')).toBeNull();
+    expect(element('[data-testid=workbench-need-proposer]').textContent).toBe('Codex 提出');
 
     card.querySelector<HTMLInputElement>('input[type="radio"]')?.click();
     await nextTick();
@@ -466,7 +479,14 @@ describe('总览页面', () => {
       note: null,
       materials_revision: 'reviewed',
     }));
-    await vi.waitFor(() => expect(root.querySelector('[data-testid="workbench-need-panel"]')?.getAttribute('data-need-key')).not.toBe('project-launch:decision:decision-pricing'));
+    // 换成下一件时，下一件的说明会被当成对这次提交的回应。
+    await vi.waitFor(() => expect(card.textContent).toContain('等待 Codex 读取'));
+    expect(element('[data-testid=workbench-need-panel]').dataset.needKey).toBe('project-launch:decision:decision-pricing');
+    read.mockResolvedValue(answered('delivered'));
+    changed();
+    await vi.waitFor(() => expect(card.textContent).toContain('Codex 已读取'));
+    await click('[data-testid=workbench-need-continue]');
+    expect(element('[data-testid=workbench-need-panel]').dataset.needKey).not.toBe('project-launch:decision:decision-pricing');
   });
 
   it('从别处返回总览时保留之前打开的面板，非返回进入则回到首页', async () => {

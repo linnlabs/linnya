@@ -8,8 +8,8 @@
     :data-status="card.status"
   >
     <header class="decision-card__header">
-      <p v-if="statusKey" class="decision-card__status" :class="{ 'needs-you': isOpen && card.responsible === 'user' }">
-        {{ conversationMessage(statusKey) }}
+      <p v-if="statusText" class="decision-card__status" :class="{ 'needs-you': isOpen && card.responsible === 'user' }">
+        {{ statusText }}
       </p>
       <h3 :id="titleId" ref="title" tabindex="-1" class="decision-card__title">{{ proposal.title }}</h3>
     </header>
@@ -21,7 +21,7 @@
         <p class="decision-card__prose">{{ card.forward.recommendation }}</p>
       </section>
       <p v-if="stale" class="decision-card__warning" role="status">
-        {{ conversationMessage('conversation.decision.materialsStale') }}
+        {{ conversationMessage('conversation.decision.materialsStale', { names: staleNames }) }}
       </p>
       <form class="decision-card__answer" @submit.prevent="submit">
         <DecisionOptions
@@ -95,6 +95,7 @@ import { hasStaleDecisionMaterials, type DecisionCard } from '@app/schemas/conve
 import { BaseButton, CustomTextarea } from '@linnya/renderer-ui';
 import { CheckmarkIcon } from '@linnya/renderer-ui/icons';
 import type { DecisionCardPort } from '../definitions/decisionCardPort';
+import { listStaleMaterialNames } from '../functions/findDecisionMaterial';
 import {
   resolveDecisionDeliveryKey, resolveDecisionStatusKey, type DecisionCardPlacement,
 } from '../functions/presentDecisionCard';
@@ -118,8 +119,18 @@ const { conversationMessage } = useConversationLocalization();
 const titleId = useId();
 const proposal = computed(() => props.card.proposal);
 const isOpen = computed(() => props.card.status === 'open');
-const statusKey = computed(() => resolveDecisionStatusKey(props.card, props.placement));
+// 总览把提出者写在标题上方那一行，对话里没有那一行，外部 Agent 提的卡在这里说明是谁提的。
+const statusText = computed(() => {
+  const status = resolveDecisionStatusKey(props.card, props.placement);
+  return [
+    ...(props.card.external_sender && props.placement !== 'workbench'
+      ? [conversationMessage('conversation.decision.proposedBy', { agent: externalAgent.value })] : []),
+    ...(status ? [conversationMessage(status)] : []),
+  ].join(' · ');
+});
 const stale = computed(() => hasStaleDecisionMaterials(props.card.material_states));
+const staleNames = computed(() => listStaleMaterialNames(props.card)
+  .map(name => `“${name}”`).join(conversationMessage('conversation.decision.nameSeparator')));
 const externalAgent = computed(() => props.card.external_sender?.name ?? conversationMessage('conversation.decision.externalAgent'));
 const answer = useDecisionAnswer({
   card: () => props.card, port: () => props.port, onUpdated: card => emit('updated', card),

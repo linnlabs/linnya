@@ -16,6 +16,7 @@ const RowSchema = z.object({
   projectId: z.string().nullable(),
   runId: z.string(),
   externalSender: json.pipe(ConversationExternalSenderSchema).nullable(),
+  agentId: z.string().nullable(),
   createdAt: z.number(),
   status: DecisionStatusSchema,
   proposal: json.pipe(DecisionProposalSchema),
@@ -26,12 +27,13 @@ const RowSchema = z.object({
 });
 
 const SELECT = `SELECT d.id, d.conversation_id AS conversationId, c.project_id AS projectId, d.run_id AS runId,
-  d.external_sender AS externalSender, d.answer_read_at AS answerReadAt,
+  d.external_sender AS externalSender, r.agent_spec_id AS agentId, d.answer_read_at AS answerReadAt,
   d.created_at AS createdAt, d.status, d.proposal_json AS proposal, d.replaced_by AS replacedBy,
   d.answer_json AS answer,
   CASE WHEN d.forward_conversation_id IS NOT NULL THEN json_object('conversation_id', d.forward_conversation_id,
     'run_id', d.forward_run_id, 'recommendation', d.forward_recommendation, 'forwarded_at', d.forwarded_at) END AS forward
-  FROM conversation_decisions d JOIN conversations c ON c.conversation_id = d.conversation_id`;
+  FROM conversation_decisions d JOIN conversations c ON c.conversation_id = d.conversation_id
+  LEFT JOIN runs r ON r.id = d.run_id`;
 const ORDER = 'ORDER BY d.created_at, d.rowid';
 
 /** 已转交的卡始终归用户。只有直接派出、尚未转交的开放卡会随主控资格变化。 */

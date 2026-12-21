@@ -1,5 +1,6 @@
 /** 决策卡文案，由 Conversation 目录合并；`notice.*` 是答复送回对话时系统通知行的摘要。 */
 export const DECISION_CARD_MESSAGES = {
+  'conversation.decision.proposedBy': '{agent} 提出',
   'conversation.decision.status.needsYou': '需要你决定',
   'conversation.decision.status.needsYouForwarded': '来自派出的对话，需要你决定',
   'conversation.decision.status.leadFirst': '由主控对话决定，你也可以直接选',
@@ -25,7 +26,8 @@ export const DECISION_CARD_MESSAGES = {
   'conversation.decision.materialsChangedAgain': '材料再次发生变化，本次选择未生效。请重新查看后再决定。',
   'conversation.decision.alreadyAnswered': '这张卡刚刚已有答复，你的选择没有生效。',
   'conversation.decision.notOpen': '这张卡刚刚已失效，你的选择没有生效。',
-  'conversation.decision.materialsStale': '有材料在提出方案后发生变化，请重新查看后再决定。',
+  'conversation.decision.materialsStale': '{names}在提出方案后有变化，请重新查看后再决定。',
+  'conversation.decision.nameSeparator': '、',
   'conversation.decision.fullCard': '查看当时的方案',
   'conversation.decision.chosenByUser': '你选定了',
   'conversation.decision.chosenByLead': '主控选定了',
@@ -47,7 +49,6 @@ export const DECISION_CARD_MESSAGES = {
   'conversation.decision.material.imageFailed': '图片加载失败，点击重试',
   'conversation.decision.material.imageChanged': '图片已改动，无法显示提出方案时的那张',
   'conversation.decision.material.imageMissing': '图片文件已不存在',
-  'conversation.decision.material.changed': '提出方案后有改动',
   'conversation.decision.material.missing': '已不存在',
   'conversation.decision.material.openFailed': '无法打开',
   'conversation.decision.material.fileRevealed': '这类文件不直接打开，已在文件夹中显示',
@@ -58,6 +59,7 @@ export const DECISION_CARD_MESSAGES = {
 } as const;
 
 export const DECISION_CARD_ENGLISH_MESSAGES = {
+  'conversation.decision.proposedBy': 'Proposed by {agent}',
   'conversation.decision.status.needsYou': 'Needs your decision',
   'conversation.decision.status.needsYouForwarded': 'From a dispatched conversation, needs your decision',
   'conversation.decision.status.leadFirst': 'The lead conversation will decide; you can also choose here',
@@ -83,7 +85,8 @@ export const DECISION_CARD_ENGLISH_MESSAGES = {
   'conversation.decision.materialsChangedAgain': 'The materials changed again. Your choice was not applied. Review the materials before deciding.',
   'conversation.decision.alreadyAnswered': 'This card was just answered. Your choice was not applied.',
   'conversation.decision.notOpen': 'This card just closed. Your choice was not applied.',
-  'conversation.decision.materialsStale': 'Some material changed after this was proposed. Review it again before you decide.',
+  'conversation.decision.materialsStale': 'Changed after this was proposed: {names}. Review before you decide.',
+  'conversation.decision.nameSeparator': ', ',
   'conversation.decision.fullCard': 'View the original proposal',
   'conversation.decision.chosenByUser': 'You chose',
   'conversation.decision.chosenByLead': 'The lead chose',
@@ -105,7 +108,6 @@ export const DECISION_CARD_ENGLISH_MESSAGES = {
   'conversation.decision.material.imageFailed': 'Could not load the image. Click to retry',
   'conversation.decision.material.imageChanged': 'The image changed and the original is no longer available',
   'conversation.decision.material.imageMissing': 'The image file no longer exists',
-  'conversation.decision.material.changed': 'Changed after this was proposed',
   'conversation.decision.material.missing': 'No longer exists',
   'conversation.decision.material.openFailed': 'Could not open',
   'conversation.decision.material.fileRevealed': 'This type is not opened directly. It is shown in its folder',

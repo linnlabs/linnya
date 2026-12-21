@@ -31,10 +31,10 @@
         :item="active.item"
         :index="active.index"
         :total="items.length"
-        :complete="completed"
+        :complete="refreshWorkbench"
         @prev="step(-1)"
         @next="step(1)"
-        @next-available="selectFirst"
+        @next-available="advance"
         @close="view.closePanel"
         @open="target => emit('open', target)"
       >
@@ -54,6 +54,7 @@ import { MiddleTruncateText } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import type { OverviewNeedSlots } from '../definitions/overviewSlots';
 import type { WorkbenchTarget } from '../definitions/workbenchPresentation';
+import { refreshWorkbench } from '../orchestration/refreshWorkbench';
 import { useOverviewNeeds } from '../orchestration/useOverviewNeeds';
 import { useWorkbenchStore } from '../store/workbenchStore';
 import { useWorkbenchViewStore } from '../store/workbenchViewStore';
@@ -78,7 +79,7 @@ watch(() => view.handledScroll, async position => {
   await nextTick();
   handled.value?.focus();
 });
-const { active, groups, items, display, step, selectFirst, completed } = useOverviewNeeds(
+const { active, groups, items, display, step, advance } = useOverviewNeeds(
   () => props.summary, useWorkbenchPresentation(), workbenchMessage,
 );
 </script>

@@ -1,6 +1,7 @@
 <!--
   原地展开的待办处理面板：五种待办统一顺序——先一行类型、项目、等待时间，再是标题（决策卡内部自带标题不重复）。
-  别处已处理的待办不会突然跳走，而是保留标题并提示“这件事已经处理了”。
+  处理完停在原件上说明结果，由用户点“下一件”。自动换成下一件时，它的说明会被当成对刚才提交的回应。
+  别处已处理的待办同样不会突然跳走，而是保留标题并提示“这件事已经处理了”。
 -->
 <template>
   <section
@@ -11,7 +12,7 @@
   >
     <header class="workbench-panel__header">
       <div class="workbench-review__nav">
-        <template v-if="index >= 0">
+        <template v-if="index >= 0 && !settled">
           <span class="workbench-review__counter" data-testid="workbench-need-counter">
             {{ workbenchMessage('workbench.needs.counter', { current: index + 1, total }) }}
           </span>
@@ -42,7 +43,7 @@
 
       <div class="workbench-panel__header-actions">
         <BaseButton
-          v-if="index >= 0 && !openIsPrimary"
+          v-if="(index >= 0 || settled) && !openIsPrimary"
           variant="plain"
           size="sm"
           data-testid="workbench-need-open-origin"
@@ -64,7 +65,7 @@
 
     <div class="workbench-review__body">
       <!-- 来源本次不可用时，不能把条目消失当作在别处处理过。 -->
-      <div v-if="index < 0" class="workbench-review__content" :data-testid="unread ? 'workbench-need-unread' : 'workbench-need-handled'">
+      <div v-if="index < 0 && !settled" class="workbench-review__content" :data-testid="unread ? 'workbench-need-unread' : 'workbench-need-handled'">
         <p class="workbench-review__meta">
           <span :class="{ 'workbench-review__blocking': item.group === 'blocking' }">{{ item.groupLabel }}</span>
           <span class="workbench-sep" aria-hidden="true">·</span>
@@ -74,23 +75,24 @@
         <p class="workbench-review__handled-note" role="status">
           {{ workbenchMessage(unread ? 'workbench.needs.sourceUnread' : 'workbench.needs.handledElsewhere') }}
         </p>
-        <div class="workbench-review__actions">
-          <BaseButton variant="plain" size="md" @click="emit('close')">
-            {{ workbenchMessage('workbench.backToOverview') }}
-          </BaseButton>
-          <BaseButton v-if="total > 0" variant="primary" size="md" @click="emit('next-available')">
-            {{ workbenchMessage('workbench.needs.next') }}
-          </BaseButton>
-        </div>
+        <OverviewNeedNextActions :has-next="hasNext" @close="emit('close')" @next="emit('next-available')" />
       </div>
 
       <div v-else class="workbench-review__content">
         <p class="workbench-review__meta" data-testid="workbench-need-meta">
-          <span :class="{ 'workbench-review__blocking': item.group === 'blocking' }">{{ item.groupLabel }}</span>
-          <span class="workbench-sep" aria-hidden="true">·</span>
+          <template v-if="!settled">
+            <span :class="{ 'workbench-review__blocking': item.group === 'blocking' }">{{ item.groupLabel }}</span>
+            <span class="workbench-sep" aria-hidden="true">·</span>
+          </template>
           <span>{{ item.projectName }}</span>
-          <span class="workbench-sep" aria-hidden="true">·</span>
-          <span>{{ item.waitingText }}</span>
+          <template v-if="item.proposer">
+            <span class="workbench-sep" aria-hidden="true">·</span>
+            <span data-testid="workbench-need-proposer">{{ workbenchMessage('workbench.needs.proposedBy', { agent: item.proposer }) }}</span>
+          </template>
+          <template v-if="!settled">
+            <span class="workbench-sep" aria-hidden="true">·</span>
+            <span>{{ item.waitingText }}</span>
+          </template>
         </p>
 
         <!-- 决策（决策卡内部已有标题，外面不重复） -->
@@ -99,13 +101,19 @@
           class="workbench-review__decision-host"
           data-testid="workbench-decision"
         >
-          <slot name="decision" :card="item.need.card" :on-answered="completeItem" />
+          <slot name="decision" :card="item.need.card" :on-answered="() => completeItem('workbench.needs.submitted')" />
         </div>
+
+        <!-- 决策卡自己会写选了什么、对方读到没有，其余几种在这里写结果 -->
+        <template v-else-if="settled">
+          <h3 class="workbench-review__title">{{ item.title }}</h3>
+          <p class="workbench-review__handled-note" role="status">{{ workbenchMessage(settled) }}</p>
+        </template>
 
         <!-- 提问 -->
         <template v-else-if="item.need.kind === 'question'">
           <div v-if="item.need.question_count !== null" data-testid="workbench-question">
-            <slot name="question" :item="item" :on-completed="completeItem" />
+            <slot name="question" :item="item" :on-completed="() => completeItem('workbench.needs.submitted')" />
           </div>
           <template v-else>
             <h3 class="workbench-review__title" data-testid="workbench-question-external">{{ item.title }}</h3>
@@ -122,7 +130,7 @@
         <template v-else-if="item.need.kind === 'approval'">
           <h3 class="workbench-review__title">{{ item.title }}</h3>
           <div data-testid="workbench-approval">
-            <slot name="approval" :item="item" :on-completed="completeItem" />
+            <slot name="approval" :item="item" :on-completed="() => completeItem('workbench.needs.submitted')" />
           </div>
         </template>
 
@@ -268,6 +276,14 @@
             </div>
           </div>
         </template>
+
+        <OverviewNeedNextActions
+          v-if="settled"
+          focus-on-mount
+          :has-next="hasNext"
+          @close="emit('close')"
+          @next="emit('next-available')"
+        />
       </div>
     </div>
   </section>
@@ -278,12 +294,14 @@ import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import type { OverviewNeedSlots } from '../definitions/overviewSlots';
 import { BaseButton, CustomTextarea, IconButton, MiddleTruncateText } from '@linnya/renderer-ui';
 import { ChevronIcon, CloseIcon } from '@linnya/renderer-ui/icons';
+import type { WorkbenchMessageKey } from '../definitions/workbenchMessages';
 import type { WorkbenchTarget } from '../definitions/workbenchPresentation';
 import type { OverviewNeedItem } from '../definitions/overviewProjection';
 import { stripDocumentExtension } from '../functions/overviewProjection';
 import { isNeedSourceMissing } from '../functions/workbenchProjects';
 import { approveWorkbenchTask, returnWorkbenchTask } from '../orchestration/submitTaskReview';
 import { useWorkbenchViewStore } from '../store/workbenchViewStore';
+import OverviewNeedNextActions from './OverviewNeedNextActions.vue';
 import OverviewOutputThumb from './OverviewOutputThumb.vue';
 import { useWorkbenchLocalization } from './useWorkbenchLocalization';
 import { useWorkbenchUnavailable } from './useWorkbenchUnavailable';
@@ -294,7 +312,8 @@ const props = defineProps<{
   readonly item: OverviewNeedItem;
   readonly index: number;
   readonly total: number;
-  readonly complete: (key: string) => void;
+  /** 处理成功后重读汇总。 */
+  readonly complete: () => void;
 }>();
 
 const emit = defineEmits<{
@@ -315,9 +334,16 @@ const returnTextarea = useTemplateRef<{ focus?: () => void }>('returnTextarea');
 
 const submitting = ref(false);
 const reviewError = ref<string | null>(null);
-// 面板按条目重建。切走后 Vue 不再转发旧实例的事件，已提交的请求仍要用原身份通知汇总刷新。
 const key = props.item.key;
-const completeItem = () => props.complete(key);
+/** 这件事刚在这个面板里处理完，值是结果的说法。汇总随后会移走原件，面板留到用户点“下一件”。 */
+const settled = ref<WorkbenchMessageKey | null>(null);
+const hasNext = computed(() => props.total > (props.index >= 0 ? 1 : 0));
+
+// 面板按条目重建。切走后 Vue 不再转发旧实例的事件，回执仍要直接通知汇总刷新。
+function completeItem(result: WorkbenchMessageKey): void {
+  settled.value = result;
+  props.complete();
+}
 
 /** 只能去原处处理的事项，正文里的主按钮就是“打开”，顶部不再重复一个。 */
 const openIsPrimary = computed(() => {
@@ -383,7 +409,7 @@ async function handleApprove(): Promise<void> {
   try {
     const result = await approveWorkbenchTask(key, props.item.projectId, props.item.need);
     if (result.outcome === 'ok') {
-      completeItem();
+      completeItem('workbench.handled.approved');
       return;
     }
     if (result.outcome === 'conflict') {
@@ -409,7 +435,7 @@ async function handleReturn(): Promise<void> {
       returnDraft.value.note,
     );
     if (result.outcome === 'ok') {
-      completeItem();
+      completeItem('workbench.handled.returned');
       return;
     }
     if (result.outcome === 'conflict') {

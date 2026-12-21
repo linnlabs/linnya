@@ -10,6 +10,8 @@ export interface OverviewNeedItem {
   readonly group: typeof NEED_TYPES[number];
   readonly groupLabel: string;
   readonly supplement: string | null;
+  /** 决策卡是谁提出的；其余待办没有单独的提出者。 */
+  readonly proposer: string | null;
   readonly waitingText: string;
   readonly shortWaitingText: string;
   readonly openTarget: WorkbenchTarget;

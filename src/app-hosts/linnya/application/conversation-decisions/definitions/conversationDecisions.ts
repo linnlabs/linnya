@@ -23,6 +23,8 @@ export interface StoredDecision {
   readonly runId: string;
   /** 外部 Agent 经命令行提的卡。提卡的一方不在 Linnya 里运行，答复留在卡上等它来读，不送进对话。 */
   readonly externalSender: ConversationExternalSender | null;
+  /** 提出它的那次运行用的 Agent，从运行记录读出，不随卡另存。 */
+  readonly agentId: string | null;
   readonly createdAt: number;
   readonly status: DecisionStatus;
   readonly proposal: DecisionProposal;

@@ -113,7 +113,7 @@ describe('待办提交与汇总的先后顺序', () => {
     expect(element('[data-testid=workbench-return-submit]').hasAttribute('disabled')).toBe(false);
   });
 
-  it('汇总先移除前面的待办再移除原件，回执按最近一次可见位置前进', async () => {
+  it('通过后停在原件上写明结果，不换成下一件；点“下一件”按最近一次可见位置前进', async () => {
     const { pending, finish } = submission();
     source.review.mockReturnValueOnce(pending);
     await click(row(task));
@@ -128,9 +128,14 @@ describe('待办提交与汇总的先后顺序', () => {
     source.summary.mockResolvedValue(updated);
     store.applySummary(updated);
     await nextTick();
-    expect(panel()).toBe(task);
     finish();
-    await vi.waitFor(() => expect(panel()).toBe(next));
+    const proceed = '[data-testid=workbench-need-continue]';
+    await vi.waitFor(() => expect(element('[data-testid=workbench-need-panel] [role=status]').textContent).toBe('已通过'));
+    expect(panel()).toBe(task);
+    // 连续处理时按回车就能往下走。
+    expect(document.activeElement).toBe(element(proceed));
+    await click(proceed);
+    expect(panel()).toBe(next);
     expect(document.activeElement).toBe(element('[data-testid=workbench-detail]'));
   });
 

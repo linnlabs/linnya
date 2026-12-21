@@ -269,7 +269,7 @@ describe('需要你', () => {
     messages = [questionMessage('root')];
     await root.markAwaitingUser(askInteraction);
     const card: PendingDecision = {
-      id: 'card', conversation_id: 'talk', project_id: projectId, run_id: 'root', created_at: 3, status: 'open', responsible: 'user',
+      id: 'card', conversation_id: 'talk', project_id: projectId, run_id: 'root', created_at: 3, status: 'open', responsible: 'user', external_sender: null, agent_id: null,
       title: '先做哪一版', recommended_label: '先做精简版', forward: null,
     };
     workItems = () => [{ readHandled: () => [], review: noReview, read: ids => ids.map(id => ({

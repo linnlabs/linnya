@@ -20,7 +20,7 @@ import ConversationDecisionCards from '../ui/ConversationDecisionCards.vue';
 function card(patch: Partial<DecisionCardFact> = {}): DecisionCardFact {
   return {
     id: 'dec_1', conversation_id: 'worker', project_id: 'project', run_id: 'run-1', created_at: 1,
-    status: 'open', responsible: 'user', replaced_by: null, external_sender: null, forward: null, answer: null, material_states: [], materials_revision: 'initial',
+    status: 'open', responsible: 'user', replaced_by: null, external_sender: null, agent_id: null, forward: null, answer: null, material_states: [], materials_revision: 'initial',
     proposal: {
       title: '选择列表布局', body: '调整列表行高。现在一屏只能看到六行。',
       options: [{ id: 'compact', label: '紧凑', detail: '一屏十二行' }, { id: 'roomy', label: '宽松', detail: null }],
@@ -171,10 +171,11 @@ describe('对话里的决策卡', () => {
     expect(host.textContent).toContain('两种都太挤');
   });
 
-  it('外部 Agent 提的卡：选定后说明它还没读取、怎么让它继续，读到后改为已读取', async () => {
+  it('外部 Agent 提的卡：写明是谁提的，选定后说明它还没读取、怎么让它继续，读到后改为已读取', async () => {
     const external = { external_sender: { entry: 'linnya_cli', name: 'Codex' } } as const;
     served = [card(external)];
     const { host } = await mountConversation('worker');
+    expect(host.querySelector('.decision-card__status')?.textContent).toContain('Codex 提出');
     choose(host, 'roomy');
     await settle();
     answer.mockResolvedValue({ outcome: 'accepted', card: card({ ...external, ...answered('roomy', 'pending') }) });
@@ -200,8 +201,10 @@ describe('对话里的决策卡', () => {
     })];
     const { host } = await mountConversation('worker');
     expect(links(host).map(item => item.textContent?.trim())).toEqual([
-      '新版预览', '脚本', '旧稿已不存在', '说明提出方案后有改动', '线上版',
+      '新版预览', '脚本', '旧稿已不存在', '说明', '线上版',
     ]);
+    // 变过的材料只在作答处点名一次，不在正文里插小字。
+    expect(host.querySelector('.decision-card__warning')?.textContent).toMatch(/“old\.html”.*“说明”/u);
     for (const item of links(host).slice(0, 4)) item.click();
     await settle();
     expect(openFile.mock.calls.map(([target]) => target)).toEqual([

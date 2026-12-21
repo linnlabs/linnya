@@ -8,6 +8,7 @@ import type { DecisionImageRef, DecisionMaterial, DecisionMaterialState } from '
 import { ConversationDirectoryError } from 'src/domains/conversation-files';
 import { isPathInsideRoot } from 'src/shared/filesystem/managedPath';
 import { readDocumentSourceKey } from 'src/plugin-sdk/backend/documentHistory';
+import { getDocumentTypeBackendHook } from 'src/plugin-sdk/backend/documentTypeBackendHook';
 import { readPersistedWorkspaceVfsNode } from 'src/features/workspace/vfs';
 import type { DecisionImageContent, DecisionMaterialReader } from '../../application/conversation-decisions';
 import type { ConversationWorkDirectoryAdmissionPort } from '../../application/conversation-lifecycle';
@@ -108,10 +109,15 @@ export function createDecisionMaterialPinner(input: {
     },
     async document(projectId: string, documentPath: string) {
       const document = await resolveWorkspaceHistoryDocument(input.db, projectId, documentPath);
-      return document && {
+      if (!document) return null;
+      // 容纳记录的文档（例如任务表）会随工作不断更新，提卡后几乎总是变过。
+      // 固定它的版本只会每次都让用户重看，真正要核对的预览和说明稿反而被淹没。
+      const holdsRecords = getDocumentTypeBackendHook(document.docType)?.readRecordTagIds !== undefined;
+      return {
         node_id: document.id,
         path: document.documentPath,
-        version: readDocumentSourceKey(adaptDocumentTypeBackendDatabase(input.db), projectId, document.id),
+        version: holdsRecords ? null
+          : readDocumentSourceKey(adaptDocumentTypeBackendDatabase(input.db), projectId, document.id),
       };
     },
   };

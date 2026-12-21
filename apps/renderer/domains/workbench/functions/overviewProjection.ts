@@ -102,6 +102,7 @@ export function projectNeedItem(
   const group = resolveNeedGroup(need);
   let title: string;
   let supplement: string | null = null;
+  let proposer: string | null = null;
 
   switch (need.kind) {
     case 'question':
@@ -122,6 +123,10 @@ export function projectNeedItem(
       if (need.card.recommended_label) {
         supplement = message('workbench.needs.recommended', { option: need.card.recommended_label });
       }
+      // 外部 Agent 可以不报名字，那时只说明它来自外部，不套用 Linnya 里的 Agent 名。
+      proposer = need.card.external_sender
+        ? need.card.external_sender.name ?? message('workbench.externalAgent')
+        : presentation.agentName(need.card.agent_id);
       break;
     case 'task':
       title = need.title ?? message('workbench.needs.untitledTask');
@@ -136,6 +141,7 @@ export function projectNeedItem(
     need,
     title,
     supplement,
+    proposer,
     group,
     groupLabel: message(`workbench.needs.group.${group}`),
     ...formatWaitingDuration(need.since, now, message),

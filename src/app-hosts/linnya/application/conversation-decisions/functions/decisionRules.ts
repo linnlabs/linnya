@@ -2,6 +2,7 @@ import type {
   DecisionAnswer, DecisionCard, DecisionImageRef, DecisionMaterial, DecisionResponsible, PendingDecision,
 } from '@app/schemas/conversation-decisions';
 import type { ConversationDelegation } from '@app/schemas/conversation-delegations';
+import { toReadModelAgentId } from '@app/schemas/conversation/selected-agent';
 import type { ConversationDeliveryState } from '../../conversation-delivery/definitions/conversationDelivery';
 import type { DecisionCaller, DecisionMaterialInspection, StoredDecision } from '../definitions/conversationDecisions';
 
@@ -55,6 +56,7 @@ export function projectPendingDecision(decision: StoredDecision): PendingDecisio
   return {
     id: decision.id, conversation_id: decision.conversationId, project_id: decision.projectId,
     run_id: decision.runId, created_at: decision.createdAt, status: 'open', responsible: 'user',
+    external_sender: decision.externalSender, agent_id: toReadModelAgentId(decision.agentId),
     title: proposal.title,
     recommended_label: proposal.options.find(option => option.id === proposal.recommended_option_id)?.label ?? null,
     forward: forward && { conversation_id: forward.conversation_id, forwarded_at: forward.forwarded_at },
@@ -84,6 +86,7 @@ export function projectDecisionCard(input: {
     status: decision.status,
     responsible: input.responsible,
     external_sender: decision.externalSender,
+    agent_id: toReadModelAgentId(decision.agentId),
     proposal: decision.proposal,
     material_states: input.materials.states,
     materials_revision: input.materials.revision,

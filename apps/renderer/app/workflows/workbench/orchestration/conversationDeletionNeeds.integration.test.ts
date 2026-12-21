@@ -25,7 +25,7 @@ const forwarded = (from: string, lead: string): WorkbenchNeed => ({
   kind: 'decision', id: `d-${from}`, since: 1,
   card: {
     id: `d-${from}`, conversation_id: from, project_id: 'p1', run_id: `run-${from}`, created_at: 1,
-    status: 'open', responsible: 'user', title: '定价页放几档', recommended_label: null,
+    status: 'open', responsible: 'user', external_sender: null, agent_id: null, title: '定价页放几档', recommended_label: null,
     forward: { conversation_id: lead, forwarded_at: 2 },
   },
 });
