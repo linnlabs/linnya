@@ -28,7 +28,7 @@
   },
   "dependencies": {
     "@app/schemas": "workspace:*",
-    "vue": "^3.5.44",
+    "vue": "^3.5.48",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
