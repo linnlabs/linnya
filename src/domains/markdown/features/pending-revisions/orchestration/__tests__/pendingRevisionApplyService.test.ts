@@ -110,6 +110,48 @@ function readDoc(service: MarkdownDocumentService, documentId: string): Markdown
 }
 
 describe('PendingRevisionApplyService', () => {
+  it('单块保存检查旧块、版本和 Pending，容量或身份不合法时回滚，成功可重开', () => {
+    const { db, markdownService, documentId, applyService } = setup(doc([rootBlock('a', '甲'), rootBlock('b', '乙')]));
+    try {
+      const initial = markdownService.getEditorSnapshot(documentId);
+      const edit = { documentId, expectedVersionNumber: initial.versionNumber, rootIndex: 1,
+        before: { ...initial.content.content[1] }, after: { ...rootBlock('b', '修改') } };
+      const check = () => {};
+      expect(applyService.commitRootEdit({ ...edit, rootIndex: 0 }, check)).toEqual({ status: 'stale' });
+      expect(() => applyService.commitRootEdit({ ...edit, after: { ...rootBlock('a', '重复') } }, check)).toThrow();
+      expect(() => applyService.commitRootEdit(edit, () => { throw new Error('超过容量'); })).toThrow('超过容量');
+      expect(markdownService.getEditorSnapshot(documentId)).toEqual(initial);
+      const changes: number[][] = [];
+      const result = applyService.commitRootEdit(edit, check, (from, to) => changes.push([from, to]));
+      expect(result.status).toBe('saved');
+      expect(changes).toEqual([[1, 2]]);
+      expect(new MarkdownDocumentService(db).getDocument(documentId).content.map(firstText)).toEqual(['甲', '修改']);
+      expect(applyService.commitRootEdit(edit, check)).toEqual({ status: 'stale' });
+      pending(markdownService, documentId, 'a', '待审', 'update');
+      const fresh = markdownService.getEditorSnapshot(documentId);
+      expect(applyService.commitRootEdit({ ...edit, expectedVersionNumber: 2, before: { ...fresh.content.content[1] } }, check))
+        .toEqual({ status: 'stale' });
+      expect(markdownService.getPendingRevisions(documentId)).toHaveLength(1);
+    } finally { db.close(); }
+  });
+
+  it('单块保存不重复创建相同版本，不接受非法替换或同版本下损坏的其他块', () => {
+    const { db, markdownService, documentId, applyService } = setup(doc([rootBlock('a', '甲'), rootBlock('b', '乙')]));
+    try {
+      const initial = markdownService.getEditorSnapshot(documentId);
+      const before = { ...initial.content.content[0] };
+      const edit = { documentId, expectedVersionNumber: initial.versionNumber, rootIndex: 0, before, after: before };
+      const check = () => {};
+      expect(applyService.commitRootEdit(edit, check)).toMatchObject({ status: 'saved', versionNumber: initial.versionNumber });
+      expect(() => applyService.commitRootEdit({ ...edit, after: { ...before, content: [{ type: 'invalid' }] } }, check)).toThrow();
+      expect(markdownService.getEditorSnapshot(documentId)).toEqual(initial);
+      const broken = { type: 'doc', content: [before, { type: 'invalid' }] };
+      db.prepare('UPDATE document_versions SET content_json = ? WHERE node_id = ?').run(JSON.stringify(broken), documentId);
+      expect(() => applyService.commitRootEdit({ ...edit, after: { ...rootBlock('a', '新正文') } }, check)).toThrow();
+      expect(markdownService.getLatestVersion(documentId)?.version_number).toBe(initial.versionNumber);
+    } finally { db.close(); }
+  });
+
   it('真实 WASM 导入的嵌套样式可写入修订并接受或拒绝，保留块身份和存储格式', async () => {
     const { db, markdownService, documentId } = setup(doc([rootBlock('b1', 'old')]));
     // 使用默认的真实导入器，覆盖全文块规划、pending 再导入与 SQLite 提交之间的合同。
@@ -475,6 +517,24 @@ describe('PendingRevisionApplyService', () => {
 
     expect(firstText(readDoc(markdownService, documentId).content[0])).toBe('old');
     expect(markdownService.getPendingRevisions(documentId)).toHaveLength(2);
+  });
+
+  it('解析部分决策时会话已结束，保留原正文和完整 Pending', async () => {
+    const { markdownService, documentId, db } = setup(doc([rootBlock('b1', 'old')]));
+    try {
+      pending(markdownService, documentId, 'b1', 'new', 'update');
+      const controller = new AbortController();
+      const apply = new PendingRevisionApplyService(markdownService, async markdown => {
+        controller.abort(new Error('closed'));
+        return { docJson: doc([rootBlock('b1', markdown)]), blockEvents: [] };
+      });
+      const before = markdownService.getEditorSnapshot(documentId);
+      await expect(apply.commitEditorRevision({
+        ...editorRequest(markdownService, documentId),
+        decision: { mode: 'resolve', blockId: 'b1', remainingMarkdown: 'remaining' },
+      }, undefined, { signal: controller.signal })).rejects.toThrow('closed');
+      expect(markdownService.getEditorSnapshot(documentId)).toEqual(before);
+    } finally { db.close(); }
   });
 
   it('预解析失败时不更新正文也不清 pending', async () => {

@@ -92,14 +92,11 @@ mapper 把 snapshot 绑定到不可变 message row。store 不解析 citation、
 依赖自然释放。dependency snapshot 与 fact index 都是可重建 read model，不是新 SoT，也不得写入 Linnkit
 通用 RuntimeEvent。读取成本随窗口引用及其少量候选事实增长；禁止在窗口 API 回退为全历史扫描。
 
-### 2.5 最新上下文用量依赖
+### 2.5 窗口附带的轮次信息
 
-所有 ready 窗口响应携带 `latest_context_usage`（来源 user_message_id、sort_seq、timestamp 和正式 usage，或 null）。 同样携带 `leading_turn`（窗口第一行之前最近一轮的 `user_message_id` 与 `agent_work`，或 null），供界面在窗口从一轮中段开始时按整轮呈现。
+所有 ready 窗口响应携带 `leading_turn`（窗口第一行之前最近一轮的 `user_message_id` 与 `agent_work`，或 null），供界面在窗口从一轮中段开始时按整轮呈现。
 窗口读取还可以声明按收起的轮次读取（`collapse`、`full_turns`、`kept_tools`）：正常结束的轮次不返回过程行，窗口容量只算看得见的行，响应携带 `foldable_turn_ids`；不声明时返回全部行。规则见 UI projection README。
-它从当前 user_input read model 按序读取最近成功 Prompt，不受 messages 范围限制。SQLite 部分索引直接定位来源，
-不重放事件、不扩大窗口、不读取完整用户正文到 Renderer。Renderer 使用共享 strict schema admission，独立保存在窗口快照，
-不回写 live 槽、不计入 320 行上限。切换、preparing、clear 和编辑截断同步移除不再有效的依赖。
-这是历史 Prompt 快照合同。输入框的当前用量由独立估算请求提供。
+输入框的当前用量由独立估算请求提供。
 
 ---
 
@@ -187,14 +184,19 @@ seal 的唯一判据是 `metadata.completion_reason !== undefined`。不得比�
 猜新旧；它们不属于同一个时钟。新 attempt 必须使用新 `answer_id`，因此
 `interrupted → terminal` 同身份不是恢复流程，而是生产方身份复用错误。
 
-### 3.4 尾部处理
+### 3.4 只在 live 里有的消息放在哪
 
 ```text
-hasMoreAfter === true  → 不追加 live-only 消息（当前窗口不是尾部）
-否则                   → 追加 live-only 消息
+live 列表里，它后面还有一条窗口里也有的消息  → 插到那一条之前
+  其中那一条是窗口第一行、且 hasMoreBefore    → 不显示（属于更早、还没加载的历史）
+它后面没有窗口里的消息（比窗口更新的尾部）    → hasMoreAfter 时不追加，否则接到末尾
 ```
 
-窗口不在尾部时追加 live 尾巴会让用户看到"中间历史 + 最新消息"的错乱拼接。
+按收起读取的窗口不含收起轮次的过程行，而 live 仍留着它们，所以“live 里有、窗口里没有”不等于“比窗口新”。
+一律接到末尾会让前一轮的过程落进后一轮。窗口不在尾部时追加 live 尾巴会让用户看到"中间历史 + 最新消息"的错乱拼接。
+
+两边都有的用户消息带着本轮结算 `agent_work`。等用户回答时结算一次，答完跑完再结算一次，
+两边不一致时取 `ended_at` 较晚的一份，否则在别的窗口作答后，本窗口的旧结算会让这一轮一直显示成等待回答。
 
 ### 3.5 Composer 上下文用量派生
 

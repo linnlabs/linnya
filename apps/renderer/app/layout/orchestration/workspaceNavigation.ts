@@ -1,3 +1,4 @@
+import { startMarkdownOpeningRead } from '@/domains/editor/features/document-session/opening';
 import { nextTick, watch } from 'vue';
 import { onNextPaint } from '@linnya/renderer-ui';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
@@ -291,17 +292,25 @@ async function loadDocumentSurface(
     await activate(session);
     if (!isCurrentDocumentOpenIntent(intent)) return;
   }
-  mount();
-  await nextTick();
-  if (!await waitForDocumentSurfaceIntent(intent, document)) return;
-  if (!session) {
-    fileStore.setFilePath(document.id, loadRequest.displayName);
+  // 到这里旧会话已成功关闭。复用拆卸和挂载 DOM 的时间读取目标，不让保存失败产生新会话。
+  const release = session?.type === 'markdown'
+    ? startMarkdownOpeningRead(document.id, intent.controller.signal)
+    : undefined;
+  try {
+    mount();
     await nextTick();
-    if (isCurrentDocumentOpenIntent(intent)) {
-      await getRequiredDocumentRuntimeLoader(documentType).load(loadRequest);
+    if (!await waitForDocumentSurfaceIntent(intent, document)) return;
+    if (!session) {
+      fileStore.setFilePath(document.id, loadRequest.displayName);
+      await nextTick();
+      if (isCurrentDocumentOpenIntent(intent)) {
+        await getRequiredDocumentRuntimeLoader(documentType).load(loadRequest);
+      }
+    } else if (!documentType.deferSurfaceUntilOpen) {
+      await activate(session);
     }
-  } else if (!documentType.deferSurfaceUntilOpen) {
-    await activate(session);
+  } finally {
+    release?.();
   }
 }
 

@@ -48,8 +48,8 @@ artifact path admission，Backend 不能借 worker descriptor 加载任意 HTML 
 
 Browser Pretext 文本测量也沿同一宿主边界拆分，但不并入插件 hidden worker 接口：Backend 继续拥有
 `MeasurementClient`、LRU cache、异步 prewarm 与同步 cache read/fallback 语义；Desktop Host 只拥有不可见
-`BrowserWindow`、IPC 和空闲回收，并通过批量 data-only DTO 端口完成测量。当前 Electron composition 直接注入该端口；
-App Server cutover 后改由 reverse Desktop RPC 实现相同合同。该迁移不会新增窗口、Dock App、前端状态或插件能力。
+`BrowserWindow`、IPC 和空闲回收，并通过批量 data-only DTO 端口完成测量。App Server 通过反向 Desktop RPC 调用该端口。
+Backend 排版依赖中一同装配的 HarfBuzz 与系统字体冷扫描都归 Backend，CLI 和桌面共用，不经 Desktop RPC。
 批量文本或 cluster request 同样通过私有 mailbox，worker availability 则在 bootstrap 时冻结，保持同步读取语义。
 
 External authorization browser 只允许 Provider Account OAuth 请求 Main 打开已经由应用用例构造并校验的 URL。

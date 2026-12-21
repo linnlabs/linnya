@@ -105,7 +105,7 @@
   },
   "dependencies": {
     "@app/schemas": "workspace:*",
-    "@linnlabs/linnkit": "0.50.1",
+    "@linnlabs/linnkit": "0.52.1",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
@@ -113,6 +113,6 @@
   },
   "devDependencies": {
     "typescript": "^5.5.4",
-    "vue": "^3.5.44"
+    "vue": "^3.5.48"
   }
 }

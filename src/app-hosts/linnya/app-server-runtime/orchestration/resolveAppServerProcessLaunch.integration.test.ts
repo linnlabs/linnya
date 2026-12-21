@@ -21,7 +21,10 @@ afterEach(async () => {
 describe('App Server Node runtime admission', () => {
   it('打包态将重签 Node 的固定路径传入启动计划和 bootstrap', async () => {
     const input = await createRuntimeFixture(true);
-    const { launch, localProcessPlatformRuntime } = await resolveAppServerProcessLaunch(input);
+    const { launch, localProcessPlatformRuntime } = await resolveAppServerProcessLaunch({
+      ...input,
+      processEnvironment: { MallocLargeCache: '1', MallocSpaceEfficient: '0' },
+    });
     const executablePath = path.join(input.backendFacts.resourcesPath, 'headless-node-runtime/darwin/arm64/bin/node');
 
     expect(launch.executablePath).toBe(executablePath);
@@ -30,9 +33,12 @@ describe('App Server Node runtime admission', () => {
     // 不预建数据目录，直接让 OS 以计划中的 cwd 启动真实进程，覆盖全新安装的 ENOENT。
     const child = await promisify(execFile)(process.execPath, ['-p', 'process.cwd()'], {
       cwd: launch.workingDirectory,
+      env: launch.environment,
     });
     expect(child.stdout.trim()).toBe(await realpath(launch.workingDirectory));
+    expect(launch.environment).toEqual({ MallocSpaceEfficient: '1' });
     const bootstrap = parseAppServerBootstrap(JSON.parse(new TextDecoder().decode(launch.bootstrapBytes)));
+    expect(bootstrap.command_host_environment).toEqual(input.commandHostEnvironment);
     expect(bootstrap.headless_node_executable_path).toBe(executablePath);
     expect(bootstrap.backend_facts.packaged).toBe(true);
     expect(bootstrap.local_process_platform_runtime).toEqual(localProcessPlatformRuntime);

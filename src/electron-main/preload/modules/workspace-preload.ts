@@ -11,7 +11,7 @@ import {
   PROJECT_TRASH_CHANNEL, ProjectTrashResultSchema, type ProjectTrashRequest,
   WORKSPACE_MUTATION_CHANNEL,
   type WorkspaceMutationEvent,
-  type MarkdownRevisionCommit,
+  type MarkdownRevisionRequest,
 } from '@app/schemas';
 import type {
   CreateProjectArgs,
@@ -80,7 +80,7 @@ export function buildWorkspacePreloadApi(ipcRenderer: IpcRenderer) {
       ipcRenderer.invoke('workspace:inspect-node-transfer', args),
     'workspace:transfer-node': (args: TransferNodeArgs) => ipcRenderer.invoke('workspace:transfer-node', args),
     'workspace:read-document': (args: ReadDocumentArgs) => ipcRenderer.invoke('workspace:read-document', args),
-    'workspace:commit-markdown-revision': (args: MarkdownRevisionCommit) => ipcRenderer.invoke('workspace:commit-markdown-revision', args),
+    'workspace:commit-markdown-revision': (args: MarkdownRevisionRequest) => ipcRenderer.invoke('workspace:commit-markdown-revision', args),
     'workspace:save-document': (args: SaveDocumentArgs) => ipcRenderer.invoke('workspace:save-document', args),
     'workspace:set-pending-revisions-batch': (args: SetPendingRevisionsBatchArgs) =>
       ipcRenderer.invoke('workspace:set-pending-revisions-batch', args),

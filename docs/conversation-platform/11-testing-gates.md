@@ -203,7 +203,6 @@ services/orchestration/projectionCommitPipeline.ts Vue live slot 的唯一提交
 |---|---|
 | `pnpm run guard:backend-dom-runtime` | 后端代码引入 DOM |
 | `pnpm run guard:worker-bundle` | worker bundle 引入 Electron runtime |
-| `pnpm run guard:task-naming`（`task-naming-guard.ts`） | `task` 命名滥用 |
 | `pnpm run guard:conversation-types-exports` | R-13 历史 `types/index.ts` 公开符号新增或隐式 `export *` |
 | `pnpm run guard:conversation-agent-choice-naming` | INV-55 旧 agent-choice `workflow` 命名继续扩张 |
 | `pnpm run guard:conversation-agent-control-plane` | INV-16/55：`metadata.promptKey` 或 agent-choice contribution 的 `promptKey` 恢复隐藏控制面 |

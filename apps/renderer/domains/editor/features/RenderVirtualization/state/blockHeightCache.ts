@@ -80,8 +80,12 @@ export class BlockHeightCache {
     this.estimates = estimates
   }
 
-  get(blockId: string, initialEstimate?: number): number {
-    return this.measurements.get(blockId)?.elementHeight ?? this.estimates.get(blockId) ?? initialEstimate ?? this.createDefaultMeasurement().elementHeight
+  getKnownHeight(blockId: string): number | undefined {
+    return this.measurements.get(blockId)?.elementHeight ?? this.estimates.get(blockId)
+  }
+
+  get(blockId: string): number {
+    return this.getKnownHeight(blockId) ?? this.createDefaultMeasurement().elementHeight
   }
 
   getLayoutHeight(blockId: string): number {

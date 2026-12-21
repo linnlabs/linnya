@@ -18,6 +18,8 @@
 
 已启用的文档类型可通过可选的 `prepareSurface` 提前准备编辑器。宿主只查看已经展开并加载的项目树。首轮插件入口同步结束后才开始准备，避免内置 Markdown 在登记期间抢先加载编辑器。如果用户已在文件树点选文档，首批入队时直接准备最后点选的类型，其他类型逐个等浏览器空闲帧，不加后台超时。两者共用并发上限（默认 1）。[历史加载器](../../domains/conversation/history/loader.ts) 正在打开对话时，撤回尚未执行的空闲回调，避免模块和样式加载挤占历史响应处理。加载结束后按当前项目队列重新等空闲帧。已启动的准备不会重做，已点选文件也不用等历史。后续插件同步按实际类型增删更新队列。每次准备耗时、取消/失败与打开命中率仅在开发或探针模式下写入统一性能收集口（`owner: 'surface-prep'`）。类型离开树或停用时取消。可选的 `setSurfaceRetention` 只通知插件能否保留闲置资源。当前项目已加载的可见节点和仍打开的文档标签决定留存资格。折叠目录不会撤销已打开标签的资格，删除最后一份文档并移除标签后不再留存。切换项目时先取消原队列并释放原项目的闲置资源，即使新项目也有相同类型，仍按新项目的树重新准备。窗口销毁及插件停用时也释放闲置资源。在用视图由原 owner 关闭。正常打开独立工作，准备过程不读取正文、不创建文件会话。
 
+正式打开 Markdown 时，先保存并关闭旧会话，再让 Editor 按这次导航的取消信号读取目标正文，与挂载并行。挂载期间的更新也通知 Editor 作废这次读取。只有外壳就绪才允许安装正文。
+
 启动时文件树先显示。显式打开文档或自动选中最近文件时，复用初次插件与文件处理器注册的就绪结果；等候期间以最新选择为准，离开当前项目文件列表会取消。已停用或未安装的类型仍由原有可用性提示处理。
 
 文档引用持有Workspace的`nodeType`，与界面注册的`activeDocumentType`不是同一个名称空间。引用、反向链接和插件文档卡通过`openDocumentByNodeType`交给Host registry映射，再复用`openDocumentTarget`的保存、停用、挂载与可用性检查。`openDocument`和`openDocumentTarget`的`type`只接受界面类型，不尝试另一种身份回退。
@@ -133,6 +135,7 @@ app/layout/
 - `documentPane` / `conversationPane`：placement、visible
 - `workspaceSplit.preferredRightPaneWidth`：当前物理分割的右侧宽度偏好；拖拽时直接更新，交换主/右 pane 时按实际宽度镜像更新
 - `workspaceStageWidth`：不持久化的实时内容区测量值
+- `documentPaneBottomDockHeight` / `conversationComposerHeight`：文档底栏与对话居中版式输入区的实测高度，供全局通知条避让；后者由 `ChatCentricPage` 接收对话域端口上报后写入，空态居中输入框不上报
 
 它不保存：
 
@@ -228,11 +231,11 @@ conversation domain 只能通过 `workspaceDocumentExportPort` 表达导出意�
 
 - `workspace.node.*`：刷新文件树、标记新节点、处理 active document 删除；
 - `workspace.document.updated(pending)`：当前 Markdown 文档匹配时同步 pending revisions；
-- `workspace.document.updated(version)`：当前插件文档匹配时派发给插件 renderer document mutation handler。
+- `workspace.document.updated(version)`：当前插件文档匹配时派发给插件 renderer document mutation handler。Markdown 更新把事件身份交给编辑器会话，只有已确认保存的同一事件可以省去全文重读。
 
 `orchestration/workspaceNodeDeletion.ts` 统一编排用户删除与 mutation bus 外部删除：关闭被删 active runtime、刷新树、按删除前树顺序选择相邻 page，并在项目没有 page（只剩图片/附件也算没有）时让原文档 pane 显示“暂无文件”。文件空态只能替换文档内容，必须保留对话原本位于中间或右侧的布局与可见状态。删除按钮只通过 `workspaceNodeDeletionPort` 表达意图，不能直接拼接 selection、layout 和 navigation 状态。
 
-`orchestration/workspaceNodeTransfer.ts` 是文件/文件夹跨项目转移的 app-level workflow。它先调用后端预检取得完整子树 ID；活动文档命中时先通过 file-manager 保存；再执行原子 transfer，并修正来源项目的树、runtime 和 page 选择。外部 `workspace.node.transferred` 事件在来源项目执行移除，在目标项目刷新根目录。Workspace UI 只能通过 `workspaceNodeTransferPort` 请求转移，不能直接调用 transfer IPC。
+`orchestration/workspaceNodeTransfer.ts` 是文件/文件夹跨项目转移的 app-level workflow。它先调用后端预检取得完整子树 ID；活动文档命中时先按文档 ID 经 `layoutStore` 临时锁定该文档区输入并等待界面更新，再通过 file-manager 保存、执行原子 transfer 并完成来源项目的停用、树刷新与 page 选择，结束或失败时解除锁定（不持久化，不影响其他文档）。外部 `workspace.node.transferred` 事件在来源项目执行移除，在目标项目刷新根目录。Workspace UI 只能通过 `workspaceNodeTransferPort` 请求转移，不能直接调用 transfer IPC。
 
 `orchestration/workspaceNodeRemoval.ts` 提供删除与跨项目移动共同需要的“节点离开当前项目”流程：保存删除/移动前的树顺序、选择相邻 page、查询最近 page、刷新来源 parent 或根目录。具体删除/转移用例拥有自己的写入时序和本地 mutation 去重，不得复制这套规则。
 

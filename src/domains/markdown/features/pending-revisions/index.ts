@@ -5,6 +5,8 @@ export {
   type NormalizedToolPendingIntent,
 } from './functions/normalizeToolPendingIntent';
 export { parsePendingMetadata } from './functions/pendingRevisionApplyRules';
+export { pendingListAttributes } from './functions/pendingListAttributes';
+export { buildMarkdownPreviewBlocks } from './functions/markdownPreviewBlocks';
 export {
   extractPendingCitationHydration,
   extractPendingCitationLinkHydration,

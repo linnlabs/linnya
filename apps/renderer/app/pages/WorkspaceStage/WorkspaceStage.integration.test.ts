@@ -10,6 +10,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
+import type { WorkspaceNodeTransferResult } from '@app/schemas';
+import { createWorkspaceNodeTransfer } from '@/app/layout/orchestration/workspaceNodeTransfer';
 import WorkspaceStage from './WorkspaceStage.vue';
 
 vi.mock('@/app/pages/ChatCentricPage/ChatCentricPage.vue', () => ({
@@ -64,6 +66,23 @@ vi.mock('@/app/layout/composables/useWorkspaceStageMeasurement', () => ({
   useWorkspaceStageMeasurement: vi.fn(),
 }));
 
+const transferMocks = vi.hoisted(() => ({
+  inspect: vi.fn(),
+  transfer: vi.fn(),
+  saveBeforeAction: vi.fn(async () => true),
+  deactivateIfActiveDocument: vi.fn(async () => undefined),
+}));
+vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: { 'inspect-node-transfer': transferMocks.inspect, 'transfer-node': transferMocks.transfer } }));
+vi.mock('@/app/navigation', () => ({ useNavigationScope: () => ({ currentProjectId: 'project-1' }) }));
+vi.mock('@/domains/workspace/tree', () => ({ useWorkspaceTree: () => ({ projectTree: [], reloadActiveProjectTree: vi.fn(async () => undefined) }) }));
+vi.mock('@/domains/workspace/services/file-manager', () => ({ saveBeforeAction: transferMocks.saveBeforeAction, deactivateIfActiveDocument: transferMocks.deactivateIfActiveDocument }));
+vi.mock('@/domains/workspace/functions/resolveCurrentWorkspaceMessage', () => ({ resolveCurrentWorkspaceMessage: () => 'save failed' }));
+vi.mock('@/app/layout/orchestration/workspaceNodeRemoval', () => ({
+  flattenLoadedWorkspaceTree: () => [],
+  reconcilePageSelectionAfterRemoval: async () => undefined,
+  refreshRemovedNodeParent: async () => undefined,
+}));
+
 async function flushAsyncComponents(): Promise<void> {
   await Promise.resolve();
   await nextTick();
@@ -91,6 +110,10 @@ describe('WorkspaceStage conversation drawer geometry', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     app = null;
+    transferMocks.inspect.mockReset();
+    transferMocks.transfer.mockReset();
+    transferMocks.saveBeforeAction.mockReset().mockResolvedValue(true);
+    transferMocks.deactivateIfActiveDocument.mockReset().mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -136,5 +159,61 @@ describe('WorkspaceStage conversation drawer geometry', () => {
     expect(frame?.style.width).toBe('900px');
     expect(content?.style.width).toBe('900px');
     expect(content?.dataset.active).toBe('true');
+  });
+
+  it('跨项目移动命中活动文档时锁定文档区直至失败恢复或停用结束，不涉及的移动不阻断', async () => {
+    const layoutStore = useLayoutStore();
+    layoutStore.setWorkspaceStageWidth(1_600);
+    layoutStore.openDocument({ type: 'editor', id: 'doc-1', projectId: 'project-1' });
+    app = createApp(WorkspaceStage);
+    app.use(pinia);
+    app.mount(container);
+    await flushAsyncComponents();
+
+    const frame = container.querySelector<HTMLElement>('.workspace-stage__document-frame');
+    const isInert = () => Boolean(frame && (frame.inert || (frame.hasAttribute('inert') && frame.getAttribute('inert') !== 'false')));
+    const makeResult = (nodeId: string, movedNodeIds: string[]): WorkspaceNodeTransferResult => ({
+      nodeId, nodeType: 'folder', nodeName: nodeId, sourceProjectId: 'project-1',
+      sourceParentId: null, targetProjectId: 'project-2', targetParentId: null, movedNodeIds,
+    });
+    const transfer = createWorkspaceNodeTransfer();
+    expect(isInert()).toBe(false);
+
+    // 等 DOM 刷新后、IPC 回执前检查，确保不相关的移动仍允许输入。
+    const unrelatedData = makeResult('other-folder', ['other-folder', 'doc-other']);
+    transferMocks.inspect.mockResolvedValueOnce({ success: true, data: unrelatedData });
+    transferMocks.transfer.mockImplementationOnce(async () => {
+      await nextTick();
+      expect(isInert()).toBe(false);
+      return { success: true, data: unrelatedData };
+    });
+    await transfer.transferNode({ nodeId: 'other-folder', targetProjectId: 'project-2' });
+    expect(transferMocks.transfer).toHaveBeenCalledTimes(1);
+
+    // 命中活动文档：保存前生效 inert，等待 IPC 期间持续锁定，IPC 失败后恢复
+    const hitData = makeResult('folder-1', ['folder-1', 'doc-1']);
+    transferMocks.inspect.mockResolvedValueOnce({ success: true, data: hitData });
+    transferMocks.saveBeforeAction.mockImplementationOnce(async () => { expect(isInert()).toBe(true); return true; });
+    transferMocks.transfer.mockImplementationOnce(async () => {
+      await nextTick();
+      expect(layoutStore.activeDocumentTransferring).toBe(true);
+      expect(isInert()).toBe(true);
+      throw new Error('transfer ipc failed');
+    });
+    await expect(transfer.transferNode({ nodeId: 'folder-1', targetProjectId: 'project-2' })).rejects.toThrow('transfer ipc failed');
+    expect(transferMocks.transfer).toHaveBeenCalledTimes(2);
+    await nextTick();
+    expect(layoutStore.activeDocumentTransferring).toBe(false);
+    expect(isInert()).toBe(false);
+
+    // 成功时先停用活动文档，再解除锁定
+    transferMocks.inspect.mockResolvedValueOnce({ success: true, data: hitData });
+    transferMocks.transfer.mockResolvedValueOnce({ success: true, data: hitData });
+    transferMocks.deactivateIfActiveDocument.mockImplementationOnce(async () => { expect(isInert()).toBe(true); });
+    await transfer.transferNode({ nodeId: 'folder-1', targetProjectId: 'project-2' });
+    await nextTick();
+    expect(transferMocks.deactivateIfActiveDocument).toHaveBeenCalledWith('doc-1');
+    expect(layoutStore.activeDocumentTransferring).toBe(false);
+    expect(isInert()).toBe(false);
   });
 });

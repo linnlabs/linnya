@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAnnotationLayoutManager } from './AnnoLayoutManager';
 import { createPanelOverlapDetector } from './PanelOverlapDetector';
 
 function createElementWithRect({ right, left = 0, top = 0, height = 20 }) {
@@ -60,6 +61,55 @@ describe('PanelOverlapDetector', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('卡片不排整列，挂载列后按前序底边避让，重挂载采用新的实际高度', async () => {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'scroll-content-wrapper';
+    const root = document.createElement('div');
+    const layer = createElementWithRect({ right: 800 });
+    layer.className = 'annotation-layer';
+    wrapper.append(root, layer);
+    const items = ['a', 'b', 'c'].map((id, index) => {
+      const block = document.createElement('div');
+      block.className = 'root-block-outer';
+      block.dataset.id = id;
+      const body = createElementWithRect({ right: 700, top: 50 + 20 * index });
+      body.className = 'root-block';
+      block.append(body);
+      root.append(block);
+      return { id, blockId: id, state: index === 1 ? 'editing' : 'confirmed', position: { top: 0, left: 0 } };
+    });
+    const store = createAnnotationStore(items[0]);
+    store.annotations.value.push(...items.slice(1));
+    const manager = useAnnotationLayoutManager({ editor: { view: { dom: root } }, annotationStore: store });
+    await manager.handleOverlapsOnly();
+    await manager.recalculateAllPositions();
+    expect(store.updateAnnotation).not.toHaveBeenCalled();
+    expect(manager.calculateInitialPositionCSS('a')).toMatchObject({ top: '50px' });
+
+    const mount = heights => layer.replaceChildren(...items.map(({ id }, index) => {
+      const panel = createElementWithRect({ right: 800, height: heights[index] });
+      panel.className = 'annotation-panel';
+      panel.dataset.annotationId = id;
+      return panel;
+    }));
+    mount([100, 40, 20]);
+    await manager.recalculateAllPositions();
+    expect(items.map(item => item.position.top)).toEqual([50, 160, 210]);
+    mount([20, 80, 20]);
+    await manager.recalculateAllPositions();
+    expect(items.map(item => item.position.top)).toEqual([50, 80, 170]);
+    // 同一列从宽档缩到窄档，第一条批注换行把后面的草稿一起推下。
+    const first = layer.firstElementChild;
+    Object.defineProperty(first, 'offsetWidth', { value: 210 });
+    first.getBoundingClientRect.mockReturnValue({ height: 60 });
+    await manager.recalculateAllPositions(false);
+    expect(items.map(item => item.position.top)).toEqual([50, 120, 210]);
+    store.updateAnnotation.mockClear();
+    await manager.handleOverlapsOnly();
+    expect(store.updateAnnotation).not.toHaveBeenCalled();
+    manager.cleanup();
   });
 
   it('normalizes stale left back to the annotation handle anchor while resolving overlaps', async () => {

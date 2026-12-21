@@ -1,6 +1,5 @@
 import type { Editor } from '@tiptap/core';
-import type { MarkdownDocumentSession } from '../definitions/documentSession';
-import type { MarkdownRevisionSnapshot } from '@app/schemas';
+import type { MarkdownDocumentSession, MarkdownSessionSnapshot } from '../definitions/documentSession';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 
 const sessions = new WeakMap<Editor, MarkdownDocumentSession>();
@@ -11,7 +10,6 @@ export function bindDocumentSession(editor: Editor, session: MarkdownDocumentSes
 export function unbindDocumentSession(editor: Editor, documentId: string): void {
   if (sessions.get(editor)?.documentId === documentId) sessions.delete(editor);
 }
-export function setDocumentSnapshot(session: MarkdownDocumentSession, snapshot: MarkdownRevisionSnapshot, baseline: ProseMirrorNode): void {
-  session.snapshot = snapshot;
-  session.baseline = baseline;
+export function setDocumentSnapshot(session: MarkdownDocumentSession, snapshot: Omit<MarkdownSessionSnapshot, 'baseline'>, baseline: ProseMirrorNode): void {
+  session.snapshot = { versionNumber: snapshot.versionNumber, pendingRevisions: snapshot.pendingRevisions, mutationId: snapshot.mutationId, baseline };
 }

@@ -21,7 +21,7 @@ Host resolver 的优先级为：
 VFS，不创建 Shell 物理目录，不用 `.keep` 文件模拟目录。
 
 Markdown provider 先在事务外完成异步文本编译与 Citation
-admission，再在一个同步 SQLite 事务中重查/创建中间目录、提交文档节点、首个正文版本与结果回执。解析、引用、正文或回执失败都不留下本次新增目录；目录与文档 mutation 在事务结束后核对最终数据库事实才发布。
+admission，再在一个同步 SQLite 事务中重查/创建中间目录、提交文档节点、首个正文版本与结果回执。Host 在结果回执前用首版规范正文检查编辑器能否完整重开。解析、引用、正文、重开容量或回执检查失败都不留下本次新增目录；目录与文档 mutation 在事务结束后核对最终数据库事实才发布。
 
 插件 provider 先用短同步事务创建中间目录，再调用原有异步 `createDocument`
 hook；文档的原子性仍由插件拥有，不将 Promise 包进 SQLite 事务。hook 失败时保留已提交目录，避免删除被并发调用复用的路径。工具保持 error 终态，在失败 observation 列出

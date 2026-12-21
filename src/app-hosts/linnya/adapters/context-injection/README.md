@@ -70,13 +70,25 @@ src/app-hosts/linnya/adapters/context-injection/
    - `llmMessages`
    - prepared model route 驱动的 `promptBudget`
    - 已解析的 `contextCompactionPolicy`
-   - 存在连续可替换历史时的 `contextCompactionCandidate`
+   - 直接构建且存在连续可替换历史时的 `contextCompactionCandidate`
    - system prompt 末尾与最新 `history_summary` 末尾的 canonical cache breakpoints
+
+Graph 传入 `deferContextCompaction` 时，builder 将它交给 Linnkit 注册本轮的候选计算。等提醒和工具定义计入最终用量，
+由 Graph 在达到压缩条件时计算替换范围和指纹。选择器只在本次构建到计量之间使用，不存入会话或跨轮复用。
+直接调用未传该选项时仍即时返回候选，压缩后重建沿用原路径。
+
+默认构建与压缩后重建都直接交接 Linnkit 在本次构建中生成的 `tokenComponents`。Graph、用量估算和账本只读这些分项，
+保留图片和被裁剪消息的身份与顺序，空集合沿用无分项的语义。该约定仅适用于同一进程的类型化构建结果，
+不能用于跳过外部输入或持久化记录的校验。升级 Linnkit 时复核分项合同及其消费方。
+
+历史用量读取可通过 `yieldDuringTokenization` 让 Linnkit 在初始逐条估算期间让出事件循环。
+这个选项只影响默认 orchestrator 的调度，正常 Graph 构建保持连续执行。每条消息仍按历史顺序完整估算。
 
 容量规则固定为：prepared model route 的 `context_window_tokens / max_output_tokens` 是窗口与输出能力上限；注册 Agent 只有显式声明 `contextPolicy.budget.maxTokens / reservedForResponse` 时才能进一步收窄。没有显式输出预留时，输入预算仅保留至少一个输出 token，Graph 在最终 Prompt（含工具 schema）计数后，将实际 `max_tokens` 收窄到剩余窗口与输出能力上限的较小值。成功 attempt 的 `ContextUsageSnapshot` 记录同一实际额度；自动整理与切模也复用该口径。Host 不按 Provider、模型名或 URL 猜容量，也不把 Linnkit 的 standalone fallback 当作缺失 catalog route 的兼容路径。
 
 自动 compaction 在这里仅完成 Host 装配，不在 Context build 内调用 LLM：Context Manager 只产出纯替换计划；Graph 逐条复用普通 reminder 已注入的完整 canonical Prompt，再追加一条瞬态 user-role 消息承载专用 compaction reminder，并以当前已锁定模型、同一工具 schema 顺序和 `tool_choice=none` 执行内部调用。Graph 随后调用 `applyCompaction(...)`，本 adapter 再把固定格式内容交给 Context Manager 校验并重跑同一上下文 pipeline，返回重建候选与 pending `history_summary` draft。最终容量接纳、Host durable-before-fanout 提交、progress end、唯一 publisher fan-out 与失败结算全部仍由 Graph / Flow 拥有。
 
+整批消息一次交给 Linnkit 格式化，按 `onFormattedMessage` 回报的实际输出位置建立断点，内部过滤的消息不计入位置。
 主 Prompt 与 compaction 请求共用同一个 cache policy 形状：仅在 system prompt 末尾和最新 `history_summary` 末尾声明稳定 breakpoint；Provider wire 形态由 inference adapter 投影。本 adapter 不识别 Provider 名称，也不按 route 选择另一套压缩算法。
 
 开启 `LINNYA_AUDIT_LEVEL=stream`（并且进程处于开发模式）时，这里会在

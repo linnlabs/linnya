@@ -86,6 +86,10 @@ export function mergeRenderVirtualizationRefreshReasons(
   const collected = [...reasons]
   if (collected.length === 0) return { type: 'manual', label: 'manual' }
 
+  // 切回长文时恢复阅读位置会在同一帧触发滚动。首轮测高和同步离屏高度不能被它吞掉。
+  const loaded = collected.find(reason => reason.type === 'content-loaded')
+  if (loaded) return loaded
+
   const jump = collected.find(
     (reason) => reason.type === 'scroll' && reason.isJump
   )

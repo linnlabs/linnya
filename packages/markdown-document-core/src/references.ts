@@ -41,7 +41,26 @@ export function workspaceReferenceHref(node: ReferenceJsonObject): string | null
   return null;
 }
 export function normalizedReferencePath(href: string): string { return 'workspace:' + decodeURIComponent(href.slice('workspace:'.length)); }
-export function encodedReferencePath(path: string): string { return 'workspace:' + path.slice('workspace:'.length).split('/').map(segment => encodeURIComponent(segment).replace(/[()]/g, character => '%' + character.charCodeAt(0).toString(16).toUpperCase())).join('/'); }
+/**
+ * 只编码会破坏 Markdown 链接或 URI 还原的字符。中文照原样留着：全编码后一条链接要多占几倍篇幅，
+ * Agent 再编辑这一行时还得逐字抄对一长串百分号。
+ */
+const safeReferencePathAscii = /^[A-Za-z0-9\-_.!~*']$/u;
+const encodedReferencePathUnicode = /[\p{Z}\p{C}]/u;
+function encodeReferencePathSegment(segment: string): string {
+  let encoded = '';
+  for (const character of segment) {
+    if (character.charCodeAt(0) < 0x80) {
+      encoded += safeReferencePathAscii.test(character)
+        ? character
+        : encodeURIComponent(character).replace('(', '%28').replace(')', '%29');
+    } else {
+      encoded += encodedReferencePathUnicode.test(character) ? encodeURIComponent(character) : character;
+    }
+  }
+  return encoded;
+}
+export function encodedReferencePath(path: string): string { return 'workspace:' + path.slice('workspace:'.length).split('/').map(encodeReferencePathSegment).join('/'); }
 export function commonReferenceMarks(nodes: readonly ReferenceJsonObject[]): JsonValue[] {
   const first = nodes[0]; const marks = Array.isArray(first?.marks) ? first.marks : [];
   return marks.filter(mark => referenceObject(mark)?.type !== 'link' && nodes.every(node => Array.isArray(node.marks) && node.marks.some(other => JSON.stringify(other) === JSON.stringify(mark))));

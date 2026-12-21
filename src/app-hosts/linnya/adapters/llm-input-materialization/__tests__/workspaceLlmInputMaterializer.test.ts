@@ -386,8 +386,7 @@ describe('workspace LLM input materializer', () => {
         throw new WorkspaceLlmImageResolutionError(
           'attachment_integrity_failed',
           'hash_mismatch',
-          secondRef.id,
-          secondRef.resourceId,
+          1,
         );
       }),
     };

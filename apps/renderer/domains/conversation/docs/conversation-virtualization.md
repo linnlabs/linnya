@@ -74,7 +74,7 @@ flowchart TB
 
 ## 3. 渲染层：visual-row 粒度 + TanStack Virtual
 
-实现：`ui/messageCanvas/`（共享 row DOM、轮次间距与行操作）和 `ui/conversationView/`（主时间线 adapter、增量投影、估高、滚动规则）；接线宿主 `ui/ConversationHost.vue`、`ui/ConversationView.vue` 与 `features/subrun-detail/`。依赖声明为 `@tanstack/vue-virtual@3.13.31`，当前 lockfile 实际解析 `@tanstack/virtual-core@3.17.3`；公开 `measure()`、end-anchor / prepend / resize clamp 行为按 core 3.17.3 验证，升级时必须重新跑动态尺寸门禁。
+实现：`ui/messageCanvas/`（共享 row DOM、轮次间距与行操作）和 `ui/conversationView/`（主时间线 adapter、增量投影、估高、滚动规则）；接线宿主 `ui/ConversationHost.vue`、`ui/ConversationView.vue` 与 `features/subrun-detail/`。依赖声明为 `@tanstack/vue-virtual@3.13.33`，当前 lockfile 实际解析 `@tanstack/virtual-core@3.17.5`；公开 `measure()`、end-anchor / prepend / resize clamp 行为按 core 3.17.5 验证，升级时必须重新跑动态尺寸门禁。不能退回 3.17.4 及更早：不足一屏的对话里，行的实测高度小于估高会把内部滚动位置推成负数，中间和末尾的行不再挂载，画面留白且没有滚动事件来纠正。
 
 - **粒度合同（谓词生效的前置条件）**：**每个会独立异步改变高度的视觉块，必须是独立虚拟 row，或在自己的 row 内有界布局**（消息 / artifact visual-row 粒度）。turn 级巨 item 横跨视口顶时虚拟器没有内部边界信息，补偿必然失效。subrun collection 留在父工具消息内部有界展示，不提升为顶层 row。
 - **共享展示 owner**：主时间线与 Subrun 详情都使用 `ConversationMessageCanvas → ConversationVisualRow → Message`。主时间线 adapter 只给出 virtual placement / measure；详情不提供 placement，按普通文档流渲染。禁止详情直接循环 `Message.vue`、另设统一 `gap`，也禁止共享画布读取主时间线 store、分页或滚动状态。
@@ -82,7 +82,7 @@ flowchart TB
 - **prepend post-render 事务**：稳定首 key 被头插后移到 `index>0` 时开启事务；`anchorTo:'end'` 的显式目标先与同批尺寸残差合并，Vue 完成画布 patch 后**只写一次** DOM `scrollTop`，避免目标被旧画布最大滚动范围钳位。
 - **增量 builder**：尾部 append / 流式尾更新只处理尾行；prepend / truncate / edit replay 才属于语义结构全量重建。宽度是 geometry estimate 输入；当前阶段只允许 settled width 一次性触发全窗口重新估高，禁止把连续 resize 帧当作消息结构变化。append-only 派生链（`useAppendOnlyConversationVisualRows` + 增量 builder）与虚拟化正交，尾部增量不得退化为全量 turn / card 双投影。
 - **终态折叠是 builder 之后的投影**：`features/turn-work-fold` 在增量 builder 的消息行之上插入或去掉折叠行、隐去过程行，没变的行沿用原对象，builder 本身不感知折叠。折叠行估高取 `registry.message.min`，真实高度仍由 `measureElement` 测。折叠或展开会删去视口内的行，TanStack `anchorTo:'end'` 只按视口顶部的行锚定，正在读的回答会跳；因此非吸底模式下由 `functions/removalViewportAnchor.ts` 记住被删行之后第一条保留行相对视口的位置，测量后用同一条 anchor 恢复路径写回。旧几何取 `onChange` 时记下的可见行（删行的同步 watcher 里 items 已是新数组，virtualizer 还停在旧选项上，按新下标读 `measurementsCache` 会对不上行）；恢复时用行的真实起点而不是 `getOffsetForIndex`，后者会把“行顶对齐视口顶”钳到最大滚动量，锚定行在视口下方时正在读的回答仍会下跳。吸底模式、首尾 key 改变（换窗、prepend）不走这条路径。
-- **选项是一份行数组快照**：传给 virtualizer 的 `count`、`estimateSize`、`getItemKey` 必须闭包同一份 items 数组，不能读实时 ref。virtual-core 3.17.3 的测量是惰性视图，没渲染过的行在被读到时才用构建它的那份选项算 key；`setOptions` 在 `anchorTo:'end'` 下还会按旧行数向旧选项要旧末行的 key。闭包读实时 items 时，一轮刷新里连续两次同步、第二次行数变少（本轮结束收起过程、换窗），就会按已不存在的行号取 key 抛错，选项同步中断、该对话停在旧几何上直到重新挂载。
+- **选项是一份行数组快照**：传给 virtualizer 的 `count`、`estimateSize`、`getItemKey` 必须闭包同一份 items 数组，不能读实时 ref。virtual-core 的测量是惰性视图，没渲染过的行在被读到时才用构建它的那份选项算 key；`setOptions` 在 `anchorTo:'end'` 下还会按旧行数向旧选项要旧末行的 key。闭包读实时 items 时，一轮刷新里连续两次同步、第二次行数变少（本轮结束收起过程、换窗），就会按已不存在的行号取 key 抛错，选项同步中断、该对话停在旧几何上直到重新挂载。
 - **任意位置 revision**：消息数量不变时也要按对象引用与 `message_id` 找出被修订实体，定点重投对应 row。父工具卡、subrun trace、交互表单和工具 completion 即使不在尾部，也不能依赖“只检查最后一条”。
 - **稳定实体 key**：virtual row、timeline marker、动画账本与列表项必须使用正式 message/entity ID。禁止数组 index、内容文本、工具名+序号或随机 fallback；seal、loading→complete 与 reload 不得换 key。
 - **视觉轮次身份**：visual-row 的 `visualTurnId`、timeline marker、实测位置与 virtualizer 导航共用 `@app/schemas` 的 `ConversationVisualTurnId`。完整身份只从可见 user message ID 派生；窗口中段的 partial 身份只参与当前布局。Runtime `turn_id` 不得进入这条链，也不得作为 fallback。

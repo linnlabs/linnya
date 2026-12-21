@@ -1,6 +1,7 @@
 /* 编辑器正文可选（应用默认不可选，见 app/styles/global.css）；只读的历史、审阅视图同样需要能选中复制。 */
 .ProseMirror {
   user-select: text;
+  --editor-placeholder-height: 120px;
 }
 
 /* src/assets/styles/layout/block-layout.css */
@@ -32,6 +33,7 @@
 .root-block-outer.is-placeholder {
   /* placeholder 没有 contentDOM，只需要隔离自身布局与绘制，不再依赖 content-visibility 估高。 */
   contain: layout style paint;
+  min-height: var(--editor-placeholder-height);
 }
 
 /*

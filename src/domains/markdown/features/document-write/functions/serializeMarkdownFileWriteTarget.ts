@@ -4,6 +4,7 @@ import {
 } from '@app/schemas';
 import type { MarkdownInlineNodeProjector, MarkdownDocJson, PlannedMarkdownAnnotationComment } from '../../normalization';
 import { flattenMarkdownDocumentBlocks, serializeMarkdownBlocks } from '../../../shared';
+import { indentMarkdownListComment } from '../../../shared/functions/markdownListLayout';
 import { admitDocumentCitations } from '../../../../citation';
 
 /**
@@ -31,9 +32,10 @@ export function serializeMarkdownFileWriteTarget(params: {
     const body = block.html ? block.text : params.projectBody(block.text);
     const parts = [body || (comments.length > 0 ? encodeMarkdownEmptyBlockAnnotationAnchorComment() : '')];
     for (const { parsed } of comments) {
-      parts.push(parsed.kind === 'canonical'
+      const comment = parsed.kind === 'canonical'
         ? encodeMarkdownAnnotationComment(parsed.annotation)
-        : `<!-- ${parsed.draft.content} -->`);
+        : `<!-- ${parsed.draft.content} -->`;
+      parts.push(indentMarkdownListComment(comment, block.listItem));
     }
     return { ...block, text: parts.filter(Boolean).join('\n\n') };
   }));

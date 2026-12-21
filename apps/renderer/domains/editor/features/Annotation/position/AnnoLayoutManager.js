@@ -27,6 +27,10 @@ export function useAnnotationLayoutManager({ annotationStore, editor }) {
   const panelPositionCalculator = createPanelPositionCalculator(panelFinder, annotationStore, editor);
 
 
+  // 卡片和列共用一套命令，但只有挂进本编辑器浮层的列需要全量避让。
+  // 切回列时 Host 会在 Teleport 完成后重新请求布局，创建和移动仍可独立取得坐标。
+  const hasMountedPanels = () => Boolean(panelFinder.findAnnotationLayer()?.querySelector('.annotation-panel'));
+
   // --- 公共 API ---
 
   /**
@@ -55,6 +59,7 @@ export function useAnnotationLayoutManager({ annotationStore, editor }) {
    * @returns {Promise<void>}
    */
   const recalculateAllPositions = async (resetToIdeal = true) => {
+    if (!hasMountedPanels()) return;
     await panelPositionCalculator.recalculateAllPanelPositions(resetToIdeal);
   };
 
@@ -67,12 +72,13 @@ export function useAnnotationLayoutManager({ annotationStore, editor }) {
   };
 
   /**
-   * 仅处理当前面板之间的重叠，不计算或重置理想位置。
+   * 直接按当前面板避让，不先重置已有位置。
    * @returns {Promise<boolean>} 是否处理了重叠
    */
   const handleOverlapsOnly = async () => {
-     return await panelPositionCalculator.handlePanelOverlaps();
-  }
+    if (!hasMountedPanels()) return false;
+    return panelPositionCalculator.handlePanelOverlaps();
+  };
 
   /**
    * 返回当前 editor owner 对应的批注挂载层。

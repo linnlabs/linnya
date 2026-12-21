@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { defineStore } from 'pinia';
 import { getRendererPersistStorage } from '../../../shared/persistence/rendererPersistStorage';
 import type {
@@ -34,6 +34,20 @@ export const useLayoutStore = defineStore('layout', () => {
   const setDocumentOpening = (opening: boolean) => {
     documentOpening.value = opening;
   };
+  // 跨项目移动命中活动文档时按文档 ID 计数锁定文档区，避免重叠请求过早解锁或误锁其他文档。
+  const transferringDocumentLocks = reactive(new Map<string, number>());
+  const activeDocumentTransferring = computed(() => (
+    state.value.activeDocument !== null
+    && transferringDocumentLocks.has(state.value.activeDocument.id)
+  ));
+  const lockDocumentTransfer = (documentId: string) => {
+    transferringDocumentLocks.set(documentId, (transferringDocumentLocks.get(documentId) ?? 0) + 1);
+  };
+  const unlockDocumentTransfer = (documentId: string) => {
+    const remaining = (transferringDocumentLocks.get(documentId) ?? 0) - 1;
+    if (remaining > 0) transferringDocumentLocks.set(documentId, remaining);
+    else transferringDocumentLocks.delete(documentId);
+  };
 
   const restoreDocumentLayout = (previous: LayoutState) => {
     state.value = {
@@ -49,6 +63,8 @@ export const useLayoutStore = defineStore('layout', () => {
   const workspaceStageWidth = ref(0);
   /** 文档栏底部命令条与右下底栏的实测高度，只由 DocumentPane 写入；全局通知条据此避让。 */
   const documentPaneBottomDockHeight = ref(0);
+  /** 对话居中版式里输入区的实测高度，由 ChatCentricPage 的对话高度端口写入；全局通知条据此避让。 */
+  const conversationComposerHeight = ref(0);
   /**
    * 侧栏按钮收放（或程序改侧栏宽度）的 CSS 过渡正在进行；拖拽分割条不算，拖拽是逐帧硬夹紧的实时布局。
    * 只由 useSidebarAnimationEvents 维护。AppLayout 据此关掉 Header 与右栏的二次过渡，DocumentPane 据此让正文只排视口附近的块。
@@ -129,6 +145,10 @@ export const useLayoutStore = defineStore('layout', () => {
     documentPaneBottomDockHeight.value = height;
   };
 
+  const setConversationComposerHeight = (height: number) => {
+    conversationComposerHeight.value = height;
+  };
+
   const setSidebarTransitionActive = (active: boolean) => {
     sidebarTransitionActive.value = active;
   };
@@ -141,9 +161,13 @@ export const useLayoutStore = defineStore('layout', () => {
     state,
     documentOpening,
     setDocumentOpening,
+    activeDocumentTransferring,
+    lockDocumentTransfer,
+    unlockDocumentTransfer,
     restoreDocumentLayout,
     workspaceStageWidth,
     documentPaneBottomDockHeight,
+    conversationComposerHeight,
     sidebarTransitionActive,
     setSidebarMode,
     setSidebarNav,
@@ -162,6 +186,7 @@ export const useLayoutStore = defineStore('layout', () => {
     setPreferredRightPaneWidth,
     setWorkspaceStageWidth,
     setDocumentPaneBottomDockHeight,
+    setConversationComposerHeight,
     setSidebarTransitionActive,
     openBypassView,
   };

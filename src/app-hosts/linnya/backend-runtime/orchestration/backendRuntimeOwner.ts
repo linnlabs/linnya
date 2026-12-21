@@ -1,6 +1,8 @@
 import { registerPluginVectorRuntimeFactory } from '../../plugin-registry/pluginVectorRuntimeFactory';
 import { resolveRegisteredPluginDataRoot } from '../../plugin-registry/pluginDataRoot';
+import { deactivateStaleBackendPluginClis } from '../../plugin-registry/pluginCliInvocationRuntime';
 import {
+  beginBackendPluginRuntimeShutdown,
   hasActiveBackendPluginWork,
   stopBackendPluginRuntimeEffects,
 } from '../../plugin-registry/runtimeEffectRuntime';
@@ -339,8 +341,13 @@ export class BackendRuntimeOwner {
     });
     const schemaWorkStopped = this.services?.schemaWorker.stop();
     const startupMaintenanceStopped = this.serviceInitializer.stopStartupMaintenance();
+    // 暂存更新中的 CLI 会随下载 owner 的 stop 信号取消，必须在此之前先关闭插件发布。
+    // CLI 与 HTTP、命令一同收尾。启动时即接收失败，不能挂到后面再捕获。
+    const pluginClisStopped = stopStage('插件 CLI', async () => {
+      beginBackendPluginRuntimeShutdown();
+      await deactivateStaleBackendPluginClis([]);
+    });
     const pluginRemoteWorkStopped = this.pluginRemoteWork?.stop();
-    const pluginTasksStopped = stopBackendPluginRuntimeEffects();
     const modelSynchronizationStopped = this.providerModelSynchronization?.stop();
     await stopStage('API服务器', () => this.apiServer.stop());
     await stopStage('启动维护', async () => {
@@ -386,9 +393,9 @@ export class BackendRuntimeOwner {
     // 两类 App owner 已经收口后再停 worker，避免退出期间后台 owner 交叉产生新工作。
     await stopStage('字段管理线程', async () => { await schemaWorkStopped; });
     await stopStage('后台任务队列', () => QueueManager.getInstance().shutdown());
-    const pluginsStopped = await stopStage('插件运行资源', async () => {
-      await pluginTasksStopped;
-    });
+    // 未能确认 CLI 已收尾时不能移除它仍在使用的资源，由后续注册表收口重试。
+    const pluginsStopped = await pluginClisStopped
+      && await stopStage('插件运行资源', stopBackendPluginRuntimeEffects);
 
     // 冷态不会创建进程；启动中的进程结算并收口后才允许后端退出。
     if (this.vectorRuntime) {

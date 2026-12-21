@@ -19,7 +19,7 @@ import {
 } from '@app/schemas/commands';
 import {
   CommandArtifactInstanceIdSchema,
-  COMMAND_MAXIMUM_ACTIVE_EXECUTIONS,
+  COMMAND_MINIMUM_ACTIVE_EXECUTION_LIMIT,
   type CommandOutputArtifactOwner,
   type CommandRunnerProcessControl,
   type CommandRunnerProcessForkOptions,
@@ -808,13 +808,13 @@ describe('createPrewarmedCommandRunnerProcessPort', () => {
     await portTerminal.dispose();
   });
 
-  it('handles 4-concurrent burst (COMMAND_MAXIMUM_ACTIVE_EXECUTIONS = 4) with strict single-spare cap and isolated outputs', async () => {
+  it('handles 4-concurrent burst (COMMAND_MINIMUM_ACTIVE_EXECUTION_LIMIT = 4) with strict single-spare cap and isolated outputs', async () => {
     // 1) 同 tick 同步 4 并发突发：1 warm hit + 3 cold misses，且微任务合并后仅补位 1 个备用载体。
     const syncInner = createFakeInnerPort();
     const syncPrewarmed = createPrewarmedCommandRunnerProcessPort(syncInner.port);
     syncPrewarmed.warmUp();
     requireInstance(syncInner.instances, 0).emitReady();
-    const syncControls = Array.from({ length: COMMAND_MAXIMUM_ACTIVE_EXECUTIONS }, () => (
+    const syncControls = Array.from({ length: COMMAND_MINIMUM_ACTIVE_EXECUTION_LIMIT }, () => (
       syncPrewarmed.fork({
         onMessage() {},
         onDiagnostic() {},
@@ -827,7 +827,7 @@ describe('createPrewarmedCommandRunnerProcessPort', () => {
       control.send(createStartRequest(createIdentity(), `echo sync-burst-${index}`))
     )));
     await flushMicrotasks();
-    expect(syncInner.instances).toHaveLength(COMMAND_MAXIMUM_ACTIVE_EXECUTIONS + 1);
+    expect(syncInner.instances).toHaveLength(COMMAND_MINIMUM_ACTIVE_EXECUTION_LIMIT + 1);
     expect(requireInstance(syncInner.instances, 4).forkOptions).toEqual({ emitReady: true });
     expect(syncPrewarmed.readMetrics()).toMatchObject({
       warmHits: 1,
@@ -844,7 +844,7 @@ describe('createPrewarmedCommandRunnerProcessPort', () => {
     const ownerGenerationId = CommandOwnerGenerationIdSchema.parse(`command_owner_${randomUUID()}`);
     const owner = createLocalCommandExecutionOwner({
       generationId: ownerGenerationId,
-      maximumActiveExecutions: COMMAND_MAXIMUM_ACTIVE_EXECUTIONS,
+      maximumActiveExecutions: COMMAND_MINIMUM_ACTIVE_EXECUTION_LIMIT,
       createProcessHandle: () => CommandProcessHandleSchema.parse(`command_process_${randomUUID()}`),
     });
 
@@ -853,7 +853,7 @@ describe('createPrewarmedCommandRunnerProcessPort', () => {
 
     const artifactPort = createFileCommandOutputArtifactPort({ storageRoot: root });
     const identities = Array.from(
-      { length: COMMAND_MAXIMUM_ACTIVE_EXECUTIONS },
+      { length: COMMAND_MINIMUM_ACTIVE_EXECUTION_LIMIT },
       () => createIdentity(ownerGenerationId),
     );
     const startPromises = identities.map((identity, index) => {
@@ -879,18 +879,18 @@ describe('createPrewarmedCommandRunnerProcessPort', () => {
     // 等待全部 4 条命令各自完成 output session 创建并向各自 runner 发出 startRequest。
     await vi.waitFor(() => {
       const sentCount = inner.instances.filter(item => item.sent.length === 1).length;
-      expect(sentCount).toBe(COMMAND_MAXIMUM_ACTIVE_EXECUTIONS);
+      expect(sentCount).toBe(COMMAND_MINIMUM_ACTIVE_EXECUTION_LIMIT);
     });
     await flushMicrotasks();
 
     // 4 条并发执行 + 严格 1 个补位备用载体 = 共 5 个实例。
-    expect(inner.instances).toHaveLength(COMMAND_MAXIMUM_ACTIVE_EXECUTIONS + 1);
+    expect(inner.instances).toHaveLength(COMMAND_MINIMUM_ACTIVE_EXECUTION_LIMIT + 1);
     const refilledSpare = inner.instances.find(item => item.sent.length === 0);
     expect(refilledSpare?.forkOptions).toEqual({ emitReady: true });
     const metrics = prewarmed.readMetrics();
     expect(metrics.warmHits).toBe(1);
     expect(metrics.warmHits + metrics.bootingHits + metrics.misses).toBe(
-      COMMAND_MAXIMUM_ACTIVE_EXECUTIONS,
+      COMMAND_MINIMUM_ACTIVE_EXECUTION_LIMIT,
     );
     expect(metrics.slotState).toBe('booting');
 

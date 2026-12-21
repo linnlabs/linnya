@@ -43,15 +43,10 @@ import type {
   MarkdownToolPendingBatchOutcome,
 } from '../../../document-write/definitions/markdownDocumentWrite';
 import { countDocumentTextUnits } from '@linnya/markdown-document-core/document-text-units';
-import {
-  assertMarkdownDocumentBlockIdentities,
-  parseMarkdownDocJson,
-  validateMarkdownDocJson,
-  type MarkdownDocJson,
-} from '../../../normalization/runtime';
-import { MarkdownDocumentContentError } from '../../definitions/markdownDocumentContentError';
-
-import { prepareDocumentVersion } from '../../functions/prepareDocumentVersion';
+import type { MarkdownDocJson } from '../../../normalization/runtime';
+import { readStoredMarkdownContent, rememberSavedEditorContent } from './readStoredMarkdownContent';
+import type { MarkdownRootEdit } from '@app/schemas';
+import { prepareDocumentVersion, prepareEditorRootEdit } from '../../functions/prepareDocumentVersion';
 
 export class MarkdownDocumentService {
   private db: Database.Database;
@@ -165,8 +160,7 @@ export class MarkdownDocumentService {
       if (hasIncomingImageAssets && !getMarkdownImageOwnership(this.db)) {
         throw new Error('Markdown image ownership port is not bound to this database.');
       }
-      assertMarkdownDocumentReferenceIdentities(documentContent);
-      const incomingReferences = collectMarkdownDocumentReferences(documentContent);
+      const incomingReferences = assertMarkdownDocumentReferenceIdentities(documentContent);
       if (incomingReferences.length && !getMarkdownDocumentReferences(this.db)) throw new Error('Markdown document reference port is not bound to this database.');
       const retainedReferences = this.readRetainedDocumentReferences(nodeId, incomingReferences);
       const now = Date.now();
@@ -219,19 +213,17 @@ export class MarkdownDocumentService {
     if (!version) {
       throw new Error(`Document not found: ${documentNodeId}`);
     }
-    let raw: unknown;
-    try {
-      raw = JSON.parse(version.content_json);
-    } catch (error: unknown) {
-      throw new MarkdownDocumentContentError('unreadable', documentNodeId, error);
-    }
-    try {
-      const document = validateMarkdownDocJson(parseMarkdownDocJson(raw));
-      assertMarkdownDocumentBlockIdentities(document);
-      return document;
-    } catch (error: unknown) {
-      throw new MarkdownDocumentContentError('invalid_format', documentNodeId, error);
-    }
+    return readStoredMarkdownContent(version);
+  }
+
+  getEditorSnapshot(documentId: string) {
+    // 跨连接的写入也不能夹在正文与待审清单之间。拿到原始行后先结束读事务，再做耗时的正文解析。
+    const { version, pendings } = this.db.transaction(() => {
+      const version = this.getLatestVersion(documentId);
+      if (!version) throw new Error(`Document not found: ${documentId}`);
+      return { version, pendings: this.getPendingRevisions(documentId) };
+    }).deferred();
+    return { content: readStoredMarkdownContent(version, this.db), versionNumber: version.version_number, pendings };
   }
 
   /**
@@ -300,13 +292,30 @@ export class MarkdownDocumentService {
   saveEditorDocument(documentId: string, content: unknown) {
     return this.runInTransaction(() => {
       const previous = this.getLatestVersion(documentId);
-      const prepared = prepareDocumentVersion(content);
-      if (previous?.content_json === prepared.normalizedContentJson) {
-        return { version: previous, previous, changed: false };
-      }
-      const { version } = this.updateDocumentInternal(documentId, prepared);
-      return { version, previous, changed: true };
+      return this.persistEditorVersion(documentId, previous, prepareDocumentVersion(content));
     });
+  }
+
+  /** 旧正文只从同一写事务中的最新版本取，不能用调用方传入的其余块代替。 */
+  saveEditorRootEdit(edit: MarkdownRootEdit) {
+    return this.runInTransaction(() => {
+      const previous = this.getLatestVersion(edit.documentId);
+      if (!previous) throw new Error(`Document not found: ${edit.documentId}`);
+      if (previous.version_number !== edit.expectedVersionNumber || this.getPendingRevisions(edit.documentId).length) return null;
+      const prepared = prepareEditorRootEdit(readStoredMarkdownContent(previous, this.db), edit);
+      return prepared && this.persistEditorVersion(edit.documentId, previous, prepared);
+    });
+  }
+
+  private persistEditorVersion<T extends MarkdownDocumentVersion | null>(
+    documentId: string, previous: T, prepared: ReturnType<typeof prepareDocumentVersion>,
+  ) {
+    if (previous?.content_json === prepared.normalizedContentJson) {
+      return { version: previous, previous, changed: false, documentContent: prepared.documentContent };
+    }
+    const { version } = this.updateDocumentInternal(documentId, prepared);
+    rememberSavedEditorContent(this.db, prepared.normalizedContentJson);
+    return { version, previous, changed: true, documentContent: prepared.documentContent };
   }
 
   // ========== Block 附加数据一致性约束 ==========

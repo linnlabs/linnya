@@ -183,8 +183,9 @@ async function createVerifiedAssetFixture() {
 describe('DeepSeek 默认 route 的图片 materialization 业务闭环', () => {
   it('真实三种图片经资产核验进入 LlmCaller，保留 user/tool 顺序；资产损坏不产生第二次 Provider 请求', async () => {
     const fixture = await createVerifiedAssetFixture();
-    const attempt = createAttempt(fixture.assets.map(asset => asset.reference));
-    expect(attempt.admissionEvidence.attachments.map(image => image.estimatedTokens)).toEqual([1024, 1024, 1024]);
+    const refs = fixture.assets.map(asset => asset.reference);
+    const attempt = createAttempt([...refs, { ...refs[0], id: 'repeated-in-tool' }]);
+    expect(attempt.admissionEvidence.attachments.map(image => image.estimatedTokens)).toEqual([1024, 1024, 1024, 1024]);
     const requests: CanonicalInferenceRequest[] = [];
     const inferencePort: CanonicalInferencePort = {
       async *stream(request) {
@@ -220,13 +221,18 @@ describe('DeepSeek 默认 route 的图片 materialization 业务闭环', () => {
     const [userImage, ...toolImages] = fixture.assets.map(asset => ({
       type: 'image', media_type: asset.reference.mediaType, bytes: asset.bytes,
     }));
-    expect(requests[0]?.messages.find(message => message.role === 'user')).toEqual({
+    const user = requests[0]?.messages.find(message => message.role === 'user');
+    const tool = requests[0]?.messages.find(message => message.role === 'tool');
+    expect(user).toEqual({
       role: 'user', content: [{ type: 'text', text: '对比用户图片与工具截图。' }, userImage],
     });
-    expect(requests[0]?.messages.find(message => message.role === 'tool')).toEqual({
+    expect(tool).toEqual({
       role: 'tool', tool_call_id: 'read-image',
-      content: [{ type: 'text', text: '图片已读取。' }, ...toolImages],
+      content: [{ type: 'text', text: '图片已读取。' }, ...toolImages, userImage],
     });
+    // 保留两个位置的同时，传到推理端口的字节仍来自同一份受管快照。
+    const repeated = tool?.content.filter(part => part.type === 'image')[toolImages.length];
+    expect(repeated?.bytes).toBe(user?.content.find(part => part.type === 'image')?.bytes);
     // exact equality 同时保证 Provider content 不泄露 durable id、resourceId、hash 或物理路径。
     const corrupted = fixture.assets[1];
     if (!corrupted) throw new Error('Expected a tool image fixture.');
@@ -236,6 +242,27 @@ describe('DeepSeek 默认 route 的图片 materialization 业务闭环', () => {
       metadata: { placement: 'tool_result_image', attachment_id: corrupted.reference.id },
     });
     expect(requests).toHaveLength(1);
+  });
+
+  it('同一引用在工具再次出现仍占预算，第二处身份不符时准确标记工具位置', async () => {
+    const fixture = await createVerifiedAssetFixture();
+    const ref = fixture.assets[0].reference;
+    const materializer = createWorkspaceLlmInputMaterializer({
+      profileRegistry: registry,
+      workspaceResolver: fixture.resolver,
+    });
+    await expect(materializer.materialize(createAttempt([ref, ref], 2087))).rejects.toMatchObject({
+      errorCode: LLM_IMAGE_INPUT_ERROR_CODES.CONTEXT_BUDGET_EXCEEDED,
+      metadata: { actual_value: 2088 },
+    });
+    await expect(materializer.materialize(createAttempt([ref, { ...ref, sha256: '0'.repeat(64) }]))).rejects.toMatchObject({
+      errorCode: LLM_IMAGE_INPUT_ERROR_CODES.ATTACHMENT_INTEGRITY_FAILED,
+      message: 'Workspace image resolution failed: durable_ref_mismatch',
+      metadata: {
+        attachment_id: ref.id, resource_id: ref.resourceId, placement: 'tool_result_image',
+        message_index: 2, attachment_index: 0,
+      },
+    });
   });
 
   it('声明尺寸通过 route 门禁仍须核验实际图片，不能只信 durable ref 与资产账本', async () => {

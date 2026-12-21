@@ -23,6 +23,7 @@ import {
   decodeBackendRendererRequestValue,
   encodeBackendRendererRequestValue,
 } from '../functions/backendRendererRequestValueCodec';
+import { planMarkdownTransfer } from '../functions/markdownDocumentPages';
 
 export function createBackendRendererRequestRpcGateway(input: {
   readonly rpc: Pick<AppServerRpcPeer, 'request'>;
@@ -44,7 +45,9 @@ export function createBackendRendererRequestRpcGateway(input: {
     async invoke(channel, args, options) {
       const operationId = createOperationId();
       const token = createToken();
-      let inlineValues = shouldUseBackendRendererRequestMailbox(args)
+      options?.signal?.throwIfAborted();
+      const markdown = args.length === 1 ? planMarkdownTransfer(channel, 'request', args[0]) : undefined;
+      let inlineValues = markdown || shouldUseBackendRendererRequestMailbox(args)
         ? null
         : args.map(encodeBackendRendererRequestValue);
       if (inlineValues
@@ -59,6 +62,8 @@ export function createBackendRendererRequestRpcGateway(input: {
             token,
             channel,
             args,
+            markdown,
+            signal: options?.signal,
           });
         }
         options?.signal?.throwIfAborted();
@@ -86,6 +91,8 @@ export function createBackendRendererRequestRpcGateway(input: {
             root: input.mailboxRoot,
             operationId,
             token,
+            expectedChannel: channel,
+            signal: options?.signal,
           });
       } finally {
         await cleanupBackendRendererRequestMailbox({

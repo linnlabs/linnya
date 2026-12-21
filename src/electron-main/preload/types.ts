@@ -59,7 +59,7 @@ export type DuplicateNodeArgs = { nodeId: string };
 export type MoveNodeArgs = { nodeId: string; newParentId?: string | null };
 export type InspectNodeTransferArgs = WorkspaceNodeTransferRequest;
 export type TransferNodeArgs = WorkspaceNodeTransferRequest;
-export type ReadDocumentArgs = { documentId: string };
+export type ReadDocumentArgs = { documentId: string; acceptJsonBytes?: true };
 export type SaveDocumentArgs = { documentId: string; content: unknown };
 export type SetPendingRevisionsBatchArgs = {
   documentId: string;

@@ -134,7 +134,7 @@ Core 和具体 Provider packages。
 - production → `@linnlabs/linnkit-provider-ai-sdk/conformance`。
 
 `@linnlabs/linnkit` 是显式 peer dependency，本 package 只使用公开 `/ports` 和
-`/contracts`。当前 peer 为 `^0.49.0 || ^0.50.0`，开发与 Host 装配使用同一精确版本。
+`/contracts`。当前 peer 为 `^0.49.0 || ^0.50.0 || ^0.51.0 || ^0.52.0`，开发与 Host 装配使用同一精确版本。
 `ai`、`@ai-sdk/provider`、全部 language Provider
 package、OpenRouter 官方 package 和经过审核的 `ai-sdk-ollama` community package 是本
 package 的精确直接依赖；根应用不再替它拥有这些版本。Embedding、Image
@@ -199,6 +199,8 @@ Provider 请求，保留 `terminal_event_received=false`，不补发终态。收
 
 Google 当前固定 `4.0.94`。后续补丁的 Gemini 4 长输出自动续请求没有关闭开关，与当前单 attempt 的单请求合同不同；升级前需单独审核预算、审计与取消语义，不能作为普通补丁自动跟进。
 
+该版本的图片编码会把字节逐段展开成字符。仅对 Google Generative AI capability，用户与工具图片在投影时使用 AI SDK 公开的 `convertDataContentToBase64String`，通过标准 `file.data` 传入。一次投影内同一字节对象只编码一次，各位置和媒体类型仍由原消息决定。升级时复查上游的 Node 原生编码路径和多图峰值。
+
 升级一个已有 Provider package 时：
 
 1. 只修改本 package manifest 中对应的精确版本；如果 factory API 改变，只修改 [工厂表](./src/providers/factoryRegistry.ts) 中对应的构造钩子；
@@ -230,6 +232,40 @@ package，不构成退回通用 codec 的理由。
 
 模型目录更新不修改本 package factory；Provider
 package 更新也不修改 Host 的模型资料、onboarding、Linnkit 或 Agent 语义。
+
+### 长历史的文字投影
+
+用户和助手各自只有一个非空文字块、且没有 Provider continuation 时，向 SDK 传原文字串。
+消息级缓存断点保持在同一位置。多段、空文字、推理、工具和需要续接的内容仍按块投影。
+SDK 会过滤块数组中的空文字，不能把空串和单个空文字块当作等价输入。
+有图请求只改写需要文件处理的用户消息，纯文字历史不再为替换图片引用复制一遍。
+
+### 大图请求的传输边界
+
+OpenAI Chat、OpenAI Responses、OpenAI-compatible Chat、DeepSeek Chat 和 Anthropic Messages
+的流式调用在图片累计达到 1 MiB 时使用 SDK `wrapStream` 与该次调用独有的 `fetch`。只对上游直接
+写入 Base64 的内联图片传入短引用，SDK 仍决定所有字段、顺序、转义和图片位置。OpenAI Chat 的
+工具结果保留上游文本编码，兼容 Chat 的工具图片仍需显式 `tool_result_image` 准入。
+
+发送前逐一核对引用和顺序。只有 Host 在创建注册表时明确保证 `immutable_image_bytes`，
+且使用默认 Node Fetch，才会在本次调用的 Undici dispatcher 中按需生成正文。
+此时输入已经是本次调用的只读快照，调用方在整个调用结束前不得修改或转移缓冲区。
+同一视图出现在多个位置时逐次编码，不保留编码后的整图，也不跨请求缓存图片。
+Content-Length 由 UTF-8 正文长度和逐图含填充的 Base64 长度相加得到。每次 POST 都从头按需读取，
+AI SDK 每块最多编码 48 KiB 原图，输出最多 64 KiB 的 Base64，只有尾块允许填充。
+较小的块减少并发上传时重叠的临时字节，代价是单路写入次数增加。网络层负责背压，编码和写入仍会产生临时字节。
+Fetch 继续处理跳转、凭据和取消。307、308 保留 POST 时重新编码，改为 GET 后不再附加正文。
+请求只在本次 dispatch 交付字节，不修改全局 dispatcher，也不落盘。
+
+Host 未提供只读保证时需要固定输入快照。自行注入 fetch 时还可以克隆、预读和重发标准 Request。
+此时仍将同一视图封存一次为原生 Blob，原图分块最多 60 KiB，编码后最多 80 KiB。
+替换图片后的 SDK JSON 达到 1 MiB 时，单次组装复用 80 KiB 的 ASCII 暂存区，Blob 只复制有效区间。
+调整 Node、回收策略或传输方式时，应同时复测首发、连续上传和批间空闲回落。
+引用不进入网络、日志、历史或结果中的请求体。
+图片数或顺序与 SDK 产物不一致时，必须在网络调用前失败。小请求与未验证的能力沿用 SDK 默认传输。
+
+上游 `postJsonToApi` 仍一次性生成整段字符串。升级时应复查图片拼装行为和序列化接口，若上游支持分段
+序列化，优先删除这层适配。验收须对比原生正文的字节、并发隔离、重放、取消和流终态。
 
 ### 上游升级边界
 

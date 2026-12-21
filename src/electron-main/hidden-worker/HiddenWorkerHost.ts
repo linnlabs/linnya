@@ -280,13 +280,10 @@ export class HiddenWorkerHost<TRequest, TResponse> {
             `threshold=${this.maxConsecutiveTimeouts} forcing dispose`,
           );
           this.consecutiveTimeouts = 0;
-          this.handleWorkerUnavailable(
+          this.failWorker(
             workerWindow,
             new Error(`Hidden worker hung: ${this.workerId}, ${timeoutCount} consecutive timeouts.`),
           );
-          if (!isWindowDestroyed(workerWindow)) {
-            workerWindow.close();
-          }
           return;
         } else {
           this.scheduleIdleClose();
@@ -353,11 +350,7 @@ export class HiddenWorkerHost<TRequest, TResponse> {
     if (!win || isWindowDestroyed(win)) {
       return;
     }
-    const error = new Error(`Hidden worker invalidated: ${this.workerId}, ${reason}`);
-    this.handleWorkerUnavailable(win, error);
-    if (!isWindowDestroyed(win)) {
-      win.close();
-    }
+    this.failWorker(win, new Error(`Hidden worker invalidated: ${this.workerId}, ${reason}`));
   }
 
   async dispose(): Promise<void> {
@@ -399,9 +392,9 @@ export class HiddenWorkerHost<TRequest, TResponse> {
     });
 
     this.workerWindow = workerWindow;
-    this.attachLifecycle(workerWindow);
-
+    // 先让 ready 监听拿到进程退出原因，再由长期监听关闭窗口。
     const readyPromise = this.waitForWorkerReady(workerWindow);
+    this.attachLifecycle(workerWindow);
     try {
       // load 与 ready 必须从一开始就共同被等待。若 loadFile 先失败后窗口关闭，
       // 独立的 ready Promise 会再次 reject，形成未处理的生命周期异常。
@@ -426,8 +419,8 @@ export class HiddenWorkerHost<TRequest, TResponse> {
       if (this.workerWindow === workerWindow) {
         this.workerWindow = null;
       }
-      this.detachLifecycle(workerWindow);
-      if (!workerWindow.isDestroyed()) {
+      // ready 前进程退出/窗口关闭已由生命周期先行失效并回收；仍持有记录时才由这里兜底关闭。
+      if (this.detachLifecycle(workerWindow) && !workerWindow.isDestroyed()) {
         workerWindow.close();
       }
       throw toError(error);
@@ -501,7 +494,7 @@ export class HiddenWorkerHost<TRequest, TResponse> {
       this.logger.warn(
         `hidden_worker.id=${this.workerId} crashed reason=${crashDetails.reason} exitCode=${crashDetails.exitCode}`,
       );
-      this.handleWorkerUnavailable(
+      this.failWorker(
         workerWindow,
         new Error(`Hidden worker renderer exited: ${this.workerId}, ${crashDetails.reason}`),
       );
@@ -531,10 +524,10 @@ export class HiddenWorkerHost<TRequest, TResponse> {
     this.lifecycleMap.set(workerWindow, record);
   }
 
-  private detachLifecycle(workerWindow: HiddenWorkerBrowserWindowLike): void {
+  private detachLifecycle(workerWindow: HiddenWorkerBrowserWindowLike): boolean {
     const record = this.lifecycleMap.get(workerWindow);
     if (record == null) {
-      return;
+      return false;
     }
     if (!workerWindow.isDestroyed()) {
       try {
@@ -552,6 +545,7 @@ export class HiddenWorkerHost<TRequest, TResponse> {
       }
     }
     this.lifecycleMap.delete(workerWindow);
+    return true;
   }
 
   private handleWorkerUnavailable(workerWindow: HiddenWorkerBrowserWindowLike, error: Error): void {
@@ -563,6 +557,15 @@ export class HiddenWorkerHost<TRequest, TResponse> {
     const cachedWebContents = record?.webContents ?? null;
     this.rejectPendingRequestsForSender(cachedWebContents, error);
     this.detachLifecycle(workerWindow);
+  }
+
+  /** 失效后回收窗口：沿用 handleWorkerUnavailable 的拒绝、清计时与解除监听，再关事件所属且仍存活的窗口。 */
+  private failWorker(workerWindow: HiddenWorkerBrowserWindowLike, error: Error): void {
+    this.handleWorkerUnavailable(workerWindow, error);
+    // 渲染进程退出后 webContents 可能已销毁，但窗口仍然存活。
+    if (!workerWindow.isDestroyed()) {
+      workerWindow.close();
+    }
   }
 
   private rejectPendingRequestsForSender(sender: HiddenWorkerWebContentsLike | null, error: Error): void {
@@ -598,10 +601,7 @@ export class HiddenWorkerHost<TRequest, TResponse> {
       }
       const offendingWorker = this.findWorkerBySender(event.sender);
       if (offendingWorker != null) {
-        this.handleWorkerUnavailable(offendingWorker, protocolError);
-        if (!isWindowDestroyed(offendingWorker)) {
-          offendingWorker.close();
-        }
+        this.failWorker(offendingWorker, protocolError);
       }
       return;
     }

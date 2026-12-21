@@ -37,14 +37,12 @@ export function createWorkspaceLlmImageResolver(params: {
         }));
       } catch (error: unknown) {
         if (!(error instanceof WorkspaceVerifiedImageError)) throw error;
-        const reference = references[error.requestIndex];
         throw new WorkspaceLlmImageResolutionError(
           error.code === 'unavailable'
             ? 'attachment_unavailable'
             : 'attachment_integrity_failed',
           error.failure,
-          reference.id,
-          reference.resourceId,
+          error.requestIndex,
         );
       }
     },

@@ -1,3 +1,4 @@
+import { getRootBlockNodeViewLifecycleEntry } from '../state/nodeViewLifecycle'
 import type { RenderVirtualizationOwner } from '../definitions/renderVirtualizationOwner'
 import {
   getRootBlockRuntimeRegistry,
@@ -8,6 +9,11 @@ import {
 export type {
   RootBlockRuntimeHandle,
   RootBlockRuntimeRegistryOwner,
+}
+
+/** 离屏批注也有定位外壳。只借用当前节点，换窗后要按身份重新查询。 */
+export function getMountedRootBlockElement(blockId: string, owner: RenderVirtualizationOwner): HTMLElement | null {
+  return getRootBlockNodeViewLifecycleEntry(blockId, owner)?.dom ?? null
 }
 
 export interface RootBlockRuntimeSubscriptionOptions {

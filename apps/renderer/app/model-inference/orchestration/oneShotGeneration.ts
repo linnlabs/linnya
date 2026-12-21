@@ -184,6 +184,7 @@ async function executeOneShot<P extends OneShotPurpose>(
     if (signal?.aborted) throw createAbortError();
 
     response = await apiFetch(`${baseUrl}${ONE_SHOT_GENERATION_PATH}`, {
+      longStream: true,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),

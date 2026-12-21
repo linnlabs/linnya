@@ -55,8 +55,8 @@ export function createWorkspaceTreeLoader(state: WorkspaceTreeLoaderState): Work
       );
       await Promise.all(expandedChildren.map(loadNodeChildren));
     } catch (error: unknown) {
+      // 中文说明：保留原 children（未加载仍为 null），区分读取失败与真实空目录，便于后续展开或批量导出重试。
       console.error(`[WorkspaceTreeLoader] Failed to load children for node ${node.id}:`, error);
-      state.patchNode(node, { children: [] });
     } finally {
       state.patchNode(node, { isLoading: false });
     }

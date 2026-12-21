@@ -31,6 +31,12 @@
                 <slot name="title-extra" />
               </div>
             </div>
+            <div
+              v-if="$slots['header-actions']"
+              class="modal-header-actions"
+            >
+              <slot name="header-actions" />
+            </div>
             <IconButton
               :label="closeLabel"
               size="md"

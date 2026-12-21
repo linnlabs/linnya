@@ -7,3 +7,10 @@ it('keeps safe HTTP status and classifies server preadmission errors without exp
   expect(clientTransportNotice({ source: 'client', kind: 'network', error: new Error('secret') })).toEqual({ error_kind: 'connection' });
   expect(clientTransportNotice({ source: 'server', event: createSSETransportErrorEvent('id', 'conv', 'transport-only', 'sensitive provider failure', { execution_id: 'execution' }) })).toEqual({ error_kind: 'http' });
 });
+
+it('maps the runtime compatibility rejection to its safe reason code', () => {
+  expect(clientTransportNotice({
+    source: 'client', kind: 'http', error: new Error('secret'),
+    errorCode: 'RUN_RUNTIME_INCOMPATIBLE', details: { status: 409, body: 'secret' },
+  })).toEqual({ error_kind: 'http', http_status: 409, reason_code: 'run_runtime_incompatible' });
+});

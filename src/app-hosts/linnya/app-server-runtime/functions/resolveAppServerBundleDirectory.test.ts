@@ -16,6 +16,7 @@ function createRuntimeDirectory(packaged: boolean): { root: string; main: string
   fs.mkdirSync(main, { recursive: true });
   fs.writeFileSync(path.join(main, 'app-server-entry.cjs'), '');
   fs.writeFileSync(path.join(main, 'app-server-backend.cjs'), '');
+  fs.writeFileSync(path.join(main, 'app-server-font-scan.cjs'), '');
   return { root, main };
 }
 
@@ -31,6 +32,10 @@ describe('resolveAppServerBundleDirectory', () => {
       resourcesPath: runtime.root,
       developmentMainBundleDirectory: '/ignored/dist/main',
     })).toBe(runtime.main);
+    fs.rmSync(path.join(runtime.main, 'app-server-font-scan.cjs'));
+    expect(() => resolveAppServerBundleDirectory({
+      packaged: true, resourcesPath: runtime.root, developmentMainBundleDirectory: runtime.main,
+    })).toThrow('app-server-font-scan.cjs');
   });
 
   it('开发态沿用真实 dist/main，并在缺少 sidecar 产物时阻断启动', () => {

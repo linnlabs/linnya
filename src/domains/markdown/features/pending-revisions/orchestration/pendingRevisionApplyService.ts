@@ -1,13 +1,15 @@
 import { createDefaultMarkdownDocument } from '../../document-lifecycle';
 import { importPendingMarkdownRootBlock } from './importPendingMarkdownRootBlock';
 import { preparePendingReplacements } from './preparePendingReplacements';
+import { projectRemainingListMarkdown } from '../functions/markdownPreviewBlocks';
 import {
+  assertRevisionFreeBaseline,
   prepareEditorRevisionCommit,
   remainingRevisionMetadata,
   finalizeResolvedRevisionBaseline,
   promotePendingInserts,
 } from '../functions/prepareEditorRevisionCommit';
-import type { MarkdownRevisionCommit, MarkdownRevisionSnapshot } from '@app/schemas';
+import type { MarkdownRevisionCommit, MarkdownRevisionSnapshot, MarkdownRootEdit } from '@app/schemas';
 import { projectMarkdownEditorPendingRevisions } from '../functions/projectMarkdownEditorPendingRevisions';
 import { assertMarkdownRevisionExpectation } from '../functions/assertMarkdownRevisionExpectation';
 /**
@@ -35,6 +37,7 @@ import {
   applyAcceptedPendingsToDocument,
   applyRejectedPendingsToDocument,
   isMarkdownDocJson,
+  parsePendingMetadata,
 } from '../functions/pendingRevisionApplyRules';
 
 type CommittedMarkdownRevision = MarkdownRevisionSnapshot & { content: MarkdownDocJson };
@@ -52,10 +55,34 @@ export class PendingRevisionApplyService {
     private readonly importer: MarkdownImporter = importMarkdownToDocJson
   ) {}
 
+  /** 单块编辑复用已验证的旧块。数据库读取、跨块校验和更新在同一个同步事务中完成。 */
+  commitRootEdit(
+    request: MarkdownRootEdit,
+    checkSnapshot: (snapshot: CommittedMarkdownRevision, contentJson: string) => void,
+    onChange?: (before: number, after: number) => void,
+  ) {
+    const { rootIndex } = request;
+    return this.markdownService.runInTransaction(() => {
+      const saved = this.markdownService.saveEditorRootEdit(request);
+      if (!saved) return { status: 'stale' } as const;
+      const root = saved.documentContent.content[rootIndex];
+      const versionNumber = saved.version.version_number;
+      // 这些检查也在事务内，未通过时连同引用、图片投影和版本一起撤销。
+      assertRevisionFreeBaseline(saved.documentContent);
+      checkSnapshot({ content: saved.documentContent, versionNumber, pendingRevisions: [] }, saved.version.content_json);
+      if (saved.changed) onChange?.(saved.previous.version_number, versionNumber);
+      return { status: 'saved', versionNumber, root } as const;
+    });
+  }
+
   /** Editor 保存、块决策和文档决策共用一个带版本校验的提交入口。 */
   async commitEditorRevision(
     request: MarkdownRevisionCommit,
     onChange?: (before: number, after: number) => void,
+    options?: {
+      readonly signal?: AbortSignal;
+      readonly checkSnapshot?: (snapshot: CommittedMarkdownRevision, contentJson?: string) => void;
+    },
   ): Promise<CommittedMarkdownRevision> {
     const initial = this.readInitial(request);
     const initialDoc = initial.document;
@@ -71,6 +98,7 @@ export class PendingRevisionApplyService {
             document: baseline,
             pendings: replaced,
             importer: this.importer,
+            signal: options?.signal,
             hydrateReferences: (content, metadata) =>
               this.markdownService.hydratePendingDocumentReferences(content, metadata),
           })
@@ -81,24 +109,25 @@ export class PendingRevisionApplyService {
       { readonly markdown: string; readonly metadata: PendingRevisionMetadata }
     >();
     if (decision?.mode === 'resolve' && decision.remainingMarkdown !== null) {
-      const imported = await importPendingMarkdownRootBlock(
-        decision.remainingMarkdown,
-        this.importer
-      );
-      for (const pending of selected)
-        remaining.set(
-          pending.id,
-          this.markdownService.prepareRemainingReferenceRevision(
-            request.documentId,
-            baseline,
-            pending,
-            { type: 'doc', content: imported ? [imported] : [] },
-            decision.remainingMarkdown
-          )
+      for (const pending of selected) {
+        options?.signal?.throwIfAborted();
+        const imported = await importPendingMarkdownRootBlock(
+          decision.remainingMarkdown, this.importer, parsePendingMetadata(pending.meta_json),
         );
+        const preparedRemaining = this.markdownService.prepareRemainingReferenceRevision(
+          request.documentId, baseline, pending,
+          { type: 'doc', content: imported ? [imported] : [] }, decision.remainingMarkdown,
+        );
+        remaining.set(pending.id, {
+          ...preparedRemaining,
+          markdown: projectRemainingListMarkdown(baseline, initial.pendings, pending.target_block_id, preparedRemaining),
+        });
+      }
     }
 
-    return this.commitPrepared({ request, initial, baseline, selected, decision, replaced, prepared, remaining }, onChange);
+    // 等待异步导入时窗口可能已经关闭。只在同步写事务开始之前接纳取消。
+    options?.signal?.throwIfAborted();
+    return this.commitPrepared({ request, initial, baseline, selected, decision, replaced, prepared, remaining }, onChange, options?.checkSnapshot);
   }
 
   /**
@@ -137,6 +166,7 @@ export class PendingRevisionApplyService {
       readonly remaining: ReadonlyMap<string, { readonly markdown: string; readonly metadata: PendingRevisionMetadata }>;
     },
     onChange?: (before: number, after: number) => void,
+    checkSnapshot?: (snapshot: CommittedMarkdownRevision, contentJson?: string) => void,
   ): CommittedMarkdownRevision {
     const { request, baseline, selected, decision, replaced, prepared, remaining } = input;
     const initialVersion = input.initial.version;
@@ -202,15 +232,18 @@ export class PendingRevisionApplyService {
       });
 
       const latestVersionNumber = committed.latestVersion?.version_number ?? version.version_number;
-      // 用户接受或拒绝也会改变提议，正文版本可能保持原值。
-      if (latestVersionNumber !== version.version_number || selected.length > 0) {
-        onChange?.(version.version_number, latestVersionNumber);
-      }
-      return {
+      const snapshot = {
         content: committed.documentContent,
         pendingRevisions: projectMarkdownEditorPendingRevisions(committed.pendingRevisions),
         versionNumber: latestVersionNumber,
       };
+      // 决策可能扩展正文，也可能只更新 Pending。校验最终结果失败时，两者必须一起撤销。
+      checkSnapshot?.(snapshot, committed.latestVersion?.content_json);
+      // 用户接受或拒绝也会改变提议，正文版本可能保持原值。
+      if (latestVersionNumber !== version.version_number || selected.length > 0) {
+        onChange?.(version.version_number, latestVersionNumber);
+      }
+      return snapshot;
     });
   }
 

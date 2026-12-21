@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate as nextTurn } from 'node:timers/promises';
@@ -80,7 +80,11 @@ describe('parseFontMetadata', () => {
 
     it('同步和异步读取 .ttc collection 均保留全部 face 及相同指纹', async () => {
       const metadataList = parseFontFileMetadata(collectionFontPath);
-      expect(await readFontFileMetadata(collectionFontPath)).toEqual(metadataList);
+      const storage = new ArrayBuffer(0, { maxByteLength: statSync(collectionFontPath).size });
+      const scanned = await readFontFileMetadata(collectionFontPath, storage);
+      // 目录扫描结束立即交还空间，所有字面仍应能独立使用。
+      storage.resize(0);
+      expect(scanned).toEqual(metadataList);
 
       expect(metadataList.length).toBeGreaterThan(1);
       metadataList.forEach((metadata, faceIndex) => {

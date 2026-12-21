@@ -19,6 +19,7 @@ export interface WindowClosePreparationHostPorts {
 export interface WindowClosePreparationHost {
   markRendererReady(message: WindowCloseRendererReadyMessage): void;
   invalidateRenderer(): void;
+  rendererLoadFailed(): void;
   resolvePreparation(message: WindowClosePreparationResultMessage): void;
   rendererUnavailable(): void;
   prepare(): Promise<void>;

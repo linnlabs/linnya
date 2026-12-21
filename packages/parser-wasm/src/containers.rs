@@ -2,12 +2,11 @@ use std::borrow::Cow;
 
 /// CommonMark 块级容器前缀。
 ///
-/// 仅用于在解析阶段追踪围栏代码块与缩进代码块的相对缩进和退出边界，
-/// 不改变对外输出的平铺 `BlockEvent` 结构。
+/// 内容列宽决定后续行能否留在容器内，层级决定平铺 `BlockEvent` 中的列表关系。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Container {
     BlockQuote,
-    ListItem(usize),
+    ListItem { indent: usize, level: u8 },
 }
 
 /// 按 CommonMark §2.2 四列 tab stop 追踪行内列位置，确保跨多层容器剥离缩进时
@@ -175,7 +174,7 @@ pub(crate) fn match_containers_with_first_quote<'a>(
                 }
                 consumed
             }
-            Container::ListItem(required) => cursor.try_consume_list_indent(*required),
+            Container::ListItem { indent, .. } => cursor.try_consume_list_indent(*indent),
         };
         if !ok {
             break;
@@ -239,6 +238,23 @@ pub(crate) struct ParsedListItem<'a> {
     pub(crate) content_indent: usize,
     pub(crate) after_indent_cursor: LineCursor<'a>,
     pub(crate) content_trimmed_start: &'a str,
+}
+
+impl ParsedListItem<'_> {
+    pub(crate) fn enter(&self, containers: &mut Vec<Container>) -> u8 {
+        // 只看本行已匹配的父项。编号跨位会改变内容列宽，不会改变嵌套深度。
+        // 选段首项或旧单块修订没有父项，沿用每两列一级，后续子项从这个层级继续。
+        let parent = containers.iter().rev().find_map(|container| match container {
+            Container::ListItem { level, .. } => Some(*level),
+            Container::BlockQuote => None,
+        });
+        let level = match parent {
+            Some(level) => level.saturating_add(1),
+            None => (self.leading_cols_from_line_start / 2) as u8,
+        };
+        containers.push(Container::ListItem { indent: self.content_indent, level });
+        level
+    }
 }
 
 /// 解析列表项前缀（`-`/`*`/`+` 或 `\d+[.)]`）并按 CommonMark §5.2 计算该列表项的内容缩进列宽。

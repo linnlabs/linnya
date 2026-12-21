@@ -30,3 +30,7 @@ Browser Pretext 的 IPC DTO 由 `infrastructure/browser-pretext/protocol.ts` 中
 Slides 自动宽度 materialization 在 Backend 完成：预热与最终排版使用相同 cluster provider，Worker 的同步启发式只提供临时布局值。最终编译证据记录实际 advance source；不可用系统测量时保留 heuristic 标记。
 
 HarfBuzz 的有界 LRU 缓存保存字体单位下的 shaping 结果，按解析后的字体 face、完整 cluster 序列和 shaping 输入区分，不按字号和字距重复缓存。字号/字距通过 portable core 的 `projectFontUnitAdvances` 同源投影；字体路径只留在宿主缓存，公开结果只携带数值事实。当前字体实例未启用随字号变化的 optical sizing/variation；将来引入这类 shaping 输入时必须加入缓存身份，不能继续当作普通字号缩放。
+
+### 横向字宽的字体输入
+
+系统测量只读取 HarfBuzz 的簇位置和横向前进量。对于使用静态水平字宽、没有轮廓定位依赖的 TTC 集合，按表读取并在内存中组装仅供本测量器使用的数据。保留字面顺序、字符映射、字形编号、水平度量和替换规则，同一表只读一次。集合中任一字面需要变化轴、定位或其他布局引擎时仍使用原始文件。字体扫描、绘制、导出、嵌入与轮廓查询始终使用原字体。测量数据没有可绘制轮廓，不写磁盘，不对外提供，不用于计算字形边界或垂直排版。

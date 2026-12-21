@@ -1,4 +1,6 @@
+import { checkMarkdownSnapshot } from '../backend-renderer-requests';
 import { getMarkdownDocumentReferences, projectMarkdownReferenceContent, projectMarkdownReferencePendings, buildMarkdownReferenceReadProjection } from '../../../../domains/markdown/features/document-references';
+import { getMarkdownDocumentReferenceRuntime } from '../../application/markdown-document-references';
 import { createMarkdownDocumentStore } from '../../application/markdown-image-assets';
 import { createMarkdownImageSourceResolver, type MarkdownImageSourceContext } from '../../application/markdown-image-assets';
 import type Database from 'better-sqlite3';
@@ -75,6 +77,7 @@ function createMarkdownFileWriteProvider(params: {
   const workspaceMutation = createSqliteWorkspaceDocumentMutationPort(params.db);
   const references = getMarkdownDocumentReferences(params.db);
   if (!references) throw new Error('Markdown reference capabilities were not bound.');
+  const referenceRuntime = getMarkdownDocumentReferenceRuntime(params.db);
   const readerId = JSON.stringify([params.context.conversationId, params.context.runId]);
   const captureSnapshot = (documentId: string): MarkdownFileWriteSnapshot => projectMarkdownFileWriteSnapshot({
     content: documentStore.getDocument(documentId),
@@ -133,6 +136,7 @@ function createMarkdownFileWriteProvider(params: {
       });
       const referenced = await prepareMarkdownDocumentReferences({ port: references, readerId, sourceDocumentId: request.identity.documentId, sourceKey: snapshot.sourceKey, existingContent: documentStore.getDocument(request.identity.documentId), pendings: documentStore.getPendingRevisions(request.identity.documentId), targetText: prepared.targetText, pendingMetaByMarkdown: prepared.pendingMetaByMarkdown });
       const write = await writeMarkdownDocumentFromText({
+        checkSnapshot: checkMarkdownSnapshot,
         projectPendings: pendings => projectMarkdownReferencePendings(references, request.identity.documentId, pendings),
         projectContent: content => projectMarkdownReferenceContent(references, request.identity.documentId, content).content,
         assertReferenceBindings: () => references.assertBindings({ sourceDocumentId: request.identity.documentId, bindings: referenced.bindings }),
@@ -184,6 +188,18 @@ function createMarkdownFileWriteProvider(params: {
             source: 'tool',
           })
         );
+      }
+      // 写入会换掉正文版本，旧的读取基线随之失效。引用身份在这次提交里刚核对过，直接记到新版本上，
+      // 否则同一次运行里接着改这份文档，都要先把自己刚写的内容重读一遍。
+      if (referenced.bindings.length > 0) {
+        const writtenSnapshot = captureSnapshot(request.identity.documentId);
+        referenceRuntime.registerBindings({
+          readerId,
+          sourceDocumentId: request.identity.documentId,
+          sourceKey: writtenSnapshot.sourceKey,
+          bindings: referenced.bindings,
+          unprojectableReferenceIds: [],
+        });
       }
 
       return result;

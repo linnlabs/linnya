@@ -38,6 +38,7 @@ import presentationDirectionCardStylesheet from './tool-cards/styles/Presentatio
 import presentationInspectCardStylesheet from './tool-cards/styles/PresentationInspectCard.css?url';
 import pptPlanApprovalCardStylesheet from './tool-cards/styles/PptPlanApprovalCard.css?url';
 import slidesShellStylesheet from './styles/index.css?url';
+import slidesHistoryPreviewStylesheet from './features/presentationHistory/ui/SlidesHistoryPreview.css?url';
 import slidesReadonlyPreviewStylesheet from './features/presentationPreview/ui/PresentationReadonlyPreview.css?url';
 import elementPropertyStylesheet from './features/elementProperties/ui/ElementPropertyToolbar.css?url';
 import imageEditingStylesheet from './features/imageEditing/ui/ImageEditingControls.css?url';
@@ -109,6 +110,7 @@ const slidesStylesheets = [
   elementPropertyStylesheet,
   imageEditingStylesheet,
   slidesReadonlyPreviewStylesheet,
+  slidesHistoryPreviewStylesheet,
   slidesShellStylesheet,
   slidesDraftFailureLogStylesheet,
   sourceSelectionPromptPopoverStylesheet,

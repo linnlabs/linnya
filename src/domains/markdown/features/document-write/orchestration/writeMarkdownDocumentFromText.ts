@@ -6,15 +6,17 @@ import { alignMarkdownAnnotationComments } from '../functions/alignMarkdownAnnot
 
 import { v4 as uuidv4 } from 'uuid';
 import { generateRefId } from '../../../../../shared/utils/refIdGenerator';
-import type { PendingRevisionMetadata } from '../../pending-revisions';
-import { importPendingMarkdownRootBlock } from '../../pending-revisions';
+import {
+  importPendingMarkdownRootBlock, parsePendingMetadata, projectMarkdownEditorPendingRevisions,
+  resolvePendingOperation, type PendingRevisionMetadata,
+} from '../../pending-revisions';
 import { buildMarkdownCitationReadProjection } from '../../document-read';
 import { planMarkdownBlocks } from '../../normalization';
 import { countMarkdownTextCharacters, serializeMarkdownBlocks, type FlattenedMarkdownBlock } from '../../../shared';
 import { normalizeMarkdownCitationTokenSpelling } from '../../../../citation';
 import { planMarkdownBlockWrites } from '../functions/planMarkdownBlockWrites';
 import { planMarkdownImageWrites } from '../functions/planMarkdownImageWrites';
-import type { MarkdownImageAttrs } from '@app/schemas';
+import type { MarkdownImageAttrs, MarkdownRevisionSnapshot } from '@app/schemas';
 import { assertMarkdownWriteSourceCurrent } from '../functions/assertMarkdownWriteSourceCurrent';
 import { createMarkdownFileWriteSourceKey } from '../functions/projectMarkdownFileWriteSnapshot';
 import { MarkdownFileWriteConflictError } from '../definitions/markdownDocumentWrite';
@@ -133,6 +135,7 @@ export async function writeMarkdownDocumentFromText(params: {
     readonly meta: MarkdownAnnotationMeta;
   };
   readonly touchDocumentUpdatedAt: (documentId: string, updatedAt: number) => void;
+  readonly checkSnapshot?: (snapshot: MarkdownRevisionSnapshot) => void;
   /** Host 的结果凭据必须与正文/pending 同事务；失败整体回滚，不传入任何运行时身份。 */
   readonly commitResult?: (result: MarkdownFileWriteResult) => void;
 }): Promise<MarkdownFileWriteResult> {
@@ -171,18 +174,20 @@ export async function writeMarkdownDocumentFromText(params: {
   const baseline = buildMarkdownCitationReadProjection({
     content: projectedContent, pendings: [], viewMode: 'original', includeAnnotations: false,
   });
-  const pendingByBlock = new Map(pendings.map(pending => [pending.target_block_id, pending]));
+  const pendingOperations = new Map(pendings.map(pending => [
+    pending.target_block_id, pending.operation ?? resolvePendingOperation(pending, parsePendingMetadata(pending.meta_json)),
+  ]));
   const currentByBlock = new Map(currentBlocks.map(block => [block.blockId, block]));
   const steps = planMarkdownBlockWrites({
     candidates: baseline.baseBlocks.map(block => ({
       block,
-      currentText: currentByBlock.get(block.blockId)?.text ?? block.text,
-      currentListSeparatorBefore: currentByBlock.get(block.blockId)?.listSeparatorBefore,
-      pending: pendingByBlock.get(block.blockId),
+      current: currentByBlock.get(block.blockId) ?? block,
+      pendingOperation: pendingOperations.get(block.blockId),
     })),
     markdown: targetBlocks,
     comparison: targetComparisonBlocks,
     listSeparators: planned.listSeparators,
+    listLevels: planned.listLevels,
   });
 
   const annotationChanges = planMarkdownFileAnnotationChanges({
@@ -200,6 +205,7 @@ export async function writeMarkdownDocumentFromText(params: {
     ...(imageWrites.has(index) ? { image: imageWrites.get(index)?.image } : {}),
     ...(planned.docJson?.content[index]?.content?.[0]?.type === 'htmlBlock' ? { blockType: 'html' } : {}),
     listSeparatorBefore: planned.listSeparators[index] ?? null,
+    listLevel: planned.listLevels[index],
   });
 
   // 单块序列化并不天然保证再解析仍是一块。逐条准入最终将入库的 Markdown，任何失败均早于正文/Pending 写入。
@@ -345,8 +351,13 @@ export async function writeMarkdownDocumentFromText(params: {
     }
 
     // 必须统计实际提交后的 current（含 pending），不能把输入 token 或局部编辑当成全文。
-    const committedContent = params.documentStore.getDocument(params.documentId);
-    const committedPendings = params.documentStore.getPendingRevisions(params.documentId);
+    const { content: committedContent, pendings: committedPendings, versionNumber } =
+      params.documentStore.getEditorSnapshot(params.documentId);
+    // 与结果计量共用同一次读取。编辑器重开看到的是原始正文和待审清单，不能用投影后的预览文本估算。
+    params.checkSnapshot?.({
+      content: committedContent, versionNumber,
+      pendingRevisions: projectMarkdownEditorPendingRevisions(committedPendings),
+    });
     const committedProjection = buildMarkdownCitationReadProjection({
       content: params.projectContent?.(committedContent) ?? committedContent,
       pendings: params.projectPendings?.(committedPendings) ?? committedPendings,

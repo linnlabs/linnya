@@ -116,17 +116,6 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
   };
 
   // ===============================
-  // 统一的取消操作
-  // ===============================
-  const startConversationExecution = (controller: AbortController): void => {
-    const conversationId = conversationState.activeConversationId;
-    if (!conversationId) {
-      throw new Error('Cannot start conversation run without an active conversation');
-    }
-    interactiveRunStore.beginStart(conversationId, controller);
-  };
-
-  // ===============================
   // 核心依赖
   // ===============================
   const navigationScope = useNavigationScope();
@@ -160,7 +149,7 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
     }
   );
 
-  const { inputText: conversationInputText } = storeToRefs(conversationState);
+  const { inputText: conversationInputText, composerDraftOwner } = storeToRefs(conversationState);
 
   // ===============================
   // 导出 API
@@ -169,6 +158,7 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
     // 会话状态
     activeConversationId: computed(() => conversationState.activeConversationId),
     inputText: conversationInputText,
+    composerDraftOwner,
 
     // 聚合执行状态
     isLoading: globalIsLoading,
@@ -206,7 +196,6 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
     setAbortController: executionState.setAbortController,
     clearAbortController: executionState.clearAbortController,
     clearAbortControllerIfCurrent: executionState.clearAbortControllerIfCurrent,
-    startInteractiveRun: startConversationExecution,
     // application contributed use cases 尚未进入正文 interactive-run 协议，继续使用独立兼容执行态。
     startExecution: executionState.startExecution,
 

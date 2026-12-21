@@ -294,7 +294,7 @@ export function useTanstackConversationVirtualizer(params: {
     { flush: 'post' },
   );
 
-  // virtual-core 3.17.3 只读实例属性；完整位于视口上方的首测误差始终需要补偿。
+  // virtual-core 只读实例属性；完整位于视口上方的首测误差始终需要补偿。
   virtualizer.value.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
     return shouldAdjustConversationScrollOnItemSizeChange(
       item,

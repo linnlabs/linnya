@@ -66,7 +66,7 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
   registerMarkdownBlockExtractionRequests(input.runtimeOwner, input.registry);
   registerAgentsHandlers(input.runtimeOwner, ipc);
   registerTodoHandlers(input.runtimeOwner, ipc);
-  registerMarkdownDocumentHandlers(input.runtimeOwner, ipc);
+  registerMarkdownDocumentHandlers(input.runtimeOwner, input.registry);
   registerAudioBlockHandlers(input.runtimeOwner, ipc);
   registerBlockHistoryHandlers(input.runtimeOwner, ipc);
   await registerWebSearchConfigHandlers(ipc, {

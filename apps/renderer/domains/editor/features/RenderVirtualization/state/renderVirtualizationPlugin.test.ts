@@ -272,6 +272,15 @@ describe('renderVirtualizationPlugin', () => {
     expect(pluginState?.decorations.find()).toHaveLength(2)
   })
 
+  it('切回时直接装入阅读位置附近的正文，目标段已删除时仍从文首开始', () => {
+    const state = createState(['a', 'b', 'c', 'd', 'e', 'f', 'g'])
+    const firstWindow = (initialBlockId: string) => getRenderVirtualizationState(
+      prepareInitialRenderVirtualizationState(state, { enabled: true, initialHydratedBlockCount: 3, initialBlockId })
+    )?.hydratedSet
+    expect(Array.from(firstWindow('e') ?? [])).toEqual(['d', 'e', 'f'])
+    expect(Array.from(firstWindow('gone') ?? [])).toEqual(['a', 'b', 'c'])
+  })
+
   it('keeps selection lookup pure without mutating plugin keep-alive state', () => {
     let state = prepareInitialRenderVirtualizationState(createState(['block-a', 'block-b']), {
       enabled: true,

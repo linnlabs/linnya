@@ -1,7 +1,4 @@
-export {
-  parseFontFileMetadata,
-  parseFontMetadata,
-} from './functions/parseFontMetadata.js';
+export type { ColdFontScan, FontFileIdentity } from './definitions/coldFontScan.js';
 export {
   FontCatalog,
 } from './orchestration/FontCatalog.js';

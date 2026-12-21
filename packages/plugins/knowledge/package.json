@@ -22,7 +22,7 @@
     "@app/schemas": "workspace:*",
     "zod": "^4.6.7",
     "@linnya/foundation": "workspace:*",
-    "vue": "^3.5.44",
+    "vue": "^3.5.48",
     "pinia": "^3.0.4",
     "open-simplex-noise": "^2.5.0",
     "uuid": "^11.1.1",

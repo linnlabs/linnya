@@ -1,4 +1,7 @@
+import { isDeepStrictEqual } from 'node:util';
+import type { MarkdownRootEdit } from '@app/schemas';
 import {
+  type MarkdownDocJson,
   assertMarkdownDocumentBlockIdentities,
   parseMarkdownDocJson,
   validateMarkdownDocJson,
@@ -8,6 +11,22 @@ import {
 export function prepareDocumentVersion(content: unknown) {
   const parsed: unknown = typeof content === 'string' ? JSON.parse(content) : content;
   const documentContent = validateMarkdownDocJson(parseMarkdownDocJson(parsed));
+  return serializeVersion(documentContent);
+}
+
+/** 只能接收事务内严格读回的版本。doc 的文法是 rootBlock+，原位替换不会改变其他块的准入结果。 */
+export function prepareEditorRootEdit(current: MarkdownDocJson, edit: MarkdownRootEdit) {
+  const previous = current.content[edit.rootIndex];
+  if (!isDeepStrictEqual(previous, edit.before)) return null;
+
+  const replacement = validateMarkdownDocJson(parseMarkdownDocJson({ type: 'doc', content: [edit.after] })).content[0];
+  if (replacement.attrs?.id !== previous.attrs?.id) throw new Error('单块编辑不能改变根块身份');
+  const content = current.content.slice();
+  content[edit.rootIndex] = replacement;
+  return serializeVersion({ ...current, content });
+}
+
+function serializeVersion(documentContent: MarkdownDocJson) {
   assertMarkdownDocumentBlockIdentities(documentContent);
   return { documentContent, normalizedContentJson: JSON.stringify(documentContent) };
 }

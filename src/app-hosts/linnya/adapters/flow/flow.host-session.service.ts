@@ -282,6 +282,36 @@ export class FlowHostSessionService {
     }
   }
 
+  /** 仅在输入已提交、控制权已激活后通知前台。绑定身份时事务还可能失败。 */
+  emitAdmittedRunStatus(turnId: string, status: 'pending' | 'running'): void {
+    if (!this.options.shouldPersist || this.runIdentity?.lane !== 'foreground') return;
+    this.emitRunStatus(turnId, status, 'admitted');
+  }
+
+  private emitRunStatus(
+    turnId: string,
+    status: RunStatus,
+    phase: 'admitted' | 'settled',
+    reasonMessage?: string
+  ): void {
+    if (!this.runIdentity) throw new Error('[FlowHostSessionService] run identity is not bound');
+    const executionId = this.sequencer.getExecutionId();
+    // 同一连接按事件 ID 去重，接纳回执不能占用收尾事件的 ID。
+    this.options.sseSink(createSSERunStatusEvent(
+      phase === 'admitted' ? `run_status_admitted_${executionId}` : `run_status_${executionId}`,
+      this.options.conversationId,
+      turnId,
+      {
+        run_id: this.runIdentity.runId,
+        execution_id: executionId,
+        status,
+        ...(reasonMessage ? { reason_message: reasonMessage } : {}),
+        lane: this.runIdentity.lane,
+        visibility: this.runIdentity.visibility,
+      }
+    ));
+  }
+
   /**
    * incoming facts 必须先 durable commit，再通过标准 publisher 进入 realtime/observer fan-out。
    * 它们已在 admission transaction 中落盘，因此这里只发布，不重复计入 generated events 或持久化。
@@ -367,24 +397,8 @@ export class FlowHostSessionService {
       if (this.options.shouldPersist) {
         await this.runEventPersistence?.drain();
       }
-      if (this.runIdentity && options.runStatus) {
-        this.options.sseSink(
-          createSSERunStatusEvent(
-            `run_status_${executionId}`,
-            this.options.conversationId,
-            turnId,
-            {
-              run_id: this.runIdentity.runId,
-              execution_id: executionId,
-              status: options.runStatus,
-              ...(options.transportEndReasonMessage
-                ? { reason_message: options.transportEndReasonMessage }
-                : {}),
-              lane: this.runIdentity.lane,
-              visibility: this.runIdentity.visibility,
-            }
-          )
-        );
+      if (options.runStatus) {
+        this.emitRunStatus(turnId, options.runStatus, 'settled', options.transportEndReasonMessage);
       }
       this.options.sseSink(
         createSSETransportEndEvent(

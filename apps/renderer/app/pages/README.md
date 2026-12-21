@@ -68,7 +68,7 @@
 ### `ChatCentricPage/ChatCentricPage.vue` 与 `WorkspaceConversationSurface`
 
 - **作用**：对话居中工作台页面壳。
-- `ChatCentricPage` 只选择 `home` presentation；`ConversationSidePane` 选择 `side-pane` presentation，并继续作为 `WorkspaceStage` 异步加载的布局壳。
+- `ChatCentricPage` 只选择 `home` presentation；`ConversationSidePane` 选择 `side-pane` presentation，并继续作为 `WorkspaceStage` 异步加载的布局壳。`ChatCentricPage` 只提供对话输入区高度端口，把 `ConversationHost` 上报的底部 footer 实测高度（含审批卡与输入框）写入 `layoutStore`，供全局通知条避让；空态居中输入框不上报，宿主卸载时上报 0。
 - 两个位置都必须进入 `WorkspaceConversationSurface/WorkspaceConversationSurface.vue`。scope 分派、项目活动态同步和 presentation 映射只能在这里装配，禁止右侧直接挂载 `ConversationHost` 或复制内容相位判断。
 - `home` 与 `side-pane` 统一装配、内容相位、消息列和输入框规格；页面排版仅有一项差异：前者使用居中首页输入框，后者复用历史对话空态视觉并把同一个 regular 输入框放在底部 footer。禁止把 `side-pane` 映射成 `compact`，否则消息边距和“+ / Agent”选择区会一起被压缩。
 - 中央对话面板统一复用 `domains/conversation/ui/ConversationChatSurface.vue`，项目概览、知识库关联与统计保留在 workspace domain。

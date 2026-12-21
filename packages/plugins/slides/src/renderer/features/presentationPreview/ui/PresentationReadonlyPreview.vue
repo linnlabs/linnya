@@ -116,7 +116,7 @@ const controller = createPresentationPreviewController({
   render: (model, index, signal) => {
     const width = Math.min(900, (600 * model.slideSize.width) / model.slideSize.height);
     return renderSlideRasterToImageBitmap(
-      createThumbnailRasterRequest(model.slides[index], model.slideSize, width, 1),
+      createThumbnailRasterRequest(model.slides[index], model.slideSize, width, window.devicePixelRatio || 1),
       signal
     );
   },

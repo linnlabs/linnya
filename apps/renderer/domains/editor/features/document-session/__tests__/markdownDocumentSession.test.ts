@@ -3,21 +3,23 @@ import { stripRevisionProjection } from '../../Revision/functions/revisionProjec
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mark, Node, type JSONContent } from '@tiptap/core';
 import { Editor } from '@tiptap/vue-3';
-import { loadDocumentJsonAtomically } from '../../../services/editorDocumentStateLoader';
+import { loadDocumentJsonAtomically, loadParsedDocumentAtomically } from '../../../services/editorDocumentStateLoader';
 import { createRenderVirtualizationPlugin, getRenderVirtualizationState, prepareInitialRenderVirtualizationState, renderVirtualizationPluginKey } from '../../RenderVirtualization/state/renderVirtualizationPlugin';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
 import { RevisionMark } from '../../../extensions/revision/RevisionMark';
 import { useRevisionStore } from '../../Revision/runtime';
+import { readSnapshot } from '../orchestration/openingSnapshot';
+import { startMarkdownOpeningRead, invalidateMarkdownOpeningRead } from '../opening';
 import { beginMarkdownDocumentSession, loadMarkdownDocumentSession, refreshMarkdownDocumentSession, saveMarkdownDocumentSession, syncMarkdownDocumentSession, closeMarkdownDocumentSession } from '../index';
 import { setFlag } from '../../../ui/services/editorFeatureFlags';
 import { createMarkdownAnnotation, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { useAnnotationStore } from '../../Annotation/useAnnotationStore.js';
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), dirty: vi.fn(), report: vi.fn(), recovered: vi.fn() }));
+const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), edit: vi.fn(), dirty: vi.fn(), report: vi.fn(), recovered: vi.fn() }));
 vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: {
-  'read-document': mocks.read, 'commit-markdown-revision': mocks.commit,
+  'read-document': mocks.read, 'commit-markdown-revision': mocks.commit, commitMarkdownRootEdit: mocks.edit,
 } }));
 // jsdom 不提供 WASM URL 服务，使用同一解析器的正式 Node 加载端口，后续投影仍走真实实现。
 vi.mock('../../../services/markdownRuntime/parser', async () => {
@@ -71,6 +73,136 @@ function editBlock(editor: Editor, blockIndex: number, text: string) {
 }
 beforeEach(() => { vi.clearAllMocks(); setFlag('deferPendingProjectionForLargeDocuments', true); });
 afterEach(() => { editors.splice(0).forEach(editor => editor.destroy()); });
+
+it('打开时同名旧导航的失败不串入新会话，新外壳只消费当前导航的一次读取', async () => {
+  const editor = createEditor();
+  const old = new AbortController();
+  mocks.read.mockRejectedValueOnce(new Error('旧导航读取失败'));
+  const releaseOld = startMarkdownOpeningRead('doc-a', old.signal);
+  old.abort();
+  const current = new AbortController();
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(['新版本'], []) });
+  const release = startMarkdownOpeningRead('doc-a', current.signal);
+  releaseOld();
+  invalidateMarkdownOpeningRead('doc-b');
+  const session = beginMarkdownDocumentSession(editor, 'doc-a', { setDirty: mocks.dirty, reportError: mocks.report });
+  await loadMarkdownDocumentSession(editor, session, undefined, current.signal);
+  release();
+  expect(editor.state.doc.textContent).toBe('新版本');
+  expect(mocks.read).toHaveBeenCalledTimes(2);
+});
+
+it('外壳挂载期间目标被更新就重读，数据库失败交给打开方处理', async () => {
+  const editor = createEditor();
+  const { signal } = new AbortController();
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(['过期'], []) });
+  const release = startMarkdownOpeningRead('doc-a', signal);
+  invalidateMarkdownOpeningRead('doc-a');
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(['外部更新'], [], 2) });
+  const session = beginMarkdownDocumentSession(editor, 'doc-a', { setDirty: mocks.dirty, reportError: mocks.report });
+  await loadMarkdownDocumentSession(editor, session, undefined, signal);
+  release();
+  expect(editor.state.doc.textContent).toBe('外部更新');
+  const next = new AbortController();
+  mocks.read.mockRejectedValueOnce(new Error('读取失败'));
+  const finish = startMarkdownOpeningRead('doc-b', next.signal);
+  const failed = beginMarkdownDocumentSession(editor, 'doc-b', { setDirty: mocks.dirty, reportError: mocks.report });
+  await expect(loadMarkdownDocumentSession(editor, failed, undefined, next.signal)).rejects.toThrow('读取失败');
+  finish();
+  expect(mocks.read).toHaveBeenCalledTimes(3);
+});
+
+it('打开方已经在等待数据库时，仍能丢弃外部更新之前的旧结果', async () => {
+  const { signal } = new AbortController();
+  let finish: (data: unknown) => void = () => {};
+  mocks.read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const release = startMarkdownOpeningRead('doc-a', signal);
+  const pendingRead = readSnapshot('doc-a', signal);
+  invalidateMarkdownOpeningRead('doc-a');
+  const latest = snapshot(['外部更新'], [], 2);
+  mocks.read.mockResolvedValueOnce({ success: true, data: latest });
+  finish({ success: true, data: snapshot(['过期'], []) });
+  await expect(pendingRead).resolves.toEqual(latest);
+  release();
+});
+
+it('同一份校验后的正文可共享到首帧，编辑只替换修改过的段落，基线不跟着改变', async () => {
+  const editor = createEditor();
+  const session = await open(editor, snapshot(['未改动', '原文'], []));
+  const initial = editor.state.doc;
+  expect(session.snapshot?.baseline).toBe(initial);
+  editBlock(editor, 1, '新草稿');
+  expect(initial.child(1).textContent).toBe('原文');
+  expect(editor.state.doc.child(1).textContent).toBe('新草稿');
+  expect(editor.state.doc.child(0)).toBe(initial.child(0));
+  expect(session.snapshot?.baseline).toBe(initial);
+});
+
+it('长文保存只传修改块，保留在途输入，跳过自己的通知并同步其他同版本通知', async () => {
+  const editor = createEditor();
+  const lines = Array.from({ length: 1500 }, (_, i) => '原文' + i);
+  const session = await open(editor, snapshot(lines, []));
+  editBlock(editor, 728, '提交稿');
+  const saved = editor.state.doc.child(728);
+  mocks.edit.mockImplementationOnce(() => {
+    editBlock(editor, 728, '在途输入');
+    return { success: true, data: { status: 'saved', versionNumber: 2, mutationId: 'own', root: saved.toJSON() } };
+  });
+  await saveMarkdownDocumentSession(editor, 'doc-a');
+  expect(mocks.edit).toHaveBeenCalledWith({ documentId: 'doc-a', expectedVersionNumber: 1, rootIndex: 728,
+    before: expect.objectContaining({ attrs: expect.objectContaining({ id: 'b728' }) }), after: saved.toJSON() });
+  expect(session.snapshot?.baseline.child(728).textContent).toBe('提交稿');
+  expect(editor.state.doc.child(728).textContent).toBe('在途输入');
+  expect(mocks.dirty).toHaveBeenLastCalledWith(true);
+  await refreshMarkdownDocumentSession(editor, 'doc-a', 'own');
+  expect(mocks.read).toHaveBeenCalledTimes(1);
+  lines[728] = '提交稿';
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(lines, [], 2) });
+  await refreshMarkdownDocumentSession(editor, 'doc-a', 'other');
+  expect(mocks.read).toHaveBeenCalledTimes(2);
+});
+
+it('大根块保存改走完整合并，不把前后两份大块同时送入窄请求', async () => {
+  const editor = createEditor();
+  const session = await open(editor, snapshot(['原文', '另一段'], []));
+  const largeText = 'x'.repeat(140 * 1024);
+  editBlock(editor, 1, largeText);
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(['原文', '另一段'], [], 2) });
+  mocks.commit.mockImplementationOnce((input: MarkdownRevisionCommit) => ({
+    success: true,
+    data: { versionNumber: 3, pendingRevisions: [], content: input.baseline },
+  }));
+
+  await saveMarkdownDocumentSession(editor, 'doc-a');
+
+  expect(mocks.edit).not.toHaveBeenCalled();
+  expect(mocks.commit).toHaveBeenCalledTimes(1);
+  expect(session.snapshot?.versionNumber).toBe(3);
+  expect(editor.state.doc.child(1).textContent).toBe(largeText);
+});
+
+it('长文提交失败不回退重写，明确过期才读取并合并远端改动', async () => {
+  const editor = createEditor();
+  const lines = Array.from({ length: 1500 }, (_, i) => '原文' + i);
+  const session = await open(editor, snapshot(lines, []));
+  editBlock(editor, 5, '本地');
+  mocks.edit.mockResolvedValueOnce({ success: false, error: '写入失败' });
+  await expect(saveMarkdownDocumentSession(editor, 'doc-a')).rejects.toThrow('写入失败');
+  expect(mocks.read).toHaveBeenCalledTimes(1);
+  expect(mocks.commit).not.toHaveBeenCalled();
+  expect(session.snapshot?.versionNumber).toBe(1);
+  expect(editor.state.doc.child(5).textContent).toBe('本地');
+  mocks.edit.mockResolvedValueOnce({ success: true, data: { status: 'stale' } });
+  lines[9] = '远端';
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(lines, [], 2) });
+  mocks.commit.mockImplementationOnce((input: MarkdownRevisionCommit) => ({
+    success: true, data: { versionNumber: 3, pendingRevisions: [], content: input.baseline },
+  }));
+  await saveMarkdownDocumentSession(editor, 'doc-a');
+  expect(editor.state.doc.child(9).textContent).toBe('远端');
+  expect(editor.state.doc.child(5).textContent).toBe('本地');
+  expect(session.snapshot?.versionNumber).toBe(3);
+});
 
 describe('审阅批注落库后的同步与保存', () => {
   const timestamp = '2026-12-01T00:00:00Z';
@@ -394,7 +526,7 @@ it('刷新和提交复用首开的虚拟化安装策略，大文档不会在新�
   const initial = snapshot(Array.from({ length: 1600 }, (_, index) => `block ${index}`), []);
   const session = beginMarkdownDocumentSession(editor, 'large-doc', {
     setDirty: mocks.dirty, reportError: mocks.report,
-    loadBaseline: document => { loadDocumentJsonAtomically(editor, document.toJSON(), {
+    loadBaseline: document => { loadParsedDocumentAtomically(editor, document, {
       prepareState: state => prepareInitialRenderVirtualizationState(state, { enabled: true, initialHydratedBlockCount: 8 }),
     }); },
   });

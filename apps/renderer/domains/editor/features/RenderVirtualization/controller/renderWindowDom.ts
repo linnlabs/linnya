@@ -15,9 +15,12 @@ import {
   readRootBlockIdFromElement,
 } from '../../../ui/composables/rootBlockViewportSnapshot'
 import { readRootBlockIdFromElement as readClosestRootBlockIdFromElement } from '../../../shared/rootBlockDom'
+import { syncPlaceholderHeight } from '../view/nodeViewDomUtils'
+import { getRootBlockNodeViewLifecycleEntry } from '../state/nodeViewLifecycle'
 import { ROOT_BLOCK_PLACEHOLDER_SELECTOR } from '../../../shared/rootBlockDomContract'
 import {
-  getRenderVirtualizationBlockHeight,
+  getKnownBlockHeight,
+  getRenderVirtualizationBlockHeightCacheSnapshot,
   recordRenderVirtualizationBlockHeight,
 } from '../state/blockHeightCacheRegistry'
 import { DOM_WINDOW_SAMPLE_ROW_STEP_PX } from '../renderVirtualizationConstants'
@@ -187,8 +190,11 @@ export function recordHydratedWindowHeights(params: {
 }): void {
   if (!params.editorRoot) return
   for (const blockId of params.blockIds) {
-    const outer = findRootBlockOuterById(params.editorRoot, blockId)
-    if (outer) recordRenderVirtualizationBlockHeight(blockId, outer, params.owner)
+    // 首次打开中段时，逐段从文首查 DOM 会重复扫描几千个占位。
+    const entry = getRootBlockNodeViewLifecycleEntry(blockId, params.owner)
+    if (entry?.mode === 'hydrated' && params.editorRoot.contains(entry.dom)) {
+      recordRenderVirtualizationBlockHeight(blockId, entry.dom, params.owner)
+    }
   }
 }
 
@@ -201,23 +207,25 @@ export function syncExistingPlaceholderHeights(params: {
     return { checkedCount: 0, updatedCount: 0, durationMs: 0 }
   }
 
-  let checkedCount = 0
+  let checkedCount = 1
   let updatedCount = 0
-  const placeholders = params.editorRoot.querySelectorAll(ROOT_BLOCK_PLACEHOLDER_SELECTOR)
+  // 未测量的段落共用一次估高，避免每次装载都为数千个空壳创建和改写行内样式。
+  const root = params.editorRoot
+  const height = getRenderVirtualizationBlockHeightCacheSnapshot(params.owner).adaptiveElementHeight
+  const sharedHeight = `${height}px`
+  const property = '--editor-placeholder-height'
+  if (root.style.getPropertyValue(property) !== sharedHeight) {
+    root.style.setProperty(property, sharedHeight)
+    updatedCount += 1
+  }
+  const placeholders = root.querySelectorAll(`${ROOT_BLOCK_PLACEHOLDER_SELECTOR}[style]`)
   placeholders.forEach(element => {
     if (!(element instanceof HTMLElement)) return
     const blockId = readRootBlockIdFromElement(element)
     if (!blockId) return
 
     checkedCount += 1
-    const nextHeight = Math.max(
-      1,
-      Math.round(getRenderVirtualizationBlockHeight(blockId, params.owner))
-    )
-    if (element.style.minHeight === `${nextHeight}px`) return
-
-    element.style.minHeight = `${nextHeight}px`
-    updatedCount += 1
+    if (syncPlaceholderHeight(element, getKnownBlockHeight(blockId, params.owner))) updatedCount += 1
   })
 
   return {

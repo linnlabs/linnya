@@ -2,7 +2,9 @@ param(
   [Parameter(Mandatory = $true)]
   [string]$ArchivePath,
   [Parameter(Mandatory = $true)]
-  [string]$ExpectedElectronVersion
+  [string]$ExpectedElectronVersion,
+  [Parameter(Mandatory = $true)]
+  [string]$ExpectedSandboxNodeVersion
 )
 
 $ErrorActionPreference = 'Stop'
@@ -430,7 +432,7 @@ try {
     throw "packaged Headless Node runtime is missing: $sandboxNodePath"
   }
   $sandboxNodeVersion = (& $sandboxNodePath --version | Out-String).Trim()
-  if ($LASTEXITCODE -ne 0 -or $sandboxNodeVersion -ne 'v24.18.1') {
+  if ($LASTEXITCODE -ne 0 -or $sandboxNodeVersion -ne $ExpectedSandboxNodeVersion) {
     throw "packaged Sandbox Node version mismatch: $sandboxNodeVersion"
   }
   $sandboxNodeSignature = Get-AuthenticodeSignature -LiteralPath $sandboxNodePath

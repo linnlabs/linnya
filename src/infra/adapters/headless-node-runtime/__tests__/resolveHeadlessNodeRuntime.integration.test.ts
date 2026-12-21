@@ -52,8 +52,11 @@ describe('Headless Node runtime', () => {
   });
 
   it('准备产物即使大小未变，内容被替换仍因 hash 不匹配而拒绝', async () => {
-    const runtimeDirectory = await createRuntimeFixture();
-    await writeFile(path.join(runtimeDirectory, 'bin/node'), 'HEADLESS-NODE-RUNTIME');
+    // 最后一段只有几个字节，仍须参与完整性验证。
+    const bytes = Buffer.alloc(1024 * 1024 + 7, 42);
+    const runtimeDirectory = await createRuntimeFixture(bytes);
+    bytes[bytes.length - 1] = 43;
+    await writeFile(path.join(runtimeDirectory, 'bin/node'), bytes);
 
     await expect(resolveHeadlessNodeRuntime({
       catalog: parseHeadlessNodeRuntimeCatalog(catalogSource),
@@ -99,10 +102,9 @@ describe('Headless Node runtime', () => {
   });
 });
 
-async function createRuntimeFixture(): Promise<string> {
+async function createRuntimeFixture(executableBytes = Buffer.from('headless-node-runtime')): Promise<string> {
   const root = await mkdtemp(path.join(os.tmpdir(), 'linnya-headless-node-runtime-'));
   roots.push(root);
-  const executableBytes = Buffer.from('headless-node-runtime');
   const catalog = parseHeadlessNodeRuntimeCatalog(catalogSource);
   const target = catalog.targets.find(candidate => (
     candidate.platform === 'darwin' && candidate.architecture === 'arm64'

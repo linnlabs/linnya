@@ -25,11 +25,11 @@ import { useMessageWindowStore } from '../store/messageWindowStore';
 import type { BaseMessage, ToolCallMessage } from '../../types';
 import {
   ConversationUiMessageSchema,
-  ConversationContextUsageSourceSchema,
   conversationMessageIdFromToolIdentity,
 } from '@app/schemas';
 import {
   createTestAnswerMessage,
+  createTestToolMessage,
   createTestThoughtMessage,
   createTestUserMessage,
 } from '../../testing/functions/createConversationTestMessage';
@@ -119,7 +119,7 @@ function createWindowDto(messages: readonly UiMessageDto[], overrides: Partial<U
     success: true,
     conversation_id: 'conv-window',
     messages,
-    latest_context_usage: null, leading_turn: null, foldable_turn_ids: [],
+    leading_turn: null, foldable_turn_ids: [],
     has_more_before: false,
     has_more_after: false,
     revision: 7,
@@ -655,6 +655,41 @@ describe('message-window DTO adapter', () => {
       },
     });
     expect(tool.metadata.subrunTrace).toEqual(liveMessage.metadata.subrunTrace);
+  });
+
+  it('窗口跳过了前一轮的过程行时，实时投影里留着的那些行仍排在前一轮，不落进后一轮', () => {
+    const windowRows = mapUiMessagesWindowDtoToRows(createWindowDto([
+      createMessageDto({ message_id: 'answer-1', sort_seq: 3 }),
+      createMessageDto({ message_id: 'answer-2', sort_seq: 5 }),
+    ]));
+    const live = (id: string) => createTestAnswerMessage({ id, content: 'hello' });
+    const liveMessages = [
+      createTestToolMessage({ id: 'tool-1' }), createTestToolMessage({ id: 'tool-2' }),
+      live('answer-1'), live('answer-2'), live('answer-3'),
+    ];
+    const idsWith = (options: { hasMoreBefore?: boolean; hasMoreAfter?: boolean }) =>
+      mergeWindowAndLiveMessages(windowRows, liveMessages, options).messages.map(message => message.id);
+
+    expect(idsWith({})).toEqual(['tool-1', 'tool-2', 'answer-1', 'answer-2', 'answer-3']);
+    // 窗口前面还有没加载的历史：比第一行更早的行等翻页时再读，不能冒出来。
+    expect(idsWith({ hasMoreBefore: true })).toEqual(['answer-1', 'answer-2', 'answer-3']);
+    expect(idsWith({ hasMoreAfter: true })).toEqual(['tool-1', 'tool-2', 'answer-1', 'answer-2']);
+  });
+
+  it.each([
+    { name: '历史里的结算更晚', durable: { outcome: 'completed', ended_at: 900 }, live: { outcome: 'awaiting_user', ended_at: 400 } },
+    { name: '实时一侧的结算更晚', durable: { outcome: 'awaiting_user', ended_at: 400 }, live: { outcome: 'completed', ended_at: 900 } },
+  ] as const)('同一轮先等回答后完成，两边各记了一次时取较晚的一次：$name', ({ durable, live }) => {
+    const rows = mapUiMessagesWindowDtoToRows(createWindowDto([createMessageDto({
+      message_id: 'question', message_type: 'user_input', role: 'user', content: '选哪个',
+      payload: { agent_work: { ...durable, duration_ms: 10 } },
+    })]));
+    const liveMessage = createTestUserMessage({
+      id: 'question', content: '选哪个', metadata: { agent_work: { ...live, duration_ms: 10 } },
+    });
+
+    const [merged] = mergeWindowAndLiveMessages(rows, [liveMessage]).messages;
+    expect(merged?.metadata).toMatchObject({ agent_work: { outcome: 'completed', ended_at: 900 } });
   });
 
   it('does not append live-only tail messages when the window tail is not the conversation tail', () => {
@@ -1465,43 +1500,8 @@ describe('长运行：窗口之前最近的一轮跟着窗口移动', () => {
   });
 });
 
-describe('tail navigation and its window-independent usage dependency', () => {
+describe('tail navigation', () => {
   beforeEach(() => setActivePinia(createPinia()));
-
-  it('admits and retains the usage source outside the visible tail, then clears it on edit and conversation switch', async () => {
-    const store = useMessageWindowStore();
-    const source = ConversationContextUsageSourceSchema.parse({
-      user_message_id: 'source-user', sort_seq: 1, timestamp: 1,
-      usage: {
-        budget_model_id: 'test-model', used_tokens: 60,
-        components: { system_prompt_tokens: 10, conversation_tokens: 40, tool_definition_tokens: 10 },
-        input_budget_tokens: 100, remaining_tokens: 40, output_limit_tokens: 20,
-        source: 'test-fixture', confidence: 'estimate',
-      },
-    });
-    const dto = createWindowDto(Array.from({ length: 80 }, (_, index) => createMessageDto({
-      message_id: `answer-${index}`, sort_seq: index + 400,
-    })), { latest_context_usage: source, leading_turn: null, has_more_before: true });
-    await loadTail('conv-window', {}, {
-      store, api: createApi({ tail: readUiMessagesWindowDto(dto) }), readLiveMessages: readNoLiveMessages,
-    });
-    expect(store.latestContextUsage).toEqual(source);
-    expect(store.rows.every(row => row.message.type === 'final_answer')).toBe(true);
-    expect(() => readUiMessagesWindowDto({ ...dto, latest_context_usage: undefined })).toThrow();
-    expect(() => readUiMessagesWindowDto({ ...dto, latest_context_usage: { ...source, usage: {} } })).toThrow();
-
-    const around = createWindowDto([createMessageDto({
-      message_id: 'source-user', sort_seq: 1, role: 'user', message_type: 'user_input', payload: null,
-    })], { latest_context_usage: source, leading_turn: null, has_more_after: true });
-    await loadAround('conv-window', 'source-user', {}, {
-      store, api: createApi({ around }), readLiveMessages: readNoLiveMessages,
-    });
-    store.truncateAfterMessage('source-user');
-    expect(store.latestContextUsage).toBeNull();
-    await loadTail('conv-window', {}, { store, api: createApi({ tail: dto }), readLiveMessages: readNoLiveMessages });
-    store.startLoading('other-conversation', 'tail');
-    expect(store.latestContextUsage).toBeNull();
-  });
 
   it('cancels an in-flight bottom request without overwriting a subsequent in-window timeline navigation', async () => {
     const store = useMessageWindowStore();

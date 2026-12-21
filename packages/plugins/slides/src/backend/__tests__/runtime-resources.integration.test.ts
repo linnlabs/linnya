@@ -56,7 +56,7 @@ describe('Slides runtime resources', () => {
     installBackendTextMeasurementRuntimeDependencies(createTestTextMeasurementDependencies());
     clearPluginRuntimeStateForTests();
     resetDefaultTextMeasurementRuntime();
-    resetDefaultSystemFontResolution();
+    await resetDefaultSystemFontResolution();
     await syncRegisteredBackendPluginRuntimeResources(new Set());
     if (!backendPluginRegistry.has(slidesBackendPlugin.meta.id)) {
       // 具体插件只在插件 owner / 发行组合层装配；Core 的 builtin 注册只负责 platform。
@@ -67,7 +67,7 @@ describe('Slides runtime resources', () => {
   afterEach(async () => {
     clearPluginRuntimeStateForTests();
     resetDefaultTextMeasurementRuntime();
-    resetDefaultSystemFontResolution();
+    await resetDefaultSystemFontResolution();
     await syncRegisteredBackendPluginRuntimeResources(new Set());
     clearBackendHiddenWorkerRuntimePortForTesting();
     clearBackendTextMeasurementRuntimeDependenciesForTesting();
@@ -211,6 +211,7 @@ function createTestTextMeasurementDependencies(): BackendTextMeasurementRuntimeD
   };
   const dependencies: BackendTextMeasurementRuntimeDependencies = {
     worker: Object.freeze(worker),
+    scanColdFonts: vi.fn<BackendTextMeasurementRuntimeDependencies['scanColdFonts']>(),
     useBrowserPretext: true,
     useHarfBuzz: false,
   };

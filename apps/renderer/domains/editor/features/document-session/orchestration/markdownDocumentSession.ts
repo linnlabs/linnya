@@ -1,39 +1,40 @@
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { readSnapshot } from './openingSnapshot';
 import { MarkdownRevisionSnapshotSchema, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
 import { appendCommittedAnnotations, readAddedAnnotations } from '../../Annotation/runtime';
 import { replaceRevisionRoots, useRevisionStore } from '../../Revision/runtime';
+import { DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD } from '../../RenderVirtualization';
+import { readSingleRootEdit } from '../functions/readSingleRootEdit';
 import { serializeEditorMutation } from '../../../shared/orchestration/serializeEditorMutation';
 import { parseEditorDocumentJson } from '../../../functions/parseEditorDocumentJson';
 import { rebaseEditorDocument } from '../../../functions/rebaseEditorDocument';
-import { loadDocumentJsonAtomically } from '../../../services/editorDocumentStateLoader';
+import { loadParsedDocumentAtomically } from '../../../services/editorDocumentStateLoader';
 import { alignSelectionAfterProjection, prepareEditorStateForDocumentReload } from '../../../services/editorDocumentReloadState';
 import { bindDocumentSession, getDocumentSession, unbindDocumentSession, setDocumentSnapshot } from '../store/documentSessions';
-import type { MarkdownDocumentSession, MarkdownDocumentSessionPorts } from '../definitions/documentSession';
+import type { MarkdownDocumentSession, MarkdownDocumentSessionPorts, MarkdownSessionSnapshot } from '../definitions/documentSession';
 import { DocumentOperationFailedError } from '../definitions/documentOperationFailedError';
+import { readReadingPosition } from '../store/readingPositions';
 import { rememberReadingPosition } from './readingPosition';
 
 function isCurrent(editor: Editor, session: MarkdownDocumentSession): boolean {
   return !editor.isDestroyed && getDocumentSession(editor) === session;
 }
-function samePending(left: MarkdownRevisionSnapshot, right: MarkdownRevisionSnapshot): boolean {
+type PendingSnapshot = Pick<MarkdownRevisionSnapshot, 'pendingRevisions'>;
+function samePending(left: PendingSnapshot, right: PendingSnapshot): boolean {
   const revisions = new Map(left.pendingRevisions.map(item => [item.id, item.revision]));
   return revisions.size === right.pendingRevisions.length && right.pendingRevisions.every(item => revisions.get(item.id) === item.revision);
 }
-async function readSnapshot(documentId: string): Promise<MarkdownRevisionSnapshot> {
-  const response = await workspaceGateway['read-document']({ documentId });
-  // 保留后端给出的用户消息，打开入口据此说明是读取错误还是格式错误。
-  if (!response.success) throw new DocumentOperationFailedError(response.error, response.userMessage);
-  return MarkdownRevisionSnapshotSchema.parse(response.data);
-}
-async function installSnapshot(editor: Editor, session: MarkdownDocumentSession, snapshot: MarkdownRevisionSnapshot,
-  local: ProseMirrorNode, preparsedBaseline?: ProseMirrorNode): Promise<void> {
-  const baseline = preparsedBaseline ?? parseEditorDocumentJson(snapshot.content, editor.schema);
+async function installSnapshot(editor: Editor, session: MarkdownDocumentSession, snapshot: Omit<MarkdownSessionSnapshot, 'baseline'>,
+  baseline: ProseMirrorNode, local: ProseMirrorNode = baseline): Promise<void> {
+  // 远端基线已严格校验。三方合并生成的新树仍须通过同一校验，失败时不触碰当前视图。
+  const document = local === baseline ? baseline : parseEditorDocumentJson(local.toJSON(), editor.schema);
   // 同一会话已有快照时才接回光标和进行中的写作；首次打开和切换文档从初始状态开始。
   const isReload = session.snapshot !== null;
   const previousState = editor.state;
-  session.loadBaseline(local, { isReload });
+  const initialBlockId = isReload ? undefined : readReadingPosition(session.documentId)?.topBlockId;
+  session.loadBaseline(document, { isReload, initialBlockId });
   setDocumentSnapshot(session, snapshot, baseline);
   await useRevisionStore(editor).installPendingSnapshot(snapshot.pendingRevisions);
   if (isCurrent(editor, session)) {
@@ -53,12 +54,12 @@ export function beginMarkdownDocumentSession(editor: Editor, documentId: string,
     onOperationSucceeded: ports.onOperationSucceeded,
     onSnapshotInstalled: ports.onSnapshotInstalled ?? (() => {}),
     loadBaseline: ports.loadBaseline ?? ((doc, { isReload }) => {
-      loadDocumentJsonAtomically(editor, doc.toJSON(), isReload ? {
+      loadParsedDocumentAtomically(editor, doc, isReload ? {
         keepFocus: true,
         prepareState: (state, { previousState }) => prepareEditorStateForDocumentReload(state, previousState),
       } : {});
     }),
-    snapshot: null, baseline: null };
+    snapshot: null };
   bindDocumentSession(editor, session);
   useRevisionStore(editor).bindCommit(async (decision, draft, acceptedRoots) => {
     try { await commitMarkdownDocument(editor, session, decision, draft, acceptedRoots); }
@@ -68,15 +69,15 @@ export function beginMarkdownDocumentSession(editor: Editor, documentId: string,
 }
 
 export async function loadMarkdownDocumentSession(editor: Editor, session: MarkdownDocumentSession,
-  throwIfCancelled?: () => void): Promise<boolean> {
+  throwIfCancelled?: () => void, openSignal?: AbortSignal): Promise<boolean> {
   return serializeEditorMutation(editor, async () => {
     throwIfCancelled?.();
     if (!isCurrent(editor, session)) return false;
-    const snapshot = await readSnapshot(session.documentId);
+    const snapshot = await readSnapshot(session.documentId, openSignal);
     throwIfCancelled?.();
     if (!isCurrent(editor, session)) return false;
     const parsed = parseEditorDocumentJson(snapshot.content, editor.schema);
-    await installSnapshot(editor, session, snapshot, parsed, parsed);
+    await installSnapshot(editor, session, snapshot, parsed);
     return isCurrent(editor, session);
   }).catch(error => {
     if (isCurrent(editor, session)) unbindDocumentSession(editor, session.documentId);
@@ -91,8 +92,8 @@ export async function loadMarkdownDocumentSession(editor: Editor, session: Markd
  */
 function installAddedAnnotations(editor: Editor, session: MarkdownDocumentSession,
   snapshot: MarkdownRevisionSnapshot, remote: ProseMirrorNode): boolean {
-  if (!session.snapshot || !session.baseline || !samePending(snapshot, session.snapshot)) return false;
-  const added = readAddedAnnotations(session.baseline, remote);
+  if (!session.snapshot || !samePending(snapshot, session.snapshot)) return false;
+  const added = readAddedAnnotations(session.snapshot.baseline, remote);
   if (!added) return false;
   if (added.length > 0) {
     // 批注已经落库：不触发自动保存，也不进入撤销历史。光标、撤销历史和批注草稿都保留。
@@ -105,18 +106,20 @@ function installAddedAnnotations(editor: Editor, session: MarkdownDocumentSessio
 }
 
 /** 把数据库的最新快照同步进当前会话，返回同步后的正文版本；会话已切换时返回 null，失败时抛错。 */
-export async function syncMarkdownDocumentSession(editor: Editor, documentId: string): Promise<number | null> {
+export async function syncMarkdownDocumentSession(editor: Editor, documentId: string, mutationId?: string): Promise<number | null> {
   const session = getDocumentSession(editor);
   if (!session || session.documentId !== documentId) return null;
   return serializeEditorMutation(editor, async () => {
-    if (!isCurrent(editor, session) || !session.snapshot || !session.baseline) return null;
+    if (!isCurrent(editor, session) || !session.snapshot) return null;
+    // 仅跳过已安装的这一次提交回声。同版本的其他事件仍可能带来新的 Pending。
+    if (mutationId && session.snapshot.mutationId === mutationId) return session.snapshot.versionNumber;
     const snapshot = await readSnapshot(documentId);
     if (!isCurrent(editor, session)) return null;
     if (snapshot.versionNumber !== session.snapshot.versionNumber || !samePending(snapshot, session.snapshot)) {
       const remote = parseEditorDocumentJson(snapshot.content, editor.schema);
       if (!installAddedAnnotations(editor, session, snapshot, remote)) {
-        const local = rebaseEditorDocument(session.baseline, useRevisionStore(editor).readBaseline(), remote);
-        await installSnapshot(editor, session, snapshot, local, remote);
+        const local = rebaseEditorDocument(session.snapshot.baseline, useRevisionStore(editor).readBaseline(), remote);
+        await installSnapshot(editor, session, snapshot, remote, local);
       }
     }
     if (!isCurrent(editor, session)) return null;
@@ -127,12 +130,40 @@ export async function syncMarkdownDocumentSession(editor: Editor, documentId: st
 }
 
 /** 数据库变更通知的刷新入口：失败经会话的通知端口告诉用户，不向调用方抛错。 */
-export async function refreshMarkdownDocumentSession(editor: Editor, documentId: string): Promise<void> {
+export async function refreshMarkdownDocumentSession(editor: Editor, documentId: string, mutationId?: string): Promise<void> {
   const session = getDocumentSession(editor);
-  await syncMarkdownDocumentSession(editor, documentId).catch(error => {
+  await syncMarkdownDocumentSession(editor, documentId, mutationId).catch(error => {
     console.error('[MarkdownDocumentSession] 刷新未安装', { documentId, version: session?.snapshot?.versionNumber, error });
     if (session && isCurrent(editor, session)) session.reportError(error, 'refresh');
   });
+}
+
+/** 只有过期回执允许转入完整合并。请求失败时不能猜测是否已经写入。 */
+async function saveSingleRoot(editor: Editor, session: MarkdownDocumentSession): Promise<boolean> {
+  const expected = session.snapshot;
+  if (!expected || expected.pendingRevisions.length || expected.baseline.childCount < DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD) return false;
+  const revision = useRevisionStore(editor);
+  const local = revision.readBaseline();
+  const edit = readSingleRootEdit(session.documentId, expected, local);
+  if (!edit) return false;
+  const response = await workspaceGateway.commitMarkdownRootEdit(edit);
+  if (!response.success) throw new DocumentOperationFailedError(response.error, response.userMessage);
+  if (!isCurrent(editor, session)) throw new Error('当前文档会话已关闭');
+  if (response.data.status === 'stale') return false;
+
+  // 用落库后的规范块推进基线，其余不可变节点继续共享。保存期间的新输入必须保留为 dirty。
+  const saved = parseEditorDocumentJson({ type: 'doc', content: [response.data.root] }, editor.schema).child(0);
+  const snapshot = { versionNumber: response.data.versionNumber, pendingRevisions: [], mutationId: response.data.mutationId };
+  const current = revision.readBaseline();
+  if (local.child(edit.rootIndex).eq(saved)) {
+    setDocumentSnapshot(session, snapshot, local);
+    session.setDirty(!current.eq(local));
+  } else {
+    const committed = local.copy(local.content.replaceChild(edit.rootIndex, saved));
+    await installSnapshot(editor, session, snapshot, committed, rebaseEditorDocument(local, current, committed));
+  }
+  if (isCurrent(editor, session)) session.onOperationSucceeded?.('save');
+  return true;
 }
 
 async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentSession,
@@ -141,26 +172,28 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
   const expected = session.snapshot;
   const requestedDocument = editor.state.doc;
   await serializeEditorMutation(editor, async () => {
-    if (!isCurrent(editor, session) || !expected || !session.baseline) throw new Error('当前文档会话已关闭');
+    if (!isCurrent(editor, session) || !expected || !session.snapshot) throw new Error('当前文档会话已关闭');
     if (decision && (session.snapshot !== expected || (draft && editor.state.doc !== requestedDocument))) {
       throw new Error('待处理修订已刷新，请查看最新内容后重试。');
     }
     const editable = editor.isEditable;
     if (decision) editor.setEditable(false, false);
     try {
+      if (!decision && !draft && !acceptedRoots && await saveSingleRoot(editor, session)) return;
       // 保存可以合并尚未显示的独立远端编辑；决策必须严格针对用户看见的那份 Pending。
-      const snapshot = decision ? expected : await readSnapshot(session.documentId);
+      const latest = decision ? null : await readSnapshot(session.documentId);
       if (!isCurrent(editor, session)) throw new Error('当前文档会话已关闭');
-      const remote = parseEditorDocumentJson(snapshot.content, editor.schema);
+      const snapshot = latest ?? expected;
+      const remote = latest ? parseEditorDocumentJson(latest.content, editor.schema) : expected.baseline;
       // 保存可能先于审阅的段后同步执行，先接收已落库的批注，避免误报冲突或重建编辑器。
-      if (!decision && snapshot.versionNumber !== expected.versionNumber) {
-        installAddedAnnotations(editor, session, snapshot, remote);
+      if (latest && latest.versionNumber !== expected.versionNumber) {
+        installAddedAnnotations(editor, session, latest, remote);
       }
       const revision = useRevisionStore(editor);
       const capturedLocal = revision.readBaseline();
       const read = draft ? revision.readBaseline(draft) : capturedLocal;
       const local = acceptedRoots ? replaceRevisionRoots(read, acceptedRoots) : read;
-      const baseline = rebaseEditorDocument(session.baseline, local, remote);
+      const baseline = rebaseEditorDocument(session.snapshot.baseline, local, remote);
       const response = await workspaceGateway['commit-markdown-revision']({
         documentId: session.documentId, expectedVersionNumber: snapshot.versionNumber,
         expectedPending: snapshot.pendingRevisions.map(({ id, revision }) => ({ id, revision })),
@@ -177,7 +210,7 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
         // 普通自动保存只推进数据库快照，保留光标、撤销栈和请求期间的新输入。
         setDocumentSnapshot(session, committed, committedBaseline);
         session.setDirty(!currentLocal.eq(committedBaseline));
-      } else await installSnapshot(editor, session, committed, next, committedBaseline);
+      } else await installSnapshot(editor, session, committed, committedBaseline, next);
       if (isCurrent(editor, session)) session.onOperationSucceeded?.(decision ? 'commit' : 'save');
     } catch (error) {
       console.error('[MarkdownDocumentSession] 提交未完成', { documentId: session.documentId,

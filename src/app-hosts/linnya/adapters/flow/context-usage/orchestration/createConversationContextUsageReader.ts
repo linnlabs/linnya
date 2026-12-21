@@ -1,12 +1,11 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import { isRetiredDeepResearchAgentId, type ConversationContextUsage } from '@app/schemas';
-import { mergeContextPolicy } from '@linnlabs/linnkit/context-manager';
 import type { agentTools } from '@linnlabs/linnkit/context-manager';
 import type { RuntimeEvent } from '@linnlabs/linnkit/contracts';
-import { llm, type ToolRuntimePort } from '@linnlabs/linnkit/runtime-kernel';
+import type { ToolRuntimePort } from '@linnlabs/linnkit/runtime-kernel';
 import { createDefaultGraphExecutorContextBuilder } from 'src/app-hosts/linnya/adapters/context-injection/defaultGraphExecutorContextBuilder';
 import { defaultImageInputProcessingProfileRegistry } from 'src/app-hosts/linnya/adapters/llm-input-materialization';
-import { LINNYA_CONTEXT_POLICY_FALLBACK } from 'src/app-hosts/linnya/context-policies/defaultContextPolicy';
+import { getDefaultCachedTokenizerPort } from 'src/app-hosts/linnya/adapters/runtime-assembly/defaultTokenizerPort';
 import { modelCatalog } from 'src/domains/model-catalog';
 import { AgentRequestAdmissionError } from 'src/app-hosts/linnya/agent-registry/agentRequestAdmissionError';
 import { resolveAgentRequestAdmission } from 'src/app-hosts/linnya/agent-registry/resolveAgentRequestAdmission';
@@ -40,12 +39,12 @@ function admitNextRequest(
 }
 
 export function createConversationContextUsageReader(dependencies: ContextUsageReaderDependencies) {
-  const tokenizer = llm.createDefaultTokenizerPort(
-    mergeContextPolicy({ hostFallback: LINNYA_CONTEXT_POLICY_FALLBACK }).tokenEstimation,
-  );
+  const tokenizer = getDefaultCachedTokenizerPort();
   // 只复用本地上下文准备，不注册 run，不安装远端计数器，也不执行 Agent 请求增强器。
   const builder = createDefaultGraphExecutorContextBuilder({
     tokenizer,
+    // 打开长对话时分词可能持续数百毫秒，只有后台用量估算需要给其他请求让路。
+    yieldDuringTokenization: () => yieldToEventLoop(),
     toolManager: dependencies.toolManager,
     imageInputEstimator: defaultImageInputProcessingProfileRegistry,
   });
@@ -65,6 +64,8 @@ export function createConversationContextUsageReader(dependencies: ContextUsageR
       history,
     );
     if (!request) return null;
+    // 读库校验和首次初始化分词器都需要同步计算，分开执行，避免叠成一次长停顿。
+    await yieldToEventLoop();
     const tools = request.enableTools === false ? [] : dependencies.toolRuntime.getToolSchemas({
       toolNames: request.availableTools,
       invocation: request,

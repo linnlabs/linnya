@@ -20,6 +20,7 @@ import {
   restoreScrollAnchor,
   syncExistingPlaceholderHeights,
   type ScrollAnchorRestoreResult,
+  type ScrollAnchorSnapshot,
 } from './renderWindowDom'
 import {
   collectDehydratableBlockIds,
@@ -118,6 +119,7 @@ export function commitPlannedRenderWindow(params: {
   let commitViewStateUpdated: boolean | null = null
   let commitReactiveStateSynced = false
 
+  let anchorSnapshot: ScrollAnchorSnapshot | null = null
   if (pluginIsReady && pluginWasEnabled) {
     const shouldRestoreScrollAnchor = params.visibleWindow.source !== 'height-cache' && (
       params.reason.type !== 'scroll' ||
@@ -125,7 +127,7 @@ export function commitPlannedRenderWindow(params: {
       params.reason.isJump === true ||
       params.reason.source === 'editor'
     )
-    const anchorSnapshot = shouldRestoreScrollAnchor
+    anchorSnapshot = shouldRestoreScrollAnchor
       ? captureScrollAnchor({
         editorRoot: params.editorRoot,
         scrollRoot: params.scrollRoot,
@@ -141,16 +143,6 @@ export function commitPlannedRenderWindow(params: {
     commitMode = commitResult.mode
     commitViewStateUpdated = commitResult.viewStateUpdated
     commitReactiveStateSynced = commitResult.reactiveStateSynced
-    anchorRestoreResult = commitResult.didCommit
-      ? restoreScrollAnchor({
-        editorRoot: params.editorRoot,
-        scrollRoot: params.scrollRoot,
-        anchor: anchorSnapshot,
-      })
-      : null
-    if (anchorRestoreResult?.restored) {
-      finalViewport = readViewportBounds(params.editorRoot, params.scrollRoot)
-    }
   }
 
   const actualHydratedBlockIds = readActualHydratedWindowBlockIds(
@@ -171,6 +163,17 @@ export function commitPlannedRenderWindow(params: {
   const placeholderHeightSyncResult = params.reason.type === 'content-loaded'
     ? syncExistingPlaceholderHeights({ editorRoot: params.editorRoot, owner: params.editor })
     : null
+  // 首批占位高度更新也会移动阅读锚点，统一在测量和写回完成后补偿一次。
+  if (anchorSnapshot && (commitDispatched || placeholderHeightSyncResult?.updatedCount)) {
+    anchorRestoreResult = restoreScrollAnchor({
+      editorRoot: params.editorRoot,
+      scrollRoot: params.scrollRoot,
+      anchor: anchorSnapshot,
+    })
+    if (anchorRestoreResult?.restored) {
+      finalViewport = readViewportBounds(params.editorRoot, params.scrollRoot)
+    }
+  }
   const pluginStateAfter = getRenderVirtualizationState(params.view.state)
   const actualHydratedBlockIdSet = new Set(actualHydratedBlockIds)
   const postCommitHydrateMissBlockIds = requestedHydrateBlockIds.filter(

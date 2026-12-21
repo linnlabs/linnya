@@ -9,7 +9,7 @@ const DocumentVersionPageNumberSchema = z.number().int().positive();
  * 文档类型在提交这一版时记下的“改了什么”，相对提交当时的上一版。
  * 历史清理后列表里相邻两版可能不再是提交时的父子，说明仍按提交时那一版讲；早于这项记录的版本没有。
  * - `created`：新建，共几页；
- * - `pages`：改了、新增了哪几页（这一版里的页码），删了几页；三项至少一项非空；
+ * - `pages`：改了、新增了、只换了位置的是哪几页（这一版里的页码），删了几页；至少一项非空；
  * - `document`：有改动，但不落在具体哪一页（例如只改了标题或整体主题）。
  */
 export const DocumentVersionChangeSchema = z.discriminatedUnion('kind', [
@@ -18,9 +18,11 @@ export const DocumentVersionChangeSchema = z.discriminatedUnion('kind', [
     kind: z.literal('pages'),
     changed: z.array(DocumentVersionPageNumberSchema),
     added: z.array(DocumentVersionPageNumberSchema),
+    /** 内容没变、只换了位置的页；没有时省略。 */
+    moved: z.array(DocumentVersionPageNumberSchema).optional(),
     removedCount: z.number().int().nonnegative(),
   }).strict().refine(
-    change => change.changed.length > 0 || change.added.length > 0 || change.removedCount > 0,
+    change => change.changed.length + change.added.length + (change.moved?.length ?? 0) + change.removedCount > 0,
     { message: '没有页面改动时用 document。' },
   ),
   z.object({ kind: z.literal('document') }).strict(),

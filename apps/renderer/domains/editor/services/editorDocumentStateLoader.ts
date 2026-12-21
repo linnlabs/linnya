@@ -121,10 +121,11 @@ export function countRootBlocksInDocJson(content: JSONContent | null | undefined
 }
 
 export function shouldUseDirectStateDocumentLoad(content: JSONContent | null | undefined): boolean {
-  return (
-    getFlag('useDirectStateDocumentLoadForLargeDocuments') &&
-    countRootBlocksInDocJson(content) >= LARGE_DOCUMENT_ROOT_BLOCK_THRESHOLD
-  )
+  return shouldDetachDocument(countRootBlocksInDocJson(content))
+}
+
+function shouldDetachDocument(rootBlockCount: number): boolean {
+  return getFlag('useDirectStateDocumentLoadForLargeDocuments') && rootBlockCount >= LARGE_DOCUMENT_ROOT_BLOCK_THRESHOLD
 }
 
 function resetDomObserverPendingWork(
@@ -420,10 +421,28 @@ export function loadDocumentJsonViaDirectState(
 ): DirectDocumentLoadResult {
   const startedAt = performance.now()
 
-  const nodeFromJsonStartedAt = performance.now()
   const doc = parseEditorDocumentJson(content, editor.schema)
-  const nodeFromJsonMs = performance.now() - nodeFromJsonStartedAt
+  return installEditorDocument(editor, doc, options, startedAt, performance.now() - startedAt)
+}
 
+/** 仅接收会话已用当前 Editor schema 严格校验的文档，避免将不可变基线再次展开成 JSON。 */
+export function loadParsedDocumentAtomically(
+  editor: EditorForDocumentStateLoad,
+  doc: ProseMirrorNode,
+  options: DirectDocumentLoadOptions = {}
+): DirectDocumentLoadResult {
+  if (doc.type !== editor.schema.topNodeType) throw new Error('文档与当前编辑器的 schema 不匹配')
+  const detachDom = options.detachDom ?? shouldDetachDocument(doc.childCount)
+  return installEditorDocument(editor, doc, { ...options, detachDom }, performance.now(), 0)
+}
+
+function installEditorDocument(
+  editor: EditorForDocumentStateLoad,
+  doc: ProseMirrorNode,
+  options: DirectDocumentLoadOptions,
+  startedAt: number,
+  nodeFromJsonMs: number
+): DirectDocumentLoadResult {
   const stateCreateStartedAt = performance.now()
   const previousState = editor.view.state ?? editor.state
   let state = EditorState.create({

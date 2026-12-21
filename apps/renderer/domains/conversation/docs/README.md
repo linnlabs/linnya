@@ -23,6 +23,8 @@ Conversation 域是 Linnya 的前端对话投影与渲染边界。它消费 Linn
 
 执行活动的展示 owner 见 [`shared/execution-presentation`](../shared/execution-presentation/README.md)。
 
+发送、继续和回答交互统一从 [`streamConversation`](../services/conversationService.ts) 开流。新增 SSE 调用时遵循[本地长流连接约定](../../../app/model-inference/README.md#本地长流连接)，历史和控制请求保留普通连接。
+
 更贴代码的说明：`../history/README.md`、`../ui/messageCanvas/README.md`、`../ui/conversationView/README.md`、`../ui/components/timeline/README.md`。
 
 ---
@@ -42,6 +44,7 @@ apps/renderer/domains/conversation/
 │   ├── agent-choice/            # 会话级 agent 选择与显式持久化编排；`useActiveAgentChoice` 给输入框提供当前选项的展示与切换
 │   ├── annotation-run/          # 编辑器批注 run 的独立执行态
 │   ├── answer-segment/          # 答案段按 answer_id + seq 增量归并（主时间线与 Subrun 完整消息共用）
+│   ├── composer-drafts/         # 输入框草稿的归属：正文、引用、图片跟着所属的对话走
 │   ├── composer-editor/         # 输入框的 Tiptap 编辑器：创建销毁、草稿 store 与正文双向同步、可编辑状态、键盘与粘贴入口
 │   ├── composer-references/     # 输入框引用的公开边界（kind/provider 注册表）
 │   ├── composer-submit/         # 输入框主按钮与回车：暂停/继续运行、运行中插话、发送新消息或交给输入扩展

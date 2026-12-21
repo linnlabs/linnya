@@ -243,7 +243,11 @@ export function createNodeAppServerProcessSupervisor(input: {
     if (startSettlement) return startSettlement;
     const launchedChild = spawn(
       input.launch.executablePath,
-      [input.launch.entryPath, ...(input.launch.entryArguments ?? [])],
+      // 半区过小会让长历史反复触发回收，过大又会让临时对象和连续上传的缓冲区重叠。
+      [
+        '--memory-saver-mode', '--max-semi-space-size=2', '--heap-growing-percent=1',
+        input.launch.entryPath, ...(input.launch.entryArguments ?? []),
+      ],
       {
         cwd: input.launch.workingDirectory,
         env: input.launch.environment,

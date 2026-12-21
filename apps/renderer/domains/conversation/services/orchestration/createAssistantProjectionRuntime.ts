@@ -11,6 +11,7 @@ import {
   replaceMessageById,
   updateMessage as updateProjectionMessage,
 } from '../messageProjection/helpers/messageAccess';
+import { adoptUnsettledRunTools as adoptUnsettledRunToolsIntoState } from '../messageProjection/functions/adoptUnsettledRunTools';
 import type { BaseMessage, Conversation } from '../../types';
 import type { EventDispatchResult } from '../../definitions/eventDispatch';
 import { useConversationState } from '../../store/conversationState';
@@ -354,6 +355,24 @@ export function createAssistantProjectionRuntime() {
     return message;
   };
 
+  /**
+   * 提交答复或继续已暂停的 run 之前调用。历史窗口不是本对话的，说明用户没在看它，
+   * 它的工具要么已在实时工作区里，要么没有可接手的来源。
+   */
+  const adoptUnsettledRunTools = (conversationId: string, runId: string): void => {
+    if (messageWindowStore.conversationId !== conversationId) return;
+    const conversation = conversationState.conversations.find(item => item.id === conversationId);
+    if (!conversation) throw new Error(`Conversation not found: ${conversationId}`);
+    const projectionState =
+      messageProjectionStates.get(conversationId) ?? createInitialProjectionState(conversation);
+    adoptUnsettledRunToolsIntoState(
+      projectionState,
+      runId,
+      messageWindowStore.rows.map(row => row.message)
+    );
+    messageProjectionStates.set(conversationId, projectionState);
+  };
+
   const cleanupConversationProjection = (conversationId: string): void => {
     if (!conversationId) return;
     /**
@@ -538,6 +557,7 @@ export function createAssistantProjectionRuntime() {
     messageProjectionStates,
     handleSseEvent,
     commitUserInput,
+    adoptUnsettledRunTools,
     cleanupConversationProjection,
     beginHistoryLoadingSseBuffer,
     discardHistoryLoadingSseBuffer,

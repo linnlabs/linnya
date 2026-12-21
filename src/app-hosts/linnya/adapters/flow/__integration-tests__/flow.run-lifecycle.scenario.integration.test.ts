@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { AskTool } from 'src/tools/agent_control/ask/AskTool';
+import type { SSERunStatusEvent } from '@linnlabs/linnkit/contracts';
 import { SqliteRunCostStateStore } from '../../token-accounting/collectors/sqliteRunCostStateStore';
 import { createFlowScenario, type FlowScenario } from '../__test-helpers__/flowScenario';
 
@@ -58,6 +60,36 @@ describe('Flow run lifecycle', () => {
 
     expect((await scenario.send('请触发取消')).status).toBe('cancelled');
     expect(scenario.modelCalls()).toHaveLength(1);
+    await scenario.assertInvariants();
+  });
+
+  it.each(['continue', 'respond'] as const)('%s 在再次请求模型前公布原运行的新执行编号', async action => {
+    const admissions: SSERunStatusEvent[] = [];
+    const recordAdmission = () => {
+      const statuses = scenario?.realtime.filter(event => event.type === 'run_status');
+      if (statuses?.length) admissions.push(statuses[statuses.length - 1]);
+    };
+    scenario = await createFlowScenario({
+      model: [
+        action === 'continue'
+          ? { assertCall: recordAdmission, failure: { kind: 'provider', code: 'auth_failed', retryable: false } }
+          : { assertCall: recordAdmission, toolCalls: [{ name: 'ask', arguments: {
+            questions: [{ id: 'city', type: 'text', question: '哪个城市？' }],
+          } }] },
+        { assertCall: recordAdmission, contentChunks: ['继续完成。'] },
+      ],
+      productTools: [new AskTool()],
+    });
+    const first = await scenario.send('查天气');
+    const resumed = action === 'continue' ? await scenario.continue() : await scenario.respond('台北');
+    expect(resumed).toMatchObject({ runId: first.runId, status: 'completed' });
+    expect(admissions).toMatchObject([
+      { run_id: first.runId, status: 'pending' },
+      { run_id: first.runId, status: 'running' },
+    ]);
+    expect(admissions[0].execution_id).not.toBe(admissions[1].execution_id);
+    const statuses = scenario.realtime.filter(event => event.type === 'run_status');
+    expect(new Set(statuses.map(event => event.id)).size).toBe(4);
     await scenario.assertInvariants();
   });
 });

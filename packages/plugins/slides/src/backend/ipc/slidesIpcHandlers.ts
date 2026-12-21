@@ -27,6 +27,7 @@ import type {
   SlidesManualEditHistoryStatus,
   SlidesManualEditCommandResult,
 } from '@plugin/slides/shared';
+import type { PresentationVersionComparison } from '@plugin/slides/shared/presentationVersionComparison';
 import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import {
   readBackendPluginRendererContext,
@@ -61,6 +62,7 @@ export interface SlidesIpcCoordinatorPort {
   readViewSnapshot(request: ViewReadRequest): Promise<ViewReadResponse>;
   readonly history?: {
     preview(documentId: string, versionId: string): Promise<PresentationRenderModel>;
+    compare(documentId: string, versionId: string): Promise<PresentationVersionComparison | null>;
   };
   readSourceSlicesForAiEdit(
     input: SlidesSourceSlicesForAiEditInput
@@ -136,6 +138,16 @@ export function registerSlidesIpcHandlersForCoordinatorProvider(
       const history = readCoordinator().history;
       if (!history) throw new Error('Slides history is unavailable');
       return history.preview(request.documentId, request.versionId);
+    }
+  );
+  registerSlidesResultHandler(
+    registerBackendPluginIpcHandler,
+    'slides:history-compare',
+    async payload => {
+      const request = parseSlidesCommand(SlidesHistoryPreviewSchema, payload);
+      const history = readCoordinator().history;
+      if (!history) throw new Error('Slides history is unavailable');
+      return history.compare(request.documentId, request.versionId);
     }
   );
   registerSlidesResultHandler(

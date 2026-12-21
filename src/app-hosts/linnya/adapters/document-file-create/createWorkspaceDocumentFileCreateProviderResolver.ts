@@ -1,3 +1,4 @@
+import { checkMarkdownSnapshot } from '../backend-renderer-requests';
 import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import { JsonValueSchema } from '@app/schemas';
 import { getMarkdownDocumentReferences, projectMarkdownReferenceContent } from '../../../../domains/markdown/features/document-references';
@@ -147,6 +148,8 @@ function createMarkdownFileCreateProvider(params: {
           const admitted = references.admit({ readerId: JSON.stringify([params.context.conversationId, params.context.runId]), sourceDocumentId: documentId, sourceKey: 'create', content: JsonValueSchema.parse(built.content) });
           references.assertBindings({ sourceDocumentId: documentId, bindings: admitted.bindings });
           documentStore.createDocument(documentId, admitted.content);
+          const { content, versionNumber } = documentStore.getEditorSnapshot(documentId);
+          checkMarkdownSnapshot({ content, versionNumber, pendingRevisions: [] });
           params.actionLedger?.record({
             projectId: request.projectId,
             documentId,
@@ -155,7 +158,7 @@ function createMarkdownFileCreateProvider(params: {
           });
           // 与编辑回执使用同一领域投影；普通链接、代码中的引用示例不冒充来源。
           const currentProjection = buildMarkdownCitationReadProjection({
-            content: projectMarkdownReferenceContent(references, documentId, documentStore.getDocument(documentId)).content,
+            content: projectMarkdownReferenceContent(references, documentId, content).content,
             pendings: [],
             viewMode: 'preview',
           });

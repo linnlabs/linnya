@@ -155,6 +155,22 @@ describe('markdownSerializer', () => {
     expect(markdown).toContain('<!-- linnya-annotation-anchor:v1 empty-block -->')
     expect(markdown).toContain('<!-- linnya-annotation:v1\n')
   })
+  it('复制和导出与后端按同一组父项标记累计缩进，跳级取最近父项，单独导出仍保留独立层级', async () => {
+    const source = '9. 甲\n   - [x] 任务\n     * 叶子\n10. 乙\n    1) 子项\n       - 孙项\n\n分隔\n\n- 重开\n  + 末项';
+    const { docJson } = await importMarkdownToDocJson(source);
+    if (!docJson) throw new Error('Missing list');
+    const doc = workspaceMarkdownSchemaLite.nodeFromJSON(docJson);
+    const serializer = createMarkdownSerializer();
+    expect(serializer.serialize(doc)).toBe(source);
+    expect(serializer.serializeRootBlocks(doc.content.content)).toEqual(source.split(/\n+/));
+    expect(createMarkdownSerializer({ escapeSpecialChars: false }).serialize(doc)).toBe(source);
+    expect(serializeMarkdownBlocks(flattenMarkdownDocumentBlocks(docJson))).toBe(source);
+    const skipped = doc.type.create(null, [doc.child(0), doc.child(2)]);
+    expect(serializer.serialize(skipped)).toBe('9. 甲\n   * 叶子');
+    expect(serializeMarkdownBlocks(flattenMarkdownDocumentBlocks(skipped.toJSON()))).toBe('9. 甲\n   * 叶子');
+    expect(serializer.serialize(doc.child(2))).toBe('    * 叶子');
+  });
+
   it('exports admitted list spacing, zero starts and table alignment through the editor serializer', async () => {
     const markdown = '0) zero\n1) one\n\n2) loose\n  + nested\n\nParagraph.\n\n7. restart\n8. next\n\n| Left | Right |\n| :--- | ---: |\n| a | 12 |';
     const imported = await importMarkdownToDocJson(markdown);
@@ -162,11 +178,16 @@ describe('markdownSerializer', () => {
     const doc = workspaceMarkdownSchemaLite.nodeFromJSON(imported.docJson);
     const output = createMarkdownSerializer().serialize(doc);
     const roundTrip = await importMarkdownToDocJson(output);
-    expect(serializeMarkdownBlocks(flattenMarkdownDocumentBlocks(roundTrip.docJson))).toBe(markdown);
+    // 历史两格写法能导入；2) 的子项按三列写出，其他间隔保持原样。
+    expect(serializeMarkdownBlocks(flattenMarkdownDocumentBlocks(roundTrip.docJson))).toBe(
+      markdown.replace('  + nested', '   + nested'),
+    );
   });
 
-  it('keeps a list annotation attached while preserving the following tight item and paragraph boundary', async () => {
-    const markdown = '- first\n  + nested\n- next\n\nParagraph.\n\n- restarted';
+  it.each([
+    '- first\n  + nested\n- next\n\nParagraph.\n\n- restarted',
+    '10. first\n    + nested\n11. next\n\nParagraph.\n\n- restarted',
+  ])('keeps an annotation inside its parent list item in %s', async markdown => {
     const imported = await importMarkdownToDocJson(markdown);
     if (!imported.docJson) throw new Error('Missing imported document');
     const annotation = {
@@ -179,8 +200,13 @@ describe('markdownSerializer', () => {
       content: imported.docJson.content.map((root, index) => index === 0
         ? { ...root, attrs: { ...root.attrs, annotations: [annotation] } } : root),
     });
-    const output = createMarkdownSerializer().serialize(doc);
+    const serializer = createMarkdownSerializer();
+    const output = serializer.serialize(doc);
+    const backend = flattenMarkdownDocumentBlocks(doc.toJSON());
+    expect(serializeMarkdownBlocks(backend)).toBe(output);
+    expect(serializer.serializeRootBlocks(doc.content.content)).toEqual(backend.map(block => block.text));
     const roundTrip = await importMarkdownToDocJson(output);
+    expect(roundTrip.docJson?.content[1].content?.[0].attrs?.level).toBe(1);
     expect(serializeMarkdownBlocks(flattenMarkdownDocumentBlocks(roundTrip.docJson, { includeAnnotations: false }))).toBe(markdown);
     expect(roundTrip.docJson?.content[0].attrs?.annotations).toEqual([annotation]);
   });

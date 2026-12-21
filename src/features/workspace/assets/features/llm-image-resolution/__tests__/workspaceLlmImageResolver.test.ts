@@ -152,6 +152,22 @@ function expectResolutionFailure(
 }
 
 describe('workspace LLM image resolver', () => {
+  it('同批重复资产仅核验一份文件，保留各附件位置，下一批重新检查受管文件', async () => {
+    const fixture = await createFixture();
+    const first = await addAsset({ ...fixture, assetId: 'first' });
+    const second = await addAsset({ ...fixture, assetId: 'second', bytes: await makePng(3, 4), width: 3 });
+    const repeated = { ...first.reference, id: 'another-attachment' };
+    const read = vi.spyOn(fsp, 'readFile');
+    const images = await fixture.resolver.resolveImages([first.reference, second.reference, repeated]);
+    expect(images.map(image => image.id)).toEqual([first.reference.id, second.reference.id, repeated.id]);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(images[2].bytes).toBe(images[0].bytes);
+    expect(images[1].bytes).toEqual(second.bytes);
+
+    await fsp.unlink(first.localPath);
+    await expectResolutionFailure(fixture.resolver.resolveImages([repeated]), 'attachment_unavailable', 'file_missing');
+  });
+
   it('按 durable 顺序返回已复核 bytes，且输出不含路径或 hash', async () => {
     const fixture = await createFixture();
     const first = await addAsset({ ...fixture, assetId: 'asset-1' });

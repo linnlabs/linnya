@@ -1,10 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { findRuntimePackageImports } from '../build/functions/findRuntimePackageImports.mjs';
 
 const root = process.cwd();
 const entryPath = path.join(root, 'dist', 'main', 'app-server-entry.cjs');
 const backendPath = path.join(root, 'dist', 'main', 'app-server-backend.cjs');
 const cliRuntimePath = path.join(root, 'dist', 'main', 'linnya-cli-runtime.cjs');
+const fontScanPath = path.join(root, 'dist', 'main', 'app-server-font-scan.cjs');
 const entry = fs.readFileSync(entryPath, 'utf8');
 const backend = fs.readFileSync(backendPath, 'utf8');
 const cliRuntime = fs.readFileSync(cliRuntimePath, 'utf8');
@@ -16,6 +18,10 @@ const consoleBoundary = entry.search(/Object\.defineProperty\(\s*globalThis\s*,\
 const backendLoad = entry.indexOf('app-server-backend.cjs');
 if (consoleBoundary < 0 || backendLoad < 0 || consoleBoundary > backendLoad) {
   throw new Error('App Server tiny entry 必须先固定 stderr console，再加载 Backend bundle');
+}
+const scanPackages = await findRuntimePackageImports(fontScanPath);
+if (scanPackages.length > 0) {
+  throw new Error(`独立字体扫描必须只依赖随包 Node，发现外部包：${scanPackages.join(', ')}`);
 }
 if (/require\(["']electron["']\)/u.test(backend)) {
   throw new Error('App Server Backend bundle 不得加载 Electron runtime');

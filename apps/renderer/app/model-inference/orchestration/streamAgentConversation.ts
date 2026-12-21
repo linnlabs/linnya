@@ -75,6 +75,7 @@ export async function streamAgentRun(
       if (signal?.aborted) throw createAbortError();
 
       response = await apiFetch(`${baseUrl}/api/v1/conversation/next`, {
+        longStream: true,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

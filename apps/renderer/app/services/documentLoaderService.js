@@ -26,9 +26,10 @@ class MarkdownDocumentLoader {
    * @param {string} params.documentName - 文档名称
    * @param {Object} params.editor - Tiptap 编辑器实例
    * @param {Object} params.stores - Pinia stores 集合
+   * @param {AbortSignal} [params.openSignal] - 仅标识本次导航的并行读取
    * @returns {Promise<void>}
    */
-  async load({ documentId, documentName, editor, stores, throwIfCancelled }) {
+  async load({ documentId, documentName, editor, stores, throwIfCancelled, openSignal }) {
     console.log(`[MarkdownDocumentLoader] Loading document ${documentId} (${documentName})`);
 
     try {
@@ -40,7 +41,7 @@ class MarkdownDocumentLoader {
       };
 
       // 调用编辑器服务加载文档
-      await loadDocumentFromDatabase({ editor, stores: storesWithAnnotation, documentId, documentName, throwIfCancelled });
+      await loadDocumentFromDatabase({ editor, stores: storesWithAnnotation, documentId, documentName, throwIfCancelled, openSignal });
 
       console.log(`[MarkdownDocumentLoader] Document ${documentId} loaded successfully`);
     } catch (error) {
@@ -115,11 +116,12 @@ export class DocumentLoaderService {
    * @param {string} params.documentName - 文档名称
    * @param {Object} params.editor - Tiptap 编辑器实例
    * @param {Object} params.stores - Pinia stores 集合 { fileStore, uiStore, notificationStore }
+   * @param {AbortSignal} [params.openSignal] - 仅标识本次导航的并行读取
    * @param {Function} [params.throwIfCancelled] - 检查本次打开是否取消
    * @param {string} [params.documentType='markdown'] - 文档类型
    * @returns {Promise<void>}
    */
-  async loadDocument({ documentId, documentName, editor, stores, documentType = 'markdown', throwIfCancelled }) {
+  async loadDocument({ documentId, documentName, editor, stores, documentType = 'markdown', throwIfCancelled, openSignal }) {
     console.log(`[DocumentLoaderService] Loading document ${documentId} (${documentName}) of type ${documentType}`);
 
     if (!documentId) {
@@ -137,7 +139,7 @@ export class DocumentLoaderService {
 
     const loader = this.factory.getLoader(documentType);
     // 交给文档类型处理器区分取消和实际失败，避免同一次打开失败弹两条。
-    await loader.load({ documentId, documentName, editor, stores, throwIfCancelled });
+    await loader.load({ documentId, documentName, editor, stores, throwIfCancelled, openSignal });
   }
 
   /**
