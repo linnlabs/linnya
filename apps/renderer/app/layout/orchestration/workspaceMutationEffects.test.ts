@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   handleWorkspaceNodeTransferredMutation: vi.fn(async () => undefined),
 }));
 
+vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: { 'read-document': vi.fn() } }));
 vi.mock('@/domains/workspace/features/project-catalog', () => ({
   refreshProjectCatalog: mocks.refreshProjectCatalog,
 }));

@@ -6,6 +6,7 @@ import { activateRendererPlugin, clearRendererPluginRegistryForTest, deactivateR
 const state = vi.hoisted(() => ({
   save: vi.fn<() => Promise<void>>(async () => undefined), events: [] as string[],
 }));
+vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: { 'read-document': vi.fn() } }));
 vi.mock('@/app/layout/store/layoutStore', () => ({ useLayoutStore: () => ({
   state: { scene: { kind: 'workspace' }, activeDocument: null },
   openBypassView: (view: { type: string }) => state.events.push(view.type), setSidebarNav: vi.fn(),

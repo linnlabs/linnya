@@ -135,6 +135,23 @@ describe('PendingRevisionApplyService', () => {
     } finally { db.close(); }
   });
 
+  it('单块保存不重复创建相同版本，不接受非法替换或同版本下损坏的其他块', () => {
+    const { db, markdownService, documentId, applyService } = setup(doc([rootBlock('a', '甲'), rootBlock('b', '乙')]));
+    try {
+      const initial = markdownService.getEditorSnapshot(documentId);
+      const before = { ...initial.content.content[0] };
+      const edit = { documentId, expectedVersionNumber: initial.versionNumber, rootIndex: 0, before, after: before };
+      const check = () => {};
+      expect(applyService.commitRootEdit(edit, check)).toMatchObject({ status: 'saved', versionNumber: initial.versionNumber });
+      expect(() => applyService.commitRootEdit({ ...edit, after: { ...before, content: [{ type: 'invalid' }] } }, check)).toThrow();
+      expect(markdownService.getEditorSnapshot(documentId)).toEqual(initial);
+      const broken = { type: 'doc', content: [before, { type: 'invalid' }] };
+      db.prepare('UPDATE document_versions SET content_json = ? WHERE node_id = ?').run(JSON.stringify(broken), documentId);
+      expect(() => applyService.commitRootEdit({ ...edit, after: { ...rootBlock('a', '新正文') } }, check)).toThrow();
+      expect(markdownService.getLatestVersion(documentId)?.version_number).toBe(initial.versionNumber);
+    } finally { db.close(); }
+  });
+
   it('真实 WASM 导入的嵌套样式可写入修订并接受或拒绝，保留块身份和存储格式', async () => {
     const { db, markdownService, documentId } = setup(doc([rootBlock('b1', 'old')]));
     // 使用默认的真实导入器，覆盖全文块规划、pending 再导入与 SQLite 提交之间的合同。

@@ -10,6 +10,8 @@ import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
 import { RevisionMark } from '../../../extensions/revision/RevisionMark';
 import { useRevisionStore } from '../../Revision/runtime';
+import { readSnapshot } from '../orchestration/openingSnapshot';
+import { startMarkdownOpeningRead, invalidateMarkdownOpeningRead } from '../opening';
 import { beginMarkdownDocumentSession, loadMarkdownDocumentSession, refreshMarkdownDocumentSession, saveMarkdownDocumentSession, syncMarkdownDocumentSession, closeMarkdownDocumentSession } from '../index';
 import { setFlag } from '../../../ui/services/editorFeatureFlags';
 import { createMarkdownAnnotation, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
@@ -71,6 +73,58 @@ function editBlock(editor: Editor, blockIndex: number, text: string) {
 }
 beforeEach(() => { vi.clearAllMocks(); setFlag('deferPendingProjectionForLargeDocuments', true); });
 afterEach(() => { editors.splice(0).forEach(editor => editor.destroy()); });
+
+it('打开时同名旧导航的失败不串入新会话，新外壳只消费当前导航的一次读取', async () => {
+  const editor = createEditor();
+  const old = new AbortController();
+  mocks.read.mockRejectedValueOnce(new Error('旧导航读取失败'));
+  const releaseOld = startMarkdownOpeningRead('doc-a', old.signal);
+  old.abort();
+  const current = new AbortController();
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(['新版本'], []) });
+  const release = startMarkdownOpeningRead('doc-a', current.signal);
+  releaseOld();
+  invalidateMarkdownOpeningRead('doc-b');
+  const session = beginMarkdownDocumentSession(editor, 'doc-a', { setDirty: mocks.dirty, reportError: mocks.report });
+  await loadMarkdownDocumentSession(editor, session, undefined, current.signal);
+  release();
+  expect(editor.state.doc.textContent).toBe('新版本');
+  expect(mocks.read).toHaveBeenCalledTimes(2);
+});
+
+it('外壳挂载期间目标被更新就重读，数据库失败交给打开方处理', async () => {
+  const editor = createEditor();
+  const { signal } = new AbortController();
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(['过期'], []) });
+  const release = startMarkdownOpeningRead('doc-a', signal);
+  invalidateMarkdownOpeningRead('doc-a');
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(['外部更新'], [], 2) });
+  const session = beginMarkdownDocumentSession(editor, 'doc-a', { setDirty: mocks.dirty, reportError: mocks.report });
+  await loadMarkdownDocumentSession(editor, session, undefined, signal);
+  release();
+  expect(editor.state.doc.textContent).toBe('外部更新');
+  const next = new AbortController();
+  mocks.read.mockRejectedValueOnce(new Error('读取失败'));
+  const finish = startMarkdownOpeningRead('doc-b', next.signal);
+  const failed = beginMarkdownDocumentSession(editor, 'doc-b', { setDirty: mocks.dirty, reportError: mocks.report });
+  await expect(loadMarkdownDocumentSession(editor, failed, undefined, next.signal)).rejects.toThrow('读取失败');
+  finish();
+  expect(mocks.read).toHaveBeenCalledTimes(3);
+});
+
+it('打开方已经在等待数据库时，仍能丢弃外部更新之前的旧结果', async () => {
+  const { signal } = new AbortController();
+  let finish: (data: unknown) => void = () => {};
+  mocks.read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const release = startMarkdownOpeningRead('doc-a', signal);
+  const pendingRead = readSnapshot('doc-a', signal);
+  invalidateMarkdownOpeningRead('doc-a');
+  const latest = snapshot(['外部更新'], [], 2);
+  mocks.read.mockResolvedValueOnce({ success: true, data: latest });
+  finish({ success: true, data: snapshot(['过期'], []) });
+  await expect(pendingRead).resolves.toEqual(latest);
+  release();
+});
 
 it('同一份校验后的正文可共享到首帧，编辑只替换修改过的段落，基线不跟着改变', async () => {
   const editor = createEditor();

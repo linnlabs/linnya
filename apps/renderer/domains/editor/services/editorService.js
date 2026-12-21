@@ -41,7 +41,7 @@ import { resetOutlinePresence } from '../features/outline/store/useOutlineRuntim
 const pendingCharacterCounts = new WeakMap();
 
 /** 装载必须可等待：文件切换直到基线、Pending 和 UI 状态全部安装后才完成。 */
-export async function loadDocumentFromDatabase({ editor, stores, documentId, documentName, throwIfCancelled }) {
+export async function loadDocumentFromDatabase({ editor, stores, documentId, documentName, throwIfCancelled, openSignal }) {
   const { fileStore, notificationStore, annotationStore: annotationStoreRef } = stores;
   const editorDocumentSettings = useEditorDocumentSettingsStore();
   const scheduleCharacterCount = () => {
@@ -107,7 +107,7 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
   resetOpenPerf();
   markPerf('load:start');
   await nextTick();
-  const installed = await loadMarkdownDocumentSession(editor, session, throwIfCancelled);
+  const installed = await loadMarkdownDocumentSession(editor, session, throwIfCancelled, openSignal);
   throwIfCancelled?.();
   if (!installed) throw new Error('文档加载已被新的会话替代');
   fileStore.setFilePath(documentId, documentName);

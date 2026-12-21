@@ -17,6 +17,7 @@ import { closeDocumentTabIds, closeOtherDocumentTabIds, installDocumentTabsSync 
 import { createWorkspaceNavigation } from './workspaceNavigation';
 
 const ready = vi.hoisted(() => vi.fn<(surface: unknown, options: { signal: AbortSignal }) => Promise<void>>());
+vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: { 'read-document': vi.fn() } }));
 vi.mock('@/shared/ports/documentSurfaceRuntimePort', () => ({
   getDocumentSurfaceRuntimePort: () => ({ waitForSurfaceReady: ready }),
 }));

@@ -12,6 +12,7 @@ import { useNavigationScope } from '@/app/navigation';
 import { refreshProjectCatalog } from '@/domains/workspace/features/project-catalog';
 import { useWorkspaceTree } from '@/domains/workspace/tree';
 import { notifyRendererDocumentMutationHandlers } from '@plugin/renderer/documentMutationPort';
+import { invalidateMarkdownOpeningRead } from '@/domains/editor/features/document-session/opening';
 import { applyPendingRevisionsToOpenMarkdownDocument } from './shared/markdownPendingRevisionRefresh';
 import { resolveCurrentOpenDocument } from './resolveCurrentOpenDocument';
 import { handleWorkspaceNodeDeletedMutation } from './workspaceNodeDeletion';
@@ -83,6 +84,8 @@ async function handleNodeDeleted(event: WorkspaceNodeDeletedEvent): Promise<void
 async function handleDocumentUpdated(event: WorkspaceDocumentUpdatedEvent): Promise<void> {
   if (!isCurrentProjectMutation(event.projectId)) return;
   if (!markDocumentMutationHandled(event.mutationId)) return;
+  // 新外壳还没绑定 editor 的间隙，当前文档可能为空。
+  invalidateMarkdownOpeningRead(event.documentId);
 
   const currentDocument = resolveCurrentOpenDocument();
   if (!currentDocument) return;

@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { readSnapshot } from './openingSnapshot';
 import { MarkdownRevisionSnapshotSchema, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
 import { appendCommittedAnnotations, readAddedAnnotations } from '../../Annotation/runtime';
@@ -24,12 +25,6 @@ type PendingSnapshot = Pick<MarkdownRevisionSnapshot, 'pendingRevisions'>;
 function samePending(left: PendingSnapshot, right: PendingSnapshot): boolean {
   const revisions = new Map(left.pendingRevisions.map(item => [item.id, item.revision]));
   return revisions.size === right.pendingRevisions.length && right.pendingRevisions.every(item => revisions.get(item.id) === item.revision);
-}
-async function readSnapshot(documentId: string): Promise<MarkdownRevisionSnapshot> {
-  const response = await workspaceGateway['read-document']({ documentId, acceptJsonBytes: true });
-  // 保留后端给出的用户消息，打开入口据此说明是读取错误还是格式错误。
-  if (!response.success) throw new DocumentOperationFailedError(response.error, response.userMessage);
-  return MarkdownRevisionSnapshotSchema.parse(response.data);
 }
 async function installSnapshot(editor: Editor, session: MarkdownDocumentSession, snapshot: Omit<MarkdownSessionSnapshot, 'baseline'>,
   baseline: ProseMirrorNode, local: ProseMirrorNode = baseline): Promise<void> {
@@ -74,11 +69,11 @@ export function beginMarkdownDocumentSession(editor: Editor, documentId: string,
 }
 
 export async function loadMarkdownDocumentSession(editor: Editor, session: MarkdownDocumentSession,
-  throwIfCancelled?: () => void): Promise<boolean> {
+  throwIfCancelled?: () => void, openSignal?: AbortSignal): Promise<boolean> {
   return serializeEditorMutation(editor, async () => {
     throwIfCancelled?.();
     if (!isCurrent(editor, session)) return false;
-    const snapshot = await readSnapshot(session.documentId);
+    const snapshot = await readSnapshot(session.documentId, openSignal);
     throwIfCancelled?.();
     if (!isCurrent(editor, session)) return false;
     const parsed = parseEditorDocumentJson(snapshot.content, editor.schema);

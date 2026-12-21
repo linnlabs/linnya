@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   startDraft: vi.fn(),
   prepareKnowledge: vi.fn<(signal: AbortSignal) => Promise<void>>(),
 }));
+vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: { 'read-document': vi.fn() } }));
 vi.mock('@/shared/ports/documentSurfaceRuntimePort', () => ({
   getDocumentSurfaceRuntimePort: () => ({ waitForSurfaceReady: async () => undefined }),
 }));

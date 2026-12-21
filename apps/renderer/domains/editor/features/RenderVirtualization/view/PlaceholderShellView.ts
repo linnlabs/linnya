@@ -43,20 +43,31 @@ function getRootBlockId(node: ProseMirrorNode): string {
   return readRootBlockId(node) ?? ''
 }
 
+// 同一个壳始终是占位，换到正文时由 ProseMirror 重建。静态属性只初始化一次。
+let placeholderTemplate: HTMLDivElement | undefined
+
+function createPlaceholderElement(): HTMLDivElement {
+  if (!placeholderTemplate) {
+    const dom = document.createElement('div')
+    dom.contentEditable = 'false'
+    dom.classList.add(
+      ROOT_BLOCK_DOM_CLASSES.outer,
+      ROOT_BLOCK_DOM_CLASSES.placeholder,
+      ROOT_BLOCK_DOM_CLASSES.virtualPlaceholder
+    )
+    dom.setAttribute(ROOT_BLOCK_DOM_ATTRS.nodeType, ROOT_BLOCK_DOM_NODE_TYPES.outer)
+    dom.setAttribute(ROOT_BLOCK_DOM_ATTRS.placeholder, 'true')
+    dom.setAttribute(ROOT_BLOCK_DOM_ATTRS.renderMode, ROOT_BLOCK_DOM_RENDER_MODES.placeholder)
+    placeholderTemplate = dom
+  }
+  return document.importNode(placeholderTemplate, false)
+}
+
 function syncPlaceholderDom(dom: HTMLElement, node: ProseMirrorNode, owner: RenderVirtualizationOwner): void {
   applyRootBlockContentAttributes(dom, node.firstChild)
   const attrs = readRootBlockAttrs(node)
   const id = getRootBlockId(node)
 
-  dom.classList.add(
-    ROOT_BLOCK_DOM_CLASSES.outer,
-    ROOT_BLOCK_DOM_CLASSES.placeholder,
-    ROOT_BLOCK_DOM_CLASSES.virtualPlaceholder
-  )
-  dom.classList.remove(ROOT_BLOCK_DOM_CLASSES.hydrated)
-  dom.setAttribute(ROOT_BLOCK_DOM_ATTRS.nodeType, ROOT_BLOCK_DOM_NODE_TYPES.outer)
-  dom.setAttribute(ROOT_BLOCK_DOM_ATTRS.placeholder, 'true')
-  dom.setAttribute(ROOT_BLOCK_DOM_ATTRS.renderMode, ROOT_BLOCK_DOM_RENDER_MODES.placeholder)
   setOptionalAttribute(dom, ROOT_BLOCK_DOM_ATTRS.id, id)
   setOptionalAttribute(dom, ROOT_BLOCK_DOM_ATTRS.position, attrs.position)
   setOptionalAttribute(dom, ROOT_BLOCK_DOM_ATTRS.backgroundColor, attrs.backgroundColor)
@@ -81,8 +92,7 @@ export function createPlaceholderShellView(
 ): NodeView {
   let currentNode = node
 
-  const dom = document.createElement('div')
-  dom.contentEditable = 'false'
+  const dom = createPlaceholderElement()
 
   function mount(): void {
     syncPlaceholderDom(dom, currentNode, options.runtimeRegistryOwner)

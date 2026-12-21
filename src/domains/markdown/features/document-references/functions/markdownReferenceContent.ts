@@ -17,9 +17,10 @@ export function collectMarkdownDocumentReferences(content: unknown): DocumentRef
   }
   visit(content); return refs;
 }
-export function assertMarkdownDocumentReferenceIdentities(content: unknown): void {
+export function assertMarkdownDocumentReferenceIdentities(content: unknown): DocumentReferenceInput[] {
   const references = collectMarkdownDocumentReferences(content);
   if (new Set(references.map(reference => reference.referenceId)).size !== references.length) throw new Error('Document reference appearance IDs must be unique within a document.');
+  return references;
 }
 export function readPendingDocumentReferenceBindings(metadata: unknown): DocumentReferenceMarkdownBinding[] {
   if (!metadata || typeof metadata !== 'object' || !('document_reference_bindings' in metadata)) return [];

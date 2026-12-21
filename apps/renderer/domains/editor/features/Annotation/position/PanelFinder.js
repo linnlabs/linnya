@@ -6,6 +6,7 @@
  * 专注于查找DOM中的批注面板元素和相关元素
  */
 
+import { getMountedRootBlockElement } from '../../RenderVirtualization';
 import { resolveEditorScrollRoot } from '../../../ui/runtime/resolveEditorScrollRoot';
 
 export function createPanelFinder(editor) {
@@ -40,6 +41,10 @@ export function createPanelFinder(editor) {
     
     const editorRoot = findEditorRoot();
     if (!editorRoot) return null;
+
+    // 虚拟文档已有逐块登记。直接定位，避免每条批注都从文首搜索数千个占位。
+    const mounted = getMountedRootBlockElement(blockId, editor);
+    if (mounted && editorRoot.contains(mounted)) return mounted;
 
     const escapedBlockId = escapeCssAttributeValue(blockId);
     const blockElement = editorRoot.querySelector(`.root-block-outer[data-id="${escapedBlockId}"]`);
