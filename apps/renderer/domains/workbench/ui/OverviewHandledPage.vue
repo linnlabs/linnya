@@ -21,12 +21,11 @@
             type="button"
             class="workbench-list-row workbench-need-row"
             :data-handled="row.key"
-            :data-linnya-tooltip="[row.project, row.title, row.verdict].join(' · ')"
             @click="emit('open', row.target)"
           >
             <OverviewNeedIcon :kind="row.kind" />
-            <span class="workbench-need-row__project"><MiddleTruncateText :text="row.project" /></span>
-            <span class="workbench-need-row__subject">
+            <span class="workbench-need-row__project" :data-linnya-tooltip="row.project" data-linnya-tooltip-truncated-only><MiddleTruncateText :text="row.project" /></span>
+            <span class="workbench-need-row__subject" :data-linnya-tooltip="`${row.title} · ${row.verdict}`" data-linnya-tooltip-truncated-only>
               <span class="workbench-need-row__title">{{ row.title }}</span>
               <span class="workbench-need-row__note">{{ row.verdict }}</span>
             </span>

@@ -9,7 +9,7 @@
     :data-project-id="project.project_id"
   >
     <header class="workbench-panel__header">
-      <h2 class="workbench-project-panel__title" :data-linnya-tooltip="project.name">
+      <h2 class="workbench-project-panel__title" :data-linnya-tooltip="project.name" data-linnya-tooltip-truncated-only>
         <MiddleTruncateText :text="project.name" />
       </h2>
       <div class="workbench-panel__header-actions">
@@ -319,6 +319,7 @@
                 class="workbench-project-panel__output-row"
                 data-testid="workbench-project-output"
                 :data-linnya-tooltip="output.title"
+                data-linnya-tooltip-truncated-only
                 @click="openDocument(output.document_node_id, output.title)"
               >
                 <MiddleTruncateText class="workbench-project-panel__output-name" :text="stripDocumentExtension(output.title)" />

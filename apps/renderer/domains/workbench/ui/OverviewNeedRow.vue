@@ -7,7 +7,6 @@
     :data-overview-id="item.key"
     :data-need-key="item.key"
     :data-need-kind="item.need.kind"
-    :data-linnya-tooltip="tooltip"
     @click="emit('select')"
   >
     <OverviewNeedIcon :kind="item.need.kind" :group="item.group" />
@@ -30,22 +29,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
 import { MiddleTruncateText } from '@linnya/renderer-ui';
 import type { OverviewDisplay } from '../definitions/overviewDisplay';
 import type { OverviewNeedItem } from '../definitions/overviewProjection';
 import OverviewNeedIcon from './OverviewNeedIcon.vue';
 
-const props = defineProps<{
+defineProps<{
   item: OverviewNeedItem;
   display: OverviewDisplay['needs'];
   compact: boolean;
   selected: boolean;
 }>();
 const emit = defineEmits<{ select: [] }>();
-const tooltip = computed(() => [
-  props.display.fields.project && props.item.projectName,
-  props.item.title,
-  props.display.fields.note && props.item.supplement,
-].filter(Boolean).join(' · '));
 </script>

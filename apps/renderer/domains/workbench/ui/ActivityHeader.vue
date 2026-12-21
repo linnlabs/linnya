@@ -36,7 +36,7 @@
     <BaseButton v-if="!range.recent" variant="plain" size="sm" data-testid="activity-today" @click="emit('select', null)">
       {{ t('workbench.activity.today') }}
     </BaseButton>
-    <span v-if="totals" class="workbench-activity__summary" data-testid="activity-totals" :data-linnya-tooltip="totals">{{ totals }}</span>
+    <span v-if="totals" class="workbench-activity__summary" data-testid="activity-totals" :data-linnya-tooltip="totals" data-linnya-tooltip-truncated-only>{{ totals }}</span>
     <div v-if="scales" class="workbench-segments" role="group" :aria-label="t('workbench.scale.label')">
       <button
         v-for="item in ACTIVITY_SCALES"

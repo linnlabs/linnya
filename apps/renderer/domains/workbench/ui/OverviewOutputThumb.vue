@@ -4,7 +4,6 @@
     type="button"
     class="workbench-thumb"
     :aria-label="title"
-    :data-linnya-tooltip="title"
     data-testid="workbench-output"
     @click="emit('open')"
   >

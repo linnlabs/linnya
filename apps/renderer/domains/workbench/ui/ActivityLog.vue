@@ -12,6 +12,7 @@
             class="workbench-activity-link workbench-log__name"
             :data-activity-conversation="row.target.conversationId"
             :data-linnya-tooltip="row.title"
+            data-linnya-tooltip-truncated-only
             @click="emit('open', row.target)"
           >{{ row.title }}</button>
           <div v-if="shown.length" class="workbench-log__outputs">
@@ -21,6 +22,7 @@
               type="button"
               class="workbench-activity-link workbench-log__document"
               :data-linnya-tooltip="doc.title"
+              data-linnya-tooltip-truncated-only
               :data-activity-output="doc.document_node_id"
               @click="openDocument(row, doc)"
             >
@@ -44,7 +46,7 @@
             </CustomSelect>
           </div>
         </div>
-        <span class="workbench-log__project" :data-linnya-tooltip="row.project">{{ row.project }}</span>
+        <span class="workbench-log__project" :data-linnya-tooltip="row.project" data-linnya-tooltip-truncated-only>{{ row.project }}</span>
         <span class="workbench-log__state" :class="`is-${row.status}`">
           <LinnyaLoadingIcon v-if="row.status === 'running'" />
           <template v-if="row.status !== 'completed'">{{ activityStateText(row.status, t) }}</template>

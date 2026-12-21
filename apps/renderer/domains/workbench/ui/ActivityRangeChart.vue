@@ -33,6 +33,7 @@
             class="workbench-activity-link workbench-range__name"
             :aria-expanded="!!expansion"
             :data-linnya-tooltip="name"
+            data-linnya-tooltip-truncated-only
             @click="emit('expand', row.id, expansion ? null : 'first')"
           ><ChevronIcon :direction="expansion ? 'down' : 'right'" aria-hidden="true" /><span>{{ name }}</span></button>
         </ActivityRangeRow>

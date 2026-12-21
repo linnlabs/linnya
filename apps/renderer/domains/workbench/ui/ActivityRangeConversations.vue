@@ -19,6 +19,7 @@
         type="button"
         class="workbench-activity-link workbench-range__name"
         :data-linnya-tooltip="name(row)"
+        data-linnya-tooltip-truncated-only
         @click="emit('open', { kind: 'conversation', projectId, conversationId: row.id })"
       ><span>{{ name(row) }}</span></button>
     </ActivityRangeRow>

@@ -8,7 +8,6 @@
     :data-project-id="entry.project.project_id"
     :data-overview-id="entry.project.project_id"
     :aria-current="selected ? 'true' : undefined"
-    :data-linnya-tooltip="tooltip"
     @click="emit('inspect')"
   >
     <span class="workbench-project__head">
@@ -32,6 +31,7 @@
           :class="{ 'has-due': fields.due, 'has-count': fields.count }"
           data-testid="workbench-task-state"
           :data-linnya-tooltip="unavailableText"
+          data-linnya-tooltip-truncated-only
         >{{ unavailableText }}</span>
         <template v-else>
           <span v-if="fields.count && (!cards || info.count)" class="workbench-project__count">
@@ -84,11 +84,4 @@ const info = computed(() => projectDisplay(props.entry, props.fields, unavailabl
 const statusAge = computed(() => props.entry.staleStatusDays === null
   ? null : t('workbench.status.staleDays', { days: props.entry.staleStatusDays }));
 const updated = computed(() => historyTime(props.entry.project.last_active_at));
-const tooltip = computed(() => [
-  props.entry.project.name,
-  props.fields.headline && info.value.headline,
-  props.fields.needs && info.value.pending,
-  props.fields.running && info.value.running,
-  props.fields.updated && updated.value,
-].filter(Boolean).join(' · '));
 </script>

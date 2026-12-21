@@ -165,6 +165,7 @@
                       class="workbench-review__deliverable-name"
                       :text="stripDocumentExtension(doc.title)"
                       :data-linnya-tooltip="doc.title"
+                      data-linnya-tooltip-truncated-only
                     />
                     <BaseButton
                       class="workbench-review__deliverable-open"

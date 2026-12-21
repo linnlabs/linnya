@@ -8,13 +8,14 @@
       <i v-if="day.today" class="workbench-timeline__now" />
     </div>
     <section v-for="group in groups" :key="group.id" class="workbench-timeline__project">
-      <h2 :data-linnya-tooltip="group.name"><FolderIcon aria-hidden="true" /><span>{{ group.name }}</span></h2>
+      <h2 :data-linnya-tooltip="group.name" data-linnya-tooltip-truncated-only><FolderIcon aria-hidden="true" /><span>{{ group.name }}</span></h2>
       <div v-for="{ row, name, bars, end, text } in group.lanes" :key="row.target.conversationId" class="workbench-lane">
         <button
           type="button"
           class="workbench-activity-link workbench-lane__title"
           :aria-label="name.label"
           :data-linnya-tooltip="row.title"
+          data-linnya-tooltip-truncated-only
           :data-activity-conversation="row.target.conversationId"
           @click="emit('open', row.target)"
         >{{ row.title }}</button>
@@ -51,6 +52,7 @@
             :class="`is-${row.status}`"
             :style="{ left: `${row.status === 'interrupted' ? end : width}px` }"
             :data-linnya-tooltip="text"
+            data-linnya-tooltip-truncated-only
           >
             <LinnyaLoadingIcon v-if="row.status === 'running'" />
             <button

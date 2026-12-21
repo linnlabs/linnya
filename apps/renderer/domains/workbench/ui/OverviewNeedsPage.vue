@@ -6,7 +6,7 @@
     </p>
     <template v-for="group in groups" :key="group.key">
       <h2 v-if="group.title" class="workbench-group-title" :data-need-group="group.key">
-        <MiddleTruncateText :text="group.title" :data-linnya-tooltip="group.title" />
+        <MiddleTruncateText :text="group.title" :data-linnya-tooltip="group.title" data-linnya-tooltip-truncated-only />
         <span class="workbench-group-title__count">{{ group.items.length }}</span>
       </h2>
       <OverviewNeedRow
