@@ -160,7 +160,11 @@ export function createVirtualEventKeepAlive(options: VirtualEventKeepAliveOption
     const editor = options.getEditor()
     if (!editor || editor.isDestroyed) return
     if (!shouldUseVirtualRootBlockRenderingForOwner(editor)) return
-    hydrateKeyboardTargetRootBlock(editor, event)
+    const didPreHydrate = hydrateKeyboardTargetRootBlock(editor, event)
+    // 已装入的段落由选区更新和滚动接手。此时扩窗会在 selectionchange 前把光标写回旧段落。
+    const isArrowKey = event.key === 'ArrowUp' || event.key === 'ArrowDown' ||
+      event.key === 'ArrowLeft' || event.key === 'ArrowRight'
+    if (isArrowKey && !didPreHydrate) return
     options.scheduleRefresh({ type: 'keyboard' })
   }
 

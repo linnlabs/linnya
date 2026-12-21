@@ -40,7 +40,7 @@ NodeView 保存编辑时用 Tiptap 的 `updateAttributes({ spec })`：一次确�
 
 - FindReplace 通过 `renderText` 查找标题、说明、类目、对象标签和系列名，每张图表只产生一个整块定位结果；替换当前/全部都不改图表，修改通过图表编辑面板。
 - 块历史视图只读显示图表版本；没有语义 diff 摘要。恢复使用主编辑器 schema，规格同样经严格校验。
-- 工作区同时存在两个 `prosemirror-transform` 版本：`@tiptap/pm/state` 产生的步骤不是 `@tiptap/pm/transform` 导出类的实例，识别步骤必须按结构而不是 `instanceof`。
+- 按操作结构识别图表步骤，避免把跨入口的步骤判断绑定到 `prosemirror-transform` 构造函数身份。
 
 ```bash
 pnpm exec vitest run apps/renderer/domains/editor/blocks/ChartBlock
