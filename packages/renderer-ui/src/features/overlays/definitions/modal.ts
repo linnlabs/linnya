@@ -9,6 +9,8 @@ export interface ModalSlots {
   readonly default?: () => unknown;
   /** 标题旁的来源或状态信息；标题字阶和关闭入口仍由 Modal 统一拥有。 */
   readonly 'title-extra'?: () => unknown;
+  /** 作用于整个弹窗内容的轻操作（如刷新），固定在标题行右侧、关闭按钮之前；提交类操作仍放 footer。 */
+  readonly 'header-actions'?: () => unknown;
   readonly footer?: () => unknown;
 }
 

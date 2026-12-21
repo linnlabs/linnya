@@ -61,11 +61,14 @@ it('真实面板选历史、确认恢复并刷新 current；切换语言和卸�
     app.mount(host);
     await flush();
     expect(restoreButtons()[0].disabled).toBe(true);
-    // 每版说出谁改的、改了哪几页；Agent 的版本另说来自哪个对话，用户的版本说成“你 · 手动改了…”。
+    // 主行说改了哪几页，次行说时间和谁改的；Agent 的版本另说来自哪个对话，用户的版本说成“手动修改…”“你”。
     const [currentRow, oldRow] = document.querySelectorAll<HTMLButtonElement>('.document-history-version');
-    expect(currentRow.textContent).toContain('Linnya Agent · 修改第 2、5 页，新增第 6 页');
+    const title = (row: HTMLElement) => row.querySelector('.document-history-version-title')?.textContent;
+    expect(title(currentRow)).toBe('修改第 2、5 页，新增第 6 页');
+    expect(currentRow.textContent).toMatch(/当前版本 · 1970年1月1日 .* · Linnya Agent/u);
     expect(currentRow.textContent).toContain('来自对话《储能报告初稿》');
-    expect(oldRow.textContent).toContain('你 · 手动修改第 3 页');
+    expect(title(oldRow)).toBe('手动修改第 3 页');
+    expect(oldRow.textContent).toMatch(/ · 你/u);
     expect(oldRow.textContent).not.toContain('来自对话');
     document.querySelectorAll<HTMLButtonElement>('.document-history-version')[1].click();
     await flush();

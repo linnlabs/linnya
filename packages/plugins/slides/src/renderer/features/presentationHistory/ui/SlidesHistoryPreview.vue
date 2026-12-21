@@ -1,23 +1,48 @@
 <template>
-  <PresentationReadonlyPreview
-    :read="read"
-    :labels="labels"
-    autofocus
-  />
+  <div class="slides-history">
+    <div
+      class="slides-history-bar"
+      :inert="enlarged"
+    >
+      <SegmentedTabs
+        :model-value="view"
+        :tabs="viewTabs"
+        :aria-label="message('slides.history.views')"
+        @update:model-value="selectView"
+      />
+    </div>
+    <PresentationReadonlyPreview
+      v-if="view === 'preview'"
+      :read="readPreview"
+      :labels="labels"
+      autofocus
+    />
+    <SlidesVersionComparison
+      v-else
+      :document-id="documentId"
+      :version-id="versionId"
+      :message="message"
+      @enlarge="enlarged = $event"
+    />
+  </div>
 </template>
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useLocalization } from '@app/localization';
-import { SlidesHistoryPreviewSchema, parseSlidesCommand } from '@plugin/slides/shared/ipcCommands';
-import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
-import { SLIDES_IPC, SlidesIpcError, SLIDES_PLUGIN_ID } from '@plugin/slides/shared/ipc';
-import type { PresentationRenderModel } from '@plugin/slides/shared/renderModel';
+import { SegmentedTabs } from '@linnya/renderer-ui';
 import { PresentationReadonlyPreview } from '../../presentationPreview';
-import { SLIDES_HISTORY_FALLBACKS } from '../definitions/historyMessages';
+import { SLIDES_HISTORY_FALLBACKS, type SlidesHistoryMessage } from '../definitions/historyMessages';
+import { presentationHistoryIpc } from '../infrastructure/presentationHistoryIpc';
+import { useSlidesHistoryViewStore } from '../store/slidesHistoryViewStore';
+import SlidesVersionComparison from './SlidesVersionComparison.vue';
+
 const props = defineProps<{ documentId: string; versionId: string }>();
 const localization = useLocalization();
-const message = (key: keyof typeof SLIDES_HISTORY_FALLBACKS) =>
-  localization.message(key, SLIDES_HISTORY_FALLBACKS[key]);
+const store = useSlidesHistoryViewStore();
+const view = computed(() => store.viewOf(props.documentId));
+const enlarged = ref(false);
+const message: SlidesHistoryMessage = (key, params) =>
+  localization.message(key, SLIDES_HISTORY_FALLBACKS[key], params);
 const labels = computed(() => ({
   readonly: message('slides.history.readonly'),
   loading: message('slides.history.loading'),
@@ -27,21 +52,14 @@ const labels = computed(() => ({
   previous: message('slides.history.previous'),
   next: message('slides.history.next'),
 }));
-async function read(): Promise<PresentationRenderModel> {
-  const response = await invokeRendererPluginIpc<PresentationRenderModel>(
-    SLIDES_PLUGIN_ID,
-    SLIDES_IPC.historyPreview,
-    parseSlidesCommand(SlidesHistoryPreviewSchema, {
-      documentId: props.documentId,
-      versionId: props.versionId,
-    })
-  );
-  if (!response.success) {
-    throw new SlidesIpcError(response.error, {
-      failureKind: response.failureKind,
-      ...(response.userMessage ? { userMessage: response.userMessage } : {}),
-    });
-  }
-  return response.data;
+const viewTabs = computed(() => [
+  { id: 'preview', label: message('slides.history.view.preview') },
+  { id: 'compare', label: message('slides.history.view.compare') },
+]);
+const readPreview = () => presentationHistoryIpc.preview({
+  documentId: props.documentId, versionId: props.versionId,
+});
+function selectView(value: string): void {
+  store.select(props.documentId, value === 'compare' ? 'compare' : 'preview');
 }
 </script>

@@ -3,7 +3,6 @@ import { registerMessageCatalogs, unregisterMessageCatalogOwner, useLocalization
 const zh = {
   'history.title': '历史版本',
   'history.current': '当前版本',
-  'history.summary': '{who} · {what}',
   'history.actor.you': '你',
   'history.fromConversation': '来自对话《{title}》',
   'history.pageSeparator': '、',
@@ -15,6 +14,8 @@ const zh = {
   'history.change.manualChangedCount': '手动修改 {count} 页',
   'history.change.added': '新增第 {pages} 页',
   'history.change.addedCount': '新增 {count} 页',
+  'history.change.moved': '移动第 {pages} 页',
+  'history.change.movedCount': '移动 {count} 页',
   'history.change.removed': '删除 {count} 页',
   'history.change.document': '修改整体设置',
   'history.change.manualDocument': '手动修改整体设置',
@@ -31,7 +32,6 @@ const zh = {
   'history.confirmRecent': '最近 5 个成功版本（含新恢复版本）完整保留，恢复前的当前版本仍可找回。',
   'history.confirmOlder': '更早版本按时间间隔选留，其余可能在本次恢复或后续保存时被清理。',
   'history.confirmDraft': '当前失败草稿（如有）会被清除。',
-  'history.readonly': '只读预览',
   'history.refresh': '刷新列表',
   'history.restored': '已恢复为新版本。如需回退，请在历史列表中选择先前版本重新恢复。',
   'history.restoring': '正在恢复…',
@@ -48,7 +48,6 @@ const zh = {
 const en: Record<keyof typeof zh, string> = {
   'history.title': 'Version history',
   'history.current': 'Current version',
-  'history.summary': '{who} · {what}',
   'history.actor.you': 'You',
   'history.fromConversation': 'From conversation “{title}”',
   'history.pageSeparator': ', ',
@@ -60,6 +59,8 @@ const en: Record<keyof typeof zh, string> = {
   'history.change.manualChangedCount': 'edited {count} pages',
   'history.change.added': 'added p. {pages}',
   'history.change.addedCount': 'added {count} pages',
+  'history.change.moved': 'moved p. {pages}',
+  'history.change.movedCount': 'moved {count} pages',
   'history.change.removed': 'removed {count} pages',
   'history.change.document': 'changed document settings',
   'history.change.manualDocument': 'edited document settings',
@@ -78,7 +79,6 @@ const en: Record<keyof typeof zh, string> = {
   'history.confirmOlder':
     'Older versions are kept at spaced time intervals. Others may be removed during this restore or later saves.',
   'history.confirmDraft': 'Any failed draft will be cleared.',
-  'history.readonly': 'Read-only preview',
   'history.refresh': 'Refresh list',
   'history.restored':
     'Restored as a new version. To go back, select the previous version in history and restore it.',

@@ -10,18 +10,17 @@
     @close="emit('close')"
     @after-leave="emit('after-leave')"
   >
+    <template #header-actions>
+      <BaseButton
+        variant="plain"
+        :disabled="state.phase !== 'ready' || confirming"
+        @click="controller.load()"
+      >
+        <template #icon><RefreshIcon aria-hidden="true" /></template>
+        {{ message('history.refresh') }}
+      </BaseButton>
+    </template>
     <div class="document-history-content">
-      <div class="document-history-toolbar">
-        <span>{{ message('history.readonly') }}</span>
-        <BaseButton
-          variant="plain"
-          :disabled="state.phase !== 'ready' || confirming"
-          @click="controller.load()"
-        >
-          <template #icon><RefreshIcon aria-hidden="true" /></template>
-{{ message('history.refresh') }}
-        </BaseButton>
-      </div>
       <p v-if="state.restored" class="document-history-notice" role="status">
         {{ message('history.restored') }}
       </p>
@@ -34,41 +33,26 @@
       <p v-if="state.phase === 'loading'">{{ message('history.loading') }}</p>
       <div v-else class="document-history-body" :inert="confirming || state.phase === 'restoring'">
         <nav class="document-history-list" :aria-label="message('history.title')">
-          <button
+          <DocumentHistoryVersion
             v-for="version in state.recent"
             :key="version.versionId"
-            type="button"
-            class="document-history-version"
-            :class="{ 'is-selected': state.selectedId === version.versionId }"
+            :description="describe(version)"
+            :current-label="version.isCurrent ? message('history.current') : null"
+            :selected="state.selectedId === version.versionId"
             :disabled="state.phase === 'restoring'"
-            @click="controller.select(version.versionId)"
-          >
-            <span class="document-history-version-time">
-              <span>{{ formatTime(version.createdAt) }}</span>
-              <small v-if="version.isCurrent">{{ message('history.current') }}</small>
-            </span>
-            <span v-if="describe(version).summary" class="document-history-version-summary">
-              {{ describe(version).summary }}
-            </span>
-            <small v-if="describe(version).conversation">{{ describe(version).conversation }}</small>
-          </button>
+            @select="controller.select(version.versionId)"
+          />
           <details v-if="state.earlier.length">
             <summary>{{ message('history.earlier') }}</summary>
-            <button
+            <DocumentHistoryVersion
               v-for="version in state.earlier"
               :key="version.versionId"
-              type="button"
-              class="document-history-version"
-              :class="{ 'is-selected': state.selectedId === version.versionId }"
+              :description="describe(version)"
+              :current-label="null"
+              :selected="state.selectedId === version.versionId"
               :disabled="state.phase === 'restoring'"
-              @click="controller.select(version.versionId)"
-            >
-              <span>{{ formatTime(version.createdAt) }}</span>
-              <span v-if="describe(version).summary" class="document-history-version-summary">
-                {{ describe(version).summary }}
-              </span>
-              <small v-if="describe(version).conversation">{{ describe(version).conversation }}</small>
-            </button>
+              @select="controller.select(version.versionId)"
+            />
           </details>
           <p v-if="!state.recent.length">{{ message('history.empty') }}</p>
         </nav>
@@ -123,6 +107,7 @@ import { historyPanelIpc } from '../infrastructure/historyPanelIpc';
 import { useHistoryMessages } from '../locales/historyMessages';
 import { describeDocumentVersion } from '../functions/describeDocumentVersion';
 import type { DocumentHistoryEntry, DocumentVersionAuthor } from '@app/schemas';
+import DocumentHistoryVersion from './DocumentHistoryVersion.vue';
 
 const props = withDefaults(defineProps<{
   /** 默认显示；宿主用 useModalPresence 挂载时传入，关闭时先变为 false 播放离场，after-leave 后再卸载。 */
@@ -134,7 +119,7 @@ const props = withDefaults(defineProps<{
   nameAuthor: (author: DocumentVersionAuthor) => string;
 }>(), { isVisible: true });
 const emit = defineEmits<{ close: []; 'after-leave': [] }>();
-const { message, locale } = useHistoryMessages();
+const { message } = useHistoryMessages();
 const store = createHistoryPanelState();
 const { state } = store;
 const controller = createHistoryPanelController(props.documentId, store, historyPanelIpc, props.clientSessionId);
@@ -156,14 +141,10 @@ const canRestore = computed(
     !!state.value.selectedId &&
     state.value.selectedId !== state.value.recent[0]?.versionId
 );
-const formatTime = (timestamp: number) =>
-  new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'medium' }).format(
-    timestamp
-  );
-// 恢复来源用完整写法（带日期和钟点），才能和列表里那一版的时间对上；短写法的“12 分钟前”对不上。
+// 用完整写法（带日期和钟点）：短写法的“12 分钟前”没法和“恢复自”的时间对上。
 const { historyDateTime } = useHistoryTime();
 const describe = (entry: DocumentHistoryEntry) =>
-  describeDocumentVersion({ entry, nameAuthor: props.nameAuthor, message, formatSourceTime: historyDateTime });
+  describeDocumentVersion({ entry, nameAuthor: props.nameAuthor, message, formatTime: historyDateTime });
 function confirmRestore() {
   confirming.value = false;
   void controller.restore();

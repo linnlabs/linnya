@@ -58,6 +58,7 @@ describe('Modal', () => {
       },
       {
         'title-extra': () => h('span', { 'data-log-source': 'readonly' }, '只读'),
+        'header-actions': () => h('button', { type: 'button', 'data-log-refresh': '' }, '刷新'),
         default: () => h('div', { class: 'business-log-scroll-owner' }, '日志内容'),
       }
     ));
@@ -68,6 +69,10 @@ describe('Modal', () => {
     const heading = document.body.querySelector<HTMLElement>('.modal-heading');
     expect(heading?.querySelector('h2')?.textContent).toBe('任务日志');
     expect(heading?.querySelector('[data-log-source]')?.textContent).toBe('只读');
+    // 操作在标题行里、标题之外，Tab 顺序先到操作再到关闭。
+    expect([...document.body.querySelectorAll('.modal-header button')].map(button => button.hasAttribute('data-log-refresh')))
+      .toEqual([true, false]);
+    expect(heading?.querySelector('[data-log-refresh]')).toBeNull();
     expect(document.body.querySelectorAll('.modal-header .modal-close')).toHaveLength(1);
     expect(content?.classList.contains('modal-content--internal')).toBe(true);
     expect(content?.classList.contains('modal-content--content')).toBe(false);

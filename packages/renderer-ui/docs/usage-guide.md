@@ -531,6 +531,7 @@ footer。表单规则、列表状态、保存流程、错误处理仍属于各�
 标题旁的来源或状态标签通过 `title-extra` 插槽传入，合同见
 [`ModalSlots`](../src/features/overlays/definitions/modal.ts)。该插槽只补充标题信息，不替换标题或关闭按钮；
 不要从业务 CSS 覆写 Modal 内部标题选择器，也不要通过绝对定位把正文标签移到标题行。
+刷新这类作用于整个弹窗内容的轻操作通过 `header-actions` 插槽传入，固定在标题行右侧、关闭按钮之前；提交类操作仍用 footer。
 
 ### 滚动模式
 

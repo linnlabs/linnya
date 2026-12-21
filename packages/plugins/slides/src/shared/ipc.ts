@@ -17,12 +17,14 @@ export const SLIDES_IPC = {
   copyObjects: 'slides:copy-objects',
   manualEditHistory: 'slides:manual-edit-history',
   historyPreview: 'slides:history-preview',
+  historyCompare: 'slides:history-compare',
   export: 'slides:export',
 } as const;
 
 export const SLIDES_IPC_CHANNELS = [
   SLIDES_IPC.recordApprovedPalette,
   SLIDES_IPC.historyPreview,
+  SLIDES_IPC.historyCompare,
   SLIDES_IPC.sourceSlices,
   SLIDES_IPC.inspect,
   SLIDES_IPC.preview,

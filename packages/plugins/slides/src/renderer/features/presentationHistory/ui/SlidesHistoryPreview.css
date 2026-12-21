@@ -1,0 +1,183 @@
+.slides-history {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.slides-history-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: var(--control-height-md);
+  margin-bottom: var(--space-3);
+}
+/* 页面按弹窗给的高度缩放，翻页条固定留在页面下方：矮窗口里两样都完整可见，不用滚动整个弹窗。 */
+.slides-history .slides-readonly-preview {
+  min-height: 0;
+}
+.slides-history .slides-readonly-stage {
+  min-height: 0;
+  padding-block: var(--space-1) calc(var(--control-height-md) + var(--space-6));
+}
+.slides-history .slides-readonly-canvas {
+  max-height: 100%;
+}
+.slides-compare-notice {
+  margin: auto;
+  padding: var(--space-6);
+  color: var(--color-text-secondary);
+}
+.slides-compare {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+/* 列表自己滚动，左侧的版本列表和底部的恢复按钮始终看得见。两侧各让出几像素，页面的投影和改动框不会被裁掉。 */
+.slides-compare-list {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin-inline: calc(-1 * var(--space-1));
+  padding: 0 var(--space-1) var(--space-3);
+  overflow: hidden auto;
+  scrollbar-gutter: stable;
+}
+/* 只隐藏不移除：返回时仍停在原来的位置，画好的页也不用重画。 */
+.slides-compare-list.is-covered {
+  visibility: hidden;
+}
+.slides-compare-columns,
+.slides-compare-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+.slides-compare-columns {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-inline: calc(-1 * var(--space-1));
+  margin-bottom: calc(-1 * var(--space-3));
+  padding: var(--space-1) var(--space-1) var(--space-2);
+  /* 与弹窗底色相同，滚过来的页面才不会透出来。 */
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+.slides-compare-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+.slides-compare-note::before,
+.slides-compare-note::after {
+  content: '';
+  flex: 1;
+  border-top: var(--border-width-hairline) solid var(--color-border-light);
+}
+.slides-compare-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.slides-compare-label {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+.slides-compare-label span {
+  color: var(--color-text-tertiary);
+}
+.slides-compare-open {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: zoom-in;
+}
+.slides-compare-open:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+.slides-compare-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+.slides-compared-page {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--slide-ratio);
+  border-radius: var(--radius-sm);
+  /* 与只读预览的页面外框一致，白色页面放在白色弹窗里也看得出边界。 */
+  box-shadow:
+    0 2px 12px var(--shadow-color-sm),
+    0 0 0 1px var(--shadow-color-xs);
+}
+.slides-compared-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.slides-compared-page__failed {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+}
+/* 只描细线不铺底色：铺色会让图表和图片的颜色失真。线贴着元素外缘画，再往外扩就会压到排得紧的相邻文字。 */
+.slides-compared-page__mark {
+  position: absolute;
+  border-radius: var(--radius-xs);
+  outline: 1px solid var(--color-info);
+  pointer-events: none;
+}
+.slides-compare-enlarged {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg-surface);
+  outline: none;
+}
+/* 与下面的页面左边缘对齐：页面两侧留了阴影的位置。 */
+.slides-compare-enlarged .slides-compare-label {
+  margin: 0 var(--space-1) var(--space-2);
+}
+.slides-compare-stage {
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--space-1) var(--space-3);
+  container-type: size;
+}
+/* 按可用高度反算宽度，矮窗口里也能看到完整一页。 */
+.slides-compare-stage .slides-compared-page {
+  width: min(100cqw, 100cqh * var(--slide-ratio));
+}

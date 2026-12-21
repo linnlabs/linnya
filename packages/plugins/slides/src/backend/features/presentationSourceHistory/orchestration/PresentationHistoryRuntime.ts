@@ -14,6 +14,9 @@ import { PresentationHistoryRepository } from '../infrastructure/PresentationHis
 import { PresentationRevisionScope, type PresentationRevisionAsset } from './PresentationRevisionScope';
 import { planPresentationSourceCompaction } from '../functions/planPresentationSourceCompaction';
 import { reconstructPresentationSources } from '../functions/presentationSourceRevisionCodec';
+import { comparePresentationPages } from '../functions/comparePresentationPages';
+import { attachComparedSlides, comparedPageIndexes } from '../functions/attachComparedSlides';
+import type { PresentationVersionComparison } from '@plugin/slides/shared/presentationVersionComparison';
 import { PresentationSourceConsistencyError } from '../definitions/presentationSourceRevision';
 import { PRESENTATION_HISTORY_MAINTENANCE_IDLE_MS } from '../definitions/presentationHistoryMaintenance';
 
@@ -135,6 +138,39 @@ export class PresentationHistoryRuntime {
       const version = this.requireVersion(documentId, versionId);
       const deck = await this.compileVersion(documentId, version);
       return this.deps.render(documentId, version, deck);
+    });
+  }
+
+  /**
+   * 选中的版本与当前版本逐页对比；选中的就是当前版本时，与它的上一版比。只有一版时返回 null。
+   *
+   * 当前版本也从源码重新编译，不用已保存的物化结果：两边必须出自同一个编译器，
+   * 否则升级过排版规则的旧稿会把编译差异当成用户的改动。
+   */
+  compare(documentId: string, versionId: string): Promise<PresentationVersionComparison | null> {
+    return this.deps.scope.run(documentId, async () => {
+      const chosen = this.requireVersion(documentId, versionId);
+      const versions = [...this.list(documentId)].sort((left, right) => left.order - right.order);
+      const before = chosen.isCurrent ? versions[versions.findIndex(row => row.versionId === versionId) - 1] : chosen;
+      const after = chosen.isCurrent ? chosen : versions.find(row => row.isCurrent);
+      if (!before || !after) return null;
+      const beforeDeck = await this.compileVersion(documentId, before);
+      const afterDeck = await this.compileVersion(documentId, after);
+      const differences = comparePresentationPages(beforeDeck, afterDeck);
+      // 只渲染界面要画的页：没变的页不出图，长文稿不必把每页的图片读出来再送到前端。
+      const renderPages = async (version: DocumentVersionSummary, deck: DeckSpec, side: 'before' | 'after') => {
+        const indexes = comparedPageIndexes(differences, side);
+        const model = await this.deps.render(documentId, version, { ...deck, slides: indexes.map(index => deck.slides[index]) });
+        return { slideSize: model.slideSize, slides: new Map(indexes.map((index, position) => [index, model.slides[position]])) };
+      };
+      const beforePages = await renderPages(before, beforeDeck, 'before');
+      const afterPages = await renderPages(after, afterDeck, 'after');
+      return {
+        before: { versionId: before.versionId, createdAt: before.createdAt, slideSize: beforePages.slideSize },
+        after: { versionId: after.versionId, createdAt: after.createdAt, slideSize: afterPages.slideSize },
+        selected: chosen.isCurrent ? 'after' : 'before',
+        pages: attachComparedSlides(differences, beforePages.slides, afterPages.slides),
+      };
     });
   }
 

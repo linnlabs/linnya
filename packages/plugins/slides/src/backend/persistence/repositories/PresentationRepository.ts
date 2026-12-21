@@ -18,10 +18,8 @@ import {
   reconstructPresentationSource,
 } from '../../features/presentationSourceHistory/functions/presentationSourceRevisionCodec.js';
 import { PresentationSourceConsistencyError, type PresentationStoredSourceRevision } from '../../features/presentationSourceHistory/definitions/presentationSourceRevision.js';
-import {
-  presentationPageKeys,
-  summarizePresentationPageChanges,
-} from '../../features/presentationSourceHistory/functions/summarizePresentationPageChanges.js';
+import { presentationPageFingerprints } from '../../features/presentationSourceHistory/functions/presentationPageContent.js';
+import { summarizePresentationPageChanges } from '../../features/presentationSourceHistory/functions/summarizePresentationPageChanges.js';
 import type { DocumentVersionChange } from '@app/schemas';
 import {
   PresentationStaleBaseError,
@@ -301,8 +299,8 @@ export class PresentationRepository implements PresentationRepositoryPort {
         restoredFrom: options.origin === 'restore' ? options.restoredFrom : undefined,
         // 当前物化与新物化出自同一套规范化，逐页序列化后可以直接比较。
         change: summarizePresentationPageChanges(
-          presentationPageKeys(parseStoredDeckSpec(current.deck_spec_json)),
-          presentationPageKeys(normalizedDeckSpec),
+          presentationPageFingerprints(parseStoredDeckSpec(current.deck_spec_json)),
+          presentationPageFingerprints(normalizedDeckSpec),
         ),
       });
 
