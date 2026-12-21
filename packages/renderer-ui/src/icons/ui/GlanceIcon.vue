@@ -1,6 +1,6 @@
 <!--
  * packages/renderer-ui/src/icons/ui/GlanceIcon.vue
- * “总览”图标组件。
+ * “概览”图标组件。
 -->
 <template>
   <svg

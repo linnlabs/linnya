@@ -61,6 +61,7 @@ export { default as FolderOpenIcon } from './ui/FolderOpenIcon.vue';
 export { default as FontSizeIcon } from './ui/FontSizeIcon.vue';
 export { default as FormatPainterIcon } from './ui/FormatPainterIcon.vue';
 export { default as FullscreenIcon } from './ui/FullscreenIcon.vue';
+export { default as GaugeIcon } from './ui/GaugeIcon.vue';
 export { default as GlanceIcon } from './ui/GlanceIcon.vue';
 export { default as GridIcon } from './ui/GridIcon.vue';
 export { default as GroupListIcon } from './ui/GroupListIcon.vue';

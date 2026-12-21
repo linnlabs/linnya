@@ -4,7 +4,7 @@
 
 ## 3.46.0 - 2026-12-20
 
-- `SegmentedTabs` 新增 `size="page"`，页头用 14px 字号和主文字色标识当前页，指示线不变。`PageSectionHeader` 新增 `tabsOnly`，把页签和操作放在同一行，标题保留给读屏。默认样式和交互不变，使用新选项的插件需声明最低版本 3.46.0。
+- `SegmentedTabs` 新增 `size="page"`，页头用 14px 字号和主文字色标识当前页，指示线不变。`PageSectionHeader` 新增小号页头 `size="compact"` 和标题前的 `icon` 插槽。新增 `GaugeIcon`（仪表）。默认样式和交互不变，使用新选项的插件需声明最低版本 3.46.0。
 - `MonthCalendar` 与 `SimpleDatePicker` 新增 `maxDate`，晚于这一天的日期淡显且不可选。`SimpleDatePicker` 新增 `trigger` 插槽和 `align`，触发器可以直接显示当前日期或范围，面板可左对齐。不传时外观与行为不变。
 - 共享提示服务新增 `data-linnya-tooltip-truncated-only`：带上它的元素只在自己或后代的文字被横向截断时才弹提示。不带时行为不变。
 - 撤回尚未随版本交付的整页卡片画布色，单列表沿用默认页面底色。

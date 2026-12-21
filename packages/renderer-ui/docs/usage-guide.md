@@ -67,7 +67,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 可拖拽面板 | `@linnya/renderer-ui` 的 `DraggablePanel` | 编辑器/画布内浮层，支持拖拽和可选 resize。分栏时用 `getContainer` 指定当前实例的边界，业务内部节点样式通过 `classNames` 扩展。 |
 | 悬浮提示 | `@linnya/renderer-ui` 的 `HoverTooltip` | 简短说明，不用于承载复杂交互；插件直接依赖 package，不接触 Electron adapter。 |
 | 全局通知与复制反馈 | 宿主 `useNotificationStore`、插件 `showWorkspaceNotification`、按钮 `useCopyFeedback` | `NotificationBar` 由宿主全局通知区渲染，复制按钮就地反馈两秒。 |
-| 页块标题 | `@linnya/renderer-ui` 的 `PageSectionHeader` | 页面或面板分区标题。仅显示页签时用 `tabsOnly`，`title` 提供读屏标题，`tabs` 和 `actions` 插槽分别放页签与页头操作。 |
+| 页块标题 | `@linnya/renderer-ui` 的 `PageSectionHeader` | 页面或面板分区标题。内容密集、经常打开的整页用 `size="compact"`，两档的取舍见 [README](../README.md#整页页头)。`icon`、`tabs` 和 `actions` 插槽分别放标题图标、页签与页头操作。 |
 | 回到底部按钮 | `@linnya/renderer-ui` 的 `ScrollToBottomButton` | 长滚动内容的吸底辅助按钮。 |
 | 字数统计 | `@linnya/renderer-ui` 的 `CharacterCount` | 表单输入限制提示。 |
 | 工具条筛选 | `@linnya/renderer-ui` 的 `FilterMenu`、`FilterConditionChip` | 按一个字段在选项里选一项的筛选按钮，筛选后变成带清除的标签；只能清除的条件用 `FilterConditionChip`。字段与条件的含义归调用方。 |
