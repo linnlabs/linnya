@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   activeDocument: null as { id: string; projectId: string; type: string } | null,
   projectTree: [{ id: 'node-before' }],
   inspect: vi.fn(),
+  lockDocumentTransfer: vi.fn(),
+  unlockDocumentTransfer: vi.fn(),
   transfer: vi.fn(),
   saveBeforeAction: vi.fn(async () => true),
   deactivateIfActiveDocument: vi.fn(async () => undefined),
@@ -33,7 +35,11 @@ vi.mock('@/shared/ipc/workspaceGateway', () => ({
 }));
 
 vi.mock('@/app/layout/store/layoutStore', () => ({
-  useLayoutStore: () => ({ state: { activeDocument: mocks.activeDocument } }),
+  useLayoutStore: () => ({
+    state: { activeDocument: mocks.activeDocument },
+    lockDocumentTransfer: mocks.lockDocumentTransfer,
+    unlockDocumentTransfer: mocks.unlockDocumentTransfer,
+  }),
 }));
 
 vi.mock('@/app/navigation', () => ({
@@ -81,6 +87,8 @@ describe('workspaceNodeTransfer', () => {
     mocks.currentProjectId = 'project-1';
     mocks.activeDocument = null;
     mocks.inspect.mockReset();
+    mocks.lockDocumentTransfer.mockClear();
+    mocks.unlockDocumentTransfer.mockClear();
     mocks.transfer.mockReset();
     mocks.saveBeforeAction.mockReset();
     mocks.saveBeforeAction.mockResolvedValue(true);
@@ -123,6 +131,8 @@ describe('workspaceNodeTransfer', () => {
       targetProjectId: 'project-2',
     })).rejects.toThrow('save failed');
     expect(mocks.transfer).not.toHaveBeenCalled();
+    expect(mocks.lockDocumentTransfer).toHaveBeenCalledWith('doc-1');
+    expect(mocks.unlockDocumentTransfer).toHaveBeenCalledWith('doc-1');
   });
 
   it('其他窗口在目标项目时刷新目标根目录', async () => {
