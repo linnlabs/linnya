@@ -87,6 +87,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 写入成功后让界面刷新 | Workspace Mutation Bus | [Workspace Mutation Bus](../workspace-mutation-bus.md) |
 | 新建、删除项目 | 项目生命周期 | [Projects](../../src/domains/projects/README.md) |
 | 存资产字节、对话过程文件 | Assets、conversation-files | [Assets](../../src/domains/assets/README.md)、[Conversation files](../../src/domains/conversation-files/README.md) |
+| 保存用户图标库：导入、裁剪转 PNG、改名与移除 | Icon Library domain | [Icon Library](../../src/domains/icon-library/README.md) |
 | 连接数据库、写迁移 | `DatabaseService`；插件表走插件迁移 | [工程地图 4.2](../../AGENTS.md#42-数据与存储边界)、[插件数据库与迁移](../plugins/guides/06-database.md) |
 | 前后端传数据 | `@app/schemas`，进入可信代码前 schema parse | [Schemas](../../packages/schemas/README.md) |
 

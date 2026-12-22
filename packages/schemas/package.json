@@ -63,6 +63,12 @@
       "require": "./dist/custom-agents.js",
       "default": "./dist/esm/custom-agents.js"
     },
+    "./icon-library": {
+      "types": "./dist/icon-library.d.ts",
+      "import": "./dist/esm/icon-library.js",
+      "require": "./dist/icon-library.js",
+      "default": "./dist/esm/icon-library.js"
+    },
     "./scheduled-task-clock": {
       "types": "./dist/scheduled-task-clock.d.ts",
       "import": "./dist/esm/scheduled-task-clock.js",

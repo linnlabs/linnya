@@ -210,6 +210,7 @@ export * from './tools/research-run';
 export * from './tools/complete-research';
 export * from './color-palette';
 export * from './custom-agents';
+export * from './icon-library';
 export * from './markdown-image';
 
 export * from './skills';
