@@ -12,6 +12,7 @@ import { useBackendHealthStore } from '@/app/backend-health';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
 import { ensureConversationLocalizationRegistered } from '@/domains/conversation/registrations/ensureConversationLocalizationRegistered';
 import { useConversationState } from '@/domains/conversation/store/conversationState';
+import { useWorkbenchViewStore } from '@/domains/workbench';
 import {
   registerWorkspaceNavigationPort,
   type WorkspaceConversationNavigationRequest,
@@ -228,5 +229,30 @@ describe('startConversationAttentionNotifications', () => {
       conversationId: 'assistant-1',
       scope: { kind: 'linnya-assistant' },
     });
+  });
+
+  it('停在总览的“等你处理”时不重复提示项目里的新事项，看别的页或来自助手对话时照常提示', async () => {
+    const layoutStore = useLayoutStore();
+    const workbenchView = useWorkbenchViewStore();
+    layoutStore.openBypassView({ type: 'workbench', returning: false });
+    workbenchView.enterPage('needs');
+    await nextTick();
+
+    notifyListener?.(sampleNotice(), false);
+    expect(shownToasts).toHaveLength(0);
+
+    // 助手对话不属于任何项目，总览里看不到它。
+    notifyListener?.(sampleNotice({ project_id: null, project_name: null }), false);
+    expect(shownToasts).toHaveLength(1);
+
+    // 列表不在眼前：已处理列表、项目页、窗口不在前台。
+    workbenchView.openHandled();
+    notifyListener?.(sampleNotice(), false);
+    workbenchView.enterPage('projects');
+    notifyListener?.(sampleNotice(), false);
+    workbenchView.enterPage('needs');
+    focusListener?.(false);
+    notifyListener?.(sampleNotice(), false);
+    expect(shownToasts).toHaveLength(4);
   });
 });

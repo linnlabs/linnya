@@ -6,6 +6,7 @@ import { useLayoutStore } from '@/app/layout/store/layoutStore';
 import { formatConversationAttentionNotice } from '@/domains/conversation/features/conversation-activity';
 import { createConversationMessageResolver } from '@/domains/conversation/functions/resolveConversationMessage';
 import { useConversationState } from '@/domains/conversation/store/conversationState';
+import { useWorkbenchViewStore } from '@/domains/workbench';
 import {
   getWorkspaceNavigationPort,
   type WorkspaceNavigationScope,
@@ -45,6 +46,7 @@ export function startConversationAttentionNotifications(
   const layoutStore = useLayoutStore();
   const uiStore = useUIStore();
   const backendHealth = useBackendHealthStore();
+  const workbenchView = useWorkbenchViewStore();
 
   const nativeWindowFocused = ref<boolean>(readInitialWindowFocus());
   const documentVisible = ref<boolean>(typeof document === 'undefined' ? true : document.visibilityState === 'visible');
@@ -59,6 +61,13 @@ export function startConversationAttentionNotifications(
     sidebarOccupiedWidth: uiStore.sidebarVisible ? uiStore.sidebarWidth : 0,
     settingsModalVisible: uiStore.settingsModalVisible,
   }));
+
+  // 用户眼前就是“等你处理”列表：新的一件会直接出现在里面。
+  const needsListVisible = computed(() =>
+    layoutStore.state.scene.kind === 'workbench'
+    && !uiStore.settingsModalVisible
+    && workbenchView.page === 'needs'
+    && workbenchView.handledScroll === null);
 
   let lastReportedKey: string | null = null;
   function sendVisibility(force = false): void {
@@ -137,6 +146,8 @@ export function startConversationAttentionNotifications(
     }
     // 防御上报在途的极短竞态：如果用户此刻已经切回该对话并处于聚焦态，不再弹应用内提示。
     if (windowFocused.value && visibleConversationId.value === notification.conversation_id) return;
+    // 列表里已经看得到的不再弹，否则会盖住右下角的提交按钮。没有项目的助手对话不进总览，照常提示。
+    if (windowFocused.value && needsListVisible.value && notification.project_id !== null) return;
     show({
       text: formatConversationAttentionNotice(notification, conversationMessage),
       actionLabel: conversationMessage('conversation.attention.action.open'),
