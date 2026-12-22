@@ -14,7 +14,6 @@ export interface UseBlockChromeDomSyncOptions {
   isDragging: Ref<boolean>;
   isBlockSelected: Ref<boolean>;
   isHandleSelected: Ref<boolean>;
-  hasAnnotations: Ref<boolean>;
   revisionToolbarActive: ComputedRef<boolean>;
   isInHistoryMode: ComputedRef<boolean>;
   setRenderVirtualizationKeepAlive: (
@@ -74,16 +73,6 @@ export function useBlockChromeDomSync(options: UseBlockChromeDomSyncOptions): Us
   );
 
   stopHandles.push(
-    watch(() => options.hasAnnotations.value, (hasAnnotations) => {
-      const el = getOuterEl();
-      if (!el) return;
-
-      if (hasAnnotations) el.setAttribute('data-has-annotations', 'true');
-      else el.removeAttribute('data-has-annotations');
-    })
-  );
-
-  stopHandles.push(
     watch(
       () => options.revisionToolbarActive.value,
       (active) => {
@@ -122,7 +111,6 @@ export function useBlockChromeDomSync(options: UseBlockChromeDomSyncOptions): Us
         'handle-selected',
         'revision-toolbar-active'
       );
-      outerEl.removeAttribute('data-has-annotations');
     }
 
     options.rootBlockEl()?.classList.remove('history-mode', 'history-side-by-side-mode');

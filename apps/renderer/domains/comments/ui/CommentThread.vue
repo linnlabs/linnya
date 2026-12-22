@@ -10,6 +10,7 @@
         'is-open': open,
         'is-resolved': isResolved,
         'is-menu-open': openMenuCommentId === thread.id,
+        'is-highlighted': highlighted,
       },
     ]"
     @click="handleCardClick"
@@ -26,6 +27,7 @@
           ref="triggerRef"
           type="button"
           class="comment-thread__trigger"
+          aria-expanded="false"
         >
           <span class="comment-thread__head">
             <span class="comment-thread__meta">
@@ -211,6 +213,8 @@ const props = withDefaults(
     readonly compose?: boolean;
     /** 总是写明评论说的是哪里，列表用。卡片就在原文旁边，只在原文对不上时才写。 */
     readonly showTarget?: boolean;
+    /** 对应的内容标记正被鼠标停着。 */
+    readonly highlighted?: boolean;
   }>(),
   {
     open: false,
@@ -218,6 +222,7 @@ const props = withDefaults(
     nameAuthor: undefined,
     compose: true,
     showTarget: false,
+    highlighted: false,
   },
 );
 
@@ -252,8 +257,16 @@ const replyDraft = computed({
 const replySubmitting = ref(false);
 const replyError = ref<string | null>(null);
 
-const editingCommentId = ref<string | null>(null);
-const editDraft = ref('');
+// 改到一半的文字和回复一样暂存：点到别处收起、列与弹出卡片互换、移到右侧列表都会重挂卡片。
+const editingCommentId = computed(() => (
+  [props.thread, ...props.thread.replies].find(item => draftStore.readEdit(item.id) !== null)?.id ?? null
+));
+const editDraft = computed({
+  get: () => (editingCommentId.value ? draftStore.readEdit(editingCommentId.value) ?? '' : ''),
+  set: value => {
+    if (editingCommentId.value) draftStore.setEdit(editingCommentId.value, value);
+  },
+});
 const editSubmitting = ref(false);
 const editError = ref<string | null>(null);
 
@@ -306,8 +319,6 @@ watch(
       return;
     }
     pendingFocusOnOpen = false;
-    editingCommentId.value = null;
-    editDraft.value = '';
     editError.value = null;
     editSubmitting.value = false;
     openMenuCommentId.value = null;
@@ -384,8 +395,8 @@ function handleMenuOpenChange(commentId: string, isOpen: boolean): void {
 
 function handleMenuAction(item: DocumentCommentReply, action: CommentActionMenuKind): void {
   if (action === 'edit') {
-    editingCommentId.value = item.id;
-    editDraft.value = item.body;
+    if (editingCommentId.value) draftStore.clearEdit(editingCommentId.value);
+    draftStore.setEdit(item.id, item.body);
     editError.value = null;
     editSubmitting.value = false;
     return;
@@ -394,8 +405,7 @@ function handleMenuAction(item: DocumentCommentReply, action: CommentActionMenuK
 }
 
 function cancelEdit(): void {
-  editingCommentId.value = null;
-  editDraft.value = '';
+  if (editingCommentId.value) draftStore.clearEdit(editingCommentId.value);
   editError.value = null;
   editSubmitting.value = false;
   void nextTick(() => focusThread());
@@ -412,8 +422,7 @@ function submitEdit(commentId: string, body: string): void {
     done: result => {
       editSubmitting.value = false;
       if (result.ok) {
-        editingCommentId.value = null;
-        editDraft.value = '';
+        draftStore.clearEdit(commentId);
         editError.value = null;
         void nextTick(() => focusThread());
       } else {

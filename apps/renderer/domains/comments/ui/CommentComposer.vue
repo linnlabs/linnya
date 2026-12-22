@@ -16,7 +16,8 @@
         :placeholder="resolvedPlaceholder"
         :aria-label="resolvedAriaLabel"
         :aria-invalid="error ? 'true' : undefined"
-        :disabled="disabled || submitting"
+        :disabled="disabled"
+        :readonly="submitting"
         :bordered="false"
         :rows="1"
         :auto-grow="true"
@@ -141,6 +142,8 @@ function submit(): void {
     emit('cancel');
     return;
   }
+  // 发送中输入框只是只读，不停用；点按钮发送时按钮会变灰。两种情况都让焦点留在输入框，接着写或改都不用再点一次。
+  textareaRef.value?.focus();
   emit('submit', body);
 }
 

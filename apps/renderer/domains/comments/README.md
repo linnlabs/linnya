@@ -26,34 +26,34 @@
 
 - **登记**：文档打开并能读到评论时用 [`registerDocumentComments`](./registry/openDocumentComments.ts) 登记它的评论接口，关闭时注销。没有登记的文档，顶栏和右侧都不出现评论入口。同一份文档只登记一份，列表、卡片和内容上的标记都经 `useDocumentComments(documentId)` 取它，`activeThreadId` 因此总是一致。
 - **怎么摆**：[`commentsViewStore`](./store/commentsViewStore.ts) 记右侧列表是否打开，以及内容旁边怎么显示（卡片、只留图标、全部隐藏）。列表打开时内容旁不再排卡片，点标记或图标是选中列表里的那一条。
-- **操作**：组件发出的事件统一交给 [`useCommentThreadActions`](./orchestration/useCommentThreadActions.ts)（`v-on="threadEvents"`），失败提示、删除后的“撤回”、打开对话都在那里，接入方不另写。
+- **操作**：组件发出的事件统一交给 [`useCommentThreadActions`](./orchestration/useCommentThreadActions.ts)（`v-on="threadEvents"`），失败提示、删除后的“撤回”、解决后不再算正在看、打开对话都在那里，接入方不另写。
 - **作者名**：Host 在文档窗格上提供 `COMMENT_AUTHOR_NAME_KEY`，接入方取出来传给组件的 `nameAuthor`。
 
 ## 组件与公开入口
 
 对外公开入口为 [`index.ts`](./index.ts)，导出四个组件、上一节的登记与操作、文案，以及入参与事件类型；样式聚合于 [`styles/index.css`](./styles/index.css)。组件只收数据、发事件，不直接调用接口；界面操作者始终为用户本人（自己写的能改、都能删、都能标为已解决和重新打开、已解决不能回复），完整权限校验由后端统一执行。
 
-- **`CommentThread`**（一条讨论）：支持独立卡片（`surface="card"`）与嵌入列表/分组（`surface="inline"`）。展开态正文按需动态加载 `@linnya/markdown-document-core` 只读投影渲染，链接点击经 `openExternalUrl` 安全打开；收起态的摘要用 `@linnya/markdown-document-core/plain-text` 同步取看得见的文字，不加载编辑器和公式排版。未发送的回复草稿按讨论编号暂存在内存 Pinia store 中，切换讨论、换页或重挂后不丢失，发送成功或清空时删除；修改正文的草稿按“取消即放弃”留在局部状态。由卡片自身点开时将焦点移到展开容器（`tabindex="-1"`，不画焦点框），Esc 收起并把焦点还回触发器；由外部 prop 设 `open` 时不抢焦点。
+- **`CommentThread`**（一条讨论）：支持独立卡片（`surface="card"`）与嵌入列表/分组（`surface="inline"`）。展开态正文按需动态加载 `@linnya/markdown-document-core` 只读投影渲染，链接点击经 `openExternalUrl` 安全打开；收起态的摘要用 `@linnya/markdown-document-core/plain-text` 同步取看得见的文字，不加载编辑器和公式排版。没写完的回复（按讨论编号）和改到一半的正文（按评论编号）暂存在内存 Pinia store 中，切换讨论、换页、换显示方式或重挂后不丢失；回复在发送成功或清空时删除，修改在保存成功或取消时删除。`highlighted` 表示对应的内容标记正被鼠标停着。由卡片自身点开时将焦点移到展开容器（`tabindex="-1"`，不画焦点框），Esc 收起并把焦点还回触发器；由外部 prop 设 `open` 时不抢焦点。
   - 入参：`thread`、`open`、`surface`、`nameAuthor`、`compose`、`showTarget`（总是写明说的是哪里，列表用；默认只在原文对不上时写）。
   - 事件：`open(threadId)`、`close(threadId)`、`reply({ threadId, body, done })`、`edit({ threadId, commentId, body, done })`、`delete({ threadId, commentId })`、`set-resolved({ threadId, resolved })`、`open-conversation({ conversationId, commentId, threadId })`。
   - 公开方法：`focusThread()`、`focusTrigger()`、`focusReply()`。
 - **`CommentThreadGroup`**（同一处多条）：单行列表卡片，行高 28px，超过 4 条收起后部；选中项在收起部分里时自动全部展开；同一时刻只展开一条。从单行展开时将焦点移到展开容器，按 Esc 收起并把焦点还给原单行；外部设 `activeThreadId` 不抢焦点。
   - 入参：`threads`、`activeThreadId`、`nameAuthor`、`compose`。
   - 事件：`update:activeThreadId`、`hover-thread`，并透传 `CommentThread` 的全部业务操作事件。
-- **`CommentComposer`**（共用输入框）：新建评论、回复与原位修改共用，复用 `CustomTextarea` 自动增高至约 8 行后内部滚动。Enter 提交、Shift+Enter 换行、输入法组字期间 Enter 不误发、Esc 取消；修改模式下无改动提交按取消处理；发送中禁止重复提交，失败保留文字并显示原因。
+- **`CommentComposer`**（共用输入框）：新建评论、回复与原位修改共用，复用 `CustomTextarea` 自动增高至约 8 行后内部滚动。Enter 提交、Shift+Enter 换行、输入法组字期间 Enter 不误发、Esc 取消；修改模式下无改动提交按取消处理；发送中禁止重复提交，焦点一直留在输入框，失败保留文字并显示原因。
   - 入参：`modelValue`、`mode`（`'new' | 'reply' | 'edit'`）、`placeholder`、`ariaLabel`、`initialValue`、`submitting`、`disabled`、`error`、`autofocus`、`maxLength`。
   - 事件：`update:modelValue`、`submit(body)`、`cancel()`。
-- **`CommentList`**（右侧评论列表）：宽 344px，标题“评论”与“未解决 / 已解决”双页签（含条数）；每条先展示定位目标（原文、摘录或名称）再接 `CommentThread`，内容已删除的稳定排在最后且点击不发出 `reveal`；未解决页底部在存在“Agent 已回复”讨论时显示批量解决按钮；直接渲染即可在 500 条规模下满帧滚动，无需虚拟列表。从列表项点开时焦点移到展开容器、Esc 回到原条目；没有展开讨论时按 Esc 发出 `close('escape')` 供宿主收起列表并交回顶栏焦点；`activeThreadId` 变化时切到对应页签并调用 `scrollIntoView({ block: 'nearest' })`（已在视口内不动，展开后超出底边时顺势滚入），外部选中不抢焦点。
+- **`CommentList`**（右侧评论列表）：宽 344px，标题“评论”与“未解决 / 已解决”双页签（含条数）；每条先展示定位目标（原文、摘录或名称）再接 `CommentThread`，内容已删除的稳定排在最后且点击不发出 `reveal`；未解决页底部在存在“Agent 已回复”讨论时显示批量解决按钮；直接渲染即可在 500 条规模下满帧滚动，无需虚拟列表。从列表项点开时焦点移到展开容器、Esc 回到原条目；按 Esc 先收起眼前展开的那条，没有展开的再发出 `close`，由宿主收起列表并把焦点交回顶栏按钮；一条因解决、重新打开或删除从眼前移走时，焦点接回列表本身；`activeThreadId` 变化时切到对应页签并调用 `scrollIntoView({ block: 'nearest' })`（已在视口内不动，展开后超出底边时顺势滚入），外部选中不抢焦点。
   - 入参：`threads`、`activeThreadId`、`tab`、`nameAuthor`、`showClose`、`batchResolving`。
   - 插槽：`header-actions`（供接入方在关闭钮左侧放显示方式开关）。
-  - 事件：`update:activeThreadId`、`update:tab`、`reveal(threadId)`、`close(trigger)`、`resolve-agent-replied(threadIds)`，并透传 `CommentThread` 的全部业务操作事件。
+  - 事件：`update:activeThreadId`、`update:tab`、`reveal(threadId)`、`close()`、`resolve-agent-replied(threadIds)`，并透传 `CommentThread` 的全部业务操作事件。
   - 公开方法：`focusPanel()`。
 
 ## 目录分工
 
 - `definitions/`：`DocumentCommentsController` 与组件窄类型合同（[`commentUi.ts`](./definitions/commentUi.ts)）。
 - `registry/`：打开着的文档各自的评论接口。
-- `store/`：仅存于内存的回复草稿暂存（[`commentDraftStore.ts`](./store/commentDraftStore.ts)），以及列表开关与显示方式（只记住显示方式）。
+- `store/`：仅存于内存的回复与修改草稿暂存（[`commentDraftStore.ts`](./store/commentDraftStore.ts)），以及列表开关与显示方式（只记住显示方式）。
 - `orchestration/`：组件事件到评论接口的落地。
 - `functions/`：纯业务规则——界面权限投影（[`commentPermissions.ts`](./functions/commentPermissions.ts)）、展示排序/摘要/收起（[`commentPresentation.ts`](./functions/commentPresentation.ts)）与按需 Markdown 只读投影（[`commentMarkdown.ts`](./functions/commentMarkdown.ts)）。
 - `locales/`：中英文文案表（[`commentMessages.ts`](./locales/commentMessages.ts)），时间统一经 `@app/localization` 的 `useHistoryTime()` 格式化。

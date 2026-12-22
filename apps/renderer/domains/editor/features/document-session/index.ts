@@ -5,3 +5,4 @@ export {
 export { readMarkdownDocumentSessionId } from './store/documentSessions';
 export { restoreReadingPosition } from './orchestration/readingPosition';
 export { flushHtmlSourceDraft as flushMarkdownSourceDraft } from '../../blocks/HtmlBlock/htmlSourceDraft';
+export { settleCommentDraft as settleMarkdownCommentDraft } from '../Annotation/runtime';

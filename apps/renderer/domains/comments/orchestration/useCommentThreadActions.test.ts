@@ -86,6 +86,29 @@ describe('评论操作', () => {
     expect(actions.resolvingAgentReplied.value).toBe(false);
   });
 
+  it('正在看的那条解决或重新打开后不再算正在看；解决别的、没改成时保持原样', async () => {
+    const setResolved = vi.fn(async (): Promise<DocumentCommentActionResult> => DONE);
+    const controller = makeController('doc-resolve', { setResolved });
+    const { activeThreadId } = controller;
+    const { actions } = openDocument(controller);
+
+    activeThreadId.value = 't1';
+    await actions.threadEvents['set-resolved']({ threadId: 't2', resolved: true });
+    expect(activeThreadId.value).toBe('t1');
+    setResolved.mockResolvedValueOnce({ ok: false, code: 'comment_not_found' });
+    await actions.threadEvents['set-resolved']({ threadId: 't1', resolved: true });
+    expect(activeThreadId.value).toBe('t1');
+
+    await actions.threadEvents['set-resolved']({ threadId: 't1', resolved: true });
+    expect(activeThreadId.value).toBeNull();
+    activeThreadId.value = 't1';
+    await actions.threadEvents['set-resolved']({ threadId: 't1', resolved: false });
+    expect(activeThreadId.value).toBeNull();
+    activeThreadId.value = 't2';
+    await actions.resolveAgentReplied(['t1', 't2']);
+    expect(activeThreadId.value).toBeNull();
+  });
+
   it('同一份文档重新打开时，旧的注销晚到也不影响新的', () => {
     const current = useDocumentComments('doc-reopen');
     const closeOld = registerDocumentComments(makeController('doc-reopen'));

@@ -1,7 +1,8 @@
 import { PromptKeys } from '@app/schemas';
 import type { streamAgentRun } from '@app/model-inference';
-import type { UiEditorInstance, UiAnnotationStore } from '@shared/types/ai-ui';
+import type { UiEditorInstance } from '@shared/types/ai-ui';
 import type { EditorMessageResolver } from '../../../definitions/editorMessages';
+import { readAnnotationsFromDocument } from '../../Annotation/runtime';
 import { readMarkdownDocumentSessionId, type syncMarkdownDocumentSession } from '../../document-session';
 import { getReviewContextConfig } from '../config/contextConfig';
 import {
@@ -60,9 +61,9 @@ export function createReviewRunOrchestrator(
     return version;
   }
 
-  function showExistingResults(store: UiAnnotationStore, failed = false) {
+  function showExistingResults({ editor }: ActiveReviewRun, failed = false) {
     state.resetReview();
-    if (hasReviewAnnotations(store.annotations?.value)) {
+    if (hasReviewAnnotations(readAnnotationsFromDocument(editor.state.doc))) {
       if (failed) state.finishReview('failed');
       else state.setStatus('results');
     }
@@ -81,17 +82,15 @@ export function createReviewRunOrchestrator(
     handleDocumentSwitch(deps.getCurrentDocumentId());
     if (!activeRun) return;
     activeRun.controller.abort(reason);
-    const store = activeRun.editor.annotationStore;
-    if (store && runStatus(activeRun) === 'cancelled') showExistingResults(store);
+    if (runStatus(activeRun) === 'cancelled') showExistingResults(activeRun);
     else state.resetReview();
   }
 
   async function startReview(): Promise<void> {
     const selectedAgents = [...state.selectedAgents];
     const editor = deps.getEditor();
-    const store = editor?.annotationStore;
     const documentId = deps.getCurrentDocumentId();
-    if (!selectedAgents.length || !editor || !store || !documentId || !isCurrentDocument(editor, documentId)) return;
+    if (!selectedAgents.length || !editor || !documentId || !isCurrentDocument(editor, documentId)) return;
 
     activeRun?.controller.abort('superseded');
     const run = { editor, documentId, controller: new AbortController() };
@@ -149,13 +148,13 @@ export function createReviewRunOrchestrator(
     } catch (error: unknown) {
       if (runStatus(run) !== 'running') return;
       console.error('[ReviewOrchestrator] 审阅执行失败:', error);
-      showExistingResults(store, true);
+      showExistingResults(run, true);
       deps.notifyError(describeReviewFailure(error, deps.resolveMessage));
     } finally {
       if (activeRun === run) {
         const status = runStatus(run);
         activeRun = null;
-        if (status === 'cancelled') showExistingResults(store);
+        if (status === 'cancelled') showExistingResults(run);
         if (status === 'obsolete') state.resetReview();
       }
     }

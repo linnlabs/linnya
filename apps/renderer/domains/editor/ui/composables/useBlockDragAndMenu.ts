@@ -38,7 +38,6 @@ export interface BlockDragProps {
 export interface UseBlockDragAndMenuOptions {
   props: BlockDragProps;
   dragHandleRef: Ref<HTMLElement | null>;
-  hasAnnotations: ComputedRef<boolean>;
   /** 设置块选中状态的回调 */
   setBlockSelected: (selected: boolean, fromHandle?: boolean) => void;
 }
@@ -69,7 +68,7 @@ export interface UseBlockDragAndMenuReturn {
 // ==================== Composable 实现 ====================
 
 export function useBlockDragAndMenu(options: UseBlockDragAndMenuOptions): UseBlockDragAndMenuReturn {
-  const { props, dragHandleRef, hasAnnotations, setBlockSelected } = options;
+  const { props, dragHandleRef, setBlockSelected } = options;
 
   // ==================== 状态 ====================
 
@@ -264,7 +263,6 @@ export function useBlockDragAndMenu(options: UseBlockDragAndMenuOptions): UseBlo
       rootBlockId: readRootBlockId(),
       anchorElement: handleEl,
       mode,
-      hasAnnotations: hasAnnotations.value,
     })
       .then((result) => {
         if (result.ok && result.action === 'opened') {

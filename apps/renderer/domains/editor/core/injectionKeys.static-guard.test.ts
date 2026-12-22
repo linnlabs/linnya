@@ -7,12 +7,6 @@ const SOURCE_EXTENSIONS = new Set(['.ts', '.vue', '.js'])
 
 const FORBIDDEN_STRING_INJECTION_PATTERNS = [
   /\b(?:provide|inject)(?:<[^>]+>)?\(\s*['"]editor['"]/,
-  /\b(?:provide|inject)(?:<[^>]+>)?\(\s*['"]annotationStore['"]/,
-  /\b(?:provide|inject)(?:<[^>]+>)?\(\s*['"]panelPositionManager['"]/,
-  /\b(?:provide|inject)(?:<[^>]+>)?\(\s*['"]getAnnotationsByBlockId['"]/,
-  /\b(?:provide|inject)(?:<[^>]+>)?\(\s*['"]triggerAnnotationCreate['"]/,
-  /\b(?:provide|inject)(?:<[^>]+>)?\(\s*['"]observeBlock['"]/,
-  /\b(?:provide|inject)(?:<[^>]+>)?\(\s*['"]unobserveBlock['"]/,
   /\b(?:provide|inject)(?:<[^>]+>)?\(\s*['"]getBlockVisibilityState['"]/,
   /\b(?:provide|inject)(?:<[^>]+>)?\(\s*['"]getBlockVisibilityRef['"]/,
   /\b(?:provide|inject)(?:<[^>]+>)?\(\s*['"]registerBlockVisibility['"]/,
@@ -34,7 +28,7 @@ function readSourceFiles(directory: string): string[] {
 }
 
 describe('editor injection keys static guard', () => {
-  it('keeps editor/annotation/visibility/root-block runtime dependencies on typed InjectionKey contracts', () => {
+  it('keeps editor/visibility/root-block runtime dependencies on typed InjectionKey contracts', () => {
     const violations = readSourceFiles(EDITOR_DOMAIN_ROOT).flatMap((filePath) => {
       const source = readFileSync(filePath, 'utf8')
       if (!FORBIDDEN_STRING_INJECTION_PATTERNS.some((pattern) => pattern.test(source))) return []

@@ -25,7 +25,6 @@ export interface BlockViewPostMountWorkOptions {
   shouldMountBlockChrome: ComputedRef<boolean>;
   isUnmounted: () => boolean;
   getRootBlockOuterEl: () => HTMLElement | null;
-  observeBlock: (el: HTMLElement) => void;
   registerBlockVisibility: (blockId: string, el: HTMLElement) => void;
   requestBlockChromeMount: () => void;
 }
@@ -102,7 +101,6 @@ export function runBlockViewPostMountWork(options: BlockViewPostMountWorkOptions
 
   // 中文说明：这批 DOM 注册会在大文档首屏产生 100+ 次，不能压进 Vue nextTick 队列；
   // 否则 Vue post-flush 后的微任务会长时间占住事件循环，导致 timer/raf/probe 都无法执行。
-  options.observeBlock(el);
   options.registerBlockVisibility(options.blockId.value, el);
 
   if (checkBlockViewInViewportSync(el)) {

@@ -19,8 +19,6 @@ export type { AiWritingControllerOptions, AiPromptData } from './services/useAiW
 export { useMouseInteractions } from './services/useMouseInteractions.js'
 export type { MouseInteractionsOptions } from './services/useMouseInteractions.js'
 
-export { usePanelPositioning } from './services/usePanelPositioning.js'
-export type { PanelPositioningOptions } from './services/usePanelPositioning.js'
 
 
 export { useEditorDocumentSettingsStore } from './features/DocumentSettings'

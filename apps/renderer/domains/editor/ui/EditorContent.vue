@@ -3,7 +3,7 @@
   <div
     ref="editorMainContentRef"
     class="editor-main-content editor-reading-scope"
-    :class="widthTransitionClasses"
+    :class="[widthTransitionClasses, { 'hides-comment-marks': comments?.surface.value.marks === 'active' }]"
     :style="readingTypographyStyle"
     @keydown="handleReadingTypographyKeydown"
   >
@@ -48,7 +48,6 @@
           <button @click="logSelectionInfo">
             {{ editorMessage('editor.debugPanel.action.selectionInfo') }}
           </button>
-          <!-- <button @click="testAnnotationPanel">测试批注面板</button> -->
         </div>
         <div class="debug-output">
           <pre>{{ debugOutput }}</pre>
@@ -81,7 +80,7 @@
 
     <!--
       阶段 3：BlockChrome 中央化宿主。
-      中文说明：块级轻 UI 和批注面板挂载层由 Host 承载，具体业务规则仍回到各 feature。
+      中文说明：块级轻 UI 和正文旁的评论由 Host 承载，具体业务规则仍回到各 feature。
     -->
     <BlockChromeHost
       v-if="editorForContent"
@@ -133,34 +132,23 @@ import RevisionGlobalToolbar from "../features/Revision/ui/RevisionGlobalToolbar
 import RevisionOverlayLayer from "../features/Revision/ui/overlay/RevisionOverlayLayer.vue";
 import BlockChromeHost from "./blockChromeHost/BlockChromeHost.vue";
 import { useDocumentRevisionToolbar } from "../features/Revision/ui/useDocumentRevisionToolbar";
-import { ANNOTATION_PANEL_POSITION_MANAGER_KEY } from "../features/Annotation/definitions/injectionKeys";
+import { EDITOR_COMMENTS_KEY } from "../features/Annotation/definitions/editorComments";
 
 // +++ 新增：导入 composables +++
 import { useAiWritingController } from "../services/useAiWritingController";
 import { useMouseInteractions } from "../services/useMouseInteractions";
-import { usePanelPositioning } from "../services/usePanelPositioning";
-import type { PanelPositioningOptions } from "../services/usePanelPositioning";
 import { useCitationClickPopover } from "../features/citation/ui/useCitationClickPopover";
 import { useEditorLocalization } from "./useEditorLocalization";
 import { RENDER_VIRTUALIZATION_ENGINE_KEY } from "../features/RenderVirtualization";
 import { useReadingTypographyView } from "../features/reading-typography";
 import { EDITOR_WIDTH_TRANSITION_ACTIVE_KEY, useWidthTransitionLayout } from "../features/width-transition-layout";
-import {
-  ANNOTATION_LAYOUT_RECALC_REASON,
-  requestAnnotationLayoutRecalculation,
-} from "../features/Annotation/position/layoutRecalculationPolicy";
 
 // 从 EditorContext 中注入编辑器实例。
 // 中文说明：这里使用 typed InjectionKey，让缺失 provider 的问题在类型层暴露，
 // 避免通过字符串 key + 类型断言把注入契约藏起来。
 const emptyEditorRef = shallowRef<Editor | null>(null);
 const editor = inject(EDITOR_KEY, emptyEditorRef);
-// 注入面板位置管理器（可能不存在）
-type PanelPositionManagerRef = PanelPositioningOptions["panelPositionManager"];
-const panelPositionManager = inject<PanelPositionManagerRef | null>(
-  ANNOTATION_PANEL_POSITION_MANAGER_KEY,
-  null
-);
+const comments = inject(EDITOR_COMMENTS_KEY, null);
 
 // 使用 UI Store 来控制菜单栏的显示
 const uiStore = useUIStore(); // Ensure uiStore is instantiated
@@ -227,23 +215,13 @@ const {
 } = useDocumentRevisionToolbar({ editor });
 
 // +++ 使用 composables +++
-// 面板定位管理（panelPositionManager 可能为空）
-if (panelPositionManager) {
-  usePanelPositioning({ editor, panelPositionManager });
-}
-
 const renderVirtualizationEngine = inject(RENDER_VIRTUALIZATION_ENGINE_KEY, null);
 
-// 阅读字号与字体：正文排版变量挂在根节点上；换字号时保持正在读的位置，批注面板跟着块位置重排。
+// 阅读字号与字体：正文排版变量挂在根节点上；换字号时保持正在读的位置。
 const { style: readingTypographyStyle, handleKeydown: handleReadingTypographyKeydown } = useReadingTypographyView({
   editor,
   container: editorMainContentRef,
   engine: renderVirtualizationEngine,
-  onRelayout: () => {
-    if (panelPositionManager) {
-      void requestAnnotationLayoutRecalculation(panelPositionManager, ANNOTATION_LAYOUT_RECALC_REASON.RESIZE);
-    }
-  },
 });
 
 // 所在窗格宽度过渡（侧栏按钮收放）期间只逐帧重排视口附近的块；不在会变宽的窗格里时没有提供者，视为从不过渡。

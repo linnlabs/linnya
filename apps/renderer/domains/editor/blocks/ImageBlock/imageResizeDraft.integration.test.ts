@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { Editor, EditorContent } from '@tiptap/vue-3';
 import { createPinia, setActivePinia } from 'pinia';
-import { createApp, h, nextTick, ref } from 'vue';
+import { createApp, h, nextTick } from 'vue';
 import { afterEach, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => Object.defineProperty(window, 'electronAPI', { configurable: true, value: {} }));
@@ -26,7 +26,7 @@ it('尺寸草稿面板打开时再打开块菜单，面板收起且图片尺寸�
   });
   setActivePinia(createPinia());
   const editor = new Editor({
-    extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }),
+    extensions: getAllExtensions({ findReplaceStore: null }),
     content: {
       type: 'doc',
       content: [{

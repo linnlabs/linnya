@@ -58,7 +58,8 @@
   cursor: pointer;
 }
 
-.comment-thread--card:not(.is-open):hover {
+.comment-thread--card:not(.is-open):hover,
+.comment-thread--card.is-highlighted:not(.is-open) {
   box-shadow: 0 0 0 1px var(--color-border-hover);
 }
 
@@ -423,6 +424,18 @@
   box-shadow: var(--shadow-floating-panel);
 }
 
+/* 放进弹出卡片时外壳由弹出卡片画。 */
+.comment-group.comment-group--inline {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 新写的一条在卡片里与各行的文字左右对齐。 */
+.comment-group__draft {
+  padding: var(--space-1);
+}
+
 .comment-group__row {
   display: flex;
   align-items: center;
@@ -441,7 +454,8 @@
   transition: background-color var(--duration-micro) var(--ease-standard);
 }
 
-.comment-group__row:hover {
+.comment-group__row:hover,
+.comment-group__row.is-highlighted {
   background: var(--color-bg-hover-subtle);
 }
 

@@ -2,7 +2,7 @@
 import { redoDepth, undoDepth } from '@tiptap/pm/history';
 import { Editor, EditorContent } from '@tiptap/vue-3';
 import { createPinia, setActivePinia } from 'pinia';
-import { createApp, h, nextTick, ref } from 'vue';
+import { createApp, h, nextTick } from 'vue';
 import { afterEach, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => Object.defineProperty(window, 'electronAPI', { configurable: true, value: {} }));
@@ -25,7 +25,7 @@ async function mountEditor() {
   const pinia = createPinia();
   setActivePinia(pinia);
   const editor = new Editor({
-    extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }),
+    extensions: getAllExtensions({ findReplaceStore: null }),
     content: { type: 'doc', content: [
       { type: 'rootBlock', attrs: { id: 'root-one' }, content: [{ type: 'baseBlock', attrs: { id: 'one' } }] },
       { type: 'rootBlock', attrs: { id: 'root-two' }, content: [{ type: 'baseBlock', attrs: { id: 'two' } }] },

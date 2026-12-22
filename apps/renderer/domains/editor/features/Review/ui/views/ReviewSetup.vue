@@ -141,7 +141,8 @@ import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { EditIcon } from '@linnya/renderer-ui/icons';
 import { PersonIcon } from '@linnya/renderer-ui/icons';
-import type { ReviewAnnotation } from '../../types/reviewAnnotation';
+import { readOpenedAnnotations } from '../../../Annotation/runtime';
+import { isReviewAnnotationLike } from '../../functions/reviewRunPolicy';
 import { useEditorLocalization } from '../../../../ui/useEditorLocalization';
 import { readReviewAgentName } from '../../functions/reviewAgentPresentation';
 import type { ReviewAgent } from '../../definitions/reviewAgent';
@@ -155,32 +156,10 @@ const goalTextarea = ref<HTMLTextAreaElement | null>(null);
 
 // 检查是否存在历史审阅结果
 const editorInstance = computed(() => uiStore.getEditor());
-const annotationStore = computed(() => editorInstance.value?.annotationStore);
 
-const isObjectRecord = (value: unknown): value is Record<string, unknown> => {
-  return typeof value === 'object' && value !== null;
-};
-
-const readAnnotationList = (store: unknown): readonly unknown[] => {
-  if (!isObjectRecord(store)) return [];
-
-  const annotationsRef = store.annotations;
-  if (!isObjectRecord(annotationsRef)) return [];
-
-  const annotations = annotationsRef.value;
-  return Array.isArray(annotations) ? annotations : [];
-};
-
-const isReviewAnnotation = (annotation: unknown): annotation is ReviewAnnotation => {
-  if (!isObjectRecord(annotation)) return false;
-  const meta = annotation.meta;
-  if (!isObjectRecord(meta)) return false;
-  return meta.source === 'review';
-};
-
-const historyCount = computed(() => {
-  return readAnnotationList(annotationStore.value).filter(isReviewAnnotation).length;
-});
+const historyCount = computed(() => (
+  editorInstance.value ? readOpenedAnnotations(editorInstance.value).filter(isReviewAnnotationLike).length : 0
+));
 
 // --- 自动高度逻辑 ---
 const TEXTAREA_MIN_HEIGHT = 60;

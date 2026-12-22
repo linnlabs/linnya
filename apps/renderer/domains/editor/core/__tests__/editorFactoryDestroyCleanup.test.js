@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import { ref } from 'vue';
 
 vi.hoisted(() => {
   if (typeof window !== 'undefined' && !('electronAPI' in window)) {
@@ -38,10 +37,7 @@ function createTestEditor() {
     },
     fileStore,
     uiStore,
-    annotationStoreInstance: ref(null),
-    layoutManagerInstance: ref(null),
-    cleanupBlockEventHandler: ref(null),
-    handleCreateAnnotationRequest: vi.fn(),
+    requestComment: vi.fn(),
     onReadyCallback: vi.fn(),
     findReplaceStore: null,
   });

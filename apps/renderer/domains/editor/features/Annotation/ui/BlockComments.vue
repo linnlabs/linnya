@@ -1,0 +1,79 @@
+<!-- 一段正文的评论：一条是独立卡片，几条合成一张单行列表；正在写的一条按文字先后插在中间。列和弹出卡片共用。 -->
+<template>
+  <CommentThread
+    v-if="!draft && threads.length === 1"
+    :thread="threads[0]"
+    :open="activeThreadId === threads[0].id"
+    :surface="surface"
+    :highlighted="hoveredThreadIds.has(threads[0].id)"
+    :name-author="nameAuthor"
+    @open="activeThreadId = $event"
+    @close="emit('close')"
+    @mouseenter="setHoveredThread(threads[0].id)"
+    @mouseleave="setHoveredThread(null)"
+    v-on="threadEvents"
+  />
+  <CommentThreadGroup
+    v-else
+    v-model:active-thread-id="activeThreadId"
+    v-model:expanded="expanded"
+    :threads="threads"
+    :surface="surface"
+    :highlighted-thread-ids="hoveredThreadIds"
+    :draft-index="draft ? draftIndex : null"
+    :name-author="nameAuthor"
+    @hover-thread="setHoveredThread"
+    v-on="threadEvents"
+  >
+    <template #draft>
+      <CommentComposer
+        v-if="draft"
+        data-comment-draft
+        mode="new"
+        autofocus
+        :model-value="draft.body"
+        :error="draft.error && message(commentFailureMessageKey(draft.error))"
+        @update:model-value="writeDraft"
+        @submit="submitDraft"
+        @cancel="cancelDraft"
+      />
+    </template>
+  </CommentThreadGroup>
+</template>
+
+<script setup lang="ts">
+import { computed, inject } from 'vue';
+import type { DocumentCommentThread } from '@app/schemas';
+import {
+  COMMENT_AUTHOR_NAME_KEY,
+  CommentComposer,
+  CommentThread,
+  CommentThreadGroup,
+  commentFailureMessageKey,
+  useCommentsMessages,
+  useCommentThreadActions,
+  type CommentThreadSurface,
+  type DocumentCommentsController,
+} from '@/domains/comments';
+import type { EditorComments } from '../definitions/editorComments';
+
+const props = defineProps<{
+  readonly blockId: string;
+  readonly comments: EditorComments;
+  readonly controller: DocumentCommentsController;
+  readonly threads: readonly DocumentCommentThread[];
+  readonly surface: CommentThreadSurface;
+}>();
+const expanded = defineModel<boolean>('expanded', { default: false });
+const emit = defineEmits<{
+  /** 用 Esc 收起了唯一的一条。 */
+  close: [];
+}>();
+
+const { message } = useCommentsMessages();
+const { activeThreadId, hoveredThreadIds, draftIndex, setHoveredThread, writeDraft, submitDraft, cancelDraft } = props.comments;
+const { threadEvents } = useCommentThreadActions(() => props.controller);
+const authorName = inject(COMMENT_AUTHOR_NAME_KEY, undefined);
+const nameAuthor = computed(() => authorName?.value);
+const draft = computed(() => (props.comments.draft.value?.blockId === props.blockId ? props.comments.draft.value : null));
+</script>

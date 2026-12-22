@@ -56,11 +56,9 @@ function handleReveal(threadId: string): void {
   void props.controller.reveal(threadId);
 }
 
-function handleClose(source?: 'button' | 'escape'): void {
+function handleClose(): void {
   commentsView.setListOpen(false);
-  if (source === 'escape') {
-    focusCommentHeaderButton();
-  }
+  focusCommentHeaderButton();
 }
 
 onMounted(() => {

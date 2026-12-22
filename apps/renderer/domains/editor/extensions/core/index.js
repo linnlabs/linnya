@@ -9,7 +9,6 @@
 import { CoreCommandsExtension } from './CoreCommandsExtension';
 import { UniqueIdsExtension } from './UniqueIdsExtension'; // 假设已重命名
 import { SchemaProviderExtension } from './SchemaProviderExtension';
-import { BlockLifecycleExtension } from './BlockLifecycleExtension';
 
 // --- 如果有其他核心扩展，也在这里导入并导出 ---
 // import { AnotherCoreExtension } from './AnotherCoreExtension';
@@ -18,7 +17,6 @@ const coreExtensions = [
   CoreCommandsExtension,
   UniqueIdsExtension,
   SchemaProviderExtension,
-  BlockLifecycleExtension,
   // AnotherCoreExtension, // 如果有其他
 ];
 
@@ -26,7 +24,6 @@ export {
   CoreCommandsExtension,
   UniqueIdsExtension,
   SchemaProviderExtension,
-  BlockLifecycleExtension,
   // AnotherCoreExtension, // 如果有其他
 };
 

@@ -67,6 +67,7 @@ import ReviewMessageCard from '../components/ReviewMessageCard.vue';
 import { useUIStore } from '@shared/stores/ui';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { ReviewAnnotation } from '../../types/reviewAnnotation';
+import { readOpenedAnnotations, readOpenedComments } from '../../../Annotation/runtime';
 import { useEditorLocalization } from '../../../../ui/useEditorLocalization';
 import { resolveReviewAgentName } from '../../functions/reviewAgentPresentation';
 
@@ -75,7 +76,7 @@ const uiStore = useUIStore();
 const { editorMessage } = useEditorLocalization();
 
 const editorInstance = computed(() => uiStore.getEditor());
-const annotationStore = computed(() => editorInstance.value?.annotationStore);
+const comments = computed(() => (editorInstance.value ? readOpenedComments(editorInstance.value) : null));
 
 const isObjectRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === 'object' && value !== null;
@@ -98,15 +99,11 @@ const isReviewAnnotation = (annotation: unknown): annotation is ReviewAnnotation
 };
 
 /**
- * 全量 Review 批注：以 annotationStore.annotations 为事实源
+ * 全量 Review 批注：以正文里的批注为事实源
  * - meta.source === 'review'
  */
 const reviewAnnotations = computed<ReviewAnnotation[]>(() => {
-  const store = annotationStore.value;
-  const listUnknown = store?.annotations?.value;
-  if (!Array.isArray(listUnknown)) return [];
-
-  return listUnknown.filter(isReviewAnnotation);
+  return editorInstance.value ? readOpenedAnnotations(editorInstance.value).filter(isReviewAnnotation) : [];
 });
 
 /**
@@ -323,30 +320,12 @@ onBeforeUnmount(() => {
   }
 });
 
+// 点击卡片：滚到批注说的那几个字，并在正文旁打开它。
 const handleAnnotationClick = (annotation: ReviewAnnotation) => {
-  // 点击卡片：定位到批注（复用既有 locate-annotation 事件）
-  handleLocateAnnotation(annotation.id);
+  void comments.value?.controller.reveal(annotation.id);
 };
 
-const handleLocateAnnotation = (annotationId: string) => {
-  console.log('定位批注:', annotationId);
-  // 触发批注定位事件
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('locate-annotation', {
-      detail: { annotationId }
-    }));
-  }
-};
-
-const handleDeleteAnnotation = async (annotationId: string) => {
-  const store = annotationStore.value;
-  if (!store) return;
-
-  if (typeof store.removeAnnotation !== 'function') {
-    console.warn('[ReviewDashboard] annotationStore.removeAnnotation 不可用，无法删除批注');
-    return;
-  }
-
-  await store.removeAnnotation(annotationId);
+const handleDeleteAnnotation = (annotationId: string) => {
+  void comments.value?.controller.remove(annotationId);
 };
 </script>

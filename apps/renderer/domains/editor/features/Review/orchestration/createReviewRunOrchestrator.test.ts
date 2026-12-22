@@ -14,7 +14,7 @@ import { useFileStore } from '@/app/active-document';
 import { useUIStore } from '@shared/stores/ui';
 import type { workspaceGateway } from '@shared/ipc/workspaceGateway';
 import { EDITOR_MESSAGE_FALLBACKS } from '../../../definitions/editorMessageCatalog';
-import { useAnnotationStore } from '../../Annotation/useAnnotationStore.js';
+import { readAnnotationsFromDocument } from '../../Annotation/runtime';
 import {
   beginMarkdownDocumentSession, closeMarkdownDocumentSession, loadMarkdownDocumentSession, syncMarkdownDocumentSession,
 } from '../../document-session';
@@ -70,21 +70,19 @@ const cleanup: (() => void)[] = [];
 async function open(documentId: string, annotations: MarkdownAnnotation[] = [], documentContent: DocumentContent = content(annotations)) {
   const editor = new Editor({ extensions: [Document.extend({ content: 'rootBlock+' }), Root, Base, Text,
     Extension.create({ name: 'history', addProseMirrorPlugins: () => [history()] })], content: documentContent });
-  const store = useAnnotationStore({ editor });
-  store.initialize();
   const session = beginMarkdownDocumentSession(editor, documentId, { setDirty: vi.fn(), reportError: vi.fn() });
   mocks.read.mockResolvedValueOnce({ success: true, data: { versionNumber: 1, pendingRevisions: [], content: documentContent } });
   await loadMarkdownDocumentSession(editor, session);
-  useUIStore().setEditorInstance(Object.assign(editor, { annotationStore: store }));
+  useUIStore().setEditorInstance(editor);
   useFileStore().setFilePath(documentId);
-  cleanup.push(() => { store.cleanup(); editor.destroy(); });
-  return { editor, store };
+  cleanup.push(() => editor.destroy());
+  return { editor };
 }
 async function setup(documentContent?: DocumentContent) {
   const state = useReviewStore();
   state.selectAgent('logicCheck');
   state.setReviewGoal('核对论据');
-  const { editor, store } = await open('doc-a', [], documentContent ?? content());
+  const { editor } = await open('doc-a', [], documentContent ?? content());
   const { read } = mocks;
   read.mockReset().mockResolvedValueOnce(baseline).mockResolvedValue(latest);
   const stream = vi.fn<typeof streamAgentRun>().mockResolvedValue(undefined);
@@ -101,7 +99,7 @@ async function setup(documentContent?: DocumentContent) {
     resolveMessage: key => EDITOR_MESSAGE_FALLBACKS[key],
     generateRunId: () => `run-${++seq}`,
   });
-  return { editor, store, state, read, stream, notify, save, ...actions };
+  return { editor, state, read, stream, notify, save, ...actions };
 }
 
 beforeEach(() => {
@@ -212,10 +210,10 @@ it.each<[string, Response]>([
 });
 
 it('审阅断流后同步已写批注，显示结果和一条本地化失败原因', async () => {
-  const { state, store, stream, notify, startReview } = await setup();
+  const { editor, state, stream, notify, startReview } = await setup();
   stream.mockRejectedValueOnce(new GenerationStreamError('socket destroyed', 'transport_error'));
   await startReview();
-  expect(store.getAnnotationById('review')).toMatchObject(review);
+  expect(readAnnotationsFromDocument(editor.state.doc)).toEqual([expect.objectContaining(review)]);
   expect(state.status).toBe('results');
   expect(state.progressState.phase).toBe('failed');
   expect(notify).toHaveBeenCalledTimes(1);
@@ -223,7 +221,7 @@ it('审阅断流后同步已写批注，显示结果和一条本地化失败原�
 });
 
 it('断流后读取批注期间取消，保留已落库结果且不弹失败通知', async () => {
-  const { state, read, store, stream, notify, startReview, cancelReview } = await setup();
+  const { editor, state, read, stream, notify, startReview, cancelReview } = await setup();
   const pending = createDeferred<Response>();
   read.mockReturnValueOnce(pending.promise);
   stream.mockRejectedValueOnce(new GenerationStreamError('offline', 'transport_error'));
@@ -232,7 +230,7 @@ it('断流后读取批注期间取消，保留已落库结果且不弹失败通�
   cancelReview();
   pending.resolve(latest);
   await running;
-  expect(store.getAnnotationById('review')).toMatchObject(review);
+  expect(readAnnotationsFromDocument(editor.state.doc)).toEqual([expect.objectContaining(review)]);
   expect(state.status).toBe('results');
   expect(state.progressState.phase).toBe('idle');
   expect(notify).not.toHaveBeenCalled();

@@ -18,6 +18,7 @@ import { useReviewStore } from '../store/reviewStore';
 import { useReviewActions } from '../runtime';
 import { useUIStore } from '@shared/stores/ui';
 import { useFileStore } from '@/app/active-document';
+import { readOpenedAnnotations } from '../../Annotation/runtime';
 import { readMarkdownDocumentSessionId } from '../../document-session';
 import { hasReviewAnnotations } from '../functions/reviewRunPolicy';
 import ReviewSetup from './views/ReviewSetup.vue';
@@ -34,14 +35,14 @@ const fileStore = useFileStore();
 const hasCheckedInitialState = ref(false);
 
 const editorInstance = computed(() => uiStore.getEditor());
-const annotationStore = computed(() => editorInstance.value?.annotationStore);
+const annotations = computed(() => (editorInstance.value ? readOpenedAnnotations(editorInstance.value) : []));
 
-function syncInitialReviewStatus(annotations: unknown): void {
+function syncInitialReviewStatus(): void {
   const editor = editorInstance.value;
   if (hasCheckedInitialState.value || !editor || !fileStore.currentFilePath
     || readMarkdownDocumentSessionId(editor) !== fileStore.currentFilePath) return;
   if (reviewStore.status !== 'idle') return;
-  if (hasReviewAnnotations(annotations)) {
+  if (hasReviewAnnotations(annotations.value)) {
     reviewStore.setStatus('results');
     hasCheckedInitialState.value = true;
   }
@@ -53,19 +54,13 @@ watch(
   (nextDocumentId) => {
     hasCheckedInitialState.value = false;
     reviewActions.handleDocumentSwitch(nextDocumentId);
-    syncInitialReviewStatus(annotationStore.value?.annotations?.value);
+    syncInitialReviewStatus();
   },
   { immediate: true },
 );
 
 // 监听批注加载，如果有 Review 历史则自动跳转到结果页
-watch(
-  () => annotationStore.value?.annotations?.value,
-  (annotations) => {
-    syncInitialReviewStatus(annotations);
-  },
-  { deep: true }
-);
+watch(annotations, syncInitialReviewStatus);
 
 onMounted(() => {
   if (typeof window !== 'undefined') {
