@@ -30,7 +30,7 @@ export async function runElectronDevelopment({ buildOnly = false } = {}) {
   if (!pnpmCli) throw new Error('请通过 pnpm run dev:electron 启动开发会话');
   const plugins = discoverWorkspaceDiskBackendPlugins(repositoryRoot);
   const backendDirectDirs = resolveDevelopmentBackendDirectories(plugins, process.env.LINNYA_PLUGIN_BACKEND_DIRECT_DIRS);
-  const scope = createDevelopmentProcessScope();
+  const scope = createDevelopmentProcessScope(buildOnly ? { env: { ...process.env, LINNYA_DEVELOPMENT_BUILD_ONLY: '1' } } : {});
   const attachmentFile = developmentAttachmentFile(repositoryRoot);
   const requestedStop = Promise.withResolvers();
   const requestStop = () => requestedStop.resolve('stop');
