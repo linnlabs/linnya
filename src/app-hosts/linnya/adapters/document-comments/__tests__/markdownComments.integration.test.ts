@@ -85,23 +85,17 @@ describe('Markdown 文档的评论', () => {
     expect(host.events).toEqual([]);
   });
 
-  it('修改、删除后撤回、标记和重新打开；重启后都还在', async () => {
+  it('修改、标记、重新打开、删除；重启后都还在', async () => {
     await comment('a', 'p1', quoteOf('先做访谈，再写方案。', '访谈'));
     await comment('b', 'p2');
     await reply('a', 'a-kept', AGENT);
     await reply('a', 'a-dropped');
     await host.apply(documentId, { type: 'edit', commentId: 'a', body: '改过' });
     await host.apply(documentId, { type: 'edit', commentId: 'a-dropped', body: '回复改过' });
-    const [before] = await host.list(documentId);
-    await host.apply(documentId, { type: 'delete', commentId: 'a-dropped' });
-    expect(await host.apply(documentId, { type: 'delete', commentId: 'a' })).toEqual([]);
-    expect(await host.failure(documentId, { type: 'restore', commentId: 'a-dropped' })).toBe('comment_not_found');
-
-    host.reopen();
-    // 撤回整条讨论，此前单独删掉的回复不跟着回来；它自己仍可以再撤回，最后与删除前一模一样。
-    expect(await host.apply(documentId, { type: 'restore', commentId: 'a' }))
-      .toMatchObject([{ id: 'a', body: '改过', replies: [{ id: 'a-kept', author: AGENT }] }]);
-    expect(await host.apply(documentId, { type: 'restore', commentId: 'a-dropped' })).toEqual([before]);
+    expect(await host.list(documentId)).toMatchObject([
+      { id: 'a', body: '改过', replies: [{ id: 'a-kept', author: AGENT }, { id: 'a-dropped', body: '回复改过' }] },
+      { id: 'b' },
+    ]);
 
     const resolved = await host.apply(documentId, { type: 'set_resolved', threadIds: ['a', 'b'], resolved: true });
     expect(resolved.every(thread => thread.resolvedAt !== null)).toBe(true);
@@ -111,14 +105,15 @@ describe('Markdown 文档的评论', () => {
     await host.apply(documentId, { type: 'set_resolved', threadIds: ['b'], resolved: false });
     host.reopen();
     expect((await host.list(documentId)).map(thread => thread.resolvedAt !== null)).toEqual([true, false]);
-  });
 
-  it('段落已经删掉时撤回不了它上面的评论', async () => {
-    await comment('a', 'p1');
+    // 删掉的已经不在正文里，后端撤不回来；撤回由编辑器完成。
+    const kept = await host.apply(documentId, { type: 'delete', commentId: 'a-dropped' });
+    expect(kept).toMatchObject([{ id: 'a', replies: [{ id: 'a-kept' }] }]);
     await host.apply(documentId, { type: 'delete', commentId: 'a' });
-    save(paragraph('p2', '只剩这一段'));
-    expect(await host.failure(documentId, { type: 'restore', commentId: 'a' })).toBe('part_not_found');
-    expect(await host.failure(documentId, { type: 'restore', commentId: 'never' })).toBe('comment_not_found');
+    expect((await host.list(documentId)).map(thread => thread.id)).toEqual(['b']);
+    for (const commentId of ['a', 'a-dropped', 'never']) {
+      expect(await host.failure(documentId, { type: 'restore', commentId })).toBe('comment_not_found');
+    }
   });
 
   it('Agent 和外部调用方的限制与其他文档类型一样，被拒绝时正文不变', async () => {

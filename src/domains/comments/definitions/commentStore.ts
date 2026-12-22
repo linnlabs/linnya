@@ -37,7 +37,10 @@ export interface DocumentCommentTransaction {
   readonly insertReply: (threadId: string, reply: DocumentCommentReply) => void;
   readonly updateBody: (commentId: string, body: string, at: number) => void;
   readonly remove: (commentId: string, at: number) => void;
-  /** 撤回删除，返回所在讨论的编号；没有可撤回的返回 null。没有被删除时原样返回。 */
+  /**
+   * 撤回删除，返回所在讨论的编号；没有可撤回的返回 null。没有被删除时原样返回。
+   * Markdown 删掉的不在正文里了，总是没有可撤回的：撤回由编辑器完成。
+   */
   readonly restore: (commentId: string) => string | null;
   /** `resolvedAt` 为 null 表示重新打开。 */
   readonly setResolved: (threadIds: readonly string[], resolvedAt: number | null, at: number) => void;

@@ -37,7 +37,6 @@ export interface MarkdownCommentDocumentStore extends MarkdownAnnotationMutation
     readonly pendings: PendingRevision[];
   };
   hydratePendingDocumentReferences(content: unknown, metadata: unknown): MarkdownDocJson;
-  findDocumentContainingId(documentId: string, id: string): MarkdownDocJson | null;
 }
 
 /** 先按现在的正文找，再按接受修订后的样子找；两处都不完整时取找到了开头的那个。 */
@@ -60,7 +59,7 @@ const toIsoTime = (at: number): string => new Date(at).toISOString();
  * Markdown 的评论存放处：评论就是正文里的批注，每次改动随正文存成一个新版本。
  *
  * 删除是真的从正文里去掉，不做标记：批注要跟着文件导出、由 Agent 按文件读写，带着“已删除”的批注走会露出来。
- * 撤回时从保留着的旧版本里取回，不另存一份。
+ * 所以这里撤不回来，撤回由编辑器完成。
  */
 export function createMarkdownCommentStore(params: {
   readonly store: MarkdownCommentDocumentStore;
@@ -123,8 +122,8 @@ export function createMarkdownCommentStore(params: {
         const deletions: MarkdownAnnotationDeletion[] = [];
         const insertions: MarkdownAnnotationInsertion[] = [];
 
-        const locate = (commentId: string, within: readonly PlacedMarkdownAnnotation[] = annotations) => {
-          for (const placed of within) {
+        const locate = (commentId: string) => {
+          for (const placed of annotations) {
             if (placed.annotation.id === commentId) return { placed, reply: null };
             const reply = placed.annotation.replies.find(value => value.id === commentId);
             if (reply) return { placed, reply };
@@ -199,30 +198,8 @@ export function createMarkdownCommentStore(params: {
             });
           },
 
-          restore(commentId) {
-            const present = locate(commentId);
-            if (present) return present.placed.annotation.id;
-            const earlier = store.findDocumentContainingId(documentId, commentId);
-            const removed = earlier && locate(commentId, collectMarkdownAnnotations(earlier));
-            if (!removed) return null;
-            const { placed, reply } = removed;
-            const threadId = placed.annotation.id;
-            if (!reply) {
-              if (!document.content.some(root => root.attrs?.id === placed.blockId)) {
-                throw new DocumentCommentError('part_not_found');
-              }
-              insertions.push({ blockId: placed.blockId, annotation: placed.annotation });
-              return threadId;
-            }
-            // 讨论已经整条删掉时，里面的回复没有地方可放；先撤回讨论。
-            const thread = locate(threadId);
-            if (!thread) return null;
-            update(thread.placed, {
-              replies: [...thread.placed.annotation.replies, reply]
-                .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt)),
-            });
-            return threadId;
-          },
+          // 撤回由编辑器完成，见编辑器 Annotation：删掉的批注已经不在正文里，这里没有可以取回的。
+          restore: commentId => locate(commentId)?.placed.annotation.id ?? null,
 
           setResolved(threadIds, resolvedAt, at) {
             for (const threadId of threadIds) {

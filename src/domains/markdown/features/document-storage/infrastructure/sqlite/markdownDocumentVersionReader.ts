@@ -66,16 +66,6 @@ export class MarkdownDocumentVersionReader {
     });
   }
 
-  /** 仍保留着的版本里，最近一版正文含有这段 JSON 文字的；用来找回刚从正文里删掉的内容。 */
-  findLatestContainingJson(nodeId: string, json: string): MarkdownDocumentVersion | null {
-    return parseDocumentVersion(this.readDb.get(`
-      SELECT * FROM document_versions
-      WHERE node_id = ? AND instr(content_json, ?) > 0
-      ORDER BY version_number DESC
-      LIMIT 1
-    `, [nodeId, json]));
-  }
-
   getById(nodeId: string, versionId: string): MarkdownDocumentVersion | null {
     return parseDocumentVersion(this.readDb.get(
       'SELECT * FROM document_versions WHERE node_id = ? AND id = ?', [nodeId, versionId],

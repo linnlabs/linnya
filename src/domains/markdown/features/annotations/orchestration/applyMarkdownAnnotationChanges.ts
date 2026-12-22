@@ -44,7 +44,7 @@ export interface ApplyMarkdownAnnotationChangesResult {
  * 后端写批注的唯一落点，整批变化只提交一个文档版本；没有变化时不产生版本，返回 null。
  *
  * 只收已经建好的批注：文件写入与审阅由下面的入口统一编号和作者；评论操作自带编号，
- * 每条回复的作者各不相同，撤回删除还要原样放回，所以直接调用这里。
+ * 每条回复的作者各不相同，所以直接调用这里。
  */
 export function commitMarkdownAnnotationChanges(params: {
   readonly store: MarkdownAnnotationMutationStore;
