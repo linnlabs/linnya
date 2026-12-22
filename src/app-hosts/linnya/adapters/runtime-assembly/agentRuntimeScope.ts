@@ -7,7 +7,6 @@ import type {
 } from '@linnlabs/linnkit/runtime-kernel';
 import type { AgentInvokeRequest } from 'src/app-hosts/linnya/context/agent/contracts';
 import type { LinnyaRunCostCollector } from 'src/app-hosts/linnya/adapters/token-accounting';
-import type { LinnyaTokenCalibrationCollector } from 'src/app-hosts/linnya/adapters/token-accounting';
 import type { RunDescriptorStore, RunAdmissionCommitPort } from '../../application/run-resumption';
 import type { ExecutionCheckpointBindings } from '../../application/run-resumption';
 import type { CheckpointWriter } from '../persistence/execution-commit';
@@ -22,7 +21,6 @@ import type { SqliteToolResultReceipts } from '../persistence/execution-commit';
 export interface LinnyaAgentRuntimeScope {
   readonly supervisor: runSupervisor.RunSupervisor<AgentInvokeRequest>;
   readonly costCollector: LinnyaRunCostCollector;
-  readonly tokenCalibrationCollector: LinnyaTokenCalibrationCollector;
   readonly eventStore: graph.EventStore;
   readonly nextEventStoreId: () => string;
   readonly auditPort: AuditPort;

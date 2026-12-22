@@ -2,7 +2,7 @@ import type { CanvasPerformanceContextArm } from './performanceContextControl';
 
 interface AttributedOffscreenContext extends OffscreenCanvasRenderingContext2D { getContextAttributes(): CanvasRenderingContext2DSettings }
 function canReadAttributes(context: OffscreenCanvasRenderingContext2D): context is AttributedOffscreenContext {
-  // Chromium150已稳定开放，当前lib.dom尚未声明；缺方法时保留null让实验无效，不假造attrs。
+  // Chromium156已稳定开放，当前lib.dom尚未声明；缺方法时保留null让实验无效，不假造attrs。
   return typeof Reflect.get(context, 'getContextAttributes') === 'function';
 }
 

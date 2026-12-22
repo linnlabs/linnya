@@ -31,7 +31,6 @@ import {
   LinnyaRunCostCollector,
   createWorkspaceRunCostStore,
 } from 'src/app-hosts/linnya/adapters/token-accounting';
-import { LinnyaTokenCalibrationCollector } from 'src/app-hosts/linnya/adapters/token-accounting';
 import type { AgentInvokeRequest } from 'src/app-hosts/linnya/context/agent/contracts';
 import type { LinnyaAgentRuntimeScope } from 'src/app-hosts/linnya/adapters/runtime-assembly/agentRuntimeScope';
 import {
@@ -79,7 +78,6 @@ function createFallbackAgentRuntimeSingletons(): LinnyaAgentRuntimeScope {
       registryStore,
     }),
     costCollector: new LinnyaRunCostCollector(),
-    tokenCalibrationCollector: new LinnyaTokenCalibrationCollector(),
     eventStore,
     nextEventStoreId: graph.createMonotonicEventStoreIdFactory(),
     auditPort: auditRuntime.auditPort,
@@ -125,8 +123,6 @@ export function configureAgentRuntimeSingletons(
   const costCollector = options.recovery
     ? new LinnyaRunCostCollector(undefined, createWorkspaceRunCostStore(options.db, id => registryStore.isStandalone(id)))
     : (singletons?.costCollector ?? new LinnyaRunCostCollector());
-  const tokenCalibrationCollector =
-    singletons?.tokenCalibrationCollector ?? new LinnyaTokenCalibrationCollector();
   const runtimeEventStore = new LinnyaEventStoreAdapter(options.db, options.eventStore);
   const auditLevel = resolveAuditLevel(process.env, { packaged: options.packaged });
   const auditRuntime = createLinnyaAuditRuntime({
@@ -142,7 +138,6 @@ export function configureAgentRuntimeSingletons(
       runDescriptors: options.recovery?.runDescriptors,
     }),
     costCollector,
-    tokenCalibrationCollector,
     eventStore: runtimeEventStore,
     nextEventStoreId: singletons?.nextEventStoreId ?? graph.createMonotonicEventStoreIdFactory(),
     auditPort: auditRuntime.auditPort,

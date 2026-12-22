@@ -37,29 +37,6 @@ export type {
 export type { DocumentOcrRoute } from '@app/schemas/document-ocr';
 export type { TranscriptionRoute } from '@app/schemas/transcription';
 
-export interface TokenRouteCapabilities {
-  supportsRemoteTokenCount?: boolean;
-  supportsResponseUsage?: boolean;
-  supportsCachedInputBilling?: boolean;
-  supportsReasoningTokens?: boolean;
-}
-
-/**
- * Token 计算路由。
- *
- * 中文备注：
- * - 同一个模型经官方、OpenRouter、硅基流动或 Linnya Cloud proxy 是不同 route；
- * - route 必须由配置显式声明，不能靠模型名猜计数能力。
- * - capabilityId 与 endpointModelId 都是 Host 侧不透明 identity，不表达 Provider 产品归属。
- */
-export interface ModelTokenRoute {
-  capabilityId: string;
-  baseURL?: string;
-  modelId: string;
-  endpointModelId?: string;
-  capabilities?: TokenRouteCapabilities;
-}
-
 /**
  * 已解析好的 token 单价，单位为 USD / 1M tokens。
  *
@@ -127,9 +104,6 @@ export interface ModelConfig {
    * 它进入运行恢复的兼容指纹，将来增加计费方式时旧运行不会被当作同一配置续跑。
    */
   billing_mode?: 'byok';
-
-  /** 当前模型的 token accounting route；不配置则表示 host 尚未声明 route 能力。 */
-  token_route?: ModelTokenRoute;
 
   /** 已解析为有效单价的 token price；缺失字段表示该分项价格 unknown。 */
   token_pricing?: ModelTokenPricing;

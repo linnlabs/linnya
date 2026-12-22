@@ -35,7 +35,8 @@ export interface StartupFailureMessageBoxOptions {
 /** Electron dialog 与剪贴板的窄端口；测试用假实现替换。 */
 export interface StartupFailureDialogPort {
   showMessageBox(options: StartupFailureMessageBoxOptions): Promise<{ readonly response: number }>;
-  writeClipboardText(text: string): void;
+  /** Electron 的主进程剪贴板写入是异步的；等它完成后才能告诉用户“已复制”。 */
+  writeClipboardText(text: string): Promise<void>;
 }
 
 export type StartupFailureDialogChoice = 'restart' | 'quit';

@@ -43,7 +43,8 @@ module.exports = function interceptDesktopEffects(electron, journal, { explore, 
     record('Notification.show', []);
     this.emit('close');
   };
-  clipboard.writeText = () => record('clipboard.writeText', []);
+  // 与 Electron 的合同一致返回 Promise：产品代码会等写入完成。
+  clipboard.writeText = async () => record('clipboard.writeText', []);
   const clipboardOperations = new Set(['write', 'writeText', 'copy', 'cut', 'paste']);
   ipcMain.on('linnya-probe:clipboard-effect', (_event, operation) => {
     if (clipboardOperations.has(operation)) record(`renderer.clipboard.${operation}`, []);

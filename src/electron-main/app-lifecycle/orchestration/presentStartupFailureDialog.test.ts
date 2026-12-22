@@ -22,18 +22,23 @@ const CONTEXT: StartupFailureDialogContext = {
 function scriptedPort(responses: readonly number[]) {
   const shown: StartupFailureMessageBoxOptions[] = [];
   const copied: string[] = [];
+  const copiedCountWhenShown: number[] = [];
   let index = 0;
   return {
     shown,
     copied,
+    copiedCountWhenShown,
     port: {
       async showMessageBox(options: StartupFailureMessageBoxOptions) {
         shown.push(options);
+        copiedCountWhenShown.push(copied.length);
         const response = responses[index] ?? 2;
         index += 1;
         return { response };
       },
-      writeClipboardText(text: string) {
+      // Electron 主进程的剪贴板写入是异步的，替身也要晚一拍才写完。
+      async writeClipboardText(text: string) {
+        await new Promise<void>(resolve => { setImmediate(resolve); });
         copied.push(text);
       },
     },
@@ -41,17 +46,18 @@ function scriptedPort(responses: readonly number[]) {
 }
 
 describe('启动失败对话框', () => {
-  it('按类别说明原因；复制诊断后重新显示，并提示已复制', async () => {
+  it('按类别说明原因；诊断写进剪贴板之后才重新显示，并提示已复制', async () => {
     const error = new AppServerStartupFailedError('database or disk is full', {
       reason: 'disk_full',
       code: 'SQLITE_FULL',
       migration_from_version: null,
     });
-    const { port, shown, copied } = scriptedPort([1, 2]);
+    const { port, shown, copied, copiedCountWhenShown } = scriptedPort([1, 2]);
 
     await expect(presentStartupFailureDialog({ error, context: CONTEXT, port })).resolves.toBe('quit');
 
     expect(shown).toHaveLength(2);
+    expect(copiedCountWhenShown).toEqual([0, 1]);
     expect(shown[0]).toMatchObject({
       type: 'error',
       title: 'Linnya 启动失败',

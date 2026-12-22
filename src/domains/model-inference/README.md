@@ -48,13 +48,13 @@ Host 冻结 route 后产生 `embedding-space:v1:<SHA256>`：身份覆盖 surface
 | `@app/schemas/model-inference` | language/embedding/reranking route 的跨端类型、schema、严格 parser；已启用 surface 与稳定 capability identity 的映射 | 模型目录、密钥、价格、Provider 实例、网络调用、retry | Zod 与基础 JSON 合同 |
 | `@app/schemas/document-ocr` | 文档 OCR layout/job route 的跨端判别联合与 Host capability identity | Parser 策略、凭据、网络调用、Cloud 网关实现 | Zod 与基础 JSON 合同 |
 | `@app/schemas/transcription` | OpenAI Audio/DashScope ASR route 的跨端判别联合与 capability identity | 音频切分、模型选择、凭据和网络调用 | Zod 与基础 JSON 合同 |
-| `src/domains/model-catalog/` | 模型目录、用户/默认/账号模型持久化、route 与 model/base identity 一致性、价格与 token route | 根据模型名/URL 猜协议、创建 SDK Provider、调用模型、决定 Agent fallback | 对应共享 route contract |
+| `src/domains/model-catalog/` | 模型目录、用户/默认/账号模型持久化、route 与 model/base identity 一致性与价格 | 根据模型名/URL 猜协议、创建 SDK Provider、调用模型、决定 Agent fallback | 对应共享 route contract |
 | Renderer `model-configuration` domain | Provider connection projection、自定义模型注册、纯 route builder、catalog projection 与用途绑定 | 手写 capability ID、识别 SDK package、保存/读回明文 credential、推理运行时、消费方业务规则 | 共享 route contract、Settings public integration、feature-local ports |
 | Cloud Admin | 选择已批准 surface，配置 Cloud proxy/upstream 与模型能力，提交完整 typed route | 自由输入 capability ID、改变桌面 retry/tool 语义、替客户端猜 route | 共享 route contract、Cloud Admin API |
 | Cloud Worker | 以 v2 记录分离公共 catalog 与私有 upstream route；执行 quota/auth/proxy；逐字段发布客户端 route | 暴露上游拓扑/credential、重解释 route、补旧字段、客户端 retry、Provider SDK fallback | 共享 route contract、Cloud 自有存储/代理合同 |
 | `src/app-hosts/linnya/adapters/inference/` | 单次 attempt 的 route admission、凭据解析、图片/输出门禁、capability 选择、事件身份与安全诊断投影 | 模型目录、Agent retry/切模、工具执行、Graph/Run 终态、Provider body 持久化 | Model Catalog public contract、Linnkit port、Host capability |
 | `src/app-hosts/linnya/adapters/llm-input-materialization/` | durable 图片引用、active route profile、Workspace 核验与最终 resolved bytes 编排 | Provider body、模型切换、Workspace SQL、前端附件 DTO | Linnkit materializer port、Workspace resolver port、Model Catalog capability identity |
-| `src/app-hosts/linnya/adapters/token-accounting/` | route-aware remote count、actual usage 校准样本、run/child-run token cost、非 Agent 模型请求的结算与用量聚合 | Provider response usage 投影、上下文截断规则、canonical ledger 数学、长期 telemetry 存储 | Linnkit token contracts/ports、Model Catalog public contract、Host telemetry events |
+| `src/app-hosts/linnya/adapters/token-accounting/` | run/child-run token cost、非 Agent 模型请求的结算与用量聚合 | Provider response usage 投影、上下文截断规则、canonical ledger 数学、长期 telemetry 存储 | Linnkit token contracts/ports、Model Catalog public contract、Host telemetry events |
 | Host AI SDK capability | Provider factory、canonical request 到 SDK、SDK stream/usage/continuation 到 canonical event；每次调用零 SDK retry | 产品 catalog、凭据来源、业务 fallback、工具执行、持久化、UI DTO | `ai`、已批准的 `@ai-sdk/*`、Host 内部 definitions |
 | Linnkit | Agent context、调用预算、批准的 retry/模型切换、工具循环、RuntimeEvent 与 Graph/Run 生命周期 | Linnya Model Catalog、Provider SDK、base URL、认证与 wire codec | vendor-neutral canonical ports |
 | [一次性生成执行器](../../app-hosts/linnya/application/one-shot-generation/README.md) | 校验用途数据、调用定义组装消息和整理结果、过滤思考、重试、取消和计量 | 模型选择、Provider 协议、对话与工具 | 一次性调用合同、用途定义、流式文字端口与 Token Accounting |

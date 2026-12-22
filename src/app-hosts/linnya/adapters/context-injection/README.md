@@ -81,6 +81,9 @@ Graph 传入 `deferContextCompaction` 时，builder 将它交给 Linnkit 注册�
 保留图片和被裁剪消息的身份与顺序，空集合沿用无分项的语义。该约定仅适用于同一进程的类型化构建结果，
 不能用于跳过外部输入或持久化记录的校验。升级 Linnkit 时复核分项合同及其消费方。
 
+构建与压缩后重建都要把 Graph 给的 `calibrationCoefficient` 转交 `promptBudgetLimits`。工具定义在 Graph 里已按它换算，
+消息漏掉换算会让两边口径不同：真实用量更多时，历史会先被裁掉，等不到自动整理。
+
 历史用量读取可通过 `yieldDuringTokenization` 让 Linnkit 在初始逐条估算期间让出事件循环。
 这个选项只影响默认 orchestrator 的调度，正常 Graph 构建保持连续执行。每条消息仍按历史顺序完整估算。
 
