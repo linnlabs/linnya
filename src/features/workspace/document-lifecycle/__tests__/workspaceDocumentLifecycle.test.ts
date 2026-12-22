@@ -186,6 +186,24 @@ describe('workspace document lifecycle orchestration', () => {
     }
   });
 
+  it('正文的引用来源快照不合法时整次创建失败，不留下节点或缺引用的文档', async () => {
+    const db = createDb('markdown');
+    try {
+      const projectId = createProject(db);
+      const runtime = createLifecycleRuntime(db);
+      const before = countActiveNodes(db);
+      await expect(createWorkspaceDocument({
+        ...runtime, projectId, parentId: null, name: '回答', markdown: '水位 3 米 [@Abc234]',
+        // 缺少原文片段，悬停卡片会没有内容。
+        citationHydration: { Abc234: { title: '来源', sourceType: 'web', url: 'https://example.com/a' } },
+      })).rejects.toThrow(/Abc234/);
+      expect(countActiveNodes(db)).toBe(before);
+    } finally {
+      await flushMutationQueue();
+      db.close();
+    }
+  });
+
   it('publishes one node.created event after markdown document transaction commits', async () => {
     const db = createDb('markdown');
     try {

@@ -1,6 +1,7 @@
-import type {
-  CitationLinkHydrationData,
-  CitationNodeHydrationData,
+import {
+  isCitationNodeHydrationData,
+  type CitationLinkHydrationData,
+  type CitationNodeHydrationData,
 } from '../../normalization/runtime';
 import type { PendingRevisionMetadata } from '../definitions/pendingRevision';
 import { isRecord } from './pendingRevisionApplyRules';
@@ -20,7 +21,7 @@ export function extractPendingCitationHydration(
   const invalidRefs: string[] = [];
 
   for (const [ref, value] of Object.entries(raw)) {
-    if (isCitationHydrationData(value)) {
+    if (isCitationNodeHydrationData(value)) {
       hydration[ref] = value;
     } else {
       invalidRefs.push(ref);
@@ -58,36 +59,9 @@ export function extractPendingCitationLinkHydration(
   return Object.keys(hydration).length > 0 ? hydration : null;
 }
 
-function isCitationHydrationData(value: unknown): value is CitationNodeHydrationData {
-  if (!isRecord(value)) return false;
-  if (typeof value.title !== 'string') return false;
-  if (typeof value.snippet !== 'string') return false;
-  if (value.docId !== undefined && typeof value.docId !== 'string') return false;
-  if (value.blockId !== undefined && typeof value.blockId !== 'string') return false;
-  if (value.kbId !== undefined && typeof value.kbId !== 'string') return false;
-  if (
-    value.sourceType !== undefined &&
-    value.sourceType !== 'knowledge_base' &&
-    value.sourceType !== 'web' &&
-    value.sourceType !== 'manual'
-  ) {
-    return false;
-  }
-  if (value.url !== undefined && typeof value.url !== 'string') return false;
-  if (value.date !== undefined && typeof value.date !== 'string') return false;
-  if (value.containerTitle !== undefined && typeof value.containerTitle !== 'string') return false;
-  if (
-    value.authors !== undefined &&
-    (!Array.isArray(value.authors) || value.authors.some(author => typeof author !== 'string'))
-  ) {
-    return false;
-  }
-  return true;
-}
-
 function isCitationLinkHydrationData(value: unknown): value is CitationLinkHydrationData {
   if (!isRecord(value) || typeof value.ref !== 'string' || value.ref.trim().length === 0) {
     return false;
   }
-  return isCitationHydrationData(value.data);
+  return isCitationNodeHydrationData(value.data);
 }

@@ -84,7 +84,6 @@ async function saveAsDocument(): Promise<void> {
       findCitationByRef: (runtimeTurnId, ref) => (
         findCitationInMessages(props.answers, runtimeTurnId, ref)
       ),
-      generateCitationId: () => globalThis.crypto.randomUUID(),
       conversationMessage,
     });
     savedStatus.value = result.success ? 'saved' : 'failed';

@@ -1,21 +1,97 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
+import { defineComponent } from 'vue';
 import type { ConversationCitation } from '@app/schemas';
-import { workspaceMarkdownSchemaLite } from 'src/domains/markdown';
+import { registerDocumentType } from '@/app/plugins/documentTypeRegistry';
+import { createWorkspaceDocumentExport } from '@/app/layout/orchestration/workspaceDocumentExport';
+import { useWorkspaceProjectsStore } from '@/domains/workspace/store';
+import type { CreateWorkspaceDocumentArgs } from '@/shared/ipc/workspaceGateway';
 import { createMarkdownSerializer } from '@/shared/utils/markdownSerializer';
 import { registerWorkspaceDocumentExportPort } from '@/shared/ports/workspaceDocumentExportPort';
+import { registerWorkspaceNavigationPort, type WorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
+import { workspaceMarkdownSchemaLite } from 'src/domains/markdown';
+import { createProjectLifecycle } from 'src/domains/projects';
+import { createMarkdownDocumentStore } from 'src/app-hosts/linnya/application/markdown-image-assets';
+import { createWorkspaceDocumentLifecycleProviderResolver } from 'src/app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
+import { DatabaseService } from 'src/electron-main/services/database';
+import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
+import { createWorkspaceDocument } from 'src/features/workspace/document-lifecycle/orchestration/createWorkspaceDocument';
 import { exportAnswersAsDocument } from '../clipboard/richClipboardActions';
-import { importMarkdownToDocJson } from '@/domains/editor/services/markdownConversion';
 
-vi.mock('@/domains/editor/services/markdownRuntime/parser', async () => {
-  const { parseMarkdownToBlocksInNode } = await import('src/domains/markdown/features/normalization');
-  return { parseMarkdownToBlockEvents: parseMarkdownToBlocksInNode };
+const gateway = vi.hoisted(() => ({ create: vi.fn() }));
+vi.mock('@/shared/ipc/workspaceGateway', () => ({
+  workspaceGateway: {
+    'create-document': gateway.create,
+    'list-nodes': async () => ({ success: true, data: [] }),
+    'list-vfs-nodes': async () => ({ success: true, data: [] }),
+  },
+}));
+
+/** 另存走真实的导出用例、文件树创建、宿主落库；只把进程间通信换成直接调用。 */
+let database: DatabaseService;
+let projectId: string;
+const openDocument = vi.fn<WorkspaceNavigationPort['openDocument']>();
+
+beforeAll(() => {
+  const component = defineComponent({});
+  registerDocumentType({
+    pluginId: 'platform', nodeType: 'document', activeDocumentType: 'editor', fileSessionType: 'markdown',
+    createRequestType: 'document', createBackend: 'workspace-document', surfaceComponent: component,
+    iconComponent: component, label: '文档', createLabel: '新建文档', defaultName: '未命名文档',
+    iconClass: 'document-icon', createPriority: 1, entityReferences: [{ kind: 'document', uriPattern: 'linnya://document/{documentId}', description: 'Markdown 文档' }],
+  });
 });
 
-afterEach(() => {
+beforeEach(() => {
+  setActivePinia(createPinia());
+  database = new DatabaseService(':memory:');
+  database.initialize();
+  const db = database.getDb();
+  projectId = createProjectLifecycle(db).create({ name: '另存验收' });
+  gateway.create.mockImplementation(async (args: CreateWorkspaceDocumentArgs) => {
+    const workspace = new WorkspaceService(db);
+    // 进程间通信只能传可克隆的普通数据；响应式代理混进快照时这里会直接失败。
+    const { type: rawType, parentId, ...request } = structuredClone(args);
+    const data = await createWorkspaceDocument({
+      ...request,
+      rawType,
+      parentId: parentId ?? null,
+      workspace,
+      resolveProvider: createWorkspaceDocumentLifecycleProviderResolver({
+        db, databaseService: database, workspaceService: workspace,
+      }),
+    });
+    return { success: true, data };
+  });
+  useWorkspaceProjectsStore().markActiveProject(projectId);
+  openDocument.mockReset().mockResolvedValue(true);
+  const unused = async () => true;
+  registerWorkspaceNavigationPort({
+    openDocument, openWorkspace: unused, openEmptyProjectFiles: unused, openKnowledgeBase: unused,
+    openPluginStore: unused, openProjectOverview: unused, openScheduledTasks: unused, openDocumentTarget: unused,
+    openDocumentByNodeType: unused, openConversation: unused, closeWorkspaceDocument: async () => {},
+    toggleWorkspacePanePlacement: () => {}, toggleWorkspaceRightPaneVisibility: () => {},
+    returnToWorkspace: unused, openDraftConversation: unused,
+  });
+  registerWorkspaceDocumentExportPort(createWorkspaceDocumentExport());
+});
+
+afterEach(async () => {
+  // 节点事件在事务结束后的下一任务读取最终状态，先让它收口再关库。
+  await new Promise(resolve => { setTimeout(resolve); });
+  database.close();
   vi.unstubAllGlobals();
 });
+
+/** 用户重新打开时读到的正文，就是库里这一份。 */
+function readSaved(documentId: string | undefined) {
+  if (!documentId) throw new Error('Expected a saved document');
+  const doc = workspaceMarkdownSchemaLite.nodeFromJSON(createMarkdownDocumentStore(database.getDb()).getDocument(documentId));
+  doc.check();
+  return doc;
+}
 
 const citationSnapshots: ConversationCitation[] = [
   {
@@ -66,58 +142,31 @@ describe('回答另存为文档（源 Markdown 生成）', () => {
       '读数来源 [@iz8bq6] 与 [@Def567]',
     ].join('\n');
 
-    let serializedMarkdown = '';
-    const capturedDocNodes: Array<{ type: string; attrs: Record<string, unknown> }> = [];
-    const capturedCodeMarkedTexts: string[] = [];
-    const capturedLinks: Array<{ text: string; href: unknown }> = [];
-
-    registerWorkspaceDocumentExportPort({
-      async saveMarkdownAsDocument(params) {
-        const imported = await importMarkdownToDocJson({
-          markdown: params.markdown,
-          schema: workspaceMarkdownSchemaLite,
-          citationHydration: params.citationHydration,
-          generateCitationId: params.generateCitationId,
-        });
-        expect(imported.docJson).not.toBeNull();
-        const pmDoc = workspaceMarkdownSchemaLite.nodeFromJSON(imported.docJson);
-        pmDoc.check();
-        pmDoc.descendants(node => {
-          if (
-            node.type.name === 'codeBlock' ||
-            node.type.name === 'latexBlock' ||
-            node.type.name === 'inlineLatex' ||
-            node.type.name === 'citationNode'
-          ) {
-            capturedDocNodes.push({ type: node.type.name, attrs: { ...node.attrs } });
-          }
-          if (node.isText && node.text) {
-            if (node.marks.some(mark => mark.type.name === 'code')) {
-              capturedCodeMarkedTexts.push(node.text);
-            }
-            const linkMark = node.marks.find(mark => mark.type.name === 'link');
-            if (linkMark) {
-              capturedLinks.push({ text: node.text, href: linkMark.attrs.href });
-            }
-          }
-        });
-        serializedMarkdown = createMarkdownSerializer({ escapeSpecialChars: false }).serialize(pmDoc);
-        return { success: true, documentId: 'saved-doc' };
-      },
-    });
-
     const result = await exportAnswersAsDocument({
       sources: [{ content: sourceMarkdown, turnId: 'turn-1' }],
       findCitationByRef: (_turnId, ref) => citationSnapshots.find(item => item.ref === ref) ?? null,
-      generateCitationId: () => crypto.randomUUID(),
       conversationMessage: key => key,
     });
 
     expect(result).toMatchObject({
       success: true,
-      documentId: 'saved-doc',
       hydrationStats: { total: 2, hydrated: 2, missing: [] },
     });
+    const capturedDocNodes: Array<{ type: string; attrs: Record<string, unknown> }> = [];
+    const capturedCodeMarkedTexts: string[] = [];
+    const capturedLinks: Array<{ text: string; href: unknown }> = [];
+    const saved = readSaved(result.documentId);
+    saved.descendants(node => {
+      if (['codeBlock', 'latexBlock', 'inlineLatex', 'citationNode'].includes(node.type.name)) {
+        capturedDocNodes.push({ type: node.type.name, attrs: { ...node.attrs } });
+      }
+      if (node.isText && node.text) {
+        if (node.marks.some(mark => mark.type.name === 'code')) capturedCodeMarkedTexts.push(node.text);
+        const linkMark = node.marks.find(mark => mark.type.name === 'link');
+        if (linkMark) capturedLinks.push({ text: node.text, href: linkMark.attrs.href });
+      }
+    });
+    const serializedMarkdown = createMarkdownSerializer({ escapeSpecialChars: false }).serialize(saved);
 
     // 验证结构化块节点真实落地（而非 DOM 文本拼接）。
     expect(capturedDocNodes).toEqual(
@@ -136,7 +185,9 @@ describe('回答另存为文档（源 Markdown 生成）', () => {
           attrs: expect.objectContaining({
             ref: 'iz8bq6',
             sourceType: 'web',
+            sourceId: 'http://127.0.0.1:1/tides',
             url: 'http://127.0.0.1:1/tides',
+            snippet: '取得时的来源原文',
             title: '合成海岸年鉴',
             authors: ['Alice', 'Bob'],
             containerTitle: 'Coast Almanac',
@@ -152,6 +203,7 @@ describe('回答另存为文档（源 Markdown 生成）', () => {
             kbId: 'knowledge-1',
             blockId: 'block-1',
             title: '知识库原件',
+            snippet: '块级原文',
           }),
         }),
       ])
@@ -175,46 +227,27 @@ describe('回答另存为文档（源 Markdown 生成）', () => {
   });
 
   it('缺少快照的引用标记保持原样文本并计入 missing 统计，不阻塞文档保存', async () => {
-    let savedPlainText = '';
-    const citationRefs: string[] = [];
-    registerWorkspaceDocumentExportPort({
-      async saveMarkdownAsDocument(params) {
-        const imported = await importMarkdownToDocJson({
-          markdown: params.markdown,
-          schema: workspaceMarkdownSchemaLite,
-          citationHydration: params.citationHydration,
-          generateCitationId: params.generateCitationId,
-        });
-        const pmDoc = workspaceMarkdownSchemaLite.nodeFromJSON(imported.docJson);
-        pmDoc.check();
-        savedPlainText = pmDoc.textContent;
-        pmDoc.descendants(node => {
-          if (node.type.name === 'citationNode' && typeof node.attrs.ref === 'string') {
-            citationRefs.push(node.attrs.ref);
-          }
-        });
-        return { success: true, documentId: 'saved-partial' };
-      },
-    });
-
     const result = await exportAnswersAsDocument({
       sources: [{ content: '# 汇总\n\n已知 [@iz8bq6] 与未知 [@Zz9999]', turnId: 'turn-1' }],
       findCitationByRef: (_turnId, ref) => citationSnapshots.find(item => item.ref === ref) ?? null,
-      generateCitationId: () => crypto.randomUUID(),
       conversationMessage: key => key,
     });
 
     expect(result).toMatchObject({
       success: true,
-      documentId: 'saved-partial',
       hydrationStats: {
         total: 2,
         hydrated: 1,
         missing: [{ turnId: 'turn-1', ref: 'Zz9999' }],
       },
     });
+    const saved = readSaved(result.documentId);
+    const citationRefs: unknown[] = [];
+    saved.descendants(node => {
+      if (node.type.name === 'citationNode') citationRefs.push(node.attrs.ref);
+    });
     expect(citationRefs).toEqual(['iz8bq6']);
-    expect(savedPlainText).toContain('与未知 [@Zz9999]');
+    expect(saved.textContent).toContain('与未知 [@Zz9999]');
   });
 
   it('用回答里的第一个标题命名文档，任意级别都算；代码块注释和引用标记不进文件名', async () => {
@@ -228,7 +261,6 @@ describe('回答另存为文档（源 Markdown 生成）', () => {
     const save = (content: string) => exportAnswersAsDocument({
       sources: [{ content, turnId: 'turn-1' }],
       findCitationByRef: () => null,
-      generateCitationId: () => crypto.randomUUID(),
       conversationMessage: (key, params) => `${key}|${params?.date}|${params?.time}`,
     });
 
@@ -240,5 +272,22 @@ describe('回答另存为文档（源 Markdown 生成）', () => {
     expect(names[1]).toMatch(/^conversation\.turn\.saveAsDocument\.defaultTitle \d{4}-\d{2}-\d{2} \d{4}$/);
     // 分隔符按所有节点名共用的规则换成“-”，删掉会把“1/2 季度”变成别的意思。
     expect(names[2]).toBe('1-2 季度：A-B 对比');
+  });
+
+  it('打开途中用户点了别的文档：正文和引用已经在库里，算保存成功', async () => {
+    let openedContent = '';
+    openDocument.mockImplementation(async ({ documentId }) => {
+      openedContent = readSaved(documentId).textContent;
+      // 打开被后一次点击接管。
+      return false;
+    });
+    const result = await exportAnswersAsDocument({
+      sources: [{ content: '北岸水位 3 米 [@iz8bq6]', turnId: 'turn-1' }],
+      findCitationByRef: (_turnId, ref) => citationSnapshots.find(item => item.ref === ref) ?? null,
+      conversationMessage: key => key,
+    });
+    expect(result.success).toBe(true);
+    expect(openedContent).toContain('北岸水位 3 米');
+    expect(JSON.stringify(readSaved(result.documentId).toJSON())).toContain('合成海岸年鉴');
   });
 });

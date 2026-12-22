@@ -49,6 +49,8 @@ export type CreateDocumentArgs = {
   type?: string;
   /** 初始正文（Markdown 文本），只有 Markdown 文档接受。 */
   markdown?: string;
+  /** 初始正文里 `[@ref]` 的来源快照，由主进程接纳后随正文落库。 */
+  citationHydration?: Readonly<Record<string, unknown>>;
   /** 同名时自动加序号（缺省）或直接报重名。 */
   nameConflict?: 'rename' | 'reject';
 };

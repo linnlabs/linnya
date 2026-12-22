@@ -286,7 +286,6 @@ const saveAsDocument = async (): Promise<void> => {
       findCitationByRef: (turnId, ref) => (
         findCitationInMessages(visibleChildren.value, turnId, ref)
       ),
-      generateCitationId: () => crypto.randomUUID(),
       conversationMessage,
     });
 

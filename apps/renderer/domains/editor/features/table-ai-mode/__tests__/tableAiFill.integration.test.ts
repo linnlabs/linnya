@@ -171,14 +171,14 @@ describe('表格 AI 填写不碰表头行', () => {
     expect((await h.fill(['甲', '乙', '丙'])).map(row => row.rowIndex)).toEqual([0, 1, 2]);
   });
 
-  it('只选中表头时不进入填写，也不加列，提示重新选择', async () => {
+  it('只选中表头时不进入填写，也不加列，提示改选表头以外的单元格', async () => {
     const h = setup();
     h.selectCells([0, 0], [0, 1]);
     const before = h.editor.state.doc;
     await h.openFill();
     expect(h.store.isActive).toBe(false);
     expect(h.editor.state.doc).toBe(before);
-    expect(useNotificationStore().visible.map(item => item.message)).toEqual(['请先选择表格中的单元格区域']);
+    expect(useNotificationStore().visible.map(item => item.message)).toEqual(['所选区域只有表头，请选择表头以外的单元格。']);
   });
 });
 

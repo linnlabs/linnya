@@ -27,8 +27,6 @@ export interface SaveTurnAnswerAsDocumentParams {
   readonly sources: readonly AnswerMarkdownCitationSource[]
   /** 引用查找函数（注入以避免直接依赖 store） */
   readonly findCitationByRef: (turnId: string, ref: string) => ConversationCitation | null
-  /** 生成 citationId（每次导出生成新的 CitationNode 实例） */
-  readonly generateCitationId: () => string
   /** 对话域文案解析器（由 UI / 编排层按当前语言注入） */
   readonly conversationMessage: ConversationMessageResolver
 }
@@ -130,7 +128,6 @@ export async function saveTurnAnswerAsDocument(
   const {
     sources,
     findCitationByRef,
-    generateCitationId,
     conversationMessage,
   } = params
 
@@ -156,7 +153,7 @@ export async function saveTurnAnswerAsDocument(
     }
 
     // -------------------------------------------------------------------------
-    // 步骤 2：委托 workspace 导出端口，从源 Markdown 导入并保存为新文档
+    // 步骤 2：委托 workspace 导出端口，带着正文和引用来源一次建好文档
     // -------------------------------------------------------------------------
     // 文档名必须是纯文本（不带 Markdown 语法）
     const rawTitle = extractDocumentTitle(markdown, conversationMessage)
@@ -166,7 +163,6 @@ export async function saveTurnAnswerAsDocument(
       name: documentTitle,
       markdown,
       citationHydration,
-      generateCitationId,
     })
 
     if (!saveResult.success) {

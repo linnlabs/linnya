@@ -234,7 +234,7 @@ export function useTableAiActions(
       const { selection: current } = currentEditorInstance.state;
       const fillable = excludeHeaderRowsFromSelection(current);
       if (!fillable) {
-        notificationStore.show(resolveCurrentEditorMessage('editor.tableBlock.alert.selectCellRange'), 'warning');
+        notificationStore.show(resolveCurrentEditorMessage('editor.tableBlock.alert.headerOnlySelection'), 'warning');
         return;
       }
       if (fillable !== current) {
