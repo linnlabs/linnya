@@ -1,5 +1,9 @@
-/** tsup多配置各自拥有构建图；首次声明生成全部完成，才能放行Desktop消费者。 */
-export async function watchTsupConfigurations({ configuration, build, afterBuild, ready }) {
+/**
+ * tsup多配置各自拥有构建图；首次声明生成全部完成，才能放行Desktop消费者。
+ * buildOnly：产物仍按监听模式的写法生成，但不打开任何文件监听。每个配置的监听都要为仓库里每个文件占一个句柄，
+ * 先完成的配置一开始监听就占去一万多个，后完成的在 GitHub macOS 机器上连自己的产物都写不出来。
+ */
+export async function watchTsupConfigurations({ configuration, build, afterBuild, ready, buildOnly = false }) {
   const configurations = Array.isArray(configuration) ? configuration : [configuration];
   let initialBuildCompleted = false, finalization = Promise.resolve();
   const finalize = () => {
@@ -10,7 +14,7 @@ export async function watchTsupConfigurations({ configuration, build, afterBuild
   await Promise.all(configurations.map(configuration => build({
     ...configuration,
     config: false,
-    watch: true,
+    watch: buildOnly ? [] : true,
     ignoreWatch: ['**/_dev_data/**', '**/_dev_electron/**', '**/target/**', 'dist/**', 'packages/plugins/*/dist/**'],
     async onSuccess() {
       await configuration.onSuccess?.();
