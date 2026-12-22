@@ -171,6 +171,7 @@ function createOutputPatch(params: {
     observation,
     data: params.output.data,
     error: typeof params.output.error === 'string' ? params.output.error : undefined,
+    errorCode: typeof params.output.error_code === 'string' ? params.output.error_code : undefined,
     presentation,
   };
 }

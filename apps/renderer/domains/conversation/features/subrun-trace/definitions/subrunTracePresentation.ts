@@ -1,4 +1,5 @@
-export type SubrunTraceDisplayStatus = 'loading' | 'success' | 'error';
+/** cancelled：随运行停下、没有结果的步骤；不是步骤自己失败。 */
+export type SubrunTraceDisplayStatus = 'loading' | 'success' | 'error' | 'cancelled';
 
 /**
  * 过程面板的披露方式由产品 surface 决定，不能用初始展开状态间接推断。

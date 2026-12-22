@@ -326,7 +326,7 @@ cancel response 明确区分两种结果：
 2. 依赖已中止的 SSE 恰好送达终态
 3. 用 transport 状态代替 durable truth
 
-工具终态由 ToolNode 在抛出 `AbortError` **之前**结算（[INV-25](./00-invariants.md#inv-25--工具-batch-必须完整结算)）。陈旧 live loading 由 window dominance 压过（[06 §3.3](./06-read-model.md)）。
+工具终态由 ToolNode 在抛出 `AbortError` **之前**结算（[INV-25](./00-invariants.md#inv-25--工具-batch-必须完整结算)），取消与失败的区分见 [09 §4.1](./09-tools.md)。陈旧 live loading 由 window dominance 压过（[06 §3.3](./06-read-model.md)）。
 
 ---
 
