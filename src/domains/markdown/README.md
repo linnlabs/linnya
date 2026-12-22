@@ -206,6 +206,9 @@ metadata/revision 同时形成 `expectedSourceKey`，防止正文没变但来源
 不一致时返回 `MARKDOWN_FILE_WRITE_CONFLICT` 并要求重读。比较与事务之间不得增加异步等待。
 失败不提交本次修订或成功回执；`write_file` 可以覆盖调用开始时的全文，但同样校验异步准备期间的来源版本。
 
+批注不参与修订，段落在等确认时它仍跟在待确认的文字后面；漏掉它，下一次按全文写回就会被当成删掉了批注。
+同理，提议删除整段时批注留在原处，等用户接受或拒绝。段落还在而批注从全文里去掉了，才是删除批注。
+
 对应 Renderer 生命周期与草稿规则见 [文档会话](../../../apps/renderer/domains/editor/features/document-session/README.md)。Schema v64 为既有 Pending 补充初始 revision，保留其身份和内容；迁移不清理或重建用户文档。
 
 ## 正文里的评论

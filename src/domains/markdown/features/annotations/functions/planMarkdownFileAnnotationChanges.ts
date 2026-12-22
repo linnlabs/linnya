@@ -53,6 +53,8 @@ export function planMarkdownFileAnnotationChanges(params: {
   readonly currentDocument: unknown;
   readonly currentBlocks: readonly FlattenedMarkdownBlock[];
   readonly annotationComments: readonly PlannedMarkdownAnnotationComment[];
+  /** 目标全文里还在的段落。整段被提议删除时批注留在原处，等用户决定。 */
+  readonly keptBlockIds: ReadonlySet<string>;
 }): MarkdownFileAnnotationChangePlan {
   const currentByBlockId = readAnnotationsByBlockId(params.currentDocument);
   const commentsByIndex = new Map<number, PlannedMarkdownAnnotationComment[]>();
@@ -68,7 +70,7 @@ export function planMarkdownFileAnnotationChanges(params: {
 
   for (let index = 0; index < params.currentBlocks.length; index += 1) {
     const block = params.currentBlocks[index];
-    if (!block) continue;
+    if (!block || !params.keptBlockIds.has(block.blockId)) continue;
     const targetComments = commentsByIndex.get(index) ?? [];
     const targetCanonical = targetComments
       .filter(comment => comment.parsed.kind === 'canonical')

@@ -193,6 +193,8 @@ export async function writeMarkdownDocumentFromText(params: {
   const annotationChanges = planMarkdownFileAnnotationChanges({
     currentDocument: content,
     currentBlocks: baseline.baseBlocks,
+    keptBlockIds: new Set(steps.flatMap(step =>
+      step.kind === 'insert' || step.kind === 'delete' ? [] : [step.candidate.block.blockId])),
     annotationComments: alignMarkdownAnnotationComments(steps, baseline.baseBlocks, planned.annotationComments),
   });
   const imageWrites = planMarkdownImageWrites({

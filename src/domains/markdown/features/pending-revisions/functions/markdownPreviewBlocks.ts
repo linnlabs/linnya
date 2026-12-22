@@ -9,6 +9,7 @@
  */
 
 import { isRecord } from '@linnya/foundation';
+import { appendMarkdownAnnotations } from '../../normalization/markdownJsonSerializer';
 import { isMarkdownHtmlBlock, parseMarkdownToBlocksInNodeSync, type MarkdownDocJson } from '../../normalization';
 import {
   createMarkdownListLayout, markdownListItem, reindentMarkdownListItem, type MarkdownListItem,
@@ -19,13 +20,19 @@ import type { PendingRevisionMetadata } from '../definitions/pendingRevision';
 import { parsePendingMetadata, resolvePendingOperation } from './pendingRevisionApplyRules';
 import { pendingListAttributes } from './pendingListAttributes';
 
-type VisibleBlock = Omit<FlattenedMarkdownBlock, 'listItem'> & { readonly listItem?: MarkdownListItem };
+type VisibleBlock = Omit<FlattenedMarkdownBlock, 'listItem'> & {
+  readonly listItem?: MarkdownListItem;
+  /** 正文已换成待确认的文字，批注要等列宽算好再接上。 */
+  readonly awaitsAnnotations?: true;
+};
 
 function projectPendingBlock(
   block: FlattenedMarkdownBlock, text: string, metadata: PendingRevisionMetadata | null,
 ): VisibleBlock {
-  const { blockId, index, ref } = block;
-  const projected = { blockId, index, ref, text };
+  const { blockId, index, ref, annotations } = block;
+  const projected = {
+    blockId, index, ref, text, ...(annotations ? { annotations, awaitsAnnotations: true as const } : {}),
+  };
   if (isMarkdownHtmlBlock(text, metadata?.blockType)) return { ...projected, html: true };
   // 新提议用 null 明示非列表。没有间隔字段的旧提议也交给正式单块解析器识别。
   if (metadata?.listSeparatorBefore === null) return projected;
@@ -46,7 +53,8 @@ function projectPendingBlock(
  * 把 pending revisions 合并到 baseBlocks，生成 previewBlocks。
  *
  * 合并规则（严格基于 pending 表）：
- * - update/insert：将目标块的 text 替换为 pending.new_markdown
+ * - update/insert：将目标块的正文替换为 pending.new_markdown，批注照旧跟在后面。
+ *   批注不参与修订；这里漏掉它，下一次按全文写回就会被当成删掉了批注
  * - delete：在 preview 中移除该块
  *
  * insertEmptyBlockAfter 会先在 content_json 中创建正式空 rootBlock，因此 insert pending 的目标块
@@ -81,13 +89,15 @@ export function buildMarkdownPreviewBlocks(params: {
 
   // 删除、占位插入和父项改号都会改变后续项的实际起始列。只改预览，保留旧提议原文与 revision。
   const lists = createMarkdownListLayout();
-  return preview.map(({ listItem, ...block }) => {
+  return preview.map(({ listItem, awaitsAnnotations, ...block }) => {
+    const annotations = awaitsAnnotations ? block.annotations ?? [] : [];
     if (!listItem) {
       if (block.text) lists.reset();
-      return block;
+      return { ...block, text: appendMarkdownAnnotations(block.text, annotations) };
     }
     const layout = lists.next(listItem);
-    return { ...block, listItem: layout, text: reindentMarkdownListItem(block.text, layout.indent) };
+    const text = reindentMarkdownListItem(block.text, layout.indent);
+    return { ...block, listItem: layout, text: appendMarkdownAnnotations(text, annotations, layout) };
   });
 }
 
