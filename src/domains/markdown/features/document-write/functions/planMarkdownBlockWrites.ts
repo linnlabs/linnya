@@ -1,4 +1,4 @@
-import { alignUnchangedBlocks } from '../../../shared/functions/alignUnchangedBlocks';
+import { alignMarkdownBlocks } from './alignMarkdownBlocks';
 import { reindentMarkdownListItem } from '../../../shared/functions/markdownListLayout';
 import type { FlattenedMarkdownBlock } from '../../../shared';
 import type {
@@ -44,10 +44,12 @@ export function planMarkdownBlockWrites(input: {
   readonly comparison: readonly string[];
   readonly listSeparators: readonly ('tight' | 'loose' | null)[];
   readonly listLevels: readonly (number | undefined)[];
+  /** 目标块下标到候选块下标，由批注编号确认。 */
+  readonly identified: ReadonlyMap<number, number>;
 }): MarkdownBlockWriteStep[] {
   const { candidates, markdown } = input;
   const comparison = input.comparison.map((text, index) => comparisonKey(text, input.listLevels[index]));
-  const matches = alignUnchangedBlocks(candidates.map(candidate => blockKey(candidate.current)), comparison);
+  const matches = alignMarkdownBlocks(candidates.map(candidate => blockKey(candidate.current)), comparison, input.identified);
   const result: MarkdownBlockWriteStep[] = [];
   let source = 0;
   let target = 0;

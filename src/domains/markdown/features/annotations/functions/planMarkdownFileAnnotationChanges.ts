@@ -45,6 +45,24 @@ function annotationsEqual(left: MarkdownAnnotation, right: MarkdownAnnotation): 
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+/** 错误直接给 Agent 读，要说清这条批注原来在哪、下一步怎么改，不能让它把已有批注当成新批注重建。 */
+function describeMisplacedAnnotation(
+  target: FlattenedMarkdownBlock,
+  annotationId: string,
+  owner: FlattenedMarkdownBlock | undefined,
+  ownerDeleted: boolean,
+): string {
+  if (!owner) {
+    return `${target.ref} 包含未知 canonical 批注 ${annotationId}；新增批注请使用普通 HTML comment。`;
+  }
+  if (ownerDeleted) {
+    return `批注 ${annotationId} 所在的段落 ${owner.ref} 已经不在正文里，它的批注注释却还留着。` +
+      '删除或合并段落时，请连同该段的批注注释一起删除后重试；批注会随段落的删除提议等待用户确认。';
+  }
+  return `批注 ${annotationId} 属于段落 ${owner.ref}，不能移到段落 ${target.ref}。` +
+    `请把这条批注注释放回 ${owner.ref} 的正文之后再重试。`;
+}
+
 /**
  * 把 file-style Markdown 的 comment 字符变化解释为 Annotation 增删改。
  * 普通 comment 只表达新增；canonical envelope 以稳定 ID 表达保留、编辑或删除。
@@ -66,6 +84,8 @@ export function planMarkdownFileAnnotationChanges(params: {
     else commentsByIndex.set(comment.targetBlockIndex, [comment]);
   }
 
+  const ownerByAnnotationId = new Map(params.currentBlocks.flatMap(block =>
+    (currentByBlockId.get(block.blockId) ?? []).map(annotation => [annotation.id, block] as const)));
   const creations: MarkdownAnnotationCreationDraft[] = [];
   const updates: MarkdownAnnotationUpdate[] = [];
   const deletions: MarkdownAnnotationDeletion[] = [];
@@ -89,10 +109,10 @@ export function planMarkdownFileAnnotationChanges(params: {
       targetIds.add(annotation.id);
       const existing = currentById.get(annotation.id);
       if (!existing) {
-        throw new Error(
-          `[MarkdownAnnotation] ${block.ref} 包含未知 canonical 批注 ${annotation.id}；` +
-          '新增批注请使用普通 HTML comment。'
-        );
+        const owner = ownerByAnnotationId.get(annotation.id);
+        throw new Error(`[MarkdownAnnotation] ${describeMisplacedAnnotation(
+          block, annotation.id, owner, owner !== undefined && params.pendingDeletionBlockIds.has(owner.blockId),
+        )}`);
       }
       if (!annotationsEqual(existing, annotation)) {
         updates.push({ blockId: block.blockId, annotation });

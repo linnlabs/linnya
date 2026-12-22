@@ -177,6 +177,11 @@ current Markdown 投影按连续 mark 范围输出强调，Citation atom 与相�
 textColor/backgroundColor/textAlign 呈现属性，不复制与新块类型无关的业务属性。行内颜色仍由 Editor 管理，
 本轮不增加颜色或字体的 Markdown 方言。
 
+段落对齐分三步：先匹配没有改动的段落；再在剩下的空隙里按[批注编号](./features/document-write/functions/alignMarkdownBlocks.ts)配对，带着已知编号的就是原来持有它的那一段；其余按位置配对。
+文字相同的几段也用编号区分。一段同时带着几段的批注时编号不参与配对；没有批注时只剩第一步和第三步。
+批注不能换段落：注释挪到另一段，或段落已删除、合并而注释还留着时，整次写入失败，错误说明批注原来属于哪一段、应放回还是一起删除。
+按编号认定不比较改写前后的文字；两段都改写且注释跟到后一段时，后一段记为原段落的修改，前一段记为新增。
+
 每个 `(documentId, rootBlockId)` 最多一条 Pending。已有提议继续编辑时保持 ID 并递增 `revision`；工具把内容改回基线时撤销该提议，新增后删除会同时移除占位块。File-style 写入先对齐未变段落再规划差异，文首插入不改变后面旧块的身份；批注也跟随对齐后的身份。
 
 新增 Pending 的占位 rootBlock 与内部内容块都必须使用 Editor 接受的身份。存储服务为内部块调用既有 `generateEditorBlockId`，纯结构变换接收已分配 ID；不能用 root ID 拼接 `-inner`。否则 Citation 在冷加载时补全参考文献会触发 Editor 身份规范化，使未被用户编辑的占位块也与已存基线不同。Accept 保持严格的同块冲突检查，不忽略 ID 差异。本规则只约束新建占位块，不静默迁移既有异常 ID；旧文档应经正式保存入口同步基线后再处理修订。

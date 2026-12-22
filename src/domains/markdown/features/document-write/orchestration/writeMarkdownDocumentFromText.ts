@@ -14,6 +14,7 @@ import { buildMarkdownCitationReadProjection } from '../../document-read';
 import { planMarkdownBlocks } from '../../normalization';
 import { countMarkdownTextCharacters, serializeMarkdownBlocks, type FlattenedMarkdownBlock } from '../../../shared';
 import { normalizeMarkdownCitationTokenSpelling } from '../../../../citation';
+import { identifyBlocksByAnnotation } from '../functions/alignMarkdownBlocks';
 import { planMarkdownBlockWrites } from '../functions/planMarkdownBlockWrites';
 import { collectPendingDeletionBlockIds } from '../functions/collectPendingDeletionBlockIds';
 import { planMarkdownImageWrites } from '../functions/planMarkdownImageWrites';
@@ -190,6 +191,7 @@ export async function writeMarkdownDocumentFromText(params: {
     comparison: targetComparisonBlocks,
     listSeparators: planned.listSeparators,
     listLevels: planned.listLevels,
+    identified: identifyBlocksByAnnotation(baseline.baseBlocks, planned.annotationComments),
   });
 
   const annotationChanges = planMarkdownFileAnnotationChanges({
