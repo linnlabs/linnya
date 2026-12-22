@@ -115,11 +115,6 @@
   border-bottom-left-radius: var(--radius-lg);
 }
 
-.base-document__actions {
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-}
 .base-document__grid-detail {
   display: flex;
   min-width: 0;
@@ -136,17 +131,4 @@
 .base-document__tabs > nav {
   min-width: 0;
   flex: 1;
-}
-.base-document__more {
-  position: relative;
-}
-.base-document__more .base-document__csv-menu {
-  top: calc(100% + var(--space-2));
-  inset-inline-start: auto;
-  inset-inline-end: 0;
-  width: max-content;
-}
-.base-document__csv-menu .base-document__actions {
-  flex-direction: column;
-  align-items: stretch;
 }

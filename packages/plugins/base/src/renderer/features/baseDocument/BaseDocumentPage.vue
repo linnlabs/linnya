@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, ref, shallowRef, watch, type CSSProperties } from 'vue';
 import { useLocalization } from '@app/localization';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
 import {
   AlertDialog,
   CustomCheckbox,
-  BaseDropdown,
+  CustomSelect,
+  DropdownTransition,
   IconButton,
-  DROPDOWN_SURFACE_CLASSES,
+  rendererUiOverlayLayer,
+  useAnchoredPosition,
+  type CustomSelectOption,
 } from '@linnya/renderer-ui';
-import { baseText } from '../localization/messages';
+import { baseText, gridMessage } from '../localization/messages';
 import TableViewActions from './TableViewActions.vue';
 import CsvTransfer from '../csv/CsvTransfer.vue';
 import BaseTable from './BaseTable.vue';
@@ -40,6 +43,50 @@ const statusChangeTarget = computed(() => {
   const pending = pendingStatusChange.value;
   return pending?.status || t(baseText('base.grid.task.statusChangeCleared'));
 });
+
+type DocumentMoreAction = 'import' | 'export';
+
+const moreMenuAnchor = ref<HTMLElement | null>(null);
+const retainedMoreMenuAnchor = shallowRef<HTMLElement | null>(null);
+watch(
+  moreMenuAnchor,
+  next => {
+    if (next) retainedMoreMenuAnchor.value = next;
+  },
+  { flush: 'sync', immediate: true }
+);
+const moreMenuRef = ref<HTMLElement | null>(null);
+const moreMenuOpen = computed(() => moreMenuAnchor.value !== null);
+const { style: moreMenuAnchoredStyle } = useAnchoredPosition({
+  anchor: moreMenuAnchor,
+  floating: moreMenuRef,
+  open: moreMenuOpen,
+  placement: computed(() => ({ align: 'end' as const, side: 'bottom' as const, gap: 8 })),
+});
+const moreMenuStyle = computed<CSSProperties>(() => ({
+  ...moreMenuAnchoredStyle.value,
+  zIndex: rendererUiOverlayLayer('portalMenu'),
+}));
+const moreMenuOptions = computed<readonly CustomSelectOption<DocumentMoreAction>[]>(() => [
+  { value: 'import', text: t(gridMessage('base.csv.import')) },
+  { value: 'export', text: t(gridMessage('base.csv.export')) },
+]);
+
+function toggleMoreMenu(event: MouseEvent): void {
+  const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  if (!trigger) return;
+  moreMenuAnchor.value = moreMenuAnchor.value ? null : trigger;
+}
+
+function closeMoreMenu(): void {
+  moreMenuAnchor.value = null;
+}
+
+function handleMoreMenuSelect(action: DocumentMoreAction | null): void {
+  moreMenuAnchor.value = null;
+  if (action === 'import') csv.value?.openImport();
+  else if (action === 'export') csv.value?.openExport();
+}
 </script>
 <template>
   <section
@@ -57,35 +104,50 @@ const statusChangeTarget = computed(() => {
         :active-view-id="projection.id"
         @select="selected = $event"
       />
-      <BaseDropdown class="base-document__more">
-        <template #trigger="{ toggle, isOpen }"
-          ><IconButton
-            :label="t(baseText('base.document.more'))"
-            :aria-expanded="isOpen"
-            @click="toggle"
-            ><MoreIcon /></IconButton
-        ></template>
-        <template #content="{ isOpen, close }">
-          <!-- CSV 进度和弹窗属于同一会话；收起入口时保留组件，弹窗由它传送到宿主浮层。 -->
+      <IconButton
+        :active="moreMenuOpen"
+        :label="t(baseText('base.document.more'))"
+        aria-haspopup="menu"
+        :aria-expanded="moreMenuOpen"
+        data-base-document-more="true"
+        @click="toggleMoreMenu"
+      >
+        <MoreIcon />
+      </IconButton>
+      <Teleport to="body">
+        <DropdownTransition leave-only>
           <div
-            v-show="isOpen"
-            :class="[
-              DROPDOWN_SURFACE_CLASSES.root,
-              DROPDOWN_SURFACE_CLASSES.panel,
-              'base-document__csv-menu',
-            ]"
-            @click="close()"
+            v-if="moreMenuOpen"
+            ref="moreMenuRef"
+            :style="moreMenuStyle"
+            data-base-document-more-panel="true"
           >
-            <CsvTransfer
-              ref="csv"
-              :key="projection.table.containerId"
-              :container-id="projection.table.containerId"
-              :view-id="projection.id"
+            <CustomSelect
+              :model-value="null"
+              :options="moreMenuOptions"
+              :manual-mode="true"
+              :parent-is-open="moreMenuOpen"
+              semantic-role="menu"
+              variant="minimal"
+              :bordered="false"
+              :external-trigger-ref="retainedMoreMenuAnchor"
+              :enable-keyboard-nav="true"
+              :trigger-aria-label="t(baseText('base.document.more'))"
+              options-max-height="240px"
+              @update:model-value="handleMoreMenuSelect"
+              @close="closeMoreMenu"
             />
           </div>
-        </template>
-      </BaseDropdown>
+        </DropdownTransition>
+      </Teleport>
     </header>
+    <!-- CSV 进度和弹窗属于同一会话；与菜单分离保持挂载，菜单收起后不中断进行中的导入/导出。 -->
+    <CsvTransfer
+      ref="csv"
+      :key="projection.table.containerId"
+      :container-id="projection.table.containerId"
+      :view-id="projection.id"
+    />
     <BaseTable
       ref="table"
       :key="projection.table.containerId"
