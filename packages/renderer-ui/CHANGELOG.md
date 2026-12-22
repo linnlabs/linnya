@@ -2,6 +2,10 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.47.0 - 2026-12-22
+
+- 新增 `--color-comment`、`--color-comment-bg`、`--color-comment-bg-active` 与 `--color-comment-text`：标出内容上被评论的地方，三套主题各有一组取值。底色半透明，同一处被评论几次就叠深几次。
+
 ## 3.46.0 - 2026-12-21
 
 - `Modal` 新增 `header-actions` 插槽：作用于整个弹窗内容的轻操作（如刷新）放在标题行右侧、关闭按钮之前，不再为一个按钮单占正文一行。不传时标题行不变。
