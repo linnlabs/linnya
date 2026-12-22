@@ -25,6 +25,7 @@
 - Workspace mutation 事件合同。
 - [Markdown 修订](./src/markdown-revisions.ts)的 Pending DTO、完整快照及带版本校验的 Editor 原子提交合同；提议 ID 与内容 revision 分别表达身份和更新。
 - [评论](./src/document-comments.ts)的讨论、作者、操作与失败码，以及评论对应[哪几个字](./src/document-comment-quote.ts)的记录与找回规则；存储与权限归 [comments](../../src/domains/comments/README.md)。
+- [把评论交给 Agent](./src/document-comment-agent-runs.ts)的请求、每条讨论的处理状态与失败码；发起与写回归 [comment-agent-runs](../../src/app-hosts/linnya/application/comment-agent-runs/README.md)。
 - 文档历史的最小版本身份、时间快照及恢复请求合同；保留规则归 [document-history](../../src/domains/document-history/README.md)，不放进 schema 包。
 - Shell command owner 与 process control 的跨进程合同。
 - Conversation 的轻量 subrun 索引合同。

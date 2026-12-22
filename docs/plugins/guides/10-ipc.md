@@ -10,7 +10,7 @@ Core 统一历史列表/恢复使用 Host 的 `document-history:list`、`documen
 恢复成功必须发布既有 `workspace.document.updated`，不增加历史专用的当前文稿刷新事件。
 完整规则见 [文档历史](../../../src/domains/document-history/README.md)。
 
-评论同样走 Host 的 `document-comments:list`、`document-comments:apply`，执行者固定为用户；改动后发布 `workspace.comments.updated`，与正文更新事件分开，规则见 [评论](../../../src/domains/comments/README.md)。
+评论同样走 Host 的 `document-comments:list`、`document-comments:apply`，执行者固定为用户；改动后发布 `workspace.comments.updated`，与正文更新事件分开，规则见 [评论](../../../src/domains/comments/README.md)。把评论交给 Agent 是 `document-comments:agent-runs:list`、`start`、`stop`，处理状态变化也发这个事件，见 [把评论交给 Agent](../../../src/app-hosts/linnya/application/comment-agent-runs/README.md)。
 
 插件业务 IPC 由 backend contribution 的 `ipc` 字段原子声明：
 

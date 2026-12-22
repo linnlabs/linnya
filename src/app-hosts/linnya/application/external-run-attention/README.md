@@ -22,7 +22,7 @@
 
 - `definitions/externalRunAttention.ts`：等待段与四个窄端口（读运行状态、读发件人、读对话标题、通知）。
 - `functions/selectWaitingEpisodes.ts`：从运行状态列表取等待段及其身份，纯函数。
-- `orchestration/connectExternalRunAttention.ts`：订阅、合并、串行检查与去重。
+- `orchestration/connectExternalRunAttention.ts`：订阅、检查与去重；合并与串行用 `conversation-activity` 的 `createCoalescedCheck`。
 - `__tests__/externalRunAttention.integration.test.ts`：真实数据库、运行登记与审批 owner 上的业务用例。
 
 提醒事件的形状见 `@app/schemas` 的 `conversation-attention.ts`；Main 侧的投递是与定时任务通知共用的 `src/electron-main/desktop-capabilities/desktop-notice/`。

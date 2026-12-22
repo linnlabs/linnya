@@ -49,6 +49,7 @@ Linnkit 的消息类型。框架接入只使用 `context_injection` 与注册的
 - `project-context` 统一承载项目名称、描述与 Renderer 已接纳的轻量文件清单；不得让 `document_list` 停留为无人消费的请求字段。
 - 页面上下文、文档标题、文档片段需要归并成一个 `<document_context>`，避免同一轮出现多个重复的文档上下文块。
 - `page_context.document` 是文档身份的权威来源；Slides 的 `slides_summary` 只保留当前页、总页数、警告数这类轻量状态，不重复输出 presentation id/title/version/layout。
+- 用户交给 Agent 处理的评论走 `document-comments` fence，内容由 [comment-agent-runs](../application/comment-agent-runs/README.md) 生成。讨论随时会变，每次交都带全文，不写入历史。
 - 点选 PPT 元素这类短期精确源码上下文走独立的 `selected-slides-element` fence，不写入历史消息，避免 source slice 过期后误导后续编辑。
 - 通用 child-run 继承当前轮 `project-context` 与所有 `category=current-view` 的 Fence 快照；selection、引用、附件和父会话历史仍按各自显式策略处理。
 

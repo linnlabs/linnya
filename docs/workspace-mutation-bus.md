@@ -38,6 +38,7 @@ src/features/workspace/
 ├─ node-transfer/orchestration/transferWorkspaceNode.ts
 ├─ functions/createWorkspaceNodeMutationEvent.ts
 ├─ functions/createWorkspaceDocumentMutationEvent.ts
+├─ functions/observeWorkspaceMutations.ts
 └─ orchestration/workspaceMutationPublisherRegistry.ts
 
 src/electron-main/
@@ -171,6 +172,8 @@ Markdown 规范化写入当前没有 UI 消费者，暂不发布事件。
 - `installWorkspaceMutationPublisher(publish)`
 
 发布前会用 `parseWorkspaceMutationEvent` 校验 payload。Backend 只调用已安装的 publisher；当前 Electron adapter 再通过 `BrowserWindow.getAllWindows()` fanout 到 `workspace:mutation` channel，迁入 App Server 后同一 data-only event 通过 reverse desktop capability 投影，业务写入层不接触 Electron。
+
+后端也要跟着变化做事时（目前只有[把评论交给 Agent](../src/app-hosts/linnya/application/comment-agent-runs/README.md)：讨论删掉就停下运行），用 App Server composition 提供的 `subscribeWorkspaceMutations`。它由 `observeWorkspaceMutations` 接在进程唯一的发布端口上，收到的与发给界面的是同一批事件。
 
 preload 暴露：
 
