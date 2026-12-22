@@ -59,7 +59,7 @@ describe('Conversation Agent control-plane guard', () => {
     const source = [
       'const selectedAgentId = conversation.selectedAgentId;',
       'const request = { options: { selected_agent_id: selectedAgentId } };',
-      'const annotation = { promptKey: PromptKeys.ANNOTATION };',
+      'const internal = { promptKey: PromptKeys.SYSTEM_BATCH_SUMMARIZER };',
       'const worker = { subrunWorkers: [{ promptKey: "research_worker" }] };',
     ].join('\n');
     expect(analyzeConversationAgentControlPlane(CONVERSATION_FILE, source)).toEqual([]);

@@ -1,7 +1,6 @@
 import { computed, type ComputedRef, type Ref } from 'vue';
 import type { ConversationUiWindowLeadingTurn } from '@app/schemas';
 import { isInteractiveRunUnfinished, useInteractiveRunStore } from '../../interactive-run';
-import { useAnnotationRunExecutionStore } from '../../annotation-run';
 import type { ToolCallMessage } from '../../../types';
 import type { ConversationMessageVisualRow, ConversationVisualRow } from '../../../ui/messageCanvas';
 import { projectTurnWorkFolds } from '../functions/projectTurnWorkFolds';
@@ -25,7 +24,6 @@ export function useTurnWorkFoldRows(input: {
 } {
   const store = useTurnWorkFoldStore();
   const interactive = useInteractiveRunStore();
-  const annotation = useAnnotationRunExecutionStore();
 
   // 进行中（含等回答、暂停）的运行都不折叠：暂停后还会继续，过程仍是用户正在看的内容。
   const busyRunIds = computed<ReadonlySet<string>>(() => {
@@ -33,7 +31,6 @@ export function useTurnWorkFoldRows(input: {
     const ids = new Set<string>();
     const snapshot = interactive.snapshotFor(conversationId);
     if (snapshot?.runId && isInteractiveRunUnfinished(snapshot)) ids.add(snapshot.runId);
-    if (annotation.runId && annotation.isStreamingFor(conversationId)) ids.add(annotation.runId);
     return ids;
   });
 

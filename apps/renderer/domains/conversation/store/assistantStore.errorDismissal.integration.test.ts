@@ -2,7 +2,6 @@
 import { useConversationProjectionActions } from '@/domains/conversation/projectionActions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import { useAnnotationRunExecutionStore } from '../features/annotation-run/store/annotationRunExecutionStore';
 import { useInteractiveRunStore } from '../features/interactive-run';
 import { useAssistantStore } from './assistantStore';
 import { useConversationState } from './conversationState';
@@ -35,13 +34,6 @@ vi.mock('../services/orchestration/toolingFlowOrchestrator', () => ({
   }),
 }));
 
-vi.mock('../services/orchestration/annotationRunOrchestrator', () => ({
-  useAnnotationRunOrchestrator: () => ({
-    executeAnnotationRun: vi.fn(),
-    stopAnnotationWriteback: vi.fn(),
-  }),
-}));
-
 vi.mock('../services/assistantService', () => ({}));
 
 vi.mock('../history/loader', () => ({
@@ -63,21 +55,10 @@ describe('assistantStore error dismissal', () => {
     const assistantStore = useAssistantStore();
     const interactiveRunStore = useInteractiveRunStore();
     const executionState = useExecutionState();
-    const annotationRunStore = useAnnotationRunExecutionStore();
 
     interactiveRunStore.failRun('conversation-active', '当前会话 Provider 失败');
     interactiveRunStore.failRun('conversation-background', '后台会话 Provider 失败');
     executionState.setError('旧执行链错误');
-    const annotationController = new AbortController();
-    annotationRunStore.begin({
-      conversationId: 'conversation-active',
-      runId: 'annotation-run',
-      controller: annotationController,
-    });
-    annotationRunStore.settle({
-      controller: annotationController,
-      errorMessage: '当前会话批注错误',
-    });
 
     expect(assistantStore.error).toBe('当前会话 Provider 失败');
 
@@ -87,14 +68,10 @@ describe('assistantStore error dismissal', () => {
     expect(assistantStore.error).toBe('旧执行链错误');
     expect(interactiveRunStore.snapshotFor('conversation-active')?.error).toBeUndefined();
     expect(executionState.error).toBe('旧执行链错误');
-    expect(annotationRunStore.errorFor('conversation-active')).toBe('当前会话批注错误');
 
     assistantStore.clearError();
-    expect(assistantStore.error).toBe('当前会话批注错误');
-    expect(executionState.error).toBeNull();
-    assistantStore.clearError();
     expect(assistantStore.error).toBeNull();
-    expect(annotationRunStore.errorFor('conversation-active')).toBeNull();
+    expect(executionState.error).toBeNull();
 
     conversationState.setActiveConversation('conversation-background');
     expect(assistantStore.error).toBe('后台会话 Provider 失败');

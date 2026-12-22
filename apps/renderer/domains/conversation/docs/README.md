@@ -46,7 +46,6 @@ apps/renderer/domains/conversation/
 ├── message-window/              # UI read model 窗口、DTO 校验、加载编排与 Pinia 状态
 ├── features/
 │   ├── agent-choice/            # 会话级 agent 选择与显式持久化编排；`useActiveAgentChoice` 给输入框提供当前选项的展示与切换
-│   ├── annotation-run/          # 编辑器批注 run 的独立执行态
 │   ├── answer-segment/          # 答案段按 answer_id + seq 增量归并（主时间线与 Subrun 完整消息共用）
 │   ├── composer-drafts/         # 输入框草稿的归属：正文、引用、图片跟着所属的对话走
 │   ├── composer-editor/         # 输入框的 Tiptap 编辑器：创建销毁、草稿 store 与正文双向同步、可编辑状态、键盘与粘贴入口
@@ -95,6 +94,6 @@ apps/renderer/domains/conversation/
 └── docs/                        # 本目录
 ```
 
-工具交互提交、批注运行和取消从 `../assistantActions.ts` 公共动作入口调用。聚合 assistantStore 只持有/投影状态并暴露同步 action，不反向实例化 tooling/annotation 编排；外部 Editor 和插件装配也不借聚合 store 转发这些流程。
+工具交互提交和取消从 `../assistantActions.ts` 公共动作入口调用。聚合 assistantStore 只持有/投影状态并暴露同步 action，不反向实例化 tooling 编排；外部 Editor 和插件装配也不借聚合 store 转发这些流程。
 
 会话错误归一化只引用 `../features/image-attachments/functions/resolveImageAttachmentErrorMessage.ts` 的图片错误纯转换，不经该 feature 同时导出组件与编排的聚合入口。

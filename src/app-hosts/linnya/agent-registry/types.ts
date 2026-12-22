@@ -268,7 +268,7 @@ export interface AgentDefinition {
   /**
    * 默认运行模式。
    *
-   * 写入对话的批注等无工具 Agent 仍由 Flow 执行。一次性文字生成在 one_shot 中独立登记。
+   * 一次性文字生成在 one_shot 中独立登记。
    */
   defaultMode: 'agent';
 
@@ -281,7 +281,7 @@ export interface AgentDefinition {
   newRunUnavailableReason?: string;
 
   /**
-   * 宿主内部的辅助 Agent（对话批注、表格填充、批量收尾等）。
+   * 宿主内部的辅助 Agent（表格填充、批量收尾等）。
    *
    * 它们的运行可能挂在某个对话上，但不是对话里“谁回复了、派出了谁”的答案；
    * 读取合同（例如项目对话页）统计 Agent 时排除它们。不影响执行、恢复或权限。

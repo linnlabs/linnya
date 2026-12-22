@@ -18,7 +18,6 @@ import { captureConversationClientNotice } from '../../features/client-notices';
  * 职责边界：
  * - ✅ 处理侧边栏的直接聊天交互
  * - ✅ 管理消息的编辑和重新生成流程
- * - ❌ 不处理编辑器任务流程（由 annotationRunOrchestrator 负责）
  * - ❌ 不处理工具交互流程（由 toolingFlowOrchestrator 负责）
  */
 
@@ -138,7 +137,7 @@ export function useChatFlowOrchestrator(orchestratorOptions: {
    * chatFlowOrchestrator 禁止发送历史隔离运行
    *
    * 中文备注：
-   * - 历史隔离运行由专用 app/feature 编排负责；当前真实入口是 annotationRunOrchestrator；
+   * - 历史隔离运行由专用 app/feature 编排负责，chat 流不承接；
    * - chat 流需要依赖历史回放（保持会话语义稳定），否则会引发“共享状态被错误初始化/覆盖”这类问题。
    */
   type ChatFlowSendMessageOptions = Exclude<SendMessageOptions, { historyIsolation: 'isolated' }>;

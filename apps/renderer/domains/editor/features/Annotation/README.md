@@ -69,7 +69,3 @@
 - 只挂视野上下各 600px 内的组，正在看、正在写的始终挂着。没挂上的组用 [`estimateCommentGroupHeight`](./functions/estimateCommentGroupHeight.ts) 按样式变量和字体算高度，挂上后以实测为准。**改收起状态的卡片样式时要同步这个函数**，否则往回滚时已经在看的卡片会跳。
 - 只有打开、收起、增减评论引起的移动有过渡；正文改动带来的移动与正文同一帧到位。
 - 挂载目标从当前编辑器向上找，不能用字符串选择器：同屏可能有另一份文档。
-
-## 没有入口的部分
-
-[`runAnnotationAi`](./orchestration/runAnnotationAi.js) 按一条评论让 Agent 续写。旧卡片上的“AI”按钮已去掉，“在评论里 @ Agent”也不用它，等着删除。

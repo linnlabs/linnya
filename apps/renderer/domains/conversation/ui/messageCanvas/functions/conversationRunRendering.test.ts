@@ -38,18 +38,4 @@ describe('message canvas run rendering identity', () => {
     expect(isVisualTurnOwnedByActiveRun([sealed], ['run-active'])).toBe(true);
     expect(isAnswerSegmentStreaming(sealed, true)).toBe(false);
   });
-
-  it('annotation activity 使用同一 run identity 参与归属判断', () => {
-    const annotationAnswer: BaseMessage = createTestAnswerMessage({
-      id: 'annotation-answer',
-      content: 'annotation',
-      metadata: {
-        run_id: 'annotation-run',
-        activity: { runId: 'annotation-run', feature: 'annotation' },
-        is_complete: false,
-      },
-    });
-
-    expect(isVisualTurnOwnedByActiveRun([annotationAnswer], ['annotation-run'])).toBe(true);
-  });
 });

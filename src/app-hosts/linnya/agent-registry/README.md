@@ -20,7 +20,7 @@
 
 一次性用途可以看作最轻的一类 Agent：有固定说明和输入规则，没有工具、多轮和历史。它的定义因此与 Agent 一起放在本目录，便于集中管理提示词，但不注册为 Agent，也不进入 Agent 列表。早期的 Agent 模式与 Chat 模式已取消，由上表的分类代替。
 
-没有工具不等于一次性调用。对话批注没有工具，但结果写入对话，仍是 Agent。文档审阅不产生对话，但要用工具写批注，同样是 Agent，运行方式见 [Flow 的独立运行](../adapters/flow/README.md#21-无对话的独立运行)。
+没有工具不等于一次性调用。文档审阅不产生对话，但要用工具写批注，同样是 Agent，运行方式见 [Flow 的独立运行](../adapters/flow/README.md#21-无对话的独立运行)。
 
 ---
 
@@ -51,9 +51,9 @@ admission 前把它转换为正式 `host_tool_call`，固定 `yield_after_batch`
 
 持久恢复严格比较当前 definition 与原 descriptor 的工具、模型、Skill、插件和版本。不为已撤回的研究交接协议返回旧配置绕过比较；不兼容的暂停任务保持原身份和历史，明确拒绝续跑，不能静默换用新能力。
 
-定义可用 `internal: true` 声明宿主内部的辅助 Agent（对话批注、批量收尾、表格填充、审阅批注）。
+定义可用 `internal: true` 声明宿主内部的辅助 Agent（批量收尾、表格填充、审阅批注）。
 它们的运行可能挂在某个对话上，但不是对话里“谁回复了、派出了谁”的答案；读取合同经
-`listInternalAgentIds()` 排除它们。该查询覆盖已停用插件的定义，并保留旧版五种内部文字任务的历史身份，避免旧标题等记录出现在回复者列表中。历史身份不参与运行期注册。新增内部 Agent 时声明该标记，执行、恢复和权限仍按各自的规则处理。
+`listInternalAgentIds()` 排除它们。该查询覆盖已停用插件的定义，并保留已退役内部任务的历史身份，避免旧标题等记录出现在回复者列表中。历史身份不参与运行期注册。新增内部 Agent 时声明该标记，执行、恢复和权限仍按各自的规则处理。
 
 定义可用 `newRunUnavailableReason`
 停止接收新的根运行。Flow 在 start 准备时调用 registry 的接纳规则并返回
@@ -316,9 +316,6 @@ src/app-hosts/linnya/agent-registry/
 │   ├── subagent_document_editor/
 │   ├── subagent_general/
 │   ├── project_planning/
-│   ├── single_turn/
-│   │   ├── annotation/
-│   │   └── shared/
 │   ├── table_ai_fill/
 │   └── ...
 ├── one_shot/
@@ -341,8 +338,6 @@ src/app-hosts/linnya/agent-registry/
   - 通用研究委派由 `subagent_general` 承担；Knowledge 多轮检索由
     `knowledge_search(deep_search=true)` 内部的 `deep_search`
     Agent 承担，不再维护两者之间的重复研究子 Agent
-- `agents/single_turn/*`
-  - 批注写入对话，使用无工具的 `annotation` Agent。其基类只组装本次消息，不读取历史。
 - [`one_shot/`](./one_shot/index.ts)
   - 自动补全、AI 写作、翻译、音频纪要和对话标题各自拥有固定说明、用户数据拼装与结果整理。映射类型要求逐项实现[用途及其输入](../../../../packages/schemas/src/one-shot-generation/purposes.ts)。
   - [统一执行器](../application/one-shot-generation/README.md)负责推理、重试、取消与计量。新增用途遵循 [AI 调用规范](../../../../docs/development/ai-calls.md)。

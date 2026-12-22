@@ -16,8 +16,6 @@ export const PromptKeys = {
   // ---- 对话与内部 Agent ----
   /** 默认对话 / 默认 Agent */
   DEFAULT: 'default',
-  /** 批注 */
-  ANNOTATION: 'annotation',
   /** 表格 AI 填充 */
   TABLE_AI_FILL: 'table_ai_fill',
   /** 系统发起 batch 的收尾 Agent（无工具，只负责总结） */
@@ -114,7 +112,6 @@ export function isRetiredDeepResearchAgentId(agentIdOrPromptKey: string): boolea
 // =============================================================================
 
 export const DEFAULT_PROMPT_KEY = PromptKeys.DEFAULT;
-export const ANNOTATION_PROMPT_KEY = PromptKeys.ANNOTATION;
 export const TABLE_AI_FILL_PROMPT_KEY = PromptKeys.TABLE_AI_FILL;
 export const AGENT_DEFAULT_PROMPT_KEY = PromptKeys.AGENT_DEFAULT;
 export const REVIEW_PROMPT_KEY = PromptKeys.REVIEW;

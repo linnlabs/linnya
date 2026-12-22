@@ -333,9 +333,6 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelConfig.auxiliary.purposes.writing.label': 'AI 写作',
   'settings.modelConfig.auxiliary.purposes.writing.description':
     '用于编辑器内生成正文；选择“使用主模型”时会随主模型变化。',
-  'settings.modelConfig.auxiliary.purposes.annotation.label': '批注',
-  'settings.modelConfig.auxiliary.purposes.annotation.description':
-    '用于根据批注生成后续内容；选择“使用主模型”时会随主模型变化。',
   'settings.modelConfig.auxiliary.purposes.review.label': '审阅',
   'settings.modelConfig.auxiliary.purposes.review.description':
     '用于文档审阅和建议生成；选择“使用主模型”时会随主模型变化。',
@@ -952,9 +949,6 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.modelConfig.auxiliary.purposes.writing.label': 'AI writing',
       'settings.modelConfig.auxiliary.purposes.writing.description':
         'Used for in-editor content generation. "Use primary model" follows the current primary model.',
-      'settings.modelConfig.auxiliary.purposes.annotation.label': 'Annotation',
-      'settings.modelConfig.auxiliary.purposes.annotation.description':
-        'Used to generate follow-up content from annotations. "Use primary model" follows the current primary model.',
       'settings.modelConfig.auxiliary.purposes.review.label': 'Review',
       'settings.modelConfig.auxiliary.purposes.review.description':
         'Used for document review and suggestion generation. "Use primary model" follows the current primary model.',

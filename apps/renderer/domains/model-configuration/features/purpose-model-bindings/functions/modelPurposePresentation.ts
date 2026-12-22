@@ -22,10 +22,6 @@ const PURPOSE_MESSAGE_KEYS: Readonly<Record<
     label: 'settings.modelConfig.auxiliary.purposes.writing.label',
     description: 'settings.modelConfig.auxiliary.purposes.writing.description',
   },
-  annotation: {
-    label: 'settings.modelConfig.auxiliary.purposes.annotation.label',
-    description: 'settings.modelConfig.auxiliary.purposes.annotation.description',
-  },
   review: {
     label: 'settings.modelConfig.auxiliary.purposes.review.label',
     description: 'settings.modelConfig.auxiliary.purposes.review.description',

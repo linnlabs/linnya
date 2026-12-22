@@ -6,7 +6,7 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 
 | 类型 | 判断标准 | 例子 | 登记在哪里 | 怎么调用 |
 | --- | --- | --- | --- | --- |
-| **Agent 运行** | 要用工具、要跑多轮、要读对话历史，或要能暂停与继续 | 对话、文档审阅、批注、表格填充、子 Agent | [`agent-registry/agents`](../../src/app-hosts/linnya/agent-registry/README.md)，插件写在自己的 `agents/` | 对话入口 `/conversation/next`，或子 Agent 调用 |
+| **Agent 运行** | 要用工具、要跑多轮、要读对话历史，或要能暂停与继续 | 对话、文档审阅、表格填充、子 Agent | [`agent-registry/agents`](../../src/app-hosts/linnya/agent-registry/README.md)，插件写在自己的 `agents/` | 对话入口 `/conversation/next`，或子 Agent 调用 |
 | **一次性调用** | 一问一答：给一段数据，拿回一段文字，不用工具，不读历史 | 自动补全、AI 写作、翻译、音频纪要、对话标题 | [`agent-registry/one_shot`](../../src/app-hosts/linnya/agent-registry/README.md)，用途清单在 [`one-shot-generation`](../../packages/schemas/src/one-shot-generation/purposes.ts) | 第 2 节的 `runOneShot` |
 | **后台任务的文字请求** | 成批处理数据，并自带批次、单次超时、降并发和重试 | PDF 页面识别、图片描述、知识图谱抽取、插件内容生成 | 用途名写在提示词定义旁边 | 第 2 节的受管文字端口 |
 | **专用模型能力** | 输入或输出不是文字问答 | 图片生成、向量、重排、文档识别、语音转写 | 用途名写在发起请求的模块里 | 宿主注入的受管端口，见下文，不直接请求供应商 |

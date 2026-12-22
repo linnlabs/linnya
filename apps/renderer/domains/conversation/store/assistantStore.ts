@@ -17,7 +17,6 @@ import { isInteractiveRunBusy } from '../features/interactive-run/functions/inte
 import { useInteractiveRunStore } from '../features/interactive-run/store/interactiveRunStore';
 
 // 阶段性拆分导入
-import { useAnnotationRunExecutionStore } from '../features/annotation-run/store/annotationRunExecutionStore';
 import {
   selectConversationSurfaceError,
   type ConversationSurfaceErrorSource,
@@ -30,7 +29,6 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
   const executionState = useExecutionState();
   const conversationState = useConversationState();
   const interactiveRunStore = useInteractiveRunStore();
-  const annotationRunExecutionStore = useAnnotationRunExecutionStore();
 
   // ===============================
   // 组合选择器模块
@@ -44,24 +42,16 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
   const globalIsLoading = computed(() => {
     const conversationId = conversationState.activeConversationId;
     const run = interactiveRunStore.snapshotFor(conversationId);
-    return (
-      run?.status === 'starting' ||
-      run?.status === 'submitting' ||
-      annotationRunExecutionStore.isLoadingFor(conversationId)
-    );
+    return run?.status === 'starting' || run?.status === 'submitting';
   });
   const activeConversationInteractiveRun = computed(() =>
     interactiveRunStore.snapshotFor(conversationState.activeConversationId)
   );
   const activeConversationIsBusy = computed(
-    () =>
-      isInteractiveRunBusy(activeConversationInteractiveRun.value) ||
-      annotationRunExecutionStore.isStreamingFor(conversationState.activeConversationId)
+    () => isInteractiveRunBusy(activeConversationInteractiveRun.value)
   );
   const activeConversationIsStreaming = computed(
-    () =>
-      resolveRunExecutionActivity(activeConversationInteractiveRun.value).isExecuting ||
-      annotationRunExecutionStore.isStreamingFor(conversationState.activeConversationId)
+    () => resolveRunExecutionActivity(activeConversationInteractiveRun.value).isExecuting
   );
   const activeConversationRunIds = computed(() => {
     const runIds: string[] = [];
@@ -69,20 +59,14 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
     if (resolveRunExecutionActivity(interactiveRun).isExecuting && interactiveRun?.runId) {
       runIds.push(interactiveRun.runId);
     }
-    if (
-      annotationRunExecutionStore.isStreamingFor(conversationState.activeConversationId) &&
-      annotationRunExecutionStore.runId
-    ) {
-      runIds.push(annotationRunExecutionStore.runId);
-    }
     return runIds;
   });
   /**
    * 🔥 关键修复：跨 Store 暴露状态时必须通过 computed 建立响应式“管道”，避免返回快照值。
    *
    * 根因：
-   * - executionState / annotationRunExecutionStore 是独立 Pinia store；
-   * - 直接返回它们的 error 等字段，在聚合 store 中会退化为“创建时的快照”，
+   * - executionState 是独立 Pinia store；
+   * - 直接返回它的 error 等字段，在聚合 store 中会退化为“创建时的快照”，
    *   导致 错误状态消费者无法随 setError() 更新。
    *
    * 结论：
@@ -93,7 +77,6 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
       interactiveRun: interactiveRunStore.snapshotFor(conversationState.activeConversationId)
         ?.error,
       legacyExecution: executionState.error,
-      annotationRun: annotationRunExecutionStore.errorFor(conversationState.activeConversationId),
     })
   );
   const globalError = computed(() => activeSurfaceError.value?.message ?? null);
@@ -106,8 +89,6 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
       interactiveRunStore.clearError(conversationId);
     } else if (source === 'legacy-execution') {
       executionState.clearError();
-    } else if (source === 'annotation-run' && conversationId) {
-      annotationRunExecutionStore.clearErrorFor(conversationId);
     }
   };
 

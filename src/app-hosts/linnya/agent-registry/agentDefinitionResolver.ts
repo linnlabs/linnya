@@ -30,6 +30,8 @@ const retiredInternalAgentIds = [
   PromptKeys.TRANSLATION,
   PromptKeys.AUDIO_SUMMARY,
   PromptKeys.CONVERSATION_TITLE,
+  // 旧版编辑器批注运行只为读取历史记录保留身份。
+  'annotation',
 ];
 
 /** 统计对话参与者时，同时排除已退役和已停用插件留下的内部运行。 */

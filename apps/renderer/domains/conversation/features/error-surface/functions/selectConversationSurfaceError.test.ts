@@ -6,20 +6,15 @@ describe('selectConversationSurfaceError', () => {
     expect(selectConversationSurfaceError({
       interactiveRun: '前台错误',
       legacyExecution: '旧执行错误',
-      annotationRun: '批注错误',
     })).toEqual({ source: 'interactive-run', message: '前台错误' });
-    expect(selectConversationSurfaceError({
-      legacyExecution: '旧执行错误',
-      annotationRun: '批注错误',
-    })).toEqual({ source: 'legacy-execution', message: '旧执行错误' });
-    expect(selectConversationSurfaceError({ annotationRun: '批注错误' })).toEqual({
-      source: 'annotation-run', message: '批注错误',
+    expect(selectConversationSurfaceError({ legacyExecution: '旧执行错误' })).toEqual({
+      source: 'legacy-execution', message: '旧执行错误',
     });
   });
 
   it('忽略空白错误，所有来源为空时返回 null', () => {
     expect(selectConversationSurfaceError({
-      interactiveRun: '  ', legacyExecution: null, annotationRun: undefined,
+      interactiveRun: '  ', legacyExecution: null,
     })).toBeNull();
   });
 });

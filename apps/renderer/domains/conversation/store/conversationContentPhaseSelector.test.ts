@@ -40,13 +40,6 @@ vi.mock('../services/orchestration/toolingFlowOrchestrator', () => ({
   }),
 }));
 
-vi.mock('../services/orchestration/annotationRunOrchestrator', () => ({
-  useAnnotationRunOrchestrator: () => ({
-    executeAnnotationRun: vi.fn(),
-    stopAnnotationWriteback: vi.fn(),
-  }),
-}));
-
 vi.mock('../services/assistantService', () => ({
 }));
 

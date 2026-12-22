@@ -26,7 +26,6 @@ export type ModelPurposeReasoningStrategy =
 
 export type AuxiliaryModelPurposeKey =
   | OneShotPurpose
-  | typeof PromptKeys.ANNOTATION
   | typeof PromptKeys.REVIEW
   | typeof PromptKeys.KNOWLEDGE_GRAPH_EXTRACTION;
 
@@ -67,11 +66,6 @@ export const AUXILIARY_MODEL_PURPOSE_REGISTRY = [
     reasoningStrategy: ModelPurposeReasoningStrategy.FOLLOW_PRIMARY,
   },
   {
-    purposeKey: PromptKeys.ANNOTATION,
-    defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
-    reasoningStrategy: ModelPurposeReasoningStrategy.FOLLOW_PRIMARY,
-  },
-  {
     purposeKey: PromptKeys.REVIEW,
     defaultStrategy: ModelPurposeDefaultStrategy.PRIMARY_MODEL,
     reasoningStrategy: ModelPurposeReasoningStrategy.FOLLOW_PRIMARY,
@@ -103,7 +97,6 @@ export const DOCUMENT_AUXILIARY_MODEL_PURPOSE_KEYS = [
   PromptKeys.TRANSLATION,
   PromptKeys.AUDIO_SUMMARY,
   PromptKeys.WRITING,
-  PromptKeys.ANNOTATION,
   PromptKeys.REVIEW,
 ] as const satisfies readonly AuxiliaryModelPurposeKey[];
 

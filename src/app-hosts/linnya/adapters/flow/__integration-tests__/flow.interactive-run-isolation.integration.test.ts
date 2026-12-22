@@ -256,8 +256,8 @@ describe('Flow interactive run isolation', () => {
     });
 
     await orchestrator.next(
-      createUserRequest(conversationId, 'turn-annotation', '解释产品发布流程', {
-        promptKey: PromptKeys.ANNOTATION,
+      createUserRequest(conversationId, 'turn-auxiliary', '解释产品发布流程', {
+        promptKey: PromptKeys.SYSTEM_BATCH_SUMMARIZER,
         model_id: 'test-model',
         run_lane: 'auxiliary',
         event_visibility: 'none',
@@ -267,8 +267,8 @@ describe('Flow interactive run isolation', () => {
       { persist: false }
     );
 
-    const afterAnnotation = await orchestrator.getActiveForegroundRun(conversationId);
-    expect(afterAnnotation.run).toMatchObject({
+    const afterAuxiliary = await orchestrator.getActiveForegroundRun(conversationId);
+    expect(afterAuxiliary.run).toMatchObject({
       run_id: foregroundRunId,
       status: 'awaiting_user',
       pending_interaction: {

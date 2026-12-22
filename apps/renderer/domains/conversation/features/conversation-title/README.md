@@ -64,7 +64,7 @@
 
 ## 接入约定
 
-所有默认新会话必须经过 `ensureMaterializedConversation`。直接聊天、持久化 annotation、subrun、表格填充和插件 run 都把 durable ack 交给 domain-level `orchestrateCommittedConversationTitle`；入口不得自行从 prompt、附件或引用拼装标题输入，也不得复制“标题完成后再展示历史”的时序。
+所有默认新会话必须经过 `ensureMaterializedConversation`。直接聊天、subrun、表格填充和插件 run 都把 durable ack 交给 domain-level `orchestrateCommittedConversationTitle`；入口不得自行从 prompt、附件或引用拼装标题输入，也不得复制“标题完成后再展示历史”的时序。
 
 显式标题会话直接走显式创建入口，不参与本 feature 的自动候选生命周期。手动改名和删除分别调用 coordinator 的 `renameConversation` 与 `discardConversation`。
 

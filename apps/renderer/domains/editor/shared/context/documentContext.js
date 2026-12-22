@@ -12,7 +12,6 @@ import {
 
 // 🔧 集中配置已移除 - 每个功能现在使用独立的配置文件：
 // - 侧边栏聊天: apps/renderer/domains/conversation/services/orchestration/context/contextConfig.ts
-// - 批注功能: apps/renderer/domains/editor/features/Annotation/config/contextConfig.ts  
 // - 编辑器写作: apps/renderer/domains/editor/features/AiWriting/config/contextConfig.ts
 // - 自动补全: apps/renderer/domains/editor/features/AutoComplete/config/contextConfig.ts
 
@@ -284,42 +283,6 @@ export function getDefaultBlockContext(editor, options) {
     throw new Error('[aiContextUtils] getDefaultBlockContext 需要传入配置选项，请使用各功能模块的配置文件');
   }
   return getBlocksContext(editor, options);
-}
-
-/**
- * 为批注 AI 功能获取特定范围的上下文
- *
- * @param {import('@tiptap/core').Editor} editor - Tiptap 编辑器实例
- * @param {string} blockId - 与批注关联的目标 rootBlock 的 ID
- * @param {object} options - 必需的批注上下文配置选项
- * @returns {{ contextBefore: string | null, currentBlockContent: string | null, contextAfter: string | null } | null}
- */
-export function getAnnotationContext(editor, blockId, options) {
-  if (!blockId) {
-    console.warn('[aiContextUtils getAnnotationContext] blockId 无效');
-    return null;
-  }
-  
-  if (!options) {
-    throw new Error('[aiContextUtils] getAnnotationContext 需要传入配置选项，请使用 Annotation/config/contextConfig.ts');
-  }
-  
-  console.log('[aiContextUtils getAnnotationContext] 开始获取批注上下文:', { blockId, options });
-  
-  // 添加 blockId 到配置中
-  const config = { 
-    ...options,
-    blockId // 确保 blockId 总是被包含
-  };
-  
-  const result = getBlocksContext(editor, config);
-  console.log('[aiContextUtils getAnnotationContext] getBlocksContext 返回:', result);
-  
-  // 保持之前的逻辑：仅当当前块内容存在时才返回结果
-  const willReturn = result.currentBlockContent !== null ? result : null;
-  console.log('[aiContextUtils getAnnotationContext] 最终返回:', willReturn);
-  
-  return willReturn;
 }
 
 /**

@@ -6,7 +6,6 @@ import {
   useInteractiveRunStore,
   type InteractiveRunStatus,
 } from '../../../features/interactive-run';
-import { useAnnotationRunExecutionStore } from '../../../features/annotation-run';
 import { useCommandApprovalProjectionStore } from '../../../features/command-approval';
 import { readConversationMessageRunId } from '../../../functions/readConversationMessageRunId';
 import { formatConversationDuration } from '../../../functions/formatConversationDuration';
@@ -50,7 +49,6 @@ export function useRunStatusRow(input: {
   readonly resolveToolStatus: (message: ToolCallMessage) => ToolStatusFacts | null;
 }): ComputedRef<RunStatusRowView | null> {
   const interactive = useInteractiveRunStore();
-  const annotation = useAnnotationRunExecutionStore();
   const approvals = useCommandApprovalProjectionStore();
   const { conversationMessage } = useConversationLocalization();
   const { message } = useLocalization();
@@ -70,10 +68,6 @@ export function useRunStatusRow(input: {
         executionId: snapshot.executionId,
         startedAt: snapshot.startedAt,
       };
-    }
-    // 批注运行没有暂停与交互，只有“在跑”这一种控制态。
-    if (annotation.isStreamingFor(conversationId) && annotation.runId) {
-      return { key: annotation.runId, runId: annotation.runId, status: 'running', executionId: undefined, startedAt: undefined };
     }
     return null;
   });

@@ -29,18 +29,6 @@ const firstTurn: ConversationNextRequest = {
   new_events: [{ type: 'user_input', content: 'Plan the launch', source: 'user', timestamp: 1 }],
   options: { promptKey: 'default', model_id: 'scripted-test-model' },
 };
-/** 用无工具的批注任务验证带真实会话的辅助通道，独立审阅另测。 */
-const annotationRequest: ConversationNextRequest = {
-  conversation_id: conversationId,
-  new_events: [{ type: 'user_input', content: 'Explain the launch plan', source: 'user', timestamp: 2 }],
-  options: {
-    promptKey: PromptKeys.ANNOTATION,
-    model_id: 'scripted-test-model',
-    turn_id: 'annotation:explain-1',
-    run_lane: 'auxiliary',
-  },
-};
-
 const ref = generateRefId('review-root');
 const review: ConversationNextRequest = {
   new_events: [{ type: 'user_input', content: '请审阅文档。', source: 'editor', timestamp: 1 }],
@@ -123,22 +111,6 @@ function readSettledFacts(fixture: Harness, eventTypes: readonly string[]) {
 }
 
 describe('不落库的运行结算（生产恢复装配）', () => {
-  it('带会话的无工具辅助运行正常结束：记为完成、不发失败事实、不留断点', async () => {
-    const fixture = await open([{ contentChunks: ['Launch plan ready.'] }, { contentChunks: ['Launch plan'] }]);
-    await fixture.flow.next(firstTurn, () => {});
-
-    const eventTypes: string[] = [];
-    await fixture.flow.next(annotationRequest, event => { eventTypes.push(event.type); }, undefined, { persist: false });
-
-    expect(readSettledFacts(fixture, eventTypes)).toEqual({
-      runs: [
-        { agent_spec_id: expect.any(String), status: 'completed', error_json: null },
-        { agent_spec_id: PromptKeys.ANNOTATION, status: 'completed', error_json: null },
-      ],
-      errorEvents: 0,
-      checkpoints: { count: 0 },
-    });
-  });
 
   // 文档审阅这类不落库运行会调工具、走多轮模型，断点在轮次之间写入，结束时同样要释放。
   it('带工具的多步不落库运行正常结束：记为完成、不发失败事实、不留断点', async () => {

@@ -332,12 +332,11 @@ cancel response 明确区分两种结果：
 
 ## 6. 跨 domain 执行态隔离（[INV-33](./00-invariants.md#inv-33--跨-domain-执行态隔离)）
 
-聊天、Annotation、外部 Input Extension **各自持有** controller 与同步状态：
+聊天、外部 Input Extension **各自持有** controller 与同步状态：
 
 | 域 | 执行态 owner |
 |---|---|
 | 正文聊天 | `features/interactive-run/` |
-| 编辑器批注 | `features/annotation-run/store/annotationRunExecutionStore.ts` |
 | 表格 AI 填写 | 后台运行在 `features/interactive-run/`；写入权在 Editor `table-ai-mode` 与 `table-fill-write` 的会话 |
 | 插件发起的对话子运行、历史隔离运行 | `features/interactive-run/`，没有另外的执行态 |
 
@@ -345,23 +344,13 @@ Conversation 宿主只通过**窄 contract** 聚合展示与取消能力。任�
 
 `store/executionState.ts` 只保存不属于任何一次运行的错误提示（例如发送前校验），不保存运行状态，也不提供取消。
 
-写入对话的批注（默认）、表格 AI 填写、插件发起的子运行和历史隔离运行，在 Host 侧都是该对话的前台运行，只有一条取消路径：按运行编号调用 `cancelInteractiveRun`。发起方用 `cancelInteractiveRunStartedBy` 只停自己那一次；它与输入区停止同时发生时合并成一条取消命令。非正文入口统一经 `services/orchestration/invokeForegroundRun.ts` 登记、收尾，不直接断开连接来“取消”。
+表格 AI 填写、插件发起的子运行和历史隔离运行，在 Host 侧都是该对话的前台运行，只有一条取消路径：按运行编号调用 `cancelInteractiveRun`。发起方用 `cancelInteractiveRunStartedBy` 只停自己那一次；它与输入区停止同时发生时合并成一条取消命令。非正文入口统一经 `services/orchestration/invokeForegroundRun.ts` 登记、收尾，不直接断开连接来“取消”。
 
-批注和表格填写还会写回编辑器，所以两件事分开持有：
+表格填写还会写回编辑器，所以后台运行与写入权分开持有：
 
 - **后台运行**的登记、取消和断线对账使用 `features/interactive-run/` 的公开动作，与正文同一条路。只断开本地连接停不下后台：旧的一次会继续请求模型并写进对话，还会占住前台位置，让新的一次被 Host 拒绝。
-- **能否写回编辑器**由各自的 owner 持有（批注是 `annotationRunExecutionStore`，表格见 [Table Fill Workflow](../../apps/renderer/app/workflows/table-fill/README.md)），停止或换新一次时立即收回，不等后台收口。
+- **能否写回编辑器**由各自的 owner 持有（表格见 [Table Fill Workflow](../../apps/renderer/app/workflows/table-fill/README.md)），停止或换新一次时立即收回，不等后台收口。
 
-| 场景 | 批注运行怎样处理 |
-|---|---|
-| 换新一次（含旧的属于另一个对话） | 先按运行编号取消旧的并等它收口，再开始新的；取消失败则保留旧的身份、报错，不开始新的一次 |
-| 用户点停止 | 走前台运行取消；运行编号还没到时保持连接等它，不先断开 |
-| 关闭文档或切走 | 编辑器销毁后不再写回；运行按 §1 继续，结果留在对话里，可在对话中停止 |
-| 删除对话 | Host 先停下全部运行，再由前端丢弃本地状态、断开连接 |
-
-对话里正在进行的是正文回复时，批注不取消它，本次批注报错结束。
-
-Annotation 的 `persistToConversation=false` 必须显式发送 `persist=false`：不物化会话、不注入消息投影端口、不等待 ack（[02 §7.2](./02-event-pipeline.md)）。
 
 ---
 
@@ -390,7 +379,7 @@ plugin contribution agentId
 - **先持久化后提交 read model**：Renderer 只有在 Host mutation 成功后才更新目标 conversation；失败保留原选择，不做乐观写入或 fallback。
 - **会话 ID 一次性捕获**：编排在用户动作发起时捕获 `conversationId` 与 `projectId`，任何 `await` 之后只能按该身份提交结果，禁止重读 `activeConversation`（[INV-31](./00-invariants.md#inv-31--请求--流实例作用域并发模型)）。
 - **失败显式**：未知或停用的 agent 返回协议错误，不退回默认 agent。只有会话本来没有选择时，Host 才按默认 agent 规则执行。
-- **合法例外**：批注、表格填充等内部 Agent 和 subrun worker 可以使用内部 `promptKey`；它们不是会话级 agent 选择，不得写回 `selected_agent_id` 或 Conversation metadata。
+- **合法例外**：表格填充等内部 Agent 和 subrun worker 可以使用内部 `promptKey`；它们不是会话级 agent 选择，不得写回 `selected_agent_id` 或 Conversation metadata。
 
 研究入口保留 `research_v1` 身份。新根运行由主模型在普通 Conversation 中报告进展、维护
 TaskState、委派独立 child 并判断交付；TaskState 是模型的工作记录，不是调度或通过事实。
