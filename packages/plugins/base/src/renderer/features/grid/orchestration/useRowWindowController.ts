@@ -23,6 +23,8 @@ interface RowWindowControllerOptions {
 export function useRowWindowController(options: RowWindowControllerOptions) {
   const rowCount = shallowRef(0);
   const countLoaded = shallowRef(false);
+  /** 已发布的行数是不是带筛选查出来的。换筛选后旧行数还会留一会儿，空状态要按它自己的筛选说明原因。 */
+  const resultFiltered = shallowRef(false);
   const revision = shallowRef(0);
   let active: RowWindowCache | undefined;
   let loading: RowWindowCache | undefined;
@@ -79,6 +81,7 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
       active.setPrefetchEnabled(options.prefetchEnabled.value);
       loading = undefined;
       rowCount.value = count;
+      resultFiltered.value = countFilterConditions(query.filter) > 0;
       countLoaded.value = true;
       revision.value++;
       options.onPublish();
@@ -145,6 +148,7 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
   return {
     rowCount,
     countLoaded,
+    resultFiltered,
     revision,
     refresh,
     waitForRefresh: () => refreshPromise,

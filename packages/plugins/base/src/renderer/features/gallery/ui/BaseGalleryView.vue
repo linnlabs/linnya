@@ -16,7 +16,6 @@ import {
   BaseGridCellSourceBadge,
   BaseGridRowMenu,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
-  countFilterConditions,
   executeRecordRowAction,
   formatGridMessage,
   formatGroupHeaderPresentation,
@@ -40,6 +39,7 @@ import {
   type GridRowMenuAnchor,
   type GridTranslateFn,
   type ResolvedCardFields,
+  type ViewportDemand,
   useTableUndoNotifications,
 } from '../../grid';
 import {
@@ -56,6 +56,7 @@ import {
   computeGalleryVirtualWindow,
   computeGroupedGalleryVirtualWindow,
   extractGalleryCoverAsset,
+  type GroupedGalleryVirtualWindow,
 } from '../functions/galleryModel';
 import {
   reanchorGalleryScroll,
@@ -183,6 +184,7 @@ const grouping = useGridGrouping({
   collapsedGroupKeys: computed(() => props.collapsedGroupKeys),
   onCollapsedGroupKeysChange: keys => emit('update:collapsedGroupKeys', keys),
   prefetchEnabled: computed(() => props.prefetchEnabled),
+  viewportFor: (total, sections) => groupedDemand(total, groupedWindowFor(sections)),
 });
 
 const isGrouped = computed(() => grouping.isGrouped.value);
@@ -223,16 +225,28 @@ const virtualWindow = computed(() =>
   })
 );
 
-const groupedVirtualWindow = computed(() =>
-  computeGroupedGalleryVirtualWindow({
-    sections: grouping.sections.value,
+function groupedWindowFor(sections: readonly GridGroupSection[]) {
+  return computeGroupedGalleryVirtualWindow({
+    sections,
     columnsPerRow: columnsPerRow.value,
     rowPitch: pitch.value.rowPitch,
     viewportHeight: viewportHeight.value,
     physicalScrollTop: scrollTop.value,
     overscanRows: 2,
-  })
-);
+  });
+}
+const groupedVirtualWindow = computed(() => groupedWindowFor(grouping.sections.value));
+
+function groupedDemand(totalRows: number, win: GroupedGalleryVirtualWindow): ViewportDemand {
+  return {
+    totalRows,
+    visibleFirst: win.visibleFirstFlat,
+    visibleLast: win.visibleLastFlat,
+    renderFirst: win.renderFirstFlat,
+    renderLast: win.renderLastFlat,
+    columnIds: runtime.requestedColumnIds.value,
+  };
+}
 
 const trackPhysicalHeight = computed(() =>
   isGrouped.value
@@ -240,7 +254,9 @@ const trackPhysicalHeight = computed(() =>
     : virtualWindow.value.physicalTotalHeight
 );
 
-const hasActiveFilter = computed(() => countFilterConditions(props.table.filter) > 0);
+const isResultFiltered = computed(() =>
+  isGrouped.value ? grouping.resultFiltered.value : runtime.resultFiltered.value
+);
 
 const isEmptyGallery = computed(() => {
   if (isGrouped.value) {
@@ -375,13 +391,7 @@ function syncViewportDemand(): void {
   if (isGrouped.value) {
     const win = groupedVirtualWindow.value;
     if (win.renderLastFlat < win.renderFirstFlat) return;
-    grouping.syncViewport({
-      visibleFirst: win.visibleFirstFlat,
-      visibleLast: win.visibleLastFlat,
-      renderFirst: win.renderFirstFlat,
-      renderLast: win.renderLastFlat,
-      columnIds: runtime.requestedColumnIds.value,
-    });
+    grouping.syncViewport(groupedDemand(grouping.totalFlatRows.value, win));
     return;
   }
   const win = virtualWindow.value;
@@ -762,7 +772,7 @@ onBeforeUnmount(() => {
       class="base-gallery__empty"
       data-gallery-empty="true"
     >
-      <template v-if="hasActiveFilter">
+      <template v-if="isResultFiltered">
         <p class="base-gallery__empty-title">
           {{ formatGridMessage(translate, 'base.grid.emptyGuide.filteredTitle') }}
         </p>

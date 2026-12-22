@@ -29,7 +29,6 @@ import {
 import {
   BaseTaskActionDialogs,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
-  countFilterConditions,
   executeRecordRowAction,
   formatGridMessage,
   formatTaskMessage,
@@ -309,10 +308,9 @@ function onBoardRootKeydown(event: KeyboardEvent): void {
   }
 }
 
-const hasActiveFilter = computed(() => countFilterConditions(props.table.filter) > 0);
 const isFilteredEmptyBoard = computed(
   () =>
-    hasActiveFilter.value &&
+    runtime.resultFiltered.value &&
     runtime.lanes.value.length > 0 &&
     runtime.lanes.value.every(lane => lane.count === 0)
 );

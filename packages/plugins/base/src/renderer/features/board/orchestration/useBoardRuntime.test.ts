@@ -208,7 +208,7 @@ describe('useBoardRuntime', () => {
     );
     if (!runtime) throw new Error('expected runtime');
 
-    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+    await vi.waitFor(() => expect(runtime.lanes.value).not.toHaveLength(0));
     expect(runtime.lanes.value.map(l => [l.key, l.count])).toEqual([
       ['st_todo', 2],
       ['st_doing', 0],

@@ -4,9 +4,11 @@
  */
 .workspace-sidebar {
   --workspace-sidebar-row-height: 32px;
+  --workspace-sidebar-section-header-height: 30px;
   --workspace-sidebar-row-margin-x: 10px;
   --workspace-sidebar-row-margin-y: 1px;
   --workspace-sidebar-row-padding-x: 8px;
+  --workspace-sidebar-row-action-inset: 5px;
   --workspace-sidebar-tree-indent: 12px;
   --workspace-sidebar-file-icon-offset: 14px;
   --workspace-sidebar-label-color: color-mix(
@@ -62,7 +64,7 @@
 }
 
 /*
- * 侧栏入口（新对话、新项目、知识库、插件、定时任务、项目概览、项目里的新对话 / 新建）是组件包的
+ * 侧栏入口（新对话、知识库、插件、定时任务、项目概览、项目里的新对话 / 新建）是组件包的
  * NavListItem：行高、间距、悬停与选中都由组件给；这里只保留侧栏自己的文字色与未读数徽标。
  * .sidebar-entry / .project-nav-create-button 仍挂在条目上，供端到端脚本定位。
  */
@@ -435,7 +437,7 @@
 .workspace-sidebar .workspace-sidebar-row-actions {
   position: absolute;
   top: 50%;
-  right: 5px;
+  right: var(--workspace-sidebar-row-action-inset);
   display: flex;
   align-items: center;
   gap: var(--space-0-5);
@@ -482,8 +484,25 @@
   justify-content: space-between;
   padding: 0 var(--space-2);
   border-radius: var(--radius-sm);
-  height: 30px;
+  height: var(--workspace-sidebar-section-header-height);
   box-sizing: border-box;
+}
+
+/* 标题带着新建按钮，项目多到要滚动时也留在列表顶部。底色盖住从下面滚过去的行。 */
+.workspace-sidebar .projects-section > .section-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+
+  /* 新建按钮的右缘与项目行的操作按钮对齐。 */
+  padding-right: var(--workspace-sidebar-row-action-inset);
+  border-radius: 0;
+  background-color: var(--color-bg-sidebar);
+}
+
+/* 键盘移到或跳转到某一行时，停在固定标题下面，不被它盖住。 */
+.workspace-sidebar--list .sidebar-content-viewport {
+  scroll-padding-top: var(--workspace-sidebar-section-header-height);
 }
 
 .workspace-sidebar .section-title {

@@ -43,7 +43,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     windowRevision, groupColumnIdRef, viewIdRef, displayGrouped, columnLayout, optimisticMove,
     windowController, grouping, effectiveRowCount, effectiveRevision, getRowAtFlatIndex, pendingRemovedColumnIds,
     applyConfirmedWriteUnified, refreshActiveRows, viewportScroll, renderedRows, requestCurrentWindow,
-    totalRecordCount, isCountLoaded, isVisibleRangeLoaded,
+    totalRecordCount, isCountLoaded, isResultFiltered, isVisibleRangeLoaded,
   } = useGridDataWindow({
     ...options,
     selection: () => selectionAndKeyboard,
@@ -567,6 +567,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     rowCount: effectiveRowCount,
     totalRecordCount,
     isCountLoaded,
+    isResultFiltered,
     grouping,
     activeGroupColumn: grouping.displayedColumn,
     groupDateUnit: grouping.displayedDateUnit,

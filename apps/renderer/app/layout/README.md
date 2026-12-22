@@ -24,7 +24,7 @@
 
 文档引用持有Workspace的`nodeType`，与界面注册的`activeDocumentType`不是同一个名称空间。引用、反向链接和插件文档卡通过`openDocumentByNodeType`交给Host registry映射，再复用`openDocumentTarget`的保存、停用、挂载与可用性检查。`openDocument`和`openDocumentTarget`的`type`只接受界面类型，不尝试另一种身份回退。
 
-知识库场景使用官方 `applicationSurface` 固定槽。Header、Sidebar、项目首页与概览只投影当前可用贡献，
+知识库场景使用官方 `applicationSurface` 固定槽。Sidebar、项目首页与概览只投影当前可用贡献，
 不加载知识库数据。导航保存后调用贡献准备口，停用/换导航撤销旧准备；全局弹层卸载并返回原项目工作区。
 `GlobalModals` 只冻结引用身份后委派 `openSource`，不得列举知识库或把关联读取失败解释成默认库。
 设置弹窗在 `GlobalModals` 里单独 Teleport、只在打开期间挂载，每次打开追加到 body 末尾；它常从插件弹窗里打开，同为 modal 层时前后只看 DOM 顺序，不能并回公共 Teleport。
@@ -406,6 +406,7 @@ margin 过渡接替旧的，并对旧的派发 `transitioncancel`；这时新过
 
 - `SidebarListNav.vue`：列表态顶部导航入口，包含新对话、知识库、插件等 app-level 入口；
 - `SidebarProjectNav.vue`：项目态顶部返回、分段切换、搜索与新建菜单；
+- `SidebarProjectList.vue`：列表态的「项目」分区，标题右侧新建项目，标题固定在滚动区顶部；
 - `SidebarContent.vue`：列表态/项目态内容区拼装，会同时组合 workspace 文件树和 conversation 对话列表；
 - `SidebarAssetPreview.vue`：文件树资源预览弹窗。
 
