@@ -72,6 +72,11 @@ try {
     },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
+  // 启动时就监听退出：Electron 写完结果马上退出，读到结果再监听会错过 close，用例永远等不到。
+  const exited = new Promise((resolve, reject) => {
+    electron.once('error', reject);
+    electron.once('close', (code, signal) => resolve({ code, signal }));
+  });
   const stdout = [];
   const stderr = [];
   electron.stdout.on('data', chunk => stdout.push(Buffer.from(chunk)));
@@ -86,10 +91,7 @@ try {
       throw error;
     }
   }, 15_000);
-  const exit = await new Promise((resolve, reject) => {
-    electron.once('error', reject);
-    electron.once('close', (code, signal) => resolve({ code, signal }));
-  });
+  const exit = await exited;
   assert.deepEqual(
     exit,
     { code: 0, signal: null },
