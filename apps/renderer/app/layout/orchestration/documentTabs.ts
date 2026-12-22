@@ -7,6 +7,7 @@ import {
   cycleRecentDocumentTab,
   openDocumentTab,
   popClosedDocumentTab,
+  removeClosedDocumentTab,
   removeDocumentTabs,
   useDocumentTabsStore,
   type DocumentTab,
@@ -79,11 +80,11 @@ export function closeDocumentTabIdsToRight(projectId: string, id: string): Promi
 }
 
 export async function reopenClosedDocumentTab(projectId: string): Promise<void> {
-  const { state, tab } = popClosedDocumentTab(readState(projectId));
-  const store = useDocumentTabsStore();
-  store.update(projectId, () => state);
+  const { tab } = popClosedDocumentTab(readState(projectId));
   if (!tab) return;
-  await openTab(tab);
+  // 被后续点击接管或打开失败时关闭记录原样保留；成功时只从当前列表移出这一项，不覆盖等待期间的新关闭。
+  if (!await openTab(tab)) return;
+  useDocumentTabsStore().update(projectId, state => removeClosedDocumentTab(state, tab));
 }
 
 export async function cycleDocumentTab(projectId: string, offset: 1 | -1): Promise<void> {
