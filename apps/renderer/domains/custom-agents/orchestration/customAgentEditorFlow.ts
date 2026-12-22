@@ -19,8 +19,20 @@ export interface CustomAgentEditorClientPort {
   readonly restoreDeleted: (request: { id: string }) => Promise<CustomAgentMutationResult>;
 }
 
+export type SaveCustomAgentRequest =
+  | {
+      readonly mode: 'create';
+      readonly definition: CustomAgentDefinition;
+    }
+  | {
+      readonly mode: 'update';
+      readonly agentId: string;
+      readonly expectedVersion: number;
+      readonly definition: CustomAgentDefinition;
+    };
+
 export type SaveCustomAgentOutcome =
-  | { readonly status: 'saved'; readonly agent: CustomAgent; readonly detail: CustomAgentDetail | null; readonly created: boolean }
+  | { readonly status: 'saved'; readonly agent: CustomAgent; readonly detail: CustomAgentDetail; readonly created: boolean }
   | { readonly status: 'version_conflict'; readonly currentVersion: number }
   | { readonly status: 'deleted' }
   | { readonly status: 'failed'; readonly failure: CustomAgentFailure };
@@ -28,43 +40,39 @@ export type SaveCustomAgentOutcome =
 export type ConflictResolutionChoice = 'overwrite' | 'view_latest';
 
 export type ConflictResolutionOutcome =
-  | { readonly status: 'overwritten'; readonly agent: CustomAgent; readonly detail: CustomAgentDetail | null }
+  | { readonly status: 'overwritten'; readonly agent: CustomAgent; readonly detail: CustomAgentDetail }
   | { readonly status: 'loaded_latest'; readonly detail: CustomAgentDetail }
   | { readonly status: 'version_conflict'; readonly currentVersion: number }
   | { readonly status: 'deleted' }
   | { readonly status: 'failed'; readonly failure: CustomAgentFailure };
 
-async function readDetailBestEffort(
-  client: CustomAgentEditorClientPort,
-  agentId: string,
-): Promise<CustomAgentDetail | null> {
-  const result = await client.get({ id: agentId });
-  return result.status === 'ok' ? result.agent : null;
-}
-
 /**
- * 保存新建或编辑中的自定义 Agent，并将业务失败归类为冲突、已删或常规失败。
+ * 保存新建或编辑中的自定义 Agent，保存成功后读取详情作为新的页面基准；
+ * 若此时详情已读不到，说明刚被别处删除，统一按已删处理。
  */
 export async function saveCustomAgentDefinition(
-  params: {
-    readonly agentId: string | null;
-    readonly expectedVersion: number | null;
-    readonly definition: CustomAgentDefinition;
-  },
+  params: SaveCustomAgentRequest,
   client: CustomAgentEditorClientPort = customAgentsClient,
 ): Promise<SaveCustomAgentOutcome> {
-  const isNew = params.agentId === null;
-  const result = isNew
+  const result = params.mode === 'create'
     ? await client.create({ definition: params.definition })
     : await client.update({
         id: params.agentId,
-        expected_version: params.expectedVersion ?? 1,
+        expected_version: params.expectedVersion,
         definition: params.definition,
       });
 
   if (result.status === 'ok') {
-    const detail = await readDetailBestEffort(client, result.agent.id);
-    return { status: 'saved', agent: result.agent, detail, created: isNew };
+    const detailResult = await client.get({ id: result.agent.id });
+    if (detailResult.status !== 'ok') {
+      return { status: 'deleted' };
+    }
+    return {
+      status: 'saved',
+      agent: result.agent,
+      detail: detailResult.agent,
+      created: params.mode === 'create',
+    };
   }
   if (result.code === 'version_conflict') {
     return { status: 'version_conflict', currentVersion: result.currentVersion };
@@ -77,7 +85,7 @@ export async function saveCustomAgentDefinition(
 
 /**
  * 处理保存时的版本冲突：
- * - overwrite：携带最新版本号重提当前草稿，若期间再次被改仍返回新的 version_conflict；
+ * - overwrite：携带最新版本号重提当前草稿，保存后再读详情，读不到按已删处理；
  * - view_latest：放弃当前未保存改动并拉取服务端最新版。
  */
 export async function resolveCustomAgentVersionConflict(
@@ -103,8 +111,11 @@ export async function resolveCustomAgentVersionConflict(
     definition: params.definition,
   });
   if (retry.status === 'ok') {
-    const detail = await readDetailBestEffort(client, retry.agent.id);
-    return { status: 'overwritten', agent: retry.agent, detail };
+    const detailResult = await client.get({ id: retry.agent.id });
+    if (detailResult.status !== 'ok') {
+      return { status: 'deleted' };
+    }
+    return { status: 'overwritten', agent: retry.agent, detail: detailResult.agent };
   }
   if (retry.code === 'version_conflict') {
     return { status: 'version_conflict', currentVersion: retry.currentVersion };
@@ -113,18 +124,4 @@ export async function resolveCustomAgentVersionConflict(
     return { status: 'deleted' };
   }
   return { status: 'failed', failure: retry };
-}
-
-export async function deleteCustomAgentById(
-  agentId: string,
-  client: CustomAgentEditorClientPort = customAgentsClient,
-): Promise<CustomAgentMutationResult> {
-  return client.delete({ id: agentId });
-}
-
-export async function restoreDeletedCustomAgentById(
-  agentId: string,
-  client: CustomAgentEditorClientPort = customAgentsClient,
-): Promise<CustomAgentMutationResult> {
-  return client.restoreDeleted({ id: agentId });
 }

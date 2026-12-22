@@ -6,9 +6,9 @@
 
 - `adapters/customAgentsClient.ts`：经 `window.electronAPI.customAgents` 调用 preload，并在边界使用 Zod schema 解析结果。
 - `store/customAgentsStore.ts`：只保存最近一次读取的列表快照、加载状态与变化序号，全部为同步读写。
-- `functions/`：纯业务规则——草稿与合同互转、未保存变动判定、字段校验、项目筛选与摘要、修改人文案、业务失败码映射。
-- `orchestration/`：合并刷新（`refreshCustomAgents`）、页面生命周期的 `onChanged` 推送订阅（`startCustomAgentsLifecycle`）、保存/版本冲突覆盖与查看最新/删除与撤销流程（`customAgentEditorFlow`）。
-- `ui/`：`CustomAgentsView`、`CustomAgentList`、`CustomAgentListRow`、`CustomAgentEditor`、`CustomAgentMoreMenu`、`DeleteCustomAgentDialog`。
+- `functions/`：纯业务规则——草稿与合同互转、草稿与基准比对、字段校验与错误显示条件、模型/技能/项目选项组装、项目筛选与摘要、修改人文案、业务失败码映射。
+- `orchestration/`：合并刷新（`refreshCustomAgents`）、页面生命周期的 `onChanged` 推送订阅（`startCustomAgentsLifecycle`）、保存与冲突协议编排（`customAgentEditorFlow`）、编辑会话状态与流程（`useCustomAgentEditorSession`）及删除与撤销流程（`useCustomAgentDeleteFlow`）。
+- `ui/`：`CustomAgentsView`、`CustomAgentList`、`CustomAgentListRow`、`CustomAgentEditor`、`CustomAgentEditorSidebar`、`CustomAgentMoreMenu`、`DeleteCustomAgentDialog`。
 
 ## 交互约定
 

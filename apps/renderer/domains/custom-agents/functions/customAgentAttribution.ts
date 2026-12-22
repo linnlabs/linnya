@@ -7,19 +7,15 @@ const ENDS_WITH_ASCII_WORD = /[A-Za-z0-9]$/u;
 export interface FormatCustomAgentAttributionOptions {
   readonly formatTime: (timestampMs: number) => string;
   readonly message: CustomAgentMessageResolver;
-  readonly resolveAgentName?: (agentId: string) => string | null;
 }
 
-/** 将修改人合同映射为显示名：用户写“你”，默认 Agent 写“Linnya”，外部工具写其名称。 */
+/** 将修改人合同映射为显示名：用户写“你”，Agent 写“Linnya”，外部工具写其名称。 */
 export function formatCustomAgentActorName(
   actor: CustomAgentChangeActor,
-  options: Pick<FormatCustomAgentAttributionOptions, 'message' | 'resolveAgentName'>,
+  options: Pick<FormatCustomAgentAttributionOptions, 'message'>,
 ): string {
   if (actor.kind === 'user') return options.message('customAgents.actor.you');
-  if (actor.kind === 'agent') {
-    if (actor.agentId === null) return 'Linnya';
-    return options.resolveAgentName?.(actor.agentId) ?? 'Linnya';
-  }
+  if (actor.kind === 'agent') return 'Linnya';
   const externalName = actor.name?.trim();
   return externalName || options.message('customAgents.actor.externalUnknown');
 }

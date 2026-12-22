@@ -11,8 +11,16 @@ import {
   hasCustomAgentFieldErrors,
   isCustomAgentDraftDirty,
   resolveDraftPreviewIcon,
+  resolveVisibleCustomAgentFieldErrors,
   validateCustomAgentDraft,
 } from './customAgentDraft';
+import {
+  buildAddableProjectOptions,
+  buildAddableSkillOptions,
+  buildCustomAgentModelOptions,
+  EMPTY_OPTION_VALUE,
+  INHERIT_MODEL_VALUE,
+} from './customAgentEditorOptions';
 import { ALL_PROJECTS_FILTER, filterCustomAgentsByProject, formatAgentProjectSummary } from './customAgentFilters';
 
 const message: CustomAgentMessageResolver = (key, params) => {
@@ -41,14 +49,14 @@ const fullDefinition: CustomAgentDefinition = {
 
 describe('customAgentDraft', () => {
   it('草稿与合同往返不丢字段，完整保留未安装技能与不可用模型', () => {
-    const draft = draftFromDefinition(fullDefinition);
-    const roundTripped = draftToDefinition(draft, false);
+    const baseline = draftFromDefinition(fullDefinition);
+    const roundTripped = draftToDefinition(baseline, false);
 
     expect(roundTripped).toEqual(fullDefinition);
-    expect(isCustomAgentDraftDirty(draft, fullDefinition)).toBe(false);
+    expect(isCustomAgentDraftDirty(baseline, baseline)).toBe(false);
 
     // 修改其他字段时，不存在的模型和未安装的技能原样保留。
-    const edited = { ...draft, description: '修订后的说明' };
+    const edited = { ...baseline, description: '修订后的说明' };
     const saved = draftToDefinition(edited, false);
     expect(saved.model).toEqual({ kind: 'fixed', modelConfigId: 'deleted-model-999' });
     expect(saved.skills).toEqual({ mode: 'selected', names: ['linnya-markdown', 'uninstalled-brand-guide'] });
@@ -64,11 +72,11 @@ describe('customAgentDraft', () => {
     expect(initial.color).toBe('violet');
     expect(initial.projectIds).toEqual(['proj-alpha']);
     expect(resolveDraftPreviewIcon(initial, true)).toEqual({ kind: 'text', text: '' });
-    expect(isCustomAgentDraftDirty(initial, null, initial)).toBe(false);
+    expect(isCustomAgentDraftDirty(initial, initial)).toBe(false);
 
     const typed = { ...initial, name: '查证助手' };
     expect(resolveDraftPreviewIcon(typed, true)).toEqual({ kind: 'text', text: '查' });
-    expect(isCustomAgentDraftDirty(typed, null, initial)).toBe(true);
+    expect(isCustomAgentDraftDirty(typed, initial)).toBe(true);
 
     const ready = { ...typed, description: '核对事实', systemPrompt: '逐条查证' };
     const definition = draftToDefinition(ready, true);
@@ -77,26 +85,26 @@ describe('customAgentDraft', () => {
     expect(definition.projectIds).toEqual(['proj-alpha']);
   });
 
-  it('准确判断是否有未保存改动', () => {
-    const draft = draftFromDefinition(fullDefinition);
-    expect(isCustomAgentDraftDirty(draft, fullDefinition)).toBe(false);
+  it('草稿与基准草稿比较：准确判断是否有未保存改动', () => {
+    const baseline = draftFromDefinition(fullDefinition);
+    expect(isCustomAgentDraftDirty(baseline, baseline)).toBe(false);
 
     // 仅名称前后多空格不算实质改动。
-    expect(isCustomAgentDraftDirty({ ...draft, name: '  审稿  ' }, fullDefinition)).toBe(false);
+    expect(isCustomAgentDraftDirty({ ...baseline, name: '  审稿  ' }, baseline)).toBe(false);
 
     // 任意核心字段变化都标为有改动。
-    expect(isCustomAgentDraftDirty({ ...draft, name: '终审' }, fullDefinition)).toBe(true);
-    expect(isCustomAgentDraftDirty({ ...draft, invocable: false }, fullDefinition)).toBe(true);
-    expect(isCustomAgentDraftDirty({ ...draft, canDelegate: false }, fullDefinition)).toBe(true);
-    expect(isCustomAgentDraftDirty({ ...draft, permissionCap: 'standard' }, fullDefinition)).toBe(true);
-    expect(isCustomAgentDraftDirty({ ...draft, model: { kind: 'inherit' } }, fullDefinition)).toBe(true);
-    expect(isCustomAgentDraftDirty({ ...draft, projectIds: ['proj-1'] }, fullDefinition)).toBe(true);
-    expect(isCustomAgentDraftDirty({ ...draft, skillsMode: 'none' }, fullDefinition)).toBe(true);
+    expect(isCustomAgentDraftDirty({ ...baseline, name: '终审' }, baseline)).toBe(true);
+    expect(isCustomAgentDraftDirty({ ...baseline, invocable: false }, baseline)).toBe(true);
+    expect(isCustomAgentDraftDirty({ ...baseline, canDelegate: false }, baseline)).toBe(true);
+    expect(isCustomAgentDraftDirty({ ...baseline, permissionCap: 'standard' }, baseline)).toBe(true);
+    expect(isCustomAgentDraftDirty({ ...baseline, model: { kind: 'inherit' } }, baseline)).toBe(true);
+    expect(isCustomAgentDraftDirty({ ...baseline, projectIds: ['proj-1'] }, baseline)).toBe(true);
+    expect(isCustomAgentDraftDirty({ ...baseline, skillsMode: 'none' }, baseline)).toBe(true);
 
     // 切到“全部”再切回“指定”且名单未变时，仍视为未改动。
-    const toggledBack = { ...draft, skillsMode: 'all' as const };
-    expect(isCustomAgentDraftDirty(toggledBack, fullDefinition)).toBe(true);
-    expect(isCustomAgentDraftDirty({ ...toggledBack, skillsMode: 'selected' }, fullDefinition)).toBe(false);
+    const toggledBack = { ...baseline, skillsMode: 'all' as const };
+    expect(isCustomAgentDraftDirty(toggledBack, baseline)).toBe(true);
+    expect(isCustomAgentDraftDirty({ ...toggledBack, skillsMode: 'selected' }, baseline)).toBe(false);
   });
 
   it('校验必填项、名称控制字符与“指定技能”非空约束', () => {
@@ -121,6 +129,95 @@ describe('customAgentDraft', () => {
     expect(nextErrors.description).toBeUndefined();
     expect(nextErrors.systemPrompt).toBeUndefined();
   });
+
+  it('决定当前显示的字段错误：空白未触碰不报红，服务端错误优先显示', () => {
+    const empty = createNewCustomAgentDraft({ usedColors: [], defaultProjectId: null });
+    const validationErrors = validateCustomAgentDraft(empty, message);
+    const untouched = { name: false, description: false, systemPrompt: false, skills: false };
+
+    expect(resolveVisibleCustomAgentFieldErrors({
+      draft: empty,
+      validationErrors,
+      serverErrors: {},
+      touched: untouched,
+      attempted: false,
+    })).toEqual({});
+
+    expect(resolveVisibleCustomAgentFieldErrors({
+      draft: empty,
+      validationErrors,
+      serverErrors: { name: '这个名称已被占用，请换一个。' },
+      touched: { ...untouched, description: true },
+      attempted: false,
+    })).toEqual({
+      name: '这个名称已被占用，请换一个。',
+      description: validationErrors.description,
+    });
+
+    expect(resolveVisibleCustomAgentFieldErrors({
+      draft: empty,
+      validationErrors,
+      serverErrors: {},
+      touched: untouched,
+      attempted: true,
+    })).toEqual({
+      name: validationErrors.name,
+      description: validationErrors.description,
+      systemPrompt: validationErrors.systemPrompt,
+    });
+  });
+});
+
+describe('customAgentEditorOptions', () => {
+  it('模型选项保留已不存在的固定模型并标注不可用', () => {
+    const options = buildCustomAgentModelOptions({
+      currentModel: { kind: 'fixed', modelConfigId: 'retired-model' },
+      pickerOptions: [{ value: 'live-1', text: 'GPT-5' }],
+      knownModelIds: new Set(['live-1']),
+      catalogModels: [{ id: 'retired-model', display_name: '旧模型' }],
+      message,
+    });
+    expect(options).toEqual([
+      { value: INHERIT_MODEL_VALUE, text: '跟随对话' },
+      { value: 'retired-model', text: '旧模型（不可用）', disabled: true },
+      { value: 'live-1', text: 'GPT-5' },
+    ]);
+
+    const unknown = buildCustomAgentModelOptions({
+      currentModel: { kind: 'fixed', modelConfigId: 'missing-id' },
+      pickerOptions: [],
+      knownModelIds: new Set(),
+      catalogModels: [],
+      message,
+    });
+    expect(unknown[1]).toEqual({ value: 'missing-id', text: '未知模型（不可用）', disabled: true });
+  });
+
+  it('可添加的技能和项目选项过滤已选项，为空时返回禁用占位项', () => {
+    expect(buildAddableSkillOptions({
+      availableSkills: [{ name: 's1' }, { name: 's2' }],
+      selectedSkills: ['s1'],
+      emptyLabel: '没有可添加的技能',
+    })).toEqual([{ value: 's2', text: 's2' }]);
+
+    expect(buildAddableSkillOptions({
+      availableSkills: [{ name: 's1' }],
+      selectedSkills: ['s1'],
+      emptyLabel: '没有可添加的技能',
+    })).toEqual([{ value: EMPTY_OPTION_VALUE, text: '没有可添加的技能', disabled: true }]);
+
+    expect(buildAddableProjectOptions({
+      projects: [{ id: 'p1', name: '项目一' }, { id: 'p2', name: '项目二' }],
+      selectedProjectIds: ['p2'],
+      emptyLabel: '没有可添加的项目',
+    })).toEqual([{ value: 'p1', text: '项目一' }]);
+
+    expect(buildAddableProjectOptions({
+      projects: [{ id: 'p1', name: '项目一' }],
+      selectedProjectIds: ['p1'],
+      emptyLabel: '没有可添加的项目',
+    })).toEqual([{ value: EMPTY_OPTION_VALUE, text: '没有可添加的项目', disabled: true }]);
+  });
 });
 
 describe('customAgentAttribution', () => {
@@ -140,7 +237,7 @@ describe('customAgentAttribution', () => {
     expect(userCreated).toBe('你创建于 12月8日');
   });
 
-  it('支持用户、内置/自定义 Agent 与外部 Agent 三种修改人文案', () => {
+  it('支持用户、Agent（统一显示 Linnya）与外部程序三种修改人文案', () => {
     const editedByLinnya = formatCustomAgentAttribution(
       {
         version: 2,
@@ -161,9 +258,9 @@ describe('customAgentAttribution', () => {
         updated_by: { kind: 'agent', agentId: 'research-agent', conversationId: 'conv-2', runId: 'run-2' },
         updated_at: 2000,
       },
-      { formatTime, message, resolveAgentName: id => (id === 'research-agent' ? '研究' : null) },
+      { formatTime, message },
     );
-    expect(createdByExternal).toBe('Claude Code 创建于 12月8日 · 研究于昨天修改');
+    expect(createdByExternal).toBe('Claude Code 创建于 12月8日 · Linnya 于昨天修改');
 
     const unnamedExternal = formatCustomAgentAttribution(
       {

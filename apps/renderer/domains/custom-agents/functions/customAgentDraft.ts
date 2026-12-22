@@ -128,60 +128,32 @@ function areSkillsEqual(a: CustomAgentSkills, b: CustomAgentSkills): boolean {
   return true;
 }
 
+function areOptionalIconsEqual(a: CustomAgentIcon | null, b: CustomAgentIcon | null): boolean {
+  if (a === null && b === null) return true;
+  if (a === null || b === null) return false;
+  return areIconsEqual(a, b);
+}
+
 /**
- * 判断草稿相对基准是否有未保存的改动。
- * - 编辑已有 Agent：与 baseline 定义比较；
- * - 新建 Agent：与进入新建页时的初始空白草稿比较，只要任一项变化即视为有改动。
+ * 判断草稿相对基准草稿是否有未保存的改动。
+ * 编辑已有 Agent 时基准是 draftFromDefinition(已保存的定义)，新建时是初始草稿。
  */
 export function isCustomAgentDraftDirty(
   draft: CustomAgentDraft,
-  baseline: CustomAgentDefinition | null,
-  initialNewDraft?: CustomAgentDraft,
+  baseline: CustomAgentDraft,
 ): boolean {
-  if (baseline) {
-    const effectiveSkills = buildSkillsFromDraft(draft);
-    const effectiveIcon = resolveDraftPreviewIcon(draft, false);
-    return (
-      draft.name.trim() !== baseline.name
-      || draft.description !== baseline.description
-      || draft.systemPrompt !== baseline.systemPrompt
-      || !areIconsEqual(effectiveIcon, baseline.icon)
-      || draft.color !== baseline.color
-      || !areSkillsEqual(effectiveSkills, baseline.skills)
-      || !areModelsEqual(draft.model, baseline.model)
-      || draft.permissionCap !== baseline.permissionCap
-      || draft.invocable !== baseline.invocable
-      || draft.canDelegate !== baseline.canDelegate
-      || !areStringArraysEqual(draft.projectIds, baseline.projectIds)
-    );
-  }
-
-  const base = initialNewDraft ?? {
-    name: '',
-    description: '',
-    systemPrompt: '',
-    icon: null,
-    color: draft.color,
-    skillsMode: 'all',
-    selectedSkills: [],
-    model: { kind: 'inherit' },
-    permissionCap: 'inherit',
-    invocable: true,
-    canDelegate: false,
-    projectIds: [],
-  };
-
   return (
-    draft.name.trim() !== base.name.trim()
-    || draft.description !== base.description
-    || draft.systemPrompt !== base.systemPrompt
-    || draft.color !== base.color
-    || !areSkillsEqual(buildSkillsFromDraft(draft), buildSkillsFromDraft(base))
-    || !areModelsEqual(draft.model, base.model)
-    || draft.permissionCap !== base.permissionCap
-    || draft.invocable !== base.invocable
-    || draft.canDelegate !== base.canDelegate
-    || !areStringArraysEqual(draft.projectIds, base.projectIds)
+    draft.name.trim() !== baseline.name.trim()
+    || draft.description !== baseline.description
+    || draft.systemPrompt !== baseline.systemPrompt
+    || !areOptionalIconsEqual(draft.icon, baseline.icon)
+    || draft.color !== baseline.color
+    || !areSkillsEqual(buildSkillsFromDraft(draft), buildSkillsFromDraft(baseline))
+    || !areModelsEqual(draft.model, baseline.model)
+    || draft.permissionCap !== baseline.permissionCap
+    || draft.invocable !== baseline.invocable
+    || draft.canDelegate !== baseline.canDelegate
+    || !areStringArraysEqual(draft.projectIds, baseline.projectIds)
   );
 }
 
@@ -242,4 +214,46 @@ export function hasCustomAgentFieldErrors(errors: CustomAgentFieldErrors): boole
     || errors.skills
     || errors.projectIds,
   );
+}
+
+export interface CustomAgentFieldTouched {
+  readonly name: boolean;
+  readonly description: boolean;
+  readonly systemPrompt: boolean;
+  readonly skills: boolean;
+}
+
+/**
+ * 决定当前各字段是否展示错误：服务端错误立即展示；本地校验在尝试提交、失焦或已有输入超限时展示，避免新建空白页一打开满屏红字。
+ */
+export function resolveVisibleCustomAgentFieldErrors(params: {
+  readonly draft: CustomAgentDraft;
+  readonly validationErrors: CustomAgentFieldErrors;
+  readonly serverErrors: CustomAgentFieldErrors;
+  readonly touched: CustomAgentFieldTouched;
+  readonly attempted: boolean;
+}): CustomAgentFieldErrors {
+  const { draft, validationErrors, serverErrors, touched, attempted } = params;
+  const showName = Boolean(serverErrors.name)
+    || attempted
+    || touched.name
+    || (draft.name.trim().length > 0 && Boolean(validationErrors.name));
+  const showDescription = attempted
+    || touched.description
+    || (draft.description.trim().length > 0 && Boolean(validationErrors.description));
+  const showSystemPrompt = attempted
+    || touched.systemPrompt
+    || (draft.systemPrompt.trim().length > 0 && Boolean(validationErrors.systemPrompt));
+  const showSkills = attempted
+    || touched.skills
+    || (draft.skillsMode === 'selected' && draft.selectedSkills.length > 0 && Boolean(validationErrors.skills));
+  const showProjects = Boolean(serverErrors.projectIds) || Boolean(validationErrors.projectIds);
+
+  return {
+    ...(showName ? { name: serverErrors.name ?? validationErrors.name } : {}),
+    ...(showDescription ? { description: validationErrors.description } : {}),
+    ...(showSystemPrompt ? { systemPrompt: validationErrors.systemPrompt } : {}),
+    ...(showSkills ? { skills: validationErrors.skills } : {}),
+    ...(showProjects ? { projectIds: serverErrors.projectIds ?? validationErrors.projectIds } : {}),
+  };
 }
