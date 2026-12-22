@@ -54,6 +54,11 @@ for (const bundle of [cliRuntime, ...artifacts.map(file => file.content)]) {
   }
 }
 
+if (/^\/\/ backend-watch-build$/mu.test(artifacts[0].content)) {
+  console.log('[app-server-backend-boundary-guard] 监听构建是单文件，不检查启动时加载的模型 SDK。');
+  process.exit(0);
+}
+
 // 子进程只加载入口，不启动服务。独立管道返回实际读取的 CJS 文件，隔离模块初始化日志。
 const loaded = JSON.parse(execFileSync(process.execPath, ['-e', `
   const fs = require('node:fs');

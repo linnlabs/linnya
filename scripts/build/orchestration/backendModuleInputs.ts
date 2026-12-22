@@ -31,7 +31,8 @@ export function createBackendModuleInputs() {
   const annotate: NonNullable<Options['plugins']>[number] = {
     name: 'backend-module-sources',
     renderChunk(code, chunk) {
-      if (this.options.watch) return;
+      // 监听构建是单文件，全部 SDK 都随入口加载。明确标出来，门禁才能区分它和漏了来源的发布产物。
+      if (this.options.watch) return { code: code + '// backend-watch-build\n' };
       const modules = sources.get(chunk.path);
       if (!modules) throw new Error(`缺少后端分块来源：${chunk.path}`);
       return { code: code + '// backend-sdk-inputs ' + JSON.stringify(modules) + '\n' };
