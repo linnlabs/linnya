@@ -6,6 +6,7 @@ import { overviewScenario } from '../acceptance/overview.scenario.mjs';
 import { perfScenario } from '../acceptance/perf.scenario.mjs';
 import { settingsTransitionScenario } from '../acceptance/settingsTransition.scenario.mjs';
 import { sidebarToggleScenario } from '../acceptance/sidebarToggle.scenario.mjs';
+import { suggestionMenuScenario } from '../acceptance/suggestionMenu.scenario.mjs';
 import { repoRoot } from '../definitions/probeContract.mjs';
 import { usage } from '../functions/parseProbeArgs.mjs';
 
@@ -17,7 +18,12 @@ export const probeAcceptanceScenarios = {
   },
   'sidebar-toggle': {
     evidence: 'sidebar-toggle', run: sidebarToggleScenario,
-    files: ['../acceptance/sidebarToggle.scenario.mjs'],
+    files: ['../acceptance/sidebarToggle.scenario.mjs', '../acceptance/fixtureDocument.mjs', './probeFixtures.mjs'],
+  },
+  'suggestion-menu': {
+    evidence: 'suggestion-menu', run: suggestionMenuScenario,
+    files: ['../acceptance/suggestionMenu.scenario.mjs', '../acceptance/fixtureDocument.mjs', '../functions/suggestionEntrance.mjs',
+      '../functions/customModelExpression.mjs', '../functions/rendererStore.mjs', './probeFixtures.mjs'],
   },
   overview: {
     evidence: 'desktop-overview', run: overviewScenario,
@@ -53,7 +59,7 @@ export async function executeProbeAcceptance(positionals, {
   if (!scenario) {
     usage(
       'accept 需要一个已登记场景',
-      '用 pnpm -s probe accept overview 验收导航、概览、菜单、列宽和 Slides 打开；accept header 扫描标题栏几何不变量；accept settings-transition 验证设置弹窗进出场定格；accept sidebar-toggle 验证左侧栏收放时侧栏与正文边缘逐帧重合；accept perf 运行隐藏窗口冷启动/首动效性能回归与预算评估。',
+      '用 pnpm -s probe accept overview 验收导航、概览、菜单、列宽和 Slides 打开；accept header 扫描标题栏几何不变量；accept settings-transition 验证设置弹窗进出场定格；accept sidebar-toggle 验证左侧栏收放时侧栏与正文边缘逐帧重合；accept suggestion-menu 验证随输入弹出的建议菜单；accept perf 运行隐藏窗口冷启动/首动效性能回归与预算评估。',
     );
   }
   const evidence = createEvidence(scenario.evidence, {

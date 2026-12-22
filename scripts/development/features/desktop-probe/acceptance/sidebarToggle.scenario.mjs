@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { rendererStore } from '../functions/rendererStore.mjs';
+import { openFixtureReport } from './fixtureDocument.mjs';
 
 /** 允许的边缘偏差（CSS 像素）：几何取整误差以内。 */
 const EDGE_TOLERANCE_PX = 1;
@@ -88,12 +89,7 @@ async function startWithSidebarShown(run) {
 }
 
 async function openMarkdownDocument(run) {
-  const fixture = await run('fixture', 'project-overview');
-  await run('open', fixture.projectId, '--overview');
-  await run('wait', '--expr', `document.querySelectorAll('.project-overview__row').length === ${fixture.documents}`);
-  const row = await run('eval', `[...document.querySelectorAll('.project-overview__row')].findIndex(row => row.innerText.includes('行业报告'))`);
-  assert.ok(row.value >= 0, '概览里没有夹具文档');
-  await run('click', '--selector', `.project-overview__row:nth-child(${row.value + 1}) .project-overview__name`);
+  await openFixtureReport(run, await run('fixture', 'project-overview'));
   await run('wait', '--selector', PARAGRAPH, '--state', 'visible');
   await run('wait', '--settle');
 }
