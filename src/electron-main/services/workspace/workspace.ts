@@ -1,4 +1,4 @@
-import type { ProjectTrashRestore } from '@app/schemas';
+import { normalizeWorkspaceNodeName, type ProjectTrashRestore } from '@app/schemas';
 import { runPluginRecordWrite } from '../../../app-hosts/linnya/application/semantic-records/orchestration/pluginRecordActor';
 import { currentActionActor, describeTrashActor } from '../../../domains/action-ledger';
 import { restoreTrashedNode, saveWorkspaceTrashBatch } from '../../../features/workspace/recycle-bin/infrastructure/workspaceTrash';
@@ -24,6 +24,7 @@ import {
   createUniqueWorkspaceNodeCopyName,
   createUniqueWorkspaceNodeName,
 } from '../../../features/workspace/functions/uniqueWorkspaceNodeName';
+import { requireWorkspaceNodeName } from '../../../features/workspace/functions/requireWorkspaceNodeName';
 import {
   WorkspaceNodeNotFoundError,
   WorkspaceSiblingNameConflictError,
@@ -272,6 +273,7 @@ export class WorkspaceService {
     throw new WorkspaceSiblingNameConflictError(params.name, params.projectId, params.parentId);
   }
 
+  /** 返回值就是节点创建时会写入的名称：先按名称规则处理，再判断同级重名。 */
   createAvailableSiblingName(params: {
     projectId: string | null;
     parentId: string | null;
@@ -279,7 +281,7 @@ export class WorkspaceService {
     excludeNodeId?: string;
   }): string {
     return createUniqueWorkspaceNodeName({
-      desiredName: params.desiredName,
+      desiredName: normalizeWorkspaceNodeName(params.desiredName),
       existingNames: this.getSiblingNameRows(params).map((row) => row.name),
     });
   }
@@ -290,7 +292,7 @@ export class WorkspaceService {
     sourceName: string;
   }): string {
     return createUniqueWorkspaceNodeCopyName({
-      sourceName: params.sourceName,
+      sourceName: normalizeWorkspaceNodeName(params.sourceName),
       existingNames: this.getSiblingNameRows(params).map((row) => row.name),
     });
   }
@@ -309,11 +311,12 @@ export class WorkspaceService {
     const id = uuidv4();
     const projectId = params.projectId || null;
     const parentId = params.parentId || null;
+    const name = requireWorkspaceNodeName(params.name);
 
     this.assertSiblingNameAvailable({
       projectId,
       parentId,
-      name: params.name,
+      name,
     });
 
     const stmt = this.db.prepare(`
@@ -321,8 +324,8 @@ export class WorkspaceService {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
-    insertWorkspaceNodeWithRecordTag(this.db, id, {type:params.type, name:params.name, projectId, parentId}, () => {
-      stmt.run(id, projectId, parentId, params.type, params.name, params.icon || null, now, now);
+    insertWorkspaceNodeWithRecordTag(this.db, id, {type:params.type, name, projectId, parentId}, () => {
+      stmt.run(id, projectId, parentId, params.type, name, params.icon || null, now, now);
     });
     const node = this.getNode(id)!;
     this.publishNodeCreated(node);
@@ -332,8 +335,9 @@ export class WorkspaceService {
   /**
    * 重命名节点
    */
-  renameNode(id: string, newName: string): void {
+  renameNode(id: string, input: string): void {
     const now = Date.now();
+    const newName = requireWorkspaceNodeName(input);
     const node = this.getNode(id);
     if (!node) {
       throw new WorkspaceNodeNotFoundError(id);

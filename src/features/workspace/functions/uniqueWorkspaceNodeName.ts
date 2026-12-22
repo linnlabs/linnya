@@ -36,7 +36,7 @@ function buildNumberedName(name: string, index: number): string {
  *
  * 中文说明：
  * - 这里只处理“业务命名规则”，不负责空名、路径分隔符等输入校验；
- * - 调用方必须先完成名称合法性校验，避免把脏输入悄悄修成另一个名字。
+ * - 调用方必须先用 `normalizeWorkspaceNodeName` 得到最终名称，否则重名是拿写不进去的名字判断的。
  */
 export function createUniqueWorkspaceNodeName(params: {
   readonly desiredName: string;

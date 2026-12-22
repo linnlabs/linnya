@@ -123,13 +123,28 @@ it.each([['/资料/'], [' / 资料 '], ['   ']])('改名填“%s”时等于没�
   expect(isEditing(id)).toBe(false);
 });
 
-it('合法名称去掉分隔符和两端空白后保存，界面与数据库一致', async () => {
+it.each([
+  [' / 2027 调研/ ', '2027 调研'],
+  ['A/B 对比', 'A-B 对比'],
+])('改名填“%s”时保存为“%s”，界面与数据库一致', async (text, saved) => {
   const id = workspace.createFolder('p', '资料');
   await mountTree();
-  await rename(id, ' / 2027 调研/ ');
-  expect(workspace.getNode(id)?.name).toBe('2027 调研');
-  expect(row(id).getAttribute('aria-label')).toBe('2027 调研');
+  await rename(id, text);
+  expect(workspace.getNode(id)?.name).toBe(saved);
+  expect(row(id).getAttribute('aria-label')).toBe(saved);
   expect(isEditing(id)).toBe(false);
+});
+
+it('旧文档的原名带分隔符：没动过就不改名，用户改一次就换成可用的名称', async () => {
+  const id = workspace.createFolder('p', '资料');
+  db.prepare('UPDATE workspace_nodes SET name = ? WHERE id = ?').run('1/2 季度', id);
+  await mountTree();
+  await rename(id, '1/2 季度');
+  expect(backend.renameNode).not.toHaveBeenCalled();
+  expect(workspace.getNode(id)?.name).toBe('1/2 季度');
+
+  await rename(id, '1/2 季度汇总');
+  expect(workspace.getNode(id)?.name).toBe('1-2 季度汇总');
 });
 
 it.each([
