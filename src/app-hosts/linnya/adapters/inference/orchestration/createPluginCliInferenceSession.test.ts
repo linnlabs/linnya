@@ -19,7 +19,7 @@ describe('CLI Host inference admission and lifetime', () => {
     const host = fixture();
     const session = createPluginCliInferenceSession({ inference: host, operations: ['embed'], signal: new AbortController().signal });
     await expect(session.inference.embedding.embed({ modelId: 'embedding', values: ['source'] })).resolves.toMatchObject({ spaceId: 'fixture' });
-    await expect(session.inference.textGeneration.generate({ modelId: 'text', messages: [] })).rejects.toThrow('未声明');
+    await expect(session.inference.textGeneration.generate({ purpose: 'fixture.text', modelId: 'text', messages: [] })).rejects.toThrow('未声明');
     await expect(session.inference.documentOcr.resolveModelProfile('ocr')).rejects.toThrow('未声明');
     await expect(session.inference.reranking.rerank({ modelId: 'rerank', query: '', documents: [] })).rejects.toThrow('未声明');
     expect(host.textGeneration.generate).not.toHaveBeenCalled();

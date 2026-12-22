@@ -26,7 +26,7 @@ import { Parser, ParsedBlock, ProgressUpdater, generateBlockId } from './types';
 import type { TextGenerationPort } from 'src/domains/model-inference';
 import type { TextGenerationImageMediaType } from '@linnya/plugin-host-contract/backend/inferenceRuntime';
 import { prepareImageParsingInput } from './functions/prepareImageParsingInput';
-import { IMAGE_DESCRIPTION_PROMPT_CONTENT } from './definitions/imageDescriptionPrompt';
+import { IMAGE_DESCRIPTION_PROMPT_CONTENT, IMAGE_DESCRIPTION_PURPOSE } from './definitions/imageDescriptionPrompt';
 
 /**
  * **功能 (What):** 图像文件解析器类
@@ -166,6 +166,7 @@ export class ImageParser implements Parser {
         console.log(`[ImageParser] 🖼️ 图片大小: ${Math.round(imageBytes.byteLength / 1024)}KB`);
 
         const response = await textGeneration.generate({
+          purpose: IMAGE_DESCRIPTION_PURPOSE,
           modelId: visionModelId,
           messages: [
             { role: 'system', content: IMAGE_DESCRIPTION_PROMPT_CONTENT },

@@ -4,6 +4,9 @@ const modelId = z.string().min(1);
 const imageMediaType = z.enum(['image/jpeg', 'image/png', 'image/webp']);
 const bytes = z.instanceof(Uint8Array);
 
+/** 用途是用量表的分组键。限定字符与长度，避免把正文、路径或界面文案记进去。 */
+export const TextGenerationPurposeSchema = z.string().regex(/^[a-z0-9_.]{1,80}$/);
+
 /** 受管 Worker 到 Host 的实际推理请求；不接受 provider、endpoint 或凭据字段。 */
 export const PluginWorkerEmbeddingInputSchema = z.object({
   modelId,
@@ -14,6 +17,8 @@ export const PluginWorkerEmbeddingInputSchema = z.object({
 
 export const PluginWorkerTextInputSchema = z.object({
   modelId,
+  // 用户机器上可能仍装着合同增加用途之前打包的插件，它们的 Worker 不带这个字段，请求照常执行。
+  purpose: TextGenerationPurposeSchema.default('unspecified'),
   messages: z.array(z.discriminatedUnion('role', [
     z.object({ role: z.literal('system'), content: z.string() }).strict(),
     z.object({ role: z.literal('user'), content: z.array(z.discriminatedUnion('type', [

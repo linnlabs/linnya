@@ -657,7 +657,7 @@ describe('Plugin CLI Shell bridge', () => {
         expect(context.modelPurposeSnapshot?.embeddingModelId).toBe('captured');
         if (!context.inference) throw new Error('missing inference grant');
         await context.inference.embedding.embed({ modelId: 'captured', values: ['source'] });
-        await expect(context.inference.textGeneration.generate({ modelId: 'unused', messages: [] })).rejects.toThrow('未声明');
+        await expect(context.inference.textGeneration.generate({ purpose: 'fixture.text', modelId: 'unused', messages: [] })).rejects.toThrow('未声明');
       } else {
         expect(context.inference).toBeUndefined();
         expect(context.modelPurposeSnapshot).toBeUndefined();

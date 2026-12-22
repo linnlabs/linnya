@@ -1,3 +1,7 @@
+import { PromptKeys } from '@app/schemas/agent-config';
+
+export const PDF_OCR_PURPOSE = PromptKeys.PDF_OCR;
+
 /** 解析器拥有提示词正文；Host 内部提示词登记只引用此正文，避免两条解析链漂移。 */
 export const PDF_OCR_PROMPT_CONTENT = `从以下图像中提取所有可见的文本内容，按照原始阅读顺序输出。
 以原始格式保留文本布局，包括段落、列表和表格结构。

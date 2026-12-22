@@ -19,13 +19,6 @@ export interface AiCallLegacyAllowlistEntry {
 
 export const AI_CALL_LEGACY_ALLOWLIST: readonly AiCallLegacyAllowlistEntry[] = [
   {
-    file: 'src/app-hosts/linnya/adapters/backend-renderer-requests/orchestration/registerPluginInvokeRequest.ts',
-    rule: 'INFERENCE-28',
-    count: 2,
-    reason: '插件生成装配仍直接取得 Host canonical port 与文字生成端口。',
-    destination: '后续批次改走一次性执行器或由插件推理装配统一提供文字端口。',
-  },
-  {
     file: 'src/app-hosts/linnya/application/plugin-generation/orchestration/executePluginGeneration.ts',
     rule: 'INFERENCE-28',
     count: 1,

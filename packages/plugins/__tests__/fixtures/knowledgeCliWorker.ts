@@ -46,6 +46,7 @@ async function main() {
       await rm(job.filePath);
     } else if (job.llmModelId) {
       await inference.textGeneration.generate({
+        purpose: 'knowledge.graph_extraction',
         modelId: job.llmModelId,
         messages: [{ role: 'system', content: job.docId }],
       });

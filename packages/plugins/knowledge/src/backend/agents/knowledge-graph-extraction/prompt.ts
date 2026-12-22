@@ -9,6 +9,9 @@
  *   - 即使只抽取 1 个 chunk，也使用 batch（batchSize=1），避免两套 prompt/schema 造成行为分叉。
  */
 
+/** Host 用量表和日志里的用途。带插件前缀，与 Host 自己的用途区分。 */
+export const KNOWLEDGE_GRAPH_EXTRACTION_PURPOSE = 'knowledge.graph_extraction';
+
 export const KNOWLEDGE_GRAPH_EXTRACTION_SYSTEM_PROMPT = `### 1. 角色设定 (Role Definition)
 你是一位资深的**情报分析与图谱构建专家 (Intelligence & Graph Construction Specialist)**。你的任务是从非结构化的文本中，提取出能支持**深度推理 (Deep Research)** 和 **复杂问答 (Complex QA)** 的知识图谱数据。
 
