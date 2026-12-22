@@ -28,7 +28,8 @@ import {
   startCreatingAnnotation,
 } from '../features/Annotation'
 import { resolveAnnotationRootBlockId } from '../features/Annotation/functions/rootBlockIdResolver'
-import { requestBlockAnnotation } from '../features/Annotation/commands/AnnoRequestCommands'
+import { requestAnnotation } from '../features/Annotation/commands/AnnoRequestCommands'
+import { settlePendingAnnotations } from '../features/Annotation/commands/AnnoSettleCommands'
 
 // --- 核心应用模块导入 ---
 import { createEditor } from '../core/editorFactory'
@@ -299,7 +300,7 @@ provide(ANNOTATION_PRESENTATION_KEY, annotationPresentation)
 
 // --- 批注相关函数 ---
 // 创建批注请求处理
-async function handleCreateAnnotationRequest(blockId) {
+async function handleCreateAnnotationRequest({ blockId, quote }) {
   if (!annotationStoreInstance.value || !layoutManagerInstance.value) {
     console.error("[EditorContext] 存储或管理器尚未准备好，无法创建批注。")
     return null
@@ -312,14 +313,16 @@ async function handleCreateAnnotationRequest(blockId) {
   }
 
   try {
-    // 段落图标、段落菜单、快捷键都走这里：已有批注不重复新建，卡片模式下打开或在卡片里新建。
+    // 选中工具条、段落图标、段落菜单、快捷键和卡片里的“再写一条”都走这里。
     const annotationStore = annotationStoreInstance.value
     const panelPositionManager = layoutManagerInstance.value
-    return await requestBlockAnnotation({
-      blockId: rootBlockId,
-      getAnnotationsByBlockId: annotationStore.getAnnotationsByBlockId,
-      createDraft: (targetBlockId) => startCreatingAnnotation({
-        blockId: targetBlockId,
+    // 选中的字从这里起由批注标记表示。选区留着，写完点回正文时会被重新选上，再打字就把这几个字盖掉了。
+    if (quote) editor.value.commands.setTextSelection(editor.value.state.selection.to)
+    return await requestAnnotation({
+      target: { blockId: rootBlockId, quote },
+      settlePending: () => settlePendingAnnotations({ annotationStore, panelPositionManager }),
+      createDraft: (target) => startCreatingAnnotation({
+        ...target,
         annotationStore,
         panelPositionManager,
       }),

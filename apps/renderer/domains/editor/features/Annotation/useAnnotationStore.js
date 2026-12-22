@@ -75,6 +75,11 @@ function isTransientState(state) {
   return state === 'creating' || state === 'editing'
 }
 
+/** 原文找不到、或只找得到开头一截时，卡片上要写明；没有跟踪位置的编辑器不下结论。 */
+function isQuoteChanged(anchor) {
+  return !!anchor && !(anchor.range && anchor.intact)
+}
+
 function isPosition(value) {
   return value
     && typeof value.top === 'number'
@@ -159,6 +164,7 @@ export function useAnnotationStore(options = {}) {
         state: keepsEditing ? 'editing' : annotation.state,
         // 文档重建读模型（例如别处写入、审阅回写）时，正在编辑的那条保留用户还没保存的草稿。
         ...(keepsEditing && typeof current.draftContent === 'string' ? { draftContent: current.draftContent } : {}),
+        ...(annotation.quote ? { quoteChanged: isQuoteChanged(anchors.get(annotation.id)) } : {}),
         position: calculatePosition(annotation.blockId, current?.position),
       }
     })
@@ -403,9 +409,11 @@ export function useAnnotationStore(options = {}) {
   const handleEditorTransaction = ({ transaction }) => {
     if (!transaction.docChanged) return
     // 打字不会改批注：列表不变就不重建，否则每次按键都会让所有批注卡片重新渲染。
+    const anchors = readAnnotationAnchors(editor.state)
     const unchanged = synchronizedDoc && hasSameAnnotations(synchronizedDoc, editor.state.doc)
       && annotations.value.every(annotation => (
         (annotation.position.top !== 0 || annotation.position.left !== 0) && annotation.state !== 'creating'
+        && (!annotation.quote || annotation.quoteChanged === isQuoteChanged(anchors.get(annotation.id)))
       ))
     if (unchanged) {
       synchronizedDoc = editor.state.doc

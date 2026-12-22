@@ -11,6 +11,7 @@ import {
 } from '../functions/annotationAnchors'
 import { captureDisplayedQuote } from '../functions/annotationQuote'
 import { moveAnnotationsWithText } from '../functions/moveAnnotationsWithText'
+import { createAnnotationMarkPlugin } from './annotationMarkPlugin'
 
 type AnchorCommand =
   | { readonly type: 'track-draft'; readonly draft: AnnotationDraftAnchor }
@@ -55,6 +56,7 @@ function isUserEdit(transaction: Transaction): boolean {
  * 跟踪每条批注说的那几个字现在在哪里。
  *
  * 打开时按存着的原文找回，之后随每次编辑映射，不写文档；保存前才由文档会话把变了的原文写回去。
+ * 正文上的标记读这里的位置，所以两个插件放在一起，跟踪在前。
  */
 export const AnnotationAnchorExtension = Extension.create({
   name: 'annotationAnchor',
@@ -79,6 +81,7 @@ export const AnnotationAnchorExtension = Extension.create({
             ? moveAnnotationsWithText(transactions, oldState.doc, newState, readAnnotationAnchors(newState)) : null
         ),
       }),
+      createAnnotationMarkPlugin(this.editor, readAnnotationAnchors),
     ]
   },
 })

@@ -17,7 +17,8 @@
       'is-visible': true,
       'is-editing': panel.state === AnnotationState.EDITING,
       'is-creating': panel.state === AnnotationState.CREATING,
-      'is-resolved': panel.state === AnnotationState.RESOLVED
+      'is-resolved': panel.state === AnnotationState.RESOLVED,
+      'is-focused': emphasis.focusedIds.value.has(panel.id)
     }"
     :style="getPanelStyle(panel.position)"
     :data-block-id="panel.blockId"
@@ -55,6 +56,7 @@ import {
 const storeProvider = inject(ANNOTATION_RUNTIME_STORE_KEY, ref(null));
 const panelPositionManagerProvider = inject(ANNOTATION_PANEL_POSITION_MANAGER_KEY, ref(null));
 const presentation = inject(ANNOTATION_PRESENTATION_KEY);
+const { emphasis } = presentation;
 const editor = inject(EDITOR_KEY, ref(null));
 const actions = useAnnotationPanelActions();
 
@@ -88,11 +90,14 @@ const getPanelStyle = (position) => {
 
 const onPanelPointerEnter = (panel) => {
   annotationVirtualizationKeepAlive.setPanelHoverState(panel?.id, true);
-  if (panel.blockId) highlightState.highlightPanel(panel.id, panel.blockId);
+  emphasis.setHovered(panel.id, true);
+  // 说的是几个字时只加深那几个字；整段的、原文已改动的才突出整段。
+  if (panel.blockId && (!panel.quote || panel.quoteChanged)) highlightState.highlightPanel(panel.id, panel.blockId);
 };
 
 const onPanelPointerLeave = (panel) => {
   annotationVirtualizationKeepAlive.setPanelHoverState(panel?.id, false);
+  emphasis.setHovered(panel.id, false);
   if (panel.blockId) highlightState.clearPanelHighlight(panel.id, panel.blockId);
 };
 

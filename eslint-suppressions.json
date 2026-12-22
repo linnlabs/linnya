@@ -422,11 +422,6 @@
       "count": 2
     }
   },
-  "apps/renderer/domains/editor/features/Annotation/extensions/AnnoKeyboardExtension.js": {
-    "no-constant-condition": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/editor/features/Annotation/ui/NewAnnotation.vue": {
     "vue/no-mutating-props": {
       "count": 1

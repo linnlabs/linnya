@@ -126,7 +126,7 @@ const duplicateBlock = (ctx: BlockMenuContext) => {
   }
 };
 
-/** 添加批注：由拥有当前 Editor 的 EditorContext 处理，已有批注时怎么办也由它统一决定。 */
+/** 给整段添加批注，由拥有当前 Editor 的 EditorContext 处理；已有批注时再写一条。 */
 const addAnnotation = ({ editor, rootBlockNode }: BlockMenuContext) => {
   editor.emit('requestAnnotationCreate', { blockId: rootBlockNode.attrs.id });
 };
@@ -398,7 +398,6 @@ export const commonProvider: BlockMenuProvider = {
   
   getItems: async (ctx) => {
     const isMacOS = isMacPlatform();
-    const hasAnnotations = !!ctx.hasAnnotations;
     const editorMessage = resolveCurrentEditorMessage;
     
     // ++ 颜色属性来源策略 ++
@@ -624,7 +623,6 @@ export const commonProvider: BlockMenuProvider = {
         iconComponent: CommentAddIcon,
         shortcut: annotationCreateShortcutLabel(isMacOS),
         action: addAnnotation,
-        disabled: hasAnnotations,
       },
       {
         id: 'separator-2',

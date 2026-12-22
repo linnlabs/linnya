@@ -76,7 +76,7 @@ import { CloseIcon as NoIcon } from '@linnya/renderer-ui/icons';
 import { isMacPlatform } from '@/shared/utils/platform';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 import { annotationAiShortcutLabel, isAnnotationAiShortcut } from '../definitions/annotationShortcut';
-import { readEditingContent } from './useAnnotationPanelActions';
+import { readEditingContent } from '../commands/AnnoSettleCommands';
 
 const props = defineProps({
   panel: { type: Object, required: true }

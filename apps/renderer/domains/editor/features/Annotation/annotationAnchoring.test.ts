@@ -3,6 +3,7 @@ import { Editor, type JSONContent } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { closeHistory } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
+import { CellSelection } from '@tiptap/pm/tables'
 import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +19,8 @@ import { parseMarkdownToBlocksInNode } from 'src/domains/markdown/features/norma
 
 vi.hoisted(() => {
   Object.defineProperty(window, 'electronAPI', { configurable: true, value: {} })
+  // jsdom 没有排版：点击时表格插件会按坐标找单元格，这里没有命中。
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => null })
 })
 const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), dirty: vi.fn(), report: vi.fn() }))
 vi.mock('@/shared/ipc/workspaceGateway', () => ({
@@ -39,7 +42,9 @@ import {
 import { useRevisionStore } from '../Revision/runtime'
 import { setupBlockEventHandler } from './BlockEventHandler'
 import { readAnnotationAnchors } from './extensions/AnnotationAnchorExtension'
+import { emphasizeAnnotationMarks } from './extensions/annotationMarkPlugin'
 import { readAnnotationsFromDocument } from './functions/annotationDocumentState'
+import { resolveAnnotationTarget } from './functions/resolveAnnotationTarget'
 import { useAnnotationStore } from './useAnnotationStore'
 
 const timestamp = '2026-12-01T00:00:00Z'
@@ -147,9 +152,18 @@ async function openDocument(texts: readonly string[], annotations: Record<number
   }
 }
 
+/** 正文上画了标记的字，按出现顺序连起来。 */
+function drawn(editor: Editor, id: string): string {
+  return [...editor.view.dom.querySelectorAll(`.annotation-mark[data-annotation-id="${id}"]`)].map(mark => mark.textContent).join('')
+}
+
 /** 批注现在指着的正文，不含还没接受的新增文字；`null` 是“原文已改动”，跨段的用 `|` 分开。 */
 function pointed(editor: Editor, id: string): string | null {
-  const range = readAnnotationAnchors(editor.state).get(id)?.range
+  const anchor = readAnnotationAnchors(editor.state).get(id)
+  // 正文上画的标记另外随编辑平移，必须与跟踪的位置处处一致。
+  expect(drawn(editor, id)).toBe(anchor?.range && anchor.attached && !anchor.resolved
+    ? editor.state.doc.textBetween(anchor.range.from, anchor.range.to) : '')
+  const range = anchor?.range
   if (!range) return null
   const texts: string[] = []
   editor.state.doc.nodesBetween(range.from, range.to, (node, position) => {
@@ -272,6 +286,47 @@ describe('正文编辑后批注仍指着原来的字', () => {
     expect(pointed(editor, 'a')).toBeNull()
     editor.commands.undo()
     expect(pointed(editor, 'a')).toBe('五十万元')
+  })
+})
+
+describe('正文上的标记', () => {
+  it('同一处几条各画一层，已解决的不画；点标记按最里层在前给出这一处的全部批注，加深只换标记不改文档', async () => {
+    const page = await openDocument(PLAN, {
+      0: [on('a', PLAN, 0, '五十万元'), on('b', PLAN, 0, '总额为五十'), { ...on('done', PLAN, 0, '市政'), state: 'resolved', resolvedAt: timestamp }],
+    })
+    const { editor, store } = page
+    expect([drawn(editor, 'a'), drawn(editor, 'b'), drawn(editor, 'done')]).toEqual(['五十万元', '总额为五十', ''])
+    const opened = vi.fn()
+    const hovered = vi.fn()
+    editor.on('annotationMarkHover', hovered)
+    editor.on('annotationMarkOpen', opened)
+    const overlap = [...editor.view.dom.querySelectorAll('.annotation-mark .annotation-mark')].find(mark => mark.textContent === '五十')!
+    overlap.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    expect(new Set(hovered.mock.lastCall?.[0].annotationIds)).toEqual(new Set(['a', 'b']))
+    overlap.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(opened.mock.lastCall?.[0].annotationIds).toEqual([
+      overlap.getAttribute('data-annotation-id'), overlap.parentElement?.getAttribute('data-annotation-id'),
+    ])
+
+    const before = editor.state.doc
+    editor.view.dispatch(emphasizeAnnotationMarks(editor.state, new Set(['b']))!)
+    expect(editor.view.dom.querySelectorAll('.annotation-mark.is-active').length).toBeGreaterThan(0)
+    expect([...editor.view.dom.querySelectorAll('.annotation-mark.is-active')].every(mark => mark.getAttribute('data-annotation-id') === 'b')).toBe(true)
+    expect(editor.state.doc).toBe(before)
+    expect(emphasizeAnnotationMarks(editor.state, new Set(['b']))).toBeNull()
+
+    store.updateAnnotation('a', { state: 'resolved' })
+    store.updateAnnotation('done', { state: 'confirmed' })
+    expect([drawn(editor, 'a'), drawn(editor, 'b'), drawn(editor, 'done')]).toEqual(['', '总额为五十', '市政'])
+  })
+
+  it('原文被删光后卡片写明原文已改动，撤销后不再写', async () => {
+    const { editor, store, remove } = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
+    expect(store.getAnnotationById('a')?.quoteChanged).toBe(false)
+    remove('五十万元')
+    expect(store.getAnnotationById('a')).toMatchObject({ blockId: 'b0', quoteChanged: true })
+    editor.commands.undo()
+    expect(store.getAnnotationById('a')?.quoteChanged).toBe(false)
   })
 })
 
@@ -471,6 +526,13 @@ describe('待审修订', () => {
     await useRevisionStore(page.editor).acceptAllRevisionsInDocument()
     expect(storedQuote(page.saved().content, page.editor, 'cell')).toMatchObject({ text: '二十', before: '铺装\n五十万元\n绿化\n\n照明\n约' })
     expect(pointed(page.editor, 'cell')).toBe('二十')
+
+    // 选中几个单元格说不清是哪几个字，批注整张表。
+    const { doc, tr } = page.editor.state
+    const cells: number[] = []
+    doc.descendants((node, position) => { if (node.type.name === 'tableCell') cells.push(position) })
+    const selected = page.editor.state.apply(tr.setSelection(CellSelection.create(doc, cells[0], cells[1])))
+    expect(resolveAnnotationTarget(selected)).toEqual({ blockId: 't' })
   })
 
   it('只接受其中一处新增，批注按留下的正文记下原文', async () => {

@@ -152,8 +152,8 @@ export function useBlockAnnotations(options: UseBlockAnnotationsOptions): UseBlo
 
   /**
    * 处理批注按钮点击
-   * - 已有批注：卡片模式下开关该段卡片，列模式下批注就在旁边，不响应
-   * - 没有批注：触发创建新批注（卡片模式下由创建入口打开卡片）
+   * - 卡片模式下已有批注：开关该段卡片，再写一条的入口在卡片里
+   * - 其余情况：写一条新批注（列模式下已有的批注就在旁边，再写也不必先打开什么）
    */
   const onAnnotationClick = async (event: MouseEvent) => {
     const startedAt = nowMs();
@@ -179,8 +179,8 @@ export function useBlockAnnotations(options: UseBlockAnnotationsOptions): UseBlo
     // 获取批注
     const blockAnnotations = getAnnotationsByBlockId.value(blockId);
 
-    if (blockAnnotations.length > 0) {
-      annotationPresentation?.toggleBlock(blockId);
+    if (blockAnnotations.length > 0 && annotationPresentation?.mode.value === 'popover') {
+      annotationPresentation.toggleBlock(blockId);
       publishAnnotationInteractionPerf({
         kind: 'annotation-click',
         blockId,
@@ -188,17 +188,16 @@ export function useBlockAnnotations(options: UseBlockAnnotationsOptions): UseBlo
         totalMs: Math.round((nowMs() - startedAt) * 10) / 10,
       });
     } else {
-      // 没有批注，调用注入的触发函数
       try {
         const triggerStartedAt = nowMs();
-        const annotationId = await triggerAnnotationCreate(blockId);
+        const annotationId = await triggerAnnotationCreate({ blockId });
         if (!annotationId) return;
         // 高亮块
         highlightState.highlightBlock(blockId);
         publishAnnotationInteractionPerf({
           kind: 'annotation-click',
           blockId,
-          hadExistingAnnotations: false,
+          hadExistingAnnotations: blockAnnotations.length > 0,
           triggerMs: Math.round((nowMs() - triggerStartedAt) * 10) / 10,
           totalMs: Math.round((nowMs() - startedAt) * 10) / 10,
         });

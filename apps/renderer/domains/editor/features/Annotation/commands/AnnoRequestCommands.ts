@@ -1,27 +1,25 @@
-/**
- * 用户要给某段写批注（段落图标、段落菜单“添加批注”、快捷键）时的统一入口。
- *
- * 中文说明：三个入口原来各自判断“这段已经有批注就不新建”，快捷键还留着“以后聚焦到已有批注”的 TODO。
- * 现在规则只在这里：已有批注（含正在写的草稿）不重复新建——列模式下批注就在正文旁边，
- * 卡片模式下批注被收起，改为打开该段卡片；没有批注时新建草稿，卡片模式下草稿也在卡片里写。
- */
+import type { AnnotationTarget } from '../functions/resolveAnnotationTarget'
 
-export interface RequestBlockAnnotationInput {
-  readonly blockId: string
-  readonly getAnnotationsByBlockId: (blockId: string) => readonly unknown[]
+/**
+ * 用户要写批注（选中工具条、段落图标、段落菜单、快捷键、卡片里的“再写一条”）时的统一入口。
+ *
+ * 同一处可以有很多条批注，总是新写一条。正在写的那条先按“离开”收尾，写了一半的内容不丢；
+ * 卡片模式下批注被收起，所以写之前打开该段的卡片。
+ */
+export interface RequestAnnotationInput {
+  readonly target: AnnotationTarget
+  /** 收尾正在写的批注：有内容就保存，空的取消。 */
+  readonly settlePending: () => void
   /** 新建一条草稿（startCreatingAnnotation），返回草稿 ID，失败返回 null。 */
-  readonly createDraft: (blockId: string) => Promise<string | null>
+  readonly createDraft: (target: AnnotationTarget) => Promise<string | null>
   /** 卡片模式下打开某段卡片；列模式下不做事（由批注摆法状态决定）。 */
   readonly revealBlock: (blockId: string) => void
 }
 
-/** 返回新建草稿的 ID；没有新建（已有批注或创建失败）时返回 null。 */
-export async function requestBlockAnnotation(input: RequestBlockAnnotationInput): Promise<string | null> {
-  if (input.getAnnotationsByBlockId(input.blockId).length > 0) {
-    input.revealBlock(input.blockId)
-    return null
-  }
-  const annotationId = await input.createDraft(input.blockId)
-  if (annotationId) input.revealBlock(input.blockId)
+/** 返回新建草稿的 ID；创建失败时返回 null。 */
+export async function requestAnnotation(input: RequestAnnotationInput): Promise<string | null> {
+  input.settlePending()
+  const annotationId = await input.createDraft(input.target)
+  if (annotationId) input.revealBlock(input.target.blockId)
   return annotationId
 }

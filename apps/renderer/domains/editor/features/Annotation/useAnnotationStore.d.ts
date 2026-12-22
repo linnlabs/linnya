@@ -8,6 +8,8 @@ type Annotation = Omit<MarkdownAnnotation, 'state'> & {
   blockId: string
   state: MarkdownAnnotation['state'] | 'creating' | 'editing'
   draftContent?: string
+  /** 原文在正文里找不到了，批注退回整段；只有带原文的批注才有。 */
+  quoteChanged?: boolean
   position: { top: number; left: number }
 }
 type AnnotationInput = Pick<Annotation, 'blockId' | 'content'> &

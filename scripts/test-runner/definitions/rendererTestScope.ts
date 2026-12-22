@@ -42,6 +42,7 @@ export const RENDERER_HOST_INTEGRATION_TESTS = [
   'apps/renderer/domains/editor/blocks/ChartBlock/functions/chartBlockTransactions.test.ts',
   'apps/renderer/domains/editor/blocks/ChartBlock/functions/collectRemovedChartBlockIds.test.ts',
   'apps/renderer/domains/editor/features/Annotation/functions/annotationDocumentState.test.ts',
+  'apps/renderer/domains/editor/features/Annotation/functions/resolveAnnotationTarget.test.ts',
   'apps/renderer/domains/editor/features/FindReplace/plugin/findReplacePlugin.test.js',
   'apps/renderer/domains/editor/features/Revision/utils/diffApplier.spec.ts',
   'apps/renderer/domains/editor/features/citation/__tests__/bibliographyAutoMaintain.spec.ts',
