@@ -6,7 +6,7 @@ import type {
   BaseView,
   BaseViewOrder,
 } from '@plugin/base/shared';
-import { useHoverTooltipService } from '@linnya/renderer-ui';
+import { isModalOverlayOpen, useHoverTooltipService } from '@linnya/renderer-ui';
 import { computed, onDeactivated } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
@@ -268,7 +268,8 @@ const {
 
 
 function onGridRootKeydown(event: KeyboardEvent): void {
-  if (event.defaultPrevented) return;
+  // 看大图时焦点还在缩略图上，按键先冒泡到这里。Esc 归大图用来关闭，不能顺带清掉选中的格子。
+  if (event.defaultPrevented || isModalOverlayOpen()) return;
   if (
     event.key === 'Escape' &&
     !event.metaKey &&

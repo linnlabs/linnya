@@ -231,6 +231,20 @@ describe('BaseGrid interactive cell buttons and links move selection and DOM foc
       expect(cell('c_img').dataset.selected).toBe('true');
       expect(document.body.querySelector('[data-floating-editor="true"]')).toBeNull();
 
+      // 看大图时按 Esc 只关大图，焦点仍在缩略图上，选中的格子不能跟着被清掉
+      previewBtn.focus();
+      previewBtn.click();
+      await vi.waitFor(() => {
+        expect(document.body.querySelector('.image-preview-modal')).not.toBeNull();
+      });
+      previewBtn.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      );
+      await vi.waitFor(() => {
+        expect(document.body.querySelector('.image-preview-modal')).toBeNull();
+      });
+      expect(cell('c_img').dataset.selected).toBe('true');
+
       // 6. 点网址链接：先移选区到网址格，再打开外部链接
       const urlLink = cell('c_url').querySelector<HTMLAnchorElement>('[data-cell-link="true"]')!;
       urlLink.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }));
