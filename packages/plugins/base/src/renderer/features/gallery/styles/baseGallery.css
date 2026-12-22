@@ -4,6 +4,8 @@
 
 .base-gallery {
   position: relative;
+  /* 根元素承载工具条撤销后的内容焦点，不显示焦点框。 */
+  outline: none;
   display: flex;
   flex-direction: column;
   width: 100%;

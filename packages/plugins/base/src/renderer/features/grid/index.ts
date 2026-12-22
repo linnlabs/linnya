@@ -50,6 +50,10 @@ export {
   type CreateTableRowInput,
 } from './orchestration/createTableRow';
 export { useGridStatistics } from './orchestration/useGridStatistics';
+export {
+  resolveManualPredecessor,
+  type ResolveManualPredecessorOptions,
+} from './orchestration/resolveManualPredecessor';
 export type { GridStatisticsSnapshot, UseGridStatisticsOptions } from './orchestration/useGridStatistics';
 export {
   TASK_MESSAGES_EN,

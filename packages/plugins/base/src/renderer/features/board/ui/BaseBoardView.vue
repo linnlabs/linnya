@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
-import { isEditableEventTarget } from '../../../shared/functions/isEditableEventTarget';
+import { handleTableShortcut } from '../../../shared/functions/handleTableShortcut';
 import type { BaseWindowRow } from '@plugin/base/shared';
 import {
   BOARD_CLASSES,
@@ -102,6 +102,27 @@ function tBoard(
   params?: Readonly<Record<string, string | number>>
 ): string {
   return formatBoardMessage(props.translate, key, params);
+}
+
+const rootRef = ref<HTMLElement | null>(null);
+
+function focusContent(): void {
+  rootRef.value?.focus({ preventScroll: true });
+}
+
+// 拖放结束只在焦点仍停在页面内容上时归还焦点；输入框和弹窗里的焦点不抢。
+function focusContentAfterDrag(): void {
+  if (typeof document === 'undefined') return;
+  const active = document.activeElement;
+  if (
+    active instanceof Element &&
+    active.closest(
+      'input, textarea, select, [contenteditable="true"], [contenteditable=""], [role="textbox"], dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]'
+    )
+  ) {
+    return;
+  }
+  focusContent();
 }
 
 const scrollHostRef = ref<HTMLElement | null>(null);
@@ -287,26 +308,11 @@ const boardFind = useGridFind({
 
 
 function onBoardRootKeydown(event: KeyboardEvent): void {
-  if (event.defaultPrevented) return;
-  const mod = event.metaKey || event.ctrlKey;
-  if (!mod || event.altKey) return;
-  const lowerKey = event.key.toLowerCase();
-  if (!event.shiftKey && lowerKey === 'f') {
-    event.preventDefault();
-    boardFind.openFind();
-    return;
-  }
-  if (isEditableEventTarget(event.target)) return;
-  if (lowerKey === 'z') {
-    event.preventDefault();
-    if (event.shiftKey) void undoHistory.redo();
-    else void undoHistory.undo();
-    return;
-  }
-  if (event.ctrlKey && !event.metaKey && !event.shiftKey && lowerKey === 'y') {
-    event.preventDefault();
-    void undoHistory.redo();
-  }
+  handleTableShortcut(event, {
+    openFind: boardFind.openFind,
+    undo: undoHistory.undo,
+    redo: undoHistory.redo,
+  });
 }
 
 const isFilteredEmptyBoard = computed(
@@ -364,6 +370,7 @@ const dragController = useBoardDrag({
   scrollHostRef,
   onUpdateScrollFades: updateScrollFades,
   onDrop: state => {
+    focusContentAfterDrag();
     const targetLane = runtime.lanes.value.find(l => l.keyId === state.dropLaneKeyId);
     if (!targetLane) return;
     void runtime.moveCardToLane({
@@ -772,6 +779,7 @@ const exposedHandle: BaseBoardExposedHandle = {
     return true;
   },
   cancelSyntheticDrag: () => dragController.cancelDrag(),
+  focusContent,
   getFindState: () => boardFind.state.value,
   openFind: boardFind.openFind,
   closeFind: boardFind.closeFind,
@@ -809,8 +817,10 @@ onBeforeUnmount(() => {
 
 <template>
   <section
+    ref="rootRef"
     class="base-board"
     role="region"
+    tabindex="-1"
     :aria-label="tBoard('base.board.aria')"
     data-base-board="true"
     @keydown="onBoardRootKeydown"

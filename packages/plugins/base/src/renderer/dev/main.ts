@@ -540,6 +540,7 @@ const DevGridApp = defineComponent({
       setFindQuery: text => boardRef.value?.setFindQuery(text),
       nextFindMatch: () => boardRef.value?.nextFindMatch(),
       prevFindMatch: () => boardRef.value?.prevFindMatch(),
+      focusContent: () => boardRef.value?.focusContent(),
       getUndoState: () =>
         boardRef.value?.getUndoState() ?? { canUndo: false, canRedo: false, busy: false },
       undo: () =>
@@ -571,6 +572,7 @@ const DevGridApp = defineComponent({
       setFindQuery: text => galleryRef.value?.setFindQuery(text),
       nextFindMatch: () => galleryRef.value?.nextFindMatch(),
       prevFindMatch: () => galleryRef.value?.prevFindMatch(),
+      focusContent: () => galleryRef.value?.focusContent(),
       getUndoState: () =>
         galleryRef.value?.getUndoState() ?? { canUndo: false, canRedo: false, busy: false },
       undo: () =>

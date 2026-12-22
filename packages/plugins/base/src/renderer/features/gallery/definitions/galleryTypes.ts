@@ -36,6 +36,7 @@ export interface BaseGalleryExposedHandle {
   setFindQuery(text: string): void;
   nextFindMatch(): void;
   prevFindMatch(): void;
+  focusContent(): void;
   getUndoState(): GridUndoToolbarState;
   undo(): Promise<TableUndoRunResult>;
   redo(): Promise<TableUndoRunResult>;

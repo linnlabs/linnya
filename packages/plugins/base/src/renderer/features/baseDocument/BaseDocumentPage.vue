@@ -42,7 +42,12 @@ const statusChangeTarget = computed(() => {
 });
 </script>
 <template>
-  <section v-if="projection" class="base-document" @mousedown.left.self="table?.dismissCellSelection()">
+  <section
+    v-if="projection"
+    class="base-document"
+    @mousedown.left.self="table?.dismissCellSelection()"
+    @keydown="table?.handleShortcut($event)"
+  >
     <header class="base-document__tabs" @mousedown.left.self="table?.dismissCellSelection()">
       <TableViewActions
         @mousedown.left.self="table?.dismissCellSelection()"

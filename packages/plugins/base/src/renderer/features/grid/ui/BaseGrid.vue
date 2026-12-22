@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { handleTableShortcut } from '../../../shared/functions/handleTableShortcut';
 import { isEditableEventTarget } from '../../../shared/functions/isEditableEventTarget';
 import type {
   BaseRecoverableGenerationBatch,
@@ -288,29 +289,15 @@ function onGridRootKeydown(event: KeyboardEvent): void {
     }
     return;
   }
-  const mod = event.metaKey || event.ctrlKey;
-  if (!mod || event.altKey) return;
-  const lowerKey = event.key.toLowerCase();
-
-  if (!event.shiftKey && lowerKey === 'f') {
-    event.preventDefault();
-    gridFind.openFind();
-    return;
-  }
-
-  if (isEditableEventTarget(event.target) || editController.session.value !== null) {
-    return;
-  }
-  if (lowerKey === 'z') {
-    event.preventDefault();
-    if (event.shiftKey) void undoHistory.redo();
-    else void undoHistory.undo();
-    return;
-  }
-  if (event.ctrlKey && !event.metaKey && !event.shiftKey && lowerKey === 'y') {
-    event.preventDefault();
-    void undoHistory.redo();
-  }
+  // 选项、日期等浮层编辑时焦点不一定在输入框里，这时的撤销不能动整张表。
+  const unlessEditing = (action: () => Promise<unknown>) => () => {
+    if (editController.session.value === null) void action();
+  };
+  handleTableShortcut(event, {
+    openFind: gridFind.openFind,
+    undo: unlessEditing(undoHistory.undo),
+    redo: unlessEditing(undoHistory.redo),
+  });
 }
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {

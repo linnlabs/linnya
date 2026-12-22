@@ -26,6 +26,7 @@ import {
 import type { GridGroupSection } from '../functions/gridGrouping';
 import { formatGridWriteFailure } from '../functions/writeFailures';
 import { createTableRow } from './createTableRow';
+import { resolveManualPredecessor } from './resolveManualPredecessor';
 import {
   useGridColumnLayoutOps,
   type ColumnDragState,
@@ -69,6 +70,7 @@ export interface GridStructureOpsOptions {
   readonly refreshWindow: () => void;
   readonly getGroupReorderScope?: (rowIndex: number) => GroupReorderScope | undefined;
   readonly beginRowMove?: (plan: GridRowMove) => ((confirmed: boolean) => void) | false | undefined;
+  readonly focusContent: () => void;
   readonly focusRowById: (rowId: string) => Promise<void>;
   readonly openRowDetail?: (rowId: string) => void;
   readonly onRowAdded?: (row: { readonly rowId: string; readonly version: number }) => void;
@@ -188,20 +190,6 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     if (cached) return cached.rowId;
     const fetched = await resolveRowSnapshotsForRange(rowIndex, rowIndex, scope);
     return fetched?.[0]?.rowId ?? null;
-  }
-
-  async function resolveManualPredecessor(rowId: string): Promise<string | null> {
-    // 组头不是记录。移到组首时，从手动顺序查询组首记录的真实前一行。
-    const index = await options.source.value.locate({
-      containerId: options.containerId.value,
-      filter: options.filter.value,
-      sorts: options.sorts.value,
-    }, rowId);
-    if (index === null) throw new Error(formatGridMessage(getTranslate(), 'base.grid.row.reorderResolveFailed'));
-    if (index === 0) return null;
-    const rows = await resolveRowSnapshotsForRange(index - 1, index - 1, undefined, false);
-    if (!rows?.[0]) throw new Error(formatGridMessage(getTranslate(), 'base.grid.row.reorderResolveFailed'));
-    return rows[0].rowId;
   }
 
   // ---------- 新增一行（在指定行或当前行下方）----------
@@ -574,11 +562,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     reordering = true;
     try {
       const atGroupStart = groupStart !== undefined && plan.afterRowIndex === groupStart - 1;
-      [initialAfterRowId, previousAfterRowId] = await Promise.all([
-        atGroupStart ? resolveSingleRowId(groupStart, scope) : resolveSingleRowId(plan.afterRowIndex, scope),
-        moveStart === groupStart ? Promise.resolve(movingRows[0].rowId) :
-          resolveSingleRowId(moveStart > 0 ? moveStart - 1 : null, scope),
-      ]);
+      initialAfterRowId = await resolveSingleRowId(atGroupStart ? groupStart : plan.afterRowIndex, scope);
       if (plan.afterRowIndex !== null && initialAfterRowId === null) {
         throw new Error(formatGridMessage(translate, 'base.grid.row.reorderResolveFailed'));
       }
@@ -587,8 +571,16 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
       });
       if (pendingMove === false) return false;
       finish = pendingMove;
-      if (atGroupStart && initialAfterRowId) initialAfterRowId = await resolveManualPredecessor(initialAfterRowId);
-      if (moveStart === groupStart && previousAfterRowId) previousAfterRowId = await resolveManualPredecessor(previousAfterRowId);
+      const resolvePredecessor = (rowId: string) =>
+        resolveManualPredecessor({
+          source: options.source.value,
+          containerId: options.containerId.value,
+          columnId: options.allColumnIds.value[0],
+          rowId,
+          translate,
+        });
+      if (atGroupStart && initialAfterRowId) initialAfterRowId = await resolvePredecessor(initialAfterRowId);
+      previousAfterRowId = await resolvePredecessor(movingRows[0].rowId);
       const receipt = operations.moveRows
         ? await operations.moveRows({
             containerId: options.containerId.value,
@@ -718,6 +710,8 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     if (press.startedDrag) {
       const active = rowDrag.value;
       rowDrag.value = null;
+      // 拖动不会移动焦点：之前若停在别处，接着按撤销就到不了表格。
+      options.focusContent();
       if (active && active.targetRowIndex !== null) {
         void reorderRowsByIndices(active.draggedRowIndex, active.targetRowIndex, active.placement);
       }
