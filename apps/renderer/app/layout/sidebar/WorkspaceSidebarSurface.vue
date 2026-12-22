@@ -158,7 +158,6 @@ import { startProjectPlanningConversation } from '@/app/layout/orchestration/sta
 import { useHistoryList } from '@/domains/conversation/history/list';
 import { useFileStore } from '@/app/active-document';
 import { useNotificationStore } from '@/app/notification';
-import { saveDeactivateThen } from '@/domains/workspace/services/file-manager/index';
 import { useLocalizedCreatableDocumentTypes } from '@/app/plugins/ui/useDocumentTypePresentation';
 import { getDocumentTypeByNodeType, getDocumentActionMenuByActiveType } from '@/app/plugins/registry';
 import { freezeWorkspaceDocumentActionContext } from '@/app/plugins/orchestration/workspaceDocumentActionContext';
@@ -506,11 +505,6 @@ const ensureProjectHistoryReadyForDrawer = async (projectId) => {
   await readyPromise;
 };
 
-const ensureViewSwitchSafety = async () => {
-  // 中文说明：必须作为单个编排任务执行，避免 requestSave/deactivate 被其他任务插队打断。
-  await saveDeactivateThen(async () => {}, { throwOnSaveFailure: true });
-};
-
 const rememberExpandedProject = (projectId) => {
   projectExpansionStore.expandProject(projectId);
 };
@@ -547,9 +541,9 @@ const handleProjectConversationPrefetch = (projectId) => {
 
 const handleOpenProject = async (projectId) => {
   try {
-    await openProjectWorkspaceFromSidebar(projectId);
-    emit('set-sidebar-nav', 'project');
-    return true;
+    const opened = await openProjectWorkspaceFromSidebar(projectId);
+    if (opened) emit('set-sidebar-nav', 'project');
+    return opened;
   } catch (error) {
     console.warn('[WorkspaceSidebarSurface] 打开项目态已取消：', error);
     return false;
@@ -559,7 +553,6 @@ const handleOpenProject = async (projectId) => {
 const handleOpenProjectOverview = async (projectId) => {
   if (!projectsStore.projects.some((item) => item.id === projectId)) return;
   try {
-    await ensureViewSwitchSafety();
     await getWorkspaceNavigationPort().openProjectOverview(projectId);
     rememberExpandedProject(projectId);
   } catch (error) {
@@ -569,7 +562,6 @@ const handleOpenProjectOverview = async (projectId) => {
 
 const handleOpenScheduledTasks = async (projectId) => {
   try {
-    await ensureViewSwitchSafety();
     await getWorkspaceNavigationPort().openScheduledTasks({ projectId });
   } catch (error) {
     console.warn('[WorkspaceSidebarSurface] 打开定时任务已取消：', error);
@@ -605,27 +597,18 @@ const handleProjectCreateSelection = async (value) => {
   }
 };
 
+// 当前项目随导航范围同步；点击后又去了别处时，不能在这里改回点过的项目。
 const handleProjectConversationSelected = (projectId) => {
-  projectsStore.markActiveProject(projectId);
   rememberExpandedProject(projectId);
 };
 
-const handleKnowledgeBaseClick = async () => {
-  try {
-    await ensureViewSwitchSafety();
-    emit('knowledge-base-click');
-  } catch (error) {
-    console.warn('[WorkspaceSidebarSurface] 切换知识库已取消：', error);
-  }
+// 保存和收起当前文档由导航入口负责；这里先停用一次，会在改点别处时留下没有会话的编辑器。
+const handleKnowledgeBaseClick = () => {
+  emit('knowledge-base-click');
 };
 
-const handlePluginStoreClick = async () => {
-  try {
-    await ensureViewSwitchSafety();
-    emit('plugin-store-click');
-  } catch (error) {
-    console.warn('[WorkspaceSidebarSurface] 切换插件页已取消：', error);
-  }
+const handlePluginStoreClick = () => {
+  emit('plugin-store-click');
 };
 
 const handleCreateFile = async (payload) => {
