@@ -256,6 +256,8 @@
 /* 标题位置直接输入名称，去掉默认输入框底色与内边距。 */
 .custom-agent-editor .custom-agent-editor__name-field input.custom-agent-editor__name-input:not(:disabled) {
   height: auto;
+  /* 抵消输入框自带的 1px 透明边框，名称与下面的创建信息左对齐，切到历史版本时也不挪位。 */
+  margin: -1px;
   padding: 0;
   border-color: transparent;
   background: transparent;
@@ -488,6 +490,10 @@
   gap: var(--space-2);
 }
 
+.custom-agent-rename-modal__actions {
+  justify-content: flex-end;
+}
+
 /* ---------- 历史版本只读查看 ---------- */
 
 .custom-agent-history__name {
@@ -499,8 +505,9 @@
 }
 
 .custom-agent-history__readonly-box {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-lg);
+  /* 与编辑页文本框的文字起点、圆角一致，切换时正文不挪位。 */
+  padding: var(--space-2) var(--space-2-5);
+  border-radius: var(--radius-sm);
   background: var(--color-bg-subtle);
   color: var(--color-text-primary);
   font-size: var(--font-size-prose);

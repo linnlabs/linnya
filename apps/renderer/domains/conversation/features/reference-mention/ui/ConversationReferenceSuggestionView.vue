@@ -76,6 +76,7 @@ function mapMenuNodesToSelectOptions(nodes: readonly ConversationMentionMenuNode
         value: node.key,
         text: node.label,
         iconComponent: FolderIcon,
+        iconClassName: 'conversation-mention-menu__folder',
         children: mapMenuNodesToSelectOptions(node.children),
       };
     }

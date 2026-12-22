@@ -6,6 +6,7 @@ export {
   type UserAgentLookup,
   type UserAgentProjectSummary,
 } from './definitions/userAgentDirectory';
+export { createGlyphAvatarIcon } from './functions/createGlyphAvatarIcon';
 export { createUserAgentAvatarIcon } from './functions/createUserAgentAvatarIcon';
 export { findUserAgent } from './functions/findUserAgent';
 export { groupUserAgentsByProject } from './functions/groupUserAgentsByProject';

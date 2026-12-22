@@ -107,13 +107,7 @@
           class="custom-agent-row custom-agent-row--builtin"
           data-testid="custom-agent-builtin-row"
         >
-          <span
-            class="entity-avatar entity-avatar--gray"
-            :style="builtinAvatarStyle"
-            aria-hidden="true"
-          >
-            <component :is="builtin.iconComponent" v-if="builtin.iconComponent" class="entity-avatar__glyph" />
-          </span>
+          <EntityGlyphAvatar :glyph="builtin.iconComponent" :size="36" />
           <span class="custom-agent-row__main">
             <span class="custom-agent-row__name">{{ builtin.name }}</span>
             <span class="custom-agent-row__desc">{{ builtin.description }}</span>
@@ -135,7 +129,7 @@ import {
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { AddIcon } from '@linnya/renderer-ui/icons';
-import { computeEntityAvatarGeometry } from '@/domains/icon-library';
+import { EntityGlyphAvatar } from '@/domains/icon-library';
 import type { BuiltinAgentSummary } from '../definitions/customAgentDraft';
 import { ALL_PROJECTS_FILTER, filterCustomAgentsByProject } from '../functions/customAgentFilters';
 import type { CustomAgentDeletedItem } from '../orchestration/useRecentlyDeletedCustomAgents';
@@ -184,11 +178,4 @@ const projectNameById = computed(() => new Map(props.projects.map(project => [pr
 function resolveProjectName(projectId: string): string | null {
   return projectNameById.value.get(projectId) ?? null;
 }
-
-const builtinAvatarGeometry = computeEntityAvatarGeometry(36);
-const builtinAvatarStyle: Record<string, string> = {
-  '--entity-avatar-size': `${builtinAvatarGeometry.size}px`,
-  '--entity-avatar-radius': `${builtinAvatarGeometry.radius}px`,
-  '--entity-avatar-glyph-size': `${builtinAvatarGeometry.glyphSize}px`,
-};
 </script>

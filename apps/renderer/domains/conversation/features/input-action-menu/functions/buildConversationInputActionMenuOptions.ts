@@ -53,6 +53,7 @@ export function buildConversationInputActionMenuOptions(
           value: 'agents:other-projects',
           text: input.otherProjectsSubmenuLabel,
           iconComponent: input.otherProjectsIconComponent,
+          iconClassName: 'input-action-menu-option-folder',
           children: otherProjectsChildren,
         }]
       : []),

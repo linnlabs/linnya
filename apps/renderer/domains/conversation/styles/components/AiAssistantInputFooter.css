@@ -145,8 +145,8 @@
 }
 
 .ai-assistant-input-footer__input-action-menu-wrapper .input-action-menu-submenu {
-  min-width: calc(var(--space-10) * 7);
-  max-width: min(calc(var(--space-10) * 9), calc(100vw - var(--space-4)));
+  min-width: 180px;
+  max-width: min(260px, calc(100vw - var(--space-4)));
 }
 
 .ai-assistant-input-footer__input-action-menu-wrapper .input-action-menu-submenu .input-action-menu-option-label {
@@ -499,11 +499,17 @@
   color: var(--color-warning-text);
 }
 
-/* “+”菜单里的用户 Agent 行使用 20px 头像。 */
+/* “+”菜单里的 Agent 行使用 20px 头像。 */
 .input-action-menu-options .input-action-menu-option-avatar,
+.input-action-menu-options .input-action-menu-option-folder,
 .input-action-menu-submenu .input-action-menu-option-avatar {
   width: 20px;
   height: 20px;
+}
+
+/* 文件夹图形仍是 16px，外面补到头像的 20px，文字才和上面的 Agent 名字对齐。 */
+.input-action-menu-options .input-action-menu-option-folder {
+  padding: var(--space-0-5);
 }
 
 .input-action-menu-options .input-action-menu-option,

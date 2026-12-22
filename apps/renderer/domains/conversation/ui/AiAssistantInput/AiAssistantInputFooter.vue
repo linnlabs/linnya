@@ -196,6 +196,7 @@ import {
   type FixedAgentModelState,
 } from '../../features/agent-choice';
 import {
+  createGlyphAvatarIcon,
   createUserAgentAvatarIcon,
   findUserAgentDirectoryPort,
   groupUserAgentsByProject,
@@ -327,7 +328,8 @@ const inputActionMenuOptions = computed<ConversationInputActionMenuOption[]>(() 
       id: choice.id,
       label: choice.menuText,
       disabled: choice.disabled === true || props.activeAgentChoiceId === choice.id,
-      iconComponent: choice.iconComponent,
+      iconComponent: choice.iconComponent ? createGlyphAvatarIcon(choice.iconComponent) : undefined,
+      iconClassName: 'input-action-menu-option-avatar',
     }));
 
   const otherProjectGroups = groupedUserChoices.otherProjects.map(group => ({

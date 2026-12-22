@@ -35,6 +35,7 @@
 
     <template #footer>
       <ActionButtons
+        class="custom-agent-rename-modal__actions"
         :primary-action-text="modal?.submitting
           ? customAgentMessage('customAgents.deleted.restoring')
           : customAgentMessage('customAgents.deleted.renameConfirm')"

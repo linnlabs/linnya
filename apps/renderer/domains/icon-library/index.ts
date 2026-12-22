@@ -1,7 +1,6 @@
 import { defineAsyncComponent } from 'vue';
 
 export { iconLibraryClient } from './adapters/iconLibraryClient';
-export { computeEntityAvatarGeometry, countAvatarGraphemes, type EntityAvatarGeometry } from './functions/entityAvatarGeometry';
 export {
   formatIconImportFailureSummary,
   resolveIconLibraryFailureMessage,
@@ -33,5 +32,6 @@ export {
   type IconLibraryCollectionDeps,
 } from './orchestration/useIconLibraryCollection';
 export { default as EntityAvatar } from './ui/EntityAvatar.vue';
+export { default as EntityGlyphAvatar } from './ui/EntityGlyphAvatar.vue';
 /** 选图标浮层按需异步加载，不进入应用首屏 bundle。 */
 export const EntityIconPicker = defineAsyncComponent(() => import('./ui/EntityIconPicker.vue'));
