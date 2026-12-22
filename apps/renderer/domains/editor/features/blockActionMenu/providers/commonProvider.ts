@@ -107,7 +107,7 @@ const duplicateBlock = (ctx: BlockMenuContext) => {
     editor.view.someProp('transformPasted', (transform) => {
       duplicatedSlice = transform(duplicatedSlice, editor.view, false);
     });
-    duplicatedSlice = remapPastedAnnotations(duplicatedSlice);
+    duplicatedSlice = remapPastedAnnotations(duplicatedSlice, editor.state);
 
     // 计算插入位置（当前块后面）
     const insertPos = pos + node.nodeSize;

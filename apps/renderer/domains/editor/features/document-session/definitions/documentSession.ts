@@ -13,6 +13,8 @@ export interface MarkdownDocumentSessionPorts {
   readonly reportError: (error: unknown, operation: 'commit' | 'refresh') => void;
   readonly onOperationSucceeded?: (operation: 'commit' | 'refresh' | 'save') => void;
   readonly onSnapshotInstalled?: () => void;
+  /** 用户改了评论：立即落库，不等自动保存的间隔。 */
+  readonly saveComments?: () => void;
   readonly loadBaseline?: (document: ProseMirrorNode, context: MarkdownBaselineLoadContext) => void;
 }
 
@@ -28,6 +30,7 @@ export interface MarkdownDocumentSession {
   readonly reportError: MarkdownDocumentSessionPorts['reportError'];
   readonly onOperationSucceeded?: MarkdownDocumentSessionPorts['onOperationSucceeded'];
   readonly onSnapshotInstalled: () => void;
+  readonly saveComments?: () => void;
   readonly loadBaseline: (document: ProseMirrorNode, context: MarkdownBaselineLoadContext) => void;
   snapshot: MarkdownSessionSnapshot | null;
 }

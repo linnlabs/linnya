@@ -22,7 +22,7 @@ vi.hoisted(() => {
   // jsdom 没有排版：点击时表格插件会按坐标找单元格，这里没有命中。
   Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => null })
 })
-const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), dirty: vi.fn(), report: vi.fn() }))
+const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), dirty: vi.fn(), report: vi.fn(), saveComments: vi.fn() }))
 vi.mock('@/shared/ipc/workspaceGateway', () => ({
   workspaceGateway: { 'read-document': mocks.read, 'commit-markdown-revision': mocks.commit },
 }))
@@ -35,9 +35,12 @@ vi.mock('../../services/markdownRuntime/parser', async () => {
   return { parseMarkdownToBlockEvents: parse }
 })
 
+import { useDocumentComments, type DocumentCommentsController } from '@/domains/comments'
 import { getAllExtensions } from '../../core/extensionRegistry'
+import { INTERNAL_SLICE_MIME } from '../../extensions/clipboard/definitions/internalClipboard'
+import { handleInternalSlicePaste } from '../../extensions/clipboard/orchestration/handleInternalSlicePaste'
 import {
-  beginMarkdownDocumentSession, loadMarkdownDocumentSession, saveMarkdownDocumentSession, syncMarkdownDocumentSession,
+  beginMarkdownDocumentSession, closeMarkdownDocumentSession, loadMarkdownDocumentSession, saveMarkdownDocumentSession, syncMarkdownDocumentSession,
 } from '../document-session'
 import { useRevisionStore } from '../Revision/runtime'
 import { setupBlockEventHandler } from './BlockEventHandler'
@@ -94,7 +97,7 @@ async function openDocument(texts: readonly string[], annotations: Record<number
     const store = useAnnotationStore({ editor })
     mocks.read.mockResolvedValueOnce({ success: true, data: saved })
     const session = beginMarkdownDocumentSession(editor, 'doc', {
-      setDirty: mocks.dirty, reportError: mocks.report, onSnapshotInstalled: () => store.loadAnnotations(),
+      setDirty: mocks.dirty, reportError: mocks.report, saveComments: mocks.saveComments, onSnapshotInstalled: () => store.loadAnnotations(),
     })
     await loadMarkdownDocumentSession(editor, session)
     store.initialize()
@@ -541,5 +544,181 @@ describe('待审修订', () => {
     await useRevisionStore(page.editor).acceptSingleRevision('b0', from, from + 2)
     expect(storedQuote(page.saved().content, page.editor, 'number')).toMatchObject({ text: '50', start: 8, before: '今年预算总额为 ' })
     expect(pointed(page.editor, 'number')).toBe('50')
+  })
+})
+
+function commentsOf(documentId = 'doc'): DocumentCommentsController {
+  const controller = useDocumentComments(documentId).value
+  if (!controller) throw new Error(`没有登记评论：${documentId}`)
+  return controller
+}
+const bodies = () => commentsOf().threads.value.map(thread => [thread.body, ...thread.replies.map(reply => reply.body)].join('/'))
+const replied = (annotation: MarkdownAnnotation, ...contents: string[]): MarkdownAnnotation => ({
+  ...annotation,
+  replies: contents.map(content => ({ id: `r-${content}`, content, author: 'User', createdAt: timestamp, meta: { source: 'manual' } })),
+})
+
+describe('编辑器提供的评论', () => {
+  it('列出全部讨论，按文字先后排，写明原文还在不在；打字不影响别的段落，没有变化时不更新', async () => {
+    const { editor, type, positionOf, remove } = await openDocument(PLAN, {
+      0: [on('late', PLAN, 0, '市政'), manual('whole'), on('early', PLAN, 0, '总额')],
+      2: [{ ...on('done', PLAN, 2, '三个月'), state: 'resolved', resolvedAt: timestamp }],
+    })
+    const comments = commentsOf()
+    const before = comments.threads.value
+    expect(before.map(thread => [thread.id, thread.anchor, thread.target.excerpt, thread.resolvedAt !== null])).toEqual([
+      ['whole', 'current', PLAN[0], false], ['early', 'current', '总额', false],
+      ['late', 'current', '市政', false], ['done', 'current', '三个月', true],
+    ])
+
+    type('先行', positionOf('随后'))
+    expect(comments.threads.value).toBe(before)
+    remove('市政')
+    // 原文没有了就退回整段，和这一段的整段评论一样排在最前。
+    expect(comments.threads.value.map(thread => [thread.id, thread.anchor]))
+      .toEqual([['late', 'changed'], ['whole', 'current'], ['early', 'current'], ['done', 'current']])
+    expect(comments.threads.value[2]).toBe(before[1])
+    expect(comments.threads.value[3]).toBe(before[3])
+    editor.commands.undo()
+    expect(comments.threads.value).toEqual(before)
+  })
+
+  it('新增、回复、修改、标为已解决都写进正文并立即保存，撤销只退回打的字', async () => {
+    const { editor, type, positionOf } = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
+    const comments = commentsOf()
+    type('今年', positionOf('预算'))
+    mocks.saveComments.mockClear()
+    expect(await comments.create({ part: 'b1', quote: on('x', PLAN, 1, '南段').quote ?? null, body: ' 南段何时开工 ' })).toEqual({ ok: true })
+    expect(await comments.reply('a', '已核对')).toEqual({ ok: true })
+    const replyId = comments.threads.value[0].replies[0].id
+    expect(await comments.edit(replyId, '已经核对过')).toEqual({ ok: true })
+    expect(await comments.setResolved(['a'], true)).toEqual({ ok: true })
+    expect(mocks.saveComments).toHaveBeenCalledTimes(4)
+
+    editor.commands.undo()
+    expect(editor.state.doc.child(0).textContent).toBe(PLAN[0])
+    expect(bodies()).toEqual(['批注 a/已经核对过', '南段何时开工'])
+    expect(comments.threads.value[0].resolvedAt).not.toBeNull()
+    editor.commands.redo()
+    expect(editor.state.doc.child(0).textContent).toBe(`今年${PLAN[0]}`)
+    expect(bodies()).toEqual(['批注 a/已经核对过', '南段何时开工'])
+
+    expect(await comments.create({ part: 'gone', quote: null, body: '没有这一段' })).toEqual({ ok: false, code: 'part_not_found' })
+    expect(await comments.create({ part: 'b2', quote: on('x', PLAN, 1, '南段').quote ?? null, body: '不在这一段' }))
+      .toEqual({ ok: false, code: 'quote_not_found' })
+    expect(await comments.setResolved(['a', 'gone'], false)).toEqual({ ok: false, code: 'comment_not_found' })
+    expect(comments.threads.value[0].resolvedAt).not.toBeNull()
+  })
+
+  it('合段以后写的评论和回复，撤销合段时留着，说的是哪一段的字就回哪一段；合段后删掉的不复活', async () => {
+    const { editor, cursor, positionOf } = await openDocument(PLAN, {
+      0: [on('a', PLAN, 0, '五十万元')], 1: [on('b', PLAN, 1, '北段'), on('gone', PLAN, 1, '施工')],
+    })
+    const comments = commentsOf()
+    cursor(positionOf('北段先行'))
+    press(editor, 'Backspace')
+    expect(editor.state.doc.childCount).toBe(2)
+    const joined = [`${PLAN[0]}${PLAN[1]}`]
+    await comments.create({ part: 'b0', quote: on('x', joined, 0, '市政').quote ?? null, body: '前一段的' })
+    await comments.create({ part: 'b0', quote: on('x', joined, 0, '南段').quote ?? null, body: '后一段的' })
+    await comments.reply('b', '合段后回复')
+    await comments.remove('gone')
+
+    editor.commands.undo()
+    expect(editor.state.doc.childCount).toBe(3)
+    expect(comments.threads.value.map(thread => [thread.target.part, thread.body, thread.replies.length, thread.anchor])).toEqual([
+      ['b0', '批注 a', 0, 'current'], ['b0', '前一段的', 0, 'current'],
+      ['b1', '批注 b', 1, 'current'], ['b1', '后一段的', 0, 'current'],
+    ])
+    editor.commands.redo()
+    expect(editor.state.doc.childCount).toBe(2)
+    expect(bodies()).toEqual(['批注 a', '前一段的', '批注 b/合段后回复', '后一段的'])
+  })
+
+  it('删掉整段再撤销，评论跟着回来；整段删除前后写的评论都不丢', async () => {
+    const { editor } = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
+    await commentsOf().reply('a', '删之前')
+    editor.view.dispatch(closeHistory(editor.state.tr).delete(0, editor.state.doc.child(0).nodeSize))
+    expect(bodies()).toEqual([])
+    await commentsOf().create({ part: 'b2', quote: null, body: '删之后写在别处' })
+    editor.commands.undo()
+    expect(bodies()).toEqual(['批注 a/删之前', '删之后写在别处'])
+  })
+
+  it('删除后撤回，整条和一条回复都回到原来的位置；段落换了也跟着字走，已经没有地方放时说明原因', async () => {
+    const { editor, cursor, positionOf } = await openDocument(PLAN, {
+      0: [replied(manual('one'), '甲', '乙', '丙'), manual('two'), manual('three')], 1: [on('b', PLAN, 1, '南段'), manual('lost')],
+    })
+    const comments = commentsOf()
+    const original = bodies()
+    await comments.remove('two')
+    await comments.remove('r-乙')
+    expect(bodies()).toEqual(['批注 one/甲/丙', '批注 three', '批注 lost', '批注 b'])
+    expect(await comments.restore('r-乙')).toEqual({ ok: true })
+    expect(await comments.restore('two')).toEqual({ ok: true })
+    expect(bodies()).toEqual(original)
+    expect(readAnnotationsFromDocument(editor.state.doc).slice(0, 3).map(annotation => annotation.id)).toEqual(['one', 'two', 'three'])
+    expect(await comments.restore('two')).toEqual({ ok: false, code: 'comment_not_found' })
+
+    await comments.remove('b')
+    await comments.remove('lost')
+    cursor(positionOf('北段先行'))
+    press(editor, 'Backspace')
+    expect(await comments.restore('b')).toEqual({ ok: true })
+    expect(comments.threads.value.find(thread => thread.id === 'b')).toMatchObject({ anchor: 'current', target: { part: 'b0' } })
+    expect(await comments.restore('lost')).toEqual({ ok: false, code: 'part_not_found' })
+  })
+
+  it('远端更新重装正文后，正在看的那一条和撤回仍可用', async () => {
+    const page = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元'), on('b', PLAN, 0, '市政')] })
+    const comments = commentsOf()
+    comments.activeThreadId.value = 'a'
+    await comments.remove('b')
+    await page.save()
+    page.setSaved({ content: documentOf([PLAN[0], PLAN[1], '工期改为四个月。'], { 0: [on('a', PLAN, 0, '五十万元')] }), versionNumber: 9 })
+    await page.sync()
+    expect(page.editor.state.doc.child(2).textContent).toBe('工期改为四个月。')
+    expect(commentsOf()).toBe(comments)
+    expect(comments.activeThreadId.value).toBe('a')
+    expect(await comments.restore('b')).toEqual({ ok: true })
+    expect(comments.threads.value.map(thread => thread.id)).toEqual(['a', 'b'])
+  })
+
+  it('换到别的文档以后，旧接口不再登记，拿着它也写不进新文档', async () => {
+    const { editor } = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
+    const previous = commentsOf()
+    await previous.remove('a')
+    const next = beginMarkdownDocumentSession(editor, 'next', { setDirty: mocks.dirty, reportError: mocks.report })
+    expect(useDocumentComments('doc').value).toBeNull()
+    mocks.read.mockResolvedValueOnce({ success: true, data: { content: documentOf(PLAN, { 1: [manual('n')] }), pendingRevisions: [], versionNumber: 1 } })
+    await loadMarkdownDocumentSession(editor, next)
+    const loaded = editor.state.doc
+    for (const result of [previous.restore('a'), previous.reply('n', '写错地方'), previous.create({ part: 'b0', quote: null, body: '写错地方' })]) {
+      expect(await result).toEqual({ ok: false, code: 'document_not_found' })
+    }
+    expect(await previous.reveal('n')).toBe(false)
+    expect(editor.state.doc).toBe(loaded)
+    expect(commentsOf('next').threads.value.map(thread => thread.id)).toEqual(['n'])
+    await closeMarkdownDocumentSession(editor, 'next')
+    expect(useDocumentComments('next').value).toBeNull()
+  })
+
+  it('剪走再粘贴是搬动，评论和回复编号不变；再贴一次或复制出来的是副本，换新编号', async () => {
+    const { editor } = await openDocument(PLAN, { 0: [replied(on('a', PLAN, 0, '五十万元'), '甲')] })
+    const root = editor.state.doc.child(0)
+    const clipboard = JSON.stringify({ version: 1, slice: editor.state.doc.slice(0, root.nodeSize).toJSON() })
+    const paste = () => {
+      const event = new Event('paste')
+      Object.assign(event, { clipboardData: { getData: (type: string) => type === INTERNAL_SLICE_MIME ? clipboard : '' }, preventDefault: () => undefined })
+      expect(handleInternalSlicePaste(editor.view, event as ClipboardEvent)).toBe(true)
+    }
+    editor.view.dispatch(closeHistory(editor.state.tr).delete(0, root.nodeSize))
+    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)))
+    paste()
+    expect(commentsOf().threads.value.map(thread => [thread.id, thread.replies[0].id])).toEqual([['a', 'r-甲']])
+    paste()
+    const threads = commentsOf().threads.value
+    expect(threads.map(thread => thread.body)).toEqual(['批注 a', '批注 a'])
+    expect(new Set(threads.flatMap(thread => [thread.id, thread.replies[0].id])).size).toBe(4)
   })
 })

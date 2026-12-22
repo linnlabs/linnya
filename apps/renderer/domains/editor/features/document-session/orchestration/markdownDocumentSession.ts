@@ -4,7 +4,8 @@ import { readSnapshot } from './openingSnapshot';
 import { MarkdownRevisionSnapshotSchema, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
 import {
-  appendCommittedAnnotations, readAddedAnnotations, rebaseKeepingQuotes, withDecidedAnnotationQuotes, writeBackAnnotationQuotes,
+  appendCommittedAnnotations, publishEditorComments, readAddedAnnotations, rebaseKeepingQuotes, withdrawEditorComments,
+  withDecidedAnnotationQuotes, writeBackAnnotationQuotes,
 } from '../../Annotation/runtime';
 import { readAcceptedDocument, replaceRevisionRoots, useRevisionStore } from '../../Revision/runtime';
 import { DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD } from '../../RenderVirtualization';
@@ -42,6 +43,7 @@ async function installSnapshot(editor: Editor, session: MarkdownDocumentSession,
   if (isCurrent(editor, session)) {
     const aligned = isReload ? alignSelectionAfterProjection(editor.state, previousState) : null;
     if (aligned) editor.view.dispatch(aligned);
+    publishEditorComments(editor, session.documentId, session.saveComments);
     session.setDirty(!local.eq(baseline));
     session.onSnapshotInstalled();
     editor.eventBus?.emit('file-content-loaded');
@@ -53,7 +55,7 @@ async function installSnapshot(editor: Editor, session: MarkdownDocumentSession,
 export function beginMarkdownDocumentSession(editor: Editor, documentId: string,
   ports: MarkdownDocumentSessionPorts): MarkdownDocumentSession {
   const session: MarkdownDocumentSession = { documentId, setDirty: ports.setDirty, reportError: ports.reportError,
-    onOperationSucceeded: ports.onOperationSucceeded,
+    onOperationSucceeded: ports.onOperationSucceeded, saveComments: ports.saveComments,
     onSnapshotInstalled: ports.onSnapshotInstalled ?? (() => {}),
     loadBaseline: ports.loadBaseline ?? ((doc, { isReload }) => {
       loadParsedDocumentAtomically(editor, doc, isReload ? {
@@ -62,6 +64,7 @@ export function beginMarkdownDocumentSession(editor: Editor, documentId: string,
       } : {});
     }),
     snapshot: null };
+  withdrawEditorComments(editor);
   bindDocumentSession(editor, session);
   useRevisionStore(editor).bindCommit(async (decision, draft, acceptedRoots) => {
     try { await commitMarkdownDocument(editor, session, decision, draft, acceptedRoots); }
@@ -238,7 +241,10 @@ export async function saveMarkdownDocumentSession(editor: Editor, documentId: st
 
 export async function closeMarkdownDocumentSession(editor: Editor, documentId: string): Promise<void> {
   // 先记下阅读位置：关闭时屏幕上还是这篇，回到这篇时据此恢复。
-  if (getDocumentSession(editor)?.documentId === documentId) rememberReadingPosition(editor, documentId);
+  if (getDocumentSession(editor)?.documentId === documentId) {
+    rememberReadingPosition(editor, documentId);
+    withdrawEditorComments(editor);
+  }
   unbindDocumentSession(editor, documentId);
   await serializeEditorMutation(editor, async () => {
     if (!getDocumentSession(editor)) useRevisionStore(editor).clearAllRevisions();

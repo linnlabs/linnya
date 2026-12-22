@@ -16,6 +16,11 @@ import { captureDisplayedQuote, locateQuote } from './annotationQuote'
  */
 const HISTORY_META = 'history$'
 
+/** 是不是撤销、重做；跟着它补上的事务不算。 */
+export function isHistoryTransaction(transaction: Transaction): boolean {
+  return transaction.getMeta(HISTORY_META) !== undefined
+}
+
 interface RootEntry {
   readonly node: ProseMirrorNode
   readonly index: number
@@ -163,7 +168,7 @@ export function updateAnnotationAnchors(
   const changedBefore = new Set(changed.before.map(root => readRootId(root.node)))
   const next = new Map<string, AnnotationAnchor>()
   const lostNow = new Set<string>()
-  const history = transaction.getMeta(HISTORY_META) !== undefined
+  const history = isHistoryTransaction(transaction)
 
   for (const anchor of anchors.values()) {
     let current = anchor

@@ -71,11 +71,21 @@ export function replaceRootBlockAnnotations(
     throw new Error(`[Annotation] 找不到 rootBlock: ${blockId}`)
   }
 
-  const validated = MarkdownAnnotationsSchema.parse(annotations)
-  return state.tr.setNodeMarkup(location.position, undefined, {
-    ...location.node.attrs,
-    annotations: validated,
-  })
+  return writeRootAnnotations(state.tr, location.position, annotations)
+}
+
+/**
+ * 写一段的批注。评论不进正文的撤销历史：用户撤销的是自己打的字，不该连带去掉评论。
+ * 不标成内部事务，写完照常自动保存。只改这一项属性，不重建节点。
+ */
+export function writeRootAnnotations(
+  transaction: Transaction,
+  position: number,
+  annotations: readonly MarkdownAnnotation[]
+): Transaction {
+  return transaction
+    .setNodeAttribute(position, 'annotations', MarkdownAnnotationsSchema.parse(annotations))
+    .setMeta('addToHistory', false)
 }
 
 /**

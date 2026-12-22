@@ -63,7 +63,7 @@
 | 操作 | 评论怎么办 |
 | --- | --- |
 | 恢复历史版本 | 不动评论，按原文重新定位。评论不是内容的一部分，不能因为看旧稿而丢掉后来写的 |
-| 复制文档、复制其中一部分 | 不带评论。Markdown 在 Linnya 内部粘贴段落时例外，原样带上并换新编号：剪切再粘贴是搬动内容，评论要跟着走 |
+| 复制文档、复制其中一部分 | 不带评论。Markdown 在 Linnya 内部粘贴段落时例外，原样带上：本文档里剪切再粘贴是搬动，编号不变；复制出来的和从别的文档粘贴来的是副本，换新编号 |
 | 移动 | 跟着走 |
 | 导出 | Markdown 带；Word、PDF、PPTX 不带 |
 
@@ -89,7 +89,7 @@ Markdown 的评论从正文里直接去掉，撤回由打开着文档的编辑�
 
 - `definitions/commentStore.ts`：存放处接口。共用评论表与 Markdown 正文各实现一份，操作编排分不出差别。
 - `functions/commentPermissions.ts`：谁能做什么，只在这一处。
-- `functions/arrangeCommentThreads.ts`：对照现在的内容算状态、排先后。
+- `functions/arrangeCommentThreads.ts`：对照现在的内容算状态。排先后的规则在 `document-comments.ts`，与编辑器共用。
 - `orchestration/createDocumentCommentOperations.ts`：`list` 与 `apply`，权限、编号和“有没有实际变化”在这里判断。
 - `infrastructure/sqlite/`：评论表与它的存放处。讨论和回复放一张表，因为操作只给一个编号，它可以是其中任意一条。
 - Markdown 的存放处在 [`markdown/features/document-comments`](../markdown/README.md#正文里的评论)。

@@ -1,0 +1,233 @@
+import type { Editor } from '@tiptap/core'
+import { computed, ref, shallowRef } from 'vue'
+import {
+  createMarkdownAnnotation,
+  DocumentCommentBodySchema,
+  writeMarkdownAnnotationAuthor,
+  type DocumentCommentFailureCode,
+  type DocumentCommentThread,
+  type MarkdownAnnotation,
+} from '@app/schemas'
+import {
+  registerDocumentComments,
+  type DocumentCommentActionResult,
+  type DocumentCommentsController,
+} from '@/domains/comments'
+import { generateannotationId, generatePrefixedId } from '../../../../../shared/utils/idUtils'
+import { readAnchoredQuote, readAnnotationAnchors } from '../extensions/AnnotationAnchorExtension'
+import { locateQuote } from '../functions/annotationQuote'
+import {
+  describeRemovedComment,
+  insertAfterPrevious,
+  locateComment,
+  type LocatedComment,
+  type RemovedComment,
+} from '../functions/annotationComments'
+import { readRootAnnotations, writeRootAnnotations } from '../functions/annotationDocumentState'
+import { createAnnotationThreadReader } from '../functions/annotationThreads'
+import { readRootId } from '../functions/annotationAnchors'
+import { revealAnnotation } from './revealAnnotation'
+
+interface OpenedComments {
+  readonly controller: DocumentCommentsController
+  refresh(): void
+  close(): void
+}
+
+/** 编辑器换文档时是复用的，每次打开都有自己的一份。 */
+const opened = new WeakMap<Editor, OpenedComments>()
+
+/** 评论的内容不合要求（空的、太长）时返回 null，与后端用同一份合同判断。 */
+function readBody(body: string): string | null {
+  const parsed = DocumentCommentBodySchema.safeParse(body)
+  return parsed.success ? parsed.data : null
+}
+
+function createEditorComments(editor: Editor, documentId: string, save?: () => void): OpenedComments {
+  const readThreads = createAnnotationThreadReader()
+  const read = () => readThreads(editor.state.doc, readAnnotationAnchors(editor.state))
+  const threads = shallowRef<readonly DocumentCommentThread[]>(read())
+  const removed = new Map<string, RemovedComment>()
+  let closed = false
+
+  /** 一次操作：成功返回 null，做不成返回原因。文档关掉后编辑器里已经是别的文档，不能再写。 */
+  async function run(operation: () => DocumentCommentFailureCode | null): Promise<DocumentCommentActionResult> {
+    if (closed || editor.isDestroyed) return { ok: false, code: 'document_not_found' }
+    const before = editor.state.doc
+    const code = operation()
+    // 不等保存完成：保存失败由保存入口提示并重试，评论已经写进正文，不能让用户再写一遍。
+    if (editor.state.doc !== before) save?.()
+    return code === null ? { ok: true } : { ok: false, code }
+  }
+
+  function write(position: number, annotations: readonly MarkdownAnnotation[]): null {
+    editor.view.dispatch(writeRootAnnotations(editor.state.tr, position, annotations))
+    return null
+  }
+
+  function update({ position, annotations, annotation }: LocatedComment, change: Partial<MarkdownAnnotation>): null {
+    const next = { ...annotation, ...change, updatedAt: new Date().toISOString() }
+    return write(position, annotations.map(value => value === annotation ? next : value))
+  }
+
+  function findRoot(blockId: string): { position: number; index: number } | null {
+    let found: { position: number; index: number } | null = null
+    editor.state.doc.forEach((root, position, index) => { if (readRootId(root) === blockId) found = { position, index } })
+    return found
+  }
+
+  /** 段落被合掉或拆开后，跟着那几个字找到它现在的段落；整段的评论只认原来那一段。 */
+  function findRestorePosition({ blockId, content }: RemovedComment): number | null {
+    const range = content.kind === 'thread' ? readAnnotationAnchors(editor.state).get(content.annotation.id)?.range : null
+    if (!range) return findRoot(blockId)?.position ?? null
+    const resolved = editor.state.doc.resolve(range.from)
+    return resolved.depth === 0 ? null : resolved.before(1)
+  }
+
+  function restoreComment(commentId: string): DocumentCommentFailureCode | null {
+    const comment = removed.get(commentId)
+    if (!comment) return 'comment_not_found'
+    const { content, previousIds } = comment
+    if (content.kind === 'reply') {
+      const thread = locateComment(editor.state.doc, content.threadId)
+      if (!thread) return 'comment_not_found'
+      update(thread, { replies: insertAfterPrevious(thread.annotation.replies, content.reply, previousIds) })
+    } else {
+      const position = findRestorePosition(comment)
+      const root = position === null ? null : editor.state.doc.nodeAt(position)
+      if (position === null || !root) return 'part_not_found'
+      write(position, insertAfterPrevious(readRootAnnotations(root), content.annotation, previousIds))
+    }
+    removed.delete(commentId)
+    return null
+  }
+
+  const controller: DocumentCommentsController = {
+    documentId,
+    // 正文载入以后才登记，没有“正在读”和“读不到”。
+    loadState: computed(() => 'ready'),
+    threads: computed(() => threads.value),
+    activeThreadId: ref(null),
+
+    create: ({ part, quote, body }) => run(() => {
+      const content = readBody(body)
+      if (content === null) return 'comment_failed'
+      const { doc } = editor.state
+      const root = findRoot(part)
+      if (!root) return 'part_not_found'
+      if (quote && !locateQuote(doc, root.index, root.position, quote)?.intact) return 'quote_not_found'
+      return write(root.position, [...readRootAnnotations(doc.child(root.index)), createMarkdownAnnotation({
+        id: generateannotationId(),
+        content,
+        ...writeMarkdownAnnotationAuthor({ kind: 'user' }),
+        timestamp: new Date().toISOString(),
+        ...(quote ? { quote } : {}),
+      })])
+    }),
+
+    reply: (threadId, body) => run(() => {
+      const content = readBody(body)
+      if (content === null) return 'comment_failed'
+      const thread = locateComment(editor.state.doc, threadId)
+      if (!thread || thread.reply) return 'comment_not_found'
+      return update(thread, { replies: [...thread.annotation.replies, {
+        id: generatePrefixedId('anno-reply'), content, createdAt: new Date().toISOString(),
+        ...writeMarkdownAnnotationAuthor({ kind: 'user' }),
+      }] })
+    }),
+
+    edit: (commentId, body) => run(() => {
+      const content = readBody(body)
+      if (content === null) return 'comment_failed'
+      const comment = locateComment(editor.state.doc, commentId)
+      if (!comment) return 'comment_not_found'
+      const { annotation, reply } = comment
+      return update(comment, reply
+        ? { replies: annotation.replies.map(value => value === reply ? { ...value, content } : value) }
+        : { content })
+    }),
+
+    remove: commentId => run(() => {
+      const comment = locateComment(editor.state.doc, commentId)
+      if (!comment) return 'comment_not_found'
+      const { annotation, annotations, position, reply } = comment
+      // 删掉以后正文还会改，按现在的样子记下原文，重装过正文也找得回来。
+      const quote = readAnchoredQuote(editor.state, annotation.id)
+      removed.set(commentId, describeRemovedComment(reply || !quote ? comment : {
+        ...comment, annotation: { ...annotation, quote },
+      }))
+      return reply
+        ? update(comment, { replies: annotation.replies.filter(value => value !== reply) })
+        : write(position, annotations.filter(value => value !== annotation))
+    }),
+
+    restore: commentId => run(() => restoreComment(commentId)),
+
+    setResolved: (threadIds, resolved) => run(() => {
+      const { doc, tr } = editor.state
+      const found = new Set<string>()
+      const at = new Date().toISOString()
+      doc.forEach((root, position) => {
+        const annotations = readRootAnnotations(root)
+        const next = annotations.map(annotation => {
+          if (!threadIds.includes(annotation.id)) return annotation
+          found.add(annotation.id)
+          if ((annotation.state === 'resolved') === resolved) return annotation
+          return { ...annotation, state: resolved ? 'resolved' as const : 'confirmed' as const, resolvedAt: resolved ? at : null, updatedAt: at }
+        })
+        if (next.some((annotation, index) => annotation !== annotations[index])) writeRootAnnotations(tr, position, next)
+      })
+      // 有一条已经不在了就都不改，与后端一致，免得以为全部处理完。
+      if (threadIds.some(threadId => !found.has(threadId))) return 'comment_not_found'
+      if (tr.docChanged) editor.view.dispatch(tr)
+      return null
+    }),
+
+    async reveal(threadId) {
+      if (closed || editor.isDestroyed) return false
+      const thread = locateComment(editor.state.doc, threadId)
+      if (!thread) return false
+      controller.activeThreadId.value = threadId
+      return revealAnnotation(editor, threadId, thread.blockId)
+    },
+  }
+
+  const refresh = () => {
+    const next = read()
+    if (next === threads.value) return
+    threads.value = next
+    const active = controller.activeThreadId
+    if (active.value !== null && !next.some(thread => thread.id === active.value)) active.value = null
+  }
+  const handleTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+    if (transaction.docChanged) refresh()
+  }
+  editor.on('transaction', handleTransaction)
+  const unregister = registerDocumentComments(controller)
+
+  const close = () => {
+    closed = true
+    editor.off('transaction', handleTransaction)
+    editor.off('destroy', close)
+    unregister()
+    opened.delete(editor)
+  }
+  editor.on('destroy', close)
+  return { controller, refresh, close }
+}
+
+/** 正文装好以后调用。同一份文档重装时沿用原来的接口，正在看的那一条和“撤回”都还在。 */
+export function publishEditorComments(editor: Editor, documentId: string, save?: () => void): void {
+  const current = opened.get(editor)
+  if (current?.controller.documentId === documentId) {
+    current.refresh()
+    return
+  }
+  current?.close()
+  opened.set(editor, createEditorComments(editor, documentId, save))
+}
+
+/** 切换、关闭文档时调用：之后拿着旧接口的界面所有操作都返回失败，不会写进新的文档。 */
+export function withdrawEditorComments(editor: Editor): void {
+  opened.get(editor)?.close()
+}

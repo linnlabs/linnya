@@ -2,15 +2,18 @@ import {
   createMarkdownAnnotation,
   excerptDocumentCommentText,
   locateDocumentCommentQuote,
+  sortPlacedCommentThreads,
+  toCommentReply,
+  toCommentThread,
   writeMarkdownAnnotationAuthor,
   type DocumentCommentQuote,
   type MarkdownAnnotation,
   type MarkdownRevisionSnapshot,
+  type PlacedMarkdownAnnotation,
 } from '@app/schemas';
 import { describeBlockName } from '@linnya/markdown-document-core/block-text';
 import {
   DocumentCommentError,
-  sortPlacedCommentThreads,
   type DocumentCommentStore,
 } from 'src/domains/comments';
 import {
@@ -22,12 +25,7 @@ import {
 } from '../../annotations';
 import type { MarkdownDocJson } from '../../normalization/runtime';
 import { projectMarkdownEditorPendingRevisions, type PendingRevision } from '../../pending-revisions';
-import {
-  collectMarkdownAnnotations,
-  toCommentReply,
-  toCommentThread,
-  type PlacedMarkdownAnnotation,
-} from '../functions/markdownAnnotationThreads';
+import { collectMarkdownAnnotations } from '../functions/collectMarkdownAnnotations';
 import { readAnnotatedBlockTexts, type MarkdownBlockTexts } from './readAnnotatedBlockTexts';
 
 export interface MarkdownCommentDocumentStore extends MarkdownAnnotationMutationStore {
