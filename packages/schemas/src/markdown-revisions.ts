@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** 文档节点或正文版本已不存在（包括随项目删除）时的稳定错误码。 */
+export const DOCUMENT_NOT_FOUND_ERROR_CODE = 'DOCUMENT_NOT_FOUND' as const;
+
 /** Pending ID 表达一次未决修改；revision 表达这次修改的内容版本。 */
 export const MarkdownPendingRevisionSchema = z.object({
   id: z.string().min(1),

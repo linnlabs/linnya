@@ -1,3 +1,4 @@
+import { MarkdownDocumentNotFoundError } from 'src/domains/markdown';
 import type {
   WorkspaceDocumentEditorProviderResolver,
   WorkspaceEditorDocumentNodeReader,
@@ -14,7 +15,7 @@ export async function writeWorkspaceEditorDocument(params: {
 }): Promise<WorkspaceEditorDocumentWriteResult> {
   const node = params.workspaceService.getNode(params.documentId);
   if (!node) {
-    throw new Error(`Document not found: ${params.documentId}`);
+    throw new MarkdownDocumentNotFoundError(params.documentId);
   }
   const identity = toWorkspaceEditorDocumentIdentity(node);
   const provider = resolveWorkspaceEditorProvider({

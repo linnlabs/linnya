@@ -147,7 +147,7 @@ async function saveSingleRoot(editor: Editor, session: MarkdownDocumentSession):
   const edit = readSingleRootEdit(session.documentId, expected, local);
   if (!edit) return false;
   const response = await workspaceGateway.commitMarkdownRootEdit(edit);
-  if (!response.success) throw new DocumentOperationFailedError(response.error, response.userMessage);
+  if (!response.success) throw new DocumentOperationFailedError(response.error, response.userMessage, response.code);
   if (!isCurrent(editor, session)) throw new Error('当前文档会话已关闭');
   if (response.data.status === 'stale') return false;
 
@@ -200,7 +200,7 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
         baseline: baseline.toJSON(), ...(decision ? { decision } : {}),
       });
       // 保留后端给出的用户消息：如正文里有指向已删除或其他项目文档的引用，保存入口据此告诉用户怎么修。
-      if (!response.success) throw new DocumentOperationFailedError(response.error, response.userMessage);
+      if (!response.success) throw new DocumentOperationFailedError(response.error, response.userMessage, response.code);
       if (!isCurrent(editor, session)) return;
       const committed = MarkdownRevisionSnapshotSchema.parse(response.data);
       const committedBaseline = parseEditorDocumentJson(committed.content, editor.schema);

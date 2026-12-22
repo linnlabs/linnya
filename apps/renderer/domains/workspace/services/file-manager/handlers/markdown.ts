@@ -17,6 +17,7 @@
  */
 
 import { isFileSessionOpenCancelledError, throwIfFileSessionOpenCancelled } from '../functions/fileSessionCancellation';
+import { isDocumentOperationNotFoundError } from '../../../../editor/features/document-session/definitions/documentOperationFailedError';
 import type { FileTypeLifecycleHandler, FileSessionDescriptor, FileSaveContext } from '../definitions/fileSession';
 import { useFileStore } from '@/app/active-document';
 import { useUIStore } from '../../../../../shared/stores/ui';
@@ -147,19 +148,26 @@ export const markdownHandler: FileTypeLifecycleHandler = {
       return true;
     } catch (error) {
       console.error(`[MarkdownHandler] IPC save failed (${reason}):`, error);
-      // 后端给了用户可读原因时（如正文里有无法保存的引用）显示它，不显示后台原文；
-      // 其余失败沿用错误文字（会话层抛出的冲突、已关闭等提示本身就是给用户看的）。
+      // 文档已随删除项目、删除或移动而不存在：这次保存按取消收尾，不提示，也撤下旧的保存失败通知。
+      if (isDocumentOperationNotFoundError(error)) {
+        fileStore.setDirty(false);
+        notificationStore.hide(documentSaveNotificationKey(session.documentId));
+        return true;
+      }
+      // 后端给了用户可读原因时（如正文里有无法保存的引用）显示产品文案；
+      // 其余失败也用产品文案，不把后端英文原文或内部编号透到通知里。
       const userMessage = error instanceof Error
         ? parseUserFacingMessage(Reflect.get(error, 'userMessage')) ?? undefined
         : undefined;
       notificationStore.show(
-        userMessage
-          ? resolveWorkspaceOperationFailure(
-              { error: error instanceof Error ? error.message : String(error), userMessage },
-              resolveCurrentWorkspaceMessage,
-              'workspace.fileManager.save.exception',
-            )
-          : error instanceof Error ? error.message : resolveCurrentWorkspaceMessage('workspace.fileManager.save.exception'),
+        resolveWorkspaceOperationFailure(
+          {
+            error: error instanceof Error ? error.message : String(error),
+            ...(userMessage ? { userMessage } : {}),
+          },
+          resolveCurrentWorkspaceMessage,
+          'workspace.fileManager.save.exception',
+        ),
         'error',
         { recoveryKey: documentSaveNotificationKey(session.documentId) },
       );

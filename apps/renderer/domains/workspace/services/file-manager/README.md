@@ -115,6 +115,8 @@ await getWorkspaceNavigationPort().openKnowledgeBase();
 
 文档类型处理器优先报告具体失败原因。处理器静默拒绝、抛错或离开前仍有新输入时，由 file-manager 统一报告未保存，调用侧不再叠加通用错误。未保存的内容报错交给[全局通知区](../../../../app/notification/README.md)按 `documentSaveNotificationKey` 保留，手动、自动、切换、移动前等保存成功后只撤下对应文档的报错。静默拒绝的判断也只检查同一文档。无会话时根据是否还有本地修改决定是否保留，无法确定文档身份时由用户关闭。手动保存成功不另发通知。
 
+文档已随删除项目、删除文档或删除文件夹而不存在时，Markdown 保存根据后端错误码 `DOCUMENT_NOT_FOUND` 按取消收尾：清除该文档的未保存状态并撤下已有失败通知，不弹提示也不留常驻通知。其他保存失败仍提示，统一显示产品文案（如“保存出错”），不展示后端英文原文或内部编号。
+
 ## 自动保存策略
 
 - File Manager 在初始化时会：
@@ -140,4 +142,4 @@ handler 保存成功代表其快照已持久化，dirty 是否清除由 owner �
 
 导航调用 `isFileSessionOpen` 判断能否复用正文。打开过程中 `getActiveFileSession` 已能提供目标身份，供同一流程读取上下文。只有 handler 成功完成的会话才会让 `isFileSessionOpen` 返回真。
 
-Markdown 的主动保存和离开流程先通过文档会话的 `flushMarkdownSourceDraft` 提交原位源码，再检查 dirty。提交失败时沿用保存失败的离开拦截。定时保存不结束原位编辑。
+Markdown 的主动保存和离开流程先通过文档会话的 `flushMarkdownSourceDraft` 提交原位源码，再检查 dirty。提交失败时沿用保存失败的离开拦截。定时保存不结束原位编辑。文档节点或正文版本已被删除时，后端返回稳定错误码 `DOCUMENT_NOT_FOUND`，保存按取消收尾，不阻塞后续离开。

@@ -8,6 +8,7 @@ export {
   MarkdownDocumentContentError,
   type MarkdownDocumentContentFailure,
 } from './definitions/markdownDocumentContentError';
+export { MarkdownDocumentNotFoundError } from './definitions/markdownDocumentNotFoundError';
 export { assertExpectedMarkdownDocumentVersion } from './functions/assertExpectedMarkdownDocumentVersion';
 export {
   MarkdownOrphanBlockDataCleaner,

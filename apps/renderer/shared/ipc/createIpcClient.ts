@@ -19,6 +19,7 @@ export function createIpcClient(
 const operationFailure = z.looseObject({
   success: z.literal(false),
   error: z.string(),
+  code: z.string().optional(),
   userMessage: UserFacingMessageSchema.optional(),
 });
 
