@@ -71,7 +71,7 @@ sidebarNav: 'list' | 'project'
 
 ### 4.1 列表态（默认）
 
-- 顶部固定入口保持不变：新对话 / 新项目 / 知识库 / Linnya 助手。
+- 顶部固定入口：新对话 / 知识库 / Linnya 助手。新建项目在「项目」分区标题的右侧。
 - 助手 scope 下：显示助手零散对话（`SidebarChatList scope=linnya-assistant`）。
 - 「项目」分区：每个项目一行（`SidebarProjectGroup`）。
   - **单击项目名 / 前置箭头** = 就地展开/收起该项目的对话列表（`SidebarChatList scope=project`）。保持列表态。

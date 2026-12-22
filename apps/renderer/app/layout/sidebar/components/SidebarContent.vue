@@ -34,6 +34,7 @@
         :is-workspace-scene="isWorkspaceScene"
         :is-project-expanded="isProjectExpanded"
         :workspace-message="workspaceMessage"
+        @create-project="$emit('create-project')"
         @display-change="$emit('display-change')"
         @project-chat-click="$emit('project-chat-click', $event)"
         @open-project="$emit('open-project', $event)"
@@ -149,6 +150,7 @@ const props = defineProps<{
 }>();
 
 defineEmits<{
+  'create-project': [];
   'root-drag-over': [event: DragEvent];
   'root-drag-leave': [event: DragEvent];
   'root-drop': [event: DragEvent];
