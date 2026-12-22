@@ -53,6 +53,8 @@ export function planMarkdownFileAnnotationChanges(params: {
   readonly currentDocument: unknown;
   readonly currentBlocks: readonly FlattenedMarkdownBlock[];
   readonly annotationComments: readonly PlannedMarkdownAnnotationComment[];
+  /** 这些段落上没有写出原来的批注，才算删掉了批注。其他段落漏写的一律留着。 */
+  readonly deletableBlockIds: ReadonlySet<string>;
 }): MarkdownFileAnnotationChangePlan {
   const currentByBlockId = readAnnotationsByBlockId(params.currentDocument);
   const commentsByIndex = new Map<number, PlannedMarkdownAnnotationComment[]>();
@@ -96,7 +98,7 @@ export function planMarkdownFileAnnotationChanges(params: {
     }
 
     for (const annotation of current) {
-      if (!targetIds.has(annotation.id)) {
+      if (!targetIds.has(annotation.id) && params.deletableBlockIds.has(block.blockId)) {
         deletions.push({ blockId: block.blockId, annotationId: annotation.id });
       }
     }

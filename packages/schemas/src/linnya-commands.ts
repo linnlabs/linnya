@@ -14,7 +14,7 @@ export interface LinnyaCommandEntry {
 }
 
 // 外部帮助与 Host 准入共享这份清单，新增 Shell 命令不会自动开放给外部工具。
-export const CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS = Object.freeze(['history', 'diff', 'restore'] as const);
+export const CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS = Object.freeze(['history', 'diff', 'restore', 'comments'] as const);
 
 export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'doctor', environment: 'terminal', summary: 'Check the CLI build, the App connection and its capabilities' },
@@ -39,6 +39,7 @@ export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'history', environment: 'agent_shell', summary: 'List retained committed versions of a document' },
   { name: 'diff', environment: 'agent_shell', summary: 'Diff two committed versions of a document' },
   { name: 'restore', environment: 'agent_shell', summary: 'Restore an earlier document version as a new version (--to ORDER --yes)' },
+  { name: 'comments', environment: 'agent_shell', summary: 'List, show, reply to, add and delete document comments' },
   { name: 'conversations', environment: 'agent_shell', summary: 'Read other conversations of the current project' },
   { name: 'schema', environment: 'agent_shell', summary: 'Read or change tags and their fields' },
   { name: 'props', environment: 'agent_shell', summary: 'Read or set the tags and field values of a document' },
@@ -73,7 +74,7 @@ export function formatLinnyaCommandOverview(current: LinnyaCommandEnvironment): 
     ...sections,
     "  Plugin commands (linnya-<plugin>, for example linnya-slides) run in the agent's shell;",
     '  from a terminal, run them with: linnya tools call plugin_cli',
-    '  From a terminal, run history, diff and restore with: linnya tools call core_cli --project ID --args-json \'{"argv":["history","workspace:/..."]}\'',
+    '  From a terminal, run history, diff, restore and comments with: linnya tools call core_cli --project ID --args-json \'{"argv":["history","workspace:/..."]}\'',
   ].join('\n');
 }
 

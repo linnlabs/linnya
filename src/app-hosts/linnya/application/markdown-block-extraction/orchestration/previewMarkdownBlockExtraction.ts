@@ -25,7 +25,7 @@ export function previewMarkdownBlockExtraction(db: Database.Database, input: unk
     subsections: [...selection.subsections],
     suggestedName: selection.suggestedName,
     referenceCount: state.referenceCount,
-    annotationCount: selection.annotationCount,
+    annotationCount: selection.annotationIds.length,
     expectedVersionNumber: source.versionNumber,
     expectedPending: source.pendings.map(pending => ({ id: pending.id, revision: pending.revision })),
   };

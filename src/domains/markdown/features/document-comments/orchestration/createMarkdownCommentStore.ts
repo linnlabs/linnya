@@ -1,21 +1,23 @@
 import {
-  createMarkdownAnnotation,
   excerptDocumentCommentText,
   locateDocumentCommentQuote,
   sortPlacedCommentThreads,
   toCommentReply,
   toCommentThread,
-  writeMarkdownAnnotationAuthor,
   type DocumentCommentQuote,
   type MarkdownAnnotation,
   type MarkdownRevisionSnapshot,
+  type PlacedCommentThread,
   type PlacedMarkdownAnnotation,
 } from '@app/schemas';
 import { describeBlockName } from '@linnya/markdown-document-core/block-text';
 import {
   DocumentCommentError,
+  resolveCommentQuoteText,
   type DocumentCommentStore,
+  type DocumentCommentTable,
 } from 'src/domains/comments';
+import { resolveBlockIdFromRef } from 'src/shared/utils/refIdGenerator';
 import {
   commitMarkdownAnnotationChanges,
   type MarkdownAnnotationDeletion,
@@ -26,6 +28,7 @@ import {
 import type { MarkdownDocJson } from '../../normalization/runtime';
 import { projectMarkdownEditorPendingRevisions, type PendingRevision } from '../../pending-revisions';
 import { collectMarkdownAnnotations } from '../functions/collectMarkdownAnnotations';
+import { toIsoTime, toMarkdownAnnotation, toMarkdownAnnotationReply } from '../functions/writeMarkdownAnnotation';
 import { readAnnotatedBlockTexts, type MarkdownBlockTexts } from './readAnnotatedBlockTexts';
 
 export interface MarkdownCommentDocumentStore extends MarkdownAnnotationMutationStore {
@@ -51,23 +54,25 @@ function excerptBlock(texts: MarkdownBlockTexts): string | null {
     ?? excerptDocumentCommentText(texts.accepted?.(0) ?? null);
 }
 
-const toIsoTime = (at: number): string => new Date(at).toISOString();
-
 /**
  * Markdown 的评论存放处：评论就是正文里的批注，每次改动随正文存成一个新版本。
  *
  * 删除是真的从正文里去掉，不做标记：批注要跟着文件导出、由 Agent 按文件读写，带着“已删除”的批注走会露出来。
- * 所以这里撤不回来，撤回由编辑器完成。
+ * 所以正文里的撤不回来，撤回由编辑器完成。
+ *
+ * 段落没了的评论转存在评论表里（见 settleMarkdownComments），这里一起列出，操作也都能用。
+ * 一条评论只会在一处：先在正文里找，找不到再到表里找。
  */
 export function createMarkdownCommentStore(params: {
   readonly store: MarkdownCommentDocumentStore;
   readonly documentId: string;
+  readonly table: DocumentCommentTable;
   /** 写完的正文要仍能交给编辑器打开；抛错则这次评论不保存。 */
   readonly checkSnapshot: (snapshot: MarkdownRevisionSnapshot) => void;
-  /** 事务提交后、确有改动时调用一次。 */
-  readonly onChanged: (versionNumber: number) => void;
+  /** 事务提交后、确有改动时调用一次。只改了表里的没有新的正文版本，`versionNumber` 为 null。 */
+  readonly onChanged: (versionNumber: number | null) => void;
 }): DocumentCommentStore {
-  const { store, documentId } = params;
+  const { store, documentId, table } = params;
 
   const readTexts = (document: MarkdownDocJson, pendings: readonly PendingRevision[]) => readAnnotatedBlockTexts({
     document,
@@ -80,10 +85,13 @@ export function createMarkdownCommentStore(params: {
       const { content, pendings } = store.getEditorSnapshot(documentId);
       const wanted = threadIds && new Set(threadIds);
       const placed = collectMarkdownAnnotations(content).filter(item => !wanted || wanted.has(item.annotation.id));
+      const removed = table.threads(threadIds).map((thread): PlacedCommentThread => ({
+        thread: { ...thread, anchor: 'deleted' }, order: 0, start: 0,
+      }));
       // 多数文档没有批注，不为它们解析待审修订。
-      if (placed.length === 0) return [];
+      if (placed.length === 0) return sortPlacedCommentThreads(removed);
       const textsOf = await readTexts(content, pendings);
-      return sortPlacedCommentThreads(placed.map(item => {
+      return sortPlacedCommentThreads([...removed, ...placed.map((item): PlacedCommentThread => {
         const texts = textsOf(item.blockId);
         const { quote } = item.annotation;
         const match = quote ? locateInBlock(texts, quote) : null;
@@ -95,7 +103,20 @@ export function createMarkdownCommentStore(params: {
           order: texts.index,
           start: match?.start ?? 0,
         };
-      }));
+      })]);
+    },
+
+    async locate(partOrRef, words) {
+      const { content, pendings } = store.getEditorSnapshot(documentId);
+      const blockIds = content.content.flatMap(root => typeof root.attrs?.id === 'string' ? [root.attrs.id] : []);
+      const part = blockIds.includes(partOrRef) ? partOrRef : resolveBlockIdFromRef(partOrRef, blockIds);
+      if (!part) throw new DocumentCommentError('part_not_found');
+      if (words === null) return { part, match: null };
+      const texts = (await readTexts(content, pendings))(part);
+      const baseline = resolveCommentQuoteText(texts.baseline(0), words);
+      if (baseline.status === 'ok' || !texts.accepted) return { part, match: baseline };
+      const accepted = resolveCommentQuoteText(texts.accepted(0), words);
+      return { part, match: accepted.status !== 'ok' && baseline.status === 'ambiguous' ? baseline : accepted };
     },
 
     async resolveTarget(part, quote) {
@@ -113,7 +134,7 @@ export function createMarkdownCommentStore(params: {
     },
 
     write(operation) {
-      const { result, versionNumber } = store.runInTransaction(() => {
+      const { result, versionNumber, tableChanged } = store.runInTransaction(() => {
         const document = store.getDocument(documentId);
         const annotations = collectMarkdownAnnotations(document);
         const updates: MarkdownAnnotationUpdate[] = [];
@@ -128,53 +149,38 @@ export function createMarkdownCommentStore(params: {
           }
           return null;
         };
-        const require = (commentId: string) => {
-          const found = locate(commentId);
-          if (!found) throw new DocumentCommentError('comment_not_found');
-          return found;
-        };
         const update = ({ blockId, annotation }: PlacedMarkdownAnnotation, change: Partial<MarkdownAnnotation>) => {
           updates.push({ blockId, annotation: { ...annotation, ...change } });
         };
 
-        const result = operation({
-          exists: commentId => locate(commentId) !== null,
+        const { result, changed: tableChanged } = table.edit(removed => operation({
+          exists: commentId => locate(commentId) !== null || removed.exists(commentId),
 
           find(commentId) {
             const found = locate(commentId);
-            return found && { thread: toCommentThread(found.placed), reply: found.reply && toCommentReply(found.reply) };
+            if (!found) return removed.find(commentId);
+            return { thread: toCommentThread(found.placed), reply: found.reply && toCommentReply(found.reply) };
           },
 
-          insertThread({ id, author, body, createdAt, target }) {
+          insertThread(thread) {
             // 核对原文与写入之间隔着一次异步解析，这一段可能刚被删掉。
-            if (!document.content.some(root => root.attrs?.id === target.part)) {
+            if (!document.content.some(root => root.attrs?.id === thread.target.part)) {
               throw new DocumentCommentError('part_not_found');
             }
-            insertions.push({
-              blockId: target.part,
-              annotation: createMarkdownAnnotation({
-                id,
-                content: body,
-                ...writeMarkdownAnnotationAuthor(author),
-                timestamp: toIsoTime(createdAt),
-                ...(target.quote ? { quote: target.quote } : {}),
-              }),
-            });
+            insertions.push({ blockId: thread.target.part, annotation: toMarkdownAnnotation(thread) });
           },
 
           insertReply(threadId, reply) {
-            const { placed } = require(threadId);
-            const createdAt = toIsoTime(reply.createdAt);
-            update(placed, {
-              updatedAt: createdAt,
-              replies: [...placed.annotation.replies, {
-                id: reply.id, content: reply.body, createdAt, ...writeMarkdownAnnotationAuthor(reply.author),
-              }],
-            });
+            const placed = locate(threadId)?.placed;
+            if (!placed) return removed.insertReply(threadId, reply);
+            const added = toMarkdownAnnotationReply(reply);
+            update(placed, { updatedAt: added.createdAt, replies: [...placed.annotation.replies, added] });
           },
 
           updateBody(commentId, body, at) {
-            const { placed, reply } = require(commentId);
+            const found = locate(commentId);
+            if (!found) return removed.updateBody(commentId, body, at);
+            const { placed, reply } = found;
             const updatedAt = toIsoTime(at);
             update(placed, reply
               ? {
@@ -185,7 +191,9 @@ export function createMarkdownCommentStore(params: {
           },
 
           remove(commentId, at) {
-            const { placed, reply } = require(commentId);
+            const found = locate(commentId);
+            if (!found) return removed.remove(commentId, at);
+            const { placed, reply } = found;
             if (!reply) {
               deletions.push({ blockId: placed.blockId, annotationId: commentId });
               return;
@@ -196,31 +204,36 @@ export function createMarkdownCommentStore(params: {
             });
           },
 
-          // 撤回由编辑器完成，见编辑器 Annotation：删掉的批注已经不在正文里，这里没有可以取回的。
-          restore: commentId => locate(commentId)?.placed.annotation.id ?? null,
+          // 从正文里删掉的由编辑器撤回，这里没有可以取回的；段落没了的评论在表里删，也在表里撤回。
+          restore: commentId => locate(commentId)?.placed.annotation.id ?? removed.restore(commentId),
 
           setResolved(threadIds, resolvedAt, at) {
             for (const threadId of threadIds) {
-              update(require(threadId).placed, {
+              const placed = locate(threadId)?.placed;
+              if (!placed) {
+                removed.setResolved([threadId], resolvedAt, at);
+                continue;
+              }
+              update(placed, {
                 state: resolvedAt === null ? 'confirmed' : 'resolved',
                 resolvedAt: resolvedAt === null ? null : toIsoTime(resolvedAt),
                 updatedAt: toIsoTime(at),
               });
             }
           },
-        });
+        }));
 
         const version = commitMarkdownAnnotationChanges({ store, documentId, insertions, updates, deletions });
-        if (!version) return { result, versionNumber: null };
+        if (!version) return { result, versionNumber: null, tableChanged };
         const saved = store.getEditorSnapshot(documentId);
         params.checkSnapshot({
           content: saved.content,
           versionNumber: saved.versionNumber,
           pendingRevisions: projectMarkdownEditorPendingRevisions(saved.pendings),
         });
-        return { result, versionNumber: version.version_number };
+        return { result, versionNumber: version.version_number, tableChanged };
       });
-      if (versionNumber !== null) params.onChanged(versionNumber);
+      if (versionNumber !== null || tableChanged) params.onChanged(versionNumber);
       return result;
     },
   };

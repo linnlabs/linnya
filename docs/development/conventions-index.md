@@ -46,6 +46,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | Agent 通过 Shell 调插件命令 | Plugin CLI bridge、`linnya-<plugin>` 薄 client、`entry.command` | [Plugin CLI bridge](../../src/app-hosts/linnya/application/plugin-cli-shell-bridge/README.md)、[插件 CLI 接入](../plugins/guides/21-plugin-cli.md) |
 | 从命令行发消息、观察运行、处理等待用户 | `linnya` CLI | [Linnya CLI](../../apps/linnya-cli/README.md) |
 | 跨文档类型查询、比较与恢复保留版本 | `linnya history` / `linnya diff` / `linnya restore`、`DocumentVersionDiffCapability`、`DocumentHistoryCapability`、`@linnya/text-diff-core` | [外部 CLI 合同](../../apps/linnya-cli/README.md#查询比较和恢复文档版本)、 [文档历史](../../src/domains/document-history/README.md)、[Text Diff Core](../../packages/text-diff-core/README.md) |
+| 查看、回复、新增和删除文档评论 | `linnya comments`、`createDocumentCommentOperations`、`DocumentCommentsCapability` | [评论](../../src/domains/comments/README.md)、[Core CLI 评论](../../src/app-hosts/linnya/application/core-cli/README.md#评论) |
 
 ## 4. Conversation：事件、持久化与展示
 

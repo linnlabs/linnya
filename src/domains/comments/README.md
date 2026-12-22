@@ -56,7 +56,14 @@
 | 位置 | 正文里，见 [Annotation 与正文](../../../apps/renderer/domains/editor/features/Annotation/README.md) | 这里的评论表 |
 | 原因 | 文档会导出成文件、由 Agent 按文件读写，评论要跟着走 | 内容里没有放注释的地方；写进源码会被 Agent 改掉，每条评论还会多出一个版本 |
 
-两种存储对调用方是同一套操作，返回同样的数据。Markdown 不经过评论表，只有一种例外：段落没有了，它上面的评论没有地方可放，转存到评论表，显示为“内容已删除”；段落恢复后回到正文，同一个编号以正文为准。
+两种存储对调用方是同一套操作，返回同样的数据。Markdown 不经过评论表，只有一种例外：段落没有了，它上面的评论没有地方可放，转存到评论表，显示为“内容已删除”；段落恢复后回到正文。规则如下：
+
+- 只看段落。段落整个没了才转存；段落还在、批注没了，就是有人删了评论，不转存。批注跟着文字搬到别的段落，也不算没了。
+- 怎么没的都一样：用户删掉、接受 Agent 的删除、拒绝或撤掉还没接受的新增、整篇重写、恢复历史。正文版本只有一处写入，在那里比较前后两版，调用方不用各自处理。
+- 段落回来时，同一个编号以正文为准，文字和已有的回复都用正文里的，只补上表里新写的回复和“已解决”；正文里没有这个编号时，整条挂回原来那一段。列表里改过的文字、删掉的评论，不会改掉跟着正文回来的那份。
+- 一条评论同一时间只在一处。转存与取回和正文版本在同一个事务里。
+- 抽成新笔记是搬走，评论跟着去新笔记，原文里不留。
+
 
 评论表随文档走：文档彻底删除时一起清理，进回收站时保留，移到别的项目时跟着走。插件停用或卸载后评论仍在库里，重新装上即可看到。
 
@@ -71,14 +78,15 @@
 
 ## 删除与撤回
 
-Markdown 的评论从正文里直接去掉，撤回由打开着文档的编辑器完成，后端撤不回来（返回 `comment_not_found`）。评论表按下面的规则：
+Markdown 正文里的评论直接去掉，撤回由打开着文档的编辑器完成，后端撤不回来（返回 `comment_not_found`）。评论表（包括转存过来的）按下面的规则：
 
 删除先做标记，界面给一次“撤回”。同一份文档下一次删除评论时，顺带清掉七天前删除的。没有回收站，也不为撤回另存一份数据。
 删除第一条评论等于删除整条讨论；撤回时回复一起回来，此前已经单独删除的回复不回来。
 
 ## 通知
 
-评论表有改动时，提交后发一条 Workspace 事件，带文档与项目编号，不带内容；打开着这份文档的界面重新读取。Markdown 沿用正文更新事件。
+评论表有改动时，提交后发一条 Workspace 事件，带文档与项目编号，不带内容；打开着这份文档的界面重新读取。
+Markdown 的评论在正文里，沿用正文更新事件，转存和取回也随它一起，不另发；只改了转存的评论时没有新的正文版本，才发评论事件。显示评论列表的界面两种事件都要听。
 
 ## 文档类型怎么接入
 
@@ -90,8 +98,10 @@ Markdown 的评论从正文里直接去掉，撤回由打开着文档的编辑�
 - `definitions/commentStore.ts`：存放处接口。共用评论表与 Markdown 正文各实现一份，操作编排分不出差别。
 - `functions/commentPermissions.ts`：谁能做什么，只在这一处。
 - `functions/arrangeCommentThreads.ts`：对照现在的内容算状态。排先后的规则在 `document-comments.ts`，与编辑器共用。
-- `orchestration/createDocumentCommentOperations.ts`：`list` 与 `apply`，权限、编号和“有没有实际变化”在这里判断。
-- `infrastructure/sqlite/`：评论表与它的存放处。讨论和回复放一张表，因为操作只给一个编号，它可以是其中任意一条。
+- `functions/resolveCommentQuoteText.ts`：在部分文字里按原文找唯一一处并记成定位；找不到或出现多次交给调用方说明。
+- `orchestration/createDocumentCommentOperations.ts`：`list`、`apply`，和只读的 `locate`（把部分编号与原文文字换成新增评论要的位置，命令行用）。权限、编号和“有没有实际变化”在这里判断；失败只给合同里的失败码，说明文字由各入口自己写。
+- 命令行入口见 [Core CLI 评论](../../app-hosts/linnya/application/core-cli/README.md#评论)。
+- `infrastructure/sqlite/`：评论表（`documentCommentTable.ts`，不开事务、不发通知）与建在它上面的存放处。讨论和回复放一张表，因为操作只给一个编号，它可以是其中任意一条。
 - Markdown 的存放处在 [`markdown/features/document-comments`](../markdown/README.md#正文里的评论)。
 - Host 装配：[按文档类型接上存放处](../../app-hosts/linnya/adapters/document-comments/createWorkspaceDocumentCommentOperations.ts)、[界面请求](../../app-hosts/linnya/adapters/backend-renderer-requests/orchestration/registerDocumentCommentRequests.ts)。
 

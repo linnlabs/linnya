@@ -214,6 +214,36 @@
   -webkit-app-region: no-drag;
 }
 
+/* 顶栏评论入口：与相邻 24px 图标按钮同高、同静止灰阶，有数字时仅微扩左右留白。 */
+.app-header-right .header-comments-button {
+  min-width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
+.app-header-right .header-comments-button:not(.is-open) {
+  color: var(--color-text-tertiary);
+}
+
+.app-header-right .header-comments-button--with-count {
+  padding: 0 var(--space-1-5);
+}
+
+.app-header-right .header-comments-button:hover:not(:disabled, .is-open) {
+  color: var(--color-text-primary);
+}
+
+.app-header-right .header-comments-button__icon {
+  width: 18px;
+  height: 18px;
+}
+
+.app-header-right .header-comments-button__count {
+  font-size: var(--font-size-footnote);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 .app-header-right .project-workspace-action-icon--right-sidebar {
   transform: scaleX(-1);
 }

@@ -8,6 +8,7 @@ import { DocumentPreviewContentSchema, MarkdownImageAttrsSchema, type WorkspaceM
 import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
 import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema';
 import { MARKDOWN_DOCUMENT_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/document.schema';
+import { DOCUMENT_COMMENT_SCHEMAS } from 'src/domains/comments/infrastructure/sqlite/commentSchema';
 import { PENDING_REVISION_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/pending-revision.schema';
 import { BLOCK_HISTORY_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/block-history.schema';
 import { IMAGE_BLOCK_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/image.schema';
@@ -50,7 +51,7 @@ describe('canonical Markdown preview through Host resources', () => {
     vi.spyOn(pathManager, 'getAppDataPath').mockReturnValue(root);
     db = new Database(':memory:');
     db.pragma('foreign_keys = ON');
-    for (const statement of [...CORE_SCHEMAS, ...DOCUMENT_REFERENCE_SCHEMAS, ...ASSET_LEDGER_SCHEMAS, ...MARKDOWN_DOCUMENT_SCHEMAS, ...PENDING_REVISION_SCHEMAS, ...BLOCK_HISTORY_SCHEMAS, ...IMAGE_BLOCK_SCHEMAS]) db.exec(statement);
+    for (const statement of [...CORE_SCHEMAS, ...DOCUMENT_REFERENCE_SCHEMAS, ...ASSET_LEDGER_SCHEMAS, ...MARKDOWN_DOCUMENT_SCHEMAS, ...DOCUMENT_COMMENT_SCHEMAS, ...PENDING_REVISION_SCHEMAS, ...BLOCK_HISTORY_SCHEMAS, ...IMAGE_BLOCK_SCHEMAS]) db.exec(statement);
     projectId = createProjectLifecycle(db).create({ name: 'Preview project' });
     for (const id of ['doc', 'target', 'foreign']) db.prepare("INSERT INTO workspace_nodes (id, project_id, type, name, created_at, updated_at) VALUES (?, ?, 'document', ?, 1, 1)").run(id, projectId, id);
     ensureManagedImageStoreBinding({ db });

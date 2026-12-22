@@ -193,6 +193,9 @@ export async function writeMarkdownDocumentFromText(params: {
   const annotationChanges = planMarkdownFileAnnotationChanges({
     currentDocument: content,
     currentBlocks: baseline.baseBlocks,
+    // 提议删除整段时批注留在原处，等用户决定。整篇重写时正文已经换掉的段落，没写出批注是重写漏带，也不当成删除。
+    deletableBlockIds: new Set(steps.flatMap(step => step.kind === 'insert' || step.kind === 'delete'
+      || (step.kind === 'update' && params.toolName === 'write_file') ? [] : [step.candidate.block.blockId])),
     annotationComments: alignMarkdownAnnotationComments(steps, baseline.baseBlocks, planned.annotationComments),
   });
   const imageWrites = planMarkdownImageWrites({

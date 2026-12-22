@@ -50,6 +50,8 @@ function semantics(node: ProseMirrorJsonNode | null): unknown {
 export async function resolveMarkdownEscapeEquivalentText(params: {
   readonly source: string;
   readonly oldString: string;
+  /** 完全落在这些范围里的不算：批注里记着的原文不是要改的正文。 */
+  readonly ignoredRanges: readonly { readonly start: number; readonly end: number }[];
 }): Promise<string | null> {
   const source = projectEscapes(params.source);
   const old = projectEscapes(params.oldString).text;
@@ -60,6 +62,9 @@ export async function resolveMarkdownEscapeEquivalentText(params: {
     offset !== -1;
     offset = source.text.indexOf(old, offset + 1)
   ) {
+    const start = source.starts[offset];
+    const end = source.ends[offset + old.length - 1];
+    if (params.ignoredRanges.some(range => range.start <= start && end <= range.end)) continue;
     offsets.push(offset);
     if (offsets.length === 6) break;
   }

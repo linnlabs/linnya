@@ -1,4 +1,5 @@
 import { countNewlines } from '@linnya/foundation';
+import type { WorkspaceDocumentTextRange } from '../definitions/workspaceDocumentFileWrite';
 
 export type ExactTextReplacementErrorCode =
   | 'OLD_STRING_EMPTY'
@@ -44,9 +45,11 @@ export function applyExactTextReplacement(params: {
   readonly oldString: string;
   readonly newString: string;
   readonly replaceAll: boolean;
+  /** 完全落在这些范围里的命中不算，也不替换；只碰到一部分的照常算。 */
+  readonly ignoredRanges?: readonly WorkspaceDocumentTextRange[];
 }): ExactTextReplacementResult {
   validateReplacementInput(params.oldString, params.newString);
-  const matchOffsets = findMatchOffsets(params.source, params.oldString);
+  const matchOffsets = findMatchOffsets(params.source, params.oldString, params.ignoredRanges ?? []);
   if (matchOffsets.length === 0) {
     throw new ExactTextReplacementError(
       'OLD_STRING_NOT_FOUND',
@@ -64,9 +67,7 @@ export function applyExactTextReplacement(params: {
 
   const selectedOffsets = params.replaceAll ? matchOffsets : [matchOffsets[0]];
   const changes = buildChanges(params.source, params.oldString, params.newString, selectedOffsets);
-  const text = params.replaceAll
-    ? params.source.split(params.oldString).join(params.newString)
-    : replaceAt(params.source, selectedOffsets[0], params.oldString.length, params.newString);
+  const text = replaceAt(params.source, selectedOffsets, params.oldString.length, params.newString);
   const diffResult = buildCompactUnifiedDiff(params.oldString, params.newString, changes);
   return {
     text,
@@ -89,18 +90,30 @@ function validateReplacementInput(oldString: string, newString: string): void {
   }
 }
 
-function findMatchOffsets(source: string, oldString: string): number[] {
+function findMatchOffsets(
+  source: string,
+  oldString: string,
+  ignoredRanges: readonly WorkspaceDocumentTextRange[]
+): number[] {
   const offsets: number[] = [];
   let offset = source.indexOf(oldString);
   while (offset !== -1) {
-    offsets.push(offset);
-    offset = source.indexOf(oldString, offset + oldString.length);
+    const end = offset + oldString.length;
+    const start = offset;
+    if (!ignoredRanges.some(range => range.start <= start && end <= range.end)) offsets.push(start);
+    offset = source.indexOf(oldString, end);
   }
   return offsets;
 }
 
-function replaceAt(source: string, offset: number, oldLength: number, newString: string): string {
-  return `${source.slice(0, offset)}${newString}${source.slice(offset + oldLength)}`;
+function replaceAt(source: string, offsets: readonly number[], oldLength: number, newString: string): string {
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const offset of offsets) {
+    parts.push(source.slice(cursor, offset));
+    cursor = offset + oldLength;
+  }
+  return [...parts, source.slice(cursor)].join(newString);
 }
 
 function buildChanges(

@@ -256,22 +256,27 @@ export class EditFileTool extends BaseTool {
     const prepared = provider?.enabled && provider.prepareEdit
       ? await provider.prepareEdit({ identity, currentText: read.text }) : undefined;
     const editText = prepared?.text ?? read.text;
+    // 批注里记着正文的原话：先只在正文里找（原样、再是等价拼写），正文没有才看附带内容。
+    const ignoredRanges = provider?.enabled ? provider.locateAttachedText?.(editText) ?? [] : [];
+    const exact = { source: editText, oldString, newString, replaceAll: parsedArgs.replace_all };
     let replacement: ExactTextReplacementResult;
     try {
-      replacement = applyExactTextReplacement({
-        source: editText, oldString, newString, replaceAll: parsedArgs.replace_all,
-      });
+      replacement = replaceIfFound({ ...exact, ignoredRanges })
+        ?? await replaceEquivalentText()
+        ?? applyExactTextReplacement(exact);
     } catch (error) {
-      if (!(error instanceof ExactTextReplacementError) || error.code !== 'OLD_STRING_NOT_FOUND') throw error;
-      const equivalent = provider?.enabled && provider.resolveEquivalentEditText
-        ? await provider.resolveEquivalentEditText({ source: editText, oldString }) : null;
-      if (equivalent === null) {
-        // 想改的是属性段里的一行（它不在正文里）：给出 CLI 用法，而不是笼统的“没找到”。
-        if (oldString.trim() && propertySection?.includes(oldString.trim())) throw new DocumentPropertySectionError(nodeLocator);
-        throw error;
+      // 想改的是属性段里的一行（它不在正文里）：给出 CLI 用法，而不是笼统的“没找到”。
+      if (isOldStringNotFound(error) && oldString.trim() && propertySection?.includes(oldString.trim())) {
+        throw new DocumentPropertySectionError(nodeLocator);
       }
-      replacement = applyExactTextReplacement({
-        source: editText, oldString: equivalent, newString, replaceAll: false,
+      throw error;
+    }
+
+    async function replaceEquivalentText(): Promise<ExactTextReplacementResult | null> {
+      const equivalent = provider?.enabled && provider.resolveEquivalentEditText
+        ? await provider.resolveEquivalentEditText({ source: editText, oldString, ignoredRanges }) : null;
+      return equivalent === null ? null : applyExactTextReplacement({
+        source: editText, oldString: equivalent, newString, replaceAll: false, ignoredRanges,
       });
     }
 
@@ -316,6 +321,21 @@ export class EditFileTool extends BaseTool {
       resolveProvider,
     });
     return serialize(write);
+  }
+}
+
+function isOldStringNotFound(error: unknown): boolean {
+  return error instanceof ExactTextReplacementError && error.code === 'OLD_STRING_NOT_FOUND';
+}
+
+function replaceIfFound(
+  params: Parameters<typeof applyExactTextReplacement>[0]
+): ExactTextReplacementResult | null {
+  try {
+    return applyExactTextReplacement(params);
+  } catch (error) {
+    if (isOldStringNotFound(error)) return null;
+    throw error;
   }
 }
 

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { resolveMarkdownEscapeEquivalentText as resolve } from './resolveMarkdownEscapeEquivalentText';
+import { resolveMarkdownEscapeEquivalentText } from './resolveMarkdownEscapeEquivalentText';
+
+const resolve = (params: { source: string; oldString: string }) =>
+  resolveMarkdownEscapeEquivalentText({ ...params, ignoredRanges: [] });
 
 describe('Markdown escape-equivalent edit target', () => {
   it('locates a unique redundant escape spelling without changing any whitespace', async () => {

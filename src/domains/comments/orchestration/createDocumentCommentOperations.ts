@@ -1,7 +1,10 @@
 import type {
   DocumentCommentAuthor,
   DocumentCommentCommand,
+  DocumentCommentFailureCode,
+  DocumentCommentQuote,
   DocumentCommentReply,
+  DocumentCommentThread,
   DocumentCommentThreadsResponse,
 } from '@app/schemas';
 import { DocumentCommentError } from '../definitions/commentError';
@@ -34,6 +37,13 @@ function findThread(transaction: DocumentCommentTransaction, threadId: string): 
 function assertUnusedId(transaction: DocumentCommentTransaction, commentId: string): void {
   if (transaction.exists(commentId)) throw new DocumentCommentError('comment_exists');
 }
+
+/** 命令行只有部分编号和一段原文时，先定位成 `create` 要的 `part` 与 `quote`。 */
+export type DocumentCommentLocateOutcome =
+  | { readonly status: 'located'; readonly part: string; readonly quote: DocumentCommentQuote | null }
+  /** 原文在这一部分里出现多次，不猜是哪一处。 */
+  | { readonly status: 'quote_ambiguous'; readonly occurrences: number }
+  | { readonly status: 'failed'; readonly code: DocumentCommentFailureCode };
 
 /** 改已有的评论。返回受影响的讨论编号；没有实际变化时不写，也就不会多发通知、多出版本。 */
 function applyToExisting(
@@ -94,36 +104,55 @@ export function createDocumentCommentOperations(dependencies: {
 }) {
   const now = dependencies.now ?? Date.now;
 
-  async function respond(
-    read: () => Promise<Extract<DocumentCommentThreadsResponse, { success: true }>['threads']>,
-  ): Promise<DocumentCommentThreadsResponse> {
+  async function respond<Result>(
+    read: () => Promise<Result>,
+    failure: (code: DocumentCommentFailureCode) => Result,
+  ): Promise<Result> {
     try {
-      return { success: true, threads: await read() };
+      return await read();
     } catch (error) {
-      if (error instanceof DocumentCommentError) return { success: false, code: error.code };
+      if (error instanceof DocumentCommentError) return failure(error.code);
       dependencies.reportFailure(error);
-      return { success: false, code: 'comment_failed' };
+      return failure('comment_failed');
     }
   }
 
+  const respondThreads = (read: () => Promise<readonly DocumentCommentThread[]>): Promise<DocumentCommentThreadsResponse> =>
+    respond<DocumentCommentThreadsResponse>(
+      async () => ({ success: true, threads: [...await read()] }),
+      code => ({ success: false, code }),
+    );
+
   return {
     list: (documentId: string): Promise<DocumentCommentThreadsResponse> =>
-      respond(async () => [...await dependencies.resolve(documentId).list()]),
+      respondThreads(async () => dependencies.resolve(documentId).list()),
+
+    /** 只读：按部分编号和原文找到位置，结果直接交给 `apply({ type: 'create' })`。 */
+    locate: (
+      documentId: string, part: string, words: string | null,
+    ): Promise<DocumentCommentLocateOutcome> => respond<DocumentCommentLocateOutcome>(async () => {
+      const located = await dependencies.resolve(documentId).locate(part, words);
+      if (located.match === null) return { status: 'located', part: located.part, quote: null };
+      if (located.match.status === 'not_found') throw new DocumentCommentError('quote_not_found');
+      return located.match.status === 'ambiguous'
+        ? { status: 'quote_ambiguous', occurrences: located.match.occurrences }
+        : { status: 'located', part: located.part, quote: located.match.quote };
+    }, code => ({ status: 'failed', code })),
 
     apply: (
       documentId: string, command: DocumentCommentCommand, author: DocumentCommentAuthor,
-    ): Promise<DocumentCommentThreadsResponse> => respond(async () => {
+    ): Promise<DocumentCommentThreadsResponse> => respondThreads(async () => {
       const store = dependencies.resolve(documentId);
       if (command.type !== 'create') {
         const affected = store.write(transaction => applyToExisting(transaction, command, author, now()));
-        return [...await store.list(affected)];
+        return store.list(affected);
       }
       const target = await store.resolveTarget(command.part, command.quote);
       store.write(transaction => {
         assertUnusedId(transaction, command.commentId);
         transaction.insertThread({ id: command.commentId, author, body: command.body, createdAt: now(), target });
       });
-      return [...await store.list([command.commentId])];
+      return store.list([command.commentId]);
     }),
   };
 }

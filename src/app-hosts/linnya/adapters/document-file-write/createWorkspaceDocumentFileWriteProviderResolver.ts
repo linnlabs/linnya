@@ -14,6 +14,7 @@ import {
   prepareMarkdownImageInput,
   collectMarkdownImageSources,
   writeMarkdownDocumentFromText,
+  locateMarkdownAnnotationComments,
   resolveMarkdownEscapeEquivalentText,
   prepareMarkdownFileWrite,
   prepareMarkdownDocumentReferences,
@@ -91,6 +92,7 @@ function createMarkdownFileWriteProvider(params: {
     displayName: 'Markdown',
     enabled: true,
     disabledMessage: 'Markdown 是永久启用的内建文档类型。',
+    locateAttachedText: locateMarkdownAnnotationComments,
     resolveEquivalentEditText: resolveMarkdownEscapeEquivalentText,
     prepareEdit: async request => {
       const snapshot = captureSnapshot(request.identity.documentId);
