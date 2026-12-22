@@ -5,7 +5,6 @@ import {
 } from '@app/schemas';
 import { planMarkdownBlocks } from '../../normalization';
 import { flattenMarkdownDocumentBlocks } from '../../../shared';
-import { agentAnnotationWriter } from './agentWrittenAnnotation';
 import { planMarkdownFileAnnotationChanges } from './planMarkdownFileAnnotationChanges';
 
 const annotation = {
@@ -33,7 +32,9 @@ const currentBlocks = flattenMarkdownDocumentBlocks(currentDocument);
 
 const retainedAnnotations = { omitted: [], altered: [] };
 const context = {
-  writer: agentAnnotationWriter(undefined), absentBlockIds: new Set<string>(), rewrittenBlockIds: new Set<string>(),
+  writer: { author: 'AI', meta: { source: 'agent' as const } },
+  absentBlockIds: new Set<string>(),
+  rewrittenBlockIds: new Set<string>(),
 };
 
 describe('planMarkdownFileAnnotationChanges', () => {

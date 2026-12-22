@@ -97,7 +97,10 @@ it('移动段落表现为删旧加新：批注留在旧段落上，把批注一�
 });
 
 it('同一次写入里只立即删除保留段落上去掉的 Agent 批注，回执只计这一条', async () => {
-  const doc = await setupAnnotatedDocument([['Alpha', agentAnnotation('a')], ['Beta', agentAnnotation('b')], ['Gamma']]);
+  const doc = await setupAnnotatedDocument([['Alpha', agentAnnotation('a')], ['Beta', agentAnnotation('b')], ['Gamma']], {
+    runs: [{ runId: 'run-default', agentSpecId: 'default' }],
+    runId: 'run-default',
+  });
   const receipt = await doc.write('Beta\n\nGamma');
   expect(doc.annotations()).toEqual([['b0', ['a']], ['b1', []], ['b2', []]]);
   expect(receipt.observation).toContain('评论 1 条已删除');

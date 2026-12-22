@@ -9,7 +9,6 @@ export {
 } from './functions/applyMarkdownAnnotationMutations';
 export {
   admitWrittenAnnotationComment,
-  agentAnnotationWriter,
   type MarkdownAnnotationWriter,
 } from './functions/agentWrittenAnnotation';
 export {

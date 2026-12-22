@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { RunIdSchema } from '@linnlabs/linnkit/contracts';
 import {
   createMarkdownAnnotation,
   encodeMarkdownAnnotationComment,
@@ -107,8 +108,14 @@ describe('edit_file 修改被评论的文字', () => {
 
   it('连着段落和自己写的评论一起改，或只改评论内容，都照旧', async () => {
     create(paragraph('p1', '先做访谈。'), paragraph('p2', '预算待定。'));
+    const db = database.getDb();
+    db.prepare('INSERT INTO conversations (conversation_id, title, project_id, created_at, last_event_at) VALUES (?, ?, ?, ?, ?)')
+      .run('conversation', '测试对话', projectId, 1, 1);
+    db.prepare('INSERT INTO runs (id, conversation_id, kind, status, parent_run_id, agent_spec_id, start_ts) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('run-agent', 'conversation', 'agent', 'running', null, 'default', 1);
+    context = { ...context, runId: RunIdSchema.parse('run-agent') };
     // 与文件写入同一个身份；别人写的评论改不动，由批注保护的用例覆盖。
-    await comment('p1', '先做访谈', { kind: 'agent', agentId: null, name: 'AI', conversationId: null });
+    await comment('p1', '先做访谈', { kind: 'agent', agentId: null, name: 'Linnya Agent', conversationId: 'conversation' });
     await edit('这里再想想', '这里已经想好');
     const annotated = await text();
     expect(annotated).toContain('这里已经想好');

@@ -4,6 +4,7 @@ import { getMarkdownDocumentReferenceRuntime } from '../../application/markdown-
 import { createMarkdownDocumentStore } from '../../application/markdown-image-assets';
 import { createMarkdownImageSourceResolver, type MarkdownImageSourceContext } from '../../application/markdown-image-assets';
 import type Database from 'better-sqlite3';
+import { writeMarkdownAnnotationAuthor } from '@app/schemas';
 import type { PluginToolContext } from '@linnya/plugin-host-contract/backend/toolRuntime';
 import type { BackendPluginDocumentChange } from '@linnya/plugin-host-contract/backend/documentChange';
 import {
@@ -11,7 +12,6 @@ import {
   type DocumentTypeBackendHook,
 } from '@plugin/backend/documentTypeBackendHook';
 import {
-  agentAnnotationWriter,
   prepareMarkdownImageInput,
   collectMarkdownImageSources,
   writeMarkdownDocumentFromText,
@@ -37,6 +37,7 @@ import { createWorkspaceDocumentUpdatedEvent } from '../../../../features/worksp
 import { createSqliteWorkspaceDocumentMutationPort } from '../../../../features/workspace/document-mutation/infrastructure/sqlite/createSqliteWorkspaceDocumentMutationPort';
 import { findFormatOwnershipByNodeType } from '../../plugin-registry/formatOwnershipCatalog';
 import { buildPluginRuntimeDisabledMessage } from '../../plugin-registry/pluginRuntimeAccess';
+import { resolveCommentAuthor } from '../document-comments/commentAuthors';
 
 export function createWorkspaceDocumentFileWriteProviderResolver(params: {
   readonly db: Database.Database;
@@ -154,7 +155,9 @@ function createMarkdownFileWriteProvider(params: {
         pendingMetaByTargetIndex: referenced.pendingMetaByTargetIndex,
         pendingMetaByMarkdown: referenced.pendingMetaByMarkdown,
         imageSources: imageInput.imageSources,
-        annotationAdmission: agentAnnotationWriter(params.context.runId),
+        annotationAdmission: writeMarkdownAnnotationAuthor(
+          resolveCommentAuthor(params.db, params.context.runId, params.context.conversationId ?? null),
+        ),
         touchDocumentUpdatedAt: workspaceMutation.touchDocumentUpdatedAt,
         commitResult: write => {
           const result = formatResult(write);

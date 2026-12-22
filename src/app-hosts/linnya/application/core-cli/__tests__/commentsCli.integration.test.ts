@@ -86,12 +86,17 @@ function runCore(
     { runs: { readCandidates: async () => new Map() }, approvals: { readControlPending: () => [] } },
   );
   const snapshot = permission(options.level);
+  const agentRunId = options.agentRunId ?? 'run-default';
+  if (options.externalSender) {
+    db.prepare('UPDATE runs SET metadata_json = ? WHERE id = ?')
+      .run(JSON.stringify({ externalSender: options.externalSender }), agentRunId);
+  }
   return invokePluginCliContribution({
     target: { kind: 'core' },
     argv,
     scope: {
       conversationId: 'conv-1',
-      agentRunId: options.agentRunId ?? 'run-default',
+      agentRunId,
       conversationRoot: directory,
       invocationIdPrefix: `comments-${invocationCounter += 1}`,
       permission: {

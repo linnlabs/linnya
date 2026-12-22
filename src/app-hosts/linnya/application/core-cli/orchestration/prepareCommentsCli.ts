@@ -2,22 +2,19 @@ import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import type {
   BackendPluginCliAccessPlan,
-  BackendPluginCliExecutionContext,
   BackendPluginCliPreparation,
   BackendPluginCliResult,
 } from '@linnya/plugin-host-contract/backend';
 import {
   DOCUMENT_COMMENT_BODY_MAX_LENGTH,
   DocumentCommentBodySchema,
-  type DocumentCommentAuthor,
   type DocumentCommentFailureCode,
   type DocumentCommentThread,
 } from '@app/schemas';
-import { createRunAgentsReader, readStoredRunActor } from 'src/domains/action-ledger';
 import { createWorkspaceMutationPublisher } from 'src/features/workspace/orchestration/workspaceMutationPublisherRegistry';
 import type { PhysicalFileReaderPort } from '../../file-read';
 import { PhysicalFileReadError, resolveConversationFilePath } from '../../file-read';
-import { createAgentCommentAuthor, createCommentAuthorFormatter } from '../../../adapters/document-comments/commentAuthors';
+import { createCommentAuthorFormatter, resolveCommentAuthor } from '../../../adapters/document-comments/commentAuthors';
 import { createWorkspaceDocumentCommentOperations } from '../../../adapters/document-comments/createWorkspaceDocumentCommentOperations';
 import { resolveWorkspaceHistoryDocument } from '../../../adapters/document-history/resolveWorkspaceHistoryDocument';
 import { formatCommentShow, formatCommentsList } from '../functions/formatComments';
@@ -72,22 +69,6 @@ function failureMessage(code: DocumentCommentFailureCode, documentPath: string, 
     case 'comment_failed':
       return '评论操作失败。请重试；如果仍然失败，检查文档是否可读。';
   }
-}
-
-function commentAuthor(
-  db: Database.Database,
-  context: BackendPluginCliExecutionContext,
-): DocumentCommentAuthor {
-  const conversationId = context.conversationId ?? null;
-  if (context.externalSender) {
-    return { kind: 'external', name: context.externalSender.name ?? null, conversationId };
-  }
-  if (!context.agentRunId) return { kind: 'external', name: null, conversationId };
-  const actor = readStoredRunActor(db, context.agentRunId, conversationId);
-  // 找不到运行记录时按没报名字的外部调用方处理：可以写，但不能删别人的。
-  if (!actor) return { kind: 'external', name: null, conversationId };
-  const agents = createRunAgentsReader(db)({ runId: actor.runId, rootRunId: actor.rootRunId });
-  return createAgentCommentAuthor(agents.rootAgentId, conversationId);
 }
 
 async function readText(
@@ -167,7 +148,9 @@ export function prepareCommentsCli(input: {
           projectId,
         });
         const formatAuthor = createCommentAuthorFormatter();
-        const author = write ? commentAuthor(input.db, context) : { kind: 'user' as const };
+        const author = write
+          ? resolveCommentAuthor(input.db, context.agentRunId, context.conversationId ?? null)
+          : { kind: 'user' as const };
 
         if (parsed.kind === 'list') {
           const result = await operations.list(node.id);

@@ -24,7 +24,10 @@ it('先删第一段、下一轮再改第二段，待删段落不会被借去承�
 });
 
 it('一段有多条批注时整段认作同一段，去掉的那条 Agent 批注被删除', async () => {
-  const doc = await setupAnnotatedDocument([['Alpha'], ['Beta', agentAnnotation('b1'), 'b2']]);
+  const doc = await setupAnnotatedDocument([['Alpha'], ['Beta', agentAnnotation('b1'), 'b2']], {
+    runs: [{ runId: 'run-default', agentSpecId: 'default' }],
+    runId: 'run-default',
+  });
   await doc.write(`Beta 改写\n\n${comment(agentAnnotation('b1'))}\n\n${comment('b2')}`);
   expect(proposals(doc)).toEqual(['b0 delete', 'b1 update Beta 改写']);
   await doc.write(`Beta 再改\n\n${comment('b2')}`);

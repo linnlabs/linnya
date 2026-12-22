@@ -7,11 +7,6 @@ import { generateEditorAnnotationId } from '../../../../../shared/utils/idUtils'
 
 export type MarkdownAnnotationWriter = Pick<MarkdownAnnotationAdmission, 'author' | 'meta'>;
 
-/** Agent 与命令行都经文件工具写文档，两者写出的批注用同一个写入者身份。 */
-export function agentAnnotationWriter(runId: string | undefined): MarkdownAnnotationWriter {
-  return { author: 'AI', meta: { source: 'agent', ...(runId ? { runId } : {}) } };
-}
-
 /**
  * 接纳文件工具新建文档时带的批注。
  *

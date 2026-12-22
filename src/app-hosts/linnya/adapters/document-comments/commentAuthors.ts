@@ -1,4 +1,7 @@
+import type Database from 'better-sqlite3';
 import { DEFAULT_PROMPT_KEY, toReadModelAgentId, type DocumentCommentAuthor } from '@app/schemas';
+import { createRunAgentsReader, readStoredRunActor } from 'src/domains/action-ledger';
+import { createRunExternalSenderReader } from '../persistence/run-registry/runExternalSenderReader';
 import { projectAgentEntries } from '../../application/project-agents/functions/projectAgentEntries';
 import { getAllRegisteredAgentDefinitionsForStaticCatalog } from '../../plugin-registry/builtin';
 
@@ -15,6 +18,24 @@ export function createAgentCommentAuthor(
   const agentId = toReadModelAgentId(runAgentId);
   const registeredId = agentId ?? DEFAULT_PROMPT_KEY;
   return { kind: 'agent', agentId, name: readAgentNames().get(registeredId) ?? registeredId, conversationId };
+}
+
+/**
+ * 命令行和文件工具共用：这次写入按运行登记算哪个 Agent 或哪个外部调用方。
+ * 外部发件人只在运行登记里冻结，找不到运行记录时按没报名字的外部调用方处理，仍可写但不能删别人的。
+ */
+export function resolveCommentAuthor(
+  db: Database.Database,
+  runId: string | undefined,
+  conversationId: string | null,
+): DocumentCommentAuthor {
+  if (!runId) return { kind: 'external', name: null, conversationId };
+  const externalSender = createRunExternalSenderReader(db)(runId);
+  if (externalSender) return { kind: 'external', name: externalSender.name ?? null, conversationId };
+  const actor = readStoredRunActor(db, runId, conversationId);
+  if (!actor) return { kind: 'external', name: null, conversationId };
+  const agents = createRunAgentsReader(db)({ runId: actor.runId, rootRunId: actor.rootRunId });
+  return createAgentCommentAuthor(agents.rootAgentId, conversationId);
 }
 
 /** 给命令行和 Agent 看的作者名。 */
