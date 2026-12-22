@@ -36,6 +36,7 @@ import {
   writeRootAnnotations,
 } from '../functions/annotationDocumentState'
 import { createAnnotationThreadReader } from '../functions/annotationThreads'
+import type { DetachedAnnotationChange } from '../functions/rebaseAnnotatedDocument'
 import type { AnnotationTarget } from '../functions/resolveAnnotationTarget'
 import { readRootId } from '../functions/annotationAnchors'
 import { createDetachedComments, type DetachedCommentCommand } from './detachedComments'
@@ -60,6 +61,8 @@ export interface OpenedComments {
   install(versionNumber: number): void
   /** 编辑器跟上了一个正文版本；`own` 是自己存的，不用为它请后端再读一遍评论。 */
   followVersion(versionNumber: number, own: boolean): void
+  /** 段落在别处没了，还没存的改动写到评论表里那一条上；返回写不成的原因。 */
+  applyDetached(changes: readonly DetachedAnnotationChange[]): Promise<DocumentCommentFailureCode | null>
   close(): void
 }
 
@@ -273,6 +276,11 @@ function createEditorComments(editor: Editor, documentId: string, save?: SaveCom
   function restoreComment(commentId: string): DocumentCommentFailureCode | null {
     const comment = removed.get(commentId)
     if (!comment) return 'comment_not_found'
+    // 删掉以后别处又在上面写了话，合并时已经留下，不能再放一条。
+    if (locateComment(editor.state.doc, commentId)) {
+      removed.delete(commentId)
+      return null
+    }
     const { content, previousIds } = comment
     if (content.kind === 'reply') {
       const thread = locateComment(editor.state.doc, content.threadId)
@@ -439,6 +447,14 @@ function createEditorComments(editor: Editor, documentId: string, save?: SaveCom
       detached.install(versionNumber)
     },
     followVersion: detached.followVersion,
+    async applyDetached(changes) {
+      let failure: DocumentCommentFailureCode | null = null
+      for (const change of changes) {
+        const result = await detached.apply(change)
+        if (!result.ok) failure = result.code
+      }
+      return failure
+    },
     submitDraft: () => { apply(placeDraft) },
     writeDraft: body => { if (draft.value) draft.value = { ...draft.value, body, error: null } },
   }
@@ -469,6 +485,13 @@ export function publishEditorComments(
 /** 编辑器里的正文跟上了数据库的一个版本以后调用；`own` 是编辑器自己存的。 */
 export function followDocumentVersion(editor: Editor, versionNumber: number, own: boolean): void {
   opened.get(editor)?.followVersion(versionNumber, own)
+}
+
+/** 正文装好以后调用：合并时段落已经没了，本地还没存的评论改动写进评论表，否则跟着段落一起丢掉。 */
+export async function applyDetachedChanges(
+  editor: Editor, changes: readonly DetachedAnnotationChange[],
+): Promise<DocumentCommentFailureCode | null> {
+  return changes.length === 0 ? null : await opened.get(editor)?.applyDetached(changes) ?? null
 }
 
 /** 切换、关闭文档时调用：之后拿着旧接口的界面所有操作都返回失败，不会写进新的文档。 */

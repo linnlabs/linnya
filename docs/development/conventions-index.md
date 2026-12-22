@@ -87,6 +87,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 给文档、文件夹取名，或做让用户填名称的界面 | `normalizeWorkspaceNodeName`：路径分隔符换成“-”，“.”和“..”等于没有名称 | [节点名称](../../src/features/workspace/README.md#节点名称) |
 | 写入成功后让界面刷新 | Workspace Mutation Bus | [Workspace Mutation Bus](../workspace-mutation-bus.md) |
 | 让一种文档支持评论，或读写评论 | `DocumentCommentsCapability`、`createDocumentCommentOperations`、`workspace.comments.updated` | [评论](../../src/domains/comments/README.md) |
+| 合并编辑器和别处对同一条评论的改动 | `rebaseAnnotatedDocument`、`mergeAnnotation` | [两边都改了](../../apps/renderer/domains/editor/features/Annotation/README.md#两边都改了) |
 | 把评论交给 Agent、读处理状态 | `createCommentAgentRuns`、`document-comments:agent-runs:*` | [把评论交给 Agent](../../src/app-hosts/linnya/application/comment-agent-runs/README.md) |
 | 后端跟着运行变化做事、判断一次运行到了哪一步 | `createCoalescedCheck`、`classifyRunExecution` | [运行事实](../../src/app-hosts/linnya/application/conversation-activity/README.md) |
 | 新建、删除项目 | 项目生命周期 | [Projects](../../src/domains/projects/README.md) |

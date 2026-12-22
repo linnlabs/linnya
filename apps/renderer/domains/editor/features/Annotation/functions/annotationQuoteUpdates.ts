@@ -1,19 +1,14 @@
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import type { DocumentCommentQuote, MarkdownAnnotation } from '@app/schemas'
-import { rebaseEditorDocument } from '../../../functions/rebaseEditorDocument'
 import type { AnnotationAnchors } from '../definitions/annotationAnchor'
 import { readRootId } from './annotationAnchors'
 import { readRootAnnotations } from './annotationDocumentState'
 import { captureTargetQuote } from './annotationQuote'
 import { readBaselineText } from './displayedBlockText'
+import { sameValue } from './mergeAnnotation'
 
 type Quotes = ReadonlyMap<string, DocumentCommentQuote>
-
-/** 两份都由同一个 schema 解析得来，字段顺序一致，可以直接比内容。 */
-function sameValue(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right)
-}
 
 function readRootText(root: ProseMirrorNode | null): string | null {
   return root ? readBaselineText(root)?.text ?? null : null
@@ -76,33 +71,4 @@ export function createQuoteTransaction(state: EditorState, quotes: Quotes): Tran
     if (next !== annotations) transaction.setNodeAttribute(position, 'annotations', next)
   })
   return transaction.docChanged ? transaction : null
-}
-
-/**
- * 与远端合并，但不让原文的更新参与冲突判断。
- *
- * 原文是从正文推算出来的：用户只是打了字，远端同时有人回复这条批注，两边并没有改同一件事。
- * 所以合并前先还原成基线里的原文，合并后再把本地算出的换回去；远端也改了这一段正文时以远端的为准。
- */
-export function rebaseKeepingQuotes(base: ProseMirrorNode, local: ProseMirrorNode, remote: ProseMirrorNode): ProseMirrorNode {
-  const baseAnnotations = new Map<string, MarkdownAnnotation>()
-  base.forEach(root => { for (const annotation of readRootAnnotations(root)) baseAnnotations.set(annotation.id, annotation) })
-  const updated = new Map<string, { readonly quote: DocumentCommentQuote; readonly text: string | null }>()
-  const comparable = mapRoots(local, root => {
-    const annotations = readRootAnnotations(root)
-    const next = annotations.map(annotation => {
-      const before = baseAnnotations.get(annotation.id)
-      if (!annotation.quote || !before?.quote || sameValue(annotation.quote, before.quote)) return annotation
-      updated.set(annotation.id, { quote: annotation.quote, text: readRootText(root) })
-      return { ...annotation, quote: before.quote }
-    })
-    return next.some((annotation, index) => annotation !== annotations[index]) ? next : annotations
-  })
-  const merged = rebaseEditorDocument(base, comparable, remote)
-  if (updated.size === 0) return merged
-  return mapRoots(merged, root => {
-    const text = readRootText(root)
-    return replaceQuotes(readRootAnnotations(root), new Map([...updated]
-      .filter(([, update]) => update.text === text).map(([id, update]) => [id, update.quote])))
-  })
 }

@@ -37,6 +37,8 @@ export const RENDERER_HOST_INTEGRATION_TESTS = [
   'apps/renderer/domains/editor/features/Annotation/annotationAnchoring.test.ts',
   // 段落没了以后的评论：编辑器接真实后端的保存、转存与取回，确认删除、撤销和别处改动时列表不丢不重。
   'apps/renderer/domains/editor/features/Annotation/deletedParagraphComments.integration.test.ts',
+  // 编辑器和别处同时改评论：接真实后端存取，确认两边写的都留下、正文照样存得进去。
+  'apps/renderer/domains/editor/features/Annotation/concurrentComments.integration.test.ts',
   // 正文旁的评论从打开、写新的、换显示方式到窗格变窄：真实正文、会话与组件一起跑。
   'apps/renderer/domains/editor/features/Annotation/ui/editorCommentFlow.test.ts',
   'apps/renderer/domains/editor/extensions/clipboard/PlainTextMarkdownHandler.spec.ts',

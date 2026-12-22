@@ -304,6 +304,41 @@ describe('排在正文右侧', () => {
     await page.press('Enter')
     expect(page.contents().map(([, content]) => content).sort()).toEqual(['写到一半', '评论 a', '评论 b'].sort())
   })
+
+  it.each([
+    ['修改', '.comment-thread__message--root textarea', { body: '写到一半', replies: [{ body: '查过了' }] }],
+    ['回复', '.comment-thread__composer textarea', { body: '评论 a', replies: [{ body: '查过了' }, { body: '写到一半' }] }],
+  ])('%s自己的评论到一半，别人先回复、又另写一条：字、焦点和光标都在，存下以后两边都有', async (kind, selector, expected) => {
+    const first = comment('a', '预算总额', 0)
+    const page = await openDocument({ 0: [first] })
+    await page.clickMark('a')
+    if (kind === '修改') {
+      await page.click(page.group(0)!.querySelector('.comment-thread__tools--root [aria-haspopup="menu"]')!)
+      await page.click([...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent?.includes('修改'))!)
+    }
+    const readInput = () => page.group(0)!.querySelector<HTMLTextAreaElement>(selector)!
+    const input = readInput()
+    input.focus()
+    input.value = '写到一半'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await settle()
+    input.setSelectionRange(2, 2)
+
+    const reply = { id: 'r', content: '查过了', author: 'Linnya', createdAt: '2026-12-02T00:00:00Z', meta: { source: 'agent' } } as const
+    const answered = { ...first, replies: [reply], updatedAt: reply.createdAt }
+    // 只多了回复时，输入框还是原来那一个，正在组的字也不会断。
+    await page.remote({ 0: [answered] })
+    expect(readInput()).toBe(input)
+    expect(page.group(0)?.textContent).toContain('查过了')
+    await page.remote({ 0: [answered, comment('b', '市政', 0)] })
+    expect(page.group(0)?.textContent).toContain('评论 b')
+    expect(document.activeElement).toBe(readInput())
+    expect([readInput().value, readInput().selectionStart]).toEqual(['写到一半', 2])
+
+    readInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await settle()
+    expect(page.controller().threads.value.find(({ id }) => id === 'a')).toMatchObject(expected)
+  })
 })
 
 describe('新评论里 @ 一个 Agent', () => {
