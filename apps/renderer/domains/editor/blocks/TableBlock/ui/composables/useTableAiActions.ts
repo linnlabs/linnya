@@ -31,6 +31,7 @@ import { useNotificationStore } from '@/app/notification';
 import {
   createOutputColumnConfig,
   correctRectsAfterOutputColumnInsertion,
+  excludeHeaderRowsFromSelection,
   isExtractedColumnReferenceContext,
   mapExtractedColumnRefsToColumnRefs,
   resolveTableAiSelectionContext,
@@ -225,7 +226,19 @@ export function useTableAiActions(
       return;
     }
 
-    const { state, view } = currentEditorInstance;
+    const { view } = currentEditorInstance;
+    if (currentEditorInstance.state.selection instanceof CellSelection) {
+      const { selection: current } = currentEditorInstance.state;
+      const fillable = excludeHeaderRowsFromSelection(current);
+      if (!fillable) {
+        notificationStore.show(resolveCurrentEditorMessage('editor.tableBlock.alert.selectCellRange'), 'warning');
+        return;
+      }
+      if (fillable !== current) {
+        view.dispatch(currentEditorInstance.state.tr.setSelection(fillable));
+      }
+    }
+    const { state } = currentEditorInstance;
     const { selection } = state;
 
     try {

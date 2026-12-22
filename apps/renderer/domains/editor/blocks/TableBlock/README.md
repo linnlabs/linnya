@@ -627,6 +627,7 @@ graph TD
 
 - `domains/editor/features/table-ai-mode/` 是模式、表身份、列引用与执行态的单一真源。
 - `useTableAiInteraction.ts` 负责从当前表格选区构造启动上下文；模式启动后，Editor UI 只读同域 selector。
+- 表头行是列名，不是数据，不论从列菜单、工具条、选中整表还是拖选进入都不填写。`excludeHeaderRowsFromSelection` 在构造上下文之前先把表头从选区里去掉（含被表头单元格向下合并占用的行），列引用、行数据、高亮和填写目标都从去掉后的选区推出；只剩表头时不进入模式。首列没有“表头列”这种声明，填写总是写到选区右侧，首列只会作为引用数据。发给模型的列名是 `A2:A4` 这样的坐标，不取表头文字。
 - 列引用解析和颜色属于 table-ai-mode functions。颜色按当前上下文的列顺序纯计算，同一列在会话内稳定，不存在跨表格共享的颜色映射。
 - active refs 写入 feature store 后，同 feature orchestration 直接调用高亮 runtime；延迟调用仍携带 `sessionId`，不能命中新会话。
 - 高亮运行时用会话中的稳定表身份从最新文档重新定位表格，再把每列颜色分别写入 Decoration CSS 变量。

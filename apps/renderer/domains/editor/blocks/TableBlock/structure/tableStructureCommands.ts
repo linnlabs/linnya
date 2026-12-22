@@ -42,6 +42,17 @@ export function tableHasHeaderRow(table: ProseMirrorNode): boolean {
   return header;
 }
 
+/** 表头占用的行数。表头单元格可以向下合并，被它覆盖的行里没有独立的数据单元格，也算表头。 */
+export function tableHeaderRowCount(table: ProseMirrorNode): number {
+  if (!tableHasHeaderRow(table)) return 0;
+  let count = 1;
+  table.firstChild?.forEach(cell => {
+    const rowspan: unknown = cell.attrs.rowspan;
+    if (typeof rowspan === 'number') count = Math.max(count, rowspan);
+  });
+  return count;
+}
+
 /** 点击柄：选中整列或整行（CellSelection），浮动工具条与键盘删除都作用于这片选区。 */
 export function setTableAxisSelection(tr: Transaction, tablePos: number, axis: TableAxis, index: number): boolean {
   const rect = readTable(tr.doc, tablePos);
