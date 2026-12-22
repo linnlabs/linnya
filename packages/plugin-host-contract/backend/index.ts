@@ -3,6 +3,7 @@ export type * from './blockReferenceRuntime';
 export type * from './citationSourceRuntime';
 export type * from './documentTypeBackendHook';
 export type * from './documentImageAsset';
+export type * from './documentComments';
 export type * from './documentHistory';
 export type * from './documentChange';
 export type * from './documentVersionDiff';

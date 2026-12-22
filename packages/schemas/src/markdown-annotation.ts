@@ -1,13 +1,7 @@
 import { z } from 'zod';
+import { DocumentCommentQuoteSchema } from './document-comment-quote';
 
 const IsoTimestampSchema = z.string().datetime({ offset: true });
-
-export const MarkdownAnnotationReplySchema = z.object({
-  id: z.string().min(1),
-  content: z.string().min(1),
-  author: z.string().min(1),
-  createdAt: IsoTimestampSchema,
-}).strict();
 
 export const ManualMarkdownAnnotationMetaSchema = z.object({
   source: z.literal('manual'),
@@ -23,6 +17,30 @@ export const ReviewMarkdownAnnotationMetaSchema = z.object({
 export const AgentMarkdownAnnotationMetaSchema = z.object({
   source: z.literal('agent'),
   runId: z.string().min(1).optional(),
+  agentId: z.string().min(1).optional(),
+  conversationId: z.string().min(1).optional(),
+}).strict();
+
+/** 经命令行写入的外部调用方；名字由对方自报，写在 `author` 里。 */
+export const ExternalMarkdownAnnotationMetaSchema = z.object({
+  source: z.literal('external'),
+  conversationId: z.string().min(1).optional(),
+}).strict();
+
+const MarkdownAnnotationMetaSchema = z.discriminatedUnion('source', [
+  ManualMarkdownAnnotationMetaSchema,
+  ReviewMarkdownAnnotationMetaSchema,
+  AgentMarkdownAnnotationMetaSchema,
+  ExternalMarkdownAnnotationMetaSchema,
+]);
+
+export const MarkdownAnnotationReplySchema = z.object({
+  id: z.string().min(1),
+  content: z.string().min(1),
+  author: z.string().min(1),
+  createdAt: IsoTimestampSchema,
+  /** 谁写的，含义与批注本身的 `meta` 相同。 */
+  meta: MarkdownAnnotationMetaSchema.optional(),
 }).strict();
 
 export const MarkdownAnnotationSchema = z.object({
@@ -34,11 +52,9 @@ export const MarkdownAnnotationSchema = z.object({
   updatedAt: IsoTimestampSchema,
   resolvedAt: IsoTimestampSchema.nullable(),
   replies: z.array(MarkdownAnnotationReplySchema),
-  meta: z.discriminatedUnion('source', [
-    ManualMarkdownAnnotationMetaSchema,
-    ReviewMarkdownAnnotationMetaSchema,
-    AgentMarkdownAnnotationMetaSchema,
-  ]),
+  meta: MarkdownAnnotationMetaSchema,
+  /** 只批注这一段里的几个字时才有；没有就是批注整段。 */
+  quote: DocumentCommentQuoteSchema.optional(),
 }).strict();
 
 export const MarkdownAnnotationsSchema = z.array(MarkdownAnnotationSchema);

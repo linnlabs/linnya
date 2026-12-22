@@ -115,6 +115,8 @@ export * from './workspace-mutation-events';
 // ============ Workspace 节点跨项目移动 ============
 export * from './workspace-node-transfer';
 export * from './document-history';
+export * from './document-comment-quote';
+export * from './document-comments';
 
 // ============ Agent 可见文件地址空间合同 ============
 export * from './file-locator';
