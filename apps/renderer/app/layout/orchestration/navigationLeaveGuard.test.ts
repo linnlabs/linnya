@@ -67,8 +67,10 @@ describe('navigationLeaveGuardPort 与布局导航离开拦截', () => {
     const navigation = createWorkspaceNavigation();
     const layout = useLayoutStore();
 
-    expect(await navigation.openCustomAgents({ projectId: 'project-1' })).toBe(true);
-    expect(layout.state.scene).toEqual({ kind: 'custom-agents', projectId: 'project-1', visit: 0 });
+    expect(await navigation.openCustomAgents({ projectId: 'project-1', agentId: 'agent-1' })).toBe(true);
+    expect(layout.state.scene).toEqual({
+      kind: 'custom-agents', projectId: 'project-1', agentId: 'agent-1', visit: 0,
+    });
 
     let allowLeave = false;
     const guard = vi.fn(() => allowLeave);
@@ -78,7 +80,9 @@ describe('navigationLeaveGuardPort 与布局导航离开拦截', () => {
     expect(await navigation.openPluginStore()).toBe(false);
     expect(await navigation.openCustomAgents({ projectId: null })).toBe(false);
     expect(await navigation.returnToWorkspace()).toBe(false);
-    expect(layout.state.scene).toEqual({ kind: 'custom-agents', projectId: 'project-1', visit: 0 });
+    expect(layout.state.scene).toEqual({
+      kind: 'custom-agents', projectId: 'project-1', agentId: 'agent-1', visit: 0,
+    });
     expect(guard).toHaveBeenCalledTimes(3);
 
     // 用户同意放弃修改后，正常跳转。
@@ -90,7 +94,7 @@ describe('navigationLeaveGuardPort 与布局导航离开拦截', () => {
     unregister();
     allowLeave = false;
     expect(await navigation.openCustomAgents({ projectId: null })).toBe(true);
-    expect(layout.state.scene).toEqual({ kind: 'custom-agents', projectId: null, visit: 0 });
+    expect(layout.state.scene).toEqual({ kind: 'custom-agents', projectId: null, agentId: null, visit: 0 });
     expect(guard).toHaveBeenCalledTimes(4);
   });
 });

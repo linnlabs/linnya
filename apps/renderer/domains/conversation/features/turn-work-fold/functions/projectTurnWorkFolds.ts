@@ -7,6 +7,7 @@ import type {
 } from '../../../ui/messageCanvas';
 import { isTurnRootUserMessage } from '../../../functions/isTurnRootUserMessage';
 import { readConversationMessageRunId } from '../../../functions/readConversationMessageRunId';
+import { projectTurnWorkFoldAgents } from './projectTurnWorkFoldAgents';
 
 export interface TurnWorkFoldProjectionInput {
   readonly rows: readonly ConversationMessageVisualRow[];
@@ -97,6 +98,7 @@ function appendSpan(
     return;
   }
   const expanded = input.isExpanded(span.rootUserMessageId);
+  const agentSummary = projectTurnWorkFoldAgents(rows.map(row => row.payload));
   const fold: ConversationTurnWorkFoldVisualRow = {
     key: `work-fold_${span.rootUserMessageId}`,
     kind: 'turn-work-fold',
@@ -107,7 +109,13 @@ function appendSpan(
     isTurnStart: false,
     isTurnEnd: false,
     bounded: false,
-    fold: { rootUserMessageId: span.rootUserMessageId, durationMs, expanded },
+    fold: {
+      rootUserMessageId: span.rootUserMessageId,
+      durationMs,
+      expanded,
+      agents: agentSummary.visible,
+      agentCount: agentSummary.totalCount,
+    },
   };
   if (span.root) output.push(span.root);
   output.push(fold);
@@ -197,7 +205,13 @@ function isSameDerivedRow(left: ConversationVisualRow, right: ConversationVisual
   if (left.kind === 'turn-work-fold' && right.kind === 'turn-work-fold') {
     return left.fold.rootUserMessageId === right.fold.rootUserMessageId
       && left.fold.durationMs === right.fold.durationMs
-      && left.fold.expanded === right.fold.expanded;
+      && left.fold.expanded === right.fold.expanded
+      && left.fold.agentCount === right.fold.agentCount
+      && left.fold.agents.length === right.fold.agents.length
+      && left.fold.agents.every((agent, index) => (
+        agent.agentId === right.fold.agents[index]?.agentId
+        && agent.name === right.fold.agents[index]?.name
+      ));
   }
   return false;
 }

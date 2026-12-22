@@ -1,13 +1,13 @@
 # 自定义 Agent（Renderer）
 
-`domains/custom-agents` 拥有 Agent 管理整页（列表、新建与编辑、同页只读历史版本、最近删除与改名恢复、复制一份、版本冲突处理、删除与撤销）。它消费 `@app/schemas/custom-agents` 与 `@app/schemas/custom-agent-requests` 合同，按需随异步页面加载，不进入应用首屏 bundle。
+`domains/custom-agents` 拥有 Agent 管理整页（列表、新建与编辑、同页只读历史版本、最近删除与改名恢复、复制一份、版本冲突处理、删除与撤销）。它消费 `@app/schemas/custom-agents` 与 `@app/schemas/custom-agent-requests` 合同，整页 UI 按需随异步页面加载，不进入应用首屏 bundle；列表快照由 App 启动时的 `startCustomAgentsLifecycle` 常驻加载，供管理页和对话里的用户 Agent 名录共用。
 
 ## 结构与职责
 
 - `adapters/customAgentsClient.ts`：经 `window.electronAPI.customAgents` 调用 preload，并在边界使用 Zod schema 解析结果。
 - `store/customAgentsStore.ts`：只保存最近一次读取的列表快照、加载状态与变化序号，全部为同步读写。
 - `functions/`：纯业务规则——草稿与合同互转、草稿与基准比对、字段校验与错误显示条件、模型/技能/项目选项组装、项目筛选与摘要、修改人文案、业务失败码映射、历史版本只读设置行、软删除剩余天数、副本名称与改名恢复建议。
-- `orchestration/`：合并刷新（`refreshCustomAgents`）、页面生命周期的 `onChanged` 推送订阅（`startCustomAgentsLifecycle`）、保存与冲突协议编排（`customAgentEditorFlow`）、编辑会话（`useCustomAgentEditorSession`）、历史版本会话（`useCustomAgentVersionHistory`）、删除与撤销（`useCustomAgentDeleteFlow`）、最近删除与改名恢复（`useRecentlyDeletedCustomAgents`）。
+- `orchestration/`：合并刷新（`refreshCustomAgents`）、应用期间常驻的 `onChanged` 推送订阅（`startCustomAgentsLifecycle`）、保存与冲突协议编排（`customAgentEditorFlow`）、编辑会话（`useCustomAgentEditorSession`）、历史版本会话（`useCustomAgentVersionHistory`）、删除与撤销（`useCustomAgentDeleteFlow`）、最近删除与改名恢复（`useRecentlyDeletedCustomAgents`）。
 - `ui/`：`CustomAgentsView`、`CustomAgentList`、`CustomAgentListRow`、`RecentlyDeletedAgentsSection`、`RenameRestoreAgentModal`、`CustomAgentEditor`、`CustomAgentEditorSidebar`、`CustomAgentHistoryView`、`CustomAgentMoreMenu`、`DeleteCustomAgentDialog`。
 
 ## 交互约定

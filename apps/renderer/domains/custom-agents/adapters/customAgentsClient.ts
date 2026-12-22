@@ -5,6 +5,10 @@ import {
   CustomAgentMutationResultSchema,
   CustomAgentVersionResultSchema,
   CustomAgentVersionsResultSchema,
+  ConversationRunCustomAgentsResultSchema,
+  ConversationRunCustomAgentsUndoResultSchema,
+  type ConversationRunCustomAgentsRequest,
+  type ConversationRunCustomAgentsUndoRequest,
   type CustomAgentCreateRequest,
   type CustomAgentDeleteRequest,
   type CustomAgentGetRequest,
@@ -59,6 +63,12 @@ export const customAgentsClient = {
   },
   async restoreVersion(request: CustomAgentRestoreVersionRequest): Promise<CustomAgentMutationResult> {
     return CustomAgentMutationResultSchema.parse(await api().restoreVersion(request));
+  },
+  async listForConversationRuns(request: ConversationRunCustomAgentsRequest) {
+    return ConversationRunCustomAgentsResultSchema.parse(await api().listForConversationRuns(request));
+  },
+  async undoConversationRunChange(request: ConversationRunCustomAgentsUndoRequest) {
+    return ConversationRunCustomAgentsUndoResultSchema.parse(await api().undoConversationRunChange(request));
   },
   onChanged(callback: () => void): () => void {
     return api().onChanged(callback);

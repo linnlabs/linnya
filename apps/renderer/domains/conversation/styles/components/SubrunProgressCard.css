@@ -4,3 +4,16 @@
   width: 100%;
   padding: var(--space-1) var(--space-2-5) var(--space-2-5);
 }
+
+.subrun-progress-card .deep-trace__title {
+  display: inline-flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.subrun-progress-card .subrun-progress-card__title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}

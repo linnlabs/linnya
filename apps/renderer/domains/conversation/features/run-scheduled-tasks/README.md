@@ -8,3 +8,4 @@
 - port 实现位于 `apps/renderer/app/workflows/conversation-run-scheduled-tasks/`，读 App Server 的
   `conversation-run-scheduled-tasks:list`，“查看”进入定时任务页并选中该任务。
 - 未注册 port（夹具、单测）时不显示。
+- 读取、缓存与变化刷新与 `features/run-custom-agents` 共用 `shared/run-cards/`。

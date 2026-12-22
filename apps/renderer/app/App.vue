@@ -70,6 +70,10 @@ import { registerRunDocumentChangesPort } from '@/domains/conversation/features/
 import { createRunDocumentChangesPort } from './workflows/conversation-run-document-changes/orchestration/createRunDocumentChangesPort';
 import { registerRunScheduledTasksPort } from '@/domains/conversation/features/run-scheduled-tasks';
 import { createRunScheduledTasksPort } from './workflows/conversation-run-scheduled-tasks/orchestration/createRunScheduledTasksPort';
+import { registerRunCustomAgentsPort } from '@/domains/conversation/features/run-custom-agents';
+import { createRunCustomAgentsPort } from './workflows/conversation-run-custom-agents/orchestration/createRunCustomAgentsPort';
+import { registerUserAgentDirectoryPort } from '@/domains/conversation/features/user-agents';
+import { createUserAgentDirectoryPort } from './workflows/user-agent-directory/orchestration/createUserAgentDirectoryPort';
 
 const layoutStore = useLayoutStore();
 // 整个应用共享一个悬停提示服务：任何带 data-linnya-tooltip 的元素（含图标按钮、编辑器工具条）都由它绘制。
@@ -93,6 +97,8 @@ registerConversationResourceLinkPort(createConversationResourceLinkPort());
 registerDocumentTypePresentationPort({ readIcon: readDocumentTypeIcon, readPreviewComponent: readDocumentTypePreviewComponent, readRecoveryAction: readDocumentTypeRecoveryAction });
 registerRunDocumentChangesPort(createRunDocumentChangesPort());
 registerRunScheduledTasksPort(createRunScheduledTasksPort());
+registerRunCustomAgentsPort(createRunCustomAgentsPort());
+registerUserAgentDirectoryPort(createUserAgentDirectoryPort());
 useWorkspaceVfsRuntimeContextSync();
 useProjectDocumentSurfacePreparation();
 useWorkspaceMutationSubscription();

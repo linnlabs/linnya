@@ -1,5 +1,9 @@
+import { defineAsyncComponent } from 'vue';
+
 export { customAgentsClient } from './adapters/customAgentsClient';
 export type { BuiltinAgentSummary, CustomAgentDraft, CustomAgentFieldErrors } from './definitions/customAgentDraft';
+export type { CustomAgentMessageKey } from './definitions/customAgentMessageCatalog';
+export type { CustomAgentMessageResolver } from './definitions/customAgentMessages';
 export { formatCustomAgentActorName, formatCustomAgentAttribution } from './functions/customAgentAttribution';
 export {
   buildDrawAgentIconPrompt,
@@ -51,6 +55,7 @@ export {
   type SaveCustomAgentRequest,
 } from './orchestration/customAgentEditorFlow';
 export { refreshCustomAgents } from './orchestration/refreshCustomAgents';
+export { startCustomAgentsAppLifecycle } from './orchestration/startCustomAgentsAppLifecycle';
 export { startCustomAgentsLifecycle } from './orchestration/startCustomAgentsLifecycle';
 export {
   useCustomAgentDeleteFlow,
@@ -77,4 +82,5 @@ export {
   type RenameRestoreModalState,
 } from './orchestration/useRecentlyDeletedCustomAgents';
 export { useCustomAgentsStore, type CustomAgentsLoadState } from './store/customAgentsStore';
-export { default as CustomAgentsView } from './ui/CustomAgentsView.vue';
+export { useCustomAgentLocalization } from './ui/useCustomAgentLocalization';
+export const CustomAgentsView = defineAsyncComponent(() => import('./ui/CustomAgentsView.vue'));

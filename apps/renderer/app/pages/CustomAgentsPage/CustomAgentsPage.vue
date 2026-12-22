@@ -11,6 +11,6 @@
 import { CustomAgentsView } from '@/domains/custom-agents';
 
 defineProps<{
-  scene: { readonly projectId: string | null; readonly visit: number };
+  scene: { readonly projectId: string | null; readonly agentId?: string | null; readonly visit: number };
 }>();
 </script>

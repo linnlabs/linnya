@@ -343,6 +343,7 @@ export function openBypassViewState(state: LayoutState, bypassView: BypassView):
       next.scene = {
         kind: 'custom-agents',
         projectId: bypassView.projectId,
+        agentId: bypassView.agentId,
         visit: state.scene.kind === 'custom-agents' ? state.scene.visit + 1 : 0,
       };
       break;

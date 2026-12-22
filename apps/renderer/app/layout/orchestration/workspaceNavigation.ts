@@ -709,6 +709,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
     openCustomAgents(request = {}) {
       return runWithLeaveGuard(() => {
         const projectId = request.projectId ?? null;
+        const agentId = request.agentId ?? null;
         return enterFullPage(() => {
           const layoutStore = useLayoutStore();
           useProjectKnowledgeBaseModalStore().close();
@@ -718,7 +719,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
           } else {
             layoutStore.setSidebarNav('list');
           }
-          layoutStore.openBypassView({ type: 'custom-agents', projectId });
+          layoutStore.openBypassView({ type: 'custom-agents', projectId, agentId });
         });
       });
     },

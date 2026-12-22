@@ -164,7 +164,7 @@ app/layout/
 - `plugin-store`：显示插件商店；
 - `project-overview`：携带项目身份的全部文件表；
 - `scheduled-tasks`：定时任务列表与详情；
-- `custom-agents`：自定义 Agent 列表与编辑页。
+- `custom-agents`：自定义 Agent 列表与编辑页，场景可带 `agentId` 定位到该 Agent 的编辑页。
 
 `workspace` 以外的场景都是整页，规则相同：
 

@@ -69,6 +69,7 @@ import { startScheduledConversationViewedReporting } from './workflows/scheduled
 import { startScheduledConversationHistorySync } from './workflows/scheduled-tasks/orchestration/startScheduledConversationHistorySync'
 import { startConversationActivityLifecycle } from '../domains/conversation/features/conversation-activity'
 import { startScheduledTasksAppLifecycle } from '../domains/scheduled-tasks'
+import { startCustomAgentsAppLifecycle } from '../domains/custom-agents/orchestration/startCustomAgentsAppLifecycle'
 import { useUpdateActions } from './update/runtime'
 import {
   ensureHostPerfBudgetsRegistered,
@@ -200,6 +201,8 @@ if (!isConversationFixture) {
   startScheduledTasksAppLifecycle(({ text, type }) => {
     useNotificationStore().show(text, type)
   })
+  // 用户 Agent 列表：对话里的名录和管理页共用同一份常驻快照。
+  app.onUnmount(startCustomAgentsAppLifecycle())
 
 }
 

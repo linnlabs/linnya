@@ -25,5 +25,6 @@ defineProps<{
     <span class="run-status-row__text" data-run-status-text>{{ status.text }}</span>
     <span class="run-status-row__sep" aria-hidden="true">·</span>
     <span class="run-status-row__time">{{ status.elapsedText }}</span>
+    <slot name="agents" />
   </div>
 </template>

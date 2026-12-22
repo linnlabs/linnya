@@ -134,6 +134,24 @@ export const CUSTOM_AGENT_MESSAGE_FALLBACKS = {
   'customAgents.deleted.renamePlaceholder': '输入新的 Agent 名称',
   'customAgents.deleted.renameConfirm': '恢复',
   'customAgents.deleted.renameCancel': '取消',
+  'customAgents.editor.icon': '图标',
+  'customAgents.editor.color': '颜色',
+
+  'customAgents.card.view': '查看',
+  'customAgents.card.undo': '撤销',
+  'customAgents.card.deleted': '已删除',
+  'customAgents.card.updatedFields': '已修改：{fields}',
+  'customAgents.card.fieldSeparator': '、',
+  'customAgents.card.separator': ' · ',
+  'customAgents.card.modelAndPermissionFollow': '跟随对话的模型和权限',
+  'customAgents.card.modelLine': '模型：{model}',
+  'customAgents.card.permissionLine': '权限：{permission}',
+  'customAgents.card.skillsAll': '用全部技能',
+  'customAgents.card.skillsCount': '用 {count} 个技能',
+  'customAgents.card.skillsNone': '不用技能',
+  'customAgents.card.undoUpdated': '已撤销对“{name}”的修改',
+  'customAgents.card.undoDeleted': '已撤销，“{name}”已删除',
+  'customAgents.card.undoChangedLater': '它后来又被修改过，没有撤销',
 } as const;
 
 export type CustomAgentMessageKey = keyof typeof CUSTOM_AGENT_MESSAGE_FALLBACKS;
@@ -269,6 +287,24 @@ const EN: Readonly<Record<CustomAgentMessageKey, string>> = {
   'customAgents.deleted.renamePlaceholder': 'Enter a new agent name',
   'customAgents.deleted.renameConfirm': 'Restore',
   'customAgents.deleted.renameCancel': 'Cancel',
+  'customAgents.editor.icon': 'Icon',
+  'customAgents.editor.color': 'Color',
+
+  'customAgents.card.view': 'View',
+  'customAgents.card.undo': 'Undo',
+  'customAgents.card.deleted': 'Deleted',
+  'customAgents.card.updatedFields': 'Changed: {fields}',
+  'customAgents.card.fieldSeparator': ', ',
+  'customAgents.card.separator': ' · ',
+  'customAgents.card.modelAndPermissionFollow': 'Follows conversation model and permissions',
+  'customAgents.card.modelLine': 'Model: {model}',
+  'customAgents.card.permissionLine': 'Permission: {permission}',
+  'customAgents.card.skillsAll': 'Uses all skills',
+  'customAgents.card.skillsCount': 'Uses {count} skills',
+  'customAgents.card.skillsNone': 'No skills',
+  'customAgents.card.undoUpdated': 'Undid changes to “{name}”',
+  'customAgents.card.undoDeleted': 'Undone; “{name}” was deleted',
+  'customAgents.card.undoChangedLater': 'It was modified later, so nothing was undone',
 };
 
 export const CUSTOM_AGENT_MESSAGE_CATALOG: MessageCatalogContribution = {

@@ -19,6 +19,11 @@
 
 ## 工具协议
 
+- `SubrunCardPresentationData` 带可选 `agent: { id?, name }`：成功时取 `result.data.agent`，运行中与失败时取 `args.agent_name`；内置子任务没有该字段，显示不变。
+- Subrun 标题显示 `EntityAvatar`（20px）、名字与说明同一行，说明放不下时省略、名字不省略；公共 `UiCardGroupHeader` 只提供通用 `leading` 插槽，不认识 Agent。
+- Host 子任务工具卡在主标题组件里同样用头像替换原图标（内置仍用原图标与标题）；batch 内每个子任务的 trace 标题在带 Agent 时也显示头像与名字。
+- 详情表面与 collection 不渲染第二份标题；详情标题仍由 Header scope 展示。
+
 - `tool_call_decision.tool_calls[]` 是 durable 批次事实，不创建可见步骤。
 - `tool_process` 已通过 owner admission，携带单个调用的正式 args，创建 loading 步骤。
 - `tool_output` 收敛 terminal presentation；reload 时可从同 tool identity 的 decision 恢复 args。
