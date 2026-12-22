@@ -24,6 +24,7 @@ import {
   serializeCommandPermissionSettings,
 } from 'src/domains/commands/features/permission-settings';
 import { modelCatalog, type ModelConfig } from 'src/domains/model-catalog';
+import { createProjectLifecycle } from 'src/domains/projects';
 import { AskTool } from 'src/tools/agent_control/ask/AskTool';
 import { SkillTool } from 'src/tools/skill/SkillTool';
 import { BaseTool, type ToolContext, type ToolParameterSchema } from 'src/tools/types';
@@ -36,6 +37,7 @@ import { ensurePluginSkillAvailabilityRegistered } from '../../../plugin-registr
 import { clearPluginSkillSourceRootsForTests, replacePluginSkillSourceRoots } from 'src/features/skills/pluginSkillSources';
 import { invalidateSkillCache } from 'src/features/skills/discovery';
 import { buildDefaultAgentSystemPrompt } from '../../../agent-registry/agents/default';
+import { SUBAGENT_GENERAL_PROMPT } from '../../../agent-registry/agents/subagent_general/prompt';
 import {
   customAgentDefinitionId,
   customAgentPromptKey,
@@ -207,6 +209,18 @@ function systemPromptOf(call: ScriptedLlmCall | undefined): string {
 function toolNamesOf(call: ScriptedLlmCall | undefined): string[] {
   if (!call) throw new Error('Missing model call');
   return call.options.tools?.map(tool => tool.name) ?? [];
+}
+
+
+function subagentSchemaOf(call: ScriptedLlmCall | undefined) {
+  if (!call) throw new Error('Missing model call');
+  const schema = call.options.tools?.find(tool => tool.name === 'subagent');
+  if (!schema) throw new Error('Missing subagent tool schema');
+  return schema;
+}
+
+function systemPromptOfCall(call: ScriptedLlmCall | undefined): string {
+  return systemPromptOf(call);
 }
 
 async function pausedRun(
@@ -791,6 +805,442 @@ describe('custom agent runtime integration', () => {
         snapshot: { permission_level: 'full_access', source: 'conversation_setting' },
       });
     }
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('默认 Agent 用 agent_name 找自定义 Agent 帮忙，子运行沿用通用子 Agent 定义并回交结果', async () => {
+    const rootQuery = '请找自定义 Agent 帮忙整理材料。';
+    const conversationId = 'custom-helper-basic';
+    const fixture = await open(async call => {
+      const text = JSON.stringify(call.messages);
+      if (text.includes(rootQuery)) {
+        const toolResults = call.messages.filter(message => message.role === 'tool');
+        if (toolResults.length === 0) {
+          return {
+            toolCalls: [{
+              id: 'helper-call',
+              name: 'subagent',
+              argumentsJson: JSON.stringify({
+                description: '整理材料',
+                prompt: '请总结这份材料',
+                agent_name: 'Helper Agent',
+              }),
+            }],
+          };
+        }
+        return { contentChunks: ['父 Agent 已拿到帮忙结果并继续回答。'] };
+      }
+      return { contentChunks: ['Helper finished summary.'] };
+    });
+    const agents = customAgentService(fixture);
+    const helper = ok(agents.create({
+      definition: customDefinition({
+        name: 'Helper Agent',
+        description: 'Custom helper for tests',
+        systemPrompt: 'HELPER CUSTOM INSTRUCTION',
+        canDelegate: true,
+      }),
+      changedBy: { kind: 'user' },
+    }));
+
+    await fixture.flow.next({
+      conversation_id: conversationId,
+      new_events: [{ type: 'user_input', content: rootQuery, source: 'user', timestamp: 1 }],
+      options: { promptKey: 'default', model_id: 'scripted-test-model' },
+    }, () => {});
+
+    const calls = fixture.ai.getCalls();
+    expect(calls).toHaveLength(3);
+    const rootFirst = calls[0];
+    const helperSchema = subagentSchemaOf(rootFirst);
+    expect(helperSchema.description).toContain(
+      'Agents the user created. To call one, set agent_name instead of subagent_type.'
+    );
+    expect(helperSchema.parameters.properties?.agent_name).toMatchObject({
+      enum: ['Helper Agent'],
+    });
+
+    const childCall = calls.find(call =>
+      JSON.stringify(call.messages).includes('请总结这份材料')
+    );
+    if (!childCall) throw new Error('Missing helper model call');
+    const childPrompt = systemPromptOfCall(childCall);
+    expect(childPrompt).toContain(SUBAGENT_GENERAL_PROMPT.content);
+    expect(childPrompt).toContain('<custom_agent>');
+    expect(childPrompt).toContain('HELPER CUSTOM INSTRUCTION');
+    expect(childPrompt).toContain('named "Helper Agent"');
+    expect(childCall.modelId).toBe('scripted-test-model');
+    const childTools = toolNamesOf(childCall);
+    expect(childTools).not.toContain('subagent');
+    expect(childTools).not.toContain('ask');
+    expect(childTools).not.toContain('task_write');
+    expect(childTools).not.toContain('skill_manage');
+    expect(childTools).toContain('read_file');
+    expect(childTools).toContain('skill');
+
+    const runs = fixture.db.prepare(
+      'SELECT agent_spec_id FROM runs WHERE conversation_id = ? ORDER BY rowid',
+    ).all(conversationId) as Array<{ agent_spec_id: string }>;
+    expect(runs.map(row => row.agent_spec_id)).toEqual(
+      expect.arrayContaining(['default', customAgentDefinitionId(helper.id)])
+    );
+
+    const events = (await fixture.eventStore.readEvents(conversationId, { limit: 100 })).events;
+    const subagentOutput = events.find(event =>
+      event.type === 'tool_output' && event.tool_name === 'subagent'
+    );
+    expect(subagentOutput).toMatchObject({
+      status: 'success',
+      data: {
+        subagent_type: 'custom_agent',
+        agent: { id: customAgentDefinitionId(helper.id), name: 'Helper Agent' },
+        model_id: 'scripted-test-model',
+        final_answer: 'Helper finished summary.',
+      },
+    });
+    const finalAnswers = events.filter(event => event.type === 'final_answer');
+    expect(finalAnswers[finalAnswers.length - 1]).toMatchObject({
+      content: '父 Agent 已拿到帮忙结果并继续回答。',
+    });
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('自定义 Agent 固定模型时子运行用固定模型，结果记录实际模型', async () => {
+    installFixedModelFixture();
+    const rootQuery = '找固定模型的自定义 Agent 帮忙';
+    const conversationId = 'custom-helper-fixed-model';
+    const fixture = await open(async call => {
+      const text = JSON.stringify(call.messages);
+      if (text.includes(rootQuery)) {
+        const hasToolResult = call.messages.some(message => message.role === 'tool');
+        return hasToolResult
+          ? { contentChunks: ['Parent finished after fixed-model helper.'] }
+          : {
+              toolCalls: [{
+                id: 'fixed-helper-call',
+                name: 'subagent',
+                argumentsJson: JSON.stringify({
+                  description: '固定模型帮忙',
+                  prompt: '用固定模型回答',
+                  agent_name: 'Fixed Helper',
+                }),
+              }],
+            };
+      }
+      return { contentChunks: ['Fixed helper answer.'] };
+    });
+    const agents = customAgentService(fixture);
+    const helper = ok(agents.create({
+      definition: customDefinition({
+        name: 'Fixed Helper',
+        model: { kind: 'fixed', modelConfigId: FIXED_MODEL_ID },
+      }),
+      changedBy: { kind: 'user' },
+    }));
+
+    await fixture.flow.next({
+      conversation_id: conversationId,
+      new_events: [{ type: 'user_input', content: rootQuery, source: 'user', timestamp: 1 }],
+      options: { promptKey: 'default', model_id: 'scripted-test-model' },
+    }, () => {});
+
+    const childCall = fixture.ai.getCalls().find(call =>
+      JSON.stringify(call.messages).includes('用固定模型回答')
+    );
+    expect(childCall).toMatchObject({ modelId: FIXED_MODEL_ID });
+    const events = (await fixture.eventStore.readEvents(conversationId, { limit: 100 })).events;
+    const subagentOutput = events.find(event =>
+      event.type === 'tool_output' && event.tool_name === 'subagent'
+    );
+    expect(subagentOutput).toMatchObject({
+      status: 'success',
+      data: {
+        subagent_type: 'custom_agent',
+        agent: { id: customAgentDefinitionId(helper.id), name: 'Fixed Helper' },
+        model_id: FIXED_MODEL_ID,
+      },
+    });
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('帮忙名单只列本项目与不限项目、invocable 的 Agent，排除其他项目、停用、删除和自己', async () => {
+    const first = await open(async () => ({ contentChunks: ['done'] }));
+    const project1 = createProjectLifecycle(first.db).create({ name: 'Project One' });
+    const project2 = createProjectLifecycle(first.db).create({ name: 'Project Two' });
+    const agents = customAgentService(first);
+    ok(agents.create({
+      definition: customDefinition({ name: 'Alpha This Project', projectIds: [project1] }),
+      changedBy: { kind: 'user' },
+    }));
+    ok(agents.create({
+      definition: customDefinition({ name: 'Beta Unrestricted', projectIds: [] }),
+      changedBy: { kind: 'user' },
+    }));
+    ok(agents.create({
+      definition: customDefinition({ name: 'Gamma Other Project', projectIds: [project2] }),
+      changedBy: { kind: 'user' },
+    }));
+    ok(agents.create({
+      definition: customDefinition({ name: 'Delta Disabled', invocable: false }),
+      changedBy: { kind: 'user' },
+    }));
+    const deleted = ok(agents.create({
+      definition: customDefinition({ name: 'Epsilon Deleted' }),
+      changedBy: { kind: 'user' },
+    }));
+    ok(agents.delete({ id: deleted.id }));
+    const delegator = ok(agents.create({
+      definition: customDefinition({ name: 'Zeta Delegator', canDelegate: true }),
+      changedBy: { kind: 'user' },
+    }));
+
+    const projectConversationId = 'custom-list-project';
+    const projectQuery = '列出本项目可找的 Agent';
+    await first.eventStore.ensureConversation(projectConversationId, [], project1);
+    await first.flow.next({
+      conversation_id: projectConversationId,
+      project_id: project1,
+      new_events: [{ type: 'user_input', content: projectQuery, source: 'user', timestamp: 1 }],
+      options: {
+        promptKey: 'default',
+        model_id: 'scripted-test-model',
+        project_metadata: { id: project1, name: 'Project One' },
+      },
+    }, () => {});
+    const projectCall = first.ai.getCalls().find(call =>
+      JSON.stringify(call.messages).includes(projectQuery)
+    );
+    const projectSchema = subagentSchemaOf(projectCall);
+    expect(projectSchema.description).toContain('- **Alpha This Project**:');
+    expect(projectSchema.description).toContain('- **Beta Unrestricted**:');
+    expect(projectSchema.description).toContain('- **Zeta Delegator**:');
+    expect(projectSchema.description).not.toContain('Gamma Other Project');
+    expect(projectSchema.description).not.toContain('Delta Disabled');
+    expect(projectSchema.description).not.toContain('Epsilon Deleted');
+    expect(projectSchema.parameters.properties?.agent_name).toMatchObject({
+      enum: ['Alpha This Project', 'Beta Unrestricted', 'Zeta Delegator'],
+    });
+
+    const selfQuery = '自定义 Agent 开启派活时不能找自己';
+    const selfConversationId = 'custom-list-self';
+    await first.flow.next(
+      admitConversationAgentChoice({
+        conversation_id: selfConversationId,
+        new_events: [{ type: 'user_input', content: selfQuery, source: 'user', timestamp: 1 }],
+        options: {
+          selected_agent_id: ConversationSelectedAgentIdSchema.parse(
+            customAgentDefinitionId(delegator.id)
+          ),
+          model_id: 'scripted-test-model',
+        },
+      }),
+      () => {},
+    );
+    const selfCall = first.ai.getCalls().find(call =>
+      JSON.stringify(call.messages).includes(selfQuery)
+    );
+    const selfSchema = subagentSchemaOf(selfCall);
+    expect(selfSchema.description).toContain('- **Beta Unrestricted**:');
+    expect(selfSchema.description).not.toContain('Zeta Delegator');
+    expect(selfSchema.parameters.properties?.agent_name).toMatchObject({
+      enum: ['Beta Unrestricted'],
+    });
+    first.ai.assertAllTurnsConsumed();
+  });
+
+  it('父运行停在提问处期间用户改名改提示词，恢复后仍按开始时冻结的那一版找人', async () => {
+    const conversationId = 'custom-helper-paused-version';
+    const rootQuery = '先提问，再找旧版帮忙';
+    const fixture = await open([
+      {
+        toolCalls: [{
+          id: 'pause-ask',
+          name: 'ask',
+          argumentsJson: JSON.stringify({
+            questions: [{ id: 'answer', type: 'text', question: 'Continue?' }],
+          }),
+        }],
+      },
+      {
+        toolCalls: [{
+          id: 'old-helper-call',
+          name: 'subagent',
+          argumentsJson: JSON.stringify({
+            description: '找旧版',
+            prompt: '执行旧版任务',
+            agent_name: 'Old Helper Name',
+          }),
+        }],
+      },
+      { contentChunks: ['Old helper answered.'] },
+      { contentChunks: ['Parent resumed and finished.'] },
+    ], [new AskTool()]);
+    const agents = customAgentService(fixture);
+    const created = ok(agents.create({
+      definition: customDefinition({
+        name: 'Old Helper Name',
+        systemPrompt: 'OLD HELPER PROMPT V1',
+      }),
+      changedBy: { kind: 'user' },
+    }));
+
+    await fixture.flow.next({
+      conversation_id: conversationId,
+      new_events: [{ type: 'user_input', content: rootQuery, source: 'user', timestamp: 1 }],
+      options: { promptKey: 'default', model_id: 'scripted-test-model' },
+    }, () => {});
+    const waiting = (await fixture.flow.getActiveForegroundRun(conversationId)).run;
+    if (waiting?.status !== 'awaiting_user') throw new Error('Expected awaiting_user run');
+
+    ok(agents.update({
+      id: created.id,
+      expectedVersion: 1,
+      definition: customDefinition({
+        name: 'New Helper Name',
+        systemPrompt: 'NEW HELPER PROMPT V2',
+      }),
+      changedBy: { kind: 'user' },
+    }));
+
+    await answerPendingInteraction(fixture, conversationId);
+
+    const childCall = fixture.ai.getCalls().find(call =>
+      JSON.stringify(call.messages).includes('执行旧版任务')
+    );
+    if (!childCall) throw new Error('Missing resumed helper call');
+    const childPrompt = systemPromptOfCall(childCall);
+    expect(childPrompt).toContain('OLD HELPER PROMPT V1');
+    expect(childPrompt).not.toContain('NEW HELPER PROMPT V2');
+    expect(childPrompt).toContain('named "Old Helper Name"');
+    expect(childPrompt).not.toContain('named "New Helper Name"');
+    expect(await fixture.flow.getActiveForegroundRun(conversationId)).toMatchObject({ run: null });
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('名单外名字和不可用的固定模型都作为工具调用失败交回父 Agent，父运行继续回答', async () => {
+    const conversationId = 'custom-helper-errors';
+    const fixture = await open([
+      {
+        toolCalls: [{
+          id: 'missing-name',
+          name: 'subagent',
+          argumentsJson: JSON.stringify({
+            description: '找不存在',
+            prompt: '执行',
+            agent_name: 'Nobody',
+          }),
+        }],
+      },
+      {
+        toolCalls: [{
+          id: 'missing-model',
+          name: 'subagent',
+          argumentsJson: JSON.stringify({
+            description: '找固定模型缺失',
+            prompt: '执行',
+            agent_name: 'Broken Model Agent',
+          }),
+        }],
+      },
+      { contentChunks: ['Parent recovered from both tool failures.'] },
+    ]);
+    const agents = customAgentService(fixture);
+    ok(agents.create({
+      definition: customDefinition({ name: 'Available Helper' }),
+      changedBy: { kind: 'user' },
+    }));
+    const broken = ok(agents.create({
+      definition: customDefinition({
+        name: 'Broken Model Agent',
+        model: { kind: 'fixed', modelConfigId: 'missing-fixed-model' },
+      }),
+      changedBy: { kind: 'user' },
+    }));
+
+    await fixture.flow.next({
+      conversation_id: conversationId,
+      new_events: [{ type: 'user_input', content: '测试失败交回', source: 'user', timestamp: 1 }],
+      options: { promptKey: 'default', model_id: 'scripted-test-model' },
+    }, () => {});
+
+    const events = (await fixture.eventStore.readEvents(conversationId, { limit: 100 })).events;
+    const outputOf = (id: string) => events.find(event =>
+      event.type === 'tool_output' && event.tool_call_id === id
+    );
+    expect(outputOf('missing-name')).toMatchObject({
+      status: 'error',
+      error: expect.stringContaining('unknown agent_name "Nobody"; available agents: Available Helper, Broken Model Agent'),
+    });
+    expect(outputOf('missing-model')).toMatchObject({
+      status: 'error',
+      error: expect.stringContaining('Broken Model Agent'),
+    });
+    expect(outputOf('missing-model')).toMatchObject({
+      error: expect.stringContaining('missing-fixed-model'),
+    });
+    const finalAnswers = events.filter(event => event.type === 'final_answer');
+    expect(finalAnswers[finalAnswers.length - 1]).toMatchObject({
+      content: 'Parent recovered from both tool failures.',
+    });
+    expect(fixture.db.prepare(
+      'SELECT COUNT(*) AS count FROM runs WHERE conversation_id = ? AND agent_spec_id = ?',
+    ).get(conversationId, customAgentDefinitionId(broken.id))).toEqual({ count: 0 });
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('自定义 Agent 帮忙时沿用父级与自身权限上限中较低的档位', async () => {
+    const shellProbe = new ShellPermissionProbe();
+    const conversationId = 'custom-helper-permission';
+    const rootQuery = '让只读帮忙 Agent 执行命令';
+    const fixture = await open([
+      {
+        toolCalls: [{
+          id: 'helper-permission-call',
+          name: 'subagent',
+          argumentsJson: JSON.stringify({
+            description: '只读帮忙',
+            prompt: '尝试执行命令',
+            agent_name: 'Read Only Helper',
+          }),
+        }],
+      },
+      {
+        toolCalls: [{
+          id: 'child-shell',
+          name: 'shell',
+          argumentsJson: JSON.stringify({ command: 'true' }),
+        }],
+      },
+      { contentChunks: ['Read-only helper finished.'] },
+      { contentChunks: ['Parent finished after capped helper.'] },
+    ], [shellProbe], {
+      selection: () => ({ permission_level: 'full_access', revision: 1 }),
+    });
+    const agents = customAgentService(fixture);
+    ok(agents.create({
+      definition: customDefinition({
+        name: 'Read Only Helper',
+        permissionCap: 'read_only',
+      }),
+      changedBy: { kind: 'user' },
+    }));
+
+    await fixture.flow.next({
+      conversation_id: conversationId,
+      new_events: [{ type: 'user_input', content: rootQuery, source: 'user', timestamp: 1 }],
+      options: { promptKey: 'default', model_id: 'scripted-test-model' },
+    }, () => {});
+
+    expect(shellProbe.observedPermissions).toHaveLength(1);
+    expect(shellProbe.observedPermissions[0]).toMatchObject({
+      status: 'available',
+      snapshot: { permission_level: 'read_only', source: 'conversation_setting' },
+    });
+    const events = (await fixture.eventStore.readEvents(conversationId, { limit: 100 })).events;
+    const finalAnswers = events.filter(event => event.type === 'final_answer');
+    expect(finalAnswers[finalAnswers.length - 1]).toMatchObject({
+      content: 'Parent finished after capped helper.',
+    });
     fixture.ai.assertAllTurnsConsumed();
   });
 });

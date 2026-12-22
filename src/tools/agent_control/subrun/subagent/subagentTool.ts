@@ -6,11 +6,12 @@
 import { SubagentArgsSchema, SubagentResultSchema, type SubagentResult } from '@app/schemas';
 import { getRegisteredSubagentTypes } from 'src/app-hosts/linnya/plugin-registry/registeredContributions';
 import type { SubagentTypeContribution } from 'src/app-hosts/linnya/plugin-registry/types';
+import type { CallableAgent } from 'src/app-hosts/linnya/context/agent/contracts';
 
 import { BaseTool, type ToolContext, type ToolParameterSchema, type LinnyaToolSchemaContext } from '../../../types';
 import { deriveSubagentStatus } from './functions/deriveSubagentStatus';
 import { extractSubagentArtifactRefs } from './functions/extractSubagentArtifactRefs';
-import { resolveSubagentType } from './functions/resolveSubagentType';
+import { resolveSubagentTarget } from './functions/resolveSubagentTarget';
 import { runRegisteredSubagent } from '../shared';
 
 function listSubagentTypes(context?: LinnyaToolSchemaContext): SubagentTypeContribution[] {
@@ -18,6 +19,12 @@ function listSubagentTypes(context?: LinnyaToolSchemaContext): SubagentTypeContr
     (item.allowedCallerAgentIds === undefined ||
       (context?.callerAgentId !== undefined && item.allowedCallerAgentIds.includes(context.callerAgentId))) &&
     (context?.allowedSubagentTypes === undefined || context.allowedSubagentTypes.includes(item.type)));
+}
+
+function listCallableAgents(
+  context?: Pick<LinnyaToolSchemaContext, 'callableAgents'>
+): readonly CallableAgent[] {
+  return context?.callableAgents ?? [];
 }
 
 function buildSubagentTypeLines(context?: LinnyaToolSchemaContext): string {
@@ -29,10 +36,21 @@ function buildSubagentTypeLines(context?: LinnyaToolSchemaContext): string {
     .join('\n');
 }
 
+function buildCallableAgentLines(context?: Pick<LinnyaToolSchemaContext, 'callableAgents'>): string {
+  const callable = listCallableAgents(context);
+  if (callable.length === 0) return '';
+  return [
+    'Agents the user created. To call one, set agent_name instead of subagent_type. Each follows its own instructions and skills:',
+    ...callable.map(agent => `- **${agent.name}**: ${agent.description}`),
+  ].join('\n');
+}
+
 function buildSubagentDescription(context?: LinnyaToolSchemaContext): string {
+  const typeLines = buildSubagentTypeLines(context);
+  const callableLines = buildCallableAgentLines(context);
   return `Create a specialized subagent to perform a subtask. Choose the right subagent_type for the task:
 
-${buildSubagentTypeLines(context)}
+${typeLines}${callableLines.length > 0 ? `\n\n${callableLines}` : ''}
 
 Important:
 - The subagent runs in an isolated executor (no persistence into the parent timeline).
@@ -46,6 +64,7 @@ Important:
 
 function buildSubagentParameters(context?: LinnyaToolSchemaContext): ToolParameterSchema {
   const validSubagentTypes = listSubagentTypes(context).map(item => item.type);
+  const callableAgents = listCallableAgents(context);
   return {
     type: 'object',
     additionalProperties: false,
@@ -67,6 +86,16 @@ function buildSubagentParameters(context?: LinnyaToolSchemaContext): ToolParamet
         description: `子 Agent 类型。可选值：${validSubagentTypes.join(', ')}。默认 general。`,
         enum: validSubagentTypes,
       },
+      ...(callableAgents.length === 0
+        ? {}
+        : {
+            agent_name: {
+              type: 'string',
+              minLength: 1,
+              description: '用户创建的 Agent 名称，与 subagent_type 二选一。',
+              enum: callableAgents.map(agent => agent.name),
+            },
+          }),
     },
     required: ['description', 'prompt'],
   };
@@ -80,14 +109,6 @@ function formatSubagentOutcome(
   if (status === 'partial') return `subagent 子任务部分完成：${description}`;
   if (status === 'cancelled') return `subagent 子任务已取消：${description}`;
   return `subagent 子任务失败：${description}`;
-}
-
-function requireExecutionModelId(context: ToolContext): string {
-  const modelId = context.modelId?.trim();
-  if (!modelId) {
-    throw new Error('subagent: context.modelId is required');
-  }
-  return modelId;
 }
 
 export class SubagentTool extends BaseTool {
@@ -137,10 +158,8 @@ export class SubagentTool extends BaseTool {
       throw new Error(validation.error ?? 'subagent: invalid arguments');
     }
     const parsedArgs = SubagentArgsSchema.parse(args);
-    const resolved = resolveSubagentType(parsedArgs.subagent_type, listSubagentTypes(context));
-    const contribution = listSubagentTypes(context).find(item => item.type === resolved.type);
-    if (!contribution) throw new Error("Subagent contribution unavailable");
-    const modelId = requireExecutionModelId(context);
+
+    const target = resolveSubagentTarget(parsedArgs, listSubagentTypes(context), context);
 
     /**
      * ChildRunInvoker 只接收一个 userMessage。description 同时属于子任务输入与父卡片身份，
@@ -149,19 +168,18 @@ export class SubagentTool extends BaseTool {
     const userMessage = [parsedArgs.description, parsedArgs.prompt].join('\n\n');
     const result = await runRegisteredSubagent({
       context,
-      promptKey: resolved.promptKey,
+      promptKey: target.promptKey,
       description: parsedArgs.description,
       userMessage,
-      delegation: { type: resolved.type, description: parsedArgs.description, prompt: parsedArgs.prompt },
-      allowedSubagentTypes: contribution.allowedSubagentTypes,
-      inheritEnvironment: contribution.inheritEnvironment,
-      // 默认隔离；确有角色语义需要时，由 subagent_type 注册方显式声明父历史策略。
-      inheritTurns: resolved.inheritTurns,
-      modelId,
-      subrunSource: `tool:subagent:${resolved.type}`,
+      delegation: { type: target.type, description: parsedArgs.description, prompt: parsedArgs.prompt },
+      allowedSubagentTypes: target.allowedSubagentTypes,
+      inheritEnvironment: target.inheritEnvironment,
+      inheritTurns: target.inheritTurns,
+      modelId: target.modelId,
+      subrunSource: `tool:subagent:${target.type}`,
       subrunMetadata: {
         subagent_description: parsedArgs.description,
-        subagent_type: resolved.type,
+        subagent_type: target.type,
       },
     });
 
@@ -179,7 +197,8 @@ export class SubagentTool extends BaseTool {
 
     const observation = [
       formatSubagentOutcome(status, parsedArgs.description),
-      `subagent_type=${resolved.type}`,
+      `subagent_type=${target.type}`,
+      ...(target.agent ? [`agent=${target.agent.name}`] : []),
       `status=${status}`,
       ...(artifacts.length > 0 ? [`artifacts=${artifacts.join(', ')}`] : []),
       /**
@@ -194,8 +213,9 @@ export class SubagentTool extends BaseTool {
     const output: SubagentResult = {
       data: {
         description: parsedArgs.description,
-        subagent_type: resolved.type,
-        model_id: modelId,
+        subagent_type: target.type,
+        ...(target.agent ? { agent: target.agent } : {}),
+        model_id: target.modelId,
         subrun_ids: [result.subrunId],
         status,
         final_answer: finalAnswer,

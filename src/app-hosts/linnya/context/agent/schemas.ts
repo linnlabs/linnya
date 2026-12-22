@@ -59,6 +59,17 @@ const FenceInjectionSchema = z.object({
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
+export const CallableAgentSchema = z
+  .object({
+    agentId: z.string().min(1),
+    name: z.string().min(1),
+    description: z.string().min(1),
+    promptKey: z.string().min(1),
+  })
+  .strict();
+
+export const CallableAgentsSchema = z.array(CallableAgentSchema);
+
 export const AgentInvokeRequestSchema = z
   .object({
     query: z.string().describe('用户查询'),
@@ -67,6 +78,7 @@ export const AgentInvokeRequestSchema = z
     researchScope: ResearchRunArgsSchema.optional(),
     callerAgentId: z.string().min(1).optional(),
     allowedSubagentTypes: z.array(z.string().min(1)).optional(),
+    callableAgents: CallableAgentsSchema.optional(),
     allowedSkills: z.array(z.string().min(1)).optional(),
     delegation: z.object({ type: z.string().min(1), description: z.string().min(1), prompt: z.string().min(1) }).strict().optional(),
     currentUserEventId: z

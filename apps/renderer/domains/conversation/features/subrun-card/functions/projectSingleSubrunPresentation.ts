@@ -36,7 +36,7 @@ function projectCanonicalSubagent(
       data: {
         description: args.description,
         status: resolveStatus(input, false),
-        subagentType: args.subagent_type ?? 'general',
+        subagentType: args.agent_name === undefined ? args.subagent_type ?? 'general' : 'custom_agent',
         ...(subrunId ? { subrunId } : {}),
       },
       title,

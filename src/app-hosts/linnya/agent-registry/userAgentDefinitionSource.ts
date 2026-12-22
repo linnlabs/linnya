@@ -1,3 +1,4 @@
+import type { CallableAgent } from '../context/agent/contracts';
 import type { AgentDefinition } from './types';
 
 /**
@@ -10,6 +11,11 @@ export interface UserAgentDefinitionSource {
   findCurrentById(id: string): AgentDefinition | undefined;
   findByPromptKey(promptKey: string): AgentDefinition | undefined;
   listCurrent(): readonly AgentDefinition[];
+  /** 可按名称找来帮忙的用户 Agent；只做项目范围、invocable 与自身过滤，不读运行输入。 */
+  listCallableAgents(input: {
+    readonly projectId?: string;
+    readonly excludeAgentId?: string;
+  }): readonly CallableAgent[];
 }
 
 let registeredSource: UserAgentDefinitionSource | null = null;

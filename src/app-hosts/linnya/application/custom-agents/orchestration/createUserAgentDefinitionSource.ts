@@ -5,16 +5,28 @@ import { PromptKeys } from '../../../agent-registry/prompt.types';
 import { findRegisteredAgentDefinitionByPromptKey } from '../../../agent-registry/agentDefinitionResolver';
 import type { AgentDefinition } from '../../../agent-registry/types';
 import type { UserAgentDefinitionSource } from '../../../agent-registry/userAgentDefinitionSource';
+import type { CallableAgent } from '../../../context/agent/contracts';
 import {
+  customAgentDefinitionId,
+  customAgentPromptKey,
   parseCustomAgentDefinitionId,
   parseCustomAgentPromptKey,
 } from '../../../agent-registry/userAgentIdentity';
-import { toCustomAgentDefinition } from '../functions/toCustomAgentDefinition';
+import {
+  toCustomAgentDefinition,
+  type CustomAgentDefinitionRole,
+} from '../functions/toCustomAgentDefinition';
 import { createRuntimeCustomAgents } from './createRuntimeCustomAgents';
 
 function defaultAgentDefinition(): AgentDefinition {
   const definition = findRegisteredAgentDefinitionByPromptKey(PromptKeys.DEFAULT);
   if (!definition) throw new Error('[CustomAgents] 默认 Agent 定义不可用');
+  return definition;
+}
+
+function helperBaseDefinition(): AgentDefinition {
+  const definition = findRegisteredAgentDefinitionByPromptKey(PromptKeys.SUBAGENT_GENERAL);
+  if (!definition) throw new Error('[CustomAgents] 通用子 Agent 定义不可用');
   return definition;
 }
 
@@ -33,11 +45,13 @@ export function createUserAgentDefinitionSource(
     version: number,
     definition: CustomAgentDefinition,
     deleted: boolean,
+    role: CustomAgentDefinitionRole = 'conversation',
   ): AgentDefinition => toCustomAgentDefinition({
     agentId,
     version,
     definition,
-    defaultDefinition: defaultAgentDefinition(),
+    defaultDefinition: role === 'helper' ? helperBaseDefinition() : defaultAgentDefinition(),
+    role,
     deleted,
   });
 
@@ -62,12 +76,38 @@ export function createUserAgentDefinitionSource(
         parsed.version,
         version.version.definition,
         current.status === 'deleted',
+        parsed.role,
       );
     },
 
     listCurrent() {
       return service().list({ scope: 'all' }).map(agent =>
         convert(agent.id, agent.version, agent.definition, false)
+      );
+    },
+
+    listCallableAgents(input) {
+      const agents = input.projectId === undefined
+        ? service().list({ scope: 'unrestricted' })
+        : [
+            ...service().list({ scope: 'this_project', projectId: input.projectId }),
+            ...service().list({ scope: 'unrestricted' }),
+          ];
+      const callable: CallableAgent[] = [];
+      for (const agent of agents) {
+        if (
+          !agent.definition.invocable
+          || customAgentDefinitionId(agent.id) === input.excludeAgentId
+        ) continue;
+        callable.push({
+          agentId: agent.id,
+          name: agent.definition.name,
+          description: agent.definition.description,
+          promptKey: customAgentPromptKey(agent.id, agent.version, 'helper'),
+        });
+      }
+      return callable.sort((left, right) =>
+        left.name.localeCompare(right.name, 'zh-CN') || left.agentId.localeCompare(right.agentId)
       );
     },
   };

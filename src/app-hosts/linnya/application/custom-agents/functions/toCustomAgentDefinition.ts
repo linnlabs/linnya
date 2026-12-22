@@ -6,12 +6,15 @@ import {
   customAgentPromptKey,
 } from '../../../agent-registry/userAgentIdentity';
 
+export type CustomAgentDefinitionRole = 'conversation' | 'helper';
+
 export interface CustomAgentDefinitionInput {
   readonly agentId: string;
   readonly version: number;
   readonly definition: CustomAgentDefinition;
-  /** 当前生效的默认 Agent 定义；保留插件加给默认 Agent 的工具，不另抄一份清单。 */
+  /** conversation 用当前默认 Agent 为底；helper 用通用子 Agent 为底，两边都保留底子已装配的工具。 */
   readonly defaultDefinition: AgentDefinition;
+  readonly role: CustomAgentDefinitionRole;
   readonly deleted?: boolean;
 }
 
@@ -27,10 +30,11 @@ function customAgentPromptSection(name: string, systemPrompt: string): string {
 
 /** 把一个自定义 Agent 版本物化为运行时定义；纯函数，默认定义与版本都由调用方传入。 */
 export function toCustomAgentDefinition(input: CustomAgentDefinitionInput): AgentDefinition {
-  const { definition, defaultDefinition } = input;
+  const { definition, defaultDefinition, role } = input;
   const availableTools = defaultDefinition.config?.availableTools?.filter(tool =>
     tool !== 'skill_manage'
-    && (definition.canDelegate || tool !== 'subagent')
+    // 帮忙用途沿用底子且永不能再找人；只有对话用途才由 canDelegate 决定是否保留 subagent。
+    && ((role === 'conversation' && definition.canDelegate) || tool !== 'subagent')
     && (definition.skills.mode !== 'none' || tool !== 'skill')
   );
   const skill = definition.skills.mode === 'none'
@@ -47,7 +51,7 @@ export function toCustomAgentDefinition(input: CustomAgentDefinitionInput): Agen
 
   return {
     id: customAgentDefinitionId(input.agentId),
-    promptKey: customAgentPromptKey(input.agentId, input.version),
+    promptKey: customAgentPromptKey(input.agentId, input.version, role),
     defaultMode: defaultDefinition.defaultMode,
     displayName: definition.name,
     description: definition.description,
@@ -55,7 +59,7 @@ export function toCustomAgentDefinition(input: CustomAgentDefinitionInput): Agen
     config: {
       ...defaultDefinition.config,
       ...(availableTools === undefined ? {} : { availableTools }),
-      // inherit 保持默认 Agent 的模型策略；fixed 直接将模型目录的 modelConfigId 写成固定模型身份。
+      // inherit 沿用各自底子的模型策略（helper 底子是 inherit_parent）；fixed 写成固定模型身份。
       ...(definition.model.kind === 'fixed'
         ? { modelPolicy: { kind: 'fixed' as const, modelId: definition.model.modelConfigId } }
         : {}),

@@ -64,11 +64,12 @@ definition、promptKey 与 descriptor，不改为其它 Agent，也不删除恢�
 
 用户自建的 Agent 由应用层来源经 [`UserAgentDefinitionSource`](./userAgentDefinitionSource.ts) 接入 registry；`agent-registry` 不读数据库，未登记来源时等同没有用户 Agent。[Custom Agents runtime definitions](../application/custom-agents/README.md) 拥有转换规则与装配。
 
-- 对外身份 `AgentDefinition.id` 固定为 `custom:<agentId>`，用于 `selected_agent_id`、`callerAgentId` 和 `runs.agent_spec_id`。
-- 路由键 `AgentDefinition.promptKey` 为 `custom:<agentId>@<version>`，带版本号：运行描述冻结的 `request.promptKey` 固定在开始时那一版，恢复时 `requireRuntimeCompatibility` 取到同一版定义，任务缓存按 key 隔离新旧版本；新的一轮仍从 `selected_agent_id` 取当前版本。拼接和解析只由 [`userAgentIdentity.ts`](./userAgentIdentity.ts) 提供。
+- 对外身份 `AgentDefinition.id` 固定为 `custom:<agentId>`，用于 `selected_agent_id`、`callerAgentId`、`runs.agent_spec_id`，以及被找来帮忙时的子运行身份。
+- 路由键 `AgentDefinition.promptKey` 是 `custom:<agentId>@<version>`（对话用途）或 `custom:<agentId>@<version>/helper`（帮忙用途），带版本号和用途：运行描述冻结的 `request.promptKey` 固定在开始时那一版，恢复时 `requireRuntimeCompatibility` 取到同一版定义，任务缓存按 key 隔离版本与用途；新的一轮仍从 `selected_agent_id` 取当前对话版本。拼接和解析只由 [`userAgentIdentity.ts`](./userAgentIdentity.ts) 提供。
 - 按 id 只返回未删除的当前版本；按 promptKey 取版本即使 Agent 已删除也返回，供停着的运行续完。已删除定义带 `newRunUnavailableReason`（“这个 Agent 已删除”），新运行由 `assertAgentNewRunAvailable` 拦下；已清理或不存在返回 `undefined`。
-- 转换以当前生效的默认 Agent 定义为底：去掉 `skill_manage`，按 `canDelegate` 和技能模式收缩工具，并为 `config.skill.allowedSkills` 名单同时约束系统提示目录、`skill` 工具动作和恢复摘要。请求首次接纳由 `freezeAgentRunInput` 冻结名单并经 `toolContextFactory` 到 `ToolContext`；子运行按自身定义计算，不继承父级。
-- 用户自定义 Agent 的固定模型转换为 `modelPolicy: { kind: 'fixed', modelId }`，`inherit` 保持默认 Agent 策略；显式 `options.model_id` 仍优先。来自 Agent 定义的固定模型在当前模型目录里不可用（已删除或停用）时，Flow 在写用户消息和发出接纳回执之前拒绝新根运行，错误说明 Agent 与模型，不回落默认模型。上下文用量估算只用调用方传入的模型；对话标题是一次性用途，按辅助用途绑定选模型，不跟随对话 Agent 的固定模型。
+- 转换按用途选底子：对话用途以当前生效的默认 Agent 定义为底；帮忙用途（helper）以通用子 Agent（`SUBAGENT_GENERAL`）为底，工具、步数、收尾策略上下文策略沿用通用子 Agent，`canDelegate` 不起作用。两边都去掉 `skill_manage`，对话按 `canDelegate` 去掉 `subagent`，技能模式收缩工具并写入 `config.skill.allowedSkills`，同时约束系统提示目录、`skill` 工具动作和恢复摘要。
+- 请求首次接纳由 `freezeAgentRunInput` 冻结技能名单和帮忙名单：只有 `availableTools` 含 `subagent` 且定义未限定 `allowedSubagentTypes` 才填 `callableAgents`（本项目加不限项目、`invocable` 为真、排除自己、按名称排序，每项带名称、说明和带版本的 helper 键），随运行描述冻结，再经 `deriveLinnyaToolSchemaContext` 给工具说明、经 `toolContextFactory` 到 `ToolContext`；原因和父运行恢复语义见 [Custom Agents runtime definitions](../application/custom-agents/README.md)。子运行按自身定义或冻结请求计算，不继承父级名单。
+- 用户自定义 Agent 的固定模型转换为 `modelPolicy: { kind: 'fixed', modelId }`；对话 `inherit` 保持默认 Agent 策略，helper `inherit` 沿用底子的 `inherit_parent`。显式 `options.model_id` 仍优先。来自 Agent 定义的固定模型在当前模型目录里不可用（已删除或停用）时，Flow 在写用户消息和发出接纳回执之前拒绝新根运行，错误说明 Agent 与模型，不回落默认模型；helper 调用遇到同样情况作为本次工具调用失败交回父 Agent，父运行继续。上下文用量估算只用调用方传入的模型；对话标题是一次性用途，按辅助用途绑定选模型，不跟随对话 Agent 的固定模型。
 - 用户自定义 Agent 的 `permissionCap` 转换为可选 `commandPermissionCap`，`inherit` 不写，内置与插件 Agent 不写。根运行和持久 child 首次确定档位时只降不升并随运行描述冻结，恢复沿用；`snapshot.source` 保持基础档位来源不变。
 
 Agent 定义的稳定 ID 在登记时必须唯一，同一贡献内也不能重复。重名的后来贡献整份被拒，诊断列出稳定 ID 和两方归属。停用保留身份归属，可选插件发生冲突时其余插件继续装配。

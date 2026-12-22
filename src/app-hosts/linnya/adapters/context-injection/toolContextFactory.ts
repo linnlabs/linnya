@@ -110,6 +110,7 @@ export function createToolContext(options: ToolContextFactoryOptions): ToolConte
     modelId: options.request.model_id,
     callerAgentId: options.request.callerAgentId,
     allowedSubagentTypes: options.request.allowedSubagentTypes,
+    callableAgents: options.request.callableAgents,
     allowedSkills: options.request.allowedSkills,
     registeredChildAllowedTools: undefined,
     registeredRootAllowedTools:

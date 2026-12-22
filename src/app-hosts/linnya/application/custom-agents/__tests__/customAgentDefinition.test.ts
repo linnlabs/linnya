@@ -59,6 +59,7 @@ describe('custom agent definition conversion', () => {
     const converted = toCustomAgentDefinition({
       agentId: 'agent-1',
       version: 3,
+      role: 'conversation',
       definition: customDefinition(),
       defaultDefinition: baseDefinition,
     });
@@ -95,6 +96,7 @@ describe('custom agent definition conversion', () => {
     const disabled = toCustomAgentDefinition({
       agentId: 'agent-2',
       version: 1,
+      role: 'conversation',
       definition: customDefinition({
         canDelegate: true,
         skills: { mode: 'none' },
@@ -112,6 +114,7 @@ describe('custom agent definition conversion', () => {
     const selected = toCustomAgentDefinition({
       agentId: 'agent-3',
       version: 2,
+      role: 'conversation',
       definition: customDefinition({
         skills: { mode: 'selected', names: ['linnya-markdown', 'deep-research'] },
       }),
@@ -128,11 +131,56 @@ describe('custom agent definition conversion', () => {
     const deleted = toCustomAgentDefinition({
       agentId: 'agent-4',
       version: 1,
+      role: 'conversation',
       definition: customDefinition(),
       defaultDefinition: baseDefinition,
       deleted: true,
     });
     expect(deleted.newRunUnavailableReason).toBe('这个 Agent 已删除');
+  });
+
+  it('helper 以通用子 Agent 为底，沿用 inherit_parent 且 canDelegate 不起作用', () => {
+    const helperBase: AgentDefinition = {
+      ...baseDefinition,
+      id: 'subagent_general',
+      promptKey: 'subagent_general',
+      config: {
+        ...baseDefinition.config,
+        availableTools: ['tool_output_read', 'read_file', 'write_file', 'skill', 'shell'],
+        modelPolicy: { kind: 'inherit_parent' },
+        maxSteps: 60,
+      },
+      task: {
+        systemPromptBuilder: () => 'GENERAL PROMPT',
+      },
+    };
+    const helper = toCustomAgentDefinition({
+      agentId: 'agent-helper',
+      version: 2,
+      role: 'helper',
+      definition: customDefinition({
+        canDelegate: true,
+        skills: { mode: 'selected', names: ['linnya-markdown'] },
+      }),
+      defaultDefinition: helperBase,
+    });
+
+    expect(helper.id).toBe('custom:agent-helper');
+    expect(helper.promptKey).toBe('custom:agent-helper@2/helper');
+    expect(helper.displayName).toBe('Fixture Agent');
+    expect(helper.config?.availableTools).toEqual([
+      'tool_output_read',
+      'read_file',
+      'write_file',
+      'skill',
+      'shell',
+    ]);
+    expect(helper.config?.availableTools).not.toContain('subagent');
+    expect(helper.config?.modelPolicy).toEqual({ kind: 'inherit_parent' });
+    expect(helper.config?.maxSteps).toBe(60);
+    expect(helper.config?.skill).toEqual({ enabled: true, allowedSkills: ['linnya-markdown'] });
+    expect(helper.task?.systemPromptBuilder?.(AgentInvokeRequestSchema.parse({ query: 'x' })))
+      .toContain('GENERAL PROMPT');
   });
 });
 
@@ -142,10 +190,18 @@ describe('custom agent identities', () => {
     expect(parseCustomAgentDefinitionId('custom:abc')).toBe('abc');
     expect(parseCustomAgentDefinitionId('default')).toBeUndefined();
     expect(customAgentPromptKey('abc', 12)).toBe('custom:abc@12');
+    expect(customAgentPromptKey('abc', 12, 'helper')).toBe('custom:abc@12/helper');
     expect(parseCustomAgentPromptKey('custom:abc@12')).toEqual({
       agentId: 'abc',
       version: 12,
+      role: 'conversation',
     });
+    expect(parseCustomAgentPromptKey('custom:abc@12/helper')).toEqual({
+      agentId: 'abc',
+      version: 12,
+      role: 'helper',
+    });
+    expect(parseCustomAgentPromptKey('custom:abc@12/other')).toBeUndefined();
     expect(parseCustomAgentPromptKey('custom:abc@0')).toBeUndefined();
     expect(parseCustomAgentPromptKey('custom:abc@01')).toBeUndefined();
     expect(parseCustomAgentPromptKey('custom:@1')).toBeUndefined();

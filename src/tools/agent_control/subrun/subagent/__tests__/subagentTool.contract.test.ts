@@ -15,13 +15,17 @@ import { backendPluginRegistry } from 'src/app-hosts/linnya/plugin-registry/regi
 import { ensureBuiltinBackendPluginsRegistered } from 'src/app-hosts/linnya/plugin-registry/builtin';
 import type { PluginBackendContribution } from 'src/app-hosts/linnya/plugin-registry/types';
 import type { ToolContext } from 'src/tools/types';
+import {
+  clearUserAgentDefinitionSourceForTest,
+  registerUserAgentDefinitionSource,
+} from 'src/app-hosts/linnya/agent-registry/userAgentDefinitionSource';
 import { SubagentTool } from '../subagentTool';
 
 const { invokeMock } = vi.hoisted(() => ({
   invokeMock: vi.fn(),
 }));
 
-function makeContext(): ToolContext {
+function makeContext(patch: Partial<ToolContext> = {}): ToolContext {
   return createToolContextFixture({
     conversationId: 'conv_test',
     turnId: 'turn_test',
@@ -32,6 +36,7 @@ function makeContext(): ToolContext {
       parentToolCallId: 'call_subagent',
       createSubRunTracePublisher: () => ({ publish: vi.fn() }),
       registeredChildRunInvoker: { invoke: invokeMock },
+      ...patch,
     },
   });
 }
@@ -64,6 +69,7 @@ describe('SubagentTool contract', () => {
   });
 
   afterEach(() => {
+    clearUserAgentDefinitionSourceForTest();
     clearPluginRuntimeStateForTests();
   });
 
@@ -259,5 +265,111 @@ describe('SubagentTool contract', () => {
       )
     ).rejects.toThrow('subagent: unknown subagent_type "deep_research_scout"; available types:');
     expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it('名单为空时工具说明和参数保持原样，不出现 agent_name', () => {
+    const tool = new SubagentTool();
+    expect(tool.getDescriptionForContext()).toBe(tool.description);
+    expect(tool.getDescriptionForContext({ callableAgents: [] })).toBe(tool.description);
+    expect(tool.getParametersForContext()).toEqual(tool.parameters);
+    expect(tool.getParametersForContext({ callableAgents: [] })).toEqual(tool.parameters);
+    expect(tool.description).not.toContain('agent_name');
+    expect(tool.parameters.properties).not.toHaveProperty('agent_name');
+  });
+
+  it('有帮忙名单时在类型列表后追加 Agent 说明并收窄 agent_name 取值', async () => {
+    const callableAgents = [{
+      agentId: 'helper-1',
+      name: 'Researcher',
+      description: 'Reads papers and summarizes them.',
+      promptKey: 'custom:helper-1@2/helper',
+    }];
+    const tool = new SubagentTool();
+    const description = tool.getDescriptionForContext({ callableAgents });
+    expect(description).toContain(
+      '\n\nAgents the user created. To call one, set agent_name instead of subagent_type. Each follows its own instructions and skills:\n' +
+      '- **Researcher**: Reads papers and summarizes them.\n\nImportant:'
+    );
+    expect(tool.getParametersForContext({ callableAgents }).properties?.agent_name).toMatchObject({
+      type: 'string',
+      enum: ['Researcher'],
+    });
+  });
+
+  it('agent_name 与 subagent_type 二选一，名单外名字报错且不启动 child', async () => {
+    const context = makeContext({
+      callableAgents: [{
+        agentId: 'helper-1',
+        name: 'Researcher',
+        description: 'Reads papers',
+        promptKey: 'custom:helper-1@2/helper',
+      }],
+    });
+    const tool = new SubagentTool();
+    await expect(tool.run(
+      { description: '任务', prompt: '执行', agent_name: 'Researcher', subagent_type: 'general' },
+      context
+    )).rejects.toThrow('agent_name 与 subagent_type 只能提供一个');
+    await expect(tool.run(
+      { description: '任务', prompt: '执行', agent_name: 'Missing' },
+      context
+    )).rejects.toThrow('subagent: unknown agent_name "Missing"; available agents: Researcher');
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it('用冻结名单里的 agent_name 找自定义 Agent 帮忙，返回 custom_agent 与 Agent 身份', async () => {
+    registerUserAgentDefinitionSource({
+      findCurrentById: () => undefined,
+      findByPromptKey: promptKey => promptKey === 'custom:helper-1@2/helper'
+        ? {
+            id: 'custom:helper-1',
+            promptKey,
+            defaultMode: 'agent',
+            description: 'Helper',
+            config: { modelPolicy: { kind: 'inherit_parent' } },
+          }
+        : undefined,
+      listCurrent: () => [],
+      listCallableAgents: () => [],
+    });
+    invokeMock.mockResolvedValue({
+      subrunId: 'subrun_custom',
+      success: true,
+      finalAnswer: 'Researched result',
+      events: [],
+      stepCount: 2,
+    });
+    const context = makeContext({
+      callableAgents: [{
+        agentId: 'helper-1',
+        name: 'Researcher',
+        description: 'Reads papers',
+        promptKey: 'custom:helper-1@2/helper',
+      }],
+    });
+    const tool = new SubagentTool();
+    const output = await tool.run(
+      { description: '研究', prompt: '读材料', agent_name: 'Researcher' },
+      context
+    );
+    const parsed = SubagentResultSchema.parse(JSON.parse(output));
+    expect(parsed.data).toMatchObject({
+      description: '研究',
+      subagent_type: 'custom_agent',
+      agent: { id: 'custom:helper-1', name: 'Researcher' },
+      model_id: 'model-subagent-test',
+      final_answer: 'Researched result',
+    });
+    expect(parsed.observation).toContain('agent=Researcher');
+    expect(invokeMock).toHaveBeenCalledOnce();
+    expect(invokeMock.mock.calls[0]?.[0]).toMatchObject({
+      promptKey: 'custom:helper-1@2/helper',
+      delegation: { type: 'custom_agent', description: '研究', prompt: '读材料' },
+      executionPolicy: { modelId: 'model-subagent-test' },
+      tracePolicy: {
+        source: 'tool:subagent:custom_agent',
+        metadata: { subagent_description: '研究', subagent_type: 'custom_agent' },
+      },
+    });
   });
 });

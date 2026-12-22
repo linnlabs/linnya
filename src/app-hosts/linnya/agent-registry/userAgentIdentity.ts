@@ -6,21 +6,33 @@
  * 固定在开始时的那一版。恢复兼容检查按这个键取到同一版定义，用户中途修改设置不会让停着的
  * 运行无法继续；任务解析缓存按 key 区分，新旧版本也不会串用。新的一轮仍从会话选中的
  * `AgentDefinition.id` 解析到当前版本。
+ *
+ * 被当前 Agent 找去帮忙时仍用同一个 `AgentDefinition.id`，路由键追加 `/helper`，
+ * 让对话用途与帮忙用途按版本分开核对恢复和任务缓存，不另加缓存机制。
  */
 
 const CUSTOM_AGENT_PREFIX = 'custom:';
+const HELPER_SUFFIX = '/helper';
+
+export type CustomAgentPromptKeyRole = 'conversation' | 'helper';
 
 export interface CustomAgentPromptKey {
   readonly agentId: string;
   readonly version: number;
+  readonly role: CustomAgentPromptKeyRole;
 }
 
 export function customAgentDefinitionId(agentId: string): string {
   return `${CUSTOM_AGENT_PREFIX}${agentId}`;
 }
 
-export function customAgentPromptKey(agentId: string, version: number): string {
-  return `${customAgentDefinitionId(agentId)}@${version}`;
+export function customAgentPromptKey(
+  agentId: string,
+  version: number,
+  role: CustomAgentPromptKeyRole = 'conversation',
+): string {
+  const base = `${customAgentDefinitionId(agentId)}@${version}`;
+  return role === 'helper' ? `${base}${HELPER_SUFFIX}` : base;
 }
 
 export function isCustomAgentDefinitionId(id: string): boolean {
@@ -41,14 +53,19 @@ export function parseCustomAgentPromptKey(
   promptKey: string,
 ): CustomAgentPromptKey | undefined {
   if (!isCustomAgentPromptKey(promptKey)) return undefined;
-  const separator = promptKey.lastIndexOf('@');
+  const role: CustomAgentPromptKeyRole = promptKey.endsWith(HELPER_SUFFIX)
+    ? 'helper'
+    : 'conversation';
+  const base = role === 'helper' ? promptKey.slice(0, -HELPER_SUFFIX.length) : promptKey;
+  const separator = base.lastIndexOf('@');
   if (separator <= CUSTOM_AGENT_PREFIX.length) return undefined;
-  const versionText = promptKey.slice(separator + 1);
+  const versionText = base.slice(separator + 1);
   if (!/^[1-9]\d*$/u.test(versionText)) return undefined;
   const version = Number(versionText);
   if (!Number.isSafeInteger(version)) return undefined;
   return {
-    agentId: promptKey.slice(CUSTOM_AGENT_PREFIX.length, separator),
+    agentId: base.slice(CUSTOM_AGENT_PREFIX.length, separator),
     version,
+    role,
   };
 }

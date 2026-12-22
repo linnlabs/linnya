@@ -64,6 +64,8 @@ export interface ToolContext extends ToolExecutionContext {
   /** 当前运行实际 Agent 的冻结身份；只由 Host 注入，不从模型参数或 metadata 恢复。 */
   callerAgentId?: string;
   allowedSubagentTypes?: readonly string[];
+  /** 当前 Agent 首次接纳时冻结的用户 Agent 帮忙候选；子运行不继承父级。 */
+  callableAgents?: readonly import('../app-hosts/linnya/context/agent/contracts').CallableAgent[];
   /** 当前 Agent 的 Skill 名单；未设置表示不限。 */
   allowedSkills?: readonly string[];
   /** Host 为当前 registered child 冻结的执行名单；空数组禁止全部，undefined 不增加限制。 */
@@ -161,5 +163,8 @@ export type ToolIdempotencyPolicy = { scope: ToolIdempotencyScope };
  * 避免把完整 Agent 请求或任意 metadata 暴露给工具注册表中的所有工具。
  */
 export type LinnyaToolSchemaContext = Readonly<
-  Pick<ToolContext, 'imageGenerationModelId' | 'callerAgentId' | 'allowedSubagentTypes'>
+  Pick<
+    ToolContext,
+    'imageGenerationModelId' | 'callerAgentId' | 'allowedSubagentTypes' | 'callableAgents'
+  >
 >;
