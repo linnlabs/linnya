@@ -1,16 +1,17 @@
 import { MarkdownImageCaptionSchema } from '@app/schemas';
 import { isRecord } from '@linnya/foundation';
-import type { WasmBlockEventLike, WasmContentFragmentLike } from '../../normalization';
+import type { MarkdownBlockEvent, MarkdownContentFragment } from '../definitions/markdownBlockEvent';
+import { describeUnavailableMarkdownImage } from './describeUnavailableMarkdownImage';
 
 /**
- * 用户点按钮保存的正文没有机会按报错改写，所以在严格准入之前先把收不进来的图片换成文字或链接。
+ * 用户点按钮另存或复制的正文没有机会按报错改写，所以在严格准入之前先把收不进来的图片换成文字或链接。
  * 只处理解析器给出的图片片段，不改写 Markdown 文字：代码里的图片语法不是图片片段，自然不受影响。
  */
 interface ParsedImage {
   readonly src: string;
   readonly caption: string;
   readonly title: string;
-  readonly marks: WasmContentFragmentLike['marks'];
+  readonly marks: MarkdownContentFragment['marks'];
 }
 
 function readImage(value: { readonly attrs?: unknown; readonly marks?: unknown }): ParsedImage {
@@ -32,32 +33,22 @@ function isAdoptable(image: ParsedImage): boolean {
   );
 }
 
-function isRemote(src: string): boolean {
-  return /^https?:\/\//iu.test(src) && URL.canParse(src);
-}
-
-function fileName(src: string): string {
-  const [location = ''] = src.split(/[?#;]/u, 1);
-  return location.slice(location.lastIndexOf('/') + 1);
-}
-
-/** 网络图片留成可点开的链接（徽章保留外层链接），其他来源只留说明文字；没有说明时用网址或文件名。 */
-function toTextFragment(image: ParsedImage): WasmContentFragmentLike {
+/** 网络图片留成可点开的链接（徽章保留外层链接），其他来源只留说明文字。 */
+function toTextFragment(image: ParsedImage): MarkdownContentFragment {
   const marks = image.marks ?? [];
-  if (!isRemote(image.src)) {
-    return { type: 'text', text: image.caption || fileName(image.src), marks };
-  }
+  const { text, href } = describeUnavailableMarkdownImage(image);
   return {
     type: 'text',
-    text: image.caption || image.src,
-    marks: marks.some(mark => mark.type === 'link')
-      ? marks
-      : [...marks, { type: 'link', attrs: { href: image.src } }],
+    text,
+    marks:
+      href === null || marks.some(mark => mark.type === 'link')
+        ? marks
+        : [...marks, { type: 'link', attrs: { href } }],
   };
 }
 
 /** 图片独立成块后，紧挨着它的空白和换行已由块边界表达。 */
-function trimRun(run: readonly WasmContentFragmentLike[]): WasmContentFragmentLike[] {
+function trimRun(run: readonly MarkdownContentFragment[]): MarkdownContentFragment[] {
   const result = [...run];
   const trimEdge = (index: () => number, trim: (text: string) => string) => {
     while (result.length > 0) {
@@ -81,7 +72,7 @@ function trimRun(run: readonly WasmContentFragmentLike[]): WasmContentFragmentLi
 
 /** 可以独立成块的图片来源，去重。表格里的图片不能成块，不列入，免得接管了却没有文档持有。 */
 export function listAdoptableMarkdownImageSources(
-  events: readonly WasmBlockEventLike[]
+  events: readonly MarkdownBlockEvent[]
 ): readonly string[] {
   const images = events.flatMap(event =>
     event.block_type === 'ImageBlock'
@@ -98,15 +89,15 @@ export function listAdoptableMarkdownImageSources(
  * 之后的文字另起段落（引用仍是引用）。表格粘贴会拆散整张表，所以表格里的图片只留文字。
  */
 export function projectAvailableMarkdownImages(
-  events: readonly WasmBlockEventLike[],
+  events: readonly MarkdownBlockEvent[],
   available: ReadonlySet<string>
-): { readonly events: WasmBlockEventLike[]; readonly omittedImageCount: number } {
+): { readonly events: MarkdownBlockEvent[]; readonly omittedImageCount: number } {
   let omittedImageCount = 0;
   const omit = (image: ParsedImage) => {
     omittedImageCount += 1;
     return toTextFragment(image);
   };
-  const toImageBlock = ({ src, caption, title }: ParsedImage): WasmBlockEventLike => ({
+  const toImageBlock = ({ src, caption, title }: ParsedImage): MarkdownBlockEvent => ({
     block_type: 'ImageBlock',
     attrs: { src, caption, title },
   });
@@ -120,11 +111,11 @@ export function projectAvailableMarkdownImages(
   };
 
   const projectInline = (
-    event: WasmBlockEventLike,
-    content: readonly WasmContentFragmentLike[]
-  ): WasmBlockEventLike[] => {
-    const blocks: WasmBlockEventLike[] = [];
-    let run: WasmContentFragmentLike[] = [];
+    event: MarkdownBlockEvent,
+    content: readonly MarkdownContentFragment[]
+  ): MarkdownBlockEvent[] => {
+    const blocks: MarkdownBlockEvent[] = [];
+    let run: MarkdownContentFragment[] = [];
     let ownBlockWritten = false;
     const flush = () => {
       const structured_content = trimRun(run);

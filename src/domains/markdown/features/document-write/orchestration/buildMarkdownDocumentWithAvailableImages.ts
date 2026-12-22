@@ -1,5 +1,9 @@
 import { MarkdownImageAttrsSchema } from '@app/schemas';
 import {
+  listAdoptableMarkdownImageSources,
+  projectAvailableMarkdownImages,
+} from '@linnya/markdown-document-core/block-event-admission';
+import {
   importMarkdownToDocJson,
   parseMarkdownToBlocksInNode,
   type MarkdownDocJson,
@@ -8,10 +12,6 @@ import {
   adoptMarkdownImageSource,
   type AdoptedMarkdownImageSource,
 } from '../functions/adoptMarkdownImageSource';
-import {
-  listAdoptableMarkdownImageSources,
-  projectAvailableMarkdownImages,
-} from '../functions/projectAvailableMarkdownImages';
 
 /** 图片本身收不进来时返回 null；存储或数据库故障必须抛出，不能当成“这张图没有”。 */
 export type AdmitAvailableMarkdownImage = (

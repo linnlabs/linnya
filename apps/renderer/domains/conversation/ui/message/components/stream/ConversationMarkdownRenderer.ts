@@ -55,6 +55,7 @@ import { createConversationMarkdown } from './createConversationMarkdown'
 import { parseMarkdownWithBlockFallback } from './parseMarkdownWithBlockFallback'
 import ConversationResourceLinkNode from '../../../../features/resource-link/ui/ConversationResourceLinkNode.vue'
 import { isMarkdownFileLocatorCandidate } from '../../../../features/resource-link/functions/normalizeMarkdownFileLocatorHref'
+import { projectMarkdownImage, readMarkdownImageNode, readMarkdownImageText } from '../../../../functions/projectMarkdownImage'
 import { CONVERSATION_RENDER_SCHEDULING_PORT_KEY } from '../../../../definitions/conversationRenderScheduling'
 
 type RecordLike = Record<string, unknown>
@@ -96,6 +97,7 @@ function splitSoftbreaks(node: ParsedNode): ParsedNode[] {
 
 function readPlainText(nodes: ParsedNode[]): string {
   return nodes.map((node) => {
+    if (node.type === 'image') return readMarkdownImageText(node)
     if (node.type === 'text' && hasStringProp(node, 'content')) {
       return String((node as RecordLike).content)
     }
@@ -346,10 +348,11 @@ function renderNode(
       const href = hasStringProp(node, 'href') ? String((node as RecordLike).href) : '#'
       const title = (node as RecordLike).title
       const children = getChildren((node as RecordLike).children)
+      const linkContext = { ...ctx, insideLink: true }
       // 渲染端自己再校验一次链接地址：上游只对 Markdown 链接语法做协议校验，
       // 正文里的原始 HTML `<a href="javascript:…">` 会原样变成链接节点。危险地址只显示链接文字。
       if (isUnsafeHtmlUrl(href, { tagName: 'a', attrName: 'href' })) {
-        return h('span', { class: 'md-link-blocked' }, children.map(child => renderNode(child, ctx)))
+        return h('span', { class: 'md-link-blocked' }, children.map(child => renderNode(child, linkContext)))
       }
       if (isMarkdownFileLocatorCandidate(href)) {
         return h(ConversationResourceLinkNode, {
@@ -367,16 +370,27 @@ function renderNode(
           rel: 'noreferrer noopener',
           class: 'md-link',
         },
-        children.map(child => renderNode(child, ctx)),
+        children.map(child => renderNode(child, linkContext)),
       )
     }
-    case 'image':
-      return h('img', {
-        src: hasStringProp(node, 'src') ? String((node as RecordLike).src) : '',
-        alt: hasStringProp(node, 'alt') ? String((node as RecordLike).alt) : '',
-        title: hasStringProp(node, 'title') ? String((node as RecordLike).title) : undefined,
-        class: 'md-image',
-      })
+    case 'image': {
+      const image = projectMarkdownImage({ ...readMarkdownImageNode(node), insideLink: ctx.insideLink === true })
+      if (image.kind === 'pending') return null
+      if (image.kind === 'text') return image.text
+      if (image.kind === 'file-link') {
+        return h(ConversationResourceLinkNode, {
+          key: image.href,
+          href: image.href,
+          authoredTitle: image.title,
+        })
+      }
+      return h('a', {
+        href: image.href,
+        target: '_blank',
+        rel: 'noreferrer noopener',
+        class: 'md-link',
+      }, image.text)
+    }
     case 'thematic_break':
       return h('hr', { class: 'md-hr' })
     case 'table': {
