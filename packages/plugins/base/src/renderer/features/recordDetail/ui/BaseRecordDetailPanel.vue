@@ -22,6 +22,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import {
   BaseGridConflictPanel,
   BaseGridEditorPopover,
+  BaseGridOpenConflictButton,
   BaseGridRowMenu,
   BaseTaskActionDialogs,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
@@ -172,6 +173,7 @@ const detail = useRecordDetail({
   translate: computed(() => props.translate),
   preloaded: computed(() => props.preloaded ?? null),
   onSelectRow: nextRowId => emit('selectRow', nextRowId),
+  onEditResumed: columnId => void anchorResumedEditor(columnId),
 });
 
 const recordVersion = computed(() => detail.record.value?.version ?? null);
@@ -399,21 +401,38 @@ function activateTitleEdit(): void {
   detail.editController.startEdit({ rowIndex: 0, column: entry.column });
 }
 
+function fieldTrigger(columnId: string): HTMLElement | null {
+  const triggers = panelRef.value?.querySelectorAll<HTMLElement>('[data-detail-value-trigger]');
+  return Array.from(triggers ?? []).find(el => el.dataset.detailValueTrigger === columnId) ?? null;
+}
+
 /**
  * 编辑器卸载后焦点会掉到 body，键盘用户就找不到刚才那一项了；用键盘结束编辑（Enter、Esc、选中选项）时
  * 把焦点还给该字段（标题就还给标题）。点外部提交时焦点已经去了用户点的地方，不抢回来。
  */
 function focusDetailField(columnId: string): void {
   void nextTick(() => {
-    const panel = panelRef.value;
-    if (!panel) return;
     const target =
       detail.titleEntry.value?.column.id === columnId
-        ? panel.querySelector<HTMLElement>('[data-detail-title-trigger="true"]')
-        : Array.from(panel.querySelectorAll<HTMLElement>('[data-detail-value-trigger]')).find(
-            el => el.dataset.detailValueTrigger === columnId
-          );
+        ? panelRef.value?.querySelector<HTMLElement>('[data-detail-title-trigger="true"]')
+        : fieldTrigger(columnId);
     target?.focus({ preventScroll: true });
+  });
+}
+
+/** 换过记录后原来的字段元素已不在，浮层要挂到重新画出来的那一个上。 */
+async function anchorResumedEditor(columnId: string): Promise<void> {
+  await nextTick();
+  if (detail.editController.session.value?.interactionMode !== 'popover') return;
+  popoverAnchorEl.value = fieldTrigger(columnId);
+}
+
+function handleOpenConflictRecord(): void {
+  void openFromDetail(props.translate, 'base.detail.openRecordFailed', async () => {
+    if (!(await detail.openConflictRecord())) return;
+    // 编辑器随原记录收起，焦点留在面板里，方向键、K / J 和 Esc 才接得上。
+    await nextTick();
+    panelRef.value?.focus({ preventScroll: true });
   });
 }
 
@@ -984,6 +1003,11 @@ useEscapeLayer({
     />
     <p v-else-if="isEditingTitle && titleEditError" class="base-record-detail__error" role="alert">
       {{ titleEditError }}
+      <BaseGridOpenConflictButton
+        v-if="detail.editController.session.value?.uniqueConflict"
+        :translate="translate"
+        @open="handleOpenConflictRecord"
+      />
     </p>
 
     <p
@@ -1101,6 +1125,7 @@ useEscapeLayer({
               @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
               @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
               @blur-outside="handleBlurOutside"
+              @open-conflict-record="handleOpenConflictRecord"
               @regenerate-field="handleRegenerateField"
             />
           </div>
@@ -1141,6 +1166,7 @@ useEscapeLayer({
                 @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
                 @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
                 @blur-outside="handleBlurOutside"
+                @open-conflict-record="handleOpenConflictRecord"
                 @regenerate-field="handleRegenerateField"
               />
             </div>
@@ -1189,6 +1215,7 @@ useEscapeLayer({
       @create-option="name => void handleCreateInlineOption(name)"
       @create-linked-row="payload => void handleCreateLinkedRow(payload)"
       @cancel="handleCancelEdit"
+      @open-conflict-record="handleOpenConflictRecord"
       @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
       @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
     />

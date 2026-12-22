@@ -241,6 +241,14 @@ export function useGridEditController(options: GridEditControllerOptions) {
     session.value = { ...current, errorMessage: message };
   }
 
+  /** 接着一次先前放下的编辑，草稿和错误说明都在。行版本仍是当时的，期间别人改过就照常走版本冲突。 */
+  function resumeEdit(saved: GridEditSession): void {
+    transientError.value = null;
+    sessionGeneration += 1;
+    invalidatePendingAttempts();
+    session.value = saved;
+  }
+
   function cancelEdit(): void {
     if (!session.value) return;
     sessionGeneration += 1;
@@ -621,6 +629,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
     session,
     transientError,
     startEdit,
+    resumeEdit,
     setDraft,
     setDraftValue,
     setFilterQuery,

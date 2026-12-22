@@ -620,6 +620,115 @@ describe('记录详情面板交互', () => {
     expect(hideNotice).toHaveBeenLastCalledWith(failed);
   });
 
+  it.each([
+    { where: '标题', columnId: 'c0', typed: '样稿二' },
+    { where: '文字原位编辑', columnId: 'c_note', typed: 'A-02' },
+    { where: '日期浮层', columnId: 'c_date', typed: '2026-12-02' },
+  ])('$where 的值已被占用：打开筛选外的占用记录，改掉后回来接着提交原来的输入', async ({ columnId, typed }) => {
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '标题', type: 'text', width: 180 },
+      { id: 'c_note', label: '编号', type: 'text', width: 160 },
+      { id: 'c_date', label: '日期', type: 'date', width: 160 },
+    ];
+    const taken = { c0: '样稿二', c_note: 'A-02', c_date: '2026-12-02' };
+    const { source } = createSource({
+      rows: [
+        { rowId: 'r0', version: 1, cells: { c0: '章节审校', c_note: 'A-01', c_date: '2026-12-01' } },
+        { rowId: 'r_taken', version: 1, cells: taken },
+      ],
+    });
+    const everyRow = { containerId: 'tbl_detail', columnIds: ['c0'], window: { kind: 'range', start: 0, limit: 9 } } as const;
+    let removed = false;
+    // 当前视图只筛出第一条；按全表读时两条都在。
+    const inView = (query: { readonly filter?: unknown }) => query.filter !== undefined;
+    const guarded: BaseRowWindowSource = {
+      ...source,
+      count: async query => (inView(query) ? 1 : source.count(query)),
+      locate: async (query, rowId) =>
+        rowId === 'r_taken' && (removed || inView(query)) ? null : source.locate(query, rowId),
+      async writeCell(request) {
+        const { rows } = await source.readWindow(everyRow);
+        const holder = rows.find(r => r.rowId !== request.rowId && r.cells[request.columnId] === request.value);
+        return holder
+          ? {
+              ok: false,
+              code: 'unique_conflict',
+              message: '值重复',
+              conflict: { rowId: holder.rowId, title: '样稿二' },
+            }
+          : source.writeCell(request);
+      },
+    };
+    const { host, openRowId } = await mountPanel({
+      table: { ...tableFor(guarded, columns), filter: { kind: 'all', terms: [] } },
+      columns,
+    });
+    const find = (selector: string) =>
+      vi.waitFor(() => {
+        const el = document.querySelector<HTMLElement>(selector);
+        if (!el) throw new Error(selector);
+        return el;
+      });
+    const trigger =
+      columnId === 'c0' ? '[data-detail-title-trigger="true"]' : `[data-detail-value-trigger="${columnId}"]`;
+    const editor =
+      columnId === 'c_date'
+        ? '[data-detail-floating-editor="true"] input'
+        : columnId === 'c0'
+          ? '[data-detail-title-editor="true"]'
+          : `${trigger} input, ${trigger} textarea`;
+    const input = async () => {
+      const el = await find(editor);
+      if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) throw new Error('不是输入框');
+      return el;
+    };
+    const enter = async (value: string) => {
+      const el = await input();
+      el.value = value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    };
+
+    (await find(trigger)).click();
+    await enter(typed);
+    const open = () => find('[data-open-unique-conflict="true"]').then(el => el.click());
+
+    // 占用记录刚被移走：说明原因，留在原处，输入还在。
+    removed = true;
+    await open();
+    await vi.waitFor(() =>
+      expect(showNotice).toHaveBeenLastCalledWith(
+        '打开记录失败：未找到该记录，记录可能已删除。',
+        'error',
+        expect.anything()
+      )
+    );
+    expect(openRowId.value).toBe('r0');
+    expect((await input()).value).toBe(typed);
+
+    removed = false;
+    await open();
+    await vi.waitFor(() => expect(host.querySelector('[data-detail-title="true"]')?.textContent?.trim()).toBe('样稿二'));
+    expect(openRowId.value).toBe('r_taken');
+    expect(document.querySelector(editor)).toBeNull();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(host.querySelector('[data-record-detail-panel="true"]'))
+    );
+
+    // 在占用记录上换一个值，再回到原来那条。
+    (await find(trigger)).click();
+    await enter(columnId === 'c_date' ? '2026-12-09' : '改过的值');
+    await vi.waitFor(() => expect(document.querySelector(editor)).toBeNull());
+    openRowId.value = 'r0';
+    expect((await input()).value).toBe(typed);
+    expect(await find('[data-open-unique-conflict="true"]')).toBeTruthy();
+    (await input()).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await vi.waitFor(() => expect(document.querySelector(editor)).toBeNull());
+    const { rows } = await source.readWindow(everyRow);
+    expect(rows.map(r => r.cells[columnId])).toEqual([typed, columnId === 'c_date' ? '2026-12-09' : '改过的值']);
+  });
+
   it('只有标题列的表：字段区说明下一步并提供“新建列”，只读来源只给说明', async () => {
     const titleOnly: readonly BaseGridColumn[] = [{ id: 'c0', label: '名称', type: 'text', width: 180 }];
     const rows: readonly BaseWindowRow[] = [{ rowId: 'r0', version: 1, cells: { c0: '第一条' } }];

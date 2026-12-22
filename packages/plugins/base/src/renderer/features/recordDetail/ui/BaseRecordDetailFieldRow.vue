@@ -53,6 +53,7 @@ const emit = defineEmits<{
   resolveConflictUseMine: [];
   resolveConflictUseLatest: [];
   blurOutside: [event: FocusEvent];
+  openConflictRecord: [];
   regenerateField: [columnId: string];
 }>();
 
@@ -196,6 +197,7 @@ function onActivateKeydown(event: KeyboardEvent): void {
         :align="registration.align"
         :error-message="editErrorMessage"
         :conflict="editSession.conflict"
+        :has-unique-conflict="Boolean(editSession.uniqueConflict)"
         :submitting="editSession.submitting"
         :field-label="entry.column.label"
         :multiline="
@@ -215,6 +217,7 @@ function onActivateKeydown(event: KeyboardEvent): void {
         @resolve-conflict-use-mine="emit('resolveConflictUseMine')"
         @resolve-conflict-use-latest="emit('resolveConflictUseLatest')"
         @blur-outside="emit('blurOutside', $event)"
+        @open-conflict-record="emit('openConflictRecord')"
       />
       <span
         v-else-if="isEmpty"

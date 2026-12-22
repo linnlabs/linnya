@@ -17,11 +17,14 @@ export function hostNavigation(): WorkspaceNavigationPort | null {
 }
 
 /**
- * 从详情跳到来源记录或对话。打不开时详情可能已随文档切换卸载，原因交给宿主通知，不写在面板里。
+ * 从详情跳到来源记录、占用唯一值的记录或对话。打不开时详情可能已随文档切换卸载，原因交给宿主通知，不写在面板里。
  */
 export async function openFromDetail(
   translate: GridTranslateFn,
-  failure: 'base.detail.openSourceFailed' | 'base.detail.openConversationFailed',
+  failure:
+    | 'base.detail.openSourceFailed'
+    | 'base.detail.openRecordFailed'
+    | 'base.detail.openConversationFailed',
   open: () => Promise<void> | undefined
 ): Promise<void> {
   // 再点一次打开了，上次失败的提示随之收起。
