@@ -10,7 +10,7 @@ export interface FormatCustomAgentAttributionOptions {
 }
 
 /** 去掉相邻中文字之间的空格，保留中文与英文、数字之间的单个空格；英文文案原样返回。 */
-function tightenCjkAttributionSpacing(text: string): string {
+export function tightenCjkAttributionSpacing(text: string): string {
   return text.replace(HAN_SPACE_HAN, '$1');
 }
 

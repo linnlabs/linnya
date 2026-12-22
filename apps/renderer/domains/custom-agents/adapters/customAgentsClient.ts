@@ -2,6 +2,8 @@ import {
   CustomAgentGetResultSchema,
   CustomAgentListResultSchema,
   CustomAgentMutationResultSchema,
+  CustomAgentVersionResultSchema,
+  CustomAgentVersionsResultSchema,
   type CustomAgentCreateRequest,
   type CustomAgentDeleteRequest,
   type CustomAgentGetRequest,
@@ -9,7 +11,12 @@ import {
   type CustomAgentListResult,
   type CustomAgentMutationResult,
   type CustomAgentRestoreDeletedRequest,
+  type CustomAgentRestoreVersionRequest,
   type CustomAgentUpdateRequest,
+  type CustomAgentVersionRequest,
+  type CustomAgentVersionResult,
+  type CustomAgentVersionsRequest,
+  type CustomAgentVersionsResult,
 } from '@app/schemas/custom-agent-requests';
 
 /**
@@ -38,6 +45,15 @@ export const customAgentsClient = {
   },
   async restoreDeleted(request: CustomAgentRestoreDeletedRequest): Promise<CustomAgentMutationResult> {
     return CustomAgentMutationResultSchema.parse(await api().restoreDeleted(request));
+  },
+  async versions(request: CustomAgentVersionsRequest): Promise<CustomAgentVersionsResult> {
+    return CustomAgentVersionsResultSchema.parse(await api().versions(request));
+  },
+  async version(request: CustomAgentVersionRequest): Promise<CustomAgentVersionResult> {
+    return CustomAgentVersionResultSchema.parse(await api().version(request));
+  },
+  async restoreVersion(request: CustomAgentRestoreVersionRequest): Promise<CustomAgentMutationResult> {
+    return CustomAgentMutationResultSchema.parse(await api().restoreVersion(request));
   },
   onChanged(callback: () => void): () => void {
     return api().onChanged(callback);

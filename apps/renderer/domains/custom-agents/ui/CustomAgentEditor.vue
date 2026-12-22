@@ -74,7 +74,7 @@
       <div class="custom-agent-editor__header-actions">
         <CustomAgentMoreMenu
           v-if="!isNew"
-          :actions="['delete']"
+          :actions="['history', 'delete']"
           data-testid="custom-agent-editor-more"
           @select="handleMoreAction"
         />
@@ -206,6 +206,7 @@ const emit = defineEmits<{
   'update:draft': [next: CustomAgentDraft];
   save: [];
   back: [];
+  'open-history': [];
   'request-delete': [];
   'request-draw-icon': [payload: { readonly prompt: string }];
 }>();
@@ -286,7 +287,8 @@ function handleSave(): void {
 }
 
 function handleMoreAction(action: CustomAgentMenuAction): void {
-  if (action === 'delete') emit('request-delete');
+  if (action === 'history') emit('open-history');
+  else if (action === 'delete') emit('request-delete');
 }
 
 // ---- ⌘S / Ctrl+S 保存快捷键 ----

@@ -27,7 +27,7 @@ import { MoreIcon } from '@linnya/renderer-ui/icons';
 import type { CustomAgentMessageKey } from '../definitions/customAgentMessageCatalog';
 import { useCustomAgentLocalization } from './useCustomAgentLocalization';
 
-export type CustomAgentMenuAction = 'edit' | 'delete';
+export type CustomAgentMenuAction = 'edit' | 'history' | 'delete';
 
 const props = defineProps<{ readonly actions: readonly CustomAgentMenuAction[] }>();
 const emit = defineEmits<{ select: [action: CustomAgentMenuAction] }>();
@@ -36,6 +36,7 @@ const { customAgentMessage } = useCustomAgentLocalization();
 
 const LABELS = {
   edit: 'customAgents.action.edit',
+  history: 'customAgents.action.history',
   delete: 'customAgents.action.delete',
 } as const satisfies Record<CustomAgentMenuAction, CustomAgentMessageKey>;
 

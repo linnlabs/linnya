@@ -19,6 +19,7 @@ export const CUSTOM_AGENT_MESSAGE_FALLBACKS = {
   'customAgents.retry': '重试',
   'customAgents.more': '更多',
   'customAgents.action.edit': '编辑',
+  'customAgents.action.history': '历史版本',
   'customAgents.action.delete': '删除',
 
   'customAgents.editor.back': 'Agent',
@@ -104,6 +105,21 @@ export const CUSTOM_AGENT_MESSAGE_FALLBACKS = {
   'customAgents.delete.deleted': '已删除“{name}”',
   'customAgents.delete.undo': '撤销',
   'customAgents.delete.undoNameConflict': '无法撤销：名称“{name}”已被占用。',
+
+  'customAgents.history.restore': '恢复这一版',
+  'customAgents.history.restoring': '恢复中…',
+  'customAgents.history.backToEdit': '返回编辑',
+  'customAgents.history.currentBadge': '当前',
+  'customAgents.history.savedSubtitle': '{actor} {time} 保存',
+  'customAgents.history.restoredBy': '{actor} 恢复自旧版本',
+  'customAgents.history.versionsHeading': '历史版本',
+  'customAgents.history.settingsHeading': '设置',
+  'customAgents.history.restoredNotice': '已恢复到 {time} 的版本',
+  'customAgents.history.versionConflict': '它刚被修改过，请再看一下最新版本',
+  'customAgents.history.loadFailed': '未能读取历史版本。',
+  'customAgents.history.switchOn': '开启',
+  'customAgents.history.switchOff': '关闭',
+  'customAgents.history.deletedProjects': '已删除的项目',
 } as const;
 
 export type CustomAgentMessageKey = keyof typeof CUSTOM_AGENT_MESSAGE_FALLBACKS;
@@ -124,6 +140,7 @@ const EN: Readonly<Record<CustomAgentMessageKey, string>> = {
   'customAgents.retry': 'Retry',
   'customAgents.more': 'More',
   'customAgents.action.edit': 'Edit',
+  'customAgents.action.history': 'Version history',
   'customAgents.action.delete': 'Delete',
 
   'customAgents.editor.back': 'Agents',
@@ -209,6 +226,21 @@ const EN: Readonly<Record<CustomAgentMessageKey, string>> = {
   'customAgents.delete.deleted': 'Deleted “{name}”',
   'customAgents.delete.undo': 'Undo',
   'customAgents.delete.undoNameConflict': 'Cannot undo: “{name}” is already in use.',
+
+  'customAgents.history.restore': 'Restore this version',
+  'customAgents.history.restoring': 'Restoring…',
+  'customAgents.history.backToEdit': 'Back to edit',
+  'customAgents.history.currentBadge': 'Current',
+  'customAgents.history.savedSubtitle': 'Saved by {actor} · {time}',
+  'customAgents.history.restoredBy': '{actor} restored from an earlier version',
+  'customAgents.history.versionsHeading': 'Version history',
+  'customAgents.history.settingsHeading': 'Settings',
+  'customAgents.history.restoredNotice': 'Restored to the {time} version',
+  'customAgents.history.versionConflict': 'It was just modified. Please review the latest version.',
+  'customAgents.history.loadFailed': 'Could not load version history.',
+  'customAgents.history.switchOn': 'On',
+  'customAgents.history.switchOff': 'Off',
+  'customAgents.history.deletedProjects': 'Deleted project',
 };
 
 export const CUSTOM_AGENT_MESSAGE_CATALOG: MessageCatalogContribution = {

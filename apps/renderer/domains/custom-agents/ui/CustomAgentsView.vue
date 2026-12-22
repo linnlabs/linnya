@@ -3,8 +3,8 @@
 -->
 <template>
   <main class="custom-agents-view" data-testid="custom-agents-view">
-    <!-- 列表一直挂着，从编辑返回时滚动位置不变。 -->
-    <div v-show="editor.mode.value === 'list'" class="custom-agents-page" data-linnya-scrollbar="large">
+    <!-- 列表一直挂着，从编辑或历史版本返回时滚动位置不变。 -->
+    <div v-show="editor.mode.value === 'list' && !history.active.value" class="custom-agents-page" data-linnya-scrollbar="large">
       <div class="custom-agents-page__inner">
         <CustomAgentList
           :agents="store.agents"
@@ -21,10 +21,26 @@
       </div>
     </div>
 
-    <div v-if="editor.mode.value !== 'list'" class="custom-agents-page" data-linnya-scrollbar="large">
+    <div v-if="editor.mode.value !== 'list' || history.active.value" class="custom-agents-page" data-linnya-scrollbar="large">
       <div class="custom-agents-page__inner custom-agents-page__inner--edit">
+        <CustomAgentHistoryView
+          v-if="history.active.value"
+          :versions="history.versions.value"
+          :current-version="history.currentVersion.value"
+          :selected-version-number="history.selectedVersionNumber.value"
+          :selected-version="history.selectedVersion.value"
+          :list-loading="history.listLoading.value"
+          :detail-loading="history.detailLoading.value"
+          :load-error="history.loadError.value"
+          :restoring="history.restoring.value"
+          :projects="projects"
+          @select-version="history.selectVersion"
+          @restore="history.restoreSelected"
+          @back-to-edit="handleBackFromHistory"
+          @retry="history.retry"
+        />
         <SkeletonRows
-          v-if="editor.editorLoading.value"
+          v-else-if="editor.editorLoading.value"
           class="custom-agent-skeleton"
           :rows="6"
           :label="customAgentMessage('customAgents.title')"
@@ -52,6 +68,7 @@
           @update:draft="editor.updateDraft"
           @save="editor.save"
           @back="editor.requestBackToList"
+          @open-history="handleOpenHistory"
           @request-delete="requestDeleteFromEditor"
           @request-draw-icon="handleRequestDrawIcon"
         />
@@ -98,7 +115,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useLocalization } from '@app/localization';
+import { useHistoryTime, useLocalization } from '@app/localization';
 import type { CustomAgentListItem } from '@app/schemas/custom-agent-requests';
 import { AlertDialog, BaseButton, SkeletonRows } from '@linnya/renderer-ui';
 import { useNotificationStore } from '@/app/notification';
@@ -112,8 +129,10 @@ import { refreshCustomAgents } from '../orchestration/refreshCustomAgents';
 import { startCustomAgentsLifecycle } from '../orchestration/startCustomAgentsLifecycle';
 import { useCustomAgentDeleteFlow } from '../orchestration/useCustomAgentDeleteFlow';
 import { useCustomAgentEditorSession } from '../orchestration/useCustomAgentEditorSession';
+import { useCustomAgentVersionHistory } from '../orchestration/useCustomAgentVersionHistory';
 import { useCustomAgentsStore } from '../store/customAgentsStore';
 import CustomAgentEditor from './CustomAgentEditor.vue';
+import CustomAgentHistoryView from './CustomAgentHistoryView.vue';
 import CustomAgentList from './CustomAgentList.vue';
 import DeleteCustomAgentDialog from './DeleteCustomAgentDialog.vue';
 import { useCustomAgentLocalization } from './useCustomAgentLocalization';
@@ -129,6 +148,7 @@ const emit = defineEmits<{
 
 const { customAgentMessage } = useCustomAgentLocalization();
 const { t } = useLocalization();
+const { historyTime } = useHistoryTime();
 const store = useCustomAgentsStore();
 const projectsStore = useWorkspaceProjectsStore();
 const notifications = useNotificationStore();
@@ -178,6 +198,36 @@ const editor = useCustomAgentEditorSession({
   isSelfDeleting: agentId => deleteFlow.deletingAgentId.value === agentId,
 });
 
+const history = useCustomAgentVersionHistory({
+  message: customAgentMessage,
+  formatTime: historyTime,
+  notify: (text, type) => { notifications.show(text, type); },
+  onRestored: async (agent) => {
+    store.applyAgent(agent);
+    await editor.openExisting(agent.id);
+  },
+  onDeletedElsewhere: () => {
+    editor.returnToListImmediately();
+  },
+  refreshList: () => refreshCustomAgents(),
+});
+
+async function handleOpenHistory(): Promise<void> {
+  const agentId = editor.editingAgentId.value;
+  const version = editor.editingDetail.value?.version;
+  if (!agentId || version === undefined) return;
+  if (!await editor.confirmCanLeave()) return;
+  await history.open(agentId, version);
+}
+
+function handleBackFromHistory(): void {
+  const targetId = history.agentId.value;
+  history.close();
+  if (targetId && (editor.mode.value !== 'edit' || editor.editingAgentId.value !== targetId)) {
+    void editor.openExisting(targetId);
+  }
+}
+
 function startNew(): void {
   const defaultProjectId = props.entry.projectId && projects.value.some(project => project.id === props.entry.projectId)
     ? props.entry.projectId
@@ -212,6 +262,7 @@ function retryList(): void {
 // 从侧栏再次点击“Agent”时（已过离开拦截），返回列表页。
 watch(() => props.entry.visit, (visit, previous) => {
   if (previous !== undefined && visit !== previous) {
+    history.close();
     editor.returnToListImmediately();
   }
 });

@@ -23,6 +23,12 @@ export {
 export { resolveCustomAgentFailureMessage, type CustomAgentFailure } from './functions/customAgentErrors';
 export { ALL_PROJECTS_FILTER, filterCustomAgentsByProject, formatAgentProjectSummary } from './functions/customAgentFilters';
 export {
+  buildVersionSettingsRows,
+  formatVersionRowActor,
+  formatVersionSavedSubtitle,
+  type VersionSettingRow,
+} from './functions/customAgentHistory';
+export {
   resolveCustomAgentVersionConflict,
   saveCustomAgentDefinition,
   type ConflictResolutionChoice,
@@ -44,5 +50,11 @@ export {
   type CustomAgentEditorSessionDeps,
   type CustomAgentViewMode,
 } from './orchestration/useCustomAgentEditorSession';
+export {
+  useCustomAgentVersionHistory,
+  type CustomAgentVersionHistoryClientPort,
+  type CustomAgentVersionHistoryDeps,
+  type CustomAgentVersionSummaryItem,
+} from './orchestration/useCustomAgentVersionHistory';
 export { useCustomAgentsStore, type CustomAgentsLoadState } from './store/customAgentsStore';
 export { default as CustomAgentsView } from './ui/CustomAgentsView.vue';

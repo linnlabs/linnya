@@ -23,6 +23,11 @@ import {
   INHERIT_MODEL_VALUE,
 } from './customAgentEditorOptions';
 import { ALL_PROJECTS_FILTER, filterCustomAgentsByProject, formatAgentProjectSummary } from './customAgentFilters';
+import {
+  buildVersionSettingsRows,
+  formatVersionRowActor,
+  formatVersionSavedSubtitle,
+} from './customAgentHistory';
 
 const message: CustomAgentMessageResolver = (key, params) => {
   let template: string = CUSTOM_AGENT_MESSAGE_FALLBACKS[key];
@@ -365,5 +370,45 @@ describe('customAgentFilters', () => {
     expect(formatAgentProjectSummary([], id => names.get(id) ?? null, options)).toBe('所有项目');
     expect(formatAgentProjectSummary(['p1', 'p2'], id => names.get(id) ?? null, options)).toBe('新品发布、品牌白皮书');
     expect(formatAgentProjectSummary(['missing'], id => names.get(id) ?? null, options)).toBe('');
+  });
+});
+
+describe('customAgentHistory', () => {
+  it('格式化历史版本保存者副标题、列表行次要文字与只读设置行', () => {
+    expect(formatVersionSavedSubtitle(
+      { changedBy: { kind: 'user' }, createdAt: 1000 },
+      { formatTime: () => '02:24', message },
+    )).toBe('你 02:24 保存');
+
+    expect(formatVersionSavedSubtitle(
+      { changedBy: { kind: 'agent', agentId: null, conversationId: 'c1', runId: 'r1' }, createdAt: 1000 },
+      { formatTime: () => '昨天', message },
+    )).toBe('Linnya 昨天保存');
+
+    expect(formatVersionRowActor(
+      { changedBy: { kind: 'user' }, restored: true },
+      message,
+    )).toBe('你恢复自旧版本');
+
+    expect(formatVersionRowActor(
+      { changedBy: { kind: 'external', name: 'Claude Code' }, restored: false },
+      message,
+    )).toBe('Claude Code');
+
+    const rows = buildVersionSettingsRows(fullDefinition, {
+      knownModelNames: new Map(),
+      catalogModels: [{ id: 'deleted-model-999', display_name: '旧模型' }],
+      availableSkillNames: new Set(['linnya-markdown']),
+      projectNamesById: new Map([['proj-1', '新品发布']]),
+      message,
+    });
+    expect(rows).toEqual([
+      { key: 'model', label: '模型', value: '旧模型（不可用）' },
+      { key: 'permission', label: '权限', value: '只读' },
+      { key: 'skills', label: '技能', value: 'linnya-markdown、uninstalled-brand-guide · 未安装' },
+      { key: 'projects', label: '项目', value: '新品发布' },
+      { key: 'invocable', label: '其他 Agent 可以主动找它', value: '开启' },
+      { key: 'canDelegate', label: '可以派活给其他 Agent', value: '开启' },
+    ]);
   });
 });
