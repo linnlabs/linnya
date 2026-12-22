@@ -1,4 +1,5 @@
 import { detectSupportedImageMediaType } from '../../../shared/media/image-inspection';
+import { isSvgDocumentBytes } from '../../../shared/media/svg-inspection';
 import type { IconSourceFormat } from '../definitions/iconLibrary';
 
 export const SVG_TINT_RENDER_SIZE = 64;
@@ -12,47 +13,11 @@ export interface SvgPixelAnalysis {
   readonly tintable: boolean;
 }
 
-function decodeUtf8(bytes: Uint8Array): string | null {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return null;
-  }
-}
-
-function looksLikeSvgDocument(text: string): boolean {
-  let rest = text.replace(/^\uFEFF/u, '').trimStart();
-  for (;;) {
-    if (rest.startsWith('<?')) {
-      const end = rest.indexOf('?>');
-      if (end === -1) return false;
-      rest = rest.slice(end + 2).trimStart();
-      continue;
-    }
-    if (rest.startsWith('<!--')) {
-      const end = rest.indexOf('-->');
-      if (end === -1) return false;
-      rest = rest.slice(end + 3).trimStart();
-      continue;
-    }
-    if (/^<!DOCTYPE\b/iu.test(rest)) {
-      const end = rest.indexOf('>');
-      if (end === -1) return false;
-      rest = rest.slice(end + 1).trimStart();
-      continue;
-    }
-    break;
-  }
-  return /^<svg(?:\s|\/?>|$)/iu.test(rest);
-}
-
 /** 位图按 magic bytes 交给共享识别；其余才按 UTF-8 文本判断根节点是否为 `<svg>`。 */
 export function detectIconSourceFormat(bytes: Uint8Array): IconSourceFormat | null {
   const bitmap = detectSupportedImageMediaType(Buffer.from(bytes));
   if (bitmap) return bitmap;
-  const text = decodeUtf8(bytes);
-  if (text === null) return null;
-  return looksLikeSvgDocument(text) ? 'svg' : null;
+  return isSvgDocumentBytes(bytes) ? 'svg' : null;
 }
 
 function unpremultipliedChannel(channel: number, alpha: number): number {

@@ -28,7 +28,8 @@ conversation scope 解析和打开 locator；调用方不自行读取 Workspace 
 
 对话图片：
 
-- 能否显示、尺寸和文件版本都来自同一次文件解析（ready 结果的 `image`），图片组件把这份解析结果交给文件链接，不重复请求；
+- 支持 PNG、JPEG、WebP 与 SVG；能否显示、尺寸和文件版本都来自同一次文件解析（ready 结果的 `image`），图片组件把这份解析结果交给文件链接，不重复请求；
+- 回答里的这些图片只在 `<img>` 和共享预览的 `<img>` 里显示，不插入页面 DOM，也不按扩展名或媒体类型另作分支；
 - 文件不在、格式不支持、超限或内容读不出来时显示原来的文件链接。内容读不出来的那个版本记下来不再重试，文件换过才再试；
 - 图片地址由 Preload 的 `buildConversationImageUrl` 构造，只含对话编号和 locator；后端每次读取都重新准入，
   见 [File Link Use Case](../../../../../../src/app-hosts/linnya/application/file-link/README.md)；

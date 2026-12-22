@@ -6,8 +6,10 @@ import type {
 } from '@app/schemas';
 import type { SupportedImageMediaType } from 'src/shared/media/image-inspection';
 
+export type ConversationFileImageMediaType = SupportedImageMediaType | 'image/svg+xml';
+
 export interface ConversationFileImageContent {
-  readonly mediaType: SupportedImageMediaType;
+  readonly mediaType: ConversationFileImageMediaType;
   readonly bytes: Buffer;
 }
 

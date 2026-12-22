@@ -765,7 +765,6 @@ export async function configureRoutes(
     fileLinkRuntime = createConversationFileLinkRuntime({
       db,
       conversationWorkDirectoryAdmission: conversationLifecycle.workDirectoryAdmission,
-      physicalFileReader,
       maxImagePixels: LINNYA_FLOW_IMAGE_INGRESS_POLICY.maxImagePixels,
     });
     registerConversationFileLinkRuntime(fileLinkRuntime);

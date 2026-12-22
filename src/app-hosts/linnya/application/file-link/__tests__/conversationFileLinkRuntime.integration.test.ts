@@ -6,11 +6,11 @@ import Database from 'better-sqlite3';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  ConversationFileImageRequestSchema,
   ConversationFileLinkResolveRequestSchema,
   ConversationFileLinkRevealRequestSchema,
   formatHostFileLocator,
 } from '@app/schemas';
-import { createNodePhysicalFileReader } from 'src/app-hosts/linnya/adapters/file-read';
 import type { ConversationWorkDirectoryAdmissionPort } from '../../conversation-lifecycle';
 import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
 import { createConversationFileLinkRuntime } from '../orchestration/createConversationFileLinkRuntime';
@@ -92,7 +92,6 @@ describe('createConversationFileLinkRuntime', () => {
     return createConversationFileLinkRuntime({
       db,
       conversationWorkDirectoryAdmission: admission,
-      physicalFileReader: createNodePhysicalFileReader(),
       maxImagePixels: 1_000_000,
     });
   }
@@ -170,6 +169,94 @@ describe('createConversationFileLinkRuntime', () => {
     await fsp.writeFile(path.join(root, '坏.webp'), (await draw(60, 40).webp().toBuffer()).subarray(0, 20));
     await fsp.writeFile(path.join(root, '太大.png'), await draw(2000, 1000).png().toBuffer());
     for (const name of ['坏.png', '坏.webp', '太大.png']) expect(await resolveImage(name)).toBeNull();
+  });
+
+  it('对话里的 SVG 也返回显示尺寸：小图标放大到长边 160，宽扁保持比例，大图照原样，读出原样字节', async () => {
+    const root = requireConversationRoot('conversation-a');
+    const icon = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="#111111"/></svg>';
+    const wide = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="24"><rect width="48" height="24" fill="#111111"/></svg>';
+    const large = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120"><rect width="320" height="120" fill="#111111"/></svg>';
+    await fsp.writeFile(path.join(root, '图标.svg'), icon);
+    await fsp.writeFile(path.join(root, '宽图标.svg'), wide);
+    await fsp.writeFile(path.join(root, '大图标.svg'), large);
+    const runtime = createRuntime();
+    const resolveImage = async (name: string) => {
+      const resolution = await runtime.resolve(ConversationFileLinkResolveRequestSchema.parse({
+        conversation_id: 'conversation-a',
+        locator: `conversation:/${name}`,
+      }));
+      if (resolution.state !== 'ready' || resolution.kind !== 'conversation') throw new Error('expected ready');
+      return resolution.image;
+    };
+
+    expect(await resolveImage('图标.svg')).toMatchObject({ width: 160, height: 160 });
+    expect(await resolveImage('宽图标.svg')).toMatchObject({ width: 160, height: 80 });
+    expect(await resolveImage('大图标.svg')).toMatchObject({ width: 320, height: 120 });
+
+    const content = await runtime.readImage(ConversationFileImageRequestSchema.parse({
+      conversation_id: 'conversation-a',
+      locator: 'conversation:/图标.svg',
+    }));
+    expect(content).toMatchObject({ mediaType: 'image/svg+xml' });
+    expect(Buffer.from(content?.bytes ?? [])).toEqual(Buffer.from(icon));
+  });
+
+  it('内容不是 SVG 的 .svg 文件和坏的 SVG 不算图片，带 script 的 SVG 原样返回', async () => {
+    const root = requireConversationRoot('conversation-a');
+    await fsp.writeFile(path.join(root, '假.svg'), '<html><body>不是图标</body></html>');
+    await fsp.writeFile(path.join(root, '坏.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect></svg>');
+    const scriptSvg = [
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">',
+      '  <script>alert(1)</script>',
+      '  <rect width="24" height="24" fill="#111111"/>',
+      '</svg>\n',
+    ].join('\n');
+    await fsp.writeFile(path.join(root, '脚本.svg'), scriptSvg);
+    const runtime = createRuntime();
+    const resolveImage = async (name: string) => {
+      const resolution = await runtime.resolve(ConversationFileLinkResolveRequestSchema.parse({
+        conversation_id: 'conversation-a',
+        locator: `conversation:/${name}`,
+      }));
+      if (resolution.state !== 'ready' || resolution.kind !== 'conversation') throw new Error('expected ready');
+      return resolution.image;
+    };
+    const readImage = async (name: string) => await runtime.readImage(ConversationFileImageRequestSchema.parse({
+      conversation_id: 'conversation-a',
+      locator: `conversation:/${name}`,
+    }));
+
+    for (const name of ['假.svg', '坏.svg']) {
+      expect(await resolveImage(name)).toBeNull();
+      expect(await readImage(name)).toBeNull();
+    }
+    expect(await resolveImage('脚本.svg')).not.toBeNull();
+    const content = await readImage('脚本.svg');
+    expect(content).toMatchObject({ mediaType: 'image/svg+xml' });
+    expect(Buffer.from(content?.bytes ?? [])).toEqual(Buffer.from(scriptSvg));
+    expect(content?.bytes.toString('utf8')).toContain('<script>alert(1)</script>');
+  });
+
+  it('越出工作目录或指向符号链接的 SVG 不能 resolve 或读成图片', async () => {
+    const root = requireConversationRoot('conversation-a');
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24"/></svg>';
+    const outsideDirectory = requireConversationRoot('conversation-b');
+    const outside = path.join(outsideDirectory, '外部.svg');
+    await fsp.writeFile(outside, svg);
+    await fsp.symlink(outside, path.join(root, 'link.svg'));
+    await fsp.symlink(outsideDirectory, path.join(root, 'link-dir'));
+    const runtime = createRuntime();
+
+    for (const locator of ['conversation:/link.svg', 'conversation:/link-dir/外部.svg']) {
+      await expect(runtime.resolve(ConversationFileLinkResolveRequestSchema.parse({
+        conversation_id: 'conversation-a',
+        locator,
+      }))).resolves.toMatchObject({ state: 'unavailable', issue_code: 'target_not_regular_file' });
+      await expect(runtime.readImage(ConversationFileImageRequestSchema.parse({
+        conversation_id: 'conversation-a',
+        locator,
+      }))).resolves.toBeNull();
+    }
   });
 
   it('Conversation symlink 不可通过链接解析或 reveal', async () => {
