@@ -21,7 +21,7 @@ interface TraceOutputEvidence {
   readonly output: BundleBuildTrace['outputs'][number];
 }
 
-const COMPILED_ARTIFACT_EXTENSION = /\.(?:cjs|css|html|js|jsc|mjs)$/iu;
+const COMPILED_ARTIFACT_EXTENSION = /\.(?:cjs|css|html|js|mjs)$/iu;
 
 function sortStrings(left: string, right: string): number {
   return left.localeCompare(right);
@@ -159,25 +159,13 @@ export function createArtifactBundleComponentMap(input: {
       traceOutputPath: candidate.output.path,
     });
   }
-  const intermediateOutputKeys = new Set<string>();
-  for (const { trace } of input.traces) {
-    for (const buildInput of trace.buildInputs) {
-      if (buildInput.kind !== 'bundle-output' || !buildInput.sha256) continue;
-      const key = outputKey(buildInput.path, buildInput.sha256);
-      if (!outputsByKey.has(key)) {
-        throw new Error(`派生 bundle input 没有上游 trace output：${buildInput.path}`);
-      }
-      intermediateOutputKeys.add(key);
-    }
-  }
   const nonBundleCodeArtifacts = input.contentBom.entries.filter(entry => (
     isUnmatchedCompiledCandidate(entry)
     && !matchedArtifactEntryKeys.has(`${entry.scope}\0${entry.path}`)
   ));
-  const unusedTraceOutputs = traceOutputs.filter(({ output }) => {
-    const key = outputKey(output.path, output.sha256);
-    return !distributedOutputKeys.has(key) && !intermediateOutputKeys.has(key);
-  });
+  const unusedTraceOutputs = traceOutputs.filter(({ output }) => (
+    !distributedOutputKeys.has(outputKey(output.path, output.sha256))
+  ));
   const components = createNpmComponents(input.traces);
   const limitations: ArtifactBundleComponentMap['limitations'] = [
     {
@@ -186,7 +174,7 @@ export function createArtifactBundleComponentMap(input: {
       pathSamples: sample(nonBundleCodeArtifacts.map(entry => `${entry.scope}:${entry.path}`)),
     },
     {
-      code: 'trace-output-not-distributed-or-used-as-intermediate',
+      code: 'trace-output-not-distributed',
       entryCount: unusedTraceOutputs.length,
       pathSamples: sample(unusedTraceOutputs.map(output => (
         `${output.buildTarget}:${output.output.path}`
@@ -217,7 +205,6 @@ export function createArtifactBundleComponentMap(input: {
     summary: {
       artifactOccurrenceCount: occurrences.length,
       buildTargetCount: input.bundleTraceSet.summary.buildTargetCount,
-      intermediateOutputCount: intermediateOutputKeys.size,
       npmPackageComponentCount: components.length,
       traceOutputCount: traceOutputs.length,
     },

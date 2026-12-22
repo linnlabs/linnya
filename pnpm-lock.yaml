@@ -496,9 +496,6 @@ importers:
       '@vue/compiler-sfc':
         specifier: ^3.5.48
         version: 3.5.48
-      bytenode:
-        specifier: 1.6.0
-        version: 1.6.0
       concurrently:
         specifier: ^9.1.2
         version: 9.2.1
@@ -568,9 +565,6 @@ importers:
       typescript:
         specifier: ^5.5.4
         version: 5.9.3
-      v8-compile-cache:
-        specifier: ^2.4.0
-        version: 2.4.0
       vite:
         specifier: 6.4.6
         version: 6.4.6(@types/node@24.9.1)(jiti@2.6.1)(tsx@4.20.6)(yaml@2.8.3)
@@ -3564,10 +3558,6 @@ packages:
     resolution: {integrity: sha512-8SFQbg/0hQ9xy3UNTB0YEnsNBbWfhf7RtnzpL7TkBiTBRfrQ9Fxcnz7VJsleJpyp6rVLvXiuORqjlHi5q+PYuA==}
     engines: {node: '>=10.16.0'}
 
-  bytenode@1.6.0:
-    resolution: {integrity: sha512-4FAoCc0ixe18UCqlQr1hJKb3o6tNN6J35e+NCu62W87sVqGkW+6lL0FEwv0hYojqDM/6SunCllc9mZOYnDhjhA==}
-    hasBin: true
-
   bytes@3.1.2:
     resolution: {integrity: sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg==}
     engines: {node: '>= 0.8'}
@@ -6340,9 +6330,6 @@ packages:
     resolution: {integrity: sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ==}
     hasBin: true
 
-  v8-compile-cache@2.4.0:
-    resolution: {integrity: sha512-ocyWc3bAHBB/guyqJQVI5o4BZkPhznPYUG2ea80Gond/BgNWpap8TOmLSeeQG7bnh2KMISxskdADG59j7zruhw==}
-
   vary@1.1.2:
     resolution: {integrity: sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg==}
     engines: {node: '>= 0.8'}
@@ -8798,8 +8785,6 @@ snapshots:
   busboy@1.6.0:
     dependencies:
       streamsearch: 1.1.0
-
-  bytenode@1.6.0: {}
 
   bytes@3.1.2: {}
 
@@ -11950,8 +11935,6 @@ snapshots:
   util-deprecate@1.0.2: {}
 
   uuid@11.1.1: {}
-
-  v8-compile-cache@2.4.0: {}
 
   vary@1.1.2: {}
 

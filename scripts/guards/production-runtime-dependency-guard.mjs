@@ -23,8 +23,6 @@ const scanRoots = [
   path.join(distBuildRoot, 'dist'),
   path.join(repositoryRoot, 'extraResources', 'plugins'),
 ];
-// 安装包里的主进程只有字节码，改扫同一次构建留在仓库 dist 里的源 bundle。
-const mainBundle = path.join(repositoryRoot, 'dist', 'main', 'main.cjs');
 
 function listNodeScripts(directory, output = []) {
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -62,7 +60,6 @@ for (const scanRoot of scanRoots) {
     }
   }
 }
-for (const packageName of await findRuntimePackageImports(mainBundle)) record(packageName, mainBundle);
 
 const declaredStatic = new Set(staticallyLoadedProductionDependencies);
 const declaredDynamic = new Set(Object.keys(dynamicallyLoadedProductionDependencies));

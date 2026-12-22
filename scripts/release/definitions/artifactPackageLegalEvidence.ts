@@ -39,7 +39,7 @@ export interface ArtifactPackageLegalEvidenceLimitation {
     | 'manifest-only-third-party-license-evidence'
     | 'non-bundle-code-artifact-not-attributed'
     | 'non-npm-runtime-components-not-attributed'
-    | 'trace-output-not-distributed-or-used-as-intermediate';
+    | 'trace-output-not-distributed';
   readonly entryCount: number;
   readonly pathSamples: readonly string[];
 }

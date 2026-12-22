@@ -37,7 +37,7 @@ Renderer 权限处理器在启动时对所有桌面平台统一安装，默认�
 
 Main 不允许加载 `app-server-backend.cjs`、打开 `workspace.sqlite`，也不存在同进程 Backend fallback。
 
-上述入口和 IPC 源文件参加根项目的严格 TypeScript 检查。生产入口 `loader.ts` 编译成 `dist/main/loader.cjs`，由它加载 Electron 字节码 `main.jsc`。
+上述入口和 IPC 源文件参加根项目的严格 TypeScript 检查。开发与正式包都直接运行 `dist/main/main.cjs`，不编译字节码：实测字节码不会让启动更快，还会关掉 V8 的延迟编译，多占约 8 MB 常驻内存。
 
 主进程包（`dist/main/main.cjs`）也不得把 Backend 的装配代码内联进来：`build:main` 按 esbuild metafile 检查输入模块和代码体积（规则见 [`desktopMainBundleBoundary.mjs`](../../scripts/build/functions/desktopMainBundleBoundary.mjs)），发现只属于 App Server 的模块或超过上限即构建失败。Main 与 App Server 共用的模块如果有聚合入口，只属于 App Server 的转出要放进单独入口，例如 `backend-renderer-requests/app-server.ts`。
 
@@ -108,6 +108,6 @@ pnpm vitest run \
 pnpm guard:app-server-backend-boundary
 ```
 
-导出 IPC 的 macOS 真机回归使用 `pnpm run test:desktop-main:export`，覆盖目录授权、批量写入、PDF 与取消。发行 loader 与 Main 字节码的验证使用 `pnpm run test:electron-bytecode`。
+导出 IPC 的 macOS 真机回归使用 `pnpm run test:desktop-main:export`，覆盖目录授权、批量写入、PDF 与取消。
 
 窗口、权限、协议、更新、Commands 或隐藏 Worker 改动还需运行对应目录的 integration test；发布与 Electron 真机选择见[构建与测试指南](../../docs/development/build-and-test.md)。

@@ -62,7 +62,7 @@ export const hashFile = async file =>
     .update(await readFile(file))
     .digest('hex');
 
-/** 真正 Host 的 JS/Renderer/插件与安装目录布局；不生成 NSIS、发行清单或假字节码。 */
+/** 真正 Host 的 JS/Renderer/插件与安装目录布局；不生成 NSIS 或发行清单。 */
 export async function prepareWindowsCandidate(root) {
   const vcRuntimeSource = process.env.LINNYA_WINDOWS_VC_RUNTIME_DIR;
   assert.ok(
@@ -319,7 +319,7 @@ export async function prepareWindowsCandidate(root) {
     kind: 'community-installation-layout',
     main: manifest.main,
     coverage:
-      'Real App and plugin artifact; not NSIS installation, release bytecode or production publication',
+      'Real App and plugin artifact; not NSIS installation or production publication',
     productionLockSha256: await hashFile(path.join(repositoryRoot, 'production-package-lock.json')),
     scenarioSha256: await hashFile(scenario),
     unsignedFinalization: {

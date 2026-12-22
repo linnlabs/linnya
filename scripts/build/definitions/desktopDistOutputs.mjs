@@ -72,7 +72,7 @@ export const desktopStartupBundles = [
 
 /**
  * 安装包里的 dist/ 只收 Desktop 自己的构建产物：
- * - `main`：Main、Preload、测量 Worker（desktopEsbuildTargets）、App Server Backend（tsup.backend）、loader 与主进程字节码；
+ * - `main`：Main、Preload、测量 Worker（desktopEsbuildTargets）、App Server Backend（tsup.backend）；
  * - `renderer`：Vite；
  * - 任务 Worker（tsup.worker，输出在 dist/ 根上）。
  *

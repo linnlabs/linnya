@@ -15,15 +15,11 @@ const identity = {
 
 function bundleTrace(input: {
   buildTarget: string;
-  inputKind?: 'bundle-output' | 'npm-package';
   inputPath: string;
-  inputSha256?: string;
   outputPath: string;
   outputSha256: string;
 }): BundleBuildTrace {
-  const inputId = input.inputKind === 'bundle-output'
-    ? `bundle-output:${input.inputPath}:${input.inputSha256}`
-    : `npm:zod@3.25.76:${input.inputPath}`;
+  const inputId = `npm:zod@3.25.76:${input.inputPath}`;
   return {
     schemaVersion: 1,
     kind: 'linnya-bundle-build-trace',
@@ -32,15 +28,14 @@ function bundleTrace(input: {
     workingDirectory: '.',
     buildInputs: [{
       id: inputId,
-      kind: input.inputKind ?? 'npm-package',
-      packageName: input.inputKind === 'bundle-output' ? undefined : 'zod',
-      packageVersion: input.inputKind === 'bundle-output' ? undefined : '3.25.76',
+      kind: 'npm-package',
+      packageName: 'zod',
+      packageVersion: '3.25.76',
       path: input.inputPath,
-      sha256: input.inputSha256,
     }],
     outputs: [{
       externalImports: [],
-      inputAttribution: input.inputKind === 'bundle-output' ? 'derived-output' : 'module-contribution',
+      inputAttribution: 'module-contribution',
       inputs: [{ inputId }],
       path: input.outputPath,
       sha256: input.outputSha256,
@@ -51,19 +46,17 @@ function bundleTrace(input: {
 }
 
 describe('artifact bundle component map', () => {
-  it('把 Host、插件和字节码派生输出关联到真实 artifact occurrence', () => {
+  it('把 Main、App Server 和插件输出关联到真实 artifact occurrence', () => {
     const mainBundle = bundleTrace({
       buildTarget: 'desktop/main',
       inputPath: 'index.js',
       outputPath: 'dist/main/main.cjs',
       outputSha256: '1'.repeat(64),
     });
-    const mainBytecode = bundleTrace({
-      buildTarget: 'desktop/main-bytecode',
-      inputKind: 'bundle-output',
-      inputPath: 'dist/main/main.cjs',
-      inputSha256: '1'.repeat(64),
-      outputPath: 'dist/main/main.jsc',
+    const appServer = bundleTrace({
+      buildTarget: 'desktop/app-server',
+      inputPath: 'server.js',
+      outputPath: 'dist/main/app-server-backend.cjs',
       outputSha256: '2'.repeat(64),
     });
     const plugin = bundleTrace({
@@ -74,7 +67,7 @@ describe('artifact bundle component map', () => {
     });
     const traces = [
       { fileName: 'main.json', trace: mainBundle },
-      { fileName: 'bytecode.json', trace: mainBytecode },
+      { fileName: 'app-server.json', trace: appServer },
       { fileName: 'slides.json', trace: plugin },
     ];
     const traceSet: BundleBuildTraceSet = {
@@ -115,11 +108,11 @@ describe('artifact bundle component map', () => {
       entries: [
         {
           type: 'file', scope: 'app-asar', category: 'application-code',
-          path: 'dist/main/main.jsc', executable: false, size: 10, sha256: '2'.repeat(64),
+          path: 'dist/main/main.cjs', executable: false, size: 10, sha256: '1'.repeat(64),
         },
         {
           type: 'file', scope: 'app-filesystem', category: 'application-code',
-          path: 'Contents/Resources/app.asar.unpacked/dist/main/main.jsc',
+          path: 'Contents/Resources/app.asar.unpacked/dist/main/app-server-backend.cjs',
           executable: false, size: 10, sha256: '2'.repeat(64),
         },
         {
@@ -151,7 +144,6 @@ describe('artifact bundle component map', () => {
     expect(map.summary).toEqual({
       artifactOccurrenceCount: 3,
       buildTargetCount: 3,
-      intermediateOutputCount: 1,
       npmPackageComponentCount: 1,
       traceOutputCount: 3,
     });
@@ -161,7 +153,7 @@ describe('artifact bundle component map', () => {
       id: 'zod@3.25.76',
       name: 'zod',
       version: '3.25.76',
-      buildTargets: ['desktop/main', 'plugin-slides/backend'],
+      buildTargets: ['desktop/app-server', 'desktop/main', 'plugin-slides/backend'],
     });
   });
 
