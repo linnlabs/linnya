@@ -2,6 +2,7 @@ export { customAgentsClient } from './adapters/customAgentsClient';
 export type { BuiltinAgentSummary, CustomAgentDraft, CustomAgentFieldErrors } from './definitions/customAgentDraft';
 export { formatCustomAgentActorName, formatCustomAgentAttribution } from './functions/customAgentAttribution';
 export {
+  buildDrawAgentIconPrompt,
   createNewCustomAgentDraft,
   draftFromDefinition,
   draftToDefinition,

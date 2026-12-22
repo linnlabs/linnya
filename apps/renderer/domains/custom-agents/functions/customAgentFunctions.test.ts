@@ -5,6 +5,7 @@ import { CUSTOM_AGENT_MESSAGE_CATALOG, CUSTOM_AGENT_MESSAGE_FALLBACKS } from '..
 import type { CustomAgentMessageResolver } from '../definitions/customAgentMessages';
 import { formatCustomAgentAttribution } from './customAgentAttribution';
 import {
+  buildDrawAgentIconPrompt,
   createNewCustomAgentDraft,
   draftFromDefinition,
   draftToDefinition,
@@ -50,20 +51,20 @@ const fullDefinition: CustomAgentDefinition = {
 describe('customAgentDraft', () => {
   it('草稿与合同往返不丢字段，完整保留未安装技能与不可用模型', () => {
     const baseline = draftFromDefinition(fullDefinition);
-    const roundTripped = draftToDefinition(baseline, false);
+    const roundTripped = draftToDefinition(baseline);
 
     expect(roundTripped).toEqual(fullDefinition);
     expect(isCustomAgentDraftDirty(baseline, baseline)).toBe(false);
 
     // 修改其他字段时，不存在的模型和未安装的技能原样保留。
     const edited = { ...baseline, description: '修订后的说明' };
-    const saved = draftToDefinition(edited, false);
+    const saved = draftToDefinition(edited);
     expect(saved.model).toEqual({ kind: 'fixed', modelConfigId: 'deleted-model-999' });
     expect(saved.skills).toEqual({ mode: 'selected', names: ['linnya-markdown', 'uninstalled-brand-guide'] });
     expect(saved.icon).toEqual({ kind: 'custom', iconId: 'icon-custom-1' });
   });
 
-  it('新建草稿按规则自动挑色、随名称实时派生首字图标，并带入默认项目', () => {
+  it('新建草稿默认随名称派生首字图标，一旦明确选过图标就不再跟着名称变', () => {
     const initial = createNewCustomAgentDraft({
       usedColors: ['teal', 'blue'],
       defaultProjectId: 'proj-alpha',
@@ -71,18 +72,33 @@ describe('customAgentDraft', () => {
 
     expect(initial.color).toBe('violet');
     expect(initial.projectIds).toEqual(['proj-alpha']);
-    expect(resolveDraftPreviewIcon(initial, true)).toEqual({ kind: 'text', text: '' });
+    expect(resolveDraftPreviewIcon(initial)).toEqual({ kind: 'text', text: '' });
     expect(isCustomAgentDraftDirty(initial, initial)).toBe(false);
 
     const typed = { ...initial, name: '查证助手' };
-    expect(resolveDraftPreviewIcon(typed, true)).toEqual({ kind: 'text', text: '查' });
+    expect(resolveDraftPreviewIcon(typed)).toEqual({ kind: 'text', text: '查' });
     expect(isCustomAgentDraftDirty(typed, initial)).toBe(true);
 
     const ready = { ...typed, description: '核对事实', systemPrompt: '逐条查证' };
-    const definition = draftToDefinition(ready, true);
+    const definition = draftToDefinition(ready);
     expect(definition.icon).toEqual({ kind: 'text', text: '查' });
     expect(definition.color).toBe('violet');
     expect(definition.projectIds).toEqual(['proj-alpha']);
+
+    // 新建页明确选了内置图标后，再改名称不再退回首字图标。
+    const pickedBuiltin = { ...ready, icon: { kind: 'builtin' as const, id: 'pen' } };
+    const renamedAfterPick = { ...pickedBuiltin, name: '终审编辑' };
+    expect(resolveDraftPreviewIcon(renamedAfterPick)).toEqual({ kind: 'builtin', id: 'pen' });
+    expect(draftToDefinition(renamedAfterPick).icon).toEqual({ kind: 'builtin', id: 'pen' });
+
+    // 清空图标（icon = null）后重新回到名称首字。
+    const clearedIcon = { ...renamedAfterPick, icon: null };
+    expect(resolveDraftPreviewIcon(clearedIcon)).toEqual({ kind: 'text', text: '终' });
+  });
+
+  it('生成“让 Linnya 画”预填提示词：有名称带上名称，空名称用默认句式', () => {
+    expect(buildDrawAgentIconPrompt('审稿', message)).toBe('帮我给“审稿”画一个图标：');
+    expect(buildDrawAgentIconPrompt('   ', message)).toBe('帮我画一个 Agent 图标：');
   });
 
   it('草稿与基准草稿比较：准确判断是否有未保存改动', () => {

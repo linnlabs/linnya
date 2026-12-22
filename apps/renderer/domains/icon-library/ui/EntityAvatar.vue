@@ -44,6 +44,7 @@ import type { IconLibraryReadItem } from '@app/schemas/icon-library-requests';
 import { computeEntityAvatarGeometry } from '../functions/entityAvatarGeometry';
 import {
   getCachedIconLibraryContent,
+  iconLibraryContentRevision,
   readIconLibraryContent,
 } from '../orchestration/iconLibraryContentCache';
 import {
@@ -66,10 +67,15 @@ const customItem = shallowRef<IconLibraryReadItem | null>(null);
 let customReadSeq = 0;
 
 watch(
-  () => props.icon,
-  (icon) => {
+  () => [props.icon, iconLibraryContentRevision.value] as const,
+  ([icon], previous) => {
     customReadSeq += 1;
     const seq = customReadSeq;
+    const prevIcon = previous?.[0];
+    const isSameCustomIcon = icon.kind === 'custom'
+      && prevIcon?.kind === 'custom'
+      && prevIcon.iconId === icon.iconId;
+
     if (icon.kind === 'builtin') {
       customItem.value = null;
       if (!glyphs.value) {
@@ -85,7 +91,10 @@ watch(
         customItem.value = cached;
         return;
       }
-      customItem.value = null;
+      // 同一图标因推送失效重读时保留旧图直到新图返回，避免闪烁。
+      if (!isSameCustomIcon) {
+        customItem.value = null;
+      }
       void readIconLibraryContent(icon.iconId).then((loaded) => {
         if (seq === customReadSeq) customItem.value = loaded;
       });

@@ -58,12 +58,8 @@ export function draftFromDefinition(definition: CustomAgentDefinition): CustomAg
   };
 }
 
-/** 当前在编辑页头部预览的图标；新建时随名称首字实时变化，空名称时仅显示底色。 */
-export function resolveDraftPreviewIcon(draft: CustomAgentDraft, isNew: boolean): CustomAgentIcon {
-  if (isNew) {
-    const trimmed = draft.name.trim();
-    return trimmed ? defaultCustomAgentIcon(trimmed) : { kind: 'text', text: '' };
-  }
+/** 当前在编辑页头部预览的图标；用户明确选过图标时保持所选，没选过才按名称首字实时生成，空名称时仅显示底色。 */
+export function resolveDraftPreviewIcon(draft: CustomAgentDraft): CustomAgentIcon {
   if (draft.icon) return draft.icon;
   const trimmed = draft.name.trim();
   return trimmed ? defaultCustomAgentIcon(trimmed) : { kind: 'text', text: '' };
@@ -75,12 +71,12 @@ function buildSkillsFromDraft(draft: CustomAgentDraft): CustomAgentSkills {
   return { mode: 'selected', names: [...draft.selectedSkills] };
 }
 
-/** 草稿转合同定义；调用前须通过 validateCustomAgentDraft。 */
-export function draftToDefinition(draft: CustomAgentDraft, isNew: boolean): CustomAgentDefinition {
+/** 草稿转合同定义；调用前须通过 validateCustomAgentDraft。选过图标就用所选，没选过才用名称首字。 */
+export function draftToDefinition(draft: CustomAgentDraft): CustomAgentDefinition {
   const name = draft.name.trim();
-  const icon: CustomAgentIcon = isNew || !draft.icon
-    ? defaultCustomAgentIcon(name)
-    : { ...draft.icon };
+  const icon: CustomAgentIcon = draft.icon
+    ? { ...draft.icon }
+    : defaultCustomAgentIcon(name);
   return {
     name,
     description: draft.description,
@@ -128,12 +124,6 @@ function areSkillsEqual(a: CustomAgentSkills, b: CustomAgentSkills): boolean {
   return true;
 }
 
-function areOptionalIconsEqual(a: CustomAgentIcon | null, b: CustomAgentIcon | null): boolean {
-  if (a === null && b === null) return true;
-  if (a === null || b === null) return false;
-  return areIconsEqual(a, b);
-}
-
 /**
  * 判断草稿相对基准草稿是否有未保存的改动。
  * 编辑已有 Agent 时基准是 draftFromDefinition(已保存的定义)，新建时是初始草稿。
@@ -146,7 +136,7 @@ export function isCustomAgentDraftDirty(
     draft.name.trim() !== baseline.name.trim()
     || draft.description !== baseline.description
     || draft.systemPrompt !== baseline.systemPrompt
-    || !areOptionalIconsEqual(draft.icon, baseline.icon)
+    || !areIconsEqual(resolveDraftPreviewIcon(draft), resolveDraftPreviewIcon(baseline))
     || draft.color !== baseline.color
     || !areSkillsEqual(buildSkillsFromDraft(draft), buildSkillsFromDraft(baseline))
     || !areModelsEqual(draft.model, baseline.model)
@@ -155,6 +145,17 @@ export function isCustomAgentDraftDirty(
     || draft.canDelegate !== baseline.canDelegate
     || !areStringArraysEqual(draft.projectIds, baseline.projectIds)
   );
+}
+
+/** 生成“让 Linnya 画”预填提示词：有名称时带上名称，无名称时用通用句式。 */
+export function buildDrawAgentIconPrompt(
+  agentName: string,
+  message: CustomAgentMessageResolver,
+): string {
+  const trimmed = agentName.trim();
+  return trimmed
+    ? message('customAgents.editor.drawIconPromptNamed', { name: trimmed })
+    : message('customAgents.editor.drawIconPromptDefault');
 }
 
 /** 校验草稿字段，错误按字段归类以便展示在对应输入下方。 */

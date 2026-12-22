@@ -174,14 +174,14 @@ export function useCustomAgentEditorSession(deps: CustomAgentEditorSessionDeps) 
     if (mode.value === 'create') {
       request = {
         mode: 'create',
-        definition: draftToDefinition(draft.value, true),
+        definition: draftToDefinition(draft.value),
       };
     } else if (mode.value === 'edit' && editingAgentId.value && editingDetail.value) {
       request = {
         mode: 'update',
         agentId: editingAgentId.value,
         expectedVersion: editingDetail.value.version,
-        definition: draftToDefinition(draft.value, false),
+        definition: draftToDefinition(draft.value),
       };
     } else {
       return;
@@ -226,7 +226,7 @@ export function useCustomAgentEditorSession(deps: CustomAgentEditorSessionDeps) 
     saving.value = true;
     selfMutating = true;
     try {
-      const definition = draftToDefinition(draft.value, false);
+      const definition = draftToDefinition(draft.value);
       const outcome = await resolveCustomAgentVersionConflict(
         {
           choice,

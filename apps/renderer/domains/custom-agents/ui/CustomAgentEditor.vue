@@ -21,7 +21,30 @@
     </LinkButton>
 
     <header class="custom-agent-editor__header">
-      <EntityAvatar :icon="previewIcon" :color="draft.color" :size="56" />
+      <button
+        ref="avatarButtonRef"
+        type="button"
+        class="custom-agent-editor__avatar-button"
+        :class="{ 'is-open': iconPickerOpen }"
+        :aria-label="customAgentMessage('customAgents.editor.changeIcon')"
+        :aria-expanded="iconPickerOpen"
+        aria-haspopup="dialog"
+        data-testid="custom-agent-avatar-button"
+        @click="toggleIconPicker"
+      >
+        <EntityAvatar :icon="previewIcon" :color="draft.color" :size="56" />
+      </button>
+      <EntityIconPicker
+        v-if="iconPickerOpen"
+        :open="iconPickerOpen"
+        :anchor="avatarButtonRef"
+        :icon="previewIcon"
+        :color="draft.color"
+        @update:icon="handleIconChange"
+        @update:color="color => patchDraft({ color })"
+        @request-draw="handleRequestDrawIcon"
+        @close="iconPickerOpen = false"
+      />
       <div class="custom-agent-editor__identity">
         <CustomTextInput
           ref="nameInputRef"
@@ -142,6 +165,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useHistoryTime } from '@app/localization';
+import type { CustomAgentIcon } from '@app/schemas/custom-agents';
 import type { CustomAgentDetail } from '@app/schemas/custom-agent-requests';
 import {
   BaseButton,
@@ -151,11 +175,12 @@ import {
   LinkButton,
 } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
-import { EntityAvatar } from '@/domains/icon-library';
+import { EntityAvatar, EntityIconPicker } from '@/domains/icon-library';
 import { isMacPlatform } from '@/shared/utils/platform';
 import type { CustomAgentDraft, CustomAgentFieldErrors } from '../definitions/customAgentDraft';
 import { formatCustomAgentAttribution } from '../functions/customAgentAttribution';
 import {
+  buildDrawAgentIconPrompt,
   hasCustomAgentFieldErrors,
   resolveDraftPreviewIcon,
   resolveVisibleCustomAgentFieldErrors,
@@ -182,11 +207,14 @@ const emit = defineEmits<{
   save: [];
   back: [];
   'request-delete': [];
+  'request-draw-icon': [payload: { readonly prompt: string }];
 }>();
 
 const { customAgentMessage } = useCustomAgentLocalization();
 const { historyTime } = useHistoryTime();
 
+const avatarButtonRef = ref<HTMLButtonElement | null>(null);
+const iconPickerOpen = ref(false);
 const nameInputRef = ref<InstanceType<typeof CustomTextInput> | null>(null);
 const attempted = ref(false);
 const touched = reactive({
@@ -196,14 +224,29 @@ const touched = reactive({
   skills: false,
 });
 
-// 切换到另一个 Agent 或新建态时重置字段触碰状态。
+// 切换到另一个 Agent 或新建态时重置字段触碰状态并收起图标浮层。
 watch(() => [props.isNew, props.detail?.id] as const, () => {
+  iconPickerOpen.value = false;
   attempted.value = false;
   touched.name = false;
   touched.description = false;
   touched.systemPrompt = false;
   touched.skills = false;
 });
+
+function toggleIconPicker(): void {
+  iconPickerOpen.value = !iconPickerOpen.value;
+}
+
+function handleIconChange(nextIcon: CustomAgentIcon | null): void {
+  patchDraft({ icon: nextIcon });
+}
+
+function handleRequestDrawIcon(): void {
+  emit('request-draw-icon', {
+    prompt: buildDrawAgentIconPrompt(props.draft.name, customAgentMessage),
+  });
+}
 
 function touchField(field: keyof typeof touched): void {
   touched[field] = true;
@@ -213,7 +256,7 @@ function patchDraft(patch: Partial<CustomAgentDraft>): void {
   emit('update:draft', { ...props.draft, ...patch });
 }
 
-const previewIcon = computed(() => resolveDraftPreviewIcon(props.draft, props.isNew));
+const previewIcon = computed(() => resolveDraftPreviewIcon(props.draft));
 
 const attributionText = computed(() => {
   if (!props.detail) return '';

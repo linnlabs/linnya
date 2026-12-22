@@ -226,6 +226,23 @@
   margin: var(--space-4) 0 var(--space-6);
 }
 
+.custom-agent-editor__avatar-button {
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-2xl);
+  background: transparent;
+  cursor: pointer;
+  transition: box-shadow var(--duration-micro) var(--ease-standard);
+}
+
+.custom-agent-editor__avatar-button:hover,
+.custom-agent-editor__avatar-button:focus-visible,
+.custom-agent-editor__avatar-button.is-open {
+  box-shadow: 0 0 0 2px var(--color-bg-default), 0 0 0 3px var(--color-border-default);
+}
+
 .custom-agent-editor__identity {
   flex: 1;
   min-width: 0;

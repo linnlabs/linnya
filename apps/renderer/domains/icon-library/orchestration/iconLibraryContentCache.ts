@@ -1,3 +1,4 @@
+import { readonly, ref, type Ref } from 'vue';
 import type { IconLibraryReadItem, IconLibraryReadResult } from '@app/schemas/icon-library-requests';
 import { createFrameBatch } from '@linnya/renderer-ui';
 import { iconLibraryClient } from '../adapters/iconLibraryClient';
@@ -15,8 +16,10 @@ interface DeferredRead {
 export interface IconLibraryContentLoader {
   /** 同步读取缓存：undefined 表示尚未读过，null 表示服务端确认不存在。 */
   getCached(iconId: string): IconLibraryReadItem | null | undefined;
-  /** 读取图标内容：同一帧内的请求合并为一次批量调用，读到后永久按编号缓存。 */
+  /** 读取图标内容：同一帧内的请求合并为一次批量调用，读到后按编号缓存。 */
   read(iconId: string): Promise<IconLibraryReadItem | null>;
+  /** 收到 icon-library:changed 时失效缓存并推进版本号，驱动界面重新读取最新内容。 */
+  invalidate(): void;
   /** 仅用于测试重置缓存与队列。 */
   clear(): void;
 }
@@ -30,9 +33,9 @@ function createDeferredRead(): DeferredRead {
 }
 
 /**
- * 构造图标内容批量读取与永久缓存器。
- * 图标库条目按编号不可变（即使从库中移除，旧 Agent 仍照常读取），因此缓存不过期；
- * 传输异常不写入缺失缓存，便于后续重试。
+ * 构造图标内容批量读取与缓存器。
+ * 同一帧内的读取合并为单次批量请求；收到 icon-library:changed 失效时清空缓存重新读取，
+ * 已从库中移除但仍被 Agent 引用的图标在服务端仍可读到，照常展示。
  */
 export function createIconLibraryContentLoader(
   readBatch: IconLibraryReadBatchFn,
@@ -78,6 +81,17 @@ export function createIconLibraryContentLoader(
     }
   });
 
+  function clearInternal(): void {
+    generation += 1;
+    frameBatch.cancel();
+    queuedIds.clear();
+    for (const deferred of pending.values()) {
+      deferred.resolve(null);
+    }
+    pending.clear();
+    cache.clear();
+  }
+
   return {
     getCached(iconId) {
       return cache.get(iconId);
@@ -100,29 +114,48 @@ export function createIconLibraryContentLoader(
       return deferred.promise;
     },
 
+    invalidate() {
+      clearInternal();
+    },
+
     clear() {
-      generation += 1;
-      frameBatch.cancel();
-      queuedIds.clear();
-      for (const deferred of pending.values()) {
-        deferred.resolve(null);
-      }
-      pending.clear();
-      cache.clear();
+      clearInternal();
     },
   };
 }
 
 const defaultLoader = createIconLibraryContentLoader(ids => iconLibraryClient.read({ ids: [...ids] }));
+const contentRevision = ref(0);
+let stopChangedSubscription: (() => void) | null = null;
+
+/** 懒订阅 icon-library:changed，确保任何界面只要读取过图标库内容就会随推送同步更新。 */
+function ensureContentChangeSubscription(): void {
+  if (stopChangedSubscription) return;
+  if (typeof window === 'undefined' || !window.electronAPI?.iconLibrary?.onChanged) return;
+  stopChangedSubscription = iconLibraryClient.onChanged(() => {
+    invalidateIconLibraryContentCache();
+  });
+}
+
+export const iconLibraryContentRevision: Readonly<Ref<number>> = readonly(contentRevision);
+
+export function invalidateIconLibraryContentCache(): void {
+  defaultLoader.invalidate();
+  contentRevision.value += 1;
+}
 
 export function getCachedIconLibraryContent(iconId: string): IconLibraryReadItem | null | undefined {
   return defaultLoader.getCached(iconId);
 }
 
 export function readIconLibraryContent(iconId: string): Promise<IconLibraryReadItem | null> {
+  ensureContentChangeSubscription();
   return defaultLoader.read(iconId);
 }
 
 export function resetIconLibraryContentCacheForTest(): void {
+  stopChangedSubscription?.();
+  stopChangedSubscription = null;
   defaultLoader.clear();
+  contentRevision.value = 0;
 }

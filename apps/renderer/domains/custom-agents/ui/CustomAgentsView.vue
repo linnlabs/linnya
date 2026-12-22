@@ -53,6 +53,7 @@
           @save="editor.save"
           @back="editor.requestBackToList"
           @request-delete="requestDeleteFromEditor"
+          @request-draw-icon="handleRequestDrawIcon"
         />
       </div>
     </div>
@@ -120,6 +121,10 @@ import '../styles/customAgents.css';
 
 const props = defineProps<{
   readonly entry: { readonly projectId: string | null; readonly visit: number };
+}>();
+
+const emit = defineEmits<{
+  'request-draw-icon': [payload: { readonly prompt: string; readonly projectId: string | null }];
 }>();
 
 const { customAgentMessage } = useCustomAgentLocalization();
@@ -191,6 +196,13 @@ function requestDeleteFromEditor(): void {
   if (!editor.editingAgentId.value) return;
   const name = editor.editingDetail.value?.definition.name ?? editor.draft.value?.name.trim() ?? '';
   deleteFlow.requestDelete({ id: editor.editingAgentId.value, name });
+}
+
+function handleRequestDrawIcon(payload: { readonly prompt: string }): void {
+  emit('request-draw-icon', {
+    prompt: payload.prompt,
+    projectId: props.entry.projectId,
+  });
 }
 
 function retryList(): void {
