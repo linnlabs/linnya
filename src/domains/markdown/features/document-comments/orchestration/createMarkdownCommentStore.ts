@@ -13,11 +13,9 @@ import {
 import { describeBlockName } from '@linnya/markdown-document-core/block-text';
 import {
   DocumentCommentError,
-  resolveCommentQuoteText,
   type DocumentCommentStore,
   type DocumentCommentTable,
 } from 'src/domains/comments';
-import { resolveBlockIdFromRef } from 'src/shared/utils/refIdGenerator';
 import {
   commitMarkdownAnnotationChanges,
   type MarkdownAnnotationDeletion,
@@ -29,6 +27,7 @@ import type { MarkdownDocJson } from '../../normalization/runtime';
 import { projectMarkdownEditorPendingRevisions, type PendingRevision } from '../../pending-revisions';
 import { collectMarkdownAnnotations } from '../functions/collectMarkdownAnnotations';
 import { toIsoTime, toMarkdownAnnotation, toMarkdownAnnotationReply } from '../functions/writeMarkdownAnnotation';
+import { createMarkdownCommentLocator } from './createMarkdownCommentLocator';
 import { readAnnotatedBlockTexts, type MarkdownBlockTexts } from './readAnnotatedBlockTexts';
 
 export interface MarkdownCommentDocumentStore extends MarkdownAnnotationMutationStore {
@@ -107,16 +106,8 @@ export function createMarkdownCommentStore(params: {
     },
 
     async locate(partOrRef, words) {
-      const { content, pendings } = store.getEditorSnapshot(documentId);
-      const blockIds = content.content.flatMap(root => typeof root.attrs?.id === 'string' ? [root.attrs.id] : []);
-      const part = blockIds.includes(partOrRef) ? partOrRef : resolveBlockIdFromRef(partOrRef, blockIds);
-      if (!part) throw new DocumentCommentError('part_not_found');
-      if (words === null) return { part, match: null };
-      const texts = (await readTexts(content, pendings))(part);
-      const baseline = resolveCommentQuoteText(texts.baseline(0), words);
-      if (baseline.status === 'ok' || !texts.accepted) return { part, match: baseline };
-      const accepted = resolveCommentQuoteText(texts.accepted(0), words);
-      return { part, match: accepted.status !== 'ok' && baseline.status === 'ambiguous' ? baseline : accepted };
+      const locate = await createMarkdownCommentLocator({ store, documentId });
+      return locate(partOrRef, words);
     },
 
     async resolveTarget(part, quote) {
