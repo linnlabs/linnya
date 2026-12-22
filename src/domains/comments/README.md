@@ -90,6 +90,7 @@
 - `functions/arrangeCommentThreads.ts`：对照现在的内容算状态、排先后。
 - `orchestration/createDocumentCommentOperations.ts`：`list` 与 `apply`，权限、编号和“有没有实际变化”在这里判断。
 - `infrastructure/sqlite/`：评论表与它的存放处。讨论和回复放一张表，因为操作只给一个编号，它可以是其中任意一条。
+- Markdown 的存放处在 [`markdown/features/document-comments`](../markdown/README.md#正文里的评论)。
 - Host 装配：[按文档类型接上存放处](../../app-hosts/linnya/adapters/document-comments/createWorkspaceDocumentCommentOperations.ts)、[界面请求](../../app-hosts/linnya/adapters/backend-renderer-requests/orchestration/registerDocumentCommentRequests.ts)。
 
 ```bash

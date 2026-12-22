@@ -208,6 +208,17 @@ metadata/revision 同时形成 `expectedSourceKey`，防止正文没变但来源
 
 对应 Renderer 生命周期与草稿规则见 [文档会话](../../../apps/renderer/domains/editor/features/document-session/README.md)。Schema v64 为既有 Pending 补充初始 revision，保留其身份和内容；迁移不清理或重建用户文档。
 
+## 正文里的评论
+
+[评论](../comments/README.md)的读写操作对 Markdown 用[正文存放处](./features/document-comments/orchestration/createMarkdownCommentStore.ts)：一条批注就是一条讨论，`part` 是根块编号。谁能做什么由评论领域判断，这里只管存取。
+
+- 写入只经 `annotations` 的 `commitMarkdownAnnotationChanges`，一次操作一个正文版本，沿用正文更新事件，不另发评论事件，也不记行动账本。待审修订不动。
+- 作者与来源的换算只有 `@app/schemas` 的 `readMarkdownAnnotationAuthor` / `writeMarkdownAnnotationAuthor` 一份。没有 `meta` 的旧回复按名字认。
+- 有待审修订时，选中的原文先按现在的正文找，再按接受以后的样子找，任一处完整就算还在。两份文字界面上都看得见，用户和 Agent 各按哪一份选的都有可能。
+- 批注没有另存摘录。整段批注的摘录取这一段现在开头的文字，待确认新增的段落取将要写入的文字，因此整段批注始终对得上。
+- 删除是真的从正文里去掉：批注随文件导出、由 Agent 按文件读写，留着“已删除”的会露出来。撤回时从[保留的版本](../document-history/README.md)里取最近一次还有它的那版。短时间内反复保存后，那一版可能已被清理，这时撤不回来。所在段落已经不在时也撤不回来。
+- 复制文档不带批注，见 `removeMarkdownAnnotations`。
+
 ## 整篇历史恢复
 
 [历史能力](./features/document-history/orchestration/createMarkdownDocumentHistoryCapability.ts) 只接纳本篇仍保留的已提交版本。新版本保存完整结构化正文和批注，复用 `updateDocument` 的身份、图片归属、引用与块清理。当前版已变或仍有待审修订时返回 `version_conflict`，用户应先审阅，再查询历史。恢复不会自动接受、拒绝或平移提议。

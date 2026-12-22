@@ -26,7 +26,7 @@ export interface DocumentCommentStore {
 }
 
 export interface DocumentCommentTransaction {
-  /** 编号有没有用过，刚删除、还能撤回的也算。 */
+  /** 编号有没有被占用。共用评论表里刚删除、还能撤回的也占着；Markdown 删掉的已经不在正文里，不算。 */
   readonly exists: (commentId: string) => boolean;
   /** 找一条评论所在的讨论；`reply` 为 null 表示它就是第一条。已删除的找不到。 */
   readonly find: (commentId: string) => {

@@ -133,6 +133,12 @@ export class MarkdownDocumentService {
     return this.versionRepository.getById(nodeId, versionId);
   }
 
+  /** 仍保留着的版本里，最近一版含有这个编号的正文；都没有时返回 null。 */
+  findDocumentContainingId(documentId: string, id: string): MarkdownDocJson | null {
+    const version = this.versionRepository.findLatestContainingJson(documentId, `"id":${JSON.stringify(id)}`);
+    return version && readStoredMarkdownContent(version);
+  }
+
   /** 显式恢复要留下来源，即使中间改动已被手动改回，也不能按自动保存去重。 */
   restoreDocumentVersion(source: MarkdownDocumentVersion): MarkdownDocumentVersion {
     return this.runInTransaction(() => {

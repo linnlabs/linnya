@@ -117,6 +117,7 @@ export * from './workspace-node-transfer';
 export * from './document-history';
 export * from './document-comment-quote';
 export * from './document-comments';
+export * from './markdown-annotation-comment';
 
 // ============ Agent 可见文件地址空间合同 ============
 export * from './file-locator';

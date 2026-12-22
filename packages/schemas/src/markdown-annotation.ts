@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DocumentCommentQuoteSchema } from './document-comment-quote';
+import { DocumentCommentQuoteSchema, type DocumentCommentQuote } from './document-comment-quote';
 
 const IsoTimestampSchema = z.string().datetime({ offset: true });
 
@@ -163,6 +163,7 @@ export function createMarkdownAnnotation(params: {
   readonly author: string;
   readonly timestamp: string;
   readonly meta: MarkdownAnnotationMeta;
+  readonly quote?: DocumentCommentQuote;
 }): MarkdownAnnotation {
   return MarkdownAnnotationSchema.parse({
     id: params.id,
@@ -174,6 +175,7 @@ export function createMarkdownAnnotation(params: {
     resolvedAt: null,
     replies: [],
     meta: params.meta,
+    ...(params.quote ? { quote: params.quote } : {}),
   });
 }
 

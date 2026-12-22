@@ -38,6 +38,7 @@ export function createCommentTestHost() {
   return {
     events,
     projectId,
+    databaseService: () => database,
     db: () => database.getDb(),
     workspace: () => new WorkspaceService(database.getDb()),
     operations,
