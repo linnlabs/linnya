@@ -59,10 +59,8 @@ export const CUSTOM_AGENT_MESSAGE_FALLBACKS = {
 
   'customAgents.actor.you': '你',
   'customAgents.actor.externalUnknown': '外部程序',
-  'customAgents.attribution.created': '{actor}创建于 {time}',
-  'customAgents.attribution.createdSpaced': '{actor} 创建于 {time}',
-  'customAgents.attribution.updated': '{actor}于{time}修改',
-  'customAgents.attribution.updatedSpaced': '{actor} 于{time}修改',
+  'customAgents.attribution.created': '{actor} {time} 创建',
+  'customAgents.attribution.updated': '{actor} {time} 修改',
   'customAgents.attribution.join': '{created} · {updated}',
 
   'customAgents.validation.nameRequired': '请输入 Agent 名称。',
@@ -164,9 +162,7 @@ const EN: Readonly<Record<CustomAgentMessageKey, string>> = {
   'customAgents.actor.you': 'You',
   'customAgents.actor.externalUnknown': 'External tool',
   'customAgents.attribution.created': 'Created by {actor} · {time}',
-  'customAgents.attribution.createdSpaced': 'Created by {actor} · {time}',
   'customAgents.attribution.updated': 'Updated by {actor} · {time}',
-  'customAgents.attribution.updatedSpaced': 'Updated by {actor} · {time}',
   'customAgents.attribution.join': '{created} · {updated}',
 
   'customAgents.validation.nameRequired': 'Enter an agent name.',

@@ -24,7 +24,7 @@ export function filterCustomAgentsByProject(
   return [...inProject, ...unrestricted];
 }
 
-/** 列表行右侧的项目摘要：无限定显示“所有项目”，多个按当前语言分隔符连接。 */
+/** 列表行右侧的项目摘要：无限定显示“所有项目”，多个按当前语言分隔符连接；绑定的项目均查不到时留空。 */
 export function formatAgentProjectSummary(
   projectIds: readonly string[],
   resolveProjectName: (projectId: string) => string | null,
@@ -34,6 +34,6 @@ export function formatAgentProjectSummary(
   const names = projectIds
     .map(id => resolveProjectName(id))
     .filter((name): name is string => Boolean(name));
-  if (names.length === 0) return options.allProjectsLabel;
+  if (names.length === 0) return '';
   return names.join(options.separator);
 }

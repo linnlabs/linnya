@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CustomAgentDefinition } from '@app/schemas/custom-agents';
 import type { CustomAgentListItem } from '@app/schemas/custom-agent-requests';
-import { CUSTOM_AGENT_MESSAGE_FALLBACKS } from '../definitions/customAgentMessageCatalog';
+import { CUSTOM_AGENT_MESSAGE_CATALOG, CUSTOM_AGENT_MESSAGE_FALLBACKS } from '../definitions/customAgentMessageCatalog';
 import type { CustomAgentMessageResolver } from '../definitions/customAgentMessages';
 import { formatCustomAgentAttribution } from './customAgentAttribution';
 import {
@@ -221,10 +221,19 @@ describe('customAgentEditorOptions', () => {
 });
 
 describe('customAgentAttribution', () => {
-  const formatTime = (ms: number) => (ms === 1000 ? '12月8日' : '昨天');
+  const enMessages = CUSTOM_AGENT_MESSAGE_CATALOG.catalogs['en-US']!;
+  const enMessage: CustomAgentMessageResolver = (key, params) => {
+    let template: string = enMessages[key] ?? CUSTOM_AGENT_MESSAGE_FALLBACKS[key];
+    if (params) {
+      for (const [name, value] of Object.entries(params)) {
+        template = template.split(`{${name}}`).join(String(value));
+      }
+    }
+    return template;
+  };
 
-  it('仅创建过一次时只写创建人', () => {
-    const userCreated = formatCustomAgentAttribution(
+  it('仅创建过一次时只写创建人，中文之间不留空、中英数字之间留单空格', () => {
+    const justNow = formatCustomAgentAttribution(
       {
         version: 1,
         created_by: { kind: 'user' },
@@ -232,35 +241,9 @@ describe('customAgentAttribution', () => {
         updated_by: { kind: 'user' },
         updated_at: 1000,
       },
-      { formatTime, message },
+      { formatTime: () => '刚刚', message },
     );
-    expect(userCreated).toBe('你创建于 12月8日');
-  });
-
-  it('支持用户、Agent（统一显示 Linnya）与外部程序三种修改人文案', () => {
-    const editedByLinnya = formatCustomAgentAttribution(
-      {
-        version: 2,
-        created_by: { kind: 'user' },
-        created_at: 1000,
-        updated_by: { kind: 'agent', agentId: null, conversationId: 'conv-1', runId: 'run-1' },
-        updated_at: 2000,
-      },
-      { formatTime, message },
-    );
-    expect(editedByLinnya).toBe('你创建于 12月8日 · Linnya 于昨天修改');
-
-    const createdByExternal = formatCustomAgentAttribution(
-      {
-        version: 2,
-        created_by: { kind: 'external', name: 'Claude Code' },
-        created_at: 1000,
-        updated_by: { kind: 'agent', agentId: 'research-agent', conversationId: 'conv-2', runId: 'run-2' },
-        updated_at: 2000,
-      },
-      { formatTime, message },
-    );
-    expect(createdByExternal).toBe('Claude Code 创建于 12月8日 · Linnya 于昨天修改');
+    expect(justNow).toBe('你刚刚创建');
 
     const unnamedExternal = formatCustomAgentAttribution(
       {
@@ -270,9 +253,59 @@ describe('customAgentAttribution', () => {
         updated_by: { kind: 'external', name: null },
         updated_at: 1000,
       },
-      { formatTime, message },
+      { formatTime: () => '刚刚', message },
     );
-    expect(unnamedExternal).toBe('外部程序创建于 12月8日');
+    expect(unnamedExternal).toBe('外部程序刚刚创建');
+  });
+
+  it('支持用户、Agent（Linnya）与外部程序，以及多种中文时间格式与英文文案', () => {
+    const yesterday = formatCustomAgentAttribution(
+      {
+        version: 2,
+        created_by: { kind: 'user' },
+        created_at: 1000,
+        updated_by: { kind: 'agent', agentId: null, conversationId: 'conv-1', runId: 'run-1' },
+        updated_at: 2000,
+      },
+      { formatTime: ms => (ms === 1000 ? '刚刚' : '昨天'), message },
+    );
+    expect(yesterday).toBe('你刚刚创建 · Linnya 昨天修改');
+
+    const clockAndMinutes = formatCustomAgentAttribution(
+      {
+        version: 2,
+        created_by: { kind: 'user' },
+        created_at: 1000,
+        updated_by: { kind: 'agent', agentId: 'research-agent', conversationId: 'conv-2', runId: 'run-2' },
+        updated_at: 2000,
+      },
+      { formatTime: ms => (ms === 1000 ? '02:24' : '5 分钟前'), message },
+    );
+    expect(clockAndMinutes).toBe('你 02:24 创建 · Linnya 5 分钟前修改');
+
+    const externalAndDate = formatCustomAgentAttribution(
+      {
+        version: 2,
+        created_by: { kind: 'external', name: 'Claude Code' },
+        created_at: 1000,
+        updated_by: { kind: 'agent', agentId: null, conversationId: 'conv-3', runId: 'run-3' },
+        updated_at: 2000,
+      },
+      { formatTime: ms => (ms === 1000 ? '12月8日' : '昨天 21:40'), message },
+    );
+    expect(externalAndDate).toBe('Claude Code 12月8日创建 · Linnya 昨天 21:40 修改');
+
+    const english = formatCustomAgentAttribution(
+      {
+        version: 2,
+        created_by: { kind: 'user' },
+        created_at: 1000,
+        updated_by: { kind: 'agent', agentId: null, conversationId: 'conv-4', runId: 'run-4' },
+        updated_at: 2000,
+      },
+      { formatTime: ms => (ms === 1000 ? 'just now' : 'yesterday'), message: enMessage },
+    );
+    expect(english).toBe('Created by You · just now · Updated by Linnya · yesterday');
   });
 });
 
@@ -309,12 +342,12 @@ describe('customAgentFilters', () => {
     expect(filterCustomAgentsByProject(items, 'p3').map(a => a.id)).toEqual(['global']);
   });
 
-  it('格式化右侧项目摘要：无限定显示“所有项目”，多个用顿号连接', () => {
+  it('格式化右侧项目摘要：无限定显示“所有项目”，多个用顿号连接，全部查不到时留空', () => {
     const names = new Map([['p1', '新品发布'], ['p2', '品牌白皮书']]);
     const options = { allProjectsLabel: '所有项目', separator: '、' };
 
     expect(formatAgentProjectSummary([], id => names.get(id) ?? null, options)).toBe('所有项目');
     expect(formatAgentProjectSummary(['p1', 'p2'], id => names.get(id) ?? null, options)).toBe('新品发布、品牌白皮书');
-    expect(formatAgentProjectSummary(['missing'], id => names.get(id) ?? null, options)).toBe('所有项目');
+    expect(formatAgentProjectSummary(['missing'], id => names.get(id) ?? null, options)).toBe('');
   });
 });

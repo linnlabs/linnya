@@ -366,7 +366,12 @@
 }
 
 .custom-agent-chip .custom-agent-chip__close {
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
+  opacity: 1;
+}
+
+.custom-agent-chip .custom-agent-chip__close:hover {
+  color: var(--color-text-primary);
 }
 
 .custom-agent-editor__add-menu {

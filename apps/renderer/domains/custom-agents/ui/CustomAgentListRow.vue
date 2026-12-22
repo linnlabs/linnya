@@ -11,7 +11,7 @@
         <span class="custom-agent-row__name">{{ agent.name }}</span>
         <span class="custom-agent-row__desc">{{ agent.description }}</span>
       </span>
-      <span class="custom-agent-row__projects" :title="projectSummary">{{ projectSummary }}</span>
+      <span v-if="projectSummary" class="custom-agent-row__projects" :title="projectSummary">{{ projectSummary }}</span>
     </button>
     <span class="custom-agent-row__actions">
       <CustomAgentMoreMenu :actions="['edit', 'delete']" @select="handleAction" />
