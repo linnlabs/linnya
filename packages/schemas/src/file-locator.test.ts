@@ -27,6 +27,15 @@ describe('file locator contract', () => {
     expect(formatConversationFileLocator('out/a.png')).toBe('conversation:/out/a.png');
   });
 
+  it('把 #、?、% 当作名称里的普通字符，原样往返', () => {
+    for (const path of ['/C# 笔记.md', '/Why?.md', '/50% 方案.md', '/A%20B.md']) {
+      expect(formatWorkspaceFileLocator(path)).toBe(`workspace:${path}`);
+      expect(parseFileLocator(`workspace:${path}`)).toMatchObject({ kind: 'workspace', path });
+      expect(parseFileLocator(formatConversationFileLocator(path.slice(1))))
+        .toMatchObject({ kind: 'conversation', relativePath: path.slice(1) });
+    }
+  });
+
   it('rejects naked, ambiguous and non-canonical custom-scheme paths', () => {
     for (const value of [
       '/docs/a.md',
@@ -35,8 +44,6 @@ describe('file locator contract', () => {
       'workspace:/docs//a.md',
       'workspace:/docs/./a.md',
       'workspace:/docs/../a.md',
-      'workspace:/docs/a.md?raw=1',
-      'conversation:/out/a.png#page',
       'conversation:/',
       ' conversation:/out/a.png',
     ]) {

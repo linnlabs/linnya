@@ -17,7 +17,7 @@ import { duplicateWorkspaceDocument } from '../orchestration/duplicateWorkspaceD
 import { createWorkspaceFolder } from '../orchestration/createWorkspaceFolder';
 import { createWorkspaceDocumentLifecycleProviderResolver } from '../../../../app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
 import type { WorkspaceMutationPublisher } from '../../definitions/workspaceMutationPublisher';
-import { WorkspaceSiblingNameConflictError } from '../../definitions/workspaceErrors';
+import { WorkspaceNodeNameEmptyError, WorkspaceSiblingNameConflictError } from '../../definitions/workspaceErrors';
 import { readWorkspaceVfsNode } from '../../vfs';
 
 type SchemaSet = 'core' | 'markdown';
@@ -392,6 +392,11 @@ describe('workspace document lifecycle orchestration', () => {
       await expect(create('A\\/B 对比')).rejects.toThrow(WorkspaceSiblingNameConflictError);
       const unnamed = await create(' / ');
       expect(runtime.workspace.getNode(unnamed.documentId)?.name).toBe('未命名文档');
+      // “..”在路径里表示上级目录，同样不能当名称；只是以它开头的名称不受影响。
+      const parentDirectory = await createWorkspaceDocument({ ...runtime, projectId, parentId: null, name: ' .. ' });
+      expect(runtime.workspace.getNode(parentDirectory.documentId)?.name).toBe('未命名文档');
+      const draft = await create('..草稿');
+      expect(runtime.workspace.getNode(draft.documentId)?.name).toBe('..草稿');
     } finally {
       await flushMutationQueue();
       db.close();
@@ -419,7 +424,9 @@ describe('workspace document lifecycle orchestration', () => {
       expect(await readByPath('/1-2 季度')).toMatchObject({ ok: true, node: { inode: `workspace:${documentId}` } });
       expect(events).toMatchObject([{ type: 'workspace.node.renamed', oldName: '1/2 季度', name: '1-2 季度' }]);
 
-      expect(() => runtime.workspace.renameNode(documentId, ' / ')).toThrow();
+      for (const name of [' / ', '.', '..']) {
+        expect(() => runtime.workspace.renameNode(documentId, name)).toThrow(WorkspaceNodeNameEmptyError);
+      }
       expect(runtime.workspace.getNode(documentId)?.name).toBe('1-2 季度');
     } finally {
       await flushMutationQueue();

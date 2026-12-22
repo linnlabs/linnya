@@ -1,7 +1,7 @@
 <template>
   <div v-if="presentation.data.kind === 'delivered'">
     <ConversationResourceLinkNode
-      :href="presentation.data.articlePath"
+      :locator="presentation.data.articlePath"
       :authored-title="conversationMessage('conversation.tool.researchComplete.openArticle')"
     />
     <div
@@ -10,7 +10,7 @@
     >
       <span>{{ localizedText(review.label) }}：</span>
       <ConversationResourceLinkNode
-        :href="review.path"
+        :locator="review.path"
         :authored-title="localizedText(review.label)"
       />
     </div>

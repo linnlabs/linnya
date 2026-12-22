@@ -16,7 +16,7 @@
 
 ## 节点名称
 
-文档和文件夹的名称不能带路径分隔符：VFS 按 `/` 切分路径，名为“A/B 对比”的文档会被当成两级目录，按路径读不到。规则只有一份，在 `@app/schemas` 的 [`normalizeWorkspaceNodeName`](../../../packages/schemas/src/workspace-node-name.ts)：去掉首尾的分隔符和空白，中间的分隔符换成“-”。
+文档和文件夹的名称不能带路径分隔符：VFS 按 `/` 切分路径，名为“A/B 对比”的文档会被当成两级目录，按路径读不到。规则只有一份，在 `@app/schemas` 的 [`normalizeWorkspaceNodeName`](../../../packages/schemas/src/workspace-node-name.ts)：去掉首尾的分隔符和空白，中间的分隔符换成“-”；整个名称就是“.”或“..”时按没有名称处理，它们在路径里表示当前和上级目录。其他字符照原样保留，`#`、`?`、`%` 都可以用。
 
 - 后端在 `WorkspaceService` 创建、改名、取可用名称，以及回收站改名找回时执行；重名检查、写入、事件和返回的节点都用处理后的名称。插件经 Host 接口建节点和改名走的是同一处。
 - 处理后没有名称：新建文档用该类型的默认名，其余入口抛 `WorkspaceNodeNameEmptyError`，界面显示“名称不能为空”。

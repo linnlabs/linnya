@@ -55,8 +55,10 @@ const seededTurnCount = [
   'project-creation',
 ].includes(scenario) ? 1 : 24;
 const resourceLinkConversationId = 'e2e-conversation-a';
-const resourceLinkWorkspaceTitle = 'E2E 真实标题.md';
-const resourceLinkConversationLocator = 'conversation:/renders/预览图.png';
+// 名称里的 # 和 ? 是普通字符，不是地址的片段和查询：带着它们走完整条点击链路。
+const resourceLinkWorkspaceTitle = 'E2E 真实标题 C#?.md';
+const resourceLinkConversationFileName = '预览图#1.png';
+const resourceLinkConversationLocator = `conversation:/renders/${resourceLinkConversationFileName}`;
 const resourceLinkHostFile = join(tempRoot, '外部报告.pdf');
 const subrunPreviewAssetId = 'e2e-subrun-preview-asset';
 const subrunPreviewAttachmentId = 'e2e-subrun-preview-attachment';
@@ -1141,7 +1143,7 @@ async function runConversationResourceLinks(cdp, rendererErrors, documentId) {
   const conversationFile = join(
     resolveConversationWorkDirectory(resourceLinkConversationId),
     'renders',
-    '预览图.png',
+    resourceLinkConversationFileName,
   );
   mkdirSync(dirname(conversationFile), { recursive: true });
   writeFileSync(conversationFile, 'e2e conversation file');

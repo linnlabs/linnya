@@ -67,10 +67,14 @@ describe('knowledge CLI arguments', () => {
     for (const source of [
       'workspace:/report.md', 'file:///tmp/report.md', '/tmp/report.md', 'C:\\report.md',
       'conversation:/', 'conversation:/../report.md', 'conversation:/a/./b.md',
-      'conversation:/a//b.md', 'conversation:/a\\b.md', 'conversation:/a.md#part',
+      'conversation:/a//b.md', 'conversation:/a\\b.md',
     ]) {
       expect(() => parseKnowledgeCli(['documents', 'import', '--kb', 'kb-a', '--source', source]), source)
         .toThrow(KnowledgeCliUsageError);
     }
+    // `#`、`?` 是文件名里的普通字符，不是片段和查询。
+    expect(parseKnowledgeCli(['documents', 'import', '--kb', 'kb-a', '--source', 'conversation:/C# 为什么?.md'])).toEqual({
+      kind: 'command', command: { action: 'documents.import', kbId: 'kb-a', source: 'conversation:/C# 为什么?.md' },
+    });
   });
 });

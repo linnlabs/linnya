@@ -27,6 +27,11 @@ export type ParsedFileLocator =
       readonly url: string;
     };
 
+/**
+ * `workspace:` 与 `conversation:` 是逻辑路径，不是 URL：没有查询和片段，`#`、`?`、`%` 都是名称里的普通字符，
+ * 原样出现、不转义，让 Agent 看到的地址与文件名一致。只有 Markdown 链接的目标需要转义，由解析链接的一侧还原。
+ * `file:` 是真正的 URL，规则见 assertHostLocator。
+ */
 function assertNonAmbiguousSegments(pathValue: string, options: {
   readonly allowRoot: boolean;
   readonly label: string;
@@ -39,9 +44,6 @@ function assertNonAmbiguousSegments(pathValue: string, options: {
   }
   if (pathValue.includes('\\')) {
     throw new Error(`${options.label} locator must use / as separator.`);
-  }
-  if (pathValue.includes('?') || pathValue.includes('#')) {
-    throw new Error(`${options.label} locator must not contain query or fragment.`);
   }
   if (pathValue === '/') {
     if (!options.allowRoot) {

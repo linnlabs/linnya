@@ -334,7 +334,7 @@ shape 回放存量卡片，但这些 schema 不得重新用于注册 Agent execu
 
 ### Workspace file
 
-`src/file-locator.ts` 是跨模型与 Renderer 的文件地址合同 owner。它只解析、格式化地址空间，不读取文件，也不依赖 Node；`file:` 到宿主路径的转换必须留在 Node adapter。`workspace:` 和 `conversation:` 禁止 query、fragment、反斜杠、空段、`.`、`..`，`file:` 必须是 canonical file URL。
+`src/file-locator.ts` 是跨模型与 Renderer 的文件地址合同 owner。它只解析、格式化地址空间，不读取文件，也不依赖 Node；`file:` 到宿主路径的转换必须留在 Node adapter。`workspace:` 和 `conversation:` 是逻辑路径，没有 query 和 fragment，`#`、`?`、`%` 是名称里的普通字符，原样出现；禁止反斜杠、空段、`.`、`..`。`file:` 必须是 canonical file URL，路径里的这些字符要转义。
 
 `src/tools/workspace-file.ts` 是 Workspace 文件工具 live 合同的 owner。当前已收口
 `list_files / read_file / write_file / edit_file / grep`：工具参数边界、最大值与公开 JSON Schema 一致；结果中的节点来源、

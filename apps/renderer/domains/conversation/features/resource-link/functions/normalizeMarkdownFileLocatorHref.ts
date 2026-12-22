@@ -1,8 +1,15 @@
 import { parseFileLocator, type ParsedFileLocator } from '@app/schemas';
 
-export type MarkdownFileLocatorNormalization =
+export type FileLocatorNormalization =
   | { readonly ok: true; readonly parsed: ParsedFileLocator }
   | { readonly ok: false; readonly reason: string };
+
+function invalidLocator(error: unknown): FileLocatorNormalization {
+  return {
+    ok: false,
+    reason: error instanceof Error ? error.message : '文件链接格式无效。',
+  };
+}
 
 function unwrapDestination(value: string): string {
   return value.startsWith('<') && value.endsWith('>')
@@ -48,7 +55,7 @@ function normalizeLogicalLocator(value: string, scheme: 'workspace:' | 'conversa
  */
 export function normalizeMarkdownFileLocatorHref(
   href: string,
-): MarkdownFileLocatorNormalization {
+): FileLocatorNormalization {
   try {
     const unwrapped = unwrapDestination(href);
     const normalized = (() => {
@@ -73,10 +80,16 @@ export function normalizeMarkdownFileLocatorHref(
     })();
     return { ok: true, parsed: parseFileLocator(normalized) };
   } catch (error: unknown) {
-    return {
-      ok: false,
-      reason: error instanceof Error ? error.message : '文件链接格式无效。',
-    };
+    return invalidLocator(error);
+  }
+}
+
+/** 工具结果里的地址没有经过 Markdown 转义，原样校验，不解码。 */
+export function readFileLocator(locator: string): FileLocatorNormalization {
+  try {
+    return { ok: true, parsed: parseFileLocator(locator) };
+  } catch (error: unknown) {
+    return invalidLocator(error);
   }
 }
 

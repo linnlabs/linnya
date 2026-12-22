@@ -83,7 +83,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 要做什么 | 已有机制 | 先读 |
 | --- | --- | --- |
 | 项目文档树与 `workspace:/` 路径 | Workspace VFS | [Workspace VFS](../../src/features/workspace/vfs/README.md) |
-| 给文档、文件夹取名，或做让用户填名称的界面 | `normalizeWorkspaceNodeName`：路径分隔符换成“-” | [节点名称](../../src/features/workspace/README.md#节点名称) |
+| 给文档、文件夹取名，或做让用户填名称的界面 | `normalizeWorkspaceNodeName`：路径分隔符换成“-”，“.”和“..”等于没有名称 | [节点名称](../../src/features/workspace/README.md#节点名称) |
 | 写入成功后让界面刷新 | Workspace Mutation Bus | [Workspace Mutation Bus](../workspace-mutation-bus.md) |
 | 新建、删除项目 | 项目生命周期 | [Projects](../../src/domains/projects/README.md) |
 | 存资产字节、对话过程文件 | Assets、conversation-files | [Assets](../../src/domains/assets/README.md)、[Conversation files](../../src/domains/conversation-files/README.md) |
