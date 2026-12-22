@@ -31,6 +31,8 @@ function deferred<T>() {
 
 describe('reopenClosedDocumentTab', () => {
   const openDocument = vi.fn<WorkspaceNavigationPort['openDocument']>();
+  /** 文档真正打开后，应用壳会把它记成标签。 */
+  let markOpened: (id: string) => void = () => undefined;
 
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -54,6 +56,7 @@ describe('reopenClosedDocumentTab', () => {
     };
     registerWorkspaceNavigationPort(port);
     const store = useDocumentTabsStore();
+    markOpened = id => store.update('project-1', state => openDocumentTab(state, tab(id)));
     let state = openDocumentTab(createDocumentTabsState(), tab('a'));
     state = openDocumentTab(state, tab('b'));
     state = openDocumentTab(state, tab('c'));
@@ -70,7 +73,10 @@ describe('reopenClosedDocumentTab', () => {
 
     expect(useDocumentTabsStore().stateFor('project-1').closed.map(item => item.id)).toEqual(['a']);
 
-    openDocument.mockResolvedValueOnce(true);
+    openDocument.mockImplementationOnce(async request => {
+      markOpened(request.documentId);
+      return true;
+    });
     await reopenClosedDocumentTab('project-1');
     expect(openDocument).toHaveBeenLastCalledWith(expect.objectContaining({ documentId: 'a' }));
     expect(useDocumentTabsStore().stateFor('project-1').closed).toEqual([]);
@@ -92,11 +98,12 @@ describe('reopenClosedDocumentTab', () => {
     const store = useDocumentTabsStore();
     store.update('project-1', state => closeDocumentTabs(state, ['c']).state);
 
+    markOpened('a');
     pendingOpen.resolve(true);
     await reopening;
 
     const state = store.stateFor('project-1');
     expect(state.closed.map(item => item.id)).toEqual(['c']);
-    expect(state.tabs.map(item => item.id)).toEqual(['b']);
+    expect(state.tabs.map(item => item.id)).toEqual(['b', 'a']);
   });
 });

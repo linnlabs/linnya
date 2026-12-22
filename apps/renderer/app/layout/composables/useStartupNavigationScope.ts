@@ -1,5 +1,6 @@
 import { loadProjectCatalog } from '@/domains/workspace/features/project-catalog';
 import { onMounted } from 'vue';
+import { useLayoutStore } from '@/app/layout/store/layoutStore';
 import { useNavigationScope } from '@/app/navigation';
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store/WorkspaceProjectsStore';
 import { startDraftConversation } from '@/domains/conversation/services/orchestration/startDraftConversation';
@@ -27,10 +28,14 @@ function findStartupProjectId(
 export function useStartupNavigationScope(): void {
   const navigationScope = useNavigationScope();
   const projectsStore = useWorkspaceProjectsStore();
+  const layoutStore = useLayoutStore();
   const navigation = getWorkspaceNavigationPort();
 
   onMounted(async () => {
+    const initialScene = layoutStore.state.scene.kind;
     await loadProjectCatalog();
+    // 项目列表读完之前，插件商店、知识库这些入口已经能点；用户去了那里就不再拉回启动项目。
+    if (layoutStore.state.scene.kind !== initialScene) return;
 
     const startupProjectId = findStartupProjectId(
       navigationScope.currentProjectId,

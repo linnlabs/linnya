@@ -23,7 +23,10 @@ function insertAfterActive(state: DocumentTabsState, tab: DocumentTab): Document
   return [...state.tabs.slice(0, activeIndex + 1), tab, ...state.tabs.slice(activeIndex + 1)];
 }
 
-/** 记录一次打开。已打开的文档只刷新信息并激活；新文档开一个新标签。 */
+/**
+ * 记录一次打开。已打开的文档只刷新信息并激活；新文档开一个新标签。
+ * 不管从哪里打开，它都不再是“刚关闭的”：留在关闭记录里会占掉名额，之后还会打开一个已经开着的标签。
+ */
 export function openDocumentTab(state: DocumentTabsState, identity: DocumentTabIdentity): DocumentTabsState {
   const existing = state.tabs.find(tab => tab.id === identity.id);
   if (existing) {
@@ -40,9 +43,12 @@ export function openDocumentTab(state: DocumentTabsState, identity: DocumentTabI
   }
 
   const tab: DocumentTab = { ...identity };
-  return { ...state, tabs: insertAfterActive(state, tab), recent: withRecent(state.recent, tab.id) };
+  return {
+    tabs: insertAfterActive(state, tab),
+    recent: withRecent(state.recent, tab.id),
+    closed: state.closed.filter(item => item.id !== tab.id),
+  };
 }
-
 
 /**
  * 关闭若干标签。关闭的是当前标签时，下一个当前标签取最近使用的剩余标签；
@@ -77,20 +83,9 @@ export function closeDocumentTabsToRight(state: DocumentTabsState, id: string): 
   return closeDocumentTabs(state, state.tabs.slice(index + 1).map(tab => tab.id));
 }
 
-/** 取出最近关闭、且当前没在标签栏里的那个。 */
-export function popClosedDocumentTab(state: DocumentTabsState): { state: DocumentTabsState; tab: DocumentTab | null } {
-  const closed = [...state.closed];
-  while (closed.length) {
-    const tab = closed.pop()!;
-    if (!state.tabs.some(item => item.id === tab.id)) return { state: { ...state, closed }, tab };
-  }
-  return { state: { ...state, closed }, tab: null };
-}
-
-/** 打开成功后只移出这次重新打开的关闭记录；等待期间新关闭的其他标签保持不变。 */
-export function removeClosedDocumentTab(state: DocumentTabsState, tab: DocumentTab): DocumentTabsState {
-  const closed = state.closed.filter(item => item.id !== tab.id);
-  return closed.length === state.closed.length ? state : { ...state, closed };
+/** 最近关闭的那个标签；真正打开以后才移出记录，见 {@link openDocumentTab}。 */
+export function lastClosedDocumentTab(state: DocumentTabsState): DocumentTab | null {
+  return state.closed[state.closed.length - 1] ?? null;
 }
 
 /** 文档被删除时移除标签，不进入“重新打开”记录。 */

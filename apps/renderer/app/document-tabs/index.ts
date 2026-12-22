@@ -11,9 +11,8 @@ export {
   closeOtherDocumentTabs,
   createDocumentTabsState,
   cycleRecentDocumentTab,
+  lastClosedDocumentTab,
   openDocumentTab,
-  popClosedDocumentTab,
-  removeClosedDocumentTab,
   removeDocumentTabs,
 } from './functions/documentTabsState';
 export { useDocumentTabsStore } from './store/documentTabsStore';

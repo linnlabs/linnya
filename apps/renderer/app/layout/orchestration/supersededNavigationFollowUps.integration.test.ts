@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
   },
   loadConversation: vi.fn(),
   surfaceReady: vi.fn<() => Promise<void>>(),
+  loadProjectCatalog: vi.fn<() => Promise<void>>(),
   createDocument: vi.fn(async () => 'exported'),
   readyEditor: vi.fn(),
   importMarkdown: vi.fn<() => Promise<{ docJson: object }>>(),
@@ -45,7 +46,7 @@ vi.mock('@/shared/ipc/projectGateway', () => ({
 }));
 vi.mock('@/domains/workspace/features/project-catalog', () => ({
   refreshProjectCatalog: async () => undefined,
-  loadProjectCatalog: async () => undefined,
+  loadProjectCatalog: mocks.loadProjectCatalog,
 }));
 vi.mock('@/shared/ports/documentSurfaceRuntimePort', () => ({
   getDocumentSurfaceRuntimePort: () => ({ waitForSurfaceReady: mocks.surfaceReady }),
@@ -95,6 +96,9 @@ const P = { kind: 'project', projectId: 'P' } as const;
 const Q = { kind: 'project', projectId: 'Q' } as const;
 const plan = { projectId: 'P', documentId: 'plan', type: 'editor', displayName: '计划' };
 const report = { ...plan, documentId: 'report' };
+const startupProject = {
+  id: 'P', name: 'P', description: null, icon: null, systemRole: null, canDelete: true, createdAt: 1, updatedAt: 1,
+};
 const open = vi.fn<(session: FileSessionDescriptor) => Promise<void>>();
 const close = vi.fn<() => Promise<void>>();
 const save = vi.fn<(context: FileSaveContext) => Promise<boolean>>();
@@ -285,9 +289,7 @@ it('启动进入项目时用户先点了另一项目的对话：不改回启动�
   await navigation.openProjectOverview('Q');
   useNavigationScope().enterProject('P');
   useWorkspaceProjectsStore().markActiveProject('Q');
-  useWorkspaceProjectsStore().projects = [{
-    id: 'P', name: 'P', description: null, icon: null, systemRole: null, canDelete: true, createdAt: 1, updatedAt: 1,
-  }];
+  useWorkspaceProjectsStore().projects = [startupProject];
   // 启动项目里的文件还在载入。
   let finishLoading: () => void = () => undefined;
   mocks.surfaceReady.mockImplementationOnce(() => new Promise<void>(resolve => { finishLoading = resolve; }));
@@ -300,6 +302,21 @@ it('启动进入项目时用户先点了另一项目的对话：不改回启动�
   expect(useNavigationScope().currentScope).toEqual(Q);
   expect(useWorkspaceProjectsStore().activeProjectId).toBe('Q');
   expect(mocks.assistant.clearActiveConversation).not.toHaveBeenCalled();
+});
+
+it('启动时项目列表还没读完，用户先点了插件商店：留在插件商店', async () => {
+  let finishLoading: () => void = () => undefined;
+  mocks.loadProjectCatalog.mockImplementationOnce(() => new Promise<void>(resolve => { finishLoading = resolve; }));
+  mountHost(useStartupNavigationScope);
+  await navigation.openPluginStore();
+  useWorkspaceProjectsStore().projects = [startupProject];
+  finishLoading();
+  await nextClick();
+  await nextClick();
+  expect(layout().scene.kind).toBe('plugin-store');
+  // 返回时仍是离开前的项目和文件。
+  await navigation.returnToWorkspace();
+  expect(layout()).toMatchObject({ scene: { kind: 'workspace' }, activeDocument: { id: 'plan' } });
 });
 
 it('侧栏点了另一项目的对话又改点本项目的对话：只有最后打开的那条通知侧栏展开', async () => {
