@@ -20,8 +20,6 @@ import {
   MarkdownAnnotationsSchema,
   MarkdownChartSpecSchema,
   encodeMarkdownChartFence,
-  encodeMarkdownEmptyBlockAnnotationAnchorComment,
-  encodeMarkdownAnnotationComment,
 } from '@app/schemas';
 import {
   escapeLinkHref,
@@ -31,8 +29,9 @@ import {
 } from '../../shared/functions/renderMarkdownInlineSegments';
 import { escapePipeTableCell } from '../../shared/functions/pipeTableRow';
 import {
-  createMarkdownListLayout, indentMarkdownListComment, indentMarkdownListContinuation, markdownListItem, type MarkdownListLayout,
+  createMarkdownListLayout, indentMarkdownListContinuation, markdownListItem, type MarkdownListLayout,
 } from '../../shared/functions/markdownListLayout';
+import { appendMarkdownAnnotationComments } from '../../shared/functions/appendMarkdownAnnotationComments';
 import {
   escapeMarkdownBlockStart,
   formatListItemInlineMarkdown,
@@ -463,12 +462,5 @@ export function serializeRootBlockToMarkdown(
   const body = parts.join('\n\n');
   if (options.includeAnnotations === false) return body;
   const annotations = MarkdownAnnotationsSchema.parse(getAttrs(root)['annotations'] ?? []);
-  if (annotations.length === 0) return body;
-  const anchor = body.length === 0
-    ? encodeMarkdownEmptyBlockAnnotationAnchorComment()
-    : body;
-
-  return [anchor, ...annotations.map(note => indentMarkdownListComment(encodeMarkdownAnnotationComment(note), listLayout))]
-    .filter(part => part.length > 0)
-    .join('\n\n');
+  return appendMarkdownAnnotationComments(body, annotations, listLayout);
 }

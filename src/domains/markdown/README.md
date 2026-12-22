@@ -167,6 +167,10 @@ current Markdown 投影按连续 mark 范围输出强调，Citation atom 与相�
 
 段落被删除时，它的批注不单独删除，而是留在原 rootBlock 上随段落等待决定：拒绝后两者原样保留，接受后一起消失。
 待确认期间当前稿不含该段及其批注，继续写入时缺少它们不会被当成删除批注；把该段写回或换成新内容，批注仍归原块。
+待确认修改或新增的段落，正文取自提议，批注取自原 rootBlock。[可见块投影](./features/pending-revisions/functions/markdownPreviewBlocks.ts)
+在替换正文后接回批注，`read_file`、`edit_file`、搜索、DocumentView 与字符计量都读这一份；正文清空但仍有批注时用空段落锚点承载。
+因此 Agent 能看到、保留、编辑或新增待审段落上的批注；看得到却去掉它，仍按删除批注处理。提议本身不保存批注，接受后不会出现第二份。
+
 撤掉尚未接受的新增段落没有可拒绝的提议，段落与其批注当场移除，回执计入已删除的批注。
 
 文本写入保留 rootBlock 的 textColor/backgroundColor。同类型内容块只继承已知的
