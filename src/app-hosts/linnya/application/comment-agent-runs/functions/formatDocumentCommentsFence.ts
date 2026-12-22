@@ -4,12 +4,17 @@ import { escapeMarkup, wrapTag } from '../../../context/agent/fenceMarkup';
 import type { CommentAgentRunRecord } from '../definitions/commentAgentRunStore';
 import type { CommentedDocument } from '../definitions/commentAgentRunPorts';
 
+// 回复挨着原文显示，改动在正文里看得到；编辑器也没有行号，行号只在 Agent 读到的文本里有。
+const REPLY_PLACE = 'The user reads a reply beside the commented text and already sees your changes in the document, '
+  + 'so say what you changed or decided without repeating the new text or citing line numbers.';
+
 const REPLY_BY_HOST = 'The user handed you the comment below. Do what the discussion asks, and use your usual tools if the document '
-  + 'needs to change. Your final answer is posted as the reply to this comment, so answer the user directly and do not post a reply yourself.';
+  + 'needs to change. Your final answer is posted as the reply to this comment, so answer the user directly and do not post a reply yourself. '
+  + REPLY_PLACE;
 
 const REPLY_BY_AGENT = 'The user handed you the comments below. Do what each discussion asks, and use your usual tools if the document '
   + 'needs to change. Reply to every comment separately with: linnya comments reply "<document path>" <thread id> --text "<reply>". '
-  + 'A comment without a reply is shown to the user as unanswered.';
+  + `A comment without a reply is shown to the user as unanswered. ${REPLY_PLACE}`;
 
 function formatThread(
   thread: DocumentCommentThread,
