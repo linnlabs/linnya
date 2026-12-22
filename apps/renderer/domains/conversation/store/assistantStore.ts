@@ -47,7 +47,6 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
     return (
       run?.status === 'starting' ||
       run?.status === 'submitting' ||
-      executionState.isLoading ||
       annotationRunExecutionStore.isLoadingFor(conversationId)
     );
   });
@@ -78,10 +77,6 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
     }
     return runIds;
   });
-  const globalIsBusy = computed(() => activeConversationIsBusy.value || executionState.isStreaming);
-  const globalIsStreaming = computed(
-    () => activeConversationIsStreaming.value || executionState.isStreaming
-  );
   /**
    * 🔥 关键修复：跨 Store 暴露状态时必须通过 computed 建立响应式“管道”，避免返回快照值。
    *
@@ -163,8 +158,8 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
 
     // 聚合执行状态
     isLoading: globalIsLoading,
-    isStreaming: globalIsStreaming,
-    isBusy: globalIsBusy,
+    isStreaming: activeConversationIsStreaming,
+    isBusy: activeConversationIsBusy,
     activeConversationIsStreaming,
     activeConversationRunIds,
     error: globalError,
@@ -190,15 +185,8 @@ export const useAssistantStore = defineStore('aiAssistant', () => {
     },
 
     // 执行状态管理
-    setLoading: executionState.setLoading,
-    setStreaming: executionState.setStreaming,
     setError: executionState.setError,
     clearError: clearActiveError,
-    setAbortController: executionState.setAbortController,
-    clearAbortController: executionState.clearAbortController,
-    clearAbortControllerIfCurrent: executionState.clearAbortControllerIfCurrent,
-    // application contributed use cases 尚未进入正文 interactive-run 协议，继续使用独立兼容执行态。
-    startExecution: executionState.startExecution,
 
     // 工具交互
 

@@ -263,4 +263,29 @@ describe('cancelInteractiveRun', () => {
       }),
     });
   });
+
+  it('终态事件先到、对话已开始下一次运行时，迟到的取消响应不断开新的连接', async () => {
+    const store = useInteractiveRunStore();
+    store.beginStart('conversation-1', new AbortController());
+    store.synchronizeSnapshot('conversation-1', {
+      conversationId: 'conversation-1', runId: 'run-1', executionId: 'execution-1', status: 'running',
+    });
+    let respond!: (response: Response) => void;
+    apiFetchMock.mockReturnValueOnce(new Promise(resolve => { respond = resolve; }));
+    const reconcileSettledView = vi.fn(async () => {});
+    const cancelling = cancelInteractiveRun('conversation-1', { reconcileSettledView });
+
+    store.observeEvent({
+      type: 'run_status', status: 'cancelled', id: 'terminal', timestamp: 2,
+      conversation_id: 'conversation-1', turn_id: 'turn-1', run_id: RunIdSchema.parse('run-1'),
+      execution_id: 'execution-1', lane: 'foreground', visibility: 'conversation',
+    });
+    const next = new AbortController();
+    store.beginStart('conversation-1', next);
+    respond(createCancellationResponse({ outcome: 'cancelled', terminal_status: 'cancelled' }));
+
+    await expect(cancelling).resolves.toBe(true);
+    expect(next.signal.aborted).toBe(false);
+    expect(store.snapshotFor('conversation-1')?.status).toBe('starting');
+  });
 });

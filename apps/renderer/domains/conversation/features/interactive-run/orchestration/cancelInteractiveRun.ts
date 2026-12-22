@@ -10,12 +10,14 @@ export interface CancelInteractiveRunDeps {
   readonly reason?: 'user_cancelled' | 'rerun_replaced_foreground_run';
 }
 
+/** 正在进行的取消，按运行编号去重；收口或失败后移除，失败可以重试。 */
+const cancellationsInProgress = new Map<string, Promise<boolean>>();
+
 export async function cancelInteractiveRun(
   conversationId: string,
   deps: CancelInteractiveRunDeps = {},
 ): Promise<boolean> {
   const store = useInteractiveRunStore();
-  const reconcileSettledView = deps.reconcileSettledView ?? reconcileTerminalConversationView;
   const current = store.snapshotFor(conversationId);
   if (current?.status === 'starting' && !current.runId) {
     // 历史消息在新请求接纳前就能编辑。保持 reader 打开，等本次请求拿到身份或退出启动态。
@@ -30,10 +32,26 @@ export async function cancelInteractiveRun(
       (admitted?.status !== 'starting' && admitted?.status !== 'running'
         && admitted?.status !== 'cancelling')) return false;
   }
-  const run = store.beginCancelling(conversationId);
-  if (!run?.runId) return false;
-  const runId = run.runId;
+  const runId = store.snapshotFor(conversationId)?.runId;
+  if (!runId) return false;
+  // 输入区停止与发起方自己的停止可能同时发生：后来者等同一次收口，不再发第二条取消命令。
+  const inProgress = cancellationsInProgress.get(runId);
+  if (inProgress) return inProgress;
+  const cancellation = settleRunCancellation(conversationId, runId, deps)
+    .finally(() => cancellationsInProgress.delete(runId));
+  cancellationsInProgress.set(runId, cancellation);
+  return cancellation;
+}
 
+async function settleRunCancellation(
+  conversationId: string,
+  runId: string,
+  deps: CancelInteractiveRunDeps,
+): Promise<boolean> {
+  const store = useInteractiveRunStore();
+  const reconcileSettledView = deps.reconcileSettledView ?? reconcileTerminalConversationView;
+  const generation = store.transportGenerationFor(conversationId);
+  store.beginCancelling(conversationId);
   const settlement = await (async () => {
     try {
       return await requestForegroundRunCancellation(runId, {
@@ -45,6 +63,9 @@ export async function cancelInteractiveRun(
       throw error;
     }
   })();
+
+  // 终态事件可能比命令响应先到，对话随即开始了下一次运行；迟到的响应不能断开那一次的连接。
+  if (store.transportGenerationFor(conversationId) !== generation) return true;
 
   // Host 返回的是竞争后的持久终态，不是“按钮点击意图”。先按事实终止旧 reader，再读取
   // durable tail；否则自然完成恰好赢过 cancel 时，Renderer 会虚构一个 cancelled 状态。

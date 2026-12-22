@@ -6,6 +6,7 @@ export interface TableStateReadEditor {
 }
 
 export interface TableCellWriteEditor extends TableStateReadEditor {
+  readonly isDestroyed: boolean;
   view: {
     editable: boolean;
     dispatch(transaction: Transaction): void;

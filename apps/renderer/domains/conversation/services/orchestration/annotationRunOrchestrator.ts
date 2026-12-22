@@ -1,7 +1,7 @@
 
 import { useConversationProjectionActions } from '@/domains/conversation/projectionActions';
 import {
-  cancelInteractiveRun,
+  cancelInteractiveRunStartedBy,
   isInteractiveRunBusy,
   reconcileInteractiveRunTransportOutcome,
   useInteractiveRunStore,
@@ -112,12 +112,9 @@ export function useAnnotationRunOrchestrator() {
   const settlePreviousAnnotationRun = async (): Promise<void> => {
     const previous = annotationExecutionState.foregroundTransport;
     if (!previous) return;
-    const { conversationId, controller } = previous;
-    if (
-      !interactiveRunStore.isLatestTransport(conversationId, controller)
-      || !isInteractiveRunBusy(interactiveRunStore.snapshotFor(conversationId))
-    ) return;
-    await cancelInteractiveRun(conversationId, { reason: 'rerun_replaced_foreground_run' });
+    await cancelInteractiveRunStartedBy(previous.conversationId, previous.controller, {
+      reason: 'rerun_replaced_foreground_run',
+    });
   };
 
   /** 执行批注 AI run，并将同一事件流投影到侧边栏和批注写回回调。 */
