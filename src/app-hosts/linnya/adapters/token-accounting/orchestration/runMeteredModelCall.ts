@@ -1,7 +1,7 @@
 import type { CanonicalLlmUsage } from '@linnlabs/linnkit/contracts';
-import type { ModelCallFailure } from '../definitions/modelCall';
+import { describeUnexpectedError } from 'src/shared/logging';
+import { UNCLASSIFIED_FAILURE_CODE, type ModelCallFailure } from '../definitions/modelCall';
 import type { OneShotUsageRecorder } from '../definitions/oneShotAttempt';
-import { describeUnexpectedError, UNCLASSIFIED_FAILURE_CODE } from '../functions/describeUnexpectedError';
 import type { ModelCallSettlement } from './createModelCallSettlement';
 
 export interface MeteredModelCall<T> {
