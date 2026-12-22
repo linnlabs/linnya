@@ -47,9 +47,9 @@ afterEach(() => {
   editors.splice(0).forEach(editor => editor.destroy());
 });
 
-function setup() {
+function setup(tableRows: readonly (readonly string[])[] = TASKS) {
   const editor = new Editor({
-    content: documentWithTable(TASKS),
+    content: documentWithTable(tableRows),
     extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }),
   });
   editors.push(editor);
@@ -288,5 +288,20 @@ describe('自动新增的输出列与撤销', () => {
     expect(h.rows()[1]).toEqual(['登录', '完成']);
     await h.fill(['改一', '改二']);
     expect(h.rows().slice(1)).toEqual([['登录', '改一'], ['支付', '改二']]);
+  });
+});
+
+describe('输出范围坐标', () => {
+  it('30 列表格选中第 28 列进入填写时，超过 Z 的输出列显示 AC2:AC5', async () => {
+    const rows = [
+      Array.from({ length: 30 }, (_, index) => `列${index + 1}`),
+      ...Array.from({ length: 4 }, (_, rowIndex) => (
+        Array.from({ length: 30 }, (_, columnIndex) => `R${rowIndex + 2}C${columnIndex + 1}`)
+      )),
+    ];
+    const h = setup(rows);
+    h.selectCells([1, 27], [4, 27]);
+    await h.openFill();
+    expect(h.store.session?.context.outputColumnRange).toBe('AC2:AC5');
   });
 });

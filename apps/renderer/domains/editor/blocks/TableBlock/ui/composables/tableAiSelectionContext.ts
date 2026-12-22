@@ -2,7 +2,7 @@ import { isRecord } from '@linnya/foundation';
 import { CellSelection, selectedRect, TableMap } from '@tiptap/pm/tables';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { EditorState, Selection } from '@tiptap/pm/state';
-import type { ColumnRef, OutputRect, TableInfo, TableRect, TargetColumn } from './types/tableAiTypes';
+import type { ColumnRef, OutputRect, TableInfo, TableRect } from './types/tableAiTypes';
 import {
   findTableIdentityAtPosition,
   refreshTableInfoSnapshot,
@@ -64,10 +64,7 @@ interface ExtractedColumnReference {
 interface ExtractedColumnReferenceContext {
   columnRefs: ExtractedColumnReference[];
   selectionRange: string;
-  targetColumn: TargetColumn;
 }
-
-
 
 export function isTableRect(value: unknown): value is TableRect {
   if (!isRecord(value)) return false;
@@ -98,11 +95,6 @@ function toPlainTableRect(rect: TableRect): TableRect {
   };
 }
 
-function isTargetColumn(value: unknown): value is TargetColumn {
-  if (!isRecord(value)) return false;
-  return typeof value.index === 'number' && typeof value.exists === 'boolean';
-}
-
 function isExtractedColumnReference(value: unknown): value is ExtractedColumnReference {
   if (!isRecord(value)) return false;
   return (
@@ -118,8 +110,7 @@ export function isExtractedColumnReferenceContext(value: unknown): value is Extr
   return (
     Array.isArray(value.columnRefs) &&
     value.columnRefs.every(isExtractedColumnReference) &&
-    typeof value.selectionRange === 'string' &&
-    isTargetColumn(value.targetColumn)
+    typeof value.selectionRange === 'string'
   );
 }
 

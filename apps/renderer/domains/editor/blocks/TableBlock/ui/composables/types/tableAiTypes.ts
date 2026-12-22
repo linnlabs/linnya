@@ -19,18 +19,6 @@ import type { TableAiInsertedColumn } from '../../../../../features/table-ai-mod
 
 // === AI 状态相关类型 ===
 
-/** AI处理状态 */
-export interface AiProcessingState {
-  /** 是否显示AI输入框 */
-  showInput: boolean;
-  /** 是否正在处理AI请求 */
-  isProcessing: boolean;
-  /** 是否已添加输出列 */
-  outputColumnAdded: boolean;
-  /** 是否正在重试（防止无限递归） */
-  isRetrying: boolean;
-}
-
 /** AI输入位置 */
 export interface AiInputPosition {
   top: number;
@@ -106,16 +94,6 @@ export interface ActiveColumnRef {
 
 /** 活跃列引用集合 */
 export type ActiveColumnRefs = Record<string, ActiveColumnRef>;
-
-// === 目标列信息 ===
-
-/** 目标列信息 */
-export interface TargetColumn {
-  /** 列索引 */
-  index: number;
-  /** 是否存在 */
-  exists: boolean;
-}
 
 // === 编辑器相关类型 ===
 

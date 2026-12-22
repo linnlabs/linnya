@@ -21,10 +21,10 @@ import type {
   TableRect,
   OutputRect,
   MergedEditorPropsRef,
-  ColumnRef,
-  TargetColumn
+  ColumnRef
 } from './types/tableAiTypes';
 import { extractColumnReferences } from '../../ai/tableAiPositionUtils';
+import { cellPositionToCoordinate } from '../../position/tableCoordinateUtils';
 import { setKeepTableSelectionVisible } from '../../extensions/TableSelectionDecoratorExtension';
 import { addColumnAfter } from '../../commands/tableToolbarCommands';
 import { createTableAiUndoStep, recordInTableAiUndoStep, settleTableAiUndoStep } from '../../ai/tableAiUndoStep';
@@ -62,14 +62,12 @@ export function useTableAiActions(
    * @param selection - 表格选区
    * @param columnRefs - 列引用数组引用
    * @param selectionRange - 选区范围引用
-   * @param targetColumn - 目标列引用
    */
   const extractAndSetColumnRefs = (
     state: EditorState,
     selection: CellSelection,
     columnRefs: Ref<ColumnRef[]>,
-    selectionRange: Ref<string>,
-    targetColumn: Ref<TargetColumn>
+    selectionRange: Ref<string>
   ): void => {
     const editor = mergedEditorProps.value?.editor;
     if (!editor) return;
@@ -78,7 +76,6 @@ export function useTableAiActions(
     if (isExtractedColumnReferenceContext(columnInfo)) {
       columnRefs.value = mapExtractedColumnRefsToColumnRefs(columnInfo.columnRefs);
       selectionRange.value = columnInfo.selectionRange;
-      targetColumn.value = columnInfo.targetColumn;
     } else {
       console.warn('[TableAI] 提取列引用失败，返回结构不符合预期');
     }
@@ -94,8 +91,7 @@ export function useTableAiActions(
     tableInfo: Ref<TableInfo | null>,
     originalRect: Ref<TableRect | null>,
     columnRefs: Ref<ColumnRef[]>,
-    selectionRange: Ref<string>,
-    targetColumn: Ref<TargetColumn>
+    selectionRange: Ref<string>
   ): { rect: TableRect; tableNode: ProseMirrorNode; useCurrentSelection: boolean } | null => {
     const resolved = resolveTableAiSelectionContext({
       state,
@@ -117,7 +113,7 @@ export function useTableAiActions(
     tableInfo.value = context.tableInfo;
 
     if (context.selection) {
-      extractAndSetColumnRefs(state, context.selection, columnRefs, selectionRange, targetColumn);
+      extractAndSetColumnRefs(state, context.selection, columnRefs, selectionRange);
     } else {
       console.log('[TableAI] 使用保存的列引用状态');
     }
@@ -141,7 +137,6 @@ export function useTableAiActions(
     currentOutputRect: Ref<OutputRect | null>,
     columnRefs: Ref<ColumnRef[]>,
     selectionRange: Ref<string>,
-    targetColumn: Ref<TargetColumn>,
     isColumnAddedAndRetrying: Ref<boolean>,
     activateMode: ActivateTableAiMode
   ): Promise<void> => {
@@ -191,7 +186,6 @@ export function useTableAiActions(
       currentOutputRect,
       columnRefs,
       selectionRange,
-      targetColumn,
       isColumnAddedAndRetrying,
       activateMode
     );
@@ -204,7 +198,6 @@ export function useTableAiActions(
    * @param currentOutputRect - 当前输出矩形引用
    * @param columnRefs - 列引用数组引用
    * @param selectionRange - 选区范围引用
-   * @param targetColumn - 目标列引用
    * @param isColumnAddedAndRetrying - 是否正在重试标记引用
    * @param activateMode - 激活 Table AI 模式会话
    */
@@ -214,7 +207,6 @@ export function useTableAiActions(
     currentOutputRect: Ref<OutputRect | null>,
     columnRefs: Ref<ColumnRef[]>,
     selectionRange: Ref<string>,
-    targetColumn: Ref<TargetColumn>,
     isColumnAddedAndRetrying: Ref<boolean>,
     activateMode: ActivateTableAiMode
   ): Promise<void> => {
@@ -252,8 +244,7 @@ export function useTableAiActions(
         tableInfo,
         originalRect,
         columnRefs,
-        selectionRange,
-        targetColumn
+        selectionRange
       );
 
       if (!contextData) {
@@ -295,7 +286,6 @@ export function useTableAiActions(
           currentOutputRect,
           columnRefs,
           selectionRange,
-          targetColumn,
           isColumnAddedAndRetrying,
           activateMode
         );
@@ -318,7 +308,8 @@ export function useTableAiActions(
           context: {
             columnRefs: columnRefs.value,
             selectionRange: selectionRange.value,
-            outputColumnRange: `${String.fromCharCode(65 + rect.right)}${rect.top + 1}:${String.fromCharCode(65 + rect.right)}${rect.bottom}`,
+            // 与列引用共用 Excel 列标转换，超过 Z 列时仍输出 AA、AB、AC，而不是字符表后续符号。
+            outputColumnRange: `${cellPositionToCoordinate(rect.top, rect.right)}:${cellPositionToCoordinate(rect.bottom - 1, rect.right)}`,
             activeColumnRefs: {},
             outputRect: currentOutputRect.value,
             ...(currentTableInfo.insertedColumn ? { insertedColumn: currentTableInfo.insertedColumn } : {}),

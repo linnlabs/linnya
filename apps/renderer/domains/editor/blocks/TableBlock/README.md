@@ -141,7 +141,8 @@ Table AI 的危险点不在“按钮点击”，而在点击后侧边栏会长�
 
 当前规则：
 
-- `tableAiSelectionContext.ts` 是 Table AI 选区上下文的纯逻辑入口，不依赖 Vue / Pinia / DOM
+- `tableAiSelectionContext.ts` 是 Table AI 选区上下文的纯逻辑入口，不依赖 Vue / Pinia / DOM；`extractColumnReferences` 只返回列引用、选区范围和行列数，不再携带只写不读的目标列状态
+- `useTableAiActions.ts` 的 `outputColumnRange` 与列引用范围共用 `position/tableCoordinateUtils.js` 的 `cellPositionToCoordinate`，超过 Z 列继续显示 AA、AB、AC 等 Excel 列标
 - 当前选区是 `CellSelection` 时，从最新 `editor.state.doc` 重新读取 table node，并把 `selectedRect(state)` 拍平成纯 `{top,bottom,left,right}` DTO，避免 PM 内部 `map/table/tableStart` 泄漏进 store
 - 当前选区已离开表格时，只允许使用保存的 `tableInfo.rootBlockId/tableInfo.pos + originalRect`，并且必须先在最新 doc 中重新定位 table；有 `rootBlockId` 时优先用 rootBlockId，旧上下文才回退到 pos
 - 输出列插入后的 `rect/outputRect` 修正由 `correctRectsAfterOutputColumnInsertion` 统一处理，不再由 UI 层自己重复实现坐标偏移
@@ -162,6 +163,8 @@ Table AI 的危险点不在“按钮点击”，而在点击后侧边栏会长�
 
 测试覆盖：
 
+- `features/table-ai-mode/__tests__/tableAiFill.integration.test.ts`
+  - 验证 30 列表格选中第 28 列进入填写时，输出范围显示 `AC2:AC5` 这样的宽表坐标
 - `ui/composables/tableAiSelectionContext.test.ts`
   - 当前 `CellSelection` 刷新最新 table node
   - 保存上下文只在 table pos 仍有效时可用
