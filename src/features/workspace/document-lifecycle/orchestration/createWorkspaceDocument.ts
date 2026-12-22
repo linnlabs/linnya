@@ -1,9 +1,11 @@
 import type {
+  WorkspaceDocumentCreateResult,
   WorkspaceDocumentLifecycleNodePort,
   WorkspaceDocumentLifecycleProviderResolver,
 } from '../definitions/workspaceDocumentLifecycle';
 import {
   normalizeWorkspaceDocumentCitations,
+  normalizeWorkspaceDocumentImageConversationId,
   normalizeWorkspaceDocumentMarkdown,
   normalizeWorkspaceDocumentName,
   normalizeWorkspaceDocumentNameConflict,
@@ -20,12 +22,13 @@ export interface CreateWorkspaceDocumentParams {
   readonly rawType?: unknown;
   readonly markdown?: unknown;
   readonly citationHydration?: unknown;
+  readonly imageConversationId?: unknown;
   readonly nameConflict?: unknown;
 }
 
 export async function createWorkspaceDocument(
   params: CreateWorkspaceDocumentParams,
-): Promise<{ readonly documentId: string }> {
+): Promise<WorkspaceDocumentCreateResult> {
   const documentType = normalizeWorkspaceDocumentType(params.rawType);
   const provider = resolveWorkspaceDocumentLifecycleProvider({
     documentType,
@@ -41,6 +44,7 @@ export async function createWorkspaceDocument(
   });
   const initialMarkdown = normalizeWorkspaceDocumentMarkdown(params.markdown);
   const initialCitations = normalizeWorkspaceDocumentCitations(params.citationHydration);
+  const initialImageConversationId = normalizeWorkspaceDocumentImageConversationId(params.imageConversationId);
   // reject 时不改名：节点创建处的同级重名检查会抛出重名错误，调用方据此保留用户填的名字。
   const name = normalizeWorkspaceDocumentNameConflict(params.nameConflict) === 'reject'
     ? desiredName
@@ -55,5 +59,6 @@ export async function createWorkspaceDocument(
     name,
     ...(initialMarkdown === undefined ? {} : { initialMarkdown }),
     ...(initialCitations === undefined ? {} : { initialCitations }),
+    ...(initialImageConversationId === undefined ? {} : { initialImageConversationId }),
   });
 }

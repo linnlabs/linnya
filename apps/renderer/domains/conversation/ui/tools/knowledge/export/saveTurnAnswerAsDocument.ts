@@ -6,6 +6,7 @@
  * - 以回答消息的原始 Markdown 为唯一正文来源，不再抽取对话渲染 DOM 的 HTML，
  *   避免把代码块角标、隐藏复制按钮文字、KaTeX 多份渲染文本及资源链接改写标题写进新文档；
  * - 复用 Citation domain 词法规则收集回答的完整来源快照，由工作区导入链物化为正式 CitationNode；
+ * - 回答里的图片由后端按所属对话收进文档，收不进来的留成文字或链接，这里只转告张数；
  * - conversation domain 只通过 workspaceDocumentExportPort 表达“把源 Markdown 另存为文档”的意图。
  */
 
@@ -25,6 +26,8 @@ import type { ConversationMessageResolver } from '../../../../definitions/conver
 export interface SaveTurnAnswerAsDocumentParams {
   /** 回答源 Markdown 片段（每条 final_answer 的原始内容及其 turnId） */
   readonly sources: readonly AnswerMarkdownCitationSource[]
+  /** 这条回答所属的对话；回答里的 `conversation:/` 图片只在它的工作目录里有意义 */
+  readonly conversationId: string
   /** 引用查找函数（注入以避免直接依赖 store） */
   readonly findCitationByRef: (turnId: string, ref: string) => ConversationCitation | null
   /** 对话域文案解析器（由 UI / 编排层按当前语言注入） */
@@ -39,6 +42,8 @@ export interface SaveTurnAnswerAsDocumentResult {
   success: boolean
   /** 文档 ID（成功时返回） */
   documentId?: string
+  /** 没能带进文档的图片张数；全部带上时不出现 */
+  omittedImageCount?: number
   /** 错误信息（失败时返回） */
   error?: string
   /** 水合统计信息（用于调试） */
@@ -127,6 +132,7 @@ export async function saveTurnAnswerAsDocument(
 ): Promise<SaveTurnAnswerAsDocumentResult> {
   const {
     sources,
+    conversationId,
     findCitationByRef,
     conversationMessage,
   } = params
@@ -163,6 +169,8 @@ export async function saveTurnAnswerAsDocument(
       name: documentTitle,
       markdown,
       citationHydration,
+      // 没有图片语法的回答不需要对话目录，请求保持最小。
+      ...(markdown.includes('![') ? { imageConversationId: conversationId } : {}),
     })
 
     if (!saveResult.success) {
@@ -178,6 +186,7 @@ export async function saveTurnAnswerAsDocument(
     return {
       success: true,
       documentId: saveResult.documentId,
+      ...(saveResult.omittedImageCount ? { omittedImageCount: saveResult.omittedImageCount } : {}),
       hydrationStats: stats,
     }
   } catch (error) {

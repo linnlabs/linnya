@@ -36,7 +36,7 @@ interface WorkspaceSidebarNode {
 interface WorkspaceTreeStorePort {
   flatProjectTree: WorkspaceSidebarNode[];
   findNodeById(nodeId: string): WorkspaceSidebarNode | null | undefined;
-  createDocument(options: { name: string; parentId: string | null; type: string }): Promise<string>;
+  createDocument(options: { name: string; parentId: string | null; type: string }): Promise<{ readonly documentId: string }>;
   createFolder(options: { name: string; parentId: string | null }): Promise<void>;
 }
 
@@ -176,7 +176,7 @@ export function useDocumentOperations(
       const defaultName = documentTypeText.defaultName;
       
       // 调用 treeStore 的 createDocument，它会根据 type 自动调用正确的后端 API
-      const documentId = await treeStore.createDocument({ name: defaultName, parentId, type });
+      const { documentId } = await treeStore.createDocument({ name: defaultName, parentId, type });
       
       console.log('[useDocumentOperations] createDocument finished successfully.', { type, documentId });
       selectionStore.selectSingle(documentId);

@@ -15,6 +15,7 @@ import { createWorkspaceDocument } from '../../../../features/workspace/document
 import { createWorkspaceFolder } from '../../../../features/workspace/document-lifecycle/orchestration/createWorkspaceFolder';
 import { duplicateWorkspaceDocument } from '../../../../features/workspace/document-lifecycle/orchestration/duplicateWorkspaceDocument';
 import { createWorkspaceDocumentLifecycleProviderResolver } from '../../../../app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
+import { getAvailableConversationImageAdmission } from '../../../../app-hosts/linnya/application/markdown-image-assets';
 import { listWorkspaceVfsNodes } from '../../../../features/workspace/vfs/orchestration/listWorkspaceVfsNodes';
 import { readWorkspaceVfsNode } from '../../../../features/workspace/vfs/orchestration/readWorkspaceVfsNode';
 import { searchWorkspaceVfsNodes } from '../../../../features/workspace/vfs/orchestration/searchWorkspaceVfsNodes';
@@ -230,7 +231,7 @@ export function registerWorkspaceHandlers(
   /**
    * 创建文档
    */
-  ipcMain.handle('workspace:create-document', async (event, { projectId, name, parentId, type: rawType = 'document', markdown, citationHydration, nameConflict }) => {
+  ipcMain.handle('workspace:create-document', async (event, { projectId, name, parentId, type: rawType = 'document', markdown, citationHydration, imageConversationId, nameConflict }) => {
     try {
       const db = databaseService.getDb();
       const workspaceService = new WorkspaceService(db, {
@@ -242,6 +243,8 @@ export function registerWorkspaceHandlers(
           db,
           databaseService,
           workspaceService,
+          // 对话文件的准入与删除共用一个生命周期，用到时才取 App owner 安装的唯一实例。
+          admitConversationImage: conversationId => getAvailableConversationImageAdmission()(conversationId),
         }),
         projectId,
         name,
@@ -249,9 +252,16 @@ export function registerWorkspaceHandlers(
         rawType,
         markdown,
         citationHydration,
+        imageConversationId,
         nameConflict,
       });
-      return { success: true, data: { documentId: result.documentId } };
+      return {
+        success: true,
+        data: {
+          documentId: result.documentId,
+          ...(result.omittedImageCount === undefined ? {} : { omittedImageCount: result.omittedImageCount }),
+        },
+      };
     } catch (error: unknown) {
       logger.error('[workspace:create-document] Error:', error);
       return createWorkspaceOperationFailure(error, 'workspace.sidebar.node.createFileFailed');

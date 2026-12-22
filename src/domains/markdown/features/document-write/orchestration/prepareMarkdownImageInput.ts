@@ -7,14 +7,15 @@ import {
 } from '@app/schemas';
 import { generateEditorBlockId } from 'src/shared/utils/idUtils';
 import { planMarkdownBlocks } from '../../normalization';
+import {
+  adoptMarkdownImageSource,
+  type AdoptedMarkdownImageSource,
+} from '../functions/adoptMarkdownImageSource';
 import { serializeMarkdownFileWriteTarget } from '../functions/serializeMarkdownFileWriteTarget';
 
-export type ResolveMarkdownImageSource = (locator: string) => Promise<{
-  readonly src: string;
-  readonly assetId: string;
-  readonly width: number;
-  readonly height: number;
-}>;
+export type ResolveMarkdownImageSource = (
+  locator: string
+) => Promise<AdoptedMarkdownImageSource>;
 
 /** 编译整批后才调用 Host；新图来源被替换为文档内引用，Pending 不保存会话路径。 */
 export async function prepareMarkdownImageInput(params: {
@@ -44,13 +45,7 @@ export async function prepareMarkdownImageInput(params: {
     if (readMarkdownImageReference(input.src)) continue;
     const source = await params.resolve(input.src);
     const id = generateEditorBlockId();
-    const attrs = MarkdownImageAttrsSchema.parse({
-      ...input,
-      ...source,
-      id,
-      alt: input.caption,
-      uploadedAt: Date.now(),
-    });
+    const attrs = adoptMarkdownImageSource({ input, source, id });
     imageSources.set(id, attrs);
     image.attrs = { ...attrs, src: markdownImageReference(id) };
   }

@@ -9,7 +9,9 @@ import { skillManagement } from 'src/features/skills';
 import { createSkillManagementRouter } from 'src/features/skills/skillManagement.router';
 import {
   bindMarkdownDocumentImageOwnership,
+  createAvailableConversationImageAdmission,
   readDocumentImageAsset,
+  registerAvailableConversationImageAdmission,
 } from 'src/app-hosts/linnya/application/markdown-image-assets';
 import type { CommandApprovalControlEndpointPort } from 'src/domains/commands';
 import { createProviderModelDiscovery } from 'src/app-hosts/linnya/adapters/provider-model-discovery';
@@ -765,6 +767,14 @@ export async function configureRoutes(
     );
     const physicalFileReader =
       dependencies.agentToolEnvironment?.physicalFileReader ?? createNodePhysicalFileReader();
+    registerAvailableConversationImageAdmission(
+      createAvailableConversationImageAdmission({
+        db,
+        conversationWorkDirectoryAdmission: conversationLifecycle.workDirectoryAdmission,
+        physicalFileReader,
+        managedImageIngress,
+      })
+    );
     const executionRuntime = await dependencies.conversationExecutionRuntimeFactory.create({
       db,
       conversationAdmission: conversationLifecycle.workDirectoryAdmission,

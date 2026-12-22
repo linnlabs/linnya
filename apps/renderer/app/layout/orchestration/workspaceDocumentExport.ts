@@ -38,12 +38,13 @@ export function createWorkspaceDocumentExport(): WorkspaceDocumentExportPort {
       const treeStore = useWorkspaceTree();
       const parentId = getParentIdForNewDocument();
       // 正文和引用来源随节点一起落库，建好才打开：打开途中用户点了别的文档，也不会留下空文档。
-      const documentId = await treeStore.createDocument({
+      const { documentId, omittedImageCount } = await treeStore.createDocument({
         name: params.name,
         parentId,
         type: 'document',
         markdown: params.markdown,
         ...(params.citationHydration ? { citationHydration: params.citationHydration } : {}),
+        ...(params.imageConversationId ? { imageConversationId: params.imageConversationId } : {}),
         // 对话导出已经生成了明确标题，不应让侧边栏进入重命名态。
         requestRename: false,
         // 这条链路不经过工具投影，需要在创建处显式标记新文档。
@@ -63,7 +64,7 @@ export function createWorkspaceDocumentExport(): WorkspaceDocumentExportPort {
         console.error('[workspaceDocumentExport] 文档已保存，但打开失败:', error);
       }
 
-      return { success: true, documentId };
+      return { success: true, documentId, ...(omittedImageCount ? { omittedImageCount } : {}) };
     },
   };
 }

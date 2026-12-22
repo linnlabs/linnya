@@ -10,6 +10,7 @@
     :show-saved-text="showSavedText"
     :is-saving="isSavingAsDocument"
     :disabled="isStreaming"
+    :keep-visible="showSavedText && omittedImageCount > 0"
     @copy="copyAnswers"
     @save="saveAsDocument"
     @mouseenter="resetTransientStatus"
@@ -18,9 +19,10 @@
 
 <script setup lang="ts">
 import { useActionFeedback, useCopyFeedback } from '@linnya/renderer-ui';
-import { computed, ref } from 'vue';
+import { computed, inject, ref } from 'vue';
 import type { BaseMessage } from '../../../types';
 import type { ConversationMessageKey } from '../../../definitions/conversationMessages';
+import { CONVERSATION_RENDER_SCOPE_KEY } from '../../../definitions/conversationRenderScope';
 import { findCitationInMessages } from '../../../features/citation-presentation';
 import { useConversationLocalization } from '../../useConversationLocalization';
 import ConversationAnswerActions from '../../components/ConversationAnswerActions.vue';
@@ -39,17 +41,23 @@ const props = defineProps<{
 }>();
 
 const { conversationMessage } = useConversationLocalization();
+const renderScope = inject(CONVERSATION_RENDER_SCOPE_KEY, null);
 const { feedback: showCopiedText, show: showCopied } = useCopyFeedback(false);
 const { feedback: showSavedText, show: showSaveStatus, resetAfter: resetSaveStatusAfter } = useActionFeedback(false);
 const isSavingAsDocument = ref(false);
 const savedStatus = ref<SaveStatus>('saved');
+const omittedImageCount = ref(0);
 const statusMessageKeys: Readonly<Record<SaveStatus, ConversationMessageKey>> = {
   saved: 'conversation.turn.saveStatus.saved',
   saving: 'conversation.turn.saveStatus.saving',
   empty: 'conversation.turn.saveStatus.empty',
   failed: 'conversation.turn.saveStatus.failed',
 };
-const savedStatusText = computed(() => conversationMessage(statusMessageKeys[savedStatus.value]));
+const savedStatusText = computed(() => (
+  savedStatus.value === 'saved' && omittedImageCount.value > 0
+    ? conversationMessage('conversation.turn.saveStatus.savedWithOmittedImages', { count: omittedImageCount.value })
+    : conversationMessage(statusMessageKeys[savedStatus.value])
+));
 
 function resetTransientStatus(): void {
   showCopiedText.value = false;
@@ -77,16 +85,21 @@ async function saveAsDocument(): Promise<void> {
   if (isSavingAsDocument.value || props.answers.length === 0) return;
   isSavingAsDocument.value = true;
   savedStatus.value = 'saving';
+  omittedImageCount.value = 0;
   showSaveStatus(true);
   try {
+    // 回答里的图片属于这个消息窗口的对话，不能在保存时改读可能已切换的当前对话。
+    if (!renderScope) throw new Error('ConversationRenderScope 未装配：另存必须由 ConversationView 渲染');
     const result = await exportAnswersAsDocument({
       sources: readAnswerCitationSources(props.answers),
+      conversationId: renderScope.conversationId,
       findCitationByRef: (runtimeTurnId, ref) => (
         findCitationInMessages(props.answers, runtimeTurnId, ref)
       ),
       conversationMessage,
     });
     savedStatus.value = result.success ? 'saved' : 'failed';
+    omittedImageCount.value = result.omittedImageCount ?? 0;
     if (!result.success) {
       console.error('[ConversationVisualRowActions] 转存失败', { error: result.error });
     }
@@ -95,7 +108,9 @@ async function saveAsDocument(): Promise<void> {
     console.error('[ConversationVisualRowActions] 转存异常', { error });
   } finally {
     isSavingAsDocument.value = false;
-    resetSaveStatusAfter(savedStatus.value === 'failed' ? 3000 : 2000);
+    // 有图没带上的提示比“已保存”长，多留一会儿才读得完。
+    if (omittedImageCount.value > 0) resetSaveStatusAfter(5000);
+    else resetSaveStatusAfter(savedStatus.value === 'failed' ? 3000 : 2000);
   }
 }
 </script>

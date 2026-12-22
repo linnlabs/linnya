@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
 
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import sharp from 'sharp';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { defineComponent } from 'vue';
@@ -11,9 +15,21 @@ import type { CreateWorkspaceDocumentArgs } from '@/shared/ipc/workspaceGateway'
 import { createMarkdownSerializer } from '@/shared/utils/markdownSerializer';
 import { registerWorkspaceDocumentExportPort } from '@/shared/ports/workspaceDocumentExportPort';
 import { registerWorkspaceNavigationPort, type WorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
-import { workspaceMarkdownSchemaLite } from 'src/domains/markdown';
+import { collectMarkdownImages, workspaceMarkdownSchemaLite } from 'src/domains/markdown';
+import { createSqliteLocalImageAssetLedger } from 'src/domains/assets/features/local-image-registration';
+import { createManagedImageIngress } from 'src/domains/assets/features/managed-image-ingress';
+import { collectOrphanManagedImageAssets } from 'src/domains/assets/features/managed-image-maintenance';
+import { createManagedImageStoragePaths } from 'src/domains/assets/shared/managed-image-storage';
+import { createNodePhysicalFileReader } from 'src/app-hosts/linnya/adapters/file-read';
+import { SQLiteEventStore } from 'src/app-hosts/linnya/adapters/persistence/event-store';
+import { createConversationRouteLifecycle } from 'src/electron-main/routes/orchestration/createConversationRouteLifecycle';
+import { createWorkspaceVerifiedImageLoader } from 'src/features/workspace/assets/shared/verified-image';
 import { createProjectLifecycle } from 'src/domains/projects';
-import { createMarkdownDocumentStore } from 'src/app-hosts/linnya/application/markdown-image-assets';
+import {
+  createAvailableConversationImageAdmission,
+  createMarkdownDocumentStore,
+  readDocumentImageAsset,
+} from 'src/app-hosts/linnya/application/markdown-image-assets';
 import { createWorkspaceDocumentLifecycleProviderResolver } from 'src/app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
 import { DatabaseService } from 'src/electron-main/services/database';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
@@ -32,6 +48,11 @@ vi.mock('@/shared/ipc/workspaceGateway', () => ({
 /** 另存走真实的导出用例、文件树创建、宿主落库；只把进程间通信换成直接调用。 */
 let database: DatabaseService;
 let projectId: string;
+let root: string;
+/** 对话 conversation-1 的工作目录，回答里的 conversation:/ 图片就在这里。 */
+let conversationDirectory: string;
+const storeId = '6f9a3c1e-0d52-4a77-9c1b-1f2e3d4c5b6a';
+const MAX_IMAGE_BYTES = 64 * 1024;
 const openDocument = vi.fn<WorkspaceNavigationPort['openDocument']>();
 
 beforeAll(() => {
@@ -44,11 +65,32 @@ beforeAll(() => {
   });
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   setActivePinia(createPinia());
-  database = new DatabaseService(':memory:');
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'linnya-save-answer-'));
+  database = new DatabaseService(path.join(root, 'workspace.sqlite'));
   database.initialize();
   const db = database.getDb();
+  const events = new SQLiteEventStore(db, true);
+  await events.ensureConversation('conversation-1', []);
+  const lifecycle = createConversationRouteLifecycle({
+    db, eventStore: events, storageRoot: root, artifactsRoot: path.join(root, 'artifacts'),
+  });
+  conversationDirectory = await lifecycle.workDirectoryAdmission.withAdmission(
+    { conversationId: 'conversation-1' }, directory => directory.absolutePath,
+  );
+  const admitConversationImage = createAvailableConversationImageAdmission({
+    db,
+    conversationWorkDirectoryAdmission: lifecycle.workDirectoryAdmission,
+    physicalFileReader: createNodePhysicalFileReader(),
+    managedImageIngress: createManagedImageIngress({
+      appDataRoot: root,
+      storeId,
+      maxImageBytes: MAX_IMAGE_BYTES,
+      maxImagePixels: 10_000,
+      ledger: createSqliteLocalImageAssetLedger({ db }),
+    }),
+  });
   projectId = createProjectLifecycle(db).create({ name: '另存验收' });
   gateway.create.mockImplementation(async (args: CreateWorkspaceDocumentArgs) => {
     const workspace = new WorkspaceService(db);
@@ -60,7 +102,7 @@ beforeEach(() => {
       parentId: parentId ?? null,
       workspace,
       resolveProvider: createWorkspaceDocumentLifecycleProviderResolver({
-        db, databaseService: database, workspaceService: workspace,
+        db, databaseService: database, workspaceService: workspace, admitConversationImage,
       }),
     });
     return { success: true, data };
@@ -82,7 +124,9 @@ afterEach(async () => {
   // 节点事件在事务结束后的下一任务读取最终状态，先让它收口再关库。
   await new Promise(resolve => { setTimeout(resolve); });
   database.close();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  await fs.rm(root, { recursive: true, force: true });
 });
 
 /** 用户重新打开时读到的正文，就是库里这一份。 */
@@ -144,6 +188,7 @@ describe('回答另存为文档（源 Markdown 生成）', () => {
 
     const result = await exportAnswersAsDocument({
       sources: [{ content: sourceMarkdown, turnId: 'turn-1' }],
+      conversationId: 'conversation-1',
       findCitationByRef: (_turnId, ref) => citationSnapshots.find(item => item.ref === ref) ?? null,
       conversationMessage: key => key,
     });
@@ -229,6 +274,7 @@ describe('回答另存为文档（源 Markdown 生成）', () => {
   it('缺少快照的引用标记保持原样文本并计入 missing 统计，不阻塞文档保存', async () => {
     const result = await exportAnswersAsDocument({
       sources: [{ content: '# 汇总\n\n已知 [@iz8bq6] 与未知 [@Zz9999]', turnId: 'turn-1' }],
+      conversationId: 'conversation-1',
       findCitationByRef: (_turnId, ref) => citationSnapshots.find(item => item.ref === ref) ?? null,
       conversationMessage: key => key,
     });
@@ -260,6 +306,7 @@ describe('回答另存为文档（源 Markdown 生成）', () => {
     });
     const save = (content: string) => exportAnswersAsDocument({
       sources: [{ content, turnId: 'turn-1' }],
+      conversationId: 'conversation-1',
       findCitationByRef: () => null,
       conversationMessage: (key, params) => `${key}|${params?.date}|${params?.time}`,
     });
@@ -283,11 +330,192 @@ describe('回答另存为文档（源 Markdown 生成）', () => {
     });
     const result = await exportAnswersAsDocument({
       sources: [{ content: '北岸水位 3 米 [@iz8bq6]', turnId: 'turn-1' }],
+      conversationId: 'conversation-1',
       findCitationByRef: (_turnId, ref) => citationSnapshots.find(item => item.ref === ref) ?? null,
       conversationMessage: key => key,
     });
     expect(result.success).toBe(true);
     expect(openedContent).toContain('北岸水位 3 米');
     expect(JSON.stringify(readSaved(result.documentId).toJSON())).toContain('合成海岸年鉴');
+  });
+});
+
+describe('带图片的回答另存为文档', () => {
+  const save = (content: string, conversationId = 'conversation-1') => exportAnswersAsDocument({
+    sources: [{ content, turnId: 'turn-1' }],
+    conversationId,
+    findCitationByRef: (_turnId, ref) => citationSnapshots.find(item => item.ref === ref) ?? null,
+    conversationMessage: key => key,
+  });
+  const drawImage = async (name: string, background: string) => {
+    const target = path.join(conversationDirectory, 'generated-images', name);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await sharp({ create: { width: 8, height: 6, channels: 3, background } }).png().toFile(target);
+  };
+  /** 每个块一行：图片写题注，文字写内容，链接写出地址。 */
+  const outline = (documentId: string | undefined) => {
+    const lines: string[] = [];
+    readSaved(documentId).forEach(block => {
+      const node = block.firstChild;
+      if (!node) return;
+      if (node.type.name === 'imageBlock') {
+        lines.push(`图片:${node.attrs.caption}`);
+        return;
+      }
+      let text = '';
+      node.descendants(child => {
+        const link = child.marks.find(mark => mark.type.name === 'link');
+        if (child.isText) text += link ? `<${child.text}|${link.attrs.href}>` : child.text;
+        if (child.type.name === 'tableCell' || child.type.name === 'tableHeader') text += '|';
+      });
+      lines.push(`${node.type.name}:${text}`);
+    });
+    return lines;
+  };
+  const savedImages = (documentId: string | undefined) => {
+    if (!documentId) throw new Error('Expected a saved document');
+    return collectMarkdownImages(createMarkdownDocumentStore(database.getDb()).getDocument(documentId));
+  };
+  const count = (table: string) => database.getDb()
+    .prepare<[], { total: number }>(`SELECT COUNT(*) AS total FROM ${table}`).get()?.total;
+
+  it('生成的图片成为文档自己的图片：同一张用两次共用资产，对话删除、应用重开后仍读得到', async () => {
+    await drawImage('chart.png', 'red');
+    const result = await save('# 潮位图\n\n![走势](conversation:/generated-images/chart.png)\n\n说明 [@iz8bq6]\n\n![再看一次](conversation:/generated-images/chart.png)');
+
+    expect(result).toMatchObject({ success: true, hydrationStats: { hydrated: 1 } });
+    expect(result).not.toHaveProperty('omittedImageCount');
+    const images = savedImages(result.documentId);
+    expect(images.map(image => [image.caption, image.width, image.height])).toEqual([['走势', 8, 6], ['再看一次', 8, 6]]);
+    expect(images[0].id).not.toBe(images[1].id);
+    expect(images[0].assetId).toBe(images[1].assetId);
+    expect(count('document_asset_links')).toBe(1);
+    expect(JSON.stringify(readSaved(result.documentId).toJSON())).toContain('合成海岸年鉴');
+
+    await fs.rm(conversationDirectory, { recursive: true });
+    database.getDb().prepare('DELETE FROM conversations WHERE conversation_id = ?').run('conversation-1');
+    database.close();
+    database = new DatabaseService(path.join(root, 'workspace.sqlite'));
+    database.initialize();
+    const db = database.getDb();
+    // 启动时的无主图片回收也不能带走它。
+    await collectOrphanManagedImageAssets({ db, appDataRoot: root, storeId, logger: console, createdBeforeMs: Date.now() + 1 });
+    const loader = createWorkspaceVerifiedImageLoader({
+      db, storage: { appDataRoot: root, contentRoot: createManagedImageStoragePaths(root, storeId).contentRoot }, maxImagePixels: 10_000,
+    });
+    const assetId = savedImages(result.documentId)[0].assetId;
+    if (!assetId) throw new Error('Expected a document asset');
+    await expect(readDocumentImageAsset({ db, loader, assetId })).resolves.toMatchObject({ mediaType: 'image/png' });
+  });
+
+  it('夹在文字、标题、列表里的图片独立成块且编号延续，表格里的图片留下说明', async () => {
+    await drawImage('a.png', 'red');
+    await drawImage('b.png', 'blue');
+    const result = await save([
+      '## 一、结果 ![标题图](conversation:/generated-images/a.png)',
+      '![图一](conversation:/generated-images/a.png)\n![图二](conversation:/generated-images/b.png)',
+      '![图三](conversation:/generated-images/a.png)  \n*图 3 说明*',
+      '1. 甲\n2. 乙 ![列表图](conversation:/generated-images/b.png) 后文\n3. 丙',
+      '| 站点 | 图 |\n| --- | --- |\n| 北岸 | 见 ![表格图](conversation:/generated-images/a.png) |',
+    ].join('\n\n'));
+
+    expect(outline(result.documentId)).toEqual([
+      'headingBlock:一、结果', '图片:标题图',
+      '图片:图一', '图片:图二',
+      '图片:图三', 'baseBlock:图 3 说明',
+      'listItemBlock:甲', 'listItemBlock:乙', '图片:列表图', 'baseBlock:后文', 'listItemBlock:丙',
+      'table:|站点|图|北岸|见 表格图',
+    ]);
+    const numbers: unknown[] = [];
+    readSaved(result.documentId).descendants(node => {
+      if (node.type.name === 'listItemBlock') numbers.push(node.attrs.start);
+    });
+    expect(numbers).toEqual([1, 2, 3]);
+    expect(result.omittedImageCount).toBe(1);
+  });
+
+  it('网络图片留成可点开的链接，徽章保留外层链接；代码里的图片语法原样保留', async () => {
+    const result = await save([
+      '![海岸](https://example.com/coast.png)',
+      '前 ![](https://example.com/plain.png) 后',
+      '[![状态](https://example.com/badge.svg)](https://example.com/build)',
+      '| 图 |\n| --- |\n| ![格内](https://example.com/cell.png) |',
+      '写法是 `![题注](conversation:/a.png)`。',
+      '```md\n![题注](https://example.com/a.png)\n```',
+    ].join('\n\n'));
+
+    expect(outline(result.documentId)).toEqual([
+      'baseBlock:<海岸|https://example.com/coast.png>',
+      'baseBlock:前 <https://example.com/plain.png|https://example.com/plain.png> 后',
+      'baseBlock:<状态|https://example.com/build>',
+      'table:|图|<格内|https://example.com/cell.png>',
+      'baseBlock:写法是 ![题注](conversation:/a.png)。',
+      'codeBlock:![题注](https://example.com/a.png)',
+    ]);
+    expect(result.omittedImageCount).toBe(4);
+    expect(count('assets')).toBe(0);
+  });
+
+  it('好图坏图都有：能收的收下，文件不在、格式不支持、超过上限、越出目录的各留说明，正文完整', async () => {
+    await drawImage('good.png', 'red');
+    const file = (name: string) => path.join(conversationDirectory, name);
+    await fs.writeFile(file('vector.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    await fs.writeFile(file('broken.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]));
+    await fs.writeFile(file('large.png'), Buffer.concat([
+      await fs.readFile(file('generated-images/good.png')), Buffer.alloc(MAX_IMAGE_BYTES),
+    ]));
+    const result = await save([
+      '开头',
+      '![好图](conversation:/generated-images/good.png)',
+      '![已删除](conversation:/generated-images/gone.png)',
+      '![](conversation:/generated-images/gone.png)',
+      '![矢量](conversation:/vector.svg)',
+      '![损坏](conversation:/broken.png)',
+      '![过大](conversation:/large.png)',
+      '![越界](conversation:/..%2Fworkspace.sqlite)',
+      '![别的文档](linnya-image://image-1)',
+      '结尾',
+    ].join('\n\n'));
+
+    expect(outline(result.documentId)).toEqual([
+      'baseBlock:开头', '图片:好图', 'baseBlock:已删除', 'baseBlock:gone.png', 'baseBlock:矢量',
+      'baseBlock:损坏', 'baseBlock:过大', 'baseBlock:越界', 'baseBlock:别的文档', 'baseBlock:结尾',
+    ]);
+    expect(result.omittedImageCount).toBe(7);
+    expect(count('document_asset_links')).toBe(1);
+  });
+
+  it('对话已经不存在时正文照存，不为它重新建目录', async () => {
+    const result = await save('正文\n\n![图](conversation:/generated-images/a.png)', 'conversation-gone');
+    expect(outline(result.documentId)).toEqual(['baseBlock:正文', 'baseBlock:图']);
+    expect(result.omittedImageCount).toBe(1);
+    const directories = await fs.readdir(path.dirname(conversationDirectory));
+    expect(directories.filter(name => !name.startsWith('.'))).toEqual([path.basename(conversationDirectory)]);
+  });
+
+  it('没有图片的回答：建文档的请求不带对话编号，结果不带图片张数', async () => {
+    const result = await save('# 纯文字\n\n正文');
+    expect(gateway.create).toHaveBeenCalledWith({
+      projectId, name: '纯文字', parentId: null, type: 'document', markdown: '# 纯文字\n\n正文', citationHydration: {},
+    });
+    expect(result).toEqual({
+      success: true, documentId: expect.any(String), hydrationStats: { total: 0, hydrated: 0, missing: [] },
+    });
+  });
+
+  it('登记归属时出错：整次失败，不留空文档和归属，已接管的图片由启动回收清掉', async () => {
+    await drawImage('a.png', 'red');
+    const db = database.getDb();
+    db.exec(`CREATE TRIGGER reject_link BEFORE INSERT ON document_asset_links BEGIN SELECT RAISE(ABORT, 'disk failure'); END`);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const result = await save('正文\n\n![图](conversation:/generated-images/a.png)');
+
+    expect(result.success).toBe(false);
+    expect(JSON.stringify(errors.mock.calls.map(call => String(call[1])))).toContain('disk failure');
+    expect(count("workspace_nodes WHERE type = 'document'")).toBe(0);
+    expect(count('document_versions')).toBe(0);
+    expect(count('document_asset_links')).toBe(0);
+    await collectOrphanManagedImageAssets({ db, appDataRoot: root, storeId, logger: console, createdBeforeMs: Date.now() + 1 });
+    expect(count('assets')).toBe(0);
   });
 });

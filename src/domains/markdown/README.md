@@ -90,6 +90,7 @@ caption 为单行纯文本，最多 200 字符。无题注图片使用空标签�
 修改同一图片的题注保持出现位置身份；复制以及删除后重新插入分配新的 imageBlock id，可以复用资产。
 rootBlock id、imageBlock id 与 asset id 分别表示修订目标、图片出现位置与图片字节，不得混用。
 Pending 必须携带自己的完整图片来源快照，不依赖原块之后仍存在。混排图片、未知图片引用及未接纳来源整体拒绝。
+用户把对话回答另存为文档是唯一例外，见[回答另存为文档的图片规则](features/image-content/README.md#回答另存为文档的图片规则)。
 
 新的 Agent 图片只从当前 Conversation 工作目录接纳 PNG、JPEG、WebP，通过 Host 的目录准入和 Asset ingress
 转换为文档资产；不接纳任意路径、远程 URL 或任意 SVG。Markdown domain 只消费已接纳图片合同，

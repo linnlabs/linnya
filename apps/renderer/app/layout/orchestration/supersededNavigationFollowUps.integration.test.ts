@@ -34,7 +34,7 @@ const mocks = vi.hoisted(() => ({
   },
   loadConversation: vi.fn(),
   surfaceReady: vi.fn<() => Promise<void>>(),
-  createDocument: vi.fn(async () => 'exported'),
+  createDocument: vi.fn(async () => ({ documentId: 'exported' })),
   projects: [{ id: 'P' }, { id: 'Q' }],
 }));
 vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: { 'read-document': vi.fn() } }));
@@ -124,7 +124,7 @@ function mountHost(setup: () => void): void {
 beforeEach(async () => {
   vi.resetAllMocks();
   save.mockResolvedValue(true);
-  mocks.createDocument.mockResolvedValue('exported');
+  mocks.createDocument.mockResolvedValue({ documentId: 'exported' });
   mocks.loadConversation.mockResolvedValue({ status: 'committed' });
   localStorage.clear();
   setActivePinia(createPinia());

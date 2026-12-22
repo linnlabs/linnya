@@ -18,6 +18,7 @@ import {
 import { getMarkdownClipboardHtmlPort } from '../../../../../../shared/ports/markdownClipboardHtmlPort'
 import {
   saveTurnAnswerAsDocument,
+  type SaveTurnAnswerAsDocumentParams,
   type SaveTurnAnswerAsDocumentResult,
 } from '../export/saveTurnAnswerAsDocument'
 import type { ConversationMessageResolver } from '../../../../definitions/conversationMessages'
@@ -103,17 +104,8 @@ export async function copyAnswersToClipboard(
 // 另存为工作区文档（从源 Markdown 直接导入，不经渲染 DOM）
 // ============================================================================
 
-export interface ExportAnswersAsDocumentParams {
-  /** 回答源 Markdown 片段（每条 final_answer 的原始内容与 turnId） */
-  readonly sources: readonly AnswerMarkdownCitationSource[]
-  /** 引用查找函数（注入以避免直接依赖 store） */
-  readonly findCitationByRef: (turnId: string, ref: string) => ConversationCitation | null
-  /** 对话域文案解析器（由 UI 按当前语言注入） */
-  readonly conversationMessage: ConversationMessageResolver
-}
-
 export async function exportAnswersAsDocument(
-  params: ExportAnswersAsDocumentParams
+  params: SaveTurnAnswerAsDocumentParams
 ): Promise<SaveTurnAnswerAsDocumentResult> {
   return saveTurnAnswerAsDocument(params)
 }

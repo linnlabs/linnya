@@ -29,6 +29,7 @@
       :show-copied-text="showCopiedText"
       :show-saved-text="showSavedText"
       :is-saving="isSaving"
+      :keep-visible="keepActionsVisible"
       @copy="$emit('copy')"
       @save="$emit('save')"
       @mouseenter="$emit('actions-mouseenter')"
@@ -57,6 +58,7 @@ defineProps<{
   showCopiedText: boolean;
   showSavedText: boolean;
   isSaving: boolean;
+  keepActionsVisible: boolean;
 }>();
 
 defineEmits<{

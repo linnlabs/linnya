@@ -34,12 +34,23 @@ export interface WorkspaceDocumentCreateRequest {
    * 由正文类型自己接纳；没有对应快照的 ref 保持原样文字。
    */
   readonly initialCitations?: Readonly<Record<string, unknown>>;
+  /**
+   * 初始正文里 `conversation:/` 图片所属的对话。给了它，正文类型就收下能收的图片，收不进来的留成文字，
+   * 并回报张数；不给时图片仍按正文类型的严格规则处理。
+   */
+  readonly initialImageConversationId?: string;
+}
+
+export interface WorkspaceDocumentCreateResult {
+  readonly documentId: string;
+  /** 初始正文里没能带进文档的图片张数；全部带上时不出现。 */
+  readonly omittedImageCount?: number;
 }
 
 /** 同目录重名时的处理：rename 自动加序号（侧边栏新建），reject 原样报重名（调用方要保留用户填的名字）。 */
 export type WorkspaceDocumentNameConflict = 'rename' | 'reject';
 
-export interface WorkspaceDocumentDuplicateRequest extends Omit<WorkspaceDocumentCreateRequest, 'initialMarkdown' | 'initialCitations'> {
+export interface WorkspaceDocumentDuplicateRequest extends Omit<WorkspaceDocumentCreateRequest, 'initialMarkdown' | 'initialCitations' | 'initialImageConversationId'> {
   readonly sourceDocumentId: string;
 }
 
@@ -50,7 +61,7 @@ export interface WorkspaceDocumentLifecycleProvider {
   readonly disabledMessage: string;
   readonly create?: (
     request: WorkspaceDocumentCreateRequest,
-  ) => Promise<{ readonly documentId: string }>;
+  ) => Promise<WorkspaceDocumentCreateResult>;
   readonly duplicate?: (
     request: WorkspaceDocumentDuplicateRequest,
   ) => Promise<{ readonly documentId: string } | null>;
