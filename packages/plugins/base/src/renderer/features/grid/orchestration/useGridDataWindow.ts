@@ -309,6 +309,11 @@ export function useGridDataWindow(
     { immediate: true }
   );
 
+  const isResultFiltered = computed(() =>
+    displayGrouped.value
+      ? grouping.resultFiltered.value
+      : windowController.resultFiltered.value
+  );
   const isCountLoaded = computed(() => displayGrouped.value || windowController.countLoaded.value);
 
   function isVisibleRangeLoaded(): boolean {
@@ -350,6 +355,7 @@ export function useGridDataWindow(
     requestCurrentWindow,
     totalRecordCount,
     isCountLoaded,
+    isResultFiltered,
     isVisibleRangeLoaded,
   };
 }

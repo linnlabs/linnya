@@ -589,6 +589,8 @@ export function useGridGrouping(options: GridGroupingOptions) {
     sections,
     totalFlatRows,
     recordCount: computed(() => active.value?.recordCount ?? 0),
+    /** 已发布的分组是不是带筛选查出来的，与 recordCount 同属一份结果。 */
+    resultFiltered: computed(() => countFilterConditions(active.value?.query.filter) > 0),
     displayedColumn,
     displayedDateUnit,
     release,

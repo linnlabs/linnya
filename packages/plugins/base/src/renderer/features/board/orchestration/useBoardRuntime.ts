@@ -9,6 +9,7 @@ import {
   RowWindowCache,
   type ViewportDemand,
   cloneUndoJsonValue,
+  countFilterConditions,
   formatGridWriteFailure,
   type BaseGridColumn,
   type BaseGridTableSource,
@@ -51,6 +52,10 @@ interface LaneViewportDemand {
   readonly renderLast: number;
 }
 
+const FIRST_BLOCK_DEMAND: LaneViewportDemand = {
+  visibleFirst: 0, visibleLast: 0, renderFirst: 0, renderLast: 0,
+};
+
 /**
  * 看板视图运行态：经共用合同 `source.groups` 读取各列行数、为每列懒建分块 `RowWindowCache`，
  * 刷新时先备齐各列可见卡片，再连同张数一次换上，期间继续显示原来的卡片；
@@ -63,6 +68,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
   const published = shallowRef<{
     readonly column: BaseBoardSelectableColumn;
     readonly buckets: readonly GridGroupBucket[];
+    readonly filtered: boolean;
   } | null>(null);
   const pendingMove = shallowRef<BaseBoardPendingMove | null>(null);
   const revision = shallowRef(0);
@@ -141,11 +147,11 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
   }
 
   function viewportFor(lane: BaseBoardLane): ViewportDemand | null {
-    const demand = laneDemands.get(lane.keyId);
     const columnIds = requestedColumnIds.value;
-    if (!demand || lane.count === 0 || columnIds.length === 0 || demand.renderLast < demand.renderFirst) {
-      return null;
-    }
+    if (lane.count === 0 || columnIds.length === 0) return null;
+    // 首次打开，或从“无匹配记录”恢复时，这一列还没有可见范围。先取第一块，换上时卡片已有内容。
+    const known = laneDemands.get(lane.keyId);
+    const demand = known && known.renderLast >= known.renderFirst ? known : FIRST_BLOCK_DEMAND;
     const last = lane.count - 1;
     return {
       totalRows: lane.count,
@@ -210,7 +216,8 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     }
     loading.value = true;
     try {
-      const reply = await groupsFn(rowQuery.value, column.id);
+      const query = rowQuery.value;
+      const reply = await groupsFn(query, column.id);
       if (myGen !== loadGeneration) return;
       const nextCaches = new Map<string, RowWindowCache>();
       await Promise.all(
@@ -221,7 +228,11 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       );
       if (myGen !== loadGeneration) return;
       laneCaches = nextCaches;
-      published.value = { column, buckets: reply.groups };
+      published.value = {
+        column,
+        buckets: reply.groups,
+        filtered: countFilterConditions(query.filter) > 0,
+      };
       pendingMove.value = null;
       revision.value += 1;
       // 取数期间用户可能已经滚动，按现在的视口补齐。
@@ -612,6 +623,8 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     titleColumn,
     cardColumns,
     lanes,
+    /** 当前各列是不是带筛选查出来的。换筛选后旧结果还会留一会儿，空状态按它说明原因。 */
+    resultFiltered: computed(() => published.value?.filtered ?? false),
     hasGroupsPort,
     canAddCard,
     addingLaneKeyId,
