@@ -5,6 +5,7 @@ import { desktopEsbuildTargets } from './definitions/desktopEsbuildTargets.mjs';
 import { isBundleTraceEnabled, writeEsbuildBundleTrace } from './bundle-trace/functions/bundleBuildTrace.mjs';
 import { findDesktopMainBundleViolations } from './functions/desktopMainBundleBoundary.mjs';
 import { escapeWideRegExpLiterals } from './functions/escapeWideRegExpLiterals.ts';
+import { zodLocalePlugin } from './orchestration/zodLocalePlugin.ts';
 
 const [target, ...flags] = process.argv.slice(2);
 const options = desktopEsbuildTargets[target];
@@ -24,7 +25,7 @@ const configuration = {
   ...(isDebugBuild ? {} : { minifyWhitespace: true, minifySyntax: true }),
   // 主进程包的边界检查读 metafile 的逐模块贡献，所以 main 始终生成。
   metafile: isBundleTraceEnabled() || target === 'main',
-  plugins: [{
+  plugins: [zodLocalePlugin(), {
     name: 'desktop-build-completion',
     setup(builder) {
       builder.onEnd(result => {

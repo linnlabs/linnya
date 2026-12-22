@@ -1,4 +1,5 @@
 import { defineConfig } from 'tsup';
+import { zodLocalePlugin } from '../../../scripts/build/orchestration/zodLocalePlugin';
 
 export default defineConfig({
   entry: { index: 'src/backend/index.ts' },
@@ -11,5 +12,6 @@ export default defineConfig({
   tsconfig: 'tsconfig.json',
   external: ['@app/schemas', /^@plugin\/backend\//],
   noExternal: ['zod'],
+  esbuildPlugins: [zodLocalePlugin()],
   outExtension: () => ({ js: '.cjs' }),
 });

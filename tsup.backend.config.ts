@@ -5,6 +5,7 @@ import { createTsupBundleTrace } from './scripts/build/bundle-trace/adapters/tsu
 import { backendCommonJsPlugin } from './scripts/build/orchestration/backendCommonJsPlugin';
 import { createBackendModuleInputs } from './scripts/build/orchestration/backendModuleInputs';
 import { backendSourcePlugin } from './scripts/build/orchestration/backendSourcePlugin';
+import { zodLocalePlugin } from './scripts/build/orchestration/zodLocalePlugin';
 
 const backendTrace = createTsupBundleTrace({
   buildTarget: 'desktop/app-server',
@@ -67,13 +68,13 @@ export default defineConfig([
       ...hosts,
       'linnya-cli-runtime': 'src/app-hosts/linnya/cli-runtime/entry/cliRuntimeHostEntry.ts',
     },
-    esbuildPlugins: hostTrace.esbuildPlugins,
+    esbuildPlugins: [zodLocalePlugin(), ...hostTrace.esbuildPlugins],
     plugins: hostTrace.plugins,
   },
   {
     ...backendBundleOptions,
     entry: { 'app-server-backend': backend },
-    esbuildPlugins: [moduleInputs.capture, ...backendTrace.esbuildPlugins],
+    esbuildPlugins: [zodLocalePlugin(), moduleInputs.capture, ...backendTrace.esbuildPlugins],
     plugins: [...backendBundleOptions.plugins, moduleInputs.annotate, ...backendTrace.plugins],
   },
 ]);
