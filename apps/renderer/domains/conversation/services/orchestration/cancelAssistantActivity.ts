@@ -13,8 +13,9 @@ export function cancelAssistantActivity(): void {
     void cancelInteractiveRun(conversationId).catch((error: unknown) => {
       console.error('[AssistantStore] foreground run cancellation workflow failed', error);
     });
+    // 批注的后台运行就是这个对话的前台运行，由上面的流程取消；这里只收回它写回编辑器的资格。
+    useAnnotationRunOrchestrator().stopAnnotationWriteback(conversationId);
   }
   executionState.cancelCurrentStream();
-  useAnnotationRunOrchestrator().cancelAnnotationRun(conversationId ?? undefined);
   cancelContributedAssistantRuns();
 }
