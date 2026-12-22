@@ -68,7 +68,7 @@ Important:
 - Subagents automatically receive the admitted project/current-view environment, but not the parent conversation history or TaskState. The prompt is the sole task-semantic handoff; include the goal, task-specific inputs, allowed and forbidden sources/actions, and expected output. Pass on all applicable user restrictions; inherited command permissions do not replace task-specific restrictions.
 - Prefer having the subagent return findings in its final answer, then compose the final output yourself.
 - If durable output is needed, ask the subagent to create or edit Workspace files with write_file/edit_file. Several subagent calls in the same reply run at the same time, so give each one its own output path; writes to the same path overwrite each other.
-- The tool returns \`status\` plus reusable \`artifacts\`: Workspace VFS inodes (\`workspace:<nodeId>\`) and durable ToolOutput references (\`tool_output://blobs/<id>\`). Read Workspace artifacts with \`read_file(inode=..., view="document")\`; continue ToolOutput artifacts with \`tool_output_read(blob_id=...)\`.
+- The tool returns \`status\` plus reusable \`artifacts\`: Workspace VFS inodes (\`workspace:<nodeId>\`), durable ToolOutput references (\`tool_output://blobs/<id>\`), and generated conversation images (\`conversation:/...\`). Read Workspace artifacts with \`read_file(inode=..., view="document")\`; read generated images with \`read_file(locator=...)\`; continue ToolOutput artifacts with \`tool_output_read(blob_id=...)\`.
 `;
 }
 
@@ -219,6 +219,7 @@ export class SubagentTool extends BaseTool {
     const lastProgress = result.lastProgress?.trim() || undefined;
     const error = result.error?.trim() || undefined;
     const artifacts = extractSubagentArtifactRefs(result.events);
+    const generatedImages = artifacts.filter(artifact => artifact.startsWith('conversation:'));
     const status = deriveSubagentStatus({
       cancelled: result.cancelled === true,
       error,
@@ -232,6 +233,11 @@ export class SubagentTool extends BaseTool {
       ...(target.agent ? [`agent=${target.agent.name}`] : []),
       `status=${status}`,
       ...(artifacts.length > 0 ? [`artifacts=${artifacts.join(', ')}`] : []),
+      ...(generatedImages.length > 0
+        ? [
+            'The user has not seen these generated images in a reply yet; to show them, include `![short description](conversation:/...)` in your reply.',
+          ]
+        : []),
       /**
        * 父 Agent 主要消费 observation；完整 child 过程由 subrun_trace 展示，Renderer 禁止
        * 从 final_answer 补造消息。超长 observation 的持久化和预览统一交给 ToolNode。

@@ -100,6 +100,7 @@ async function seedParent(
     code: 'permission_settings_unavailable',
     reason: 'run_snapshot_missing',
   },
+  imageGenerationModelId?: string,
 ) {
   const definition = findRegisteredAgentDefinitionByPromptKey('default');
   if (!definition) throw new Error('Missing parent definition');
@@ -118,6 +119,7 @@ async function seedParent(
       reasoning_effort: 'low',
       frozenSystemPrompt: 'Frozen parent',
       modelPurposeSnapshot: { embeddingModelId: 'embed-original', pdfOcrModelId: 'ocr-original', imageVisionModelId: 'vision-original', graphExtractionModelId: 'graph-original' },
+      ...(imageGenerationModelId ? { imageGenerationModelId } : {}),
       ...(projectId ? { project_metadata: { id: projectId, name: 'Synthetic child inputs' } } : {}),
     },
     historyEventIds: [],
@@ -227,6 +229,15 @@ describe('durable child reasoning inheritance', () => {
       modelId: fixed ? fixedModelId : parentModelId,
       options: { reasoning_effort: fixed ? 'high' : 'low' },
     });
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('子运行沿用父运行冻结的图片生成模型绑定', async () => {
+    const fixture = await open([{ contentChunks: ['Image model inherited.'] }]);
+    await seedParent(fixture, undefined, undefined, 'parent-image-model');
+    await expect(invoker(fixture).invoke(request())).resolves.toMatchObject({ success: true });
+    const descriptor = await fixture.runtime.runDescriptors?.load(childRunId);
+    expect(descriptor?.request.imageGenerationModelId).toBe('parent-image-model');
     fixture.ai.assertAllTurnsConsumed();
   });
 

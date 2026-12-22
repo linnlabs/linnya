@@ -38,12 +38,15 @@ subagent Tool
 
 `@app/schemas` 的 `SubagentResultSchema` 是 Host、Conversation 与 benchmark 的共同事实来源。结果只保留描述、类型、child 启动时锁定的 `model_id`、权威 `subrun_ids`、唯一终态、最终答案和正式产物。`model_id` 来自 ToolContext 的已接纳执行模型，不能由模型参数传入，也不能在 Renderer 用当前选择补猜。
 
-正式 `artifacts` 的通用提取来源只有两类：
+正式 `artifacts` 的通用提取来源只有三类：
 
 - `write_file` / `edit_file` 成功结果中的 Workspace VFS inode；
+- `generate_image` 成功结果 `data` 中的对话图片 locator（`conversation:/...`，按 `ImageGenerationResultSchema` 的正式结构读取）；
 - ToolNode observation governance 在 `tool_output.metadata.observationTruncation.blobId` 发布的 ToolOutputStore durable blob ref。
 
-不能从 observation 扫描路径，也不能把 SharedMemory、Evidence 或任意 Resource URI 当作协作产物。父 Agent 用 `read_file(inode=...)` 读取 Workspace 文档，用 `tool_output_read(blob_id=...)` 继续读取 ToolOutput blob。
+不能从 observation 扫描路径，也不能把 SharedMemory、Evidence 或任意 Resource URI 当作协作产物。父 Agent 用 `read_file(inode=...)` 读取 Workspace 文档，用 `read_file(locator=...)` 查看对话图片，用 `tool_output_read(blob_id=...)` 继续读取 ToolOutput blob。结果里有对话图片时，observation 会说明用户还没在回复里看到这些图片，父 Agent 要在回复里写 `![short description](conversation:/...)` 才能展示给用户。
+
+帮忙用途的用户 Agent 在通用子 Agent 工具集上额外拥有 `generate_image`；通用子 Agent（`SUBAGENT_GENERAL`）与插件的子 Agent 不因此获得该工具。
 
 ## 任务交接
 

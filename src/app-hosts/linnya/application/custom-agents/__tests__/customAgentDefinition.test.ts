@@ -172,6 +172,7 @@ describe('custom agent definition conversion', () => {
       'write_file',
       'skill',
       'shell',
+      'generate_image',
     ]);
     expect(helper.config?.availableTools).not.toContain('subagent');
     expect(helper.config?.modelPolicy).toEqual({ kind: 'inherit_parent' });

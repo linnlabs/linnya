@@ -31,12 +31,16 @@ function customAgentPromptSection(name: string, systemPrompt: string): string {
 /** 把一个自定义 Agent 版本物化为运行时定义；纯函数，默认定义与版本都由调用方传入。 */
 export function toCustomAgentDefinition(input: CustomAgentDefinitionInput): AgentDefinition {
   const { definition, defaultDefinition, role } = input;
-  const availableTools = defaultDefinition.config?.availableTools?.filter(tool =>
+  const inheritedTools = defaultDefinition.config?.availableTools?.filter(tool =>
     tool !== 'skill_manage'
     // 帮忙用途永不能再找人；对话用途一律保留 subagent，关了派活时只能找用户点名的，见下面的 subagentOnlyWhenMentioned。
     && (role === 'conversation' || tool !== 'subagent')
     && (definition.skills.mode !== 'none' || tool !== 'skill')
   );
+  // 用户常建“画插图”一类的 Agent 再找它帮忙；通用子 Agent 不画图，所以在这里单独补上。
+  const availableTools = role === 'helper' && inheritedTools
+    ? [...inheritedTools, 'generate_image']
+    : inheritedTools;
   const skill = definition.skills.mode === 'none'
     ? { enabled: false }
     : definition.skills.mode === 'all'

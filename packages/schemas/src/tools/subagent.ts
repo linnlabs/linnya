@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { ToolOutputBlobIdSchema } from './tool-output-read';
-import { WorkspaceFileLocatorSchema } from '../file-locator';
+import { ConversationFileLocatorSchema, WorkspaceFileLocatorSchema } from '../file-locator';
 
 const NonEmptyStringSchema = z.string().trim().min(1);
 
@@ -89,12 +89,15 @@ export const SubagentToolOutputArtifactRefSchema = z
 /**
  * 子 Agent 可交还给父 Agent 的正式产物身份。
  *
+ * 除 Workspace inode 与 ToolOutput blob 外，还接纳 generate_image 写入对话工作目录后
+ * 返回的图片 locator，父 Agent 可用 read_file(locator=...) 查看。
  * SharedMemory、Evidence 和任意 Resource URI 都不是协作产物；它们不能通过扩大
  * 这个联合重新混入 live 工具结果。
  */
 export const SubagentArtifactRefSchema = z.union([
   SubagentWorkspaceArtifactRefSchema,
   SubagentToolOutputArtifactRefSchema,
+  ConversationFileLocatorSchema,
 ]);
 
 const UniqueSubagentArtifactRefsSchema = z

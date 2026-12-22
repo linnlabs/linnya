@@ -886,6 +886,7 @@ describe('custom agent runtime integration', () => {
     expect(childTools).not.toContain('skill_manage');
     expect(childTools).toContain('read_file');
     expect(childTools).toContain('skill');
+    expect(childTools).toContain('generate_image');
 
     const runs = fixture.db.prepare(
       'SELECT agent_spec_id FROM runs WHERE conversation_id = ? ORDER BY rowid',

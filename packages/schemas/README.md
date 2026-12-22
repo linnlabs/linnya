@@ -305,8 +305,9 @@ adapter 先用已发布 Linnkit `ObservationTruncationMeta` 接纳，再显式�
 
 `src/tools/subagent.ts` 定义 `subagent` 的稳定参数与 canonical 结果。插件 registry 动态拥有
 `subagent_type` 的具体 enum，共享 schema 只校验非空稳定字段。`status` 是唯一终态；`subrun_ids`
-提供 Conversation 父工具行的权威 child 顺序。`artifacts` 只允许 Workspace VFS inode 与
-ToolOutputStore durable blob ref，不接纳 SharedMemory、Evidence 或任意 Resource URI。旧
+提供 Conversation 父工具行的权威 child 顺序。`artifacts` 允许 Workspace VFS inode、
+ToolOutputStore durable blob ref 与对话工作目录的 `conversation:` 图片 locator，不接纳
+SharedMemory、Evidence 或任意 Resource URI。旧
 `delegate` 不存在 executable schema；Renderer 只按历史工具名展示既有事件。
 
 ### Research document submission

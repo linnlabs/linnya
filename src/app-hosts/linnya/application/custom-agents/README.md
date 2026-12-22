@@ -21,7 +21,7 @@
 
 [`toCustomAgentDefinition.ts`](./functions/toCustomAgentDefinition.ts) 是纯函数，输入带 `role: 'conversation' | 'helper'`，共用名称、说明、提示段、技能、权限上限和固定模型规则：
 
-- 对话用途以当前生效的默认 Agent 定义（从 resolver 取，含插件加给默认 Agent 的工具）为底；帮忙用途以通用子 Agent（`SUBAGENT_GENERAL`）定义为底，因此工具、步数、收尾策略、上下文策略都沿用通用子 Agent，本来就没有 `subagent`、`ask`、`task_write`、`skill_manage`，`canDelegate` 在 helper 上不起作用。`generate_image` 不在 helper 工具集：子运行能生成图片落盘，但 subagent 结果的正式 `artifacts` 只接纳 Workspace inode 与 ToolOutputStore blob，对话图片 locator 没有交回父 Agent 的正式通道。
+- 对话用途以当前生效的默认 Agent 定义（从 resolver 取，含插件加给默认 Agent 的工具）为底；帮忙用途以通用子 Agent（`SUBAGENT_GENERAL`）定义为底，因此工具、步数、收尾策略、上下文策略都沿用通用子 Agent，本来就没有 `subagent`、`ask`、`task_write`、`skill_manage`，`canDelegate` 在 helper 上不起作用。帮忙用途在通用子 Agent 工具集上额外加入 `generate_image`，通用子 Agent 与插件的子 Agent 不加；子运行沿用父运行的图片生成模型绑定，生成的图片以 `conversation:/...` locator 进入 subagent 结果的正式 `artifacts`，父 Agent 用 `read_file(locator=...)` 查看，并按 observation 的说明在回复里用图片 Markdown 展示给用户。
 - `displayName` 取名称，`description` 取说明；`id` 始终是 `custom:<agentId>`，`promptKey` 按用途取对话键或 helper 键。
 - `model` 为 `fixed` 时写入 `modelPolicy: { kind: 'fixed', modelId: modelConfigId }`；`modelConfigId` 就是模型目录的 `ModelConfig.id`（与定时任务的 `model_config_id` 是同一个取值）。`inherit` 不写策略，沿用各自底子的模型策略（对话是默认 Agent，helper 是 `inherit_parent`）。调用方显式传 `options.model_id` 仍优先于固定模型；来自 Agent 定义的固定模型在当前模型目录里查不到（已删除或停用）时，新根运行在写用户消息和发出接纳回执之前拒绝，错误说明哪个 Agent 的哪个模型不可用，不回落默认模型；helper 调用遇到同样情况作为本次工具调用失败交回父 Agent，父运行继续。上下文用量估算只用调用方传入的模型，不自己推断。
 - `permissionCap` 为 `standard` / `read_only` 时写入 `commandPermissionCap`，`inherit` 不写；内置与插件 Agent 不写这个字段。根运行首次确定档位时取对话档位与上限中较低者，持久 child 取父级与自身上限中较低者，随运行描述一起冻结，恢复不重算；`snapshot.source` 仍表示基础档位来自全局设置还是对话设置，不为上限增加新值。
