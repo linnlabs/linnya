@@ -40,8 +40,13 @@ Markdown provider 在回执前复用计量所读的最终正文与 Pending，按
 provider 不存在或禁用时由本 feature 返回 `WORKSPACE_DOCUMENT_WRITE_PROVIDER_UNAVAILABLE`；
 正文、引用、并发冲突等错误由对应 owner 分类，分派层不吞并或重新包装未知异常。
 
+文档 provider 可以通过 `locateAttachedText` 说明编辑文本里哪些范围只是跟着正文走的附带内容。
+Markdown 的批注就是：里面记着被评论的原话，同一句话会在全文里出现两次。`edit_file` 先只在正文里找旧文字，
+`replace_all` 也只换正文；正文一处都没有时才在附带内容里找，所以改批注内容仍然可以。旧文字只要有一部分在正文里就按正文算。
+工具只按范围判断，不认识批注；没有声明的类型全文都是正文。
+
 文档 provider 可以通过 `resolveEquivalentEditText` 提供唯一且语义相同的旧文本拼写。
-它只在通用工具 exact miss 后调用；返回当前原文片段，实际替换和 current snapshot 校验
+它只在正文里 exact miss 后调用；返回当前原文片段，实际替换和 current snapshot 校验
 仍走原有流程。Markdown 的转义/解析规则属于 Markdown owner，Workspace 不解析 Markdown。
 
 provider 可在成功结果提供 `textMetrics`，只表达实际保存后的完整 current 文本字符数和汉字数；

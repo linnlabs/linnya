@@ -209,6 +209,10 @@ metadata/revision 同时形成 `expectedSourceKey`，防止正文没变但来源
 批注不参与修订，段落在等确认时它仍跟在待确认的文字后面；漏掉它，下一次按全文写回就会被当成删掉了批注。
 同理，提议删除整段时批注留在原处，等用户接受或拒绝。段落还在而批注从全文里去掉了，才是删除批注。
 
+批注记着被评论的原文和前后文，全文里会多出一份同样的字。`locateMarkdownAnnotationComments` 按解析结果给出规范批注的范围，
+`edit_file` 靠它先认正文；代码块、HTML 块里照抄的注释不是批注，仍算正文。规则见
+[文件写入](../../features/workspace/document-file-write/README.md)。
+
 对应 Renderer 生命周期与草稿规则见 [文档会话](../../../apps/renderer/domains/editor/features/document-session/README.md)。Schema v64 为既有 Pending 补充初始 revision，保留其身份和内容；迁移不清理或重建用户文档。
 
 ## 正文里的评论

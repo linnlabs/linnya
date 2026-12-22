@@ -19,6 +19,7 @@ export {
   type MarkdownTextDocumentBuilder,
 } from './orchestration/buildMarkdownDocumentFromText';
 
+export { locateMarkdownAnnotationComments } from './functions/locateMarkdownAnnotationComments';
 export { resolveMarkdownEscapeEquivalentText } from './functions/resolveMarkdownEscapeEquivalentText';
 export { projectMarkdownFileWriteSnapshot } from './functions/projectMarkdownFileWriteSnapshot';
 export { prepareMarkdownFileWrite, projectMarkdownFileEditText } from './orchestration/prepareMarkdownFileWrite';
