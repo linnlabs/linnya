@@ -43,7 +43,10 @@ export class WhisperAdapter implements ASRAdapter {
     filename: string,
     params: TranscriptionParams
   ): Promise<TranscriptionOutput> {
-    logger.info(`[WhisperAdapter] 开始转录: filename=${filename}, model=${this.config.route.endpoint_model_id}`);
+    logger.info('[WhisperAdapter] 开始转录', {
+      modelId: this.config.route.endpoint_model_id,
+      bytes: audioData.length,
+    });
 
     // 构建 FormData
     const formData = new FormData();
@@ -72,8 +75,6 @@ export class WhisperAdapter implements ASRAdapter {
     // 构建 URL
     const baseUrl = `${this.config.route.base_url}/`;
     const url = new URL('audio/transcriptions', baseUrl).toString();
-
-    console.debug(`[WhisperAdapter] 调用 API: ${url}`);
 
     // 发送请求
     const response = await fetch(url, {

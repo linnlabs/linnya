@@ -12,6 +12,7 @@ import { createDiagnosticOutputWorker } from './diagnosticOutputWorker';
 import { v4 as uuidv4 } from 'uuid';
 
 import { Logger } from '../../shared/logger';
+import { describeUnexpectedError } from '../../shared/logging';
 import type {
   AudioProcessingWorkerInput,
   AudioProcessingWorkerOutput,
@@ -51,7 +52,7 @@ export class AudioProcessingQueue extends EventEmitter {
 
     this.workerScript = workerScript;
     this.isInitialized = true;
-    logger.info('音频处理队列初始化完成', { workerScript });
+    logger.info('音频处理队列初始化完成');
   }
 
   /**
@@ -67,7 +68,7 @@ export class AudioProcessingQueue extends EventEmitter {
     const workerScript = this.workerScript;
     const taskId = `audio_${uuidv4()}`;
     const emitter = new EventEmitter();
-    logger.info(`开始音频流式处理任务: ${taskId}, 文件: ${request.filePath}`);
+    logger.info('开始音频流式处理任务', { taskId });
 
     const launch = setImmediate(() => {
       this.pendingLaunches.delete(launch);
@@ -124,7 +125,7 @@ export class AudioProcessingQueue extends EventEmitter {
       worker.on('error', (error: Error) => {
         if (controller.signal.aborted || owned.failurePublished) return;
         owned.failurePublished = true;
-        logger.error(`音频处理 Worker 错误: ${owned.id}`, error);
+        logger.error('音频处理 Worker 错误', { taskId: owned.id, error: describeUnexpectedError(error) });
         owned.emitter.emit('error', error);
       });
       worker.on('exit', (code: number) => {
@@ -134,7 +135,7 @@ export class AudioProcessingQueue extends EventEmitter {
         if (code !== 0 && !owned.completed && !owned.failurePublished) {
           owned.failurePublished = true;
           const error = new Error(`音频处理 Worker 异常退出，退出码: ${code}`);
-          logger.error(`音频处理 Worker 退出: ${owned.id}`, error);
+          logger.error('音频处理 Worker 退出', { taskId: owned.id, error: describeUnexpectedError(error) });
           owned.emitter.emit('error', error);
         } else if (code !== 0 && owned.completed) {
           logger.warn(`音频处理 Worker 在任务完成后以退出码 ${code} 结束: ${owned.id}`);
@@ -145,7 +146,7 @@ export class AudioProcessingQueue extends EventEmitter {
       worker.postMessage(request, [request.signal]);
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error(`创建音频处理 Worker 失败: ${input.taskId}`, errorMessage);
+      logger.error('创建音频处理 Worker 失败', { taskId: input.taskId, error: describeUnexpectedError(error) });
       input.emitter.emit('error', new Error(`创建音频处理 Worker 失败: ${errorMessage}`));
     }
   }
@@ -178,7 +179,7 @@ export class AudioProcessingQueue extends EventEmitter {
       case 'failed': {
         owned.failurePublished = true;
         const error = new Error(message.error || '音频处理失败');
-        logger.error(`音频处理任务失败: ${owned.id}`, error);
+        logger.error('音频处理任务失败', { taskId: owned.id, error: describeUnexpectedError(error) });
         owned.emitter.emit('error', error);
       }
     }

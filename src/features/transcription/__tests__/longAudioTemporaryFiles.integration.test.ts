@@ -2,10 +2,14 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inspect } from 'node:util';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { modelCatalog, type ModelConfig } from 'src/domains/model-catalog';
+import { Logger } from 'src/shared/logger';
 import { queueManager } from '../../../infra/task-queue/queues';
 import type { TranscriptionPort } from '../definitions/transcriptionPort';
 import { LongAudioTranscriptionService } from '../longAudioTranscriptionService';
+import { TranscriptionEngine } from '../orchestration/transcriptionEngine';
 
 // 0.12 秒的合成 440 Hz WebM/Opus，无需麦克风、网络或外部编码工具。
 const tone = await readFile(new URL('./fixtures/tone.webm', import.meta.url));
@@ -94,5 +98,67 @@ describe('长录音转写请求的文件归属', () => {
     expect(transcribe).toHaveBeenCalledOnce();
     expect(await readdir(root)).toEqual(['recording.webm']);
     expect(await readFile(original)).toEqual(tone);
+  });
+
+  it('转写成功和识别端报错都不把文件名、临时目录、转写文字或供应商错误原文写进日志', async () => {
+    const transcript = '私密转写正文';
+    const vendorError = 'vendor-secret-error';
+    const model: ModelConfig = {
+      id: 'speech',
+      model_name: 'upstream',
+      display_name: 'Fixture Speech',
+      description: '',
+      catalog_source: 'default',
+      ui_visibility: [],
+      capabilities: ['audio_transcription'],
+      transcription_route: {
+        endpoint_id: 'fixture',
+        endpoint_model_id: 'upstream',
+        base_url: 'https://provider.invalid/v1',
+        api_surface: 'openai_audio_transcriptions',
+        capability_id: 'host:openai-audio-transcriptions',
+        auth_profile: 'bearer',
+      },
+    };
+    vi.spyOn(modelCatalog, 'initialize').mockResolvedValue();
+    vi.spyOn(modelCatalog, 'getModel').mockReturnValue(model);
+    vi.spyOn(modelCatalog, 'resolveCredential').mockReturnValue('fixture-secret');
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+    const loggerSpies = (['debug', 'info', 'warn', 'error'] as const)
+      .map(level => vi.spyOn(Logger.prototype, level));
+    const stderr = vi.spyOn(process.stderr, 'write');
+    const engine = new TranscriptionEngine({
+      meter: (_call, request) => request(),
+      resolveDefaultModelId: () => 'speech',
+    });
+    const service = new LongAudioTranscriptionService(engine);
+    const options = {
+      modelId: 'speech',
+      tempDir: root,
+      segmentationParams: { segmentThresholdS: 0.04, maxSegmentThresholdS: 0.05, overlapS: 0 },
+    };
+    try {
+      fetchMock.mockImplementation(async () => Response.json({ text: transcript }));
+      await service.transcribe(original, options);
+      fetchMock.mockImplementation(async () =>
+        new Response(vendorError, { status: 503, statusText: vendorError }));
+      await expect(service.transcribe(original, options)).rejects.toThrow();
+
+      const workerOutput = stderr.mock.calls.map(call => String(call[0])).join('');
+      const logs = inspect(
+        [loggerSpies.map(spy => spy.mock.calls), workerOutput],
+        { depth: null, maxStringLength: null },
+      );
+      expect(logs).toContain('speech');
+      expect(logs).toContain('TranscriptionProviderError');
+      for (const secret of ['recording.webm', root, transcript, vendorError]) {
+        expect(logs).not.toContain(secret);
+      }
+    } finally {
+      stderr.mockRestore();
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
   });
 });

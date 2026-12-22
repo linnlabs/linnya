@@ -9,7 +9,7 @@
 ```text
 src/features/transcription/
 ├── adapters/                 # ASR 供应商协议实现与 typed capability registry
-├── audio-preprocessing/      # 解码、重采样、切分与 VAD
+├── audio-preprocessing/      # 解码、重采样与切分编排
 ├── definitions/              # feature 公共合同与稳定错误
 ├── functions/                # 供应商响应校验、格式化、合并与去重规则
 ├── orchestration/            # 选模、配置投影与 ASR 调用编排
@@ -30,14 +30,14 @@ src/features/transcription/
 | `adapters/` | 单一 ASR surface 的请求、响应校验和认证传输 | 猜测模型协议、默认选模、业务 fallback |
 | `transcriptionService` | 短音频请求参数和展示格式编排 | 读取 Model Catalog、识别 Provider |
 | `longAudioTranscriptionService` | 预处理、逐段调用 port、合并、进度和临时文件生命周期 | 供应商协议与默认选模 |
-| `audio-preprocessing/` | 音频解码、重采样、VAD 与重叠切分 | ASR 请求和文本规则 |
+| `audio-preprocessing/` | 音频解码、重采样与切分编排 | ASR 请求和文本规则 |
 | 合并/去重 functions | 片段重叠、时间戳和 ASR 幻觉处理 | 网络调用和状态持久化 |
 
 依赖方向固定为：route / app composition → service / orchestration → `TranscriptionPort` / pure functions → adapter。adapter 可以消费 feature definitions，但 definitions 不得反向依赖 adapter 或 Model Catalog。
 
 ## 模型与协议
 
-- 默认模型由 `TRANSCRIPTION_MODEL_POLICY` 按 `audio_transcription` capability 选择，只有 orchestration 可以访问这一策略。
+- 默认模型由宿主构造 `TranscriptionEngine` 时传入的 `resolveDefaultModelId` 提供；宿主实现用 `TRANSCRIPTION_MODEL_POLICY` 按 `audio_transcription` capability 选择，feature 自身不访问 `agent-registry`。
 - 模型必须显式声明 Transcription domain 的 `transcription_route`。当前允许 `host:openai-audio-transcriptions` 与 `host:dashscope-qwen-asr`；未知或缺失 route 直接失败。
 - `@app/schemas/transcription` 是跨端 route 的唯一 owner。Model Catalog 校验模型身份，用户端点边界校验 base identity，协议 registry 只按 `capability_id` 分派。
 - 禁止根据 `model_name`、`provider`、顶层通用地址或通用 `adapter` 猜转写协议。
@@ -76,7 +76,7 @@ Qwen 与 OpenAI 当前协议依据分别见[阿里云 Qwen-ASR API](https://help
 - 业务规则放在 `functions/`，多步骤和副作用放在 `orchestration/`，类型与错误放在 `definitions/`。
 - adapter 不决定重试、切模型或业务降级。调用次数与失败策略由业务编排显式拥有。
 - 不使用 `any` 或类型断言处理供应商响应；`response.json()` 必须作为 `unknown` 校验。
-- 日志只能包含阶段、模型 ID、文件大小和安全错误上下文，不得输出音频 base64、API key 或完整供应商错误 body。
+- 日志只能包含阶段、模型 ID、字节数、时长、片段数、字符数、错误的类型和稳定错误码；不得输出文件名、路径、转写文字、错误原文、音频 base64、API key 或完整供应商错误 body。
 - 修改默认模型时，同步更新显式 adapter、capability、环境变量名和 Model Catalog 测试。
 
 ## 测试门禁
@@ -86,7 +86,7 @@ Qwen 与 OpenAI 当前协议依据分别见[阿里云 Qwen-ASR API](https://help
 - typed route identity、model/base 一致性与未知 capability fail-closed；
 - 官方 Provider 响应投影和未知响应拒绝；
 - `TranscriptionService` 经窄 port 的参数与结果流转；
-- VAD/重叠切分、长音频合并和格式化；
+- 重叠切分、长音频合并和格式化；
 - Backend/Main build 与生产 import 审计。
 
 受控 HTTP E2E 应验证实际 URL、请求格式、认证、单次调用和结果投影，但不得依赖真实账户密钥。正式安装包验证属于桌面发行门禁，不阻断纯 TypeScript ASR 边界迁移。
@@ -94,4 +94,3 @@ Qwen 与 OpenAI 当前协议依据分别见[阿里云 Qwen-ASR API](https://help
 ## 已知限制
 
 - 文本幻觉去重已禁止把英文词内双写字母和中文正常叠字当作单字符模式；原有 5 个文本损坏回归已修复，完整 Transcription 测试集为 42 项通过。后续调整模式边界时必须同时覆盖中英文正常文本和多字符幻觉。
-- `returnAudioData` 不适用于当前流式文件 worker；长音频主链只消费 worker 生成的片段文件。若产品需要内存 PCM 输出，应增加独立能力和内存预算，不能把流式 worker 结果伪装成完整 buffer。

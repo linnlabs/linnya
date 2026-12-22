@@ -4,7 +4,8 @@ import {
   type TextGenerationResult,
 } from 'src/domains/model-inference';
 import { INFERENCE_ADMISSION_ERROR_CODES as admission } from '../../../definitions/inferenceAdmissionError';
-import { describeUnexpectedError, UNCLASSIFIED_FAILURE_CODE } from '../../../../token-accounting';
+import { describeUnexpectedError } from 'src/shared/logging';
+import { UNCLASSIFIED_FAILURE_CODE } from '../../../../token-accounting';
 import type { TextGenerationAttemptFailure } from '../definitions/textGenerationAttempt';
 
 /** 用户改模型设置就能解决的准入拒绝。 */

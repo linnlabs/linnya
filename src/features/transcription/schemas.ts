@@ -10,16 +10,6 @@
 import { z } from 'zod';
 
 /**
- * 转录请求模型
- */
-export const TranscriptionRequestSchema = z.object({
-  /**
-   * 要转录的音频文件的完整本地路径
-   */
-  filePath: z.string().describe('要转录的音频文件的完整本地路径')
-});
-
-/**
  * 转录响应模型
  */
 export const TranscriptionResponseSchema = z.object({
@@ -54,23 +44,6 @@ export const TranscriptionOptionsSchema = z.object({
   temperature: z.number().min(0).max(1).optional().describe('采样温度')
 });
 
-/**
- * 流式转录响应模型
- */
-export const TranscriptionStreamChunkSchema = z.object({
-  /**
-   * 当前转录片段
-   */
-  text: z.string().describe('当前转录片段'),
-
-  /**
-   * 是否是最终片段
-   */
-  isFinal: z.boolean().optional().describe('是否是最终片段')
-});
-
 // 导出类型
-export type TranscriptionRequest = z.infer<typeof TranscriptionRequestSchema>;
 export type TranscriptionResponse = z.infer<typeof TranscriptionResponseSchema>;
 export type TranscriptionOptions = z.infer<typeof TranscriptionOptionsSchema>;
-export type TranscriptionStreamChunk = z.infer<typeof TranscriptionStreamChunkSchema>;

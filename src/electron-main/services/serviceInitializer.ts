@@ -34,9 +34,7 @@ import {
   bootstrapBuiltinPluginLifecycle,
   syncRegisteredBackendPluginRuntimeResources,
 } from '../../app-hosts/linnya/plugin-registry/builtin';
-import { createMeteredDocumentOcrPort } from 'src/app-hosts/linnya/adapters/document-ocr';
 import { createMeteredTranscriptionPort } from 'src/app-hosts/linnya/adapters/transcription';
-import type { DocumentOcrPort } from 'src/domains/document-ocr';
 import type { QueueWorkerRuntime } from 'src/infra/task-queue/definitions/queueWorkerRuntime';
 import type { RuntimePathRoots } from 'src/shared/runtime-paths';
 /**
@@ -46,7 +44,6 @@ export interface InitializedServices {
   transcriptionService: TranscriptionService;
   databaseService: DatabaseService;
   schemaWorker: Pick<ReturnType<typeof createSchemaWorker>, 'stop' | 'hasActiveWork'>;
-  documentOcr: DocumentOcrPort;
   /** 本次启动停掉的能力；为空表示全部启动成功。 */
   capabilityFailures: readonly StartupCapabilityFailure[];
 }
@@ -124,7 +121,6 @@ export class ServiceInitializer {
       // 步骤3：初始化产品模型目录（能力：失败时模型相关入口说明原因，不覆写已有配置）
       await runCapabilityStep('models', () => this.initializeModelCatalog());
 
-      const documentOcr = createMeteredDocumentOcrPort(databaseService.getDb());
       // 模型 Host 已就绪后才激活插件。知识库 activation 不请求模型或启动向量服务。
       await syncRegisteredBackendPluginRuntimeResources();
       this.startupMaintenance = scheduleStartupMaintenanceOnce({ databaseService });
@@ -149,7 +145,6 @@ export class ServiceInitializer {
         transcriptionService,
         schemaWorker: createSchemaWorker(databaseService.getDb(), this.queueWorkerRuntime.semanticSchemaScriptPath),
         databaseService,
-        documentOcr,
         capabilityFailures: Object.freeze([...capabilityFailures]),
       };
     } catch (error) {

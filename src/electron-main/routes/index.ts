@@ -52,7 +52,6 @@ import { createHealthRouter, type ServiceStatus } from './healthRouter';
 import { createPluginMultipartUploadRouter } from './pluginMultipartUpload';
 import { listRegisteredBackendPluginUploadPlugins } from '../../app-hosts/linnya/plugin-registry/builtin';
 import { createHistoricalCitationSnapshotRouter } from './historicalCitationSnapshotRouter';
-import type { DocumentOcrPort } from 'src/domains/document-ocr';
 import { createProviderOutboundDebugRouter } from './providerOutboundDebugRouter';
 import { createScheduledTaskClockDebugRouter } from './scheduledTaskClockDebugRouter';
 import { createDesktopScheduledTaskClock } from 'src/app-hosts/linnya/adapters/scheduled-tasks/createDesktopScheduledTaskClock';
@@ -281,7 +280,6 @@ export interface RouteDependencies {
   readonly commandApprovalControl: CommandApprovalControlEndpointPort;
   readonly externalCommandApproval: ExternalCommandApprovalPort;
   transcriptionService?: TranscriptionService;
-  documentOcr: DocumentOcrPort;
   /** 本次启动停掉的能力；对应入口返回不可用和原因，其余路由照常挂载。 */
   readonly startupCapabilityFailures: readonly StartupCapabilityFailure[];
   readonly backendBootstrap: BackendBootstrapFacts;

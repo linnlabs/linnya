@@ -19,8 +19,6 @@ export {
   formatTranscriptionResult,
   formatSegment,
   formatTimestamp,
-  mergeFormattedResults,
-  validateFormattedResult,
   type FormattedSegment,
   type FormattedTranscriptionResult,
   type RawASRSegment,

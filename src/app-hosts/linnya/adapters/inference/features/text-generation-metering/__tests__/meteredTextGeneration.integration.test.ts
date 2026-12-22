@@ -146,4 +146,18 @@ describe('解析器与插件的文字请求由 Host 记用量', () => {
     expect(ai.getCalls()).toHaveLength(1);
     expect(totals()).toMatchObject([{ purpose: 'unspecified', calls: 1, successes: 1, input_tokens: 10 }]);
   });
+
+  it('不合格的 purpose 被拒绝时不把原文写进日志，也不记用量', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+    const invalidPurpose = '用户的私密用途';
+    await expect(getPluginInferencePort().textGeneration.generate({
+      purpose: invalidPurpose, modelId, messages: [{ role: 'system', content: '摘要' }],
+    })).rejects.toMatchObject({ code: 'invalid_request' });
+
+    expect(totals()).toEqual([]);
+    const logged = inspect(warn.mock.calls, { depth: null, maxStringLength: null });
+    expect(logged).toContain('invalid_request');
+    expect(logged).not.toContain(invalidPurpose);
+    expect(logged).not.toContain(modelId);
+  });
 });

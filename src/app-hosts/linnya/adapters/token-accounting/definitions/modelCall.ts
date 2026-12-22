@@ -1,5 +1,8 @@
 import type { CanonicalLlmUsage } from '@linnlabs/linnkit/contracts';
 
+/** 未归类异常统一用这个错误码，写账失败也在其中。 */
+export const UNCLASSIFIED_FAILURE_CODE = 'generation_failed';
+
 /** 一次模型请求的结算事实。不含输入、输出或原始异常，可以直接写日志。 */
 export interface ModelCall {
   readonly purpose: string;

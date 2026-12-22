@@ -78,9 +78,6 @@ export async function initializeAppServerBackend(
     try {
       const apiServer = runtimeOwner.getApiServer();
       const services = runtimeOwner.getServices();
-      if (!services.documentOcr) {
-        throw new Error('路由配置失败：DocumentOcrPort 未初始化');
-      }
       const routeDependencies: RouteDependencies = {
         scheduledTaskSchedulerLifecycleRegistration: {
           register: (tasks, lifecycle) => runtimeOwner.registerScheduledTasks(tasks, lifecycle),
@@ -96,7 +93,6 @@ export async function initializeAppServerBackend(
         commandApprovalControl: hostDependencies.commandApprovalControl,
         externalCommandApproval: hostDependencies.externalCommandApproval,
         transcriptionService: services.transcriptionService || undefined,
-        documentOcr: services.documentOcr,
         startupCapabilityFailures: runtimeOwner.getStartupCapabilityFailures(),
         backendBootstrap: hostDependencies.bootstrap,
         externalAuthorizationBrowser: hostDependencies.externalAuthorizationBrowser,

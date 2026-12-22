@@ -787,44 +787,14 @@
       "count": 1
     }
   },
-  "src/features/transcription/audio-preprocessing/audioLoader.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
-  "src/features/transcription/audio-preprocessing/audioSaver.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/features/transcription/audio-preprocessing/vadProcessor.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/features/transcription/audio-preprocessing/vadProcessor.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/features/transcription/longAudioTranscriptionService.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
   },
-  "src/features/transcription/routes/transcriptionRouter.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/features/transcription/transcriptionMerger.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "src/features/transcription/transcriptionService.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "src/features/transcription/utils/textDeduplicator.ts": {
