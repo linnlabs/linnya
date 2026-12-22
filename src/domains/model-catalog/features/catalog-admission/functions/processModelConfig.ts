@@ -8,8 +8,6 @@
 import type {
   ModelConfig,
   ModelTokenPricing,
-  ModelTokenRoute,
-  TokenRouteCapabilities,
 } from '../../../definitions/modelCatalog';
 import type { ModelReasoningResolver } from '../../../definitions/modelReasoningResolver';
 import { resolveModelReasoningConfig } from './resolveModelReasoningConfig';
@@ -55,50 +53,6 @@ function readCatalogSource(value: unknown): ModelConfig['catalog_source'] {
 
 function readNonNegativeNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
-}
-
-function readBoolean(value: unknown): boolean | undefined {
-  return typeof value === 'boolean' ? value : undefined;
-}
-
-function readTokenRouteCapabilities(value: unknown): TokenRouteCapabilities | undefined {
-  const raw = asRecord(value);
-  if (!raw) return undefined;
-
-  const capabilities: TokenRouteCapabilities = {
-    supportsRemoteTokenCount: readBoolean(raw.supportsRemoteTokenCount),
-    supportsResponseUsage: readBoolean(raw.supportsResponseUsage),
-    supportsCachedInputBilling: readBoolean(raw.supportsCachedInputBilling),
-    supportsReasoningTokens: readBoolean(raw.supportsReasoningTokens),
-  };
-
-  return Object.values(capabilities).some(value => value !== undefined) ? capabilities : undefined;
-}
-
-function readTokenRoute(value: unknown): ModelTokenRoute | undefined {
-  const raw = asRecord(value);
-  if (!raw) return undefined;
-
-  const capabilityId = readString(raw.capabilityId).trim();
-  const modelId = readString(raw.modelId).trim();
-  if (!capabilityId || !modelId) {
-    throw new ModelAdmissionError(
-      'invalid_structure',
-      '[ModelConfigProcessor] token_route.capabilityId 与 token_route.modelId 必须为非空字符串。'
-    );
-  }
-
-  const baseURL = readString(raw.baseURL).trim() || undefined;
-  const endpointModelId = readString(raw.endpointModelId).trim() || undefined;
-  const capabilities = readTokenRouteCapabilities(raw.capabilities);
-
-  return {
-    capabilityId,
-    ...(baseURL ? { baseURL } : {}),
-    modelId,
-    ...(endpointModelId ? { endpointModelId } : {}),
-    ...(capabilities ? { capabilities } : {}),
-  };
 }
 
 function readTokenPricing(value: unknown): ModelTokenPricing | undefined {
@@ -240,7 +194,6 @@ export function processModelConfig(args: {
     document_ocr_route: documentOcrRoute,
     transcription_route: transcriptionRoute,
     billing_mode: billingMode,
-    token_route: readTokenRoute(modelData.token_route),
     token_pricing: readTokenPricing(modelData.token_pricing),
     enable_client_retry: enableClientRetry,
     image_generation: imageGeneration,

@@ -73,7 +73,6 @@ function readModelBinding(modelId: string): SerializableJsonRecord {
   return serializeConfiguration({
     id: model.id,
     inferenceRoute: model.inference_route,
-    tokenRoute: model.token_route,
     tokenPricing: model.token_pricing,
     reasoning: model.reasoning,
     billingMode: model.billing_mode,

@@ -8,7 +8,6 @@ import type {
   TokenLedgerAggregate,
   TokenLedgerEntry,
   TokenPricing,
-  TokenRoute,
 } from '@linnlabs/linnkit/contracts';
 import { computeActualCostUsd } from '../functions/computeActualCostUsd';
 import { defaultResolveTokenAccounting, type ModelTokenAccountingResolver } from './resolveTokenAccounting';
@@ -84,7 +83,7 @@ export class LinnyaRunCostCollector implements RunCostCollector {
       const metadata = this.resolveTokenAccounting(event.modelId);
       const ledgerEntry =
         event.tokenLedgerEntry ??
-        this.createLedgerEntry(runId, event, usage, metadata?.route, bucket);
+        this.createLedgerEntry(runId, event, usage, bucket);
       appendLedgerEntry(bucket, ledgerEntry);
       this.recordCost(bucket, usage, metadata?.pricing);
     } else bucket.unknownActualCostCount += 1;
@@ -288,7 +287,6 @@ export class LinnyaRunCostCollector implements RunCostCollector {
     runId: string,
     event: Extract<TelemetryEvent, { kind: 'llm_call' }>,
     usage: CanonicalLlmUsage,
-    route: TokenRoute | undefined,
     bucket: RunCostAccumulator
   ): LlmUsageTokenLedgerEntry {
     bucket.tokenLedgerSequence += 1;
@@ -299,7 +297,6 @@ export class LinnyaRunCostCollector implements RunCostCollector {
       ...(event.scope.conversationId ? { conversationId: event.scope.conversationId } : {}),
       ...(event.scope.turnId ? { turnId: event.scope.turnId } : {}),
       ...(event.scope.stepId ? { stepId: event.scope.stepId } : {}),
-      ...(route ? { route } : {}),
       modelId: event.modelId,
       usage,
     });
@@ -338,7 +335,6 @@ export class LinnyaRunCostCollector implements RunCostCollector {
       ...(event.scope.conversationId ? { conversationId: event.scope.conversationId } : {}),
       ...(event.scope.turnId ? { turnId: event.scope.turnId } : {}),
       ...(event.scope.stepId ? { stepId: event.scope.stepId } : {}),
-      ...(event.tokenEstimate.route ? { route: event.tokenEstimate.route } : {}),
       components,
     });
   }

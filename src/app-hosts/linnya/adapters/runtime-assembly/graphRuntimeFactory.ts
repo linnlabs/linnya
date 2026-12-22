@@ -5,16 +5,13 @@ import type {
   CanonicalInferencePort,
   LlmImageInputEstimatorPort,
   LlmInputMaterializerPort,
-  TokenCounterPort,
   TokenizerPort,
 } from '@linnlabs/linnkit/ports';
 import { defaultToolRuntimePort } from 'src/app-hosts/linnya/adapters/tools/defaultPorts';
 import { LLM_FALLBACK_CHAT_MODEL_PREFERRED_ORDER } from 'src/app-hosts/linnya/agent-registry/system/llm_fallback';
 import { createDefaultGraphExecutorContextBuilder } from 'src/app-hosts/linnya/adapters/context-injection/defaultGraphExecutorContextBuilder';
-import type { LinnyaTokenCalibrationCollector } from 'src/app-hosts/linnya/adapters/token-accounting';
 import { defaultModelCatalog } from './modelCatalog';
 import { defaultModelRoutingPolicy } from 'src/app-hosts/linnya/adapters/model-routing-policy';
-import { createDefaultLinnyaTokenCounter } from 'src/app-hosts/linnya/adapters/token-accounting';
 import { defaultImageInputProcessingProfileRegistry } from 'src/app-hosts/linnya/adapters/llm-input-materialization';
 import { createDefaultHostInferencePort } from 'src/app-hosts/linnya/adapters/inference';
 import { defaultTokenizerPort } from './defaultTokenizerPort';
@@ -54,9 +51,7 @@ export interface DefaultGraphRuntimeOverrides {
    * 否则预算估算和 telemetry 本地估算会产生两套口径。
    */
   tokenizer?: TokenizerPort;
-  tokenCounter?: TokenCounterPort;
   llmImageInputEstimator?: LlmImageInputEstimatorPort;
-  tokenCalibrationCollector?: LinnyaTokenCalibrationCollector;
   llmInputMaterializer?: LlmInputMaterializerPort;
   /** 模型开始流式输出工具调用时的轻量旁路通知（不得影响推理主链）。 */
   onToolCallStart?: (toolName: string) => void;
@@ -138,20 +133,15 @@ export function createDefaultGraphRuntimeDependencies(
     });
   // Context Manager 与 Graph 必须用同一个估算器，不能让其中一侧退回框架默认实现。
   const tokenizer = overrides.tokenizer ?? defaultTokenizerPort;
-  const tokenCounter = overrides.tokenCounter ?? createDefaultLinnyaTokenCounter();
   const contextBuilder: graph.GraphExecutorContextBuilder =
     overrides.contextBuilder ??
     createDefaultGraphExecutorContextBuilder({
       toolManager: overrides.toolManager,
       tokenizer,
-      tokenCounter,
       imageInputEstimator:
         overrides.llmImageInputEstimator ?? defaultImageInputProcessingProfileRegistry,
-      tokenCalibrationCollector: overrides.tokenCalibrationCollector,
       resolveModelInferenceRoute:
         modelId => modelCatalog.getModelById(modelId)?.inference_route,
-      resolveTokenRoute:
-        modelId => modelCatalog.getModelById(modelId)?.token_route,
     });
 
   return {
@@ -163,8 +153,6 @@ export function createDefaultGraphRuntimeDependencies(
     telemetryPort: overrides.telemetryPort,
     auditPort: overrides.auditPort,
     tokenizer,
-    tokenCounter,
-    resolveTokenRoute: modelId => modelCatalog.getModelById(modelId)?.token_route,
   };
 }
 

@@ -43,7 +43,7 @@ Host 重建后恢复旧 run 仍须通过正式 runtime compatibility 校验，�
 
 - `telemetryPort`：供 graph_node / run_lifecycle / llm_call / context_build / context_compaction / tool_call 事件写入宿主 sink
 - `auditPort`：供 model.select / model.fallback / context.manager / tool / wait_user 等决策写入审计账本
-- `tokenizer` / `tokenCounter`：统一 context 预算估算、LLM telemetry 本地估算和 token ledger
+- `tokenizer`：统一 context 预算估算、LLM telemetry 本地估算和 token ledger
 
 中文备注：可观察性是显式依赖注入，不是全局 recorder。需要扩展落点时，优先包一层 Port adapter。
 
@@ -58,6 +58,11 @@ Host 重建后恢复旧 run 仍须通过正式 runtime compatibility 校验，�
   实际用量的差距通常更大。
 - 单篇中英文文档、代码和 JSON 九成相差在 10% 以内；日文、韩文和俄文合计相差在 2% 以内，德文等部分欧洲语言相差 10% 到 16%。
 - base64 和连续相同字母会少算约四成，长分隔线会多算。它们在上下文里占比很小，没有单独处理。
+
+估算和各家模型实际用量的差距，由 Linnkit Graph 按真实用量抹平：每次成功调用后记下“真实输入量 ÷ 本地估算”，同一模型的下一次
+估算乘上这个比例。比例随 `run_execution_metrics.context_usage` 落库，下一次回复从历史恢复，换模型时不借用。Host 不收集样本，
+也不向服务商发计数请求，只需在构建上下文时转交 `calibrationCoefficient`。
+[跨回复与自动整理回归](../flow/__integration-tests__/flow.context-usage.scenario.integration.test.ts) 覆盖这条链路。
 
 估算是线性扫描，16 万 token 约 2 毫秒，所以没有缓存。权重要改时用同类语料重新拟合，并重新核对上面几项。
 

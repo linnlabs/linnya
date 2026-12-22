@@ -6,7 +6,7 @@ DOM 安装后等待 fonts 和图片 decode。图片必须经内容 provider 从�
 
 `measureBatch` 先安装同批各自宽度的DOM，再集中读取高度，避免每张卡交替写入和读取布局。结果按请求顺序返回标准 settled result；某张图片解码失败不阻断其他正文，取消仍中止整批。复杂正文默认一次至多32卡，短纯文字按既有像素/DOM预算可至64卡；移动时分别降为16/32卡，共享一个staging和paint流程。
 
-字体等待在本批DOM全部安装后只读取一次，再由每张卡独立等待自身图片与测高。Chromium150的[已完成字体ready getter](https://github.com/chromium/chromium/blob/150.0.7871.250/third_party/blink/renderer/core/css/font_face_set_document.cc#L117)仍可能同步更新样式和布局，逐卡读取会重复这项工作；该Promise只在当前批次共享，不能跨批缓存而漏掉后续DOM触发的新字体加载。空测量批不读取字体，仍复核取消；已开始的图片decode不可取消，settle后沿原信号拒绝整批。光栅页仍通过同一准备流程等待字体及图片后才paint与裁独立tile，不改变媒体协议、超时或画质。
+字体等待在本批DOM全部安装后只读取一次，再由每张卡独立等待自身图片与测高。Chromium156的[已完成字体ready getter](https://github.com/chromium/chromium/blob/156.0.8078.159/third_party/blink/renderer/core/css/font_face_set_document.cc#L127)仍可能同步更新样式和布局，逐卡读取会重复这项工作；该Promise只在当前批次共享，不能跨批缓存而漏掉后续DOM触发的新字体加载。空测量批不读取字体，仍复核取消；已开始的图片decode不可取消，settle后沿原信号拒绝整批。光栅页仍通过同一准备流程等待字体及图片后才paint与裁独立tile，不改变媒体协议、超时或画质。
 
 `createLatestRasterQueue` 串行使用 staging DOM，默认至多一个运行批次和 64 个待处理项。同一任务批次先集中入队再开始paint，避免500张卡先单独画1张；支持当前视口优先级重排与移动时缩小批次，不能突破已声明上限。同一 key 的旧任务被替换；已完成的旧结果也会释放。调用方取消离屏请求，并对 dropped 结果按当前可见需求重新调度，不保留无限积压。
 
@@ -18,7 +18,7 @@ DOM 安装后等待 fonts 和图片 decode。图片必须经内容 provider 从�
 
 `rasterizeBatch` 将同批可见片段装入最长边4096的 paint atlas，再通过独立 OffscreenCanvas 裁出每个 ImageBitmap，防止小碎片保留整页底图。队列的 executeBatch 仍只有一个运行批次；同批一张卡取消只释放它的结果，其他卡继续完成。销毁会中断 paint 等待。
 
-测高只安装与读取DOM；实例首次非空光栅请求才将staging canvas唯一转移到同placeholder的Offscreen atlas，不创建HTMLCanvas2D context。真实onpaint捕获直属viewport的ElementImage，在同身份的Offscreen2D重放；[Chromium150要求同canvas身份](https://github.com/chromium/chromium/blob/150.0.7871.250/third_party/blink/renderer/core/html/canvas/canvas_rendering_context.cc#L145)，不能把快照直接交任意独立tile或将Element直接交Offscreen。每页快照在全部裁片结束或失败/取消后显式close；已交付的独立bitmap仍由原消费者关闭，销毁staging只中断本实例并清空atlas backing。
+测高只安装与读取DOM；实例首次非空光栅请求才将staging canvas唯一转移到同placeholder的Offscreen atlas，不创建HTMLCanvas2D context。真实onpaint捕获直属viewport的ElementImage，在同身份的Offscreen2D重放；[Chromium156要求同canvas身份](https://github.com/chromium/chromium/blob/156.0.8078.159/third_party/blink/renderer/core/html/canvas/canvas_rendering_context.cc#L157)，不能把快照直接交任意独立tile或将Element直接交Offscreen。每页快照在全部裁片结束或失败/取消后显式close；已交付的独立bitmap仍由原消费者关闭，销毁staging只中断本实例并清空atlas backing。
 
 转移后HTML bitmap尺寸setter不可调用，当前输出尺寸由Offscreen backing拥有，HTML与viewport CSS仍保持原排版宽高。原生paint record按目的backing与CSS的比率重放，CTM保持identity，不再次乘DPR；快照width/height和异步placeholder intrinsic尺寸都不能代替实际atlas输出尺寸。CPU hint、画质、纹理/队列预算和paint超时不因这条路径改变；能力缺失仍明确失败，不保留旧光栅fallback。该路径避免HTMLCanvas2D自己的FinalizeFrame限流器，但placeholder仍会提交合成资源，不能据此承诺没有GPU等待。旧dev paint/context诊断中HTML2D draw和HTML intrinsic宽高不再代表atlas，采样新路径时须按实际Offscreen记录解释。
 

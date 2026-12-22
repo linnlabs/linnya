@@ -4,11 +4,11 @@
 
 ## 1. 正式运行时
 
-当前桌面基线为 Electron `43.8.1`：
+当前桌面基线为 Electron `45.8.2`，要求 macOS 13 或更高（Electron 44 起 Chromium 不再支持 macOS 12，`package.json` 的 `build.mac.minimumSystemVersion` 与此一致）：
 
 | Runtime | Node | Chromium / V8 | Module ABI | N-API |
 |---|---:|---:|---:|---:|
-| Electron 43.8.1 | 24.22.0 | 150 / 15.0 | 148 | 10 |
+| Electron 45.8.2 | 24.24.0 | 156 / 15.6 | 150 | 10 |
 | [独立后端 Node](../../config/headless-node-runtime.json) | 24.24.0 | V8 13.6 | 137 | 10 |
 | 开发 Node | 24.18.0 | 由本机 Node 决定 | 由本机 Node 决定 | 10 |
 
