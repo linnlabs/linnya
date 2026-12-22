@@ -64,7 +64,9 @@ function contentWidth(type: BaseColumnTypeId, settings: BaseColumnFormat | undef
         ? Math.max(BASE_GRID_DEFAULT_COLUMN_WIDTH, NUMBER_CORE_WIDTH + estimateCellTextWidth(affix))
         : BASE_GRID_DEFAULT_COLUMN_WIDTH;
     }
-    case 'datetime': {
+    case 'datetime':
+    case 'created_time':
+    case 'modified_time': {
       const longDate = settings?.dateFormat === 'long' || settings?.dateFormat === 'relative';
       const twelveHour = settings?.timeFormat === '12h';
       return (
@@ -115,6 +117,7 @@ function contentWidth(type: BaseColumnTypeId, settings: BaseColumnFormat | undef
     case 'relation':
     case 'image':
     case 'assignee':
+    case 'modified_by':
     case 'currency':
       return BASE_GRID_DEFAULT_COLUMN_WIDTH;
   }

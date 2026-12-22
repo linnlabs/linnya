@@ -2,6 +2,7 @@ import type { JsonValue } from '@app/schemas';
 import type { SemanticRecordCondition } from '@app/schemas/semantic-field-values';
 import {
   BASE_COLUMN_QUERY_CAPABILITIES,
+  isSystemColumn,
   type BaseFilter,
   type BaseRelativeDateCondition,
   type BaseView,
@@ -27,7 +28,7 @@ function optionExists(column: BaseGridColumn, optionId: string): boolean {
 function canCarryFilterValue(column: BaseGridColumn): boolean {
   return (
     !column.readonly &&
-    column.type !== 'autonumber' &&
+    !isSystemColumn(column.type) &&
     !column.generation &&
     !column.unique
   );
@@ -93,7 +94,7 @@ function conditionCellValue(
 /**
  * 从视图筛选推出新建记录必然满足的单元格：
  * 只展开根 all、all 子组和只有一项的 any；其余 any 整组跳过。
- * 同一列被要求成不同值时整列不填；只读、自动编号、生成列和不允许重复的列不填。
+ * 同一列被要求成不同值时整列不填；只读列、系统列、生成列和不允许重复的列不填。
  */
 export function buildFilterNewRowCells(input: FilterNewRowCellsInput): Readonly<Record<string, JsonValue>> {
   if (!input.filter) return {};

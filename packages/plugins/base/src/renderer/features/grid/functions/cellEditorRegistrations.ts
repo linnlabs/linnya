@@ -453,6 +453,16 @@ export const recurrenceCellEditorRegistration: GridCellEditorRegistration = {
   parsePaste: parseStructuredPasteInput,
 };
 
+/**
+ * 系统写的时间按日期时间列的格式设置显示和复制，解析只给筛选用。
+ * 格子不能编辑、粘贴、填充或清空，按键也不进编辑，与自动编号相同。
+ */
+const systemTimeCellEditor = {
+  ...dateTimeCellEditorRegistration,
+  editable: false,
+  allowDirectType: false,
+} as const;
+
 export const DEFAULT_GRID_CELL_EDITOR_REGISTRY: GridCellEditorRegistry = {
   text: textCellEditorRegistration,
   number: numberCellEditorRegistration,
@@ -475,6 +485,9 @@ export const DEFAULT_GRID_CELL_EDITOR_REGISTRY: GridCellEditorRegistry = {
   rating: ratingCellEditorRegistration,
   autonumber: autonumberCellEditorRegistration,
   color: colorCellEditorRegistration,
+  created_time: { ...systemTimeCellEditor, typeId: 'created_time' },
+  modified_time: { ...systemTimeCellEditor, typeId: 'modified_time' },
+  modified_by: { ...assigneeCellEditorRegistration, typeId: 'modified_by', editable: false },
 };
 
 /**

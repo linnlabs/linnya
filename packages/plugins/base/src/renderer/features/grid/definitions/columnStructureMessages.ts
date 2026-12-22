@@ -46,6 +46,7 @@ export const COLUMN_STRUCTURE_MESSAGES_ZH = {
   'base.grid.columnTypeGroup.choice': '选项',
   'base.grid.columnTypeGroup.relation': '关联',
   'base.grid.columnTypeGroup.auto': '自动',
+  'base.grid.columnTypeGroup.system': '系统',
   'base.grid.optionDefault.todo': '待办',
   'base.grid.optionDefault.doing': '进行中',
   'base.grid.optionDefault.done': '已完成',
@@ -78,6 +79,9 @@ export const COLUMN_STRUCTURE_MESSAGES_ZH = {
   'base.grid.columnType.email': '邮箱',
   'base.grid.columnType.rating': '评分',
   'base.grid.columnType.autonumber': '自动编号',
+  'base.grid.columnType.created_time': '创建时间',
+  'base.grid.columnType.modified_time': '修改时间',
+  'base.grid.columnType.modified_by': '修改人',
   'base.grid.columnType.color': '颜色',
   'base.grid.column.format.currencyLabel': '币种',
   'base.grid.column.format.ratingMaxLabel': '评分上限',
@@ -86,6 +90,11 @@ export const COLUMN_STRUCTURE_MESSAGES_ZH = {
   'base.grid.column.format.digitsNone': '不补零',
   'base.grid.column.format.autonumberHint':
     '编号由系统在新增记录时分配，已有记录按创建时间编号；删除记录不回收编号，用户和 Agent 均不可修改。',
+  'base.grid.column.system.created_timeHint': '由系统在新增记录时写入，用户和 Agent 均不可修改。',
+  'base.grid.column.system.modified_timeHint':
+    '由系统在记录内容更改时写入，用户和 Agent 均不可修改。移动、领取、删除、恢复记录以及更改列设置不计为修改。',
+  'base.grid.column.system.modified_byHint':
+    '由系统在记录内容更改时写入最近的修改者，用户和 Agent 均不可修改。',
   'base.grid.optionCategory.none': '无类别',
   'base.grid.optionCategory.todo': '待办',
   'base.grid.optionCategory.doing': '进行中',
@@ -180,6 +189,7 @@ export const COLUMN_STRUCTURE_MESSAGES_EN: Readonly<
   'base.grid.columnTypeGroup.choice': 'Options',
   'base.grid.columnTypeGroup.relation': 'Relations',
   'base.grid.columnTypeGroup.auto': 'Automation',
+  'base.grid.columnTypeGroup.system': 'System',
   'base.grid.optionDefault.todo': 'To do',
   'base.grid.optionDefault.doing': 'In progress',
   'base.grid.optionDefault.done': 'Done',
@@ -214,6 +224,9 @@ export const COLUMN_STRUCTURE_MESSAGES_EN: Readonly<
   'base.grid.columnType.email': 'Email',
   'base.grid.columnType.rating': 'Rating',
   'base.grid.columnType.autonumber': 'Auto number',
+  'base.grid.columnType.created_time': 'Created time',
+  'base.grid.columnType.modified_time': 'Last modified',
+  'base.grid.columnType.modified_by': 'Last modified by',
   'base.grid.columnType.color': 'Color',
   'base.grid.column.format.currencyLabel': 'Currency',
   'base.grid.column.format.ratingMaxLabel': 'Maximum rating',
@@ -222,6 +235,12 @@ export const COLUMN_STRUCTURE_MESSAGES_EN: Readonly<
   'base.grid.column.format.digitsNone': 'No padding',
   'base.grid.column.format.autonumberHint':
     'Numbers are assigned when records are added; existing records are numbered by creation time. Numbers of deleted records are not reused, and users and agents cannot change them.',
+  'base.grid.column.system.created_timeHint':
+    'Set by the system when a record is added. Users and agents cannot change it.',
+  'base.grid.column.system.modified_timeHint':
+    'Set by the system when record content changes. Users and agents cannot change it. Moving, claiming, deleting or restoring records and changing column settings do not count.',
+  'base.grid.column.system.modified_byHint':
+    'Set by the system to whoever last changed the record content. Users and agents cannot change it.',
   'base.grid.optionCategory.none': 'No category',
   'base.grid.optionCategory.todo': 'To do',
   'base.grid.optionCategory.doing': 'In progress',

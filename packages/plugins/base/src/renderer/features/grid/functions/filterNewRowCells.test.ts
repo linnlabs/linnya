@@ -26,6 +26,8 @@ const columns: readonly BaseGridColumn[] = [
   { id: 'link', label: '关联', type: 'relation', width: 160 },
   { id: 'owner', label: '负责人', type: 'assignee', width: 140 },
   { id: 'code', label: '编号', type: 'autonumber', width: 120 },
+  { id: 'changed', label: '修改时间', type: 'modified_time', width: 160 },
+  { id: 'editor', label: '修改人', type: 'modified_by', width: 140 },
   { id: 'summary', label: '摘要', type: 'text', width: 160, readonly: true },
   { id: 'ai', label: '生成', type: 'text', width: 160, generation: {
     revision: 1,
@@ -200,7 +202,7 @@ describe('buildFilterNewRowCells', () => {
     })).toEqual({ status: 'st_todo', done: true });
   });
 
-  it('omits conflicting values for one column and protects readonly, generated, autonumber and unique columns', () => {
+  it('omits conflicting values for one column and protects readonly, generated, system and unique columns', () => {
     expect(buildFilterNewRowCells({
       filter: all([
         { kind: 'equals', fieldId: 'status', value: 'st_todo' },
@@ -208,6 +210,8 @@ describe('buildFilterNewRowCells', () => {
         { kind: 'equals', fieldId: 'title', value: 'A' },
         { kind: 'equals', fieldId: 'title', value: 'A' },
         { kind: 'equals', fieldId: 'code', value: 5 },
+        { kind: 'equals', fieldId: 'changed', value: '2026-12-01T00:00:00Z' },
+        { kind: 'actor_is', fieldId: 'editor', actor: { kind: 'user', id: 'local' } },
         { kind: 'equals', fieldId: 'summary', value: '摘要' },
         { kind: 'equals', fieldId: 'ai', value: 'AI' },
         { kind: 'equals', fieldId: 'serial', value: 'S-1' },

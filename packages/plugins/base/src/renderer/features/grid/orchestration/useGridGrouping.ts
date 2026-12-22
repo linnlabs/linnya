@@ -50,6 +50,8 @@ export interface GridGroupingOptions {
   readonly onLocalLayoutChange?: (previous: readonly GridGroupSection[], next: readonly GridGroupSection[]) => void;
   readonly onPublish?: () => void;
   readonly deferRefresh?: () => boolean;
+  /** 显示着随行内改动一起变的系统列。 */
+  readonly showsEditStamp?: () => boolean;
 }
 
 interface GroupWindow {
@@ -519,7 +521,9 @@ export function useGridGrouping(options: GridGroupingOptions) {
     if (!isGrouped.value || batch.length === 0) return;
 
     const hasDynamicCriteria =
-      options.sorts.value.length > 0 || countFilterConditions(options.filter.value) > 0;
+      options.sorts.value.length > 0 ||
+      countFilterConditions(options.filter.value) > 0 ||
+      options.showsEditStamp?.() === true;
     const hasUnconfirmedChange = batch.some(change => {
       if (hasDynamicCriteria) return true;
       for (const cache of active.value?.caches.values() ?? []) {

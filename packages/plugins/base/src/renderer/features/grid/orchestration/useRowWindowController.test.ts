@@ -64,6 +64,7 @@ describe('useRowWindowController', () => {
         prepareSelection: async () => () => true,
         onPublish: () => {},
         deferRefresh: () => false,
+        showsEditStamp: () => false,
       })
     );
     if (!controller) throw new Error('expected controller');

@@ -24,7 +24,7 @@ export type ColumnRule<T> = {
    * 读取时按存储原样显示，不能因此让整张表读不出来。
    */
   writeAccepts?: (value: T, column: BaseColumnContext) => boolean;
-  /** 只有系统能写的列（自动编号）：人和 Agent 的任何写入（含清空）都以这句说明拒绝。 */
+  /** 只有系统能写的列：人和 Agent 的任何写入（含清空）都以这句说明拒绝。 */
   systemOnly?: (column: BaseColumnContext) => string;
   empty?: (value: T) => boolean;
   text: (value: T, column: BaseColumnContext) => string;

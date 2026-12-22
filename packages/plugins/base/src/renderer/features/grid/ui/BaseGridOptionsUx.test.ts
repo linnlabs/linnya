@@ -222,7 +222,7 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
     }
   });
 
-  it('lists all column types in grouped searchable picker so tail options like recurrence can be clicked directly', async () => {
+  it('lists all column types in grouped searchable picker so tail options like system columns can be clicked directly', async () => {
     const typeChanges: string[] = [];
     const host = document.createElement('div');
     document.body.appendChild(host);
@@ -247,7 +247,7 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
       expect(trigger).not.toBeNull();
       trigger!.click();
 
-      // 菜单经 portal 挂到 body；“自动”组的末项周期排在“任务”组之前，同样可以直接点
+      // 菜单经 portal 挂到 body；“系统”组的末项修改人排在“任务”组之前，同样可以直接点
       const menu = await vi.waitFor(() => {
         const found = document.body.querySelector<HTMLElement>('[role="listbox"][aria-label="列类型"]');
         if (!found) throw new Error('列类型菜单未打开');
@@ -258,7 +258,7 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
       const taskStart = options.findIndex(item => item.textContent?.includes('任务状态'));
       options[taskStart - 1]!.click();
       await nextTick();
-      expect(typeChanges).toEqual(['recurrence']);
+      expect(typeChanges).toEqual(['modified_by']);
     } finally {
       app.unmount();
       host.remove();

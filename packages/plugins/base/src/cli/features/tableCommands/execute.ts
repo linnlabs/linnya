@@ -84,7 +84,7 @@ export async function executeBaseCommand(
       project,
       false,
       undefined,
-      recorder && (records => reviewedRecordPort(database, records, recorder))
+      recorder && (records => reviewedRecordPort(database, projectId, records, recorder))
     );
   context.signal.throwIfAborted();
   const cli = { db, project: projectId, conversationId: context.conversationId };

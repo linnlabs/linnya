@@ -6,7 +6,7 @@ import {
   fileLinkPath,
   parseFileLinkPath,
 } from '../../../../shared/features/fileLinks/fileLinkPaths';
-import { defineColumnType } from './defineColumnType';
+import { defineColumnType, type ColumnRule } from './defineColumnType';
 
 const id = z.string().regex(/\S/u);
 const relation = z.strictObject({
@@ -86,6 +86,22 @@ function recurrenceText({ schedule, nextAt }: z.infer<typeof recurrence>): strin
     : `${label}（下次 ${formatHistoryDateTime(nextAt, { locale: 'zh-CN' })}）`;
 }
 
+/** 执行者的读法，人员列和修改人共用。 */
+export const actorRule: ColumnRule<z.infer<typeof actor>> = {
+  schema: actor,
+  expected: '用户、Agent 或外部执行者',
+
+  text: ({ actor }) =>
+    actor.kind === 'external'
+      ? '外部 Agent'
+      : actor.kind === 'user' && actor.id === 'local'
+        ? '本机用户'
+        : `${actor.kind === 'user' ? '用户' : 'Agent'} ${actor.id}`,
+  // 负责人列不能在视图里排序（见列查询能力表）；这条规则只给行读回的 presentation.sortKey，
+  // 让命令行读者能把同一执行者的行排在一起。
+  sort: ({ actor }) => (actor.kind === 'external' ? 'external' : `${actor.kind}:${actor.id}`),
+};
+
 export const structuredColumns = {
   relation: defineColumnType('relation', {
     schema: relation,
@@ -119,20 +135,7 @@ export const structuredColumns = {
     // 与记录端口一致：按第一个文件的文件名折叠后排序。
     sort: value => (value.locators[0] ? fileLinkName(value.locators[0]).normalize('NFKC').toLowerCase() : null),
   }),
-  assignee: defineColumnType('assignee', {
-    schema: actor,
-    expected: '用户、Agent 或外部执行者',
-
-    text: ({ actor }) =>
-      actor.kind === 'external'
-        ? '外部 Agent'
-        : actor.kind === 'user' && actor.id === 'local'
-          ? '本机用户'
-          : `${actor.kind === 'user' ? '用户' : 'Agent'} ${actor.id}`,
-    // 负责人列不能在视图里排序（见列查询能力表）；这条规则只给行读回的 presentation.sortKey，
-    // 让命令行读者能把同一执行者的行排在一起。
-    sort: ({ actor }) => (actor.kind === 'external' ? 'external' : `${actor.kind}:${actor.id}`),
-  }),
+  assignee: defineColumnType('assignee', actorRule),
   recurrence: defineColumnType('recurrence', {
     schema: recurrence,
     expected: '有效的时间表及下次时刻',

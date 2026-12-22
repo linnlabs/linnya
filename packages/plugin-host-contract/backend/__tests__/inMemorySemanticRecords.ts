@@ -109,7 +109,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     for (const [index,row] of existing.entries()) {
       const entries = state.history.get(row.id) ?? [];
       const entry = kind === 'created_time' ? entries.find(item => item.action === 'create')
-        : entries.filter(item => item.action === 'create' || item.fieldIds.length > 0).at(-1);
+        : [...entries].reverse().find(item => item.action === 'create' || item.fieldIds.length > 0);
       const value = kind === 'sequence' ? index+1 : stampValue(kind, {
         at: entry?.at ?? Date.now(), by: entry?.actor ?? {kind:'user',agentId:null,rootAgentId:null},
       });

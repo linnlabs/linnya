@@ -1,5 +1,6 @@
 import { semanticInstantMillis } from '@app/schemas';
 import {
+  dateStorageOf,
   BASE_COLUMN_QUERY_CAPABILITIES,
   BASE_COLUMN_STORAGE,
   isNumberStorageColumn,
@@ -191,7 +192,7 @@ export function compileFilterDraftToCondition(
           condition: { kind: termKind, fieldId: column.id, value: parsed.value },
         };
       }
-      if (column.type === 'date') {
+      if (dateStorageOf(column.type) === 'date') {
         if (!draft.textValue.trim()) {
           return {
             ok: false,
@@ -212,7 +213,7 @@ export function compileFilterDraftToCondition(
           condition: { kind: termKind, fieldId: column.id, value: parsed.value },
         };
       }
-      if (column.type === 'datetime') {
+      if (dateStorageOf(column.type) === 'datetime') {
         if (!draft.textValue.trim()) {
           return {
             ok: false,
@@ -319,7 +320,7 @@ export function compileFilterDraftToCondition(
           condition: { kind: 'between', fieldId: column.id, min: minRes.value, max: maxRes.value },
         };
       }
-      if (column.type === 'date') {
+      if (dateStorageOf(column.type) === 'date') {
         if (!draft.minText.trim() || !draft.maxText.trim()) {
           return {
             ok: false,
@@ -355,7 +356,7 @@ export function compileFilterDraftToCondition(
           condition: { kind: 'between', fieldId: column.id, min: minRes.value, max: maxRes.value },
         };
       }
-      if (column.type === 'datetime') {
+      if (dateStorageOf(column.type) === 'datetime') {
         if (!draft.minText.trim() || !draft.maxText.trim()) {
           return {
             ok: false,

@@ -19,6 +19,7 @@ import {
   type ComputedRef,
 } from 'vue';
 import {
+  hasEditStampColumn,
   recordTableUndoStep,
   resolveCellEditorRegistration,
   useGridEditController,
@@ -496,7 +497,12 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
       return;
     }
     if (change.rowId === activeId) {
-      if (record.value && record.value.rowId === activeId && record.value.version >= change.version) {
+      if (
+        record.value &&
+        record.value.rowId === activeId &&
+        record.value.version >= change.version &&
+        !hasEditStampColumn(allFieldEntries.value.map(entry => entry.column))
+      ) {
         return;
       }
       void loadRecord(activeId, false);

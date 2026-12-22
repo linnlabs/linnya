@@ -516,6 +516,7 @@ export {
   supportsRelativeDateFilter,
   toRelativeDateOperator,
 } from './functions/gridViewQuery';
+export { hasEditStampColumn } from './functions/systemColumns';
 export type {
   GridConditionGroup,
   GridConditionKind,
