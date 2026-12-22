@@ -21,6 +21,7 @@ import type { BackendRendererRequestRegistryPort } from '../definitions/backendR
 import { createBackendRendererIpcStyleRegistrar } from './createBackendRendererIpcStyleRegistrar';
 import { registerPluginInvokeRequest } from './registerPluginInvokeRequest';
 import { registerDocumentHistoryRequests } from './registerDocumentHistoryRequests';
+import { registerDocumentCommentRequests } from './registerDocumentCommentRequests';
 import { registerDocumentReferenceRequests } from './registerDocumentReferenceRequests';
 import { registerMarkdownBlockExtractionRequests } from './registerMarkdownBlockExtractionRequests';
 import { registerDocumentPreviewRequests } from './registerDocumentPreviewRequests';
@@ -61,6 +62,7 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
   registerWorkspaceHandlers(input.runtimeOwner, ipc);
   registerProjectTrashRequests(input.registry, database, {publish: event => input.rendererIntegration.publishWorkspaceMutation(event)});
   registerDocumentHistoryRequests(database, input.registry);
+  registerDocumentCommentRequests(database, input.registry, { publish: event => input.rendererIntegration.publishWorkspaceMutation(event) });
   registerDocumentPreviewRequests(input.runtimeOwner, input.registry);
   registerDocumentReferenceRequests(input.runtimeOwner, input.registry);
   registerMarkdownBlockExtractionRequests(input.runtimeOwner, input.registry);

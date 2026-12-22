@@ -53,6 +53,16 @@ Core Header 自动提供统一 More 入口和面板。未启用或缺少贡献�
 - **模式与等价声明**：支持 `normalized`（默认，只比较语义或用户可见规范字段）与可选 `raw`；每次返回必须附带 `comparedScope` 与 `equivalenceNotice`，明确说明比较对象与被忽略项（例如内部锚点、几何排布、未提交 pending 修订）。
 - **有界摘要与身份脱敏**：可选 `domainSummary` 必须服从 `DocumentDiffDomainSummarySchema`（带 `kind`/`schemaVersion`/`truncated`/`totalItemCount`/`omittedItemCount` 及纯 JSON 载荷，总长不超过 64 KiB UTF-8），且在 `normalized` 与 `raw` 模式下都遵循 owner 既定脱敏规则（绝不把内部 `conversationId` 或 `runId` 泄漏进跨文档输出）。
 
+### 可选评论（comments）
+
+后端 hook 贡献 `comments`（[`DocumentCommentsCapability`](../../../packages/plugin-host-contract/backend/documentComments.ts)）后，这种文档就能写评论。插件只回答“这些编号现在叫什么、是什么文字、排在哪”：
+
+- 一次给全部编号，插件用一次查询读完，不逐个查整份文档；只读，不开事务。
+- 已经没有的、进了插件自己回收站的不返回，评论会写明内容已删除，恢复后自动接回。
+- `text` 给现在的全部文字，写评论和读取时都用它判断原文有没有改动。同样的内容每次要给出同样的文字。
+
+存储、权限、回复、撤回与通知由 Host 提供，插件不建评论表。完整规则见 [评论](../../../src/domains/comments/README.md)。
+
 ### 通用读写
 
 - **创建和写入必须走 enabled hook**。插件未启用或未安装时，宿主应报告「不支持/插件不可用」，不能保存错误格式。

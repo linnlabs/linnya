@@ -82,3 +82,16 @@
 
 在 `DocumentTypeBackendHook` 上声明 [`comments`](../../../packages/plugin-host-contract/backend/documentComments.ts)，回答“这些编号现在叫什么、是什么文字、排在哪”。
 不返回的编号就是已经没有了。没有声明的类型不能写评论，界面不出现入口，命令行说明原因。
+
+## 目录与验证
+
+- `definitions/commentStore.ts`：存放处接口。共用评论表与 Markdown 正文各实现一份，操作编排分不出差别。
+- `functions/commentPermissions.ts`：谁能做什么，只在这一处。
+- `functions/arrangeCommentThreads.ts`：对照现在的内容算状态、排先后。
+- `orchestration/createDocumentCommentOperations.ts`：`list` 与 `apply`，权限、编号和“有没有实际变化”在这里判断。
+- `infrastructure/sqlite/`：评论表与它的存放处。讨论和回复放一张表，因为操作只给一个编号，它可以是其中任意一条。
+- Host 装配：[按文档类型接上存放处](../../app-hosts/linnya/adapters/document-comments/createWorkspaceDocumentCommentOperations.ts)、[界面请求](../../app-hosts/linnya/adapters/backend-renderer-requests/orchestration/registerDocumentCommentRequests.ts)。
+
+```bash
+pnpm exec vitest run src/app-hosts/linnya/adapters/document-comments packages/schemas/src/document-comment-quote.test.ts
+```

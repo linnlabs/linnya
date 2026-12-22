@@ -15,6 +15,7 @@ import { createWorkspaceWriteTransaction } from '../../infra/sqlite/workspaceWri
  */
 
 import Database from 'better-sqlite3';
+import { getDocumentCommentSchemaProviders } from 'src/domains/comments';
 import { getDocumentReferenceSchemaProviders } from 'src/domains/document-references';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -86,6 +87,7 @@ export class DatabaseService {
     this.providers = [
       ...getWorkspaceSchemaProviders(),
       ...getDocumentReferenceSchemaProviders(),
+      ...getDocumentCommentSchemaProviders(),
       ...getAssetSchemaProviders(),
       ...getMarkdownSchemaProviders(),
       ...getActionLedgerSchemaProviders(),

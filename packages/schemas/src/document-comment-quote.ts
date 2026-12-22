@@ -189,3 +189,15 @@ export function locateDocumentCommentQuote(
   const end = locateEnd(readBlock, quote, quote.end, start);
   return end ? { start, end, intact: true } : { start, end: headEnd, intact: false };
 }
+
+/** 写评论时留下的内容摘录长度，只用于显示和比对“原文有没有改动”。 */
+export const DOCUMENT_COMMENT_EXCERPT_LENGTH = 200;
+
+/**
+ * 一段内容开头的摘录。写评论时和现在比对时都用它，两边截取方式一样才比得出“有没有改动”。
+ * 行内引用、公式的占位没有可读的样子，不放进摘录；没有文字的返回 null。
+ */
+export function excerptDocumentCommentText(text: string | null): string | null {
+  const readable = text?.split(DOCUMENT_COMMENT_INLINE_ATOM).join('') ?? '';
+  return readable.trim() ? headOf(readable, DOCUMENT_COMMENT_EXCERPT_LENGTH) : null;
+}

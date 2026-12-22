@@ -80,6 +80,7 @@ Project 事实从独立 `project-mutation-events.ts` 组合进来，不依赖 Wo
 | `workspace.node.transferred` | node 或完整文件夹子树跨项目转移，携带来源/目标 project 与 `movedNodeIds` | 来源项目移除与 page 继任、目标项目根刷新 |
 | `workspace.node.deleted` | node 子树软删，携带 `deletedNodeIds` | 文件树刷新、active page 继任或文件空态 |
 | `workspace.document.updated` | 文档内容变化 | Markdown pending、插件 surface |
+| `workspace.comments.updated` | [共用评论表](../src/domains/comments/README.md#通知)里这份文档的评论变化，内容没有变 | 只有显示评论的界面 |
 
 公共规则：
 
@@ -147,6 +148,10 @@ Markdown 的写入入口分散，按调用点发布：
 
 Markdown 规范化写入当前没有 UI 消费者，暂不发布事件。
 
+### 评论事件
+
+共用评论表的改动在事务提交后由[评论操作的 Host 装配](../src/app-hosts/linnya/adapters/document-comments/createWorkspaceDocumentCommentOperations.ts)发布，只带文档与项目编号；没有实际变化时不发。文档类型不自己发布这个事件。
+
 ### 插件文档事件
 
 插件文档必须在各自 persistence 层发布 `document.updated(version)`，而不是在 hook decorator 或工具层发布。
@@ -201,6 +206,7 @@ renderer 订阅：
 - Markdown `document.updated(pending)`：当前打开 Markdown 匹配时调用 pending revision 刷新；
 - Markdown `document.updated(version)`：当前无 UI 动作；
 - 插件 `document.updated(version)`：当前打开文档匹配时派发给插件 handler。
+- `comments.updated`：统一入口不处理，显示评论的界面自己订阅。订阅整条总线、收到任何事件都重读的地方（被引用列表、项目管理页）要跳过它，否则每写一条评论就重读一遍。
 
 当前打开文档的权威来源是 `layoutStore.state.activeDocument`，通过 document type registry 映射到 workspace `nodeType`。不要用 file-manager session 判断 Slides 等插件文档是否当前打开，因为不是所有 surface 都有 file-handler。
 

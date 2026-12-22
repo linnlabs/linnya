@@ -87,6 +87,14 @@ export const WorkspaceDocumentUpdatedEventSchema = WorkspaceMutationBaseSchema.e
   mutationKind: WorkspaceDocumentMutationKindSchema,
 });
 
+/** 共用评论表里这份文档的评论变了。内容没有变：只有显示评论的地方要重读，别处不处理。 */
+export const WorkspaceCommentsUpdatedEventSchema = WorkspaceMutationBaseSchema.extend({
+  type: z.literal('workspace.comments.updated'),
+  projectId: z.string().trim().min(1).nullable(),
+  documentId: z.string().trim().min(1),
+  nodeType: z.string().trim().min(1),
+});
+
 export const WorkspaceMutationEventSchema = z.discriminatedUnion('type', [
   // 复用现有 app-level 传输；Project 事件合同仍由自己的业务定义拥有。
   ProjectCreatedEventSchema,
@@ -98,6 +106,7 @@ export const WorkspaceMutationEventSchema = z.discriminatedUnion('type', [
   WorkspaceNodeTransferredEventSchema,
   WorkspaceNodeDeletedEventSchema,
   WorkspaceDocumentUpdatedEventSchema,
+  WorkspaceCommentsUpdatedEventSchema,
 ]);
 
 export type WorkspaceMutationSource = z.infer<typeof WorkspaceMutationSourceSchema>;
@@ -108,6 +117,7 @@ export type WorkspaceNodeMovedEvent = z.infer<typeof WorkspaceNodeMovedEventSche
 export type WorkspaceNodeTransferredEvent = z.infer<typeof WorkspaceNodeTransferredEventSchema>;
 export type WorkspaceNodeDeletedEvent = z.infer<typeof WorkspaceNodeDeletedEventSchema>;
 export type WorkspaceDocumentUpdatedEvent = z.infer<typeof WorkspaceDocumentUpdatedEventSchema>;
+export type WorkspaceCommentsUpdatedEvent = z.infer<typeof WorkspaceCommentsUpdatedEventSchema>;
 export type WorkspaceMutationEvent = z.infer<typeof WorkspaceMutationEventSchema>;
 
 export function parseWorkspaceMutationEvent(value: unknown): WorkspaceMutationEvent {

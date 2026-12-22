@@ -84,6 +84,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | --- | --- | --- |
 | 项目文档树与 `workspace:/` 路径 | Workspace VFS | [Workspace VFS](../../src/features/workspace/vfs/README.md) |
 | 写入成功后让界面刷新 | Workspace Mutation Bus | [Workspace Mutation Bus](../workspace-mutation-bus.md) |
+| 让一种文档支持评论，或读写评论 | `DocumentCommentsCapability`、`createDocumentCommentOperations`、`workspace.comments.updated` | [评论](../../src/domains/comments/README.md) |
 | 新建、删除项目 | 项目生命周期 | [Projects](../../src/domains/projects/README.md) |
 | 存资产字节、对话过程文件 | Assets、conversation-files | [Assets](../../src/domains/assets/README.md)、[Conversation files](../../src/domains/conversation-files/README.md) |
 | 连接数据库、写迁移 | `DatabaseService`；插件表走插件迁移 | [工程地图 4.2](../../AGENTS.md#42-数据与存储边界)、[插件数据库与迁移](../plugins/guides/06-database.md) |

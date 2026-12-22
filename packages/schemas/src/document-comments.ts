@@ -11,9 +11,6 @@ import { UserFacingMessageSchema } from './user-facing-message';
 /** Agent 的最终回答原样作为回复写回，上限要容得下一份完整说明。 */
 export const DOCUMENT_COMMENT_BODY_MAX_LENGTH = 20_000;
 
-/** 写评论时留下的内容摘录长度，只用于显示和比对“原文有没有改动”。 */
-export const DOCUMENT_COMMENT_EXCERPT_LENGTH = 200;
-
 /** 一次最多标记这么多条讨论。 */
 export const DOCUMENT_COMMENT_BATCH_LIMIT = 500;
 
