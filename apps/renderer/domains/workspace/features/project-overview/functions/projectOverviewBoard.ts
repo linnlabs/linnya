@@ -16,26 +16,41 @@ const DONE_STAGE_RE = /已完成|完成|已完|已读|归档|通过|已解决|\b
 const IN_PROGRESS_STAGE_RE = /进行中|处理中|在读|审核中|开发中|草稿|\b(doing|in[ _-]?progress|active|wip|review|working|reading)\b/i;
 const TODO_STAGE_RE = /待办|待处理|待读|未开始|计划|\b(todo|backlog|queued|planned|pending|open)\b/i;
 
+function stageFromName(name: string): BoardLaneStage | null {
+  const trimmed = name.trim();
+  if (DONE_STAGE_RE.test(trimmed)) return 'done';
+  if (IN_PROGRESS_STAGE_RE.test(trimmed)) return 'in-progress';
+  if (TODO_STAGE_RE.test(trimmed)) return 'todo';
+  return null;
+}
+
 /**
- * 看板列头的阶段图标：未填列恒为 unset；选项带类别时以类别为准（改名不影响图标），
- * 没有类别的旧选项才按常见中英文状态词匹配名称，否则按列位置退让。
+ * 看板整组列头的阶段图标：先判断字段整体是不是状态字段——任一可选列带类别，
+ * 或名称能对上现有状态词。是状态字段才画图标：未填列为中性空圈，有类别的按类别
+ * （改名不影响图标），没有类别的先按名称、再按列位置推断；不是状态字段时所有列
+ * （包括未填）都没有图标。
  */
-export function resolveBoardLaneStage(
-  lane: Pick<ProjectOverviewBoardLane, 'key' | 'name' | 'category'>,
-  index: number,
-  totalSelectable: number,
-): BoardLaneStage {
-  if (lane.key === null) return 'unset';
-  if (lane.category !== null) return CATEGORY_STAGE[lane.category];
-  const name = lane.name.trim();
-  if (DONE_STAGE_RE.test(name)) return 'done';
-  if (IN_PROGRESS_STAGE_RE.test(name)) return 'in-progress';
-  if (TODO_STAGE_RE.test(name)) return 'todo';
-  if (totalSelectable >= 2) {
-    if (index === totalSelectable - 1) return 'done';
-    if (index > 0) return 'in-progress';
-  }
-  return 'todo';
+export function resolveBoardLaneStages(
+  lanes: readonly Pick<ProjectOverviewBoardLane, 'key' | 'name' | 'category'>[],
+): readonly (BoardLaneStage | null)[] {
+  const selectable = lanes.filter(lane => lane.key !== null);
+  const isStatusField = selectable.some(lane => lane.category !== null || stageFromName(lane.name) !== null);
+  if (!isStatusField) return lanes.map(() => null);
+  const totalSelectable = selectable.length;
+  let selectableIndex = 0;
+  return lanes.map(lane => {
+    if (lane.key === null) return 'unset';
+    const index = selectableIndex;
+    selectableIndex += 1;
+    if (lane.category !== null) return CATEGORY_STAGE[lane.category];
+    const stageByName = stageFromName(lane.name);
+    if (stageByName !== null) return stageByName;
+    if (totalSelectable >= 2) {
+      if (index === totalSelectable - 1) return 'done';
+      if (index > 0) return 'in-progress';
+    }
+    return 'todo';
+  });
 }
 
 export interface ProjectOverviewBoardLane {
@@ -99,8 +114,22 @@ export function boardCardOptionId(
 }
 
 /**
- * 切到看板时按哪个字段分列：当前选的字段仍可分列就沿用；否则先选本页文档实际用到的单选字段，
- * 都没用到时取第一个；没有可分列的字段时为 null（看板显示空状态）。
+ * 看板“分列”菜单里的字段：可写的单选字段，且本项目至少一份文档的标签带有它
+ * （按全部文档判断，不受当前筛选影响）；当前已选中的字段即使没有文档用到也保留，
+ * 不自动换掉用户存的设置。
+ */
+export function availableBoardGroupFields(
+  fields: readonly ProjectOverviewField[],
+  currentId: string | null,
+  rows: readonly ProjectOverviewRow[],
+): readonly ProjectOverviewField[] {
+  const used = new Set(rows.flatMap(row => row.fieldIds));
+  return fields.filter(field => isBoardGroupField(field) && (field.id === currentId || used.has(field.id)));
+}
+
+/**
+ * 切到看板时按哪个字段分列：当前选的字段仍可分列就沿用；否则先选本项目文档实际用到的
+ * 单选字段；都没有时为 null（看板显示空状态）。
  */
 export function chooseBoardGroupFieldId(
   groupFields: readonly ProjectOverviewField[],
@@ -110,7 +139,6 @@ export function chooseBoardGroupFieldId(
   const used = new Set(rows.flatMap(row => row.fieldIds));
   return groupFields.find(field => field.id === currentId)?.id
     ?? groupFields.find(field => used.has(field.id))?.id
-    ?? groupFields[0]?.id
     ?? null;
 }
 

@@ -73,6 +73,7 @@ describe('自定义模型从配置命令到真实 Host/SDK/HTTP 的协议验收'
       },
     });
     const request = {
+      purpose: 'fixture.text',
       modelId: 'local-chat',
       messages: [
         {

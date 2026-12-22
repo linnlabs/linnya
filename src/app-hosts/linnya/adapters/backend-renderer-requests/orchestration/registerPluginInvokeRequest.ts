@@ -11,7 +11,7 @@ import { getAppDataPath } from 'src/shared/utils/pathManager';
 import { createGenerationInteraction } from '../../../application/plugin-generation/orchestration/generationInteraction';
 import { createPluginGenerationExecution } from '../../../application/plugin-generation/orchestration/executePluginGeneration';
 import { createImageGenerationPort, describeImageGenerationModel } from '../../image-generation';
-import { createDefaultHostInferencePort, createTextGenerationPort } from '../../inference';
+import { createMeteredTextGenerationPort } from '../../inference';
 import { getRegisteredBackendPluginIpcChannels, listRegisteredBackendPluginMetas } from '../../../plugin-registry/builtin';
 import { getPluginRuntimeState, isPluginRuntimeEnabled } from '../../../plugin-registry/pluginRuntimeState';
 import type { BackendRendererRequestRegistryPort } from '../definitions/backendRendererRequest';
@@ -44,7 +44,7 @@ export function registerPluginInvokeRequest(registry: BackendRendererRequestRegi
   });
 
   const interaction = createGenerationInteraction(createPluginGenerationExecution({ db: readDb, appDataRoot: getAppDataPath,
-    text: () => createTextGenerationPort({ inferencePort: createDefaultHostInferencePort() }), image: createImageGenerationPort,
+    text: () => createMeteredTextGenerationPort(readDb()), image: createImageGenerationPort,
     async supportsReferences(id) {
       await modelCatalog.initialize();
       return describeImageGenerationModel(modelCatalog.getModel(id)).referenceImages;

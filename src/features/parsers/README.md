@@ -7,7 +7,7 @@
 不暴露 parser registry、模型目录、凭据或用户数据根。主线程 SDK 按需加载解析实现，注册插件时不加载 PDF/Office 依赖。
 
 `ParsedBlock`、PDF 诊断和三项操作的类型由
-[`documentParsingRuntime`](../../../packages/plugin-host-contract/backend/documentParsingRuntime.ts) 唯一定义；旧 parser 类型入口重导出，保留现有 Host 消费。图片和 PDF 提示词正文属于 `definitions/`，Host 的内部提示词登记（`agent-registry/internals/`）引用同一正文。
+[`documentParsingRuntime`](../../../packages/plugin-host-contract/backend/documentParsingRuntime.ts) 唯一定义；旧 parser 类型入口重导出，保留现有 Host 消费。图片和 PDF 的提示词正文与用途名属于 `definitions/`。每次视觉请求都带用途 `pdf_ocr` 或 `image_description`，包括重试，由 Host 传入的文字端口记用量。
 
 调用方必须冻结模型、文件身份与本次任务临时目录。SDK 不自行选择默认模型，也不偷偷换模型：
 
@@ -16,9 +16,9 @@
 - `read_file` / `web_read` 使用 PDF 文字层读取，不调用模型，不受 OCR 默认值影响。
 - 普通 PDF 仍先提取文字和几何布局；只有进入视觉层才要求 OCR 模型。没有配置视觉模型，不影响可直接读取的文本 PDF。
 
-外部 `AbortSignal` 贯穿推理请求、重试退避和后续页调度。取消不会变成可重试的 OCR 故障；在途页面收口后释放 PDF、栅格和临时文件。原有重试分类、次数与 partial 成功语义保持不变。已被远端服务接纳的任务是否真正撤销仍取决于其协议；这里不承诺撤单或退费。
+外部 `AbortSignal` 贯穿推理请求、重试退避和后续页调度。取消不会变成可重试的 OCR 故障；在途页面收口后释放 PDF、栅格和临时文件。PDF 与图片识别共用 [`functions/errorClassification.ts`](./functions/errorClassification.ts) 判断能否重试：明确不可重试的错误立即失败，不等待也不再请求；可重试与无法判断的错误保持原有次数与退避间隔，空内容继续按原规则重试。图片识别失败时原样抛出最后一次的错误，用户看到的是真正的原因，尝试次数只写进日志；经 Worker 推理桥重建的 `TextGenerationFailure` 仍带 `code` 与 `retryable`，判断结果与主进程一致。原有 partial 成功语义保持不变。已被远端服务接纳的任务是否真正撤销仍取决于其协议；这里不承诺撤单或退费。
 
-验证入口：`src/plugin-sdk/backend/documentParsingRuntime.integration.test.ts` 与 `pdfParser/`、`imageParser.test.ts`。PDF 性能和页级行为见 [PDF owner](./pdfParser/README.md)。
+验证入口：`src/plugin-sdk/backend/documentParsingRuntime.integration.test.ts` 与 `pdfParser/`、`imageParser.test.ts`、`imageParser.retry.test.ts`、`imageParser.workerRetry.integration.test.ts`。PDF 性能和页级行为见 [PDF owner](./pdfParser/README.md)。
 
 `generateParsedBlockId` 仅重导既有确定性块 ID 函数；解析结果与知识库后处理使用同一 UUID namespace/算法，不开放其他 ID 工具。
 

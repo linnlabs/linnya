@@ -22,11 +22,11 @@ export type AiCallLegacyRuleId =
   | typeof AI_CALL_RULE_IDS.uiGenerationRequest
   | typeof AI_CALL_RULE_IDS.directProviderFetch;
 
-/** 取得或调用文字生成端口只允许出现在统一执行器、推理适配器，以及 Agent 运行时的装配处。 */
+/** 原始文字端口不记用量，只允许在统一执行器、推理适配器，以及 Agent 运行时的装配处创建。 */
 export const TEXT_GENERATION_PORT_OWNERS = [
   'src/app-hosts/linnya/application/one-shot-generation/',
   'src/app-hosts/linnya/adapters/inference/',
-  // 多轮 Agent 的 LlmCaller 在这里取得推理端口，这是 Agent 入口自己的装配，不是待迁移的一次性调用。
+  // 多轮 Agent 的 LlmCaller 在这里取得推理端口，用量由 Agent 运行账本记录。
   'src/app-hosts/linnya/adapters/runtime-assembly/graphRuntimeFactory.ts',
 ] as const;
 
@@ -34,20 +34,6 @@ export const TEXT_GENERATION_PORT_FACTORY_NAMES: ReadonlySet<string> = new Set([
   'createTextGenerationPort',
   'createDefaultHostInferencePort',
 ]);
-
-export const TEXT_GENERATION_PORT_TYPE_NAMES: ReadonlySet<string> = new Set([
-  'TextGenerationPort',
-  'StreamingTextGenerationPort',
-]);
-
-export const TEXT_GENERATION_PORT_METHOD_NAMES: ReadonlySet<string> = new Set([
-  'generate',
-  'stream',
-]);
-
-/** 插件推理合同里的组合端口本身不是文字端口，只有它的 textGeneration 成员是。 */
-export const PLUGIN_INFERENCE_PORT_TYPE_NAME = 'PluginInferencePort';
-export const PLUGIN_INFERENCE_TEXT_GENERATION_MEMBER = 'textGeneration';
 
 /** 界面端一次性生成接口只允许在 @app/model-inference 装配内发起。 */
 export const UI_ONE_SHOT_REQUEST_OWNER_DIRECTORY = 'apps/renderer/app/model-inference/';

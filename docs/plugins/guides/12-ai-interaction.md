@@ -4,13 +4,17 @@
 
 ## 先选择入口
 
-Linnya 把 AI 请求分为 Agent 运行、一次性调用和专用模型能力，判断标准见 [AI 调用规范](../../development/ai-calls.md)。插件按下表选择：
+Linnya 把 AI 请求分为 Agent 运行、一次性调用、后台任务的文字请求和专用模型能力，判断标准见 [AI 调用规范](../../development/ai-calls.md)。插件按下表选择：
 
 | 要做的事 | 用什么 |
 | --- | --- |
 | 在用户可见的对话里执行，可以使用工具 | 第 1 节的 `aiInvocationPort`，或第 2 节的 subrun |
 | 用户点击按钮后，按项批量生成文字或图片并写回插件数据 | [界面发起的生成](../../../packages/plugin-host-contract/README.md#界面发起的生成)，由宿主确认、执行并记录用量 |
-| 后台给一段数据、取回一段文字 | 统一的一次性调用目前只对宿主自有功能开放。不要为此注册 agent，也不要新增对 `PluginInferencePort.textGeneration` 的调用，门禁会拒绝名单以外的用法 |
+| 后台任务成批处理数据、取回文字 | `PluginInferencePort.textGeneration.generate`，Worker 里从 `@plugin/backend/worker/inferenceRuntime` 取同名端口。不要为此注册 agent |
+
+后台文字请求由插件自己写提示词，自己管批次、超时和重试，宿主每次调用只请求一次模型并记录用量。请求必须带 `purpose`，写成 `<插件 ID>.<用途>`，例如 `knowledge.graph_extraction`，只含小写字母、数字、下划线和点。它只用来记用量和查日志。0.3.0 及更早的宿主会拒绝带 `purpose` 的 Worker 请求，发布前按[发布流程](./15-release.md)核对 `compat.minApp`。
+
+统一的一次性调用 `runOneShot` 只登记宿主自有用途，插件不能直接使用。
 
 插件与 AI 的交互必须经平台 port 或公开 contribution，禁止直连 conversation 内部 store/service。共九条标准链路（对应下面九节）：
 

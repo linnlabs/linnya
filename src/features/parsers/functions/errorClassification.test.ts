@@ -5,7 +5,7 @@ import {
   EmptyOcrContentError,
   OcrTimeoutError,
   PdfLocalConversionError,
-} from '../definitions/ocrErrors';
+} from '../pdfParser/definitions/ocrErrors';
 import { classifyOcrError } from './errorClassification';
 
 describe('classifyOcrError', () => {

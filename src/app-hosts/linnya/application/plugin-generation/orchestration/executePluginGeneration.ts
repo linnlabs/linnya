@@ -17,6 +17,9 @@ import { INFERENCE_ADMISSION_ERROR_CODES } from '../../../adapters/inference';
 import { generateAndPublishImages } from '../../image-generation';
 import { LINNYA_FLOW_IMAGE_INGRESS_POLICY as policy } from '../../../adapters/flow/incoming-events/definitions/flowImageIngressPolicy';
 
+/** 用户确认后按项生成的文字，提示词由插件逐项提供，没有固定的提示词定义可以挂靠。 */
+const PLUGIN_GENERATION_PURPOSE = 'plugin_generation';
+
 export function createPluginGenerationExecution(host: {
   db: () => Database.Database; appDataRoot: () => string; text: () => TextGenerationPort;
   image: () => ImageGenerationPort; supportsReferences: (modelId: string) => Promise<boolean>;
@@ -27,7 +30,7 @@ export function createPluginGenerationExecution(host: {
       const db = host.db();
       createProjectLifecycle(db).get(projectId);
       if (work.kind === 'text') {
-        const reply = await host.text().generate({ modelId, signal,
+        const reply = await host.text().generate({ purpose: PLUGIN_GENERATION_PURPOSE, modelId, signal,
           messages: [{ role: 'user', content: [{ type: 'text', text: work.item.prompt }] }] });
         if (reply.finishReason === 'content_filter') return { failure: 'provider_rejected' };
         if (!reply.text.trim()) return { failure: 'invalid_response' };

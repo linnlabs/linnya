@@ -77,6 +77,11 @@ export type TextGenerationMessage =
   | { readonly role: 'user'; readonly content: readonly TextGenerationContentBlock[] };
 
 export interface TextGenerationRequest {
+  /**
+   * 谁为了什么调用，由小写字母、数字、下划线和点组成，1 到 80 字。
+   * Host 只用它记用量和写日志，不影响模型、路由和权限。插件的用途带插件前缀，例如 `knowledge.graph_extraction`。
+   */
+  readonly purpose: string;
   readonly modelId: string;
   readonly messages: readonly TextGenerationMessage[];
   readonly temperature?: number;

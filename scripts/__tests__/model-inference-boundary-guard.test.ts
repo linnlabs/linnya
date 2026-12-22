@@ -10,59 +10,51 @@ import type { AiCallLegacyAllowlistEntry } from '../guards/model-inference-bound
 const ruleIds = (file: string, content: string): string[] =>
   analyzeAiCallBoundaryFile(file, content).map(violation => violation.rule);
 
-describe('INFERENCE-28 文字生成端口只能在统一执行器与推理适配器内取得或调用', () => {
-  it('业务代码直接取得或按类型调用文字端口会失败，不依赖变量名', () => {
+describe('INFERENCE-28 原始文字端口只能在统一执行器、推理适配器与 Agent 运行装配里创建', () => {
+  it('业务代码与插件创建原始端口会失败，改了导入名也一样', () => {
     expect(ruleIds(
       'src/features/example/acquisition.ts',
       [
-        "import { createTextGenerationPort } from 'src/app-hosts/linnya/adapters/inference';",
+        "import { createTextGenerationPort as openText } from 'src/app-hosts/linnya/adapters/inference';",
         'export function createPort(inferencePort: unknown) {',
-        '  return createTextGenerationPort({ inferencePort });',
+        '  return openText({ inferencePort });',
         '}',
       ].join('\n'),
     )).toEqual(['INFERENCE-28']);
 
     expect(ruleIds(
-      'src/features/example/caller.ts',
-      [
-        "import type { TextGenerationPort } from 'src/domains/model-inference';",
-        'export async function callPort(renamedPort: TextGenerationPort) {',
-        '  return renamedPort.generate({ modelId: "m", messages: [] });',
-        '}',
-      ].join('\n'),
+      'packages/plugins/example/src/backend/example.ts',
+      'export const port = createDefaultHostInferencePort();',
     )).toEqual(['INFERENCE-28']);
   });
 
-  it('一次性执行器与推理适配器自身是合法位置', () => {
+  it('解析器和插件可以用拿到的受管端口发起请求', () => {
     const call = [
-      "import type { StreamingTextGenerationPort } from 'src/domains/model-inference';",
-      'export async function run(text: StreamingTextGenerationPort) {',
-      '  return text.stream({ modelId: "m", messages: [] }, {});',
+      "import type { TextGenerationPort } from '@plugin/backend/inferenceRuntime';",
+      'export async function run(text: TextGenerationPort) {',
+      '  return text.generate({ purpose: "example.summary", modelId: "m", messages: [] });',
       '}',
     ].join('\n');
-    expect(ruleIds('src/app-hosts/linnya/application/one-shot-generation/orchestration/example.ts', call)).toEqual([]);
-    expect(ruleIds(
-      'src/app-hosts/linnya/adapters/inference/orchestration/example.ts',
-      "export const port = createDefaultHostInferencePort();",
-    )).toEqual([]);
+    expect(ruleIds('packages/plugins/example/src/backend/example.ts', call)).toEqual([]);
+    expect(ruleIds('src/features/parsers/example.ts', call)).toEqual([]);
   });
 
-  it('注释、说明字符串和同名但无文字端口类型的变量不误报', () => {
+  it('一次性执行器、推理适配器与 Agent 运行装配是合法位置', () => {
+    const create = 'export const port = createTextGenerationPort({ inferencePort: createDefaultHostInferencePort() });';
+    for (const file of [
+      'src/app-hosts/linnya/application/one-shot-generation/orchestration/example.ts',
+      'src/app-hosts/linnya/adapters/inference/orchestration/example.ts',
+      'src/app-hosts/linnya/adapters/runtime-assembly/graphRuntimeFactory.ts',
+    ]) expect(ruleIds(file, create)).toEqual([]);
+  });
+
+  it('注释和说明字符串不误报', () => {
     expect(ruleIds(
       'src/features/example/notes.ts',
       [
         '// createTextGenerationPort({ inferencePort })',
         '/* textGeneration.generate({ modelId: "m", messages: [] }) */',
         'export const guide = "createDefaultHostInferencePort 与 textGeneration.generate 只能由统一入口使用";',
-      ].join('\n'),
-    )).toEqual([]);
-
-    expect(ruleIds(
-      'src/features/example/not-process.ts',
-      [
-        'export function run(textGeneration: { generate(): string }) {',
-        '  return textGeneration.generate();',
-        '}',
       ].join('\n'),
     )).toEqual([]);
   });
@@ -253,7 +245,7 @@ describe('AI 调用存量名单只减不增', () => {
   it('登记在存量名单且命中数量一致的旧调用放行', () => {
     const file = 'src/features/example/legacy.ts';
     const violations = evaluateAiCallBoundary(
-      [source(file, 'export async function run(port: TextGenerationPort) { return port.generate({}); }')],
+      [source(file, 'export const port = createDefaultHostInferencePort();')],
       [allowlistEntry(file)],
     );
     expect(violations).toEqual([]);
@@ -263,7 +255,7 @@ describe('AI 调用存量名单只减不增', () => {
     const unlisted = evaluateAiCallBoundary(
       [source(
         'src/features/example/newCaller.ts',
-        'export async function run(port: TextGenerationPort) { return port.generate({}); }',
+        'export const port = createDefaultHostInferencePort();',
       )],
       [],
     );
@@ -278,10 +270,8 @@ describe('AI 调用存量名单只减不增', () => {
       [source(
         file,
         [
-          'export async function run(a: TextGenerationPort, b: TextGenerationPort) {',
-          '  await a.generate({});',
-          '  return b.generate({});',
-          '}',
+          'export const first = createDefaultHostInferencePort();',
+          'export const second = createDefaultHostInferencePort();',
         ].join('\n'),
       )],
       [allowlistEntry(file, 'INFERENCE-28', 1)],
@@ -320,7 +310,7 @@ describe('AI 调用存量名单只减不增', () => {
   it('命中减少但未收紧 count 也会失败，避免基线偷偷放宽', () => {
     const file = 'src/features/example/legacy.ts';
     const reduced = evaluateAiCallBoundary(
-      [source(file, 'export async function run(port: TextGenerationPort) { return port.generate({}); }')],
+      [source(file, 'export const port = createDefaultHostInferencePort();')],
       [allowlistEntry(file, 'INFERENCE-28', 2)],
     );
     expect(reduced).toMatchObject([{

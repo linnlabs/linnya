@@ -36,9 +36,9 @@ import {
   calculateVisionTokensForOurImages,
   estimateTextTokens,
 } from '../../../../shared/utils/tokenUtils';
-import { PDF_OCR_PROMPT_CONTENT } from '../../definitions/pdfOcrPrompt';
+import { PDF_OCR_PROMPT_CONTENT, PDF_OCR_PURPOSE } from '../../definitions/pdfOcrPrompt';
 import type { ParsedBlock } from '../../types';
-import { classifyOcrError, type OcrErrorClassification } from '../functions/errorClassification';
+import { classifyOcrError, type OcrErrorClassification } from '../../functions/errorClassification';
 import { EmptyOcrContentError } from '../definitions/ocrErrors';
 import type {
   PdfPageDiagnostic,
@@ -1058,6 +1058,7 @@ async function recognizeImageBytes(
         enableAbortSignal: true,
         work: async (signal?: AbortSignal) => {
           return textGeneration.generate({
+            purpose: PDF_OCR_PURPOSE,
             modelId: visionModelId,
             messages: [
               { role: 'system', content: PDF_OCR_PROMPT_CONTENT },

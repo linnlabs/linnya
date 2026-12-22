@@ -35,6 +35,14 @@ export {
   createTextGenerationPort,
   type TextGenerationPortDependencies,
 } from './orchestration/createTextGenerationPort';
+export {
+  classifyTextGenerationFailure,
+  classifyTextGenerationReply,
+  createMeteredTextGenerationPort,
+  logTextGenerationFailure,
+  settleTextGenerationAttempt,
+  type TextGenerationAttemptFailure,
+} from './features/text-generation-metering';
 export { createEmbeddingPort } from './orchestration/createEmbeddingPort';
 export { createPluginCliInferenceSession } from './orchestration/createPluginCliInferenceSession';
 export { createPluginInferencePort } from './orchestration/createPluginInferencePort';

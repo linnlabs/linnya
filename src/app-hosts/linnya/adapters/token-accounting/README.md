@@ -29,7 +29,7 @@ count surface、actual usage 校准样本和 run cost 聚合。
   checkpoint 提交前执行账本持久屏障；重启恢复累计用量，继续不重置。崩溃时未报告 usage
   的 LLM attempt 按 execution 身份只标记一次不确定性，不能补成 0 或伪造厂商费用。
 
-[一次性调用](../../application/one-shot-generation/README.md)由本模块的 schema provider 建立 `one_shot_usage`。按请求开始的本地日期、用途和模型原子累加成功、失败、取消、普通输入、输出、缓存读写与思考 token。每次重试独立计入。费用与运行账共用 `computeActualCostUsd`，只累计可计价的实际美元金额。未上报、估算或缺价的请求增加 `unpriced_calls`，全部未计价时 `known_cost_usd` 为空。表中不含正文、文档身份或逐条请求记录。
+不属于 Agent 运行的文字请求共用 `one_shot_usage`，由本模块的 schema provider 建立。写入方是[一次性调用](../../application/one-shot-generation/README.md)和[推理适配器](../inference/README.md)的受管文字端口，后者供解析器、插件和插件内容生成使用。用途是调用方报告的名称，`unspecified` 表示旧插件的请求没有带用途。按请求开始的本地日期、用途和模型原子累加成功、失败、取消、普通输入、输出、缓存读写与思考 token。每次重试独立计入。费用与运行账共用 `computeActualCostUsd`，只累计可计价的实际美元金额。未上报、估算或缺价的请求增加 `unpriced_calls`，全部未计价时 `known_cost_usd` 为空。表中不含正文、文档身份或逐条请求记录。
 
 本模块不负责：
 

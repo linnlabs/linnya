@@ -15,7 +15,7 @@
 | 要做的事 | 类型 | 去哪里看 |
 | --- | --- | --- |
 | 使用工具、运行多轮、读取对话历史，或需要暂停与继续 | Agent，定义放在 `agents/` | 本文的[新增一个 agent 时](#新增一个-agent-时) |
-| 给出一段数据、取回一段文字，不用工具，也不读历史 | 一次性调用，定义放在 [`one_shot/`](./one_shot/index.ts)，不注册为 Agent | [发起调用](../../../../docs/development/ai-calls.md#2-发起一次性调用)与[新增用途](../../../../docs/development/ai-calls.md#3-新增一种一次性用途) |
+| 给出一段数据、取回一段文字，不用工具，也不读历史 | 一次性调用，定义放在 [`one_shot/`](./one_shot/index.ts)，不注册为 Agent | [发起调用](../../../../docs/development/ai-calls.md#2-发起文字请求)与[新增用途](../../../../docs/development/ai-calls.md#3-新增一种一次性用途) |
 | 图片生成、向量、重排、文档识别、语音转写 | 专用模型能力 | [类型对照表](../../../../docs/development/ai-calls.md#1-先判断属于哪一类) |
 
 一次性用途可以看作最轻的一类 Agent：有固定说明和输入规则，没有工具、多轮和历史。它的定义因此与 Agent 一起放在本目录，便于集中管理提示词，但不注册为 Agent，也不进入 Agent 列表。早期的 Agent 模式与 Chat 模式已取消，由上表的分类代替。
@@ -324,7 +324,6 @@ src/app-hosts/linnya/agent-registry/
 ├── one_shot/
 ├── internals/
 │   ├── index.ts
-│   ├── ingestion/
 │   └── transcription/
 ├── system/
 │   └── llm_fallback/
