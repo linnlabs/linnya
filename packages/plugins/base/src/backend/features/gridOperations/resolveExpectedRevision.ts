@@ -18,12 +18,12 @@ export function resolveExpectedRevision(
   submittedRevision: number,
   cells: readonly ExpectedCell[]
 ): number {
+  // 普通粘贴和改格不带期望值，不为它们多读一次行。
+  if (cells.some(cell => cell.expectedValue === undefined)) return submittedRevision;
   const row = records.read(rowId);
-  if (!row || row.revision === submittedRevision || !cells.length) return submittedRevision;
-  for (const cell of cells) {
-    if (cell.expectedValue === undefined) return submittedRevision;
-    const current = JsonValueSchema.parse(row.values[cell.columnId] ?? null);
-    if (!isDeepStrictEqual(current, cell.expectedValue)) return submittedRevision;
-  }
-  return row.revision;
+  if (!row || row.revision === submittedRevision) return submittedRevision;
+  const untouched = cells.every(cell =>
+    isDeepStrictEqual(JsonValueSchema.parse(row.values[cell.columnId] ?? null), cell.expectedValue)
+  );
+  return untouched ? row.revision : submittedRevision;
 }
