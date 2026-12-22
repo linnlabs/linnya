@@ -14,6 +14,7 @@ import {
 } from '@app/schemas';
 import { createCommandApprovalHost } from 'src/app-hosts/linnya/adapters/commands/approval-host';
 import { createDurableFlowHarness } from 'src/app-hosts/linnya/adapters/flow/__test-helpers__/createDurableFlowHarness';
+import { createForegroundAgentRunActivity } from 'src/app-hosts/linnya/adapters/flow/interactive-run/orchestration/foregroundAgentRunActivity';
 import { createSqliteUiMessagesReader } from 'src/app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
 import { subscribeRunActivity } from 'src/app-hosts/linnya/adapters/persistence/run-activity-signal';
 import { createConversationActivityPorts } from 'src/app-hosts/linnya/adapters/persistence/run-registry';
@@ -121,6 +122,12 @@ export async function createCommentAgentRunHost(initialScript: ScriptedInference
       return (await app.history.listConversations({ projectId, limit: 20 })).conversations;
     },
     runStatuses: () => app.db.prepare<[], { status: string }>('SELECT status FROM runs ORDER BY start_ts, rowid').all().map(row => row.status),
+    /** 用户确认退出后应用先做的事：把正在执行的都暂停下来。 */
+    async pauseForExit() {
+      await createForegroundAgentRunActivity({
+        supervisor: app.harness.runtime.supervisor, flow: app.harness.flow, readConversationTitle: async () => null,
+      }).pauseAll();
+    },
     /** 停下监听但不停运行：应用正在退出，运行恰好在这段时间里完成。 */
     quit: () => app.runs.disconnect(),
     async restart(script: ScriptedInferenceScript) {

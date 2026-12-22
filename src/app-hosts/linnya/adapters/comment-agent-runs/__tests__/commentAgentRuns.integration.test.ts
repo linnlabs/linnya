@@ -188,6 +188,21 @@ describe('没做完', () => {
     expect(await host.conversations()).toHaveLength(1);
   });
 
+  it('用户在对话里暂停，也显示已停止；重启以后不会变成应用退出', async () => {
+    const gate = createGate();
+    host = await createCommentAgentRunHost([{ ...answer('不该出现'), assertCall: gate.wait }]);
+    const documentId = await markdownWithComment();
+    await host.handOver(documentId, ['c1']);
+    await vi.waitFor(() => expect(calls()).toHaveLength(1));
+    const [conversation] = await host.conversations();
+    const { flow } = host.app().harness;
+    const { run } = await flow.getActiveForegroundRun(conversation!.conversation_id);
+    await flow.pauseRun(run!.run_id, conversation!.conversation_id, run!.execution_id!);
+    expect(await host.runs(documentId)).toMatchObject([{ status: 'stopped' }]);
+    await host.restart([]);
+    expect(await host.runs(documentId)).toMatchObject([{ status: 'stopped' }]);
+  });
+
   it('模型报错显示失败，重试成功后写回', async () => {
     host = await createCommentAgentRunHost([FAILURE, answer('这次好了')]);
     const documentId = await markdownWithComment();
@@ -244,13 +259,17 @@ describe('应用退出', () => {
     expect(await repliesOf(documentId, 'c1')).toEqual(['退出时才做完']);
   });
 
-  it('运行到一半应用退出，下次启动显示中断原因，可以重试', async () => {
+  it.each([
+    ['正常退出，先暂停再关', () => host.pauseForExit()],
+    ['没来得及暂停就断了', async () => {}],
+  ])('运行到一半应用退出（%s），下次启动显示中断原因，可以重试', async (_case, beforeExit) => {
     const gate = createGate();
     host = await createCommentAgentRunHost([{ ...answer('来不及'), assertCall: gate.wait }]);
     const documentId = await markdownWithComment();
     await host.handOver(documentId, ['c1']);
     await vi.waitFor(() => expect(calls()).toHaveLength(1));
 
+    await beforeExit();
     await host.restart([answer('重启后做完')]);
     expect(await host.runs(documentId)).toMatchObject([{ threadId: 'c1', status: 'failed', reason: 'app_quit' }]);
     await host.handOver(documentId, ['c1']);

@@ -1,12 +1,15 @@
 import type { ConversationActivity, DocumentCommentAgentRun } from '@app/schemas';
 import { classifyRunExecution, type RunExecutionState } from '../../conversation-activity';
-import { APPLICATION_RESTART_PAUSE_REASON, USER_PAUSE_REASON } from '../../run-resumption';
+import { APPLICATION_EXIT_PAUSE_REASON, APPLICATION_RESTART_PAUSE_REASON, USER_PAUSE_REASON } from '../../run-resumption';
 import type { CommentAgentRunRecord } from '../definitions/commentAgentRunStore';
 
 /** 还占着这条讨论：不能再交一次，讨论删掉时要停下来。 */
 export function isUnderway(state: RunExecutionState): boolean {
   return state === 'running' || state === 'awaiting_approval' || state === 'awaiting_answer';
 }
+
+/** 因为应用退出而停下的：退出前已经暂停的，和没来得及、下次启动才收口的。 */
+const APP_QUIT_REASONS: ReadonlySet<string | undefined> = new Set([APPLICATION_EXIT_PAUSE_REASON, APPLICATION_RESTART_PAUSE_REASON]);
 
 /** 一条记录现在显示成什么；回复已经写回的返回 null。 */
 export function projectCommentAgentRun(
@@ -28,8 +31,7 @@ export function projectCommentAgentRun(
     case 'missing': return { ...run, status: 'stopped' };
     case 'interrupted': {
       if (activity?.run_status === 'cancelled' || activity?.pause?.reason === USER_PAUSE_REASON) return { ...run, status: 'stopped' };
-      return { ...run, status: 'failed',
-        reason: activity?.pause?.reason === APPLICATION_RESTART_PAUSE_REASON ? 'app_quit' : 'run_failed' };
+      return { ...run, status: 'failed', reason: APP_QUIT_REASONS.has(activity?.pause?.reason) ? 'app_quit' : 'run_failed' };
     }
   }
 }

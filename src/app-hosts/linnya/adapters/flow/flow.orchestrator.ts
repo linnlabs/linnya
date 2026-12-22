@@ -262,7 +262,8 @@ export class FlowOrchestrator {
   async pauseRun(
     runId: string,
     conversationId: string,
-    expectedExecutionId: string
+    expectedExecutionId: string,
+    reason: string = USER_PAUSE_REASON
   ): Promise<ConversationActiveRunResponse> {
     const id = RunIdSchema.parse(runId);
     if (!(await this.runtime.runDescriptors?.exists(id)))
@@ -283,11 +284,7 @@ export class FlowOrchestrator {
     const pending = this.executionCompletions.findPending(id);
     if (snapshot.status === 'running' || snapshot.status === 'pending') {
       if (!pending) throw new Error('Running Flow has no execution completion');
-      await this.runtime.supervisor.pause(
-        id,
-        USER_PAUSE_REASON,
-        ExecutionIdSchema.parse(expectedExecutionId)
-      );
+      await this.runtime.supervisor.pause(id, reason, ExecutionIdSchema.parse(expectedExecutionId));
     }
     if (pending) await pending;
     return this.getActiveForegroundRun(conversationId);
