@@ -601,4 +601,44 @@ describe('CommentList', () => {
     await flush();
     expect(host.querySelectorAll('.comment-list__item').length).toBe(200);
   });
+
+  it('无展开讨论时按 Esc 发出关闭事件，有展开讨论时由讨论自己处理而不关列表', async () => {
+    const activeId = ref<string | null>(null);
+    const closeTriggers: string[] = [];
+    const threads = ref<DocumentCommentThread[]>([makeThread('e1')]);
+
+    const { host } = mountComponent({
+      setup() {
+        return () =>
+          h(CommentList, {
+            threads: threads.value,
+            activeThreadId: activeId.value,
+            'onUpdate:activeThreadId': (id: string | null) => {
+              activeId.value = id;
+            },
+            onClose: (trigger: 'button' | 'escape') => {
+              closeTriggers.push(trigger);
+            },
+          });
+      },
+    });
+
+    const aside = host.querySelector<HTMLElement>('aside.comment-list')!;
+    aside.focus();
+    aside.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await flush();
+    expect(closeTriggers).toEqual(['escape']);
+
+    // 有讨论展开时，按 Esc 只收起讨论，不关闭列表。
+    closeTriggers.length = 0;
+    host.querySelector<HTMLButtonElement>('[data-thread-id="e1"] .comment-thread__trigger')!.click();
+    await flush();
+    expect(activeId.value).toBe('e1');
+
+    const openedArticle = host.querySelector<HTMLElement>('[data-thread-id="e1"].is-open')!;
+    openedArticle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await flush();
+    expect(activeId.value).toBeNull();
+    expect(closeTriggers).toEqual([]);
+  });
 });

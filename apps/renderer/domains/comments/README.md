@@ -43,10 +43,11 @@
 - **`CommentComposer`**（共用输入框）：新建评论、回复与原位修改共用，复用 `CustomTextarea` 自动增高至约 8 行后内部滚动。Enter 提交、Shift+Enter 换行、输入法组字期间 Enter 不误发、Esc 取消；修改模式下无改动提交按取消处理；发送中禁止重复提交，失败保留文字并显示原因。
   - 入参：`modelValue`、`mode`（`'new' | 'reply' | 'edit'`）、`placeholder`、`ariaLabel`、`initialValue`、`submitting`、`disabled`、`error`、`autofocus`、`maxLength`。
   - 事件：`update:modelValue`、`submit(body)`、`cancel()`。
-- **`CommentList`**（右侧评论列表）：宽 344px，标题“评论”与“未解决 / 已解决”双页签（含条数）；每条先展示定位目标（原文、摘录或名称）再接 `CommentThread`，内容已删除的稳定排在最后且点击不发出 `reveal`；未解决页底部在存在“Agent 已回复”讨论时显示批量解决按钮；直接渲染即可在 500 条规模下满帧滚动，无需虚拟列表。从列表项点开时焦点移到展开容器、Esc 回到原条目；外部设 `activeThreadId` 不抢焦点。
+- **`CommentList`**（右侧评论列表）：宽 344px，标题“评论”与“未解决 / 已解决”双页签（含条数）；每条先展示定位目标（原文、摘录或名称）再接 `CommentThread`，内容已删除的稳定排在最后且点击不发出 `reveal`；未解决页底部在存在“Agent 已回复”讨论时显示批量解决按钮；直接渲染即可在 500 条规模下满帧滚动，无需虚拟列表。从列表项点开时焦点移到展开容器、Esc 回到原条目；没有展开讨论时按 Esc 发出 `close('escape')` 供宿主收起列表并交回顶栏焦点；外部设 `activeThreadId` 时不抢焦点，若目标不在当前页签则自动切页，且仅在目标超出列表滚动视口时 `scrollIntoView({ block: 'nearest' })`。
   - 入参：`threads`、`activeThreadId`、`tab`、`nameAuthor`、`showClose`、`batchResolving`。
   - 插槽：`header-actions`（供接入方在关闭钮左侧放显示方式开关）。
-  - 事件：`update:activeThreadId`、`update:tab`、`reveal(threadId)`、`close()`、`resolve-agent-replied(threadIds)`，并透传 `CommentThread` 的全部业务操作事件。
+  - 事件：`update:activeThreadId`、`update:tab`、`reveal(threadId)`、`close(trigger)`、`resolve-agent-replied(threadIds)`，并透传 `CommentThread` 的全部业务操作事件。
+  - 公开方法：`focusPanel()`。
 
 ## 目录分工
 

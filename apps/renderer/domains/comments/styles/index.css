@@ -516,6 +516,11 @@
   color: var(--color-text-primary);
 }
 
+/* 顶栏键盘打开后将焦点移入列表容器，不额外绘制外框，内部控件保留焦点环。 */
+.comment-list:focus {
+  outline: none;
+}
+
 .comment-list__header {
   flex: none;
   display: flex;
