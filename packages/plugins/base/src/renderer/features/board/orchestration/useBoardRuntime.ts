@@ -253,10 +253,31 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     }
   }
 
-  /** 移动期间先不换数据，免得写入前的旧位置盖掉刚放下的卡片；移动结束时总会刷新一次。 */
+  /** 写入已有结果、正在做收尾刷新。写入期间的变更由这次刷新带上，刷新开始后才到的不一定读得到。 */
+  let settling = false;
+  let changedWhileSettling = false;
+
+  /**
+   * 移动期间先不换数据，免得写入前的旧位置盖掉刚放下的卡片；移动结束时总会刷新一次。
+   * 已经在途的刷新也作废，它读到的是写入前的位置。
+   */
   function beginMove(rowId: string): void {
     reloadFrame.cancel();
+    loadGeneration += 1;
     movingRowId.value = rowId;
+  }
+
+  function settleMove(): Promise<void> {
+    settling = true;
+    return reloadBoard();
+  }
+
+  function endMove(): void {
+    movingRowId.value = null;
+    settling = false;
+    if (!changedWhileSettling) return;
+    changedWhileSettling = false;
+    reloadFrame.request();
   }
 
   /** 先按移动后的结果显示。原卡不在缓存里（例如已被刷新移走）时不投影，等写入后刷新。 */
@@ -357,7 +378,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
         }))
       ) {
         pendingMove.value = null;
-        await reloadBoard();
+        await settleMove();
         return false;
       }
 
@@ -387,7 +408,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
           : formatBoardMessage(options.translate.value, 'base.board.moveFailed', {
               reason: formatGridWriteFailure(options.translate.value, receipt),
             });
-        await reloadBoard();
+        await settleMove();
         return false;
       }
 
@@ -419,17 +440,17 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
         });
       }
 
-      await reloadBoard();
+      await settleMove();
       return true;
     } catch (error) {
       pendingMove.value = null;
       notice.value = formatBoardMessage(options.translate.value, 'base.board.moveFailed', {
         reason: errorToString(error),
       });
-      await reloadBoard();
+      await settleMove();
       return false;
     } finally {
-      movingRowId.value = null;
+      endMove();
     }
   }
 
@@ -484,7 +505,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
         notice.value = formatBoardMessage(options.translate.value, 'base.board.reorderFailed', {
           reason: formatGridWriteFailure(options.translate.value, receipt),
         });
-        await reloadBoard();
+        await settleMove();
         return false;
       }
       const nextVersion = receipt.result[0]?.version ?? params.row.version + 1;
@@ -500,17 +521,17 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
         previousAfterRowId,
         nextAfterRowId: afterRowId,
       });
-      await reloadBoard();
+      await settleMove();
       return true;
     } catch (error) {
       pendingMove.value = null;
       notice.value = formatBoardMessage(options.translate.value, 'base.board.reorderFailed', {
         reason: errorToString(error),
       });
-      await reloadBoard();
+      await settleMove();
       return false;
     } finally {
-      movingRowId.value = null;
+      endMove();
     }
   }
 
@@ -589,6 +610,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
   function handleRowChange(change: BaseRowChange): void {
     if (change.containerId !== options.table.value.containerId) return;
     if (movingRowId.value === null) reloadFrame.request();
+    else if (settling) changedWhileSettling = true;
   }
 
   useBaseRowSubscription(options.table, handleRowChange);
