@@ -11,7 +11,7 @@ type Annotation = Omit<MarkdownAnnotation, 'state'> & {
   position: { top: number; left: number }
 }
 type AnnotationInput = Pick<Annotation, 'blockId' | 'content'> &
-  Partial<Pick<Annotation, 'id' | 'position' | 'author' | 'meta'>> & { state?: Exclude<Annotation['state'], 'resolved'> }
+  Partial<Pick<Annotation, 'id' | 'position' | 'author' | 'meta' | 'quote'>> & { state?: Exclude<Annotation['state'], 'resolved'> }
 
 export class AnnotationError extends Error {
   constructor(message: string, code: string)

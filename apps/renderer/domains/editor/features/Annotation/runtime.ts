@@ -2,3 +2,5 @@
 export { appendCommittedAnnotations, readAddedAnnotations } from './functions/annotationDocumentState'
 export { remapPastedAnnotations } from './functions/remapPastedAnnotations'
 export { annotationCreateShortcutLabel } from './definitions/annotationShortcut'
+export { rebaseKeepingQuotes } from './functions/annotationQuoteUpdates'
+export { withDecidedAnnotationQuotes, writeBackAnnotationQuotes } from './orchestration/writeBackAnnotationQuotes'

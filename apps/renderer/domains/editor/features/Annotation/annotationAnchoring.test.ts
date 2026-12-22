@@ -1,0 +1,483 @@
+// @vitest-environment jsdom
+import { Editor, type JSONContent } from '@tiptap/core'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { closeHistory } from '@tiptap/pm/history'
+import { TextSelection } from '@tiptap/pm/state'
+import { createPinia, setActivePinia } from 'pinia'
+import { ref } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  captureDocumentCommentQuote,
+  createMarkdownAnnotation,
+  type MarkdownAnnotation,
+  type MarkdownRevisionCommit,
+  type MarkdownRevisionSnapshot,
+} from '@app/schemas'
+import { convertBlockEventsToDocJson } from 'src/domains/markdown'
+import { parseMarkdownToBlocksInNode } from 'src/domains/markdown/features/normalization'
+
+vi.hoisted(() => {
+  Object.defineProperty(window, 'electronAPI', { configurable: true, value: {} })
+})
+const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), dirty: vi.fn(), report: vi.fn() }))
+vi.mock('@/shared/ipc/workspaceGateway', () => ({
+  workspaceGateway: { 'read-document': mocks.read, 'commit-markdown-revision': mocks.commit },
+}))
+vi.mock('../../../../shared/services/markdownService', () => ({
+  parseMarkdown: vi.fn(), parseMarkdownToBlocksByStreaming: vi.fn(),
+}))
+// 与生产同一份 WASM parser；jsdom 下通过正式 Node 加载端口取得真实 BlockEvent。
+vi.mock('../../services/markdownRuntime/parser', async () => {
+  const { parseMarkdownToBlocksInNode: parse } = await import('src/domains/markdown/features/normalization')
+  return { parseMarkdownToBlockEvents: parse }
+})
+
+import { getAllExtensions } from '../../core/extensionRegistry'
+import {
+  beginMarkdownDocumentSession, loadMarkdownDocumentSession, saveMarkdownDocumentSession, syncMarkdownDocumentSession,
+} from '../document-session'
+import { useRevisionStore } from '../Revision/runtime'
+import { setupBlockEventHandler } from './BlockEventHandler'
+import { readAnnotationAnchors } from './extensions/AnnotationAnchorExtension'
+import { readAnnotationsFromDocument } from './functions/annotationDocumentState'
+import { useAnnotationStore } from './useAnnotationStore'
+
+const timestamp = '2026-12-01T00:00:00Z'
+const manual = (id: string): MarkdownAnnotation => createMarkdownAnnotation({
+  id, content: `批注 ${id}`, author: 'User', timestamp, meta: { source: 'manual' },
+})
+
+/** 选中第 `block` 段起的几个字写批注；结尾可以落在后面的段落。 */
+function on(id: string, texts: readonly string[], block: number, selected: string, end?: { block: number; selected: string }): MarkdownAnnotation {
+  const start = texts[block].indexOf(selected)
+  const last = end ? texts[end.block].indexOf(end.selected) + end.selected.length : start + selected.length
+  return {
+    ...manual(id),
+    quote: captureDocumentCommentQuote(index => texts[block + index] ?? null, {
+      start, end: { block: end ? end.block - block : 0, offset: last },
+    }),
+  }
+}
+
+const documentOf = (texts: readonly string[], annotations: Record<number, MarkdownAnnotation[]>): JSONContent => ({
+  type: 'doc',
+  content: texts.map((text, index) => ({
+    type: 'rootBlock',
+    attrs: { id: `b${index}`, annotations: annotations[index] ?? [] },
+    content: [{ type: 'baseBlock', attrs: { id: `i${index}`, blockType: 'base' }, ...(text ? { content: [{ type: 'text', text }] } : {}) }],
+  })),
+})
+
+const rewrite = (blockId: string, newMarkdown: string): MarkdownRevisionSnapshot['pendingRevisions'][number] => ({
+  id: `p-${blockId}`, revision: 1, blockId, newMarkdown, source: 'ai', operation: 'update',
+  metaJson: JSON.stringify({ operation: 'update' }), createdAt: 1, updatedAt: 1,
+})
+
+const editors: Editor[] = []
+const cleanups: Array<() => void> = []
+
+/** 用生产扩展打开一篇文档；`saved` 就是数据库里的那一份，保存、接受、拒绝都落在它上面。 */
+async function openDocument(texts: readonly string[], annotations: Record<number, MarkdownAnnotation[]> = {},
+  pendingRevisions: MarkdownRevisionSnapshot['pendingRevisions'] = [], content = documentOf(texts, annotations)) {
+  let saved: MarkdownRevisionSnapshot = { content, pendingRevisions, versionNumber: 1 }
+  setActivePinia(createPinia())
+  const createEditor = async () => {
+    const editor = new Editor({ extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }) })
+    editors.push(editor)
+    // 回车、退格由扩展在 create 之后登记，等它完成才是用户能打字的编辑器。
+    await new Promise<void>(resolve => { editor.on('create', () => resolve()) })
+    const store = useAnnotationStore({ editor })
+    mocks.read.mockResolvedValueOnce({ success: true, data: saved })
+    const session = beginMarkdownDocumentSession(editor, 'doc', {
+      setDirty: mocks.dirty, reportError: mocks.report, onSnapshotInstalled: () => store.loadAnnotations(),
+    })
+    await loadMarkdownDocumentSession(editor, session)
+    store.initialize()
+    // 段落增减事件与正式编辑器走同一个处理函数，合段时不能把刚搬过去的批注删掉。
+    const listeners = new Set<(detail: unknown) => void>()
+    Object.assign(editor, { eventBus: {
+      on: (_name: string, listener: (detail: unknown) => void) => listeners.add(listener),
+      off: (_name: string, listener: (detail: unknown) => void) => listeners.delete(listener),
+      emit: (name: string, detail: unknown) => { if (name === 'block-operation') listeners.forEach(listener => listener(detail)) },
+    } })
+    const layout = {
+      handleOverlapsOnly: async () => false, invalidateLayoutCacheForAnnotation: () => undefined,
+      recalculateAllPositions: async () => false, calculateInitialPositionCSS: () => ({ top: '10px', left: '10px' }),
+    }
+    const stop = setupBlockEventHandler(editor, store, layout)
+    cleanups.push(() => { stop?.(); store.cleanup() })
+    return { editor, store }
+  }
+  const opened = await createEditor()
+  const { editor } = opened
+  const positionOf = (text: string) => {
+    let found: number | null = null
+    editor.state.doc.descendants((node, position) => {
+      const offset = node.isText && found === null ? node.text!.indexOf(text) : -1
+      if (offset >= 0) found = position + offset
+    })
+    if (found === null) throw new Error(`正文里没有：${text}`)
+    return found
+  }
+  return {
+    ...opened,
+    positionOf,
+    saved: () => saved,
+    setSaved: (next: Partial<MarkdownRevisionSnapshot>) => { saved = { ...saved, ...next } },
+    /** 在这几个字前面或后面打字；每次都是单独一步撤销。 */
+    type: (text: string, at: number) => editor.view.dispatch(closeHistory(editor.state.tr).insertText(text, at)),
+    remove: (text: string) => {
+      const from = positionOf(text)
+      editor.view.dispatch(closeHistory(editor.state.tr).delete(from, from + text.length))
+    },
+    cursor: (at: number) => editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, at))),
+    save: async () => {
+      mocks.read.mockResolvedValueOnce({ success: true, data: saved })
+      mocks.commit.mockImplementationOnce(async (request: MarkdownRevisionCommit) => {
+        saved = { ...saved, content: request.baseline, versionNumber: saved.versionNumber + 1 }
+        return { success: true, data: saved }
+      })
+      await saveMarkdownDocumentSession(editor, 'doc')
+    },
+    sync: () => {
+      mocks.read.mockResolvedValueOnce({ success: true, data: saved })
+      return syncMarkdownDocumentSession(editor, 'doc')
+    },
+    reopen: createEditor,
+  }
+}
+
+/** 批注现在指着的正文，不含还没接受的新增文字；`null` 是“原文已改动”，跨段的用 `|` 分开。 */
+function pointed(editor: Editor, id: string): string | null {
+  const range = readAnnotationAnchors(editor.state).get(id)?.range
+  if (!range) return null
+  const texts: string[] = []
+  editor.state.doc.nodesBetween(range.from, range.to, (node, position) => {
+    if (node.isTextblock) texts.push('')
+    if (!node.isText || node.marks.some(mark => mark.attrs.changeType === 'insert')) return
+    texts[texts.length - 1] += node.text!.slice(Math.max(0, range.from - position), range.to - position)
+  })
+  return texts.join('|')
+}
+const press = (editor: Editor, key: string) => editor.view.dom.dispatchEvent(
+  new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }),
+)
+const blockOf = (editor: Editor, id: string) => (
+  readAnnotationsFromDocument(editor.state.doc).filter(annotation => annotation.id === id).map(annotation => annotation.blockId)
+)
+const storedQuote = (doc: MarkdownRevisionSnapshot['content'], editor: Editor, id: string) => (
+  readAnnotationsFromDocument(editor.schema.nodeFromJSON(doc)).find(annotation => annotation.id === id)?.quote
+)
+const idOf = (doc: ProseMirrorNode, index: number): string => doc.child(index).attrs.id
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.read.mockReset()
+  mocks.commit.mockReset()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+})
+afterEach(() => {
+  cleanups.splice(0).forEach(cleanup => cleanup())
+  editors.splice(0).forEach(editor => editor.destroy())
+  vi.restoreAllMocks()
+})
+
+const PLAN = ['预算总额为五十万元，由市政承担。', '北段先行施工，南段随后。', '工期三个月。']
+
+describe('正文编辑后批注仍指着原来的字', () => {
+  it('同一处多条、部分重叠和跨段的批注，前面、里面打字都跟着走，紧挨着打的字不算', async () => {
+    const page = await openDocument(PLAN, {
+      0: [on('a', PLAN, 0, '五十万元'), on('same', PLAN, 0, '五十万元'), on('overlap', PLAN, 0, '总额为五十')],
+      1: [on('cross', PLAN, 1, '南段随后', { block: 2, selected: '工期' })],
+    })
+    const { editor, positionOf, type } = page
+    expect(['a', 'same', 'overlap', 'cross'].map(id => pointed(editor, id)))
+      .toEqual(['五十万元', '五十万元', '总额为五十', '南段随后。|工期'])
+
+    const before = editor.state.doc
+    type('今年', positionOf('预算'))
+    type('约', positionOf('五十万元'))
+    type('整', positionOf('，由市政'))
+    type('五', positionOf('十万元'))
+    expect(pointed(editor, 'a')).toBe('五五十万元')
+    expect(pointed(editor, 'same')).toBe('五五十万元')
+    expect(pointed(editor, 'overlap')).toBe('总额为约五五十')
+    type('整体', positionOf('工期'))
+    expect(pointed(editor, 'cross')).toBe('南段随后。|整体工期')
+    // 位置只在编辑器里跟踪，打字期间文档里的批注一个字都不改。
+    for (const index of [0, 1]) expect(editor.state.doc.child(index).attrs.annotations).toBe(before.child(index).attrs.annotations)
+  })
+
+  it('删掉一部分缩短、全部删掉退回整段，撤销后都接回原来的长度', async () => {
+    const page = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
+    const { editor, remove } = page
+    remove('万元')
+    expect(pointed(editor, 'a')).toBe('五十')
+    remove('五十')
+    expect(pointed(editor, 'a')).toBeNull()
+    expect(blockOf(editor, 'a')).toEqual(['b0'])
+    editor.commands.undo()
+    expect(pointed(editor, 'a')).toBe('五十')
+    editor.commands.undo()
+    expect(pointed(editor, 'a')).toBe('五十万元')
+    editor.commands.redo()
+    expect(pointed(editor, 'a')).toBe('五十')
+  })
+
+  it('选中原文直接打成别的字，批注不会指到新打的字上；整段删掉再撤销，批注和位置都回来', async () => {
+    const page = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
+    const { editor, positionOf } = page
+    const from = positionOf('五十万元')
+    editor.view.dispatch(closeHistory(editor.state.tr).insertText('待定', from, from + 4))
+    expect(pointed(editor, 'a')).toBeNull()
+    editor.commands.undo()
+    expect(pointed(editor, 'a')).toBe('五十万元')
+
+    editor.view.dispatch(closeHistory(editor.state.tr).delete(0, editor.state.doc.child(0).nodeSize))
+    expect(readAnnotationsFromDocument(editor.state.doc)).toEqual([])
+    editor.commands.undo()
+    expect(blockOf(editor, 'a')).toEqual(['b0'])
+    expect(pointed(editor, 'a')).toBe('五十万元')
+  })
+
+  it('同样的字出现多次时认得是哪一处；剪走后贴到别的段落，批注留在原段并写明原文已改动', async () => {
+    const texts = ['苹果很甜，香蕉很甜，梨也很甜。', '别处。']
+    const page = await openDocument(texts, { 0: [{
+      ...manual('a'),
+      quote: captureDocumentCommentQuote(() => texts[0], { start: texts[0].indexOf('香蕉') + 2, end: { block: 0, offset: texts[0].indexOf('香蕉') + 4 } }),
+    }] })
+    const { editor, positionOf, type } = page
+    const at = positionOf('香蕉') + 2
+    type('前面加字', positionOf('苹果'))
+    expect(readAnnotationAnchors(editor.state).get('a')?.range?.from).toBe(at + 4)
+
+    editor.view.dispatch(closeHistory(editor.state.tr).delete(at + 4, at + 6))
+    expect(pointed(editor, 'a')).toBeNull()
+    type('很甜', positionOf('别处'))
+    expect(pointed(editor, 'a')).toBeNull()
+    expect(blockOf(editor, 'a')).toEqual(['b0'])
+  })
+
+  it('转成标题仍指着原来的字；转成代码块后没有可以评论的字，转回来又接上', async () => {
+    const page = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
+    const { editor } = page
+    const { headingBlock, codeBlock } = editor.schema.nodes
+    const convert = (type: typeof headingBlock) => {
+      const root = editor.state.doc.child(0)
+      editor.view.dispatch(closeHistory(editor.state.tr).replaceWith(1, root.nodeSize - 1, type.create({ id: 'next' }, root.firstChild!.content)))
+    }
+    convert(headingBlock)
+    expect(pointed(editor, 'a')).toBe('五十万元')
+    convert(codeBlock)
+    expect(pointed(editor, 'a')).toBeNull()
+    editor.commands.undo()
+    expect(pointed(editor, 'a')).toBe('五十万元')
+  })
+})
+
+describe('拆段与合段', () => {
+  it('拆段后批注跟着那几个字到新段落，撤销回到原处，重做再过去，不重复不丢失', async () => {
+    const page = await openDocument(PLAN, { 1: [on('front', PLAN, 1, '北段'), on('back', PLAN, 1, '南段'), manual('whole')] })
+    const { editor, positionOf, cursor } = page
+    cursor(positionOf('南段'))
+    press(editor, 'Enter')
+    const added = idOf(editor.state.doc, 2)
+    expect(editor.state.doc.child(2).textContent).toBe('南段随后。')
+    expect([blockOf(editor, 'front'), blockOf(editor, 'back'), blockOf(editor, 'whole')]).toEqual([['b1'], [added], ['b1']])
+    expect([pointed(editor, 'front'), pointed(editor, 'back')]).toEqual(['北段', '南段'])
+    editor.commands.undo()
+    expect([blockOf(editor, 'front'), blockOf(editor, 'back'), blockOf(editor, 'whole')]).toEqual([['b1'], ['b1'], ['b1']])
+    expect([pointed(editor, 'front'), pointed(editor, 'back')]).toEqual(['北段', '南段'])
+    editor.commands.redo()
+    expect(blockOf(editor, 'back')).toEqual([idOf(editor.state.doc, 2)])
+    expect(pointed(editor, 'back')).toBe('南段')
+  })
+
+  it('合段后两段的批注都在，撤销各回各段；空段落上的批注也不丢', async () => {
+    const texts = ['第一段。', '第二段。', '']
+    const page = await openDocument(texts, {
+      0: [on('a', texts, 0, '第一')], 1: [on('b', texts, 1, '第二'), manual('whole')], 2: [manual('empty')],
+    })
+    const { editor, store, positionOf, cursor } = page
+    cursor(positionOf('第二段'))
+    press(editor, 'Backspace')
+    await Promise.resolve()
+    expect(editor.state.doc.child(0).textContent).toBe('第一段。第二段。')
+    expect(['a', 'b', 'whole'].map(id => blockOf(editor, id))).toEqual([['b0'], ['b0'], ['b0']])
+    expect([pointed(editor, 'a'), pointed(editor, 'b')]).toEqual(['第一', '第二'])
+    expect(store.getAnnotationsByBlockId('b0').map(annotation => annotation.id)).toEqual(['a', 'b', 'whole'])
+    editor.commands.undo()
+    expect(['a', 'b', 'whole'].map(id => blockOf(editor, id))).toEqual([['b0'], ['b1'], ['b1']])
+    expect([pointed(editor, 'a'), pointed(editor, 'b')]).toEqual(['第一', '第二'])
+
+    cursor(editor.state.doc.content.size - 2)
+    press(editor, 'Backspace')
+    expect(blockOf(editor, 'empty')).toEqual(['b1'])
+  })
+
+  it('从上一段中间选到下一段中间删掉，剩下的字合成一段，仍在的批注都在；下一段全删掉时它的批注一起删', async () => {
+    const page = await openDocument(PLAN, {
+      0: [on('a', PLAN, 0, '预算')], 1: [on('b', PLAN, 1, '南段'), manual('whole')], 2: [manual('last')],
+    })
+    const { editor, positionOf } = page
+    editor.view.dispatch(closeHistory(editor.state.tr).delete(positionOf('五十'), positionOf('南段')))
+    expect(['a', 'b', 'whole'].map(id => blockOf(editor, id))).toEqual([['b0'], ['b0'], ['b0']])
+    expect(pointed(editor, 'b')).toBe('南段')
+    editor.view.dispatch(closeHistory(editor.state.tr).delete(positionOf('南段'), positionOf('工期') + PLAN[2].length))
+    expect(blockOf(editor, 'last')).toEqual([])
+    expect(blockOf(editor, 'b')).toEqual(['b0'])
+    expect(pointed(editor, 'b')).toBeNull()
+  })
+})
+
+describe('保存与重新打开', () => {
+  it('保存时把变了的原文一起写入，不触发新一轮保存，也不进撤销；重新打开指着同样的字', async () => {
+    const page = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')], 1: [on('gone', PLAN, 1, '北段')] })
+    const { editor, positionOf, type, remove, save } = page
+    const goneQuote = storedQuote(page.saved().content, editor, 'gone')
+    type('（', positionOf('预算'))
+    type('余', positionOf('万元'))
+    remove('北段')
+    await save()
+    expect(storedQuote(page.saved().content, editor, 'a')).toMatchObject({ start: 6, text: '五十余万元', before: '（预算总额为' })
+    // 找不到的保留存着的那份，它是以后唯一能找回来的依据。
+    expect(storedQuote(page.saved().content, editor, 'gone')).toEqual(goneQuote)
+    expect(mocks.dirty).toHaveBeenLastCalledWith(false)
+
+    const commits = mocks.commit.mock.calls.length
+    const documentBefore = editor.state.doc
+    await save()
+    expect(editor.state.doc).toBe(documentBefore)
+    expect(mocks.commit.mock.calls.length).toBe(commits + 1)
+
+    const reopened = await page.reopen()
+    expect(pointed(reopened.editor, 'a')).toBe('五十余万元')
+    expect(pointed(reopened.editor, 'gone')).toBeNull()
+
+    // 撤销的是用户的编辑，不是写回原文那一步。
+    editor.commands.undo()
+    expect(editor.state.doc.child(1).textContent).toBe(PLAN[1])
+    expect(pointed(editor, 'gone')).toBe('北段')
+    editor.commands.undo()
+    expect(pointed(editor, 'a')).toBe('五十万元')
+  })
+
+  it('本地正在打字时远端追加了批注、另有人回复，保存后正文、回复和原文都在，不报冲突', async () => {
+    const page = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
+    const { editor, positionOf, type, save, sync } = page
+    type('约', positionOf('预算'))
+    const reply = { id: 'r', content: '收到', author: '同事', createdAt: timestamp }
+    page.setSaved({ versionNumber: 2, content: documentOf(PLAN, {
+      0: [{ ...on('a', PLAN, 0, '五十万元'), replies: [reply] }, on('b', PLAN, 0, '市政')],
+    }) })
+    await sync()
+    expect([pointed(editor, 'a'), pointed(editor, 'b')]).toEqual(['五十万元', '市政'])
+    type('又', positionOf('万元'))
+    await save()
+    const reopened = await page.reopen()
+    const stored = readAnnotationsFromDocument(reopened.editor.state.doc)
+    expect(reopened.editor.state.doc.child(0).textContent).toBe('约预算总额为五十又万元，由市政承担。')
+    expect(stored.map(annotation => [annotation.id, annotation.replies.length, annotation.quote?.text]))
+      .toEqual([['a', 1, '五十又万元'], ['b', 0, '市政']])
+    expect(mocks.report).not.toHaveBeenCalled()
+  })
+
+  it('改批注内容、标记已解决、重新打开都不丢原文；写批注期间正文改了，确认时按现在的字记下', async () => {
+    const page = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
+    const { editor, store, positionOf, type } = page
+    store.updateAnnotation('a', { state: 'editing' })
+    store.updateAnnotation('a', { content: '改过的批注', state: 'confirmed' })
+    store.updateAnnotation('a', { state: 'resolved' })
+    store.updateAnnotation('a', { state: 'confirmed' })
+    await store.addReply('a', { content: '回复' })
+    expect(readAnnotationsFromDocument(editor.state.doc)[0]).toMatchObject({ content: '改过的批注', quote: { text: '五十万元' } })
+
+    const draft = store.addAnnotation({ blockId: 'b1', content: '', state: 'creating', quote: on('x', PLAN, 1, '先行施工').quote })
+    type('分两期', positionOf('施工'))
+    store.updateAnnotation(draft!.id, { content: '新批注', state: 'confirmed' })
+    expect(readAnnotationsFromDocument(editor.state.doc).find(({ id }) => id === draft!.id)?.quote?.text).toBe('先行分两期施工')
+    expect(pointed(editor, draft!.id)).toBe('先行分两期施工')
+  })
+})
+
+describe('待审修订', () => {
+  /** 后端接受：块内容换成提议的正式物化结果，块上的批注沿用提交的基线。 */
+  async function decided(request: MarkdownRevisionCommit, revisions: MarkdownRevisionSnapshot['pendingRevisions']): Promise<JSONContent> {
+    const content = structuredClone(request.baseline) as JSONContent
+    if (request.decision?.mode !== 'accept') return content
+    for (const revision of revisions) {
+      const next = convertBlockEventsToDocJson(await parseMarkdownToBlocksInNode(revision.newMarkdown))?.content?.[0]?.content
+      for (const root of content.content ?? []) if (root.attrs?.id === revision.blockId) root.content = next as JSONContent[]
+    }
+    return content
+  }
+  async function openRewrite() {
+    const texts = ['预算总额为 50 万元，由市政承担。', '后文。']
+    const revisions = [rewrite('b0', '今年预算总额为 60 万元，全部由市政承担。')]
+    const page = await openDocument(texts, {
+      0: [on('number', texts, 0, '50'), on('owner', texts, 0, '市政承担'), on('budget', texts, 0, '预算总额')],
+    }, revisions)
+    mocks.commit.mockImplementationOnce(async (request: MarkdownRevisionCommit) => {
+      page.setSaved({ content: await decided(request, revisions), versionNumber: 2, pendingRevisions: request.decision?.mode === 'resolve' ? revisions : [] })
+      return { success: true, data: page.saved() }
+    })
+    return page
+  }
+
+  it('显示修订时仍指着正文里的字，新增的字不算原文，也不会因此变成未保存', async () => {
+    const { editor } = await openRewrite()
+    expect(editor.state.doc.child(0).textContent).toContain('60')
+    expect(['number', 'owner', 'budget'].map(id => pointed(editor, id))).toEqual(['50', '市政承担', '预算总额'])
+    expect(mocks.dirty).toHaveBeenLastCalledWith(false)
+  })
+
+  it('接受后指着接受后的字：被整个替换的数字指到新数字；重新打开仍然一致', async () => {
+    const page = await openRewrite()
+    await useRevisionStore(page.editor).acceptAllRevisionsInDocument()
+    expect(page.editor.state.doc.child(0).textContent).toBe('今年预算总额为 60 万元，全部由市政承担。')
+    const reopened = await page.reopen()
+    for (const editor of [page.editor, reopened.editor]) {
+      expect(['number', 'owner', 'budget'].map(id => pointed(editor, id))).toEqual(['60', '市政承担', '预算总额'])
+    }
+    expect(mocks.dirty).toHaveBeenLastCalledWith(false)
+  })
+
+  it('拒绝后指着原来的字，审阅期间打的字也算进去', async () => {
+    const page = await openRewrite()
+    page.type('全额', page.positionOf('承担'))
+    await useRevisionStore(page.editor).rejectAllRevisionsInDocument()
+    expect(page.editor.state.doc.child(0).textContent).toBe('预算总额为 50 万元，由市政全额承担。')
+    expect(['number', 'owner', 'budget'].map(id => pointed(page.editor, id))).toEqual(['50', '市政全额承担', '预算总额'])
+  })
+
+  it('表格里插入了整行：显示时、接受后都指着原来那一格的字', async () => {
+    const parse = async (markdown: string) => {
+      const content = convertBlockEventsToDocJson(await parseMarkdownToBlocksInNode(markdown))?.content?.[0]?.content
+      return content as JSONContent[]
+    }
+    const quote = captureDocumentCommentQuote(() => '项目\n金额\n铺装\n五十万元\n照明\n二十万元', { start: 17, end: { block: 0, offset: 19 } })
+    const revisions = [rewrite('t', '| 项目 | 金额 |\n| --- | --- |\n| 铺装 | 五十万元 |\n| 绿化 |  |\n| 照明 | 约二十万元 |')]
+    const page = await openDocument([], {}, revisions, { type: 'doc', content: [
+      { type: 'rootBlock', attrs: { id: 't', annotations: [{ ...manual('cell'), quote }] },
+        content: await parse('| 项目 | 金额 |\n| --- | --- |\n| 铺装 | 五十万元 |\n| 照明 | 二十万元 |') },
+    ] })
+    expect(quote.text).toBe('二十')
+    expect(page.editor.state.doc.textContent).toContain('绿化')
+    expect(pointed(page.editor, 'cell')).toBe('二十')
+    mocks.commit.mockImplementationOnce(async (request: MarkdownRevisionCommit) => {
+      page.setSaved({ content: await decided(request, revisions), versionNumber: 2, pendingRevisions: [] })
+      return { success: true, data: page.saved() }
+    })
+    await useRevisionStore(page.editor).acceptAllRevisionsInDocument()
+    expect(storedQuote(page.saved().content, page.editor, 'cell')).toMatchObject({ text: '二十', before: '铺装\n五十万元\n绿化\n\n照明\n约' })
+    expect(pointed(page.editor, 'cell')).toBe('二十')
+  })
+
+  it('只接受其中一处新增，批注按留下的正文记下原文', async () => {
+    const page = await openRewrite()
+    const from = page.positionOf('今年')
+    await useRevisionStore(page.editor).acceptSingleRevision('b0', from, from + 2)
+    expect(storedQuote(page.saved().content, page.editor, 'number')).toMatchObject({ text: '50', start: 8, before: '今年预算总额为 ' })
+    expect(pointed(page.editor, 'number')).toBe('50')
+  })
+})

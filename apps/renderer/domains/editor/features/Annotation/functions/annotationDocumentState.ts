@@ -23,6 +23,24 @@ function findRootBlock(state: EditorState, blockId: string): RootBlockLocation |
   return location
 }
 
+const NO_ANNOTATIONS: readonly MarkdownAnnotation[] = []
+const parsedAnnotations = new WeakMap<object, readonly MarkdownAnnotation[]>()
+
+/**
+ * 一个根块上的批注。节点属性不可变，同一个数组只校验一次：
+ * 每次按键都会重新读全文的批注，批注多时重复校验会拖慢输入。
+ */
+export function readRootAnnotations(root: ProseMirrorNode): readonly MarkdownAnnotation[] {
+  const stored: unknown = root.attrs.annotations
+  if (stored === null || stored === undefined) return NO_ANNOTATIONS
+  if (typeof stored !== 'object') return MarkdownAnnotationsSchema.parse(stored)
+  const cached = parsedAnnotations.get(stored)
+  if (cached) return cached
+  const annotations = MarkdownAnnotationsSchema.parse(stored)
+  parsedAnnotations.set(stored, annotations)
+  return annotations
+}
+
 /** 从 ProseMirror 文档派生 Annotation read model；不再访问旁路数据库。 */
 export function readAnnotationsFromDocument(
   doc: ProseMirrorNode
@@ -30,8 +48,7 @@ export function readAnnotationsFromDocument(
   const annotations: DocumentOwnedAnnotation[] = []
   doc.forEach(node => {
     if (node.type.name !== 'rootBlock' || typeof node.attrs.id !== 'string') return
-    const blockAnnotations = MarkdownAnnotationsSchema.parse(node.attrs.annotations ?? [])
-    for (const annotation of blockAnnotations) {
+    for (const annotation of readRootAnnotations(node)) {
       annotations.push({ ...annotation, blockId: node.attrs.id })
     }
   })
@@ -78,8 +95,8 @@ export function readAddedAnnotations(
     if (after.eq(before)) continue
     const blockId: unknown = after.attrs.id
     if (typeof blockId !== 'string') return null
-    const knownCount = MarkdownAnnotationsSchema.parse(before.attrs.annotations ?? []).length
-    const annotations = MarkdownAnnotationsSchema.parse(after.attrs.annotations ?? [])
+    const knownCount = readRootAnnotations(before).length
+    const annotations = readRootAnnotations(after)
     const withoutAdded = after.type.create(
       { ...after.attrs, annotations: annotations.slice(0, knownCount) }, after.content, after.marks
     )

@@ -9,6 +9,7 @@ export { setupBlockEventHandler } from './BlockEventHandler';
 
 // --- Tiptap 扩展 ---
 export { default as AnnotationKeyboardExtension } from './extensions/AnnoKeyboardExtension';
+export { AnnotationAnchorExtension } from './extensions/AnnotationAnchorExtension';
 export { default as AnnoLayoutPlugin } from './AnnoLayoutPlugin';
 
 
