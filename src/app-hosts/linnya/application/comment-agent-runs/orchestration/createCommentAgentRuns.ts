@@ -59,13 +59,18 @@ export function createCommentAgentRuns(ports: CommentAgentRunPorts) {
     };
   }
 
-  /** 同一条讨论交给同一个 Agent 时接着原来的对话；文档移到了别的项目时原对话不再适用。 */
+  /**
+   * 同一条讨论交给同一个 Agent 时接着原来的对话；文档移到了别的项目时原对话不再适用。
+   * 原对话正在运行别的内容时也不等它：一批里漏掉的两条各有一个重试按钮，不能因为来自同一段对话就有一条点不动。
+   */
   async function findConversation(
     previous: CommentAgentRunRecord | undefined, agentId: string, document: CommentedDocument,
   ): Promise<string | null> {
     if (previous?.agentId !== agentId) return null;
     const metadata = await ports.conversations.getConversationMetadata(previous.conversationId);
-    return metadata?.project_id === document.projectId ? previous.conversationId : null;
+    if (metadata?.project_id !== document.projectId) return null;
+    const activity = await readConversationActivity(ports.activity, previous.conversationId);
+    return isUnderway(classifyRunExecution(activity)) ? null : previous.conversationId;
   }
 
   async function submit(
@@ -128,9 +133,6 @@ export function createCommentAgentRuns(ports: CommentAgentRunPorts) {
       const statuses = previous.map(record => projectCommentAgentRun(record, activities.get(record.runId))?.status);
       if (statuses.includes('running') || statuses.includes('needs_user')) return fail('already_running');
       const conversationId = threads.length === 1 ? await findConversation(previous[0], request.agentId, document) : null;
-      if (conversationId !== null && isUnderway(classifyRunExecution(await readConversationActivity(ports.activity, conversationId)))) {
-        return fail('conversation_busy');
-      }
       try {
         await submit(request, document, threads, conversationId);
       } catch (error) {

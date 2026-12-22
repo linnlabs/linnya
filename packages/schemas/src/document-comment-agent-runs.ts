@@ -79,8 +79,6 @@ export const DocumentCommentAgentRunsFailureCodeSchema = z.enum([
   'model_unavailable',
   /** 其中有讨论正在处理。 */
   'already_running',
-  /** 要接着的那段对话正在运行别的内容。 */
-  'conversation_busy',
   /** 对话没能开始运行。 */
   'start_failed',
 ]);

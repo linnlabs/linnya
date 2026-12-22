@@ -281,6 +281,27 @@ describe('一次交多条', () => {
     expect(await host.runs(documentId)).toEqual([]);
   });
 
+  it('漏掉的两条可以各自重试，不用等：原对话正在处理第一条，第二条另开一段', async () => {
+    const gate = createGate();
+    host = await createCommentAgentRunHost([
+      answer('没有逐条回复'), { ...answer('a 改好了'), assertCall: gate.wait }, answer('b 改好了'),
+    ]);
+    const documentId = await cardsWithComments('a', 'b');
+    await host.handOver(documentId, ['a', 'b']);
+    await vi.waitFor(async () => expect(await host.runs(documentId)).toMatchObject([{ status: 'no_reply' }, { status: 'no_reply' }]));
+
+    await host.handOver(documentId, ['a']);
+    await vi.waitFor(() => expect(calls()).toHaveLength(2));
+    expect(await host.conversations()).toHaveLength(1);
+    expect(await host.handOver(documentId, ['b'])).toMatchObject({ success: true });
+    await vi.waitFor(async () => expect(await repliesOf(documentId, 'b')).toEqual(['b 改好了']));
+    expect(await host.conversations()).toHaveLength(2);
+    expect(await host.runs(documentId)).toMatchObject([{ threadId: 'a', status: 'running' }]);
+
+    gate.open();
+    await vi.waitFor(async () => expect(await repliesOf(documentId, 'a')).toEqual(['a 改好了']));
+  });
+
   it('处理中删掉其中一条，其余的继续；全删掉才停', async () => {
     const gate = createGate();
     host = await createCommentAgentRunHost([{ ...answer('完'), assertCall: gate.wait }]);
