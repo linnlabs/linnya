@@ -7,7 +7,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createWorkspaceOperationFailure } from 'src/electron-main/ipc/handlers/workspace/workspace-operation-failure';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
 import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
+import { useLocalizationStore } from '@app/localization';
 import { useNotificationStore } from '@/app/notification';
+import { ensureWorkspaceLocalizationRegistered } from '../../../orchestration/ensureWorkspaceLocalizationRegistered';
 import { useWorkspaceProjectsStore } from '../../../store/WorkspaceProjectsStore';
 import { useWorkspaceTree } from '../../../tree';
 import { provideFileTreeKeyboard } from '../composables/useFileTreeKeyboard';
@@ -128,4 +130,39 @@ it('合法名称去掉分隔符和两端空白后保存，界面与数据库一�
   expect(workspace.getNode(id)?.name).toBe('2027 调研');
   expect(row(id).getAttribute('aria-label')).toBe('2027 调研');
   expect(isEditing(id)).toBe(false);
+});
+
+it.each([
+  ['zh-CN', '同一位置已存在名为“报告”的文件或文件夹'],
+  ['en-US', 'An item named "报告" already exists in this folder'],
+] as const)('%s：与同级重名时写明是重名，改成别的名字后只撤下这一条提示', async (locale, conflict) => {
+  ensureWorkspaceLocalizationRegistered();
+  useLocalizationStore().setCurrentLocale(locale);
+  workspace.createFolder('p', '报告');
+  const first = workspace.createFolder('p', '资料');
+  const second = workspace.createFolder('p', '归档');
+  await mountTree();
+
+  await rename(first, '报告');
+  await rename(second, '报告');
+  expect(notices()).toEqual([conflict, conflict]);
+  expect(workspace.getNode(first)?.name).toBe('资料');
+  expect(isEditing(first)).toBe(true);
+
+  // 继续改错时只留最近一条原因。
+  await rename(first, ' / / ');
+  expect(notices()).toHaveLength(2);
+  expect(notices()).not.toEqual([conflict, conflict]);
+
+  await rename(first, '调研');
+  expect(workspace.getNode(first)?.name).toBe('调研');
+  expect(isEditing(first)).toBe(false);
+  expect(useNotificationStore().visible).toMatchObject([
+    { recoveryKey: `workspace.rename:${second}`, message: conflict },
+  ]);
+
+  // 改名失败与目录是否读取成功无关，不能让下次进入项目重读整棵树。
+  backend.listNodes.mockClear();
+  await useWorkspaceTree().ensureProjectTreeLoaded('p');
+  expect(backend.listNodes).not.toHaveBeenCalled();
 });

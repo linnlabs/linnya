@@ -19,6 +19,7 @@ import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
 import { useLocalization } from '@/app/localization';
 import type { WorkspaceMessageResolver } from '@/domains/workspace/definitions/workspaceMessages';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
+import { resolveWorkspaceOperationError } from '../../../functions/resolveWorkspaceOperationFailure';
 import { resolveWorkspaceNodeDisplayName } from '../../../functions/resolveWorkspaceNodeDisplayName';
 
 interface WorkspaceSidebarNode {
@@ -159,11 +160,16 @@ export function useDocumentOperations(
     try {
       const documentType = getDocumentTypeByCreateRequestType(type);
       if (!documentType) {
-        throw new Error(workspaceMessage('workspace.sidebar.node.unregisteredCreateType', { type }));
+        notificationStore.show(workspaceMessage('workspace.sidebar.node.unregisteredCreateType', { type }), 'error');
+        return;
       }
       if (!enabledPluginsStore.isPluginEnabled(documentType.pluginId)) {
         const documentTypeText = resolveDocumentTypeTextPresentation(documentType, t);
-        throw new Error(workspaceMessage('workspace.sidebar.node.pluginDisabled', { documentType: documentTypeText.label }));
+        notificationStore.show(
+          workspaceMessage('workspace.sidebar.node.pluginDisabled', { documentType: documentTypeText.label }),
+          'error',
+        );
+        return;
       }
       const documentTypeText = resolveDocumentTypeTextPresentation(documentType, t);
       const defaultName = documentTypeText.defaultName;
@@ -179,7 +185,10 @@ export function useDocumentOperations(
 
     } catch (error) {
       console.error('[useDocumentOperations] createNewFile failed:', error);
-      notificationStore.show(workspaceMessage('workspace.sidebar.node.createFileFailed'), 'error');
+      notificationStore.show(
+        resolveWorkspaceOperationError(error, workspaceMessage, 'workspace.sidebar.node.createFileFailed'),
+        'error',
+      );
     }
   };
 
@@ -194,7 +203,10 @@ export function useDocumentOperations(
       console.log('[useDocumentOperations] createFolder finished successfully.');
     } catch (error) {
       console.error('[useDocumentOperations] createNewFolder failed:', error);
-      notificationStore.show(workspaceMessage('workspace.sidebar.node.createFolderFailed'), 'error');
+      notificationStore.show(
+        resolveWorkspaceOperationError(error, workspaceMessage, 'workspace.sidebar.node.createFolderFailed'),
+        'error',
+      );
     }
   };
 

@@ -5,5 +5,5 @@
 - Store 只注入响应式状态 action 和树刷新能力；
 - 文档创建通道由 DocumentType registry 决定，不在 Store 猜测插件实现；
 - 改名先用 `functions/resolveWorkspaceNodeRename` 得到真正写入的名称（去路径分隔符，再去首尾空白），判空和比较原名都用这个结果；
-- mutation 失败统一映射 Workspace 结构化错误；
+- mutation 失败统一抛出 `WorkspaceOperationError`，保留后端给出的结构化原因；调用方用 `resolveWorkspaceOperationError` 换成提示文字，不能一律写成“操作失败”。失败不写进树的 `error`，那是目录加载状态，写了会让下次进入项目重读整棵树；
 - 公开 Store API 保持兼容，但异步业务流程由本 orchestration 持有。

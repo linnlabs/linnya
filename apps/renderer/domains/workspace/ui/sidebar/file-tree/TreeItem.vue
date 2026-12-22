@@ -152,6 +152,7 @@ import { useTreeItemDragDrop } from '../composables/useTreeItemDragDrop.js';
 import { getNodeMenuOptions } from '../composables/useContextMenu.js';
 import { useDocumentTypeAvailabilityByNodeType, useRendererPluginEntriesSyncPending } from '@/app/plugins/composables';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
+import { resolveWorkspaceOperationError } from '../../../functions/resolveWorkspaceOperationFailure';
 import { resolveWorkspaceNodeRename } from '../../../features/tree-node-mutations/functions/resolveWorkspaceNodeRename';
 import { resolveWorkspaceNodeDisplayName } from '../../../functions/resolveWorkspaceNodeDisplayName';
 import { useFileTreeKeyboardItem } from '../composables/useFileTreeKeyboard';
@@ -451,13 +452,16 @@ const confirmRename = async () => {
     // 立即设置标志防止重复调用
     isConfirmingRename.value = true;
 
+    const nodeId = props.node.id;
+    // 同一节点的改名提示只留最近一条，改成功后一起撤下。
+    const recoveryKey = `workspace.rename:${nodeId}`;
     const rename = resolveWorkspaceNodeRename(renameValue.value, props.node.name);
     if (rename.kind === 'unchanged') {
         cancelRename();
         return;
     }
     if (rename.kind === 'empty') {
-        notificationStore.show(workspaceMessage('workspace.sidebar.node.renameEmpty'), 'error');
+        notificationStore.show(workspaceMessage('workspace.sidebar.node.renameEmpty'), 'error', { recoveryKey });
         isConfirmingRename.value = false;
         return;
     }
@@ -465,8 +469,6 @@ const confirmRename = async () => {
     console.log(`[TreeItem] Renaming: ${props.node.name} → ${rename.name}`);
     isSubmittingRename.value = true;
 
-    const nodeId = props.node.id;
-    const recoveryKey = `workspace.rename:${nodeId}`;
     try {
         await treeStore.renameNode(nodeId, rename.name);
         notificationStore.hide(recoveryKey);
@@ -477,8 +479,12 @@ const confirmRename = async () => {
     } catch (error) {
         console.error(`[TreeItem] 重命名失败:`, error);
         
-        // 显示错误通知
-        notificationStore.show(workspaceMessage('workspace.sidebar.node.renameFailed'), 'error', { recoveryKey });
+        // 重名等能由用户自己解决的原因要写明，否则分不清该换名字还是重试。
+        notificationStore.show(
+            resolveWorkspaceOperationError(error, workspaceMessage, 'workspace.sidebar.node.renameFailed'),
+            'error',
+            { recoveryKey },
+        );
         
         // 重置确认标志，允许下次尝试
         isConfirmingRename.value = false;

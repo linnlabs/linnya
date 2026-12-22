@@ -11,7 +11,6 @@ export interface CreateWorkspaceTreeDocumentInput {
 }
 
 export interface WorkspaceTreeNodeMutationDependencies {
-  readonly setError: (value: string | null) => void;
   readonly patchNode: (node: WorkspaceNode, changes: WorkspaceNodePatch) => void;
   readonly findNodeById: (nodeId: string) => WorkspaceNode | null;
   readonly loadNodeChildren: (node: WorkspaceNode) => Promise<void>;
