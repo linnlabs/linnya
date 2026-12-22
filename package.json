@@ -12,6 +12,7 @@
   },
   "pnpm": {
     "overrides": {
+      "@linnlabs/linnkit>tiktoken": "-",
       "@humanfs/node": "0.16.8",
       "@isaacs/brace-expansion": "5.0.1",
       "@tiptap/pm": "3.31.3",
@@ -617,7 +618,7 @@
     "@app/schemas": "file:./packages/schemas",
     "@chenglou/pretext": "^0.0.5",
     "@discordjs/opus": "^0.10.0",
-    "@linnlabs/linnkit": "0.52.1",
+    "@linnlabs/linnkit": "0.53.0",
     "@linnlabs/linnkit-provider-ai-sdk": "workspace:*",
     "@linnya/provider-catalog": "workspace:*",
     "@linnya/renderer-ui": "workspace:*",
@@ -707,7 +708,6 @@
     "prosemirror-view": "^1.40.1",
     "sharp": "^0.35.5",
     "stream-markdown-parser": "1.2.36",
-    "tiktoken": "^1.0.22",
     "tippy.js": "^6.3.7",
     "tldts": "7.0.19",
     "turndown": "7.2.4",

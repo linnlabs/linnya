@@ -70,14 +70,13 @@ macOS 的 `test:shell-tool:production-command-approval-dom` 使用真实 Rendere
 两类 E2E 都会重建 command runner，须顺序运行，不能共享 `dist/main/commands` 并发构建。
 
 Shell 生产场景的[夹具打包参数](../../scripts/e2e/shell-tool/harness/shellFixtureExternals.mjs)复用
-[Desktop Main 的外部依赖清单](../../scripts/build/definitions/desktopEsbuildTargets.mjs)。同一入口包含 Agent 和命令链路时，额外保留 `node-pty` 与 `tiktoken`。
+[Desktop Main 的外部依赖清单](../../scripts/build/definitions/desktopEsbuildTargets.mjs)。同一入口包含 Agent 和命令链路时，额外保留 `node-pty`。
 原生包由目标环境加载。macOS 开发夹具链接当前工作目录的依赖，Windows 打包夹具从各自的安装清单准备运行依赖。
 调整清单后，在 macOS 顺序运行 `test:shell-tool:production-agent-command`、`production-agent-process`、`production-agent-pty`、`production-active-conversation-deletion` 和 `production-child-agent`（后四项沿用同一脚本前缀），验证打包及 Electron 执行结果。
 
-产品及官方插件使用正式 npm Linnkit 0.52.1 与 Zod 4.6.7。
-后端加载 Linnkit 时就需要 `tiktoken/lite`，首次计数再读取词表。打包只保留 `lite` 入口和 Host 所用编码的
-JSON 词表，清单在[依赖精简](../../scripts/build/functions/prunePackagedNodeModules.cjs)，Host 换编码时同步修改。
-升级时用默认 Graph 的上下文计数校验精确分词，只检查入口加载成功会漏掉首次使用时的词表缺失。
+产品及官方插件使用正式 npm Linnkit 0.53.0 与 Zod 4.6.7。
+产品自带[轻量估算](../../src/app-hosts/linnya/adapters/runtime-assembly/README.md#可观察性装配)，根清单用依赖覆盖去掉了 Linnkit 的 `tiktoken`。
+需要按 encoding 精确计数时，先恢复这项依赖。
 Zod 主版本升级必须同时检查
 模型列表的缺省字段、工具错误路径、图表诊断与递归 JSON 输入类型，并重建 schemas 的 CJS/ESM
 产物和生产锁。不能只通过依赖覆盖声明兼容；运行合同与独立打包消费门禁都必须通过。
@@ -257,7 +256,7 @@ macOS 签名时，V8 的只读编译缓存数据由外层 App 的资源签名封
 `better-sqlite3`、Electron、图像与音频原生模块必须匹配当前 Node、Electron、平台和架构。切换 Node 或 Electron 版本后，先重新执行冻结安装，再运行仓库提供的 runtime 验证；不要复制另一台机器的 `node_modules`。
 
 App Server 与后台 Worker 使用独立 Node，只能读取物理文件，不能解析 `app.asar`，所以生产
-`node_modules` 整棵解包。Tiktoken 按包目录定位 WASM，必须保留 external 包边界。
+`node_modules` 整棵解包。
 
 生产 `node_modules` 只装运行时真正要从包目录加载的依赖（原生模块、按包目录找资源的包及其
 传递依赖）。Main、App Server、Worker 和 Renderer 的其余 npm 依赖已经打进各自的 bundle，不再
