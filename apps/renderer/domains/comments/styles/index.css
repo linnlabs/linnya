@@ -91,7 +91,8 @@
   cursor: pointer;
 }
 
-.comment-thread__trigger:focus-visible {
+.comment-thread__trigger:focus-visible,
+.comment-thread__link:focus-visible {
   border-radius: var(--radius-sm);
   outline: var(--focus-ring-width) solid var(--color-focus-ring);
   outline-offset: var(--focus-ring-offset);
@@ -444,6 +445,13 @@
   background: var(--color-bg-hover-subtle);
 }
 
+/* 行贴着卡片边缘，焦点框画在里面才不会被裁掉。 */
+.comment-group__row:focus-visible,
+.comment-group__fold:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
 .comment-group__row-text {
   flex: 1;
   min-width: 0;
@@ -539,18 +547,17 @@
   padding: 0 var(--space-2);
 }
 
-.comment-list__items {
-  position: relative;
-}
-
 .comment-list__item {
-  position: relative;
   padding: var(--space-2-5) var(--space-2);
   border-radius: var(--radius-lg);
   transition: background-color var(--duration-micro) var(--ease-standard);
 }
 
-.comment-list__item:not(.is-first)::before {
+.comment-list__item:not(.is-open) {
+  cursor: pointer;
+}
+
+.comment-list__item:not(:first-child)::before {
   content: '';
   position: absolute;
   left: var(--space-2);
@@ -561,14 +568,14 @@
 }
 
 .comment-list__item:hover,
-.comment-list__item.is-active {
+.comment-list__item.is-open {
   background: var(--color-bg-hover-subtle);
 }
 
 .comment-list__item:hover::before,
-.comment-list__item.is-active::before,
+.comment-list__item.is-open::before,
 .comment-list__item:hover + .comment-list__item::before,
-.comment-list__item.is-active + .comment-list__item::before {
+.comment-list__item.is-open + .comment-list__item::before {
   opacity: 0;
 }
 

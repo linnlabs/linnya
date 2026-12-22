@@ -15,9 +15,9 @@
     @click="handleCardClick"
     @keydown.esc="handleEscape"
   >
-    <p v-if="showAnchorBanner" class="comment-quote is-lost">
+    <p v-if="targetShown" class="comment-quote" :class="{ 'is-lost': thread.anchor !== 'current' }">
       <q class="comment-quote__text" :title="targetText">{{ targetText }}</q>
-      <em class="comment-quote__status">{{ anchorStatusText }}</em>
+      <em v-if="anchorStatusText" class="comment-quote__status">{{ anchorStatusText }}</em>
     </p>
 
     <template v-if="!open">
@@ -26,7 +26,6 @@
           ref="triggerRef"
           type="button"
           class="comment-thread__trigger"
-          @click.stop="requestOpen"
         >
           <span class="comment-thread__head">
             <span class="comment-thread__meta">
@@ -175,6 +174,7 @@ import type {
 } from '@app/schemas';
 import { IconButton } from '@linnya/renderer-ui';
 import { CheckmarkIcon, LinnyaIcon, UndoIcon } from '@linnya/renderer-ui/icons';
+import { markdownToPlainText } from '@linnya/markdown-document-core/plain-text';
 import { useHistoryTime } from '@app/localization';
 import type {
   CommentActionMenuKind,
@@ -195,7 +195,6 @@ import {
   getLastCommentReply,
   isAgentCommentAuthor,
   resolveCommentTargetText,
-  stripMarkdownToPlainText,
 } from '../functions/commentPresentation';
 import { useCommentsMessages } from '../locales/commentMessages';
 import { useCommentDraftStore } from '../store/commentDraftStore';
@@ -210,15 +209,15 @@ const props = withDefaults(
     readonly surface?: CommentThreadSurface;
     readonly nameAuthor?: CommentAuthorNameResolver;
     readonly compose?: boolean;
-    /** 列表行自己已展示引用与失效原因时传入 false，避免重复显示。 */
-    readonly showAnchorStatus?: boolean;
+    /** 总是写明评论说的是哪里，列表用。卡片就在原文旁边，只在原文对不上时才写。 */
+    readonly showTarget?: boolean;
   }>(),
   {
     open: false,
     surface: 'card',
     nameAuthor: undefined,
     compose: true,
-    showAnchorStatus: true,
+    showTarget: false,
   },
 );
 
@@ -270,7 +269,7 @@ const resolveActionLabel = computed(() =>
   isResolved.value ? message('comments.action.reopen') : message('comments.action.resolve'),
 );
 
-const showAnchorBanner = computed(() => props.showAnchorStatus && props.thread.anchor !== 'current');
+const targetShown = computed(() => props.showTarget || props.thread.anchor !== 'current');
 const anchorStatusText = computed(() => {
   if (props.thread.anchor === 'changed') return message('comments.anchor.changed');
   if (props.thread.anchor === 'deleted') return message('comments.anchor.deleted');
@@ -281,7 +280,7 @@ const targetText = computed(() =>
   resolveCommentTargetText(props.thread.target, resolveLabelText),
 );
 
-const collapsedExcerpt = computed(() => stripMarkdownToPlainText(props.thread.body));
+const collapsedExcerpt = computed(() => markdownToPlainText(props.thread.body));
 
 const lastReplySummary = computed(() => {
   const last = getLastCommentReply(props.thread);
@@ -358,6 +357,7 @@ function requestClose(): void {
   emit('close', props.thread.id);
 }
 
+/** 收起时整张卡片都能点开，包括按钮以外的边距和原文那一行；按钮上的点击和回车也从这里走，只打开一次。 */
 function handleCardClick(): void {
   if (!props.open) requestOpen();
 }

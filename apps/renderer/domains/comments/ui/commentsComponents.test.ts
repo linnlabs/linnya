@@ -541,14 +541,20 @@ describe('CommentList', () => {
     );
     expect(orderedIds).toEqual(['open-1', 'open-2', 'del-1']);
 
-    // 从列表项点开 open-1：发出 reveal 且焦点移到展开容器。
-    host.querySelector<HTMLButtonElement>('[data-thread-id="open-1"] .comment-thread__trigger')!.click();
-    await flush();
-    expect(activeId.value).toBe('open-1');
-    expect(revealed).toEqual(['open-1']);
-    expect(document.activeElement).toBe(
-      host.querySelector('[data-thread-id="open-1"] article.comment-thread.is-open'),
-    );
+    // 点原文那一行和点卡片都能打开，各只定位一次；焦点移到展开容器，Esc 回到原条目。
+    const openedItem = () => host.querySelector<HTMLElement>('[data-thread-id="open-1"].is-open');
+    for (const target of ['.comment-quote', '.comment-thread__trigger']) {
+      revealed.length = 0;
+      host.querySelector<HTMLElement>(`[data-thread-id="open-1"] ${target}`)!.click();
+      await flush();
+      expect(activeId.value, target).toBe('open-1');
+      expect(revealed, target).toEqual(['open-1']);
+      expect(document.activeElement, target).toBe(openedItem());
+      if (target === '.comment-thread__trigger') break;
+      openedItem()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await flush();
+      expect(document.activeElement).toBe(host.querySelector('[data-thread-id="open-1"] .comment-thread__trigger'));
+    }
 
     // 写一半草稿，切到已解决页再切回未解决页，草稿仍在。
     const open1Composer = host.querySelector<HTMLTextAreaElement>('[data-thread-id="open-1"] textarea')!;

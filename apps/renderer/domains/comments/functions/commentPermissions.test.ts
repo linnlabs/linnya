@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DocumentCommentAuthor } from '@app/schemas';
 import {
-  canDeleteComment,
   canEditComment,
   canReplyToThread,
   listCommentMenuActions,
@@ -25,8 +24,6 @@ describe('commentPermissions', () => {
     expect(canEditComment({ author: USER })).toBe(true);
     expect(canEditComment({ author: AGENT })).toBe(false);
     expect(canEditComment({ author: EXTERNAL })).toBe(false);
-
-    expect(canDeleteComment()).toBe(true);
 
     expect(listCommentMenuActions({ author: USER })).toEqual(['edit', 'delete']);
     expect(listCommentMenuActions({ author: AGENT })).toEqual(['delete']);

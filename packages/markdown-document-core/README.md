@@ -60,6 +60,10 @@ Tiptap 固定为 3.31.3，mathematics 的 peer 仅接受 KaTeX 0.16～0.18。本
 - `describeBlockName` 给出这一块叫什么（本地化消息，文案在 Renderer 的 workspace 目录里），图片、图表等没有文字的块靠它说清评论的是什么。
 - 只看节点结构，不解释修订标记：编辑器正显示待审修订时，正文里同时有删除和新增的文字，调用方先还原成要比对的那一版再取。
 
+## 收起时的文字
+
+`./plain-text` 的 `markdownToPlainText` 把一段 Markdown 变成一行看得见的文字，给收起的评论卡片这类只显示摘要的地方用。它只分词，和正文解析用同一份 marked 与中文强调规则，不登记正文扩展，也不带编辑器和公式排版，可以同步调用。公式、`==高亮==` 等扩展写法原样显示。
+
 ## 文档字数口径
 
 `./document-text-units` 的 `countDocumentTextUnits` 是编辑器右下角字数与项目概览总字数的唯一计数入口，最终调用 `@app/schemas` 的 `countTextUnitsZhEn`，不另写标点表或正则。入参只要求节点类型、文字、属性和子节点遍历这一最小结构，前端 ProseMirror 节点与后端 JSON 节点都直接传入；遍历按节点结构懒执行，不把整篇文档转成 JSON，大文档不构造正文副本。

@@ -33,7 +33,7 @@
         @mouseenter="emit('hover-thread', thread.id)"
         @mouseleave="emit('hover-thread', null)"
       >
-        <span class="comment-group__row-text">{{ stripMarkdownToPlainText(thread.body) }}</span>
+        <span class="comment-group__row-text">{{ markdownToPlainText(thread.body) }}</span>
         <LinnyaIcon
           v-if="isAgentCommentAuthor(thread.author)"
           class="comment-group__row-agent"
@@ -60,6 +60,7 @@
 import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vue';
 import type { DocumentCommentThread } from '@app/schemas';
 import { LinnyaIcon } from '@linnya/renderer-ui/icons';
+import { markdownToPlainText } from '@linnya/markdown-document-core/plain-text';
 import type {
   CommentAuthorNameResolver,
   CommentDeleteEvent,
@@ -72,28 +73,25 @@ import {
   COMMENT_GROUP_FOLD_LIMIT,
   isAgentCommentAuthor,
   resolveVisibleGroupThreads,
-  stripMarkdownToPlainText,
 } from '../functions/commentPresentation';
 import { useCommentsMessages } from '../locales/commentMessages';
 import CommentThread from './CommentThread.vue';
 
+const activeThreadId = defineModel<string | null>('activeThreadId', { default: null });
+
 const props = withDefaults(
   defineProps<{
     readonly threads: readonly DocumentCommentThread[];
-    readonly activeThreadId?: string | null;
     readonly nameAuthor?: CommentAuthorNameResolver;
     readonly compose?: boolean;
   }>(),
   {
-    activeThreadId: null,
     nameAuthor: undefined,
     compose: true,
   },
 );
 
 const emit = defineEmits<{
-  'update:activeThreadId': [threadId: string | null];
-  select: [threadId: string | null];
   'hover-thread': [threadId: string | null];
   reply: [payload: CommentReplySubmitEvent];
   edit: [payload: CommentEditSubmitEvent];
@@ -112,13 +110,13 @@ let pendingFocusExpandedId: string | null = null;
 let pendingReturnFocusId: string | null = null;
 
 const view = computed(() =>
-  resolveVisibleGroupThreads(props.threads, props.activeThreadId, expandedAll.value),
+  resolveVisibleGroupThreads(props.threads, activeThreadId.value, expandedAll.value),
 );
 
 const hasActiveThread = computed(
   () =>
-    props.activeThreadId !== null &&
-    props.threads.some(thread => thread.id === props.activeThreadId),
+    activeThreadId.value !== null &&
+    props.threads.some(thread => thread.id === activeThreadId.value),
 );
 
 function focusExpandedThread(): void {
@@ -132,7 +130,7 @@ function focusExpandedThread(): void {
 
 // 选中项原本在收起部分里时记住已展开，后续合上它不会突然缩回导致位置跳动。
 watch(
-  () => props.activeThreadId,
+  activeThreadId,
   nextId => {
     if (nextId !== null) {
       const index = props.threads.findIndex(thread => thread.id === nextId);
@@ -166,14 +164,12 @@ function bindRowRef(threadId: string, element: Element | ComponentPublicInstance
 
 function selectThread(threadId: string): void {
   pendingFocusExpandedId = threadId;
-  emit('update:activeThreadId', threadId);
-  emit('select', threadId);
+  activeThreadId.value = threadId;
 }
 
 function handleClose(threadId: string): void {
   pendingReturnFocusId = threadId;
-  emit('update:activeThreadId', null);
-  emit('select', null);
+  activeThreadId.value = null;
 }
 
 function expandHidden(): void {

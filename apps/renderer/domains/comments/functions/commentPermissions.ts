@@ -9,10 +9,6 @@ export function canEditComment(comment: Pick<DocumentCommentReply, 'author'>): b
   return comment.author.kind === 'user';
 }
 
-export function canDeleteComment(): boolean {
-  return true;
-}
-
 export function canReplyToThread(thread: Pick<DocumentCommentThread, 'resolvedAt'>): boolean {
   return thread.resolvedAt === null;
 }
