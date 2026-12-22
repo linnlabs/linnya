@@ -16,7 +16,7 @@ import {
 } from '@plugin/renderer/conversationSubrunInvocationPort';
 import type { InvokeAssistantParams } from '@/domains/conversation/services/assistantService';
 import type { AssistantServiceCallbacks } from '@/domains/conversation/types';
-import { cancelContributedAssistantRuns } from '@/domains/conversation/ports/contributedAssistantRunCancellationPort';
+import { useInteractiveRunStore } from '@/domains/conversation/features/interactive-run';
 import {
   activateRendererPlugin,
   clearRendererPluginRegistryForTest,
@@ -85,7 +85,6 @@ const assistantHarness = vi.hoisted(() => {
   const state = {
     activeConversation: null as TestConversation | null,
     activeConversationId: null as string | null,
-    currentAbortController: null as AbortController | null,
   };
 
   const store = {
@@ -98,10 +97,7 @@ const assistantHarness = vi.hoisted(() => {
     get activeMessages() {
       return state.activeConversation?.messages ?? [];
     },
-    get isLoading() {
-      return false;
-    },
-    get isStreaming() {
+    get isBusy() {
       return false;
     },
     createNewConversation: vi.fn(() => {
@@ -142,19 +138,6 @@ const assistantHarness = vi.hoisted(() => {
       return message;
     }),
     appendMessage: vi.fn(),
-    startExecution: vi.fn((controller: AbortController) => {
-      state.currentAbortController = controller;
-    }),
-    setLoading: vi.fn(),
-    setStreaming: vi.fn(),
-    clearAbortController: vi.fn(() => {
-      state.currentAbortController = null;
-    }),
-    clearAbortControllerIfCurrent: vi.fn((controller: AbortController) => {
-      if (state.currentAbortController !== controller) return false;
-      state.currentAbortController = null;
-      return true;
-    }),
     setSelectedConversation: vi.fn(),
   };
 
@@ -297,7 +280,6 @@ describe('installBuiltinRendererPluginPorts AI invocation port', () => {
     vi.clearAllMocks();
     assistantHarness.state.activeConversation = null;
     assistantHarness.state.activeConversationId = null;
-    assistantHarness.state.currentAbortController = null;
     scopeHarness.store.currentProjectId = 'project-1';
     invokeAssistantMock.mockImplementation(async (params, callbacks) => {
       const conversationId = params.options?.conversationId;
@@ -312,6 +294,18 @@ describe('installBuiltinRendererPluginPorts AI invocation port', () => {
           operation: 'append',
           content: params.userMessage.text,
           raw_content: params.userMessage.text,
+        });
+        await callbacks.onTransportOutcome?.({
+          kind: 'ended',
+          event: {
+            type: 'transport_end',
+            id: 'transport-end-1',
+            timestamp: 3,
+            conversation_id: conversationId,
+            turn_id: 'turn-1',
+            execution_id: 'execution-1',
+            reason: 'complete',
+          },
         });
       }
     });
@@ -411,44 +405,6 @@ describe('installBuiltinRendererPluginPorts AI invocation port', () => {
       expect.any(Object),
       expect.any(AbortSignal),
     );
-    expect(assistantHarness.store.clearAbortControllerIfCurrent).toHaveBeenCalledWith(
-      expect.any(AbortController),
-    );
-  });
-
-  it('cancels only the subrun run represented by its handle', async () => {
-    const handle = startConversationSubruns({
-      pluginId: FIXTURE_PLUGIN_ID,
-      workerId: FIXTURE_WORKER_ID,
-      prompt: '研究当前页面',
-      activityFeature: 'fixture_research',
-      subruns: [{ description: '当前页面', prompt: '研究当前页面内容' }],
-    });
-    const startExecutionCalls = assistantHarness.store.startExecution.mock.calls;
-    const controller = startExecutionCalls[startExecutionCalls.length - 1]?.[0];
-    expect(controller).toBeInstanceOf(AbortController);
-
-    handle.cancel();
-    expect(controller.signal.aborted).toBe(true);
-    await expect(handle.completion).rejects.toMatchObject({ name: 'AbortError' });
-  });
-
-  it('旧 subrun run 收尾时不清理后来者的执行态', async () => {
-    assistantHarness.store.clearAbortControllerIfCurrent.mockReturnValueOnce(false);
-    invokeAssistantMock.mockRejectedValueOnce(new Error('stale run failed'));
-
-    const handle = startConversationSubruns({
-      pluginId: FIXTURE_PLUGIN_ID,
-      workerId: FIXTURE_WORKER_ID,
-      prompt: '研究当前页面',
-      activityFeature: 'fixture_research',
-      subruns: [{ description: '当前页面', prompt: '研究当前页面内容' }],
-    });
-
-    await expect(handle.completion).rejects.toThrow('stale run failed');
-    expect(assistantHarness.store.setLoading).not.toHaveBeenCalled();
-    expect(assistantHarness.store.setStreaming).not.toHaveBeenCalled();
-    expect(assistantHarness.store.setError).not.toHaveBeenCalled();
   });
 
   it('通过贡献的 Agent choice 正式化并持久化会话', async () => {
@@ -544,73 +500,8 @@ describe('installBuiltinRendererPluginPorts AI invocation port', () => {
     expect(invocationOptions?.activity).toMatchObject({ feature: 'fixture-test' });
     expect(invocationOptions?.activity?.runId).toEqual(expect.any(String));
 
-    expect(resolveCurrentConversationMessageMock).toHaveBeenCalledWith(
-      'conversation.flow.streamFailed',
-    );
-    expect(assistantHarness.store.setError).toHaveBeenCalledWith('conversation.flow.streamFailed');
-    expect(assistantHarness.store.clearAbortControllerIfCurrent).toHaveBeenCalledWith(
-      expect.any(AbortController),
-    );
-    expect(assistantHarness.store.clearAbortController).not.toHaveBeenCalled();
-  });
-
-  it('全局取消会中止历史隔离 run，且取消不写失败态', async () => {
-    let finishInvocation: (() => void) | undefined;
-    invokeAssistantMock.mockImplementationOnce(async () => {
-      await new Promise<void>((resolve) => {
-        finishInvocation = resolve;
-      });
-    });
-    const port = requireRendererAiInvocationPort();
-
-    const completion = port.startHistoryIsolatedRun({
-      prompt: '生成一个文档',
-      promptKey: FIXTURE_PROMPT_KEY,
-      activityFeature: 'fixture-test',
-    });
-    await vi.waitFor(() => {
-      expect(invokeAssistantMock).toHaveBeenCalled();
-    });
-    const invocationCalls = invokeAssistantMock.mock.calls;
-    const signal = invocationCalls[invocationCalls.length - 1]?.[2];
-    expect(signal).toBeInstanceOf(AbortSignal);
-
-    cancelContributedAssistantRuns();
-    expect(signal?.aborted).toBe(true);
-    finishInvocation?.();
-    await completion;
-
-    expect(assistantHarness.store.setError).not.toHaveBeenCalled();
-  });
-
-  it('旧历史隔离 run 收尾时不清理或污染后来者执行态', async () => {
-    let finishInvocation: (() => void) | undefined;
-    let streamCallbacks: AssistantServiceCallbacks | undefined;
-    invokeAssistantMock.mockImplementationOnce(async (_params, callbacks) => {
-      streamCallbacks = callbacks;
-      await new Promise<void>((resolve) => {
-        finishInvocation = resolve;
-      });
-    });
-    const port = requireRendererAiInvocationPort();
-    const completion = port.startHistoryIsolatedRun({
-      prompt: '生成一个文档',
-      promptKey: FIXTURE_PROMPT_KEY,
-      activityFeature: 'fixture-test',
-    });
-    await vi.waitFor(() => {
-      expect(streamCallbacks).toBeDefined();
-    });
-    const laterController = new AbortController();
-    assistantHarness.store.startExecution(laterController);
-
-    await streamCallbacks?.onError?.(new Error('stale run failed'));
-    finishInvocation?.();
-    await completion;
-
-    expect(assistantHarness.state.currentAbortController).toBe(laterController);
-    expect(assistantHarness.store.setLoading).not.toHaveBeenCalled();
-    expect(assistantHarness.store.setStreaming).not.toHaveBeenCalled();
-    expect(assistantHarness.store.setError).not.toHaveBeenCalled();
+    expect(assistantHarness.store.setError).toHaveBeenCalledWith('localized execution failed');
+    // 没走到连接收尾的失败也要结束启动态，否则这个对话会一直被当作忙碌。
+    expect(useInteractiveRunStore().snapshotFor('conversation-1')?.status).toBe('failed');
   });
 });

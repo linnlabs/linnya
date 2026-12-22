@@ -338,16 +338,19 @@ cancel response 明确区分两种结果：
 |---|---|
 | 正文聊天 | `features/interactive-run/` |
 | 编辑器批注 | `features/annotation-run/store/annotationRunExecutionStore.ts` |
-| application contributed use case | `store/executionState.ts`（**正文禁止写入**） |
+| 表格 AI 填写 | 后台运行在 `features/interactive-run/`；写入权在 Editor `table-ai-mode` 与 `table-fill-write` 的会话 |
+| 插件发起的对话子运行、历史隔离运行 | `features/interactive-run/`，没有另外的执行态 |
 
 Conversation 宿主只通过**窄 contract** 聚合展示与取消能力。任何 feature 编排不得直接改写另一个 feature 的 store 内部状态。
 
-`store/executionState.ts` 只为尚未迁移的 application use case 保留，**不拥有** conversation foreground run，也不保存 HITL 状态。
+`store/executionState.ts` 只保存不属于任何一次运行的错误提示（例如发送前校验），不保存运行状态，也不提供取消。
 
-写入对话的批注（默认）在 Host 侧就是该对话的前台运行，所以两件事分开持有：
+写入对话的批注（默认）、表格 AI 填写、插件发起的子运行和历史隔离运行，在 Host 侧都是该对话的前台运行，只有一条取消路径：按运行编号调用 `cancelInteractiveRun`。发起方用 `cancelInteractiveRunStartedBy` 只停自己那一次；它与输入区停止同时发生时合并成一条取消命令。非正文入口统一经 `services/orchestration/invokeForegroundRun.ts` 登记、收尾，不直接断开连接来“取消”。
+
+批注和表格填写还会写回编辑器，所以两件事分开持有：
 
 - **后台运行**的登记、取消和断线对账使用 `features/interactive-run/` 的公开动作，与正文同一条路。只断开本地连接停不下后台：旧的一次会继续请求模型并写进对话，还会占住前台位置，让新的一次被 Host 拒绝。
-- **能否写回编辑器**由 `annotationRunExecutionStore` 持有，停止或换新一次时立即收回，不等后台收口。
+- **能否写回编辑器**由各自的 owner 持有（批注是 `annotationRunExecutionStore`，表格见 [Table Fill Workflow](../../apps/renderer/app/workflows/table-fill/README.md)），停止或换新一次时立即收回，不等后台收口。
 
 | 场景 | 批注运行怎样处理 |
 |---|---|

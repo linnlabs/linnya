@@ -25,6 +25,12 @@ import { getCellContentBlockPositions } from '../utils/tableContentUtils.js';
  * @returns {boolean} 是否成功写入。调用方必须根据返回值决定是否推进任务状态。
  */
 export function insertOrAppendTextInCell(editor, tableNode, tablePos, rowIndex, colIndex, textChunk, isAppend) {
+  // 换文档或关闭文档会销毁编辑器。Tiptap 对已销毁编辑器的 dispatch 静默返回，不先判断就会把丢掉的结果当成已写入。
+  if (editor.isDestroyed) {
+    console.warn('[insertOrAppendTextInCell] Editor is destroyed.');
+    return false;
+  }
+
   if (!editor.view.editable) {
     console.warn('[insertOrAppendTextInCell] Editor is not editable.');
     return false;

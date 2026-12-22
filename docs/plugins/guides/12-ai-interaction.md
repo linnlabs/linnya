@@ -21,7 +21,7 @@ Linnya 把 AI 请求分为 Agent 运行、一次性调用和专用模型能力�
 - **history-isolated run**（`startHistoryIsolatedRun`）：在对话里执行、但不读取既有会话历史的 Agent 运行。它仍会在 conversation 中创建用户可见的 run 头并按默认策略持久化；历史隔离只描述上下文读取策略，不表示 UI 不展示或不持久化，也不是 AI 调用规范里的“一次性调用”。
 - **conversation message**（`ensureConversation` + `sendMessage`，可带 fences / userQuote）：进入用户可见会话（如选中元素后发起编辑对话）。
 
-history-isolated run 会响应宿主的全局 conversation 取消操作；取消属于独立终局，不展示为普通执行失败。插件不持有宿主 controller，也不能自行清理 conversation 执行态。
+history-isolated run 是所在对话的前台运行：用户在这个对话里暂停或停止时，宿主按运行编号停下后台；在别的对话里停止不影响它。取消属于独立终局，不展示为普通执行失败。同一对话已有运行时不会再开始一次，按执行失败上报。插件不持有宿主 controller，也不能自行清理 conversation 执行态。
 
 `userQuote` 只有一种公开形状：`{ items: [{ pluginId, kind, uri?, text, label?, source?, metadata? }] }`。即使插件当前只发送一条逻辑引用，也必须显式传 `items: [item]`；不要自行拼接多条文本，也不要使用已删除的顶层 `text/source/displayLabel`。宿主持久化时统一映射为 `items[].plugin_id`，插件不接触 snake wire。
 
@@ -46,8 +46,8 @@ history-isolated run 会响应宿主的全局 conversation 取消操作；取消
 返回 handle 包含：
 
 - `runId`：本次可见 conversation run 的身份；
-- `completion`：本次执行的完成 Promise，调用方可显式处理失败或取消；
-- `cancel()`：只取消该 handle 对应的 run。
+- `completion`：本次执行的完成 Promise，调用方可显式处理失败或取消；被停止时以 `AbortError` 拒绝；
+- `cancel()`：只取消该 handle 对应的 run。宿主按运行编号停下后台，不只断开连接；`completion` 结束后才能再次发起。后台取消失败时运行继续，失败提示显示在对话里。
 
 边界纪律：
 
