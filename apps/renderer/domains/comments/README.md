@@ -21,3 +21,29 @@
 - 删除立即生效，给一次“撤回”，不弹确认。
 - 颜色用专门的评论色，不借用警告色；它只出现在内容上的标记和原文引用的下划线上，卡片本身保持中性。
 - 用户只能用鼠标做到的，用键盘也要做得到：逐行移动、展开、回复、关闭，焦点回到打开它的地方。
+
+## 组件与公开入口
+
+所有组件与规则从 [`index.ts`](./index.ts) 导出，样式聚合于 [`styles/index.css`](./styles/index.css)。组件只收数据、发事件，不直接调用接口，不建全局状态。
+
+- **`CommentThread`**（一条讨论）：支持独立卡片（`surface="card"`）与嵌入列表/分组（`surface="inline"`）。展开态正文按需动态加载 `@linnya/markdown-document-core` 只读投影渲染，链接点击经 `openExternalUrl` 安全打开；收起态同步去掉 Markdown 标记，不触发编辑器解析器加载。
+  - 入参：`thread`、`open`、`surface`、`actor`（默认用户）、`nameAuthor`、`compose`、`showAnchorStatus`、`initialEditingCommentId`、`initialReplyDraft`、`replySubmitting`、`replyError`、`editSubmitting`、`editError`。
+  - 事件：`open(threadId)`、`close(threadId)`、`reply({ threadId, body, done })`、`edit({ threadId, commentId, body, done })`、`delete({ threadId, commentId })`、`set-resolved({ threadId, resolved })`、`open-conversation({ conversationId, commentId, threadId })`。
+- **`CommentThreadGroup`**（同一处多条）：单行列表卡片，行高 28px，超过 4 条收起后部；选中项在收起部分里时自动全部展开；同一时刻只展开一条，按 Esc 收起并把焦点还给该行。
+  - 入参：`threads`、`activeThreadId`、`actor`、`nameAuthor`、`compose`。
+  - 事件：`update:activeThreadId`、`select`、`hover-thread`，并透传 `CommentThread` 的全部业务操作事件。
+- **`CommentComposer`**（共用输入框）：新建评论、回复与原位修改共用，复用 `CustomTextarea` 自动增高至约 8 行后内部滚动。Enter 提交、Shift+Enter 换行、输入法组字期间 Enter 不误发、Esc 取消；修改模式下无改动提交按取消处理；发送中禁止重复提交，失败保留文字并显示原因。
+  - 入参：`modelValue`、`mode`（`'new' | 'reply' | 'edit'`）、`placeholder`、`ariaLabel`、`initialValue`、`submitting`、`disabled`、`error`、`autofocus`、`maxLength`。
+  - 事件：`update:modelValue`、`submit(body)`、`cancel()`。
+- **`CommentList`**（右侧评论列表）：宽 344px，标题“评论”与“未解决 / 已解决”双页签（含条数）；每条先展示定位目标（原文、摘录或名称）再接 `CommentThread`，内容已删除的稳定排在最后且点击不发出 `reveal`；未解决页底部在存在“Agent 已回复”讨论时显示批量解决按钮；条数达到 60 条以上时自动切换 `@tanstack/vue-virtual` 虚拟列表。
+  - 入参：`threads`、`activeThreadId`、`tab`、`actor`、`nameAuthor`、`showClose`、`batchResolving`。
+  - 插槽：`header-actions`（供接入方在关闭钮左侧放显示方式开关）。
+  - 事件：`update:activeThreadId`、`update:tab`、`select`、`reveal(threadId)`、`close()`、`resolve-agent-replied(threadIds)`，并透传 `CommentThread` 的全部业务操作事件。
+
+## 目录分工
+
+- `definitions/`：`DocumentCommentsController` 与组件窄类型合同（[`commentUi.ts`](./definitions/commentUi.ts)）。
+- `functions/`：纯业务规则——权限判定（[`commentPermissions.ts`](./functions/commentPermissions.ts)）、展示排序/摘要/收起/去标记（[`commentPresentation.ts`](./functions/commentPresentation.ts)）与按需 Markdown 只读投影（[`commentMarkdown.ts`](./functions/commentMarkdown.ts)）。
+- `locales/`：中英文文案表（[`commentMessages.ts`](./locales/commentMessages.ts)），时间统一经 `@app/localization` 的 `useHistoryTime()` 格式化。
+- `styles/`：评论域样式，全部消费 `@linnya/renderer-ui` 语义与功能 token（评论标记使用 `--color-comment*`）。
+- `ui/`：上述四个业务组件及内部辅助子组件（`CommentActionMenu`、`CommentMarkdownBody`）。
