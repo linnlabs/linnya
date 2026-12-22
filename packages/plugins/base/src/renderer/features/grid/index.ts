@@ -1,5 +1,6 @@
 export { BASE_GRID_HEADER_HEIGHT, BASE_GRID_ROW_HEIGHTS } from './definitions/gridTypes';
 export { BASE_GRID_DEFAULT_COLUMN_WIDTH, defaultColumnWidth } from './functions/defaultColumnWidth';
+export { gridColumnOf } from './functions/gridColumnOf';
 export {
   executeRecordRowAction,
   type ExecuteRecordRowActionResult,

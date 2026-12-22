@@ -582,6 +582,7 @@ export function applyColumnMutation(
             // 同存储的改型不进宿主改型流程。邮箱与普通文字切换时也要在同一事务重新判重。
             const active = projectManagedLayout(db, projectId, request.containerId, updated.layout);
             const column = active.columns.find(c => c.columnId === updated.result.columnId);
+            if (column && request.kind === 'confirm') updated.result = { ...updated.result, column };
             if (column?.taskRole === 'status' && request.kind === 'confirm') {
               const bindings = taskBindings(active);
               const strandedTasks =

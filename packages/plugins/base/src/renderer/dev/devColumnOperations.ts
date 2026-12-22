@@ -179,7 +179,20 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
           ...(request.taskRole ? { taskRole: request.taskRole } : {}),
           ...(request.targetTableId ? { targetTableId: request.targetTableId } : {}),
         });
-        return { ok: true, result: { columnId: request.columnId, revision, changeId } };
+        return {
+          ok: true,
+          result: {
+            columnId: request.columnId,
+            revision,
+            changeId,
+            // 合成数据没有共享字段，改型后只剩类型和任务用途，不带格式和选项。
+            column: {
+              columnId: request.columnId,
+              type: request.type,
+              ...(request.taskRole ? { taskRole: request.taskRole } : {}),
+            },
+          },
+        };
       }
       if (request.kind === 'undo') {
         const revision = deps.bumpLayoutRevision();

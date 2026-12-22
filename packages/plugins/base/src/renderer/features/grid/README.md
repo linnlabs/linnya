@@ -42,7 +42,7 @@
    - 粘贴、填充（向下、向右循环照抄，不推断序列）、`Delete`/`Backspace` 选区清空与 `Cmd/Ctrl+X` 剪切（先复制成功后再清格，复制失败或取消不改动数据）统一映射到当前视图的可见行与可见列（筛选掉的行不受影响、隐藏列不占输入格、可见只读列占位并报错），非文本列按 `CellEditorRegistry` 登记的共享语义规则（复用 `@app/schemas` 数字、日期、日期时间、勾选解析及选项名匹配）转换粘贴文本，结构化列（关系、图片、文件、交给谁、周期）允许空串清空、拒绝非空纯文本粘贴（文件列例外：收一行一个的绝对路径）且支持同列向下无损填充；单次上限 500 行，经 `source.operations.writeCells` 原子提交（全成或全退），任一格不合格即整批不写并逐格标出真正失败的单元格（忽略仅标记为 `rolled_back` 的回滚格）。
 7. **记录动作只有一份**：复制、在下方新建、移入回收站由 `useGridStructureOps` 执行；可用性由 `resolveRowActionAvailability` 按 `source.operations` 判断，网格行菜单与记录详情“更多”（经网格公开的 `runRecordAction`）共用同一组判断与执行。
 8. **列与行结构操作边界**：标题列固定在第一列，不可拖走、不可被其他列插到前面、不可隐藏；视图设有排序时禁止手动拖动行顺序并给出明确原因；列宽、列序、隐藏/恢复列走 `source.operations.saveViewColumns`，行新增走 `addRow`，多行删除与多行手动拖序走原子 `deleteRows` 与 `moveRows`（绝不前端逐行循环回退），删除后通过宿主通知提供撤销操作。
-9. **列头菜单与失效引用**：列改名、删除（提交后提供撤回）、编辑选项（`select`/`multi_select`/`status`）与改类型（先调用 `previewType` 展示受影响数、清空数与样例再确认；遇 `preview_stale` 自动重新预览）走 `source.columnOperations`；视图含 `invalidReferences` 时在网格顶部以 `role="status"` 明确提示。
+9. **列头菜单与失效引用**：列改名、删除（提交后提供撤回）、编辑选项（`select`/`multi_select`/`status`）与改类型（先调用 `previewType` 展示受影响数、清空数与样例再确认；遇 `preview_stale` 自动重新预览）走 `source.columnOperations`；编辑列对话框逐项提交，改型成功而改名等后续步骤失败时，对话框按回执里的 `column`（改型后的列定义）重建格式、选项和显示方式，只留下没提交的列名，再次保存不会把旧类型的设置当成改动；每一步真正写入了才记撤销，后端判定没有变化的不记；视图含 `invalidReferences` 时在网格顶部以 `role="status"` 明确提示。
 10. **铺满 + 统一内缩的 chrome；行首行号格**：
    - 表头、格线、行底色与底部统计铺满编辑区左右，不留边。浮在表格上下的 chrome（视图页签、工具条卡片、Agent 审阅条、底部统计文字）统一离边 `--base-document-chrome-inset`（12px），这个变量只在 `baseDocument/baseTable.css` 的 `.base-document` 上定义，各 feature 只读取。
    - [表格通知](../../../../README.md#表格通知与操作反馈)统一进入宿主通知区。[表格样式](../baseDocument/baseTable.css)以求和栏和 Agent 审阅条的上沿为 CSS 锚点，两者并存时取更高的一条，审阅列表展开时一起避让。通知区水平方向仍由宿主避让对话栏。

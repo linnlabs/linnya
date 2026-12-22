@@ -20,9 +20,9 @@ import {
   columnMessage,
   confirmation,
   createManyResult,
-  changeResult,
   previewResult,
 } from '../base/src/shared/features/columnManagement/messages';
+import { changeResult } from '../base/src/shared/features/columnManagement/changeResult';
 import { TASK_COLUMN_TYPES } from '../base/src/shared/definitions/taskColumns';
 import { attachProjectCli } from './fixtures/baseCli';
 import { baseWorkspace } from './fixtures/baseProject';

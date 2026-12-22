@@ -45,6 +45,7 @@ import {
   type GridDraftOptionCategory,
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
+import { gridColumnOf } from '../functions/gridColumnOf';
 import type { TableUndoStep } from '../functions/tableUndoStack';
 import {
   columnKindOf,
@@ -170,6 +171,27 @@ function optionDraftsChanged(
   );
 }
 
+/** 对话框里跟着列走的部分：打开时、以及改型提交后换成新类型时，都从列的当前定义重新取一份。 */
+function columnDialogState(column: BaseGridColumn, canReadRelationTables: boolean) {
+  return {
+    column,
+    targetKind: columnKindOf(column),
+    previewLoading: false,
+    preview: null,
+    previewStale: false,
+    drafts: createOptionDraftsFromColumn(columnOptionsForEditing(column)),
+    choiceDisplay: resolveColumnChoiceDisplay(column),
+    relationTarget: canReadRelationTables ? pendingRelationTarget(column) : null,
+    relationChoice: null,
+    ...columnFormatDraftOf(column),
+    ratingCap: null,
+    agentEditable: column.agentLock === undefined,
+    unique: column.unique === true,
+    uniqueDuplicates: null,
+    uniqueDuplicateTitles: null,
+  } satisfies Partial<GridActiveColumnDialog>;
+}
+
 /**
  * 编辑列对话框：列名、改类型预览与确认、格式、选项与显示方式、列权限。
  * 保存时按“改类型 → 改名 → 格式 → 显示方式 → 选项 → 列权限”的顺序逐项提交，任何一步失败就停在对话框里显示原因，
@@ -196,24 +218,10 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     previewGeneration += 1;
     activeDialog.value = {
       kind: 'edit',
-      column,
+      ...columnDialogState(column, Boolean(options.listRelationTables)),
       focusSection,
       draftName: column.label,
       allowSimilarPrompt: false,
-      targetKind: columnKindOf(column),
-      previewLoading: false,
-      preview: null,
-      previewStale: false,
-      drafts: createOptionDraftsFromColumn(columnOptionsForEditing(column)),
-      choiceDisplay: resolveColumnChoiceDisplay(column),
-      relationTarget: options.listRelationTables ? pendingRelationTarget(column) : null,
-      relationChoice: null,
-      ...columnFormatDraftOf(column),
-      ratingCap: null,
-      agentEditable: column.agentLock === undefined,
-      unique: column.unique === true,
-      uniqueDuplicates: null,
-      uniqueDuplicateTitles: null,
       ...(preset ?? {}),
       busy: false,
       error: null,
@@ -244,9 +252,10 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
   async function loadRelationTarget(column: BaseGridColumn): Promise<void> {
     const list = options.listRelationTables;
     if (activeDialog.value?.relationTarget?.kind !== 'loading' || !list) return;
-    let patch: Pick<GridActiveColumnDialog, 'relationTarget' | 'error'>;
+    // 读到了不动 error：改型后改名失败时对话框正显示着改名的原因。
+    let patch: Partial<Pick<GridActiveColumnDialog, 'relationTarget' | 'error'>>;
     try {
-      patch = { relationTarget: loadedRelationTarget(await list(column.id)), error: null };
+      patch = { relationTarget: loadedRelationTarget(await list(column.id)) };
     } catch (error) {
       patch = { relationTarget: null, error: options.mutations.formatError(error) };
     }
@@ -556,6 +565,8 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     const recordedUndoSteps: TableUndoStep[] = [];
     let currentColumn = col;
     let currentDrafts = dialog.drafts;
+    // 改型提交后，后面的步骤失败时对话框要接着编辑的是新类型的列，不是打开时那一列。
+    let retryDialog = dialog;
 
     const flushCommittedSteps = (): void => {
       if (!latestResult || recordedUndoSteps.length === 0) return;
@@ -571,13 +582,14 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       // 失败前已经提交的步骤立即进入撤销历史并刷新行窗口；重试时本地基线已经包含它们。
       flushCommittedSteps();
       activeDialog.value = {
-        ...dialog,
+        ...retryDialog,
         drafts: currentDrafts,
         column: currentColumn,
         busy: false,
         error: message,
         ...extra,
       };
+      if (retryDialog !== dialog) void loadRelationTarget(currentColumn);
       return false;
     };
 
@@ -630,14 +642,16 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
           operation: 'changeType',
         });
       }
-      // 后续步骤只用列 ID 和标签，任务用途由刷新后的布局带回。
-      const nextColumn: { -readonly [Key in keyof BaseGridColumn]: BaseGridColumn[Key] } = {
-        ...currentColumn,
-        type: target.type,
+      // 改型会换掉格式、选项和显示方式。只改类型、留着旧设置的话，再次保存会把旧格式当成
+      // 用户的改动写进新类型，多记一步撤销；选项也会按改型前的清单整份覆盖。
+      const retyped = receipt.result.column;
+      if (!retyped) throw new Error('改型回执缺少改型后的列。');
+      currentColumn = gridColumnOf(retyped, currentColumn.storedWidth);
+      retryDialog = {
+        ...dialog,
+        ...columnDialogState(currentColumn, Boolean(options.listRelationTables)),
       };
-      if (target.taskRole) nextColumn.taskRole = target.taskRole;
-      else delete nextColumn.taskRole;
-      currentColumn = nextColumn;
+      currentDrafts = retryDialog.drafts;
     }
 
     // 2. 重命名
@@ -681,7 +695,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       );
       if (!committed.ok) return failWith(committed.message);
       latestResult = committed.result;
-      recordedUndoSteps.push(committed.undoStep);
+      if (committed.undoStep) recordedUndoSteps.push(committed.undoStep);
       currentColumn = { ...currentColumn, settings: nextFormat };
     }
 
@@ -694,7 +708,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       );
       if (!committed.ok) return failWith(committed.message);
       latestResult = committed.result;
-      recordedUndoSteps.push(committed.undoStep);
+      if (committed.undoStep) recordedUndoSteps.push(committed.undoStep);
       currentColumn = { ...currentColumn, choiceDisplay: dialog.choiceDisplay };
     }
 
