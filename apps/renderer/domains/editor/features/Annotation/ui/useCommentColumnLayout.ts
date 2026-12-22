@@ -24,6 +24,7 @@ interface MeasuredHeight {
   /** 量的时候是什么内容、什么状态；对不上就不能再用。 */
   readonly key: unknown
   readonly expanded: boolean
+  readonly hasAgentRun: boolean
   readonly height: number
 }
 
@@ -82,13 +83,20 @@ export function useCommentColumnLayout(options: {
     if (moved || before.size !== tops.length || tops.some(([blockId]) => !before.has(blockId))) blockTops.value = new Map(tops)
   }
 
+  /** 只有一条的卡片，处理状态会让它多一行；几条合成的单行列表高度不受影响。 */
+  function hasAgentRun(blockId: string): boolean {
+    const [thread, second] = comments.threadsByBlock.value.get(blockId) ?? []
+    return !!thread && !second && !!comments.agentRuns.value?.has(thread.id)
+  }
+
   function readHeight(blockId: string): number {
     const threads = comments.threadsByBlock.value.get(blockId) ?? []
     const measured = measuredHeights.get(blockId)
     // 打开着、正在写的一定挂着，量到的就是现在的高度。
     if (measured && (blockId === comments.heldBlockId.value
-      || (measured.key === threads && measured.expanded === expandedBlockIds.has(blockId)))) return measured.height
-    return metrics.value ? estimateCommentGroupHeight(threads, expandedBlockIds.has(blockId), metrics.value) : 0
+      || (measured.key === threads && measured.expanded === expandedBlockIds.has(blockId)
+        && measured.hasAgentRun === hasAgentRun(blockId)))) return measured.height
+    return metrics.value ? estimateCommentGroupHeight(threads, expandedBlockIds.has(blockId), metrics.value, hasAgentRun(blockId)) : 0
   }
 
   const positions = computed(() => layoutCommentGroups(
@@ -137,10 +145,12 @@ export function useCommentColumnLayout(options: {
       const next = {
         key: comments.threadsByBlock.value.get(blockId) ?? [],
         expanded: expandedBlockIds.has(blockId),
+        hasAgentRun: hasAgentRun(blockId),
         height: Math.round(box.blockSize),
       }
       const known = measuredHeights.get(blockId)
-      if (known?.height !== next.height || known.key !== next.key || known.expanded !== next.expanded) measuredHeights.set(blockId, next)
+      if (known?.height !== next.height || known.key !== next.key || known.expanded !== next.expanded
+        || known.hasAgentRun !== next.hasAgentRun) measuredHeights.set(blockId, next)
     }
   })
 

@@ -30,6 +30,8 @@
           @delete="emit('delete', $event)"
           @set-resolved="emit('set-resolved', $event)"
           @open-conversation="emit('open-conversation', $event)"
+          @retry-agent="emit('retry-agent', $event)"
+          @stop-agent="emit('stop-agent', $event)"
         />
       </div>
 
@@ -54,6 +56,13 @@
         <span v-if="thread.replies.length > 0" class="comment-group__row-count">
           {{ thread.replies.length }}
         </span>
+        <CommentAgentMark
+          v-if="agents"
+          :run="agentRuns?.get(thread.id)"
+          role="img"
+          :aria-label="runLabel(thread.id)"
+          :data-linnya-tooltip="runLabel(thread.id)"
+        />
       </button>
     </template>
 
@@ -78,7 +87,11 @@ import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vu
 import type { DocumentCommentThread } from '@app/schemas';
 import { LinnyaIcon } from '@linnya/renderer-ui/icons';
 import { markdownToPlainText } from '@linnya/markdown-document-core/plain-text';
-import type { CommentAgentDirectory, CommentAgentRunStates } from '../definitions/commentAgents';
+import type {
+  CommentAgentDirectory,
+  CommentAgentRetryEvent,
+  CommentAgentRunStates,
+} from '../definitions/commentAgents';
 import type {
   CommentAuthorNameResolver,
   CommentDeleteEvent,
@@ -88,12 +101,14 @@ import type {
   CommentSetResolvedEvent,
   CommentThreadSurface,
 } from '../definitions/commentUi';
+import { formatCommentAgentRun } from '../functions/commentAgentRuns';
 import {
   COMMENT_GROUP_FOLD_LIMIT,
   isAgentCommentAuthor,
   resolveVisibleGroupThreads,
 } from '../functions/commentPresentation';
 import { useCommentsMessages } from '../locales/commentMessages';
+import CommentAgentMark from './CommentAgentMark.vue';
 import CommentThread from './CommentThread.vue';
 
 const activeThreadId = defineModel<string | null>('activeThreadId', { default: null });
@@ -133,6 +148,8 @@ const emit = defineEmits<{
   delete: [payload: CommentDeleteEvent];
   'set-resolved': [payload: CommentSetResolvedEvent];
   'open-conversation': [payload: CommentOpenConversationEvent];
+  'retry-agent': [payload: CommentAgentRetryEvent];
+  'stop-agent': [threadId: string];
 }>();
 
 const { message } = useCommentsMessages();
@@ -196,6 +213,12 @@ watch(
     }
   },
 );
+
+/** 单行里放不下文字，记号的提示写明是哪一种。 */
+function runLabel(threadId: string): string | undefined {
+  const run = props.agentRuns?.get(threadId);
+  return run && props.agents ? formatCommentAgentRun(run, props.agents, message) : undefined;
+}
 
 function bindRowRef(threadId: string, element: Element | ComponentPublicInstance | null): void {
   if (element instanceof HTMLButtonElement) {

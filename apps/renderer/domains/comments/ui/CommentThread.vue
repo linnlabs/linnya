@@ -47,7 +47,12 @@
             </span>
           </span>
           <span class="comment-thread__excerpt">{{ collapsedExcerpt }}</span>
-          <span v-if="lastReplySummary" class="comment-thread__summary">{{ lastReplySummary }}</span>
+          <!-- 正在处理或没处理成时，这一行改说处理状态：它比“几条回复”更需要看到。 -->
+          <span v-if="agentRun && agents" class="comment-thread__summary comment-thread__summary--agent">
+            <CommentAgentMark :run="agentRun" aria-hidden="true" />
+            <span class="comment-thread__summary-text">{{ formatCommentAgentRun(agentRun, agents, message) }}</span>
+          </span>
+          <span v-else-if="lastReplySummary" class="comment-thread__summary">{{ lastReplySummary }}</span>
         </button>
 
         <div class="comment-thread__tools comment-thread__tools--root comment-thread__tools--collapsed">
@@ -154,6 +159,15 @@
         </div>
       </section>
 
+      <CommentAgentStatus
+        v-if="agentRun && agents"
+        :run="agentRun"
+        :agents="agents"
+        @stop="emit('stop-agent', thread.id)"
+        @retry="emit('retry-agent', { threadId: thread.id, agentId: agentRun.agentId })"
+        @open-conversation="emit('open-conversation', { conversationId: $event, commentId: thread.id, threadId: thread.id })"
+      />
+
       <CommentComposer
         v-if="canReply && compose"
         ref="replyComposerRef"
@@ -185,6 +199,7 @@ import { markdownToPlainText } from '@linnya/markdown-document-core/plain-text';
 import { useHistoryTime } from '@app/localization';
 import type {
   CommentAgentDirectory,
+  CommentAgentRetryEvent,
   CommentAgentRunState,
 } from '../definitions/commentAgents';
 import type {
@@ -198,7 +213,7 @@ import type {
   CommentSubmitFeedback,
   CommentThreadSurface,
 } from '../definitions/commentUi';
-import { isCommentAgentRunUnderway } from '../functions/commentAgentRuns';
+import { formatCommentAgentRun, isCommentAgentRunUnderway } from '../functions/commentAgentRuns';
 import { canReplyToThread, listCommentMenuActions } from '../functions/commentPermissions';
 import {
   commentFailureMessageKey,
@@ -211,6 +226,8 @@ import {
 import { useCommentsMessages } from '../locales/commentMessages';
 import { useCommentDraftStore } from '../store/commentDraftStore';
 import CommentActionMenu from './CommentActionMenu.vue';
+import CommentAgentMark from './CommentAgentMark.vue';
+import CommentAgentStatus from './CommentAgentStatus.vue';
 import CommentComposer from './CommentComposer.vue';
 import CommentMarkdownBody from './CommentMarkdownBody.vue';
 
@@ -250,6 +267,8 @@ const emit = defineEmits<{
   delete: [payload: CommentDeleteEvent];
   'set-resolved': [payload: CommentSetResolvedEvent];
   'open-conversation': [payload: CommentOpenConversationEvent];
+  'retry-agent': [payload: CommentAgentRetryEvent];
+  'stop-agent': [threadId: string];
 }>();
 
 const { message, t } = useCommentsMessages();

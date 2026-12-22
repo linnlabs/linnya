@@ -189,6 +189,81 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 处理状态一行：记号、文字，都不抢正文；右侧列表和卡片用同一套。 */
+.comment-thread__summary--agent {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.comment-thread__summary-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comment-agent-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-secondary);
+}
+
+.comment-agent-mark__loading {
+  width: 14px;
+  height: 14px;
+}
+
+.comment-agent-mark__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-error);
+}
+
+.comment-agent-mark--needs_user .comment-agent-mark__dot {
+  background-color: var(--color-accent);
+}
+
+/* 在文字前面时只占圆点自己的宽度，和上下几行的左边对齐；单行列表里各种记号仍排成一列。 */
+.comment-thread__summary--agent > .comment-agent-mark:not(.comment-agent-mark--running),
+.comment-agent-status__text > .comment-agent-mark:not(.comment-agent-mark--running) {
+  width: 6px;
+}
+
+.comment-agent-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-0-5) var(--space-3);
+  margin-top: var(--space-2-5);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.comment-agent-status__text {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* 说明可能有两行，记号对着第一行。 */
+.comment-agent-status__text > .comment-agent-mark {
+  height: var(--line-height-footnote);
+}
+
+.comment-agent-status__links {
+  display: flex;
+  gap: var(--space-3);
+}
+
 .comment-thread__links {
   display: flex;
   flex-wrap: wrap;

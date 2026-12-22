@@ -82,6 +82,18 @@ body:not([data-suppress-handle-hover]) .root-block-outer:hover .annotation-handl
   font-variant-numeric: tabular-nums;
 }
 
+/* Agent 在等用户处理：与侧栏对话行同一个强调色圆点，压在图标右上角。 */
+.annotation-handle__alert {
+  position: absolute;
+  top: 2px;
+  left: 17px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-accent);
+  box-shadow: 0 0 0 1.5px var(--color-bg-default);
+}
+
 /* 
  * 批注图标样式 (SVG)
  * 作用：控制SVG图标的大小

@@ -339,8 +339,38 @@ describe('新评论里 @ 一个 Agent', () => {
     expect(start).toHaveBeenCalledExactlyOnceWith({
       documentId: 'doc', threadIds: [thread.id], agentId: 'review', modelId: 'model-1', reasoningEffort: null, message: null,
     })
+    expect(page.group(0)?.textContent).toContain('正在处理')
   })
 
+  it('没存上时不开始，评论还在；重试时再存一次，存上了才交出去', async () => {
+    const page = await openDocument({})
+    page.comments.startDraft({ blockId: 'b0' })
+    await settle()
+    await page.write('@审阅 核对预算')
+    mocks.save.mockResolvedValueOnce(false).mockResolvedValueOnce(false)
+    await page.click(document.body)
+    expect(page.contents()).toHaveLength(1)
+    expect(start).not.toHaveBeenCalled()
+    expect(page.group(0)?.textContent).toContain('未能开始')
+
+    await page.click(page.find('.comment-thread__trigger')!)
+    await page.click([...page.group(0)!.querySelectorAll('button')].find(button => button.textContent?.trim() === '重试')!)
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(page.group(0)?.textContent).toContain('正在处理')
+  })
+
+  it('Agent 在等用户时，只看图标也看得出来', async () => {
+    const page = await openDocument({ 0: [comment('a', '预算总额', 0)] })
+    start.mockResolvedValueOnce({ success: true, runs: [{ threadId: 'a', agentId: 'review', conversationId: 'conv', status: 'needs_user' }] })
+    await page.controller().reply('a', '@审阅 核对')
+    const { readDocumentCommentAgentRuns } = await import('@/domains/comments')
+    await readDocumentCommentAgentRuns(page.controller()).start({
+      threadIds: ['a'], agentId: 'review', model: { modelId: 'model-1', reasoningEffort: null }, message: null,
+    })
+    await page.display('icons')
+    expect(page.handle(0).getAttribute('aria-label')).toBe('1 条批注，需要你处理')
+    expect(page.handle(1).getAttribute('aria-label')).toBe('添加批注')
+  })
 })
 
 describe('三种显示方式', () => {

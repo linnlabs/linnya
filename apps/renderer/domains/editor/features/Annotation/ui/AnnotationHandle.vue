@@ -10,7 +10,7 @@
     :class="{ 'is-pinned': count > 0, 'is-open': isOpen, 'has-count': count >= 2 }"
     data-annotation-handle="true"
     contenteditable="false"
-    :aria-label="editorMessage(labelKey, { count })"
+    :aria-label="label"
     :aria-expanded="opensPopover ? isOpen : undefined"
     @click.prevent.stop="blockId && comments?.activateHandle(blockId)"
   >
@@ -24,6 +24,7 @@
       class="annotation-handle__count"
       aria-hidden="true"
     >{{ count }}</span>
+    <span v-if="needsUser" class="annotation-handle__alert" aria-hidden="true" />
   </button>
 </template>
 
@@ -43,11 +44,18 @@ const handleRef = shallowRef<HTMLButtonElement | null>(null);
 const count = computed(() => (
   comments?.surface.value.icons && props.blockId ? comments.threadsByBlock.value.get(props.blockId)?.length ?? 0 : 0
 ));
+// 卡片收着时，Agent 在等用户这件事只能从图标上看出来。
+const needsUser = computed(() => count.value > 0 && !!props.blockId && !!comments?.threadsByBlock.value.get(props.blockId)
+  ?.some(({ id }) => comments.agentRuns.value?.get(id)?.status === 'needs_user'));
 const opensPopover = computed(() => count.value > 0 && !!comments?.surface.value.popover);
 const isOpen = computed(() => !!props.blockId && comments?.popoverBlockId.value === props.blockId);
 const labelKey = computed(() => {
   if (count.value === 0) return 'editor.annotation.handle.add';
   return count.value === 1 ? 'editor.annotation.handle.one' : 'editor.annotation.handle.many';
+});
+const label = computed(() => {
+  const text = editorMessage(labelKey.value, { count: count.value });
+  return needsUser.value ? editorMessage('editor.annotation.handle.needsUser', { label: text }) : text;
 });
 
 // 弹出卡片对齐的是图标本身；同一段的图标可能因换挂载点重建，按元素登记与注销。

@@ -20,6 +20,7 @@
 - 作者：用户显示为“我”；Agent 带 Linnya 图标，名字按编号从注册表取，已经没有的角色用评论里留的名字；外部调用方显示它自报的名字，没报时写“Linnya CLI”。
 - 删除立即生效，给一次“撤回”，不弹确认。
 - 颜色用专门的评论色，不借用警告色；它只出现在内容上的标记和原文引用的下划线上，卡片本身保持中性。
+- **处理状态**占打开的卡片里最后一条下面的一行；收起的卡片用它换掉“几条回复”那一行，单行里只有右侧一个记号，提示写明是哪一种。写回以后这一行消失。
 - 用户只能用鼠标做到的，用键盘也要做得到：逐行移动、展开、回复、关闭，焦点回到打开它的地方。
 
 ## 交给 Agent
@@ -45,7 +46,7 @@
 
 - **`CommentThread`**（一条讨论）：支持独立卡片（`surface="card"`）与嵌入列表/分组（`surface="inline"`）。展开态正文按需动态加载 `@linnya/markdown-document-core` 只读投影渲染，链接点击经 `openExternalUrl` 安全打开；收起态的摘要用 `@linnya/markdown-document-core/plain-text` 同步取看得见的文字，不加载编辑器和公式排版。没写完的回复（按讨论编号）和改到一半的正文（按评论编号）暂存在内存 Pinia store 中，切换讨论、换页、换显示方式或重挂后不丢失；回复在发送成功或清空时删除，修改在保存成功或取消时删除。`highlighted` 表示对应的内容标记正被鼠标停着。由卡片自身点开时将焦点移到展开容器（`tabindex="-1"`，不画焦点框），Esc 收起并把焦点还回触发器；由外部 prop 设 `open` 时不抢焦点。
   - 入参：`thread`、`open`、`surface`、`nameAuthor`、`agents`、`agentRun`、`compose`、`showTarget`（总是写明说的是哪里，列表用；默认只在原文对不上时写）。
-  - 事件：`open(threadId)`、`close(threadId)`、`reply({ threadId, body, done })`、`edit({ threadId, commentId, body, done })`、`delete({ threadId, commentId })`、`set-resolved({ threadId, resolved })`、`open-conversation({ conversationId, commentId, threadId })`。
+  - 事件：`open(threadId)`、`close(threadId)`、`reply({ threadId, body, done })`、`edit({ threadId, commentId, body, done })`、`delete({ threadId, commentId })`、`set-resolved({ threadId, resolved })`、`open-conversation({ conversationId, commentId, threadId })`、`retry-agent({ threadId, agentId })`、`stop-agent(threadId)`。
   - 公开方法：`focusThread()`、`focusTrigger()`、`focusReply()`。
 - **`CommentThreadGroup`**（同一处多条）：单行列表卡片，行高 28px，超过 4 条收起后部；选中项在收起部分里时自动全部展开；同一时刻只展开一条。从单行展开时将焦点移到展开容器，按 Esc 收起并把焦点还给原单行；外部设 `activeThreadId` 不抢焦点。
   - 入参：`threads`、`activeThreadId`、`nameAuthor`、`agents`、`agentRuns`、`compose`。
@@ -69,4 +70,4 @@
 - `functions/`：纯业务规则——界面权限投影（[`commentPermissions.ts`](./functions/commentPermissions.ts)）、展示排序/摘要/收起（[`commentPresentation.ts`](./functions/commentPresentation.ts)）、认出正文里的“@名字”（[`commentAgentMention.ts`](./functions/commentAgentMention.ts)）、处理状态的文字（[`commentAgentRuns.ts`](./functions/commentAgentRuns.ts)）与按需 Markdown 只读投影（[`commentMarkdown.ts`](./functions/commentMarkdown.ts)）。
 - `locales/`：中英文文案表（[`commentMessages.ts`](./locales/commentMessages.ts)），时间统一经 `@app/localization` 的 `useHistoryTime()` 格式化。
 - `styles/`：评论域样式，全部消费 `@linnya/renderer-ui` 语义与功能 token（评论标记使用 `--color-comment*`）。
-- `ui/`：上述四个业务组件及内部辅助子组件（`CommentActionMenu`、`CommentMarkdownBody`、`CommentAgentMenu`）。
+- `ui/`：上述四个业务组件及内部辅助子组件（`CommentActionMenu`、`CommentMarkdownBody`、`CommentAgentMenu`、`CommentAgentStatus`、`CommentAgentMark`）。

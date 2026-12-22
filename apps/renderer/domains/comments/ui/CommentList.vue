@@ -54,6 +54,8 @@
           @delete="emit('delete', $event)"
           @set-resolved="emit('set-resolved', $event)"
           @open-conversation="emit('open-conversation', $event)"
+          @retry-agent="emit('retry-agent', $event)"
+          @stop-agent="emit('stop-agent', $event)"
         />
       </template>
     </div>
@@ -83,6 +85,7 @@ import { BaseButton, IconButton, SegmentedTabs } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 import type {
   CommentAgentDirectory,
+  CommentAgentRetryEvent,
   CommentAgentRunStates,
 } from '../definitions/commentAgents';
 import type {
@@ -131,6 +134,8 @@ const emit = defineEmits<{
   'set-resolved': [payload: CommentSetResolvedEvent];
   'open-conversation': [payload: CommentOpenConversationEvent];
   'resolve-agent-replied': [threadIds: readonly string[]];
+  'retry-agent': [payload: CommentAgentRetryEvent];
+  'stop-agent': [threadId: string];
 }>();
 
 const { message } = useCommentsMessages();

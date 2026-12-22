@@ -2,8 +2,10 @@
 import { createApp, h, nextTick, ref, type Component } from 'vue';
 import { createPinia } from 'pinia';
 import { afterEach, expect, it } from 'vitest';
-import type { CommentAgentDirectory } from '../definitions/commentAgents';
+import { DocumentCommentAgentRunSchema, type DocumentCommentThread } from '@app/schemas';
+import type { CommentAgentDirectory, CommentAgentRunState } from '../definitions/commentAgents';
 import CommentComposer from './CommentComposer.vue';
+import CommentThread from './CommentThread.vue';
 
 // jsdom 没有排版，键盘移动时滚进视野的调用是空的。
 Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: () => undefined });
@@ -18,6 +20,12 @@ const AGENTS: CommentAgentDirectory = {
   modelMissingText: '暂无可用模型，请先添加。',
   nameAgent: agentId => (agentId === 'review' ? '审阅' : 'Linnya Agent'),
 };
+
+const thread = (id: string, overrides: Partial<DocumentCommentThread> = {}): DocumentCommentThread => ({
+  id, author: { kind: 'user' }, body: `评论 ${id}`, createdAt: 1,
+  target: { part: id, quote: null, label: '', excerpt: '' }, anchor: 'current', resolvedAt: null, replies: [],
+  ...overrides,
+});
 
 const cleanups: (() => void)[] = [];
 function mount(root: Component) {
@@ -126,4 +134,39 @@ it('修改旧评论时打 @ 不弹', async () => {
   const input = mountComposer('edit');
   await input.type('@');
   expect(menuItems()).toEqual([]);
+});
+
+const at = { threadId: 't', agentId: 'review' };
+const run = (change: object): CommentAgentRunState => DocumentCommentAgentRunSchema.parse({ ...at, conversationId: 'conv', ...change });
+it.each<[CommentAgentRunState, string, string[]]>([
+  [{ ...at, status: 'starting' }, '审阅 正在处理', []],
+  [run({ status: 'running' }), '审阅 正在处理', ['停止', '打开对话']],
+  [run({ status: 'needs_user' }), '需要你处理', ['打开对话']],
+  [run({ status: 'failed', reason: 'run_failed' }), '处理失败', ['重试', '打开对话']],
+  [run({ status: 'failed', reason: 'app_quit' }), '应用退出时中断', ['重试', '打开对话']],
+  [run({ status: 'stopped' }), '已停止', ['重试', '打开对话']],
+  [run({ status: 'no_reply' }), '没有回复', ['重试', '打开对话']],
+  [{ ...at, status: 'not_started', reason: 'model_missing' }, '未能开始：暂无可用模型，请先添加。', ['重试']],
+])('打开和收起的卡片都看得到进度，能做的事跟着状态走：%o', async (agentRun, text, links) => {
+  const open = ref(false);
+  const events: unknown[] = [];
+  const item = thread('t', { replies: [{ id: 'r', author: { kind: 'user' }, body: '补充', createdAt: 2 }] });
+  const host = mount(() => h(CommentThread, {
+    thread: item, open: open.value, agents: AGENTS, agentRun,
+    onStopAgent: (threadId: string) => events.push(['停止', threadId]),
+    onRetryAgent: (event: unknown) => events.push(['重试', event]),
+    onOpenConversation: (event: { conversationId: string }) => events.push(['打开对话', event.conversationId]),
+  }));
+  expect(host.querySelector('.comment-thread__summary')?.textContent).toBe(text);
+  open.value = true;
+  await settle();
+  const status = host.querySelector('.comment-agent-status')!;
+  expect(status.querySelector('[role="status"]')?.textContent?.trim()).toBe(text);
+  const buttons = [...status.querySelectorAll('button')];
+  expect(buttons.map(button => button.textContent?.trim())).toEqual(links);
+  for (const button of buttons) button.click();
+  const effects: Record<string, unknown> = { 停止: 't', 重试: { threadId: 't', agentId: 'review' }, 打开对话: 'conv' };
+  expect(events).toEqual(links.map(link => [link, effects[link]]));
+  // 正在处理时只能普通回复；没得到回复时可以再 @ 一次。
+  expect(host.querySelector('textarea')?.placeholder).toBe(links.includes('重试') ? '回复，或输入 @ 交给 Agent' : '回复评论');
 });
