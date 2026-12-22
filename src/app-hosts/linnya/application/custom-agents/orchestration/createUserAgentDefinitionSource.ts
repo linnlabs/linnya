@@ -4,6 +4,7 @@ import type { CustomAgent, CustomAgentDefinition } from '@app/schemas/custom-age
 import { PromptKeys } from '../../../agent-registry/prompt.types';
 import { findRegisteredAgentDefinitionByPromptKey } from '../../../agent-registry/agentDefinitionResolver';
 import type { AgentDefinition } from '../../../agent-registry/types';
+import { deriveUnattendedAgent } from '../../../agent-registry/agents/scheduled';
 import type { UserAgentDefinitionSource } from '../../../agent-registry/userAgentDefinitionSource';
 import type { CallableAgent } from '../../../context/agent/contracts';
 import {
@@ -54,15 +55,33 @@ export function createUserAgentDefinitionSource(
     version: number,
     definition: CustomAgentDefinition,
     deleted: boolean,
-    role: CustomAgentDefinitionRole = 'conversation',
-  ): AgentDefinition => toCustomAgentDefinition({
-    agentId,
-    version,
-    definition,
-    defaultDefinition: role === 'helper' ? helperBaseDefinition() : defaultAgentDefinition(),
-    role,
-    deleted,
-  });
+    role: CustomAgentDefinitionRole | 'scheduled' = 'conversation',
+  ): AgentDefinition => {
+    if (role === 'scheduled') {
+      // 定时运行先按对话用途转换，保留用户提示词与权限上限，再套唯一的无人值守改造。
+      const conversation = toCustomAgentDefinition({
+        agentId,
+        version,
+        definition,
+        defaultDefinition: defaultAgentDefinition(),
+        role: 'conversation',
+        deleted,
+      });
+      return deriveUnattendedAgent(
+        conversation,
+        customAgentDefinitionId(agentId),
+        customAgentPromptKey(agentId, version, 'scheduled'),
+      );
+    }
+    return toCustomAgentDefinition({
+      agentId,
+      version,
+      definition,
+      defaultDefinition: role === 'helper' ? helperBaseDefinition() : defaultAgentDefinition(),
+      role,
+      deleted,
+    });
+  };
 
   return {
     findCurrentById(id) {

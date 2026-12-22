@@ -1,6 +1,7 @@
 import { isAgentIconId } from '@app/schemas/agent-icons';
 import {
   CUSTOM_AGENT_SYSTEM_PROMPT_MAX_LENGTH,
+  customAgentNameKey,
   type CustomAgent,
   type CustomAgentDefinition,
   type CustomAgentIcon,
@@ -14,6 +15,7 @@ import { modelCatalog } from 'src/domains/model-catalog';
 import { providerAccountRegistry } from 'src/domains/provider-account';
 import { filterAvailableSkills } from 'src/features/skills/availability';
 import { getAllSkillMetadata } from 'src/features/skills/catalog';
+import { customAgentDefinitionId } from '../../../agent-registry/userAgentIdentity';
 import { decodePhysicalFileText, PhysicalFileReadError } from '../../file-read';
 import type { AgentsProjectsOption, AgentsUpdateFields } from '../functions/parseAgentsCommand';
 import { readConversationWorkFileBytes } from './conversationImageFiles';
@@ -25,19 +27,23 @@ const ID_PREFIX_MIN_LENGTH = 4;
 /** UTF-8 一个字最多 4 字节；先按字节挡住，不把大文件读进来再数字数。 */
 const PROMPT_MAX_BYTES = CUSTOM_AGENT_SYSTEM_PROMPT_MAX_LENGTH * 4;
 
-/** 编号很长，允许只写前几位；对不上唯一一个就列出来让调用方选，不猜。 */
+/** 编号或名字解析：精确编号、精确名字，或至少 4 位的编号前缀；对不上唯一一个就列出来让调用方选，不猜。 */
 export function findAgentByReference(service: CustomAgents, reference: string): CustomAgent {
+  const trimmed = reference.trim();
   const agents = service.list({ scope: 'all' });
-  const exact = agents.find(agent => agent.id === reference);
-  if (exact) return exact;
-  if (reference.length < ID_PREFIX_MIN_LENGTH) {
-    throw new AgentsCommandInputError(`invalid_id Agent id prefixes need at least ${ID_PREFIX_MIN_LENGTH} characters: "${reference}".`);
+  const exactId = agents.find(agent => agent.id === trimmed || customAgentDefinitionId(agent.id) === trimmed);
+  if (exactId) return exactId;
+  const nameKey = customAgentNameKey(trimmed);
+  const exactName = agents.find(agent => customAgentNameKey(agent.definition.name) === nameKey);
+  if (exactName) return exactName;
+  if (trimmed.length < ID_PREFIX_MIN_LENGTH) {
+    throw new AgentsCommandInputError(`not_found No agent is named "${trimmed}"; id prefixes need at least ${ID_PREFIX_MIN_LENGTH} characters.`);
   }
-  const [match, ...others] = agents.filter(agent => agent.id.startsWith(reference));
-  if (!match) throw new AgentsCommandInputError(`not_found No agent id starts with "${reference}". Run \`linnya agents list --all\`.`);
+  const [match, ...others] = agents.filter(agent => agent.id.startsWith(trimmed));
+  if (!match) throw new AgentsCommandInputError(`not_found No agent name or id matches "${trimmed}". Run \`linnya agents list --all\`.`);
   if (others.length > 0) {
     const candidates = [match, ...others].map(agent => `${agent.id}  ${agent.definition.name}`).join('\n');
-    throw new AgentsCommandInputError(`id_ambiguous "${reference}" matches several agents:\n${candidates}`);
+    throw new AgentsCommandInputError(`id_ambiguous "${trimmed}" matches several agents:\n${candidates}`);
   }
   return match;
 }

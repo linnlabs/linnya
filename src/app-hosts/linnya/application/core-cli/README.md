@@ -88,7 +88,7 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 `linnya agents` 让默认 Agent 在用户的对话里查看、新建和修改用户自定义 Agent；定义、版本、重名与项目范围规则归 [custom-agents domain](../../../../domains/custom-agents/README.md)，命令只解析参数、检查本次写出的值是否存在并输出。它和 `linnya icons` 与界面共用[同一份服务](../user-customizations/README.md)，改动会立即通知界面。名称首个可见字的默认图标和七种彩色里用得最少的默认颜色由 `@app/schemas/custom-agents` 的纯函数提供，界面以后也复用。
 
 - `linnya agents list [--all] [--json]`：默认列本项目（含本项目标签）和不限项目的 Agent；没有项目的对话里只列不限项目的。`--all` 列全部，限定在其他项目的标出 `[other projects: …]`。每行是编号、名称和说明。
-- `linnya agents show <id> [--prompt] [--json]`：`<id>` 可写至少 4 位前缀，唯一匹配才生效；多个匹配时列出候选。默认输出版本号、名称、说明、图标、颜色、技能、模型、权限、带项目名的项目范围和两个开关，提示词只显示字数；`--prompt` 只输出提示词正文，便于重定向；`--json` 输出对象。
+- `linnya agents show <id> [--prompt] [--json]`：`<id>` 可写完整名字或至少 4 位编号前缀，唯一匹配才生效；多个匹配时列出候选。默认输出版本号、名称、说明、图标、颜色、技能、模型、权限、带项目名的项目范围和两个开关，提示词只显示字数；`--prompt` 只输出提示词正文，便于重定向；`--json` 输出对象。
 - `linnya agents create --name NAME --description TEXT --prompt-file FILE [选项]`：三项必填。默认图标取名称的第一个字（按用户看到的一个字，表情算一个）；默认颜色从七种彩色里挑现有 Agent 用得最少的，并列取合同靠前的，不自动用 `gray`；默认技能 `all`、模型 `follow`、权限 `follow`、`--callable on`、`--can-delegate off`；有项目的对话默认项目是本项目，否则不限项目。
 - `linnya agents update <id> [--version N] [--name ...] [--description ...] [--prompt-file ...] [选项]`：只改给出的项，其余保持不变。带 `--prompt-file` 是整份替换，必须同时给 `--version`；其他修改不给版本时用当前版本。版本不符报 `version_conflict` 并写出当前版本；没有任何变化时说明没有变化并退出 0。成功后输出一行 JSON：`id`、`name`、`version` 与 `created`（新建）或 `changed`（改动的字段名）。
 - 选项：`--icon builtin:<编号>|library:<编号>|text:<一两个字>`、`--color gray|teal|blue|violet|rose|orange|amber|olive`、`--skills all|none|名称,名称`、`--model follow|<模型编号>`、`--permission follow|standard|read_only`、`--projects this|all|<项目编号>,<项目编号>`、`--callable on|off`、`--can-delegate on|off`。
@@ -124,7 +124,7 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 `linnya schedules list` 列出当前项目的任务，`show <任务 ID>` 查看详情。`create --name <名称> --prompt <任务内容>` 还需三选一给出时间：一次性用 `--once 2027-01-01T09:00`（当地时间，不含引号），重复用 `--cron "<五段 cron>"`，例如每天 9 点 `--cron "0 9 * * *"`；其余写法用 `--schedule '<时间表 JSON>'`。帮助只推荐前两种：Windows 受管 PowerShell 会去掉原生命令参数里的双引号，JSON 到达 CLI 时已不合法，解析失败的提示会指回 `--once`/`--cron`。`update <任务 ID>` 接受同样的字段；可带 `--revision <版本>` 确认修改的是刚读到的版本。参数形状由 `functions/parseSchedulesCommand.ts` 解析，字段合法性仍由请求 schema 校验。
 
-- `--agent default|research`，默认 `default`。`--model <模型 ID>|default`，缺省时使用设置里的默认模型。
+- `--agent default|research|<用户 Agent 名字或编号>`，默认 `default`。找不到、对上多个或已删除时说明是哪一种，并列出能用的名字。`--model <模型 ID>|default`，缺省时使用设置里的默认模型；用户 Agent 设了固定模型时以它的固定模型为准。`list` / `show` 里用户 Agent 同时给出 `agent` 编号和 `agent_name` 名称。
 - `--permission read_only|standard|full_access`，创建时缺省用根运行冻结的对话档位。若任务需更高档位，请在定时任务界面修改。完全访问的成功结果会提示 Agent 在最终回复中告知风险。
 - `--missed-policy run_latest|skip`，默认补最近一次。最短间隔一小时，校验与界面共用。
 - `pause <任务 ID>`、`resume <任务 ID>`、`run-now <任务 ID>`。删除从定时任务界面执行。

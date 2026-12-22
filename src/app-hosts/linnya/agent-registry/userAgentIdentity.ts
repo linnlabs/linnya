@@ -7,14 +7,16 @@
  * 运行无法继续；任务解析缓存按 key 区分，新旧版本也不会串用。新的一轮仍从会话选中的
  * `AgentDefinition.id` 解析到当前版本。
  *
- * 被当前 Agent 找去帮忙时仍用同一个 `AgentDefinition.id`，路由键追加 `/helper`，
- * 让对话用途与帮忙用途按版本分开核对恢复和任务缓存，不另加缓存机制。
+ * 被当前 Agent 找去帮忙时仍用同一个 `AgentDefinition.id`，路由键追加 `/helper`；
+ * 定时运行使用无人值守用途，路由键追加 `/scheduled`。用途按版本分开核对恢复和任务缓存，
+ * 不另加缓存机制。
  */
 
 const CUSTOM_AGENT_PREFIX = 'custom:';
 const HELPER_SUFFIX = '/helper';
+const SCHEDULED_SUFFIX = '/scheduled';
 
-export type CustomAgentPromptKeyRole = 'conversation' | 'helper';
+export type CustomAgentPromptKeyRole = 'conversation' | 'helper' | 'scheduled';
 
 export interface CustomAgentPromptKey {
   readonly agentId: string;
@@ -32,7 +34,8 @@ export function customAgentPromptKey(
   role: CustomAgentPromptKeyRole = 'conversation',
 ): string {
   const base = `${customAgentDefinitionId(agentId)}@${version}`;
-  return role === 'helper' ? `${base}${HELPER_SUFFIX}` : base;
+  if (role === 'helper') return `${base}${HELPER_SUFFIX}`;
+  return role === 'scheduled' ? `${base}${SCHEDULED_SUFFIX}` : base;
 }
 
 export function isCustomAgentDefinitionId(id: string): boolean {
@@ -55,8 +58,9 @@ export function parseCustomAgentPromptKey(
   if (!isCustomAgentPromptKey(promptKey)) return undefined;
   const role: CustomAgentPromptKeyRole = promptKey.endsWith(HELPER_SUFFIX)
     ? 'helper'
-    : 'conversation';
-  const base = role === 'helper' ? promptKey.slice(0, -HELPER_SUFFIX.length) : promptKey;
+    : promptKey.endsWith(SCHEDULED_SUFFIX) ? 'scheduled' : 'conversation';
+  const suffix = role === 'helper' ? HELPER_SUFFIX : role === 'scheduled' ? SCHEDULED_SUFFIX : '';
+  const base = suffix === '' ? promptKey : promptKey.slice(0, -suffix.length);
   const separator = base.lastIndexOf('@');
   if (separator <= CUSTOM_AGENT_PREFIX.length) return undefined;
   const versionText = base.slice(separator + 1);

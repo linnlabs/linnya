@@ -6,6 +6,8 @@ App Server 按本机时区解释时间表。预览与写入共用 Croner 11 的�
 
 共享请求与 DTO 使用 `@app/schemas/scheduled-tasks` 子路径。时间表编译与预览由 `@app/schemas/scheduled-task-clock` 提供，语义层的周期字段沿用同一份校验和下次时刻计算。
 
+任务的 `agent` 除 `default`、`research` 外还接受用户 Agent 的运行时身份 `custom:<编号>`。历史表的 `agent` 列只允许两种内置值，所以 SQLite 适配器把用户 Agent 存成 `agent='default'` 加 `custom_agent_id=<编号>`，读出时还原；应用层始终只有一个 `agent` 字段。用户 Agent 是否可用按当前定义每次读取时判断，不写进任务：已启用但 Agent 不可用时，投影为 `paused_agent_deleted` 与 `agent_unavailable`，`next_run_at` 为空；调度检查跳过它且不推进检查时刻，30 天内恢复后自动继续，停用期间错过的按任务自己的补跑设置处理。已排队的运行轮到执行时才发现 Agent 不可用，记 `agent_unavailable` 失败。创建、修改（改了 Agent 时）、启用和立即运行也拒绝不可用的 Agent。用户 Agent 设了固定模型时优先用它，不看任务模型；没有固定模型才按任务模型、设置默认模型依次取，投影与运行共用同一条纯函数。
+
 ## 执行
 
 Desktop App Server 就绪后开始分钟检查，停机先停止接纳。重启时把失去 Flow 的运行记为中断，并重新评估自动队列。SQLite 先写入唯一计划记录，再条件更新抢占队列，成功的 owner 才发起 Flow。等待审批和等待用户回答不占名额。新运行总是生成自己的对话，初始化任务档位、保存原 Agent，再从 Conversation Control 所用的 detached Flow 入口接纳。运行描述符冻结无人值守变体、任务运行身份和计划时刻；模型校验失败时记失败，执行中也固定已选择的模型。

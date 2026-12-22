@@ -623,4 +623,4 @@ Default 另提供 `skill_manage` 来安装、卸载、升级和编辑当前用�
 
 ### 无人值守执行
 
-`scheduled_default` 和 `scheduled_research` 从原定义派生，由 App Host 为定时运行选择。基础 Agent 的提示和开放研究接纳继续生效；变体移除 `ask`、`skill_manage`，并冻结计划和开始时刻。对话的后续消息使用原 Agent，读模型按原 Agent 显示运行。
+`scheduled_default` 和 `scheduled_research` 从原定义派生，由 App Host 为定时运行选择；用户 Agent 的定时用途沿用同一套 `deriveUnattendedAgent`，传入 `custom:<编号>` 作为 `id`、`custom:<编号>@<版本>/scheduled` 作为 `promptKey`。基础 Agent 的提示和开放研究接纳继续生效；变体移除 `ask`、`skill_manage`，要求请求带 `scheduledRun`（普通对话选中 `/scheduled` 路由键会被拒绝），并冻结计划和开始时刻。对话的后续消息使用原 Agent，读模型按原 Agent 显示运行。

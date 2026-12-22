@@ -36,6 +36,8 @@ export function presentTaskState(
       return { text: message('scheduledTasks.state.pausedAfterFailures'), tone: 'error' };
     case 'paused_unviewed':
       return { text: message('scheduledTasks.state.pausedUnviewed'), tone: 'warning' };
+    case 'paused_agent_deleted':
+      return { text: message('scheduledTasks.state.pausedAgentDeleted'), tone: 'muted' };
     case 'finished':
       return { text: message('scheduledTasks.state.finished'), tone: 'muted' };
   }
@@ -46,6 +48,7 @@ export function isTaskEnabled(task: Pick<ScheduledTask, 'state'>): boolean {
   return task.state !== 'paused'
     && task.state !== 'paused_after_failures'
     && task.state !== 'paused_unviewed'
+    && task.state !== 'paused_agent_deleted'
     && task.state !== 'finished';
 }
 
@@ -115,6 +118,7 @@ const RUN_REASON: Readonly<Record<ScheduledTaskRunReason, ScheduledTaskMessageKe
   missed_policy_skip: 'scheduledTasks.runReason.missedPolicySkip',
   outside_catch_up_window: 'scheduledTasks.runReason.outsideCatchUpWindow',
   model_unavailable: 'scheduledTasks.runReason.modelUnavailable',
+  agent_unavailable: 'scheduledTasks.runReason.agentUnavailable',
   run_failed: 'scheduledTasks.runReason.runFailed',
   app_quit: 'scheduledTasks.runReason.appQuit',
   stopped_by_user: 'scheduledTasks.runReason.stoppedByUser',

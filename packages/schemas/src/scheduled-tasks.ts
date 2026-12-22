@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CommandPermissionLevelSchema } from './commands/commandPermission';
+import { CustomAgentRuntimeIdSchema } from './conversation/mentioned-agents';
 import { formatScheduledDate, type HistoryTimeOptions } from './history-time';
 
 /**
@@ -93,8 +94,11 @@ export const ScheduledTaskScheduleSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('cron'), expression: z.string().trim().min(1).max(120) }).strict(),
 ]);
 
-/** 定时运行可选的 Agent；App Server 分别映射到对应的无人值守变体。 */
-export const ScheduledTaskAgentSchema = z.enum(['default', 'research']);
+/** 定时运行可选的 Agent；内置两种与用户 Agent 的运行时身份 `custom:<编号>`。 */
+export const ScheduledTaskAgentSchema = z.union([
+  z.enum(['default', 'research']),
+  CustomAgentRuntimeIdSchema,
+]);
 /** 错过的运行：补最近一次（7 天内），或直接跳过。 */
 export const ScheduledTaskMissedPolicySchema = z.enum(['run_latest', 'skip']);
 
@@ -113,6 +117,8 @@ export const ScheduledTaskStateSchema = z.enum([
   'paused_after_failures',
   /** 长期没看结果自动暂停。 */
   'paused_unviewed',
+  /** 指定的用户 Agent 已删除；Agent 恢复后任务自动恢复。 */
+  'paused_agent_deleted',
   /** 一次性任务已经跑过，自动停用。 */
   'finished',
 ]);
@@ -152,6 +158,8 @@ export const ScheduledTaskRunReasonSchema = z.enum([
   /** 超出 7 天补跑窗口，或不是最近一次。 */
   'outside_catch_up_window',
   'model_unavailable',
+  /** 指定的用户 Agent 已删除或找不到。 */
+  'agent_unavailable',
   /** Agent 运行以失败结束。 */
   'run_failed',
   'app_quit',
@@ -199,6 +207,8 @@ export const ScheduledTaskSchema = z.object({
   model_config_id: Id.nullable(),
   /** 指定的模型已被删除或不可用；运行会记失败，不悄悄换模型。 */
   model_unavailable: z.boolean(),
+  /** 指定的用户 Agent 已删除；任务停用，恢复后自动继续。 */
+  agent_unavailable: z.boolean(),
   schedule: ScheduledTaskScheduleSchema,
   missed_policy: ScheduledTaskMissedPolicySchema,
   permission_level: CommandPermissionLevelSchema,
@@ -346,6 +356,7 @@ export const ScheduledTaskMutationErrorCodeSchema = z.enum([
   'revision_conflict',
   'invalid_schedule',
   'model_unavailable',
+  'agent_unavailable',
 ]);
 
 export const ScheduledTaskMutationResultSchema = z.discriminatedUnion('ok', [

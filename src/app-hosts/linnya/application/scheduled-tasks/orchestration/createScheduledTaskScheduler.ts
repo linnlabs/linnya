@@ -7,6 +7,7 @@ import type { ScheduledRunRecord, ScheduledTaskRecord } from '../definitions/sch
 import { MINUTE_MS, createScheduleTimeZone, type ScheduleTimeZone } from '../functions/scheduleTime';
 import { elapsedSince, readScheduledClock } from '../functions/scheduledClock';
 import { planScheduledOccurrences } from '../functions/scheduledRunRules';
+import { isTaskAgentAvailable, resolveScheduledTaskModel } from '../functions/scheduledAgent';
 
 export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
   const { store, execution } = ports;
@@ -160,11 +161,15 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
       if (!queued) return;
       const task = store.read(queued.task_id);
       if (!task || task.deleted_at !== null) throw new Error(`Queued run ${queued.id} has no active task`);
-      const modelId = task.model_config_id ?? ports.defaultModel();
+      const modelId = resolveScheduledTaskModel(ports, task);
       let admitted = { ...queued, status: 'admitted' as const, permission_level: task.permission_level,
         model_config_id: modelId, started_at: ports.now() };
       if (!store.claimRun(admitted)) continue;
       ownedAdmissions.add(admitted.id);
+      if (!isTaskAgentAvailable(ports, task.agent)) {
+        finish({ ...admitted, started_at: null }, 'failed', 'agent_unavailable');
+        continue;
+      }
       if (modelId === null || !ports.modelAvailable(modelId)) {
         finish({ ...admitted, started_at: null }, 'failed', 'model_unavailable');
         continue;
@@ -193,6 +198,8 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
       changed = store.anchorUnreadCompletions(now) || changed;
       const pending = store.pendingRuns();
       for (const task of store.list()) {
+        // 用户 Agent 删除后不产生计划，也不推进检查时刻；恢复后按任务自己的补跑设置追上停用期间的时刻。
+        if (task.enabled && !isTaskAgentAvailable(ports, task.agent)) continue;
         // 用旧检查时刻重读偏移。正常 DST 边界只触发刷新，时区或历史规则变化才重新定基准。
         const zoneChanged = task.checked_timezone !== timezone.name
           || task.checked_timezone_offset !== timezone.offsetAt(task.checked_through_at);
@@ -223,7 +230,9 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
         const queuedAtStartup = options.startup ? pending.find(run => run.task_id === task.id && run.status === 'queued'
           && run.trigger !== 'manual' && run.planned_at <= now) : undefined;
         const activeState = active ? facts.get(active.id)?.state : undefined;
-        const candidates = planScheduledOccurrences({ task, now, timezone, queuedAtStartup, wake: options.wake,
+        // 检查时刻每分钟推进；落后说明停用过（Agent 被删除后又恢复），错过的和休眠唤醒一样按补跑设置处理。
+        const wake = options.wake || elapsedSince(now, task.checked_through_at) > SCHEDULED_TASK_MISSED_TOLERANCE_MS;
+        const candidates = planScheduledOccurrences({ task, now, timezone, queuedAtStartup, wake,
           activeState: active && (!activeState || activeState === 'missing') ? 'running' : activeState,
           existing: time => store.readRunAt(task.id, time), hasLocalOccurrence: local => store.hasLocalOccurrence(task.id, local) });
         for (const candidate of candidates) {

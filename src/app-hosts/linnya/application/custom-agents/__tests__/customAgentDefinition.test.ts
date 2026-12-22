@@ -190,6 +190,7 @@ describe('custom agent identities', () => {
     expect(parseCustomAgentDefinitionId('default')).toBeUndefined();
     expect(customAgentPromptKey('abc', 12)).toBe('custom:abc@12');
     expect(customAgentPromptKey('abc', 12, 'helper')).toBe('custom:abc@12/helper');
+    expect(customAgentPromptKey('abc', 12, 'scheduled')).toBe('custom:abc@12/scheduled');
     expect(parseCustomAgentPromptKey('custom:abc@12')).toEqual({
       agentId: 'abc',
       version: 12,
@@ -199,6 +200,11 @@ describe('custom agent identities', () => {
       agentId: 'abc',
       version: 12,
       role: 'helper',
+    });
+    expect(parseCustomAgentPromptKey('custom:abc@12/scheduled')).toEqual({
+      agentId: 'abc',
+      version: 12,
+      role: 'scheduled',
     });
     expect(parseCustomAgentPromptKey('custom:abc@12/other')).toBeUndefined();
     expect(parseCustomAgentPromptKey('custom:abc@0')).toBeUndefined();

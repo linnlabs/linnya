@@ -61,6 +61,7 @@ export const SCHEDULED_TASK_MESSAGE_FALLBACKS = {
   'scheduledTasks.state.paused': '已暂停',
   'scheduledTasks.state.pausedAfterFailures': '连续失败，已暂停',
   'scheduledTasks.state.pausedUnviewed': '未查看结果，已暂停',
+  'scheduledTasks.state.pausedAgentDeleted': '已停用',
   'scheduledTasks.state.finished': '已结束',
 
   'scheduledTasks.runs.title': '运行记录',
@@ -91,6 +92,7 @@ export const SCHEDULED_TASK_MESSAGE_FALLBACKS = {
   'scheduledTasks.runReason.missedPolicySkip': '策略设为跳过错过的运行',
   'scheduledTasks.runReason.outsideCatchUpWindow': '超出补执行范围（仅补执行 7 天内最近一次）',
   'scheduledTasks.runReason.modelUnavailable': '模型不可用',
+  'scheduledTasks.runReason.agentUnavailable': 'Agent 已删除',
   'scheduledTasks.runReason.runFailed': '运行失败',
   'scheduledTasks.runReason.appQuit': '应用退出时仍在运行',
   'scheduledTasks.runReason.stoppedByUser': '你已停止此次运行',
@@ -210,6 +212,7 @@ const EN: Readonly<Record<ScheduledTaskMessageKey, string>> = {
   'scheduledTasks.state.paused': 'Paused',
   'scheduledTasks.state.pausedAfterFailures': 'Paused after failures',
   'scheduledTasks.state.pausedUnviewed': 'Paused, results unread',
+  'scheduledTasks.state.pausedAgentDeleted': 'Off',
   'scheduledTasks.state.finished': 'Finished',
 
   'scheduledTasks.runs.title': 'Runs',
@@ -240,6 +243,7 @@ const EN: Readonly<Record<ScheduledTaskMessageKey, string>> = {
   'scheduledTasks.runReason.missedPolicySkip': 'Set to skip missed runs',
   'scheduledTasks.runReason.outsideCatchUpWindow': 'Outside catch-up window (only the latest missed run within 7 days runs)',
   'scheduledTasks.runReason.modelUnavailable': 'Model unavailable',
+  'scheduledTasks.runReason.agentUnavailable': 'Agent deleted',
   'scheduledTasks.runReason.runFailed': 'The run encountered an error',
   'scheduledTasks.runReason.appQuit': 'Still running when the app quit',
   'scheduledTasks.runReason.stoppedByUser': 'You stopped this run',

@@ -12,10 +12,12 @@ import { projectScheduledRun, projectScheduledTask } from '../functions/projectS
 import { compileSchedule, createScheduleTimeZone, MINUTE_MS, previewSchedule, scheduledRunDays } from '../functions/scheduleTime';
 import { readScheduledClock } from '../functions/scheduledClock';
 import { createScheduledRun, skipReasonForActiveRun } from '../functions/scheduledRunRules';
+import { isTaskAgentAvailable, resolveScheduledTaskModel } from '../functions/scheduledAgent';
 import { createScheduledTaskScheduler } from './createScheduledTaskScheduler';
 
 const MISSING = { ok: false, code: 'task_not_found', message: 'Scheduled task not found.' } as const;
 const INVALID_MODEL = { ok: false, code: 'model_unavailable', message: 'The selected model is unavailable.' } as const;
+const INVALID_AGENT = { ok: false, code: 'agent_unavailable', message: 'The selected Agent is unavailable.' } as const;
 
 function checkCliPermission(level: CommandPermissionLevel, actor: TaskChangeActor | undefined): void {
   if (actor && compareCommandPermissionLevels(level, actor.permission) > 0) throw new ScheduledTaskPermissionError();
@@ -91,6 +93,7 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
       return scheduler.serialize(async () => {
         checkCliPermission(input.permission_level, actor);
         if (!ports.projectExists(input.project_id)) return { ok: false, code: 'project_not_found', message: 'Project not found.' };
+        if (!isTaskAgentAvailable(ports, input.agent)) return INVALID_AGENT;
         const validation = preview(input.schedule);
         if (!validation.ok) return { ok: false, code: 'invalid_schedule', message: validation.message };
         if (input.model_config_id !== null && !ports.modelAvailable(input.model_config_id)) return INVALID_MODEL;
@@ -110,6 +113,7 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
         checkCliPermission(fields.permission_level ?? task.permission_level, actor);
         if (task.revision !== expected_revision) return { ok: false, code: 'revision_conflict', message: 'Scheduled task changed. Refresh it and try again.' };
         const now = ports.now();
+        if (fields.agent !== undefined && fields.agent !== task.agent && !isTaskAgentAvailable(ports, fields.agent)) return INVALID_AGENT;
         if (fields.model_config_id != null && fields.model_config_id !== task.model_config_id && !ports.modelAvailable(fields.model_config_id)) return INVALID_MODEL;
         const changedSchedule = fields.schedule !== undefined && JSON.stringify(fields.schedule) !== JSON.stringify(task.schedule);
         const schedule = fields.schedule ?? task.schedule;
@@ -133,6 +137,7 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
         const task = visible(id, projectId);
         if (!task) return MISSING;
         if (enabled) checkCliPermission(task.permission_level, actor);
+        if (enabled && !isTaskAgentAvailable(ports, task.agent)) return INVALID_AGENT;
         if (task.enabled === enabled) return mutation(id);
         if (enabled && task.schedule.kind === 'once') {
           if (task.paused_reason === 'one_shot_done') return { ok: false, code: 'invalid_schedule', message: 'Choose a new one-time schedule before enabling this task.' };
@@ -155,6 +160,7 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
         const task = visible(id, projectId);
         if (!task) return MISSING;
         checkCliPermission(task.permission_level, actor);
+        if (!isTaskAgentAvailable(ports, task.agent)) return INVALID_AGENT;
         const { pending, facts } = await live();
         const active = pending.find(run => run.task_id === id && run.status === 'admitted');
         const reason = skipReasonForActiveRun(active && facts.get(active.id)?.state);
@@ -224,9 +230,8 @@ export function createScheduledTasks(ports: ScheduledTaskPorts) {
       }) };
     },
     countModels(ids: ReadonlySet<string>): number {
-      const defaultModel = ports.defaultModel();
       return store.list().filter(task => {
-        const modelId = task.model_config_id ?? defaultModel;
+        const modelId = resolveScheduledTaskModel(ports, task);
         return modelId !== null && ids.has(modelId);
       }).length;
     },

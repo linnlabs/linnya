@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ScheduledTaskCreateRequest, ScheduledTaskNotification } from '@app/schemas/scheduled-tasks';
-import { getScheduledTaskSchemaProviders } from '../../../adapters/persistence/scheduled-tasks/schema-providers';
+import { completeScheduledTaskSchema, getScheduledTaskSchemaProviders } from '../../../adapters/persistence/scheduled-tasks/schema-providers';
 import { createSqliteScheduledTasks } from '../../../adapters/persistence/scheduled-tasks/sqliteScheduledTasks';
 import { SQLiteEventStore } from '../../../adapters/persistence/event-store';
 import { getConversationSchemaProviders } from '../../../adapters/persistence/event-store/schema-providers';
@@ -26,6 +26,7 @@ function fixture(databasePath = ':memory:', buildTime?: number) {
   const store = createSqliteScheduledTasks(db);
   const notifications: ScheduledTaskNotification[] = [];
   const facts = new Map<string, ScheduledExecutionFact>();
+  const customAgentFacts = new Map<string, { fixedModelId: string | null }>();
   const admitted: string[] = [];
   const stopped: string[] = [];
   const publish = vi.fn();
@@ -37,6 +38,7 @@ function fixture(databasePath = ':memory:', buildTime?: number) {
     return createScheduledTasks({ store: createSqliteScheduledTasks(connection), schedulerEnabled: enabled, buildTime,
       now: () => wallClock, timezone: () => timezone,
       projectExists: id => id === 'project', defaultModel: () => 'model', modelAvailable: () => modelAvailable,
+      customAgent: agentId => customAgentFacts.get(agentId) ?? null,
       execution: {
         async start(task, run, _model, prepared) {
           const conversation = `conversation:${run.id}`;
@@ -71,6 +73,8 @@ function fixture(databasePath = ':memory:', buildTime?: number) {
   async function start(current = tasks) { current.lifecycle.start(); await current.tick(); }
   async function at(offset: number, current = tasks) { wallClock = START + offset; await current.tick(); }
   return { db, eventStore, tasks, store, owner, create, transition, start, at, notifications, admitted, stopped, publish,
+    setCustomAgent: (id: string, fixedModelId: string | null = null) => { customAgentFacts.set(id, { fixedModelId }); },
+    deleteCustomAgent: (id: string) => { customAgentFacts.delete(id); },
     setTimezone: (value: string) => { timezone = value; },
     clearFlow: () => facts.clear(),
     setModelAvailable: (value: boolean) => { modelAvailable = value; } };
@@ -558,6 +562,85 @@ describe('scheduled tasks with a wall clock and real SQLite', () => {
     expect(f.stopped).toContain(projectRun.id);
     expect(f.store.read(b)).toBeUndefined();
     expect(f.store.readRuns(b, 5)).toEqual([]);
+    await f.tasks.lifecycle.stop();
+  });
+
+  it('adds the user-agent column to an old table without losing tasks or runs and round-trips user agents', () => {
+    const db = new Database(':memory:');
+    closers.push(() => db.close());
+    db.exec("CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('project'); CREATE TABLE conversations(conversation_id TEXT PRIMARY KEY)");
+    const statements = getScheduledTaskSchemaProviders()[0]?.getSchema() ?? [];
+    const taskDdl = statements.find(statement => statement.includes('CREATE TABLE IF NOT EXISTS scheduled_tasks'));
+    if (!taskDdl) throw new Error('Missing scheduled_tasks DDL');
+    db.exec(taskDdl.replace('      custom_agent_id TEXT,\n', ''));
+    for (const statement of statements) {
+      if (statement.includes('scheduled_task_runs')) db.exec(statement);
+    }
+    db.prepare(`INSERT INTO scheduled_tasks (id, project_id, name, prompt, agent, model_config_id, schedule_kind,
+      cron_expr, one_shot_at, schedule_json, missed_policy, permission_level, enabled, paused_reason, consecutive_failures,
+      last_viewed_at, unviewed_since_at, checked_through_at, checked_timezone, checked_timezone_offset, latest_checked_at,
+      schedule_generation, created_by_kind, created_conversation_id, created_run_id, updated_run_id, changes_json,
+      created_at, updated_at, revision, deleted_at) VALUES ('old-task', 'project', 'Old', 'Prompt', 'default', NULL,
+      'cron', '0 9 * * *', NULL, '{"kind":"hourly","every_hours":1,"minute":0}', 'run_latest', 'standard', 1, NULL, 0,
+      NULL, 100, 100, NULL, NULL, 0, 0, 'user', NULL, NULL, NULL, '[]', 100, 100, 0, NULL)`).run();
+    db.prepare(`INSERT INTO scheduled_task_runs (id, task_id, planned_at, trigger, status, skipped_count,
+      permission_level, schedule_generation) VALUES ('old-run', 'old-task', 100, 'schedule', 'completed', 1, 'standard', 0)`).run();
+
+    completeScheduledTaskSchema(db);
+    const store = createSqliteScheduledTasks(db);
+    const old = store.read('old-task');
+    expect(old).toMatchObject({ id: 'old-task', name: 'Old', agent: 'default' });
+    expect(store.readRuns('old-task', 5)).toMatchObject([{ id: 'old-run', status: 'completed' }]);
+    if (!old) throw new Error('Missing old task');
+    store.write({ ...old, agent: 'custom:agent-1' });
+    expect(store.read('old-task')?.agent).toBe('custom:agent-1');
+    expect(db.prepare('SELECT agent, custom_agent_id FROM scheduled_tasks WHERE id = ?').get('old-task'))
+      .toEqual({ agent: 'default', custom_agent_id: 'agent-1' });
+  });
+
+  it('skips deleted user agents without advancing checks, rejects unavailable mutations, and catches up by missed policy after restore', async () => {
+    const f = fixture();
+    f.setCustomAgent('agent-1');
+    const latest = await f.create('custom latest', { agent: 'custom:agent-1', missed_policy: 'run_latest' });
+    const skip = await f.create('custom skip', { agent: 'custom:agent-1', missed_policy: 'skip' });
+    const paused = await f.create('custom paused', { agent: 'custom:agent-1' });
+    await f.tasks.setEnabled(paused, false);
+    await f.start();
+
+    f.deleteCustomAgent('agent-1');
+    await f.at(HOUR);
+    await f.at(2 * HOUR);
+    expect(f.store.readRuns(latest, 5)).toEqual([]);
+    expect(f.store.read(latest)?.checked_through_at).toBe(START);
+    const tasks = (await f.tasks.list()).tasks;
+    expect(tasks.find(task => task.id === latest)).toMatchObject({
+      state: 'paused_agent_deleted', agent_unavailable: true, next_run_at: null,
+    });
+    expect(tasks.find(task => task.id === skip)).toMatchObject({
+      state: 'paused_agent_deleted', agent_unavailable: true, next_run_at: null,
+    });
+    expect(tasks.find(task => task.id === paused)).toMatchObject({ state: 'paused', agent_unavailable: true });
+
+    expect(await f.tasks.update({ task_id: latest, expected_revision: 0, name: 'renamed' }))
+      .toMatchObject({ ok: true, task: { name: 'renamed', state: 'paused_agent_deleted', agent_unavailable: true } });
+    expect(await f.tasks.update({ task_id: skip, expected_revision: 0, agent: 'custom:deleted' }))
+      .toMatchObject({ ok: false, code: 'agent_unavailable' });
+    expect(await f.tasks.runNow(latest)).toMatchObject({ ok: false, code: 'agent_unavailable' });
+    expect(await f.tasks.setEnabled(paused, true)).toMatchObject({ ok: false, code: 'agent_unavailable' });
+    expect(await f.tasks.create({ name: 'bad', prompt: 'Do the scheduled work', project_id: 'project',
+      agent: 'custom:missing', model_config_id: null, schedule: { kind: 'hourly', every_hours: 1, minute: 0 },
+      missed_policy: 'run_latest', permission_level: 'standard' }))
+      .toMatchObject({ ok: false, code: 'agent_unavailable' });
+
+    // 应用一直开着、每分钟都在检查；恢复后的第一次检查不是休眠唤醒，错过的仍要按补跑设置处理。
+    await f.at(2 * HOUR + 4 * 60_000);
+    f.setCustomAgent('agent-1');
+    await f.at(2 * HOUR + 5 * 60_000);
+    expect(f.admitted).toEqual(['renamed']);
+    expect(f.store.readRuns(latest, 1)).toMatchObject([{ trigger: 'catch_up', planned_at: START + 2 * HOUR }]);
+    expect(f.store.readRuns(skip, 5)).toMatchObject([{ status: 'skipped', reason: 'missed_policy_skip' }]);
+    expect(f.store.read(skip)?.checked_through_at).toBe(START + 2 * HOUR + 5 * 60_000);
+    expect(f.store.read(latest)?.checked_through_at).toBe(START + 2 * HOUR + 5 * 60_000);
     await f.tasks.lifecycle.stop();
   });
 }, 30_000);

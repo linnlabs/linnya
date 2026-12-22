@@ -29,6 +29,7 @@ function task(state: ScheduledTask['state']): ScheduledTask {
     agent: 'default',
     model_config_id: null,
     model_unavailable: false,
+    agent_unavailable: false,
     schedule: { kind: 'daily', time: '09:00' },
     missed_policy: 'run_latest',
     permission_level: 'standard',

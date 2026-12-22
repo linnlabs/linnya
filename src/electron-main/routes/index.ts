@@ -621,7 +621,11 @@ export async function configureRoutes(
     logger.info('[诊断] 即将调用 dbService.getDb()');
     const db = dbService.getDb();
     const userCustomizations = createUserCustomizations(db, {
-      publishCustomAgentsChanged: () => dependencies.rendererIntegration.publishCustomAgentsChanged(),
+      publishCustomAgentsChanged: () => {
+        dependencies.rendererIntegration.publishCustomAgentsChanged();
+        // 定时任务可能引用这个用户 Agent；删除、恢复或改模型后打开的定时任务页要重读。
+        dependencies.rendererIntegration.publishScheduledTasksChanged();
+      },
       publishIconLibraryChanged: () => dependencies.rendererIntegration.publishIconLibraryChanged(),
     });
     dependencies.userCustomizationsRegistration.register(userCustomizations);
@@ -1003,6 +1007,12 @@ export async function configureRoutes(
         projectExists: projectId => projects.list().some(project => project.id === projectId),
         defaultModel: () => settings.read().default_model_config_id ?? null,
         modelAvailable: createScheduledChatModelAvailability(modelCatalog, providerAccountRegistry, Boolean(modelsFailure)),
+        customAgent: agentId => {
+          const current = userCustomizations.customAgents.read(agentId);
+          if (current.status !== 'ok') return null;
+          const { model } = current.agent.definition;
+          return { fixedModelId: model.kind === 'fixed' ? model.modelConfigId : null };
+        },
         execution: taskExecution,
         settings,
         usage: run => run.run_id ? usage.tokens(run.run_id) : null,

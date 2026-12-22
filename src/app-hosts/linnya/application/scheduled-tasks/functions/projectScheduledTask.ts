@@ -2,6 +2,7 @@ import type { ScheduledTask, ScheduledTaskRun, ScheduledTaskState } from '@app/s
 import type { ScheduledExecutionFact, ScheduledTaskPorts } from '../definitions/scheduledTaskRuntime';
 import type { ScheduledRunRecord, ScheduledTaskRecord } from '../definitions/scheduledTaskStore';
 import { nextScheduledTime, type ScheduleTimeZone } from './scheduleTime';
+import { isTaskAgentAvailable, resolveScheduledTaskModel } from './scheduledAgent';
 
 export function projectScheduledRun(run: ScheduledRunRecord, fact: ScheduledExecutionFact | undefined, totalTokens: number | null): ScheduledTaskRun {
   return {
@@ -16,10 +17,15 @@ export function projectScheduledRun(run: ScheduledRunRecord, fact: ScheduledExec
   };
 }
 
-function taskState(task: ScheduledTaskRecord, active: ScheduledRunRecord | undefined, fact: ScheduledExecutionFact | undefined): ScheduledTaskState {
+function taskState(
+  task: ScheduledTaskRecord,
+  active: ScheduledRunRecord | undefined,
+  fact: ScheduledExecutionFact | undefined,
+  agentUnavailable: boolean,
+): ScheduledTaskState {
   if (active?.status === 'admitted') return fact?.state === 'awaiting_approval' ? 'awaiting_approval' : 'running';
   if (active?.status === 'queued') return 'queued';
-  if (task.enabled) return 'scheduled';
+  if (task.enabled) return agentUnavailable ? 'paused_agent_deleted' : 'scheduled';
   if (task.paused_reason === 'failures') return 'paused_after_failures';
   if (task.paused_reason === 'unviewed') return 'paused_unviewed';
   if (task.paused_reason === 'one_shot_done') return 'finished';
@@ -38,16 +44,19 @@ export function projectScheduledTask(
   const { run_count, unread_count } = ports.store.runFacts(task.id);
   const { id, project_id, name, prompt, agent, model_config_id, schedule, missed_policy, permission_level,
     consecutive_failures, revision, created_at, updated_at } = task;
-  const model = model_config_id ?? ports.defaultModel();
-  let next = task.enabled && !calendar.clockAnomalous ? nextScheduledTime(task.clock, calendar.now, calendar.timezone.name) : null;
+  const agentUnavailable = !isTaskAgentAvailable(ports, agent);
+  const model = resolveScheduledTaskModel(ports, task);
+  let next = task.enabled && !agentUnavailable && !calendar.clockAnomalous
+    ? nextScheduledTime(task.clock, calendar.now, calendar.timezone.name) : null;
   while (next !== null && (ports.store.readRunAt(id, next) || ports.store.hasLocalOccurrence(id, calendar.timezone.localMinute(next)))) {
     next = nextScheduledTime(task.clock, next, calendar.timezone.name);
   }
   return {
     id, project_id, name, prompt, agent, model_config_id, schedule, missed_policy, permission_level,
     consecutive_failures, revision, created_at, updated_at, run_count, unread_count,
-    state: taskState(task, active, active && facts.get(active.id)),
+    state: taskState(task, active, active && facts.get(active.id), agentUnavailable),
     model_unavailable: model === null || !ports.modelAvailable(model),
+    agent_unavailable: agentUnavailable,
     next_run_at: next,
     last_run: lastRun ? projectScheduledRun(lastRun, facts.get(lastRun.id), ports.usage(lastRun)) : null,
     storage_bytes: ports.storage(task.id),

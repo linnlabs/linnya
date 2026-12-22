@@ -5,7 +5,8 @@ const NonBlankTextSchema = z.string().refine(
   { message: '不能为空或包含首尾空白' },
 );
 
-const MentionedAgentIdSchema = z.string().refine(
+/** 用户自定义 Agent 的运行时身份 `custom:<编号>`；消息点名与定时任务共用这一份校验。 */
+export const CustomAgentRuntimeIdSchema = z.string().refine(
   value => value.startsWith('custom:')
     && value.length > 'custom:'.length
     && value.trim() === value,
@@ -17,7 +18,7 @@ export const MAX_MENTIONED_AGENTS = 3;
 
 /** 用户输入框里点名的一位用户 Agent；name 是发送时的名字，agent_id 是稳定运行时身份。 */
 export const MentionedAgentSchema = z.object({
-  agent_id: MentionedAgentIdSchema,
+  agent_id: CustomAgentRuntimeIdSchema,
   name: NonBlankTextSchema,
 }).strict();
 

@@ -57,7 +57,9 @@ export function createCoreCli(
   return {
     prepare({ argv, conversationRoot }) {
       const [command, ...args] = argv;
-      if (command === 'schedules') return prepareSchedulesCli(db, args, readScheduledTasks);
+      if (command === 'schedules') {
+        return prepareSchedulesCli(db, args, readScheduledTasks, () => readUserCustomizations?.().customAgents);
+      }
       if (command === 'history') return prepareHistoryCli(db, args);
       if (command === 'restore') return prepareRestoreCli(db, args);
       if (command === 'diff') return prepareDiffCli(db, args, conversationRoot);
