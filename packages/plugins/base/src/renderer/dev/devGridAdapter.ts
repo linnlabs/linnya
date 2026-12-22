@@ -222,6 +222,23 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
         readonly columnId: string;
         readonly value: SampleValue;
       }> = [];
+      const cellsByRow = new Map<string, Array<(typeof request.cells)[number]>>();
+      for (const cell of request.cells) {
+        const rowCells = cellsByRow.get(cell.rowId);
+        if (rowCells) rowCells.push(cell);
+        else cellsByRow.set(cell.rowId, [cell]);
+      }
+      const expectedRewrite = new Set<string>();
+      for (const [rowId, rowCells] of cellsByRow) {
+        if (!rowExists(rowId)) continue;
+        const currentVersion = versionForRowId(rowId);
+        if (rowCells.every(cell => cell.expectedVersion === currentVersion)) continue;
+        const allExpectedMatch = rowCells.every(cell => {
+          if (cell.expectedValue === undefined || !columnIndex.has(cell.columnId)) return false;
+          return valueForRowId(rowId, requireColumn(cell.columnId)) === cell.expectedValue;
+        });
+        if (allExpectedMatch) expectedRewrite.add(rowId);
+      }
 
       for (let i = 0; i < request.cells.length; i += 1) {
         const cell = request.cells[i];
@@ -234,7 +251,7 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
           continue;
         }
         const currentVersion = versionForRowId(cell.rowId);
-        if (cell.expectedVersion !== currentVersion) {
+        if (cell.expectedVersion !== currentVersion && !expectedRewrite.has(cell.rowId)) {
           failureCodeByIndex.set(i, 'version_conflict');
           if (failureCodeByIndex.size === 1) {
             firstCode = 'version_conflict';
@@ -432,9 +449,6 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
         if (!trashed) {
           return { ok: false, code: 'record_unavailable', message: '目标行已不在回收站。' };
         }
-        if (target.expectedVersion !== trashed.version) {
-          return { ok: false, code: 'version_conflict', message: '行版本已变化，无法恢复。' };
-        }
       }
       const order = ensureManualOrder();
       const restoredVersions = new Map<string, number>();
@@ -443,6 +457,7 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
         const trashed = trashedById.get(target.rowId)!;
         const insertAt = Math.min(trashed.prevIndex, order.length);
         order.splice(insertAt, 0, target.rowId);
+        // 回收站里的行内容不会被别人修改，只可能被系统列补值，按这一行现在的版本恢复。
         const nextVersion = trashed.version + 1;
         trashedById.delete(target.rowId);
         recordById.set(target.rowId, { version: nextVersion, cells: new Map(trashed.cells) });
@@ -522,6 +537,46 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
       });
       if (!batch.ok) return batch;
       return { ok: true, result: batch.result[0] };
+    },
+
+    async moveBoardCard(request) {
+      if (
+        request.containerId !== containerId ||
+        !rowExists(request.rowId) ||
+        !columnIndex.has(request.columnId)
+      ) {
+        return { ok: false, code: 'not_found', message: '找不到目标卡片。' };
+      }
+      const currentVersion = versionForRowId(request.rowId);
+      if (request.expectedVersion !== currentVersion) {
+        const currentValue = valueForRowId(request.rowId, requireColumn(request.columnId));
+        if (request.expectedValue === undefined || currentValue !== request.expectedValue) {
+          return { ok: false, code: 'version_conflict', message: '行版本已变化，请重新读取。' };
+        }
+      }
+      if (!isSampleValue(request.value)) {
+        return { ok: false, code: 'invalid_value', message: '合成数据只接受文字、数字或空值。' };
+      }
+      const order = ensureManualOrder();
+      const remaining = order.filter(id => id !== request.rowId);
+      let insertAt = 0;
+      if (request.afterRowId !== null) {
+        const afterIdx = remaining.indexOf(request.afterRowId);
+        if (afterIdx < 0) {
+          return { ok: false, code: 'not_found', message: '目标位置的前置行不存在。' };
+        }
+        insertAt = afterIdx + 1;
+      }
+      remaining.splice(insertAt, 0, request.rowId);
+      manualOrder = remaining;
+      const nextVersion = currentVersion + 1;
+      const existing = recordById.get(request.rowId);
+      const cells = existing?.cells ?? new Map<string, SampleValue>();
+      cells.set(request.columnId, request.value);
+      recordById.set(request.rowId, { version: nextVersion, cells });
+      invalidateOrder();
+      emitChange(request.rowId, nextVersion);
+      return { ok: true, result: { rowId: request.rowId, version: nextVersion } };
     },
 
     async saveViewStatistics(request) {
