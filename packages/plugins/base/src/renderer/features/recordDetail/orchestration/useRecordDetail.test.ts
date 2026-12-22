@@ -265,6 +265,7 @@ describe('useRecordDetail', () => {
         rowId: 'r0',
         row: fixture.rows[0],
         notFound: false,
+        companions: { history: null, backlinks: null, taskNotes: null },
         nav: { index: 0, total: 1, canPrev: false, canNext: false },
       },
     });
