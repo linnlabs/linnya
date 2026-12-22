@@ -147,7 +147,7 @@ export function generationBatches(
         return { status: 'nothing_to_generate', items: [...plan.skipped.values()] };
       const batchId = randomUUID(),
         settings = plan.config.settings;
-      const context = columnContext({ records: port }, plan.column);
+      const context = columnContext({}, plan.column);
       const acceptedValue = baseColumnTypes[plan.column.type].acceptedValue(context);
       const jobs = Array.from(plan.items, ([id, item]) => ({
         id,
