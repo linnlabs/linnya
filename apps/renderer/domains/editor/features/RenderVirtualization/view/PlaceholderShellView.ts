@@ -75,6 +75,13 @@ function syncPlaceholderDom(dom: HTMLElement, node: ProseMirrorNode, owner: Rend
 
   // 占位不挂正文。只有带批注的段落需要保留正文宽度的定位元素，原地增删批注也走这里。
   const needsAnchor = Array.isArray(attrs.annotations) && attrs.annotations.length > 0
+  // 普通空壳的 border-box 已含段前留白。标题留白可能大于估高，独立估高的块
+  // 不受普通高度下限约束，批注还需要定位正文。这些壳复用时必须同步恢复排版。
+  dom.classList.toggle(
+    ROOT_BLOCK_DOM_CLASSES.spaced,
+    needsAnchor || dom.hasAttribute(ROOT_BLOCK_DOM_ATTRS.headingLevel)
+      || node.firstChild?.type.spec.estimateBlockHeight !== undefined
+  )
   if (needsAnchor && !dom.firstElementChild) {
     const anchor = createRootBlockBodyElement()
     anchor.setAttribute('aria-hidden', 'true')

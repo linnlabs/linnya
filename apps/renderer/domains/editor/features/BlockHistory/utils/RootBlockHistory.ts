@@ -1,7 +1,7 @@
 
 import { Node, mergeAttributes } from '@tiptap/core'
 import { NODE_GROUPS } from '../../../extensions/core/schema'
-import { formatRootBlockSurfaceColorStyleText } from '../../../shared/rootBlockDomContract'
+import { ROOT_BLOCK_CONTENT_SHELL_CLASS, formatRootBlockSurfaceColorStyleText } from '../../../shared/rootBlockDomContract'
 
 /**
  * RootBlockHistory 扩展
@@ -114,7 +114,7 @@ export const RootBlockHistory = Node.create({
     return ['div', 
       mergeAttributes(
         { 
-          class: 'root-block-outer', 
+          class: ROOT_BLOCK_CONTENT_SHELL_CLASS,
           'data-node-type': 'rootBlockOuter' 
         }, 
         HTMLAttributes

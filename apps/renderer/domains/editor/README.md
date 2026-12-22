@@ -639,6 +639,9 @@ Vue NodeView、原生 NodeView、Shell、placeholder 与 HTML 序列化必须消
 
 块前留白使用 RootBlock 的 border-box 内 padding，因此测量高度已经包含留白，外边距为零。
 placeholder 的 `min-height` 直接消费测量结果，内部 body 不得再次继承该高度，否则会重复计算留白。
+相邻规则左侧匹配所有 RootBlock，右侧仅匹配需要计算段前留白的 `root-block-spaced`。
+Vue、原生正文、Shell、历史和序列化 HTML 都保留该类。空占位的例外见 [渲染虚拟化](features/RenderVirtualization/README.md)。
+移动、插入和删除后的相邻关系由 CSS 实时判定，不能按文档次序缓存上一块类型。
 验收需覆盖中文长段落、多行标题、嵌套列表、表格/代码、窄 pane，以及 hydrate/dehydrate 前后的几何一致性。
 
 ## ProseMirror 的位置（pos）心智模型（调试/写命令时很关键）
