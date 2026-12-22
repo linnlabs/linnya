@@ -18,6 +18,7 @@ import type {
   SendMessageOptions,
 } from '../types';
 import {
+  MentionedAgentsSchema,
   PromptKeys,
   type ConversationInteractionResponseRequest,
   type ConversationAttachmentSelection,
@@ -142,6 +143,11 @@ export async function invokeAssistant(
         ...(userMessage.userQuote
           ? {
               user_quote: toUserQuoteWire(userMessage.userQuote),
+            }
+          : {}),
+        ...(userMessage.mentionedAgents
+          ? {
+              mentioned_agents: MentionedAgentsSchema.parse(userMessage.mentionedAgents),
             }
           : {}),
       } 

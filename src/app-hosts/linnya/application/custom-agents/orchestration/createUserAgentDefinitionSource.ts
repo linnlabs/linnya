@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { CustomAgents } from 'src/domains/custom-agents';
-import type { CustomAgentDefinition } from '@app/schemas/custom-agents';
+import type { CustomAgent, CustomAgentDefinition } from '@app/schemas/custom-agents';
 import { PromptKeys } from '../../../agent-registry/prompt.types';
 import { findRegisteredAgentDefinitionByPromptKey } from '../../../agent-registry/agentDefinitionResolver';
 import type { AgentDefinition } from '../../../agent-registry/types';
@@ -28,6 +28,15 @@ function helperBaseDefinition(): AgentDefinition {
   const definition = findRegisteredAgentDefinitionByPromptKey(PromptKeys.SUBAGENT_GENERAL);
   if (!definition) throw new Error('[CustomAgents] 通用子 Agent 定义不可用');
   return definition;
+}
+
+function toCallableAgent(agent: Pick<CustomAgent, 'id' | 'version' | 'definition'>): CallableAgent {
+  return {
+    agentId: agent.id,
+    name: agent.definition.name,
+    description: agent.definition.description,
+    promptKey: customAgentPromptKey(agent.id, agent.version, 'helper'),
+  };
 }
 
 /** 组合根登记的用户 Agent 定义来源；数据库按首次查询惰性打开，不在装配阶段读取业务表。 */
@@ -93,22 +102,20 @@ export function createUserAgentDefinitionSource(
             ...service().list({ scope: 'this_project', projectId: input.projectId }),
             ...service().list({ scope: 'unrestricted' }),
           ];
-      const callable: CallableAgent[] = [];
-      for (const agent of agents) {
-        if (
-          !agent.definition.invocable
-          || customAgentDefinitionId(agent.id) === input.excludeAgentId
-        ) continue;
-        callable.push({
-          agentId: agent.id,
-          name: agent.definition.name,
-          description: agent.definition.description,
-          promptKey: customAgentPromptKey(agent.id, agent.version, 'helper'),
-        });
-      }
-      return callable.sort((left, right) =>
-        left.name.localeCompare(right.name, 'zh-CN') || left.agentId.localeCompare(right.agentId)
-      );
+      return agents
+        .filter(agent => agent.definition.invocable && customAgentDefinitionId(agent.id) !== input.excludeAgentId)
+        .map(toCallableAgent)
+        .sort((left, right) =>
+          left.name.localeCompare(right.name, 'zh-CN') || left.agentId.localeCompare(right.agentId));
+    },
+
+    resolveMentionedAgents(input) {
+      return input.agentIds.flatMap((definitionId) => {
+        const agentId = parseCustomAgentDefinitionId(definitionId);
+        if (agentId === undefined || definitionId === input.excludeAgentId) return [];
+        const current = service().read(agentId);
+        return current.status === 'ok' ? [toCallableAgent(current.agent)] : [];
+      });
     },
   };
 }

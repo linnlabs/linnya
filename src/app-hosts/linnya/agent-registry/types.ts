@@ -44,6 +44,11 @@ export interface AgentRegistryDependencies {
 export interface AgentConfiguration {
   /** 注册方限定的直接委派类型；undefined 保持既有目录，空数组禁止委派。 */
   readonly allowedSubagentTypes?: readonly string[];
+  /**
+   * 只能找用户在这条消息里点名的 Agent；没有点名时这一次没有 `subagent`。
+   * 用户 Agent 关了“可以派活”时为 true，工具表里仍列 `subagent`，每次运行再按有没有点名收窄。
+   */
+  readonly subagentOnlyWhenMentioned?: boolean;
   /** 子运行仅从该工具取得正式产物；映射到框架的 judgeToolName，不代表评分 Agent。 */
   resultToolName?: string;
   /** Host 持久 child admission 限额；同一父 run、同一 Agent，恢复不重复消耗。 */

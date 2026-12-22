@@ -18,7 +18,9 @@ subagent Tool
 - live ToolRegistry 只注册 `subagent`，不注册 `delegate` alias。
 - 旧 `delegate` 只允许由 Renderer 历史配置展示，不进入 backend executable registry。
 - `subagent_type` 的可选值来自当前启用插件；共享 schema 只校验 description、prompt、可选 subagent_type 与可选 agent_name，不复制动态 registry。省略两者时使用 general，显式未知类型拒绝，不能静默改成另一种任务；`subagent_type` 与 `agent_name` 同时给出按参数错误拒绝。
-- `agent_name` 的可选值只来自运行首次接纳时冻结的 `callableAgents` 名单（本项目与不限项目的 `invocable` 用户 Agent，排除自己，按名称排序，带版本的 helper 路由键）；名单为空时工具说明与参数不出现 `agent_name`。名单不为空时工具说明在插件类型列表后追加用户创建的 Agent 清单；执行时只认 `ToolContext` 里冻结的那份名单，不在名单里的名字报错并列出可用的名字，不降级成 general。父运行停下后用户改名、改设置或删除 Agent，恢复调用仍按冻结的同一版 helper 键核对；子运行不继承父级名单。
+- `agent_name` 的可选值只来自运行首次接纳时冻结的 `callableAgents` 名单（组成见 [agent-registry](../../../../app-hosts/linnya/agent-registry/README.md)）；名单为空时工具说明与参数不出现 `agent_name`。名单不为空时工具说明在插件类型列表后追加用户创建的 Agent 清单；执行时只认 `ToolContext` 里冻结的那份名单，不在名单里的名字报错并列出可用的名字，不降级成 general。父运行停下后用户改名、改设置或删除 Agent，恢复调用仍按冻结的同一版 helper 键核对；子运行不继承父级名单。
+- 没有内置类型可选时（关了派活的用户 Agent 被用户要求去找某个 Agent），参数里没有 `subagent_type`，`agent_name` 必填。
+- 用户点名的目标收到的内容，在交接之后附这条消息的原文 `<user_original_message>` 和引用 `<user_quote>`；当前 Agent 自己决定去找的不附。规则在 `functions/appendMentionedUserContext.ts`。
 - 用 `agent_name` 调用时结果 `data.subagent_type` 与 `delegation.type` 都写 `custom_agent`，并带稳定的 `agent: { id: 'custom:<agentId>', name }`；子运行 `runs.agent_spec_id` 仍是 `custom:<agentId>`，系统提示以通用子 Agent 为底再追加该 Agent 的 `<custom_agent>` 段，工具里没有 `subagent`、`ask`、`task_write` 和 `skill_manage`。
 - 自定义 Agent 固定了模型时子运行用它的固定模型，否则用父运行当前模型；结果 `model_id` 写实际使用的模型。固定模型当前不可用时作为本次工具调用失败交回父 Agent，错误说明 Agent 与模型，父运行继续。子运行权限取父级与 Agent 自己上限中较低者。
 - child 默认不继承父会话历史；`inheritTurns` 只控制历史消息，不控制环境上下文。
@@ -28,7 +30,7 @@ subagent Tool
 - 工具说明要求父 Agent 逐项传递适用的用户限制，包括允许/禁止的来源与操作。继承的全局 command permission 不等于本任务材料白名单；这项提示不宣称新增了运行时权限拦截。
 - `SubagentTypeContribution.inheritTurns` 可以为确实依赖父上下文的角色声明固定继承量；默认仍为 `0`，该值不暴露成模型可修改参数。
 - `maxSteps` 由 child Agent Definition 持有；通用 subagent 工具不复制或覆盖该产品策略。
-- 普通叶子不拥有 `subagent`。注册协调角色可声明直接子类型范围；目录和执行均过滤，不允许借父身份递归扩权。`callableAgents` 只对 `availableTools` 含 `subagent` 且未限定 `allowedSubagentTypes` 的 Agent 冻结。
+- 普通叶子不拥有 `subagent`。注册协调角色可声明直接子类型范围；目录和执行均过滤，不允许借父身份递归扩权。
 - `SubagentTypeContribution.allowedCallerAgentIds` 限定可见/可执行调用方，`allowedSubagentTypes` 限定 child 自身的直接委派，`inheritEnvironment=false` 关闭环境 Fence 继承。注册策略不增加模型参数。Agent config 也可限定直接类型，首次冻结取两者交集；恢复使用自身冻结范围。
 - Host 将已解析的 description/prompt/type 作为 delegation 与原合并 query 一起保存，目标 owner 可接纳结构化任务，避免从 description 文本猜出表单。恢复不重新解析新默认值。
 

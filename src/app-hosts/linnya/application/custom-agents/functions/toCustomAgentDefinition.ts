@@ -33,8 +33,8 @@ export function toCustomAgentDefinition(input: CustomAgentDefinitionInput): Agen
   const { definition, defaultDefinition, role } = input;
   const availableTools = defaultDefinition.config?.availableTools?.filter(tool =>
     tool !== 'skill_manage'
-    // 帮忙用途沿用底子且永不能再找人；只有对话用途才由 canDelegate 决定是否保留 subagent。
-    && ((role === 'conversation' && definition.canDelegate) || tool !== 'subagent')
+    // 帮忙用途永不能再找人；对话用途一律保留 subagent，关了派活时只能找用户点名的，见下面的 subagentOnlyWhenMentioned。
+    && (role === 'conversation' || tool !== 'subagent')
     && (definition.skills.mode !== 'none' || tool !== 'skill')
   );
   const skill = definition.skills.mode === 'none'
@@ -59,6 +59,9 @@ export function toCustomAgentDefinition(input: CustomAgentDefinitionInput): Agen
     config: {
       ...defaultDefinition.config,
       ...(availableTools === undefined ? {} : { availableTools }),
+      ...(role === 'conversation' && !definition.canDelegate
+        ? { subagentOnlyWhenMentioned: true }
+        : {}),
       // inherit 沿用各自底子的模型策略（helper 底子是 inherit_parent）；fixed 写成固定模型身份。
       ...(definition.model.kind === 'fixed'
         ? { modelPolicy: { kind: 'fixed' as const, modelId: definition.model.modelConfigId } }

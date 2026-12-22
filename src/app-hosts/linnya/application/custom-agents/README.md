@@ -15,6 +15,7 @@
 - 拼接与解析只在 [`userAgentIdentity.ts`](../../agent-registry/userAgentIdentity.ts) 一处实现，解析结果带 `role`。
 - 按 `id` 只返回未删除的当前版本；按 `promptKey` 取版本时，即使 Agent 已删除也返回该版，用于停着的运行续完。已删除定义带 `newRunUnavailableReason`（“这个 Agent 已删除”），新运行会被 `assertAgentNewRunAvailable` 拦下；已清理或不存在返回 `undefined`。
 - `listCallableAgents` 返回可按名称找来帮忙的当前未删除 Agent：有项目时取本项目加不限项目的，没有项目时只取不限项目的；只包含 `invocable` 为真且排除当前 Agent 自己的项，按名称稳定排序；`promptKey` 是带当前版本的 helper 键。
+- `resolveMentionedAgents` 按运行时身份取用户点名的 Agent 的当前版本，不看项目和 `invocable`；已删除、找不到的和当前 Agent 自己不返回。
 
 ## 转换规则
 
@@ -24,13 +25,15 @@
 - `displayName` 取名称，`description` 取说明；`id` 始终是 `custom:<agentId>`，`promptKey` 按用途取对话键或 helper 键。
 - `model` 为 `fixed` 时写入 `modelPolicy: { kind: 'fixed', modelId: modelConfigId }`；`modelConfigId` 就是模型目录的 `ModelConfig.id`（与定时任务的 `model_config_id` 是同一个取值）。`inherit` 不写策略，沿用各自底子的模型策略（对话是默认 Agent，helper 是 `inherit_parent`）。调用方显式传 `options.model_id` 仍优先于固定模型；来自 Agent 定义的固定模型在当前模型目录里查不到（已删除或停用）时，新根运行在写用户消息和发出接纳回执之前拒绝，错误说明哪个 Agent 的哪个模型不可用，不回落默认模型；helper 调用遇到同样情况作为本次工具调用失败交回父 Agent，父运行继续。上下文用量估算只用调用方传入的模型，不自己推断。
 - `permissionCap` 为 `standard` / `read_only` 时写入 `commandPermissionCap`，`inherit` 不写；内置与插件 Agent 不写这个字段。根运行首次确定档位时取对话档位与上限中较低者，持久 child 取父级与自身上限中较低者，随运行描述一起冻结，恢复不重算；`snapshot.source` 仍表示基础档位来自全局设置还是对话设置，不为上限增加新值。
-- `availableTools` 去掉 `skill_manage`；对话用途 `canDelegate` 为 `false` 时再去掉 `subagent`，helper 永远去掉 `subagent`；技能模式为 `none` 时去掉 `skill`。
+- `availableTools` 去掉 `skill_manage`；对话用途 `canDelegate` 为 `false` 时写 `subagentOnlyWhenMentioned: true`，每次运行按有没有点名收窄，helper 永远去掉 `subagent`；技能模式为 `none` 时去掉 `skill`。
 - 技能模式 `none` 不启用，`all` 启用，`selected` 启用并写入 `skill.allowedSkills` 允许名单。
 - 系统提示在底子 `systemPromptBuilder(request)` 结果后追加 `<custom_agent>` 段，声明这是用户设置的自定义 Agent，并放入用户系统提示词。
 
 ## 被当前 Agent 找来帮忙
 
-`freezeAgentRunInput` 只在 Agent 的 `availableTools` 含 `subagent` 且定义未限定 `allowedSubagentTypes` 时，从 `UserAgentDefinitionSource.listCallableAgents` 填请求里的冻结名单 `callableAgents`（每项含 `agentId`、名称、说明与带版本的 helper `promptKey`）。原因：工具说明在整个运行里保持不变，父运行停下再继续时，子调用核对的 `promptKey` 仍是同一版，用户中途改名、改设置或删除都不会让它对不上。名单随运行描述冻结，经 `deriveLinnyaToolSchemaContext` 给工具说明、经 `toolContextFactory` 进入 `ToolContext` 供执行时查名单；子运行按自身定义或自己的冻结请求计算，不继承父级名单。
+`freezeAgentRunInput` 在工具表含 `subagent` 时填请求里的冻结名单 `callableAgents`（每项含 `agentId`、名称、说明与带版本的 helper `promptKey`）：没有限定委派范围的 Agent 取 `listCallableAgents`，用户点名的一律经 `resolveMentionedAgents` 加入。原因：工具说明在整个运行里保持不变，父运行停下再继续时，子调用核对的 `promptKey` 仍是同一版，用户中途改名、改设置或删除都不会让它对不上。名单随运行描述冻结，经 `deriveLinnyaToolSchemaContext` 给工具说明、经 `toolContextFactory` 进入 `ToolContext` 供执行时查名单；子运行按自身定义或自己的冻结请求计算，不继承父级名单。
+
+用户点名（`user_input.metadata.mentioned_agents`，最多 3 个）表示“这件事要找它”：不受项目、`invocable` 和当前 Agent 的 `canDelegate` 限制，权限仍不高于当前对话。被点名的 Agent 除了当前 Agent 写的交接，还会收到这条消息的原文和引用内容，不全靠转述；点名、原文和引用随请求冻结，停下再继续不变。父工具卡和 `delegation` 里只有当前 Agent 写的交接。
 
 ## 技能允许名单
 

@@ -7,6 +7,7 @@ import {
 import { AgentInvokeRequestSchema } from '../context/agent/schemas';
 import * as agentDefinitions from './agentDefinitionResolver';
 import { freezeAgentRunInput } from './freezeAgentRunInput';
+import type { AgentConfiguration } from './types';
 import {
   clearUserAgentDefinitionSourceForTest,
   registerUserAgentDefinitionSource,
@@ -65,6 +66,7 @@ describe('Agent delegation admission', () => {
       findByPromptKey: () => undefined,
       listCurrent: () => [],
       listCallableAgents,
+      resolveMentionedAgents: () => [],
     });
     const admitted = AgentInvokeRequestSchema.parse(freezeAgentRunInput({
       query: 'Delegate',
@@ -102,6 +104,7 @@ describe('Agent delegation admission', () => {
       listCallableAgents: () => {
         throw new Error('ineligible definition must not list callable agents');
       },
+      resolveMentionedAgents: () => [],
     });
     lookup.mockReturnValue({
       ...definition,
@@ -138,5 +141,67 @@ describe('Agent delegation admission', () => {
       }],
     }));
     expect(restricted.callableAgents).toBeUndefined();
+  });
+
+  describe('用户点名', () => {
+    const helper = (id: string) => ({
+      agentId: id,
+      name: id,
+      description: `${id} description`,
+      promptKey: `custom:${id}@1/helper`,
+    });
+    const freeze = (
+      config: Partial<AgentConfiguration>,
+      mentionedAgents: { agent_id: string; name: string }[],
+    ) => {
+      const definition = agentDefinitions.findRegisteredAgentDefinitionByPromptKey(PromptKeys.DEFAULT);
+      if (!definition) throw new Error('Default fixture Agent is unavailable');
+      vi.spyOn(agentDefinitions, 'findRegisteredAgentDefinitionByPromptKey').mockReturnValue({
+        ...definition,
+        config: { ...definition.config, availableTools: ['read_file', 'subagent'], ...config },
+      });
+      registerUserAgentDefinitionSource({
+        findCurrentById: () => undefined,
+        findByPromptKey: () => undefined,
+        listCurrent: () => [],
+        listCallableAgents: () => [helper('listed')],
+        // 只有 custom:named 和 custom:listed 还在，其余视为已删除。
+        resolveMentionedAgents: ({ agentIds }) => ['named', 'listed']
+          .filter(id => agentIds.includes(`custom:${id}`))
+          .map(helper),
+      });
+      return AgentInvokeRequestSchema.parse(freezeAgentRunInput({
+        query: 'Mention',
+        promptKey: PromptKeys.DEFAULT,
+        availableTools: ['read_file', 'subagent'],
+        mentionedAgents,
+      }));
+    };
+    const namesOf = (request: ReturnType<typeof freeze>) => request.callableAgents?.map(agent => agent.name);
+
+    it('加进原有名单，已经在名单里的不重复', () => {
+      expect(namesOf(freeze({}, [
+        { agent_id: 'custom:named', name: 'named' },
+        { agent_id: 'custom:listed', name: 'listed' },
+      ]))).toEqual(['listed', 'named']);
+    });
+
+    it('限定了直接委派类型的 Agent 只多出被点名的，类型限定不变', () => {
+      const request = freeze(
+        { allowedSubagentTypes: ['document_editor'] },
+        [{ agent_id: 'custom:named', name: 'named' }],
+      );
+      expect(namesOf(request)).toEqual(['named']);
+      expect(request.allowedSubagentTypes).toEqual(['document_editor']);
+    });
+
+    it('关了派活的 Agent 点名的都已删除时，不留一个没人可找的 subagent', () => {
+      const request = freeze(
+        { subagentOnlyWhenMentioned: true },
+        [{ agent_id: 'custom:deleted', name: 'deleted' }],
+      );
+      expect(request.availableTools).toEqual(['read_file']);
+      expect(request.callableAgents).toBeUndefined();
+    });
   });
 });

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { JsonRecordSchema } from '../json-value';
 import { ConversationUiSpecSchema } from './presentation';
 import { UserQuoteSchema } from './user-quote';
+import { MentionedAgentsSchema } from './mentioned-agents';
 import { ConversationMessageIdSchema } from './message-identity';
 import { ConversationExternalSenderSchema } from './external-sender';
 
@@ -120,6 +121,7 @@ export function projectConversationContextUsage(
 /** Renderer -> Host 与 commit ack 共用的 user_input metadata。 */
 export const ConversationUserInputMetadataSchema = z.object({
   user_quote: UserQuoteSchema.optional(),
+  mentioned_agents: MentionedAgentsSchema.optional(),
   ui: ConversationUiSpecSchema.optional(),
   activity: ConversationActivityBindingSchema.optional(),
   extension: ConversationMessageExtensionSchema.optional(),
@@ -134,6 +136,7 @@ export type ConversationUserInputMetadata = z.infer<typeof ConversationUserInput
 /** durable user_input row 的 payload；presentation 已提升到 DTO 顶层，不在 payload 重复。 */
 export const ConversationUserMessagePayloadSchema = z.object({
   user_quote: UserQuoteSchema.optional(),
+  mentioned_agents: MentionedAgentsSchema.optional(),
   activity: ConversationActivityBindingSchema.optional(),
   extension: ConversationMessageExtensionSchema.optional(),
   /** 经外部入口送达时的发件人；没有即用户本人输入。 */

@@ -329,6 +329,7 @@ describe('SubagentTool contract', () => {
         : undefined,
       listCurrent: () => [],
       listCallableAgents: () => [],
+      resolveMentionedAgents: () => [],
     });
     invokeMock.mockResolvedValue({
       subrunId: 'subrun_custom',

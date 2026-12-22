@@ -11,6 +11,7 @@ import type { CallableAgent } from 'src/app-hosts/linnya/context/agent/contracts
 import { BaseTool, type ToolContext, type ToolParameterSchema, type LinnyaToolSchemaContext } from '../../../types';
 import { deriveSubagentStatus } from './functions/deriveSubagentStatus';
 import { extractSubagentArtifactRefs } from './functions/extractSubagentArtifactRefs';
+import { appendMentionedUserContext } from './functions/appendMentionedUserContext';
 import { resolveSubagentTarget } from './functions/resolveSubagentTarget';
 import { runRegisteredSubagent } from '../shared';
 
@@ -36,22 +37,30 @@ function buildSubagentTypeLines(context?: LinnyaToolSchemaContext): string {
     .join('\n');
 }
 
-function buildCallableAgentLines(context?: Pick<LinnyaToolSchemaContext, 'callableAgents'>): string {
+function buildCallableAgentLines(
+  context?: Pick<LinnyaToolSchemaContext, 'callableAgents'>,
+  hasBuiltinTypes = true,
+): string {
   const callable = listCallableAgents(context);
   if (callable.length === 0) return '';
+  const targetInstruction = hasBuiltinTypes
+    ? 'To call one, set agent_name instead of subagent_type.'
+    : 'To call one, set agent_name.';
   return [
     // 不写后两句时，调用方会照通用交接要求另外规定做法和格式，盖过用户给那个 Agent 写的提示词。
-    'Agents the user created. To call one, set agent_name instead of subagent_type. When the user names one or writes @name, call it rather than doing the task yourself. Each already has its own instructions, skills and answer format: hand over the material and what the user asked for, and do not add how to do it or how to format the answer unless the user said so:',
+    `Agents the user created. ${targetInstruction} When the user names one or writes @name, call it rather than doing the task yourself. Each already has its own instructions, skills and answer format: hand over the material and what the user asked for, and do not add how to do it or how to format the answer unless the user said so:`,
     ...callable.map(agent => `- **${agent.name}**: ${agent.description}`),
   ].join('\n');
 }
 
 function buildSubagentDescription(context?: LinnyaToolSchemaContext): string {
+  const types = listSubagentTypes(context);
   const typeLines = buildSubagentTypeLines(context);
-  const callableLines = buildCallableAgentLines(context);
-  return `Create a specialized subagent to perform a subtask. Choose the right subagent_type for the task:
-
-${typeLines}${callableLines.length > 0 ? `\n\n${callableLines}` : ''}
+  const callableLines = buildCallableAgentLines(context, types.length > 0);
+  const intro = types.length > 0
+    ? `Create a specialized subagent to perform a subtask. Choose the right subagent_type for the task:\n\n${typeLines}`
+    : 'Create a specialized subagent to perform a subtask.';
+  return `${intro}${callableLines.length > 0 ? `\n\n${callableLines}` : ''}
 
 Important:
 - The subagent runs in an isolated executor (no persistence into the parent timeline).
@@ -66,6 +75,7 @@ Important:
 function buildSubagentParameters(context?: LinnyaToolSchemaContext): ToolParameterSchema {
   const validSubagentTypes = listSubagentTypes(context).map(item => item.type);
   const callableAgents = listCallableAgents(context);
+  const hasBuiltinTypes = validSubagentTypes.length > 0;
   return {
     type: 'object',
     additionalProperties: false,
@@ -81,24 +91,34 @@ function buildSubagentParameters(context?: LinnyaToolSchemaContext): ToolParamet
         description:
           '子任务唯一语义交接：写明目标、任务专属输入或 Workspace 路径/inode、允许及禁止的来源/操作和预期输出，逐项传递适用的用户限制；项目、当前文档与文件清单由系统自动注入，不要依赖父会话历史或 TaskState。',
       },
-      subagent_type: {
-        type: 'string',
-        minLength: 1,
-        description: `子 Agent 类型。可选值：${validSubagentTypes.join(', ')}。默认 general。`,
-        enum: validSubagentTypes,
-      },
+      ...(hasBuiltinTypes
+        ? {
+            subagent_type: {
+              type: 'string',
+              minLength: 1,
+              description: `子 Agent 类型。可选值：${validSubagentTypes.join(', ')}。默认 general。`,
+              enum: validSubagentTypes,
+            },
+          }
+        : {}),
       ...(callableAgents.length === 0
         ? {}
         : {
             agent_name: {
               type: 'string',
               minLength: 1,
-              description: '用户创建的 Agent 名称，与 subagent_type 二选一。',
+              description: hasBuiltinTypes
+                ? '用户创建的 Agent 名称，与 subagent_type 二选一。'
+                : '用户创建的 Agent 名称。',
               enum: callableAgents.map(agent => agent.name),
             },
           }),
     },
-    required: ['description', 'prompt'],
+    required: [
+      'description',
+      'prompt',
+      ...(!hasBuiltinTypes && callableAgents.length > 0 ? ['agent_name'] : []),
+    ],
   };
 }
 
@@ -165,8 +185,18 @@ export class SubagentTool extends BaseTool {
     /**
      * ChildRunInvoker 只接收一个 userMessage。description 同时属于子任务输入与父卡片身份，
      * 因此这里显式合并，不能只把 prompt 传给 child 后再从 metadata 补猜。
+     * 用户点名的目标另附用户原话与引用；父卡片和 delegation 仍只保存当前 Agent 写的交接。
      */
-    const userMessage = [parsedArgs.description, parsedArgs.prompt].join('\n\n');
+    const handoff = [parsedArgs.description, parsedArgs.prompt].join('\n\n');
+    const mentioned = context.mentionedAgents?.find(agent => agent.agent_id === target.agent?.id);
+    const userMessage = mentioned && context.rawUserContent
+      ? appendMentionedUserContext({
+          handoff,
+          agentName: mentioned.name,
+          userMessage: context.rawUserContent,
+          userQuote: context.userQuote,
+        })
+      : handoff;
     const result = await runRegisteredSubagent({
       context,
       promptKey: target.promptKey,

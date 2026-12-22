@@ -14,6 +14,7 @@
 当前主要覆盖：
 
 - Conversation API DTO。
+- 用户消息的引用 `user_quote` 和点名 `mentioned_agents`（1–3 个 `{ agent_id, name }`，`agent_id` 是 `custom:<编号>`，`name` 是发送时的名字）；请求和落库的用户消息用同一份 schema。
 - 当前 root 输入的有界引语 DTO（事件身份、原输入文本 hash 与原句）；核对流程归 App Host，不代表事实或授权认证。
 - Conversation CLI 与 App bridge 的版本化 command、response、handshake 和连接描述合同。
 - Conversation UI message、tool message 与稳定身份合同。

@@ -71,9 +71,11 @@ describe('custom agent definition conversion', () => {
     expect(converted.config?.availableTools).toEqual([
       'read_file',
       'skill',
+      'subagent',
       'ask',
       'plugin_extra_tool',
     ]);
+    expect(converted.config?.subagentOnlyWhenMentioned).toBe(true);
     expect(converted.config?.modelPolicy).toEqual(baseDefinition.config?.modelPolicy);
     expect(converted.config?.maxSteps).toBe(800);
     expect(converted.config?.skill).toEqual({ enabled: true });
@@ -103,6 +105,7 @@ describe('custom agent definition conversion', () => {
       'ask',
       'plugin_extra_tool',
     ]);
+    expect(disabled.config?.subagentOnlyWhenMentioned).toBeUndefined();
     expect(disabled.config?.skill).toEqual({ enabled: false });
 
     const selected = toCustomAgentDefinition({
@@ -115,6 +118,7 @@ describe('custom agent definition conversion', () => {
       defaultDefinition: baseDefinition,
     });
     expect(selected.config?.availableTools).not.toContain('skill_manage');
+    expect(selected.config?.availableTools).toContain('subagent');
     expect(selected.config?.skill).toEqual({
       enabled: true,
       allowedSkills: ['linnya-markdown', 'deep-research'],

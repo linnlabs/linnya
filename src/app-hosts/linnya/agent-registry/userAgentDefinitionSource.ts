@@ -16,6 +16,14 @@ export interface UserAgentDefinitionSource {
     readonly projectId?: string;
     readonly excludeAgentId?: string;
   }): readonly CallableAgent[];
+  /**
+   * 用户在消息里点名的 Agent，按运行时身份 `custom:<编号>` 取当前版本。
+   * 不看项目和“可以主动找它”；已删除、找不到的和当前 Agent 自己不返回。
+   */
+  resolveMentionedAgents(input: {
+    readonly agentIds: readonly string[];
+    readonly excludeAgentId: string;
+  }): readonly CallableAgent[];
 }
 
 let registeredSource: UserAgentDefinitionSource | null = null;

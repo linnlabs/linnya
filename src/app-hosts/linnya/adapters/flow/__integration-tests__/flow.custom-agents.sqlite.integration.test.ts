@@ -47,6 +47,7 @@ import {
   createDurableFlowHarness,
   installRecoveryModelFixture,
 } from '../__test-helpers__/createDurableFlowHarness';
+import { readTail } from '../../persistence/event-store/ui-projection/sqliteUiMessagesReader';
 
 let directory: string;
 const closeFixtures: Array<() => void> = [];
@@ -221,6 +222,20 @@ function subagentSchemaOf(call: ScriptedLlmCall | undefined) {
 
 function systemPromptOfCall(call: ScriptedLlmCall | undefined): string {
   return systemPromptOf(call);
+}
+
+function lastUserContentOf(call: ScriptedLlmCall): string {
+  const users = call.messages.filter(message => message.role === 'user');
+  const last = users[users.length - 1];
+  return typeof last?.content === 'string' ? last.content : JSON.stringify(last?.content ?? '');
+}
+
+function lastMessageIsToolResult(call: ScriptedLlmCall): boolean {
+  return call.messages[call.messages.length - 1]?.role === 'tool';
+}
+
+function isSubagentGeneralCall(call: ScriptedLlmCall): boolean {
+  return systemPromptOfCall(call).includes(SUBAGENT_GENERAL_PROMPT.content);
 }
 
 async function pausedRun(
@@ -1236,5 +1251,526 @@ describe('custom agent runtime integration', () => {
       content: 'Parent finished after capped helper.',
     });
     fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('点名其他项目且关闭可主动找它的 Agent 能被找到，下一条没点名就找不到', async () => {
+    const conversationId = 'custom-mentioned-other-project';
+    const rootQuery = '请找其他项目里关闭主动找人的 Agent';
+    const retryQuery = '这一次不点名再找它';
+    const fixture = await open(async call => {
+      if (isSubagentGeneralCall(call)) return { contentChunks: ['Mentioned child finished.'] };
+      if (lastUserContentOf(call).includes(rootQuery)) {
+        return lastMessageIsToolResult(call)
+          ? { contentChunks: ['Found mentioned agent.'] }
+          : {
+              toolCalls: [{
+                id: 'mentioned-project-call',
+                name: 'subagent',
+                argumentsJson: JSON.stringify({
+                  description: '点名其他项目',
+                  prompt: '执行点名任务',
+                  agent_name: 'Other Project Hidden',
+                }),
+              }],
+            };
+      }
+      if (lastUserContentOf(call).includes(retryQuery)) {
+        return lastMessageIsToolResult(call)
+          ? { contentChunks: ['Second turn did not find the agent.'] }
+          : {
+              toolCalls: [{
+                id: 'unmentioned-project-call',
+                name: 'subagent',
+                argumentsJson: JSON.stringify({
+                  description: '没点名再找',
+                  prompt: '这次不点名',
+                  agent_name: 'Other Project Hidden',
+                }),
+              }],
+            };
+      }
+      throw new Error(`Unexpected model call: ${JSON.stringify(call.messages)}`);
+    });
+    const project1 = createProjectLifecycle(fixture.db).create({ name: 'Mention Project One' });
+    const project2 = createProjectLifecycle(fixture.db).create({ name: 'Mention Project Two' });
+    const agents = customAgentService(fixture);
+    const hidden = ok(agents.create({
+      definition: customDefinition({
+        name: 'Other Project Hidden',
+        projectIds: [project2],
+        invocable: false,
+      }),
+      changedBy: { kind: 'user' },
+    }));
+    await fixture.eventStore.ensureConversation(conversationId, [], project1);
+
+    await fixture.flow.next({
+      conversation_id: conversationId,
+      project_id: project1,
+      new_events: [{
+        type: 'user_input',
+        content: rootQuery,
+        source: 'user',
+        timestamp: 1,
+        metadata: {
+          mentioned_agents: [{
+            agent_id: customAgentDefinitionId(hidden.id),
+            name: 'Other Project Hidden',
+          }],
+        },
+      }],
+      options: {
+        promptKey: 'default',
+        model_id: 'scripted-test-model',
+        project_metadata: { id: project1, name: 'Mention Project One' },
+      },
+    }, () => {});
+
+    const firstCall = fixture.ai.getCalls().find(call =>
+      !isSubagentGeneralCall(call) && lastUserContentOf(call).includes(rootQuery)
+    );
+    expect(subagentSchemaOf(firstCall).parameters.properties?.agent_name).toMatchObject({
+      enum: ['Other Project Hidden'],
+    });
+    const firstEvents = (await fixture.eventStore.readEvents(conversationId, { limit: 100 })).events;
+    expect(firstEvents.find(event =>
+      event.type === 'tool_output' && event.tool_call_id === 'mentioned-project-call'
+    )).toMatchObject({ status: 'success' });
+
+    await fixture.flow.next({
+      conversation_id: conversationId,
+      project_id: project1,
+      new_events: [{ type: 'user_input', content: retryQuery, source: 'user', timestamp: 2 }],
+      options: {
+        promptKey: 'default',
+        model_id: 'scripted-test-model',
+        project_metadata: { id: project1, name: 'Mention Project One' },
+      },
+    }, () => {});
+
+    const secondCall = fixture.ai.getCalls().find(call =>
+      !isSubagentGeneralCall(call) && lastUserContentOf(call).includes(retryQuery)
+    );
+    const secondSchema = subagentSchemaOf(secondCall);
+    expect(secondSchema.parameters.properties).not.toHaveProperty('agent_name');
+    expect(secondSchema.description).not.toContain('Other Project Hidden');
+    const events = (await fixture.eventStore.readEvents(conversationId, { limit: 200 })).events;
+    expect(events.find(event =>
+      event.type === 'tool_output' && event.tool_call_id === 'unmentioned-project-call'
+    )).toMatchObject({
+      status: 'error',
+      error: expect.stringContaining('unknown agent_name "Other Project Hidden"'),
+    });
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('关闭派活的自定义 Agent 没点名没有 subagent，点名后只能找被点名的', async () => {
+    const conversationId = 'custom-mentioned-no-delegate';
+    const noMentionQuery = '不点名的普通消息';
+    const mentionQuery = '点名 Target A 来帮忙';
+    const fixture = await open(async call => {
+      if (isSubagentGeneralCall(call)) {
+        if (JSON.stringify(call.messages).includes('目标任务')) return { contentChunks: ['Target A finished.'] };
+        throw new Error(`Unexpected child call: ${JSON.stringify(call.messages)}`);
+      }
+      if (lastUserContentOf(call).includes(noMentionQuery)) {
+        return { contentChunks: ['No mention answer.'] };
+      }
+      if (lastUserContentOf(call).includes(mentionQuery)) {
+        if (lastMessageIsToolResult(call)) return { contentChunks: ['Mention answer done.'] };
+        return {
+          toolCalls: [
+            {
+              id: 'named-target',
+              name: 'subagent',
+              argumentsJson: JSON.stringify({
+                description: '点名目标',
+                prompt: '目标任务',
+                agent_name: 'Target A',
+              }),
+            },
+            {
+              id: 'other-target',
+              name: 'subagent',
+              argumentsJson: JSON.stringify({
+                description: '目标 B',
+                prompt: '目标任务 B',
+                agent_name: 'Target B',
+              }),
+            },
+            {
+              id: 'builtin-target',
+              name: 'subagent',
+              argumentsJson: JSON.stringify({
+                description: '内置目标',
+                prompt: '内置任务',
+                subagent_type: 'general',
+              }),
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected model call: ${JSON.stringify(call.messages)}`);
+    });
+    const agents = customAgentService(fixture);
+    const current = ok(agents.create({
+      definition: customDefinition({ name: 'No Delegate Current', canDelegate: false }),
+      changedBy: { kind: 'user' },
+    }));
+    const targetA = ok(agents.create({
+      definition: customDefinition({ name: 'Target A' }),
+      changedBy: { kind: 'user' },
+    }));
+    const targetB = ok(agents.create({
+      definition: customDefinition({ name: 'Target B' }),
+      changedBy: { kind: 'user' },
+    }));
+    const requestFor = (content: string, timestamp: number, metadata?: Record<string, unknown>) =>
+      admitConversationAgentChoice({
+        conversation_id: conversationId,
+        new_events: [{
+          type: 'user_input',
+          content,
+          source: 'user',
+          timestamp,
+          ...(metadata ? { metadata } : {}),
+        }],
+        options: {
+          selected_agent_id: ConversationSelectedAgentIdSchema.parse(
+            customAgentDefinitionId(current.id)
+          ),
+          model_id: 'scripted-test-model',
+        },
+      });
+
+    await fixture.flow.next(requestFor(noMentionQuery, 1), () => {});
+    const noMentionCall = fixture.ai.getCalls().find(call =>
+      lastUserContentOf(call).includes(noMentionQuery)
+    );
+    expect(toolNamesOf(noMentionCall)).not.toContain('subagent');
+
+    await fixture.flow.next(requestFor(mentionQuery, 2, {
+      mentioned_agents: [{
+        agent_id: customAgentDefinitionId(targetA.id),
+        name: 'Target A',
+      }],
+    }), () => {});
+    const mentionCall = fixture.ai.getCalls().find(call =>
+      !isSubagentGeneralCall(call) && lastUserContentOf(call).includes(mentionQuery)
+    );
+    const mentionSchema = subagentSchemaOf(mentionCall);
+    expect(mentionSchema.parameters.properties).not.toHaveProperty('subagent_type');
+    expect(mentionSchema.parameters.required).toContain('agent_name');
+    expect(mentionSchema.parameters.properties?.agent_name).toMatchObject({
+      enum: ['Target A'],
+    });
+    expect(mentionSchema.description).not.toContain('subagent_type');
+    expect(mentionSchema.description).not.toContain('general');
+
+    const events = (await fixture.eventStore.readEvents(conversationId, { limit: 300 })).events;
+    const outputOf = (id: string) => events.find(event =>
+      event.type === 'tool_output' && event.tool_call_id === id
+    );
+    expect(outputOf('named-target')).toMatchObject({
+      status: 'success',
+      data: {
+        subagent_type: 'custom_agent',
+        agent: { id: customAgentDefinitionId(targetA.id), name: 'Target A' },
+      },
+    });
+    expect(outputOf('other-target')).toMatchObject({
+      status: 'error',
+      error: expect.stringContaining('unknown agent_name "Target B"'),
+    });
+    expect(outputOf('builtin-target')).toMatchObject({
+      status: 'error',
+      error: expect.stringContaining('unknown subagent_type "general"'),
+    });
+    expect(fixture.db.prepare(
+      'SELECT COUNT(*) AS count FROM runs WHERE conversation_id = ? AND agent_spec_id = ?',
+    ).get(conversationId, customAgentDefinitionId(targetB.id))).toEqual({ count: 0 });
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('被点名的 Agent 收到用户原文和引用，没被点名的主动帮忙不附', async () => {
+    const conversationId = 'custom-mentioned-user-context';
+    const rootQuery = '请 @Named Helper 查看这段内容';
+    const quoteText = 'QUOTED-PASSAGE-123';
+    const fixture = await open(async call => {
+      if (isSubagentGeneralCall(call)) {
+        const text = JSON.stringify(call.messages);
+        if (text.includes('NAMED-HANDOFF-PROMPT')) return { contentChunks: ['Named done.'] };
+        if (text.includes('OTHER-HANDOFF-PROMPT')) return { contentChunks: ['Other done.'] };
+        throw new Error(`Unexpected child call: ${text}`);
+      }
+      if (lastMessageIsToolResult(call)) return { contentChunks: ['Parent final.'] };
+      if (lastUserContentOf(call).includes(rootQuery)) {
+        return {
+          toolCalls: [
+            {
+              id: 'named-sub',
+              name: 'subagent',
+              argumentsJson: JSON.stringify({
+                description: '给点名者的描述',
+                prompt: 'NAMED-HANDOFF-PROMPT',
+                agent_name: 'Named Helper',
+              }),
+            },
+            {
+              id: 'other-sub',
+              name: 'subagent',
+              argumentsJson: JSON.stringify({
+                description: '给没点名者的描述',
+                prompt: 'OTHER-HANDOFF-PROMPT',
+                agent_name: 'Other Helper',
+              }),
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected parent call: ${JSON.stringify(call.messages)}`);
+    });
+    const agents = customAgentService(fixture);
+    const named = ok(agents.create({
+      definition: customDefinition({ name: 'Named Helper' }),
+      changedBy: { kind: 'user' },
+    }));
+    ok(agents.create({
+      definition: customDefinition({ name: 'Other Helper' }),
+      changedBy: { kind: 'user' },
+    }));
+
+    await fixture.flow.next({
+      conversation_id: conversationId,
+      new_events: [{
+        type: 'user_input',
+        content: rootQuery,
+        source: 'user',
+        timestamp: 1,
+        metadata: {
+          mentioned_agents: [{
+            agent_id: customAgentDefinitionId(named.id),
+            name: 'Named Helper',
+          }],
+          user_quote: {
+            items: [{
+              quote_id: `reference-${'1'.repeat(32)}`,
+              plugin_id: 'platform',
+              kind: 'text-selection',
+              text: quoteText,
+            }],
+          },
+        },
+      }],
+      options: { promptKey: 'default', model_id: 'scripted-test-model' },
+    }, () => {});
+
+    const calls = fixture.ai.getCalls();
+    const namedChild = calls.find(call =>
+      isSubagentGeneralCall(call) && JSON.stringify(call.messages).includes('NAMED-HANDOFF-PROMPT')
+    );
+    const otherChild = calls.find(call =>
+      isSubagentGeneralCall(call) && JSON.stringify(call.messages).includes('OTHER-HANDOFF-PROMPT')
+    );
+    if (!namedChild || !otherChild) throw new Error('Missing child calls');
+    const namedText = JSON.stringify(namedChild.messages);
+    expect(namedText).toContain(rootQuery);
+    expect(namedText).toContain(quoteText);
+    expect(namedText).toContain('<user_original_message>');
+    expect(namedText).toContain('<user_quote>');
+    const otherText = JSON.stringify(otherChild.messages);
+    expect(otherText).not.toContain(rootQuery);
+    expect(otherText).not.toContain(quoteText);
+    expect(otherText).not.toContain('<user_original_message>');
+
+    const events = (await fixture.eventStore.readEvents(conversationId, { limit: 100 })).events;
+    const namedDecision = events.find(event =>
+      event.type === 'tool_call_decision' && event.tool_call_id === 'named-sub'
+    );
+    expect(namedDecision).toMatchObject({
+      payload: {
+        args: {
+          description: '给点名者的描述',
+          prompt: 'NAMED-HANDOFF-PROMPT',
+          agent_name: 'Named Helper',
+        },
+      },
+    });
+    expect(events.find(event =>
+      event.type === 'tool_output' && event.tool_call_id === 'named-sub'
+    )).toMatchObject({
+      status: 'success',
+      data: { description: '给点名者的描述' },
+    });
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('点名后停下等待用户期间改名并删除被点名 Agent，回答后仍按原名字和版本找到它', async () => {
+    const conversationId = 'custom-mentioned-paused-deleted';
+    const rootQuery = '先提问，再点名找原来的 Agent';
+    const fixture = await open([
+      {
+        toolCalls: [{
+          id: 'mention-pause-ask',
+          name: 'ask',
+          argumentsJson: JSON.stringify({
+            questions: [{ id: 'answer', type: 'text', question: 'Continue?' }],
+          }),
+        }],
+      },
+      {
+        toolCalls: [{
+          id: 'mention-old-call',
+          name: 'subagent',
+          argumentsJson: JSON.stringify({
+            description: '找旧版点名者',
+            prompt: '执行旧版点名任务',
+            agent_name: 'Mentioned Old Name',
+          }),
+        }],
+      },
+      { contentChunks: ['Mentioned old helper answered.'] },
+      { contentChunks: ['Parent after deleted mention.'] },
+    ], [new AskTool()]);
+    const agents = customAgentService(fixture);
+    const created = ok(agents.create({
+      definition: customDefinition({
+        name: 'Mentioned Old Name',
+        systemPrompt: 'MENTIONED OLD PROMPT V1',
+      }),
+      changedBy: { kind: 'user' },
+    }));
+
+    await fixture.flow.next({
+      conversation_id: conversationId,
+      new_events: [{
+        type: 'user_input',
+        content: rootQuery,
+        source: 'user',
+        timestamp: 1,
+        metadata: {
+          mentioned_agents: [{
+            agent_id: customAgentDefinitionId(created.id),
+            name: 'Mentioned Old Name',
+          }],
+        },
+      }],
+      options: { promptKey: 'default', model_id: 'scripted-test-model' },
+    }, () => {});
+    const waiting = (await fixture.flow.getActiveForegroundRun(conversationId)).run;
+    if (waiting?.status !== 'awaiting_user') throw new Error('Expected awaiting_user run');
+    const descriptor = await fixture.runtime.runDescriptors?.load(waiting.run_id);
+    expect(descriptor?.request.mentionedAgents).toEqual([{
+      agent_id: customAgentDefinitionId(created.id),
+      name: 'Mentioned Old Name',
+    }]);
+    expect(descriptor?.request.callableAgents).toMatchObject([{
+      agentId: created.id,
+      name: 'Mentioned Old Name',
+      promptKey: customAgentPromptKey(created.id, 1, 'helper'),
+    }]);
+
+    ok(agents.update({
+      id: created.id,
+      expectedVersion: 1,
+      definition: customDefinition({
+        name: 'Mentioned New Name',
+        systemPrompt: 'MENTIONED NEW PROMPT V2',
+      }),
+      changedBy: { kind: 'user' },
+    }));
+    ok(agents.delete({ id: created.id }));
+
+    await answerPendingInteraction(fixture, conversationId);
+    const childCall = fixture.ai.getCalls().find(isSubagentGeneralCall);
+    if (!childCall) throw new Error('Missing resumed child call');
+    const childPrompt = systemPromptOfCall(childCall);
+    expect(childPrompt).toContain('MENTIONED OLD PROMPT V1');
+    expect(childPrompt).not.toContain('MENTIONED NEW PROMPT V2');
+    expect(childPrompt).toContain('named "Mentioned Old Name"');
+    expect(childPrompt).not.toContain('named "Mentioned New Name"');
+    const events = (await fixture.eventStore.readEvents(conversationId, { limit: 100 })).events;
+    expect(events.find(event =>
+      event.type === 'tool_output' && event.tool_call_id === 'mention-old-call'
+    )).toMatchObject({
+      status: 'success',
+      data: {
+        subagent_type: 'custom_agent',
+        agent: {
+          id: customAgentDefinitionId(created.id),
+          name: 'Mentioned Old Name',
+        },
+      },
+    });
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('历史读取和重新生成都保留点名', async () => {
+    const conversationId = 'custom-mentioned-history';
+    const messageId = 'mentioned-history-message';
+    const fixture = await open(async () => ({ contentChunks: ['unused'] }));
+    const agents = customAgentService(fixture);
+    const target = ok(agents.create({
+      definition: customDefinition({ name: 'History Mentioned' }),
+      changedBy: { kind: 'user' },
+    }));
+    const metadata = {
+      mentioned_agents: [{
+        agent_id: customAgentDefinitionId(target.id),
+        name: 'History Mentioned',
+      }],
+    };
+
+    await fixture.flow.next({
+      conversation_id: conversationId,
+      new_events: [{
+        type: 'user_input',
+        id: messageId,
+        content: '原始点名消息',
+        source: 'user',
+        timestamp: 1,
+        metadata,
+      }],
+      options: { promptKey: 'default', model_id: 'scripted-test-model', persist_only: true },
+    }, () => {});
+    const before = readTail(fixture.db, conversationId, 20);
+    if (before.status !== 'ready') throw new Error('Expected ready projection');
+    expect(before.messages.find(message => message.message_type === 'user_input')).toMatchObject({
+      message_id: messageId,
+      payload: { mentioned_agents: metadata.mentioned_agents },
+    });
+
+    await fixture.flow.next({
+      conversation_id: conversationId,
+      new_events: [{
+        type: 'user_input',
+        id: messageId,
+        content: '重新生成后的点名消息',
+        source: 'user',
+        timestamp: 2,
+        attachment_selection: { mode: 'preserve' },
+        metadata,
+      }],
+      options: {
+        promptKey: 'default',
+        model_id: 'scripted-test-model',
+        persist_only: true,
+        truncateFromMessageId: messageId,
+        truncateReason: 'regenerate',
+      },
+    }, () => {});
+    const events = (await fixture.eventStore.readEvents(conversationId, { limit: 100 })).events;
+    expect(events.find(event => event.type === 'user_input')).toMatchObject({
+      id: messageId,
+      raw_content: '重新生成后的点名消息',
+      metadata,
+    });
+    const after = readTail(fixture.db, conversationId, 20);
+    if (after.status !== 'ready') throw new Error('Expected ready projection after regenerate');
+    expect(after.messages.find(message => message.message_type === 'user_input')).toMatchObject({
+      message_id: messageId,
+      content: '重新生成后的点名消息',
+      payload: { mentioned_agents: metadata.mentioned_agents },
+    });
   });
 });

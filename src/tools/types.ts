@@ -1,4 +1,4 @@
-import type { ModelPurposeSnapshot } from '@app/schemas';
+import type { MentionedAgent, ModelPurposeSnapshot, UserQuoteData } from '@app/schemas';
 /**
  * @file src/tools/types.ts
  *
@@ -66,6 +66,10 @@ export interface ToolContext extends ToolExecutionContext {
   allowedSubagentTypes?: readonly string[];
   /** 当前 Agent 首次接纳时冻结的用户 Agent 帮忙候选；子运行不继承父级。 */
   callableAgents?: readonly import('../app-hosts/linnya/context/agent/contracts').CallableAgent[];
+  /** 用户在这条消息里点名的 Agent；和下面两项一起只用于把原话交给被点名的 Agent，子运行不继承。 */
+  mentionedAgents?: readonly MentionedAgent[];
+  userQuote?: UserQuoteData;
+  rawUserContent?: string;
   /** 当前 Agent 的 Skill 名单；未设置表示不限。 */
   allowedSkills?: readonly string[];
   /** Host 为当前 registered child 冻结的执行名单；空数组禁止全部，undefined 不增加限制。 */

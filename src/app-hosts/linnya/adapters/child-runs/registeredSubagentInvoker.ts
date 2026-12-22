@@ -300,6 +300,10 @@ export class RegisteredChildRunInvoker implements RegisteredChildRunInvokerPort 
       allowedSubagentTypes: durable?.descriptor.request.allowedSubagentTypes,
       // 帮忙候选同样只认子运行自己的冻结请求；不能沿用父级的名单。
       callableAgents: durable?.descriptor.request.callableAgents,
+      // 点名和原话是说给父运行的，不传给下一层。
+      mentionedAgents: undefined,
+      userQuote: undefined,
+      rawUserContent: undefined,
       // Skill 名单按子 Agent 自己的定义或冻结请求计算，不沿用父级。
       allowedSkills: durable
         ? durable.descriptor.request.allowedSkills
