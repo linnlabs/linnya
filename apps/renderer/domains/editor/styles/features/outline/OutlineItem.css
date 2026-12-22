@@ -71,14 +71,9 @@
 }
 
 .editor-outline-item .chevron-icon {
-  /* 辅助展开箭头按设计规范 10.1 取 12px，线宽由图标自身决定 */
+  /* 辅助展开箭头按设计规范 10.1 取 12px，线宽与旋转动效由 ChevronIcon 自身提供 */
   width: 12px;
   height: 12px;
-  transition: transform var(--duration-medium) var(--ease-standard);
-}
-
-.editor-outline-item .collapse-toggle.is-collapsed .chevron-icon {
-  transform: rotate(-90deg);
 }
 
 .editor-outline-item .outline-item-text {

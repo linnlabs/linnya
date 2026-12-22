@@ -208,6 +208,12 @@
   color: var(--color-text-inverse);
 }
 
+/* EnterIcon 自带 shared-icon--full（100% 铺满），按 20px 按钮对应 14px 常用档限定尺寸 */
+.user-message-container .edit-button.save .edit-button-icon {
+  width: 14px;
+  height: 14px;
+}
+
 .user-message-container .edit-button.save:hover {
   background-color: var(--user-message-save-button-bg);
 }
