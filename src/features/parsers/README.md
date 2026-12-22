@@ -16,9 +16,9 @@
 - `read_file` / `web_read` 使用 PDF 文字层读取，不调用模型，不受 OCR 默认值影响。
 - 普通 PDF 仍先提取文字和几何布局；只有进入视觉层才要求 OCR 模型。没有配置视觉模型，不影响可直接读取的文本 PDF。
 
-外部 `AbortSignal` 贯穿推理请求、重试退避和后续页调度。取消不会变成可重试的 OCR 故障；在途页面收口后释放 PDF、栅格和临时文件。原有重试分类、次数与 partial 成功语义保持不变。已被远端服务接纳的任务是否真正撤销仍取决于其协议；这里不承诺撤单或退费。
+外部 `AbortSignal` 贯穿推理请求、重试退避和后续页调度。取消不会变成可重试的 OCR 故障；在途页面收口后释放 PDF、栅格和临时文件。PDF 与图片识别共用 [`functions/errorClassification.ts`](./functions/errorClassification.ts) 判断能否重试：明确不可重试的错误立即失败，不等待也不再请求；可重试与无法判断的错误保持原有次数与退避间隔，空内容继续按原规则重试。图片识别最终抛出时保留原始错误实例或 `cause`，Worker 推理桥重建的 `TextGenerationFailure` 仍可读到类型、code、retryable 与原因；失败日志只记录模型、尝试次数和错误码。原有 partial 成功语义保持不变。已被远端服务接纳的任务是否真正撤销仍取决于其协议；这里不承诺撤单或退费。
 
-验证入口：`src/plugin-sdk/backend/documentParsingRuntime.integration.test.ts` 与 `pdfParser/`、`imageParser.test.ts`。PDF 性能和页级行为见 [PDF owner](./pdfParser/README.md)。
+验证入口：`src/plugin-sdk/backend/documentParsingRuntime.integration.test.ts` 与 `pdfParser/`、`imageParser.test.ts`、`imageParser.retry.test.ts`、`imageParser.workerRetry.integration.test.ts`。PDF 性能和页级行为见 [PDF owner](./pdfParser/README.md)。
 
 `generateParsedBlockId` 仅重导既有确定性块 ID 函数；解析结果与知识库后处理使用同一 UUID namespace/算法，不开放其他 ID 工具。
 

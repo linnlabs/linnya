@@ -38,7 +38,7 @@ import {
 } from '../../../../shared/utils/tokenUtils';
 import { PDF_OCR_PROMPT_CONTENT, PDF_OCR_PURPOSE } from '../../definitions/pdfOcrPrompt';
 import type { ParsedBlock } from '../../types';
-import { classifyOcrError, type OcrErrorClassification } from '../functions/errorClassification';
+import { classifyOcrError, type OcrErrorClassification } from '../../functions/errorClassification';
 import { EmptyOcrContentError } from '../definitions/ocrErrors';
 import type {
   PdfPageDiagnostic,

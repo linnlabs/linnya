@@ -4,7 +4,7 @@ import {
   OcrTimeoutError,
   PdfLocalConversionError,
   type OcrErrorKind,
-} from '../definitions/ocrErrors';
+} from '../pdfParser/definitions/ocrErrors';
 import { TextGenerationFailure } from 'src/domains/model-inference/failures';
 import { OcrProviderError } from 'src/domains/document-ocr';
 
