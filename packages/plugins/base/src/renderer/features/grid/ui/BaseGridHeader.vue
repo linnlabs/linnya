@@ -179,7 +179,7 @@ function onHeaderContextMenu(event: MouseEvent): void {
   const headerCell = target.closest<HTMLElement>('.base-grid__header-cell[data-column-id]');
   const columnId = headerCell?.dataset.columnId;
   if (!headerCell || !columnId) return;
-  const isTitle = columnId === props.columnSplit.frozenLeftColumn?.id;
+  const isTitle = columnId === props.resolvedColumns[0]?.id;
   if (!hasColumnMenu(isTitle)) return;
   event.preventDefault();
   emit('openColumnMenu', columnId, headerCell);
@@ -234,7 +234,7 @@ function onHeaderClick(event: MouseEvent): void {
   pointerHandledHeaderCell = null;
   const columnId = headerCell.dataset.columnId;
   if (!columnId) return;
-  const isTitle = columnId === props.columnSplit.frozenLeftColumn?.id;
+  const isTitle = columnId === props.resolvedColumns[0]?.id;
   if (!hasColumnMenu(isTitle)) return;
   emit('openColumnMenu', columnId, headerCell);
 }
@@ -270,9 +270,13 @@ function onHeaderDoubleClick(event: MouseEvent): void {
       <div
         v-if="columnSplit.rowNumberColumnWidth > 0"
         class="base-grid__header-cell base-grid__header-cell--row-number"
+        :class="{
+          'base-grid__header-cell--frozen-last': columnSplit.frozenLeftColumns.length === 0,
+        }"
         role="columnheader"
         :aria-label="tGrid('base.grid.row.numberColumnAria')"
         data-header-row-number-cell="true"
+        :data-frozen-last="columnSplit.frozenLeftColumns.length === 0 ? 'true' : undefined"
         :style="{ width: `${columnSplit.rowNumberColumnWidth}px` }"
       >
         <span
@@ -506,9 +510,9 @@ function onHeaderDoubleClick(event: MouseEvent): void {
           :key="entry.column.id"
           class="base-grid__header-cell base-grid__header-cell--virtual"
           :class="{
-            'base-grid__header-cell--interactive': hasColumnMenu(false),
+            'base-grid__header-cell--interactive': hasColumnMenu(entry.columnIndex === 0),
             'base-grid__header-cell--menu-open': activeMenuColumnId === entry.column.id,
-            'base-grid__header-cell--draggable': canReorderColumns,
+            'base-grid__header-cell--draggable': canReorderColumns && entry.columnIndex !== 0,
             'base-grid__header-cell--dragging': columnDrag?.draggedColumnId === entry.column.id,
           }"
           role="columnheader"
@@ -562,7 +566,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             />
           </span>
           <span
-            v-if="hasVisibleGenState(entry.column)"
+            v-if="entry.columnIndex !== 0 && hasVisibleGenState(entry.column)"
             class="base-grid-gen__header-meta"
             :data-generation-header="entry.column.id"
           >
@@ -649,7 +653,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             </span>
           </span>
           <button
-            v-if="hasColumnMenu(false)"
+            v-if="hasColumnMenu(entry.columnIndex === 0)"
             type="button"
             class="base-grid__header-menu-trigger"
             :aria-label="tGrid('base.grid.column.menuAria', { column: entry.column.label })"

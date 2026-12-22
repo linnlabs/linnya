@@ -26,6 +26,12 @@ export function resolveRowNumberColumnWidth(maxRowNumber: number): number {
 export const BASE_GRID_ROW_NUMBER_COLUMN_WIDTH = resolveRowNumberColumnWidth(1);
 /** 紧跟最后一个数据列之后的窄「＋」列宽（随横向滚动移动，不固定贴在窗口右沿）。 */
 export const BASE_GRID_ACTION_COLUMN_WIDTH = 44;
+/**
+ * 冻结列生效后至少为右侧可滚动区保留的可视宽度。
+ * 窗口变窄或分屏时，若不按视口宽度收敛实际固定列，冻结区会盖满整个表格甚至把最右侧的冻结列挤出视口，
+ * 既看不到后续滚动列，也点不到列头取消冻结。
+ */
+export const BASE_GRID_MIN_SCROLLABLE_VIEWPORT_WIDTH = 200;
 export const DEFAULT_COLUMN_OVERSCAN = 3;
 export const DEFAULT_COLUMN_FETCH_CHUNK_SIZE = 8;
 
@@ -34,7 +40,7 @@ const HORIZONTAL_CLIP_EPSILON_PX = 0.5;
 export interface SplitGridColumnsResult {
   /** 兼容单列冻结调用方的首列引用（等同 frozenLeftColumns[0] ?? null）。 */
   readonly frozenLeftColumn: BaseGridColumn | null;
-  /** 从左数固定在左侧的可见数据列（至少 1 列，空表为空数组）。 */
+  /** 当前视口实际固定在左侧的可见数据列（连标题列都放不下时为空数组，只固定行号列）。 */
   readonly frozenLeftColumns: readonly BaseGridColumn[];
   /** 每条冻结数据列相对于视口左沿的 sticky left 偏移（含行号列宽）。 */
   readonly frozenLeftOffsets: readonly number[];
@@ -90,13 +96,64 @@ export interface RevealColumnScrollInput {
   readonly maxScrollLeft: number;
 }
 
+/**
+ * 按表格当前可视宽度计算实际固定在左侧的数据列数。
+ * 规则：
+ * - 用户保存的冻结列数不动；此处只从左往右取放得下的前缀列，窗口变宽后自动恢复。
+ * - 固定区（行号列 + 冻结数据列）之后至少为可滚动区保留 BASE_GRID_MIN_SCROLLABLE_VIEWPORT_WIDTH（200px）。
+ * - 连标题列都放不下时返回 0，只固定行号列，所有数据列按原顺序滚动。
+ * - 未传入有效正数视口宽度时（如首次挂载前或未提供视口宽度的调用方），按保存的冻结数生效。
+ */
+export function resolveEffectiveFrozenColumnCount(input: {
+  readonly columns: readonly BaseGridColumn[];
+  readonly requestedFrozenCount?: number;
+  readonly rowNumberColumnWidth: number;
+  readonly viewportWidth?: number;
+  readonly minScrollableWidth?: number;
+}): number {
+  const { columns, requestedFrozenCount, rowNumberColumnWidth, viewportWidth } = input;
+  if (columns.length === 0) return 0;
+
+  const rawFrozen =
+    typeof requestedFrozenCount === 'number' && Number.isFinite(requestedFrozenCount)
+      ? Math.floor(requestedFrozenCount)
+      : 1;
+  const savedFrozenCount = clamp(rawFrozen, 1, columns.length);
+
+  if (typeof viewportWidth !== 'number' || !Number.isFinite(viewportWidth) || viewportWidth <= 0) {
+    return savedFrozenCount;
+  }
+
+  const minScrollable = Math.max(
+    0,
+    input.minScrollableWidth ?? BASE_GRID_MIN_SCROLLABLE_VIEWPORT_WIDTH
+  );
+  const maxFrozenDataWidth = viewportWidth - Math.max(0, rowNumberColumnWidth) - minScrollable;
+  if (maxFrozenDataWidth <= 0) {
+    return 0;
+  }
+
+  let usedWidth = 0;
+  let fitted = 0;
+  for (let i = 0; i < savedFrozenCount; i += 1) {
+    const columnWidth = columns[i].width;
+    if (usedWidth + columnWidth > maxFrozenDataWidth) {
+      break;
+    }
+    usedWidth += columnWidth;
+    fitted += 1;
+  }
+  return fitted;
+}
+
 export function splitGridColumns(
   columns: readonly BaseGridColumn[],
   addColumnWidth: number = BASE_GRID_ACTION_COLUMN_WIDTH,
   taskColumnWidth = 0,
   isActionColumnSticky = false,
   rowNumberColumnWidth: number = BASE_GRID_ROW_NUMBER_COLUMN_WIDTH,
-  frozenColumnCount?: number
+  frozenColumnCount?: number,
+  viewportWidth?: number
 ): SplitGridColumnsResult {
   if (columns.length === 0) {
     return {
@@ -116,11 +173,12 @@ export function splitGridColumns(
   }
 
   const normalizedRowNumberWidth = Math.max(0, rowNumberColumnWidth);
-  const rawFrozen =
-    typeof frozenColumnCount === 'number' && Number.isFinite(frozenColumnCount)
-      ? Math.floor(frozenColumnCount)
-      : 1;
-  const resolvedFrozenCount = clamp(rawFrozen, 1, columns.length);
+  const resolvedFrozenCount = resolveEffectiveFrozenColumnCount({
+    columns,
+    requestedFrozenCount: frozenColumnCount,
+    rowNumberColumnWidth: normalizedRowNumberWidth,
+    viewportWidth,
+  });
   const frozenLeftColumns = columns.slice(0, resolvedFrozenCount);
   const frozenLeftColumn = frozenLeftColumns[0] ?? null;
   const scrollableColumns = columns.slice(resolvedFrozenCount);
@@ -283,8 +341,8 @@ export function computeScrollLeftToRevealColumn(input: RevealColumnScrollInput):
     typeof frozenColumnCount === 'number' && Number.isFinite(frozenColumnCount)
       ? Math.floor(frozenColumnCount)
       : 1,
-    1,
-    Math.max(1, columns.length)
+    0,
+    columns.length
   );
 
   if (columnIndex < frozenCount || columnIndex >= columns.length || maxScrollLeft <= 0) {

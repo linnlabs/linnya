@@ -49,6 +49,17 @@
   padding: 0;
 }
 
+/* 视口极窄、只固定行号列时，记录数收进等宽行号格并省略，避免撑宽左侧导致统计列与数据列错位。 */
+.base-grid__summary-cell--row-number-only {
+  padding: 0 var(--space-1);
+}
+
+.base-grid__summary-cell--row-number-only .base-grid__record-count {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .base-grid__summary-track {
   position: relative;
   flex: 1 1 auto;

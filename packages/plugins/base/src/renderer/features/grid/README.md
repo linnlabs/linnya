@@ -9,7 +9,7 @@
 | [`definitions/`](./definitions) | 网格公开类型、本地文案键与中英文默认值表，以及按 `BaseColumnTypeId` 索引的列显示/编辑登记表接口 |
 | [`functions/rowPositionMapping.ts`](./functions/rowPositionMapping.ts) | 固定三档行高（36 / 56 / 88）下的算术行窗口计算、超长表物理高度比例映射、近处 1:1 滚轮增量与键盘步进 |
 | [`functions/rowWindowCache.ts`](./functions/rowWindowCache.ts) | 分块窗口缓存（默认每块 200 行）、同块合并请求、块数与单元预算上限淘汰、按滚动方向预取、筛选/排序条件透传与世代丢弃 |
-| [`functions/columnLayout.ts`](./functions/columnLayout.ts) | 行号固定格宽（按最大行号位数加宽）、首列标题左冻结、行尾操作列右冻结、可见列投影集合与单侧遮挡细线计算 |
+| [`functions/columnLayout.ts`](./functions/columnLayout.ts) | 行号固定格宽（按最大行号位数加宽）、按当前视口宽度收敛实际左冻结列（至少给滚动区留 200px，连标题列都放不下时只固定行号，保存的冻结设置不动）、行尾操作列、可见列投影集合与单侧遮挡细线计算 |
 | [`functions/gridSelection.ts`](./functions/gridSelection.ts) | 基于稳定 `rowId` / `columnId` 的活动格、跨窗口矩形选区、全选与键盘导航规则 |
 | [`functions/cellEditors.ts`](./functions/cellEditors.ts) 与 [`cellEditorRegistrations.ts`](./functions/cellEditorRegistrations.ts) | 按全部 `BaseColumnTypeId` 登记的显示/编辑/粘贴解析规则、多行截断与增高边界、草稿生命周期状态机、输入法组合保护与版本冲突流转 |
 | [`functions/cellValueParsing.ts`](./functions/cellValueParsing.ts) | 复用 `@app/schemas` 语义解析的数字、日期、日期时间、勾选、网址、选项色令牌与结构化值（关系、图片、交给谁、周期）格式化/解析纯函数 |

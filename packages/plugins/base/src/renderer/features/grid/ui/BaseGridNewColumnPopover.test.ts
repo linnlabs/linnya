@@ -282,6 +282,151 @@ describe('BaseGridNewColumnPopover (type menu & placement)', () => {
     }
   });
 
+  it('caps frozen columns in narrow viewports, keeps saved unfreeze menu, aligns summary and fill handle, and falls back to row-number only', async () => {
+    let mockViewportWidth = 600;
+    const spies = [
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => mockViewportWidth),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360),
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(() => mockViewportWidth),
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(360),
+    ];
+
+    const fixture = createDevGridFixture({ rows: 3, columns: 6, delayMs: 0 });
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '标题', type: 'text', width: 180 },
+      { id: 'c1', label: '进度', type: 'text', width: 140 },
+      { id: 'c2', label: '字数', type: 'number', width: 140 },
+      { id: 'c3', label: '分类', type: 'text', width: 140 },
+      { id: 'c4', label: '截稿', type: 'date', width: 140 },
+      { id: 'c5', label: '备注', type: 'text', width: 160 },
+    ];
+    const table: BaseGridTableSource = {
+      source: fixture.source,
+      containerId: fixture.containerId,
+      columnIds: columns.map(c => c.id),
+      sorts: [],
+    };
+    const frozenCount = ref(5);
+    const gridRef = ref<InstanceType<typeof BaseGrid> | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          ref: gridRef,
+          table,
+          columns,
+          frozenColumnCount: frozenCount.value,
+          'onUpdate:frozenColumnCount': (count: number) => {
+            frozenCount.value = count;
+          },
+        }),
+    });
+    provideTestLocalization(app);
+
+    try {
+      app.mount(host);
+      await vi.waitFor(() => {
+        expect(host.querySelectorAll('.base-grid__row[data-row-id]')).toHaveLength(3);
+      });
+
+      // 视口 600，行号 52，保留 200 -> 预算 348 -> c0(180)+c1(140)=320，只实际固定前 2 列，边界落在 c1
+      const frozenHeaders = Array.from(
+        host.querySelectorAll<HTMLElement>('.base-grid__header-cell--frozen-left')
+      );
+      expect(frozenHeaders.map(el => el.dataset.columnId)).toEqual(['c0', 'c1']);
+      expect(frozenHeaders[1]!.dataset.frozenLast).toBe('true');
+
+      // 汇总行只冻结实际固定的前 2 列
+      const frozenSummary = Array.from(
+        host.querySelectorAll<HTMLElement>('.base-grid__summary-cell--frozen-left')
+      );
+      expect(frozenSummary.map(el => el.dataset.summaryColumnId)).toEqual(['c0', 'c1']);
+      expect(frozenSummary[1]!.dataset.frozenLast).toBe('true');
+
+      // 选中已降级为普通滚动列的 c2，填充柄应落在滚动轨道的 c2 上
+      const c2Cell = host.querySelector<HTMLElement>(
+        '.base-grid__row[data-row-index="0"] .base-grid__scroll-track .base-grid__cell[data-column-id="c2"]'
+      );
+      expect(c2Cell).not.toBeNull();
+      c2Cell!.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }));
+      await nextTick();
+      expect(c2Cell!.querySelector('[data-fill-handle="true"]')).not.toBeNull();
+
+      // 列头菜单仍按保存的冻结数（5）为已进入滚动区的 c2 显示“取消冻结”
+      const c2Header = host.querySelector<HTMLElement>(
+        '.base-grid__header-cell[data-column-id="c2"]'
+      );
+      expect(c2Header).not.toBeNull();
+      gridRef.value?.openColumnMenu('c2', c2Header!);
+      await nextTick();
+      const menuPanel = document.body.querySelector<HTMLElement>(
+        '[data-column-menu-panel="true"]:not(.linnya-dropdown-leave-active)'
+      );
+      expect(menuPanel).not.toBeNull();
+      expect(menuPanel!.querySelector('.base-grid__menu-opt--action-unfreeze')).not.toBeNull();
+      expect(menuPanel!.querySelector('.base-grid__menu-opt--action-freeze')).toBeNull();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+    } finally {
+      app.unmount();
+      host.remove();
+      for (const spy of spies) spy.mockRestore();
+    }
+
+    // 独立验证极窄视口（360px）：只固定行号列，标题列进入滚动轨道且保留行展开按钮与统计行对齐
+    mockViewportWidth = 360;
+    const ultraSpies = [
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(360),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360),
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(360),
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(360),
+    ];
+    const ultraHost = document.createElement('div');
+    document.body.appendChild(ultraHost);
+    const ultraApp = createApp({
+      render: () =>
+        h(BaseGrid, {
+          table,
+          columns,
+          frozenColumnCount: 3,
+        }),
+    });
+    provideTestLocalization(ultraApp);
+    try {
+      ultraApp.mount(ultraHost);
+      await vi.waitFor(() => {
+        expect(ultraHost.querySelectorAll('.base-grid__row[data-row-id]')).toHaveLength(3);
+      });
+      expect(ultraHost.querySelectorAll('.base-grid__header-cell--frozen-left')).toHaveLength(0);
+      expect(
+        ultraHost
+          .querySelector<HTMLElement>('[data-header-row-number-cell="true"]')
+          ?.dataset.frozenLast
+      ).toBe('true');
+      expect(
+        ultraHost
+          .querySelector<HTMLElement>('.base-grid__row[data-row-index="0"] [data-row-number-cell="true"]')
+          ?.dataset.frozenLast
+      ).toBe('true');
+      const scrollingTitleCell = ultraHost.querySelector<HTMLElement>(
+        '.base-grid__row[data-row-index="0"] .base-grid__scroll-track .base-grid__cell[data-column-id="c0"]'
+      );
+      expect(scrollingTitleCell).not.toBeNull();
+      expect(scrollingTitleCell!.querySelector('[data-row-action="expand-detail"]')).not.toBeNull();
+      const rowNumSummary = ultraHost.querySelector<HTMLElement>(
+        '.base-grid__summary-cell--row-number-only'
+      );
+      expect(rowNumSummary).not.toBeNull();
+      expect(rowNumSummary!.style.width).toBe(`${BASE_GRID_ROW_NUMBER_COLUMN_WIDTH}px`);
+    } finally {
+      ultraApp.unmount();
+      ultraHost.remove();
+      for (const spy of ultraSpies) spy.mockRestore();
+    }
+  });
+
   it('supports keyboard Cmd/Ctrl+Enter submission for multi_select options, rejects duplicate lines, and prefills status defaults', async () => {
     const host = document.createElement('div');
     const anchor = document.createElement('button');

@@ -216,6 +216,7 @@ export type {
 } from './functions/rowWindowCache';
 export {
   BASE_GRID_ACTION_COLUMN_WIDTH,
+  BASE_GRID_MIN_SCROLLABLE_VIEWPORT_WIDTH,
   BASE_GRID_ROW_NUMBER_COLUMN_WIDTH,
   DEFAULT_COLUMN_FETCH_CHUNK_SIZE,
   DEFAULT_COLUMN_OVERSCAN,
@@ -223,6 +224,7 @@ export {
   collectVisibleColumnIds,
   computeHorizontalScrollMetrics,
   computeScrollLeftToRevealColumn,
+  resolveEffectiveFrozenColumnCount,
   splitGridColumns,
 } from './functions/columnLayout';
 export type {
