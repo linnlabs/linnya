@@ -15,6 +15,7 @@ import { planMarkdownBlocks } from '../../normalization';
 import { countMarkdownTextCharacters, serializeMarkdownBlocks, type FlattenedMarkdownBlock } from '../../../shared';
 import { normalizeMarkdownCitationTokenSpelling } from '../../../../citation';
 import { planMarkdownBlockWrites } from '../functions/planMarkdownBlockWrites';
+import { collectPendingDeletionBlockIds } from '../functions/collectPendingDeletionBlockIds';
 import { planMarkdownImageWrites } from '../functions/planMarkdownImageWrites';
 import type { MarkdownImageAttrs, MarkdownRevisionSnapshot } from '@app/schemas';
 import { assertMarkdownWriteSourceCurrent } from '../functions/assertMarkdownWriteSourceCurrent';
@@ -178,12 +179,13 @@ export async function writeMarkdownDocumentFromText(params: {
     pending.target_block_id, pending.operation ?? resolvePendingOperation(pending, parsePendingMetadata(pending.meta_json)),
   ]));
   const currentByBlock = new Map(currentBlocks.map(block => [block.blockId, block]));
+  const candidates = baseline.baseBlocks.map(block => ({
+    block,
+    current: currentByBlock.get(block.blockId) ?? block,
+    pendingOperation: pendingOperations.get(block.blockId),
+  }));
   const steps = planMarkdownBlockWrites({
-    candidates: baseline.baseBlocks.map(block => ({
-      block,
-      current: currentByBlock.get(block.blockId) ?? block,
-      pendingOperation: pendingOperations.get(block.blockId),
-    })),
+    candidates,
     markdown: targetBlocks,
     comparison: targetComparisonBlocks,
     listSeparators: planned.listSeparators,
@@ -194,6 +196,7 @@ export async function writeMarkdownDocumentFromText(params: {
     currentDocument: content,
     currentBlocks: baseline.baseBlocks,
     annotationComments: alignMarkdownAnnotationComments(steps, baseline.baseBlocks, planned.annotationComments),
+    pendingDeletionBlockIds: collectPendingDeletionBlockIds(candidates, steps),
   });
   const imageWrites = planMarkdownImageWrites({
     target: planned.docJson, baseline: content, pendings, steps, admittedSources: params.imageSources,

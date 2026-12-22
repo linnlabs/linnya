@@ -40,6 +40,7 @@ describe('planMarkdownFileAnnotationChanges', () => {
       currentDocument,
       currentBlocks,
       annotationComments: planned.annotationComments,
+      pendingDeletionBlockIds: new Set(),
     })).toEqual({
       creations: [{ blockId: 'root-1', content: '新批注' }],
       updates: [],
@@ -57,6 +58,7 @@ describe('planMarkdownFileAnnotationChanges', () => {
       currentDocument,
       currentBlocks,
       annotationComments: planned.annotationComments,
+      pendingDeletionBlockIds: new Set(),
     })).toEqual({
       creations: [],
       updates: [{ blockId: 'root-1', annotation: edited }],
@@ -70,6 +72,7 @@ describe('planMarkdownFileAnnotationChanges', () => {
       currentDocument,
       currentBlocks,
       annotationComments: planned.annotationComments,
+      pendingDeletionBlockIds: new Set(),
     })).toEqual({
       creations: [],
       updates: [],
@@ -99,6 +102,7 @@ describe('planMarkdownFileAnnotationChanges', () => {
       currentDocument: emptyDocument,
       currentBlocks: flattenMarkdownDocumentBlocks(emptyDocument, { includeAnnotations: false }),
       annotationComments: planned.annotationComments,
+      pendingDeletionBlockIds: new Set(),
     })).toEqual({ creations: [], updates: [], deletions: [] });
   });
 
@@ -111,6 +115,7 @@ describe('planMarkdownFileAnnotationChanges', () => {
       currentDocument,
       currentBlocks,
       annotationComments: planned.annotationComments,
+      pendingDeletionBlockIds: new Set(),
     })).toThrow('未知 canonical 批注');
   });
 });

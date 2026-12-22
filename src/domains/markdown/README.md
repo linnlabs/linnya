@@ -34,7 +34,7 @@ pending、接受修订都必须保留已取得的完整作者数组、刊名、�
 
 ## 当前迁移状态
 
-Schema contribution、正文版本持久化、Block 卫星数据、pending revisions、normalization、DocumentView、富文档 Editor、默认文档结构和 file-style 全文写入已迁入本领域。正文版本现由单一 repository 管理；字符统计、工具修订意图归一化、pending 占位块变换和 accept/reject docJson 变换均为纯领域函数；批注由独立 feature 维护，但持久化事实属于 `rootBlock.attrs.annotations`，不使用 sidecar 表。所有批注 mutation 都由 annotations feature 的统一用例提交：Review 专用工具只解析 ref 并创建 `confirmed` 批注；Workspace Markdown file write 把普通 HTML comment 解释为新增，把稳定 ID 的 canonical envelope 变化解释为编辑，把 envelope 消失解释为删除；这些变化直接进入一个文档版本，只有正文差异进入 Revision pending。由于 CommonMark 不保留空段落，带批注的空 rootBlock 在文本投影中先输出一个不可见的 `linnya-annotation-anchor:v1 empty-block` HTML comment，normalization 再将它恢复为独立空块，后续批注仍使用统一 Annotation comment；出现在首个正式块之前的 HTML 注释按原顺序绑定到第一个正式块，整篇仅含注释时落到一个空 `baseBlock` rootBlock（损坏或未知版本的 `linnya-annotation` 仍按原规则报错）。重复的 Workspace 块展平/preview 实现已经删除，canonical block projection 位于 domain shared，读取层不再根据异常 pending 猜测或补造块。VFS current text 与结构化 DocumentView 均通过 Markdown provider 读取领域自有版本、pending、图片和 Citation 投影，Workspace 不再查询这些表；document-write 通过 Citation 公开 source resolver 构建 Mark hydration，并通过注入的 Workspace mutation port 刷新节点时间，不读取 ToolContext 或直接写路径层表。Host 的统一 provider resolvers 已让 Markdown 和插件共享读取、Editor、生命周期、已有文件全文写入和缺失路径创建调用形态；Markdown 文件创建先编译、后在同步事务内提交节点与正文。ToolContext 已不再暴露 Markdown store/normalizer，通用工具只能经 Host provider 使用文档实例能力。
+Schema contribution、正文版本持久化、Block 卫星数据、pending revisions、normalization、DocumentView、富文档 Editor、默认文档结构和 file-style 全文写入已迁入本领域。正文版本现由单一 repository 管理；字符统计、工具修订意图归一化、pending 占位块变换和 accept/reject docJson 变换均为纯领域函数；批注由独立 feature 维护，但持久化事实属于 `rootBlock.attrs.annotations`，不使用 sidecar 表。所有批注 mutation 都由 annotations feature 的统一用例提交：Review 专用工具只解析 ref 并创建 `confirmed` 批注；Workspace Markdown file write 把普通 HTML comment 解释为新增，把稳定 ID 的 canonical envelope 变化解释为编辑，把保留段落上的 envelope 消失解释为删除；这些变化直接进入一个文档版本，只有正文差异进入 Revision pending。由于 CommonMark 不保留空段落，带批注的空 rootBlock 在文本投影中先输出一个不可见的 `linnya-annotation-anchor:v1 empty-block` HTML comment，normalization 再将它恢复为独立空块，后续批注仍使用统一 Annotation comment；出现在首个正式块之前的 HTML 注释按原顺序绑定到第一个正式块，整篇仅含注释时落到一个空 `baseBlock` rootBlock（损坏或未知版本的 `linnya-annotation` 仍按原规则报错）。重复的 Workspace 块展平/preview 实现已经删除，canonical block projection 位于 domain shared，读取层不再根据异常 pending 猜测或补造块。VFS current text 与结构化 DocumentView 均通过 Markdown provider 读取领域自有版本、pending、图片和 Citation 投影，Workspace 不再查询这些表；document-write 通过 Citation 公开 source resolver 构建 Mark hydration，并通过注入的 Workspace mutation port 刷新节点时间，不读取 ToolContext 或直接写路径层表。Host 的统一 provider resolvers 已让 Markdown 和插件共享读取、Editor、生命周期、已有文件全文写入和缺失路径创建调用形态；Markdown 文件创建先编译、后在同步事务内提交节点与正文。ToolContext 已不再暴露 Markdown store/normalizer，通用工具只能经 Host provider 使用文档实例能力。
 
 `text/markdown` 不是本领域的准入信号。通用预览只需要内容与 MIME；Markdown 文档 provider 则要求已经解析出的 Workspace 节点类型，或仅在缺失路径创建时使用明确的 `.md` / `.markdown` 声明。禁止用内容嗅探、MIME 或渲染能力反推数据库文档身份。
 
@@ -164,6 +164,10 @@ current Markdown 投影按连续 mark 范围输出强调，Citation atom 与相�
 正文 Pending 接受时保留目标基线 rootBlock 已接纳的批注；正文导入器默认补出的空 annotations
 不得覆盖 Annotation 用例的事实。文件写入新增或修改的批注仍通过独立 Annotation 用例提交，
 不会因随后接受该块的正文修订而丢失。
+
+段落被删除时，它的批注不单独删除，而是留在原 rootBlock 上随段落等待决定：拒绝后两者原样保留，接受后一起消失。
+待确认期间当前稿不含该段及其批注，继续写入时缺少它们不会被当成删除批注；把该段写回或换成新内容，批注仍归原块。
+撤掉尚未接受的新增段落没有可拒绝的提议，段落与其批注当场移除，回执计入已删除的批注。
 
 文本写入保留 rootBlock 的 textColor/backgroundColor。同类型内容块只继承已知的
 textColor/backgroundColor/textAlign 呈现属性，不复制与新块类型无关的业务属性。行内颜色仍由 Editor 管理，

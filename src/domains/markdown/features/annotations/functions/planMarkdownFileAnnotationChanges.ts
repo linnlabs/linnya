@@ -48,11 +48,15 @@ function annotationsEqual(left: MarkdownAnnotation, right: MarkdownAnnotation): 
 /**
  * 把 file-style Markdown 的 comment 字符变化解释为 Annotation 增删改。
  * 普通 comment 只表达新增；canonical envelope 以稳定 ID 表达保留、编辑或删除。
+ * 批注变化立即生效，正文删除却要等用户决定。待确认删除的段落在目标文本里本来就不出现，
+ * 缺少它的批注不代表要求删除批注；此时先删，用户拒绝后只能找回段落，找不回批注。
  */
 export function planMarkdownFileAnnotationChanges(params: {
   readonly currentDocument: unknown;
   readonly currentBlocks: readonly FlattenedMarkdownBlock[];
   readonly annotationComments: readonly PlannedMarkdownAnnotationComment[];
+  /** 写入前或写入后处于待确认删除的块，其批注随段落一起等待用户决定。 */
+  readonly pendingDeletionBlockIds: ReadonlySet<string>;
 }): MarkdownFileAnnotationChangePlan {
   const currentByBlockId = readAnnotationsByBlockId(params.currentDocument);
   const commentsByIndex = new Map<number, PlannedMarkdownAnnotationComment[]>();
@@ -95,9 +99,11 @@ export function planMarkdownFileAnnotationChanges(params: {
       }
     }
 
-    for (const annotation of current) {
-      if (!targetIds.has(annotation.id)) {
-        deletions.push({ blockId: block.blockId, annotationId: annotation.id });
+    if (!params.pendingDeletionBlockIds.has(block.blockId)) {
+      for (const annotation of current) {
+        if (!targetIds.has(annotation.id)) {
+          deletions.push({ blockId: block.blockId, annotationId: annotation.id });
+        }
       }
     }
     for (const comment of targetComments) {
