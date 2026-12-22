@@ -7,6 +7,7 @@ import { PENDING_REVISION_SCHEMAS } from 'src/domains/markdown/features/document
 import { BLOCK_HISTORY_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/block-history.schema';
 import { IMAGE_BLOCK_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/image.schema';
 import {
+  MarkdownDocumentNotFoundError,
   MarkdownDocumentService,
   PendingRevisionApplyService,
   writeMarkdownDocumentFromText,
@@ -729,6 +730,17 @@ it('准备 Markdown 时发生并发更新，事务再次校验 revision', async 
   });
   await expect(apply.commitEditorRevision({ ...editorRequest(store, documentId), decision: { mode: 'accept' } })).rejects.toThrow('已更新');
   expect(readDoc(store, documentId).content.map(firstText)).toEqual(['old']);
+});
+
+it('准备 Markdown 时文档被删除，报告文档已不存在', async () => {
+  const { db, markdownService: store, documentId } = setup(doc([rootBlock('b1', 'old')]));
+  pending(store, documentId, 'b1', 'new', 'update');
+  const apply = new PendingRevisionApplyService(store, async markdown => {
+    db.prepare('DELETE FROM workspace_nodes WHERE id = ?').run(documentId);
+    return { docJson: doc([rootBlock('new', markdown)]), blockEvents: [] };
+  });
+  await expect(apply.commitEditorRevision({ ...editorRequest(store, documentId), decision: { mode: 'accept' } }))
+    .rejects.toThrow(MarkdownDocumentNotFoundError);
 });
 
 it('部分接受将已接受基线和剩余 Pending 同时落库，ID 不变', async () => {

@@ -80,8 +80,11 @@ export function createBlockHistoryActions(state: ReturnType<typeof useBlockHisto
       const result = await blockHistoryGateway.createVersion(params);
 
       if (result.success) {
-        // 更新本地缓存时写回创建请求所属的文档和段落，不依赖当前活动文档。
-        state.prependVersion(params.documentNodeId, params.targetBlockId, result.data);
+        // 只补进已经读到的列表。没读过，或等待期间文档已关闭清理时，留给下次读取：
+        // 单独写入这一条会让列表看起来已读过，再打开文档就看不到更早的版本。
+        if (state.hasVersions(params.documentNodeId, params.targetBlockId)) {
+          state.prependVersion(params.documentNodeId, params.targetBlockId, result.data);
+        }
         return result.data;
       } else {
         console.error('[BlockHistoryStore] 创建版本失败:', result.error);
@@ -94,25 +97,22 @@ export function createBlockHistoryActions(state: ReturnType<typeof useBlockHisto
   }
 
   async function deleteVersion(versionId: string): Promise<void> {
-    // 找到该版本所属的文档、块以及在列表中的下标
+    // 找到该版本所属的文档和段落
     let targetDocumentNodeId: string | null = null;
     let targetBlockId: string | null = null;
-    let targetIndex = -1;
 
     for (const [documentNodeId, versionsByBlock] of Object.entries(versionsByDocument.value)) {
       for (const [blockId, versions] of Object.entries(versionsByBlock)) {
-        const index = versions.findIndex(version => version.id === versionId);
-        if (index !== -1) {
+        if (versions.some(version => version.id === versionId)) {
           targetDocumentNodeId = documentNodeId;
           targetBlockId = blockId;
-          targetIndex = index;
           break;
         }
       }
       if (targetBlockId !== null) break;
     }
 
-    if (targetDocumentNodeId === null || targetBlockId === null || targetIndex === -1) {
+    if (targetDocumentNodeId === null || targetBlockId === null) {
       console.warn('[BlockHistoryStore] deleteVersion: 未在本地缓存中找到目标版本', versionId);
       // 依然尝试通知后端删除，以防只是本地状态缺失
       await blockHistoryGateway.deleteVersion({ versionId });
@@ -130,10 +130,10 @@ export function createBlockHistoryActions(state: ReturnType<typeof useBlockHisto
       return;
     }
 
-    const currentVersions = versionsByDocument.value[targetDocumentNodeId]?.[targetBlockId] ?? [];
-    if (!currentVersions.length) {
-      return;
-    }
+    // 等待期间列表可能已经清理或重新读取，下标以现在这一份为准。
+    const currentVersions = state.getVersions(targetDocumentNodeId, targetBlockId);
+    const targetIndex = currentVersions.findIndex(version => version.id === versionId);
+    if (targetIndex === -1) return;
 
     const plan = projectBlockHistoryAfterDeletion(
       currentVersions,

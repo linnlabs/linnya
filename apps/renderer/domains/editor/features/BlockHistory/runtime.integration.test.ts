@@ -270,6 +270,36 @@ describe('块历史共享状态和异步流程', () => {
     expect(runtime.getVersions('doc-a', 'block')).toEqual([]);
     expect(runtime.getUiState('doc-a', 'block').isLoading).toBe(false);
   });
+  it('记录版本时文档已关闭，重新打开后仍能看到更早的版本', async () => {
+    const runtime = useBlockHistory();
+    gateway.listVersions.mockResolvedValueOnce({ success: true, data: [version('v1')] });
+    await runtime.loadBlockHistory('doc', 'block');
+    let finish: (response: { success: true; data: BlockVersion }) => void = () => {};
+    gateway.createVersion.mockImplementationOnce(() => new Promise(done => { finish = done; }));
+    const creating = runtime.createVersion({
+      documentNodeId: 'doc', targetBlockId: 'block', blockType: 'baseBlock', contentJson: '{}', originType: 'manual',
+    });
+    runtime.clearDocumentBlockHistory('doc');
+    finish({ success: true, data: version('v2') });
+    expect((await creating)?.id).toBe('v2');
+
+    gateway.listVersions.mockResolvedValueOnce({ success: true, data: [version('v2'), version('v1')] });
+    await ensureBlockHistoryLoadedForRootBlockId({ documentNodeId: 'doc', blockId: 'block' });
+    expect(runtime.getVersions('doc', 'block').map(v => v.id)).toEqual(['v2', 'v1']);
+  });
+  it('删除版本期间列表重新读取过，只移除那一个版本', async () => {
+    const runtime = useBlockHistory();
+    gateway.listVersions.mockResolvedValueOnce({ success: true, data: [version('v2'), version('v1')] });
+    await runtime.loadBlockHistory('doc', 'block');
+    let finish: (response: { success: true }) => void = () => {};
+    gateway.deleteVersion.mockImplementationOnce(() => new Promise(done => { finish = done; }));
+    const deleting = runtime.deleteVersion('v1');
+    gateway.listVersions.mockResolvedValueOnce({ success: true, data: [version('v3'), version('v2'), version('v1')] });
+    await runtime.loadBlockHistory('doc', 'block');
+    finish({ success: true });
+    await deleting;
+    expect(runtime.getVersions('doc', 'block').map(v => v.id)).toEqual(['v3', 'v2']);
+  });
   it('恢复和清理一篇文档的块历史不会改动另一篇文档', async () => {
     const runtime = useBlockHistory();
     gateway.listVersions.mockImplementation(async ({ documentNodeId }) => ({

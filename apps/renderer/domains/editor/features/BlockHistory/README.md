@@ -77,7 +77,7 @@ BlockHistory/
 - 关键方法：
     - `loadBlockHistory(documentNodeId, blockId)`：从后端加载指定文档、指定块的版本列表；加载中和结果都按文档与段落分别记录。
     - `hasVersions(documentNodeId, blockId)`：判断该文档段落是否已经成功读取过（空数组也算已知）。
-    - `createVersion(params)`：为指定文档的 `RootBlock` 内容创建新版本（手动 / AI / 恢复），前插到该文档段落的列表。
+    - `createVersion(params)`：为指定文档的 `RootBlock` 内容创建新版本（手动 / AI / 恢复），前插到该文档段落已读到的列表；列表还没读过或文档已关闭时不写入，下次读取时一并得到。
     - `restoreVersion(documentNodeId, blockId, versionId)`：请求后端基于某个版本恢复，并刷新该文档段落的本地列表。
     - `deleteVersion(versionId)`：删除指定版本，并在所属文档段落的本地状态中维护选中版本的回退逻辑。
     - `setViewMode / selectVersion / isInHistoryMode / exitHistoryMode`：按文档和段落驱动 UI 层的历史模式与选中版本。
@@ -205,5 +205,5 @@ Host 不直接理解版本恢复规则：
   - 点击即可直接进入历史视图，无需打开菜单
 
 - **开发调试**
-  - 可以在 `useBlockHistory` 中临时打印 `versionsByBlock` 与 `uiStateByBlock` 观察状态流转。
+  - 可以在 `useBlockHistory` 中临时打印 `versionsByDocument` 与 `uiStateByDocument` 观察状态流转。
   - 配合 `apps/renderer/docs/AI-REVISION&TRACK-CHANGES-V3.md` 理解整体「修订 + 历史」系统的分层与演进方向。

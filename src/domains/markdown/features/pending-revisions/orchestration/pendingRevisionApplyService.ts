@@ -173,7 +173,7 @@ export class PendingRevisionApplyService {
     const initialDoc = input.initial.document;
     return this.markdownService.runInTransaction(() => {
       const version = this.markdownService.getLatestVersion(request.documentId);
-      if (!version) throw new Error('Document version missing');
+      if (!version) throw new MarkdownDocumentNotFoundError(request.documentId);
       const pendings = this.markdownService.getPendingRevisions(request.documentId);
       assertMarkdownRevisionExpectation(request, version.version_number, pendings);
       const merged =
