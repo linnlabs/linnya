@@ -84,13 +84,12 @@
     linear-gradient(var(--color-black), var(--color-black));
   mask-composite: exclude;
   overflow: clip;
-  container-type: size;
 }
 
 .ai-assistant-input__model-setup-border-flow-beam {
   flex: none;
-  /* 6px 覆盖 track 双侧内边距 2.5px 对角增量（最大约 3.54px）与抗锯齿余量，确保旋转时始终外接轨道。 */
-  width: calc(hypot(100cqw, 100cqh) + 6px);
+  width: 150%;
+  min-height: 150%;
   aspect-ratio: 1;
   pointer-events: none;
   /* 对称两道细长柔和渐隐光束，张角收紧到 38deg 保持原边框流光克制占比。 */
