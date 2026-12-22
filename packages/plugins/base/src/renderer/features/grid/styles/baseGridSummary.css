@@ -55,6 +55,7 @@
 }
 
 .base-grid__summary-cell--row-number-only .base-grid__record-count {
+  flex-shrink: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
