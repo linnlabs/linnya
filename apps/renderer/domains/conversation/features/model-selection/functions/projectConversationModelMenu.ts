@@ -1,4 +1,5 @@
 import type { ModelPickerMaterializedModel } from '@app/schemas/model-picker';
+import { groupPickerModelsByBrand } from '@/domains/model-configuration';
 
 import type { ModelSelectOption } from '../../../definitions/modelSelectOption';
 import {
@@ -36,14 +37,15 @@ function attachReasoningMenu(
 
 function modelOption(
   model: ModelPickerMaterializedModel,
-  input: ConversationModelMenuInput
+  input: ConversationModelMenuInput,
+  displayName = model.display_name
 ): ModelSelectOption {
   const imageBlocked = input.hasImageDrafts && !model.image_input;
   const unavailable = !model.runtime_available;
   return attachReasoningMenu(
     {
       value: model.model_config_id,
-      text: model.display_name,
+      text: displayName,
       disabled: imageBlocked || unavailable,
       disabledReason: imageBlocked
         ? input.labels.imageUnsupported
@@ -56,15 +58,16 @@ function modelOption(
   );
 }
 
-function selectable(
-  models: readonly ModelPickerMaterializedModel[],
+/** 当前模型即使被隐藏或暂不可用也要留在菜单里，用户才看得到自己选的是什么。 */
+function isListed(
+  model: ModelPickerMaterializedModel,
+  sourceSelectable: boolean,
   currentModelId: string | undefined
-): ModelPickerMaterializedModel[] {
-  return models.filter(
-    model =>
-      model.capabilities.includes('chat') &&
-      ((model.picker_enabled && model.runtime_available) ||
-        model.model_config_id === currentModelId)
+): boolean {
+  return (
+    model.capabilities.includes('chat') &&
+    ((sourceSelectable && model.picker_enabled && model.runtime_available) ||
+      model.model_config_id === currentModelId)
   );
 }
 
@@ -75,9 +78,9 @@ function appendDirectGroup(
   models: readonly ModelPickerMaterializedModel[],
   input: ConversationModelMenuInput
 ): void {
-  const options = selectable(models, input.currentModel?.id).map(model =>
-    modelOption(model, input)
-  );
+  const options = models
+    .filter(model => isListed(model, true, input.currentModel?.id))
+    .map(model => modelOption(model, input));
   if (options.length === 0) return;
   target.push({ isGroup: true, label }, ...options);
   for (const option of options) {
@@ -92,7 +95,8 @@ function appendSeparator(target: ModelSelectOption[]): void {
 
 /**
  * 对话快捷选择器只投影 Host 已判定的来源、显隐与运行时可用性。
- * Provider 归属和自定义模型语义都不允许在 Renderer 再猜一次。
+ * Provider 归属和自定义模型语义都不允许在 Renderer 再猜一次；
+ * 品牌合并与同名后缀由 model-configuration 持有，与设置页同一份，这里只加对话特有的显隐、图片和思考强度。
  */
 export function projectConversationModelMenu(
   input: ConversationModelMenuInput
@@ -101,34 +105,24 @@ export function projectConversationModelMenu(
   const normalModelIds = new Set<string>();
   const snapshot = input.snapshot;
 
-  const providerOptions: ModelSelectOption[] = [];
-  for (const provider of snapshot?.providers ?? []) {
-    const currentProviderModel = provider.models.some(
-      model => model.materialized && model.model_config_id === input.currentModel?.id
-    );
-    const providerSelectable = provider.picker_enabled && provider.credential_available;
-    if (!providerSelectable && !currentProviderModel) {
-      continue;
-    }
-    const materializedModels = provider.models.filter(
-      (model): model is ModelPickerMaterializedModel =>
-        model.materialized && model.capabilities.includes('chat')
-    );
-    const children = (
-      providerSelectable
-        ? selectable(materializedModels, input.currentModel?.id)
-        : materializedModels.filter(model => model.model_config_id === input.currentModel?.id)
-    ).map(model => modelOption(model, input));
-    if (children.length === 0) continue;
-    providerOptions.push({
-      text: provider.display_name,
-      shortcut: String(children.length),
-      children,
-    });
-    for (const child of children) {
-      if (child.value) normalModelIds.add(child.value);
-    }
-  }
+  const providerOptions = groupPickerModelsByBrand(
+    snapshot?.providers ?? [],
+    (model, connection) =>
+      isListed(
+        model,
+        connection.picker_enabled && connection.credential_available,
+        input.currentModel?.id
+      )
+  ).map((brand): ModelSelectOption => {
+    for (const { model } of brand.models) normalModelIds.add(model.model_config_id);
+    return {
+      text: brand.displayName,
+      shortcut: String(brand.models.length),
+      children: brand.models.map(({ model, displayName }) =>
+        modelOption(model, input, displayName)
+      ),
+    };
+  });
   if (providerOptions.length > 0) {
     options.push({ isGroup: true, label: input.labels.provider }, ...providerOptions);
   }

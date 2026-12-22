@@ -20,6 +20,8 @@ export {
 } from './features/model-catalog';
 export {
   buildConversationModelSelectOptions,
+  groupPickerModelsByBrand,
+  listConversationModelNames,
   loadModelPicker,
   setModelPickerModelVisibility,
   setModelPickerProviderVisibility,

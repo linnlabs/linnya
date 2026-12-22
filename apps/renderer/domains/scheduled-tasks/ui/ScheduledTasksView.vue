@@ -120,7 +120,7 @@ import {
 import { BaseButton, CustomSelect, PageSectionHeader, SkeletonRows, type CustomSelectOption } from '@linnya/renderer-ui';
 import { AddIcon, ClockIcon } from '@linnya/renderer-ui/icons';
 import { useNotificationStore } from '@/app/notification';
-import { buildConversationModelSelectOptions, useModelCatalogReadModel, useModelPickerReadModel } from '@/domains/model-configuration';
+import { listConversationModelNames, useModelCatalogReadModel, useModelPickerReadModel } from '@/domains/model-configuration';
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store';
 import { scheduledTasksClient } from '../adapters/scheduledTasksClient';
 import { refreshScheduledTasks } from '../orchestration/refreshScheduledTasks';
@@ -169,20 +169,8 @@ function projectName(projectId: string): string | null {
   return projectsStore.projects.find(project => project.id === projectId)?.name ?? null;
 }
 
-const modelNames = computed(() => {
-  const names = new Map<string, string>();
-  const options = buildConversationModelSelectOptions({
-    snapshot: modelPicker.snapshot.value,
-    labels: { providerGroup: '', customGroup: '', unavailable: '' },
-  });
-  for (const option of options) {
-    if (!('isGroup' in option && option.isGroup) && typeof option.value === 'string' && option.text) {
-      names.set(option.value, option.text);
-    }
-  }
-  return names;
-});
-/** 先用选择器里的显示名；在模型管理里被隐藏的模型不在选择器里，退回目录里的名字。 */
+const modelNames = computed(() => listConversationModelNames(modelPicker.snapshot.value));
+/** 先用选择器里的显示名（同名模型带连接后缀）；选择器快照还没读到时，退回目录里的名字。 */
 function resolveModelName(modelConfigId: string): string | null {
   return modelNames.value.get(modelConfigId)
     ?? modelCatalog.models.value.find(model => model.id === modelConfigId)?.display_name

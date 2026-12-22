@@ -3,6 +3,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { createApp, h, nextTick, reactive, ref, type App } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ModelPickerSnapshot } from '@app/schemas/model-picker';
 import type { ScheduledTask, ScheduledTaskMutationResult } from '@app/schemas/scheduled-tasks';
 
 const mocks = vi.hoisted(() => ({
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   confirmExpansion: vi.fn(),
   catalogModels: [] as { id: string; display_name: string }[],
+  pickerSnapshot: { value: null as ModelPickerSnapshot | null },
 }));
 
 vi.mock('../../adapters/scheduledTasksClient', () => ({
@@ -25,9 +27,9 @@ vi.mock('@/app/workflows/command-permissions', () => ({
   requestConversationCommandPermission: vi.fn().mockResolvedValue({ kind: 'view', view: { global_level: 'standard' } }),
 }));
 
-vi.mock('@/domains/model-configuration', () => ({
-  buildConversationModelSelectOptions: () => [],
-  useModelPickerReadModel: () => ({ snapshot: ref(null) }),
+vi.mock('@/domains/model-configuration', async importOriginal => ({
+  ...await importOriginal<typeof import('@/domains/model-configuration')>(),
+  useModelPickerReadModel: () => ({ snapshot: ref(mocks.pickerSnapshot.value) }),
   useModelCatalogReadModel: () => ({ models: ref(mocks.catalogModels) }),
 }));
 
@@ -103,6 +105,7 @@ describe('定时任务编辑表单', () => {
     mocks.create.mockReset();
     mocks.confirmExpansion.mockReset();
     mocks.catalogModels.splice(0);
+    mocks.pickerSnapshot.value = null;
     host = document.createElement('div');
     document.body.append(host);
   });
@@ -266,5 +269,31 @@ describe('定时任务编辑表单', () => {
     mount({ task: task({ model_config_id: 'gone-model' }), defaultProjectId: 'p1' });
     await flush();
     expect(host.textContent).not.toContain('gone-model');
+  });
+
+  it('任务用了两条连接里的同名模型时，写明走哪条连接，也不多出一个停用项', async () => {
+    const connection = (id: string, name: string): ModelPickerSnapshot['providers'][number] => ({
+      configured_provider_id: id, provider_definition_id: 'openai', provider_connection_definition_id: id,
+      display_name: 'OpenAI', connection_display_name: name, can_refresh_models: true, kind: 'direct',
+      credential_kind: 'api_key', picker_enabled: true, credential_available: true, unadmitted_models: [],
+      models: [{
+        materialized: true, model_config_id: `${id}-gpt`, provider_model_id: 'gpt', display_name: 'GPT-5.6',
+        picker_enabled: true, runtime_available: true, capabilities: ['chat'], image_input: false,
+      }],
+    });
+    mocks.pickerSnapshot.value = {
+      providers: [connection('api', 'OpenAI API'), connection('subscription', 'ChatGPT 订阅')],
+      custom_models: [], unassigned_unadmitted_models: [],
+    };
+    mocks.catalogModels.push({ id: 'subscription-gpt', display_name: 'GPT-5.6' });
+    mount({ task: task({ model_config_id: 'subscription-gpt' }), defaultProjectId: 'p1' });
+    await flush();
+    const trigger = selectTrigger(host, '模型');
+    expect(trigger.textContent?.trim()).toBe('GPT-5.6 · ChatGPT 订阅');
+
+    trigger.click();
+    await flush();
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options.filter(option => option.getAttribute('aria-disabled') === 'true')).toEqual([]);
   });
 });

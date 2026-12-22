@@ -173,7 +173,9 @@ app workflow 组合完成。Renderer 不允许再读取 URL、`catalog_source`
 所有对话模型选择菜单统一使用 `模型供应商`、`自定义模型`
 两个来源分组。输入框快捷菜单、设置中的主模型和辅助对话模型都必须消费同一份
 `ModelPickerSnapshot`：自定义模型直接展开，正式 Provider 按稳定品牌 ID 聚合为“品牌 → 模型”单层子菜单。跨 connection 只有同名模型发生歧义时才加 connection 后缀，最终选择仍保存具体 ModelConfig
-ID，不按名称随机选择 route。模型管理保留具体 ConfiguredProvider
+ID，不按名称随机选择 route。品牌合并与后缀规则只有 `groupPickerModelsByBrand` 一份，设置、输入框、定时任务的菜单都调用它，
+各自只决定列出哪些模型；重名按该菜单实际列出的模型判断，另一条连接被隐藏后不再带后缀。只显示已选模型名称的地方用 `listConversationModelNames`，
+保证与菜单里看到的名称一致。模型管理保留具体 ConfiguredProvider
 connection；同一品牌配置多条 connection 时显示接入方式标签。图片生成模型复用同一 Provider 分组：账号图片模型归对应正式 Provider。Embedding、OCR、转录等其他用途仍消费自己的目录投影。
 
 “模型管理”设置页负责 Provider/模型的选择可见性；开关不删除 credential、endpoint、ModelConfig 或用途绑定。正式 Provider 的未激活目录模型通过公开 activation
