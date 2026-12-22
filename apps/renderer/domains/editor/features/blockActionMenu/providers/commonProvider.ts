@@ -12,7 +12,7 @@
 import type { BlockMenuProvider, BlockMenuContext } from '../types';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { TextSelection } from 'prosemirror-state';
-import { annotationCreateShortcutLabel, remapPastedAnnotations } from '../../Annotation/runtime';
+import { annotationCreateShortcutLabel, remapPastedAnnotations, withCurrentAnnotationQuotes } from '../../Annotation/runtime';
 import {
   BulletListIcon,
   CommentAddIcon,
@@ -103,7 +103,7 @@ const duplicateBlock = (ctx: BlockMenuContext) => {
 
     // 复用粘贴身份重建链路（图片、公式、图表、表格格、文档引用、文献引用与批注），
     // 确保块菜单“创建副本”与剪贴板粘贴同样不会让副本和原块共享节点 ID。
-    let duplicatedSlice = new Slice(Fragment.from(node), 0, 0);
+    let duplicatedSlice = new Slice(Fragment.fromArray([...withCurrentAnnotationQuotes(editor, [node])]), 0, 0);
     editor.view.someProp('transformPasted', (transform) => {
       duplicatedSlice = transform(duplicatedSlice, editor.view, false);
     });

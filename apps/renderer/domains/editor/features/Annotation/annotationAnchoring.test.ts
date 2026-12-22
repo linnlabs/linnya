@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { Editor, type JSONContent } from '@tiptap/core'
+import type { JSONContent } from '@tiptap/core'
+import { Editor } from '@tiptap/vue-3'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { closeHistory } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
@@ -42,6 +43,8 @@ import {
   beginMarkdownDocumentSession, closeMarkdownDocumentSession, loadMarkdownDocumentSession, saveMarkdownDocumentSession, syncMarkdownDocumentSession,
 } from '../document-session'
 import { useRevisionStore } from '../Revision/runtime'
+import { buildBlockMenuContextFromRootBlockId } from '../blockActionMenu/functions/buildBlockMenuContextFromRootBlockId'
+import { commonProvider } from '../blockActionMenu/providers/commonProvider'
 import { readAnnotationAnchors } from './extensions/AnnotationAnchorExtension'
 import { emphasizeAnnotationMarks } from './extensions/annotationMarkPlugin'
 import { readOpenedComments } from './orchestration/editorDocumentComments'
@@ -542,6 +545,12 @@ const replied = (annotation: MarkdownAnnotation, ...contents: string[]): Markdow
   replies: contents.map(content => ({ id: `r-${content}`, content, author: 'User', createdAt: timestamp, meta: { source: 'manual' } })),
 })
 
+function pasteSlice(editor: Editor, clipboard: string): void {
+  const event = new Event('paste')
+  Object.assign(event, { clipboardData: { getData: (type: string) => type === INTERNAL_SLICE_MIME ? clipboard : '' } })
+  expect(handleInternalSlicePaste(editor.view, event as ClipboardEvent)).toBe(true)
+}
+
 describe('编辑器提供的评论', () => {
   it('列出全部讨论，按文字先后排，写明原文还在不在；打字不影响别的段落，没有变化时不更新', async () => {
     const { editor, type, positionOf, remove } = await openDocument(PLAN, {
@@ -619,12 +628,12 @@ describe('编辑器提供的评论', () => {
     expect(bodies()).toEqual(['批注 a', '前一段的', '批注 b/合段后回复', '后一段的'])
   })
 
-  it('删掉整段再撤销，评论跟着回来；整段删除前后写的评论都不丢', async () => {
+  it('删掉整段后评论留在列表最后，撤销跟着回来；整段删除前后写的评论都不丢', async () => {
     const { editor } = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
     await commentsOf().reply('a', '删之前')
     editor.view.dispatch(closeHistory(editor.state.tr).delete(0, editor.state.doc.child(0).nodeSize))
-    expect(bodies()).toEqual([])
     await commentsOf().create({ part: 'b2', quote: null, body: '删之后写在别处' })
+    expect(commentsOf().threads.value.map(thread => [thread.body, thread.anchor])).toEqual([['删之后写在别处', 'current'], ['批注 a', 'deleted']])
     editor.commands.undo()
     expect(bodies()).toEqual(['批注 a/删之前', '删之后写在别处'])
   })
@@ -691,11 +700,7 @@ describe('编辑器提供的评论', () => {
     const { editor } = await openDocument(PLAN, { 0: [replied(on('a', PLAN, 0, '五十万元'), '甲')] })
     const root = editor.state.doc.child(0)
     const clipboard = JSON.stringify({ version: 1, slice: editor.state.doc.slice(0, root.nodeSize).toJSON() })
-    const paste = () => {
-      const event = new Event('paste')
-      Object.assign(event, { clipboardData: { getData: (type: string) => type === INTERNAL_SLICE_MIME ? clipboard : '' }, preventDefault: () => undefined })
-      expect(handleInternalSlicePaste(editor.view, event as ClipboardEvent)).toBe(true)
-    }
+    const paste = () => pasteSlice(editor, clipboard)
     editor.view.dispatch(closeHistory(editor.state.tr).delete(0, root.nodeSize))
     editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)))
     paste()
@@ -704,5 +709,35 @@ describe('编辑器提供的评论', () => {
     const threads = commentsOf().threads.value
     expect(threads.map(thread => thread.body)).toEqual(['批注 a', '批注 a'])
     expect(new Set(threads.flatMap(thread => [thread.id, thread.replies[0].id])).size).toBe(4)
+  })
+
+  it('剪走以后别处改了正文、整篇重装，再粘贴仍是搬动：编号不变，列表里只有一条', async () => {
+    const page = await openDocument(PLAN, { 0: [replied(on('a', PLAN, 0, '五十万元'), '甲')] })
+    const { editor } = page
+    const root = editor.state.doc.child(0)
+    const clipboard = JSON.stringify({ version: 1, slice: editor.state.doc.slice(0, root.nodeSize).toJSON() })
+    editor.view.dispatch(closeHistory(editor.state.tr).delete(0, root.nodeSize))
+    page.setSaved({ versionNumber: 2, content: documentOf([PLAN[0], PLAN[1], '工期改为四个月。'], { 0: [replied(on('a', PLAN, 0, '五十万元'), '甲')] }) })
+    await page.sync()
+    expect(editor.state.doc.childCount).toBe(2)
+    expect(commentsOf().threads.value.map(thread => [thread.id, thread.anchor])).toEqual([['a', 'deleted']])
+
+    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)))
+    pasteSlice(editor, clipboard)
+    expect(commentsOf().threads.value.map(thread => [thread.id, thread.anchor, thread.replies[0].id])).toEqual([['a', 'current', 'r-甲']])
+  })
+
+  it('评论过的文字中间打了字、还没保存就创建副本，副本上的评论也指着现在的字', async () => {
+    const { editor, positionOf, type } = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
+    type('余', positionOf('万元'))
+    const resolved = buildBlockMenuContextFromRootBlockId({ editor, rootBlockId: 'b0' })
+    if (!resolved.ok) throw new Error(resolved.reason)
+    const { context } = resolved
+    const duplicate = (await commonProvider.getItems(context)).find(item => item.id === 'duplicate')
+    await duplicate?.action?.(context)
+    const [first, copy] = commentsOf().threads.value
+    expect(copy.id).not.toBe(first.id)
+    expect([first.anchor, copy.anchor]).toEqual(['current', 'current'])
+    expect([pointed(editor, first.id), pointed(editor, copy.id)]).toEqual(['五十余万元', '五十余万元'])
   })
 })

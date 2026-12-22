@@ -4,7 +4,7 @@ import { readSnapshot } from './openingSnapshot';
 import { MarkdownRevisionSnapshotSchema, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
 import {
-  appendCommittedAnnotations, publishEditorComments, readAddedAnnotations, rebaseKeepingQuotes, withdrawEditorComments,
+  appendCommittedAnnotations, followDocumentVersion, publishEditorComments, readAddedAnnotations, rebaseKeepingQuotes, withdrawEditorComments,
   withDecidedAnnotationQuotes, writeBackAnnotationQuotes,
 } from '../../Annotation/runtime';
 import { readAcceptedDocument, replaceRevisionRoots, useRevisionStore } from '../../Revision/runtime';
@@ -43,7 +43,7 @@ async function installSnapshot(editor: Editor, session: MarkdownDocumentSession,
   if (isCurrent(editor, session)) {
     const aligned = isReload ? alignSelectionAfterProjection(editor.state, previousState) : null;
     if (aligned) editor.view.dispatch(aligned);
-    publishEditorComments(editor, session.documentId, session.saveComments);
+    publishEditorComments(editor, session.documentId, { versionNumber: snapshot.versionNumber, save: session.saveComments });
     session.setDirty(!local.eq(baseline));
     session.onSnapshotInstalled();
     editor.eventBus?.emit('file-content-loaded');
@@ -55,7 +55,12 @@ async function installSnapshot(editor: Editor, session: MarkdownDocumentSession,
 export function beginMarkdownDocumentSession(editor: Editor, documentId: string,
   ports: MarkdownDocumentSessionPorts): MarkdownDocumentSession {
   const session: MarkdownDocumentSession = { documentId, setDirty: ports.setDirty, reportError: ports.reportError,
-    onOperationSucceeded: ports.onOperationSucceeded, saveComments: ports.saveComments,
+    onOperationSucceeded: operation => {
+      // 段落没了的评论不在正文里，跟上别处存的版本后要向后端再读一次；自己存的不用。
+      if (session.snapshot) followDocumentVersion(editor, session.snapshot.versionNumber, operation !== 'refresh');
+      ports.onOperationSucceeded?.(operation);
+    },
+    saveComments: ports.saveComments,
     onSnapshotInstalled: ports.onSnapshotInstalled ?? (() => {}),
     loadBaseline: ports.loadBaseline ?? ((doc, { isReload }) => {
       loadParsedDocumentAtomically(editor, doc, isReload ? {

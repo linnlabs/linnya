@@ -7,7 +7,7 @@
 
 - 这里拥有：一条讨论怎么显示和操作、列表、弹层，以及[每份文档的评论数据和动作](./definitions/documentCommentsController.ts)这一个接口。
 - 文档类型拥有：标记画在哪、点标记时弹层挂在哪、怎么滚到某一处。它们不自己画卡片，也不接触存储。
-- 接口有两种实现，界面不区分：Markdown 由编辑器提供，评论在正文里，还没保存的改动也算数；其他类型读写共用评论表。
+- 接口有两种实现，界面不区分：Markdown 由编辑器提供，评论在正文里，还没保存的改动也算数，段落没了的那几条读写评论表；其他类型都读写共用评论表。
 - 评论卡片是业务组件，不进 `@linnya/renderer-ui`。插件要用时由 Host 提供现成的弹层，不把卡片拆给插件拼。
 
 ## 显示规则
@@ -56,6 +56,7 @@
 - `store/`：仅存于内存的回复与修改草稿暂存（[`commentDraftStore.ts`](./store/commentDraftStore.ts)），以及列表开关与显示方式（只记住显示方式）。
 - `orchestration/`：组件事件到评论接口的落地。
 - `functions/`：纯业务规则——界面权限投影（[`commentPermissions.ts`](./functions/commentPermissions.ts)）、展示排序/摘要/收起（[`commentPresentation.ts`](./functions/commentPresentation.ts)）与按需 Markdown 只读投影（[`commentMarkdown.ts`](./functions/commentMarkdown.ts)）。
+- `infrastructure/`：读写后端评论的请求（[`documentCommentsIpc.ts`](./infrastructure/documentCommentsIpc.ts)），送不到或对不上合同时返回失败码，不抛错。
 - `locales/`：中英文文案表（[`commentMessages.ts`](./locales/commentMessages.ts)），时间统一经 `@app/localization` 的 `useHistoryTime()` 格式化。
 - `styles/`：评论域样式，全部消费 `@linnya/renderer-ui` 语义与功能 token（评论标记使用 `--color-comment*`）。
 - `ui/`：上述四个业务组件及内部辅助子组件（`CommentActionMenu`、`CommentMarkdownBody`）。

@@ -75,6 +75,16 @@ export function toCommentReply(reply: MarkdownAnnotationReply): DocumentCommentR
   };
 }
 
+/** 与 {@link toCommentReply} 相反：把讨论里的回复写成批注里的样子，编辑器和后端共用。 */
+export function toMarkdownAnnotationReply(reply: DocumentCommentReply): MarkdownAnnotationReply {
+  return {
+    id: reply.id,
+    content: reply.body,
+    createdAt: new Date(reply.createdAt).toISOString(),
+    ...writeMarkdownAnnotationAuthor(reply.author),
+  };
+}
+
 /**
  * 批注换算成一条讨论，编辑器和后端共用。现在指不指得到原文由调用方按各自手里的正文判断。
  * 批注没有另存名称和摘录：整段批注的摘录用这一段现在开头的文字，由列出时给。

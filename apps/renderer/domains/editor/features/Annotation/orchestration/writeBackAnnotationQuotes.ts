@@ -22,3 +22,12 @@ export function withDecidedAnnotationQuotes(editor: Editor, baseline: ProseMirro
   const { state } = editor
   return applyQuotes(baseline, readCurrentQuotes(state.doc, readAnnotationAnchors(state), decided))
 }
+
+/**
+ * 复制、创建副本带走的几段。正文改过但还没保存时，批注存着的原文是旧的，换成现在的，
+ * 副本里才找得到那几个字。
+ */
+export function withCurrentAnnotationQuotes(editor: Editor, roots: readonly ProseMirrorNode[]): readonly ProseMirrorNode[] {
+  const copied = editor.schema.topNodeType.create(null, roots)
+  return withDecidedAnnotationQuotes(editor, copied, copied).content.content
+}

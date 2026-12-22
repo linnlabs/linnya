@@ -1,6 +1,6 @@
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
-import type { DocumentCommentQuote } from '@app/schemas'
+import type { DocumentCommentQuote, DocumentCommentThread, MarkdownAnnotation } from '@app/schemas'
 import { EDITOR_EPHEMERAL_TRANSACTION_META } from '../../../core/transactions/editorTransactionMeta'
 import type { AnnotationAnchors, AnnotationDraftAnchor } from '../definitions/annotationAnchor'
 import {
@@ -11,7 +11,9 @@ import {
   updateAnnotationAnchors,
 } from '../functions/annotationAnchors'
 import {
+  carryAnnotationLedger,
   createAnnotationLedger,
+  recordStoredThreads,
   settleAnnotationsAfterHistory,
   updateAnnotationLedger,
   type AnnotationLedger,
@@ -35,9 +37,26 @@ export function readAnnotationAnchors(state: EditorState): AnnotationAnchors {
   return annotationAnchorKey.getState(state) ?? NO_ANCHORS
 }
 
-/** 这份文档打开以来有没有过这条批注；随段落剪走的仍然算有过。 */
-export function hasSeenAnnotation(state: EditorState, id: string): boolean {
-  return annotationLedgerKey.getState(state)?.has(id) ?? false
+/** 这份文档打开以来有过的一条批注，最新的样子和最后所在的段落；随段落剪走、删掉的仍然记着。没有过时返回 null。 */
+export function readKnownAnnotation(
+  state: EditorState, id: string,
+): { readonly blockId: string; readonly annotation: MarkdownAnnotation; readonly removed: boolean } | null {
+  return annotationLedgerKey.getState(state)?.get(id) ?? null
+}
+
+/** 段落没了的评论在评论表里改过以后记进账本，不动正文；没有变化时返回 null。 */
+export function recordStoredAnnotations(
+  state: EditorState, changes: ReadonlyMap<string, DocumentCommentThread | null>,
+): Transaction | null {
+  const ledger = annotationLedgerKey.getState(state)
+  const next = ledger && recordStoredThreads(ledger, changes)
+  return !next || next === ledger ? null : state.tr.setMeta(annotationLedgerKey, next).setMeta('addToHistory', false)
+}
+
+/** 同一份文档重装正文时用：新的编辑器状态接着用原来的账本。 */
+export function carryKnownAnnotations(transaction: Transaction, previousState: EditorState): Transaction {
+  const previous = annotationLedgerKey.getState(previousState)
+  return previous ? transaction.setMeta(annotationLedgerKey, carryAnnotationLedger(previous, transaction.doc)) : transaction
 }
 
 /** 按现在的正文重新记下这条批注说的字；原文已经找不到时返回登记时的那份。 */
@@ -82,9 +101,11 @@ export const AnnotationAnchorExtension = Extension.create({
         key: annotationLedgerKey,
         state: {
           init: (_config, state) => createAnnotationLedger(state.doc),
-          apply: (transaction, ledger, oldState) => (
-            transaction.docChanged ? updateAnnotationLedger(ledger, transaction, oldState.doc) : ledger
-          ),
+          apply: (transaction, ledger, oldState) => {
+            const replaced: AnnotationLedger | undefined = transaction.getMeta(annotationLedgerKey)
+            if (replaced) return replaced
+            return transaction.docChanged ? updateAnnotationLedger(ledger, transaction, oldState.doc) : ledger
+          },
         },
         appendTransaction: (transactions, _oldState, newState) => {
           const ledger = annotationLedgerKey.getState(newState)

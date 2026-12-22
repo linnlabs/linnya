@@ -38,8 +38,9 @@ export function useEditorComments(editor: Readonly<Ref<Editor | null>>): EditorC
     get: () => controller.value?.activeThreadId.value ?? null,
     set: threadId => { if (controller.value) controller.value.activeThreadId.value = threadId },
   })
+  // 段落没了的只在右侧列表里看，正文旁没有它的位置；段落撤销回来就接着打开。
   const activeThread = computed<DocumentCommentThread | null>(() => (
-    controller.value?.threads.value.find(thread => thread.id === activeThreadId.value) ?? null
+    controller.value?.threads.value.find(thread => thread.id === activeThreadId.value && thread.anchor !== 'deleted') ?? null
   ))
   const heldBlockId = computed(() => draft.value?.blockId ?? activeThread.value?.target.part ?? null)
 

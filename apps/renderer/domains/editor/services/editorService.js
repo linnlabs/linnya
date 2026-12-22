@@ -81,7 +81,7 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
       if (operation === 'commit') notificationStore.hide(revisionKey);
     },
     // Agent 和命令行读的是库里的评论，写完就要看得到。和定时保存同一个入口，不会关掉正在编辑的源码框。
-    saveComments: () => void requestSave('auto'),
+    saveComments: () => requestSave('auto'),
     onSnapshotInstalled: () => {
       // 原子安装快照不触发输入 update；接受/拒绝修订和刷新也须同步展示字数。
       scheduleCharacterCount();

@@ -1,11 +1,13 @@
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import { createRootBlockTransition, findNextRootBlock, findPreviousRootBlock, mapSelectionByRootBlock } from '../functions/rootBlockPositions'
+import { carryKnownAnnotations } from '../features/Annotation/runtime'
 import { STREAMING_PLUGIN_KEY } from '../extensions/clipboard/markdown/definitions/streamingPluginKey'
 import { remapStreamingStateAcrossReload } from '../extensions/clipboard/markdown/functions/remapStreamingStateAcrossReload'
 
 /**
  * 同一会话重装快照时接回选区和进行中的写作；首次打开和切换文档不调用。
  * 重装用新的 EditorState 替换正文，不接回的话光标会回到文首，用户接着打的字就落错位置。
+ * 见过哪些批注也要接上：剪走的段落重装后才粘贴时，靠它认出是搬动而不是副本。
  */
 export function prepareEditorStateForDocumentReload(state: EditorState, previousState: EditorState): EditorState {
   const transition = createRootBlockTransition(previousState.doc, state.doc)
@@ -19,7 +21,7 @@ export function prepareEditorStateForDocumentReload(state: EditorState, previous
       state: streaming,
     }))
   }
-  return state.apply(tr)
+  return state.apply(carryKnownAnnotations(tr, previousState))
 }
 
 /**

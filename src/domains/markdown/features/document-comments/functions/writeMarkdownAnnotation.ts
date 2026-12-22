@@ -1,22 +1,12 @@
 import {
   createMarkdownAnnotation,
+  toMarkdownAnnotationReply,
   writeMarkdownAnnotationAuthor,
-  type DocumentCommentReply,
   type MarkdownAnnotation,
-  type MarkdownAnnotationReply,
 } from '@app/schemas';
 import type { StoredCommentThread } from 'src/domains/comments';
 
 export const toIsoTime = (at: number): string => new Date(at).toISOString();
-
-export function toMarkdownAnnotationReply(reply: DocumentCommentReply): MarkdownAnnotationReply {
-  return {
-    id: reply.id,
-    content: reply.body,
-    createdAt: toIsoTime(reply.createdAt),
-    ...writeMarkdownAnnotationAuthor(reply.author),
-  };
-}
 
 export function toMarkdownAnnotation({ id, author, body, createdAt, target }: Pick<
   StoredCommentThread, 'id' | 'author' | 'body' | 'createdAt' | 'target'
