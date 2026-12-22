@@ -57,6 +57,12 @@
       "require": "./dist/color-palette.js",
       "default": "./dist/esm/color-palette.js"
     },
+    "./custom-agents": {
+      "types": "./dist/custom-agents.d.ts",
+      "import": "./dist/esm/custom-agents.js",
+      "require": "./dist/custom-agents.js",
+      "default": "./dist/esm/custom-agents.js"
+    },
     "./scheduled-task-clock": {
       "types": "./dist/scheduled-task-clock.d.ts",
       "import": "./dist/esm/scheduled-task-clock.js",
