@@ -1,3 +1,8 @@
+/* 外壳按内容撑开；长文件名到这个宽度为止，名称在行内省略。 */
+.conversation-reference-suggestion {
+  max-width: 350px;
+}
+
 .conversation-reference-suggestion__empty {
   min-width: 280px;
   padding: var(--space-3);

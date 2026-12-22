@@ -1,6 +1,7 @@
 <template>
   <SuggestionPopup
     ref="popupRef"
+    class="conversation-reference-suggestion"
     :client-rect="clientRect"
   >
     <CustomSelect
