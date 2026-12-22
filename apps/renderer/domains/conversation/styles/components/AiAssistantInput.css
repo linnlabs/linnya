@@ -252,8 +252,8 @@
 }
 
 .ai-assistant-input .input-top-section {
+  /* Tiptap 已自行滚动和裁切。透明上栏保留圆角命中区域，避免重复裁切让光标闪烁持续触发圆角合成。 */
   padding: var(--space-3) var(--space-4) 0;
-  overflow: hidden; /* 确保编辑器内容不溢出 */
   border-radius: var(--ai-assistant-input-radius) var(--ai-assistant-input-radius) 0 0;
   corner-shape: var(--conversation-footer-surface-corner-shape);
 }
