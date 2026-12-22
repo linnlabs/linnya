@@ -65,6 +65,8 @@ Citation 窗口只接收实际取得的正文，不包含截断提示。正文�
 `getDocument()` 读不出时按两类抛 `MarkdownDocumentContentError`：正文不是合法 JSON 为 `unreadable`，能解析但不符合格式为 `invalid_format`。它只影响这一篇，目录与其他文档照常可用；读取 IPC 把它投影成对应的用户消息键，编辑器据此说明原因，不显示成空文档。真实数据库夹具见 `app-hosts/linnya/adapters/document-editor/__tests__/damagedDocumentIsolation.integration.test.ts`。
 早期把原文存进 `baseBlock.attrs.rawMarkdownSource` 的占位正文不是合法属性，按旧格式拒绝加载；新建文档始终先编译为结构化 JSON 再提交。
 
+Markdown 导入的同步和异步入口共用一次转换内的块身份分配。根块、普通内容、表格单元格与行内公式共用同一集合，先保留文中图片引用指向的身份，再为新节点分配未占用的短 ID。重复使用同一图片来源时仍由图片写入规划决定出现位置，不能在转换时改掉来源。集合不跨请求保存，也不在打开旧文档时重排 ID。
+
 Markdown 导入结果必须经过这份校验。pending 单块和文档级 Accept/Reject 在事务内合并完成后，也必须先校验最终完整 `docJson`，再保存版本并清理 pending；校验失败时正文和 pending 均保持不变。新增可持久化语义时，必须同时更新 schema、序列化/物化能力和生产 Editor conformance fixture，禁止让调用方自行猜测或静默降级。
 
 文档版本的 `char_count`（项目概览总字数与编辑器字数共用）由 `@linnya/markdown-document-core/document-text-units` 的 `countDocumentTextUnits` 统一计算，最终复用 `@app/schemas` 的 `countTextUnitsZhEn`；具体节点口径见 [Markdown document core](../../../packages/markdown-document-core/README.md#文档字数口径)。已存版本的旧 `char_count` 不做迁移，下一次保存时自然更新；这与 VFS 文本回执的 `text_metrics` 字符/汉字投影是不同用途。
