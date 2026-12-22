@@ -8,7 +8,7 @@ export interface RunCardsRequest {
 
 export interface RunCardsPort<TCard> {
   list(request: RunCardsRequest): Promise<readonly TCard[]>;
-  act(card: TCard, actionId: string): Promise<void>;
+  act(card: TCard, actionId: string, request: RunCardsRequest): Promise<void>;
   /** 数据有变化时回调，用于刷新卡片；返回取消订阅。 */
   watch(onChange: () => void): () => void;
 }
@@ -59,9 +59,12 @@ export function useRunCards<TCard>(input: {
   return {
     cards: computed(() => (input.enabled.value ? entry.value?.value ?? [] : [])),
     async act(card, actionId) {
-      if (!input.port) return;
+      if (!input.port || !input.conversationId) return;
       try {
-        await input.port.act(card, actionId);
+        await input.port.act(card, actionId, {
+          conversationId: input.conversationId,
+          rootRunIds: [...input.rootRunIds.value],
+        });
       } catch (error: unknown) {
         console.warn(`[${input.label}] 卡片操作失败`, { actionId, error });
       }

@@ -36,6 +36,6 @@ tail 首行固定 42px。主时间线（`showsRunDocumentChanges`）在本轮结
 
 回答的复制与另存只读回答消息的源 Markdown，不读画布上已渲染的 DOM，所以画布不为它们保留任何渲染宿主。行操作通过 `ui/tools/knowledge/clipboard/index.ts` 的窄公开出口消费这项能力，不依赖该 feature 内部目录。
 
-折叠行在“已工作 x 分 x 秒”右侧、运行中状态行在时长右侧，都通过 `features/turn-work-fold` 的 `TurnWorkFoldAgents` 显示本轮帮忙的用户 Agent（头像 16 + 名字，最多 3 个，超出显示“等 N 个”）。数据由 `projectTurnWorkFoldAgents` 从本轮消息派生，画布与状态行不各自存一份。
+折叠行在“已工作 x 分 x 秒”右侧、运行中状态行在时长右侧，都通过 `features/turn-work-fold` 的 `TurnWorkFoldAgents` 显示本轮帮忙的用户 Agent（头像 16 + 名字，最多 3 个，超出显示“等 N 个”）。历史窗口收起时，折叠行的数据优先用后端随窗口带回的 `turn_agents`，没有时才由 `projectTurnWorkFoldAgents` 从本轮消息派生；运行中状态行从本轮消息派生。画布与状态行不各自存一份。
 
 反馈的寿命跟随发起操作的消息行。复制和转存分别使用 [Renderer UI](../../../../../../packages/renderer-ui/README.md#通知展示) 的 `useCopyFeedback` 和 `useActionFeedback`，防止虚拟行被回收后，迟到的异步结果重启计时。

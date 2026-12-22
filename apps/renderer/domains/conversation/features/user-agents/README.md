@@ -7,4 +7,4 @@
 - `functions/findUserAgent.ts`：按编号优先、只有名字时按名字查；已删除时统一返回名字、默认文字头像与 `gray` 颜色。
 - `ui/UserAgentIdentity.vue`：20px `EntityAvatar`、名字与说明同一行，放不下只省略说明。
 
-端口实现位于 `apps/renderer/app/workflows/user-agent-directory/`，读取 custom-agents store；App 启动时由 `startCustomAgentsAppLifecycle` 常驻加载列表。
+端口实现位于 `apps/renderer/app/workflows/user-agent-directory/`，读取 custom-agents store；App 启动时由 `startCustomAgentsLifecycle` 常驻加载列表。

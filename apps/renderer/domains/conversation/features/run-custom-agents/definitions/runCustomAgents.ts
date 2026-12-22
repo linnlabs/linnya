@@ -27,7 +27,7 @@ export interface RunCustomAgentsRequest {
 
 export interface RunCustomAgentsPort {
   list(request: RunCustomAgentsRequest): Promise<readonly RunCustomAgentCard[]>;
-  act(card: RunCustomAgentCard, actionId: string): Promise<void>;
+  act(card: RunCustomAgentCard, actionId: string, request: RunCustomAgentsRequest): Promise<void>;
   /** Agent 有变化时回调，用于刷新卡片；返回取消订阅。 */
   watch(onChange: () => void): () => void;
 }

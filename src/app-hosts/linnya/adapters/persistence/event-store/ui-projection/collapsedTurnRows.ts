@@ -18,7 +18,7 @@ interface SortSeqRow {
 }
 
 /** 一轮在 sort_seq 上的开区间：开启它的用户消息之后、下一轮的用户消息之前。 */
-interface CollapsedTurn {
+export interface FoldableTurn {
   readonly userMessageId: string;
   readonly afterSeq: number;
   readonly beforeSeq: number;
@@ -29,13 +29,13 @@ export interface WindowRowFilter {
   readonly sql: string;
   readonly params: readonly unknown[];
   /**
-   * 符合收起条件的轮次（开启它的用户消息 ID → 它的 sort_seq），包括界面要求完整读取的那些：
-   * 界面靠它知道一轮可以收起，即使这一轮的最终回答或过程行不在当前窗口里。
+   * 符合收起条件的轮次及其区间，包括界面要求完整读取的那些：
+   * 界面靠它知道一轮可以收起，即使这一轮的最终回答或过程行不在当前窗口里；区间也用于归属这一轮的 Agent。
    */
-  readonly foldableTurns: ReadonlyMap<string, number>;
+  readonly foldableTurns: readonly FoldableTurn[];
 }
 
-const UNFILTERED: WindowRowFilter = { sql: VISIBLE_ROW_SQL, params: [], foldableTurns: new Map() };
+const UNFILTERED: WindowRowFilter = { sql: VISIBLE_ROW_SQL, params: [], foldableTurns: [] };
 
 /**
  * 算出哪些轮次被收起，并给出跳过其中过程行的过滤条件。
@@ -74,7 +74,7 @@ export function buildWindowRowFilter(
     LIMIT 1
   `);
   const fullTurnIds = new Set(scope.fullTurnIds);
-  const foldable: CollapsedTurn[] = [];
+  const foldable: FoldableTurn[] = [];
   roots.forEach((root, index) => {
     if (root.outcome !== 'completed') return;
     const beforeSeq = roots[index + 1]?.sort_seq ?? Number.MAX_SAFE_INTEGER;
@@ -82,7 +82,7 @@ export function buildWindowRowFilter(
     if (!hasProcessRow.get(conversationId, root.sort_seq, beforeSeq, ...processRow.params)) return;
     foldable.push({ userMessageId: root.message_id, afterSeq: root.sort_seq, beforeSeq });
   });
-  const foldableTurns = new Map(foldable.map(turn => [turn.userMessageId, turn.afterSeq] as const));
+  const foldableTurns = foldable;
   const collapsed = foldable.filter(turn => !fullTurnIds.has(turn.userMessageId));
   if (collapsed.length === 0) return { ...UNFILTERED, foldableTurns };
 

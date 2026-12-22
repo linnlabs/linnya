@@ -100,6 +100,19 @@ export const ConversationUiWindowLeadingTurnSchema = z.object({
 }).strict();
 export type ConversationUiWindowLeadingTurn = z.infer<typeof ConversationUiWindowLeadingTurnSchema>;
 
+/** 一轮里真正派出去帮忙的用户 Agent；同一编号按出现顺序只留一次。 */
+export const ConversationUiWindowTurnAgentSchema = z.object({
+  agent_id: z.string().trim().min(1),
+  name: z.string().trim().min(1),
+}).strict();
+export type ConversationUiWindowTurnAgent = z.infer<typeof ConversationUiWindowTurnAgentSchema>;
+
+export const ConversationUiWindowTurnAgentsSchema = z.object({
+  user_message_id: ConversationMessageIdSchema,
+  agents: z.array(ConversationUiWindowTurnAgentSchema),
+}).strict();
+export type ConversationUiWindowTurnAgents = z.infer<typeof ConversationUiWindowTurnAgentsSchema>;
+
 
 /** 从通用运行事实显式挑选产品 read model 字段，避免把 LinnKit 内部字段持久化到 Conversation。 */
 export function projectConversationContextUsage(

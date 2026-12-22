@@ -43,6 +43,7 @@
           :has-more-after="messageWindowHasMoreAfter"
           :leading-turn="messageWindowLeadingTurn"
           :foldable-turn-ids="messageWindowFoldableTurnIds"
+          :turn-agents="messageWindowTurnAgents"
           :message-window-status="messageWindowStatus"
           :message-window-loading-mode="messageWindowLoadingMode"
           :is-window-navigating="isWindowNavigating"
@@ -301,6 +302,9 @@ const messageWindowLeadingTurn = computed(() => (
 ));
 const messageWindowFoldableTurnIds = computed(() => (
   messageWindowStore.conversationId === assistantStore.activeConversationId ? messageWindowStore.foldableTurnIds : []
+));
+const messageWindowTurnAgents = computed(() => (
+  messageWindowStore.conversationId === assistantStore.activeConversationId ? messageWindowStore.turnAgents : []
 ));
 const messageWindowHasMoreAfter = computed(() => (
   messageWindowStore.conversationId === assistantStore.activeConversationId && messageWindowStore.hasMoreAfter

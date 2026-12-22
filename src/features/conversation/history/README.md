@@ -20,7 +20,7 @@ src/features/conversation/history/
 
 ## 查询与投影
 
-HistoryService 从 EventStore 的窄接口读取分页和元数据，统一转换为 HTTP 字段。窗口、轮次和子运行轨迹由同一连接绑定的 `createSqliteUiMessagesReader` 读取。Flow 在自己的端口中按前台范围分页读取事件，运行写入直接绑定同一 EventStore，不经过 HTTP 历史服务。已取消的会话 `mode` 不再出现在列表或 metadata HTTP 合同里；存储中旧 metadata 的该键保持原样。
+HistoryService 从 EventStore 的窄接口读取分页和元数据，统一转换为 HTTP 字段。窗口、轮次和子运行轨迹由同一连接绑定的 `createSqliteUiMessagesReader` 读取。按收起读取的窗口响应除 `foldable_turn_ids` 外，可带这些轮次里真正派出去的用户 Agent（`turn_agents`）；没有时不带字段。Flow 在自己的端口中按前台范围分页读取事件，运行写入直接绑定同一 EventStore，不经过 HTTP 历史服务。已取消的会话 `mode` 不再出现在列表或 metadata HTTP 合同里；存储中旧 metadata 的该键保持原样。
 
 ## 删除边界
 

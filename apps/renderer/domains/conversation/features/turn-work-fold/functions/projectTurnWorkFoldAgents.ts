@@ -12,13 +12,7 @@ export interface TurnWorkFoldAgentsSummary {
 
 const MAX_VISIBLE_AGENTS = 3;
 
-/**
- * 从这一轮的消息里提取帮忙的用户 Agent：先按消息顺序收集点名与子任务调用，再按编号/名字去重。
- * 不改写消息、不新增存储；折叠收起与运行中状态行共用这份展示数据。
- */
-export function projectTurnWorkFoldAgents(
-  messages: readonly BaseMessage[],
-): TurnWorkFoldAgentsSummary {
+function summarize(agents: readonly ConversationTurnWorkFoldAgent[]): TurnWorkFoldAgentsSummary {
   const all: ConversationTurnWorkFoldAgent[] = [];
   const seenIds = new Set<string>();
   const seenNames = new Set<string>();
@@ -32,27 +26,49 @@ export function projectTurnWorkFoldAgents(
     all.push({ agentId, name: trimmedName });
   }
 
-  for (const message of messages) {
-    if (message.type === 'user_input') {
-      for (const agent of message.metadata?.mentioned_agents ?? []) {
-        add(agent.agent_id, agent.name);
-      }
-      continue;
-    }
-    if (message.type !== 'tool_calls' || message.metadata.tool_name !== 'subagent') continue;
-    const args = SubagentPresentationArgsSchema.safeParse(message.metadata.args);
-    const result = message.metadata.status === 'success'
-      ? SubagentResultSchema.safeParse({ data: message.metadata.data, observation: message.content })
-      : null;
-    if (result?.success && result.data.data.agent) {
-      add(result.data.data.agent.id, result.data.data.agent.name);
-      continue;
-    }
-    if (args.success && args.data.agent_name) add(null, args.data.agent_name);
-  }
-
+  for (const agent of agents) add(agent.agentId, agent.name);
   return {
     visible: all.slice(0, MAX_VISIBLE_AGENTS),
     totalCount: all.length,
   };
+}
+
+/**
+ * 从这一轮的消息里提取真正派出去帮忙的用户 Agent：运行中的子任务用参数里的名字，
+ * 成功的用结果里的 Agent 身份；用户只是 @ 了、没派出去或没派成的都不算。
+ * 不改写消息、不新增存储；折叠收起与运行中状态行共用这份展示数据。
+ */
+export function projectTurnWorkFoldAgents(
+  messages: readonly BaseMessage[],
+): TurnWorkFoldAgentsSummary {
+  const all: ConversationTurnWorkFoldAgent[] = [];
+  for (const message of messages) {
+    if (message.type !== 'tool_calls' || message.metadata.tool_name !== 'subagent') continue;
+    if (message.metadata.status === 'success') {
+      const result = SubagentResultSchema.safeParse({
+        data: message.metadata.data,
+        observation: message.content,
+      });
+      if (result.success && result.data.data.agent) {
+        all.push({
+          agentId: result.data.data.agent.id,
+          name: result.data.data.agent.name,
+        });
+      }
+      continue;
+    }
+    if (message.metadata.status !== 'loading') continue;
+    const args = SubagentPresentationArgsSchema.safeParse(message.metadata.args);
+    if (args.success && args.data.agent_name) {
+      all.push({ agentId: null, name: args.data.agent_name });
+    }
+  }
+  return summarize(all);
+}
+
+/** 后端随窗口带回的 Agent 列表也走同一套去重与最多 3 个的展示规则。 */
+export function summarizeTurnWorkFoldAgents(
+  agents: readonly ConversationTurnWorkFoldAgent[],
+): TurnWorkFoldAgentsSummary {
+  return summarize(agents);
 }

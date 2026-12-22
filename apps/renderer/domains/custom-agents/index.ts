@@ -55,7 +55,6 @@ export {
   type SaveCustomAgentRequest,
 } from './orchestration/customAgentEditorFlow';
 export { refreshCustomAgents } from './orchestration/refreshCustomAgents';
-export { startCustomAgentsAppLifecycle } from './orchestration/startCustomAgentsAppLifecycle';
 export { startCustomAgentsLifecycle } from './orchestration/startCustomAgentsLifecycle';
 export {
   useCustomAgentDeleteFlow,

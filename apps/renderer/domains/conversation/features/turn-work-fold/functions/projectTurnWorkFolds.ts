@@ -2,12 +2,16 @@ import type { ConversationAgentWork, ConversationUiWindowLeadingTurn } from '@ap
 import type { BaseMessage, ToolCallMessage } from '../../../types';
 import type {
   ConversationMessageVisualRow,
+  ConversationTurnWorkFoldAgent,
   ConversationTurnWorkFoldVisualRow,
   ConversationVisualRow,
 } from '../../../ui/messageCanvas';
 import { isTurnRootUserMessage } from '../../../functions/isTurnRootUserMessage';
 import { readConversationMessageRunId } from '../../../functions/readConversationMessageRunId';
-import { projectTurnWorkFoldAgents } from './projectTurnWorkFoldAgents';
+import {
+  projectTurnWorkFoldAgents,
+  summarizeTurnWorkFoldAgents,
+} from './projectTurnWorkFoldAgents';
 
 export interface TurnWorkFoldProjectionInput {
   readonly rows: readonly ConversationMessageVisualRow[];
@@ -20,6 +24,8 @@ export interface TurnWorkFoldProjectionInput {
    * （收起时过程行不加载；点开一轮几百步的运行时窗口装不到它的最终回答），这时以它为准。
    */
   readonly foldableTurnIds?: ReadonlySet<string>;
+  /** 后端随窗口带回的每轮帮忙 Agent；有就用它，没有（刚跑完还没重载）才从行里推。 */
+  readonly turnAgents?: ReadonlyMap<string, readonly ConversationTurnWorkFoldAgent[]>;
   /** 仍在进行（含等回答、已暂停）的运行；它们的轮次保持透明，不折叠。 */
   readonly busyRunIds: ReadonlySet<string>;
   readonly isExpanded: (rootUserMessageId: string) => boolean;
@@ -98,7 +104,10 @@ function appendSpan(
     return;
   }
   const expanded = input.isExpanded(span.rootUserMessageId);
-  const agentSummary = projectTurnWorkFoldAgents(rows.map(row => row.payload));
+  const backendAgents = input.turnAgents?.get(span.rootUserMessageId);
+  const agentSummary = backendAgents
+    ? summarizeTurnWorkFoldAgents(backendAgents)
+    : projectTurnWorkFoldAgents(rows.map(row => row.payload));
   const fold: ConversationTurnWorkFoldVisualRow = {
     key: `work-fold_${span.rootUserMessageId}`,
     kind: 'turn-work-fold',

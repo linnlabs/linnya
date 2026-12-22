@@ -88,7 +88,11 @@ import {
 import { MESSAGE_ENTRY_ANIMATION_PORT_KEY } from '../definitions/messageEntryAnimation';
 import { CONVERSATION_RENDER_SCOPE_KEY } from '../definitions/conversationRenderScope';
 import { CONVERSATION_RENDER_SCHEDULING_PORT_KEY } from '../definitions/conversationRenderScheduling';
-import type { ConversationUiWindowLeadingTurn, ConversationVisualTurnId } from '@app/schemas';
+import type {
+  ConversationUiWindowLeadingTurn,
+  ConversationUiWindowTurnAgents,
+  ConversationVisualTurnId,
+} from '@app/schemas';
 import { useRunStatusRow } from '../shared/execution-presentation';
 import { useTurnWorkFoldRows } from '../features/turn-work-fold';
 import { readToolMessageActivity, readToolMessageStatusFacts } from './tools/registry';
@@ -114,6 +118,8 @@ interface Props {
   leadingTurn?: ConversationUiWindowLeadingTurn | null;
   /** 后端判定可收起的轮次；没点开的那些，过程行不在历史窗口里。 */
   foldableTurnIds?: readonly string[];
+  /** 被收起轮次里真正派出去帮忙的用户 Agent；刚跑完还没重载时为空，由行里推。 */
+  turnAgents?: readonly ConversationUiWindowTurnAgents[];
   messageWindowStatus?: MessageWindowStatus;
   messageWindowLoadingMode?: MessageWindowLoadMode | null;
   isWindowNavigating?: boolean;
@@ -129,6 +135,7 @@ const props = withDefaults(defineProps<Props>(), {
   hasMoreAfter: false,
   leadingTurn: null,
   foldableTurnIds: () => [],
+  turnAgents: () => [],
   messageWindowStatus: 'idle',
   messageWindowLoadingMode: null,
   isWindowNavigating: false,
@@ -249,6 +256,7 @@ const turnWorkFold = useTurnWorkFoldRows({
   rows: visualRows,
   leadingTurn: () => props.leadingTurn,
   foldableTurnIds: () => props.foldableTurnIds,
+  turnAgents: () => props.turnAgents,
   foldRowEstimatedHeight: () => estimationRegistry.message.min,
   isDeliverableTool: message => readToolMessageActivity(message) === 'image',
 });

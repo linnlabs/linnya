@@ -10,9 +10,11 @@ import {
 import { useModelCatalogReadModel } from '@/domains/model-configuration';
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store';
 import { useNotificationStore } from '@/app/notification';
+import { useNavigationScope } from '@/app/navigation';
 import type {
   RunCustomAgentCard,
   RunCustomAgentsPort,
+  RunCustomAgentsRequest,
 } from '@/domains/conversation/features/run-custom-agents';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import { formatRunCustomAgentChangedFields } from '../functions/formatRunCustomAgentChangedFields';
@@ -22,19 +24,11 @@ import { resolveRunCustomAgentUndoNotice } from '../functions/resolveRunCustomAg
 const VIEW = 'view';
 const UNDO = 'undo';
 
-interface RunCustomAgentScope {
-  readonly conversationId: string;
-  readonly rootRunIds: readonly string[];
-}
-
 /**
  * 回答末尾“这一轮改了哪些 Agent”的跨域编排：读 App Server 记录的一轮改动，
  * 新建卡片再用 customAgentsClient.get 取说明、项目、模型、权限和技能；查看与撤销都走既有入口。
  */
 export function createRunCustomAgentsPort(): RunCustomAgentsPort {
-  const scopes = new Map<string, RunCustomAgentScope>();
-  const projectByAgent = new Map<string, string | null>();
-
   function deletedCard(
     item: ConversationRunCustomAgent,
     message: CustomAgentMessageResolver,
@@ -53,15 +47,12 @@ export function createRunCustomAgentsPort(): RunCustomAgentsPort {
 
   async function toCard(
     item: ConversationRunCustomAgent,
-    scope: RunCustomAgentScope,
     message: CustomAgentMessageResolver,
   ): Promise<RunCustomAgentCard> {
-    scopes.set(item.agent_id, scope);
     if (item.deleted) return deletedCard(item, message);
     const detailResult = await customAgentsClient.get({ id: item.agent_id });
     if (detailResult.status !== 'ok') return deletedCard(item, message);
     const definition = detailResult.agent.definition;
-    projectByAgent.set(item.agent_id, definition.projectIds[0] ?? null);
 
     const actions: RunCustomAgentCard['actions'] = [
       { id: VIEW, label: message('customAgents.card.view'), variant: 'secondary' },
@@ -87,8 +78,7 @@ export function createRunCustomAgentsPort(): RunCustomAgentsPort {
     const projectNames = new Map(projects.projects.map(project => [project.id, project.name] as const));
     const model = definition.model;
     const modelName = model.kind === 'fixed'
-      ? modelCatalog.models.value.find(item => item.id === model.modelConfigId)?.display_name
-        ?? model.modelConfigId
+      ? modelCatalog.models.value.find(item => item.id === model.modelConfigId)?.display_name ?? null
       : null;
     return {
       agentId: item.agent_id,
@@ -99,7 +89,7 @@ export function createRunCustomAgentsPort(): RunCustomAgentsPort {
       summary: definition.description,
       detail: formatRunCustomAgentDetailLine({
         projectIds: definition.projectIds,
-        resolveProjectName: projectId => projectNames.get(projectId) ?? projectId,
+        resolveProjectName: projectId => projectNames.get(projectId) ?? null,
         model,
         modelName,
         permissionCap: definition.permissionCap,
@@ -109,14 +99,16 @@ export function createRunCustomAgentsPort(): RunCustomAgentsPort {
     };
   }
 
-  async function undo(card: RunCustomAgentCard, message: CustomAgentMessageResolver): Promise<void> {
-    const scope = scopes.get(card.agentId);
-    if (!scope) return;
+  async function undo(
+    card: RunCustomAgentCard,
+    request: RunCustomAgentsRequest,
+    message: CustomAgentMessageResolver,
+  ): Promise<void> {
     const notifications = useNotificationStore();
     try {
       const result = await customAgentsClient.undoConversationRunChange({
-        conversation_id: scope.conversationId,
-        root_run_ids: [...scope.rootRunIds],
+        conversation_id: request.conversationId,
+        root_run_ids: [...request.rootRunIds],
         agent_id: card.agentId,
       });
       const notice = resolveRunCustomAgentUndoNotice(result, card.name, message);
@@ -138,23 +130,19 @@ export function createRunCustomAgentsPort(): RunCustomAgentsPort {
         root_run_ids: [...request.rootRunIds],
       });
       const { customAgentMessage } = useCustomAgentLocalization();
-      const scope = {
-        conversationId: request.conversationId,
-        rootRunIds: [...request.rootRunIds],
-      };
-      return Promise.all(result.agents.map(item => toCard(item, scope, customAgentMessage)));
+      return Promise.all(result.agents.map(item => toCard(item, customAgentMessage)));
     },
-    async act(card, actionId) {
+    async act(card, actionId, request) {
       if (actionId === VIEW) {
         await getWorkspaceNavigationPort().openCustomAgents({
-          projectId: projectByAgent.get(card.agentId) ?? null,
+          projectId: useNavigationScope().currentProjectId,
           agentId: card.agentId,
         });
         return;
       }
       if (actionId === UNDO) {
         const { customAgentMessage } = useCustomAgentLocalization();
-        await undo(card, customAgentMessage);
+        await undo(card, request, customAgentMessage);
       }
     },
     watch(onChange) {

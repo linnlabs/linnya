@@ -1500,6 +1500,39 @@ describe('长运行：窗口之前最近的一轮跟着窗口移动', () => {
   });
 });
 
+describe('收起轮次带回的 Agent 列表', () => {
+  beforeEach(() => setActivePinia(createPinia()));
+
+  it('DTO 校验并随窗口快照合并；非法形状拒绝', async () => {
+    const store = useMessageWindowStore();
+    const tail = createWindowDto([createMessageDto({ message_id: 'answer-1', sort_seq: 2 })], {
+      foldable_turn_ids: ['user-1'],
+      turn_agents: [{ user_message_id: 'user-1', agents: [{ agent_id: 'custom:review-1', name: '审稿' }] }],
+    });
+    expect(() => readUiMessagesWindowDto({
+      ...tail,
+      turn_agents: [{ user_message_id: 'user-1', agents: [{ agent_id: '', name: '审稿' }] }],
+    })).toThrow();
+    await loadTail('conv-window', {}, {
+      store,
+      api: createApi({ tail: readUiMessagesWindowDto(tail) }),
+      readLiveMessages: readNoLiveMessages,
+    });
+    expect(store.turnAgents).toEqual(tail.turn_agents);
+
+    const before = createWindowDto([createMessageDto({ message_id: 'user-1', sort_seq: 1, role: 'user', message_type: 'user_input', payload: null })], {
+      foldable_turn_ids: ['user-1'],
+      turn_agents: [{ user_message_id: 'user-1', agents: [{ agent_id: 'custom:review-1', name: '审稿' }] }],
+    });
+    expect(await loadBefore('conv-window', 2, {}, {
+      store,
+      api: createApi({ before }),
+      readLiveMessages: readNoLiveMessages,
+    })).toBe('prepended');
+    expect(store.turnAgents).toEqual(tail.turn_agents);
+  });
+});
+
 describe('tail navigation', () => {
   beforeEach(() => setActivePinia(createPinia()));
 

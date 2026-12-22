@@ -20,7 +20,7 @@ const PROJECT_NAMES: Readonly<Record<string, string>> = {
   'p-release': '新品发布',
   'p-whitepaper': '品牌白皮书',
 };
-const resolveProjectName = (projectId: string): string => PROJECT_NAMES[projectId] ?? projectId;
+const resolveProjectName = (projectId: string): string | null => PROJECT_NAMES[projectId] ?? null;
 const DEFINITION: CustomAgentDefinition = {
   name: '审稿',
   description: '给文章挑毛病',
@@ -86,6 +86,34 @@ describe('formatRunCustomAgentDetailLine', () => {
       permissionCap: 'inherit',
       skills: { mode: 'none' },
     }, message)).toBe('所有项目 · 模型：GPT-5 · 权限：跟随对话 · 不用技能');
+  });
+
+  it('项目名查不到时不显示编号；全部查不到时省略整段且不留多余分隔点', () => {
+    expect(formatRunCustomAgentDetailLine({
+      projectIds: ['p-release', 'p-missing'],
+      resolveProjectName,
+      model: { kind: 'inherit' },
+      permissionCap: 'inherit',
+      skills: { mode: 'all' },
+    }, message)).toBe('新品发布 · 跟随对话的模型和权限 · 用全部技能');
+    expect(formatRunCustomAgentDetailLine({
+      projectIds: ['p-missing', 'p-gone'],
+      resolveProjectName,
+      model: { kind: 'inherit' },
+      permissionCap: 'inherit',
+      skills: { mode: 'all' },
+    }, message)).toBe('跟随对话的模型和权限 · 用全部技能');
+  });
+
+  it('模型名查不到时不显示编号，写模型已不可用', () => {
+    expect(formatRunCustomAgentDetailLine({
+      projectIds: [],
+      resolveProjectName,
+      model: { kind: 'fixed', modelConfigId: 'model-missing' },
+      modelName: null,
+      permissionCap: 'inherit',
+      skills: { mode: 'none' },
+    }, message)).toBe('所有项目 · 模型：已不可用 · 权限：跟随对话 · 不用技能');
   });
 });
 

@@ -1008,3 +1008,104 @@ describe('按收起的轮次读取窗口', () => {
     }
   });
 });
+
+
+describe('收起轮次带回帮忙的用户 Agent', () => {
+  const scope = { fullTurnIds: [], keptToolNames: [] };
+
+  function setPayload(db: Database.Database, messageId: string, payload: unknown): void {
+    db.prepare('UPDATE conversation_ui_messages SET payload_json = ? WHERE message_id = ?')
+      .run(JSON.stringify(payload), messageId);
+  }
+
+  function seedTool(
+    db: Database.Database,
+    conversationId: string,
+    messageId: string,
+    sortSeq: number,
+    toolName: string,
+    data: unknown,
+  ): void {
+    seedMessage(db, conversationId, { messageId, sortSeq, messageType: 'tool_calls' });
+    setPayload(db, messageId, {
+      tool_call_id: `call-${messageId}`, tool_name: toolName, status: 'success', phase: 'complete',
+      data, started_at: sortSeq * 100 - 10, completed_at: sortSeq * 100,
+    });
+  }
+
+  function seedConversationWithAgents(db: Database.Database, conversationId: string): void {
+    seedConversation(db, conversationId);
+    seedProjectionState(db, conversationId, 'ready', 1);
+    seedMessage(db, conversationId, { messageId: 'user-1', sortSeq: 1, messageType: 'user_input' });
+    setPayload(db, 'user-1', { agent_work: { duration_ms: 900, ended_at: 300, outcome: 'completed' } });
+    seedTool(db, conversationId, 'tool-other', 2, 'shell', { ok: true });
+    seedMessage(db, conversationId, { messageId: 'answer-1', sortSeq: 3 });
+
+    seedMessage(db, conversationId, { messageId: 'user-2', sortSeq: 4, messageType: 'user_input' });
+    setPayload(db, 'user-2', { agent_work: { duration_ms: 2_000, ended_at: 900, outcome: 'completed' } });
+    seedTool(db, conversationId, 'subagent-1', 5, 'subagent', {
+      description: '审稿', subagent_type: 'custom_agent', agent: { id: 'custom:review-1', name: '审稿' },
+      model_id: 'model-1', subrun_ids: ['sub-1'], status: 'completed', final_answer: '完成', artifacts: [],
+    });
+    seedTool(db, conversationId, 'subagent-duplicate', 6, 'subagent', {
+      description: '再审', subagent_type: 'custom_agent', agent: { id: 'custom:review-1', name: '审稿' },
+      model_id: 'model-1', subrun_ids: ['sub-2'], status: 'completed', final_answer: '完成', artifacts: [],
+    });
+    seedTool(db, conversationId, 'subagent-builtin', 7, 'subagent', {
+      description: '内置', subagent_type: 'general', model_id: 'model-1',
+      subrun_ids: ['sub-3'], status: 'completed', final_answer: '完成', artifacts: [],
+    });
+    seedMessage(db, conversationId, { messageId: 'answer-2', sortSeq: 8 });
+  }
+
+  it('收起的一轮带回真正派出去的用户 Agent，同一编号只留一次，内置子任务不算', () => {
+    const db = createDb();
+    try {
+      seedConversationWithAgents(db, 'agents');
+      const tail = readTail(db, 'agents', 80, scope);
+      if (tail.status !== 'ready') throw new Error('expected ready window');
+      expect(tail.foldable_turn_ids).toEqual(['user-1', 'user-2']);
+      expect(tail.turn_agents).toEqual([
+        { user_message_id: 'user-2', agents: [{ agent_id: 'custom:review-1', name: '审稿' }] },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('没有 Agent 帮忙时不带 turn_agents 字段', () => {
+    const db = createDb();
+    try {
+      seedConversation(db, 'plain');
+      seedProjectionState(db, 'plain', 'ready', 1);
+      seedMessage(db, 'plain', { messageId: 'user-1', sortSeq: 1, messageType: 'user_input' });
+      setPayload(db, 'user-1', { agent_work: { duration_ms: 900, ended_at: 300, outcome: 'completed' } });
+      seedTool(db, 'plain', 'tool-1', 2, 'shell', { ok: true });
+      seedMessage(db, 'plain', { messageId: 'answer-1', sortSeq: 3 });
+
+      const tail = readTail(db, 'plain', 80, scope);
+      if (tail.status !== 'ready') throw new Error('expected ready window');
+      expect(tail.foldable_turn_ids).toEqual(['user-1']);
+      expect('turn_agents' in tail).toBe(false);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('窗口从一轮中段开始时，开头所属的那一轮也带回 Agent', () => {
+    const db = createDb();
+    try {
+      seedConversationWithAgents(db, 'agents');
+      const tail = readTail(db, 'agents', 1, scope);
+      if (tail.status !== 'ready') throw new Error('expected ready window');
+      expect(tail.messages.map(message => message.message_id)).toEqual(['answer-2']);
+      expect(tail.leading_turn?.user_message_id).toBe('user-2');
+      expect(tail.foldable_turn_ids).toEqual(['user-2']);
+      expect(tail.turn_agents).toEqual([
+        { user_message_id: 'user-2', agents: [{ agent_id: 'custom:review-1', name: '审稿' }] },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+});

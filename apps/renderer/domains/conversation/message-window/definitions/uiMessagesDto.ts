@@ -4,6 +4,7 @@ import type {
   ConversationUiMessage,
   ConversationUiWindowUnchanged,
   ConversationUiWindowLeadingTurn,
+  ConversationUiWindowTurnAgents,
 } from '@app/schemas';
 
 export type UiMessageDto = ConversationUiMessage;
@@ -15,6 +16,8 @@ export interface UiMessagesWindowReadyDto {
   readonly leading_turn: ConversationUiWindowLeadingTurn | null;
   /** 按收起读取时，窗口里符合收起条件的轮次（开启它的用户消息 ID）；没声明完整读取的，过程行不随窗口返回。 */
   readonly foldable_turn_ids: readonly string[];
+  /** 被收起轮次里真正派出去帮忙的用户 Agent；没有时不带这个字段。 */
+  readonly turn_agents?: readonly ConversationUiWindowTurnAgents[];
   readonly citation_dependencies: Readonly<Record<string, ConversationCitationDependencySnapshot>>;
   readonly has_more_before: boolean;
   readonly has_more_after: boolean;

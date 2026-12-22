@@ -12,9 +12,10 @@ import {
   type ConversationCompleteVisualTurnId,
   type ConversationUiWindowCollapseScope,
   type ConversationUiWindowLeadingTurn,
+  type ConversationUiWindowTurnAgents,
 } from '@app/schemas';
 import { hasConversationUiProjectionRebuildFailure } from './projectionRebuildFailures';
-import { buildWindowRowFilter, type WindowRowFilter } from './collapsedTurnRows';
+import { buildWindowRowFilter, type FoldableTurn, type WindowRowFilter } from './collapsedTurnRows';
 import { toUiMessageView, UI_ROWS_WITH_EVENT_SOURCES, type UiMessageSqlRow } from './sqliteUiMessageRow';
 import type { DurableSubrunTraceKind } from '../../subrun-trace-history/definitions/subrunTraceHistory';
 import { decodeSubrunTraceHistoryEvent } from '../../subrun-trace-history/functions/subrunTraceHistoryPayload';
@@ -86,6 +87,8 @@ export interface UiMessagesWindowReady {
   readonly leading_turn: ConversationUiWindowLeadingTurn | null;
   /** 按收起读取时，与这个窗口有关的被收起轮次（开启它的用户消息 ID）；它们的过程行不在 messages 里。 */
   readonly foldable_turn_ids: readonly string[];
+  /** 这些被收起轮次里真正派出去帮忙的用户 Agent；一轮都没有时不带这个字段。 */
+  readonly turn_agents?: readonly ConversationUiWindowTurnAgents[];
   readonly citation_dependencies: UiMessageCitationDependencies;
   readonly has_more_before: boolean;
   readonly has_more_after: boolean;
@@ -548,18 +551,20 @@ function buildWindowResult(
     ? readLeadingTurn(db, conversationId, firstSortSeq)
     : null;
 
+  // 只算与这个窗口有关的：用户消息在窗口里的轮次，以及窗口开头所属的那一轮。
+  const foldableTurns = filter.foldableTurns.filter(turn => (
+    turn.userMessageId === leadingTurn?.user_message_id
+    || (typeof firstSortSeq === 'number' && typeof lastSortSeq === 'number'
+      && turn.afterSeq >= firstSortSeq && turn.afterSeq <= lastSortSeq)
+  ));
+  const turnAgents = readTurnAgents(db, conversationId, foldableTurns);
   return {
     status: 'ready',
     conversation_id: conversationId,
     messages,
     leading_turn: leadingTurn,
-    // 只列与这个窗口有关的：用户消息在窗口里的轮次，以及窗口开头所属的那一轮。
-    foldable_turn_ids: [...filter.foldableTurns].flatMap(([userMessageId, sortSeq]) => (
-      userMessageId === leadingTurn?.user_message_id
-      || (typeof firstSortSeq === 'number' && typeof lastSortSeq === 'number'
-        && sortSeq >= firstSortSeq && sortSeq <= lastSortSeq)
-        ? [userMessageId] : []
-    )),
+    foldable_turn_ids: foldableTurns.map(turn => turn.userMessageId),
+    ...(turnAgents.length > 0 ? { turn_agents: turnAgents } : {}),
     citation_dependencies: readUiMessageCitationDependencies(db, conversationId, messages),
     has_more_before: typeof firstSortSeq === 'number'
       ? hasVisibleRowsBefore(db, conversationId, firstSortSeq, filter)
@@ -571,6 +576,57 @@ function buildWindowResult(
     ...(typeof lastSortSeq === 'number' ? { next_cursor: lastSortSeq } : {}),
     revision,
   };
+}
+
+interface SubagentAgentSqlRow {
+  sort_seq: number;
+  agent_id: unknown;
+  agent_name: unknown;
+}
+
+/**
+ * 一次查出这些轮次里真正派出去的用户 Agent，按轮次区间归属并按出现顺序去重。
+ * 结果路径与 SubagentResultSchema / projectSingleSubrunPresentation 一致：工具 payload 的 data.agent。
+ */
+function readTurnAgents(
+  db: Database.Database,
+  conversationId: string,
+  turns: readonly FoldableTurn[],
+): readonly ConversationUiWindowTurnAgents[] {
+  if (turns.length === 0) return [];
+  const rangeSql = turns.map(() => '(sort_seq > ? AND sort_seq < ?)').join(' OR ');
+  const rows = db.prepare<unknown[], SubagentAgentSqlRow>(`
+    SELECT sort_seq,
+      json_extract(payload_json, '$.data.agent.id') AS agent_id,
+      json_extract(payload_json, '$.data.agent.name') AS agent_name
+    FROM conversation_ui_messages
+    WHERE conversation_id = ? AND ${VISIBLE_ROW_SQL}
+      AND message_type = 'tool_calls'
+      AND json_extract(payload_json, '$.tool_name') = 'subagent'
+      AND json_extract(payload_json, '$.data.agent.id') IS NOT NULL
+      AND json_extract(payload_json, '$.data.agent.name') IS NOT NULL
+      AND (${rangeSql})
+    ORDER BY sort_seq ASC
+  `).all(
+    conversationId,
+    ...turns.flatMap(turn => [turn.afterSeq, turn.beforeSeq]),
+  );
+  const agentsByTurn = new Map<string, { agent_id: string; name: string }[]>();
+  for (const turn of turns) agentsByTurn.set(turn.userMessageId, []);
+  for (const row of rows) {
+    const turn = turns.find(item => row.sort_seq > item.afterSeq && row.sort_seq < item.beforeSeq);
+    if (!turn) continue;
+    const agentId = typeof row.agent_id === 'string' ? row.agent_id.trim() : '';
+    const name = typeof row.agent_name === 'string' ? row.agent_name.trim() : '';
+    if (!agentId || !name) continue;
+    const agents = agentsByTurn.get(turn.userMessageId);
+    if (!agents || agents.some(agent => agent.agent_id === agentId)) continue;
+    agents.push({ agent_id: agentId, name });
+  }
+  return turns.flatMap(turn => {
+    const agents = agentsByTurn.get(turn.userMessageId) ?? [];
+    return agents.length > 0 ? [{ user_message_id: turn.userMessageId, agents }] : [];
+  });
 }
 
 /**

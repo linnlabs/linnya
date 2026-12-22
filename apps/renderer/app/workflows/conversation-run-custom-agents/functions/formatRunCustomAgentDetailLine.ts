@@ -3,11 +3,11 @@ import type {
   CustomAgentPermissionCap,
   CustomAgentSkills,
 } from '@app/schemas/custom-agents';
-import type { CustomAgentMessageResolver } from '@/domains/custom-agents';
+import { formatAgentProjectSummary, type CustomAgentMessageResolver } from '@/domains/custom-agents';
 
 export interface RunCustomAgentDetailLineInput {
   readonly projectIds: readonly string[];
-  readonly resolveProjectName: (projectId: string) => string;
+  readonly resolveProjectName: (projectId: string) => string | null;
   readonly model: CustomAgentModel;
   readonly modelName?: string | null;
   readonly permissionCap: CustomAgentPermissionCap;
@@ -42,22 +42,23 @@ export function formatRunCustomAgentDetailLine(
   message: CustomAgentMessageResolver,
 ): string {
   const separator = message('customAgents.card.separator');
-  const projects = input.projectIds.length === 0
-    ? message('customAgents.allProjects')
-    : input.projectIds
-        .map(projectId => input.resolveProjectName(projectId))
-        .join(message('customAgents.projectSeparator'));
+  const projects = formatAgentProjectSummary(input.projectIds, input.resolveProjectName, {
+    allProjectsLabel: message('customAgents.allProjects'),
+    separator: message('customAgents.projectSeparator'),
+  });
   const modelAndPermission = input.model.kind === 'inherit' && input.permissionCap === 'inherit'
     ? message('customAgents.card.modelAndPermissionFollow')
     : [
         message('customAgents.card.modelLine', {
           model: input.model.kind === 'inherit'
             ? message('customAgents.editor.modelFollow')
-            : input.modelName?.trim() || input.model.modelConfigId,
+            : input.modelName?.trim() || message('customAgents.card.modelUnavailable'),
         }),
         message('customAgents.card.permissionLine', {
           permission: permissionCapLabel(input.permissionCap, message),
         }),
       ].join(separator);
-  return [projects, modelAndPermission, skillsLabel(input.skills, message)].join(separator);
+  return [projects, modelAndPermission, skillsLabel(input.skills, message)]
+    .filter(segment => segment.length > 0)
+    .join(separator);
 }
