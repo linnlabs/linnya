@@ -421,7 +421,7 @@ function openGenerationRolloutById(columnId: string): void {
   if (col) generation.openRunDialog(col);
 }
 
-useGridNotifications(grid, () => props.table.containerId, () => props.translate);
+useGridNotifications(grid, () => props.table.containerId, () => props.translate, generation);
 useTableUndoNotifications(undoHistory, () => props.translate);
 useTaskNotifications(tasks);
 

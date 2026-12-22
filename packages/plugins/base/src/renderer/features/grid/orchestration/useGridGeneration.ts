@@ -19,6 +19,7 @@ import {
   defaultSampleLimitForKind,
   detectModelMissingKind,
   resolveGenerationCellState,
+  resolveGenerationCompletionNotice,
   type GenerationCellState,
   type GenerationKind,
 } from '../functions/gridGeneration';
@@ -47,6 +48,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
   const localEntriesByColumn = shallowRef<ReadonlyMap<string, LocalGenerationBatchEntry>>(new Map());
   const dismissedRecoverableIds = shallowRef<ReadonlySet<string>>(new Set());
   const focusedBannerColumnId = shallowRef<string | null>(null);
+  const notice = shallowRef<readonly string[]>([]);
   let prevRecoverableSignatures: ReadonlyMap<string, RecoverableSignatureEntry> = new Map();
 
   const mergedBatches = computed(() =>
@@ -145,6 +147,56 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
 
   const buildBatchRecord = buildActiveGenerationBatchRecord;
 
+  function enqueueNotice(text: string): void {
+    notice.value = [...notice.value, text];
+  }
+
+  function clearNotice(): void {
+    notice.value = [];
+  }
+
+  function markRecoverableDismissed(batchId: string): void {
+    if (dismissedRecoverableIds.value.has(batchId)) return;
+    // 释放后后端找回的旧快照仍可能晚到，先记下 id 让合并始终过滤掉同一批。
+    const next = new Set(dismissedRecoverableIds.value);
+    next.add(batchId);
+    dismissedRecoverableIds.value = next;
+  }
+
+  async function releaseBackendBatch(batch: ActiveGenerationBatch): Promise<void> {
+    const gen = options.table.value.source.generation;
+    if (!gen || !batch.batchId || batch.stats.isRunning) return;
+    try {
+      await gen.release(options.table.value.containerId, batch.batchId);
+    } catch {
+      // 已释放或批次不存在时直接收起横幅。
+    }
+  }
+
+  /**
+   * 本页发起或操作过的本地批次统一从这里收口；被动看到的找回批次不写入本地表。
+   * 无需用户处理的结束批次直接释放后端句柄并交出一条通知，其余情况保留横条。
+   */
+  function settleLocalBatch(
+    columnId: string,
+    batch: ActiveGenerationBatch,
+    origin: 'local' | 'recoverable',
+    refreshStaleOnEnd: boolean
+  ): void {
+    if (refreshStaleOnEnd && !batch.stats.isRunning) {
+      void refreshStaleForColumn(columnId);
+    }
+    const completionText = resolveGenerationCompletionNotice(batch, options.translate.value);
+    if (completionText === null) {
+      setBatch(columnId, batch, origin);
+      return;
+    }
+    enqueueNotice(completionText);
+    if (batch.batchId) markRecoverableDismissed(batch.batchId);
+    setBatch(columnId, null);
+    void releaseBackendBatch(batch);
+  }
+
   const pollingColumns = new Set<string>();
   const stoppingColumns = new Set<string>();
 
@@ -169,10 +221,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
         isSample: batch.isSample,
         progress,
       });
-      setBatch(batch.columnId, updated, origin);
-      if (!updated.stats.isRunning) {
-        void refreshStaleForColumn(batch.columnId);
-      }
+      settleLocalBatch(batch.columnId, updated, origin, true);
     } catch (error) {
       const latest = batchesByColumn.value.get(batch.columnId);
       if (!latest || latest.batchId !== batch.batchId) return;
@@ -281,13 +330,12 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
           isSample,
           progress,
         });
-        setBatch(params.columnId, record);
-        if (!record.stats.isRunning) void refreshStaleForColumn(params.columnId);
+        settleLocalBatch(params.columnId, record, 'local', true);
         return true;
       }
 
       if (started.status === 'nothing_to_generate') {
-        setBatch(
+        settleLocalBatch(
           params.columnId,
           buildBatchRecord({
             batchId: null,
@@ -301,7 +349,9 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
               'base.grid.generation.barNothingToGenerate',
               { column: params.columnLabel, skipped: started.items.length }
             ),
-          })
+          }),
+          'local',
+          false
         );
         return true;
       }
@@ -507,8 +557,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
           isSample: batch.isSample,
           progress,
         });
-        setBatch(columnId, record, origin);
-        if (!record.stats.isRunning) void refreshStaleForColumn(columnId);
+        settleLocalBatch(columnId, record, origin, true);
         return true;
       }
       if (started.status === 'invalid_request' || started.status === 'user_interface_required') {
@@ -555,21 +604,10 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
   }
 
   async function dismissBatch(columnId: string): Promise<void> {
-    const gen = options.table.value.source.generation;
     const batch = batchesByColumn.value.get(columnId);
     if (!batch) return;
-    if (gen && batch.batchId && !batch.stats.isRunning) {
-      try {
-        await gen.release(options.table.value.containerId, batch.batchId);
-      } catch {
-        // 已释放或批次不存在时直接收起横幅。
-      }
-    }
-    if (batch.batchId && (options.recoverableBatches?.value ?? []).some(b => b.batchId === batch.batchId)) {
-      const nextDismissed = new Set(dismissedRecoverableIds.value);
-      nextDismissed.add(batch.batchId);
-      dismissedRecoverableIds.value = nextDismissed;
-    }
+    await releaseBackendBatch(batch);
+    if (batch.batchId) markRecoverableDismissed(batch.batchId);
     setBatch(columnId, null);
   }
 
@@ -613,6 +651,8 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     hasGenerationPort,
     canCreateAiColumn,
     activeDialog,
+    notice,
+    clearNotice,
     activeBannerBatch,
     bannerBatches,
     batchesByColumn,
