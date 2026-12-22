@@ -44,7 +44,7 @@ function setup(overrides: Partial<ProjectOperationsOptions> = {}) {
   const notifications = useNotificationStore();
   const show = vi.spyOn(notifications, 'show');
   const options: ProjectOperationsOptions = {
-    openProjectWorkspace: vi.fn(async () => undefined),
+    openProjectWorkspace: vi.fn(async () => true),
     startProjectPlanning: vi.fn(async () => true),
     deleteProject: vi.fn(async () => undefined),
     ...overrides,

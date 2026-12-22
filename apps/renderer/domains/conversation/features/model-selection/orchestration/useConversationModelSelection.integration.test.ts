@@ -14,6 +14,7 @@ import {
   useModelCatalogReadModel,
   useModelPickerReadModel,
   useModelPurposeBindings,
+  type ConversationModelSelectOption,
   type ModelCatalogItem,
 } from '@/domains/model-configuration';
 
@@ -174,7 +175,7 @@ function openAiModel(id: string, displayName: string): ModelPickerMaterializedMo
 
 function openAiConnection(
   connection: 'api' | 'subscription',
-  models: ModelPickerMaterializedModel[],
+  models: ModelPickerConfiguredProvider['models'],
   pickerEnabled = true
 ): ModelPickerConfiguredProvider {
   const isApi = connection === 'api';
@@ -240,10 +241,10 @@ describe('同一品牌接入 API 与订阅两条连接', () => {
       isDisabled: () => false,
       conversationMessage: key => key,
     });
-    const names = (options: readonly { text?: string; children?: readonly { value?: string; text?: string }[] }[]) =>
+    const names = (options: readonly ConversationModelSelectOption[]) =>
       options.flatMap(option =>
         option.children
-          ? [[option.text, Object.fromEntries(option.children.map(child => [child.value, child.text]))]]
+          ? [[option.text, Object.fromEntries(option.children.map(child => [String(child.value), child.text]))]]
           : []
       );
     return {
