@@ -1,0 +1,44 @@
+/*
+ * 实体头像八色调色板（Agent、后续项目等共用）。
+ * 属于用户选择的实体内容色，不进入全局 UI 语义色或 @linnya/renderer-ui 基础色板；
+ * 仅在此 token 文件定义原始色值，组件样式只引用下列自定义属性。
+ * 浅色与月白主题共用浅色套；深色主题底色为前景的 16% 透明度。
+ */
+
+:root {
+  --entity-avatar-teal-bg: #e2f1eb;
+  --entity-avatar-teal-fg: #2b7a5f;
+  --entity-avatar-blue-bg: #e3edf8;
+  --entity-avatar-blue-fg: #35689f;
+  --entity-avatar-violet-bg: #ece9f8;
+  --entity-avatar-violet-fg: #6555a8;
+  --entity-avatar-rose-bg: #f9e8ec;
+  --entity-avatar-rose-fg: #a94863;
+  --entity-avatar-orange-bg: #fbebdf;
+  --entity-avatar-orange-fg: #a95f27;
+  --entity-avatar-amber-bg: #f6efd6;
+  --entity-avatar-amber-fg: #84681a;
+  --entity-avatar-olive-bg: #e9f0dc;
+  --entity-avatar-olive-fg: #587329;
+  --entity-avatar-gray-bg: #eff0f1;
+  --entity-avatar-gray-fg: #575b60;
+}
+
+[data-linnya-ui-theme='dark'] {
+  --entity-avatar-teal-fg: #7fc9ae;
+  --entity-avatar-teal-bg: color-mix(in srgb, var(--entity-avatar-teal-fg) 16%, transparent);
+  --entity-avatar-blue-fg: #8fb8e6;
+  --entity-avatar-blue-bg: color-mix(in srgb, var(--entity-avatar-blue-fg) 16%, transparent);
+  --entity-avatar-violet-fg: #b3a7ec;
+  --entity-avatar-violet-bg: color-mix(in srgb, var(--entity-avatar-violet-fg) 16%, transparent);
+  --entity-avatar-rose-fg: #e59aad;
+  --entity-avatar-rose-bg: color-mix(in srgb, var(--entity-avatar-rose-fg) 16%, transparent);
+  --entity-avatar-orange-fg: #e3a877;
+  --entity-avatar-orange-bg: color-mix(in srgb, var(--entity-avatar-orange-fg) 16%, transparent);
+  --entity-avatar-amber-fg: #d3b75e;
+  --entity-avatar-amber-bg: color-mix(in srgb, var(--entity-avatar-amber-fg) 16%, transparent);
+  --entity-avatar-olive-fg: #aac177;
+  --entity-avatar-olive-bg: color-mix(in srgb, var(--entity-avatar-olive-fg) 16%, transparent);
+  --entity-avatar-gray-fg: #b4b8bd;
+  --entity-avatar-gray-bg: color-mix(in srgb, var(--entity-avatar-gray-fg) 16%, transparent);
+}
