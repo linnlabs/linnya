@@ -324,6 +324,7 @@ surface 或 DOM；返回行为仍归 `ConversationHost` 的精确消息锚点导
 - 宽窗格时，`.document-pane__comments`（宽 `344px`）与 `.document-pane__body` 并排排布，正文、底栏和修订条一次性排在 `.document-pane__body` 目标宽度内；
 - 当 `paneWidth - 344 < 480`（规则见 `functions/documentCommentsLayout.ts`）时，评论列表改为绝对定位浮层盖在正文右侧（使用 `floating-panel` 层级与浮层阴影），窗格变宽后自动恢复并排；
 - 只有用户开关列表时才播轻量滑入/淡出（`transform` / `opacity`），且关闭离场期间列表立即脱离文档流，让正文第一帧恢复满宽；切换支持评论的文档或切离不支持评论的文档时不播进出场动画；头部关闭钮左侧通过 `CommentList` 的 `#header-actions` 插槽放入“内容旁的显示方式”菜单（`CommentDisplayMenu`，读写 `commentsViewStore.display`）；
+- 评论的作者名与“能交给哪些 Agent、用什么模型”在 `DocumentPane` 上提供，正文旁的卡片和右侧列表共用；后者由 [`useCommentAgentDirectory`](../workflows/comment-agents/useCommentAgentDirectory.ts) 组合：名单与新建对话能选的相同，模型与思考强度用输入框当前生效的；
 - 顶栏按钮与列表的键盘焦点往返由 `orchestration/commentListFocusBridge.ts` 协调：键盘打开列表时焦点移入列表；点关闭钮，或没有展开的评论时按 Esc，都关闭列表并把焦点交回顶栏评论按钮。
 
 分割线属于 `WorkspaceStage`，不能再放回 `DocumentPane`、`ConversationSidePane` 或具体空态。真实文档、文件空态和右侧对话必须复用同一个拖拽入口和同一份宽度偏好。

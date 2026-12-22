@@ -111,6 +111,7 @@ function createFakeController(
       );
       return { ok: true as const };
     }),
+    whenSaved: async () => true,
     reveal,
   };
 

@@ -1,4 +1,6 @@
 import { openExternalUrl } from '@/shared/utils/openExternalUrl';
+import type { CommentAgentChoice } from '../definitions/commentAgents';
+import { findCommentAgentMention } from './commentAgentMention';
 
 export interface CommentMarkdownRuntime {
   readonly parseMarkdownDocument: typeof import('@linnya/markdown-document-core').parseMarkdownDocument;
@@ -37,7 +39,6 @@ export async function loadCommentMarkdownRuntime(): Promise<CommentMarkdownRunti
 }
 
 const SAFE_EXTERNAL_URL_PATTERN = /^https?:\/\//i;
-const MENTION_PATTERN = /(^|[\s(（[【,，。；;：:!?！？])(@[^\s,，。；;：:!?！？)）\]】]+)/g;
 
 function isInsideMentionExcludedElement(node: Text): boolean {
   const parent = node.parentElement;
@@ -45,45 +46,20 @@ function isInsideMentionExcludedElement(node: Text): boolean {
   return parent.closest('a, code, pre, [data-type="inline-math"], [data-type="block-math"]') !== null;
 }
 
-function highlightMentionsInFragment(fragment: DocumentFragment, doc: Document): void {
-  const textNodes: Text[] = [];
+/** 只标出真正交给了 Agent 的那一个“@名字”，它只是文字，不能点。 */
+function highlightAgentMention(fragment: DocumentFragment, doc: Document, agents: readonly CommentAgentChoice[]): void {
   const walker = doc.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
-  let current = walker.nextNode();
-  while (current !== null) {
-    if (current.nodeType === Node.TEXT_NODE) {
-      const textNode = current as Text;
-      if (textNode.data.includes('@') && !isInsideMentionExcludedElement(textNode)) {
-        textNodes.push(textNode);
-      }
-    }
-    current = walker.nextNode();
-  }
-
-  for (const textNode of textNodes) {
-    const source = textNode.data;
-    MENTION_PATTERN.lastIndex = 0;
-    let match = MENTION_PATTERN.exec(source);
-    if (!match) continue;
-    const replacement = doc.createDocumentFragment();
-    let cursor = 0;
-    while (match) {
-      const prefix = match[1] ?? '';
-      const mention = match[2] ?? '';
-      const mentionStart = match.index + prefix.length;
-      if (mentionStart > cursor) {
-        replacement.append(doc.createTextNode(source.slice(cursor, mentionStart)));
-      }
-      const span = doc.createElement('span');
-      span.className = 'comment-markdown__mention';
-      span.textContent = mention;
-      replacement.append(span);
-      cursor = mentionStart + mention.length;
-      match = MENTION_PATTERN.exec(source);
-    }
-    if (cursor < source.length) {
-      replacement.append(doc.createTextNode(source.slice(cursor)));
-    }
-    textNode.replaceWith(replacement);
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    if (!(node instanceof Text) || isInsideMentionExcludedElement(node)) continue;
+    const mention = findCommentAgentMention(node.data, agents);
+    if (!mention) continue;
+    const span = doc.createElement('span');
+    span.className = 'comment-markdown__mention';
+    const text = node.splitText(mention.start);
+    text.splitText(mention.end - mention.start);
+    text.replaceWith(span);
+    span.append(text);
+    return;
   }
 }
 
@@ -92,12 +68,13 @@ function highlightMentionsInFragment(fragment: DocumentFragment, doc: Document):
  * - 复用 `@linnya/markdown-document-core` 的唯一只读 schema；
  * - 评论合同不放图片，将任何 `<img>` 降级为替代文字以避免意外资源请求；
  * - 仅保留 `http(s)` 链接，其余协议去掉 `href`；
- * - 为正文中的 `@提及` 添加语义高亮类。
+ * - 给出名单时，把交给了 Agent 的那个“@名字”标成强调色。
  */
 export function renderCommentMarkdownFragment(
   markdown: string,
   doc: Document,
   runtime: CommentMarkdownRuntime,
+  agents: readonly CommentAgentChoice[] = [],
 ): DocumentFragment {
   const parsed = runtime.parseMarkdownDocument(markdown);
   const fragment = runtime.createMarkdownDocumentFragment(parsed, doc);
@@ -119,7 +96,7 @@ export function renderCommentMarkdownFragment(
     }
   }
 
-  highlightMentionsInFragment(fragment, doc);
+  highlightAgentMention(fragment, doc, agents);
   return fragment;
 }
 

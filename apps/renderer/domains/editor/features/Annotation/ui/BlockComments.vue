@@ -7,6 +7,8 @@
     :surface="surface"
     :highlighted="hoveredThreadIds.has(threads[0].id)"
     :name-author="nameAuthor"
+    :agents="agents"
+    :agent-run="agentRuns?.get(threads[0].id)"
     @open="activeThreadId = $event"
     @close="emit('close')"
     @mouseenter="setHoveredThread(threads[0].id)"
@@ -22,6 +24,8 @@
     :highlighted-thread-ids="hoveredThreadIds"
     :draft-index="draft ? draftIndex : null"
     :name-author="nameAuthor"
+    :agents="agents"
+    :agent-runs="agentRuns"
     @hover-thread="setHoveredThread"
     v-on="threadEvents"
   >
@@ -33,6 +37,8 @@
         autofocus
         :model-value="draft.body"
         :error="draft.error && message(commentFailureMessageKey(draft.error))"
+        :agents="agents?.choices"
+        @pick-agent="drafts.setPickedAgent(draft.id, $event)"
         @update:model-value="writeDraft"
         @submit="submitDraft"
         @cancel="cancelDraft"
@@ -50,6 +56,7 @@ import {
   CommentThread,
   CommentThreadGroup,
   commentFailureMessageKey,
+  useCommentDraftStore,
   useCommentsMessages,
   useCommentThreadActions,
   type CommentThreadSurface,
@@ -71,8 +78,9 @@ const emit = defineEmits<{
 }>();
 
 const { message } = useCommentsMessages();
-const { activeThreadId, hoveredThreadIds, draftIndex, setHoveredThread, writeDraft, submitDraft, cancelDraft } = props.comments;
-const { threadEvents } = useCommentThreadActions(() => props.controller);
+const { agents, agentRuns, activeThreadId, hoveredThreadIds, draftIndex, setHoveredThread, writeDraft, submitDraft, cancelDraft } = props.comments;
+const { threadEvents } = useCommentThreadActions(() => props.controller, agents);
+const drafts = useCommentDraftStore();
 const authorName = inject(COMMENT_AUTHOR_NAME_KEY, undefined);
 const nameAuthor = computed(() => authorName?.value);
 const draft = computed(() => (props.comments.draft.value?.blockId === props.blockId ? props.comments.draft.value : null));

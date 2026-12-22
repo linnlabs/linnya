@@ -5,11 +5,17 @@
  * 都读这一份，右侧列表通过共用的 `activeThreadId` 与它一致。
  */
 
-import { computed, onScopeDispose, shallowReactive, shallowRef, watch, type Ref } from 'vue'
+import { computed, inject, onScopeDispose, shallowReactive, shallowRef, watch, type Ref } from 'vue'
 import type { Editor } from '@tiptap/vue-3'
-import { useFrameBatch } from '@linnya/renderer-ui'
+import { containsWithControlledPopups, useFrameBatch } from '@linnya/renderer-ui'
 import type { DocumentCommentThread } from '@app/schemas'
-import { useCommentsViewStore } from '@/domains/comments'
+import {
+  COMMENT_AGENT_DIRECTORY_KEY,
+  handOverMentionedComment,
+  readDocumentCommentAgentRuns,
+  useCommentDraftStore,
+  useCommentsViewStore,
+} from '@/domains/comments'
 import { ROOT_BLOCK_DOM_CLASSES } from '../../../shared/rootBlockDomContract'
 import { resolveEditorScrollRoot } from '../../../ui/runtime/resolveEditorScrollRoot'
 import { positionCursorAtBlockEndWithHandshake } from '../../RenderVirtualization'
@@ -30,6 +36,9 @@ export function useEditorComments(editor: Readonly<Ref<Editor | null>>): EditorC
   const view = useCommentsViewStore()
   const opened = computed(() => editor.value && readOpenedComments(editor.value))
   const controller = computed(() => opened.value?.controller ?? null)
+  const agentDirectory = inject(COMMENT_AGENT_DIRECTORY_KEY, undefined)
+  const agents = computed(() => agentDirectory?.value)
+  const agentRuns = computed(() => controller.value ? readDocumentCommentAgentRuns(controller.value).states : undefined)
   const draft = computed(() => opened.value?.draft.value ?? null)
   const threadsByBlock = computed<EditorComments['threadsByBlock']['value']>(previous => (
     groupCommentThreads(controller.value?.threads.value ?? [], previous)
@@ -150,8 +159,18 @@ export function useEditorComments(editor: Readonly<Ref<Editor | null>>): EditorC
     return draftId
   }
 
+  /** 写进正文以后，正文里 @ 了 Agent 就交出去。点外面收尾和按回车一样，都算写完了。 */
+  function placeDraft(place: () => void): void {
+    const target = controller.value
+    const written = draft.value
+    place()
+    if (!target || !written?.body.trim() || draft.value?.id === written.id) return
+    handOverMentionedComment({ controller: target, agents: agents.value, threadId: written.id, body: written.body })
+    useCommentDraftStore().clearDraft(written.id)
+  }
+
   function settleDraft(): void {
-    opened.value?.settleDraft()
+    placeDraft(() => opened.value?.settleDraft())
   }
 
   /** 用键盘写完或取消时，光标回到这一段末尾，方便接着写。 */
@@ -161,7 +180,7 @@ export function useEditorComments(editor: Readonly<Ref<Editor | null>>): EditorC
 
   function submitDraft(): void {
     const blockId = draft.value?.blockId
-    opened.value?.submitDraft()
+    placeDraft(() => opened.value?.submitDraft())
     if (blockId && !draft.value) returnCursor(blockId)
   }
 
@@ -182,7 +201,10 @@ export function useEditorComments(editor: Readonly<Ref<Editor | null>>): EditorC
 
   // 在捕获阶段收尾：点的可能是同一组里的另一行，要赶在卡片因此变高变矮之前让那次点击照常生效。
   function settleOutside(event: MouseEvent): void {
-    if (draft.value && !(event.target instanceof Element && event.target.closest(COMPOSER_SELECTOR))) settleDraft()
+    const composer = draft.value && document.querySelector(COMPOSER_SELECTOR)
+    // 选 Agent 的名单挂在 body 上，点它仍算在输入框里。
+    if (composer && event.target instanceof Element && containsWithControlledPopups(composer, event.target)) return
+    if (draft.value) settleDraft()
   }
   window.addEventListener('click', settleOutside, { capture: true })
 
@@ -225,7 +247,7 @@ export function useEditorComments(editor: Readonly<Ref<Editor | null>>): EditorC
   })
 
   return {
-    controller, surface, layer, columnWidth, threadsByBlock, activeThreadId, heldBlockId, draft, draftIndex,
+    controller, agents, agentRuns, surface, layer, columnWidth, threadsByBlock, activeThreadId, heldBlockId, draft, draftIndex,
     hoveredThreadIds: emphasis.hoveredThreadIds,
     setHoveredThread: emphasis.setHoveredThread,
     popoverBlockId, popoverAnchor, closePopover, activateHandle, registerHandle,

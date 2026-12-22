@@ -22,9 +22,19 @@ export type {
 } from './definitions/commentUi';
 export { COMMENT_AUTHOR_NAME_KEY } from './definitions/commentUi';
 
-export { registerDocumentComments, useDocumentComments } from './registry/openDocumentComments';
+export type {
+  CommentAgentChoice,
+  CommentAgentDirectory,
+  CommentAgentRunState,
+  CommentAgentRunStates,
+} from './definitions/commentAgents';
+export { COMMENT_AGENT_DIRECTORY_KEY } from './definitions/commentAgents';
+
+export { readDocumentCommentAgentRuns, registerDocumentComments, useDocumentComments } from './registry/openDocumentComments';
 export { documentCommentsIpc } from './infrastructure/documentCommentsIpc';
+export { useCommentDraftStore } from './store/commentDraftStore';
 export { useCommentsViewStore } from './store/commentsViewStore';
+export { handOverMentionedComment } from './orchestration/handOverMentionedComment';
 export { useCommentThreadActions } from './orchestration/useCommentThreadActions';
 
 export { COMMENT_GROUP_FOLD_LIMIT, commentFailureMessageKey } from './functions/commentPresentation';

@@ -2,6 +2,7 @@
 <template>
   <div class="comment-composer" :class="{ 'comment-composer--edit': mode === 'edit' }">
     <div
+      ref="boxRef"
       class="comment-composer__box"
       :class="{
         'is-edit': mode === 'edit',
@@ -24,8 +25,13 @@
         :auto-grow-min-height="24"
         :auto-grow-max-height="164"
         :maxlength="maxLength"
-        @update:model-value="emit('update:modelValue', $event)"
+        :aria-expanded="canMention ? mentionMenu.isOpen.value : undefined"
+        :aria-controls="mentionMenu.isOpen.value ? menuId : undefined"
+        @update:model-value="handleInput"
         @keydown="handleKeydown"
+        @keyup="mentionMenu.syncCaret"
+        @click="mentionMenu.syncCaret"
+        @blur="mentionMenu.leave"
         @compositionstart="isComposing = true"
         @compositionend="isComposing = false"
       />
@@ -41,6 +47,17 @@
         <RunControlIcon action="send" class="comment-composer__send-icon" />
       </button>
     </div>
+
+    <CommentAgentMenu
+      v-if="canMention"
+      ref="menuRef"
+      :menu-id="menuId"
+      :open="mentionMenu.isOpen.value"
+      :anchor="boxRef"
+      :choices="mentionMenu.shownChoices.value"
+      @select="mentionMenu.select"
+      @close="mentionMenu.close"
+    />
 
     <p v-if="error" class="comment-composer__error" role="alert">
       {{ error }}
@@ -68,12 +85,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, useId } from 'vue';
 import { DOCUMENT_COMMENT_BODY_MAX_LENGTH } from '@app/schemas';
 import { BaseButton, CustomTextarea } from '@linnya/renderer-ui';
 import { RunControlIcon } from '@linnya/renderer-ui/icons';
+import type { CommentAgentChoice } from '../definitions/commentAgents';
 import type { CommentComposerMode } from '../definitions/commentUi';
 import { useCommentsMessages } from '../locales/commentMessages';
+import CommentAgentMenu from './CommentAgentMenu.vue';
+import { useCommentAgentMentionMenu } from './useCommentAgentMentionMenu';
 
 const props = withDefaults(
   defineProps<{
@@ -88,6 +108,8 @@ const props = withDefaults(
     readonly error?: string | null;
     readonly autofocus?: boolean;
     readonly maxLength?: number;
+    /** 输入 @ 能交给谁。修改旧评论不会启动 Agent，这条讨论正在处理时也不能再交，这两种情况不传。 */
+    readonly agents?: readonly CommentAgentChoice[];
   }>(),
   {
     mode: 'reply',
@@ -99,6 +121,7 @@ const props = withDefaults(
     error: null,
     autofocus: false,
     maxLength: DOCUMENT_COMMENT_BODY_MAX_LENGTH,
+    agents: () => [],
   },
 );
 
@@ -106,11 +129,25 @@ const emit = defineEmits<{
   'update:modelValue': [value: string];
   submit: [body: string];
   cancel: [];
+  /** 从名单里选了一个 Agent；两个重名时靠它分清是哪一个。 */
+  'pick-agent': [agentId: string];
 }>();
 
 const { message } = useCommentsMessages();
 const textareaRef = ref<{ focus: () => void; select: () => void } | null>(null);
 const isComposing = ref(false);
+const boxRef = ref<HTMLElement | null>(null);
+const menuRef = ref<InstanceType<typeof CommentAgentMenu> | null>(null);
+const menuId = `${useId()}-agents`;
+
+const canMention = computed(() => props.mode !== 'edit' && props.agents.length > 0);
+const mentionMenu = useCommentAgentMentionMenu({
+  body: () => props.modelValue,
+  choices: () => (canMention.value ? props.agents : []),
+  input: computed(() => boxRef.value?.querySelector('textarea') ?? null),
+  write: body => emit('update:modelValue', body),
+  picked: agentId => emit('pick-agent', agentId),
+});
 
 const trimmedValue = computed(() => props.modelValue.trim());
 const canSubmit = computed(() => !props.disabled && !props.submitting && trimmedValue.value.length > 0);
@@ -118,9 +155,11 @@ const canSaveEdit = computed(() => !props.disabled && !props.submitting && trimm
 
 const resolvedPlaceholder = computed(() => {
   if (props.placeholder) return props.placeholder;
-  if (props.mode === 'new') return message('comments.composer.newPlaceholder');
   if (props.mode === 'edit') return message('comments.composer.editPlaceholder');
-  return message('comments.composer.replyPlaceholder');
+  if (props.mode === 'new') {
+    return message(canMention.value ? 'comments.composer.newAgentPlaceholder' : 'comments.composer.newPlaceholder');
+  }
+  return message(canMention.value ? 'comments.composer.replyAgentPlaceholder' : 'comments.composer.replyPlaceholder');
 });
 
 const resolvedAriaLabel = computed(() => {
@@ -147,9 +186,27 @@ function submit(): void {
   emit('submit', body);
 }
 
+function handleInput(value: string): void {
+  emit('update:modelValue', value);
+  mentionMenu.syncCaret();
+}
+
 function handleKeydown(event: KeyboardEvent): void {
   // macOS Chromium 下输入法选字回车会报 key=Enter，同时用 isComposing、组合态和 keyCode 229 防误发。
   if (event.isComposing || isComposing.value || event.keyCode === 229) return;
+  // 名单开着时这几个键归名单；Esc 只收起名单，输入框和外层的卡片都不动。
+  if (mentionMenu.isOpen.value) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      mentionMenu.close();
+      return;
+    }
+    if (menuRef.value?.onKeyDown(event)) {
+      event.stopPropagation();
+      return;
+    }
+  }
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault();
     event.stopPropagation();

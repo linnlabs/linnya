@@ -23,6 +23,8 @@ export interface CommentCardMetrics {
  */
 export function estimateCommentGroupHeight(
   threads: readonly DocumentCommentThread[], expanded: boolean, metrics: CommentCardMetrics,
+  /** 唯一的那条正在给 Agent 处理或没处理成：状态占用“几条回复”那一行，没有回复时多出一行。 */
+  hasAgentRun = false,
 ): number {
   const [thread] = threads
   if (!thread) return 0
@@ -32,6 +34,6 @@ export function estimateCommentGroupHeight(
       + (folded ? metrics.foldHeight : 0)
   }
   return metrics.cardPadding + metrics.footnoteLine + metrics.lineGap + metrics.bodyLine * metrics.countBodyLines(thread.body)
-    + (thread.replies.length > 0 ? metrics.lineGap + metrics.footnoteLine : 0)
+    + (thread.replies.length > 0 || hasAgentRun ? metrics.lineGap + metrics.footnoteLine : 0)
     + (thread.anchor === 'current' ? 0 : metrics.quoteGap + metrics.footnoteLine)
 }

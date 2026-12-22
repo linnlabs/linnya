@@ -47,7 +47,12 @@
             </span>
           </span>
           <span class="comment-thread__excerpt">{{ collapsedExcerpt }}</span>
-          <span v-if="lastReplySummary" class="comment-thread__summary">{{ lastReplySummary }}</span>
+          <!-- 正在处理或没处理成时，这一行改说处理状态：它比“几条回复”更需要看到。 -->
+          <span v-if="agentRun && agents" class="comment-thread__summary comment-thread__summary--agent">
+            <CommentAgentMark :run="agentRun" aria-hidden="true" />
+            <span class="comment-thread__summary-text">{{ formatCommentAgentRun(agentRun, agents, message) }}</span>
+          </span>
+          <span v-else-if="lastReplySummary" class="comment-thread__summary">{{ lastReplySummary }}</span>
         </button>
 
         <div class="comment-thread__tools comment-thread__tools--root comment-thread__tools--collapsed">
@@ -137,7 +142,10 @@
             @cancel="cancelEdit"
           />
           <template v-else>
-            <CommentMarkdownBody :markdown="item.body" />
+            <CommentMarkdownBody
+              :markdown="item.body"
+              :agents="item.author.kind === 'user' ? agents?.choices : undefined"
+            />
             <div v-if="conversationIdOf(item)" class="comment-thread__links">
               <button
                 type="button"
@@ -151,6 +159,15 @@
         </div>
       </section>
 
+      <CommentAgentStatus
+        v-if="agentRun && agents"
+        :run="agentRun"
+        :agents="agents"
+        @stop="emit('stop-agent', thread.id)"
+        @retry="emit('retry-agent', { threadId: thread.id, agentId: agentRun.agentId })"
+        @open-conversation="emit('open-conversation', { conversationId: $event, commentId: thread.id, threadId: thread.id })"
+      />
+
       <CommentComposer
         v-if="canReply && compose"
         ref="replyComposerRef"
@@ -159,6 +176,8 @@
         mode="reply"
         :submitting="replySubmitting"
         :error="replyError"
+        :agents="canHandOver ? agents?.choices : undefined"
+        @pick-agent="draftStore.setPickedAgent(thread.id, $event)"
         @submit="submitReply"
         @cancel="requestClose"
       />
@@ -179,6 +198,11 @@ import { CheckmarkIcon, LinnyaIcon, UndoIcon } from '@linnya/renderer-ui/icons';
 import { markdownToPlainText } from '@linnya/markdown-document-core/plain-text';
 import { useHistoryTime } from '@app/localization';
 import type {
+  CommentAgentDirectory,
+  CommentAgentRetryEvent,
+  CommentAgentRunState,
+} from '../definitions/commentAgents';
+import type {
   CommentActionMenuKind,
   CommentAuthorNameResolver,
   CommentDeleteEvent,
@@ -189,6 +213,7 @@ import type {
   CommentSubmitFeedback,
   CommentThreadSurface,
 } from '../definitions/commentUi';
+import { formatCommentAgentRun, isCommentAgentRunUnderway } from '../functions/commentAgentRuns';
 import { canReplyToThread, listCommentMenuActions } from '../functions/commentPermissions';
 import {
   commentFailureMessageKey,
@@ -201,6 +226,8 @@ import {
 import { useCommentsMessages } from '../locales/commentMessages';
 import { useCommentDraftStore } from '../store/commentDraftStore';
 import CommentActionMenu from './CommentActionMenu.vue';
+import CommentAgentMark from './CommentAgentMark.vue';
+import CommentAgentStatus from './CommentAgentStatus.vue';
 import CommentComposer from './CommentComposer.vue';
 import CommentMarkdownBody from './CommentMarkdownBody.vue';
 
@@ -215,6 +242,10 @@ const props = withDefaults(
     readonly showTarget?: boolean;
     /** 对应的内容标记正被鼠标停着。 */
     readonly highlighted?: boolean;
+    /** 能交给哪些 Agent；接入方没有提供时，评论照常写，只是没有 @ 和处理状态。 */
+    readonly agents?: CommentAgentDirectory;
+    /** 这条讨论交给 Agent 之后的样子。 */
+    readonly agentRun?: CommentAgentRunState;
   }>(),
   {
     open: false,
@@ -223,6 +254,8 @@ const props = withDefaults(
     compose: true,
     showTarget: false,
     highlighted: false,
+    agents: undefined,
+    agentRun: undefined,
   },
 );
 
@@ -234,6 +267,8 @@ const emit = defineEmits<{
   delete: [payload: CommentDeleteEvent];
   'set-resolved': [payload: CommentSetResolvedEvent];
   'open-conversation': [payload: CommentOpenConversationEvent];
+  'retry-agent': [payload: CommentAgentRetryEvent];
+  'stop-agent': [threadId: string];
 }>();
 
 const { message, t } = useCommentsMessages();
@@ -272,6 +307,8 @@ const editError = ref<string | null>(null);
 
 const isResolved = computed(() => props.thread.resolvedAt !== null);
 const canReply = computed(() => canReplyToThread(props.thread));
+// 正在处理时再写一句只是普通回复，不弹名单，占位文字也不提。
+const canHandOver = computed(() => !isCommentAgentRunUnderway(props.agentRun));
 
 const messages = computed<readonly DocumentCommentReply[]>(() => [
   props.thread,

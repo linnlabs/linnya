@@ -92,6 +92,13 @@ function createEditorComments(editor: Editor, documentId: string, save?: SaveCom
   const detached = createDetachedComments({
     editor, documentId, wasRemoved: threadId => removed.has(threadId), onChanged: () => publish(),
   })
+  /** 最近一次要求的保存。评论写进正文的同时就排上了保存，等它就是等到后端读得到。 */
+  let saved: Promise<boolean> = Promise.resolve(true)
+
+  function saveNow(): Promise<boolean> {
+    if (save) saved = save()
+    return saved
+  }
 
   /** 一次操作：成功返回 null，做不成返回原因。文档关掉后编辑器里已经是别的文档，不能再写。 */
   function apply(operation: () => DocumentCommentFailureCode | null): DocumentCommentFailureCode | null {
@@ -99,7 +106,7 @@ function createEditorComments(editor: Editor, documentId: string, save?: SaveCom
     const before = editor.state.doc
     const code = operation()
     // 不等保存完成：保存失败由保存入口提示并重试，评论已经写进正文，不能让用户再写一遍。
-    if (editor.state.doc !== before) void save?.()
+    if (editor.state.doc !== before) void saveNow()
     return code
   }
 
@@ -118,7 +125,7 @@ function createEditorComments(editor: Editor, documentId: string, save?: SaveCom
     operation: () => DocumentCommentFailureCode | null,
   ): Promise<DocumentCommentActionResult> {
     if (closed || !target.detached()) return run(operation)
-    if (save && !await save()) return { ok: false, code: 'comment_failed' }
+    if (!await saveNow()) return { ok: false, code: 'comment_failed' }
     if (closed || !target.detached()) return run(operation)
     const result = await detached.apply(command)
     // 评论表里已经改好；段落这时回来了，正文里那条也要改，编号相同，保存时后端认得出是同一条。
@@ -379,6 +386,12 @@ function createEditorComments(editor: Editor, documentId: string, save?: SaveCom
         if (!result.ok) return result
       }
       return inside.length > 0 ? run(() => markResolved(inside, resolved)) : { ok: true }
+    },
+
+    async whenSaved() {
+      if (await saved) return true
+      // 上次没存上，重试时再存一次；文档已经关掉时要求的保存会落到别的文档上，只能算没存好。
+      return closed ? false : saveNow()
     },
 
     async reveal(threadId) {

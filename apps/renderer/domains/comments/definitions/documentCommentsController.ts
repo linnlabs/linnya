@@ -30,6 +30,8 @@ export interface DocumentCommentsController {
   remove(commentId: string): Promise<DocumentCommentActionResult>;
   restore(commentId: string): Promise<DocumentCommentActionResult>;
   setResolved(threadIds: readonly string[], resolved: boolean): Promise<DocumentCommentActionResult>;
+  /** 等到已经写下的评论后端都读得到为止，返回成没成。交给 Agent 之前要等它：后端按编号去读这几条。 */
+  whenSaved(): Promise<boolean>;
   /** 把内容滚到这条评论所在的地方；内容已删除时返回 false。 */
   reveal(threadId: string): Promise<boolean>;
 }
