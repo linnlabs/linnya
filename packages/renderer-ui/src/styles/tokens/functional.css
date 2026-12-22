@@ -21,10 +21,10 @@
   --color-info-bg: var(--color-signal-info-50);
   --color-info-text: var(--color-signal-info-600);
 
-  --color-comment: #e2ab3f;
-  --color-comment-bg: rgb(242 186 73 / 16%);
-  --color-comment-bg-active: rgb(242 186 73 / 36%);
-  --color-comment-text: #7a5209;
+  --color-comment: var(--color-signal-comment-300);
+  --color-comment-bg: color-mix(in srgb, var(--color-signal-comment-tint-300) 16%, transparent);
+  --color-comment-bg-active: color-mix(in srgb, var(--color-signal-comment-tint-300) 36%, transparent);
+  --color-comment-text: var(--color-signal-comment-700);
 }
 
 [data-linnya-ui-theme='dark'] {
@@ -45,10 +45,10 @@
   --color-info-bg: var(--color-signal-info-900);
   --color-info-text: var(--color-signal-info-200);
 
-  --color-comment: #d8a647;
-  --color-comment-bg: rgb(240 186 84 / 15%);
-  --color-comment-bg-active: rgb(240 186 84 / 34%);
-  --color-comment-text: #efcf8e;
+  --color-comment: var(--color-signal-comment-500);
+  --color-comment-bg: color-mix(in srgb, var(--color-signal-comment-tint-500) 15%, transparent);
+  --color-comment-bg-active: color-mix(in srgb, var(--color-signal-comment-tint-500) 34%, transparent);
+  --color-comment-text: var(--color-signal-comment-200);
 }
 
 /* 月白蓝与浅色共用同一组信号色：底色本身已足够淡，不再混入蓝色。 */
@@ -70,8 +70,8 @@
   --color-info-bg: var(--color-signal-info-50);
   --color-info-text: var(--color-signal-info-600);
 
-  --color-comment: #dba53d;
-  --color-comment-bg: rgb(238 180 66 / 17%);
-  --color-comment-bg-active: rgb(238 180 66 / 37%);
-  --color-comment-text: #74500c;
+  --color-comment: var(--color-signal-comment-400);
+  --color-comment-bg: color-mix(in srgb, var(--color-signal-comment-tint-400) 17%, transparent);
+  --color-comment-bg-active: color-mix(in srgb, var(--color-signal-comment-tint-400) 37%, transparent);
+  --color-comment-text: var(--color-signal-comment-800);
 }
