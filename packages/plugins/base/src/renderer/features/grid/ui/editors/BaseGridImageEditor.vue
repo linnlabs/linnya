@@ -5,9 +5,10 @@ import {
   CustomTextInput,
   IconButton,
   ImagePreviewModal,
+  MiddleTruncateText,
 } from '@linnya/renderer-ui';
 import { AddIcon, CheckmarkIcon, DeleteIcon, ImageIcon, SearchIcon } from '@linnya/renderer-ui/icons';
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, reactive, ref, shallowRef, watch, watchEffect } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -52,6 +53,8 @@ const imageLibraryQuery = ref('');
 const imageLibraryItems = ref<readonly BaseGridImageAssetCandidate[]>([]);
 const imageLibraryLoading = ref(false);
 const hasAnyProjectImages = ref(false);
+// 按资产 ID 累积保存项目图片目录里的文件名：搜索过滤或分页追加时，已选区仍能稳定查到名称。
+const assetLabelById = reactive(new Map<string, string>());
 const imagePicking = ref(false);
 const isDragOver = shallowRef(false);
 const {
@@ -62,13 +65,30 @@ const {
 } = useGridImagePreview();
 let imageLibraryGen = 0;
 
+watchEffect(() => {
+  for (const item of imageLibraryItems.value) {
+    const trimmed = item.label.trim();
+    if (trimmed) {
+      assetLabelById.set(item.assetId, trimmed);
+    }
+  }
+});
+
+function resolveAssetLabel(assetId: string): string | null {
+  return assetLabelById.get(assetId) ?? null;
+}
+
+function resolveAssetDisplayName(assetId: string): string {
+  return resolveAssetLabel(assetId) ?? tGrid('base.grid.columnType.image');
+}
+
 function openPreview(assetId: string, event: MouseEvent): void {
   const url = props.table.resolveAssetUrl?.(assetId);
   if (!url) return;
   const sourceElement = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   void showPreview({
     src: url,
-    alt: tGrid('base.grid.image.thumbnailAlt', { id: assetId }),
+    alt: tGrid('base.grid.image.thumbnailAlt', { id: resolveAssetDisplayName(assetId) }),
     sourceElement,
   });
 }
@@ -86,6 +106,7 @@ async function uploadDroppedOrPastedFiles(files: readonly File[]): Promise<void>
     });
     if (uploaded && uploaded.length > 0) {
       appendAndCommitAssets(uploaded);
+      void loadProjectImages(imageLibraryQuery.value);
     }
   } finally {
     imagePicking.value = false;
@@ -181,6 +202,7 @@ async function handlePickLocalImages(): Promise<void> {
     });
     if (picked && picked.length > 0) {
       appendAndCommitAssets(picked);
+      void loadProjectImages(imageLibraryQuery.value);
     }
   } finally {
     imagePicking.value = false;
@@ -228,20 +250,31 @@ const showCellEmptyState = computed(() => !hasCellImages.value && !showLibraryNo
           type="button"
           class="base-grid__thumb base-grid__thumb--lg base-grid__thumb--clickable"
           data-image-preview-trigger="true"
-          :aria-label="tGrid('base.grid.image.previewAria', { id: assetId })"
+          :aria-label="tGrid('base.grid.image.previewAria', { id: resolveAssetDisplayName(assetId) })"
           @click.stop="openPreview(assetId, $event)"
         >
           <img
             class="base-grid__thumb-img"
             :src="table.resolveAssetUrl?.(assetId) ?? ''"
-            :alt="tGrid('base.grid.image.thumbnailAlt', { id: assetId })"
+            :alt="tGrid('base.grid.image.thumbnailAlt', { id: resolveAssetDisplayName(assetId) })"
           />
         </button>
         <span v-else class="base-grid__thumb base-grid__thumb--lg">
           <ImageIcon class="base-grid__thumb-fallback" />
         </span>
-        <span class="base-grid__image-popover-id">{{ assetId }}</span>
+        <span
+          class="base-grid__image-popover-id"
+          :class="{ 'base-grid__image-popover-id--placeholder': !resolveAssetLabel(assetId) }"
+          :title="resolveAssetLabel(assetId) ?? undefined"
+        >
+          <MiddleTruncateText
+            v-if="resolveAssetLabel(assetId)"
+            :text="resolveAssetLabel(assetId)!"
+          />
+          <template v-else>{{ tGrid('base.grid.columnType.image') }}</template>
+        </span>
         <BaseButton
+          class="base-grid__image-popover-action"
           size="sm"
           :variant="parsedAssets.selectedAssetId === assetId ? 'secondary' : 'ghost'"
           :disabled="session.submitting || parsedAssets.selectedAssetId === assetId"
@@ -254,11 +287,12 @@ const showCellEmptyState = computed(() => !hasCellImages.value && !showLibraryNo
           }}
         </BaseButton>
         <IconButton
+          class="base-grid__image-popover-action"
           size="xs"
           variant="ghost"
           tone="danger"
           :disabled="session.submitting"
-          :label="tGrid('base.grid.image.removeAria', { id: assetId })"
+          :label="tGrid('base.grid.image.removeAria', { id: resolveAssetDisplayName(assetId) })"
           :data-image-remove="assetId"
           @click="handleRemoveAsset(assetId)"
         >
