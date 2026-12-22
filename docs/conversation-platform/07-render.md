@@ -280,6 +280,9 @@ surface。面板没有关闭按钮，只通过再次点击触发器、点击外�
 写成原样或 `%23`、`%3F` 都指向同一个文件；资源链接组件用共享的 `normalizeMarkdownLogicalFileLocator`
 逐段还原转义后再按 locator 合同校验。
 
+图片语法写的 `conversation:` 地址分派到同一 feature 的对话图片组件，解析、尺寸与读取失败都由组件承担，渲染分支只判断
+图片是否独占一行。规则见 [resource-link](../../apps/renderer/domains/conversation/features/resource-link/README.md)。
+
 资源链接组件使用消息所属的不可变 `conversationId` 请求 app-level port。Workspace owner 在 Host 中从
 Conversation 事实反查 `projectId`，再解析 VFS metadata；Renderer 只消费真实标题、node type 和内部导航
 身份，并由 document registry 决定图标与 surface。Conversation/Host owner 只返回普通文件状态和

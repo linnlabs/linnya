@@ -17,6 +17,7 @@ import {
 export interface AppendOnlyConversationVisualRowsOptions {
   readonly estimationRegistry?: EstimationRegistry;
   readonly widthPx?: number;
+  readonly conversationId?: string;
 }
 
 export interface AppendOnlyConversationVisualRowsDiagnostics {

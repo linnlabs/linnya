@@ -26,6 +26,7 @@ import { CONVERSATION_RENDER_SCOPE_KEY } from '../../../definitions/conversation
 import { findCitationInMessages } from '../../../features/citation-presentation';
 import { useConversationLocalization } from '../../useConversationLocalization';
 import ConversationAnswerActions from '../../components/ConversationAnswerActions.vue';
+import { useAnswerCopyFeedback } from '../../components/useAnswerCopyFeedback';
 import {
   copyAnswersToClipboard,
   exportAnswersAsDocument,
@@ -42,11 +43,7 @@ const props = defineProps<{
 
 const { conversationMessage } = useConversationLocalization();
 const renderScope = inject(CONVERSATION_RENDER_SCOPE_KEY, null);
-const { feedback: showCopiedText, show: showCopyStatus } = useActionFeedback(false);
-const copyFailed = ref(false);
-const copiedText = computed(() => conversationMessage(
-  copyFailed.value ? 'conversation.turn.export.copyFailed' : 'conversation.turn.action.copied',
-));
+const { showCopiedText, copiedText, showCopyResult } = useAnswerCopyFeedback();
 const { feedback: showSavedText, show: showSaveStatus, resetAfter: resetSaveStatusAfter } = useActionFeedback(false);
 const isSavingAsDocument = ref(false);
 const savedStatus = ref<SaveStatus>('saved');
@@ -78,9 +75,8 @@ async function copyAnswers(): Promise<void> {
     generateCitationId: () => globalThis.crypto.randomUUID(),
     conversationMessage,
   });
-  // 原因已由复制用例记录；失败时剪贴板没有变化，必须让用户知道，不能像没点到一样。
-  copyFailed.value = !result.success;
-  showCopyStatus(true, result.success ? 2000 : 3000);
+  // 失败原因已由复制用例记录。
+  showCopyResult(result.success);
 }
 
 async function saveAsDocument(): Promise<void> {

@@ -12,6 +12,7 @@ import {
 } from '@app/schemas';
 import { createConversationMarkdown } from '@/domains/conversation/ui/message/components/stream/createConversationMarkdown';
 import { normalizeMarkdownFileLocatorHref } from '@/domains/conversation/features/resource-link/functions/normalizeMarkdownFileLocatorHref';
+import { createNodePhysicalFileReader } from 'src/app-hosts/linnya/adapters/file-read';
 import { createConversationFileLinkRuntime } from 'src/app-hosts/linnya/application/file-link';
 import { createWorkspaceDocumentLifecycleProviderResolver } from 'src/app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
 import { attachCitationSourceResolver } from 'src/domains/citation';
@@ -123,6 +124,8 @@ function fileLinks() {
         status: 'existing',
       }),
     },
+    physicalFileReader: createNodePhysicalFileReader(),
+    maxImagePixels: 1_000_000,
   });
 }
 

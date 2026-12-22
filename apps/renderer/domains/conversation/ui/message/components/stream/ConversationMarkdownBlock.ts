@@ -20,6 +20,8 @@ export interface ConversationMarkdownRenderContext {
   readonly parseMarkdown: (content: string, contentComplete: boolean) => ParsedNode[];
   /** 当前节点在链接里；链接不能再套链接。 */
   readonly insideLink?: boolean;
+  /** 所在段落里独占一行的图片；不在其中的图片跟着文字排。 */
+  readonly standaloneImages?: ReadonlySet<ParsedNode>;
   /** 对话轮次 ID（供引用 transfer DOM 标注归属）。 */
   readonly turnId?: string;
   readonly citationDependencies?: ConversationCitationDependencySnapshot;

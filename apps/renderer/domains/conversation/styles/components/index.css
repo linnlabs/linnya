@@ -5,6 +5,7 @@
 @import './AnswerMessage.css';
 @import './ConversationChatSurface.css';
 @import './ConversationEmptyState.css';
+@import './ConversationFileImage.css';
 @import './ConversationFooterSurface.css';
 @import './ConversationAnswerActions.css';
 @import './ConversationCitationNode.css';

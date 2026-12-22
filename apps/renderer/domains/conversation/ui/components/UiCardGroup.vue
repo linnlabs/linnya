@@ -53,6 +53,7 @@ import type { BaseMessage } from '../../types';
 import type { ConversationCardGroupHeader } from '../../definitions/conversationPresentation';
 import UiCardGroupHeader from './UiCardGroupHeader.vue';
 import UiCardGroupBody from './UiCardGroupBody.vue';
+import { useAnswerCopyFeedback } from './useAnswerCopyFeedback';
 import { findCitationInMessages } from '../../features/citation-presentation';
 import {
   copyAnswersToClipboard,
@@ -201,11 +202,7 @@ const bodyBindings = computed(() => ({
 }));
 
 // 复制按钮状态
-const { feedback: showCopiedText, show: showCopyStatus } = useActionFeedback(false);
-const copyFailed = ref(false);
-const copiedText = computed(() => conversationMessage(
-  copyFailed.value ? 'conversation.turn.export.copyFailed' : 'conversation.turn.action.copied',
-));
+const { showCopiedText, copiedText, showCopyResult } = useAnswerCopyFeedback();
 
 // 另存为文档按钮状态
 const isSavingAsDocument = ref(false);
@@ -251,9 +248,7 @@ const copyGroupAnswers = async (): Promise<void> => {
     });
 
     if (!copyResult.success) {
-      // 失败时剪贴板没有变化，必须让用户知道，不能像没点到一样。
-      copyFailed.value = true;
-      showCopyStatus(true, 3000);
+      showCopyResult(false);
       return;
     }
 
@@ -270,8 +265,7 @@ const copyGroupAnswers = async (): Promise<void> => {
       }
     }
 
-    copyFailed.value = false;
-    showCopyStatus(true, 2000);
+    showCopyResult(true);
   } catch (err) {
     console.error('[UiCardGroup] 复制失败:', err);
   }
