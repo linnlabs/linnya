@@ -35,7 +35,7 @@ const mocks = vi.hoisted(() => ({
   loadConversation: vi.fn(),
   surfaceReady: vi.fn<() => Promise<void>>(),
   loadProjectCatalog: vi.fn<() => Promise<void>>(),
-  createDocument: vi.fn(async () => 'exported'),
+  createDocument: vi.fn(async () => ({ documentId: 'exported' })),
   projects: [{ id: 'P' }, { id: 'Q' }],
 }));
 vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: { 'read-document': vi.fn() } }));
@@ -128,7 +128,7 @@ function mountHost(setup: () => void): void {
 beforeEach(async () => {
   vi.resetAllMocks();
   save.mockResolvedValue(true);
-  mocks.createDocument.mockResolvedValue('exported');
+  mocks.createDocument.mockResolvedValue({ documentId: 'exported' });
   mocks.loadConversation.mockResolvedValue({ status: 'committed' });
   localStorage.clear();
   setActivePinia(createPinia());
@@ -346,7 +346,7 @@ it('把回答另存为文档，打开途中改点别的文件：文档已带着�
   const finishSave = holdSave();
   const citationHydration = { Abc234: { title: '来源', snippet: '原文', sourceType: 'web' as const, url: 'https://example.com/a' } };
   const exporting = createWorkspaceDocumentExport().saveMarkdownAsDocument({
-    name: '回答', markdown: '正文 [@Abc234]', citationHydration,
+    name: '回答', markdown: '正文 [@Abc234]', citationHydration, answerConversationId: 'conversation-1',
   });
   await vi.waitFor(() => expect(save).toHaveBeenCalled());
   // 正文与来源在打开之前就交给了建文档的那一次请求，之后没有第二次写入。

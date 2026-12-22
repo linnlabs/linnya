@@ -31,6 +31,12 @@ export function normalizeWorkspaceDocumentMarkdown(value: unknown): string | und
   return value;
 }
 
+export function normalizeWorkspaceDocumentAnswerConversationId(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !value.trim()) throw new Error('Initial document answer conversation must be a conversation id');
+  return value;
+}
+
 export function normalizeWorkspaceDocumentCitations(value: unknown): Readonly<Record<string, unknown>> | undefined {
   if (value === undefined) return undefined;
   if (!isRecord(value)) throw new Error('Initial document citations must be an object keyed by ref');

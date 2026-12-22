@@ -18,6 +18,8 @@ export interface ConversationMarkdownRenderContext {
   readonly fadeInitialText?: boolean;
   /** contentComplete：这段正文是否已写完（对应 stream-markdown-parser 的 final）。 */
   readonly parseMarkdown: (content: string, contentComplete: boolean) => ParsedNode[];
+  /** 当前节点在链接里；链接不能再套链接。 */
+  readonly insideLink?: boolean;
   /** 对话轮次 ID（供引用 transfer DOM 标注归属）。 */
   readonly turnId?: string;
   readonly citationDependencies?: ConversationCitationDependencySnapshot;

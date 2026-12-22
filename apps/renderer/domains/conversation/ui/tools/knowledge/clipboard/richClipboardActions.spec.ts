@@ -83,6 +83,7 @@ function readBlobText(blob: Blob): Promise<string> {
 }
 
 async function copyToStubClipboard(content: string): Promise<{ plain: string; html: string; missing: number }> {
+  // 剪贴板整个换成替身：测试不能碰用户正在用的系统剪贴板。
   const written: Array<Record<string, Blob>> = [];
   class ClipboardItemStub {
     constructor(readonly items: Record<string, Blob>) {}
@@ -186,5 +187,41 @@ describe('Conversation rich copy citation metadata', () => {
     const copied = new DOMParser().parseFromString(html, 'text/html');
     expect(copied.querySelectorAll('[data-type="citation"]')).toHaveLength(1);
     expect(copied.body.textContent).toContain('与未知 [@Zz9999]');
+  });
+
+  it('混着三类图片的回答能复制：纯文本保留原文，富文本里网络图片是链接，其他图片是说明文字', async () => {
+    const source = [
+      '开头 ![走势](conversation:/generated-images/chart.png) 后文',
+      '![海岸](https://example.com/coast.png)',
+      '- 项目 ![](conversation:/图/站点%20一.png)',
+      '| 图 |\n| --- |\n| ![格内](https://example.com/cell.png) |',
+      '[![状态](https://example.com/badge.svg)](https://example.com/build)',
+      `![${'长'.repeat(300)}](conversation:/a.png)`,
+      '写法 `![题注](conversation:/a.png)`',
+    ].join('\n\n');
+
+    const { plain, html } = await copyToStubClipboard(source);
+
+    expect(plain).toBe(source);
+    const copied = new DOMParser().parseFromString(html, 'text/html');
+    expect(copied.querySelector('img')).toBeNull();
+    expect(html).not.toContain('linnya-image:');
+    expect([...copied.querySelectorAll('a')].map(link => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['海岸', 'https://example.com/coast.png'],
+      ['格内', 'https://example.com/cell.png'],
+      ['状态', 'https://example.com/build'],
+    ]);
+    expect(copied.querySelector('p')?.textContent).toBe('开头 走势 后文');
+    expect(copied.querySelector('li')?.textContent?.trim()).toBe('项目 站点 一.png');
+    expect(copied.querySelector('code')?.textContent).toBe('![题注](conversation:/a.png)');
+    expect(copied.body.textContent).toContain('长'.repeat(300));
+  });
+
+  it('写错的图表和空注释按原文复制成代码块，其余内容照常', async () => {
+    const { plain, html } = await copyToStubClipboard('前\n\n```linnya-chart\n{"chartType": \n```\n\n<!-- -->\n\n**后**');
+    expect(plain).toContain('```linnya-chart');
+    const copied = new DOMParser().parseFromString(html, 'text/html');
+    expect([...copied.querySelectorAll('pre > code')].map(code => code.textContent?.trim())).toEqual(['{"chartType":', '<!-- -->']);
+    expect(copied.querySelector('strong')?.textContent).toBe('后');
   });
 });

@@ -1,4 +1,4 @@
-import type { CreateWorkspaceTreeDocumentInput, WorkspaceTreeNodeMutations, WorkspaceTreeNodeMutationDependencies } from '../definitions/workspaceTreeNodeMutations';
+import type { CreatedWorkspaceTreeDocument, CreateWorkspaceTreeDocumentInput, WorkspaceTreeNodeMutations, WorkspaceTreeNodeMutationDependencies } from '../definitions/workspaceTreeNodeMutations';
 import { workspaceGateway } from '@/shared/ipc/workspaceGateway';
 import { getPluginDocumentCreationHandler } from '@plugin/renderer/pluginDocumentCreationPort';
 import { getDocumentTypeByCreateRequestType } from '@/app/plugins/registry';
@@ -7,7 +7,7 @@ import { WorkspaceOperationError } from '@/domains/workspace/definitions/workspa
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store/WorkspaceProjectsStore';
 
 type CreateDocumentResult =
-  | { success: true; data?: { documentId: string } }
+  | { success: true; data?: CreatedWorkspaceTreeDocument }
   | WorkspaceOperationFailure & { success: false };
 
 export function createWorkspaceTreeNodeMutations(
@@ -50,7 +50,7 @@ export function createWorkspaceTreeNodeMutations(
     return result.data.folderId;
   }
 
-  async function createDocument(args: CreateWorkspaceTreeDocumentInput): Promise<string> {
+  async function createDocument(args: CreateWorkspaceTreeDocumentInput): Promise<CreatedWorkspaceTreeDocument> {
     const createRequestType = args.type ?? 'document';
     const documentType = getDocumentTypeByCreateRequestType(createRequestType);
     if (!documentType) {
@@ -78,6 +78,7 @@ export function createWorkspaceTreeNodeMutations(
         type: documentType.createRequestType,
         ...(args.markdown === undefined ? {} : { markdown: args.markdown }),
         ...(args.citationHydration === undefined ? {} : { citationHydration: args.citationHydration }),
+        ...(args.answerConversationId === undefined ? {} : { answerConversationId: args.answerConversationId }),
       });
     }
 
@@ -92,7 +93,7 @@ export function createWorkspaceTreeNodeMutations(
     const documentId = result.data.documentId;
     if (args.markAsNew === true) dependencies.markNodeAsNew(documentId);
     if (args.requestRename !== false) dependencies.setRenameRequestNodeId(documentId);
-    return documentId;
+    return result.data;
   }
 
   async function renameNode(nodeId: string, newName: string): Promise<void> {

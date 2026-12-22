@@ -47,8 +47,8 @@
 </template>
 
 <script setup lang="ts">
-import { useActionFeedback, useCopyFeedback } from '@linnya/renderer-ui';
-import { computed, ref, watch } from 'vue';
+import { useActionFeedback } from '@linnya/renderer-ui';
+import { computed, inject, ref, watch } from 'vue';
 import type { BaseMessage } from '../../types';
 import type { ConversationCardGroupHeader } from '../../definitions/conversationPresentation';
 import UiCardGroupHeader from './UiCardGroupHeader.vue';
@@ -61,6 +61,7 @@ import {
 } from '../tools/knowledge/clipboard';
 import { useConversationLocalization } from '../useConversationLocalization';
 import type { ConversationMessageKey } from '../../definitions/conversationMessages';
+import { CONVERSATION_RENDER_SCOPE_KEY } from '../../definitions/conversationRenderScope';
 import type {
   EditUserMessageCommand,
   RegenerateUserMessageCommand,
@@ -111,6 +112,7 @@ const emit = defineEmits<{
   'expanded-change': [expanded: boolean];
 }>();
 const { conversationMessage } = useConversationLocalization();
+const renderScope = inject(CONVERSATION_RENDER_SCOPE_KEY, null);
 
 const collapsedByDefault = computed(() => {
   return props.header.collapsedByDefault;
@@ -191,13 +193,19 @@ const bodyBindings = computed(() => ({
   bounded: props.bounded,
   showActions: shouldShowActions.value,
   savedStatusText: savedStatusText.value,
+  copiedText: copiedText.value,
   showCopiedText: showCopiedText.value,
   showSavedText: showSavedText.value,
   isSaving: isSavingAsDocument.value,
+  keepActionsVisible: showSavedText.value && omittedImageCount.value > 0,
 }));
 
 // 复制按钮状态
-const { feedback: showCopiedText, show: showCopied } = useCopyFeedback(false);
+const { feedback: showCopiedText, show: showCopyStatus } = useActionFeedback(false);
+const copyFailed = ref(false);
+const copiedText = computed(() => conversationMessage(
+  copyFailed.value ? 'conversation.turn.export.copyFailed' : 'conversation.turn.action.copied',
+));
 
 // 另存为文档按钮状态
 const isSavingAsDocument = ref(false);
@@ -210,9 +218,12 @@ const SAVE_STATUS_MESSAGE_KEYS: Readonly<Record<SaveStatus, ConversationMessageK
   failed: 'conversation.turn.saveStatus.failed',
 };
 const savedStatus = ref<SaveStatus>('saved');
-const savedStatusText = computed(() => {
-  return conversationMessage(SAVE_STATUS_MESSAGE_KEYS[savedStatus.value]);
-});
+const omittedImageCount = ref(0);
+const savedStatusText = computed(() => (
+  savedStatus.value === 'saved' && omittedImageCount.value > 0
+    ? conversationMessage('conversation.turn.saveStatus.savedWithOmittedImages', { count: omittedImageCount.value })
+    : conversationMessage(SAVE_STATUS_MESSAGE_KEYS[savedStatus.value])
+));
 
 function handleMouseEnterActions(): void {
   showCopiedText.value = false;
@@ -240,7 +251,9 @@ const copyGroupAnswers = async (): Promise<void> => {
     });
 
     if (!copyResult.success) {
-      console.error('[UiCardGroup] 复制失败:', copyResult.error);
+      // 失败时剪贴板没有变化，必须让用户知道，不能像没点到一样。
+      copyFailed.value = true;
+      showCopyStatus(true, 3000);
       return;
     }
 
@@ -257,7 +270,8 @@ const copyGroupAnswers = async (): Promise<void> => {
       }
     }
 
-    showCopied(true);
+    copyFailed.value = false;
+    showCopyStatus(true, 2000);
   } catch (err) {
     console.error('[UiCardGroup] 复制失败:', err);
   }
@@ -272,6 +286,7 @@ const saveAsDocument = async (): Promise<void> => {
   try {
     isSavingAsDocument.value = true;
     savedStatus.value = 'saving';
+    omittedImageCount.value = 0;
     showSaveStatus(true);
 
     if (!hasGroupAnswerContent.value) {
@@ -281,8 +296,11 @@ const saveAsDocument = async (): Promise<void> => {
       return;
     }
 
+    // 回答里的图片属于这个消息窗口的对话，不能在保存时改读可能已切换的当前对话。
+    if (!renderScope) throw new Error('ConversationRenderScope 未装配：另存必须由 ConversationView 渲染');
     const result = await exportAnswersAsDocument({
       sources: readAnswerCitationSources(groupAnswers.value),
+      conversationId: renderScope.conversationId,
       findCitationByRef: (turnId, ref) => (
         findCitationInMessages(visibleChildren.value, turnId, ref)
       ),
@@ -291,6 +309,7 @@ const saveAsDocument = async (): Promise<void> => {
 
     if (result.success) {
       savedStatus.value = 'saved';
+      omittedImageCount.value = result.omittedImageCount ?? 0;
       console.log('[UiCardGroup] 另存为文档成功', {
         documentId: result.documentId,
         hydrationStats: result.hydrationStats,
@@ -300,7 +319,8 @@ const saveAsDocument = async (): Promise<void> => {
         console.warn('[UiCardGroup] 部分引用未能水合:', result.hydrationStats.missing);
       }
 
-      scheduleSavedFeedbackReset(2000);
+      // 有图没带上的提示比“已保存”长，多留一会儿才读得完。
+      scheduleSavedFeedbackReset(omittedImageCount.value > 0 ? 5000 : 2000);
     } else {
       savedStatus.value = 'failed';
       console.error('[UiCardGroup] 另存为文档失败:', result.error);

@@ -22,5 +22,7 @@ Electron shell 与 Workspace 打开链由 `pnpm run test:conversation-resource-l
 `ConversationResourceLinkNode` 通过公开 index 供工具卡复用已保存产物链接。它仍按消息所属
 conversation scope 解析和打开 locator；调用方不自行读取 Workspace store 或猜文档身份。
 
+回答里用图片语法写的这三类地址也显示成文件链接，外层已有链接的除外；判断在 [`projectMarkdownImage`](../../functions/projectMarkdownImage.ts)。
+
 正文链接传 `href`，按 Markdown 规则还原转义后校验；工具卡传 `locator`，是工具结果里的原样地址，不解码。
 `workspace:` 与 `conversation:` 没有查询和片段，`#`、`?` 是名称里的普通字符；`file:` 仍按 URL 规则校验。

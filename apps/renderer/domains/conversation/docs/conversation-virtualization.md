@@ -134,6 +134,7 @@ flowchart TB
 - 图片一律 `window.linnyaMedia.buildGeneratedImageUrl(path)` **同步**构建 media URL；复制走 `fetch→blob→ClipboardItem`，下载走 `fetch→objectURL`。**禁止回到 Data URL / IPC 读字节**。
 - `StructuredToolResult.media?: {path,width,height}[]` 的序列化结构是图片尺寸的唯一跨边界合同；`SavedImageInfo` 为写盘侧共享契约。`image-generation.ts` 在 producer 与 Renderer admission 两端 strict parse，projector 再生成最小 `ImageGenerationPresentationImage`，禁止为了复用后端 `ToolResultImageMedia` 类型而导入 linnkit runtime。`result.media` 已落盘，**禁止改名**。Renderer 只为历史事件保留 `text_to_image` key，新事件使用 `generate_image`。
 - **图片几何**：有 `result.media` 的图按真实比例预留（`max-width` + `aspect-ratio`）；无尺寸图使用 600×400 上限有界盒作**永久 fallback**（几何稳定优先，不做存量回填）。图片高度从「测量问题」变为「计算问题」。
+- **回答正文里的 Markdown 图片**：地址不原样交给 `<img>`。规则在 [`projectMarkdownImage`](../functions/projectMarkdownImage.ts)：网络图片显示成可点开的链接，不自动请求；`workspace:`、`conversation:`、`file:` 地址显示成[文件链接](../features/resource-link/README.md)；其他地址只留说明文字，没有说明时用文件名。外层已有链接时只留文字，点击走外层链接。流式中地址没写完的图片不显示。估高读同一份文字。
 - **sharp 集成硬约束**：sharp 必须在 `tsup.backend.config.ts` external 列表中（原生模块禁止打进 bundle）；必须**静态** `import sharp from 'sharp'`（生产链路编译为 bytenode 字节码，vm 不支持动态 `import()`）；`package.json` `asarUnpack` 必须含 `**/node_modules/sharp/**/*` 与 `**/node_modules/@img/**/*`；不需要 electron-rebuild。历史教训：`await import('sharp')` 失败被空 `catch {}` 静默吞掉，导致所有生成图长期缺尺寸（图片白边根因链）。
 - **发版门禁**：生产 electron-builder 打包冒烟——确认 `app.asar.unpacked/node_modules/@img/*` 存在、能 `require('sharp')`、新生成图带 width/height。
 

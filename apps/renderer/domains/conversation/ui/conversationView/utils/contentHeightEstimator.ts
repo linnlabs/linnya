@@ -13,6 +13,7 @@ import {
   type ReferenceNode,
   type TableNode,
 } from 'stream-markdown-parser';
+import { readMarkdownImageText } from '../../../functions/projectMarkdownImage';
 import { createConversationMarkdown } from '../../message/components/stream/createConversationMarkdown';
 import { parseMarkdownWithBlockFallback } from '../../message/components/stream/parseMarkdownWithBlockFallback';
 import type { BaseMessage, ToolCallMessage } from '../../../types';
@@ -198,6 +199,8 @@ function extractInlineText(nodes: ParsedNode[]): string {
         return node.content;
       case 'hardbreak':
         return '\n';
+      case 'image':
+        return readMarkdownImageText(node);
       case 'reference':
         return `[${(node as ReferenceNode).id}]`;
       case 'emoji':
@@ -289,7 +292,7 @@ function estimateNodeHeight(node: ParsedNode, widthPx: number): number {
     case 'thematic_break':
       return 18;
     case 'image':
-      return 240;
+      return estimateParagraphLikeHeight(extractInlineText([node]), widthPx, READING_STYLE, 0);
     case 'html_block':
       return estimateParagraphLikeHeight(String((node as { content?: unknown }).content ?? ''), widthPx, READING_STYLE, readingEm(0.5));
     case 'definition_list':

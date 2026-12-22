@@ -50,6 +50,14 @@ Tiptap 固定为 3.31.3，mathematics 的 peer 仅接受 KaTeX 0.16～0.18。本
 
 当前限制：名字被格式拆成几段文字（例如一半加粗）时认不出；只在基线正文里找，待审修订里的文字不算提及。
 
+## 用户触发的正文降级
+
+`./block-event-admission` 处理 parser-wasm 输出的块事件，供回答另存、富文本复制和对话显示共用。用户点按钮时没有机会按报错改写正文，所以在严格准入之前先把收不进来的部分换成文字；Agent 与命令行写文件不经过这里。
+
+- `describeUnavailableMarkdownImage`：一张不能当图片用的图留下什么。网络图片是链接，其他来源是说明文字，没有说明时分别用网址和文件名。
+- `projectAvailableMarkdownImages`：把块事件里的图片换成独立图片块或上面的文字，并报告没带上的张数。可用集合为空时所有图片都换成文字或链接。
+- `projectAdmissibleMarkdownBlocks`：规格不合格的图表围栏按原文留成 `json` 代码块；空的、没写完的或带未知 Linnya 标记的 HTML 注释留成 `html` 代码块。其他块不变。严格转换只会因为这两种块和图片拒绝整份正文，新增会拒绝整份的块时要在这里补上。
+
 ## 文档字数口径
 
 `./document-text-units` 的 `countDocumentTextUnits` 是编辑器右下角字数与项目概览总字数的唯一计数入口，最终调用 `@app/schemas` 的 `countTextUnitsZhEn`，不另写标点表或正则。入参只要求节点类型、文字、属性和子节点遍历这一最小结构，前端 ProseMirror 节点与后端 JSON 节点都直接传入；遍历按节点结构懒执行，不把整篇文档转成 JSON，大文档不构造正文副本。

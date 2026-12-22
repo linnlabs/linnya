@@ -27,4 +27,9 @@ export type { MarkdownFileWriteSnapshot } from './definitions/markdownFileWriteS
 export { MarkdownFileWriteConflictError } from './definitions/markdownDocumentWrite';
 export { prepareMarkdownImageInput, type ResolveMarkdownImageSource } from './orchestration/prepareMarkdownImageInput';
 
+export {
+  buildMarkdownDocumentFromAnswer,
+  type AdmitAvailableMarkdownImage,
+} from './orchestration/buildMarkdownDocumentFromAnswer';
+
 export { prepareMarkdownDocumentReferences } from './orchestration/prepareMarkdownDocumentReferences';

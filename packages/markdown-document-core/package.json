@@ -12,6 +12,7 @@
     "./validation": "./src/functions/assertMarkdownDocument.ts",
     "./references": "./src/references.ts",
     "./reference-occurrences": "./src/features/reference-occurrences/index.ts",
+    "./block-event-admission": "./src/features/block-event-admission/index.ts",
     "./document-text-units": "./src/features/document-text-units/index.ts",
     "./workspace-schema": "./src/features/workspace-schema/index.ts",
     "./workspace-charts": "./src/features/workspace-charts/index.ts",
