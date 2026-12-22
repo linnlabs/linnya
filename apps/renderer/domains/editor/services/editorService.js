@@ -43,7 +43,7 @@ const pendingCharacterCounts = new WeakMap();
 
 /** 装载必须可等待：文件切换直到基线、Pending 和 UI 状态全部安装后才完成。 */
 export async function loadDocumentFromDatabase({ editor, stores, documentId, documentName, throwIfCancelled, openSignal }) {
-  const { fileStore, notificationStore, annotationStore: annotationStoreRef } = stores;
+  const { fileStore, notificationStore } = stores;
   const editorDocumentSettings = useEditorDocumentSettingsStore();
   const scheduleCharacterCount = () => {
     pendingCharacterCounts.get(editor)?.();
@@ -83,7 +83,6 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
     // Agent 和命令行读的是库里的评论，写完就要看得到。和定时保存同一个入口，不会关掉正在编辑的源码框。
     saveComments: () => void requestSave('auto'),
     onSnapshotInstalled: () => {
-      annotationStoreRef.value?.loadAnnotations();
       // 原子安装快照不触发输入 update；接受/拒绝修订和刷新也须同步展示字数。
       scheduleCharacterCount();
     },

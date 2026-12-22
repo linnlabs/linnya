@@ -31,11 +31,10 @@ export const RENDERER_HOST_INTEGRATION_TESTS = [
   'apps/renderer/domains/editor/blocks/ChartBlock/orchestration/useChartRevisionView.test.ts',
   'apps/renderer/domains/editor/features/Revision/utils/pending/chart/__test__/chartPendingRevisionApplier.test.ts',
   'apps/renderer/domains/editor/services/editorService.integration.test.ts',
-  'apps/renderer/domains/editor/features/Annotation/useAnnotationStore.test.js',
   // 批注跟着正文走：生产扩展、真实 Markdown 解析器和文档会话一起跑，确认编辑、修订与保存后仍指着原来的字。
   'apps/renderer/domains/editor/features/Annotation/annotationAnchoring.test.ts',
-  // 批注弹出卡片全流程：用真实文档 schema 建正文，确认新建、编辑、删除落在同一份批注数据上。
-  'apps/renderer/domains/editor/features/Annotation/ui/annotationPopoverFlow.test.js',
+  // 正文旁的评论从打开、写新的、换显示方式到窗格变窄：真实正文、会话与组件一起跑。
+  'apps/renderer/domains/editor/features/Annotation/ui/editorCommentFlow.test.ts',
   'apps/renderer/domains/editor/extensions/clipboard/PlainTextMarkdownHandler.spec.ts',
   'apps/renderer/domains/editor/services/markdownRuntime/inlineProjection.spec.ts',
   'apps/renderer/domains/editor/services/markdownRuntime/materializer.spec.ts',

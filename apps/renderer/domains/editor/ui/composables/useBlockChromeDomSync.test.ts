@@ -15,7 +15,6 @@ describe('useBlockChromeDomSync', () => {
     const isDragging = ref(false);
     const isBlockSelected = ref(false);
     const isHandleSelected = ref(false);
-    const hasAnnotations = ref(false);
     const revisionToolbarActive = ref(false);
     const isInHistoryMode = ref(false);
     const keepAlive = vi.fn((reason: RenderVirtualizationKeepAliveReason, active: boolean) => {
@@ -29,7 +28,6 @@ describe('useBlockChromeDomSync', () => {
       isDragging,
       isBlockSelected,
       isHandleSelected,
-      hasAnnotations,
       revisionToolbarActive: computed(() => revisionToolbarActive.value),
       isInHistoryMode: computed(() => isInHistoryMode.value),
       setRenderVirtualizationKeepAlive: keepAlive,
@@ -38,7 +36,6 @@ describe('useBlockChromeDomSync', () => {
     isDragging.value = true;
     isBlockSelected.value = true;
     isHandleSelected.value = true;
-    hasAnnotations.value = true;
     revisionToolbarActive.value = true;
     isInHistoryMode.value = true;
     await nextTick();
@@ -47,7 +44,6 @@ describe('useBlockChromeDomSync', () => {
     expect(outerEl.classList.contains('is-block-selected')).toBe(true);
     expect(outerEl.classList.contains('handle-selected')).toBe(true);
     expect(outerEl.classList.contains('revision-toolbar-active')).toBe(true);
-    expect(outerEl.getAttribute('data-has-annotations')).toBe('true');
     expect(rootBlockEl.classList.contains('history-mode')).toBe(true);
     expect(rootBlockEl.classList.contains('history-side-by-side-mode')).toBe(true);
     expect(keepAlive).toHaveBeenCalledWith('dragging', true);
@@ -57,7 +53,6 @@ describe('useBlockChromeDomSync', () => {
     domSync.cleanup();
 
     expect(outerEl.className).toBe('');
-    expect(outerEl.hasAttribute('data-has-annotations')).toBe(false);
     expect(rootBlockEl.className).toBe('');
     expect(keepAlive).toHaveBeenCalledWith('dragging', false);
     expect(keepAlive).toHaveBeenCalledWith('revision-toolbar', false);

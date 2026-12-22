@@ -5,7 +5,6 @@ import { closeHistory } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
 import { CellSelection } from '@tiptap/pm/tables'
 import { createPinia, setActivePinia } from 'pinia'
-import { ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   captureDocumentCommentQuote,
@@ -43,12 +42,11 @@ import {
   beginMarkdownDocumentSession, closeMarkdownDocumentSession, loadMarkdownDocumentSession, saveMarkdownDocumentSession, syncMarkdownDocumentSession,
 } from '../document-session'
 import { useRevisionStore } from '../Revision/runtime'
-import { setupBlockEventHandler } from './BlockEventHandler'
 import { readAnnotationAnchors } from './extensions/AnnotationAnchorExtension'
 import { emphasizeAnnotationMarks } from './extensions/annotationMarkPlugin'
+import { readOpenedComments } from './orchestration/editorDocumentComments'
 import { readAnnotationsFromDocument } from './functions/annotationDocumentState'
 import { resolveAnnotationTarget } from './functions/resolveAnnotationTarget'
-import { useAnnotationStore } from './useAnnotationStore'
 
 const timestamp = '2026-12-01T00:00:00Z'
 const manual = (id: string): MarkdownAnnotation => createMarkdownAnnotation({
@@ -90,31 +88,18 @@ async function openDocument(texts: readonly string[], annotations: Record<number
   let saved: MarkdownRevisionSnapshot = { content, pendingRevisions, versionNumber: 1 }
   setActivePinia(createPinia())
   const createEditor = async () => {
-    const editor = new Editor({ extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }) })
+    const editor = new Editor({ extensions: getAllExtensions({ findReplaceStore: null }) })
     editors.push(editor)
     // 回车、退格由扩展在 create 之后登记，等它完成才是用户能打字的编辑器。
     await new Promise<void>(resolve => { editor.on('create', () => resolve()) })
-    const store = useAnnotationStore({ editor })
     mocks.read.mockResolvedValueOnce({ success: true, data: saved })
     const session = beginMarkdownDocumentSession(editor, 'doc', {
-      setDirty: mocks.dirty, reportError: mocks.report, saveComments: mocks.saveComments, onSnapshotInstalled: () => store.loadAnnotations(),
+      setDirty: mocks.dirty, reportError: mocks.report, saveComments: mocks.saveComments,
     })
     await loadMarkdownDocumentSession(editor, session)
-    store.initialize()
-    // 段落增减事件与正式编辑器走同一个处理函数，合段时不能把刚搬过去的批注删掉。
-    const listeners = new Set<(detail: unknown) => void>()
-    Object.assign(editor, { eventBus: {
-      on: (_name: string, listener: (detail: unknown) => void) => listeners.add(listener),
-      off: (_name: string, listener: (detail: unknown) => void) => listeners.delete(listener),
-      emit: (name: string, detail: unknown) => { if (name === 'block-operation') listeners.forEach(listener => listener(detail)) },
-    } })
-    const layout = {
-      handleOverlapsOnly: async () => false, invalidateLayoutCacheForAnnotation: () => undefined,
-      recalculateAllPositions: async () => false, calculateInitialPositionCSS: () => ({ top: '10px', left: '10px' }),
-    }
-    const stop = setupBlockEventHandler(editor, store, layout)
-    cleanups.push(() => { stop?.(); store.cleanup() })
-    return { editor, store }
+    const opened = readOpenedComments(editor)
+    if (!opened) throw new Error('正文打开后没有登记评论')
+    return { editor, opened, comments: opened.controller }
   }
   const opened = await createEditor()
   const { editor } = opened
@@ -297,7 +282,7 @@ describe('正文上的标记', () => {
     const page = await openDocument(PLAN, {
       0: [on('a', PLAN, 0, '五十万元'), on('b', PLAN, 0, '总额为五十'), { ...on('done', PLAN, 0, '市政'), state: 'resolved', resolvedAt: timestamp }],
     })
-    const { editor, store } = page
+    const { editor, comments } = page
     expect([drawn(editor, 'a'), drawn(editor, 'b'), drawn(editor, 'done')]).toEqual(['五十万元', '总额为五十', ''])
     const opened = vi.fn()
     const hovered = vi.fn()
@@ -318,18 +303,18 @@ describe('正文上的标记', () => {
     expect(editor.state.doc).toBe(before)
     expect(emphasizeAnnotationMarks(editor.state, new Set(['b']))).toBeNull()
 
-    store.updateAnnotation('a', { state: 'resolved' })
-    store.updateAnnotation('done', { state: 'confirmed' })
+    await comments.setResolved(['a'], true)
+    await comments.setResolved(['done'], false)
     expect([drawn(editor, 'a'), drawn(editor, 'b'), drawn(editor, 'done')]).toEqual(['', '总额为五十', '市政'])
   })
 
   it('原文被删光后卡片写明原文已改动，撤销后不再写', async () => {
-    const { editor, store, remove } = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
-    expect(store.getAnnotationById('a')?.quoteChanged).toBe(false)
+    const { editor, comments, remove } = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
+    expect(comments.threads.value[0].anchor).toBe('current')
     remove('五十万元')
-    expect(store.getAnnotationById('a')).toMatchObject({ blockId: 'b0', quoteChanged: true })
+    expect(comments.threads.value[0]).toMatchObject({ target: { part: 'b0' }, anchor: 'changed' })
     editor.commands.undo()
-    expect(store.getAnnotationById('a')?.quoteChanged).toBe(false)
+    expect(comments.threads.value[0].anchor).toBe('current')
   })
 })
 
@@ -356,14 +341,13 @@ describe('拆段与合段', () => {
     const page = await openDocument(texts, {
       0: [on('a', texts, 0, '第一')], 1: [on('b', texts, 1, '第二'), manual('whole')], 2: [manual('empty')],
     })
-    const { editor, store, positionOf, cursor } = page
+    const { editor, positionOf, cursor } = page
     cursor(positionOf('第二段'))
     press(editor, 'Backspace')
     await Promise.resolve()
     expect(editor.state.doc.child(0).textContent).toBe('第一段。第二段。')
     expect(['a', 'b', 'whole'].map(id => blockOf(editor, id))).toEqual([['b0'], ['b0'], ['b0']])
     expect([pointed(editor, 'a'), pointed(editor, 'b')]).toEqual(['第一', '第二'])
-    expect(store.getAnnotationsByBlockId('b0').map(annotation => annotation.id)).toEqual(['a', 'b', 'whole'])
     editor.commands.undo()
     expect(['a', 'b', 'whole'].map(id => blockOf(editor, id))).toEqual([['b0'], ['b1'], ['b1']])
     expect([pointed(editor, 'a'), pointed(editor, 'b')]).toEqual(['第一', '第二'])
@@ -442,19 +426,19 @@ describe('保存与重新打开', () => {
 
   it('改批注内容、标记已解决、重新打开都不丢原文；写批注期间正文改了，确认时按现在的字记下', async () => {
     const page = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
-    const { editor, store, positionOf, type } = page
-    store.updateAnnotation('a', { state: 'editing' })
-    store.updateAnnotation('a', { content: '改过的批注', state: 'confirmed' })
-    store.updateAnnotation('a', { state: 'resolved' })
-    store.updateAnnotation('a', { state: 'confirmed' })
-    await store.addReply('a', { content: '回复' })
+    const { editor, opened, comments, positionOf, type } = page
+    await comments.edit('a', '改过的批注')
+    await comments.setResolved(['a'], true)
+    await comments.setResolved(['a'], false)
+    await comments.reply('a', '回复')
     expect(readAnnotationsFromDocument(editor.state.doc)[0]).toMatchObject({ content: '改过的批注', quote: { text: '五十万元' } })
 
-    const draft = store.addAnnotation({ blockId: 'b1', content: '', state: 'creating', quote: on('x', PLAN, 1, '先行施工').quote })
+    const draftId = opened.startDraft({ blockId: 'b1', quote: on('x', PLAN, 1, '先行施工').quote })!
+    opened.writeDraft('新批注')
     type('分两期', positionOf('施工'))
-    store.updateAnnotation(draft!.id, { content: '新批注', state: 'confirmed' })
-    expect(readAnnotationsFromDocument(editor.state.doc).find(({ id }) => id === draft!.id)?.quote?.text).toBe('先行分两期施工')
-    expect(pointed(editor, draft!.id)).toBe('先行分两期施工')
+    await opened.submitDraft()
+    expect(readAnnotationsFromDocument(editor.state.doc).find(({ id }) => id === draftId)?.quote?.text).toBe('先行分两期施工')
+    expect(pointed(editor, draftId)).toBe('先行分两期施工')
   })
 })
 

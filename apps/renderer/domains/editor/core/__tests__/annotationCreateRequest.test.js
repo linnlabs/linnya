@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import { createApp, h, ref } from 'vue';
+import { createApp, h } from 'vue';
 
 vi.hoisted(() => {
   if (typeof window !== 'undefined' && !('electronAPI' in window)) {
@@ -30,10 +30,7 @@ async function openEditor(blockId) {
     },
     fileStore: { currentFilePath: null, setDirty: vi.fn() },
     uiStore: { setEditorInstance: vi.fn() },
-    annotationStoreInstance: ref(null),
-    layoutManagerInstance: ref(null),
-    cleanupBlockEventHandler: ref(null),
-    handleCreateAnnotationRequest: requestAnnotation,
+    requestComment: requestAnnotation,
     onReadyCallback: ready.resolve,
     findReplaceStore: null,
   });

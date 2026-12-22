@@ -287,10 +287,11 @@ describe('CommentThread', () => {
     }
   });
 
-  it('回复与修改支持提交锁、失败保留文案、成功清空/关闭，以及自己能改/都能删的菜单规则', async () => {
+  it('回复与修改支持提交锁、失败保留文案、成功清空/关闭，改到一半重挂不丢，以及自己能改/都能删的菜单规则', async () => {
     const replyEvents: CommentReplySubmitEvent[] = [];
     const editEvents: CommentEditSubmitEvent[] = [];
     const deletedIds: string[] = [];
+    const open = ref(true);
     const thread = ref(
       makeThread('t1', {
         author: USER,
@@ -306,7 +307,7 @@ describe('CommentThread', () => {
         return () =>
           h(CommentThread, {
             thread: thread.value,
-            open: true,
+            open: open.value,
             onReply: (event: CommentReplySubmitEvent) => replyEvents.push(event),
             onEdit: (event: CommentEditSubmitEvent) => editEvents.push(event),
             onDelete: (event: CommentDeleteEvent) => deletedIds.push(event.commentId),
@@ -364,19 +365,25 @@ describe('CommentThread', () => {
     rootMenuItems[0]!.click();
     await flush();
 
-    // 原位修改提交成功退出并交回容器焦点；取消直接丢弃草稿不存 store。
+    // 原位修改提交成功退出并交回容器焦点；取消直接丢弃草稿。
     const editTextarea = host.querySelector<HTMLTextAreaElement>('.comment-thread__body textarea')!;
     expect(editTextarea.value).toBe('原首条内容');
     editTextarea.value = '临时修改草稿';
     editTextarea.dispatchEvent(new Event('input', { bubbles: true }));
     await nextTick();
-    editTextarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    // 点到别处收起又打开（换显示方式、滚出视野同理）：改到一半的文字还在。
+    open.value = false;
+    await flush();
+    open.value = true;
+    await flush();
+    const restoredTextarea = host.querySelector<HTMLTextAreaElement>('.comment-thread__body textarea')!;
+    expect(restoredTextarea.value).toBe('临时修改草稿');
+    restoredTextarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     await flush();
     expect(host.querySelector('.comment-thread__body textarea')).toBeNull();
-    expect(Object.keys(useCommentDraftStore(pinia).drafts)).toEqual([]);
 
     // 再次进入修改并提交。
-    moreButtons[0]!.click();
+    host.querySelector<HTMLButtonElement>('button[aria-label="更多操作"]')!.click();
     await flush();
     const activePortal2 = [...document.querySelectorAll<HTMLElement>('.comment-action-menu__portal')].find(
       el => !el.className.includes('leave'),

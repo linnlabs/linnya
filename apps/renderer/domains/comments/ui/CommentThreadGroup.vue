@@ -1,12 +1,20 @@
-<!-- 同一处多条评论的单行列表卡片：点哪行原地展开，同时只展开一条，超过四条收起为“还有 N 条”。 -->
+<!-- 同一处多条评论的单行列表卡片：点哪行原地展开，同时只展开一条，超过四条收起为“还有 N 条”；正在写的一条按位置插在中间。 -->
 <template>
   <section
     class="comment-group"
-    :class="{ 'is-raised': hasActiveThread }"
+    :class="[`comment-group--${surface}`, { 'is-raised': hasActiveThread || draftIndex !== null }]"
     :aria-label="message('comments.group.ariaLabel', { count: threads.length })"
   >
-    <template v-for="thread in view.visible" :key="thread.id">
-      <div v-if="activeThreadId === thread.id" class="comment-group__expanded">
+    <template v-for="(thread, index) in view.visible" :key="thread.id">
+      <div v-if="index === draftIndex" class="comment-group__draft">
+        <slot name="draft" />
+      </div>
+      <div
+        v-if="activeThreadId === thread.id"
+        class="comment-group__expanded"
+        @mouseenter="emit('hover-thread', thread.id)"
+        @mouseleave="emit('hover-thread', null)"
+      >
         <CommentThread
           ref="expandedThreadRef"
           :thread="thread"
@@ -28,6 +36,7 @@
         :ref="el => bindRowRef(thread.id, el)"
         type="button"
         class="comment-group__row"
+        :class="{ 'is-highlighted': highlightedThreadIds?.has(thread.id) }"
         :data-thread-id="thread.id"
         @click.stop="selectThread(thread.id)"
         @mouseenter="emit('hover-thread', thread.id)"
@@ -44,6 +53,10 @@
         </span>
       </button>
     </template>
+
+    <div v-if="draftIndex !== null && draftIndex >= view.visible.length" class="comment-group__draft">
+      <slot name="draft" />
+    </div>
 
     <button
       v-if="view.hiddenCount > 0"
@@ -68,6 +81,7 @@ import type {
   CommentOpenConversationEvent,
   CommentReplySubmitEvent,
   CommentSetResolvedEvent,
+  CommentThreadSurface,
 } from '../definitions/commentUi';
 import {
   COMMENT_GROUP_FOLD_LIMIT,
@@ -78,16 +92,27 @@ import { useCommentsMessages } from '../locales/commentMessages';
 import CommentThread from './CommentThread.vue';
 
 const activeThreadId = defineModel<string | null>('activeThreadId', { default: null });
+/** 用户是否点开了“还有 N 条”。滚出视野会卸载的接入方要自己记着，否则回来时又收起、位置跳动。 */
+const expandedAll = defineModel<boolean>('expanded', { default: false });
 
 const props = withDefaults(
   defineProps<{
     readonly threads: readonly DocumentCommentThread[];
     readonly nameAuthor?: CommentAuthorNameResolver;
     readonly compose?: boolean;
+    /** 放进弹出卡片时用 `inline`，外壳由弹出卡片画。 */
+    readonly surface?: CommentThreadSurface;
+    /** 对应的内容标记正被鼠标停着，那一行跟着加深。 */
+    readonly highlightedThreadIds?: ReadonlySet<string>;
+    /** 正在写的一条排第几，由 `draft` 插槽给输入框；没有在写时为 null。 */
+    readonly draftIndex?: number | null;
   }>(),
   {
     nameAuthor: undefined,
     compose: true,
+    surface: 'card',
+    highlightedThreadIds: undefined,
+    draftIndex: null,
   },
 );
 
@@ -101,7 +126,6 @@ const emit = defineEmits<{
 }>();
 
 const { message } = useCommentsMessages();
-const expandedAll = ref(false);
 const expandedThreadRef = ref<InstanceType<typeof CommentThread> | InstanceType<typeof CommentThread>[] | null>(null);
 const rowElements = new Map<string, HTMLButtonElement>();
 
@@ -127,6 +151,15 @@ function focusExpandedThread(): void {
   }
   current?.focusThread();
 }
+
+// 正在写的一条落在收起的部分里时，先全部展开，才看得出它排在哪两条之间。
+watch(
+  () => props.draftIndex,
+  index => {
+    if (index !== null && index > COMMENT_GROUP_FOLD_LIMIT) expandedAll.value = true;
+  },
+  { immediate: true },
+);
 
 // 选中项原本在收起部分里时记住已展开，后续合上它不会突然缩回导致位置跳动。
 watch(

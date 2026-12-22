@@ -33,7 +33,7 @@
 
 对外公开入口为 [`index.ts`](./index.ts)，导出四个组件、上一节的登记与操作、文案，以及入参与事件类型；样式聚合于 [`styles/index.css`](./styles/index.css)。组件只收数据、发事件，不直接调用接口；界面操作者始终为用户本人（自己写的能改、都能删、都能标为已解决和重新打开、已解决不能回复），完整权限校验由后端统一执行。
 
-- **`CommentThread`**（一条讨论）：支持独立卡片（`surface="card"`）与嵌入列表/分组（`surface="inline"`）。展开态正文按需动态加载 `@linnya/markdown-document-core` 只读投影渲染，链接点击经 `openExternalUrl` 安全打开；收起态的摘要用 `@linnya/markdown-document-core/plain-text` 同步取看得见的文字，不加载编辑器和公式排版。未发送的回复草稿按讨论编号暂存在内存 Pinia store 中，切换讨论、换页或重挂后不丢失，发送成功或清空时删除；修改正文的草稿按“取消即放弃”留在局部状态。由卡片自身点开时将焦点移到展开容器（`tabindex="-1"`，不画焦点框），Esc 收起并把焦点还回触发器；由外部 prop 设 `open` 时不抢焦点。
+- **`CommentThread`**（一条讨论）：支持独立卡片（`surface="card"`）与嵌入列表/分组（`surface="inline"`）。展开态正文按需动态加载 `@linnya/markdown-document-core` 只读投影渲染，链接点击经 `openExternalUrl` 安全打开；收起态的摘要用 `@linnya/markdown-document-core/plain-text` 同步取看得见的文字，不加载编辑器和公式排版。没写完的回复（按讨论编号）和改到一半的正文（按评论编号）暂存在内存 Pinia store 中，切换讨论、换页、换显示方式或重挂后不丢失；回复在发送成功或清空时删除，修改在保存成功或取消时删除。`highlighted` 表示对应的内容标记正被鼠标停着。由卡片自身点开时将焦点移到展开容器（`tabindex="-1"`，不画焦点框），Esc 收起并把焦点还回触发器；由外部 prop 设 `open` 时不抢焦点。
   - 入参：`thread`、`open`、`surface`、`nameAuthor`、`compose`、`showTarget`（总是写明说的是哪里，列表用；默认只在原文对不上时写）。
   - 事件：`open(threadId)`、`close(threadId)`、`reply({ threadId, body, done })`、`edit({ threadId, commentId, body, done })`、`delete({ threadId, commentId })`、`set-resolved({ threadId, resolved })`、`open-conversation({ conversationId, commentId, threadId })`。
   - 公开方法：`focusThread()`、`focusTrigger()`、`focusReply()`。
@@ -52,7 +52,7 @@
 
 - `definitions/`：`DocumentCommentsController` 与组件窄类型合同（[`commentUi.ts`](./definitions/commentUi.ts)）。
 - `registry/`：打开着的文档各自的评论接口。
-- `store/`：仅存于内存的回复草稿暂存（[`commentDraftStore.ts`](./store/commentDraftStore.ts)），以及列表开关与显示方式（只记住显示方式）。
+- `store/`：仅存于内存的回复与修改草稿暂存（[`commentDraftStore.ts`](./store/commentDraftStore.ts)），以及列表开关与显示方式（只记住显示方式）。
 - `orchestration/`：组件事件到评论接口的落地。
 - `functions/`：纯业务规则——界面权限投影（[`commentPermissions.ts`](./functions/commentPermissions.ts)）、展示排序/摘要/收起（[`commentPresentation.ts`](./functions/commentPresentation.ts)）与按需 Markdown 只读投影（[`commentMarkdown.ts`](./functions/commentMarkdown.ts)）。
 - `locales/`：中英文文案表（[`commentMessages.ts`](./locales/commentMessages.ts)），时间统一经 `@app/localization` 的 `useHistoryTime()` 格式化。

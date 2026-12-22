@@ -2,7 +2,6 @@
 import { Editor as CoreEditor } from '@tiptap/core'
 import { Editor } from '@tiptap/vue-3'
 import { createPinia, setActivePinia } from 'pinia'
-import { ref } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
 import { parseMarkdownToBlocksInNode } from 'src/domains/markdown'
 import { createMarkdownSerializer } from '../../../../shared/utils/markdownSerializer'
@@ -27,7 +26,7 @@ const editors: Editor[] = []
 const source = '<details open>\r\n  <summary>步骤</summary>\r\n  <img src="https://example.org" alt="示例">\r\n</details>  '
 async function createEditor(input: string) {
   setActivePinia(createPinia())
-  const editor = new Editor({ extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }) })
+  const editor = new Editor({ extensions: getAllExtensions({ findReplaceStore: null }) })
   editors.push(editor)
   const doc = blockEventsToDocJson(await parseMarkdownToBlocksInNode(input), editor.schema)
   if (!doc) throw new Error('测试文档为空')

@@ -55,16 +55,12 @@ body:not([data-suppress-handle-hover]) .root-block-outer:hover .annotation-handl
 }
 
 /*
- * 窗格放不下批注列（卡片模式）时，有批注的段落常驻图标：批注被收起后只能靠它找到。
- * 全部已解决的用更淡的颜色；卡片打开时保持按下的底色。
+ * 评论收成图标时，有评论的段落常驻图标：卡片不在旁边，要靠它找到。
+ * 弹出卡片打开时保持按下的底色。
  */
 .annotation-handle.is-pinned {
   opacity: 1;
   color: var(--color-text-secondary);
-}
-
-.annotation-handle.is-pinned.is-resolved {
-  color: var(--color-text-muted);
 }
 
 .annotation-handle.is-open {

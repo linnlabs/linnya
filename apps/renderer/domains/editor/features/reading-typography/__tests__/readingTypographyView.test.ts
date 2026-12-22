@@ -15,7 +15,6 @@ function setup() {
     editor: shallowRef<Editor | null>(null),
     container: ref<HTMLElement | null>(null),
     engine: null,
-    onRelayout: () => undefined,
   }));
   if (!view) throw new Error('reading typography view was not created');
   return { view, store: useReadingTypographyStore() };

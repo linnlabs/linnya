@@ -1,10 +1,11 @@
 import type { Editor } from '@tiptap/core'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowReactive, shallowRef, type ShallowRef } from 'vue'
 import {
   createMarkdownAnnotation,
   DocumentCommentBodySchema,
   writeMarkdownAnnotationAuthor,
   type DocumentCommentFailureCode,
+  type DocumentCommentQuote,
   type DocumentCommentThread,
   type MarkdownAnnotation,
 } from '@app/schemas'
@@ -14,7 +15,13 @@ import {
   type DocumentCommentsController,
 } from '@/domains/comments'
 import { generateannotationId, generatePrefixedId } from '../../../../../shared/utils/idUtils'
-import { readAnchoredQuote, readAnnotationAnchors } from '../extensions/AnnotationAnchorExtension'
+import type { CommentDraft } from '../definitions/editorComments'
+import {
+  forgetAnnotationDraft,
+  readAnchoredQuote,
+  readAnnotationAnchors,
+  trackAnnotationDraft,
+} from '../extensions/AnnotationAnchorExtension'
 import { locateQuote } from '../functions/annotationQuote'
 import {
   describeRemovedComment,
@@ -23,19 +30,33 @@ import {
   type LocatedComment,
   type RemovedComment,
 } from '../functions/annotationComments'
-import { readRootAnnotations, writeRootAnnotations } from '../functions/annotationDocumentState'
+import {
+  readAnnotationsFromDocument,
+  readRootAnnotations,
+  writeRootAnnotations,
+  type DocumentOwnedAnnotation,
+} from '../functions/annotationDocumentState'
 import { createAnnotationThreadReader } from '../functions/annotationThreads'
+import type { AnnotationTarget } from '../functions/resolveAnnotationTarget'
 import { readRootId } from '../functions/annotationAnchors'
 import { revealAnnotation } from './revealAnnotation'
 
-interface OpenedComments {
+/** 打开着的一份文档的评论：对外的接口，加上只有编辑器自己用的草稿。 */
+export interface OpenedComments {
   readonly controller: DocumentCommentsController
+  /** 正在写的那条。跟着文档走，所以窗格变宽变窄、换显示方式、远端更新重装正文都不会丢。 */
+  readonly draft: Readonly<ShallowRef<CommentDraft | null>>
+  startDraft(target: AnnotationTarget): string | null
+  writeDraft(body: string): void
+  cancelDraft(): void
+  /** 立即写进正文；写不成时文字留着，原因记在草稿上。 */
+  submitDraft(): Promise<void>
   refresh(): void
   close(): void
 }
 
 /** 编辑器换文档时是复用的，每次打开都有自己的一份。 */
-const opened = new WeakMap<Editor, OpenedComments>()
+const opened = shallowReactive(new WeakMap<Editor, OpenedComments>())
 
 /** 评论的内容不合要求（空的、太长）时返回 null，与后端用同一份合同判断。 */
 function readBody(body: string): string | null {
@@ -47,6 +68,7 @@ function createEditorComments(editor: Editor, documentId: string, save?: () => v
   const readThreads = createAnnotationThreadReader()
   const read = () => readThreads(editor.state.doc, readAnnotationAnchors(editor.state))
   const threads = shallowRef<readonly DocumentCommentThread[]>(read())
+  const draft = shallowRef<CommentDraft | null>(null)
   const removed = new Map<string, RemovedComment>()
   let closed = false
 
@@ -74,6 +96,63 @@ function createEditorComments(editor: Editor, documentId: string, save?: () => v
     let found: { position: number; index: number } | null = null
     editor.state.doc.forEach((root, position, index) => { if (readRootId(root) === blockId) found = { position, index } })
     return found
+  }
+
+  function append(
+    root: { position: number; index: number },
+    { id, content, quote }: { id: string; content: string; quote: DocumentCommentQuote | null },
+  ): null {
+    return write(root.position, [...readRootAnnotations(editor.state.doc.child(root.index)), createMarkdownAnnotation({
+      id,
+      content,
+      ...writeMarkdownAnnotationAuthor({ kind: 'user' }),
+      timestamp: new Date().toISOString(),
+      ...(quote ? { quote } : {}),
+    })])
+  }
+
+  function trackDraft({ id, blockId, quote }: CommentDraft): void {
+    if (quote) editor.view.dispatch(trackAnnotationDraft(editor.state, { id, blockId, quote }))
+  }
+
+  function startDraft({ blockId, quote }: AnnotationTarget): string | null {
+    if (closed || !findRoot(blockId)) return null
+    draft.value = { id: generateannotationId(), blockId, quote: quote ?? null, body: '', error: null }
+    trackDraft(draft.value)
+    return draft.value.id
+  }
+
+  function cancelDraft(): void {
+    const current = draft.value
+    draft.value = null
+    if (current?.quote && !editor.isDestroyed) editor.view.dispatch(forgetAnnotationDraft(editor.state, current.id))
+  }
+
+  async function submitDraft(): Promise<void> {
+    const current = draft.value
+    const result = await run(() => {
+      const content = current && readBody(current.body)
+      if (!current || !content) return 'comment_failed'
+      const root = findRoot(current.blockId)
+      if (!root) return 'part_not_found'
+      draft.value = null
+      // 写的时候那几个字可能改过，按现在的样子记；已经删掉了也照样保存，界面写明“原文已改动”，不丢用户写的话。
+      const quote = current.quote && (readAnchoredQuote(editor.state, current.id) ?? current.quote)
+      return append(root, { id: current.id, content, quote })
+    })
+    if (!result.ok && draft.value && draft.value.id === current?.id) draft.value = { ...draft.value, error: result.code }
+  }
+
+  /** 正在写的评论跟着它说的那几个字换段落；段落删掉了就没有地方可写。 */
+  function followDraft(): void {
+    const current = draft.value
+    if (!current) return
+    const anchor = readAnnotationAnchors(editor.state).get(current.id)
+    const blockId = anchor?.blockId ?? current.blockId
+    if (!findRoot(blockId)) return cancelDraft()
+    if (blockId !== current.blockId) draft.value = { ...current, blockId }
+    // 正文整篇重装后位置跟踪从头开始，它只认得正文里的评论，正在写的要重新登记。
+    if (!anchor) trackDraft(current)
   }
 
   /** 段落被合掉或拆开后，跟着那几个字找到它现在的段落；整段的评论只认原来那一段。 */
@@ -116,13 +195,7 @@ function createEditorComments(editor: Editor, documentId: string, save?: () => v
       const root = findRoot(part)
       if (!root) return 'part_not_found'
       if (quote && !locateQuote(doc, root.index, root.position, quote)?.intact) return 'quote_not_found'
-      return write(root.position, [...readRootAnnotations(doc.child(root.index)), createMarkdownAnnotation({
-        id: generateannotationId(),
-        content,
-        ...writeMarkdownAnnotationAuthor({ kind: 'user' }),
-        timestamp: new Date().toISOString(),
-        ...(quote ? { quote } : {}),
-      })])
+      return append(root, { id: generateannotationId(), content, quote })
     }),
 
     reply: (threadId, body) => run(() => {
@@ -193,6 +266,7 @@ function createEditorComments(editor: Editor, documentId: string, save?: () => v
   }
 
   const refresh = () => {
+    followDraft()
     const next = read()
     if (next === threads.value) return
     threads.value = next
@@ -213,7 +287,19 @@ function createEditorComments(editor: Editor, documentId: string, save?: () => v
     opened.delete(editor)
   }
   editor.on('destroy', close)
-  return { controller, refresh, close }
+  return {
+    controller, draft, startDraft, cancelDraft, submitDraft, refresh, close,
+    writeDraft: body => { if (draft.value) draft.value = { ...draft.value, body, error: null } },
+  }
+}
+
+export function readOpenedComments(editor: Editor): OpenedComments | null {
+  return opened.get(editor) ?? null
+}
+
+/** 打开着的文档里的批注原样，审阅结果要用到里面的审阅信息。评论有变化时调用它的计算属性会重算。 */
+export function readOpenedAnnotations(editor: Editor): readonly DocumentOwnedAnnotation[] {
+  return readOpenedComments(editor)?.controller.threads.value.length ? readAnnotationsFromDocument(editor.state.doc) : []
 }
 
 /** 正文装好以后调用。同一份文档重装时沿用原来的接口，正在看的那一条和“撤回”都还在。 */

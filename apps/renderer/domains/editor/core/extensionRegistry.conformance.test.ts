@@ -2,7 +2,6 @@
 
 import { getSchema } from '@tiptap/core'
 import { createPinia, setActivePinia } from 'pinia'
-import { ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.hoisted(() => {
@@ -40,7 +39,6 @@ const chartFixtureSpec = {
 function createProductionEditorSchema() {
   setActivePinia(createPinia())
   const extensions = getAllExtensions({
-    layoutManagerInstance: ref(null),
     findReplaceStore: null,
   })
   const invalidIndex = extensions.findIndex(extension => !extension)
@@ -57,7 +55,6 @@ function createProductionEditorSchema() {
 function readProductionExtensionNames(): string[] {
   setActivePinia(createPinia())
   return getAllExtensions({
-    layoutManagerInstance: ref(null),
     findReplaceStore: null,
   }).map(extension => extension.name)
 }

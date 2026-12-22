@@ -15,7 +15,7 @@ import { startMarkdownOpeningRead, invalidateMarkdownOpeningRead } from '../open
 import { beginMarkdownDocumentSession, loadMarkdownDocumentSession, refreshMarkdownDocumentSession, saveMarkdownDocumentSession, syncMarkdownDocumentSession, closeMarkdownDocumentSession } from '../index';
 import { setFlag } from '../../../ui/services/editorFeatureFlags';
 import { createMarkdownAnnotation, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
-import { useAnnotationStore } from '../../Annotation/useAnnotationStore.js';
+import { readOpenedComments } from '../../Annotation/runtime';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), edit: vi.fn(), dirty: vi.fn(), report: vi.fn(), recovered: vi.fn() }));
 vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: {
@@ -218,8 +218,8 @@ describe('审阅批注落库后的同步与保存', () => {
     const editor = createEditor();
     let saved: MarkdownRevisionSnapshot = { content: annotated([original]), pendingRevisions: [], versionNumber: 1 };
     await open(editor, saved);
-    const store = useAnnotationStore({ editor });
-    store.initialize();
+    const opened = readOpenedComments(editor);
+    if (!opened) throw new Error('正文打开后没有登记评论');
     saved = { ...saved, content: annotated([original, review]), versionNumber: 2 };
     const sync = () => {
       mocks.read.mockResolvedValueOnce({ success: true, data: saved });
@@ -238,18 +238,19 @@ describe('审阅批注落库后的同步与保存', () => {
       await open(reopened, saved);
       return reopened.state.doc;
     };
-    return { editor, store, sync, save };
+    return { editor, opened, comments: opened.controller, sync, save };
   }
   const deleteFirstBlock = (editor: Editor) => editor.view.dispatch(editor.state.tr.delete(0, editor.state.doc.child(0).nodeSize));
 
   it('追加批注时保留草稿与未保存正文，随后编辑同段并保存，两条批注都在', async () => {
-    const { editor, store, sync, save } = await setup();
-    store.updateAnnotation('a', { state: 'editing', draftContent: '批注草稿' });
+    const { editor, opened, comments, sync, save } = await setup();
+    opened.startDraft({ blockId: 'b0' });
+    opened.writeDraft('批注草稿');
     editBlock(editor, 1, '未保存的后文');
     expect(await sync()).toBe(2);
     expect(mocks.dirty).toHaveBeenLastCalledWith(true);
-    expect(store.getAnnotationById('a')).toMatchObject({ state: 'editing', draftContent: '批注草稿' });
-    expect(store.getAnnotationById('b')).toMatchObject(review);
+    expect(opened.draft.value).toMatchObject({ blockId: 'b0', body: '批注草稿' });
+    expect(comments.threads.value.map(({ body }) => body)).toEqual(['原批注', '审阅建议']);
     editBlock(editor, 0, '修改后的正文');
     const document = await save();
     expect(document.child(0).textContent).toBe('修改后的正文');
@@ -258,9 +259,9 @@ describe('审阅批注落库后的同步与保存', () => {
   });
 
   it('同步后删除审阅批注，保存时不会被数据库版本带回来', async () => {
-    const { store, sync, save } = await setup();
+    const { comments, sync, save } = await setup();
     await sync();
-    store.removeAnnotation('b');
+    await comments.remove('b');
     expect((await save()).child(0).attrs.annotations).toEqual([original]);
   });
 
@@ -280,12 +281,13 @@ describe('审阅批注落库后的同步与保存', () => {
 
   it('保存早于同步时，同样接收审阅批注并保留草稿；段落已被删除也能保存', async () => {
     const first = await setup();
-    first.store.updateAnnotation('a', { state: 'editing', draftContent: '批注草稿' });
+    first.opened.startDraft({ blockId: 'b0' });
+    first.opened.writeDraft('批注草稿');
     editBlock(first.editor, 1, '未保存的后文');
     const document = await first.save();
     expect(document.child(0).attrs.annotations).toEqual([original, review]);
     expect(document.child(1).textContent).toBe('未保存的后文');
-    expect(first.store.getAnnotationById('a')).toMatchObject({ state: 'editing', draftContent: '批注草稿' });
+    expect(first.opened.draft.value).toMatchObject({ blockId: 'b0', body: '批注草稿' });
 
     const second = await setup();
     deleteFirstBlock(second.editor);
@@ -319,8 +321,8 @@ describe('审阅批注落库后的同步与保存', () => {
   });
 
   it('同步前用户删掉的旧批注不会随新批注回来', async () => {
-    const { store, sync, save } = await setup();
-    store.removeAnnotation('a');
+    const { comments, sync, save } = await setup();
+    await comments.remove('a');
     await sync();
     expect((await save()).child(0).attrs.annotations).toEqual([review]);
   });

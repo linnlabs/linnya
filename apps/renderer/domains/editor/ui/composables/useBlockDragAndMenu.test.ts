@@ -151,7 +151,6 @@ describe('useBlockDragAndMenu', () => {
     const dragState = scope.run(() => useBlockDragAndMenu({
       props: { editor, rootBlockId: computed(() => 'block-a') },
       dragHandleRef,
-      hasAnnotations: computed(() => false),
       setBlockSelected: vi.fn(),
     }));
     if (!dragState) throw new Error('Missing drag state');
@@ -197,7 +196,6 @@ describe('useBlockDragAndMenu', () => {
           rootBlockId: computed(() => 'block-a'),
         },
         dragHandleRef,
-        hasAnnotations: computed(() => false),
         setBlockSelected,
       });
     });
@@ -250,7 +248,6 @@ describe('useBlockDragAndMenu', () => {
           rootBlockId: computed(() => 'block-a'),
         },
         dragHandleRef,
-        hasAnnotations: computed(() => false),
         setBlockSelected,
       });
     });

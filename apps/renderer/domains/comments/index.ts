@@ -26,7 +26,7 @@ export { registerDocumentComments, useDocumentComments } from './registry/openDo
 export { useCommentsViewStore } from './store/commentsViewStore';
 export { useCommentThreadActions } from './orchestration/useCommentThreadActions';
 
-export { commentFailureMessageKey } from './functions/commentPresentation';
+export { COMMENT_GROUP_FOLD_LIMIT, commentFailureMessageKey } from './functions/commentPresentation';
 export { useCommentsMessages, type CommentMessageKey } from './locales/commentMessages';
 
 export { default as CommentComposer } from './ui/CommentComposer.vue';

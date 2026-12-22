@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { Editor, type JSONContent } from '@tiptap/core';
 import { createPinia, setActivePinia } from 'pinia';
-import { ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MarkdownRevisionCommitSchema, type MarkdownRevisionSnapshot } from '@app/schemas';
 
@@ -54,7 +53,7 @@ async function open(editor: Editor) {
 }
 
 function createEditor() {
-  const editor = new Editor({ extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }) });
+  const editor = new Editor({ extensions: getAllExtensions({ findReplaceStore: null }) });
   editors.push(editor);
   return editor;
 }

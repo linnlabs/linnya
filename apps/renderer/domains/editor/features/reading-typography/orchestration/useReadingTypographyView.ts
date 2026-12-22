@@ -12,8 +12,6 @@ interface ReadingTypographyViewOptions {
   /** 文档视图根节点（.editor-main-content），排版变量挂在它上面。 */
   readonly container: Ref<HTMLElement | null>;
   readonly engine: RenderVirtualizationEngine | null;
-  /** 正文高度整体变了，批注面板等跟着块位置走的东西要重排。 */
-  readonly onRelayout: () => void;
 }
 
 /**
@@ -35,7 +33,7 @@ export function useReadingTypographyView(options: ReadingTypographyViewOptions) 
       scrollRoot: resolveEditorScrollRoot(editor),
       engine: options.engine,
       applyLayoutChange: () => nextTick(),
-    }).then(options.onRelayout);
+    });
   }, { flush: 'pre' });
 
   const applyShortcut = (shortcut: ReadingTypographyShortcut): void => {

@@ -1,45 +1,22 @@
-import { computed, inject, ref, type Ref, type ComputedRef } from 'vue'
-import {
-  ANNOTATION_PRESENTATION_KEY,
-  ANNOTATION_RUNTIME_STORE_KEY,
-} from '../../../features/Annotation/definitions/injectionKeys'
-import {
-  useAnnotatedRootBlockIds,
-  useAnnotationActiveRootBlockIds,
-  type AnnotationRuntimeStoreLike,
-} from '../../../features/Annotation/readModel'
+import { computed, inject, type ComputedRef } from 'vue'
+import { EDITOR_COMMENTS_KEY } from '../../../features/Annotation/definitions/editorComments'
 
-const NO_PINNED_BLOCK_IDS: ReadonlySet<string> = new Set()
+const NO_BLOCK_IDS: ReadonlySet<string> = new Set()
 
-/**
- * 批注交互对应的 active chrome 来源。
- *
- * 中文说明：这里只读取 Annotation feature 暴露的窄运行态，不直接依赖面板 DOM。
- */
+/** 正在写评论、弹出卡片开着的段落：图标要挂着，卡片才有地方对齐。 */
 export function useAnnotationChromeSource(): ComputedRef<string[]> {
-  const annotationStore = inject<Ref<AnnotationRuntimeStoreLike | null | undefined>>(
-    ANNOTATION_RUNTIME_STORE_KEY,
-    ref(null)
-  )
-
-  return useAnnotationActiveRootBlockIds(annotationStore)
+  const comments = inject(EDITOR_COMMENTS_KEY, null)
+  return computed(() => [comments?.draft.value?.blockId, comments?.popoverBlockId.value]
+    .filter(blockId => typeof blockId === 'string'))
 }
 
 /**
- * 卡片模式下需要常驻批注图标的块。
- *
- * 中文说明：这不是 active chrome 来源——只多挂右侧批注图标，不挂左侧手柄等其他 chrome；
- * Host 再与已水合的块取交集，滚动时只为视口附近的块挂图标。
+ * 评论收成图标时，需要常驻图标的段落。
+ * 只多挂右侧图标，不挂左侧手柄等其他操作；Host 再与已水合的块取交集，滚动时只为视口附近的块挂。
  */
 export function useAnnotationPinnedHandleSource(): ComputedRef<ReadonlySet<string>> {
-  const annotationStore = inject<Ref<AnnotationRuntimeStoreLike | null | undefined>>(
-    ANNOTATION_RUNTIME_STORE_KEY,
-    ref(null)
-  )
-  const presentation = inject(ANNOTATION_PRESENTATION_KEY, null)
-  const annotatedBlockIds = useAnnotatedRootBlockIds(annotationStore)
-
-  return computed(() => {
-    return presentation?.mode.value === 'popover' ? annotatedBlockIds.value : NO_PINNED_BLOCK_IDS
-  })
+  const comments = inject(EDITOR_COMMENTS_KEY, null)
+  return computed(() => (
+    comments?.surface.value.icons ? new Set(comments.threadsByBlock.value.keys()) : NO_BLOCK_IDS
+  ))
 }

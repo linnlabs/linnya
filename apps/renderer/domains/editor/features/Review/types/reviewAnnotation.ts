@@ -4,7 +4,7 @@
  *
  * 数据来源：
  * - 持久化：`rootBlock.attrs.annotations`
- * - 读取：Annotation store 从当前 ProseMirror 文档派生（含 meta）
+ * - 读取：`readOpenedAnnotations` 从当前 ProseMirror 文档派生（含 meta）
  */
 
 export interface ReviewAnnotationMeta {

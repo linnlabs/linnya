@@ -10,7 +10,6 @@
 
 import { createPinia, setActivePinia } from 'pinia';
 import { Editor, type JSONContent } from '@tiptap/core';
-import { ref } from 'vue';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 
 vi.hoisted(() => Object.defineProperty(window, 'electronAPI', { configurable: true, value: {} }));
@@ -108,7 +107,7 @@ describe('块级上下文的段落边界', () => {
   function open(content: JSONContent[]) {
     setActivePinia(createPinia());
     const editor = new Editor({
-      extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }),
+      extensions: getAllExtensions({ findReplaceStore: null }),
       content: { type: 'doc', content },
     });
     editors.push(editor);
