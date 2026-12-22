@@ -3,7 +3,7 @@ import { defineConfig, type Options } from 'tsup';
 import { desktopAppServer } from './scripts/build/definitions/desktopDistOutputs.mjs';
 import { createTsupBundleTrace } from './scripts/build/bundle-trace/adapters/tsupBundleTracePlugin.mjs';
 import { backendCommonJsPlugin } from './scripts/build/orchestration/backendCommonJsPlugin';
-import { createBackendModuleInputs } from './scripts/build/orchestration/backendModuleInputs';
+import { backendWatchMarkerPlugin, createBackendModuleInputs } from './scripts/build/orchestration/backendModuleInputs';
 import { backendSourcePlugin } from './scripts/build/orchestration/backendSourcePlugin';
 import { zodLocalePlugin } from './scripts/build/orchestration/zodLocalePlugin';
 
@@ -47,7 +47,11 @@ export const backendBuildOptions: Options = {
   },
 };
 
-const { 'app-server-backend': backend, ...hosts } = desktopAppServer.entry;
+const { 'app-server-backend': backend, ...desktopHosts } = desktopAppServer.entry;
+const hosts = {
+  ...desktopHosts,
+  'linnya-cli-runtime': 'src/app-hosts/linnya/cli-runtime/entry/cliRuntimeHostEntry.ts',
+};
 
 export const backendBundleOptions = {
   ...backendBuildOptions,
@@ -59,13 +63,21 @@ export const backendBundleOptions = {
 
 const moduleInputs = createBackendModuleInputs();
 
-export default defineConfig([
+/**
+ * 监听构建不拆分，所有入口合成一份配置。tsup 会为每份配置各监听一遍整个仓库，先构建完的一份
+ * 挂上监听后，另一份写文件时可能已经没有可用的文件句柄（GitHub 的 macOS 机器上出现过）。
+ */
+const watchConfiguration: Options = {
+  ...backendBuildOptions,
+  entry: { ...hosts, 'app-server-backend': backend },
+  esbuildPlugins: [zodLocalePlugin()],
+  plugins: [backendWatchMarkerPlugin],
+};
+
+export default defineConfig(({ watch }) => watch ? watchConfiguration : [
   {
     ...backendBuildOptions,
-    entry: {
-      ...hosts,
-      'linnya-cli-runtime': 'src/app-hosts/linnya/cli-runtime/entry/cliRuntimeHostEntry.ts',
-    },
+    entry: hosts,
     esbuildPlugins: [zodLocalePlugin(), ...hostTrace.esbuildPlugins],
     plugins: hostTrace.plugins,
   },
