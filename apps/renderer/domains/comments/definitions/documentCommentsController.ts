@@ -10,6 +10,7 @@ export type DocumentCommentActionResult =
  *
  * Markdown 由编辑器提供（评论在正文里，未保存的改动也算数），其他类型由共用评论表提供。
  * 卡片、列表和弹层只认这个接口，不知道评论存在哪里。
+ * 做不成的事都用结果说明原因，不抛出：界面靠它决定保留草稿还是提示。
  */
 export interface DocumentCommentsController {
   readonly documentId: string;

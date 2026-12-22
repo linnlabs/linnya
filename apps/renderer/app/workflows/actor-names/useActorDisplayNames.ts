@@ -1,5 +1,6 @@
 import { computed, type ComputedRef } from 'vue';
 import type { DocumentVersionAuthor } from '@app/schemas';
+import type { CommentAuthorNameResolver } from '@/domains/comments';
 import { useLocalization } from '@app/localization';
 import { useConversationAgentChoices } from '@/app/plugins/composables';
 import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
@@ -59,5 +60,18 @@ export function useDocumentVersionAuthorName(): ComputedRef<(author: DocumentVer
       rootAgentName: author.rootAgent ? current.agentName(author.rootAgent.agent_id) : null,
       externalExecutor: author.externalExecutor,
     }, workspaceMessage);
+  });
+}
+
+/** 评论作者的显示名，Agent 与上面两处同名。注册表里已经没有的角色交回空值，界面改用评论里留下的名字。 */
+export function useCommentAuthorName(): ComputedRef<CommentAuthorNameResolver> {
+  const names = useActorDisplayNames();
+  return computed(() => {
+    const { agentName } = names.value;
+    return author => {
+      if (author.kind !== 'agent') return null;
+      const name = agentName(author.agentId);
+      return name === author.agentId ? null : name;
+    };
   });
 }

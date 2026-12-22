@@ -112,6 +112,11 @@ export const RENDERER_MODULE_RESOLUTION_CATALOG = [
     'exact'
   ),
   browser(
+    '@linnya/markdown-document-core/plain-text',
+    'packages/markdown-document-core/src/features/plain-text/index.ts',
+    'exact'
+  ),
+  browser(
     '@linnya/markdown-document-core/references',
     'packages/markdown-document-core/src/references.ts',
     'exact'

@@ -34,6 +34,13 @@ function readRuntimeAnnotations(
   return annotations ? unref(annotations) : []
 }
 
+/** 正在写或正在改的批注。 */
+export function readPendingAnnotationIds(annotationStore: AnnotationRuntimeStoreLike | null | undefined): string[] {
+  return readRuntimeAnnotations(annotationStore).flatMap(({ id, state }) => (
+    id && (state === 'creating' || state === 'editing') ? [id] : []
+  ))
+}
+
 /**
  * Annotation feature 的只读运行态。
  *

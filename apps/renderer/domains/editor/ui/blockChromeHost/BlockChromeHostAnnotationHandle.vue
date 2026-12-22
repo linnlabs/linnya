@@ -73,9 +73,10 @@ async function handleActivate(event: MouseEvent): Promise<void> {
   event.preventDefault();
   event.stopPropagation();
 
-  // 已有批注：卡片模式下开关该段卡片，列模式下批注就在旁边，不响应。
-  if (annotationSummary.value.hasAnnotations) {
-    annotationPresentation?.toggleBlock(props.blockId);
+  // 卡片模式下已有批注时开关该段卡片；列模式下批注就在旁边，点图标是再写一条。
+  const hadExistingAnnotations = annotationSummary.value.hasAnnotations;
+  if (hadExistingAnnotations && annotationPresentation?.mode.value === 'popover') {
+    annotationPresentation.toggleBlock(props.blockId);
     publishAnnotationInteractionPerf({
       kind: 'annotation-click',
       blockId: props.blockId,
@@ -92,13 +93,13 @@ async function handleActivate(event: MouseEvent): Promise<void> {
 
   try {
     const triggerStartedAt = readAnnotationPerfNowMs();
-    const annotationId = await triggerAnnotationCreate(props.blockId);
+    const annotationId = await triggerAnnotationCreate({ blockId: props.blockId });
     if (!annotationId) return;
     highlightState.highlightBlock(props.blockId);
     publishAnnotationInteractionPerf({
       kind: 'annotation-click',
       blockId: props.blockId,
-      hadExistingAnnotations: false,
+      hadExistingAnnotations,
       triggerMs: Math.round((readAnnotationPerfNowMs() - triggerStartedAt) * 10) / 10,
       totalMs: Math.round((readAnnotationPerfNowMs() - startedAt) * 10) / 10,
     });

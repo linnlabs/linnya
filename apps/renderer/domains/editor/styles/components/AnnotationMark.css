@@ -1,0 +1,28 @@
+/* AnnotationMark.css - 正文里被批注的文字 */
+/*
+ * 由 features/Annotation/extensions/annotationMarkPlugin 用行内装饰画出，不在文档里。
+ * 每条批注各一层元素，底色半透明，重叠处自然叠深。
+ *
+ * 底色和内边距放在 :where 里不占优先级：查找命中、修订和用户自己的高亮色落在同一段文字上时，由它们说了算。
+ */
+:where(.ProseMirror .annotation-mark) {
+  background-color: var(--color-comment-bg);
+}
+
+.ProseMirror .annotation-mark {
+  /* 下划线离字 1.5px，不贴着笔画。左右不外扩：同一条批注会被别的标记切成几截，外扩的部分叠在一起会露出一道深色接缝。 */
+  padding: var(--space-0-5) 0 calc(var(--space-0-5) - 0.5px);
+  cursor: pointer;
+  border-bottom: 1.5px solid var(--color-comment);
+  transition: background-color var(--duration-short) var(--ease-standard);
+}
+
+:where(.ProseMirror .annotation-mark.is-active) {
+  background-color: var(--color-comment-bg-active);
+}
+
+.ProseMirror .annotation-mark.is-active {
+  /* 加粗的 0.5px 从内边距里让出来，下划线底边不动。 */
+  padding-bottom: 1px;
+  border-bottom-width: 2px;
+}

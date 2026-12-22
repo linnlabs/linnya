@@ -6,6 +6,8 @@
  * 处理批注的删除和清理逻辑
  */
 import { nextTick } from 'vue'; // 引入 nextTick
+import { readAnnotationAnchors } from '../extensions/AnnotationAnchorExtension';
+import { AnnotationState } from './AnnoStateCommands';
 
 /**
  * 删除批注
@@ -120,37 +122,16 @@ export const batchDeleteAnnotations = async (params) => {
 };
 
 /**
- * 删除块中的所有批注
- * @param {Object} params - 参数对象
- * @param {string} params.blockId - 块ID
- * @param {Object} params.annotationStore - useAnnotationStore 返回的实例
- * @param {Object} params.panelPositionManager - (必需) 面板位置管理器实例
- * @returns {Promise<{success: string[], failed: string[]}>} - 删除结果
+ * 段落被删掉时，丢弃还没写完、说的就是这一段的批注。
+ *
+ * 已保存的批注存在段落节点上，随节点一起消失，也随撤销一起回来，这里不能再删：
+ * 合并段落时它们已经搬到另一段，按编号删会把刚搬过去的删掉。
  */
-export const deleteBlockAnnotations = (params) => {
-  const { blockId, annotationStore, panelPositionManager } = params;
-  
-  if (!blockId || !annotationStore || !panelPositionManager) {
-    return Promise.resolve({ success: [], failed: [] });
-  }
-  
-  // 找出块中的所有批注 ID
-  // 注意：这里的检查也可能遇到 .value 是 undefined 的情况
-  const annotationsRefToDelete = annotationStore.annotations;
-  const currentAnnosToDelete = typeof annotationsRefToDelete?.value !== 'undefined' ? annotationsRefToDelete.value : annotationsRefToDelete;
-  
-  const annotationIdsToDelete = Array.isArray(currentAnnosToDelete) ? currentAnnosToDelete
-    .filter(a => a.blockId === blockId)
-    .map(a => a.id) : [];
-  
-  if (annotationIdsToDelete.length === 0) {
-    return Promise.resolve({ success: [], failed: [] });
-  }
-  
-  // 调用批量删除方法 (内部会调用新方法名)
-  return batchDeleteAnnotations({
-    annotationIds: annotationIdsToDelete,
-    annotationStore,
-    panelPositionManager
-  });
-}; 
+export const discardBlockDrafts = ({ blockId, annotationStore, panelPositionManager }) => {
+  const anchors = readAnnotationAnchors(annotationStore.editor.state);
+  const annotationIds = annotationStore.getAllAnnotations()
+    .filter(annotation => annotation.state === AnnotationState.CREATING && annotation.blockId === blockId
+      && (anchors.get(annotation.id)?.blockId ?? blockId) === blockId)
+    .map(annotation => annotation.id);
+  return batchDeleteAnnotations({ annotationIds, annotationStore, panelPositionManager });
+};

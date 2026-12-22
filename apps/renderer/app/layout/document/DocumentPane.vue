@@ -36,6 +36,8 @@ import OutlineSidebar from '@/domains/editor/features/outline/OutlineSidebar.vue
 import OutlineToggleButton from '@/domains/editor/features/outline/OutlineToggleButton.vue';
 import { useCommandBarDockMorph } from '@/domains/editor/features/command-bar-dock';
 import { EDITOR_WIDTH_TRANSITION_ACTIVE_KEY } from '@/domains/editor/features/width-transition-layout';
+import { COMMENT_AUTHOR_NAME_KEY } from '@/domains/comments';
+import { useCommentAuthorName } from '@/app/workflows/actor-names/useActorDisplayNames';
 import { CharacterCount } from '@linnya/renderer-ui';
 import DocumentSurface from './DocumentSurface.vue';
 
@@ -44,6 +46,8 @@ const editorDocumentSettings = useEditorDocumentSettingsStore();
 
 const layoutState = computed(() => layoutStore.state);
 const activeDocument = computed(() => layoutState.value.activeDocument);
+// 作者名要读 Agent 注册表，内容旁的评论卡片和右侧评论列表共用这一份。
+provide(COMMENT_AUTHOR_NAME_KEY, useCommentAuthorName());
 /** Markdown 文档的命令条悬浮在正文底部居中，不占一整行；设置里可关闭。 */
 const showCommandBar = computed(
   () => activeDocument.value?.type === 'editor' && editorDocumentSettings.menuBarVisible,

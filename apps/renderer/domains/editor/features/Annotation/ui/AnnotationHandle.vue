@@ -64,8 +64,11 @@ const presentation = inject(ANNOTATION_PRESENTATION_KEY, null);
 const handleRef = shallowRef<HTMLButtonElement | null>(null);
 
 const summary = computed(() => summarizeAnnotationHandle(props.annotations));
-const labelKey = computed(() => resolveAnnotationHandleLabelKey(summary.value));
 const isPopoverMode = computed(() => presentation?.mode.value === 'popover');
+// 列模式下批注就在旁边，点图标是再写一条，读屏要读出这个动作而不是条数。
+const labelKey = computed(() => (
+  isPopoverMode.value ? resolveAnnotationHandleLabelKey(summary.value) : 'editor.annotation.handle.add'
+));
 const isOpen = computed(() => !!props.blockId && presentation?.openBlockId.value === props.blockId);
 // 卡片模式下批注列被收起，有批注的段落只能靠这个图标找到批注，所以常驻显示。
 const isPinned = computed(() => isPopoverMode.value && (summary.value.count > 0 || isOpen.value));

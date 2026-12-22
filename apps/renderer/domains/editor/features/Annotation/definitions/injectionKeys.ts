@@ -1,8 +1,12 @@
+import type { DocumentCommentQuote } from '@app/schemas'
 import type { ComputedRef, InjectionKey, Ref } from 'vue'
 import type { AnnotationRuntimeAnnotation, AnnotationRuntimeStoreLike } from '../readModel'
 import type { AnnotationLayoutMode } from './annotationLayout'
 
-export type AnnotationCreateTrigger = (blockId: string) => Promise<string | null> | string | null
+/** 在这一段再写一条批注；带 `quote` 时只批注其中几个字。 */
+export type AnnotationCreateTrigger = (
+  target: { readonly blockId: string; readonly quote?: DocumentCommentQuote }
+) => Promise<string | null> | string | null
 export type AnnotationListByBlockId = (blockId: string) => readonly AnnotationRuntimeAnnotation[]
 
 /**
@@ -50,6 +54,15 @@ export type AnnotationPopoverCloseReason =
   | 'empty'
   | 'document'
 
+/** 正在看的批注：正文标记和批注卡片据此互相加深。 */
+export interface AnnotationEmphasis {
+  /** 点了标记打开的那一处，同一处可以有多条，最里层的在前。 */
+  readonly activeIds: Readonly<Ref<readonly string[]>>
+  /** 点开的加上鼠标停着的，卡片按它突出对应的那几条。 */
+  readonly focusedIds: ComputedRef<ReadonlySet<string>>
+  setHovered: (annotationId: string, isHovered: boolean) => void
+}
+
 /**
  * 当前 Editor 的批注摆法与弹出卡片状态。
  *
@@ -64,7 +77,8 @@ export interface AnnotationPresentation {
   readonly openAnchor: ComputedRef<HTMLElement | null>
   /** 图标挂载时登记自己，卸载时调用返回值注销。 */
   registerHandle: (blockId: string, element: HTMLElement) => () => void
-  /** 按下已有批注段落右侧的图标：卡片模式下开关该段卡片，列模式下不响应。 */
+  readonly emphasis: AnnotationEmphasis
+  /** 按下已有批注段落右侧的图标：卡片模式下开关该段卡片。列模式下图标直接再写一条，不走这里。 */
   toggleBlock: (blockId: string) => void
   /** 其他入口（快捷键、定位）要让用户看到某段的批注：卡片模式下打开该段卡片。 */
   revealBlock: (blockId: string) => void

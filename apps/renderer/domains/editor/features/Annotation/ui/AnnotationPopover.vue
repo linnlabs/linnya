@@ -25,14 +25,30 @@
           'is-editing': panel.state === AnnotationState.EDITING,
           'is-creating': panel.state === AnnotationState.CREATING,
           'is-resolved': panel.state === AnnotationState.RESOLVED,
+          'is-focused': !!panel.id && highlightedIds.has(panel.id),
         }"
         :data-annotation-id="panel.id"
+        @pointerenter="panel.id && emphasis.setHovered(panel.id, true)"
+        @pointerleave="panel.id && emphasis.setHovered(panel.id, false)"
       >
         <AnnotationItem
           :panel="panel"
           :actions="actions"
         />
       </div>
+      <!-- 图标在卡片模式下只负责开关卡片，再写一条的入口放在这里；正写着新的一条时不重复给。 -->
+      <BaseButton
+        v-if="canAddAnother"
+        class="annotation-popover__add"
+        variant="ghost"
+        size="sm"
+        @click="addAnother"
+      >
+        <template #icon>
+          <CommentAddIcon />
+        </template>
+        {{ editorMessage('editor.annotation.action.addAnother') }}
+      </BaseButton>
     </DropdownPanel>
   </Teleport>
   <BaseDropdown
@@ -46,13 +62,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue';
-import { BaseDropdown, DropdownPanel, useAnchoredPosition } from '@linnya/renderer-ui';
+import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue';
+import { BaseButton, BaseDropdown, DropdownPanel, useAnchoredPosition } from '@linnya/renderer-ui';
+import { CommentAddIcon } from '@linnya/renderer-ui/icons';
 import { AnnotationState } from '../commands/AnnoStateCommands';
 import {
   ANNOTATION_PANEL_POSITION_MANAGER_KEY,
   ANNOTATION_PRESENTATION_KEY,
   ANNOTATION_RUNTIME_STORE_KEY,
+  TRIGGER_ANNOTATION_CREATE_KEY,
   type AnnotationPresentation,
 } from '../definitions/injectionKeys';
 import { ANNOTATION_POPOVER_GAP } from '../definitions/annotationLayout';
@@ -71,7 +89,9 @@ const annotationStore = inject<Ref<AnnotationRuntimeStoreLike | null | undefined
 );
 const layoutManager = inject(ANNOTATION_PANEL_POSITION_MANAGER_KEY, ref(null));
 const { editorMessage } = useEditorLocalization();
+const triggerAnnotationCreate = inject(TRIGGER_ANNOTATION_CREATE_KEY, null);
 const actions = useAnnotationPanelActions();
+const { emphasis } = presentation;
 
 const openBlockId = presentation.openBlockId;
 const anchor = presentation.openAnchor;
@@ -81,6 +101,17 @@ const floating = computed(() => panelRef.value?.element ?? null);
 const blockAnnotations = computed<readonly AnnotationRuntimeAnnotation[]>(() => {
   const blockId = openBlockId.value;
   return blockId ? annotationStore.value?.getAnnotationsByBlockId?.(blockId) ?? [] : [];
+});
+
+const isBeingWritten = ({ state }: AnnotationRuntimeAnnotation): boolean => (
+  state === AnnotationState.EDITING || state === AnnotationState.CREATING
+);
+
+// 几条都是同一处时突出谁都没有意义，只有分得出“是这几条、不是那几条”时才突出；正在写时输入框已经够明显。
+const highlightedIds = computed<ReadonlySet<string>>(() => {
+  if (blockAnnotations.value.some(isBeingWritten)) return new Set();
+  const focused = blockAnnotations.value.flatMap(({ id }) => id && emphasis.focusedIds.value.has(id) ? [id] : []);
+  return new Set(focused.length < blockAnnotations.value.length ? focused : []);
 });
 
 // 图标还没挂上（例如定位后正在滚到那一段、大文档正在水合）时先不显示，挂上后卡片出现在图标旁。
@@ -93,11 +124,22 @@ const { style } = useAnchoredPosition({
   placement: { side: 'bottom', align: 'end', gap: ANNOTATION_POPOVER_GAP, fitViewportHeight: true },
 });
 
+const canAddAnother = computed(() => blockAnnotations.value.every(({ state }) => state !== AnnotationState.CREATING));
+
+function addAnother(): void {
+  if (openBlockId.value) void triggerAnnotationCreate?.({ blockId: openBlockId.value });
+}
+
+// 一段有很多条时卡片会滚动：点了标记就把对应的那条带进视野。
+watch([isVisible, emphasis.activeIds], async ([visible, [annotationId]]) => {
+  if (!visible || !annotationId) return;
+  await nextTick();
+  floating.value?.querySelector(`[data-annotation-id="${CSS.escape(annotationId)}"]`)?.scrollIntoView({ block: 'nearest' });
+});
+
 // 卡片离开时（点外面、再点图标、Esc、图标滚出视野）按离开处理正在写的那条：与批注列点外面的规则一致。
 const unbindPendingCommit = presentation.bindPendingCommit(() => {
-  const pending = blockAnnotations.value.find(annotation => (
-    annotation.state === AnnotationState.EDITING || annotation.state === AnnotationState.CREATING
-  ));
+  const pending = blockAnnotations.value.find(isBeingWritten);
   if (pending) actions.commitPendingAnnotation(pending);
 });
 

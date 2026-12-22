@@ -24,7 +24,7 @@ export {
 export {
   deleteAnnotation,
   batchDeleteAnnotations,
-  deleteBlockAnnotations
+  discardBlockDrafts
 } from './AnnoDeleteCommands';
 
 // 导出创建命令 (修正路径大小写)
