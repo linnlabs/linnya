@@ -481,6 +481,11 @@
   background-color: var(--color-bg-hover);
 }
 
+/* 图片库没有跟着鼠标走的高亮，悬停底色要自己画。 */
+.base-grid__picker-option--media:hover {
+  background-color: var(--color-bg-hover);
+}
+
 .base-grid__picker-option--selected {
   color: var(--color-accent);
   font-weight: var(--font-weight-medium);
@@ -488,6 +493,7 @@
 }
 
 .base-grid__picker-option--selected:focus-visible,
+.base-grid__picker-option--selected.base-grid__picker-option--media:hover,
 .base-grid__picker-option--selected.base-grid__picker-option--highlighted {
   background-color: var(--color-accent-bg-hover);
 }
