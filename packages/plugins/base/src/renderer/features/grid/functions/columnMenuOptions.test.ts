@@ -46,6 +46,9 @@ const EXPECTED: Readonly<Record<BaseColumnTypeId, ExpectedMenu>> = {
   file: { special: [], sort: true, filter: true, group: false, generation: 'submenu' },
   assignee: { special: [], sort: false, filter: true, group: false, generation: null },
   recurrence: { special: ['recurrenceDisplay'], sort: true, filter: true, group: false, generation: null },
+  created_time: { special: ['dateFormat', 'timeFormat'], sort: true, filter: true, group: false, generation: null },
+  modified_time: { special: ['dateFormat', 'timeFormat'], sort: true, filter: true, group: false, generation: null },
+  modified_by: { special: [], sort: false, filter: true, group: false, generation: null },
 };
 
 const SORT_LABELS: Readonly<Record<BaseColumnTypeId, readonly [string, string] | null>> = {
@@ -70,6 +73,9 @@ const SORT_LABELS: Readonly<Record<BaseColumnTypeId, readonly [string, string] |
   image: null,
   assignee: null,
   color: null,
+  created_time: ['最早 → 最晚', '最晚 → 最早'],
+  modified_time: ['最早 → 最晚', '最晚 → 最早'],
+  modified_by: null,
 };
 
 function menuFor(column: BaseGridColumn, overrides: Partial<ColumnMenuOptionsInput> = {}) {

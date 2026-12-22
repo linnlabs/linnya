@@ -1,5 +1,5 @@
 import { shallowRef, type Ref } from 'vue';
-import type { BaseGridTableSource, GridRecordActionId } from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseGridTableSource, GridRecordActionId } from '../definitions/gridTypes';
 import { buildGroupNewRowCells, type GridGroupSection } from '../functions/gridGrouping';
 import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import {
@@ -7,18 +7,21 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import { formatGridWriteFailure } from '../functions/writeFailures';
+import { createTableRow } from './createTableRow';
 import type { useGridColumnLayout } from './useGridColumnLayout';
 import type { useGridGrouping } from './useGridGrouping';
 import type { useGridEditController } from './useGridEditController';
 import type { useGridSelectionAndKeyboard } from './useGridSelectionAndKeyboard';
 import type { useGridStructureOps } from './useGridStructureOps';
 import type { useRowWindowController } from './useRowWindowController';
-import type { TableUndoChangedCell, useTableUndoHistory } from './useTableUndoHistory';
+import type { TableUndoChangedCell } from './useTableUndoHistory';
 
 export function useGridRecordActions(deps: {
   table: Ref<BaseGridTableSource>;
   sourceRef: Ref<BaseGridTableSource['source']>;
   containerIdRef: Ref<string>;
+  columns: Ref<readonly BaseGridColumn[]>;
+  openRowDetail?: (rowId: string) => void;
   displayGrouped: Ref<boolean>;
   groupColumnIdRef: Ref<string | undefined>;
   grouping: ReturnType<typeof useGridGrouping>;
@@ -33,7 +36,6 @@ export function useGridRecordActions(deps: {
   >;
   editController: Pick<ReturnType<typeof useGridEditController>, 'session' | 'commitEdit'>;
   columnLayout: Pick<ReturnType<typeof useGridColumnLayout>, 'columnIndexById'>;
-  undoHistory: Pick<ReturnType<typeof useTableUndoHistory>, 'recordStep'>;
   structure: () => Pick<
     ReturnType<typeof useGridStructureOps>,
     'insertRowBelowActive' | 'duplicateRecord' | 'insertRowAfter' | 'deleteRecords'
@@ -222,10 +224,13 @@ export function useGridRecordActions(deps: {
 
     addingGroupKeyId.value = section.keyId;
     try {
-      const receipt = await addRowFn({
-        containerId: deps.containerIdRef.value,
-        afterRowId,
+      const receipt = await createTableRow({
+        table: deps.table.value,
+        columns: deps.columns.value,
+        place: { afterRowId },
         cells,
+        translate: deps.translate?.value ?? defaultGridMessageTranslate,
+        openRowDetail: deps.openRowDetail,
       });
       if (!receipt.ok) {
         deps.reportError(
@@ -233,10 +238,6 @@ export function useGridRecordActions(deps: {
         );
         return false;
       }
-      deps.undoHistory.recordStep({
-        kind: 'addRows',
-        rows: [{ rowId: receipt.result.rowId, baseVersion: 0, version: receipt.result.version }],
-      });
       deps.grouping.expandGroup(section.keyId);
       await focusRowById(receipt.result.rowId);
       return true;

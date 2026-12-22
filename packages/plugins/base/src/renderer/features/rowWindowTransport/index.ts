@@ -198,6 +198,9 @@ export function createBaseRendererRowSource(
       async addRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'addRow', request }));
       },
+      async appendRow(request) {
+        return rowEditSchema.parse(await invoke({ op: 'appendRow', request }));
+      },
       async moveRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'moveRow', request }));
       },
@@ -397,9 +400,6 @@ export async function saveViewSettings(request: {
   );
 }
 
-export async function appendTableRow(containerId: string) {
-  return rowEditSchema.parse(await invoke({ op: 'appendRow', request: { containerId } }));
-}
 export async function editTableView(
   containerId: string,
   expectedLayoutRevision: number,

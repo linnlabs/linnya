@@ -18,6 +18,7 @@ import {
   type GridTranslateFn,
   type TableUndoStep,
 } from '../../grid';
+import { createTableRow } from '../../grid/orchestration/createTableRow';
 import { formatBoardMessage } from '../definitions/boardMessages';
 import type {
   BaseBoardLane,
@@ -44,6 +45,7 @@ export interface UseBoardRuntimeOptions {
   readonly prefetchEnabled: ComputedRef<boolean>;
   readonly translate: ComputedRef<GridTranslateFn>;
   readonly onRecordUndoStep?: (step: TableUndoStep) => void;
+  readonly onOpenRecordDetail?: (rowId: string) => void;
 }
 
 interface LaneViewportDemand {
@@ -575,10 +577,13 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
         cells[titleColumn.value.id] = trimmedTitle;
       }
 
-      const receipt = await addRow({
-        containerId: options.table.value.containerId,
-        afterRowId,
+      const receipt = await createTableRow({
+        table: options.table.value,
+        columns: options.columns.value,
+        place: { afterRowId },
         cells,
+        translate: options.translate.value,
+        openRowDetail: options.onOpenRecordDetail,
       });
       if (!receipt.ok) {
         notice.value = formatBoardMessage(options.translate.value, 'base.board.addCardFailed', {
@@ -586,10 +591,6 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
         });
         return null;
       }
-      options.onRecordUndoStep?.({
-        kind: 'addRows',
-        rows: [{ rowId: receipt.result.rowId, baseVersion: 0, version: receipt.result.version }],
-      });
       await reloadBoard();
       return receipt.result;
     } catch (error) {

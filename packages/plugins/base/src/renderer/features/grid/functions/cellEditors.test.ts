@@ -1,4 +1,4 @@
-import { BASE_COLUMN_TYPE_IDS } from '@plugin/base/shared';
+import { BASE_COLUMN_TYPE_IDS, isSystemColumn } from '@plugin/base/shared';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
@@ -25,8 +25,9 @@ describe('cellEditors', () => {
     for (const typeId of BASE_COLUMN_TYPE_IDS) {
       const reg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, typeId);
       expect(reg.typeId).toBe(typeId);
-      // 自动编号只由系统分配号码，格子不可编辑。
-      expect(reg.editable).toBe(typeId !== 'autonumber');
+      // 系统列只由系统写入，格子不可编辑，按键也不直接进编辑。
+      expect(reg.editable).toBe(!isSystemColumn(typeId));
+      if (isSystemColumn(typeId)) expect(reg.allowDirectType).toBe(false);
     }
 
     const textReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'text');

@@ -20,16 +20,20 @@ describe('layoutBoardCardFields', () => {
         column('amount', 'number'),
         column('done', 'checkbox'),
         column('link', 'url'),
+        column('owner', 'assignee'),
+        column('editor', 'modified_by'),
       ],
       DEFAULT_GRID_CELL_EDITOR_REGISTRY
     );
-    expect(layout.tags.map(c => c.id)).toEqual(['priority', 'topics']);
+    expect(layout.tags.map(c => c.id)).toEqual(['priority', 'topics', 'owner']);
     expect(layout.lines.map(l => [l.column.id, l.showLabel])).toEqual([
       ['code', false],
       ['due', true],
       ['amount', true],
       ['done', true],
       ['link', false],
+      // 修改人带字段名，和负责人分得开。
+      ['editor', true],
     ]);
   });
 });

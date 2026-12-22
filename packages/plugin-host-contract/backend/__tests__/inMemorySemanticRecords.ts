@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { HostNotificationSummarySchema, type RecordClaimRevocationTarget } from '@app/schemas';
 import { createRecordClaimInteraction, type RevocationRequest } from '../record-claims/interaction.ts';
-import { duplicateFieldValue, SemanticRecordGeneratedSourceSchema, recordClaimFailure, recordActivityDue, copyRecordValue, recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
+import { duplicateFieldValue, SemanticRecordGeneratedSourceSchema, recordClaimFailure, recordActivityDue, copyRecordValue, recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticGeneratedKind, type SemanticRecordStamp, stampValue, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
 import type { ProjectAgentEntry } from '../projectReadRuntime.ts';
 import type { SemanticFieldPort } from '../semanticFields.ts';
 import { createInMemorySemanticFields, type TestFieldTag } from './inMemorySemanticFields.ts';
@@ -86,11 +86,41 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     history: new Map(),
   };
   let nextEntryId = 1;
+  /** 容器的系统列。软删除的列仍保留登记，所以不从活动字段反查。 */
+  const systemFields = new Map<string,{containerId:string; kind:SemanticGeneratedKind}>();
+  function changedCells(before: Readonly<Record<string, SemanticRecordValue>>, after: Readonly<Record<string, SemanticRecordValue>>) {
+    return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+      .filter(field => !systemFields.has(field) && !isDeepStrictEqual(before[field], after[field]));
+  }
+  function systemStamp(containerId: string, created: boolean, stamp: SemanticRecordStamp = {at:Date.now(), by:currentEditor()}) {
+    return Object.fromEntries([...systemFields].flatMap(([id,field]) =>
+      field.containerId === containerId && field.kind !== 'sequence' && (created || field.kind !== 'created_time')
+        ? [[id, stampValue(field.kind, stamp)]] : []));
+  }
+  function currentEditor(): SemanticRecordStamp['by'] {
+    const { kind, agentId } = caller();
+    return { kind, agentId, rootAgentId: agentId };
+  }
+  function initializeGenerated(containerId: string, fieldId: string, kind: SemanticGeneratedKind, order: 'created' | 'position') {
+    systemFields.set(fieldId,{containerId,kind});
+    const existing = [...state.rows.values()].filter(row => row.containerId === containerId);
+    if (order === 'position') existing.sort((a,b) => a.positionKey < b.positionKey ? -1 : a.positionKey > b.positionKey ? 1 : a.id.localeCompare(b.id));
+    if (kind === 'sequence') state.sequences.set(fieldId,{containerId,last:existing.length});
+    for (const [index,row] of existing.entries()) {
+      const entries = state.history.get(row.id) ?? [];
+      const entry = kind === 'created_time' ? entries.find(item => item.action === 'create')
+        : [...entries].reverse().find(item => item.action === 'create' || item.fieldIds.length > 0);
+      const value = kind === 'sequence' ? index+1 : stampValue(kind, {
+        at: entry?.at ?? Date.now(), by: entry?.actor ?? {kind:'user',agentId:null,rootAgentId:null},
+      });
+      state.rows.set(row.id,{...row,values:{...row.values,[fieldId]:value},revision:row.revision+1});
+      advance(state,containerId,'dataRevision');
+    }
+  }
   function logHistory(store: State, id: string, action: SemanticRecordHistoryEntry['action'],
     before: Readonly<Record<string, SemanticRecordValue>>, after: Readonly<Record<string, SemanticRecordValue>>) {
     const { kind, conversationId, agentId } = caller();
-    const fieldIds = [...new Set([...Object.keys(before), ...Object.keys(after)])]
-      .filter(field => !isDeepStrictEqual(before[field], after[field]));
+    const fieldIds = changedCells(before, after);
     const entry: SemanticRecordHistoryEntry = {
       entryId: nextEntryId++, at: Date.now(), action,
       actor: { kind, conversationId, agentId, rootAgentId: agentId, externalExecutor: null, pluginId: null },
@@ -116,7 +146,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   const ownedTags = new Map(options.documents.filter(doc => doc.container && doc.ownsRecordTag).map(doc => [doc.id, randomUUID()]));
   const tags = [...options.tags ?? [], ...Array.from(ownedTags, ([containerId, id]) => ({id, containerIds:[containerId]}))];
   const fields = createInMemorySemanticFields(tags, ownedTags.values(), {
-    initializeSequence: (containerId,id,last) => { state.sequences.set(id,{containerId,last}); },
+    initializeGenerated,
     changed: cells => notify(cells.flatMap(({id}) => {
       const row = state.rows.get(id);
       return row ? [{projectId, containerId: row.containerId, rowId: id}] : [];
@@ -266,9 +296,10 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
         const last = sequence.last+1;
         store.sequences.set(id,{containerId:row.containerId,last});
         values.set(id,last);
-        sources.set(id,{...defaultSource(),writtenAt:Date.now()});
       }
     }
+    if (change.kind === 'create' || changedCells(row.values, Object.fromEntries(values)).length)
+      for (const [id,value] of Object.entries(systemStamp(row.containerId,change.kind === 'create'))) values.set(id,value);
     const updated = { ...row, ...(revoke ? { claimedByConversationId: null, lastActivityAt: null } : {}), values: Object.fromEntries(values), revision: row.revision + Number(changed) };
     store.rows.set(row.id, updated);
     if (changed) logHistory(store, row.id, change.kind === 'create' ? 'create' : revoke ? 'revoke_claim' : 'set_props', row.values, updated.values);
@@ -413,21 +444,24 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       const field = definitions.list().find(item => item.id === fieldId);
       if (!field || !fields.hasTag(tagId,containerId)) throw new SemanticLayerError('field_not_available', '字段不在容器的活动标签中');
       fields.assertName(name, fieldId, tagId, allowSimilar);
-      const rows = [...state.rows.values()].filter(row => row.containerId === containerId && (!row.inTrash || field.generated) && row.values[fieldId] !== undefined);
+      const rows = [...state.rows.values()].filter(row => row.containerId === containerId && !row.inTrash && row.values[fieldId] !== undefined);
       const conversation = caller().conversationId;
-      if (conversation && rows.some(row => state.revoked.has(JSON.stringify([row.id,conversation]))))
+      if (!field.generated && conversation && rows.some(row => state.revoked.has(JSON.stringify([row.id,conversation]))))
         throw new SemanticLayerError('claim_revoked', '该对话对记录的领取已被用户收回');
       const dest = definitions.create({name, valueType: field.valueType, targetTagId: field.targetTagId,
         options: field.options.map(({name, color, category}) => ({name, color, category})), allowSimilar:true});
-      const sequence = state.sequences.get(fieldId);
-      if (sequence) {
-        fields.markSequence(dest.id);
-        state.sequences.set(dest.id,{...sequence});
+      if (field.generated) {
+        fields.markGenerated(dest.id,field.generated);
+        initializeGenerated(containerId,dest.id,field.generated,'position');
+        return dest.id;
       }
       const copy = duplicateFieldValue(field,dest);
       const writtenAt = Date.now();
+      const stamp = systemStamp(containerId,false,{at:writtenAt,by:currentEditor()});
       for (const row of rows) {
-        state.rows.set(row.id, {...row, values:{...row.values,[dest.id]:structuredClone(copy(row.values[fieldId]))},revision:row.revision+1,
+        const values = {...row.values,...stamp,[dest.id]:structuredClone(copy(row.values[fieldId]))};
+        logHistory(state,row.id,'set_props',row.values,values);
+        state.rows.set(row.id, {...row, values,revision:row.revision+1,
           lastActivityAt: recordActivityDue(row.claimedByConversationId,row.lastActivityAt,conversation,writtenAt) ? writtenAt : row.lastActivityAt});
         state.sources.set(row.id,new Map(state.sources.get(row.id)).set(dest.id,{...defaultSource(),writtenAt}));
         advance(state,containerId,'dataRevision');
@@ -447,16 +481,19 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       ownedTags.set(documentId,newTag);
       const columns = fields.copyTag(tag,newTag,documentId,source);
       for (const [field,copy] of columns) {
+        const system = systemFields.get(field);
+        if (system?.containerId === source) systemFields.set(copy,{...system,containerId:documentId});
         const sequence = state.sequences.get(field);
         if (sequence?.containerId === source) state.sequences.set(copy,{containerId:documentId,last:sequence.last});
       }
+      const stamp = systemStamp(documentId,true);
       for (const [index,row] of originals.entries()) {
         const id = fresh[index];
         const values = Object.fromEntries(Object.entries(row.values).flatMap(([field,value]) => {
           const column = columns.get(field);
           return column ? [[column,copyRecordValue(value,source,documentId,ids)]] : [];
         }));
-        state.rows.set(id,{...row,containerId:documentId,id,revision:1,claimedByConversationId:null,lastActivityAt:null,values:structuredClone(values)});
+        state.rows.set(id,{...row,containerId:documentId,id,revision:1,claimedByConversationId:null,lastActivityAt:null,values:{...structuredClone(values),...stamp}});
         const sources = new Map<string,SemanticRecordCellSource>();
         for (const [field,source] of state.sources.get(row.id) ?? []) {
           const column = columns.get(field);

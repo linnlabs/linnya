@@ -1,6 +1,7 @@
 import type { JsonValue } from '@app/schemas';
 import type { SemanticRecordCondition } from '@app/schemas/semantic-field-values';
 import {
+  dateStorageOf,
   BASE_COLUMN_QUERY_CAPABILITIES,
   isFindableColumn,
   isNumberStorageColumn,
@@ -56,7 +57,7 @@ export const GRID_RELATIVE_DATE_PERIODS: readonly GridRelativeDatePeriod[] = [
 ];
 
 export function supportsRelativeDateFilter(typeId: BaseColumnTypeId): boolean {
-  return typeId === 'date' || typeId === 'datetime';
+  return dateStorageOf(typeId) !== null;
 }
 
 export function isRelativeDateOperator(op: GridFilterOperator): op is GridRelativeDateOperator {
@@ -131,7 +132,7 @@ export function countFilterConditions(filter: BaseView['filter'] | undefined): n
 }
 
 function isTemporalColumnType(typeId: BaseColumnTypeId | undefined): boolean {
-  return typeId === 'date' || typeId === 'datetime' || typeId === 'recurrence';
+  return dateStorageOf(typeId) !== null || typeId === 'recurrence';
 }
 
 export function getComparisonMessageKey(
@@ -321,11 +322,11 @@ export function formatConditionSummary(
   }
   if (condition.kind === 'between') {
     const minText =
-      column?.type === 'datetime' && typeof condition.min === 'string'
+      dateStorageOf(column?.type) === 'datetime' && typeof condition.min === 'string'
         ? formatDateTimeDisplay(condition.min)
         : summaryValueText(column, condition.min);
     const maxText =
-      column?.type === 'datetime' && typeof condition.max === 'string'
+      dateStorageOf(column?.type) === 'datetime' && typeof condition.max === 'string'
         ? formatDateTimeDisplay(condition.max)
         : summaryValueText(column, condition.max);
     return `${fieldLabel} ${opLabel} ${minText} ~ ${maxText}`;
@@ -370,7 +371,7 @@ export function formatConditionSummary(
   ) {
     return `${fieldLabel} ${opLabel} ${formatUnixMsForDisplay(condition.value)}`;
   }
-  if (column?.type === 'datetime' && typeof condition.value === 'string') {
+  if (dateStorageOf(column?.type) === 'datetime' && typeof condition.value === 'string') {
     return `${fieldLabel} ${opLabel} ${formatDateTimeDisplay(condition.value)}`;
   }
   const optionName =

@@ -8,6 +8,7 @@ import {
 } from '../definitions/gridMessages';
 import type { BaseGridColumn, BaseGridDateGroupUnit } from '../definitions/gridTypes';
 import {
+  buildRelationJsonValue,
   formatCalendarDateFromDate,
   formatLocalIsoInstant,
   parseCalendarDateToLocalDate,
@@ -405,10 +406,7 @@ export function buildGroupNewRowCells(
     if (key.kind === 'unavailable') return null;
     if (groupColumn.type === 'relation') {
       return {
-        [groupColumn.id]: {
-          kind: 'relation',
-          targets: [{ kind: key.kind, id: key.id }],
-        },
+        [groupColumn.id]: buildRelationJsonValue([{ kind: key.kind, id: key.id }]),
       };
     }
     return null;

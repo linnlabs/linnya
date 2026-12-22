@@ -3,7 +3,9 @@ import type Database from 'better-sqlite3';
 import { copyRecordValue, type SemanticValue } from '@app/schemas/semantic-field-values';
 import { createSqliteActionLedger, currentActionActor } from '../../../../action-ledger';
 import type { SqliteSemanticLayer } from '../createSqliteSemanticLayer';
-import { recordSemanticObjectVersion } from '../semanticObjectStorage';
+import { createSemanticActorReader, recordSemanticObjectVersion } from '../semanticObjectStorage';
+import { readGeneratedFields } from './recordGeneratedFields';
+import { stampValues } from './recordSystemFields';
 import { projectRecordRows } from './recordProjection';
 
 interface RecordCopy {
@@ -77,6 +79,8 @@ function copyDefinitions(
     SELECT ?,option_id,creator_json FROM semantic_option_creators WHERE field_id=?`);
   const sequence = db.prepare(`INSERT INTO semantic_record_sequences(field_id,container_id,last_number)
     SELECT ?,?,last_number FROM semantic_record_sequences WHERE field_id=? AND container_id=?`);
+  const system = db.prepare(`INSERT INTO semantic_record_system_fields(field_id,container_id,kind)
+    SELECT ?,?,kind FROM semantic_record_system_fields WHERE field_id=? AND container_id=?`);
   const unique = db.prepare(`INSERT INTO semantic_record_unique_rules(container_id,field_id,ignore_case)
     SELECT ?,?,ignore_case FROM semantic_record_unique_rules WHERE container_id=? AND field_id=?`);
   const member = db.prepare(
@@ -95,6 +99,7 @@ function copyDefinitions(
         metadata.run({ id, localTags, field: field.propertyId });
         options.run(id, field.propertyId);
         sequence.run(id, copy.destination, field.propertyId, copy.source);
+        system.run(id, copy.destination, field.propertyId, copy.source);
         // 先复制约束，再由新记录按副本身份占用键。空容器也保留约束。
         unique.run(copy.destination, id, copy.source, field.propertyId);
       }
@@ -164,6 +169,9 @@ export function copyDocumentRecords(
   const actor = currentActionActor() ?? { kind: 'user' };
   const at = Date.now();
   const selected = [...fields.keys()];
+  // 副本的行是新建的：时间和执行者按这次复制重新写，编号沿用原号码。系统列都不带来源、不算改过的格。
+  const systemFields = readGeneratedFields(db, copy.destination);
+  const stamp = stampValues(systemFields, { at, by: createSemanticActorReader(db)() }, true);
   for (let offset = 0; offset < originals.length; offset += 200) {
     const page = originals.slice(offset, offset + 200).map(row => row.id);
     const json = JSON.stringify(page);
@@ -184,6 +192,7 @@ export function copyDocumentRecords(
         collectAssets(value, assets);
         if (field) values[field] = copyRecordValue(value, copy.source, copy.destination, ids);
       }
+      Object.assign(values, stamp);
       const tagIds = rowTags.get(row.id) ?? [];
       if (!copy.sourceTag) tagIds.unshift(copy.tag);
       tagIds.forEach((fieldTag, i) => tag.run(id, id, fieldTag, at + i));
@@ -195,14 +204,14 @@ export function copyDocumentRecords(
         documentId: copy.destination,
         documentType: copy.type,
         recordId: id,
-        fieldIds: Object.keys(values),
+        fieldIds: Object.keys(values).filter(id => !systemFields.has(id)),
         beforeRef: '0',
         afterRef: '1',
       });
     }
     for (const source of sources.all(json)) {
       const field = fields.get(source.field);
-      if (field) cell.run(ids.get(source.id), field, source.source);
+      if (field && !systemFields.has(field)) cell.run(ids.get(source.id), field, source.source);
     }
   }
   return { fieldIds: Object.fromEntries(fields), assetIds: [...assets] };

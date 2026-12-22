@@ -31,7 +31,7 @@ function rowChanges(runtime: ReturnType<BaseRowsFor>, msg: RowMessage): Semantic
     { records } = runtime.access;
   if (msg.op === 'appendRow' || msg.op === 'addRow') {
     const prepare = createChangePreparation(runtime, containerId, runtime.layoutFor(containerId));
-    if (msg.op === 'appendRow') return [prepare({ op: 'add', cells: {} })];
+    if (msg.op === 'appendRow') return [prepare({ op: 'add', cells: msg.request.cells ?? {} })];
     const [positionKey] = positionsAfter(records, containerId, msg.request.afterRowId, new Set());
     return [prepare({ op: 'add', cells: msg.request.cells ?? {}, positionKey })];
   }

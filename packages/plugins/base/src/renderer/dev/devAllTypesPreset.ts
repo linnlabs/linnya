@@ -75,6 +75,9 @@ export function createAllTypesDevPreset(options: {
     { id: 'c17', label: '联系电话', type: 'phone', width: 160, tagId: 'tag_dev' },
     { id: 'c18', label: '邮箱', type: 'email', width: 200, tagId: 'tag_dev' },
     { id: 'c19', label: '配色', type: 'color', width: 200, tagId: 'tag_dev' },
+    { id: 'c20', label: '创建时间', type: 'created_time', width: 156, tagId: 'tag_dev' },
+    { id: 'c21', label: '修改时间', type: 'modified_time', width: 156, tagId: 'tag_dev' },
+    { id: 'c22', label: '修改人', type: 'modified_by', width: 140, tagId: 'tag_dev' },
   ];
 
   const columnIds = columns.map(c => c.id);
@@ -171,6 +174,9 @@ export function createAllTypesDevPreset(options: {
       c17: ['+86 138 0013 8000', null, '021-6234 5678', '(415) 555-0132', null, '0755 8888 6666', '13900000000'][index % 7],
       c18: ['zhou.ning@example.com', 'lin@studio.cn', null, 'ops@linnya.dev', 'a.very.long.address@subdomain.example.org', null, 'hr@example.com'][index % 7],
       c19: ['#1F6FEB', '#1F6FEB, #F2C94C, #E5484D', null, '#FFFFFF, #111111', '#2DA44E', '#8250DF, #BF3989', null][index % 7],
+      c20: `2026-12-${day}T08:00:00.000Z`,
+      c21: `2026-12-${day}T${hour}:45:00.000Z`,
+      c22: { kind: 'actor', actor: assignee },
     };
   }
 

@@ -61,7 +61,12 @@ import {
   typePreview,
   stale,
 } from './typePreview';
-import { BASE_COLUMN_FORMAT_KEYS, supportsUniqueValues } from '../../../shared/definitions/columnTypes';
+import {
+  BASE_COLUMN_FORMAT_KEYS,
+  BASE_SYSTEM_COLUMN_KINDS,
+  isSystemColumn,
+  supportsUniqueValues,
+} from '../../../shared/definitions/columnTypes';
 import { isChoiceDisplayColumnType } from '../../../shared/definitions/columnOperations';
 
 /**
@@ -294,8 +299,8 @@ function mutate(
       name: request.name,
       targetTagId,
       valueType: baseColumnTypes[request.type].storage,
-      // 自动编号的号码由 Core 在新增行的同一写事务里分配；建列时已有的行按创建时间各编一个号。
-      ...(request.type === 'autonumber' && { generated: 'sequence' as const }),
+      // 系统列的值由 Core 在写行的同一事务里维护；建列时已有的行一并补值。
+      ...(isSystemColumn(request.type) && { generated: BASE_SYSTEM_COLUMN_KINDS[request.type] }),
       options: stored.options,
       allowSimilar: request.allowSimilar,
     });

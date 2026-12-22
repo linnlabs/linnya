@@ -218,13 +218,17 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     focusRowById, focusCellById, selectChangedCells, insertRowBelowActiveAndSelectFirstCell, runRecordAction,
     addingGroupKeyId, canAddRowInGroup, createRowInGroup,
   } = useGridRecordActions({
-    table: options.table, sourceRef, containerIdRef, displayGrouped, groupColumnIdRef, grouping,
+    table: options.table, sourceRef, containerIdRef,
+    columns: computed(() => columnLayout.resolvedColumns.value),
+    openRowDetail: options.onOpenRowDetail,
+    displayGrouped, groupColumnIdRef, grouping,
     selectionAndKeyboard, requestCurrentWindow, windowController, editController, columnLayout,
-    undoHistory, structure: () => structureOps, reportError: message => columnMenu.showNotice(message, true),
+    structure: () => structureOps, reportError: message => columnMenu.showNotice(message, true),
     translate: options.translate,
   });
 
   const structureOps = useGridStructureOps({
+    table: options.table,
     source: sourceRef,
     containerId: containerIdRef,
     filter: filterRef,
@@ -256,6 +260,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     focusRowById: async rowId => {
       await focusRowById(rowId);
     },
+    openRowDetail: options.onOpenRowDetail,
     onRowAdded: row => {
       undoHistory.recordStep({
         kind: 'addRows',

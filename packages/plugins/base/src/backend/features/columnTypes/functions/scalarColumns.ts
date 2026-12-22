@@ -49,6 +49,19 @@ const choiceRule = {
 const daySchema = z.string().refine(isSemanticCalendarDate);
 export const instantSchema = z.string().refine(text => semanticInstantMillis(text) !== null);
 
+/** 时刻的读法，日期时间列和系统写的两种时间共用。 */
+export const instantRule: ColumnRule<string> = {
+  schema: instantSchema,
+  expected: '带时区、最多精确到毫秒的 ISO 时刻',
+
+  text: String,
+  label: (value, column) => {
+    const millis = semanticInstantMillis(value);
+    return millis === null ? value : formatInstantText(millis, column.settings, { locale: SUMMARY_LOCALE });
+  },
+  sort: semanticInstantMillis,
+};
+
 export const scalarColumns = {
   text: defineColumnType('text', {
     schema: z.string().max(10_000),
@@ -76,17 +89,7 @@ export const scalarColumns = {
       formatCalendarDayText(value, column.settings?.dateFormat, { locale: SUMMARY_LOCALE }),
     sort: String,
   }),
-  datetime: defineColumnType('datetime', {
-    schema: instantSchema,
-    expected: '带时区、最多精确到毫秒的 ISO 时刻',
-
-    text: String,
-    label: (value, column) => {
-      const millis = semanticInstantMillis(value);
-      return millis === null ? value : formatInstantText(millis, column.settings, { locale: SUMMARY_LOCALE });
-    },
-    sort: semanticInstantMillis,
-  }),
+  datetime: defineColumnType('datetime', instantRule),
   checkbox: defineColumnType('checkbox', {
     schema: z.boolean(),
     expected: '布尔值',

@@ -210,6 +210,11 @@ export interface BaseGridOperations {
     readonly afterRowId: string | null;
     readonly cells?: Readonly<Record<string, JsonValue>>;
   }): Promise<BaseRowEditReceipt>;
+  /** 追加到整张表末尾（工具条与底部「新建记录」），不受当前视图筛选和排序影响。 */
+  appendRow?(request: {
+    readonly containerId: string;
+    readonly cells?: Readonly<Record<string, JsonValue>>;
+  }): Promise<BaseRowEditReceipt>;
   /** 按看到的源行版本复制。手动位置无间隙时，副本追加到表尾。 */
   duplicateRow?(request: BaseGridRowTarget): Promise<BaseRowEditReceipt>;
   deleteRow(request: BaseGridRowTarget): Promise<BaseRowEditReceipt>;

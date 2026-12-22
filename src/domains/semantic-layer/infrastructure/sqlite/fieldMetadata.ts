@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3';
 import {
   validateRoleBindings,
   type SemanticCreator,
+  type SemanticGeneratedKind,
   type SemanticSelectOption,
 } from '@app/schemas/semantic-field-values';
 
@@ -38,8 +39,9 @@ export function fieldMetadata(db: Database.Database) {
   }
   const metadata = new Map(
     db
-      .prepare<[], { field_id: string; creator_json: string; target_tag_id: string | null; sequence_id: string | null }>(
-        'SELECT m.*,s.field_id AS sequence_id FROM semantic_field_metadata m LEFT JOIN semantic_record_sequences s ON s.field_id=m.field_id'
+      .prepare<[], { field_id: string; creator_json: string; target_tag_id: string | null; generated: SemanticGeneratedKind | null }>(
+        `SELECT m.*,CASE WHEN s.field_id IS NULL THEN y.kind ELSE 'sequence' END AS generated FROM semantic_field_metadata m
+          LEFT JOIN semantic_record_sequences s ON s.field_id=m.field_id LEFT JOIN semantic_record_system_fields y ON y.field_id=m.field_id`
       )
       .all()
       .map(row => [row.field_id, row])
@@ -53,7 +55,7 @@ export function fieldMetadata(db: Database.Database) {
     });
     return {
       ...property,
-      ...(row?.sequence_id ? { generated: 'sequence' as const } : {}),
+      ...(row?.generated ? { generated: row.generated } : {}),
       ...(row ? { createdBy: JSON.parse(row.creator_json) } : {}),
       ...(property.valueType === 'object_refs' && row?.target_tag_id
         ? { targetTagId: row.target_tag_id }

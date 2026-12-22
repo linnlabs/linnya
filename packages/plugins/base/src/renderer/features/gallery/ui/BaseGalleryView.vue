@@ -640,10 +640,13 @@ async function runRecordAction(
   action: GridRecordActionId
 ): Promise<string | null> {
   const res = await executeRecordRowAction({
+    table: props.table,
+    columns: props.columns,
     containerId: props.table.containerId,
     operations: props.table.source.operations,
     record,
     action,
+    openRowDetail: rowId => emit('openRowDetail', rowId),
     translate: props.translate,
   });
   if (!res.ok) {

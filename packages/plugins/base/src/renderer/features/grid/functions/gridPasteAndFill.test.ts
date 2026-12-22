@@ -11,6 +11,7 @@ import {
   parseHtmlTableToMatrix,
   parseTsvToMatrix,
   planBatchCellChanges,
+  planBatchPasteWithAppend,
   planClearSelectionChanges,
   planFillCellChanges,
 } from './gridPasteAndFill';
@@ -232,6 +233,55 @@ describe('gridPasteAndFill', () => {
       getRow: () => undefined,
     });
     expect(overLimit.ok).toBe(false);
+  });
+
+  it('skips system columns inside a pasted, filled or cleared range and refuses a range made only of them', () => {
+    const withSystem: readonly BaseGridColumn[] = [
+      { id: 'title', label: '标题', type: 'text', width: 160 },
+      { id: 'changed', label: '修改时间', type: 'modified_time', width: 160 },
+      { id: 'editor', label: '修改人', type: 'modified_by', width: 140 },
+      { id: 'note', label: '备注', type: 'text', width: 160 },
+    ];
+    const rows: readonly BaseWindowRow[] = [
+      { rowId: 'r0', version: 1, cells: { title: '甲', changed: '2026-12-01T00:00:00Z', note: '一' } },
+      { rowId: 'r1', version: 4, cells: { title: '乙', changed: '2026-12-02T00:00:00Z', note: '二' } },
+    ];
+    const target = { startRow: 1, endRow: 1, startCol: 0, endCol: 3 };
+    const common = {
+      visibleRowCount: rows.length,
+      visibleColumns: withSystem,
+      registry: DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+      getRow: (index: number) => rows[index],
+    };
+    const matrix = [['甲', '2026-12-01 08:00', '本机用户', '一']];
+    const written = [
+      { rowIndex: 1, rowId: 'r1', columnId: 'title', expectedVersion: 4, value: '甲' },
+      { rowIndex: 1, rowId: 'r1', columnId: 'note', expectedVersion: 4, value: '一' },
+    ];
+    // 整行复制到另一行：两个系统列仍占位，备注不会错位。
+    expect(planBatchCellChanges({ ...common, targetBounds: target, matrix })).toMatchObject({ ok: true, changes: written });
+    expect(planFillCellChanges({
+      ...common,
+      sourceBounds: { ...target, startRow: 0, endRow: 0 },
+      targetBounds: target,
+      getSourceRow: common.getRow,
+      getTargetRow: common.getRow,
+    })).toMatchObject({ ok: true, changes: written });
+    expect(planClearSelectionChanges({ ...common, targetBounds: target })).toMatchObject({
+      ok: true, changes: written.map(change => ({ ...change, value: null })),
+    });
+    expect(planBatchPasteWithAppend({
+      ...common, targetBounds: { ...target, startRow: 2, endRow: 2 }, matrix,
+    })).toMatchObject({
+      ok: true, appendRows: [{ cells: [{ columnId: 'title', value: '甲' }, { columnId: 'note', value: '一' }] }],
+    });
+
+    const only = { startRow: 0, endRow: 0, startCol: 1, endCol: 2 };
+    for (const plan of [
+      planClearSelectionChanges({ ...common, targetBounds: only }),
+      planBatchCellChanges({ ...common, targetBounds: only, matrix: [['x', 'y']] }),
+    ])
+      expect(plan).toMatchObject({ ok: false, issues: [{ code: 'readonly' }, { code: 'readonly' }] });
   });
 
   it('parses pasted text across all non-text column types via shared semantic parsers and rejects invalid cells atomically', () => {
