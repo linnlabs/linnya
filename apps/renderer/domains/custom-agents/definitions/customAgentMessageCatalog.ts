@@ -20,6 +20,7 @@ export const CUSTOM_AGENT_MESSAGE_FALLBACKS = {
   'customAgents.more': '更多',
   'customAgents.action.edit': '编辑',
   'customAgents.action.history': '历史版本',
+  'customAgents.action.duplicate': '复制一份',
   'customAgents.action.delete': '删除',
 
   'customAgents.editor.back': 'Agent',
@@ -120,6 +121,19 @@ export const CUSTOM_AGENT_MESSAGE_FALLBACKS = {
   'customAgents.history.switchOn': '开启',
   'customAgents.history.switchOff': '关闭',
   'customAgents.history.deletedProjects': '已删除的项目',
+
+  'customAgents.duplicate.suffix': '副本',
+
+  'customAgents.deleted.toggle': '最近删除（{count}）',
+  'customAgents.deleted.today': '今天删除，{remaining} 天后清除',
+  'customAgents.deleted.daysAgo': '{days} 天前删除，{remaining} 天后清除',
+  'customAgents.deleted.restore': '恢复',
+  'customAgents.deleted.restoring': '恢复中…',
+  'customAgents.deleted.restored': '已恢复“{name}”',
+  'customAgents.deleted.renameTitle': '换个名称恢复',
+  'customAgents.deleted.renamePlaceholder': '输入新的 Agent 名称',
+  'customAgents.deleted.renameConfirm': '恢复',
+  'customAgents.deleted.renameCancel': '取消',
 } as const;
 
 export type CustomAgentMessageKey = keyof typeof CUSTOM_AGENT_MESSAGE_FALLBACKS;
@@ -141,6 +155,7 @@ const EN: Readonly<Record<CustomAgentMessageKey, string>> = {
   'customAgents.more': 'More',
   'customAgents.action.edit': 'Edit',
   'customAgents.action.history': 'Version history',
+  'customAgents.action.duplicate': 'Duplicate',
   'customAgents.action.delete': 'Delete',
 
   'customAgents.editor.back': 'Agents',
@@ -241,6 +256,19 @@ const EN: Readonly<Record<CustomAgentMessageKey, string>> = {
   'customAgents.history.switchOn': 'On',
   'customAgents.history.switchOff': 'Off',
   'customAgents.history.deletedProjects': 'Deleted project',
+
+  'customAgents.duplicate.suffix': 'Copy',
+
+  'customAgents.deleted.toggle': 'Recently deleted ({count})',
+  'customAgents.deleted.today': 'Deleted today, purged in {remaining} days',
+  'customAgents.deleted.daysAgo': 'Deleted {days} days ago, purged in {remaining} days',
+  'customAgents.deleted.restore': 'Restore',
+  'customAgents.deleted.restoring': 'Restoring…',
+  'customAgents.deleted.restored': 'Restored “{name}”',
+  'customAgents.deleted.renameTitle': 'Rename to restore',
+  'customAgents.deleted.renamePlaceholder': 'Enter a new agent name',
+  'customAgents.deleted.renameConfirm': 'Restore',
+  'customAgents.deleted.renameCancel': 'Cancel',
 };
 
 export const CUSTOM_AGENT_MESSAGE_CATALOG: MessageCatalogContribution = {

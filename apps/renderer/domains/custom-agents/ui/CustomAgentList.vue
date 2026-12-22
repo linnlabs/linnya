@@ -76,9 +76,20 @@
           :agent="agent"
           :resolve-project-name="resolveProjectName"
           @open="emit('open', agent.id)"
+          @duplicate="emit('duplicate', agent)"
           @delete="emit('request-delete', agent)"
         />
       </div>
+
+      <RecentlyDeletedAgentsSection
+        v-if="loadState === 'ready'"
+        :agents="deletedAgents"
+        :expanded="deletedExpanded"
+        :restoring-id="restoringDeletedId"
+        :now-ms="nowMs"
+        @toggle="emit('toggle-deleted')"
+        @restore="item => emit('restore-deleted', item)"
+      />
     </section>
 
     <section
@@ -127,12 +138,18 @@ import { AddIcon } from '@linnya/renderer-ui/icons';
 import { computeEntityAvatarGeometry } from '@/domains/icon-library';
 import type { BuiltinAgentSummary } from '../definitions/customAgentDraft';
 import { ALL_PROJECTS_FILTER, filterCustomAgentsByProject } from '../functions/customAgentFilters';
+import type { CustomAgentDeletedItem } from '../orchestration/useRecentlyDeletedCustomAgents';
 import type { CustomAgentsLoadState } from '../store/customAgentsStore';
 import CustomAgentListRow from './CustomAgentListRow.vue';
+import RecentlyDeletedAgentsSection from './RecentlyDeletedAgentsSection.vue';
 import { useCustomAgentLocalization } from './useCustomAgentLocalization';
 
 const props = defineProps<{
   readonly agents: readonly CustomAgentListItem[];
+  readonly deletedAgents: readonly CustomAgentDeletedItem[];
+  readonly deletedExpanded: boolean;
+  readonly restoringDeletedId: string | null;
+  readonly nowMs: number;
   readonly loadState: CustomAgentsLoadState;
   readonly builtinAgents: readonly BuiltinAgentSummary[];
   readonly projects: readonly { readonly id: string; readonly name: string }[];
@@ -142,7 +159,10 @@ const props = defineProps<{
 const emit = defineEmits<{
   create: [];
   open: [agentId: string];
+  duplicate: [agent: CustomAgentListItem];
   'request-delete': [agent: CustomAgentListItem];
+  'toggle-deleted': [];
+  'restore-deleted': [item: CustomAgentDeletedItem];
   retry: [];
   'update:projectFilter': [projectId: string];
 }>();

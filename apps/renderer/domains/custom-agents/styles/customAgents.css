@@ -428,6 +428,66 @@
   line-height: var(--line-height-footnote);
 }
 
+/* ---------- 最近删除 ---------- */
+
+.custom-agent-deleted {
+  margin-top: var(--space-3);
+}
+
+.custom-agent-deleted__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1) 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-tertiary);
+  font: inherit;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  cursor: pointer;
+  transition: color var(--duration-micro) var(--ease-standard);
+}
+
+.custom-agent-deleted__toggle:hover {
+  color: var(--color-text-secondary);
+}
+
+.custom-agent-deleted__chevron {
+  width: 12px;
+  height: 12px;
+}
+
+.custom-agent-deleted__rows {
+  margin-top: var(--space-1);
+}
+
+.custom-agent-deleted__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 60px;
+  margin-inline: calc(-1 * var(--space-2-5));
+  padding: 0 var(--space-2-5);
+  border-radius: var(--radius-lg);
+}
+
+.custom-agent-deleted__avatar {
+  display: inline-flex;
+  flex: none;
+  opacity: 0.5;
+}
+
+.custom-agent-deleted__name {
+  color: var(--color-text-secondary);
+}
+
+.custom-agent-rename-modal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 /* ---------- 历史版本只读查看 ---------- */
 
 .custom-agent-history__header {

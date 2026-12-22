@@ -8,13 +8,20 @@
       <div class="custom-agents-page__inner">
         <CustomAgentList
           :agents="store.agents"
+          :deleted-agents="recentlyDeleted.deletedAgents.value"
+          :deleted-expanded="recentlyDeleted.expanded.value"
+          :restoring-deleted-id="recentlyDeleted.restoringId.value"
+          :now-ms="nowMs"
           :load-state="store.loadState"
           :builtin-agents="builtinAgents"
           :projects="projects"
           :project-filter="projectFilter"
           @create="startNew"
           @open="editor.openExisting"
+          @duplicate="handleDuplicateFromList"
           @request-delete="requestDeleteFromList"
+          @toggle-deleted="recentlyDeleted.toggleExpanded"
+          @restore-deleted="recentlyDeleted.restore"
           @retry="retryList"
           @update:project-filter="value => { projectFilter = value; }"
         />
@@ -69,6 +76,7 @@
           @save="editor.save"
           @back="editor.requestBackToList"
           @open-history="handleOpenHistory"
+          @duplicate="handleDuplicateFromEditor"
           @request-delete="requestDeleteFromEditor"
           @request-draw-icon="handleRequestDrawIcon"
         />
@@ -110,6 +118,14 @@
       @confirm="deleteFlow.confirmDelete"
       @cancel="deleteFlow.cancelDelete"
     />
+
+    <!-- 最近删除重名改名恢复弹窗 -->
+    <RenameRestoreAgentModal
+      :modal="recentlyDeleted.renameModal.value"
+      @update:name="recentlyDeleted.updateRenameDraft"
+      @confirm="recentlyDeleted.submitRenameRestore"
+      @cancel="recentlyDeleted.closeRenameModal"
+    />
   </main>
 </template>
 
@@ -130,11 +146,13 @@ import { startCustomAgentsLifecycle } from '../orchestration/startCustomAgentsLi
 import { useCustomAgentDeleteFlow } from '../orchestration/useCustomAgentDeleteFlow';
 import { useCustomAgentEditorSession } from '../orchestration/useCustomAgentEditorSession';
 import { useCustomAgentVersionHistory } from '../orchestration/useCustomAgentVersionHistory';
+import { useRecentlyDeletedCustomAgents } from '../orchestration/useRecentlyDeletedCustomAgents';
 import { useCustomAgentsStore } from '../store/customAgentsStore';
 import CustomAgentEditor from './CustomAgentEditor.vue';
 import CustomAgentHistoryView from './CustomAgentHistoryView.vue';
 import CustomAgentList from './CustomAgentList.vue';
 import DeleteCustomAgentDialog from './DeleteCustomAgentDialog.vue';
+import RenameRestoreAgentModal from './RenameRestoreAgentModal.vue';
 import { useCustomAgentLocalization } from './useCustomAgentLocalization';
 import '../styles/customAgents.css';
 
@@ -148,7 +166,8 @@ const emit = defineEmits<{
 
 const { customAgentMessage } = useCustomAgentLocalization();
 const { t } = useLocalization();
-const { historyTime } = useHistoryTime();
+const { historyTime, now } = useHistoryTime();
+const nowMs = computed(() => now.value);
 const store = useCustomAgentsStore();
 const projectsStore = useWorkspaceProjectsStore();
 const notifications = useNotificationStore();
@@ -177,6 +196,23 @@ watch(projects, (nextProjects) => {
   }
 });
 
+function allOccupiedAgentNames(): string[] {
+  return [
+    ...store.agents.map(agent => agent.name),
+    ...builtinAgents.value.map(agent => agent.name),
+  ];
+}
+
+const recentlyDeleted = useRecentlyDeletedCustomAgents({
+  message: customAgentMessage,
+  notify: (text, type) => { notifications.show(text, type); },
+  getActiveNames: allOccupiedAgentNames,
+  onRestored: agent => store.applyAgent(agent),
+  refreshActiveList: () => refreshCustomAgents(),
+  getChangeSeq: () => store.changeSeq,
+  now: () => nowMs.value,
+});
+
 const deleteFlow = useCustomAgentDeleteFlow({
   message: customAgentMessage,
   showNotice: (text, type, options) => notifications.show(text, type, options),
@@ -184,8 +220,12 @@ const deleteFlow = useCustomAgentDeleteFlow({
   onDeleted: (agentId) => {
     store.removeAgent(agentId);
     editor.handleAgentDeleted(agentId);
+    void recentlyDeleted.refresh();
   },
-  onRestored: agent => store.applyAgent(agent),
+  onRestored: (agent) => {
+    store.applyAgent(agent);
+    void recentlyDeleted.refresh();
+  },
   refreshList: () => refreshCustomAgents(),
 });
 
@@ -238,6 +278,23 @@ function startNew(): void {
   });
 }
 
+function handleDuplicateFromList(agent: CustomAgentListItem): void {
+  void editor.startDuplicate({
+    agentId: agent.id,
+    existingNames: allOccupiedAgentNames(),
+  });
+}
+
+async function handleDuplicateFromEditor(): Promise<void> {
+  const detail = editor.editingDetail.value;
+  if (!detail) return;
+  if (!await editor.confirmCanLeave()) return;
+  editor.startDuplicateFromDefinition({
+    definition: detail.definition,
+    existingNames: allOccupiedAgentNames(),
+  });
+}
+
 function requestDeleteFromList(agent: CustomAgentListItem): void {
   deleteFlow.requestDelete({ id: agent.id, name: agent.name });
 }
@@ -257,6 +314,7 @@ function handleRequestDrawIcon(payload: { readonly prompt: string }): void {
 
 function retryList(): void {
   void refreshCustomAgents();
+  void recentlyDeleted.refresh();
 }
 
 // 从侧栏再次点击“Agent”时（已过离开拦截），返回列表页。
@@ -272,6 +330,7 @@ let unregisterLeaveGuard: (() => void) | null = null;
 
 onMounted(() => {
   stopLifecycle = startCustomAgentsLifecycle();
+  void recentlyDeleted.refresh();
   unregisterLeaveGuard = registerNavigationLeaveGuard(() => editor.confirmCanLeave());
 });
 
@@ -281,5 +340,6 @@ onBeforeUnmount(() => {
   unregisterLeaveGuard?.();
   unregisterLeaveGuard = null;
   editor.dispose();
+  recentlyDeleted.dispose();
 });
 </script>

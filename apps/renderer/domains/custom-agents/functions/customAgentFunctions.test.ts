@@ -16,6 +16,11 @@ import {
   validateCustomAgentDraft,
 } from './customAgentDraft';
 import {
+  buildDuplicateAgentName,
+  buildRenameRestoreSuggestion,
+  createDuplicateCustomAgentDraft,
+} from './customAgentDuplicate';
+import {
   buildAddableProjectOptions,
   buildAddableSkillOptions,
   buildCustomAgentModelOptions,
@@ -28,6 +33,12 @@ import {
   formatVersionRowActor,
   formatVersionSavedSubtitle,
 } from './customAgentHistory';
+import {
+  computeDeletedAgentRetention,
+  CUSTOM_AGENT_RESTORE_WINDOW_MS,
+  DAY_MS,
+  formatDeletedAgentRetention,
+} from './customAgentRetention';
 
 const message: CustomAgentMessageResolver = (key, params) => {
   let template: string = CUSTOM_AGENT_MESSAGE_FALLBACKS[key];
@@ -410,5 +421,56 @@ describe('customAgentHistory', () => {
       { key: 'invocable', label: '其他 Agent 可以主动找它', value: '开启' },
       { key: 'canDelegate', label: '可以派活给其他 Agent', value: '开启' },
     ]);
+  });
+});
+
+describe('customAgentDuplicate', () => {
+  it('按顺序生成副本名称：默认加“副本”，重名递增编号，超长截断原名保住后缀', () => {
+    expect(buildDuplicateAgentName('审稿', ['审稿'], { suffix: '副本' })).toBe('审稿 副本');
+    expect(buildDuplicateAgentName('审稿', ['审稿', '审稿 副本'], { suffix: '副本' })).toBe('审稿 副本 2');
+    expect(buildDuplicateAgentName('Review', ['review', 'REVIEW Copy', 'review copy 2'], { suffix: 'Copy' })).toBe('Review Copy 3');
+
+    // 超长原名（40 字）加后缀不超过 40 字符上限。
+    const maxName = '长'.repeat(40);
+    const dup1 = buildDuplicateAgentName(maxName, [maxName], { suffix: '副本' });
+    expect(dup1.length).toBeLessThanOrEqual(40);
+    expect(dup1.endsWith(' 副本')).toBe(true);
+
+    const dup2 = buildDuplicateAgentName(maxName, [maxName, dup1], { suffix: '副本' });
+    expect(dup2.length).toBeLessThanOrEqual(40);
+    expect(dup2.endsWith(' 副本 2')).toBe(true);
+  });
+
+  it('生成换名恢复建议名并完整复制定义到新建草稿', () => {
+    expect(buildRenameRestoreSuggestion('审稿', ['审稿'])).toBe('审稿 2');
+    expect(buildRenameRestoreSuggestion('审稿', ['审稿', '审稿 2'])).toBe('审稿 3');
+
+    const duplicated = createDuplicateCustomAgentDraft(fullDefinition, '审稿 副本');
+    expect(duplicated.name).toBe('审稿 副本');
+    expect(duplicated.icon).toEqual(fullDefinition.icon);
+    expect(duplicated.color).toBe(fullDefinition.color);
+    expect(duplicated.selectedSkills).toEqual(['linnya-markdown', 'uninstalled-brand-guide']);
+    expect(duplicated.projectIds).toEqual(['proj-1', 'proj-2']);
+  });
+});
+
+describe('customAgentRetention', () => {
+  it('按 30 天窗口计算已删天数、剩余天数与过期状态', () => {
+    const deletedAt = 1_000_000;
+    expect(computeDeletedAgentRetention(deletedAt, deletedAt + 1000)).toEqual({
+      expired: false,
+      daysSinceDeleted: 0,
+      daysRemaining: 30,
+    });
+    expect(formatDeletedAgentRetention(deletedAt, deletedAt + 1000, message)).toBe('今天删除，30 天后清除');
+
+    expect(computeDeletedAgentRetention(deletedAt, deletedAt + 3 * DAY_MS + 3600_000)).toEqual({
+      expired: false,
+      daysSinceDeleted: 3,
+      daysRemaining: 27,
+    });
+    expect(formatDeletedAgentRetention(deletedAt, deletedAt + 3 * DAY_MS, message)).toBe('3 天前删除，27 天后清除');
+
+    expect(computeDeletedAgentRetention(deletedAt, deletedAt + CUSTOM_AGENT_RESTORE_WINDOW_MS + 1).expired).toBe(true);
   });
 });

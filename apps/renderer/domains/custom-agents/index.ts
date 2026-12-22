@@ -14,6 +14,12 @@ export {
   type CustomAgentFieldTouched,
 } from './functions/customAgentDraft';
 export {
+  buildDuplicateAgentName,
+  buildRenameRestoreSuggestion,
+  createDuplicateCustomAgentDraft,
+  normalizeCustomAgentNameKey,
+} from './functions/customAgentDuplicate';
+export {
   buildAddableProjectOptions,
   buildAddableSkillOptions,
   buildCustomAgentModelOptions,
@@ -28,6 +34,13 @@ export {
   formatVersionSavedSubtitle,
   type VersionSettingRow,
 } from './functions/customAgentHistory';
+export {
+  computeDeletedAgentRetention,
+  CUSTOM_AGENT_RESTORE_WINDOW_DAYS,
+  CUSTOM_AGENT_RESTORE_WINDOW_MS,
+  formatDeletedAgentRetention,
+  type DeletedAgentRetention,
+} from './functions/customAgentRetention';
 export {
   resolveCustomAgentVersionConflict,
   saveCustomAgentDefinition,
@@ -56,5 +69,12 @@ export {
   type CustomAgentVersionHistoryDeps,
   type CustomAgentVersionSummaryItem,
 } from './orchestration/useCustomAgentVersionHistory';
+export {
+  useRecentlyDeletedCustomAgents,
+  type CustomAgentDeletedItem,
+  type RecentlyDeletedCustomAgentsClientPort,
+  type RecentlyDeletedCustomAgentsDeps,
+  type RenameRestoreModalState,
+} from './orchestration/useRecentlyDeletedCustomAgents';
 export { useCustomAgentsStore, type CustomAgentsLoadState } from './store/customAgentsStore';
 export { default as CustomAgentsView } from './ui/CustomAgentsView.vue';

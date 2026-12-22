@@ -1,5 +1,6 @@
 import {
   CustomAgentGetResultSchema,
+  CustomAgentListDeletedResultSchema,
   CustomAgentListResultSchema,
   CustomAgentMutationResultSchema,
   CustomAgentVersionResultSchema,
@@ -8,6 +9,7 @@ import {
   type CustomAgentDeleteRequest,
   type CustomAgentGetRequest,
   type CustomAgentGetResult,
+  type CustomAgentListDeletedResult,
   type CustomAgentListResult,
   type CustomAgentMutationResult,
   type CustomAgentRestoreDeletedRequest,
@@ -30,6 +32,9 @@ function api() {
 export const customAgentsClient = {
   async list(): Promise<CustomAgentListResult> {
     return CustomAgentListResultSchema.parse(await api().list());
+  },
+  async listDeleted(): Promise<CustomAgentListDeletedResult> {
+    return CustomAgentListDeletedResultSchema.parse(await api().listDeleted());
   },
   async get(request: CustomAgentGetRequest): Promise<CustomAgentGetResult> {
     return CustomAgentGetResultSchema.parse(await api().get(request));

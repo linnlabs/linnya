@@ -14,7 +14,7 @@
       <span v-if="projectSummary" class="custom-agent-row__projects" :title="projectSummary">{{ projectSummary }}</span>
     </button>
     <span class="custom-agent-row__actions">
-      <CustomAgentMoreMenu :actions="['edit', 'delete']" @select="handleAction" />
+      <CustomAgentMoreMenu :actions="['edit', 'duplicate', 'delete']" @select="handleAction" />
     </span>
   </div>
 </template>
@@ -34,6 +34,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   open: [];
+  duplicate: [];
   delete: [];
 }>();
 
@@ -50,6 +51,7 @@ const projectSummary = computed(() => formatAgentProjectSummary(
 
 function handleAction(action: CustomAgentMenuAction): void {
   if (action === 'edit') emit('open');
-  else emit('delete');
+  else if (action === 'duplicate') emit('duplicate');
+  else if (action === 'delete') emit('delete');
 }
 </script>

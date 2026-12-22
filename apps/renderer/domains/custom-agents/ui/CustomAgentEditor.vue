@@ -74,7 +74,7 @@
       <div class="custom-agent-editor__header-actions">
         <CustomAgentMoreMenu
           v-if="!isNew"
-          :actions="['history', 'delete']"
+          :actions="['history', 'duplicate', 'delete']"
           data-testid="custom-agent-editor-more"
           @select="handleMoreAction"
         />
@@ -207,6 +207,7 @@ const emit = defineEmits<{
   save: [];
   back: [];
   'open-history': [];
+  duplicate: [];
   'request-delete': [];
   'request-draw-icon': [payload: { readonly prompt: string }];
 }>();
@@ -288,6 +289,7 @@ function handleSave(): void {
 
 function handleMoreAction(action: CustomAgentMenuAction): void {
   if (action === 'history') emit('open-history');
+  else if (action === 'duplicate') emit('duplicate');
   else if (action === 'delete') emit('request-delete');
 }
 

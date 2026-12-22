@@ -5,6 +5,10 @@ import { customAgentsClient } from '../adapters/customAgentsClient';
 import type { CustomAgentDraft, CustomAgentFieldErrors } from '../definitions/customAgentDraft';
 import type { CustomAgentMessageResolver } from '../definitions/customAgentMessages';
 import {
+  buildDuplicateAgentName,
+  createDuplicateCustomAgentDraft,
+} from '../functions/customAgentDuplicate';
+import {
   createNewCustomAgentDraft,
   draftFromDefinition,
   draftToDefinition,
@@ -107,6 +111,51 @@ export function useCustomAgentEditorSession(deps: CustomAgentEditorSessionDeps) 
       selectedSkills: [...fresh.selectedSkills],
       projectIds: [...fresh.projectIds],
     };
+  }
+
+  function startDuplicateFromDefinition(options: {
+    readonly definition: CustomAgentDetail['definition'];
+    readonly existingNames: readonly string[];
+  }): void {
+    const duplicateName = buildDuplicateAgentName(options.definition.name, options.existingNames, {
+      suffix: deps.message('customAgents.duplicate.suffix'),
+    });
+    const duplicated = createDuplicateCustomAgentDraft(options.definition, duplicateName);
+    resetEditorState();
+    mode.value = 'create';
+    // 基准取空白新建草稿，确保刚复制进来即为有改动：可直接点“保存”，未保存离开也会询问。
+    baselineDraft.value = createNewCustomAgentDraft({ usedColors: [], defaultProjectId: null });
+    draft.value = duplicated;
+  }
+
+  async function startDuplicate(options: {
+    readonly agentId: string;
+    readonly existingNames: readonly string[];
+  }): Promise<void> {
+    resetEditorState();
+    mode.value = 'create';
+    editorLoading.value = true;
+    const seq = ++loadSeq;
+    try {
+      const result = await client.get({ id: options.agentId });
+      if (seq !== loadSeq) return;
+      if (result.status === 'ok') {
+        startDuplicateFromDefinition({
+          definition: result.agent.definition,
+          existingNames: options.existingNames,
+        });
+        return;
+      }
+      deps.notify(deps.message('customAgents.editor.deletedElsewhereUnnamed'), 'info');
+      returnToListImmediately();
+    } catch (error: unknown) {
+      if (seq !== loadSeq) return;
+      console.warn('[custom-agents] 读取待复制的 Agent 详情失败', error);
+      deps.notify(deps.message('customAgents.error.actionFailed'), 'error');
+      returnToListImmediately();
+    } finally {
+      if (seq === loadSeq) editorLoading.value = false;
+    }
   }
 
   async function openExisting(agentId: string): Promise<void> {
@@ -363,6 +412,8 @@ export function useCustomAgentEditorSession(deps: CustomAgentEditorSessionDeps) 
     conflictState,
     discardDialogVisible,
     startNew,
+    startDuplicate,
+    startDuplicateFromDefinition,
     openExisting,
     retryLoad,
     updateDraft,
