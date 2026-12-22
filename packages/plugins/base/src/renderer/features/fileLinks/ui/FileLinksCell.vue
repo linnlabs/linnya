@@ -79,7 +79,7 @@ function onListAction(action: FileLinkAction, item: FileLinkPresentation, anchor
 
   <span v-else class="file-links-cell" data-cell-kind="file">
     <template v-if="first">
-      <!-- 能直接打开的：点了交给 Host，不进编辑；mousedown 不冒泡，免得先选中格子再开拖选。 -->
+      <!-- 能直接打开的：mousedown 照常冒泡给网格移动当前选中格，点击交给 Host 打开且不进编辑。 -->
       <button
         v-if="first.opensOnClick && runtime.available"
         type="button"
@@ -87,7 +87,6 @@ function onListAction(action: FileLinkAction, item: FileLinkPresentation, anchor
         :data-tone="first.tone"
         :data-linnya-tooltip="first.path"
         data-file-link-chip="true"
-        @mousedown.stop
         @dblclick.stop
         @click.stop="openChip(first, $event)"
       >
@@ -105,14 +104,13 @@ function onListAction(action: FileLinkAction, item: FileLinkPresentation, anchor
         <FileLinkIcon :kind="first.icon" class="base-grid__chip-icon file-link-chip__icon" />
         <span class="file-link-chip__name"><MiddleTruncateText :text="first.name" /></span>
       </span>
-      <!-- “等你确认”能直接点：在这次点击里请 Host 弹系统确认框，确认这一格里所有等确认的链接。 -->
+      <!-- “等你确认”能直接点：mousedown 照常冒泡给网格移动选中格，再请 Host 弹系统确认框。 -->
       <LinkButton
         v-if="first.tone === 'pending' && runtime.available"
         class="file-link-caption"
         underline="hover"
         :data-tone="first.tone"
         data-file-link-confirm="true"
-        @mousedown.stop
         @dblclick.stop
         @click.stop="confirmPending"
       >{{ first.caption }}</LinkButton>

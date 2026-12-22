@@ -401,7 +401,6 @@ function onUrlClick(event: MouseEvent): void {
           :data-asset-id="asset.id"
           data-image-preview-trigger="true"
           :aria-label="tGrid('base.grid.image.previewAria', { id: asset.id })"
-          @mousedown.stop
           @dblclick.stop
           @click.stop="openImagePreview(asset, $event)"
         >
