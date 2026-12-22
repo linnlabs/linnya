@@ -114,7 +114,7 @@ export async function createDurableFlowHarness(
   // 与生产装配一致：遥测落库并喂给用量账本，用量断言才看得到真实结果。
   // 另记一份内存副本，供场景校验遥测 runId 能追到已注册运行。
   const sqliteTelemetry = new SqliteTelemetryAdapter(
-    db, undefined, runtime.costCollector, runtime.tokenCalibrationCollector,
+    db, undefined, runtime.costCollector,
   );
   const telemetryEvents: telemetry.TelemetryEvent[] = [];
   const telemetryPort: telemetry.TelemetryPort = {

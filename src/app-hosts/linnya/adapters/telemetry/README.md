@@ -165,7 +165,7 @@ telemetryPort.purgeStale({
 - ✓ `GraphExecutor` 注入 `telemetryPort`，发 `graph_node` 与 `run_lifecycle`
 - ✓ `tick-pipeline` 发 `llm_call` / `context_build`
 - ✓ `ToolNode` 发 `tool_call`
-- ✓ `SqliteTelemetryAdapter` 同时写入 `RunCostCollector` / `TokenCalibrationCollector`
+- ✓ `SqliteTelemetryAdapter` 同时写入 `RunCostCollector`
 
 | 事件 | 埋点位置 | 复杂度 |
 |---|---|---|
