@@ -69,13 +69,15 @@ function readBody(body: string): string | null {
   return parsed.success ? parsed.data : null
 }
 
-function createEditorComments(editor: Editor, documentId: string, save?: () => void): OpenedComments {
+function createEditorComments(editor: Editor, documentId: string, save?: () => Promise<boolean>): OpenedComments {
   const readThreads = createAnnotationThreadReader()
   const read = () => readThreads(editor.state.doc, readAnnotationAnchors(editor.state))
   const threads = shallowRef<readonly DocumentCommentThread[]>(read())
   const draft = shallowRef<CommentDraft | null>(null)
   const removed = new Map<string, RemovedComment>()
   let closed = false
+  /** 最近一次要求的保存。评论写进正文的同时就排上了保存，等它就是等到后端读得到。 */
+  let saved: Promise<boolean> = Promise.resolve(true)
 
   /** 一次操作：成功返回 null，做不成返回原因。文档关掉后编辑器里已经是别的文档，不能再写。 */
   function apply(operation: () => DocumentCommentFailureCode | null): DocumentCommentFailureCode | null {
@@ -83,7 +85,7 @@ function createEditorComments(editor: Editor, documentId: string, save?: () => v
     const before = editor.state.doc
     const code = operation()
     // 不等保存完成：保存失败由保存入口提示并重试，评论已经写进正文，不能让用户再写一遍。
-    if (editor.state.doc !== before) save?.()
+    if (editor.state.doc !== before && save) saved = save()
     return code
   }
 
@@ -274,6 +276,14 @@ function createEditorComments(editor: Editor, documentId: string, save?: () => v
       return null
     }),
 
+    async whenSaved() {
+      if (await saved) return true
+      // 上次没存上，重试时再存一次；文档已经关掉时要求的保存会落到别的文档上，只能算没存好。
+      if (closed || !save) return false
+      saved = save()
+      return saved
+    },
+
     async reveal(threadId) {
       if (closed || editor.isDestroyed) return false
       const thread = locateComment(editor.state.doc, threadId)
@@ -327,7 +337,7 @@ export function readOpenedAnnotations(editor: Editor): readonly DocumentOwnedAnn
 }
 
 /** 正文装好以后调用。同一份文档重装时沿用原来的接口，正在看的那一条和“撤回”都还在。 */
-export function publishEditorComments(editor: Editor, documentId: string, save?: () => void): void {
+export function publishEditorComments(editor: Editor, documentId: string, save?: () => Promise<boolean>): void {
   const current = opened.get(editor)
   if (current?.controller.documentId === documentId) {
     current.refresh()

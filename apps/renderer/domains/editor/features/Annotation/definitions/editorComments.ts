@@ -1,6 +1,6 @@
 import type { ComputedRef, InjectionKey, Ref, WritableComputedRef } from 'vue'
 import type { DocumentCommentFailureCode, DocumentCommentQuote, DocumentCommentThread } from '@app/schemas'
-import type { DocumentCommentsController } from '@/domains/comments'
+import type { CommentAgentDirectory, CommentAgentRunStates, DocumentCommentsController } from '@/domains/comments'
 import type { AnnotationTarget } from '../functions/resolveAnnotationTarget'
 import type { CommentSurface } from './commentSurface'
 
@@ -17,6 +17,10 @@ export interface CommentDraft {
 /** 当前 Editor 的评论在正文旁的显示状态，列、弹出卡片和段落图标共用。 */
 export interface EditorComments {
   readonly controller: ComputedRef<DocumentCommentsController | null>
+  /** 能把评论交给谁；外层窗格没有提供时没有 @。 */
+  readonly agents: ComputedRef<CommentAgentDirectory | undefined>
+  /** 各条讨论交给 Agent 之后的样子，与右侧列表是同一份。 */
+  readonly agentRuns: ComputedRef<CommentAgentRunStates | undefined>
   readonly surface: ComputedRef<CommentSurface>
   /** 评论列挂在哪；外层窗格挂进页面以后才有。 */
   readonly layer: Readonly<Ref<HTMLElement | null>>

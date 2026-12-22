@@ -52,10 +52,12 @@ import OutlineToggleButton from '@/domains/editor/features/outline/OutlineToggle
 import { useCommandBarDockMorph } from '@/domains/editor/features/command-bar-dock';
 import { EDITOR_WIDTH_TRANSITION_ACTIVE_KEY } from '@/domains/editor/features/width-transition-layout';
 import {
+  COMMENT_AGENT_DIRECTORY_KEY,
   COMMENT_AUTHOR_NAME_KEY,
   useCommentsViewStore,
 } from '@/domains/comments';
 import { useCommentAuthorName } from '@/app/workflows/actor-names/useActorDisplayNames';
+import { useCommentAgentDirectory } from '@/app/workflows/comment-agents/useCommentAgentDirectory';
 import { CharacterCount } from '@linnya/renderer-ui';
 import DocumentCommentsPanel from './DocumentCommentsPanel.vue';
 import DocumentSurface from './DocumentSurface.vue';
@@ -91,6 +93,8 @@ watch(
 
 // 作者名要读 Agent 注册表，内容旁的评论卡片和右侧评论列表共用这一份。
 provide(COMMENT_AUTHOR_NAME_KEY, useCommentAuthorName());
+// 能把评论交给谁、用什么模型，同样两处共用。
+provide(COMMENT_AGENT_DIRECTORY_KEY, useCommentAgentDirectory());
 
 /** 实测文档窗格自身宽度，用于判断右侧评论列表是并排摆放还是作为浮层盖在正文右侧。 */
 const paneRoot = ref<HTMLElement | null>(null);

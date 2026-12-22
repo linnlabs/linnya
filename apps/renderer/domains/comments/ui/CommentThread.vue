@@ -137,7 +137,10 @@
             @cancel="cancelEdit"
           />
           <template v-else>
-            <CommentMarkdownBody :markdown="item.body" />
+            <CommentMarkdownBody
+              :markdown="item.body"
+              :agents="item.author.kind === 'user' ? agents?.choices : undefined"
+            />
             <div v-if="conversationIdOf(item)" class="comment-thread__links">
               <button
                 type="button"
@@ -159,6 +162,8 @@
         mode="reply"
         :submitting="replySubmitting"
         :error="replyError"
+        :agents="canHandOver ? agents?.choices : undefined"
+        @pick-agent="draftStore.setPickedAgent(thread.id, $event)"
         @submit="submitReply"
         @cancel="requestClose"
       />
@@ -179,6 +184,10 @@ import { CheckmarkIcon, LinnyaIcon, UndoIcon } from '@linnya/renderer-ui/icons';
 import { markdownToPlainText } from '@linnya/markdown-document-core/plain-text';
 import { useHistoryTime } from '@app/localization';
 import type {
+  CommentAgentDirectory,
+  CommentAgentRunState,
+} from '../definitions/commentAgents';
+import type {
   CommentActionMenuKind,
   CommentAuthorNameResolver,
   CommentDeleteEvent,
@@ -189,6 +198,7 @@ import type {
   CommentSubmitFeedback,
   CommentThreadSurface,
 } from '../definitions/commentUi';
+import { isCommentAgentRunUnderway } from '../functions/commentAgentRuns';
 import { canReplyToThread, listCommentMenuActions } from '../functions/commentPermissions';
 import {
   commentFailureMessageKey,
@@ -215,6 +225,10 @@ const props = withDefaults(
     readonly showTarget?: boolean;
     /** 对应的内容标记正被鼠标停着。 */
     readonly highlighted?: boolean;
+    /** 能交给哪些 Agent；接入方没有提供时，评论照常写，只是没有 @ 和处理状态。 */
+    readonly agents?: CommentAgentDirectory;
+    /** 这条讨论交给 Agent 之后的样子。 */
+    readonly agentRun?: CommentAgentRunState;
   }>(),
   {
     open: false,
@@ -223,6 +237,8 @@ const props = withDefaults(
     compose: true,
     showTarget: false,
     highlighted: false,
+    agents: undefined,
+    agentRun: undefined,
   },
 );
 
@@ -272,6 +288,8 @@ const editError = ref<string | null>(null);
 
 const isResolved = computed(() => props.thread.resolvedAt !== null);
 const canReply = computed(() => canReplyToThread(props.thread));
+// 正在处理时再写一句只是普通回复，不弹名单，占位文字也不提。
+const canHandOver = computed(() => !isCommentAgentRunUnderway(props.agentRun));
 
 const messages = computed<readonly DocumentCommentReply[]>(() => [
   props.thread,

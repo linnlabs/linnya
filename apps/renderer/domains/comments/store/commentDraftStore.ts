@@ -22,10 +22,25 @@ export const useCommentDraftStore = defineStore('comments-reply-drafts', () => {
   }
 
   function clearDraft(threadId: string): void {
+    delete pickedAgentIds.value[threadId];
     if (!(threadId in drafts.value)) return;
     const next = { ...drafts.value };
     delete next[threadId];
     drafts.value = next;
+  }
+
+  /**
+   * 没写完的评论里，最近一次从名单选了谁（回复按讨论编号，新评论按草稿编号）。
+   * 交给谁只看正文里的“@名字”，这里只在两个 Agent 重名时用来分清是哪一个。
+   */
+  const pickedAgentIds = ref<Record<string, string>>({});
+
+  function readPickedAgent(draftId: string): string | null {
+    return pickedAgentIds.value[draftId] ?? null;
+  }
+
+  function setPickedAgent(draftId: string, agentId: string): void {
+    pickedAgentIds.value[draftId] = agentId;
   }
 
   const edits = ref<Record<string, string>>({});
@@ -49,6 +64,8 @@ export const useCommentDraftStore = defineStore('comments-reply-drafts', () => {
     readDraft,
     setDraft,
     clearDraft,
+    readPickedAgent,
+    setPickedAgent,
     edits,
     readEdit,
     setEdit,

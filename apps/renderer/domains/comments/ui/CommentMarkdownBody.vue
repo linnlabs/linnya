@@ -14,6 +14,7 @@
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import type { CommentAgentChoice } from '../definitions/commentAgents';
 import {
   getLoadedCommentMarkdownRuntime,
   handleCommentMarkdownLinkClick,
@@ -24,6 +25,8 @@ import {
 
 const props = defineProps<{
   readonly markdown: string;
+  /** 用户写的评论才传：正文里交给了谁，那个“@名字”用强调色。 */
+  readonly agents?: readonly CommentAgentChoice[];
 }>();
 
 const contentRef = ref<HTMLElement | null>(null);
@@ -34,7 +37,7 @@ let renderToken = 0;
 function applyFragment(markdown: string, runtime: CommentMarkdownRuntime): void {
   const el = contentRef.value;
   if (!el) return;
-  const fragment = renderCommentMarkdownFragment(markdown, el.ownerDocument, runtime);
+  const fragment = renderCommentMarkdownFragment(markdown, el.ownerDocument, runtime, props.agents);
   el.replaceChildren(fragment);
 }
 
@@ -62,8 +65,8 @@ onMounted(() => {
 });
 
 watch(
-  () => props.markdown,
-  nextMarkdown => {
+  () => [props.markdown, props.agents] as const,
+  ([nextMarkdown]) => {
     void renderMarkdown(nextMarkdown);
   },
 );

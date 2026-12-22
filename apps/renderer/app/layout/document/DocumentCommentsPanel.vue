@@ -6,6 +6,8 @@
     :threads="controller.threads.value"
     :name-author="nameAuthor"
     :batch-resolving="resolvingAgentReplied"
+    :agents="agents"
+    :agent-runs="agentRuns"
     v-on="threadEvents"
     @reveal="handleReveal"
     @resolve-agent-replied="resolveAgentReplied"
@@ -20,8 +22,10 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onMounted, ref } from 'vue';
 import {
+  COMMENT_AGENT_DIRECTORY_KEY,
   COMMENT_AUTHOR_NAME_KEY,
   CommentList,
+  readDocumentCommentAgentRuns,
   useCommentsViewStore,
   useCommentThreadActions,
   type DocumentCommentsController,
@@ -38,8 +42,11 @@ const props = defineProps<{
 
 const commentsView = useCommentsViewStore();
 const nameAuthor = inject(COMMENT_AUTHOR_NAME_KEY, undefined);
+const agents = inject(COMMENT_AGENT_DIRECTORY_KEY, undefined);
+const agentRuns = computed(() => readDocumentCommentAgentRuns(props.controller).states);
 const { threadEvents, resolveAgentReplied, resolvingAgentReplied } = useCommentThreadActions(
   () => props.controller,
+  agents,
 );
 
 const listRef = ref<InstanceType<typeof CommentList> | null>(null);

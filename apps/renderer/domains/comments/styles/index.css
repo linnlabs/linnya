@@ -303,6 +303,11 @@
   min-width: 120px;
 }
 
+/* 选 Agent 的名单与输入框、按钮同宽，宽度由定位给。 */
+.comment-agent-menu__portal {
+  box-sizing: border-box;
+}
+
 /* --- 输入框（CommentComposer） --- */
 .comment-composer {
   width: 100%;
@@ -608,6 +613,9 @@
 
 .comment-list__footer {
   flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
   padding: var(--space-2-5) var(--space-4) var(--space-3);
   border-top: 1px solid var(--color-border-light);
 }

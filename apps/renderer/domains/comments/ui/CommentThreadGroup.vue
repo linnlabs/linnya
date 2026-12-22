@@ -21,6 +21,8 @@
           open
           surface="inline"
           :name-author="nameAuthor"
+          :agents="agents"
+          :agent-run="agentRuns?.get(thread.id)"
           :compose="compose"
           @close="handleClose(thread.id)"
           @reply="emit('reply', $event)"
@@ -76,6 +78,7 @@ import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vu
 import type { DocumentCommentThread } from '@app/schemas';
 import { LinnyaIcon } from '@linnya/renderer-ui/icons';
 import { markdownToPlainText } from '@linnya/markdown-document-core/plain-text';
+import type { CommentAgentDirectory, CommentAgentRunStates } from '../definitions/commentAgents';
 import type {
   CommentAuthorNameResolver,
   CommentDeleteEvent,
@@ -108,6 +111,9 @@ const props = withDefaults(
     readonly highlightedThreadIds?: ReadonlySet<string>;
     /** 正在写的一条排第几，由 `draft` 插槽给输入框；没有在写时为 null。 */
     readonly draftIndex?: number | null;
+    readonly agents?: CommentAgentDirectory;
+    /** 整份文档的处理状态；只读这一组的几条，别处变化不会让它重画。 */
+    readonly agentRuns?: CommentAgentRunStates;
   }>(),
   {
     nameAuthor: undefined,
@@ -115,6 +121,8 @@ const props = withDefaults(
     surface: 'card',
     highlightedThreadIds: undefined,
     draftIndex: null,
+    agents: undefined,
+    agentRuns: undefined,
   },
 );
 

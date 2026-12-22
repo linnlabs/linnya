@@ -45,6 +45,8 @@
           surface="inline"
           show-target
           :name-author="nameAuthor"
+          :agents="agents"
+          :agent-run="agentRuns?.get(thread.id)"
           @open="openThread(thread)"
           @close="activeThreadId = null"
           @reply="emit('reply', $event)"
@@ -57,10 +59,11 @@
     </div>
 
     <footer
-      v-if="showAgentBatchFooter"
+      v-if="tab === 'unresolved' && agentRepliedThreadIds.length > 0"
       class="comment-list__footer"
     >
       <BaseButton
+        v-if="agentRepliedThreadIds.length > 0"
         variant="tint"
         size="md"
         block
@@ -78,6 +81,10 @@ import { computed, nextTick, ref, watch } from 'vue';
 import type { DocumentCommentThread } from '@app/schemas';
 import { BaseButton, IconButton, SegmentedTabs } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
+import type {
+  CommentAgentDirectory,
+  CommentAgentRunStates,
+} from '../definitions/commentAgents';
 import type {
   CommentAuthorNameResolver,
   CommentDeleteEvent,
@@ -103,11 +110,15 @@ const props = withDefaults(
     readonly nameAuthor?: CommentAuthorNameResolver;
     readonly showClose?: boolean;
     readonly batchResolving?: boolean;
+    readonly agents?: CommentAgentDirectory;
+    readonly agentRuns?: CommentAgentRunStates;
   }>(),
   {
     nameAuthor: undefined,
     showClose: true,
     batchResolving: false,
+    agents: undefined,
+    agentRuns: undefined,
   },
 );
 
@@ -152,10 +163,6 @@ const emptyText = computed(() =>
 
 const agentRepliedThreadIds = computed(() =>
   listAgentRepliedThreadIds(partitioned.value.unresolved),
-);
-
-const showAgentBatchFooter = computed(
-  () => tab.value === 'unresolved' && agentRepliedThreadIds.value.length > 0,
 );
 
 const batchResolveButtonText = computed(() => {

@@ -27,6 +27,7 @@ function makeController(
     remove: vi.fn(async () => DONE),
     restore: vi.fn(async () => DONE),
     setResolved: vi.fn(async () => DONE),
+    whenSaved: async () => true,
     reveal: vi.fn(async () => true),
     ...overrides,
   };

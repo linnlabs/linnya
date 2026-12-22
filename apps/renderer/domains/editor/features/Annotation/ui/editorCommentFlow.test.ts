@@ -2,14 +2,14 @@
 import { Editor } from '@tiptap/vue-3'
 import type { JSONContent } from '@tiptap/core'
 import { createPinia, setActivePinia } from 'pinia'
-import { createApp, defineComponent, h, nextTick, provide, shallowRef } from 'vue'
+import { computed, createApp, defineComponent, h, nextTick, provide, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createMarkdownAnnotation, DOCUMENT_COMMENT_BODY_MAX_LENGTH, type MarkdownAnnotation, type MarkdownRevisionSnapshot,
 } from '@app/schemas'
 
 vi.hoisted(() => {
-  Object.defineProperty(window, 'electronAPI', { configurable: true, value: {} })
+  Object.defineProperty(window, 'electronAPI', { configurable: true, writable: true, value: {} })
   // jsdom 没有排版，光标滚进视野、卡片滚到那一条时问到的位置都是空的。
   Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => null })
   Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [] })
@@ -17,13 +17,13 @@ vi.hoisted(() => {
   Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: () => undefined })
   Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { configurable: true, value: () => null })
 })
-const mocks = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn() }))
+const mocks = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(async () => true) }))
 vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: { 'read-document': mocks.read } }))
 vi.mock('../../../../../shared/services/markdownService', () => ({
   parseMarkdown: vi.fn(), parseMarkdownToBlocksByStreaming: vi.fn(),
 }))
 
-import { useCommentsViewStore, type CommentDisplayMode } from '@/domains/comments'
+import { COMMENT_AGENT_DIRECTORY_KEY, useCommentsViewStore, type CommentDisplayMode } from '@/domains/comments'
 import { getAllExtensions } from '../../../core/extensionRegistry'
 import { ROOT_BLOCK_DOM_CLASSES } from '../../../shared/rootBlockDomContract'
 import {
@@ -104,6 +104,12 @@ async function openDocument(annotations: Record<number, MarkdownAnnotation[]>) {
     ]
   }))
   app.use(pinia)
+  app.provide(COMMENT_AGENT_DIRECTORY_KEY, computed(() => ({
+    choices: [{ agentId: 'default', name: 'Linnya Agent', isDefault: true }, { agentId: 'review', name: '审阅', isDefault: false }],
+    model: { modelId: 'model-1', reasoningEffort: null },
+    modelMissingText: '暂无可用模型',
+    nameAgent: (agentId: string) => agentId,
+  })))
   app.mount(shell.querySelector('.chrome')!)
   cleanups.push(() => { app.unmount(); editor.destroy(); shell.remove() })
   await open('doc')
@@ -298,6 +304,43 @@ describe('排在正文右侧', () => {
     await page.press('Enter')
     expect(page.contents().map(([, content]) => content).sort()).toEqual(['写到一半', '评论 a', '评论 b'].sort())
   })
+})
+
+describe('新评论里 @ 一个 Agent', () => {
+  const start = vi.fn()
+  beforeEach(() => {
+    start.mockReset().mockImplementation(async ({ threadIds, agentId }) => ({
+      success: true, runs: [{ threadId: threadIds[0], agentId, conversationId: 'conv', status: 'running' }],
+    }))
+    window.electronAPI = Object.assign(Object.create(null), {
+      invoke: (channel: string, request: unknown) => (
+        channel.endsWith(':start') ? start(request) : Promise.resolve({ success: true, runs: [] })
+      ),
+      onWorkspaceMutation: () => () => undefined,
+    })
+  })
+
+  it('从名单里点一个，点在名单上不算离开输入框；写进正文、存好以后开始，卡片显示正在处理', async () => {
+    const page = await openDocument({})
+    page.comments.startDraft({ blockId: 'b0' })
+    await settle()
+    await page.write('核对预算 @')
+    await page.click(document.querySelectorAll('.comment-agent-menu__portal [role="option"]')[1])
+    expect(page.composer()?.value).toBe('核对预算 @审阅 ')
+
+    let saved!: (ok: boolean) => void
+    mocks.save.mockReturnValueOnce(new Promise(resolve => { saved = resolve }))
+    await page.press('Enter')
+    expect(page.contents()).toEqual([['b0', '核对预算 @审阅']])
+    expect(start).not.toHaveBeenCalled()
+    saved(true)
+    await settle()
+    const [thread] = page.controller().threads.value
+    expect(start).toHaveBeenCalledExactlyOnceWith({
+      documentId: 'doc', threadIds: [thread.id], agentId: 'review', modelId: 'model-1', reasoningEffort: null, message: null,
+    })
+  })
+
 })
 
 describe('三种显示方式', () => {
