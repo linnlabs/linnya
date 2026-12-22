@@ -11,6 +11,7 @@ import {
   updateAnnotationAnchors,
 } from '../functions/annotationAnchors'
 import {
+  carryAnnotationLedger,
   createAnnotationLedger,
   settleAnnotationsAfterHistory,
   updateAnnotationLedger,
@@ -38,6 +39,12 @@ export function readAnnotationAnchors(state: EditorState): AnnotationAnchors {
 /** 这份文档打开以来有没有过这条批注；随段落剪走的仍然算有过。 */
 export function hasSeenAnnotation(state: EditorState, id: string): boolean {
   return annotationLedgerKey.getState(state)?.has(id) ?? false
+}
+
+/** 同一份文档重装正文时用：新的编辑器状态接着用原来的账本。 */
+export function carryKnownAnnotations(transaction: Transaction, previousState: EditorState): Transaction {
+  const previous = annotationLedgerKey.getState(previousState)
+  return previous ? transaction.setMeta(annotationLedgerKey, carryAnnotationLedger(previous, transaction.doc)) : transaction
 }
 
 /** 按现在的正文重新记下这条批注说的字；原文已经找不到时返回登记时的那份。 */
@@ -82,9 +89,11 @@ export const AnnotationAnchorExtension = Extension.create({
         key: annotationLedgerKey,
         state: {
           init: (_config, state) => createAnnotationLedger(state.doc),
-          apply: (transaction, ledger, oldState) => (
-            transaction.docChanged ? updateAnnotationLedger(ledger, transaction, oldState.doc) : ledger
-          ),
+          apply: (transaction, ledger, oldState) => {
+            const replaced: AnnotationLedger | undefined = transaction.getMeta(annotationLedgerKey)
+            if (replaced) return replaced
+            return transaction.docChanged ? updateAnnotationLedger(ledger, transaction, oldState.doc) : ledger
+          },
         },
         appendTransaction: (transactions, _oldState, newState) => {
           const ledger = annotationLedgerKey.getState(newState)

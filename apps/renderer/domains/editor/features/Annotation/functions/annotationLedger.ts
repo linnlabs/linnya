@@ -57,6 +57,20 @@ export function updateAnnotationLedger(
 }
 
 /**
+ * 同一份文档重装正文后接着用原来的账本：剪走还没粘贴的、随段落没了的那几条，新正文里读不出来。
+ * 段落还在、批注没了的，是别处删掉的，记成已删除。
+ */
+export function carryAnnotationLedger(previous: AnnotationLedger, doc: ProseMirrorNode): AnnotationLedger {
+  const next = new Map(createAnnotationLedger(doc))
+  const blockIds = new Set<string | null>()
+  doc.forEach(root => blockIds.add(readRootId(root)))
+  for (const [id, entry] of previous) {
+    if (!next.has(id)) next.set(id, { ...entry, removed: entry.removed || blockIds.has(entry.blockId) })
+  }
+  return next
+}
+
+/**
  * 撤销、重做只该动正文。评论存在段落属性上，撤销拆合段或整段删除会把当时的整项属性写回来，
  * 这里按最新的样子改回：后来写的评论和回复补上，已经删掉的不复活。
  */

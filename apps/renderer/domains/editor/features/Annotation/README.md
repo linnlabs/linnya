@@ -11,9 +11,9 @@
 - Review 工具和 `edit_file` / `write_file` 最终都进入 Markdown Annotation 的统一 mutation 用例。普通 comment 创建批注；保持稳定 ID 修改 canonical comment 会编辑批注；删除 canonical comment 会删除批注；同次正文变化仍单独进入 Revision。
 - 后端写入的批注由[文档会话](../document-session/README.md)同步，本模块提供判断与追加函数。远端只多了批注时原地追加：事务标记为 `internal`，不触发自动保存，也不进入撤销历史，正在写的评论保留；所在段落已被删除时放弃该段批注。其他变更随正文快照一起安装。
 - 禁止恢复 annotations 表、Annotation CRUD IPC 或另存一份 sidecar 数组，否则正文版本与批注会再次产生双真相。
-- 复制粘贴：复制给外部应用的文字不带批注；Linnya 内部粘贴原样带上，编号由 `remapPastedAnnotations` 决定：本文档里剪走再粘贴是搬动，编号不变；原来那条还在，或来自别的文档，就是副本，批注和回复都换新编号。规则见 `features/external-markdown/README.md`。
+- 复制粘贴：复制给外部应用的文字不带批注；Linnya 内部粘贴原样带上，编号由 `remapPastedAnnotations` 决定：本文档里剪走再粘贴是搬动，编号不变；原来那条还在，或来自别的文档，就是副本，批注和回复都换新编号。复制和“创建副本”带走的原文都先换成现在的（`withCurrentAnnotationQuotes`），没保存时副本也找得到那几个字。规则见 `features/external-markdown/README.md`。
 - 文档打开后，编辑器把正文里的批注按[评论接口](../../../comments/definitions/documentCommentsController.ts)登记给顶栏、右侧列表和卡片，新增、修改、解决、回复、删除都从这里走（[`editorDocumentComments`](./orchestration/editorDocumentComments.ts)）。接口跟着文档走：重装正文时沿用，切换或关闭文档后所有操作都返回失败。每次按键只重读变了的段落。
-- **评论不进撤销历史，写完立即保存。** 撤销拆合段、整段删除时，当时的整项批注属性会被写回来；[`annotationLedger`](./functions/annotationLedger.ts) 记着每条最新的样子，撤销、重做之后以它为准改回，后来写的评论不会丢，删掉的也不复活。
+- **评论不进撤销历史，写完立即保存。** 撤销拆合段、整段删除时，当时的整项批注属性会被写回来；[`annotationLedger`](./functions/annotationLedger.ts) 记着每条最新的样子，撤销、重做之后以它为准改回，后来写的评论不会丢，删掉的也不复活。同一份文档重装正文时账本接着用（`carryKnownAnnotations`），剪走的那几条在新正文里读不出来；换文档才重新建。
 
 ## 指着哪几个字
 

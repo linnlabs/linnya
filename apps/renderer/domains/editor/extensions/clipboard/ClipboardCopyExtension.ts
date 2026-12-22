@@ -28,7 +28,7 @@ import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 
 import { resolveCurrentEditorMessage } from '../../functions/resolveCurrentEditorMessage'
-import { withDecidedAnnotationQuotes } from '../../features/Annotation/runtime'
+import { withCurrentAnnotationQuotes } from '../../features/Annotation/runtime'
 import { acceptRevisionMarksInSlice } from '../../features/Revision/runtime'
 import { collectImageSources, ensureImageFiles, readExternalMarkdown, sliceRoots } from '../../features/external-markdown'
 import { INTERNAL_SLICE_MIME, type InternalSlicePayload } from './definitions/internalClipboard'
@@ -192,10 +192,8 @@ function handleCopyLikeEvent(editor: Editor, view: EditorView, event: Event, isC
     clipboardData.setData('text/plain', projection.markdown)
     // 非标准，但不少应用会读取
     clipboardData.setData('text/markdown', projection.markdown)
-    // 正文改过但还没保存时，批注存着的原文是旧的；带走现在的，粘贴后才找得到那几个字。
-    const copied = view.state.schema.topNodeType.create(null, projection.acceptedRoots)
-    const current = withDecidedAnnotationQuotes(editor, copied, copied)
-    clipboardData.setData(INTERNAL_SLICE_MIME, JSON.stringify(buildInternalPayload(slice, current.content.content)))
+    const copied = withCurrentAnnotationQuotes(editor, projection.acceptedRoots)
+    clipboardData.setData(INTERNAL_SLICE_MIME, JSON.stringify(buildInternalPayload(slice, copied)))
   }
 
   event.preventDefault()
