@@ -6,6 +6,7 @@ description: Preserve and create Linnya-compatible Markdown syntax. Use when Wor
 # Linnya Markdown
 
 - `<!-- linnya-annotation:v1 ... -->` is a canonical block annotation. Preserve the entire comment and keep it immediately after its target block unless the task explicitly changes or deletes that annotation.
+- Annotations with `"meta":{"source":"manual"}` were written by the user. File writes never delete or rewrite them: omitting one, or changing its content, leaves it as it was and the receipt says so. You may append an entry to its `replies` (`id`, `content`, `author`, `createdAt`) or change its `state`. If the user asks you to delete or reword one, say that only the user can do so in the editor; never report it as done. Annotations with source `agent` or `review` can be edited or deleted.
 - To add an annotation, place a plain `<!-- comment text -->` immediately after the target block. Do not handcraft the canonical JSON; Linnya will canonicalize it on save.
 - A fenced block whose language is exactly `linnya-chart` is a chart: its body is one strict JSON object that Linnya renders and keeps editable. Preserve existing chart fences when you edit around them. Before writing or changing one, read [chart syntax, chart forms, palette selection and ordered colors](references/chart.md) with `skill(action="read_resource", skill_name="linnya-markdown", resource_path="references/chart.md")`. Only `linnya-chart` is a chart; `chart`, `echarts` and `json` fences stay ordinary code.
 

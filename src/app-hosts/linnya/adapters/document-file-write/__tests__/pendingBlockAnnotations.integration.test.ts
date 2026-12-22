@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { MarkdownAnnotationsSchema } from '@app/schemas';
-import { annotated, comment, setupAnnotatedDocument } from './annotatedDocumentFixture';
+import { agentAnnotation, annotated, comment, setupAnnotatedDocument } from './annotatedDocumentFixture';
 
 const occurrences = (text: string, part: string) => text.split(part).length - 1;
 
@@ -37,10 +37,10 @@ it('当前稿原样写回算无变化，搜索行号、回执计量与 read_file
   expect(doc.pending()).toEqual(pending);
 });
 
-it('待修改段落上的批注可以按现有合同编辑、新增和删除', async () => {
-  const doc = await setupAnnotatedDocument([['Alpha', 'a'], ['Beta']]);
+it('待修改段落上的 Agent 批注可以编辑、新增和删除', async () => {
+  const doc = await setupAnnotatedDocument([['Alpha', agentAnnotation('a')], ['Beta']]);
   await doc.edit('Alpha', 'Alpha 改写');
-  expect((await doc.edit('用户批注 a', '修改后的批注')).observation).toContain('批注 1 条已更新');
+  expect((await doc.edit('Agent 批注 a', '修改后的批注')).observation).toContain('批注 1 条已更新');
   expect((await doc.edit('Alpha 改写\n', 'Alpha 改写\n\n<!-- 补充来源 -->\n')).observation).toContain('批注 1 条已创建');
   const annotations = MarkdownAnnotationsSchema.parse(doc.document().content[0]?.attrs?.annotations);
   expect(annotations.map(item => item.content)).toEqual(['修改后的批注', '补充来源']);

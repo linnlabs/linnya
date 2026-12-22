@@ -15,6 +15,7 @@ export {
 export { buildMarkdownPendingCitationMetadata } from './orchestration/buildMarkdownPendingCitationMetadata';
 export {
   buildMarkdownDocumentFromText,
+  createMarkdownTextDocumentBuilder,
   markdownTextDocumentBuilder,
   type MarkdownTextDocumentBuilder,
 } from './orchestration/buildMarkdownDocumentFromText';

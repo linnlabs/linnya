@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { annotated, comment, setupAnnotatedDocument } from './annotatedDocumentFixture';
+import { agentAnnotation, annotated, comment, setupAnnotatedDocument } from './annotatedDocumentFixture';
 
 type Doc = Awaited<ReturnType<typeof setupAnnotatedDocument>>;
 /** 原有段落用固定编号；新增段落编号随机，只看正文。顺序与文档一致。 */
@@ -33,9 +33,9 @@ it('先删第一段、下一轮再改第二段，待删段落不会被借去承�
   expect(doc.annotations()).toEqual([['b0', ['a']], ['b1', ['b']]]);
 });
 
-it('一段有多条批注时整段认作同一段，去掉的那条按现有合同删除', async () => {
-  const doc = await setupAnnotatedDocument([['Alpha'], ['Beta', 'b1', 'b2']]);
-  await doc.write(`Beta 改写\n\n${comment('b1')}\n\n${comment('b2')}`);
+it('一段有多条批注时整段认作同一段，去掉的那条 Agent 批注被删除', async () => {
+  const doc = await setupAnnotatedDocument([['Alpha'], ['Beta', agentAnnotation('b1'), 'b2']]);
+  await doc.write(`Beta 改写\n\n${comment(agentAnnotation('b1'))}\n\n${comment('b2')}`);
   expect(proposals(doc)).toEqual(['b0 delete', 'b1 update Beta 改写']);
   await doc.write(`Beta 再改\n\n${comment('b2')}`);
   expect(proposals(doc)).toEqual(['b0 delete', 'b1 update Beta 再改']);

@@ -33,11 +33,18 @@ export function userAnnotation(id: string): MarkdownAnnotation {
   };
 }
 
-export const comment = (id: string) => encodeMarkdownAnnotationComment(userAnnotation(id));
-export const annotated = (text: string, id: string) => `${text}\n\n${comment(id)}`;
+export function agentAnnotation(id: string): MarkdownAnnotation {
+  return { ...userAnnotation(id), content: `Agent 批注 ${id}`, author: 'AI', meta: { source: 'agent' } };
+}
 
-/** 正文块的编号固定为 b0、b1…；其余各项是用户写在该段上的批注编号。 */
-export async function setupAnnotatedDocument(paragraphs: ReadonlyArray<readonly [text: string, ...annotationIds: string[]]>) {
+const toAnnotation = (value: string | MarkdownAnnotation) => typeof value === 'string' ? userAnnotation(value) : value;
+export const comment = (value: string | MarkdownAnnotation) => encodeMarkdownAnnotationComment(toAnnotation(value));
+export const annotated = (text: string, value: string | MarkdownAnnotation) => `${text}\n\n${comment(value)}`;
+
+/** 正文块的编号固定为 b0、b1…；其余各项是该段上的批注，只给编号时表示用户写的批注。 */
+export async function setupAnnotatedDocument(
+  paragraphs: ReadonlyArray<readonly [text: string, ...annotations: Array<string | MarkdownAnnotation>]>,
+) {
   const database = new DatabaseService(':memory:');
   databases.push(database);
   database.initialize();
@@ -58,14 +65,22 @@ export async function setupAnnotatedDocument(paragraphs: ReadonlyArray<readonly 
   const store = new MarkdownDocumentService(db);
   store.updateDocument(documentId, {
     type: 'doc',
-    content: paragraphs.map(([text, ...annotationIds], index) => ({
+    content: paragraphs.map(([text, ...annotations], index) => ({
       type: 'rootBlock',
-      attrs: { id: `b${index}`, annotations: annotationIds.map(userAnnotation) },
+      attrs: { id: `b${index}`, annotations: annotations.map(toAnnotation) },
       content: [{ type: 'baseBlock', attrs: { id: `i${index}` }, content: text ? [{ type: 'text', text }] : [] }],
     })),
   });
   return {
     write,
+    /** 用同一工具新建另一份文档，返回落库的批注。 */
+    createWithAnnotations: async (content: string) => {
+      const result = WorkspaceWriteFileResultSchema.parse(JSON.parse(
+        await writer.run({ locator: 'workspace:/created.md', content }, context),
+      ));
+      return store.getDocument(result.data.documentId).content
+        .flatMap(root => MarkdownAnnotationsSchema.parse(root.attrs?.annotations ?? []));
+    },
     edit: async (oldString: string, newString: string) => WorkspaceEditFileResultSchema.parse(JSON.parse(
       await editor.run({ locator, old_string: oldString, new_string: newString }, context),
     )),

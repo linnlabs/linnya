@@ -12,16 +12,24 @@ import type {
   MarkdownAnnotationUpdate,
 } from './applyMarkdownAnnotationMutations';
 import { isRecord } from '@linnya/foundation';
+import { admitUserAnnotationChanges, isUserAnnotation } from './protectUserAnnotation';
 
 interface JsonNodeLike {
   readonly type?: unknown;
   readonly attrs?: unknown;
 }
 
+/** 目标文本想删除或改动、但按规则原样保留的用户批注编号。 */
+export interface RetainedUserAnnotations {
+  readonly omitted: readonly string[];
+  readonly altered: readonly string[];
+}
+
 export interface MarkdownFileAnnotationChangePlan {
   readonly creations: readonly MarkdownAnnotationCreationDraft[];
   readonly updates: readonly MarkdownAnnotationUpdate[];
   readonly deletions: readonly MarkdownAnnotationDeletion[];
+  readonly retainedUserAnnotations: RetainedUserAnnotations;
 }
 
 function readAnnotationsByBlockId(document: unknown): ReadonlyMap<string, readonly MarkdownAnnotation[]> {
@@ -68,6 +76,9 @@ function describeMisplacedAnnotation(
  * 普通 comment 只表达新增；canonical envelope 以稳定 ID 表达保留、编辑或删除。
  * 批注变化立即生效，正文删除却要等用户决定。待确认删除的段落在目标文本里本来就不出现，
  * 缺少它的批注不代表要求删除批注；此时先删，用户拒绝后只能找回段落，找不回批注。
+ *
+ * 用户写的批注只能由用户删除或改写。目标文本漏写或改动它时不报错，照常写入其余变化，
+ * 并返回被保留的编号，由回执告诉 Agent，避免它向用户谎报已删除。
  */
 export function planMarkdownFileAnnotationChanges(params: {
   readonly currentDocument: unknown;
@@ -75,6 +86,8 @@ export function planMarkdownFileAnnotationChanges(params: {
   readonly annotationComments: readonly PlannedMarkdownAnnotationComment[];
   /** 写入前或写入后处于待确认删除的块，其批注随段落一起等待用户决定。 */
   readonly pendingDeletionBlockIds: ReadonlySet<string>;
+  /** 本次撤掉的未接受新增块。占位块当场移除，其上的批注没有段落可留。 */
+  readonly withdrawnBlockIds: ReadonlySet<string>;
 }): MarkdownFileAnnotationChangePlan {
   const currentByBlockId = readAnnotationsByBlockId(params.currentDocument);
   const commentsByIndex = new Map<number, PlannedMarkdownAnnotationComment[]>();
@@ -89,6 +102,8 @@ export function planMarkdownFileAnnotationChanges(params: {
   const creations: MarkdownAnnotationCreationDraft[] = [];
   const updates: MarkdownAnnotationUpdate[] = [];
   const deletions: MarkdownAnnotationDeletion[] = [];
+  const omitted: string[] = [];
+  const altered: string[] = [];
 
   for (let index = 0; index < params.currentBlocks.length; index += 1) {
     const block = params.currentBlocks[index];
@@ -114,14 +129,19 @@ export function planMarkdownFileAnnotationChanges(params: {
           block, annotation.id, owner, owner !== undefined && params.pendingDeletionBlockIds.has(owner.blockId),
         )}`);
       }
-      if (!annotationsEqual(existing, annotation)) {
-        updates.push({ blockId: block.blockId, annotation });
+      const admitted = isUserAnnotation(existing) ? admitUserAnnotationChanges(existing, annotation) : annotation;
+      if (!annotationsEqual(admitted, annotation)) altered.push(annotation.id);
+      if (!annotationsEqual(existing, admitted)) {
+        updates.push({ blockId: block.blockId, annotation: admitted });
       }
     }
 
     if (!params.pendingDeletionBlockIds.has(block.blockId)) {
       for (const annotation of current) {
-        if (!targetIds.has(annotation.id)) {
+        if (targetIds.has(annotation.id)) continue;
+        if (isUserAnnotation(annotation) && !params.withdrawnBlockIds.has(block.blockId)) {
+          omitted.push(annotation.id);
+        } else {
           deletions.push({ blockId: block.blockId, annotationId: annotation.id });
         }
       }
@@ -142,5 +162,5 @@ export function planMarkdownFileAnnotationChanges(params: {
     );
   }
 
-  return { creations, updates, deletions };
+  return { creations, updates, deletions, retainedUserAnnotations: { omitted, altered } };
 }

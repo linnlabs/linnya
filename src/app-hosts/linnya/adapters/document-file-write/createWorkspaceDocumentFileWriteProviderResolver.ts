@@ -11,6 +11,7 @@ import {
   type DocumentTypeBackendHook,
 } from '@plugin/backend/documentTypeBackendHook';
 import {
+  agentAnnotationWriter,
   prepareMarkdownImageInput,
   collectMarkdownImageSources,
   writeMarkdownDocumentFromText,
@@ -117,6 +118,8 @@ function createMarkdownFileWriteProvider(params: {
             createdAnnotationCount: write.createdAnnotationIds.length,
             updatedAnnotationCount: write.updatedAnnotationIds.length,
             deletedAnnotationCount: write.deletedAnnotationIds.length,
+            omittedUserAnnotationCount: write.retainedUserAnnotations.omitted.length,
+            alteredUserAnnotationCount: write.retainedUserAnnotations.altered.length,
           }),
         };
       };
@@ -149,13 +152,7 @@ function createMarkdownFileWriteProvider(params: {
         pendingMetaByTargetIndex: referenced.pendingMetaByTargetIndex,
         pendingMetaByMarkdown: referenced.pendingMetaByMarkdown,
         imageSources: imageInput.imageSources,
-        annotationAdmission: {
-          author: 'AI',
-          meta: {
-            source: 'agent',
-            ...(params.context.runId ? { runId: params.context.runId } : {}),
-          },
-        },
+        annotationAdmission: agentAnnotationWriter(params.context.runId),
         touchDocumentUpdatedAt: workspaceMutation.touchDocumentUpdatedAt,
         commitResult: write => {
           const result = formatResult(write);
@@ -231,6 +228,8 @@ function buildMarkdownFileWriteObservation(params: {
   readonly createdAnnotationCount: number;
   readonly updatedAnnotationCount: number;
   readonly deletedAnnotationCount: number;
+  readonly omittedUserAnnotationCount: number;
+  readonly alteredUserAnnotationCount: number;
 }): string {
   const facts: string[] = [];
   // pendingCount 是文档当前总数，不能用它证明这次请求改变了正文或批注。
@@ -252,7 +251,19 @@ function buildMarkdownFileWriteObservation(params: {
   const citation = params.citationSourceCount > 0
     ? `当前全文可解析引用来源：${params.citationSourceCount}（含待确认修订）。`
     : '';
-  return `已处理 Markdown 文件：${params.path}${replacement}；${facts.join('，')}。${citation}`;
+  const retained = describeRetainedUserAnnotations(params.omittedUserAnnotationCount, params.alteredUserAnnotationCount);
+  return `已处理 Markdown 文件：${params.path}${replacement}；${facts.join('，')}。${retained}${citation}`;
+}
+
+/** 写入照常成功，Agent 容易据此告诉用户批注已删或已改；回执要写明实际结果和该怎么转述。 */
+function describeRetainedUserAnnotations(omitted: number, altered: number): string {
+  if (omitted + altered === 0) return '';
+  const attempts = [
+    ...(omitted > 0 ? [`写入内容里缺少 ${omitted} 条，没有删除`] : []),
+    ...(altered > 0 ? [`写入内容改动了 ${altered} 条，改动没有保存`] : []),
+  ].join('；');
+  return `用户写的批注只能由用户自己删除或修改，本次原样保留：${attempts}。` +
+    '可以在这些批注的 replies 末尾追加回复。如果用户要求删除或修改它们，请如实说明批注仍在文档里，并请用户在编辑器的批注上自行处理。';
 }
 
 function createPluginFileWriteProvider(params: {

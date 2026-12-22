@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { annotated, setupAnnotatedDocument } from './annotatedDocumentFixture';
+import { agentAnnotation, annotated, setupAnnotatedDocument } from './annotatedDocumentFixture';
 
 it.each([
   { name: '首段', target: `${annotated('Beta', 'b')}\n\nGamma`, deleted: ['b0'], kept: [['b1', ['b']], ['b2', []]] },
@@ -96,8 +96,8 @@ it('移动段落表现为删旧加新：批注留在旧段落上，把批注一�
   expect(doc.document()).toEqual(original);
 });
 
-it('同一次写入里只立即删除保留段落上去掉的批注，回执只计这一条', async () => {
-  const doc = await setupAnnotatedDocument([['Alpha', 'a'], ['Beta', 'b'], ['Gamma']]);
+it('同一次写入里只立即删除保留段落上去掉的 Agent 批注，回执只计这一条', async () => {
+  const doc = await setupAnnotatedDocument([['Alpha', agentAnnotation('a')], ['Beta', agentAnnotation('b')], ['Gamma']]);
   const receipt = await doc.write('Beta\n\nGamma');
   expect(doc.annotations()).toEqual([['b0', ['a']], ['b1', []], ['b2', []]]);
   expect(receipt.observation).toContain('批注 1 条已删除');

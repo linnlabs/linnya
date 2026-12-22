@@ -24,3 +24,9 @@ export function collectPendingDeletionBlockIds(
   }
   return blockIds;
 }
+
+/** 本次撤掉的未接受新增块：没有删除提议可拒绝，占位块随写入当场移除。 */
+export function collectWithdrawnBlockIds(steps: readonly MarkdownBlockWriteStep[]): ReadonlySet<string> {
+  return new Set(steps.flatMap(step =>
+    step.kind === 'delete' && step.candidate.pendingOperation === 'insert' ? [step.candidate.block.blockId] : []));
+}
