@@ -47,7 +47,7 @@
 </template>
 
 <script setup lang="ts">
-import { useActionFeedback, useCopyFeedback } from '@linnya/renderer-ui';
+import { useActionFeedback } from '@linnya/renderer-ui';
 import { computed, inject, ref, watch } from 'vue';
 import type { BaseMessage } from '../../types';
 import type { ConversationCardGroupHeader } from '../../definitions/conversationPresentation';
@@ -193,6 +193,7 @@ const bodyBindings = computed(() => ({
   bounded: props.bounded,
   showActions: shouldShowActions.value,
   savedStatusText: savedStatusText.value,
+  copiedText: copiedText.value,
   showCopiedText: showCopiedText.value,
   showSavedText: showSavedText.value,
   isSaving: isSavingAsDocument.value,
@@ -200,7 +201,11 @@ const bodyBindings = computed(() => ({
 }));
 
 // 复制按钮状态
-const { feedback: showCopiedText, show: showCopied } = useCopyFeedback(false);
+const { feedback: showCopiedText, show: showCopyStatus } = useActionFeedback(false);
+const copyFailed = ref(false);
+const copiedText = computed(() => conversationMessage(
+  copyFailed.value ? 'conversation.turn.export.copyFailed' : 'conversation.turn.action.copied',
+));
 
 // 另存为文档按钮状态
 const isSavingAsDocument = ref(false);
@@ -246,7 +251,9 @@ const copyGroupAnswers = async (): Promise<void> => {
     });
 
     if (!copyResult.success) {
-      console.error('[UiCardGroup] 复制失败:', copyResult.error);
+      // 失败时剪贴板没有变化，必须让用户知道，不能像没点到一样。
+      copyFailed.value = true;
+      showCopyStatus(true, 3000);
       return;
     }
 
@@ -263,7 +270,8 @@ const copyGroupAnswers = async (): Promise<void> => {
       }
     }
 
-    showCopied(true);
+    copyFailed.value = false;
+    showCopyStatus(true, 2000);
   } catch (err) {
     console.error('[UiCardGroup] 复制失败:', err);
   }

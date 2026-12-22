@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONVERSATION_RENDER_SCOPE_KEY } from '../../../definitions/conversationRenderScope';
 import type { SaveTurnAnswerAsDocumentResult } from '../../tools/knowledge/export/saveTurnAnswerAsDocument';
 
-const save = vi.hoisted(() => vi.fn());
+const { copy, save } = vi.hoisted(() => ({ copy: vi.fn(), save: vi.fn() }));
 
 vi.mock('../../tools/knowledge/clipboard', () => ({
-  copyAnswersToClipboard: vi.fn(),
+  copyAnswersToClipboard: copy,
   exportAnswersAsDocument: save,
   readAnswerCitationSources: () => [{ content: '正文', turnId: 'turn-1' }],
 }));
@@ -23,8 +23,7 @@ import ConversationVisualRowActions from './ConversationVisualRowActions.vue';
 const hydrationStats = { total: 0, hydrated: 0, missing: [] };
 let app: App<Element> | null = null;
 
-async function clickSave(result: SaveTurnAnswerAsDocumentResult) {
-  save.mockResolvedValue(result);
+async function mountAndClick(button: 'save' | 'copy') {
   const mountPoint = document.createElement('div');
   document.body.appendChild(mountPoint);
   app = createApp(ConversationVisualRowActions, {
@@ -34,11 +33,12 @@ async function clickSave(result: SaveTurnAnswerAsDocumentResult) {
   });
   app.provide(CONVERSATION_RENDER_SCOPE_KEY, Object.freeze({ conversationId: 'conversation-of-window' }));
   app.mount(mountPoint);
-  mountPoint.querySelector<HTMLButtonElement>('.turn-action-button')?.click();
+  const selector = button === 'copy' ? '.conversation-answer-copy-button' : '.turn-action-button';
+  mountPoint.querySelector<HTMLButtonElement>(selector)?.click();
   await vi.advanceTimersByTimeAsync(0);
   await nextTick();
   return () => {
-    const text = mountPoint.querySelector<HTMLElement>('.turn-action-button .action-text');
+    const text = mountPoint.querySelector<HTMLElement>(`${selector} .action-text`);
     return {
       text: text?.hidden ? null : text?.textContent,
       kept: mountPoint.querySelector('.is-kept-visible') !== null,
@@ -46,7 +46,12 @@ async function clickSave(result: SaveTurnAnswerAsDocumentResult) {
   };
 }
 
-describe('另存为文档后的提示', () => {
+async function clickSave(result: SaveTurnAnswerAsDocumentResult) {
+  save.mockResolvedValue(result);
+  return mountAndClick('save');
+}
+
+describe('回答操作的提示', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => {
     app?.unmount();
@@ -54,6 +59,7 @@ describe('另存为文档后的提示', () => {
     document.body.innerHTML = '';
     vi.useRealTimers();
     save.mockReset();
+    copy.mockReset();
   });
 
   it('有图没带上时说明张数，指针离开回答也看得到，5 秒后收起', async () => {
@@ -71,5 +77,17 @@ describe('另存为文档后的提示', () => {
     expect(read()).toEqual({ text: 'conversation.turn.saveStatus.saved', kept: false });
     await vi.advanceTimersByTimeAsync(2100);
     expect(read().text).toBeNull();
+  });
+
+  it('复制失败时就地说明，成功时仍是“已复制”', async () => {
+    copy.mockResolvedValue({ success: false, wroteHtml: false, error: 'conversation.turn.export.copyFailed' });
+    const readFailed = await mountAndClick('copy');
+    expect(readFailed().text).toBe('conversation.turn.export.copyFailed');
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(readFailed().text).toBeNull();
+    app?.unmount();
+    copy.mockResolvedValue({ success: true, wroteHtml: true });
+    const readCopied = await mountAndClick('copy');
+    expect(readCopied().text).toBe('conversation.turn.action.copied');
   });
 });

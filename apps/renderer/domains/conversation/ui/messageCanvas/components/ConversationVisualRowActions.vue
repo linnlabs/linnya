@@ -4,7 +4,7 @@
     :variant="variant"
     :copy-title="conversationMessage(variant === 'card' ? 'conversation.card.action.copyAnswer' : 'conversation.turn.action.copyAnswer')"
     :save-title="conversationMessage('conversation.turn.action.saveAsDocument')"
-    :copied-text="conversationMessage('conversation.turn.action.copied')"
+    :copied-text="copiedText"
     :saved-status-text="savedStatusText"
     :show-copied-text="showCopiedText"
     :show-saved-text="showSavedText"
@@ -18,7 +18,7 @@
 </template>
 
 <script setup lang="ts">
-import { useActionFeedback, useCopyFeedback } from '@linnya/renderer-ui';
+import { useActionFeedback } from '@linnya/renderer-ui';
 import { computed, inject, ref } from 'vue';
 import type { BaseMessage } from '../../../types';
 import type { ConversationMessageKey } from '../../../definitions/conversationMessages';
@@ -42,7 +42,11 @@ const props = defineProps<{
 
 const { conversationMessage } = useConversationLocalization();
 const renderScope = inject(CONVERSATION_RENDER_SCOPE_KEY, null);
-const { feedback: showCopiedText, show: showCopied } = useCopyFeedback(false);
+const { feedback: showCopiedText, show: showCopyStatus } = useActionFeedback(false);
+const copyFailed = ref(false);
+const copiedText = computed(() => conversationMessage(
+  copyFailed.value ? 'conversation.turn.export.copyFailed' : 'conversation.turn.action.copied',
+));
 const { feedback: showSavedText, show: showSaveStatus, resetAfter: resetSaveStatusAfter } = useActionFeedback(false);
 const isSavingAsDocument = ref(false);
 const savedStatus = ref<SaveStatus>('saved');
@@ -74,11 +78,9 @@ async function copyAnswers(): Promise<void> {
     generateCitationId: () => globalThis.crypto.randomUUID(),
     conversationMessage,
   });
-  if (!result.success) {
-    console.error('[ConversationVisualRowActions] 复制失败', { error: result.error });
-    return;
-  }
-  showCopied(true);
+  // 原因已由复制用例记录；失败时剪贴板没有变化，必须让用户知道，不能像没点到一样。
+  copyFailed.value = !result.success;
+  showCopyStatus(true, result.success ? 2000 : 3000);
 }
 
 async function saveAsDocument(): Promise<void> {
