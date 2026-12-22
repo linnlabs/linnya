@@ -65,7 +65,7 @@ Vue 组件使用 `useLocalization`，以便切换语言和动态注册 catalog �
 
 ## 跨进程错误
 
-Backend 先生成稳定业务错误和可选的 `UserFacingMessage`，跨进程合同由 [`packages/schemas/src/user-facing-message.ts`](../../../../packages/schemas/src/user-facing-message.ts) 拥有。Renderer 在展示边界用当前 owner 的 catalog 解析 `userMessage`。
+Backend 先生成稳定业务错误和可选的 `UserFacingMessage`，跨进程合同由 [`packages/schemas/src/user-facing-message.ts`](../../../../packages/schemas/src/user-facing-message.ts) 拥有。Renderer 在展示边界用当前 owner 的 catalog 解析 `userMessage`；捕获到带 `userMessage` 的错误时统一通过 `resolveErrorUserMessage` 转换，按当前已注册文案表解析可交给 `resolveCurrentUserFacingMessage`，没有可识别文案时由调用方决定沿用原错误文字或操作级兜底文案。
 
 `OperationFailure.error` 是必需的诊断字段，不是兼容旧调用的展示文案；UI 不应直接展示它。Provider 原始错误、响应正文、token、路径和堆栈不得进入可翻译参数或用户提示。
 

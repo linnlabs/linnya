@@ -45,6 +45,9 @@ vi.mock('@/domains/editor/features/document-session', () => ({
   saveMarkdownDocumentSession: mocks.save,
   flushMarkdownSourceDraft: vi.fn(async () => true),
   closeMarkdownDocumentSession: vi.fn(async () => undefined),
+  isDocumentOperationNotFoundError: (error: unknown) => (
+    error instanceof Error && Reflect.get(error, 'code') === 'DOCUMENT_NOT_FOUND'
+  ),
 }));
 
 const session = { documentId: 'doc-1', type: 'markdown' };
