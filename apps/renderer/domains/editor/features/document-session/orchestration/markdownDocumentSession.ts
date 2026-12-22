@@ -1,20 +1,20 @@
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { readSnapshot } from './openingSnapshot';
-import { MarkdownRevisionSnapshotSchema, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
+import { createUserFacingMessage, MarkdownRevisionSnapshotSchema, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
+import { commentFailureMessageKey } from '@/domains/comments';
 import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
 import {
-  appendCommittedAnnotations, followDocumentVersion, publishEditorComments, readAddedAnnotations, rebaseKeepingQuotes, withdrawEditorComments,
-  withDecidedAnnotationQuotes, writeBackAnnotationQuotes,
+  applyDetachedChanges, followDocumentVersion, mergeAnnotationsOnly, publishEditorComments, rebaseAnnotatedDocument,
+  showMergedAnnotations, withdrawEditorComments, withDecidedAnnotationQuotes, writeBackAnnotationQuotes, type RebasedDocument,
 } from '../../Annotation/runtime';
 import { readAcceptedDocument, replaceRevisionRoots, useRevisionStore } from '../../Revision/runtime';
 import { DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD } from '../../RenderVirtualization';
 import { applySavedRoots, readRootEdit } from '../functions/readRootEdit';
 import { serializeEditorMutation } from '../../../shared/orchestration/serializeEditorMutation';
 import { parseEditorDocumentJson } from '../../../functions/parseEditorDocumentJson';
-import { rebaseEditorDocument } from '../../../functions/rebaseEditorDocument';
+import { DocumentRebaseConflictError } from '../../../functions/rebaseEditorDocument';
 import { loadParsedDocumentAtomically } from '../../../services/editorDocumentStateLoader';
-import { markRemoteDocumentTransaction } from '../../../core/transactions/editorTransactionMeta';
 import { bindDocumentSession, getDocumentSession, unbindDocumentSession, setDocumentSnapshot } from '../store/documentSessions';
 import type { MarkdownDocumentSession, MarkdownDocumentSessionPorts, MarkdownSessionSnapshot } from '../definitions/documentSession';
 import { DocumentOperationFailedError } from '../definitions/documentOperationFailedError';
@@ -94,23 +94,53 @@ export async function loadMarkdownDocumentSession(editor: Editor, session: Markd
   });
 }
 
+/** 装好合并的结果；段落在别处没了、本地还没存的评论改动随后写进评论表。 */
+async function installRebased(editor: Editor, session: MarkdownDocumentSession, snapshot: Omit<MarkdownSessionSnapshot, 'baseline'>,
+  baseline: ProseMirrorNode, rebased: RebasedDocument): Promise<void> {
+  await installSnapshot(editor, session, snapshot, baseline, rebased.document);
+  const failure = isCurrent(editor, session) ? await applyDetachedChanges(editor, rebased.detachedChanges) : null;
+  if (failure) session.reportError(
+    new DocumentOperationFailedError(failure, createUserFacingMessage(commentFailureMessageKey(failure))), 'refresh');
+}
+
 /**
- * 远端只多了批注（如文档审阅）时，追加到本地并推进合并基线；还有其他变化时返回 false，由调用方合并。
+ * 正文合不起来时，评论照样同步，正文留着用户的草稿，冲突由调用方报告。
  *
- * 追加与推进基线必须一起完成：否则用户随后删除这条批注或所在段落，保存时会被当成与远端冲突，或把批注带回来。
+ * `save` 时把本地的评论随别处的正文存成新版本。会话仍停在原来的正文版本上：正文基线不变，
+ * 下次保存或刷新会重新判断冲突，不会拿本地正文盖掉别处的。
  */
-function installAddedAnnotations(editor: Editor, session: MarkdownDocumentSession,
-  snapshot: MarkdownRevisionSnapshot, remote: ProseMirrorNode): boolean {
-  if (!session.snapshot || !samePending(snapshot, session.snapshot)) return false;
-  const added = readAddedAnnotations(session.snapshot.baseline, remote);
-  if (!added) return false;
-  if (added.length > 0) {
-    // 光标、撤销历史和批注草稿都保留。
-    editor.view.dispatch(markRemoteDocumentTransaction(appendCommittedAnnotations(editor.state.tr, added)));
+async function syncCommentsBesideConflict(editor: Editor, session: MarkdownDocumentSession,
+  latest: MarkdownRevisionSnapshot, remote: ProseMirrorNode, save: boolean): Promise<void> {
+  const expected = session.snapshot;
+  if (!expected) return;
+  const merge = (doc: ProseMirrorNode) => mergeAnnotationsOnly(expected.baseline, useRevisionStore(editor).readBaseline(), doc);
+  let merged = merge(remote);
+  if (save && !merged.stored.eq(remote)) {
+    const response = await workspaceGateway['commit-markdown-revision']({
+      documentId: session.documentId, expectedVersionNumber: latest.versionNumber,
+      expectedPending: latest.pendingRevisions.map(({ id, revision }) => ({ id, revision })),
+      baseline: merged.stored.toJSON(),
+    });
+    if (!response.success) throw new DocumentOperationFailedError(response.error, response.userMessage, response.code);
+    if (!isCurrent(editor, session)) return;
+    const committed = MarkdownRevisionSnapshotSchema.parse(response.data);
+    // 等结果时用户可能又写了评论，按存下的那份再合一次。
+    merged = merge(parseEditorDocumentJson(committed.content, editor.schema));
   }
-  setDocumentSnapshot(session, snapshot, remote);
-  session.setDirty(!useRevisionStore(editor).readBaseline().eq(remote));
-  return true;
+  showMergedAnnotations(editor, merged.shown);
+  setDocumentSnapshot(session, expected, merged.baseline);
+}
+
+/** 本地草稿合到别处的正文上；正文合不起来时先把评论同步好，再把冲突抛给调用方。 */
+async function rebaseDraft(session: MarkdownDocumentSession, local: ProseMirrorNode, remote: ProseMirrorNode,
+  syncComments: () => Promise<void>): Promise<RebasedDocument> {
+  if (!session.snapshot) throw new Error('当前文档会话已关闭');
+  try {
+    return rebaseAnnotatedDocument(session.snapshot.baseline, local, remote);
+  } catch (error) {
+    if (error instanceof DocumentRebaseConflictError) await syncComments();
+    throw error;
+  }
 }
 
 /**
@@ -143,13 +173,12 @@ export async function syncMarkdownDocumentSession(editor: Editor, documentId: st
     if (!isCurrent(editor, session)) return null;
     if (snapshot.versionNumber !== session.snapshot.versionNumber || !samePending(snapshot, session.snapshot)) {
       const remote = parseEditorDocumentJson(snapshot.content, editor.schema);
-      if (!installAddedAnnotations(editor, session, snapshot, remote)) {
-        const revision = useRevisionStore(editor), { baseline } = session.snapshot;
-        // 合并后可能整块替换某一段：先记下批注现在指的字，换掉以后才找得回来。没有本地编辑时不写，免得无故变成未保存。
-        if (!revision.readBaseline().eq(baseline)) writeBackAnnotationQuotes(editor, revision.readBaseline());
-        const local = rebaseKeepingQuotes(baseline, revision.readBaseline(), remote);
-        await installSnapshot(editor, session, snapshot, remote, local);
-      }
+      const revision = useRevisionStore(editor), { baseline } = session.snapshot;
+      // 合并后可能整块替换某一段：先记下批注现在指的字，换掉以后才找得回来。没有本地编辑时不写，免得无故变成未保存。
+      if (!revision.readBaseline().eq(baseline)) writeBackAnnotationQuotes(editor, revision.readBaseline());
+      const rebased = await rebaseDraft(session, revision.readBaseline(), remote,
+        () => syncCommentsBesideConflict(editor, session, snapshot, remote, false));
+      await installRebased(editor, session, snapshot, remote, rebased);
     }
     if (!isCurrent(editor, session)) return null;
     // 恢复读取后即使快照未变，也已确认本地基线有效。
@@ -188,7 +217,7 @@ async function saveRootEdit(editor: Editor, session: MarkdownDocumentSession): P
     setDocumentSnapshot(session, snapshot, local);
     session.setDirty(!current.eq(local));
   } else {
-    await installSnapshot(editor, session, snapshot, committed, rebaseEditorDocument(local, current, committed));
+    await installRebased(editor, session, snapshot, committed, rebaseAnnotatedDocument(local, current, committed));
   }
   if (isCurrent(editor, session)) session.onOperationSucceeded?.('save');
   return true;
@@ -214,17 +243,14 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
       if (!isCurrent(editor, session)) throw new Error('当前文档会话已关闭');
       const snapshot = latest ?? expected;
       const remote = latest ? parseEditorDocumentJson(latest.content, editor.schema) : expected.baseline;
-      // 保存可能先于审阅的段后同步执行，先接收已落库的批注，避免误报冲突或重建编辑器。
-      if (latest && latest.versionNumber !== expected.versionNumber) {
-        installAddedAnnotations(editor, session, latest, remote);
-      }
       const revision = useRevisionStore(editor);
       const capturedLocal = revision.readBaseline();
       const read = draft ? revision.readBaseline(draft) : capturedLocal;
       const local = acceptedRoots ? replaceRevisionRoots(read, acceptedRoots) : read;
-      const merged = rebaseKeepingQuotes(session.snapshot.baseline, local, remote);
-      const baseline = decision ? withDecidedAnnotationQuotes(editor, merged,
-        decision.mode === 'accept' ? readAcceptedDocument(editor, local, decision.blockId) : local) : merged;
+      const merged = await rebaseDraft(session, local, remote,
+        async () => { if (latest) await syncCommentsBesideConflict(editor, session, latest, remote, true); });
+      const baseline = decision ? withDecidedAnnotationQuotes(editor, merged.document,
+        decision.mode === 'accept' ? readAcceptedDocument(editor, local, decision.blockId) : local) : merged.document;
       const response = await workspaceGateway['commit-markdown-revision']({
         documentId: session.documentId, expectedVersionNumber: snapshot.versionNumber,
         expectedPending: snapshot.pendingRevisions.map(({ id, revision }) => ({ id, revision })),
@@ -236,12 +262,15 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
       const committed = MarkdownRevisionSnapshotSchema.parse(response.data);
       const committedBaseline = parseEditorDocumentJson(committed.content, editor.schema);
       const currentLocal = revision.readBaseline();
-      const next = rebaseEditorDocument(capturedLocal, currentLocal, committedBaseline);
+      const next = rebaseAnnotatedDocument(capturedLocal, currentLocal, committedBaseline);
       if (!decision && samePending(expected, committed) && committedBaseline.eq(local)) {
         // 普通自动保存只推进数据库快照，保留光标、撤销栈和请求期间的新输入。
         setDocumentSnapshot(session, committed, committedBaseline);
         session.setDirty(!currentLocal.eq(committedBaseline));
-      } else await installSnapshot(editor, session, committed, committedBaseline, next);
+      } else {
+        await installRebased(editor, session, committed, committedBaseline,
+          { document: next.document, detachedChanges: [...merged.detachedChanges, ...next.detachedChanges] });
+      }
       if (isCurrent(editor, session)) session.onOperationSucceeded?.(decision ? 'commit' : 'save');
     } catch (error) {
       console.error('[MarkdownDocumentSession] 提交未完成', { documentId: session.documentId,
