@@ -4,7 +4,7 @@ import { sortSchema } from '../rowWindow/messages';
 import { filterSchema, filterFields } from '../rowWindow/conditions';
 import { z } from 'zod';
 import { BASE_CHOICE_DISPLAYS } from '../../definitions/columnOperations';
-import { BASE_COLUMN_TYPE_IDS } from '../../definitions/columnTypes';
+import { BASE_COLUMN_TYPE_IDS, dateStorageOf } from '../../definitions/columnTypes';
 import { BASE_GROUP_ORDERS, BASE_ROW_HEIGHTS, BASE_STATISTICS, type BaseView } from '../../definitions/view';
 
 const id = z.string().min(1);
@@ -55,7 +55,7 @@ export const taskColumnSettings = z.strictObject({
   unclaimableOptionIds: z.array(id).min(1).optional(),
 });
 // 绑定已有字段只描述本表的呈现；选项名称和存储类型仍由字段所有者解释。
-const columnSchema = z
+export const columnSchema = z
   .strictObject({
     columnId: id,
     tagId: id.optional(),
@@ -178,7 +178,7 @@ function validateLayout(stored: boolean) {
       if (view.group?.dateUnit)
         check(
           (stored && Boolean(fields.get(view.group.columnId)?.tagId)) ||
-            ['date', 'datetime'].includes(fields.get(view.group.columnId)?.type ?? ''),
+            dateStorageOf(fields.get(view.group.columnId)?.type) !== null,
           '按日期分组需要日期列。'
         );
     }

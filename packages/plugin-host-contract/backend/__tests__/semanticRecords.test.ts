@@ -1,7 +1,7 @@
 import { createSemanticRecordTestRuntime } from '@linnya/plugin-host-contract/backend/semanticRecordTestRuntime';
 import type { RecordClaimFixture } from './semanticRecordClaimContract.ts';
 import type { SemanticRecordCaller } from '../semanticRecords.ts';
-import { defineRecordClaimRevocationContract, defineProjectAgentDirectoryContract, defineRecordClaimContract, defineDocumentRecordCopyContract, defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
+import { defineRecordClaimRevocationContract, defineProjectAgentDirectoryContract, defineRecordClaimContract, defineDocumentRecordCopyContract, defineRecordSystemFieldContract, defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
 
 defineSemanticRecordContract('记录存储 · 内存', () => {
   const containerId = 'container-a';
@@ -25,6 +25,16 @@ defineDocumentRecordCopyContract('内存', () => {
   return {port,original:'samples',external:'archive',sharedTag:'common',fields:port.fields,duplicate:async id => port.duplicateDocument(id)};
 });
 
+defineRecordSystemFieldContract('内存系统列', () => {
+  const user: SemanticRecordCaller = {kind:'user',conversationId:null,runId:null,agentId:null};
+  let caller = user;
+  const port = createSemanticRecordTestRuntime({projectId:'p',caller:() => caller,documents:['samples','archive'].map(id => ({id,revision:0,inTrash:false,container:true,ownsRecordTag:true}))});
+  return {port,containerId:'samples',otherContainerId:'archive',fields:port.fields,duplicate:async id => port.duplicateDocument(id),
+    as(who,operation) {
+      caller = {kind:who === 'agent' ? 'run' : 'external',conversationId:who,runId:`${who}-run`,agentId:who === 'agent' ? 'reviewer' : null};
+      try { return operation(); } finally { caller = user; }
+    }};
+});
 
 function claimFixture() {
   const containerId = 'specimens';

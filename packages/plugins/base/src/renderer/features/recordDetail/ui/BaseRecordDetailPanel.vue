@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { JsonValue } from '@app/schemas';
-import { getWorkspaceNavigationPort } from '@plugin/renderer/workspaceNavigation';
 import {
   BaseButton,
   DETAIL_PANE_CLASSES,
@@ -23,6 +22,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import {
   BaseGridConflictPanel,
   BaseGridEditorPopover,
+  BaseGridOpenConflictButton,
   BaseGridRowMenu,
   BaseTaskActionDialogs,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
@@ -68,6 +68,7 @@ import {
   shouldShowBacklinksSection,
 } from '../functions/recordDetailFields';
 import type { RecordHistoryChangeView } from '../functions/recordHistoryView';
+import { hostNavigation, openFromDetail } from '../orchestration/openFromDetail';
 import { useRecordDetail } from '../orchestration/useRecordDetail';
 import { useRecordCompanion } from '../orchestration/useRecordCompanion';
 import { useRecordHistory } from '../orchestration/useRecordHistory';
@@ -172,6 +173,7 @@ const detail = useRecordDetail({
   translate: computed(() => props.translate),
   preloaded: computed(() => props.preloaded ?? null),
   onSelectRow: nextRowId => emit('selectRow', nextRowId),
+  onEditResumed: columnId => void anchorResumedEditor(columnId),
 });
 
 const recordVersion = computed(() => detail.record.value?.version ?? null);
@@ -364,15 +366,19 @@ function requestClose(): void {
   });
 }
 
-function activateField(column: BaseGridColumn, anchorEl: HTMLElement, target?: Element): void {
+function activateField(
+  column: BaseGridColumn,
+  anchorEl: HTMLElement,
+  press?: { readonly target: Element; readonly clickCount: number }
+): void {
   const rec = detail.record.value;
   if (!rec) return;
   const reg = resolveCellEditorRegistration(props.editorRegistry, column.type);
   if (!reg.editable || column.readonly) return;
 
   // 点中评分的星直接写分，和网格一致，不打开编辑框。
-  const clicked = target
-    ? detail.editController.clickCellValue({ rowIndex: 0, column, target })
+  const clicked = press
+    ? detail.editController.clickCellValue({ rowIndex: 0, column, ...press })
     : null;
   if (clicked) {
     void clicked;
@@ -395,21 +401,39 @@ function activateTitleEdit(): void {
   detail.editController.startEdit({ rowIndex: 0, column: entry.column });
 }
 
+function fieldTrigger(columnId: string): HTMLElement | null {
+  const triggers = panelRef.value?.querySelectorAll<HTMLElement>('[data-detail-value-trigger]');
+  return Array.from(triggers ?? []).find(el => el.dataset.detailValueTrigger === columnId) ?? null;
+}
+
 /**
  * 编辑器卸载后焦点会掉到 body，键盘用户就找不到刚才那一项了；用键盘结束编辑（Enter、Esc、选中选项）时
  * 把焦点还给该字段（标题就还给标题）。点外部提交时焦点已经去了用户点的地方，不抢回来。
  */
 function focusDetailField(columnId: string): void {
   void nextTick(() => {
-    const panel = panelRef.value;
-    if (!panel) return;
     const target =
       detail.titleEntry.value?.column.id === columnId
-        ? panel.querySelector<HTMLElement>('[data-detail-title-trigger="true"]')
-        : Array.from(panel.querySelectorAll<HTMLElement>('[data-detail-value-trigger]')).find(
-            el => el.dataset.detailValueTrigger === columnId
-          );
+        ? panelRef.value?.querySelector<HTMLElement>('[data-detail-title-trigger="true"]')
+        : fieldTrigger(columnId);
     target?.focus({ preventScroll: true });
+  });
+}
+
+/** 换过记录后原来的字段元素已不在，浮层要挂到重新画出来的那一个上。 */
+async function anchorResumedEditor(columnId: string): Promise<void> {
+  await nextTick();
+  if (detail.editController.session.value?.interactionMode !== 'popover') return;
+  popoverAnchorEl.value = fieldTrigger(columnId);
+}
+
+function handleOpenConflictRecord(): void {
+  void openFromDetail(props.translate, 'base.detail.openRecordFailed', async () => {
+    if (!(await detail.openConflictRecord())) return false;
+    // 编辑器随原记录收起，焦点留在面板里，方向键、K / J 和 Esc 才接得上。
+    await nextTick();
+    panelRef.value?.focus({ preventScroll: true });
+    return true;
   });
 }
 
@@ -598,15 +622,18 @@ async function handleHistoryRestore(change: RecordHistoryChangeView): Promise<vo
 async function handleHistoryConversation(conversationId: string): Promise<void> {
   const projectId = history.projectId.value;
   if (!projectId) return;
-  try {
-    await getWorkspaceNavigationPort().openConversation({
-      conversationId,
-      scope: { kind: 'project', projectId },
-    });
-  } catch {
-    // 非宿主环境未注册导航端口时静默降级，与“被引用”打开来源表一致。
-  }
+  await openFromDetail(props.translate, 'base.detail.openConversationFailed', () =>
+    hostNavigation()?.openConversation({ conversationId, scope: { kind: 'project', projectId } })
+  );
 }
+
+/** 领取或交付这条任务的对话；数据源没有提供时任务分区只显示对话名。 */
+const openTaskConversation = computed(() => {
+  const open = props.table.tasks?.openConversation;
+  if (!open) return undefined;
+  return (conversationId: string) =>
+    openFromDetail(props.translate, 'base.detail.openConversationFailed', () => open(conversationId));
+});
 
 async function handleBacklinkClick(item: BaseRecordDetailBacklinkItem): Promise<void> {
   if (item.inSameTable) {
@@ -620,17 +647,15 @@ async function handleBacklinkClick(item: BaseRecordDetailBacklinkItem): Promise<
     await props.openExternalDocument(source);
     return;
   }
-  try {
-    await getWorkspaceNavigationPort().openDocumentTarget({
+  await openFromDetail(props.translate, 'base.detail.openSourceFailed', () =>
+    hostNavigation()?.openDocumentTarget({
       type: 'base',
       projectId: source.projectId,
       documentId: source.containerId,
       displayName: source.tableName,
       parameters: { rowId: source.rowId },
-    });
-  } catch {
-    // 非宿主环境未注册导航端口时静默降级。
-  }
+    })
+  );
 }
 
 function handleRegenerateField(columnId: string): void {
@@ -979,6 +1004,11 @@ useEscapeLayer({
     />
     <p v-else-if="isEditingTitle && titleEditError" class="base-record-detail__error" role="alert">
       {{ titleEditError }}
+      <BaseGridOpenConflictButton
+        v-if="detail.editController.session.value?.uniqueConflict"
+        :translate="translate"
+        @open="handleOpenConflictRecord"
+      />
     </p>
 
     <p
@@ -1038,7 +1068,7 @@ useEscapeLayer({
           "
           :submit-return="handleDetailSubmitReturn"
           :submit-approve="handleDetailSubmitApprove"
-          :open-conversation="table.tasks?.openConversation"
+          :open-conversation="openTaskConversation"
           :translate="translate"
           @approve="handleDetailApprove"
           @request-reclaim="handleDetailRequestReclaim"
@@ -1089,13 +1119,14 @@ useEscapeLayer({
               :expanded="isExpanded"
               :translate="translate"
               @opened="onReviewFieldOpened"
-              @activate="(anchor, target) => activateField(entry.column, anchor, target)"
+              @activate="(anchor, press) => activateField(entry.column, anchor, press)"
               @update:draft="detail.editController.setDraft"
               @commit="handleCommit"
               @cancel="handleCancelEdit"
               @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
               @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
               @blur-outside="handleBlurOutside"
+              @open-conflict-record="handleOpenConflictRecord"
               @regenerate-field="handleRegenerateField"
             />
           </div>
@@ -1129,13 +1160,14 @@ useEscapeLayer({
                 :expanded="isExpanded"
                 :translate="translate"
                 @opened="onReviewFieldOpened"
-                @activate="(anchor, target) => activateField(entry.column, anchor, target)"
+                @activate="(anchor, press) => activateField(entry.column, anchor, press)"
                 @update:draft="detail.editController.setDraft"
                 @commit="handleCommit"
                 @cancel="handleCancelEdit"
                 @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
                 @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
                 @blur-outside="handleBlurOutside"
+                @open-conflict-record="handleOpenConflictRecord"
                 @regenerate-field="handleRegenerateField"
               />
             </div>
@@ -1184,6 +1216,7 @@ useEscapeLayer({
       @create-option="name => void handleCreateInlineOption(name)"
       @create-linked-row="payload => void handleCreateLinkedRow(payload)"
       @cancel="handleCancelEdit"
+      @open-conflict-record="handleOpenConflictRecord"
       @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
       @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
     />

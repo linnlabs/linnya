@@ -28,7 +28,10 @@ const host = vi.hoisted(() => ({
   currentFile: { value: null as string | null },
   editor: { value: null as Editor | null },
 }));
-vi.mock('@tiptap/vue-3', () => ({ VueNodeViewRenderer: vi.fn(() => vi.fn()) }));
+vi.mock('@tiptap/vue-3', async importOriginal => ({
+  ...await importOriginal<typeof import('@tiptap/vue-3')>(),
+  VueNodeViewRenderer: vi.fn(() => vi.fn()),
+}));
 vi.mock('@plugin/renderer/documentReferences', () => ({ readDocumentReference: host.read, queryDocumentReferences: vi.fn() }));
 vi.mock('@plugin/renderer/workspaceRuntime', () => ({
   getCurrentWorkspaceProjectId: () => 'project',
@@ -191,7 +194,7 @@ beforeEach(() => {
   setActivePinia(createPinia());
   vi.stubGlobal('ClipboardEvent', ClipboardTestEvent);
   host.read.mockResolvedValue(interview);
-  host.open.mockResolvedValue(undefined);
+  host.open.mockResolvedValue(true);
   targetDoc = createEditor(INTERVIEW);
 });
 afterEach(() => {

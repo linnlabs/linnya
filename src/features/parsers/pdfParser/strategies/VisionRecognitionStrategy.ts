@@ -36,9 +36,9 @@ import {
   calculateVisionTokensForOurImages,
   estimateTextTokens,
 } from '../../../../shared/utils/tokenUtils';
-import { PDF_OCR_PROMPT_CONTENT } from '../../definitions/pdfOcrPrompt';
+import { PDF_OCR_PROMPT_CONTENT, PDF_OCR_PURPOSE } from '../../definitions/pdfOcrPrompt';
 import type { ParsedBlock } from '../../types';
-import { classifyOcrError, type OcrErrorClassification } from '../functions/errorClassification';
+import { classifyOcrError, type OcrErrorClassification } from '../../functions/errorClassification';
 import { EmptyOcrContentError } from '../definitions/ocrErrors';
 import type {
   PdfPageDiagnostic,
@@ -335,6 +335,7 @@ async function recognizeDocumentByUpload(args: {
         enableAbortSignal: profile.supportsAbortSignal,
         work: async (signal?: AbortSignal) => {
           const result = await documentOcr.recognizeDocument({
+            purpose: PDF_OCR_PURPOSE,
             modelId: profile.modelId,
             input: { kind: 'pdf_path', path: pdfPath },
             options: signal ? { signal } : {},
@@ -417,6 +418,7 @@ async function recognizeDocumentImageByOcrPort(args: {
         enableAbortSignal: profile.supportsAbortSignal,
         work: async (signal?: AbortSignal) => {
           const result = await documentOcr.recognizeDocument({
+            purpose: PDF_OCR_PURPOSE,
             modelId: profile.modelId,
             input: {
               kind: 'image_base64',
@@ -1058,6 +1060,7 @@ async function recognizeImageBytes(
         enableAbortSignal: true,
         work: async (signal?: AbortSignal) => {
           return textGeneration.generate({
+            purpose: PDF_OCR_PURPOSE,
             modelId: visionModelId,
             messages: [
               { role: 'system', content: PDF_OCR_PROMPT_CONTENT },

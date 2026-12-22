@@ -1,5 +1,4 @@
 import { TASK_COLUMNS } from '../../definitions/taskColumns';
-import { strandedTasksSchema } from '../tasks/messages';
 import { settingsInputSchema } from '../generation/messages';
 import { z } from 'zod';
 import {
@@ -31,7 +30,6 @@ import type {
   BaseColumnMutation,
   BaseColumnPreview,
   BaseColumnTypeTarget,
-  BaseColumnChangeResult,
 } from '../../definitions/columnOperations';
 
 // 界面用错误码选择本地化提示，CLI 直接展示说明。
@@ -175,24 +173,12 @@ const preview = confirmation.extend({
     })
   ),
 }) satisfies z.ZodType<BaseColumnPreview>;
-const changed = z.strictObject({
-  unique: z.boolean().optional(),
-  columnId: id,
-  revision,
-  changeId: id.nullable(),
-  options: z.array(fieldOption).optional(),
-  savedFiltersSkipped: revision.optional(),
-  skippedTaskRole: taskRole,
-  message: id.optional(),
-  strandedTasks: strandedTasksSchema.optional(),
-  unclaimableOptionIds: z.array(id).optional(),
-}) satisfies z.ZodType<BaseColumnChangeResult>;
 export const duplicateValues = z.strictObject({
   fieldId: id,
   count: revision,
   samples: z.array(z.strictObject({ value: z.string(), rowId: id, conflictId: id })),
 });
-const rejected = z.strictObject({
+export const rejected = z.strictObject({
   ok: z.literal(false),
   code: id,
   message: id,
@@ -203,11 +189,6 @@ export const previewResult = z.discriminatedUnion('ok', [
   rejected,
   z.strictObject({ ok: z.literal(true), result: preview }),
 ]);
-export const changeResult = z.discriminatedUnion('ok', [
-  rejected,
-  z.strictObject({ ok: z.literal(true), result: changed }),
-]);
-
 export const createManyResult = z.discriminatedUnion('ok', [
   rejected,
   z.strictObject({

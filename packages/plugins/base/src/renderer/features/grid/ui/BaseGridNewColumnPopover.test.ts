@@ -125,7 +125,7 @@ describe('BaseGridNewColumnPopover (type menu & placement)', () => {
       const groupTitles = Array.from(
         typeMenu.querySelectorAll<HTMLElement>('[role="presentation"]')
       ).map(el => el.textContent?.trim());
-      expect(groupTitles).toEqual(['基础', '选项', '关联', '自动', '任务']);
+      expect(groupTitles).toEqual(['基础', '选项', '关联', '自动', '系统', '任务']);
       const textOption = Array.from(typeMenu.querySelectorAll<HTMLElement>('[role="option"]')).find(
         item => item.textContent?.trim() === '文字'
       )!;

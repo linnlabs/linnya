@@ -6,15 +6,9 @@ import { createPinia, setActivePinia } from 'pinia';
 import StarterKit from '@tiptap/starter-kit';
 import type { ConversationCitation } from '@app/schemas';
 import { CitationNode } from '../../../../../editor/features/citation/nodes/CitationNode';
-import { registerWorkspaceDocumentExportPort } from '../../../../../../shared/ports/workspaceDocumentExportPort';
 import { registerMarkdownClipboardHtmlPort } from '../../../../../../shared/ports/markdownClipboardHtmlPort';
 import { createMarkdownClipboardHtml } from '../../../../../../app/layout/orchestration/markdownClipboardHtml';
-import {
-  copyAnswersToClipboard,
-  exportAnswersAsDocument,
-} from './richClipboardActions';
-import { workspaceMarkdownSchemaLite } from 'src/domains/markdown';
-import { importMarkdownToDocJson } from '@/domains/editor/services/markdownConversion';
+import { copyAnswersToClipboard } from './richClipboardActions';
 
 // 复制走真实的无文档编辑器 schema；扩展注册表会连带加载 IPC 网关，这里给一个桌面接口替身。
 vi.hoisted(() => {
@@ -89,6 +83,7 @@ function readBlobText(blob: Blob): Promise<string> {
 }
 
 async function copyToStubClipboard(content: string): Promise<{ plain: string; html: string; missing: number }> {
+  // 剪贴板整个换成替身：测试不能碰用户正在用的系统剪贴板。
   const written: Array<Record<string, Blob>> = [];
   class ClipboardItemStub {
     constructor(readonly items: Record<string, Blob>) {}
@@ -122,11 +117,7 @@ async function copyToStubClipboard(content: string): Promise<{ plain: string; ht
   };
 }
 
-describe('Conversation rich copy and save-as citation metadata', () => {
-  const findCitationByRef = (_turnId: string, ref: string) => (
-    citationSnapshots.find(citation => citation.ref === ref) ?? null
-  );
-
+describe('Conversation rich copy citation metadata', () => {
   it('富复制由回答源 Markdown 生成：代码、公式、表格和文件链接保持原样，不带任何界面文字', async () => {
     const source = [
       '### 潮位记录',
@@ -198,48 +189,39 @@ describe('Conversation rich copy and save-as citation metadata', () => {
     expect(copied.body.textContent).toContain('与未知 [@Zz9999]');
   });
 
-  it('另存操作把源 Markdown 与完整引用快照交给 Workspace port，按真实导入链解析后不丢元数据', async () => {
-    const names: string[] = [];
-    const snapshots: Record<string, unknown>[] = [];
-    registerWorkspaceDocumentExportPort({
-      async saveMarkdownAsDocument(params) {
-        names.push(params.name);
-        // app-level 导出用例使用同一个 importMarkdownToDocJson 入口；此处隔离存储与导航副作用。
-        const imported = await importMarkdownToDocJson({
-          markdown: params.markdown,
-          schema: workspaceMarkdownSchemaLite,
-          citationHydration: params.citationHydration,
-          generateCitationId: params.generateCitationId,
-        });
-        expect(imported.docJson).not.toBeNull();
-        const doc = workspaceMarkdownSchemaLite.nodeFromJSON(imported.docJson);
-        doc.check();
-        doc.descendants(node => {
-          if (node.type.name === 'citationNode') snapshots.push(node.attrs);
-        });
-        return { success: true, documentId: 'saved-document' };
-      },
-    });
-    const result = await exportAnswersAsDocument({
-      sources: [{ content: '# 独立文档\n\n正文 [@Abc234] [@Def567]', turnId: 'turn-1' }],
-      findCitationByRef,
-      generateCitationId: () => crypto.randomUUID(),
-      conversationMessage: key => key,
-    });
-    expect(result).toMatchObject({
-      success: true, documentId: 'saved-document',
-      hydrationStats: { total: 2, hydrated: 2, missing: [] },
-    });
-    expect(names).toEqual(['独立文档']);
-    expect(snapshots).toHaveLength(2);
-    expect(snapshots[0]).toMatchObject({
-      ref: 'Abc234', sourceType: 'web', sourceId: 'https://example.com/article',
-      url: 'https://example.com/article', title: '文章标题', snippet: '取得时的来源原文',
-      authors: ['Alice', 'Bob', 'Carol'], containerTitle: 'Journal of Examples', date: '2026-01-02',
-    });
-    expect(snapshots[1]).toMatchObject({
-      ref: 'Def567', sourceType: 'knowledge_base', sourceId: 'document-1',
-      kbId: 'knowledge-1', blockId: 'block-1', title: '知识库原件', snippet: '块级原文',
-    });
+  it('混着三类图片的回答能复制：纯文本保留原文，富文本里网络图片是链接，其他图片是说明文字', async () => {
+    const source = [
+      '开头 ![走势](conversation:/generated-images/chart.png) 后文',
+      '![海岸](https://example.com/coast.png)',
+      '- 项目 ![](conversation:/图/站点%20一.png)',
+      '| 图 |\n| --- |\n| ![格内](https://example.com/cell.png) |',
+      '[![状态](https://example.com/badge.svg)](https://example.com/build)',
+      `![${'长'.repeat(300)}](conversation:/a.png)`,
+      '写法 `![题注](conversation:/a.png)`',
+    ].join('\n\n');
+
+    const { plain, html } = await copyToStubClipboard(source);
+
+    expect(plain).toBe(source);
+    const copied = new DOMParser().parseFromString(html, 'text/html');
+    expect(copied.querySelector('img')).toBeNull();
+    expect(html).not.toContain('linnya-image:');
+    expect([...copied.querySelectorAll('a')].map(link => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['海岸', 'https://example.com/coast.png'],
+      ['格内', 'https://example.com/cell.png'],
+      ['状态', 'https://example.com/build'],
+    ]);
+    expect(copied.querySelector('p')?.textContent).toBe('开头 走势 后文');
+    expect(copied.querySelector('li')?.textContent?.trim()).toBe('项目 站点 一.png');
+    expect(copied.querySelector('code')?.textContent).toBe('![题注](conversation:/a.png)');
+    expect(copied.body.textContent).toContain('长'.repeat(300));
+  });
+
+  it('写错的图表和空注释按原文复制成代码块，其余内容照常', async () => {
+    const { plain, html } = await copyToStubClipboard('前\n\n```linnya-chart\n{"chartType": \n```\n\n<!-- -->\n\n**后**');
+    expect(plain).toContain('```linnya-chart');
+    const copied = new DOMParser().parseFromString(html, 'text/html');
+    expect([...copied.querySelectorAll('pre > code')].map(code => code.textContent?.trim())).toEqual(['{"chartType":', '<!-- -->']);
+    expect(copied.querySelector('strong')?.textContent).toBe('后');
   });
 });

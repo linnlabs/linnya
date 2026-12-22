@@ -16,15 +16,16 @@
       <!-- 获取 Key 的链接放在说明区，输入框下方第一行留给字段错误，错误才能紧贴输入框。 -->
       <template #hint>
         {{ settingsMessage('settings.addModel.apiKey.providerDescription') }}
-        <button
+        <LinkButton
           v-if="selectedConnection?.setup_help_url"
-          type="button"
           class="settings-external-link"
+          tone="accent"
+          underline="hover"
           @click="openSetupHelp"
         >
-          <LinkIcon class="settings-external-link-icon" />
-          <span>{{ settingsMessage('settings.addModel.apiKey.obtain') }}</span>
-        </button>
+          <template #icon><LinkIcon class="settings-external-link-icon" /></template>
+          {{ settingsMessage('settings.addModel.apiKey.obtain') }}
+        </LinkButton>
       </template>
     </SettingsRow>
 
@@ -49,7 +50,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import { LinkIcon } from '@linnya/renderer-ui/icons';
-import { BaseButton, SecretInput, useTimer } from '@linnya/renderer-ui';
+import { BaseButton, LinkButton, SecretInput, useTimer } from '@linnya/renderer-ui';
 import { openExternalUrl } from '@/shared/utils/openExternalUrl';
 import { SettingsFeedback, SettingsRow, useSettingsLocalization } from '@/domains/settings/public';
 import { useProviderCatalogReadModel } from '../../provider-catalog';

@@ -1,8 +1,8 @@
 import { Extension, findParentNode } from '@tiptap/core'
 import { loadSearchPinyin } from '@linnya/renderer-ui'
-import Suggestion, { exitSuggestion } from '@tiptap/suggestion'
-import { VueRenderer } from '@tiptap/vue-3'
-import { TextSelection, NodeSelection } from 'prosemirror-state'
+import Suggestion from '@tiptap/suggestion'
+import { createSuggestionPopupRenderer } from '@/shared/suggestion-popup'
+import { PluginKey, TextSelection, NodeSelection } from 'prosemirror-state'
 import { generateBlockId, generateRootBlockId } from '../../../../../shared/utils/idUtils'
 import { createSlashMenuKeepAliveController } from './slashMenuVirtualizationKeepAlive'
 import { createSlashMenuItems } from '../definitions/slashMenuItems'
@@ -20,6 +20,8 @@ import SlashMenuView from '../ui/SlashMenuView.vue';
 
 // 导入推荐的插件 (后续需要创建)
 // import SlashMenuPlugin from './SlashMenuPlugin'; 
+
+const slashMenuPluginKey = new PluginKey('slashMenu');
 
 export const SlashMenuExtension = Extension.create({
   name: 'slashMenu',
@@ -84,40 +86,26 @@ export const SlashMenuExtension = Extension.create({
       return itemsWithSeparators;
     };
 
+    const renderPopup = createSuggestionPopupRenderer({ menu: SlashMenuView, pluginKey: slashMenuPluginKey });
     const render = () => {
-      let component;
+      const popup = renderPopup();
       let keepAliveController;
-      
+
       return {
+        ...popup,
         onStart: props => {
           keepAliveController = createSlashMenuKeepAliveController(props.editor);
           keepAliveController.pinForRange(props.range);
-
-          // 菜单自己定位（共享的 SuggestionPopup），这里只挂到 body 上。
-          component = new VueRenderer(SlashMenuView, {
-            props: props,
-            editor: props.editor, // Suggestion 会提供 editor
-          });
-          if (component.element) document.body.append(component.element);
+          popup.onStart();
         },
         onUpdate(props) {
           keepAliveController?.pinForRange(props.range);
-          component?.updateProps(props);
-        },
-        onKeyDown(props) {
-          if (props.event.key === 'Escape') {
-            exitSuggestion(props.view);
-            return true;
-          }
-          const handledByComponent = component?.ref?.onKeyDown(props);
-          return handledByComponent;
+          popup.onUpdate(props);
         },
         onExit() {
           keepAliveController?.release();
-          component?.element?.remove();
-          component?.destroy();
-          component = null;
           keepAliveController = null;
+          popup.onExit();
         },
       }
     };
@@ -126,6 +114,7 @@ export const SlashMenuExtension = Extension.create({
     return [
       Suggestion({
         editor: this.editor, 
+        pluginKey: slashMenuPluginKey,
         ...this.options.suggestion, // 获取 char, startOfLine 等选项
         // +++ 添加 items, render 和 command +++
         items: items,

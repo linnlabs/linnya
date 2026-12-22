@@ -14,6 +14,7 @@ import {
   BASE_CHOICE_DISPLAYS,
   BASE_DECIMAL_PLACE_CHOICES,
   BASE_DECIMAL_PLACES_RANGE,
+  isSystemColumn,
   supportsUniqueValues,
   type BaseChoiceDisplay,
   type BaseColumnFormat,
@@ -47,6 +48,7 @@ import {
   taskColumnLabel,
   type GridColumnKind,
 } from '../functions/taskColumns';
+import { systemColumnHintKey } from '../functions/systemColumns';
 import { isDisplaySettingsColumnType } from '../functions/columnFormat';
 import { formatNumberWithColumnFormat } from '../functions/numberFormat';
 import { currentUiLocale } from '../../../shared/functions/uiLocale';
@@ -204,6 +206,8 @@ const showUnique = computed(
 
 const modalWidth = computed(() => (choiceOptionsColumnType.value ? '580px' : '460px'));
 
+const systemHintKey = computed(() => systemColumnHintKey(props.dialog.column.type));
+
 const typeGroups = computed(() =>
   listChangeableColumnTypeGroups(props.dialog.column.type, props.translate)
 );
@@ -351,7 +355,7 @@ function onNameKeydown(event: KeyboardEvent): void {
           :task-group-label="tGrid('base.grid.taskColumn.group')"
           :label="tGrid('base.grid.column.createTypeLabel')"
           :search-placeholder="tGrid('base.grid.column.typeSearchPlaceholder')"
-          :disabled="dialog.busy || dialog.column.type === 'autonumber'"
+          :disabled="dialog.busy || isSystemColumn(dialog.column.type)"
           data-edit-col-type="true"
           @update:model-value="emit('selectTargetType', $event)"
         />
@@ -359,6 +363,9 @@ function onNameKeydown(event: KeyboardEvent): void {
 
       <p v-if="taskKind" class="base-grid__dialog-hint" data-edit-col-task-desc="true">
         {{ isAcceptance ? tGrid('base.grid.taskColumn.acceptanceHint') : taskColumnDescription(translate, taskKind) }}
+      </p>
+      <p v-if="systemHintKey" class="base-grid__dialog-hint" data-edit-col-system-hint="true">
+        {{ tGrid(systemHintKey) }}
       </p>
       <p v-if="convertKeepsText" class="base-grid__dialog-hint" data-edit-col-convert-keeps="true">
         {{ convertKeepsText }}

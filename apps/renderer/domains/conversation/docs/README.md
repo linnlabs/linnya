@@ -59,7 +59,7 @@ apps/renderer/domains/conversation/
 │   ├── input-action-menu/       # 输入区动作菜单
 │   ├── input-extensions/        # 输入扩展宿主边界（唯一 active 解析 + 执行态聚合）
 │   ├── interactive-run/         # conversation-scoped foreground run、HITL 恢复与取消控制面
-│   ├── model-selection/         # Host picker 快照到 Provider → 模型 → 思考强度菜单的纯投影与选择编排
+│   ├── model-selection/         # Host picker 快照到 Provider → 模型 → 思考强度菜单的纯投影与选择编排；品牌分组与同名后缀用 model-configuration 的规则
 │   ├── realtime-event-routing/  # 请求级 dispatcher、会话/turn/可见性门禁与事件去重
 │   ├── reference-mention/       # @ 候选宿主扩展
 │   ├── run-task-progress/       # 运行中输入框上方的任务进度托盘（读本次运行最新 task_write）
@@ -96,3 +96,5 @@ apps/renderer/domains/conversation/
 ```
 
 工具交互提交、批注运行和取消从 `../assistantActions.ts` 公共动作入口调用。聚合 assistantStore 只持有/投影状态并暴露同步 action，不反向实例化 tooling/annotation 编排；外部 Editor 和插件装配也不借聚合 store 转发这些流程。
+
+会话错误归一化只引用 `../features/image-attachments/functions/resolveImageAttachmentErrorMessage.ts` 的图片错误纯转换，不经该 feature 同时导出组件与编排的聚合入口。

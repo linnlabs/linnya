@@ -258,13 +258,13 @@ import {
 } from '@/domains/conversation/features/subrun-detail/store/subrunDetailSurfaceStore';
 import { computeHeaderPaneGeometry } from '@/app/layout/functions/headerPaneGeometry';
 import { revealSidebarConversationHistory } from '@/app/layout/orchestration/revealSidebarConversationHistory';
+import { useSidebarLayoutWidth } from '@/app/layout/composables/useSidebarLayoutWidth';
 import { useDocumentHistoryPanel } from '@/app/layout/composables/useDocumentHistoryPanel';
 import { useDocumentVersionAuthorName } from '@/app/workflows/actor-names/useActorDisplayNames';
 import { useDocumentTabShortcuts } from '@/app/layout/composables/useDocumentTabShortcuts';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 import { useWorkspaceReturnLabel } from '@/app/layout/composables/useWorkspaceReturn';
 import { projectConversationHeaderBreadcrumbSegments } from '@/domains/conversation/functions/conversationTitlePresentation';
-import { startDraftConversation } from '@/domains/conversation/services/orchestration/startDraftConversation';
 
 const props = defineProps<{
   isMac: boolean;
@@ -284,6 +284,7 @@ const {
   hasWorkspaceFileSurface,
   effectiveSidebarOccupiedWidth,
 } = useWorkspacePaneGeometry();
+const { sidebarOccupiedWidth: sidebarTargetWidth } = useSidebarLayoutWidth();
 const { layoutMessage } = useLayoutLocalization();
 const workspaceReturnLabel = useWorkspaceReturnLabel();
 useDocumentTabShortcuts();
@@ -405,6 +406,7 @@ const headerPaneGeometry = computed(() => computeHeaderPaneGeometry({
   isMac: props.isMac,
   isWindowMaximized: props.isWindowMaximized,
   sidebarOccupiedWidth: effectiveSidebarOccupiedWidth.value,
+  sidebarTargetWidth: sidebarTargetWidth.value,
   updateEntryWidth: props.updateEntryWidth,
   hasRecordingControl: props.hasRecordingControl,
   rightPaneWidth: rightPaneFrameWidth.value,
@@ -533,7 +535,9 @@ const handleOpenProjectHistory = () => {
 const handleStartNewConversation = () => {
   activeHeaderTool.value = null;
   showHistoryDropdown.value = false;
-  startDraftConversation(navigationScope.currentScope);
+  void navigation.openDraftConversation(navigationScope.currentScope).catch((error) => {
+    console.warn('[HeaderRightSection] 新建对话失败：', error);
+  });
 };
 
 const handleViewAllHistory = async () => {

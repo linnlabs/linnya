@@ -4,9 +4,16 @@ const modelId = z.string().min(1);
 const imageMediaType = z.enum(['image/jpeg', 'image/png', 'image/webp']);
 const bytes = z.instanceof(Uint8Array);
 
+/** 用途是用量表的分组键。限定字符与长度，避免把正文、路径或界面文案记进去。 */
+export const ModelCallPurposeSchema = z.string().regex(/^[a-z0-9_.]{1,80}$/);
+/** 用户机器上可能仍装着合同增加用途之前打包的插件，它们不带这个字段，请求照常执行。 */
+export const UNSPECIFIED_MODEL_CALL_PURPOSE = 'unspecified';
+const purpose = ModelCallPurposeSchema.default(UNSPECIFIED_MODEL_CALL_PURPOSE);
+
 /** 受管 Worker 到 Host 的实际推理请求；不接受 provider、endpoint 或凭据字段。 */
 export const PluginWorkerEmbeddingInputSchema = z.object({
   modelId,
+  purpose,
   values: z.array(z.string()),
   expectedSpaceId: z.string().min(1).optional(),
   maxParallelCalls: z.number().int().positive().optional(),
@@ -14,6 +21,7 @@ export const PluginWorkerEmbeddingInputSchema = z.object({
 
 export const PluginWorkerTextInputSchema = z.object({
   modelId,
+  purpose,
   messages: z.array(z.discriminatedUnion('role', [
     z.object({ role: z.literal('system'), content: z.string() }).strict(),
     z.object({ role: z.literal('user'), content: z.array(z.discriminatedUnion('type', [
@@ -30,6 +38,7 @@ export const PluginWorkerTextInputSchema = z.object({
 export const PluginWorkerOcrProfileInputSchema = z.object({ modelId }).strict();
 export const PluginWorkerOcrInputSchema = z.object({
   modelId,
+  purpose,
   input: z.discriminatedUnion('kind', [
     // Host 必须验证文件属于当前任务；wire 字符串本身不是读取授权。
     z.object({ kind: z.literal('pdf_path'), path: z.string().min(1) }).strict(),

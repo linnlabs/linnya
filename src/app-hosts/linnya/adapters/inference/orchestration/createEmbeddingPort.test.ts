@@ -54,20 +54,22 @@ describe('Embedding Host port', () => {
     config.display_name = 'Renamed';
     config.id = 'another-local-id';
     const port = createEmbeddingPort({
+      recordUsage: () => undefined,
       catalog: { ...catalog(config), resolveCredential: () => 'replacement-secret' },
       invoke: async () => ({ vectors: [[1, 2]] }),
     });
     expect(
-      (await port.embed({ modelId: config.id, values: ['one'], expectedSpaceId: identity })).spaceId
+      (await port.embed({ purpose: 'fixture.call', modelId: config.id, values: ['one'], expectedSpaceId: identity })).spaceId
     ).toBe(identity);
     expect(identity).toMatch(/^embedding-space:v1:[a-f0-9]{64}$/);
   });
 
   it('即使向量维度可能相同，索引来源不匹配也在调用Provider前失败', async () => {
     const invoke = vi.fn(async () => ({ vectors: [[1, 2]] }));
-    const port = createEmbeddingPort({ catalog: catalog(), invoke });
+    const port = createEmbeddingPort({ recordUsage: () => undefined, catalog: catalog(), invoke });
     await expect(
       port.embed({
+        purpose: 'fixture.call',
         modelId: 'embedding-model',
         values: ['one'],
         expectedSpaceId: 'old-index-space',
@@ -81,6 +83,7 @@ describe('Embedding Host port', () => {
     if (!config.embedding_route) throw new Error('fixture route missing');
     const identity = resolveEmbeddingSpaceId(config.embedding_route);
     const port = createEmbeddingPort({
+      recordUsage: () => undefined,
       catalog: catalog(config),
       invoke: async route => {
         expect(route.providerModelId).toBe('provider-embedding-model');
@@ -90,13 +93,14 @@ describe('Embedding Host port', () => {
         return { vectors: [[1, 2]] };
       },
     });
-    expect((await port.embed({ modelId: config.id, values: ['one'] })).spaceId).toBe(identity);
+    expect((await port.embed({ purpose: 'fixture.call', modelId: config.id, values: ['one'] })).spaceId).toBe(identity);
     expect(resolveEmbeddingSpaceId(config.embedding_route)).not.toBe(identity);
   });
 
   it('只向 capability 传递显式 route，并校验返回向量', async () => {
     const outboundDiagnostics = createInMemoryProviderOutboundDiagnostics();
     const port = createEmbeddingPort({
+      recordUsage: () => undefined,
       catalog: catalog(),
       outbound_diagnostics: outboundDiagnostics,
       invoke: async (route, request) => {
@@ -119,6 +123,7 @@ describe('Embedding Host port', () => {
 
     await expect(
       port.embed({
+        purpose: 'fixture.call',
         modelId: 'embedding-model',
         values: ['first', 'second'],
       })
@@ -149,6 +154,7 @@ describe('Embedding Host port', () => {
 
   it('把 transport 错误投影为稳定分类，不泄露原始错误', async () => {
     const port = createEmbeddingPort({
+      recordUsage: () => undefined,
       catalog: catalog(),
       invoke: async () => {
         throw new TypeError('sensitive transport detail');
@@ -156,7 +162,7 @@ describe('Embedding Host port', () => {
     });
 
     const failure = await port
-      .embed({ modelId: 'embedding-model', values: ['secret prompt'] })
+      .embed({ purpose: 'fixture.call', modelId: 'embedding-model', values: ['secret prompt'] })
       .catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(EmbeddingFailure);
@@ -173,6 +179,7 @@ describe('Embedding Host port', () => {
     const controller = new AbortController();
     controller.abort('user_cancelled');
     const port = createEmbeddingPort({
+      recordUsage: () => undefined,
       catalog: catalog(),
       invoke: async () => {
         throw new Error('raw abort detail');
@@ -181,6 +188,7 @@ describe('Embedding Host port', () => {
 
     await expect(
       port.embed({
+        purpose: 'fixture.call',
         modelId: 'embedding-model',
         values: ['only'],
         signal: controller.signal,

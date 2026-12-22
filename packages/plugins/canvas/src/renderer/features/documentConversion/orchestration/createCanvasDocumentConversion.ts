@@ -1,3 +1,4 @@
+import { normalizeWorkspaceNodeName } from '@app/schemas';
 import { createTimer } from '@linnya/renderer-ui';
 import type { CanvasCardId } from '@plugin/canvas/shared';
 import {
@@ -127,7 +128,8 @@ export function createCanvasDocumentConversion(
       const id = state.cardId.value;
       // 保存进行中再点（双击、回车连按）不发第二次：一次请求只产生一篇文档。
       if (!id || state.saving.value) return;
-      const name = state.name.value.trim();
+      // 与宿主写入同一条规则：先得到最终文件名，判空和完成提示才与实际建出的文档一致。
+      const name = normalizeWorkspaceNodeName(state.name.value);
       if (!name) return state.fail(canvasText('canvas.convert.nameRequired'));
       // 每次都按画布最新内容取正文与版本：面板开着时卡可能被改过。
       const card = readTextCard(id);

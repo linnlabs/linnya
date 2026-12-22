@@ -17,6 +17,8 @@ import { duplicateWorkspaceDocument } from '../orchestration/duplicateWorkspaceD
 import { createWorkspaceFolder } from '../orchestration/createWorkspaceFolder';
 import { createWorkspaceDocumentLifecycleProviderResolver } from '../../../../app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
 import type { WorkspaceMutationPublisher } from '../../definitions/workspaceMutationPublisher';
+import { WorkspaceNodeNameEmptyError, WorkspaceSiblingNameConflictError } from '../../definitions/workspaceErrors';
+import { readWorkspaceVfsNode } from '../../vfs';
 
 type SchemaSet = 'core' | 'markdown';
 
@@ -178,6 +180,24 @@ describe('workspace document lifecycle orchestration', () => {
       expect(countActiveNodesByName(db, '访谈结论')).toBe(1);
       const renamed = await createWorkspaceDocument({ ...runtime, projectId, parentId: null, name: '访谈结论' });
       expect(runtime.workspace.getNode(renamed.documentId)?.name).not.toBe('访谈结论');
+    } finally {
+      await flushMutationQueue();
+      db.close();
+    }
+  });
+
+  it('正文的引用来源快照不合法时整次创建失败，不留下节点或缺引用的文档', async () => {
+    const db = createDb('markdown');
+    try {
+      const projectId = createProject(db);
+      const runtime = createLifecycleRuntime(db);
+      const before = countActiveNodes(db);
+      await expect(createWorkspaceDocument({
+        ...runtime, projectId, parentId: null, name: '回答', markdown: '水位 3 米 [@Abc234]',
+        // 缺少原文片段，悬停卡片会没有内容。
+        citationHydration: { Abc234: { title: '来源', sourceType: 'web', url: 'https://example.com/a' } },
+      })).rejects.toThrow(/Abc234/);
+      expect(countActiveNodes(db)).toBe(before);
     } finally {
       await flushMutationQueue();
       db.close();
@@ -357,6 +377,77 @@ describe('workspace document lifecycle orchestration', () => {
         '未命名文件夹 (2)',
       ]);
     } finally {
+      db.close();
+    }
+  });
+
+  it('新建时名称里的路径分隔符换成“-”，写入、事件和按路径读取用同一个名称', async () => {
+    const db = createDb('markdown');
+    try {
+      const projectId = createProject(db);
+      const events: WorkspaceMutationEvent[] = [];
+      const runtime = createLifecycleRuntime(db, createRecordingPublisher(events));
+      const { folderId } = createWorkspaceFolder({
+        workspace: runtime.workspace, projectId, parentId: null, name: ' / 2027 调研/ ',
+      });
+      const create = (name: string) => createWorkspaceDocument({
+        ...runtime, projectId, parentId: folderId, name, markdown: 'B 家报价最低。', nameConflict: 'reject',
+      });
+      const { documentId } = await create('A/B 对比');
+      await flushMutationQueue();
+
+      expect(events).toMatchObject([
+        { type: 'workspace.node.created', nodeId: folderId, name: '2027 调研' },
+        { type: 'workspace.node.created', nodeId: documentId, name: 'A-B 对比' },
+      ]);
+      const read = await readWorkspaceVfsNode({
+        db, projectId, path: '/2027 调研/A-B 对比', conversationId: null, instanceId: 'default',
+      });
+      expect(read).toMatchObject({ ok: true, node: { inode: `workspace:${documentId}` } });
+      expect(read).toHaveProperty('text', expect.stringContaining('B 家报价最低。'));
+
+      // 重名按最终名称判断；全是分隔符等于没有名称，沿用该类型的默认名。
+      await expect(create('A\\/B 对比')).rejects.toThrow(WorkspaceSiblingNameConflictError);
+      const unnamed = await create(' / ');
+      expect(runtime.workspace.getNode(unnamed.documentId)?.name).toBe('未命名文档');
+      // “..”在路径里表示上级目录，同样不能当名称；只是以它开头的名称不受影响。
+      const parentDirectory = await createWorkspaceDocument({ ...runtime, projectId, parentId: null, name: ' .. ' });
+      expect(runtime.workspace.getNode(parentDirectory.documentId)?.name).toBe('未命名文档');
+      const draft = await create('..草稿');
+      expect(runtime.workspace.getNode(draft.documentId)?.name).toBe('..草稿');
+    } finally {
+      await flushMutationQueue();
+      db.close();
+    }
+  });
+
+  it('改名用同一条规则；改名前已带分隔符的旧文档，改一次就能按路径读取', async () => {
+    const db = createDb('markdown');
+    try {
+      const projectId = createProject(db);
+      const events: WorkspaceMutationEvent[] = [];
+      const runtime = createLifecycleRuntime(db, createRecordingPublisher(events));
+      const { documentId } = await createWorkspaceDocument({ ...runtime, projectId, parentId: null, name: '季度' });
+      // 旧版本写进库的名称不迁移，这里直接还原当时的数据。
+      db.prepare('UPDATE workspace_nodes SET name = ? WHERE id = ?').run('1/2 季度', documentId);
+      const readByPath = (path: string) => readWorkspaceVfsNode({
+        db, projectId, path, conversationId: null, instanceId: 'default',
+      });
+      expect(await readByPath('/1/2 季度')).toMatchObject({ ok: false, error_code: 'ENOENT' });
+      await flushMutationQueue();
+      events.length = 0;
+
+      runtime.workspace.renameNode(documentId, '1/2 季度');
+      await flushMutationQueue();
+      expect(await readByPath('/1-2 季度')).toMatchObject({ ok: true, node: { inode: `workspace:${documentId}` } });
+      expect(events).toMatchObject([{ type: 'workspace.node.renamed', oldName: '1/2 季度', name: '1-2 季度' }]);
+
+      for (const name of [' / ', '.', '..']) {
+        expect(() => runtime.workspace.renameNode(documentId, name)).toThrow(WorkspaceNodeNameEmptyError);
+      }
+      expect(runtime.workspace.getNode(documentId)?.name).toBe('1-2 季度');
+    } finally {
+      await flushMutationQueue();
       db.close();
     }
   });

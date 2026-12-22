@@ -2,6 +2,21 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.47.0 - 2026-12-22
+
+- 包根新增 `LinkButton`（及类型 `LinkButtonProps`、`LinkButtonSlots`、`LinkButtonExposed`、`LinkButtonTone`、`LinkButtonUnderline`、`LinkButtonType`）：无内边距、无边框、透明底的行内文字按钮，字体、字号、行高与对齐随外层；支持 `inherit` / `secondary` / `muted` / `accent` 色调、`none` / `hover` / `always` 下划线（只划在文字下）、`icon` 与 `trailing` 图标插槽、单行截断与原生 `disabled`，并通过 `element` 暴露原生按钮。
+- 使用指南补充了“什么时候可以直接用原生 `<button>`”的边界与条件。
+
+## 3.46.2 - 2026-12-22
+
+- 修正 `CustomSelect` 的键盘高亮（`enableKeyboardNav` 与 `searchable`）在换了一批候选后可能看不见：先用方向键移到列表后面再输入筛选，高亮回到第一项，列表却停在原处。现在列表跟着回到第一项。
+- 方向键回到一组的第一项时，组标题一起露出来。鼠标改高亮仍然不滚动列表，插件不用改。
+
+## 3.46.1 - 2026-12-22
+
+- 修正 `CustomSelect` 的键盘高亮（`enableKeyboardNav` 与 `searchable`）会被停着的鼠标带走：菜单开在鼠标下面、方向键让列表滚动或候选刷新时，高亮落到鼠标下那一项，直接回车会选错。现在只有鼠标真的移动才改高亮。
+- 这类菜单只给高亮的一行画底色，停着的鼠标下面那一行不再另画悬停底色；鼠标一移动，底色和以前一样立刻跟上。用滚轮滚动而鼠标没动时，高亮留在原来那一行。没有键盘高亮的菜单、子菜单、点击和读屏语义不变，插件不用改。
+
 ## 3.46.0 - 2026-12-21
 
 - `Modal` 新增 `header-actions` 插槽：作用于整个弹窗内容的轻操作（如刷新）放在标题行右侧、关闭按钮之前，不再为一个按钮单占正文一行。不传时标题行不变。

@@ -39,8 +39,13 @@ function previewInput(
     columns,
     total,
     revisionKey,
-    // 工作区字段定义变化会使预览缓存失效，但不一定改了本表正文。
-    sourceKey: JSON.stringify([layout.revision, version.dataRevision, version.orderRevision]),
+    // 任务交付靠它判断表格交付后有没有改过：看列定义、单元格和行序。布局版本连调列宽、筛选也会加一，
+    // 不能用；工作区字段定义的版本会因别的表改动而变，也不能用。
+    sourceKey: JSON.stringify([
+      createHash('sha256').update(JSON.stringify(layout.columns)).digest('hex'),
+      version.dataRevision,
+      version.orderRevision,
+    ]),
     invalidReferences: view?.invalidReferences,
   };
 }
@@ -67,8 +72,8 @@ function projectSmallTable(input: ReturnType<typeof previewInput>) {
     sourceKey: input.sourceKey,
     invalidReferences,
     total,
-    // 来源行版本不包含目标进入回收站的变动，将当前小表的显示结果纳入预览缓存键。
-    revisionKey: columns.some(c => c.type === 'relation')
+    // 来源行版本不包含目标进入回收站、Agent 改名的变动，将当前小表的显示结果纳入预览缓存键。
+    revisionKey: columns.some(c => ['object_refs', 'actor'].includes(baseColumnTypes[c.type].storage))
       ? `${revisionKey}:${createHash('sha256').update(JSON.stringify(rows)).digest('hex')}`
       : revisionKey,
   };

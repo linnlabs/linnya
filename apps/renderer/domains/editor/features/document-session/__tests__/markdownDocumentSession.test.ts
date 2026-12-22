@@ -3,8 +3,8 @@ import { stripRevisionProjection } from '../../Revision/functions/revisionProjec
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mark, Node, type JSONContent } from '@tiptap/core';
 import { Editor } from '@tiptap/vue-3';
-import { loadDocumentJsonAtomically, loadParsedDocumentAtomically } from '../../../services/editorDocumentStateLoader';
-import { createRenderVirtualizationPlugin, getRenderVirtualizationState, prepareInitialRenderVirtualizationState, renderVirtualizationPluginKey } from '../../RenderVirtualization/state/renderVirtualizationPlugin';
+import { loadParsedDocumentAtomically } from '../../../services/editorDocumentStateLoader';
+import { createRenderVirtualizationPlugin, getRenderVirtualizationState, prepareInitialRenderVirtualizationState } from '../../RenderVirtualization/state/renderVirtualizationPlugin';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
@@ -16,6 +16,7 @@ import { beginMarkdownDocumentSession, loadMarkdownDocumentSession, refreshMarkd
 import { setFlag } from '../../../ui/services/editorFeatureFlags';
 import { createMarkdownAnnotation, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { useAnnotationStore } from '../../Annotation/useAnnotationStore.js';
+import { useBlockHistoryState } from '../../BlockHistory/store/useBlockHistoryStore';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), edit: vi.fn(), dirty: vi.fn(), report: vi.fn(), recovered: vi.fn() }));
 vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: {
@@ -497,6 +498,18 @@ it('关闭时清除 Pending，旧会话不能再保存到其他文件', async ()
   expect(mocks.commit).not.toHaveBeenCalled();
 });
 
+it('关闭文档会话时释放该文档的块历史状态，不影响其他文档', async () => {
+  const editor = createEditor();
+  const history = useBlockHistoryState();
+  history.setVersions('doc-a', 'b0', []);
+  history.setVersions('doc-b', 'b0', []);
+  await open(editor, snapshot(['baseline']));
+  await closeMarkdownDocumentSession(editor, 'doc-a');
+  expect(history.hasVersions('doc-a', 'b0')).toBe(false);
+  expect(history.hasVersions('doc-b', 'b0')).toBe(true);
+  history.clearDocumentBlockHistory('doc-b');
+});
+
 it('行内部分接受在提交前不改变可见文档，并携带剩余提议', async () => {
   const editor = createEditor();
   await open(editor, snapshot(['old'], pending('new')));
@@ -561,7 +574,7 @@ it('初次读取失败后解除会话，不能把上一份可见正文保存到�
   expect(editor.state.doc.textContent).toBe('original');
 });
 
-it('刷新和提交复用首开的虚拟化安装策略，大文档不会在新快照到达时全文水合', async () => {
+it('大文档收到新快照时沿用已有的虚拟化窗口，不会全文装入', async () => {
   const editor = createEditor();
   editor.registerPlugin(createRenderVirtualizationPlugin());
   const initial = snapshot(Array.from({ length: 1600 }, (_, index) => `block ${index}`), []);
@@ -578,23 +591,6 @@ it('刷新和提交复用首开的虚拟化安装策略，大文档不会在新�
   const virtual = getRenderVirtualizationState(editor.state);
   expect(virtual?.enabled).toBe(true);
   expect(virtual?.hydratedSet.size).toBe(8);
-});
-
-it('大文档重装后，视口附近和光标所在的段落仍是装入状态，不退回文首那一批', () => {
-  const editor = createEditor();
-  editor.registerPlugin(createRenderVirtualizationPlugin());
-  const texts = Array.from({ length: 80 }, (_, index) => `第${index}段`);
-  const load = (isReload: boolean) => loadDocumentJsonAtomically(editor, doc(texts), {
-    prepareState: (state, { previousState }) => prepareInitialRenderVirtualizationState(state, {
-      enabled: true, initialHydratedBlockCount: 2, ...(isReload ? { previousState } : {}) }),
-  });
-  load(false);
-  editor.view.dispatch(editor.state.tr.setMeta(renderVirtualizationPluginKey, {
-    dehydrate: ['b0', 'b1'], hydrate: ['b70', 'b71'], pin: ['b72'] }));
-  load(true);
-  const virtual = getRenderVirtualizationState(editor.state);
-  expect([...virtual?.hydratedSet ?? []]).toEqual(['b70', 'b71']);
-  expect([...virtual?.pinnedSet ?? []]).toEqual(['b72']);
 });
 
 function styledSnapshot(markdown: string): MarkdownRevisionSnapshot {

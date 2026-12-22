@@ -1,6 +1,7 @@
 import { isRecord } from '@linnya/foundation';
 import type { ToolLocalizedTextDescriptor } from '@linnya/plugin-host-contract/renderer/toolUi';
 import type { SSESubRunTraceEvent } from '@linnlabs/linnkit/contracts';
+import { TOOL_RUN_CANCELLED_ERROR_CODE } from '@app/schemas';
 
 import {
   projectToolCompactStep,
@@ -107,7 +108,7 @@ function admitEvent(
   }
 
   const args = admitToolArguments(state, event, toolCallId);
-  const status = resolveDisplayStatus(event.status);
+  const status = resolveDisplayStatus(event);
   const durationMs = typeof event.duration_ms === 'number' ? event.duration_ms : undefined;
   const request = createCompactStepRequest({
     sourceToolName: toolName,
@@ -161,7 +162,15 @@ function admitToolArguments(
   return admitted;
 }
 
-function resolveDisplayStatus(value: unknown): SubrunTraceDisplayStatus {
+function resolveDisplayStatus(event: SSESubRunTraceEvent): SubrunTraceDisplayStatus {
+  const value = event.status;
+  if (
+    value === 'error'
+    && isRecord(event.output)
+    && event.output['error_code'] === TOOL_RUN_CANCELLED_ERROR_CODE
+  ) {
+    return 'cancelled';
+  }
   if (value === 'loading' || value === 'success' || value === 'error') return value;
   throw new Error('[SubrunTrace] 工具事件缺少正式 status');
 }
@@ -180,6 +189,10 @@ function createCompactStepRequest(input: {
     args: input.args,
     result: input.result,
   };
+  if (input.status === 'cancelled') {
+    // 工具 owner 的错误标题可能写着“失败”；被取消的步骤没有结果，只取它开始时的标题。
+    return { ...common, result: undefined, status: 'loading', phase: 'start' };
+  }
   if (input.status === 'error') {
     return { ...common, status: 'error', phase: 'error' };
   }

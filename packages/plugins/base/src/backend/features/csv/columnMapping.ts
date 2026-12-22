@@ -1,4 +1,5 @@
 import { cleanSemanticName } from '@app/schemas/semantic-field-values';
+import { isSystemColumn } from '../../../shared/definitions/columnTypes';
 import type { BaseCsvCreateType, BaseCsvMapping } from '../../../shared/definitions/csv';
 import type { BaseColumn, BaseLayout } from '../baseDocument/layout';
 import { csvOptionLabels } from './recordValues';
@@ -31,11 +32,11 @@ function proposedColumn(
   return column;
 }
 /**
- * CSV 导入能写的列。生成列的值归生成批次，图片要经宿主接管资产，自动编号由系统分配，
- * 这三种列在导入时都跳过，导出时照常写出。
+ * CSV 导入能写的列。生成列的值归生成批次，图片要经宿主接管资产，系统列只由系统写入，
+ * 这几种列在导入时都跳过，导出时照常写出。
  */
 export function csvImportable(col: BaseColumn): boolean {
-  return !col.generation && col.type !== 'image' && col.type !== 'autonumber';
+  return !col.generation && col.type !== 'image' && !isSystemColumn(col.type);
 }
 export function planCsvColumns(
   layout: BaseLayout,

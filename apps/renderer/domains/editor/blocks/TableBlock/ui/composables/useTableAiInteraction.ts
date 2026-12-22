@@ -5,7 +5,6 @@ import type {
   TableAiInteraction,
   TableInfo,
   TableRect,
-  TargetColumn,
   UseTableAiInteractionOptions,
 } from './types/tableAiTypes';
 import { useTableAiActions } from './useTableAiActions';
@@ -26,8 +25,6 @@ export function useTableAiInteraction(options: UseTableAiInteractionOptions): Ta
   const currentOutputRect = ref<OutputRect | null>(null);
   const columnRefs = ref<ColumnRef[]>([]);
   const selectionRange = ref('');
-  const targetColumn = ref<TargetColumn>({ index: -1, exists: false });
-  const outputColumnAdded = ref(false);
   const isColumnAddedAndRetrying = ref(false);
 
   useTableRenderVirtualizationKeepAlive({
@@ -45,8 +42,6 @@ export function useTableAiInteraction(options: UseTableAiInteractionOptions): Ta
       currentOutputRect.value = null;
       columnRefs.value = [];
       selectionRange.value = '';
-      targetColumn.value = { index: -1, exists: false };
-      outputColumnAdded.value = false;
       isColumnAddedAndRetrying.value = false;
 
       await aiActions.handleAiFillAction(
@@ -55,8 +50,6 @@ export function useTableAiInteraction(options: UseTableAiInteractionOptions): Ta
         currentOutputRect,
         columnRefs,
         selectionRange,
-        targetColumn,
-        outputColumnAdded,
         isColumnAddedAndRetrying,
         (input) => {
           activateTableAiMode(input);

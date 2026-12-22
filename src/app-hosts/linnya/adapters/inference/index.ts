@@ -35,11 +35,19 @@ export {
   createTextGenerationPort,
   type TextGenerationPortDependencies,
 } from './orchestration/createTextGenerationPort';
-export { createEmbeddingPort } from './orchestration/createEmbeddingPort';
+export {
+  classifyTextGenerationFailure,
+  classifyTextGenerationReply,
+  createMeteredTextGenerationPort,
+  logTextGenerationFailure,
+  settleTextGenerationAttempt,
+  type TextGenerationAttemptFailure,
+} from './features/text-generation-metering';
+export { createMeteredEmbeddingPort } from './orchestration/createEmbeddingPort';
 export { createPluginCliInferenceSession } from './orchestration/createPluginCliInferenceSession';
 export { createPluginInferencePort } from './orchestration/createPluginInferencePort';
 export {
-  createRerankingPort,
+  createMeteredRerankingPort,
   type CreateRerankingPortDependencies,
   type RerankingModelCatalog,
 } from './orchestration/createRerankingPort';

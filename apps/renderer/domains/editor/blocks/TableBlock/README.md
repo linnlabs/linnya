@@ -141,7 +141,8 @@ Table AI 的危险点不在“按钮点击”，而在点击后侧边栏会长�
 
 当前规则：
 
-- `tableAiSelectionContext.ts` 是 Table AI 选区上下文的纯逻辑入口，不依赖 Vue / Pinia / DOM
+- `tableAiSelectionContext.ts` 是 Table AI 选区上下文的纯逻辑入口，不依赖 Vue / Pinia / DOM；`extractColumnReferences` 返回列引用、选区范围和行列数
+- `useTableAiActions.ts` 的 `outputColumnRange` 与列引用范围共用 `position/tableCoordinateUtils.js` 的 `cellPositionToCoordinate`，超过 Z 列继续显示 AA、AB、AC 等 Excel 列标
 - 当前选区是 `CellSelection` 时，从最新 `editor.state.doc` 重新读取 table node，并把 `selectedRect(state)` 拍平成纯 `{top,bottom,left,right}` DTO，避免 PM 内部 `map/table/tableStart` 泄漏进 store
 - 当前选区已离开表格时，只允许使用保存的 `tableInfo.rootBlockId/tableInfo.pos + originalRect`，并且必须先在最新 doc 中重新定位 table；有 `rootBlockId` 时优先用 rootBlockId，旧上下文才回退到 pos
 - 输出列插入后的 `rect/outputRect` 修正由 `correctRectsAfterOutputColumnInsertion` 统一处理，不再由 UI 层自己重复实现坐标偏移
@@ -162,6 +163,8 @@ Table AI 的危险点不在“按钮点击”，而在点击后侧边栏会长�
 
 测试覆盖：
 
+- `features/table-ai-mode/__tests__/tableAiFill.integration.test.ts`
+  - 验证 30 列表格选中第 28 列进入填写时，输出范围显示 `AC2:AC5` 这样的宽表坐标
 - `ui/composables/tableAiSelectionContext.test.ts`
   - 当前 `CellSelection` 刷新最新 table node
   - 保存上下文只在 table pos 仍有效时可用
@@ -627,10 +630,13 @@ graph TD
 
 - `domains/editor/features/table-ai-mode/` 是模式、表身份、列引用与执行态的单一真源。
 - `useTableAiInteraction.ts` 负责从当前表格选区构造启动上下文；模式启动后，Editor UI 只读同域 selector。
+- 表头行是列名，不是数据，不论从列菜单、工具条、选中整表还是拖选进入都不填写。`excludeHeaderRowsFromSelection` 在构造上下文之前先把表头从选区里去掉（含被表头单元格向下合并占用的行），列引用、行数据、高亮和填写目标都从去掉后的选区推出；只剩表头时不进入模式，并提示“所选区域只有表头，请选择表头以外的单元格。”；没有选中任何单元格时仍提示“请先选择表格中的单元格区域”。首列没有“表头列”这种声明，填写总是写到选区右侧，首列只会作为引用数据。发给模型的列名是 `A2:A4` 这样的坐标，不取表头文字。
 - 列引用解析和颜色属于 table-ai-mode functions。颜色按当前上下文的列顺序纯计算，同一列在会话内稳定，不存在跨表格共享的颜色映射。
 - active refs 写入 feature store 后，同 feature orchestration 直接调用高亮 runtime；延迟调用仍携带 `sessionId`，不能命中新会话。
 - 高亮运行时用会话中的稳定表身份从最新文档重新定位表格，再把每列颜色分别写入 Decoration CSS 变量。
-- 退出由 `deactivateTableAiMode` 单一编排负责：先进入 `closing`，直接清理当前表格装饰，再按需撤销新增列，最后按原 `sessionId` 结算为 `off`。
+- 退出由 `deactivateTableAiMode` 单一编排负责：先进入 `closing`，直接清理当前表格装饰，再撤回仍然空着的自动新增列，最后按原 `sessionId` 结算为 `off`。
+- 选区右侧没有列时自动新增输出列（按 TableMap 的逻辑列数判断，表头横向合并不影响）。退出时以列里实际有没有内容决定去留：有任何内容就保留，不管这次运行是完成、失败还是被停止；一格都没写才撤掉。
+- 一次填写在撤销历史里是一步，合并规则在 `ai/tableAiUndoStep.ts`：自动新增列、首次填写的全部写入并成一步，撤销一次回到填写之前；再次填写另起一步，撤销一次回到上一次的结果。用户在填写途中改过文档别处时另起一步，不把用户的改动并进来。撤回空列不留撤销记录，之后的撤销不会把空列带回来。
 
 现行实现入口：
 

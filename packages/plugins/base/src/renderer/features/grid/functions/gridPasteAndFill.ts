@@ -1,5 +1,5 @@
 import type { JsonValue } from '@app/schemas';
-import { isNumberStorageColumn, type BaseWindowRow } from '@plugin/base/shared';
+import { isNumberStorageColumn, isSystemColumn, type BaseWindowRow } from '@plugin/base/shared';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
   defaultGridMessageTranslate,
@@ -229,6 +229,17 @@ type CellPlanResolution =
   | { readonly ok: true; readonly value: JsonValue }
   | { readonly ok: false; readonly code: GridBatchCellIssueCode; readonly message: string };
 
+/**
+ * 目标里要略过的系统列：值由系统写，整行复制粘贴、清空时不该因为它们整批失败。
+ * 目标只有系统列时不略过，照只读列拒绝并说明原因，免得操作没有任何反应。
+ */
+function skippedSystemColumns(columns: readonly BaseGridColumn[], startCol: number, colCount: number) {
+  const system = columns
+    .slice(startCol, startCol + colCount)
+    .filter(column => isSystemColumn(column.type));
+  return new Set(system.length < colCount ? system.map(column => column.id) : []);
+}
+
 function planGridBoundsBatch(input: {
   readonly targetBounds: GridRectBounds;
   readonly rowCount: number;
@@ -272,6 +283,11 @@ function planGridBoundsBatch(input: {
 
   const changes: GridBatchCellChange[] = [];
   const issues: GridBatchCellIssue[] = [];
+  const skipped = skippedSystemColumns(
+    input.visibleColumns,
+    input.targetBounds.startCol,
+    input.colCount
+  );
 
   for (let r = 0; r < input.rowCount; r += 1) {
     const rowIndex = input.targetBounds.startRow + r;
@@ -322,6 +338,8 @@ function planGridBoundsBatch(input: {
         });
         continue;
       }
+
+      if (skipped.has(column.id)) continue;
 
       const resolved = input.resolveCell({
         relRow: r,
@@ -404,7 +422,7 @@ function resolvePastedMatrixCell(params: {
 /**
  * 依据当前视图可见行与可见列规划整批粘贴：
  * - 隐藏列不在 `visibleColumns` 中，不占用输入格；
- * - 可见只读列占用对应输入格并报错，防止后续列错位左移；
+ * - 可见只读列占用对应输入格并报错，防止后续列错位左移；系统列同样占位，但只略过不报错；
  * - 按各列在 `CellEditorRegistry` 登记的共享语义解析规则转换粘贴文本；
  * - 只要存在任意越界、只读、缺行或类型不合格单元格，整批拒绝且返回全部问题格供界面逐格标注。
  */
@@ -508,6 +526,7 @@ export function planBatchPasteWithAppend(input: {
   const existingChanges: GridBatchCellChange[] = [];
   const appendRows: GridBatchAppendRow[] = [];
   const issues: GridBatchCellIssue[] = [];
+  const skipped = skippedSystemColumns(input.visibleColumns, input.targetBounds.startCol, colCount);
 
   for (let r = 0; r < rowCount; r += 1) {
     const rowIndex = input.targetBounds.startRow + r;
@@ -545,6 +564,8 @@ export function planBatchPasteWithAppend(input: {
         });
         continue;
       }
+
+      if (skipped.has(column.id)) continue;
 
       const resolved = resolvePastedMatrixCell({
         rawDraft: input.matrix[r][c] ?? '',
@@ -734,7 +755,7 @@ export function planClearSelectionChanges(input: {
     limits: input.limits,
     translate: input.translate,
     resolveCell({ column, translate }) {
-      if (column.readonly) {
+      if (column.readonly || isSystemColumn(column.type)) {
         return {
           ok: false,
           code: 'readonly',

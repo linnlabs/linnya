@@ -38,7 +38,7 @@ function createCatalog(model: ModelConfig | undefined): DocumentOcrModelCatalog 
 
 describe('createDocumentOcrPort', () => {
   it('严格投影 OCR 模型的文档识别 profile', async () => {
-    const port = createDocumentOcrPort({ catalog: createCatalog(makeConfig()) });
+    const port = createDocumentOcrPort({ recordUsage: () => undefined, catalog: createCatalog(makeConfig()) });
 
     await expect(port.resolveModelProfile('ocr-model')).resolves.toEqual({
       modelId: 'ocr-model',
@@ -52,6 +52,7 @@ describe('createDocumentOcrPort', () => {
 
   it('非 OCR 模型不伪造 profile', async () => {
     const port = createDocumentOcrPort({
+      recordUsage: () => undefined,
       catalog: createCatalog(
         makeConfig({ capabilities: ['vision'], document_ocr_route: undefined })
       ),
@@ -62,11 +63,13 @@ describe('createDocumentOcrPort', () => {
 
   it('缺少显式 route 时拒绝执行文档识别', async () => {
     const port = createDocumentOcrPort({
+      recordUsage: () => undefined,
       catalog: createCatalog(makeConfig({ document_ocr_route: undefined })),
     });
 
     await expect(
       port.recognizeDocument({
+        purpose: 'fixture.call',
         modelId: 'ocr-model',
         input: {
           kind: 'image_base64',
@@ -89,6 +92,7 @@ describe('createDocumentOcrPort', () => {
       );
     const outboundDiagnostics = createInMemoryProviderOutboundDiagnostics();
     const port = createDocumentOcrPort({
+      recordUsage: () => undefined,
       catalog: createCatalog(makeConfig()),
       outbound_diagnostics: outboundDiagnostics,
     });
@@ -96,6 +100,7 @@ describe('createDocumentOcrPort', () => {
     try {
       await expect(
         port.recognizeDocument({
+          purpose: 'fixture.call',
           modelId: 'ocr-model',
           input: {
             kind: 'image_base64',

@@ -13,7 +13,7 @@ import {
   resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import type { GridCellAddress, GridNormalizedBounds } from '../functions/gridSelection';
 import {
   DEFAULT_MAX_ROW_STRUCTURE_BATCH,
@@ -25,6 +25,7 @@ import {
 } from '../functions/gridStructureOps';
 import type { GridGroupSection } from '../functions/gridGrouping';
 import { formatGridWriteFailure } from '../functions/writeFailures';
+import { createTableRow } from './createTableRow';
 import {
   useGridColumnLayoutOps,
   type ColumnDragState,
@@ -51,6 +52,7 @@ interface GroupReorderScope {
 }
 
 export interface GridStructureOpsOptions {
+  readonly table: Ref<BaseGridTableSource>;
   readonly source: Ref<BaseRowWindowSource>;
   readonly containerId: Ref<string>;
   readonly filter: Ref<BaseView['filter'] | undefined>;
@@ -68,6 +70,7 @@ export interface GridStructureOpsOptions {
   readonly getGroupReorderScope?: (rowIndex: number) => GroupReorderScope | undefined;
   readonly beginRowMove?: (plan: GridRowMove) => ((confirmed: boolean) => void) | false | undefined;
   readonly focusRowById: (rowId: string) => Promise<void>;
+  readonly openRowDetail?: (rowId: string) => void;
   readonly onRowAdded?: (row: { readonly rowId: string; readonly version: number }) => void;
   readonly onRowsDeleted?: (
     rows: readonly { readonly rowId: string; readonly baseVersion: number; readonly version: number }[]
@@ -223,16 +226,18 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     }
 
     try {
-      const receipt = await addRow({
-        containerId: options.containerId.value,
-        afterRowId,
+      const receipt = await createTableRow({
+        table: options.table.value,
+        columns: options.resolvedColumns.value,
+        place: { afterRowId },
+        translate,
+        openRowDetail: options.openRowDetail,
       });
       if (!receipt.ok) {
         noticeMessage.value = formatGridWriteFailure(translate, receipt);
         return null;
       }
       noticeMessage.value = null;
-      options.onRowAdded?.({ rowId: receipt.result.rowId, version: receipt.result.version });
       options.refreshWindow();
       const newRowId = receipt.result.rowId;
       await options.focusRowById(newRowId);

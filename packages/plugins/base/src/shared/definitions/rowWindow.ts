@@ -35,7 +35,7 @@ export interface BaseVisibleRowGroups {
 }
 
 export interface BaseRelationItem extends SemanticRecordObjectRef {
-  /** 格子里的完整标题。失效目标只展示身份和状态说明。 */
+  /** 格子里的完整标题。回收的目标保留删除前的标题并附状态说明；看不到或已彻底删除的只有身份和状态说明。 */
   readonly title: string;
   /** 回收和已删除的目标沿用同一标记，不从标题里的字眼推断。 */
   readonly inTrash?: boolean;
@@ -124,7 +124,16 @@ export type BaseRowEditReceipt = BaseCommandReceipt<{
   readonly version: number;
 }>;
 export const MAX_BULK_EDIT_ROWS = 5000;
-export type BaseGridCellInput = Omit<BaseCellWrite, 'containerId'>;
+export type BaseGridCellInput = Omit<BaseCellWrite, 'containerId'> & {
+  /**
+   * 撤销/重做写回时给出这一格的值：撤销传写入后的值，重做传写入前的值。
+   * 行版本变了但这一格仍是这个值时，说明这一格没被别人动过，后端按当前版本写回；
+   * 只有撤销和重做会给。
+   */
+  readonly expectedValue?: JsonValue;
+};
+/** writeCellChunks 不接受期望值，批量粘贴不会按格判断是否被改过。 */
+export type BaseGridCellChunkInput = Omit<BaseGridCellInput, 'expectedValue'>;
 export type BaseGridCellAddress = Pick<BaseGridCellInput, 'rowId' | 'columnId'>;
 /** 逐格回执与输入同序；同一行多个格子共用一次行版本更新。 */
 export type BaseGridPasteReceipt =
@@ -195,7 +204,11 @@ export interface BaseGridOperations {
   setColumnValues?(request: BaseSetColumnRequest): Promise<BaseSetColumnReceipt>;
   /** 手动排序下跨泳道落到指定卡位，分列值和位置须同时提交。 */
   moveBoardCard?(
-    request: BaseCellWrite & { readonly afterRowId: string | null }
+    request: BaseCellWrite & {
+      readonly afterRowId: string | null;
+      /** 撤销/重做看板拖动时传当前列值的期望值，含义同 writeCells 的 expectedValue。 */
+      readonly expectedValue?: JsonValue;
+    }
   ): Promise<BaseRowEditReceipt>;
   /** 同表一至五百行全成或全退；移动后的块内顺序与请求一致。 */
   deleteRows?(request: BaseGridRowBatch): Promise<BaseRowBatchReceipt>;
@@ -208,6 +221,11 @@ export interface BaseGridOperations {
   addRow(request: {
     readonly containerId: string;
     readonly afterRowId: string | null;
+    readonly cells?: Readonly<Record<string, JsonValue>>;
+  }): Promise<BaseRowEditReceipt>;
+  /** 追加到整张表末尾（工具条与底部「新建记录」），不受当前视图筛选和排序影响。 */
+  appendRow?(request: {
+    readonly containerId: string;
     readonly cells?: Readonly<Record<string, JsonValue>>;
   }): Promise<BaseRowEditReceipt>;
   /** 按看到的源行版本复制。手动位置无间隙时，副本追加到表尾。 */
@@ -224,7 +242,7 @@ export interface BaseGridOperations {
   /** 大批粘贴显式选用此入口；writeCells 仍是最多 500 行的原子操作。 */
   writeCellChunks?(request: {
     readonly containerId: string;
-    readonly cells: readonly BaseGridCellInput[];
+    readonly cells: readonly BaseGridCellChunkInput[];
   }): Promise<BaseGridChunkReceipt>;
   /** 提交活动列的可见子集与宽度，标题列固定在首位；没有保存视图时第一次调整会建立视图。 */
   saveViewColumns(

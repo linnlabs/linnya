@@ -263,23 +263,10 @@
 /* ---------- 详情 ---------- */
 
 .scheduled-task-detail__back {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
   margin-bottom: var(--space-5);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-text-tertiary);
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-medium);
   line-height: 1;
-  cursor: pointer;
-  transition: color var(--duration-medium) var(--ease-standard);
-}
-
-.scheduled-task-detail__back:hover {
-  color: var(--color-text-primary);
 }
 
 .scheduled-task-detail__back-icon {
@@ -417,15 +404,6 @@
   font-size: var(--font-size-body);
 }
 
-.scheduled-task-runs__link {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-accent-text);
-  font: inherit;
-  cursor: pointer;
-}
-
 .scheduled-task-run {
   position: relative;
   box-sizing: border-box;
@@ -524,17 +502,7 @@ button.scheduled-task-run:focus-visible {
 
 .scheduled-task-runs__more {
   margin-top: var(--space-2);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-text-tertiary);
-  font: inherit;
   font-size: var(--font-size-body);
-  cursor: pointer;
-}
-
-.scheduled-task-runs__more:hover {
-  color: var(--color-text-primary);
 }
 
 /* ---------- 表单 ---------- */

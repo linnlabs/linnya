@@ -10,6 +10,7 @@ import {
 } from '@app/schemas';
 import { createWorkspaceWriteTransaction } from 'src/infra/sqlite/workspaceWriteTransaction';
 import { unknownTrashActor } from 'src/domains/action-ledger';
+import { requireWorkspaceNodeName } from '../../functions/requireWorkspaceNodeName';
 
 /** 记录 owner 通过这个投影按容器的当前项目取行，包含已回收的文档。 */
 export const trashDocumentProjection = 'SELECT id, project_id, deleted_at FROM workspace_nodes';
@@ -120,7 +121,7 @@ export function restoreTrashedNode(
         throw new RestoreConflict({ kind: 'purge_blocked' });
       const name =
         decision?.kind === 'rename' && Object.prototype.hasOwnProperty.call(decision.names, row.id)
-          ? decision.names[row.id]
+          ? requireWorkspaceNodeName(decision.names[row.id])
           : row.name;
       const existing = conflict.get(projectId, row.parentId, name);
       if (existing)

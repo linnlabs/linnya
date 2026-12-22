@@ -646,7 +646,7 @@ composition 必须显式传同一 `cacheRuntime`。`WebReadTool` 原样传递读
 
 实现：
 
-- 水合：`apps/renderer/domains/conversation/features/citation-presentation/functions/projectConversationCitationsToEditorHtml.ts`
+- 水合：`apps/renderer/domains/conversation/features/citation-presentation/functions/projectConversationCitationsToMarkdownHydration.ts`
 - 复制：`apps/renderer/domains/conversation/ui/tools/knowledge/clipboard/richClipboardActions.ts`
 - 另存：`apps/renderer/domains/conversation/ui/tools/knowledge/export/saveTurnAnswerAsDocument.ts`
 

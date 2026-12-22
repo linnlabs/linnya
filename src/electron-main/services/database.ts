@@ -39,6 +39,7 @@ import { getActionLedgerSchemaProviders } from '../../domains/action-ledger/infr
 import { getSemanticLayerSchemaProviders } from '../../domains/semantic-layer/infrastructure/sqlite/schemaProviders';
 import { getColorPaletteSchemaProviders } from '../../domains/color-palette/infrastructure/sqlite/schemaProviders';
 import { getPluginStateSchemaProviders } from '../../features/plugins/infrastructure/sqlite/schema-providers';
+import { WORKSPACE_DATABASE_FILE_NAME } from '../../shared/runtime-paths';
 import { getWorkspaceDataPath } from '../../shared/utils/pathManager';
 import {
   assertSupportedHostSchemaVersion,
@@ -79,7 +80,7 @@ export class DatabaseService {
       this.dbPath = dbPath;
     } else {
       const workspaceDataPath = getWorkspaceDataPath();
-      this.dbPath = path.join(workspaceDataPath, 'workspace.sqlite');
+      this.dbPath = path.join(workspaceDataPath, WORKSPACE_DATABASE_FILE_NAME);
     }
 
     // 注册所有 Schema Providers

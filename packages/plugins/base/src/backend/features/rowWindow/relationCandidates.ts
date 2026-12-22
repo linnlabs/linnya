@@ -1,4 +1,4 @@
-import { titleField, recordTitle } from './relationTitles';
+import { titleField, recordTitle, untitledRecordName } from './relationTitles';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import {
@@ -86,7 +86,7 @@ function recordCandidates(
       matches.push({
         kind: 'record',
         id: row.id,
-        title: recordTitle(row, title) ?? row.id,
+        title: recordTitle(row, title) ?? untitledRecordName,
         subtitle: table.name,
       });
     }

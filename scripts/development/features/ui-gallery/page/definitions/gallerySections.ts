@@ -13,7 +13,7 @@ export const GALLERY_SECTIONS = [
   {
     id: 'buttons',
     label: '按钮',
-    description: 'BaseButton 的八种层级与三档尺寸、IconButton 与 ActionButtons。',
+    description: 'BaseButton 的八种层级与三档尺寸、IconButton、LinkButton 与 ActionButtons。',
   },
   {
     id: 'inputs',

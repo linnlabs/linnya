@@ -5,15 +5,3 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-body);
 }
-
-.subrun-card__retry {
-  border: 0;
-  padding: 0;
-  color: var(--color-text-secondary);
-  background: transparent;
-  cursor: pointer;
-}
-
-.subrun-card__retry:hover {
-  color: var(--color-text-primary);
-}

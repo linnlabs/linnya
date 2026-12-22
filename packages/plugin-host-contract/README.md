@@ -80,7 +80,7 @@ Renderer 不放行 `clipboard-read`，插件需要按钮或菜单主动发起粘
 
 文档类型声明 `ownsRecordTag` 后，插件可用项目记录端口的 `readOwnedTagId(documentId)` 取得 Host 随节点创建的标签，并在该标签上建第一列。记录自动带上专属标签和 `readRecordTagIds` 提供的其他标签。复制钩子通过 Workspace 的节点创建入口建立请求指定名称、父目录和类型的目标文档，Host 在同一事务中分配新字段、复制默认值、绑定和活动行。目标节点建好后，复制钩子用 `readCopiedFieldIds(destinationDocumentId)` 读取本次复制的旧字段 ID 到新字段 ID 映射，再按映射保存插件自己的筛选、排序、分组和列布局。节点和插件内容应在钩子的同一写事务内提交。
 
-`duplicateField({containerId, tagId, fieldId, name, allowSimilar?})` 在容器标签中新建独立字段，返回新字段 ID。复制所有带该标签的活动行的已存值，选项 ID 按原顺序映射，关系与资产保留稳定目标；来源和时刻由当前执行上下文登记。自动编号字段的副本是一列新的编号：不复制号码，按容器里的手动行序（含回收站里的行）从 1 重编，之后新增的行在两列各取下一个号。定义与行值在同一写事务内提交，宿主可以加入调用方已有事务。精确重名始终拒绝，名称只与来源相似时无需确认。
+`duplicateField({containerId, tagId, fieldId, name, allowSimilar?})` 在容器标签中新建独立字段，返回新字段 ID。复制所有带该标签的活动行的已存值，选项 ID 按原顺序映射，关系与资产保留稳定目标；来源和时刻由当前执行上下文登记。系统写入的字段（`generated` 为 `sequence`、`created_time`、`modified_time`、`modified_by`）只能建在容器的专属标签上，值由 Host 写，端口的写入和清空都会拒绝。副本是同种字段，不照抄值：创建时间、修改时间和修改人按各行自己的历史重新补值；自动编号不复制号码，按容器里的手动行序（含回收站里的行）从 1 重编，之后新增的行在两列各取下一个号。定义与行值在同一写事务内提交，宿主可以加入调用方已有事务。精确重名始终拒绝，名称只与来源相似时无需确认。
 
 `readCellSource` 的 `writtenAt` 是 Host 在写格事务内记录的 Unix 毫秒；旧来源可省略。调用者只能提交生成依据，同值重新写入可以更新来源和时间，内容版本保持原值；幂等重放保留原时刻。
 
@@ -156,6 +156,8 @@ API path，调用方不能传 URL、headers 或认证信息；未登记或停用
 Host 先确认选项归属再委派，插件动作不能吞掉平台导出/历史等未声明选项。
 
 `WorkspaceNavigationPort.openDocumentByNodeType`接受引用持有的持久`nodeType`，Host按已注册owner映射到界面`activeDocumentType`再进入同一正式导航链。旧`openDocument`/`openDocumentTarget`的`type`仍仅表示界面类型，调用方不能把二者混用；未知或停用owner明确拒绝，不能猜测Markdown等默认类型。
+
+`WorkspaceNavigationPort` 的打开动作返回是否真的到达目标。用户在等待期间又点了别处时返回 `false`，插件不再定位、聚焦或提示失败；目标打不开仍然抛错。
 
 ## 4. Conversation 扩展
 
@@ -305,7 +307,7 @@ Composer 的页面命令端口只开放引用增删和 `focusComposerInput()`。
 
 ### 非 Agent 模型推理与受管 Worker
 
-`backend/inferenceRuntime` 是 embedding、reranking、文本生成和文档 OCR 端口的纯类型真源，Host 的原有 domain 入口重导出相同类型。SDK 只暴露执行能力，不开放模型目录、路由、凭据或 Provider 实现。其中文本生成只供门禁已登记的存量用法，新功能先按[插件 AI 入口](../../docs/plugins/guides/12-ai-interaction.md#先选择入口)选择。嵌入请求可携带 `expectedSpaceId`，响应总是包含实际冻结路由的 `spaceId`；名称/密钥变化不影响空间，真正空间变化在请求上游前失败。
+`backend/inferenceRuntime` 是 embedding、reranking、文本生成和文档 OCR 端口的纯类型真源，Host 的原有 domain 入口重导出相同类型。SDK 只暴露执行能力，不开放模型目录、路由、凭据或 Provider 实现。四种请求都必须带用途，由 Host 记用量。文本生成供自带批次和重试的后台任务使用，选择方法见[插件 AI 入口](../../docs/plugins/guides/12-ai-interaction.md#先选择入口)。嵌入请求可携带 `expectedSpaceId`，响应总是包含实际冻结路由的 `spaceId`；名称/密钥变化不影响空间，真正空间变化在请求上游前失败。
 
 `backend/worker/inferenceRuntime` 只桥接当前 Worker 使用的 embedding、文本和 OCR（包含模式查询/进度）；rerank 继续在 Backend 搜索执行。DTO 由 `@app/schemas/plugins/inference-worker` 校验。Worker 只持有任务模型 ID 和素材，Host 组合根为每个任务冻结允许操作/模型/文件，再执行正式端口。PDF 路径必须属于任务输入或任务独占临时目录；不能拿 wire 路径当授权。请求失败只回传错误分类/码/重试事实，不回传配置、凭据或任意错误 cause。
 
@@ -342,6 +344,8 @@ Worker 不继承主线程临时安装的 Module._load 解析器，不能将此�
 ### 界面发起的生成
 
 生成、继续和失败项重试按钮通过 `invokeRendererPluginGeneration` 进入已登记的插件 handler。后端把本次事件、项目、同一种类的项和写回函数交给 `submitPluginGeneration`。单项就是长度为一的批次。Host 持有确认内容，每次确认只启动该次冻结的项。普通插件 IPC、命令、Worker 和后台任务不能发起确认。
+
+文字请求可带整批共用的 `instructions`，由插件写固定说明，且不能是空白。Host 在每项的 `prompt` 前加一条 `system` 消息，用户写的要求仍留在 `prompt` 里，两者不混；省略时只发送用户消息。
 
 插件持有返回的进程内句柄。用户点停止时调用 `batch.stop()`，批次进入 `stopping`，立即停止派发。已经派发的项继续等模型返回和写回，`progress().inFlightCount` 是这两步还没结算的项数。写回成功记 `completed`，失败保留 `failed` 和原因。所有在途项结算后进入 `stopped`，`settled()` 随之完成。
 

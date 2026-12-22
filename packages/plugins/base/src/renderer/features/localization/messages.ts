@@ -37,7 +37,7 @@ const zh = {
   'base.image.untitled': '未命名图片',
   'base.generation.checking': '正在检查生成配置…',
   'base.group.unavailable': '目标不可用',
-  'base.group.untitled': '未命名目标',
+  'base.group.untitled': '未命名记录',
   'base.management.noTables': '此项目尚无表格。',
   'base.management.noWaiting': '暂无待处理的任务。',
   ...CSV_MESSAGES_ZH,
@@ -98,7 +98,6 @@ const zh = {
   'base.document.gallery': '画廊',
 
   ...RECORD_DETAIL_MESSAGES_ZH,
-  'base.document.localUser': '本机用户',
   'base.document.linkUnavailable': '无法通过系统浏览器打开此链接。',
   'base.document.label': fileType.label,
   'base.document.create': '新建多维表格',
@@ -115,7 +114,7 @@ const en: Record<keyof typeof zh, string> = {
   'base.generation.checking': 'Checking generation settings…',
   'base.management.unknownAssignee': 'Unknown assignee',
   'base.group.unavailable': 'Unavailable target',
-  'base.group.untitled': 'Untitled target',
+  'base.group.untitled': 'Untitled record',
   'base.management.noTables': 'This project has no tables.',
   'base.management.noWaiting': 'No tasks need attention.',
   ...CSV_MESSAGES_EN,
@@ -177,7 +176,6 @@ const en: Record<keyof typeof zh, string> = {
   'base.document.gallery': 'Gallery',
 
   ...RECORD_DETAIL_MESSAGES_EN,
-  'base.document.localUser': 'Local user',
   'base.document.linkUnavailable': 'The link could not be opened in the system browser.',
   'base.document.label': 'Multidimensional table',
   'base.document.create': 'New multidimensional table',

@@ -1,5 +1,5 @@
 export {
-  createDocumentOcrPort,
+  createMeteredDocumentOcrPort,
   type CreateDocumentOcrPortDependencies,
   type DocumentOcrModelCatalog,
 } from './orchestration/createDocumentOcrPort';

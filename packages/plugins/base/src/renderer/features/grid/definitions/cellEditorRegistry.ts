@@ -69,6 +69,8 @@ export interface GridCellEditorRegistration {
    * 没点中返回 undefined，交回网格按普通选中处理。
    */
   resolveClickValue?(target: Element, current: JsonValue | undefined): JsonValue | undefined;
+  /** 这个值现在是否画出了上面那种可点选的部件；画着时双击不进编辑框。 */
+  offersClickValues?(value: JsonValue | undefined, column: BaseGridColumn): boolean;
 }
 
 export type GridCellEditorRegistry = Readonly<

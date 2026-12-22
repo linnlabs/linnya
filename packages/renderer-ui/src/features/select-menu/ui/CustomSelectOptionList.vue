@@ -28,6 +28,7 @@
           'linnya-ui-is-selected': isOptionSelected(option),
           'linnya-ui-is-toggle': option.toggle,
           'linnya-ui-is-keyboard-selected': enableKeyboardNav && selectedIndex === index,
+          'linnya-ui-is-highlight-managed': enableKeyboardNav && !option.disabled,
           'linnya-ui-is-disabled': option.disabled,
           'linnya-ui-has-disabled-reason': option.disabledReason,
           'linnya-ui-has-description': option.description,
@@ -55,6 +56,7 @@
         : undefined"
       @click="emit('activate', option, $event)"
       @mouseenter="handleOptionMouseEnter(option, $event, index)"
+      @mousemove="emit('point', option, index)"
       @mouseleave="stopOptionLabelMarquee"
       @keydown.right="emit('open-submenu', option, $event)"
     >
@@ -200,7 +202,12 @@ const props = withDefaults(defineProps<CustomSelectOptionListProps>(), {
 
 const emit = defineEmits<{
   activate: [option: CustomSelectOption<Value>, event: MouseEvent];
-  hover: [option: CustomSelectOption<Value>, event: MouseEvent, index: number];
+  hover: [option: CustomSelectOption<Value>, event: MouseEvent];
+  /**
+   * 鼠标真的在这一项上移动。改高亮只认它，不认 mouseenter：菜单开在停着的鼠标下面、列表滚动或刷新时，
+   * Chromium 会给不动的指针补发 mouseenter，但不会补 mousemove；真的移进来时两者在同一次事件里先后到达。
+   */
+  point: [option: CustomSelectOption<Value>, index: number];
   'open-submenu': [option: CustomSelectOption<Value>, event: KeyboardEvent];
   'update-inline-number': [option: CustomSelectOption<Value>, value: NumberInputValue];
   'adjust-inline-number': [option: CustomSelectOption<Value>, delta: number];
@@ -230,7 +237,7 @@ function handleOptionMouseEnter(
 ): void {
   overflowingLabelKey.value = shouldShowLabelTooltip(event) ? optionKey(option, index) : null;
   if (props.optionLabelOverflow === 'marquee-on-hover') startOptionLabelMarquee(event);
-  emit('hover', option, event, index);
+  emit('hover', option, event);
 }
 
 function shouldShowLabelTooltip(event: MouseEvent): boolean {

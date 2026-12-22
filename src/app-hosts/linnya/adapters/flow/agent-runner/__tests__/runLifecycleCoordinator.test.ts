@@ -14,6 +14,7 @@ describe('RunLifecycleCoordinator execution-scoped 事件上下文', () => {
     const rootRunId = RunIdSchema.parse('run-root-title');
     const coordinator = new RunLifecycleCoordinator({
       executionId: 'execution-test',
+      signal: new AbortController().signal,
       conversationId,
       turnId,
       options: {
@@ -65,6 +66,7 @@ describe('RunLifecycleCoordinator execution-scoped 事件上下文', () => {
     const userMessageId = 'user-context-usage';
     const coordinator = new RunLifecycleCoordinator({
       executionId: 'execution-test',
+      signal: new AbortController().signal,
       conversationId,
       turnId,
       userMessageId,

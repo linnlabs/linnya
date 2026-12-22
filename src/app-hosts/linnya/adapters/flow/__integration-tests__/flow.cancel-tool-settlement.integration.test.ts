@@ -21,6 +21,7 @@ import { SqliteExecutionCommit } from '../../persistence/execution-commit';
 import { RunIdSchema } from '@linnlabs/linnkit/contracts';
 import { toolRegistry } from '../../tools/toolRegistry';
 import type { BaseTool } from 'src/tools/types';
+import { TOOL_RUN_CANCELLED_ERROR_CODE } from '@app/schemas';
 import type { SSESink } from '../flow.schemas';
 
 let baseUrl: string;
@@ -279,8 +280,57 @@ describe('cancel through real Graph, SQLite, durable tool projection and Host co
       const cards = window.messages.filter(message => message.message_type === 'tool_calls');
       expect(cards).toHaveLength(2);
       expect(cards.every(card => card.payload.status !== 'loading')).toBe(true);
+      // 被取消的调用在实时事件和重新打开后都带同一个取消码；已经写成的那次编辑没有。
+      const cancelledCalls = outcome === 'committed' ? ['edit-pending'] : ['edit-active', 'edit-pending'];
+      expect(cards.flatMap(card => card.payload.error_code === TOOL_RUN_CANCELLED_ERROR_CODE
+        ? [card.payload.tool_call_id] : []).sort()).toEqual(cancelledCalls);
+      expect(live.flatMap(event => event.type === 'tool_output' && event.error_code === TOOL_RUN_CANCELLED_ERROR_CODE
+        ? [event.tool_call_id] : []).sort()).toEqual(cancelledCalls);
       await expect(fixture.flow.cancelRun(active.run_id, conversationId, 'retry'))
         .resolves.toMatchObject({ outcome: 'already_terminal', terminal_status: 'cancelled' });
     },
   );
+
+  it('取消之前就失败的调用仍是失败，只有随运行停下的调用标为取消', async () => {
+    const entered = barrier();
+    const tool = new EditFileTool();
+    installTool(tool);
+    vi.spyOn(tool, 'run')
+      .mockImplementationOnce(async () => { throw new Error('Document is locked'); })
+      .mockImplementationOnce(async (_args, context) => {
+        const signal = context.abortSignal;
+        if (!signal) throw new Error('Expected execution abort signal');
+        entered.release();
+        return new Promise((_resolve, reject) => signal.addEventListener('abort',
+          () => reject(new DOMException('Edit cancelled', 'AbortError')), { once: true }));
+      });
+    fixture = await createDurableFlowHarness(join(directory, 'failed-then-cancelled.sqlite'), [{
+      toolCalls: ['edit-failed', 'edit-stopped'].map(id => ({
+        id, name: 'edit_file', argumentsJson: JSON.stringify({
+          locator: 'workspace:/fixture.md', old_string: 'before', new_string: 'after',
+        }),
+      })),
+    }]);
+    const conversationId = 'failed-then-cancelled';
+    const executing = fixture.flow.next({
+      conversation_id: conversationId,
+      new_events: [{ type: 'user_input', content: 'Edit the document', source: 'user', timestamp: 1 }],
+      options: { promptKey: 'default', model_id: 'scripted-test-model' },
+    }, () => {});
+    await entered.promise;
+    const active = (await fixture.flow.getActiveForegroundRun(conversationId)).run;
+    if (!active) throw new Error('Expected active root run');
+    await fixture.flow.cancelRun(active.run_id, conversationId, 'test cancellation');
+    await executing;
+
+    const window = readTail(fixture.db, conversationId, 100);
+    if (window.status !== 'ready') throw new Error('Expected durable UI window');
+    const cards = window.messages.flatMap(message => message.message_type === 'tool_calls' ? [message.payload] : []);
+    const failed = cards.find(card => card.tool_call_id === 'edit-failed');
+    expect(failed?.status).toBe('error');
+    expect(failed?.error).toContain('Document is locked');
+    expect(failed?.error_code).not.toBe(TOOL_RUN_CANCELLED_ERROR_CODE);
+    expect(cards.find(card => card.tool_call_id === 'edit-stopped'))
+      .toMatchObject({ status: 'error', error_code: TOOL_RUN_CANCELLED_ERROR_CODE });
+  });
 });

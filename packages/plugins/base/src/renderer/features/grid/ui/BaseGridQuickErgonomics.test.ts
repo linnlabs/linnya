@@ -181,6 +181,48 @@ describe('shortcuts, row height switcher, and record count', () => {
     }
   });
 
+  it('双击评分的星只评一次分，不弹编辑框也不报冲突；没有星可点的旧分数仍可双击改', async () => {
+    const { table, columns, writtenCells } = createErgonomicsFixture();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const spies = mockViewport();
+    const app = createApp(BaseGrid, {
+      table: { ...table, columnIds: ['c_title', 'c_score'] },
+      columns: [columns[0], { id: 'c_score', label: '评分', type: 'rating', width: 160 }],
+    });
+    // 评分上限调低前打的 9 分：格子里画不出星，只显示数字。
+    await table.source.writeCell({ containerId: 'tbl_ergo', rowId: 'r_beta', columnId: 'c_score', expectedVersion: 1, value: 9 });
+    writtenCells.length = 0;
+    showNotice.mockClear();
+    const doubleClick = async (target: Element) => {
+      for (const detail of [1, 2]) {
+        target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, detail }));
+        await nextTick();
+      }
+      target.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, button: 0, detail: 2 }));
+      await nextTick();
+    };
+    try {
+      app.mount(host);
+      const star = await vi.waitFor(() => {
+        const target = host.querySelector('[data-row-id="r_alpha"] [data-rating-star="4"]');
+        expect(target).not.toBeNull();
+        return target!;
+      });
+      await doubleClick(star);
+      await vi.waitFor(() => expect(writtenCells).toEqual([{ rowId: 'r_alpha', columnId: 'c_score', value: 4 }]));
+      expect(host.querySelector('[data-column-id="c_score"] input')).toBeNull();
+      expect(showNotice).not.toHaveBeenCalled();
+
+      await doubleClick(host.querySelector('[data-row-id="r_beta"][data-column-id="c_score"]')!);
+      expect(host.querySelector('[data-row-id="r_beta"][data-column-id="c_score"] input')).not.toBeNull();
+    } finally {
+      app.unmount();
+      host.remove();
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
   it('supports Cmd/Ctrl+F to open & focus find, Space on non-checkbox to open detail, Space on checkbox to toggle, toolbar 3-level row height, and bottom record count', async () => {
     const { table, columns, writtenCells } = createErgonomicsFixture();
     const rowHeightRef = shallowRef<BaseGridRowHeight>(36);

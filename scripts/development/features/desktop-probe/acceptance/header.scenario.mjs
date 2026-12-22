@@ -14,6 +14,11 @@ export const HEADER_SCAN_MATRIX = {
   sidebars: [null, 200, 230, 260, 320, 400, 500],
 };
 const WINDOW_HEIGHT = 900;
+/**
+ * 连续这么多帧测量结果不变才算停稳。标题栏的位置由 ResizeObserver 逐帧量出来，不一定有动画在运行；
+ * 首尾相接的两段移动之间也可能有一帧没有动画，只看“没有动画”会提前开始量。
+ */
+const STILL_FRAMES = 5;
 
 /** 页面内测量：只读矩形、命中、拖动区和文字截断事实，判断留给 checkHeaderInvariants。 */
 const measureSource = `() => {
@@ -85,18 +90,20 @@ const measureSource = `() => {
     control('document-tab:' + describe(tab), 'tab', tab, [...tab.querySelectorAll('.document-tab__title')].map(text));
   }
   const headerBox = box(header);
+  // 不参与判定，只用来看有没有停稳：没有标题的页面里，窗格还在移动时其他测量项可以完全不变。
+  const panes = [...header.querySelectorAll('.header-pane')].filter(shown).map(box);
   const dividers = [...document.querySelectorAll('.pane-divider__resize-hit-area')]
     .filter(shown).map(element => ({ key: element.closest('.sidebar-shell__divider') ? '侧栏分隔线' : '分栏分隔线', rect: box(element) }))
     .filter(({ rect }) => rect.top < headerBox.bottom && rect.bottom > headerBox.top);
   return {
-    viewport: { width: innerWidth, height: innerHeight }, header: headerBox, dividers, elements,
+    viewport: { width: innerWidth, height: innerHeight }, header: headerBox, panes, dividers, elements,
     entry: pill ? (pill.classList.contains('is-compact') ? 'pill-compact' : 'pill') : elements.some(e => e.group === 'update') ? 'icon' : 'none',
   };
 }`;
 
 /**
  * 依次设好每档侧栏，等画面稳定再量；一次求值量完一组，省掉每档一次进程往返。
- * 连续两次测量不同就再等，量不稳本身就是问题（例如入口在完整和图标间来回切）。
+ * 动画结束后还要连续 STILL_FRAMES 帧测量不变，中途变了就从头再等；一直量不稳本身就是问题（例如入口在完整和图标间来回切）。
  */
 function measureSidebars(sidebars) {
   return `(async () => {
@@ -106,16 +113,16 @@ function measureSidebars(sidebars) {
     for (const sidebar of ${JSON.stringify(sidebars)}) {
       ui.setSidebarVisible(sidebar !== null);
       if (sidebar !== null) ui.setSidebarWidth(sidebar);
-      let settled = await ${settleExpression};
-      let measured = measure();
+      let settled;
+      let measured;
       let stable = false;
-      for (let attempt = 0; attempt < 3 && !stable; attempt += 1) {
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const again = measure();
-        stable = JSON.stringify(again) === JSON.stringify(measured);
-        if (!stable) {
-          settled = await ${settleExpression};
-          measured = measure();
+      for (let attempt = 0; attempt < 4 && !stable; attempt += 1) {
+        settled = await ${settleExpression};
+        measured = measure();
+        stable = true;
+        for (let frame = 0; frame < ${STILL_FRAMES} && stable; frame += 1) {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          stable = JSON.stringify(measure()) === JSON.stringify(measured);
         }
       }
       results.push({ settled, stable, ...measured });

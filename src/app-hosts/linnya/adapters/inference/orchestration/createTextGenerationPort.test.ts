@@ -47,6 +47,7 @@ describe('Text generation Host adapter', () => {
     });
 
     await expect(port.generate({
+      purpose: 'fixture.text',
       modelId: 'vision-model',
       messages: [
         { role: 'system', content: '识别图片' },
@@ -100,6 +101,7 @@ describe('Text generation Host adapter', () => {
     });
 
     await expect(port.generate({
+      purpose: 'fixture.text',
       modelId: 'vision-model',
       messages: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }],
     })).rejects.toMatchObject({
@@ -116,6 +118,7 @@ describe('Text generation Host adapter', () => {
     });
 
     await expect(port.generate({
+      purpose: 'fixture.text',
       modelId: 'vision-model',
       messages: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }],
     })).rejects.toMatchObject({
@@ -135,6 +138,7 @@ describe('Text generation Host adapter', () => {
     });
 
     await expect(port.generate({
+      purpose: 'fixture.text',
       modelId: 'vision-model',
       messages: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }],
     })).rejects.toMatchObject({

@@ -411,16 +411,15 @@ export const assigneeCellEditorRegistration: GridCellEditorRegistration = {
   displayKind: 'assignee',
   allowDirectType: false,
   formatDisplay(value, context) {
-    if (context?.presentationText !== undefined) return context.presentationText;
     const parsed = parseActorValue(value);
     if (!parsed) return '';
-    if (parsed.actor.kind === 'external') {
-      return formatGridMessage(
-        context?.translate ?? defaultGridMessageTranslate,
-        'base.grid.assignee.external'
-      );
-    }
-    return parsed.actor.id;
+    // 只有 Agent 有名字，由后端按项目目录给；人和外部 Agent 按界面语言写，和筛选、改动记录同一说法。
+    // 本地写回后、重读窗口前还没有名字，先写“Agent”，不把内部 ID 露出来。
+    if (parsed.actor.kind === 'agent' && context?.presentationText) return context.presentationText;
+    return formatGridMessage(
+      context?.translate ?? defaultGridMessageTranslate,
+      `base.grid.assignee.${parsed.actor.kind}`
+    );
   },
   toDraft(value, context) {
     return this.formatDisplay(value, context);
@@ -453,6 +452,16 @@ export const recurrenceCellEditorRegistration: GridCellEditorRegistration = {
   parsePaste: parseStructuredPasteInput,
 };
 
+/**
+ * 系统写的时间按日期时间列的格式设置显示和复制，解析只给筛选用。
+ * 格子不能编辑、粘贴、填充或清空，按键也不进编辑，与自动编号相同。
+ */
+const systemTimeCellEditor = {
+  ...dateTimeCellEditorRegistration,
+  editable: false,
+  allowDirectType: false,
+} as const;
+
 export const DEFAULT_GRID_CELL_EDITOR_REGISTRY: GridCellEditorRegistry = {
   text: textCellEditorRegistration,
   number: numberCellEditorRegistration,
@@ -475,6 +484,9 @@ export const DEFAULT_GRID_CELL_EDITOR_REGISTRY: GridCellEditorRegistry = {
   rating: ratingCellEditorRegistration,
   autonumber: autonumberCellEditorRegistration,
   color: colorCellEditorRegistration,
+  created_time: { ...systemTimeCellEditor, typeId: 'created_time' },
+  modified_time: { ...systemTimeCellEditor, typeId: 'modified_time' },
+  modified_by: { ...assigneeCellEditorRegistration, typeId: 'modified_by', editable: false },
 };
 
 /**

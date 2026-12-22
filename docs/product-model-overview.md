@@ -164,6 +164,9 @@ Shell 是**受权限控制的宿主命令能力**，不是严格的 conversation
 | `conversation:/...` | `read_file` 只读；`shell`、`process` 仍使用普通 OS 路径 | 当前会话工作目录 |
 | `file:///...` | `read_file` 只读；`shell`、`process` 仍使用普通 OS 路径 | conversation 外的宿主文件系统 |
 
+`workspace:` 与 `conversation:` 是逻辑路径，不是 URL：没有查询和片段，名称里的 `#`、`?`、`%` 原样出现，不转义；
+`file:///` 是真正的 URL，路径里的这些字符必须转义。
+
 同一套 locator 也可作为标准 Markdown link 的 destination 出现在 Conversation 回答中。`workspace:`
 链接按该回答所属 Conversation 的项目解析，使用 Workspace 真实标题和已注册文档类型图标，并在应用内
 打开；`conversation:` 与 `file:` 链接显示通用文件图标，点击后在系统文件管理器中定位。回答链接不公开

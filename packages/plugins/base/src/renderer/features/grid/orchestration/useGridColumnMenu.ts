@@ -250,7 +250,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
 
   function finishSettingCommit(committed: GridColumnSettingCommitResult, columnLabel: string): void {
     if (committed.ok) {
-      mutations.finishCommittedColumnMutation(committed.result, columnLabel, [committed.undoStep]);
+      mutations.finishCommittedColumnMutation(committed.result, columnLabel, committed.undoStep ? [committed.undoStep] : []);
     } else {
       mutations.showNotice(committed.message, true);
     }

@@ -137,6 +137,7 @@ const runtime = useBoardRuntime({
   prefetchEnabled: computed(() => props.prefetchEnabled),
   translate: computed(() => props.translate),
   onRecordUndoStep: step => undoHistory.recordStep(step),
+  onOpenRecordDetail: rowId => emit('openRowDetail', rowId),
 });
 
 const tasks = useGridTasks({
@@ -586,11 +587,14 @@ async function runRecordAction(
     }
   }
   const res = await executeRecordRowAction({
+    table: props.table,
+    columns: props.columns,
     containerId: props.table.containerId,
     operations: props.table.source.operations,
     record,
     action,
     insertCells,
+    openRowDetail: rowId => emit('openRowDetail', rowId),
     translate: props.translate,
   });
   if (!res.ok) {

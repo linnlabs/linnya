@@ -17,7 +17,6 @@ const context: TableAiModeContext = {
   outputColumnRange: 'C1:C2',
   activeColumnRefs: {},
   outputRect: { top: 0, bottom: 2, left: 2, right: 3 },
-  outputColumnAdded: false,
 };
 
 function dependencies(): BuildTableAiColumnReferenceDependencies {

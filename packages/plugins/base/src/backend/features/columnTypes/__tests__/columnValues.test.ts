@@ -5,6 +5,7 @@ import type { SemanticRecordCellWrite } from '@plugin/backend/semanticRecords';
 import { expect, it, vi } from 'vitest';
 import {
   BASE_COLUMN_TYPE_IDS,
+  isSystemColumn,
   type BaseColumnTypeId,
 } from '../../../../shared/definitions/columnTypes';
 import { baseColumnTypes } from '..';
@@ -13,7 +14,12 @@ const options = [
   { id: 'z', label: '待审' },
   { id: 'a', label: '通过' },
 ];
-const column = (type: BaseColumnTypeId) => ({ columnId: 'field', type, options });
+const column = (type: BaseColumnTypeId) => ({
+  columnId: 'field',
+  type,
+  options,
+  agentName: (id: string) => (id === 'reviewer' ? '审稿助手' : null),
+});
 const recordsForTest = () =>
   createSemanticRecordTestRuntime({
     projectId: 'project',
@@ -61,7 +67,7 @@ const samples: Record<BaseColumnTypeId, Sample> = {
   },
   assignee: {
     value: { kind: 'actor', actor: { kind: 'agent', id: 'reviewer' } },
-    text: 'Agent reviewer',
+    text: '审稿助手',
     key: 'agent:reviewer',
   },
   recurrence: {
@@ -81,9 +87,20 @@ const samples: Record<BaseColumnTypeId, Sample> = {
   email: { value: 'Ann@Example.org', text: 'Ann@Example.org', key: 'ann@example.org' },
   // 颜色列不排序，没有排序键。
   color: { value: '#1F6FEB, #F2C94C', text: '#1F6FEB, #F2C94C', key: null },
+  created_time: {
+    value: '2026-12-01T00:00:00.001Z',
+    text: '2026-12-01T00:00:00.001Z',
+    key: Date.UTC(2026, 11, 1, 0, 0, 0, 1),
+  },
+  modified_time: { value: '2026-12-01T00:00:00Z', text: '2026-12-01T00:00:00Z', key: Date.UTC(2026, 11, 1) },
+  modified_by: {
+    value: { kind: 'actor', actor: { kind: 'external' } },
+    text: '外部 Agent',
+    key: 'external',
+  },
 };
-// 自动编号只由系统分配，人和 Agent 的写入（含清空）一律拒绝，单独验证。
-const WRITABLE_TYPE_IDS = BASE_COLUMN_TYPE_IDS.filter(id => id !== 'autonumber');
+// 系统列只由系统写入，人和 Agent 的写入（含清空）一律拒绝，单独验证。
+const WRITABLE_TYPE_IDS = BASE_COLUMN_TYPE_IDS.filter(id => !isSystemColumn(id));
 
 it('round-trips all columns on a review record and projects names, order and instants from stored values', ({
   onTestFinished,
@@ -172,6 +189,9 @@ it('reports malformed cell inputs before a write and recognises intentional clea
     phone: 13800000000,
     email: 'ann@localhost',
     color: 'rgba(0, 0, 0, 0.5)',
+    created_time: samples.created_time.value,
+    modified_time: samples.modified_time.value,
+    modified_by: samples.modified_by.value,
   };
   // 选项名是合法输入，校验前换成选项 ID；ID 优先，找不到的名称照样报错。
   expect(baseColumnTypes.status.parse('通过', column('status'))).toEqual({ ok: true, value: 'a' });
@@ -196,8 +216,13 @@ it('reports malformed cell inputs before a write and recognises intentional clea
   ] as const) {
     expect(baseColumnTypes[id].parse(input, column(id))).toEqual({ ok: true, value: null });
   }
-  expect(baseColumnTypes.autonumber.validate(bad.autonumber, column('autonumber')).ok).toBe(false);
-  expect(baseColumnTypes.autonumber.parse(null, column('autonumber')).ok).toBe(false);
+  for (const id of BASE_COLUMN_TYPE_IDS.filter(isSystemColumn)) {
+    const refused = { ok: false, message: expect.stringContaining('只读的系统列') };
+    expect(baseColumnTypes[id].parse(bad[id], column(id))).toEqual(refused);
+    expect(baseColumnTypes[id].parse(null, column(id))).toEqual(refused);
+    // 只读不影响读取：行读回和导出照常有文字。
+    expect(baseColumnTypes[id].displayText(samples[id].value, column(id))).toBe(samples[id].text);
+  }
   const oneOff = { kind: 'schedule', schedule: null, nextAt: 0 };
   expect(baseColumnTypes.recurrence.parse(oneOff, column('recurrence'))).toEqual({
     ok: true,

@@ -135,6 +135,7 @@ export {
   isRootBlockHydratedByVirtualizationState,
   findSelectionRootBlockId,
   prepareInitialRenderVirtualizationState,
+  switchRenderVirtualizationInUpdate,
   renderVirtualizationPluginKey,
 } from './state/renderVirtualizationPlugin'
 export type {

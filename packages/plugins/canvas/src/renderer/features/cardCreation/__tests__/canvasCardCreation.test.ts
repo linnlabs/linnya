@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
+import { createApp, h, nextTick } from 'vue';
 import type { DocumentImageAsset } from '@app/schemas';
 import type {
   EmbeddedMarkdownClientPoint,
@@ -15,6 +16,7 @@ import {
   type CanvasTreeDropHint,
 } from '..';
 import { createCanvasCardContent } from '../../cardMedia';
+import CanvasDocumentPicker from '../ui/CanvasDocumentPicker.vue';
 const asset: DocumentImageAsset = {
   assetId: 'asset',
   mediaType: 'image/png',
@@ -526,4 +528,70 @@ it('菜单触发的图片粘贴按右键落点导入图片卡，不再按视口�
   f.dispose();
   f.creation.dispose();
   await f.session.close();
+});
+it('文档列表开在停着的鼠标下面时回车仍放第一篇，鼠标真的移动后才跟着鼠标选', async () => {
+  const f = await fixture();
+  const file = (documentId: string, title: string) => ({
+    documentId, title, nodeType: 'document', path: `workspace:/${title}`, projectId: 'project',
+  });
+  const addDocument = vi.fn(async () => {});
+  const creation = { ...f.creation, addDocument };
+  const host = document.createElement('div');
+  document.body.append(host);
+  const app = createApp({ render: () => h(CanvasDocumentPicker, { creation }) });
+  app.mount(host);
+  creation.picker.show();
+  creation.picker.install([file('a', '访谈.md'), file('b', '报告.md')]);
+  await nextTick();
+  const report = [...document.querySelectorAll('.canvas-panel-row')][1];
+  if (!report) throw new Error('文档列表没有渲染');
+  const pressEnter = () => report.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  // 指针没动时浏览器只补发 mouseenter，不补 mousemove。
+  report.dispatchEvent(new MouseEvent('mouseenter'));
+  await nextTick();
+  pressEnter();
+  expect(addDocument).toHaveBeenLastCalledWith('a');
+  report.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+  await nextTick();
+  pressEnter();
+  expect(addDocument).toHaveBeenLastCalledWith('b');
+  app.unmount();
+  host.remove();
+});
+it('文档很多时，方向键移动的高亮始终滚到可见，搜索后列表回到顶部', async () => {
+  const f = await fixture();
+  const scrolledTo: Element[] = [];
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+    configurable: true,
+    value(this: Element) { scrolledTo.push(this); },
+  });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const app = createApp({ render: () => h(CanvasDocumentPicker, { creation: f.creation }) });
+  app.mount(host);
+  f.creation.picker.show();
+  f.creation.picker.install(Array.from({ length: 40 }, (_, index) => ({
+    documentId: `d${index}`, title: `文档 ${index}`, nodeType: 'document', path: `workspace:/文档 ${index}`, projectId: 'project',
+  })));
+  await nextTick();
+  await nextTick();
+  const list = document.querySelector('.canvas-panel-list'),
+    input = document.querySelector<HTMLInputElement>('.canvas-document-picker input');
+  if (!list || !input) throw new Error('文档列表没有渲染');
+  const press = async (key: string) => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    await nextTick();
+    await nextTick();
+    return scrolledTo[scrolledTo.length - 1]?.textContent?.trim();
+  };
+  expect(await press('ArrowUp')).toBe('文档 39');
+  expect(await press('ArrowDown')).toBe('文档 0');
+  list.scrollTop = 900;
+  input.value = '文档';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await nextTick();
+  expect(list.scrollTop).toBe(0);
+  app.unmount();
+  host.remove();
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
 });

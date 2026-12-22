@@ -12,6 +12,7 @@ import {
 
 import {
   MarkdownDocumentContentError,
+  MarkdownDocumentNotFoundError,
   PendingRevisionApplyService,
   importPendingMarkdownRootBlock,
 } from 'src/domains/markdown';
@@ -35,6 +36,18 @@ const logger = new Logger('DocumentIPC');
 type MarkdownDocumentRuntimeOwner = {
   getServices(): Pick<ReturnType<BackendRuntimeOwner['getServices']>, 'databaseService'>;
 };
+
+function documentOperationFailure(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  if (error instanceof MarkdownDocumentNotFoundError) {
+    return createOperationFailure(
+      message,
+      createUserFacingMessage('workspace.sidebar.node.notFound', { diagnostic: message }),
+      error.code,
+    );
+  }
+  return createOperationFailure(message);
+}
 
 export function registerMarkdownDocumentHandlers(
   runtimeOwner: MarkdownDocumentRuntimeOwner,
@@ -92,7 +105,7 @@ export function registerMarkdownDocumentHandlers(
           { diagnostic: message },
         ));
       }
-      return { success: false, error: message };
+      return documentOperationFailure(error);
     }
   });
 
@@ -117,9 +130,8 @@ export function registerMarkdownDocumentHandlers(
       logger.info(`[workspace:save-document] editor content saved: nodeId=${documentId}, version=${result.versionNumber ?? 'n/a'}`);
       return { success: true };
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
       logger.error('[workspace:save-document] Error:', error);
-      return { success: false, error: message };
+      return documentOperationFailure(error);
     }
   });
 
@@ -129,7 +141,8 @@ export function registerMarkdownDocumentHandlers(
       const db = databaseService.getDb();
       const workspace = new WorkspaceService(db);
       const node = workspace.getNode(request.documentId);
-      if (node?.type !== 'document') throw new Error('Markdown document not found');
+      if (!node) throw new MarkdownDocumentNotFoundError(request.documentId);
+      if (node.type !== 'document') throw new Error('Markdown document not found');
       const service = new PendingRevisionApplyService(createMarkdownDocumentStore(db));
       const recordChange = (before: number, after: number) => {
         // 跨项目移动会保留文档 ID 和正文版本，不能把晚到的保存记在原项目。
@@ -165,7 +178,7 @@ export function registerMarkdownDocumentHandlers(
           { diagnostic: message },
         ));
       }
-      return { success: false, error: message };
+      return documentOperationFailure(error);
     }
   });
 

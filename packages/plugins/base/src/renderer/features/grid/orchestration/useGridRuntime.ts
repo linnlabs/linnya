@@ -65,7 +65,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         touchedStructuredInUndo = true;
       }
     },
-    onAfterApply: ({ structural, restoredDelete, removedColumnIds, restoredColumnIds }) => {
+    onAfterApply: ({ structural, restoredDelete, removedColumnIds, restoredColumnIds, changedCells }) => {
       for (const columnId of removedColumnIds) pendingRemovedColumnIds.add(columnId);
       for (const columnId of restoredColumnIds) pendingRemovedColumnIds.delete(columnId);
       if (restoredDelete) {
@@ -78,6 +78,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       } else {
         requestCurrentWindow();
       }
+      void selectChangedCells(changedCells);
     },
   });
 
@@ -214,16 +215,20 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   });
 
   const {
-    focusRowById, focusCellById, insertRowBelowActiveAndSelectFirstCell, runRecordAction,
+    focusRowById, focusCellById, selectChangedCells, insertRowBelowActiveAndSelectFirstCell, runRecordAction,
     addingGroupKeyId, canAddRowInGroup, createRowInGroup,
   } = useGridRecordActions({
-    table: options.table, sourceRef, containerIdRef, displayGrouped, groupColumnIdRef, grouping,
+    table: options.table, sourceRef, containerIdRef,
+    columns: computed(() => columnLayout.resolvedColumns.value),
+    openRowDetail: options.onOpenRowDetail,
+    displayGrouped, groupColumnIdRef, grouping,
     selectionAndKeyboard, requestCurrentWindow, windowController, editController, columnLayout,
-    undoHistory, structure: () => structureOps, reportError: message => columnMenu.showNotice(message, true),
+    structure: () => structureOps, reportError: message => columnMenu.showNotice(message, true),
     translate: options.translate,
   });
 
   const structureOps = useGridStructureOps({
+    table: options.table,
     source: sourceRef,
     containerId: containerIdRef,
     filter: filterRef,
@@ -255,6 +260,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     focusRowById: async rowId => {
       await focusRowById(rowId);
     },
+    openRowDetail: options.onOpenRowDetail,
     onRowAdded: row => {
       undoHistory.recordStep({
         kind: 'addRows',
@@ -368,13 +374,14 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     },
     listRelationTables: columnId => listRelationTargetTables(options.table.value, columnId),
     // 目标表一定在本工作区的树上，项目由宿主按节点找，不用这里传。
-    openRelationTable: table =>
-      getWorkspaceNavigationPort().openDocumentTarget({
+    openRelationTable: async table => {
+      await getWorkspaceNavigationPort().openDocumentTarget({
         type: 'base',
         projectId: null,
         documentId: table.id,
         displayName: table.name,
-      }),
+      });
+    },
   });
 
   const statistics = useGridStatistics({

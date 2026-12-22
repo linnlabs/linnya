@@ -64,13 +64,15 @@ export function createRunDocumentChangesPort(): RunDocumentChangesPort {
       if (item.deleted || item.activeDocumentType === null) return;
       if (intent === 'history') requestDocumentHistoryPanel(item.documentId);
       try {
-        await getWorkspaceNavigationPort().openDocument({
+        const opened = await getWorkspaceNavigationPort().openDocument({
           documentId: item.documentId,
           type: item.activeDocumentType,
           projectId: item.projectId,
           displayName: item.title,
           parentId: item.parentId,
         });
+        // 用户已去别处，稍后自己打开这份文档时不能再弹出历史。
+        if (!opened) cancelDocumentHistoryPanelRequest(item.documentId);
       } catch (error: unknown) {
         cancelDocumentHistoryPanelRequest(item.documentId);
         throw error;

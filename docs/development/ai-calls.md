@@ -7,14 +7,28 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 | 类型 | 判断标准 | 例子 | 登记在哪里 | 怎么调用 |
 | --- | --- | --- | --- | --- |
 | **Agent 运行** | 要用工具、要跑多轮、要读对话历史，或要能暂停与继续 | 对话、文档审阅、批注、表格填充、子 Agent | [`agent-registry/agents`](../../src/app-hosts/linnya/agent-registry/README.md)，插件写在自己的 `agents/` | 对话入口 `/conversation/next`，或子 Agent 调用 |
-| **一次性调用** | 一问一答：给一段数据，拿回一段文字，不用工具，不读历史 | 自动补全、AI 写作、翻译、音频纪要、对话标题 | [`agent-registry/one_shot`](../../src/app-hosts/linnya/agent-registry/README.md)，用途清单在 [`one-shot-generation`](../../packages/schemas/src/one-shot-generation/purposes.ts) | 见第 2 节 |
-| **专用模型能力** | 输入或输出不是文字问答 | 图片生成、向量、重排、文档识别、语音转写 | 各能力的端口 | 对应端口，不直接请求供应商 |
+| **一次性调用** | 一问一答：给一段数据，拿回一段文字，不用工具，不读历史 | 自动补全、AI 写作、翻译、音频纪要、对话标题 | [`agent-registry/one_shot`](../../src/app-hosts/linnya/agent-registry/README.md)，用途清单在 [`one-shot-generation`](../../packages/schemas/src/one-shot-generation/purposes.ts) | 第 2 节的 `runOneShot` |
+| **后台任务的文字请求** | 成批处理数据，并自带批次、单次超时、降并发和重试 | PDF 页面识别、图片描述、知识图谱抽取、插件内容生成 | 用途名写在提示词定义旁边 | 第 2 节的受管文字端口 |
+| **专用模型能力** | 输入或输出不是文字问答 | 图片生成、向量、重排、文档识别、语音转写 | 用途名写在发起请求的模块里 | 宿主注入的受管端口，见下文，不直接请求供应商 |
 
-两类文字调用使用不同的函数，不做成一个带模式开关的函数：Agent 需要对话、工具、历史和续跑参数，返回一串运行事件；一次性调用只需要用途和数据，返回一段文字。合成一个函数会让一半参数在另一半场景里无效，编译器也拦不住误用。两者共用模型路由、凭据、供应商实现和计价。
+这几类文字调用使用不同的函数，不做成一个带模式开关的函数：Agent 需要对话、工具、历史和续跑参数，返回一串运行事件；一次性调用只需要用途和数据，返回一段文字；后台任务自己写提示词、自己决定何时重试。合成一个函数会让一半参数在另一半场景里无效，编译器也拦不住误用。它们共用模型路由、凭据、供应商实现和计价。
 
-拿不准时先按一次性调用做。以后确实需要工具，再改成 Agent。
+拿不准时先按一次性调用做。以后确实需要工具，再改成 Agent；确实要自己管批次和重试，再改用受管端口。
 
-## 2. 发起一次性调用
+专用模型能力的请求同样必须带 `purpose`，格式和第 2 节的文字请求相同。按“为了什么”起名，同一个模型用在不同环节时分开写，例如导入文档的向量是 `knowledge.import_embedding`，查询的向量是 `knowledge.query_embedding`。插件的用途带插件前缀，Host 自己的不带，例如 `conversation_image_generation`。端口由装配处用下表的函数创建并注入，用量写入传入的工作区数据库。
+
+| 能力 | 受管端口 |
+| --- | --- |
+| 向量、重排 | [`createMeteredEmbeddingPort`](../../src/app-hosts/linnya/adapters/inference/orchestration/createEmbeddingPort.ts)、[`createMeteredRerankingPort`](../../src/app-hosts/linnya/adapters/inference/orchestration/createRerankingPort.ts) |
+| 图片生成 | [`createMeteredImageGenerationPort`](../../src/app-hosts/linnya/adapters/image-generation/orchestration/createImageGenerationPort.ts) |
+| 文档识别 | [`createMeteredDocumentOcrPort`](../../src/app-hosts/linnya/adapters/document-ocr/orchestration/createDocumentOcrPort.ts) |
+| 语音转写 | [`createMeteredTranscriptionPort`](../../src/app-hosts/linnya/adapters/transcription/orchestration/createMeteredTranscriptionPort.ts) |
+
+插件不创建端口，从 `@plugin/backend/inferenceRuntime` 取得，图片由[界面发起的生成](../../packages/plugin-host-contract/README.md#界面发起的生成)代为请求。
+
+## 2. 发起文字请求
+
+### 一问一答用 `runOneShot`
 
 调用方只给**用途**和**数据**，不写提示词，不选模型，不处理重试。
 
@@ -24,6 +38,15 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 执行器仅在尚未交付可见正文时对可重试失败最多重试两次。交付正文后若生成中断，直接返回失败。进程内 `runOneShot` 只交付完整结果，中途断流仍可重试。取消会中止请求或退避等待。
 
 成功时，整条流的 `delta` 拼接为按用途整理前的完整可见正文，末尾暂存的可见字符在 `result` 前发出。整理后的文字以 `result.text` 为准。
+
+### 自带批次和重试的后台任务用受管端口
+
+一次性执行器自带的重试会和任务自己的重试叠在一起，因此这类任务直接调用 Host 交给它的文字端口 `TextGenerationPort.generate`，每次调用只发一次请求。提示词、模型参数、超时和重试都由任务自己负责，Host 负责记用量和日志。
+
+- 插件和插件 Worker 从 `@plugin/backend/inferenceRuntime` 或 `@plugin/backend/worker/inferenceRuntime` 取端口。Host 代码由装配方注入，端口来自 [`createMeteredTextGenerationPort`](../../src/app-hosts/linnya/adapters/inference/features/text-generation-metering/orchestration/createMeteredTextGenerationPort.ts)。
+- 请求必须带 `purpose`，写明谁为了什么调用。它由小写字母、数字、下划线和点组成，1 到 80 字，只用来记用量和查日志，不影响模型、路由和权限。
+- Host 自己的用途用 `PromptKeys` 里的键，例如 `pdf_ocr`。插件的用途带插件前缀，例如 `knowledge.graph_extraction`。插件内容生成由 Host 统一记为 `plugin_generation`。
+- 用途名定义在提示词旁边，调用点只引用。
 
 ## 3. 新增一种一次性用途
 
@@ -47,16 +70,24 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 ## 5. 用量与诊断
 
 - Agent 的用量按运行记账。对话运行使用 `agent_run_costs`，文档审阅等[无对话的独立运行](../../src/app-hosts/linnya/adapters/flow/README.md#21-无对话的独立运行)使用 `standalone_agent_run_costs`。
-- 一次性调用的用量由统一入口自动记录，写入 `one_shot_usage`，按本地日期、用途和模型累计次数、成败、取消、token 和已知美元费用。每次模型请求都计入，包括重试。缺价或没有实际用量的请求另计未计价次数，不保存提示词和回复内容。累计表查不到单次调用，单次的用途、模型、耗时和 token 看日志。
+- 一次性调用和各受管端口的用量由 Host 自动记录，写入 `one_shot_usage`，按本地日期、用途和模型累计次数、成败、取消、token 和已知美元费用。每次模型请求都计入，包括重试，失败和取消保留已经报告的用量。模型准入拒绝、缺凭据、向量空间不符，以及开始前已经取消的请求没有发出，不计入。内容拦截记为失败。请求信号中止一律记为取消，包括任务自己的单次超时，Host 收到的信号不区分两者。
+- 专用模型能力每调用一次端口记一次：向量分批、文档识别轮询、一次要多张图都不重复计。长音频的每段各调用一次端口，各记一次。
+- 向量和重排按供应商报告的输入 token 计价。图片、文档识别和转写只记次数，并计入未计价次数，不估算金额。
+- 插件的 Worker 请求，以及插件在 Backend 里直接发起的向量、重排和文档识别请求，缺少用途时照常执行，记为 `unspecified`。这只来自合同增加用途之前打包的插件，新代码由类型检查要求必填。
+- 写账失败时本次请求以不可重试的错误结束，不再请求模型。
+- 缺价或没有实际用量的请求另计未计价次数，不保存提示词和回复内容。累计表查不到单次调用，单次的用途、模型、耗时和 token 看日志。
 - 一次性调用不产生运行事件。Agent 的事件用来显示对话、展示工具步骤和中断后继续，一问一答没有这些步骤，结果直接写回文档或标题。
-- 每次推理失败写一条结构化日志，含用途、模型、错误类别、错误码和耗时。一次性调用遇到未归类异常时，只在 `unexpected` 中额外记录安全的错误类型和可用的稳定错误码，不记录异常消息。拒绝未通过校验的输入时不记录原始字段。日志和用量均不含提示词、回复、文件路径或密钥。
+- 每次请求成功或取消写一条日志，失败写一条结构化日志，含用途、模型、错误类别、错误码和耗时。遇到未归类异常时，只在 `unexpected` 中额外记录安全的错误类型和可用的稳定错误码，不记录异常消息。拒绝未通过校验的输入时不记录原始字段。日志和用量均不含提示词、回复、文件路径或密钥。
 
 ## 6. 门禁
 
 [`guard:model-inference-boundary`](../../scripts/guards/model-inference-boundary-guard.ts) 检查供应商 SDK、模型配置、推理合同与 AI 调用入口边界。以下 AI 调用与 SDK 导入检查使用 TypeScript AST，注释和普通说明字符串不算命中；其余旧边界规则保持原口径。当前可执行检查如下：
 
 - **INFERENCE-04 Provider SDK 导入**：扫描 `src`、`apps`、`cloud`、`packages`（含 `packages/plugins`）的生产源码，`ai` 与 `@ai-sdk/*` 只能由 Host 的 ai-sdk capability 目录（`src/app-hosts/linnya/adapters/inference/capabilities/ai-sdk/`、`src/app-hosts/linnya/adapters/image-generation/capabilities/ai-sdk/`）和正式 adapter package `packages/linnkit-provider-ai-sdk/` 导入。
-- **INFERENCE-28 文字生成端口**：扫描 `src`、`apps`、`cloud`、`packages` 的生产源码。调用 `createTextGenerationPort`、`createDefaultHostInferencePort`，或按类型/导入识别对 `TextGenerationPort`、`StreamingTextGenerationPort`（含 `Pick<…>` 等包装和 `PluginInferencePort.textGeneration` 成员）的 `generate` / `stream` 调用，只允许出现在统一执行器 `src/app-hosts/linnya/application/one-shot-generation/`、推理适配器 `src/app-hosts/linnya/adapters/inference/`，以及 Agent 运行时装配 `src/app-hosts/linnya/adapters/runtime-assembly/graphRuntimeFactory.ts`。判断依据是导入符号和 TypeScript 类型声明，不按变量名猜。
+- **INFERENCE-28 原始模型端口**：扫描 `src`、`apps`、`cloud`、`packages` 的生产源码。下列端口自己不记用量，只允许在对应位置创建。判断依据是导入符号，不按变量名猜。业务代码拿到的受管端口可以直接调用，用途由类型检查保证。
+  - `createTextGenerationPort` 和 `createDefaultHostInferencePort`：统一执行器 `src/app-hosts/linnya/application/one-shot-generation/`、推理适配器 `src/app-hosts/linnya/adapters/inference/`，以及 Agent 运行时装配 `src/app-hosts/linnya/adapters/runtime-assembly/graphRuntimeFactory.ts`。
+  - `createEmbeddingPort` 和 `createRerankingPort`：推理适配器，以及知识库的开发诊断目录 `packages/plugins/knowledge/dev/diagnostics/`。诊断命令只读被诊断的 Workspace，不能往它的用量表里写，也不进产品构建。
+  - `createImageGenerationPort`、`createDocumentOcrPort` 和 `TranscriptionEngine`：分别在 `src/app-hosts/linnya/adapters/` 下的 `image-generation/`、`document-ocr/` 和 `transcription/`。
 - **INFERENCE-29 界面生成接口**：扫描 `apps/renderer/` 的生产源码，`fetch` / `apiFetch` 等请求 `'/api/v1/ai/one-shot'` 或 `ONE_SHOT_GENERATION_PATH` 只允许出现在 `apps/renderer/app/model-inference/`；请求 `'/conversation/next'` 只允许出现在对话服务 `apps/renderer/domains/conversation/services/conversationService.ts` 与不带对话的独立 Agent 运行入口 `apps/renderer/app/model-inference/orchestration/streamAgentConversation.ts`。只检查实际请求调用，注释和普通字符串里的说明不算。
 - **INFERENCE-30 直接请求供应商**：扫描 `src`、`apps`、`cloud`、`packages` 的生产源码，不得直接 `fetch` 供应商模型接口路径（`chat/completions`、`/messages`、`/responses`、`images/generations`、`images/edits`、`embeddings`、`rerank`、`audio/transcriptions`、`audio/translations`、`tokenizer`、`:countTokens`、`/api/tags`、`/api/show` 等）。只允许以下出口实现目录：`packages/linnkit-provider-ai-sdk/`、`src/app-hosts/linnya/adapters/inference/`、`src/app-hosts/linnya/adapters/image-generation/`、`src/app-hosts/linnya/adapters/document-ocr/`、`src/features/transcription/`、`src/app-hosts/linnya/adapters/token-accounting/`、`src/app-hosts/linnya/adapters/provider-model-discovery/`、`src/domains/model-catalog/features/model-discovery/`。
 
@@ -66,7 +97,7 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 - 名单里的文件被删除、不再命中该规则，或命中减少但 `count` 没有收紧时同样失败，并提示删除该条或收紧 `count`。
 - 减少存量时，把调用改到对应统一入口或 owner 后，删除该条或把 `count` 改为实际命中数，再运行 `pnpm -s guard:model-inference-boundary`。没有自动放宽基线的更新命令。
 
-新增一次性用途直接走统一入口，不扩大旧调用的使用范围。业务向测试见 [`scripts/__tests__/model-inference-boundary-guard.test.ts`](../../scripts/__tests__/model-inference-boundary-guard.test.ts)。
+新增文字请求按第 2 节选入口，不扩大旧调用的使用范围。业务向测试见 [`scripts/__tests__/model-inference-boundary-guard.test.ts`](../../scripts/__tests__/model-inference-boundary-guard.test.ts)。
 
 ## 7. 文档地图
 
@@ -74,7 +105,8 @@ Linnya 里任何会请求 AI 模型的代码都按本文接入。本文说明分
 | --- | --- |
 | 有哪些 Agent 和一次性用途，怎么登记 | [Agent Registry](../../src/app-hosts/linnya/agent-registry/README.md) |
 | 推理端口的边界 | [Model Inference](../../src/domains/model-inference/README.md) |
-| 请求怎样落到供应商，重试与错误分类 | [Inference Adapter](../../src/app-hosts/linnya/adapters/inference/README.md) |
+| 请求怎样落到供应商，受管文字端口与错误分类 | [Inference Adapter](../../src/app-hosts/linnya/adapters/inference/README.md) |
+| 各种请求怎样结算用量和写日志 | [Token Accounting](../../src/app-hosts/linnya/adapters/token-accounting/README.md) |
 | 有哪些模型、能力与凭据 | [Model Catalog](../../src/domains/model-catalog/README.md) |
 | 用户怎样为用途选模型 | [Model Configuration](../../apps/renderer/domains/model-configuration/README.md) |
 | 界面侧入口 | [Renderer 模型请求装配](../../apps/renderer/app/model-inference/README.md) |

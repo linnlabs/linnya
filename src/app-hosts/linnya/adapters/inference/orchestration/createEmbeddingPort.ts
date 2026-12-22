@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type Database from 'better-sqlite3';
 import type { ModelConfig } from 'src/domains/model-catalog';
 import { modelCatalog as defaultCatalog } from 'src/domains/model-catalog';
 import {
@@ -7,12 +8,12 @@ import {
   validateEmbeddingResult,
 } from 'src/domains/model-inference';
 import {
-  beginProviderOutboundAttempt,
   defaultProviderOutboundDiagnostics,
   type ProviderOutboundDiagnosticsPort,
 } from 'src/domains/provider-diagnostics/features/provider-outbound';
 import type { embedWithAiSdk } from '../capabilities/ai-sdk/orchestration/embedWithAiSdk';
 import { classifyAiSdkFailure } from '@linnlabs/linnkit-provider-ai-sdk';
+import { createOneShotUsageRecorder, runMeteredProviderCall, type OneShotUsageRecorder } from '../../token-accounting';
 import { resolveEmbeddingSpaceId } from '../functions/resolveEmbeddingSpaceId';
 
 export interface EmbeddingModelCatalog {
@@ -22,21 +23,24 @@ export interface EmbeddingModelCatalog {
 }
 
 export interface CreateEmbeddingPortDependencies {
+  readonly recordUsage: OneShotUsageRecorder;
   readonly catalog?: EmbeddingModelCatalog;
   readonly invoke?: typeof embedWithAiSdk;
   readonly outbound_diagnostics?: ProviderOutboundDiagnosticsPort;
 }
 
 export function createEmbeddingPort(
-  dependencies: CreateEmbeddingPortDependencies = {}
+  dependencies: CreateEmbeddingPortDependencies
 ): EmbeddingPort {
   const catalog = dependencies.catalog ?? defaultCatalog;
   const invoke: typeof embedWithAiSdk = dependencies.invoke ?? (async (route, request) => {
     const { embedWithAiSdk } = await import('../capabilities/ai-sdk/orchestration/embedWithAiSdk');
     return embedWithAiSdk(route, request);
   });
-  const outboundDiagnostics =
-    dependencies.outbound_diagnostics ?? defaultProviderOutboundDiagnostics;
+  const host = {
+    recordUsage: dependencies.recordUsage,
+    diagnostics: dependencies.outbound_diagnostics ?? defaultProviderOutboundDiagnostics,
+  };
   return {
     async embed(request) {
       await catalog.initialize();
@@ -77,60 +81,58 @@ export function createEmbeddingPort(
           `Embedding 模型 '${request.modelId}' 缺少凭据`
         );
       }
-      const attempt = beginProviderOutboundAttempt(outboundDiagnostics, {
-        attempt_id: randomUUID(),
-        operation: 'embedding',
-        route: {
-          model_id: request.modelId,
-          endpoint_id: route.endpoint_id,
-          endpoint_model_id: route.endpoint_model_id,
-          api_surface: route.api_surface,
-          capability_id: route.capability_id,
+      return runMeteredProviderCall(host, {
+        purpose: request.purpose,
+        signal: request.signal,
+        outbound: {
+          attempt_id: randomUUID(),
+          operation: 'embedding',
+          route: {
+            model_id: request.modelId,
+            endpoint_id: route.endpoint_id,
+            endpoint_model_id: route.endpoint_model_id,
+            api_surface: route.api_surface,
+            capability_id: route.capability_id,
+          },
+          input: { kind: 'embedding', value_count: request.values.length },
         },
-        input: { kind: 'embedding', value_count: request.values.length },
+        async request(reportUsage) {
+          const result = await invoke(
+            {
+              providerId: route.endpoint_id,
+              providerModelId: route.endpoint_model_id,
+              baseUrl: route.base_url,
+              ...(route.auth_profile === 'bearer' ? { apiKey: credential } : {}),
+            },
+            request
+          );
+          reportUsage(result.usage);
+          validateEmbeddingResult(request.values, result.vectors);
+          return { ...result, spaceId };
+        },
+        classifyError(cause) {
+          if (cause instanceof EmbeddingFailure) return { failure: cause, error: cause };
+          const failure = classifyAiSdkFailure(cause, request.signal);
+          return {
+            failure,
+            error: new EmbeddingFailure(
+              failure.kind,
+              failure.code,
+              failure.retryable,
+              `Embedding Provider 调用失败：${failure.code}`
+            ),
+          };
+        },
+        reject: (code, message) => new EmbeddingFailure('protocol', code, false, message),
       });
-      try {
-        const result = await invoke(
-          {
-            providerId: route.endpoint_id,
-            providerModelId: route.endpoint_model_id,
-            baseUrl: route.base_url,
-            ...(route.auth_profile === 'bearer' ? { apiKey: credential } : {}),
-          },
-          request
-        );
-        validateEmbeddingResult(request.values, result.vectors);
-        attempt.succeed({
-          finish_reason: 'completed',
-          usage: result.usage
-            ? {
-                provenance: 'provider_reported',
-                ...(result.usage.inputTokens === undefined
-                  ? {}
-                  : { input_tokens: result.usage.inputTokens }),
-              }
-            : { provenance: 'not_reported' },
-        });
-        return { ...result, spaceId };
-      } catch (error) {
-        const failure =
-          error instanceof EmbeddingFailure ? error : classifyAiSdkFailure(error, request.signal);
-        attempt.fail({
-          usage: { provenance: 'not_reported' },
-          failure: {
-            kind: failure.kind,
-            code: failure.code,
-            retryable: failure.retryable,
-          },
-        });
-        if (error instanceof EmbeddingFailure) throw error;
-        throw new EmbeddingFailure(
-          failure.kind,
-          failure.code,
-          failure.retryable,
-          `Embedding Provider 调用失败：${failure.code}`
-        );
-      }
     },
   };
+}
+
+/** 交给业务使用的向量端口，用量写入传入的工作区数据库。 */
+export function createMeteredEmbeddingPort(
+  db: Database.Database,
+  dependencies: Omit<CreateEmbeddingPortDependencies, 'recordUsage'> = {}
+): EmbeddingPort {
+  return createEmbeddingPort({ ...dependencies, recordUsage: createOneShotUsageRecorder(db) });
 }

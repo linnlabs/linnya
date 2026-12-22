@@ -45,6 +45,7 @@ import type {
 } from '../../../document-write/definitions/markdownDocumentWrite';
 import { countDocumentTextUnits } from '@linnya/markdown-document-core/document-text-units';
 import type { MarkdownDocJson } from '../../../normalization/runtime';
+import { MarkdownDocumentNotFoundError } from '../../definitions/markdownDocumentNotFoundError';
 import { ROOTS_PER_TURN, readStoredEditorContent, readStoredMarkdownContent, rememberSavedEditorContent } from './readStoredMarkdownContent';
 import type { MarkdownRootEdit } from '@app/schemas';
 import { prepareDocumentVersion, prepareEditorRootEdit } from '../../functions/prepareDocumentVersion';
@@ -214,7 +215,7 @@ export class MarkdownDocumentService {
   getDocument(documentNodeId: string): MarkdownDocJson {
     const version = this.getLatestVersion(documentNodeId);
     if (!version) {
-      throw new Error(`Document not found: ${documentNodeId}`);
+      throw new MarkdownDocumentNotFoundError(documentNodeId);
     }
     return readStoredMarkdownContent(version).content;
   }
@@ -223,7 +224,7 @@ export class MarkdownDocumentService {
     // 跨连接的写入也不能夹在正文与待审清单之间。拿到原始行后先结束读事务，再做耗时的正文解析。
     return this.db.transaction(() => {
       const version = this.getLatestVersion(documentId);
-      if (!version) throw new Error(`Document not found: ${documentId}`);
+      if (!version) throw new MarkdownDocumentNotFoundError(documentId);
       return { version, pendings: this.getPendingRevisions(documentId) };
     }).deferred();
   }
@@ -304,6 +305,12 @@ export class MarkdownDocumentService {
   saveEditorDocument(documentId: string, content: unknown) {
     return this.runInTransaction(() => {
       const previous = this.getLatestVersion(documentId);
+      if (!previous) {
+        const activeNode = this.db
+          .prepare<[string], { found: number }>('SELECT 1 AS found FROM workspace_nodes WHERE id = ? AND deleted_at IS NULL')
+          .get(documentId);
+        if (!activeNode) throw new MarkdownDocumentNotFoundError(documentId);
+      }
       return this.persistEditorVersion(documentId, previous, prepareDocumentVersion(content));
     });
   }

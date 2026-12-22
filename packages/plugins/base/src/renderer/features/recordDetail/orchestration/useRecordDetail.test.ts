@@ -1,7 +1,7 @@
 import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import type { JsonValue } from '@app/schemas';
 import type { BaseRowChange, BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
-import { computed, effectScope, ref } from 'vue';
+import { computed, effectScope, ref, shallowRef } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
@@ -257,7 +257,7 @@ describe('useRecordDetail', () => {
     ]);
     const locateSpy = vi.spyOn(fixture.source, 'locate');
     const countSpy = vi.spyOn(fixture.source, 'count');
-    const preloadedRef = ref<BaseRecordDetailPreload | null>({
+    const preloadedRef = shallowRef<BaseRecordDetailPreload | null>({
       kind: 'loaded',
       token: 1,
       rowId: 'r0',
@@ -381,7 +381,7 @@ describe('useRecordDetail', () => {
 
   it('surfaces preloaded errors without swallowing them and keeps navResolved false', () => {
     const fixture = createDetailTestSource([]);
-    const preloadedRef = ref<BaseRecordDetailPreload | null>({
+    const preloadedRef = shallowRef<BaseRecordDetailPreload | null>({
       kind: 'error',
       token: 1,
       rowId: 'r0',

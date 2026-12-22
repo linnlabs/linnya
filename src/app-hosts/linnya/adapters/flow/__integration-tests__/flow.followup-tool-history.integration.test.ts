@@ -1,12 +1,9 @@
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-// 历史遗留：曾经 vi.mock('src/agent/shared/TokenCalculator', ...)，但 src/agent
-// 已搬到独立 Linnkit 仓，且 TokenCalculator 是 Linnkit 内部 internal-only
-// 模块（GUARD-09 禁止外部 import）。生产代码从来不用 'src/agent/...' 这个 specifier
-// 直接 import 它，所以历史 mock 自始至终未生效（vi.mock 静默 no-op），删之。
-// 真要在测试里替换 TokenCalculator，应改在 linnkit 内部用依赖注入或单独提供
-// 一个 testkit harness，而不是从外部 mock 一个内部模块。
+// Token 估算由 runtime-assembly 注入的 TokenizerPort 提供
+// （src/app-hosts/linnya/adapters/runtime-assembly/defaultTokenizerPort.ts）。
+// 测试需要替换分词行为时通过该端口注入，不 mock 框架或 Host 内部实现。
 vi.mock('@shared/utils/pathManager', () => {
   const stubPath = 'test-project/_test_data';
   const pathManager = {

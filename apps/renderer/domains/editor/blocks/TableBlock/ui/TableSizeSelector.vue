@@ -25,8 +25,8 @@
             'is-selected': row <= hoveredRows && col <= hoveredCols,
             'is-header': withHeaderRow && row === 1 && col <= hoveredCols
           }"
-          @mouseenter="handleCellHover(row, col)"
-          @click="handleCellClick"
+          @mousemove="handleCellHover(row, col)"
+          @click="handleCellClick(row, col)"
         ></div>
       </div>
     </div>
@@ -95,14 +95,15 @@ const hoveredCols = ref(props.defaultCols);
 // 是否包含表头行
 const withHeaderRow = ref(props.defaultWithHeader);
 
-// 处理单元格悬停
+// 处理单元格悬停。鼠标真的移动才改高亮：指针停着、列表自己打开或刷新时浏览器会补发 mouseenter，直接回车就选错。所以模板里用 mousemove。
 const handleCellHover = (row, col) => {
   hoveredRows.value = row;
   hoveredCols.value = col;
 };
 
-// 处理单元格点击（确认选择）
-const handleCellClick = () => {
+// 处理单元格点击（确认选择）。面板开在停着的鼠标下面、没移动就点时，以点中的这一格为准。
+const handleCellClick = (row, col) => {
+  handleCellHover(row, col);
   confirmSelection();
 };
 

@@ -72,7 +72,7 @@
         <CustomSelect
           :model-value="pendingType ?? selected.value_type"
           :options="typeOptions"
-          :disabled="busy || readonly || selected.generated === 'sequence'"
+          :disabled="busy || readonly || selected.generated !== undefined"
           class="semantic-schema-type__select"
           @update:model-value="chooseType"
         />

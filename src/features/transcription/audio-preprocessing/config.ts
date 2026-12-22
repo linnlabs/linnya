@@ -6,7 +6,6 @@
  * @description
  * 集中管理所有音频预处理相关的配置参数，包括：
  * - 音频加载参数
- * - VAD 检测参数
  * - 切分策略参数
  */
 
@@ -36,32 +35,6 @@ export interface AudioPreprocessingConfig {
   channels: number;
 
   /**
-   * VAD 配置
-   */
-  vad: {
-    /**
-     * 最小语音持续时长（毫秒）
-     * @default 1500
-     * @description 短于此时长的语音片段会被忽略，用于过滤短暂噪音
-     */
-    minSpeechDurationMs: number;
-
-    /**
-     * 最小静音持续时长（毫秒）
-     * @default 500
-     * @description 语音段之间的最小静音间隔，用于判断语音是否结束
-     */
-    minSilenceDurationMs: number;
-
-    /**
-     * 语音检测阈值
-     * @default 0.5
-     * @description 范围 0-1，越高越严格（只检测明确的语音）
-     */
-    threshold: number;
-  };
-
-  /**
    * 音频切分配置
    */
   segmentation: {
@@ -86,32 +59,6 @@ export interface AudioPreprocessingConfig {
      * 设置为 0 则不重叠（传统切分）
      */
     overlapS: number;
-
-    /**
-     * 是否启用 VAD 智能切分
-     * @default true
-     * @description false 时直接使用固定时长切分
-     */
-    enableVadSegmentation: boolean;
-  };
-
-
-  /**
-   * 输出配置
-   */
-  output: {
-    /**
-     * 输出音频格式
-     * @default 'wav'
-     * @description 支持: 'wav', 'mp3', 'flac', 'ogg' 等
-     */
-    format: 'wav' | 'mp3' | 'flac' | 'ogg' | 'm4a';
-
-    /**
-     * 是否保留原始音频元数据
-     * @default false
-     */
-    preserveMetadata: boolean;
   };
 }
 
@@ -121,21 +68,11 @@ export interface AudioPreprocessingConfig {
 export const DEFAULT_CONFIG: AudioPreprocessingConfig = {
   sampleRate: 16000,
   channels: 1,
-  vad: {
-    minSpeechDurationMs: 1500,
-    minSilenceDurationMs: 500,
-    threshold: 0.5,
-  },
   segmentation: {
     // createSegments 会确保应用重叠后不超过此限制
     segmentThresholdS: 90,    // 目标 1.5 分钟（保持合理的片段大小）
     maxSegmentThresholdS: 120, // 最大 2 分钟（Qwen ASR 硬性限制）
     overlapS: 5,               // 5 秒重叠
-    enableVadSegmentation: false, // 🔍 调试：暂时禁用 VAD，使用固定切分
-  },
-  output: {
-    format: 'wav',
-    preserveMetadata: false,
   },
 };
 
@@ -150,13 +87,6 @@ export function getConfigFromEnv(): Partial<AudioPreprocessingConfig> {
 
   if (process.env.AUDIO_SAMPLE_RATE) {
     config.sampleRate = parseInt(process.env.AUDIO_SAMPLE_RATE, 10);
-  }
-
-  if (process.env.VAD_MIN_SPEECH_DURATION_MS) {
-    config.vad = {
-      ...DEFAULT_CONFIG.vad,
-      minSpeechDurationMs: parseInt(process.env.VAD_MIN_SPEECH_DURATION_MS, 10),
-    };
   }
 
   if (process.env.SEGMENT_THRESHOLD_S) {
@@ -191,20 +121,10 @@ export function mergeConfig(
     ...DEFAULT_CONFIG,
     ...envConfig,
     ...userConfig,
-    vad: {
-      ...DEFAULT_CONFIG.vad,
-      ...envConfig.vad,
-      ...userConfig?.vad,
-    },
     segmentation: {
       ...DEFAULT_CONFIG.segmentation,
       ...envConfig.segmentation,
       ...userConfig?.segmentation,
-    },
-    output: {
-      ...DEFAULT_CONFIG.output,
-      ...envConfig.output,
-      ...userConfig?.output,
     },
   };
 }

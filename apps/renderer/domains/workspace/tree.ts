@@ -19,7 +19,6 @@ export function useWorkspaceTree() {
 function createWorkspaceTreeRuntime(store: ReturnType<typeof useWorkspaceTreeStateStore>) {
   const loader = createWorkspaceTreeLoader(store);
   const mutations = createWorkspaceTreeNodeMutations({
-    setError: store.setError,
     patchNode: store.patchNode,
     findNodeById: store.findNodeById,
     loadNodeChildren: loader.loadNodeChildren,

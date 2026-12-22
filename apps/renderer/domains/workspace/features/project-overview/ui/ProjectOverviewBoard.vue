@@ -13,7 +13,7 @@
     :style="{ [BOARD_LANES_PROPERTY]: lanes.length }"
   >
     <section
-      v-for="(lane, laneIndex) in lanes"
+      v-for="({ lane, stage, icon }) in resolvedLanes"
       :key="lane.key ?? UNSET"
       :class="[BOARD_CLASSES.lane, {
         [BOARD_CLASSES.laneUnset]: lane.key === null,
@@ -24,9 +24,10 @@
     >
       <p :class="BOARD_CLASSES.head">
         <component
-          :is="STAGE_ICONS[laneStage(lane, laneIndex)].icon"
-          v-bind="STAGE_ICONS[laneStage(lane, laneIndex)].props"
-          :class="[BOARD_CLASSES.laneIcon, `project-overview-board__stage-icon--${laneStage(lane, laneIndex)}`]"
+          v-if="icon !== null"
+          :is="icon.icon"
+          v-bind="icon.props"
+          :class="[BOARD_CLASSES.laneIcon, `project-overview-board__stage-icon--${stage}`]"
         />
         <span :class="BOARD_CLASSES.name">{{ lane.name }}</span>
         <span :class="BOARD_CLASSES.count">{{ lane.rows.length }}</span>
@@ -145,7 +146,7 @@ import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLoc
 import type { ProjectOverviewRow } from '../definitions/projectOverview';
 import {
   boardCardFieldsText,
-  resolveBoardLaneStage,
+  resolveBoardLaneStages,
   type BoardLaneStage,
   type ProjectOverviewBoardLane,
 } from '../functions/projectOverviewBoard';
@@ -181,10 +182,13 @@ const STAGE_ICONS: Readonly<Record<BoardLaneStage, {
   canceled: { icon: SubtractCircleIcon },
 };
 
-const selectableLanesCount = computed(() => props.lanes.filter(lane => lane.key !== null).length);
-function laneStage(lane: ProjectOverviewBoardLane, index: number): BoardLaneStage {
-  return resolveBoardLaneStage(lane, index, selectableLanesCount.value);
-}
+const resolvedLanes = computed(() => {
+  const stages = resolveBoardLaneStages(props.lanes);
+  return props.lanes.map((lane, index) => {
+    const stage = stages[index] ?? null;
+    return { lane, stage, icon: stage === null ? null : STAGE_ICONS[stage] };
+  });
+});
 
 const UNSET = '__unset__';
 /** 指针移动超过这个距离才算拖动，否则是点击。 */

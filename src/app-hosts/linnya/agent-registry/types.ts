@@ -89,6 +89,7 @@ export interface AgentConfiguration {
    *   不会继承父 Agent 模型，且默认禁止底层自动切模型。
    * - `inherit_parent` 只用于注册式 child run：沿用发起该子任务的父 run 模型，
    *   让通用 subagent 与用户当前选择保持一致；根 run 不解释该策略。
+   * - `kb_*` 只随插件公开合同保留声明，Host 不解释，也没有登记使用；视觉模型由知识库入队时冻结。
    */
   modelPolicy?:
     | { kind: 'user_primary' }

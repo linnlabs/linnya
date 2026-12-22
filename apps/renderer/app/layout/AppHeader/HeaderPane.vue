@@ -9,15 +9,15 @@
   <DocumentTabStrip v-else-if="documentProjectId" :project-id="documentProjectId" />
   <div v-else-if="breadcrumbs.length > 0" class="header-pane__title" :title="breadcrumbs.join(' / ')">
     <template v-for="(segment, index) in breadcrumbs" :key="index">
-      <button
+      <LinkButton
         v-if="index === 0 && canReturnToParent"
         class="breadcrumb-segment breadcrumb-segment--parent-action"
-        type="button"
+        tone="muted"
         :aria-label="conversationMessage('conversation.tool.subrunDetail.back')"
         @click="emit('return-to-parent')"
       >
         {{ segment }}
-      </button>
+      </LinkButton>
       <span v-else class="breadcrumb-segment">{{ segment }}</span>
       <span v-if="index < breadcrumbs.length - 1" class="breadcrumb-separator" aria-hidden="true">/</span>
     </template>
@@ -70,7 +70,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { BaseButton, HoverTooltip, IconButton, type IconButtonExposed } from '@linnya/renderer-ui';
+import { BaseButton, HoverTooltip, IconButton, LinkButton, type IconButtonExposed } from '@linnya/renderer-ui';
 import { ChevronIcon, MoreIcon, TimelineIcon } from '@linnya/renderer-ui/icons';
 import { useConversationLocalization } from '@/domains/conversation/ui/useConversationLocalization';
 import { useLayoutLocalization } from '../composables/useLayoutLocalization';

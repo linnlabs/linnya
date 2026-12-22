@@ -1,5 +1,18 @@
 /* 全列类型单元格显示与脱离虚拟滚动的浮层编辑器样式（全部消费 @linnya/renderer-ui 令牌）。 */
 
+/*
+ * 标签、状态、评分、成员和进度条是行内弹性盒，默认按文字基线摆放；高度不足一行时，会比同一行的文字偏高或偏低。
+ * 统一占满一行、从行顶开始，内容在其中居中，与文字列对齐；行高较大时也与首行文字对齐。
+ */
+.base-grid__cell-chips,
+.base-grid__cell-status,
+.base-grid__cell-rating,
+.base-grid__cell-meta,
+.base-grid__cell-percent-bar {
+  min-height: var(--line-height-body);
+  vertical-align: top;
+}
+
 .base-grid__cell-checkbox {
   display: inline-flex;
   align-items: center;
@@ -461,10 +474,15 @@
   padding-bottom: var(--space-1);
 }
 
-.base-grid__picker-option:hover,
+/* 不写 :hover：鼠标一移动高亮就跟过去；指针停着而列表自己打开或刷新时，再画悬停底色会有两行一模一样。 */
 .base-grid__picker-option:focus-visible,
 .base-grid__picker-option--highlighted {
   outline: none;
+  background-color: var(--color-bg-hover);
+}
+
+/* 图片库没有跟着鼠标走的高亮，悬停底色要自己画。 */
+.base-grid__picker-option--media:hover {
   background-color: var(--color-bg-hover);
 }
 
@@ -474,8 +492,8 @@
   background-color: var(--color-accent-bg);
 }
 
-.base-grid__picker-option--selected:hover,
 .base-grid__picker-option--selected:focus-visible,
+.base-grid__picker-option--selected.base-grid__picker-option--media:hover,
 .base-grid__picker-option--selected.base-grid__picker-option--highlighted {
   background-color: var(--color-accent-bg-hover);
 }
@@ -499,6 +517,8 @@
   display: block;
   width: var(--space-4);
   height: var(--space-4);
+  /* Linnya 标识默认是品牌绿，候选列表里跟着文字走，只有选中项是绿的。 */
+  color: inherit;
 }
 
 .base-grid__picker-option-label {

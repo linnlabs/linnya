@@ -4,7 +4,7 @@
  * SlashMenu 与 RootBlock 渲染虚拟化之间的保活桥。
  *
  * 中文说明：
- * - SlashMenu 使用 tippy append 到 body，菜单 DOM 不在 rootBlock 子树内；
+ * - SlashMenu 挂在 body 上，菜单 DOM 不在 rootBlock 子树内；
  * - 菜单打开期间目标块仍然承载当前 selection / trigger range，不能被 placeholder 回收；
  * - 这里仅通过 editor DOM 声明 interaction-open，具体 pin/unpin 由 RenderVirtualization bridge 统一处理。
  */

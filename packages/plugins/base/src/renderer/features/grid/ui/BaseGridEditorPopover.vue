@@ -2,7 +2,6 @@
 import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
 import type { JsonValue } from '@app/schemas';
 import {
-  BaseButton,
   DROPDOWN_SURFACE_CLASSES,
   DropdownTransition,
   isModalOverlayOpen,
@@ -14,7 +13,6 @@ import {
 import { computed, ref, type CSSProperties } from 'vue';
 import {
   defaultGridMessageTranslate,
-  formatGridMessage,
   resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
@@ -22,6 +20,7 @@ import type { BaseGridTableSource } from '../definitions/gridTypes';
 import type { GridEditCommitReason, GridEditSession } from '../functions/cellEditors';
 import type { CreateLinkedRowRequestPayload } from '../functions/gridLinkedRow';
 import BaseGridConflictPanel from './BaseGridConflictPanel.vue';
+import BaseGridOpenConflictButton from './BaseGridOpenConflictButton.vue';
 import BaseGridChoiceAndDateEditor from './editors/BaseGridChoiceAndDateEditor.vue';
 import BaseGridColorEditor from './editors/BaseGridColorEditor.vue';
 import BaseGridStructuredEditor from './editors/BaseGridStructuredEditor.vue';
@@ -186,17 +185,11 @@ defineExpose({ update });
 
           <p v-if="resolvedError && !session.conflict" class="base-grid__popover-error" role="alert">
             {{ resolvedError }}
-            <BaseButton
+            <BaseGridOpenConflictButton
               v-if="session.uniqueConflict"
-              variant="plain"
-              tone="accent"
-              size="sm"
-              class="base-grid__conflict-open"
-              data-open-unique-conflict="true"
-              @click="emit('openConflictRecord')"
-            >
-              {{ formatGridMessage(translate, 'base.grid.edit.openUniqueConflict') }}
-            </BaseButton>
+              :translate="translate"
+              @open="emit('openConflictRecord')"
+            />
           </p>
 
           <BaseGridConflictPanel

@@ -1,0 +1,87 @@
+/* packages/renderer-ui/src/features/actions/styles/LinkButton.css */
+/*
+ * 行内文字按钮：没有内边距、边框和底色，字体、字号、行高与对齐随外层；
+ * 负责截断、图标对齐、色调、下划线、禁用语义和焦点环。
+ */
+.linnya-ui-link-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-xs);
+  transition: color var(--duration-micro) var(--ease-standard);
+}
+
+/* 按钮没有内边距，焦点环画在盒内会压住首尾的字，所以画在外面。外层要裁切内容时由外层留出位置。 */
+.linnya-ui-link-button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.linnya-ui-link-button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.linnya-ui-link-button__icon,
+.linnya-ui-link-button__trailing {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.linnya-ui-link-button__label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- 色调 --- */
+
+.linnya-ui-link-button--tone-secondary {
+  color: var(--color-text-secondary);
+}
+
+.linnya-ui-link-button--tone-muted {
+  color: var(--color-text-tertiary);
+}
+
+.linnya-ui-link-button--tone-secondary:hover:not(:disabled),
+.linnya-ui-link-button--tone-muted:hover:not(:disabled) {
+  color: var(--color-text-primary);
+}
+
+.linnya-ui-link-button--tone-accent {
+  color: var(--color-accent);
+}
+
+/* --- 下划线（只加在文字上，不划在图标下面） --- */
+
+.linnya-ui-link-button--underline-always .linnya-ui-link-button__label,
+.linnya-ui-link-button--underline-hover:hover:not(:disabled) .linnya-ui-link-button__label {
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-hover);
+  text-underline-offset: 3px;
+}
+
+.linnya-ui-link-button--tone-accent.linnya-ui-link-button--underline-always .linnya-ui-link-button__label,
+.linnya-ui-link-button--tone-accent.linnya-ui-link-button--underline-hover:hover:not(:disabled) .linnya-ui-link-button__label {
+  text-decoration-color: currentColor;
+}

@@ -18,6 +18,7 @@ function createInput(description: string) {
     project: { id: 'project-1', name: 'Demo', description },
     openProjectWorkspace: vi.fn(async () => {
       calls.push('openProjectWorkspace');
+      return true;
     }),
     chooseAgent,
     send,

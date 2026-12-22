@@ -1,16 +1,15 @@
 
 import { useConversationProjectionActions } from '@/domains/conversation/assistantActions';
 import { generateMessageId } from '@shared/utils/idUtils';
-import { getCurrentScope, onScopeDispose } from 'vue';
 import { useUIStore } from '@/shared/stores/ui';
 import { captureModelPurposeSnapshot, readEffectiveModelPurposeBinding } from '@/domains/model-configuration';
 import { useNavigationScope } from '@/app/navigation';
 import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
-import { registerContributedAssistantRunCancellation } from '@/domains/conversation/ports/contributedAssistantRunCancellationPort';
+import { cancelInteractiveRunStartedBy, useInteractiveRunStore } from '@/domains/conversation/features/interactive-run';
 import { createConversationUserInputAdmission } from '@/domains/conversation/features/user-input-admission';
 import { prepareTableFillRunCommand } from './prepareTableFillRunCommand';
 import { ensureHistoryWindowTailForBottom } from '@/domains/conversation/history';
-import { invokeAssistant } from '@/domains/conversation/services/assistantService';
+import { invokeForegroundRun } from '@/domains/conversation/services/orchestration/invokeForegroundRun';
 import { requestSaveBeforeAssistantInvoke } from '@/domains/conversation/services/orchestration/helpers/requestSaveBeforeAssistantInvoke';
 import { resolveCurrentTableFillMessage } from '../functions/resolveCurrentTableFillMessage';
 import {
@@ -52,7 +51,11 @@ export function useTableFillWorkflow(): TableFillWorkflow {
   const assistantStore = useAssistantStore();
   const tableAiModeStore = useTableAiModeStore();
   const navigationScope = useNavigationScope();
+  const interactiveRunStore = useInteractiveRunStore();
+  /** 最近一次填写的后台运行。退出表格模式不清掉它，下一次填写才知道要等谁停下。 */
+  let latestRun: { readonly conversationId: string; readonly controller: AbortController } | null = null;
 
+  /** 只收回写入权；后台由 executeTableFillRun 随即按运行编号取消。 */
   const cancel = (): void => {
     const controller = tableAiModeStore.session?.execution.controller;
     if (!controller) return;
@@ -60,7 +63,7 @@ export function useTableFillWorkflow(): TableFillWorkflow {
     tableAiModeStore.clearExecution();
   };
 
-  const workflow: TableFillWorkflow = {
+  return {
     async submit(prompt: string): Promise<void> {
       const session = tableAiModeStore.session;
       if (!tableAiModeStore.isActive || !session) {
@@ -81,6 +84,7 @@ export function useTableFillWorkflow(): TableFillWorkflow {
             rootBlockId: session.table.rootBlockId,
           },
           outputRect,
+          insertedColumnUndoStep: session.context.insertedColumn?.undoStep,
           activeInputRefs: mapActiveInputRefs(session.context.activeColumnRefs),
           imageGenerationModelId: readEffectiveModelPurposeBinding('image_generation') ?? undefined,
           modelPurposeSnapshot: captureModelPurposeSnapshot(),
@@ -132,14 +136,33 @@ export function useTableFillWorkflow(): TableFillWorkflow {
           writePort: tableFillWritePort,
           writeSessions: tableFillWriteSessions,
           requestSave: requestSaveBeforeAssistantInvoke,
-          invokeAssistant: (params, callbacks, signal) => invokeAssistant(
-            {
-              ...params,
-              eventDispatcher: useConversationProjectionActions().handleSseEvent,
+          foregroundRun: {
+            settlePrevious: async () => {
+              if (!latestRun) return;
+              await cancelInteractiveRunStartedBy(latestRun.conversationId, latestRun.controller, {
+                reason: 'rerun_replaced_foreground_run',
+              });
             },
-            callbacks,
-            signal,
-          ),
+            invoke: (run) => {
+              latestRun = { conversationId: run.conversationId, controller: run.controller };
+              return invokeForegroundRun({
+                ...run,
+                params: {
+                  ...run.params,
+                  eventDispatcher: useConversationProjectionActions().handleSseEvent,
+                },
+              });
+            },
+            cancel: (conversationId, controller) => {
+              // 失败提示和状态恢复已由 interactive-run 写入对话，与正文停止一致。
+              void cancelInteractiveRunStartedBy(conversationId, controller).catch((error: unknown) => {
+                console.error('[TableFillWorkflow] background run cancellation failed', error);
+              });
+            },
+            isStopping: (conversationId) => (
+              interactiveRunStore.snapshotFor(conversationId)?.status === 'cancelling'
+            ),
+          },
           resolveProcessingFailureMessage: () => resolveCurrentTableFillMessage(
             'tableFill.flow.processingFailed',
           ),
@@ -148,17 +171,8 @@ export function useTableFillWorkflow(): TableFillWorkflow {
     },
     cancel,
     async deactivate(): Promise<void> {
-      const session = tableAiModeStore.session;
       cancel();
-      await deactivateTableAiMode({
-        editor: uiStore.getEditor(),
-        shouldUndoColumnAddition: session?.context.outputColumnAdded === true,
-      });
+      await deactivateTableAiMode(uiStore.getEditor());
     },
   };
-
-  const unregisterCancellation = registerContributedAssistantRunCancellation(cancel);
-  if (getCurrentScope()) onScopeDispose(unregisterCancellation);
-
-  return workflow;
 }

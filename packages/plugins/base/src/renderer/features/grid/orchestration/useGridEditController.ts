@@ -83,6 +83,8 @@ export function useGridEditController(options: GridEditControllerOptions) {
     options.translate?.value ?? defaultGridMessageTranslate;
 
   const commitTimer = createTimer();
+  // 与编辑框的计时分开：开始或取消编辑会停掉编辑框的计时，不能连带让排队的点按永远等下去。
+  const directWriteTimer = createTimer();
   let sessionGeneration = 0;
   let commitAttemptId = 0;
 
@@ -98,10 +100,38 @@ export function useGridEditController(options: GridEditControllerOptions) {
     });
   }
 
-  function runWithTimeout<T>(operation: () => Promise<T>): Promise<TimedResult<T>> {
+  // 点一下就写入的格子（勾选、评分）一次只写一个，后一次点按等前一次落定。同一行每写一次版本就加一，
+  // 连点时各自拿点下时的行版本去写，第二次必然被当成别人改过。
+  let directWrites: Promise<unknown> = Promise.resolve();
+  let sessionWrite: Promise<unknown> = Promise.resolve();
+  let queuedDirectWrites = 0;
+  /** 排队期间写成功的行：后面的点按记着点下时的旧行，轮到它时以这里的版本和值为准。队列排空即清。 */
+  const rowsWrittenWhileQueued = new Map<string, Pick<BaseWindowRow, 'version' | 'cells'>>();
+
+  function rememberConfirmedWrite(
+    rowId: string,
+    columnId: string,
+    value: JsonValue,
+    version: number
+  ): void {
+    if (queuedDirectWrites === 0) return;
+    const written = rowsWrittenWhileQueued.get(rowId);
+    rowsWrittenWhileQueued.set(rowId, { version, cells: { ...written?.cells, [columnId]: value } });
+  }
+
+  function latestQueuedRow(row: BaseWindowRow): BaseWindowRow {
+    const written = rowsWrittenWhileQueued.get(row.rowId);
+    if (!written || written.version <= row.version) return row;
+    return { ...row, version: written.version, cells: { ...row.cells, ...written.cells } };
+  }
+
+  function runWithTimeout<T>(
+    operation: () => Promise<T>,
+    timer = commitTimer
+  ): Promise<TimedResult<T>> {
     return new Promise<TimedResult<T>>((resolve, reject) => {
       let settled = false;
-      commitTimer.start(() => {
+      timer.start(() => {
         if (settled) return;
         settled = true;
         resolve({ kind: 'timeout' });
@@ -111,7 +141,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
       try {
         promise = operation();
       } catch (error) {
-        commitTimer.cancel();
+        timer.cancel();
         if (!settled) {
           settled = true;
           reject(error);
@@ -121,13 +151,13 @@ export function useGridEditController(options: GridEditControllerOptions) {
 
       promise.then(
         value => {
-          commitTimer.cancel();
+          timer.cancel();
           if (settled) return;
           settled = true;
           resolve({ kind: 'ok', value });
         },
         (error: unknown) => {
-          commitTimer.cancel();
+          timer.cancel();
           if (settled) return;
           settled = true;
           reject(error);
@@ -211,6 +241,14 @@ export function useGridEditController(options: GridEditControllerOptions) {
     session.value = { ...current, errorMessage: message };
   }
 
+  /** 接着一次先前放下的编辑，草稿和错误说明都在。行版本仍是当时的，期间别人改过就照常走版本冲突。 */
+  function resumeEdit(saved: GridEditSession): void {
+    transientError.value = null;
+    sessionGeneration += 1;
+    invalidatePendingAttempts();
+    session.value = saved;
+  }
+
   function cancelEdit(): void {
     if (!session.value) return;
     sessionGeneration += 1;
@@ -251,7 +289,17 @@ export function useGridEditController(options: GridEditControllerOptions) {
     };
   }
 
-  async function executePreparedCommit(
+  function executePreparedCommit(
+    current: GridEditSession,
+    prepared: PreparedEditCommit
+  ): Promise<boolean> {
+    // 点别处的勾选或评分会先让编辑框失焦提交，点按要等这次提交落定才有正确的行版本。
+    const write = runPreparedCommit(current, prepared);
+    sessionWrite = write;
+    return write;
+  }
+
+  async function runPreparedCommit(
     current: GridEditSession,
     prepared: PreparedEditCommit
   ): Promise<boolean> {
@@ -327,6 +375,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
       if (current.columnType === 'rating' || current.columnType === 'image' || current.columnType === 'file') {
         options.onDirectWriteResult?.(request.containerId, current.rowId, current.columnId, null);
       }
+      rememberConfirmedWrite(current.rowId, current.columnId, prepared.value, outcome.version);
       options.applyConfirmedWrite(
         current.rowId,
         current.columnId,
@@ -417,27 +466,75 @@ export function useGridEditController(options: GridEditControllerOptions) {
     if (!reg.editable || reg.interactionMode !== 'checkbox-toggle') return false;
     const row = options.getRow(params.rowIndex);
     if (!row) return false;
-    return writeDirectValue(row, params.column.id, !Boolean(row.cells[params.column.id]));
+    return enqueueDirectWrite(row, params.column.id, current => !Boolean(current));
+  }
+
+  /** 这一格是不是点一下就写入：勾选，或当前画着星的评分。双击这种格子不进编辑框。 */
+  function isClickWrittenCell(params: {
+    readonly rowIndex: number;
+    readonly column: BaseGridColumn;
+  }): boolean {
+    const reg = resolveCellEditorRegistration(options.registry.value, params.column.type);
+    if (reg.interactionMode === 'checkbox-toggle') return true;
+    const value = options.getRow(params.rowIndex)?.cells[params.column.id];
+    return reg.offersClickValues?.(value, params.column) ?? false;
   }
 
   /**
    * 格子显示里可直接点选的部件（评分的星）：按登记项算出要写的值，直接提交，不进入编辑态。
    * 返回 null 表示没点中这类部件，调用方按普通选中处理。
+   * 双击当一次点：第二下若也算数，双击一颗星会先设分再清空，看上去像没评上；
+   * 双击当前的星则是先清空，第二下会落到已经没有星的格子上。
    */
   function clickCellValue(params: {
     readonly rowIndex: number;
     readonly column: BaseGridColumn;
     readonly target: Element;
+    /** 鼠标事件的 detail：连续点在同一处的第几下。 */
+    readonly clickCount: number;
   }): Promise<boolean> | null {
     if (params.column.readonly) return null;
     const reg = resolveCellEditorRegistration(options.registry.value, params.column.type);
     const row = options.getRow(params.rowIndex);
-    if (!reg.editable || !reg.resolveClickValue || !row) return null;
-    const next = reg.resolveClickValue(params.target, row.cells[params.column.id]);
-    return next === undefined ? null : writeDirectValue(row, params.column.id, next);
+    const resolveClickValue = reg.resolveClickValue;
+    if (!reg.editable || !resolveClickValue || !row) return null;
+    if (params.clickCount > 1) return Promise.resolve(false);
+    if (resolveClickValue(params.target, row.cells[params.column.id]) === undefined) return null;
+    return enqueueDirectWrite(row, params.column.id, current =>
+      resolveClickValue(params.target, current)
+    );
   }
 
-  async function writeDirectValue(
+  function writeDirectValue(
+    row: BaseWindowRow,
+    columnId: string,
+    nextValue: JsonValue
+  ): Promise<boolean> {
+    return enqueueDirectWrite(row, columnId, () => nextValue);
+  }
+
+  /** resolveValue 在轮到这次写入时才算，勾选和“再点一次清空”要看前一次写完后的值。 */
+  async function enqueueDirectWrite(
+    clickedRow: BaseWindowRow,
+    columnId: string,
+    resolveValue: (current: JsonValue | undefined) => JsonValue | undefined
+  ): Promise<boolean> {
+    queuedDirectWrites += 1;
+    const write = Promise.allSettled([directWrites, sessionWrite]).then(() => {
+      const row = latestQueuedRow(clickedRow);
+      const nextValue = resolveValue(row.cells[columnId]);
+      return nextValue === undefined ? false : runDirectWrite(row, columnId, nextValue);
+    });
+    directWrites = write;
+    try {
+      return await write;
+    } finally {
+      queuedDirectWrites -= 1;
+      if (queuedDirectWrites === 0) rowsWrittenWhileQueued.clear();
+    }
+  }
+
+  async function runDirectWrite(
     row: BaseWindowRow,
     columnId: string,
     nextValue: JsonValue
@@ -451,14 +548,16 @@ export function useGridEditController(options: GridEditControllerOptions) {
     }
 
     try {
-      const writeResult = await runWithTimeout(() =>
-        options.source.value.writeCell({
-          containerId,
-          rowId: row.rowId,
-          columnId,
-          expectedVersion: row.version,
-          value: nextValue,
-        })
+      const writeResult = await runWithTimeout(
+        () =>
+          options.source.value.writeCell({
+            containerId,
+            rowId: row.rowId,
+            columnId,
+            expectedVersion: row.version,
+            value: nextValue,
+          }),
+        directWriteTimer
       );
       if (writeResult.kind === 'timeout') {
         report(formatGridMessage(getTranslate(), 'base.grid.edit.submitTimeout'));
@@ -470,6 +569,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
         return false;
       }
       report(null);
+      rememberConfirmedWrite(row.rowId, columnId, nextValue, receipt.result.version);
       options.applyConfirmedWrite(row.rowId, columnId, nextValue, receipt.result.version);
       options.onCellWriteCommitted?.({
         rowId: row.rowId,
@@ -529,6 +629,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
     session,
     transientError,
     startEdit,
+    resumeEdit,
     setDraft,
     setDraftValue,
     setFilterQuery,
@@ -540,6 +641,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
     writeDirectValue,
     toggleCheckboxCell,
     clickCellValue,
+    isClickWrittenCell,
     resolveConflictUseMine,
     resolveConflictUseLatest,
     isEditingCell,

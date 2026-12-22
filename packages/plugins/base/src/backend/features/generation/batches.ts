@@ -15,6 +15,9 @@ import type {
   BaseGenerationProgress,
   BaseGenerationStart,
 } from '../../../shared/definitions/generation';
+import { columnContext } from '../baseDocument/columns';
+import { baseColumnTypes } from '../columnTypes';
+import { generationInstructions } from './instructions';
 import { planGeneration } from './selection';
 import { writeGenerationItem } from './writeback';
 
@@ -144,6 +147,8 @@ export function generationBatches(
         return { status: 'nothing_to_generate', items: [...plan.skipped.values()] };
       const batchId = randomUUID(),
         settings = plan.config.settings;
+      const context = columnContext({}, plan.column);
+      const acceptedValue = baseColumnTypes[plan.column.type].acceptedValue(context);
       const jobs = Array.from(plan.items, ([id, item]) => ({
         id,
         prompt: item.inputs.prompt,
@@ -161,7 +166,12 @@ export function generationBatches(
         const selected = ids ? jobs.filter(job => ids.has(job.id)) : jobs;
         const request: PluginGenerationRequest =
           settings.kind === 'text'
-            ? { ...base, kind: 'text', items: selected.map(({ id, prompt }) => ({ id, prompt })) }
+            ? {
+                ...base,
+                kind: 'text',
+                instructions: generationInstructions(context, acceptedValue),
+                items: selected.map(({ id, prompt }) => ({ id, prompt })),
+              }
             : {
                 ...base,
                 kind: 'image',

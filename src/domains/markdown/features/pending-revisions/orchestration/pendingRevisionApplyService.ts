@@ -27,7 +27,7 @@ import {
   type MarkdownDocJson,
   validateMarkdownDocJson,
 } from '../../normalization/runtime';
-import type { MarkdownDocumentService } from '../../document-storage';
+import { MarkdownDocumentNotFoundError, type MarkdownDocumentService } from '../../document-storage';
 import type { PendingRevision, PendingRevisionMetadata } from '../definitions/pendingRevision';
 import type {
   MarkdownImporter,
@@ -146,7 +146,7 @@ export class PendingRevisionApplyService {
   private readInitial(request: Pick<MarkdownRevisionCommit, 'documentId' | 'expectedVersionNumber' | 'expectedPending'>): InitialRevisionState {
     const pendings = this.markdownService.getPendingRevisions(request.documentId);
     const version = this.markdownService.getLatestVersion(request.documentId);
-    if (!version) throw new Error('Document version missing');
+    if (!version) throw new MarkdownDocumentNotFoundError(request.documentId);
     assertMarkdownRevisionExpectation(request, version.version_number, pendings);
     return { pendings, version, document: this.readMarkdownDoc(request.documentId) };
   }
@@ -171,7 +171,7 @@ export class PendingRevisionApplyService {
     const initialDoc = input.initial.document;
     return this.markdownService.runInTransaction(() => {
       const version = this.markdownService.getLatestVersion(request.documentId);
-      if (!version) throw new Error('Document version missing');
+      if (!version) throw new MarkdownDocumentNotFoundError(request.documentId);
       const pendings = this.markdownService.getPendingRevisions(request.documentId);
       assertMarkdownRevisionExpectation(request, version.version_number, pendings);
       const merged =

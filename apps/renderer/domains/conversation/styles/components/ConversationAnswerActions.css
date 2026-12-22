@@ -20,6 +20,12 @@
   margin-top: var(--space-2-5);
 }
 
+/* 另存后文档在右侧打开，回答随之变窄、指针已不在原处；有图没带上的提示不能跟着悬停状态消失。 */
+.conversation-answer-actions.is-kept-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
 .turn-container:hover .conversation-answer-actions--turn,
 .ui-card-group:hover .conversation-answer-actions--card {
   opacity: 1;

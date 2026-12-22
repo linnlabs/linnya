@@ -24,11 +24,12 @@
       variant="card"
       :copy-title="conversationMessage('conversation.card.action.copyAnswer')"
       :save-title="conversationMessage('conversation.turn.action.saveAsDocument')"
-      :copied-text="conversationMessage('conversation.turn.action.copied')"
+      :copied-text="copiedText"
       :saved-status-text="savedStatusText"
       :show-copied-text="showCopiedText"
       :show-saved-text="showSavedText"
       :is-saving="isSaving"
+      :keep-visible="keepActionsVisible"
       @copy="$emit('copy')"
       @save="$emit('save')"
       @mouseenter="$emit('actions-mouseenter')"
@@ -54,9 +55,11 @@ defineProps<{
   bounded: boolean;
   showActions: boolean;
   savedStatusText: string;
+  copiedText: string;
   showCopiedText: boolean;
   showSavedText: boolean;
   isSaving: boolean;
+  keepActionsVisible: boolean;
 }>();
 
 defineEmits<{

@@ -12,15 +12,14 @@
 // 增加这些探针是为了捕获那些可能导致 Worker 进程直接崩溃的底层错误，
 // 特别是来自原生模块（如 prism-media）的异常，以便于诊断问题。
 process.on('uncaughtException', (err, origin) => {
-  console.error(`[AudioWorker] UNCAUGHT EXCEPTION:`, err);
-  console.error(`[AudioWorker] Origin:`, origin);
+  console.error('[AudioWorker] UNCAUGHT EXCEPTION:', describeUnexpectedError(err));
+  console.error('[AudioWorker] Origin:', origin);
   // 按照 Node.js 官方建议，发生未捕获异常后，进程应该退出
   process.exit(1);
 });
 
-process.on('unhandledRejection', (reason, promise) => {
-  console.error(`[AudioWorker] UNHANDLED REJECTION at:`, promise);
-  console.error(`[AudioWorker] Reason:`, reason);
+process.on('unhandledRejection', (reason) => {
+  console.error('[AudioWorker] UNHANDLED REJECTION:', describeUnexpectedError(reason));
   process.exit(1);
 });
 // ======================================================
@@ -31,6 +30,7 @@ import { createReadStream, promises as fs } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import * as path from 'path';
 import { resample } from 'wave-resampler';
+import { describeUnexpectedError } from '../../../shared/logging/functions/describeUnexpectedError';
 import type { AudioPreprocessingConfig } from '../../../features/transcription/audio-preprocessing/config';
 import type {
   AudioProcessingWorkerOutput,
@@ -61,12 +61,11 @@ try {
   }
   prism = loadedPrism;
 } catch (error) {
-  console.error('[AudioWorker] CRITICAL: Failed to load native module "prism-media". This is the likely cause of the crash.', error);
+  console.error('[AudioWorker] CRITICAL: Failed to load native module "prism-media". This is the likely cause of the crash.', describeUnexpectedError(error));
   if (parentPort) {
-    const errorMessage = error instanceof Error ? error.stack : String(error);
     publish({
       type: 'failed',
-      error: `[AudioWorker] Critical load error: ${errorMessage}`
+      error: `[AudioWorker] Critical load error: ${describeWorkerFailure(error)}`
     });
   }
   // Exit, as the worker cannot function without this module. The error is now logged.
@@ -102,6 +101,14 @@ const PROGRESS_REPORT_INTERVAL_MS = 500;
 
 function publish(message: AudioProcessingWorkerOutput): void {
   parentPort?.postMessage(message);
+}
+
+/** 文件读写错误只上报错误码，避免把含有完整路径的原文交给宿主。 */
+function describeWorkerFailure(error: unknown): string {
+  if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
+    return error.code;
+  }
+  return error instanceof Error ? error.message : String(error);
 }
 
 function isPrismMediaModule(value: unknown): value is PrismMediaModule {
@@ -323,7 +330,7 @@ async function processAudioFile({ filePath, config, signal }: AudioProcessingWor
   const allSegments: AudioProcessingWorkerSegment[] = [];
 
   // 发送开始消息
-  console.log(`[AudioWorker] 开始流式处理音频: ${filePath}, 文件大小: ${(totalBytes / 1024 / 1024).toFixed(2)}MB`);
+  console.log(`[AudioWorker] 开始流式处理音频: 文件大小 ${(totalBytes / 1024 / 1024).toFixed(2)}MB`);
   publish({ type: 'started' });
 
   // 定义大块处理函数
@@ -426,7 +433,7 @@ parentPort.once('message', async (message: AudioProcessingWorkerRequest) => {
   } catch (error) {
     // 取消由队列在退出后统一通知，避免请求方提前删除仍在写入的目录。
     if (message.signal.aborted) return;
-    const errorMsg = error instanceof Error ? error.message : String(error);
+    const errorMsg = describeWorkerFailure(error);
     publish({
       type: 'failed',
       error: `Audio processing worker failed: ${errorMsg}`,

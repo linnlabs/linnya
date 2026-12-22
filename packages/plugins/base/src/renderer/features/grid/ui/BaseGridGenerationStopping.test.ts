@@ -8,7 +8,7 @@ import type {
   BaseWindowRow,
 } from '@plugin/base/shared';
 import { createApp, h, nextTick, ref } from 'vue';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { GENERATION_MESSAGES_EN, formatGenerationMessage } from '../definitions/generationMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import { computeGenerationBatchStats } from '../functions/gridGeneration';
@@ -167,6 +167,14 @@ function mountGrid(fixture: ReturnType<typeof createStoppingFixture>) {
     },
   };
 }
+
+// 方向键和筛选会把高亮项滚到可见，jsdom 不实现滚动。
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+});
+afterAll(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+});
 
 describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
   it('覆盖 running → stopping（inFlightCount 4→1→0）→ stopped（8 完成、2 未发）→ resume → finished 全链路', async () => {

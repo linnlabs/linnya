@@ -1,0 +1,30 @@
+/**
+ * 回答里的对话图片。圆角与底色和生成图片一致。
+ * 尺寸写在 img 上：按百分比封顶的 img 最小宽度算 0，表格列才能按内容分配宽度，不被图片撑出正文栏。
+ */
+.conversation-file-image {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  /* 图片高度就是这一行的高度，不为文字下沉部分多留几像素，与估高一致。 */
+  vertical-align: middle;
+  background-color: var(--color-bg-subtle);
+  border: none;
+  border-radius: var(--radius-md);
+}
+
+button.conversation-file-image {
+  cursor: zoom-in;
+}
+
+button.conversation-file-image:focus-visible {
+  outline: 2px solid var(--markstream-message-link-focus-ring);
+  outline-offset: 1px;
+}
+
+.conversation-file-image__content {
+  display: block;
+  max-width: 100%;
+  object-fit: contain;
+}

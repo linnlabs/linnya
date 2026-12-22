@@ -222,7 +222,7 @@ export async function createCommandProductionScope(input: {
     ...pluginCliInvocationDependencies,
     coreCli,
     createInferenceSession: ({ operations, signal }) => createPluginCliInferenceSession({
-      operations, signal, inference: createPluginInferencePort(),
+      operations, signal, inference: createPluginInferencePort(input.db),
     }),
     diagnostics: {
       recordUnexpectedFailure({

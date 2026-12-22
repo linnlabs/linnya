@@ -1,27 +1,14 @@
 // @vitest-environment jsdom
 import assert from 'node:assert/strict';
-import { computed, effectScope, ref } from 'vue';
+import { effectScope } from 'vue';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
-import { withActionActor } from 'src/domains/action-ledger';
-import { readLayout } from '../base/src/backend/features/baseDocument/content';
 import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
-import { executeColumnMessage } from '../base/src/backend/features/columnManagement/executeMessage';
-import type { BaseColumnOperations, BaseRowWindowSource } from '../base/src/shared';
-import {
-  changeResult,
-  columnMessage,
-  createManyResult,
-  previewResult,
-  tagsResult,
-} from '../base/src/shared/features/columnManagement/messages';
-import { gridColumns } from '../base/src/renderer/features/baseDocument/gridColumns';
 import {
   GRID_MESSAGES_EN,
   defaultGridMessageTranslate,
   formatGridMessage,
 } from '../base/src/renderer/features/grid/definitions/gridMessages';
-import type { BaseGridColumn } from '../base/src/renderer/features/grid/definitions/gridTypes';
 import {
   TASK_COMPANION_DEFAULTS,
   listTaskColumnChoices,
@@ -29,110 +16,18 @@ import {
 } from '../base/src/renderer/features/grid/functions/taskColumns';
 import { submitNewColumns } from '../base/src/renderer/features/grid/orchestration/submitNewColumns';
 import { useGridAddColumn } from '../base/src/renderer/features/grid/orchestration/useGridAddColumn';
-import { useGridColumnMenu } from '../base/src/renderer/features/grid/orchestration/useGridColumnMenu';
-import {
-  clearTableUndoHistory,
-  useTableUndoHistory,
-} from '../base/src/renderer/features/grid/orchestration/useTableUndoHistory';
-import { createColumnOpsHarness } from '../base/src/renderer/features/grid/testing/columnMenuHarness';
-import { attachProjectCli } from './fixtures/baseCli';
-import { baseWorkspace } from './fixtures/baseProject';
+import { gridMenu, gridWorkspace, runActor } from './fixtures/baseGridMenu';
 
 const added = z.object({ columnId: z.string() });
 const newRow = z.object({ receipts: z.tuple([z.object({ id: z.string() })]) });
-const runActor = {
-  kind: 'run',
-  runId: 'base-run',
-  rootRunId: 'base-run',
-  parentRunId: null,
-  toolCallId: null,
-  conversationId: 'base-test',
-} as const;
 const englishMessages = new Map<string, string>(Object.entries(GRID_MESSAGES_EN));
 const english = (key: string) => englishMessages.get(key) ?? key;
 const zh = defaultGridMessageTranslate;
 
-/** 只替换跨进程传输：网格的列操作直接进后端的同一个消息入口，回执照常按合同解析。 */
-function columnOperations(db: Parameters<typeof executeColumnMessage>[0], projectId: string): BaseColumnOperations {
-  const run = (message: unknown) =>
-    withActionActor({ kind: 'user' }, () => executeColumnMessage(db, projectId, columnMessage.parse(message)));
-  return {
-    createMany: async request => createManyResult.parse(run({ op: 'columnCreateMany', request })),
-    listTags: async containerId => tagsResult.parse(run({ op: 'columnTags', request: { containerId } })).result,
-    previewType: async request => previewResult.parse(run({ op: 'columnPreview', request })),
-    apply: async request => changeResult.parse(run({ op: 'columnChange', request })),
-  };
-}
-
-async function fixture() {
-  const p = await attachProjectCli(await baseWorkspace());
-  const { tableId: table, db, projectId, command, locator } = p;
-  const layout = () => readLayout(db, table);
-  const add = (input: unknown) =>
-    command(['structure', 'column-add', table, String(layout().revision), '--file', locator], input);
-  const task = (args: string[]) => command(['task', args[0], table, ...args.slice(1)], undefined, 0, false, runActor);
-  const ops = columnOperations(db, projectId);
-  const columns = (): readonly BaseGridColumn[] => gridColumns(layout(), layout().columns).columns;
-  return { ...p, table, layout, add, task, ops, columns };
-}
-
-/** 网格里的列头菜单加表级撤销历史，接真实后端；每次写入后按新布局重新投影列。 */
-function gridMenu(p: Awaited<ReturnType<typeof fixture>>) {
-  const columns = ref(p.columns());
-  const target = () => ({ viewId: null, expectedLayoutRevision: p.layout().revision });
-  const source = ref<BaseRowWindowSource>({
-    ...createColumnOpsHarness(p.ops).source,
-    layoutTarget: target(),
-  });
-  const refresh = () => {
-    columns.value = p.columns();
-    source.value = { ...source.value, layoutTarget: target() };
-  };
-  const scope = effectScope();
-  const built = scope.run(() => {
-    const history = useTableUndoHistory({
-      containerId: ref(p.table),
-      source,
-      updateLayoutRevision: refresh,
-    });
-    const menu = useGridColumnMenu({
-      source,
-      containerId: ref(p.table),
-      resolvedColumns: computed(() => columns.value),
-      hiddenColumns: computed(() => []),
-      getLayoutTarget: target,
-      updateLayoutRevision: refresh,
-      hideColumn: async () => true,
-      restoreHiddenColumn: async () => true,
-      refreshWindow: refresh,
-      countTableRows: async () => 0,
-      onRecordColumnUndo: step => history.recordStep(step),
-    });
-    return { menu, history };
-  });
-  assert(built);
-  const column = (label: string) => {
-    const found = columns.value.find(c => c.label === label);
-    assert(found, `找不到列 ${label}`);
-    return found;
-  };
-  return {
-    ...built,
-    source,
-    column,
-    /** 别处的写入（新建列弹层）后，页面经变更推送重读布局；这里直接重读。 */
-    refresh,
-    dispose: () => {
-      scope.stop();
-      clearTableUndoHistory(p.table);
-    },
-  };
-}
-
 it('creates a task table from the type menu in one write, named in the interface language, and then marks those types as added', async ({
   onTestFinished,
 }) => {
-  const p = await fixture();
+  const p = await gridWorkspace();
   onTestFinished(p.close);
   const { columnId: title } = added.parse(await p.add({ type: 'text', name: '标题' }));
   // 插入位置相对视图里的可见列，与网格从列头“在右侧插入”时一样。
@@ -214,7 +109,7 @@ it('creates a task table from the type menu in one write, named in the interface
 it('undoes a batch of new task columns in one step and redoes them in one step, saying what could only come back as a plain column', async ({
   onTestFinished,
 }) => {
-  const p = await fixture();
+  const p = await gridWorkspace();
   onTestFinished(p.close);
   await p.add({ type: 'text', name: '标题' });
   const grid = gridMenu(p);
@@ -290,7 +185,7 @@ it('undoes a batch of new task columns in one step and redoes them in one step, 
 it('adds new task status options without a category so agents cannot claim them until the user picks to do', async ({
   onTestFinished,
 }) => {
-  const p = await fixture();
+  const p = await gridWorkspace();
   onTestFinished(p.close);
   await p.add({ type: 'text', name: '标题' });
   await p.add({ type: 'task_status' });
@@ -335,7 +230,7 @@ it('adds new task status options without a category so agents cannot claim them 
 it('keeps triage markers and non-claimability when creating an option inline in a task status cell', async ({
   onTestFinished,
 }) => {
-  const p = await fixture();
+  const p = await gridWorkspace();
   onTestFinished(p.close);
   await p.add({ type: 'text', name: '标题' });
   await p.add({ type: 'task_status' });
@@ -376,7 +271,7 @@ it('keeps triage markers and non-claimability when creating an option inline in 
 it('shows triage as its own display category and preserves the stored marker when column settings edit options', async ({
   onTestFinished,
 }) => {
-  const p = await fixture();
+  const p = await gridWorkspace();
   onTestFinished(p.close);
   await p.add({ type: 'text', name: '标题' });
   await p.add({ type: 'task_status' });
@@ -418,7 +313,7 @@ it('shows triage as its own display category and preserves the stored marker whe
 it('converts a column to task status in the edit dialog, edits triage, explains refusals and says what undo could not restore', async ({
   onTestFinished,
 }) => {
-  const p = await fixture();
+  const p = await gridWorkspace();
   onTestFinished(p.close);
   await p.add({ type: 'text', name: '标题' });
   await p.add({ type: 'select', name: '阶段', options: [{ name: '未分类' }] });
@@ -508,7 +403,7 @@ it('converts a column to task status in the edit dialog, edits triage, explains 
 it('names the two acceptance options in the interface language and refuses any other count or a category', async ({
   onTestFinished,
 }) => {
-  const p = await fixture();
+  const p = await gridWorkspace();
   onTestFinished(p.close);
   await p.add({ type: 'text', name: 'Title' });
 
@@ -552,7 +447,7 @@ it('names the two acceptance options in the interface language and refuses any o
 });
 
 it('keeps the default acceptance option names when the command line passes none', async ({ onTestFinished }) => {
-  const p = await fixture();
+  const p = await gridWorkspace();
   onTestFinished(p.close);
   await p.add({ type: 'task_acceptance' });
   expect(p.layout().columns.find(c => c.taskRole === 'acceptance')?.options?.map(o => o.name)).toEqual([

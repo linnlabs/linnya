@@ -9,6 +9,14 @@ export type ConversationToolMessageStatus = z.infer<typeof ConversationToolMessa
 export const ConversationToolMessagePhaseSchema = z.enum(['start', 'update', 'complete', 'error']);
 export type ConversationToolMessagePhase = z.infer<typeof ConversationToolMessagePhaseSchema>;
 
+/**
+ * 工具没有结果，是因为所属运行被停止，而不是工具自己失败。
+ *
+ * 状态仍是 `error`（调用已结算且没有结果），界面凭这个错误码写“已取消”；
+ * 由 Host 在事件落库和推送之前写入，实时与重新打开对话读到的是同一个值。
+ */
+export const TOOL_RUN_CANCELLED_ERROR_CODE = 'tool.run_cancelled' as const;
+
 /** 仍可恢复的交互卡。恢复凭证只允许存在于 active variant。 */
 export const ConversationActiveToolInteractionSchema = z.object({
   status: z.literal('active'),

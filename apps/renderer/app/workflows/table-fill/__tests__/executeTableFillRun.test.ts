@@ -10,6 +10,7 @@ import { executeTableFillRun } from '../orchestration/executeTableFillRun';
 import { createConversationUserInputAdmission } from '@/domains/conversation/features/user-input-admission';
 import type {
   ExecuteTableFillRunDependencies,
+  TableFillForegroundRunPort,
   TableFillWorkflowInput,
 } from '../definitions/tableFillWorkflow';
 import { ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
@@ -27,6 +28,7 @@ function createEditor(): TableCellWriteEditor {
     get state() {
       return state;
     },
+    isDestroyed: false,
     view: {
       editable: true,
       dispatch(transaction: Transaction) {
@@ -125,19 +127,24 @@ function createBatchOutput(results: readonly SubrunBatchResultItem[]): SSEToolOu
   };
 }
 
+type ForegroundRun = Parameters<TableFillForegroundRunPort['invoke']>[0];
+type InvokeRun = (
+  params: ForegroundRun['params'],
+  callbacks: ForegroundRun['callbacks'],
+) => Promise<void>;
+
 interface WorkflowHarness {
   dependencies: ExecuteTableFillRunDependencies;
   writes: TableFillWriteCommand[];
   lifecycle: string[];
   settled: Array<{
-    completedSuccessfully: boolean;
     errorMessage: string | null;
   }>;
   readController(): AbortController | null;
 }
 
 function createHarness(
-  invoke: ExecuteTableFillRunDependencies['invokeAssistant'],
+  invoke: InvokeRun,
   enqueueWrite?: (command: TableFillWriteCommand) => Promise<void>
 ): WorkflowHarness {
   const writes: TableFillWriteCommand[] = [];
@@ -158,7 +165,6 @@ function createHarness(
         },
         settle(params) {
           settled.push({
-            completedSuccessfully: params.completedSuccessfully,
             errorMessage: params.errorMessage,
           });
           lifecycle.push('execution:settle');
@@ -231,7 +237,12 @@ function createHarness(
       requestSave: async () => {
         lifecycle.push('workspace:save');
       },
-      invokeAssistant: invoke,
+      foregroundRun: {
+        settlePrevious: async () => undefined,
+        invoke: ({ params, callbacks }) => invoke(params, callbacks),
+        cancel: () => { lifecycle.push('run:cancel'); },
+        isStopping: () => false,
+      },
       resolveProcessingFailureMessage: () => '处理失败',
     },
   };
@@ -249,7 +260,7 @@ function completedResult(unitId: string, subrunId: string): SubrunBatchResultIte
 
 describe('executeTableFillRun', () => {
   it('一次 forced batch 支持同 unit 多次 FIFO 写入，并允许其他 child 业务失败', async () => {
-    const invoke = vi.fn<ExecuteTableFillRunDependencies['invokeAssistant']>(
+    const invoke = vi.fn<InvokeRun>(
       async (params, callbacks) => {
         expect(params.options?.messageId).toBe('message-1');
         expect(params.options?.context?.modelPurposeSnapshot?.embeddingModelId).toBe('selected-embedding');
@@ -276,15 +287,6 @@ describe('executeTableFillRun', () => {
             },
           ])
         );
-        await callbacks.onTransportEnd?.({
-          type: 'transport_end',
-          id: 'stream-end',
-          timestamp: 3,
-          conversation_id: 'conversation-1',
-          turn_id: 'turn-1',
-          execution_id: 'execution-1',
-          reason: 'complete',
-        });
       }
     );
     const harness = createHarness(invoke);
@@ -296,7 +298,7 @@ describe('executeTableFillRun', () => {
       ['unit-0', 'first', 'replace'],
       ['unit-0', 'second', 'append'],
     ]);
-    expect(harness.settled).toEqual([{ completedSuccessfully: true, errorMessage: null }]);
+    expect(harness.settled).toEqual([{ errorMessage: null }]);
     expect(harness.lifecycle).toEqual([
       'execution:begin',
       'history:tail',
@@ -309,23 +311,21 @@ describe('executeTableFillRun', () => {
   });
 
   it('transport 正常结束但缺少 durable ack 时拒绝把任务结算为成功', async () => {
-    const invoke: ExecuteTableFillRunDependencies['invokeAssistant'] = async () => undefined;
+    const invoke: InvokeRun = async () => undefined;
     const harness = createHarness(invoke);
 
     await expect(executeTableFillRun(createInput(), harness.dependencies)).rejects.toThrow(
       'Table fill completed without a durable user input commit'
     );
-    expect(harness.settled).toEqual([{ completedSuccessfully: false, errorMessage: '处理失败' }]);
+    expect(harness.settled).toEqual([{ errorMessage: '处理失败' }]);
   });
 
-  it('本地写入失败时停止父 run，并在失败收口后释放 session', async () => {
-    let reachedParentOutput = false;
-    const invoke: ExecuteTableFillRunDependencies['invokeAssistant'] = async (
-      _params,
-      callbacks
-    ) => {
+  it('本地写入失败时取消后台运行，后续结果不再写入，并在失败收口后释放 session', async () => {
+    const invoke: InvokeRun = async (_params, callbacks) => {
       await callbacks.onSubRunTrace?.(createWriteTrace('subrun-0', 'cannot write', 'replace'));
-      reachedParentOutput = true;
+      await callbacks.onSubRunTrace?.(createWriteTrace('subrun-1', 'late', 'replace'));
+      // 后台收口要等取消命令，期间连接仍开着。
+      await new Promise<void>(() => undefined);
     };
     const harness = createHarness(invoke, async () => {
       throw new Error('ProseMirror dispatch failed');
@@ -335,17 +335,18 @@ describe('executeTableFillRun', () => {
       'ProseMirror dispatch failed'
     );
 
-    expect(reachedParentOutput).toBe(false);
-    expect(harness.lifecycle.slice(-3)).toEqual([
+    expect(harness.writes.map(write => write.unitId)).toEqual(['unit-0']);
+    expect(harness.lifecycle.slice(-4)).toEqual([
+      'run:cancel',
       'session:flush',
       'session:end',
       'execution:settle',
     ]);
-    expect(harness.settled).toEqual([{ completedSuccessfully: false, errorMessage: '处理失败' }]);
+    expect(harness.settled).toEqual([{ errorMessage: '处理失败' }]);
   });
 
   it('父结果把没有写入 trace 的 unit 标成 completed 时拒绝继续', async () => {
-    const invoke: ExecuteTableFillRunDependencies['invokeAssistant'] = async (
+    const invoke: InvokeRun = async (
       _params,
       callbacks
     ) => {
@@ -362,18 +363,36 @@ describe('executeTableFillRun', () => {
     await expect(executeTableFillRun(createInput(), harness.dependencies)).rejects.toThrow(
       'completed unit did not write to table: unit-1'
     );
-    expect(harness.settled).toEqual([{ completedSuccessfully: false, errorMessage: '处理失败' }]);
+    expect(harness.lifecycle).toContain('run:cancel');
+    expect(harness.settled).toEqual([{ errorMessage: '处理失败' }]);
+  });
+
+  it('发送之前就退出时不发起后台运行', async () => {
+    const invoke = vi.fn<InvokeRun>(async () => undefined);
+    const harness = createHarness(invoke);
+    const dependencies: ExecuteTableFillRunDependencies = {
+      ...harness.dependencies,
+      requestSave: async () => { harness.readController()?.abort(); },
+    };
+
+    await expect(executeTableFillRun(createInput(), dependencies)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(invoke).not.toHaveBeenCalled();
+    expect(harness.lifecycle).not.toContain('run:cancel');
+    expect(harness.settled).toEqual([{ errorMessage: null }]);
   });
 
   it('用户取消后保留已完成写入并释放 session，不显示错误状态', async () => {
     let harness: WorkflowHarness;
-    const invoke: ExecuteTableFillRunDependencies['invokeAssistant'] = async (
+    const invoke: InvokeRun = async (
       _params,
       callbacks
     ) => {
       await callbacks.onSubRunTrace?.(createWriteTrace('subrun-0', 'written', 'replace'));
       harness.readController()?.abort();
-      await callbacks.onError?.(new DOMException('Aborted', 'AbortError'));
+      await callbacks.onSubRunTrace?.(createWriteTrace('subrun-1', 'late', 'replace'));
+      await new Promise<void>(() => undefined);
     };
     harness = createHarness(invoke);
 
@@ -382,11 +401,12 @@ describe('executeTableFillRun', () => {
     });
 
     expect(harness.writes.map(write => write.unitId)).toEqual(['unit-0']);
-    expect(harness.lifecycle.slice(-3)).toEqual([
+    expect(harness.lifecycle.slice(-4)).toEqual([
+      'run:cancel',
       'session:cancel',
       'session:end',
       'execution:settle',
     ]);
-    expect(harness.settled).toEqual([{ completedSuccessfully: false, errorMessage: null }]);
+    expect(harness.settled).toEqual([{ errorMessage: null }]);
   });
 });

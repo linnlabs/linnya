@@ -296,7 +296,7 @@ Backend 将锁定版本的 SDK 内联到入口和分块中。首次请求从随�
 Google 暂时锁定在自动长输出续传之前的版本，具体版本以 manifest 为准。
 上游 `4.0.95` 遇到 `CONTINUATION` 会在同一次模型调用中自动追加 HTTP 请求，
 包括流式调用。以 AI SDK Core `7.0.189` 对照 `4.0.94` 与 `4.0.133`，相同响应在旧版仅发一次请求，新版在 `maxRetries: 0`、`stepCountIs(1)` 下仍发两次。
-`maxOutputTokens` 随续请求原样发送，由服务端执行累计预算；降低它无法在客户端保证单次 HTTP 请求。Linnya 保持当前版本与单 attempt 单请求约定。
+`maxOutputTokens` 随续请求原样发送，由服务端执行累计预算；降低它无法在客户端保证单次 HTTP 请求。`4.0.147` 的源码仍是如此。Linnya 保持当前版本与单 attempt 单请求约定。
 重新评估升级时，需同时验证逐请求用量、取消第二次请求时已输出片段的收口，以及流提前结束时已有的 `provider_stream_interrupted` 投影。
 
 xAI 只使用正式 Responses factory，不依赖上游已删除的 Chat Completions API。

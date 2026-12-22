@@ -192,7 +192,7 @@ app/layout/
 侧边栏项目入口通过 `orchestration/openProjectWorkspaceFromSidebar.ts` 组织“导航提交 → 项目领域投影 → 新草稿 → 文件树加载”。跨项目时禁止在调用 `workspaceNavigation.openWorkspace` 前直接改写 `navigationScope`，否则导航会误判为同一 scope，并把上一个项目的活动文档带入新项目。
 
 侧栏删除由 `orchestration/projectDeletion.ts` 统一组织 Desktop 删除成功与外部删除通知后的收尾。
-删除当前项目先停用其已失效的文档会话，再通过正式导航进入无项目草稿、清空项目树和历史展开意图；
+删除当前项目时先排入停用其已失效的文档会话，同时登记离开，再通过正式导航进入无项目草稿、清空项目树和历史展开意图。等待期间用户点了别处就停在那里，只把仍指向已删项目的范围、对话和返回位置换成无项目的草稿；
 不能通过项目 store 直接切 scope。删除失败不提前清理界面，删除其他项目不改变当前导航。
 
 domain 内部需要导航时，调用 `apps/renderer/shared/ports/workspaceNavigationPort.ts`。domain 不能 import `app/layout`，也不能直接调用 `layoutStore`。
@@ -220,10 +220,11 @@ slides/canvas 这类可安装插件应在自己的包内生产业务引用和 AI
 `orchestration/workspaceDocumentExport.ts` 是“把对话源 Markdown 另存为工作区 Markdown 文档”的 app-level 编排入口。它负责：
 
 - 根据 workspace 当前选择推导新文档父目录；
-- 调用 workspace tree 创建文档并标记 New；
-- 通过 workspace navigation 打开新文档；
-- 通过 Markdown document editor runtime 取得 Tiptap 实例并写入 HTML；
-- 标记 dirty 并触发 file-manager 保存。
+- 调用 workspace tree 带着正文与引用来源一次建好文档，并标记 New；
+- 一并传回答所属的对话编号，后端据此收下图片并把不合格的块按原文留下，并把后端回报的“没能带入的图片张数”交还 conversation domain 显示；图片规则见 [Markdown 图片](../../../../src/domains/markdown/features/image-content/README.md#回答另存为文档的图片规则)；
+- 建好之后通过 workspace navigation 打开。打开被后一次点击接管或失败，都不影响“已保存”。
+
+正文不经过编辑器写入：先建空文档再写，用户中途点别的文档就会留下一份空文档。
 
 conversation domain 只能通过 `workspaceDocumentExportPort` 表达导出意图，不能直接 import workspace store、file-manager 或 document runtime。
 
@@ -259,6 +260,10 @@ Workspace Mutation Bus 的完整契约、发布规则和插件接入规范见 [W
 - Sheet：先由 file-manager handler 准备 pending open context，再挂 `SheetCanvas`；
 - 每次打开文档都有 AbortController，旧 intent 不能继续写入新 surface；
 - 普通打开和文档内跳转共用同一个打开流程。挂载期间由 `documentOpening` 禁用文档区输入，标签只同步已完成的打开。等待超时、读取失败或保留文档区的导航取消打开时，恢复上次成功的布局和项目，重新激活已经关闭的旧会话。连续点击时，最后一次打开继承同一个恢复点。离开文档区的导航直接接管布局；
+- 连续点击以最后一次为准。换文档、换项目和进入整页都要先保存旧文档，等待期间登记为同一份导航凭据，后一次点击会接管它：旧文档还没开始关闭就保留会话继续编辑，后点的内容不等保存；已经开始关闭则先恢复旧文档。被接管的导航不再切换界面、加载对话或新建草稿。关闭文件不算去别处，不会被同项目的后续点击取消；
+- 调用方不在导航前自行保存或停用文档。导航端口上切换界面的动作（`open*`、`returnToWorkspace`）返回是否真的到达：被后一次点击接管时为 `false`，失败时抛错。`await` 之后还要改选区、侧栏、对话、草稿，或向编辑器写内容的调用方，收到 `false` 必须停止；
+- 与切换画面同时生效的改动（例如新草稿）经 `enterWorkspace` 的 `onEnter` 执行：排在进入之前，被接管时已经清掉原对话；排在载入文档之后，会先闪出旧对话；
+- 被接管时，还在排队的保存轮到后直接跳过，正在进行的保存照常完成；最后一次有效离开总会保存；
 - 折叠右 pane 只改变 `visible/occupied`，不关闭文档；
 - 同一 navigation scope 内遵循“点哪哪出/换”：主区是对话时点击文档会打开/切换右侧文档 pane；主区是文档时点击对话会打开/切换右侧对话 pane；点击与主区同类内容只切主区，不影响右 pane；
 - 跨 navigation scope 点击对话或文档时，必须关闭当前右 pane，避免一个工作台同时展示两个项目的上下文；
@@ -309,6 +314,8 @@ surface 或 DOM；返回行为仍归 `ConversationHost` 的精确消息锚点导
 点开文档或对话时同样按这条判断落点（`functions/workspacePaneNavigationPlan.ts`）：按原规则该进右 pane、但右 pane 当前放不下时，点开的内容改进主 pane，原来在主 pane 的内容退到右 pane（暂不占位，窗口变宽后自动出现），效果与顶栏“交换位置”相同。不替用户收起左侧栏：左栏收放归用户，而且左栏收起后窗口仍可能放不下两栏。判断用的舞台宽度与 Header 共用 `resolveWorkspaceStageAvailableWidth`：舞台没挂载（从项目概览等整页点文件）时按窗口宽减左栏占位估算。
 
 几何计算优先使用 `WorkspaceStage` 的 `ResizeObserver` 实测宽度。侧栏展开、收起和拖拽过程中，Header 与内容 pane 必须逐帧消费这一个测量结果，不能分别使用目标 sidebar 宽度推算；左侧栏过渡期间由 `.content-area` 的 `margin-left` 提供唯一过渡源，右栏外框与 Header 不叠加二次宽度过渡。
+
+主 pane 的标题栏左缘跟着实测的侧栏宽度走，走到左侧按钮和更新入口右边就停住，收起和展开途中都不盖住入口。侧栏的目标宽度只作为这段让位的上限：展开后入口收在侧栏以内，不能把主 pane 推离侧栏。它不参与位置推算，规则在 `computeHeaderPaneGeometry`。
 
 `DocumentPane` 拥有文档窗格底部这块区域。Markdown 居中命令条与右下底栏（收起后的格式胶囊、字数）同贴底边；任一底部常驻控件显示时，`DocumentPane` 实测两者中的最大高度，在 `.document-pane__body` 上给出 `--document-pane-bottom-reserve`（贴底距离 + 底栏实测高度 + 间隔）。其它悬浮在窗格底部的条（如编辑器的文档级修订工具条、“回到来源”）至少离底这么多，叠在底栏上方，不能各自写死离底距离而互相遮挡按钮；不在文档窗格里时这个变量不存在，按各自默认距离。
 

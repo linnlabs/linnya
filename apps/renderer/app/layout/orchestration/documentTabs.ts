@@ -5,8 +5,8 @@ import {
   closeDocumentTabsToRight,
   closeOtherDocumentTabs,
   cycleRecentDocumentTab,
+  lastClosedDocumentTab,
   openDocumentTab,
-  popClosedDocumentTab,
   removeDocumentTabs,
   useDocumentTabsStore,
   type DocumentTab,
@@ -22,7 +22,7 @@ import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPo
  * 点标签、关标签、重新打开都回到正式文档导航，不另走一条打开链。
  */
 
-function openTab(tab: DocumentTab): Promise<void> {
+function openTab(tab: DocumentTab): Promise<boolean> {
   return getWorkspaceNavigationPort().openDocument({
     documentId: tab.id,
     type: tab.type,
@@ -43,10 +43,7 @@ async function applyCloseResult(projectId: string, result: DocumentTabsCloseResu
   const layout = useLayoutStore();
   try {
     if (result.nextActive) {
-      await openTab(result.nextActive);
-      // 导航被后一次点击接管时也会正常返回，不能把取消当成切换成功。
-      const active = layout.state.activeDocument;
-      if (layout.documentOpening || active?.projectId !== projectId || active.id !== result.nextActive.id) return;
+      if (!await openTab(result.nextActive)) return;
     } else if (layout.state.activeDocument?.projectId === projectId) {
       await getWorkspaceNavigationPort().closeWorkspaceDocument();
     }
@@ -64,8 +61,8 @@ function readState(projectId: string): DocumentTabsState {
   return useDocumentTabsStore().stateFor(projectId);
 }
 
-export function activateDocumentTab(tab: DocumentTab): Promise<void> {
-  return openTab(tab);
+export async function activateDocumentTab(tab: DocumentTab): Promise<void> {
+  await openTab(tab);
 }
 
 export function closeDocumentTabIds(projectId: string, ids: readonly string[]): Promise<void> {
@@ -82,11 +79,9 @@ export function closeDocumentTabIdsToRight(projectId: string, id: string): Promi
 }
 
 export async function reopenClosedDocumentTab(projectId: string): Promise<void> {
-  const { state, tab } = popClosedDocumentTab(readState(projectId));
-  const store = useDocumentTabsStore();
-  store.update(projectId, () => state);
-  if (!tab) return;
-  await openTab(tab);
+  // 真正打开以后由标签同步移出关闭记录；被后续点击接管或打开失败时记录还在，可以再试。
+  const tab = lastClosedDocumentTab(readState(projectId));
+  if (tab) await openTab(tab);
 }
 
 export async function cycleDocumentTab(projectId: string, offset: 1 | -1): Promise<void> {

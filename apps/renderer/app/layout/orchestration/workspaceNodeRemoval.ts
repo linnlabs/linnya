@@ -77,14 +77,14 @@ export async function openWorkspacePage(node: PageSelectionNode): Promise<void> 
     throw new Error(`[workspaceNodeRemoval] page type is unavailable: ${node.type}`);
   }
 
-  await getWorkspaceNavigationPort().openDocument({
+  const opened = await getWorkspaceNavigationPort().openDocument({
     documentId: node.id,
     type: availability.documentType.activeDocumentType,
     projectId: node.projectId,
     displayName: node.name,
     parentId: node.parentId,
   });
-  useWorkspaceSelectionStore().selectSingle(node.id);
+  if (opened) useWorkspaceSelectionStore().selectSingle(node.id);
 }
 
 export async function reconcilePageSelectionAfterRemoval(input: {
@@ -102,14 +102,14 @@ export async function reconcilePageSelectionAfterRemoval(input: {
   // 整页上没有打开的文档。删除或移走文件只更新标签，不能替用户打开相邻文件、离开当前页面。
   if (layoutStore.state.scene.kind !== 'workspace') return;
   if (nextTab && layoutStore.state.sidebarMode === 'files') {
-    await getWorkspaceNavigationPort().openDocument({
+    const opened = await getWorkspaceNavigationPort().openDocument({
       documentId: nextTab.id,
       type: nextTab.type,
       projectId: nextTab.projectId,
       displayName: nextTab.displayName,
       parentId: nextTab.parentId,
     });
-    useWorkspaceSelectionStore().selectSingle(nextTab.id);
+    if (opened) useWorkspaceSelectionStore().selectSingle(nextTab.id);
     return;
   }
   if (layoutStore.state.sidebarMode !== 'files') {

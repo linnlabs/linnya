@@ -56,25 +56,32 @@ BlockHistory/
     - 共享样式与视觉结构；
     - 避免在历史视图中引入图片、音频等复杂块带来的交互和 schema 负担。
 
-- **单例 Store，跨组件共享**
-  - `runtime.ts` 的 `useBlockHistory` 与状态入口 `useBlockHistoryState` 保留 Renderer 单例：
-    - 菜单 Provider、`BlockView`、`History*` 组件都读写同一份状态；
+- **单例 Store，按文档和段落隔离**
+  - 前端状态先按文档 ID 分份，再按段落 ID 保存，不把不同文档拼成一个全局段落键：
+    - 两篇文档（复制文档或从同一份内容导入）含有相同段落 ID 时，各自的版本列表、加载中与已加载为空、历史面板和选中版本互不影响；
+    - 读取和写入统一走 `store` 方法并显式传 `(documentNodeId, blockId)`，调用方不各自拼接字符串键；
+    - 异步读取结果写回发起请求时携带的文档，切到另一篇文档后才返回也不会写进另一篇；
+    - `runtime.ts` 的 `useBlockHistory` 与状态入口 `useBlockHistoryState` 保留 Renderer 单例；菜单 Provider、`BlockView`、`History*` 组件都读写同一份状态；
     - 视图状态只有 `none` 和 `side-by-side`；`setViewMode / selectVersion` 更新后，面板和时间轴同步响应。
 
 ## 数据流与 IPC 交互
 
 - **前端 Store：`useBlockHistoryStore.ts`**
-  - 状态：
-    - `versionsByBlock: Record<string, BlockVersion[]>`
-    - `uiStateByBlock: Record<string, BlockHistoryUiState>`
+  - 状态按文档 ID 分份，文档内再按段落 ID 保存：
+    - `versionsByDocument: Record<string, Record<string, BlockVersion[]>>`
+    - `uiStateByDocument: Record<string, Record<string, BlockHistoryUiState>>`
+  - `readModel.ts` 的版本摘要和历史模式块列表也只读取当前文档那一份；`useBlockHistoryUi`、`History*`、块菜单和 `BlockChromeHost` 从现有文档来源（`fileStore.currentFilePath`、编排入参或 `documentNodeId` prop）取得当前文档 ID，和段落 ID 一起传给 store。
   - 公开入口 `runtime.ts` 装配状态和异步命令；store 不加载 Gateway、不反向调用编排。删除后的邻居选择在 `functions/projectBlockHistoryAfterDeletion.ts` 计算，再通过同步 action 提交。
   - 读模型、视图和编排静态引用同一份 `runtime.ts`，随编辑器分块加载。第一次调用 `useBlockHistory` 时才通过 `createBlockHistoryGateway` 绑定 Preload，注入自有 store 的编排可在没有 Electron 的环境运行。
+  - 文档会话关闭时由 `closeMarkdownDocumentSession` 调用 `clearDocumentBlockHistory(documentId)` 释放该文档这一份内存状态，避免状态随打开过的文档一直累积。
 - 关键方法：
-    - `loadBlockHistory(documentNodeId, blockId)`：从后端加载指定块的版本列表。
-    - `createVersion(params)`：为当前 `RootBlock` 内容创建新版本（手动 / AI / 恢复）。
-    - `restoreVersion(documentNodeId, blockId, versionId)`：请求后端基于某个版本恢复，并刷新本地列表。
-    - `deleteVersion(versionId)`：删除指定版本，并在本地状态中维护选中版本的回退逻辑。
-    - `setViewMode / selectVersion / isInHistoryMode`：驱动 UI 层的历史模式与选中版本。
+    - `loadBlockHistory(documentNodeId, blockId)`：从后端加载指定文档、指定块的版本列表；加载中和结果都按文档与段落分别记录。
+    - `hasVersions(documentNodeId, blockId)`：判断该文档段落是否已经成功读取过（空数组也算已知）。
+    - `createVersion(params)`：为指定文档的 `RootBlock` 内容创建新版本（手动 / AI / 恢复），前插到该文档段落已读到的列表；列表还没读过或文档已关闭时不写入，下次读取时一并得到。
+    - `restoreVersion(documentNodeId, blockId, versionId)`：请求后端基于某个版本恢复，并刷新该文档段落的本地列表。
+    - `deleteVersion(versionId)`：删除指定版本，并在所属文档段落的本地状态中维护选中版本的回退逻辑。
+    - `setViewMode / selectVersion / isInHistoryMode / exitHistoryMode`：按文档和段落驱动 UI 层的历史模式与选中版本。
+    - `clearDocumentBlockHistory(documentNodeId)`：清理一篇文档的全部块历史状态。
 - **Feature orchestration**
   - `ensureBlockHistoryLoadedForRootBlockId(documentNodeId, blockId)` 预取指定块的版本列表，按钮从列表派生摘要。只有成功读取后才记为已知，失败允许再次进入。
   - `createBlockHistoryActions` 在共享运行时内按文档和块合并尚未完成的列表读取，包括等待中的请求。最多同时读取 8 个块，给保存和其他交互留出 RPC 容量。只有历史列表读取参与排队，写操作不经过这条队列。
@@ -199,5 +206,5 @@ Host 不直接理解版本恢复规则：
   - 点击即可直接进入历史视图，无需打开菜单
 
 - **开发调试**
-  - 可以在 `useBlockHistory` 中临时打印 `versionsByBlock` 与 `uiStateByBlock` 观察状态流转。
+  - 可以在 `useBlockHistory` 中临时打印 `versionsByDocument` 与 `uiStateByDocument` 观察状态流转。
   - 配合 `apps/renderer/docs/AI-REVISION&TRACK-CHANGES-V3.md` 理解整体「修订 + 历史」系统的分层与演进方向。

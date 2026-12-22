@@ -15,6 +15,7 @@ export {
 export { buildMarkdownPendingCitationMetadata } from './orchestration/buildMarkdownPendingCitationMetadata';
 export {
   buildMarkdownDocumentFromText,
+  createMarkdownTextDocumentBuilder,
   markdownTextDocumentBuilder,
   type MarkdownTextDocumentBuilder,
 } from './orchestration/buildMarkdownDocumentFromText';
@@ -25,5 +26,10 @@ export { prepareMarkdownFileWrite, projectMarkdownFileEditText } from './orchest
 export type { MarkdownFileWriteSnapshot } from './definitions/markdownFileWriteSnapshot';
 export { MarkdownFileWriteConflictError } from './definitions/markdownDocumentWrite';
 export { prepareMarkdownImageInput, type ResolveMarkdownImageSource } from './orchestration/prepareMarkdownImageInput';
+
+export {
+  buildMarkdownDocumentFromAnswer,
+  type AdmitAvailableMarkdownImage,
+} from './orchestration/buildMarkdownDocumentFromAnswer';
 
 export { prepareMarkdownDocumentReferences } from './orchestration/prepareMarkdownDocumentReferences';

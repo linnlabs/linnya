@@ -2,10 +2,12 @@ import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import {
+  createTableRow,
   formatGridWriteFailure,
   recordTableUndoStep,
   submitNewColumns,
   type BaseGridAddColumnRequest,
+  type BaseGridColumn,
   type BaseGridNewColumnPlacement,
   type BaseGridNewColumnSubmitPayload,
   type BaseGridTableSource,
@@ -14,12 +16,14 @@ import {
 import type { BaseCommandReceipt } from '../../../shared/definitions/view';
 import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
 import type { BaseTaskColumnType } from '../../../shared/definitions/taskColumns';
-import { appendTableRow, countTableRows, readRelationTables } from '../rowWindowTransport';
+import { countTableRows, readRelationTables } from '../rowWindowTransport';
 
 export function useTableStructure(
   current: () => BaseGridTableSource,
   translate: GridTranslateFn,
-  onColumnCreated?: (columnId: string) => void
+  columns: () => readonly BaseGridColumn[],
+  onColumnCreated?: (columnId: string) => void,
+  onOpenRowDetail?: (rowId: string) => void
 ) {
   const open = ref(false),
     busy = ref(false),
@@ -123,16 +127,16 @@ export function useTableStructure(
     }
   }
   function addRow() {
-    const { containerId } = current();
-    return submit(async () => {
-      const receipt = await appendTableRow(containerId);
-      if (receipt.ok)
-        recordTableUndoStep(containerId, {
-          kind: 'addRows',
-          rows: [{ ...receipt.result, baseVersion: 0 }],
-        });
-      return receipt;
-    });
+    const table = current();
+    return submit(() =>
+      createTableRow({
+        table,
+        columns: columns(),
+        place: 'end',
+        translate,
+        openRowDetail: onOpenRowDetail,
+      })
+    );
   }
   async function addColumn(payload: BaseGridNewColumnSubmitPayload) {
     const { source, containerId } = current();

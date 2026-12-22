@@ -326,7 +326,7 @@ cancel response 明确区分两种结果：
 2. 依赖已中止的 SSE 恰好送达终态
 3. 用 transport 状态代替 durable truth
 
-工具终态由 ToolNode 在抛出 `AbortError` **之前**结算（[INV-25](./00-invariants.md#inv-25--工具-batch-必须完整结算)）。陈旧 live loading 由 window dominance 压过（[06 §3.3](./06-read-model.md)）。
+工具终态由 ToolNode 在抛出 `AbortError` **之前**结算（[INV-25](./00-invariants.md#inv-25--工具-batch-必须完整结算)），取消与失败的区分见 [09 §4.1](./09-tools.md)。陈旧 live loading 由 window dominance 压过（[06 §3.3](./06-read-model.md)）。
 
 ---
 
@@ -338,11 +338,28 @@ cancel response 明确区分两种结果：
 |---|---|
 | 正文聊天 | `features/interactive-run/` |
 | 编辑器批注 | `features/annotation-run/store/annotationRunExecutionStore.ts` |
-| application contributed use case | `store/executionState.ts`（**正文禁止写入**） |
+| 表格 AI 填写 | 后台运行在 `features/interactive-run/`；写入权在 Editor `table-ai-mode` 与 `table-fill-write` 的会话 |
+| 插件发起的对话子运行、历史隔离运行 | `features/interactive-run/`，没有另外的执行态 |
 
 Conversation 宿主只通过**窄 contract** 聚合展示与取消能力。任何 feature 编排不得直接改写另一个 feature 的 store 内部状态。
 
-`store/executionState.ts` 只为尚未迁移的 application use case 保留，**不拥有** conversation foreground run，也不保存 HITL 状态。
+`store/executionState.ts` 只保存不属于任何一次运行的错误提示（例如发送前校验），不保存运行状态，也不提供取消。
+
+写入对话的批注（默认）、表格 AI 填写、插件发起的子运行和历史隔离运行，在 Host 侧都是该对话的前台运行，只有一条取消路径：按运行编号调用 `cancelInteractiveRun`。发起方用 `cancelInteractiveRunStartedBy` 只停自己那一次；它与输入区停止同时发生时合并成一条取消命令。非正文入口统一经 `services/orchestration/invokeForegroundRun.ts` 登记、收尾，不直接断开连接来“取消”。
+
+批注和表格填写还会写回编辑器，所以两件事分开持有：
+
+- **后台运行**的登记、取消和断线对账使用 `features/interactive-run/` 的公开动作，与正文同一条路。只断开本地连接停不下后台：旧的一次会继续请求模型并写进对话，还会占住前台位置，让新的一次被 Host 拒绝。
+- **能否写回编辑器**由各自的 owner 持有（批注是 `annotationRunExecutionStore`，表格见 [Table Fill Workflow](../../apps/renderer/app/workflows/table-fill/README.md)），停止或换新一次时立即收回，不等后台收口。
+
+| 场景 | 批注运行怎样处理 |
+|---|---|
+| 换新一次（含旧的属于另一个对话） | 先按运行编号取消旧的并等它收口，再开始新的；取消失败则保留旧的身份、报错，不开始新的一次 |
+| 用户点停止 | 走前台运行取消；运行编号还没到时保持连接等它，不先断开 |
+| 关闭文档或切走 | 编辑器销毁后不再写回；运行按 §1 继续，结果留在对话里，可在对话中停止 |
+| 删除对话 | Host 先停下全部运行，再由前端丢弃本地状态、断开连接 |
+
+对话里正在进行的是正文回复时，批注不取消它，本次批注报错结束。
 
 Annotation 的 `persistToConversation=false` 必须显式发送 `persist=false`：不物化会话、不注入消息投影端口、不等待 ack（[02 §7.2](./02-event-pipeline.md)）。
 

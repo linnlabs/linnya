@@ -13,6 +13,7 @@ import type {
   TranscriptionOutput,
   TranscriptionParams,
 } from '../definitions/transcriptionPort';
+import { TranscriptionProviderError } from '../definitions/transcriptionErrors';
 import { Logger } from '@shared/logger';
 import { parseOpenAiTranscriptionResponse } from '../functions/parseOpenAiTranscriptionResponse';
 
@@ -42,7 +43,10 @@ export class WhisperAdapter implements ASRAdapter {
     filename: string,
     params: TranscriptionParams
   ): Promise<TranscriptionOutput> {
-    logger.info(`[WhisperAdapter] 开始转录: filename=${filename}, model=${this.config.route.endpoint_model_id}`);
+    logger.info('[WhisperAdapter] 开始转录', {
+      modelId: this.config.route.endpoint_model_id,
+      bytes: audioData.length,
+    });
 
     // 构建 FormData
     const formData = new FormData();
@@ -72,8 +76,6 @@ export class WhisperAdapter implements ASRAdapter {
     const baseUrl = `${this.config.route.base_url}/`;
     const url = new URL('audio/transcriptions', baseUrl).toString();
 
-    console.debug(`[WhisperAdapter] 调用 API: ${url}`);
-
     // 发送请求
     const response = await fetch(url, {
       method: 'POST',
@@ -86,8 +88,9 @@ export class WhisperAdapter implements ASRAdapter {
     if (!response.ok) {
       const errorText = await response.text();
       logger.error(`Whisper API 请求失败: status=${response.status}, bodyBytes=${errorText.length}`);
-      throw new Error(
-        `Whisper API 请求失败: ${response.status} ${response.statusText}`
+      throw new TranscriptionProviderError(
+        `Whisper API 请求失败: ${response.status} ${response.statusText}`,
+        response.status
       );
     }
 

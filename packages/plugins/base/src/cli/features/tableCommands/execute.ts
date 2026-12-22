@@ -84,7 +84,7 @@ export async function executeBaseCommand(
       project,
       false,
       undefined,
-      recorder && (records => reviewedRecordPort(database, records, recorder))
+      recorder && (records => reviewedRecordPort(database, projectId, records, recorder))
     );
   context.signal.throwIfAborted();
   const cli = { db, project: projectId, conversationId: context.conversationId };
@@ -263,6 +263,10 @@ export async function executeBaseCommand(
         ? rowsFor(db, projectId).access.records.duplicateField
         : undefined
     );
+    if (receipt.ok && 'column' in receipt.result) {
+      // 改型后的列投影只供界面的编辑列对话框接着编辑；命令行要看列定义读整张表的结构。
+      return { ok: true as const, result: { ...receipt.result, column: undefined } };
+    }
     if (receipt.ok && 'unclaimableOptionIds' in receipt.result && receipt.result.options) {
       const {options,unclaimableOptionIds}=receipt.result;
       return {ok:true as const,result:{...receipt.result,options:toTaskOptions(options,unclaimableOptionIds)}};

@@ -23,7 +23,10 @@ capability、写安全 outbound diagnostics，并把结果投影为 Provider-neu
 - Provider 调用失败（用户取消除外）时写一条诊断日志：安全分类，加上 Provider 拒绝（HTTP ≥ 400）时
   `@linnlabs/linnkit-provider-ai-sdk` 脱敏限长的说明 `provider_error_excerpt`，与文字推理同一规则。
   说明可能回显请求原文，所以只进日志，不进诊断快照、失败合同和界面；
-- 把 SDK/transport 错误收敛为稳定 Image Generation failure。
+- 把 SDK/transport 错误收敛为稳定 Image Generation failure；
+- 按请求的用途记用量。业务使用 `createMeteredImageGenerationPort(db)`，一次请求多张图只记一次，没有
+  token 用量时计入未计价次数。结算规则见 [Token Accounting](../token-accounting/README.md)，
+  `createImageGenerationPort` 只在本目录创建。
 
 不负责：
 

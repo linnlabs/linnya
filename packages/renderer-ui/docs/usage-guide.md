@@ -44,6 +44,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 |---|---|---|
 | 单个按钮 | `@linnya/renderer-ui` 的 `BaseButton` | 页面入口、工具栏、表单内的任意按钮；用 variant 表达层级，size 与同行输入框对齐。 |
 | 纯图标按钮 | `@linnya/renderer-ui` 的 `IconButton` | 关闭、更多、刷新、复制、行内删除等没有文字的操作；`label` 必填，size 决定外框与图标尺寸。 |
+| 行内文字按钮 | `@linnya/renderer-ui` 的 `LinkButton` | 一段文字本身就是操作入口（文件名、返回上级、清理、展开全部、外链等）；无边距无底色、字体随外层，支持截断与行首/行尾图标。 |
 | 加载占位 | `@linnya/renderer-ui` 的 `SkeletonRows`、`Skeleton`、`SkeletonBlock` | 结构已知的列表、卡片、消息加载时的骨架；延迟出现、自带读屏状态，形状与真实布局一致。 |
 | 主/次操作按钮组 | `@linnya/renderer-ui` 的 `ActionButtons` | 弹窗、表单、卡片底部的确认/取消按钮；主操作支持 default、danger、accent 三种严格视觉语义和胶囊形态。 |
 | 单行输入 | `@linnya/renderer-ui` 的 `CustomTextInput` | 标准文本输入；支持两档尺寸、无边框模式、提交式更新和使用共享图标的可清除搜索。 |
@@ -82,11 +83,11 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 
 | 组件家族 | 公开入口 | 可识别的绕行写法 | 合法原生或业务自管用法 | 检查与门禁 |
 |---|---|---|---|---|
-| 按钮与动作组 | `BaseButton`、`IconButton`（配合 `resolveIconButtonElement`）、`ActionButtons`、`ScrollToBottomButton` | 在普通操作按钮、纯图标按钮或弹窗确认组上手写 `<button>` 并自配 hover/圆角/禁用样式 | 整行或整块无按钮视觉的可交互热区（任务行、折叠行、标签页本体、表格结构热区），须满足焦点环与键盘可达 | 候选清单统计全仓及新增 `.vue` 的原生 `<button>` 与共享按钮成对计数及净增 |
+| 按钮与动作组 | `BaseButton`、`IconButton`（配合 `resolveIconButtonElement`）、`LinkButton`、`ActionButtons`、`ScrollToBottomButton` | 在普通操作按钮、纯图标按钮、行内文字按钮或弹窗确认组上手写 `<button>` 并自配 hover/圆角/下划线/禁用样式 | 表头整格、行号、页签、缩略图、下拉选项行、可拖动排序行、整块覆盖引导层、正文/画布上的浮胶囊（见“什么时候可以直接用原生 `<button>`”） | 候选清单统计全仓及新增 `.vue` 的原生 `<button>` 与共享按钮成对计数及净增 |
 | 工具条与紧凑控件 | `CommandBar`、`FloatingToolbar`、`ToolbarGroup`、`ToolbarButton`、`ToolbarColorButton`、`ToolbarColorSymbol`、`ToolbarMenuButton`、`containsWithControlledPopups` | 手写浮动格式条外壳、自绘组间 `1×16px` 分隔线或重复拼字色/背景色条按钮；在 `ToolbarButton` 里放向下箭头再自己 Teleport 一个 `CustomSelect` 拼下拉 | 编辑器选区保护（`mousedown` 策略）、画布坐标系锚点换算与业务命令分发归各自业务 owner | 组件边界门禁与样式刻度棘轮（`--shadow-command-bar`、间距与颜色 token） |
 | 单行与多行文本输入 | `CustomTextInput`、`InlineTextInput`、`SecretInput`、`CustomTextarea`、`CharacterCount`（辅助增高 `applyTextareaAutoResize`） | 手写文本 `<input>`、密码显隐框、就地重命名框或带边框 `<textarea>` 及监听高度计算 | `<input type="file">` 文件选择、`<input type="hidden">` 隐藏表单域、编辑器或特殊排版容器内确需裸 `<textarea>`（须复用 `applyTextareaAutoResize`） | 候选清单排除 `file`/`hidden` 后统计原生 `<input>` 与 `<textarea>` 净增及成对计数 |
 | 数值与布尔选择控件 | `CustomNumberInput`、`CustomSlider`、`CustomCheckbox`、`CustomRadio`、`Switch` | 手写数值步进框、`type="range"` 滑块轨道进度或用 `div` + `role="checkbox\|radio\|switch"` 拼开关 | 画布/图表内部连续拖拽手势（非表单受控数值）归各自交互内核 | 候选清单统计静态 `role="switch\|checkbox\|radio"` 与原生输入净增 |
-| 下拉菜单、列表与面板容器 | `CustomSelect`、`BaseDropdown`、`DropdownPanel`、`DropdownTransition`、`TextPopover`、`DROPDOWN_SURFACE_CLASSES`；编辑器光标建议菜单配合 [`SuggestionPopup`](../../../apps/renderer/domains/editor/shared/suggestion-popup/ui/SuggestionPopup.vue) | 模板里写原生 `<select>`；脚本里用 `document.createElement` + `setAttribute('role', 'listbox'\|'option'\|'menu'\|'menuitem')` 或 `.role = ...` 手写菜单；外壳重复叠加入场 `@keyframes`；给菜单另写 `<Transition>` 与 `transform-origin` | 非列表复杂业务表单放在 `BaseDropdown` + `DropdownPanel` 插槽内；ProseMirror 文档节点本体使用 `role="link"` 等非菜单语义 | **阻断**：`linnya-reuse/no-native-select`、`linnya-reuse/no-script-menu-roles`、`linnya-reuse/no-custom-menu-transition`；候选清单跟踪静态 `role="menu\|listbox\|option\|menuitem"` 与新增 `@keyframes` |
+| 下拉菜单、列表与面板容器 | `CustomSelect`、`BaseDropdown`、`DropdownPanel`、`DropdownTransition`、`TextPopover`、`DROPDOWN_SURFACE_CLASSES`；编辑器与对话输入框的光标建议菜单配合 [`SuggestionPopup`](../../../apps/renderer/shared/suggestion-popup/README.md) | 模板里写原生 `<select>`；脚本里用 `document.createElement` + `setAttribute('role', 'listbox'\|'option'\|'menu'\|'menuitem')` 或 `.role = ...` 手写菜单；外壳重复叠加入场 `@keyframes`；给菜单另写 `<Transition>` 与 `transform-origin` | 非列表复杂业务表单放在 `BaseDropdown` + `DropdownPanel` 插槽内；ProseMirror 文档节点本体使用 `role="link"` 等非菜单语义 | **阻断**：`linnya-reuse/no-native-select`、`linnya-reuse/no-script-menu-roles`、`linnya-reuse/no-custom-menu-transition`；候选清单跟踪静态 `role="menu\|listbox\|option\|menuitem"` 与新增 `@keyframes` |
 | 锚定浮层定位 | `useAnchoredPosition`、`createPointAnchor`、`anchoredMotionStyle` | 界面或插件导入 `tippy.js`、在组件库外导入 `@floating-ui/*`、直接调用底层 `computeAnchoredPosition`，用 `window.innerHeight` / `innerWidth` 手写翻转与收边，或量完按钮矩形自己拼 `position: fixed` 的坐标 | 仅两处例外允许直接用 `@floating-ui/dom`：带箭头的引用卡片（`ConversationCitationPopover.vue`，需 `arrow` 坐标）与 ProseMirror NodeView 文档引用预览（`positionDocumentReferencePreview.ts`，非 Vue setup 且需按帧读取 `size` 可用宽高） | **阻断**：`linnya-reuse/no-tippy-import`、`linnya-reuse/no-floating-ui-import`、`linnya-reuse/no-compute-anchored-position`、`linnya-reuse/no-manual-popup-position`（含模板版）；候选清单跟踪视口尺寸读取 |
 | 可编辑数据表格 | `DataGrid`（配合纯函数 `parseTabularText`） | 用 `<table>` 加逐格 `<input>` 手写可编辑表格，自行处理方向键与 Enter 跨格、解析从表格软件粘贴的制表符文本 | 只读数据表（项目概览、图表阅读里的表格）；编辑器表格块是 ProseMirror 节点，归编辑器 owner | 候选清单统计原生 `<input>` 净增；无专门阻断规则 |
 | 模态弹窗、确认框、面板与浮层栈 | `Modal`、`AlertDialog`、`ImagePreviewModal`（配合 `useImagePreviewSource`）、`DraggablePanel`、`useModalOverlay`、`useEscapeLayer`、`isModalOverlayOpen`、`rendererUiOverlayLayer` | 业务手写全屏遮罩、`Teleport` 到 `body` 后自管 `z-index`、自行监听 `document` 的 Escape / Tab 循环或 `@click.self` 关窗 | 保留自有全屏布局的设置窗通过 `useModalOverlay` 接入同一浮层栈；业务组件接收 `:title` prop（如 `<Modal title="...">`、`<AlertDialog :title="...">`）与 `<iframe title="...">` 属于合法标题属性 | 样式刻度棘轮限制裸大数 `z-index`；候选清单跟踪 `<Teleport>`、`role="dialog\|alertdialog"` 与全局按键/指针监听 |
@@ -98,7 +99,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 ### 阻断规则与候选清单命令
 
 1. **直接阻断的 ESLint 规则**（作用于 `apps/renderer/**` 与 `packages/plugins/*/src/renderer/**` 生产源码，测试夹具除外）：
-   - `linnya-reuse/no-tippy-import`：禁止导入 `tippy.js`（历史存量仅 `ConversationReferenceSuggestionExtension.ts` 1 个文件冻结在 `eslint-suppressions.json`）。
+   - `linnya-reuse/no-tippy-import`：禁止导入 `tippy.js`（存量 0）。
    - `linnya-reuse/no-floating-ui-import`：禁止在 `@linnya/renderer-ui` 之外导入 `@floating-ui/*`（仅豁免上述两处非标准锚定场景）。
    - `linnya-reuse/no-script-menu-roles`：禁止脚本通过 `setAttribute('role', ...)` 或 `.role = ...` 手写 `listbox`、`option`、`menu`、`menuitem`。
    - `linnya-reuse/no-compute-anchored-position`：禁止在 `@linnya/renderer-ui` 之外导入或调用底层 `computeAnchoredPosition`。
@@ -260,6 +261,59 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 - 自己写样式的图标按钮不用 `IconButton` 时，用 `data-linnya-tooltip="文字"` 替代原生 `title`，并同时提供 `aria-label`。
 - 模板 ref 拿到的是组件实例，原生按钮在 `element` 上；函数式 ref 用 `resolveIconButtonElement(el)` 取出。
 - 按钮放在会 hover / 选中的行里时，在行的操作容器上设置 `--linnya-ui-icon-button-hover-bg: var(--linnya-ui-icon-button-hover-bg-raised)`；不要覆盖 `.linnya-ui-icon-button*` 内部选择器。
+
+### LinkButton
+
+用于“文字本身就是按钮”、不需要独立底色和内边距的行内操作：表格里的文件名与对话标题、顶栏面包屑返回父级、详情里的“清理”和“展开全部”、返回列表、外链与加载更多。
+
+```vue
+<LinkButton underline="hover" @click="openFile">
+  <MiddleTruncateText :text="fileName" />
+</LinkButton>
+
+<LinkButton tone="secondary" underline="always" :disabled="clearing" @click="clear">
+  清理
+</LinkButton>
+
+<LinkButton tone="muted" :aria-expanded="expanded" @click="toggle">
+  {{ expanded ? '收起' : '展开全部' }}
+  <template #trailing><ChevronIcon :direction="expanded ? 'up' : 'down'" /></template>
+</LinkButton>
+
+<LinkButton tone="accent" underline="hover" @click="openHelp">
+  <template #icon><LinkIcon /></template>
+  获取 API Key
+</LinkButton>
+```
+
+- `tone`：`inherit`（默认，静止与悬停均继承外层颜色，适合由表格行控制悬停色的链接）、`secondary`（次级文字色，悬停提亮到主文字色）、`muted`（三级文字色，悬停提亮到主文字色）、`accent`（品牌强调色）。
+- `underline`：`none`（默认）、`hover`（悬停时给文字加下划线）、`always`（常显下划线）。下划线只画在文字上，不划在图标下面。
+- 字体、字号、行高与对齐全部继承外层；需要比外层更小或更粗时（如附注字号的“清理”或中等字重的返回按钮），在业务 class 上只写字号、字重、行高或外边距，不再重复写清零样式。
+- `icon` 与 `trailing` 插槽放行首和行尾的装饰性图标（已对辅助技术隐藏），并与文字居中对齐；文字在 `min-width: 0` / `max-width: 100%` 约束下自动省略截断（放 `<MiddleTruncateText>` 时按中间截断）。
+- 焦点环画在文字外侧，占四周各 4px。外层是表格单元、顶栏标题这类要裁切内容的容器时，用 `overflow: clip` 加 `overflow-clip-margin: var(--space-1)` 代替 `overflow: hidden`，否则焦点环会被切掉（这个属性不认两个变量相加的 `calc()`，会算成 0）。
+- 根节点是原生 `<button type="button">`，属性、事件与 `class` 都落在它上面；模板 ref 通过 `element` 取得原生元素；`disabled` 走原生语义（变淡、光标恢复默认、无悬停反应）。不要覆盖 `.linnya-ui-link-button*` 内部选择器。
+
+### 什么时候可以直接用原生 `<button>`
+
+只有控件的形状完全由所在结构决定、套用共享按钮反而要把它的全部样式覆盖掉时，才允许直接写原生 `<button>`：
+
+- **表头整格**：列头排序与列菜单触发区（如项目概览表头 `ProjectOverviewHeaderCell`），尺寸铺满整列并自带伸出列间距的命中区。
+- **行号与结构手柄**：表格行/列拖动手柄与插入条（如编辑器 `TableStructureChrome`）。
+- **页签**：带底线指示器或自定义布局的页面切换标签（如项目概览页签 `ProjectOverviewPageHeader`、侧栏项目页签 `SidebarProjectNav`）。
+- **缩略图与媒体卡**：图片、附件或主题插画的整块预览触发器（如对话图片附件画廊 `ConversationImageAttachmentGallery`、外观主题预览 `AppearanceTab`）。
+- **下拉里的选项行与可拖动排序的行**：自定义下拉面板或排序清单里的条目（如项目概览列设置 `ProjectOverviewColumnsPanel`、保存的筛选建议行 `ProjectSavedFiltersBar`）。
+- **整块覆盖的引导层**：覆盖整个输入区或空态表面的点击层（如未配置模型时的 `AiAssistantModelSetupOverlay`）。
+- **浮在正文或画布上的胶囊**：贴着正文或画布内容定位的轻量浮标（如文档引用返回胶囊 `DocumentReferenceReturnPill`、顶部更新提示胶囊 `UpdateEntry`）。
+
+使用原生 `<button>` 时必须同时满足五条条件：
+
+1. 显式声明 `type="button"`（表单提交按钮才写 `type="submit"`）。
+2. 有可访问名称（可见文字、`aria-label` 或 `aria-labelledby`）。
+3. `:focus-visible` 焦点环清晰可见（使用共享焦点 token，不能只换一点底色，也不能写 `outline: none` 消掉焦点）。
+4. 禁用态使用原生 `disabled` 属性，不只靠样式变灰或脚本拦截。
+5. 按钮内部不再嵌套另一个按钮或可交互控件。
+
+除以上结构性场景外，一律使用 `BaseButton`、`IconButton`、`LinkButton`、`NavListItem` 或 `ToolbarButton`。
 
 ### Skeleton
 

@@ -125,6 +125,7 @@ Renderer 业务代码由 Rollup 按依赖图和动态 import 分块；不要按 
 | Schemas package | `pnpm run test:schemas-package-gate` |
 | Provider catalog | `pnpm run test:provider-catalog-package-gate` |
 | Slides plugin | `pnpm --filter @plugin/slides typecheck` 与 `pnpm --filter @plugin/slides test` |
+| Base plugin | `pnpm --filter @plugin/base typecheck` 与 `pnpm --filter @plugin/base test` |
 | 全仓、Renderer 与插件集成测试的 TypeScript 基线 | `pnpm run guard:tsc-baseline` |
 | 代码边界与格式 | `pnpm run lint:code`、`pnpm run lint:style`、`git diff --check` |
 

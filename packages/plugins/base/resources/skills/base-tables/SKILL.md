@@ -52,5 +52,6 @@ metadata:
 - `structure column-format` 设置数字格式或文字换行，`structure column-display` 设置单选或状态列的外观。两者都保留单元格原值。
 - `structure column-unique TABLE FIELD 布局revision on|off` 设置本表的“不允许重复”。`read structure` 里 `unique: true` 表示已开。可选普通文字、数字、网址、电话、邮箱、日期和时刻。空值不占用，复制行时留空。`duplicate_values` 时用 `duplicates.count` 和 `samples` 找出重复行，请用户核对再开启。写入或恢复碰到 `unique_conflict` 时先看已有行 ID 和标题或 `conflicts` 的行列，别关闭约束绕过。CSV 先预检，确认可以跳过时用 `--skip-invalid`。
 - 按编号同步用 `write upsert TABLE --key 编号 --file conversation:/inputs/rows.json --idempotency-key 本次编号`，文件是一行格值或这样的数组。唯一列忽略首尾空白和全半角，区分大小写（邮箱除外），时刻比较同一瞬间。未开启唯一的列只允许普通文本，原文精确匹配。多条命中先核对 `rowIds`。CSV 预检和导入都加 `--match 编号`，导入的 `--key` 仍填幂等键。
+- 要知道每行什么时候建、谁最近改过，加系统列 `created_time`（创建时间）、`modified_time`（修改时间）、`modified_by`（修改人），不要自己建日期列手填。它们和 `autonumber`（自动编号）一样由系统写，已有行建列时就有值；写入和清空都会被拒绝，不能与其他类型互相转换，CSV 导入时跳过。找最近改过的行，按 `modified_time` 排序，或在视图的 `relativeDates` 里用它。
 - `csv preview` 核对表头映射，`csv import` 沿用同一选择。`write link-new` 一次建好目标行和关联。关联已有项目文档则用 `write set` 提交完整的关系值，目标使用文档 ID。一列要同时关联文档和记录（例如依据既有章纲又有人物卡）时，建列规格写 `anyTarget: true`，不要拆成两列：任务只能把一列绑定为依据。
 - 文件列（`file`）只记本机文件或文件夹在哪，不复制文件：值写绝对路径，多个用字符串数组，例如 `["/Users/me/合同/报价单.pdf"]`；相对路径和 `~` 开头的路径会被拒收。写进去的路径显示为“等你确认”，用户在这台电脑上确认后才去查文件在不在；Agent 不能打开这些文件，也读不到文件内容。项目里的文档用关系列，不要写成文件路径。

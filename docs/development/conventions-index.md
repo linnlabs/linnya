@@ -76,13 +76,14 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 在真实 Desktop 里验界面 | Desktop 探针 `pnpm -s probe` | [Desktop 探针](../../scripts/development/features/desktop-probe/README.md) |
 | 判断渲染端操作系统（macOS / Windows、文件管理器名称） | `@/shared/utils/platform`：`isMacPlatform`、`isWindowsPlatform`、`resolveFileManagerPlatform` | [Renderer Shared Utils](../../apps/renderer/shared/utils/README.md#操作系统平台判断sharedutilsplatform) |
 | 记录 Renderer 性能采样、标记或声明预算 | `window.__LINNYA_PERF__`、`formatPerfMarkName`、`HOST_PERF_BUDGETS`、`@plugin/renderer/perfObservability` | [Renderer 统一性能观测层](../../apps/renderer/shared/observability/README.md) |
-| 同一文档刷新或保存重装后接续光标、焦点和进行中的写作 | 文档会话 `loadBaseline` 的 `isReload` 上下文与加载器 `prepareState`；`prepareEditorStateForDocumentReload` | [Editor AI 写作](../../apps/renderer/domains/editor/README.md#ai-写作)、[Markdown 文档会话](../../apps/renderer/domains/editor/features/document-session/README.md) |
+| 把别处更新的正文落到已打开的文档，保留撤销历史、光标和进行中的写作 | Editor 域 `functions/alignEditorDocument.ts`；事务标记 `markRemoteDocumentTransaction` | [Editor AI 写作](../../apps/renderer/domains/editor/README.md#ai-写作)、[Markdown 文档会话](../../apps/renderer/domains/editor/features/document-session/README.md#正文在别处更新时) |
 
 ## 6. 数据与存储
 
 | 要做什么 | 已有机制 | 先读 |
 | --- | --- | --- |
 | 项目文档树与 `workspace:/` 路径 | Workspace VFS | [Workspace VFS](../../src/features/workspace/vfs/README.md) |
+| 给文档、文件夹取名，或做让用户填名称的界面 | `normalizeWorkspaceNodeName`：路径分隔符换成“-”，“.”和“..”等于没有名称 | [节点名称](../../src/features/workspace/README.md#节点名称) |
 | 写入成功后让界面刷新 | Workspace Mutation Bus | [Workspace Mutation Bus](../workspace-mutation-bus.md) |
 | 新建、删除项目 | 项目生命周期 | [Projects](../../src/domains/projects/README.md) |
 | 存资产字节、对话过程文件 | Assets、conversation-files | [Assets](../../src/domains/assets/README.md)、[Conversation files](../../src/domains/conversation-files/README.md) |
@@ -93,7 +94,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 
 | 要做什么 | 已有机制 | 先读 |
 | --- | --- | --- |
-| 需要调用 AI | 先区分一次性调用、Agent 运行与专用模型能力 | [AI 调用规范](./ai-calls.md) |
+| 需要调用 AI | 先区分 Agent 运行、一次性调用、后台任务的文字请求与专用模型能力 | [AI 调用规范](./ai-calls.md) |
 | 新增或修改 Agent：prompt、工具白名单、step policy | Agent Registry | [Agent Registry](../../src/app-hosts/linnya/agent-registry/README.md) |
 | 模型目录、端点、凭据引用 | Model Catalog、`CredentialReference` | [Model Catalog](../../src/domains/model-catalog/README.md) |
 | Provider 请求、流、usage | Model Inference、inference adapter | [Model Inference](../../src/domains/model-inference/README.md)、[Inference adapter](../../src/app-hosts/linnya/adapters/inference/README.md) |

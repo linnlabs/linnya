@@ -79,7 +79,9 @@ const { startResize, resizeTo, cleanup: cleanupResize } = useSidebarResize({
  */
 const handleKnowledgeBaseClick = () => {
   layoutStore.setSidebarNav('list');
-  void navigation.openKnowledgeBase();
+  void navigation.openKnowledgeBase().catch((error: unknown) => {
+    console.warn('[Sidebar] 切换知识库已取消：', error);
+  });
 };
 
 /**
@@ -87,7 +89,9 @@ const handleKnowledgeBaseClick = () => {
  */
 const handlePluginStoreClick = () => {
   layoutStore.setSidebarNav('list');
-  void navigation.openPluginStore();
+  void navigation.openPluginStore().catch((error: unknown) => {
+    console.warn('[Sidebar] 切换插件页已取消：', error);
+  });
 };
 
 const handleSetSidebarNav = (nav: 'list' | 'project') => {

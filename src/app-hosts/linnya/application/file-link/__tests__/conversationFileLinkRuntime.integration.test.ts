@@ -3,12 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 
 import Database from 'better-sqlite3';
+import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ConversationFileLinkResolveRequestSchema,
   ConversationFileLinkRevealRequestSchema,
   formatHostFileLocator,
 } from '@app/schemas';
+import { createNodePhysicalFileReader } from 'src/app-hosts/linnya/adapters/file-read';
 import type { ConversationWorkDirectoryAdmissionPort } from '../../conversation-lifecycle';
 import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
 import { createConversationFileLinkRuntime } from '../orchestration/createConversationFileLinkRuntime';
@@ -90,6 +92,8 @@ describe('createConversationFileLinkRuntime', () => {
     return createConversationFileLinkRuntime({
       db,
       conversationWorkDirectoryAdmission: admission,
+      physicalFileReader: createNodePhysicalFileReader(),
+      maxImagePixels: 1_000_000,
     });
   }
 
@@ -125,7 +129,47 @@ describe('createConversationFileLinkRuntime', () => {
       kind: 'conversation',
       locator: 'conversation:/预览.png',
       file_name: '预览.png',
+      image: null,
     });
+  });
+
+  it('对话图片顺带给出显示尺寸：遵从拍摄方向，同名覆盖后是新尺寸，坏文件头和超限不算能显示', async () => {
+    const root = requireConversationRoot('conversation-a');
+    const resolveImage = async (name: string) => {
+      const resolution = await createRuntime().resolve(ConversationFileLinkResolveRequestSchema.parse({
+        conversation_id: 'conversation-a',
+        locator: `conversation:/${name}`,
+      }));
+      if (resolution.state !== 'ready' || resolution.kind !== 'conversation') throw new Error('expected ready');
+      return resolution.image;
+    };
+    const draw = (width: number, height: number) => (
+      sharp({ create: { width, height, channels: 3, background: 'teal' } })
+    );
+
+    await fsp.writeFile(path.join(root, '竖拍.jpg'), await draw(60, 40).withMetadata({ orientation: 6 }).jpeg().toBuffer());
+    expect(await resolveImage('竖拍.jpg')).toMatchObject({ width: 40, height: 60 });
+
+    for (const encode of [
+      (width: number, height: number) => draw(width, height).png().toBuffer(),
+      (width: number, height: number) => draw(width, height).jpeg().toBuffer(),
+      (width: number, height: number) => draw(width, height).webp().toBuffer(),
+      (width: number, height: number) => draw(width, height).webp({ lossless: true }).toBuffer(),
+      (width: number, height: number) => draw(width, height).withExif({ IFD0: { Artist: 'a' } }).webp().toBuffer(),
+    ]) {
+      await fsp.writeFile(path.join(root, '图'), await encode(300, 200));
+      const before = await resolveImage('图');
+      expect(before).toMatchObject({ width: 300, height: 200 });
+      await fsp.writeFile(path.join(root, '图'), await encode(120, 480));
+      const after = await resolveImage('图');
+      expect(after).toMatchObject({ width: 120, height: 480 });
+      expect(after?.revision).not.toBe(before?.revision);
+    }
+
+    await fsp.writeFile(path.join(root, '坏.png'), (await draw(60, 40).png().toBuffer()).subarray(0, 12));
+    await fsp.writeFile(path.join(root, '坏.webp'), (await draw(60, 40).webp().toBuffer()).subarray(0, 20));
+    await fsp.writeFile(path.join(root, '太大.png'), await draw(2000, 1000).png().toBuffer());
+    for (const name of ['坏.png', '坏.webp', '太大.png']) expect(await resolveImage(name)).toBeNull();
   });
 
   it('Conversation symlink 不可通过链接解析或 reveal', async () => {

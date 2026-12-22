@@ -25,11 +25,7 @@ const RENDERER_VENDOR_CHUNKS = [
   },
   {
     name: 'vendor-tiptap',
-    moduleFragments: [
-      '/node_modules/@tiptap/',
-      '/node_modules/tippy.js/',
-      '/node_modules/@popperjs/',
-    ],
+    moduleFragments: ['/node_modules/@tiptap/'],
   },
   {
     name: 'vendor-prosemirror',

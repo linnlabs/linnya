@@ -93,7 +93,7 @@ it('numbers existing rows when an auto-number column is added, numbers new rows 
           1
         )
       );
-      expect(failure.message).toContain('自动编号');
+      expect(failure.message).toContain('只读的系统列');
     }
     rejected.parse(
       await command(['write', 'add', tableId, '--file', locator], { [contract]: 7 }, 1)

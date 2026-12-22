@@ -20,14 +20,16 @@ function describeTransportFailure(
 export async function reconcileInteractiveRunTransportOutcome(
   conversationId: string,
   controller: AbortController,
-  outcome: ConversationTransportOutcome
+  outcome: ConversationTransportOutcome,
+  /** 不是用户在输入框里发起的运行（如编辑器批注）用自己的操作名，避免失败提示写成“发送失败”。 */
+  noticeOperation?: 'annotation'
 ): Promise<void> {
   const store = useInteractiveRunStore();
   if (!store.isLatestTransport(conversationId, controller)) return;
   store.releaseTransport(conversationId, controller);
   if (outcome.kind === 'failed') {
     captureConversationClientNotice(conversationId, {
-      operation: currentOperation(store.snapshotFor(conversationId)?.status),
+      operation: noticeOperation ?? currentOperation(store.snapshotFor(conversationId)?.status),
       ...clientTransportNotice(outcome.failure),
     });
   }

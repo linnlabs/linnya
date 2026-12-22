@@ -17,6 +17,8 @@ interface RowWindowControllerOptions {
   readonly prepareSelection: PrepareGridSelection;
   readonly onPublish: () => void;
   readonly deferRefresh: () => boolean;
+  /** 显示着随行内改动一起变的系统列。 */
+  readonly showsEditStamp: () => boolean;
 }
 
 /** 行数与可见块组成同一份展示窗口。刷新期间，滚动仍由已发布窗口服务。 */
@@ -128,6 +130,7 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
           if (
             query.sorts.length ||
             countFilterConditions(query.filter) ||
+            options.showsEditStamp() ||
             !active?.includesVersion(change.rowId, change.version)
           ) {
             scheduleRowRefresh();

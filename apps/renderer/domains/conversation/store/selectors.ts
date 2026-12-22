@@ -27,7 +27,7 @@ import {
   mergeWindowAndLiveMessages,
   useMessageWindowStore,
 } from '../message-window';
-import { useInteractiveRunStore } from '../features/interactive-run';
+import { useInteractiveRunStore } from '../features/interactive-run/store/interactiveRunStore';
 import { findLatestTodoToolMessageId } from '../functions/latestTodoToolMessage';
 import { aggregateCommandExecutionMessages } from '../features/command-execution-presentation/functions/aggregateCommandExecutionMessages';
 

@@ -120,13 +120,13 @@ Host 不 deep import 插件内部实现；插件不 deep import Host 内部。�
 
 | 要做什么 | 用哪个入口 | Owner 文档 |
 | --- | --- | --- |
-| 普通按钮、关闭/操作纯图标按钮、确认取消组、工具条按钮与工具条下拉 | `@linnya/renderer-ui`：`BaseButton`、`IconButton`、`ActionButtons`、`ToolbarButton`、`ToolbarColorButton`、`ToolbarMenuButton`、`containsWithControlledPopups` | [操作按钮](./packages/renderer-ui/docs/usage-guide.md#操作按钮) · [浮动工具条](./packages/renderer-ui/README.md#浮动工具条) |
+| 普通按钮、关闭/操作纯图标按钮、行内文字按钮、确认取消组、工具条按钮与工具条下拉 | `@linnya/renderer-ui`：`BaseButton`、`IconButton`、`LinkButton`、`ActionButtons`、`ToolbarButton`、`ToolbarColorButton`、`ToolbarMenuButton`、`containsWithControlledPopups` | [操作按钮](./packages/renderer-ui/docs/usage-guide.md#操作按钮) · [浮动工具条](./packages/renderer-ui/README.md#浮动工具条) |
 | 单行文本、就地重命名、密文、多行输入与自动增高 | `@linnya/renderer-ui`：`CustomTextInput`、`InlineTextInput`、`SecretInput`、`CustomTextarea`、`applyTextareaAutoResize` | [输入框](./packages/renderer-ui/docs/usage-guide.md#输入框) |
 | 步进数字输入、有界数值滑块 | `@linnya/renderer-ui`：`CustomNumberInput`、`CustomSlider` | [范围滑块](./packages/renderer-ui/README.md#范围滑块) · [组件家族对照表](./packages/renderer-ui/docs/usage-guide.md#组件家族与防绕行对照表) |
 | 复选、单选、开关、分段标签页、实体标签 | `@linnya/renderer-ui`：`CustomCheckbox`、`CustomRadio`、`Switch`、`SegmentedTabs`、`TagChip` | [选择控件的节点扩展](./packages/renderer-ui/docs/usage-guide.md#选择控件的节点扩展) |
 | 选择器、动作菜单、自定义下拉面板与表面、菜单进出场 | `@linnya/renderer-ui`：`CustomSelect`、`DropdownPanel`、`DropdownTransition`、`BaseDropdown`、`DROPDOWN_SURFACE_CLASSES` | [选择菜单与浮层](./packages/renderer-ui/README.md#选择菜单与浮层) |
 | 贴着元素或坐标弹出浮层、翻转收边 | `@linnya/renderer-ui`：`useAnchoredPosition`、`createPointAnchor`、`anchoredMotionDirection` | [锚定浮层定位](./packages/renderer-ui/README.md#锚定浮层定位) |
-| 编辑器光标旁显示候选（斜杠、文档引用、文献菜单） | `@/domains/editor/shared/suggestion-popup`：`SuggestionPopup`；`@linnya/renderer-ui`：`CustomSelect` | [定位与动效](./apps/renderer/domains/editor/features/SlashMenu/README.md#定位与动效当前实现) |
+| 编辑器或对话输入框光标旁显示候选（斜杠、@ 引用、文献菜单） | `@/shared/suggestion-popup`：`SuggestionPopup`、`createSuggestionPopupRenderer`；`@linnya/renderer-ui`：`CustomSelect` | [建议菜单外壳](./apps/renderer/shared/suggestion-popup/README.md#规则) |
 | 居中弹窗、确认对话框、带关闭按钮的可拖拽面板、大图预览 | `@linnya/renderer-ui`：`Modal`、`AlertDialog`、`DraggablePanel`、`ImagePreviewModal`（自定义头部关闭钮配 `IconButton`） | [模态框内容与滚动](./packages/renderer-ui/docs/usage-guide.md#模态框内容与滚动) · [可拖拽面板](./packages/renderer-ui/README.md#可拖拽面板) |
 | 悬停/键盘提示气泡（替代图标按钮原生 title） | `@linnya/renderer-ui`：`HoverTooltip`、`useHoverTooltipService`、`data-linnya-tooltip`（须配无障碍名称） | [悬浮提示](./packages/renderer-ui/README.md#悬浮提示) |
 | 模态/临时浮层 Escape、遮罩点击、焦点栈与层级 | `@linnya/renderer-ui`：`useModalOverlay`、`useEscapeLayer`、`isModalOverlayOpen`、`rendererUiOverlayLayer` | [浮层栈](./packages/renderer-ui/README.md#浮层栈) · [Overlay 层级](./packages/renderer-ui/README.md#overlay-层级) |

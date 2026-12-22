@@ -26,8 +26,8 @@ export interface DocumentReferenceJump {
 // 标题离视口顶端留一点空，不贴着顶边。
 const TARGET_SCROLL_MARGIN_PX = 24;
 
-async function openDocument(document: Omit<DocumentReferenceReturn['source'], 'title'> & { readonly title: string | null }): Promise<void> {
-  await getWorkspaceNavigationPort().openDocumentByNodeType({
+async function openDocument(document: Omit<DocumentReferenceReturn['source'], 'title'> & { readonly title: string | null }): Promise<boolean> {
+  return getWorkspaceNavigationPort().openDocumentByNodeType({
     documentId: document.documentId,
     projectId: document.projectId,
     nodeType: document.nodeType,
@@ -70,8 +70,8 @@ async function landOnBlock(documentId: string, blockId: string, scope: Reference
  */
 export async function openDocumentReferenceTarget(jump: DocumentReferenceJump): Promise<void> {
   const { target, blockId } = jump;
-  await openDocument({ documentId: target.documentId, projectId: jump.projectId, nodeType: target.nodeType, title: target.title });
-  if (!blockId) return;
+  const opened = await openDocument({ documentId: target.documentId, projectId: jump.projectId, nodeType: target.nodeType, title: target.title });
+  if (!opened || !blockId) return;
   const landed = await landOnBlock(target.documentId, blockId, 'section', null);
   if (landed === 'missing')
     showWorkspaceNotification(resolveCurrentEditorMessage('editor.documentReference.notice.blockMissing'), 'info');
@@ -85,8 +85,8 @@ export async function openDocumentReferenceTarget(jump: DocumentReferenceJump): 
  */
 export async function openDocumentOccurrence(jump: DocumentOccurrenceJump): Promise<void> {
   const { document, blockId } = jump;
-  await openDocument({ ...document, projectId: jump.projectId });
-  if (!blockId) return;
+  const opened = await openDocument({ ...document, projectId: jump.projectId });
+  if (!opened || !blockId) return;
   const landed = await landOnBlock(document.documentId, blockId, 'block', jump.hit);
   if (landed === 'missing')
     showWorkspaceNotification(resolveCurrentEditorMessage('editor.documentReference.notice.occurrenceMissing'), 'info');

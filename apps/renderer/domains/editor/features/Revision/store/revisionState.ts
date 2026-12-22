@@ -21,15 +21,22 @@ export function createRevisionState() {
     (stats, session) => ({ insertCount: stats.insertCount + (session.diffStats?.insertCount ?? 0),
       deleteCount: stats.deleteCount + (session.diffStats?.deleteCount ?? 0) }), { insertCount: 0, deleteCount: 0 }));
 
-  function replacePending(pending: readonly PendingRevisionDTO[]): void {
+  /** keptBlockIds 是显示原样留在文档里的块，它们的账本和统计一起留下；其余全部作废。 */
+  function replacePending(pending: readonly PendingRevisionDTO[], keptBlockIds: ReadonlySet<string> = new Set()): void {
     pendingDTOs.clear();
-    projections.clear();
-    projectionOnlyRoots.clear();
     tableStructures.clear();
-    activeRevisions.value = {};
+    const keptHistory = new Set<string | undefined>();
+    for (const [blockId, entry] of projections) {
+      if (keptBlockIds.has(blockId)) keptHistory.add(entry.historyRootId);
+      else projections.delete(blockId);
+    }
+    for (const id of projectionOnlyRoots.keys()) if (!keptHistory.has(id)) projectionOnlyRoots.delete(id);
+    activeRevisions.value = Object.fromEntries(
+      Object.entries(activeRevisions.value).filter(([blockId]) => keptBlockIds.has(blockId)));
+    const previous = canonicalPendingSessions.value;
     canonicalPendingSessions.value = Object.fromEntries(pending.map(dto => {
       pendingDTOs.set(dto.blockId, dto);
-      return [dto.blockId, projectCanonicalPending(dto)];
+      return [dto.blockId, keptBlockIds.has(dto.blockId) ? previous[dto.blockId] : projectCanonicalPending(dto)];
     }));
   }
   function startRevision(params: StartRevisionParams): void {
@@ -41,11 +48,12 @@ export function createRevisionState() {
   function setTableStructure(blockId: string, structure: TableRevisionStructure): void {
     tableStructures.set(blockId, structure);
   }
-  function recordProjection(blockId: string, baseline: ProseMirrorNode, projected: ProseMirrorNode, failed: boolean): void {
+  function recordProjection(blockId: string, baseline: ProseMirrorNode, projected: ProseMirrorNode, failed: boolean,
+    historyRootId?: string): void {
     // 账本只属于这一次投影：取走后删除，同一块下次投影若改为整表显示就不会带着旧账本。
     const tableStructure = tableStructures.get(blockId);
     tableStructures.delete(blockId);
-    projections.set(blockId, tableStructure ? { baseline, projected, tableStructure } : { baseline, projected });
+    projections.set(blockId, { baseline, projected, ...(tableStructure ? { tableStructure } : {}), ...(historyRootId ? { historyRootId } : {}) });
     const session = canonicalPendingSessions.value[blockId];
     if (session) canonicalPendingSessions.value[blockId] = { ...session, projection: failed ? 'failed' : 'ready' };
   }

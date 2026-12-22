@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   currencyAgentText,
-  formatAutonumber,
   formatCurrency,
   formatPercent,
   isEmailText,
@@ -20,7 +19,7 @@ import { defineColumnType } from './defineColumnType';
 import { foldText } from './scalarColumns';
 
 /**
- * 只换显示的七种列。存储沿用数字或文字，所以排序、筛选、统计和 Core 的改型规则都不变；
+ * 只换显示的六种列。存储沿用数字或文字，所以排序、筛选、统计和 Core 的改型规则都不变；
  * 这里只交代写入时认什么、给 Agent 看什么文字、CSV 写什么。
  */
 
@@ -64,17 +63,6 @@ export const displayColumns = {
     text: (value, column) =>
       isRatingValue(value, column.settings) ? ratingAgentText(value, column.settings) : String(value),
     sort: value => value,
-  }),
-  autonumber: defineColumnType('autonumber', {
-    schema: finite,
-    expected: '系统分配的编号',
-    // 号码在新增行的同一次写入里由 Core 分配；人和 Agent 写进来会撞号或打乱次序。
-    systemOnly: column =>
-      `${column.label ? `「${column.label}」` : '此列'}是自动编号，由系统在新增记录时分配，不可写入或清空。`,
-
-    text: (value, column) => formatAutonumber(value, column.settings),
-    sort: value => value,
-    csv: (value, column) => formatAutonumber(value, column.settings),
   }),
   phone: defineColumnType('phone', {
     schema: z.string(),

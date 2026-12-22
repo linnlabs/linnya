@@ -2,6 +2,7 @@ import { beginProjectFileNavigation } from './projectFileNavigationIntent';
 import { previewDocumentDeletionReferences } from '@plugin/renderer/documentReferences';
 import { confirm } from '@/shared/composables/confirmDialog';
 import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLocalization';
+import { resolveWorkspaceOperationError } from '@/domains/workspace/functions/resolveWorkspaceOperationFailure';
 import { workspaceDeletionReferenceConfirmation } from '../functions/workspaceDeletionReferenceConfirmation';
 import type { WorkspaceNodeDeletedEvent } from '@app/schemas';
 import type {
@@ -121,7 +122,7 @@ export function createWorkspaceNodeDeletion(): WorkspaceNodeDeletionPort {
           localDeletionRootIds.delete(target.id);
           failures.push({
             nodeId: target.id,
-            message: error instanceof Error ? error.message : String(error),
+            message: resolveWorkspaceOperationError(error, workspaceMessage, 'workspace.sidebar.node.deleteFailed'),
           });
         }
       }

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
   CustomCapabilityModelCommandSchema,
@@ -14,10 +15,17 @@ import {
 import { createTextGenerationPort } from '../../../adapters/inference/orchestration/createTextGenerationPort';
 import { createRerankingPort } from '../../../adapters/inference/orchestration/createRerankingPort';
 import { buildCustomCapabilityRegistration } from '../functions/buildCustomCapabilityRegistration';
+import { getRunCostSchemaProviders } from '../../../adapters/token-accounting/schema-providers';
 import { MODEL_CONNECTION_TEST_PNG } from '../definitions/modelConnectionTestDocument';
 
 const servers: Awaited<ReturnType<typeof startCustomCapabilityProtocolServer>>[] = [];
+let db: Database.Database;
+beforeEach(() => {
+  db = new Database(':memory:');
+  for (const provider of getRunCostSchemaProviders()) for (const ddl of provider.getSchema()) db.exec(ddl);
+});
 afterEach(async () => {
+  db.close();
   await Promise.all(servers.splice(0).map(server => server.close()));
 });
 
@@ -73,6 +81,7 @@ describe('自定义模型从配置命令到真实 Host/SDK/HTTP 的协议验收'
       },
     });
     const request = {
+      purpose: 'fixture.text',
       modelId: 'local-chat',
       messages: [
         {
@@ -119,6 +128,7 @@ describe('自定义模型从配置命令到真实 Host/SDK/HTTP 的协议验收'
     const { server, command } = await setup('cohere_rerank');
     const { model } = buildCustomCapabilityRegistration(command, 'fixture', 'fixture');
     const port = createRerankingPort({
+      recordUsage: () => undefined,
       catalog: {
         async initialize() {},
         getModel: () => model,
@@ -126,7 +136,7 @@ describe('自定义模型从配置命令到真实 Host/SDK/HTTP 的协议验收'
       },
     });
     const documents = Array.from({ length: count }, (_, index) => `Apple document ${index}`);
-    const result = await port.rerank({ modelId: model.id, query: 'apple', documents });
+    const result = await port.rerank({ purpose: 'fixture.call', modelId: model.id, query: 'apple', documents });
     expect(result.ranking.map(item => item.originalIndex)).toEqual(
       documents.map((_, index) => index)
     );
@@ -140,9 +150,12 @@ describe('自定义模型从配置命令到真实 Host/SDK/HTTP 的协议验收'
     'paddle_ocr_jobs',
   ] as const)('%s 调用正式适配器并解码合成响应，未保存配置', async format => {
     const { server, command } = await setup(format);
-    const result = await testCustomCapabilityModel(command, new AbortController().signal);
+    const result = await testCustomCapabilityModel(command, new AbortController().signal, db);
     expect(result.message).toContain('调用成功');
     expect(result.message).toContain('尚未保存');
+    expect(db.prepare('SELECT * FROM one_shot_usage').all()).toMatchObject([{
+      purpose: 'model_connection_test', model_id: 'connection-test', calls: 1, successes: 1, failures: 0,
+    }]);
     const request = server.requests[0];
     expect(request.method).toBe('POST');
     expect(request.headers.authorization?.toLowerCase()).toBe(
@@ -197,12 +210,12 @@ describe('自定义模型从配置命令到真实 Host/SDK/HTTP 的协议验收'
   ] as const)('%s 鉴权与协议错误明确失败，不自动切换或泄漏正文', async format => {
     const { server, command } = await setup(format);
     server.setFailure('unauthorized');
-    await expect(testCustomCapabilityModel(command, new AbortController().signal)).rejects.toThrow(
+    await expect(testCustomCapabilityModel(command, new AbortController().signal, db)).rejects.toThrow(
       'API Key'
     );
     expect(server.requests).toHaveLength(1);
     server.setFailure('wrong_format');
-    await expect(testCustomCapabilityModel(command, new AbortController().signal)).rejects.toThrow(
+    await expect(testCustomCapabilityModel(command, new AbortController().signal, db)).rejects.toThrow(
       '接口格式'
     );
     expect(server.requests).toHaveLength(2);
@@ -212,7 +225,7 @@ describe('自定义模型从配置命令到真实 Host/SDK/HTTP 的协议验收'
     const { server, command } = await setup('paddle_ocr_jobs');
     server.setDelay(1000, '/api/v2/ocr/jobs/fixture-job');
     const controller = new AbortController();
-    const result = testCustomCapabilityModel(command, controller.signal);
+    const result = testCustomCapabilityModel(command, controller.signal, db);
     const rejected = expect(result).rejects.toThrow('测试已取消');
     await vi.waitFor(() => expect(server.requests).toHaveLength(2));
     controller.abort();
@@ -228,7 +241,8 @@ describe('自定义模型从配置命令到真实 Host/SDK/HTTP 的协议验收'
     const { server, command } = await setup('openai_embeddings');
     await testCustomCapabilityModel(
       { ...command, api_key: undefined },
-      new AbortController().signal
+      new AbortController().signal,
+      db
     );
     expect(server.requests[0].headers.authorization).toBeUndefined();
   });

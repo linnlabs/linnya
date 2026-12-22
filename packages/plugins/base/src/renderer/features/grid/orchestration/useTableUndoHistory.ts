@@ -22,6 +22,7 @@ import {
   type TableUndoStep,
 } from '../functions/tableUndoStack';
 import { taskColumnChangeNotice } from '../functions/taskColumns';
+import { redoColumnTypeChange } from './redoColumnTypeChange';
 
 export interface GridUndoToolbarState {
   /** 外部改动使部分步骤被跳过，用户还需要在这张表里核对未回退的内容。 */
@@ -49,6 +50,12 @@ export interface TableUndoRunResult {
   readonly notice: string | null;
 }
 
+/** 撤销或重做后值变回来的格子；整行回到表里时没有具体的列。 */
+export interface TableUndoChangedCell {
+  readonly rowId: string;
+  readonly columnId: string | null;
+}
+
 export interface UseTableUndoHistoryOptions {
   readonly containerId: Ref<string>;
   readonly source: Ref<BaseRowWindowSource | undefined>;
@@ -66,6 +73,7 @@ export interface UseTableUndoHistoryOptions {
     readonly restoredDelete: boolean;
     readonly removedColumnIds: readonly string[];
     readonly restoredColumnIds: readonly string[];
+    readonly changedCells: readonly TableUndoChangedCell[];
   }) => void;
 }
 
@@ -214,7 +222,7 @@ interface ApplyOutcome {
   readonly conflictNotice?: string | null;
   /** 成功但要告诉人的结果，例如撤销删除时本表已有同类任务列，只恢复成普通列。 */
   readonly infoNotice?: string | null;
-  /** 后端一次性撤回（如列 changeId undo）不支持重做时不压入 redoStack。 */
+  /** 列改名、改选项、删除和复制用后端的一次性凭据撤回，没有重做，不压入 redoStack；改型可以重做。 */
   readonly pushToOppositeStack?: boolean;
   /** 永久冲突类错误（如 undo_conflict）不重新放回原栈，但展示错误提示。 */
   readonly discardOnFailure?: boolean;
@@ -321,7 +329,24 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     const expectedLayoutRevision = currentLayoutRevision();
 
     if (step.kind === 'columnChange') {
-      if (direction !== 'undo') {
+      if (direction === 'redo') {
+        if (step.operation === 'changeType') {
+          const receipt = await redoColumnTypeChange(ops, containerId, step);
+          if (!receipt.ok) {
+            return {
+              appliedCount: 0,
+              skippedCount: 0,
+              errorMessage: formatGridWriteFailure(translate, receipt),
+            };
+          }
+          options.updateLayoutRevision?.(receipt.result.revision);
+          return {
+            appliedCount: 1,
+            skippedCount: 0,
+            errorMessage: null,
+            infoNotice: taskColumnChangeNotice(translate, receipt.result),
+          };
+        }
         return { appliedCount: 0, skippedCount: 0, errorMessage: null, pushToOppositeStack: false };
       }
       const receipt = await ops.apply({
@@ -351,7 +376,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         skippedCount: 0,
         errorMessage: null,
         infoNotice: taskColumnChangeNotice(translate, receipt.result),
-        pushToOppositeStack: false,
+        pushToOppositeStack: step.operation === 'changeType',
         ...(step.operation === 'duplicate' ? { removedColumnIds: [step.columnId] } : {}),
         ...(step.operation === 'remove' ? { restoredColumnIds: [step.columnId] } : {}),
       };
@@ -494,23 +519,29 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     let appliedCount = 0;
     let skippedCount = 0;
     let errorMessage: string | null = null;
+    const source = options.source.value;
+    const writeCells = source?.operations?.writeCells;
     const candidates: TableUndoCellEntry[] = [];
     const appliedEntries: TableUndoCellEntry[] = [];
     const skippedRowIds = new Set<string>();
 
-    for (const entry of entries) {
-      if (entry.externalConflict) {
-        skippedCount += 1;
-        skippedRowIds.add(entry.rowId);
-      } else {
-        candidates.push(entry);
+    if (writeCells) {
+      // 批量入口后端会按这一格现在的值判断是否被改过，不再拿行版本提前跳过。
+      candidates.push(...entries);
+    } else {
+      for (const entry of entries) {
+        if (entry.externalConflict) {
+          skippedCount += 1;
+          skippedRowIds.add(entry.rowId);
+        } else {
+          candidates.push(entry);
+        }
       }
     }
     if (candidates.length === 0) {
       return { appliedCount, skippedCount, errorMessage, appliedEntries, skippedRowIds };
     }
 
-    const source = options.source.value;
     if (!source) {
       return {
         appliedCount,
@@ -524,7 +555,6 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       };
     }
     const containerId = options.containerId.value;
-    const writeCells = source.operations?.writeCells;
 
     if (writeCells) {
       const toInputs = (list: readonly TableUndoCellEntry[]) =>
@@ -532,21 +562,13 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           rowId: c.rowId,
           columnId: c.columnId,
           expectedVersion: c.version,
+          expectedValue: direction === 'undo' ? c.afterValue : c.beforeValue,
           value: direction === 'undo' ? c.beforeValue : c.afterValue,
         }));
 
       // 任务状态的整批撤销同样要在一个事务里，不能跳过冲突行后留下半批新状态。
       const atomicStatus =
         opts?.atomicStatus !== false && entries.every(item => item.columnId === source.taskStatusId);
-      if (atomicStatus && skippedCount) {
-        return {
-          appliedCount: 0,
-          skippedCount: entries.length,
-          errorMessage: null,
-          appliedEntries: [],
-          skippedRowIds,
-        };
-      }
       const rowChunks: TableUndoCellEntry[][] = [];
       let currentChunk: TableUndoCellEntry[] = [];
       let currentChunkRowIds = new Set<string>();
@@ -585,6 +607,17 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           appliedCount += chunk.length;
           appliedEntries.push(...chunk);
           continue;
+        }
+
+        if (atomicStatus && isConflictFailureCode(firstTry.code)) {
+          // 整批状态是一个事务：有一行冲突就整批不写，全部计入跳过并让这一步离开撤销栈。
+          return {
+            appliedCount: 0,
+            skippedCount: entries.length,
+            errorMessage: null,
+            appliedEntries: [],
+            skippedRowIds: new Set(entries.map(entry => entry.rowId)),
+          };
         }
 
         if (atomicStatus || !isConflictFailureCode(firstTry.code)) {
@@ -852,18 +885,6 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
             skippedRowIds: new Set(),
           };
         }
-        if (rows.some(row => row.externalConflict)) {
-          return {
-            appliedCount: 0,
-            skippedCount: rows.length,
-            errorMessage: null,
-            conflictNotice: formatGridMessage(getTranslate(), 'base.grid.row.restoreBatchConflict', {
-              count: rows.length,
-            }),
-            appliedRows: [],
-            skippedRowIds: new Set(rows.map(row => row.rowId)),
-          };
-        }
         if (ops?.restoreRows) {
           const batch = await ops.restoreRows({
             containerId,
@@ -919,15 +940,6 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       }
 
       const single = rows[0];
-      if (single.externalConflict) {
-        return {
-          appliedCount: 0,
-          skippedCount: 1,
-          errorMessage: null,
-          appliedRows: [],
-          skippedRowIds: new Set([single.rowId]),
-        };
-      }
       const receipt = await restoreRow({
         containerId,
         rowId: single.rowId,
@@ -974,20 +986,10 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     let appliedCount = 0;
     let skippedCount = 0;
     let errorMessage: string | null = null;
-    const candidates: TableUndoRowVersion[] = [];
+    // 恢复回收站里的行交给后端按是否仍在回收站判断，不再因行版本变化提前跳过。
+    const candidates = rows;
     const appliedRows: TableUndoRowVersion[] = [];
     const skippedRowIds = new Set<string>();
-    for (const row of rows) {
-      if (row.externalConflict) {
-        skippedCount += 1;
-        skippedRowIds.add(row.rowId);
-      } else {
-        candidates.push(row);
-      }
-    }
-    if (candidates.length === 0) {
-      return { appliedCount, skippedCount, errorMessage, appliedRows, skippedRowIds };
-    }
 
     const rollbackRestored = async (message: string): Promise<ApplyOutcome> => {
       if (opts?.rollbackOnBlockingError && appliedRows.length > 0) {
@@ -1117,12 +1119,13 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     step: Extract<TableUndoStep, { readonly kind: 'moveBoardCard' }>,
     direction: 'undo' | 'redo'
   ): Promise<ApplyOutcome> {
-    if (step.externalConflict) {
+    const moveBoardCard = options.source.value?.operations?.moveBoardCard;
+    if (!moveBoardCard && step.externalConflict) {
       return { appliedCount: 0, skippedCount: 1, errorMessage: null };
     }
-    const moveBoardCard = options.source.value?.operations?.moveBoardCard;
     const containerId = options.containerId.value;
     const targetValue = direction === 'undo' ? step.beforeValue : step.afterValue;
+    const expectedValue = direction === 'undo' ? step.afterValue : step.beforeValue;
     const targetAfterRowId = direction === 'undo' ? step.previousAfterRowId : step.nextAfterRowId;
 
     if (moveBoardCard) {
@@ -1131,6 +1134,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         rowId: step.rowId,
         columnId: step.columnId,
         expectedVersion: step.version,
+        expectedValue,
         value: targetValue,
         afterRowId: targetAfterRowId,
       });
@@ -1140,6 +1144,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           rowId: step.rowId,
           columnId: step.columnId,
           expectedVersion: step.version,
+          expectedValue,
           value: targetValue,
           afterRowId: null,
         });
@@ -1229,10 +1234,14 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     let discardOnFailure = false;
     let removedColumnIds: readonly string[] = [];
     let restoredColumnIds: readonly string[] = [];
+    const changedCells: TableUndoChangedCell[] = [];
+    const wholeRows = (rows: readonly TableUndoRowVersion[] = []) =>
+      rows.map(({ rowId }) => ({ rowId, columnId: null }));
 
     try {
       if (step.kind === 'cellWrites') {
         const res = await applyCellEntries(bucket, step.cells, direction);
+        changedCells.push(...(res.appliedEntries ?? []));
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
@@ -1261,6 +1270,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
               errorMessage = cellRes.errorMessage;
             } else {
               appliedCount = rowRes.appliedCount + cellRes.appliedCount;
+              changedCells.push(...(cellRes.appliedEntries ?? []));
               const skippedRows = new Set([
                 ...(rowRes.skippedRowIds ?? []),
                 ...(cellRes.skippedRowIds ?? []),
@@ -1298,6 +1308,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
               errorMessage = rowRes.errorMessage;
             } else {
               appliedCount = cellRes.appliedCount + rowRes.appliedCount;
+              changedCells.push(...(cellRes.appliedEntries ?? []), ...wholeRows(rowRes.appliedRows));
               const skippedRows = new Set([
                 ...(cellRes.skippedRowIds ?? []),
                 ...(rowRes.skippedRowIds ?? []),
@@ -1322,6 +1333,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
                 atomic: false,
                 rollbackOnBlockingError: true,
               });
+        if (direction === 'redo') changedCells.push(...wholeRows(res.appliedRows));
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
@@ -1336,6 +1348,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           direction === 'undo'
             ? await applyRestoreRows(bucket, step.rows)
             : await applyDeleteRows(bucket, step.rows);
+        if (direction === 'undo') changedCells.push(...wholeRows(res.appliedRows));
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
@@ -1350,6 +1363,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       } else if (step.kind === 'moveBoardCard') {
         structural = true;
         const res = await applyMoveBoardCard(bucket, step, direction);
+        if (res.appliedCount > 0) changedCells.push({ rowId: step.rowId, columnId: step.columnId });
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
@@ -1416,6 +1430,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           restoredDelete,
           removedColumnIds,
           restoredColumnIds,
+          changedCells,
         });
       }
 

@@ -14,6 +14,12 @@
 
 发送刚开始时仍能编辑或重新生成历史消息。取消会保留当前连接并等待本次发送的身份，再请求 Host 取消，收尾成功后才允许替换。接纳失败、恢复旧暂停或请求已更换时，放弃这次替换，不把本地断流记作已取消。
 
+写入对话的编辑器批注、表格 AI 填写、插件发起的子运行和历史隔离运行也在这里登记和取消，与正文同一条路；规则见 [Conversation 生命周期 §6](../../../../../../docs/conversation-platform/08-lifecycle.md)。
+
+- 这些入口持有的是“自己发起的那一次”，用 `cancelInteractiveRunStartedBy(conversationId, controller)` 取消：那一次已结束，或对话已换成后来的运行时，什么都不做。
+- 同一运行被两处同时取消（输入区停止与发起方停止，或停止后随即换新一次）时只发一条取消命令，后来者一起等同一次收口；取消失败后可以重试。
+- 终态事件可能比取消命令的响应先到，对话随即开始下一次运行。响应到达时若连接代次已变，不论成功还是失败，都不再断开或改写当前运行，也不留下取消失败的提示。
+
 - 状态按 `conversationId` 分区。发送、编辑重发与重新生成在异步准备前捕获会话，直接把该编号交给 `beginStart` 和请求。切换对话只改变读取对象，不重新指定控制器归属，也不销毁后台 run。
 - `awaiting_user` 是非终态，交互须在原表单提交；SSE transport 结束不会把它改成 completed。输入框此时仍可输入，发出的是插话，不代替回答。
 - 运行中插话由相邻的 [run-steering](../run-steering/README.md) 持有：它读取这里的 run 快照决定何时插话、何时取回，不写本 feature 的控制状态。
@@ -58,4 +64,4 @@ cancel 的成功响应不是固定 `cancelled`：Host 会返回 `cancelled` 或
 
 无 reader 时接纳窗口会绑定本 feature 的技术 `transportGeneration`。每次发送、提交或继续取得新 transport 时递增代次，结束时不回退；selector 仅在同代次且无 reader 时让同身份 durable 工具行接管 lifecycle/presentation，并保留 live trace。新 reader 再次断线、尚未刷新前，旧交接标记不能压过新 live。该标记不改变 run status，也不清除 live thought/answer 或未落盘消息。
 
-同 domain 的执行展示只读取 `store/interactiveRunStore.ts` 暴露的控制快照；该模块是窄状态入口，不经包含网络命令的聚合 index。
+同 domain 的执行展示和 Conversation store 只从 `store/interactiveRunStore.ts`、`functions/interactiveRunTransitions.ts` 读状态与转换规则。聚合 `index.ts` 还导出网络命令，store 经它读状态会绕回自己，形成循环依赖。
