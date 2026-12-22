@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { JsonValue } from '@app/schemas';
 import type { BaseCellPresentation, BaseRelationItem } from '@plugin/base/shared';
-import { CustomCheckbox, ImagePreviewModal, TagChip, useCopyFeedback } from '@linnya/renderer-ui';
+import { CustomCheckbox, ImagePreviewModal, LinkButton, TagChip, useCopyFeedback } from '@linnya/renderer-ui';
 import {
   AddIcon,
   CheckmarkIcon,
@@ -508,18 +508,19 @@ function onUrlClick(event: MouseEvent): void {
     class="base-grid__cell-copyable"
     :data-cell-kind="displayKind"
   >
-    <button
-      type="button"
+    <LinkButton
       class="base-grid__cell-copy"
       data-cell-copy="true"
       :aria-label="tGrid('base.grid.copyValue.aria', { value: formattedText })"
       :title="copied ? tGrid('base.grid.copyValue.done') : undefined"
       @click.stop="copyValue"
     >
-      <span class="base-grid__cell-copy-text">{{ formattedText }}</span>
-      <CheckmarkIcon v-if="copied" class="base-grid__cell-copy-icon" data-copied="true" />
-      <CopyIcon v-else class="base-grid__cell-copy-icon" />
-    </button>
+      {{ formattedText }}
+      <template #trailing>
+        <CheckmarkIcon v-if="copied" class="base-grid__cell-copy-icon" data-copied="true" />
+        <CopyIcon v-else class="base-grid__cell-copy-icon" />
+      </template>
+    </LinkButton>
   </span>
 
   <!-- 百分比“进度条”：格内画条，数字照实写在右边 -->

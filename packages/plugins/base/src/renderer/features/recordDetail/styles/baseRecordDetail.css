@@ -348,15 +348,6 @@
   font-weight: var(--font-weight-medium);
 }
 
-.base-record-detail__history-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-text-link);
-  font: inherit;
-  cursor: pointer;
-}
-
 .base-record-detail__history-change {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr) auto;

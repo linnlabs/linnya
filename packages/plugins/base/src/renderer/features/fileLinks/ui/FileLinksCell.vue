@@ -6,7 +6,7 @@
  * 记录详情里：按存储顺序逐个列出，每个带状态说明和自己的菜单。
  */
 import type { HostFileLocator, JsonValue } from '@app/schemas';
-import { MiddleTruncateText } from '@linnya/renderer-ui';
+import { LinkButton, MiddleTruncateText } from '@linnya/renderer-ui';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import type { GridTranslateFn } from '../../grid/messages';
 import type { FileLinkAction, FileLinkPresentation } from '../definitions/fileLinks';
@@ -106,16 +106,16 @@ function onListAction(action: FileLinkAction, item: FileLinkPresentation, anchor
         <span class="file-link-chip__name"><MiddleTruncateText :text="first.name" /></span>
       </span>
       <!-- “等你确认”能直接点：在这次点击里请 Host 弹系统确认框，确认这一格里所有等确认的链接。 -->
-      <button
+      <LinkButton
         v-if="first.tone === 'pending' && runtime.available"
-        type="button"
-        class="file-link-caption file-link-caption--action"
+        class="file-link-caption"
+        underline="hover"
         :data-tone="first.tone"
         data-file-link-confirm="true"
         @mousedown.stop
         @dblclick.stop
         @click.stop="confirmPending"
-      >{{ first.caption }}</button>
+      >{{ first.caption }}</LinkButton>
       <span
         v-else-if="first.caption"
         class="file-link-caption"

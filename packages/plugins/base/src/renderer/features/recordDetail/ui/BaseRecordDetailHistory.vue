@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BaseButton, DETAIL_PANE_CLASSES } from '@linnya/renderer-ui';
+import { BaseButton, DETAIL_PANE_CLASSES, LinkButton } from '@linnya/renderer-ui';
 import type { GridTranslateFn } from '../../grid';
 import {
   formatRecordDetailMessage,
@@ -43,15 +43,14 @@ function t(key: RecordDetailMessageKey, params?: Record<string, string>): string
         <div class="base-record-detail__history-who">
           <span class="base-record-detail__history-actor">{{ entry.who }}</span>
           <span>{{ entry.when }}</span>
-          <button
+          <LinkButton
             v-if="entry.conversationId && canOpenConversation"
-            type="button"
-            class="base-record-detail__history-link"
+            tone="accent"
             data-detail-history-conversation="true"
             @click="emit('openConversation', entry.conversationId)"
           >
             {{ t('base.detail.historyOpenConversation') }}
-          </button>
+          </LinkButton>
           <span v-if="entry.summary" data-detail-history-summary="true">{{ entry.summary }}</span>
         </div>
         <div

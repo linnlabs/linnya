@@ -102,7 +102,12 @@
 .base-grid__summary-trigger:hover,
 .base-grid__summary-trigger:focus-visible {
   background-color: var(--color-bg-hover);
-  outline: none;
+}
+
+/* 统计栏贴住表格底边并裁切溢出，焦点环向内画，避免被容器裁掉。 */
+.base-grid__summary-trigger:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .base-grid__summary-trigger--loading {
