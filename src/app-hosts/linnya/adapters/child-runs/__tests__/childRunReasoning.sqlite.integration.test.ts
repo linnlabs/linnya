@@ -4,14 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RunIdSchema, ToolCallIdSchema, runIdFromSubrunId } from '@linnlabs/linnkit/contracts';
+import { CommandAgentRunIdSchema } from '@app/schemas/commands';
 import { execution, graph, telemetry } from '@linnlabs/linnkit/runtime-kernel';
 import type { ScriptedLlmTurn } from '@linnlabs/linnkit/testkit';
 import { modelCatalog, type ModelConfig } from 'src/domains/model-catalog';
 import { resetAgentRuntimeSingletonsForTest } from 'src/electron-main/services/agentRuntimeSingletons';
-import { RunDescriptorSchema } from '../../../application/run-resumption';
+import { RunDescriptorSchema, type RunDescriptor } from '../../../application/run-resumption';
 import { captureRuntimeCompatibility } from '../../../application/run-resumption/functions/runtimeCompatibility';
 import { findRegisteredAgentDefinitionByPromptKey } from '../../../agent-registry/agentDefinitionResolver';
-import type { AgentDefinition } from '../../../agent-registry/types';
+import type { AgentConfiguration, AgentDefinition } from '../../../agent-registry/types';
 import {
   clearPluginRuntimeStateForTests,
   setPluginRuntimeStateForTests,
@@ -21,6 +22,11 @@ import {
   installRecoveryModelFixture,
 } from '../../flow/__test-helpers__/createDurableFlowHarness';
 import { runnableDefinitionToAgentSpec } from '../../runtime/agentDefinitionToAgentSpec';
+import {
+  DEFAULT_COMMAND_PERMISSION_SETTINGS,
+  serializeCommandPermissionSettings,
+} from 'src/domains/commands/features/permission-settings';
+import { resolveCommandRunPermissionContext } from '../../context-injection/commandRunPermissionContextBinding';
 import { createLinnyaChildRunInvoker, toChildRunAgentConfig } from '../childRunInvokerFactory';
 import { createRegisteredChildRunInvoker } from '../registeredSubagentInvoker';
 
@@ -69,7 +75,32 @@ async function open(turns: ScriptedLlmTurn[]) {
 }
 type Fixture = Awaited<ReturnType<typeof open>>;
 
-async function seedParent(fixture: Fixture, projectId?: string) {
+function parentCommandPermission(level: 'read_only' | 'standard' | 'full_access') {
+  return resolveCommandRunPermissionContext({
+    runOwner: {},
+    executionKind: 'start',
+    rootAgentRunId: CommandAgentRunIdSchema.parse(parentRunId),
+    settingsPort: {
+      read: () => ({
+        status: 'found',
+        serialized: serializeCommandPermissionSettings(DEFAULT_COMMAND_PERMISSION_SETTINGS),
+      }),
+      write: () => ({ status: 'written' }),
+    },
+    readConversation: () => ({ permission_level: level, revision: 1 }),
+    now: () => 1,
+  });
+}
+
+async function seedParent(
+  fixture: Fixture,
+  projectId?: string,
+  commandPermission: RunDescriptor['commandPermission'] = {
+    status: 'unavailable',
+    code: 'permission_settings_unavailable',
+    reason: 'run_snapshot_missing',
+  },
+) {
   const definition = findRegisteredAgentDefinitionByPromptKey('default');
   if (!definition) throw new Error('Missing parent definition');
   await fixture.eventStore.ensureConversation(conversationId, [], projectId);
@@ -94,11 +125,7 @@ async function seedParent(fixture: Fixture, projectId?: string) {
     runContext: { runId: parentRunId, traceId: 'child-reasoning-trace', tags: {} },
     toolContextPatch: {},
     executorLocal: {},
-    commandPermission: {
-      status: 'unavailable',
-      code: 'permission_settings_unavailable',
-      reason: 'run_snapshot_missing',
-    },
+    commandPermission,
     compatibility: captureRuntimeCompatibility('default', parentModelId),
   });
   const admission = fixture.runtime.runAdmissionCommit;
@@ -131,6 +158,7 @@ function invoker(fixture: Fixture, options: {
   fixed?: boolean;
   promptKey?: string;
   requestAdmission?: AgentDefinition['requestAdmission'];
+  commandPermissionCap?: AgentConfiguration['commandPermissionCap'];
   observeContext?: (context: unknown) => void;
 } = {}) {
   const definition = findRegisteredAgentDefinitionByPromptKey(options.promptKey ?? 'research_author_v1');
@@ -142,6 +170,9 @@ function invoker(fixture: Fixture, options: {
       ...definition.config,
       availableTools: [],
       modelPolicy: options.fixed ? { kind: 'fixed', modelId: fixedModelId } : { kind: 'inherit_parent' },
+      ...(options.commandPermissionCap
+        ? { commandPermissionCap: options.commandPermissionCap }
+        : {}),
     },
   };
   return createRegisteredChildRunInvoker({
@@ -196,6 +227,41 @@ describe('durable child reasoning inheritance', () => {
       modelId: fixed ? fixedModelId : parentModelId,
       options: { reasoning_effort: fixed ? 'high' : 'low' },
     });
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('未设上限的子 Agent 沿用父级冻结档位', async () => {
+    const fixture = await open([{ contentChunks: ['Child inherited permission.'] }]);
+    const parentPermission = parentCommandPermission('full_access');
+    await seedParent(fixture, undefined, parentPermission);
+    let observed: unknown;
+    await expect(invoker(fixture, {
+      observeContext: context => {
+        observed = (context as { commandRunPermission?: unknown }).commandRunPermission;
+      },
+    }).invoke(request())).resolves.toMatchObject({ success: true });
+    const descriptor = await fixture.runtime.runDescriptors?.load(childRunId);
+    expect(descriptor?.commandPermission).toEqual(parentPermission);
+    expect(observed).toEqual(parentPermission);
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('子 Agent 设上限时只降子运行档位并冻结，source 保持父级基础来源', async () => {
+    const fixture = await open([{ contentChunks: ['Child capped permission.'] }]);
+    await seedParent(fixture, undefined, parentCommandPermission('full_access'));
+    let observed: unknown;
+    await expect(invoker(fixture, {
+      commandPermissionCap: 'read_only',
+      observeContext: context => {
+        observed = (context as { commandRunPermission?: unknown }).commandRunPermission;
+      },
+    }).invoke(request())).resolves.toMatchObject({ success: true });
+    const descriptor = await fixture.runtime.runDescriptors?.load(childRunId);
+    expect(descriptor?.commandPermission).toMatchObject({
+      status: 'available',
+      snapshot: { permission_level: 'read_only', source: 'conversation_setting' },
+    });
+    expect(observed).toEqual(descriptor?.commandPermission);
     fixture.ai.assertAllTurnsConsumed();
   });
 

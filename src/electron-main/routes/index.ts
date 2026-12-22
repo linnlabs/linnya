@@ -59,6 +59,7 @@ import ollamaRouter from './ollamaRouter';
 import { GraphExecutor, ToolNode, UserNode, WaitUserNode } from '@linnlabs/linnkit/runtime-kernel';
 import { createDefaultLlmNode } from '../../app-hosts/linnya/adapters/runtime-assembly/graphRuntimeFactory';
 import { createConversationContextUsageReader } from '../../app-hosts/linnya/adapters/flow/context-usage/orchestration/createConversationContextUsageReader';
+import { createRuntimeCustomAgents } from 'src/app-hosts/linnya/application/custom-agents';
 import { SqliteCheckpointer } from '../../app-hosts/linnya/adapters/persistence/checkpointer/sqlite.implementation';
 import { SqliteTelemetryAdapter } from '../../app-hosts/linnya/adapters/telemetry/sqlite.implementation';
 import { bootstrapAgentRuntimeSingletons } from '../services/agentRuntimeSingletons';
@@ -713,6 +714,18 @@ export async function configureRoutes(
       }
     } catch (gcErr) {
       logger.warn('[Telemetry] 启动 GC 失败（不阻塞启动）', gcErr);
+    }
+
+    // 启动时清掉超过恢复窗口的已删除自定义 Agent，删除提示词与版本历史。
+    try {
+      const purgedCustomAgents = createRuntimeCustomAgents(db).purgeExpired(Date.now());
+      if (purgedCustomAgents.length > 0) {
+        logger.info(
+          `[CustomAgents] 启动清理：清除了 ${purgedCustomAgents.length} 个超过 30 天的已删除自定义 Agent`
+        );
+      }
+    } catch (gcErr) {
+      logger.warn('[CustomAgents] 启动清理失败（不阻塞启动）', gcErr);
     }
 
     // 🔥 初始化 GraphExecutor（注入 telemetryPort 以便 graph_node 事件落库）

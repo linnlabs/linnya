@@ -17,6 +17,7 @@ import type { AgentSpecContextPolicy, RuntimeEvent } from '@linnlabs/linnkit/con
 import type * as contextManager from '@linnlabs/linnkit/context-manager';
 import type { enrichment } from '@linnlabs/linnkit/runtime-kernel';
 import type { HostToolCallRequestData } from '@app/schemas';
+import type { CommandPermissionLevel } from '@app/schemas/commands';
 import type { AgentInvokeRequest } from '../context/agent/contracts';
 
 type RequestEnricher = enrichment.RequestEnricher;
@@ -47,6 +48,11 @@ export interface AgentConfiguration {
   resultToolName?: string;
   /** Host 持久 child admission 限额；同一父 run、同一 Agent，恢复不重复消耗。 */
   maxCallsPerParentRun?: number;
+  /**
+   * 该 Agent 可用的最高命令权限档位；不写表示跟随对话。
+   * 内置与插件 Agent 不写，只由用户自定义 Agent 转换写入；实际档位只降不升。
+   */
+  commandPermissionCap?: CommandPermissionLevel;
   /**
    * 可用工具白名单
    * undefined 表示无限制（使用默认全集），空数组表示禁用所有工具

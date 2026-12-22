@@ -14,6 +14,7 @@ import {
   RunModelBindingUnavailableError,
 } from '../../application/run-resumption/functions/runtimeCompatibility';
 import type { LinnyaAgentRuntimeScope } from '../runtime-assembly/agentRuntimeScope';
+import { applyCommandRunPermissionCap } from 'src/domains/commands/features/permission-settings';
 
 export type DurableChildRuntime = Pick<
   LinnyaAgentRuntimeScope,
@@ -149,7 +150,11 @@ export async function prepareDurableChildInvocation(input: {
       },
       toolContextPatch: {},
       executorLocal: {},
-      commandPermission: parent.commandPermission,
+      // child 的档位只取父级与自己 Agent 上限中较低的一个；首次写入 descriptor 后恢复不再重算。
+      commandPermission: applyCommandRunPermissionCap(
+        parent.commandPermission,
+        input.agentDefinition.config?.commandPermissionCap
+      ),
       compatibility,
     });
   }

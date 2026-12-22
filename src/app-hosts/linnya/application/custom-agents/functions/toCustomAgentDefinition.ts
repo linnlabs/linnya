@@ -55,6 +55,14 @@ export function toCustomAgentDefinition(input: CustomAgentDefinitionInput): Agen
     config: {
       ...defaultDefinition.config,
       ...(availableTools === undefined ? {} : { availableTools }),
+      // inherit 保持默认 Agent 的模型策略；fixed 直接将模型目录的 modelConfigId 写成固定模型身份。
+      ...(definition.model.kind === 'fixed'
+        ? { modelPolicy: { kind: 'fixed' as const, modelId: definition.model.modelConfigId } }
+        : {}),
+      // inherit 不写上限，跟随对话；只把明确选出的较低档位写入定义。
+      ...(definition.permissionCap === 'inherit'
+        ? {}
+        : { commandPermissionCap: definition.permissionCap }),
       skill,
     },
     task: {

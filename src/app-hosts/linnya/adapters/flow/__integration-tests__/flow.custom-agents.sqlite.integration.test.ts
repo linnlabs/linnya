@@ -6,6 +6,10 @@ import {
   ConversationSelectedAgentIdSchema,
   type ConversationNextRequest,
 } from '@app/schemas';
+import type {
+  CommandPermissionLevel,
+  ConversationCommandPermissionSelection,
+} from '@app/schemas/commands';
 import type { CustomAgent, CustomAgentDefinition } from '@app/schemas/custom-agents';
 import type { ScriptedLlmCall } from '@linnlabs/linnkit/testkit';
 import { resetAgentRuntimeSingletonsForTest } from 'src/electron-main/services/agentRuntimeSingletons';
@@ -15,8 +19,15 @@ import {
   type CustomAgents,
   type CustomAgentMutationResult,
 } from 'src/domains/custom-agents';
+import {
+  DEFAULT_COMMAND_PERMISSION_SETTINGS,
+  serializeCommandPermissionSettings,
+} from 'src/domains/commands/features/permission-settings';
+import { modelCatalog, type ModelConfig } from 'src/domains/model-catalog';
 import { AskTool } from 'src/tools/agent_control/ask/AskTool';
 import { SkillTool } from 'src/tools/skill/SkillTool';
+import { BaseTool, type ToolContext, type ToolParameterSchema } from 'src/tools/types';
+import { backendPluginRegistry } from '../../../plugin-registry/registry';
 import {
   clearPluginRuntimeStateForTests,
   setPluginRuntimeStateForTests,
@@ -63,11 +74,30 @@ afterEach(async () => {
 async function open(
   turns: Parameters<typeof createDurableFlowHarness>[1],
   tools: Parameters<typeof createDurableFlowHarness>[2] = [],
+  permissions?: {
+    readonly globalLevel?: CommandPermissionLevel;
+    readonly selection?: (conversationId: string) => ConversationCommandPermissionSelection;
+  },
 ) {
   const fixture = await createDurableFlowHarness(
     join(directory, 'workspace.sqlite'),
     turns,
     tools,
+    true,
+    permissions && {
+      commandPermissionSettings: {
+        read: () => ({
+          status: 'found',
+          serialized: serializeCommandPermissionSettings({
+            ...DEFAULT_COMMAND_PERMISSION_SETTINGS,
+            permission_level: permissions.globalLevel ?? 'standard',
+          }),
+        }),
+        write: () => ({ status: 'failed', message: 'Read-only test settings' }),
+      },
+      readConversationCommandPermission: conversationId =>
+        permissions.selection?.(conversationId) ?? { permission_level: null, revision: 0 },
+    },
   );
   closeFixtures.push(fixture.close);
   return fixture;
@@ -111,6 +141,7 @@ function selectedRequest(
   agentId: string,
   content: string,
   timestamp = 1,
+  modelId: string | null = 'scripted-test-model',
 ): ConversationNextRequest {
   return {
     conversation_id: conversationId,
@@ -119,9 +150,50 @@ function selectedRequest(
       selected_agent_id: ConversationSelectedAgentIdSchema.parse(
         customAgentDefinitionId(agentId),
       ),
-      model_id: 'scripted-test-model',
+      ...(modelId === null ? {} : { model_id: modelId }),
     },
   };
+}
+
+class ShellPermissionProbe extends BaseTool {
+  readonly name = 'shell';
+  readonly description = 'Capture the shell tool permission context in integration tests.';
+  readonly parameters: ToolParameterSchema = {
+    type: 'object',
+    properties: {
+      command: { type: 'string', description: 'Command text.' },
+    },
+    required: ['command'],
+    additionalProperties: false,
+  };
+  readonly observedPermissions: Array<ToolContext['commandRunPermission']> = [];
+
+  async run(_args: Record<string, unknown>, context: ToolContext): Promise<string> {
+    const permission = context.commandRunPermission;
+    this.observedPermissions.push(permission);
+    return JSON.stringify({
+      data: {},
+      observation: permission?.status === 'available'
+        ? `permission:${permission.snapshot.permission_level}`
+        : 'permission:unavailable',
+    });
+  }
+}
+
+const FIXED_MODEL_ID = 'fixed-test-model';
+
+function installFixedModelFixture(): void {
+  const scripted = modelCatalog.getModel('scripted-test-model');
+  if (!scripted) throw new Error('Missing scripted model fixture');
+  const fixed: ModelConfig = {
+    ...scripted,
+    id: FIXED_MODEL_ID,
+    model_name: FIXED_MODEL_ID,
+    display_name: 'Fixed fixture',
+  };
+  vi.mocked(modelCatalog.getModel).mockImplementation(id =>
+    id === FIXED_MODEL_ID ? fixed : id === 'scripted-test-model' ? scripted : undefined
+  );
 }
 
 function systemPromptOf(call: ScriptedLlmCall | undefined): string {
@@ -504,5 +576,221 @@ describe('custom agent runtime integration', () => {
       () => {},
     )).rejects.toThrow('Original run capabilities changed');
     expect(fixture.ai.getCalls()).toHaveLength(1);
+  });
+
+  it('权限上限只降不升：完全访问对话被 Agent 上限降为标准，只读对话保持只读', async () => {
+    const shellProbe = new ShellPermissionProbe();
+    const fixture = await open([
+      { toolCalls: [{ id: 'shell-full', name: 'shell', argumentsJson: JSON.stringify({ command: 'true' }) }] },
+      { toolCalls: [{ id: 'ask-cap', name: 'ask', argumentsJson: JSON.stringify({
+        questions: [{ id: 'answer', type: 'text', question: 'Continue?' }],
+      }) }] },
+      { contentChunks: ['Full access capped answer'] },
+      { toolCalls: [{ id: 'shell-read-only', name: 'shell', argumentsJson: JSON.stringify({ command: 'true' }) }] },
+      { contentChunks: ['Read-only answer'] },
+    ], [shellProbe, new AskTool()], {
+      selection: conversationId => conversationId === 'custom-cap-full'
+        ? { permission_level: 'full_access', revision: 1 }
+        : { permission_level: 'read_only', revision: 1 },
+    });
+    const agents = customAgentService(fixture);
+    const created = ok(agents.create({
+      definition: customDefinition({ permissionCap: 'standard' }),
+      changedBy: { kind: 'user' },
+    }));
+
+    await fixture.flow.next(
+      admitConversationAgentChoice(selectedRequest('custom-cap-full', created.id, 'Full conversation')),
+      () => {},
+    );
+    const waiting = (await fixture.flow.getActiveForegroundRun('custom-cap-full')).run;
+    if (!waiting) throw new Error('Expected awaiting run');
+    const descriptor = await fixture.runtime.runDescriptors?.load(waiting.run_id);
+    expect(descriptor?.commandPermission).toMatchObject({
+      status: 'available',
+      snapshot: { permission_level: 'standard', source: 'conversation_setting' },
+    });
+    expect(shellProbe.observedPermissions[0]).toMatchObject({
+      status: 'available',
+      snapshot: { permission_level: 'standard', source: 'conversation_setting' },
+    });
+    await answerPendingInteraction(fixture, 'custom-cap-full');
+
+    await fixture.flow.next(
+      admitConversationAgentChoice(selectedRequest('custom-cap-read-only', created.id, 'Read-only conversation', 2)),
+      () => {},
+    );
+    expect(shellProbe.observedPermissions[1]).toMatchObject({
+      status: 'available',
+      snapshot: { permission_level: 'read_only', source: 'conversation_setting' },
+    });
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('停在提问处的运行修改上限后仍用原冻结档位，下一条消息才用新上限', async () => {
+    const shellProbe = new ShellPermissionProbe();
+    const fixture = await open([
+      { toolCalls: [{ id: 'cap-ask', name: 'ask', argumentsJson: JSON.stringify({
+        questions: [{ id: 'answer', type: 'text', question: 'Continue?' }],
+      }) }] },
+      { toolCalls: [{ id: 'resumed-shell', name: 'shell', argumentsJson: JSON.stringify({ command: 'true' }) }] },
+      { contentChunks: ['Resumed under frozen cap'] },
+      { toolCalls: [{ id: 'next-shell', name: 'shell', argumentsJson: JSON.stringify({ command: 'true' }) }] },
+      { contentChunks: ['Next run follows conversation'] },
+    ], [shellProbe, new AskTool()], {
+      selection: () => ({ permission_level: 'full_access', revision: 1 }),
+    });
+    const agents = customAgentService(fixture);
+    const created = ok(agents.create({
+      definition: customDefinition({ permissionCap: 'read_only' }),
+      changedBy: { kind: 'user' },
+    }));
+    const conversationId = 'custom-cap-edit';
+
+    await fixture.flow.next(
+      admitConversationAgentChoice(selectedRequest(conversationId, created.id, 'Start read-only')),
+      () => {},
+    );
+    const waiting = (await fixture.flow.getActiveForegroundRun(conversationId)).run;
+    if (!waiting) throw new Error('Expected awaiting run');
+    const descriptor = await fixture.runtime.runDescriptors?.load(waiting.run_id);
+    expect(descriptor?.commandPermission).toMatchObject({
+      status: 'available',
+      snapshot: { permission_level: 'read_only', source: 'conversation_setting' },
+    });
+
+    ok(agents.update({
+      id: created.id,
+      expectedVersion: 1,
+      definition: customDefinition({ permissionCap: 'inherit' }),
+      changedBy: { kind: 'user' },
+    }));
+
+    await answerPendingInteraction(fixture, conversationId);
+    expect(shellProbe.observedPermissions).toHaveLength(1);
+    expect(shellProbe.observedPermissions[0]).toMatchObject({
+      status: 'available',
+      snapshot: { permission_level: 'read_only', source: 'conversation_setting' },
+    });
+    expect(await fixture.flow.getActiveForegroundRun(conversationId)).toMatchObject({ run: null });
+
+    await fixture.flow.next(
+      admitConversationAgentChoice(selectedRequest(conversationId, created.id, 'Next message', 2)),
+      () => {},
+    );
+    expect(shellProbe.observedPermissions).toHaveLength(2);
+    expect(shellProbe.observedPermissions[1]).toMatchObject({
+      status: 'available',
+      snapshot: { permission_level: 'full_access', source: 'conversation_setting' },
+    });
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('固定模型：未传模型用固定模型，显式传入优先，固定模型缺失时在写入用户消息前拒绝', async () => {
+    installFixedModelFixture();
+    const fixture = await open([
+      { contentChunks: ['Fixed answer'] },
+      { contentChunks: ['Explicit answer'] },
+    ]);
+    const agents = customAgentService(fixture);
+    const fixedAgent = ok(agents.create({
+      definition: customDefinition({
+        name: 'Fixed Model Agent',
+        model: { kind: 'fixed', modelConfigId: FIXED_MODEL_ID },
+      }),
+      changedBy: { kind: 'user' },
+    }));
+    const missingAgent = ok(agents.create({
+      definition: customDefinition({
+        name: 'Missing Model Agent',
+        model: { kind: 'fixed', modelConfigId: 'deleted-model' },
+      }),
+      changedBy: { kind: 'user' },
+    }));
+
+    await fixture.flow.next(
+      admitConversationAgentChoice(selectedRequest('fixed-model-default', fixedAgent.id, 'No explicit model', 1, null)),
+      () => {},
+    );
+    expect(fixture.ai.getCalls()[0]).toMatchObject({ modelId: FIXED_MODEL_ID });
+
+    await fixture.flow.next(
+      admitConversationAgentChoice(selectedRequest('fixed-model-explicit', fixedAgent.id, 'Explicit model', 2)),
+      () => {},
+    );
+    expect(fixture.ai.getCalls()[1]).toMatchObject({ modelId: 'scripted-test-model' });
+
+    const missingConversationId = 'fixed-model-missing';
+    await expect(fixture.flow.next(
+      admitConversationAgentChoice(selectedRequest(missingConversationId, missingAgent.id, 'Missing fixed model', 3, null)),
+      () => {},
+    )).rejects.toThrow(/Missing Model Agent.*deleted-model/);
+    expect(fixture.db.prepare(`
+      SELECT COUNT(*) AS count FROM events e JOIN runs r ON r.id = e.run_id WHERE r.conversation_id = ?
+    `).get(missingConversationId)).toEqual({ count: 0 });
+    expect(fixture.db.prepare('SELECT COUNT(*) AS count FROM runs WHERE conversation_id = ?').get(missingConversationId))
+      .toEqual({ count: 0 });
+    expect(fixture.ai.getCalls()).toHaveLength(2);
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('默认 Agent 与插件 Agent 不设上限时保持对话档位', async () => {
+    const pluginId = 'cap-gap-fixture-plugin';
+    backendPluginRegistry.register({
+      meta: {
+        id: pluginId,
+        name: 'Cap gap fixture',
+        version: '1.0.0',
+        description: 'Plugin agent fixture',
+        developer: 'Linnya',
+        builtin: false,
+      },
+      agentDefinitions: [{
+        id: 'plugin_gap_agent',
+        promptKey: 'plugin_gap_agent',
+        defaultMode: 'agent',
+        displayName: 'Plugin Gap Agent',
+        description: 'Plugin gap fixture agent',
+        config: {
+          enableTools: true,
+          availableTools: ['shell'],
+          modelPolicy: { kind: 'user_primary' },
+        },
+        task: { systemPromptBuilder: () => 'PLUGIN GAP SYSTEM PROMPT' },
+      }],
+    });
+    setPluginRuntimeStateForTests({
+      installedPluginIds: ['platform', pluginId],
+      enabledPluginIds: ['platform', pluginId],
+    });
+    const shellProbe = new ShellPermissionProbe();
+    const fixture = await open([
+      { toolCalls: [{ id: 'default-shell', name: 'shell', argumentsJson: JSON.stringify({ command: 'true' }) }] },
+      { contentChunks: ['Default answer'] },
+      { toolCalls: [{ id: 'plugin-shell', name: 'shell', argumentsJson: JSON.stringify({ command: 'true' }) }] },
+      { contentChunks: ['Plugin answer'] },
+    ], [shellProbe], {
+      selection: () => ({ permission_level: 'full_access', revision: 1 }),
+    });
+
+    await fixture.flow.next({
+      conversation_id: 'default-gap',
+      new_events: [{ type: 'user_input', content: 'Default agent', source: 'user', timestamp: 1 }],
+      options: { promptKey: 'default', model_id: 'scripted-test-model' },
+    }, () => {});
+    await fixture.flow.next({
+      conversation_id: 'plugin-gap',
+      new_events: [{ type: 'user_input', content: 'Plugin agent', source: 'user', timestamp: 2 }],
+      options: { promptKey: 'plugin_gap_agent', model_id: 'scripted-test-model' },
+    }, () => {});
+
+    expect(shellProbe.observedPermissions).toHaveLength(2);
+    for (const permission of shellProbe.observedPermissions) {
+      expect(permission).toMatchObject({
+        status: 'available',
+        snapshot: { permission_level: 'full_access', source: 'conversation_setting' },
+      });
+    }
+    fixture.ai.assertAllTurnsConsumed();
   });
 });

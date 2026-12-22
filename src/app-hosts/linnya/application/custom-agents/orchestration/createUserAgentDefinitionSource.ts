@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { createSqliteCustomAgents, type CustomAgents } from 'src/domains/custom-agents';
+import type { CustomAgents } from 'src/domains/custom-agents';
 import type { CustomAgentDefinition } from '@app/schemas/custom-agents';
 import { PromptKeys } from '../../../agent-registry/prompt.types';
 import { findRegisteredAgentDefinitionByPromptKey } from '../../../agent-registry/agentDefinitionResolver';
@@ -9,14 +9,8 @@ import {
   parseCustomAgentDefinitionId,
   parseCustomAgentPromptKey,
 } from '../../../agent-registry/userAgentIdentity';
-import { getRegisteredAgentDefinitions } from '../../../plugin-registry/builtin';
 import { toCustomAgentDefinition } from '../functions/toCustomAgentDefinition';
-
-function reservedAgentNames(): readonly string[] {
-  return getRegisteredAgentDefinitions().map(definition =>
-    definition.displayName?.trim() || definition.description.trim() || definition.id
-  );
-}
+import { createRuntimeCustomAgents } from './createRuntimeCustomAgents';
 
 function defaultAgentDefinition(): AgentDefinition {
   const definition = findRegisteredAgentDefinitionByPromptKey(PromptKeys.DEFAULT);
@@ -30,10 +24,7 @@ export function createUserAgentDefinitionSource(
 ): UserAgentDefinitionSource {
   let customAgents: CustomAgents | null = null;
   const service = (): CustomAgents => {
-    customAgents ??= createSqliteCustomAgents(db, {
-      reservedNames: reservedAgentNames,
-      now: () => Date.now(),
-    });
+    customAgents ??= createRuntimeCustomAgents(db);
     return customAgents;
   };
 
