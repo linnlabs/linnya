@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { CustomApiFormatSchema, CustomCapabilityApiFormatSchema } from '../custom-api-onboarding';
 
 const NonEmptyStringSchema = z.string().trim().min(1);
-const ReasoningEffortSchema = z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh']);
+export const ReasoningEffortSchema = z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh']);
 const CredentialUnavailableReasonSchema = z.literal('missing');
 
 export const ModelPickerReasoningSchema = z
