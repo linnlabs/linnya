@@ -43,11 +43,11 @@ export {
   settleTextGenerationAttempt,
   type TextGenerationAttemptFailure,
 } from './features/text-generation-metering';
-export { createEmbeddingPort } from './orchestration/createEmbeddingPort';
+export { createMeteredEmbeddingPort } from './orchestration/createEmbeddingPort';
 export { createPluginCliInferenceSession } from './orchestration/createPluginCliInferenceSession';
 export { createPluginInferencePort } from './orchestration/createPluginInferencePort';
 export {
-  createRerankingPort,
+  createMeteredRerankingPort,
   type CreateRerankingPortDependencies,
   type RerankingModelCatalog,
 } from './orchestration/createRerankingPort';

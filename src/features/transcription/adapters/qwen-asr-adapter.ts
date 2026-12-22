@@ -10,6 +10,7 @@
 
 import { ASRAdapter, ResolvedTranscriptionModel } from './types';
 import type { TranscriptionOutput, TranscriptionParams } from '../definitions/transcriptionPort';
+import { TranscriptionProviderError } from '../definitions/transcriptionErrors';
 import { Logger } from '@shared/logger';
 import * as path from 'path';
 import { parseQwenAsrResponse } from '../functions/parseQwenAsrResponse';
@@ -154,7 +155,10 @@ export class QwenASRAdapter implements ASRAdapter {
       logger.error(
         `Qwen ASR API 请求失败: status=${response.status}, bodyBytes=${errorText.length}`
       );
-      throw new Error(`Qwen ASR API 请求失败: ${response.status} ${response.statusText}`);
+      throw new TranscriptionProviderError(
+        `Qwen ASR API 请求失败: ${response.status} ${response.statusText}`,
+        response.status
+      );
     }
 
     const responseData: unknown = await response.json();

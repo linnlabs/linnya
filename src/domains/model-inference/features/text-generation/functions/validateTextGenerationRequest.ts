@@ -1,4 +1,4 @@
-import { TextGenerationPurposeSchema } from '@app/schemas/plugins/inference-worker';
+import { ModelCallPurposeSchema } from '@app/schemas/plugins/inference-worker';
 import { TextGenerationFailure, type TextGenerationRequest } from '../definitions/textGeneration';
 
 export const INVALID_TEXT_GENERATION_REQUEST_CODE = 'invalid_request';
@@ -10,7 +10,7 @@ function reject(message: string): never {
 
 export function validateTextGenerationRequest(request: TextGenerationRequest): void {
   if (!request.modelId.trim()) reject('Text generation modelId 不能为空');
-  if (!TextGenerationPurposeSchema.safeParse(request.purpose).success) {
+  if (!ModelCallPurposeSchema.safeParse(request.purpose).success) {
     reject('Text generation purpose 只能包含小写字母、数字、下划线和点，长度 1 到 80');
   }
   if (request.messages.length === 0) reject('Text generation messages 不能为空');

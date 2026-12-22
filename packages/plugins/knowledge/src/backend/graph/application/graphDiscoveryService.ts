@@ -16,6 +16,7 @@
 import type { QdrantRepository } from '../../infrastructure/qdrantRepository';
 import type { EmbeddingPort } from '@plugin/backend/inferenceRuntime';
 import { getGraphEdgesCollectionName } from '../infrastructure/qdrantCollections';
+import { KNOWLEDGE_EMBEDDING_PURPOSES } from '../../definitions/modelCallPurposes';
 
 export type GraphDiscoveredEvidenceBlock = {
   docId: string;
@@ -100,6 +101,7 @@ export class GraphDiscoveryService {
       }
     } else {
       const result = await this.embedding.embed({
+        purpose: KNOWLEDGE_EMBEDDING_PURPOSES.graphQuery,
         modelId: embeddingModelId,
         values: [query],
         expectedSpaceId: args.expectedSpaceId,

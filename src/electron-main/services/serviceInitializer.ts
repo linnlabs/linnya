@@ -34,7 +34,8 @@ import {
   bootstrapBuiltinPluginLifecycle,
   syncRegisteredBackendPluginRuntimeResources,
 } from '../../app-hosts/linnya/plugin-registry/builtin';
-import { createDocumentOcrPort } from 'src/app-hosts/linnya/adapters/document-ocr';
+import { createMeteredDocumentOcrPort } from 'src/app-hosts/linnya/adapters/document-ocr';
+import { createMeteredTranscriptionPort } from 'src/app-hosts/linnya/adapters/transcription';
 import type { DocumentOcrPort } from 'src/domains/document-ocr';
 import type { QueueWorkerRuntime } from 'src/infra/task-queue/definitions/queueWorkerRuntime';
 import type { RuntimePathRoots } from 'src/shared/runtime-paths';
@@ -123,13 +124,13 @@ export class ServiceInitializer {
       // 步骤3：初始化产品模型目录（能力：失败时模型相关入口说明原因，不覆写已有配置）
       await runCapabilityStep('models', () => this.initializeModelCatalog());
 
-      const documentOcr = createDocumentOcrPort({ catalog: modelCatalog });
+      const documentOcr = createMeteredDocumentOcrPort(databaseService.getDb());
       // 模型 Host 已就绪后才激活插件。知识库 activation 不请求模型或启动向量服务。
       await syncRegisteredBackendPluginRuntimeResources();
       this.startupMaintenance = scheduleStartupMaintenanceOnce({ databaseService });
 
       // 步骤7：初始化转录服务
-      const transcriptionService = await this.initializeTranscriptionService();
+      const transcriptionService = await this.initializeTranscriptionService(databaseService);
 
       // 步骤8：初始化队列系统（能力：知识库导入与长音频预处理不可用）
       await runCapabilityStep('background-tasks', () => this.initializeQueueSystem());
@@ -234,10 +235,10 @@ export class ServiceInitializer {
   /**
    * 初始化适配器
    */
-  private async initializeTranscriptionService(): Promise<TranscriptionService> {
+  private async initializeTranscriptionService(databaseService: DatabaseService): Promise<TranscriptionService> {
     console.log('[ServiceInitializer] 🎤 Step 8: 初始化转录服务...');
 
-    const transcriptionService = new TranscriptionService();
+    const transcriptionService = new TranscriptionService(createMeteredTranscriptionPort(databaseService.getDb()));
     console.log('[ServiceInitializer] ✅ Step 8: 转录服务初始化完成');
 
     return transcriptionService;

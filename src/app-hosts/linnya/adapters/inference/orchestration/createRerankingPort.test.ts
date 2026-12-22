@@ -37,6 +37,7 @@ describe('Reranking Host port', () => {
   it('只传递显式 route，并校验 Provider 返回索引', async () => {
     const outboundDiagnostics = createInMemoryProviderOutboundDiagnostics();
     const port = createRerankingPort({
+      recordUsage: () => undefined,
       catalog: catalog(),
       outbound_diagnostics: outboundDiagnostics,
       invoke: async (route, request) => {
@@ -58,6 +59,7 @@ describe('Reranking Host port', () => {
 
     await expect(
       port.rerank({
+        purpose: 'fixture.call',
         modelId: 'reranking-model',
         query: 'target',
         documents: ['first', 'second'],
@@ -91,6 +93,7 @@ describe('Reranking Host port', () => {
 
   it('拒绝 Provider 返回的重复索引', async () => {
     const port = createRerankingPort({
+      recordUsage: () => undefined,
       catalog: catalog(),
       invoke: async () => ({
         ranking: [
@@ -102,6 +105,7 @@ describe('Reranking Host port', () => {
 
     await expect(
       port.rerank({
+        purpose: 'fixture.call',
         modelId: 'reranking-model',
         query: 'target',
         documents: ['first'],
@@ -111,6 +115,7 @@ describe('Reranking Host port', () => {
 
   it('把 transport 错误投影为不泄露原始响应的稳定分类', async () => {
     const port = createRerankingPort({
+      recordUsage: () => undefined,
       catalog: catalog(),
       invoke: async () => {
         throw new TypeError('sensitive transport detail');
@@ -119,6 +124,7 @@ describe('Reranking Host port', () => {
 
     const failure = await port
       .rerank({
+        purpose: 'fixture.call',
         modelId: 'reranking-model',
         query: 'secret query',
         documents: ['secret document'],
@@ -139,6 +145,7 @@ describe('Reranking Host port', () => {
     const controller = new AbortController();
     controller.abort('user_cancelled');
     const port = createRerankingPort({
+      recordUsage: () => undefined,
       catalog: catalog(),
       invoke: async () => {
         throw new Error('raw abort detail');
@@ -147,6 +154,7 @@ describe('Reranking Host port', () => {
 
     await expect(
       port.rerank({
+        purpose: 'fixture.call',
         modelId: 'reranking-model',
         query: 'target',
         documents: ['first'],

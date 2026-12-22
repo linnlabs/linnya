@@ -48,7 +48,7 @@ describe('长录音转写请求的文件归属', () => {
   });
 
   it('同一父目录下并发转写路径与上传，各自清理，显式保留的只有 WAV', async () => {
-    const transcribe = vi.fn<TranscriptionPort['transcribe']>(async (_modelId, audio, filename) => {
+    const transcribe = vi.fn<TranscriptionPort['transcribe']>(async ({ audio, filename }) => {
       const wav = await readFile(filename);
       expect(wav).toEqual(Buffer.from(audio));
       expect(wav.toString('ascii', 8, 12)).toBe('WAVE');
@@ -64,12 +64,12 @@ describe('长录音转写请求的文件归属', () => {
       service.transcribeFromBuffer(tone, 'recording.webm', { tempDir: root, modelId: 'debug', keepTempFiles: true }),
     ]);
     expect(results.map(result => result.text)).toEqual(['一段录音', '一段录音']);
-    const paths = transcribe.mock.calls.map(([, , filename]) => filename);
+    const paths = transcribe.mock.calls.map(([call]) => call.filename);
     expect(paths).toHaveLength(2);
     expect(new Set(paths).size).toBe(2);
     const files = await readdir(root, { recursive: true, withFileTypes: true });
     const remaining = files.filter(file => file.isFile()).map(file => path.join(file.parentPath, file.name));
-    const retained = transcribe.mock.calls.filter(([modelId]) => modelId === 'debug').map(([, , filename]) => filename);
+    const retained = transcribe.mock.calls.filter(([call]) => call.modelId === 'debug').map(([call]) => call.filename);
     expect(retained).toHaveLength(1);
     expect(remaining.sort()).toEqual([original, existing, ...retained].sort());
     expect(await readdir(root)).toHaveLength(3);
@@ -78,7 +78,7 @@ describe('长录音转写请求的文件归属', () => {
   });
 
   it('上传解码失败或识别端拒绝已写出的 WAV，均清理请求并保留原始录音', async () => {
-    const transcribe = vi.fn<TranscriptionPort['transcribe']>(async (_modelId, _audio, filename) => {
+    const transcribe = vi.fn<TranscriptionPort['transcribe']>(async ({ filename }) => {
       expect((await readFile(filename)).toString('ascii', 0, 4)).toBe('RIFF');
       throw new Error('识别不可用');
     });

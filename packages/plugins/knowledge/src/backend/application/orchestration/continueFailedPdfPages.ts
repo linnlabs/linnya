@@ -29,6 +29,7 @@ import { postProcessBlocks, type RawBlock } from '../../ingestion/postprocessor'
 import type { ParsedContentBlock, VectorizedBlock } from '../../ingestion/ingestionTypes';
 import { textsToSparseVectors } from '../../ingestion/utils/textToSparseVector';
 import type { ParsedBlock } from '@plugin/backend/documentParsingRuntime';
+import { KNOWLEDGE_EMBEDDING_PURPOSES } from '../../definitions/modelCallPurposes';
 
 const logger = new Logger('knowledge-base:continue-failed-pdf-pages');
 
@@ -347,6 +348,7 @@ async function vectorizeBlocks(
 ): Promise<VectorizedBlock[]> {
   const texts = blocks.map(block => block.text.trim());
   const result = await embedding.embed({
+    purpose: KNOWLEDGE_EMBEDDING_PURPOSES.import,
     modelId: embeddingModelId,
     values: texts,
     expectedSpaceId,

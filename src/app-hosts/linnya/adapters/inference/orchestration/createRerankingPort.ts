@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import type Database from 'better-sqlite3';
 import type { ModelConfig } from 'src/domains/model-catalog';
 import { modelCatalog as defaultCatalog } from 'src/domains/model-catalog';
 import {
-  beginProviderOutboundAttempt,
   defaultProviderOutboundDiagnostics,
   type ProviderOutboundDiagnosticsPort,
 } from 'src/domains/provider-diagnostics/features/provider-outbound';
@@ -13,6 +13,7 @@ import {
   validateRerankingResult,
 } from 'src/domains/model-inference';
 import { classifyAiSdkFailure } from '@linnlabs/linnkit-provider-ai-sdk';
+import { createOneShotUsageRecorder, runMeteredProviderCall, type OneShotUsageRecorder } from '../../token-accounting';
 import { rerankWithAiSdk } from '../capabilities/ai-sdk/orchestration/rerankWithAiSdk';
 
 export interface RerankingModelCatalog {
@@ -22,17 +23,21 @@ export interface RerankingModelCatalog {
 }
 
 export interface CreateRerankingPortDependencies {
+  readonly recordUsage: OneShotUsageRecorder;
   readonly catalog?: RerankingModelCatalog;
   readonly invoke?: typeof rerankWithAiSdk;
   readonly outbound_diagnostics?: ProviderOutboundDiagnosticsPort;
 }
 
 export function createRerankingPort(
-  dependencies: CreateRerankingPortDependencies = {}
+  dependencies: CreateRerankingPortDependencies
 ): RerankingPort {
   const catalog = dependencies.catalog ?? defaultCatalog;
   const invoke = dependencies.invoke ?? rerankWithAiSdk;
-  const outboundDiagnostics = dependencies.outbound_diagnostics ?? defaultProviderOutboundDiagnostics;
+  const host = {
+    recordUsage: dependencies.recordUsage,
+    diagnostics: dependencies.outbound_diagnostics ?? defaultProviderOutboundDiagnostics,
+  };
   return {
     async rerank(request) {
       await catalog.initialize();
@@ -63,63 +68,61 @@ export function createRerankingPort(
           `Reranking 模型 '${request.modelId}' 缺少凭据`
         );
       }
-      const attempt = beginProviderOutboundAttempt(outboundDiagnostics, {
-        attempt_id: randomUUID(),
-        operation: 'reranking',
-        route: {
-          model_id: request.modelId,
-          endpoint_id: route.endpoint_id,
-          endpoint_model_id: route.endpoint_model_id,
-          api_surface: route.api_surface,
-          capability_id: route.capability_id,
+      return runMeteredProviderCall(host, {
+        purpose: request.purpose,
+        signal: request.signal,
+        outbound: {
+          attempt_id: randomUUID(),
+          operation: 'reranking',
+          route: {
+            model_id: request.modelId,
+            endpoint_id: route.endpoint_id,
+            endpoint_model_id: route.endpoint_model_id,
+            api_surface: route.api_surface,
+            capability_id: route.capability_id,
+          },
+          input: {
+            kind: 'reranking',
+            document_count: request.documents.length,
+            ...(request.topN === undefined ? {} : { requested_top_n: request.topN }),
+          },
         },
-        input: {
-          kind: 'reranking',
-          document_count: request.documents.length,
-          ...(request.topN === undefined ? {} : { requested_top_n: request.topN }),
+        async request(reportUsage) {
+          const result = await invoke(
+            {
+              providerModelId: route.endpoint_model_id,
+              baseUrl: route.base_url,
+              apiKey: credential,
+            },
+            request
+          );
+          reportUsage(result.usage);
+          validateRerankingResult(request.documents.length, result.ranking);
+          return { ...result, ranking: orderRerankingItems(result.ranking) };
         },
+        classifyError(cause) {
+          if (cause instanceof RerankingFailure) return { failure: cause, error: cause };
+          const failure = classifyAiSdkFailure(cause, request.signal);
+          return {
+            failure,
+            error: new RerankingFailure(
+              failure.kind,
+              failure.code,
+              failure.retryable,
+              `Reranking Provider 调用失败：${failure.code}`
+            ),
+          };
+        },
+        reject: (code, message) => new RerankingFailure('protocol', code, false, message),
       });
-      try {
-        const result = await invoke(
-          {
-            providerModelId: route.endpoint_model_id,
-            baseUrl: route.base_url,
-            apiKey: credential,
-          },
-          request
-        );
-        validateRerankingResult(request.documents.length, result.ranking);
-        attempt.succeed({
-          finish_reason: 'completed',
-          usage: result.usage
-            ? {
-                provenance: 'provider_reported',
-                ...(result.usage.inputTokens === undefined
-                  ? {}
-                  : { input_tokens: result.usage.inputTokens }),
-              }
-            : { provenance: 'not_reported' },
-        });
-        return { ...result, ranking: orderRerankingItems(result.ranking) };
-      } catch (error) {
-        const failure =
-          error instanceof RerankingFailure ? error : classifyAiSdkFailure(error, request.signal);
-        attempt.fail({
-          usage: { provenance: 'not_reported' },
-          failure: {
-            kind: failure.kind,
-            code: failure.code,
-            retryable: failure.retryable,
-          },
-        });
-        if (error instanceof RerankingFailure) throw error;
-        throw new RerankingFailure(
-          failure.kind,
-          failure.code,
-          failure.retryable,
-          `Reranking Provider 调用失败：${failure.code}`
-        );
-      }
     },
   };
+}
+
+/** 交给业务使用的重排端口，用量写入传入的工作区数据库。 */
+export function createMeteredRerankingPort(
+  db: Database.Database,
+  dependencies: Omit<CreateRerankingPortDependencies, 'recordUsage'> = {}
+): RerankingPort {
+  return createRerankingPort({ ...dependencies, recordUsage: createOneShotUsageRecorder(db) });
 }

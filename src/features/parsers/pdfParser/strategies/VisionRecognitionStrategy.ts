@@ -335,6 +335,7 @@ async function recognizeDocumentByUpload(args: {
         enableAbortSignal: profile.supportsAbortSignal,
         work: async (signal?: AbortSignal) => {
           const result = await documentOcr.recognizeDocument({
+            purpose: PDF_OCR_PURPOSE,
             modelId: profile.modelId,
             input: { kind: 'pdf_path', path: pdfPath },
             options: signal ? { signal } : {},
@@ -417,6 +418,7 @@ async function recognizeDocumentImageByOcrPort(args: {
         enableAbortSignal: profile.supportsAbortSignal,
         work: async (signal?: AbortSignal) => {
           const result = await documentOcr.recognizeDocument({
+            purpose: PDF_OCR_PURPOSE,
             modelId: profile.modelId,
             input: {
               kind: 'image_base64',

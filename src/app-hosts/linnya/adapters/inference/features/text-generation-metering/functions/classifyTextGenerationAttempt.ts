@@ -4,6 +4,7 @@ import {
   type TextGenerationResult,
 } from 'src/domains/model-inference';
 import { INFERENCE_ADMISSION_ERROR_CODES as admission } from '../../../definitions/inferenceAdmissionError';
+import { describeUnexpectedError, UNCLASSIFIED_FAILURE_CODE } from '../../../../token-accounting';
 import type { TextGenerationAttemptFailure } from '../definitions/textGenerationAttempt';
 
 /** 用户改模型设置就能解决的准入拒绝。 */
@@ -22,12 +23,6 @@ const cancelled: TextGenerationAttemptFailure = {
   kind: 'transport', code: 'request_aborted', retryable: false, cancelled: true, requestSent: true,
 };
 
-/** 未归类的异常只留类型名和稳定错误码供排查。message 可能带正文、路径或密钥，不能写日志。 */
-function describeUnexpectedError(error: unknown): string {
-  if (!(error instanceof Error)) return typeof error;
-  return 'code' in error && typeof error.code === 'string' ? `${error.name}:${error.code}` : error.name;
-}
-
 /** 不把异常消息、原始请求或供应商响应投影到日志与传输层。 */
 export function classifyTextGenerationFailure(
   error: unknown,
@@ -37,7 +32,7 @@ export function classifyTextGenerationFailure(
   if (signal?.aborted || known?.kind === 'aborted') return cancelled;
   if (!known) {
     return {
-      kind: 'protocol', code: 'generation_failed', retryable: false, cancelled: false, requestSent: true,
+      kind: 'protocol', code: UNCLASSIFIED_FAILURE_CODE, retryable: false, cancelled: false, requestSent: true,
       unexpected: describeUnexpectedError(error),
     };
   }

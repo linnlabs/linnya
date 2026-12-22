@@ -343,8 +343,8 @@ it('普通搜索复用正式模型路由和稀疏/稠密检索，模型空间不
     noAi: false,
     qdrantUrl: url,
     initializeModels: async () => ({
-      embedding: createEmbeddingPort({ catalog }),
-      reranking: createRerankingPort({ catalog }),
+      embedding: createEmbeddingPort({ recordUsage: () => undefined, catalog }),
+      reranking: createRerankingPort({ recordUsage: () => undefined, catalog }),
     }),
   };
   const result = await runDiagnosticSearch(input);

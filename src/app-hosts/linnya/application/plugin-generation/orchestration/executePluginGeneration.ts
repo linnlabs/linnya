@@ -19,6 +19,8 @@ import { LINNYA_FLOW_IMAGE_INGRESS_POLICY as policy } from '../../../adapters/fl
 
 /** 用户确认后按项生成的文字，提示词由插件逐项提供，没有固定的提示词定义可以挂靠。 */
 const PLUGIN_GENERATION_PURPOSE = 'plugin_generation';
+/** 同一流程里的图片请求，与文字和对话工具生成的图片分开统计。 */
+const PLUGIN_IMAGE_GENERATION_PURPOSE = 'plugin_image_generation';
 
 export function createPluginGenerationExecution(host: {
   db: () => Database.Database; appDataRoot: () => string; text: () => TextGenerationPort;
@@ -49,7 +51,7 @@ export function createPluginGenerationExecution(host: {
       const loader = createWorkspaceVerifiedImageLoader({ db, storage: { appDataRoot, contentRoot }, maxImagePixels: policy.maxImagePixels });
       const images = await loader.loadImages(refs.map(assetId => ({ assetId })));
       const ingress = createManagedImageIngress({ ...policy, appDataRoot, storeId, ledger: createSqliteLocalImageAssetLedger({ db }) });
-      const assetIds = await generateAndPublishImages({ modelId, signal, prompt: item.prompt, count: item.count, shape: item.shape,
+      const assetIds = await generateAndPublishImages({ purpose: PLUGIN_IMAGE_GENERATION_PURPOSE, modelId, signal, prompt: item.prompt, count: item.count, shape: item.shape,
         referenceImages: images.map(image => image.bytes), async publish(outputs) {
           if (outputs.length !== item.count) throw new Error('invalid_image_count');
           const ids: string[] = [];

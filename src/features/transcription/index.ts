@@ -11,6 +11,8 @@
 // 导出类型和Schema
 export * from './schemas';
 export type {
+  TranscriptionCall,
+  TranscriptionCallMeter,
   TranscriptionOutput,
   TranscriptionParams,
   TranscriptionPort,
@@ -20,14 +22,17 @@ export type {
 
 // 注意：配置相关接口仅供内部使用，前端无需关心
 
+export { TranscriptionProviderError } from './definitions/transcriptionErrors';
+
+// 只由宿主适配器装配，业务代码使用宿主注入的 TranscriptionPort
+export { TranscriptionEngine } from './orchestration/transcriptionEngine';
+
 // 导出基础转录服务
-export { TranscriptionService, transcriptionService } from './transcriptionService';
+export { TranscriptionService } from './transcriptionService';
 
 // 导出长音频转录服务
 export {
   LongAudioTranscriptionService,
-  createLongAudioTranscriptionService,
-  transcribeLongAudio,
   type LongAudioTranscriptionOptions,
   type LongAudioTranscriptionResult,
 } from './longAudioTranscriptionService';

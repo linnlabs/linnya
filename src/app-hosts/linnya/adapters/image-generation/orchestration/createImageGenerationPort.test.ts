@@ -68,6 +68,7 @@ describe('createImageGenerationPort', () => {
       images: [{ bytes: new Uint8Array([137, 80, 78, 71]) }],
     }));
     const port = createImageGenerationPort({
+      recordUsage: () => undefined,
       catalog: {
         async initialize() {},
         getModel: () => imageModel(),
@@ -80,6 +81,7 @@ describe('createImageGenerationPort', () => {
     });
 
     const result = await port.generate({
+      purpose: 'fixture.call',
       modelId: 'image-model',
       prompt: '机密提示词',
       shape: { kind: 'size', size: '2K' },
@@ -106,6 +108,7 @@ describe('createImageGenerationPort', () => {
 
   it('Provider 错误只投影稳定分类，不泄露原始错误正文', async () => {
     const port = createImageGenerationPort({
+      recordUsage: () => undefined,
       catalog: {
         async initialize() {},
         getModel: () => imageModel(),
@@ -120,6 +123,7 @@ describe('createImageGenerationPort', () => {
     let failure: unknown;
     try {
       await port.generate({
+        purpose: 'fixture.call',
         modelId: 'image-model',
         prompt: '测试',
         shape: { kind: 'size', size: '2048x2048' },
@@ -148,6 +152,7 @@ describe('createImageGenerationPort', () => {
       },
     }), { status: 400, headers: { 'content-type': 'application/json' } });
     const port = createImageGenerationPort({
+      recordUsage: () => undefined,
       catalog: { async initialize() {}, getModel: () => imageModel() },
       credentialResolver: { resolve: async () => ({ profile: 'bearer', secret: 'image-secret' }) },
       invoke: (input, request) => generateImageWithAiSdk(input, request, { fetch: controlledFetch }),
@@ -155,6 +160,7 @@ describe('createImageGenerationPort', () => {
     });
 
     const failure = await port.generate({
+      purpose: 'fixture.call',
       modelId: 'image-model',
       prompt: '机密提示词',
       shape: { kind: 'size', size: '2048x2048' },
@@ -163,15 +169,25 @@ describe('createImageGenerationPort', () => {
 
     expect(failure).toBeInstanceOf(ImageGenerationFailure);
     expect(failure).toMatchObject({ kind: 'provider', code: 'provider_http_400', retryable: false });
-    expect(warn).toHaveBeenCalledExactlyOnceWith('图片生成 Provider 调用失败', {
-      attempt_id: expect.any(String),
-      endpoint_id: 'volcengine',
-      endpoint_model_id: 'seedream-model',
-      failure_kind: 'provider',
-      failure_code: 'provider_http_400',
-      retryable: false,
-      provider_error_excerpt: 'Model seedream-model is not enabled for key [redacted]',
-    });
+    // 拒绝说明只在诊断行里；结算行与其他模型调用格式相同，只有用途、模型和错误分类。
+    expect(warn.mock.calls).toEqual([
+      ['图片生成 Provider 调用失败', {
+        attempt_id: expect.any(String),
+        endpoint_id: 'volcengine',
+        endpoint_model_id: 'seedream-model',
+        failure_kind: 'provider',
+        failure_code: 'provider_http_400',
+        retryable: false,
+        provider_error_excerpt: 'Model seedream-model is not enabled for key [redacted]',
+      }],
+      ['图片生成失败', {
+        purpose: 'fixture.call',
+        modelId: 'image-model',
+        kind: 'provider',
+        code: 'provider_http_400',
+        durationMs: expect.any(Number),
+      }],
+    ]);
     const logged = JSON.stringify(warn.mock.calls);
     for (const secret of ['sk-live', '机密提示词', 'image-secret']) expect(logged).not.toContain(secret);
     expect(String(failure)).not.toContain('not enabled');
@@ -182,6 +198,7 @@ describe('createImageGenerationPort', () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
     const controller = new AbortController();
     const port = createImageGenerationPort({
+      recordUsage: () => undefined,
       catalog: { async initialize() {}, getModel: () => imageModel() },
       credentialResolver: { resolve: async () => ({ profile: 'bearer', secret: 'image-secret' }) },
       invoke: async () => {
@@ -191,6 +208,7 @@ describe('createImageGenerationPort', () => {
     });
 
     await expect(port.generate({
+      purpose: 'fixture.call',
       modelId: 'image-model',
       prompt: '测试',
       shape: { kind: 'size', size: '2048x2048' },
@@ -204,6 +222,7 @@ describe('createImageGenerationPort', () => {
     const initialize = vi.fn(async () => undefined);
     const invoke = vi.fn();
     const port = createImageGenerationPort({
+      recordUsage: () => undefined,
       catalog: {
         initialize,
         getModel: () => imageModel(),
@@ -215,6 +234,7 @@ describe('createImageGenerationPort', () => {
     });
     await expect(
       port.generate({
+        purpose: 'fixture.call',
         modelId: 'image-model',
         prompt: '测试',
         shape: { kind: 'size', size: '2048x2048' },
@@ -239,6 +259,7 @@ describe('createImageGenerationPort', () => {
       },
     }));
     const port = createImageGenerationPort({
+      recordUsage: () => undefined,
       catalog: {
         async initialize() {},
         getModel: () => imageModel(),
@@ -248,6 +269,7 @@ describe('createImageGenerationPort', () => {
     });
 
     await port.generate({
+      purpose: 'fixture.call',
       modelId: 'image-model',
       prompt: '测试',
       shape: { kind: 'size', size: '2048x2048' },
@@ -274,6 +296,7 @@ describe('createImageGenerationPort', () => {
   it('账号凭证不可用时在调用图片 Provider 前返回稳定错误', async () => {
     const invoke = vi.fn();
     const port = createImageGenerationPort({
+      recordUsage: () => undefined,
       catalog: {
         async initialize() {},
         getModel: () => imageModel(),
@@ -288,6 +311,7 @@ describe('createImageGenerationPort', () => {
 
     await expect(
       port.generate({
+        purpose: 'fixture.call',
         modelId: 'image-model',
         prompt: '测试',
         shape: { kind: 'size', size: '2048x2048' },
@@ -304,6 +328,7 @@ describe('createImageGenerationPort', () => {
   it('只接宽高比的模型收到 WxH 尺寸时在调用 Provider 前拒绝，不让尺寸被静默丢掉', async () => {
     const invoke = vi.fn();
     const port = createImageGenerationPort({
+      recordUsage: () => undefined,
       catalog: { async initialize() {}, getModel: () => geminiImageModel() },
       credentialResolver: { resolve: async () => ({ profile: 'api_key', secret: 'google-secret' }) },
       invoke,
@@ -311,6 +336,7 @@ describe('createImageGenerationPort', () => {
 
     await expect(
       port.generate({
+        purpose: 'fixture.call',
         modelId: 'google-gemini-image',
         prompt: '测试',
         shape: { kind: 'size', size: '1024x1024' },
@@ -319,6 +345,7 @@ describe('createImageGenerationPort', () => {
     ).rejects.toMatchObject({ code: 'image_shape_mismatch' });
     await expect(
       port.generate({
+        purpose: 'fixture.call',
         modelId: 'google-gemini-image',
         prompt: '测试',
         shape: { kind: 'aspect_ratio', aspectRatio: '21:9' },
@@ -335,6 +362,7 @@ describe('createImageGenerationPort', () => {
     }));
     const resolve = vi.fn(async () => ({ profile: 'api_key' as const, secret: 'google-secret' }));
     const port = createImageGenerationPort({
+      recordUsage: () => undefined,
       catalog: { async initialize() {}, getModel: () => geminiImageModel() },
       credentialResolver: { resolve },
       invoke,
@@ -342,6 +370,7 @@ describe('createImageGenerationPort', () => {
     const reference = new Uint8Array([137, 80, 78, 71, 1]);
 
     await port.generate({
+      purpose: 'fixture.call',
       modelId: 'google-gemini-image',
       prompt: '沿用参考图配色',
       shape: { kind: 'aspect_ratio', aspectRatio: '16:9' },

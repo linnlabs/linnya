@@ -1,9 +1,11 @@
 import path from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ImageGenerationResultSchema } from '@app/schemas';
+import Database from 'better-sqlite3';
 import { ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
 import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
 import { generateAndPublishImages } from 'src/app-hosts/linnya/application/image-generation';
+import { getRunCostSchemaProviders } from 'src/app-hosts/linnya/adapters/token-accounting/schema-providers';
 import { GenerateImageTool } from '../GenerateImageTool';
 import { ImageGenerationModelNotConfiguredError } from '../definitions/imageGenerationToolFailure';
 import type { ToolContext } from '../../types';
@@ -12,6 +14,10 @@ vi.mock('src/app-hosts/linnya/application/image-generation', async importOrigina
   ...(await importOriginal<typeof import('src/app-hosts/linnya/application/image-generation')>()),
   generateAndPublishImages: vi.fn(),
 }));
+
+const database = new Database(':memory:');
+for (const provider of getRunCostSchemaProviders()) for (const ddl of provider.getSchema()) database.exec(ddl);
+afterAll(() => database.close());
 
 const generateImages = vi.mocked(generateAndPublishImages);
 const conversationId = 'conversation-generate-image';
@@ -35,6 +41,7 @@ function createContext(input: {
 }): ToolContext {
   const context: ToolContext = {
     conversationId,
+    databaseService: { getDb: () => database },
     parentToolCallId: ToolCallIdSchema.parse('call-generate-image'),
     imageGenerationModelId: 'configured-image-model',
     toolResultImagePolicy: { deliveryFor: () => (input.admitted ? 'attach' : 'metadata_only') },

@@ -44,7 +44,7 @@ import {
 } from './modelOnboardingRouter';
 import { createModelPickerRouter } from './modelPickerRouter';
 import { createProviderAccountRouter } from './providerAccountRouter';
-import { createTranscriptionRouter } from '@transcription/index';
+import { createTranscriptionRouter, LongAudioTranscriptionService } from '@transcription/index';
 import { createStaticRouter } from './staticRouter';
 import { createHealthRouter, type ServiceStatus } from './healthRouter';
 import { createPluginMultipartUploadRouter } from './pluginMultipartUpload';
@@ -74,6 +74,7 @@ import {
   createProviderModelSynchronizationLifecycle,
   type ProviderModelSynchronizationLifecycle,
 } from 'src/app-hosts/linnya/application/provider-onboarding';
+import { createMeteredTranscriptionPort } from 'src/app-hosts/linnya/adapters/transcription';
 import { createCustomApiOnboardingUseCase } from 'src/app-hosts/linnya/application/custom-api-onboarding';
 import { createConfiguredModelRemovalUseCase } from 'src/app-hosts/linnya/application/configured-model-removal';
 import { createOllamaOnboardingUseCase } from 'src/app-hosts/linnya/application/ollama-onboarding';
@@ -508,6 +509,7 @@ export async function configureRoutes(
   app.use('/api/v1/provider-onboarding', createProviderOnboardingRouter(providerOnboardingUseCase));
   logger.info('✅ Provider onboarding 路由已挂载: /api/v1/provider-onboarding');
   const customApiOnboardingUseCase = createCustomApiOnboardingUseCase({
+    readDb: () => getDatabaseService().getDb(),
     modelCatalog,
     modelDiscovery: new ModelDiscoveryService(),
     providerMembership: providerConfigurationRegistry,
@@ -562,7 +564,8 @@ export async function configureRoutes(
       '/api/v1/transcription',
       createTranscriptionRouter(
         dependencies.transcriptionService,
-        dependencies.rendererIntegration.publishTranscriptionProgress
+        dependencies.rendererIntegration.publishTranscriptionProgress,
+        new LongAudioTranscriptionService(createMeteredTranscriptionPort(getDatabaseService().getDb()))
       )
     );
     logger.info('✅ 转录服务路由已挂载: /api/v1/transcription');
