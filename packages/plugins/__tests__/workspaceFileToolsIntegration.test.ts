@@ -37,6 +37,7 @@ import { CONVERSATION_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/
 import { WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/node-text-snapshot.schema';
 import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema';
 import { DOCUMENT_REFERENCE_SCHEMAS } from 'src/domains/document-references';
+import { DOCUMENT_COMMENT_SCHEMAS } from 'src/domains/comments/infrastructure/sqlite/commentSchema';
 import { SEMANTIC_LAYER_SCHEMAS } from 'src/domains/semantic-layer/infrastructure/sqlite/semanticLayer.schema';
 import { createSqliteSemanticLayer } from 'src/domains/semantic-layer';
 import { readWorkspaceDocumentIdentity } from 'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection';
@@ -515,6 +516,7 @@ function createMarkdownFileToolFixture(events: WorkspaceMutationEvent[]): {
     ...PENDING_REVISION_SCHEMAS,
     ...IMAGE_BLOCK_SCHEMAS,
     ...DOCUMENT_REFERENCE_SCHEMAS,
+    ...DOCUMENT_COMMENT_SCHEMAS,
     ...SEMANTIC_LAYER_SCHEMAS,
   ]) {
     db.exec(statement);
