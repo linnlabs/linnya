@@ -10,14 +10,6 @@
 
     <NavListItem
       class="sidebar-entry"
-      @click="$emit('create-project')"
-    >
-      <template #icon><AddCircleIcon /></template>
-      <span class="nav-label">{{ layoutMessage('layout.sidebar.nav.newProject') }}</span>
-    </NavListItem>
-
-    <NavListItem
-      class="sidebar-entry"
       :selected="isWorkbenchActive"
       data-testid="sidebar-workbench"
       :aria-current="isWorkbenchActive ? 'page' : undefined"
@@ -73,7 +65,6 @@ import { useApplicationSurface } from '@/app/plugins/composables';
 import { useLocalization } from '@/app/localization';
 import { AppsIcon, ClockIcon, GaugeIcon } from '@linnya/renderer-ui/icons';
 import { AddIcon } from '@linnya/renderer-ui/icons';
-import { AddCircleIcon } from '@linnya/renderer-ui/icons';
 import { NavListItem } from '@linnya/renderer-ui';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 
@@ -92,7 +83,6 @@ defineProps<{
 
 defineEmits<{
   'new-conversation': [];
-  'create-project': [];
   'knowledge-base-click': [];
   'plugin-store-click': [];
   'scheduled-tasks-click': [];

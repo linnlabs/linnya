@@ -2,6 +2,14 @@
   <div class="projects-section">
     <div class="section-header">
       <span class="section-title">{{ workspaceMessage('workspace.sidebar.section.projects') }}</span>
+      <IconButton
+        :label="workspaceMessage('workspace.sidebar.project.create')"
+        class="projects-section__create"
+        data-testid="sidebar-create-project"
+        @click="$emit('create-project')"
+      >
+        <FolderAddIcon />
+      </IconButton>
     </div>
 
     <div v-if="projects.length === 0" class="sidebar-empty-state">
@@ -53,6 +61,8 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, type ComponentPublicInstance } from 'vue';
+import { IconButton } from '@linnya/renderer-ui';
+import { FolderAddIcon } from '@linnya/renderer-ui/icons';
 import SidebarProjectGroup from '@/app/layout/sidebar/components/SidebarProjectGroup.vue';
 import { computeVirtualProjectWindow } from '@/app/layout/sidebar/functions/projectListVirtualWindow';
 import type { Project } from '@/domains/workspace/store';
@@ -68,6 +78,7 @@ const props = defineProps<{
 }>();
 
 defineEmits<{
+  'create-project': [];
   'display-change': [];
   'project-chat-click': [projectId: string];
   'open-project': [projectId: string];

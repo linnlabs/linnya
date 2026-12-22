@@ -10,8 +10,8 @@ export async function runCreateProjectAfterDocumentOpen({ cdp, evaluate, waitFor
     const { useLayoutStore } = await import('/apps/renderer/app/layout/store/layoutStore.ts');
     useLayoutStore().setSidebarNav('list');
   })()`);
-  await waitFor(() => evaluate(cdp, `Boolean(document.querySelectorAll('.sidebar-fixed-top .sidebar-entry')[1])`), '新建项目入口');
-  await evaluate(cdp, `document.querySelectorAll('.sidebar-fixed-top .sidebar-entry')[1].click()`);
+  await waitFor(() => evaluate(cdp, `Boolean(document.querySelector('[data-testid="sidebar-create-project"]'))`), '新建项目入口');
+  await evaluate(cdp, `document.querySelector('[data-testid="sidebar-create-project"]').click()`);
   await waitFor(() => evaluate(cdp, `Boolean(document.querySelector('.create-project-content input'))`), '创建项目弹窗');
   await evaluate(cdp, `(async () => {
     const { projectGateway } = await import('/apps/renderer/shared/ipc/projectGateway.ts');

@@ -4,7 +4,7 @@ export const HEADER_LEFT_NATIVE_INSET = {
 } as const;
 
 export const HEADER_LEFT_ACTIONS = {
-  buttonCount: 3,
+  buttonCount: 2,
   buttonSize: 24,
   buttonGap: 8,
   paneGap: 12,

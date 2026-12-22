@@ -16,9 +16,9 @@ describe('headerPaneGeometry', () => {
   });
 
   it('左侧 chrome 宽度跟随 Mac 原生窗口按钮占位', () => {
-    expect(computeHeaderLeftChromeWidth({ isMac: true, isWindowMaximized: false })).toBe(178);
-    expect(computeHeaderLeftChromeWidth({ isMac: true, isWindowMaximized: true })).toBe(106);
-    expect(computeHeaderLeftChromeWidth({ isMac: false, isWindowMaximized: false })).toBe(106);
+    expect(computeHeaderLeftChromeWidth({ isMac: true, isWindowMaximized: false })).toBe(146);
+    expect(computeHeaderLeftChromeWidth({ isMac: true, isWindowMaximized: true })).toBe(74);
+    expect(computeHeaderLeftChromeWidth({ isMac: false, isWindowMaximized: false })).toBe(74);
   });
 
   it('主 pane 左边界取左侧栏占位和 header chrome 的较大值', () => {
@@ -45,7 +45,7 @@ describe('headerPaneGeometry', () => {
         rightPaneWidth: 480,
       }),
     ).toEqual({
-      mainPaneLeft: 106,
+      mainPaneLeft: 74,
       mainPaneRight: 480,
       rightPaneRight: 0,
       rightPaneWidth: 480,
@@ -62,7 +62,7 @@ describe('headerPaneGeometry', () => {
         rightPaneWidth: 0,
       }),
     ).toEqual({
-      mainPaneLeft: 106,
+      mainPaneLeft: 74,
       mainPaneRight: 138,
       rightPaneRight: 0,
       rightPaneWidth: 0,
@@ -71,10 +71,10 @@ describe('headerPaneGeometry', () => {
   });
 
   it('更新入口紧跟设置按钮，侧栏展开时只能用到分隔线热区之前', () => {
-    expect(computeHeaderUpdateEntryStart({ isMac: true, isWindowMaximized: false })).toBe(174);
-    expect(computeHeaderUpdateEntryStart({ isMac: false, isWindowMaximized: false })).toBe(102);
+    expect(computeHeaderUpdateEntryStart({ isMac: true, isWindowMaximized: false })).toBe(142);
+    expect(computeHeaderUpdateEntryStart({ isMac: false, isWindowMaximized: false })).toBe(70);
 
-    // macOS 非全屏时侧栏最窄 202：完整的“重启更新”放不下，正好放下 24px 的图标。
+    // 侧栏缩到标题栏要求的下限时，完整的“重启更新”放不下，正好放下 24px 的图标。
     expect(computeHeaderUpdateEntryAvailableWidth({
       isMac: true,
       isWindowMaximized: false,
@@ -85,7 +85,7 @@ describe('headerPaneGeometry', () => {
       isMac: true,
       isWindowMaximized: false,
       sidebarOccupiedWidth: 260,
-    })).toBe(82);
+    })).toBe(114);
     // 侧栏收起时不限宽。
     expect(computeHeaderUpdateEntryAvailableWidth({
       isMac: true,
@@ -104,15 +104,15 @@ describe('headerPaneGeometry', () => {
   });
 
   it('侧栏下限放得下收成图标的更新入口和分隔线热区', () => {
-    // 174 起点 + 24 图标 + 4 热区：macOS 非全屏要 202，比侧栏基础下限 200 多 2px。
-    expect(computeHeaderSidebarMinWidth({ isMac: true, isWindowMaximized: false })).toBe(202);
-    // 全屏或其他平台起点在 102，标题栏不额外要求。
-    expect(computeHeaderSidebarMinWidth({ isMac: true, isWindowMaximized: true })).toBe(130);
-    expect(computeHeaderSidebarMinWidth({ isMac: false, isWindowMaximized: false })).toBe(130);
+    // 142 起点 + 24 图标 + 4 热区；侧栏自身的基础下限是 200，由 ui store 取较大值。
+    expect(computeHeaderSidebarMinWidth({ isMac: true, isWindowMaximized: false })).toBe(170);
+    // 全屏或其他平台没有窗口按钮占位，起点在 70。
+    expect(computeHeaderSidebarMinWidth({ isMac: true, isWindowMaximized: true })).toBe(98);
+    expect(computeHeaderSidebarMinWidth({ isMac: false, isWindowMaximized: false })).toBe(98);
   });
 
   it('侧栏收起时主 pane 让开更新入口，展开时不受它影响', () => {
-    expect(computeHeaderLeftChromeWidth({ isMac: true, isWindowMaximized: false, updateEntryWidth: 80 })).toBe(266);
+    expect(computeHeaderLeftChromeWidth({ isMac: true, isWindowMaximized: false, updateEntryWidth: 80 })).toBe(234);
 
     expect(computeHeaderPaneGeometry({
       isMac: true,
@@ -120,7 +120,7 @@ describe('headerPaneGeometry', () => {
       sidebarOccupiedWidth: 0,
       rightPaneWidth: 0,
       updateEntryWidth: 80,
-    }).mainPaneLeft).toBe(266);
+    }).mainPaneLeft).toBe(234);
 
     expect(computeHeaderPaneGeometry({
       isMac: true,

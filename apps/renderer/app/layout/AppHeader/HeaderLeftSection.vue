@@ -16,16 +16,6 @@
           <SidebarIcon />
         </IconButton>
       </HoverTooltip>
-      <HoverTooltip v-if="applicationSurface" :text="t(applicationSurface.contribution.title)" placement="bottom">
-        <IconButton
-          :label="t(applicationSurface.contribution.title)"
-          :tooltip="false"
-          class="knowledge-base-button"
-          @click="toggleKnowledgeBase"
-        >
-          <component :is="applicationSurface.contribution.iconComponent" />
-        </IconButton>
-      </HoverTooltip>
       <HoverTooltip :text="layoutMessage('layout.header.settings')" placement="bottom">
         <IconButton
           :label="layoutMessage('layout.header.settings')"
@@ -48,10 +38,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useUIStore } from '@/shared/stores/ui';
-import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import { SettingsIcon } from '@linnya/renderer-ui/icons';
-import { useApplicationSurface } from '@/app/plugins/composables';
-import { useLocalization } from '@/app/localization';
 import { SidebarIcon } from '@linnya/renderer-ui/icons';
 import { HoverTooltip, IconButton } from '@linnya/renderer-ui';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
@@ -59,9 +46,6 @@ import DevelopmentRecordingButton from './DevelopmentRecordingButton.vue';
 import UpdateEntry from '@/app/update/ui/UpdateEntry.vue';
 import { useSidebarLayoutWidth } from '@/app/layout/composables/useSidebarLayoutWidth';
 import { computeHeaderUpdateEntryAvailableWidth } from '@/app/layout/functions/headerPaneGeometry';
-
-const applicationSurface = useApplicationSurface('knowledge-base');
-const { t } = useLocalization();
 
 const props = defineProps<{
   recordingControl?: Window['electronAPI']['developmentRecording'];
@@ -81,7 +65,6 @@ const updateEntryAvailableWidth = computed(() => computeHeaderUpdateEntryAvailab
   isWindowMaximized: props.isWindowMaximized,
   sidebarOccupiedWidth: sidebarOccupiedWidth.value,
 }));
-const navigation = getWorkspaceNavigationPort();
 const { layoutMessage } = useLayoutLocalization();
 
 const toggleSidebar = () => {
@@ -90,9 +73,5 @@ const toggleSidebar = () => {
 
 const toggleSettings = () => {
   uiStore.toggleSettingsModal();
-};
-
-const toggleKnowledgeBase = () => {
-  void navigation.openKnowledgeBase();
 };
 </script>

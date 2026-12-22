@@ -65,7 +65,6 @@ const measureSource = `() => {
     if (shown(element)) elements.push({ key, group, rect: box(element), appRegion: region(element), ...hits(element), texts });
   };
   control('sidebar-toggle', 'left', header.querySelector('.app-header-left .sidebar-toggle'));
-  control('knowledge-base', 'left', header.querySelector('.app-header-left .knowledge-base-button'));
   control('settings', 'left', header.querySelector('.app-header-left .settings-button'));
   control('development-recording', 'left', header.querySelector('.development-recording-button'));
   const pill = header.querySelector('.app-update-entry__pill:not(.app-update-entry__measure)');

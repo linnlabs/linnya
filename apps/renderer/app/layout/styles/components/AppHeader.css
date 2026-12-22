@@ -45,8 +45,7 @@
 
 /* 视觉由 IconButton 提供；标题栏是拖拽区，按钮必须显式退出拖拽。 */
 .app-header-left .sidebar-toggle,
-.app-header-left .settings-button,
-.app-header-left .knowledge-base-button {
+.app-header-left .settings-button {
   -webkit-app-region: no-drag;
 }
 
