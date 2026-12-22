@@ -1,5 +1,10 @@
 import { formatDetailTime } from './formatDetailTime';
-import type { BaseRowHistory, BaseRowHistoryActor, BaseRowHistoryChange } from '@plugin/base/shared';
+import type {
+  BaseColumnTypeId,
+  BaseRowHistory,
+  BaseRowHistoryActor,
+  BaseRowHistoryChange,
+} from '@plugin/base/shared';
 import type { BaseGridColumn, GridTranslateFn } from '../../grid';
 import {
   formatRecordDetailMessage,
@@ -14,8 +19,45 @@ export interface RecordHistoryChangeView {
   /** 新建时只有填入的值，没有“改前”。 */
   readonly beforeText: string | null;
   readonly afterText: string;
+  /** 数值、金额、日期、百分比等短标量列整体换行，不从值中间拆断；长文字类仍可任意处折行。 */
+  readonly keepValueTogether: boolean;
   /** 可恢复时带上要写回的列和旧值。 */
   readonly restore: { readonly column: BaseGridColumn; readonly value: BaseRowHistoryChange['before'] } | null;
+}
+
+/**
+ * 改动记录里哪些列的值属于短标量，放不下时作为整体换行、不从中间拆断。
+ * 按列类型穷举决定，不按值的内容猜测；新增列类型时由类型检查强制归类。
+ */
+const ATOMIC_HISTORY_COLUMN_TYPES: Readonly<Record<BaseColumnTypeId, boolean>> = {
+  number: true,
+  currency: true,
+  percent: true,
+  rating: true,
+  autonumber: true,
+  date: true,
+  datetime: true,
+  created_time: true,
+  modified_time: true,
+  checkbox: true,
+  color: true,
+  phone: true,
+  text: false,
+  url: false,
+  email: false,
+  select: false,
+  multi_select: false,
+  status: false,
+  relation: false,
+  image: false,
+  file: false,
+  assignee: false,
+  modified_by: false,
+  recurrence: false,
+};
+
+export function isAtomicHistoryColumnType(type: BaseColumnTypeId | undefined): boolean {
+  return type ? ATOMIC_HISTORY_COLUMN_TYPES[type] : false;
 }
 export interface RecordHistoryEntryView {
   readonly key: number;
@@ -50,6 +92,7 @@ export function buildRecordHistoryView(
         label: labelOf(change.columnId, change.label),
         beforeText: created ? null : change.beforeText || empty,
         afterText: change.afterText || empty,
+        keepValueTogether: isAtomicHistoryColumnType(column?.type),
         restore:
           !created && change.restorable && column && canEdit(column)
             ? { column, value: change.before }

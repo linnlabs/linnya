@@ -60,12 +60,18 @@ function t(key: RecordDetailMessageKey, params?: Record<string, string>): string
           :data-detail-history-change="change.columnId"
         >
           <span class="base-record-detail__history-column">{{ change.label }}</span>
-          <span class="base-record-detail__history-values">
+          <span
+            class="base-record-detail__history-values"
+            :class="{ 'base-record-detail__history-values--atomic': change.keepValueTogether }"
+            :data-detail-history-atomic="change.keepValueTogether ? 'true' : undefined"
+          >
             <template v-if="change.beforeText !== null">
-              <span class="base-record-detail__history-old">{{ change.beforeText }}</span>
-              <span class="base-record-detail__history-arrow" aria-hidden="true">→</span>
+              <span class="base-record-detail__history-old base-record-detail__history-value">{{
+                change.beforeText
+              }}</span>
+              <span class="base-record-detail__history-arrow" aria-hidden="true">→</span><wbr />
             </template>
-            <span>{{ change.afterText }}</span>
+            <span class="base-record-detail__history-value">{{ change.afterText }}</span>
           </span>
           <BaseButton
             v-if="change.restore"

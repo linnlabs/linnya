@@ -377,6 +377,17 @@
   -webkit-line-clamp: 2;
 }
 
+/* 数字、金额、日期、百分比等短值列整体换行，不从值中间拆断；长文字类保持任意处折行。 */
+.base-record-detail__history-values--atomic {
+  overflow-wrap: normal;
+  word-break: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.base-record-detail__history-values--atomic .base-record-detail__history-value {
+  white-space: nowrap;
+}
+
 .base-record-detail__history-old {
   color: var(--color-text-tertiary);
   text-decoration: line-through;
