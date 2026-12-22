@@ -2,6 +2,7 @@ import path from 'node:path';
 import { defineConfig, type Options } from 'tsup';
 import { pluginWorkerSdkAliases } from '../../../../scripts/build/plugin-worker-sdk.mjs';
 import { createTsupBundleTrace } from '../../../../scripts/build/bundle-trace/adapters/tsupBundleTracePlugin.mjs';
+import { zodLocalePlugin } from '../../../../scripts/build/orchestration/zodLocalePlugin';
 import { knowledgeBundleMetadata } from './build/knowledgeBundleMetadata';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '../../../..');
@@ -20,7 +21,7 @@ function buildEntry(name: string, entry: string, worker: boolean): Options {
     outExtension: () => ({ js: '.cjs' }),
     external: worker ? workerExternals : [/^@app\/schemas(?:\/|$)/, /^@plugin\/backend\//],
     noExternal: worker ? [...bundledDependencies, /^@app\/schemas(?:\/|$)/] : bundledDependencies,
-    esbuildPlugins: [knowledgeBundleMetadata(name), ...trace.esbuildPlugins],
+    esbuildPlugins: [zodLocalePlugin(), knowledgeBundleMetadata(name), ...trace.esbuildPlugins],
     plugins: trace.plugins,
     esbuildOptions(options) {
       if (worker) options.alias = { ...options.alias, ...pluginWorkerSdkAliases(repositoryRoot) };

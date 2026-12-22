@@ -2,12 +2,17 @@ import path from 'node:path';
 import { defineConfig } from 'tsup';
 import { createTsupBundleTrace } from '../../../scripts/build/bundle-trace/adapters/tsupBundleTracePlugin.mjs';
 import { canvasBundleMetadata } from './scripts/build/canvasBundleMetadata';
+import { backendSourcePlugin } from '../../../scripts/build/orchestration/backendSourcePlugin';
+import { zodLocalePlugin } from '../../../scripts/build/orchestration/zodLocalePlugin';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '../../..');
 // 正式构建要求每个随包插件都有 bundle trace；每个产物各记一份，目标名小写连字符。
 function traced(name: string, esbuildPlugins: NonNullable<import('tsup').Options['esbuildPlugins']>) {
   const trace = createTsupBundleTrace({ buildTarget: `plugin-canvas/${name}`, repositoryRoot });
-  return { esbuildPlugins: [...esbuildPlugins, ...trace.esbuildPlugins], plugins: trace.plugins };
+  const plugins = name === 'backend'
+    ? [backendSourcePlugin({ entry: 'index.cjs', encodeLeadingComments: true }), ...trace.plugins]
+    : trace.plugins;
+  return { esbuildPlugins: [zodLocalePlugin(), ...esbuildPlugins, ...trace.esbuildPlugins], plugins };
 }
 
 const common = {

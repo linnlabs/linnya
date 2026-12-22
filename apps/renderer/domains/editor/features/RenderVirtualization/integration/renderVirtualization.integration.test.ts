@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { recordRenderVirtualizationBlockHeight } from '../state/blockHeightCacheRegistry'
 import { getRootBlockRuntimeRegistry } from '../runtime/RootBlockRuntimeRegistry'
 import { SCROLL_SETTLE_CORRECTION_MS } from '../renderVirtualizationConstants'
 import { resolveBlockChromeRenderPlans } from '../../../ui/blockChromeHost/functions/resolveBlockChromeRenderPlans'
@@ -28,6 +29,24 @@ describe('RenderVirtualization integration harness', () => {
     harness?.cleanup()
     harness = null
     vi.useRealTimers()
+  })
+
+  it('方向键进入已装入的段落时不提前扩窗，结构编辑仍按实测高度换窗', () => {
+    harness = createVirtualizationIntegrationHarness({ blockCount: 160, clientHeight: 1600 })
+    harness.flushAllFrames()
+    const initial = harness.engine.getSnapshot().hydratedBlockIds
+    expect(initial).toContain('block-1')
+    // 首屏短段实测后，下一次规划会装入更多正文。方向键的原生选区尚未同步给编辑器。
+    const paragraph = document.createElement('div')
+    vi.spyOn(paragraph, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 640, 36))
+    for (const id of initial) recordRenderVirtualizationBlockHeight(id, paragraph, harness.editor)
+    harness.editorRoot.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    harness.flushAllFrames()
+    expect(harness.engine.getSnapshot().hydratedBlockIds).toEqual(initial)
+
+    harness.editorRoot.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    harness.flushAllFrames()
+    expect(harness.engine.getSnapshot().hydratedBlockIds.length).toBeGreaterThan(initial.length)
   })
 
   it('connects engine hydrated window, runtime handles, and BlockChromeHost surface targets', () => {

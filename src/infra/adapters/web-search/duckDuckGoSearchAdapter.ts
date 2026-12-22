@@ -1,4 +1,3 @@
-import { load } from 'cheerio';
 import { createWebUpstreamHttpError, webHttpFetch, WebHttpError } from '../web-http/webHttpFetch';
 
 const DEFAULT_DUCKDUCKGO_HTML_URL = 'https://html.duckduckgo.com/html/';
@@ -47,7 +46,8 @@ function readTargetUrl(href: string): string | undefined {
   }
 }
 
-function parseDuckDuckGoHtml(html: string): DuckDuckGoSearchItem[] {
+async function parseDuckDuckGoHtml(html: string): Promise<DuckDuckGoSearchItem[]> {
+  const { load } = await import('cheerio');
   const $ = load(html);
   const challenged = $('#challenge-form, .anomaly-modal, [data-testid="anomaly-modal"]').length > 0
     || /complete the following challenge|unusual traffic|bots use duckduckgo/i.test($.root().text());
@@ -97,5 +97,5 @@ export async function duckDuckGoSearch(args: {
     maxBodyBytes: 2 * 1024 * 1024,
   });
   if (!response.ok) throw createWebUpstreamHttpError('DuckDuckGo HTML Search', response);
-  return { items: parseDuckDuckGoHtml(response.bodyText), tookMs: response.tookMs };
+  return { items: await parseDuckDuckGoHtml(response.bodyText), tookMs: response.tookMs };
 }

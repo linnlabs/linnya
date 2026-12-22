@@ -58,6 +58,31 @@ describe('块历史共享状态和异步流程', () => {
     expect(second.getVersions('doc', 'block').map(v => v.id)).toEqual(['v1']);
     expect(first.getUiState('doc', 'block').isLoading).toBe(false);
   });
+  it('集中挂载的 80 个块分批预取，排队中的同一块合并，失败后仍可从版本入口重试', async () => {
+    let active = 0;
+    let peak = 0;
+    const requests: string[] = [];
+    gateway.listVersions.mockImplementation(async ({ targetBlockId }: { targetBlockId: string }) => {
+      requests.push(targetBlockId);
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      active--;
+      if (targetBlockId === 'row-0') throw new Error('读取中断');
+      return { success: true, data: [] };
+    });
+    const inputs = Array.from({ length: 80 }, (_, i) => ({ documentNodeId: 'doc', blockId: `row-${i}` }));
+    const reads = inputs.map(input => ensureBlockHistoryLoadedForRootBlockId(input));
+    const duplicate = ensureBlockHistoryLoadedForRootBlockId(inputs[79]);
+    const results = await Promise.all([...reads, duplicate]);
+
+    expect(peak).toBeLessThanOrEqual(8);
+    expect(requests).toEqual(inputs.map(input => input.blockId));
+    expect(results[0]).toMatchObject({ ok: false, reason: 'load-failed' });
+    expect(results.slice(1).every(result => result.ok)).toBe(true);
+    gateway.listVersions.mockResolvedValueOnce({ success: true, data: [{ ...version('first'), target_block_id: 'row-0' }] });
+    expect(await toggleBlockHistoryForRootBlockId(inputs[0])).toMatchObject({ action: 'opened', selectedVersionId: 'first' });
+    for (const input of inputs) useBlockHistory().clearBlockHistory('doc', input.blockId);
+  });
   it.each(['失败回执', '请求异常'])('预加载遇到%s后，再次进入块历史能看到最新版本', async failure => {
     const input = { documentNodeId: 'doc', blockId: 'block' };
     if (failure === '失败回执') {
@@ -269,6 +294,28 @@ describe('块历史共享状态和异步流程', () => {
     expect(runtime.hasVersions('doc-a', 'block')).toBe(false);
     expect(runtime.getVersions('doc-a', 'block')).toEqual([]);
     expect(runtime.getUiState('doc-a', 'block').isLoading).toBe(false);
+  });
+  it('排队期间文档已关闭，不再为它发起读取，其他文档照常读到', async () => {
+    const releases: Array<() => void> = [];
+    gateway.listVersions.mockImplementation(({ documentNodeId }: { documentNodeId: string }) =>
+      new Promise(done => {
+        releases.push(() => done({ success: true, data: documentNodeId === 'doc-2' ? [version('v-2', 'doc-2')] : [] }));
+      })
+    );
+    const history = useBlockHistory();
+    const running = Array.from({ length: 8 }, (_, i) => history.loadBlockHistory('doc', `queued-${i}`));
+    const waiting = history.loadBlockHistory('doc', 'queued-late');
+    const other = history.loadBlockHistory('doc-2', 'queued-late');
+    history.clearDocumentBlockHistory('doc');
+    for (const release of releases.splice(0)) release();
+    await Promise.all([...running, waiting]);
+    await vi.waitFor(() => expect(releases).toHaveLength(1));
+    releases[0]();
+    await other;
+
+    expect(gateway.listVersions).toHaveBeenCalledTimes(9);
+    expect(history.hasVersions('doc', 'queued-late')).toBe(false);
+    expect(history.getVersions('doc-2', 'queued-late').map(item => item.id)).toEqual(['v-2']);
   });
   it('记录版本时文档已关闭，重新打开后仍能看到更早的版本', async () => {
     const runtime = useBlockHistory();

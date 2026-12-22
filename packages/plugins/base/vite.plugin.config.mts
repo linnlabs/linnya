@@ -2,6 +2,7 @@ import vue from '@vitejs/plugin-vue';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 import { createViteBundleTracePlugin } from '../../../scripts/build/bundle-trace/adapters/viteBundleTracePlugin.mjs';
+import { rendererSourcePlugin } from '../../../scripts/build/orchestration/rendererSourcePlugin';
 import { rendererStylesheetManifestPlugin } from '../build/rendererStylesheetManifestPlugin';
 import {
   isHostRendererExternal,
@@ -15,6 +16,7 @@ export default defineConfig({
   plugins: [
     vue(),
     rendererStylesheetManifestPlugin({ entryPath: entry }),
+    rendererSourcePlugin(),
     createViteBundleTracePlugin({ buildTarget: 'plugin-base/renderer', repositoryRoot }),
   ],
   define: { 'process.env.NODE_ENV': JSON.stringify('production'), process: 'undefined' },

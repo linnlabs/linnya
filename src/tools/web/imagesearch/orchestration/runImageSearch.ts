@@ -14,7 +14,7 @@ import { OPENVERSE_MAX_PAGE_SIZE, searchOpenverseImages } from '../../../../infr
 import { getWebFailureKind, WebFailureError } from '../../shared/webFailure';
 import { getImageSourceRegistry, type ImageSourceRegistry } from '../../shared/images/imageSourceRegistry';
 import { resolveToolConversationId } from 'src/app-hosts/linnya/adapters/tools/conversation-scope';
-import { commonsCandidate, openverseCandidate, type ImageCandidateDraft } from '../functions/toImageCandidates';
+import type { ImageCandidateDraft } from '../functions/toImageCandidates';
 import { buildImageSearchObservation } from '../functions/buildImageSearchObservation';
 
 const logger = new Logger('ImageSearch');
@@ -63,6 +63,7 @@ export async function runImageSearch(
         const { items } = await (dependencies.searchCommons ?? searchCommonsImages)({
           query: args.query, limit: Math.min(50, limit * 2), ...(signal ? { signal } : {}),
         });
+        const { commonsCandidate } = await import('../functions/toImageCandidates');
         return { source, candidates: items.map(commonsCandidate).filter(keep) };
       }
       const { items } = await (dependencies.searchOpenverse ?? searchOpenverseImages)({
@@ -73,6 +74,7 @@ export async function runImageSearch(
         ...(sources.includes('wikimedia_commons') ? { excludeSources: ['wikimedia'] } : {}),
         ...(signal ? { signal } : {}),
       });
+      const { openverseCandidate } = await import('../functions/toImageCandidates');
       return { source, candidates: items.map(openverseCandidate).filter(keep) };
     } catch (error) {
       signal?.throwIfAborted();

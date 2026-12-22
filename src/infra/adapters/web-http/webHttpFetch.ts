@@ -17,13 +17,7 @@ import {
   type WebAccessChallengeSignal,
 } from '../../../tools/web/shared/webAccessChallenge';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
-import {
-  fetch as undiciFetch,
-  type BodyInit,
-  type Dispatcher,
-  type HeadersInit,
-  type RequestRedirect,
-} from 'undici';
+import type { BodyInit, Dispatcher, HeadersInit, RequestRedirect } from 'undici';
 
 const logger = new Logger('WebHttpFetch');
 
@@ -330,6 +324,7 @@ export async function webHttpFetch(args: WebHttpFetchArgs): Promise<WebHttpRespo
   const progress = { bodyBytes: 0 };
 
   try {
+    const { fetch: undiciFetch } = (await import('undici')).default;
     const response = await undiciFetch(args.url, {
       method: args.method,
       headers: args.headers,

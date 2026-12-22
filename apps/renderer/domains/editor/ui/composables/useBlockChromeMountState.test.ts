@@ -33,6 +33,24 @@ describe('useBlockChromeMountState', () => {
     expect(state.shouldMountBlockChrome.value).toBe(false)
   })
 
+  it('三个观察器陆续报告屏外时不挂载，滚入预取范围后才挂载', async () => {
+    const state = createMountState()
+    for (const range of [state.isInViewport, state.isInHistoryViewport, state.isNearViewport]) {
+      range.value = false
+      await nextTick()
+      expect(state.shouldMountBlockChrome.value).toBe(false)
+    }
+
+    state.isNearViewport.value = true
+    await nextTick()
+    expect(state.shouldMountBlockChrome.value).toBe(true)
+    state.isInViewport.value = true
+    await nextTick()
+    state.isInViewport.value = false
+    await nextTick()
+    expect(state.shouldMountBlockChrome.value).toBe(true)
+  })
+
   it('mounts on explicit request and unmounts once all visibility and keep-alive reasons are gone', async () => {
     const state = createMountState()
 

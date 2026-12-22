@@ -27,10 +27,11 @@ bootstrap 的 `host_kind` 只在 composition root 选择投影 presenter：Deskt
 使用同一个固定 Node 和 4 MiB 新生代半区，避免解码临时分配长期留在 Backend。目录与缓存路径归父进程，
 子进程不继承应用环境、工作区配置或命令行开关。IPC 断开时退出，正常关闭由字体 effect 等待回收。
 
-App Server 启动链分成 tiny `app-server-entry.cjs` 与完整 `app-server-backend.cjs`。tiny entry 在动态加载 Backend 前先把全局
-console 固定到 stderr，保证任何模块初始化日志都不能污染 lifecycle stdout；fd 3/4/5 之外不复用命令行或 Renderer IPC。
+独立 Node 先运行 `app-server-entry.cjs`。它先把全局 console 固定到 stderr，再加载 `app-server-backend.cjs`，防止模块初始化日志污染 lifecycle stdout。fd 3/4/5 之外不复用命令行或 Renderer IPC。单独加载业务入口只导出 `runLinnyaAppServerProcess`，不会启动服务。
 
-单次构建时，`tsup.backend.config.ts` 在写盘前仅对完整后端包中的宽字符正则使用等价字符串构造，避免 V8 为整包源码保留双字节字符串。正则本身的 source、flags 和独立匹配状态必须保持。watch 跳过这轮语法分析，带 source map 的调试构建保留原坐标。
+单次构建把业务入口和分块放在同一目录。语言推理、向量、重排和图片生成在发起请求时加载实现。模型准入同步查询 Anthropic 的思考档位。工具参数说明同步读取 Google、OpenAI、OpenAI-compatible 和 xAI 的参考图能力，因此这些 SDK 和共享协议仍会随入口加载。网页解码按需加载字符集库，命令输出和 HTTP 服务仍有独立的同步依赖。
+
+[后端构建](../../../../docs/development/build-and-test.md#4-构建)对业务入口和每个分块分别转义宽字符正则，避免 V8 为整份源码保留双字节字符串。正则的 source、flags 和独立匹配状态必须保持。监听构建保留单文件并跳过转义，带 source map 的调试构建也跳过转义。
 
 `resolveAppServerProcessLaunch` 同时返回纯进程启动计划与冻结的平台 runtime DTO。Windows App 签名只异步检测一次，Desktop 的首次隔离设置与 child bootstrap 共用该结果；不能在 Electron Main 上同步阻塞或为同一 App 重复检测。
 bootstrap 同时冻结直接 parent PID。stdio/RPC EOF 是正常 parent-death 信号；平台未及时投递 EOF 时，App Server 的 parent-liveness monitor 会触发同一 shutdown，并关闭失联对端的残余 pipe，避免 launcher 被 `SIGKILL` 后留下半死 Backend。

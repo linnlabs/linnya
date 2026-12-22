@@ -15,7 +15,7 @@ import {
   defaultProviderOutboundDiagnostics,
   type ProviderOutboundDiagnosticsPort,
 } from 'src/domains/provider-diagnostics/features/provider-outbound';
-import { generateImageWithAiSdk } from '../capabilities/ai-sdk/orchestration/generateImageWithAiSdk';
+import type { generateImageWithAiSdk } from '../capabilities/ai-sdk/orchestration/generateImageWithAiSdk';
 import { classifyImageGenerationFailure } from '../capabilities/ai-sdk/functions/classifyImageGenerationFailure';
 import {
   createDefaultModelRequestCredentialResolver,
@@ -46,7 +46,10 @@ export function createImageGenerationPort(
   const catalog: ImageGenerationModelCatalog = dependencies.catalog ?? defaultCatalog;
   const credentialResolver =
     dependencies.credentialResolver ?? createDefaultModelRequestCredentialResolver();
-  const invoke = dependencies.invoke ?? generateImageWithAiSdk;
+  const invoke: typeof generateImageWithAiSdk = dependencies.invoke ?? (async (route, request) => {
+    const { generateImageWithAiSdk } = await import('../capabilities/ai-sdk/orchestration/generateImageWithAiSdk');
+    return generateImageWithAiSdk(route, request);
+  });
   const host = {
     recordUsage: dependencies.recordUsage,
     diagnostics: dependencies.outbound_diagnostics ?? defaultProviderOutboundDiagnostics,

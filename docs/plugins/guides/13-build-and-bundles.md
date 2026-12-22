@@ -51,7 +51,7 @@ specifier，初次加载结束后会解析失败；这类 chunk 必须先改为�
 ## 通用 artifact 边界：插件 backend 不进启动壳
 
 - `main.cjs` 是 Desktop 启动壳，不静态 import 任何具体插件 backend，也不为未安装插件生成专属 absent adapter。
-- `app-server-backend.cjs` 只包含 Core backend 与通用插件 loader；具体插件通过 active artifact、bundled artifact 或显式 backend direct dir 加载。
+- `app-server-backend.cjs` 和同目录的 `app-server-chunk-*.cjs` 共同承载 Core backend 与通用插件 loader。[构建和分发](../../development/build-and-test.md#4-构建)必须保留整组文件，首次调用才会加载的分块也要随包解开。具体插件仍通过 active artifact、bundled artifact 或显式 backend direct dir 加载。
 - 开发态也先构建插件 backend artifact，再把目录交给 `LINNYA_PLUGIN_BACKEND_DIRECT_DIRS`。不再保留把一组“官方插件源码”内联进 Host bundle 的第二种运行架构。
 - 新增重型插件只维护插件自己的 build/package/smoke 与发行 target。若 Core 构建脚本、tsup alias 或 Main 入口需要出现插件 ID，说明边界已经倒退，应先修正通用 loader，而不是补专属分支。
 

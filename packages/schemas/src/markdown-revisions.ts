@@ -45,18 +45,25 @@ export const MarkdownRevisionCommitSchema = z.object({
 }).strict();
 export type MarkdownRevisionCommit = z.infer<typeof MarkdownRevisionCommitSchema>;
 
-// 单块编辑是普通正文保存的窄请求，不携带修订决定。旧块与版本同时构成写入条件。
-export const MarkdownRootEditSchema = MarkdownRevisionCommitSchema.pick({
-  documentId: true, expectedVersionNumber: true,
-}).extend({
+const rootReplacement = z.object({
   rootIndex: z.number().int().nonnegative(),
   before: z.record(z.string(), z.unknown()),
   after: z.record(z.string(), z.unknown()),
 }).strict();
+
+// 一份提交只对应一个版本，不能让同一位置被覆盖两次。回执按相同顺序返回。
+export const MarkdownRootEditSchema = MarkdownRevisionCommitSchema.pick({
+  documentId: true, expectedVersionNumber: true,
+}).extend({
+  edits: z.array(rootReplacement).min(1).refine(
+    edits => edits.every(({ rootIndex }, i) => i === 0 || rootIndex > edits[i - 1].rootIndex),
+    '根块位置必须严格递增',
+  ),
+}).strict();
 export type MarkdownRootEdit = z.infer<typeof MarkdownRootEditSchema>;
 export const MarkdownRootEditResultSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('stale') }).strict(),
-  z.object({ status: z.literal('saved'), mutationId: z.string().min(1), versionNumber: z.number().int().positive(), root: z.unknown() }).strict(),
+  z.object({ status: z.literal('saved'), mutationId: z.string().min(1), versionNumber: z.number().int().positive(), roots: z.array(z.unknown()).min(1) }).strict(),
 ]);
 export type MarkdownRootEditResult = z.infer<typeof MarkdownRootEditResultSchema>;
 export const MarkdownRevisionRequestSchema = z.union([MarkdownRootEditSchema, MarkdownRevisionCommitSchema]);

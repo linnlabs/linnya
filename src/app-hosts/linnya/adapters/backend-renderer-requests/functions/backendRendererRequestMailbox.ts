@@ -172,6 +172,7 @@ export async function readBackendRendererResponseMailbox(input: {
   readonly operationId: string;
   readonly token: string;
   readonly expectedChannel?: string;
+  readonly acceptJsonBytes?: boolean;
   readonly signal?: AbortSignal;
 }): Promise<unknown> {
   const directory = resolveOperationDirectory(input.root, input.operationId);
@@ -181,7 +182,7 @@ export async function readBackendRendererResponseMailbox(input: {
   );
   requireMetadata(metadata, 'backend_renderer_response', input.token);
   if (metadata.result === undefined) throw new Error('Backend Renderer mailbox result 缺失');
-  return decodeTopLevel(metadata.result, directory, 'response', input.expectedChannel, input.signal);
+  return decodeTopLevel(metadata.result, directory, 'response', input.expectedChannel, input.signal, input.acceptJsonBytes);
 }
 
 // 第一个文件始终是版本头，与正文页共用同一份字节预算。最后才发布清单。
@@ -205,7 +206,7 @@ async function encodeMarkdownPages(plan: MarkdownPagePlan, context: MailboxConte
 }
 
 async function decodeTopLevel(
-  value: JsonValue, directory: string, prefix: MailboxContext['prefix'], channel?: string, signal?: AbortSignal,
+  value: JsonValue, directory: string, prefix: MailboxContext['prefix'], channel?: string, signal?: AbortSignal, acceptJsonBytes?: boolean,
 ): Promise<unknown> {
   if (!isJsonRecord(value) || value.kind !== 'markdown_pages') return decodeMailboxValue(value, directory, prefix);
   requireExactKeys(value, ['kind', 'channel', 'header', 'pages', 'roots']);
@@ -231,7 +232,7 @@ async function decodeTopLevel(
   for (const page of pages) total = result.append(await readPart(page));
   signal?.throwIfAborted();
   if (total !== roots) throw new Error('Markdown 分片块数不匹配');
-  return result.value;
+  return result.finish(acceptJsonBytes);
 }
 
 function externalFileName(prefix: string, file: number, extension: string) {

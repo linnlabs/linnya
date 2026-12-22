@@ -75,9 +75,9 @@ Shell 生产场景的[夹具打包参数](../../scripts/e2e/shell-tool/harness/s
 调整清单后，在 macOS 顺序运行 `test:shell-tool:production-agent-command`、`production-agent-process`、`production-agent-pty`、`production-active-conversation-deletion` 和 `production-child-agent`（后四项沿用同一脚本前缀），验证打包及 Electron 执行结果。
 
 产品及官方插件使用正式 npm Linnkit 0.52.1 与 Zod 4.6.7。
-后端通过 Linnkit 按需读取分词表。生产依赖解包时须保留整个 `tiktoken` 包，包括
-`lite` 的 WASM 和 `encoders` 下的 JSON。升级时用默认 Graph 的上下文计数校验精确分词，
-只检查入口加载成功会漏掉首次使用时的词表缺失。
+后端加载 Linnkit 时就需要 `tiktoken/lite`，首次计数再读取词表。打包只保留 `lite` 入口和 Host 所用编码的
+JSON 词表，清单在[依赖精简](../../scripts/build/functions/prunePackagedNodeModules.cjs)，Host 换编码时同步修改。
+升级时用默认 Graph 的上下文计数校验精确分词，只检查入口加载成功会漏掉首次使用时的词表缺失。
 Zod 主版本升级必须同时检查
 模型列表的缺省字段、工具错误路径、图表诊断与递归 JSON 输入类型，并重建 schemas 的 CJS/ESM
 产物和生产锁。不能只通过依赖覆盖声明兼容；运行合同与独立打包消费门禁都必须通过。
@@ -203,6 +203,14 @@ Linnkit 仓修复并通过不含源码 alias 的产物类型门禁后发布，Li
 脚本化 CLI bridge 使用共享协议常量、严格 handshake schema 和匹配当前 checkout 的实例身份，不能手抄旧版 wire shape。
 
 ## 4. 构建
+
+App Server 单次构建只拆分业务后端。esbuild 先按 ESM 拆分，再[逐文件转成 CommonJS](../../scripts/build/orchestration/backendCommonJsPlugin.ts)，让独立 Node 按需加载。每次只清理输出目录中旧的 `app-server-chunk-*.cjs`。复制、解包和检查时，`app-server-backend.cjs` 与同目录的全部分块必须来自同一次构建。启动入口、字体扫描和 CLI 各自保持单文件。监听构建保留单文件后端，也不删除旧分块，避免运行中的进程首次加载时找不到文件。
+
+[启动边界门禁](../../scripts/guards/app-server-backend-boundary-guard.mjs)在子进程中加载后端入口。它按实际加载的文件核对构建时记录的 SDK 来源。工厂清单中的包名不能证明 SDK 已加载。同步能力查询的范围见 [App Server 运行时](../../src/app-hosts/linnya/app-server-runtime/README.md)。
+
+少数宽字符会让 V8 用双字节保存整份源码。单次构建对 App Server 业务入口和每个分块使用[后端源码转义](../../scripts/build/orchestration/backendSourcePlugin.ts)。它们已压缩空白，只转义正则。Base、Canvas 和 Slides 仍只处理各自的后端入口。在默认 ASCII 输出上保留行结构，额外转义普通前导注释里的宽字符、去掉前导 JSDoc 的说明文字。保留许可注释、模块路径和换行，便于用错误堆栈定位。正则转义使用全局构造器，入口及其依赖需保持 globalThis 可见且 RegExp 未被替换。监听构建、带源码映射的构建和同批生成的 CLI、Worker、Preload 不使用这一步。
+
+主界面、插件界面和 Canvas、Slides 的隐藏渲染页使用[界面脚本转义](../../scripts/build/orchestration/rendererSourcePlugin.ts)，原因相同：界面文案会让 V8 用双字节保存整个脚本。它在分块定稿后输出 ASCII，正则就地转义并保留字面量，因为界面会逐字反复执行正则。带标签模板的原文不能改写，不要把大段中文放进这类模板。新增界面构建入口时要加上这一步。监听构建和带源码映射的构建不使用。
 
 ### 公共 CI 的执行与缓存
 

@@ -2,6 +2,7 @@ import { defineConfig } from 'tsup';
 
 import { createTsupBundleTrace } from './scripts/build/bundle-trace/adapters/tsupBundleTracePlugin.mjs';
 import { DESKTOP_TASK_WORKER_NAMES, desktopTaskWorkerEntry } from './scripts/build/definitions/desktopDistOutputs.mjs';
+import { zodLocalePlugin } from './scripts/build/orchestration/zodLocalePlugin';
 
 const bundleTrace = createTsupBundleTrace({
   buildTarget: 'desktop/task-workers',
@@ -31,7 +32,7 @@ export default defineConfig({
     /^@linnlabs\/linnkit(?:\/|$)/u,
     /^@linnya\/provider-catalog(?:\/|$)/u,
   ],
-  esbuildPlugins: bundleTrace.esbuildPlugins,
+  esbuildPlugins: [zodLocalePlugin(), ...bundleTrace.esbuildPlugins],
   plugins: bundleTrace.plugins,
   esbuildOptions(options) {
     options.minifyWhitespace = true;

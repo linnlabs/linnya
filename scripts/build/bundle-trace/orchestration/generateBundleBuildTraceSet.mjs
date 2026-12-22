@@ -10,13 +10,12 @@ import { createBundleBuildTraceSet } from '../functions/bundleBuildTraceSet.mjs'
 
 const requiredDesktopBuildTargets = [
   'desktop/app-server',
+  'desktop/app-server-hosts',
   'desktop/command-runner',
   'desktop/linnya-cli',
-  'desktop/main-bytecode',
   'desktop/renderer',
   'desktop/sandbox-runner',
   'desktop/task-workers',
-  'esbuild/dist/main/loader.cjs',
   'esbuild/dist/main/main.cjs',
   'esbuild/dist/main/measurement-preload.js',
   'esbuild/dist/main/measurement-worker.js',

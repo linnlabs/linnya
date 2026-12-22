@@ -14,7 +14,7 @@ TableBlock 是基于 Tiptap 实现的表格编辑功能，为编辑器提供轻�
 表格外观不在本模块定义：格线、表头、字号、内边距、短格不断行与分级退让统一归 `@linnya/markdown-document-core/workspace-table.css`，与只读预览、画布卡片和 PDF 共用。`styles/table.css` 只保留交互层（定位参考、整行浅底、选区、AI 模式、列宽调整与横向滚动渐隐），`TableCellContentBlock.css` 只保留编辑行为。
 
 - `view/WorkspaceTableView`：`TableBlock` 的 `View`。可编辑时 NodeView 由 prosemirror-tables 的列宽插件创建，不会带上配置的 `HTMLAttributes`，因此这里补 `table-block` class；同时用 `observeWorkspaceTableFit` 按正文栏宽度持续定级。横向滚动容器是 rootBlock 的 `.content`（contentDOM，写属性会被 ProseMirror 重新解析），所以定级和滚动位置只写在 `<table>`（在表格 contentDOM 之外，TableView 忽略这类 mutation）上，渐隐用 `:has()` 从滚动容器选择。
-- `extensions/TableCellCompactExtension`：短格用 decoration 加 `table-cell--compact`（单元格在 contentDOM 内，不能直接写 DOM）；文档变化只重算被改动的表，其余随映射。prosemirror-state 与 prosemirror-view 解析到不同的 prosemirror-transform 版本，映射时按 view 的 `Mapping` 重建。
+- `extensions/TableCellCompactExtension`：短格用 decoration 加 `table-cell--compact`（单元格在 contentDOM 内，不能直接写 DOM）；文档变化只重算被改动的表，其余直接沿用事务的 `Mapping`，保留多步编辑中互为逆操作的位置映射。
 - PDF：`features/document-export` 的 `prepareMarkdownHtmlForPdf` 把表头行移进 `thead`、补短格 class，并按纸面正文宽度离屏定级（`wrap`）；表格 rootBlock 允许跨页，单行不断开。
 
 测试：`extensions/TableCellCompactExtension.test.ts`、`features/document-export/orchestration/prepareMarkdownHtmlForPdf.test.ts`；分级与短格纯函数在 markdown-document-core 的 `workspaceTable.dom.test.ts`。真实布局与主题用 Desktop 探针验收。

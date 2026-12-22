@@ -133,12 +133,12 @@ function prepareImages(prompt: LanguageModelV4Prompt, toolImages: boolean, send?
   return { prompt: messages, fetch: transport };
 }
 
-export function createImageRequestTransport(
+export async function createImageRequestTransport(
   entry: AiSdkLanguageModelFactoryEntry,
   input: AiSdkLanguageModelFactoryInput,
   immutableImages: boolean,
-): LanguageModelV4 {
-  const model = entry.createLanguageModel(input);
+): Promise<LanguageModelV4> {
+  const model = await entry.createLanguageModel(input);
   if ((input.image_bytes ?? 0) < LARGE_PAYLOAD_BYTES) return model;
   // 普通 Chat 工具结果按文本序列化，不能将其中的文件当作原生图片。
   const id = entry.capability_id;
@@ -156,7 +156,7 @@ export function createImageRequestTransport(
         const send = input.fetch ?? (immutableImages ? undefined : globalThis.fetch);
         const prepared = prepareImages(params.prompt, toolImages, send);
         if (!prepared) return doStream();
-        const transport = entry.createLanguageModel({ ...input, fetch: prepared.fetch });
+        const transport = await entry.createLanguageModel({ ...input, fetch: prepared.fetch });
         const { stream, response } = await transport.doStream({ ...params, prompt: prepared.prompt });
         // SDK 返回的 request.body 含内部短引用，不能作为真实请求交给上层。
         return { stream, response };

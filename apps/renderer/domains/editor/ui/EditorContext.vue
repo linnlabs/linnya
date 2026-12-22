@@ -481,9 +481,10 @@ onBeforeUnmount(async () => {
   
   // 侧边栏过渡结束事件监听器已移除
   
-  // +++ 新增：清理滚动监听和rAF循环 +++
   if (scrollContainer) {
     scrollContainer.removeEventListener('scroll', handleScroll);
+    // 编辑器回调仍可能持有这个作用域，解绑后也要释放旧页面的滚动容器。
+    scrollContainer = null;
   }
   annotationLayout.cancel();
   editorVirtualizationRuntime.cleanup();
@@ -518,6 +519,8 @@ onBeforeUnmount(async () => {
       destroyingEditor._tableBlockCleanup = null;
     }
     destroyingEditor.destroy()
+    // ProseMirror 会暂存最近的插件和状态。销毁视图后再解除 Tiptap 对挂载元素的引用。
+    destroyingEditor.setOptions({ element: null })
     if (typeof window !== 'undefined' && window.__TIPTAP_EDITOR__ === destroyingEditor) {
       window.__TIPTAP_EDITOR__ = null;
     }

@@ -1,9 +1,8 @@
-export type BundleBuildTraceTool = 'bytenode' | 'esbuild' | 'tsup' | 'vite-rollup';
+export type BundleBuildTraceTool = 'esbuild' | 'tsup' | 'vite-rollup';
 
 export interface BundleBuildTraceInput {
   readonly id: string;
   readonly kind:
-    | 'bundle-output'
     | 'external-source'
     | 'npm-package'
     | 'virtual'
@@ -31,7 +30,6 @@ export interface BundleBuildTraceOutput {
   readonly inputAttribution:
     | 'build-graph'
     | 'build-wide'
-    | 'derived-output'
     | 'module-contribution';
   readonly inputs: readonly BundleBuildTraceInputContribution[];
   readonly path: string;
@@ -109,14 +107,4 @@ export function writeViteBundleTrace(input: {
   readonly repositoryRoot: string;
   readonly toolVersion: string;
   readonly workingDirectory: string;
-}): string | undefined;
-
-export function writeDerivedBundleTrace(input: {
-  readonly buildTarget: string;
-  readonly environment?: NodeJS.ProcessEnv;
-  readonly inputPath: string;
-  readonly outputPath: string;
-  readonly repositoryRoot: string;
-  readonly toolName: 'bytenode';
-  readonly toolVersion: string;
 }): string | undefined;

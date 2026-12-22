@@ -76,7 +76,7 @@ SDK、厂商 package 和成熟开源实现都不能满足需求，以及由谁�
 | failure taxonomy 与安全 observation           | `src/features/failure-projection/`                  | 不保存 Provider message/body（HTTP 拒绝说明脱敏限长后只进诊断）；产品特例由 Host 注入窄 classifier |
 | stream 空闲策略                               | `src/features/stream-reliability/`                  | 只配置 Core first/chunk timeout，不拥有 Linnkit retry 预算                                 |
 | 单次 language stream 编排                     | `src/orchestration/`                                | 固定单 step、零 SDK retry，不执行工具                                                      |
-| 第三方 package factory | `src/providers/factoryRegistry.ts` | 按 capability 声明 package、surface、认证与 SDK 构造钩子；标准入口统一映射单次调用的参数 |
+| 第三方 package factory | `src/providers/factoryRegistry.ts` | 同步声明 package、surface 和认证，异步加载 SDK 并创建本次请求的模型 |
 | 全 capability 汇总与 admission                | `src/registry/`                                     | 只索引工厂并校验 capability/surface/auth；不读取 Catalog                                   |
 | 共享 codec harness                            | `conformance/fixtures/`                             | 组织两轮 canonical round-trip，不放厂商条件分支                                            |
 | Provider/surface 业务验收                     | `conformance/providers/`                            | 每个 Provider 或共享 compatible cohort 独立证明真实 wire 行为                              |
@@ -96,9 +96,14 @@ projector 禁止复制到厂商模块。
 
 - `createAiSdkLanguageModelRegistry()`；
 - `createAiSdkInferenceCapability()`；
+- 同步错误分类 `classifyAiSdkFailure` 与拒绝说明投影 `projectProviderErrorExcerpt`；
 - package-owned route、credential、diagnostic、failure
   extension 和 registry 类型；
 - 稳定 capability ID 与可切模 failure code。
+
+能力清单可同步读取。`package_version` 来自[本包清单](./package.json)锁定的精确版本。Registry 的 `languageModel` 和工厂的 `createLanguageModel` 异步返回模型。Registry 依次核对 capability、surface 和凭据，全部通过后才加载传输实现和对应 SDK。并发请求只复用已加载的模块，模型和凭据归各次调用。
+
+流式调用在加载实现前登记尝试次数并发出 `start`。加载失败沿用请求投影的失败事件和诊断。加载期间取消时返回 `request_aborted`，不发送网络请求。同步错误分类复用 `@ai-sdk/provider` 的错误类型和标记检查，避免启动时加载整个 AI SDK Core。升级时须用真实 `StreamProviderError` 核对其跨版本标记。
 
 Registry 的 `resolveModelReasoning({ capability_id, endpoint_model_id })` 只查询本地 SDK
 明确支持的 canonical 思考档位，不创建 Provider client、不读取凭据、不发网络请求。Host
@@ -280,7 +285,7 @@ DeepSeek 原生工具图片直接使用上游 codec：`@ai-sdk/deepseek` 已从 
 支持 tool content 图片块，当前依赖不再携带本地 patch 或修改声明。用户/工具图片、
 跨轮 reasoning、非法图片拒绝、usage 与两轮回放继续由
 `conformance/providers/deepSeekProviderCodec.integration.test.ts` 和 packed CJS/ESM smoke 验证。
-Backend 构建仍内联经过冻结安装的 SDK，`guard:backend-ai-sdk-runtime` 禁止残留外部加载。
+Backend 将锁定版本的 SDK 内联到入口和分块中。首次请求从随包分块加载实现，`guard:backend-ai-sdk-runtime` 检查整组文件，禁止残留外部加载。
 离线 codec 通过不替代 Host placement 准入和真实 Provider 图片验收。
 
 2026-10-15 使用 Linnya CLI 与应用内已有的 DeepSeek 官方 `deepseek-flash` 配置完成真实验收：

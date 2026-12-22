@@ -83,14 +83,15 @@ BlockHistory/
     - `setViewMode / selectVersion / isInHistoryMode / exitHistoryMode`：按文档和段落驱动 UI 层的历史模式与选中版本。
     - `clearDocumentBlockHistory(documentNodeId)`：清理一篇文档的全部块历史状态。
 - **Feature orchestration**
-  - `ensureBlockHistoryLoadedForRootBlockId(documentNodeId, blockId)`：按块预取历史版本摘要，避免 read-model 触发副作用。
+  - `ensureBlockHistoryLoadedForRootBlockId(documentNodeId, blockId)` 预取指定块的版本列表，按钮从列表派生摘要。只有成功读取后才记为已知，失败允许再次进入。
+  - `createBlockHistoryActions` 在共享运行时内按文档和块合并尚未完成的列表读取，包括等待中的请求。最多同时读取 8 个块，给保存和其他交互留出 RPC 容量。只有历史列表读取参与排队，写操作不经过这条队列。
   - `toggleBlockHistoryForRootBlockId(documentNodeId, blockId)`：统一 left-handle / 旧 BlockChrome 的历史入口语义，负责打开 / 关闭 side-by-side。
   - `restoreBlockHistoryVersionForRootBlock(...)`：统一历史版本恢复流程，可选择先为当前内容创建快照，再替换当前 rootBlock 内容。
 
 - **IPC Gateway：`apps/renderer/shared/ipc/blockHistoryGateway.ts`**
   - 提供类型安全的调用封装：
     - `listVersions / getVersion / createVersion / restoreVersion / getLatestVersion / getVersionCount / deleteVersion`
-  - 真正的数据库逻辑在 `src/electron-main/.../block-history.service.ts`，通过 IPC handler 暴露给前端。
+  - 数据库读写由 App Server 的 [Markdown 块历史](../../../../../../src/domains/markdown/features/block-history/infrastructure/sqlite/blockHistoryService.ts)负责，Main 只转发已登记的 IPC 调用。
 
 - **调用入口示例**
   - 块操作菜单（`commonProvider`）中：

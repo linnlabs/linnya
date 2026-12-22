@@ -55,24 +55,22 @@ export class PendingRevisionApplyService {
     private readonly importer: MarkdownImporter = importMarkdownToDocJson
   ) {}
 
-  /** 单块编辑复用已验证的旧块。数据库读取、跨块校验和更新在同一个同步事务中完成。 */
-  commitRootEdit(
+  /** 准备时不持有写锁，最终版本复核、跨块校验和更新在同一个同步事务中完成。 */
+  async commitRootEdit(
     request: MarkdownRootEdit,
     checkSnapshot: (snapshot: CommittedMarkdownRevision, contentJson: string) => void,
     onChange?: (before: number, after: number) => void,
+    signal?: AbortSignal,
   ) {
-    const { rootIndex } = request;
-    return this.markdownService.runInTransaction(() => {
-      const saved = this.markdownService.saveEditorRootEdit(request);
-      if (!saved) return { status: 'stale' } as const;
-      const root = saved.documentContent.content[rootIndex];
-      const versionNumber = saved.version.version_number;
+    const saved = await this.markdownService.saveEditorRootEdit(request, (content, version, changedFrom) => {
       // 这些检查也在事务内，未通过时连同引用、图片投影和版本一起撤销。
-      assertRevisionFreeBaseline(saved.documentContent);
-      checkSnapshot({ content: saved.documentContent, versionNumber, pendingRevisions: [] }, saved.version.content_json);
-      if (saved.changed) onChange?.(saved.previous.version_number, versionNumber);
-      return { status: 'saved', versionNumber, root } as const;
-    });
+      assertRevisionFreeBaseline(content);
+      checkSnapshot({ content, versionNumber: version.version_number, pendingRevisions: [] }, version.content_json);
+      if (changedFrom !== undefined) onChange?.(changedFrom, version.version_number);
+    }, signal);
+    if (!saved) return { status: 'stale' } as const;
+    const roots = request.edits.map(({ rootIndex }) => saved.documentContent.content[rootIndex]);
+    return { status: 'saved', versionNumber: saved.version.version_number, roots } as const;
   }
 
   /** Editor 保存、块决策和文档决策共用一个带版本校验的提交入口。 */

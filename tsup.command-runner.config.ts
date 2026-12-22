@@ -4,6 +4,7 @@ import { defineConfig } from 'tsup';
 
 import { desktopCommandRunner } from './scripts/build/definitions/desktopDistOutputs.mjs';
 import { createTsupBundleTrace } from './scripts/build/bundle-trace/adapters/tsupBundleTracePlugin.mjs';
+import { zodLocalePlugin } from './scripts/build/orchestration/zodLocalePlugin';
 
 const require = createRequire(import.meta.url);
 const { unlockDirectoryTreeWritable } = require(
@@ -35,7 +36,7 @@ export default defineConfig({
   // SRT 是 ESM-only；普通 CJS utility 若留下 require() 会在 packaged App 启动失败。
   // 只内联实际依赖，Windows 自有 native runtime 仍通过 manifest 的绝对路径加载。
   noExternal: ['@app/schemas', '@anthropic-ai/sandbox-runtime', '@linnya/foundation', 'zod'],
-  esbuildPlugins: bundleTrace.esbuildPlugins,
+  esbuildPlugins: [zodLocalePlugin(), ...bundleTrace.esbuildPlugins],
   plugins: bundleTrace.plugins,
   esbuildOptions(options) {
     // SRT 的平台辅助模块会在加载时读取 import.meta.url。CJS 没有该元数据，

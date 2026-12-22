@@ -2,6 +2,7 @@ import vue from '@vitejs/plugin-vue';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 import { isHostRendererExternal, resolveHostRendererExternalUrl } from '../../rendererHostExternalMap.mjs';
+import { rendererSourcePlugin } from '../../../../scripts/build/orchestration/rendererSourcePlugin';
 import { rendererStylesheetManifestPlugin } from '../../build/rendererStylesheetManifestPlugin';
 
 const packageDir = path.resolve(import.meta.dirname, '..');
@@ -10,7 +11,7 @@ const rendererEntry = path.join(packageDir, 'src/renderer/index.ts');
 
 export default defineConfig({
   root: packageDir,
-  plugins: [vue(), rendererStylesheetManifestPlugin({ entryPath: rendererEntry })],
+  plugins: [vue(), rendererStylesheetManifestPlugin({ entryPath: rendererEntry }), rendererSourcePlugin()],
   define: { 'process.env.NODE_ENV': JSON.stringify('production'), process: 'undefined' },
   resolve: { alias: [
     { find: /^@plugin\/knowledge\/shared$/, replacement: path.join(packageDir, 'src/shared/index.ts') },

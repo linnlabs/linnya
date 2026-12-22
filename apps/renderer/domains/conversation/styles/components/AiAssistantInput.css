@@ -42,6 +42,17 @@
   animation: ai-assistant-input-model-setup-veil-in var(--duration-long) var(--ease-enter) both;
 }
 
+/* 淡入后只模糊玻璃下面的静态内容，避免流光和呼吸动画逐帧重新采样背景。
+ * 只选按钮之前的兄弟，涵盖引用和插件配件，不影响后面的拖放提示。 */
+.ai-assistant-input__model-setup-overlay.is-settled {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.ai-assistant-input .input-wrapper > :not(input[type='file']):has(~ .ai-assistant-input__model-setup-overlay.is-settled) {
+  filter: blur(7px) saturate(0.72);
+}
+
 /* 玻璃自身不上色，底色交给独立伪元素层，避免 backdrop-filter 与背景色互相叠加变脏；悬停仅过渡该层 opacity。 */
 .ai-assistant-input__model-setup-overlay::before {
   position: absolute;
@@ -252,8 +263,8 @@
 }
 
 .ai-assistant-input .input-top-section {
+  /* Tiptap 已自行滚动和裁切。透明上栏保留圆角命中区域，避免重复裁切让光标闪烁持续触发圆角合成。 */
   padding: var(--space-3) var(--space-4) 0;
-  overflow: hidden; /* 确保编辑器内容不溢出 */
   border-radius: var(--ai-assistant-input-radius) var(--ai-assistant-input-radius) 0 0;
   corner-shape: var(--conversation-footer-surface-corner-shape);
 }

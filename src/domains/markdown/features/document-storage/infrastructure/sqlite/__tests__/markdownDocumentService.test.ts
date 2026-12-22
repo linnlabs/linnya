@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -186,6 +187,39 @@ describe('MarkdownDocumentService', () => {
 
     update.run(saved.content_json, saved.id);
     expect(await read()).toStrictEqual(first);
+    db.close();
+  });
+
+  it('长文首开允许其他工作先完成，仍返回读取时的一整版，跨批重复身份及末尾损坏均拒绝', async () => {
+    const { db, service, documentId } = setup();
+    const roots = Array.from({ length: 2500 }, (_, index) => ({
+      type: 'rootBlock', attrs: { id: `root-${index}` },
+      content: [{ type: 'baseBlock', attrs: { id: `block-${index}` } }],
+    }));
+    const doc = { type: 'doc', marks: [{ type: 'bold' }], content: roots };
+    const saved = service.saveNewVersion(documentId, JSON.stringify(doc));
+    const read = () => readMarkdownEditorDocument({ documentId, documentStore: service });
+    const order: string[] = [];
+    const write = nextTurn().then(() => {
+      expect(db.inTransaction).toBe(false);
+      service.saveNewVersion(documentId, JSON.stringify(createValidDocument()));
+      order.push('saved');
+    });
+    const first = await read();
+    order.push('read');
+    await write;
+    expect(order).toEqual(['saved', 'read']);
+    expect(first.versionNumber).toBe(1);
+    expect(JSON.stringify(first.content)).toBe(saved.content_json);
+    expect((await read()).versionNumber).toBe(2);
+
+    const update = db.prepare('UPDATE document_versions SET content_json = ? WHERE node_id = ? AND version_number = 2');
+    update.run(JSON.stringify(doc), documentId);
+    expect(JSON.stringify((await read()).content)).toBe(saved.content_json);
+    for (const tail of [roots[0], { ...roots[0], attrs: { id: 'root-last', unknown: true } }]) {
+      update.run(JSON.stringify({ type: 'doc', content: [...roots, tail] }), documentId);
+      await expect(read()).rejects.toMatchObject({ failure: 'invalid_format' });
+    }
     db.close();
   });
 
@@ -459,7 +493,7 @@ describe('MarkdownDocumentService', () => {
     expect(remaining.count).toBe(0);
   });
 
-  it('文档随项目删除后，读取和保存都抛出稳定的文档不存在错误码', () => {
+  it('文档随项目删除后，读取和保存都抛出稳定的文档不存在错误码', async () => {
     const { db, service, documentId } = setup();
     service.saveNewVersion(documentId, JSON.stringify(createValidDocument()));
     // 模拟项目级联删除：workspace_nodes 与 document_versions 同时消失。
@@ -472,15 +506,13 @@ describe('MarkdownDocumentService', () => {
       () => service.saveEditorRootEdit({
         documentId,
         expectedVersionNumber: 1,
-        rootIndex: 0,
-        before: {},
-        after: {},
-      }),
+        edits: [{ rootIndex: 0, before: {}, after: {} }],
+      }, () => undefined),
     ];
     for (const attempt of attempts) {
       let failure: unknown;
       try {
-        attempt();
+        await attempt();
       } catch (error) {
         failure = error;
       }

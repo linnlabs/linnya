@@ -2,10 +2,16 @@ import { createBlockHistoryGateway, type BlockVersion, type CreateBlockVersionPa
 import type { useBlockHistoryState } from '../store/useBlockHistoryStore';
 import { projectBlockHistoryAfterDeletion } from '../functions/projectBlockHistoryAfterDeletion';
 
+// 历史按钮可能成批进入视口，列表读取只占用少量共享 RPC 名额，保存等操作不经过此队列。
+const MAX_CONCURRENT_HISTORY_READS = 8;
+
 export function createBlockHistoryActions(state: ReturnType<typeof useBlockHistoryState>) {
   const blockHistoryGateway = createBlockHistoryGateway();
   const { versionsByDocument } = state;
   const inFlightLoads = new Map<string, { generation: number; promise: Promise<void> }>();
+  const waiting: Array<() => void> = [];
+  let activeReads = 0;
+
   async function loadBlockHistory(documentNodeId: string, blockId: string): Promise<void> {
     const requestKey = `${documentNodeId}::${blockId}`;
     const generation = state.getDocumentGeneration(documentNodeId);
@@ -15,9 +21,14 @@ export function createBlockHistoryActions(state: ReturnType<typeof useBlockHisto
     }
 
     const loadPromise = (async () => {
-      state.setLoading(documentNodeId, blockId, true);
+      // 等待中的同一块也共享这次加载，避免菜单和视口分别占用名额。
+      if (activeReads < MAX_CONCURRENT_HISTORY_READS) activeReads++;
+      else await new Promise<void>(resume => waiting.push(resume));
 
       try {
+        // 排队期间文档已关闭清理，不再为它发起读取。
+        if (state.getDocumentGeneration(documentNodeId) !== generation) return;
+        state.setLoading(documentNodeId, blockId, true);
         const result = await blockHistoryGateway.listVersions({
           documentNodeId,
           targetBlockId: blockId,
@@ -35,6 +46,10 @@ export function createBlockHistoryActions(state: ReturnType<typeof useBlockHisto
         if (inFlightLoads.get(requestKey)?.generation === generation) {
           inFlightLoads.delete(requestKey);
         }
+        // 直接把名额交给最早的等待者，避免新请求在它恢复前抢占空位。
+        const next = waiting.shift();
+        if (next) next();
+        else activeReads--;
       }
     })();
 

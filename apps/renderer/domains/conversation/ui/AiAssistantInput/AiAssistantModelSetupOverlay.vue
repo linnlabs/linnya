@@ -2,6 +2,8 @@
   <button
     type="button"
     class="ai-assistant-input__model-setup-overlay"
+    :class="{ 'is-settled': isSettled }"
+    @animationend.self="isSettled = true"
     :aria-label="conversationMessage('conversation.input.model.configure')"
     @click="emit('configure')"
   >
@@ -33,9 +35,12 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { useConversationLocalization } from '../useConversationLocalization';
 
+// 按钮自身只有入场淡入。忽略子元素的错峰动画，减少动态时无需切换合成方式。
+const isSettled = ref(false);
 const emit = defineEmits<{ configure: [] }>();
 const { conversationMessage } = useConversationLocalization();
 </script>

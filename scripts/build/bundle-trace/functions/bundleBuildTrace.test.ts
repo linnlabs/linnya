@@ -11,7 +11,6 @@ import { createViteBundleTracePlugin } from '../adapters/viteBundleTracePlugin.m
 import {
   assertSafeBuildTarget,
   BUNDLE_TRACE_ROOT_ENV,
-  writeDerivedBundleTrace,
   writeEsbuildBundleTrace,
   writeViteBundleTrace,
 } from './bundleBuildTrace.mjs';
@@ -211,32 +210,5 @@ describe('bundle build trace', () => {
 
     expect(trace.outputs[0]?.entryPoint).toBe('<external-entry>/generated-entry.ts');
     expect(JSON.stringify(trace)).not.toContain(externalRoot);
-  });
-
-  it('记录最终字节码由已追踪 bundle 派生，而不把生成文件冒充为 workspace source', () => {
-    const repositoryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'linnya-derived-trace-'));
-    const inputPath = path.join(repositoryRoot, 'dist', 'main', 'main.cjs');
-    const outputPath = path.join(repositoryRoot, 'dist', 'main', 'main.jsc');
-    writeFile(inputPath, 'main bundle\n');
-    writeFile(outputPath, 'main bytecode\n');
-    const trace = readTrace(writeDerivedBundleTrace({
-      buildTarget: 'desktop/main-bytecode',
-      environment: { [BUNDLE_TRACE_ROOT_ENV]: 'dist_release/bundle-traces' },
-      inputPath,
-      outputPath,
-      repositoryRoot,
-      toolName: 'bytenode',
-      toolVersion: '1.5.7',
-    }));
-
-    expect(trace.buildInputs).toEqual([
-      expect.objectContaining({ kind: 'bundle-output', path: 'dist/main/main.cjs' }),
-    ]);
-    expect(trace.outputs).toEqual([
-      expect.objectContaining({
-        inputAttribution: 'derived-output',
-        path: 'dist/main/main.jsc',
-      }),
-    ]);
   });
 });

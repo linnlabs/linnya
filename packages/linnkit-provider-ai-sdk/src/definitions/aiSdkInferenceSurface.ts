@@ -87,7 +87,7 @@ export interface AiSdkLanguageModelFactoryEntry {
   readonly package_version: string;
   /** 只投影上游 SDK 已明确识别的能力；未知模型不产生产品能力声明。 */
   resolveModelReasoning?(endpointModelId: string): ModelReasoningConfig | undefined;
-  createLanguageModel(input: AiSdkLanguageModelFactoryInput): LanguageModelV4;
+  createLanguageModel(input: AiSdkLanguageModelFactoryInput): Promise<LanguageModelV4>;
 }
 
 export interface AiSdkLanguageModelRegistry {
@@ -95,5 +95,5 @@ export interface AiSdkLanguageModelRegistry {
   resolveModelReasoning(
     input: Pick<AiSdkLanguageModelFactoryInput, 'capability_id' | 'endpoint_model_id'>
   ): ModelReasoningConfig | undefined;
-  languageModel(input: AiSdkLanguageModelFactoryInput): LanguageModelV4;
+  languageModel(input: AiSdkLanguageModelFactoryInput): Promise<LanguageModelV4>;
 }

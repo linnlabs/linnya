@@ -12,9 +12,9 @@ App Server 进程注册，Electron Main 只向已登记 channel 转发 data-only
 
 文档会话可在读取时声明接受 UTF-8 JSON 字节。能通过原有 JSON 准入和节点、深度预算的 Markdown 快照作为一个二进制值传输，避免 Electron Main 和隔离上下文逐对象复制。未声明时保留对象。扩展值和失败响应沿用原 codec。工作区网关解码后继续校验版本与修订，编辑器对正文进行严格解析。
 
-超过单份 JSON 节点预算时，只有 `workspace:commit-markdown-revision` 的整篇 baseline 入参，以及它和 `workspace:read-document` 的成功版本快照可分片。`workspace:save-document` 是插件共用入口，不按正文形状推断 Markdown。单块请求仍用普通 codec。
+超过单份 JSON 节点预算时，只有 `workspace:commit-markdown-revision` 的整篇 baseline 入参，以及它和 `workspace:read-document` 的成功版本快照可分片。`workspace:save-document` 是插件共用入口，不按正文形状推断 Markdown。原位编辑只传一组按位置排序的旧块和新块，仍用普通 codec。
 
-同一次 mailbox 操作先写一份头文件，保留版本、待审清单或提交条件，以及正文的原始属性。随后按原顺序写入最多 128 页，每页最多 1,024 个根块。头和各页分别遵守 200,000 个 JSON 节点和原位置深度 128 的上限，合计最多 80 MiB。单个根块不能跨页。全部文件写完才发布清单。接收方按固定序号核对长度、SHA-256 与根块总数。请求由 App Server 重组后才交给业务，响应由 Main 重组后以完整对象返回 Renderer。缺页、错序、内容损坏或请求取消都不交付半篇文档。操作结束后清理本次目录。分片不引入多轮 IPC 或后续按需查询。
+同一次 mailbox 操作先写一份头文件，保留版本、待审清单或提交条件，以及正文的原始属性。随后按原顺序写入最多 128 页，每页最多 1,024 个根块。头和各页分别遵守 200,000 个 JSON 节点和原位置深度 128 的上限，合计最多 80 MiB。单个根块不能跨页。全部文件写完才发布清单。接收方按固定序号核对长度、SHA-256 与根块总数。请求由 App Server 重组后才交给业务，响应由 Main 重组。只有声明接受 UTF-8 的文档读取会在 Main 校验完成后以字节返回 Renderer，避免让整棵对象树再经过 Electron 和隔离上下文。其他调用方仍收到完整对象。缺页、错序、内容损坏或请求取消都不交付半篇文档。操作结束后清理本次目录。分片不引入多轮 IPC 或后续按需查询。
 
 小请求和结果直接走有界 JSON RPC。超过内联上限，或含有 64 KiB 以上字符串/二进制 leaf 时，改走
 AppData 私有 mailbox；大 leaf 独立写入权限收紧的文件，RPC 只携带 operation id、随机 token 和提交事实，

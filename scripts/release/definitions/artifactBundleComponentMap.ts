@@ -11,7 +11,6 @@ export interface ArtifactBundleOccurrence {
   readonly inputAttribution:
     | 'build-graph'
     | 'build-wide'
-    | 'derived-output'
     | 'module-contribution';
   readonly sha256: string;
   readonly traceFileName: string;
@@ -29,7 +28,7 @@ export interface ArtifactBundleComponentMapLimitation {
   readonly code:
     | 'bundle-package-legal-evidence-not-attached'
     | 'non-bundle-code-artifact-not-attributed'
-    | 'trace-output-not-distributed-or-used-as-intermediate';
+    | 'trace-output-not-distributed';
   readonly entryCount: number;
   readonly pathSamples: readonly string[];
 }
@@ -49,7 +48,6 @@ export interface ArtifactBundleComponentMap {
   readonly summary: Readonly<{
     readonly artifactOccurrenceCount: number;
     readonly buildTargetCount: number;
-    readonly intermediateOutputCount: number;
     readonly npmPackageComponentCount: number;
     readonly traceOutputCount: number;
   }>;

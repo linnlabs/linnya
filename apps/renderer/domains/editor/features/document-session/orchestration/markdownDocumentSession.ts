@@ -6,7 +6,7 @@ import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
 import { appendCommittedAnnotations, readAddedAnnotations } from '../../Annotation/runtime';
 import { replaceRevisionRoots, useRevisionStore } from '../../Revision/runtime';
 import { DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD } from '../../RenderVirtualization';
-import { readSingleRootEdit } from '../functions/readSingleRootEdit';
+import { applySavedRoots, readRootEdit } from '../functions/readRootEdit';
 import { serializeEditorMutation } from '../../../shared/orchestration/serializeEditorMutation';
 import { parseEditorDocumentJson } from '../../../functions/parseEditorDocumentJson';
 import { rebaseEditorDocument } from '../../../functions/rebaseEditorDocument';
@@ -155,12 +155,12 @@ export async function refreshMarkdownDocumentSession(editor: Editor, documentId:
 }
 
 /** 只有过期回执允许转入完整合并。请求失败时不能猜测是否已经写入。 */
-async function saveSingleRoot(editor: Editor, session: MarkdownDocumentSession): Promise<boolean> {
+async function saveRootEdit(editor: Editor, session: MarkdownDocumentSession): Promise<boolean> {
   const expected = session.snapshot;
   if (!expected || expected.pendingRevisions.length || expected.baseline.childCount < DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD) return false;
   const revision = useRevisionStore(editor);
   const local = revision.readBaseline();
-  const edit = readSingleRootEdit(session.documentId, expected, local);
+  const edit = readRootEdit(session.documentId, expected, local);
   if (!edit) return false;
   const response = await workspaceGateway.commitMarkdownRootEdit(edit);
   if (!response.success) throw new DocumentOperationFailedError(response.error, response.userMessage, response.code);
@@ -168,14 +168,13 @@ async function saveSingleRoot(editor: Editor, session: MarkdownDocumentSession):
   if (response.data.status === 'stale') return false;
 
   // 用落库后的规范块推进基线，其余不可变节点继续共享。保存期间的新输入必须保留为 dirty。
-  const saved = parseEditorDocumentJson({ type: 'doc', content: [response.data.root] }, editor.schema).child(0);
+  const committed = applySavedRoots(local, edit, response.data.roots);
   const snapshot = { versionNumber: response.data.versionNumber, pendingRevisions: [], mutationId: response.data.mutationId };
   const current = revision.readBaseline();
-  if (local.child(edit.rootIndex).eq(saved)) {
+  if (committed === local) {
     setDocumentSnapshot(session, snapshot, local);
     session.setDirty(!current.eq(local));
   } else {
-    const committed = local.copy(local.content.replaceChild(edit.rootIndex, saved));
     await installSnapshot(editor, session, snapshot, committed, rebaseEditorDocument(local, current, committed));
   }
   if (isCurrent(editor, session)) session.onOperationSucceeded?.('save');
@@ -195,7 +194,7 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
     const editable = editor.isEditable;
     if (decision) editor.setEditable(false, false);
     try {
-      if (!decision && !draft && !acceptedRoots && await saveSingleRoot(editor, session)) return;
+      if (!decision && !draft && !acceptedRoots && await saveRootEdit(editor, session)) return;
       // 保存可以合并尚未显示的独立远端编辑；决策必须严格针对用户看见的那份 Pending。
       const latest = decision ? null : await readSnapshot(session.documentId);
       if (!isCurrent(editor, session)) throw new Error('当前文档会话已关闭');

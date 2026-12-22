@@ -139,18 +139,24 @@ export function registerMarkdownDocumentHandlers(
     try {
       const request = MarkdownRevisionRequestSchema.parse(input);
       const db = databaseService.getDb();
-      const node = new WorkspaceService(db).getNode(request.documentId);
+      const workspace = new WorkspaceService(db);
+      const node = workspace.getNode(request.documentId);
       if (!node) throw new MarkdownDocumentNotFoundError(request.documentId);
       if (node.type !== 'document') throw new Error('Markdown document not found');
       const service = new PendingRevisionApplyService(createMarkdownDocumentStore(db));
       const recordChange = (before: number, after: number) => {
+        // 跨项目移动会保留文档 ID 和正文版本，不能把晚到的保存记在原项目。
+        const current = workspace.getNode(node.id);
+        if (current?.type !== node.type || current.project_id !== node.project_id) {
+          throw new Error('Markdown document no longer belongs to the original project');
+        }
         if (node.project_id) recordScopedDocumentAction(db, {
           projectId: node.project_id, documentId: node.id, documentType: node.type, action: 'update',
           beforeRef: String(before), afterRef: String(after),
         });
       };
-      const result = 'rootIndex' in request
-        ? service.commitRootEdit(request, checkMarkdownSnapshot, recordChange)
+      const result = 'edits' in request
+        ? await service.commitRootEdit(request, checkMarkdownSnapshot, recordChange, context?.signal)
         : await service.commitEditorRevision(request, recordChange, {
             signal: context?.signal,
             checkSnapshot: (snapshot, json) => checkMarkdownSnapshot(snapshot, json, 'commit'),

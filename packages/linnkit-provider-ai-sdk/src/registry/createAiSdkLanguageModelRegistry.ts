@@ -2,7 +2,6 @@ import type {
   AiSdkLanguageModelFactoryInput,
   AiSdkLanguageModelRegistry,
 } from '../definitions/aiSdkInferenceSurface';
-import { createImageRequestTransport } from '../providers/createImageRequestTransport';
 import { FACTORY_ENTRIES } from '../providers/factoryRegistry';
 
 const FACTORIES_BY_CAPABILITY = new Map(
@@ -21,7 +20,7 @@ export function createAiSdkLanguageModelRegistry(
         input.endpoint_model_id
       );
     },
-    languageModel(input) {
+    async languageModel(input) {
       const attemptInput = { ...input, ...(fetch ? { fetch } : {}) };
       const entry = FACTORIES_BY_CAPABILITY.get(attemptInput.capability_id);
       if (!entry) {
@@ -40,6 +39,8 @@ export function createAiSdkLanguageModelRegistry(
           `[AiSdkInference] ${entry.capability_id} capability 不接受 ${authProfile} 凭据。`
         );
       }
+      // 准入失败不能初始化模型或图片传输依赖。
+      const { createImageRequestTransport } = await import('../providers/createImageRequestTransport');
       return createImageRequestTransport(entry, attemptInput, options?.immutable_image_bytes === true);
     },
   };

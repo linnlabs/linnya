@@ -1,4 +1,5 @@
-import { APICallError } from 'ai';
+// 归类在请求结算时同步执行，从只含错误类型的包取，不能为此让后端启动时加载整个 ai。
+import { APICallError } from '@ai-sdk/provider';
 import type { ImageGenerationFailureKind } from 'src/domains/image-generation';
 
 export interface ImageGenerationFailureProjection {
