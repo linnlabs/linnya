@@ -5,13 +5,6 @@
         <h3>{{ editorMessage('editor.review.setup.title') }}</h3>
         <p class="subtitle">{{ editorMessage('editor.review.setup.subtitle') }}</p>
       </div>
-      <BaseButton
-        variant="tint"
-        v-if="historyCount > 0"
-        @click="reviewStore.setStatus('results')"
-      >
-        {{ editorMessage('editor.review.setup.historyEntry', { count: historyCount }) }}
-      </BaseButton>
     </div>
 
     <!-- 已选角色列表 -->
@@ -110,12 +103,19 @@
     </div>
 
     <div class="action-area">
+      <p
+        v-if="reviewStore.hasEmptyResult"
+        class="review-setup-empty-notice"
+        role="status"
+      >
+        {{ editorMessage('editor.review.setup.emptyResult') }}
+      </p>
       <BaseButton
         variant="tint"
         size="lg"
         block
         :disabled="reviewStore.activeAgentIds.length === 0"
-        @click="reviewActions.startReview()"
+        @click="emit('start')"
       >
         {{ editorMessage('editor.review.setup.start') }}
       </BaseButton>
@@ -126,8 +126,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, nextTick, watch } from 'vue';
 import { useReviewStore } from '../../store/reviewStore';
-import { useReviewActions } from '../../runtime';
-import { useUIStore } from '@shared/stores/ui';
 import {
   applyTextareaAutoResize,
   BaseButton,
@@ -141,25 +139,18 @@ import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { EditIcon } from '@linnya/renderer-ui/icons';
 import { PersonIcon } from '@linnya/renderer-ui/icons';
-import { readOpenedAnnotations } from '../../../Annotation/runtime';
-import { isReviewAnnotationLike } from '../../functions/reviewRunPolicy';
 import { useEditorLocalization } from '../../../../ui/useEditorLocalization';
 import { readReviewAgentName } from '../../functions/reviewAgentPresentation';
 import type { ReviewAgent } from '../../definitions/reviewAgent';
 
+const emit = defineEmits<{
+  start: [];
+}>();
+
 const reviewStore = useReviewStore();
-const reviewActions = useReviewActions();
-const uiStore = useUIStore();
 const { editorMessage } = useEditorLocalization();
 const backgroundTextarea = ref<HTMLTextAreaElement | null>(null);
 const goalTextarea = ref<HTMLTextAreaElement | null>(null);
-
-// 检查是否存在历史审阅结果
-const editorInstance = computed(() => uiStore.getEditor());
-
-const historyCount = computed(() => (
-  editorInstance.value ? readOpenedAnnotations(editorInstance.value).filter(isReviewAnnotationLike).length : 0
-));
 
 // --- 自动高度逻辑 ---
 const TEXTAREA_MIN_HEIGHT = 60;

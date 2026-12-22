@@ -70,8 +70,6 @@
 1	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/document-settings/EditorAiInteractionSettingsSection.css
 1	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/features/outline/OutlineItem.css
 2	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/features/outline/OutlineToggleButton.css
-1	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/features/review/ReviewDashboard.css
-2	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/review/ReviewDashboard.css
 1	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/features/review/ReviewProcessing.css
 1	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/review/ReviewSetup.css
 1	SCALE-06-z-index	apps/renderer/domains/editor/styles/features/revision/BlockChromeHostRevisionToolbar.css

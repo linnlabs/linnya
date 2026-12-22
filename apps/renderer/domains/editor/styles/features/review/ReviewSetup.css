@@ -245,3 +245,11 @@
   margin-top: auto;
   border-top: 1px solid var(--color-border-default);
 }
+
+.review-setup-view .review-setup-empty-notice {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-secondary);
+  text-align: center;
+}

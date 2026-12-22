@@ -32,10 +32,8 @@ import {
   type RemovedComment,
 } from '../functions/annotationComments'
 import {
-  readAnnotationsFromDocument,
   readRootAnnotations,
   writeRootAnnotations,
-  type DocumentOwnedAnnotation,
 } from '../functions/annotationDocumentState'
 import { createAnnotationThreadReader } from '../functions/annotationThreads'
 import type { AnnotationTarget } from '../functions/resolveAnnotationTarget'
@@ -455,11 +453,6 @@ export function readOpenedComments(editor: Editor): OpenedComments | null {
 /** 切换、关闭文档前调用：正在写的评论先写进正文。写不成时返回 false，人要留在这份文档里。 */
 export function settleCommentDraft(editor: Editor): boolean {
   return readOpenedComments(editor)?.settleDraft({ save: false }) ?? true
-}
-
-/** 打开着的文档里的批注原样，审阅结果要用到里面的审阅信息。评论有变化时调用它的计算属性会重算。 */
-export function readOpenedAnnotations(editor: Editor): readonly DocumentOwnedAnnotation[] {
-  return readOpenedComments(editor)?.controller.threads.value.length ? readAnnotationsFromDocument(editor.state.doc) : []
 }
 
 /** 正文装好以后调用。同一份文档重装时沿用原来的接口，正在看的那一条和“撤回”都还在。 */
