@@ -26,7 +26,6 @@ import { z } from 'zod';
 import { CanonicalLlmUsage } from '@linnlabs/linnkit/contracts';
 import { telemetry } from '@linnlabs/linnkit/runtime-kernel';
 import type { LinnyaRunCostCollector } from 'src/app-hosts/linnya/adapters/token-accounting';
-import type { LinnyaTokenCalibrationCollector } from 'src/app-hosts/linnya/adapters/token-accounting';
 import type {
   ExecutionAuditTelemetryPort,
   ExecutionAuditTelemetryRecord,
@@ -127,7 +126,6 @@ export class SqliteTelemetryAdapter implements TelemetryPort, ExecutionAuditTele
     private readonly db: Database.Database,
     private readonly logger: TelemetryLoggerLike = NOOP_LOGGER,
     private readonly runCostCollector?: LinnyaRunCostCollector,
-    private readonly tokenCalibrationCollector?: LinnyaTokenCalibrationCollector,
   ) {}
 
   private getInsertStmt(): Database.Statement {
@@ -321,7 +319,6 @@ export class SqliteTelemetryAdapter implements TelemetryPort, ExecutionAuditTele
     if (event.kind === 'llm_call' || event.kind === 'context_build') {
       this.runCostCollector?.ingestTelemetry(event);
     }
-    this.tokenCalibrationCollector?.ingestTelemetry(event);
   }
 }
 

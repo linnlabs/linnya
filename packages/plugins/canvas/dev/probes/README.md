@@ -2,7 +2,7 @@
 
 本入口验证真实 Electron 的 HTML-in-Canvas 排版、绘制与 WebGL 上传，不参与插件发布。它使用真实 Tiptap 文档树、Editor 排版 token、中文/拉丁文字/粗体/列表与约五万字长卡，不把手画文字当作 DOM 光栅化证据。
 
-阶段录制显式包含`blink`类别，用于观察脚本返回后的Canvas帧收口与GPU背压；只有GPU等待记录不足以证明具体上层触发点。缓冲未满也不能单独证明无丢失，分析须同时核对原生UserTiming结束标记、CPU覆盖、完整JSON与paint事件溢出；不据此扩大正文等待门槛。
+阶段录制显式包含`blink`类别，用于观察脚本返回后的Canvas帧收口与GPU背压；只有GPU等待记录不足以证明具体上层触发点。缓冲未满也不能单独证明无丢失，分析须同时核对原生UserTiming结束标记、CPU覆盖、录制文件能否完整解析与paint事件溢出；不据此扩大正文等待门槛。
 
 DOM/bitmap 的 Windows LCD 与灰阶 AA 区分、真实逐字簇/行边界、原 raw 指标和损坏反例门禁由 [文字视觉 oracle](./visualOracle/README.md) 拥有。旧 PNG 没有新 metadata 时只保留诊断，不补造通过。
 
@@ -22,9 +22,9 @@ node packages/plugins/canvas/dev/probes/run-render-probe.mjs
 
 相关事实以 [Electron offscreen 文档](https://www.electronjs.org/docs/latest/tutorial/offscreen-rendering)和 [Chrome HTML-in-Canvas 文档](https://developer.chrome.com/docs/web-platform/html-in-canvas/2d)为参考，实际能力以本探针结果为准。
 
-DOM、位图、Pixi 三个对照区按同一字体和当前 DPR 比较。CI 桌面不一定容纳整个对照区，因此保持原排版与窗口尺寸，按实际可见内容视口滚动并等待真实绘制，再用 [Electron 43 的 capturePage](https://github.com/electron/electron/blob/v43.8.1/docs/api/web-contents.md#contentscapturepagerect-opts) 逐块截取。每块按实际滚动位置（包括末块被浏览器限制的位置）和 DPR 直接复制物理像素，排除滚动条，要求完整覆盖；所有出口恢复原滚动位置。每块原始 PNG、视口/尺寸事实及完整拼接图均保存，范围或尺寸不匹配即失败，不补空白、不插值、不降低 DPR 或内容对比阈值。
+DOM、位图、Pixi 三个对照区按同一字体和当前 DPR 比较。CI 桌面不一定容纳整个对照区，因此保持原排版与窗口尺寸，按实际可见内容视口滚动并等待真实绘制，再用 [Electron 45 的 capturePage](https://github.com/electron/electron/blob/v45.8.2/docs/api/web-contents.md#contentscapturepagerect-opts) 逐块截取。每块按实际滚动位置（包括末块被浏览器限制的位置）和 DPR 直接复制物理像素，排除滚动条，要求完整覆盖；所有出口恢复原滚动位置。每块原始 PNG、视口/尺寸事实及完整拼接图均保存，范围或尺寸不匹配即失败，不补空白、不插值、不降低 DPR 或内容对比阈值。
 
-不使用 CDP 的 `captureBeyondViewport`：其 [Chromium 150 实现](https://github.com/chromium/chromium/blob/150.0.7871.250/content/browser/devtools/protocol/page_handler.cc)会临时启用设备模拟并改变截取表面，已在真实对照中造成 HTML-in-Canvas/WebGL 图层丢失。这里的滚动只改变静态页面的可见区域，不重新生成正文、调整布局或改变被测质量。
+不使用 CDP 的 `captureBeyondViewport`：其 [Chromium 156 实现](https://github.com/chromium/chromium/blob/156.0.8078.159/content/browser/devtools/protocol/page_handler.cc)会临时启用设备模拟并改变截取表面，已在真实对照中造成 HTML-in-Canvas/WebGL 图层丢失。这里的滚动只改变静态页面的可见区域，不重新生成正文、调整布局或改变被测质量。
 
 内容视口使用 [VisualViewport 的分数 CSS 尺寸](https://drafts.csswg.org/cssom-view/#dom-visualviewport-width)与 pageLeft/pageTop；不使用整数 clientWidth/clientHeight。Windows 原生滚动条在页面缩放后可占半个 CSS 像素，整数 API 会把末块实际可见的最后一列/行误判为越界；保持分数尺寸后仍严格核对完整物理像素，不放宽范围检查。
 
@@ -64,9 +64,9 @@ performance初始化先保存安装前的Kernel实际renders，再等待该计�
 
 近景首次补图先启动采集并等待采集器自己的首个真实rAF建立基准，再调用closeView；不能把窗口开在定位之后，漏掉首次Graphics编译帧。该口径使用`production-dom-v5-body-baseline` / `production-media-provider-v2-body-baseline`；历史v4/v1原始证据保留，不混为同一冷补图基线。`CANVAS_PERFORMANCE_DISTRIBUTIONS=cluster`可缩小诊断窗口，CI仍强制六行齐全。
 
-`CANVAS_PERFORMANCE_ZOOM_TRACE=1`仅诊断明确缩放故障：保存Electron43的Chromium trace（CPU ProfileChunks、GC、渲染/GPU轨道和UserTiming），以及同阶段逐rAF时间、实际draw和资源/队列计数。仅此模式安装观察器并在真实rAF基准后发送滚轮；输出永远取消硬件基线资格。GPU轨道或采样不足时如实保留限制，不能把host调用耗时视作GPU执行。实现比照[Electron43 contentTracing](https://github.com/electron/electron/blob/v43.8.1/docs/api/content-tracing.md)及[Playwright的CPU/timeline类别](https://github.com/microsoft/playwright/blob/main/packages/playwright-core/src/server/chromium/crBrowser.ts)。
+`CANVAS_PERFORMANCE_ZOOM_TRACE=1`仅诊断明确缩放故障：保存Electron45的Chromium trace（Perfetto protobuf，扩展名`.pftrace`，用[Perfetto UI](https://ui.perfetto.dev)打开；升级前留下的`.trace.json`仍是旧JSON格式。内容含CPU ProfileChunks、GC、渲染/GPU轨道和UserTiming），以及同阶段逐rAF时间、实际draw和资源/队列计数。仅此模式安装观察器并在真实rAF基准后发送滚轮；输出永远取消硬件基线资格。GPU轨道或采样不足时如实保留限制，不能把host调用耗时视作GPU执行。实现比照[Electron45 contentTracing](https://github.com/electron/electron/blob/v45.8.2/docs/api/content-tracing.md)及[Playwright的CPU/timeline类别](https://github.com/microsoft/playwright/blob/main/packages/playwright-core/src/server/chromium/crBrowser.ts)。
 
-Dawn内部观测使用已核[Chromium150的明确类别映射](https://github.com/chromium/chromium/blob/150.0.7871.250/gpu/command_buffer/service/dawn_platform.cc#L225)`disabled-by-default-gpu.dawn`。报告保留安装版本`getCategories()`原件和该类别是否存在；缺失时不换成其他类别或改变GPU后端。
+Dawn内部观测使用已核[Chromium156的明确类别映射](https://github.com/chromium/chromium/blob/156.0.8078.159/gpu/command_buffer/service/dawn_platform.cc#L362)`disabled-by-default-gpu.dawn`。报告保留安装版本`getCategories()`原件和该类别是否存在；Electron 45的`getCategories()`不再列出它（Electron 43会列出），因此`dawnCategoryAvailable`为`false`只说明没有列出，有没有Dawn事件以录制内容为准；缺失时不换成其他类别或改变GPU后端。
 
 每段报告同时保存既有采集器的`frameIntervalsMs`原始间隔，不新增逐帧工作。平均、p95和最大值不足以证明常用档掉帧比例；验收需明确60Hz的16.667ms参考、超时间隔占比，以及长停顿漏掉的参考帧机会，另保留实际120Hz参考结果。历史缺原始间隔的报告不能反推这些比例。
 
@@ -84,7 +84,7 @@ scene视觉夹具只在自己的页面临时固定`performance.now`，按明确�
 
 未安装control owner的收口结果明确为`null`，只表示未安装、不提供资格；原安装异常仍由failure-progress与原throw保留，不用伪造facts覆盖它。
 
-Offscreen真实属性使用[Chromium150 IDL](https://github.com/chromium/chromium/blob/150.0.7871.250/third_party/blink/renderer/modules/canvas/offscreencanvas2d/offscreen_canvas_rendering_context_2d.idl)中的`getContextAttributes`；该能力在同版[运行时合同](https://github.com/chromium/chromium/blob/150.0.7871.250/third_party/blink/renderer/platform/runtime_enabled_features.json5)已为stable。当前TypeScript DOM库尚缺此签名，因此只通过窄能力判断消费；实际方法缺失则保留null并拒绝资格，不猜测属性，也不新增启用开关。
+Offscreen真实属性使用[Chromium156 IDL](https://github.com/chromium/chromium/blob/156.0.8078.159/third_party/blink/renderer/modules/canvas/offscreencanvas2d/offscreen_canvas_rendering_context_2d.idl)中的`getContextAttributes`；该能力在同版[运行时合同](https://github.com/chromium/chromium/blob/156.0.8078.159/third_party/blink/renderer/platform/runtime_enabled_features.json5)已为stable。当前TypeScript DOM库尚缺此签名，因此只通过窄能力判断消费；实际方法缺失则保留null并拒绝资格，不猜测属性，也不新增启用开关。
 
 visible-update原默认保留color历史对照。`CANVAS_VISIBLE_UPDATE_CHANGE=text`切到独立`canvas-visible-text-update-probe`目录，固定r4首个500之前的逻辑状态：前50为20:NNN/rev21，其余为卡NNN/rev1，不额外执行20次warm写入；初始500当前body全部settled后一次改为21:NNN（6字符）、rev+1。固定高度、字体链、antialiased、1400×900/DPR2及逐数相机均匹配该场景。text默认仅polled-animated，`CANVAS_VISIBLE_UPDATE_CASE`可显式选择对照；500个animateIds走正式200ms batch。报告firstAny/allVisible/final当前revision实际draw和原始RAF间隔，仍无Backend及硬件资格。
 
@@ -110,7 +110,7 @@ paint诊断另记录真实WebGL1/2的texImage2D/texSubImage2D原调用：区分C
 
 每例仅在内存保留已有阶段结果；异常时一次写`*-failure-progress.json`，包括具体stage、已经取得的initial/overview/pan/body/zoom/drag target/frames/intents。正常计时不增加阶段文件I/O，旧首败未落盘的数据不补造。
 
-`CANVAS_PERFORMANCE_INPUT_TRACE=1`固定单次image2500uniform与拖500，输出独立`canvas-input-diagnostic`。它保持原输入动作、延时与焦点策略，绝不自动focus或重试；[Electron43官方合同](https://github.com/electron/electron/blob/v43.8.1/docs/api/web-contents.md#contentssendinputeventinputevent)要求所属BrowserWindow已聚焦，macOS的webContents焦点也不能代替窗口焦点。因此Node同时记录Window/webContents focus/blur、每个原send的前后时间与isFocused；Renderer只观察本夹具pointer/focus及既有intent，保存mainCanvas目标、坐标、相机、选择与命中卡当前正文receipt，不读取键入正文/其它页面内容。两端各限512条且保留overflow，结束移除监听；未知或截断不能冒完整分账。该模式始终diagnostic且无硬件资格，`profiling`仍只陈述实际Profiler/trace是否开启。默认不安装逐输入诊断观察器，失败原件不因新诊断回填。
+`CANVAS_PERFORMANCE_INPUT_TRACE=1`固定单次image2500uniform与拖500，输出独立`canvas-input-diagnostic`。它保持原输入动作、延时与焦点策略，绝不自动focus或重试；[Electron45官方合同](https://github.com/electron/electron/blob/v45.8.2/docs/api/web-contents.md#contentssendinputeventinputevent)要求所属BrowserWindow已聚焦，macOS的webContents焦点也不能代替窗口焦点。因此Node同时记录Window/webContents focus/blur、每个原send的前后时间与isFocused；Renderer只观察本夹具pointer/focus及既有intent，保存mainCanvas目标、坐标、相机、选择与命中卡当前正文receipt，不读取键入正文/其它页面内容。两端各限512条且保留overflow，结束移除监听；未知或截断不能冒完整分账。该模式始终diagnostic且无硬件资格，`profiling`仍只陈述实际Profiler/trace是否开启。默认不安装逐输入诊断观察器，失败原件不因新诊断回填。
 
 正式Native另有窄焦点资格，区别于逐输入诊断：pan/zoom/drag各自开始/结束读取Window和webContents焦点，既有采集start/finish携带documentFocus。活动段仅保留两进程首次blur，重新聚焦不能抹掉段内失焦；不记录pointer或正文，不增加正常IPC、阶段磁盘I/O或每帧工作。末尾`inputQualification`保存三段事实与首次违反原因，`validHardwareRun`要求它合格；动作即使move500成功也不能补资格。所有段末/失败收口卸载owned监听，失焦只标未具资格，不自动focus、等待或重试。旧647/77c/9e原件未记录这些事实，仍按当时字段解释并明确焦点证据缺失，不能回填或借新诊断升级资格。
 

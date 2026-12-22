@@ -1,9 +1,8 @@
-import type { TokenPricing, TokenRoute } from '@linnlabs/linnkit/contracts';
+import type { TokenPricing } from '@linnlabs/linnkit/contracts';
 import { modelCatalog } from 'src/domains/model-catalog';
 
 interface ModelTokenAccountingMetadata {
   pricing?: TokenPricing;
-  route?: TokenRoute;
 }
 
 export type ModelTokenAccountingResolver = (
@@ -18,6 +17,5 @@ export function defaultResolveTokenAccounting(modelId: string): ModelTokenAccoun
 
   return {
     ...(model.token_pricing ? { pricing: model.token_pricing } : {}),
-    ...(model.token_route ? { route: model.token_route } : {}),
   };
 }

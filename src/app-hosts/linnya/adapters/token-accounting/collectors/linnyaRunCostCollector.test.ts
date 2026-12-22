@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
 import type { telemetry } from '@linnlabs/linnkit/runtime-kernel';
-import type { CanonicalLlmUsage, TokenPricing, TokenRoute } from '@linnlabs/linnkit/contracts';
+import type { CanonicalLlmUsage, TokenPricing } from '@linnlabs/linnkit/contracts';
 import { LinnyaRunCostCollector } from './linnyaRunCostCollector';
 import { SqliteRunCostStateStore } from './sqliteRunCostStateStore';
 import { getRunCostSchemaProviders } from '../schema-providers';
@@ -175,9 +175,8 @@ function contextBuildEvent(params?: {
 }): telemetry.TelemetryEvent {
   return {
     kind: 'context_build',
-    modelId: route.modelId,
+    modelId: 'gpt-test',
     tokenEstimate: {
-      route,
       localEstimateTokens: 30,
       calibratedEstimateTokens: 40,
       finalTokens: 40,
@@ -219,16 +218,6 @@ const pricing: TokenPricing = {
   reasoning: 30,
   cacheRead: 1,
   cacheWrite: 5,
-};
-
-const route: TokenRoute = {
-  capabilityId: 'openai',
-  modelId: 'gpt-test',
-  endpointModelId: 'gpt-test-upstream',
-  capabilities: {
-    supportsResponseUsage: true,
-    supportsCachedInputBilling: true,
-  },
 };
 
 describe('LinnyaRunCostCollector', () => {
@@ -353,7 +342,7 @@ describe('LinnyaRunCostCollector', () => {
   });
 
   it('以 canonicalUsage 聚合 tokenUsage，并用 legacy tokensInput/tokensOutput 保持兼容', () => {
-    const collector = new LinnyaRunCostCollector(() => ({ route, pricing }));
+    const collector = new LinnyaRunCostCollector(() => ({ pricing }));
 
     collector.ingest(
       'run1',

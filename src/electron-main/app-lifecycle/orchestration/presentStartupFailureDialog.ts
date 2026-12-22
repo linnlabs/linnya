@@ -43,7 +43,7 @@ export async function presentStartupFailureDialog(input: {
     });
     if (response === RESTART_BUTTON) return 'restart';
     if (response !== COPY_DIAGNOSTICS_BUTTON) return 'quit';
-    input.port.writeClipboardText(view.diagnostics);
+    await input.port.writeClipboardText(view.diagnostics);
     copied = true;
   }
   return 'quit';
