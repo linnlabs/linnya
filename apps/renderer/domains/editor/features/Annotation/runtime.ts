@@ -9,5 +9,6 @@ export {
   withCurrentAnnotationQuotes, withDecidedAnnotationQuotes, writeBackAnnotationQuotes,
 } from './orchestration/writeBackAnnotationQuotes'
 export {
-  publishEditorComments, readOpenedAnnotations, readOpenedComments, settleCommentDraft, withdrawEditorComments,
+  followDocumentVersion, publishEditorComments, readOpenedAnnotations, readOpenedComments, settleCommentDraft,
+  withdrawEditorComments,
 } from './orchestration/editorDocumentComments'

@@ -4,6 +4,7 @@ import {
   sortPlacedCommentThreads,
   toCommentReply,
   toCommentThread,
+  toMarkdownAnnotationReply,
   type DocumentCommentQuote,
   type MarkdownAnnotation,
   type MarkdownRevisionSnapshot,
@@ -28,7 +29,7 @@ import {
 import type { MarkdownDocJson } from '../../normalization/runtime';
 import { projectMarkdownEditorPendingRevisions, type PendingRevision } from '../../pending-revisions';
 import { collectMarkdownAnnotations } from '../functions/collectMarkdownAnnotations';
-import { toIsoTime, toMarkdownAnnotation, toMarkdownAnnotationReply } from '../functions/writeMarkdownAnnotation';
+import { toIsoTime, toMarkdownAnnotation } from '../functions/writeMarkdownAnnotation';
 import { readAnnotatedBlockTexts, type MarkdownBlockTexts } from './readAnnotatedBlockTexts';
 
 export interface MarkdownCommentDocumentStore extends MarkdownAnnotationMutationStore {

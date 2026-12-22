@@ -33,6 +33,8 @@ export const RENDERER_HOST_INTEGRATION_TESTS = [
   'apps/renderer/domains/editor/services/editorService.integration.test.ts',
   // 批注跟着正文走：生产扩展、真实 Markdown 解析器和文档会话一起跑，确认编辑、修订与保存后仍指着原来的字。
   'apps/renderer/domains/editor/features/Annotation/annotationAnchoring.test.ts',
+  // 段落没了以后的评论：编辑器接真实后端的保存、转存与取回，确认删除、撤销和别处改动时列表不丢不重。
+  'apps/renderer/domains/editor/features/Annotation/deletedParagraphComments.integration.test.ts',
   // 正文旁的评论从打开、写新的、换显示方式到窗格变窄：真实正文、会话与组件一起跑。
   'apps/renderer/domains/editor/features/Annotation/ui/editorCommentFlow.test.ts',
   'apps/renderer/domains/editor/extensions/clipboard/PlainTextMarkdownHandler.spec.ts',

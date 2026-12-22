@@ -628,12 +628,12 @@ describe('编辑器提供的评论', () => {
     expect(bodies()).toEqual(['批注 a', '前一段的', '批注 b/合段后回复', '后一段的'])
   })
 
-  it('删掉整段再撤销，评论跟着回来；整段删除前后写的评论都不丢', async () => {
+  it('删掉整段后评论留在列表最后，撤销跟着回来；整段删除前后写的评论都不丢', async () => {
     const { editor } = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
     await commentsOf().reply('a', '删之前')
     editor.view.dispatch(closeHistory(editor.state.tr).delete(0, editor.state.doc.child(0).nodeSize))
-    expect(bodies()).toEqual([])
     await commentsOf().create({ part: 'b2', quote: null, body: '删之后写在别处' })
+    expect(commentsOf().threads.value.map(thread => [thread.body, thread.anchor])).toEqual([['删之后写在别处', 'current'], ['批注 a', 'deleted']])
     editor.commands.undo()
     expect(bodies()).toEqual(['批注 a/删之前', '删之后写在别处'])
   })
@@ -720,6 +720,7 @@ describe('编辑器提供的评论', () => {
     page.setSaved({ versionNumber: 2, content: documentOf([PLAN[0], PLAN[1], '工期改为四个月。'], { 0: [replied(on('a', PLAN, 0, '五十万元'), '甲')] }) })
     await page.sync()
     expect(editor.state.doc.childCount).toBe(2)
+    expect(commentsOf().threads.value.map(thread => [thread.id, thread.anchor])).toEqual([['a', 'deleted']])
 
     editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)))
     pasteSlice(editor, clipboard)

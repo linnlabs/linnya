@@ -2,7 +2,7 @@ import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorState } from '@tiptap/pm/state'
 import type { MarkdownAnnotation } from '@app/schemas'
 import { generateannotationId, generatePrefixedId } from '../../../../../shared/utils/idUtils'
-import { hasSeenAnnotation } from '../extensions/AnnotationAnchorExtension'
+import { readKnownAnnotation } from '../extensions/AnnotationAnchorExtension'
 import { readRootAnnotations } from './annotationDocumentState'
 
 function copyWithNewIds(annotation: MarkdownAnnotation): MarkdownAnnotation {
@@ -25,9 +25,12 @@ export function remapPastedAnnotations(slice: Slice, state: EditorState, target:
   target.forEach(root => { for (const annotation of readRootAnnotations(root)) used.add(annotation.id) })
   const remap = (node: ProseMirrorNode): ProseMirrorNode => {
     if (node.type.name !== 'rootBlock' || readRootAnnotations(node).length === 0) return node
-    const annotations = readRootAnnotations(node).map(annotation => (
-      !used.has(annotation.id) && hasSeenAnnotation(state, annotation.id) ? annotation : copyWithNewIds(annotation)
-    ))
+    const annotations = readRootAnnotations(node).flatMap(annotation => {
+      const known = used.has(annotation.id) ? null : readKnownAnnotation(state, annotation.id)
+      if (!known) return copyWithNewIds(annotation)
+      // 剪走以后还能在列表里回复、修改、删除，放回来的是最新的样子，不是剪贴板里那份旧的；删掉的不复活。
+      return known.removed ? [] : known.annotation
+    })
     return node.type.create({ ...node.attrs, annotations }, node.content, node.marks)
   }
   return new Slice(Fragment.fromArray(slice.content.content.map(remap)), slice.openStart, slice.openEnd)

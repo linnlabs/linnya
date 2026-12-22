@@ -1,6 +1,6 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
-import type { MarkdownAnnotation } from '@app/schemas'
+import { toMarkdownAnnotationReply, type DocumentCommentThread, type MarkdownAnnotation } from '@app/schemas'
 import { findChangedRoots, isHistoryTransaction, readRootId } from './annotationAnchors'
 import { readRootAnnotations } from './annotationDocumentState'
 
@@ -68,6 +68,49 @@ export function carryAnnotationLedger(previous: AnnotationLedger, doc: ProseMirr
     if (!next.has(id)) next.set(id, { ...entry, removed: entry.removed || blockIds.has(entry.blockId) })
   }
   return next
+}
+
+/** 把评论表里的样子写回批注。没有变化时返回原来那份；来源、原文等评论表里没有的信息留着。 */
+function applyStoredThread(annotation: MarkdownAnnotation, thread: DocumentCommentThread): MarkdownAnnotation {
+  const replies = thread.replies.map(reply => {
+    const known = annotation.replies.find(({ id }) => id === reply.id)
+    if (!known) return toMarkdownAnnotationReply(reply)
+    return known.content === reply.body ? known : { ...known, content: reply.body }
+  })
+  const sameReplies = replies.length === annotation.replies.length
+    && replies.every((reply, index) => reply === annotation.replies[index])
+  const sameState = (annotation.state === 'resolved') === (thread.resolvedAt !== null)
+  if (sameReplies && sameState && annotation.content === thread.body) return annotation
+  return {
+    ...annotation,
+    content: thread.body,
+    replies,
+    updatedAt: new Date().toISOString(),
+    ...(sameState ? {} : {
+      state: thread.resolvedAt === null ? 'confirmed' : 'resolved',
+      resolvedAt: thread.resolvedAt === null ? null : new Date(thread.resolvedAt).toISOString(),
+    }),
+  }
+}
+
+/**
+ * 段落没了的评论在评论表里改过以后记下来，撤销把段落带回来时就是最新的样子；`null` 是已经删掉。
+ * 账本里没有的不用记：它们在打开文档之前就没了段落，撤销带不回来。没有变化时返回同一份。
+ */
+export function recordStoredThreads(
+  ledger: AnnotationLedger, changes: ReadonlyMap<string, DocumentCommentThread | null>,
+): AnnotationLedger {
+  const next = new Map(ledger)
+  let changed = false
+  for (const [id, thread] of changes) {
+    const entry = ledger.get(id)
+    if (!entry) continue
+    const annotation = thread ? applyStoredThread(entry.annotation, thread) : entry.annotation
+    if (annotation === entry.annotation && entry.removed === (thread === null)) continue
+    next.set(id, { ...entry, annotation, removed: thread === null })
+    changed = true
+  }
+  return changed ? next : ledger
 }
 
 /**

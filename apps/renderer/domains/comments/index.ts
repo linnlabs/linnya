@@ -23,6 +23,7 @@ export type {
 export { COMMENT_AUTHOR_NAME_KEY } from './definitions/commentUi';
 
 export { registerDocumentComments, useDocumentComments } from './registry/openDocumentComments';
+export { documentCommentsIpc } from './infrastructure/documentCommentsIpc';
 export { useCommentsViewStore } from './store/commentsViewStore';
 export { useCommentThreadActions } from './orchestration/useCommentThreadActions';
 
