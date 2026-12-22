@@ -287,36 +287,7 @@ describe('processModelConfig - transcription_route', () => {
   });
 });
 
-describe('processModelConfig - token route / pricing', () => {
-  it('应保留显式声明的 token_route，不按 provider/model_name 推断能力', () => {
-    const result = processModelConfig({
-      modelData: makeModelData({
-        token_route: {
-          capabilityId: 'openrouter',
-          baseURL: 'https://openrouter.ai/api/v1',
-          modelId: 'host-gemini',
-          endpointModelId: 'google/gemini-3-pro',
-          capabilities: {
-            supportsResponseUsage: true,
-            supportsRemoteTokenCount: false,
-          },
-        },
-      }),
-      envVars: {},
-    });
-
-    expect(result.token_route).toEqual({
-      capabilityId: 'openrouter',
-      baseURL: 'https://openrouter.ai/api/v1',
-      modelId: 'host-gemini',
-      endpointModelId: 'google/gemini-3-pro',
-      capabilities: {
-        supportsResponseUsage: true,
-        supportsRemoteTokenCount: false,
-      },
-    });
-  });
-
+describe('processModelConfig - token pricing', () => {
   it('token_pricing 应只接受已解析好的 USD / per_1m_tokens 有效单价', () => {
     const result = processModelConfig({
       modelData: makeModelData({
@@ -340,19 +311,6 @@ describe('processModelConfig - token route / pricing', () => {
       cacheRead: 0.03,
       cacheWrite: undefined,
     });
-  });
-
-  it('token_route 缺少必需字段时应报错，不静默构造半截 route', () => {
-    expect(() =>
-      processModelConfig({
-        modelData: makeModelData({
-          token_route: {
-            capabilityId: 'openai',
-          },
-        }),
-        envVars: {},
-      })
-    ).toThrowError(/token_route/);
   });
 });
 

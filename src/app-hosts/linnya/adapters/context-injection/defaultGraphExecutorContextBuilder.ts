@@ -22,16 +22,13 @@ import type {
   AgentSpecContextPolicy,
   AiMessage,
   ContextBuildTokenEstimate,
-  TokenRoute,
 } from '@linnlabs/linnkit/contracts';
 import type {
   CanonicalInferenceCachePolicy,
   ImageInputAdmissionEvidence,
   LlmImageInputEstimatorPort,
-  TokenCounterPort,
   TokenizerPort,
 } from '@linnlabs/linnkit/ports';
-import type { LinnyaTokenCalibrationCollector } from 'src/app-hosts/linnya/adapters/token-accounting';
 import { modelCatalog } from 'src/domains/model-catalog';
 import { isRecord } from '@linnya/foundation';
 
@@ -129,24 +126,16 @@ function isContextBuildTokenEstimate(value: unknown): value is ContextBuildToken
   );
 }
 
-function resolveTokenRouteByModelId(modelId: string): TokenRoute | undefined {
-  const model = modelCatalog.getModel(modelId);
-  return model?.token_route;
-}
-
 export interface DefaultGraphExecutorContextBuilderDependencies {
   agentOrchestrator?: agentOrchestration.AgentMessageOrchestrator;
   toolManager?: agentTools.ToolManager;
   agentTaskResolver?: AgentTaskResolver;
   tokenizer?: TokenizerPort;
   yieldDuringTokenization?: () => Promise<void>;
-  tokenCounter?: TokenCounterPort;
   imageInputEstimator?: LlmImageInputEstimatorPort;
-  tokenCalibrationCollector?: LinnyaTokenCalibrationCollector;
   resolveModelInferenceRoute?: (
     modelId: string,
   ) => runtimeKernel.llm.ModelCatalogEntry['inference_route'];
-  resolveTokenRoute?: (modelId: string) => TokenRoute | undefined;
 }
 
 interface ResolvedDefaultGraphExecutorContextBuilderDependencies {
@@ -178,7 +167,6 @@ function resolveDefaultGraphExecutorContextBuilderDependencies(
   dependencies: DefaultGraphExecutorContextBuilderDependencies,
 ): ResolvedDefaultGraphExecutorContextBuilderDependencies {
   const tokenBudget = createDefaultTokenBudget();
-  const resolveTokenRoute = dependencies.resolveTokenRoute ?? resolveTokenRouteByModelId;
 
   return {
     agentOrchestrator:
@@ -198,21 +186,9 @@ function resolveDefaultGraphExecutorContextBuilderDependencies(
         }),
         fenceRegistry: linnyaFenceRegistry,
         tokenizer: dependencies.tokenizer,
-        tokenCounter: dependencies.tokenCounter,
         imageInputEstimator: dependencies.imageInputEstimator,
         resolveToolReplayProtocolPolicy: ({ modelId }) => resolveDefaultToolReplayProtocolPolicyForModel(modelId),
         resolveContextPolicy: (request) => resolveRegisteredContextPolicy(request.promptKey),
-        resolveTokenRoute: ({ modelId }) => resolveTokenRoute(modelId),
-        resolveTokenCalibration: ({ modelId }) => {
-          const route = resolveTokenRoute(modelId);
-          if (!route) {
-            return undefined;
-          }
-          return {
-            route,
-            samples: dependencies.tokenCalibrationCollector?.getSamples(route) ?? [],
-          };
-        },
         createProviderRegistry: ({ contextPolicy, contextBuilderConfig }) =>
           createDefaultAgentProviderRegistry({
             customConfig: contextBuilderConfig,
@@ -283,6 +259,8 @@ export class DefaultGraphExecutorContextBuilder implements GraphExecutorContextB
           modelContextWindowTokens: route.context_window_tokens,
           modelMaxOutputTokens: route.max_output_tokens,
           toolDefinitionTokens: input.toolDefinitionTokens,
+          // 工具定义已按同一系数换算；消息也必须换算，否则会先裁剪历史才轮到自动整理。
+          calibrationCoefficient: input.calibrationCoefficient,
         },
       },
     );
@@ -319,6 +297,8 @@ export class DefaultGraphExecutorContextBuilder implements GraphExecutorContextB
           modelContextWindowTokens: route.context_window_tokens,
           modelMaxOutputTokens: route.max_output_tokens,
           toolDefinitionTokens: input.toolDefinitionTokens,
+          // 工具定义已按同一系数换算；消息也必须换算，否则会先裁剪历史才轮到自动整理。
+          calibrationCoefficient: input.calibrationCoefficient,
         },
       },
     );
