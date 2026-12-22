@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
@@ -53,6 +53,18 @@ it('回收进程已退出的检出，保留还在跑和要求保留的', () => {
   expect(existsSync(path.dirname(killed.root))).toBe(false);
   expect(existsSync(running.root)).toBe(true);
   expect(existsSync(kept.root)).toBe(true);
+});
+
+it('正式构建留下只读目录时，检出仍能完整删除', () => {
+  const root = repository();
+  const prepared = checkout(root);
+  const cache = path.join(prepared.root, 'dist/main/commands/compile-cache/darwin-arm64');
+  mkdirSync(cache, { recursive: true });
+  writeFileSync(path.join(cache, 'entry'), 'x');
+  chmodSync(cache, 0o555);
+
+  prepared.remove();
+  expect(existsSync(path.dirname(prepared.root))).toBe(false);
 });
 
 it('没有归属记录的旧检出只在明显过期后回收', () => {

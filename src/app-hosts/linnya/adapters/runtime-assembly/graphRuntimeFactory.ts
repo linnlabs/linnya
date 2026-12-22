@@ -17,7 +17,7 @@ import { defaultModelRoutingPolicy } from 'src/app-hosts/linnya/adapters/model-r
 import { createDefaultLinnyaTokenCounter } from 'src/app-hosts/linnya/adapters/token-accounting';
 import { defaultImageInputProcessingProfileRegistry } from 'src/app-hosts/linnya/adapters/llm-input-materialization';
 import { createDefaultHostInferencePort } from 'src/app-hosts/linnya/adapters/inference';
-import { getDefaultCachedTokenizerPort } from './defaultTokenizerPort';
+import { defaultTokenizerPort } from './defaultTokenizerPort';
 
 export interface DefaultLlmCallerOptions {
   modelResolver?: llm.ModelResolver;
@@ -136,9 +136,8 @@ export function createDefaultGraphRuntimeDependencies(
       llmInputMaterializer: overrides.llmInputMaterializer,
       onToolCallStart: overrides.onToolCallStart,
     });
-  // 显式注入会接管 Context Manager 的 tokenizer；必须继承框架与 Host 的默认配置，
-  // 否则空配置会把原有 encoding 静默降为字符粗估，并提前触发历史整理。
-  const tokenizer = overrides.tokenizer ?? getDefaultCachedTokenizerPort();
+  // Context Manager 与 Graph 必须用同一个估算器，不能让其中一侧退回框架默认实现。
+  const tokenizer = overrides.tokenizer ?? defaultTokenizerPort;
   const tokenCounter = overrides.tokenCounter ?? createDefaultLinnyaTokenCounter();
   const contextBuilder: graph.GraphExecutorContextBuilder =
     overrides.contextBuilder ??

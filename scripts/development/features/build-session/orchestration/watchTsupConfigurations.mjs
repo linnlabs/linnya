@@ -4,7 +4,9 @@
  * 先完成的配置一开始监听就占去一万多个，后完成的在 GitHub macOS 机器上连自己的产物都写不出来。
  */
 export async function watchTsupConfigurations({ configuration, build, afterBuild, ready, buildOnly = false }) {
-  const configurations = Array.isArray(configuration) ? configuration : [configuration];
+  // 与 tsup 命令行一致：函数配置按监听模式求值，允许开发构建用比发布更少的配置份数。
+  const resolved = typeof configuration === 'function' ? await configuration({ watch: true }) : configuration;
+  const configurations = Array.isArray(resolved) ? resolved : [resolved];
   let initialBuildCompleted = false, finalization = Promise.resolve();
   const finalize = () => {
     // 多个入口同时重编时串行运行发布脚本，失败不永久毒化下一次有效构建。

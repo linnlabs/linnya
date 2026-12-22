@@ -23,8 +23,6 @@ export function backendCommonJsPlugin(): NonNullable<Options['plugins']>[number]
   return {
     name: 'backend-commonjs',
     async buildStart() {
-      // 监听期间旧进程仍可能按原文件名首次加载模块，不替换它依赖的分块。
-      if (this.options.watch) return;
       const { outDir } = this.options;
       await mkdir(outDir, { recursive: true });
       for (const file of await readdir(outDir, { withFileTypes: true })) {
@@ -34,16 +32,9 @@ export function backendCommonJsPlugin(): NonNullable<Options['plugins']>[number]
       }
     },
     esbuildOptions(options) {
-      // Desktop 构建会话在导入配置后才传入 watch，必须读本次构建的实际选项。
-      if (this.options.watch) {
-        options.format = 'cjs';
-        options.splitting = false;
-      } else {
-        options.chunkNames = backendChunkPrefix + '[name]-[hash]';
-      }
+      options.chunkNames = backendChunkPrefix + '[name]-[hash]';
     },
     async renderChunk(code, chunk) {
-      if (this.options.watch) return;
       const result = await transform(code, {
         format: 'cjs',
         platform: 'node',

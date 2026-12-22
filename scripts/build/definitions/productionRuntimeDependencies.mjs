@@ -22,7 +22,6 @@ export const staticallyLoadedProductionDependencies = Object.freeze([
   'pdfjs-dist',
   'prism-media',
   'sharp',
-  'tiktoken',
   'wave-resampler',
   'yoga-layout',
 ]);

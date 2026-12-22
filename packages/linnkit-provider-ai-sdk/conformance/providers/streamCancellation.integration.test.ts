@@ -13,13 +13,13 @@ async function startStream(protocol: typeof protocols[number], response: 'open' 
   const { route, disconnected, close } = await startProviderStreamServer(protocol, response);
   onTestFinished(close);
   const invocation = providerSurfaceInvocation(route);
-  let fetchSignal: AbortSignal | undefined;
+  let fetchSignal: AbortSignal | null | undefined;
   const diagnostics: AiSdkLanguageDiagnostic[] = [];
   const capability = createAiSdkInferenceCapability(route.capability_id, route.surface, {
     language_models: createAiSdkLanguageModelRegistry((input, init) => {
-      const request = new Request(input, init);
-      fetchSignal = request.signal;
-      return fetch(request);
+      // 直接观察 SDK 传入的信号。Node 用弱引用把它转发给 Request.signal，Request 被回收后就收不到取消。
+      fetchSignal = init?.signal;
+      return fetch(input, init);
     }),
     diagnostic_sink: { publish: event => diagnostics.push(event) },
   });
