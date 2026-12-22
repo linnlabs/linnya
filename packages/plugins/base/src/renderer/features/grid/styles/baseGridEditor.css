@@ -150,6 +150,7 @@
 /*
  * 原位编辑（记录详情的字段与标题）：编辑框与阅读态同字号、同行高、同内边距，多行时原位增高推开下方内容，
  * 不像格子里那样浮起盖住下一项。阅读态的内边距写在 recordDetail 的样式里，两边改动需要同步。
+ * 校验提示同样占一行，不盖住下一个字段；所以描边画在输入框上，外壳只负责上下排列。
  */
 .base-grid__editor-shell--in-flow,
 .base-grid__editor-shell--in-flow.base-grid__editor-shell--multiline {
@@ -157,23 +158,20 @@
   top: auto;
   left: auto;
   z-index: auto;
+  flex-direction: column;
+  align-items: stretch;
   height: auto;
   min-height: 0;
-  border-radius: var(--radius-sm);
-  box-shadow: inset 0 0 0 1.5px var(--color-accent);
-}
-
-.base-grid__editor-shell--in-flow.base-grid__editor-shell--invalid {
-  box-shadow: inset 0 0 0 1.5px var(--color-error);
-}
-
-.base-grid__editor-shell--in-flow.base-grid__editor-shell--conflict {
-  box-shadow: inset 0 0 0 1.5px var(--color-warning);
+  background-color: transparent;
+  box-shadow: none;
 }
 
 .base-grid__editor-shell--in-flow .base-grid__editor-input,
 .base-grid__editor-shell--in-flow .base-grid__editor-textarea {
   min-height: 0;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-default);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
   padding: var(--space-1) var(--space-1-5);
   font-size: inherit;
   font-weight: inherit;
@@ -182,6 +180,14 @@
 
 .base-grid__editor-shell--in-flow .base-grid__editor-input {
   height: auto;
+}
+
+.base-grid__editor-shell--in-flow.base-grid__editor-shell--invalid :is(input, textarea) {
+  box-shadow: inset 0 0 0 1.5px var(--color-error);
+}
+
+.base-grid__editor-shell--in-flow.base-grid__editor-shell--conflict :is(input, textarea) {
+  box-shadow: inset 0 0 0 1.5px var(--color-warning);
 }
 
 .base-grid__editor-input--numeric {
@@ -203,6 +209,14 @@
   line-height: var(--line-height-caption);
   white-space: nowrap;
   pointer-events: none;
+}
+
+.base-grid__editor-shell--in-flow .base-grid__editor-error {
+  position: static;
+  align-self: flex-start;
+  margin-top: var(--space-1);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /*

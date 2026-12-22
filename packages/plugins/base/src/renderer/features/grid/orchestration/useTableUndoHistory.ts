@@ -49,6 +49,12 @@ export interface TableUndoRunResult {
   readonly notice: string | null;
 }
 
+/** 撤销或重做后值变回来的格子；整行回到表里时没有具体的列。 */
+export interface TableUndoChangedCell {
+  readonly rowId: string;
+  readonly columnId: string | null;
+}
+
 export interface UseTableUndoHistoryOptions {
   readonly containerId: Ref<string>;
   readonly source: Ref<BaseRowWindowSource | undefined>;
@@ -66,6 +72,7 @@ export interface UseTableUndoHistoryOptions {
     readonly restoredDelete: boolean;
     readonly removedColumnIds: readonly string[];
     readonly restoredColumnIds: readonly string[];
+    readonly changedCells: readonly TableUndoChangedCell[];
   }) => void;
 }
 
@@ -1229,10 +1236,14 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     let discardOnFailure = false;
     let removedColumnIds: readonly string[] = [];
     let restoredColumnIds: readonly string[] = [];
+    const changedCells: TableUndoChangedCell[] = [];
+    const wholeRows = (rows: readonly TableUndoRowVersion[] = []) =>
+      rows.map(({ rowId }) => ({ rowId, columnId: null }));
 
     try {
       if (step.kind === 'cellWrites') {
         const res = await applyCellEntries(bucket, step.cells, direction);
+        changedCells.push(...(res.appliedEntries ?? []));
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
@@ -1261,6 +1272,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
               errorMessage = cellRes.errorMessage;
             } else {
               appliedCount = rowRes.appliedCount + cellRes.appliedCount;
+              changedCells.push(...(cellRes.appliedEntries ?? []));
               const skippedRows = new Set([
                 ...(rowRes.skippedRowIds ?? []),
                 ...(cellRes.skippedRowIds ?? []),
@@ -1298,6 +1310,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
               errorMessage = rowRes.errorMessage;
             } else {
               appliedCount = cellRes.appliedCount + rowRes.appliedCount;
+              changedCells.push(...(cellRes.appliedEntries ?? []), ...wholeRows(rowRes.appliedRows));
               const skippedRows = new Set([
                 ...(cellRes.skippedRowIds ?? []),
                 ...(rowRes.skippedRowIds ?? []),
@@ -1322,6 +1335,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
                 atomic: false,
                 rollbackOnBlockingError: true,
               });
+        if (direction === 'redo') changedCells.push(...wholeRows(res.appliedRows));
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
@@ -1336,6 +1350,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           direction === 'undo'
             ? await applyRestoreRows(bucket, step.rows)
             : await applyDeleteRows(bucket, step.rows);
+        if (direction === 'undo') changedCells.push(...wholeRows(res.appliedRows));
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
@@ -1350,6 +1365,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       } else if (step.kind === 'moveBoardCard') {
         structural = true;
         const res = await applyMoveBoardCard(bucket, step, direction);
+        if (res.appliedCount > 0) changedCells.push({ rowId: step.rowId, columnId: step.columnId });
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
@@ -1416,6 +1432,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           restoredDelete,
           removedColumnIds,
           restoredColumnIds,
+          changedCells,
         });
       }
 

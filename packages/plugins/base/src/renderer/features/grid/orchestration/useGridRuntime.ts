@@ -65,7 +65,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         touchedStructuredInUndo = true;
       }
     },
-    onAfterApply: ({ structural, restoredDelete, removedColumnIds, restoredColumnIds }) => {
+    onAfterApply: ({ structural, restoredDelete, removedColumnIds, restoredColumnIds, changedCells }) => {
       for (const columnId of removedColumnIds) pendingRemovedColumnIds.add(columnId);
       for (const columnId of restoredColumnIds) pendingRemovedColumnIds.delete(columnId);
       if (restoredDelete) {
@@ -78,6 +78,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       } else {
         requestCurrentWindow();
       }
+      void selectChangedCells(changedCells);
     },
   });
 
@@ -214,7 +215,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   });
 
   const {
-    focusRowById, focusCellById, insertRowBelowActiveAndSelectFirstCell, runRecordAction,
+    focusRowById, focusCellById, selectChangedCells, insertRowBelowActiveAndSelectFirstCell, runRecordAction,
     addingGroupKeyId, canAddRowInGroup, createRowInGroup,
   } = useGridRecordActions({
     table: options.table, sourceRef, containerIdRef, displayGrouped, groupColumnIdRef, grouping,

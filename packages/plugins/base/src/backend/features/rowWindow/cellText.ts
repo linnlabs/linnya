@@ -28,7 +28,7 @@ export function createCellText(
     const label = rule.storedLabel(json, ctx);
     if (label === undefined) return { text: '（已不适用的旧值）', fits: false };
     if (typeof value === 'object' && 'kind' in value) {
-      // 关系里的目标现在可能已回收；标题读法与网格一致，读不到时显示记录或文档 ID。
+      // 关系里的目标现在可能已回收；标题读法与网格一致，账目只说当时关联了谁，不附现在的状态。
       if (value.kind === 'relation')
         return {
           text: value.targets.map(target => title({ target, state: 'active' })).join('、'),

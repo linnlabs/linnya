@@ -10,7 +10,7 @@ import {
 } from '../../../shared/definitions/taskColumns';
 import { toStoredTaskOptions } from '../../../shared/features/tasks/taskOptions';
 import { clipAgentText } from '../../shared/clipAgentText';
-import { recordTitle, titleField } from '../rowWindow/relationTitles';
+import { recordTitle, titleField, untitledRecordName } from '../rowWindow/relationTitles';
 import { scanRecordPages } from '../rowWindow/scanRecords';
 import { ColumnFailure } from './typePreview';
 
@@ -73,8 +73,8 @@ export function requireNoClaims(
     if (titled.kind !== 'page') throw new Error('读取记录窗口时数据已变化。');
     for (const row of titled.rows) {
       if (!row.claimedByConversationId) continue;
-      const title = recordTitle(row, field);
-      samples.push(title ? `「${clipAgentText(title, 200)}」（${row.id}）` : row.id);
+      const title = recordTitle(row, field) ?? untitledRecordName;
+      samples.push(`「${clipAgentText(title, 200)}」（${row.id}）`);
       if (samples.length === limit) break;
     }
   }

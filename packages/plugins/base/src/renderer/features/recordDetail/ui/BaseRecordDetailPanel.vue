@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { JsonValue } from '@app/schemas';
-import { getWorkspaceNavigationPort } from '@plugin/renderer/workspaceNavigation';
 import {
   BaseButton,
   DETAIL_PANE_CLASSES,
@@ -68,6 +67,7 @@ import {
   shouldShowBacklinksSection,
 } from '../functions/recordDetailFields';
 import type { RecordHistoryChangeView } from '../functions/recordHistoryView';
+import { hostNavigation, openFromDetail } from '../orchestration/openFromDetail';
 import { useRecordDetail } from '../orchestration/useRecordDetail';
 import { useRecordCompanion } from '../orchestration/useRecordCompanion';
 import { useRecordHistory } from '../orchestration/useRecordHistory';
@@ -602,15 +602,18 @@ async function handleHistoryRestore(change: RecordHistoryChangeView): Promise<vo
 async function handleHistoryConversation(conversationId: string): Promise<void> {
   const projectId = history.projectId.value;
   if (!projectId) return;
-  try {
-    await getWorkspaceNavigationPort().openConversation({
-      conversationId,
-      scope: { kind: 'project', projectId },
-    });
-  } catch {
-    // 非宿主环境未注册导航端口时静默降级，与“被引用”打开来源表一致。
-  }
+  await openFromDetail(props.translate, 'base.detail.openConversationFailed', () =>
+    hostNavigation()?.openConversation({ conversationId, scope: { kind: 'project', projectId } })
+  );
 }
+
+/** 领取或交付这条任务的对话；数据源没有提供时任务分区只显示对话名。 */
+const openTaskConversation = computed(() => {
+  const open = props.table.tasks?.openConversation;
+  if (!open) return undefined;
+  return (conversationId: string) =>
+    openFromDetail(props.translate, 'base.detail.openConversationFailed', () => open(conversationId));
+});
 
 async function handleBacklinkClick(item: BaseRecordDetailBacklinkItem): Promise<void> {
   if (item.inSameTable) {
@@ -624,17 +627,15 @@ async function handleBacklinkClick(item: BaseRecordDetailBacklinkItem): Promise<
     await props.openExternalDocument(source);
     return;
   }
-  try {
-    await getWorkspaceNavigationPort().openDocumentTarget({
+  await openFromDetail(props.translate, 'base.detail.openSourceFailed', () =>
+    hostNavigation()?.openDocumentTarget({
       type: 'base',
       projectId: source.projectId,
       documentId: source.containerId,
       displayName: source.tableName,
       parameters: { rowId: source.rowId },
-    });
-  } catch {
-    // 非宿主环境未注册导航端口时静默降级。
-  }
+    })
+  );
 }
 
 function handleRegenerateField(columnId: string): void {
@@ -1042,7 +1043,7 @@ useEscapeLayer({
           "
           :submit-return="handleDetailSubmitReturn"
           :submit-approve="handleDetailSubmitApprove"
-          :open-conversation="table.tasks?.openConversation"
+          :open-conversation="openTaskConversation"
           :translate="translate"
           @approve="handleDetailApprove"
           @request-reclaim="handleDetailRequestReclaim"

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import '../../../shared/testkit/workspaceNotifications';
+import { hideNotice, showNotice } from '../../../shared/testkit/workspaceNotifications';
 import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import type { JsonValue } from '@app/schemas';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
@@ -13,6 +13,9 @@ import { createApp, h, nextTick, ref } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BaseGridColumn, BaseGridTableSource, GridRecordActionId } from '../../grid';
 import BaseRecordDetailPanel from './BaseRecordDetailPanel.vue';
+
+const navigationPort = vi.hoisted(() => vi.fn());
+vi.mock('@plugin/renderer/workspaceNavigation', () => ({ getWorkspaceNavigationPort: navigationPort }));
 
 /**
  * 记录详情面板的核心交互：标题原位编辑、浮层与面板的 Esc 层级、点外部提交、
@@ -548,6 +551,73 @@ describe('记录详情面板交互', () => {
       gates.get(order[2])?.();
       await vi.waitFor(() => expect(shown()).toBe(pages[to]));
     }
+  });
+
+  it('打不开来源记录或对话时说明原因；没有宿主的独立页面不响应', async () => {
+    const entry = {
+      entryId: 1,
+      at: Date.now(),
+      action: 'set_props',
+      actor: { kind: 'agent', name: '设定 Agent', conversationId: 'conv-1' },
+      columnIds: [],
+      changes: [],
+    } as const;
+    const { source } = createSource({
+      rows: MULTI_ROWS,
+      history: { projectId: 'p1', truncated: false, entries: [entry] },
+    });
+    const withBacklink: BaseRowWindowSource = {
+      ...source,
+      readBacklinks: async () => [
+        {
+          id: 'r_ext',
+          fieldId: 'c_rel',
+          fieldLabel: '依据',
+          source: {
+            projectId: 'p1',
+            containerId: 'tbl_src',
+            rowId: 'r_ext',
+            tableName: '分镜表',
+            rowTitle: '第 1 场',
+            staleSince: null,
+          },
+        },
+      ],
+    };
+    const { host } = await mountPanel({
+      table: tableFor(withBacklink, MULTI_COLUMNS),
+      columns: MULTI_COLUMNS,
+    });
+    const click = async (selector: string) => {
+      const el = await vi.waitFor(() => {
+        const found = host.querySelector<HTMLElement>(selector);
+        if (!found) throw new Error(selector);
+        return found;
+      });
+      el.click();
+      await nextTick();
+      await nextTick();
+    };
+    navigationPort.mockImplementation(() => {
+      throw new Error('port has not been registered');
+    });
+    await click('[data-detail-backlink-row="r_ext"]');
+    await click('[data-detail-history-conversation="true"]');
+    expect(showNotice).not.toHaveBeenCalled();
+
+    const reject = async () => {
+      throw new Error('文档已移入回收站');
+    };
+    navigationPort.mockReset();
+    navigationPort.mockReturnValue({ openDocumentTarget: reject, openConversation: reject });
+    await click('[data-detail-backlink-row="r_ext"]');
+    expect(showNotice).toHaveBeenLastCalledWith('打开来源记录失败：文档已移入回收站', 'error', expect.anything());
+    await click('[data-detail-history-conversation="true"]');
+    expect(showNotice).toHaveBeenLastCalledWith('打开对话失败：文档已移入回收站', 'error', expect.anything());
+    const failed = showNotice.mock.lastCall?.[2]?.recoveryKey;
+    navigationPort.mockReturnValue({ openDocumentTarget: reject, openConversation: async () => {} });
+    await click('[data-detail-history-conversation="true"]');
+    expect(hideNotice).toHaveBeenLastCalledWith(failed);
   });
 
   it('只有标题列的表：字段区说明下一步并提供“新建列”，只读来源只给说明', async () => {

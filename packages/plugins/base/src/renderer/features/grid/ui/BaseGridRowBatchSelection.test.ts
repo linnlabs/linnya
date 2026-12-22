@@ -164,6 +164,9 @@ describe('BaseGrid 行勾选与批量操作条', () => {
         '已选 30 条'
       );
 
+      // 撤销后视口已回到恢复的第一行。
+      ctx.getHandle().scrollToRow(29);
+      await flushUi();
       clickRowCheckbox(ctx.host, 'r29');
       await flushUi();
       expect(ctx.host.querySelector('[data-batch-selected-count="true"]')?.textContent?.trim()).toBe(

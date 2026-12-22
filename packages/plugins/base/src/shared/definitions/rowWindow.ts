@@ -35,7 +35,7 @@ export interface BaseVisibleRowGroups {
 }
 
 export interface BaseRelationItem extends SemanticRecordObjectRef {
-  /** 格子里的完整标题。失效目标只展示身份和状态说明。 */
+  /** 格子里的完整标题。回收的目标保留删除前的标题并附状态说明；看不到或已彻底删除的只有身份和状态说明。 */
   readonly title: string;
   /** 回收和已删除的目标沿用同一标记，不从标题里的字眼推断。 */
   readonly inTrash?: boolean;
