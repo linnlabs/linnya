@@ -101,7 +101,9 @@
   flex: 1 1 auto;
   align-items: center;
   min-width: 0;
-  overflow: hidden;
+  /* 首段是返回父级的按钮，裁切时给它的焦点环留出位置。 */
+  overflow: clip;
+  overflow-clip-margin: var(--space-1);
   font-size: var(--font-size-footnote);
   font-weight: var(--font-weight-regular);
   color: var(--color-text-tertiary);

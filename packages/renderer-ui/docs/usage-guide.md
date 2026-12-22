@@ -44,7 +44,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 |---|---|---|
 | 单个按钮 | `@linnya/renderer-ui` 的 `BaseButton` | 页面入口、工具栏、表单内的任意按钮；用 variant 表达层级，size 与同行输入框对齐。 |
 | 纯图标按钮 | `@linnya/renderer-ui` 的 `IconButton` | 关闭、更多、刷新、复制、行内删除等没有文字的操作；`label` 必填，size 决定外框与图标尺寸。 |
-| 行内文字按钮 | `@linnya/renderer-ui` 的 `LinkButton` | 一段文字本身就是操作入口（文件名、返回上级、清理、展开全部、外链等）；无边距无底色、字体随外层，支持截断、行首/行尾图标与盒内焦点环。 |
+| 行内文字按钮 | `@linnya/renderer-ui` 的 `LinkButton` | 一段文字本身就是操作入口（文件名、返回上级、清理、展开全部、外链等）；无边距无底色、字体随外层，支持截断与行首/行尾图标。 |
 | 加载占位 | `@linnya/renderer-ui` 的 `SkeletonRows`、`Skeleton`、`SkeletonBlock` | 结构已知的列表、卡片、消息加载时的骨架；延迟出现、自带读屏状态，形状与真实布局一致。 |
 | 主/次操作按钮组 | `@linnya/renderer-ui` 的 `ActionButtons` | 弹窗、表单、卡片底部的确认/取消按钮；主操作支持 default、danger、accent 三种严格视觉语义和胶囊形态。 |
 | 单行输入 | `@linnya/renderer-ui` 的 `CustomTextInput` | 标准文本输入；支持两档尺寸、无边框模式、提交式更新和使用共享图标的可清除搜索。 |
@@ -290,7 +290,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 - `underline`：`none`（默认）、`hover`（悬停时给文字加下划线）、`always`（常显下划线）。下划线只画在文字上，不划在图标下面。
 - 字体、字号、行高与对齐全部继承外层；需要比外层更小或更粗时（如附注字号的“清理”或中等字重的返回按钮），在业务 class 上只写字号、字重、行高或外边距，不再重复写清零样式。
 - `icon` 与 `trailing` 插槽放行首和行尾的装饰性图标（已对辅助技术隐藏），并与文字居中对齐；文字在 `min-width: 0` / `max-width: 100%` 约束下自动省略截断（放 `<MiddleTruncateText>` 时按中间截断）。
-- 焦点环画在按钮盒内（使用现有 `--focus-ring-width` 与 `--color-focus-ring`），放在 `overflow: hidden` 的表格单元和顶栏里也完整可见。
+- 焦点环画在文字外侧，占四周各 4px。外层是表格单元、顶栏标题这类要裁切内容的容器时，用 `overflow: clip` 加 `overflow-clip-margin: var(--space-1)` 代替 `overflow: hidden`，否则焦点环会被切掉（这个属性不认两个变量相加的 `calc()`，会算成 0）。
 - 根节点是原生 `<button type="button">`，属性、事件与 `class` 都落在它上面；模板 ref 通过 `element` 取得原生元素；`disabled` 走原生语义（变淡、光标恢复默认、无悬停反应）。不要覆盖 `.linnya-ui-link-button*` 内部选择器。
 
 ### 什么时候可以直接用原生 `<button>`

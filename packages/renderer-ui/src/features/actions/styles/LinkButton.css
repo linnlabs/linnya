@@ -1,7 +1,7 @@
 /* packages/renderer-ui/src/features/actions/styles/LinkButton.css */
 /*
  * 行内文字按钮：没有内边距、边框和底色，字体、字号、行高与对齐随外层；
- * 负责截断、图标对齐、色调、下划线、禁用语义，以及在 overflow: hidden 格子里也完整可见的焦点环。
+ * 负责截断、图标对齐、色调、下划线、禁用语义和焦点环。
  */
 .linnya-ui-link-button {
   box-sizing: border-box;
@@ -25,10 +25,10 @@
   transition: color var(--duration-micro) var(--ease-standard);
 }
 
-/* 表格单元格和顶栏标题常带 overflow: hidden，焦点环画在按钮盒内才不会被裁切。 */
+/* 按钮没有内边距，焦点环画在盒内会压住首尾的字，所以画在外面。外层要裁切内容时由外层留出位置。 */
 .linnya-ui-link-button:focus-visible {
   outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: calc(var(--focus-ring-width) * -1);
+  outline-offset: var(--focus-ring-offset);
 }
 
 .linnya-ui-link-button:disabled {
