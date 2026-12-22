@@ -636,7 +636,34 @@
 
 .comment-list__tabs {
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
   padding: 0 var(--space-4) var(--space-2);
+}
+
+.comment-list__tabs-nav {
+  flex: none;
+}
+
+.comment-list__author-filter {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 136px;
+}
+
+.comment-list__author-filter .comment-list__author-trigger {
+  height: var(--control-height-sm);
+  max-width: 100%;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-secondary);
+}
+
+.comment-list__author-count {
+  font-variant-numeric: tabular-nums;
 }
 
 .comment-list__body {

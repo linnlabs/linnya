@@ -22,10 +22,33 @@
 
     <div class="comment-list__tabs">
       <SegmentedTabs
+        class="comment-list__tabs-nav"
         :model-value="tab"
         :tabs="tabs"
         :aria-label="message('comments.list.tabsAriaLabel')"
         @update:model-value="tab = $event === 'resolved' ? 'resolved' : 'unresolved'"
+      />
+      <CustomSelect
+        v-if="showAuthorFilter"
+        class="comment-list__author-filter"
+        variant="minimal"
+        font-size="12px"
+        min-width="156px"
+        options-align="end"
+        option-label-overflow="ellipsis"
+        :options-gap="6"
+        :bordered="false"
+        :show-selected-checkmark="true"
+        :enable-keyboard-nav="true"
+        :use-portal-to-body="true"
+        :model-value="selectedAuthorKey"
+        :options="authorFilterOptions"
+        :trigger-aria-label="message('comments.list.authorFilterAriaLabel')"
+        :class-names="{
+          trigger: 'comment-list__author-trigger',
+          optionShortcut: 'comment-list__author-count',
+        }"
+        @update:model-value="handleAuthorFilterChange"
       />
     </div>
 
@@ -105,7 +128,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue';
 import type { DocumentCommentThread } from '@app/schemas';
-import { BaseButton, IconButton, SegmentedTabs } from '@linnya/renderer-ui';
+import { BaseButton, CustomSelect, IconButton, SegmentedTabs, type CustomSelectOption, type CustomSelectValue } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 import type {
   CommentAgentBatchEvent,
@@ -123,6 +146,13 @@ import type {
   CommentSetResolvedEvent,
 } from '../definitions/commentUi';
 import { listThreadIdsForAgent } from '../functions/commentAgentRuns';
+import {
+  COMMENT_AUTHOR_FILTER_ALL,
+  filterThreadsByAuthor,
+  shouldResetAuthorFilter,
+  shouldResetAuthorFilterForThread,
+  summarizeCommentAuthors,
+} from '../functions/commentAuthorFilter';
 import {
   listAgentRepliedThreadIds,
   partitionCommentThreads,
@@ -169,11 +199,48 @@ const emit = defineEmits<{
 const { message } = useCommentsMessages();
 const rootRef = ref<HTMLElement | null>(null);
 const bodyRef = ref<HTMLElement | null>(null);
+const selectedAuthorKey = ref<string>(COMMENT_AUTHOR_FILTER_ALL);
 
-const partitioned = computed(() => partitionCommentThreads(props.threads));
+const authorFormatOptions = computed(() => ({
+  nameAuthor: props.nameAuthor,
+  message,
+}));
+const authorGroups = computed(() =>
+  summarizeCommentAuthors(props.threads, authorFormatOptions.value),
+);
+const showAuthorFilter = computed(() => authorGroups.value.length > 1);
+const authorFilterOptions = computed<readonly CustomSelectOption<string>[]>(() => [
+  {
+    value: COMMENT_AUTHOR_FILTER_ALL,
+    text: message('comments.list.authorFilterAll'),
+    shortcut: String(props.threads.length),
+  },
+  ...authorGroups.value.map(group => ({
+    value: group.key,
+    text: group.label,
+    shortcut: String(group.count),
+  })),
+]);
+const filteredThreads = computed(() =>
+  filterThreadsByAuthor(props.threads, selectedAuthorKey.value, authorFormatOptions.value),
+);
+const partitioned = computed(() => partitionCommentThreads(filteredThreads.value));
 const currentThreads = computed(() =>
   tab.value === 'unresolved' ? partitioned.value.unresolved : partitioned.value.resolved,
 );
+
+function handleAuthorFilterChange(value: CustomSelectValue): void {
+  selectedAuthorKey.value = typeof value === 'string' && value.length > 0
+    ? value
+    : COMMENT_AUTHOR_FILTER_ALL;
+}
+
+// 所选作者的评论都没有了（或列表只剩一位作者）时，自动回到“全部作者”。
+watch(authorGroups, groups => {
+  if (shouldResetAuthorFilter(groups, selectedAuthorKey.value)) {
+    selectedAuthorKey.value = COMMENT_AUTHOR_FILTER_ALL;
+  }
+});
 
 const tabs = computed(() => [
   {
@@ -220,13 +287,16 @@ const batchResolveButtonText = computed(() => {
   );
 });
 
-// 选中讨论变化时切到它所在页签，并确保条目进入可视区域（已在视口内时 block: 'nearest' 不动）。
+// 选中讨论变化时：若落在当前作者筛选之外先回到“全部作者”，再切到对应页签并滚入可视区域。
 watch(
   activeThreadId,
   async nextId => {
     if (nextId === null) return;
     const thread = props.threads.find(item => item.id === nextId);
     if (!thread) return;
+    if (shouldResetAuthorFilterForThread(props.threads, nextId, selectedAuthorKey.value, authorFormatOptions.value)) {
+      selectedAuthorKey.value = COMMENT_AUTHOR_FILTER_ALL;
+    }
     const targetTab: CommentListTab = thread.resolvedAt === null ? 'unresolved' : 'resolved';
     if (tab.value !== targetTab) {
       tab.value = targetTab;
@@ -261,6 +331,8 @@ watch(currentThreads, async () => {
 /** 焦点在展开的那条里时，Esc 由它自己收起，不会走到这里。 */
 function handleEscape(event: KeyboardEvent): void {
   if (event.isComposing || event.keyCode === 229) return;
+  // 列表内打开着下拉菜单（如按作者筛选、显示方式、交给 Agent 名单）时，让浮层栈先收起它。
+  if (rootRef.value?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
   event.preventDefault();
   event.stopPropagation();
   // 先收起眼前展开的，再关列表。展开的那条在另一个页签里时看不到，按 Esc 就是要关列表。
