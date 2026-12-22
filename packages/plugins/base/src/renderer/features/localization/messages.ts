@@ -98,7 +98,6 @@ const zh = {
   'base.document.gallery': '画廊',
 
   ...RECORD_DETAIL_MESSAGES_ZH,
-  'base.document.localUser': '本机用户',
   'base.document.linkUnavailable': '无法通过系统浏览器打开此链接。',
   'base.document.label': fileType.label,
   'base.document.create': '新建多维表格',
@@ -177,7 +176,6 @@ const en: Record<keyof typeof zh, string> = {
   'base.document.gallery': 'Gallery',
 
   ...RECORD_DETAIL_MESSAGES_EN,
-  'base.document.localUser': 'Local user',
   'base.document.linkUnavailable': 'The link could not be opened in the system browser.',
   'base.document.label': 'Multidimensional table',
   'base.document.create': 'New multidimensional table',

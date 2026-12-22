@@ -72,8 +72,8 @@ function projectSmallTable(input: ReturnType<typeof previewInput>) {
     sourceKey: input.sourceKey,
     invalidReferences,
     total,
-    // 来源行版本不包含目标进入回收站的变动，将当前小表的显示结果纳入预览缓存键。
-    revisionKey: columns.some(c => c.type === 'relation')
+    // 来源行版本不包含目标进入回收站、Agent 改名的变动，将当前小表的显示结果纳入预览缓存键。
+    revisionKey: columns.some(c => ['object_refs', 'actor'].includes(baseColumnTypes[c.type].storage))
       ? `${revisionKey}:${createHash('sha256').update(JSON.stringify(rows)).digest('hex')}`
       : revisionKey,
   };

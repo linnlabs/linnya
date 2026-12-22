@@ -45,7 +45,7 @@ export function readBaseBacklinks(
   const targetChangedAt = rowId === undefined ? undefined : records.readValuesChangedAt([rowId]).get(rowId);
   const sourceChangedAt =
     targetChangedAt === undefined ? new Map<string, number>() : records.readValuesChangedAt(links.map(link => link.id));
-  const cells = createCellText(db, projectId, access);
+  const cells = createCellText(db, access);
   const tables = new Map<string, SourceTable | null>();
   function tableOf(containerId: string) {
     if (!tables.has(containerId)) {

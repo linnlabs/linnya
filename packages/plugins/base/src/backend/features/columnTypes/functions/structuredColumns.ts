@@ -91,12 +91,15 @@ export const actorRule: ColumnRule<z.infer<typeof actor>> = {
   schema: actor,
   expected: '用户、Agent 或外部执行者',
 
-  text: ({ actor }) =>
+  // 已从项目里移除的 Agent 查不到名字，写“未知 Agent”；内部 ID 不是名字，要按 ID 找的读原值。
+  text: ({ actor }, column) =>
     actor.kind === 'external'
       ? '外部 Agent'
-      : actor.kind === 'user' && actor.id === 'local'
-        ? '本机用户'
-        : `${actor.kind === 'user' ? '用户' : 'Agent'} ${actor.id}`,
+      : actor.kind === 'agent'
+        ? (column.agentName?.(actor.id) ?? '未知 Agent')
+        : actor.id === 'local'
+          ? '本机用户'
+          : `用户 ${actor.id}`,
   // 负责人列不能在视图里排序（见列查询能力表）；这条规则只给行读回的 presentation.sortKey，
   // 让命令行读者能把同一执行者的行排在一起。
   sort: ({ actor }) => (actor.kind === 'external' ? 'external' : `${actor.kind}:${actor.id}`),

@@ -31,12 +31,14 @@ const agent = { kind: 'actor', actor: { kind: 'agent', id: 'reviewer' } };
 const outside = { kind: 'actor', actor: { kind: 'external' } };
 type Actor = NonNullable<PluginCliInvocationScope['actionActor']>;
 
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 /** 三种来源各走自己的正式入口：界面写格、应用内 Agent 命令、外部命令行。 */
 async function systemColumns() {
   const p = await attachProjectCli(await baseWorkspace());
   const { db, projectId, tableId, locator } = p;
+  // 名册读全局库服务，离线用例没有接上。
+  vi.spyOn(directory, 'listProjectAgents').mockReturnValue([{ id: 'reviewer', displayName: '审稿助手', assignable: true }]);
   db.prepare('INSERT INTO conversations(conversation_id,project_id,created_at,last_event_at) VALUES(?,?,1,1)')
     .run('base-test', projectId);
   db.prepare("INSERT INTO runs(id,conversation_id,kind,status,start_ts,agent_spec_id) VALUES(?,?,'agent','running',1,?)")
@@ -102,6 +104,7 @@ it('记下每行什么时候建、谁最近改过；三种来源各写成自己�
   at = minute(4);
   await set('agent', id, name, '保密协议');
   expect(await stamps()).toEqual([born, at, agent]);
+  expect((await readRow(id)).presentation?.[editor]?.text).toBe('审稿助手');
   at = minute(5);
   await set('external', id, name, '终稿');
   expect(await stamps()).toEqual([born, at, outside]);
@@ -200,8 +203,6 @@ it('Agent 改动和改动记录只列真正被改的格，复制系统列不算�
   expect(readLayout(p.db, tableId).columns.find(c => c.columnId === copy)?.type).toBe('modified_time');
   expect((await readRow(id)).cells[copy]).toBe(before);
   expect(reviewed()).toEqual(cells);
-  // 名册读全局库服务，离线用例没有接上；这里只核对列，不看名字。
-  vi.spyOn(directory, 'listProjectAgents').mockReturnValue([]);
   const history = await source.readHistory(tableId, id);
   expect(history.entries.flatMap(entry => entry.changes ?? []).map(change => change.columnId)).toEqual([name, name, name]);
 });
