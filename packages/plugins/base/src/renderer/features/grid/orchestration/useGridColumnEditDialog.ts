@@ -596,15 +596,18 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     // 1. 若修改类型，优先执行 confirm 以使用预览对应的 expectedLayoutRevision。
     if (typeChanged && dialog.preview) {
       // 不带任务用途表示改回普通列；任务列的目标表由后端按用途定，不带关系目标。
-      const target = columnKindTarget(dialog.targetKind);
+      const { type, taskRole } = columnKindTarget(dialog.targetKind);
+      const retype = {
+        type,
+        ...(taskRole ? { taskRole } : {}),
+        ...(dialog.relationChoice ? relationTargetRequest(dialog.relationChoice.value) : {}),
+      };
       const receipt = await options.mutations.applyColumnMutation({
         kind: 'confirm',
         containerId: options.containerId.value,
         columnId: currentColumn.id,
         ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
-        type: target.type,
-        ...(target.taskRole ? { taskRole: target.taskRole } : {}),
-        ...(dialog.relationChoice ? relationTargetRequest(dialog.relationChoice.value) : {}),
+        ...retype,
         confirmation: dialog.preview,
         expectedLayoutRevision: dialog.preview.expectedLayoutRevision,
       });
@@ -640,6 +643,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
           ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
           changeId: receipt.result.changeId,
           operation: 'changeType',
+          retype,
         });
       }
       // 改型会换掉格式、选项和显示方式。只改类型、留着旧设置的话，再次保存会把旧格式当成

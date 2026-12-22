@@ -22,6 +22,7 @@ import {
   type TableUndoStep,
 } from '../functions/tableUndoStack';
 import { taskColumnChangeNotice } from '../functions/taskColumns';
+import { redoColumnTypeChange } from './redoColumnTypeChange';
 
 export interface GridUndoToolbarState {
   /** 外部改动使部分步骤被跳过，用户还需要在这张表里核对未回退的内容。 */
@@ -221,7 +222,7 @@ interface ApplyOutcome {
   readonly conflictNotice?: string | null;
   /** 成功但要告诉人的结果，例如撤销删除时本表已有同类任务列，只恢复成普通列。 */
   readonly infoNotice?: string | null;
-  /** 后端一次性撤回（如列 changeId undo）不支持重做时不压入 redoStack。 */
+  /** 列改名、改选项、删除和复制用后端的一次性凭据撤回，没有重做，不压入 redoStack；改型可以重做。 */
   readonly pushToOppositeStack?: boolean;
   /** 永久冲突类错误（如 undo_conflict）不重新放回原栈，但展示错误提示。 */
   readonly discardOnFailure?: boolean;
@@ -328,7 +329,24 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     const expectedLayoutRevision = currentLayoutRevision();
 
     if (step.kind === 'columnChange') {
-      if (direction !== 'undo') {
+      if (direction === 'redo') {
+        if (step.operation === 'changeType') {
+          const receipt = await redoColumnTypeChange(ops, containerId, step);
+          if (!receipt.ok) {
+            return {
+              appliedCount: 0,
+              skippedCount: 0,
+              errorMessage: formatGridWriteFailure(translate, receipt),
+            };
+          }
+          options.updateLayoutRevision?.(receipt.result.revision);
+          return {
+            appliedCount: 1,
+            skippedCount: 0,
+            errorMessage: null,
+            infoNotice: taskColumnChangeNotice(translate, receipt.result),
+          };
+        }
         return { appliedCount: 0, skippedCount: 0, errorMessage: null, pushToOppositeStack: false };
       }
       const receipt = await ops.apply({
@@ -358,7 +376,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         skippedCount: 0,
         errorMessage: null,
         infoNotice: taskColumnChangeNotice(translate, receipt.result),
-        pushToOppositeStack: false,
+        pushToOppositeStack: step.operation === 'changeType',
         ...(step.operation === 'duplicate' ? { removedColumnIds: [step.columnId] } : {}),
         ...(step.operation === 'remove' ? { restoredColumnIds: [step.columnId] } : {}),
       };
