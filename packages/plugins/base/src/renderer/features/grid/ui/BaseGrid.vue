@@ -28,7 +28,6 @@ import {
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import { taskColumnHolders } from '../functions/taskColumns';
 import { formatInvalidReferenceNotices } from '../functions/gridColumnMenu';
-import { countFilterConditions } from '../functions/gridViewQuery';
 import type { GenerationKind } from '../functions/gridGeneration';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
 import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
@@ -214,6 +213,7 @@ const {
   rowCount,
   totalRecordCount,
   isCountLoaded,
+  isResultFiltered,
   gridFind,
   rowSelection,
   batchActionBusy,
@@ -330,7 +330,6 @@ const canPasteTable = computed(() =>
   Boolean(props.table.source.operations?.addRow && props.table.source.operations?.writeCells)
 );
 const canDuplicateRows = computed(() => rowActionAvailability.value.canDuplicate);
-const hasActiveFilter = computed(() => countFilterConditions(props.table.filter) > 0);
 // 行窗口和全表统计可能先后到达。只要有统计结果，页脚条数就必须与合计取自同一快照。
 const footerSummary = computed(() =>
   statistics.snapshot.value ?? { count: totalRecordCount.value, columns: {} }
@@ -618,7 +617,7 @@ defineExpose({
       />
       <BaseGridEmptyGuide
         v-if="showEmptyGuide"
-        :has-active-filter="hasActiveFilter"
+        :has-active-filter="isResultFiltered"
         :can-add-row="props.showAddRow ?? canInsertRows"
         :can-paste="canPasteTable"
         :show-import-csv="props.showImportCsv"
