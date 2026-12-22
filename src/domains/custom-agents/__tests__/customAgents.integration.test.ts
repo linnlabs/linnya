@@ -170,13 +170,23 @@ describe('自定义 Agent 保存与版本', () => {
     expect(() => service.readVersion(second.id, 1)).toThrow();
   });
 
-  it('写入事务回滚：项目外键失败时不会留下半成品 Agent 或版本', () => {
+  it('标了不存在的项目时返回缺哪些，不留下半成品，也不改动已有内容', () => {
     const { service, db } = setup();
-    expect(() => service.create({
-      definition: definition({ projectIds: ['missing-project'] }),
+    const missing = { status: 'failed', code: 'project_not_found', projectIds: ['missing-project'] };
+    expect(service.create({
+      definition: definition({ projectIds: ['p1', 'missing-project'] }),
       changedBy: userActor,
-    })).toThrow();
+    })).toEqual(missing);
     expect(db.prepare('SELECT COUNT(*) AS count FROM custom_agents').get()).toEqual({ count: 0 });
     expect(db.prepare('SELECT COUNT(*) AS count FROM custom_agent_versions').get()).toEqual({ count: 0 });
+
+    const created = ok(service.create({ definition: definition({ projectIds: ['p1'] }), changedBy: userActor }));
+    expect(service.update({
+      id: created.id,
+      expectedVersion: 1,
+      definition: definition({ description: '改过', projectIds: ['missing-project'] }),
+      changedBy: userActor,
+    })).toEqual(missing);
+    expect(service.read(created.id)).toMatchObject({ status: 'ok', agent: { version: 1, definition: { projectIds: ['p1'] } } });
   });
 });

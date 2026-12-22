@@ -68,6 +68,16 @@ export function createSqliteCustomAgentStore(db: Database.Database): CustomAgent
   const selectActiveByNameKey = db.prepare<[string], IdRow>(
     'SELECT id FROM custom_agents WHERE name_key = ? AND deleted_at IS NULL',
   );
+  const selectAll = db.prepare<[], AgentRow>(
+    `SELECT ${AGENT_COLUMNS} FROM custom_agents a
+     WHERE a.deleted_at IS NULL
+     ORDER BY a.updated_at DESC, a.id ASC`,
+  );
+  const selectDeletedSince = db.prepare<[number], AgentRow>(
+    `SELECT ${AGENT_COLUMNS} FROM custom_agents a
+     WHERE a.deleted_at >= ? AND a.definition_json IS NOT NULL
+     ORDER BY a.deleted_at DESC, a.id ASC`,
+  );
   const selectThisProject = db.prepare<[string], AgentRow>(
     `SELECT ${AGENT_COLUMNS} FROM custom_agents a
      WHERE a.deleted_at IS NULL
@@ -180,6 +190,9 @@ export function createSqliteCustomAgentStore(db: Database.Database): CustomAgent
   function listActive(filter: CustomAgentListFilter): readonly StoredCustomAgent[] {
     let rows: readonly AgentRow[];
     switch (filter.scope) {
+      case 'all':
+        rows = selectAll.all();
+        break;
       case 'this_project':
         rows = selectThisProject.all(filter.projectId);
         break;
@@ -211,6 +224,9 @@ export function createSqliteCustomAgentStore(db: Database.Database): CustomAgent
       return row.id;
     },
     listActiveAgents: listActive,
+    listDeletedAgentsSince(cutoff) {
+      return selectDeletedSince.all(cutoff).map(mapAgent);
+    },
     findExistingProjectIds(projectIds) {
       return projectIds.filter(projectId => selectProjectExists.get(projectId) !== undefined);
     },

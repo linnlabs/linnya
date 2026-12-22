@@ -5,8 +5,8 @@
 ## 负责与不负责
 
 - 负责：定义的业务约束、名称占用与内置名保留、版本冲突与历史恢复、软删除与恢复、超过 30 天的清理、按项目过滤读取。
-- 不负责：运行时装配、Agent Registry、接口/命令/界面、模型与 Skill 是否存在、项目本身的创建删除、行动账本；也不读写现有内置 Agent 注册表。内置 Agent 名字由调用方通过 `reservedNames: () => readonly string[]` 端口传入。
-- 可预期的业务失败（重名、版本冲突、找不到、已删除、已清除、过期不能恢复）用 `status: 'failed'` 的判别联合返回，不抛异常。损坏的持久 JSON 与非法输入按仓库对持久数据和合同边界的约定显式抛错，不降级为空值或猜测修补。
+- 不负责：运行时装配、Agent Registry、接口/命令/界面、模型与 Skill 是否存在、图标库（定义里只记图标编号，取图由调用方负责）、项目本身的创建删除、行动账本；也不读写现有内置 Agent 注册表。内置 Agent 名字由调用方通过 `reservedNames: () => readonly string[]` 端口传入。
+- 可预期的业务失败（重名、版本冲突、找不到、已删除、已清除、过期不能恢复、标了不存在的项目）用 `status: 'failed'` 的判别联合返回，不抛异常。损坏的持久 JSON 与非法输入按仓库对持久数据和合同边界的约定显式抛错，不降级为空值或猜测修补。
 
 ## 入口与目录
 
@@ -37,7 +37,7 @@
 - 删除是软删除：`deleted_at` 置为当前时间，名字立刻释放；仍可按 `id` 和版本号读到原定义，供已经开始的运行使用。
 - 删除后 30 天内可以恢复；名字被占用时返回 `name_conflict`，由调用方带新名字重试（改名恢复会产生新版本）。恢复原内容不新增版本。
 - `purgeExpired(now)` 清理删除超过 30 天的 Agent：删除其全部版本与项目标签，并把当前行 `definition_json` 置空，只保留 `id`、名字、图标、颜色和删除时间。清理后 `read`/`readVersion` 返回 `status: 'purged'` 的墓碑信息，不当作 `not_found`；超过窗口尚未清理的恢复返回 `restore_expired`。
-- 列表只返回未删除 Agent，按 `updated_at` 倒序、`id` 升序；项目过滤分为 `this_project`（含该项目）、`unrestricted`（无任何项目标签）与 `other_projects`（有标签但不含该项目）。
+- 列表只返回未删除 Agent，按 `updated_at` 倒序、`id` 升序；`all` 不分项目，项目过滤分为 `this_project`（含该项目）、`unrestricted`（无任何项目标签）与 `other_projects`（有标签但不含该项目）。`listRecentlyDeleted` 返回还能恢复的已删除 Agent，最近删除的在前。
 
 ## 验证
 

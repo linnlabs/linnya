@@ -48,7 +48,7 @@ export function definition(overrides: Partial<CustomAgentDefinition> = {}): Cust
     name: 'Researcher',
     description: '研究一个问题',
     systemPrompt: '请认真研究并给出依据。',
-    icon: { kind: 'library', id: 'search' },
+    icon: { kind: 'builtin', id: 'search' },
     color: 'blue',
     skills: { mode: 'all' },
     model: { kind: 'inherit' },

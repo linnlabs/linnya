@@ -26,18 +26,25 @@ function failureVersionConflict(currentVersion: number): CustomAgentFailure {
   return { status: 'failed', code: 'version_conflict', currentVersion };
 }
 
-function okAgent(record: StoredCustomAgent, definition: CustomAgentDefinition): { readonly status: 'ok'; readonly agent: CustomAgent } {
+function toAgent(record: StoredCustomAgent, definition: CustomAgentDefinition): CustomAgent {
   return {
-    status: 'ok',
-    agent: {
-      id: record.id,
-      version: record.version,
-      definition,
-      createdAt: record.createdAt,
-      updatedAt: record.updatedAt,
-      deletedAt: record.deletedAt,
-    },
+    id: record.id,
+    version: record.version,
+    definition,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    deletedAt: record.deletedAt,
   };
+}
+
+function okAgent(record: StoredCustomAgent, definition: CustomAgentDefinition): { readonly status: 'ok'; readonly agent: CustomAgent } {
+  return { status: 'ok', agent: toAgent(record, definition) };
+}
+
+/** 列表只取未清理的行；缺定义说明库里的数据损坏，不当作空定义跳过。 */
+function toListedAgent(record: StoredCustomAgent): CustomAgent {
+  if (record.definition === null) throw new Error(`列表里的自定义 Agent ${record.id} 缺少定义`);
+  return toAgent(record, record.definition);
 }
 
 function tombstoneOf(record: StoredCustomAgent): CustomAgentTombstone {
@@ -52,7 +59,14 @@ function parseActor(actor: CustomAgentChangeActor): CustomAgentChangeActor {
 export function createCustomAgents(store: CustomAgentStorePort, options: CustomAgentsOptions): CustomAgents {
   const newId = options.newId ?? randomUUID;
 
-  function assertNameAvailable(
+  /** 打开编辑页之后项目被删，或命令里写错项目：明确告诉调用方，不静默丢掉标签。 */
+  function findProjectFailure(definition: CustomAgentDefinition): CustomAgentFailure | null {
+    const existing = new Set(store.findExistingProjectIds(definition.projectIds));
+    const missing = definition.projectIds.filter(projectId => !existing.has(projectId));
+    return missing.length === 0 ? null : { status: 'failed', code: 'project_not_found', projectIds: missing };
+  }
+
+  function findNameFailure(
     definition: CustomAgentDefinition,
     excludeId: string | null,
   ): CustomAgentFailure | null {
@@ -122,8 +136,8 @@ export function createCustomAgents(store: CustomAgentStorePort, options: CustomA
     create(input) {
       return store.writeTransaction(() => {
         const definition = CustomAgentDefinitionSchema.parse(input.definition);
-        const conflict = assertNameAvailable(definition, null);
-        if (conflict) return conflict;
+        const failure = findNameFailure(definition, null) ?? findProjectFailure(definition);
+        if (failure) return failure;
         const changedBy = parseActor(input.changedBy);
         const now = options.now();
         const id = newId();
@@ -164,8 +178,8 @@ export function createCustomAgents(store: CustomAgentStorePort, options: CustomA
         if (sameCustomAgentDefinition(definition, current.definition)) {
           return okAgent(current.record, current.definition);
         }
-        const conflict = assertNameAvailable(definition, current.record.id);
-        if (conflict) return conflict;
+        const failure = findNameFailure(definition, current.record.id) ?? findProjectFailure(definition);
+        if (failure) return failure;
         const updated = writeDefinition(
           current.record,
           definition,
@@ -201,7 +215,7 @@ export function createCustomAgents(store: CustomAgentStorePort, options: CustomA
           ...record.definition,
           ...(input.name === undefined ? {} : { name: input.name }),
         });
-        const conflict = assertNameAvailable(definition, record.id);
+        const conflict = findNameFailure(definition, record.id);
         if (conflict) return conflict;
         const changedBy = parseActor(input.changedBy);
         if (sameCustomAgentDefinition(definition, record.definition)) {
@@ -238,7 +252,7 @@ export function createCustomAgents(store: CustomAgentStorePort, options: CustomA
         if (sameCustomAgentDefinition(definition, current.definition)) {
           return okAgent(current.record, current.definition);
         }
-        const conflict = assertNameAvailable(definition, current.record.id);
+        const conflict = findNameFailure(definition, current.record.id);
         if (conflict) return conflict;
         const restored = writeDefinition(
           current.record,
@@ -266,14 +280,7 @@ export function createCustomAgents(store: CustomAgentStorePort, options: CustomA
       if (record.definition === null) {
         return { status: 'purged', agent: tombstoneOf(record) };
       }
-      const agent: CustomAgent = {
-        id: record.id,
-        version: record.version,
-        definition: record.definition,
-        createdAt: record.createdAt,
-        updatedAt: record.updatedAt,
-        deletedAt: record.deletedAt,
-      };
+      const agent = toAgent(record, record.definition);
       return record.deletedAt === null
         ? { status: 'ok', agent }
         : { status: 'deleted', agent };
@@ -301,21 +308,11 @@ export function createCustomAgents(store: CustomAgentStorePort, options: CustomA
     },
 
     list(filter) {
-      const agents: CustomAgent[] = [];
-      for (const record of store.listActiveAgents(filter)) {
-        if (record.definition === null) {
-          throw new Error(`未删除的自定义 Agent ${record.id} 缺少定义`);
-        }
-        agents.push({
-          id: record.id,
-          version: record.version,
-          definition: record.definition,
-          createdAt: record.createdAt,
-          updatedAt: record.updatedAt,
-          deletedAt: record.deletedAt,
-        });
-      }
-      return agents;
+      return store.listActiveAgents(filter).map(toListedAgent);
+    },
+
+    listRecentlyDeleted() {
+      return store.listDeletedAgentsSince(options.now() - CUSTOM_AGENT_RESTORE_WINDOW_MS).map(toListedAgent);
     },
   };
 }

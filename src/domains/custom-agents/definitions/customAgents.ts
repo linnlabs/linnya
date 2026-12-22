@@ -52,6 +52,12 @@ export interface CustomAgentNotDeletedFailure {
   readonly code: 'not_deleted';
 }
 
+export interface CustomAgentProjectNotFoundFailure {
+  readonly status: 'failed';
+  readonly code: 'project_not_found';
+  readonly projectIds: readonly string[];
+}
+
 export type CustomAgentFailure =
   | CustomAgentNameConflictFailure
   | CustomAgentVersionConflictFailure
@@ -59,7 +65,8 @@ export type CustomAgentFailure =
   | CustomAgentDeletedFailure
   | CustomAgentPurgedFailure
   | CustomAgentRestoreExpiredFailure
-  | CustomAgentNotDeletedFailure;
+  | CustomAgentNotDeletedFailure
+  | CustomAgentProjectNotFoundFailure;
 
 export type CustomAgentMutationResult =
   | { readonly status: 'ok'; readonly agent: CustomAgent }
@@ -103,6 +110,7 @@ export interface RestoreCustomAgentVersionInput {
 }
 
 export type CustomAgentListFilter =
+  | { readonly scope: 'all' }
   | { readonly scope: 'this_project'; readonly projectId: string }
   | { readonly scope: 'unrestricted' }
   | { readonly scope: 'other_projects'; readonly projectId: string };
@@ -118,6 +126,8 @@ export interface CustomAgents {
   read(id: string): CustomAgentReadResult;
   readVersion(agentId: string, version: number): CustomAgentVersionReadResult;
   list(filter: CustomAgentListFilter): readonly CustomAgent[];
+  /** 还在恢复窗口内的已删除 Agent，最近删除的在前。 */
+  listRecentlyDeleted(): readonly CustomAgent[];
 }
 
 export interface CustomAgentWriteRecord {
@@ -160,6 +170,7 @@ export interface CustomAgentStorePort {
   readVersion(agentId: string, version: number): StoredCustomAgentVersion | null;
   findActiveIdByNameKey(nameKey: string, excludeId: string | null): string | null;
   listActiveAgents(filter: CustomAgentListFilter): readonly StoredCustomAgent[];
+  listDeletedAgentsSince(cutoff: number): readonly StoredCustomAgent[];
   findExistingProjectIds(projectIds: readonly string[]): readonly string[];
   insertAgent(record: CustomAgentWriteRecord): void;
   saveAgent(record: CustomAgentWriteRecord): void;

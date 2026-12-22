@@ -8,6 +8,7 @@ export {
   type CustomAgentNameConflictFailure,
   type CustomAgentNotDeletedFailure,
   type CustomAgentNotFoundFailure,
+  type CustomAgentProjectNotFoundFailure,
   type CustomAgentPurgedFailure,
   type CustomAgentReadResult,
   type CustomAgentRestoreExpiredFailure,

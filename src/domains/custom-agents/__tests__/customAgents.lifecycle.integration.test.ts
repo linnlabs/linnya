@@ -42,7 +42,7 @@ describe('自定义 Agent 项目标签与过滤', () => {
     expect(same.updatedAt).toBe(1_000);
   });
 
-  it('按项目三种过滤读取，并按最近修改倒序列出', () => {
+  it('按全部和项目三种过滤读取，并按最近修改倒序列出', () => {
     const { service, setTime } = setup();
     setTime(1_000);
     const a = ok(service.create({ definition: definition({ name: 'A', projectIds: ['p1'] }), changedBy: user }));
@@ -55,6 +55,7 @@ describe('自定义 Agent 项目标签与过滤', () => {
     expect(c.version).toBe(1);
     expect(d.version).toBe(1);
 
+    expect(service.list({ scope: 'all' }).map(agent => agent.id)).toEqual([d.id, c.id, b.id, a.id]);
     expect(service.list({ scope: 'this_project', projectId: 'p1' }).map(agent => agent.id)).toEqual([b.id, a.id]);
     expect(service.list({ scope: 'unrestricted' }).map(agent => agent.id)).toEqual([c.id]);
     expect(service.list({ scope: 'other_projects', projectId: 'p1' }).map(agent => agent.id)).toEqual([d.id]);
@@ -99,10 +100,7 @@ describe('自定义 Agent 项目标签与过滤', () => {
 describe('自定义 Agent 删除窗口与清理', () => {
   it('30 天内可恢复；超过 30 天恢复返回过期；清理后保留身份并清掉提示词与历史', () => {
     const { service, db, setTime } = setup();
-    const icon: CustomAgentIcon = {
-      kind: 'custom',
-      shapes: [{ type: 'circle', cx: 12, cy: 12, r: 5, filled: true }],
-    };
+    const icon: CustomAgentIcon = { kind: 'custom', iconId: 'icon-1' };
     const created = ok(service.create({
       definition: definition({
         name: 'Ghost',
@@ -118,12 +116,15 @@ describe('自定义 Agent 删除窗口与清理', () => {
 
     const boundary = 10_000 + CUSTOM_AGENT_RESTORE_WINDOW_MS;
     setTime(boundary);
+    expect(service.list({ scope: 'all' })).toEqual([]);
+    expect(service.listRecentlyDeleted().map(agent => agent.id)).toEqual([created.id]);
     expect(service.purgeExpired(boundary)).toEqual([]);
     expect(ok(service.restoreDeleted({ id: created.id, changedBy: user })).deletedAt).toBeNull();
 
     ok(service.delete({ id: created.id }));
     const expiredAt = boundary + CUSTOM_AGENT_RESTORE_WINDOW_MS + 1;
     setTime(expiredAt);
+    expect(service.listRecentlyDeleted()).toEqual([]);
     expect(service.restoreDeleted({ id: created.id, changedBy: user }))
       .toMatchObject({ status: 'failed', code: 'restore_expired' });
     expect(service.purgeExpired(boundary + CUSTOM_AGENT_RESTORE_WINDOW_MS)).toEqual([]);

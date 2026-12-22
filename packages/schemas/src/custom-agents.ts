@@ -3,14 +3,11 @@ import * as z from 'zod';
 export const CUSTOM_AGENT_NAME_MAX_LENGTH = 40;
 export const CUSTOM_AGENT_DESCRIPTION_MAX_LENGTH = 200;
 export const CUSTOM_AGENT_SYSTEM_PROMPT_MAX_LENGTH = 40_000;
-export const CUSTOM_AGENT_MAX_SHAPES = 12;
+export const CUSTOM_AGENT_ICON_TEXT_MAX_GRAPHEMES = 2;
 export const CUSTOM_AGENT_MAX_SELECTED_SKILLS = 50;
 export const CUSTOM_AGENT_MAX_PROJECTS = 50;
 
 const IdSchema = z.string().trim().min(1);
-const FiniteNumberSchema = z.number().finite();
-const FilledSchema = z.literal(true).optional();
-
 const CustomAgentNameSchema = z
   .string()
   .trim()
@@ -18,71 +15,24 @@ const CustomAgentNameSchema = z
   .max(CUSTOM_AGENT_NAME_MAX_LENGTH, { error: `Agent 名称最多 ${CUSTOM_AGENT_NAME_MAX_LENGTH} 个字符` })
   .refine(value => !/\p{Cc}/u.test(value), { error: 'Agent 名称不能包含换行或控制字符' });
 
-const PathShapeSchema = z.strictObject({
-  type: z.literal('path'),
-  d: z.string().min(1),
-  filled: FilledSchema,
-});
-const CircleShapeSchema = z.strictObject({
-  type: z.literal('circle'),
-  cx: FiniteNumberSchema,
-  cy: FiniteNumberSchema,
-  r: FiniteNumberSchema,
-  filled: FilledSchema,
-});
-const EllipseShapeSchema = z.strictObject({
-  type: z.literal('ellipse'),
-  cx: FiniteNumberSchema,
-  cy: FiniteNumberSchema,
-  rx: FiniteNumberSchema,
-  ry: FiniteNumberSchema,
-  filled: FilledSchema,
-});
-const RectShapeSchema = z.strictObject({
-  type: z.literal('rect'),
-  x: FiniteNumberSchema,
-  y: FiniteNumberSchema,
-  width: FiniteNumberSchema,
-  height: FiniteNumberSchema,
-  filled: FilledSchema,
-});
-const LineShapeSchema = z.strictObject({
-  type: z.literal('line'),
-  x1: FiniteNumberSchema,
-  y1: FiniteNumberSchema,
-  x2: FiniteNumberSchema,
-  y2: FiniteNumberSchema,
-  filled: FilledSchema,
-});
-const PolylineShapeSchema = z.strictObject({
-  type: z.literal('polyline'),
-  points: z.string().min(1),
-  filled: FilledSchema,
-});
-const PolygonShapeSchema = z.strictObject({
-  type: z.literal('polygon'),
-  points: z.string().min(1),
-  filled: FilledSchema,
-});
+/** 按用户看到的字数算：一个表情可能由多个码位组成。 */
+function countGraphemes(value: string): number {
+  return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value)).length;
+}
 
-export const CustomAgentShapeSchema = z.discriminatedUnion('type', [
-  PathShapeSchema,
-  CircleShapeSchema,
-  EllipseShapeSchema,
-  RectShapeSchema,
-  LineShapeSchema,
-  PolylineShapeSchema,
-  PolygonShapeSchema,
-]);
-export type CustomAgentShape = z.infer<typeof CustomAgentShapeSchema>;
-
+/**
+ * 只记“用哪个图标”，不存图形内容：`custom` 指向用户图标库里的条目。
+ * 图标从库里移除后条目仍在，已经用着它的 Agent 照常显示。
+ */
 export const CustomAgentIconSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('library'), id: IdSchema }),
+  z.strictObject({ kind: z.literal('builtin'), id: IdSchema }),
+  z.strictObject({ kind: z.literal('custom'), iconId: IdSchema }),
   z.strictObject({
-    kind: z.literal('custom'),
-    shapes: z.array(CustomAgentShapeSchema)
-      .min(1, { error: '自定义图标至少需要 1 个图形' })
-      .max(CUSTOM_AGENT_MAX_SHAPES, { error: `自定义图标最多 ${CUSTOM_AGENT_MAX_SHAPES} 个图形` }),
+    kind: z.literal('text'),
+    text: z.string().trim().min(1, { error: '图标文字不能为空' }).refine(
+      value => countGraphemes(value) <= CUSTOM_AGENT_ICON_TEXT_MAX_GRAPHEMES,
+      { error: `图标文字最多 ${CUSTOM_AGENT_ICON_TEXT_MAX_GRAPHEMES} 个字` },
+    ),
   }),
 ]);
 export type CustomAgentIcon = z.infer<typeof CustomAgentIconSchema>;
