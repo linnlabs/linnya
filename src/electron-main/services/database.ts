@@ -38,6 +38,7 @@ import { getMarkdownSchemaProviders } from '../../domains/markdown/features/docu
 import { getActionLedgerSchemaProviders } from '../../domains/action-ledger/infrastructure/sqlite/schemaProviders';
 import { getSemanticLayerSchemaProviders } from '../../domains/semantic-layer/infrastructure/sqlite/schemaProviders';
 import { getColorPaletteSchemaProviders } from '../../domains/color-palette/infrastructure/sqlite/schemaProviders';
+import { getCustomAgentsSchemaProviders } from '../../domains/custom-agents/infrastructure/sqlite/schemaProviders';
 import { getPluginStateSchemaProviders } from '../../features/plugins/infrastructure/sqlite/schema-providers';
 import { WORKSPACE_DATABASE_FILE_NAME } from '../../shared/runtime-paths';
 import { getWorkspaceDataPath } from '../../shared/utils/pathManager';
@@ -95,6 +96,7 @@ export class DatabaseService {
       ...getScheduledTaskSchemaProviders(),
       ...getSemanticLayerSchemaProviders(),
       ...getColorPaletteSchemaProviders(),
+      ...getCustomAgentsSchemaProviders(),
       ...getProjectDeletionSchemaProviders(),
       ...getProjectTrashSchemaProviders(),
       ...getProjectSavedFilterSchemaProviders(),

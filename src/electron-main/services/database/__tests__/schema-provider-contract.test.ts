@@ -22,6 +22,7 @@ import { getWorkspaceSchemaProviders } from '../../../../features/workspace/infr
 import { getAssetSchemaProviders } from '../../../../domains/assets/features/asset-ledger/infrastructure/sqlite/schemaProviders';
 import { getMarkdownSchemaProviders } from '../../../../domains/markdown/features/document-storage/infrastructure/sqlite/schemaProviders';
 import { getColorPaletteSchemaProviders } from '../../../../domains/color-palette/infrastructure/sqlite/schemaProviders';
+import { getCustomAgentsSchemaProviders } from '../../../../domains/custom-agents/infrastructure/sqlite/schemaProviders';
 
 interface ProviderDdl {
   readonly providerName: string;
@@ -48,6 +49,7 @@ function getCoreSchemaProviders(): ISchemaProvider[] {
     ...getCheckpointerSchemaProviders(),
     ...getTelemetrySchemaProviders(),
     ...getColorPaletteSchemaProviders(),
+    ...getCustomAgentsSchemaProviders(),
   ];
 }
 
@@ -138,6 +140,15 @@ describe('core schema-provider DDL contract', () => {
       allDdl.some(ddl =>
         /^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+conversation_command_approvals\b/i.test(ddl)
       )
+    ).toBe(true);
+    expect(
+      allDdl.some(ddl => /^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+custom_agents\b/i.test(ddl))
+    ).toBe(true);
+    expect(
+      allDdl.some(ddl => /^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+custom_agent_versions\b/i.test(ddl))
+    ).toBe(true);
+    expect(
+      allDdl.some(ddl => /^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+custom_agent_projects\b/i.test(ddl))
     ).toBe(true);
   });
 });

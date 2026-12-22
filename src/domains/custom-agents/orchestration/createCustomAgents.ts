@@ -1,0 +1,321 @@
+import { randomUUID } from 'node:crypto';
+import {
+  CustomAgentChangeActorSchema,
+  CustomAgentDefinitionSchema,
+  type CustomAgent,
+  type CustomAgentChangeActor,
+  type CustomAgentDefinition,
+} from '@app/schemas/custom-agents';
+import {
+  CUSTOM_AGENT_RESTORE_WINDOW_MS,
+  type CustomAgents,
+  type CustomAgentsOptions,
+  type CustomAgentFailure,
+  type CustomAgentStorePort,
+  type CustomAgentTombstone,
+  type StoredCustomAgent,
+  type StoredCustomAgentVersion,
+} from '../definitions/customAgents';
+import { customAgentNameKey, sameCustomAgentDefinition } from '../functions/customAgentRules';
+
+function failureNameConflict(name: string): CustomAgentFailure {
+  return { status: 'failed', code: 'name_conflict', name };
+}
+
+function failureVersionConflict(currentVersion: number): CustomAgentFailure {
+  return { status: 'failed', code: 'version_conflict', currentVersion };
+}
+
+function okAgent(record: StoredCustomAgent, definition: CustomAgentDefinition): { readonly status: 'ok'; readonly agent: CustomAgent } {
+  return {
+    status: 'ok',
+    agent: {
+      id: record.id,
+      version: record.version,
+      definition,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+      deletedAt: record.deletedAt,
+    },
+  };
+}
+
+function tombstoneOf(record: StoredCustomAgent): CustomAgentTombstone {
+  if (record.deletedAt === null) throw new Error(`已清除的自定义 Agent ${record.id} 缺少删除时间`);
+  return { id: record.id, name: record.name, icon: record.icon, color: record.color, deletedAt: record.deletedAt };
+}
+
+function parseActor(actor: CustomAgentChangeActor): CustomAgentChangeActor {
+  return CustomAgentChangeActorSchema.parse(actor);
+}
+
+export function createCustomAgents(store: CustomAgentStorePort, options: CustomAgentsOptions): CustomAgents {
+  const newId = options.newId ?? randomUUID;
+
+  function assertNameAvailable(
+    definition: CustomAgentDefinition,
+    excludeId: string | null,
+  ): CustomAgentFailure | null {
+    const nameKey = customAgentNameKey(definition.name);
+    if (options.reservedNames().some(reserved => customAgentNameKey(reserved) === nameKey)) {
+      return failureNameConflict(definition.name);
+    }
+    if (store.findActiveIdByNameKey(nameKey, excludeId) !== null) {
+      return failureNameConflict(definition.name);
+    }
+    return null;
+  }
+
+  function requireUsableAgent(
+    record: StoredCustomAgent | null,
+  ):
+    | { readonly kind: 'ok'; readonly record: StoredCustomAgent; readonly definition: CustomAgentDefinition }
+    | { readonly kind: 'failed'; readonly failure: CustomAgentFailure } {
+    if (!record) return { kind: 'failed', failure: { status: 'failed', code: 'not_found' } };
+    if (record.definition === null) return { kind: 'failed', failure: { status: 'failed', code: 'purged' } };
+    if (record.deletedAt !== null) {
+      return { kind: 'failed', failure: { status: 'failed', code: 'deleted', deletedAt: record.deletedAt } };
+    }
+    return { kind: 'ok', record, definition: record.definition };
+  }
+
+  function writeDefinition(
+    current: StoredCustomAgent,
+    definition: CustomAgentDefinition,
+    changedBy: CustomAgentChangeActor,
+    now: number,
+    restoredFrom: number | null,
+  ): StoredCustomAgent {
+    const nextVersion = current.version + 1;
+    const nameKey = customAgentNameKey(definition.name);
+    store.insertVersion({
+      agentId: current.id,
+      version: nextVersion,
+      definition,
+      changedBy,
+      createdAt: now,
+      restoredFrom,
+    });
+    store.saveAgent({
+      id: current.id,
+      version: nextVersion,
+      nameKey,
+      definition,
+      createdAt: current.createdAt,
+      updatedAt: now,
+      deletedAt: null,
+    });
+    return {
+      ...current,
+      version: nextVersion,
+      name: definition.name,
+      nameKey,
+      icon: definition.icon,
+      color: definition.color,
+      definition,
+      updatedAt: now,
+      deletedAt: null,
+    };
+  }
+
+  return {
+    create(input) {
+      return store.writeTransaction(() => {
+        const definition = CustomAgentDefinitionSchema.parse(input.definition);
+        const conflict = assertNameAvailable(definition, null);
+        if (conflict) return conflict;
+        const changedBy = parseActor(input.changedBy);
+        const now = options.now();
+        const id = newId();
+        const nameKey = customAgentNameKey(definition.name);
+        store.insertAgent({
+          id,
+          version: 1,
+          nameKey,
+          definition,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: null,
+        });
+        const versionRecord: StoredCustomAgentVersion = {
+          agentId: id,
+          version: 1,
+          definition,
+          changedBy,
+          createdAt: now,
+          restoredFrom: null,
+        };
+        store.insertVersion(versionRecord);
+        return {
+          status: 'ok',
+          agent: { id, version: 1, definition, createdAt: now, updatedAt: now, deletedAt: null },
+        };
+      });
+    },
+
+    update(input) {
+      return store.writeTransaction(() => {
+        const current = requireUsableAgent(store.readAgent(input.id));
+        if (current.kind === 'failed') return current.failure;
+        if (current.record.version !== input.expectedVersion) {
+          return failureVersionConflict(current.record.version);
+        }
+        const definition = CustomAgentDefinitionSchema.parse(input.definition);
+        if (sameCustomAgentDefinition(definition, current.definition)) {
+          return okAgent(current.record, current.definition);
+        }
+        const conflict = assertNameAvailable(definition, current.record.id);
+        if (conflict) return conflict;
+        const updated = writeDefinition(
+          current.record,
+          definition,
+          parseActor(input.changedBy),
+          options.now(),
+          null,
+        );
+        return okAgent(updated, definition);
+      });
+    },
+
+    delete(input) {
+      return store.writeTransaction(() => {
+        const current = requireUsableAgent(store.readAgent(input.id));
+        if (current.kind === 'failed') return current.failure;
+        const now = options.now();
+        store.markDeleted(current.record.id, now);
+        return okAgent({ ...current.record, updatedAt: now, deletedAt: now }, current.definition);
+      });
+    },
+
+    restoreDeleted(input) {
+      return store.writeTransaction(() => {
+        const record = store.readAgent(input.id);
+        if (!record) return { status: 'failed', code: 'not_found' };
+        if (record.definition === null) return { status: 'failed', code: 'purged' };
+        if (record.deletedAt === null) return { status: 'failed', code: 'not_deleted' };
+        const now = options.now();
+        if (now - record.deletedAt > CUSTOM_AGENT_RESTORE_WINDOW_MS) {
+          return { status: 'failed', code: 'restore_expired', deletedAt: record.deletedAt };
+        }
+        const definition = CustomAgentDefinitionSchema.parse({
+          ...record.definition,
+          ...(input.name === undefined ? {} : { name: input.name }),
+        });
+        const conflict = assertNameAvailable(definition, record.id);
+        if (conflict) return conflict;
+        const changedBy = parseActor(input.changedBy);
+        if (sameCustomAgentDefinition(definition, record.definition)) {
+          const nameKey = customAgentNameKey(definition.name);
+          store.saveAgent({
+            id: record.id,
+            version: record.version,
+            nameKey,
+            definition,
+            createdAt: record.createdAt,
+            updatedAt: now,
+            deletedAt: null,
+          });
+          return okAgent({ ...record, updatedAt: now, deletedAt: null, definition }, definition);
+        }
+        const restored = writeDefinition(record, definition, changedBy, now, null);
+        return okAgent(restored, definition);
+      });
+    },
+
+    restoreVersion(input) {
+      return store.writeTransaction(() => {
+        const current = requireUsableAgent(store.readAgent(input.id));
+        if (current.kind === 'failed') return current.failure;
+        if (current.record.version !== input.expectedVersion) {
+          return failureVersionConflict(current.record.version);
+        }
+        const source = store.readVersion(input.id, input.version);
+        if (!source) return { status: 'failed', code: 'not_found' };
+        const definition = CustomAgentDefinitionSchema.parse({
+          ...source.definition,
+          projectIds: [...store.findExistingProjectIds(source.definition.projectIds)],
+        });
+        if (sameCustomAgentDefinition(definition, current.definition)) {
+          return okAgent(current.record, current.definition);
+        }
+        const conflict = assertNameAvailable(definition, current.record.id);
+        if (conflict) return conflict;
+        const restored = writeDefinition(
+          current.record,
+          definition,
+          parseActor(input.changedBy),
+          options.now(),
+          source.version,
+        );
+        return okAgent(restored, definition);
+      });
+    },
+
+    purgeExpired(now) {
+      return store.writeTransaction(() => {
+        const cutoff = now - CUSTOM_AGENT_RESTORE_WINDOW_MS;
+        const ids = store.listPurgeableAgentIds(cutoff);
+        for (const id of ids) store.purgeAgent(id);
+        return ids;
+      });
+    },
+
+    read(id) {
+      const record = store.readAgent(id);
+      if (!record) return { status: 'not_found' };
+      if (record.definition === null) {
+        return { status: 'purged', agent: tombstoneOf(record) };
+      }
+      const agent: CustomAgent = {
+        id: record.id,
+        version: record.version,
+        definition: record.definition,
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+        deletedAt: record.deletedAt,
+      };
+      return record.deletedAt === null
+        ? { status: 'ok', agent }
+        : { status: 'deleted', agent };
+    },
+
+    readVersion(agentId, version) {
+      const record = store.readAgent(agentId);
+      if (!record) return { status: 'not_found' };
+      if (record.definition === null) {
+        return { status: 'purged', agent: tombstoneOf(record) };
+      }
+      const stored = store.readVersion(agentId, version);
+      if (!stored) return { status: 'not_found' };
+      return {
+        status: 'ok',
+        version: {
+          agentId: stored.agentId,
+          version: stored.version,
+          definition: stored.definition,
+          changedBy: stored.changedBy,
+          createdAt: stored.createdAt,
+          restoredFrom: stored.restoredFrom,
+        },
+      };
+    },
+
+    list(filter) {
+      const agents: CustomAgent[] = [];
+      for (const record of store.listActiveAgents(filter)) {
+        if (record.definition === null) {
+          throw new Error(`未删除的自定义 Agent ${record.id} 缺少定义`);
+        }
+        agents.push({
+          id: record.id,
+          version: record.version,
+          definition: record.definition,
+          createdAt: record.createdAt,
+          updatedAt: record.updatedAt,
+          deletedAt: record.deletedAt,
+        });
+      }
+      return agents;
+    },
+  };
+}

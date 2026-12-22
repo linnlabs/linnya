@@ -1,0 +1,178 @@
+import type {
+  CustomAgent,
+  CustomAgentChangeActor,
+  CustomAgentColor,
+  CustomAgentDefinition,
+  CustomAgentIcon,
+  CustomAgentVersion,
+} from '@app/schemas/custom-agents';
+
+/** 软删除后可以恢复的窗口，也是过期清理的等待期。 */
+export const CUSTOM_AGENT_RESTORE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** 清理后只留下还能供旧对话辨认身份的信息。 */
+export interface CustomAgentTombstone {
+  readonly id: string;
+  readonly name: string;
+  readonly icon: CustomAgentIcon;
+  readonly color: CustomAgentColor;
+  readonly deletedAt: number;
+}
+
+export interface CustomAgentNameConflictFailure {
+  readonly status: 'failed';
+  readonly code: 'name_conflict';
+  readonly name: string;
+}
+export interface CustomAgentVersionConflictFailure {
+  readonly status: 'failed';
+  readonly code: 'version_conflict';
+  readonly currentVersion: number;
+}
+export interface CustomAgentNotFoundFailure {
+  readonly status: 'failed';
+  readonly code: 'not_found';
+}
+export interface CustomAgentDeletedFailure {
+  readonly status: 'failed';
+  readonly code: 'deleted';
+  readonly deletedAt: number;
+}
+export interface CustomAgentPurgedFailure {
+  readonly status: 'failed';
+  readonly code: 'purged';
+}
+export interface CustomAgentRestoreExpiredFailure {
+  readonly status: 'failed';
+  readonly code: 'restore_expired';
+  readonly deletedAt: number;
+}
+export interface CustomAgentNotDeletedFailure {
+  readonly status: 'failed';
+  readonly code: 'not_deleted';
+}
+
+export type CustomAgentFailure =
+  | CustomAgentNameConflictFailure
+  | CustomAgentVersionConflictFailure
+  | CustomAgentNotFoundFailure
+  | CustomAgentDeletedFailure
+  | CustomAgentPurgedFailure
+  | CustomAgentRestoreExpiredFailure
+  | CustomAgentNotDeletedFailure;
+
+export type CustomAgentMutationResult =
+  | { readonly status: 'ok'; readonly agent: CustomAgent }
+  | CustomAgentFailure;
+
+export type CustomAgentReadResult =
+  | { readonly status: 'ok'; readonly agent: CustomAgent }
+  | { readonly status: 'deleted'; readonly agent: CustomAgent }
+  | { readonly status: 'purged'; readonly agent: CustomAgentTombstone }
+  | { readonly status: 'not_found' };
+
+export type CustomAgentVersionReadResult =
+  | { readonly status: 'ok'; readonly version: CustomAgentVersion }
+  | { readonly status: 'purged'; readonly agent: CustomAgentTombstone }
+  | { readonly status: 'not_found' };
+
+export interface CreateCustomAgentInput {
+  readonly definition: CustomAgentDefinition;
+  readonly changedBy: CustomAgentChangeActor;
+}
+export interface UpdateCustomAgentInput {
+  readonly id: string;
+  readonly expectedVersion: number;
+  readonly definition: CustomAgentDefinition;
+  readonly changedBy: CustomAgentChangeActor;
+}
+export interface DeleteCustomAgentInput {
+  readonly id: string;
+}
+export interface RestoreDeletedCustomAgentInput {
+  readonly id: string;
+  /** 删除后名字被占用时由调用方带新名字恢复。 */
+  readonly name?: string;
+  readonly changedBy: CustomAgentChangeActor;
+}
+export interface RestoreCustomAgentVersionInput {
+  readonly id: string;
+  readonly version: number;
+  readonly expectedVersion: number;
+  readonly changedBy: CustomAgentChangeActor;
+}
+
+export type CustomAgentListFilter =
+  | { readonly scope: 'this_project'; readonly projectId: string }
+  | { readonly scope: 'unrestricted' }
+  | { readonly scope: 'other_projects'; readonly projectId: string };
+
+export interface CustomAgents {
+  create(input: CreateCustomAgentInput): CustomAgentMutationResult;
+  update(input: UpdateCustomAgentInput): CustomAgentMutationResult;
+  delete(input: DeleteCustomAgentInput): CustomAgentMutationResult;
+  restoreDeleted(input: RestoreDeletedCustomAgentInput): CustomAgentMutationResult;
+  restoreVersion(input: RestoreCustomAgentVersionInput): CustomAgentMutationResult;
+  /** 清掉超过恢复窗口的软删除 Agent 的提示词与历史，返回本次清掉的 Agent ID。 */
+  purgeExpired(now: number): readonly string[];
+  read(id: string): CustomAgentReadResult;
+  readVersion(agentId: string, version: number): CustomAgentVersionReadResult;
+  list(filter: CustomAgentListFilter): readonly CustomAgent[];
+}
+
+export interface CustomAgentWriteRecord {
+  readonly id: string;
+  readonly version: number;
+  readonly nameKey: string;
+  readonly definition: CustomAgentDefinition;
+  readonly createdAt: number;
+  readonly updatedAt: number;
+  readonly deletedAt: number | null;
+}
+
+export interface StoredCustomAgent {
+  readonly id: string;
+  readonly version: number;
+  readonly name: string;
+  readonly nameKey: string;
+  readonly icon: CustomAgentIcon;
+  readonly color: CustomAgentColor;
+  /** null 表示已清理，只剩名字、图标、颜色与删除时间。 */
+  readonly definition: CustomAgentDefinition | null;
+  readonly createdAt: number;
+  readonly updatedAt: number;
+  readonly deletedAt: number | null;
+}
+
+export interface StoredCustomAgentVersion {
+  readonly agentId: string;
+  readonly version: number;
+  readonly definition: CustomAgentDefinition;
+  readonly changedBy: CustomAgentChangeActor;
+  readonly createdAt: number;
+  readonly restoredFrom: number | null;
+}
+
+/** 自定义 Agent 的存取端口；业务规则在一个写事务里完成检查与写入。 */
+export interface CustomAgentStorePort {
+  writeTransaction<T>(operation: () => T): T;
+  readAgent(id: string): StoredCustomAgent | null;
+  readVersion(agentId: string, version: number): StoredCustomAgentVersion | null;
+  findActiveIdByNameKey(nameKey: string, excludeId: string | null): string | null;
+  listActiveAgents(filter: CustomAgentListFilter): readonly StoredCustomAgent[];
+  findExistingProjectIds(projectIds: readonly string[]): readonly string[];
+  insertAgent(record: CustomAgentWriteRecord): void;
+  saveAgent(record: CustomAgentWriteRecord): void;
+  insertVersion(version: StoredCustomAgentVersion): void;
+  markDeleted(id: string, at: number): void;
+  listPurgeableAgentIds(cutoff: number): readonly string[];
+  purgeAgent(id: string): void;
+}
+
+export interface CustomAgentsOptions {
+  /** 内置 Agent 的名字每次现取，避免 domain 引用 App Host。 */
+  readonly reservedNames: () => readonly string[];
+  /** 规则写入只用调用方的时钟，不在规则函数里直接取当前时间。 */
+  readonly now: () => number;
+  readonly newId?: () => string;
+}
