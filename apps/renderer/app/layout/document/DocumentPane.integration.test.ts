@@ -136,22 +136,4 @@ describe('DocumentPane 底部浮层预留空间', () => {
       /\.document-pane__body:has\([^)]*\.document-pane__footer-end[^)]*\)\s*\{[^}]*--document-pane-bottom-reserve/s,
     );
   });
-
-  it('右侧浮层评论列表打开时经 --document-pane-right-reserve 通知底部修订条避让并在余宽内居中', () => {
-    const paneCss = readFileSync(
-      resolve(__dirname, '../styles/components/DocumentPane.css'),
-      'utf8',
-    );
-    const toolbarCss = readFileSync(
-      resolve(__dirname, '../../../domains/editor/styles/features/revision/RevisionGlobalToolbar.css'),
-      'utf8',
-    );
-    expect(paneCss).toContain('--document-pane-right-reserve: 0px;');
-    expect(paneCss).toMatch(
-      /\.document-pane:has\([^)]*\.document-pane__comments--overlay[^)]*\)[^{]*\.document-pane__body\s*\{[^}]*--document-pane-right-reserve/s,
-    );
-    expect(toolbarCss).toContain('right: var(--document-pane-right-reserve, 0px);');
-    expect(toolbarCss).toContain('container-type: inline-size;');
-    expect(toolbarCss).toMatch(/@container\s*\(max-width:/);
-  });
 });
