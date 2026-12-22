@@ -75,9 +75,9 @@ Shell 生产场景的[夹具打包参数](../../scripts/e2e/shell-tool/harness/s
 调整清单后，在 macOS 顺序运行 `test:shell-tool:production-agent-command`、`production-agent-process`、`production-agent-pty`、`production-active-conversation-deletion` 和 `production-child-agent`（后四项沿用同一脚本前缀），验证打包及 Electron 执行结果。
 
 产品及官方插件使用正式 npm Linnkit 0.52.1 与 Zod 4.6.7。
-后端通过 Linnkit 按需读取分词表。生产依赖解包时须保留整个 `tiktoken` 包，包括
-`lite` 的 WASM 和 `encoders` 下的 JSON。升级时用默认 Graph 的上下文计数校验精确分词，
-只检查入口加载成功会漏掉首次使用时的词表缺失。
+后端加载 Linnkit 时就需要 `tiktoken/lite`，首次计数再读取词表。打包只保留 `lite` 入口和 Host 所用编码的
+JSON 词表，清单在[依赖精简](../../scripts/build/functions/prunePackagedNodeModules.cjs)，Host 换编码时同步修改。
+升级时用默认 Graph 的上下文计数校验精确分词，只检查入口加载成功会漏掉首次使用时的词表缺失。
 Zod 主版本升级必须同时检查
 模型列表的缺省字段、工具错误路径、图表诊断与递归 JSON 输入类型，并重建 schemas 的 CJS/ESM
 产物和生产锁。不能只通过依赖覆盖声明兼容；运行合同与独立打包消费门禁都必须通过。
