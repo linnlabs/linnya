@@ -2,6 +2,8 @@
 
 本目录拥有 Slides 质量问题的正式内部合同。quality 规则先产生可复算事实，再由 inspection 补齐节点与源码身份，最终必须通过 `DiagnosticFindingSchema`；Agent 与 CLI 只能投影已接纳的 finding，不能从自由文案反推事实。
 
+注册插件时只引入诊断入口。第一次接纳 finding 时由 Zod 惰性建立并缓存完整判别联合。页码、来源和节点标识可跨分支复用，证据、级别和复验顺序仍按 code 逐项验证。
+
 ## 公共结构
 
 `DiagnosticFinding` 只包含问题身份、级别、受影响页、严格 evidence、源码引用、可选根因键和修复验证合同。它不包含自由 `message`、`suggestion` 或任意 metadata。
