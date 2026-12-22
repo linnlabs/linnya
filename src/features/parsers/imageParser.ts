@@ -21,54 +21,18 @@
  * - `src/parsers/pdfParser/strategies/VisionRecognitionStrategy.ts` (类似AI视觉处理)
  */
 
-import { isObjectLike } from '@linnya/foundation';
+import { setTimeout as wait } from 'node:timers/promises';
 import { Parser, ParsedBlock, ProgressUpdater, generateBlockId } from './types';
-import type { TextGenerationPort, TextGenerationResult } from 'src/domains/model-inference';
+import type { TextGenerationPort } from 'src/domains/model-inference';
+import { TextGenerationFailure } from 'src/domains/model-inference/failures';
 import type { TextGenerationImageMediaType } from '@linnya/plugin-host-contract/backend/inferenceRuntime';
 import { prepareImageParsingInput } from './functions/prepareImageParsingInput';
 import { IMAGE_DESCRIPTION_PROMPT_CONTENT, IMAGE_DESCRIPTION_PURPOSE } from './definitions/imageDescriptionPrompt';
 import { classifyOcrError } from './functions/errorClassification';
+import { EmptyOcrContentError } from './pdfParser/definitions/ocrErrors';
 import { Logger } from '../../shared/logging/orchestration/diagnosticLogger';
 
 const logger = new Logger('ImageParser');
-
-function readErrorCode(error: unknown): string {
-  if (isObjectLike(error)) {
-    const code = error['code'];
-    if (typeof code === 'string' && code.length > 0) return code;
-  }
-  if (error instanceof Error && error.name.length > 0) return error.name;
-  return 'unknown';
-}
-
-function waitBeforeRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
-  signal?.throwIfAborted();
-  return new Promise((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new DOMException('图片识别退避等待已取消', 'AbortError'));
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, delayMs);
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
-function readBackoffDelayMs(attempt: number): number {
-  return Math.min(1000 * Math.pow(2, attempt - 1), 30000);
-}
-
-class ImageRecognitionRetryExhaustedError extends Error {
-  readonly cause: unknown;
-
-  constructor(message: string, cause: unknown) {
-    super(message);
-    this.name = 'ImageRecognitionRetryExhaustedError';
-    this.cause = cause;
-  }
-}
 
 /**
  * **功能 (What):** 图像文件解析器类
@@ -167,7 +131,6 @@ export class ImageParser implements Parser {
       if (updater) {
         updater(100, `解析失败: ${errorMessage}`);
       }
-      // 保留原错误实例与 cause，Worker 推理桥和调用方仍能读到错误类型、code 与 retryable。
       throw error;
     }
   }
@@ -192,11 +155,10 @@ export class ImageParser implements Parser {
     updater?: ProgressUpdater,
     signal?: AbortSignal
   ): Promise<string> {
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    for (let attempt = 1; ; attempt += 1) {
       signal?.throwIfAborted();
-      let response: TextGenerationResult;
       try {
-        response = await textGeneration.generate({
+        const response = await textGeneration.generate({
           purpose: IMAGE_DESCRIPTION_PURPOSE,
           modelId: visionModelId,
           messages: [
@@ -210,67 +172,29 @@ export class ImageParser implements Parser {
           temperature: 0.1,
           ...(signal ? { signal } : {}),
         });
+        signal?.throwIfAborted();
+        const content = response.text.trim();
+        if (content) return content;
+        // 空内容多半是模型这一次没答好，与限流、超时走同一条重试路。
+        throw new EmptyOcrContentError('视觉模型没有返回图片内容');
       } catch (error) {
         signal?.throwIfAborted();
-        const classification = classifyOcrError(error);
-        if (!classification.retryable) {
+        const { kind, retryable } = classifyOcrError(error);
+        if (!retryable || attempt === maxRetries) {
           logger.error('图片视觉识别失败', {
             modelId: visionModelId,
             attempts: attempt,
-            errorCode: readErrorCode(error),
+            kind,
+            code: error instanceof TextGenerationFailure ? error.code : undefined,
           });
-          // 明确不可重试时沿用原始失败，保留错误类型、code、retryable 和原因。
+          // 原样抛出：用户要看到的是真正的原因，重试了几次只写进日志。
           throw error;
         }
-        if (attempt === maxRetries) {
-          const errorMessage = error instanceof Error ? error.message : String(error);
-          logger.error('图片视觉识别失败', {
-            modelId: visionModelId,
-            attempts: attempt,
-            errorCode: readErrorCode(error),
-          });
-          throw new ImageRecognitionRetryExhaustedError(
-            `AI图像识别重试 ${maxRetries} 次后仍失败: ${errorMessage}`,
-            error
-          );
-        }
-        const backoffDelay = readBackoffDelayMs(attempt);
-        if (updater) {
-          updater(40 + (attempt * 8), `AI重试中，等待 ${backoffDelay/1000}s...`);
-        }
-        await waitBeforeRetry(backoffDelay, signal);
-        continue;
+        const delayMs = Math.min(1000 * 2 ** (attempt - 1), 30_000);
+        updater?.(40 + attempt * 8, `AI重试中，等待 ${delayMs / 1000}s...`);
+        await wait(delayMs, undefined, { signal });
       }
-
-      signal?.throwIfAborted();
-      const content = response.text.trim();
-      if (content.length > 0) {
-        return content;
-      }
-
-      if (attempt === maxRetries) {
-        const emptyContentError = Object.assign(
-          new Error(`图片描述第 ${attempt} 次尝试返回空内容`),
-          { code: 'empty_content' }
-        );
-        logger.error('图片视觉识别失败', {
-          modelId: visionModelId,
-          attempts: attempt,
-          errorCode: readErrorCode(emptyContentError),
-        });
-        throw new ImageRecognitionRetryExhaustedError(
-          `AI图像识别 ${maxRetries} 次均返回空内容`,
-          emptyContentError
-        );
-      }
-      const backoffDelay = readBackoffDelayMs(attempt);
-      if (updater) {
-        updater(40 + (attempt * 8), `AI重试中，等待 ${backoffDelay/1000}s...`);
-      }
-      await waitBeforeRetry(backoffDelay, signal);
     }
-
-    throw new Error(`图片视觉识别重试次数无效: ${maxRetries}`);
   }
 
   /**
