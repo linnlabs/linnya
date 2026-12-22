@@ -44,7 +44,7 @@ export function createWorkspaceDocumentExport(): WorkspaceDocumentExportPort {
         type: 'document',
         markdown: params.markdown,
         ...(params.citationHydration ? { citationHydration: params.citationHydration } : {}),
-        ...(params.imageConversationId ? { imageConversationId: params.imageConversationId } : {}),
+        answerConversationId: params.answerConversationId,
         // 对话导出已经生成了明确标题，不应让侧边栏进入重命名态。
         requestRename: false,
         // 这条链路不经过工具投影，需要在创建处显式标记新文档。

@@ -5,8 +5,8 @@ export interface SaveWorkspaceMarkdownDocumentParams {
   readonly markdown: string;
   /** 已接纳的引用来源快照，建文档时把 `[@ref]` 物化为正式 CitationNode。 */
   readonly citationHydration?: Readonly<Record<string, CitationHydrationData>>;
-  /** 正文里 `conversation:/` 图片所属的对话；收不进来的图片由后端留成文字或链接。 */
-  readonly imageConversationId?: string;
+  /** 正文是哪段对话里的回答；它的图片由后端收进文档，收不进来的图片和不合格的块留成文字。 */
+  readonly answerConversationId: string;
 }
 
 export interface SaveWorkspaceDocumentResult {

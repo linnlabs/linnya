@@ -8,8 +8,8 @@ export interface CreateWorkspaceTreeDocumentInput {
   /** 初始正文与引用来源，与节点一起落库；只用于 Markdown 文档。 */
   readonly markdown?: string;
   readonly citationHydration?: Readonly<Record<string, CitationHydrationData>>;
-  /** 初始正文里 `conversation:/` 图片所属的对话。 */
-  readonly imageConversationId?: string;
+  /** 初始正文是哪段对话里的回答。 */
+  readonly answerConversationId?: string;
   /** 手动创建默认进入重命名；自动创建可以显式关闭。 */
   readonly requestRename?: boolean;
   /** 是否展示当前会话的 New 标记。 */

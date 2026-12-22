@@ -493,10 +493,11 @@ describe('带图片的回答另存为文档', () => {
     expect(directories.filter(name => !name.startsWith('.'))).toEqual([path.basename(conversationDirectory)]);
   });
 
-  it('没有图片的回答：建文档的请求不带对话编号，结果不带图片张数', async () => {
+  it('没有图片的回答：结果不带图片张数', async () => {
     const result = await save('# 纯文字\n\n正文');
     expect(gateway.create).toHaveBeenCalledWith({
       projectId, name: '纯文字', parentId: null, type: 'document', markdown: '# 纯文字\n\n正文', citationHydration: {},
+      answerConversationId: 'conversation-1',
     });
     expect(result).toEqual({
       success: true, documentId: expect.any(String), hydrationStats: { total: 0, hydrated: 0, missing: [] },
@@ -517,5 +518,36 @@ describe('带图片的回答另存为文档', () => {
     expect(count('document_asset_links')).toBe(0);
     await collectOrphanManagedImageAssets({ db, appDataRoot: root, storeId, logger: console, createdBeforeMs: Date.now() + 1 });
     expect(count('assets')).toBe(0);
+  });
+
+  it('写错的图表和不能成为批注的注释按原文留成代码块，好图表和其余正文照常，不计入图片张数', async () => {
+    await drawImage('a.png', 'red');
+    const good = JSON.stringify({ chartType: 'bar', title: '潮位', categories: ['北岸'], series: [{ name: '水位', values: [3] }] });
+    const result = await save([
+      '开头',
+      '```linnya-chart\n{"chartType": "bar",\n```',
+      `\`\`\`linnya-chart\n${good}\n\`\`\``,
+      '- 列表\n\n  ```linnya-chart\n  {"chartType": "nope"}\n  ```',
+      '<!-- -->',
+      '<!-- linnya-annotation:v9\n{}\n-->',
+      '![图](conversation:/generated-images/a.png)',
+      '结尾 <!-- 行内 -->',
+      '<!-- 没写完\n最后一行',
+    ].join('\n\n'));
+
+    expect(result.success).toBe(true);
+    expect(result).not.toHaveProperty('omittedImageCount');
+    expect(outline(result.documentId)).toEqual([
+      'baseBlock:开头', 'codeBlock:{"chartType": "bar",', 'chartBlock:',
+      'listItemBlock:列表', 'codeBlock:{"chartType": "nope"}',
+      'codeBlock:<!-- -->', 'codeBlock:<!-- linnya-annotation:v9\n{}\n-->',
+      '图片:图', 'baseBlock:结尾 <!-- 行内 -->', 'codeBlock:<!-- 没写完\n最后一行',
+    ]);
+  });
+
+  it('没有对话编号的建文档入口仍按严格规则：写错的图表整次失败，不留文档', async () => {
+    const markdown = '```linnya-chart\n{\n```';
+    await expect(gateway.create({ projectId, name: '严格', type: 'document', markdown })).rejects.toThrow('Invalid linnya-chart fence');
+    expect(count("workspace_nodes WHERE type = 'document'")).toBe(0);
   });
 });

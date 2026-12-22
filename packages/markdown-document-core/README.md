@@ -56,6 +56,7 @@ Tiptap 固定为 3.31.3，mathematics 的 peer 仅接受 KaTeX 0.16～0.18。本
 
 - `describeUnavailableMarkdownImage`：一张不能当图片用的图留下什么。网络图片是链接，其他来源是说明文字，没有说明时分别用网址和文件名。
 - `projectAvailableMarkdownImages`：把块事件里的图片换成独立图片块或上面的文字，并报告没带上的张数。可用集合为空时所有图片都换成文字或链接。
+- `projectAdmissibleMarkdownBlocks`：规格不合格的图表围栏按原文留成 `json` 代码块；空的、没写完的或带未知 Linnya 标记的 HTML 注释留成 `html` 代码块。其他块不变。严格转换只会因为这两种块和图片拒绝整份正文，新增会拒绝整份的块时要在这里补上。
 
 ## 文档字数口径
 

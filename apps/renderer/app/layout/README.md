@@ -221,7 +221,7 @@ slides/canvas 这类可安装插件应在自己的包内生产业务引用和 AI
 
 - 根据 workspace 当前选择推导新文档父目录；
 - 调用 workspace tree 带着正文与引用来源一次建好文档，并标记 New；
-- 回答里有图片时一并传回答所属的对话编号，并把后端回报的“没能带入的图片张数”交还 conversation domain 显示；图片规则见 [Markdown 图片](../../../../src/domains/markdown/features/image-content/README.md#回答另存为文档的图片规则)；
+- 一并传回答所属的对话编号，后端据此收下图片并把不合格的块按原文留下，并把后端回报的“没能带入的图片张数”交还 conversation domain 显示；图片规则见 [Markdown 图片](../../../../src/domains/markdown/features/image-content/README.md#回答另存为文档的图片规则)；
 - 建好之后通过 workspace navigation 打开。打开被后一次点击接管或失败，都不影响“已保存”。
 
 正文不经过编辑器写入：先建空文档再写，用户中途点别的文档就会留下一份空文档。

@@ -9,7 +9,7 @@
 ## 回答另存为文档的图片规则
 
 Agent 与 CLI 写文件时，写作者看得到报错，会自己改正，所以混排图片和未知来源整体拒绝。用户把对话回答另存为文档时没有机会改正，
-由 [`buildMarkdownDocumentWithAvailableImages`](../document-write/orchestration/buildMarkdownDocumentWithAvailableImages.ts)
+由 [`buildMarkdownDocumentFromAnswer`](../document-write/orchestration/buildMarkdownDocumentFromAnswer.ts)
 在严格准入之前先换掉收不进来的图片，正文不因图片失败。严格准入本身不放松。
 
 | 回答里的图片 | 文档里的结果 |
@@ -21,4 +21,6 @@ Agent 与 CLI 写文件时，写作者看得到报错，会自己改正，所以
 | 文件不在、格式不支持、超过上限、说明超过 200 字，或其他来源 | 原处的说明文字；没有说明时用文件名 |
 
 替换只改解析器给出的图片片段，不改写 Markdown 文字，代码里的图片语法不受影响。表格里的图片不接管，免得留下没有文档持有的资产。
+写错的图表和不能成为批注的 HTML 注释同样不拖累整份，按原文留成代码块，规则见 [Markdown document core](../../../../../packages/markdown-document-core/README.md#用户触发的正文降级)；这些块不计入图片张数，也不另外提示。
+
 没能成为文档图片的张数随创建结果返回，由界面告诉用户。存储或数据库故障不算“图片收不进来”，整次创建失败。

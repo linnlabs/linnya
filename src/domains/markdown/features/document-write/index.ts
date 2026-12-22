@@ -27,8 +27,8 @@ export { MarkdownFileWriteConflictError } from './definitions/markdownDocumentWr
 export { prepareMarkdownImageInput, type ResolveMarkdownImageSource } from './orchestration/prepareMarkdownImageInput';
 
 export {
-  buildMarkdownDocumentWithAvailableImages,
+  buildMarkdownDocumentFromAnswer,
   type AdmitAvailableMarkdownImage,
-} from './orchestration/buildMarkdownDocumentWithAvailableImages';
+} from './orchestration/buildMarkdownDocumentFromAnswer';
 
 export { prepareMarkdownDocumentReferences } from './orchestration/prepareMarkdownDocumentReferences';

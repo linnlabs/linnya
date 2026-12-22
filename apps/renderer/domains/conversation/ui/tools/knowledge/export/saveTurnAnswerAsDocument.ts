@@ -7,6 +7,7 @@
  *   避免把代码块角标、隐藏复制按钮文字、KaTeX 多份渲染文本及资源链接改写标题写进新文档；
  * - 复用 Citation domain 词法规则收集回答的完整来源快照，由工作区导入链物化为正式 CitationNode；
  * - 回答里的图片由后端按所属对话收进文档，收不进来的留成文字或链接，这里只转告张数；
+ *   写错的图表等不合格的块由后端按原文留成代码块；
  * - conversation domain 只通过 workspaceDocumentExportPort 表达“把源 Markdown 另存为文档”的意图。
  */
 
@@ -169,8 +170,7 @@ export async function saveTurnAnswerAsDocument(
       name: documentTitle,
       markdown,
       citationHydration,
-      // 没有图片语法的回答不需要对话目录，请求保持最小。
-      ...(markdown.includes('![') ? { imageConversationId: conversationId } : {}),
+      answerConversationId: conversationId,
     })
 
     if (!saveResult.success) {

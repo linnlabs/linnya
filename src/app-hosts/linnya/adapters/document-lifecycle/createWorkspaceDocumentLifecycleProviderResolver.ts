@@ -11,7 +11,7 @@ import type { DatabaseService } from '../../../../electron-main/services/databas
 import type { WorkspaceService } from '../../../../electron-main/services/workspace/workspace';
 import {
   attachCitationNodesToDocJson,
-  buildMarkdownDocumentWithAvailableImages,
+  buildMarkdownDocumentFromAnswer,
   createDefaultMarkdownDocument,
   isCitationNodeHydrationData,
   markdownTextDocumentBuilder,
@@ -30,7 +30,7 @@ export function createWorkspaceDocumentLifecycleProviderResolver(params: {
   readonly db: Database.Database;
   readonly databaseService: DatabaseService;
   readonly workspaceService: WorkspaceService;
-  /** 只有带对话图片建文档的入口需要；其他入口的图片仍走严格准入。 */
+  /** 只有把回答另存为文档的入口需要；其他入口仍走严格准入。 */
   readonly admitConversationImage?: (conversationId: string) => AdmitAvailableMarkdownImage;
 }): WorkspaceDocumentLifecycleProviderResolver {
   const markdownProvider = createMarkdownLifecycleProvider(params);
@@ -103,12 +103,12 @@ function createMarkdownLifecycleProvider(params: {
 /** 正文与引用来源一起成形；快照不合格时整次创建失败，不能把引用悄悄降成普通文字。 */
 async function buildInitialMarkdownContent(
   markdown: string,
-  request: Pick<WorkspaceDocumentCreateRequest, 'initialCitations' | 'initialImageConversationId'>,
+  request: Pick<WorkspaceDocumentCreateRequest, 'initialCitations' | 'initialAnswerConversationId'>,
   admitConversationImage: ((conversationId: string) => AdmitAvailableMarkdownImage) | undefined,
 ) {
-  const { document, omittedImageCount } = request.initialImageConversationId === undefined
+  const { document, omittedImageCount } = request.initialAnswerConversationId === undefined
     ? { document: await markdownTextDocumentBuilder.buildStructuredDocFromMarkdown(markdown), omittedImageCount: 0 }
-    : await buildWithConversationImages(markdown, request.initialImageConversationId, admitConversationImage);
+    : await buildFromAnswer(markdown, request.initialAnswerConversationId, admitConversationImage);
   const citations = request.initialCitations;
   if (!document || !citations) return { content: document, omittedImageCount };
   const hydration: Record<string, CitationNodeHydrationData> = {};
@@ -119,13 +119,13 @@ async function buildInitialMarkdownContent(
   return { content: attachCitationNodesToDocJson(document, hydration), omittedImageCount };
 }
 
-function buildWithConversationImages(
+function buildFromAnswer(
   markdown: string,
   conversationId: string,
   admitConversationImage: ((conversationId: string) => AdmitAvailableMarkdownImage) | undefined,
 ) {
-  if (!admitConversationImage) throw new Error('当前入口没有装配对话图片准入，不能带对话图片创建文档。');
-  return buildMarkdownDocumentWithAvailableImages({ markdown, admitImage: admitConversationImage(conversationId) });
+  if (!admitConversationImage) throw new Error('当前入口没有装配对话图片准入，不能把回答创建为文档。');
+  return buildMarkdownDocumentFromAnswer({ markdown, admitImage: admitConversationImage(conversationId) });
 }
 
 function createPluginLifecycleProvider(params: {

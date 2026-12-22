@@ -35,10 +35,10 @@ export interface WorkspaceDocumentCreateRequest {
    */
   readonly initialCitations?: Readonly<Record<string, unknown>>;
   /**
-   * 初始正文里 `conversation:/` 图片所属的对话。给了它，正文类型就收下能收的图片，收不进来的留成文字，
-   * 并回报张数；不给时图片仍按正文类型的严格规则处理。
+   * 初始正文是哪段对话里的回答。给了它，正文类型就按“用户没有机会改正”处理：收下这段对话里能收的图片并回报
+   * 没带上的张数，不合格的块按原文留下；不给时仍按正文类型的严格规则，一处不合格整次失败。
    */
-  readonly initialImageConversationId?: string;
+  readonly initialAnswerConversationId?: string;
 }
 
 export interface WorkspaceDocumentCreateResult {
@@ -50,7 +50,7 @@ export interface WorkspaceDocumentCreateResult {
 /** 同目录重名时的处理：rename 自动加序号（侧边栏新建），reject 原样报重名（调用方要保留用户填的名字）。 */
 export type WorkspaceDocumentNameConflict = 'rename' | 'reject';
 
-export interface WorkspaceDocumentDuplicateRequest extends Omit<WorkspaceDocumentCreateRequest, 'initialMarkdown' | 'initialCitations' | 'initialImageConversationId'> {
+export interface WorkspaceDocumentDuplicateRequest extends Omit<WorkspaceDocumentCreateRequest, 'initialMarkdown' | 'initialCitations' | 'initialAnswerConversationId'> {
   readonly sourceDocumentId: string;
 }
 

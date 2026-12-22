@@ -216,4 +216,12 @@ describe('Conversation rich copy citation metadata', () => {
     expect(copied.querySelector('code')?.textContent).toBe('![题注](conversation:/a.png)');
     expect(copied.body.textContent).toContain('长'.repeat(300));
   });
+
+  it('写错的图表和空注释按原文复制成代码块，其余内容照常', async () => {
+    const { plain, html } = await copyToStubClipboard('前\n\n```linnya-chart\n{"chartType": \n```\n\n<!-- -->\n\n**后**');
+    expect(plain).toContain('```linnya-chart');
+    const copied = new DOMParser().parseFromString(html, 'text/html');
+    expect([...copied.querySelectorAll('pre > code')].map(code => code.textContent?.trim())).toEqual(['{"chartType":', '<!-- -->']);
+    expect(copied.querySelector('strong')?.textContent).toBe('后');
+  });
 });

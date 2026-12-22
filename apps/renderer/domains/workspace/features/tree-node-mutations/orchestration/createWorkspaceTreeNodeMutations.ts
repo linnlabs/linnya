@@ -78,7 +78,7 @@ export function createWorkspaceTreeNodeMutations(
         type: documentType.createRequestType,
         ...(args.markdown === undefined ? {} : { markdown: args.markdown }),
         ...(args.citationHydration === undefined ? {} : { citationHydration: args.citationHydration }),
-        ...(args.imageConversationId === undefined ? {} : { imageConversationId: args.imageConversationId }),
+        ...(args.answerConversationId === undefined ? {} : { answerConversationId: args.answerConversationId }),
       });
     }
 

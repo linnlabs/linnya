@@ -5,7 +5,7 @@ import type {
 } from '../definitions/workspaceDocumentLifecycle';
 import {
   normalizeWorkspaceDocumentCitations,
-  normalizeWorkspaceDocumentImageConversationId,
+  normalizeWorkspaceDocumentAnswerConversationId,
   normalizeWorkspaceDocumentMarkdown,
   normalizeWorkspaceDocumentName,
   normalizeWorkspaceDocumentNameConflict,
@@ -22,7 +22,7 @@ export interface CreateWorkspaceDocumentParams {
   readonly rawType?: unknown;
   readonly markdown?: unknown;
   readonly citationHydration?: unknown;
-  readonly imageConversationId?: unknown;
+  readonly answerConversationId?: unknown;
   readonly nameConflict?: unknown;
 }
 
@@ -44,7 +44,7 @@ export async function createWorkspaceDocument(
   });
   const initialMarkdown = normalizeWorkspaceDocumentMarkdown(params.markdown);
   const initialCitations = normalizeWorkspaceDocumentCitations(params.citationHydration);
-  const initialImageConversationId = normalizeWorkspaceDocumentImageConversationId(params.imageConversationId);
+  const initialAnswerConversationId = normalizeWorkspaceDocumentAnswerConversationId(params.answerConversationId);
   // reject 时不改名：节点创建处的同级重名检查会抛出重名错误，调用方据此保留用户填的名字。
   const name = normalizeWorkspaceDocumentNameConflict(params.nameConflict) === 'reject'
     ? desiredName
@@ -59,6 +59,6 @@ export async function createWorkspaceDocument(
     name,
     ...(initialMarkdown === undefined ? {} : { initialMarkdown }),
     ...(initialCitations === undefined ? {} : { initialCitations }),
-    ...(initialImageConversationId === undefined ? {} : { initialImageConversationId }),
+    ...(initialAnswerConversationId === undefined ? {} : { initialAnswerConversationId }),
   });
 }

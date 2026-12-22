@@ -51,8 +51,8 @@ export type CreateDocumentArgs = {
   markdown?: string;
   /** 初始正文里 `[@ref]` 的来源快照，由主进程接纳后随正文落库。 */
   citationHydration?: Readonly<Record<string, unknown>>;
-  /** 初始正文里 `conversation:/` 图片所属的对话；给了它，收不进来的图片留成文字而不是整份失败。 */
-  imageConversationId?: string;
+  /** 初始正文是哪段对话里的回答；给了它，收不进来的图片和不合格的块留成文字，不拖累整份。 */
+  answerConversationId?: string;
   /** 同名时自动加序号（缺省）或直接报重名。 */
   nameConflict?: 'rename' | 'reject';
 };

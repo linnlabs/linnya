@@ -158,8 +158,8 @@ export interface CreateWorkspaceDocumentArgs {
   markdown?: string;
   /** 初始正文里 `[@ref]` 的来源快照，落库时变成正式引用。只供宿主自己使用，不进插件合同。 */
   citationHydration?: Readonly<Record<string, CitationHydrationData>>;
-  /** 初始正文里 `conversation:/` 图片所属的对话。只供宿主自己使用，不进插件合同。 */
-  imageConversationId?: string;
+  /** 初始正文是哪段对话里的回答，决定图片来源和不合格内容的处理。只供宿主自己使用，不进插件合同。 */
+  answerConversationId?: string;
   /** 同名时自动加序号（缺省）或直接报重名。 */
   nameConflict?: 'rename' | 'reject';
 }

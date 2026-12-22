@@ -31,9 +31,9 @@ export function normalizeWorkspaceDocumentMarkdown(value: unknown): string | und
   return value;
 }
 
-export function normalizeWorkspaceDocumentImageConversationId(value: unknown): string | undefined {
+export function normalizeWorkspaceDocumentAnswerConversationId(value: unknown): string | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== 'string' || !value.trim()) throw new Error('Initial document image conversation must be a conversation id');
+  if (typeof value !== 'string' || !value.trim()) throw new Error('Initial document answer conversation must be a conversation id');
   return value;
 }
 
