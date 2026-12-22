@@ -1,25 +1,23 @@
-import { computed, onBeforeUnmount, type MaybeRefOrGetter, type Ref } from 'vue';
+import { computed, onBeforeUnmount, type Ref } from 'vue';
 import {
   useCommentsMessages,
   useCommentsViewStore,
-  useDocumentComments,
 } from '@/domains/comments';
 import { formatCommentCountBadge } from '../functions/documentCommentsLayout';
 import {
-  clearCommentListOpenedByKeyboard,
-  markCommentListOpenedByKeyboard,
   registerCommentHeaderButton,
+  setCommentListOpenedByKeyboard,
 } from '../orchestration/commentListFocusBridge';
+import { useActiveDocumentComments } from './useActiveDocumentComments';
 
 /**
- * 顶栏评论入口的状态与交互：根据当前文档是否登记评论接口控制显示，
- * 投影未解决条数与读屏名称，并处理键盘打开时把焦点交接给右侧评论列表。
+ * 顶栏评论入口的状态与交互：共用 useActiveDocumentComments 控制显隐，
+ * 投影未解决条数与读屏名称，并在键盘打开时把焦点交接给右侧评论列表。
  */
 export function useDocumentCommentsHeader(options: {
-  readonly documentId: MaybeRefOrGetter<string | null>;
   readonly getButtonElement: () => HTMLElement | null;
 }) {
-  const controller = useDocumentComments(options.documentId);
+  const controller = useActiveDocumentComments();
   const commentsView = useCommentsViewStore();
   const { message } = useCommentsMessages();
 
@@ -48,27 +46,10 @@ export function useDocumentCommentsHeader(options: {
     return message('comments.header.buttonCount', { count });
   });
 
-  let pendingKeyboardActivation = false;
-
-  function onPointerDown(): void {
-    pendingKeyboardActivation = false;
-  }
-
-  function onKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Enter' || event.key === ' ') {
-      pendingKeyboardActivation = true;
-    }
-  }
-
   function toggle(event: MouseEvent): void {
-    const byKeyboard = pendingKeyboardActivation || event.detail === 0;
-    pendingKeyboardActivation = false;
     const nextOpen = !commentsView.listOpen;
-    if (nextOpen && byKeyboard) {
-      markCommentListOpenedByKeyboard();
-    } else {
-      clearCommentListOpenedByKeyboard();
-    }
+    // 键盘触发的 click 事件 detail 为 0；鼠标点击时 detail >= 1，焦点留在正文里。
+    setCommentListOpenedByKeyboard(nextOpen && event.detail === 0);
     commentsView.setListOpen(nextOpen);
   }
 
@@ -78,8 +59,6 @@ export function useDocumentCommentsHeader(options: {
     countBadge,
     isOpen,
     ariaLabel,
-    onPointerDown,
-    onKeydown,
     toggle,
   };
 }

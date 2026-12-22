@@ -39,7 +39,7 @@ const props = defineProps<{
 const commentsView = useCommentsViewStore();
 const nameAuthor = inject(COMMENT_AUTHOR_NAME_KEY, undefined);
 const { threadEvents, resolveAgentReplied, resolvingAgentReplied } = useCommentThreadActions(
-  props.controller,
+  () => props.controller,
 );
 
 const listRef = ref<InstanceType<typeof CommentList> | null>(null);

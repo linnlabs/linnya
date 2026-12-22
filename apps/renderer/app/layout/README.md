@@ -55,6 +55,7 @@ app/layout/
 │   └── PaneDivider.vue
 ├── composables/
 │   ├── index.ts
+│   ├── useActiveDocumentComments.ts
 │   ├── useContentAreaStyle.ts
 │   ├── useDocumentCommentsHeader.ts
 │   ├── useDocumentHistoryPanel.ts
@@ -281,7 +282,7 @@ workspace 视觉上是三栏：
 Header 也必须投影同样的三栏结构：
 
 文档操作统一使用一个 More 菜单，合并平台 Markdown 操作、可用的历史入口和插件 documentActionMenu。
-文档评论入口（`HeaderCommentsButton`）放在文档所在窗格的 More 菜单左侧，通过 `useDocumentCommentsHeader` 订阅当前文档在 `domains/comments` 登记的 `DocumentCommentsController` 与 `commentsViewStore`：只有当前文档已登记评论接口时才显示，展示未解决条数（`0` 不显示数字、超过 `99` 显示 `99+`），点击开关 `commentsViewStore.listOpen`。切换文档保留开关意图，切到未登记评论接口的文档时自动隐藏，切回支持评论的文档再显示。
+文档评论入口（`HeaderCommentsButton`）放在文档所在窗格的 More 菜单左侧，与 `DocumentPane` 共用 `useActiveDocumentComments` 订阅当前活动文档在 `domains/comments` 登记的 `DocumentCommentsController`：只有当前文档已登记评论接口时才显示，展示未解决条数（`0` 不显示数字、超过 `99` 显示 `99+`），鼠标按下不抢编辑器焦点，点击开关 `commentsViewStore.listOpen`。在两篇同样支持评论的文档间切换时，沿用上一份入口和列表直到新文档接口登记再平滑替换，不闪烁且不改变正文宽度；切到不支持评论的文档或关闭文档时立即收起，切回支持评论的文档再立即显示。
 Header 只根据响应式文档类型贡献挂载 [历史面板](../../domains/document-history/README.md)，
 不实现版本选择、恢复或插件预览逻辑；切换文档与插件停用会卸载面板。
 `useDocumentHistoryPanel` 是菜单入口与对话改动清单请求的唯一打开入口：两者都在打开时冻结文档类型提供的
@@ -322,7 +323,7 @@ surface 或 DOM；返回行为仍归 `ConversationHost` 的精确消息锚点导
 `DocumentPane` 同时承载右侧文档评论列表（`DocumentCommentsPanel` + `CommentDisplayMenu`）：
 - 宽窗格时，`.document-pane__comments`（宽 `344px`）与 `.document-pane__body` 并排排布，正文、底栏和修订条一次性排在 `.document-pane__body` 目标宽度内；
 - 当 `paneWidth - 344 < 480`（规则见 `functions/documentCommentsLayout.ts`）时，评论列表改为绝对定位浮层盖在正文右侧（使用 `floating-panel` 层级与浮层阴影），窗格变宽后自动恢复并排；
-- 评论列表只做轻量平淡滑入/淡出（`transform` / `opacity`），不逐帧改宽；头部关闭钮左侧通过 `CommentList` 的 `#header-actions` 插槽放入“内容旁的显示方式”菜单（`CommentDisplayMenu`，读写 `commentsViewStore.display`）；
+- 只有用户开关列表时才播轻量滑入/淡出（`transform` / `opacity`），且关闭离场期间列表立即脱离文档流，让正文第一帧恢复满宽；切换支持评论的文档或切离不支持评论的文档时不播进出场动画；头部关闭钮左侧通过 `CommentList` 的 `#header-actions` 插槽放入“内容旁的显示方式”菜单（`CommentDisplayMenu`，读写 `commentsViewStore.display`）；
 - 顶栏按钮与列表的键盘焦点往返由 `orchestration/commentListFocusBridge.ts` 协调：键盘打开列表时焦点移入列表，无展开评论时按 Esc 关闭列表并把焦点交回顶栏评论按钮。
 
 分割线属于 `WorkspaceStage`，不能再放回 `DocumentPane`、`ConversationSidePane` 或具体空态。真实文档、文件空态和右侧对话必须复用同一个拖拽入口和同一份宽度偏好。

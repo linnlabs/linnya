@@ -9,8 +9,7 @@
     data-linnya-tooltip-placement="bottom"
     class="project-workspace-action header-comments-button"
     :class="{ 'header-comments-button--with-count': countBadge.length > 0, 'is-open': isOpen }"
-    @pointerdown="onPointerDown"
-    @keydown="onKeydown"
+    @mousedown.prevent
     @click="toggle"
   >
     <CommentIcon class="header-comments-button__icon" />
@@ -29,10 +28,6 @@ import {
   useDocumentCommentsHeader,
 } from '../composables/useDocumentCommentsHeader';
 
-const props = defineProps<{
-  readonly documentId: string | null;
-}>();
-
 const buttonRef = ref<{ readonly $el?: unknown } | null>(null);
 
 const {
@@ -40,11 +35,8 @@ const {
   countBadge,
   isOpen,
   ariaLabel,
-  onPointerDown,
-  onKeydown,
   toggle,
 } = useDocumentCommentsHeader({
-  documentId: () => props.documentId,
   getButtonElement: () => resolveButtonHostElement(buttonRef),
 });
 </script>

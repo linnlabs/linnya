@@ -151,9 +151,7 @@ describe('顶栏评论入口与 DocumentPane 右侧评论列表集成', () => {
       setup() {
         return () =>
           h('div', { class: 'test-shell' }, [
-            h(HeaderCommentsButton, {
-              documentId: layoutStore.state.activeDocument?.id ?? null,
-            }),
+            h(HeaderCommentsButton),
             h(DocumentPane),
           ]);
       },
@@ -220,26 +218,40 @@ describe('顶栏评论入口与 DocumentPane 右侧评论列表集成', () => {
     await flush();
     expect(btn.querySelector('.header-comments-button__count')?.textContent?.trim()).toBe('1');
 
-    // 切到 doc-b（100 条未解决）：列表保持打开、切换为 doc-b 内容、角标显示 99+。
+    // 切到同为 editor 的 doc-b，即使旧接口先注销、新接口尚未登记，按钮与列表也保持挂载不闪烁。
+    const unregisterDocA = cleanups[0]!;
+    const unregisterDocB = cleanups[1]!;
+    unregisterDocB();
+    unregisterDocA();
     layoutStore.state.activeDocument = { id: 'doc-b', type: 'editor', projectId: 'p1' };
+    await flush();
+    expect(host.querySelector('.header-comments-button')).not.toBeNull();
+    expect(host.querySelector('.document-pane__comments')).not.toBeNull();
+    expect(
+      host.querySelector('.document-pane__comments')?.classList.contains('document-comments-panel-leave-active'),
+    ).toBe(false);
+
+    // 新文档接口登记后立即替换为 doc-b 内容、角标显示 99+。
+    cleanups.push(registerDocumentComments(docB.controller));
     await flush();
     expect(host.querySelector('.document-pane__comments')).not.toBeNull();
     expect(btn.querySelector('.header-comments-button__count')?.textContent?.trim()).toBe('99+');
     expect(btn.getAttribute('aria-label')).toBe('评论，100 条未解决');
     expect(host.querySelector('.comment-list__item')?.getAttribute('data-thread-id')).toBe('b-1');
 
-    // 切到无接口的 doc-none：列表与顶栏按钮均不显示，不占位置；切回 doc-a 自动重现。
+    // 切到无接口且不支持评论的 slides 文档：按钮与列表立即同步收起，不播离场动画。
     layoutStore.state.activeDocument = { id: 'doc-none', type: 'slides', projectId: 'p1' };
     await flush();
     expect(host.querySelector('.header-comments-button')).toBeNull();
-    // Vue <Transition> 在两帧 rAF 后检查过渡时长（jsdom 中为 0ms）并移除退场节点。
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    await flush();
     expect(host.querySelector('.document-pane__comments')).toBeNull();
 
+    // 切回支持评论的 doc-a：列表立即恢复，不重播打开动画。
+    cleanups.push(registerDocumentComments(docA.controller));
     layoutStore.state.activeDocument = { id: 'doc-a', type: 'editor', projectId: 'p1' };
     await flush();
-    expect(host.querySelector('.document-pane__comments')).not.toBeNull();
+    const restoredPanel = host.querySelector('.document-pane__comments');
+    expect(restoredPanel).not.toBeNull();
+    expect(restoredPanel?.classList.contains('document-comments-panel-enter-active')).toBe(false);
     expect(host.querySelector('.comment-list__item')?.getAttribute('data-thread-id')).toBe('a2');
   });
 
@@ -277,7 +289,7 @@ describe('顶栏评论入口与 DocumentPane 右侧评论列表集成', () => {
     expect(commentsView.display).toBe('icons');
   });
 
-  it('键盘从顶栏按钮打开列表时焦点进入列表，无展开评论时按 Esc 关闭并把焦点还回顶栏按钮', async () => {
+  it('顶栏按钮鼠标按下不抢编辑器焦点；键盘打开焦点进列表，无展开评论时按 Esc 关闭并还回焦点', async () => {
     const { host, layoutStore, commentsView } = mountShell();
     const doc = createFakeController('doc-kbd', [makeThread('k1')]);
     cleanups.push(registerDocumentComments(doc.controller));
@@ -285,8 +297,11 @@ describe('顶栏评论入口与 DocumentPane 右侧评论列表集成', () => {
     await flush();
 
     const headerBtn = host.querySelector<HTMLButtonElement>('.header-comments-button')!;
+    const mouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    headerBtn.dispatchEvent(mouseDown);
+    expect(mouseDown.defaultPrevented).toBe(true);
+
     headerBtn.focus();
-    headerBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     headerBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
     await flush();
 
@@ -301,11 +316,11 @@ describe('顶栏评论入口与 DocumentPane 右侧评论列表集成', () => {
     expect(document.activeElement).toBe(headerBtn);
   });
 
-  it('外部选中已解决讨论时自动切到已解决页签并滚入视口；已在视口内或列表内部点选时不滚动', async () => {
+  it('外部选中已解决讨论时自动切页并用 nearest 滚入；已经看得见的不动，列表点击也按 nearest 保证可见', async () => {
     const { host, layoutStore, commentsView } = mountShell();
     const doc = createFakeController('doc-scroll', [
       makeThread('u1'),
-      makeThread('r1', { resolvedAt: NOW - 1000 }),
+      makeThread('r"1', { resolvedAt: NOW - 1000 }),
     ]);
     cleanups.push(registerDocumentComments(doc.controller));
     layoutStore.state.activeDocument = { id: 'doc-scroll', type: 'editor', projectId: 'p1' };
@@ -313,50 +328,80 @@ describe('顶栏评论入口与 DocumentPane 右侧评论列表集成', () => {
     await flush();
 
     const body = host.querySelector<HTMLElement>('.comment-list__body')!;
-    vi.spyOn(body, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 344, 300));
-    const scrollIntoViewMock = vi.fn();
+    let scrollTop = 0;
+    const scrollIntoViewMock = vi.fn(function (this: HTMLElement, options?: ScrollIntoViewOptions) {
+      // 模拟浏览器原生 block: 'nearest'：仅当元素在视口外（顶部 > 300）时改变 scrollTop，已在视口内不动。
+      expect(options).toEqual({ block: 'nearest' });
+      if (this.dataset.threadId === 'r"1') {
+        scrollTop = 290;
+      }
+    });
     Element.prototype.scrollIntoView = scrollIntoViewMock;
 
-    // 外部选中 r1（位于已解决页，模拟它在视口下方不可见）-> 自动切页并滚动。
-    const origRect = HTMLElement.prototype.getBoundingClientRect;
-    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (this === body) return new DOMRect(0, 0, 344, 300);
-      if (this.dataset?.threadId === 'r1') return new DOMRect(0, 500, 320, 90);
-      if (this.dataset?.threadId === 'u1') return new DOMRect(0, 20, 320, 90);
-      return origRect.call(this);
-    });
+    // 外部选中含引号编号的已解决讨论 -> 自动切到已解决页，按 dataset.threadId 找到元素并滚动。
+    doc.activeThreadId.value = 'r"1';
+    await flush();
 
-    try {
-      doc.activeThreadId.value = 'r1';
-      await flush();
+    const resolvedTab = host.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!;
+    expect(resolvedTab.getAttribute('aria-selected')).toBe('true');
+    expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
+    expect(scrollTop).toBe(290);
 
-      const resolvedTab = host.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!;
-      expect(resolvedTab.getAttribute('aria-selected')).toBe('true');
-      expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
+    // 外部选中已经看得见的 u1 -> 切回未解决页，scrollIntoView({ block: 'nearest' }) 保持位置不动。
+    scrollIntoViewMock.mockClear();
+    const beforeVisibleTop = scrollTop;
+    doc.activeThreadId.value = 'u1';
+    await flush();
+    const unresolvedTab = host.querySelectorAll<HTMLButtonElement>('[role="tab"]')[0]!;
+    expect(unresolvedTab.getAttribute('aria-selected')).toBe('true');
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(scrollTop).toBe(beforeVisibleTop);
+    expect(body.children.length).toBe(1);
 
-      // 外部选中 u1（已经在视口内 20..110 <= 300）-> 切回未解决页但不滚动。
-      scrollIntoViewMock.mockClear();
-      doc.activeThreadId.value = 'u1';
-      await flush();
-      const unresolvedTab = host.querySelectorAll<HTMLButtonElement>('[role="tab"]')[0]!;
-      expect(unresolvedTab.getAttribute('aria-selected')).toBe('true');
-      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    // 列表内部点击 u1 -> 触发 reveal，同样按 nearest 确保展开后可见。
+    doc.activeThreadId.value = null;
+    await flush();
+    scrollIntoViewMock.mockClear();
+    host.querySelector<HTMLButtonElement>('[data-thread-id="u1"] .comment-thread__trigger')!.click();
+    await flush();
+    expect(doc.reveal).toHaveBeenCalledWith('u1');
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({ block: 'nearest' });
+  });
 
-      // 列表内部自己点击 u1 -> 也不滚动。
-      doc.activeThreadId.value = null;
-      await flush();
-      host.querySelector<HTMLButtonElement>('[data-thread-id="u1"] .comment-thread__trigger')!.click();
-      await flush();
-      expect(scrollIntoViewMock).not.toHaveBeenCalled();
-      expect(doc.reveal).toHaveBeenCalledWith('u1');
-    } finally {
-      rectSpy.mockRestore();
-    }
+  it('列表开着时同一文档登记了新的接口，之后的回复落在新接口上', async () => {
+    const { host, layoutStore, commentsView } = mountShell();
+    const first = createFakeController('doc-reopen', [makeThread('t1')]);
+    const second = createFakeController('doc-reopen', [makeThread('t1')]);
+    const closeFirst = registerDocumentComments(first.controller);
+    cleanups.push(closeFirst);
+    layoutStore.state.activeDocument = { id: 'doc-reopen', type: 'editor', projectId: 'p1' };
+    commentsView.setListOpen(true);
+    await flush();
+
+    // 同一文档登记新接口并注销旧接口。
+    cleanups.push(registerDocumentComments(second.controller));
+    closeFirst();
+    await flush();
+
+    // 展开讨论并发送回复，必须落到新接口上。
+    host.querySelector<HTMLButtonElement>('[data-thread-id="t1"] .comment-thread__trigger')!.click();
+    await flush();
+    const textarea = host.querySelector<HTMLTextAreaElement>('[data-thread-id="t1"] textarea')!;
+    textarea.value = '落在新接口上的回复';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await flush();
+
+    expect(first.controller.reply).not.toHaveBeenCalled();
+    expect(second.controller.reply).toHaveBeenCalledWith('t1', '落在新接口上的回复');
   });
 
   it('HeaderPane 在主栏与右栏都将评论按钮排在更多菜单左侧', async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
+    const layoutStore = useLayoutStore();
+    layoutStore.state.activeDocument = { id: 'doc-header-order', type: 'editor', projectId: 'p1' };
     const doc = createFakeController('doc-header-order', [makeThread('h1')]);
     cleanups.push(registerDocumentComments(doc.controller));
 
@@ -368,7 +413,7 @@ describe('顶栏评论入口与 DocumentPane 右侧评论列表集成', () => {
           h(HeaderPane, {
             side,
             documentProjectId: null,
-            commentsDocumentId: 'doc-header-order',
+            showComments: true,
             breadcrumbs: ['项目', '示例文档'],
             canReturnToParent: false,
             isConversation: false,

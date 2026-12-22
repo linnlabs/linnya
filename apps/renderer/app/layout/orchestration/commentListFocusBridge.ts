@@ -19,16 +19,12 @@ export function focusCommentHeaderButton(): void {
   activeHeaderButtonGetter?.()?.focus();
 }
 
-export function markCommentListOpenedByKeyboard(): void {
-  openedByKeyboard = true;
+export function setCommentListOpenedByKeyboard(opened: boolean): void {
+  openedByKeyboard = opened;
 }
 
 export function consumeCommentListOpenedByKeyboard(): boolean {
   if (!openedByKeyboard) return false;
   openedByKeyboard = false;
   return true;
-}
-
-export function clearCommentListOpenedByKeyboard(): void {
-  openedByKeyboard = false;
 }

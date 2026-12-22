@@ -48,10 +48,7 @@
         </IconButton>
       </HoverTooltip>
     </div>
-    <HeaderCommentsButton
-      v-if="commentsDocumentId"
-      :document-id="commentsDocumentId"
-    />
+    <HeaderCommentsButton v-if="showComments" />
     <HoverTooltip
       v-if="showDocumentMenu"
       :text="layoutMessage('layout.header.moreMenu')"
@@ -87,7 +84,7 @@ defineProps<{
   /** 整页上返回按钮的名称；工作区里不传。 */
   returnLabel?: string | null;
   documentProjectId: string | null;
-  commentsDocumentId?: string | null;
+  showComments?: boolean;
   breadcrumbs: readonly string[];
   canReturnToParent: boolean;
   isConversation: boolean;
