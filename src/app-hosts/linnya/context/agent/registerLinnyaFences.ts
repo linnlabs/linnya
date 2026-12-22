@@ -4,7 +4,11 @@ import {
   type FenceRegistry,
 } from '@linnlabs/linnkit/context-manager';
 import { getRegisteredAgentFenceDescriptors } from '../../plugin-registry/registeredContributions';
+import { escapeMarkup, wrapTag } from './fenceMarkup';
 import { HOST_NOTIFICATION_KIND, HostNotificationAttrsSchema } from '@app/schemas';
+
+/** 内容由 `application/comment-agent-runs` 生成，已经转义。 */
+export const DOCUMENT_COMMENTS_FENCE_KIND = 'document-comments';
 
 type LinnyaFenceDescriptor = FenceDescriptor & {
   readonly category?: 'current-view' | 'selection' | 'system-capability' | 'legacy';
@@ -86,6 +90,16 @@ export function createLinnyaFenceDescriptors(): LinnyaFenceDescriptor[] {
       formatter: (content, attrs) => wrapTag('user_quote', content, attrs),
     },
     {
+      // 用户把哪几条评论交给了 Agent。讨论随时会变，每次交出去都重新带全文，不留在历史里。
+      kind: DOCUMENT_COMMENTS_FENCE_KIND,
+      category: 'selection',
+      llmRole: 'user',
+      placement: 'before-current-user',
+      lifetime: 'turn-only',
+      mustKeep: true,
+      formatter: content => wrapTag('document_comments', content),
+    },
+    {
       kind: 'review-context',
       llmRole: 'user',
       placement: 'after-system',
@@ -96,31 +110,3 @@ export function createLinnyaFenceDescriptors(): LinnyaFenceDescriptor[] {
 }
 
 export const linnyaFenceRegistry = createLinnyaFenceRegistry();
-
-function wrapTag(tagName: string, content: string, attrs: Record<string, unknown> = {}): string {
-  const trimmedContent = content.trim();
-  const attrText = formatAttributes(attrs);
-  if (!trimmedContent) {
-    return attrText ? `<${tagName} ${attrText} />` : `<${tagName} />`;
-  }
-  const openTag = attrText ? `<${tagName} ${attrText}>` : `<${tagName}>`;
-  return `${openTag}\n${trimmedContent}\n</${tagName}>`;
-}
-
-function formatAttributes(attrs: Record<string, unknown>): string {
-  return Object.entries(attrs)
-    .filter(([, value]) => typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
-    .map(([key, value]) => `${key}="${escapeAttribute(String(value))}"`)
-    .join(' ');
-}
-
-function escapeAttribute(value: string): string {
-  return escapeMarkup(value).replace(/"/g, '&quot;');
-}
-
-function escapeMarkup(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
