@@ -26,6 +26,18 @@ async function inspectDirectory(directory: string): Promise<DevelopmentDataDirec
   }
 }
 
+async function pathExists(targetPath: string): Promise<boolean> {
+  try {
+    await fs.lstat(targetPath);
+    return true;
+  } catch (error) {
+    if (isMissingPath(error)) {
+      return false;
+    }
+    throw error;
+  }
+}
+
 async function measureDirectory(directory: string): Promise<number> {
   const entries = await fs.readdir(directory, { withFileTypes: true });
   let total = 0;
@@ -43,6 +55,7 @@ async function measureDirectory(directory: string): Promise<number> {
 export function createNodeDevelopmentDataFilesystem(): DevelopmentDataFilesystemPort {
   const filesystem: DevelopmentDataFilesystemPort = {
     inspectDirectory,
+    pathExists,
     async readTextIfExists(filePath) {
       try {
         return await fs.readFile(filePath, 'utf8');

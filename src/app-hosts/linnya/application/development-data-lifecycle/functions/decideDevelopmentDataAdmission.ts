@@ -4,20 +4,18 @@ import type {
 } from '../definitions/developmentDataState';
 
 export function decideDevelopmentDataAdmission(input: {
-  readonly directoryExists: boolean;
-  readonly topLevelEntryCount: number;
+  readonly mainDatabaseExists: boolean;
   readonly observation: DevelopmentDataStateObservation;
   readonly requiredEpoch: number;
 }): DevelopmentDataAdmissionDecision {
-  if (!input.directoryExists || input.topLevelEntryCount === 0) {
-    return { kind: 'initialize' };
-  }
-
   if (input.observation.kind === 'missing') {
+    if (!input.mainDatabaseExists) {
+      return { kind: 'initialize' };
+    }
     return {
       kind: 'reject',
       observedEpoch: null,
-      reason: '目录已有内容但缺少开发数据状态文件',
+      reason: '目录已有主数据库但缺少开发数据状态文件',
     };
   }
   if (input.observation.kind === 'invalid') {
