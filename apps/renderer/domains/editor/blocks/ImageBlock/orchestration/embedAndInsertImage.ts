@@ -96,14 +96,49 @@ export async function pickEmbedAndInsertImage(input: EmbedImageByPickInput): Pro
   }
 }
 
-export async function embedDroppedOrPastedImage(input: EmbedImageByFileInput): Promise<boolean> {
+export interface EmbedImageBytesResult {
+  readonly locator: string;
+  readonly fileName: string;
+}
+
+/**
+ * 将图片字节嵌入当前文档的私有媒体目录，返回受管 doc-image locator。
+ * 拖拽、剪贴板文件粘贴与 HTML data:image 粘贴共用这一唯一 IPC 入口。
+ */
+export async function embedImageBytesForCurrentDocument(input: {
+  readonly bytes: ArrayBuffer;
+  readonly ext: string;
+  readonly fileName?: string;
+}): Promise<EmbedImageBytesResult | null> {
   const documentNodeId = await getCurrentDocumentNodeId();
   const mediaApi = requireImageEmbedApi();
   if (!documentNodeId || !mediaApi) {
     console.error('[ImageBlock] 无法嵌入图片：当前文档或 media API 不可用。');
-    return false;
+    return null;
   }
 
+  try {
+    const result = await mediaApi.embedImageBytes({
+      documentNodeId,
+      bytes: input.bytes,
+      ext: input.ext,
+      fileName: input.fileName,
+    });
+    if (!result.success || !result.locator) {
+      console.error('[ImageBlock] 嵌入图片失败:', result.error);
+      return null;
+    }
+    return {
+      locator: result.locator,
+      fileName: result.fileName || input.fileName || '',
+    };
+  } catch (error) {
+    console.error('[ImageBlock] 嵌入图片失败:', error);
+    return null;
+  }
+}
+
+export async function embedDroppedOrPastedImage(input: EmbedImageByFileInput): Promise<boolean> {
   const imageBlock = input.editorView.state.schema.nodes.imageBlock;
   if (!imageBlock) {
     console.error('[ImageBlock] 找不到 imageBlock 节点类型，无法插入图片。');
@@ -112,20 +147,16 @@ export async function embedDroppedOrPastedImage(input: EmbedImageByFileInput): P
 
   try {
     const bytes = await input.file.arrayBuffer();
-    const result = await mediaApi.embedImageBytes({
-      documentNodeId,
+    const embedded = await embedImageBytesForCurrentDocument({
       bytes,
       ext: getFileExtension(input.file),
       fileName: input.file.name,
     });
-    if (!result.success || !result.locator) {
-      console.error('[ImageBlock] 嵌入图片失败:', result.error);
-      return false;
-    }
+    if (!embedded) return false;
 
     const imageNode = imageBlock.create({
-      src: result.locator,
-      alt: result.fileName || input.file.name,
+      src: embedded.locator,
+      alt: embedded.fileName || input.file.name,
     });
     const transaction = input.createTransaction(input.editorView.state, imageNode, input.insertAt);
     input.editorView.dispatch(transaction);

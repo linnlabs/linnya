@@ -12,6 +12,7 @@ import { Plugin, PluginKey } from 'prosemirror-state';
 import { PasteRegistry } from './PasteRegistry';
 import { handleChartHtmlPaste } from './orchestration/handleChartHtmlPaste';
 import { handleInternalSlicePaste } from './orchestration/handleInternalSlicePaste';
+import { handlePastedHtmlDataImages } from '../../blocks/ImageBlock/orchestration/handlePastedHtmlDataImages';
 
 /**
  * 调试开关（运行时可打开，无需反复改代码）
@@ -87,6 +88,7 @@ export const ClipboardListener = Extension.create({
               // Linnya 内部复制的原样内容优先：外部用的 Markdown/HTML 已按对外规则改写过。
               if (handleInternalSlicePaste(view, event)) return true;
               if (handleChartHtmlPaste(view, event)) return true;
+              if (handlePastedHtmlDataImages(view, event)) return true;
 
               const debugEnabled = isClipboardDebugEnabled();
 
