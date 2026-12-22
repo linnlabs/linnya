@@ -6,7 +6,8 @@ import { createPinia, setActivePinia } from 'pinia';
 import { ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { embedImageBytesMock, pickAndEmbedImageMock } = vi.hoisted(() => ({
+const { activeDocument, embedImageBytesMock, pickAndEmbedImageMock } = vi.hoisted(() => ({
+  activeDocument: { currentFilePath: 'doc-paste-test' },
   embedImageBytesMock: vi.fn(),
   pickAndEmbedImageMock: vi.fn(),
 }));
@@ -17,7 +18,7 @@ vi.mock('@/shared/services/markdownService', () => ({
   parseMarkdownToBlocksByStreaming: vi.fn(),
 }));
 vi.mock('@/app/active-document', () => ({
-  useFileStore: () => ({ currentFilePath: 'doc-paste-test' }),
+  useFileStore: () => activeDocument,
 }));
 vi.mock('@tiptap/vue-3', async () => {
   const actual = await vi.importActual<typeof import('@tiptap/vue-3')>('@tiptap/vue-3');
@@ -123,6 +124,7 @@ function collectLinks(doc: ProseMirrorNode): Array<{ text: string; href: string 
 }
 
 beforeEach(() => {
+  activeDocument.currentFilePath = 'doc-paste-test';
   embedImageBytesMock.mockReset();
   pickAndEmbedImageMock.mockReset();
   embedImageBytesMock.mockResolvedValue({
@@ -287,6 +289,27 @@ describe('HTML 粘贴图片业务规则', () => {
     expect(collectNodes(editor2.state.doc, 'imageBlock')).toHaveLength(0);
   });
 
+  it('图片写入期间用户继续打字，图文仍粘到当前光标处；期间换了文档则不粘', async () => {
+    const pasteWhileEmbedding = async (during: (editor: Editor) => void) => {
+      let finishEmbedding: (result: unknown) => void = () => {};
+      embedImageBytesMock.mockReset().mockReturnValueOnce(new Promise(resolve => { finishEmbedding = resolve; }));
+      const editor = createTestEditor();
+      dispatchHtmlPaste(editor, `<p>粘贴的正文</p><img src="${TINY_PNG_DATA_URL}" alt="图">`);
+      await vi.waitFor(() => expect(embedImageBytesMock).toHaveBeenCalledTimes(1));
+      during(editor);
+      finishEmbedding({ success: true, locator: 'media://load/doc-image/embedded-test-png' });
+      return editor;
+    };
+
+    const typing = await pasteWhileEmbedding(editor => editor.commands.insertContent('刚打的字'));
+    await vi.waitFor(() => expect(collectNodes(typing.state.doc, 'imageBlock')).toHaveLength(1));
+    expect(typing.state.doc.textContent).toBe('刚打的字粘贴的正文');
+
+    const switched = await pasteWhileEmbedding(() => { activeDocument.currentFilePath = 'another-doc'; });
+    await new Promise(resolve => { setTimeout(resolve, 20); });
+    expect(switched.state.doc.textContent).toBe('');
+  });
+
   it('没有 src 或空 src 的图片不留空图片块：有说明留文字，无说明静默清理', () => {
     const editor = createTestEditor();
     dispatchHtmlPaste(editor, '<p>开始<img alt="缺地址说明"><img src="">结束</p>');
@@ -345,7 +368,7 @@ describe('HTML 粘贴图片业务规则', () => {
     const editor = createTestEditor();
     // Tiptap 3 的 onCreate（初始化 PasteRegistry 与注册 ImagePasteHandler）在下一宏任务触发。
     await vi.waitFor(() => {
-      expect(editor.storage.pasteRegistry).toBeDefined();
+      expect(editor.storage).toHaveProperty('pasteRegistry');
     });
     const rawBytes = new Uint8Array([137, 80, 78, 71]);
     const imageFile = new File([rawBytes], 'copied.png', { type: 'image/png' });
@@ -369,7 +392,7 @@ describe('HTML 粘贴图片业务规则', () => {
   it('剪贴板同时带图片文件和表格 HTML（如 Excel 复制）时，仍走表格粘贴而不误插图片', async () => {
     const editor = createTestEditor();
     await vi.waitFor(() => {
-      expect(editor.storage.pasteRegistry).toBeDefined();
+      expect(editor.storage).toHaveProperty('pasteRegistry');
     });
     const rawBytes = new Uint8Array([137, 80, 78, 71]);
     const imageFile = new File([rawBytes], 'sheet.png', { type: 'image/png' });

@@ -3,9 +3,9 @@ import { describeUnavailableMarkdownImage } from '@linnya/markdown-document-core
 import { remoteImageUrl } from '@/shared/utils/remoteImage';
 
 const MANAGED_IMAGE_SRC_RE = /^media:\/\/load\/(?:doc-image|asset-image)\/[A-Za-z0-9_-]+$/u;
-const MANAGED_IMAGE_CONTAINER_SELECTOR =
+export const MANAGED_IMAGE_CONTAINER_SELECTOR =
   'figure[data-type="image-block"], div[data-node-type="imageBlock"], div[data-type="image-block"]';
-const TABLE_CELL_SELECTOR = 'td, th, [data-type="tableCell"], [data-type="tableHeader"]';
+export const TABLE_CELL_SELECTOR = 'td, th, [data-type="tableCell"], [data-type="tableHeader"]';
 
 const EMBEDDABLE_DATA_IMAGE_MIME_TO_EXT: Readonly<Record<string, string>> = {
   'image/png': 'png',

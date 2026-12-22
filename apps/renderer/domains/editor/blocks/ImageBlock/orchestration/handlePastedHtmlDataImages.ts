@@ -1,5 +1,7 @@
 import type { EditorView } from '@tiptap/pm/view';
 import {
+  MANAGED_IMAGE_CONTAINER_SELECTOR,
+  TABLE_CELL_SELECTOR,
   buildEmbeddedImageFigureElement,
   extractConsumableFigureCaption,
   hasEmbeddableDataImagesOutsideTable,
@@ -7,11 +9,7 @@ import {
   parseEmbeddableDataImageUrl,
   parsePositiveImageDimension,
 } from '../functions/pastedHtmlImages';
-import { embedImageBytesForCurrentDocument } from './embedAndInsertImage';
-
-const TABLE_CELL_SELECTOR = 'td, th, [data-type="tableCell"], [data-type="tableHeader"]';
-const MANAGED_IMAGE_CONTAINER_SELECTOR =
-  'figure[data-type="image-block"], div[data-node-type="imageBlock"], div[data-type="image-block"]';
+import { embedImageBytesForCurrentDocument, getCurrentDocumentNodeId } from './embedAndInsertImage';
 
 function isSelectionInCodeOrTableCell(view: EditorView): boolean {
   const { $from } = view.state.selection;
@@ -37,9 +35,9 @@ export function handlePastedHtmlDataImages(
   if (!hasEmbeddableDataImagesOutsideTable(html)) return false;
 
   event.preventDefault();
-  const before = view.state.doc;
 
   void (async () => {
+    const documentNodeId = await getCurrentDocumentNodeId();
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const candidates = Array.from(doc.body.querySelectorAll('img'));
 
@@ -80,8 +78,9 @@ export function handlePastedHtmlDataImages(
       }
     }
 
-    // 异步嵌入期间如果文档已经变更或编辑器销毁，不覆盖最新内容。
-    if (view.isDestroyed || view.state.doc !== before) return;
+    // 图片写入期间用户可能还在打字，内容照样粘到现在的光标处，否则整段粘贴会悄悄消失。
+    // 只有已经换了文档才放弃：图片属于原来那篇，粘过去就串了。
+    if (view.isDestroyed || await getCurrentDocumentNodeId() !== documentNodeId) return;
     view.pasteHTML(doc.body.innerHTML);
   })().catch(error => {
     console.error('[ImageHtmlPaste] 粘贴 data:image 嵌入失败，文档未改动', error);

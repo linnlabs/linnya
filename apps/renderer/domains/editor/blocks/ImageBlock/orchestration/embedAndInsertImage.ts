@@ -34,7 +34,7 @@ interface EmbedImageByFileInput {
   readonly createTransaction: (state: EmbedImageByFileInput['editorView']['state'], imageNode: unknown, pos: number) => unknown;
 }
 
-async function getCurrentDocumentNodeId(): Promise<string | null> {
+export async function getCurrentDocumentNodeId(): Promise<string | null> {
   const { useFileStore } = await import('@/app/active-document');
   const documentNodeId = useFileStore().currentFilePath;
   return typeof documentNodeId === 'string' && documentNodeId.trim().length > 0
