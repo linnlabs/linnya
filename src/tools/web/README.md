@@ -18,6 +18,8 @@ Electron 隐藏渲染窗的生命周期与网络准入见[本地网页渲染](..
 - **统一证据接入**：`web_search` / 网页读取成功时都通过 `WebEvidenceWriter` 窄 port 交付 Web 自有 capture DTO；Host 组合层映射为 Evidence command。同 URL 从搜索摘要升级为页面正文后，Resolver 优先回放完整正文。
 - **开发 CLI**：可通过临时开关调用同一搜索/读取工具，默认关闭。开关和普通搜索限制归 Conversation Control，不进入 Web 实现；使用说明见 [CLI 工具入口](../../../apps/linnya-cli/README.md#31-调用工具)。
 
+网页解析使用既有异步调用边界按需加载。注册工具时不初始化 HTML 与 DOM 解析链，HTTP 和渲染结果在进入正文抽取时共用同一模块。图片许可文本、DuckDuckGo 页面和 XLSX 内容类型声明在各自首次处理时加载 Cheerio。模块实例由运行时复用，不在会话内另存解析器或文档。
+
 ### 1.2 本阶段不做什么（与深度 KB 检索解耦）
 
 - **不把 Web 混入知识库 `deep_search` Agent**：知识库组装强依赖 KB SoT（`docId/blockId`），Web 使用独立的网页组装合同。
