@@ -1,5 +1,5 @@
-import type { BaseRowBacklink, BaseWindowRow } from '@plugin/base/shared';
-import type { BaseGridColumn } from '../../grid';
+import type { BaseRowBacklink, BaseRowHistory, BaseWindowRow } from '@plugin/base/shared';
+import type { BaseGridColumn, BaseGridTaskNoteEntry } from '../../grid';
 
 export interface BaseRecordDetailFieldEntry {
   readonly column: BaseGridColumn;
@@ -40,11 +40,35 @@ export interface BaseRecordDetailNavigationState {
   readonly canNext: boolean;
 }
 
+/** 一项附属内容的读取结果。读取失败不影响记录本身，原因留给对应分区显示。 */
+export type RecordCompanionRead<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: unknown };
+
+/**
+ * 跟着记录走的附属内容：和记录一起读、同一帧换上。
+ * 各分区自己在切行时清空再读，会先空一帧、再露出上一条的内容。数据源不支持的项为 null。
+ */
+export interface BaseRecordDetailCompanions {
+  readonly history: RecordCompanionRead<BaseRowHistory> | null;
+  readonly backlinks: RecordCompanionRead<readonly BaseRowBacklink[]> | null;
+  readonly taskNotes: RecordCompanionRead<readonly BaseGridTaskNoteEntry[]> | null;
+}
+
 export interface BaseRecordDetailLoadResult {
   readonly rowId: string;
   readonly row: BaseWindowRow | null;
   readonly nav: BaseRecordDetailNavigationState;
   readonly notFound: boolean;
+  readonly companions: BaseRecordDetailCompanions;
+}
+
+/** 面板正在显示的那次读取：属于哪条记录、当时的版本，以及随它一起读到的附属内容。 */
+export interface BaseRecordDetailSnapshot {
+  readonly containerId: string;
+  readonly rowId: string;
+  readonly version: number;
+  readonly companions: BaseRecordDetailCompanions;
 }
 
 /**

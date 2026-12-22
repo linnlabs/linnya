@@ -34,12 +34,15 @@ import type {
   BaseRecordDetailLoadResult,
   BaseRecordDetailNavigationState,
   BaseRecordDetailPreload,
+  BaseRecordDetailSnapshot,
+  RecordCompanionRead,
 } from '../definitions/recordDetailTypes';
 import {
   mergeAllDetailColumns,
   resolveBacklinkFieldLabel,
   splitDetailTitleAndFields,
 } from '../functions/recordDetailFields';
+import { readRecordCompanions, settleCompanionRead } from './readRecordCompanions';
 import { readRecordDetail } from './readRecordDetail';
 
 const MAX_BACKLINK_TITLE_RESOLVES = 24;
@@ -73,6 +76,8 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
   const allColumnIds = computed(() => allFieldEntries.value.map(entry => entry.column.id));
 
   const record = shallowRef<BaseWindowRow | null>(null);
+  // 与 record 同时换；record 会被就地编辑更新，它保留读取当时的版本，附属内容据此判断是否要重读。
+  const snapshot = shallowRef<BaseRecordDetailSnapshot | null>(null);
   const loading = shallowRef(false);
   const isStale = shallowRef(false);
   const loadError = shallowRef<string | null>(null);
@@ -87,7 +92,6 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
   const navResolved = shallowRef(false);
 
   const backlinks = shallowRef<readonly BaseRecordDetailBacklinkItem[]>([]);
-  const backlinksLoading = shallowRef(false);
   const backlinksError = shallowRef<string | null>(null);
   const backlinksAvailable = computed(() => Boolean(options.table.value.source.readBacklinks));
 
@@ -95,11 +99,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
   let backlinksGeneration = 0;
   let pendingRefresh = false;
   let lastConsumedPreloadToken: number | null = null;
-  let preloadedSwitch: {
-    readonly row: BaseWindowRow;
-    readonly index: number;
-    readonly total: number;
-  } | null = null;
+  let preloadedSwitch: BaseRecordDetailLoadResult | null = null;
 
   const sourceRef = computed(() => options.table.value.source);
   const containerIdRef = computed(() => options.table.value.containerId);
@@ -253,53 +253,60 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     }
   }
 
-  async function loadBacklinks(targetRowId: string): Promise<void> {
-    const fn = options.table.value.source.readBacklinks;
+  async function showBacklinks(
+    read: RecordCompanionRead<readonly BaseRowBacklink[]> | null
+  ): Promise<void> {
     const myGen = ++backlinksGeneration;
-    backlinksError.value = null;
-    if (!fn) {
+    if (!read?.ok) {
       backlinks.value = [];
-      backlinksLoading.value = false;
+      backlinksError.value = read
+        ? formatRecordDetailMessage(options.translate.value, 'base.detail.backlinksLoadFailed', {
+            reason: errorToString(read.error),
+          })
+        : null;
       return;
     }
-    backlinksLoading.value = true;
-    try {
-      const raw = await fn(options.table.value.containerId, targetRowId);
-      if (myGen !== backlinksGeneration) return;
-      const seen = new Set<string>();
-      const deduped = raw.filter(item => {
-        const key = `${item.id}:${item.fieldId}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-      const resolved = await Promise.all(
-        deduped.map((item, idx) => resolveBacklinkItem(item, idx))
-      );
-      if (myGen !== backlinksGeneration) return;
-      backlinks.value = resolved;
-    } catch (error) {
-      if (myGen !== backlinksGeneration) return;
-      backlinks.value = [];
-      backlinksError.value = formatRecordDetailMessage(
-        options.translate.value,
-        'base.detail.backlinksLoadFailed',
-        { reason: errorToString(error) }
-      );
-    } finally {
-      if (myGen === backlinksGeneration) backlinksLoading.value = false;
-    }
+    const seen = new Set<string>();
+    const deduped = read.value.filter(item => {
+      const key = `${item.id}:${item.fieldId}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    const resolved = await Promise.all(deduped.map((item, idx) => resolveBacklinkItem(item, idx)));
+    if (myGen !== backlinksGeneration) return;
+    backlinks.value = resolved;
+    backlinksError.value = null;
+  }
+
+  /** 别的行改了关系：只重读当前记录的被引用，读完再替换。 */
+  async function refreshBacklinks(): Promise<void> {
+    const read = options.table.value.source.readBacklinks;
+    const shown = snapshot.value;
+    if (!read || !shown) return;
+    const outcome = await settleCompanionRead(read(shown.containerId, shown.rowId));
+    if (snapshot.value === shown) await showBacklinks(outcome);
   }
 
   function applyLoadedResult(result: BaseRecordDetailLoadResult): void {
     if (result.notFound || !result.row) {
       record.value = null;
+      snapshot.value = null;
       notFound.value = true;
       nav.value = result.nav;
       navResolved.value = false;
       return;
     }
+    // 换到另一条时，上一条的被引用不能留在新记录下面；同一条重读则保留到新结果到达。
+    if (snapshot.value?.rowId !== result.rowId) backlinks.value = [];
     record.value = result.row;
+    snapshot.value = {
+      containerId: options.table.value.containerId,
+      rowId: result.rowId,
+      version: result.row.version,
+      companions: result.companions,
+    };
+    void showBacklinks(result.companions.backlinks);
     notFound.value = false;
     nav.value = result.nav;
     navResolved.value = true;
@@ -319,20 +326,12 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     loadError.value = null;
     notFound.value = false;
 
-    if (preloadedSwitch && preloadedSwitch.row.rowId === targetRowId) {
+    if (preloadedSwitch && preloadedSwitch.rowId === targetRowId) {
       const cached = preloadedSwitch;
       preloadedSwitch = null;
-      record.value = cached.row;
-      nav.value = {
-        index: cached.index,
-        total: cached.total,
-        canPrev: cached.index > 0,
-        canNext: cached.index + 1 < cached.total,
-      };
-      navResolved.value = true;
+      applyLoadedResult(cached);
       loading.value = false;
       isStale.value = false;
-      void loadBacklinks(targetRowId);
       return;
     }
 
@@ -347,11 +346,11 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
         applyLoadedResult(externalPreload.result);
         loading.value = false;
         isStale.value = false;
-        void loadBacklinks(targetRowId);
         return;
       }
       if (externalPreload.kind === 'error') {
         record.value = null;
+        snapshot.value = null;
         notFound.value = false;
         nav.value = { index: null, total: 0, canPrev: false, canNext: false };
         applyLoadFailure(externalPreload.error);
@@ -367,7 +366,6 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
         const result = await externalPreload.promise;
         if (myGen !== loadGeneration || !result) return;
         applyLoadedResult(result);
-        void loadBacklinks(targetRowId);
       } catch (error) {
         if (myGen !== loadGeneration) return;
         applyLoadFailure(error);
@@ -394,7 +392,6 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
       });
       if (myGen !== loadGeneration || !result) return;
       applyLoadedResult(result);
-      void loadBacklinks(targetRowId);
     } catch (error) {
       if (myGen !== loadGeneration) return;
       applyLoadFailure(error);
@@ -421,8 +418,20 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
       });
       const nextRow = win.rows[0];
       if (!nextRow) return false;
+      const companions = await readRecordCompanions(options.table.value, nextRow.rowId);
       editController.cancelEdit();
-      preloadedSwitch = { row: nextRow, index: nextIdx, total: current.total };
+      preloadedSwitch = {
+        rowId: nextRow.rowId,
+        row: nextRow,
+        nav: {
+          index: nextIdx,
+          total: current.total,
+          canPrev: nextIdx > 0,
+          canNext: nextIdx + 1 < current.total,
+        },
+        notFound: false,
+        companions,
+      };
       const sameRow = nextRow.rowId === options.rowId.value;
       options.onSelectRow(nextRow.rowId);
       if (sameRow && preloadedSwitch) {
@@ -435,7 +444,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     }
   }
 
-  const reloadFrame = useFrameBatch(() => { if (options.rowId.value) void loadBacklinks(options.rowId.value); });
+  const reloadFrame = useFrameBatch(() => void refreshBacklinks());
 
   function handleRowChange(change: BaseRowChange): void {
     const activeId = options.rowId.value;
@@ -488,6 +497,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
         loadGeneration += 1;
         backlinksGeneration += 1;
         record.value = null;
+        snapshot.value = null;
         backlinks.value = [];
         loadError.value = null;
         notFound.value = false;
@@ -526,6 +536,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     titleEntry: computed(() => splitFields.value.titleEntry),
     fieldEntries: computed(() => splitFields.value.fieldEntries),
     record,
+    snapshot,
     loading,
     isStale,
     loadError,
@@ -533,7 +544,6 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     nav,
     navResolved,
     backlinks,
-    backlinksLoading,
     backlinksError,
     backlinksAvailable,
     editController,

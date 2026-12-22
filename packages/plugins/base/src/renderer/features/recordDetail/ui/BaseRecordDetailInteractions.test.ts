@@ -443,6 +443,90 @@ describe('记录详情面板交互', () => {
     });
   });
 
+  it('换到另一条：不论哪一项先读完，标题、被引用和改动记录都一起换，中途不空也不混', async () => {
+    const historyOf = (rowId: string): BaseRowHistory => ({
+      projectId: 'p1',
+      truncated: false,
+      entries: [
+        {
+          entryId: 1,
+          at: Date.now(),
+          action: 'create',
+          actor: { kind: 'agent', name: `${rowId} 的作者`, conversationId: null },
+          columnIds: [],
+          changes: [],
+        },
+      ],
+    });
+    const { source } = createSource({ rows: MULTI_ROWS });
+    // 每一项读取都由用例放行，逐一排出“谁先到”的次序。
+    const gates = new Map<string, () => void>();
+    let gated = false;
+    const pass = (name: string) =>
+      gated ? new Promise<void>(resolve => gates.set(name, resolve)) : Promise.resolve();
+    const controlled: BaseRowWindowSource = {
+      ...source,
+      async readWindow(input) {
+        await pass('record');
+        return source.readWindow(input);
+      },
+      async readHistory(_containerId, rowId) {
+        await pass('history');
+        return historyOf(rowId);
+      },
+      async readBacklinks(_containerId, rowId) {
+        await pass('backlinks');
+        return [
+          {
+            id: `from_${rowId}`,
+            fieldId: 'c_rel',
+            source: {
+              projectId: 'p1',
+              containerId: 'other',
+              rowId: `from_${rowId}`,
+              tableName: '来源表',
+              rowTitle: `引用 ${rowId}`,
+              staleSince: null,
+            },
+          },
+        ];
+      },
+    };
+    const { host, openRowId } = await mountPanel({
+      table: tableFor(controlled, MULTI_COLUMNS),
+      columns: MULTI_COLUMNS,
+    });
+    const shown = () =>
+      [
+        host.querySelector('[data-detail-title="true"]')?.textContent?.trim(),
+        host.querySelector('[data-detail-section="backlinks"]')?.textContent?.match(/引用 r\d/)?.[0],
+        host.querySelector('[data-detail-section="history"]')?.textContent?.match(/r\d 的作者/)?.[0],
+      ].join(' / ');
+    const pages: Record<string, string> = {
+      r0: '章节审校 / 引用 r0 / r0 的作者',
+      r1: '下游任务 / 引用 r1 / r1 的作者',
+    };
+    await vi.waitFor(() => expect(shown()).toBe(pages.r0));
+
+    gated = true;
+    for (const [from, to, order] of [
+      ['r0', 'r1', ['record', 'backlinks', 'history']],
+      ['r1', 'r0', ['history', 'backlinks', 'record']],
+    ] as const) {
+      gates.clear();
+      openRowId.value = to;
+      await vi.waitFor(() => expect(gates.size).toBe(3));
+      expect(shown()).toBe(pages[from]);
+      for (const name of order.slice(0, 2)) {
+        gates.get(name)?.();
+        await new Promise(resolve => globalThis.setTimeout(resolve, 5));
+        expect(shown()).toBe(pages[from]);
+      }
+      gates.get(order[2])?.();
+      await vi.waitFor(() => expect(shown()).toBe(pages[to]));
+    }
+  });
+
   it('只有标题列的表：字段区说明下一步并提供“新建列”，只读来源只给说明', async () => {
     const titleOnly: readonly BaseGridColumn[] = [{ id: 'c0', label: '名称', type: 'text', width: 180 }];
     const rows: readonly BaseWindowRow[] = [{ rowId: 'r0', version: 1, cells: { c0: '第一条' } }];

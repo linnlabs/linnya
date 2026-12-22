@@ -69,6 +69,7 @@ import {
 } from '../functions/recordDetailFields';
 import type { RecordHistoryChangeView } from '../functions/recordHistoryView';
 import { useRecordDetail } from '../orchestration/useRecordDetail';
+import { useRecordCompanion } from '../orchestration/useRecordCompanion';
 import { useRecordHistory } from '../orchestration/useRecordHistory';
 import { useRecordDetailWidth } from '../orchestration/useRecordDetailWidth';
 import BaseRecordDetailFieldRow from './BaseRecordDetailFieldRow.vue';
@@ -173,10 +174,11 @@ const detail = useRecordDetail({
   onSelectRow: nextRowId => emit('selectRow', nextRowId),
 });
 
+const recordVersion = computed(() => detail.record.value?.version ?? null);
 const history = useRecordHistory({
   table: computed(() => props.table),
-  rowId: computed(() => props.rowId),
-  version: computed(() => detail.record.value?.version ?? null),
+  snapshot: detail.snapshot,
+  version: recordVersion,
   columns: computed(() => detail.allFieldEntries.value.map(entry => entry.column)),
   canEdit: column =>
     !column.readonly && resolveCellEditorRegistration(props.editorRegistry, column.type).editable,
@@ -202,44 +204,16 @@ const tasks = useGridTasks({
 
 const taskRowState = computed(() => tasks.getRowState(detail.record.value ?? undefined));
 
-// 端口既可在 getRowState 内联交付 notes，也可通过 readNotes 按行按需异步加载历史意见与交付说明。
-const asyncTaskNotes = shallowRef<readonly BaseGridTaskNoteEntry[] | null>(null);
-let taskNotesLoadGen = 0;
-
-async function refreshTaskNotes(): Promise<void> {
-  const port = props.table.tasks;
-  const rec = detail.record.value;
-  if (!port?.readNotes || !rec) {
-    asyncTaskNotes.value = null;
-    return;
-  }
-  const gen = ++taskNotesLoadGen;
-  try {
-    const entries = await port.readNotes(props.table.containerId, rec.rowId);
-    if (gen !== taskNotesLoadGen) return;
-    asyncTaskNotes.value = entries;
-  } catch {
-    if (gen === taskNotesLoadGen) {
-      asyncTaskNotes.value = null;
-    }
-  }
-}
-
-watch(
-  () => [
-    props.table.tasks,
-    props.table.containerId,
-    detail.record.value?.rowId,
-    detail.record.value?.version,
-  ],
-  () => {
-    void refreshTaskNotes();
-  },
-  { immediate: true }
-);
+// 端口既可在 getRowState 内联交付 notes，也可通过 readNotes 按行读取历史意见与交付说明；读取失败时退回内联的那份。
+const portNotes = useRecordCompanion({
+  snapshot: detail.snapshot,
+  version: recordVersion,
+  fromSnapshot: snapshot => snapshot.companions.taskNotes,
+  reader: () => props.table.tasks?.readNotes,
+});
 
 const taskNotes = computed<readonly BaseGridTaskNoteEntry[]>(
-  () => asyncTaskNotes.value ?? taskRowState.value?.notes ?? []
+  () => (portNotes.outcome.value?.ok ? portNotes.outcome.value.value : taskRowState.value?.notes) ?? []
 );
 
 function handleDetailApprove(): void {
@@ -264,7 +238,7 @@ async function handleDetailSubmitApprove(note: string): Promise<boolean> {
   const rec = detail.record.value;
   if (!rec) return false;
   const ok = await tasks.executeTaskAction(rec, 'approve', note);
-  if (ok && note) void refreshTaskNotes();
+  if (ok && note) void portNotes.refresh();
   return ok;
 }
 
@@ -273,7 +247,7 @@ async function handleDetailSubmitReturn(note: string): Promise<boolean> {
   if (!rec) return false;
   const ok = await tasks.executeTaskAction(rec, 'return', note);
   if (ok) {
-    void refreshTaskNotes();
+    void portNotes.refresh();
   }
   return ok;
 }
@@ -1170,7 +1144,7 @@ useEscapeLayer({
 
         <BaseRecordDetailBacklinks
           v-if="showBacklinks"
-          :key="rowId ?? ''"
+          :key="detail.record.value.rowId"
           :items="detail.backlinks.value"
           :error="detail.backlinksError.value"
           :translate="translate"
@@ -1178,7 +1152,7 @@ useEscapeLayer({
         />
 
         <BaseRecordDetailHistory
-          v-if="history.available.value && (history.entries.value.length > 0 || history.error.value)"
+          v-if="history.entries.value.length > 0 || history.error.value"
           :entries="history.entries.value"
           :truncated="history.truncated.value"
           :error="history.error.value"

@@ -11,9 +11,11 @@
 | [`functions/detailWidth.ts`](./functions/detailWidth.ts) | 详情栏宽度范围、拖动后的宽度、本机存值解析，以及并排 / 浮起判断 |
 | [`functions/recordDetailFields.ts`](./functions/recordDetailFields.ts) | 合并可见列与隐藏列（去重）、按记录标题规则拆分顶部标题列与正文列、解析反查字段名；空值与通栏判断、位置行文案选择、“被引用”分区出现条件、详情 `Esc` 是否该关面板 |
 | [`functions/recordHistoryView.ts`](./functions/recordHistoryView.ts) | 把 `source.readHistory` 的账目换成详情栏条目：执行者名称、时间、整行动作说明、按当前表头的列名，以及哪些旧值可以恢复 |
-| [`orchestration/useRecordHistory.ts`](./orchestration/useRecordHistory.ts) | 切行或行版本变化时重读改动记录，丢弃过期回包 |
+| [`orchestration/useRecordHistory.ts`](./orchestration/useRecordHistory.ts) | 把随记录读到的改动记录换算成详情栏条目 |
+| [`orchestration/readRecordCompanions.ts`](./orchestration/readRecordCompanions.ts) | 同时读取一条记录的附属内容：改动记录、被引用、任务说明；某一项失败只影响自己的分区 |
+| [`orchestration/useRecordCompanion.ts`](./orchestration/useRecordCompanion.ts) | 一项附属内容的显示值：跟着记录快照整体换，同一条记录自己又变了才单独重读，读完再替换 |
 | [`orchestration/useRecordDetailWidth.ts`](./orchestration/useRecordDetailWidth.ts) | 左缘把手的拖动与键盘调宽、松手后存到本机、观察所在横向区宽度决定是否浮起 |
-| [`orchestration/readRecordDetail.ts`](./orchestration/readRecordDetail.ts) | 定位、计数并读取单条记录（含全部可见与隐藏列及按容器全表回读的兜底），供面板刷新与打开前预读共用 |
+| [`orchestration/readRecordDetail.ts`](./orchestration/readRecordDetail.ts) | 定位、计数并读取单条记录（含全部可见与隐藏列及按容器全表回读的兜底），连同附属内容一起交出，供面板刷新与打开前预读共用 |
 | [`orchestration/useRecordDetailOpen.ts`](./orchestration/useRecordDetailOpen.ts) | 打开详情前的预读、慢读兜底（超过 150ms 移交在途读取并显示读取态）、代次防竞态与同一行去重 / 跨分组重定位 |
 | [`orchestration/useRecordDetail.ts`](./orchestration/useRecordDetail.ts) | 接纳预读结果或实时读取当前记录全部列（含隐藏列）、按当前视图顺序切换上下条、经 `source.readBacklinks` 读取被引用列表，以及复用网格 `useGridEditController` 执行就地编辑与版本冲突处理 |
 | [`ui/BaseRecordDetailPanel.vue`](./ui/BaseRecordDetailPanel.vue) | 基于 `@linnya/renderer-ui` `DETAIL_PANE_CLASSES` 的详情栏根组件：标题原位编辑、头部导航与“更多”、字段区、被引用分区、字段浮层 |
@@ -36,3 +38,4 @@
 7. **“更多”与网格行菜单同源**：复制、在下方新建、移入回收站由持有网格的一方通过 `runRecordAction` 执行，复制或新建出来的记录直接在详情里打开。看板与画廊目前没有这组记录动作，详情里也就不显示“更多”。
 8. **可调栏宽、窄区浮起、放大盖住表格区**：详情栏初始宽 380px，查看者拖动左缘把手（或聚焦后用方向键、Home / End）在 320～720px 间调整，双击回到 380；宽度是每位查看者的阅读偏好，记在本机存储、所有表共用，不进表格布局，换宽度不影响协作者。详情所在横向区放不下“网格最窄可用宽 536 + 详情栏宽”时详情浮在表格上方并带左侧阴影，表格保持原宽不被挤压，否则两者并排；判断由 `useRecordDetailWidth` 观察区宽做出（栏宽可变，固定断点的容器查询不再适用）。536 = 行号列 52 + 标题列与两列默认宽各 140 = 420 + 尾部新建列 44 + 20 竖滚动条与余量，栏宽 380 时临界点仍是 916：实测区宽 916 时网格 536、三列完整可见无横向溢出，915 时详情浮起，侧栏开合跨过临界点时不会短暂把三列表挤出横向滚动条。侧栏形态标题行固定，只有正文滚动。放大查看铺满整个表格区（含视图工具条），定位容器由调用方提供，此时不显示调宽把手。
 9. **改动记录与恢复**：详情底部的“改动记录”一次读最近 50 条，不分页；Host 每行只留最近 50 版快照，读满时末尾说明更早的已不在这里。列名按当前表头显示，已删除的列不再列出。旧值在后端按列的当前定义换成显示文字，选项被删或列改过类型后旧值已不合定义时写“已不适用的旧值”，不给恢复。“恢复这个值”与手动改这一格走同一条写入：用当前版本写回旧值、记一步撤销、冲突时在字段上提示，写成后行版本变化，记录重读，恢复本身成为最新一条。勾选列只能切换，当前值已等于旧值时不写。
+10. **换记录时整页一起换**：点另一条记录后，面板先保留上一条的全部内容，等新记录和它的附属内容（改动记录、被引用、任务说明）都读到，再在同一帧换上，超过 300ms 才把旧内容变淡。分区不自己监听 `rowId` 清空或重读，否则会先空一帧，或在新标题下短暂露出上一条的内容。新增跟着记录走的分区时，读取加进 `readRecordCompanions`，显示用 `useRecordCompanion`。
