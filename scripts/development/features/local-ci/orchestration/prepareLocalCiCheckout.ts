@@ -54,6 +54,11 @@ function isOrphaned(container: string, now: number): boolean {
 }
 
 function removeCheckout(repositoryRoot: string, root: string): void {
+  // 正式构建会把命令编译缓存设成只读目录，里面的文件因此删不掉。git 删到一半失败时仍会把检出除名，
+  // 以后按名单回收也找不到它，所以先恢复目录的写权限。
+  execFileSync('find', [
+    root, '-name', 'node_modules', '-prune', '-o', '-type', 'd', '!', '-perm', '-200', '-exec', 'chmod', 'u+w', '{}', '+',
+  ]);
   execFileSync('git', ['worktree', 'remove', '--force', root], { cwd: repositoryRoot, stdio: 'ignore' });
   // mkdtemp 建的外层目录只装这一个检出，一并回收。
   rmSync(path.dirname(root), { recursive: true, force: true });

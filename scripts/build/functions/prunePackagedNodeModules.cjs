@@ -15,16 +15,6 @@ const LAZY_JIEBA_DICT_LOADER = [
   '',
 ].join('\n');
 
-/**
- * Linnkit 加载时就引用 tiktoken/lite，首次计数再读取 Host 所用编码的 JSON 词表。
- * 主入口的 WASM 内嵌全部词表，随包代码不加载它。Host 换用其他编码时要同步修改这里。
- */
-const TIKTOKEN_RUNTIME_FILES = Object.freeze({
-  '.': ['package.json', 'README.md'],
-  lite: ['tiktoken.cjs', 'tiktoken_bg.cjs', 'tiktoken_bg.wasm'],
-  encoders: ['cl100k_base.json'],
-});
-
 function measureTreeBytes(targetPath) {
   if (!fs.existsSync(targetPath)) return { bytes: 0, files: 0 };
   const stat = fs.lstatSync(targetPath);
@@ -103,14 +93,7 @@ function prunePackagedNodeModules({ projectDirectory, opusTargetPrebuildDirName 
     removedFiles += delta.files;
   };
 
-  // 1. tiktoken：只留 lite 入口与所用词表，移除主入口、其余编码、ESM 变体和类型声明。
-  const tiktokenRoot = path.join(nodeModulesRoot, 'tiktoken');
-  for (const [directory, runtimeFiles] of Object.entries(TIKTOKEN_RUNTIME_FILES)) {
-    accumulate(pruneFilesMatching(path.join(tiktokenRoot, directory), name => !runtimeFiles.includes(name)));
-    for (const name of runtimeFiles) assertNonEmptyFile(tiktokenRoot, path.join(directory, name), 'tiktoken');
-  }
-
-  // 2. better-sqlite3：运行时只需 lib/ 与已收窄的 prebuilds/，移除 sqlite3.c 等编译源码。
+  // 1. better-sqlite3：运行时只需 lib/ 与已收窄的 prebuilds/，移除 sqlite3.c 等编译源码。
   const betterSqliteRoot = path.join(nodeModulesRoot, 'better-sqlite3');
   assertNonEmptyFile(betterSqliteRoot, 'package.json', 'better-sqlite3');
   for (const rel of ['deps', 'src', 'build', 'binding.gyp']) {
@@ -121,7 +104,7 @@ function prunePackagedNodeModules({ projectDirectory, opusTargetPrebuildDirName 
   }
   assertDirectory(betterSqliteRoot, 'prebuilds', 'better-sqlite3');
 
-  // 3. @discordjs/opus：移除 libopus C 源码与非目标 ABI 预编译目录。
+  // 2. @discordjs/opus：移除 libopus C 源码与非目标 ABI 预编译目录。
   const opusRoot = path.join(nodeModulesRoot, '@discordjs', 'opus');
   assertNonEmptyFile(opusRoot, 'package.json', '@discordjs/opus');
   for (const rel of [
@@ -158,7 +141,7 @@ function prunePackagedNodeModules({ projectDirectory, opusTargetPrebuildDirName 
     assertNonEmptyFile(opusRoot, required, '@discordjs/opus');
   }
 
-  // 4. pdfjs-dist：Host 与插件统一只走 legacy/build/pdf.mjs + 随包字体/CMap/ICC/WASM。
+  // 3. pdfjs-dist：Host 与插件统一只走 legacy/build/pdf.mjs + 随包字体/CMap/ICC/WASM。
   const pdfJsRoot = path.join(nodeModulesRoot, 'pdfjs-dist');
   assertNonEmptyFile(pdfJsRoot, 'package.json', 'pdfjs-dist');
   for (const rel of [
@@ -196,7 +179,7 @@ function prunePackagedNodeModules({ projectDirectory, opusTargetPrebuildDirName 
     assertDirectory(pdfJsRoot, requiredDir, 'pdfjs-dist');
   }
 
-  // 5. @node-rs/jieba：分词只用 dict.txt；将 idf 改为惰性 getter 并移除未使用的 idf.txt。
+  // 4. @node-rs/jieba：分词只用 dict.txt；将 idf 改为惰性 getter 并移除未使用的 idf.txt。
   const jiebaRoot = path.join(nodeModulesRoot, '@node-rs', 'jieba');
   assertNonEmptyFile(jiebaRoot, 'package.json', '@node-rs/jieba');
   assertNonEmptyFile(jiebaRoot, 'dict.txt', '@node-rs/jieba');
@@ -208,7 +191,7 @@ function prunePackagedNodeModules({ projectDirectory, opusTargetPrebuildDirName 
     assertNonEmptyFile(jiebaRoot, required, '@node-rs/jieba');
   }
 
-  // 6. fontkit：保留 Node CJS/ESM 双入口，移除源码与浏览器专用 bundle。
+  // 5. fontkit：保留 Node CJS/ESM 双入口，移除源码与浏览器专用 bundle。
   const fontkitRoot = path.join(nodeModulesRoot, 'fontkit');
   assertNonEmptyFile(fontkitRoot, 'package.json', 'fontkit');
   for (const rel of ['src', 'dist/browser.cjs', 'dist/browser-module.mjs']) {

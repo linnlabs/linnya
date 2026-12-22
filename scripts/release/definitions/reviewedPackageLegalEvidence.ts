@@ -184,22 +184,6 @@ export const REVIEWED_PACKAGE_LEGAL_EVIDENCE = [
     },
   },
   {
-    appliesTo: ['tiktoken@1.0.22'],
-    contentSha256: '418cb499b436128d653d79941333a5437b7be2ea9213dcc2f04d15d5d2c51d86',
-    evidencePath: `${EVIDENCE_ROOT}/tiktoken-1.0.22-LICENSE`,
-    kind: 'license',
-    reason: '使用 npm gitHead 对应仓库许可证',
-    selectedLicense: 'MIT',
-    source: {
-      kind: 'upstream-git-file',
-      repository: 'https://github.com/dqbd/tiktoken',
-      revision: '4c8b748e07992c00386f3180af5c574b27b65139',
-      repositoryPath: 'LICENSE',
-      documentSha256: '418cb499b436128d653d79941333a5437b7be2ea9213dcc2f04d15d5d2c51d86',
-      url: 'https://github.com/dqbd/tiktoken/blob/4c8b748e07992c00386f3180af5c574b27b65139/LICENSE',
-    },
-  },
-  {
     appliesTo: ['tr46@0.0.3'],
     contentSha256: '499d6d466d064e0460427967a344e2a32fcb86ea8c6cd1a285ec4f1fa03fba67',
     evidencePath: `${EVIDENCE_ROOT}/tr46-0.0.3-LICENSE.md`,
