@@ -84,6 +84,11 @@
   box-shadow: var(--shadow-lg);
 }
 
+/* 有审阅条时，浮动详情底边让到审阅条上方（由所在表格区按视图底部布局给出高度），并排与放大模式不受影响。 */
+.base-record-detail--floating:not(.base-record-detail--expanded) {
+  margin-bottom: var(--base-detail-floating-bottom-inset, 0px);
+}
+
 /* 左缘调宽把手：贴着面板分隔线，悬停、键盘聚焦或拖动中显示一条主题色竖线。 */
 .base-record-detail__resize-handle {
   position: absolute;
