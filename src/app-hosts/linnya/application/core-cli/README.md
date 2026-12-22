@@ -110,7 +110,7 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 - `linnya comments list <workspace:/path> [--resolved | --all] [--json]`：默认只列未解决；`--resolved` 只列已解决，`--all` 列全部。紧凑文本每条一段，写编号、位置、指不指得到（内容已删除或原文已改动时写明）、作者、时间、正文和回复数；正文缩进两格，里面有空行也看得出哪里是下一条。`--json` 输出合同里的讨论数据。超过输出预算时截断并写明还有几条未显示。
 - `linnya comments show <workspace:/path> <comment-id> [--json]`：显示一条讨论的正文和全部回复；编号可以是讨论编号或其中一条回复的编号。
 - `linnya comments reply <workspace:/path> <comment-id> --text <text>`：回复一条讨论。`--text` 支持多行；长文字可写进当前会话目录的 UTF-8 文件，用 `--text-file <path>` 传入。
-- `linnya comments add <workspace:/path> --at <part> [--quote <text>] --text <text>`：新增讨论。`--at` 在 Markdown 用 `read_file` 显示的块短编号（如 `#aZ3kP9`）或完整块编号，其他类型用该类型自己的编号。`--quote` 只评论这一部分里的几个字：在那一块的文字里找唯一一处并记下定位；找不到报 `quote_not_found`，出现多次时报错写明几处并提示把原文写长一点。文字口径与评论定位共用同一份块文字。
+- `linnya comments add <workspace:/path> --at <part> [--quote <text>] --text <text>`：新增讨论。`--at` 在 Markdown 用 `read_file` 显示的块短编号（如 `#aZ3kP9`）或完整块编号，其他类型用该类型自己的编号。`--quote` 只评论这一部分里的几个字：可以照抄 `read_file` 里看到的 Markdown 写法（如 `**重点**`、行内代码），先按原样在那一块的文字里找唯一一处并记下定位，找不到时把 `--quote` 按 Markdown 解析后再找一次；仍找不到报 `quote_not_found`，出现多次时报错写明几处并提示把原文写长一点。文字口径与评论定位共用同一份块文字。
 - `linnya comments delete <workspace:/path> <comment-id-or-reply-id>`：删除自己写的回复或整条讨论；整条讨论有别人的回复时不能删。
 - 标为已解决、重新打开、修改和撤回只有用户能在界面里做；命令行不提供，用到这些词时说明原因。写操作声明内部数据写权限（`internalDataAccess: write`），只读档要给 Shell 设 `requires_write_access`；`list` 与 `show` 只读内部数据。外部调用方可用，自报名称记在作者上，没报名称的能写不能删。
 - 失败与 `history` 同形：退出码 `1`，stderr 是 JSON 错误（合同失败码加一句可照做的说明）；参数用法错误退出码 `2`。

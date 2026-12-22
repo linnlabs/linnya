@@ -7,9 +7,10 @@
 ### `markdown_create_annotations`
 
 - Review enricher 只注入当前审阅的文档与角色元信息；
-- 工具校验 Review fragment 对应的正式 Markdown 文档版本仍是最新版本，再展开 canonical root blocks；
-- 工具只负责以稳定 `[#ref]` 确定性解析目标 blockId；实体创建、`confirmed` 初态与单版本提交统一委托给 annotations feature 的 `createMarkdownAnnotations()` 用例；
-- 工具结果只报告逐项创建事实，不向 Workspace 工具层泄漏 Markdown repository。
+- 工具校验 Review fragment 对应的正式 Markdown 文档版本仍是最新版本，参数 `comments` 按顺序接收每条评论的段落短编号 `ref`、可选原文 `quote` 和评论内容 `comment`；
+- 定位复用评论定位器，按当前正文和接受修订后的正文查找原文，原文照抄 Markdown 源文时先原样找、找不到再按 Markdown 解析后找；
+- 当前文档里找不到的编号跳过不写入，`quote` 找不到或出现多次的那条改为评论整段；
+- 实体创建、`confirmed` 初态、原文定位与单版本提交统一委托给 annotations feature 的 `createMarkdownAnnotations()` 用例，`meta` 与版本核对沿用审阅上下文；结果只报告逐项创建事实与需要说明的 `quote` 回退和跳过，不向 Workspace 工具层泄漏 Markdown repository。
 
 同一个 Annotation mutation 用例也由 Workspace `edit_file` / `write_file` 的 Markdown provider 调用：普通 `<!-- comment -->` 创建批注；稳定 ID 的 canonical envelope 内容变化会编辑批注；envelope 消失会删除批注。三者都直接提交文档版本，只有正文差异进入 pending revisions。
 

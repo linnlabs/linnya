@@ -122,7 +122,7 @@ export function createReviewRunOrchestrator(
           if (chunk) {
             try {
               await deps.streamAgentRun({
-                prompt: '请审阅你收到的 document_fragment，并严格通过 tool_calls 创建批注。',
+                prompt: '请审阅你收到的 document_fragment，只通过工具调用写评论。',
                 promptKey: PromptKeys.REVIEW,
                 enableTools: true,
                 persist: false,

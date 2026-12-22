@@ -173,7 +173,7 @@ describe('不落库的运行结算（生产恢复装配）', () => {
     const usage = { inputTokens: 11, outputTokens: 5, source: 'provider-response-usage', confidence: 'actual' } as const;
     const ai = createScriptedInferenceHarness([
       { canonicalUsage: usage, toolCalls: [{ id: 'annotate', name: 'markdown_create_annotations',
-        arguments: { annotations_markdown: `[${ref}] 建议补充依据` } }] },
+        arguments: { comments: [{ ref, comment: '建议补充依据' }] } }] },
       { canonicalUsage: usage, contentChunks: ['已完成审阅。'] },
     ]);
     const fixture = await open(ai, [new MarkdownCreateAnnotationsTool()], 'development-audit');
@@ -249,7 +249,7 @@ describe('不落库的运行结算（生产恢复装配）', () => {
     const pending = vi.spyOn(annotate, 'run').mockImplementation(waitForInterruption);
     const fixture = await open([
       { toolCalls: [{ id: 'read', name: 'read_file', arguments: {} }] },
-      { toolCalls: [{ id: 'annotate', name: annotate.name, arguments: { annotations_markdown: `[${ref}] 补充依据` } }] },
+      { toolCalls: [{ id: 'annotate', name: annotate.name, arguments: { comments: [{ ref, comment: '补充依据' }] } }] },
     ], [read, annotate], 'development-audit');
     const conversation = fixture.flow.next(firstTurn, () => {});
     await vi.waitFor(() => expect(reading).toHaveBeenCalledOnce());

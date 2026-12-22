@@ -408,6 +408,31 @@ describe('Core CLI linnya comments', () => {
       .toBe(`见 ${DOCUMENT_COMMENT_INLINE_ATOM} 与 ${DOCUMENT_COMMENT_INLINE_ATOM} 结论`);
   });
 
+  it('--quote 可以照抄 read_file 里看到的 Markdown 写法，存下的是去掉标记的原文', async () => {
+    const markdown = createMarkdownDocumentStore(db);
+    const content = markdown.getEditorSnapshot(documentId).content;
+    const p1 = content.content.find(item => item.attrs?.id === 'p1');
+    const inner = p1?.content?.[0];
+    if (!inner) throw new Error('missing p1');
+    inner.content = [
+      { type: 'text', text: '结论 ' },
+      { type: 'text', text: '很重要', marks: [{ type: 'bold' }] },
+      { type: 'text', text: '，见 ' },
+      { type: 'text', text: 'foo()', marks: [{ type: 'code' }] },
+      { type: 'text', text: ' 一节' },
+    ];
+    markdown.updateDocument(documentId, content);
+
+    const added = await runCore([
+      'comments', 'add', 'workspace:/notes.md', '--at', generateRefId('p1'),
+      '--quote', '**很重要**', '--text', '照抄带标记的原文',
+    ]);
+    expect(added.exitCode).toBe(0);
+    const id = addedId(added.stdout);
+    const thread = (await listThreads()).find(item => item.id === id);
+    expect(thread?.target.quote?.text).toBe('很重要');
+  });
+
   it('文档不在当前项目、已进回收站、类型不支持评论、插件停用都给出对应失败', async () => {
     const crossProject = await runCore(['comments', 'list', 'workspace:/secret.md']);
     expect(crossProject.exitCode).toBe(1);

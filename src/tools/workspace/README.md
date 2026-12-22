@@ -323,8 +323,8 @@ Workspace 工具不要只测单工具参数校验，至少应覆盖这些真实�
     - `src/domains/markdown/features/document-read/functions/markdownPendingDiffs.ts`
     - `src/domains/markdown/features/pending-revisions/functions/markdownPreviewBlocks.ts`（读取和部分审阅写回共用）
     - `src/domains/markdown/features/document-read/functions/markdownReadPresentation.ts`（UI 友好块列表构建）
-  - ref 解析：
-    - `src/domains/markdown/features/annotations/functions/resolveMarkdownAnnotationTarget.ts`
+  - ref 解析与原文定位：
+    - `src/domains/markdown/features/document-comments/orchestration/createMarkdownCommentLocator.ts`
   - 创建侧：
     - `src/domains/markdown/features/normalization/functions/defaultMarkdownDocument.ts`
   - 全文写入：

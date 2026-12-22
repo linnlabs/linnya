@@ -223,6 +223,7 @@ metadata/revision 同时形成 `expectedSourceKey`，防止正文没变但来源
 - 正文里的写入只经 `annotations` 的 `commitMarkdownAnnotationChanges`，一次操作一个正文版本，沿用正文更新事件，不另发评论事件，也不记行动账本。待审修订不动。
 - 作者与来源的换算只有 `@app/schemas` 的 `readMarkdownAnnotationAuthor` / `writeMarkdownAnnotationAuthor` 一份。没有 `meta` 的旧回复按名字认。
 - 有待审修订时，选中的原文先按现在的正文找，再按接受以后的样子找，任一处完整就算还在。两份文字界面上都看得见，用户和 Agent 各按哪一份选的都有可能。
+- 找原文先按给的字原样找；找不到时再把它当作 Markdown 解析，解析结果恰好是一个根块且文字与原来不同，就按那份文字再找一次。Agent 从 `read_file` 和审阅材料里看到的是 Markdown 源文，现在的正文与接受修订后的正文都按这个顺序；原样能找到或出现多次时不再解析。
 - 批注没有另存摘录。整段批注的摘录取这一段现在开头的文字，待确认新增的段落取将要写入的文字，因此整段批注始终对得上。
 - 段落没了，评论转存到评论领域的表里；段落回来再取回。所有正文写入都经过 `MarkdownDocumentService.saveNewVersionInternal`，只在那里调用 [`settleMarkdownComments`](./features/document-comments/orchestration/settleMarkdownComments.ts)，规则见[评论](../comments/README.md#存在哪里)。取回会让存下的正文比传入的多，所以保存的返回值一律用存下的那一份。
 - 上一版有没有批注在 SQLite 里查，没有就不读取、不解析上一版正文。

@@ -1,5 +1,6 @@
 import {
   createMarkdownAnnotation,
+  type DocumentCommentQuote,
   type MarkdownAnnotation,
   type MarkdownAnnotationMeta,
 } from '@app/schemas';
@@ -19,6 +20,7 @@ import type { MarkdownAnnotationInsertion } from '../functions/appendMarkdownAnn
 export interface MarkdownAnnotationCreationDraft {
   readonly blockId: string;
   readonly content: string;
+  readonly quote?: DocumentCommentQuote;
 }
 
 export interface MarkdownAnnotationMutationStore {
@@ -93,6 +95,7 @@ export function applyMarkdownAnnotationChanges(params: {
         author: params.author,
         timestamp,
         meta: params.meta,
+        ...(draft.quote ? { quote: draft.quote } : {}),
       }),
     }));
     const version = commitMarkdownAnnotationChanges({
