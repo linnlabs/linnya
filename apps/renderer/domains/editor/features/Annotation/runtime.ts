@@ -6,5 +6,5 @@ export { annotationCreateShortcutLabel } from './definitions/annotationShortcut'
 export { rebaseKeepingQuotes } from './functions/annotationQuoteUpdates'
 export { withDecidedAnnotationQuotes, writeBackAnnotationQuotes } from './orchestration/writeBackAnnotationQuotes'
 export {
-  publishEditorComments, readOpenedAnnotations, readOpenedComments, withdrawEditorComments,
+  publishEditorComments, readOpenedAnnotations, readOpenedComments, settleCommentDraft, withdrawEditorComments,
 } from './orchestration/editorDocumentComments'

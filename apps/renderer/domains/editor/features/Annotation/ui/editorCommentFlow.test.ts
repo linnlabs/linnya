@@ -4,7 +4,9 @@ import type { JSONContent } from '@tiptap/core'
 import { createPinia, setActivePinia } from 'pinia'
 import { createApp, defineComponent, h, nextTick, provide, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMarkdownAnnotation, type MarkdownAnnotation, type MarkdownRevisionSnapshot } from '@app/schemas'
+import {
+  createMarkdownAnnotation, DOCUMENT_COMMENT_BODY_MAX_LENGTH, type MarkdownAnnotation, type MarkdownRevisionSnapshot,
+} from '@app/schemas'
 
 vi.hoisted(() => {
   Object.defineProperty(window, 'electronAPI', { configurable: true, value: {} })
@@ -24,7 +26,9 @@ vi.mock('../../../../../shared/services/markdownService', () => ({
 import { useCommentsViewStore, type CommentDisplayMode } from '@/domains/comments'
 import { getAllExtensions } from '../../../core/extensionRegistry'
 import { ROOT_BLOCK_DOM_CLASSES } from '../../../shared/rootBlockDomContract'
-import { beginMarkdownDocumentSession, loadMarkdownDocumentSession, syncMarkdownDocumentSession } from '../../document-session'
+import {
+  beginMarkdownDocumentSession, loadMarkdownDocumentSession, settleMarkdownCommentDraft, syncMarkdownDocumentSession,
+} from '../../document-session'
 import { EDITOR_COMMENTS_KEY, type EditorComments } from '../definitions/editorComments'
 import { readAnnotationsFromDocument } from '../functions/annotationDocumentState'
 import { readOpenedComments } from '../orchestration/editorDocumentComments'
@@ -252,6 +256,33 @@ describe('排在正文右侧', () => {
     await settle()
     expect(page.contents()).toEqual([['b0', '点外面保存'], ['b1', '写到一半']])
     expect(page.rows(page.group(2))).toEqual(['输入框'])
+  })
+
+  it('写到一半用键盘切走：有内容的跟着离开时的保存写进正文，空的不留；存不下的留在输入框里，不能走', async () => {
+    const page = await openDocument({})
+    page.comments.startDraft({ blockId: 'b0' })
+    await settle()
+    await page.write('切走之前写的')
+    mocks.save.mockClear()
+    expect(settleMarkdownCommentDraft(page.editor)).toBe(true)
+    expect(page.contents()).toEqual([['b0', '切走之前写的']])
+    // 离开流程自己会保存。这里再要求一次，会排到文档关闭以后，找不到文档而报错。
+    expect(mocks.save).not.toHaveBeenCalled()
+
+    page.comments.startDraft({ blockId: 'b1' })
+    await settle()
+    expect(settleMarkdownCommentDraft(page.editor)).toBe(true)
+    expect(page.contents()).toHaveLength(1)
+
+    page.comments.startDraft({ blockId: 'b1' })
+    await settle()
+    const tooLong = '长'.repeat(DOCUMENT_COMMENT_BODY_MAX_LENGTH + 1)
+    await page.write(tooLong)
+    expect(settleMarkdownCommentDraft(page.editor)).toBe(false)
+    await settle()
+    expect(page.composer()?.value).toBe(tooLong)
+    expect(page.comments.draft.value?.error).toBe('comment_failed')
+    expect(page.contents()).toHaveLength(1)
   })
 
   it('正在写的时候 Agent 追加了评论和回复：新内容出现，写到一半的字还在', async () => {

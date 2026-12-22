@@ -72,7 +72,7 @@ const emit = defineEmits<{
 
 const { message } = useCommentsMessages();
 const { activeThreadId, hoveredThreadIds, draftIndex, setHoveredThread, writeDraft, submitDraft, cancelDraft } = props.comments;
-const { threadEvents } = useCommentThreadActions(props.controller);
+const { threadEvents } = useCommentThreadActions(() => props.controller);
 const authorName = inject(COMMENT_AUTHOR_NAME_KEY, undefined);
 const nameAuthor = computed(() => authorName?.value);
 const draft = computed(() => (props.comments.draft.value?.blockId === props.blockId ? props.comments.draft.value : null));

@@ -436,7 +436,7 @@ describe('保存与重新打开', () => {
     const draftId = opened.startDraft({ blockId: 'b1', quote: on('x', PLAN, 1, '先行施工').quote })!
     opened.writeDraft('新批注')
     type('分两期', positionOf('施工'))
-    await opened.submitDraft()
+    opened.submitDraft()
     expect(readAnnotationsFromDocument(editor.state.doc).find(({ id }) => id === draftId)?.quote?.text).toBe('先行分两期施工')
     expect(pointed(editor, draftId)).toBe('先行分两期施工')
   })

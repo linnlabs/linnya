@@ -49,8 +49,13 @@ export interface OpenedComments {
   startDraft(target: AnnotationTarget): string | null
   writeDraft(body: string): void
   cancelDraft(): void
-  /** 立即写进正文；写不成时文字留着，原因记在草稿上。 */
-  submitDraft(): Promise<void>
+  /** 写进正文并立即保存；写不成时文字留着，原因记在草稿上。 */
+  submitDraft(): void
+  /**
+   * 离开正在写的这条：有内容就写进正文，空的取消。写不成时返回 false，文字和原因都留着。
+   * 切换、关闭文档时传 `save: false`：离开流程接着就会保存，另外要求的保存会排到文档关闭之后，找不到文档而报错。
+   */
+  settleDraft(options?: { readonly save: boolean }): boolean
   refresh(): void
   close(): void
 }
@@ -73,12 +78,17 @@ function createEditorComments(editor: Editor, documentId: string, save?: () => v
   let closed = false
 
   /** 一次操作：成功返回 null，做不成返回原因。文档关掉后编辑器里已经是别的文档，不能再写。 */
-  async function run(operation: () => DocumentCommentFailureCode | null): Promise<DocumentCommentActionResult> {
-    if (closed || editor.isDestroyed) return { ok: false, code: 'document_not_found' }
+  function apply(operation: () => DocumentCommentFailureCode | null): DocumentCommentFailureCode | null {
+    if (closed || editor.isDestroyed) return 'document_not_found'
     const before = editor.state.doc
     const code = operation()
     // 不等保存完成：保存失败由保存入口提示并重试，评论已经写进正文，不能让用户再写一遍。
     if (editor.state.doc !== before) save?.()
+    return code
+  }
+
+  async function run(operation: () => DocumentCommentFailureCode | null): Promise<DocumentCommentActionResult> {
+    const code = apply(operation)
     return code === null ? { ok: true } : { ok: false, code }
   }
 
@@ -128,19 +138,27 @@ function createEditorComments(editor: Editor, documentId: string, save?: () => v
     if (current?.quote && !editor.isDestroyed) editor.view.dispatch(forgetAnnotationDraft(editor.state, current.id))
   }
 
-  async function submitDraft(): Promise<void> {
+  function placeDraft(): DocumentCommentFailureCode | null {
     const current = draft.value
-    const result = await run(() => {
-      const content = current && readBody(current.body)
-      if (!current || !content) return 'comment_failed'
-      const root = findRoot(current.blockId)
-      if (!root) return 'part_not_found'
-      draft.value = null
-      // 写的时候那几个字可能改过，按现在的样子记；已经删掉了也照样保存，界面写明“原文已改动”，不丢用户写的话。
-      const quote = current.quote && (readAnchoredQuote(editor.state, current.id) ?? current.quote)
-      return append(root, { id: current.id, content, quote })
-    })
-    if (!result.ok && draft.value && draft.value.id === current?.id) draft.value = { ...draft.value, error: result.code }
+    if (!current) return null
+    const content = readBody(current.body)
+    const root = findRoot(current.blockId)
+    if (content === null || !root) {
+      const error = content === null ? 'comment_failed' : 'part_not_found'
+      draft.value = { ...current, error }
+      return error
+    }
+    draft.value = null
+    // 写的时候那几个字可能改过，按现在的样子记；已经删掉了也照样保存，界面写明“原文已改动”，不丢用户写的话。
+    const quote = current.quote && (readAnchoredQuote(editor.state, current.id) ?? current.quote)
+    return append(root, { id: current.id, content, quote })
+  }
+
+  function settleDraft(options = { save: true }): boolean {
+    if (!draft.value?.body.trim()) cancelDraft()
+    else if (options.save) apply(placeDraft)
+    else placeDraft()
+    return draft.value === null
   }
 
   /** 正在写的评论跟着它说的那几个字换段落；段落删掉了就没有地方可写。 */
@@ -288,13 +306,19 @@ function createEditorComments(editor: Editor, documentId: string, save?: () => v
   }
   editor.on('destroy', close)
   return {
-    controller, draft, startDraft, cancelDraft, submitDraft, refresh, close,
+    controller, draft, startDraft, cancelDraft, settleDraft, refresh, close,
+    submitDraft: () => { apply(placeDraft) },
     writeDraft: body => { if (draft.value) draft.value = { ...draft.value, body, error: null } },
   }
 }
 
 export function readOpenedComments(editor: Editor): OpenedComments | null {
   return opened.get(editor) ?? null
+}
+
+/** 切换、关闭文档前调用：正在写的评论先写进正文。写不成时返回 false，人要留在这份文档里。 */
+export function settleCommentDraft(editor: Editor): boolean {
+  return readOpenedComments(editor)?.settleDraft({ save: false }) ?? true
 }
 
 /** 打开着的文档里的批注原样，审阅结果要用到里面的审阅信息。评论有变化时调用它的计算属性会重算。 */

@@ -50,9 +50,11 @@ export function useCommentColumnLayout(options: {
   /** 打开、收起、增减评论引起的让位有过渡；正文改动带来的移动要与正文同时到位，不能拖在后面。 */
   const isYielding = shallowRef(false)
 
+  // 写评论时每打一个字草稿都是新的一份，只取它在哪一段：段落没变就不用重量所有卡片的位置。
+  const draftBlockId = computed(() => comments.draft.value?.blockId ?? null)
   const columnBlockIds = computed<ReadonlySet<string>>(() => {
     const ids = new Set(comments.threadsByBlock.value.keys())
-    if (comments.draft.value) ids.add(comments.draft.value.blockId)
+    if (draftBlockId.value) ids.add(draftBlockId.value)
     return ids
   })
 

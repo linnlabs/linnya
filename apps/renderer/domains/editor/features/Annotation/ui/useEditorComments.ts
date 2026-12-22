@@ -149,11 +149,8 @@ export function useEditorComments(editor: Readonly<Ref<Editor | null>>): EditorC
     return draftId
   }
 
-  /** 离开正在写的评论：有内容就保存，空的取消。 */
   function settleDraft(): void {
-    if (!draft.value) return
-    if (draft.value.body.trim()) void opened.value?.submitDraft()
-    else opened.value?.cancelDraft()
+    opened.value?.settleDraft()
   }
 
   /** 用键盘写完或取消时，光标回到这一段末尾，方便接着写。 */
@@ -163,7 +160,7 @@ export function useEditorComments(editor: Readonly<Ref<Editor | null>>): EditorC
 
   function submitDraft(): void {
     const blockId = draft.value?.blockId
-    void opened.value?.submitDraft()
+    opened.value?.submitDraft()
     if (blockId && !draft.value) returnCursor(blockId)
   }
 
