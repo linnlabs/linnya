@@ -44,7 +44,7 @@ import type {
 } from '../../../document-write/definitions/markdownDocumentWrite';
 import { countDocumentTextUnits } from '@linnya/markdown-document-core/document-text-units';
 import type { MarkdownDocJson } from '../../../normalization/runtime';
-import { readStoredMarkdownContent, rememberSavedEditorContent } from './readStoredMarkdownContent';
+import { readStoredEditorContent, readStoredMarkdownContent, rememberSavedEditorContent } from './readStoredMarkdownContent';
 import type { MarkdownRootEdit } from '@app/schemas';
 import { prepareDocumentVersion, prepareEditorRootEdit } from '../../functions/prepareDocumentVersion';
 
@@ -216,14 +216,23 @@ export class MarkdownDocumentService {
     return readStoredMarkdownContent(version);
   }
 
-  getEditorSnapshot(documentId: string) {
+  private readEditorRows(documentId: string) {
     // 跨连接的写入也不能夹在正文与待审清单之间。拿到原始行后先结束读事务，再做耗时的正文解析。
-    const { version, pendings } = this.db.transaction(() => {
+    return this.db.transaction(() => {
       const version = this.getLatestVersion(documentId);
       if (!version) throw new Error(`Document not found: ${documentId}`);
       return { version, pendings: this.getPendingRevisions(documentId) };
     }).deferred();
+  }
+
+  getEditorSnapshot(documentId: string) {
+    const { version, pendings } = this.readEditorRows(documentId);
     return { content: readStoredMarkdownContent(version, this.db), versionNumber: version.version_number, pendings };
+  }
+
+  async openEditorSnapshot(documentId: string) {
+    const { version, pendings } = this.readEditorRows(documentId);
+    return { content: await readStoredEditorContent(version, this.db), versionNumber: version.version_number, pendings };
   }
 
   /**

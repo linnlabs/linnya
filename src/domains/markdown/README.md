@@ -56,7 +56,9 @@ Citation 窗口只接收实际取得的正文，不包含截断提示。正文�
 
 `MarkdownDocumentService.saveNewVersion()` 是正文版本进入 SQLite 前的强制闸门：先执行完整 schema 校验和规范化，再保存规范化后的 JSON；`readMarkdownVfsContent()` 和 `getDocument()` 读回时也重复校验。块历史快照通过 `validateBlockHistoryContentJson()` 使用同一 schema，并要求快照的 `rootBlock.id` 与目标块一致；BlockHistory 的查询路径也会重新校验已存快照。旧格式不做兼容或降级。
 
-编辑器通过 `getEditorSnapshot()` 从同一次 SQLite 只读快照取得正文、版本号和 Pending，解析结构、校验块身份。只有通过完整 schema 校验且规范化后与数据库文本完全一致的正文，才能在同一数据库连接内按 SHA-256 复用校验结果。普通编辑器保存完成后，严格校验且已规范化的入库 JSON 也登记同一摘要。最多保存最近八份摘要，不保留正文、节点或视图。内容变化即使版本号没变也要重新验证。DocumentView 与 file-style 写入准备仍经 `getDocument()` 完整校验。
+编辑器打开时通过 `openEditorSnapshot()` 从同一次 SQLite 只读快照取得正文、版本号和 Pending，先释放读事务再解析。超过 1024 个根块且需完整校验的正文按根分批，在批次之间让出事件循环。当前文档结构是一个或多个独立根块，每批都用原 schema 校验并规范化，根块身份最终按整篇检查。校验期间发生的新写入不替换本次快照的任何字段。写入准备仍用同步的 `getEditorSnapshot()`，事务内不可等待。
+
+只有通过完整 schema 校验且规范化后与数据库文本完全一致的正文，才能在同一数据库连接内按 SHA-256 复用校验结果。普通编辑器保存完成后，严格校验且已规范化的入库 JSON 也登记同一摘要。最多保存最近八份摘要，不保留正文、节点或视图。内容变化即使版本号没变也要重新验证。DocumentView 与 file-style 写入准备仍经 `getDocument()` 完整校验。
 
 超过通用 JSON 节点预算的编辑器快照及整篇修订提交，沿用原有文档入口，由 [Host 传输层](../../app-hosts/linnya/adapters/backend-renderer-requests/README.md) 按根块分片。分片只发生在 App Server 与 Main 之间。版本与 Pending 同属一次快照，正文不跨版本拼接。业务层只接收完整文档，仍按原 schema、预期版本及修订身份校验。
 
