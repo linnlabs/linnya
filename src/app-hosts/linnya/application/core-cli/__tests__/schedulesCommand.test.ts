@@ -30,6 +30,11 @@ describe('linnya schedules arguments', () => {
     expect(prepared).toMatchObject({ status: 'completed', result: { exitCode: 2, stderr: expect.stringContaining('use --once or --cron') } });
   });
 
+  it('carries only the options that were given, so an update keeps everything else', () => {
+    expect(parseSchedulesCommand('update', ['task-1', '--name', 'New name']).fields).toEqual({ name: 'New name' });
+    expect(Object.keys(parseSchedulesCommand('update', ['task-1', '--model', 'default']).fields)).toEqual(['model_config_id']);
+  });
+
   it('keeps cron and JSON schedules working and recommends quote-free forms in help', () => {
     expect(parseSchedulesCommand('create', ['--cron', '0 9 * * *']).fields.schedule).toEqual({ kind: 'cron', expression: '0 9 * * *' });
     expect(parseSchedulesCommand('update', ['task-1', '--schedule', '{"kind":"daily","time":"09:00"}']).fields.schedule)
