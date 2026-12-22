@@ -2,9 +2,10 @@ import { parseArgs } from 'node:util';
 import { IconLibraryNameSchema } from '@app/schemas/icon-library';
 
 export const ICONS_USAGE = [
-  'linnya icons list [--json]',
+  'linnya icons list [--builtin] [--json]',
   'linnya icons add <file> [--name NAME]',
   'linnya icons rename <id> --name NAME',
+  '--builtin lists the built-in agent icons by group; --json returns the groups.',
   'Files are relative paths in the current conversation work directory or conversation:/... .',
   'add stores SVG, PNG, JPEG or WebP. Without --name it uses the file name without its extension.',
   'Remove icons in the icon picker.',
@@ -12,7 +13,7 @@ export const ICONS_USAGE = [
 
 export type IconsCommand =
   | { readonly kind: 'help' }
-  | { readonly kind: 'list'; readonly json: boolean }
+  | { readonly kind: 'list'; readonly json: boolean; readonly builtin: boolean }
   | { readonly kind: 'add'; readonly file: string; readonly name?: string }
   | { readonly kind: 'rename'; readonly id: string; readonly name: string };
 
@@ -28,12 +29,13 @@ function parseList(argv: readonly string[]): IconsCommand {
     allowPositionals: true,
     options: {
       json: { type: 'boolean', default: false },
+      builtin: { type: 'boolean', default: false },
       help: { type: 'boolean', default: false },
     },
   });
   if (values.help) return { kind: 'help' };
   if (positionals.length > 0) throw new Error('list does not take positional arguments');
-  return { kind: 'list', json: values.json };
+  return { kind: 'list', json: values.json, builtin: values.builtin };
 }
 
 function parseAdd(argv: readonly string[]): IconsCommand {

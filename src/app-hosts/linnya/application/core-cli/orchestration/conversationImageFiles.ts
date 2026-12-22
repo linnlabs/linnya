@@ -31,25 +31,25 @@ export async function readConversationFont(root: string, reference: string, sign
   }
 }
 
-export type ConversationIconFileReadResult =
+export type ConversationWorkFileBytesReadResult =
   | { readonly status: 'ok'; readonly bytes: Uint8Array; readonly fileName: string }
   | { readonly status: 'too_large'; readonly limitBytes: number }
   | { readonly status: 'unreadable' };
 
 /**
- * 读对话工作目录里的图标源文件。位置检查与 readConversationFont 相同（不越界、符号链接不指出目录、普通文件）；
- * 先按位图的统一字节上限守住，SVG 更小的上限由图标库按内容识别出的格式判断。
+ * 读对话工作目录里的一个普通文件：不越界、符号链接不能指出目录、先守住字节上限。
+ * 图标和 Agent 提示词共用这一份位置与大小检查。
  */
-export async function readConversationIconBytes(
-  root: string, reference: string, signal: AbortSignal,
-): Promise<ConversationIconFileReadResult> {
+export async function readConversationWorkFileBytes(
+  root: string, reference: string, signal: AbortSignal, maxBytes: number,
+): Promise<ConversationWorkFileBytesReadResult> {
   signal.throwIfAborted();
   const absolutePath = resolveConversationFilePath(root, reference);
   if (!absolutePath) return { status: 'unreadable' };
   try {
     const inspected = await inspectNodePhysicalRegularFile({ absolutePath, scope: { kind: 'conversation', rootPath: root } });
-    if (inspected.byteLength > CONVERSATION_IMAGE_MAX_BYTES) {
-      return { status: 'too_large', limitBytes: CONVERSATION_IMAGE_MAX_BYTES };
+    if (inspected.byteLength > maxBytes) {
+      return { status: 'too_large', limitBytes: maxBytes };
     }
     return {
       status: 'ok',
@@ -60,6 +60,16 @@ export async function readConversationIconBytes(
     if (error instanceof PhysicalFileReadError) return { status: 'unreadable' };
     throw error;
   }
+}
+
+/**
+ * 读对话工作目录里的图标源文件。位置检查与 readConversationFont 相同（不越界、符号链接不指出目录、普通文件）；
+ * 先按位图的统一字节上限守住，SVG 更小的上限由图标库按内容识别出的格式判断。
+ */
+export async function readConversationIconBytes(
+  root: string, reference: string, signal: AbortSignal,
+): Promise<ConversationWorkFileBytesReadResult> {
+  return readConversationWorkFileBytes(root, reference, signal, CONVERSATION_IMAGE_MAX_BYTES);
 }
 
 /** 文件名取原图名（只留字母、数字、下划线和连字符），加操作名和随机后缀，不会撞上已有文件。 */

@@ -4,3 +4,4 @@ export {
   toCustomAgentDefinition,
   type CustomAgentDefinitionInput,
 } from './functions/toCustomAgentDefinition';
+export { authorizeAgentChange, type AgentChangeAuthorization } from './orchestration/authorizeAgentChange';

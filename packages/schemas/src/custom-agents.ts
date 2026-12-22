@@ -15,9 +15,43 @@ const CustomAgentNameSchema = z
   .max(CUSTOM_AGENT_NAME_MAX_LENGTH, { error: `Agent 名称最多 ${CUSTOM_AGENT_NAME_MAX_LENGTH} 个字符` })
   .refine(value => !/\p{Cc}/u.test(value), { error: 'Agent 名称不能包含换行或控制字符' });
 
+const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
 /** 按用户看到的字数算：一个表情可能由多个码位组成。 */
 function countGraphemes(value: string): number {
-  return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value)).length;
+  return Array.from(graphemeSegmenter.segment(value)).length;
+}
+
+/** 名称的第一个字；界面与 CLI 新建 Agent 共用同一条默认规则。 */
+export function defaultCustomAgentIcon(name: string): CustomAgentIcon {
+  const first = Array.from(graphemeSegmenter.segment(name.trim()))[0]?.segment;
+  if (!first) throw new Error('Agent 名称不能为空');
+  return { kind: 'text', text: first };
+}
+
+/** 彩色候选保持合同顺序，gray 只在用户明确选择时使用。 */
+const DEFAULT_COLOR_CANDIDATES = ['teal', 'blue', 'violet', 'rose', 'orange', 'amber', 'olive'] as const;
+
+/**
+ * 从七种彩色里挑现有 Agent 用得最少的；并列取合同靠前的，不自动用 gray。
+ * 传入的是所有现有自定义 Agent 的颜色，界面以后新建 Agent 时也复用这条规则。
+ */
+export function defaultCustomAgentColor(usedColors: readonly CustomAgentColor[]): CustomAgentColor {
+  const counts = new Map<CustomAgentColor, number>(DEFAULT_COLOR_CANDIDATES.map(color => [color, 0]));
+  for (const color of usedColors) {
+    const count = counts.get(color);
+    if (count !== undefined) counts.set(color, count + 1);
+  }
+  let selected: CustomAgentColor = DEFAULT_COLOR_CANDIDATES[0];
+  let selectedCount = counts.get(selected) ?? 0;
+  for (const color of DEFAULT_COLOR_CANDIDATES.slice(1)) {
+    const count = counts.get(color) ?? 0;
+    if (count < selectedCount) {
+      selected = color;
+      selectedCount = count;
+    }
+  }
+  return selected;
 }
 
 /**

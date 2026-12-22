@@ -177,12 +177,31 @@ describe('linnya icons', () => {
     ]) {
       const result = await run(root, argv);
       expect(result, argv.join(' ')).toMatchObject({ exitCode: 2, stdout: '' });
-      expect(result.stderr, argv.join(' ')).toContain('linnya icons list [--json]');
+      expect(result.stderr, argv.join(' ')).toContain('linnya icons list [--builtin] [--json]');
     }
     const help = await run(root, ['--help']);
     expect(help).toMatchObject({ exitCode: 0, stderr: '' });
     expect(help.stdout).toContain('Remove icons in the icon picker.');
     const fullHelp = cli.prepare({ argv: ['--help'], invocationId: 'test', conversationRoot: root });
-    expect(fullHelp.status === 'completed' && fullHelp.result.stdout).toContain('linnya icons list [--json]');
+    expect(fullHelp.status === 'completed' && fullHelp.result.stdout).toContain('linnya icons list [--builtin] [--json]');
+  });
+
+  it('--builtin lists built-in agent icons by group and supports --json without reading the library', async () => {
+    const root = await workDirectory();
+    const text = await run(root, ['list', '--builtin']);
+    expect(text).toMatchObject({ exitCode: 0, stderr: '', access: expect.objectContaining({
+      internalDataAccess: 'none', conversationFiles: 'none',
+    }) });
+    expect(text.stdout).toContain('work');
+    expect(text.stdout).toContain('briefcase');
+    expect(text.stdout).toContain('公文包');
+    expect(text.stdout).toContain('lightbulb');
+    expect(text.stdout).toContain('灯泡');
+
+    const json = await run(root, ['list', '--builtin', '--json']);
+    expect(json.exitCode).toBe(0);
+    const groups = JSON.parse(json.stdout) as Array<{ id: string; title: string; icons: Array<{ id: string; title: string }> }>;
+    expect(groups.find(group => group.id === 'work')?.icons).toContainEqual({ id: 'briefcase', title: '公文包' });
+    expect(groups.find(group => group.id === 'study')?.icons).toContainEqual({ id: 'lightbulb', title: '灯泡' });
   });
 });

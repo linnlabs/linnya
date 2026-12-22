@@ -4,6 +4,8 @@ import {
   CustomAgentDefinitionSchema,
   CustomAgentSchema,
   CustomAgentVersionSchema,
+  defaultCustomAgentColor,
+  defaultCustomAgentIcon,
   type CustomAgentDefinition,
 } from './custom-agents';
 
@@ -69,6 +71,16 @@ describe('custom agent contract', () => {
     })).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), extra: true }).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), color: 'blue', model: { kind: 'inherit', modelConfigId: 'x' } }).success).toBe(false);
+  });
+
+  it('默认图标取名称首字（表情算一个），默认颜色取七种彩色中用得最少的', () => {
+    expect(defaultCustomAgentIcon('审稿')).toEqual({ kind: 'text', text: '审' });
+    expect(defaultCustomAgentIcon(' 审稿')).toEqual({ kind: 'text', text: '审' });
+    expect(defaultCustomAgentIcon('👨‍👩‍👧审')).toEqual({ kind: 'text', text: '👨‍👩‍👧' });
+    expect(defaultCustomAgentColor([])).toBe('teal');
+    expect(defaultCustomAgentColor(['gray', 'gray'])).toBe('teal');
+    expect(defaultCustomAgentColor(['teal', 'teal', 'blue'])).toBe('violet');
+    expect(defaultCustomAgentColor(['teal', 'blue', 'violet', 'rose', 'orange', 'amber', 'olive'])).toBe('teal');
   });
 
   it('持久实体与执行者联合严格匹配类型', () => {

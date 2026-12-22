@@ -24,3 +24,4 @@ export {
 } from './definitions/customAgents';
 export { createSqliteCustomAgents } from './infrastructure/sqlite/createSqliteCustomAgents';
 export { getCustomAgentsSchemaProviders } from './infrastructure/sqlite/schemaProviders';
+export { changedCustomAgentFields, type CustomAgentField } from './functions/customAgentRules';

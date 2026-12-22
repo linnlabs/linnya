@@ -1,4 +1,5 @@
 import type { IconLibraryItem } from '@app/schemas/icon-library';
+import { AGENT_ICON_GROUPS } from '@app/schemas/agent-icons';
 import type { IconLibraryFailure } from 'src/domains/icon-library';
 
 function formatByteLimit(bytes: number): string {
@@ -19,6 +20,14 @@ export function formatIconList(items: readonly IconLibraryItem[], json: boolean)
   if (json) return `${JSON.stringify(items)}\n`;
   if (items.length === 0) return '还没有图标。\n';
   return items.map(formatIconLine).join('');
+}
+
+export function formatBuiltinIconList(json: boolean): string {
+  if (json) return `${JSON.stringify(AGENT_ICON_GROUPS)}\n`;
+  return `${AGENT_ICON_GROUPS.map(group => [
+    `${group.id} ${group.title}`,
+    ...group.icons.map(icon => `  ${icon.id} ${icon.title}`),
+  ].join('\n')).join('\n')}\n`;
 }
 
 export function formatIconFailure(failure: IconLibraryFailure): string {

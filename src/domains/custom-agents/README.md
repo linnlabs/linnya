@@ -1,6 +1,6 @@
 # Custom Agents Domain
 
-`custom-agents` 保存用户自定义的 Agent：定义、每次变化的版本、项目范围、软删除和过期清理。共享合同在 [`@app/schemas/custom-agents`](../../../packages/schemas/src/custom-agents.ts)，本 domain 只负责业务规则与工作区 SQLite 持久化。
+`custom-agents` 保存用户自定义的 Agent：定义、每次变化的版本、项目范围、软删除和过期清理。共享合同在 [`@app/schemas/custom-agents`](../../../packages/schemas/src/custom-agents.ts)，本 domain 只负责业务规则与工作区 SQLite 持久化。共享合同同时提供新建 Agent 的默认图标（名称首个用户可见字）与默认颜色（七种彩色里现有 Agent 用得最少的，并列取合同顺序，不自动用 gray）纯函数，界面与 CLI 共用。
 
 ## 负责与不负责
 

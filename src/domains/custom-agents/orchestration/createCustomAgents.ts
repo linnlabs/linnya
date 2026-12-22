@@ -16,7 +16,7 @@ import {
   type StoredCustomAgent,
   type StoredCustomAgentVersion,
 } from '../definitions/customAgents';
-import { customAgentNameKey, sameCustomAgentDefinition } from '../functions/customAgentRules';
+import { changedCustomAgentFields, customAgentNameKey } from '../functions/customAgentRules';
 
 function failureNameConflict(name: string): CustomAgentFailure {
   return { status: 'failed', code: 'name_conflict', name };
@@ -175,7 +175,7 @@ export function createCustomAgents(store: CustomAgentStorePort, options: CustomA
           return failureVersionConflict(current.record.version);
         }
         const definition = CustomAgentDefinitionSchema.parse(input.definition);
-        if (sameCustomAgentDefinition(definition, current.definition)) {
+        if (changedCustomAgentFields(definition, current.definition).length === 0) {
           return okAgent(current.record, current.definition);
         }
         const failure = findNameFailure(definition, current.record.id) ?? findProjectFailure(definition);
@@ -218,7 +218,7 @@ export function createCustomAgents(store: CustomAgentStorePort, options: CustomA
         const conflict = findNameFailure(definition, record.id);
         if (conflict) return conflict;
         const changedBy = parseActor(input.changedBy);
-        if (sameCustomAgentDefinition(definition, record.definition)) {
+        if (changedCustomAgentFields(definition, record.definition).length === 0) {
           const nameKey = customAgentNameKey(definition.name);
           store.saveAgent({
             id: record.id,
@@ -249,7 +249,7 @@ export function createCustomAgents(store: CustomAgentStorePort, options: CustomA
           ...source.definition,
           projectIds: [...store.findExistingProjectIds(source.definition.projectIds)],
         });
-        if (sameCustomAgentDefinition(definition, current.definition)) {
+        if (changedCustomAgentFields(definition, current.definition).length === 0) {
           return okAgent(current.record, current.definition);
         }
         const conflict = findNameFailure(definition, current.record.id);

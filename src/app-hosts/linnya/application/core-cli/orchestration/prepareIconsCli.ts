@@ -5,13 +5,11 @@ import type {
   BackendPluginCliPreparation,
   BackendPluginCliResult,
 } from '@linnya/plugin-host-contract/backend';
-import { CONVERSATION_IMAGE_MAX_BYTES } from '@app/schemas/conversation/attachment-ref';
 import { ICON_LIBRARY_NAME_MAX_LENGTH } from '@app/schemas/icon-library';
-import { ASSET_IMAGE_MAX_PIXELS } from 'src/domains/assets/definitions/imageAssetPolicy';
-import { createSqliteIconLibrary } from 'src/domains/icon-library';
-import { formatIconFailure, formatIconLine, formatIconList } from '../functions/formatIcons';
+import { formatBuiltinIconList, formatIconFailure, formatIconLine, formatIconList } from '../functions/formatIcons';
 import { ICONS_USAGE, parseIconsCommand, type IconsCommand } from '../functions/parseIconsCommand';
 import { readConversationIconBytes } from './conversationImageFiles';
+import { createCoreIconLibrary } from './coreIconLibrary';
 
 function access(
   internalDataAccess: BackendPluginCliAccessPlan['internalDataAccess'],
@@ -43,11 +41,7 @@ function defaultIconName(fileName: string): string {
 }
 
 function libraryOf(db: Database.Database) {
-  return createSqliteIconLibrary(db, {
-    maxBitmapBytes: CONVERSATION_IMAGE_MAX_BYTES,
-    maxBitmapPixels: ASSET_IMAGE_MAX_PIXELS,
-    now: Date.now,
-  });
+  return createCoreIconLibrary(db);
 }
 
 async function executeAdd(input: {
@@ -92,6 +86,18 @@ export function prepareIconsCli(input: {
       return completed(0, `${ICONS_USAGE}\n`, '');
     case 'list': {
       const list = command;
+      if (list.builtin) {
+        return {
+          status: 'ready',
+          plan: {
+            access: access('none', 'none'),
+            execute: async ({ signal }) => {
+              signal.throwIfAborted();
+              return { exitCode: 0, stdout: formatBuiltinIconList(list.json), stderr: '' };
+            },
+          },
+        };
+      }
       return {
         status: 'ready',
         plan: {
