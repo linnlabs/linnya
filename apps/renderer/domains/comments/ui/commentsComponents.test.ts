@@ -676,4 +676,177 @@ describe('CommentList', () => {
     await flush();
     expect(document.activeElement).toBe(aside);
   });
+
+  it('多位作者时显示按作者筛选下拉：影响双页签条数/内容/空态与两个批量操作，三种情况自动回到全部，Esc 先关下拉再关列表', async () => {
+    const logicA: DocumentCommentAuthor = {
+      kind: 'agent',
+      agentId: 'logicCheck',
+      name: '逻辑检查',
+      conversationId: null,
+    };
+    const logicRenamed: DocumentCommentAuthor = {
+      kind: 'agent',
+      agentId: 'logicCheck',
+      name: '旧逻辑名',
+      conversationId: null,
+    };
+    const structure: DocumentCommentAuthor = {
+      kind: 'agent',
+      agentId: 'structure',
+      name: '结构梳理',
+      conversationId: null,
+    };
+    const activeId = ref<string | null>(null);
+    let closes = 0;
+    const batchResolved: (readonly string[])[] = [];
+    const handedOver: { readonly threadIds: readonly string[]; readonly agentId: string }[] = [];
+
+    const threads = ref<DocumentCommentThread[]>([makeThread('solo-1', { author: USER })]);
+    const agents = {
+      choices: [{ agentId: 'default', name: 'Linnya Agent', isDefault: true }],
+      model: { modelId: 'm1', reasoningEffort: null },
+      modelMissingText: '无模型',
+      nameAgent: () => 'Linnya Agent',
+    };
+    const agentRuns = ref(new Map());
+
+    const { host } = mountComponent({
+      setup() {
+        return () =>
+          h(CommentList, {
+            threads: threads.value,
+            activeThreadId: activeId.value,
+            agents,
+            agentRuns: agentRuns.value,
+            'onUpdate:activeThreadId': (id: string | null) => {
+              activeId.value = id;
+            },
+            onClose: () => {
+              closes += 1;
+            },
+            onResolveAgentReplied: (ids: readonly string[]) => batchResolved.push(ids),
+            onHandOver: (payload: { readonly threadIds: readonly string[]; readonly agentId: string }) => {
+              handedOver.push(payload);
+            },
+          });
+      },
+    });
+
+    // 只有一位作者时不出现下拉。
+    expect(host.querySelector('.comment-list__author-filter')).toBeNull();
+
+    // 改为三位作者：我（2条未解决，其中1条 Agent 已回复）、逻辑检查（按 agentId 合并两条：1 未解决 + 1 已解决）、结构梳理（1 未解决）。
+    threads.value = [
+      makeThread('u-replied', {
+        author: USER,
+        replies: [{ id: 'r1', author: LINNYA, body: '已改好', createdAt: NOW - 5000 }],
+      }),
+      makeThread('logic-1', {
+        author: logicA,
+        replies: [{ id: 'r2', author: USER, body: '帮我改一下', createdAt: NOW - 4000 }],
+      }),
+      makeThread('u-open', { author: USER }),
+      makeThread('logic-done', { author: logicRenamed, resolvedAt: NOW - 3000 }),
+      makeThread('struct-1', {
+        author: structure,
+        replies: [{ id: 'r3', author: LINNYA, body: '建议调整顺序', createdAt: NOW - 2000 }],
+      }),
+    ];
+    await flush();
+
+    const trigger = host.querySelector<HTMLButtonElement>('.comment-list__author-filter button')!;
+    expect(trigger).toBeTruthy();
+    expect(trigger.tabIndex).toBeGreaterThanOrEqual(0);
+    expect(trigger.textContent?.trim()).toBe('全部作者');
+
+    const readOpenOptions = () => [
+      ...document.querySelectorAll<HTMLElement>(
+        '.custom-select__options:not(.linnya-dropdown-leave-active) [role="option"]',
+      ),
+    ];
+
+    // 打开下拉，检查顺序和条数，且 Esc 先关下拉不关列表。
+    trigger.click();
+    await flush();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const options = readOpenOptions();
+    expect(options.map(el => [
+      el.querySelector('.option-label')?.textContent?.trim(),
+      el.querySelector('.comment-list__author-count')?.textContent?.trim(),
+    ])).toEqual([
+      ['全部作者', '5'],
+      ['我', '2'],
+      ['逻辑检查', '2'],
+      ['结构梳理', '1'],
+    ]);
+
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await flush();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(closes).toBe(0);
+
+    // 再次按 Esc 才关列表。
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await flush();
+    expect(closes).toBe(1);
+
+    // 选中“逻辑检查”：未解决 1 条、已解决 1 条；“交给 Agent 处理”只有 logic-1，“标为已解决”不出现。
+    trigger.click();
+    await flush();
+    readOpenOptions()[2]!.click();
+    await flush();
+    const [unresolvedTab, resolvedTab] = host.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    expect(unresolvedTab?.textContent).toContain('1');
+    expect(resolvedTab?.textContent).toContain('1');
+    expect([...host.querySelectorAll<HTMLElement>('.comment-list__item')].map(el => el.dataset.threadId)).toEqual([
+      'logic-1',
+    ]);
+
+    // 批量“交给 Agent 处理”只交 logic-1。
+    const handOverBtn = host.querySelector<HTMLButtonElement>('.comment-list__footer button')!;
+    expect(handOverBtn.textContent?.trim()).toBe('交给 Agent 处理 1 条');
+    handOverBtn.click();
+    await flush();
+    document.querySelector<HTMLElement>('.comment-agent-menu__portal [role="menuitem"]')!.click();
+    await flush();
+    expect(handedOver).toEqual([{ threadIds: ['logic-1'], agentId: 'default' }]);
+
+    // 选中“结构梳理”：未解决 1 条（Agent 已回复）、已解决 0 条显示空态；批量解决只处理 struct-1。
+    trigger.click();
+    await flush();
+    readOpenOptions()[3]!.click();
+    await flush();
+    expect(unresolvedTab?.textContent).toContain('1');
+    expect(resolvedTab?.textContent).toContain('0');
+    const resolveBtn = host.querySelector<HTMLButtonElement>('.comment-list__footer button')!;
+    expect(resolveBtn.textContent?.trim()).toBe('把 Agent 已回复的 1 条标为已解决');
+    resolveBtn.click();
+    expect(batchResolved).toEqual([['struct-1']]);
+
+    resolvedTab!.click();
+    await flush();
+    expect(host.querySelector('.comment-list__empty')?.textContent?.trim()).toBe('暂无已解决的评论。');
+
+    // 从正文点中筛选之外的评论（u-open）-> 自动回到“全部作者”并切到对应页签滚动。
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function () {
+      if (this instanceof HTMLElement && this.dataset.threadId) scrolled.push(this.dataset.threadId);
+    };
+    activeId.value = 'u-open';
+    await flush();
+    expect(trigger.textContent?.trim()).toBe('全部作者');
+    expect(unresolvedTab?.getAttribute('aria-selected')).toBe('true');
+    expect(scrolled).toContain('u-open');
+
+    // 选中“结构梳理”后删除它的评论 -> 所选作者没有评论了自动回到“全部作者”。
+    trigger.click();
+    await flush();
+    readOpenOptions()[3]!.click();
+    await flush();
+    expect(trigger.textContent?.trim()).toBe('结构梳理');
+    threads.value = threads.value.filter(item => item.id !== 'struct-1');
+    await flush();
+    expect(trigger.textContent?.trim()).toBe('全部作者');
+    expect(unresolvedTab?.textContent).toContain('3');
+  });
 });

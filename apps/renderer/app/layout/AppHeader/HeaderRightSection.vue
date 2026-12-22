@@ -121,7 +121,10 @@
           </header>
 
           <div class="header-tool-panel__body">
-            <ReviewSidebar v-if="activeHeaderTool === 'review'" />
+            <ReviewSidebar
+              v-if="activeHeaderTool === 'review'"
+              @close="activeHeaderTool = null"
+            />
           </div>
         </section>
       </DropdownTransition>

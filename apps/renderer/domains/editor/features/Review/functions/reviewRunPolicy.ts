@@ -20,14 +20,15 @@ export class ReviewWorkflowError extends Error {
   }
 }
 
-export function isReviewAnnotationLike(annotation: unknown): boolean {
-  if (!isRecord(annotation)) return false;
-  const meta = annotation.meta;
-  return isRecord(meta) && meta.source === 'review';
-}
-
-export function hasReviewAnnotations(annotations: unknown): boolean {
-  return Array.isArray(annotations) && annotations.some(isReviewAnnotationLike);
+/** 判断正文里的批注是否包含本次审阅运行写入的新评论（按 reviewRunId 区分，不把历史评论算进去）。 */
+export function hasReviewAnnotationsForRun(annotations: unknown, reviewRunId: string): boolean {
+  if (!reviewRunId || !Array.isArray(annotations)) return false;
+  return annotations.some((annotation) => (
+    isRecord(annotation)
+    && isRecord(annotation.meta)
+    && annotation.meta.source === 'review'
+    && annotation.meta.reviewRunId === reviewRunId
+  ));
 }
 
 /**

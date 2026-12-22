@@ -1,7 +1,7 @@
 import type { ReviewAgent } from './reviewAgent';
 import type { ReviewProgressState } from './reviewProgress';
 export interface ReviewState {
-  status: 'idle' | 'creating_agent' | 'processing' | 'results';
+  status: 'idle' | 'creating_agent' | 'processing';
   availableAgents: ReviewAgent[];
   activeAgentIds: string[];
   currentReviewRunId: string | null;
@@ -10,5 +10,5 @@ export interface ReviewState {
   reviewGoal: string;
   progress: number;
   progressState: ReviewProgressState;
-  activeAgentFilter: string;
+  hasEmptyResult: boolean;
 }

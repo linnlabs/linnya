@@ -3,8 +3,7 @@ import { GenerationStreamError } from '@app/model-inference';
 import { EDITOR_MESSAGE_FALLBACKS } from '../../../definitions/editorMessageCatalog';
 import {
   describeReviewFailure,
-  hasReviewAnnotations,
-  isReviewAnnotationLike,
+  hasReviewAnnotationsForRun,
   ReviewWorkflowError,
 } from './reviewRunPolicy';
 
@@ -12,12 +11,18 @@ const resolveEditorMessage = (key: keyof typeof EDITOR_MESSAGE_FALLBACKS): strin
   EDITOR_MESSAGE_FALLBACKS[key];
 
 describe('reviewRunPolicy', () => {
-  it('准确识别审阅来源的批注，忽略手工批注与非对象值', () => {
-    expect(isReviewAnnotationLike(null)).toBe(false);
-    expect(isReviewAnnotationLike({ meta: { source: 'manual' } })).toBe(false);
-    expect(isReviewAnnotationLike({ meta: { source: 'review' } })).toBe(true);
-    expect(hasReviewAnnotations([{ meta: { source: 'manual' } }])).toBe(false);
-    expect(hasReviewAnnotations([{ meta: { source: 'manual' } }, { meta: { source: 'review' } }])).toBe(true);
+  it('只把带有本次 reviewRunId 的审阅评论算作本次新增，忽略旧审阅与手工评论', () => {
+    expect(hasReviewAnnotationsForRun(null, 'run-1')).toBe(false);
+    expect(hasReviewAnnotationsForRun([{ meta: { source: 'review', reviewRunId: 'run-1' } }], '')).toBe(false);
+    expect(hasReviewAnnotationsForRun([
+      { meta: { source: 'manual' } },
+      { meta: { source: 'review' } },
+      { meta: { source: 'review', reviewRunId: 'run-old' } },
+    ], 'run-1')).toBe(false);
+    expect(hasReviewAnnotationsForRun([
+      { meta: { source: 'review', reviewRunId: 'run-old' } },
+      { meta: { source: 'review', reviewRunId: 'run-1' } },
+    ], 'run-1')).toBe(true);
   });
 
   it('将模型流失败与审阅前置失败投影为本地化原因，不泄露原始异常文字', () => {

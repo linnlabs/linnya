@@ -1,13 +1,16 @@
 .revision-global-toolbar {
   /* 挂载到当前文档的非滚动视口，分栏移动和缩放直接由布局保持居中。
-     文档窗格底部若有命令条，按窗格给出的预留距离叠在它上方；没有窗格预留时照旧离底 24px。 */
+     文档窗格底部若有命令条、或右侧盖着浮层评论列表，分别按窗格给出的预留距离避让；
+     没有窗格预留时照旧全宽居中、离底 24px。 */
   position: absolute;
   left: 0;
+  right: var(--document-pane-right-reserve, 0px);
   bottom: max(24px, var(--document-pane-bottom-reserve, 0px));
   z-index: 1200;
   display: flex;
   justify-content: center;
-  width: 100%;
+  box-sizing: border-box;
+  container-type: inline-size;
   pointer-events: none;
 }
 
@@ -122,4 +125,53 @@
 .revision-global-toolbar-fade-leave-to {
   opacity: 0;
   transform: translate(0, 16px);
+}
+
+/* 浮层评论列表打开后，左侧余宽放不下单行胶囊时收紧间距并换行，保证操作栏与列表互不遮挡。 */
+@container (max-width: 379px) {
+  .revision-global-toolbar__inner {
+    box-sizing: border-box;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-1-5) var(--space-2);
+    max-width: calc(100% - var(--space-3));
+    padding: var(--space-1-5) var(--space-2);
+    border-radius: var(--radius-xl);
+  }
+
+  .revision-global-toolbar__summary {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-1) var(--space-1-5);
+  }
+
+  .revision-global-toolbar__actions {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-1);
+  }
+
+  .revision-global-toolbar .toolbar-btn {
+    min-width: 0;
+    padding: var(--space-1) var(--space-2-5);
+  }
+}
+
+/* 极窄余宽下将两个按钮纵向排布占满，避免超出左侧余宽或被评论列表遮挡。 */
+@container (max-width: 179px) {
+  .revision-global-toolbar__inner {
+    gap: var(--space-1-5);
+    max-width: calc(100% - var(--space-2));
+    padding: var(--space-1-5);
+  }
+
+  .revision-global-toolbar__actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .revision-global-toolbar .toolbar-btn {
+    width: 100%;
+    padding: var(--space-1) var(--space-2);
+  }
 }

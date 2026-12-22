@@ -439,4 +439,39 @@ describe('顶栏评论入口与 DocumentPane 右侧评论列表集成', () => {
       host.remove();
     }
   });
+
+  it('换文档时右侧列表的按作者筛选自动回到“全部作者”，不持久化', async () => {
+    const { host, layoutStore, commentsView } = mountShell();
+    const docA = createFakeController('doc-filter-a', [
+      makeThread('fa-1', { author: { kind: 'user' } }),
+      makeThread('fa-2', { author: { kind: 'agent', agentId: 'logicCheck', name: '逻辑检查', conversationId: null } }),
+    ]);
+    const docB = createFakeController('doc-filter-b', [
+      makeThread('fb-1', { author: { kind: 'user' } }),
+      makeThread('fb-2', { author: { kind: 'agent', agentId: 'logicCheck', name: '逻辑检查', conversationId: null } }),
+    ]);
+    cleanups.push(registerDocumentComments(docA.controller));
+    cleanups.push(registerDocumentComments(docB.controller));
+
+    layoutStore.state.activeDocument = { id: 'doc-filter-a', type: 'editor', projectId: 'p1' };
+    commentsView.setListOpen(true);
+    await flush();
+
+    // 在 doc-filter-a 中筛选为“逻辑检查”。
+    const triggerA = host.querySelector<HTMLButtonElement>('.comment-list__author-filter button')!;
+    triggerA.click();
+    await flush();
+    const optionsA = [...document.querySelectorAll<HTMLElement>('.custom-select__options [role="option"]')];
+    optionsA[2]!.click();
+    await flush();
+    expect(triggerA.textContent?.trim()).toBe('逻辑检查');
+    expect(host.querySelectorAll('.comment-list__item').length).toBe(1);
+
+    // 切换到 doc-filter-b：自动回到“全部作者”，显示全部两条评论。
+    layoutStore.state.activeDocument = { id: 'doc-filter-b', type: 'editor', projectId: 'p1' };
+    await flush();
+    const triggerB = host.querySelector<HTMLButtonElement>('.comment-list__author-filter button')!;
+    expect(triggerB.textContent?.trim()).toBe('全部作者');
+    expect(host.querySelectorAll('.comment-list__item').length).toBe(2);
+  });
 });
