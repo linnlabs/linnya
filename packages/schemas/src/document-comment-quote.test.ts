@@ -87,6 +87,13 @@ describe('评论的文字定位', () => {
         .toBe('从这里开始选。|第二段整段都在范围里。|第三段选到这里为止');
     });
 
+    it('从很短的标题选起也认得出来；标题改了就算原文已改动', () => {
+      const read = reader('背景', '去年的方案没有写清付款条件。');
+      const quote = captureDocumentCommentQuote(read, { start: 0, end: { block: 1, offset: 5 } });
+      expect(locateDocumentCommentQuote(read, quote)).toEqual({ start: 0, end: { block: 1, offset: 5 }, intact: true });
+      expect(locateDocumentCommentQuote(reader('背景与现状', '去年的方案没有写清付款条件。'), quote)).toBeNull();
+    });
+
     it('中间增加或删掉一段后，结尾仍在原来那句话', () => {
       const added = [blocks[0], blocks[1], '新加的一段。', blocks[2]];
       expect(locateDocumentCommentQuote(reader(...added), quote)?.end).toEqual({ block: 3, offset: '第三段选到这里为止'.length });

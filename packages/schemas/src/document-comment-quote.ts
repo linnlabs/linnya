@@ -137,8 +137,10 @@ function locateStart(text: string, quote: DocumentCommentQuote): number | null {
   let occurrences = 0;
   for (let index = text.indexOf(quote.text); index !== -1; index = text.indexOf(quote.text, index + 1)) {
     occurrences += 1;
+    // 同一段里还没选完时，`text` 后面是什么没有记。跨到后面几段时它一直到段尾，现在仍到段尾就算对上一个：
+    // 从“背景”这样的短标题选起，前后都没有别的字可以作证。
     const context = matchBefore(text, index, quote.before)
-      + (quote.end ? 0 : matchAfter(text, index + quote.text.length, quote.after));
+      + (quote.end?.block === 0 ? 0 : matchAfter(text, index + quote.text.length, quote.after));
     if (!best || context > best.context
       || (context === best.context && Math.abs(index - quote.start) < Math.abs(best.index - quote.start))) {
       best = { index, context };
