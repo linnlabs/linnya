@@ -162,6 +162,9 @@ rimraf 3 之后去掉这条覆盖。
 cheerio（含 1.2）仍经 cheerio-select 2 和 css-select 5 依赖 css-what 6，6 系没有修复版；css-what 8 只发 ESM，
 导出与类型和 6 一致，CommonJS 的 cheerio-select 靠 Node 的 `require(esm)` 和打包器加载它。我们的选择器都是代码常量，
 这几条漏洞本身触发不到，固定版本是为了让生产审计通过。cheerio-select 支持 css-what 8 之后去掉这条覆盖。
+`parse5` 固定到 8.1.1，同样只写在 `pnpm.overrides`：cheerio（含 1.2）和它的两个 parse5 适配包仍依赖 parse5 7，7 系没有
+修复版。漏洞是网页内容可以触发的解析卡死，读网页时会遇到，不能只当成审计问题。parse5 8 只发 ESM，cheerio 用到的
+`parse`、`parseFragment`、`serializeOuter` 接口不变。cheerio 改依赖 parse5 8 之后去掉这条覆盖。
 `release:lock:production:audit` 先复核受跟踪的冻结 npm lock，再只读审计实际生产依赖；公共 CI 必须通过这道门禁，不能只凭 pnpm 审计结果放行安装包。
 正式打包通过当前 Node 直接启动已安装的 electron-builder CLI，两端平台 CI 验证该真实入口，
 避免 Windows 的命令脚本启动失败被推迟到构建末尾。
