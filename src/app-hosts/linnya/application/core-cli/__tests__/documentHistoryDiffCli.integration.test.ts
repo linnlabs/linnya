@@ -18,6 +18,7 @@ import { withActionActor } from 'src/domains/action-ledger';
 import { createCommandRunPermissionSnapshot } from 'src/domains/commands/features/permission-settings';
 import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
 import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema';
+import { DOCUMENT_COMMENT_SCHEMAS } from 'src/domains/comments/infrastructure/sqlite/commentSchema';
 import { DOCUMENT_REFERENCE_SCHEMAS } from 'src/domains/document-references';
 import { MarkdownSchemaProvider } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/markdownSchemaProvider';
 import {
@@ -90,6 +91,7 @@ describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry par
       ...WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS,
       ...ASSET_LEDGER_SCHEMAS,
       ...DOCUMENT_REFERENCE_SCHEMAS,
+      ...DOCUMENT_COMMENT_SCHEMAS,
       ...new MarkdownSchemaProvider().getSchema(),
     ]) {
       db.exec(sql);

@@ -208,6 +208,7 @@ metadata/revision 同时形成 `expectedSourceKey`，防止正文没变但来源
 
 批注不参与修订，段落在等确认时它仍跟在待确认的文字后面；漏掉它，下一次按全文写回就会被当成删掉了批注。
 同理，提议删除整段时批注留在原处，等用户接受或拒绝。段落还在而批注从全文里去掉了，才是删除批注。
+`write_file` 整篇重写时，正文已经换掉的段落没写出批注，按重写漏带处理，批注留在那一段；正文没动、只少了批注的，仍是删除。
 
 批注记着被评论的原文和前后文，全文里会多出一份同样的字。`locateMarkdownAnnotationComments` 按解析结果给出规范批注的范围，
 `edit_file` 靠它先认正文；代码块、HTML 块里照抄的注释不是批注，仍算正文。规则见
@@ -219,16 +220,18 @@ metadata/revision 同时形成 `expectedSourceKey`，防止正文没变但来源
 
 [评论](../comments/README.md)的读写操作对 Markdown 用[正文存放处](./features/document-comments/orchestration/createMarkdownCommentStore.ts)：一条批注就是一条讨论，`part` 是根块编号。谁能做什么由评论领域判断，这里只管存取。
 
-- 写入只经 `annotations` 的 `commitMarkdownAnnotationChanges`，一次操作一个正文版本，沿用正文更新事件，不另发评论事件，也不记行动账本。待审修订不动。
+- 正文里的写入只经 `annotations` 的 `commitMarkdownAnnotationChanges`，一次操作一个正文版本，沿用正文更新事件，不另发评论事件，也不记行动账本。待审修订不动。
 - 作者与来源的换算只有 `@app/schemas` 的 `readMarkdownAnnotationAuthor` / `writeMarkdownAnnotationAuthor` 一份。没有 `meta` 的旧回复按名字认。
 - 有待审修订时，选中的原文先按现在的正文找，再按接受以后的样子找，任一处完整就算还在。两份文字界面上都看得见，用户和 Agent 各按哪一份选的都有可能。
 - 批注没有另存摘录。整段批注的摘录取这一段现在开头的文字，待确认新增的段落取将要写入的文字，因此整段批注始终对得上。
-- 删除是真的从正文里去掉：批注随文件导出、由 Agent 按文件读写，留着“已删除”的会露出来。撤回由打开着文档的编辑器完成，见 [Annotation](../../../apps/renderer/domains/editor/features/Annotation/README.md)；后端的撤回返回 `comment_not_found`。
+- 段落没了，评论转存到评论领域的表里；段落回来再取回。所有正文写入都经过 `MarkdownDocumentService.saveNewVersionInternal`，只在那里调用 [`settleMarkdownComments`](./features/document-comments/orchestration/settleMarkdownComments.ts)，规则见[评论](../comments/README.md#存在哪里)。取回会让存下的正文比传入的多，所以保存的返回值一律用存下的那一份。
+- 上一版有没有批注在 SQLite 里查，没有就不读取、不解析上一版正文。
+- 删除是真的从正文里去掉：批注随文件导出、由 Agent 按文件读写，留着“已删除”的会露出来。撤回由打开着文档的编辑器完成，见 [Annotation](../../../apps/renderer/domains/editor/features/Annotation/README.md)；后端的撤回返回 `comment_not_found`，转存的评论除外。
 - 复制文档不带批注，见 `removeMarkdownAnnotations`。
 
 ## 整篇历史恢复
 
-[历史能力](./features/document-history/orchestration/createMarkdownDocumentHistoryCapability.ts) 只接纳本篇仍保留的已提交版本。新版本保存完整结构化正文和批注，复用 `updateDocument` 的身份、图片归属、引用与块清理。当前版已变或仍有待审修订时返回 `version_conflict`，用户应先审阅，再查询历史。恢复不会自动接受、拒绝或平移提议。
+[历史能力](./features/document-history/orchestration/createMarkdownDocumentHistoryCapability.ts) 只接纳本篇仍保留的已提交版本。新版本保存旧版的完整结构化正文，批注用现在的（评论不是内容的一部分，不带回旧版里的），复用 `updateDocument` 的身份、图片归属、引用与块清理。当前版已变或仍有待审修订时返回 `version_conflict`，用户应先审阅，再查询历史。恢复不会自动接受、拒绝或平移提议。
 
 `markdown_version_restores` 由 schema provider 创建，只有恢复版本有记录。来源身份和原提交时间随新版本及行动账本在同一事务提交，仅新版本作为级联外键。来源即使被本次保留计划清理，后续 `history` 和 `diff` 仍返回 `revisionKind=restore` 和 `restoredFrom`。普通保存不继承来源，已完成的恢复发布版本更新事件。
 

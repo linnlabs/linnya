@@ -3,6 +3,7 @@ import {
   createDocumentCommentOperations,
   createSqliteCommentStore,
   DocumentCommentError,
+  openDocumentCommentTable,
   type DocumentCommentOperations,
 } from 'src/domains/comments';
 import { createMarkdownCommentStore } from 'src/domains/markdown';
@@ -37,11 +38,12 @@ export function createWorkspaceDocumentCommentOperations(params: {
         return createMarkdownCommentStore({
           store: createMarkdownDocumentStore(db),
           documentId,
+          table: openDocumentCommentTable(db, documentId),
           checkSnapshot: checkMarkdownSnapshot,
-          // 评论与正文同存，跟着正文更新走，编辑器按文档会话的规则接收。
-          onChanged: versionNumber => publisher.publish(createWorkspaceDocumentUpdatedEvent({
-            node, mutationKind: 'incremental', versionNumber,
-          })),
+          // 评论与正文同存，跟着正文更新走，编辑器按文档会话的规则接收。只动了评论表时正文没有新版本。
+          onChanged: versionNumber => publisher.publish(versionNumber === null
+            ? createWorkspaceCommentsUpdatedEvent(node)
+            : createWorkspaceDocumentUpdatedEvent({ node, mutationKind: 'incremental', versionNumber })),
         });
       }
       const capability = getDocumentTypeBackendHook(node.type)?.comments;

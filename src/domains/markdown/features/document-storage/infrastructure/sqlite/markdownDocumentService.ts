@@ -43,10 +43,15 @@ import type {
   MarkdownToolPendingBatchOutcome,
 } from '../../../document-write/definitions/markdownDocumentWrite';
 import { countDocumentTextUnits } from '@linnya/markdown-document-core/document-text-units';
-import type { MarkdownDocJson } from '../../../normalization/runtime';
+import { parseMarkdownDocJson, type MarkdownDocJson } from '../../../normalization/runtime';
 import { readStoredMarkdownContent, rememberSavedEditorContent } from './readStoredMarkdownContent';
 import type { MarkdownRootEdit } from '@app/schemas';
-import { prepareDocumentVersion, prepareEditorRootEdit } from '../../functions/prepareDocumentVersion';
+import { openDocumentCommentTable } from 'src/domains/comments';
+import { carryCurrentAnnotations } from '../../../document-comments/functions/carryCurrentAnnotations';
+import { settleMarkdownComments } from '../../../document-comments/orchestration/settleMarkdownComments';
+import {
+  prepareDocumentVersion, prepareEditorRootEdit, serializeDocumentVersion,
+} from '../../functions/prepareDocumentVersion';
 
 export class MarkdownDocumentService {
   private db: Database.Database;
@@ -133,13 +138,27 @@ export class MarkdownDocumentService {
     return this.versionRepository.getById(nodeId, versionId);
   }
 
-  /** 显式恢复要留下来源，即使中间改动已被手动改回，也不能按自动保存去重。 */
+  /** 显式恢复要留下来源，即使中间改动已被手动改回，也不能按自动保存去重。只恢复正文，评论保留现在的。 */
   restoreDocumentVersion(source: MarkdownDocumentVersion): MarkdownDocumentVersion {
     return this.runInTransaction(() => {
-      const saved = this.updateDocument(source.node_id, source.content_json);
+      const saved = this.updateDocument(source.node_id, carryCurrentAnnotations(
+        parseMarkdownDocJson(JSON.parse(source.content_json)), this.getDocument(source.node_id),
+      ));
       this.versionRepository.recordRestoration(saved.id, source);
       return saved;
     });
+  }
+
+  /** 所有正文写入都经过这里，评论跟着段落去留只在这一处处理，见评论 README。 */
+  private settleComments(nodeId: string, prepared: ReturnType<typeof prepareDocumentVersion>) {
+    const previousJson = this.versionRepository.readLatestAnnotatedJson(nodeId);
+    const documentContent = settleMarkdownComments({
+      previous: previousJson === null ? null : parseMarkdownDocJson(JSON.parse(previousJson)),
+      next: prepared.documentContent,
+      table: openDocumentCommentTable(this.db, nodeId),
+      readPendingMarkdown: blockId => this.getPendingRevisionForBlock(nodeId, blockId)?.new_markdown ?? null,
+    });
+    return documentContent === prepared.documentContent ? prepared : serializeDocumentVersion(documentContent);
   }
 
   private saveNewVersionInternal(
@@ -154,7 +173,7 @@ export class MarkdownDocumentService {
     readonly hasIncomingImageAssets: boolean;
   } {
     return this.runInTransaction(() => {
-      const { documentContent, normalizedContentJson } = prepared;
+      const { documentContent, normalizedContentJson } = this.settleComments(nodeId, prepared);
       assertMarkdownImagesMaterialized(documentContent);
       const hasIncomingImageAssets = collectImageAssetIds(documentContent).length > 0;
       if (hasIncomingImageAssets && !getMarkdownImageOwnership(this.db)) {
@@ -313,9 +332,10 @@ export class MarkdownDocumentService {
     if (previous?.content_json === prepared.normalizedContentJson) {
       return { version: previous, previous, changed: false, documentContent: prepared.documentContent };
     }
-    const { version } = this.updateDocumentInternal(documentId, prepared);
-    rememberSavedEditorContent(this.db, prepared.normalizedContentJson);
-    return { version, previous, changed: true, documentContent: prepared.documentContent };
+    // 取回评论时存下的正文会比传入的多，回给编辑器的必须是存下的那一份。
+    const { version, documentContent } = this.updateDocumentInternal(documentId, prepared);
+    rememberSavedEditorContent(this.db, version.content_json);
+    return { version, previous, changed: true, documentContent };
   }
 
   // ========== Block 附加数据一致性约束 ==========

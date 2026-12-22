@@ -8,7 +8,7 @@ import type { ISchemaProvider } from 'src/shared/database/schema-provider';
  * - 编号由界面和命令行生成，只在一份文档里要求唯一。
  * - 随文档节点级联删除；移到别的项目时节点编号不变，不用跟着改。
  */
-const DOCUMENT_COMMENT_SCHEMAS = [
+export const DOCUMENT_COMMENT_SCHEMAS = [
   `CREATE TABLE IF NOT EXISTS document_comments (
     document_id TEXT NOT NULL REFERENCES workspace_nodes(id) ON DELETE CASCADE,
     id TEXT NOT NULL,

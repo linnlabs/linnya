@@ -201,6 +201,7 @@ describe('Markdown 文档的评论', () => {
     });
     expect((await host.list(documentId)).map(thread => [thread.id, thread.anchor])).toEqual([
       ['old-words', 'changed'], ['new-words', 'current'], ['inserting-whole', 'current'], ['inserting', 'current'],
+      ['deleting', 'deleted'],
     ]);
   });
 

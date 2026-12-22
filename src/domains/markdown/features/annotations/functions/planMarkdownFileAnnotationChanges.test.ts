@@ -39,7 +39,7 @@ describe('planMarkdownFileAnnotationChanges', () => {
     expect(planMarkdownFileAnnotationChanges({
       currentDocument,
       currentBlocks,
-      keptBlockIds: new Set(['root-1']),
+      deletableBlockIds: new Set(['root-1']),
       annotationComments: planned.annotationComments,
     })).toEqual({
       creations: [{ blockId: 'root-1', content: '新批注' }],
@@ -57,7 +57,7 @@ describe('planMarkdownFileAnnotationChanges', () => {
     expect(planMarkdownFileAnnotationChanges({
       currentDocument,
       currentBlocks,
-      keptBlockIds: new Set(['root-1']),
+      deletableBlockIds: new Set(['root-1']),
       annotationComments: planned.annotationComments,
     })).toEqual({
       creations: [],
@@ -71,7 +71,7 @@ describe('planMarkdownFileAnnotationChanges', () => {
     expect(planMarkdownFileAnnotationChanges({
       currentDocument,
       currentBlocks,
-      keptBlockIds: new Set(['root-1']),
+      deletableBlockIds: new Set(['root-1']),
       annotationComments: planned.annotationComments,
     })).toEqual({
       creations: [],
@@ -101,7 +101,7 @@ describe('planMarkdownFileAnnotationChanges', () => {
     expect(planMarkdownFileAnnotationChanges({
       currentDocument: emptyDocument,
       currentBlocks: flattenMarkdownDocumentBlocks(emptyDocument, { includeAnnotations: false }),
-      keptBlockIds: new Set(['root-empty']),
+      deletableBlockIds: new Set(['root-empty']),
       annotationComments: planned.annotationComments,
     })).toEqual({ creations: [], updates: [], deletions: [] });
   });
@@ -114,7 +114,7 @@ describe('planMarkdownFileAnnotationChanges', () => {
     expect(() => planMarkdownFileAnnotationChanges({
       currentDocument,
       currentBlocks,
-      keptBlockIds: new Set(['root-1']),
+      deletableBlockIds: new Set(['root-1']),
       annotationComments: planned.annotationComments,
     })).toThrow('未知 canonical 批注');
   });

@@ -6,7 +6,7 @@
 import { generateRefMapWithCollisionCheck } from 'src/shared/utils/refIdGenerator';
 import type { MarkdownAnnotation } from '@app/schemas';
 import {
-  appendMarkdownAnnotations,
+  appendAnnotationComments,
   readRootBlockAnnotations,
   serializeRootBlockToMarkdown,
   type MarkdownInlineNodeProjector,
@@ -89,7 +89,7 @@ export function flattenMarkdownDocumentBlocks(
     const listItem = child?.type === 'listItemBlock' ? lists.next(markdownListItem(getAttrs(child))) : undefined;
     const annotations = options.includeAnnotations === false ? [] : readRootBlockAnnotations(node);
     const body = serializeRootBlockToMarkdown(node, { ...options, includeAnnotations: false, listLayout: listItem });
-    const text = appendMarkdownAnnotations(body, annotations, listItem);
+    const text = appendAnnotationComments(body, annotations, listItem);
     // 空占位块没有可见正文，不应打断父项与后面的子项。
     if (!listItem && text) lists.reset();
     tempBlocks.push({

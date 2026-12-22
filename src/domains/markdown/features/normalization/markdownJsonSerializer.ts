@@ -463,7 +463,7 @@ export function serializeRootBlockToMarkdown(
   // HTML 块的行尾空白也属于源码。
   const body = parts.join('\n\n');
   if (options.includeAnnotations === false) return body;
-  return appendMarkdownAnnotations(body, readRootBlockAnnotations(root), listLayout);
+  return appendAnnotationComments(body, readRootBlockAnnotations(root), listLayout);
 }
 
 export function readRootBlockAnnotations(rootBlock: unknown): readonly MarkdownAnnotation[] {
@@ -471,7 +471,7 @@ export function readRootBlockAnnotations(rootBlock: unknown): readonly MarkdownA
 }
 
 /** 批注跟在它那一段后面。正文换成待确认的文字时也用这一份，批注不因为段落在等确认就看不见。 */
-export function appendMarkdownAnnotations(
+export function appendAnnotationComments(
   body: string, annotations: readonly MarkdownAnnotation[], listLayout?: MarkdownListLayout,
 ): string {
   if (annotations.length === 0) return body;

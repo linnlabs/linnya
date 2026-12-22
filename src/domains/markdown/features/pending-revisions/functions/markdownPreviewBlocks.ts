@@ -9,7 +9,7 @@
  */
 
 import { isRecord } from '@linnya/foundation';
-import { appendMarkdownAnnotations } from '../../normalization/markdownJsonSerializer';
+import { appendAnnotationComments } from '../../normalization/markdownJsonSerializer';
 import { isMarkdownHtmlBlock, parseMarkdownToBlocksInNodeSync, type MarkdownDocJson } from '../../normalization';
 import {
   createMarkdownListLayout, markdownListItem, reindentMarkdownListItem, type MarkdownListItem,
@@ -93,11 +93,11 @@ export function buildMarkdownPreviewBlocks(params: {
     const annotations = awaitsAnnotations ? block.annotations ?? [] : [];
     if (!listItem) {
       if (block.text) lists.reset();
-      return { ...block, text: appendMarkdownAnnotations(block.text, annotations) };
+      return { ...block, text: appendAnnotationComments(block.text, annotations) };
     }
     const layout = lists.next(listItem);
     const text = reindentMarkdownListItem(block.text, layout.indent);
-    return { ...block, listItem: layout, text: appendMarkdownAnnotations(text, annotations, layout) };
+    return { ...block, listItem: layout, text: appendAnnotationComments(text, annotations, layout) };
   });
 }
 
