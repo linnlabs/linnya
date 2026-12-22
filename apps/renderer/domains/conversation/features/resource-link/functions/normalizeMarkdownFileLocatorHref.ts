@@ -1,4 +1,8 @@
-import { parseFileLocator, type ParsedFileLocator } from '@app/schemas';
+import {
+  normalizeMarkdownLogicalFileLocator,
+  parseFileLocator,
+  type ParsedFileLocator,
+} from '@app/schemas';
 
 export type FileLocatorNormalization =
   | { readonly ok: true; readonly parsed: ParsedFileLocator }
@@ -17,37 +21,6 @@ function unwrapDestination(value: string): string {
     : value;
 }
 
-function decodePathSegment(segment: string): string {
-  const decoded = decodeURIComponent(segment);
-  if (
-    decoded.length === 0
-    || decoded === '.'
-    || decoded === '..'
-    || decoded.includes('/')
-    || decoded.includes('\\')
-    || decoded.includes('\0')
-  ) {
-    throw new Error('Markdown file locator 包含歧义路径段。');
-  }
-  return decoded;
-}
-
-function normalizeLogicalLocator(value: string, scheme: 'workspace:' | 'conversation:'): string {
-  const pathValue = value.slice(scheme.length);
-  if (!pathValue.startsWith('/')) {
-    return value;
-  }
-  if (pathValue === '/') {
-    return value;
-  }
-  const decodedPath = pathValue
-    .slice(1)
-    .split('/')
-    .map(decodePathSegment)
-    .join('/');
-  return `${scheme}/${decodedPath}`;
-}
-
 /**
  * Markdown parser 会把逻辑路径中的中文和空格编码为 percent escape，而 `file:`
  * 在部分含空格场景会保留 destination 的尖括号。这里只在 parser 边界规范化一次，
@@ -60,10 +33,10 @@ export function normalizeMarkdownFileLocatorHref(
     const unwrapped = unwrapDestination(href);
     const normalized = (() => {
       if (unwrapped.startsWith('workspace:')) {
-        return normalizeLogicalLocator(unwrapped, 'workspace:');
+        return normalizeMarkdownLogicalFileLocator(unwrapped, 'workspace:');
       }
       if (unwrapped.startsWith('conversation:')) {
-        return normalizeLogicalLocator(unwrapped, 'conversation:');
+        return normalizeMarkdownLogicalFileLocator(unwrapped, 'conversation:');
       }
       if (unwrapped.startsWith('file:')) {
         if (/^file:\/\/localhost(?:\/|$)/u.test(unwrapped)) {

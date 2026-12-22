@@ -182,6 +182,60 @@ describe('Markdown image lifecycle through Host providers', () => {
     expect(loaded.mediaType).toBe('image/png');
   });
 
+  it('Markdown 图片地址按链接规则解码 %20、%23、%3F，字面 %20 文件名用 %2520 指代', async () => {
+    const assets = path.join(directory, 'assets');
+    await fs.mkdir(assets, { recursive: true });
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: 'red' } })
+      .png().toFile(path.join(assets, 'my chart.png'));
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: 'green' } })
+      .webp().toFile(path.join(assets, 'literal%20name.webp'));
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: 'blue' } })
+      .png().toFile(path.join(assets, 'C# why?.png'));
+
+    const { store, identity, owned } = await create([
+      '![空格](conversation:/assets/my%20chart.png)',
+      '![字面](conversation:/assets/literal%2520name.webp)',
+      '![特殊字符](<conversation:/assets/C%23%20why%3F.png>)',
+    ].join('\n\n'));
+    expect(owned()).toHaveLength(3);
+    expect(collectMarkdownImages(store.getDocument(identity.documentId)).map(image => image.assetId))
+      .toHaveLength(3);
+  });
+
+  it('非法 percent 编码按找不到处理，不泄露 URI 异常；percent 编码的越界路径不能逃出工作目录', async () => {
+    await fs.mkdir(path.join(directory, 'assets'), { recursive: true });
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: 'red' } })
+      .png().toFile(path.join(directory, 'assets', 'bad%zz.png'));
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: 'blue' } })
+      .png().toFile(path.join(root, 'outside.png'));
+    const { identity, writer, read, owned } = await create('原文');
+
+    const invalidEncoding = await writer.write({
+      identity,
+      operation: 'write',
+      content: '![坏编码](conversation:/assets/bad%zz.png)',
+    }).catch((error: unknown) => error);
+    expect(invalidEncoding).toMatchObject({ code: 'READ_FILE_NOT_FOUND' });
+    expect(invalidEncoding instanceof Error ? invalidEncoding.message : String(invalidEncoding))
+      .not.toMatch(/URI|malformed/iu);
+    expect(read()).toBe('原文');
+    expect(owned()).toEqual([]);
+
+    for (const locator of [
+      'conversation:/..%2Foutside.png',
+      'conversation:/assets/..%2F..%2Foutside.png',
+      'conversation:/%2e%2e/outside.png',
+    ]) {
+      await expect(writer.write({
+        identity,
+        operation: 'write',
+        content: `越界 ![逃逸](${locator})`,
+      })).rejects.toThrow();
+      expect(read()).toBe('原文');
+      expect(owned()).toEqual([]);
+    }
+  });
+
   it('复制给外部应用时，只把仍被文档持有、文件还在的受管图片换成本机路径', async () => {
     const { store, identity } = await create('![图](conversation:/plot.png)');
     const [image] = collectMarkdownImages(store.getDocument(identity.documentId));

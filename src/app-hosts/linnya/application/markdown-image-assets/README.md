@@ -2,6 +2,8 @@
 
 该入口负责 Markdown 的会话图片准入、正文/Pending/历史归属与 Renderer 的资产读取。来源只接受当前 conversation 工作目录内的真实 PNG、JPEG、WebP；调用既有 physical reader、目录准入与 managed-image-ingress，不维护另一份图片存储。
 
+`ResolveMarkdownImageSource` 只在 Markdown 图片块（`write_file` / `edit_file` 的 Markdown 来源）入口调用，收到的 `conversation:/` 是 Markdown 链接目标里的原样地址，因此按共享的 `normalizeMarkdownLogicalFileLocator` 逐段还原 percent escape（`%20`、`%23`、`%3F` 等），与 Conversation 文件链接共用同一规则；解码后再经过原有目录准入和物理读取。解码后出现分隔符、`.`、`..`、空段或 NUL 的地址按歧义路径拒绝；`%zz` 这类非法编码按文件找不到处理，不把 URI 异常透给用户。文件名本身含有字面 `%20` 时必须写成 `%2520`，只解码一次。工具参数里的普通 locator（如 `read_file`、CLI 参数）不是 Markdown 链接地址，不在这些入口解码。
+
 与即时采用图片的 `document-image-assets` 不同，文件写入先异步准备资产，然后在正文、Pending 和工具回执的同一 SQLite 事务里取得归属。注册成功但整批失败的无归属资产交由既有 GC 回收，不能直接删除可能被其他文档共享的字节。
 
 `createMarkdownDocumentStore` 向 Markdown 注册数据库作用域的窄 ownership port。领域仅交付仍可恢复的 asset IDs，不读取 Asset 表；Host 复用 `document-assets` 的归属 adapter。所有生产写入入口必须使用此工厂，或在数据库初始化后绑定该 port。正文版本、块历史与 Pending 快照共同决定保留集；仅存在于已拒绝 Pending 的资产解除本入口的归属。文档生命周期继续复用统一所有权释放链。

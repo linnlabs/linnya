@@ -8,6 +8,7 @@ import {
   formatConversationFileLocator,
   formatHostFileLocator,
   formatWorkspaceFileLocator,
+  normalizeMarkdownLogicalFileLocator,
   parseFileLocator,
 } from './file-locator';
 
@@ -34,6 +35,19 @@ describe('file locator contract', () => {
       expect(parseFileLocator(formatConversationFileLocator(path.slice(1))))
         .toMatchObject({ kind: 'conversation', relativePath: path.slice(1) });
     }
+  });
+
+  it('只解码一次 Markdown 链接目标里的 percent escape，并拒绝歧义路径段与非法编码', () => {
+    expect(normalizeMarkdownLogicalFileLocator('conversation:/assets/my%20chart.png', 'conversation:'))
+      .toBe('conversation:/assets/my chart.png');
+    expect(normalizeMarkdownLogicalFileLocator('workspace:/literal%2520name.md', 'workspace:'))
+      .toBe('workspace:/literal%20name.md');
+    expect(normalizeMarkdownLogicalFileLocator('conversation:/C%23%20why%3F.png', 'conversation:'))
+      .toBe('conversation:/C# why?.png');
+    expect(() => normalizeMarkdownLogicalFileLocator('conversation:/..%2Foutside.png', 'conversation:'))
+      .toThrow('歧义路径段');
+    expect(() => normalizeMarkdownLogicalFileLocator('conversation:/a%zz.png', 'conversation:'))
+      .toThrow(URIError);
   });
 
   it('rejects naked, ambiguous and non-canonical custom-scheme paths', () => {
