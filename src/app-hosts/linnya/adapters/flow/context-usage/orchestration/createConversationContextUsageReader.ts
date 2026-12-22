@@ -2,7 +2,7 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import { isRetiredDeepResearchAgentId, type ConversationContextUsage } from '@app/schemas';
 import type { agentTools } from '@linnlabs/linnkit/context-manager';
 import type { RuntimeEvent } from '@linnlabs/linnkit/contracts';
-import type { ToolRuntimePort } from '@linnlabs/linnkit/runtime-kernel';
+import { graph, type ToolRuntimePort } from '@linnlabs/linnkit/runtime-kernel';
 import { createDefaultGraphExecutorContextBuilder } from 'src/app-hosts/linnya/adapters/context-injection/defaultGraphExecutorContextBuilder';
 import { defaultImageInputProcessingProfileRegistry } from 'src/app-hosts/linnya/adapters/llm-input-materialization';
 import { defaultTokenizerPort } from 'src/app-hosts/linnya/adapters/runtime-assembly/defaultTokenizerPort';
@@ -69,9 +69,14 @@ export function createConversationContextUsageReader(dependencies: ContextUsageR
       toolNames: request.availableTools,
       invocation: request,
     }).map(({ function: { name, description, parameters } }) => ({ name, description, parameters }));
-    const toolDefinitionTokens = tools.length === 0 ? 0
+    const localToolTokens = tools.length === 0 ? 0
       : defaultTokenizerPort.estimateText(JSON.stringify({ tools, tool_choice: 'auto' }), modelId);
-    const context = await builder.build({ request, history, modelId, toolDefinitionTokens });
+    // 与正式运行读取同一份历史，用同一系数，打开对话看到的用量才接得上刚结束的那次回复。
+    const calibrationCoefficient = graph.readPromptUsageCoefficient({ modelId, history });
+    const context = await builder.build({
+      request, history, modelId, calibrationCoefficient,
+      toolDefinitionTokens: Math.ceil(localToolTokens * (calibrationCoefficient ?? 1)),
+    });
     return projectContextEstimate(modelId, context);
   }
 
@@ -93,7 +98,7 @@ export function createConversationContextUsageReader(dependencies: ContextUsageR
     // 只保留最近一次估算。外部运行和截断改变持久化统计，历史翻页不会改变它们。
     const key = JSON.stringify([
       conversationId, metadata.created_at, metadata.last_event_at, metadata.total_events,
-      metadata.project_id, metadata.selected_agent_id, modelId, model.inference_route, model.token_route,
+      metadata.project_id, metadata.selected_agent_id, modelId, model.inference_route,
     ]);
     if (latest?.key === key) return latest.usage;
     const entry = { key, usage: estimate(metadata, modelId, promptKey) };

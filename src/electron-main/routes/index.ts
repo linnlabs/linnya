@@ -697,12 +697,10 @@ export async function configureRoutes(
     // B2-host: TelemetryPort 的宿主实现（SQLite + logger 双 sink）
     // - SQLite: workspace.sqlite/engine_telemetry 表（结构化、可查询、可聚合）
     // - logger: 控制台/日志文件实时输出，方便开发时跟事件流
-    const tokenCalibrationCollector = agentRuntime.tokenCalibrationCollector;
     const telemetryPort = new SqliteTelemetryAdapter(
       db,
       logger,
-      agentRuntime.costCollector,
-      tokenCalibrationCollector
+      agentRuntime.costCollector
     );
 
     // 启动时跑一次 telemetry GC，清理 7 天以上的旧事件
@@ -732,7 +730,6 @@ export async function configureRoutes(
         toolManager: dependencies.agentToolEnvironment?.toolManager,
         telemetryPort,
         auditPort,
-        tokenCalibrationCollector,
         llmInputMaterializer,
         // 模型开始流式输出 shell 工具调用时提前预热 1 个空白 runner 载体（不带任何请求或会话数据）。
         onToolCallStart: toolName => {

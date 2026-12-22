@@ -19,18 +19,9 @@ import {
   type TelemetryLoggerLike,
 } from '../sqlite.implementation';
 import { LinnyaRunCostCollector } from 'src/app-hosts/linnya/adapters/token-accounting';
-import { LinnyaTokenCalibrationCollector } from 'src/app-hosts/linnya/adapters/token-accounting';
 import type { telemetry } from '@linnlabs/linnkit/runtime-kernel';
-import type { TokenRoute } from '@linnlabs/linnkit/contracts';
 
 type TelemetryEvent = telemetry.TelemetryEvent;
-
-const route: TokenRoute = {
-  capabilityId: 'openrouter',
-  baseURL: 'https://openrouter.ai/api/v1',
-  modelId: 'glm-via-openrouter',
-  endpointModelId: 'z-ai/glm-4.5',
-};
 
 function freshDb(): Database.Database {
   const db = new Database(':memory:');
@@ -241,67 +232,6 @@ describe('SqliteTelemetryAdapter', () => {
       db.close();
     });
 
-    it('fans context_build and llm_call telemetry into token calibration collector', () => {
-      const db = freshDb();
-      const tokenCalibrationCollector = new LinnyaTokenCalibrationCollector({ now: () => 1234 });
-      const adapter = new SqliteTelemetryAdapter(
-        db,
-        undefined,
-        undefined,
-        tokenCalibrationCollector,
-      );
-
-      adapter.emit({
-        kind: 'context_build',
-        modelId: route.modelId,
-        tokenEstimate: {
-          route,
-          localEstimateTokens: 80,
-          calibratedEstimateTokens: 120,
-          finalTokens: 120,
-          source: 'local-estimate',
-          confidence: 'estimate',
-        },
-        scope: {
-          conversationId: 'conv-1',
-          runId: 'run-1',
-          turnId: 'turn-1',
-        },
-      });
-      adapter.emit({
-        kind: 'llm_call',
-        modelId: route.modelId,
-        stream: false,
-        durationMs: 300,
-        canonicalUsage: {
-          inputTokens: 100,
-          outputTokens: 20,
-          cacheReadTokens: 10,
-          source: 'provider-response-usage',
-          confidence: 'actual',
-        },
-        scope: {
-          conversationId: 'conv-1',
-          runId: 'run-1',
-          turnId: 'turn-1',
-        },
-      });
-
-      expect(tokenCalibrationCollector.getSamples(route)).toEqual([
-        {
-          route,
-          localEstimateTokens: 80,
-          actualInputTokens: 110,
-          source: 'provider-response-usage',
-          confidence: 'actual',
-          observedAt: 1234,
-          runId: 'run-1',
-        },
-      ]);
-
-      db.close();
-    });
-
     it('fans context_build component ledger into run cost collector', () => {
       const db = freshDb();
       const runCostCollector = new LinnyaRunCostCollector();
@@ -313,9 +243,8 @@ describe('SqliteTelemetryAdapter', () => {
 
       adapter.emit({
         kind: 'context_build',
-        modelId: route.modelId,
+        modelId: 'glm-via-openrouter',
         tokenEstimate: {
-          route,
           localEstimateTokens: 40,
           calibratedEstimateTokens: 50,
           finalTokens: 50,

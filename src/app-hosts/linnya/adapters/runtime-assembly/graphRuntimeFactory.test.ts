@@ -7,7 +7,7 @@ import {
   mergeContextPolicy,
 } from '@linnlabs/linnkit/context-manager';
 import { ContextTokenComponent, defineContextPolicy } from '@linnlabs/linnkit/contracts';
-import type { AgentSpecContextPolicy, AiMessage, RuntimeEvent, TokenRoute } from '@linnlabs/linnkit/contracts';
+import type { AgentSpecContextPolicy, AiMessage, RuntimeEvent } from '@linnlabs/linnkit/contracts';
 import type {
   CanonicalInferencePort,
   LlmCallOptions,
@@ -24,7 +24,6 @@ import {
   createDefaultLlmCaller,
 } from './graphRuntimeFactory';
 import { createDefaultGraphExecutorContextBuilder } from 'src/app-hosts/linnya/adapters/context-injection/defaultGraphExecutorContextBuilder';
-import { LinnyaTokenCalibrationCollector } from 'src/app-hosts/linnya/adapters/token-accounting';
 import {
   clearPluginRuntimeStateForTests,
   setPluginRuntimeStateForTests,
@@ -89,16 +88,6 @@ function expectContextTrace(value: unknown): ContextTrace {
   return value;
 }
 
-const calibrationRoute: TokenRoute = {
-  capabilityId: 'openrouter',
-  baseURL: 'https://openrouter.ai/api/v1',
-  modelId: 'calibrated-model',
-  endpointModelId: 'z-ai/glm-4.5',
-  capabilities: {
-    supportsResponseUsage: true,
-  },
-};
-
 function createHistoryEvent(input: {
   id: string;
   content: string;
@@ -107,8 +96,8 @@ function createHistoryEvent(input: {
   return {
     id: input.id,
     type: 'final_answer',
-    conversation_id: 'conversation-calibration',
-    turn_id: 'turn-calibration-history',
+    conversation_id: 'conversation-history',
+    turn_id: 'turn-history',
     version: 1,
     answer_id: input.id,
     content: input.content,
@@ -118,56 +107,8 @@ function createHistoryEvent(input: {
   };
 }
 
-function ingestActualCalibrationSample(input: {
-  collector: LinnyaTokenCalibrationCollector;
-  runId: string;
-  localEstimateTokens: number;
-  actualInputTokens: number;
-  ledgerEntryId: string;
-}): void {
-  input.collector.ingestTelemetry({
-    kind: 'context_build',
-    scope: {
-      runId: input.runId,
-    },
-    modelId: calibrationRoute.modelId,
-    tokenEstimate: {
-      route: calibrationRoute,
-      localEstimateTokens: input.localEstimateTokens,
-      calibratedEstimateTokens: input.localEstimateTokens,
-      finalTokens: input.localEstimateTokens,
-      source: 'local-estimate',
-      confidence: 'estimate',
-    },
-  });
-
-  input.collector.ingestTelemetry({
-    kind: 'llm_call',
-    scope: {
-      runId: input.runId,
-    },
-    stream: false,
-    durationMs: 1,
-    modelId: calibrationRoute.modelId,
-    tokenLedgerEntry: {
-      id: input.ledgerEntryId,
-      kind: 'llm-usage',
-      runId: input.runId,
-      modelId: calibrationRoute.modelId,
-      route: calibrationRoute,
-      usage: {
-        inputTokens: input.actualInputTokens,
-        outputTokens: 1,
-        totalTokens: input.actualInputTokens + 1,
-        source: 'provider-response-usage',
-        confidence: 'actual',
-      },
-    },
-  });
-}
-
-class CalibrationTestAgentTask implements agentTasks.IAgentTask {
-  readonly name = 'calibration-test';
+class PassthroughAgentTask implements agentTasks.IAgentTask {
+  readonly name = 'passthrough-test';
 
   buildMessages(request: { query: string }, history: AiMessage[]): AiMessage[] {
     return [
@@ -200,10 +141,9 @@ class CalibrationTestAgentTask implements agentTasks.IAgentTask {
 
 function createPassthroughAgentOrchestrator(input: {
   tokenizer: TokenizerPort;
-  tokenCalibrationCollector: LinnyaTokenCalibrationCollector;
   contextPolicy: AgentSpecContextPolicy;
 }): agentOrchestration.AgentMessageOrchestrator {
-  const task = new CalibrationTestAgentTask();
+  const task = new PassthroughAgentTask();
   const providerRegistry = new agentContext.ContextProviderRegistry();
   providerRegistry.register(new agentContext.AgentCoreContextProvider());
   providerRegistry.register(new agentContext.AgentWorkingMemoryProvider({
@@ -223,11 +163,6 @@ function createPassthroughAgentOrchestrator(input: {
     providerRegistry,
     tokenizer: input.tokenizer,
     resolveContextPolicy: () => input.contextPolicy,
-    resolveTokenRoute: () => calibrationRoute,
-    resolveTokenCalibration: () => ({
-      route: calibrationRoute,
-      samples: input.tokenCalibrationCollector.getSamples(calibrationRoute),
-    }),
   });
 }
 
@@ -314,40 +249,6 @@ describe('graphRuntimeFactory tokenizer wiring', () => {
     expect(result.promptBudget).toMatchObject({
       inputBudgetTokens: 32_767,
       outputLimitTokens: 4_096,
-    });
-  });
-
-  it('应把 token calibration collector 注入默认 contextBuilder，让 build 可产出 context_build tokenEstimate', async () => {
-    const tokenizer = createTokenizer();
-    const llmCaller = createLlmCaller();
-    const modelCatalog = createModelCatalog();
-    const tokenCalibrationCollector = new LinnyaTokenCalibrationCollector();
-    const dependencies = createDefaultGraphRuntimeDependencies({
-      tokenizer,
-      tokenCalibrationCollector,
-      llmCaller,
-      toolRuntime: createToolRuntime(),
-      modelCatalog,
-      modelResolver: new llm.ModelResolver({ modelCatalog }),
-    });
-
-    const result = await dependencies.contextBuilder.build({
-      request: {
-        model_id: 'mock-model',
-        promptKey: 'default',
-        query: 'hello',
-      },
-      history: [],
-      modelId: 'mock-model',
-      toolDefinitionTokens: 0,
-    });
-
-    expect(result.tokenEstimate).toMatchObject({
-      localEstimateTokens: expect.any(Number),
-      calibratedEstimateTokens: expect.any(Number),
-      finalTokens: expect.any(Number),
-      source: 'local-estimate',
-      confidence: 'estimate',
     });
   });
 
@@ -487,134 +388,40 @@ describe('graphRuntimeFactory tokenizer wiring', () => {
     }]);
   });
 
-  it('关闭校准时基线不漂；开启且样本足够后，同 route actual 样本会改变默认 contextBuilder 的截断结果', async () => {
+  it('没有真实用量时按本地估算取舍；真实用量更多时，默认 contextBuilder 用同一系数收紧消息预算', async () => {
     const tokenizer = createSizedTokenizer();
-    const tokenCalibrationCollector = new LinnyaTokenCalibrationCollector();
-    const history = [
-      createHistoryEvent({
-        id: 'assistant-old',
-        content: 'aaaaaaaaaaaaaaaa',
-        timestamp: 1,
+    const builder = createDefaultGraphExecutorContextBuilder({
+      tokenizer,
+      agentOrchestrator: createPassthroughAgentOrchestrator({
+        tokenizer,
+        contextPolicy: defineContextPolicy({
+          profileId: 'agent',
+          budget: { maxTokens: 45, reservedForResponse: 1 },
+          contextTrace: { enabled: true },
+        }),
       }),
-    ];
-    const request = {
-      model_id: calibrationRoute.modelId,
-      promptKey: 'default',
-      query: 'bbbbbbbbbbbbbbbb',
+      resolveModelInferenceRoute: () => ({ context_window_tokens: 45, max_output_tokens: 1 }),
+    });
+    const input = {
+      request: { model_id: 'measured-model', promptKey: 'default', query: 'bbbbbbbbbbbbbbbb' },
+      history: [createHistoryEvent({ id: 'assistant-old', content: 'aaaaaaaaaaaaaaaa', timestamp: 1 })],
+      modelId: 'measured-model',
+      toolDefinitionTokens: 0,
     };
-    const disabledBuilder = createDefaultGraphExecutorContextBuilder({
-      tokenizer,
-      agentOrchestrator: createPassthroughAgentOrchestrator({
-        tokenizer,
-        tokenCalibrationCollector,
-        contextPolicy: defineContextPolicy({
-          profileId: 'agent',
-          budget: {
-            maxTokens: 45,
-            reservedForResponse: 1,
-          },
-          tokenEstimation: {
-            calibration: {
-              enabled: false,
-            },
-          },
-          contextTrace: {
-            enabled: true,
-          },
-        }),
-      }),
-      resolveModelInferenceRoute: () => ({
-        context_window_tokens: 45,
-        max_output_tokens: 1,
-      }),
-    });
 
-    const disabledResult = await disabledBuilder.build({
-      request,
-      history,
-      modelId: calibrationRoute.modelId,
-      toolDefinitionTokens: 0,
-    });
+    const local = await builder.build(input);
+    expect(local.llmMessages.map(message => message.content)).toContain('aaaaaaaaaaaaaaaa');
+    expect(expectContextTrace(local.contextTrace).tokenCalibration?.applied).toBe(false);
 
-    expect(disabledResult.llmMessages.map((message) => message.content)).toContain('aaaaaaaaaaaaaaaa');
-    const disabledTrace = expectContextTrace(disabledResult.contextTrace);
-    expect(disabledTrace.tokenCalibration).toMatchObject({
-      enabled: false,
-      applied: false,
-      sampleCount: 0,
-    });
-
-    for (const index of [1, 2, 3]) {
-      ingestActualCalibrationSample({
-        collector: tokenCalibrationCollector,
-        runId: `run-${index}`,
-        localEstimateTokens: 32,
-        actualInputTokens: 96,
-        ledgerEntryId: `ledger-${index}`,
-      });
-    }
-
-    const enabledBuilder = createDefaultGraphExecutorContextBuilder({
-      tokenizer,
-      agentOrchestrator: createPassthroughAgentOrchestrator({
-        tokenizer,
-        tokenCalibrationCollector,
-        contextPolicy: defineContextPolicy({
-          profileId: 'agent',
-          budget: {
-            maxTokens: 45,
-            reservedForResponse: 1,
-          },
-          tokenEstimation: {
-            calibration: {
-              enabled: true,
-              minSamples: 3,
-              minCoefficient: 1,
-              maxCoefficient: 4,
-            },
-          },
-          contextTrace: {
-            enabled: true,
-          },
-        }),
-      }),
-      resolveModelInferenceRoute: () => ({
-        context_window_tokens: 45,
-        max_output_tokens: 1,
-      }),
-    });
-    const enabledResult = await enabledBuilder.build({
-      request,
-      history,
-      modelId: calibrationRoute.modelId,
-      toolDefinitionTokens: 0,
-    });
-
-    expect(enabledResult.llmMessages.map((message) => message.content)).not.toContain('aaaaaaaaaaaaaaaa');
-    const enabledTrace = expectContextTrace(enabledResult.contextTrace);
-    expect(enabledTrace.tokenCalibration).toMatchObject({
-      enabled: true,
-      applied: true,
-      coefficient: 3,
-      minCoefficient: 1,
-      maxCoefficient: 4,
-      sampleCount: 3,
-    });
-    expect(enabledTrace.tokenCalibration?.coefficient).toBeGreaterThanOrEqual(1);
-    expect(enabledTrace.tokenCalibration?.coefficient).toBeLessThanOrEqual(4);
-    expect(enabledResult.tokenEstimate?.localEstimateTokens).not.toBe(
-      enabledResult.tokenEstimate?.calibratedEstimateTokens,
-    );
-    const calibratedDecision = enabledTrace.events.find((event) =>
-      event.kind === 'message-decision' &&
-      event.tokenCalibration?.applied === true &&
-      event.tokenCalibration.deltaTokens !== 0
-    );
-    expect(calibratedDecision).toBeDefined();
-    expect(enabledTrace.truncated).toBe(true);
+    const measured = await builder.build({ ...input, calibrationCoefficient: 1.5 });
+    expect(measured.llmMessages.map(message => message.content)).not.toContain('aaaaaaaaaaaaaaaa');
+    expect(measured.tokenEstimate).toMatchObject({ localEstimateTokens: 28, calibratedEstimateTokens: 42 });
+    const trace = expectContextTrace(measured.contextTrace);
+    expect(trace.tokenCalibration).toMatchObject({ applied: true, coefficient: 1.5 });
+    expect(trace.truncated).toBe(true);
     // 账本需要区分被裁剪的历史与保留的消息，不能在交接时只留下最终 Prompt 的分项。
-    expect(enabledResult.tokenComponents).toEqual(enabledTrace.tokenComponents);
-    expect(enabledResult.tokenComponents).toContainEqual(expect.objectContaining({
+    expect(measured.tokenComponents).toEqual(trace.tokenComponents);
+    expect(measured.tokenComponents).toContainEqual(expect.objectContaining({
       role: 'assistant', kept: false,
     }));
   });
