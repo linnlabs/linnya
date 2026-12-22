@@ -411,7 +411,7 @@ placeholder rootBlock（不变）:
 1. **DOM 结构搭建**：`.root-block-outer / .root-block / .content / chrome anchor` 四层 DOM。
 2. **属性同步**：`data-id / data-node-type / data-background-color / data-text-color / data-position`，以及 hydrated/placeholder mode class。
 3. **生命周期事件**：mount/unmount 必须发布到 `nodeViewLifecycle`，mode 切换时按 PM NodeView 契约返回 `false` 让 PM 重建。
-4. **可见性注册**：注册到 `blockVisibilityManager`、`AnnoLayoutManager.observeBlock`。
+4. **可见性注册**：注册到 `blockVisibilityManager`。
 5. **高度回写**：hydrated 后真实高度写回当前 editor owner 对应的 `BlockHeightCache`，禁止回退到跨 editor 共享的当前文档单例。
 6. **Chrome anchor**：暴露一个稳定的 DOM 锚点，给 `BlockChromeHost`（阶段 3 实现）挂 Vue chrome。
 
@@ -560,7 +560,7 @@ active chrome 数从 220–480 降到 5–20。
 EditorContent.vue
   ├─ <EditorContent />        ← ProseMirror 渲染区
   ├─ <BlockChromeHost />      ← 新增：一个 Vue 组件，渲染 N 个 chrome
-  ├─ <AnnotationPanel />       ← 已由 BlockChromeHostAnnotationPanel 挂载到 annotation-layer
+  ├─ <EditorCommentSurface />  ← 正文旁的评论，由 BlockChromeHost 挂一份
   └─ <FloatingMenuHost />     ← 重构后的菜单宿主
 ```
 
@@ -614,9 +614,7 @@ const dragState = useBlockDragState(blockId)
 
 `left-handle` 的最小 Host UI 桥已补上：原生 RootBlock 的 `.root-block-chrome-anchor` 归位到 `.root-block` 内，`resolveBlockChromeRenderTargets()` 在 action-time 解析 Teleport 目标，`BlockChromeHostLeftHandle.vue` 已接管拖拽、菜单入口和历史版本入口。历史面板本体作为 `history-panel` surface 单独迁移，不和入口耦合。
 
-`annotation-handle` 的最小 Host UI 桥已补上：`Annotation/readModel.ts` 暴露 `useAnnotationHandleSummary(blockId)`，Host 只读取当前块批注列表用于图标状态和点击语义；`BlockChromeHostAnnotationHandle.vue` 只 Teleport 右侧批注入口按钮，创建批注仍走 `EditorContext` 提供的 `triggerAnnotationCreate` 编排。
-
-`annotation-panel` 的挂载权已收束到 Host：`Annotation/readModel.ts` 暴露 `useAnnotationPanelPresence()`，Host 只根据当前是否存在批注面板决定是否把 `AnnotationPanel` Teleport 到布局管理器为当前 Editor owner 解析出的真实 `.annotation-layer` 元素。禁止使用字符串 Teleport target，否则 Workspace 外壳和 Document Surface 的同名容器会串台。面板内部的编辑、删除、AI 动作、重叠避让、布局计算、持久化和 hover keep-alive 仍全部留在 Annotation feature；这一步只去掉 `EditorContent` 对批注面板的直接挂载责任，不做批注算法改造。
+`annotation-handle` 与正文旁的评论列、弹出卡片由 Host 挂载，显示什么、点了做什么都读 Annotation feature 提供的同一份状态，见 [Annotation README](../features/Annotation/README.md#正文旁怎么摆)。
 
 `revision-indicator` 的最小 Host UI 桥已补上：裸 DOM RootBlock NodeView 暴露 `.root-block-revision-header` 文档流挂载点，Host 用 `canonical pending blockIds ∩ hydratedBlockIds` 决定哪些当前水合块要显示常驻修订状态行，`Revision/functions/readRevisionIndicatorSummary.ts` 只把 canonical pending 转成展示摘要，`BlockChromeHostRevisionIndicator.vue` 复用 `RevisionIndicator` 渲染。这个 surface 不属于 hover / focus active chrome，不调用 `getRevisionState()`、不扫描 mark、不触发 pending 投影，也不承接接受 / 拒绝命令；后续修订工具栏仍作为独立 surface 迁移。
 
