@@ -142,7 +142,6 @@ import { registerNavigationLeaveGuard } from '@/shared/ports/navigationLeaveGuar
 import type { BuiltinAgentSummary } from '../definitions/customAgentDraft';
 import { ALL_PROJECTS_FILTER } from '../functions/customAgentFilters';
 import { refreshCustomAgents } from '../orchestration/refreshCustomAgents';
-import { startCustomAgentsLifecycle } from '../orchestration/startCustomAgentsLifecycle';
 import { useCustomAgentDeleteFlow } from '../orchestration/useCustomAgentDeleteFlow';
 import { useCustomAgentEditorSession } from '../orchestration/useCustomAgentEditorSession';
 import { useCustomAgentVersionHistory } from '../orchestration/useCustomAgentVersionHistory';
@@ -157,7 +156,7 @@ import { useCustomAgentLocalization } from './useCustomAgentLocalization';
 import '../styles/customAgents.css';
 
 const props = defineProps<{
-  readonly entry: { readonly projectId: string | null; readonly visit: number };
+  readonly entry: { readonly projectId: string | null; readonly agentId: string | null; readonly visit: number };
 }>();
 
 const emit = defineEmits<{
@@ -317,26 +316,25 @@ function retryList(): void {
   void recentlyDeleted.refresh();
 }
 
-// 从侧栏再次点击“Agent”时（已过离开拦截），返回列表页。
-watch(() => props.entry.visit, (visit, previous) => {
-  if (previous !== undefined && visit !== previous) {
-    history.close();
-    editor.returnToListImmediately();
-  }
-});
+/** 从对话卡片的“查看”进来时直接打开那个 Agent，从侧栏进来（agentId 为空）时是列表。 */
+function openEntry(): void {
+  history.close();
+  if (props.entry.agentId) void editor.openExisting(props.entry.agentId);
+  else editor.returnToListImmediately();
+}
 
-let stopLifecycle: (() => void) | null = null;
+// 已经停在这一页时再次进入（已过离开拦截）。
+watch(() => props.entry.visit, openEntry);
+
 let unregisterLeaveGuard: (() => void) | null = null;
 
 onMounted(() => {
-  stopLifecycle = startCustomAgentsLifecycle();
+  openEntry();
   void recentlyDeleted.refresh();
   unregisterLeaveGuard = registerNavigationLeaveGuard(() => editor.confirmCanLeave());
 });
 
 onBeforeUnmount(() => {
-  stopLifecycle?.();
-  stopLifecycle = null;
   unregisterLeaveGuard?.();
   unregisterLeaveGuard = null;
   editor.dispose();
