@@ -1,14 +1,15 @@
-import type { SemanticFieldStorageType, SemanticNumberToText, SemanticPropertyDefinition, SemanticSelectOption } from '@app/schemas/semantic-field-values';
+import type { SemanticFieldStorageType, SemanticGeneratedKind, SemanticNumberToText, SemanticPropertyDefinition, SemanticSelectOption } from '@app/schemas/semantic-field-values';
 import type { SemanticRecordObjectRef } from './semanticRecords';
 import type { PluginSqliteDatabaseLike } from './workspaceRuntime';
 
-export type { SemanticFieldStorageType, SemanticNumberToText } from '@app/schemas/semantic-field-values';
+export type { SemanticFieldStorageType, SemanticGeneratedKind, SemanticNumberToText } from '@app/schemas/semantic-field-values';
 export interface SemanticFieldDefinition extends Pick<SemanticPropertyDefinition, 'id' | 'name' | 'options' | 'ownerPluginId' | 'targetTagId' | 'generated' | 'createdBy' | 'optionCreators'> {
   readonly valueType: SemanticFieldStorageType;
 }
 export type SemanticFieldOptionInput = Omit<SemanticSelectOption, 'id'> & { readonly id?: string };
 export interface SemanticFieldCreate {
-  readonly generated?: 'sequence';
+  /** 新建系统列。值由宿主写，建列时已有记录（含回收站里的）一并补值。只能建在文档专属标签上。 */
+  readonly generated?: SemanticGeneratedKind;
   readonly name: string;
   readonly valueType: SemanticFieldStorageType;
   readonly options?: readonly Omit<SemanticSelectOption, 'id'>[];

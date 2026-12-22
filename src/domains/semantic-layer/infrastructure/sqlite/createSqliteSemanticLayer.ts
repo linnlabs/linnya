@@ -1,5 +1,6 @@
 import { createSemanticObjectAdmission } from './semanticObjectAdmission';
-import { allocateRecordNumbers, initializeRecordSequence } from './records/recordSequences';
+import { readGeneratedFields } from './records/recordGeneratedFields';
+import { fillSystemFields, initializeGeneratedField } from './records/recordSystemFields';
 import { propertyNamePeers } from './propertyNamePeers';
 import { isDocumentRecordTag } from './records/documentRecordTags';
 import { assertDistinctFieldNames } from '../../functions/assertDistinctFieldNames';
@@ -9,7 +10,7 @@ import {recordCaller} from '../../features/records/functions/recordRequestIdenti
 import { callingConversation, createRecordActivity } from './records/recordActivity';
 import { createRoleBindings, fieldMetadata, registerOptionCreators } from './fieldMetadata';
 import { createRecordReferences, type SemanticReferenceAccess } from './records/recordReferences';
-import { validateRelationTag } from '@app/schemas/semantic-field-values';
+import { validateGeneratedField, validateRelationTag, type SemanticGeneratedKind } from '@app/schemas/semantic-field-values';
 import { readSemanticValueRows, readSemanticValues } from './records/referenceValues';
 import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import { randomUUID } from 'node:crypto';
@@ -79,6 +80,7 @@ interface TagFieldRow { readonly tag_id: string; readonly property_id: string; r
 interface ValueRow { readonly revision: number; readonly property_values: string }
 
 type Values = Record<string, SemanticValue>;
+const NO_SYSTEM_FIELDS: ReadonlyMap<string, SemanticGeneratedKind> = new Map();
 type FieldPatch = Readonly<Record<string, unknown>>;
 type ClaimReleasePatch = FieldPatch | ((state: SemanticObjectState) => FieldPatch);
 
@@ -253,7 +255,7 @@ export function createSqliteSemanticLayer(
       if (seen.has(property.id)) {
         throw new SemanticLayerError('invalid_definition', `字段“${property.name}”重复`);
       }
-      if (property.generated && field.defaultValue != null) throw new SemanticLayerError('invalid_definition', '自动编号字段不能设置默认值');
+      if (property.generated && field.defaultValue != null) throw new SemanticLayerError('invalid_definition', '系统列不能设置默认值');
       seen.add(property.id);
       return { property, defaultValue: normalizeSemanticValue(property, field.defaultValue) };
     });
@@ -300,7 +302,7 @@ export function createSqliteSemanticLayer(
   function commit(
     write: SemanticObjectWrite,
     action: ActionLedgerAction,
-    change: (current: ObjectDraft) => ObjectDraft,
+    change: (current: ObjectDraft, systemFields: ReadonlyMap<string, SemanticGeneratedKind>) => ObjectDraft,
     claimAction?: 'claim' | 'revoke_claim',
   ): SemanticObjectState {
     return createWorkspaceWriteTransaction(db, (): SemanticObjectState => {
@@ -316,9 +318,15 @@ export function createSqliteSemanticLayer(
           currentRevision: current.revision, expectedRevision: write.expectedRevision,
         });
       }
-      const next = change(current);
-      if (action === 'create' && write.ref.kind === 'record')
-        Object.assign(next.values, allocateRecordNumbers(db, document.containerId));
+      const systemFields = write.ref.kind === 'record' ? readGeneratedFields(db, document.containerId) : NO_SYSTEM_FIELDS;
+      const at = now();
+      let next = change(current, systemFields);
+      // 系统列不是用户改的格：来源、账目和计数都只看这一份。
+      const fieldIds = changedFields(current.values, next.values).filter(id => !systemFields.has(id));
+      // 记录内容的写入都在这里汇合，系统列只在这一处盖值。
+      const created = action === 'create';
+      if (systemFields.size && (created || fieldIds.length))
+        next = { ...next, values: fillSystemFields(db, document.containerId, systemFields, next.values, { at, by: readActor() }, created) };
       const sameTags = next.tagIds.length === current.tagIds.length &&
         next.tagIds.every(id => current.tagIds.includes(id));
       const previousOwner = next.claimedBy === undefined ? null : activity.claimant(write.ref.id);
@@ -328,7 +336,6 @@ export function createSqliteSemanticLayer(
       if (action !== 'create' && !claimChanged && sameTags && sameValues(next.values, current.values)) {
         return project(write.ref, current.revision, current);
       }
-      const at = now();
       if (claimChanged && next.claimedBy !== undefined) activity.set(write.ref.id,next.claimedBy,at);
       const revision = current.revision + 1;
       const columns = semanticObjectColumns(write.ref.kind, write.ref.id);
@@ -343,12 +350,11 @@ export function createSqliteSemanticLayer(
       // 标签按打上的先后排序；同一批按传入顺序，created_at 依次加一。
       added.forEach((id, index) => insertTag.run(...columns, id, at + index));
       recordSemanticObjectVersion(db, {
-        kind: write.ref.kind, id: write.ref.id, revision, tagIds: next.tagIds, values: next.values, previous: current.values, at,
+        kind: write.ref.kind, id: write.ref.id, revision, tagIds: next.tagIds, values: next.values, previous: current.values, systemFields, at,
       });
       const actor = currentActionActor();
       if ((actor || write.ref.kind === 'record') && document.projectId) {
         ledger ??= createSqliteActionLedger(db, { now });
-        const fieldIds = changedFields(current.values,next.values);
         const entry = {projectId:document.projectId, documentId:document.containerId, documentType:document.nodeType,
           action, part:'properties', beforeRef:String(current.revision), afterRef:String(revision),
           summary:{tagsAdded:added.length,tagsRemoved:removed.length,valuesChanged:fieldIds.length}};
@@ -400,7 +406,7 @@ export function createSqliteSemanticLayer(
           { fieldId: key, available: available.map(item => item.name) }
         );
       }
-      if (property.generated) throw new SemanticLayerError('readonly_property', '自动编号由宿主分配', {fieldId:property.id, system:true});
+      if (property.generated) throw new SemanticLayerError('readonly_property', `字段“${property.name}”是系统列，只由宿主写入`, {fieldId:property.id, system:true});
       if (property.ownerPluginId) {
         throw new SemanticLayerError('readonly_property', `字段“${property.name}”由插件维护，只读`, { fieldId:key });
       }
@@ -441,7 +447,7 @@ export function createSqliteSemanticLayer(
       }
       const { local, peers } = newPropertyNameScope(tagId);
       assertNewSemanticName('property', name, peers, input.allowSimilar === true);
-      if (input.generated && (!tagId || input.valueType !== 'number')) throw new SemanticLayerError('invalid_definition', '自动编号需要专属标签的数字字段');
+      validateGeneratedField(input.generated, input.valueType, tagId !== null);
       validateRelationTag(input.valueType,input.targetTagId,id => tags().some(tag => tag.id === id));
       const by = creator();
       const property: SemanticPropertyDefinition = {
@@ -595,7 +601,7 @@ export function createSqliteSemanticLayer(
       db.prepare(`INSERT INTO semantic_tag_fields (tag_id, property_id, position)
         SELECT ?, ?, coalesce(max(position) + 1, 0) FROM semantic_tag_fields WHERE tag_id = ?`).run(tagId, property.id, tagId);
       if (input.generated) {
-        initializeRecordSequence(db, tagId, property.id, now());
+        initializeGeneratedField(db, tagId, property.id, input.generated, now());
         return {...property, generated:input.generated};
       }
       return property;
@@ -642,14 +648,10 @@ export function createSqliteSemanticLayer(
      * 也要期望版本、也入账；只保留最近 50 个版本，更早的报错。已删除的标签不会被恢复。
      */
     restoreObject(write: SemanticObjectWrite, toRevision: number): SemanticObjectState {
-      return commit(write, 'set_props', current => {
-        // 旧快照可能早于编号列的建立；撤回内容保留此行后来分配的号码（含软删除列）。
+      return commit(write, 'set_props', (current, systemFields) => {
+        // 旧快照可能早于系统列的建立；撤回内容保留此行后来得到的系统值（含软删除列）。
         const generated: Values = {};
-        if (write.ref.kind === 'record') {
-          const fields = db.prepare<[string],{field_id:string}>(`SELECT s.field_id FROM semantic_record_sequences s
-            JOIN semantic_records r ON r.container_id=s.container_id WHERE r.id=?`).all(write.ref.id);
-          for (const {field_id} of fields) if (current.values[field_id] !== undefined) generated[field_id] = current.values[field_id];
-        }
+        for (const id of systemFields.keys()) if (current.values[id] !== undefined) generated[id] = current.values[id];
         if (toRevision === 0) return { tagIds: [], values: generated, claimedBy: null };
         const row = db.prepare<[string, string, number], { tag_ids_json: string; property_values: string }>(`
           SELECT tag_ids_json, json(property_values) AS property_values FROM semantic_published_versions

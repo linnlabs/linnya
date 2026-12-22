@@ -6,11 +6,16 @@ import {
   type SemanticTagDefinition,
   type SemanticValueType,
 } from 'src/domains/semantic-layer';
+import type { SemanticGeneratedKind } from '@app/schemas/semantic-field-values';
 import { displayValue, jsonValue } from './semanticCliValues';
 
 const TYPE_LABELS: Record<SemanticValueType, string> = {
   text: '文本', number: '数字', date: '日期', datetime: '日期时间', checkbox: '勾选',
   select: '单选', multi_select: '多选', url: '网址', object_refs: '对象引用', asset_refs: '资产引用', file_links: '文件链接', actor: '执行者', schedule: '周期',
+};
+
+const GENERATED_LABELS: Record<SemanticGeneratedKind, string> = {
+  sequence: '自动编号', created_time: '创建时间', modified_time: '修改时间', modified_by: '修改人',
 };
 
 /** 超出 Shell 展示预算时停在整行，并明说结果不完整。 */
@@ -46,7 +51,7 @@ export function formatSchema(tags: readonly SemanticTagDefinition[], properties:
   lines.push(`字段（${properties.length}）`);
   for (const property of properties) {
     const options = property.options.length ? `：${property.options.map(option => option.name).join(' / ')}` : '';
-    lines.push(`- ${property.name}  ${TYPE_LABELS[property.valueType]}${options}${property.generated ? '  自动编号，只读' : property.ownerPluginId ? '  插件字段，只读' : ''}`);
+    lines.push(`- ${property.name}  ${TYPE_LABELS[property.valueType]}${options}${property.generated ? `  ${GENERATED_LABELS[property.generated]}，只读` : property.ownerPluginId ? '  插件字段，只读' : ''}`);
   }
   if (!tags.length && !properties.length) lines.push('还没有标签和字段。新建前先看这里有没有可复用的。');
   return `${lines.join('\n')}\n`;

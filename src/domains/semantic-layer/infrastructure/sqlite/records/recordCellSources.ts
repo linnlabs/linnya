@@ -29,11 +29,13 @@ export function attributeChangedCells(
   id: string,
   before: Readonly<Record<string, SemanticValue>>,
   after: Readonly<Record<string, SemanticValue>>,
-  writtenAt: number
+  writtenAt: number,
+  systemFields?: ReadonlyMap<string, unknown>
 ) {
   const source = recordCaller(currentActionActor()).source;
   for (const field of new Set([...Object.keys(before), ...Object.keys(after)])) {
-    if (JSON.stringify(before[field]) !== JSON.stringify(after[field]))
+    // 系统列的值跟着别的格变，不是谁填的，不记来源。
+    if (!systemFields?.has(field) && JSON.stringify(before[field]) !== JSON.stringify(after[field]))
       storeCellSource(db, id, field, source, writtenAt);
   }
 }
