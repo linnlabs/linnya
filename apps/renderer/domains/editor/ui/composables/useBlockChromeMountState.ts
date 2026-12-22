@@ -29,23 +29,8 @@ export function useBlockChromeMountState(
 ): UseBlockChromeMountStateReturn {
   const mounted = ref(false)
 
-  const shouldStayMounted = computed(() => {
-    return (
-      options.isNearViewport.value ||
-      options.isInViewport.value ||
-      options.isInHistoryViewport.value ||
-      options.isKeepAlive.value ||
-      options.isSelected.value
-    )
-  })
-
   function requestMount(): void {
     mounted.value = true
-  }
-
-  function releaseIfIdle(): void {
-    if (shouldStayMounted.value) return
-    mounted.value = false
   }
 
   watch(
@@ -56,14 +41,11 @@ export function useBlockChromeMountState(
       options.isKeepAlive,
       options.isSelected,
     ],
-    ([nearViewport, inViewport, historyViewport, keepAlive, selected]) => {
-      if (nearViewport || inViewport || historyViewport || keepAlive || selected) {
-        requestMount()
-        return
-      }
-      releaseIfIdle()
-    },
-    { immediate: false }
+    (current, previous) => {
+      // 三个观察器会分批报告。离开一个范围时，其他范围尚未更新的 true 只能保留已有控件。
+      if (!current.some(Boolean)) mounted.value = false
+      else if (current.some((active, index) => active && !previous[index])) requestMount()
+    }
   )
 
   return {

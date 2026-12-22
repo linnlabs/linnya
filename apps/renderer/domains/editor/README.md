@@ -253,6 +253,7 @@ apps/renderer/domains/editor/
 
 #### `ui/BlockChrome.vue`（重型 UI）
 - 小文档 / 非虚拟化路径由 `BlockView` 延迟水合挂载，仅在块进入/靠近视口时创建；大文档裸 DOM 路径由 `BlockChromeHost` 接管轻量块级入口。
+- 小文档首屏按几何检查显式挂载。三个视口范围分批报告时，只有进入范围、选中或业务保活才触发挂载。离开某个范围时，不能把其他范围尚未更新的初值当成进入事件，否则屏外块也会发起历史预取。
 - 在旧 Vue 路径承载块级交互 UI：拖拽手柄、批注高亮、修订状态、历史面板入口
 - 运行所有重型 composable（`useBlockDragAndMenu`、`useBlockAnnotations`、`useBlockRevision`、`useBlockHistoryUi`、`useBlockActivation` 等）
 - 管理 `rootBlockOuterEl` 上的交互 CSS class（`is-dragging`、`is-block-selected` 等）

@@ -48,6 +48,31 @@ describe('块历史共享状态和异步流程', () => {
     expect(second.getVersions('block').map(v => v.id)).toEqual(['v1']);
     expect(first.getUiState('block').isLoading).toBe(false);
   });
+  it('集中挂载的 80 个块分批预取，排队中的同一块合并，失败后仍可从版本入口重试', async () => {
+    let active = 0;
+    let peak = 0;
+    const requests: string[] = [];
+    gateway.listVersions.mockImplementation(async ({ targetBlockId }: { targetBlockId: string }) => {
+      requests.push(targetBlockId);
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      active--;
+      if (targetBlockId === 'row-0') throw new Error('读取中断');
+      return { success: true, data: [] };
+    });
+    const inputs = Array.from({ length: 80 }, (_, i) => ({ documentNodeId: 'doc', blockId: `row-${i}` }));
+    const reads = inputs.map(input => ensureBlockHistoryLoadedForRootBlockId(input));
+    const duplicate = ensureBlockHistoryLoadedForRootBlockId(inputs[79]);
+    const results = await Promise.all([...reads, duplicate]);
+
+    expect(peak).toBeLessThanOrEqual(8);
+    expect(requests).toEqual(inputs.map(input => input.blockId));
+    expect(results[0]).toMatchObject({ ok: false, reason: 'load-failed' });
+    expect(results.slice(1).every(result => result.ok)).toBe(true);
+    gateway.listVersions.mockResolvedValueOnce({ success: true, data: [{ ...version('first'), target_block_id: 'row-0' }] });
+    expect(await toggleBlockHistoryForRootBlockId(inputs[0])).toMatchObject({ action: 'opened', selectedVersionId: 'first' });
+    for (const input of inputs) useBlockHistory().clearBlockHistory(input.blockId);
+  });
   it.each(['失败回执', '请求异常'])('预加载遇到%s后，再次进入块历史能看到最新版本', async failure => {
     const input = { documentNodeId: 'doc', blockId: 'block' };
     if (failure === '失败回执') {
