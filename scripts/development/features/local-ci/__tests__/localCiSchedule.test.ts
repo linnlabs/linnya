@@ -239,6 +239,19 @@ describe('仓库工作流的调度声明', () => {
     const shardSteps = plan.steps.filter(step => step.job === 'test-shards' && step.command?.includes('--shard='));
     expect(merged.flatMap(unit => unit.steps.map(i => plan.steps[i]!.key)).sort()).toEqual(shardSteps.map(step => step.key).sort());
   });
+
+  it('开发构建先于正式构建，留给测试的是正式产物', () => {
+    const plan = buildLocalCiPlan(workflows);
+    const lanes = buildLocalCiLanes(plan, { testWorkers: 12 });
+    // 构建一次一个，且总挑排在最前、有构建在等的执行线，所以构建次序就是按执行线展开的次序。
+    const built = lanes.flatMap(lane => lane.units).filter(unit => unit.kind === 'build')
+      .map(unit => plan.steps[unit.steps[0]!]!.command ?? '');
+    const development = built.findIndex(command => command.includes('dev:electron --build-only'));
+    const production = built.map((command, index) => (/build:(backend|main|preload|worker)\b/u.test(command) ? index : -1)).filter(index => index >= 0);
+    expect(development).toBeGreaterThanOrEqual(0);
+    expect(production.length).toBeGreaterThan(0);
+    expect(Math.min(...production)).toBeGreaterThan(development);
+  });
 });
 
 describe('pickLocalCiStarts', () => {

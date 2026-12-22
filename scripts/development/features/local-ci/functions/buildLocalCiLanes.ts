@@ -1,5 +1,6 @@
 import type { LocalCiLane, LocalCiPlan, LocalCiShardMerge, LocalCiStep, LocalCiUnit } from '../definitions/localCiPlan';
 import {
+  LOCAL_CI_DEVELOPMENT_BUILD,
   LOCAL_CI_STEP_SCHEDULE,
   LOCAL_CI_UNDECLARED_STEP_KIND,
   type LocalCiSchedule,
@@ -128,7 +129,7 @@ function mergeShardLanes(plan: LocalCiPlan, lanes: readonly RawLane[], options: 
 
 /**
  * 计划 → 执行线：每个任务（矩阵组合）一条，步骤保持工作流里的顺序；能合并的测试分片合并为一条。
- * 返回顺序与计划里任务首次出现的顺序一致，保证调度和输出可复现。
+ * 带开发构建的任务排在最前（原因见 LOCAL_CI_DEVELOPMENT_BUILD），其余与计划里任务首次出现的顺序一致，保证调度和输出可复现。
  */
 export function buildLocalCiLanes(plan: LocalCiPlan, options: LaneOptions): readonly LocalCiLane[] {
   const raw = new Map<string, { label: string; workflow: string; job: string; steps: number[] }>();
@@ -145,7 +146,13 @@ export function buildLocalCiLanes(plan: LocalCiPlan, options: LaneOptions): read
   }
   const lanes: LocalCiLane[] = [];
   const emitted = new Set<string>();
-  for (const lane of raw.values()) {
+  const runsDevelopmentBuild = (lane: RawLane) => lane.steps.some(index => {
+    const step = plan.steps[index]!;
+    return step.workflow === LOCAL_CI_DEVELOPMENT_BUILD.workflow && step.job === LOCAL_CI_DEVELOPMENT_BUILD.job
+      && step.name === LOCAL_CI_DEVELOPMENT_BUILD.step;
+  });
+  const ordered = [...raw.values()].sort((left, right) => Number(runsDevelopmentBuild(right)) - Number(runsDevelopmentBuild(left)));
+  for (const lane of ordered) {
     const jobKey = `${lane.workflow}/${lane.job}`;
     if (emitted.has(jobKey)) continue;
     const siblings = byJob.get(jobKey)!;
