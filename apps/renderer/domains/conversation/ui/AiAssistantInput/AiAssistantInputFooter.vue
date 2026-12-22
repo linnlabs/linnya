@@ -106,12 +106,16 @@
         </Transition>
 
         <!-- 模型选择跟随输入能力放在左侧，较长名称在窄窗口中优先省略。 -->
-        <div class="selector-group selector-group--model">
+        <div
+          class="selector-group selector-group--model"
+          :data-linnya-tooltip="fixedModelTooltip || undefined"
+        >
           <!-- 菜单默认与触发器同宽，选中短名模型时供应商名会被截断。190px 容得下目录里最长的供应商名加三位数量。 -->
           <CustomSelect
             class="input-footer-model-select"
             min-width="190px"
             :model-value="primaryModelValue"
+            :display-text="fixedModelDisplayText"
             :options="modelSelectOptions"
             @update:modelValue="handlePrimaryModelChange"
             :placeholder="
@@ -119,7 +123,7 @@
                 ? conversationMessage('conversation.input.model.loading')
                 : conversationMessage('conversation.input.model.placeholder')
             "
-            :disabled="isModelsLoading || isInputControlsDisabled"
+            :disabled="isModelsLoading || isInputControlsDisabled || isModelLocked"
             variant="minimal"
             :bordered="false"
             font-size="12px"
@@ -174,10 +178,11 @@ import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { RunControlIcon } from '@linnya/renderer-ui/icons';
 import { ImageIcon } from '@linnya/renderer-ui/icons';
 import ContextWindowUsageDropdown from '../../features/context-window-usage/ui/ContextWindowUsageDropdown.vue';
-import { useConversationAgentChoices } from '@/app/plugins/composables';
-import { useLocalization } from '@/app/localization';
-import { resolveConversationAgentChoiceTextPresentation } from '@/app/plugins/functions/pluginContributionPresentation';
-import type { ConversationAgentChoiceId } from '../../features/agent-choice';
+import {
+  useUnifiedConversationAgentChoices,
+  type ConversationAgentChoiceId,
+  type FixedAgentModelState,
+} from '../../features/agent-choice';
 import type { ModelSelectOption } from '../../definitions/modelSelectOption';
 import { MANAGE_CONVERSATION_MODELS_VALUE } from '../../features/model-selection/definitions/conversationModelMenu';
 import type {
@@ -209,6 +214,10 @@ const props = defineProps({
     default: null,
   },
   isActiveAgentChoiceUnavailable: { type: Boolean, default: false },
+  fixedModelState: {
+    type: Object as PropType<FixedAgentModelState>,
+    default: () => ({ locked: false }),
+  },
   primaryModelValue: {
     type: String as PropType<string | null>,
     default: null,
@@ -257,21 +266,24 @@ const emit = defineEmits<{
   (e: 'submit'): void;
 }>();
 
-const conversationAgentChoices = useConversationAgentChoices();
+const conversationAgentChoices = useUnifiedConversationAgentChoices();
 const { conversationMessage } = useConversationLocalization();
-const { t } = useLocalization();
 const isInputControlsDisabled = computed(() => props.disabled);
+const isModelLocked = computed(() => props.fixedModelState.locked);
+const fixedModelDisplayText = computed(() => (
+  props.fixedModelState.locked ? props.fixedModelState.displayText : undefined
+));
+const fixedModelTooltip = computed(() => (
+  props.fixedModelState.locked ? props.fixedModelState.tooltip : ''
+));
 
 const inputActionMenuOptions = computed<ConversationInputActionMenuOption[]>(() => {
-  const agents = conversationAgentChoices.value.filter(agentChoice => !agentChoice.menuHidden).map(agentChoice => {
-    const agentChoiceText = resolveConversationAgentChoiceTextPresentation(agentChoice, t);
-    return {
-      id: agentChoice.id,
-      label: agentChoiceText.menuText,
-      disabled: agentChoice.disabled === true || props.activeAgentChoiceId === agentChoice.id,
-      iconComponent: agentChoice.iconComponent,
-    };
-  });
+  const agents = conversationAgentChoices.value.filter(agentChoice => !agentChoice.menuHidden).map(agentChoice => ({
+    id: agentChoice.id,
+    label: agentChoice.menuText,
+    disabled: agentChoice.disabled === true || props.activeAgentChoiceId === agentChoice.id,
+    iconComponent: agentChoice.iconComponent,
+  }));
 
   return buildConversationInputActionMenuOptions({
     attachmentGroupLabel: conversationMessage('conversation.input.actionMenu.attachmentGroup'),

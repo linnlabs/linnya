@@ -350,6 +350,7 @@ describe('customAgentFilters', () => {
       icon: { kind: 'text', text: 'A' },
       color: 'teal',
       project_ids: projectIds,
+      model: { kind: 'inherit' },
       updated_at: 1000,
       invocable: true,
       can_delegate: false,

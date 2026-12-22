@@ -47,7 +47,11 @@ import {
   markActiveFileDirty,
 } from '@/domains/workspace/services/file-manager';
 import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
-import { applyConversationAgentChoice } from '@/domains/conversation/features/agent-choice';
+import {
+  applyConversationAgentChoice,
+  buildConversationAgentChoices,
+} from '@/domains/conversation/features/agent-choice';
+import { findUserAgentDirectoryPort } from '@/domains/conversation/features/user-agents';
 import { useChatFlowOrchestrator } from '@/domains/conversation/services/orchestration/chatFlowOrchestrator';
 import { listConversationAgentChoices } from '@/app/plugins/registry';
 import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
@@ -81,7 +85,10 @@ async function ensureConversation(request: RendererEnsureAiConversationRequest) 
   const assistantStore = useAssistantStore();
   const navigationScope = useNavigationScope();
   const enabledPluginsStore = useEnabledPluginsStore();
-  const agentChoices = listConversationAgentChoices(enabledPluginsStore.enabledPluginIds);
+  const agentChoices = buildConversationAgentChoices({
+    pluginChoices: listConversationAgentChoices(enabledPluginsStore.enabledPluginIds),
+    userAgents: findUserAgentDirectoryPort().agents.value,
+  });
   const agentChoice = request.agentChoiceId
     ? agentChoices.find((choice) => choice.id === request.agentChoiceId) ?? null
     : null;

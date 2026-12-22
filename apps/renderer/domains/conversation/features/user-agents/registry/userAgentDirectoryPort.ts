@@ -1,12 +1,23 @@
 import { computed } from 'vue';
-import type { UserAgentDirectoryPort, UserAgentEntry } from '../definitions/userAgentDirectory';
+import type {
+  UserAgentDirectoryPort,
+  UserAgentEntry,
+  UserAgentProjectSummary,
+} from '../definitions/userAgentDirectory';
 
 const EMPTY_AGENTS = computed<readonly UserAgentEntry[]>(() => []);
-const EMPTY_DIRECTORY: UserAgentDirectoryPort = { agents: EMPTY_AGENTS };
+const EMPTY_PROJECTS = computed<readonly UserAgentProjectSummary[]>(() => []);
+const ALWAYS_READY = computed<boolean>(() => true);
+const EMPTY_DIRECTORY: UserAgentDirectoryPort = {
+  agents: EMPTY_AGENTS,
+  ready: ALWAYS_READY,
+  projects: EMPTY_PROJECTS,
+  resolveDeletedAgentName: async () => null,
+};
 
 let registeredPort: UserAgentDirectoryPort | null = null;
 
-export function registerUserAgentDirectoryPort(port: UserAgentDirectoryPort): void {
+export function registerUserAgentDirectoryPort(port: UserAgentDirectoryPort | null): void {
   registeredPort = port;
 }
 

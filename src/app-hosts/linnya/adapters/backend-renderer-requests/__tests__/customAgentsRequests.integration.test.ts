@@ -92,6 +92,7 @@ describe('custom-agents request handlers', () => {
       icon: { kind: 'builtin', id: 'search' },
       color: 'blue',
       project_ids: ['p1'],
+      model: { kind: 'inherit' },
       updated_at: 1_000,
       invocable: true,
       can_delegate: false,

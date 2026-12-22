@@ -172,4 +172,40 @@ describe('输入框草稿跟着所属的对话走', () => {
     expect(assistantStore.inputText).toBe('插一句');
     scope.stop();
   });
+
+  it('发送/插话失败放回原对话时，草稿里的 @ Agent 名单一起保留', async () => {
+    open('a');
+    const assistantStore = useAssistantStore();
+    assistantStore.setInputDraft({
+      text: '@审稿 帮我看第二段',
+      mentionedAgents: [{ agent_id: 'custom:review', name: '审稿' }],
+    });
+    let fail: (error: Error) => void = () => {};
+    const scope = effectScope();
+    const submit = scope.run(() => useComposerSubmit({
+      chatFlow: { sendChatMessage: async () => true },
+      runSteering: {
+        items: computed(() => []),
+        submit: () => new Promise((_resolve, reject) => { fail = reject; }),
+        withdraw: async () => 'withdrawn', edit: async () => {}, interrupt: async () => {},
+      },
+      composerReferences: useComposerReferences(),
+      imageDraftItems: images.items,
+      activeInputExtension: ref(null),
+      readPlainText: () => assistantStore.inputText,
+      readMentionedAgents: () => assistantStore.inputMentionedAgents,
+      clearComposerDraft: () => assistantStore.setInputDraft({ text: '', mentionedAgents: [] }),
+      isSubmissionStarting: ref(false), isSteerMode: ref(true), canSend: ref(true),
+      primaryAction: ref('send' as const), isPrimaryActionDisabled: ref(false),
+    }));
+    if (!submit) throw new Error('useComposerSubmit 未创建');
+    const submitting = submit.handleSubmit();
+    open('b');
+    fail(new Error('网络断开'));
+    await submitting;
+    open('a');
+    expect(assistantStore.inputText).toBe('@审稿 帮我看第二段');
+    expect(assistantStore.inputMentionedAgents).toEqual([{ agent_id: 'custom:review', name: '审稿' }]);
+    scope.stop();
+  });
 });

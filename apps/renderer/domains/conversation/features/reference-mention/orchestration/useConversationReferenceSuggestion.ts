@@ -3,7 +3,11 @@ import {
   readConversationReferenceProviders,
   useComposerReferences,
 } from '../../composer-references';
+import { AGENT_MENTION_NODE_NAME, extractMentionedAgentsFromEditor } from '../../composer-editor';
+import { findUserAgentDirectoryPort } from '../../user-agents';
+import type { ConversationMessageResolver } from '../../../definitions/conversationMessages';
 import { createConversationReferenceSuggestionExtension } from '../extension/ConversationReferenceSuggestionExtension';
+import { buildAgentMentionList, canAddMentionedAgent } from '../functions/buildAgentMentionList';
 import {
   hasAvailableConversationReferenceProvider,
   queryConversationReferenceSuggestions,
@@ -13,24 +17,93 @@ const REFERENCE_SUGGESTION_LIMIT = 20;
 
 export interface ConversationReferenceSuggestionAvailability {
   readonly canUseReferences: () => boolean;
+  /** 插话与输入扩展接管期间不展示 Agent，只留文档。 */
+  readonly canMentionAgents?: () => boolean;
+  readonly getCurrentProjectId?: () => string | null;
+  readonly getActiveAgentId?: () => string | null;
+  readonly onMaxAgentsReached?: () => void;
+  readonly message?: ConversationMessageResolver;
 }
 
 export function useConversationReferenceSuggestion(
   availability: ConversationReferenceSuggestionAvailability,
 ) {
   const composerReferences = useComposerReferences();
+  const userAgentDirectory = findUserAgentDirectoryPort();
   const isOpen = ref(false);
 
+  const canMentionAgents = () => availability.canMentionAgents?.() ?? true;
+
+  const readMentionLabels = () => {
+    const resolve = availability.message;
+    return {
+      thisProjectGroup: resolve?.('conversation.input.mention.thisProjectGroup') ?? '本项目',
+      allProjectsGroup: resolve?.('conversation.input.mention.allProjectsGroup') ?? '所有项目',
+      otherProjectsSubmenu: resolve?.('conversation.input.mention.otherProjectsSubmenu') ?? '其他项目的 Agent',
+      projectAgentsSubmenu: resolve?.('conversation.input.mention.projectAgentsSubmenu') ?? '项目里的 Agent',
+      documentsGroup: resolve?.('conversation.input.mention.documentsGroup') ?? '文档',
+    };
+  };
+
   const editorExtension = createConversationReferenceSuggestionExtension({
-    canStart: () => availability.canUseReferences()
-      && hasAvailableConversationReferenceProvider(readConversationReferenceProviders()),
-    query: keyword => queryConversationReferenceSuggestions(
-      readConversationReferenceProviders(),
-      keyword,
-      REFERENCE_SUGGESTION_LIMIT,
-    ),
-    select: item => {
-      composerReferences.addReference(item.provider.resolveReference(item.candidate));
+    canStart: () => {
+      const hasAgents = canMentionAgents()
+        && userAgentDirectory.agents.value.some(
+          agent => agent.agentId !== (availability.getActiveAgentId?.() ?? null),
+        );
+      const hasDocuments = availability.canUseReferences()
+        && hasAvailableConversationReferenceProvider(readConversationReferenceProviders());
+      return hasAgents || hasDocuments;
+    },
+    query: async (keyword) => {
+      const documents = availability.canUseReferences()
+        ? await queryConversationReferenceSuggestions(
+            readConversationReferenceProviders(),
+            keyword,
+            REFERENCE_SUGGESTION_LIMIT,
+          )
+        : [];
+      const agents = canMentionAgents() ? userAgentDirectory.agents.value : [];
+      return buildAgentMentionList({
+        agents,
+        currentProjectId: availability.getCurrentProjectId?.() ?? null,
+        projects: userAgentDirectory.projects.value,
+        query: keyword,
+        activeAgentId: availability.getActiveAgentId?.() ?? null,
+        alreadyMentionedIds: [],
+        documents,
+        labels: readMentionLabels(),
+      });
+    },
+    select: (entry, { editor, range }) => {
+      if (entry.kind === 'document') {
+        editor.chain().focus().deleteRange(range).run();
+        composerReferences.addReference(entry.reference.provider.resolveReference(entry.reference.candidate));
+        return;
+      }
+
+      const alreadyMentionedIds = extractMentionedAgentsFromEditor(editor).map(item => item.agent_id);
+      if (!canAddMentionedAgent(alreadyMentionedIds, entry.agent.agentId)) {
+        editor.chain().focus().deleteRange(range).run();
+        availability.onMaxAgentsReached?.();
+        return;
+      }
+
+      editor
+        .chain()
+        .focus()
+        .deleteRange(range)
+        .insertContent([
+          {
+            type: AGENT_MENTION_NODE_NAME,
+            attrs: {
+              agentId: entry.agent.agentId,
+              name: entry.agent.name,
+            },
+          },
+          { type: 'text', text: ' ' },
+        ])
+        .run();
     },
     onOpenChange: value => {
       isOpen.value = value;

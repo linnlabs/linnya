@@ -1,16 +1,27 @@
-import { Extension } from '@tiptap/core';
+import { Extension, type Editor, type Range } from '@tiptap/core';
 import Suggestion from '@tiptap/suggestion';
 import { PluginKey } from '@tiptap/pm/state';
 import { createSuggestionPopupRenderer } from '@/shared/suggestion-popup';
-import type { ConversationReferenceSuggestionItem } from '../definitions/conversationReferenceSuggestion';
+import type {
+  ConversationMentionEntry,
+  ConversationMentionMenuNode,
+} from '../definitions/conversationReferenceSuggestion';
 import ConversationReferenceSuggestionView from '../ui/ConversationReferenceSuggestionView.vue';
 
 const referenceSuggestionPluginKey = new PluginKey('conversationReferenceSuggestion');
 
+export interface ConversationReferenceSuggestionSelectContext {
+  readonly editor: Editor;
+  readonly range: Range;
+}
+
 export interface ConversationReferenceSuggestionExtensionOptions {
   readonly canStart: () => boolean;
-  readonly query: (keyword: string) => Promise<ConversationReferenceSuggestionItem[]>;
-  readonly select: (item: ConversationReferenceSuggestionItem) => void;
+  readonly query: (keyword: string) => Promise<ConversationMentionMenuNode[]>;
+  readonly select: (
+    item: ConversationMentionEntry,
+    context: ConversationReferenceSuggestionSelectContext,
+  ) => void;
   /** 候选是否接管键盘；没有匹配时为 false，回车仍按输入框的规则发送。 */
   readonly onOpenChange: (isOpen: boolean) => void;
 }
@@ -23,9 +34,9 @@ export function createConversationReferenceSuggestionExtension(
 
     addProseMirrorPlugins() {
       let latestQueryId = 0;
-      let latestItems: ConversationReferenceSuggestionItem[] = [];
+      let latestItems: ConversationMentionMenuNode[] = [];
 
-      return [Suggestion<ConversationReferenceSuggestionItem>({
+      return [Suggestion<ConversationMentionMenuNode, ConversationMentionEntry>({
         editor: this.editor,
         pluginKey: referenceSuggestionPluginKey,
         char: '@',
@@ -55,8 +66,7 @@ export function createConversationReferenceSuggestionExtension(
           onOpenChange: options.onOpenChange,
         }),
         command: ({ editor, range, props }) => {
-          editor.chain().focus().deleteRange(range).run();
-          options.select(props);
+          options.select(props, { editor, range });
         },
       })];
     },

@@ -79,6 +79,7 @@
           :active-agent-choice-pill-text="activeAgentChoicePillText"
           :active-agent-choice-aria-label="activeAgentChoiceAriaLabel"
           :is-active-agent-choice-unavailable="isActiveAgentChoiceUnavailable"
+          :fixed-model-state="fixedModelState"
           :primary-model-value="primaryModelValue"
           :model-select-options="modelSelectOptions"
           :primary-action="primaryAction"
@@ -152,10 +153,12 @@ import {
   useModelPurposeBindings,
 } from '@/domains/model-configuration';
 import { useNavigationScope } from '@/app/navigation';
-import { useConversationAgentChoices } from '@/app/plugins/composables';
-import { useLocalization } from '@/app/localization';
+import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import { useChatFlowOrchestrator } from '../services/orchestration/chatFlowOrchestrator';
-import { useActiveAgentChoice } from '../features/agent-choice';
+import {
+  useActiveAgentChoice,
+  useUnifiedConversationAgentChoices,
+} from '../features/agent-choice';
 import AiAssistantQuotePreview from './AiAssistantInput/AiAssistantQuotePreview.vue';
 import AiAssistantInputFooter from './AiAssistantInput/AiAssistantInputFooter.vue';
 import AiAssistantModelSetupOverlay from './AiAssistantInput/AiAssistantModelSetupOverlay.vue';
@@ -223,7 +226,6 @@ const uiStore = useUIStore();
 const notificationStore = useNotificationStore();
 const navigationScope = useNavigationScope();
 const { conversationMessage } = useConversationLocalization();
-const { t } = useLocalization();
 const composerRun = computed(() => interactiveRunStore.snapshotFor(assistantStore.activeConversationId));
 const { settingsMessage } = useSettingsLocalization();
 const permissionTarget = computed(() => assistantStore.activeConversationId
@@ -251,16 +253,6 @@ const {
   ),
 });
 
-const contextWindowUsage = useContextWindowUsagePresentation({
-  conversationId: computed(() => conversationSelectors.activeConversation.value?.id ?? null),
-  historyLoadingConversationId: computed(() => conversationState.historyLoadingConversationId),
-  modelId: modelBindings.effectivePrimaryModelId,
-  agentId: computed(() => conversationSelectors.activeConversation.value?.selectedAgentId ?? null),
-  revision: conversationSelectors.activeMessageWindowRevision,
-  busy: computed(() => isInteractiveRunBusy(composerRun.value)),
-  runId: computed(() => composerRun.value?.runId),
-  liveMessages: computed(() => conversationSelectors.activeConversation.value?.messages ?? []),
-});
 const contextWindowConversationInformation = computed(() => {
   const conversation = conversationSelectors.activeConversation.value;
   if (!conversation) return null;
@@ -298,6 +290,13 @@ const inputExecution = useConversationInputExecution({
 const activeInputExtension = inputExecution.activeExtension;
 const referenceSuggestion = useConversationReferenceSuggestion({
   canUseReferences: () => activeInputExtension.value?.acceptsReferences ?? true,
+  canMentionAgents: () => !isSteerMode.value && activeInputExtension.value === null,
+  getCurrentProjectId: () => navigationScope.currentProjectId,
+  getActiveAgentId: () => assistantStore.activeConversation?.selectedAgentId ?? null,
+  onMaxAgentsReached: () => {
+    notificationStore.show(conversationMessage('conversation.input.mention.maxAgentsReached'), 'info');
+  },
+  message: conversationMessage,
 });
 const imageDrafts = useConversationImageAttachmentDrafts();
 const { items: imageDraftItems } = imageDrafts;
@@ -334,6 +333,38 @@ const isInputDisabled = computed(
     (inputExecution.isBusy.value && !isSteerMode.value) ||
     isSubmissionStarting.value
 );
+const unifiedAgentChoices = useUnifiedConversationAgentChoices();
+const {
+  activeAgentChoiceId,
+  isActiveAgentChoiceUnavailable,
+  activeAgentChoicePillText,
+  activeAgentChoiceAriaLabel,
+  fixedModelState,
+  activeAgentSendBlock,
+  isAgentChoiceUpdating,
+  handleAgentChoiceChange,
+} = useActiveAgentChoice({
+  choices: unifiedAgentChoices,
+  isInputDisabled,
+  conversationMessage,
+  modelPickerSnapshot: modelPicker.snapshot,
+  catalogModels: modelCatalog.models,
+});
+const effectiveConversationModelId = computed(() =>
+  fixedModelState.value.locked
+    ? fixedModelState.value.modelConfigId
+    : modelBindings.effectivePrimaryModelId.value
+);
+const contextWindowUsage = useContextWindowUsagePresentation({
+  conversationId: computed(() => conversationSelectors.activeConversation.value?.id ?? null),
+  historyLoadingConversationId: computed(() => conversationState.historyLoadingConversationId),
+  modelId: effectiveConversationModelId,
+  agentId: computed(() => conversationSelectors.activeConversation.value?.selectedAgentId ?? null),
+  revision: conversationSelectors.activeMessageWindowRevision,
+  busy: computed(() => isInteractiveRunBusy(composerRun.value)),
+  runId: computed(() => composerRun.value?.runId),
+  liveMessages: computed(() => conversationSelectors.activeConversation.value?.messages ?? []),
+});
 // 任务进度托盘读当前运行最新一次 task_write；换对话时重建托盘，展开状态不带到别的对话。
 const runTaskProgress = useRunTaskProgress({
   conversationId: () => assistantStore.activeConversationId,
@@ -359,7 +390,7 @@ const visibleInputAccessories = useConversationInputAccessories({
   isBlockedByInputExtension: () => activeInputExtension.value !== null,
 });
 const activeChatModel = computed(() => {
-  const activeModelId = modelBindings.effectivePrimaryModelId.value;
+  const activeModelId = effectiveConversationModelId.value;
   return modelCatalog.models.value.find(model => model.id === activeModelId);
 });
 const {
@@ -383,22 +414,9 @@ const {
   isInputDisabled,
   activeInputExtension,
   steerBlockedByAttachments,
+  hasReferences: computed(() => composerReferences.references.value.length > 0),
   activeModelAcceptsUserImages: computed(() => modelAcceptsUserImageInput(activeChatModel.value)),
   conversationMessage,
-});
-
-const {
-  activeAgentChoiceId,
-  isActiveAgentChoiceUnavailable,
-  activeAgentChoicePillText,
-  activeAgentChoiceAriaLabel,
-  isAgentChoiceUpdating,
-  handleAgentChoiceChange,
-} = useActiveAgentChoice({
-  choices: useConversationAgentChoices(),
-  isInputDisabled,
-  conversationMessage,
-  translate: t,
 });
 
 // 切换 Agent 的保存很短：只拦发送，不把输入框置为禁用外观，否则正文和占位符会闪一下。
@@ -438,7 +456,7 @@ const inputPlaceholder = computed(() => {
   return conversationMessage('conversation.input.placeholder');
 });
 
-const { editor, insertInlineToken, readPlainText, clearComposerText } = useComposerEditor({
+const { editor, insertInlineToken, readPlainText, readMentionedAgents, clearComposerText } = useComposerEditor({
   isDisabled: isInputDisabled,
   isStreaming,
   placeholder: inputPlaceholder,
@@ -478,6 +496,28 @@ const handleSelectorInteractionChange = (value: boolean) => {
   isFooterSelectorInteracting.value = value;
 };
 
+const checkBeforeSend = (): boolean => {
+  const block = activeAgentSendBlock.value;
+  if (!block.blocked) return true;
+  if (block.kind === 'pending') return false;
+  if (block.kind === 'deleted') {
+    notificationStore.show(block.message, 'warning');
+    return false;
+  }
+  notificationStore.show(block.message, 'warning', {
+    action: {
+      label: block.actionLabel,
+      onClick: () => {
+        void getWorkspaceNavigationPort().openCustomAgents({
+          projectId: navigationScope.currentProjectId,
+          agentId: block.rawAgentId,
+        });
+      },
+    },
+  });
+  return false;
+};
+
 const { handleSubmit, handleSteerEdit, handleSteerWithdraw, handleSteerInterrupt } = useComposerSubmit({
   chatFlow: chatFlowOrchestrator,
   runSteering,
@@ -485,6 +525,8 @@ const { handleSubmit, handleSteerEdit, handleSteerWithdraw, handleSteerInterrupt
   imageDraftItems,
   activeInputExtension,
   readPlainText,
+  readMentionedAgents,
+  beforeSend: checkBeforeSend,
   clearComposerDraft,
   isSubmissionStarting,
   isSteerMode,

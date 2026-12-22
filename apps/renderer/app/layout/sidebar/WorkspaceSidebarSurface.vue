@@ -156,8 +156,11 @@ import { useWorkspaceProjectsStore, useWorkspaceSelectionStore} from '@/domains/
 import { useWorkspaceTree } from '@/domains/workspace/tree';
 import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
 import { useChatFlowOrchestrator } from '@/domains/conversation/services/orchestration/chatFlowOrchestrator';
-import { applyConversationAgentChoice } from '@/domains/conversation/features/agent-choice/orchestration/applyConversationAgentChoice';
-import { useApplicationSurface, useConversationAgentChoices } from '@/app/plugins/composables';
+import {
+  applyConversationAgentChoice,
+  useUnifiedConversationAgentChoices,
+} from '@/domains/conversation/features/agent-choice';
+import { useApplicationSurface } from '@/app/plugins/composables';
 import { startProjectPlanningConversation } from '@/app/layout/orchestration/startProjectPlanningConversation';
 import { useHistoryList } from '@/domains/conversation/history/list';
 import { useFileStore } from '@/app/active-document';
@@ -230,7 +233,7 @@ const selectionStore = useWorkspaceSelectionStore();
 const projectExpansionStore = useSidebarProjectExpansionStore();
 const assistantStore = useAssistantStore();
 const chatFlowOrchestrator = useChatFlowOrchestrator();
-const conversationAgentChoices = useConversationAgentChoices();
+const conversationAgentChoices = useUnifiedConversationAgentChoices();
 const historyListStore = useHistoryList();
 const fileStore = useFileStore();
 const notificationStore = useNotificationStore();

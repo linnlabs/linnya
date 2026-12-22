@@ -82,4 +82,34 @@ describe('resolveConversationImageSubmitPreflight', () => {
       extensionAcceptsAttachments: false,
     })).toEqual({ ok: false, reason: 'extension_unsupported' });
   });
+
+  it('只有 @ Agent 没有正文、图片或引用时按空输入阻止；有图片或引用时允许发送', () => {
+    const mentioned = [{ agent_id: 'custom:review', name: '审稿' }];
+    expect(resolveConversationImageSubmitPreflight({
+      text: '@审稿 ',
+      mentionedAgents: mentioned,
+      hasReferences: false,
+      items: [],
+      activeModelAcceptsUserImages: true,
+      extensionAcceptsAttachments: true,
+    })).toEqual({ ok: false, reason: 'empty_input' });
+
+    expect(resolveConversationImageSubmitPreflight({
+      text: '@审稿 ',
+      mentionedAgents: mentioned,
+      hasReferences: true,
+      items: [],
+      activeModelAcceptsUserImages: true,
+      extensionAcceptsAttachments: true,
+    })).toEqual({ ok: true });
+
+    expect(resolveConversationImageSubmitPreflight({
+      text: '@审稿 ',
+      mentionedAgents: mentioned,
+      hasReferences: false,
+      items: [readyItem],
+      activeModelAcceptsUserImages: true,
+      extensionAcceptsAttachments: true,
+    })).toEqual({ ok: true });
+  });
 });

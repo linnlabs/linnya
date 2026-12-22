@@ -19,6 +19,7 @@ function toListItem(agent: CustomAgent): contract.CustomAgentListItem {
     icon: definition.icon,
     color: definition.color,
     project_ids: definition.projectIds,
+    model: definition.model,
     updated_at: agent.updatedAt,
     invocable: definition.invocable,
     can_delegate: definition.canDelegate,

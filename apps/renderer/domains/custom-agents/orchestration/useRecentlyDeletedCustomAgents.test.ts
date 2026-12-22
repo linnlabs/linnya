@@ -28,6 +28,7 @@ function makeDeletedItem(id: string, name: string, deletedAt: number): CustomAge
     icon: { kind: 'text', text: name[0] ?? 'A' },
     color: 'rose',
     project_ids: [],
+    model: { kind: 'inherit' },
     updated_at: deletedAt - 1000,
     deleted_at: deletedAt,
     invocable: true,

@@ -38,6 +38,7 @@ import {
   type ConversationEventDispatcher,
   type ConversationEventRouteContext,
 } from '../features/realtime-event-routing';
+import { findUserAgentDirectoryPort, isCustomAgentRuntimeId } from '../features/user-agents';
 
 export type { UserMessageContent } from '../definitions/userMessageContent';
 
@@ -92,8 +93,16 @@ export async function invokeAssistant(
   const conversationId = options?.conversationId || `conv_${Date.now()}`;
   const promptKey = options?.promptKey;
   const modelRoutingKey = promptKey ?? PromptKeys.DEFAULT;
+  // 接手的用户 Agent 配置了固定模型时，不传用户当前选的主模型，让后端按该 Agent 的固定模型策略执行。
+  const hasFixedCustomAgentModel = !promptKey
+    && isCustomAgentRuntimeId(options?.selectedAgentId)
+    && findUserAgentDirectoryPort().agents.value.find(
+      agent => agent.agentId === options?.selectedAgentId,
+    )?.model?.kind === 'fixed';
   // `determineModelId` 可能返回 null，这里统一转换为 undefined 以符合类型定义
-  const modelId: string | undefined = determineModelId(modelRoutingKey) ?? undefined;
+  const modelId: string | undefined = hasFixedCustomAgentModel
+    ? undefined
+    : (determineModelId(modelRoutingKey) ?? undefined);
 
   /**
    * ✅ 根因级收口：工具上下文的项目作用域使用 `project_metadata.id`（workspaceProjectId），
@@ -154,7 +163,7 @@ export async function invokeAssistant(
     }],
     options: {
       model_id: modelId,
-      reasoning_effort: readPrimaryReasoningEffort() ?? undefined,
+      reasoning_effort: hasFixedCustomAgentModel ? undefined : (readPrimaryReasoningEffort() ?? undefined),
       knowledge_base_id: options?.knowledgeBaseId || 'default',
       context_before: options?.context?.contextBefore || '',
       context_after: options?.context?.contextAfter || '',

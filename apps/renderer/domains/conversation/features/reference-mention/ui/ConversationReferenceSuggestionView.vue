@@ -35,7 +35,11 @@ import type {
 import { CustomSelect } from '@linnya/renderer-ui';
 import type { CustomSelectOption } from '@linnya/renderer-ui';
 import { SuggestionPopup } from '@/shared/suggestion-popup';
-import type { ConversationReferenceSuggestionItem } from '../definitions/conversationReferenceSuggestion';
+import {
+  findMentionEntryInNodes,
+  type ConversationMentionEntry,
+  type ConversationMentionMenuNode,
+} from '../definitions/conversationReferenceSuggestion';
 import { useConversationLocalization } from '../../../ui/useConversationLocalization';
 
 interface KeyboardNavigableSelect {
@@ -43,26 +47,52 @@ interface KeyboardNavigableSelect {
 }
 
 const componentProps = defineProps<{
-  items: ConversationReferenceSuggestionItem[];
-  command: SuggestionProps<ConversationReferenceSuggestionItem>['command'];
-  clientRect?: SuggestionProps<ConversationReferenceSuggestionItem>['clientRect'];
+  items: ConversationMentionMenuNode[];
+  command: SuggestionProps<ConversationMentionMenuNode, ConversationMentionEntry>['command'];
+  clientRect?: SuggestionProps<ConversationMentionMenuNode, ConversationMentionEntry>['clientRect'];
 }>();
 const emit = defineEmits<{ dismiss: [] }>();
 
 const selectRef = ref<KeyboardNavigableSelect | null>(null);
 const { conversationMessage } = useConversationLocalization();
 
-const selectOptions = computed<CustomSelectOption[]>(() => componentProps.items.map(item => ({
-  value: item.key,
-  text: item.candidate.label,
-  shortcut: item.candidate.description,
-  iconComponent: item.candidate.icon,
-})));
+function mapMenuNodesToSelectOptions(nodes: readonly ConversationMentionMenuNode[]): CustomSelectOption[] {
+  return nodes.map((node): CustomSelectOption => {
+    if (node.rowKind === 'group') {
+      return { isGroup: true, label: node.label };
+    }
+    if (node.rowKind === 'separator') {
+      return { isSeparator: true };
+    }
+    if (node.rowKind === 'submenu') {
+      return {
+        value: node.key,
+        text: node.label,
+        children: mapMenuNodesToSelectOptions(node.children),
+      };
+    }
+    if (node.item.kind === 'agent') {
+      return {
+        value: node.item.key,
+        text: node.item.agent.name,
+        shortcut: node.item.rightText || undefined,
+      };
+    }
+    return {
+      value: node.item.key,
+      text: node.item.reference.candidate.label,
+      shortcut: node.item.reference.candidate.description,
+      iconComponent: node.item.reference.candidate.icon,
+    };
+  });
+}
+
+const selectOptions = computed<CustomSelectOption[]>(() => mapMenuNodesToSelectOptions(componentProps.items));
 
 function handleSelect(value: unknown): void {
   if (typeof value !== 'string') return;
-  const item = componentProps.items.find(candidate => candidate.key === value);
-  if (item) componentProps.command(item);
+  const entry = findMentionEntryInNodes(componentProps.items, value);
+  if (entry) componentProps.command(entry);
 }
 
 function onKeyDown(input: SuggestionKeyDownProps): boolean {

@@ -14,6 +14,7 @@ function toListItem(agent: CustomAgent): CustomAgentListItem {
     icon: agent.definition.icon,
     color: agent.definition.color,
     project_ids: [...agent.definition.projectIds],
+    model: agent.definition.model,
     updated_at: agent.updatedAt,
     invocable: agent.definition.invocable,
     can_delegate: agent.definition.canDelegate,
