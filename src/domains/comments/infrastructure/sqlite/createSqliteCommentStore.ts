@@ -12,6 +12,7 @@ import { createWorkspaceWriteTransaction } from 'src/infra/sqlite/workspaceWrite
 import { DocumentCommentError } from '../../definitions/commentError';
 import type { DocumentCommentStore, StoredCommentThread } from '../../definitions/commentStore';
 import { arrangeCommentThreads } from '../../functions/arrangeCommentThreads';
+import { resolveCommentQuoteText } from '../../functions/resolveCommentQuoteText';
 
 /** 删除后这么久还能撤回；过期的在同一份文档下一次删除时清掉。 */
 const DELETED_COMMENT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -95,6 +96,16 @@ export function createSqliteCommentStore(params: {
         : toThreads(readDocument.all(documentId));
       if (threads.length === 0) return [];
       return arrangeCommentThreads(threads, params.describeParts([...new Set(threads.map(thread => thread.target.part))]));
+    },
+
+    async resolvePart(part) {
+      return part;
+    },
+
+    async resolveQuote(part, text) {
+      const described = params.describeParts([part]).find(value => value.part === part);
+      if (!described) throw new DocumentCommentError('part_not_found');
+      return resolveCommentQuoteText(described.text, text);
     },
 
     async resolveTarget(part, quote) {

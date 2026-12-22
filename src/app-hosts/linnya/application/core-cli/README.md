@@ -1,6 +1,6 @@
 # Agent Shell 内建 CLI
 
-`linnya changes` 查询当前对话所属项目里保留的文档改动，`linnya conversations` 读同一项目里别的对话，`linnya palette` 出配色，`linnya image` 处理素材图片，`linnya schema`、`props`、`query`、`links` 读写标签与字段并按它们查文档。它与 `linnya-<插件>` 共用 Shell 的原生客户端、权限、取消和输出通道。Core 命令由 Host 注册，无需启用插件。项目由 Host 查询已授权对话的归属。
+`linnya changes` 查询当前对话所属项目里保留的文档改动，`linnya conversations` 读同一项目里别的对话，`linnya palette` 出配色，`linnya image` 处理素材图片，`linnya comments` 查看、回复、新增和删除文档评论，`linnya schema`、`props`、`query`、`links` 读写标签与字段并按它们查文档。它与 `linnya-<插件>` 共用 Shell 的原生客户端、权限、取消和输出通道。Core 命令由 Host 注册，无需启用插件。项目由 Host 查询已授权对话的归属。
 
 - `linnya changes --day yesterday` 按宿主当地日历列出昨天的记录。也接受 `today` 或具体日期。
 - `linnya changes --since 2026-11-01 --until 2026-11-06` 包含起日，不含终日。
@@ -102,6 +102,18 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 - `pause <任务 ID>`、`resume <任务 ID>`、`run-now <任务 ID>`。删除从定时任务界面执行。
 
 命令只接受 Host 解析出的当前项目。写操作要求 Shell 写权限；标准档的创建、修改、恢复和立即运行需要本次批准。定时根运行及任何层级的子运行均拒绝写操作。改动记录按根运行关联到对话卡片。
+
+## 评论
+
+`linnya comments` 通过[评论 domain](../../../../domains/comments/README.md)读写当前项目文档上的评论；Markdown 存在正文批注里，其他文档类型存在共用评论表，命令行不区分。
+
+- `linnya comments list <workspace:/path> [--resolved | --all] [--json]`：默认只列未解决；`--resolved` 只列已解决，`--all` 列全部。紧凑文本每条一段，写编号、位置、指不指得到（内容已删除或原文已改动时写明）、作者、时间、正文和回复数。`--json` 输出合同里的讨论数据。超过输出预算时截断并写明还有几条未显示。
+- `linnya comments show <workspace:/path> <comment-id> [--json]`：显示一条讨论的正文和全部回复；编号可以是讨论编号或其中一条回复的编号。
+- `linnya comments reply <workspace:/path> <comment-id> --text <text>`：回复一条讨论。`--text` 支持多行；长文字可写进当前会话目录的 UTF-8 文件，用 `--text-file <path>` 传入。
+- `linnya comments add <workspace:/path> --at <part> [--quote <text>] --text <text>`：新增讨论。`--at` 在 Markdown 用 `read_file` 显示的块短编号（如 `#aZ3kP9`）或完整块编号，其他类型用该类型自己的编号。`--quote` 只评论这一部分里的几个字：在那一块的文字里找唯一一处并记下定位；找不到报 `quote_not_found`，出现多次时报错写明几处并提示把原文写长一点。文字口径与评论定位共用同一份块文字。
+- `linnya comments delete <workspace:/path> <comment-id-or-reply-id>`：删除自己写的回复或整条讨论；整条讨论有别人的回复时不能删。
+- 标为已解决、重新打开、修改和撤回只有用户能在界面里做；命令行不提供，用到这些词时说明原因。写操作声明内部数据写权限（`internalDataAccess: write`），只读档要给 Shell 设 `requires_write_access`；`list` 与 `show` 只读内部数据。外部调用方可用，自报名称记在作者上，没报名称的能写不能删。
+- 失败与 `history` 同形：退出码 `1`，stderr 是 JSON 错误（合同失败码加一句可照做的说明）；参数用法错误退出码 `2`。
 
 ## 文档历史、比较与恢复
 

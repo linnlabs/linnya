@@ -90,7 +90,9 @@ Markdown 的评论从正文里直接去掉，撤回由打开着文档的编辑�
 - `definitions/commentStore.ts`：存放处接口。共用评论表与 Markdown 正文各实现一份，操作编排分不出差别。
 - `functions/commentPermissions.ts`：谁能做什么，只在这一处。
 - `functions/arrangeCommentThreads.ts`：对照现在的内容算状态、排先后。
-- `orchestration/createDocumentCommentOperations.ts`：`list` 与 `apply`，权限、编号和“有没有实际变化”在这里判断。
+- `functions/resolveCommentQuoteText.ts`：在部分文字里按原文找唯一一处并记成定位；找不到或出现多次交给调用方说明。
+- `orchestration/createDocumentCommentOperations.ts`：`list`、`apply` 与命令行用的 `createFromText`，权限、编号、文字定位和“有没有实际变化”在这里判断。
+- 命令行入口见 [Core CLI 评论](../../app-hosts/linnya/application/core-cli/README.md#评论)。
 - `infrastructure/sqlite/`：评论表与它的存放处。讨论和回复放一张表，因为操作只给一个编号，它可以是其中任意一条。
 - Markdown 的存放处在 [`markdown/features/document-comments`](../markdown/README.md#正文里的评论)。
 - Host 装配：[按文档类型接上存放处](../../app-hosts/linnya/adapters/document-comments/createWorkspaceDocumentCommentOperations.ts)、[界面请求](../../app-hosts/linnya/adapters/backend-renderer-requests/orchestration/registerDocumentCommentRequests.ts)。

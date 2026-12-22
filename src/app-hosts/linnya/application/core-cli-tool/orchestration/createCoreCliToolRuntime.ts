@@ -23,6 +23,7 @@ function formatExternalCoreCliHelp(allowed: readonly string[]): string {
     'Usage: linnya tools call core_cli --project ID --args-json \'{"argv":["<subcommand>",...]}\'',
     'Run ["<subcommand>","--help"] for options.',
     ...(allowed.includes('restore') ? ['Restore requires --to <order>, --yes and internal write access.'] : []),
+    ...(allowed.includes('comments') ? ['Comments list/show are read-only; reply/add/delete require internal write access.'] : []),
   ].join('\n');
 }
 

@@ -10,9 +10,11 @@ import {
 import { describeBlockName } from '@linnya/markdown-document-core/block-text';
 import {
   DocumentCommentError,
+  resolveCommentQuoteText,
   sortPlacedCommentThreads,
   type DocumentCommentStore,
 } from 'src/domains/comments';
+import { resolveBlockIdFromRef } from 'src/shared/utils/refIdGenerator';
 import {
   commitMarkdownAnnotationChanges,
   type MarkdownAnnotationDeletion,
@@ -98,6 +100,30 @@ export function createMarkdownCommentStore(params: {
           start: match?.start ?? 0,
         };
       }));
+    },
+
+    async resolvePart(part) {
+      const { content } = store.getEditorSnapshot(documentId);
+      const blockIds = content.content.flatMap(root => {
+        const id = root.attrs?.id;
+        return typeof id === 'string' ? [id] : [];
+      });
+      if (blockIds.includes(part)) return part;
+      const resolved = resolveBlockIdFromRef(part, blockIds);
+      if (resolved) return resolved;
+      throw new DocumentCommentError('part_not_found');
+    },
+
+    async resolveQuote(part, text) {
+      const { content, pendings } = store.getEditorSnapshot(documentId);
+      const root = content.content.find(block => block.attrs?.id === part);
+      if (!root) throw new DocumentCommentError('part_not_found');
+      const texts = (await readTexts(content, pendings))(part);
+      const baseline = resolveCommentQuoteText(texts.baseline(0), text);
+      if (baseline.status === 'ok' || !texts.accepted) return baseline;
+      const accepted = resolveCommentQuoteText(texts.accepted(0), text);
+      if (accepted.status === 'ok') return accepted;
+      return baseline.status === 'ambiguous' ? baseline : accepted;
     },
 
     async resolveTarget(part, quote) {

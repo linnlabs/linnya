@@ -1,7 +1,10 @@
 import type {
   DocumentCommentAuthor,
   DocumentCommentCommand,
+  DocumentCommentFailureCode,
+  DocumentCommentQuote,
   DocumentCommentReply,
+  DocumentCommentThread,
   DocumentCommentThreadsResponse,
 } from '@app/schemas';
 import { DocumentCommentError } from '../definitions/commentError';
@@ -34,6 +37,18 @@ function findThread(transaction: DocumentCommentTransaction, threadId: string): 
 function assertUnusedId(transaction: DocumentCommentTransaction, commentId: string): void {
   if (transaction.exists(commentId)) throw new DocumentCommentError('comment_exists');
 }
+
+export interface DocumentCommentCreateFromTextInput {
+  readonly commentId: string;
+  readonly part: string;
+  /** 只评论其中几个字时给的原文；null 评论整个部分。 */
+  readonly quoteText: string | null;
+  readonly body: string;
+}
+
+export type DocumentCommentCreateOutcome =
+  | { readonly success: true; readonly threads: readonly DocumentCommentThread[] }
+  | { readonly success: false; readonly code: DocumentCommentFailureCode; readonly message?: string };
 
 /** 改已有的评论。返回受影响的讨论编号；没有实际变化时不写，也就不会多发通知、多出版本。 */
 function applyToExisting(
@@ -94,21 +109,38 @@ export function createDocumentCommentOperations(dependencies: {
 }) {
   const now = dependencies.now ?? Date.now;
 
-  async function respond(
-    read: () => Promise<Extract<DocumentCommentThreadsResponse, { success: true }>['threads']>,
-  ): Promise<DocumentCommentThreadsResponse> {
+  async function respond<Result>(
+    read: () => Promise<Result>,
+    failure: (error: DocumentCommentError | null) => Result,
+  ): Promise<Result> {
     try {
-      return { success: true, threads: await read() };
+      return await read();
     } catch (error) {
-      if (error instanceof DocumentCommentError) return { success: false, code: error.code };
+      if (error instanceof DocumentCommentError) return failure(error);
       dependencies.reportFailure(error);
-      return { success: false, code: 'comment_failed' };
+      return failure(null);
     }
+  }
+
+  function threadFailure(error: DocumentCommentError | null): DocumentCommentThreadsResponse {
+    return { success: false, code: error?.code ?? 'comment_failed' };
+  }
+
+  function createOutcomeFailure(error: DocumentCommentError | null): DocumentCommentCreateOutcome {
+    if (!error) return { success: false, code: 'comment_failed' };
+    return {
+      success: false,
+      code: error.code,
+      ...(error.message === `Document comment: ${error.code}` ? {} : { message: error.message }),
+    };
   }
 
   return {
     list: (documentId: string): Promise<DocumentCommentThreadsResponse> =>
-      respond(async () => [...await dependencies.resolve(documentId).list()]),
+      respond(async () => {
+        const threads = [...await dependencies.resolve(documentId).list()];
+        return { success: true as const, threads };
+      }, threadFailure),
 
     apply: (
       documentId: string, command: DocumentCommentCommand, author: DocumentCommentAuthor,
@@ -116,15 +148,51 @@ export function createDocumentCommentOperations(dependencies: {
       const store = dependencies.resolve(documentId);
       if (command.type !== 'create') {
         const affected = store.write(transaction => applyToExisting(transaction, command, author, now()));
-        return [...await store.list(affected)];
+        return { success: true as const, threads: [...await store.list(affected)] };
       }
       const target = await store.resolveTarget(command.part, command.quote);
       store.write(transaction => {
         assertUnusedId(transaction, command.commentId);
         transaction.insertThread({ id: command.commentId, author, body: command.body, createdAt: now(), target });
       });
-      return [...await store.list([command.commentId])];
-    }),
+      return { success: true as const, threads: [...await store.list([command.commentId])] };
+    }, threadFailure),
+
+    /**
+     * 命令行新增评论：调用方只给原文文字，部分编号和文字定位都由存放处按同一份正文找出来。
+     * 找不到、出现多次时把说明带回调用方，权限与编号仍走和 `apply` 相同的规则。
+     */
+    createFromText: (
+      documentId: string, input: DocumentCommentCreateFromTextInput, author: DocumentCommentAuthor,
+    ): Promise<DocumentCommentCreateOutcome> => respond(async () => {
+      const store = dependencies.resolve(documentId);
+      const part = await store.resolvePart(input.part);
+      let quote: DocumentCommentQuote | null = null;
+      if (input.quoteText !== null) {
+        const resolution = await store.resolveQuote(part, input.quoteText);
+        if (resolution.status === 'not_found') {
+          throw new DocumentCommentError(
+            'quote_not_found',
+            `在所选位置里找不到原文“${input.quoteText}”。检查 --quote 是否与正文一致（跨行时保留换行）。`,
+          );
+        }
+        if (resolution.status === 'ambiguous') {
+          throw new DocumentCommentError(
+            'quote_not_found',
+            `原文出现 ${resolution.occurrences} 处，无法确定是哪一处。请把 --quote 写长一点，带上前后文。`,
+          );
+        }
+        quote = resolution.quote;
+      }
+      const target = await store.resolveTarget(part, quote);
+      store.write(transaction => {
+        assertUnusedId(transaction, input.commentId);
+        transaction.insertThread({
+          id: input.commentId, author, body: input.body, createdAt: now(), target,
+        });
+      });
+      return { success: true as const, threads: [...await store.list([input.commentId])] };
+    }, createOutcomeFailure),
   };
 }
 

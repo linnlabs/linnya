@@ -122,7 +122,8 @@ export async function invokePluginCliContribution(input: {
       throw new PluginCliBridgeFailure(
         'permission_denied',
         77,
-        `This plugin CLI command requires write access, but ${scope.permissionSubject} is read-only.`,
+        `This plugin CLI command requires write access, but ${scope.permissionSubject} is read-only. `
+          + 'In a conversation Shell, set requires_write_access on the shell tool to request write approval.',
       );
     }
     signals.signal.throwIfAborted();
