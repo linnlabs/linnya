@@ -209,6 +209,7 @@ export function isIncrementalEvent(event: unknown): event is IncrementalEvent {
 export * from './tools/research-run';
 export * from './tools/complete-research';
 export * from './color-palette';
+export * from './agent-icons';
 export * from './custom-agents';
 export * from './icon-library';
 export * from './markdown-image';
