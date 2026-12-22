@@ -2,6 +2,7 @@ import { useBaseRowSubscription } from '../../rowWindowTransport/useBaseRowSubsc
 import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import type { JsonValue } from '@app/schemas';
 import { errorToString } from '@linnya/foundation';
+import { useFrameBatch } from '@linnya/renderer-ui';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import type { BaseRowChange, BaseWindowRow } from '@plugin/base/shared';
 import { computed, onScopeDispose, shallowRef, watch, type ComputedRef } from 'vue';
@@ -80,7 +81,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
   let laneCaches = new Map<string, RowWindowCache>();
   const laneDemands = new Map<string, LaneViewportDemand>();
   let loadGeneration = 0;
-  let reloadScheduled = false;
+  let disposed = false;
 
   const groupableColumns = computed(() => listBoardGroupableColumns(options.columns.value));
   const activeGroupColumn = computed(() =>
@@ -203,7 +204,13 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     return lanes.value.every(lane => isLaneVisibleLoaded(lane.keyId));
   }
 
+  // 同一次提交按行逐条送达，合并到一帧只刷新一次；换查询、开始移动或离开看板时取消还没发出的这次。
+  const reloadFrame = useFrameBatch(() => void reloadBoard());
+
   async function reloadBoard(): Promise<void> {
+    reloadFrame.cancel();
+    // 放下卡片后马上离开看板，写入照常完成，但没有画面要更新了。
+    if (disposed) return;
     const column = activeGroupColumn.value;
     const groupsFn = options.table.value.source.groups;
     const myGen = ++loadGeneration;
@@ -244,6 +251,12 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     } finally {
       if (myGen === loadGeneration) loading.value = false;
     }
+  }
+
+  /** 移动期间先不换数据，免得写入前的旧位置盖掉刚放下的卡片；移动结束时总会刷新一次。 */
+  function beginMove(rowId: string): void {
+    reloadFrame.cancel();
+    movingRowId.value = rowId;
   }
 
   /** 先按移动后的结果显示。原卡不在缓存里（例如已被刷新移走）时不投影，等写入后刷新。 */
@@ -327,7 +340,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       }
     }
 
-    movingRowId.value = params.row.rowId;
+    beginMove(params.row.rowId);
     showPendingMove(params);
     notice.value = null;
     try {
@@ -451,7 +464,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     });
     if (afterRowId === undefined) return false;
 
-    movingRowId.value = params.row.rowId;
+    beginMove(params.row.rowId);
     showPendingMove({
       row: params.row,
       sourceLaneKeyId: params.laneKeyId,
@@ -575,14 +588,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
 
   function handleRowChange(change: BaseRowChange): void {
     if (change.containerId !== options.table.value.containerId) return;
-    // 移动期间先不换数据，免得写入前的旧位置盖掉刚放下的卡片；移动结束时总会刷新一次。
-    if (movingRowId.value !== null || reloadScheduled) return;
-    reloadScheduled = true;
-    // 同一次提交按行逐条送达，只刷新一次。
-    void Promise.resolve().then(() => {
-      reloadScheduled = false;
-      void reloadBoard();
-    });
+    if (movingRowId.value === null) reloadFrame.request();
   }
 
   useBaseRowSubscription(options.table, handleRowChange);
@@ -596,7 +602,6 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       activeGroupColumn,
     ],
     () => {
-
       void reloadBoard();
     },
     { immediate: true, deep: true }
@@ -613,6 +618,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
   });
 
   onScopeDispose(() => {
+    disposed = true;
     loadGeneration += 1;
     laneCaches = new Map();
   });

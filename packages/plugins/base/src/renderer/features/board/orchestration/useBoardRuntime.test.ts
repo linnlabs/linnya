@@ -1,6 +1,6 @@
 import type { JsonValue } from '@app/schemas';
-import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
-import { computed, effectScope, nextTick, ref, watch } from 'vue';
+import type { BaseRowChange, BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
+import { computed, effectScope, nextTick, ref, shallowRef, watch } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import { serializeGroupKey, type BaseGridColumn, type BaseGridTableSource } from '../../grid';
 import { defaultBoardTranslate } from '../definitions/boardMessages';
@@ -413,6 +413,144 @@ describe('useBoardRuntime', () => {
     expect(fixture.moveBoardCardCalls).toHaveLength(2);
 
     scope.stop();
+  });
+
+  it('refreshes once per batch of row changes, and not at all once a new query, a move or leaving the board has covered them', async () => {
+    const fixture = createBoardSource(
+      [
+        { rowId: 'a', version: 1, cells: { c0: 'A', c2: 'st_todo' } },
+        { rowId: 'b', version: 1, cells: { c0: 'B', c2: 'st_doing' } },
+      ],
+      { withAtomicMoveBoardCard: true }
+    );
+    let requests = 0;
+    const listeners = new Set<(change: BaseRowChange) => void>();
+    const source: BaseRowWindowSource = {
+      ...fixture.source,
+      async groups(query, columnId) {
+        requests += 1;
+        return fixture.source.groups!(query, columnId);
+      },
+      subscribe(_id, listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+    const table = shallowRef<BaseGridTableSource>({
+      source,
+      containerId: 'tbl_live',
+      columnIds: columns.map(c => c.id),
+      sorts: [],
+    });
+    const scope = effectScope();
+    const runtime = scope.run(() =>
+      useBoardRuntime({
+        table: computed(() => table.value),
+        columns: computed(() => columns),
+        groupColumnId: computed(() => 'c2'),
+        cardColumnIds: computed(() => []),
+        titleColumnId: computed(() => 'c0'),
+        prefetchEnabled: computed(() => false),
+        translate: computed(() => defaultBoardTranslate),
+      })
+    );
+    if (!runtime) throw new Error('expected runtime');
+    const notify = () => {
+      for (const rowId of ['a', 'b', 'a'])
+        for (const listener of listeners) listener({ containerId: 'tbl_live', rowId, version: 2 });
+    };
+    /** 执行一段操作，等画面停下来后返回这段时间发出的分组请求数。 */
+    const requestsDuring = async (act: () => unknown) => {
+      requests = 0;
+      await act();
+      await new Promise(resolve => setTimeout(resolve, 60));
+      return requests;
+    };
+    const todo = serializeGroupKey('st_todo');
+    const doing = serializeGroupKey('st_doing');
+    const titlesIn = (keyId: string) => {
+      const count = runtime.lanes.value.find(lane => lane.keyId === keyId)?.count ?? 0;
+      return Array.from({ length: count }, (_, i) => runtime.getLaneCard(keyId, i)?.cells.c0);
+    };
+    await vi.waitFor(() => expect(titlesIn(todo)).toEqual(['A']));
+
+    expect(await requestsDuring(notify)).toBe(1);
+    expect(
+      await requestsDuring(() => {
+        notify();
+        table.value = { ...table.value, sorts: [{ columnId: 'c0', direction: 'asc' }] };
+      })
+    ).toBe(1);
+
+    table.value = { ...table.value, sorts: [] };
+    await requestsDuring(() => {});
+    // 行变更刚到就放下卡片：只在写入完成后刷新一次，卡片停在新位置。
+    expect(
+      await requestsDuring(() => {
+        const row = runtime.getLaneCard(todo, 0);
+        if (!row) throw new Error('expected card');
+        notify();
+        return runtime.moveCardToLane({
+          row,
+          sourceLaneKeyId: todo,
+          sourceIndex: 0,
+          targetLaneKey: 'st_doing',
+          targetLaneKeyId: doing,
+        });
+      })
+    ).toBe(1);
+    expect([titlesIn(todo), titlesIn(doing)]).toEqual([[], ['A', 'B']]);
+
+    expect(
+      await requestsDuring(() => {
+        notify();
+        scope.stop();
+      })
+    ).toBe(0);
+  });
+
+  it('does not query again when a card is saved after leaving the board', async () => {
+    const fixture = createBoardSource([{ rowId: 'a', version: 1, cells: { c0: 'A', c2: 'st_todo' } }], {
+      withAtomicMoveBoardCard: true,
+    });
+    const groups = vi.spyOn(fixture.source, 'groups');
+    const table: BaseGridTableSource = {
+      source: fixture.source,
+      containerId: 'tbl_leave',
+      columnIds: columns.map(c => c.id),
+      sorts: [],
+    };
+    const scope = effectScope();
+    const runtime = scope.run(() =>
+      useBoardRuntime({
+        table: computed(() => table),
+        columns: computed(() => columns),
+        groupColumnId: computed(() => 'c2'),
+        cardColumnIds: computed(() => []),
+        titleColumnId: computed(() => 'c0'),
+        prefetchEnabled: computed(() => false),
+        translate: computed(() => defaultBoardTranslate),
+      })
+    );
+    if (!runtime) throw new Error('expected runtime');
+    const todo = serializeGroupKey('st_todo');
+    const row = await vi.waitFor(() => {
+      const card = runtime.getLaneCard(todo, 0);
+      if (!card) throw new Error('expected card');
+      return card;
+    });
+    groups.mockClear();
+    const saving = runtime.moveCardToLane({
+      row,
+      sourceLaneKeyId: todo,
+      sourceIndex: 0,
+      targetLaneKey: 'st_doing',
+      targetLaneKeyId: serializeGroupKey('st_doing'),
+    });
+    scope.stop();
+    expect(await saving).toBe(true);
+    expect(fixture.moveBoardCardCalls).toHaveLength(1);
+    expect(groups).not.toHaveBeenCalled();
   });
 
   it('keeps every loaded card on screen while a dropped card is being saved, and puts it back when saving fails', async () => {
