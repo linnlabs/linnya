@@ -429,10 +429,11 @@ async function anchorResumedEditor(columnId: string): Promise<void> {
 
 function handleOpenConflictRecord(): void {
   void openFromDetail(props.translate, 'base.detail.openRecordFailed', async () => {
-    if (!(await detail.openConflictRecord())) return;
+    if (!(await detail.openConflictRecord())) return false;
     // 编辑器随原记录收起，焦点留在面板里，方向键、K / J 和 Esc 才接得上。
     await nextTick();
     panelRef.value?.focus({ preventScroll: true });
+    return true;
   });
 }
 

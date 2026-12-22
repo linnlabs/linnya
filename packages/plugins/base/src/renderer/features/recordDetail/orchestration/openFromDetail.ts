@@ -18,6 +18,7 @@ export function hostNavigation(): WorkspaceNavigationPort | null {
 
 /**
  * 从详情跳到来源记录、占用唯一值的记录或对话。打不开时详情可能已随文档切换卸载，原因交给宿主通知，不写在面板里。
+ * `open` 返回是否真的到达；等待期间用户又点了别处时为 false，这次既不算失败，也不算恢复。
  */
 export async function openFromDetail(
   translate: GridTranslateFn,
@@ -25,13 +26,12 @@ export async function openFromDetail(
     | 'base.detail.openSourceFailed'
     | 'base.detail.openRecordFailed'
     | 'base.detail.openConversationFailed',
-  open: () => Promise<void> | undefined
+  open: () => Promise<boolean> | undefined
 ): Promise<void> {
   // 再点一次打开了，上次失败的提示随之收起。
   const recoveryKey = `base:detail:${failure}`;
   try {
-    await open();
-    hideWorkspaceNotification(recoveryKey);
+    if (await open()) hideWorkspaceNotification(recoveryKey);
   } catch (error) {
     showWorkspaceNotification(
       formatRecordDetailMessage(translate, failure, { reason: errorToString(error) }),

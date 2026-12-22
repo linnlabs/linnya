@@ -116,6 +116,6 @@ export interface BaseGridTaskPort {
   readonly executeAction?: (
     request: BaseGridTaskActionRequest
   ) => Promise<BaseGridTaskActionReceipt>;
-  /** 可选：打开领取或交付这条任务的对话（在表所属项目里打开）；未提供时界面只显示对话名。 */
-  readonly openConversation?: (conversationId: string) => Promise<void>;
+  /** 可选：打开领取或交付这条任务的对话（在表所属项目里打开），返回是否真的打开了；未提供时界面只显示对话名。 */
+  readonly openConversation?: (conversationId: string) => Promise<boolean>;
 }

@@ -615,7 +615,11 @@ describe('记录详情面板交互', () => {
     await click('[data-detail-history-conversation="true"]');
     expect(showNotice).toHaveBeenLastCalledWith('打开对话失败：文档已移入回收站', 'error', expect.anything());
     const failed = showNotice.mock.lastCall?.[2]?.recoveryKey;
-    navigationPort.mockReturnValue({ openDocumentTarget: reject, openConversation: async () => {} });
+    // 等待时又点了别处：没有到达，上次失败的提示还在；真的打开了才收起。
+    navigationPort.mockReturnValue({ openDocumentTarget: reject, openConversation: async () => false });
+    await click('[data-detail-history-conversation="true"]');
+    expect(hideNotice).not.toHaveBeenCalledWith(failed);
+    navigationPort.mockReturnValue({ openDocumentTarget: reject, openConversation: async () => true });
     await click('[data-detail-history-conversation="true"]');
     expect(hideNotice).toHaveBeenLastCalledWith(failed);
   });
