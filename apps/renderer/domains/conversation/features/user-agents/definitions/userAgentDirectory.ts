@@ -1,5 +1,10 @@
 import type { ComputedRef } from 'vue';
-import type { CustomAgentColor, CustomAgentIcon, CustomAgentModel } from '@app/schemas/custom-agents';
+import type {
+  CustomAgentColor,
+  CustomAgentIcon,
+  CustomAgentModel,
+  CustomAgentPermissionCap,
+} from '@app/schemas/custom-agents';
 
 export const CUSTOM_AGENT_RUNTIME_PREFIX = 'custom:' as const;
 
@@ -24,6 +29,7 @@ export interface UserAgentEntry {
   readonly color: CustomAgentColor;
   readonly projectIds: readonly string[];
   readonly model: CustomAgentModel;
+  readonly permissionCap: CustomAgentPermissionCap;
 }
 
 export interface UserAgentProjectSummary {

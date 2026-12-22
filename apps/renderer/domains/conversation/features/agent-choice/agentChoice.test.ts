@@ -78,6 +78,7 @@ describe('useActiveAgentChoice（用户 Agent 接手、已删除与固定模型�
         color: 'rose',
         projectIds: ['p1'],
         model: { kind: 'fixed', modelConfigId: 'model-gpt5' },
+        permissionCap: 'inherit',
       },
     ]);
     const directory: UserAgentDirectoryPort = {
@@ -172,6 +173,7 @@ describe('useActiveAgentChoice（用户 Agent 接手、已删除与固定模型�
         color: 'rose',
         projectIds: [],
         model: { kind: 'fixed', modelConfigId: 'model-removed' },
+        permissionCap: 'inherit',
       },
     ]);
     const directory: UserAgentDirectoryPort = {

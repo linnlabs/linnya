@@ -351,6 +351,7 @@ describe('customAgentFilters', () => {
       color: 'teal',
       project_ids: projectIds,
       model: { kind: 'inherit' },
+      permission_cap: 'inherit',
       updated_at: 1000,
       invocable: true,
       can_delegate: false,

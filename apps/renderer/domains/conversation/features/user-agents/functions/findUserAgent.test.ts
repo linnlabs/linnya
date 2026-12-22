@@ -15,6 +15,7 @@ const AGENTS: readonly UserAgentEntry[] = [
     color: 'rose',
     projectIds: ['project-1'],
     model: { kind: 'inherit' },
+    permissionCap: 'inherit',
   },
   {
     agentId: 'custom:check-2',
@@ -24,6 +25,7 @@ const AGENTS: readonly UserAgentEntry[] = [
     color: 'teal',
     projectIds: [],
     model: { kind: 'inherit' },
+    permissionCap: 'inherit',
   },
 ];
 
@@ -45,6 +47,7 @@ describe('findUserAgent', () => {
       color: 'gray',
       projectIds: [],
       model: { kind: 'inherit' },
+      permissionCap: 'inherit',
     });
     expect(findUserAgent(AGENTS, { agentId: 'custom:deleted', name: '旧审稿' })).toEqual({
       agentId: 'custom:deleted',
@@ -54,6 +57,7 @@ describe('findUserAgent', () => {
       color: 'gray',
       projectIds: [],
       model: { kind: 'inherit' },
+      permissionCap: 'inherit',
     });
   });
 });

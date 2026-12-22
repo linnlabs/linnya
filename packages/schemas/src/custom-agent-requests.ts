@@ -45,6 +45,7 @@ export const CustomAgentListItemSchema = z.strictObject({
   color: CustomAgentColorSchema,
   project_ids: DefinitionFields.projectIds,
   model: DefinitionFields.model,
+  permission_cap: DefinitionFields.permissionCap,
   updated_at: EpochMsSchema,
   invocable: DefinitionFields.invocable,
   can_delegate: DefinitionFields.canDelegate,

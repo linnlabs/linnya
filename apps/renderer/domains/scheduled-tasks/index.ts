@@ -5,9 +5,9 @@ export const ScheduledTasksView = defineAsyncComponent(() => import('./ui/Schedu
 export { useScheduledTasksStore } from './store/scheduledTasksStore';
 export { startScheduledTasksLifecycle } from './orchestration/startScheduledTasksLifecycle';
 export { refreshScheduledTasks } from './orchestration/refreshScheduledTasks';
-export { ensureScheduledTasksLocalizationRegistered } from './orchestration/ensureScheduledTasksLocalizationRegistered';
-export { useScheduledTaskLocalization } from './ui/useScheduledTaskLocalization';
+export { ensureScheduledTasksRuntimeLocalizationRegistered } from './orchestration/ensureScheduledTasksRuntimeLocalizationRegistered';
+export { useScheduledTaskRuntimeLocalization } from './ui/useScheduledTaskRuntimeLocalization';
 export { startScheduledTasksAppLifecycle } from './orchestration/startScheduledTasksAppLifecycle';
 export { scheduledTasksClient } from './adapters/scheduledTasksClient';
 export { presentTaskState } from './functions/presentScheduledTask';
-export type { ScheduledTaskMessageResolver } from './definitions/scheduledTaskMessages';
+export type { ScheduledTaskMessageResolver, ScheduledTaskRuntimeMessageResolver } from './definitions/scheduledTaskMessages';

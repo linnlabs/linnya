@@ -3,7 +3,7 @@
   <AlertDialog
     :visible="visible"
     :title="customAgentMessage('customAgents.delete.title', { name: agentName })"
-    :message="customAgentMessage('customAgents.delete.message')"
+    :message="dialogMessage"
     :confirm-text="customAgentMessage('customAgents.delete.confirm')"
     :cancel-text="customAgentMessage('customAgents.delete.cancel')"
     is-confirmation
@@ -14,13 +14,17 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { AlertDialog } from '@linnya/renderer-ui';
 import { useCustomAgentLocalization } from './useCustomAgentLocalization';
 
-defineProps<{
+const props = withDefaults(defineProps<{
   readonly visible: boolean;
   readonly agentName: string;
-}>();
+  readonly scheduledTaskCount?: number;
+}>(), {
+  scheduledTaskCount: 0,
+});
 
 const emit = defineEmits<{
   confirm: [];
@@ -28,4 +32,12 @@ const emit = defineEmits<{
 }>();
 
 const { customAgentMessage } = useCustomAgentLocalization();
+
+const dialogMessage = computed(() => {
+  const base = customAgentMessage('customAgents.delete.message');
+  if (props.scheduledTaskCount <= 0) return base;
+  return base + customAgentMessage('customAgents.delete.scheduledTasksNotice', {
+    count: props.scheduledTaskCount,
+  });
+});
 </script>

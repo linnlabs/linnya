@@ -1,5 +1,5 @@
 import type { ModelPickerSnapshot } from '@app/schemas/model-picker';
-import { listConversationModelNames } from '@/domains/model-configuration';
+import { resolveConversationModelStatus } from '@/domains/model-configuration';
 import type { ConversationMessageResolver } from '../../../definitions/conversationMessages';
 import { parseCustomAgentRuntimeId } from '../../user-agents';
 import type { ConversationAgentChoiceDescriptor } from '../definitions/conversationAgentChoice';
@@ -15,36 +15,6 @@ export type FixedAgentModelState =
       readonly agentName: string;
       readonly rawAgentId: string | null;
     };
-
-function resolveFixedModelFromPicker(
-  modelConfigId: string,
-  snapshot: ModelPickerSnapshot,
-): { readonly available: boolean; readonly displayName: string | null } {
-  const names = listConversationModelNames(snapshot);
-  for (const provider of snapshot.providers) {
-    const matched = provider.models.find(
-      model => model.materialized
-        && model.model_config_id === modelConfigId
-        && model.capabilities.includes('chat'),
-    );
-    if (matched) {
-      return {
-        available: provider.credential_available && matched.runtime_available,
-        displayName: names.get(modelConfigId) ?? matched.display_name,
-      };
-    }
-  }
-  const custom = snapshot.custom_models.find(
-    model => model.model_config_id === modelConfigId && model.capabilities.includes('chat'),
-  );
-  if (custom) {
-    return {
-      available: custom.runtime_available,
-      displayName: names.get(modelConfigId) ?? custom.display_name,
-    };
-  }
-  return { available: false, displayName: null };
-}
 
 /**
  * 推导接手的用户 Agent 是否锁定了对话模型及其可用状态。
@@ -66,7 +36,7 @@ export function resolveFixedAgentModelState(input: {
   const rawAgentId = parseCustomAgentRuntimeId(activeChoice.agentId);
 
   if (pickerSnapshot !== null) {
-    const resolved = resolveFixedModelFromPicker(modelConfigId, pickerSnapshot);
+    const resolved = resolveConversationModelStatus(pickerSnapshot, modelConfigId);
     return {
       locked: true,
       modelConfigId,

@@ -103,6 +103,7 @@ export const CUSTOM_AGENT_MESSAGE_FALLBACKS = {
 
   'customAgents.delete.title': '删除“{name}”？',
   'customAgents.delete.message': '它以前的回复和改过的文档都保留。30 天内可以恢复。',
+  'customAgents.delete.scheduledTasksNotice': '有 {count} 个定时任务在用它，删除后会停用；恢复这个 Agent 后继续运行。',
   'customAgents.delete.confirm': '删除',
   'customAgents.delete.cancel': '取消',
   'customAgents.delete.deleted': '已删除“{name}”',
@@ -259,6 +260,7 @@ const EN: Readonly<Record<CustomAgentMessageKey, string>> = {
 
   'customAgents.delete.title': 'Delete “{name}”?',
   'customAgents.delete.message': 'Its previous replies and edited documents are kept. You can restore it within 30 days.',
+  'customAgents.delete.scheduledTasksNotice': ' Scheduled tasks using it: {count}. They stop until you restore this agent.',
   'customAgents.delete.confirm': 'Delete',
   'customAgents.delete.cancel': 'Cancel',
   'customAgents.delete.deleted': 'Deleted “{name}”',

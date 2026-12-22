@@ -37,6 +37,7 @@ function makeAgent(
     color: 'rose',
     projectIds,
     model: { kind: 'inherit' },
+    permissionCap: 'inherit',
   };
 }
 

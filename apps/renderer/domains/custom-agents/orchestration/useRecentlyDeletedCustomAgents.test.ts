@@ -29,6 +29,7 @@ function makeDeletedItem(id: string, name: string, deletedAt: number): CustomAge
     color: 'rose',
     project_ids: [],
     model: { kind: 'inherit' },
+    permission_cap: 'inherit',
     updated_at: deletedAt - 1000,
     deleted_at: deletedAt,
     invocable: true,

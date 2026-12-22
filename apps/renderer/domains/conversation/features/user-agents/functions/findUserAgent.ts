@@ -24,5 +24,6 @@ export function findUserAgent(
     color: 'gray',
     projectIds: [],
     model: { kind: 'inherit' },
+    permissionCap: 'inherit',
   };
 }

@@ -26,6 +26,7 @@ function registerAgents(projectIds: readonly (readonly string[])[]): void {
       color: 'blue',
       projectIds: ids,
       model: { kind: 'inherit' },
+      permissionCap: 'inherit',
     }))),
     ready: computed(() => true),
     projects: computed(() => []),

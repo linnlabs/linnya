@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScheduledTask } from '@app/schemas/scheduled-tasks';
 import { useNotificationStore } from '@/app/notification';
 
-const mocks = vi.hoisted(() => ({ runNow: vi.fn() }));
+const mocks = vi.hoisted(() => ({ runNow: vi.fn(), setEnabled: vi.fn() }));
 
 vi.mock('../../adapters/scheduledTasksClient', () => ({
-  scheduledTasksClient: { runNow: mocks.runNow },
+  scheduledTasksClient: { runNow: mocks.runNow, setEnabled: mocks.setEnabled },
 }));
 
 vi.mock('../useScheduledTaskLocalization', () => ({
@@ -51,6 +51,7 @@ describe('定时任务立即运行提示', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     mocks.runNow.mockReset();
+    mocks.setEnabled.mockReset();
   });
 
   it('真正开始运行时不弹成功提示', async () => {
@@ -83,5 +84,23 @@ describe('定时任务立即运行提示', () => {
     ]);
     expect(useNotificationStore().visible[0]?.type).toBe('error');
     expect(useScheduledTasksStore().taskById('t1')).toBeNull();
+  });
+
+  it('开关与立即运行遇 agent_unavailable 时显示中文原因，不透传英文原文', async () => {
+    mocks.setEnabled.mockResolvedValue({ ok: false, code: 'agent_unavailable', message: 'custom agent deleted' });
+    mocks.runNow.mockResolvedValue({ ok: false, code: 'agent_unavailable', message: 'custom agent deleted' });
+    const actions = useScheduledTaskActions(() => task('paused_agent_deleted'));
+
+    await actions.setEnabled(true);
+    expect(useNotificationStore().visible.map(item => item.message)).toEqual([
+      'scheduledTasks.actionFailed:{"reason":"scheduledTasks.actionError.agentUnavailable"}',
+    ]);
+
+    setActivePinia(createPinia());
+    const actionsForRun = useScheduledTaskActions(() => task('paused_agent_deleted'));
+    await actionsForRun.runNow();
+    expect(useNotificationStore().visible.map(item => item.message)).toEqual([
+      'scheduledTasks.actionFailed:{"reason":"scheduledTasks.actionError.agentUnavailable"}',
+    ]);
   });
 });

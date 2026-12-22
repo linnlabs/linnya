@@ -23,6 +23,7 @@ export function createUserAgentDirectoryPort(): UserAgentDirectoryPort {
     color: agent.color,
     projectIds: [...agent.project_ids],
     model: agent.model,
+    permissionCap: agent.permission_cap,
   })));
 
   const ready = computed(() => store.loadState === 'ready');

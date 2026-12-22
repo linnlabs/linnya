@@ -116,6 +116,7 @@
     <DeleteCustomAgentDialog
       :visible="deleteFlow.deleteTarget.value !== null"
       :agent-name="deleteFlow.deleteTarget.value?.name ?? ''"
+      :scheduled-task-count="deleteTargetScheduledTaskCount"
       @confirm="deleteFlow.confirmDelete"
       @cancel="deleteFlow.cancelDelete"
     />
@@ -158,6 +159,8 @@ import '../styles/customAgents.css';
 
 const props = defineProps<{
   readonly entry: { readonly projectId: string | null; readonly agentId: string | null; readonly visit: number };
+  /** 返回正在使用该 Agent 的未结束定时任务数；由 app 层注入，避免本 domain 直读定时任务 store。 */
+  readonly countScheduledTasks?: (agentId: string) => number;
 }>();
 
 const emit = defineEmits<{
@@ -228,6 +231,12 @@ const deleteFlow = useCustomAgentDeleteFlow({
     void recentlyDeleted.refresh();
   },
   refreshList: () => refreshCustomAgents(),
+});
+
+const deleteTargetScheduledTaskCount = computed(() => {
+  const id = deleteFlow.deleteTarget.value?.id;
+  if (!id || !props.countScheduledTasks) return 0;
+  return props.countScheduledTasks(id);
 });
 
 const editor = useCustomAgentEditorSession({

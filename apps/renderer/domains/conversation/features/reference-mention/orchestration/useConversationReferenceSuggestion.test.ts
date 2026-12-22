@@ -32,6 +32,7 @@ describe('useConversationReferenceSuggestion（插话与输入扩展期间不出
         color: 'rose',
         projectIds: [],
         model: { kind: 'inherit' },
+        permissionCap: 'inherit',
       },
     ]);
     registerUserAgentDirectoryPort({

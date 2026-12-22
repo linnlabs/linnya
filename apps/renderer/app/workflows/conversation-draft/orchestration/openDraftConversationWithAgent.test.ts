@@ -37,6 +37,7 @@ function registerAgentDirectory(): void {
       color: 'blue',
       projectIds: [],
       model: { kind: 'inherit' },
+      permissionCap: 'inherit',
     }]),
     ready: computed(() => true),
     projects: computed(() => []),

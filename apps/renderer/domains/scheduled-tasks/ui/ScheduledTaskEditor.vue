@@ -42,25 +42,34 @@
         <CustomSelect
           v-model="agent"
           v-bind="barSelect"
-          min-width="140px"
+          min-width="220px"
+          :display-text="agentDisplayText"
           :options="agentOptions"
+          :class-names="agentSelectClassNames"
           :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.agent')"
           :trigger-tooltip="scheduledTaskMessage('scheduledTasks.editor.agent')"
         />
-        <CustomSelect
-          v-model="modelChoice"
-          v-bind="barSelect"
-          min-width="240px"
-          option-label-overflow="ellipsis"
-          :options="modelOptions"
-          :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.model')"
-          :trigger-tooltip="scheduledTaskMessage('scheduledTasks.editor.model')"
-        />
+        <span
+          class="scheduled-task-editor__model-slot"
+          :data-linnya-tooltip="formModel.locked ? formModel.tooltip : undefined"
+        >
+          <CustomSelect
+            v-model="modelChoice"
+            v-bind="barSelect"
+            min-width="240px"
+            option-label-overflow="ellipsis"
+            :disabled="formModel.locked"
+            :display-text="formModel.locked ? formModel.displayText : undefined"
+            :options="modelOptions"
+            :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.model')"
+            :trigger-tooltip="formModel.locked ? '' : scheduledTaskMessage('scheduledTasks.editor.model')"
+          />
+        </span>
         <CustomSelect
           v-bind="barSelect"
           min-width="300px"
-          :class="{ 'is-full-access': permissionLevel === 'full_access' }"
-          :model-value="permissionLevel"
+          :class="{ 'is-full-access': effectivePermissionLevel === 'full_access' }"
+          :model-value="effectivePermissionLevel"
           :options="permissionOptions"
           :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.permission')"
           :trigger-tooltip="scheduledTaskMessage('scheduledTasks.editor.permission')"
@@ -123,12 +132,24 @@ import {
   useTimer,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
+import { FolderIcon, LinnyaIcon, MicroscopeIcon } from '@linnya/renderer-ui/icons';
 import { requestConversationCommandPermission } from '@/app/workflows/command-permissions';
+import {
+  createGlyphAvatarIcon,
+  findUserAgentDirectoryPort,
+  parseCustomAgentRuntimeId,
+} from '@/domains/conversation/features/user-agents';
 import { PERMISSION_LEVEL_DESCRIPTION_KEYS, PERMISSION_LEVEL_LABEL_KEYS } from '../functions/permissionLevelMessages';
 import { buildConversationModelSelectOptions, listConversationModelNames, useModelCatalogReadModel, useModelPickerReadModel } from '@/domains/model-configuration';
 import { confirmPermissionLevelExpansion, useSettingsLocalization } from '@/domains/settings/public';
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store';
 import { scheduledTasksClient } from '../adapters/scheduledTasksClient';
+import {
+  buildScheduledTaskAgentOptions,
+  buildScheduledTaskPermissionOptions,
+  resolveScheduledTaskEffectivePermission,
+  resolveScheduledTaskFormModel,
+} from '../functions/scheduledTaskAgentForm';
 import {
   createScheduleDraft,
   scheduleFromDraft,
@@ -136,6 +157,7 @@ import {
   toLocalMonthRange,
   type ScheduleDraft,
 } from '../functions/scheduleDraft';
+import { useDeletedAgentLabel } from './useDeletedAgentLabel';
 import { useScheduledTaskLocalization } from './useScheduledTaskLocalization';
 
 const props = defineProps<{
@@ -153,14 +175,16 @@ const emit = defineEmits<{
   conflict: [];
 }>();
 
-const PERMISSION_LEVELS: readonly CommandPermissionLevel[] = ['read_only', 'standard', 'full_access'];
 const DEFAULT_MODEL = '';
+const DEFAULT_AGENT_ICON = createGlyphAvatarIcon(LinnyaIcon);
+const RESEARCH_AGENT_ICON = createGlyphAvatarIcon(MicroscopeIcon);
 
 const { scheduledTaskMessage } = useScheduledTaskLocalization();
 const { scheduledTime } = useHistoryTime();
 const { settingsMessage } = useSettingsLocalization();
 const projectsStore = useWorkspaceProjectsStore();
 const modelPicker = useModelPickerReadModel();
+const userAgentDirectory = findUserAgentDirectoryPort();
 
 const isNew = computed(() => props.task === null);
 /**
@@ -210,18 +234,73 @@ const barSelect = {
   classNames: { trigger: 'scheduled-task-editor__bar-trigger', arrowIcon: 'scheduled-task-editor__bar-arrow' },
 } as const;
 
+const agentSelectClassNames = {
+  ...barSelect.classNames,
+  options: 'scheduled-task-agent-options',
+  submenu: 'scheduled-task-agent-submenu',
+  option: 'scheduled-task-agent-option',
+} as const;
+
+const deletedAgentLabel = useDeletedAgentLabel(() => props.task);
+
+const isWaitingForAgentDirectory = computed(() => (
+  parseCustomAgentRuntimeId(agent.value) !== null && !userAgentDirectory.ready.value
+));
+
+const agentDisplayText = computed(() => (
+  isWaitingForAgentDirectory.value
+    ? scheduledTaskMessage('scheduledTasks.editor.loading')
+    : undefined
+));
+
+const selectedUserAgent = computed(() => {
+  if (parseCustomAgentRuntimeId(agent.value) === null) return null;
+  if (props.task?.agent_unavailable && agent.value === props.task.agent) return null;
+  return userAgentDirectory.agents.value.find(entry => entry.agentId === agent.value) ?? null;
+});
+
 const projectOptions = computed<CustomSelectOption<string>[]>(() =>
   projectsStore.projects.map(project => ({ text: project.name, value: project.id })));
 
-const agentOptions = computed<CustomSelectOption<ScheduledTaskAgent>[]>(() => [
-  { text: scheduledTaskMessage('scheduledTasks.editor.agentDefault'), value: 'default' },
-  { text: scheduledTaskMessage('scheduledTasks.editor.agentResearch'), value: 'research' },
-]);
+const agentOptions = computed<CustomSelectOption<ScheduledTaskAgent>[]>(() => {
+  const deletedAgent = props.task && deletedAgentLabel.value !== null && userAgentDirectory.ready.value
+    ? { value: props.task.agent, label: deletedAgentLabel.value }
+    : null;
+  return buildScheduledTaskAgentOptions({
+    agents: userAgentDirectory.agents.value,
+    projects: userAgentDirectory.projects.value,
+    projectId: projectId.value,
+    deletedAgent,
+    labels: {
+      agentDefault: scheduledTaskMessage('scheduledTasks.editor.agentDefault'),
+      agentResearch: scheduledTaskMessage('scheduledTasks.editor.agentResearch'),
+      otherProjectsSubmenu: scheduledTaskMessage('scheduledTasks.editor.agentOtherProjects'),
+    },
+    icons: {
+      defaultIcon: DEFAULT_AGENT_ICON,
+      researchIcon: RESEARCH_AGENT_ICON,
+      otherProjectsIcon: FolderIcon,
+      avatarClassName: 'input-action-menu-option-avatar',
+      folderClassName: 'input-action-menu-option-folder',
+    },
+  });
+});
 
 const modelCatalog = useModelCatalogReadModel();
 function catalogModelName(modelConfigId: string): string | null {
   return modelCatalog.models.value.find(model => model.id === modelConfigId)?.display_name ?? null;
 }
+
+const formModel = computed(() => resolveScheduledTaskFormModel({
+  selectedAgent: selectedUserAgent.value,
+  pickerSnapshot: modelPicker.snapshot.value,
+  resolveCatalogModelName: catalogModelName,
+  labels: {
+    fixedByAgent: agentName => scheduledTaskMessage('scheduledTasks.editor.modelFixedByAgent', { name: agentName }),
+    loading: scheduledTaskMessage('scheduledTasks.editor.loading'),
+    modelUnavailable: scheduledTaskMessage('scheduledTasks.editor.modelUnavailable'),
+  },
+}));
 
 const modelOptions = computed(() => {
   const options = buildConversationModelSelectOptions({
@@ -251,12 +330,17 @@ function levelDescription(level: CommandPermissionLevel): string {
   return settingsMessage(PERMISSION_LEVEL_DESCRIPTION_KEYS[level]);
 }
 
-const permissionOptions = computed<CustomSelectOption<CommandPermissionLevel>[]>(() => PERMISSION_LEVELS.map(level => ({
-  value: level,
-  text: levelLabel(level),
-  description: levelDescription(level),
-  ...(level === 'full_access' ? { variant: 'warning' as const } : {}),
-})));
+const effectivePermissionLevel = computed<CommandPermissionLevel>(() => resolveScheduledTaskEffectivePermission(
+  permissionLevel.value,
+  selectedUserAgent.value?.permissionCap,
+));
+
+const permissionOptions = computed<CustomSelectOption<CommandPermissionLevel>[]>(() => buildScheduledTaskPermissionOptions({
+  selectedAgent: selectedUserAgent.value,
+  levelLabel,
+  levelDescription,
+  exceedsCapReason: agentName => scheduledTaskMessage('scheduledTasks.editor.permissionExceedsAgentCap', { name: agentName }),
+}));
 
 const missedOptions = computed<CustomSelectOption<ScheduledTaskMissedPolicy>[]>(() => [
   {
@@ -269,7 +353,7 @@ const missedOptions = computed<CustomSelectOption<ScheduledTaskMissedPolicy>[]>(
 
 async function chooseLevel(next: CommandPermissionLevel): Promise<void> {
   levelTouched.value = true;
-  if (next === 'full_access' && permissionLevel.value !== 'full_access') {
+  if (next === 'full_access' && effectivePermissionLevel.value !== 'full_access') {
     const confirmed = await confirmPermissionLevelExpansion(settingsMessage, 'full_access', {
       title: scheduledTaskMessage('scheduledTasks.editor.fullAccessTitle'),
       riskAppendix: scheduledTaskMessage('scheduledTasks.editor.fullAccessWarning'),
@@ -376,7 +460,7 @@ async function save(): Promise<void> {
       model_config_id: modelChoice.value === DEFAULT_MODEL ? null : modelChoice.value,
       schedule: scheduleFromDraft(draft.value),
       missed_policy: missedPolicy.value,
-      permission_level: permissionLevel.value,
+      permission_level: effectivePermissionLevel.value,
     };
     const result = props.task
       ? await scheduledTasksClient.update({ task_id: props.task.id, expected_revision: baseRevision, ...fields })
@@ -388,6 +472,10 @@ async function save(): Promise<void> {
     if (result.code === 'revision_conflict') {
       saveError.value = scheduledTaskMessage('scheduledTasks.editor.revisionConflict');
       emit('conflict');
+      return;
+    }
+    if (result.code === 'agent_unavailable') {
+      saveError.value = scheduledTaskMessage('scheduledTasks.editor.agentUnavailable');
       return;
     }
     saveError.value = scheduledTaskMessage('scheduledTasks.editor.saveFailed', { reason: result.message });

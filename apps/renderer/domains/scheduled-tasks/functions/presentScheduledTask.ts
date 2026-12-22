@@ -4,7 +4,12 @@ import {
   type ScheduledTaskRun,
   type ScheduledTaskRunReason,
 } from '@app/schemas/scheduled-tasks';
-import type { ScheduledTaskMessageKey, ScheduledTaskMessageResolver } from '../definitions/scheduledTaskMessages';
+import type {
+  ScheduledTaskMessageKey,
+  ScheduledTaskMessageResolver,
+  ScheduledTaskRuntimeMessageKey,
+  ScheduledTaskRuntimeMessageResolver,
+} from '../definitions/scheduledTaskMessages';
 
 export type ScheduledTaskTone = 'neutral' | 'progress' | 'success' | 'warning' | 'error' | 'muted';
 
@@ -16,7 +21,7 @@ export interface ScheduledTaskPresentation {
 /** 列表和详情里的一句状态。下次运行时间由调用方按当前语言格式化后传入。 */
 export function presentTaskState(
   task: Pick<ScheduledTask, 'state'>,
-  message: ScheduledTaskMessageResolver,
+  message: ScheduledTaskRuntimeMessageResolver,
   nextRunText: string | null,
 ): ScheduledTaskPresentation {
   switch (task.state) {
@@ -37,7 +42,7 @@ export function presentTaskState(
     case 'paused_unviewed':
       return { text: message('scheduledTasks.state.pausedUnviewed'), tone: 'warning' };
     case 'paused_agent_deleted':
-      return { text: message('scheduledTasks.state.pausedAgentDeleted'), tone: 'muted' };
+      return { text: message('scheduledTasks.state.pausedAgentDeleted'), tone: 'warning' };
     case 'finished':
       return { text: message('scheduledTasks.state.finished'), tone: 'muted' };
   }
@@ -62,14 +67,22 @@ export interface ScheduledTaskBanner {
 
 /** 详情顶部的提示：需要用户处理的情况才有，同一时间只给最要紧的一条。 */
 export function resolveTaskBanner(
-  task: Pick<ScheduledTask, 'state' | 'model_unavailable' | 'model_config_id' | 'consecutive_failures'>,
+  task: Pick<ScheduledTask, 'state' | 'agent_unavailable' | 'model_unavailable' | 'model_config_id' | 'consecutive_failures'>,
   message: ScheduledTaskMessageResolver,
+  options?: { readonly modelFromAgent?: boolean },
 ): ScheduledTaskBanner | null {
   if (task.state === 'awaiting_approval') {
     return {
       text: message('scheduledTasks.banner.awaitingApproval'),
       tone: 'warning',
       action: { kind: 'open_approval', label: message('scheduledTasks.banner.awaitingApprovalAction') },
+    };
+  }
+  if (task.agent_unavailable && task.state !== 'finished') {
+    return {
+      text: message('scheduledTasks.banner.agentDeleted'),
+      tone: 'warning',
+      action: { kind: 'edit', label: message('scheduledTasks.banner.changeAgentAction') },
     };
   }
   if (task.state === 'paused_after_failures') {
@@ -89,6 +102,13 @@ export function resolveTaskBanner(
     };
   }
   if (task.model_unavailable && task.state !== 'finished') {
+    if (options?.modelFromAgent) {
+      return {
+        text: message('scheduledTasks.banner.agentModelUnavailable'),
+        tone: 'error',
+        action: { kind: 'edit', label: message('scheduledTasks.banner.changeAgentAction') },
+      };
+    }
     return {
       text: message(task.model_config_id === null
         ? 'scheduledTasks.banner.defaultModelUnavailable'
@@ -111,7 +131,7 @@ const RUN_STATUS: Readonly<Record<ScheduledTaskRun['status'], { key: ScheduledTa
   superseded: { key: 'scheduledTasks.runStatus.superseded', tone: 'muted' },
 };
 
-const RUN_REASON: Readonly<Record<ScheduledTaskRunReason, ScheduledTaskMessageKey>> = {
+const RUN_REASON: Readonly<Record<ScheduledTaskRunReason, ScheduledTaskRuntimeMessageKey>> = {
   app_not_running: 'scheduledTasks.runReason.appNotRunning',
   previous_still_running: 'scheduledTasks.runReason.previousStillRunning',
   previous_awaiting_approval: 'scheduledTasks.runReason.previousAwaitingApproval',
@@ -126,7 +146,7 @@ const RUN_REASON: Readonly<Record<ScheduledTaskRunReason, ScheduledTaskMessageKe
   project_deleted: 'scheduledTasks.runReason.projectDeleted',
 };
 
-export function runReasonText(reason: ScheduledTaskRunReason, message: ScheduledTaskMessageResolver): string {
+export function runReasonText(reason: ScheduledTaskRunReason, message: ScheduledTaskRuntimeMessageResolver): string {
   return message(RUN_REASON[reason]);
 }
 

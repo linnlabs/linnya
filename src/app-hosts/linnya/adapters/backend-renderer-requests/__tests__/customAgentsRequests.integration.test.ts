@@ -93,6 +93,7 @@ describe('custom-agents request handlers', () => {
       color: 'blue',
       project_ids: ['p1'],
       model: { kind: 'inherit' },
+      permission_cap: 'inherit',
       updated_at: 1_000,
       invocable: true,
       can_delegate: false,

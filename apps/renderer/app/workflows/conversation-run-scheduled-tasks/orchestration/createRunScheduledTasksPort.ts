@@ -11,7 +11,7 @@ import type {
 import {
   presentTaskState,
   scheduledTasksClient,
-  useScheduledTaskLocalization,
+  useScheduledTaskRuntimeLocalization,
   useScheduledTasksStore,
 } from '@/domains/scheduled-tasks';
 import { useSettingsLocalization } from '@/domains/settings/public';
@@ -37,7 +37,7 @@ export function createRunScheduledTasksPort(): RunScheduledTasksPort {
   }
 
   function toCard(item: ConversationRunScheduledTask): RunScheduledTaskCard {
-    const { scheduledTaskMessage } = useScheduledTaskLocalization();
+    const { scheduledTaskMessage } = useScheduledTaskRuntimeLocalization();
     const task = item.task;
     if (!task) {
       return {
@@ -79,7 +79,7 @@ export function createRunScheduledTasksPort(): RunScheduledTasksPort {
   }
 
   async function lowerToStandard(task: ScheduledTask): Promise<void> {
-    const { scheduledTaskMessage } = useScheduledTaskLocalization();
+    const { scheduledTaskMessage } = useScheduledTaskRuntimeLocalization();
     const notifications = useNotificationStore();
     const result = await scheduledTasksClient.update({
       task_id: task.id,
