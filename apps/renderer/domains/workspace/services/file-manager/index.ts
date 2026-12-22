@@ -147,7 +147,7 @@ export async function deactivateIfActiveDocument(documentId: string): Promise<vo
  */
 export async function saveDeactivateThen(
   action: () => void | Promise<void>,
-  options?: { throwOnSaveFailure?: boolean; confirmLeave?: () => boolean }
+  options?: { throwOnSaveFailure?: boolean; signal?: AbortSignal; confirmLeave?: () => boolean }
 ): Promise<void> {
   ensureHooks();
   return orchestrator.enqueue('saveDeactivateThen', async () => {
@@ -156,6 +156,7 @@ export async function saveDeactivateThen(
       deactivate: () => deactivateFileSessionInternal(),
       action,
       throwOnSaveFailure: options?.throwOnSaveFailure !== false,
+      signal: options?.signal,
       confirmLeave: options?.confirmLeave,
     });
   });

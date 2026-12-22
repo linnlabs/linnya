@@ -201,7 +201,7 @@ onBeforeUnmount(() => {
 async function openMarkdownDocument(documentId: string) {
   // 中文说明：conversation domain 只表达“我要打开这个引用所在文档”；
   // 文档挂载位置、是否需要重开 active session、布局切换都由 app-level navigation 统一编排。
-  await navigation.openDocument({
+  return navigation.openDocument({
     documentId,
     displayName: documentId,
     projectId: null,
@@ -210,7 +210,7 @@ async function openMarkdownDocument(documentId: string) {
 }
 
 async function openPluginDocument(documentId: string, documentType: string) {
-  await navigation.openDocument({
+  return navigation.openDocument({
     documentId,
     displayName: documentId,
     projectId: null,
@@ -261,7 +261,7 @@ async function handleClick() {
   // 3) 打开并定位
   try {
     if (target.docType === 'markdown') {
-      await openMarkdownDocument(target.documentId)
+      if (!await openMarkdownDocument(target.documentId)) return
       const editor: Editor | null = uiStore.getEditor()
       if (!editor) {
         notificationStore.show(conversationMessage('conversation.tool.workspace.reference.editorNotReady'), 'info')
@@ -282,7 +282,7 @@ async function handleClick() {
       return
     }
 
-    await openPluginDocument(target.documentId, target.docType)
+    if (!await openPluginDocument(target.documentId, target.docType)) return
     const ready = await referenceRuntime.waitForDocumentReady(target.documentId, 8000)
     if (!ready) {
       notificationStore.show(conversationMessage('conversation.tool.workspace.reference.documentNotReady'), 'info')

@@ -106,13 +106,14 @@ export function useDocumentOperations(
       }
       const projectId = documentNode?.projectId ?? documentNode?.project_id ?? null;
       const displayName = documentNode ? getNodeDisplayName(documentNode, workspaceMessage) : fallbackName;
-      await navigation.openDocument({
+      const opened = await navigation.openDocument({
         documentId,
         type: documentType.activeDocumentType,
         projectId,
         displayName,
         parentId: documentNode?.parentId ?? null,
       });
+      if (!opened) return;
       selectionStore.selectSingle(documentId);
 
       console.log(`[useDocumentOperations] ${documentTypeText.label} ${documentId} 已打开`);

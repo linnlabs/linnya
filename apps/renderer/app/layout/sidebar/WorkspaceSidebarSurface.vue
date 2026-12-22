@@ -553,8 +553,7 @@ const handleOpenProject = async (projectId) => {
 const handleOpenProjectOverview = async (projectId) => {
   if (!projectsStore.projects.some((item) => item.id === projectId)) return;
   try {
-    await getWorkspaceNavigationPort().openProjectOverview(projectId);
-    rememberExpandedProject(projectId);
+    if (await getWorkspaceNavigationPort().openProjectOverview(projectId)) rememberExpandedProject(projectId);
   } catch (error) {
     console.warn('[WorkspaceSidebarSurface] 打开项目概览已取消：', error);
   }

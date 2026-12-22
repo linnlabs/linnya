@@ -191,7 +191,7 @@ beforeEach(() => {
   setActivePinia(createPinia());
   vi.stubGlobal('ClipboardEvent', ClipboardTestEvent);
   host.read.mockResolvedValue(interview);
-  host.open.mockResolvedValue(undefined);
+  host.open.mockResolvedValue(true);
   targetDoc = createEditor(INTERVIEW);
 });
 afterEach(() => {

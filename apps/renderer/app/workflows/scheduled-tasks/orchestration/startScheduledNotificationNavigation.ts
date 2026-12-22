@@ -22,8 +22,10 @@ export function startScheduledNotificationNavigation(): (() => void) | undefined
     void historyApiService.fetchMetadata(conversationId).then(async metadata => {
       if (!metadata?.project_id) return;
       // 与工作区点击和探针共用导航端口，保留编辑器保存及项目切换顺序。
-      await navigation.openConversation({ conversationId, scope: { kind: 'project', projectId: metadata.project_id } });
-      await bridge.markViewed({ conversation_id: conversationId });
+      const opened = await navigation.openConversation({
+        conversationId, scope: { kind: 'project', projectId: metadata.project_id },
+      });
+      if (opened) await bridge.markViewed({ conversation_id: conversationId });
     }).catch(error => console.warn('[ScheduledTasks] 无法打开通知对应的对话', error));
   });
 }

@@ -264,7 +264,6 @@ import { useDocumentTabShortcuts } from '@/app/layout/composables/useDocumentTab
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 import { useWorkspaceReturnLabel } from '@/app/layout/composables/useWorkspaceReturn';
 import { projectConversationHeaderBreadcrumbSegments } from '@/domains/conversation/functions/conversationTitlePresentation';
-import { startDraftConversation } from '@/domains/conversation/services/orchestration/startDraftConversation';
 
 const props = defineProps<{
   isMac: boolean;
@@ -533,7 +532,9 @@ const handleOpenProjectHistory = () => {
 const handleStartNewConversation = () => {
   activeHeaderTool.value = null;
   showHistoryDropdown.value = false;
-  startDraftConversation(navigationScope.currentScope);
+  void navigation.openDraftConversation(navigationScope.currentScope).catch((error) => {
+    console.warn('[HeaderRightSection] 新建对话失败：', error);
+  });
 };
 
 const handleViewAllHistory = async () => {

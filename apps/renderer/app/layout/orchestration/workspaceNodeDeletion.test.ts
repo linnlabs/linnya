@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   sidebarMode: 'files',
   sceneKind: 'workspace',
   deleteNode: vi.fn<() => Promise<string[]>>(),
-  openDocument: vi.fn(async () => undefined),
+  openDocument: vi.fn(async () => true),
   openEmptyProjectFiles: vi.fn(async () => undefined),
   showEmptyProjectFilesAfterRemoval: vi.fn(),
   deactivateIfActiveDocument: vi.fn(async () => undefined),

@@ -136,7 +136,7 @@ const titleText = computed(() => {
 async function openMarkdownDocument(documentId: string) {
   // 中文说明：工具卡不直接控制视图或 file-manager；引用跳转统一走导航端口，
   // 避免 conversation domain 依赖 workspace 内部生命周期。
-  await navigation.openDocument({
+  return navigation.openDocument({
     documentId,
     displayName: documentId,
     projectId: null,
@@ -145,7 +145,7 @@ async function openMarkdownDocument(documentId: string) {
 }
 
 async function openPluginDocument(documentId: string, documentType: string) {
-  await navigation.openDocument({
+  return navigation.openDocument({
     documentId,
     displayName: documentId,
     projectId: null,
@@ -210,7 +210,7 @@ async function handleClick() {
         notificationStore.show(conversationMessage('conversation.tool.workspace.reference.markdownNotFound'), 'warning')
         return
       }
-      await openMarkdownDocument(p.documentId)
+      if (!await openMarkdownDocument(p.documentId)) return
       const editor: Editor | null = uiStore.getEditor()
       if (!editor) {
         notificationStore.show(conversationMessage('conversation.tool.workspace.reference.editorNotReady'), 'info')
@@ -237,7 +237,7 @@ async function handleClick() {
       return
     }
 
-    await openPluginDocument(p.documentId, docType)
+    if (!await openPluginDocument(p.documentId, docType)) return
     const ready = await referenceRuntime.waitForDocumentReady(p.documentId, 8000)
     if (!ready) {
       notificationStore.show(conversationMessage('conversation.tool.workspace.reference.documentNotReady'), 'info')

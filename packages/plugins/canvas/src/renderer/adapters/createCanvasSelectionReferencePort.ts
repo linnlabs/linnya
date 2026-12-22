@@ -27,12 +27,12 @@ export function createCanvasSelectionReferencePort(): CanvasSelectionReferencePo
       });
       if (getCurrentWorkspaceProjectId() !== projectId)
         throw new CanvasUserError(canvasText('canvas.error.projectSwitched'));
-      await getWorkspaceNavigationPort().openDocumentTarget({
+      const opened = await getWorkspaceNavigationPort().openDocumentTarget({
         documentId: metadata.documentId,
         type: CANVAS_DOCUMENT_TYPE,
         projectId: metadata.projectId,
       });
-      await focusCanvasReference(metadata.documentId, metadata.elementIds);
+      if (opened) await focusCanvasReference(metadata.documentId, metadata.elementIds);
     },
   };
 }
