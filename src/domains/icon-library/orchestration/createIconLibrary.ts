@@ -5,14 +5,14 @@ import {
   type IconLibraryItem,
 } from '@app/schemas/icon-library';
 import {
-  ICON_LIBRARY_SVG_MAX_BYTES,
   type IconLibrary,
   type IconLibraryContentResult,
   type IconLibraryDependencies,
   type IconLibraryFailure,
   type IconLibraryItemResult,
 } from '../definitions/iconLibrary';
-import { detectIconSourceFormat } from '../functions/iconLibraryRules';
+import type { IconPreviewSource } from '../definitions/iconPreview';
+import { prepareIconContent } from './prepareIconContent';
 
 function notFound(): IconLibraryFailure {
   return { status: 'failed', code: 'not_found' };
@@ -28,29 +28,14 @@ export function createIconLibrary(dependencies: IconLibraryDependencies): IconLi
   return {
     async import(input) {
       const name = IconLibraryNameSchema.parse(input.name);
-      const bytes = new Uint8Array(input.bytes);
-      const format = detectIconSourceFormat(bytes);
-      if (format === null) {
-        return { status: 'failed', code: 'unsupported_format' };
-      }
-      if (format === 'svg' && bytes.byteLength > ICON_LIBRARY_SVG_MAX_BYTES) {
-        return { status: 'failed', code: 'too_large', limitBytes: ICON_LIBRARY_SVG_MAX_BYTES };
-      }
-      if (format !== 'svg' && bytes.byteLength > dependencies.maxBitmapBytes) {
-        return { status: 'failed', code: 'too_large', limitBytes: dependencies.maxBitmapBytes };
-      }
-
-      const processed = await dependencies.imageProcessor.process({
-        bytes,
-        format,
+      const prepared = await prepareIconContent({
+        bytes: input.bytes,
+        maxBitmapBytes: dependencies.maxBitmapBytes,
         maxBitmapPixels: dependencies.maxBitmapPixels,
+        imageProcessor: dependencies.imageProcessor,
       });
-      if (processed.status === 'failed') return processed;
-
-      // SVG 原样保存，不改写、不清洗：界面永远用 <img> 或 CSS 蒙版显示，浏览器以图片方式打开时
-      // 不执行脚本、不加载外部资源；任何调用方都不得把它插进页面 DOM，否则存储的脚本会在宿主页面执行。
-      const content = processed.mediaType === 'image/svg+xml' ? bytes : processed.content;
-      const contentSha256 = createHash('sha256').update(content).digest('hex');
+      if (prepared.status === 'failed') return prepared.failure;
+      const contentSha256 = createHash('sha256').update(prepared.content).digest('hex');
 
       return dependencies.store.writeTransaction(() => {
         const existing = dependencies.store.findByContentSha256(contentSha256);
@@ -65,12 +50,12 @@ export function createIconLibrary(dependencies: IconLibraryDependencies): IconLi
         const item = IconLibraryItemSchema.parse({
           id: newId(),
           name,
-          mediaType: processed.mediaType,
-          tintable: processed.tintable,
+          mediaType: prepared.mediaType,
+          tintable: prepared.tintable,
           createdAt: dependencies.now(),
           removedAt: null,
         });
-        dependencies.store.insertItem({ item, contentSha256, content });
+        dependencies.store.insertItem({ item, contentSha256, content: prepared.content });
         return okItem(item);
       });
     },
@@ -109,7 +94,38 @@ export function createIconLibrary(dependencies: IconLibraryDependencies): IconLi
       const record = dependencies.store.readContent(id);
       if (record === null) return notFound();
       const item = IconLibraryItemSchema.parse(record.item);
-      return { status: 'ok', mediaType: item.mediaType, bytes: record.content };
+      return { status: 'ok', mediaType: item.mediaType, tintable: item.tintable, bytes: record.content };
+    },
+
+    async preview(files) {
+      const sources: IconPreviewSource[] = [];
+      for (const file of files) {
+        const prepared = await prepareIconContent({
+          bytes: file.bytes,
+          maxBitmapBytes: dependencies.maxBitmapBytes,
+          maxBitmapPixels: dependencies.maxBitmapPixels,
+          imageProcessor: dependencies.imageProcessor,
+        });
+        if (prepared.status === 'failed') {
+          return { status: 'failed', reference: file.reference, failure: prepared.failure };
+        }
+        sources.push({
+          reference: file.reference,
+          mediaType: prepared.mediaType,
+          tintable: prepared.tintable,
+          content: prepared.content,
+        });
+      }
+      const png = await dependencies.previewRenderer.render(sources);
+      return {
+        status: 'ok',
+        png,
+        items: sources.map(source => ({
+          reference: source.reference,
+          mediaType: source.mediaType,
+          tintable: source.tintable,
+        })),
+      };
     },
   };
 }

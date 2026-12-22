@@ -4,7 +4,7 @@
 
 ## 负责与不负责
 
-- 负责：按内容识别 SVG/PNG/JPEG/WebP、尺寸与可读性检查、SVG 原样保存、位图摆正裁方转 PNG、单色判断、改名、移除（内容保留）、按内容去重和恢复已移除条目。
+- 负责：按内容识别 SVG/PNG/JPEG/WebP、尺寸与可读性检查、SVG 原样保存、位图摆正裁方转 PNG、单色判断、改名、移除（内容保留）、按内容去重和恢复已移除条目，以及不读写数据库的图标对照预览。
 - 不负责：Agent 或项目如何保存图标编号、页面怎么显示、受管素材的引用统计与清理。Agent 头像只记 `icon-library` 条目编号，条目移除后仍可读取内容继续显示。
 - 可预期的失败用 `status: 'failed'` 的判别联合返回：`unsupported_format`、`too_large`（带 `limitBytes`）、`too_many_pixels`（带 `limitPixels`）、`unreadable`、`not_found`。非法名称、损坏的库内数据按合同边界约定显式抛错，不降级为空值或猜测修补。
 
@@ -13,8 +13,10 @@
 - 公共入口：`index.ts` 导出 `createSqliteIconLibrary(db, options)`、schema provider 和相关类型。`options` 要求时钟 `now`、位图字节上限 `maxBitmapBytes`、位图像素上限 `maxBitmapPixels`；`newId` 缺省用 UUID。位图两个上限从组合处传入仓内统一常量，不在 domain 内另写数值。
 - `definitions/iconLibrary.ts`：对外结果、失败联合、图片处理端口与存取端口。
 - `functions/iconLibraryRules.ts`：按内容识别 SVG/位图格式、把 SVG 渲染像素判成“可见/是否单色”。
-- `orchestration/createIconLibrary.ts`：导入、改名、移除、列表和读取；图片字节先在事务外异步处理完，再在一个写事务里查重并保存。
-- `infrastructure/image/`：用 `sharp` 渲染 SVG 和把位图转成 PNG。
+- `orchestration/prepareIconContent.ts`：导入与预览共用的格式识别、大小上限和图片处理。
+- `orchestration/createIconLibrary.ts`：导入、改名、移除、列表、读取和预览；导入的图片字节先在事务外异步处理完，再在一个写事务里查重并保存。预览不访问存储，任一文件不合格时返回是哪一个文件和原因。
+- `infrastructure/image/`：用 `sharp` 渲染 SVG、把位图转成 PNG，并合成预览图：每行一个图标，左浅底右深底，各按 16/24/40/96 CSS 像素的两倍密度摆放；单色按 Agent 头像的浅色 `#35689f`、深色 `#8fb8e6` 上色，多色与图片保持原样。
+- `definitions/iconPreview.ts`：预览输入、结果与渲染端口。
 - `infrastructure/sqlite/`：`icon_library_items` 的表、schema provider 与 SQLite 仓储。
 
 ## 导入规则
@@ -32,7 +34,7 @@
 
 - 列：`id` 主键、`name`、`media_type`（`image/svg+xml` 或 `image/png`）、`tintable`、`content` BLOB、`content_sha256` 唯一、`created_at`、`removed_at`。
 - `rename` 按合同去首尾空白并校验名称；`remove` 只写 `removedAt`，内容保留。
-- `list()` 只返回未移除的条目，按创建时间新的在前；`read(id)` 和 `readContent(id)` 包括已移除的条目。
+- `list()` 只返回未移除的条目，按创建时间新的在前；`read(id)` 和 `readContent(id)` 包括已移除的条目，`readContent` 同时给出 `mediaType`、`tintable` 和字节。
 - 读取元数据按 `@app/schemas/icon-library` 严格解析；`readContent` 还核对 BLOB 与 `content_sha256`，损坏的库内数据显式抛错。
 
 ## 验证

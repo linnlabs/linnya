@@ -20,6 +20,7 @@ import { ICONS_USAGE } from '../functions/parseIconsCommand';
 import { PALETTE_USAGE } from '../functions/parsePaletteCommand';
 import type { PhysicalFileReaderPort } from '../../file-read';
 import type { ScheduledTasks } from '../../scheduled-tasks';
+import type { UserCustomizations } from '../../user-customizations';
 import { prepareAgentsCli } from './prepareAgentsCli';
 import { prepareSchedulesCli, SCHEDULES_USAGE } from './prepareSchedulesCli';
 import { prepareImageCli } from './prepareImageCli';
@@ -46,7 +47,13 @@ export function createCoreCli(
   activity: ConversationActivityPorts,
   readScheduledTasks?: () => ScheduledTasks | undefined,
   schemaExecution?: SchemaCliExecution,
+  readUserCustomizations?: () => UserCustomizations,
 ): BackendPluginCliContribution {
+  // 必须用路由配置处的同一份服务；悄悄另建一份会让界面收不到变化。
+  const requireCustomizations = (): UserCustomizations => {
+    if (!readUserCustomizations) throw new Error('linnya agents / icons 需要传入用户自定义内容服务');
+    return readUserCustomizations();
+  };
   return {
     prepare({ argv, conversationRoot }) {
       const [command, ...args] = argv;
@@ -56,8 +63,12 @@ export function createCoreCli(
       if (command === 'diff') return prepareDiffCli(db, args, conversationRoot);
       if (command === 'palette') return preparePaletteCli({ db, argv: args, conversationRoot, fileReader });
       if (command === 'image') return prepareImageCli({ argv: args, conversationRoot, fileReader, foregroundMask });
-      if (command === 'icons') return prepareIconsCli({ db, argv: args, conversationRoot });
-      if (command === 'agents') return prepareAgentsCli({ db, argv: args, conversationRoot });
+      if (command === 'icons') {
+        return prepareIconsCli({ iconLibrary: requireCustomizations().iconLibrary, argv: args, conversationRoot });
+      }
+      if (command === 'agents') {
+        return prepareAgentsCli({ db, argv: args, conversationRoot, customizations: requireCustomizations() });
+      }
       const semantic = SEMANTIC_CLI_COMMANDS.find(name => name === command);
       if (semantic) return prepareSemanticCli({ db, command: semantic, argv: args, maxOutputCharacters, schemaExecution });
       if (argv.length === 1 && command === '--help') {

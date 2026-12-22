@@ -44,3 +44,13 @@ export function formatIconFailure(failure: IconLibraryFailure): string {
       return 'not_found 找不到这个图标编号\n';
   }
 }
+
+export function formatIconPreview(input: {
+  readonly items: readonly { readonly reference: string; readonly tintable: boolean }[];
+  readonly locator: string;
+}): string {
+  return [
+    ...input.items.map(item => `${item.reference} ${item.tintable ? '单色' : '原色'}`),
+    `${input.locator}（用 read_file 看这张图）`,
+  ].join('\n') + '\n';
+}

@@ -182,6 +182,7 @@ describe('createCommandProductionScope prewarm wiring', () => {
     const scope = await createCommandProductionScope({
       credentialFilePath: path.join(root, '.credential-fixture', 'config', 'credentials.json'),
       db: createDatabase(conversationId),
+      readUserCustomizations: () => { throw new Error('unused'); },
       conversationAdmission: createAdmission({ conversationId, conversationRoot }),
       approvalHost: createCommandApprovalHost(),
       commandExecutionAudit: { async record() {} },
@@ -278,6 +279,7 @@ describe('createCommandProductionScope prewarm wiring', () => {
     const scope = await createCommandProductionScope({
       credentialFilePath: path.join(root, '.credential-fixture', 'config', 'credentials.json'),
       db: createDatabase(conversationId),
+      readUserCustomizations: () => { throw new Error('unused'); },
       conversationAdmission: createAdmission({ conversationId, conversationRoot }),
       approvalHost: createCommandApprovalHost(),
       commandExecutionAudit: { async record() {} },

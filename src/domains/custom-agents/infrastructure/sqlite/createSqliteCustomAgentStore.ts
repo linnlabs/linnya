@@ -65,6 +65,19 @@ export function createSqliteCustomAgentStore(db: Database.Database): CustomAgent
     `SELECT agent_id, version, definition_json, changed_by_json, created_at, restored_from
      FROM custom_agent_versions WHERE agent_id = ? AND version = ?`,
   );
+  const selectVersionsByAgent = db.prepare<[string], VersionRow>(
+    `SELECT agent_id, version, definition_json, changed_by_json, created_at, restored_from
+     FROM custom_agent_versions WHERE agent_id = ? ORDER BY version DESC`,
+  );
+  // 这张表每改一次 Agent 才多一行，整表也就几百行，按运行编号扫一遍足够快，不加索引。
+  const selectVersionsByRuns = db.prepare<[string, string], VersionRow>(
+    `SELECT agent_id, version, definition_json, changed_by_json, created_at, restored_from
+     FROM custom_agent_versions
+     WHERE json_extract(changed_by_json, '$.kind') = 'agent'
+       AND json_extract(changed_by_json, '$.conversationId') = ?
+       AND json_extract(changed_by_json, '$.runId') IN (SELECT value FROM json_each(?))
+     ORDER BY agent_id ASC, version ASC`,
+  );
   const selectActiveByNameKey = db.prepare<[string], IdRow>(
     'SELECT id FROM custom_agents WHERE name_key = ? AND deleted_at IS NULL',
   );
@@ -217,6 +230,12 @@ export function createSqliteCustomAgentStore(db: Database.Database): CustomAgent
     readVersion(agentId, version) {
       const row = selectVersion.get(agentId, version);
       return row ? mapVersion(row) : null;
+    },
+    listVersions(agentId) {
+      return selectVersionsByAgent.all(agentId).map(mapVersion);
+    },
+    listVersionsByRuns(conversationId, rootRunIds) {
+      return selectVersionsByRuns.all(conversationId, JSON.stringify(rootRunIds)).map(mapVersion);
     },
     findActiveIdByNameKey(nameKey, excludeId) {
       const row = selectActiveByNameKey.get(nameKey);

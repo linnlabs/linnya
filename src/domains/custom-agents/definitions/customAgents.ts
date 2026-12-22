@@ -51,6 +51,10 @@ export interface CustomAgentNotDeletedFailure {
   readonly status: 'failed';
   readonly code: 'not_deleted';
 }
+export interface CustomAgentChangedLaterFailure {
+  readonly status: 'failed';
+  readonly code: 'changed_later';
+}
 
 export interface CustomAgentProjectNotFoundFailure {
   readonly status: 'failed';
@@ -82,6 +86,56 @@ export type CustomAgentVersionReadResult =
   | { readonly status: 'ok'; readonly version: CustomAgentVersion }
   | { readonly status: 'purged'; readonly agent: CustomAgentTombstone }
   | { readonly status: 'not_found' };
+
+/** 从版本记录补上创建人与最近修改人及其版本时间。 */
+export interface CustomAgentDetail {
+  readonly agent: CustomAgent;
+  readonly createdBy: CustomAgentChangeActor;
+  readonly createdAt: number;
+  readonly updatedBy: CustomAgentChangeActor;
+  readonly updatedAt: number;
+}
+
+export type CustomAgentDetailReadResult =
+  | { readonly status: 'ok'; readonly detail: CustomAgentDetail }
+  | { readonly status: 'deleted'; readonly detail: CustomAgentDetail }
+  | { readonly status: 'purged'; readonly agent: CustomAgentTombstone }
+  | { readonly status: 'not_found' };
+
+export interface CustomAgentVersionSummary {
+  readonly version: number;
+  readonly createdAt: number;
+  readonly changedBy: CustomAgentChangeActor;
+  readonly restoredFrom: number | null;
+}
+
+export type CustomAgentVersionListResult =
+  | { readonly status: 'ok'; readonly versions: readonly CustomAgentVersionSummary[] }
+  | { readonly status: 'purged'; readonly agent: CustomAgentTombstone }
+  | { readonly status: 'not_found' };
+
+export interface CustomAgentRunChangeQuery {
+  readonly conversationId: string;
+  readonly rootRunIds: readonly string[];
+}
+
+export interface CustomAgentRunChange {
+  readonly agentId: string;
+  readonly name: string;
+  readonly icon: CustomAgentIcon;
+  readonly color: CustomAgentColor;
+  readonly action: 'created' | 'updated';
+  readonly changedFields: readonly (keyof CustomAgentDefinition)[];
+  readonly deleted: boolean;
+  readonly canUndo: boolean;
+}
+
+export interface UndoCustomAgentRunChangeInput extends CustomAgentRunChangeQuery {
+  readonly agentId: string;
+  readonly changedBy: CustomAgentChangeActor;
+}
+
+export type CustomAgentRunUndoResult = CustomAgentMutationResult | CustomAgentChangedLaterFailure;
 
 export interface CreateCustomAgentInput {
   readonly definition: CustomAgentDefinition;
@@ -124,10 +178,16 @@ export interface CustomAgents {
   /** 清掉超过恢复窗口的软删除 Agent 的提示词与历史，返回本次清掉的 Agent ID。 */
   purgeExpired(now: number): readonly string[];
   read(id: string): CustomAgentReadResult;
+  readDetails(id: string): CustomAgentDetailReadResult;
   readVersion(agentId: string, version: number): CustomAgentVersionReadResult;
+  listVersions(agentId: string): CustomAgentVersionListResult;
   list(filter: CustomAgentListFilter): readonly CustomAgent[];
   /** 还在恢复窗口内的已删除 Agent，最近删除的在前。 */
   listRecentlyDeleted(): readonly CustomAgent[];
+  /** 这些根运行在对话里建了或改了哪些 Agent，按版本记录合成一项。 */
+  listRunChanges(input: CustomAgentRunChangeQuery): readonly CustomAgentRunChange[];
+  /** 撤回这些运行留下的最后一次改动；之后又有版本变化时返回 changed_later。 */
+  undoRunChange(input: UndoCustomAgentRunChangeInput): CustomAgentRunUndoResult;
 }
 
 export interface CustomAgentWriteRecord {
@@ -168,6 +228,8 @@ export interface CustomAgentStorePort {
   writeTransaction<T>(operation: () => T): T;
   readAgent(id: string): StoredCustomAgent | null;
   readVersion(agentId: string, version: number): StoredCustomAgentVersion | null;
+  listVersions(agentId: string): readonly StoredCustomAgentVersion[];
+  listVersionsByRuns(conversationId: string, rootRunIds: readonly string[]): readonly StoredCustomAgentVersion[];
   findActiveIdByNameKey(nameKey: string, excludeId: string | null): string | null;
   listActiveAgents(filter: CustomAgentListFilter): readonly StoredCustomAgent[];
   listDeletedAgentsSince(cutoff: number): readonly StoredCustomAgent[];

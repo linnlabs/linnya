@@ -1,5 +1,6 @@
 import { workspaceSchemaWorker } from '../../../semantic-schema-worker/schemaWorker';
 import type { ScheduledTasks } from '../../../../application/scheduled-tasks';
+import type { UserCustomizations } from '../../../../application/user-customizations';
 import { createCoreCli } from '../../../../application/core-cli';
 import { createNodePhysicalFileReader } from '../../../file-read';
 import { createConversationFileInputSession } from '../../../plugin-file-input';
@@ -93,6 +94,7 @@ const DISABLED_RUNNER_PREWARM_METRICS: CommandRunnerPrewarmMetricsSnapshot = Obj
 export async function createCommandProductionScope(input: {
   readonly credentialFilePath: string;
   readonly db: Database.Database;
+  readonly readUserCustomizations: () => UserCustomizations;
   readonly readScheduledTasks?: () => ScheduledTasks | undefined;
   readonly conversationAdmission: ConversationWorkDirectoryAdmissionPort;
   readonly approvalHost: CommandApprovalHostPort;
@@ -173,6 +175,7 @@ export async function createCommandProductionScope(input: {
       cli: (...args) => workspaceSchemaWorker(input.db).cli(...args),
       write: (write, signal) => workspaceSchemaWorker(input.db).write(write, signal),
     },
+    input.readUserCustomizations,
   );
   const pluginCliToolRuntime = createPluginCliToolRuntime({
     dependencies: pluginCliInvocationDependencies,

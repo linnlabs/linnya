@@ -33,6 +33,8 @@ export function createCliRuntimeRendererIntegrationPort(): BackendRendererIntegr
     publishModelsChanged() {},
     publishConversationActivityChanged() {},
     publishScheduledTasksChanged() {},
+    publishCustomAgentsChanged() {},
+    publishIconLibraryChanged() {},
   });
 }
 

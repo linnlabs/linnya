@@ -14,6 +14,7 @@ import { providerAccountRegistry } from 'src/domains/provider-account';
 import { getIconLibrarySchemaProviders } from 'src/domains/icon-library';
 import { createNodePhysicalFileReader } from '../../../adapters/file-read';
 import { createVisionForegroundMask } from '../../../adapters/foreground-mask';
+import { createUserCustomizations } from '../../user-customizations';
 import { createCoreCli } from '../orchestration/createCoreCli';
 
 const activity = {
@@ -179,7 +180,11 @@ beforeEach(async () => {
     'icon-removed', 'Old', 'image/svg+xml', 1, Buffer.from('<svg></svg>'), 'b'.repeat(64), 1, 2,
   );
   insertRun({ id: 'run-default' });
-  cli = createCoreCli(db, 8000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity);
+  const customizations = createUserCustomizations(db, {
+    publishCustomAgentsChanged() {},
+    publishIconLibraryChanged() {},
+  });
+  cli = createCoreCli(db, 8000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity, undefined, undefined, () => customizations);
   root = await mkdtemp(path.join(os.tmpdir(), 'linnya-agents-cli-'));
   roots.push(root);
 });

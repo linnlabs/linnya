@@ -7,6 +7,9 @@ import {
 } from '@app/schemas/linnya-commands';
 import { createNodePhysicalFileReader } from '../../../adapters/file-read';
 import { createVisionForegroundMask } from '../../../adapters/foreground-mask';
+import { getCustomAgentsSchemaProviders } from 'src/domains/custom-agents';
+import { getIconLibrarySchemaProviders } from 'src/domains/icon-library';
+import { createUserCustomizations } from '../../user-customizations';
 import { createCoreCli } from '../orchestration/createCoreCli';
 
 /** 命令目录与 Shell 里实际分发的命令要一致：目录写了却没实现，或实现了却没登记，帮助就会骗人。 */
@@ -15,7 +18,15 @@ const activity = {
   runs: { readCandidates: async () => { throw new Error('unused'); } },
   approvals: { readControlPending: () => { throw new Error('unused'); } },
 };
-const cli = createCoreCli(db, 4000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity);
+db.exec('CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL)');
+for (const provider of [...getCustomAgentsSchemaProviders(), ...getIconLibrarySchemaProviders()]) {
+  for (const statement of provider.getSchema()) db.exec(statement);
+}
+const customizations = createUserCustomizations(db, {
+  publishCustomAgentsChanged() {},
+  publishIconLibraryChanged() {},
+});
+const cli = createCoreCli(db, 4000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity, undefined, undefined, () => customizations);
 afterAll(() => db.close());
 
 function prepare(argv: readonly string[]) {

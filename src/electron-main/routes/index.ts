@@ -59,7 +59,7 @@ import ollamaRouter from './ollamaRouter';
 import { GraphExecutor, ToolNode, UserNode, WaitUserNode } from '@linnlabs/linnkit/runtime-kernel';
 import { createDefaultLlmNode } from '../../app-hosts/linnya/adapters/runtime-assembly/graphRuntimeFactory';
 import { createConversationContextUsageReader } from '../../app-hosts/linnya/adapters/flow/context-usage/orchestration/createConversationContextUsageReader';
-import { createRuntimeCustomAgents } from 'src/app-hosts/linnya/application/custom-agents';
+import { createUserCustomizations, type UserCustomizations } from 'src/app-hosts/linnya/application/user-customizations';
 import { SqliteCheckpointer } from '../../app-hosts/linnya/adapters/persistence/checkpointer/sqlite.implementation';
 import { SqliteTelemetryAdapter } from '../../app-hosts/linnya/adapters/telemetry/sqlite.implementation';
 import { bootstrapAgentRuntimeSingletons } from '../services/agentRuntimeSingletons';
@@ -299,6 +299,9 @@ export interface RouteDependencies {
   /** 会话路由挂载后注册，供 App 更新前读取并暂停执行中的前台 Agent run。 */
   readonly agentRunActivityRegistration: {
     register(activity: ForegroundAgentRunActivityPort): void;
+  };
+  readonly userCustomizationsRegistration: {
+    register(services: UserCustomizations): void;
   };
   // chatService 已移除，使用新的统一架构
 }
@@ -617,6 +620,11 @@ export async function configureRoutes(
     const dbService = getDatabaseService();
     logger.info('[诊断] 即将调用 dbService.getDb()');
     const db = dbService.getDb();
+    const userCustomizations = createUserCustomizations(db, {
+      publishCustomAgentsChanged: () => dependencies.rendererIntegration.publishCustomAgentsChanged(),
+      publishIconLibraryChanged: () => dependencies.rendererIntegration.publishIconLibraryChanged(),
+    });
+    dependencies.userCustomizationsRegistration.register(userCustomizations);
     app.use(createOneShotGenerationRouter(createWorkspaceOneShotGeneration(db, modelsFailure ? null : undefined)));
     bindMarkdownDocumentImageOwnership(db);
     bindMarkdownDocumentReferenceCapabilities(db);
@@ -718,7 +726,7 @@ export async function configureRoutes(
 
     // 启动时清掉超过恢复窗口的已删除自定义 Agent，删除提示词与版本历史。
     try {
-      const purgedCustomAgents = createRuntimeCustomAgents(db).purgeExpired(Date.now());
+      const purgedCustomAgents = userCustomizations.customAgents.purgeExpired(Date.now());
       if (purgedCustomAgents.length > 0) {
         logger.info(
           `[CustomAgents] 启动清理：清除了 ${purgedCustomAgents.length} 个超过 30 天的已删除自定义 Agent`
@@ -791,6 +799,7 @@ export async function configureRoutes(
     );
     const executionRuntime = await dependencies.conversationExecutionRuntimeFactory.create({
       db,
+      readUserCustomizations: () => userCustomizations,
       conversationAdmission: conversationLifecycle.workDirectoryAdmission,
       readScheduledTasks: () => scheduledTasks,
       commandExecutionAudit: createEventStoreCommandExecutionAuditPort({

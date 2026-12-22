@@ -76,15 +76,16 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 - `linnya icons list [--builtin] [--json]`：默认列用户图标库，每行 `编号 名称 单色|原色`，最新的在前；没有时输出一句说明。`--builtin` 按组列出 `@app/schemas/agent-icons` 里的内置图标编号和名称；`--json` 输出条目数组或分组数组（`--builtin`）。
 - `linnya icons add <文件> [--name 名称]`：文件是当前对话工作目录里的相对路径或 `conversation:/...`，边界与图片相同，接受 SVG、PNG、JPEG 和 WebP。不给 `--name` 时用文件名去掉扩展名，超过上限截断。成功后输出一行编号、名称和单色或原色；同样内容已在库里时返回已有的那条。
 - `linnya icons rename <编号> --name 名称`：改名，成功后同样输出编号、名称和单色或原色。
+- `linnya icons preview <文件>...`：把 1–6 个图标文件画到一张 PNG 上，写进工作目录的 `assets/`，让 Agent 用 `read_file` 看成品。每行一个图标，左浅底右深底，各有 16、24、40、96 像素四个尺寸；单色图标按 Agent 头像的颜色上色，其余保持原样。文件规则与 `add` 相同，有一个不合格就整条失败并指出是哪个。
 - 没有移除命令，移除只由用户在图标选择器里做。
 
-权限：`list` 默认只读内部数据（`internalDataAccess: required`），`list --builtin` 不读写内部数据（`none`）；`add` 和 `rename` 写内部数据（`internalDataAccess: write`）；`add` 还要读对话文件（`conversationFiles: read`）。位图上限沿用 `CONVERSATION_IMAGE_MAX_BYTES` 与 `ASSET_IMAGE_MAX_PIXELS`，SVG 上限归图标库。
+权限：`list` 默认只读内部数据（`internalDataAccess: required`），`list --builtin` 与 `preview` 不读写内部数据（`none`）；`add` 和 `rename` 写内部数据（`internalDataAccess: write`）；`add` 还要读对话文件（`conversationFiles: read`），`preview` 读源图并写工作目录（`conversationFiles: write`）。位图上限沿用 `CONVERSATION_IMAGE_MAX_BYTES` 与 `ASSET_IMAGE_MAX_PIXELS`，SVG 上限归图标库。
 
 退出码：0 成功；1 业务失败，stderr 是 `错误码 一句原因`（`unsupported_format`、`too_large`、`too_many_pixels`、`unreadable`、`not_found`，上限写成 MB、KB 或万像素），读不到对话文件也是 1；2 用法错误，stderr 附用法。
 
 ## 自定义 Agent
 
-`linnya agents` 让默认 Agent 在用户的对话里查看、新建和修改用户自定义 Agent；定义、版本、重名与项目范围规则归 [custom-agents domain](../../../../domains/custom-agents/README.md)，命令只解析参数、检查本次写出的值是否存在并输出。名称首个可见字的默认图标和七种彩色里用得最少的默认颜色由 `@app/schemas/custom-agents` 的纯函数提供，界面以后也复用。
+`linnya agents` 让默认 Agent 在用户的对话里查看、新建和修改用户自定义 Agent；定义、版本、重名与项目范围规则归 [custom-agents domain](../../../../domains/custom-agents/README.md)，命令只解析参数、检查本次写出的值是否存在并输出。它和 `linnya icons` 与界面共用[同一份服务](../user-customizations/README.md)，改动会立即通知界面。名称首个可见字的默认图标和七种彩色里用得最少的默认颜色由 `@app/schemas/custom-agents` 的纯函数提供，界面以后也复用。
 
 - `linnya agents list [--all] [--json]`：默认列本项目（含本项目标签）和不限项目的 Agent；没有项目的对话里只列不限项目的。`--all` 列全部，限定在其他项目的标出 `[other projects: …]`。每行是编号、名称和说明。
 - `linnya agents show <id> [--prompt] [--json]`：`<id>` 可写至少 4 位前缀，唯一匹配才生效；多个匹配时列出候选。默认输出版本号、名称、说明、图标、颜色、技能、模型、权限、带项目名的项目范围和两个开关，提示词只显示字数；`--prompt` 只输出提示词正文，便于重定向；`--json` 输出对象。

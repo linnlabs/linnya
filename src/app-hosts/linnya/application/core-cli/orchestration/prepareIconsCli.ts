@@ -1,4 +1,3 @@
-import type Database from 'better-sqlite3';
 import path from 'node:path';
 import type {
   BackendPluginCliAccessPlan,
@@ -6,10 +5,17 @@ import type {
   BackendPluginCliResult,
 } from '@linnya/plugin-host-contract/backend';
 import { ICON_LIBRARY_NAME_MAX_LENGTH } from '@app/schemas/icon-library';
-import { formatBuiltinIconList, formatIconFailure, formatIconLine, formatIconList } from '../functions/formatIcons';
+import type { IconLibrary } from 'src/domains/icon-library';
+import { UnsafeConversationSubdirectoryError } from '../../../adapters/conversation-subdirectory';
+import {
+  formatBuiltinIconList,
+  formatIconFailure,
+  formatIconLine,
+  formatIconList,
+  formatIconPreview,
+} from '../functions/formatIcons';
 import { ICONS_USAGE, parseIconsCommand, type IconsCommand } from '../functions/parseIconsCommand';
-import { readConversationIconBytes } from './conversationImageFiles';
-import { createCoreIconLibrary } from './coreIconLibrary';
+import { readConversationIconBytes, writeConversationAsset } from './conversationImageFiles';
 
 function access(
   internalDataAccess: BackendPluginCliAccessPlan['internalDataAccess'],
@@ -40,13 +46,9 @@ function defaultIconName(fileName: string): string {
   return name;
 }
 
-function libraryOf(db: Database.Database) {
-  return createCoreIconLibrary(db);
-}
-
 async function executeAdd(input: {
   readonly command: Extract<IconsCommand, { kind: 'add' }>;
-  readonly db: Database.Database;
+  readonly iconLibrary: IconLibrary;
   readonly root: string;
   readonly signal: AbortSignal;
 }): Promise<BackendPluginCliResult> {
@@ -57,7 +59,7 @@ async function executeAdd(input: {
   if (read.status === 'too_large') {
     return failed(formatIconFailure({ status: 'failed', code: 'too_large', limitBytes: read.limitBytes }));
   }
-  const outcome = await libraryOf(input.db).import({
+  const outcome = await input.iconLibrary.import({
     name: input.command.name ?? defaultIconName(read.fileName),
     bytes: read.bytes,
   });
@@ -65,12 +67,44 @@ async function executeAdd(input: {
   return { exitCode: 0, stdout: formatIconLine(outcome.item), stderr: '' };
 }
 
+async function executePreview(input: {
+  readonly command: Extract<IconsCommand, { kind: 'preview' }>;
+  readonly iconLibrary: IconLibrary;
+  readonly root: string;
+  readonly signal: AbortSignal;
+}): Promise<BackendPluginCliResult> {
+  const files = [];
+  for (const reference of input.command.files) {
+    const read = await readConversationIconBytes(input.root, reference, input.signal);
+    if (read.status === 'unreadable') {
+      return failed(`unreadable 读不出 ${reference}：不在当前对话工作目录里，或不是普通文件\n`);
+    }
+    if (read.status === 'too_large') {
+      return failed(`${formatIconFailure({ status: 'failed', code: 'too_large', limitBytes: read.limitBytes }).trimEnd()}（${reference}）\n`);
+    }
+    files.push({ reference, bytes: read.bytes });
+  }
+  const outcome = await input.iconLibrary.preview(files);
+  if (outcome.status === 'failed') {
+    return failed(`${formatIconFailure(outcome.failure).trimEnd()}（${outcome.reference}）\n`);
+  }
+  try {
+    const locator = await writeConversationAsset({
+      root: input.root, stem: 'icon', operation: 'preview', extension: 'png', bytes: outcome.png, signal: input.signal,
+    });
+    return { exitCode: 0, stdout: formatIconPreview({ items: outcome.items, locator }), stderr: '' };
+  } catch (error) {
+    if (error instanceof UnsafeConversationSubdirectoryError) return failed(`output_unwritable ${error.message}\n`);
+    throw error;
+  }
+}
+
 /**
  * `linnya icons`：读写整个工作区共用的图标库。图标库用途与规则归 icon-library domain，
  * 这里只解析参数、读对话文件，并把结果和失败原因翻成 CLI 输出。没有移除子命令，移除只在界面做。
  */
 export function prepareIconsCli(input: {
-  readonly db: Database.Database;
+  readonly iconLibrary: IconLibrary;
   readonly argv: readonly string[];
   readonly conversationRoot: string;
 }): BackendPluginCliPreparation {
@@ -104,7 +138,7 @@ export function prepareIconsCli(input: {
           access: access('required', 'none'),
           execute: async ({ signal }) => {
             signal.throwIfAborted();
-            return { exitCode: 0, stdout: formatIconList(libraryOf(input.db).list(), list.json), stderr: '' };
+            return { exitCode: 0, stdout: formatIconList(input.iconLibrary.list(), list.json), stderr: '' };
           },
         },
       };
@@ -116,7 +150,7 @@ export function prepareIconsCli(input: {
         plan: {
           access: access('write', 'read'),
           execute: async ({ signal }) => await executeAdd({
-            command: add, db: input.db, root: input.conversationRoot, signal,
+            command: add, iconLibrary: input.iconLibrary, root: input.conversationRoot, signal,
           }),
         },
       };
@@ -129,10 +163,22 @@ export function prepareIconsCli(input: {
           access: access('write', 'none'),
           execute: async ({ signal }) => {
             signal.throwIfAborted();
-            const outcome = libraryOf(input.db).rename({ id: rename.id, name: rename.name });
+            const outcome = input.iconLibrary.rename({ id: rename.id, name: rename.name });
             if (outcome.status === 'failed') return failed(formatIconFailure(outcome));
             return { exitCode: 0, stdout: formatIconLine(outcome.item), stderr: '' };
           },
+        },
+      };
+    }
+    case 'preview': {
+      const preview = command;
+      return {
+        status: 'ready',
+        plan: {
+          access: access('none', 'write'),
+          execute: async ({ signal }) => await executePreview({
+            command: preview, iconLibrary: input.iconLibrary, root: input.conversationRoot, signal,
+          }),
         },
       };
     }

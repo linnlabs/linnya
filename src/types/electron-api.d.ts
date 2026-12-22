@@ -305,6 +305,8 @@ declare global {
         } & SystemOperationFailureFields
       >;
       scheduledTasks: ReturnType<typeof import('../electron-main/preload/modules/scheduled-tasks-preload').buildScheduledTasksPreloadApi>;
+      customAgents: ReturnType<typeof import('../electron-main/preload/modules/custom-agents-preload').buildCustomAgentsPreloadApi>;
+      iconLibrary: ReturnType<typeof import('../electron-main/preload/modules/icon-library-preload').buildIconLibraryPreloadApi>;
       conversationAttention: ReturnType<typeof import('../electron-main/preload/modules/conversation-attention-preload').buildConversationAttentionPreloadApi>;
       agentSkillSetup: ReturnType<typeof import('../electron-main/preload/modules/agent-skill-setup-preload').buildAgentSkillSetupPreloadApi>;
       listConversationRunDocumentChanges: (

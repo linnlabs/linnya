@@ -23,6 +23,8 @@ import { buildMediaUrlPreloadApi } from './modules/media-url';
 import { buildConversationFileLinkPreloadApi } from './modules/conversation-file-link-preload';
 import { buildConversationRunDocumentChangesPreloadApi } from './modules/conversation-run-document-changes-preload';
 import { buildScheduledTasksPreloadApi } from './modules/scheduled-tasks-preload';
+import { buildCustomAgentsPreloadApi } from './modules/custom-agents-preload';
+import { buildIconLibraryPreloadApi } from './modules/icon-library-preload';
 import { buildConversationAttentionPreloadApi } from './modules/conversation-attention-preload';
 import { buildAgentSkillSetupPreloadApi } from './modules/agent-skill-setup-preload';
 import { buildProjectOverviewPreloadApi } from './modules/project-overview-preload';
@@ -55,6 +57,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ...buildProjectOverviewPreloadApi(ipcRenderer),
   ...buildWindowPastePreloadApi(ipcRenderer),
   scheduledTasks: buildScheduledTasksPreloadApi(ipcRenderer),
+  customAgents: buildCustomAgentsPreloadApi(ipcRenderer),
+  iconLibrary: buildIconLibraryPreloadApi(ipcRenderer),
   conversationAttention: buildConversationAttentionPreloadApi(ipcRenderer),
   agentSkillSetup: buildAgentSkillSetupPreloadApi(ipcRenderer),
 });

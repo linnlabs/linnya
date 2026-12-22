@@ -1,4 +1,3 @@
-import type Database from 'better-sqlite3';
 import { isAgentIconId } from '@app/schemas/agent-icons';
 import {
   CUSTOM_AGENT_SYSTEM_PROMPT_MAX_LENGTH,
@@ -10,6 +9,7 @@ import {
 } from '@app/schemas/custom-agents';
 import { createScheduledChatModelAvailability } from 'src/app-hosts/linnya/adapters/scheduled-tasks/readScheduledChatModel';
 import type { CustomAgents } from 'src/domains/custom-agents';
+import type { IconLibrary } from 'src/domains/icon-library';
 import { modelCatalog } from 'src/domains/model-catalog';
 import { providerAccountRegistry } from 'src/domains/provider-account';
 import { filterAvailableSkills } from 'src/features/skills/availability';
@@ -17,7 +17,6 @@ import { getAllSkillMetadata } from 'src/features/skills/catalog';
 import { decodePhysicalFileText, PhysicalFileReadError } from '../../file-read';
 import type { AgentsProjectsOption, AgentsUpdateFields } from '../functions/parseAgentsCommand';
 import { readConversationWorkFileBytes } from './conversationImageFiles';
-import { createCoreIconLibrary } from './coreIconLibrary';
 
 /** 用户或模型给的内容不能用：编号不存在、文件读不出等。文字原样写到 stderr。 */
 export class AgentsCommandInputError extends Error {}
@@ -62,12 +61,12 @@ async function readPrompt(root: string, reference: string, signal: AbortSignal):
   return text;
 }
 
-function requireIcon(db: Database.Database, icon: CustomAgentIcon): CustomAgentIcon {
+function requireIcon(iconLibrary: IconLibrary, icon: CustomAgentIcon): CustomAgentIcon {
   if (icon.kind === 'builtin' && !isAgentIconId(icon.id)) {
     throw new AgentsCommandInputError(`icon_not_found Unknown built-in icon "${icon.id}". Run \`linnya icons list --builtin\`.`);
   }
   if (icon.kind === 'custom') {
-    const found = createCoreIconLibrary(db).read(icon.iconId);
+    const found = iconLibrary.read(icon.iconId);
     if (found.status !== 'ok' || found.item.removedAt !== null) {
       throw new AgentsCommandInputError(`icon_not_found "${icon.iconId}" is not in the icon library. Run \`linnya icons list\`.`);
     }
@@ -108,19 +107,19 @@ function toProjectIds(option: AgentsProjectsOption, currentProjectId: string | u
  * 所以某个技能后来被卸载了，仍能只改名字。项目是否存在由 domain 在写入时检查。
  */
 export async function resolveAgentChanges(input: {
-  readonly db: Database.Database;
+  readonly iconLibrary: IconLibrary;
   readonly conversationRoot: string;
   readonly currentProjectId: string | undefined;
   readonly fields: AgentsUpdateFields;
   readonly signal: AbortSignal;
 }): Promise<Partial<CustomAgentDefinition>> {
-  const { db, fields } = input;
+  const { fields } = input;
   return {
     ...(fields.name === undefined ? {} : { name: fields.name }),
     ...(fields.description === undefined ? {} : { description: fields.description }),
     ...(fields.promptFile === undefined
       ? {} : { systemPrompt: await readPrompt(input.conversationRoot, fields.promptFile, input.signal) }),
-    ...(fields.icon === undefined ? {} : { icon: requireIcon(db, fields.icon) }),
+    ...(fields.icon === undefined ? {} : { icon: requireIcon(input.iconLibrary, fields.icon) }),
     ...(fields.color === undefined ? {} : { color: fields.color }),
     ...(fields.skills === undefined ? {} : { skills: requireSkills(fields.skills) }),
     ...(fields.model === undefined ? {} : { model: requireModel(fields.model) }),

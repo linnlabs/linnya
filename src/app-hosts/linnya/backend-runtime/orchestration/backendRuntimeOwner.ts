@@ -42,6 +42,7 @@ import {
   type InitializedServices,
 } from '../../../../electron-main/services/serviceInitializer';
 import type { ScheduledTasks, ScheduledTaskSchedulerLifecycle } from '../../application/scheduled-tasks';
+import type { UserCustomizations } from '../../application/user-customizations';
 import type { ProviderModelSynchronizationLifecycle } from '../../application/provider-onboarding';
 import type { RouteConfigurationResult } from '../../../../electron-main/routes/index';
 import type { AppServerBackendConfiguration } from '../../app-server-bootstrap';
@@ -125,6 +126,7 @@ export class BackendRuntimeOwner {
   private routeConfigurationResult: RouteConfigurationResult | null = null;
   private scheduledTasks: ScheduledTasks | null = null;
   private scheduledScheduler: ScheduledTaskSchedulerLifecycle | null = null;
+  private userCustomizations: UserCustomizations | null = null;
   private commandOwnerLifecycle: CommandAppOwnerLifecyclePort | null = null;
   private commandAppOwnerEnded = false;
   private providerModelSynchronization: ProviderModelSynchronizationLifecycle | null = null;
@@ -485,6 +487,16 @@ export class BackendRuntimeOwner {
   }
 
   getScheduledTasks(): ScheduledTasks | null { return this.scheduledTasks; }
+
+  registerUserCustomizations(services: UserCustomizations): void {
+    if (this.userCustomizations) throw new Error('User customizations already registered');
+    this.userCustomizations = services;
+  }
+
+  getUserCustomizations(): UserCustomizations {
+    if (!this.userCustomizations) throw new Error('User customizations not initialized');
+    return this.userCustomizations;
+  }
   startScheduledTasks(): void { this.scheduledScheduler?.start(); }
   async countActiveScheduledRuns(): Promise<number> { return await this.scheduledScheduler?.activeCount() ?? 0; }
 

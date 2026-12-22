@@ -69,6 +69,8 @@ function createRouteDependencies(): RouteDependencies {
       publishModelsChanged: vi.fn(),
       publishConversationActivityChanged: vi.fn(),
       publishScheduledTasksChanged: vi.fn(),
+      publishCustomAgentsChanged: vi.fn(),
+      publishIconLibraryChanged: vi.fn(),
       publishPluginsChanged: () => undefined,
       publishPluginDataChanged: () => undefined,
       publishPluginInstallProgress: () => undefined,
@@ -82,6 +84,7 @@ function createRouteDependencies(): RouteDependencies {
     providerModelSynchronizationLifecycleRegistration: { register: () => undefined },
     sandboxOwnerLifecycleRegistration: { register: () => undefined },
     agentRunActivityRegistration: { register: () => undefined },
+    userCustomizationsRegistration: { register: () => undefined },
   };
 }
 

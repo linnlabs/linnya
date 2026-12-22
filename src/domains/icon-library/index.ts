@@ -18,5 +18,12 @@ export {
   type RemoveIconInput,
   type RenameIconInput,
 } from './definitions/iconLibrary';
+export {
+  type IconPreviewFile,
+  type IconPreviewItem,
+  type IconPreviewRendererPort,
+  type IconPreviewResult,
+  type IconPreviewSource,
+} from './definitions/iconPreview';
 export { createSqliteIconLibrary } from './infrastructure/sqlite/createSqliteIconLibrary';
 export { getIconLibrarySchemaProviders } from './infrastructure/sqlite/schemaProviders';

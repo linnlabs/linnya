@@ -17,3 +17,11 @@ export function changedCustomAgentFields(
 ): readonly CustomAgentField[] {
   return FIELDS.filter(field => JSON.stringify(before[field]) !== JSON.stringify(after[field]));
 }
+
+/** 一轮回复里的改动还能不能撤销：没删除，而且停在它留下的那一版；之后又改过就不撤，免得盖掉后来的修改。 */
+export function canUndoRunEdit(
+  current: { readonly version: number; readonly deletedAt: number | null },
+  lastRunVersion: number,
+): boolean {
+  return current.deletedAt === null && current.version === lastRunVersion;
+}

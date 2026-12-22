@@ -7,6 +7,7 @@ import type { CommandExecutionAuditPort } from 'src/domains/audit';
 import type { CommandPermissionSettingsPort } from '../../../../../domains/commands';
 import type { CommandProductionScope } from '../../../adapters/commands/production-runtime';
 import type { ConversationWorkDirectoryAdmissionPort } from '../../conversation-lifecycle';
+import type { UserCustomizations } from '../../user-customizations';
 import type { SandboxProductionScope } from './conversationRuntimeLifecycle';
 
 export interface ConversationExecutionRuntimeScope {
@@ -21,6 +22,7 @@ export interface ConversationExecutionRuntimeScope {
 
 export interface ConversationExecutionRuntimeCreateInput {
   readonly db: Database.Database;
+  readonly readUserCustomizations: () => UserCustomizations;
   readonly readScheduledTasks?: () => ScheduledTasks | undefined;
   readonly conversationAdmission: ConversationWorkDirectoryAdmissionPort;
   readonly commandExecutionAudit: CommandExecutionAuditPort;

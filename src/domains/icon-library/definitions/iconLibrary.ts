@@ -1,4 +1,5 @@
 import type { IconLibraryItem, IconLibraryMediaType } from '@app/schemas/icon-library';
+import type { IconPreviewFile, IconPreviewRendererPort, IconPreviewResult } from './iconPreview';
 
 /** SVG 原文件上限；位图的字节与像素上限由组合处传入仓内统一常量。 */
 export const ICON_LIBRARY_SVG_MAX_BYTES = 256 * 1024;
@@ -52,6 +53,7 @@ export type IconLibraryContentResult =
   | {
       readonly status: 'ok';
       readonly mediaType: IconLibraryMediaType;
+      readonly tintable: boolean;
       readonly bytes: Uint8Array;
     }
   | IconLibraryFailure;
@@ -82,6 +84,8 @@ export interface IconLibrary {
   read(id: string): IconLibraryItemResult;
   /** 包括已移除的条目。 */
   readContent(id: string): IconLibraryContentResult;
+  /** 按导入规则校验并合成一张对照图；不读写数据库。 */
+  preview(files: readonly IconPreviewFile[]): Promise<IconPreviewResult>;
 }
 
 export interface IconImageProcessingRequest {
@@ -148,4 +152,5 @@ export interface IconLibraryOptions {
 export interface IconLibraryDependencies extends IconLibraryOptions {
   readonly store: IconLibraryStorePort;
   readonly imageProcessor: IconImageProcessorPort;
+  readonly previewRenderer: IconPreviewRendererPort;
 }

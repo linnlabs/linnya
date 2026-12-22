@@ -69,11 +69,23 @@
       "require": "./dist/custom-agents.js",
       "default": "./dist/esm/custom-agents.js"
     },
+    "./custom-agent-requests": {
+      "types": "./dist/custom-agent-requests.d.ts",
+      "import": "./dist/esm/custom-agent-requests.js",
+      "require": "./dist/custom-agent-requests.js",
+      "default": "./dist/esm/custom-agent-requests.js"
+    },
     "./icon-library": {
       "types": "./dist/icon-library.d.ts",
       "import": "./dist/esm/icon-library.js",
       "require": "./dist/icon-library.js",
       "default": "./dist/esm/icon-library.js"
+    },
+    "./icon-library-requests": {
+      "types": "./dist/icon-library-requests.d.ts",
+      "import": "./dist/esm/icon-library-requests.js",
+      "require": "./dist/icon-library-requests.js",
+      "default": "./dist/esm/icon-library-requests.js"
     },
     "./scheduled-task-clock": {
       "types": "./dist/scheduled-task-clock.d.ts",

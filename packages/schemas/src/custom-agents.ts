@@ -119,6 +119,9 @@ export const CustomAgentDefinitionSchema = z.strictObject({
 });
 export type CustomAgentDefinition = z.infer<typeof CustomAgentDefinitionSchema>;
 
+/** 定义里的字段名，按合同顺序；版本对比和改动卡片共用同一份。 */
+export const CustomAgentFieldSchema = CustomAgentDefinitionSchema.keyof();
+
 const EpochMsSchema = z.number().int().nonnegative();
 const VersionSchema = z.number().int().min(1);
 

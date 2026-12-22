@@ -10,8 +10,9 @@ import {
   defaultCustomAgentIcon,
   type CustomAgentDefinition,
 } from '@app/schemas/custom-agents';
-import { changedCustomAgentFields } from 'src/domains/custom-agents';
-import { authorizeAgentChange, createRuntimeCustomAgents } from '../../custom-agents';
+import { changedCustomAgentFields, type CustomAgents } from 'src/domains/custom-agents';
+import { authorizeAgentChange } from '../../custom-agents';
+import type { UserCustomizations } from '../../user-customizations';
 import { AGENTS_USAGE, parseAgentsCommand, type AgentsCommand } from '../functions/parseAgentsCommand';
 import { formatAgentFailure, formatAgentList, formatAgentShow } from '../functions/formatAgents';
 import { AgentsCommandInputError, findAgentByReference, resolveAgentChanges } from './resolveAgentsCommandInput';
@@ -33,8 +34,12 @@ function readProjectNames(db: Database.Database, projectIds: readonly string[]):
   return new Map(rows.map(row => [row.id, row.name]));
 }
 
-function executeRead(db: Database.Database, command: AgentsReadCommand, projectId: string | undefined): BackendPluginCliResult {
-  const service = createRuntimeCustomAgents(db);
+function executeRead(
+  db: Database.Database,
+  service: CustomAgents,
+  command: AgentsReadCommand,
+  projectId: string | undefined,
+): BackendPluginCliResult {
   if (command.kind === 'show') {
     const agent = findAgentByReference(service, command.id);
     if (command.prompt) return succeeded(agent.definition.systemPrompt);
@@ -68,6 +73,7 @@ async function executeWrite(input: {
   readonly conversationRoot: string;
   readonly command: AgentsWriteCommand;
   readonly context: BackendPluginCliExecutionContext;
+  readonly customizations: UserCustomizations;
 }): Promise<BackendPluginCliResult> {
   const { db, command, context } = input;
   const authorization = authorizeAgentChange(db, {
@@ -76,9 +82,10 @@ async function executeWrite(input: {
     externalSender: context.externalSender,
   });
   if (!authorization.ok) return failed(77, authorization.reason);
-  const service = createRuntimeCustomAgents(db);
+  const service = input.customizations.customAgents;
   const resolveChanges = () => resolveAgentChanges({
-    db, conversationRoot: input.conversationRoot, currentProjectId: context.projectId,
+    iconLibrary: input.customizations.iconLibrary,
+    conversationRoot: input.conversationRoot, currentProjectId: context.projectId,
     fields: command.fields, signal: context.signal,
   });
   // 不比较权限高低：Agent 上的权限只会把对话的权限往下收，建或改一个 Agent 不会放宽任何东西。
@@ -118,6 +125,7 @@ export function prepareAgentsCli(input: {
   readonly db: Database.Database;
   readonly argv: readonly string[];
   readonly conversationRoot: string;
+  readonly customizations: UserCustomizations;
 }): BackendPluginCliPreparation {
   let command: AgentsCommand;
   try {
@@ -141,8 +149,8 @@ export function prepareAgentsCli(input: {
         context.signal.throwIfAborted();
         try {
           return parsed.kind === 'create' || parsed.kind === 'update'
-            ? await executeWrite({ db: input.db, conversationRoot: input.conversationRoot, command: parsed, context })
-            : executeRead(input.db, parsed, context.projectId);
+            ? await executeWrite({ ...input, command: parsed, context })
+            : executeRead(input.db, input.customizations.customAgents, parsed, context.projectId);
         } catch (error) {
           if (error instanceof AgentsCommandInputError) return failed(1, error.message);
           throw error;

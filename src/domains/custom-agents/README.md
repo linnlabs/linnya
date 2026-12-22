@@ -12,8 +12,8 @@
 
 - 公共入口：`index.ts` 导出 `createSqliteCustomAgents(db, options)`、schema provider 和相关类型。`options` 要求时钟端口 `now` 与 `reservedNames`，`newId` 缺省用 UUID。
 - `definitions/customAgents.ts`：对外结果、失败联合与存取端口。
-- `functions/customAgentRules.ts`：名称折叠（NFKC、去首尾空白、小写）与定义相等比较。
-- `orchestration/createCustomAgents.ts`：建、改、删、恢复、版本恢复、过期清理与读取规则；每个写入都在一个写事务里完成前置检查和落盘。
+- `functions/customAgentRules.ts`：名称折叠（NFKC、去首尾空白、小写）、两版差在哪些字段、一轮回复里的改动还能不能撤销。
+- `orchestration/createCustomAgents.ts`：建、改、删、恢复、版本恢复、过期清理、读取，以及一轮回复里改了哪些 Agent（`listRunChanges`）和撤销（`undoRunChange`）；每个写入都在一个写事务里完成前置检查和落盘。
 - `infrastructure/sqlite/`：三张表、schema provider 与 SQLite 仓储。
 
 ## 表与字段
@@ -38,6 +38,8 @@
 - 删除后 30 天内可以恢复；名字被占用时返回 `name_conflict`，由调用方带新名字重试（改名恢复会产生新版本）。恢复原内容不新增版本。
 - `purgeExpired(now)` 清理删除超过 30 天的 Agent：删除其全部版本与项目标签，并把当前行 `definition_json` 置空，只保留 `id`、名字、图标、颜色和删除时间。清理后 `read`/`readVersion` 返回 `status: 'purged'` 的墓碑信息，不当作 `not_found`；超过窗口尚未清理的恢复返回 `restore_expired`。
 - 列表只返回未删除 Agent，按 `updated_at` 倒序、`id` 升序；`all` 不分项目，项目过滤分为 `this_project`（含该项目）、`unrestricted`（无任何项目标签）与 `other_projects`（有标签但不含该项目）。`listRecentlyDeleted` 返回还能恢复的已删除 Agent，最近删除的在前。
+- 创建人和最近修改人从版本记录取。
+- 一轮回复对同一个 Agent 改几次都合成一项：从第 1 版开始的算新建，否则列出和改之前那一版差在哪；改了又改回原样的不列。撤销新建等于删除，撤销修改等于恢复到改之前那一版；之后用户又改过就不能撤销，返回 `changed_later`。Agent 过了恢复期被清理后，版本记录一起删除，旧对话里不再显示这一项。
 
 ## 验证
 

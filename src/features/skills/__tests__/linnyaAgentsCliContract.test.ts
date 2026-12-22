@@ -58,7 +58,7 @@ describe('linnya-agents and linnya-icon Skill CLI examples', () => {
       .filter(item => item.command === 'icons')
       .map(item => item.argv[0]));
     expect(agentsSubcommands).toEqual(new Set(['list', 'show', 'create', 'update']));
-    expect(iconsSubcommands).toEqual(new Set(['add']));
+    expect(iconsSubcommands).toEqual(new Set(['add', 'preview']));
   });
 
   it.each(commands)('$line', ({ command, argv }) => {

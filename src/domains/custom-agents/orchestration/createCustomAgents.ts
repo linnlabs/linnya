@@ -10,13 +10,23 @@ import {
   CUSTOM_AGENT_RESTORE_WINDOW_MS,
   type CustomAgents,
   type CustomAgentsOptions,
+  type CustomAgentDetailReadResult,
   type CustomAgentFailure,
+  type CustomAgentRunChange,
+  type CustomAgentRunChangeQuery,
+  type CustomAgentRunUndoResult,
   type CustomAgentStorePort,
   type CustomAgentTombstone,
+  type CustomAgentVersionListResult,
+  type CustomAgentReadResult,
   type StoredCustomAgent,
   type StoredCustomAgentVersion,
 } from '../definitions/customAgents';
-import { changedCustomAgentFields, customAgentNameKey } from '../functions/customAgentRules';
+import {
+  canUndoRunEdit,
+  changedCustomAgentFields,
+  customAgentNameKey,
+} from '../functions/customAgentRules';
 
 function failureNameConflict(name: string): CustomAgentFailure {
   return { status: 'failed', code: 'name_conflict', name };
@@ -56,6 +66,23 @@ function parseActor(actor: CustomAgentChangeActor): CustomAgentChangeActor {
   return CustomAgentChangeActorSchema.parse(actor);
 }
 
+function readResultOf(record: StoredCustomAgent | null): CustomAgentReadResult {
+  if (!record) return { status: 'not_found' };
+  if (record.definition === null) {
+    return { status: 'purged', agent: tombstoneOf(record) };
+  }
+  const agent = toAgent(record, record.definition);
+  return record.deletedAt === null
+    ? { status: 'ok', agent }
+    : { status: 'deleted', agent };
+}
+
+interface CustomAgentRunEdit {
+  readonly record: StoredCustomAgent;
+  readonly before: StoredCustomAgentVersion | null;
+  readonly last: StoredCustomAgentVersion;
+}
+
 export function createCustomAgents(store: CustomAgentStorePort, options: CustomAgentsOptions): CustomAgents {
   const newId = options.newId ?? randomUUID;
 
@@ -91,6 +118,24 @@ export function createCustomAgents(store: CustomAgentStorePort, options: CustomA
       return { kind: 'failed', failure: { status: 'failed', code: 'deleted', deletedAt: record.deletedAt } };
     }
     return { kind: 'ok', record, definition: record.definition };
+  }
+
+  /** 这几次运行改过的每个 Agent：改之前那一版（新建的没有）和它们留下的最后一版。 */
+  function readRunEdits(input: CustomAgentRunChangeQuery): readonly CustomAgentRunEdit[] {
+    const versionsByAgent = new Map<string, StoredCustomAgentVersion[]>();
+    for (const version of store.listVersionsByRuns(input.conversationId, input.rootRunIds)) {
+      versionsByAgent.set(version.agentId, [...versionsByAgent.get(version.agentId) ?? [], version]);
+    }
+    return [...versionsByAgent].map(([agentId, versions]) => {
+      const record = store.readAgent(agentId);
+      const first = versions[0];
+      const last = versions[versions.length - 1];
+      const before = first && first.version > 1 ? store.readVersion(agentId, first.version - 1) : null;
+      if (!record || !first || !last || (first.version > 1 && !before)) {
+        throw new Error(`自定义 Agent ${agentId} 的版本记录不完整`);
+      }
+      return { record, before, last };
+    });
   }
 
   function writeDefinition(
@@ -275,15 +320,28 @@ export function createCustomAgents(store: CustomAgentStorePort, options: CustomA
     },
 
     read(id) {
+      return readResultOf(store.readAgent(id));
+    },
+
+    readDetails(id): CustomAgentDetailReadResult {
       const record = store.readAgent(id);
       if (!record) return { status: 'not_found' };
       if (record.definition === null) {
         return { status: 'purged', agent: tombstoneOf(record) };
       }
-      const agent = toAgent(record, record.definition);
+      const first = store.readVersion(id, 1);
+      const latest = store.readVersion(id, record.version);
+      if (!first || !latest) throw new Error(`自定义 Agent ${id} 缺少版本记录`);
+      const detail = {
+        agent: toAgent(record, record.definition),
+        createdBy: first.changedBy,
+        createdAt: first.createdAt,
+        updatedBy: latest.changedBy,
+        updatedAt: latest.createdAt,
+      };
       return record.deletedAt === null
-        ? { status: 'ok', agent }
-        : { status: 'deleted', agent };
+        ? { status: 'ok', detail }
+        : { status: 'deleted', detail };
     },
 
     readVersion(agentId, version) {
@@ -307,12 +365,77 @@ export function createCustomAgents(store: CustomAgentStorePort, options: CustomA
       };
     },
 
+    listVersions(agentId): CustomAgentVersionListResult {
+      const record = store.readAgent(agentId);
+      if (!record) return { status: 'not_found' };
+      if (record.definition === null) {
+        return { status: 'purged', agent: tombstoneOf(record) };
+      }
+      return {
+        status: 'ok',
+        versions: store.listVersions(agentId).map(stored => ({
+          version: stored.version,
+          createdAt: stored.createdAt,
+          changedBy: stored.changedBy,
+          restoredFrom: stored.restoredFrom,
+        })),
+      };
+    },
+
     list(filter) {
       return store.listActiveAgents(filter).map(toListedAgent);
     },
 
     listRecentlyDeleted() {
       return store.listDeletedAgentsSince(options.now() - CUSTOM_AGENT_RESTORE_WINDOW_MS).map(toListedAgent);
+    },
+
+    listRunChanges(input): readonly CustomAgentRunChange[] {
+      return readRunEdits(input).flatMap(({ record, before, last }) => {
+        const changedFields = before === null ? [] : changedCustomAgentFields(before.definition, last.definition);
+        // 改了又改回原样，等于没改，不打扰用户。
+        if (before !== null && changedFields.length === 0) return [];
+        return [{
+          agentId: record.id,
+          name: record.name,
+          icon: record.icon,
+          color: record.color,
+          action: before === null ? 'created' as const : 'updated' as const,
+          changedFields,
+          deleted: record.deletedAt !== null,
+          canUndo: canUndoRunEdit(record, last.version),
+        }];
+      });
+    },
+
+    undoRunChange(input): CustomAgentRunUndoResult {
+      return store.writeTransaction(() => {
+        const edit = readRunEdits(input).find(({ record }) => record.id === input.agentId);
+        if (!edit) return { status: 'failed', code: 'not_found' };
+        const { record, before: source, last } = edit;
+        if (record.definition === null || !canUndoRunEdit(record, last.version)) {
+          return { status: 'failed', code: 'changed_later' };
+        }
+        const now = options.now();
+        if (source === null) {
+          store.markDeleted(record.id, now);
+          return okAgent({ ...record, updatedAt: now, deletedAt: now }, record.definition);
+        }
+        const definition = CustomAgentDefinitionSchema.parse({
+          ...source.definition,
+          projectIds: [...store.findExistingProjectIds(source.definition.projectIds)],
+        });
+        const conflict = findNameFailure(definition, record.id);
+        if (conflict) return conflict;
+        const restored = writeDefinition(
+          record,
+          definition,
+          parseActor(input.changedBy),
+          now,
+          source.version,
+        );
+        return okAgent(restored, definition);
+      });
     },
   };
 }
