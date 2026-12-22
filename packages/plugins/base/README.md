@@ -7,7 +7,7 @@
 | 位置 | 职责 |
 | --- | --- |
 | [`src/backend/features/baseDocument`](./src/backend/features/baseDocument) | 文档类型钩子、内容校验和 `base_documents` 迁移。创建或复制时，节点、正文、只读文本快照在同一工作区事务里提交。 |
-| [`src/backend/features/columnTypes`](./src/backend/features/columnTypes) | 21 种列的存储映射、校验、排序、文字投影与逐格改型规则。 |
+| [`src/backend/features/columnTypes`](./src/backend/features/columnTypes) | 24 种列的存储映射、校验、排序、文字投影与逐格改型规则。 |
 | [`src/backend/features/recordQuery`](./src/backend/features/recordQuery)、[`rowWindow`](./src/backend/features/rowWindow) | 将视图条件翻译为记录查询，执行分页、定位、单格编辑，通过插件 IPC 交付窗口与变更。 |
 | [`src/backend/features/columnManagement`](./src/backend/features/columnManagement) | 在同一个工作区事务内调用字段端口，更新布局、展示投影和可撤回凭据。 |
 | [`src/backend/features/recordWrites`](./src/backend/features/recordWrites) | 按表绑定的列类型准备记录操作，调用记录端口原子提交，交付批次回执。 |
@@ -20,7 +20,7 @@
 
 通过 `@plugin/base/shared` 取用以下类型。网格的数据读写只依赖 `BaseRowWindowSource`。
 
-- [列类型登记表](./src/shared/definitions/columnTypes.ts)定义 21 个标识及登记项，`BASE_COLUMN_STORAGE` 是每种列底层存储的唯一出处，`BASE_COLUMN_FORMAT_KEYS` 列出每种列可带的显示设置。每项声明校验、排序键、文字投影和可转换的目标类型。显示类型和存储分开命名：状态复用单选存储，货币、百分比、评分、自动编号复用数字存储，电话、邮箱、颜色复用文字存储。
+- [列类型登记表](./src/shared/definitions/columnTypes.ts)定义 24 个标识及登记项，`BASE_COLUMN_STORAGE` 是每种列底层存储的唯一出处，`BASE_COLUMN_FORMAT_KEYS` 列出每种列可带的显示设置。每项声明校验、排序键、文字投影和可转换的目标类型。显示类型和存储分开命名：状态复用单选存储，货币、百分比、评分、自动编号复用数字存储，电话、邮箱、颜色复用文字存储，创建时间和修改时间复用时刻存储，修改人复用执行者存储。自动编号、创建时间、修改时间、修改人是系统列，值只由 Core 写；对应哪种 `generated` 记在 `BASE_SYSTEM_COLUMN_KINDS`，各处一律用 `isSystemColumn` 判断，不逐个比较类型。
 - [行窗口数据源](./src/shared/definitions/rowWindow.ts)定义按容器、筛选、排序和可见列读取窗口、计数、按稳定行 ID 定位、订阅变更和带期望行版本的单格写入。行号从零开始，`limit` 为正的最大行数，游标从上一页末行之后继续。末页返回 `null`。变更通知后重取受影响的窗口，取消订阅使用 `subscribe` 返回的函数。
 - [视图与命令回执](./src/shared/definitions/view.ts)定义网格、看板和画廊的布局描述，列的顺序与宽度、筛选、排序、单层分组和四档行高。筛选使用记录合同的 `all` / `any` 条件树，根下可以再嵌套一层。未设排序的视图没有排序条件，手动行序归记录。通用回执按 `ok` 区分成功结果与错误码、说明。布局写入后，同一文档可以保存多个独立视图。
 
@@ -42,11 +42,12 @@
 | 交给谁、周期 | `actor` 保存执行者身份，`schedule` 保存时间表和下次时刻。不重复用空时间表，每天、工作日、每周、每月复用现有时间表。 | 执行者按种类与 ID 排序，周期按下次时刻排序。 |
 | 货币、百分比、评分 | 数字存储。货币也认 `¥1,234.50`、`1234.5元`；百分比存小数（25% 存 0.25），命令里带 % 的按百分数；评分是 0 到列上限（3–10，默认 5）的整数，空表示没评。 | 同数字。显示 `¥1,234.50` / `25%` / 星形：没评的单元格平时不画星，悬停或选中时才出现空星供点选，0 分画全部空星。详情里的改动记录和被引用摘要用单元格的写法（评分写 `4/5`）。给 Agent 的文字是 `1234.50 CNY`、`25%`、`4/5`。 |
 | 自动编号 | 数字存储，字段带 Core 的 `generated: 'sequence'`。号码只由 Core 在新增行的同一次写入里分配，人和 Agent 的写入、清空一律拒绝；建列时已有行按创建时间编号。 | 按号码排序和筛选，显示与给 Agent 的文字是前缀加补零号码，例如 `HT-0012`。 |
+| 创建时间、修改时间、修改人 | 时刻和执行者存储，字段带 Core 的 `generated`。值由 Core 在新增行或行内容变化的同一次写入里写，人和 Agent 的写入、清空一律拒绝；建列时给已有行补值。什么算修改、执行者怎么认、怎么补值见[语义层](../../../src/domains/semantic-layer/README.md#系统写入的字段)。 | 两种时间与日期时间列一样排序、筛选和设置格式；修改人按执行者筛选，不排序。三种都不分组。 |
 | 电话、邮箱、颜色 | 文字存储。电话只去首尾空格；邮箱要有 @ 和带点的域名；颜色认 `#RGB`、`#RRGGBB`、`rgb(…)`，存成 `#1F6FEB, #F2C94C` 这样的规范写法，不收带透明度的写法。 | 同文字。电话、邮箱点了是复制；颜色显示色块加色值。 |
 
 改型沿用同一存储时，CLI 读行、详情与 CSV 导出保留已有值。电话、邮箱和颜色的长度限制、邮箱格式、评分范围仅在写入时校验。被引用行的摘要按列设置显示自动编号。改动记录中可读的旧值只有符合当前写入规则时才能恢复。
 
-字段改型的预览、损失计数、确认和撤销共用语义字段端口。存储相同的改型（数字与货币、百分比、评分互改，文字与电话、邮箱、颜色互改，单选与状态互改）只改本表布局里的 `displayType`，值不动，预览的清空数为 0，撤回按 `base_column_changes` 记下的前后显示类型还原。布局只存一份列设置，改型后再改新类型的格式会盖掉它，所以每次改型都在凭据的 `before_format` 里另存当时的类型、格式设置和选项显示方式，撤回时一并恢复；插件迁移 v15 之前留下的凭据没有这份记录，仍只还原显示类型。界面重做改型时按原来选的目标重新预览并确认，得到新的凭据。确认改型的回执带改型后本列的活动投影（`column`），供编辑列对话框接着提交改名等其余修改；命令行回执不带它。自动编号不能改成别的类型，别的列也不能改成自动编号，号码只在建列时由 Core 分配。
+字段改型的预览、损失计数、确认和撤销共用语义字段端口。存储相同的改型（数字与货币、百分比、评分互改，文字与电话、邮箱、颜色互改，单选与状态互改）只改本表布局里的 `displayType`，值不动，预览的清空数为 0，撤回按 `base_column_changes` 记下的前后显示类型还原。布局只存一份列设置，改型后再改新类型的格式会盖掉它，所以每次改型都在凭据的 `before_format` 里另存当时的类型、格式设置和选项显示方式，撤回时一并恢复；插件迁移 v15 之前留下的凭据没有这份记录，仍只还原显示类型。界面重做改型时按原来选的目标重新预览并确认，得到新的凭据。确认改型的回执带改型后本列的活动投影（`column`），供编辑列对话框接着提交改名等其余修改；命令行回执不带它。系统列不能改成别的类型，别的列也不能改成系统列，已有行的值只在建列时由 Core 补上。
 
 货币、百分比、评分改成文字时，[改型预览](./src/backend/features/columnManagement/typePreview.ts)和确认都使用发起表的列设置，按单元格显示的精度写成 `¥1,234.50`、`25%` 或 `4/5`。样例左侧是原数字，右侧是将写入的文字。工作区内共用该字段的其他表即使原来显示普通数字，也会读到同一格式的文字。撤回可恢复舍入前的数字。普通数字改文字仍保留数字原文。勾选改成数字时，真假值均计入预览清空数，确认后清格，撤销恢复原布尔值。
 
@@ -79,7 +80,7 @@
 
 ### 筛选时新建记录
 
-表格工具条、网格行菜单与底部「新建记录」、详情「更多」里的新建、分组头加号、看板泳道加号，以及看板和画廊卡片菜单的「在下方新建记录」共用一处新建步骤：先把筛选能唯一确定的值填进新记录，再写入并记成一步撤销。规则由纯函数 [`buildFilterNewRowCells`](./src/renderer/features/grid/functions/filterNewRowCells.ts) 给出：只看根 `all`、`all` 子组和只有一项的 `any`，其余 `any` 整组跳过；旧格式筛选先转成条件树。能确定的值包括 `equals`、`checked` 为真、只有一个选项的 `any_of`（单选、状态写选项编号，多选写只含该选项的数组）、`references`、`actor_is`，以及日期列的相对日期 `today`；包含、大小、介于、不等于、多个选项和空值判断不猜。同一列被要求成不同值时这一列不填；只读列、自动编号、AI 生成列和设了「不允许重复」的列不填；调用方自己带的单元格（分组、泳道、卡片标题）优先于筛选推出的值。新记录写入后若仍不符合当前筛选、不在当前视图里，宿主通知区会提示「新记录不符合当前筛选，未在此视图显示。」，操作为「查看记录」，点击打开这条记录的详情；页面组件卸载后 `emit` 不再触发父监听，点击不打开。没有筛选时不查定位，新建失败的通知和提示保持原样。
+表格工具条、网格行菜单与底部「新建记录」、详情「更多」里的新建、分组头加号、看板泳道加号，以及看板和画廊卡片菜单的「在下方新建记录」共用一处新建步骤：先把筛选能唯一确定的值填进新记录，再写入并记成一步撤销。规则由纯函数 [`buildFilterNewRowCells`](./src/renderer/features/grid/functions/filterNewRowCells.ts) 给出：只看根 `all`、`all` 子组和只有一项的 `any`，其余 `any` 整组跳过；旧格式筛选先转成条件树。能确定的值包括 `equals`、`checked` 为真、只有一个选项的 `any_of`（单选、状态写选项编号，多选写只含该选项的数组）、`references`、`actor_is`，以及日期列的相对日期 `today`；包含、大小、介于、不等于、多个选项和空值判断不猜。同一列被要求成不同值时这一列不填；只读列、系统列、AI 生成列和设了「不允许重复」的列不填；调用方自己带的单元格（分组、泳道、卡片标题）优先于筛选推出的值。新记录写入后若仍不符合当前筛选、不在当前视图里，宿主通知区会提示「新记录不符合当前筛选，未在此视图显示。」，操作为「查看记录」，点击打开这条记录的详情；页面组件卸载后 `emit` 不再触发父监听，点击不打开。没有筛选时不查定位，新建失败的通知和提示保持原样。
 
 ## 独立开发页
 
@@ -159,7 +160,7 @@
 
 `createBaseRendererRowSource()` 把网格的 `BaseRowWindowSource` 接到插件 IPC。读取、计数和定位共享容器、条件与排序。表格页交给视图的 `table.source` 按当前视图读：筛选、排序、查询时刻和日期分组粒度一律取当前视图，只有分组键、窗口和列照调用方传的用。要按别的条件读（详情里被筛掉的记录、整列扫描）用页面另给的按给定查询读的入口 [`BaseQueryRowReader`](./src/renderer/features/grid/definitions/gridTypes.ts)；需要整表计数等独立取数时直接调用 IPC 函数。视图最多保存三个不同的排序字段。每列的空值在升降序中均排最后，全键相同按手动位置和行 ID 排序。单选与状态按选项次序，时刻按绝对毫秒。周期按下次时刻排序，多选、关系、执行者和附件不能排序。分组只选一个标量、多选或关系列。
 
-列类型登记项的 `comparisons` 给出可用的记录比较。所有列均支持 `empty`、`not_empty`。文本、网址、电话、邮箱支持等值、否定和子串，颜色只支持包含与不包含，数字、货币、百分比、评分、自动编号、日期、时刻支持等值、否定、大小及闭区间，勾选支持 `checked` 和显式 `equals`，单选与状态支持等值和选项集合，多选支持选项集合，关系支持 `references`，执行者支持 `actor_is`。图片支持空值判断，周期还支持按下次执行时刻比较与判断到期。比较值和选项身份遵循记录合同。
+列类型登记项的 `comparisons` 给出可用的记录比较。所有列均支持 `empty`、`not_empty`。文本、网址、电话、邮箱支持等值、否定和子串，颜色只支持包含与不包含，数字、货币、百分比、评分、自动编号、日期、时刻（含创建时间、修改时间）支持等值、否定、大小及闭区间，勾选支持 `checked` 和显式 `equals`，单选与状态支持等值和选项集合，多选支持选项集合，关系支持 `references`，执行者（含修改人）支持 `actor_is`。图片支持空值判断，周期还支持按下次执行时刻比较与判断到期。比较值和选项身份遵循记录合同。
 
 工具条的关系与人员条件从本表的数据源选目标。关联候选为空时选择器不可用，已保存的条件仍可查看和移除。「行高」随当前视图保存，可选 36、56、88、128。日期与时刻列可在筛选根组或一层子组的 `relativeDates` 中使用 `today`、`this_week`、`this_month`、`overdue`、`next_days`、`past_days`。每项带 `fieldId` 与 `period`，后两种另带正整数 `days`，同组中的条件服从同一 `all` 或 `any`。自然日按查询开始时的本地时区计算，周一为周首。日期的滚动范围含今天共 N 天；时刻的滚动范围从当前钟点向前或向后 N 个日历日。过期比较分别取今天和当前时刻。继续读取同一游标沿用首窗时刻。
 
@@ -212,7 +213,7 @@
 
 普通表的专属标签允许不同表各建“标题”“状态”等同名字段。同一标签内的同名字段返回 `name_conflict`，相近名称经确认可传 `--allow-similar`。普通标签和旧全局字段沿用工作区命名规则。字段的身份、名称、存储、选项及值由宿主管理，表保存标签 ID、字段 ID 和呈现方式。新列追加到当前视图的可见列末尾，其他视图保留原布局。省略视图时使用第一视图，没有已存视图时显示本表的所有活动绑定。字段改名、删除、选项修改和存储改型影响工作区内共享此字段的对象。选项使用稳定 ID，类别和颜色省略时保留，传 `null` 清除。
 
-`columnOperations.apply` 的 `kind: 'duplicate'` 接收 `containerId`、`columnId`、`viewId`、`expectedLayoutRevision`。命令为 `structure column-duplicate TABLE FIELD 布局revision VIEW [--allow-similar]`。名称为“原名 副本”，与第三列相似需确认，精确重名会拒绝。副本沿用格式、选项样式、各视图列宽和生成设置，位置在指定视图来源列的右侧，在其他视图的末尾。所有活动行的非空值一起复制，选项使用新 ID，关系和资产保留目标，周期保留下次时间。自动编号列的副本是一列新的自动编号：不照抄号码，按表里现在的手动行序从 1 重新编（回收站里的行也编上，恢复后不缺号），前缀和位数照原列，之后新增的行两列各取下一个号；界面复制后提示号码已重编。当前来源记执行者。复制只保存生成配置。使用回执的 `changeId` 调 `undo` 可撤回整列，行的历史仍可追溯；若新的筛选或生成配置已引用副本，要先解除引用。
+`columnOperations.apply` 的 `kind: 'duplicate'` 接收 `containerId`、`columnId`、`viewId`、`expectedLayoutRevision`。命令为 `structure column-duplicate TABLE FIELD 布局revision VIEW [--allow-similar]`。名称为“原名 副本”，与第三列相似需确认，精确重名会拒绝。副本沿用格式、选项样式、各视图列宽和生成设置，位置在指定视图来源列的右侧，在其他视图的末尾。所有活动行的非空值一起复制，选项使用新 ID，关系和资产保留目标，周期保留下次时间。自动编号列的副本是一列新的自动编号：不照抄号码，按表里现在的手动行序从 1 重新编（回收站里的行也编上，恢复后不缺号），前缀和位数照原列，之后新增的行两列各取下一个号；界面复制后提示号码已重编。其他系统列的副本按各行历史重新补值，不登记为 Agent 改动。当前来源记执行者。复制只保存生成配置。使用回执的 `changeId` 调 `undo` 可撤回整列，行的历史仍可追溯；若新的筛选或生成配置已引用副本，要先解除引用。
 
 删除字段后，各视图从可见列中移除它，读取时跳过引用它的筛选、排序和分组。筛选失效可能使返回的行增多。页面指出失效的字段与用途，命令的 `invalidReferences` 和引用预览也交付提示。表保留引用的原 ID、列宽与顺序，撤回后能恢复。期间只改视图名或行高会保留原条件；显式替换可见列、筛选、排序或分组，以新提交为准。同名新字段有自己的 ID。
 
@@ -278,7 +279,7 @@ CLI 在其 Host 调用范围内为语义记录端口登记实际写入。批量�
 
 `structure column-unique TABLE FIELD 布局revision on|off [--tag 标签ID]` 和 `columnOperations.apply` 的 `kind: 'unique'` 共用入口。请求包含 `containerId`、`columnId`、`expectedLayoutRevision`、布尔值 `unique`。成功返回 `columnId`、`revision`、`unique` 和空的 `changeId`。设置可直接开关，相同设置不升版本。`read structure` 与活动布局中只有开启的列带 `unique: true`。规则只保存在宿主的[记录唯一约束](../../../src/domains/semantic-layer/README.md#记录唯一约束)中，按容器和字段隔离，布局只投影。人和有该列编辑权限的 Agent 都能改。
 
-文字、数字、网址、电话、邮箱、日期和时刻可开启，其他列返回 `unique_unsupported`。金额和比例通常重复且显示值会舍入，不作为编号。自动编号由宿主单独分配。生成列与此开关互斥。空值与纯空白不占用，文字忽略首尾空格和全半角，只有邮箱同时忽略大小写。时刻按绝对毫秒比较。开关不改已有值。开启有重复时返回 `duplicate_values`，`duplicates.count` 是每个值除第一行外的重复行数之和，`samples` 最多五项，每项带 `value`、`rowId`、`conflictId`。
+文字、数字、网址、电话、邮箱、日期和时刻可开启，其他列返回 `unique_unsupported`。金额和比例通常重复且显示值会舍入，不作为编号。系统列的值由宿主写，不能开启。生成列与此开关互斥。空值与纯空白不占用，文字忽略首尾空格和全半角，只有邮箱同时忽略大小写。时刻按绝对毫秒比较。开关不改已有值。开启有重复时返回 `duplicate_values`，`duplicates.count` 是每个值除第一行外的重复行数之和，`samples` 最多五项，每项带 `value`、`rowId`、`conflictId`。
 
 单格和恢复冲突返回 `unique_conflict`，说明带占用者标题与 ID；单格写入另在 `conflict` 里给出占用记录的 `rowId` 和 `title`（无标题为 `null`），界面据此按语言写说明。批量回执的 `conflicts` 用从零开始的 `index`、`fieldId` 和已有的 `rowId` 定位，`conflictIndex` 指向同批另一项，`conflictId` 指向已有记录。普通粘贴和填充在 `cells` 标识冲突格和随之回滚的格。`writeCellChunks` 和 `restoreRows` 的失败回执在 `conflicts` 列出冲突格的 `rowId` 和 `columnId`。撤销、重做按当前约束写回，冲突整批拒绝。回收释放占用，恢复须重新取得。复制行留空，复制整份文档独立复制开关与键。复制单列默认关闭。字段软删除保留约束，撤回删除继续使用。改型和撤回在提交时重查，值合并则整次撤回，目标类型不支持时先关闭约束。
 
@@ -416,7 +417,7 @@ AI 列从依据列的列头菜单创建：文字类列可建文字或图片生�
 | 货币、评分 | 导出存储的数字；导入也认 `¥1,234.50`、`4/5` 这类写法。 |
 | 百分比 | 导出带 % 的文字（`25%`），导回仍得 0.25。导入时带 % 的单元格按百分数读。写进百分比列的 CSV 列有不带 % 的数时不猜：预览在这一列的映射下面写明有几格，让人选“按百分数：25 即 25%”或“按小数：0.25 即 25%”，没选不能导入；CLI 看预检的 `columns[].plainPercentCells`，用 `--percent-plain '{"CSV表头":"percent"}'`（或 `"fraction"`）指定，不指定时整次导入被拒、什么都不写。读法进幂等摘要，换读法不能用原键续传。表格里粘贴不带 % 的数和在单元格里输入一样按百分数读（25 即 25%）；数字类列之间用填充柄拖动时照抄存储的数，不经过这条。 |
 | 电话、邮箱、颜色 | 原文字；颜色导出规范色值。 |
-| 自动编号 | 导出显示的写法（`HT-0012`）；导入跳过该列，号码由 Core 分配。 |
+| 系统列 | 自动编号导出显示的写法（`HT-0012`），创建时间、修改时间和修改人同时刻与执行者列；导入跳过这些列，值由 Core 写。 |
 | 生成列 | 可导出已生成的值；导入跳过该列。 |
 
 `csv import TABLE --revision REV --file conversation:/rows.csv --key KEY [--create 列名 ...]` 按宿主每批至多 50 行、批间至少 5 毫秒写入。每批的记录和断点同事务提交；原文件、原键及相同选择可从已提交处继续。相同键不能换文件或映射。停止后已提交的行保留。CLI 写入仍受任务列与生成列写入规则约束。
@@ -480,9 +481,9 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 表格底部可以为各列选择一项统计。`source.statistics(query)` 和 `linnya-base read statistics TABLE --view VIEW` 读取筛选后的总行数和全部活动列的 `filled`、`unfilled`。存在存储值就算已填，包括数字零和未勾选的布尔值。数字列另有 `numeric.sum/average/min/max`。无数值时总和为零，另外三项为 `null`。查询在同一读快照内按窗口扫描，调用方按需请求。调用 `operations.saveViewStatistics({containerId,viewId,expectedLayoutRevision,statistics})` 或使用 `structure view-update`，在视图设置 `statistics` 中保存字段 ID 到指标名的映射，替换整个映射，空对象清除选择。
 
-列头菜单最上面一组是这一列自己的显示设置，每种类型有哪些项登记在 [`columnMenuRegistry.ts`](./src/renderer/features/grid/functions/columnMenuRegistry.ts)：文字列“自动换行”；数字列“数字格式”（整数、1 位、2 位小数，千分位，大数缩写，更多格式进编辑列对话框）；货币列“币种”“小数位”“千分位”；百分比列“小数位”“显示为”（数字或进度条）；评分列“上限”“图标”（星形或圆点）；日期列“日期格式”；日期时间列再加“时间格式”；网址列“显示为”（完整地址或只显示域名）；颜色列“显示为”（色块加色值或只显示色块）；周期列“显示为”（重复规则或下次执行时间）；单选、多选和状态列“显示方式”；选项类列“编辑选项…”；自动编号“编号设置…”；关联列最上面是“关联到：目标表名”，点它打开目标表，不限目标的列写“关联到：任意表”，目标表删除后写“关联到：目标已删除”（与关系格里的“目标已删除”同一说法），后两种不能点。菜单改设置与编辑列对话框走同一条写入和撤销，数据合同不变。
+列头菜单最上面一组是这一列自己的显示设置，每种类型有哪些项登记在 [`columnMenuRegistry.ts`](./src/renderer/features/grid/functions/columnMenuRegistry.ts)：文字列“自动换行”；数字列“数字格式”（整数、1 位、2 位小数，千分位，大数缩写，更多格式进编辑列对话框）；货币列“币种”“小数位”“千分位”；百分比列“小数位”“显示为”（数字或进度条）；评分列“上限”“图标”（星形或圆点）；日期列“日期格式”；日期时间、创建时间和修改时间列再加“时间格式”；网址列“显示为”（完整地址或只显示域名）；颜色列“显示为”（色块加色值或只显示色块）；周期列“显示为”（重复规则或下次执行时间）；单选、多选和状态列“显示方式”；选项类列“编辑选项…”；自动编号“编号设置…”；关联列最上面是“关联到：目标表名”，点它打开目标表，不限目标的列写“关联到：任意表”，目标表删除后写“关联到：目标已删除”（与关系格里的“目标已删除”同一说法），后两种不能点。菜单改设置与编辑列对话框走同一条写入和撤销，数据合同不变。
 
-显示格式只改单元格里怎么写，存储值、排序、筛选、CSV 和 Agent 读到的 `cells` 不变。日期的六种写法是标准 `2026-12-14`、斜杠、长格式（`2026年12月14日`，英文界面 `Dec 14, 2026`）、美式 `12/14/2026`、欧式 `14/12/2026`、相对；相对只在前后 7 天内写“今天”“明天”“3 天前”，更远的按长格式，每次显示时取当时的日期。按天分组的组头跟这一列的写法，周和月的组头不变。数字缩写在中文界面用万、亿，英文界面用 K、M、B，最多 1 位小数；底部统计的总和与平均值也跟着缩写。货币不提供缩写：金额要看到确切的分位，缩写后的“万”也无法粘贴回去。复制单元格时日期按这一列的写法（相对日期复制成长格式），缩写的数字复制完整值，数字的前缀、后缀和千分位照显示复制，粘贴或输入时只去掉这一列自己的前缀、后缀（别的单位不猜），粘贴回同一列能读回原值；美式和欧式按这一列自己的顺序读，不靠猜。关系、图片、人员、周期四种结构化列粘贴文字一律拒收并说明原因（要在编辑器里选目标），自动编号只读；21 种列逐个复制再粘回的用例在 [`columnDisplayFormats.test.ts`](./src/renderer/features/grid/functions/columnDisplayFormats.test.ts)。规则在 [`dateDisplay.ts`](./src/shared/features/displayColumns/dateDisplay.ts) 和 [`numberDisplay.ts`](./src/shared/features/displayColumns/numberDisplay.ts)，前后端共用。
+显示格式只改单元格里怎么写，存储值、排序、筛选、CSV 和 Agent 读到的 `cells` 不变。日期的六种写法是标准 `2026-12-14`、斜杠、长格式（`2026年12月14日`，英文界面 `Dec 14, 2026`）、美式 `12/14/2026`、欧式 `14/12/2026`、相对；相对只在前后 7 天内写“今天”“明天”“3 天前”，更远的按长格式，每次显示时取当时的日期。按天分组的组头跟这一列的写法，周和月的组头不变。数字缩写在中文界面用万、亿，英文界面用 K、M、B，最多 1 位小数；底部统计的总和与平均值也跟着缩写。货币不提供缩写：金额要看到确切的分位，缩写后的“万”也无法粘贴回去。复制单元格时日期按这一列的写法（相对日期复制成长格式），缩写的数字复制完整值，数字的前缀、后缀和千分位照显示复制，粘贴或输入时只去掉这一列自己的前缀、后缀（别的单位不猜），粘贴回同一列能读回原值；美式和欧式按这一列自己的顺序读，不靠猜。关系、图片、人员、周期四种结构化列粘贴文字一律拒收并说明原因（要在编辑器里选目标），系统列只读；每种列逐个复制再粘回的用例在 [`columnDisplayFormats.test.ts`](./src/renderer/features/grid/functions/columnDisplayFormats.test.ts)。规则在 [`dateDisplay.ts`](./src/shared/features/displayColumns/dateDisplay.ts) 和 [`numberDisplay.ts`](./src/shared/features/displayColumns/numberDisplay.ts)，前后端共用。
 
 #### 列格式在各个表面怎么显示
 
@@ -496,7 +497,7 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 评分上限调低（菜单或编辑列对话框）时先数超过新上限的格，有的话在编辑列对话框里写明有几格，再点一次保存才写入；这些格的分数不动，只是按数字显示，上限调回去就恢复成图标。
 
-编辑列对话框只读显示关联列的目标表，已经是关联列的不能在这里换目标表。别的列改成关联列时，对话框出现与新建列相同的选表器（[`BaseGridRelationTargetSelect`](./src/renderer/features/grid/ui/BaseGridRelationTargetSelect.vue)），选本项目的一张表或“项目里的文档和记录”（不限目标），没选不能保存；目标随确认请求一起提交。也可以用 `structure column-format TABLE FIELD REV --file conversation:/format.json` 替换本表列的显示设置。每种列能带哪些键只看 [`BASE_COLUMN_FORMAT_KEYS`](./src/shared/definitions/columnTypes.ts)，带了别的类型的键整份拒绝：数字 `decimalPlaces`（0–20）、`useGrouping`、`abbreviate`（大数缩写）、`prefix`、`suffix`；文字 `multiline`；货币 `currency`（12 种，符号与默认小数位按 Intl 的货币规则，人民币写 ¥、日元写 JP¥）、`decimalPlaces`、`useGrouping`（默认开）；百分比 `decimalPlaces`、`percentDisplay`；评分 `ratingMax`、`ratingIcon`；自动编号 `prefix`、`digits`；日期 `dateFormat`；日期时间 `dateFormat`、`timeFormat`；网址 `urlDisplay`；颜色 `colorDisplay`；周期 `recurrenceDisplay`。各键取值见 [`columnOperations.ts`](./src/shared/definitions/columnOperations.ts)。例如给金额设两位小数、千分位及货币前缀后，`presentation` 提供格式化文字，`cells`、排序、统计和 CSV 继续使用存储原值。百分号和“万”按单位文字显示，数值换算由录入者决定。传空对象恢复默认格式。
+编辑列对话框只读显示关联列的目标表，已经是关联列的不能在这里换目标表。别的列改成关联列时，对话框出现与新建列相同的选表器（[`BaseGridRelationTargetSelect`](./src/renderer/features/grid/ui/BaseGridRelationTargetSelect.vue)），选本项目的一张表或“项目里的文档和记录”（不限目标），没选不能保存；目标随确认请求一起提交。也可以用 `structure column-format TABLE FIELD REV --file conversation:/format.json` 替换本表列的显示设置。每种列能带哪些键只看 [`BASE_COLUMN_FORMAT_KEYS`](./src/shared/definitions/columnTypes.ts)，带了别的类型的键整份拒绝：数字 `decimalPlaces`（0–20）、`useGrouping`、`abbreviate`（大数缩写）、`prefix`、`suffix`；文字 `multiline`；货币 `currency`（12 种，符号与默认小数位按 Intl 的货币规则，人民币写 ¥、日元写 JP¥）、`decimalPlaces`、`useGrouping`（默认开）；百分比 `decimalPlaces`、`percentDisplay`；评分 `ratingMax`、`ratingIcon`；自动编号 `prefix`、`digits`；日期 `dateFormat`；日期时间、创建时间、修改时间 `dateFormat`、`timeFormat`；网址 `urlDisplay`；颜色 `colorDisplay`；周期 `recurrenceDisplay`。各键取值见 [`columnOperations.ts`](./src/shared/definitions/columnOperations.ts)。例如给金额设两位小数、千分位及货币前缀后，`presentation` 提供格式化文字，`cells`、排序、统计和 CSV 继续使用存储原值。百分号和“万”按单位文字显示，数值换算由录入者决定。传空对象恢复默认格式。
 
 选中多行后，批量编辑栏可以把一个值写到同一列。`operations.setColumnValues({containerId,columnId,rows,value})` 及 `write set-column TABLE FIELD --file conversation:/changes.json` 可给 1–500 行设置相同值。文件包含 `rows`（每项有 `rowId`、`expectedVersion`）和 `value`。多选传完整的选项名或 ID 数组，人员列传执行者值。命令行的 `FIELD` 可用字段 ID 或本表列名。成功按输入顺序返回行 ID 和新版本。版本冲突会返回 `revision_conflict` 和首个冲突的 `rowId`，整批未写入。命令行沿用[任务状态直接写入规则](#任务行与审核)。界面批量编辑任务状态时，写入和撤销使用上述任务规则，超过 500 行也只提交一次。
 
