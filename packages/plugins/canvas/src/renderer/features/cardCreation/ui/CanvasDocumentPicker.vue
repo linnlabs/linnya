@@ -41,7 +41,7 @@
           class="canvas-panel-row"
           :class="{ 'canvas-panel-row--active': activeIndex === index }"
           :aria-current="activeIndex === index ? 'true' : undefined"
-          @mouseenter="activeIndex = index"
+          @mousemove="activeIndex = index"
           @click="choose(candidate.documentId)"
         >
           <span class="canvas-panel-row-title">{{ candidate.title }}</span>
@@ -62,6 +62,7 @@ import { canvasDocumentFolder } from '../functions/canvasDocumentFolder';
 import type { createCanvasCardCreation } from '../orchestration/createCanvasCardCreation';
 const props = defineProps<{ creation: ReturnType<typeof createCanvasCardCreation> }>();
 const emit = defineEmits<{ close: [] }>();
+// activeIndex 是回车会选的那一项。鼠标真的移动才改高亮：指针停着、列表自己打开或刷新时浏览器会补发 mouseenter，直接回车就选错。所以模板里用 mousemove。
 const input = ref<InstanceType<typeof CustomTextInput> | null>(null),
   text = ref(''),
   activeIndex = ref(0);

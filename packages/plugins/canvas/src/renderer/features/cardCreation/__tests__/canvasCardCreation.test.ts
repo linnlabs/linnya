@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
+import { createApp, h, nextTick } from 'vue';
 import type { DocumentImageAsset } from '@app/schemas';
 import type {
   EmbeddedMarkdownClientPoint,
@@ -15,6 +16,7 @@ import {
   type CanvasTreeDropHint,
 } from '..';
 import { createCanvasCardContent } from '../../cardMedia';
+import CanvasDocumentPicker from '../ui/CanvasDocumentPicker.vue';
 const asset: DocumentImageAsset = {
   assetId: 'asset',
   mediaType: 'image/png',
@@ -526,4 +528,33 @@ it('菜单触发的图片粘贴按右键落点导入图片卡，不再按视口�
   f.dispose();
   f.creation.dispose();
   await f.session.close();
+});
+it('文档列表开在停着的鼠标下面时回车仍放第一篇，鼠标真的移动后才跟着鼠标选', async () => {
+  const f = await fixture();
+  const file = (documentId: string, title: string) => ({
+    documentId, title, nodeType: 'document', path: `workspace:/${title}`, projectId: 'project',
+  });
+  const addDocument = vi.fn(async () => {});
+  const creation = { ...f.creation, addDocument };
+  const host = document.createElement('div');
+  document.body.append(host);
+  const app = createApp({ render: () => h(CanvasDocumentPicker, { creation }) });
+  app.mount(host);
+  creation.picker.show();
+  creation.picker.install([file('a', '访谈.md'), file('b', '报告.md')]);
+  await nextTick();
+  const report = [...document.querySelectorAll('.canvas-panel-row')][1];
+  if (!report) throw new Error('文档列表没有渲染');
+  const pressEnter = () => report.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  // 指针没动时浏览器只补发 mouseenter，不补 mousemove。
+  report.dispatchEvent(new MouseEvent('mouseenter'));
+  await nextTick();
+  pressEnter();
+  expect(addDocument).toHaveBeenLastCalledWith('a');
+  report.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+  await nextTick();
+  pressEnter();
+  expect(addDocument).toHaveBeenLastCalledWith('b');
+  app.unmount();
+  host.remove();
 });

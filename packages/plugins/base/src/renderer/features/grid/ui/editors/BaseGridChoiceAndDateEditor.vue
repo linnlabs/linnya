@@ -69,6 +69,7 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 
 const searchInputRef = ref<{ focus: () => void } | null>(null);
 const dateInputRef = ref<{ focus: () => void } | null>(null);
+// 鼠标真的移动才改高亮：指针停着、列表自己打开或刷新时浏览器会补发 mouseenter，直接回车就选错。所以模板里用 mousemove。
 const highlightedIndex = ref(0);
 
 const isChoiceMode = computed(
@@ -392,7 +393,7 @@ onMounted(() => {
             }"
             :aria-selected="isOptionSelected(entry.option.id) ? 'true' : 'false'"
             :data-option-id="entry.option.id"
-            @mouseenter="highlightedIndex = entry.flatIndex"
+            @mousemove="highlightedIndex = entry.flatIndex"
             @mousedown.prevent
             @click="selectOption(entry.option)"
           >
@@ -445,7 +446,7 @@ onMounted(() => {
             :disabled="isBusy"
             aria-selected="false"
             data-choice-create-option="true"
-            @mouseenter="highlightedIndex = flatOrderedOptions.length"
+            @mousemove="highlightedIndex = flatOrderedOptions.length"
             @mousedown.prevent
             @click="triggerCreateOption"
           >

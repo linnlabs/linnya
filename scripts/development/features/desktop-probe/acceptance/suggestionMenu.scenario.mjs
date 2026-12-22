@@ -94,6 +94,9 @@ const menuState = input => `(() => {
     hint: shown && !options.length ? popup.innerText.trim() : null,
     options: options.map(option => option.innerText.split('\\n')[0]),
     highlighted: options.findIndex(option => option.classList.contains('linnya-ui-is-keyboard-selected')),
+    hovered: options.findIndex(option => option.matches(':hover')),
+    // 画了底色的行：高亮和悬停用同一种底色，多于一行就看不出回车会选哪一行。
+    tinted: options.flatMap((option, index) => (getComputedStyle(option).backgroundColor === 'rgba(0, 0, 0, 0)' ? [] : [index])),
     inInput: Boolean(document.activeElement?.closest(${JSON.stringify(input)})),
     focus: document.activeElement?.className ?? null,
     text: document.querySelector(${JSON.stringify(input)}).innerText.trim(),
@@ -123,15 +126,20 @@ const editorSurfaces = [
   {
     ...editorSurface, name: '编辑器 @ 文档引用', trigger: '@', query: ['S', 'L'], match: '演示稿.slides',
     picked: `document.querySelector('${EDITOR} .root-block-outer:last-child .markdown-document-reference')?.innerText.includes('演示稿') === true`,
+    pickedFirst: label => `document.querySelector('${EDITOR} .root-block-outer:last-child .markdown-document-reference')?.innerText.includes(${JSON.stringify(label)}) === true`,
   },
   {
     ...editorSurface, name: '编辑器斜杠菜单', trigger: '/', query: ['Y', 'Y', 'K'], match: '引用块',
     picked: `Boolean(document.querySelector('${EDITOR} .root-block-outer:last-child .quote-block'))`,
+    // 斜杠菜单第一项是一级标题。
+    pickedFirst: () => `document.querySelector('${EDITOR} .root-block-outer:last-child').dataset.headingLevel === '1'`,
   },
 ];
 const conversationSurface = {
   name: '对话 @ 引用', input: COMPOSER, trigger: '@', query: ['S', 'L'], match: '演示稿.slides',
+  // 每次先清掉上一项留下的引用：否则“选中后出现引用”会被旧的引用顶替，判定落空。
   async prepare(run) {
+    await run('eval', `document.querySelector('.ai-assistant-quote-preview__clear-button')?.click()`);
     await run('click', '--selector', COMPOSER);
     await run('press', 'Meta+A');
     await run('press', 'Backspace');
@@ -139,17 +147,65 @@ const conversationSurface = {
   },
   outside: [['对话区空白处', '--selector', '.conversation-chat-surface']],
   picked: `[...document.querySelectorAll('.ai-assistant-quote-preview__pill')].some(pill => pill.innerText.includes('演示稿'))`,
+  pickedFirst: label => `[...document.querySelectorAll('.ai-assistant-quote-preview__pill')].some(pill => pill.innerText.includes(${JSON.stringify(label)}))`,
 };
 
 async function openMenu(run, { input, trigger, prepare }) {
   await prepare(run);
-  // 菜单开在停着的指针下面时，高亮会落到指针下那一项（共享菜单现有的悬停规则）；这里验键盘，先把指针移开。
-  await run('hover', ...SIDEBAR_BLANK);
   await run('eval', startSampling);
   await run('type', trigger);
   const { value: sample } = await run('eval', 'globalThis.__suggestionSampling');
   assert.ok(sample, `敲 ${trigger} 后没有出现候选菜单`);
   return { sample, state: (await run('eval', menuState(input))).value };
+}
+
+/**
+ * 把鼠标停在菜单将要出现的位置再打开：先开一次记下第 index 项在哪，关掉、清掉触发文字，把鼠标移过去，在原处重新触发。
+ * 浏览器会给不动的指针补发 mouseenter，回车选哪一项不能被它改掉。返回停着的坐标。
+ */
+async function openMenuUnderRestingPointer(run, surface, index) {
+  await openMenu(run, surface);
+  const { value: point } = await run('eval', `(() => {
+    const rect = document.querySelectorAll('${POPUP}')[0].querySelectorAll('[role="option"]')[${index}].getBoundingClientRect();
+    return [Math.round(rect.left + rect.width / 2), Math.round(rect.top + rect.height / 2)];
+  })()`);
+  await run('press', 'Escape');
+  for (let typed = surface.trigger.length; typed > 0; typed -= 1) await run('press', 'Backspace');
+  await run('hover', '--at', point.join(','));
+  await run('type', surface.trigger);
+  await run('wait', '--expr', `(${menuState(surface.input)}).hovered === ${index}`);
+  await run('wait', '--settle');
+  return point;
+}
+
+async function checkRestingPointer(run, evidence, surface) {
+  const { name, input, pickedFirst } = surface;
+  const read = async () => (await run('eval', menuState(input))).value;
+  await evidence.check(`${name}：开在停着的鼠标下面时仍高亮第一项，方向键不受它影响，回车选中第一项`, async () => {
+    const point = await openMenuUnderRestingPointer(run, surface, 1);
+    const opened = await read();
+    await run('shot');
+    assert.equal(opened.highlighted, 0, '高亮跑到了停着的鼠标下面');
+    assert.deepEqual(opened.tinted, [0], '除了高亮的一行，还有别的行画了底色');
+
+    // 一直按到最后一项：列表长时会滚动，停着的鼠标下面不断换行。
+    const last = opened.options.length - 1;
+    for (let index = 0; index < last; index += 1) await run('press', 'ArrowDown');
+    await run('wait', '--settle');
+    const scrolled = await read();
+    evidence.json(`${name}-停着的鼠标`, { point, opened, scrolled });
+    assert.equal(scrolled.highlighted, last, '方向键移动后高亮被停着的鼠标带走');
+    assert.deepEqual(scrolled.tinted, [last], '滚动后除了高亮的一行，还有别的行画了底色');
+
+    await run('hover', '--at', `${point[0] + 2},${point[1]}`);
+    const moved = await read();
+    assert.ok(moved.hovered >= 0 && moved.highlighted === moved.hovered, '鼠标真的移动后高亮没有立刻跟上');
+    await run('press', 'Escape');
+
+    await openMenuUnderRestingPointer(run, surface, 1);
+    await run('press', 'Enter');
+    await run('wait', '--expr', pickedFirst(opened.options[0]));
+  });
 }
 
 async function checkSurface(run, evidence, surface) {
@@ -181,6 +237,7 @@ async function checkSurface(run, evidence, surface) {
     assert.ok(after.inInput, `选中后焦点落到了 ${after.focus}`);
     assert.ok(!after.text.includes(`${trigger}${query.join('').toLowerCase()}`), `触发文字没有清掉：${after.text}`);
   });
+  await checkRestingPointer(run, evidence, surface);
   await evidence.check(`${name}：Esc 关闭，文字和焦点留在原处，接着敲字不再弹出`, async () => {
     await openMenu(run, surface);
     await run('press', 'Escape');
@@ -267,6 +324,14 @@ async function checkCitationTrigger(run, evidence, trigger) {
     await openMenu(run, surface);
     await run('click', ...SIDEBAR_BLANK);
     await closed();
+  });
+  await evidence.check(`文献引用 ${trigger}：开在停着的鼠标下面时高亮这一项，回车打开引用面板`, async () => {
+    await openMenuUnderRestingPointer(run, surface, 0);
+    assert.equal((await run('eval', menuState(EDITOR))).value.highlighted, 0);
+    await run('press', 'Enter');
+    await run('wait', '--selector', '.citation-panel', '--state', 'visible');
+    await run('press', 'Escape');
+    await run('wait', '--selector', '.citation-panel', '--state', 'hidden');
   });
 }
 

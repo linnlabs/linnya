@@ -461,7 +461,7 @@
   padding-bottom: var(--space-1);
 }
 
-.base-grid__picker-option:hover,
+/* 不写 :hover：鼠标一移动高亮就跟过去；指针停着而列表自己打开或刷新时，再画悬停底色会有两行一模一样。 */
 .base-grid__picker-option:focus-visible,
 .base-grid__picker-option--highlighted {
   outline: none;
@@ -474,7 +474,6 @@
   background-color: var(--color-accent-bg);
 }
 
-.base-grid__picker-option--selected:hover,
 .base-grid__picker-option--selected:focus-visible,
 .base-grid__picker-option--selected.base-grid__picker-option--highlighted {
   background-color: var(--color-accent-bg-hover);

@@ -76,6 +76,7 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 }
 
 const searchInputRef = ref<{ focus: () => void } | null>(null);
+// 鼠标真的移动才改高亮：指针停着、列表自己打开或刷新时浏览器会补发 mouseenter，直接回车就选错。所以模板里用 mousemove。
 const highlightedIndex = ref(0);
 
 // ---------- 关系列搜索与合法目标表解析 ----------
@@ -487,7 +488,7 @@ onMounted(() => {
             aria-selected="false"
             data-relation-create-row="true"
             :data-relation-create-table-id="targetTable.id"
-            @mouseenter="highlightedIndex = index"
+            @mousemove="highlightedIndex = index"
             @mousedown.prevent
             @click="triggerCreateLinkedRow(targetTable)"
           >
@@ -524,7 +525,7 @@ onMounted(() => {
           :aria-selected="isRelationTargetSelected(candidate.kind, candidate.id) ? 'true' : 'false'"
           :data-relation-candidate-id="candidate.id"
           :data-in-trash="candidate.inTrash ? 'true' : undefined"
-          @mouseenter="highlightedIndex = index"
+          @mousemove="highlightedIndex = index"
           @mousedown.prevent
           @click="toggleRelationTarget(candidate)"
         >
@@ -615,7 +616,7 @@ onMounted(() => {
             actorIdentityKey(candidate.actor) === currentActorKey ? 'true' : 'false'
           "
           :data-assignee-key="actorIdentityKey(candidate.actor)"
-          @mouseenter="highlightedIndex = index"
+          @mousemove="highlightedIndex = index"
           @click="selectAssignee(candidate)"
         >
           <span class="base-grid__picker-option-icon" aria-hidden="true">

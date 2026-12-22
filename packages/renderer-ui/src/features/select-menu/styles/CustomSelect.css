@@ -400,7 +400,11 @@
   padding-right: var(--space-2);
 }
 
-.custom-select__options .select-option:hover,
+/*
+ * 带键盘高亮的菜单里，鼠标一移动高亮就跟过去，悬停底色由高亮表达。指针停着而列表自己打开、滚动或刷新时 :hover 仍会命中，
+ * 再画一次悬停底色就有两行一模一样，看不出回车会选哪一行。:where 不增加优先级，其他菜单的层叠不变。
+ */
+.custom-select__options .select-option:hover:where(:not(.linnya-ui-is-highlight-managed)),
 .custom-select__options .select-option.linnya-ui-is-keyboard-selected,
 .custom-select__submenu .select-option:hover {
   background-color: var(--color-bg-hover);
@@ -420,7 +424,7 @@
   background-color: var(--color-accent-bg);
 }
 
-.custom-select__options .select-option.linnya-ui-is-selected:hover,
+.custom-select__options .select-option.linnya-ui-is-selected:hover:where(:not(.linnya-ui-is-highlight-managed)),
 .custom-select__options .select-option.linnya-ui-is-selected:focus-visible,
 .custom-select__submenu .select-option.linnya-ui-is-selected:focus-visible,
 .custom-select__options .select-option.linnya-ui-is-selected.linnya-ui-is-keyboard-selected,
@@ -436,7 +440,7 @@
   background-color: transparent;
 }
 
-.custom-select__options .select-option.linnya-ui-is-toggle.linnya-ui-is-selected:hover,
+.custom-select__options .select-option.linnya-ui-is-toggle.linnya-ui-is-selected:hover:where(:not(.linnya-ui-is-highlight-managed)),
 .custom-select__options .select-option.linnya-ui-is-toggle.linnya-ui-is-selected:focus-visible,
 .custom-select__options .select-option.linnya-ui-is-toggle.linnya-ui-is-selected.linnya-ui-is-keyboard-selected,
 .custom-select__submenu .select-option.linnya-ui-is-toggle.linnya-ui-is-selected:hover,
