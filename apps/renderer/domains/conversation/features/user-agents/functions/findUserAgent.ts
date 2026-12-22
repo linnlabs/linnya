@@ -23,5 +23,6 @@ export function findUserAgent(
     icon: defaultCustomAgentIcon(name),
     color: 'gray',
     projectIds: [],
+    model: { kind: 'inherit' },
   };
 }

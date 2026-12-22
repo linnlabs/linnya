@@ -1,4 +1,10 @@
-import type { UserAgentEntry, UserAgentProjectSummary } from '../../user-agents';
+import { MAX_MENTIONED_AGENTS } from '@app/schemas';
+import { formatAgentProjectSummary } from '@/domains/custom-agents';
+import {
+  groupUserAgentsByProject,
+  type UserAgentEntry,
+  type UserAgentProjectSummary,
+} from '../../user-agents';
 import type {
   ConversationAgentMentionItem,
   ConversationDocumentMentionItem,
@@ -6,15 +12,13 @@ import type {
   ConversationReferenceSuggestionItem,
 } from '../definitions/conversationReferenceSuggestion';
 
-/** 一条用户消息最多点名 3 个不同的用户 Agent，与 MentionedAgentsSchema 一致。 */
-export const MAX_MENTIONED_AGENTS = 3;
-
 export interface AgentMentionListLabels {
   readonly thisProjectGroup: string;
   readonly allProjectsGroup: string;
   readonly otherProjectsSubmenu: string;
   readonly projectAgentsSubmenu: string;
   readonly documentsGroup: string;
+  readonly projectSeparator: string;
 }
 
 export interface BuildAgentMentionListInput {
@@ -23,12 +27,11 @@ export interface BuildAgentMentionListInput {
   readonly projects: readonly UserAgentProjectSummary[];
   readonly query: string;
   readonly activeAgentId: string | null;
-  readonly alreadyMentionedIds: readonly string[];
   readonly documents: readonly ConversationReferenceSuggestionItem[];
   readonly labels: AgentMentionListLabels;
 }
 
-/** 已经 @ 过的 Agent 可在同一条消息里重复 @；达到 3 个不同 Agent 后不再允许新增第 4 个。 */
+/** 已经 @ 过的 Agent 可在同一条消息里重复 @；达到上限后不再允许新增。 */
 export function canAddMentionedAgent(
   alreadyMentionedIds: readonly string[],
   targetAgentId: string,
@@ -61,21 +64,19 @@ function appendSeparatorIfNeeded(nodes: ConversationMentionMenuNode[]): void {
 }
 
 function buildProjectSubmenuChildren(
-  agents: readonly UserAgentEntry[],
-  projects: readonly UserAgentProjectSummary[],
-  excludeProjectId: string | null,
+  groups: readonly {
+    readonly project: UserAgentProjectSummary;
+    readonly agents: readonly UserAgentEntry[];
+  }[],
 ): ConversationMentionMenuNode[] {
   const children: ConversationMentionMenuNode[] = [];
-  for (const project of projects) {
-    if (excludeProjectId !== null && project.id === excludeProjectId) continue;
-    const matched = agents.filter(agent => agent.projectIds.includes(project.id));
-    if (matched.length === 0) continue;
+  for (const group of groups) {
     appendSeparatorIfNeeded(children);
-    children.push({ rowKind: 'group', label: project.name });
-    for (const agent of matched) {
+    children.push({ rowKind: 'group', label: group.project.name });
+    for (const agent of group.agents) {
       children.push({
         rowKind: 'item',
-        item: makeAgentItem(agent, '', `agent:${project.id}`),
+        item: makeAgentItem(agent, '', `agent:${group.project.id}`),
       });
     }
   }
@@ -85,11 +86,17 @@ function buildProjectSubmenuChildren(
 function formatAgentProjectNames(
   agent: UserAgentEntry,
   projectNamesById: ReadonlyMap<string, string>,
+  labels: AgentMentionListLabels,
 ): string {
-  const names = agent.projectIds
-    .map(projectId => projectNamesById.get(projectId))
-    .filter((name): name is string => Boolean(name));
-  return names.length > 0 ? names.join('、') : agent.description;
+  const names = formatAgentProjectSummary(
+    agent.projectIds,
+    projectId => projectNamesById.get(projectId) ?? null,
+    {
+      allProjectsLabel: labels.allProjectsGroup,
+      separator: labels.projectSeparator,
+    },
+  );
+  return names || agent.description;
 }
 
 /**
@@ -128,7 +135,7 @@ export function buildAgentMentionList(input: BuildAgentMentionListInput): Conver
         || (input.currentProjectId !== null && agent.projectIds.includes(input.currentProjectId));
       const rightText = inCurrentOrAll
         ? agent.description
-        : formatAgentProjectNames(agent, projectNamesById);
+        : formatAgentProjectNames(agent, projectNamesById, input.labels);
       nodes.push({ rowKind: 'item', item: makeAgentItem(agent, rightText) });
     }
 
@@ -144,27 +151,27 @@ export function buildAgentMentionList(input: BuildAgentMentionListInput): Conver
     return nodes;
   }
 
-  if (input.currentProjectId !== null) {
-    const currentProjectId = input.currentProjectId;
-    const thisProjectAgents = eligibleAgents.filter(agent => agent.projectIds.includes(currentProjectId));
-    const allProjectsAgents = eligibleAgents.filter(agent => agent.projectIds.length === 0);
-    const otherProjectAgents = eligibleAgents.filter(
-      agent => agent.projectIds.length > 0 && !agent.projectIds.includes(currentProjectId),
-    );
-    const otherProjectsChildren = buildProjectSubmenuChildren(otherProjectAgents, input.projects, currentProjectId);
+  const grouped = groupUserAgentsByProject({
+    agents: eligibleAgents,
+    currentProjectId: input.currentProjectId,
+    projects: input.projects,
+  });
 
-    if (thisProjectAgents.length > 0) {
+  if (input.currentProjectId !== null) {
+    const otherProjectsChildren = buildProjectSubmenuChildren(grouped.otherProjects);
+
+    if (grouped.thisProject.length > 0) {
       nodes.push({ rowKind: 'group', label: input.labels.thisProjectGroup });
-      for (const agent of thisProjectAgents) {
+      for (const agent of grouped.thisProject) {
         nodes.push({ rowKind: 'item', item: makeAgentItem(agent, agent.description) });
       }
     }
 
-    if (allProjectsAgents.length > 0 || otherProjectsChildren.length > 0) {
+    if (grouped.allProjects.length > 0 || otherProjectsChildren.length > 0) {
       appendSeparatorIfNeeded(nodes);
-      if (allProjectsAgents.length > 0) {
+      if (grouped.allProjects.length > 0) {
         nodes.push({ rowKind: 'group', label: input.labels.allProjectsGroup });
-        for (const agent of allProjectsAgents) {
+        for (const agent of grouped.allProjects) {
           nodes.push({ rowKind: 'item', item: makeAgentItem(agent, agent.description) });
         }
       }
@@ -178,13 +185,11 @@ export function buildAgentMentionList(input: BuildAgentMentionListInput): Conver
       }
     }
   } else {
-    const allProjectsAgents = eligibleAgents.filter(agent => agent.projectIds.length === 0);
-    const projectAgents = eligibleAgents.filter(agent => agent.projectIds.length > 0);
-    const projectAgentsChildren = buildProjectSubmenuChildren(projectAgents, input.projects, null);
+    const projectAgentsChildren = buildProjectSubmenuChildren(grouped.otherProjects);
 
-    if (allProjectsAgents.length > 0) {
+    if (grouped.allProjects.length > 0) {
       nodes.push({ rowKind: 'group', label: input.labels.allProjectsGroup });
-      for (const agent of allProjectsAgents) {
+      for (const agent of grouped.allProjects) {
         nodes.push({ rowKind: 'item', item: makeAgentItem(agent, agent.description) });
       }
     }

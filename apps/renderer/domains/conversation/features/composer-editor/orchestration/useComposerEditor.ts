@@ -19,7 +19,6 @@ import {
   type ConversationInputInlineToken,
 } from '../../input-extensions';
 import {
-  AGENT_MENTION_NODE_NAME,
   AgentMentionNode,
   extractMentionedAgentsFromEditor,
 } from '../extension/AgentMentionNode';
@@ -100,31 +99,12 @@ export function useComposerEditor(options: ComposerEditorOptions) {
   }
 
   function writeDraftToStore(text: string, mentionedAgents: readonly MentionedAgent[]): void {
-    if (typeof assistantStore.setInputDraft === 'function') {
-      assistantStore.setInputDraft({ text, mentionedAgents });
-    } else {
-      assistantStore.setInputText(text);
-    }
+    assistantStore.setInputDraft({ text, mentionedAgents });
   }
 
   function clearComposerText(): void {
     writeDraftToStore('', []);
     editor.value?.commands.clearContent();
-  }
-
-  function insertAgentMention(agent: { readonly agentId: string; readonly name: string }): boolean {
-    if (!editor.value) return false;
-    return editor.value
-      .chain()
-      .focus()
-      .insertContent([
-        {
-          type: AGENT_MENTION_NODE_NAME,
-          attrs: { agentId: agent.agentId, name: agent.name },
-        },
-        { type: 'text', text: ' ' },
-      ])
-      .run();
   }
 
   /**
@@ -191,7 +171,7 @@ export function useComposerEditor(options: ComposerEditorOptions) {
     () => [
       assistantStore.composerDraftOwner,
       assistantStore.inputText,
-      assistantStore.inputMentionedAgents ?? [],
+      assistantStore.inputMentionedAgents,
     ] as const,
     ([owner, text, mentionedAgents], [previousOwner]) => {
       const current = editor.value;
@@ -229,7 +209,7 @@ export function useComposerEditor(options: ComposerEditorOptions) {
       // 初始化必须从同一真值恢复，不能等待一次不会发生的 inputText 变更。
       content: plainTextToTiptapContent(
         assistantStore.inputText,
-        assistantStore.inputMentionedAgents ?? [],
+        assistantStore.inputMentionedAgents,
       ),
       autofocus: takesFocus ? 'end' : false,
       editable: !options.isDisabled.value,
@@ -300,7 +280,6 @@ export function useComposerEditor(options: ComposerEditorOptions) {
   return {
     editor,
     insertInlineToken,
-    insertAgentMention,
     readPlainText,
     readMentionedAgents,
     clearComposerText,

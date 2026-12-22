@@ -32,9 +32,9 @@ export function useComposerSubmit(input: {
   /** 编辑器里当前可发送的纯文本（保留换行）。 */
   readonly readPlainText: () => string;
   /** 编辑器里当前按出现顺序去重后的 @ Agent 名单。 */
-  readonly readMentionedAgents?: () => readonly MentionedAgent[];
+  readonly readMentionedAgents: () => readonly MentionedAgent[];
   /** 发送新消息前的业务门禁（如接手 Agent 已删除或固定模型不可用）；返回 false 时已提示并拦下发送。 */
-  readonly beforeSend?: () => boolean;
+  readonly beforeSend: () => boolean;
   readonly clearComposerDraft: () => void;
   /** 点击发送后立即为 true，直到消息提交或这次发送放弃；草稿在此期间被冻结。 */
   readonly isSubmissionStarting: Ref<boolean>;
@@ -75,7 +75,7 @@ export function useComposerSubmit(input: {
       // 草稿里已有的 @ 标签按 `@名字` 普通文字发出去；失败放回时恢复原草稿的标签。
       const steerText = input.readPlainText().replace(/\r\n/g, '\n').trimEnd();
       if (steerText.trim().length === 0) return;
-      const steerMentions = [...(input.readMentionedAgents?.() ?? [])];
+      const steerMentions = [...input.readMentionedAgents()];
       const draftOwner = assistantStore.composerDraftOwner;
       input.clearComposerDraft();
       try {
@@ -83,15 +83,11 @@ export function useComposerSubmit(input: {
       } catch (error) {
         console.error('[AiAssistantInput] 插话失败:', error);
         // 等待期间可能已经切到别的对话，放回发起插话的那一份。
-        if (typeof assistantStore.setInputDraft === 'function') {
-          assistantStore.setInputDraft({ text: steerText, mentionedAgents: steerMentions }, draftOwner);
-        } else {
-          assistantStore.setInputText(steerText, draftOwner);
-        }
+        assistantStore.setInputDraft({ text: steerText, mentionedAgents: steerMentions }, draftOwner);
       }
       return;
     }
-    if (input.beforeSend && !input.beforeSend()) return;
+    if (!input.beforeSend()) return;
     // 发送点击后立即冻结草稿；后续历史尾窗和文档上下文读取都可能异步等待。
     isSubmissionStarting.value = true;
 
@@ -99,7 +95,7 @@ export function useComposerSubmit(input: {
     const rawText = input.readPlainText();
     const normalizedText = rawText.replace(/\r\n/g, '\n');
     const message = normalizedText.trimEnd();
-    const mentionedAgents = [...(input.readMentionedAgents?.() ?? [])];
+    const mentionedAgents = [...input.readMentionedAgents()];
     const imageSubmission = createConversationImageDraftSubmissionSnapshot(imageDraftItems.value);
 
     // 在清空之前快照当前扩展与引用，确保结构化 userQuote 不因清空 composer 丢失。

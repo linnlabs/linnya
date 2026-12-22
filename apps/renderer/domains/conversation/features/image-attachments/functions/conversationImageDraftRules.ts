@@ -54,18 +54,18 @@ export type ConversationImageSubmitPreflight =
 /** 普通 composer 的发送规则只有这一处，UI 与 submit handler 必须消费同一结果。 */
 export function resolveConversationImageSubmitPreflight(input: {
   readonly text: string;
-  readonly mentionedAgents?: readonly MentionedAgent[];
-  readonly hasReferences?: boolean;
+  readonly mentionedAgents: readonly MentionedAgent[];
+  readonly hasReferences: boolean;
   readonly items: readonly ConversationImageDraftItem[];
   readonly activeModelAcceptsUserImages: boolean;
   readonly extensionAcceptsAttachments: boolean;
 }): ConversationImageSubmitPreflight {
   const hasImages = input.items.length > 0;
-  const hasMentions = (input.mentionedAgents?.length ?? 0) > 0;
+  const hasMentions = input.mentionedAgents.length > 0;
   const hasEffectiveText = hasMentions
     ? hasNonMentionText(input.text, input.mentionedAgents)
     : input.text.trim().length > 0;
-  const hasMentionWithReference = hasMentions && Boolean(input.hasReferences);
+  const hasMentionWithReference = hasMentions && input.hasReferences;
   if (!hasEffectiveText && !hasImages && !hasMentionWithReference) {
     return { ok: false, reason: 'empty_input' };
   }

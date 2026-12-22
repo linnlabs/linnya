@@ -5,5 +5,4 @@ export {
   AGENT_MENTION_NODE_NAME,
   AgentMentionNode,
   extractMentionedAgentsFromEditor,
-  type AgentMentionNodeAttributes,
 } from './extension/AgentMentionNode';

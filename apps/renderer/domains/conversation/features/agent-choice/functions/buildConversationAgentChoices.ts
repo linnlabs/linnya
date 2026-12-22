@@ -10,7 +10,7 @@ import type { ConversationAgentChoiceDescriptor } from '../definitions/conversat
 export interface BuildConversationAgentChoicesInput {
   readonly pluginChoices: readonly ConversationAgentChoiceContribution[];
   readonly userAgents: readonly UserAgentEntry[];
-  readonly translate?: LocalizedTextResolver;
+  readonly translate: LocalizedTextResolver;
 }
 
 /**
@@ -21,13 +21,7 @@ export function buildConversationAgentChoices(
   input: BuildConversationAgentChoicesInput,
 ): ConversationAgentChoiceDescriptor[] {
   const pluginItems: ConversationAgentChoiceDescriptor[] = input.pluginChoices.map((choice) => {
-    const text = input.translate
-      ? resolveConversationAgentChoiceTextPresentation(choice, input.translate)
-      : {
-          menuText: choice.menuText ?? choice.id,
-          pillText: choice.pillText ?? choice.menuText ?? choice.id,
-          ariaLabel: choice.ariaLabel ?? choice.menuText ?? choice.id,
-        };
+    const text = resolveConversationAgentChoiceTextPresentation(choice, input.translate);
     return {
       id: choice.id,
       agentId: choice.agentId,

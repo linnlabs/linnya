@@ -31,6 +31,7 @@ describe('useConversationReferenceSuggestion（插话与输入扩展期间不出
         icon: { kind: 'text', text: '审' },
         color: 'rose',
         projectIds: [],
+        model: { kind: 'inherit' },
       },
     ]);
     registerUserAgentDirectoryPort({
@@ -66,6 +67,10 @@ describe('useConversationReferenceSuggestion（插话与输入扩展期间不出
     const suggestion = useConversationReferenceSuggestion({
       canUseReferences: () => true,
       canMentionAgents: () => canMentionAgents.value,
+      getCurrentProjectId: () => null,
+      getActiveAgentId: () => null,
+      onMaxAgentsReached: () => {},
+      message: key => key,
     });
     const element = document.createElement('div');
     document.body.append(element);

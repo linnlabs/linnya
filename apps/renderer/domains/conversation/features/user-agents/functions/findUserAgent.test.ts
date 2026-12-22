@@ -14,6 +14,7 @@ const AGENTS: readonly UserAgentEntry[] = [
     icon: ICON,
     color: 'rose',
     projectIds: ['project-1'],
+    model: { kind: 'inherit' },
   },
   {
     agentId: 'custom:check-2',
@@ -22,6 +23,7 @@ const AGENTS: readonly UserAgentEntry[] = [
     icon: { kind: 'text', text: '查' },
     color: 'teal',
     projectIds: [],
+    model: { kind: 'inherit' },
   },
 ];
 
@@ -42,6 +44,7 @@ describe('findUserAgent', () => {
       icon: { kind: 'text', text: '旧' },
       color: 'gray',
       projectIds: [],
+      model: { kind: 'inherit' },
     });
     expect(findUserAgent(AGENTS, { agentId: 'custom:deleted', name: '旧审稿' })).toEqual({
       agentId: 'custom:deleted',
@@ -50,6 +53,7 @@ describe('findUserAgent', () => {
       icon: { kind: 'text', text: '旧' },
       color: 'gray',
       projectIds: [],
+      model: { kind: 'inherit' },
     });
   });
 });

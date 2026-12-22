@@ -21,9 +21,8 @@ export function buildRerunUserMessageContent(
     originalContent.mentionedAgents,
   );
   return {
+    ...originalContent,
     text: request.command.text,
-    ...(originalContent.userQuote ? { userQuote: originalContent.userQuote } : {}),
-    ...(originalContent.attachments ? { attachments: originalContent.attachments } : {}),
-    ...(remainingMentions ? { mentionedAgents: remainingMentions } : {}),
+    mentionedAgents: remainingMentions,
   };
 }

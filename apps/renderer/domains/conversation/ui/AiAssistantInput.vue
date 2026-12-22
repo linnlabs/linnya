@@ -349,7 +349,6 @@ const {
   isInputDisabled,
   conversationMessage,
   modelPickerSnapshot: modelPicker.snapshot,
-  catalogModels: modelCatalog.models,
 });
 const effectiveConversationModelId = computed(() =>
   fixedModelState.value.locked
@@ -505,7 +504,6 @@ const handleSelectorInteractionChange = (value: boolean) => {
 const checkBeforeSend = (): boolean => {
   const block = activeAgentSendBlock.value;
   if (!block.blocked) return true;
-  if (block.kind === 'pending') return false;
   if (block.kind === 'deleted') {
     notificationStore.show(block.message, 'warning');
     return false;

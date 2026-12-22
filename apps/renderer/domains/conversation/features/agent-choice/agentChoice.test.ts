@@ -1,12 +1,17 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { computed, nextTick, ref } from 'vue';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConversationSelectedAgentIdSchema } from '@app/schemas';
 import type { ModelPickerSnapshot } from '@app/schemas/model-picker';
+import type { LocalizedTextResolver } from '@/app/plugins/functions/pluginContributionPresentation';
 import { CONVERSATION_MESSAGE_FALLBACKS } from '../../definitions/conversationMessageCatalog';
 import type { ConversationMessageResolver } from '../../definitions/conversationMessages';
 import { useConversationState } from '../../store/conversationState';
-import type { UserAgentDirectoryPort, UserAgentEntry } from '../user-agents';
+import {
+  registerUserAgentDirectoryPort,
+  type UserAgentDirectoryPort,
+  type UserAgentEntry,
+} from '../user-agents';
 import { buildConversationAgentChoices } from './functions/buildConversationAgentChoices';
 import { useActiveAgentChoice } from './orchestration/useActiveAgentChoice';
 
@@ -19,6 +24,8 @@ const message: ConversationMessageResolver = (key, params) => {
   }
   return template;
 };
+
+const translate: LocalizedTextResolver = text => typeof text === 'string' ? text : text.fallback;
 
 function makePickerSnapshot(availableModelId: string): ModelPickerSnapshot {
   return {
@@ -53,6 +60,10 @@ describe('useActiveAgentChoice（用户 Agent 接手、已删除与固定模型�
     setActivePinia(createPinia());
   });
 
+  afterEach(() => {
+    registerUserAgentDirectoryPort(null);
+  });
+
   it('接手用户 Agent 与固定模型：锁住模型并给出提示；取消接手后恢复未锁定状态', () => {
     const state = useConversationState();
     const convId = state.createConversation({ id: 'c1', title: '测试', autoActivate: true });
@@ -75,18 +86,18 @@ describe('useActiveAgentChoice（用户 Agent 接手、已删除与固定模型�
       projects: computed(() => []),
       resolveDeletedAgentName: vi.fn(async () => null),
     };
+    registerUserAgentDirectoryPort(directory);
     const choices = computed(() => buildConversationAgentChoices({
       pluginChoices: [],
       userAgents: userAgents.value,
+      translate,
     }));
 
     const active = useActiveAgentChoice({
       choices,
       isInputDisabled: ref(false),
       conversationMessage: message,
-      userAgentDirectory: directory,
       modelPickerSnapshot: ref(makePickerSnapshot('model-gpt5')),
-      catalogModels: ref([]),
     });
 
     expect(active.activeAgentChoiceId.value).toBe('custom:review');
@@ -122,12 +133,13 @@ describe('useActiveAgentChoice（用户 Agent 接手、已删除与固定模型�
       projects: computed(() => []),
       resolveDeletedAgentName,
     };
+    registerUserAgentDirectoryPort(directory);
 
     const active = useActiveAgentChoice({
       choices: computed(() => []),
       isInputDisabled: ref(false),
       conversationMessage: message,
-      userAgentDirectory: directory,
+      modelPickerSnapshot: ref(null),
     });
 
     expect(active.isActiveAgentChoicePending.value).toBe(true);
@@ -168,18 +180,18 @@ describe('useActiveAgentChoice（用户 Agent 接手、已删除与固定模型�
       projects: computed(() => []),
       resolveDeletedAgentName: vi.fn(async () => null),
     };
+    registerUserAgentDirectoryPort(directory);
     const choices = computed(() => buildConversationAgentChoices({
       pluginChoices: [],
       userAgents: userAgents.value,
+      translate,
     }));
 
     const active = useActiveAgentChoice({
       choices,
       isInputDisabled: ref(false),
       conversationMessage: message,
-      userAgentDirectory: directory,
       modelPickerSnapshot: ref(makePickerSnapshot('model-gpt5')),
-      catalogModels: ref([]),
     });
 
     expect(active.fixedModelState.value).toEqual({
@@ -199,4 +211,5 @@ describe('useActiveAgentChoice（用户 Agent 接手、已删除与固定模型�
       rawAgentId: 'review',
     });
   });
+
 });

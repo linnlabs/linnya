@@ -12,6 +12,9 @@ const MentionedAgentIdSchema = z.string().refine(
   { message: 'agent_id 必须是用户自定义 Agent 的运行时身份 custom:<编号>' },
 );
 
+/** 一条用户消息最多点名几个不同的用户 Agent；schema 与输入框 @ 上限共用。 */
+export const MAX_MENTIONED_AGENTS = 3;
+
 /** 用户输入框里点名的一位用户 Agent；name 是发送时的名字，agent_id 是稳定运行时身份。 */
 export const MentionedAgentSchema = z.object({
   agent_id: MentionedAgentIdSchema,
@@ -19,7 +22,7 @@ export const MentionedAgentSchema = z.object({
 }).strict();
 
 /** `user_input.metadata.mentioned_agents` 的唯一 wire schema。 */
-export const MentionedAgentsSchema = z.array(MentionedAgentSchema).min(1).max(3)
+export const MentionedAgentsSchema = z.array(MentionedAgentSchema).min(1).max(MAX_MENTIONED_AGENTS)
   .superRefine((agents, ctx) => {
     const seen = new Set<string>();
     agents.forEach((agent, index) => {

@@ -1,4 +1,5 @@
 import { readonly, ref } from 'vue';
+import { useCustomAgentLocalization } from '@/domains/custom-agents';
 import {
   readConversationReferenceProviders,
   useComposerReferences,
@@ -18,11 +19,11 @@ const REFERENCE_SUGGESTION_LIMIT = 20;
 export interface ConversationReferenceSuggestionAvailability {
   readonly canUseReferences: () => boolean;
   /** 插话与输入扩展接管期间不展示 Agent，只留文档。 */
-  readonly canMentionAgents?: () => boolean;
-  readonly getCurrentProjectId?: () => string | null;
-  readonly getActiveAgentId?: () => string | null;
-  readonly onMaxAgentsReached?: () => void;
-  readonly message?: ConversationMessageResolver;
+  readonly canMentionAgents: () => boolean;
+  readonly getCurrentProjectId: () => string | null;
+  readonly getActiveAgentId: () => string | null;
+  readonly onMaxAgentsReached: () => void;
+  readonly message: ConversationMessageResolver;
 }
 
 export function useConversationReferenceSuggestion(
@@ -30,26 +31,23 @@ export function useConversationReferenceSuggestion(
 ) {
   const composerReferences = useComposerReferences();
   const userAgentDirectory = findUserAgentDirectoryPort();
+  const { customAgentMessage } = useCustomAgentLocalization();
   const isOpen = ref(false);
 
-  const canMentionAgents = () => availability.canMentionAgents?.() ?? true;
-
-  const readMentionLabels = () => {
-    const resolve = availability.message;
-    return {
-      thisProjectGroup: resolve?.('conversation.input.mention.thisProjectGroup') ?? '本项目',
-      allProjectsGroup: resolve?.('conversation.input.mention.allProjectsGroup') ?? '所有项目',
-      otherProjectsSubmenu: resolve?.('conversation.input.mention.otherProjectsSubmenu') ?? '其他项目的 Agent',
-      projectAgentsSubmenu: resolve?.('conversation.input.mention.projectAgentsSubmenu') ?? '项目里的 Agent',
-      documentsGroup: resolve?.('conversation.input.mention.documentsGroup') ?? '文档',
-    };
-  };
+  const readMentionLabels = () => ({
+    thisProjectGroup: availability.message('conversation.input.mention.thisProjectGroup'),
+    allProjectsGroup: availability.message('conversation.input.mention.allProjectsGroup'),
+    otherProjectsSubmenu: availability.message('conversation.input.mention.otherProjectsSubmenu'),
+    projectAgentsSubmenu: availability.message('conversation.input.mention.projectAgentsSubmenu'),
+    documentsGroup: availability.message('conversation.input.mention.documentsGroup'),
+    projectSeparator: customAgentMessage('customAgents.projectSeparator'),
+  });
 
   const editorExtension = createConversationReferenceSuggestionExtension({
     canStart: () => {
-      const hasAgents = canMentionAgents()
+      const hasAgents = availability.canMentionAgents()
         && userAgentDirectory.agents.value.some(
-          agent => agent.agentId !== (availability.getActiveAgentId?.() ?? null),
+          agent => agent.agentId !== availability.getActiveAgentId(),
         );
       const hasDocuments = availability.canUseReferences()
         && hasAvailableConversationReferenceProvider(readConversationReferenceProviders());
@@ -63,14 +61,13 @@ export function useConversationReferenceSuggestion(
             REFERENCE_SUGGESTION_LIMIT,
           )
         : [];
-      const agents = canMentionAgents() ? userAgentDirectory.agents.value : [];
+      const agents = availability.canMentionAgents() ? userAgentDirectory.agents.value : [];
       return buildAgentMentionList({
         agents,
-        currentProjectId: availability.getCurrentProjectId?.() ?? null,
+        currentProjectId: availability.getCurrentProjectId(),
         projects: userAgentDirectory.projects.value,
         query: keyword,
-        activeAgentId: availability.getActiveAgentId?.() ?? null,
-        alreadyMentionedIds: [],
+        activeAgentId: availability.getActiveAgentId(),
         documents,
         labels: readMentionLabels(),
       });
@@ -85,7 +82,7 @@ export function useConversationReferenceSuggestion(
       const alreadyMentionedIds = extractMentionedAgentsFromEditor(editor).map(item => item.agent_id);
       if (!canAddMentionedAgent(alreadyMentionedIds, entry.agent.agentId)) {
         editor.chain().focus().deleteRange(range).run();
-        availability.onMaxAgentsReached?.();
+        availability.onMaxAgentsReached();
         return;
       }
 

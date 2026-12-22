@@ -4,27 +4,18 @@ import { useNavigationScope } from '@/app/navigation';
 import type { ConversationMessageResolver } from '../../../definitions/conversationMessages';
 import { useAssistantStore } from '../../../store/assistantStore';
 import { captureConversationClientNotice } from '../../client-notices';
-import {
-  findUserAgentDirectoryPort,
-  isCustomAgentRuntimeId,
-  type UserAgentDirectoryPort,
-} from '../../user-agents';
+import { findUserAgentDirectoryPort, isCustomAgentRuntimeId } from '../../user-agents';
 import {
   resolveConversationAgentChoice,
   type ConversationAgentChoiceDescriptor,
   type ConversationAgentChoiceId,
 } from '../definitions/conversationAgentChoice';
-import {
-  resolveFixedAgentModelState,
-  type FixedAgentCatalogModel,
-  type FixedAgentModelState,
-} from '../functions/fixedAgentModel';
+import { resolveFixedAgentModelState, type FixedAgentModelState } from '../functions/fixedAgentModel';
 import { resolveRetiredConversationAgentName } from '../functions/retiredConversationAgentName';
 import { applyConversationAgentChoice } from './applyConversationAgentChoice';
 
 export type ActiveAgentSendBlock =
   | { readonly blocked: false }
-  | { readonly blocked: true; readonly kind: 'pending' }
   | { readonly blocked: true; readonly kind: 'deleted'; readonly message: string }
   | {
       readonly blocked: true;
@@ -42,12 +33,10 @@ export function useActiveAgentChoice(input: {
   readonly choices: Readonly<Ref<readonly ConversationAgentChoiceDescriptor[]>>;
   readonly isInputDisabled: Readonly<Ref<boolean>>;
   readonly conversationMessage: ConversationMessageResolver;
-  readonly userAgentDirectory?: UserAgentDirectoryPort;
-  readonly modelPickerSnapshot?: Readonly<Ref<ModelPickerSnapshot | null>>;
-  readonly catalogModels?: Readonly<Ref<readonly FixedAgentCatalogModel[]>>;
+  readonly modelPickerSnapshot: Readonly<Ref<ModelPickerSnapshot | null>>;
 }) {
   const { choices, isInputDisabled, conversationMessage } = input;
-  const userAgentDirectory = input.userAgentDirectory ?? findUserAgentDirectoryPort();
+  const userAgentDirectory = findUserAgentDirectoryPort();
   const assistantStore = useAssistantStore();
   const navigationScope = useNavigationScope();
 
@@ -76,15 +65,12 @@ export function useActiveAgentChoice(input: {
     && userAgentDirectory.ready.value,
   );
 
-  let deletedLookupSeq = 0;
   watch(
     () => [selectedAgentId.value, isActiveAgentChoiceDeleted.value] as const,
     ([targetAgentId, isDeleted]) => {
       if (!targetAgentId || !isDeleted) return;
       if (targetAgentId in deletedAgentNamesById.value) return;
-      const seq = ++deletedLookupSeq;
       void userAgentDirectory.resolveDeletedAgentName(targetAgentId).then((name) => {
-        if (seq !== deletedLookupSeq && selectedAgentId.value !== targetAgentId) return;
         deletedAgentNamesById.value = {
           ...deletedAgentNamesById.value,
           [targetAgentId]: name,
@@ -138,15 +124,11 @@ export function useActiveAgentChoice(input: {
 
   const fixedModelState = computed<FixedAgentModelState>(() => resolveFixedAgentModelState({
     activeChoice: activeConversationAgentChoice.value,
-    pickerSnapshot: input.modelPickerSnapshot?.value ?? null,
-    catalogModels: input.catalogModels?.value ?? [],
+    pickerSnapshot: input.modelPickerSnapshot.value,
     conversationMessage,
   }));
 
   const activeAgentSendBlock = computed<ActiveAgentSendBlock>(() => {
-    if (isActiveAgentChoicePending.value) {
-      return { blocked: true, kind: 'pending' };
-    }
     if (isActiveAgentChoiceDeleted.value) {
       return {
         blocked: true,

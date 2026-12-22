@@ -1,5 +1,4 @@
 export {
-  CUSTOM_AGENT_RUNTIME_PREFIX,
   isCustomAgentRuntimeId,
   parseCustomAgentRuntimeId,
   type UserAgentDirectoryPort,
@@ -9,11 +8,11 @@ export {
 } from './definitions/userAgentDirectory';
 export { createUserAgentAvatarIcon } from './functions/createUserAgentAvatarIcon';
 export { findUserAgent } from './functions/findUserAgent';
+export { groupUserAgentsByProject } from './functions/groupUserAgentsByProject';
 export {
   filterMentionedAgentsInText,
   hasNonMentionText,
   splitMentionText,
-  type MentionTextSegment,
 } from './functions/splitMentionText';
 export {
   findUserAgentDirectoryPort,

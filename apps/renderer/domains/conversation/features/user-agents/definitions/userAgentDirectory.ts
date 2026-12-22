@@ -23,7 +23,7 @@ export interface UserAgentEntry {
   readonly icon: CustomAgentIcon;
   readonly color: CustomAgentColor;
   readonly projectIds: readonly string[];
-  readonly model?: CustomAgentModel;
+  readonly model: CustomAgentModel;
 }
 
 export interface UserAgentProjectSummary {
@@ -39,7 +39,7 @@ export interface UserAgentLookup {
 /** 只读名录端口；实现位于 app 层，Conversation 不直接读取自定义 Agent 的 store。 */
 export interface UserAgentDirectoryPort {
   readonly agents: ComputedRef<readonly UserAgentEntry[]>;
-  /** 首次列表拉取完成（就绪或失败）；为 false 时不把历史记录里的自定义 Agent 误判为已删除。 */
+  /** 列表读取成功后才为 true；未就绪时不把历史记录里的自定义 Agent 判为已删除或拦截发送，交给后端判断。 */
   readonly ready: ComputedRef<boolean>;
   /** 当前工作区项目顺序与名称，供 @ 与“+”菜单按项目分组。 */
   readonly projects: ComputedRef<readonly UserAgentProjectSummary[]>;

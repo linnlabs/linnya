@@ -198,6 +198,7 @@ import {
 import {
   createUserAgentAvatarIcon,
   findUserAgentDirectoryPort,
+  groupUserAgentsByProject,
 } from '../../features/user-agents';
 import type { ModelSelectOption } from '../../definitions/modelSelectOption';
 import { MANAGE_CONVERSATION_MODELS_VALUE } from '../../features/model-selection/definitions/conversationModelMenu';
@@ -214,7 +215,6 @@ import {
   readConversationAgentMenuValue,
   type ConversationInputActionMenuAgent,
   type ConversationInputActionMenuOption,
-  type ConversationInputActionMenuProjectGroup,
 } from '../../features/input-action-menu';
 
 const props = defineProps({
@@ -311,14 +311,14 @@ const inputActionMenuOptions = computed<ConversationInputActionMenuOption[]>(() 
     iconClassName: 'input-action-menu-option-avatar',
   });
 
-  const userChoices = visibleChoices.filter(choice => choice.source === 'user');
-  const thisProjectUserAgents = currentProjectId !== null
-    ? userChoices.filter(choice => choice.projectIds?.includes(currentProjectId))
-    : [];
-  const allProjectsUserAgents = userChoices.filter(choice => (choice.projectIds?.length ?? 0) === 0);
+  const groupedUserChoices = groupUserAgentsByProject({
+    agents: visibleChoices.filter(choice => choice.source === 'user'),
+    currentProjectId,
+    projects: userAgentDirectory.projects.value,
+  });
   const primaryUserAgents = [
-    ...thisProjectUserAgents,
-    ...allProjectsUserAgents,
+    ...groupedUserChoices.thisProject,
+    ...groupedUserChoices.allProjects,
   ].map(toUserMenuAgent);
 
   const builtinAgents: ConversationInputActionMenuAgent[] = visibleChoices
@@ -330,19 +330,10 @@ const inputActionMenuOptions = computed<ConversationInputActionMenuOption[]>(() 
       iconComponent: choice.iconComponent,
     }));
 
-  const otherUserChoices = currentProjectId !== null
-    ? userChoices.filter(choice => (choice.projectIds?.length ?? 0) > 0 && !choice.projectIds?.includes(currentProjectId))
-    : userChoices.filter(choice => (choice.projectIds?.length ?? 0) > 0);
-  const otherProjectGroups: ConversationInputActionMenuProjectGroup[] = [];
-  for (const project of userAgentDirectory.projects.value) {
-    if (currentProjectId !== null && project.id === currentProjectId) continue;
-    const matched = otherUserChoices.filter(choice => choice.projectIds?.includes(project.id));
-    if (matched.length === 0) continue;
-    otherProjectGroups.push({
-      projectName: project.name,
-      agents: matched.map(toUserMenuAgent),
-    });
-  }
+  const otherProjectGroups = groupedUserChoices.otherProjects.map(group => ({
+    projectName: group.project.name,
+    agents: group.agents.map(toUserMenuAgent),
+  }));
 
   return buildConversationInputActionMenuOptions({
     attachmentGroupLabel: conversationMessage('conversation.input.actionMenu.attachmentGroup'),

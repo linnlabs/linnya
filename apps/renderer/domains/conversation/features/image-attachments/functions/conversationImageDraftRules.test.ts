@@ -47,12 +47,16 @@ describe('resolveConversationImageSubmitPreflight', () => {
   it('允许图片-only，但必须全部 ready 且当前模型显式支持 image_input', () => {
     expect(resolveConversationImageSubmitPreflight({
       text: '',
+      mentionedAgents: [],
+      hasReferences: false,
       items: [readyItem],
       activeModelAcceptsUserImages: true,
       extensionAcceptsAttachments: true,
     })).toEqual({ ok: true });
     expect(resolveConversationImageSubmitPreflight({
       text: '',
+      mentionedAgents: [],
+      hasReferences: false,
       items: [readyItem],
       activeModelAcceptsUserImages: false,
       extensionAcceptsAttachments: true,
@@ -68,6 +72,8 @@ describe('resolveConversationImageSubmitPreflight', () => {
       : { ...readyItem, status: 'failed', errorCode: 'conversation.image.staging_failed' };
     expect(resolveConversationImageSubmitPreflight({
       text: 'question',
+      mentionedAgents: [],
+      hasReferences: false,
       items: [item],
       activeModelAcceptsUserImages: true,
       extensionAcceptsAttachments: true,
@@ -77,6 +83,8 @@ describe('resolveConversationImageSubmitPreflight', () => {
   it('扩展不接受附件时阻止发送，且不会静默降成纯文本', () => {
     expect(resolveConversationImageSubmitPreflight({
       text: 'question',
+      mentionedAgents: [],
+      hasReferences: false,
       items: [readyItem],
       activeModelAcceptsUserImages: true,
       extensionAcceptsAttachments: false,

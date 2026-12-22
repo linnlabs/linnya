@@ -25,7 +25,7 @@ export function createUserAgentDirectoryPort(): UserAgentDirectoryPort {
     model: agent.model,
   })));
 
-  const ready = computed(() => store.loadState === 'ready' || store.loadState === 'error');
+  const ready = computed(() => store.loadState === 'ready');
 
   const projects = computed<readonly UserAgentProjectSummary[]>(() =>
     projectsStore.projects.map(project => ({ id: project.id, name: project.name })));

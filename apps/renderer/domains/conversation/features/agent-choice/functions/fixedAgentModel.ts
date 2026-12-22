@@ -4,13 +4,6 @@ import type { ConversationMessageResolver } from '../../../definitions/conversat
 import { parseCustomAgentRuntimeId } from '../../user-agents';
 import type { ConversationAgentChoiceDescriptor } from '../definitions/conversationAgentChoice';
 
-export interface FixedAgentCatalogModel {
-  readonly id: string;
-  readonly name?: string;
-  readonly display_name?: string;
-  readonly enabled?: boolean;
-}
-
 export type FixedAgentModelState =
   | { readonly locked: false }
   | {
@@ -60,10 +53,9 @@ function resolveFixedModelFromPicker(
 export function resolveFixedAgentModelState(input: {
   readonly activeChoice: ConversationAgentChoiceDescriptor | null;
   readonly pickerSnapshot: ModelPickerSnapshot | null;
-  readonly catalogModels: readonly FixedAgentCatalogModel[];
   readonly conversationMessage: ConversationMessageResolver;
 }): FixedAgentModelState {
-  const { activeChoice, pickerSnapshot, catalogModels, conversationMessage } = input;
+  const { activeChoice, pickerSnapshot, conversationMessage } = input;
   if (!activeChoice || activeChoice.source !== 'user' || activeChoice.model?.kind !== 'fixed') {
     return { locked: false };
   }
@@ -88,17 +80,11 @@ export function resolveFixedAgentModelState(input: {
     };
   }
 
-  const catalogMatch = catalogModels.find(model => model.id === modelConfigId);
-  const available = catalogMatch ? catalogMatch.enabled !== false : catalogModels.length === 0;
   return {
     locked: true,
     modelConfigId,
-    available,
-    displayText: available && catalogMatch
-      ? (catalogMatch.display_name || catalogMatch.name || catalogMatch.id)
-      : available
-        ? modelConfigId
-        : conversationMessage('conversation.input.agentChoice.fixedModelUnavailableShort'),
+    available: true,
+    displayText: conversationMessage('conversation.input.model.loading'),
     tooltip,
     agentName,
     rawAgentId,

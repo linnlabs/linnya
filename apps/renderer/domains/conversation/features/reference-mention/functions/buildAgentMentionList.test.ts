@@ -14,6 +14,7 @@ const LABELS: AgentMentionListLabels = {
   otherProjectsSubmenu: '其他项目的 Agent',
   projectAgentsSubmenu: '项目里的 Agent',
   documentsGroup: '文档',
+  projectSeparator: '、',
 };
 
 const PROJECTS: readonly UserAgentProjectSummary[] = [
@@ -35,6 +36,7 @@ function makeAgent(
     icon: { kind: 'text', text: name[0] ?? 'A' },
     color: 'rose',
     projectIds,
+    model: { kind: 'inherit' },
   };
 }
 
@@ -71,7 +73,6 @@ describe('buildAgentMentionList', () => {
       projects: PROJECTS,
       query: '',
       activeAgentId: 'custom:check',
-      alreadyMentionedIds: ['custom:review'],
       documents: DOCS,
       labels: LABELS,
     });
@@ -117,7 +118,6 @@ describe('buildAgentMentionList', () => {
       projects: PROJECTS,
       query: '',
       activeAgentId: null,
-      alreadyMentionedIds: [],
       documents: DOCS,
       labels: LABELS,
     });
@@ -144,7 +144,6 @@ describe('buildAgentMentionList', () => {
       projects: PROJECTS,
       query: '审',
       activeAgentId: null,
-      alreadyMentionedIds: [],
       documents: DOCS,
       labels: LABELS,
     });
