@@ -32,8 +32,12 @@ export function createPluginGenerationExecution(host: {
       const db = host.db();
       createProjectLifecycle(db).get(projectId);
       if (work.kind === 'text') {
+        const user = { role: 'user' as const, content: [{ type: 'text' as const, text: work.item.prompt }] };
         const reply = await host.text().generate({ purpose: PLUGIN_GENERATION_PURPOSE, modelId, signal,
-          messages: [{ role: 'user', content: [{ type: 'text', text: work.item.prompt }] }] });
+          messages: work.instructions === undefined ? [user] : [
+            { role: 'system' as const, content: work.instructions },
+            user,
+          ] });
         if (reply.finishReason === 'content_filter') return { failure: 'provider_rejected' };
         if (!reply.text.trim()) return { failure: 'invalid_response' };
         return { output: { kind: 'text', text: reply.text, modelId } };

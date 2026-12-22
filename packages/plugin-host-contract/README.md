@@ -343,6 +343,8 @@ Worker 不继承主线程临时安装的 Module._load 解析器，不能将此�
 
 生成、继续和失败项重试按钮通过 `invokeRendererPluginGeneration` 进入已登记的插件 handler。后端把本次事件、项目、同一种类的项和写回函数交给 `submitPluginGeneration`。单项就是长度为一的批次。Host 持有确认内容，每次确认只启动该次冻结的项。普通插件 IPC、命令、Worker 和后台任务不能发起确认。
 
+文字请求可带整批共用的 `instructions`，由插件写固定说明，且不能是空白。Host 在每项的 `prompt` 前加一条 `system` 消息，用户写的要求仍留在 `prompt` 里，两者不混；省略时只发送用户消息。
+
 插件持有返回的进程内句柄。用户点停止时调用 `batch.stop()`，批次进入 `stopping`，立即停止派发。已经派发的项继续等模型返回和写回，`progress().inFlightCount` 是这两步还没结算的项数。写回成功记 `completed`，失败保留 `failed` 和原因。所有在途项结算后进入 `stopped`，`settled()` 随之完成。
 
 停止时从未派发的项在 `progress().items` 中标为 `not_started`。用户点继续时传新的界面事件给同一句柄的 `resume(event)`，Host 只为这些项显示确认并执行。`retry(event, failedItemIds)` 只接受失败项；一次重试在派发前被手动停止，该项仍保留先前的失败原因。每项回调中的 `modelId` 是 Host 实际执行所用的模型 ID。写回函数应按项 ID 幂等；写回失败的重试沿用原产物和模型 ID。

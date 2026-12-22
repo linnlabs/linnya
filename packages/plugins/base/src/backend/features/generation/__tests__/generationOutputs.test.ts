@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { GenerationWork } from '@linnya/plugin-host-contract/backend/generation/runtime';
 import { createGenerationTestRuntime } from '@linnya/plugin-host-contract/backend/generation/testRuntime';
 import { createSemanticRecordTestRuntime } from '@linnya/plugin-host-contract/backend/semanticRecordTestRuntime';
 import type { GenerationStart } from '@plugin/backend/pluginGeneration';
@@ -21,6 +22,7 @@ function fixture(
   inputs: {
     readonly extra: readonly { readonly columnId: string; readonly type: BaseColumnTypeId }[];
     readonly template: string;
+    readonly retryText?: string;
   } = { extra: [], template: '{{1}}' }
 ) {
   const containerId = 'table',
@@ -68,13 +70,15 @@ function fixture(
   const firstRound = new Promise<void>(resolve => {
     releaseFirstRound = resolve;
   });
+  const works: GenerationWork[] = [];
   const host = createGenerationTestRuntime(async (_project, work, modelId) => {
+    works.push(work);
     await firstRound;
     return {
       output: {
         kind: 'text',
         modelId,
-        text: modelId === 'retry' ? 'new@example.org' : work.item.prompt,
+        text: modelId === 'retry' ? (inputs.retryText ?? 'new@example.org') : work.item.prompt,
       },
     };
   });
@@ -138,7 +142,7 @@ function fixture(
       await batches.control(db, {}, { op: 'progress', containerId, batchId })
     );
   }
-  return { add, records, run, host, close: batches.close };
+  return { add, records, run, host, works, close: batches.close };
 }
 
 it.for([
@@ -245,4 +249,42 @@ it('旧设置里的复选框依据列不进提示词，文字类依据列照常�
   const prompt = s.records.read(id)?.values.result;
   expect(prompt).toBe('标题：苹果；完成：\nhttps://example.org/apple');
   expect(prompt).not.toContain('true');
+});
+
+it('评分列把列名和接受范围作为固定说明发给模型，失败后只重试一格时说明仍在', async ({ onTestFinished }) => {
+  const s = fixture('rating', { extra: [], template: '{{1}}', retryText: '7' });
+  onTestFinished(s.close);
+  const invalid = s.add('9');
+  const valid = s.add('8');
+  const first = await s.run({ kind: 'all' });
+  expect(first.items).toHaveLength(2);
+  expect(first.items).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      id: invalid, state: 'failed', reason: 'invalid_response', message: expect.stringContaining('0 到 8'),
+    }),
+    { id: valid, state: 'completed' },
+  ]));
+  const initial = s.works.slice(0, 2);
+  expect(initial).toHaveLength(2);
+  for (const work of initial) {
+    expect(work.kind).toBe('text');
+    if (work.kind !== 'text') throw new Error('应为文字生成');
+    expect(work.instructions).toContain('结果');
+    expect(work.instructions).toContain('0 到 8');
+  }
+  const failedWork = initial.find(work => work.item.id === invalid);
+  if (!failedWork || failedWork.kind !== 'text') throw new Error('未收到失败格的请求');
+  expect(failedWork.item.prompt).toBe('9');
+  const retried = await s.run({ op: 'retry', rowIds: [invalid] });
+  expect(retried.items).toEqual(expect.arrayContaining([
+    { id: invalid, state: 'completed' },
+    { id: valid, state: 'completed' },
+  ]));
+  const retryWorks = s.works.slice(2);
+  expect(retryWorks).toHaveLength(1);
+  const retryWork = retryWorks[0];
+  expect(retryWork.kind).toBe('text');
+  if (retryWork.kind !== 'text') throw new Error('应为文字生成');
+  expect(retryWork.instructions).toBe(failedWork.instructions);
+  expect(retryWork.item.prompt).toBe('9');
 });
