@@ -4,7 +4,7 @@ import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import { errorToString } from '@linnya/foundation';
 import type { BaseRowChange, BaseWindowRow } from '@plugin/base/shared';
 import { computed, onScopeDispose, shallowRef, watch, type ComputedRef } from 'vue';
-import { RowWindowCache, type ViewportDemand, type BaseGridColumn, type BaseGridTableSource } from '../../grid';
+import { RowWindowCache, countFilterConditions, type ViewportDemand, type BaseGridColumn, type BaseGridTableSource } from '../../grid';
 import {
   listGalleryImageColumns,
   resolveGalleryCardColumns,
@@ -27,6 +27,10 @@ export interface GalleryViewportDemand {
   readonly renderLast: number;
 }
 
+const FIRST_BLOCK_DEMAND: GalleryViewportDemand = {
+  visibleFirst: 0, visibleLast: 0, renderFirst: 0, renderLast: 0,
+};
+
 /**
  * 画廊视图运行态：经共用合同 `source.count` + 分块 `RowWindowCache` 按可见窗口懒加载记录，
  * 支持十万级记录只加载当前视口附近的数据块，并在底层表变更时自动刷新；
@@ -39,6 +43,8 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
   const loading = shallowRef(false);
   /** 取到过一次行数后才能判断“没有记录”；刷新期间沿用上一次的结果。 */
   const countLoaded = shallowRef(false);
+  /** 当前行数是不是带筛选查出来的，与 totalRows 一起换，空状态按它说明原因。 */
+  const resultFiltered = shallowRef(false);
   const errorMessage = shallowRef<string | null>(null);
   const coverStatsFilled = shallowRef<number | null>(null);
 
@@ -89,11 +95,10 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
   const rowQuery = computed(() => buildViewRowQuery(options.table.value));
 
   function viewportFor(total: number): ViewportDemand | null {
-    const demand = lastDemand;
+    // 首次打开，或从“无匹配记录”恢复时，还没有可见范围。先取第一块，换上时卡片已有内容。
+    const demand = lastDemand ?? FIRST_BLOCK_DEMAND;
     const columnIds = requestedColumnIds.value;
-    if (!demand || total <= 0 || columnIds.length === 0 || demand.renderLast < demand.renderFirst) {
-      return null;
-    }
+    if (total <= 0 || columnIds.length === 0 || demand.renderLast < demand.renderFirst) return null;
     return {
       totalRows: total,
       visibleFirst: Math.max(0, Math.min(demand.visibleFirst, total - 1)),
@@ -163,6 +168,7 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
       if (myGen !== loadGeneration) return;
       cache = next;
       countLoaded.value = true;
+      resultFiltered.value = countFilterConditions(query.filter) > 0;
       reloadToken.value += 1;
       totalRows.value = count;
       revision.value += 1;
@@ -227,6 +233,7 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
     coverStatsFilled,
     loading,
     countLoaded,
+    resultFiltered,
     errorMessage,
     syncViewport,
     getRow,
