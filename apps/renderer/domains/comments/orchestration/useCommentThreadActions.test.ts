@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { computed, effectScope, ref } from 'vue';
+import { computed, effectScope, ref, shallowRef } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useNotificationStore } from '@/app/notification';
@@ -95,5 +95,36 @@ describe('评论操作', () => {
     expect(current.value).toBe(reopened);
     closeNew();
     expect(current.value).toBeNull();
+  });
+
+  it('列表开着时同一文档登记了新的接口，之后的回复落在新接口上；删除后的撤回仍用删除时的接口', async () => {
+    const notifications = useNotificationStore();
+    const first = makeController('doc-replace');
+    const second = makeController('doc-replace');
+    const current = shallowRef<DocumentCommentsController>(first);
+    const closeFirst = registerDocumentComments(first);
+    const scope = effectScope();
+    const actions = scope.run(() => useCommentThreadActions(() => current.value));
+    if (!actions) throw new Error('actions were not created');
+
+    await actions.threadEvents.delete({ threadId: 't1', commentId: 'c1' });
+    const closeSecond = registerDocumentComments(second);
+    current.value = second;
+    closeFirst();
+
+    const done = vi.fn();
+    await actions.threadEvents.reply({ threadId: 't1', body: '发到新接口', done });
+    expect(first.reply).not.toHaveBeenCalled();
+    expect(second.reply).toHaveBeenCalledWith('t1', '发到新接口');
+    expect(done).toHaveBeenCalledWith(DONE);
+
+    // 撤回按钮仍绑定删除那一刻的旧接口；卸载作用域时旧接口已注销，撤回提示随之收起。
+    notifications.visible[0]?.action?.onClick();
+    expect(first.restore).toHaveBeenCalledWith('c1');
+    expect(second.restore).not.toHaveBeenCalled();
+
+    scope.stop();
+    expect(notifications.visible).toHaveLength(0);
+    closeSecond();
   });
 });

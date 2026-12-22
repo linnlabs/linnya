@@ -125,8 +125,6 @@ const emit = defineEmits<{
 const { message } = useCommentsMessages();
 const rootRef = ref<HTMLElement | null>(null);
 const bodyRef = ref<HTMLElement | null>(null);
-/** 记录列表内部自己点选的讨论编号，避免内部点击触发额外的自动滚动。 */
-let internalSelectingId: string | null = null;
 
 const partitioned = computed(() => partitionCommentThreads(props.threads));
 const currentThreads = computed(() =>
@@ -169,35 +167,11 @@ const batchResolveButtonText = computed(() => {
   );
 });
 
-function isElementVisibleInContainer(element: HTMLElement, container: HTMLElement): boolean {
-  const containerRect = container.getBoundingClientRect();
-  const itemRect = element.getBoundingClientRect();
-  if (containerRect.height <= 0) return false;
-  if (itemRect.height >= containerRect.height) {
-    return itemRect.top <= containerRect.top + 1 && itemRect.bottom >= containerRect.bottom - 1;
-  }
-  return itemRect.top >= containerRect.top && itemRect.bottom <= containerRect.bottom;
-}
-
-function escapeAttributeValue(value: string): string {
-  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
-    return CSS.escape(value);
-  }
-  return value.replace(/["\\]/g, '\\$&');
-}
-
-// 外部（如正文中的标记）改变 activeThreadId 时，切到该讨论所在页签并在不可见时滚入视口。
+// 选中讨论变化时切到它所在页签，并确保条目进入可视区域（已在视口内时 block: 'nearest' 不动）。
 watch(
   activeThreadId,
   async nextId => {
-    if (nextId === null) {
-      internalSelectingId = null;
-      return;
-    }
-    if (internalSelectingId === nextId) {
-      internalSelectingId = null;
-      return;
-    }
+    if (nextId === null) return;
     const thread = props.threads.find(item => item.id === nextId);
     if (!thread) return;
     const targetTab: CommentListTab = thread.resolvedAt === null ? 'unresolved' : 'resolved';
@@ -208,19 +182,17 @@ watch(
     if (activeThreadId.value !== nextId) return;
     const container = bodyRef.value;
     if (!container) return;
-    const targetEl = container.querySelector<HTMLElement>(
-      `[data-thread-id="${escapeAttributeValue(nextId)}"]`,
-    );
-    if (!targetEl || isElementVisibleInContainer(targetEl, container)) return;
-    if (typeof targetEl.scrollIntoView === 'function') {
-      targetEl.scrollIntoView({ block: 'nearest' });
+    for (const child of container.children) {
+      if (child instanceof HTMLElement && child.dataset.threadId === nextId) {
+        child.scrollIntoView?.({ block: 'nearest' });
+        return;
+      }
     }
   },
   { flush: 'post', immediate: true },
 );
 
 function openThread(thread: DocumentCommentThread): void {
-  internalSelectingId = thread.id;
   activeThreadId.value = thread.id;
   // 内容已删除时没有地方可去，只展开看讨论。
   if (thread.anchor !== 'deleted') emit('reveal', thread.id);
