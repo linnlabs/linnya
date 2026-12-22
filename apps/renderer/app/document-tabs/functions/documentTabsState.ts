@@ -87,6 +87,12 @@ export function popClosedDocumentTab(state: DocumentTabsState): { state: Documen
   return { state: { ...state, closed }, tab: null };
 }
 
+/** 打开成功后只移出这次重新打开的关闭记录；等待期间新关闭的其他标签保持不变。 */
+export function removeClosedDocumentTab(state: DocumentTabsState, tab: DocumentTab): DocumentTabsState {
+  const closed = state.closed.filter(item => item.id !== tab.id);
+  return closed.length === state.closed.length ? state : { ...state, closed };
+}
+
 /** 文档被删除时移除标签，不进入“重新打开”记录。 */
 export function removeDocumentTabs(state: DocumentTabsState, ids: readonly string[]): DocumentTabsState {
   const removing = new Set(ids);

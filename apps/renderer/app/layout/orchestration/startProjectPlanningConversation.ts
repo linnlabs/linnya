@@ -11,8 +11,8 @@ export interface ProjectPlanningTarget {
 
 export interface StartProjectPlanningConversationInput {
   readonly project: ProjectPlanningTarget;
-  /** 共用项目导航，包含旧文档退出、项目投影、文件树加载和新草稿。 */
-  readonly openProjectWorkspace: (projectId: string) => Promise<void>;
+  /** 共用项目导航，包含旧文档退出、项目投影、文件树加载和新草稿。返回 false 表示用户中途去了别处。 */
+  readonly openProjectWorkspace: (projectId: string) => Promise<boolean>;
   readonly chooseAgent: (agentChoiceId: string) => Promise<unknown>;
   /**
    * 发出首条消息。返回值要等整轮回复结束才有（没发出去时为 false）；
@@ -36,7 +36,7 @@ export interface StartProjectPlanningConversationInput {
  * 首条消息用户可见，提问框架由 Agent 的系统提示词负责。
  *
  * 返回规划是否开始：首条消息被接受即为 true，不等这一轮回复写完（那可能要几十秒，
- * 调用方拿它提示“开始规划”）；整轮结束仍没有被接受（例如没有可用模型）为 false。
+ * 调用方拿它提示“开始规划”）；整轮结束仍没有被接受（例如没有可用模型），或用户中途去了别处，为 false。
  */
 export async function startProjectPlanningConversation(
   input: StartProjectPlanningConversationInput,
@@ -44,7 +44,8 @@ export async function startProjectPlanningConversation(
   const { project } = input;
   const description = project.description.trim();
 
-  await input.openProjectWorkspace(project.id);
+  // 用户已去别处时不能继续，否则规划消息会发进当时正在看的对话。
+  if (!await input.openProjectWorkspace(project.id)) return false;
   await input.chooseAgent(PROJECT_PLANNING_AGENT_CHOICE_ID);
 
   const text = description

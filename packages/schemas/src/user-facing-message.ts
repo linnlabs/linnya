@@ -17,6 +17,8 @@ export type UserFacingMessage = z.infer<typeof UserFacingMessageSchema>;
 export type OperationFailure = {
   readonly success: false;
   readonly error: string;
+  /** 稳定业务错误码，供调用方判断失败类别；展示文案仍走 userMessage。 */
+  readonly code?: string;
   readonly userMessage?: UserFacingMessage;
 };
 
@@ -46,10 +48,14 @@ export function createUserFacingMessage(
 export function createOperationFailure(
   error: string,
   userMessage?: UserFacingMessage,
+  code?: string,
 ): OperationFailure {
-  return userMessage === undefined
-    ? { success: false, error }
-    : { success: false, error, userMessage };
+  return {
+    success: false,
+    error,
+    ...(code === undefined ? {} : { code }),
+    ...(userMessage === undefined ? {} : { userMessage }),
+  };
 }
 
 export function parseUserFacingMessage(value: unknown): UserFacingMessage | null {

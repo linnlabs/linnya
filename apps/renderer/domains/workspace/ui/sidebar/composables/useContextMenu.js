@@ -281,7 +281,7 @@ export function useContextMenu(treeStore, fileStore, notificationStore, options 
         }], { title: workspaceMessage('workspace.sidebar.node.deleteTitle'), message: workspaceMessage('workspace.sidebar.node.deleteMessage', { nodeName: getNodeDisplayName(clickedNode, workspaceMessage) }), confirmText: workspaceMessage('workspace.sidebar.node.deleteConfirm'), cancelText: workspaceMessage('workspace.sidebar.node.deleteCancel') });
         if (result.cancelled) return;
         if (result.failures.length > 0) {
-          throw new Error(result.failures[0]?.message ?? workspaceMessage('workspace.sidebar.node.deleteFailed'));
+          notificationStore.show(result.failures[0].message, 'error');
         }
       } catch (error) {
         console.error('[useContextMenu] 删除失败:', error);

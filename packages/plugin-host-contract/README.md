@@ -157,6 +157,8 @@ Host 先确认选项归属再委派，插件动作不能吞掉平台导出/历�
 
 `WorkspaceNavigationPort.openDocumentByNodeType`接受引用持有的持久`nodeType`，Host按已注册owner映射到界面`activeDocumentType`再进入同一正式导航链。旧`openDocument`/`openDocumentTarget`的`type`仍仅表示界面类型，调用方不能把二者混用；未知或停用owner明确拒绝，不能猜测Markdown等默认类型。
 
+`WorkspaceNavigationPort` 的打开动作返回是否真的到达目标。用户在等待期间又点了别处时返回 `false`，插件不再定位、聚焦或提示失败；目标打不开仍然抛错。
+
 ## 4. Conversation 扩展
 
 `ConversationAgentChoiceContribution.disabled` 只限制新的菜单选择；贡献仍保留在列表中，

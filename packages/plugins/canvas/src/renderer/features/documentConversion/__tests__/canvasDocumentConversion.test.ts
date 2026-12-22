@@ -171,11 +171,20 @@ describe('文字卡保存为文档', () => {
     expect(f.commit).not.toHaveBeenCalled();
     expect(f.port.deleteDocument).not.toHaveBeenCalled();
 
-    f.conversion.setName('访谈结论（B 家）');
+    f.conversion.setName(' / ');
+    await f.conversion.submit();
+    expect(state.error.value).toBe(canvasText('canvas.convert.nameRequired'));
+
+    // 完成提示写的是实际建出的文件名。
+    f.conversion.setName('访谈结论 A/B 家');
     await Promise.all([f.conversion.submit(), f.conversion.submit()]);
     expect(f.port.createDocument).toHaveBeenCalledTimes(2);
     expect(f.commit).toHaveBeenCalledOnce();
-    expect(state.notice.value).toMatchObject({ kind: 'saved', documentId: 'note-1' });
+    expect(state.notice.value).toMatchObject({
+      kind: 'saved',
+      documentId: 'note-1',
+      name: '访谈结论 A-B 家',
+    });
     f.conversion.dispose();
     await f.session.close();
   });

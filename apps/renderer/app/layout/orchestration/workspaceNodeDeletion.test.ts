@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   beginProjectFileNavigation, cancelProjectFileNavigation, readPendingProjectFileNodeType, trackInitialDocumentRegistration,
 } from './projectFileNavigationIntent';
+import { WorkspaceOperationError } from '@/domains/workspace/definitions/workspaceOperationError';
 import type { WorkspaceNode } from '@/domains/workspace/definitions/workspaceTree';
 import {
   createWorkspaceNodeDeletion,
@@ -16,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   sidebarMode: 'files',
   sceneKind: 'workspace',
   deleteNode: vi.fn<() => Promise<string[]>>(),
-  openDocument: vi.fn(async () => undefined),
+  openDocument: vi.fn(async () => true),
   openEmptyProjectFiles: vi.fn(async () => undefined),
   showEmptyProjectFilesAfterRemoval: vi.fn(),
   deactivateIfActiveDocument: vi.fn(async () => undefined),
@@ -127,6 +128,23 @@ describe('workspaceNodeDeletion', () => {
     mocks.clearSelection.mockClear();
     mocks.getRecentDocuments.mockReset();
     mocks.getRecentDocuments.mockResolvedValue({ success: true, data: [] });
+  });
+
+  it('删除被拒时给出后端说明的原因；没有原因时说删除失败，不露出内部报错', async () => {
+    mocks.projectTree = [node('gone'), node('locked')];
+    mocks.deleteNode
+      .mockRejectedValueOnce(new WorkspaceOperationError({
+        error: 'Workspace node not found: gone',
+        userMessage: { key: 'workspace.sidebar.node.notFound' },
+      }))
+      .mockRejectedValueOnce(new Error('SQLITE_BUSY: database is locked'));
+    const result = await createWorkspaceNodeDeletion().deleteNodes([
+      { id: 'gone', parentId: null }, { id: 'locked', parentId: null },
+    ]);
+    expect(result.failures).toEqual([
+      { nodeId: 'gone', message: expect.stringContaining('workspace.sidebar.node.notFound') },
+      { nodeId: 'locked', message: expect.stringContaining('workspace.sidebar.node.deleteFailed') },
+    ]);
   });
 
   it('启动登记未完成时点文件优先于自动选最近页，离开列表取消等待的点击', async () => {

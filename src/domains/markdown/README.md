@@ -60,7 +60,7 @@ Citation 窗口只接收实际取得的正文，不包含截断提示。正文�
 
 超过通用 JSON 节点预算的编辑器快照及整篇修订提交，沿用原有文档入口，由 [Host 传输层](../../app-hosts/linnya/adapters/backend-renderer-requests/README.md) 按根块分片。分片只发生在 App Server 与 Main 之间。版本与 Pending 同属一次快照，正文不跨版本拼接。业务层只接收完整文档，仍按原 schema、预期版本及修订身份校验。
 
-`getDocument()` 读不出时按两类抛 `MarkdownDocumentContentError`：正文不是合法 JSON 为 `unreadable`，能解析但不符合格式为 `invalid_format`。它只影响这一篇，目录与其他文档照常可用；读取 IPC 把它投影成对应的用户消息键，编辑器据此说明原因，不显示成空文档。真实数据库夹具见 `app-hosts/linnya/adapters/document-editor/__tests__/damagedDocumentIsolation.integration.test.ts`。
+`getDocument()` 读不出时按两类抛 `MarkdownDocumentContentError`：正文不是合法 JSON 为 `unreadable`，能解析但不符合格式为 `invalid_format`。它只影响这一篇，目录与其他文档照常可用；读取 IPC 把它投影成对应的用户消息键，编辑器据此说明原因，不显示成空文档。真实数据库夹具见 `app-hosts/linnya/adapters/document-editor/__tests__/damagedDocumentIsolation.integration.test.ts`。文档节点或正文版本已不存在（包括随项目删除）时抛出 `MarkdownDocumentNotFoundError`，稳定错误码为 `DOCUMENT_NOT_FOUND`；编辑器读取和保存 IPC 原样带出该码，界面据此把保存按已取消收尾。
 早期把原文存进 `baseBlock.attrs.rawMarkdownSource` 的占位正文不是合法属性，按旧格式拒绝加载；新建文档始终先编译为结构化 JSON 再提交。
 
 Markdown 导入结果必须经过这份校验。pending 单块和文档级 Accept/Reject 在事务内合并完成后，也必须先校验最终完整 `docJson`，再保存版本并清理 pending；校验失败时正文和 pending 均保持不变。新增可持久化语义时，必须同时更新 schema、序列化/物化能力和生产 Editor conformance fixture，禁止让调用方自行猜测或静默降级。

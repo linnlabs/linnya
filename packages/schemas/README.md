@@ -23,6 +23,7 @@
 - 插件 manifest 与插件商店共享合同。
 - 语义字段的日历日、带时区时刻、精确十进制和勾选文字[解析规则](./src/semantic-value-parsing.ts)。字段写入、查询和改型预览可共用相同的解释。
 - Workspace mutation 事件合同。
+- 文档、文件夹[名称规则](./src/workspace-node-name.ts)：界面与后端写入共用，规则说明见[节点名称](../../src/features/workspace/README.md#节点名称)。
 - [Markdown 修订](./src/markdown-revisions.ts)的 Pending DTO、完整快照及带版本校验的 Editor 原子提交合同；提议 ID 与内容 revision 分别表达身份和更新。
 - 文档历史的最小版本身份、时间快照及恢复请求合同；保留规则归 [document-history](../../src/domains/document-history/README.md)，不放进 schema 包。
 - Shell command owner 与 process control 的跨进程合同。
@@ -333,7 +334,7 @@ shape 回放存量卡片，但这些 schema 不得重新用于注册 Agent execu
 
 ### Workspace file
 
-`src/file-locator.ts` 是跨模型与 Renderer 的文件地址合同 owner。它只解析、格式化地址空间，不读取文件，也不依赖 Node；`file:` 到宿主路径的转换必须留在 Node adapter。`workspace:` 和 `conversation:` 禁止 query、fragment、反斜杠、空段、`.`、`..`，`file:` 必须是 canonical file URL。
+`src/file-locator.ts` 是跨模型与 Renderer 的文件地址合同 owner。它只解析、格式化地址空间，不读取文件，也不依赖 Node；`file:` 到宿主路径的转换必须留在 Node adapter。`workspace:` 和 `conversation:` 是逻辑路径，没有 query 和 fragment，`#`、`?`、`%` 是名称里的普通字符，原样出现；禁止反斜杠、空段、`.`、`..`。`file:` 必须是 canonical file URL，路径里的这些字符要转义。Markdown 链接目标里的 `workspace:` / `conversation:` 由同文件 `normalizeMarkdownLogicalFileLocator` 逐段还原一次 percent escape（字面 `%20` 写成 `%2520`），解码后仍走 `parseFileLocator` 准入；非法编码和歧义路径段由调用方按失败处理。
 
 `src/tools/workspace-file.ts` 是 Workspace 文件工具 live 合同的 owner。当前已收口
 `list_files / read_file / write_file / edit_file / grep`：工具参数边界、最大值与公开 JSON Schema 一致；结果中的节点来源、

@@ -1,3 +1,4 @@
+import { normalizeWorkspaceNodeName } from '@app/schemas';
 import type {
   WorkspaceDocumentLifecycleProvider,
   WorkspaceDocumentNameConflict,
@@ -12,9 +13,8 @@ export function normalizeWorkspaceDocumentName(params: {
   readonly value: unknown;
   readonly provider: WorkspaceDocumentLifecycleProvider;
 }): string {
-  return typeof params.value === 'string' && params.value.trim().length > 0
-    ? params.value.trim()
-    : params.provider.defaultDocumentName;
+  const name = typeof params.value === 'string' ? normalizeWorkspaceNodeName(params.value) : '';
+  return name || params.provider.defaultDocumentName;
 }
 
 /** IPC 入参来自渲染端：只认两个明确取值，缺省沿用侧边栏的自动加序号。 */

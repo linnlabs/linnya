@@ -40,7 +40,13 @@ export function workspaceReferenceHref(node: ReferenceJsonObject): string | null
   }
   return null;
 }
-export function normalizedReferencePath(href: string): string { return 'workspace:' + decodeURIComponent(href.slice('workspace:'.length)); }
+/**
+ * 链接目标按 Markdown 的规则还原：`%20` 这类转义解码，单独的 `%` 是普通字符。
+ * 名称里的 `%` 很常见（“50% 方案”），照抄 locator 写成链接时不会转义，直接解码会抛错、整篇写入失败。
+ */
+export function normalizedReferencePath(href: string): string {
+  return 'workspace:' + decodeURIComponent(href.slice('workspace:'.length).replace(/%(?![0-9A-Fa-f]{2})/gu, '%25'));
+}
 /**
  * 只编码会破坏 Markdown 链接或 URI 还原的字符。中文照原样留着：全编码后一条链接要多占几倍篇幅，
  * Agent 再编辑这一行时还得逐字抄对一长串百分号。

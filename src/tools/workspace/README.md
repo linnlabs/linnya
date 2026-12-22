@@ -160,7 +160,7 @@ Workspace shared 只复用“正式 parser 的错误如何转换为 admission �
 
 ## 2.2 与 Shell 物理目录的关系
 
-Workspace 工具使用 `workspace:` 地址空间，根写成 `workspace:/`。例如 `workspace:/plan.md` 表示数据库中的项目文档节点，不表示操作系统的 `/plan.md`，也不表示当前对话工作目录。
+Workspace 工具使用 `workspace:` 地址空间，根写成 `workspace:/`。例如 `workspace:/plan.md` 表示数据库中的项目文档节点，不表示操作系统的 `/plan.md`，也不表示当前对话工作目录。工具返回的地址与文档名称逐字一致，`#`、`?`、`%` 不转义，可以直接传给下一个工具。
 
 `write_file` / `edit_file` 的 Markdown 写入走 Workspace DB 和 pending revision 事务；它们不会直接在 Shell conversation 目录创建同名物理文件。反过来，Shell 中用 `touch`、重定向或 CLI 生成的物理文件，也不会自动注册成 Workspace 的 `/name.md`。
 

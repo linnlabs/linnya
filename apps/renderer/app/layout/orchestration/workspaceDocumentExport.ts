@@ -1,4 +1,5 @@
 import {
+  getActiveFileSession,
   markActiveFileDirty,
   requestSave,
 } from '@/domains/workspace/services/file-manager';
@@ -52,7 +53,7 @@ export function createWorkspaceDocumentExport(): WorkspaceDocumentExportPort {
         markAsNew: true,
       });
 
-      await getWorkspaceNavigationPort().openDocument({
+      const opened = await getWorkspaceNavigationPort().openDocument({
         documentId,
         type: 'editor',
         projectId: projectsStore.activeProjectId,
@@ -60,7 +61,8 @@ export function createWorkspaceDocumentExport(): WorkspaceDocumentExportPort {
         parentId,
       });
 
-      const editor = getMarkdownDocumentEditorRuntimePort().getReadyEditor();
+      // 打开被后一次点击接管时，就绪的编辑器属于用户后点的文档，写进去会覆盖它。
+      const editor = opened ? getMarkdownDocumentEditorRuntimePort().getReadyEditor() : null;
       if (!editor) {
         return {
           success: false,
@@ -95,6 +97,15 @@ export function createWorkspaceDocumentExport(): WorkspaceDocumentExportPort {
         return {
           success: false,
           error: resolveCurrentLayoutMessage('layout.workspaceDocumentExport.markdownImportFailed'),
+          documentId,
+        };
+      }
+
+      // 转换正文期间用户可能已切到别的文档，同一个编辑器里装的是那份文档的正文。
+      if (getActiveFileSession()?.documentId !== documentId) {
+        return {
+          success: false,
+          error: resolveCurrentLayoutMessage('layout.workspaceDocumentExport.editorUnavailable'),
           documentId,
         };
       }

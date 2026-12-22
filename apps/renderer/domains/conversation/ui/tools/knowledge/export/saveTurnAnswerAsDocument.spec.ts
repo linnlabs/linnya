@@ -234,8 +234,11 @@ describe('回答另存为文档（源 Markdown 生成）', () => {
 
     await save('```sh\n# 安装依赖\n```\n\n### **潮位** 记录 [@iz8bq6]\n\n正文');
     await save('只有正文，没有标题。');
+    await save('## 1/2 季度：A\\B 对比');
 
     expect(names[0]).toBe('潮位 记录');
     expect(names[1]).toMatch(/^conversation\.turn\.saveAsDocument\.defaultTitle \d{4}-\d{2}-\d{2} \d{4}$/);
+    // 分隔符按所有节点名共用的规则换成“-”，删掉会把“1/2 季度”变成别的意思。
+    expect(names[2]).toBe('1-2 季度：A-B 对比');
   });
 });

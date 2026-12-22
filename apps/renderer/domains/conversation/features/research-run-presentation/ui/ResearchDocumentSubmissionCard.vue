@@ -1,7 +1,7 @@
 <template>
   <ConversationResourceLinkNode
     v-if="presentation.data.kind === 'saved'"
-    :href="presentation.data.artifactPath"
+    :locator="presentation.data.artifactPath"
     :authored-title="conversationMessage('conversation.tool.researchSubmit.open')"
   />
 </template>

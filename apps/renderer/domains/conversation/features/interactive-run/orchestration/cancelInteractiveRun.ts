@@ -24,9 +24,11 @@ export async function cancelInteractiveRun(
       snapshot => snapshot?.status !== 'starting' || Boolean(snapshot.runId)
     );
     // 接纳失败可能恢复原暂停任务，不能把替换意图转给它或下一次发送。
+    // 同一请求已被另一处取消（例如用户先点停止、随即换新一次）时，一起等它收口，不能当成没有可取消的运行。
     const admitted = store.snapshotFor(conversationId);
     if (store.transportGenerationFor(conversationId) !== generation ||
-      (admitted?.status !== 'starting' && admitted?.status !== 'running')) return false;
+      (admitted?.status !== 'starting' && admitted?.status !== 'running'
+        && admitted?.status !== 'cancelling')) return false;
   }
   const run = store.beginCancelling(conversationId);
   if (!run?.runId) return false;

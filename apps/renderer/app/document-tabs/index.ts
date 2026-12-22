@@ -13,6 +13,7 @@ export {
   cycleRecentDocumentTab,
   openDocumentTab,
   popClosedDocumentTab,
+  removeClosedDocumentTab,
   removeDocumentTabs,
 } from './functions/documentTabsState';
 export { useDocumentTabsStore } from './store/documentTabsStore';

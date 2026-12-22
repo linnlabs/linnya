@@ -33,29 +33,33 @@ export interface WorkspaceConversationNavigationRequest {
   };
 }
 
+/**
+ * 切换界面的动作都返回是否真的到达。等待旧文档保存或目标加载期间，后一次点击会接管前一次；
+ * 被接管的返回 false，调用方不能再改选区、侧栏、对话或草稿。失败仍然抛错。
+ */
 export interface WorkspaceNavigationPort {
-  openWorkspace(scope: WorkspaceNavigationScope): Promise<void>;
-  openEmptyProjectFiles(projectId: string): Promise<void>;
-  openKnowledgeBase(): Promise<void>;
-  openPluginStore(): Promise<void>;
+  openWorkspace(scope: WorkspaceNavigationScope): Promise<boolean>;
+  openEmptyProjectFiles(projectId: string): Promise<boolean>;
+  openKnowledgeBase(): Promise<boolean>;
+  openPluginStore(): Promise<boolean>;
   /** 进入项目概览页：项目里所有文件的一览表。 */
-  openProjectOverview(projectId: string): Promise<void>;
+  openProjectOverview(projectId: string): Promise<boolean>;
   /**
    * 进入定时任务页。带项目时侧栏保持在该项目、当前项目的任务列在前；`scheduledTaskId` 指定选中的任务。
    */
-  openScheduledTasks(request: { readonly projectId: string | null; readonly scheduledTaskId?: string | null }): Promise<void>;
+  openScheduledTasks(request: { readonly projectId: string | null; readonly scheduledTaskId?: string | null }): Promise<boolean>;
   /** 离开整页，恢复进入前的工作区：文档重新载入，对话、两栏摆放和侧栏回到原样。 */
-  returnToWorkspace(): Promise<void>;
+  returnToWorkspace(): Promise<boolean>;
   /**
    * 工具卡/实体引用打开文档内目标时使用。
    * 优先复用 fileSession 的保存/关闭生命周期；只读 runtime 文档仍走 documentRuntimeLoaders。
    */
-  openDocumentTarget(request: WorkspaceDocumentNavigationRequest): Promise<void>;
-  openDocumentByNodeType(request: WorkspaceNodeDocumentNavigationRequest): Promise<void>;
-  openConversation(request: WorkspaceConversationNavigationRequest): Promise<void>;
+  openDocumentTarget(request: WorkspaceDocumentNavigationRequest): Promise<boolean>;
+  openDocumentByNodeType(request: WorkspaceNodeDocumentNavigationRequest): Promise<boolean>;
+  openConversation(request: WorkspaceConversationNavigationRequest): Promise<boolean>;
   /** 新建空白对话并显示出来；放在哪一栏与点开历史对话规则相同。 */
-  openDraftConversation(scope: WorkspaceNavigationScope): Promise<void>;
-  openDocument(request: WorkspaceDocumentNavigationRequest): Promise<void>;
+  openDraftConversation(scope: WorkspaceNavigationScope): Promise<boolean>;
+  openDocument(request: WorkspaceDocumentNavigationRequest): Promise<boolean>;
   toggleWorkspacePanePlacement(): void;
   toggleWorkspaceRightPaneVisibility(): void;
   closeWorkspaceDocument(): Promise<void>;

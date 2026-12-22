@@ -10,7 +10,7 @@
  */
 
 import MarkdownIt from 'markdown-it'
-import { formatAgentTimestamp, type ConversationCitation } from '@app/schemas'
+import { formatAgentTimestamp, normalizeWorkspaceNodeName, type ConversationCitation } from '@app/schemas'
 import { projectMarkdownCitationTokens } from '@linnya/citation-domain/markdown-reference'
 import {
   collectAnswerMarkdownCitationHydration,
@@ -87,7 +87,7 @@ function extractDocumentTitle(
  *
  * 约束（中文）：
  * - 工作区树节点名称应是纯文本，不应包含 Markdown 语法（例如 `**bold**`、`[text](url)`）
- * - 需要剔除跨平台不安全的文件名字符（/ \\ : * ? " < > |）
+ * - 路径分隔符交给所有节点名共用的 normalizeWorkspaceNodeName；这里只另外剔除跨平台不安全的 : * ? " < > |
  */
 function sanitizeWorkspaceDocumentName(raw: string): string {
   const input = raw.trim()
@@ -112,13 +112,13 @@ function sanitizeWorkspaceDocumentName(raw: string): string {
   // 4) 轻量去 HTML 标签（避免标题里混入 <em> 等）
   s = s.replace(/<[^>]+>/g, '')
 
-  // 5) 剔除跨平台不安全字符，避免创建/展示异常
-  s = s.replace(/[\\/:*?"<>|]/g, ' ')
+  // 5) 剔除其余跨平台不安全字符，避免创建/展示异常
+  s = s.replace(/[:*?"<>|]/g, ' ')
 
   // 6) 合并空白
-  s = s.replace(/\s+/g, ' ').trim()
+  s = s.replace(/\s+/g, ' ')
 
-  return s
+  return normalizeWorkspaceNodeName(s)
 }
 
 /**

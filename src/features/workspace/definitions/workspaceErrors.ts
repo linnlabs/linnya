@@ -9,6 +9,13 @@ export class WorkspaceSiblingNameConflictError extends Error {
   }
 }
 
+export class WorkspaceNodeNameEmptyError extends Error {
+  constructor() {
+    super('Workspace node name is empty');
+    this.name = 'WorkspaceNodeNameEmptyError';
+  }
+}
+
 export class WorkspaceNodeNotFoundError extends Error {
   constructor(readonly nodeId: string) {
     super(`Workspace node not found or deleted: ${nodeId}`);

@@ -55,7 +55,7 @@ apps/renderer/domains/conversation/
 │   ├── input-action-menu/       # 输入区动作菜单
 │   ├── input-extensions/        # 输入扩展宿主边界（唯一 active 解析 + 执行态聚合）
 │   ├── interactive-run/         # conversation-scoped foreground run、HITL 恢复与取消控制面
-│   ├── model-selection/         # Host picker 快照到 Provider → 模型 → 思考强度菜单的纯投影与选择编排
+│   ├── model-selection/         # Host picker 快照到 Provider → 模型 → 思考强度菜单的纯投影与选择编排；品牌分组与同名后缀用 model-configuration 的规则
 │   ├── realtime-event-routing/  # 请求级 dispatcher、会话/turn/可见性门禁与事件去重
 │   ├── reference-mention/       # @ 候选宿主扩展
 │   ├── run-task-progress/       # 运行中输入框上方的任务进度托盘（读本次运行最新 task_write）

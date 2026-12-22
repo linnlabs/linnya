@@ -459,6 +459,40 @@ describe('MarkdownDocumentService', () => {
     expect(remaining.count).toBe(0);
   });
 
+  it('文档随项目删除后，读取和保存都抛出稳定的文档不存在错误码', () => {
+    const { db, service, documentId } = setup();
+    service.saveNewVersion(documentId, JSON.stringify(createValidDocument()));
+    // 模拟项目级联删除：workspace_nodes 与 document_versions 同时消失。
+    db.prepare('DELETE FROM workspace_nodes WHERE id = ?').run(documentId);
+
+    const attempts: Array<() => unknown> = [
+      () => service.getDocument(documentId),
+      () => service.getEditorSnapshot(documentId),
+      () => service.saveEditorDocument(documentId, createValidDocument()),
+      () => service.saveEditorRootEdit({
+        documentId,
+        expectedVersionNumber: 1,
+        rootIndex: 0,
+        before: {},
+        after: {},
+      }),
+    ];
+    for (const attempt of attempts) {
+      let failure: unknown;
+      try {
+        attempt();
+      } catch (error) {
+        failure = error;
+      }
+      expect(failure).toMatchObject({
+        name: 'MarkdownDocumentNotFoundError',
+        code: 'DOCUMENT_NOT_FOUND',
+        documentId,
+      });
+    }
+    db.close();
+  });
+
   it('updateDocument 参与外层事务，后续写操作失败时会回滚正文版本', () => {
     const { db, service, documentId } = setup();
 

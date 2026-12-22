@@ -368,13 +368,14 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     },
     listRelationTables: columnId => listRelationTargetTables(options.table.value, columnId),
     // 目标表一定在本工作区的树上，项目由宿主按节点找，不用这里传。
-    openRelationTable: table =>
-      getWorkspaceNavigationPort().openDocumentTarget({
+    openRelationTable: async table => {
+      await getWorkspaceNavigationPort().openDocumentTarget({
         type: 'base',
         projectId: null,
         documentId: table.id,
         displayName: table.name,
-      }),
+      });
+    },
   });
 
   const statistics = useGridStatistics({

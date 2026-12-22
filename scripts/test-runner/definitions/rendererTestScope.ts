@@ -22,6 +22,8 @@ export const RENDERER_HOST_INTEGRATION_TESTS = [
   // 回答另存为文档与富复制：用真实 Host Markdown parser 走编辑器导入链，确认源 Markdown 原样落成文档节点与引用。
   'apps/renderer/domains/conversation/ui/tools/knowledge/export/saveTurnAnswerAsDocument.spec.ts',
   'apps/renderer/domains/conversation/ui/tools/knowledge/clipboard/richClipboardActions.spec.ts',
+  // 文件树改名：从行内编辑走到真实 WorkspaceService 与失败合同，按数据库回读确认。
+  'apps/renderer/domains/workspace/ui/sidebar/file-tree/TreeItem.rename.integration.test.ts',
 
   'apps/renderer/shared/utils/markdownSerializer.test.ts',
   'apps/renderer/app/plugins/builtin/platform.renderer.test.ts',

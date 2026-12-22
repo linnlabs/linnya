@@ -83,11 +83,13 @@ it('同名冲突撤销整次恢复，改名后只连带恢复必要上级；文�
     })
   ).toEqual({ kind: 'cancelled' });
   expect(workspace.getNode(nested)).toBeNull();
-  expect(await restore(draft, { [root]: '旧设计' })).toEqual({
+  // 找回时填的新名与侧栏改名同一条规则。
+  expect(await restore(draft, { [root]: '旧/设计' })).toEqual({
     kind: 'restored',
     ancestorIds: [root, nested],
     descendantIds: [],
   });
+  expect(workspace.getNode(root)?.name).toBe('旧-设计');
   expect(workspace.getNode(draft)?.parent_id).toBe(nested);
   expect(workspace.getNode(sibling)).toBeNull();
   workspace.deleteNode(nested);

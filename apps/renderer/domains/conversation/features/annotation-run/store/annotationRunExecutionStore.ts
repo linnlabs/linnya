@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import type {
+  AnnotationForegroundTransport,
   BeginAnnotationRunExecutionInput,
   SettleAnnotationRunExecutionInput,
 } from '../definitions/annotationRunExecution';
@@ -13,6 +14,8 @@ export const useAnnotationRunExecutionStore = defineStore('annotationRunExecutio
   const currentAbortController = ref<AbortController | null>(null);
   const conversationId = ref<string | null>(null);
   const runId = ref<string | null>(null);
+  // 写回资格在 settle 时立即释放，后台运行却可能还没停下；两者分开记，换新一次才知道要先等谁。
+  const foregroundTransport = ref<AnnotationForegroundTransport | null>(null);
 
   const begin = (input: BeginAnnotationRunExecutionInput): void => {
     conversationId.value = input.conversationId;
@@ -30,6 +33,15 @@ export const useAnnotationRunExecutionStore = defineStore('annotationRunExecutio
     isLoading.value = false;
     isStreaming.value = false;
     error.value = errorMessage;
+  };
+
+  const holdForegroundTransport = (transport: AnnotationForegroundTransport): void => {
+    foregroundTransport.value = transport;
+  };
+
+  const releaseForegroundTransport = (controller: AbortController): void => {
+    if (foregroundTransport.value?.controller !== controller) return;
+    foregroundTransport.value = null;
   };
 
   const isLoadingFor = (candidateConversationId: string | null | undefined): boolean => (
@@ -71,8 +83,11 @@ export const useAnnotationRunExecutionStore = defineStore('annotationRunExecutio
     currentAbortController,
     conversationId,
     runId,
+    foregroundTransport,
     begin,
     settle,
+    holdForegroundTransport,
+    releaseForegroundTransport,
     isLoadingFor,
     isStreamingFor,
     errorFor,

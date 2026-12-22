@@ -21,7 +21,7 @@ export interface AnnotationRunParams {
   persistToConversation?: boolean;
   streamHandlers: {
     onStreamChunk: (text: string) => void;
-    onTransportEnd: (success: boolean, reason?: string) => void;
+    onTransportEnd?: (success: boolean, reason?: string) => void;
     onError: (message: string, type: 'stream_error' | 'api_error') => void;
     onOpen?: () => void;
   };

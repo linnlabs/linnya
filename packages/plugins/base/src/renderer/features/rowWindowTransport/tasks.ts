@@ -85,11 +85,12 @@ export function createTaskPort(maxRows: number, target?: { projectId: string; st
     // 领取对话属于表所在项目，宿主按项目范围打开；没有任务表目标时不知道项目，不提供。
     ...(target
       ? {
-          openConversation: (conversationId: string) =>
-            getWorkspaceNavigationPort().openConversation({
+          openConversation: async (conversationId: string) => {
+            await getWorkspaceNavigationPort().openConversation({
               conversationId,
               scope: { kind: 'project', projectId: target.projectId },
-            }),
+            });
+          },
         }
       : {}),
   };

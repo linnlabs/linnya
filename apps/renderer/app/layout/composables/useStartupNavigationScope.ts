@@ -39,13 +39,13 @@ export function useStartupNavigationScope(): void {
 
     if (startupProjectId) {
       // scope 由统一导航在文档 runtime 收尾后提交，项目 store 只同步领域投影。
-      await navigation.openWorkspace({ kind: 'project', projectId: startupProjectId });
+      // 用户已经先点了别处时不再改回启动项目。
+      if (!await navigation.openWorkspace({ kind: 'project', projectId: startupProjectId })) return;
       projectsStore.markActiveProject(startupProjectId);
       startDraftConversation({ kind: 'project', projectId: startupProjectId });
       return;
     }
 
-    await navigation.openWorkspace({ kind: 'linnya-assistant' });
-    startDraftConversation({ kind: 'linnya-assistant' });
+    if (await navigation.openWorkspace({ kind: 'linnya-assistant' })) startDraftConversation({ kind: 'linnya-assistant' });
   });
 }

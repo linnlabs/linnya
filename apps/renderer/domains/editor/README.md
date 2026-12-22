@@ -766,6 +766,7 @@ placeholder 的 `min-height` 直接消费测量结果，内部 body 不得再次
 - 加载文件内容到编辑器
 - 收集编辑器数据用于保存
 - 设置和管理自动保存
+- 刷新或修订提交失败经会话通知端口报告：错误带 `userMessage` 时按当前语言文案显示，没有时沿用错误原文
 
 #### `services/markdownConversion/` — Markdown ⇄ Tiptap 双向转换门面
 - **统一入口**：所有 Markdown ↔ Tiptap doc JSON 的转换需求均从此模块导入

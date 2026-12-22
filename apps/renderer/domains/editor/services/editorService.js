@@ -3,6 +3,7 @@
 
 import { scheduleEditorIdleTask } from '../ui/scheduling/editorIdleScheduler';
 import { documentSaveNotificationKey } from '@/app/notification';
+import { resolveCurrentUserFacingMessage, resolveErrorUserMessage } from '@app/localization';
 import { errorToString } from '@linnya/foundation';
 import { nextTick } from 'vue';
 import { countDocumentTextUnits } from '@linnya/markdown-document-core/document-text-units';
@@ -67,10 +68,15 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
   const revisionKey = `markdown.commit:${documentId}`;
   const session = beginMarkdownDocumentSession(editor, documentId, {
     setDirty: dirty => fileStore.setDirty(dirty),
-    // 刷新也可能遇到本地草稿与远端的合并冲突，草稿尚未落库时需让用户处理。
+    // 刷新或修订提交可能遇到本地草稿与远端的合并冲突；错误带 userMessage 时显示当前语言的产品说明，
+    // 没有时沿用错误原文，避免刷新入口丢掉后端已给出的原因或把内部编号露给用户。
     reportError: (error, operation) => {
       const recoveryKey = operation === 'commit' ? revisionKey : fileStore.isDirty ? refreshKey : undefined;
-      notificationStore.show(errorToString(error), 'error', { recoveryKey });
+      notificationStore.show(
+        resolveErrorUserMessage(error, resolveCurrentUserFacingMessage) ?? errorToString(error),
+        'error',
+        { recoveryKey },
+      );
     },
     onOperationSucceeded: operation => {
       // 成功写入也安装了最新基线。抽成笔记、处理修订均可绕过文件管理器直接提交正文。

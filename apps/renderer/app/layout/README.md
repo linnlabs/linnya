@@ -192,7 +192,7 @@ app/layout/
 侧边栏项目入口通过 `orchestration/openProjectWorkspaceFromSidebar.ts` 组织“导航提交 → 项目领域投影 → 新草稿 → 文件树加载”。跨项目时禁止在调用 `workspaceNavigation.openWorkspace` 前直接改写 `navigationScope`，否则导航会误判为同一 scope，并把上一个项目的活动文档带入新项目。
 
 侧栏删除由 `orchestration/projectDeletion.ts` 统一组织 Desktop 删除成功与外部删除通知后的收尾。
-删除当前项目先停用其已失效的文档会话，再通过正式导航进入无项目草稿、清空项目树和历史展开意图；
+删除当前项目时先排入停用其已失效的文档会话，同时登记离开，再通过正式导航进入无项目草稿、清空项目树和历史展开意图。等待期间用户点了别处就停在那里，只把仍指向已删项目的范围、对话和返回位置换成无项目的草稿；
 不能通过项目 store 直接切 scope。删除失败不提前清理界面，删除其他项目不改变当前导航。
 
 domain 内部需要导航时，调用 `apps/renderer/shared/ports/workspaceNavigationPort.ts`。domain 不能 import `app/layout`，也不能直接调用 `layoutStore`。
@@ -259,6 +259,10 @@ Workspace Mutation Bus 的完整契约、发布规则和插件接入规范见 [W
 - Sheet：先由 file-manager handler 准备 pending open context，再挂 `SheetCanvas`；
 - 每次打开文档都有 AbortController，旧 intent 不能继续写入新 surface；
 - 普通打开和文档内跳转共用同一个打开流程。挂载期间由 `documentOpening` 禁用文档区输入，标签只同步已完成的打开。等待超时、读取失败或保留文档区的导航取消打开时，恢复上次成功的布局和项目，重新激活已经关闭的旧会话。连续点击时，最后一次打开继承同一个恢复点。离开文档区的导航直接接管布局；
+- 连续点击以最后一次为准。换文档、换项目和进入整页都要先保存旧文档，等待期间登记为同一份导航凭据，后一次点击会接管它：旧文档还没开始关闭就保留会话继续编辑，后点的内容不等保存；已经开始关闭则先恢复旧文档。被接管的导航不再切换界面、加载对话或新建草稿。关闭文件不算去别处，不会被同项目的后续点击取消；
+- 调用方不在导航前自行保存或停用文档。导航端口上切换界面的动作（`open*`、`returnToWorkspace`）返回是否真的到达：被后一次点击接管时为 `false`，失败时抛错。`await` 之后还要改选区、侧栏、对话、草稿，或向编辑器写内容的调用方，收到 `false` 必须停止；
+- 与切换画面同时生效的改动（例如新草稿）经 `enterWorkspace` 的 `onEnter` 执行：排在进入之前，被接管时已经清掉原对话；排在载入文档之后，会先闪出旧对话；
+- 被接管时，还在排队的保存轮到后直接跳过，正在进行的保存照常完成；最后一次有效离开总会保存；
 - 折叠右 pane 只改变 `visible/occupied`，不关闭文档；
 - 同一 navigation scope 内遵循“点哪哪出/换”：主区是对话时点击文档会打开/切换右侧文档 pane；主区是文档时点击对话会打开/切换右侧对话 pane；点击与主区同类内容只切主区，不影响右 pane；
 - 跨 navigation scope 点击对话或文档时，必须关闭当前右 pane，避免一个工作台同时展示两个项目的上下文；
