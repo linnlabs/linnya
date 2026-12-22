@@ -152,6 +152,7 @@ import { useTreeItemDragDrop } from '../composables/useTreeItemDragDrop.js';
 import { getNodeMenuOptions } from '../composables/useContextMenu.js';
 import { useDocumentTypeAvailabilityByNodeType, useRendererPluginEntriesSyncPending } from '@/app/plugins/composables';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
+import { resolveWorkspaceNodeRename } from '../../../features/tree-node-mutations/functions/resolveWorkspaceNodeRename';
 import { resolveWorkspaceNodeDisplayName } from '../../../functions/resolveWorkspaceNodeDisplayName';
 import { useFileTreeKeyboardItem } from '../composables/useFileTreeKeyboard';
 
@@ -450,30 +451,24 @@ const confirmRename = async () => {
     // 立即设置标志防止重复调用
     isConfirmingRename.value = true;
 
-    const oldName = props.node.name;
-    let newName = renameValue.value.trim();
-
-    // 判断名称是否未改变
-    if (newName === "" || newName === oldName) {
+    const rename = resolveWorkspaceNodeRename(renameValue.value, props.node.name);
+    if (rename.kind === 'unchanged') {
         cancelRename();
         return;
     }
-
-    // 清理名称，移除路径分隔符
-    newName = newName.replace(/[\\/]/g, '');
-    if (newName === "") {
+    if (rename.kind === 'empty') {
         notificationStore.show(workspaceMessage('workspace.sidebar.node.renameEmpty'), 'error');
         isConfirmingRename.value = false;
         return;
     }
-    
-    console.log(`[TreeItem] Renaming: ${oldName} → ${newName}`);
+
+    console.log(`[TreeItem] Renaming: ${props.node.name} → ${rename.name}`);
     isSubmittingRename.value = true;
 
     const nodeId = props.node.id;
     const recoveryKey = `workspace.rename:${nodeId}`;
     try {
-        await treeStore.renameNode(nodeId, newName);
+        await treeStore.renameNode(nodeId, rename.name);
         notificationStore.hide(recoveryKey);
 
         // API 调用成功后直接退出重命名状态
