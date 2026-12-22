@@ -14,7 +14,6 @@
   --workbench-column-gap: var(--space-3);
 
   gap: var(--workbench-column-gap);
-  height: 48px;
 }
 
 .workbench-project.workbench-list-row:lang(en) {

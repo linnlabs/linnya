@@ -15,10 +15,6 @@
   font-weight: var(--font-weight-regular);
 }
 
-.workbench-need-row {
-  height: 44px;
-}
-
 .workbench-need-row__project {
   flex: 0 0 148px;
   min-width: 0;

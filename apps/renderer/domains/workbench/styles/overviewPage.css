@@ -107,6 +107,9 @@
   gap: var(--space-3);
   box-sizing: border-box;
   width: 100%;
+
+  /* 打开详情前后同高，点击时行不移动；首行中线与右侧面板标题行一致。 */
+  height: 44px;
   padding: 0 var(--space-3) 0 var(--space-2-5);
   border: 0;
   border-radius: var(--radius-md);
@@ -143,10 +146,6 @@
   background: var(--color-border-light);
   opacity: 0.6;
   content: '';
-}
-
-.workbench-split.is-open .workbench-list-row {
-  height: 40px;
 }
 
 @container workbench-view (width < 760px) {
