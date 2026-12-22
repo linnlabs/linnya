@@ -13,7 +13,8 @@ import { resolveRunExecutionActivity } from '../shared/execution-presentation/fu
 import { useExecutionState } from './executionState';
 import { useConversationState } from './conversationState';
 import { useConversationSelectors } from './selectors';
-import { isInteractiveRunBusy, useInteractiveRunStore } from '../features/interactive-run';
+import { isInteractiveRunBusy } from '../features/interactive-run/functions/interactiveRunTransitions';
+import { useInteractiveRunStore } from '../features/interactive-run/store/interactiveRunStore';
 
 // 阶段性拆分导入
 import { useAnnotationRunExecutionStore } from '../features/annotation-run/store/annotationRunExecutionStore';

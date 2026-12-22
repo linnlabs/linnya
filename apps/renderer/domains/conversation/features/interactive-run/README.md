@@ -58,4 +58,4 @@ cancel 的成功响应不是固定 `cancelled`：Host 会返回 `cancelled` 或
 
 无 reader 时接纳窗口会绑定本 feature 的技术 `transportGeneration`。每次发送、提交或继续取得新 transport 时递增代次，结束时不回退；selector 仅在同代次且无 reader 时让同身份 durable 工具行接管 lifecycle/presentation，并保留 live trace。新 reader 再次断线、尚未刷新前，旧交接标记不能压过新 live。该标记不改变 run status，也不清除 live thought/answer 或未落盘消息。
 
-同 domain 的执行展示只读取 `store/interactiveRunStore.ts` 暴露的控制快照；该模块是窄状态入口，不经包含网络命令的聚合 index。
+同 domain 的执行展示和 Conversation store 只从 `store/interactiveRunStore.ts`、`functions/interactiveRunTransitions.ts` 读状态与转换规则。聚合 `index.ts` 还导出网络命令，store 经它读状态会绕回自己，形成循环依赖。
