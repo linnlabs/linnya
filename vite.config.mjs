@@ -198,7 +198,7 @@ export default defineConfig(async ({ command }) => {
     }
   },
   build: {
-    // Electron 43 内置 Chromium 136+，原生支持 Top-Level Await，无需 vite-plugin-top-level-await 重写并破坏压缩。
+    // Electron 45 内置 Chromium 156，原生支持 Top-Level Await，无需 vite-plugin-top-level-await 重写并破坏压缩。
     target: 'chrome130',
     minify: 'esbuild',
     outDir: 'dist/renderer',

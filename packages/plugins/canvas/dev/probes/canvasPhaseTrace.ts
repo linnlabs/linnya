@@ -2,7 +2,7 @@ import { contentTracing } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-// Electron43/Chromium150的实际类别；不切换GPU后端，不将host调用当作设备执行时长。
+// Electron45/Chromium156的实际类别；不切换GPU后端，不将host调用当作设备执行时长。
 const dawnCategory = 'disabled-by-default-gpu.dawn';
 const categories = ['devtools.timeline', 'disabled-by-default-devtools.timeline',
   'disabled-by-default-devtools.timeline.frame', 'disabled-by-default-devtools.timeline.stack',
@@ -14,7 +14,8 @@ export async function startCanvasPhaseTrace(options: {
   readonly output: string; readonly stem: string; readonly phase: 'zoom' | 'visible-update' | 'body';
   readonly start: () => Promise<unknown>; readonly finish: () => Promise<unknown>;
 }) {
-  const traceFile = path.join(options.output, `${options.stem}-${options.phase}.trace.json`);
+  // Electron 45起录制固定是Perfetto protobuf，不再是JSON；用Perfetto UI或trace_processor打开。
+  const traceFile = path.join(options.output, `${options.stem}-${options.phase}.pftrace`);
   const factsFile = path.join(options.output, `${options.stem}-${options.phase}-timeline.json`);
   const availableCategories = await contentTracing.getCategories();
   const dawnCategoryAvailable = availableCategories.includes(dawnCategory);
