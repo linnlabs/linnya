@@ -203,6 +203,8 @@ Linnkit 仓修复并通过不含源码 alias 的产物类型门禁后发布，Li
 
 ## 4. 构建
 
+常驻的 App Server、Base 和 Canvas 后端入口在单次构建时使用 [后端源码转义](../../scripts/build/orchestration/backendSourcePlugin.ts)。少数宽字符会让 V8 用双字节保存整份源码。App Server 已压缩空白，只转义正则。Base 和 Canvas 保留行结构，额外转义普通前导注释里的宽字符。许可注释原样保留。正则转义使用全局构造器，入口及其依赖需保持 globalThis 可见且 RegExp 未被替换。监听构建、带源码映射的构建和同批生成的 CLI、Worker、Preload 不使用这一步。
+
 ### 公共 CI 的执行与缓存
 
 全量公共测试使用 Vitest 原生三路分片，保留完整发现范围、文件隔离和既有断言；

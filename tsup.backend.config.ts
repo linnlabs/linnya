@@ -1,8 +1,8 @@
-import { basename } from 'node:path';
 import { defineConfig } from 'tsup';
 
 import { desktopAppServer } from './scripts/build/definitions/desktopDistOutputs.mjs';
 import { createTsupBundleTrace } from './scripts/build/bundle-trace/adapters/tsupBundleTracePlugin.mjs';
+import { backendSourcePlugin } from './scripts/build/orchestration/backendSourcePlugin';
 
 const bundleTrace = createTsupBundleTrace({
   buildTarget: 'desktop/app-server',
@@ -42,15 +42,10 @@ export default defineConfig({
     'canvas',
   ],
   esbuildPlugins: bundleTrace.esbuildPlugins,
-  plugins: [{
-    name: 'backend-regexp-source',
-    async renderChunk(code, chunk) {
-      // 完整语法分析只用于单次构建，避免给每次增量重建增加一轮解析。调试映射保留原坐标。
-      if (this.options.watch || this.options.sourcemap || basename(chunk.path) !== 'app-server-backend.cjs') return;
-      const { encodeBackendRegExpLiterals } = await import('./scripts/build/functions/encodeBackendRegExpLiterals');
-      return { code: encodeBackendRegExpLiterals(code) };
-    },
-  }, ...bundleTrace.plugins],
+  plugins: [
+    backendSourcePlugin({ entry: 'app-server-backend.cjs', encodeLeadingComments: false }),
+    ...bundleTrace.plugins,
+  ],
   esbuildOptions(options) {
     // 压缩空白与语法但保留标识符，兼顾包体/V8 冷解析提速与崩溃堆栈可读性、边界守卫稳定。
     options.minifyWhitespace = true;
