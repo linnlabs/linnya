@@ -40,7 +40,7 @@
         :loading="collection.loading.value"
         :selected-custom-id="icon.kind === 'custom' ? icon.iconId : null"
         :color="color"
-        :error-message="combinedErrorMessage"
+        :error-message="collection.errorMessage.value"
         @select="selectCustom"
         @rename="handleRename"
         @remove="handleRemove"
@@ -238,9 +238,6 @@ const canTint = computed(() => {
 
 const currentTextValue = computed(() => (props.icon.kind === 'text' ? props.icon.text : ''));
 
-const combinedErrorMessage = computed(() =>
-  collection.importError.value || collection.actionError.value);
-
 // ---- 开关同步与外部点击关闭 ----
 
 function handlePointerDownOutside(event: PointerEvent): void {
@@ -262,7 +259,7 @@ watch(
         : props.icon.kind === 'text'
           ? 'text'
           : 'builtin';
-      collection.clearErrors();
+      collection.clearError();
       collection.start();
       document.addEventListener('pointerdown', handlePointerDownOutside, true);
     } else {

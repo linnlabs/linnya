@@ -1,8 +1,5 @@
 import { getCurrentScope, onScopeDispose, ref, shallowRef, watch } from 'vue';
-import {
-  CUSTOM_AGENT_NAME_MAX_LENGTH,
-  type CustomAgent,
-} from '@app/schemas/custom-agents';
+import type { CustomAgent } from '@app/schemas/custom-agents';
 import type {
   CustomAgentListDeletedResult,
   CustomAgentMutationResult,
@@ -10,6 +7,7 @@ import type {
 } from '@app/schemas/custom-agent-requests';
 import { customAgentsClient } from '../adapters/customAgentsClient';
 import type { CustomAgentMessageResolver } from '../definitions/customAgentMessages';
+import { validateCustomAgentName } from '../functions/customAgentDraft';
 import { buildRenameRestoreSuggestion } from '../functions/customAgentDuplicate';
 import { resolveCustomAgentFailureMessage } from '../functions/customAgentErrors';
 import { computeDeletedAgentRetention } from '../functions/customAgentRetention';
@@ -39,8 +37,6 @@ export interface RecentlyDeletedCustomAgentsDeps {
   readonly getChangeSeq?: () => number;
   readonly now?: () => number;
 }
-
-const CONTROL_CHAR_PATTERN = /\p{Cc}/u;
 
 /**
  * 管理“最近删除”列表读取、展开收起、恢复及重名改名恢复弹窗；可不挂组件直接单测。
@@ -76,18 +72,6 @@ export function useRecentlyDeletedCustomAgents(deps: RecentlyDeletedCustomAgents
 
   function toggleExpanded(): void {
     expanded.value = !expanded.value;
-  }
-
-  function validateRenameInput(rawName: string): string {
-    const trimmed = rawName.trim();
-    if (!trimmed) return deps.message('customAgents.validation.nameRequired');
-    if (trimmed.length > CUSTOM_AGENT_NAME_MAX_LENGTH) {
-      return deps.message('customAgents.validation.nameTooLong', { max: CUSTOM_AGENT_NAME_MAX_LENGTH });
-    }
-    if (CONTROL_CHAR_PATTERN.test(trimmed)) {
-      return deps.message('customAgents.validation.nameControlChars');
-    }
-    return '';
   }
 
   function openRenameModal(item: Pick<CustomAgentDeletedItem, 'id' | 'name'>): void {
@@ -145,7 +129,7 @@ export function useRecentlyDeletedCustomAgents(deps: RecentlyDeletedCustomAgents
   async function submitRenameRestore(): Promise<void> {
     const modal = renameModal.value;
     if (!modal || modal.submitting) return;
-    const validationError = validateRenameInput(modal.draftName);
+    const validationError = validateCustomAgentName(modal.draftName, deps.message);
     if (validationError) {
       renameModal.value = { ...modal, error: validationError };
       return;

@@ -158,6 +158,16 @@ export function buildDrawAgentIconPrompt(
     : message('customAgents.editor.drawIconPromptDefault');
 }
 
+/** 名称的校验提示，没有问题时返回空字符串；编辑页和改名恢复弹窗共用。 */
+export function validateCustomAgentName(rawName: string, message: CustomAgentMessageResolver): string {
+  const name = rawName.trim();
+  if (!name) return message('customAgents.validation.nameRequired');
+  if (name.length > CUSTOM_AGENT_NAME_MAX_LENGTH) {
+    return message('customAgents.validation.nameTooLong', { max: CUSTOM_AGENT_NAME_MAX_LENGTH });
+  }
+  return CONTROL_CHAR_PATTERN.test(name) ? message('customAgents.validation.nameControlChars') : '';
+}
+
 /** 校验草稿字段，错误按字段归类以便展示在对应输入下方。 */
 export function validateCustomAgentDraft(
   draft: CustomAgentDraft,
@@ -171,14 +181,8 @@ export function validateCustomAgentDraft(
     projectIds?: string;
   } = {};
 
-  const trimmedName = draft.name.trim();
-  if (!trimmedName) {
-    errors.name = message('customAgents.validation.nameRequired');
-  } else if (trimmedName.length > CUSTOM_AGENT_NAME_MAX_LENGTH) {
-    errors.name = message('customAgents.validation.nameTooLong', { max: CUSTOM_AGENT_NAME_MAX_LENGTH });
-  } else if (CONTROL_CHAR_PATTERN.test(trimmedName)) {
-    errors.name = message('customAgents.validation.nameControlChars');
-  }
+  const nameError = validateCustomAgentName(draft.name, message);
+  if (nameError) errors.name = nameError;
 
   if (!draft.description.trim()) {
     errors.description = message('customAgents.validation.descriptionRequired');

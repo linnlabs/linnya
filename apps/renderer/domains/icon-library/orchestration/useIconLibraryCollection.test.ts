@@ -84,14 +84,19 @@ describe('useIconLibraryCollection', () => {
     expect(outcome.imported.map(item => item.id)).toEqual(['icon-1']);
     expect(collection.items.value.map(item => item.id)).toEqual(['icon-1']);
     expect(outcome.failures).toHaveLength(4);
-    expect(collection.importError.value).toContain('huge.svg');
-    expect(collection.importError.value).toContain('256 KB');
-    expect(collection.importError.value).toContain('giant-png.png');
-    expect(collection.importError.value).toContain('4000 万像素');
-    expect(collection.importError.value).toContain('notes.txt');
-    expect(collection.importError.value).toContain('格式不支持');
-    expect(collection.importError.value).toContain('broken.svg');
-    expect(collection.importError.value).toContain('无法读取');
+    expect(collection.errorMessage.value).toContain('huge.svg');
+    expect(collection.errorMessage.value).toContain('256 KB');
+    expect(collection.errorMessage.value).toContain('giant-png.png');
+    expect(collection.errorMessage.value).toContain('4000 万像素');
+    expect(collection.errorMessage.value).toContain('notes.txt');
+    expect(collection.errorMessage.value).toContain('格式不支持');
+    expect(collection.errorMessage.value).toContain('broken.svg');
+    expect(collection.errorMessage.value).toContain('无法读取');
+
+    // 接着给图标改一个空名字：看到的是这次的问题，不是刚才的导入失败。
+    expect(await collection.renameIcon('icon-1', '  ')).toBe(false);
+    expect(collection.errorMessage.value).not.toBe('');
+    expect(collection.errorMessage.value).not.toContain('huge.svg');
   });
 
   it('移除图标后不再出现在我的图标列表，但仍在使用的头像仍可读回并显示内容', async () => {

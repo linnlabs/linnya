@@ -58,8 +58,8 @@ export function useIconLibraryCollection(deps: IconLibraryCollectionDeps) {
   const loading = ref(false);
   const loaded = ref(false);
   const importing = ref(false);
-  const importError = ref('');
-  const actionError = ref('');
+  /** 最近一次操作的错误。导入、重命名、移除共用一处，后一次操作开始时清掉前一次的，旧提示不会盖住新提示。 */
+  const errorMessage = ref('');
 
   let listSeq = 0;
   let stopChanged: (() => void) | null = null;
@@ -75,7 +75,7 @@ export function useIconLibraryCollection(deps: IconLibraryCollectionDeps) {
     } catch (error: unknown) {
       if (seq !== listSeq) return;
       console.warn('[icon-library] 读取我的图标列表失败', error);
-      actionError.value = deps.message('iconLibrary.error.actionFailed');
+      errorMessage.value = deps.message('iconLibrary.error.actionFailed');
     } finally {
       if (seq === listSeq) loading.value = false;
     }
@@ -84,8 +84,7 @@ export function useIconLibraryCollection(deps: IconLibraryCollectionDeps) {
   async function importFiles(files: readonly IconImportFileSource[]): Promise<IconImportBatchOutcome> {
     if (files.length === 0) return { imported: [], failures: [] };
     importing.value = true;
-    importError.value = '';
-    actionError.value = '';
+    errorMessage.value = '';
     const imported: IconLibraryItem[] = [];
     const failures: IconImportFileFailure[] = [];
 
@@ -135,7 +134,7 @@ export function useIconLibraryCollection(deps: IconLibraryCollectionDeps) {
         await refresh();
       }
       if (failures.length > 0) {
-        importError.value = formatIconImportFailureSummary(failures, deps.message);
+        errorMessage.value = formatIconImportFailureSummary(failures, deps.message);
       }
       return { imported, failures };
     } finally {
@@ -144,10 +143,10 @@ export function useIconLibraryCollection(deps: IconLibraryCollectionDeps) {
   }
 
   async function renameIcon(id: string, rawName: string): Promise<boolean> {
-    actionError.value = '';
+    errorMessage.value = '';
     const parsed = IconLibraryNameSchema.safeParse(rawName);
     if (!parsed.success) {
-      actionError.value = deps.message('iconLibrary.error.renameInvalid', {
+      errorMessage.value = deps.message('iconLibrary.error.renameInvalid', {
         max: ICON_LIBRARY_NAME_MAX_LENGTH,
       });
       return false;
@@ -158,7 +157,7 @@ export function useIconLibraryCollection(deps: IconLibraryCollectionDeps) {
         items.value = items.value.map(item => (item.id === id ? result.item : item));
         return true;
       }
-      actionError.value = resolveIconLibraryFailureMessage(result, {
+      errorMessage.value = resolveIconLibraryFailureMessage(result, {
         message: deps.message,
         formatBytes: deps.formatBytes,
         locale: deps.getLocale?.(),
@@ -166,13 +165,13 @@ export function useIconLibraryCollection(deps: IconLibraryCollectionDeps) {
       return false;
     } catch (error: unknown) {
       console.warn('[icon-library] 重命名图标失败', error);
-      actionError.value = deps.message('iconLibrary.error.actionFailed');
+      errorMessage.value = deps.message('iconLibrary.error.actionFailed');
       return false;
     }
   }
 
   async function removeIcon(id: string): Promise<boolean> {
-    actionError.value = '';
+    errorMessage.value = '';
     try {
       const result = await client.remove({ id });
       if (result.status === 'ok') {
@@ -180,7 +179,7 @@ export function useIconLibraryCollection(deps: IconLibraryCollectionDeps) {
         items.value = items.value.filter(item => item.id !== id);
         return true;
       }
-      actionError.value = resolveIconLibraryFailureMessage(result, {
+      errorMessage.value = resolveIconLibraryFailureMessage(result, {
         message: deps.message,
         formatBytes: deps.formatBytes,
         locale: deps.getLocale?.(),
@@ -188,14 +187,13 @@ export function useIconLibraryCollection(deps: IconLibraryCollectionDeps) {
       return false;
     } catch (error: unknown) {
       console.warn('[icon-library] 移除图标失败', error);
-      actionError.value = deps.message('iconLibrary.error.actionFailed');
+      errorMessage.value = deps.message('iconLibrary.error.actionFailed');
       return false;
     }
   }
 
-  function clearErrors(): void {
-    importError.value = '';
-    actionError.value = '';
+  function clearError(): void {
+    errorMessage.value = '';
   }
 
   function start(): void {
@@ -222,13 +220,12 @@ export function useIconLibraryCollection(deps: IconLibraryCollectionDeps) {
     loading,
     loaded,
     importing,
-    importError,
-    actionError,
+    errorMessage,
     refresh,
     importFiles,
     renameIcon,
     removeIcon,
-    clearErrors,
+    clearError,
     start,
     dispose,
   };
