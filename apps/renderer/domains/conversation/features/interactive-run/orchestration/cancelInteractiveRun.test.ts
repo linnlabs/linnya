@@ -264,7 +264,10 @@ describe('cancelInteractiveRun', () => {
     });
   });
 
-  it('终态事件先到、对话已开始下一次运行时，迟到的取消响应不断开新的连接', async () => {
+  it.each([
+    ['成功', () => createCancellationResponse({ outcome: 'cancelled', terminal_status: 'cancelled' })],
+    ['失败', () => new Response(null, { status: 503 })],
+  ])('终态事件先到、对话已开始下一次运行时，迟到的%s响应不影响新的运行', async (_kind, createResponse) => {
     const store = useInteractiveRunStore();
     store.beginStart('conversation-1', new AbortController());
     store.synchronizeSnapshot('conversation-1', {
@@ -282,10 +285,12 @@ describe('cancelInteractiveRun', () => {
     });
     const next = new AbortController();
     store.beginStart('conversation-1', next);
-    respond(createCancellationResponse({ outcome: 'cancelled', terminal_status: 'cancelled' }));
+    respond(createResponse());
 
     await expect(cancelling).resolves.toBe(true);
     expect(next.signal.aborted).toBe(false);
-    expect(store.snapshotFor('conversation-1')?.status).toBe('starting');
+    expect(store.snapshotFor('conversation-1')).toMatchObject({ status: 'starting' });
+    expect(store.snapshotFor('conversation-1')?.error).toBeUndefined();
+    expect(apiFetchMock).toHaveBeenCalledOnce();
   });
 });

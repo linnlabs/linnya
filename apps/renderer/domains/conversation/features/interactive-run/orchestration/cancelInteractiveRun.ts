@@ -51,6 +51,8 @@ async function settleRunCancellation(
   const store = useInteractiveRunStore();
   const reconcileSettledView = deps.reconcileSettledView ?? reconcileTerminalConversationView;
   const generation = store.transportGenerationFor(conversationId);
+  // 终态事件可能比命令响应先到，对话随即开始了下一次运行；迟到的响应不论成败，都不能再改动那一次。
+  const isSuperseded = (): boolean => store.transportGenerationFor(conversationId) !== generation;
   store.beginCancelling(conversationId);
   const settlement = await (async () => {
     try {
@@ -59,13 +61,12 @@ async function settleRunCancellation(
         reason: deps.reason ?? 'user_cancelled',
       });
     } catch (error) {
+      if (isSuperseded()) return null;
       await reconcileInteractiveRunCommandFailure(conversationId, error, 'cancel');
       throw error;
     }
   })();
-
-  // 终态事件可能比命令响应先到，对话随即开始了下一次运行；迟到的响应不能断开那一次的连接。
-  if (store.transportGenerationFor(conversationId) !== generation) return true;
+  if (!settlement || isSuperseded()) return true;
 
   // Host 返回的是竞争后的持久终态，不是“按钮点击意图”。先按事实终止旧 reader，再读取
   // durable tail；否则自然完成恰好赢过 cancel 时，Renderer 会虚构一个 cancelled 状态。
