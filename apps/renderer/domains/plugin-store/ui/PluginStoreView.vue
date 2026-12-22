@@ -2,10 +2,10 @@
   <main class="plugin-store-view">
     <div class="plugin-store-inner">
       <div v-if="selectedPluginId" class="plugin-store-detail-nav">
-        <button class="plugin-store-back-button" type="button" @click="closePluginDetail">
-          <ChevronIcon class="plugin-store-back-icon" direction="left" />
-          <span>{{ pluginStoreMessage('pluginStore.back') }}</span>
-        </button>
+        <LinkButton class="plugin-store-back-button" tone="muted" @click="closePluginDetail">
+          <template #icon><ChevronIcon class="plugin-store-back-icon" direction="left" /></template>
+          {{ pluginStoreMessage('pluginStore.back') }}
+        </LinkButton>
       </div>
 
       <PageSectionHeader
@@ -94,14 +94,14 @@
 
       <section v-else-if="!hasVisibleStoreItems" class="plugin-store-empty-state">
         <p class="plugin-store-empty-title">{{ visibleStoreEmptyTitle }}</p>
-        <button
+        <LinkButton
           v-if="activeStoreTab === 'installed'"
           class="plugin-store-empty-action"
-          type="button"
+          tone="muted"
           @click="setActiveStoreTab('market')"
         >
           {{ pluginStoreMessage('pluginStore.empty.installFromMarket') }}
-        </button>
+        </LinkButton>
       </section>
 
       <section v-else class="plugin-store-list" :aria-label="pluginStoreMessage('pluginStore.list.ariaLabel')">
@@ -133,7 +133,7 @@ import { storeToRefs } from 'pinia';
 import { computed, onBeforeUnmount, onMounted, ref, type Component } from 'vue';
 import type { PluginId } from '@app/schemas';
 import { AppsIcon, ChevronIcon } from '@linnya/renderer-ui/icons';
-import { PageSectionHeader, SegmentedTabs, Skeleton, SkeletonBlock } from '@linnya/renderer-ui';
+import { LinkButton, PageSectionHeader, SegmentedTabs, Skeleton, SkeletonBlock } from '@linnya/renderer-ui';
 import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
 import { useDocumentTypes } from '@/app/plugins/composables';
 import { resolvePluginRuntimeUserErrorMessage } from '../functions/pluginRuntimeErrorPresentation';

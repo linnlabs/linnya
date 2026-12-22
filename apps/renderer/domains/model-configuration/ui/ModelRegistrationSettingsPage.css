@@ -31,8 +31,7 @@
   background-color: var(--color-bg-hover);
 }
 
-.model-registration-settings-page .model-registration-quick-option:focus-visible,
-.model-registration-settings-page .model-registration-back-button:focus-visible {
+.model-registration-settings-page .model-registration-quick-option:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
@@ -72,17 +71,9 @@
 }
 
 .model-registration-settings-page .model-registration-back-button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
   margin-bottom: var(--space-4);
-  padding: 0;
-  color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
   line-height: var(--line-height-normal);
-  cursor: pointer;
-  background: transparent;
-  border: 0;
 }
 
 .model-registration-settings-page .model-registration-back-icon {

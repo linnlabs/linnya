@@ -1,10 +1,10 @@
 <!-- 一个任务的设置与运行记录。操作结果都以 App Server 返回的任务为准写回 store。 -->
 <template>
   <div class="scheduled-task-detail" data-testid="scheduled-task-detail">
-    <button type="button" class="scheduled-task-detail__back" data-testid="scheduled-task-back" @click="emit('back')">
-      <ChevronIcon direction="left" class="scheduled-task-detail__back-icon" />
+    <LinkButton class="scheduled-task-detail__back" tone="muted" data-testid="scheduled-task-back" @click="emit('back')">
+      <template #icon><ChevronIcon direction="left" class="scheduled-task-detail__back-icon" /></template>
       {{ scheduledTaskMessage('scheduledTasks.title') }}
-    </button>
+    </LinkButton>
 
     <header class="scheduled-task-detail__header">
       <div class="scheduled-task-detail__heading">
@@ -63,7 +63,7 @@
 import { computed, ref } from 'vue';
 import { useHistoryTime } from '@app/localization';
 import { describeSchedule, type ScheduledTask } from '@app/schemas/scheduled-tasks';
-import { BaseButton, Switch } from '@linnya/renderer-ui';
+import { BaseButton, LinkButton, Switch } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { useSettingsLocalization } from '@/domains/settings/public';
 import { PERMISSION_LEVEL_LABEL_KEYS } from '../functions/permissionLevelMessages';

@@ -109,7 +109,7 @@
   white-space: nowrap;
 }
 
-.app-header-right .breadcrumb-segment {
+.app-header-right span.breadcrumb-segment {
   display: inline-block;
   min-width: 0;
   max-width: 100%;
@@ -119,25 +119,8 @@
 }
 
 .app-header-right .breadcrumb-segment--parent-action {
-  border: 0;
-  padding: 0;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
   /* Header 根节点是 Electron 原生拖拽区；只有真实交互段退出拖拽，剩余标题仍可拖动窗口。 */
   -webkit-app-region: no-drag;
-}
-
-.app-header-right .breadcrumb-segment--parent-action:hover {
-  color: var(--color-text-primary);
-}
-
-.app-header-right .breadcrumb-segment--parent-action:focus-visible {
-  border-radius: var(--radius-sm);
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
 }
 
 .app-header-right .breadcrumb-separator {

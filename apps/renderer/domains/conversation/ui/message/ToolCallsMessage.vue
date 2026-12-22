@@ -146,15 +146,16 @@
             <ExecutionProgressText class="tool-card__title-prefix" :active="activity.isExecuting">
               {{ registryTitleDocumentLink.prefixText }}
             </ExecutionProgressText>
-            <button
-              type="button"
+            <LinkButton
               class="tool-card__title-link"
+              tone="accent"
+              underline="hover"
               @click.stop="handleRegistryTitleDocumentClick(registryTitleDocumentLink)"
             >
               <ExecutionProgressText :active="activity.isExecuting">
                 {{ registryTitleDocumentLink.text }}
               </ExecutionProgressText>
-            </button>
+            </LinkButton>
           </span>
           <component
             v-else-if="registryConfig.titleComponent"
@@ -256,6 +257,7 @@ import { createToolCardCollapseState, useToolCardCollapseEffects } from './toolC
 import ToolErrorCard from './toolCallsMessage/ToolErrorCard.vue';
 import ToolCancelledCard from './toolCallsMessage/ToolCancelledCard.vue';
 import { resolveCancelledToolTitle } from './toolCallsMessage/resolveCancelledToolTitle';
+import { LinkButton } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { projectToolErrorMessage } from './toolCallsMessage/toolMessageMeta.ts';
 import { useRegisteredRendererToolRefreshTriggers } from '@plugin/renderer/toolRefreshPort';

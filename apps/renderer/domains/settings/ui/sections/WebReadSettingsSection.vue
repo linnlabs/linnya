@@ -43,15 +43,16 @@
           ? settingsMessage('settings.webRead.apiKey.availablePlaceholder')
           : settingsMessage('settings.webRead.apiKey.placeholder')"
       />
-      <button
+      <LinkButton
         v-if="apiKeyUrl"
-        type="button"
         class="settings-external-link"
+        tone="accent"
+        underline="hover"
         @click="openApiKeyPage"
       >
-        <LinkIcon class="settings-external-link-icon" />
-        <span>{{ settingsMessage('settings.webRead.apiKey.obtain') }}: {{ apiKeyDisplayUrl }}</span>
-      </button>
+        <template #icon><LinkIcon class="settings-external-link-icon" /></template>
+        {{ settingsMessage('settings.webRead.apiKey.obtain') }}: {{ apiKeyDisplayUrl }}
+      </LinkButton>
     </SettingsRow>
 
     <SettingsActions
@@ -81,7 +82,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue';
 import { LinkIcon } from '@linnya/renderer-ui/icons';
-import { SecretInput, Switch } from '@linnya/renderer-ui';
+import { LinkButton, SecretInput, Switch } from '@linnya/renderer-ui';
 import { openExternalUrl } from '@/shared/utils/openExternalUrl';
 import type { SettingsChoiceOption, SettingsFeedbackKind } from '../../definitions/settingsKit';
 import { WEB_READ_READER_PRESENTATIONS } from '../../definitions/webReadSettings';

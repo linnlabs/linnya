@@ -18,33 +18,13 @@
 }
 
 .plugin-store-back-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--space-1);
-  width: auto;
-  padding: 0;
-  border: 0;
-  color: var(--color-text-tertiary);
-  background: transparent;
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-medium);
   line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--duration-medium) var(--ease-standard),
-    border-color var(--duration-medium) var(--ease-standard),
-    box-shadow var(--duration-medium) var(--ease-standard),
-    color var(--duration-medium) var(--ease-standard);
 }
 
 .plugin-store-detail-nav {
   width: 100%;
-}
-
-.plugin-store-back-button:hover {
-  color: var(--color-text-primary);
 }
 
 .plugin-store-back-icon {
@@ -153,24 +133,8 @@
 }
 
 .plugin-store-empty-action {
-  padding: 0;
-  border: 0;
-  color: var(--color-text-tertiary);
-  background: transparent;
-  font: inherit;
   font-size: var(--font-size-body);
   line-height: var(--line-height-normal);
-  cursor: pointer;
-  transition: color var(--duration-medium) var(--ease-standard);
-}
-
-.plugin-store-empty-action:hover {
-  color: var(--color-text-primary);
-}
-
-.plugin-store-empty-action:focus-visible {
-  outline: 1px solid var(--color-border-focus);
-  outline-offset: 3px;
 }
 
 .plugin-store-list {
@@ -550,22 +514,8 @@
 }
 
 .plugin-store-release-toggle {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: 3px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-text-tertiary);
-  cursor: pointer;
-  font: inherit;
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
-}
-
-.plugin-store-release-toggle:hover {
-  color: var(--color-text-secondary);
 }
 
 .plugin-store-release-toggle-icon {

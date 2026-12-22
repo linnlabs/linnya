@@ -13,9 +13,9 @@
   >
     <template #empty>
       <div v-if="bodyState === 'error'" class="subrun-card__body-state">
-        <button class="subrun-card__retry" type="button" @click.stop="handleExpanded">
+        <LinkButton tone="secondary" @click.stop="handleExpanded">
           {{ conversationMessage('conversation.tool.subrunTrace.retry') }}
-        </button>
+        </LinkButton>
       </div>
     </template>
   </UiCardGroup>
@@ -23,6 +23,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { LinkButton } from '@linnya/renderer-ui';
 import { useToolExecutionActivity, provideSubrunExecutionActivity } from '../../../shared/execution-presentation';
 import type { ConversationMessageId } from '@app/schemas';
 
