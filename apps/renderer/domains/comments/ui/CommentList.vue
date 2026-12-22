@@ -1,6 +1,12 @@
 <!-- 右侧评论列表面板：未解决 / 已解决双页签、引用定位、内容已删除置底、批量解决 Agent 已回复。 -->
 <template>
-  <aside class="comment-list" :aria-label="message('comments.list.title')">
+  <aside
+    ref="rootRef"
+    tabindex="-1"
+    class="comment-list"
+    :aria-label="message('comments.list.title')"
+    @keydown.esc="handleEscape"
+  >
     <header class="comment-list__header">
       <h3 class="comment-list__title">{{ message('comments.list.title') }}</h3>
       <slot name="header-actions" />
@@ -8,7 +14,7 @@
         v-if="showClose"
         size="sm"
         :label="message('comments.action.close')"
-        @click="emit('close')"
+        @click="emit('close', 'button')"
       >
         <CloseIcon />
       </IconButton>
@@ -23,7 +29,7 @@
       />
     </div>
 
-    <div class="comment-list__body">
+    <div ref="bodyRef" class="comment-list__body">
       <p v-if="currentThreads.length === 0" class="comment-list__empty">
         {{ emptyText }}
       </p>
@@ -68,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import type { DocumentCommentThread } from '@app/schemas';
 import { BaseButton, IconButton, SegmentedTabs } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
@@ -107,7 +113,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   reveal: [threadId: string];
-  close: [];
+  close: [source?: 'button' | 'escape'];
   reply: [payload: CommentReplySubmitEvent];
   edit: [payload: CommentEditSubmitEvent];
   delete: [payload: CommentDeleteEvent];
@@ -117,6 +123,9 @@ const emit = defineEmits<{
 }>();
 
 const { message } = useCommentsMessages();
+const rootRef = ref<HTMLElement | null>(null);
+const bodyRef = ref<HTMLElement | null>(null);
+
 const partitioned = computed(() => partitionCommentThreads(props.threads));
 const currentThreads = computed(() =>
   tab.value === 'unresolved' ? partitioned.value.unresolved : partitioned.value.resolved,
@@ -158,9 +167,51 @@ const batchResolveButtonText = computed(() => {
   );
 });
 
+// 选中讨论变化时切到它所在页签，并确保条目进入可视区域（已在视口内时 block: 'nearest' 不动）。
+watch(
+  activeThreadId,
+  async nextId => {
+    if (nextId === null) return;
+    const thread = props.threads.find(item => item.id === nextId);
+    if (!thread) return;
+    const targetTab: CommentListTab = thread.resolvedAt === null ? 'unresolved' : 'resolved';
+    if (tab.value !== targetTab) {
+      tab.value = targetTab;
+    }
+    await nextTick();
+    if (activeThreadId.value !== nextId) return;
+    const container = bodyRef.value;
+    if (!container) return;
+    for (const child of container.children) {
+      if (child instanceof HTMLElement && child.dataset.threadId === nextId) {
+        child.scrollIntoView?.({ block: 'nearest' });
+        return;
+      }
+    }
+  },
+  { flush: 'post', immediate: true },
+);
+
 function openThread(thread: DocumentCommentThread): void {
   activeThreadId.value = thread.id;
   // 内容已删除时没有地方可去，只展开看讨论。
   if (thread.anchor !== 'deleted') emit('reveal', thread.id);
 }
+
+function handleEscape(event: KeyboardEvent): void {
+  if (event.isComposing || event.keyCode === 229) return;
+  // 有展开的评论时由该条讨论接管 Esc，仅在全部收起时关闭整个列表。
+  if (activeThreadId.value !== null) return;
+  event.preventDefault();
+  event.stopPropagation();
+  emit('close', 'escape');
+}
+
+function focusPanel(): void {
+  rootRef.value?.focus({ preventScroll: true });
+}
+
+defineExpose({
+  focusPanel,
+});
 </script>

@@ -70,7 +70,7 @@
 | 操作 | 评论怎么办 |
 | --- | --- |
 | 恢复历史版本 | 不动评论，按原文重新定位。评论不是内容的一部分，不能因为看旧稿而丢掉后来写的 |
-| 复制文档、复制其中一部分 | 不带评论。Markdown 在 Linnya 内部粘贴段落时例外，原样带上并换新编号：剪切再粘贴是搬动内容，评论要跟着走 |
+| 复制文档、复制其中一部分 | 不带评论。Markdown 在 Linnya 内部粘贴段落时例外，原样带上：本文档里剪切再粘贴是搬动，编号不变；复制出来的和从别的文档粘贴来的是副本，换新编号 |
 | 移动 | 跟着走 |
 | 导出 | Markdown 带；Word、PDF、PPTX 不带 |
 
@@ -97,7 +97,7 @@ Markdown 的评论在正文里，沿用正文更新事件，转存和取回也�
 
 - `definitions/commentStore.ts`：存放处接口。共用评论表与 Markdown 正文各实现一份，操作编排分不出差别。
 - `functions/commentPermissions.ts`：谁能做什么，只在这一处。
-- `functions/arrangeCommentThreads.ts`：对照现在的内容算状态、排先后。
+- `functions/arrangeCommentThreads.ts`：对照现在的内容算状态。排先后的规则在 `document-comments.ts`，与编辑器共用。
 - `functions/resolveCommentQuoteText.ts`：在部分文字里按原文找唯一一处并记成定位；找不到或出现多次交给调用方说明。
 - `orchestration/createDocumentCommentOperations.ts`：`list`、`apply`，和只读的 `locate`（把部分编号与原文文字换成新增评论要的位置，命令行用）。权限、编号和“有没有实际变化”在这里判断；失败只给合同里的失败码，说明文字由各入口自己写。
 - 命令行入口见 [Core CLI 评论](../../app-hosts/linnya/application/core-cli/README.md#评论)。

@@ -1,9 +1,12 @@
 .document-pane {
+  /* 与 functions/documentCommentsLayout.ts 中的 DOCUMENT_COMMENTS_PANEL_WIDTH 保持一致。 */
+  --document-comments-panel-width: 344px;
+
   position: relative;
   height: 100%;
   min-height: 0;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   background: var(--color-bg-default);
   color: var(--color-text-primary);
   overflow: hidden;
@@ -25,6 +28,8 @@
 
   position: relative;
   flex: 1;
+  min-width: 0;
+  height: 100%;
   min-height: 0;
   overflow: hidden;
 }
@@ -53,4 +58,63 @@
   position: static;
   right: auto;
   bottom: auto;
+}
+
+/* 右侧评论列表列：并排时固定宽度，正文一次排到位不做逐帧宽度过渡。 */
+.document-pane__comments {
+  flex: 0 0 var(--document-comments-panel-width);
+  width: var(--document-comments-panel-width);
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.document-pane__comments .comment-list {
+  width: 100%;
+}
+
+/* 窗格偏窄（并排后正文不足 480px）时改为浮层盖在正文右侧，不挤压正文。 */
+.document-pane__comments--overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--linnya-ui-layer-floating-panel);
+  width: min(var(--document-comments-panel-width), 100%);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-floating-panel);
+}
+
+.document-pane__comments--overlay .comment-list {
+  border-left: 0;
+}
+
+/* 仅动画合成器属性（transform / opacity），减少动态效果时由时长 token 自动归零。 */
+.document-comments-panel-enter-active {
+  transition:
+    transform var(--duration-medium) var(--ease-enter),
+    opacity var(--duration-medium) var(--ease-enter);
+}
+
+/* 关闭离场期间立即脱离文档流，让正文区第一帧就恢复满宽，同时列表原地淡出滑走。 */
+.document-comments-panel-leave-active {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--linnya-ui-layer-floating-panel);
+  pointer-events: none;
+  transition:
+    transform var(--duration-short) var(--ease-exit),
+    opacity var(--duration-short) var(--ease-exit);
+}
+
+.document-comments-panel-enter-from,
+.document-comments-panel-leave-to {
+  opacity: 0;
+  transform: translateX(16px);
+}
+
+.comment-display-menu__portal {
+  min-width: 144px;
 }

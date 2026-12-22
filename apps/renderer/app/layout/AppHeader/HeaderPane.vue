@@ -48,6 +48,7 @@
         </IconButton>
       </HoverTooltip>
     </div>
+    <HeaderCommentsButton v-if="showComments" />
     <HoverTooltip
       v-if="showDocumentMenu"
       :text="layoutMessage('layout.header.moreMenu')"
@@ -75,6 +76,7 @@ import { ChevronIcon, MoreIcon, TimelineIcon } from '@linnya/renderer-ui/icons';
 import { useConversationLocalization } from '@/domains/conversation/ui/useConversationLocalization';
 import { useLayoutLocalization } from '../composables/useLayoutLocalization';
 import DocumentTabStrip from './DocumentTabStrip.vue';
+import HeaderCommentsButton from './HeaderCommentsButton.vue';
 import HeaderHistoryButtons from './HeaderHistoryButtons.vue';
 
 defineProps<{
@@ -82,6 +84,7 @@ defineProps<{
   /** 整页上返回按钮的名称；工作区里不传。 */
   returnLabel?: string | null;
   documentProjectId: string | null;
+  showComments?: boolean;
   breadcrumbs: readonly string[];
   canReturnToParent: boolean;
   isConversation: boolean;

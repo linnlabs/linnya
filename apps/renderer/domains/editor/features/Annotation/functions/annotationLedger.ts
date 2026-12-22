@@ -1,0 +1,78 @@
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { EditorState, Transaction } from '@tiptap/pm/state'
+import type { MarkdownAnnotation } from '@app/schemas'
+import { findChangedRoots, isHistoryTransaction, readRootId } from './annotationAnchors'
+import { readRootAnnotations } from './annotationDocumentState'
+
+interface LedgerEntry {
+  readonly blockId: string
+  readonly annotation: MarkdownAnnotation
+  /** 评论自己被删掉了；随段落一起消失的不算，段落回来时它也要回来。 */
+  readonly removed: boolean
+}
+
+/** 每条批注最新的样子和所在的段落。 */
+export type AnnotationLedger = ReadonlyMap<string, LedgerEntry>
+
+export function createAnnotationLedger(doc: ProseMirrorNode): AnnotationLedger {
+  const ledger = new Map<string, LedgerEntry>()
+  doc.forEach(root => {
+    const blockId = readRootId(root)
+    if (blockId === null) return
+    for (const annotation of readRootAnnotations(root)) ledger.set(annotation.id, { blockId, annotation, removed: false })
+  })
+  return ledger
+}
+
+export function updateAnnotationLedger(
+  ledger: AnnotationLedger, transaction: Transaction, before: ProseMirrorNode,
+): AnnotationLedger {
+  const changed = findChangedRoots(before, transaction.doc)
+  if (![...changed.before, ...changed.after].some(root => readRootAnnotations(root.node).length > 0)) return ledger
+  const history = isHistoryTransaction(transaction)
+  const next = new Map(ledger)
+  const present = new Set<string>()
+  const remaining = new Set<string>()
+  for (const root of changed.after) {
+    const blockId = readRootId(root.node)
+    if (blockId === null) continue
+    remaining.add(blockId)
+    for (const annotation of readRootAnnotations(root.node)) {
+      present.add(annotation.id)
+      const known = next.get(annotation.id)
+      // 撤销写回来的是旧的评论内容，只取它的位置。
+      if (history && known) next.set(annotation.id, { ...known, blockId })
+      else next.set(annotation.id, { blockId, annotation, removed: false })
+    }
+  }
+  if (history) return next
+  for (const root of changed.before) {
+    const blockId = readRootId(root.node)
+    if (blockId === null || !remaining.has(blockId)) continue
+    for (const annotation of readRootAnnotations(root.node)) {
+      if (!present.has(annotation.id)) next.set(annotation.id, { blockId, annotation, removed: true })
+    }
+  }
+  return next
+}
+
+/**
+ * 撤销、重做只该动正文。评论存在段落属性上，撤销拆合段或整段删除会把当时的整项属性写回来，
+ * 这里按最新的样子改回：后来写的评论和回复补上，已经删掉的不复活。
+ */
+export function settleAnnotationsAfterHistory(state: EditorState, ledger: AnnotationLedger): Transaction | null {
+  const missing = new Map([...ledger].filter(([, entry]) => !entry.removed))
+  state.doc.forEach(root => { for (const annotation of readRootAnnotations(root)) missing.delete(annotation.id) })
+  const transaction = state.tr
+  state.doc.forEach((root, position) => {
+    const blockId = readRootId(root)
+    const stored = readRootAnnotations(root)
+    const settled = stored.filter(annotation => !ledger.get(annotation.id)?.removed)
+      .map(annotation => ledger.get(annotation.id)?.annotation ?? annotation)
+    for (const entry of missing.values()) if (entry.blockId === blockId) settled.push(entry.annotation)
+    if (JSON.stringify(settled) !== JSON.stringify(stored)) {
+      transaction.setNodeAttribute(position, 'annotations', settled)
+    }
+  })
+  return transaction.docChanged ? transaction : null
+}

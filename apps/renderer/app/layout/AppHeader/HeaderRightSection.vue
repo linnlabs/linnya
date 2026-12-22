@@ -10,6 +10,7 @@
         side="main"
         :return-label="workspaceReturnLabel"
         :document-project-id="isDocumentInMainPane ? activeDocumentProjectId : null"
+        :show-comments="isDocumentInMainPane"
         :breadcrumbs="isConversationInMainPane ? conversationBreadcrumbSegments : []"
         :can-return-to-parent="subrunDetailScope !== null"
         :is-conversation="isConversationInMainPane"
@@ -59,6 +60,7 @@
           ref="rightHeaderPane"
           side="right"
           :document-project-id="isDocumentAssignedToRightPane ? activeDocumentProjectId : null"
+          :show-comments="isDocumentAssignedToRightPane"
           :breadcrumbs="isConversationAssignedToRightPane ? conversationBreadcrumbSegments : []"
           :can-return-to-parent="subrunDetailScope !== null"
           :is-conversation="isConversationAssignedToRightPane"
@@ -560,8 +562,6 @@ const handleToggleWorkspaceRightPane = () => {
 };
 
 // ==================== 文档级“更多”菜单状态 ====================
-
-// 是否显示文档菜单
 const showDocMenu = ref(false);
 // “阅读排版”浮层：从文档菜单打开，挂在同一个“更多”按钮下。
 const showReadingTypography = ref(false);

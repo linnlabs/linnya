@@ -1,9 +1,9 @@
-import { excerptDocumentCommentText } from '@app/schemas';
+import { excerptDocumentCommentText, toCommentThread } from '@app/schemas';
 import { readBlockText } from '@linnya/markdown-document-core/block-text';
 import type { DocumentCommentTable } from 'src/domains/comments';
 import { applyMarkdownAnnotationMutations } from '../../annotations/functions/applyMarkdownAnnotationMutations';
 import { importMarkdownToDocJsonSync, type MarkdownDocJson, type ProseMirrorJsonNode } from '../../normalization/runtime';
-import { collectMarkdownAnnotations, toCommentThread } from '../functions/markdownAnnotationThreads';
+import { collectMarkdownAnnotations } from '../functions/collectMarkdownAnnotations';
 import { addKeptComments, toMarkdownAnnotation } from '../functions/writeMarkdownAnnotation';
 
 const readBlockIds = (document: MarkdownDocJson) => new Set(document.content.map(root => root.attrs?.id));

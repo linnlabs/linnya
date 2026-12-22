@@ -1,6 +1,12 @@
 import { toReadModelAgentId } from './conversation/selected-agent';
-import type { DocumentCommentAuthor } from './document-comments';
-import type { MarkdownAnnotationMeta, MarkdownAnnotationReply } from './markdown-annotation';
+import { excerptDocumentCommentText } from './document-comment-quote';
+import type {
+  DocumentCommentAuthor,
+  DocumentCommentLabel,
+  DocumentCommentReply,
+  DocumentCommentThread,
+} from './document-comments';
+import type { MarkdownAnnotation, MarkdownAnnotationMeta, MarkdownAnnotationReply } from './markdown-annotation';
 
 /** 用户写的批注在文件里的名字。界面按 `meta` 认出是用户，不显示它。 */
 const USER_ANNOTATION_AUTHOR = 'User';
@@ -50,5 +56,43 @@ export function writeMarkdownAnnotationAuthor(
   return {
     author: author.name,
     meta: { source: 'agent', ...(author.agentId === null ? {} : { agentId: author.agentId }), ...conversation },
+  };
+}
+
+/** 正文里的一条批注，和它挂着的那一块。 */
+export interface PlacedMarkdownAnnotation {
+  readonly blockId: string;
+  readonly label: DocumentCommentLabel;
+  readonly annotation: MarkdownAnnotation;
+}
+
+export function toCommentReply(reply: MarkdownAnnotationReply): DocumentCommentReply {
+  return {
+    id: reply.id,
+    author: readMarkdownAnnotationAuthor(reply),
+    body: reply.content,
+    createdAt: Date.parse(reply.createdAt),
+  };
+}
+
+/**
+ * 批注换算成一条讨论，编辑器和后端共用。现在指不指得到原文由调用方按各自手里的正文判断。
+ * 批注没有另存名称和摘录：整段批注的摘录用这一段现在开头的文字，由列出时给。
+ */
+export function toCommentThread(
+  { blockId, label, annotation }: PlacedMarkdownAnnotation,
+  blockExcerpt: string | null = null,
+): Omit<DocumentCommentThread, 'anchor'> {
+  const quote = annotation.quote ?? null;
+  return {
+    id: annotation.id,
+    author: readMarkdownAnnotationAuthor(annotation),
+    body: annotation.content,
+    createdAt: Date.parse(annotation.createdAt),
+    target: { part: blockId, quote, label, excerpt: quote ? excerptDocumentCommentText(quote.text) : blockExcerpt },
+    resolvedAt: annotation.state === 'resolved'
+      ? Date.parse(annotation.resolvedAt ?? annotation.updatedAt)
+      : null,
+    replies: annotation.replies.map(toCommentReply),
   };
 }

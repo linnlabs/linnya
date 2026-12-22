@@ -88,6 +88,22 @@ export type DocumentCommentAnchor = z.infer<typeof DocumentCommentAnchorSchema>;
 export type DocumentCommentReply = z.infer<typeof DocumentCommentReplySchema>;
 export type DocumentCommentThread = z.infer<typeof DocumentCommentThreadSchema>;
 
+/** 一条讨论在内容里的位置：第几部分、部分里从哪个字开始。 */
+export interface PlacedCommentThread {
+  readonly thread: DocumentCommentThread;
+  readonly order: number;
+  readonly start: number;
+}
+
+/** 按内容先后排列；同一处的按写的先后，内容已删除的在最后。列表、内容旁的卡片和命令行共用这一个顺序。 */
+export function sortPlacedCommentThreads(placed: readonly PlacedCommentThread[]): DocumentCommentThread[] {
+  const deletedLast = (value: PlacedCommentThread) => value.thread.anchor === 'deleted' ? 1 : 0;
+  return [...placed].sort((left, right) => deletedLast(left) - deletedLast(right)
+    || left.order - right.order
+    || left.start - right.start
+    || left.thread.createdAt - right.thread.createdAt).map(value => value.thread);
+}
+
 /**
  * 对评论的一次操作。`commentId` 可以是第一条评论，也可以是回复；新评论的编号由发起方生成，界面不用等回应就能显示。
  * 删除第一条评论等于删除整条讨论。

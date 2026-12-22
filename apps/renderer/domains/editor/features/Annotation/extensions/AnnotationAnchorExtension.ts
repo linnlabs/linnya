@@ -6,9 +6,16 @@ import type { AnnotationAnchors, AnnotationDraftAnchor } from '../definitions/an
 import {
   createAnnotationAnchors,
   forgetDraftAnchor,
+  isHistoryTransaction,
   trackDraftAnchor,
   updateAnnotationAnchors,
 } from '../functions/annotationAnchors'
+import {
+  createAnnotationLedger,
+  settleAnnotationsAfterHistory,
+  updateAnnotationLedger,
+  type AnnotationLedger,
+} from '../functions/annotationLedger'
 import { captureDisplayedQuote } from '../functions/annotationQuote'
 import { moveAnnotationsWithText } from '../functions/moveAnnotationsWithText'
 import { createAnnotationMarkPlugin } from './annotationMarkPlugin'
@@ -19,11 +26,18 @@ type AnchorCommand =
 
 const annotationAnchorKey = new PluginKey<AnnotationAnchors>('annotationAnchor')
 
+const annotationLedgerKey = new PluginKey<AnnotationLedger>('annotationLedger')
+
 const NO_ANCHORS: AnnotationAnchors = new Map()
 
 /** 每条带原文的批注现在对应哪几个字；编辑器没有装这个扩展时（例如只读预览）为空。 */
 export function readAnnotationAnchors(state: EditorState): AnnotationAnchors {
   return annotationAnchorKey.getState(state) ?? NO_ANCHORS
+}
+
+/** 这份文档打开以来有没有过这条批注；随段落剪走的仍然算有过。 */
+export function hasSeenAnnotation(state: EditorState, id: string): boolean {
+  return annotationLedgerKey.getState(state)?.has(id) ?? false
 }
 
 /** 按现在的正文重新记下这条批注说的字；原文已经找不到时返回登记时的那份。 */
@@ -56,13 +70,27 @@ function isUserEdit(transaction: Transaction): boolean {
  * 跟踪每条批注说的那几个字现在在哪里。
  *
  * 打开时按存着的原文找回，之后随每次编辑映射，不写文档；保存前才由文档会话把变了的原文写回去。
- * 正文上的标记读这里的位置，所以两个插件放在一起，跟踪在前。
+ * 正文上的标记读这里的位置，所以放在一起，跟踪在前。
+ * 撤销、重做之后先把评论改回最新的样子，再按文字搬到所在的段落，所以记账的插件排在最前。
  */
 export const AnnotationAnchorExtension = Extension.create({
   name: 'annotationAnchor',
 
   addProseMirrorPlugins() {
     return [
+      new Plugin<AnnotationLedger>({
+        key: annotationLedgerKey,
+        state: {
+          init: (_config, state) => createAnnotationLedger(state.doc),
+          apply: (transaction, ledger, oldState) => (
+            transaction.docChanged ? updateAnnotationLedger(ledger, transaction, oldState.doc) : ledger
+          ),
+        },
+        appendTransaction: (transactions, _oldState, newState) => {
+          const ledger = annotationLedgerKey.getState(newState)
+          return ledger && transactions.some(isHistoryTransaction) ? settleAnnotationsAfterHistory(newState, ledger) : null
+        },
+      }),
       new Plugin<AnnotationAnchors>({
         key: annotationAnchorKey,
         state: {
