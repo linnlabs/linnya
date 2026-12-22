@@ -60,7 +60,7 @@ function registry(model: LanguageModelV4): AiSdkLanguageModelRegistry {
   return {
     entries: [],
     resolveModelReasoning: () => undefined,
-    languageModel: () => model,
+    languageModel: async () => model,
   };
 }
 

@@ -13,7 +13,7 @@ import {
   validateRerankingResult,
 } from 'src/domains/model-inference';
 import { classifyAiSdkFailure } from '@linnlabs/linnkit-provider-ai-sdk';
-import { rerankWithAiSdk } from '../capabilities/ai-sdk/orchestration/rerankWithAiSdk';
+import type { rerankWithAiSdk } from '../capabilities/ai-sdk/orchestration/rerankWithAiSdk';
 
 export interface RerankingModelCatalog {
   initialize(): Promise<void>;
@@ -31,7 +31,10 @@ export function createRerankingPort(
   dependencies: CreateRerankingPortDependencies = {}
 ): RerankingPort {
   const catalog = dependencies.catalog ?? defaultCatalog;
-  const invoke = dependencies.invoke ?? rerankWithAiSdk;
+  const invoke: typeof rerankWithAiSdk = dependencies.invoke ?? (async (route, request) => {
+    const { rerankWithAiSdk } = await import('../capabilities/ai-sdk/orchestration/rerankWithAiSdk');
+    return rerankWithAiSdk(route, request);
+  });
   const outboundDiagnostics = dependencies.outbound_diagnostics ?? defaultProviderOutboundDiagnostics;
   return {
     async rerank(request) {

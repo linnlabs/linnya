@@ -11,7 +11,7 @@ import {
   defaultProviderOutboundDiagnostics,
   type ProviderOutboundDiagnosticsPort,
 } from 'src/domains/provider-diagnostics/features/provider-outbound';
-import { embedWithAiSdk } from '../capabilities/ai-sdk/orchestration/embedWithAiSdk';
+import type { embedWithAiSdk } from '../capabilities/ai-sdk/orchestration/embedWithAiSdk';
 import { classifyAiSdkFailure } from '@linnlabs/linnkit-provider-ai-sdk';
 import { resolveEmbeddingSpaceId } from '../functions/resolveEmbeddingSpaceId';
 
@@ -31,7 +31,10 @@ export function createEmbeddingPort(
   dependencies: CreateEmbeddingPortDependencies = {}
 ): EmbeddingPort {
   const catalog = dependencies.catalog ?? defaultCatalog;
-  const invoke = dependencies.invoke ?? embedWithAiSdk;
+  const invoke: typeof embedWithAiSdk = dependencies.invoke ?? (async (route, request) => {
+    const { embedWithAiSdk } = await import('../capabilities/ai-sdk/orchestration/embedWithAiSdk');
+    return embedWithAiSdk(route, request);
+  });
   const outboundDiagnostics =
     dependencies.outbound_diagnostics ?? defaultProviderOutboundDiagnostics;
   return {
