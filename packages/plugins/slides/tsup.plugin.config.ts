@@ -120,6 +120,13 @@ export default defineConfig({
   // 常驻入口沿用默认 ASCII 输出并处理正则和注释，避免 V8 为整份脚本保留双字节源码。
   plugins: [
     backendSourcePlugin({ entry: 'index.cjs', encodeLeadingComments: true }),
+    {
+      // 监听构建不走上面的转义，也不去掉说明文字；保留 UTF-8，入口体积才能和发布产物用同一个上限。
+      name: 'slides-watch-charset',
+      esbuildOptions(options) {
+        if (this.options.watch) options.charset = 'utf8';
+      },
+    },
     ...bundleTrace.plugins,
   ],
   tsconfig: 'tsconfig.json',
