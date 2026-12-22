@@ -26,6 +26,7 @@ image-generation/
 - 参考图是已解码字节，最多 `IMAGE_GENERATION_MAX_REFERENCE_IMAGES` 张（与工具 schema 共用
   `@app/schemas` 的同一常量），空字节在请求前失败；
 - 保证 Provider 返回图片数量等于业务请求、每张字节非空；
+- 请求必须带 `purpose`，写明谁为了什么生成图片，Host 用它记用量，不影响模型和路由；
 - 向上层暴露稳定的 aborted/transport/provider/protocol 失败分类。
 
 本 domain 不负责：

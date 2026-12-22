@@ -6,7 +6,7 @@
  * @description
  * 编排完整的长音频转录流程：
  * 1. 调用 audio-preprocessing 进行重叠切分
- * 2. 调用 transcriptionEngine 转录每个片段
+ * 2. 调用 TranscriptionPort 转录每个片段
  * 3. 调用 transcriptionMerger 智能合并结果
  * 
  * 这是一个协调者（Orchestrator），不直接处理音频或转录逻辑
@@ -15,7 +15,6 @@
 import { promises as fs } from 'fs';
 import * as path from 'path';
 import { createPipeline } from './audio-preprocessing';
-import { transcriptionEngine as defaultTranscriptionPort } from './orchestration/transcriptionEngine';
 import type { TranscriptionPort } from './definitions/transcriptionPort';
 import { TranscriptionMerger, TranscriptionSegment, MergeResult } from './transcriptionMerger';
 import { Logger } from '@shared/logger';
@@ -27,6 +26,9 @@ import {
 } from './utils/formatters';
 
 const logger = new Logger('longAudioTranscriptionService');
+
+/** 用量表和日志里的用途。每段是一次请求，各记一次。 */
+const LONG_AUDIO_TRANSCRIPTION_PURPOSE = 'long_audio_transcription';
 
 /**
  * 长音频转录选项
@@ -114,7 +116,7 @@ export interface LongAudioTranscriptionResult extends FormattedTranscriptionResu
 export class LongAudioTranscriptionService {
   private readonly transcriptionPort: TranscriptionPort;
 
-  constructor(transcriptionPort: TranscriptionPort = defaultTranscriptionPort) {
+  constructor(transcriptionPort: TranscriptionPort) {
     this.transcriptionPort = transcriptionPort;
   }
 
@@ -235,17 +237,18 @@ export class LongAudioTranscriptionService {
           const audioBuffer = await fs.readFile(segment.filePath);
           
           // 转录
-          const transcriptionResult = await this.transcriptionPort.transcribe(
-            options.modelId,
-            new Uint8Array(audioBuffer),
-            segment.filePath,
-            {
+          const transcriptionResult = await this.transcriptionPort.transcribe({
+            purpose: LONG_AUDIO_TRANSCRIPTION_PURPOSE,
+            modelId: options.modelId,
+            audio: new Uint8Array(audioBuffer),
+            filename: segment.filePath,
+            params: {
               language: options.transcriptionParams?.language || 'zh',
               prompt: options.transcriptionParams?.prompt,
               responseFormat: options.transcriptionParams?.responseFormat || 'verbose_json',
               temperature: options.transcriptionParams?.temperature,
-            }
-          );
+            },
+          });
 
           // 构建转录片段
           const transcriptionSegment: TranscriptionSegment = {
@@ -482,26 +485,4 @@ export class LongAudioTranscriptionService {
     
     return audioDurationS * transcriptionFactor * overheadFactor;
   }
-}
-
-/**
- * 创建长音频转录服务的便捷函数
- */
-export function createLongAudioTranscriptionService(): LongAudioTranscriptionService {
-  return new LongAudioTranscriptionService();
-}
-
-/**
- * 快速转录长音频（使用默认配置）
- */
-export async function transcribeLongAudio(
-  audioPath: string,
-  modelId?: string,
-  options?: Partial<LongAudioTranscriptionOptions>
-): Promise<LongAudioTranscriptionResult> {
-  const service = createLongAudioTranscriptionService();
-  return service.transcribe(audioPath, {
-    modelId,
-    ...options,
-  });
 }

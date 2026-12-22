@@ -89,6 +89,7 @@ describe('AI SDK image generation capability', () => {
         },
       },
       {
+        purpose: 'fixture.call',
         modelId: 'catalog-image-model',
         prompt: '海边的风力发电机',
         shape: { kind: 'size', size: '2K' },
@@ -125,6 +126,7 @@ describe('AI SDK image generation capability', () => {
           apiKey: 'image-secret',
         },
         {
+          purpose: 'fixture.call',
           modelId: 'catalog-image-model',
           prompt: '测试图片',
           shape: { kind: 'size', size: '2048x2048' },
@@ -164,6 +166,7 @@ describe('AI SDK image generation capability', () => {
         },
       },
       {
+        purpose: 'fixture.call',
         modelId: 'chatgpt-subscription-gpt-image-2',
         prompt: '生成一张简洁的几何海报',
         shape: { kind: 'size', size: '1024x1024' },
@@ -202,12 +205,13 @@ describe('AI SDK image generation capability', () => {
 
     await generateImageWithAiSdk(
       { route, apiKey: 'openai-secret' },
-      { modelId: 'openai-gpt-image', prompt: '一只纸鹤', shape: { kind: 'size', size: '1536x1024' }, count: 1 },
+      { purpose: 'fixture.call', modelId: 'openai-gpt-image', prompt: '一只纸鹤', shape: { kind: 'size', size: '1536x1024' }, count: 1 },
       { fetch: controlledFetch }
     );
     await generateImageWithAiSdk(
       { route, apiKey: 'openai-secret' },
       {
+        purpose: 'fixture.call',
         modelId: 'openai-gpt-image',
         prompt: '把两张图里的纸鹤放到同一张桌上',
         shape: { kind: 'size', size: '1024x1024' },
@@ -253,6 +257,7 @@ describe('AI SDK image generation capability', () => {
     const result = await generateImageWithAiSdk(
       { route, apiKey: 'google-secret' },
       {
+        purpose: 'fixture.call',
         modelId: 'google-gemini-image',
         prompt: '沿用参考图的配色画一张横幅',
         shape: { kind: 'aspect_ratio', aspectRatio: '16:9' },
@@ -303,6 +308,7 @@ describe('AI SDK image generation capability', () => {
     const result = await generateImageWithAiSdk(
       { route, apiKey: 'xai-secret' },
       {
+        purpose: 'fixture.call',
         modelId: 'xai-grok-image',
         prompt: '两只纸鹤并排',
         shape: { kind: 'aspect_ratio', aspectRatio: '3:2' },

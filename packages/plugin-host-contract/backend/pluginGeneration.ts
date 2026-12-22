@@ -12,7 +12,12 @@ export type PluginGenerationRequest = {
   readonly projectId: string;
   readonly maxConcurrency: number;
 } & (
-  | { readonly kind: 'text'; readonly items: readonly GenerationTextItem[] }
+  | {
+      readonly kind: 'text';
+      /** 整批共用、由插件写的固定说明；用户写的要求放在每项的 prompt 里，两者不混。 */
+      readonly instructions?: string;
+      readonly items: readonly GenerationTextItem[];
+    }
   | { readonly kind: 'image'; readonly items: readonly GenerationImageItem[] }
 );
 /** 本项实际调用的 Host 模型 ID 随产物保存，重试写回时仍可识别原来源。 */

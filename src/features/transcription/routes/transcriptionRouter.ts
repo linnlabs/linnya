@@ -13,8 +13,8 @@
 
 import { Router, Request, Response, NextFunction } from 'express';
 import busboy from 'busboy';
-import { TranscriptionService } from '../transcriptionService';
-import { LongAudioTranscriptionService } from '../longAudioTranscriptionService';
+import type { TranscriptionService } from '../transcriptionService';
+import type { LongAudioTranscriptionService } from '../longAudioTranscriptionService';
 import { Logger } from '@shared/logger';
 import {
   TranscriptionAudioFileMissingError,
@@ -59,22 +59,19 @@ function sendTranscriptionProgress(
  * 创建转录服务路由
  * 
  * @param transcriptionService 短音频转录服务实例
- * @param longAudioService 长音频转录服务实例（可选，默认创建新实例）
+ * @param longAudioService 长音频转录服务实例
  * @returns 配置好的Router实例
  */
 export function createTranscriptionRouter(
   transcriptionService: TranscriptionService,
   publishProgress: TranscriptionProgressPublisher,
-  longAudioService?: LongAudioTranscriptionService,
+  longAudioService: LongAudioTranscriptionService,
 ): Router {
   const router = Router();
   const uploadedFiles = new WeakMap<Request, UploadedAudioFile>();
   
   logger.info('初始化转录路由');
   
-  // 使用传入的长音频服务或创建新实例
-  const longAudioServiceInstance = longAudioService || new LongAudioTranscriptionService();
-
   /**
    * 统一错误处理
    */
@@ -254,7 +251,7 @@ export function createTranscriptionRouter(
           sendTranscriptionProgress(publishProgress, 'start', 0, '开始处理长音频');
           
           // 长音频转录（带切分和合并）
-          const result = await longAudioServiceInstance.transcribeFromBuffer(
+          const result = await longAudioService.transcribeFromBuffer(
             Buffer.from(audioBuffer),
             filename,
             {

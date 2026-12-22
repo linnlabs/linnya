@@ -6,7 +6,7 @@
 import ts from 'typescript';
 import {
   ONE_SHOT_GENERATION_PATH_SYMBOL,
-  TEXT_GENERATION_PORT_FACTORY_NAMES,
+  UNMETERED_PORT_OWNERS,
   type AiCallBoundaryRuleId,
 } from '../definitions/aiCallBoundaryRules';
 
@@ -68,7 +68,7 @@ export function collectImportBindings(sourceFile: ts.SourceFile): ImportBindings
         for (const element of bindings.elements) {
           const importedName = element.propertyName?.text ?? element.name.text;
           const localName = element.name.text;
-          if (TEXT_GENERATION_PORT_FACTORY_NAMES.has(importedName)) {
+          if (UNMETERED_PORT_OWNERS.has(importedName)) {
             factoryAliases.set(localName, importedName);
           }
           if (importedName === ONE_SHOT_GENERATION_PATH_SYMBOL) {

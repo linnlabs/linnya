@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type Database from 'better-sqlite3';
 import { Logger } from '@shared/logger';
 import { DOCUMENT_OCR_CAPABILITY_IDS } from '@app/schemas/document-ocr';
 import type { ModelConfig } from 'src/domains/model-catalog';
@@ -14,8 +15,8 @@ import {
 import { PaddleOcrJobCapability } from '../capabilities/paddle/orchestration/paddleOcrJobCapability';
 import { PaddleOcrLayoutParsingCapability } from '../capabilities/paddle/orchestration/paddleOcrLayoutParsingCapability';
 import type { DocumentOcrCapabilityConfig } from '../definitions/documentOcrCapabilityConfig';
+import { createOneShotUsageRecorder, runMeteredProviderCall, type OneShotUsageRecorder } from '../../token-accounting';
 import {
-  beginProviderOutboundAttempt,
   defaultProviderOutboundDiagnostics,
   type ProviderOutboundDiagnosticsPort,
   type ProviderOutboundFailureSummary,
@@ -75,6 +76,7 @@ export interface DocumentOcrModelCatalog {
 }
 
 export interface CreateDocumentOcrPortDependencies {
+  readonly recordUsage: OneShotUsageRecorder;
   readonly catalog?: DocumentOcrModelCatalog;
   readonly outbound_diagnostics?: ProviderOutboundDiagnosticsPort;
 }
@@ -100,10 +102,13 @@ function classifyOcrFailure(
 }
 
 export function createDocumentOcrPort(
-  dependencies: CreateDocumentOcrPortDependencies = {}
+  dependencies: CreateDocumentOcrPortDependencies
 ): DocumentOcrPort {
   const catalog = dependencies.catalog ?? defaultCatalog;
-  const outboundDiagnostics = dependencies.outbound_diagnostics ?? defaultProviderOutboundDiagnostics;
+  const host = {
+    recordUsage: dependencies.recordUsage,
+    diagnostics: dependencies.outbound_diagnostics ?? defaultProviderOutboundDiagnostics,
+  };
   return {
     async resolveModelProfile(modelId) {
       await catalog.initialize();
@@ -123,35 +128,37 @@ export function createDocumentOcrPort(
       const credential = catalog.resolveCredential(request.modelId);
       if (!credential) throw new Error(`OCR 模型 '${config.id}' 缺少 API 密钥`);
       const capability = createCapability(config, credential);
-      const attempt = beginProviderOutboundAttempt(outboundDiagnostics, {
-        attempt_id: randomUUID(),
-        operation: 'document_ocr',
-        route: {
-          model_id: request.modelId,
-          endpoint_id: route.endpoint_id,
-          endpoint_model_id: route.endpoint_model_id,
-          api_surface: route.api_surface,
-          capability_id: route.capability_id,
+      const signal = request.options?.signal;
+      return runMeteredProviderCall(host, {
+        purpose: request.purpose,
+        signal,
+        outbound: {
+          attempt_id: randomUUID(),
+          operation: 'document_ocr',
+          route: {
+            model_id: request.modelId,
+            endpoint_id: route.endpoint_id,
+            endpoint_model_id: route.endpoint_model_id,
+            api_surface: route.api_surface,
+            capability_id: route.capability_id,
+          },
+          input: {
+            kind: 'document_ocr',
+            input_kind: request.input.kind === 'pdf_path' ? 'pdf' : 'image',
+          },
         },
-        input: {
-          kind: 'document_ocr',
-          input_kind: request.input.kind === 'pdf_path' ? 'pdf' : 'image',
-        },
+        request: () => capability.recognizeDocument(request.input, request.options),
+        classifyError: error => ({ failure: classifyOcrFailure(error, signal), error }),
+        reject: (_code, message) => new OcrProviderError(message, { provider: 'host', retryable: false }),
       });
-      try {
-        const result = await capability.recognizeDocument(request.input, request.options);
-        attempt.succeed({
-          finish_reason: 'completed',
-          usage: { provenance: 'not_reported' },
-        });
-        return result;
-      } catch (error) {
-        attempt.fail({
-          usage: { provenance: 'not_reported' },
-          failure: classifyOcrFailure(error, request.options?.signal),
-        });
-        throw error;
-      }
     },
   };
+}
+
+/** 交给业务使用的文档识别端口，用量写入传入的工作区数据库。 */
+export function createMeteredDocumentOcrPort(
+  db: Database.Database,
+  dependencies: Omit<CreateDocumentOcrPortDependencies, 'recordUsage'> = {}
+): DocumentOcrPort {
+  return createDocumentOcrPort({ ...dependencies, recordUsage: createOneShotUsageRecorder(db) });
 }

@@ -48,8 +48,10 @@ export function defineColumnType<Id extends BaseColumnTypeId, T extends StoredCe
   id: Id,
   rule: ColumnRule<T>
 ) {
+  const acceptedValue = (column: BaseColumnContext) =>
+    typeof rule.expected === 'string' ? rule.expected : rule.expected(column);
   const expected = (column: BaseColumnContext) =>
-    `${column.label ? `「${column.label}」` : '此列'}需要${typeof rule.expected === 'string' ? rule.expected : rule.expected(column)}。`;
+    `${column.label ? `「${column.label}」` : '此列'}需要${acceptedValue(column)}。`;
   /** 写入：命令、粘贴、导入、界面编辑都走这里。 */
   function parse(input: unknown, column: BaseColumnContext): ParsedCell<T> {
     if (rule.systemOnly) return { ok: false, message: rule.systemOnly(column) };
@@ -97,6 +99,7 @@ export function defineColumnType<Id extends BaseColumnTypeId, T extends StoredCe
   };
   return {
     ...definition,
+    acceptedValue,
     parse,
     /** 给人看的一行文字，空格子返回空串；见 ColumnRule.label。 */
     storedLabel(input: JsonValue, column: BaseColumnContext): string | undefined {

@@ -11,7 +11,7 @@
  * 4. 处理结果并返回。
  *
  * @dependency
- * - `orchestration/transcriptionEngine`: 转录模型解析与 ASR adapter 编排。
+ * - `TranscriptionPort`: 由宿主装配的转写端口，请求在端口内记用量。
  * - `@shared`: 使用通用日志和类型。
  *
  * @relationship
@@ -31,8 +31,10 @@ import {
   formatTranscriptionResult,
   FormattedTranscriptionResult,
 } from './utils/formatters';
-import { transcriptionEngine as defaultTranscriptionPort } from './orchestration/transcriptionEngine';
 import type { TranscriptionPort } from './definitions/transcriptionPort';
+
+/** 用量表和日志里的用途。 */
+const AUDIO_TRANSCRIPTION_PURPOSE = 'audio_transcription';
 
 /**
  * 音频转录服务
@@ -44,7 +46,7 @@ export class TranscriptionService {
    * 构造函数
    * @param transcriptionPort Transcription feature 的窄能力合同
    */
-  constructor(transcriptionPort: TranscriptionPort = defaultTranscriptionPort) {
+  constructor(transcriptionPort: TranscriptionPort) {
     this.transcriptionPort = transcriptionPort;
     logger.info('TranscriptionService 初始化完成');
   }
@@ -74,12 +76,13 @@ export class TranscriptionService {
         responseFormat: options.responseFormat || 'verbose_json' // 改为 verbose_json
       };
 
-      const transcriptionResult = await this.transcriptionPort.transcribe(
+      const transcriptionResult = await this.transcriptionPort.transcribe({
+        purpose: AUDIO_TRANSCRIPTION_PURPOSE,
         modelId,
         audio,
         filename,
-        transcriptionParams
-      );
+        params: transcriptionParams,
+      });
 
       logger.info(`转录成功，文本长度: ${transcriptionResult.text.length}`);
 
@@ -137,6 +140,3 @@ export class TranscriptionService {
     }
   }
 }
-
-// 创建全局单例
-export const transcriptionService = new TranscriptionService(); 

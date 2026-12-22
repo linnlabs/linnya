@@ -29,7 +29,7 @@ body（诊断日志只记录 package 脱敏、限长后的 HTTP 拒绝说明 `pr
 - `features/ai-sdk-language-composition/`：把 Linnya resolved
   route/credential 投影到 package 窄合同，并在 Host seam 核对 Catalog
   binding 与 factory coverage；把 SDK 已识别的思考能力投影到 Catalog 的窄查询端口。
-- `features/text-generation-metering/`：受管文字端口，以及它与一次性执行器共用的失败归类、记账和日志。
+- `features/text-generation-metering/`：受管文字端口，以及它与一次性执行器共用的失败归类。记账和日志由 [Token Accounting](../token-accounting/README.md) 统一结算。
 - [`features/provider-failure-policy/`](./features/provider-failure-policy/README.md)：注入 OpenCode Go
   会话缺失等产品级错误语义，并在 SDK 精确分类后投影正式连接范围内的容错政策；通用 AI SDK taxonomy 留在 package。
 - `features/ai-sdk-diagnostic-logging/`：把 package 已脱敏的诊断事件写入 Linnya
@@ -39,10 +39,12 @@ body（诊断日志只记录 package 脱敏、限长后的 HTTP 拒绝说明 `pr
 - `capabilities/mock/`：`mock://` 脚本、严格配置解析、确定性工具参数和 canonical
   event 编排；只用于显式 mock route。
 - `orchestration/createEmbeddingPort.ts`：从 Model Catalog 解析显式 embedding
-  route/凭据，调用唯一 AI SDK embedding capability，校验向量合同并投影安全错误。
+  route/凭据，调用唯一 AI SDK embedding capability，校验向量合同并投影安全错误。同文件的
+  `createMeteredEmbeddingPort` 是交给业务的受管端口。
 - `orchestration/createRerankingPort.ts`：从 Model Catalog 解析显式 reranking
   route/凭据，调用唯一 AI SDK Cohere-compatible
-  capability，校验原文档索引并投影安全错误。
+  capability，校验原文档索引并投影安全错误。同文件的 `createMeteredRerankingPort` 是受管端口。
+- `orchestration/createPluginInferencePort.ts`：插件 SDK 与插件命令行共用的装配，四种能力都是受管端口。
 
 ## 生产状态
 
@@ -289,6 +291,8 @@ admission 会自动让它进入 target/readiness 投影，但仍必须补齐离�
 它负责可重试失败的退避、正文过滤和逐次记账。适配器的 `stream` 与 `generate` 共用一个事件循环，只有 `answer_delta` 触发正文回调，`usage` 即时通知调用方以保留失败前的用量。`thought_delta` 只进入推理结果的独立思考字段。
 
 解析器、插件和插件内容生成使用 `createMeteredTextGenerationPort()` 返回的受管端口。它每次调用只请求一次模型，结束后按请求的用途记一次 `one_shot_usage` 并写一行日志。请求发出前的校验失败和准入拒绝不计入。写账失败抛出不可重试的错误，避免调用方再次付费请求。数据库连接由各装配点传入：插件推理端口用当前工作区，后台命令用命令所属工作区。`createTextGenerationPort()` 返回的原始端口不记用量，只在一次性执行器和本适配器内创建。
+
+向量和重排请求也必须带用途，每次端口调用记一次用量，分批请求不重复计。原始端口要求调用方传入 `recordUsage`，业务装配使用 `createMeteredEmbeddingPort()` 与 `createMeteredRerankingPort()`。供应商报告了用量但结果不合格时记为失败，并保留已报告的 token。插件推理端口给不带用途的旧插件补上 `unspecified`，新代码由类型检查要求必填。
 
 非 Agent 文本推理依赖 `domains/model-inference` 暴露的窄能力合同。当前
 `text-generation` 由 `createTextGenerationPort()` 投影到同一条 Host canonical

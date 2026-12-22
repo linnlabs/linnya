@@ -13,6 +13,7 @@ import type {
   TranscriptionOutput,
   TranscriptionParams,
 } from '../definitions/transcriptionPort';
+import { TranscriptionProviderError } from '../definitions/transcriptionErrors';
 import { Logger } from '@shared/logger';
 import { parseOpenAiTranscriptionResponse } from '../functions/parseOpenAiTranscriptionResponse';
 
@@ -86,8 +87,9 @@ export class WhisperAdapter implements ASRAdapter {
     if (!response.ok) {
       const errorText = await response.text();
       logger.error(`Whisper API 请求失败: status=${response.status}, bodyBytes=${errorText.length}`);
-      throw new Error(
-        `Whisper API 请求失败: ${response.status} ${response.statusText}`
+      throw new TranscriptionProviderError(
+        `Whisper API 请求失败: ${response.status} ${response.statusText}`,
+        response.status
       );
     }
 

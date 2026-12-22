@@ -8,11 +8,11 @@ if (typeof input !== 'object' || input === null || !('inputPath' in input) || ty
 }
 const inference = createPluginWorkerInferencePort();
 try {
-  const embedding = await inference.embedding.embed({ modelId: 'embedding', values: ['first', 'second'], expectedSpaceId: 'space-one' });
+  const embedding = await inference.embedding.embed({ purpose: 'fixture.call', modelId: 'embedding', values: ['first', 'second'], expectedSpaceId: 'space-one' });
   const text = await inference.textGeneration.generate({ purpose: 'fixture.extract', modelId: 'language', messages: [{ role: 'system', content: 'extract' }] });
   const profile = await inference.documentOcr.resolveModelProfile('ocr');
   const progress: string[] = [];
-  const ocr = await inference.documentOcr.recognizeDocument({ modelId: 'ocr', input: {
+  const ocr = await inference.documentOcr.recognizeDocument({ purpose: 'fixture.call', modelId: 'ocr', input: {
     kind: 'pdf_path', path: input.inputPath,
   }, options: { onProgress: value => progress.push(value.state) } });
   parentPort?.postMessage({ type: 'completed', result: { embedding, text, profile, ocr, progress } });

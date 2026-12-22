@@ -40,6 +40,9 @@ import {
   getGraphEdgesCollectionName as getGraphEdgesCollectionNameCli,
 } from '../../src/backend/graph/infrastructure/qdrantCollections';
 
+/** 诊断命令只读被诊断的 Workspace，不往它的用量表里写。 */
+const skipUsage = () => undefined;
+
 async function initializeDiagnosticModelServices(workspaceRoot: string) {
   const { installRuntimePathRoots } = await import('src/shared/runtime-paths');
   const { createSourceDistributionIdentity, installDistributionIdentity } = await import(
@@ -63,10 +66,16 @@ async function initializeDiagnosticModelServices(workspaceRoot: string) {
   });
   installDistributionIdentity(createSourceDistributionIdentity());
   await initializeWorkerModelServices({ runtimePathRoots });
-  const { createEmbeddingPort, createRerankingPort } = await import(
-    'src/app-hosts/linnya/adapters/inference'
+  const { createEmbeddingPort } = await import(
+    'src/app-hosts/linnya/adapters/inference/orchestration/createEmbeddingPort'
   );
-  return { embedding: createEmbeddingPort(), reranking: createRerankingPort() };
+  const { createRerankingPort } = await import(
+    'src/app-hosts/linnya/adapters/inference/orchestration/createRerankingPort'
+  );
+  return {
+    embedding: createEmbeddingPort({ recordUsage: skipUsage }),
+    reranking: createRerankingPort({ recordUsage: skipUsage }),
+  };
 }
 
 import { QdrantAdapter } from '../../src/backend/infrastructure/vector-store';
@@ -451,10 +460,8 @@ async function handleQdrantSearchStandalone(argv: string[]): Promise<void> {
 
   const { sourceDefaultModelsPath } = await import('src/domains/model-catalog');
   process.env.MODEL_REGISTRY_DEFAULTS_PATH ??= sourceDefaultModelsPath(process.cwd());
-  const { createEmbeddingPort } = await import('src/app-hosts/linnya/adapters/inference');
 
-  await initializeDiagnosticModelServices(path.resolve(process.cwd(), '_dev_data'));
-  const embedding = createEmbeddingPort();
+  const { embedding } = await initializeDiagnosticModelServices(path.resolve(process.cwd(), '_dev_data'));
 
   const embeddingModelId =
     readNonEmptyString(pickFlagValue(argv, '--embeddingModelId')) ?? 'text-embedding-3-small';
@@ -464,6 +471,7 @@ async function handleQdrantSearchStandalone(argv: string[]): Promise<void> {
 
   const denseVectorsRaw = (
     await embedding.embed({
+      purpose: 'knowledge.diagnostics',
       modelId: embeddingModelId,
       values: [text],
     })

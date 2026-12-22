@@ -10,7 +10,7 @@ import type { AiCallLegacyAllowlistEntry } from '../guards/model-inference-bound
 const ruleIds = (file: string, content: string): string[] =>
   analyzeAiCallBoundaryFile(file, content).map(violation => violation.rule);
 
-describe('INFERENCE-28 原始文字端口只能在统一执行器、推理适配器与 Agent 运行装配里创建', () => {
+describe('INFERENCE-28 不记用量的原始端口只能在宿主适配器与登记的装配处创建', () => {
   it('业务代码与插件创建原始端口会失败，改了导入名也一样', () => {
     expect(ruleIds(
       'src/features/example/acquisition.ts',
@@ -46,6 +46,35 @@ describe('INFERENCE-28 原始文字端口只能在统一执行器、推理适配
       'src/app-hosts/linnya/adapters/inference/orchestration/example.ts',
       'src/app-hosts/linnya/adapters/runtime-assembly/graphRuntimeFactory.ts',
     ]) expect(ruleIds(file, create)).toEqual([]);
+  });
+
+  it.each([
+    ['createEmbeddingPort({ recordUsage })', 'inference'],
+    ['createRerankingPort({ recordUsage })', 'inference'],
+    ['createImageGenerationPort({ recordUsage })', 'image-generation'],
+    ['createDocumentOcrPort({ recordUsage })', 'document-ocr'],
+    ['new TranscriptionEngine(meter)', 'transcription'],
+  ])('%s 只能在自己的宿主适配器里创建', (create, adapter) => {
+    const content = `export const port = ${create};`;
+    expect(ruleIds(`src/app-hosts/linnya/adapters/${adapter}/orchestration/example.ts`, content)).toEqual([]);
+    for (const file of [
+      'src/features/example/service.ts',
+      'src/app-hosts/linnya/application/example/orchestration/example.ts',
+      'src/electron-main/services/serviceInitializer.ts',
+      'packages/plugins/knowledge/src/backend/example.ts',
+      // 适配器之间也不能互相代建。
+      'src/app-hosts/linnya/adapters/runtime-assembly/graphRuntimeFactory.ts',
+    ]) expect(ruleIds(file, content)).toEqual(['INFERENCE-28']);
+  });
+
+  it('装配处创建受管端口不受限制，知识库开发诊断可以创建向量与重排端口', () => {
+    expect(ruleIds(
+      'src/electron-main/services/serviceInitializer.ts',
+      'export const ports = [createMeteredEmbeddingPort(db), createMeteredTranscriptionPort(db)];',
+    )).toEqual([]);
+    const diagnostics = 'packages/plugins/knowledge/dev/diagnostics/example.ts';
+    expect(ruleIds(diagnostics, 'export const ports = [createEmbeddingPort(deps), createRerankingPort(deps)];')).toEqual([]);
+    expect(ruleIds(diagnostics, 'export const port = createTextGenerationPort(deps);')).toEqual(['INFERENCE-28']);
   });
 
   it('注释和说明字符串不误报', () => {

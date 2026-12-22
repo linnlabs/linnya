@@ -10,7 +10,6 @@ import { extractScriptSlices } from '../../shared-implementations/functions/foun
 import {
   AI_CALL_RULE_IDS,
   AI_SDK_IMPORT_OWNER_DIRECTORIES,
-  TEXT_GENERATION_PORT_OWNERS,
 } from '../definitions/aiCallBoundaryRules';
 import {
   binaryExtension,
@@ -21,7 +20,7 @@ import {
   type AiCallBoundaryViolation,
 } from './aiCallBoundarySource';
 import { detectGenerationRequestViolations } from './analyzeGenerationRequests';
-import { detectTextGenerationPortViolations } from './analyzeTextGenerationPort';
+import { detectUnmeteredPortViolations } from './analyzeUnmeteredPort';
 
 export type {
   AiCallBoundaryViolation,
@@ -47,9 +46,7 @@ export function analyzeAiCallBoundaryFile(
       slice.scriptKind,
     );
     const imports = collectImportBindings(sourceFile);
-    if (!isOwnedBy(file, TEXT_GENERATION_PORT_OWNERS)) {
-      violations.push(...detectTextGenerationPortViolations(file, sourceFile, slice.lineOffset, imports));
-    }
+    violations.push(...detectUnmeteredPortViolations(file, sourceFile, slice.lineOffset, imports));
     violations.push(...detectGenerationRequestViolations(file, sourceFile, slice.lineOffset, imports));
   }
   return violations.sort((left, right) =>

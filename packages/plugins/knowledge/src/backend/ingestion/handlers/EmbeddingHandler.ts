@@ -21,6 +21,7 @@ import type { EmbeddingPort } from '@plugin/backend/inferenceRuntime';
 import type { SparseVector } from '../../infrastructure/qdrantRepository';
 import type { ParsedContentBlock, VectorizedBlock, VectorizeResult } from '../ingestionTypes';
 import { textsToSparseVectors } from '../utils/textToSparseVector';
+import { KNOWLEDGE_EMBEDDING_PURPOSES } from '../../definitions/modelCallPurposes';
 
 const logger = new Logger('knowledge-base:ingestion:embedding-handler');
 
@@ -98,6 +99,7 @@ export class EmbeddingHandler implements StateHandler {
         // 🔥 步骤 2.1: 调用稠密向量化服务
         context.signal?.throwIfAborted();
         const result = await this.embedding.embed({
+          purpose: KNOWLEDGE_EMBEDDING_PURPOSES.import,
           modelId: context.embeddingModelId,
           values: batchTexts,
           expectedSpaceId: context.embeddingSpaceId,

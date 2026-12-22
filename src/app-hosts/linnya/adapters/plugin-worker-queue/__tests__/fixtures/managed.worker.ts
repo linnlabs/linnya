@@ -41,6 +41,7 @@ async function run(): Promise<void> {
     if (job.mode === 'crash') {
       // Host 确认收到请求后，fixture 才退出，验证意外退出也等待该请求清理。
       void inference.documentOcr.recognizeDocument({
+        purpose: 'fixture.call',
         modelId: job.modelId,
         input: { kind: 'image_base64', base64: 'fixture', mimeType: 'image/png', pageNumber: 1 },
         options: { onProgress: () => process.exit(9) },
@@ -48,7 +49,7 @@ async function run(): Promise<void> {
       return;
     }
     if (job.mode === 'inference') {
-      const result = await inference.embedding.embed({ modelId: job.modelId, values: ['source'] });
+      const result = await inference.embedding.embed({ purpose: 'fixture.call', modelId: job.modelId, values: ['source'] });
       parentPort?.postMessage({ type: 'completed', result });
     } else {
       const db = openPluginWorkerDatabase();

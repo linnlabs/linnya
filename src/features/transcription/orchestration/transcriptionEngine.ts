@@ -14,6 +14,7 @@
  * 该编排属于 Transcription feature，不通过宽 AIEngine 转发。
  */
 
+import { ModelCallPurposeSchema } from '@app/schemas/plugins/inference-worker';
 import { modelCatalog, type ModelCatalog } from 'src/domains/model-catalog';
 import { Logger } from 'src/shared/logger';
 import { createTranscriptionAdapter } from '../adapters';
@@ -22,7 +23,8 @@ import { resolveModelIdFromPolicy } from 'src/app-hosts/linnya/agent-registry/mo
 import type { ModelConfig as RegistryModelConfig } from 'src/domains/model-catalog';
 import type { ResolvedTranscriptionModel } from '../adapters/types';
 import type {
-  TranscriptionParams,
+  TranscriptionCall,
+  TranscriptionCallMeter,
   TranscriptionPort,
   TranscriptionResult,
 } from '../definitions/transcriptionPort';
@@ -58,9 +60,11 @@ function resolveTranscriptionModel(
  * 音频转录引擎类
  */
 export class TranscriptionEngine implements TranscriptionPort {
-  private modelCatalog: ModelCatalog;
+  private readonly meter: TranscriptionCallMeter;
+  private readonly modelCatalog: ModelCatalog;
 
-  constructor(catalog: ModelCatalog = modelCatalog) {
+  constructor(meter: TranscriptionCallMeter, catalog: ModelCatalog = modelCatalog) {
+    this.meter = meter;
     this.modelCatalog = catalog;
     logger.info('TranscriptionEngine initialized');
   }
@@ -86,13 +90,11 @@ export class TranscriptionEngine implements TranscriptionPort {
   /**
    * 转录音频文件
    */
-  async transcribe(
-    modelId: string | undefined,
-    audioFile: Uint8Array,
-    filename: string,
-    params: TranscriptionParams = {}
-  ): Promise<TranscriptionResult> {
+  async transcribe(call: TranscriptionCall): Promise<TranscriptionResult> {
+    const { modelId, audio, filename, params = {} } = call;
     try {
+      const purpose = ModelCallPurposeSchema.parse(call.purpose);
+
       // 确保模型注册表已初始化
       await this.modelCatalog.initialize();
 
@@ -110,7 +112,7 @@ export class TranscriptionEngine implements TranscriptionPort {
         throw new Error(`模型 '${finalModelId}' 不支持音频转录功能`);
       }
 
-      logger.info(`开始转录音频: ${filename}, 模型: ${modelConfig.display_name}, 文件大小: ${audioFile.length} bytes`);
+      logger.info(`开始转录音频: ${filename}, 模型: ${modelConfig.display_name}, 文件大小: ${audio.length} bytes`);
 
       // 使用 ASR 适配器系统
       // 根据模型配置自动选择合适的适配器（Whisper、Qwen ASR 等）
@@ -119,7 +121,10 @@ export class TranscriptionEngine implements TranscriptionPort {
       );
       
       // 调用适配器进行转录
-      const result = await adapter.transcribe(audioFile, filename, params);
+      const result = await this.meter(
+        { purpose, modelId: finalModelId },
+        () => adapter.transcribe(audio, filename, params)
+      );
       
       logger.info(`转录完成: ${result.text.length} 字符, 语言: ${result.language || 'unknown'}`);
       
@@ -152,6 +157,3 @@ export class TranscriptionEngine implements TranscriptionPort {
     return this.getSupportedFormats().includes(ext || '');
   }
 }
-
-// 创建全局单例
-export const transcriptionEngine = new TranscriptionEngine();

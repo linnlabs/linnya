@@ -307,7 +307,7 @@ Composer 的页面命令端口只开放引用增删和 `focusComposerInput()`。
 
 ### 非 Agent 模型推理与受管 Worker
 
-`backend/inferenceRuntime` 是 embedding、reranking、文本生成和文档 OCR 端口的纯类型真源，Host 的原有 domain 入口重导出相同类型。SDK 只暴露执行能力，不开放模型目录、路由、凭据或 Provider 实现。文本生成供自带批次和重试的后台任务使用，每次请求必须带用途，由 Host 记用量，选择方法见[插件 AI 入口](../../docs/plugins/guides/12-ai-interaction.md#先选择入口)。嵌入请求可携带 `expectedSpaceId`，响应总是包含实际冻结路由的 `spaceId`；名称/密钥变化不影响空间，真正空间变化在请求上游前失败。
+`backend/inferenceRuntime` 是 embedding、reranking、文本生成和文档 OCR 端口的纯类型真源，Host 的原有 domain 入口重导出相同类型。SDK 只暴露执行能力，不开放模型目录、路由、凭据或 Provider 实现。四种请求都必须带用途，由 Host 记用量。文本生成供自带批次和重试的后台任务使用，选择方法见[插件 AI 入口](../../docs/plugins/guides/12-ai-interaction.md#先选择入口)。嵌入请求可携带 `expectedSpaceId`，响应总是包含实际冻结路由的 `spaceId`；名称/密钥变化不影响空间，真正空间变化在请求上游前失败。
 
 `backend/worker/inferenceRuntime` 只桥接当前 Worker 使用的 embedding、文本和 OCR（包含模式查询/进度）；rerank 继续在 Backend 搜索执行。DTO 由 `@app/schemas/plugins/inference-worker` 校验。Worker 只持有任务模型 ID 和素材，Host 组合根为每个任务冻结允许操作/模型/文件，再执行正式端口。PDF 路径必须属于任务输入或任务独占临时目录；不能拿 wire 路径当授权。请求失败只回传错误分类/码/重试事实，不回传配置、凭据或任意错误 cause。
 
@@ -344,6 +344,8 @@ Worker 不继承主线程临时安装的 Module._load 解析器，不能将此�
 ### 界面发起的生成
 
 生成、继续和失败项重试按钮通过 `invokeRendererPluginGeneration` 进入已登记的插件 handler。后端把本次事件、项目、同一种类的项和写回函数交给 `submitPluginGeneration`。单项就是长度为一的批次。Host 持有确认内容，每次确认只启动该次冻结的项。普通插件 IPC、命令、Worker 和后台任务不能发起确认。
+
+文字请求可带整批共用的 `instructions`，由插件写固定说明，且不能是空白。Host 在每项的 `prompt` 前加一条 `system` 消息，用户写的要求仍留在 `prompt` 里，两者不混；省略时只发送用户消息。
 
 插件持有返回的进程内句柄。用户点停止时调用 `batch.stop()`，批次进入 `stopping`，立即停止派发。已经派发的项继续等模型返回和写回，`progress().inFlightCount` 是这两步还没结算的项数。写回成功记 `completed`，失败保留 `failed` 和原因。所有在途项结算后进入 `stopped`，`settled()` 随之完成。
 
