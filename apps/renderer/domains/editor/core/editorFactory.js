@@ -252,8 +252,8 @@ export function createEditor({
       const units = countDocumentTextUnits(createdEditor.state.doc);
       editorDocumentSettings.setCharacterCount(units);
 
-      createdEditor.on('requestAnnotationCreate', ({ blockId }) => {
-        handleCreateAnnotationRequest(blockId);
+      createdEditor.on('requestAnnotationCreate', (target) => {
+        handleCreateAnnotationRequest(target);
       });
 
       // 为了保持兼容性，仍然检查并调用回调

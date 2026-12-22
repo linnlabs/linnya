@@ -20,6 +20,7 @@ import { readMarkdownDocumentSessionId } from '../features/document-session';
 import AiWritingExtension from '../features/AiWriting'
 import {
   AnnoLayoutPlugin,
+  AnnotationAnchorExtension,
   AnnotationKeyboardExtension,
 } from '../features/Annotation'
 import createAutocompleteExtension from '../features/AutoComplete/Autocomplete'
@@ -234,6 +235,7 @@ export function getAllExtensions(dependencies: ExtensionDependencies): Extension
     createAutocompleteExtension(),
     ...coreAppExtensions,
     AiWritingExtension,
+    AnnotationAnchorExtension,
     AnnotationKeyboardExtension,
     TableCellContentBlock,
     TableSelectionDecoratorExtension,

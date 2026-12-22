@@ -18,6 +18,8 @@ import type {
   AnnotationPresentation,
 } from '../definitions/injectionKeys'
 import { resolveAnnotationColumnWidth, resolveAnnotationLayoutMode } from '../functions/resolveAnnotationLayout'
+import { readAnnotationAnchors } from '../extensions/AnnotationAnchorExtension'
+import { useAnnotationEmphasis } from './useAnnotationEmphasis'
 import { useAnnotationActiveRootBlockIds, useAnnotationPanelPresence, type AnnotationRuntimeStoreLike } from '../readModel'
 
 export interface UseAnnotationPresentationOptions {
@@ -120,7 +122,6 @@ export function useAnnotationPresentation(options: UseAnnotationPresentationOpti
   }
 
   function toggleBlock(blockId: string): void {
-    // 列模式保持原样：已有批注的段落，批注就在旁边，图标不再响应。
     if (mode.value === 'column') return
     if (openBlockId.value === blockId) {
       closePopover('toggle')
@@ -135,6 +136,18 @@ export function useAnnotationPresentation(options: UseAnnotationPresentationOpti
     if (openBlockId.value && openBlockId.value !== blockId) closePopover('outside')
     openPopover(blockId)
   }
+
+  const emphasis = useAnnotationEmphasis({
+    editor: options.editor,
+    annotationStore: options.annotationStore,
+    openBlockId,
+    onOpen: ([annotationId]) => {
+      // 几条重叠时按最里层那条所在的段落打开；跨段批注的卡片在它开头那一段。
+      const editor = options.editor.value
+      const blockId = editor && readAnnotationAnchors(editor.state).get(annotationId)?.blockId
+      if (blockId) revealBlock(blockId)
+    },
+  })
 
   function registerHandle(blockId: string, element: HTMLElement): () => void {
     handles.set(blockId, element)
@@ -185,6 +198,7 @@ export function useAnnotationPresentation(options: UseAnnotationPresentationOpti
     columnWidth,
     openBlockId,
     openAnchor,
+    emphasis,
     registerHandle,
     toggleBlock,
     revealBlock,

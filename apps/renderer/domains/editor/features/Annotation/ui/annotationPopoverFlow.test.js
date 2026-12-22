@@ -6,7 +6,8 @@ import { effectScope, nextTick, reactive, shallowRef } from 'vue'
 
 import { confirmCreatingAnnotation, startCreatingAnnotation } from '../commands/AnnoCreateCommands'
 import { deleteAnnotation } from '../commands/AnnoDeleteCommands'
-import { requestBlockAnnotation } from '../commands/AnnoRequestCommands'
+import { requestAnnotation } from '../commands/AnnoRequestCommands'
+import { settlePendingAnnotations } from '../commands/AnnoSettleCommands'
 import { startEditingAnnotation } from '../commands/AnnoStateCommands'
 import { readAnnotationsFromDocument } from '../functions/annotationDocumentState'
 import { useAnnotationStore } from '../useAnnotationStore'
@@ -173,12 +174,13 @@ describe('窄窗格里的批注卡片', () => {
     const { editor, presentation, resizePane, store, panelPositionManager, scope } = setup()
     await resizePane(NARROW_PANE)
 
-    const draftId = await requestBlockAnnotation({
-      blockId: 'root-2',
-      getAnnotationsByBlockId: store.getAnnotationsByBlockId,
-      createDraft: blockId => startCreatingAnnotation({ blockId, annotationStore: store, panelPositionManager }),
+    const request = blockId => requestAnnotation({
+      target: { blockId },
+      settlePending: () => settlePendingAnnotations({ annotationStore: store, panelPositionManager }),
+      createDraft: target => startCreatingAnnotation({ ...target, annotationStore: store, panelPositionManager }),
       revealBlock: presentation.revealBlock,
     })
+    const draftId = await request('root-2')
     expect(draftId).toEqual(expect.any(String))
     expect(presentation.openBlockId.value).toBe('root-2')
 
@@ -194,15 +196,16 @@ describe('窄窗格里的批注卡片', () => {
     ])
     expect(presentation.openBlockId.value).toBe('root-2')
 
-    // 已有批注的段落再走“添加批注”入口：不重复新建，只打开这一段
-    presentation.closePopover('outside')
-    const again = await requestBlockAnnotation({
-      blockId: 'root-2',
-      getAnnotationsByBlockId: store.getAnnotationsByBlockId,
-      createDraft: () => { throw new Error('已有批注的段落不应新建草稿') },
-      revealBlock: presentation.revealBlock,
-    })
-    expect(again).toBeNull()
+    // 已有批注的段落可以再写；写到一半又去另一段写，前一条写了的字先存下来，空的草稿不留。
+    const second = await request('root-2')
+    store.getAnnotationById(second).content = '第二条写到一半'
+    await request('root-1')
+    expect(presentation.openBlockId.value).toBe('root-1')
+    await request('root-2')
+    expect(readAnnotationsFromDocument(editor.state.doc).map(({ blockId, content }) => [blockId, content]))
+      .toEqual([['root-2', '北段积水要先排查'], ['root-2', '第二条写到一半']])
+    expect(store.getAnnotationsByBlockId('root-1')).toHaveLength(0)
+    expect(store.getAnnotationsByBlockId('root-2')).toHaveLength(3)
     expect(presentation.openBlockId.value).toBe('root-2')
 
     store.cleanup()

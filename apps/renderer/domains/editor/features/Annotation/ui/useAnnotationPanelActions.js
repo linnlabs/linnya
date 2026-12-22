@@ -21,6 +21,7 @@ import {
 } from '../commands/AnnoStateCommands';
 import { deleteAnnotation as deleteAnnotationCommand } from '../commands/AnnoDeleteCommands';
 import { cancelCreatingAnnotation, confirmCreatingAnnotation } from '../commands/AnnoCreateCommands';
+import { readEditingContent, settlePendingAnnotation } from '../commands/AnnoSettleCommands';
 import highlightState from '../AnnoHighlightState';
 import { PositionUtils } from '../../../extensions/position/PositionUtils';
 import { getAnnotationStructuredContext } from '../config/contextConfig';
@@ -36,11 +37,6 @@ import {
   ANNOTATION_RUNTIME_STORE_KEY,
 } from '../definitions/injectionKeys';
 import { useAnnotationRunOrchestrator } from '../../../../conversation/assistantActions';
-
-/** 编辑中的批注当前要保存的文字：用户改过就是草稿，没改过就是原文。 */
-export function readEditingContent(annotation) {
-  return annotation.draftContent ?? annotation.content ?? '';
-}
 
 export function useAnnotationPanelActions() {
   const storeProvider = inject(ANNOTATION_RUNTIME_STORE_KEY, ref(null));
@@ -162,29 +158,13 @@ export function useAnnotationPanelActions() {
     if (trigger === 'enter') returnCursorToBlock('enter', blockId);
   };
 
-  /**
-   * 离开正在写的批注（点到别处、关掉卡片）时的收尾。
-   *
-   * 中文说明：编辑中的保存当前草稿（原来这里存的是原文，等于丢掉了用户的修改）；
-   * 新建中有内容就确认，空的就取消。
-   */
+  /** 离开正在写的批注（点到别处、关掉卡片）时的收尾。 */
   const commitPendingAnnotation = (annotation) => {
-    if (annotation.state === AnnotationState.EDITING) {
-      const content = readEditingContent(annotation);
-      if (content.trim()) {
-        saveEdit({ annotationId: annotation.id, content, trigger: 'button' });
-      } else {
-        cancelEditing({ annotationId: annotation.id, trigger: 'button' });
-      }
-      return;
-    }
-    if (annotation.state === AnnotationState.CREATING) {
-      if (annotation.content && annotation.content.trim()) {
-        confirmCreating({ blockId: annotation.blockId, content: annotation.content, trigger: 'button' });
-      } else {
-        cancelCreating({ blockId: annotation.blockId, trigger: 'button' });
-      }
-    }
+    if (!storeProvider.value || !panelPositionManagerProvider.value) return;
+    settlePendingAnnotation(annotation, {
+      annotationStore: storeProvider.value,
+      panelPositionManager: panelPositionManagerProvider.value,
+    });
   };
 
   async function runAi(annotationId) {

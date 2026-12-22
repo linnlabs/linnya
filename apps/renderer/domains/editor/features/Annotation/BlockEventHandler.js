@@ -19,7 +19,7 @@
  */
 
 import { BlockAction } from '../../shared/utils/blockEventUtils'; // 导入 Action 常量
-import { deleteBlockAnnotations } from './commands/AnnoDeleteCommands'; // 导入批注删除命令
+import { discardBlockDrafts } from './commands/AnnoDeleteCommands';
 
 /**
  * 设置块操作事件监听器，用于协调批注状态。
@@ -63,9 +63,8 @@ export function setupBlockEventHandler(editor, annotationStore, panelPositionMan
           // 对每个被删除的 blockId 调用批注清理
           for (const blockId of blockIds) {
             try {
-              // 调用批注删除命令，传入必要的依赖
-              // 注意：此处不仅更新位置，还会删除存储中的批注数据
-              await deleteBlockAnnotations({
+              // 已保存的批注随段落节点一起增减，这里只处理还没写完的。
+              await discardBlockDrafts({
                 blockId,
                 annotationStore,
                 panelPositionManager

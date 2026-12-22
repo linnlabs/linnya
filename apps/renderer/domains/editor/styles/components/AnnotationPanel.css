@@ -427,6 +427,7 @@
 /* 
  * 面板高亮样式
  */
+.annotation-panel.is-focused,
 .annotation-highlight-panel {
   box-shadow: 0 2px 8px var(--shadow-color-sm);        /* 轻微的悬停阴影效果 */
 }
@@ -533,4 +534,36 @@
   margin-top: var(--space-3);
   padding-top: var(--space-3);
   border-top: 0.5px solid var(--annotation-panel-border);
+}
+
+/* 鼠标停在正文标记上，或点了它：一段有几条时看得出说的是哪一条。 */
+.annotation-popover__item.is-focused {
+  position: relative;
+  isolation: isolate;
+}
+
+/* 底色单独一层，比内容四边各宽一点，不挪动内容，也不盖住两条之间的分隔线。 */
+.annotation-popover__item.is-focused::before {
+  position: absolute;
+  inset: calc(-1 * var(--space-1)) calc(-1 * var(--space-1-5));
+  z-index: -1;
+  content: "";
+  background-color: var(--color-comment-bg);
+  border-radius: var(--radius-sm);
+}
+
+.annotation-popover__item + .annotation-popover__item.is-focused::before {
+  top: var(--space-2);
+}
+
+/* 按钮的左内边距伸到卡片内容之外，图标和上面的文字左对齐。 */
+.annotation-popover__add {
+  margin-top: var(--space-2);
+  margin-left: calc(-1 * var(--space-3));
+}
+
+/* 原文被删掉或改掉后，批注退回整段。 */
+.annotation-quote-changed {
+  font-size: var(--font-size-caption);
+  color: var(--color-comment-text);
 }

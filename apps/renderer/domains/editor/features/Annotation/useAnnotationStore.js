@@ -6,6 +6,13 @@ import {
   readAnnotationsFromDocument,
   replaceRootBlockAnnotations,
 } from './functions/annotationDocumentState'
+import { hasSameAnnotations } from './functions/annotationAnchors'
+import {
+  forgetAnnotationDraft,
+  readAnchoredQuote,
+  readAnnotationAnchors,
+  trackAnnotationDraft,
+} from './extensions/AnnotationAnchorExtension'
 import { resolveAnnotationRootBlockId } from './functions/rootBlockIdResolver'
 
 export class AnnotationError extends Error {
@@ -17,7 +24,7 @@ export class AnnotationError extends Error {
 }
 
 /** 创建批注 read model。creating/editing 是 Renderer 临时态，不会进入文档。 */
-export function createAnnotation({ blockId, content, id, position, author, state, meta }) {
+export function createAnnotation({ blockId, content, id, position, author, state, meta, quote }) {
   if (!blockId) {
     throw new AnnotationError('创建批注失败：缺少 blockId', 'MISSING_BLOCK_ID')
   }
@@ -43,6 +50,7 @@ export function createAnnotation({ blockId, content, id, position, author, state
       updatedAt: timestamp,
       resolvedAt: null,
       meta: annotationMeta,
+      ...(quote ? { quote } : {}),
     }
   }
   if (annotationState !== 'confirmed') {
@@ -57,6 +65,7 @@ export function createAnnotation({ blockId, content, id, position, author, state
   })
   return {
     ...persisted,
+    ...(quote ? { quote } : {}),
     blockId,
     position: position || { top: 0, left: 0 },
   }
@@ -64,6 +73,11 @@ export function createAnnotation({ blockId, content, id, position, author, state
 
 function isTransientState(state) {
   return state === 'creating' || state === 'editing'
+}
+
+/** 原文找不到、或只找得到开头一截时，卡片上要写明；没有跟踪位置的编辑器不下结论。 */
+function isQuoteChanged(anchor) {
+  return !!anchor && !(anchor.range && anchor.intact)
 }
 
 function isPosition(value) {
@@ -91,6 +105,7 @@ export function useAnnotationStore(options = {}) {
   const EMPTY_ANNOTATIONS = Object.freeze([])
   const state = reactive({ batchOperationInProgress: false })
   let initialized = false
+  let synchronizedDoc = null
 
   const normalizeAnnotationBlockId = blockId => (
     resolveAnnotationRootBlockId(editor, blockId) || blockId
@@ -126,12 +141,20 @@ export function useAnnotationStore(options = {}) {
     rebuildAnnotationsIndex(nextAnnotations)
   }
 
+  const avoidPanelOverlaps = () => {
+    if (editor?.panelPositionManager?.handleOverlapsOnly) {
+      nextTick(() => editor.panelPositionManager.handleOverlapsOnly())
+    }
+  }
+
   const synchronizeFromDocument = ({ preserveEditing = true } = {}) => {
     if (!editor || editor.isDestroyed) {
       replaceReadModel([])
       return
     }
 
+    synchronizedDoc = editor.state.doc
+    const anchors = readAnnotationAnchors(editor.state)
     const currentById = new Map(annotations.value.map(annotation => [annotation.id, annotation]))
     const persisted = readAnnotationsFromDocument(editor.state.doc).map(annotation => {
       const current = currentById.get(annotation.id)
@@ -141,6 +164,7 @@ export function useAnnotationStore(options = {}) {
         state: keepsEditing ? 'editing' : annotation.state,
         // 文档重建读模型（例如别处写入、审阅回写）时，正在编辑的那条保留用户还没保存的草稿。
         ...(keepsEditing && typeof current.draftContent === 'string' ? { draftContent: current.draftContent } : {}),
+        ...(annotation.quote ? { quoteChanged: isQuoteChanged(anchors.get(annotation.id)) } : {}),
         position: calculatePosition(annotation.blockId, current?.position),
       }
     })
@@ -149,12 +173,14 @@ export function useAnnotationStore(options = {}) {
     // 对应 creating draft 必须被消费，不能再作为第二个面板追加回来。
     const creating = annotations.value.filter(annotation => (
       annotation.state === 'creating' && !persistedIds.has(annotation.id)
-    ))
+    )).map(annotation => {
+      // 正在写的批注跟着它说的那几个字换段落，否则拆段后输入框会留在没有这几个字的那一段。
+      const blockId = anchors.get(annotation.id)?.blockId ?? annotation.blockId
+      return blockId === annotation.blockId ? annotation : { ...annotation, blockId }
+    })
     replaceReadModel([...persisted, ...creating])
 
-    if (editor?.panelPositionManager?.handleOverlapsOnly) {
-      nextTick(() => editor.panelPositionManager.handleOverlapsOnly())
-    }
+    avoidPanelOverlaps()
   }
 
   const getPersistedAnnotation = annotationId => (
@@ -195,8 +221,19 @@ export function useAnnotationStore(options = {}) {
     return grouped
   })
 
+  const trackDraft = ({ id, blockId, quote }) => {
+    editor.view.dispatch(trackAnnotationDraft(editor.state, { id, blockId, quote }))
+  }
+
   /** 文档加载完成后只需重新投影；不再接收旁路 annotations payload。 */
-  const loadAnnotations = () => synchronizeFromDocument({ preserveEditing: false })
+  const loadAnnotations = () => {
+    synchronizeFromDocument({ preserveEditing: false })
+    // 正文整篇重装后位置跟踪从头开始，它只认得文档里的批注；正在写的要重新登记。
+    const anchors = readAnnotationAnchors(editor.state)
+    for (const draft of annotations.value) {
+      if (draft.state === 'creating' && draft.quote && !anchors.has(draft.id)) trackDraft(draft)
+    }
+  }
   const getCurrentAnnotations = () => [...annotations.value]
 
   const addAnnotation = annotationData => {
@@ -213,6 +250,7 @@ export function useAnnotationStore(options = {}) {
 
     if (annotation.state === 'creating') {
       replaceReadModel([...annotations.value, annotation])
+      if (annotation.quote) trackDraft(annotation)
       return annotation
     }
 
@@ -226,6 +264,7 @@ export function useAnnotationStore(options = {}) {
       resolvedAt: annotation.state === 'resolved' ? annotation.updatedAt : null,
       replies: annotation.replies,
       meta: annotation.meta,
+      ...(annotation.quote ? { quote: annotation.quote } : {}),
       blockId: annotation.blockId,
     })
     synchronizeFromDocument({ preserveEditing: false })
@@ -237,6 +276,7 @@ export function useAnnotationStore(options = {}) {
     if (!current) return false
     if (current.state === 'creating') {
       replaceReadModel(annotations.value.filter(annotation => annotation.id !== annotationId))
+      if (current.quote) editor.view.dispatch(forgetAnnotationDraft(editor.state, annotationId))
       return true
     }
 
@@ -287,6 +327,8 @@ export function useAnnotationStore(options = {}) {
     const persisted = getPersistedAnnotation(annotationId)
     const timestamp = new Date().toISOString()
     const base = persisted || current
+    // 写批注期间正文可能改过，确认时按那几个字现在的样子记下；已保存的批注沿用文档里的原文。
+    const quote = persisted ? persisted.quote : readAnchoredQuote(editor.state, annotationId) ?? current.quote
     const next = !persisted && current.state === 'creating' && nextState === 'confirmed'
       ? {
           ...createMarkdownAnnotation({
@@ -296,6 +338,7 @@ export function useAnnotationStore(options = {}) {
             timestamp,
             meta: base.meta || { source: 'manual' },
           }),
+          ...(quote ? { quote } : {}),
           blockId: current.blockId,
         }
       : {
@@ -308,6 +351,7 @@ export function useAnnotationStore(options = {}) {
           resolvedAt: nextState === 'resolved' ? (base.resolvedAt || timestamp) : null,
           replies: updates.replies ?? base.replies ?? [],
           meta: base.meta || { source: 'manual' },
+          ...(quote ? { quote } : {}),
           blockId: current.blockId,
         }
     persistAnnotation(next)
@@ -363,7 +407,18 @@ export function useAnnotationStore(options = {}) {
   }
 
   const handleEditorTransaction = ({ transaction }) => {
-    if (transaction.docChanged) synchronizeFromDocument()
+    if (!transaction.docChanged) return
+    // 打字不会改批注：列表不变就不重建，否则每次按键都会让所有批注卡片重新渲染。
+    const anchors = readAnnotationAnchors(editor.state)
+    const unchanged = synchronizedDoc && hasSameAnnotations(synchronizedDoc, editor.state.doc)
+      && annotations.value.every(annotation => (
+        (annotation.position.top !== 0 || annotation.position.left !== 0) && annotation.state !== 'creating'
+        && (!annotation.quote || annotation.quoteChanged === isQuoteChanged(anchors.get(annotation.id)))
+      ))
+    if (unchanged) {
+      synchronizedDoc = editor.state.doc
+      avoidPanelOverlaps()
+    } else synchronizeFromDocument()
   }
 
   function startBatchOperation() {

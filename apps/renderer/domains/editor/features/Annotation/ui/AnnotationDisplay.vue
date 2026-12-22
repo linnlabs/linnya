@@ -80,6 +80,11 @@
       </div>
     </div>
     
+    <!-- 原文被删掉或改掉后批注退回整段，写明原因，免得读者以为说的就是整段。 -->
+    <div v-if="panel.quoteChanged" class="annotation-quote-changed">
+      {{ editorMessage('editor.annotation.status.quoteChanged') }}
+    </div>
+
     <!-- 批注内容 -->
     <div class="annotation-text">{{ panel.content }}</div>
     

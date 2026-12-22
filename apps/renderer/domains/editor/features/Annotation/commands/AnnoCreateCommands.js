@@ -33,10 +33,11 @@ const standardizePrecision = (num) => Math.round(num * 10) / 10;
  * @param {Object} params.annotationStore - useAnnotationStore 返回的实例
  * @param {Object} params.panelPositionManager - useAnnotationLayoutManager 返回的实例
  * @param {string} [params.author] - (可选) 批注的作者
+ * @param {import('@app/schemas').DocumentCommentQuote} [params.quote] - 只批注这一段里的几个字时的原文
  * @returns {Promise<string|null>} - 创建的批注ID 或 null
  */
 export const startCreatingAnnotation = async (params) => {
-  let { blockId, annotationStore, panelPositionManager, author } = params; // 使用 let 允许修改
+  let { blockId, annotationStore, panelPositionManager, author, quote } = params; // 使用 let 允许修改
 
   if (!blockId || !annotationStore || !panelPositionManager) {
     console.error('[AnnoCreateCommands] 开始创建失败: 缺少 blockId, annotationStore 或 panelPositionManager');
@@ -81,7 +82,8 @@ export const startCreatingAnnotation = async (params) => {
       content: '',
       author: author || 'User',
       state: AnnotationState.CREATING,
-      position: { top, left }
+      position: { top, left },
+      ...(quote ? { quote } : {}),
     };
 
     // 3. 添加到 store

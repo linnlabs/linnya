@@ -3,8 +3,10 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { readSnapshot } from './openingSnapshot';
 import { MarkdownRevisionSnapshotSchema, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
-import { appendCommittedAnnotations, readAddedAnnotations } from '../../Annotation/runtime';
-import { replaceRevisionRoots, useRevisionStore } from '../../Revision/runtime';
+import {
+  appendCommittedAnnotations, readAddedAnnotations, rebaseKeepingQuotes, withDecidedAnnotationQuotes, writeBackAnnotationQuotes,
+} from '../../Annotation/runtime';
+import { readAcceptedDocument, replaceRevisionRoots, useRevisionStore } from '../../Revision/runtime';
 import { DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD } from '../../RenderVirtualization';
 import { readSingleRootEdit } from '../functions/readSingleRootEdit';
 import { serializeEditorMutation } from '../../../shared/orchestration/serializeEditorMutation';
@@ -118,7 +120,10 @@ export async function syncMarkdownDocumentSession(editor: Editor, documentId: st
     if (snapshot.versionNumber !== session.snapshot.versionNumber || !samePending(snapshot, session.snapshot)) {
       const remote = parseEditorDocumentJson(snapshot.content, editor.schema);
       if (!installAddedAnnotations(editor, session, snapshot, remote)) {
-        const local = rebaseEditorDocument(session.snapshot.baseline, useRevisionStore(editor).readBaseline(), remote);
+        const revision = useRevisionStore(editor), { baseline } = session.snapshot;
+        // 没保存的正文随后会整篇重装：先记下批注现在指的字，重装后才找得回来。没有本地编辑时不写，免得无故变成未保存。
+        if (!revision.readBaseline().eq(baseline)) writeBackAnnotationQuotes(editor, revision.readBaseline());
+        const local = rebaseKeepingQuotes(baseline, revision.readBaseline(), remote);
         await installSnapshot(editor, session, snapshot, remote, local);
       }
     }
@@ -179,6 +184,7 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
     const editable = editor.isEditable;
     if (decision) editor.setEditable(false, false);
     try {
+      if (!decision) writeBackAnnotationQuotes(editor, useRevisionStore(editor).readBaseline());
       if (!decision && !draft && !acceptedRoots && await saveSingleRoot(editor, session)) return;
       // 保存可以合并尚未显示的独立远端编辑；决策必须严格针对用户看见的那份 Pending。
       const latest = decision ? null : await readSnapshot(session.documentId);
@@ -193,7 +199,9 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
       const capturedLocal = revision.readBaseline();
       const read = draft ? revision.readBaseline(draft) : capturedLocal;
       const local = acceptedRoots ? replaceRevisionRoots(read, acceptedRoots) : read;
-      const baseline = rebaseEditorDocument(session.snapshot.baseline, local, remote);
+      const merged = rebaseKeepingQuotes(session.snapshot.baseline, local, remote);
+      const baseline = decision ? withDecidedAnnotationQuotes(editor, merged,
+        decision.mode === 'accept' ? readAcceptedDocument(editor, local, decision.blockId) : local) : merged;
       const response = await workspaceGateway['commit-markdown-revision']({
         documentId: session.documentId, expectedVersionNumber: snapshot.versionNumber,
         expectedPending: snapshot.pendingRevisions.map(({ id, revision }) => ({ id, revision })),
