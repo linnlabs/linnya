@@ -675,10 +675,8 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
           }
           if (!isCurrentDocumentOpenIntent(intent)) return false;
           return closeDocumentThen(intent, rememberWorkspaceThen(() => {
-            const layoutStore = useLayoutStore();
             useProjectKnowledgeBaseModalStore().close();
-            layoutStore.setSidebarNav('list');
-            layoutStore.openBypassView({ type: 'knowledge-base' });
+            useLayoutStore().openBypassView({ type: 'knowledge-base' });
           }));
         });
       });
@@ -792,65 +790,65 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
     openConversation(request) {
       return runWithLeaveGuard(async () => {
         const layoutStore = useLayoutStore();
-      const navigationScope = useNavigationScope();
-      const historyLoaderStore = useHistoryLoader();
-      const current = readRecoveryPoint();
-      if (isFullPage(current.layout)) {
-        const returnPoint = useWorkspaceReturnStore().point;
-        // 同一范围内先回到离开前的样子，再把点开的对话换进去；跨范围时由下面的规则关闭原来的文档。
-        if (returnPoint && areNavigationScopesEqual(returnPoint.scope, request.scope)
-          && !await restoreWorkspace(returnPoint, { restoreSidebar: false })) return false;
-      }
-      const base = readWorkspaceBase(readRecoveryPoint());
-      const hasPreviousOpening = currentDocumentOpenIntent?.previous !== undefined;
-      const plan = resolveConversationNavigationPlan(
-        base.layout,
-        areNavigationScopesEqual(base.scope, request.scope),
-        readWorkspaceStageAvailableWidth(),
-      );
-      const initialConversation = request.initialConversation
-        ? {
-            title: request.initialConversation.title,
-            created_at: request.initialConversation.createdAt,
-            last_event_at: request.initialConversation.lastEventAt,
-            user_message_count: request.initialConversation.userMessageCount,
-            project_id: request.initialConversation.projectId,
-            mode: request.initialConversation.mode,
-          }
-        : null;
-      let loadingIntent: HistoryLoadingIntent | null = null;
-      const beginHistoryLoadingIntent = () => {
-        loadingIntent = historyLoaderStore.beginConversationLoadingIntent(request.conversationId, {
-          initialConversation,
-        });
-      };
+        const navigationScope = useNavigationScope();
+        const historyLoaderStore = useHistoryLoader();
+        const current = readRecoveryPoint();
+        if (isFullPage(current.layout)) {
+          const returnPoint = useWorkspaceReturnStore().point;
+          // 同一范围内先回到离开前的样子，再把点开的对话换进去；跨范围时由下面的规则关闭原来的文档。
+          if (returnPoint && areNavigationScopesEqual(returnPoint.scope, request.scope)
+            && !await restoreWorkspace(returnPoint, { restoreSidebar: false })) return false;
+        }
+        const base = readWorkspaceBase(readRecoveryPoint());
+        const hasPreviousOpening = currentDocumentOpenIntent?.previous !== undefined;
+        const plan = resolveConversationNavigationPlan(
+          base.layout,
+          areNavigationScopesEqual(base.scope, request.scope),
+          readWorkspaceStageAvailableWidth(),
+        );
+        const initialConversation = request.initialConversation
+          ? {
+              title: request.initialConversation.title,
+              created_at: request.initialConversation.createdAt,
+              last_event_at: request.initialConversation.lastEventAt,
+              user_message_count: request.initialConversation.userMessageCount,
+              project_id: request.initialConversation.projectId,
+              mode: request.initialConversation.mode,
+            }
+          : null;
+        let loadingIntent: HistoryLoadingIntent | null = null;
+        const beginHistoryLoadingIntent = () => {
+          loadingIntent = historyLoaderStore.beginConversationLoadingIntent(request.conversationId, {
+            initialConversation,
+          });
+        };
 
-      if (plan.closeSecondaryPane && (layoutStore.state.activeDocument || hasPreviousOpening)) {
-        const left = await leaveDocumentRuntimeThen(() => {
+        if (plan.closeSecondaryPane && (layoutStore.state.activeDocument || hasPreviousOpening)) {
+          const left = await leaveDocumentRuntimeThen(() => {
+            beginHistoryLoadingIntent();
+            setWorkspaceView(request.scope);
+            placeConversation(plan);
+          });
+          if (!left) return false;
+        } else {
+          if (!await keepCurrentDocument()) return false;
           beginHistoryLoadingIntent();
           setWorkspaceView(request.scope);
           placeConversation(plan);
+        }
+        const loadResult = await historyLoaderStore.loadConversation(request.conversationId, {
+          initialConversation,
+          loadingIntent,
         });
-        if (!left) return false;
-      } else {
-        if (!await keepCurrentDocument()) return false;
-        beginHistoryLoadingIntent();
-        setWorkspaceView(request.scope);
-        placeConversation(plan);
-      }
-      const loadResult = await historyLoaderStore.loadConversation(request.conversationId, {
-        initialConversation,
-        loadingIntent,
-      });
-      /**
-       * 删除或更新的导航世代可能在加载等待期间取得控制权。
-       * 只有真正提交的世代才能更新持久的最近对话，否则会把已删除身份重新写回。
-       */
-      if (loadResult.status === 'committed') {
-        navigationScope.rememberLastActiveConversation(request.scope, request.conversationId);
-      }
-      // 读取失败时对话区仍停在这条对话并显示错误，只有被后来的对话或草稿换掉才算没有到达。
-      return loadResult.status !== 'stale';
+        /**
+         * 删除或更新的导航世代可能在加载等待期间取得控制权。
+         * 只有真正提交的世代才能更新持久的最近对话，否则会把已删除身份重新写回。
+         */
+        if (loadResult.status === 'committed') {
+          navigationScope.rememberLastActiveConversation(request.scope, request.conversationId);
+        }
+        // 读取失败时对话区仍停在这条对话并显示错误，只有被后来的对话或草稿换掉才算没有到达。
+        return loadResult.status !== 'stale';
       });
     },
 

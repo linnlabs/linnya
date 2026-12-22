@@ -51,7 +51,6 @@ export function useGlobalKeyboardShortcuts() {
    * 全局快捷键事件处理器
    */
   const handleGlobalKeyDown = async (event: KeyboardEvent) => {
-    if (event.defaultPrevented) return;
     const isMac = isMacPlatform();
     const isModF = matchesPrimaryLetterShortcut(event, 'f', isMac);
     const isModS = matchesPrimaryLetterShortcut(event, 's', isMac);
