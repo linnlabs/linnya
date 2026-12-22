@@ -23,74 +23,10 @@
       />
     </div>
 
-    <div ref="scrollBodyRef" class="comment-list__body">
+    <div class="comment-list__body">
       <p v-if="currentThreads.length === 0" class="comment-list__empty">
         {{ emptyText }}
       </p>
-
-      <div
-        v-else-if="shouldVirtualize"
-        class="comment-list__items"
-        :style="{ height: `${virtualizer.getTotalSize()}px` }"
-      >
-        <div
-          v-for="virtualItem in virtualizer.getVirtualItems()"
-          :key="currentThreads[virtualItem.index]?.id ?? virtualItem.index"
-          :ref="el => measureVirtualRow(el)"
-          :data-index="virtualItem.index"
-          class="comment-list__virtual-slot"
-          :style="{ transform: `translateY(${virtualItem.start}px)` }"
-        >
-          <div
-            v-if="currentThreads[virtualItem.index]"
-            class="comment-list__item"
-            :class="{
-              'is-first': virtualItem.index === 0,
-              'is-active': activeThreadId === currentThreads[virtualItem.index]!.id,
-              'is-deleted': currentThreads[virtualItem.index]!.anchor === 'deleted',
-            }"
-            :data-thread-id="currentThreads[virtualItem.index]!.id"
-            @click="
-              activeThreadId !== currentThreads[virtualItem.index]!.id &&
-                handleSelectThread(currentThreads[virtualItem.index]!)
-            "
-          >
-            <p
-              class="comment-quote"
-              :class="{ 'is-lost': currentThreads[virtualItem.index]!.anchor !== 'current' }"
-            >
-              <q
-                class="comment-quote__text"
-                :title="targetText(currentThreads[virtualItem.index]!)"
-              >
-                {{ targetText(currentThreads[virtualItem.index]!) }}
-              </q>
-              <em
-                v-if="anchorStatusLabel(currentThreads[virtualItem.index]!)"
-                class="comment-quote__status"
-              >
-                {{ anchorStatusLabel(currentThreads[virtualItem.index]!) }}
-              </em>
-            </p>
-            <CommentThread
-              :ref="el => bindThreadRef(currentThreads[virtualItem.index]!.id, el)"
-              :thread="currentThreads[virtualItem.index]!"
-              :open="activeThreadId === currentThreads[virtualItem.index]!.id"
-              surface="inline"
-              :show-anchor-status="false"
-              :actor="actor"
-              :name-author="nameAuthor"
-              @open="handleSelectThread(currentThreads[virtualItem.index]!)"
-              @close="handleCloseThread(currentThreads[virtualItem.index]!.id)"
-              @reply="emit('reply', $event)"
-              @edit="emit('edit', $event)"
-              @delete="emit('delete', $event)"
-              @set-resolved="emit('set-resolved', $event)"
-              @open-conversation="emit('open-conversation', $event)"
-            />
-          </div>
-        </div>
-      </div>
 
       <div v-else class="comment-list__items">
         <div
@@ -119,7 +55,6 @@
             :open="activeThreadId === thread.id"
             surface="inline"
             :show-anchor-status="false"
-            :actor="actor"
             :name-author="nameAuthor"
             @open="handleSelectThread(thread)"
             @close="handleCloseThread(thread.id)"
@@ -152,12 +87,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vue';
-import { useVirtualizer } from '@tanstack/vue-virtual';
-import type {
-  DocumentCommentAuthor,
-  DocumentCommentLabel,
-  DocumentCommentThread,
-} from '@app/schemas';
+import type { DocumentCommentLabel, DocumentCommentThread } from '@app/schemas';
 import { BaseButton, IconButton, SegmentedTabs } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 import type {
@@ -169,7 +99,6 @@ import type {
   CommentReplySubmitEvent,
   CommentSetResolvedEvent,
 } from '../definitions/commentUi';
-import { canResolveThread, DEFAULT_UI_COMMENT_ACTOR } from '../functions/commentPermissions';
 import {
   listAgentRepliedThreadIds,
   partitionCommentThreads,
@@ -178,12 +107,20 @@ import {
 import { useCommentsMessages } from '../locales/commentMessages';
 import CommentThread from './CommentThread.vue';
 
-/** 列表超过该条数时启用虚拟列表，兼顾小列表自然 Tab 顺序与大列表（如 200+ 条）滚动流畅度。 */
-const VIRTUALIZE_THRESHOLD = 60;
-const ESTIMATED_ROW_HEIGHT = 112;
+interface FocusableCommentThread {
+  readonly focusThread: () => void;
+  readonly focusTrigger: () => void;
+}
 
-interface ThreadInstance {
-  readonly focusTrigger?: () => void;
+function isFocusableCommentThread(value: unknown): value is FocusableCommentThread {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'focusThread' in value &&
+    typeof value.focusThread === 'function' &&
+    'focusTrigger' in value &&
+    typeof value.focusTrigger === 'function'
+  );
 }
 
 const props = withDefaults(
@@ -191,7 +128,6 @@ const props = withDefaults(
     readonly threads: readonly DocumentCommentThread[];
     readonly activeThreadId?: string | null;
     readonly tab?: CommentListTab;
-    readonly actor?: DocumentCommentAuthor;
     readonly nameAuthor?: CommentAuthorNameResolver;
     readonly showClose?: boolean;
     readonly batchResolving?: boolean;
@@ -199,7 +135,6 @@ const props = withDefaults(
   {
     activeThreadId: null,
     tab: undefined,
-    actor: () => DEFAULT_UI_COMMENT_ACTOR,
     nameAuthor: undefined,
     showClose: true,
     batchResolving: false,
@@ -222,8 +157,10 @@ const emit = defineEmits<{
 
 const { message, t } = useCommentsMessages();
 const internalTab = ref<CommentListTab>('unresolved');
-const scrollBodyRef = ref<HTMLElement | null>(null);
-const threadRefs = new Map<string, ThreadInstance>();
+const threadRefs = new Map<string, FocusableCommentThread>();
+
+// 仅当由列表项自己点开或按 Esc 收起时转移焦点；外部通过 prop 改动 activeThreadId 不抢焦点。
+let pendingFocusThreadId: string | null = null;
 let pendingReturnFocusId: string | null = null;
 
 const currentTab = computed<CommentListTab>(() => props.tab ?? internalTab.value);
@@ -256,10 +193,7 @@ const agentRepliedThreadIds = computed(() =>
 );
 
 const showAgentBatchFooter = computed(
-  () =>
-    currentTab.value === 'unresolved' &&
-    canResolveThread(props.actor) &&
-    agentRepliedThreadIds.value.length > 0,
+  () => currentTab.value === 'unresolved' && agentRepliedThreadIds.value.length > 0,
 );
 
 const batchResolveButtonText = computed(() => {
@@ -271,43 +205,30 @@ const batchResolveButtonText = computed(() => {
   );
 });
 
-const shouldVirtualize = computed(() => currentThreads.value.length >= VIRTUALIZE_THRESHOLD);
-
-const virtualizerOptions = computed(() => ({
-  count: shouldVirtualize.value ? currentThreads.value.length : 0,
-  getScrollElement: () => scrollBodyRef.value,
-  estimateSize: () => ESTIMATED_ROW_HEIGHT,
-  overscan: 6,
-  getItemKey: (index: number) => currentThreads.value[index]?.id ?? index,
-  initialRect: { width: 344, height: 600 },
-}));
-
-const virtualizer = useVirtualizer(virtualizerOptions);
-
-function measureVirtualRow(el: Element | ComponentPublicInstance | null): void {
-  if (el instanceof HTMLElement) {
-    virtualizer.value.measureElement(el);
-  }
-}
-
-watch(shouldVirtualize, enabled => {
-  if (!enabled) return;
-  void nextTick(() => virtualizer.value.measure());
-});
-
 watch(
   () => props.activeThreadId,
   nextId => {
-    if (nextId !== null || pendingReturnFocusId === null) return;
-    const targetId = pendingReturnFocusId;
-    pendingReturnFocusId = null;
-    void nextTick(() => threadRefs.get(targetId)?.focusTrigger?.());
+    if (nextId !== null) {
+      if (pendingFocusThreadId === nextId) {
+        pendingFocusThreadId = null;
+        void nextTick(() => threadRefs.get(nextId)?.focusThread());
+      } else {
+        pendingFocusThreadId = null;
+      }
+      return;
+    }
+    pendingFocusThreadId = null;
+    if (pendingReturnFocusId !== null) {
+      const targetId = pendingReturnFocusId;
+      pendingReturnFocusId = null;
+      void nextTick(() => threadRefs.get(targetId)?.focusTrigger());
+    }
   },
 );
 
 function bindThreadRef(threadId: string, instance: Element | ComponentPublicInstance | null): void {
-  if (instance && typeof instance === 'object' && 'focusTrigger' in instance) {
-    threadRefs.set(threadId, instance as ThreadInstance);
+  if (isFocusableCommentThread(instance)) {
+    threadRefs.set(threadId, instance);
   } else {
     threadRefs.delete(threadId);
   }
@@ -335,6 +256,7 @@ function handleTabChange(nextTab: string): void {
 }
 
 function handleSelectThread(thread: DocumentCommentThread): void {
+  pendingFocusThreadId = thread.id;
   emit('update:activeThreadId', thread.id);
   emit('select', thread.id);
   // 内容已删除时只展开查看讨论，不发定位过去。

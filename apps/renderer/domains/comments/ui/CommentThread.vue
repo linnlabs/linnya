@@ -2,6 +2,7 @@
 <template>
   <article
     ref="rootRef"
+    :tabindex="open ? -1 : undefined"
     class="comment-thread"
     :class="[
       `comment-thread--${surface}`,
@@ -25,10 +26,10 @@
           ref="triggerRef"
           type="button"
           class="comment-thread__trigger"
-          @click.stop="emit('open', thread.id)"
+          @click.stop="requestOpen"
         >
-          <div class="comment-thread__head">
-            <div class="comment-thread__meta">
+          <span class="comment-thread__head">
+            <span class="comment-thread__meta">
               <LinnyaIcon
                 v-if="isAgentCommentAuthor(thread.author)"
                 class="comment-thread__agent-icon"
@@ -42,16 +43,13 @@
               >
                 {{ historyTime(thread.createdAt) }}
               </time>
-            </div>
-          </div>
-          <p class="comment-thread__excerpt">{{ collapsedExcerpt }}</p>
-          <p v-if="lastReplySummary" class="comment-thread__summary">{{ lastReplySummary }}</p>
+            </span>
+          </span>
+          <span class="comment-thread__excerpt">{{ collapsedExcerpt }}</span>
+          <span v-if="lastReplySummary" class="comment-thread__summary">{{ lastReplySummary }}</span>
         </button>
 
-        <div
-          v-if="canResolve"
-          class="comment-thread__tools comment-thread__tools--root comment-thread__tools--collapsed"
-        >
+        <div class="comment-thread__tools comment-thread__tools--root comment-thread__tools--collapsed">
           <IconButton
             size="sm"
             :label="resolveActionLabel"
@@ -93,11 +91,10 @@
           </div>
 
           <div
-            v-if="index === 0 && (canResolve || menuActions(item).length > 0)"
+            v-if="index === 0"
             class="comment-thread__tools comment-thread__tools--root"
           >
             <IconButton
-              v-if="canResolve"
               size="sm"
               :label="resolveActionLabel"
               @click.stop="toggleResolved"
@@ -106,7 +103,6 @@
               <CheckmarkIcon v-else />
             </IconButton>
             <CommentActionMenu
-              v-if="menuActions(item).length > 0"
               size="sm"
               :actions="menuActions(item)"
               @select="handleMenuAction(item, $event)"
@@ -115,7 +111,7 @@
           </div>
 
           <div
-            v-else-if="index > 0 && menuActions(item).length > 0"
+            v-else
             class="comment-thread__tools comment-thread__tools--reply"
           >
             <CommentActionMenu
@@ -133,8 +129,8 @@
             v-model="editDraft"
             mode="edit"
             :initial-value="item.body"
-            :submitting="effectiveEditSubmitting"
-            :error="effectiveEditError"
+            :submitting="editSubmitting"
+            :error="editError"
             autofocus
             @submit="submitEdit(item.id, $event)"
             @cancel="cancelEdit"
@@ -160,17 +156,17 @@
         v-model="replyDraft"
         class="comment-thread__composer"
         mode="reply"
-        :submitting="effectiveReplySubmitting"
-        :error="effectiveReplyError"
+        :submitting="replySubmitting"
+        :error="replyError"
         @submit="submitReply"
-        @cancel="emit('close', thread.id)"
+        @cancel="requestClose"
       />
     </template>
   </article>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import type {
   DocumentCommentAuthor,
   DocumentCommentLabel,
@@ -191,12 +187,7 @@ import type {
   CommentSubmitFeedback,
   CommentThreadSurface,
 } from '../definitions/commentUi';
-import {
-  canReplyToThread,
-  canResolveThread,
-  DEFAULT_UI_COMMENT_ACTOR,
-  listCommentMenuActions,
-} from '../functions/commentPermissions';
+import { canReplyToThread, listCommentMenuActions } from '../functions/commentPermissions';
 import {
   commentFailureMessageKey,
   formatCommentAuthorName,
@@ -207,6 +198,7 @@ import {
   stripMarkdownToPlainText,
 } from '../functions/commentPresentation';
 import { useCommentsMessages } from '../locales/commentMessages';
+import { useCommentDraftStore } from '../store/commentDraftStore';
 import CommentActionMenu from './CommentActionMenu.vue';
 import CommentComposer from './CommentComposer.vue';
 import CommentMarkdownBody from './CommentMarkdownBody.vue';
@@ -216,31 +208,17 @@ const props = withDefaults(
     readonly thread: DocumentCommentThread;
     readonly open?: boolean;
     readonly surface?: CommentThreadSurface;
-    readonly actor?: DocumentCommentAuthor;
     readonly nameAuthor?: CommentAuthorNameResolver;
     readonly compose?: boolean;
     /** 列表行自己已展示引用与失效原因时传入 false，避免重复显示。 */
     readonly showAnchorStatus?: boolean;
-    readonly initialEditingCommentId?: string | null;
-    readonly initialReplyDraft?: string;
-    readonly replySubmitting?: boolean;
-    readonly replyError?: string | null;
-    readonly editSubmitting?: boolean;
-    readonly editError?: string | null;
   }>(),
   {
     open: false,
     surface: 'card',
-    actor: () => DEFAULT_UI_COMMENT_ACTOR,
     nameAuthor: undefined,
     compose: true,
     showAnchorStatus: true,
-    initialEditingCommentId: null,
-    initialReplyDraft: '',
-    replySubmitting: false,
-    replyError: null,
-    editSubmitting: false,
-    editError: null,
   },
 );
 
@@ -256,6 +234,7 @@ const emit = defineEmits<{
 
 const { message, t } = useCommentsMessages();
 const { historyTime, historyDateTime } = useHistoryTime();
+const draftStore = useCommentDraftStore();
 
 const rootRef = ref<HTMLElement | null>(null);
 const triggerRef = ref<HTMLButtonElement | null>(null);
@@ -263,28 +242,29 @@ const replyComposerRef = ref<{ focus: () => void } | null>(null);
 
 const openMenuCommentId = ref<string | null>(null);
 
-const replyDraft = ref(props.initialReplyDraft);
-const localReplySubmitting = ref(false);
-const localReplyError = ref<string | null>(null);
+// 仅当由当前讨论卡片自身触发打开或 Esc 关闭时才主动转移焦点；外部通过 prop 切换 open 时不抢焦点。
+let pendingFocusOnOpen = false;
+let pendingFocusOnClose = false;
 
-const editingCommentId = ref<string | null>(props.initialEditingCommentId);
-const editDraft = ref(resolveInitialEditDraft(props.initialEditingCommentId, props.thread));
-const localEditSubmitting = ref(false);
-const localEditError = ref<string | null>(null);
+const replyDraft = computed({
+  get: () => draftStore.readDraft(props.thread.id),
+  set: value => draftStore.setDraft(props.thread.id, value),
+});
+const replySubmitting = ref(false);
+const replyError = ref<string | null>(null);
+
+const editingCommentId = ref<string | null>(null);
+const editDraft = ref('');
+const editSubmitting = ref(false);
+const editError = ref<string | null>(null);
 
 const isResolved = computed(() => props.thread.resolvedAt !== null);
-const canResolve = computed(() => canResolveThread(props.actor));
 const canReply = computed(() => canReplyToThread(props.thread));
 
 const messages = computed<readonly DocumentCommentReply[]>(() => [
   props.thread,
   ...props.thread.replies,
 ]);
-
-const effectiveReplySubmitting = computed(() => props.replySubmitting || localReplySubmitting.value);
-const effectiveReplyError = computed(() => props.replyError ?? localReplyError.value);
-const effectiveEditSubmitting = computed(() => props.editSubmitting || localEditSubmitting.value);
-const effectiveEditError = computed(() => props.editError ?? localEditError.value);
 
 const resolveActionLabel = computed(() =>
   isResolved.value ? message('comments.action.reopen') : message('comments.action.resolve'),
@@ -318,31 +298,26 @@ const lastReplySummary = computed(() => {
 watch(
   () => props.open,
   isOpen => {
-    if (!isOpen) {
-      editingCommentId.value = null;
-      localEditError.value = null;
-      localEditSubmitting.value = false;
-      openMenuCommentId.value = null;
+    if (isOpen) {
+      pendingFocusOnClose = false;
+      if (pendingFocusOnOpen) {
+        pendingFocusOnOpen = false;
+        void nextTick(() => focusThread());
+      }
+      return;
+    }
+    pendingFocusOnOpen = false;
+    editingCommentId.value = null;
+    editDraft.value = '';
+    editError.value = null;
+    editSubmitting.value = false;
+    openMenuCommentId.value = null;
+    if (pendingFocusOnClose) {
+      pendingFocusOnClose = false;
+      void nextTick(() => focusTrigger());
     }
   },
 );
-
-watch(
-  () => props.initialEditingCommentId,
-  nextId => {
-    editingCommentId.value = nextId;
-    editDraft.value = resolveInitialEditDraft(nextId, props.thread);
-  },
-);
-
-function resolveInitialEditDraft(
-  commentId: string | null,
-  thread: DocumentCommentThread,
-): string {
-  if (!commentId) return '';
-  if (thread.id === commentId) return thread.body;
-  return thread.replies.find(reply => reply.id === commentId)?.body ?? '';
-}
 
 function resolveLabelText(label: DocumentCommentLabel): string {
   if (typeof label === 'string') return label;
@@ -361,7 +336,7 @@ function toIsoString(timestamp: number): string {
 }
 
 function menuActions(item: DocumentCommentReply): readonly CommentActionMenuKind[] {
-  return listCommentMenuActions(props.thread, item, props.actor);
+  return listCommentMenuActions(item);
 }
 
 function conversationIdOf(item: DocumentCommentReply): string | null {
@@ -373,8 +348,18 @@ function formatSubmitError(result: Exclude<CommentSubmitFeedback, { readonly ok:
   return message(commentFailureMessageKey(result.code));
 }
 
+function requestOpen(): void {
+  pendingFocusOnOpen = true;
+  emit('open', props.thread.id);
+}
+
+function requestClose(): void {
+  pendingFocusOnClose = true;
+  emit('close', props.thread.id);
+}
+
 function handleCardClick(): void {
-  if (!props.open) emit('open', props.thread.id);
+  if (!props.open) requestOpen();
 }
 
 function handleEscape(event: KeyboardEvent): void {
@@ -382,7 +367,7 @@ function handleEscape(event: KeyboardEvent): void {
   if (editingCommentId.value !== null) return;
   event.preventDefault();
   event.stopPropagation();
-  emit('close', props.thread.id);
+  requestClose();
 }
 
 function toggleResolved(): void {
@@ -401,8 +386,8 @@ function handleMenuAction(item: DocumentCommentReply, action: CommentActionMenuK
   if (action === 'edit') {
     editingCommentId.value = item.id;
     editDraft.value = item.body;
-    localEditError.value = null;
-    localEditSubmitting.value = false;
+    editError.value = null;
+    editSubmitting.value = false;
     return;
   }
   emit('delete', { threadId: props.thread.id, commentId: item.id });
@@ -411,45 +396,48 @@ function handleMenuAction(item: DocumentCommentReply, action: CommentActionMenuK
 function cancelEdit(): void {
   editingCommentId.value = null;
   editDraft.value = '';
-  localEditError.value = null;
-  localEditSubmitting.value = false;
+  editError.value = null;
+  editSubmitting.value = false;
+  void nextTick(() => focusThread());
 }
 
 function submitEdit(commentId: string, body: string): void {
-  if (effectiveEditSubmitting.value) return;
-  localEditSubmitting.value = true;
-  localEditError.value = null;
+  if (editSubmitting.value) return;
+  editSubmitting.value = true;
+  editError.value = null;
   emit('edit', {
     threadId: props.thread.id,
     commentId,
     body,
     done: result => {
-      localEditSubmitting.value = false;
+      editSubmitting.value = false;
       if (result.ok) {
         editingCommentId.value = null;
         editDraft.value = '';
-        localEditError.value = null;
+        editError.value = null;
+        void nextTick(() => focusThread());
       } else {
-        localEditError.value = formatSubmitError(result);
+        editError.value = formatSubmitError(result);
       }
     },
   });
 }
 
 function submitReply(body: string): void {
-  if (effectiveReplySubmitting.value) return;
-  localReplySubmitting.value = true;
-  localReplyError.value = null;
+  if (replySubmitting.value) return;
+  const threadId = props.thread.id;
+  replySubmitting.value = true;
+  replyError.value = null;
   emit('reply', {
-    threadId: props.thread.id,
+    threadId,
     body,
     done: result => {
-      localReplySubmitting.value = false;
+      replySubmitting.value = false;
       if (result.ok) {
-        replyDraft.value = '';
-        localReplyError.value = null;
+        draftStore.clearDraft(threadId);
+        replyError.value = null;
       } else {
-        localReplyError.value = formatSubmitError(result);
+        replyError.value = formatSubmitError(result);
       }
     },
   });
@@ -465,8 +453,21 @@ function openConversation(item: DocumentCommentReply): void {
   });
 }
 
+function focusThread(): void {
+  rootRef.value?.focus({ preventScroll: true });
+}
+
+function focusTrigger(): void {
+  triggerRef.value?.focus();
+}
+
+function focusReply(): void {
+  replyComposerRef.value?.focus();
+}
+
 defineExpose({
-  focusTrigger: () => triggerRef.value?.focus(),
-  focusReply: () => replyComposerRef.value?.focus(),
+  focusThread,
+  focusTrigger,
+  focusReply,
 });
 </script>

@@ -43,7 +43,7 @@ const zh = {
   'comments.error.part_not_found': '评论指向的内容已不存在。',
   'comments.error.quote_not_found': '评论指向的原文已改动，无法定位。',
   'comments.error.not_allowed': '当前身份无权执行此操作。',
-  'comments.error.comment_failed': '提交失败，请重试。',
+  'comments.error.comment_failed': '操作失败，请重试。',
 } as const;
 
 const en: Record<keyof typeof zh, string> = {
@@ -90,7 +90,7 @@ const en: Record<keyof typeof zh, string> = {
   'comments.error.part_not_found': 'The referenced content no longer exists.',
   'comments.error.quote_not_found': 'The quoted text has changed and could not be located.',
   'comments.error.not_allowed': 'You do not have permission to perform this action.',
-  'comments.error.comment_failed': 'Submission failed. Please try again.',
+  'comments.error.comment_failed': 'The action failed. Please try again.',
 };
 
 registerMessageCatalogs({ owner: 'comments', catalogs: { 'zh-CN': zh, 'en-US': en } });

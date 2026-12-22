@@ -20,6 +20,7 @@ import type {
   CommentSetResolvedEvent,
 } from '../definitions/commentUi';
 import { loadCommentMarkdownRuntime } from '../functions/commentMarkdown';
+import { useCommentDraftStore } from '../store/commentDraftStore';
 
 const USER: DocumentCommentAuthor = { kind: 'user' };
 const LINNYA: DocumentCommentAuthor = {
@@ -206,10 +207,11 @@ describe('CommentComposer', () => {
 });
 
 describe('CommentThread', () => {
-  it('收起态显示两行摘要与回复概括，展开态渲染 Markdown、安全链接、Agent 图标与打开对话', async () => {
+  it('收起态按钮内不含块级元素；自己打开时焦点移到讨论容器，外部设 open 不抢焦点，Esc 收起归还焦点', async () => {
     const isOpen = ref(false);
-    const openedConversations: string[] = [];
-    const thread = makeThread('t1', {
+    const outsideButton = document.createElement('button');
+    document.body.append(outsideButton);
+    const thread = makeThread('t-focus', {
       body: '请核对 **60 次** 与 [定价页](https://example.com/pricing)。',
       replies: [
         {
@@ -220,59 +222,75 @@ describe('CommentThread', () => {
         },
       ],
     });
+    const openedConversations: string[] = [];
 
-    const { host } = mountComponent({
-      setup() {
-        return () =>
-          h(CommentThread, {
-            thread,
-            open: isOpen.value,
-            onOpen: () => {
-              isOpen.value = true;
-            },
-            onClose: () => {
-              isOpen.value = false;
-            },
-            onOpenConversation: (payload: CommentOpenConversationEvent) => {
-              openedConversations.push(payload.conversationId);
-            },
-          });
-      },
-    });
+    try {
+      const { host } = mountComponent({
+        setup() {
+          return () =>
+            h(CommentThread, {
+              thread,
+              open: isOpen.value,
+              onOpen: () => {
+                isOpen.value = true;
+              },
+              onClose: () => {
+                isOpen.value = false;
+              },
+              onOpenConversation: (payload: CommentOpenConversationEvent) => {
+                openedConversations.push(payload.conversationId);
+              },
+            });
+        },
+      });
 
-    // 收起态：去掉 Markdown 标记，显示 1 条回复摘要。
-    expect(host.querySelector('.comment-thread__excerpt')?.textContent).toBe('请核对 60 次 与 定价页。');
-    expect(host.querySelector('.comment-thread__summary')?.textContent).toContain('1 条回复 · Linnya');
-    expect(host.querySelector('textarea')).toBeNull();
+      const trigger = host.querySelector<HTMLButtonElement>('.comment-thread__trigger')!;
+      // HTML 规范：button 内不能嵌套 div / p。
+      expect(trigger.querySelector('div, p')).toBeNull();
+      expect(host.querySelector('.comment-thread__excerpt')?.textContent).toBe('请核对 60 次 与 定价页。');
+      expect(host.querySelector('.comment-thread__summary')?.textContent).toContain('1 条回复 · Linnya');
 
-    // 点击展开。
-    host.querySelector<HTMLButtonElement>('.comment-thread__trigger')!.click();
-    await loadCommentMarkdownRuntime();
-    await flush();
-    expect(isOpen.value).toBe(true);
-    expect(host.querySelector('textarea')).toBeTruthy();
+      // 由外部设 open=true 时不抢当前焦点。
+      outsideButton.focus();
+      isOpen.value = true;
+      await loadCommentMarkdownRuntime();
+      await flush();
+      expect(document.activeElement).toBe(outsideButton);
 
-    // 展开态使用只读 Markdown 渲染链接、列表与代码。
-    const link = host.querySelector<HTMLAnchorElement>('.comment-markdown a[href]');
-    expect(link?.getAttribute('href')).toBe('https://example.com/pricing');
-    link?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
-    expect(openExternalUrlMock).toHaveBeenCalledExactlyOnceWith('https://example.com/pricing');
-    expect(host.querySelectorAll('.comment-markdown ul li').length).toBe(2);
-    expect(host.querySelector('.comment-markdown code')?.textContent).toBe('limit = 60');
+      // 展开态渲染 Markdown 链接、列表、代码和“打开对话”。
+      const link = host.querySelector<HTMLAnchorElement>('.comment-markdown a[href]');
+      expect(link?.getAttribute('href')).toBe('https://example.com/pricing');
+      link?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+      expect(openExternalUrlMock).toHaveBeenCalledExactlyOnceWith('https://example.com/pricing');
+      expect(host.querySelectorAll('.comment-markdown ul li').length).toBe(2);
+      expect(host.querySelector('.comment-markdown code')?.textContent).toBe('limit = 60');
 
-    // Agent 回复带 Linnya 图标和“打开对话”。
-    expect(host.querySelectorAll('.comment-thread__agent-icon').length).toBe(1);
-    const openConvBtn = host.querySelector<HTMLButtonElement>('.comment-thread__link')!;
-    expect(openConvBtn.textContent?.trim()).toBe('打开对话');
-    openConvBtn.click();
-    expect(openedConversations).toEqual(['conv-linnya-1']);
+      const openConvBtn = host.querySelector<HTMLButtonElement>('.comment-thread__link')!;
+      openConvBtn.click();
+      expect(openedConversations).toEqual(['conv-linnya-1']);
+
+      // 收起后从卡片自己点开，焦点移到 tabindex="-1" 的讨论容器，再按 Esc 回到收起触发按钮。
+      isOpen.value = false;
+      await flush();
+      host.querySelector<HTMLButtonElement>('.comment-thread__trigger')!.click();
+      await flush();
+      const article = host.querySelector<HTMLElement>('article.comment-thread.is-open')!;
+      expect(article.getAttribute('tabindex')).toBe('-1');
+      expect(document.activeElement).toBe(article);
+
+      article.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await flush();
+      expect(isOpen.value).toBe(false);
+      expect(document.activeElement).toBe(host.querySelector<HTMLButtonElement>('.comment-thread__trigger'));
+    } finally {
+      outsideButton.remove();
+    }
   });
 
-  it('回复与修改支持提交锁、失败保留文案、成功清空/关闭，以及按权限展示菜单项', async () => {
+  it('回复与修改支持提交锁、失败保留文案、成功清空/关闭，以及自己能改/都能删的菜单规则', async () => {
     const replyEvents: CommentReplySubmitEvent[] = [];
     const editEvents: CommentEditSubmitEvent[] = [];
     const deletedIds: string[] = [];
-    const actor = ref<DocumentCommentAuthor>(USER);
     const thread = ref(
       makeThread('t1', {
         author: USER,
@@ -283,13 +301,12 @@ describe('CommentThread', () => {
       }),
     );
 
-    const { host } = mountComponent({
+    const { host, pinia } = mountComponent({
       setup() {
         return () =>
           h(CommentThread, {
             thread: thread.value,
             open: true,
-            actor: actor.value,
             onReply: (event: CommentReplySubmitEvent) => replyEvents.push(event),
             onEdit: (event: CommentEditSubmitEvent) => editEvents.push(event),
             onDelete: (event: CommentDeleteEvent) => deletedIds.push(event.commentId),
@@ -299,35 +316,34 @@ describe('CommentThread', () => {
 
     await flush();
 
-    // 1. 回复提交：发送中不重复发 -> 失败保留文字显示原因 -> 再次提交成功清空。
+    // 1. 回复提交：发送中不重复发 -> 失败保留文字显示“操作失败，请重试。” -> 再次提交成功并清空草稿库。
     const replyInput = host.querySelector<HTMLTextAreaElement>('.comment-thread__composer textarea')!;
     replyInput.value = '马上核对';
     replyInput.dispatchEvent(new Event('input', { bubbles: true }));
     await nextTick();
+    expect(useCommentDraftStore(pinia).readDraft('t1')).toBe('马上核对');
+
     replyInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     await nextTick();
-    // 尚未 done 时第二次按 Enter 不会重复发。
     replyInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     expect(replyEvents.length).toBe(1);
 
-    // 失败回执：保留文字并显示原因。
     replyEvents[0]!.done({ ok: false, code: 'comment_failed' });
     await nextTick();
     expect(replyInput.value).toBe('马上核对');
-    expect(host.querySelector('.comment-composer__error')?.textContent).toContain('提交失败');
+    expect(host.querySelector('.comment-composer__error')?.textContent).toBe('操作失败，请重试。');
 
-    // 再次提交并成功：清空输入框。
     replyInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     expect(replyEvents.length).toBe(2);
     replyEvents[1]!.done({ ok: true });
     await nextTick();
     expect(replyInput.value).toBe('');
+    expect('t1' in useCommentDraftStore(pinia).drafts).toBe(false);
 
-    // 2. 用户视角：自己首条菜单有“修改”“删除”；Agent 回复菜单只有“删除”。
+    // 2. 用户自己写的首条有“修改”“删除”；Agent 回复只有“删除”。
     const moreButtons = host.querySelectorAll<HTMLButtonElement>('button[aria-label="更多操作"]');
     expect(moreButtons.length).toBe(2);
 
-    // 打开 Agent 回复的更多菜单：不能改、可以删。
     moreButtons[1]!.click();
     await flush();
     const agentReplyMenuTexts = [...document.querySelectorAll('[role="menuitem"]')].map(el =>
@@ -338,7 +354,6 @@ describe('CommentThread', () => {
     await flush();
     expect(deletedIds).toEqual(['r-agent']);
 
-    // 打开用户首条的更多菜单：能改也能删。
     moreButtons[0]!.click();
     await flush();
     const activePortal = [...document.querySelectorAll<HTMLElement>('.comment-action-menu__portal')].find(
@@ -349,28 +364,39 @@ describe('CommentThread', () => {
     rootMenuItems[0]!.click();
     await flush();
 
-    // 进入原位修改。
+    // 原位修改提交成功退出并交回容器焦点；取消直接丢弃草稿不存 store。
     const editTextarea = host.querySelector<HTMLTextAreaElement>('.comment-thread__body textarea')!;
     expect(editTextarea.value).toBe('原首条内容');
-    editTextarea.value = '更新后的首条内容';
+    editTextarea.value = '临时修改草稿';
     editTextarea.dispatchEvent(new Event('input', { bubbles: true }));
     await nextTick();
-    editTextarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    editTextarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await flush();
+    expect(host.querySelector('.comment-thread__body textarea')).toBeNull();
+    expect(Object.keys(useCommentDraftStore(pinia).drafts)).toEqual([]);
+
+    // 再次进入修改并提交。
+    moreButtons[0]!.click();
+    await flush();
+    const activePortal2 = [...document.querySelectorAll<HTMLElement>('.comment-action-menu__portal')].find(
+      el => !el.className.includes('leave'),
+    )!;
+    activePortal2.querySelectorAll<HTMLElement>('[role="menuitem"]')[0]!.click();
+    await flush();
+    const editTextarea2 = host.querySelector<HTMLTextAreaElement>('.comment-thread__body textarea')!;
+    expect(editTextarea2.value).toBe('原首条内容');
+    editTextarea2.value = '更新后的首条内容';
+    editTextarea2.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    editTextarea2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     expect(editEvents.length).toBe(1);
     expect(editEvents[0]!.body).toBe('更新后的首条内容');
     editEvents[0]!.done({ ok: true });
     await nextTick();
     expect(host.querySelector('.comment-thread__body textarea')).toBeNull();
-
-    // 3. 切换为审阅 Agent 身份：不能解决，用户首条没有更多菜单，自己的回复有修改和删除。
-    actor.value = REVIEW;
-    await nextTick();
-    expect(host.querySelector('button[aria-label="标为已解决"]')).toBeNull();
-    const reviewMoreButtons = host.querySelectorAll<HTMLButtonElement>('button[aria-label="更多操作"]');
-    expect(reviewMoreButtons.length).toBe(1);
   });
 
-  it('已解决状态显示“重新打开”且隐藏回复框；原文已改动与内容已删除显示划掉原文和原因', async () => {
+  it('已解决状态显示“重新打开”且隐藏回复框；原文已改动显示划掉原文和原因', async () => {
     const resolvedEvents: boolean[] = [];
     const resolvedThread = makeThread('r1', {
       resolvedAt: NOW - 10_000,
@@ -401,51 +427,76 @@ describe('CommentThread', () => {
 });
 
 describe('CommentThreadGroup', () => {
-  it('六条评论收起后两条，点击“还有 2 条”展开；要打开的在收起部分时自动全部展开；键盘 Enter 展开、Esc 收起并还焦点', async () => {
+  it('六条收起后两条，点行展开移焦点且不抢外部焦点，切换另一条再切回保留未发送草稿，Esc 归还焦点', async () => {
     const threads = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'].map(id => makeThread(id));
     const activeId = ref<string | null>(null);
+    const outsideButton = document.createElement('button');
+    document.body.append(outsideButton);
 
-    const { host } = mountComponent({
-      setup() {
-        return () =>
-          h(CommentThreadGroup, {
-            threads,
-            activeThreadId: activeId.value,
-            'onUpdate:activeThreadId': (id: string | null) => {
-              activeId.value = id;
-            },
-          });
-      },
-    });
+    try {
+      const { host, pinia } = mountComponent({
+        setup() {
+          return () =>
+            h(CommentThreadGroup, {
+              threads,
+              activeThreadId: activeId.value,
+              'onUpdate:activeThreadId': (id: string | null) => {
+                activeId.value = id;
+              },
+            });
+        },
+      });
 
-    expect(host.querySelectorAll('.comment-group__row').length).toBe(4);
-    expect(host.querySelector('.comment-group__fold')?.textContent?.trim()).toBe('还有 2 条');
+      expect(host.querySelectorAll('.comment-group__row').length).toBe(4);
+      expect(host.querySelector('.comment-group__fold')?.textContent?.trim()).toBe('还有 2 条');
 
-    // 外部指定打开第 5 条（在收起部分里）时自动全部展开，同时只展开那一条。
-    activeId.value = 'a5';
-    await flush();
-    expect(host.querySelector('.comment-group__fold')).toBeNull();
-    expect(host.querySelectorAll('.comment-group__expanded').length).toBe(1);
-    expect(host.querySelectorAll('.comment-group__row').length).toBe(5);
+      // 外部打开第 5 条（在收起部分里）自动展开全部，但不抢外部焦点。
+      outsideButton.focus();
+      activeId.value = 'a5';
+      await flush();
+      expect(host.querySelector('.comment-group__fold')).toBeNull();
+      expect(document.activeElement).toBe(outsideButton);
 
-    // 在展开的第 5 条里按 Esc 收起，焦点回到第 5 条那一行。
-    const composer = host.querySelector<HTMLTextAreaElement>('.comment-group__expanded textarea')!;
-    composer.focus();
-    composer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    await flush();
-    expect(activeId.value).toBeNull();
-    const row5 = host.querySelector<HTMLButtonElement>('.comment-group__row[data-thread-id="a5"]')!;
-    expect(document.activeElement).toBe(row5);
+      // 在第 5 条里写一半回复草稿，切到第 2 条再切回第 5 条，草稿保留。
+      const composer5 = host.querySelector<HTMLTextAreaElement>('.comment-group__expanded textarea')!;
+      composer5.value = '写到一半的回复';
+      composer5.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
 
-    // 键盘在行上按点击（原生 button 承接 Enter / Space）重新展开。
-    row5.click();
-    await flush();
-    expect(activeId.value).toBe('a5');
+      // 从单行列表自己点第 2 条，焦点移到第 2 条的展开容器。
+      host.querySelector<HTMLButtonElement>('.comment-group__row[data-thread-id="a2"]')!.click();
+      await flush();
+      expect(activeId.value).toBe('a2');
+      const expandedArticle = host.querySelector<HTMLElement>('.comment-group__expanded article.comment-thread')!;
+      expect(document.activeElement).toBe(expandedArticle);
+
+      // 切回第 5 条，草稿仍在。
+      host.querySelector<HTMLButtonElement>('.comment-group__row[data-thread-id="a5"]')!.click();
+      await flush();
+      const restoredComposer5 = host.querySelector<HTMLTextAreaElement>('.comment-group__expanded textarea')!;
+      expect(restoredComposer5.value).toBe('写到一半的回复');
+
+      // 清空文字后草稿键自动删除。
+      restoredComposer5.value = '';
+      restoredComposer5.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      expect('a5' in useCommentDraftStore(pinia).drafts).toBe(false);
+
+      // 按 Esc 收起第 5 条，焦点回到第 5 条单行。
+      const article5 = host.querySelector<HTMLElement>('.comment-group__expanded article.comment-thread')!;
+      article5.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await flush();
+      expect(activeId.value).toBeNull();
+      const row5 = host.querySelector<HTMLButtonElement>('.comment-group__row[data-thread-id="a5"]')!;
+      expect(document.activeElement).toBe(row5);
+    } finally {
+      outsideButton.remove();
+    }
   });
 });
 
 describe('CommentList', () => {
-  it('支持双页签与条数、内容已删除置底且不发 reveal、空态、批量解决 Agent 已回复、语言切换与 200 条列表', async () => {
+  it('双页签与条数、内容已删除置底且不发 reveal、换页保留草稿、批量解决、空态与 200 条列表', async () => {
     const activeId = ref<string | null>(null);
     const revealed: string[] = [];
     const batchResolved: (readonly string[])[] = [];
@@ -478,7 +529,6 @@ describe('CommentList', () => {
       },
     });
 
-    // 页签条数正确。
     const tabButtons = host.querySelectorAll<HTMLButtonElement>('[role="tab"]');
     expect(tabButtons[0]?.textContent).toContain('未解决');
     expect(tabButtons[0]?.textContent).toContain('3');
@@ -491,57 +541,58 @@ describe('CommentList', () => {
     );
     expect(orderedIds).toEqual(['open-1', 'open-2', 'del-1']);
 
-    // 点正常项展开并发出 reveal；点已删除项展开但不发出 reveal。
+    // 从列表项点开 open-1：发出 reveal 且焦点移到展开容器。
     host.querySelector<HTMLButtonElement>('[data-thread-id="open-1"] .comment-thread__trigger')!.click();
     await flush();
     expect(activeId.value).toBe('open-1');
     expect(revealed).toEqual(['open-1']);
+    expect(document.activeElement).toBe(
+      host.querySelector('[data-thread-id="open-1"] article.comment-thread.is-open'),
+    );
 
-    host.querySelector<HTMLButtonElement>('[data-thread-id="del-1"] .comment-thread__trigger')!.click();
-    await flush();
-    expect(activeId.value).toBe('del-1');
-    expect(revealed).toEqual(['open-1']);
+    // 写一半草稿，切到已解决页再切回未解决页，草稿仍在。
+    const open1Composer = host.querySelector<HTMLTextAreaElement>('[data-thread-id="open-1"] textarea')!;
+    open1Composer.value = '列表页未发送草稿';
+    open1Composer.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
 
-    // 未解决页底部显示“把 Agent 已回复的 1 条标为已解决”。
-    const batchButton = host.querySelector<HTMLButtonElement>('.comment-list__footer button')!;
-    expect(batchButton.textContent?.trim()).toBe('把 Agent 已回复的 1 条标为已解决');
-    batchButton.click();
-    expect(batchResolved).toEqual([['open-1']]);
-
-    // 切到已解决页，不显示批量按钮。
     tabButtons[1]!.click();
     await nextTick();
     expect(host.querySelector('.comment-list__footer')).toBeNull();
     expect(host.querySelectorAll('.comment-list__item').length).toBe(1);
 
-    // 切换英文文案正常。
+    tabButtons[0]!.click();
+    await flush();
+    expect(host.querySelector<HTMLTextAreaElement>('[data-thread-id="open-1"] textarea')?.value).toBe(
+      '列表页未发送草稿',
+    );
+
+    // 点内容已删除项展开但不发 reveal。
+    host.querySelector<HTMLButtonElement>('[data-thread-id="del-1"] .comment-thread__trigger')!.click();
+    await flush();
+    expect(activeId.value).toBe('del-1');
+    expect(revealed).toEqual(['open-1']);
+
+    // 批量解决按钮。
+    const batchButton = host.querySelector<HTMLButtonElement>('.comment-list__footer button')!;
+    expect(batchButton.textContent?.trim()).toBe('把 Agent 已回复的 1 条标为已解决');
+    batchButton.click();
+    expect(batchResolved).toEqual([['open-1']]);
+
+    // 切换英文文案与空态。
     useLocalizationStore(pinia).setCurrentLocale('en-US');
     await nextTick();
     expect(host.querySelector('.comment-list__title')?.textContent).toBe('Comments');
 
-    // 清空数据出现空态说明。
+    tabButtons[1]!.click();
     threads.value = [];
     await nextTick();
     expect(host.querySelector('.comment-list__empty')?.textContent?.trim()).toBe('No resolved comments.');
-  });
 
-  it('200 条列表自动启用虚拟化，仅挂载视口附近条目', async () => {
-    const bulkThreads = Array.from({ length: 200 }, (_, i) => makeThread(`bulk-${i + 1}`));
-    const widthSpy = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(344);
-    const heightSpy = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
-    try {
-      const { host } = mountComponent({
-        setup() {
-          return () => h(CommentList, { threads: bulkThreads });
-        },
-      });
-      await flush();
-      const renderedCount = host.querySelectorAll('.comment-list__item').length;
-      expect(renderedCount).toBeGreaterThan(0);
-      expect(renderedCount).toBeLessThan(40);
-    } finally {
-      widthSpy.mockRestore();
-      heightSpy.mockRestore();
-    }
+    // 200 条直接渲染完整列表（实测无虚拟列表即可满帧）。
+    tabButtons[0]!.click();
+    threads.value = Array.from({ length: 200 }, (_, i) => makeThread(`bulk-${i + 1}`));
+    await flush();
+    expect(host.querySelectorAll('.comment-list__item').length).toBe(200);
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { DocumentCommentAuthor, DocumentCommentThread } from '@app/schemas';
+import type { DocumentCommentAuthor, DocumentCommentThread, JsonValue } from '@app/schemas';
+import { parseMarkdownDocument } from '@linnya/markdown-document-core';
 import {
   COMMENT_GROUP_FOLD_LIMIT,
   formatCommentAuthorName,
@@ -41,6 +42,37 @@ function makeThread(
     replies: [],
     ...overrides,
   };
+}
+
+/** 从真实 `@linnya/markdown-document-core` 解析出的文档树提取用户可见纯文本，供对照验证。 */
+function extractPlainTextFromParsedDoc(node: JsonValue): string {
+  const chunks: string[] = [];
+  const walk = (current: JsonValue): void => {
+    if (current === null || typeof current !== 'object' || Array.isArray(current)) return;
+    const type = typeof current.type === 'string' ? current.type : '';
+    if (type === 'text' && typeof current.text === 'string') {
+      chunks.push(current.text);
+      return;
+    }
+    if ((type === 'inlineMath' || type === 'blockMath') && current.attrs && typeof current.attrs === 'object' && !Array.isArray(current.attrs)) {
+      const latex = current.attrs.latex;
+      if (typeof latex === 'string') chunks.push(latex);
+      return;
+    }
+    if (type === 'image' && current.attrs && typeof current.attrs === 'object' && !Array.isArray(current.attrs)) {
+      const alt = current.attrs.alt;
+      if (typeof alt === 'string') chunks.push(alt);
+      return;
+    }
+    if (Array.isArray(current.content)) {
+      for (const child of current.content) walk(child);
+      if (type === 'paragraph' || type === 'heading' || type === 'codeBlock' || type === 'blockquote') {
+        chunks.push(' ');
+      }
+    }
+  };
+  walk(node);
+  return chunks.join('').replace(/\s+/g, ' ').trim();
 }
 
 describe('commentPresentation', () => {
@@ -150,14 +182,33 @@ describe('commentPresentation', () => {
     ).toBe('第 3 页');
   });
 
-  it('收起态去掉 Markdown 标记并保留可读文字与标识符下划线', () => {
-    const md = [
-      '## 核对结果',
-      '- 已核对 [定价页](https://example.com/pricing)，**60 次**与 `max_retry_count` 一致。',
-      '> ~~旧值 50~~ 请参考 @Linnya 的说明。',
-    ].join('\n');
-    expect(stripMarkdownToPlainText(md)).toBe(
-      '核对结果 已核对 定价页，60 次与 max_retry_count 一致。 旧值 50 请参考 @Linnya 的说明。',
-    );
+  it('收起态去标记与真实 @linnya/markdown-document-core 解析器纯文本逐条一致', () => {
+    const samples: readonly { readonly name: string; readonly markdown: string }[] = [
+      { name: '金额不误判为公式', markdown: '成本 $5 和 $10 差一倍' },
+      { name: '标准行内公式', markdown: '面积公式 $a^2 + b^2 = c^2$ 成立' },
+      { name: '块级公式', markdown: '$$\nE = mc^2\n$$' },
+      { name: '行内代码保留下划线与星号', markdown: '`__init__` 和 `a*b*c`' },
+      {
+        name: '围栏代码块原样保留内部标记',
+        markdown: '```ts\nconst x = a*b*c; // # not heading\n```',
+      },
+      { name: '标识符下划线不被吞掉', markdown: '检查 foo_bar_baz 和 max_retry_count' },
+      { name: '嵌套强调', markdown: '***重要*** 与 **加粗*斜体*** 和 ~~**删除加粗**~~' },
+      { name: '带强调的链接', markdown: '查看 [**定价页**](https://example.com/pricing) 说明' },
+      { name: '列表与任务列表', markdown: '- [x] 已完成核对\n- 第二项包含 `limit = 60`' },
+      { name: '中英文标点旁的强调', markdown: '这是**“重要”**内容，以及*（补充）*。' },
+      { name: '非短写法边界保留原样', markdown: '支持 C++ 和 === 运算符' },
+      { name: '标题与引用混合', markdown: '## 核对结果\n> ~~旧值 50~~ 请参考 @Linnya 的说明。' },
+      { name: '金额与公式同句混排', markdown: '金额是 $50 和 $100，公式 $x_1 + y_2$ 成立。' },
+      { name: '粗体包裹含星号的行内代码', markdown: '**粗体 `code *with* stars` 结尾**' },
+      { name: '行内代码包裹链接与公式标记', markdown: '`[link](https://a.com)` 与 `$a+b$` 应原样保留' },
+      { name: '下划线与高亮短写法及普通下划线斜体', markdown: '使用 ++下划线++ 和 ==高亮==，还有 _斜体_ 与 __加粗__' },
+    ];
+
+    for (const sample of samples) {
+      const fromParser = extractPlainTextFromParsedDoc(parseMarkdownDocument(sample.markdown));
+      const fromStripper = stripMarkdownToPlainText(sample.markdown);
+      expect(fromStripper, sample.name).toBe(fromParser);
+    }
   });
 });

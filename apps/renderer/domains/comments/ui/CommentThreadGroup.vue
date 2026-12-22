@@ -8,10 +8,10 @@
     <template v-for="thread in view.visible" :key="thread.id">
       <div v-if="activeThreadId === thread.id" class="comment-group__expanded">
         <CommentThread
+          ref="expandedThreadRef"
           :thread="thread"
           open
           surface="inline"
-          :actor="actor"
           :name-author="nameAuthor"
           :compose="compose"
           @close="handleClose(thread.id)"
@@ -58,7 +58,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vue';
-import type { DocumentCommentAuthor, DocumentCommentThread } from '@app/schemas';
+import type { DocumentCommentThread } from '@app/schemas';
 import { LinnyaIcon } from '@linnya/renderer-ui/icons';
 import type {
   CommentAuthorNameResolver,
@@ -68,7 +68,6 @@ import type {
   CommentReplySubmitEvent,
   CommentSetResolvedEvent,
 } from '../definitions/commentUi';
-import { DEFAULT_UI_COMMENT_ACTOR } from '../functions/commentPermissions';
 import {
   COMMENT_GROUP_FOLD_LIMIT,
   isAgentCommentAuthor,
@@ -82,13 +81,11 @@ const props = withDefaults(
   defineProps<{
     readonly threads: readonly DocumentCommentThread[];
     readonly activeThreadId?: string | null;
-    readonly actor?: DocumentCommentAuthor;
     readonly nameAuthor?: CommentAuthorNameResolver;
     readonly compose?: boolean;
   }>(),
   {
     activeThreadId: null,
-    actor: () => DEFAULT_UI_COMMENT_ACTOR,
     nameAuthor: undefined,
     compose: true,
   },
@@ -107,7 +104,11 @@ const emit = defineEmits<{
 
 const { message } = useCommentsMessages();
 const expandedAll = ref(false);
+const expandedThreadRef = ref<InstanceType<typeof CommentThread> | InstanceType<typeof CommentThread>[] | null>(null);
 const rowElements = new Map<string, HTMLButtonElement>();
+
+// 仅当由本组件内的行触发打开或 Esc 关闭时转移焦点；外部修改 activeThreadId 时不抢焦点。
+let pendingFocusExpandedId: string | null = null;
 let pendingReturnFocusId: string | null = null;
 
 const view = computed(() =>
@@ -120,6 +121,15 @@ const hasActiveThread = computed(
     props.threads.some(thread => thread.id === props.activeThreadId),
 );
 
+function focusExpandedThread(): void {
+  const current = expandedThreadRef.value;
+  if (Array.isArray(current)) {
+    current[0]?.focusThread();
+    return;
+  }
+  current?.focusThread();
+}
+
 // 选中项原本在收起部分里时记住已展开，后续合上它不会突然缩回导致位置跳动。
 watch(
   () => props.activeThreadId,
@@ -129,8 +139,15 @@ watch(
       if (index >= COMMENT_GROUP_FOLD_LIMIT) {
         expandedAll.value = true;
       }
+      if (pendingFocusExpandedId === nextId) {
+        pendingFocusExpandedId = null;
+        void nextTick(() => focusExpandedThread());
+      } else {
+        pendingFocusExpandedId = null;
+      }
       return;
     }
+    pendingFocusExpandedId = null;
     if (pendingReturnFocusId !== null) {
       const targetId = pendingReturnFocusId;
       pendingReturnFocusId = null;
@@ -148,6 +165,7 @@ function bindRowRef(threadId: string, element: Element | ComponentPublicInstance
 }
 
 function selectThread(threadId: string): void {
+  pendingFocusExpandedId = threadId;
   emit('update:activeThreadId', threadId);
   emit('select', threadId);
 }

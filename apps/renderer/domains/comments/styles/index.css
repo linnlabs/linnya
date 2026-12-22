@@ -41,6 +41,11 @@
   line-height: var(--line-height-body);
 }
 
+/* 展开态容器使用 tabindex="-1" 承接键盘焦点，不额外绘制外框，内部按钮保留焦点环。 */
+.comment-thread.is-open:focus {
+  outline: none;
+}
+
 .comment-thread--card {
   padding: var(--space-2-5) var(--space-3);
   border-radius: var(--radius-lg);
@@ -174,6 +179,7 @@
 }
 
 .comment-thread__summary {
+  display: block;
   margin: var(--space-0-5) 0 0;
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
@@ -537,13 +543,6 @@
   position: relative;
 }
 
-.comment-list__virtual-slot {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-}
-
 .comment-list__item {
   position: relative;
   padding: var(--space-2-5) var(--space-2);
@@ -571,22 +570,6 @@
 .comment-list__item:hover + .comment-list__item::before,
 .comment-list__item.is-active + .comment-list__item::before {
   opacity: 0;
-}
-
-.comment-list__item-head {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.comment-list__item.is-deleted .comment-list__item-head {
-  cursor: default;
 }
 
 .comment-list__empty {

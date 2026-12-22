@@ -17,37 +17,10 @@ export type {
   CommentReplySubmitEvent,
   CommentSetResolvedEvent,
   CommentSubmitFeedback,
-  CommentThreadGroupView,
   CommentThreadSurface,
-  PartitionedCommentThreads,
 } from './definitions/commentUi';
 
-export {
-  canDeleteComment,
-  canEditComment,
-  canReplyToThread,
-  canResolveThread,
-  DEFAULT_UI_COMMENT_ACTOR,
-  isSameCommentAuthor,
-  listCommentMenuActions,
-} from './functions/commentPermissions';
-
-export {
-  COMMENT_GROUP_FOLD_LIMIT,
-  commentFailureMessageKey,
-  formatCommentAuthorName,
-  getCommentConversationId,
-  getLastCommentReply,
-  isAgentCommentAuthor,
-  isAgentRepliedThread,
-  listAgentRepliedThreadIds,
-  orderCommentThreadsForList,
-  partitionCommentThreads,
-  resolveCommentTargetText,
-  resolveVisibleGroupThreads,
-  stripMarkdownToPlainText,
-} from './functions/commentPresentation';
-
+export { commentFailureMessageKey } from './functions/commentPresentation';
 export { useCommentsMessages, type CommentMessageKey } from './locales/commentMessages';
 
 export { default as CommentComposer } from './ui/CommentComposer.vue';
