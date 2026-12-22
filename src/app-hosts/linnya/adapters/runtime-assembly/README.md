@@ -47,24 +47,22 @@ Host 重建后恢复旧 run 仍须通过正式 runtime compatibility 校验，�
 
 中文备注：可观察性是显式依赖注入，不是全局 recorder。需要扩展落点时，优先包一层 Port adapter。
 
-默认 tokenizer 使用 Linnkit `mergeContextPolicy` 合并后的 framework / Host
-`tokenEstimation` 配置创建，并将同一个实例交给 Context Manager 与 Graph。不能空配置创建后
-注入：注入实例会接管 Context Manager 的配置，使既有 encoding 退回字符粗估，导致工具预算和
-历史整理水位失真。该计数仍标记为本地估算，不冒充 Provider 的真实 usage。
+默认 tokenizer 是[默认估算器](./defaultTokenizerPort.ts)，由 Context Manager、Graph 和 Flow 的历史用量估算共用。
+文字占多少 token 由 [Host 按字符种类估算](./estimateTextTokens.ts)，消息、工具调用与回放的结构开销由 Linnkit 按
+`mergeContextPolicy` 合并后的 `tokenEstimation` 统计。它只用于发送前的预算，不冒充 Provider 的真实 usage。
 
-[默认分词器](./defaultTokenizerPort.ts) 由 Graph 和 Flow 的历史用量估算共用。只复用按内容计算的分词结果，
-不复用裁剪结果、预算、模型策略、图片估算或已生成的 Prompt。显式注入的实例不进入这份缓存。
+产品不带 tiktoken。各家模型的词表不同，按 GPT-4 时代的 `cl100k_base` 精确计数，对它们同样只是估算，却要常驻约 20 MB。
+字符权重仍对着 `cl100k_base` 拟合，所以换掉词表后，用量环和自动整理的口径大体不变：
 
-默认实例按最近使用顺序保留至多 32,768 条估算，总预算为 800 万字符，每项除键长外再预留 128 字符的索引成本。
-命中只调整条目间的双向顺序，避免同一批历史重放时反复删除和插入索引。
-这是缓存权重，不能换算为精确的物理内存。单项超过 512,000 字符直接估算。只在接纳时复制键，避免短摘录长期持有整份原文。
-默认分词器只看正文及工具调用、调用 ID、助手回放。仅带完成原因等非计数字段的历史与最终请求复用同一条估算，
-结构化消息按这些字段的完整内容区分。升级 Linnkit 时要用真实默认分词器复核取值规则。自定义分词器保留模型范围与整条消息的 JSON。
-当写入会超过任一上限时，每四个候选项只接纳一个。这样即使按相同顺序反复遍历略超容量的历史，
-也能复用部分分词结果。跳过缓存的项照常计算，裁剪、工具开销和遥测仍使用同一套估算规则。
+- 2 万 token 以上、未参与拟合的真实对话，合计相差约 1%，九成会话在 6% 以内，最大约 13%。同一套词表与各家模型
+  实际用量的差距通常更大。
+- 单篇中英文文档、代码和 JSON 九成相差在 10% 以内；日文、韩文和俄文合计相差在 2% 以内，德文等部分欧洲语言相差 10% 到 16%。
+- base64 和连续相同字母会少算约四成，长分隔线会多算。它们在上下文里占比很小，没有单独处理。
+
+估算是线性扫描，16 万 token 约 2 毫秒，所以没有缓存。权重要改时用同类语料重新拟合，并重新核对上面几项。
 
 显式 `tokenizer` override 优先于策略中的估算参数；这是 Linnkit 的 port 合同。当前 Host
-统一选择默认估算器，单个 Agent 的 `tokenEstimation` 不会重配已注入的实例。若将来需要不同
+统一选择默认估算器，单个 Agent 的 `tokenEstimation` 不会重配已注入的实例，声明 `encoding` 也不会生效。若将来需要不同
 Agent 的估算器，必须在该 Agent 的 runtime 装配时显式注入，并继续让 Graph / Context Manager
 共用实例，不能只改其中一侧或运行时热替换。自动整理的长度阈值与预算仍由 Linnkit 的
 context policy 和 prepared model route 决定。

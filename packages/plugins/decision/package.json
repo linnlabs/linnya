@@ -35,7 +35,7 @@
     "@linnya/renderer-ui": "^3.0.0"
   },
   "devDependencies": {
-    "@linnlabs/linnkit": "0.52.1",
+    "@linnlabs/linnkit": "0.53.0",
     "@linnya/plugin-host-contract": "workspace:*",
     "@linnya/renderer-ui": "workspace:*",
     "@types/node": "^24.0.0",

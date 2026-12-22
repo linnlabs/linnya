@@ -17,6 +17,7 @@ import type {
 } from '@linnlabs/linnkit/ports';
 import type { ContextTrace } from '@linnlabs/linnkit/context-manager';
 
+import { defaultTokenizerPort } from './defaultTokenizerPort';
 import {
   createDefaultGraphAgentExecutor,
   createDefaultGraphRuntimeDependencies,
@@ -271,7 +272,7 @@ describe('graphRuntimeFactory tokenizer wiring', () => {
     expect(tokenizer.estimateMessage).toHaveBeenCalled();
   });
 
-  it('默认装配按 Linnkit encoding 计算实际上下文，不因空配置退回字符粗估', async () => {
+  it('默认装配用同一个估算器计算实际上下文，工具调用开销沿用框架与 Host 的合并策略', async () => {
     const modelCatalog = createModelCatalog([{
       id: 'encoded-model',
       inference_route: {
@@ -292,11 +293,8 @@ describe('graphRuntimeFactory tokenizer wiring', () => {
       modelId: 'encoded-model',
       toolDefinitionTokens: 0,
     });
-    const frameworkTokenizer = llm.createDefaultTokenizerPort(
-      mergeContextPolicy({}).tokenEstimation,
-    );
     const expectedTokens = result.llmMessages.reduce(
-      (total, message) => total + frameworkTokenizer.estimateMessage(message),
+      (total, message) => total + defaultTokenizerPort.estimateMessage(message),
       0,
     );
     const roughTokenizer = llm.createDefaultTokenizerPort();
@@ -305,9 +303,12 @@ describe('graphRuntimeFactory tokenizer wiring', () => {
       0,
     );
 
-    expect(dependencies.tokenizer?.estimateText(query)).toBe(
-      frameworkTokenizer.estimateText(query),
-    );
+    expect(dependencies.tokenizer).toBe(defaultTokenizerPort);
+    const toolCall = { id: 'call-1', type: 'function' as const, function: { name: '', arguments: '' } };
+    expect(
+      defaultTokenizerPort.estimateMessage({ role: 'assistant', content: query, tool_calls: [toolCall] })
+        - defaultTokenizerPort.estimateMessage({ role: 'assistant', content: query }),
+    ).toBe(mergeContextPolicy({}).tokenEstimation?.toolCallOverhead);
     expect(result.tokenEstimate?.finalTokens).toBe(expectedTokens);
     expect(expectedTokens).toBeLessThan(roughTokens);
     expect(result.promptBudget).toMatchObject({
