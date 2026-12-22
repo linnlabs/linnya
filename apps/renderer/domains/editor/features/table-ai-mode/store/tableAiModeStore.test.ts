@@ -22,8 +22,7 @@ function sessionInput(sessionId = 'session-1'): StartTableAiModeSessionInput {
       outputColumnRange: 'B1:B2',
       activeColumnRefs: {},
       outputRect: { top: 0, bottom: 2, left: 1, right: 2 },
-      outputColumnAdded: true,
-      insertedColumnIndex: 1,
+      insertedColumn: { index: 1, undoStep: { id: 'column', depth: 1 } },
     },
   };
 }
@@ -67,20 +66,17 @@ describe('tableAiModeStore', () => {
     expect(store.activeExecution?.controller).toBe(controller);
     expect(store.settleExecution({
       controller: staleController,
-      completedSuccessfully: true,
       errorMessage: null,
     })).toBe(false);
     expect(store.session?.execution.isLoading).toBe(true);
 
     expect(store.settleExecution({
       controller,
-      completedSuccessfully: true,
       errorMessage: null,
     })).toBe(true);
     expect(store.session?.execution).toMatchObject({
       isLoading: false,
       isStreaming: false,
-      completedSuccessfully: true,
       controller: null,
     });
     expect(store.activeExecution?.isLoading).toBe(false);

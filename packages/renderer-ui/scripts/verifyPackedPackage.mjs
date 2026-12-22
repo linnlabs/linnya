@@ -95,7 +95,7 @@ try {
     path.join(consumerRoot, 'main.ts'),
     [
       "import { createApp, defineComponent, h, ref } from 'vue';",
-      "import { ActionButtons, BaseButton, ColorPickerPanel, IconButton, SkeletonRows, CustomNumberInput, CustomSlider, CustomTextInput, DraggablePanel, FloatingToolbar, ToolbarGroup, ToolbarButton, ToolbarColorButton, DropdownPanel, HoverTooltip, NotificationBar, SimpleDatePicker, TimePicker, anchoredMotionDirection, createColorPickerOptions, createPointAnchor, resolveDraggablePanelPosition, resolveHoverTooltipPosition, isModalOverlayOpen, useAnchoredPosition, useModalOverlay } from '@linnya/renderer-ui';",
+      "import { ActionButtons, BaseButton, ColorPickerPanel, IconButton, LinkButton, SkeletonRows, CustomNumberInput, CustomSlider, CustomTextInput, DraggablePanel, FloatingToolbar, ToolbarGroup, ToolbarButton, ToolbarColorButton, DropdownPanel, HoverTooltip, NotificationBar, SimpleDatePicker, TimePicker, anchoredMotionDirection, createColorPickerOptions, createPointAnchor, resolveDraggablePanelPosition, resolveHoverTooltipPosition, isModalOverlayOpen, useAnchoredPosition, useModalOverlay } from '@linnya/renderer-ui';",
       "import { loadSearchPinyin, matchesSearchQuery, matchSearchText } from '@linnya/renderer-ui';",
       "import { ChevronIcon } from '@linnya/renderer-ui/icons';",
       "import { resolveBrowserFontStack } from '@linnya/renderer-ui/font-stack';",
@@ -117,6 +117,7 @@ try {
       "    h(ActionButtons, { primaryActionText: 'Continue' }),",
       "    h(BaseButton, { variant: 'outline', tone: 'accent', size: 'lg', shape: 'pill' }, () => 'Create'),",
       "    h(IconButton, { label: 'Close', size: 'md' }, () => h(ChevronIcon, { direction: 'right' })),",
+      "    h(LinkButton, { tone: 'secondary', underline: 'always' }, () => 'Clear'),",
       "    h(SkeletonRows, { label: 'Loading', rows: 2, icon: true }),",
       "    h(CustomTextInput, { modelValue: 'Packed consumer' }),",
       "    h(CustomNumberInput, { modelValue: 4, min: 1, max: 8 }),",

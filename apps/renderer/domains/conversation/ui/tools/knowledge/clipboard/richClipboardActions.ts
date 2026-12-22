@@ -108,8 +108,6 @@ export interface ExportAnswersAsDocumentParams {
   readonly sources: readonly AnswerMarkdownCitationSource[]
   /** 引用查找函数（注入以避免直接依赖 store） */
   readonly findCitationByRef: (turnId: string, ref: string) => ConversationCitation | null
-  /** 生成 citationId（每次导出生成新的 CitationNode 实例） */
-  readonly generateCitationId: () => string
   /** 对话域文案解析器（由 UI 按当前语言注入） */
   readonly conversationMessage: ConversationMessageResolver
 }

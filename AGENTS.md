@@ -120,7 +120,7 @@ Host 不 deep import 插件内部实现；插件不 deep import Host 内部。�
 
 | 要做什么 | 用哪个入口 | Owner 文档 |
 | --- | --- | --- |
-| 普通按钮、关闭/操作纯图标按钮、确认取消组、工具条按钮与工具条下拉 | `@linnya/renderer-ui`：`BaseButton`、`IconButton`、`ActionButtons`、`ToolbarButton`、`ToolbarColorButton`、`ToolbarMenuButton`、`containsWithControlledPopups` | [操作按钮](./packages/renderer-ui/docs/usage-guide.md#操作按钮) · [浮动工具条](./packages/renderer-ui/README.md#浮动工具条) |
+| 普通按钮、关闭/操作纯图标按钮、行内文字按钮、确认取消组、工具条按钮与工具条下拉 | `@linnya/renderer-ui`：`BaseButton`、`IconButton`、`LinkButton`、`ActionButtons`、`ToolbarButton`、`ToolbarColorButton`、`ToolbarMenuButton`、`containsWithControlledPopups` | [操作按钮](./packages/renderer-ui/docs/usage-guide.md#操作按钮) · [浮动工具条](./packages/renderer-ui/README.md#浮动工具条) |
 | 单行文本、就地重命名、密文、多行输入与自动增高 | `@linnya/renderer-ui`：`CustomTextInput`、`InlineTextInput`、`SecretInput`、`CustomTextarea`、`applyTextareaAutoResize` | [输入框](./packages/renderer-ui/docs/usage-guide.md#输入框) |
 | 步进数字输入、有界数值滑块 | `@linnya/renderer-ui`：`CustomNumberInput`、`CustomSlider` | [范围滑块](./packages/renderer-ui/README.md#范围滑块) · [组件家族对照表](./packages/renderer-ui/docs/usage-guide.md#组件家族与防绕行对照表) |
 | 复选、单选、开关、分段标签页、实体标签 | `@linnya/renderer-ui`：`CustomCheckbox`、`CustomRadio`、`Switch`、`SegmentedTabs`、`TagChip` | [选择控件的节点扩展](./packages/renderer-ui/docs/usage-guide.md#选择控件的节点扩展) |

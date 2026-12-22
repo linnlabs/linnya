@@ -2,6 +2,11 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.47.0 - 2026-12-22
+
+- 包根新增 `LinkButton`（及类型 `LinkButtonProps`、`LinkButtonSlots`、`LinkButtonExposed`、`LinkButtonTone`、`LinkButtonUnderline`、`LinkButtonType`）：无内边距、无边框、透明底的行内文字按钮，字体、字号、行高与对齐随外层；支持 `inherit` / `secondary` / `muted` / `accent` 色调、`none` / `hover` / `always` 下划线（只划在文字下）、`icon` 与 `trailing` 图标插槽、单行截断与原生 `disabled`，并通过 `element` 暴露原生按钮。
+- 使用指南补充了“什么时候可以直接用原生 `<button>`”的边界与条件。
+
 ## 3.46.2 - 2026-12-22
 
 - 修正 `CustomSelect` 的键盘高亮（`enableKeyboardNav` 与 `searchable`）在换了一批候选后可能看不见：先用方向键移到列表后面再输入筛选，高亮回到第一项，列表却停在原处。现在列表跟着回到第一项。

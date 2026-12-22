@@ -1,7 +1,28 @@
 <template>
+  <!-- 随运行一起被取消：调用没有结果，但不是执行失败。 -->
+  <ToolCancelledCard
+    v-if="isCancelled"
+    :key="message.id"
+    :title="cancelledTitle"
+    :icon="registryIconComponent"
+    :inline="registryConfig?.layout?.inlineError === true"
+  >
+    <template
+      v-if="retainErrorPresentation && registryConfig && toolPresentation && shouldMountRegistryComponent"
+      #default
+    >
+      <component
+        :is="registryConfig.component"
+        :presentation="toolPresentation"
+        :messageId="message.id"
+        v-bind="presentationRuntimeBindings"
+      />
+    </template>
+  </ToolCancelledCard>
+
   <!-- 0. 有明确修复动作的错误：单层展示，避免再套一层无意义的展开。 -->
   <div
-    v-if="status === 'error' && toolErrorAction && !retainErrorPresentation"
+    v-else-if="status === 'error' && toolErrorAction && !retainErrorPresentation"
     class="tool-calls-message tool-card tool-error-wrapper"
   >
     <ToolErrorCard
@@ -125,15 +146,16 @@
             <ExecutionProgressText class="tool-card__title-prefix" :active="activity.isExecuting">
               {{ registryTitleDocumentLink.prefixText }}
             </ExecutionProgressText>
-            <button
-              type="button"
+            <LinkButton
               class="tool-card__title-link"
+              tone="accent"
+              underline="hover"
               @click.stop="handleRegistryTitleDocumentClick(registryTitleDocumentLink)"
             >
               <ExecutionProgressText :active="activity.isExecuting">
                 {{ registryTitleDocumentLink.text }}
               </ExecutionProgressText>
-            </button>
+            </LinkButton>
           </span>
           <component
             v-else-if="registryConfig.titleComponent"
@@ -227,11 +249,15 @@
 
 <script setup lang="ts">
 import { computed, inject, ref, toRef, watch } from 'vue';
+import { TOOL_RUN_CANCELLED_ERROR_CODE } from '@app/schemas';
 import type { ToolCallMessage } from '../../types';
 import { useToolMessageCore } from './toolCallsMessage/useToolMessageCore';
 import { useRegistryToolUi } from './toolCallsMessage/useRegistryToolUi';
 import { createToolCardCollapseState, useToolCardCollapseEffects } from './toolCallsMessage/useToolCardCollapse';
 import ToolErrorCard from './toolCallsMessage/ToolErrorCard.vue';
+import ToolCancelledCard from './toolCallsMessage/ToolCancelledCard.vue';
+import { resolveCancelledToolTitle } from './toolCallsMessage/resolveCancelledToolTitle';
+import { LinkButton } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { projectToolErrorMessage } from './toolCallsMessage/toolMessageMeta.ts';
 import { useRegisteredRendererToolRefreshTriggers } from '@plugin/renderer/toolRefreshPort';
@@ -371,6 +397,18 @@ function handleRegistryTitleDocumentClick(link: NonNullable<ToolTitleConfig['doc
     notificationStore.show(conversationMessage('conversation.tool.error.openDocumentFailedGeneric'), 'error');
   });
 }
+
+const isCancelled = computed(() =>
+  status.value === 'error' && props.message.metadata.error_code === TOOL_RUN_CANCELLED_ERROR_CODE,
+);
+const cancelledTitle = computed(() => resolveCancelledToolTitle({
+  toolName: toolName.value,
+  toolCallId: toolCallId.value,
+  args: toolArgs.value,
+  registryTitle: registryTitleText.value,
+  layout: registryConfig.value?.layout,
+  resolveText: resolveLocalizedText,
+}));
 
 const toolErrorAction = computed(() => projectToolErrorAction(props.message.metadata.error_code));
 const toolErrorMessage = computed(() => {

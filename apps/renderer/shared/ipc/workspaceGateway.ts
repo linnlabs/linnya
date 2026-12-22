@@ -13,6 +13,7 @@ import {
   type WorkspaceNodeTransferResult,
 } from '@app/schemas';
 import { z, type ZodType } from 'zod';
+import type { CitationHydrationData } from '@/shared/utils/citationHydration';
 import { createPreloadOperationClient } from './createIpcClient';
 
 /**
@@ -155,6 +156,8 @@ export interface CreateWorkspaceDocumentArgs {
   type?: string;
   /** 初始正文（Markdown 文本），宿主与节点同一事务落库；只有 Markdown 文档接受。 */
   markdown?: string;
+  /** 初始正文里 `[@ref]` 的来源快照，落库时变成正式引用。只供宿主自己使用，不进插件合同。 */
+  citationHydration?: Readonly<Record<string, CitationHydrationData>>;
   /** 同名时自动加序号（缺省）或直接报重名。 */
   nameConflict?: 'rename' | 'reject';
 }

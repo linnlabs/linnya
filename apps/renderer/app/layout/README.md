@@ -220,10 +220,10 @@ slides/canvas 这类可安装插件应在自己的包内生产业务引用和 AI
 `orchestration/workspaceDocumentExport.ts` 是“把对话源 Markdown 另存为工作区 Markdown 文档”的 app-level 编排入口。它负责：
 
 - 根据 workspace 当前选择推导新文档父目录；
-- 调用 workspace tree 创建文档并标记 New；
-- 通过 workspace navigation 打开新文档；
-- 通过 Markdown document editor runtime 取得 Tiptap 实例并写入 HTML；
-- 标记 dirty 并触发 file-manager 保存。
+- 调用 workspace tree 带着正文与引用来源一次建好文档，并标记 New；
+- 建好之后通过 workspace navigation 打开。打开被后一次点击接管或失败，都不影响“已保存”。
+
+正文不经过编辑器写入：先建空文档再写，用户中途点别的文档就会留下一份空文档。
 
 conversation domain 只能通过 `workspaceDocumentExportPort` 表达导出意图，不能直接 import workspace store、file-manager 或 document runtime。
 

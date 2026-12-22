@@ -3,6 +3,7 @@ import type {
   WorkspaceDocumentLifecycleProviderResolver,
 } from '../definitions/workspaceDocumentLifecycle';
 import {
+  normalizeWorkspaceDocumentCitations,
   normalizeWorkspaceDocumentMarkdown,
   normalizeWorkspaceDocumentName,
   normalizeWorkspaceDocumentNameConflict,
@@ -18,6 +19,7 @@ export interface CreateWorkspaceDocumentParams {
   readonly name: unknown;
   readonly rawType?: unknown;
   readonly markdown?: unknown;
+  readonly citationHydration?: unknown;
   readonly nameConflict?: unknown;
 }
 
@@ -38,6 +40,7 @@ export async function createWorkspaceDocument(
     provider,
   });
   const initialMarkdown = normalizeWorkspaceDocumentMarkdown(params.markdown);
+  const initialCitations = normalizeWorkspaceDocumentCitations(params.citationHydration);
   // reject 时不改名：节点创建处的同级重名检查会抛出重名错误，调用方据此保留用户填的名字。
   const name = normalizeWorkspaceDocumentNameConflict(params.nameConflict) === 'reject'
     ? desiredName
@@ -51,5 +54,6 @@ export async function createWorkspaceDocument(
     parentId: params.parentId,
     name,
     ...(initialMarkdown === undefined ? {} : { initialMarkdown }),
+    ...(initialCitations === undefined ? {} : { initialCitations }),
   });
 }

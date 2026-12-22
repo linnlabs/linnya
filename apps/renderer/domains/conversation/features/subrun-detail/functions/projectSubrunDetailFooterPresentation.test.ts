@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TOOL_RUN_CANCELLED_ERROR_CODE } from '@app/schemas';
 
 import { executionActivity } from '../../../shared/execution-presentation';
 import type { ToolCallMessage } from '../../../types';
@@ -63,6 +64,18 @@ describe('projectSubrunDetailFooterPresentation', () => {
       parentMessage: parentMessage('error'),
       subrunId: 'subrun-child',
     })).toEqual({ status: 'failed' });
+  });
+
+  it('父工具随运行被取消时，底栏是已取消而不是失败', () => {
+    const message = parentMessage('error');
+    expect(projectSubrunDetailFooterPresentation({
+      activity: executionActivity('cancelled'),
+      parentMessage: {
+        ...message,
+        metadata: { ...message.metadata, error_code: TOOL_RUN_CANCELLED_ERROR_CODE },
+      },
+      subrunId: 'subrun-child',
+    })).toEqual({ status: 'cancelled' });
   });
 
   it('已暂停的未结算子任务显示暂停，已完成结果不被父暂停覆盖', () => {

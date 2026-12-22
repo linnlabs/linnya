@@ -144,7 +144,7 @@ function enterTableMode(): void {
     table: { editorId: 'main', rootBlockId: 'table', lastKnownPos: 1 },
     context: {
       columnRefs: [], selectionRange: 'A1:A2', outputColumnRange: 'B1:B2', activeColumnRefs: {},
-      outputRect: { top: 0, bottom: 2, left: 1, right: 2 }, outputColumnAdded: false,
+      outputRect: { top: 0, bottom: 2, left: 1, right: 2 },
     },
   });
 }

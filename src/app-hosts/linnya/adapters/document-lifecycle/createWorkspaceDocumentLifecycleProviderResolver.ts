@@ -10,10 +10,14 @@ import {
 import type { DatabaseService } from '../../../../electron-main/services/database';
 import type { WorkspaceService } from '../../../../electron-main/services/workspace/workspace';
 import {
+  attachCitationNodesToDocJson,
   createDefaultMarkdownDocument,
+  isCitationNodeHydrationData,
   markdownTextDocumentBuilder,
+  type CitationNodeHydrationData,
 } from '../../../../domains/markdown';
 import type {
+  WorkspaceDocumentCreateRequest,
   WorkspaceDocumentLifecycleProvider,
   WorkspaceDocumentLifecycleProviderResolver,
 } from '../../../../features/workspace/document-lifecycle/definitions/workspaceDocumentLifecycle';
@@ -57,7 +61,7 @@ function createMarkdownLifecycleProvider(params: {
     create: async request => {
       // 解析是异步的，必须在写事务之前完成；节点与首个正文版本随后在同一事务里落库，不会留下空文档。
       const content = request.initialMarkdown?.trim()
-        ? await markdownTextDocumentBuilder.buildStructuredDocFromMarkdown(request.initialMarkdown)
+        ? await buildInitialMarkdownContent(request.initialMarkdown, request.initialCitations)
         : createDefaultMarkdownDocument();
       if (!content) throw new Error('Markdown 正文解析失败，未创建文档。');
       let documentId = '';
@@ -89,6 +93,21 @@ function createMarkdownLifecycleProvider(params: {
       return { documentId };
     },
   };
+}
+
+/** 正文与引用来源一起成形；快照不合格时整次创建失败，不能把引用悄悄降成普通文字。 */
+async function buildInitialMarkdownContent(
+  markdown: string,
+  citations: WorkspaceDocumentCreateRequest['initialCitations'],
+) {
+  const document = await markdownTextDocumentBuilder.buildStructuredDocFromMarkdown(markdown);
+  if (!document || !citations) return document;
+  const hydration: Record<string, CitationNodeHydrationData> = {};
+  for (const [ref, data] of Object.entries(citations)) {
+    if (!isCitationNodeHydrationData(data)) throw new Error(`引用 [@${ref}] 的来源快照不合法，未创建文档。`);
+    hydration[ref] = data;
+  }
+  return attachCitationNodesToDocJson(document, hydration);
 }
 
 function createPluginLifecycleProvider(params: {

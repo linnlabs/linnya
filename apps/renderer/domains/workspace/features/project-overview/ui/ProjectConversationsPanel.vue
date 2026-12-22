@@ -129,15 +129,15 @@
                   @keydown.down.self.prevent="moveSelection(index, 1)"
                 >
                   <div class="project-overview__cell project-overview__cell--name" role="cell">
-                    <button
-                      type="button"
+                    <LinkButton
                       tabindex="-1"
+                      underline="hover"
                       class="project-overview__name"
                       @click.stop="actions.open(row.conversation_id)"
                       @dblclick.stop
                     >
                       {{ titleText(row) }}
-                    </button>
+                    </LinkButton>
                     <PinIcon
                       v-if="row.is_pinned"
                       class="project-conversations__pin"
@@ -204,6 +204,7 @@ import {
   BaseButton,
   CommandBar,
   CustomTextInput,
+  LinkButton,
   SkeletonRows,
   ToolbarGroup,
   ToolbarMenuButton,

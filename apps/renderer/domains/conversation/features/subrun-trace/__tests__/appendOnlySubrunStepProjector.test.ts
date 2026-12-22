@@ -5,6 +5,7 @@ import type {
 } from '@linnya/plugin-host-contract/renderer/toolUi';
 import type { SSESubRunTraceEvent } from '@linnlabs/linnkit/contracts';
 import { ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
+import { TOOL_RUN_CANCELLED_ERROR_CODE } from '@app/schemas';
 
 import { createAppendOnlySubrunStepProjector } from '../functions/createAppendOnlySubrunStepProjector';
 
@@ -82,6 +83,29 @@ describe('createAppendOnlySubrunStepProjector', () => {
       },
       status: 'success',
     }]);
+  });
+
+  it('随运行被取消的步骤用开始时的标题并标为取消，真正失败的步骤仍是失败', () => {
+    const projector = createAppendOnlySubrunStepProjector(request =>
+      title(request.status === 'error' ? 'tool.search.failed' : 'tool.search'));
+    const settle = (id: string, output: SSESubRunTraceEvent['output']) => [{
+      index: 0,
+      event: createEvent(`process-${id}`, 'tool_process', {
+        tool_name: 'web_search', tool_call_id: ToolCallIdSchema.parse(id), status: 'loading', args: {},
+      }),
+    }, {
+      index: 1,
+      event: createEvent(`output-${id}`, 'tool_output', {
+        tool_name: 'web_search', tool_call_id: ToolCallIdSchema.parse(id), status: 'error', output,
+      }),
+    }];
+    projector.admit(settle('failed', { error: 'timeout' }));
+    projector.admit(settle('stopped', { error: 'aborted', error_code: TOOL_RUN_CANCELLED_ERROR_CODE }));
+
+    expect(projector.projection.steps.map(step => [step.title.key, step.status])).toEqual([
+      ['tool.search.failed', 'error'],
+      ['tool.search', 'cancelled'],
+    ]);
   });
 
   it('process 与 output 归并同一步骤，并保留 process 时长', () => {

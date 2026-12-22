@@ -230,7 +230,7 @@ export function registerWorkspaceHandlers(
   /**
    * 创建文档
    */
-  ipcMain.handle('workspace:create-document', async (event, { projectId, name, parentId, type: rawType = 'document', markdown, nameConflict }) => {
+  ipcMain.handle('workspace:create-document', async (event, { projectId, name, parentId, type: rawType = 'document', markdown, citationHydration, nameConflict }) => {
     try {
       const db = databaseService.getDb();
       const workspaceService = new WorkspaceService(db, {
@@ -248,6 +248,7 @@ export function registerWorkspaceHandlers(
         parentId: parentId ?? null,
         rawType,
         markdown,
+        citationHydration,
         nameConflict,
       });
       return { success: true, data: { documentId: result.documentId } };

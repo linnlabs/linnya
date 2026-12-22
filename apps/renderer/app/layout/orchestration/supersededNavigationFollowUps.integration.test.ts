@@ -36,8 +36,6 @@ const mocks = vi.hoisted(() => ({
   surfaceReady: vi.fn<() => Promise<void>>(),
   loadProjectCatalog: vi.fn<() => Promise<void>>(),
   createDocument: vi.fn(async () => 'exported'),
-  readyEditor: vi.fn(),
-  importMarkdown: vi.fn<() => Promise<{ docJson: object }>>(),
   projects: [{ id: 'P' }, { id: 'Q' }],
 }));
 vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: { 'read-document': vi.fn() } }));
@@ -51,11 +49,7 @@ vi.mock('@/domains/workspace/features/project-catalog', () => ({
 vi.mock('@/shared/ports/documentSurfaceRuntimePort', () => ({
   getDocumentSurfaceRuntimePort: () => ({ waitForSurfaceReady: mocks.surfaceReady }),
 }));
-vi.mock('@/shared/ports/markdownDocumentEditorRuntimePort', () => ({
-  getMarkdownDocumentEditorRuntimePort: () => ({ getReadyEditor: mocks.readyEditor }),
-}));
 vi.mock('@/domains/workspace/services/file-manager/handlers/markdown', () => ({ markdownHandler: {} }));
-vi.mock('@/domains/editor/services/markdownConversion', () => ({ importMarkdownToDocJson: mocks.importMarkdown }));
 vi.mock('@/app/plugins/registry', () => {
   const type = { pluginId: 'editor', activeDocumentType: 'editor', fileSessionType: 'editor' };
   return {
@@ -123,15 +117,6 @@ function holdSave(): () => void {
 /** 用户的下一次点击总在已排好的异步步骤之后。 */
 function nextClick(): Promise<void> {
   return new Promise(resolve => { setTimeout(resolve); });
-}
-
-/** 编辑器随文档区常驻，换了文档仍是同一个实例。 */
-function prepareExport() {
-  const setContent = vi.fn();
-  mocks.readyEditor.mockReturnValue({
-    schema: { nodeFromJSON: () => ({ check: () => undefined }) }, commands: { setContent },
-  });
-  return setContent;
 }
 
 function mountHost(setup: () => void): void {
@@ -356,32 +341,21 @@ it('打开相邻文件途中改点别的文件：文件树选中不改回先前�
   expect(useWorkspaceSelectionStore().lastSelectedNodeId).toBe('notes');
 });
 
-it('把回答另存为文档，打开途中改点别的文件：回答不写进用户后点的文件', async () => {
+it('把回答另存为文档，打开途中改点别的文件：文档已带着正文建好，算保存成功', async () => {
   useWorkspaceProjectsStore().markActiveProject('P');
-  const setContent = prepareExport();
-  mocks.importMarkdown.mockResolvedValue({ docJson: {} });
   const finishSave = holdSave();
-  const exporting = createWorkspaceDocumentExport().saveMarkdownAsDocument({ name: '回答', markdown: '正文' });
+  const citationHydration = { Abc234: { title: '来源', snippet: '原文', sourceType: 'web' as const, url: 'https://example.com/a' } };
+  const exporting = createWorkspaceDocumentExport().saveMarkdownAsDocument({
+    name: '回答', markdown: '正文 [@Abc234]', citationHydration,
+  });
   await vi.waitFor(() => expect(save).toHaveBeenCalled());
+  // 正文与来源在打开之前就交给了建文档的那一次请求，之后没有第二次写入。
+  expect(mocks.createDocument).toHaveBeenCalledWith(expect.objectContaining({
+    name: '回答', markdown: '正文 [@Abc234]', citationHydration,
+  }));
   const selected = navigation.openDocument(report);
   finishSave();
   const [result] = await Promise.all([exporting, selected]);
-  expect(setContent).not.toHaveBeenCalled();
-  expect(result).toMatchObject({ success: false, documentId: 'exported' });
-});
-
-it('把回答另存为文档，转换正文途中改点别的文件：回答不写进用户后点的文件', async () => {
-  useWorkspaceProjectsStore().markActiveProject('P');
-  const setContent = prepareExport();
-  let finishImport: () => void = () => undefined;
-  mocks.importMarkdown.mockImplementation(() => new Promise(resolve => {
-    finishImport = () => resolve({ docJson: {} });
-  }));
-  const exporting = createWorkspaceDocumentExport().saveMarkdownAsDocument({ name: '回答', markdown: '正文' });
-  await vi.waitFor(() => expect(mocks.importMarkdown).toHaveBeenCalled());
-  await navigation.openDocument(report);
-  finishImport();
-  const result = await exporting;
-  expect(setContent).not.toHaveBeenCalled();
-  expect(result).toMatchObject({ success: false, documentId: 'exported' });
+  expect(result).toEqual({ success: true, documentId: 'exported' });
+  expect(getActiveFileSession()?.documentId).toBe(report.documentId);
 });

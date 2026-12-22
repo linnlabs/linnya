@@ -1,4 +1,5 @@
 import { insertOrAppendTextInCell, type TableCellWriteEditor } from './tableAiUtils.js';
+import type { TableAiUndoStep } from './tableAiUndoStep';
 import { refreshTableInfoSnapshot } from '../position/tableIdentity';
 
 export type TableCellWriteMode = 'replace' | 'append';
@@ -31,6 +32,7 @@ export function writeTableCellByIdentity(params: {
   content: string;
   mode: TableCellWriteMode;
   appendState: TableCellAppendStateTracker;
+  undoStep: TableAiUndoStep;
 }): TableCellWriteOperationResult {
   const freshTableInfo = refreshTableInfoSnapshot(params.editor.state.doc, params.tableInfo);
   if (!freshTableInfo) {
@@ -47,6 +49,7 @@ export function writeTableCellByIdentity(params: {
     params.colIndex,
     params.content,
     shouldAppend,
+    params.undoStep,
   );
   if (!didWrite) {
     return { ok: false, reason: 'write-rejected' };
