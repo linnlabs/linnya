@@ -1,4 +1,4 @@
-import type { RecordClaimRevocationTarget } from '@app/schemas';
+import type { JsonValue, RecordClaimRevocationTarget } from '@app/schemas';
 import { agentReviewTransport } from '../agentReview';
 import { z } from 'zod';
 import { generationOperations } from './generation';
@@ -197,6 +197,9 @@ export function createBaseRendererRowSource(
       },
       async addRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'addRow', request }));
+      },
+      async appendRow(request) {
+        return rowEditSchema.parse(await invoke({ op: 'appendRow', request }));
       },
       async moveRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'moveRow', request }));
@@ -397,8 +400,13 @@ export async function saveViewSettings(request: {
   );
 }
 
-export async function appendTableRow(containerId: string) {
-  return rowEditSchema.parse(await invoke({ op: 'appendRow', request: { containerId } }));
+export async function appendTableRow(
+  containerId: string,
+  cells?: Readonly<Record<string, JsonValue>>
+) {
+  return rowEditSchema.parse(
+    await invoke({ op: 'appendRow', request: { containerId, ...(cells ? { cells } : {}) } })
+  );
 }
 export async function editTableView(
   containerId: string,

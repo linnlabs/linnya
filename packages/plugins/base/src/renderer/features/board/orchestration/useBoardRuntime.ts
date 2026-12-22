@@ -5,7 +5,7 @@ import { errorToString } from '@linnya/foundation';
 import { useFrameBatch } from '@linnya/renderer-ui';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import type { BaseRowChange, BaseWindowRow } from '@plugin/base/shared';
-import { computed, onScopeDispose, shallowRef, watch, type ComputedRef } from 'vue';
+import { computed, getCurrentScope, onScopeDispose, shallowRef, watch, type ComputedRef } from 'vue';
 import {
   RowWindowCache,
   type ViewportDemand,
@@ -18,6 +18,7 @@ import {
   type GridTranslateFn,
   type TableUndoStep,
 } from '../../grid';
+import { createTableRow } from '../../grid/orchestration/createTableRow';
 import { formatBoardMessage } from '../definitions/boardMessages';
 import type {
   BaseBoardLane,
@@ -44,6 +45,7 @@ export interface UseBoardRuntimeOptions {
   readonly prefetchEnabled: ComputedRef<boolean>;
   readonly translate: ComputedRef<GridTranslateFn>;
   readonly onRecordUndoStep?: (step: TableUndoStep) => void;
+  readonly onOpenRecordDetail?: (rowId: string) => void;
 }
 
 interface LaneViewportDemand {
@@ -65,6 +67,7 @@ const FIRST_BLOCK_DEMAND: LaneViewportDemand = {
  * 同泳道排序走 `operations.moveRows`。
  */
 export function useBoardRuntime(options: UseBoardRuntimeOptions) {
+  const scope = getCurrentScope();
   /** 各列张数与取数时的分组列是同一批结果：换分组列期间仍按原来的列显示，不拿旧张数配新列。 */
   const published = shallowRef<{
     readonly column: BaseBoardSelectableColumn;
@@ -575,10 +578,21 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
         cells[titleColumn.value.id] = trimmedTitle;
       }
 
-      const receipt = await addRow({
-        containerId: options.table.value.containerId,
+      const table = options.table.value;
+      const receipt = await createTableRow({
+        source: table.source,
+        containerId: table.containerId,
+        filter: table.filter,
+        sorts: table.sorts,
+        asOf: table.asOf,
+        groupDateUnit: table.groupDateUnit,
+        columns: options.columns.value,
+        hiddenColumns: table.hiddenColumns,
         afterRowId,
         cells,
+        translate: options.translate.value,
+        openRowDetail: options.onOpenRecordDetail,
+        isActive: () => Boolean(scope?.active),
       });
       if (!receipt.ok) {
         notice.value = formatBoardMessage(options.translate.value, 'base.board.addCardFailed', {
@@ -586,10 +600,6 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
         });
         return null;
       }
-      options.onRecordUndoStep?.({
-        kind: 'addRows',
-        rows: [{ rowId: receipt.result.rowId, baseVersion: 0, version: receipt.result.version }],
-      });
       await reloadBoard();
       return receipt.result;
     } catch (error) {

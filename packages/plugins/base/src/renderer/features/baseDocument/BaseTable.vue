@@ -317,6 +317,7 @@ defineExpose({ dismissCellSelection });
     :columns="allColumns"
     :translate="translate"
     @column-created="onColumnCreated"
+    @open-row-detail="detailController.openFromView"
   />
   <div
     v-if="!table?.columnIds.length && table?.invalidReferences?.length"

@@ -218,9 +218,13 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     focusRowById, focusCellById, selectChangedCells, insertRowBelowActiveAndSelectFirstCell, runRecordAction,
     addingGroupKeyId, canAddRowInGroup, createRowInGroup,
   } = useGridRecordActions({
-    table: options.table, sourceRef, containerIdRef, displayGrouped, groupColumnIdRef, grouping,
+    table: options.table, sourceRef, containerIdRef,
+    columns: computed(() => columnLayout.resolvedColumns.value),
+    hiddenColumns: hiddenColumnsRef,
+    openRowDetail: options.onOpenRowDetail,
+    displayGrouped, groupColumnIdRef, grouping,
     selectionAndKeyboard, requestCurrentWindow, windowController, editController, columnLayout,
-    undoHistory, structure: () => structureOps, reportError: message => columnMenu.showNotice(message, true),
+    structure: () => structureOps, reportError: message => columnMenu.showNotice(message, true),
     translate: options.translate,
   });
 
@@ -233,6 +237,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     resolvedColumns: columnLayout.resolvedColumns,
     allColumnIds: columnLayout.allColumnIds,
     hiddenColumns: hiddenColumnsRef,
+    asOf: computed(() => options.table.value.asOf),
+    groupDateUnit: computed(() => options.table.value.groupDateUnit),
     editorRegistry: options.editorRegistry,
     selectionBounds: selectionAndKeyboard.selectionBounds,
     activeCell: activeCellRef,
@@ -256,6 +262,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     focusRowById: async rowId => {
       await focusRowById(rowId);
     },
+    openRowDetail: options.onOpenRowDetail,
     onRowAdded: row => {
       undoHistory.recordStep({
         kind: 'addRows',

@@ -41,6 +41,14 @@ export {
   normalizeActiveStatisticsMap,
 } from './functions/gridStatistics';
 export type { FormattedStatisticCell, GridStatisticChoice } from './functions/gridStatistics';
+export {
+  buildFilterNewRowCells,
+  type FilterNewRowCellsInput,
+} from './functions/filterNewRowCells';
+export {
+  createTableRow,
+  type CreateTableRowInput,
+} from './orchestration/createTableRow';
 export { useGridStatistics } from './orchestration/useGridStatistics';
 export type { GridStatisticsSnapshot, UseGridStatisticsOptions } from './orchestration/useGridStatistics';
 export {

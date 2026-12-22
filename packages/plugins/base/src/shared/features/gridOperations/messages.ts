@@ -59,7 +59,10 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
     op: z.literal('createLinkedRow'),
     request: row.extend({ columnId: id, targetTableId: id, title: z.string().trim().min(1) }),
   }),
-  z.strictObject({ op: z.literal('appendRow'), request: container }),
+  z.strictObject({
+    op: z.literal('appendRow'),
+    request: container.extend({ cells: z.record(id, JsonValueSchema).optional() }),
+  }),
   z.strictObject({
     op: z.literal('setColumnValues'),
     claimEnds,

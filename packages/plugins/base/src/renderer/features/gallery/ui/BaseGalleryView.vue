@@ -10,7 +10,7 @@ import {
   ImageIcon,
   MoreIcon,
 } from '@linnya/renderer-ui/icons';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, getCurrentScope, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import {
   BaseGridCellDisplay,
   BaseGridCellSourceBadge,
@@ -549,6 +549,7 @@ function isVisibleRangeLoaded(): boolean {
   return runtime.isRangeLoaded(win.visibleFirstRecord, win.visibleLastRecord);
 }
 
+const pageScope = getCurrentScope();
 const undoHistory = useTableUndoHistory({
   containerId: computed(() => props.table.containerId),
   source: computed(() => props.table.source),
@@ -640,10 +641,14 @@ async function runRecordAction(
   action: GridRecordActionId
 ): Promise<string | null> {
   const res = await executeRecordRowAction({
+    table: props.table,
+    columns: props.columns,
     containerId: props.table.containerId,
     operations: props.table.source.operations,
     record,
     action,
+    openRowDetail: rowId => emit('openRowDetail', rowId),
+    isActive: () => Boolean(pageScope?.active),
     translate: props.translate,
   });
   if (!res.ok) {
