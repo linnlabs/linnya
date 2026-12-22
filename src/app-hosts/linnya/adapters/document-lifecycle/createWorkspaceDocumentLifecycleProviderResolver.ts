@@ -12,6 +12,7 @@ import type { WorkspaceService } from '../../../../electron-main/services/worksp
 import {
   createDefaultMarkdownDocument,
   markdownTextDocumentBuilder,
+  removeMarkdownAnnotations,
 } from '../../../../domains/markdown';
 import type {
   WorkspaceDocumentLifecycleProvider,
@@ -76,7 +77,7 @@ function createMarkdownLifecycleProvider(params: {
     duplicate: async request => {
       let documentId = '';
       createWorkspaceWriteTransaction(params.db, () => {
-        const content = documentStore.getDocument(request.sourceDocumentId);
+        const content = removeMarkdownAnnotations(documentStore.getDocument(request.sourceDocumentId));
         documentId = params.workspaceService.createDocument(
           request.projectId,
           request.name,

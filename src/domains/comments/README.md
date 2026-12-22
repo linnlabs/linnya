@@ -63,13 +63,15 @@
 | 操作 | 评论怎么办 |
 | --- | --- |
 | 恢复历史版本 | 不动评论，按原文重新定位。评论不是内容的一部分，不能因为看旧稿而丢掉后来写的 |
-| 复制文档、复制其中一部分 | 不带评论 |
+| 复制文档、复制其中一部分 | 不带评论。Markdown 在 Linnya 内部粘贴段落时例外，原样带上并换新编号：剪切再粘贴是搬动内容，评论要跟着走 |
 | 移动 | 跟着走 |
 | 导出 | Markdown 带；Word、PDF、PPTX 不带 |
 
 写评论不产生内容版本，不改文档的修改时间，也不记入[行动账本](../action-ledger/README.md)。Markdown 的评论与正文同存，沿用它自己的版本规则。
 
 ## 删除与撤回
+
+Markdown 的评论从正文里直接去掉，撤回由打开着文档的编辑器完成，后端撤不回来（返回 `comment_not_found`）。评论表按下面的规则：
 
 删除先做标记，界面给一次“撤回”。同一份文档下一次删除评论时，顺带清掉七天前删除的。没有回收站，也不为撤回另存一份数据。
 删除第一条评论等于删除整条讨论；撤回时回复一起回来，此前已经单独删除的回复不回来。
@@ -82,3 +84,17 @@
 
 在 `DocumentTypeBackendHook` 上声明 [`comments`](../../../packages/plugin-host-contract/backend/documentComments.ts)，回答“这些编号现在叫什么、是什么文字、排在哪”。
 不返回的编号就是已经没有了。没有声明的类型不能写评论，界面不出现入口，命令行说明原因。
+
+## 目录与验证
+
+- `definitions/commentStore.ts`：存放处接口。共用评论表与 Markdown 正文各实现一份，操作编排分不出差别。
+- `functions/commentPermissions.ts`：谁能做什么，只在这一处。
+- `functions/arrangeCommentThreads.ts`：对照现在的内容算状态、排先后。
+- `orchestration/createDocumentCommentOperations.ts`：`list` 与 `apply`，权限、编号和“有没有实际变化”在这里判断。
+- `infrastructure/sqlite/`：评论表与它的存放处。讨论和回复放一张表，因为操作只给一个编号，它可以是其中任意一条。
+- Markdown 的存放处在 [`markdown/features/document-comments`](../markdown/README.md#正文里的评论)。
+- Host 装配：[按文档类型接上存放处](../../app-hosts/linnya/adapters/document-comments/createWorkspaceDocumentCommentOperations.ts)、[界面请求](../../app-hosts/linnya/adapters/backend-renderer-requests/orchestration/registerDocumentCommentRequests.ts)。
+
+```bash
+pnpm exec vitest run src/app-hosts/linnya/adapters/document-comments packages/schemas/src/document-comment-quote.test.ts
+```

@@ -14,6 +14,7 @@ import {
   type MarkdownAnnotationDeletion,
   type MarkdownAnnotationUpdate,
 } from '../functions/applyMarkdownAnnotationMutations';
+import type { MarkdownAnnotationInsertion } from '../functions/appendMarkdownAnnotations';
 
 export interface MarkdownAnnotationCreationDraft {
   readonly blockId: string;
@@ -39,7 +40,27 @@ export interface ApplyMarkdownAnnotationChangesResult {
   readonly deleted: readonly MarkdownAnnotationDeletion[];
 }
 
-/** Annotation 增删改的后端统一入口；整批变化只提交一个文档版本。 */
+/**
+ * 后端写批注的唯一落点，整批变化只提交一个文档版本；没有变化时不产生版本，返回 null。
+ *
+ * 只收已经建好的批注：文件写入与审阅由下面的入口统一编号和作者；评论操作自带编号，
+ * 每条回复的作者各不相同，所以直接调用这里。
+ */
+export function commitMarkdownAnnotationChanges(params: {
+  readonly store: MarkdownAnnotationMutationStore;
+  readonly documentId: string;
+  readonly insertions: readonly MarkdownAnnotationInsertion[];
+  readonly updates: readonly MarkdownAnnotationUpdate[];
+  readonly deletions: readonly MarkdownAnnotationDeletion[];
+}): DocumentVersion | null {
+  const { store, documentId, insertions, updates, deletions } = params;
+  if (insertions.length === 0 && updates.length === 0 && deletions.length === 0) return null;
+  return store.runInTransaction(() => store.updateDocument(documentId, applyMarkdownAnnotationMutations({
+    document: store.getDocument(documentId), insertions, updates, deletions,
+  })));
+}
+
+/** 由文字新建批注，连同修改与删除一起提交；整批变化只有一个文档版本。 */
 export function applyMarkdownAnnotationChanges(params: {
   readonly store: MarkdownAnnotationMutationStore;
   readonly documentId: string;
@@ -62,19 +83,6 @@ export function applyMarkdownAnnotationChanges(params: {
       });
     }
 
-    const hasChanges = params.creations.length > 0
-      || params.updates.length > 0
-      || params.deletions.length > 0;
-    if (!hasChanges) {
-      return {
-        documentId: params.documentId,
-        version: null,
-        created: [],
-        updated: [],
-        deleted: [],
-      };
-    }
-
     const timestamp = (params.now ?? (() => new Date().toISOString()))();
     const createId = params.createId ?? generateEditorAnnotationId;
     const created = params.creations.map(draft => ({
@@ -87,14 +95,13 @@ export function applyMarkdownAnnotationChanges(params: {
         meta: params.meta,
       }),
     }));
-    const document = params.store.getDocument(params.documentId);
-    const updatedDocument = applyMarkdownAnnotationMutations({
-      document,
-      insertions: created.map(item => ({ blockId: item.blockId, annotation: item.annotation })),
+    const version = commitMarkdownAnnotationChanges({
+      store: params.store,
+      documentId: params.documentId,
+      insertions: created,
       updates: params.updates,
       deletions: params.deletions,
     });
-    const version = params.store.updateDocument(params.documentId, updatedDocument);
 
     return {
       documentId: params.documentId,

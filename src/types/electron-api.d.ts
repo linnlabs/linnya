@@ -147,6 +147,12 @@ declare global {
       'document-history:restore': (
         request: import('@app/schemas').DocumentVersionRestoreRequest
       ) => Promise<unknown>;
+      'document-comments:list': (
+        request: import('@app/schemas').DocumentCommentListRequest
+      ) => Promise<unknown>;
+      'document-comments:apply': (
+        request: import('@app/schemas').DocumentCommentApplyRequest
+      ) => Promise<unknown>;
       requestConversationCommandPermission: (
         request: import('@app/schemas/commands').ConversationCommandPermissionRequest,
       ) => Promise<unknown>;

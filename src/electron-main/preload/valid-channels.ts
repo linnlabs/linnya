@@ -124,6 +124,8 @@ const WORKSPACE_CHANNELS = [
   'document-references:link-mention',
   'document-history:list',
   'document-history:restore',
+  'document-comments:list',
+  'document-comments:apply',
   'workspace:ensure-default-project',
   'workspace:list-project-templates',
   'workspace:list-projects',
