@@ -37,7 +37,7 @@ function pressEnter(): void {
 }
 
 async function answer(items: Items): Promise<void> {
-  pending.at(-1)?.resolve(items);
+  pending[pending.length - 1]?.resolve(items);
   await vi.waitFor(() => expect(document.querySelector('[role="listbox"], .conversation-reference-suggestion__empty')).not.toBeNull());
   await nextTick();
 }
@@ -86,13 +86,13 @@ describe('对话输入框的 @ 候选', () => {
 
     editor.commands.insertContent('纪');
     await nextTick();
-    expect(pending.at(-1)?.keyword).toBe('纪');
+    expect(pending[pending.length - 1]?.keyword).toBe('纪');
     expect(labels()).toEqual(['计划', '纪要']);
     pressEnter();
     expect(send).not.toHaveBeenCalled();
     expect(select).not.toHaveBeenCalled();
 
-    pending.at(-1)?.resolve([item('纪要')]);
+    pending[pending.length - 1]?.resolve([item('纪要')]);
     await vi.waitFor(() => expect(labels()).toEqual(['纪要']));
     pressEnter();
     expect(select).toHaveBeenCalledWith(expect.objectContaining({ key: '纪要' }));
