@@ -6,9 +6,7 @@
 import ts from 'typescript';
 import {
   ONE_SHOT_GENERATION_PATH_SYMBOL,
-  PLUGIN_INFERENCE_PORT_TYPE_NAME,
   TEXT_GENERATION_PORT_FACTORY_NAMES,
-  TEXT_GENERATION_PORT_TYPE_NAMES,
   type AiCallBoundaryRuleId,
 } from '../definitions/aiCallBoundaryRules';
 
@@ -57,13 +55,11 @@ export function lineOfSliceNode(
 
 export interface ImportBindings {
   readonly factoryAliases: ReadonlyMap<string, string>;
-  readonly typeAliases: ReadonlyMap<string, string>;
   readonly oneShotPathAliases: ReadonlySet<string>;
 }
 
 export function collectImportBindings(sourceFile: ts.SourceFile): ImportBindings {
   const factoryAliases = new Map<string, string>();
-  const typeAliases = new Map<string, string>();
   const oneShotPathAliases = new Set<string>();
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node)) {
@@ -75,12 +71,6 @@ export function collectImportBindings(sourceFile: ts.SourceFile): ImportBindings
           if (TEXT_GENERATION_PORT_FACTORY_NAMES.has(importedName)) {
             factoryAliases.set(localName, importedName);
           }
-          if (
-            TEXT_GENERATION_PORT_TYPE_NAMES.has(importedName) ||
-            importedName === PLUGIN_INFERENCE_PORT_TYPE_NAME
-          ) {
-            typeAliases.set(localName, importedName);
-          }
           if (importedName === ONE_SHOT_GENERATION_PATH_SYMBOL) {
             oneShotPathAliases.add(localName);
           }
@@ -90,5 +80,5 @@ export function collectImportBindings(sourceFile: ts.SourceFile): ImportBindings
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
-  return { factoryAliases, typeAliases, oneShotPathAliases };
+  return { factoryAliases, oneShotPathAliases };
 }
