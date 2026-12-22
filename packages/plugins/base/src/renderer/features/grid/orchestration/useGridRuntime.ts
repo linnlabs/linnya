@@ -220,7 +220,6 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   } = useGridRecordActions({
     table: options.table, sourceRef, containerIdRef,
     columns: computed(() => columnLayout.resolvedColumns.value),
-    hiddenColumns: hiddenColumnsRef,
     openRowDetail: options.onOpenRowDetail,
     displayGrouped, groupColumnIdRef, grouping,
     selectionAndKeyboard, requestCurrentWindow, windowController, editController, columnLayout,
@@ -229,6 +228,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   });
 
   const structureOps = useGridStructureOps({
+    table: options.table,
     source: sourceRef,
     containerId: containerIdRef,
     filter: filterRef,
@@ -237,8 +237,6 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     resolvedColumns: columnLayout.resolvedColumns,
     allColumnIds: columnLayout.allColumnIds,
     hiddenColumns: hiddenColumnsRef,
-    asOf: computed(() => options.table.value.asOf),
-    groupDateUnit: computed(() => options.table.value.groupDateUnit),
     editorRegistry: options.editorRegistry,
     selectionBounds: selectionAndKeyboard.selectionBounds,
     activeCell: activeCellRef,

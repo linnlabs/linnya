@@ -1,6 +1,5 @@
 import type { JsonValue } from '@app/schemas';
 import type { SemanticRecordCondition } from '@app/schemas/semantic-field-values';
-import { isRecord } from '@linnya/foundation';
 import {
   BASE_COLUMN_QUERY_CAPABILITIES,
   type BaseFilter,
@@ -91,26 +90,6 @@ function conditionCellValue(
   }
 }
 
-function sameJsonValue(a: JsonValue, b: JsonValue): boolean {
-  if (a === b) return true;
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((item, index) => sameJsonValue(item, b[index]))
-    );
-  }
-  if (isRecord(a) && isRecord(b)) {
-    const keys = Object.keys(a);
-    return (
-      keys.length === Object.keys(b).length &&
-      keys.every(key => Object.prototype.hasOwnProperty.call(b, key) && sameJsonValue(a[key], b[key]))
-    );
-  }
-  return false;
-}
-
 /**
  * 从视图筛选推出新建记录必然满足的单元格：
  * 只展开根 all、all 子组和只有一项的 any；其余 any 整组跳过。
@@ -129,7 +108,8 @@ export function buildFilterNewRowCells(input: FilterNewRowCellsInput): Readonly<
       resolved.set(columnId, value);
       return;
     }
-    if (!sameJsonValue(existing, value)) conflicted.add(columnId);
+    // 两个值都由上面的条件值构造函数生成，键顺序一致，序列化即可比较。
+    if (JSON.stringify(existing) !== JSON.stringify(value)) conflicted.add(columnId);
   }
 
   function applyCondition(condition: SemanticRecordCondition): void {

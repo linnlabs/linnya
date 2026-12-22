@@ -62,7 +62,7 @@
 
 ## 筛选时新建记录
 
-五个单条新建入口（工具条、行菜单/⇧Enter/底部新建/详情更多、分组头加号、看板泳道加号、看板和画廊卡片菜单的「在下方新建记录」）都调用 [`createTableRow`](./orchestration/createTableRow.ts)。它用 [`buildFilterNewRowCells`](./functions/filterNewRowCells.ts) 按视图筛选补齐新记录的单元格，调用方自带的分组、泳道和卡片标题覆盖筛选值；一次新建只记一步 `addRows` 撤销。有筛选时写入后用 `source.locate(buildViewRowQuery(table), rowId)` 核对新记录是否在当前视图，不在就通过 `showWorkspaceNotification` 提示「新记录不符合当前筛选，未在此视图显示。」并提供「查看记录」，操作沿用本视图的 `openRowDetail` 入口；表格页已关闭时不打开。没有筛选时不定位，新建失败仍由各入口按原方式提示。
+五个单条新建入口（工具条、行菜单/⇧Enter/底部新建/详情更多、分组头加号、看板泳道加号、看板和画廊卡片菜单的「在下方新建记录」）都调用 [`createTableRow`](./orchestration/createTableRow.ts)。它用 [`buildFilterNewRowCells`](./functions/filterNewRowCells.ts) 按视图筛选补齐新记录的单元格，调用方自带的分组、泳道和卡片标题覆盖筛选值；一次新建只记一步 `addRows` 撤销。有筛选时写入后用 `source.locate(buildViewRowQuery(table), rowId)` 核对新记录是否在当前视图，不在就通过 `showWorkspaceNotification` 提示「新记录不符合当前筛选，未在此视图显示。」并提供「查看记录」，操作沿用本视图的 `openRowDetail` 入口；页面组件卸载后 `emit` 不再触发父监听，点击不打开。没有筛选时不定位，新建失败仍由各入口按原方式提示。
 
 ## 行窗口发布
 

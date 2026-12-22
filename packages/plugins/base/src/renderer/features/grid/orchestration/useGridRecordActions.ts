@@ -1,4 +1,4 @@
-import { getCurrentScope, shallowRef, type Ref } from 'vue';
+import { shallowRef, type Ref } from 'vue';
 import type { BaseGridColumn, BaseGridTableSource, GridRecordActionId } from '../definitions/gridTypes';
 import { buildGroupNewRowCells, type GridGroupSection } from '../functions/gridGrouping';
 import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
@@ -21,7 +21,6 @@ export function useGridRecordActions(deps: {
   sourceRef: Ref<BaseGridTableSource['source']>;
   containerIdRef: Ref<string>;
   columns: Ref<readonly BaseGridColumn[]>;
-  hiddenColumns?: Ref<readonly BaseGridColumn[]>;
   openRowDetail?: (rowId: string) => void;
   displayGrouped: Ref<boolean>;
   groupColumnIdRef: Ref<string | undefined>;
@@ -44,7 +43,6 @@ export function useGridRecordActions(deps: {
   reportError: (message: string) => void;
   translate?: Ref<GridTranslateFn>;
 }) {
-  const scope = getCurrentScope();
   const isGrouped = () => Boolean(deps.displayGrouped.value && deps.groupColumnIdRef.value);
 
   /** 定位前先等行的排列与数据一致：分组重取组列表，平铺等正在进行的刷新。 */
@@ -226,21 +224,13 @@ export function useGridRecordActions(deps: {
 
     addingGroupKeyId.value = section.keyId;
     try {
-      const table = deps.table.value;
       const receipt = await createTableRow({
-        source: deps.sourceRef.value,
-        containerId: deps.containerIdRef.value,
-        filter: table.filter,
-        sorts: table.sorts,
-        asOf: table.asOf,
-        groupDateUnit: table.groupDateUnit,
+        table: deps.table.value,
         columns: deps.columns.value,
-        hiddenColumns: deps.hiddenColumns?.value ?? table.hiddenColumns,
-        afterRowId,
+        place: { afterRowId },
         cells,
         translate: deps.translate?.value ?? defaultGridMessageTranslate,
         openRowDetail: deps.openRowDetail,
-        isActive: () => Boolean(scope?.active),
       });
       if (!receipt.ok) {
         deps.reportError(

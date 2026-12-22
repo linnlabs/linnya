@@ -117,12 +117,21 @@ describe('filter-aware new record entries', () => {
     const sourceRef = ref(fixture.source);
     const containerRef = ref(containerId);
     const filterRef = ref<BaseView['filter'] | undefined>(filter);
+    const table = computed<BaseGridTableSource>(() => ({
+      source: sourceRef.value,
+      containerId: containerRef.value,
+      columnIds: ['title'],
+      filter: filterRef.value,
+      sorts: [],
+      hiddenColumns: [statusColumn],
+    }));
     const scope = effectScope();
     const history = scope.run(() =>
       useTableUndoHistory({ containerId: containerRef, source: sourceRef })
     )!;
     const ops = scope.run(() =>
       useGridStructureOps({
+        table,
         source: sourceRef,
         containerId: containerRef,
         filter: filterRef,
@@ -282,6 +291,7 @@ describe('filter-aware new record entries', () => {
       message: (_key: string, fallback: string) => fallback,
     });
     app.mount(host);
+    let mounted = true;
     try {
       await flushUi();
       host.querySelector<HTMLButtonElement>('[data-group-add-key="s:doing"]')?.click();
@@ -303,8 +313,13 @@ describe('filter-aware new record entries', () => {
 
       await gridHandle!.undo();
       expect(rows.map(row => row.rowId)).toEqual(['r0']);
-    } finally {
+
       app.unmount();
+      mounted = false;
+      await lastNoticeAction().onClick();
+      expect(opened).toEqual(['r_new_1']);
+    } finally {
+      if (mounted) app.unmount();
       host.remove();
       clearTableUndoHistory(table.containerId);
       vi.restoreAllMocks();
@@ -420,7 +435,6 @@ describe('filter-aware new record entries', () => {
         record: { rowId: 'r0', version: 1 },
         action: 'insertBelow',
         openRowDetail: rowId => opened.push(rowId),
-        isActive: () => true,
         translate: defaultGridMessageTranslate,
       });
       expect(result).toEqual({ ok: true, createdRowId: 'r_new_1' });

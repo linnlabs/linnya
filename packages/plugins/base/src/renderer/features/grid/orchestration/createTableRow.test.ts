@@ -2,7 +2,7 @@ import type { BaseGridOperations, BaseRowEditReceipt, BaseRowWindowSource } from
 import { effectScope, ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import { lastNoticeAction, showNotice } from '../../../shared/testkit/workspaceNotifications';
-import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import { defaultGridMessageTranslate } from '../definitions/gridMessages';
 import { createTableRow } from './createTableRow';
 import { clearTableUndoHistory, useTableUndoHistory } from './useTableUndoHistory';
@@ -58,6 +58,14 @@ function createSource(options: { readonly locate?: (rowId: string) => Promise<nu
   return { source, rows, addRow, appendRow, deleteRow, locate };
 }
 
+function createTable(
+  source: BaseRowWindowSource,
+  fields: Pick<BaseGridTableSource, 'containerId'> &
+    Partial<Pick<BaseGridTableSource, 'filter' | 'sorts' | 'asOf' | 'groupDateUnit' | 'hiddenColumns'>>
+): BaseGridTableSource {
+  return { source, columnIds: columns.map(column => column.id), ...fields };
+}
+
 describe('createTableRow', () => {
   it('merges hidden-column filter values with caller cells, records one undo step and locates only when filtered', async () => {
     const fixture = createSource();
@@ -75,13 +83,14 @@ describe('createTableRow', () => {
     };
     try {
       const receipt = await createTableRow({
-        source: fixture.source,
-        containerId,
-        filter,
-        sorts: [{ columnId: 'title', direction: 'asc' }],
+        table: createTable(fixture.source, {
+          containerId,
+          filter,
+          sorts: [{ columnId: 'title', direction: 'asc' }],
+          hiddenColumns: [columns[1]],
+        }),
         columns: [columns[0]],
-        hiddenColumns: [columns[1]],
-        afterRowId: 'r0',
+        place: { afterRowId: 'r0' },
         cells: { title: '调用方标题' },
         translate: defaultGridMessageTranslate,
         today: new Date(2026, 11, 10),
@@ -122,10 +131,9 @@ describe('createTableRow', () => {
     clearTableUndoHistory(containerId);
     try {
       await createTableRow({
-        source: fixture.source,
-        containerId,
+        table: createTable(fixture.source, { containerId }),
         columns,
-        afterRowId: null,
+        place: { afterRowId: null },
         cells: { status: 'doing' },
         translate: defaultGridMessageTranslate,
       });
@@ -137,11 +145,12 @@ describe('createTableRow', () => {
       expect(fixture.locate).not.toHaveBeenCalled();
 
       await createTableRow({
-        source: fixture.source,
-        containerId,
-        filter: { kind: 'all', terms: [{ kind: 'equals', fieldId: 'status', value: 'todo' }] },
+        table: createTable(fixture.source, {
+          containerId,
+          filter: { kind: 'all', terms: [{ kind: 'equals', fieldId: 'status', value: 'todo' }] },
+        }),
         columns,
-        afterRowId: null,
+        place: { afterRowId: null },
         cells: { status: 'doing' },
         translate: defaultGridMessageTranslate,
       });
@@ -155,23 +164,22 @@ describe('createTableRow', () => {
     }
   });
 
-  it('notifies when the created record is filtered out and opens it from the action only while the page is active', async () => {
+  it('notifies when the created record is filtered out and opens it from the action', async () => {
     const fixture = createSource({ locate: async () => null });
     const containerId = 'tbl_central_3';
     clearTableUndoHistory(containerId);
     const openRowDetail = vi.fn();
-    let active = true;
     try {
       await createTableRow({
-        source: fixture.source,
-        containerId,
-        filter: { kind: 'all', terms: [{ kind: 'contains', fieldId: 'title', value: '任务A' }] },
+        table: createTable(fixture.source, {
+          containerId,
+          filter: { kind: 'all', terms: [{ kind: 'contains', fieldId: 'title', value: '任务A' }] },
+        }),
         columns,
-        afterRowId: null,
+        place: { afterRowId: null },
         cells: { title: '任务B' },
         translate: defaultGridMessageTranslate,
         openRowDetail,
-        isActive: () => active,
       });
       expect(showNotice).toHaveBeenCalledWith(
         '新记录不符合当前筛选，未在此视图显示。',
@@ -182,10 +190,6 @@ describe('createTableRow', () => {
       expect(action.label).toBe('查看记录');
       await action.onClick();
       expect(openRowDetail).toHaveBeenCalledWith('r_new');
-
-      active = false;
-      await action.onClick();
-      expect(openRowDetail).toHaveBeenCalledTimes(1);
     } finally {
       clearTableUndoHistory(containerId);
     }
@@ -197,12 +201,12 @@ describe('createTableRow', () => {
     clearTableUndoHistory(containerId);
     try {
       const receipt = await createTableRow({
-        source: fixture.source,
-        containerId,
-        filter: { kind: 'all', terms: [{ kind: 'equals', fieldId: 'status', value: 'todo' }] },
+        table: createTable(fixture.source, {
+          containerId,
+          filter: { kind: 'all', terms: [{ kind: 'equals', fieldId: 'status', value: 'todo' }] },
+        }),
         columns,
-        afterRowId: null,
-        append: true,
+        place: 'end',
         translate: defaultGridMessageTranslate,
       });
       expect(receipt).toEqual({ ok: true, result: { rowId: 'r_appended', version: 1 } });
@@ -228,11 +232,12 @@ describe('createTableRow', () => {
     )!;
     try {
       const receipt = await createTableRow({
-        source: fixture.source,
-        containerId,
-        filter: { kind: 'all', terms: [{ kind: 'contains', fieldId: 'title', value: 'A' }] },
+        table: createTable(fixture.source, {
+          containerId,
+          filter: { kind: 'all', terms: [{ kind: 'contains', fieldId: 'title', value: 'A' }] },
+        }),
         columns,
-        afterRowId: null,
+        place: { afterRowId: null },
         translate: defaultGridMessageTranslate,
       });
       expect(receipt).toMatchObject({ ok: false, code: 'unique_conflict' });

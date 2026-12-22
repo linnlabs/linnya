@@ -1,5 +1,5 @@
 import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
-import { computed, getCurrentScope, ref, shallowRef, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import {
   createTableRow,
@@ -25,7 +25,6 @@ export function useTableStructure(
   onColumnCreated?: (columnId: string) => void,
   onOpenRowDetail?: (rowId: string) => void
 ) {
-  const scope = getCurrentScope();
   const open = ref(false),
     busy = ref(false),
     error = ref('');
@@ -131,19 +130,11 @@ export function useTableStructure(
     const table = current();
     return submit(() =>
       createTableRow({
-        source: table.source,
-        containerId: table.containerId,
-        filter: table.filter,
-        sorts: table.sorts,
-        asOf: table.asOf,
-        groupDateUnit: table.groupDateUnit,
+        table,
         columns: columns(),
-        hiddenColumns: table.hiddenColumns,
-        afterRowId: null,
-        append: true,
+        place: 'end',
         translate,
         openRowDetail: onOpenRowDetail,
-        isActive: () => Boolean(scope?.active),
       })
     );
   }

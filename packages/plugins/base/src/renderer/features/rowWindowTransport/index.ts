@@ -1,4 +1,4 @@
-import type { JsonValue, RecordClaimRevocationTarget } from '@app/schemas';
+import type { RecordClaimRevocationTarget } from '@app/schemas';
 import { agentReviewTransport } from '../agentReview';
 import { z } from 'zod';
 import { generationOperations } from './generation';
@@ -400,14 +400,6 @@ export async function saveViewSettings(request: {
   );
 }
 
-export async function appendTableRow(
-  containerId: string,
-  cells?: Readonly<Record<string, JsonValue>>
-) {
-  return rowEditSchema.parse(
-    await invoke({ op: 'appendRow', request: { containerId, ...(cells ? { cells } : {}) } })
-  );
-}
 export async function editTableView(
   containerId: string,
   expectedLayoutRevision: number,

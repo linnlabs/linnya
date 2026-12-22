@@ -29,7 +29,6 @@ export async function executeRecordRowAction(input: {
   readonly action: GridRecordActionId;
   readonly insertCells?: Readonly<Record<string, JsonValue>>;
   readonly openRowDetail?: (rowId: string) => void;
-  readonly isActive?: () => boolean;
   readonly translate?: GridTranslateFn;
 }): Promise<ExecuteRecordRowActionResult> {
   const translate = input.translate ?? defaultGridMessageTranslate;
@@ -77,21 +76,13 @@ export async function executeRecordRowAction(input: {
           message: formatGridMessage(translate, unavailableKey),
         };
       }
-      const table = input.table;
       const receipt = await createTableRow({
-        source: table.source,
-        containerId: table.containerId,
-        filter: table.filter,
-        sorts: table.sorts,
-        asOf: table.asOf,
-        groupDateUnit: table.groupDateUnit,
+        table: input.table,
         columns: input.columns,
-        hiddenColumns: table.hiddenColumns,
-        afterRowId: input.record.rowId,
+        place: { afterRowId: input.record.rowId },
         cells: input.insertCells,
         translate,
         openRowDetail: input.openRowDetail,
-        isActive: input.isActive,
       });
       if (!receipt.ok) {
         return { ok: false, message: formatGridWriteFailure(translate, receipt) };

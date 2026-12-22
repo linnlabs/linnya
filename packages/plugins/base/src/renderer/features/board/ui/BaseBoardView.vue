@@ -18,7 +18,6 @@ import {
 } from '@linnya/renderer-ui';
 import {
   computed,
-  getCurrentScope,
   nextTick,
   onBeforeUnmount,
   onMounted,
@@ -119,7 +118,6 @@ function setLaneRef(keyId: string, instance: unknown): void {
   }
 }
 
-const pageScope = getCurrentScope();
 const undoHistory = useTableUndoHistory({
   containerId: computed(() => props.table.containerId),
   source: computed(() => props.table.source),
@@ -597,7 +595,6 @@ async function runRecordAction(
     action,
     insertCells,
     openRowDetail: rowId => emit('openRowDetail', rowId),
-    isActive: () => Boolean(pageScope?.active),
     translate: props.translate,
   });
   if (!res.ok) {

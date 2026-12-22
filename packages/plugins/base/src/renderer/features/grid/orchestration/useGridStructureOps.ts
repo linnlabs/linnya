@@ -5,7 +5,7 @@ import type {
   BaseView,
   BaseWindowRow,
 } from '@plugin/base/shared';
-import { getCurrentScope, onBeforeUnmount, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
+import { onBeforeUnmount, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
   defaultGridMessageTranslate,
@@ -13,7 +13,7 @@ import {
   resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { BaseGridColumn, BaseGridDateGroupUnit } from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import type { GridCellAddress, GridNormalizedBounds } from '../functions/gridSelection';
 import {
   DEFAULT_MAX_ROW_STRUCTURE_BATCH,
@@ -52,6 +52,7 @@ interface GroupReorderScope {
 }
 
 export interface GridStructureOpsOptions {
+  readonly table: Ref<BaseGridTableSource>;
   readonly source: Ref<BaseRowWindowSource>;
   readonly containerId: Ref<string>;
   readonly filter: Ref<BaseView['filter'] | undefined>;
@@ -60,8 +61,6 @@ export interface GridStructureOpsOptions {
   readonly resolvedColumns: ComputedRef<readonly BaseGridColumn[]>;
   readonly allColumnIds: ComputedRef<readonly string[]>;
   readonly hiddenColumns?: ComputedRef<readonly BaseGridColumn[]>;
-  readonly asOf?: Ref<number | undefined>;
-  readonly groupDateUnit?: Ref<BaseGridDateGroupUnit | undefined>;
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
   readonly selectionBounds: ComputedRef<GridNormalizedBounds | null>;
   readonly activeCell: ComputedRef<GridCellAddress | null>;
@@ -93,7 +92,6 @@ export interface GridStructureOpsOptions {
  * 全部通过共享合同 `source.operations` 落库。
  */
 export function useGridStructureOps(options: GridStructureOpsOptions) {
-  const scope = getCurrentScope();
   const getTranslate = (): GridTranslateFn =>
     options.translate?.value ?? defaultGridMessageTranslate;
   const noticeMessage = shallowRef<string | null>(null);
@@ -229,18 +227,11 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
 
     try {
       const receipt = await createTableRow({
-        source: options.source.value,
-        containerId: options.containerId.value,
-        filter: options.filter.value,
-        sorts: options.sorts.value,
-        asOf: options.asOf?.value,
-        groupDateUnit: options.groupDateUnit?.value,
+        table: options.table.value,
         columns: options.resolvedColumns.value,
-        hiddenColumns: options.hiddenColumns?.value,
-        afterRowId,
+        place: { afterRowId },
         translate,
         openRowDetail: options.openRowDetail,
-        isActive: () => Boolean(scope?.active),
       });
       if (!receipt.ok) {
         noticeMessage.value = formatGridWriteFailure(translate, receipt);
