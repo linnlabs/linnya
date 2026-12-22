@@ -57,6 +57,7 @@ import { createStoredPluginCredentialRuntimePort } from '../../adapters/plugin-c
 import { createProfileCredentialStorage } from '../../adapters/credential-storage/createProfileCredentialStorage';
 import { createExportArtifactCommitRpcClient } from '../../application/export-artifact-commit';
 import { createInstalledRuntimeExecutableResolver } from '../functions/createInstalledRuntimeExecutableResolver';
+import { observeWorkspaceMutations } from 'src/features/workspace/functions/observeWorkspaceMutations';
 import { resolveTrustedPluginCatalogKeys } from 'src/features/plugins/catalog/functions/resolvePluginCatalogSource';
 
 /** 纯 Node App Server composition：这里创建唯一 Commands owner，并把 Desktop 能力收窄为 reverse RPC port。 */
@@ -113,9 +114,15 @@ export function createHeadlessAppServerBackendComposition(input: {
         onFailure: input.reportAsyncFailure,
       })
     : null;
-  const rendererIntegration = createBackendRendererIntegrationRpcClient({
+  const rendererIntegrationClient = createBackendRendererIntegrationRpcClient({
     rpc: input.rpc,
     onAsyncFailure: input.reportAsyncFailure,
+  });
+  // 界面请求、Flow、插件都从这一个端口发布工作区变化，在这里接一路给后端自己听，不会漏。
+  const workspaceMutations = observeWorkspaceMutations(rendererIntegrationClient.publishWorkspaceMutation);
+  const rendererIntegration = Object.freeze({
+    ...rendererIntegrationClient,
+    publishWorkspaceMutation: workspaceMutations.publish,
   });
 
   const executionRuntimeFactory = createHeadlessNodeConversationExecutionRuntimeFactory({
@@ -231,6 +238,7 @@ export function createHeadlessAppServerBackendComposition(input: {
         useHarfBuzz: input.bootstrap.text_measurement.use_harfbuzz,
       }),
       rendererIntegration,
+      subscribeWorkspaceMutations: workspaceMutations.subscribe,
       ...(input.bootstrap.host_kind === 'desktop' ? { notifyScheduledTask: createScheduledTaskNotificationClient(input.rpc) } : {}),
       ...(input.bootstrap.host_kind === 'desktop' ? { notifyConversationAttention: createConversationAttentionNotificationClient(input.rpc) } : {}),
       ...(input.bootstrap.host_kind === 'desktop' ? { readScheduledTaskTimezone: createScheduledTaskTimezoneClient(input.rpc) } : {}),

@@ -1,3 +1,4 @@
+import type { SubscribeWorkspaceMutations } from '../../../../features/workspace/functions/observeWorkspaceMutations';
 import type { CredentialStoragePort } from '../../../../shared/credential-storage';
 import type { CommandApprovalControlEndpointPort } from '../../../../domains/commands';
 import type { ExternalCommandApprovalPort } from '../../application/conversation-control';
@@ -45,6 +46,8 @@ export interface BackendHostDependencies {
   readonly notifyConversationAttention?: (event: ConversationAttentionNotification) => Promise<void>;
   readonly readScheduledTaskTimezone?: () => Promise<string>;
   readonly rendererIntegration: BackendRendererIntegrationPort;
+  /** 后端自己听工作区变化；与发给界面的是同一批事件。 */
+  readonly subscribeWorkspaceMutations: SubscribeWorkspaceMutations;
   readonly rasterPdfDocument: DesktopRasterPdfDocumentPort;
   readonly externalAuthorizationBrowser: ExternalAuthorizationBrowserPort;
   readonly webPageRenderer: WebPageRenderer;

@@ -77,6 +77,8 @@ function createRouteDependencies(): RouteDependencies {
       publishPluginDataChanged: () => undefined,
       publishPluginInstallProgress: () => undefined,
     },
+    subscribeWorkspaceMutations: () => () => undefined,
+    commentAgentRunsRegistration: { register: () => undefined },
     conversationExecutionRuntimeFactory: {
       create: async () => {
         throw new Error('ApiServer lifecycle test does not initialize conversation runtime');

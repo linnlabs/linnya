@@ -41,6 +41,7 @@ import {
   ServiceInitializer,
   type InitializedServices,
 } from '../../../../electron-main/services/serviceInitializer';
+import type { CommentAgentRuns } from '../../application/comment-agent-runs';
 import type { ScheduledTasks, ScheduledTaskSchedulerLifecycle } from '../../application/scheduled-tasks';
 import type { ProviderModelSynchronizationLifecycle } from '../../application/provider-onboarding';
 import type { RouteConfigurationResult } from '../../../../electron-main/routes/index';
@@ -125,6 +126,7 @@ export class BackendRuntimeOwner {
   private routeConfigurationResult: RouteConfigurationResult | null = null;
   private scheduledTasks: ScheduledTasks | null = null;
   private scheduledScheduler: ScheduledTaskSchedulerLifecycle | null = null;
+  private commentAgentRuns: { readonly runs: CommentAgentRuns; readonly subscribe: (listener: () => void) => () => void } | null = null;
   private commandOwnerLifecycle: CommandAppOwnerLifecyclePort | null = null;
   private commandAppOwnerEnded = false;
   private providerModelSynchronization: ProviderModelSynchronizationLifecycle | null = null;
@@ -339,6 +341,10 @@ export class BackendRuntimeOwner {
       this.scheduledScheduler = null;
       this.scheduledTasks = null;
     });
+    await stopStage('交给 Agent 的评论', async () => {
+      await this.commentAgentRuns?.runs.disconnect();
+      this.commentAgentRuns = null;
+    });
     const schemaWorkStopped = this.services?.schemaWorker.stop();
     const startupMaintenanceStopped = this.serviceInitializer.stopStartupMaintenance();
     // 暂存更新中的 CLI 会随下载 owner 的 stop 信号取消，必须在此之前先关闭插件发布。
@@ -487,6 +493,14 @@ export class BackendRuntimeOwner {
   getScheduledTasks(): ScheduledTasks | null { return this.scheduledTasks; }
   startScheduledTasks(): void { this.scheduledScheduler?.start(); }
   async countActiveScheduledRuns(): Promise<number> { return await this.scheduledScheduler?.activeCount() ?? 0; }
+
+  registerCommentAgentRuns(runs: CommentAgentRuns, subscribe: (listener: () => void) => () => void): void {
+    if (this.commentAgentRuns) throw new Error('Comment agent runs already registered');
+    this.commentAgentRuns = { runs, subscribe };
+  }
+
+  getCommentAgentRuns(): CommentAgentRuns | null { return this.commentAgentRuns?.runs ?? null; }
+  startCommentAgentRuns(): void { this.commentAgentRuns?.runs.connect(this.commentAgentRuns.subscribe); }
 
   registerProviderModelSynchronization(lifecycle: ProviderModelSynchronizationLifecycle): void {
     if (this.providerModelSynchronization) {

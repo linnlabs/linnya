@@ -85,6 +85,10 @@ export async function initializeAppServerBackend(
         scheduledTaskSchedulerLifecycleRegistration: {
           register: (tasks, lifecycle) => runtimeOwner.registerScheduledTasks(tasks, lifecycle),
         },
+        commentAgentRunsRegistration: {
+          register: (runs, subscribe) => runtimeOwner.registerCommentAgentRuns(runs, subscribe),
+        },
+        subscribeWorkspaceMutations: hostDependencies.subscribeWorkspaceMutations,
         notifyScheduledTask: hostDependencies.notifyScheduledTask,
         notifyConversationAttention: hostDependencies.notifyConversationAttention,
         readScheduledTaskTimezone: hostDependencies.readScheduledTaskTimezone,

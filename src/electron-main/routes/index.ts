@@ -213,7 +213,7 @@ import {
   createProjectConversationStorageMeasurer,
   type ProjectConversationStorageMeasurer,
 } from 'src/app-hosts/linnya/application/project-conversations';
-import { CONVERSATION_CONTROL_BRIDGE_PATH, ONE_SHOT_GENERATION_PATH } from '@app/schemas';
+import { CONVERSATION_CONTROL_BRIDGE_PATH, ONE_SHOT_GENERATION_PATH, type ConversationNextRequest } from '@app/schemas';
 import type {
   ConversationControlUseCase,
   ExternalCommandApprovalPort,
@@ -225,12 +225,15 @@ import {
 } from 'src/app-hosts/linnya/application/project-deletion';
 import type { ConversationAttentionNotification } from '@app/schemas/conversation-attention';
 import type { ScheduledTaskNotification } from '@app/schemas/scheduled-tasks';
+import type { CommentAgentRuns } from 'src/app-hosts/linnya/application/comment-agent-runs';
+import { createWorkspaceCommentAgentRuns } from 'src/app-hosts/linnya/adapters/comment-agent-runs/createWorkspaceCommentAgentRuns';
+import type { SubscribeWorkspaceMutations } from 'src/features/workspace/functions/observeWorkspaceMutations';
 import { createScheduledTasks, type ScheduledTasks, type ScheduledTaskSchedulerLifecycle } from 'src/app-hosts/linnya/application/scheduled-tasks';
 import { createSqliteScheduledTasks } from 'src/app-hosts/linnya/adapters/persistence/scheduled-tasks/sqliteScheduledTasks';
 import { createScheduledTaskExecution } from 'src/app-hosts/linnya/adapters/scheduled-tasks/createScheduledTaskExecution';
 import { createScheduledTaskSettings } from 'src/app-hosts/linnya/adapters/scheduled-tasks/createScheduledTaskSettings';
 import { createScheduledTaskUsage } from 'src/app-hosts/linnya/adapters/scheduled-tasks/createScheduledTaskUsage';
-import { createScheduledChatModelAvailability } from 'src/app-hosts/linnya/adapters/scheduled-tasks/readScheduledChatModel';
+import { createChatModelAvailability } from 'src/app-hosts/linnya/adapters/chat-model-availability/createChatModelAvailability';
 import { createSqliteProjectDeletionCatalog } from 'src/app-hosts/linnya/adapters/persistence/project-deletion';
 import {
   selectRunRecoveryRetention,
@@ -270,6 +273,10 @@ export interface RouteDependencies {
   readonly scheduledTaskSchedulerLifecycleRegistration?: {
     register(tasks: ScheduledTasks, lifecycle: ScheduledTaskSchedulerLifecycle): void;
   };
+  readonly commentAgentRunsRegistration: {
+    register(runs: CommentAgentRuns, subscribe: (listener: () => void) => () => void): void;
+  };
+  readonly subscribeWorkspaceMutations: SubscribeWorkspaceMutations;
   readonly projectDeletionRegistration: { register(deletion: ProjectDeletionUseCasePort): void };
   readonly registerClaimRevocationCancel: (cancel: CancelClaimRevocationRun) => void;
   readonly agentToolEnvironment?: AgentToolEnvironment;
@@ -943,6 +950,33 @@ export async function configureRoutes(
       })
     );
     historyService = initializedHistoryService;
+    const detachedFlow = {
+      start: (request: ConversationNextRequest) => initializedFlowOrchestrator.nextDetached(request),
+      stop: (runId: string, conversationId: string, reason: string) =>
+        initializedFlowOrchestrator.cancelRun(runId, conversationId, reason),
+    };
+    const chatModelAvailable = createChatModelAvailability(modelCatalog, providerAccountRegistry, Boolean(modelsFailure));
+    dependencies.commentAgentRunsRegistration.register(
+      createWorkspaceCommentAgentRuns({
+        databaseService: dbService,
+        publisher: { publish: event => dependencies.rendererIntegration.publishWorkspaceMutation(event) },
+        flow: detachedFlow,
+        conversations: initializedHistoryService,
+        activity: createConversationActivityPorts(db, dependencies.commandApprovalControl),
+        modelAvailable: chatModelAvailable,
+      }),
+      listener => {
+        const subscriptions = [
+          subscribeRunActivity(db, listener),
+          executionRuntime.subscribeCommandApprovals?.(listener),
+          // 评论可能在正文里删掉（Markdown），也可能在评论表里删掉，两种事件都要听。
+          dependencies.subscribeWorkspaceMutations(event => {
+            if (event.type === 'workspace.document.updated' || event.type === 'workspace.comments.updated') listener();
+          }),
+        ];
+        return () => { for (const unsubscribe of subscriptions) unsubscribe?.(); };
+      },
+    );
     if (executionRuntime.conversationPermissions && dependencies.scheduledTaskSchedulerLifecycleRegistration) {
       const settings = createScheduledTaskSettings(path.join(appDataRoot, 'config', 'scheduled_tasks.json'));
       const usage = createScheduledTaskUsage(db);
@@ -954,8 +988,7 @@ export async function configureRoutes(
         development: development ? dependencies.backendBootstrap.scheduledTasksDevelopment : undefined,
       });
       const taskExecution = createScheduledTaskExecution({
-        flow: { start: request => initializedFlowOrchestrator.nextDetached(request),
-          stop: (runId, conversationId, reason) => initializedFlowOrchestrator.cancelRun(runId, conversationId, reason) },
+        flow: detachedFlow,
         history: initializedHistoryService,
         permissions: executionRuntime.conversationPermissions,
         activity: createConversationActivityPorts(db, dependencies.commandApprovalControl),
@@ -969,7 +1002,7 @@ export async function configureRoutes(
         refreshTimezone: scheduledClock.refreshTimezone,
         projectExists: projectId => projects.list().some(project => project.id === projectId),
         defaultModel: () => settings.read().default_model_config_id ?? null,
-        modelAvailable: createScheduledChatModelAvailability(modelCatalog, providerAccountRegistry, Boolean(modelsFailure)),
+        modelAvailable: chatModelAvailable,
         execution: taskExecution,
         settings,
         usage: run => run.run_id ? usage.tokens(run.run_id) : null,

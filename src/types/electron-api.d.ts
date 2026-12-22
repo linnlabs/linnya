@@ -153,6 +153,15 @@ declare global {
       'document-comments:apply': (
         request: import('@app/schemas').DocumentCommentApplyRequest
       ) => Promise<unknown>;
+      'document-comments:agent-runs:list': (
+        request: import('@app/schemas').DocumentCommentAgentRunsListRequest
+      ) => Promise<unknown>;
+      'document-comments:agent-runs:start': (
+        request: import('@app/schemas').DocumentCommentAgentRunsStartRequest
+      ) => Promise<unknown>;
+      'document-comments:agent-runs:stop': (
+        request: import('@app/schemas').DocumentCommentAgentRunsStopRequest
+      ) => Promise<unknown>;
       requestConversationCommandPermission: (
         request: import('@app/schemas/commands').ConversationCommandPermissionRequest,
       ) => Promise<unknown>;

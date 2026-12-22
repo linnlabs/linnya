@@ -21,6 +21,7 @@ import type { BackendRendererRequestRegistryPort } from '../definitions/backendR
 import { createBackendRendererIpcStyleRegistrar } from './createBackendRendererIpcStyleRegistrar';
 import { registerPluginInvokeRequest } from './registerPluginInvokeRequest';
 import { registerDocumentHistoryRequests } from './registerDocumentHistoryRequests';
+import { registerCommentAgentRunRequests } from './registerCommentAgentRunRequests';
 import { registerDocumentCommentRequests } from './registerDocumentCommentRequests';
 import { registerDocumentReferenceRequests } from './registerDocumentReferenceRequests';
 import { registerMarkdownBlockExtractionRequests } from './registerMarkdownBlockExtractionRequests';
@@ -81,6 +82,9 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
   registerConversationRunDocumentChangesRequests(input.runtimeOwner, input.registry);
   const tasks = input.runtimeOwner.getScheduledTasks();
   if (tasks) registerScheduledTaskRequests(tasks, input.registry);
+  const commentAgentRuns = input.runtimeOwner.getCommentAgentRuns();
+  if (!commentAgentRuns) throw new Error('Comment agent runs are not initialized');
+  registerCommentAgentRunRequests(commentAgentRuns, input.registry);
   registerProjectOverviewRequests(database.getDb(), input.registry, workspaceSchemaWorker(database.getDb()));
 
   registerRegisteredBackendPluginIpcHandlers(input.runtimeOwner);
