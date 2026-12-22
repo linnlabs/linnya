@@ -36,7 +36,7 @@ deep import，或重新建立 Host 级通用组件杂物目录。完整消费示
 `LinnyaIcon` 品牌标识也从 `/icons` 提供；`variant="compact"`（默认）用于小尺寸，
 `variant="display"` 用于 32px 及以上的展示尺寸。图形使用 `currentColor`，默认品牌色由包样式提供；
 调用方可在图标根节点通过自己的 class 设置颜色。组件不绘制背景，首页空态由页面 owner 布局。由 Linnya 执行的
-操作（AI 引用、AI 创建、AI 批注等）用 compact 稿作入口图标；放在品牌色实底按钮里时，调用方把颜色改为按钮文字色。
+操作（AI 引用、AI 创建、AI 评论等）用 compact 稿作入口图标；放在品牌色实底按钮里时，调用方把颜色改为按钮文字色。
 
 `LinnyaLoadingIcon` 是 Linnya 正在工作时的加载图标，按 `activity` 表达在做什么：`thinking`（默认，摇曳）等待回复、推理中，
 以及转写、翻译、审阅、摘要等处理已有材料；`generating`（生长）生成新内容。`processing` 已弃用，显示为摇曳，下一个 major 删除。

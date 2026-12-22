@@ -63,7 +63,7 @@ async function clickToolbar(editor) {
   const app = createApp({ render: () => h(TextSelectionToolbar, { editor }) });
   app.use(createPinia());
   app.mount(host);
-  [...host.querySelectorAll('button')].find(button => button.textContent.trim() === '批注').click();
+  [...host.querySelectorAll('button')].find(button => button.textContent.trim() === '评论').click();
   app.unmount();
   host.remove();
 }

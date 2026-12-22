@@ -125,6 +125,6 @@ describe('planMarkdownFileAnnotationChanges', () => {
       currentBlocks,
       annotationComments: planned.annotationComments,
       ...context,
-    })).toThrow('未知 canonical 批注');
+    })).toThrow('新增评论请写成普通 HTML 注释');
   });
 });

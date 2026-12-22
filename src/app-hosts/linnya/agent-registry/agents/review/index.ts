@@ -36,7 +36,7 @@ export const AGENT_DEFINITION: AgentDefinition = {
   id: PromptKeys.REVIEW,
   promptKey: PromptKeys.REVIEW,
   defaultMode: 'agent',
-  description: '审阅（Review）- 通过工具创建批注',
+  description: '审阅（Review）- 通过工具写评论',
   internal: true,
   config: {
     contextPolicy: { profileId: 'agent', toolHistory: { strategy: 'per-run', keepLatestRuns: 1 } },

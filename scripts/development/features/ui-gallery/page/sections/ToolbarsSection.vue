@@ -39,7 +39,7 @@ const TOOLBAR_POSITION = Object.freeze({ top: 16, left: 16 });
           <FloatingToolbar :show="true" :position="TOOLBAR_POSITION" aria-label="文本格式">
             <ToolbarGroup>
               <ToolbarButton label="Linnya 改写"><LinnyaIcon /></ToolbarButton>
-              <ToolbarButton label="批注"><CommentAddIcon /></ToolbarButton>
+              <ToolbarButton label="评论"><CommentAddIcon /></ToolbarButton>
             </ToolbarGroup>
             <ToolbarGroup>
               <ToolbarButton label="标题"><HeadingIcon /></ToolbarButton>

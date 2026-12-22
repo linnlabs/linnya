@@ -16,9 +16,9 @@ it('只漏写用户批注、正文没变：批注原样保留，回执报无变�
   expect(doc.document()).toEqual(original);
   expect(doc.pending()).toEqual([]);
   expect(receipt.data.changed).toBe(false);
-  expect(receipt.observation).toContain('本次规范化后正文和批注无变化');
+  expect(receipt.observation).toContain('本次规范化后正文和评论无变化');
   expect(receipt.observation).toContain('缺少 2 条，没有删除');
-  expect(receipt.observation).toContain('批注仍在文档里');
+  expect(receipt.observation).toContain('评论仍在文档里');
   expect(receipt.observation).not.toMatch(/条已删除|条已更新/);
 });
 
@@ -41,7 +41,7 @@ it('同一段里漏写多条批注：只删自己写且没有别人回复的，�
   const receipt = await doc.write('Alpha');
   expect(doc.annotations()).toEqual([['b0', ['a', 'v', 'h']]]);
   expect(receipt.data.changed).toBe(true);
-  expect(receipt.observation).toContain('批注 1 条已删除');
+  expect(receipt.observation).toContain('评论 1 条已删除');
   expect(receipt.observation).toContain('缺少 3 条，没有删除');
 });
 
@@ -66,7 +66,7 @@ it('可以给用户批注追加回复，回复记在写入者名下；已解决�
     ...original, replies: [fromUser, { ...reply, author: 'User', meta: { source: 'manual' as const } }],
   }));
   const replied = { ...original, replies: [fromUser, { ...reply, meta: { source: 'agent' as const } }] };
-  expect(receipt.observation).toContain('批注 1 条已更新');
+  expect(receipt.observation).toContain('评论 1 条已更新');
   expect(receipt.observation).not.toContain('原样保留');
   expect(stored(doc, 0)).toEqual([replied]);
 
@@ -75,13 +75,13 @@ it('可以给用户批注追加回复，回复记在写入者名下；已解决�
   const mixed = await doc.write(annotated('Alpha', { ...replied, ...resolved, content: '被改写的批注', replies: [] }));
   // 只有自己写的那条回复能删。
   expect(stored(doc, 0)).toEqual([{ ...original, updatedAt: resolvedAt }]);
-  expect(mixed.observation).toContain('批注 1 条已更新');
+  expect(mixed.observation).toContain('评论 1 条已更新');
   expect(mixed.observation).toContain('改动了 1 条，改动没有保存');
 });
 
 it('用户批注所在段落被删除时仍随段落等待决定，不算漏写', async () => {
   const doc = await setupAnnotatedDocument([['Alpha', 'a'], ['Beta']]);
-  expect((await doc.write('Beta')).observation).not.toContain('批注');
+  expect((await doc.write('Beta')).observation).not.toContain('评论');
   expect((await doc.write('Beta')).observation).not.toContain('原样保留');
   await doc.decide('accept');
   expect(doc.annotations()).toEqual([['b1', []]]);

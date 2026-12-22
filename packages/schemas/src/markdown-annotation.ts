@@ -134,7 +134,7 @@ export function parseMarkdownAnnotationComment(comment: string): ParsedMarkdownA
 
   const body = match[1].trim();
   if (isMarkdownEmptyBlockAnnotationAnchorComment(normalized)) {
-    throw new Error('[MarkdownAnnotation] 空块锚点不是批注正文');
+    throw new Error('[MarkdownAnnotation] 空块锚点不是评论正文');
   }
   if (body.startsWith(EMPTY_BLOCK_ANCHOR_MARKER_PREFIX)) {
     throw new Error(`[MarkdownAnnotation] 不支持的空块锚点 profile: ${body.split(/\s/, 1)[0]}`);
@@ -146,7 +146,7 @@ export function parseMarkdownAnnotationComment(comment: string): ParsedMarkdownA
     throw new Error(`[MarkdownAnnotation] 不支持的 profile: ${body.split(/\s/, 1)[0]}`);
   }
   if (body.length === 0) {
-    throw new Error('[MarkdownAnnotation] 普通批注内容不能为空');
+    throw new Error('[MarkdownAnnotation] 普通评论内容不能为空');
   }
   return { kind: 'plain', draft: { content: body } };
 }

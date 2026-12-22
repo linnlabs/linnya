@@ -58,14 +58,14 @@ function describeMisplacedAnnotation(
   ownerAbsent: boolean,
 ): string {
   if (!owner) {
-    return `${target.ref} 包含未知 canonical 批注 ${annotationId}；新增批注请使用普通 HTML comment。`;
+    return `${target.ref} 里的评论 ${annotationId} 不存在；新增评论请写成普通 HTML 注释。`;
   }
   if (ownerAbsent) {
-    return `批注 ${annotationId} 所在的段落 ${owner.ref} 已经不在正文里，它的批注注释却还留着。` +
-      '删除或合并段落时，请连同该段的批注注释一起删除后重试；批注随段落的去留处理，不会因此提前删除。';
+    return `评论 ${annotationId} 所在的段落 ${owner.ref} 已经不在正文里，它的评论标记却还留着。` +
+      '删除或合并段落时，请连同该段的评论标记一起删除后重试；评论随段落的去留处理，不会因此提前删除。';
   }
-  return `批注 ${annotationId} 属于段落 ${owner.ref}，不能移到段落 ${target.ref}。` +
-    `请把这条批注注释放回 ${owner.ref} 的正文之后再重试。`;
+  return `评论 ${annotationId} 属于段落 ${owner.ref}，不能移到段落 ${target.ref}。` +
+    `请把这条评论标记放回 ${owner.ref} 的正文之后再重试。`;
 }
 
 /**
@@ -117,7 +117,7 @@ export function planMarkdownFileAnnotationChanges(params: {
 
     for (const annotation of targetCanonical) {
       if (targetIds.has(annotation.id)) {
-        throw new Error(`[MarkdownAnnotation] ${block.ref} 重复声明批注: ${annotation.id}`);
+        throw new Error(`[MarkdownAnnotation] ${block.ref} 重复声明评论: ${annotation.id}`);
       }
       targetIds.add(annotation.id);
       const existing = currentById.get(annotation.id);
@@ -157,7 +157,7 @@ export function planMarkdownFileAnnotationChanges(params: {
   );
   if (commentOnNewBlock) {
     throw new Error(
-      '[MarkdownAnnotation] 新增正文块尚处于 Revision pending，不能在接受前承载批注。'
+      '[MarkdownAnnotation] 新增正文块尚处于 Revision pending，不能在接受前承载评论。'
     );
   }
 

@@ -6,7 +6,7 @@ it('删掉第一段并按批注改第二段：第一段记为删除、第二段�
   const original = doc.document();
   const receipt = await doc.write(`${annotated('Beta 改写', 'b')}\n\nGamma`);
   expect(proposals(doc)).toEqual(['b0 delete', 'b1 update Beta 改写']);
-  expect(receipt.observation).not.toContain('批注');
+  expect(receipt.observation).not.toContain('评论');
   await doc.decide('reject');
   expect(doc.document()).toEqual(original);
 
@@ -51,7 +51,7 @@ it('合并两段时要去掉其中一段的批注注释；照提示重试后两�
   const doc = await setupAnnotatedDocument([['Alpha', 'a'], ['Beta', 'b']]);
   const original = doc.document();
   await expect(doc.write(`Alpha 与 Beta\n\n${comment('a')}\n\n${comment('b')}`))
-    .rejects.toThrow(/批注 b 所在的段落 #\w+ 已经不在正文里.*连同该段的批注注释一起删除/);
+    .rejects.toThrow(/评论 b 所在的段落 #\w+ 已经不在正文里.*连同该段的评论标记一起删除/);
   expect(doc.document()).toEqual(original);
   expect(doc.pending()).toEqual([]);
 
@@ -67,7 +67,7 @@ it.each([
   const doc = await setupAnnotatedDocument([['Alpha', 'a'], ['Beta', 'b'], ['Gamma']]);
   const original = doc.document();
   await expect(doc.write(target)).rejects
-    .toThrow(new RegExp(`批注 ${id} 所在的段落 #\\w+ 已经不在正文里.*连同该段的批注注释一起删除`));
+    .toThrow(new RegExp(`评论 ${id} 所在的段落 #\\w+ 已经不在正文里.*连同该段的评论标记一起删除`));
   expect(doc.document()).toEqual(original);
   expect(doc.pending()).toEqual([]);
 });
@@ -75,8 +75,8 @@ it.each([
 it('批注注释被挪到另一段原文后面时不改认段落，提示放回原处', async () => {
   const doc = await setupAnnotatedDocument([['Alpha', 'a'], ['Beta']]);
   await expect(doc.write(`Alpha\n\n${annotated('Beta', 'a')}`)).rejects
-    .toThrow(/批注 a 属于段落 #\w+，不能移到段落 #\w+.*放回/);
-  await expect(doc.write(`Alpha\n\n${annotated('Beta 改写', 'a')}`)).rejects.toThrow('批注 a 属于段落');
+    .toThrow(/评论 a 属于段落 #\w+，不能移到段落 #\w+.*放回/);
+  await expect(doc.write(`Alpha\n\n${annotated('Beta 改写', 'a')}`)).rejects.toThrow('评论 a 属于段落');
   expect(doc.pending()).toEqual([]);
 });
 
@@ -89,7 +89,7 @@ it('两段都改写且批注注释跟到后一段时，以编号为准，最终�
 
 it('同一编号出现两次仍整次拒绝', async () => {
   const doc = await setupAnnotatedDocument([['Alpha', 'a'], ['Beta']]);
-  await expect(doc.write(`Alpha\n\n${comment('a')}\n\n${comment('a')}\n\nBeta`)).rejects.toThrow('重复声明批注: a');
-  await expect(doc.write(`${annotated('Alpha', 'a')}\n\n${annotated('Beta', 'a')}`)).rejects.toThrow('批注 a 属于段落');
+  await expect(doc.write(`Alpha\n\n${comment('a')}\n\n${comment('a')}\n\nBeta`)).rejects.toThrow('重复声明评论: a');
+  await expect(doc.write(`${annotated('Alpha', 'a')}\n\n${annotated('Beta', 'a')}`)).rejects.toThrow('评论 a 属于段落');
   expect(doc.pending()).toEqual([]);
 });

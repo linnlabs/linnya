@@ -106,7 +106,7 @@ describe('file edit feedback through durable Flow and the next model request', (
       data: output('equivalent').data, observation: output('equivalent').observation,
     });
     expect(equivalent.data.replaced).toBe(1);
-    expect(equivalent.observation).toContain('本次规范化后正文和批注无变化');
+    expect(equivalent.observation).toContain('本次规范化后正文和评论无变化');
     expect(equivalent.observation).toContain('正文修订 1 块待确认');
     expect(equivalent.data.text_metrics).toEqual({ characters: 8, han_characters: 5 });
     expect(equivalent.observation).toContain('当前全文（含待确认修订）：8 字符');
@@ -119,7 +119,7 @@ describe('file edit feedback through durable Flow and the next model request', (
     expect(pending.get('restore')).toEqual([]);
     expect(output('restore').observation).toContain('已撤回 1 块正文修订');
     expect(pending.get('annotate')).toEqual([]);
-    expect(output('annotate').observation).toContain('批注 1 条已创建');
+    expect(output('annotate').observation).toContain('评论 1 条已创建');
     for (const id of ['first-edit', 'real-edit', 'restore', 'annotate']) {
       expect(output(id).observation).not.toContain('无变化');
     }

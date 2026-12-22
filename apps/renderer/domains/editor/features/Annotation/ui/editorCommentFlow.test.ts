@@ -368,8 +368,8 @@ describe('新评论里 @ 一个 Agent', () => {
       threadIds: ['a'], agentId: 'review', model: { modelId: 'model-1', reasoningEffort: null }, message: null,
     })
     await page.display('icons')
-    expect(page.handle(0).getAttribute('aria-label')).toBe('1 条批注，需要你处理')
-    expect(page.handle(1).getAttribute('aria-label')).toBe('添加批注')
+    expect(page.handle(0).getAttribute('aria-label')).toBe('1 条评论，需要你处理')
+    expect(page.handle(1).getAttribute('aria-label')).toBe('添加评论')
   })
 })
 
@@ -384,7 +384,7 @@ describe('三种显示方式', () => {
     expect(page.column()).toBeNull()
     expect([0, 1, 2].map(block => page.handle(block).textContent)).toEqual(['2', '', ''])
     expect([0, 1, 2].map(block => page.handle(block).classList.contains('is-pinned'))).toEqual([true, true, false])
-    expect(page.handle(2).getAttribute('aria-label')).toBe('添加批注')
+    expect(page.handle(2).getAttribute('aria-label')).toBe('添加评论')
 
     await page.click(page.handle(0))
     expect(page.rows(page.popover())).toEqual(['评论 a', '评论 b'])

@@ -164,7 +164,7 @@ describe('text metrics follow actual saved current projection', () => {
     const equivalent = WorkspaceEditFileResultSchema.parse(JSON.parse(await editor.run({
       locator: 'workspace:/annotated.md', old_string: '(口径)', new_string: '\\(口径\\)',
     }, context)));
-    expect(equivalent.observation).toContain('本次规范化后正文和批注无变化');
+    expect(equivalent.observation).toContain('本次规范化后正文和评论无变化');
     expect(equivalent.data.text_metrics).toEqual(created.data.text_metrics);
     expect((await read({ locator: 'workspace:/annotated.md' })).data)
       .toMatchObject({ text_metrics: { full_text: equivalent.data.text_metrics } });

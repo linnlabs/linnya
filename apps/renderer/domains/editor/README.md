@@ -77,7 +77,7 @@ YAML 头独立保存；打开、外部刷新和撤销到初始状态均保留原
 
 ### Markdown 上下文公开入口
 
-[`context.ts`](./context.ts) 提供光标、块、批注和视口上下文，以及 Editor → DocumentView 的转换。实现属于 `shared/context`，只在 Editor 多 feature 间复用；Conversation 通过此窄合同读取文档片段，不回引 Editor UI 或运行时聚合入口。通用 Markdown 序列化与 Web Crypto adapter 仍属 Renderer 基础能力。
+[`context.ts`](./context.ts) 提供光标、块和视口上下文，以及 Editor → DocumentView 的转换。实现属于 `shared/context`，只在 Editor 多 feature 间复用；Conversation 通过此窄合同读取文档片段，不回引 Editor UI 或运行时聚合入口。通用 Markdown 序列化与 Web Crypto adapter 仍属 Renderer 基础能力。
 
 ### 块身份
 

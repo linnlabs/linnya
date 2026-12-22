@@ -236,18 +236,18 @@ function buildMarkdownFileWriteObservation(params: {
   const facts: string[] = [];
   // pendingCount 是文档当前总数，不能用它证明这次请求改变了正文或批注。
   if (!params.changed) {
-    facts.push('本次规范化后正文和批注无变化');
+    facts.push('本次规范化后正文和评论无变化');
   }
   if (params.cancelledCount > 0) facts.push(`已撤回 ${params.cancelledCount} 块正文修订`);
   if (params.pendingCount > 0) facts.push(`当前正文修订 ${params.pendingCount} 块待确认`);
   if (params.createdAnnotationCount > 0) {
-    facts.push(`批注 ${params.createdAnnotationCount} 条已创建`);
+    facts.push(`评论 ${params.createdAnnotationCount} 条已创建`);
   }
   if (params.updatedAnnotationCount > 0) {
-    facts.push(`批注 ${params.updatedAnnotationCount} 条已更新`);
+    facts.push(`评论 ${params.updatedAnnotationCount} 条已更新`);
   }
   if (params.deletedAnnotationCount > 0) {
-    facts.push(`批注 ${params.deletedAnnotationCount} 条已删除`);
+    facts.push(`评论 ${params.deletedAnnotationCount} 条已删除`);
   }
   const replacement = params.operation === 'edit' ? `，请求替换 ${params.replacedCount ?? 0} 处` : '';
   const citation = params.citationSourceCount > 0
@@ -264,8 +264,8 @@ function describeRetainedAnnotations(omitted: number, altered: number): string {
     ...(omitted > 0 ? [`写入内容里缺少 ${omitted} 条，没有删除`] : []),
     ...(altered > 0 ? [`写入内容改动了 ${altered} 条，改动没有保存`] : []),
   ].join('；');
-  return `批注只能由写的人修改，别人写的或带有别人回复的不能删除，是否解决由用户决定。本次原样保留：${attempts}。` +
-    '可以用 linnya comments reply 回复它们。如果用户要求删除、修改或标为已解决，请如实说明批注仍在文档里，并请用户在编辑器里自行处理。';
+  return `评论只能由写的人修改，别人写的或带有别人回复的不能删除，是否解决由用户决定。本次原样保留：${attempts}。` +
+    '可以用 linnya comments reply 回复它们。如果用户要求删除、修改或标为已解决，请如实说明评论仍在文档里，并请用户在编辑器里自行处理。';
 }
 
 function createPluginFileWriteProvider(params: {

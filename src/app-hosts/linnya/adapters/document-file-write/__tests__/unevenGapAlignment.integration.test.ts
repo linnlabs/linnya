@@ -102,7 +102,7 @@ describe('被删段落的批注不会转到相邻的改写段落上', () => {
     const original = doc.document();
     const receipt = await doc.write([northEdited, south].join('\n\n'));
     expect(proposals(doc)).toEqual(['b0 delete', `b1 update ${northEdited}`]);
-    expect(receipt.observation).not.toContain('批注');
+    expect(receipt.observation).not.toContain('评论');
     expect(doc.document()).toEqual(original);
     await doc.decide('accept');
     expect(doc.annotations()).toEqual([['b1', []], ['b2', []]]);

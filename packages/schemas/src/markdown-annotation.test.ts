@@ -79,7 +79,7 @@ describe('Markdown Annotation comment profile', () => {
     expect(anchor).toBe('<!-- linnya-annotation-anchor:v1 empty-block -->');
     expect(isMarkdownEmptyBlockAnnotationAnchorComment(`\n${anchor}\n`)).toBe(true);
     expect(isMarkdownEmptyBlockAnnotationAnchorComment('<!-- 普通批注 -->')).toBe(false);
-    expect(() => parseMarkdownAnnotationComment(anchor)).toThrow('空块锚点不是批注正文');
+    expect(() => parseMarkdownAnnotationComment(anchor)).toThrow('空块锚点不是评论正文');
     expect(() => parseMarkdownAnnotationComment(
       '<!-- linnya-annotation-anchor:v2 empty-block -->'
     )).toThrow('不支持的空块锚点 profile');

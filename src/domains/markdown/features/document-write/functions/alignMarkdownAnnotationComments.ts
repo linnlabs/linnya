@@ -16,7 +16,7 @@ export function alignMarkdownAnnotationComments(
   }
   return comments.map(comment => {
     const sourceIndex = targetIndexes[comment.targetBlockIndex];
-    if (sourceIndex === undefined) throw new Error('新增正文块尚处于 Revision pending，不能在接受前承载批注。');
+    if (sourceIndex === undefined) throw new Error('新增正文块尚处于 Revision pending，不能在接受前承载评论。');
     return { ...comment, targetBlockIndex: sourceIndex };
   });
 }

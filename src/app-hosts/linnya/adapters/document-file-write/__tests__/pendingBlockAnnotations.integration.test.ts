@@ -13,7 +13,7 @@ it.each(['accept', 'reject'] as const)('改写带批注的段落后接着改另�
   expect(occurrences(current, '用户批注 a')).toBe(1);
 
   const receipt = await doc.edit('Gamma', 'Gamma 改写');
-  expect(receipt.observation).not.toContain('批注');
+  expect(receipt.observation).not.toContain('评论');
   expect(doc.document()).toEqual(original);
 
   await doc.decide(mode, 'b0');
@@ -33,19 +33,19 @@ it('当前稿原样写回算无变化，搜索行号、回执计量与 read_file
   expect(await doc.grepLines('用户批注 a')).toEqual([line]);
 
   const repeated = await doc.write(target);
-  expect(repeated.observation).toContain('本次规范化后正文和批注无变化');
+  expect(repeated.observation).toContain('本次规范化后正文和评论无变化');
   expect(doc.pending()).toEqual(pending);
 });
 
 it('待修改段落上的 Agent 批注可以编辑、新增和删除', async () => {
   const doc = await setupAnnotatedDocument([['Alpha', agentAnnotation('a')], ['Beta']]);
   await doc.edit('Alpha', 'Alpha 改写');
-  expect((await doc.edit('Agent 批注 a', '修改后的批注')).observation).toContain('批注 1 条已更新');
-  expect((await doc.edit('Alpha 改写\n', 'Alpha 改写\n\n<!-- 补充来源 -->\n')).observation).toContain('批注 1 条已创建');
+  expect((await doc.edit('Agent 批注 a', '修改后的批注')).observation).toContain('评论 1 条已更新');
+  expect((await doc.edit('Alpha 改写\n', 'Alpha 改写\n\n<!-- 补充来源 -->\n')).observation).toContain('评论 1 条已创建');
   const annotations = MarkdownAnnotationsSchema.parse(doc.document().content[0]?.attrs?.annotations);
   expect(annotations.map(item => item.content)).toEqual(['修改后的批注', '补充来源']);
   // Agent 已经看到批注，保留段落却去掉它，仍是删除批注。
-  expect((await doc.write('Alpha 改写\n\nBeta')).observation).toContain('批注 2 条已删除');
+  expect((await doc.write('Alpha 改写\n\nBeta')).observation).toContain('评论 2 条已删除');
   expect(doc.annotations()).toEqual([['b0', []], ['b1', []]]);
 });
 
