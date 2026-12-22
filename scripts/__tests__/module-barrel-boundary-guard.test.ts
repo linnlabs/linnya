@@ -73,6 +73,24 @@ test('读模型和会话 handler 不能通过聚合入口加载对方 UI/装配'
   )).toEqual([]);
 });
 
+test('Conversation 状态与错误解析读取直接引用叶子模块，不经过聚合入口', () => {
+  const storeFile = 'apps/renderer/domains/conversation/store/assistantStore.ts';
+  expect(findModuleBarrelViolations(storeFile,
+    "import { useInteractiveRunStore } from '../features/interactive-run';")).toHaveLength(1);
+  expect(findModuleBarrelViolations(storeFile,
+    "import { useInteractiveRunStore } from '../features/interactive-run/store/interactiveRunStore';")).toEqual([]);
+  const selectorsFile = 'apps/renderer/domains/conversation/store/selectors.ts';
+  expect(findModuleBarrelViolations(selectorsFile,
+    "import { useInteractiveRunStore } from '../features/interactive-run';")).toHaveLength(1);
+  expect(findModuleBarrelViolations(selectorsFile,
+    "import { isInteractiveRunBusy } from '../features/interactive-run/functions/interactiveRunTransitions';")).toEqual([]);
+  const normalizerFile = 'apps/renderer/domains/conversation/services/errorNormalizer.ts';
+  expect(findModuleBarrelViolations(normalizerFile,
+    "import { resolveImageAttachmentErrorMessage } from '../features/image-attachments';")).toHaveLength(1);
+  expect(findModuleBarrelViolations(normalizerFile,
+    "import { resolveImageAttachmentErrorMessage } from '../features/image-attachments/functions/resolveImageAttachmentErrorMessage';")).toEqual([]);
+});
+
 test('Vue script 原行号与值/类型边正确识别，不把注释、字面量当依赖', () => {
   expect(
     readSourceImports(

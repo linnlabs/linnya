@@ -13,8 +13,14 @@ export {
   type MarkdownAnnotationUpdate,
 } from './functions/applyMarkdownAnnotationMutations';
 export {
+  admitWrittenAnnotationComment,
+  agentAnnotationWriter,
+  type MarkdownAnnotationWriter,
+} from './functions/agentWrittenAnnotation';
+export {
   planMarkdownFileAnnotationChanges,
   type MarkdownFileAnnotationChangePlan,
+  type RetainedUserAnnotations,
 } from './functions/planMarkdownFileAnnotationChanges';
 export {
   applyMarkdownAnnotationChanges,

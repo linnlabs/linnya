@@ -5,6 +5,7 @@ export interface DevelopmentDataDirectorySnapshot {
 
 export interface DevelopmentDataFilesystemPort {
   inspectDirectory(directory: string): Promise<DevelopmentDataDirectorySnapshot>;
+  pathExists(path: string): Promise<boolean>;
   readTextIfExists(filePath: string): Promise<string | null>;
   writeTextAtomically(filePath: string, content: string): Promise<void>;
   measureDirectory(directory: string): Promise<number>;

@@ -32,7 +32,7 @@ Worker 模式：
 - `handlers/`：各阶段业务；只维护本阶段工作和 `stageProgress`。
 - `store/ingestionProgressStore.ts`：轮询读模型与进度单调性。
 - `orchestration/workerIngestionProgressProjection.ts`：Worker 状态到 Knowledge 读模型的投影。
-- `orchestration/statusUpdatePublisher.ts`：摄入状态到 Renderer push payload 的投影。
+- `../runtime/orchestration/connectKnowledgeProgress.ts`：把队列进度、完成、重复、失败与入队失败写进摄入读模型并推送给 Renderer。
 - `../application/services/IngestionService.ts`：任务提交与队列接入。
 - `../application/services/DocumentService.ts`：轮询状态读取。
 
@@ -48,7 +48,7 @@ Backend 已输出绝对 `progress`，但 Renderer 的 `statusSync.js` 对已知 
 pnpm vitest run \
   packages/plugins/knowledge/src/backend/ingestion/__tests__/workerIngestionProgressProjection.test.ts \
   packages/plugins/knowledge/src/backend/ingestion/__tests__/workerQueueProgressBoundary.integration.test.ts \
-  packages/plugins/knowledge/src/backend/ingestion/orchestration/statusUpdatePublisher.test.ts
+  packages/plugins/knowledge/src/backend/runtime/orchestration/connectKnowledgeProgress.integration.test.ts
 ```
 
 测试应覆盖五态、终态不可逆、绝对进度单调、Worker/非 Worker 投影以及 push/轮询一致性；不要用快照锁定 README 或展示文案。

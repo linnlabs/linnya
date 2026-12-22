@@ -12,7 +12,7 @@ Catalog、Conversation、Knowledge、assets 和插件状态，因此不归属于
   CLI 都复用同一 use case。
 
 主进程只在非打包且 `LINNYA_DEV_MODE=true`
-时调用准入，并且必须发生在业务服务初始化之前。非空目录缺 marker、marker 损坏或 epoch 不一致都会失败；启动链不自动迁移、不自动删除，也不按异常类型猜测兼容路径。
+时调用准入，并且必须发生在业务服务初始化之前。准入保护的是旧代码留下的业务数据：主数据库 `_dev_data/workspace/workspace.sqlite` 存在却缺状态文件时拒绝；主数据库不存在就按首次启动写入状态文件，目录里的 CI 日志和探针证据原样保留。不按目录名判断，因为构建和测试还会留下 `Artifacts`、`skills`、空的 `workspace` 等目录，名单会漏。状态文件损坏或 epoch 不一致都会失败；启动链不自动迁移、不自动删除，也不按异常类型猜测兼容路径。
 
 Desktop 将已解析的开发实例根传给准入；设置 `LINNYA_DEV_INSTANCE_ROOT` 时只检查该实例的 `_dev_data`。reset 仍固定管理源码根的默认目录，不读取实例覆盖。
 

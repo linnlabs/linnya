@@ -66,11 +66,46 @@ describe('development data lifecycle', () => {
     });
   });
 
-  it('rejects a legacy non-empty root before domain initialization and keeps its data untouched', async () => {
+  it('initializes when the root only has ci-local and probe evidence and keeps those files', async () => {
     const developmentRoot = await makeTempRoot();
     const dataRoot = path.join(developmentRoot, '_dev_data');
-    await fs.mkdir(dataRoot);
-    await fs.writeFile(path.join(dataRoot, 'workspace.sqlite'), 'legacy');
+    await fs.mkdir(path.join(dataRoot, 'ci-local', '2026-08-18T12-00-00'), { recursive: true });
+    await fs.mkdir(path.join(dataRoot, 'probe-recordings', 'session'), { recursive: true });
+    await fs.writeFile(path.join(dataRoot, 'ci-local', 'history.jsonl'), '{"passed":true}\n');
+    await fs.writeFile(
+      path.join(dataRoot, 'ci-local', '2026-08-18T12-00-00', 'summary.json'),
+      '{"fullRun":true}'
+    );
+    await fs.writeFile(
+      path.join(dataRoot, 'probe-recordings', 'session', 'evidence.json'),
+      '{"screenshot":"startup"}'
+    );
+
+    await expect(
+      createLifecycle().ensureReady({
+        developmentRoot,
+        appVersion: '0.0.38',
+      })
+    ).resolves.toMatchObject({ epoch: CURRENT_DEVELOPMENT_DATA_EPOCH });
+
+    await expect(fs.readFile(path.join(dataRoot, 'ci-local', 'history.jsonl'), 'utf8')).resolves.toBe(
+      '{"passed":true}\n'
+    );
+    await expect(
+      fs.readFile(path.join(dataRoot, 'probe-recordings', 'session', 'evidence.json'), 'utf8')
+    ).resolves.toBe('{"screenshot":"startup"}');
+    await expect(fs.readdir(dataRoot)).resolves.toEqual([
+      DEVELOPMENT_DATA_STATE_FILE_NAME,
+      'ci-local',
+      'probe-recordings',
+    ]);
+  });
+
+  it('rejects a root with the main database but no state file and keeps its data untouched', async () => {
+    const developmentRoot = await makeTempRoot();
+    const dataRoot = path.join(developmentRoot, '_dev_data');
+    await fs.mkdir(path.join(dataRoot, 'workspace'), { recursive: true });
+    await fs.writeFile(path.join(dataRoot, 'workspace', 'workspace.sqlite'), 'legacy');
 
     await expect(
       createLifecycle().ensureReady({
@@ -83,9 +118,9 @@ describe('development data lifecycle', () => {
         message: expect.stringContaining('pnpm run dev:data:reset'),
       })
     );
-    await expect(fs.readFile(path.join(dataRoot, 'workspace.sqlite'), 'utf8')).resolves.toBe(
-      'legacy'
-    );
+    await expect(
+      fs.readFile(path.join(dataRoot, 'workspace', 'workspace.sqlite'), 'utf8')
+    ).resolves.toBe('legacy');
   });
 
   it('rejects the previous development epoch instead of attempting a compatibility path', async () => {

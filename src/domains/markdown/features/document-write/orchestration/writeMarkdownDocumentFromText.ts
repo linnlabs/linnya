@@ -14,16 +14,18 @@ import { buildMarkdownCitationReadProjection } from '../../document-read';
 import { planMarkdownBlocks } from '../../normalization';
 import { countMarkdownTextCharacters, serializeMarkdownBlocks, type FlattenedMarkdownBlock } from '../../../shared';
 import { normalizeMarkdownCitationTokenSpelling } from '../../../../citation';
+import { identifyBlocksByAnnotation } from '../functions/alignMarkdownBlocks';
 import { planMarkdownBlockWrites } from '../functions/planMarkdownBlockWrites';
+import { collectPendingDeletionBlockIds, collectWithdrawnBlockIds } from '../functions/collectPendingDeletionBlockIds';
 import { planMarkdownImageWrites } from '../functions/planMarkdownImageWrites';
 import type { MarkdownImageAttrs, MarkdownRevisionSnapshot } from '@app/schemas';
 import { assertMarkdownWriteSourceCurrent } from '../functions/assertMarkdownWriteSourceCurrent';
 import { createMarkdownFileWriteSourceKey } from '../functions/projectMarkdownFileWriteSnapshot';
 import { MarkdownFileWriteConflictError } from '../definitions/markdownDocumentWrite';
-import type { MarkdownAnnotationMeta } from '@app/schemas';
 import {
   applyMarkdownAnnotationChanges,
   planMarkdownFileAnnotationChanges,
+  type MarkdownAnnotationWriter,
 } from '../../annotations';
 
 import type {
@@ -130,10 +132,7 @@ export async function writeMarkdownDocumentFromText(params: {
   readonly pendingMetaByTargetIndex?: ReadonlyMap<number, PendingRevisionMetadata>;
   readonly pendingMetaByMarkdown?: ReadonlyMap<string, PendingRevisionMetadata>;
   readonly imageSources?: ReadonlyMap<string, MarkdownImageAttrs>;
-  readonly annotationAdmission: {
-    readonly author: string;
-    readonly meta: MarkdownAnnotationMeta;
-  };
+  readonly annotationAdmission: MarkdownAnnotationWriter;
   readonly touchDocumentUpdatedAt: (documentId: string, updatedAt: number) => void;
   readonly checkSnapshot?: (snapshot: MarkdownRevisionSnapshot) => void;
   /** Host 的结果凭据必须与正文/pending 同事务；失败整体回滚，不传入任何运行时身份。 */
@@ -178,22 +177,26 @@ export async function writeMarkdownDocumentFromText(params: {
     pending.target_block_id, pending.operation ?? resolvePendingOperation(pending, parsePendingMetadata(pending.meta_json)),
   ]));
   const currentByBlock = new Map(currentBlocks.map(block => [block.blockId, block]));
+  const candidates = baseline.baseBlocks.map(block => ({
+    block,
+    current: currentByBlock.get(block.blockId) ?? block,
+    pendingOperation: pendingOperations.get(block.blockId),
+  }));
   const steps = planMarkdownBlockWrites({
-    candidates: baseline.baseBlocks.map(block => ({
-      block,
-      current: currentByBlock.get(block.blockId) ?? block,
-      pendingOperation: pendingOperations.get(block.blockId),
-    })),
+    candidates,
     markdown: targetBlocks,
     comparison: targetComparisonBlocks,
     listSeparators: planned.listSeparators,
     listLevels: planned.listLevels,
+    identified: identifyBlocksByAnnotation(baseline.baseBlocks, planned.annotationComments),
   });
 
   const annotationChanges = planMarkdownFileAnnotationChanges({
     currentDocument: content,
     currentBlocks: baseline.baseBlocks,
     annotationComments: alignMarkdownAnnotationComments(steps, baseline.baseBlocks, planned.annotationComments),
+    pendingDeletionBlockIds: collectPendingDeletionBlockIds(candidates, steps),
+    withdrawnBlockIds: collectWithdrawnBlockIds(steps),
   });
   const imageWrites = planMarkdownImageWrites({
     target: planned.docJson, baseline: content, pendings, steps, admittedSources: params.imageSources,
@@ -375,6 +378,7 @@ export async function writeMarkdownDocumentFromText(params: {
       createdAnnotationIds: annotationMutation.created.map(item => item.annotation.id),
       updatedAnnotationIds: annotationMutation.updated.map(item => item.annotation.id),
       deletedAnnotationIds: annotationMutation.deleted.map(item => item.annotationId),
+      retainedUserAnnotations: annotationChanges.retainedUserAnnotations,
     };
     params.commitResult?.(result);
     return result;
