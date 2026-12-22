@@ -110,6 +110,7 @@ function setup() {
       editor,
       table: plan.table,
       units: plan.rows.map(row => ({ unitId: `row-${row.rowIndex}`, ...row })),
+      insertedColumnUndoStep: session.context.insertedColumn?.undoStep,
     });
     for (const [index, content] of answers.entries()) {
       const row = plan.rows[index];
@@ -120,14 +121,15 @@ function setup() {
     await tableFillWritePort.endSession(sessionId);
     return plan.rows.map(row => ({ rowIndex: row.rowIndex, prompt: row.prompt }));
   };
+  const paragraph = () => editor.state.doc.lastChild?.textContent;
   const typeInParagraph = (text: string) => {
     waitAWhile();
-    editor.view.dispatch(editor.state.tr.insertText(text, editor.state.doc.content.size - 3));
+    editor.view.dispatch(editor.state.tr.insertText(text, editor.state.doc.content.size - 4));
   };
   return {
-    editor, store, rows, selectCells, selectColumn, fill, typeInParagraph,
+    editor, store, rows, selectCells, selectColumn, fill, typeInParagraph, paragraph,
     openFill: () => interaction.handleAIAction('aiFill'),
-    exit: () => deactivateTableAiMode({ editor }),
+    exit: () => deactivateTableAiMode(editor),
   };
 }
 
@@ -177,5 +179,114 @@ describe('表格 AI 填写不碰表头行', () => {
     expect(h.store.isActive).toBe(false);
     expect(h.editor.state.doc).toBe(before);
     expect(useNotificationStore().visible.map(item => item.message)).toEqual(['请先选择表格中的单元格区域']);
+  });
+});
+
+describe('自动新增的输出列与撤销', () => {
+  const WITH_FIRST_RESULT = [['任务', '状态', ''], ['登录', '完成', '结果一'], ['支付', '进行中', '']];
+  const WITH_ALL_RESULTS = [['任务', '状态', ''], ['登录', '完成', '结果一'], ['支付', '进行中', '结果二']];
+  /** 选最后一列，右侧没有列，进入填写时自动加一列。 */
+  async function openOnLastColumn() {
+    const h = setup();
+    h.typeInParagraph('先改');
+    waitAWhile();
+    h.selectColumn(1);
+    await h.openFill();
+    expect(h.rows().map(row => row.length)).toEqual([3, 3, 3]);
+    waitAWhile();
+    return h;
+  }
+
+  it('写了一格后退出：新增列和已写的格子留下，撤销一次回到填写之前', async () => {
+    const h = await openOnLastColumn();
+    await h.fill(['结果一']);
+    await h.exit();
+    expect(h.rows()).toEqual(WITH_FIRST_RESULT);
+
+    h.editor.commands.undo();
+    expect(h.rows()).toEqual(TASKS);
+    expect(h.paragraph()).toBe('先改后文');
+    h.editor.commands.redo();
+    expect(h.rows()).toEqual(WITH_FIRST_RESULT);
+  });
+
+  it('一格都没写就退出：新增列撤掉，下一次撤销针对填写之前的改动，空列不会回来', async () => {
+    const h = await openOnLastColumn();
+    await h.exit();
+    expect(h.rows()).toEqual(TASKS);
+
+    h.editor.commands.undo();
+    expect(h.rows()).toEqual(TASKS);
+    expect(h.paragraph()).toBe('后文');
+  });
+
+  it('全部写完再退出：撤销一次连列带内容一起撤回', async () => {
+    const h = await openOnLastColumn();
+    await h.fill(['结果一', '结果二']);
+    await h.exit();
+    expect(h.rows()).toEqual(WITH_ALL_RESULTS);
+    h.editor.commands.undo();
+    expect(h.rows()).toEqual(TASKS);
+  });
+
+  it('重填时中途退出：上一次的结果不丢，撤销一次回到上一次的结果', async () => {
+    const h = await openOnLastColumn();
+    await h.fill(['结果一', '结果二']);
+    await h.fill(['重填一']);
+    await h.exit();
+    expect(h.rows()[1]).toEqual(['登录', '完成', '重填一']);
+    h.editor.commands.undo();
+    expect(h.rows()).toEqual(WITH_ALL_RESULTS);
+    h.editor.commands.undo();
+    expect(h.rows()).toEqual(TASKS);
+  });
+
+  it('填到右侧已有的列：撤销一次恢复全部原值', async () => {
+    const h = setup();
+    h.selectColumn(0);
+    await h.openFill();
+    await h.fill(['改一', '改二']);
+    await h.exit();
+    expect(h.rows()).toEqual([['任务', '状态'], ['登录', '改一'], ['支付', '改二']]);
+    h.editor.commands.undo();
+    expect(h.rows()).toEqual(TASKS);
+  });
+
+  it('填写期间用户改了别处：用户的改动单独撤销，不和填写混在一步', async () => {
+    const h = await openOnLastColumn();
+    await h.fill(['结果一']);
+    h.typeInParagraph('又改');
+    waitAWhile();
+    await h.fill(['重填一']);
+    h.editor.commands.undo();
+    expect(h.rows()).toEqual(WITH_FIRST_RESULT);
+    expect(h.paragraph()).toContain('又改');
+    h.editor.commands.undo();
+    expect(h.rows()).toEqual(WITH_FIRST_RESULT);
+    expect(h.paragraph()).not.toContain('又改');
+    h.editor.commands.undo();
+    expect(h.rows()).toEqual(TASKS);
+  });
+
+  it('加列后用户改了别处又直接退出：空列撤掉，用户的改动留着，撤销时空列也不会回来', async () => {
+    const h = await openOnLastColumn();
+    h.typeInParagraph('又改');
+    await h.exit();
+    expect(h.rows()).toEqual(TASKS);
+    expect(h.paragraph()).toContain('又改');
+    h.editor.commands.undo();
+    expect(h.rows()).toEqual(TASKS);
+    expect(h.paragraph()).not.toContain('又改');
+  });
+
+  it('表头横向合并时，右侧已有列就写进已有列，不多加一列', async () => {
+    const h = setup();
+    h.selectCells([0, 0], [0, 1]);
+    h.editor.chain().mergeCells().run();
+    h.selectCells([1, 0], [2, 0]);
+    await h.openFill();
+    expect(h.rows()[1]).toEqual(['登录', '完成']);
+    await h.fill(['改一', '改二']);
+    expect(h.rows().slice(1)).toEqual([['登录', '改一'], ['支付', '改二']]);
   });
 });

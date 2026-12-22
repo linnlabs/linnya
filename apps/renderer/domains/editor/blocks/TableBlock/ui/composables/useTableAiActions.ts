@@ -27,6 +27,8 @@ import type {
 import { extractColumnReferences } from '../../ai/tableAiPositionUtils';
 import { setKeepTableSelectionVisible } from '../../extensions/TableSelectionDecoratorExtension';
 import { addColumnAfter } from '../../commands/tableToolbarCommands';
+import { createTableAiUndoStep, recordInTableAiUndoStep, settleTableAiUndoStep } from '../../ai/tableAiUndoStep';
+import { generateMessageId } from '@shared/utils/idUtils';
 import { useNotificationStore } from '@/app/notification';
 import {
   createOutputColumnConfig,
@@ -140,7 +142,6 @@ export function useTableAiActions(
     columnRefs: Ref<ColumnRef[]>,
     selectionRange: Ref<string>,
     targetColumn: Ref<TargetColumn>,
-    outputColumnAdded: Ref<boolean>,
     isColumnAddedAndRetrying: Ref<boolean>,
     activateMode: ActivateTableAiMode
   ): Promise<void> => {
@@ -148,7 +149,6 @@ export function useTableAiActions(
 
     // 设置重试标志
     isColumnAddedAndRetrying.value = true;
-    outputColumnAdded.value = true;
 
     // 保存插入列前的矩形坐标
     const preInsertRect = { ...rect };
@@ -166,14 +166,20 @@ export function useTableAiActions(
     });
 
     // chain.run() 返回时新文档已经提交。重试按新状态读取表格，不依赖坐标头 DOM 或动画。
-    if (!addColumnAfter(currentEditorInstance)) {
-      outputColumnAdded.value = false;
+    const undoStep = createTableAiUndoStep(`table-ai-column-${generateMessageId()}`);
+    const stateBeforeInsertion = currentEditorInstance.state;
+    if (!addColumnAfter(currentEditorInstance, undefined, (tr) => {
+      recordInTableAiUndoStep(undoStep, stateBeforeInsertion, tr);
+    })) {
       isColumnAddedAndRetrying.value = false;
       return;
     }
 
     if (tableInfo.value) {
-      tableInfo.value.insertedColumnIndex = insertedAtColumn;
+      tableInfo.value.insertedColumn = {
+        index: insertedAtColumn,
+        undoStep: settleTableAiUndoStep(undoStep, currentEditorInstance.state),
+      };
     }
     console.log(`[AI] 列插入索引 ${insertedAtColumn} 已记录，用于精确撤销`);
 
@@ -186,7 +192,6 @@ export function useTableAiActions(
       columnRefs,
       selectionRange,
       targetColumn,
-      outputColumnAdded,
       isColumnAddedAndRetrying,
       activateMode
     );
@@ -200,7 +205,6 @@ export function useTableAiActions(
    * @param columnRefs - 列引用数组引用
    * @param selectionRange - 选区范围引用
    * @param targetColumn - 目标列引用
-   * @param outputColumnAdded - 输出列已添加标记引用
    * @param isColumnAddedAndRetrying - 是否正在重试标记引用
    * @param activateMode - 激活 Table AI 模式会话
    */
@@ -211,7 +215,6 @@ export function useTableAiActions(
     columnRefs: Ref<ColumnRef[]>,
     selectionRange: Ref<string>,
     targetColumn: Ref<TargetColumn>,
-    outputColumnAdded: Ref<boolean>,
     isColumnAddedAndRetrying: Ref<boolean>,
     activateMode: ActivateTableAiMode
   ): Promise<void> => {
@@ -293,7 +296,6 @@ export function useTableAiActions(
           columnRefs,
           selectionRange,
           targetColumn,
-          outputColumnAdded,
           isColumnAddedAndRetrying,
           activateMode
         );
@@ -319,10 +321,7 @@ export function useTableAiActions(
             outputColumnRange: `${String.fromCharCode(65 + rect.right)}${rect.top + 1}:${String.fromCharCode(65 + rect.right)}${rect.bottom}`,
             activeColumnRefs: {},
             outputRect: currentOutputRect.value,
-            outputColumnAdded: outputColumnAdded.value,
-            ...(typeof currentTableInfo.insertedColumnIndex === 'number'
-              ? { insertedColumnIndex: currentTableInfo.insertedColumnIndex }
-              : {}),
+            ...(currentTableInfo.insertedColumn ? { insertedColumn: currentTableInfo.insertedColumn } : {}),
           },
         };
         console.log('[AI] 激活 Table AI 模式会话', activation);

@@ -15,6 +15,7 @@
 import type { ComputedRef } from 'vue';
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import type { TableAiInsertedColumn } from '../../../../../features/table-ai-mode';
 
 // === AI 状态相关类型 ===
 
@@ -52,11 +53,11 @@ export interface TableInfo {
    */
   rootBlockId?: string | null;
   /**
-   * （可选）本次 AI 流程中插入的列索引
+   * （可选）本次 AI 流程中自动新增的输出列
    * @description
-   * 用于“精确撤销列添加”等流程，避免在 store 中额外维护一份弱关联字段。
+   * 退出时据此撤回仍然空着的列；同一次填写的写入也并进它的撤销记录。
    */
-  insertedColumnIndex?: number;
+  insertedColumn?: TableAiInsertedColumn;
   /** anchor单元格位置 */
   anchorPos?: number;
   /** head单元格位置 */

@@ -53,6 +53,13 @@ export function tableHeaderRowCount(table: ProseMirrorNode): number {
   return count;
 }
 
+/** 这一列（含表头）是否还没有任何内容。图片等非文字内容也算有内容。 */
+export function isTableColumnEmpty(table: ProseMirrorNode, column: number): boolean {
+  const map = TableMap.get(table);
+  return map.cellsInRect({ left: column, right: column + 1, top: 0, bottom: map.height })
+    .every(offset => table.nodeAt(offset)?.firstChild?.content.size === 0);
+}
+
 /** 点击柄：选中整列或整行（CellSelection），浮动工具条与键盘删除都作用于这片选区。 */
 export function setTableAxisSelection(tr: Transaction, tablePos: number, axis: TableAxis, index: number): boolean {
   const rect = readTable(tr.doc, tablePos);

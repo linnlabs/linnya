@@ -76,6 +76,7 @@ export async function executeTableFillRun(
       editor: input.editor,
       table: rowPlans.table,
       units: batch.writeTargets,
+      insertedColumnUndoStep: input.insertedColumnUndoStep,
       signal: writeAccess.signal,
     });
     sessionStarted = true;
@@ -191,7 +192,6 @@ export async function executeTableFillRun(
 
     dependencies.executionState.settle({
       controller: writeAccess,
-      completedSuccessfully: !failure && !cancelled,
       errorMessage: failure && !cancelled
         ? dependencies.resolveProcessingFailureMessage()
         : null,

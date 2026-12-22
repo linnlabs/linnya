@@ -1,5 +1,6 @@
 import type { ModelPurposeSnapshot, SubrunBatchArgs } from '@app/schemas';
 import type {
+  BeginTableFillWriteSessionInput,
   TableFillInputReference,
   BuildTableFillRowPlansInput,
   TableFillRowPlan,
@@ -26,6 +27,7 @@ export interface TableFillWorkflowInput {
     right: number;
   };
   activeInputRefs: readonly TableFillInputReference[];
+  insertedColumnUndoStep?: BeginTableFillWriteSessionInput['insertedColumnUndoStep'];
   imageGenerationModelId?: string;
   modelPurposeSnapshot?: ModelPurposeSnapshot;
 }
@@ -41,7 +43,6 @@ export interface TableFillExecutionStatePort {
   begin(controller: AbortController): void;
   settle(params: {
     controller: AbortController;
-    completedSuccessfully: boolean;
     errorMessage: string | null;
   }): void;
 }

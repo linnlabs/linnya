@@ -127,7 +127,8 @@ export function createOutputColumnConfig(
   rect: TableRect,
   tableNode: ProseMirrorNode,
 ): OutputColumnConfig {
-  const tableWidth = tableNode.firstChild?.childCount ?? 0;
+  // 首行可能有横向合并的表头，按单元格数算会把已有的列当成不存在。
+  const { width: tableWidth } = TableMap.get(tableNode);
   return {
     left: rect.right,
     right: rect.right + 1,

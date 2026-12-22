@@ -84,6 +84,7 @@ export function useTableFillWorkflow(): TableFillWorkflow {
             rootBlockId: session.table.rootBlockId,
           },
           outputRect,
+          insertedColumnUndoStep: session.context.insertedColumn?.undoStep,
           activeInputRefs: mapActiveInputRefs(session.context.activeColumnRefs),
           imageGenerationModelId: readEffectiveModelPurposeBinding('image_generation') ?? undefined,
           modelPurposeSnapshot: captureModelPurposeSnapshot(),
@@ -170,12 +171,8 @@ export function useTableFillWorkflow(): TableFillWorkflow {
     },
     cancel,
     async deactivate(): Promise<void> {
-      const session = tableAiModeStore.session;
       cancel();
-      await deactivateTableAiMode({
-        editor: uiStore.getEditor(),
-        shouldUndoColumnAddition: session?.context.outputColumnAdded === true,
-      });
+      await deactivateTableAiMode(uiStore.getEditor());
     },
   };
 }

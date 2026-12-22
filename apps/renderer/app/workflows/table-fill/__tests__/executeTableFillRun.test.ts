@@ -138,7 +138,6 @@ interface WorkflowHarness {
   writes: TableFillWriteCommand[];
   lifecycle: string[];
   settled: Array<{
-    completedSuccessfully: boolean;
     errorMessage: string | null;
   }>;
   readController(): AbortController | null;
@@ -166,7 +165,6 @@ function createHarness(
         },
         settle(params) {
           settled.push({
-            completedSuccessfully: params.completedSuccessfully,
             errorMessage: params.errorMessage,
           });
           lifecycle.push('execution:settle');
@@ -300,7 +298,7 @@ describe('executeTableFillRun', () => {
       ['unit-0', 'first', 'replace'],
       ['unit-0', 'second', 'append'],
     ]);
-    expect(harness.settled).toEqual([{ completedSuccessfully: true, errorMessage: null }]);
+    expect(harness.settled).toEqual([{ errorMessage: null }]);
     expect(harness.lifecycle).toEqual([
       'execution:begin',
       'history:tail',
@@ -319,7 +317,7 @@ describe('executeTableFillRun', () => {
     await expect(executeTableFillRun(createInput(), harness.dependencies)).rejects.toThrow(
       'Table fill completed without a durable user input commit'
     );
-    expect(harness.settled).toEqual([{ completedSuccessfully: false, errorMessage: '处理失败' }]);
+    expect(harness.settled).toEqual([{ errorMessage: '处理失败' }]);
   });
 
   it('本地写入失败时取消后台运行，后续结果不再写入，并在失败收口后释放 session', async () => {
@@ -344,7 +342,7 @@ describe('executeTableFillRun', () => {
       'session:end',
       'execution:settle',
     ]);
-    expect(harness.settled).toEqual([{ completedSuccessfully: false, errorMessage: '处理失败' }]);
+    expect(harness.settled).toEqual([{ errorMessage: '处理失败' }]);
   });
 
   it('父结果把没有写入 trace 的 unit 标成 completed 时拒绝继续', async () => {
@@ -366,7 +364,7 @@ describe('executeTableFillRun', () => {
       'completed unit did not write to table: unit-1'
     );
     expect(harness.lifecycle).toContain('run:cancel');
-    expect(harness.settled).toEqual([{ completedSuccessfully: false, errorMessage: '处理失败' }]);
+    expect(harness.settled).toEqual([{ errorMessage: '处理失败' }]);
   });
 
   it('发送之前就退出时不发起后台运行', async () => {
@@ -382,7 +380,7 @@ describe('executeTableFillRun', () => {
     });
     expect(invoke).not.toHaveBeenCalled();
     expect(harness.lifecycle).not.toContain('run:cancel');
-    expect(harness.settled).toEqual([{ completedSuccessfully: false, errorMessage: null }]);
+    expect(harness.settled).toEqual([{ errorMessage: null }]);
   });
 
   it('用户取消后保留已完成写入并释放 session，不显示错误状态', async () => {
@@ -409,6 +407,6 @@ describe('executeTableFillRun', () => {
       'session:end',
       'execution:settle',
     ]);
-    expect(harness.settled).toEqual([{ completedSuccessfully: false, errorMessage: null }]);
+    expect(harness.settled).toEqual([{ errorMessage: null }]);
   });
 });

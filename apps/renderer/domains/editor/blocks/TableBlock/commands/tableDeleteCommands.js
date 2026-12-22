@@ -30,9 +30,10 @@ export const deleteColumn = (editor) => {
  * @param {Object} editor - 编辑器实例
  * @param {number} tablePos - 表格节点在文档中的起始位置
  * @param {number} columnIndex - 要删除的列的索引 (0-based)
+ * @param {{ addToHistory?: boolean }} options - 撤回自动新增的空列时不记入撤销历史，否则撤销会把空列带回来
  * @returns {boolean} 是否成功执行
  */
-export const deleteColumnByIndex = (editor, tablePos, columnIndex) => {
+export const deleteColumnByIndex = (editor, tablePos, columnIndex, { addToHistory = true } = {}) => {
   if (!editor || typeof tablePos !== 'number' || typeof columnIndex !== 'number') {
     console.warn('[tableDeleteCommands] deleteColumnByIndex 参数无效');
     return false;
@@ -50,7 +51,8 @@ export const deleteColumnByIndex = (editor, tablePos, columnIndex) => {
         console.warn(`[tableDeleteCommands] 无法删除列，tablePos=${tablePos}, columnIndex=${columnIndex}`);
         return false;
       }
-      
+
+      tr.setMeta('addToHistory', addToHistory);
       return true;
     }).run();
   } catch (error) {
