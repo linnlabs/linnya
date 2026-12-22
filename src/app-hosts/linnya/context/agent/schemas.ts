@@ -67,6 +67,7 @@ export const AgentInvokeRequestSchema = z
     researchScope: ResearchRunArgsSchema.optional(),
     callerAgentId: z.string().min(1).optional(),
     allowedSubagentTypes: z.array(z.string().min(1)).optional(),
+    allowedSkills: z.array(z.string().min(1)).optional(),
     delegation: z.object({ type: z.string().min(1), description: z.string().min(1), prompt: z.string().min(1) }).strict().optional(),
     currentUserEventId: z
       .string()

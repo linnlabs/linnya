@@ -172,7 +172,10 @@ export class FlowOrchestrator {
       throw new Error(`Run ${response.run_id} does not have a stable Agent identity`);
     }
     await this.terminateRetiredAgentRun(snapshot, response.conversation_id);
-    const promptKey = resolveConversationAgentPromptKey(snapshot.agentSpecId);
+    // 原运行描述冻结了开始时的版本键；用户改设置或删除 Agent 后，恢复仍回到同一版定义。
+    const descriptor = await this.runtime.runDescriptors?.load(runId);
+    const promptKey =
+      descriptor?.request.promptKey ?? resolveConversationAgentPromptKey(snapshot.agentSpecId);
     const request: ConversationNextRequest = {
       conversation_id: response.conversation_id,
       project_id: response.project_id,

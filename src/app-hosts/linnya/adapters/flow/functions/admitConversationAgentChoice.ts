@@ -17,7 +17,9 @@ export function findConversationAgentPromptKey(agentId: string): string | undefi
 export function resolveConversationAgentPromptKey(agentId: string): string {
   const promptKey = findConversationAgentPromptKey(agentId);
   if (promptKey === undefined) {
-    throw new Error(`[FlowRouter] selected agent is unavailable: ${agentId}`);
+    throw new Error(
+      `[FlowRouter] selected agent is unavailable: ${agentId}（Agent 可能已删除或所属插件已停用）`
+    );
   }
   return promptKey;
 }

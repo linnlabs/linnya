@@ -32,6 +32,11 @@ import {
   createWorkspaceRunCostStore,
 } from 'src/app-hosts/linnya/adapters/token-accounting';
 import type { AgentInvokeRequest } from 'src/app-hosts/linnya/context/agent/contracts';
+import { createUserAgentDefinitionSource } from 'src/app-hosts/linnya/application/custom-agents';
+import {
+  clearUserAgentDefinitionSourceForTest,
+  registerUserAgentDefinitionSource,
+} from 'src/app-hosts/linnya/agent-registry/userAgentDefinitionSource';
 import type { LinnyaAgentRuntimeScope } from 'src/app-hosts/linnya/adapters/runtime-assembly/agentRuntimeScope';
 import {
   createLinnyaAuditRuntime,
@@ -160,6 +165,8 @@ export async function bootstrapAgentRuntimeSingletons(
   runtime: LinnyaAgentRuntimeScope;
   recoveredRuns: runSupervisor.RunOutcome[];
 }> {
+  // 必须先登记用户 Agent 来源：恢复运行与随后的定时任务都可能按 promptKey 解析定义。
+  registerUserAgentDefinitionSource(createUserAgentDefinitionSource(options.db));
   const executionCommit = new SqliteExecutionCommit(options.db);
   const registry = new SQLiteRunRegistryStore(options.db);
   const recoveryCheckpointer = new SqliteCheckpointer(options.db);
@@ -284,6 +291,7 @@ export function getRunDescriptorStore(): LinnyaAgentRuntimeScope['runDescriptors
 export function resetAgentRuntimeSingletonsForTest(): void {
   singletons = null;
   fallbackEventStore = null;
+  clearUserAgentDefinitionSourceForTest();
   resetLlmAuditForTest();
 }
 

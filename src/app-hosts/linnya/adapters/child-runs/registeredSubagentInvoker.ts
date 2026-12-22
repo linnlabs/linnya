@@ -282,6 +282,10 @@ export class RegisteredChildRunInvoker implements RegisteredChildRunInvokerPort 
         ? durable.descriptor.request.modelPurposeSnapshot
         : params.parentToolContext.modelPurposeSnapshot,
       allowedSubagentTypes: durable?.descriptor.request.allowedSubagentTypes,
+      // Skill 名单按子 Agent 自己的定义或冻结请求计算，不沿用父级。
+      allowedSkills: durable
+        ? durable.descriptor.request.allowedSkills
+        : agentDefinition.config?.skill?.allowedSkills,
       // 后续委派继续使用本 child 原来接纳的环境；恢复不能借用调用方的新视图。
       childRunContextInjections: durable
         ? durable.descriptor.request.fences

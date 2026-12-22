@@ -22,6 +22,8 @@ export function freezeAgentRunInput(request: AgentInvokeRequest): AgentInvokeReq
     allowedSubagentTypes: definition.config?.allowedSubagentTypes === undefined
       ? request.allowedSubagentTypes
       : definition.config.allowedSubagentTypes.filter(type => request.allowedSubagentTypes === undefined || request.allowedSubagentTypes.includes(type)),
+    // 技能名单只认这个 Agent 自己的定义：调用方不能放宽，子运行也不沿用父级的。
+    allowedSkills: definition.config?.skill?.allowedSkills,
     frozenSystemPrompt: systemMessages[0].content,
   };
 }

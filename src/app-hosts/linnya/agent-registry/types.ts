@@ -166,6 +166,11 @@ export interface AgentConfiguration {
      * 必须在这里声明，平台启动时会对照内置与当前插件随包 Skill 资源校验。
      */
     requiredSkills?: readonly string[];
+    /**
+     * 允许该 Agent 查看与调用的 Skill 名单；不写表示不限。
+     * 名单同时约束系统提示目录、skill 工具动作和恢复兼容摘要；内置与插件 Agent 不写。
+     */
+    allowedSkills?: readonly string[];
   };
 
   /**
