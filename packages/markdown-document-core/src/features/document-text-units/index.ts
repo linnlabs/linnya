@@ -1,4 +1,1 @@
-export {
-  countDocumentTextUnits,
-  type DocumentTextUnitNode,
-} from './functions/countDocumentTextUnits';
+export { countDocumentTextUnits } from './functions/countDocumentTextUnits';
