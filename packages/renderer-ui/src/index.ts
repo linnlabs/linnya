@@ -1,4 +1,4 @@
-export { ActionButtons, BaseButton, IconButton, resolveIconButtonElement } from './features/actions';
+export { ActionButtons, BaseButton, IconButton, LinkButton, resolveIconButtonElement } from './features/actions';
 export type {
   ActionButtonAttributes,
   ActionButtonsPrimaryVariant,
@@ -20,6 +20,12 @@ export type {
   IconButtonTone,
   IconButtonType,
   IconButtonVariant,
+  LinkButtonExposed,
+  LinkButtonProps,
+  LinkButtonSlots,
+  LinkButtonTone,
+  LinkButtonType,
+  LinkButtonUnderline,
 } from './features/actions';
 export {
   CustomCheckbox,

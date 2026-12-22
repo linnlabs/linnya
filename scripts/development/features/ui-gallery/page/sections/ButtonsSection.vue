@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { ActionButtons, BaseButton, IconButton } from '@linnya/renderer-ui';
+import { ActionButtons, BaseButton, IconButton, LinkButton } from '@linnya/renderer-ui';
 import type { BaseButtonTone, BaseButtonVariant } from '@linnya/renderer-ui';
 import {
   AddIcon,
+  ChatIcon,
+  ChevronIcon,
   CopyIcon,
   DeleteIcon,
   DownloadIcon,
   FullscreenIcon,
   HistoryIcon,
+  LinkIcon,
   LinnyaIcon,
   MoreIcon,
   RefreshIcon,
@@ -104,6 +107,35 @@ const ICON_SIZES = ['xs', 'sm', 'md', 'lg'] as const;
       </GalleryRow>
     </GalleryBlock>
 
+    <GalleryBlock title="LinkButton" note="无内边距、无边框、透明底的行内文字按钮；字体、字号、行高与对齐继承外层。">
+      <GalleryRow label="色调（inherit / secondary / muted / accent）">
+        <LinkButton underline="hover">季度总结报告.md</LinkButton>
+        <LinkButton tone="secondary" underline="always">清理</LinkButton>
+        <LinkButton tone="muted">
+          <template #icon><ChevronIcon direction="left" /></template>
+          返回插件列表
+        </LinkButton>
+        <LinkButton tone="muted">
+          展开全部
+          <template #trailing><ChevronIcon direction="down" /></template>
+        </LinkButton>
+        <LinkButton tone="accent" underline="hover">
+          <template #icon><LinkIcon /></template>
+          获取 API Key
+        </LinkButton>
+      </GalleryRow>
+      <GalleryRow label="截断与禁用">
+        <div class="buttons__link-narrow">
+          <LinkButton underline="hover">
+            讨论 2026 年第四季度产品路线图与里程碑排期
+            <template #trailing><ChatIcon /></template>
+          </LinkButton>
+        </div>
+        <LinkButton tone="secondary" underline="always" disabled>清理中</LinkButton>
+        <LinkButton tone="accent" underline="hover" disabled>导出 JSON</LinkButton>
+      </GalleryRow>
+    </GalleryBlock>
+
     <GalleryBlock title="ActionButtons" note="对话框、表单底部的主次按钮组：次操作在左、主操作在右。">
       <GalleryRow label="默认"><ActionButtons primary-action-text="保存" secondary-action-text="取消" /></GalleryRow>
       <GalleryRow label="危险"><ActionButtons primary-variant="danger" primary-action-text="删除" secondary-action-text="取消" /></GalleryRow>
@@ -142,6 +174,13 @@ const ICON_SIZES = ['xs', 'sm', 'md', 'lg'] as const;
 .buttons__full,
 .buttons__full-button {
   width: 100%;
+}
+
+.buttons__link-narrow {
+  display: flex;
+  width: 180px; /* scale-exempt: 演示截断的固定窄容器 */
+  min-width: 0;
+  overflow: hidden;
 }
 
 .buttons__media {
