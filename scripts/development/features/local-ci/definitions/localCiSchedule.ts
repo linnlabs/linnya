@@ -21,6 +21,15 @@ export const LOCAL_CI_STEP_KIND_REASON: Readonly<Record<LocalCiStepKind, string>
   loadSensitive: '对负载敏感，单独执行',
 };
 
+/**
+ * 开发构建与正式构建写同一份 dist，GitHub 上它们在两台机器上，本地共用一份检出。带开发构建的任务排在最前，
+ * 构建又是一次一个，所以正式构建总在它之后写入，测试读到的是正式产物；反过来，正式构建才有的问题在本地永远测不到。
+ * 探针用 --no-build 启动时按源码与产物的新旧判断，正式产物同样可用。
+ */
+export const LOCAL_CI_DEVELOPMENT_BUILD = {
+  workflow: 'conversation-regression.yml', job: 'live-run', step: 'Build the development Desktop',
+} as const;
+
 /** 工作流里出现、但这里没有声明的步骤：不猜，按最保守的方式单独执行，并在输出里提示补声明。 */
 export const LOCAL_CI_UNDECLARED_STEP_KIND: LocalCiStepKind = 'loadSensitive';
 
