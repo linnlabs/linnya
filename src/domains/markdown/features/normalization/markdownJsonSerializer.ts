@@ -18,11 +18,8 @@ import { isRecord } from '@linnya/foundation';
 import {
   serializeMarkdownImage,
   MarkdownAnnotationsSchema,
-  type MarkdownAnnotation,
   MarkdownChartSpecSchema,
   encodeMarkdownChartFence,
-  encodeMarkdownEmptyBlockAnnotationAnchorComment,
-  encodeMarkdownAnnotationComment,
 } from '@app/schemas';
 import {
   escapeLinkHref,
@@ -32,8 +29,9 @@ import {
 } from '../../shared/functions/renderMarkdownInlineSegments';
 import { escapePipeTableCell } from '../../shared/functions/pipeTableRow';
 import {
-  createMarkdownListLayout, indentMarkdownListComment, indentMarkdownListContinuation, markdownListItem, type MarkdownListLayout,
+  createMarkdownListLayout, indentMarkdownListContinuation, markdownListItem, type MarkdownListLayout,
 } from '../../shared/functions/markdownListLayout';
+import { appendMarkdownAnnotationComments } from '../../shared/functions/appendMarkdownAnnotationComments';
 import {
   escapeMarkdownBlockStart,
   formatListItemInlineMarkdown,
@@ -463,23 +461,6 @@ export function serializeRootBlockToMarkdown(
   // HTML 块的行尾空白也属于源码。
   const body = parts.join('\n\n');
   if (options.includeAnnotations === false) return body;
-  return appendAnnotationComments(body, readRootBlockAnnotations(root), listLayout);
-}
-
-export function readRootBlockAnnotations(rootBlock: unknown): readonly MarkdownAnnotation[] {
-  return MarkdownAnnotationsSchema.parse(getAttrs(asNode(rootBlock))['annotations'] ?? []);
-}
-
-/** 批注跟在它那一段后面。正文换成待确认的文字时也用这一份，批注不因为段落在等确认就看不见。 */
-export function appendAnnotationComments(
-  body: string, annotations: readonly MarkdownAnnotation[], listLayout?: MarkdownListLayout,
-): string {
-  if (annotations.length === 0) return body;
-  const anchor = body.length === 0
-    ? encodeMarkdownEmptyBlockAnnotationAnchorComment()
-    : body;
-
-  return [anchor, ...annotations.map(note => indentMarkdownListComment(encodeMarkdownAnnotationComment(note), listLayout))]
-    .filter(part => part.length > 0)
-    .join('\n\n');
+  const annotations = MarkdownAnnotationsSchema.parse(getAttrs(root)['annotations'] ?? []);
+  return appendMarkdownAnnotationComments(body, annotations, listLayout);
 }

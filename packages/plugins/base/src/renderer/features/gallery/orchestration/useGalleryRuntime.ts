@@ -49,6 +49,7 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
   const coverStatsFilled = shallowRef<number | null>(null);
 
   let loadGeneration = 0;
+  let disposed = false;
   let coverStatsGeneration = 0;
   let lastDemand: GalleryViewportDemand | null = null;
 
@@ -152,7 +153,12 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
     }
   }
 
+  const reloadFrame = useFrameBatch(() => { void reloadGallery(); });
+
   async function reloadGallery(): Promise<void> {
+    reloadFrame.cancel();
+    // 撤销等操作可能在离开画廊后才完成，这时已没有画面要更新。
+    if (disposed) return;
     const myGen = ++loadGeneration;
     const query = rowQuery.value;
     const next = createCache();
@@ -181,8 +187,6 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
     }
   }
 
-  const reloadFrame = useFrameBatch(() => { void reloadGallery(); });
-
   function handleRowChange(change: BaseRowChange): void {
     if (change.containerId !== options.table.value.containerId) return;
     reloadFrame.request();
@@ -198,7 +202,6 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
       () => options.table.value.sorts,
     ],
     () => {
-      reloadFrame.cancel();
       void reloadGallery();
     },
     { immediate: true, deep: true }
@@ -217,6 +220,7 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
   });
 
   onScopeDispose(() => {
+    disposed = true;
     loadGeneration += 1;
     coverStatsGeneration += 1;
   });

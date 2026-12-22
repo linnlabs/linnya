@@ -2,6 +2,7 @@ import { defineConfig } from 'tsup';
 
 import { desktopSandboxRunner } from './scripts/build/definitions/desktopDistOutputs.mjs';
 import { createTsupBundleTrace } from './scripts/build/bundle-trace/adapters/tsupBundleTracePlugin.mjs';
+import { zodLocalePlugin } from './scripts/build/orchestration/zodLocalePlugin';
 
 const bundleTrace = createTsupBundleTrace({
   buildTarget: 'desktop/sandbox-runner',
@@ -18,7 +19,7 @@ export default defineConfig({
   sourcemap: false,
   dts: false,
   noExternal: ['zod'],
-  esbuildPlugins: bundleTrace.esbuildPlugins,
+  esbuildPlugins: [zodLocalePlugin(), ...bundleTrace.esbuildPlugins],
   plugins: bundleTrace.plugins,
   esbuildOptions(options) {
     options.minifyWhitespace = true;

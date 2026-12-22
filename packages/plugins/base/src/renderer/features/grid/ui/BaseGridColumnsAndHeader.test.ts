@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { BaseFilter, BaseRowWindowSource, BaseSort, BaseView, BaseViewOrder } from '@plugin/base/shared';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref, shallowRef } from 'vue';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import BaseGrid from './BaseGrid.vue';
@@ -19,6 +19,14 @@ async function flushUi(): Promise<void> {
   await new Promise(resolve => setTimeout(resolve, 25));
   await nextTick();
 }
+
+// 方向键和筛选会把高亮项滚到可见，jsdom 不实现滚动。
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+});
+afterAll(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+});
 
 describe('header column type icons, column menu query shortcuts, and visible columns panel', () => {
   it('renders column type icons before header labels and invokes toolbar sort/filter/group via column menu', async () => {

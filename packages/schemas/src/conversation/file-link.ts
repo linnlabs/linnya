@@ -20,6 +20,20 @@ export const ConversationFileLinkRevealRequestSchema = z.object({
   locator: z.union([ConversationFileLocatorSchema, HostFileLocatorSchema]),
 }).strict();
 
+/** 对话图片的读取请求。地址里只有所属对话和 locator，每次读取都由后端重新核对。 */
+export const ConversationFileImageRequestSchema = z.object({
+  conversation_id: z.string().trim().min(1),
+  locator: ConversationFileLocatorSchema,
+}).strict();
+
+/** 能在回答里直接显示的图片。尺寸只来自文件头，用来在图片读完之前留好位置。 */
+export const ConversationFileImageSchema = z.object({
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  /** 文件内容换过就会变；页面据此知道同名文件已被覆盖。 */
+  revision: z.string().min(1),
+}).strict();
+
 export const ConversationFileLinkIssueCodeSchema = z.enum([
   'target_missing',
   'target_not_regular_file',
@@ -45,16 +59,26 @@ const ConversationWorkspaceFileLinkResolutionSchema = z.object({
   parent_id: z.string().min(1).nullable(),
 }).strict();
 
-const ConversationPhysicalFileLinkResolutionSchema = z.object({
+const ConversationWorkDirectoryFileLinkResolutionSchema = z.object({
   state: z.literal('ready'),
-  kind: z.enum(['conversation', 'file']),
-  locator: z.union([ConversationFileLocatorSchema, HostFileLocatorSchema]),
+  kind: z.literal('conversation'),
+  locator: ConversationFileLocatorSchema,
+  file_name: z.string().min(1),
+  /** null：不是支持的图片格式、文件头损坏或超出上限，只能显示成文件链接。 */
+  image: ConversationFileImageSchema.nullable(),
+}).strict();
+
+const ConversationHostFileLinkResolutionSchema = z.object({
+  state: z.literal('ready'),
+  kind: z.literal('file'),
+  locator: HostFileLocatorSchema,
   file_name: z.string().min(1),
 }).strict();
 
 export const ConversationFileLinkResolutionSchema = z.union([
   ConversationWorkspaceFileLinkResolutionSchema,
-  ConversationPhysicalFileLinkResolutionSchema,
+  ConversationWorkDirectoryFileLinkResolutionSchema,
+  ConversationHostFileLinkResolutionSchema,
   ConversationFileLinkIssueSchema,
 ]);
 
@@ -64,6 +88,8 @@ export type ConversationFileLinkResolveRequest = z.infer<
 export type ConversationFileLinkRevealRequest = z.infer<
   typeof ConversationFileLinkRevealRequestSchema
 >;
+export type ConversationFileImageRequest = z.infer<typeof ConversationFileImageRequestSchema>;
+export type ConversationFileImage = z.infer<typeof ConversationFileImageSchema>;
 export type ConversationFileLinkIssueCode = z.infer<
   typeof ConversationFileLinkIssueCodeSchema
 >;

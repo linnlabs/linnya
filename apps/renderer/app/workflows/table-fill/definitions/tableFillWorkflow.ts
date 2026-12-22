@@ -1,5 +1,6 @@
 import type { ModelPurposeSnapshot, SubrunBatchArgs } from '@app/schemas';
 import type {
+  BeginTableFillWriteSessionInput,
   TableFillInputReference,
   BuildTableFillRowPlansInput,
   TableFillRowPlan,
@@ -8,8 +9,7 @@ import type {
   TableFillWriteUnitTarget,
 } from '@/domains/editor/features/table-fill-write';
 import type { TableCellWriteEditor } from '@/domains/editor/blocks/TableBlock/ai/tableCellWriter.js';
-import type { InvokeAssistantParams } from '@/domains/conversation/services/assistantService';
-import type { AssistantServiceCallbacks } from '@/domains/conversation/types';
+import type { InvokeForegroundRunInput } from '@/domains/conversation/services/orchestration/invokeForegroundRun';
 import type { ConversationUserInputAdmission } from '@/domains/conversation/features/user-input-admission';
 import type { PrepareTableFillRunResult, PreparedTableFillRun } from './tableFillRunCommand';
 
@@ -27,6 +27,7 @@ export interface TableFillWorkflowInput {
     right: number;
   };
   activeInputRefs: readonly TableFillInputReference[];
+  insertedColumnUndoStep?: BeginTableFillWriteSessionInput['insertedColumnUndoStep'];
   imageGenerationModelId?: string;
   modelPurposeSnapshot?: ModelPurposeSnapshot;
 }
@@ -42,9 +43,20 @@ export interface TableFillExecutionStatePort {
   begin(controller: AbortController): void;
   settle(params: {
     controller: AbortController;
-    completedSuccessfully: boolean;
     errorMessage: string | null;
   }): void;
+}
+
+/** 表格填写在对话里的那次前台运行；登记、收尾和取消由 Conversation 的 interactive-run 负责。 */
+export interface TableFillForegroundRunPort {
+  /** 上一次填写还没收口时先等它停下，否则后台会拒绝同一对话里的新运行。 */
+  settlePrevious(): Promise<void>;
+  /** 正常完成时返回；被停止时抛 AbortError。 */
+  invoke(input: InvokeForegroundRunInput): Promise<void>;
+  /** 按运行编号停下后台；`controller` 是发起时的那一个。 */
+  cancel(conversationId: string, controller: AbortController): void;
+  /** 停止命令在途：连接还开着，但后到的结果已经不算数。 */
+  isStopping(conversationId: string): boolean;
 }
 
 export interface ExecuteTableFillRunDependencies {
@@ -67,11 +79,7 @@ export interface ExecuteTableFillRunDependencies {
   writePort: TableFillWritePort;
   writeSessions: TableFillWriteSessionOwner;
   requestSave(): Promise<void>;
-  invokeAssistant(
-    params: InvokeAssistantParams,
-    callbacks: AssistantServiceCallbacks,
-    signal: AbortSignal,
-  ): Promise<void>;
+  foregroundRun: TableFillForegroundRunPort;
   resolveProcessingFailureMessage(): string;
 }
 

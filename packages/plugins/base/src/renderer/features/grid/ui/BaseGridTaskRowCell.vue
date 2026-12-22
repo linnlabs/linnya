@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { BaseButton, TagChip } from '@linnya/renderer-ui';
-import { ClockIcon, DocumentPersonIcon } from '@linnya/renderer-ui/icons';
+import { ClockIcon, LinnyaIcon } from '@linnya/renderer-ui/icons';
 import { computed } from 'vue';
 import type { GridTranslateFn } from '../definitions/gridMessages';
 import {
@@ -111,7 +111,8 @@ function triggerAction(kind: BaseGridHumanTaskActionKind, event: MouseEvent): vo
         data-task-claimant="true"
         :data-linnya-tooltip="claimantText"
       >
-        <DocumentPersonIcon class="base-grid-task__icon" aria-hidden="true" />
+        <!-- 领取和交付只能由 Agent 的对话发起，这里始终是 Agent 的图标。 -->
+        <LinnyaIcon class="base-grid-task__icon" aria-hidden="true" />
         <span class="base-grid-task__claimant-text">{{ claimantText }}</span>
       </span>
       <TagChip

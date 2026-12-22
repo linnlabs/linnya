@@ -102,6 +102,8 @@ describe('真实SDK失败经过默认Host重试闭环', () => {
         events.push(event.type);
       }
     );
+    // 模型 SDK 首次请求时才加载，这一步是真实 I/O，假时钟推不动它。
+    await vi.dynamicImportSettled();
     await vi.advanceTimersByTimeAsync(0);
     expect(httpRequests).toBe(1);
     await vi.advanceTimersByTimeAsync(1_499);

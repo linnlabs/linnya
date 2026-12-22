@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { createViteBundleTracePlugin } from '../../../scripts/build/bundle-trace/adapters/viteBundleTracePlugin.mjs';
+import { rendererSourcePlugin } from '../../../scripts/build/orchestration/rendererSourcePlugin';
 import {
   resolveSlidesBrowserManualChunk,
   slidesBrowserBundleGuard,
@@ -22,6 +23,7 @@ export default defineConfig({
     process: 'undefined',
   },
   plugins: [
+    rendererSourcePlugin(),
     slidesBrowserBundleGuard({ target: 'raster-worker' }),
     createViteBundleTracePlugin({
       buildTarget: 'plugin-slides/raster-worker',

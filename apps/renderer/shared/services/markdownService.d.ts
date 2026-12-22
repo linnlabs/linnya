@@ -12,6 +12,8 @@
  * - 不使用 any（统一使用 unknown）。
  */
 
+import type { MarkdownContentFragment } from '@linnya/markdown-document-core/block-event-admission'
+
 export type MarkdownParseMode = 'blocks' | 'html'
 
 /**
@@ -30,7 +32,7 @@ export function parseMarkdown(
  */
 export interface WasmBlockEvent {
   block_type: string
-  structured_content?: unknown
+  structured_content?: MarkdownContentFragment[] | null
   raw_content_fallback?: string | null
   language?: string | null
   level?: number | null

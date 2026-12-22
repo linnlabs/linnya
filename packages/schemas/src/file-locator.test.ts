@@ -8,6 +8,7 @@ import {
   formatConversationFileLocator,
   formatHostFileLocator,
   formatWorkspaceFileLocator,
+  normalizeMarkdownLogicalFileLocator,
   parseFileLocator,
 } from './file-locator';
 
@@ -27,6 +28,28 @@ describe('file locator contract', () => {
     expect(formatConversationFileLocator('out/a.png')).toBe('conversation:/out/a.png');
   });
 
+  it('把 #、?、% 当作名称里的普通字符，原样往返', () => {
+    for (const path of ['/C# 笔记.md', '/Why?.md', '/50% 方案.md', '/A%20B.md']) {
+      expect(formatWorkspaceFileLocator(path)).toBe(`workspace:${path}`);
+      expect(parseFileLocator(`workspace:${path}`)).toMatchObject({ kind: 'workspace', path });
+      expect(parseFileLocator(formatConversationFileLocator(path.slice(1))))
+        .toMatchObject({ kind: 'conversation', relativePath: path.slice(1) });
+    }
+  });
+
+  it('只解码一次 Markdown 链接目标里的 percent escape，并拒绝歧义路径段与非法编码', () => {
+    expect(normalizeMarkdownLogicalFileLocator('conversation:/assets/my%20chart.png', 'conversation:'))
+      .toBe('conversation:/assets/my chart.png');
+    expect(normalizeMarkdownLogicalFileLocator('workspace:/literal%2520name.md', 'workspace:'))
+      .toBe('workspace:/literal%20name.md');
+    expect(normalizeMarkdownLogicalFileLocator('conversation:/C%23%20why%3F.png', 'conversation:'))
+      .toBe('conversation:/C# why?.png');
+    expect(() => normalizeMarkdownLogicalFileLocator('conversation:/..%2Foutside.png', 'conversation:'))
+      .toThrow('歧义路径段');
+    expect(() => normalizeMarkdownLogicalFileLocator('conversation:/a%zz.png', 'conversation:'))
+      .toThrow(URIError);
+  });
+
   it('rejects naked, ambiguous and non-canonical custom-scheme paths', () => {
     for (const value of [
       '/docs/a.md',
@@ -35,8 +58,6 @@ describe('file locator contract', () => {
       'workspace:/docs//a.md',
       'workspace:/docs/./a.md',
       'workspace:/docs/../a.md',
-      'workspace:/docs/a.md?raw=1',
-      'conversation:/out/a.png#page',
       'conversation:/',
       ' conversation:/out/a.png',
     ]) {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SEMANTIC_VALUE_TYPES } from './semantic-field-values/definitions/semanticFieldValue';
+import { SEMANTIC_GENERATED_KINDS, SEMANTIC_VALUE_TYPES } from './semantic-field-values/definitions/semanticFieldValue';
 import { ReadModelRootAgentSchema } from './conversation/selected-agent';
 
 /**
@@ -71,7 +71,7 @@ export const SemanticSchemaPropertyItemSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   value_type: SemanticValueTypeSchema,
-  generated: z.literal('sequence').optional(),
+  generated: z.enum(SEMANTIC_GENERATED_KINDS).optional(),
   options: z.array(Named),
   /** 插件声明的字段只读。 */
   owner_plugin_id: z.string().min(1).nullable(),

@@ -106,7 +106,7 @@ loader。无论成功失败都会整体清理临时 root，因此本机旧 artif
 5. 含 renderer entry 时确认 peer range、manifest range 和生成的
    `latest.json.rendererUi` 一致，且当前 Host 满足。
 6. 对照上一个主应用发布版本以来新增的 Host 模块（`@plugin/renderer/*`、`@plugin/backend/*`）、
-   已有模块新增导出与 Vue 宿主白名单，核对并同步上调 `plugin.json` 的 `compat.minApp`；
+   已有模块新增导出、插件发给 Host 的请求新增字段与 Vue 宿主白名单，核对并同步上调 `plugin.json` 的 `compat.minApp`；
    若插件依赖下一主应用版本才提供的 Host 能力，须与根 `package.json#version` 升版在同一提交中上调，
    避免本地与 CI 加载时触发 `appVersion < minApp` 校验失败。
 7. 构建插件并生成 artifact。

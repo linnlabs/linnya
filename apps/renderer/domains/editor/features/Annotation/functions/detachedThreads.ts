@@ -21,7 +21,7 @@ const detach = (thread: DocumentCommentThread): DocumentCommentThread => ({ ...t
  * 正文变化以后，哪些讨论成了“内容已删除”。
  *
  * 和后端转存时一样只看段落：段落没了才算；段落还在、批注没了，是评论自己被删。怎么没的都一样，
- * 所以用户删除、接受删除、拒绝新增、整篇重装和恢复历史都不用另外处理。没有变化时返回原来的数组。
+ * 所以用户删除、接受删除、拒绝新增、别处的更新和恢复历史都不用另外处理。没有变化时返回原来的数组。
  */
 export function followDetachedThreads(input: {
   readonly detached: Threads

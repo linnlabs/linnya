@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-  BaseButton,
   applyTextareaAutoResize,
   rendererUiOverlayLayer,
   useAnchoredPosition,
@@ -8,7 +7,6 @@ import {
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type CSSProperties } from 'vue';
 import {
   defaultGridMessageTranslate,
-  formatGridMessage,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridRowHeight } from '../definitions/gridTypes';
@@ -18,6 +16,7 @@ import {
   type GridEditConflict,
 } from '../functions/cellEditors';
 import BaseGridConflictPanel from './BaseGridConflictPanel.vue';
+import BaseGridOpenConflictButton from './BaseGridOpenConflictButton.vue';
 
 let editorErrorIdSeq = 0;
 const editorErrorId = `base-grid-editor-error-${++editorErrorIdSeq}`;
@@ -265,19 +264,11 @@ onBeforeUnmount(() => {
       role="alert"
     >
       {{ errorMessage }}
-      <!-- 按下时不让输入框失焦：失焦会按提交处理，输入的内容要原样留着。 -->
-      <BaseButton
+      <BaseGridOpenConflictButton
         v-if="hasUniqueConflict"
-        variant="plain"
-        tone="accent"
-        size="sm"
-        class="base-grid__conflict-open"
-        data-open-unique-conflict="true"
-        @mousedown.prevent
-        @click="emit('openConflictRecord')"
-      >
-        {{ formatGridMessage(translate, 'base.grid.edit.openUniqueConflict') }}
-      </BaseButton>
+        :translate="translate"
+        @open="emit('openConflictRecord')"
+      />
     </span>
     <Teleport to="body">
       <div

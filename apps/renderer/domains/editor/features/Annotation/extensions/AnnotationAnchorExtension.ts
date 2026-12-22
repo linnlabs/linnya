@@ -1,7 +1,7 @@
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
 import type { DocumentCommentQuote, DocumentCommentThread, MarkdownAnnotation } from '@app/schemas'
-import { EDITOR_EPHEMERAL_TRANSACTION_META } from '../../../core/transactions/editorTransactionMeta'
+import { EDITOR_EPHEMERAL_TRANSACTION_META, isRemoteDocumentTransaction } from '../../../core/transactions/editorTransactionMeta'
 import type { AnnotationAnchors, AnnotationDraftAnchor } from '../definitions/annotationAnchor'
 import {
   createAnnotationAnchors,
@@ -53,12 +53,6 @@ export function recordStoredAnnotations(
   return !next || next === ledger ? null : state.tr.setMeta(annotationLedgerKey, next).setMeta('addToHistory', false)
 }
 
-/** 同一份文档重装正文时用：新的编辑器状态接着用原来的账本。 */
-export function carryKnownAnnotations(transaction: Transaction, previousState: EditorState): Transaction {
-  const previous = annotationLedgerKey.getState(previousState)
-  return previous ? transaction.setMeta(annotationLedgerKey, carryAnnotationLedger(previous, transaction.doc)) : transaction
-}
-
 /** 按现在的正文重新记下这条批注说的字；原文已经找不到时返回登记时的那份。 */
 export function readAnchoredQuote(state: EditorState, id: string): DocumentCommentQuote | null {
   const anchor = readAnnotationAnchors(state).get(id)
@@ -104,7 +98,10 @@ export const AnnotationAnchorExtension = Extension.create({
           apply: (transaction, ledger, oldState) => {
             const replaced: AnnotationLedger | undefined = transaction.getMeta(annotationLedgerKey)
             if (replaced) return replaced
-            return transaction.docChanged ? updateAnnotationLedger(ledger, transaction, oldState.doc) : ledger
+            if (!transaction.docChanged) return ledger
+            // 别处的更新带来的是整份最新正文：段落回来、批注没回来，说明批注在别处删掉了，只比改动的段落看不出来。
+            return isRemoteDocumentTransaction(transaction)
+              ? carryAnnotationLedger(ledger, transaction.doc) : updateAnnotationLedger(ledger, transaction, oldState.doc)
           },
         },
         appendTransaction: (transactions, _oldState, newState) => {

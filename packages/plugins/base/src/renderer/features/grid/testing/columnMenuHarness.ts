@@ -63,6 +63,9 @@ export function createColumnOpsHarness(overrides?: Partial<BaseColumnOperations>
           columnId: req.kind === 'create' ? 'c_new' : req.columnId,
           revision,
           changeId: `chg_${applied.length}`,
+          ...(req.kind === 'confirm' && {
+            column: { columnId: req.columnId, type: req.type, ...(req.taskRole && { taskRole: req.taskRole }) },
+          }),
         },
       };
     },

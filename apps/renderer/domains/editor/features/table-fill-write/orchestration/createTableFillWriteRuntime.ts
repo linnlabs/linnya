@@ -3,7 +3,14 @@ import {
   type TableCellAppendStateTracker,
   type TableCellWriteOperationResult,
 } from '../../../blocks/TableBlock/ai/tableCellWriteOperation';
+import {
+  createTableAiUndoStep,
+  settleTableAiUndoStep,
+  type TableAiUndoStep,
+} from '../../../blocks/TableBlock/ai/tableAiUndoStep';
 import { replaceTableOutputPlaceholders } from '../../../blocks/TableBlock/ai/tableOutputPlaceholders';
+import { findTableIdentityByRootBlockId } from '../../../blocks/TableBlock/position/tableIdentity';
+import { isTableColumnEmpty } from '../../../blocks/TableBlock/structure/tableStructureCommands';
 import type {
   BeginTableFillWriteSessionInput,
   TableFillWriteCommand,
@@ -20,6 +27,7 @@ interface TableFillWriteSessionState {
   readonly input: BeginTableFillWriteSessionInput;
   readonly targets: ReadonlyMap<string, TableFillWriteUnitTarget>;
   readonly appendState: TableCellAppendStateTracker;
+  undoStep: TableAiUndoStep;
   tail: Promise<void>;
   status: SessionStatus;
   abortListener?: () => void;
@@ -69,6 +77,20 @@ function buildTargets(units: readonly TableFillWriteUnitTarget[]): ReadonlyMap<s
     });
   }
   return targets;
+}
+
+/**
+ * 一次填写是一步撤销。自动新增的列还空着时并进加列那一步，撤销一次连列带内容一起回到填写之前；
+ * 列里已有上一次填写的结果时另起一步，撤销只回到上一次的结果。
+ */
+function resolveUndoStep(input: BeginTableFillWriteSessionInput): TableAiUndoStep {
+  const { insertedColumnUndoStep } = input;
+  const columnIndex = input.units[0]?.colIndex;
+  if (insertedColumnUndoStep && columnIndex !== undefined) {
+    const table = findTableIdentityByRootBlockId(input.editor.state.doc, input.table.rootBlockId);
+    if (table && isTableColumnEmpty(table.node, columnIndex)) return insertedColumnUndoStep;
+  }
+  return createTableAiUndoStep(input.sessionId);
 }
 
 function requireSession(
@@ -135,12 +157,14 @@ export function createTableFillWriteRuntime(
           content: replaceTableOutputPlaceholders(command.content, target.rowContext),
           mode: command.mode,
           appendState: session.appendState,
+          undoStep: session.undoStep,
         });
         if (!result.ok) {
           throw new Error(
             `[TableFillWrite] write failed for session ${command.sessionId}, unit ${target.unitId}: ${result.reason}`,
           );
         }
+        session.undoStep = settleTableAiUndoStep(session.undoStep, session.input.editor.state);
       });
 
       // 单项失败只反馈给对应调用方，队列尾必须恢复为 fulfilled，保证后续 unit 继续执行。
@@ -187,6 +211,7 @@ export function createTableFillWriteRuntime(
         input: { ...input, sessionId },
         targets: buildTargets(input.units),
         appendState: {},
+        undoStep: resolveUndoStep({ ...input, sessionId }),
         tail: Promise.resolve(),
         status: 'active',
       };

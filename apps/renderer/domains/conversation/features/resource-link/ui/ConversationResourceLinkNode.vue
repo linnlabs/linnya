@@ -15,7 +15,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, shallowRef } from 'vue';
+import { computed, inject } from 'vue';
 import type { Component } from 'vue';
 import { DocumentIcon } from '@linnya/renderer-ui/icons';
 import { useNotificationStore } from '@/app/notification';
@@ -24,14 +24,25 @@ import { CONVERSATION_RENDER_SCOPE_KEY } from '../../../definitions/conversation
 import {
   getConversationResourceLinkPort,
 } from '../registry/conversationResourceLinkPort';
-import type { ConversationResourceLinkTarget } from '../definitions/conversationResourceLinkPort';
-import { normalizeMarkdownFileLocatorHref } from '../functions/normalizeMarkdownFileLocatorHref';
+import { normalizeMarkdownFileLocatorHref, readFileLocator } from '../functions/normalizeMarkdownFileLocatorHref';
+import {
+  useConversationResourceLinkResolution,
+  type ConversationResourceLinkResolution,
+} from '../orchestration/useConversationResourceLinkResolution';
 import { projectPhysicalResourceLinkPresentation } from '../functions/projectConversationResourceLinkPresentation';
 
+/**
+ * 正文链接传 `href`，它按 Markdown 规则转义过，要先还原；工具结果直接给出 `locator`，已经是原样地址。
+ * 两者不能混用：把原样地址再解码一次，“50% 方案”会变成无效链接，名称里的 `%20` 会指向别的文档。
+ */
 const props = defineProps<{
-  readonly href: string;
   readonly authoredTitle: string;
-}>();
+  /** 调用方已经在解析同一地址时传入，不再重复请求。挂载后不能更换。 */
+  readonly resolution?: ConversationResourceLinkResolution;
+} & (
+  | { readonly href: string; readonly locator?: never }
+  | { readonly locator: string; readonly href?: never }
+)>();
 
 const renderScope = inject(CONVERSATION_RENDER_SCOPE_KEY);
 if (!renderScope) {
@@ -42,30 +53,11 @@ const ownerScope = renderScope;
 const notificationStore = useNotificationStore();
 const { conversationMessage } = useConversationLocalization();
 const port = getConversationResourceLinkPort();
-const normalized = normalizeMarkdownFileLocatorHref(props.href);
-const target = shallowRef<ConversationResourceLinkTarget | null>(null);
-const resolutionFailed = shallowRef(false);
-let disposed = false;
-
-if (normalized.ok) {
-  void port.resolve({
-    conversation_id: ownerScope.conversationId,
-    locator: normalized.parsed.locator,
-  }).then((resolved) => {
-    if (!disposed) target.value = resolved;
-  }).catch((error: unknown) => {
-    if (disposed) return;
-    resolutionFailed.value = true;
-    console.warn('[ConversationResourceLink] 文件链接解析失败', {
-      locator: normalized.parsed.locator,
-      error,
-    });
-  });
-}
-
-onBeforeUnmount(() => {
-  disposed = true;
-});
+const normalized = props.locator === undefined
+  ? normalizeMarkdownFileLocatorHref(props.href)
+  : readFileLocator(props.locator);
+const { target, failed: resolutionFailed } = props.resolution
+  ?? useConversationResourceLinkResolution(ownerScope.conversationId, normalized);
 
 const physicalPresentation = computed(() => {
   if (!normalized.ok || normalized.parsed.kind === 'workspace') return null;

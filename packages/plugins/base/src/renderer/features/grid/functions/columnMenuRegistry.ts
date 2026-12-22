@@ -134,7 +134,6 @@ export const COLUMN_MENU_TYPES: Readonly<Record<BaseColumnTypeId, ColumnMenuType
   phone: { special: NO_SPECIAL, sort: 'digits' },
   email: { special: NO_SPECIAL, sort: 'alpha' },
   color: { special: editable(colorSettings), sort: null },
-  autonumber: { special: editable(autonumberSettings), sort: 'number' },
   select: { special: editable(choiceSettings), sort: 'option' },
   multi_select: { special: editable(choiceSettings), sort: null },
   status: { special: editable(choiceSettings), sort: 'option' },
@@ -143,6 +142,10 @@ export const COLUMN_MENU_TYPES: Readonly<Record<BaseColumnTypeId, ColumnMenuType
   file: { special: fileSpecial, sort: 'alpha' },
   assignee: { special: NO_SPECIAL, sort: null },
   recurrence: { special: editable(recurrenceSettings), sort: 'recurrence' },
+  autonumber: { special: editable(autonumberSettings), sort: 'number' },
+  created_time: { special: editable(dateTimeSettings), sort: 'date' },
+  modified_time: { special: editable(dateTimeSettings), sort: 'date' },
+  modified_by: { special: NO_SPECIAL, sort: null },
 };
 
 export function columnMenuSpecialItems(

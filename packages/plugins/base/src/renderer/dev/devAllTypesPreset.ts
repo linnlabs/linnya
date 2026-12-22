@@ -75,6 +75,9 @@ export function createAllTypesDevPreset(options: {
     { id: 'c17', label: '联系电话', type: 'phone', width: 160, tagId: 'tag_dev' },
     { id: 'c18', label: '邮箱', type: 'email', width: 200, tagId: 'tag_dev' },
     { id: 'c19', label: '配色', type: 'color', width: 200, tagId: 'tag_dev' },
+    { id: 'c20', label: '创建时间', type: 'created_time', width: 156, tagId: 'tag_dev' },
+    { id: 'c21', label: '修改时间', type: 'modified_time', width: 156, tagId: 'tag_dev' },
+    { id: 'c22', label: '修改人', type: 'modified_by', width: 140, tagId: 'tag_dev' },
   ];
 
   const columnIds = columns.map(c => c.id);
@@ -171,6 +174,9 @@ export function createAllTypesDevPreset(options: {
       c17: ['+86 138 0013 8000', null, '021-6234 5678', '(415) 555-0132', null, '0755 8888 6666', '13900000000'][index % 7],
       c18: ['zhou.ning@example.com', 'lin@studio.cn', null, 'ops@linnya.dev', 'a.very.long.address@subdomain.example.org', null, 'hr@example.com'][index % 7],
       c19: ['#1F6FEB', '#1F6FEB, #F2C94C, #E5484D', null, '#FFFFFF, #111111', '#2DA44E', '#8250DF, #BF3989', null][index % 7],
+      c20: `2026-12-${day}T08:00:00.000Z`,
+      c21: `2026-12-${day}T${hour}:45:00.000Z`,
+      c22: { kind: 'actor', actor: assignee },
     };
   }
 
@@ -318,9 +324,6 @@ export function createAllTypesDevPreset(options: {
         if (!item) {
           return { ok: false, code: 'record_unavailable', message: '目标行已不在回收站。' };
         }
-        if (target.expectedVersion !== item.version) {
-          return { ok: false, code: 'version_conflict', message: '行版本已变化，无法恢复。' };
-        }
       }
       const order = ensureOrder();
       const restoredVersions = new Map<string, number>();
@@ -402,7 +405,13 @@ export function createAllTypesDevPreset(options: {
       }
       const snap = rowSnapshotById(req.rowId);
       if (req.expectedVersion !== snap.version) {
-        return { ok: false, code: 'version_conflict', message: '行版本已变化，请重新读取。' };
+        const current = snap.cells[req.columnId] ?? null;
+        const matchesExpected =
+          req.expectedValue !== undefined &&
+          JSON.stringify(current) === JSON.stringify(req.expectedValue);
+        if (!matchesExpected) {
+          return { ok: false, code: 'version_conflict', message: '行版本已变化，请重新读取。' };
+        }
       }
       const nextVer = snap.version + 1;
       dataRevision += 1;
@@ -470,6 +479,23 @@ export function createAllTypesDevPreset(options: {
           cells: [],
         };
       }
+      const cellsByRow = new Map<string, Array<(typeof request.cells)[number]>>();
+      for (const cell of request.cells) {
+        const rowCells = cellsByRow.get(cell.rowId);
+        if (rowCells) rowCells.push(cell);
+        else cellsByRow.set(cell.rowId, [cell]);
+      }
+      const expectedRewrite = new Set<string>();
+      for (const [rowId, rowCells] of cellsByRow) {
+        if (!rowExists(rowId)) continue;
+        const snap = rowSnapshotById(rowId);
+        if (rowCells.every(cell => cell.expectedVersion === snap.version)) continue;
+        const allExpectedMatch = rowCells.every(cell => {
+          if (cell.expectedValue === undefined || !columnIds.includes(cell.columnId)) return false;
+          return JSON.stringify(snap.cells[cell.columnId] ?? null) === JSON.stringify(cell.expectedValue);
+        });
+        if (allExpectedMatch) expectedRewrite.add(rowId);
+      }
       for (const cell of request.cells) {
         if (!rowExists(cell.rowId) || !columnIds.includes(cell.columnId)) {
           return {
@@ -484,7 +510,7 @@ export function createAllTypesDevPreset(options: {
           };
         }
         const curVersion = rowSnapshotById(cell.rowId).version;
-        if (cell.expectedVersion !== curVersion) {
+        if (cell.expectedVersion !== curVersion && !expectedRewrite.has(cell.rowId)) {
           return {
             ok: false,
             code: 'version_conflict',

@@ -37,6 +37,7 @@ export const rendererUiRuntimeEntries = Object.freeze([
     'IconButton',
     'ImagePreviewModal',
     'InlineTextInput',
+    'LinkButton',
     'MiddleTruncateText',
     'Modal',
     'MonthCalendar',

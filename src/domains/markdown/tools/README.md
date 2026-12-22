@@ -12,7 +12,7 @@
 - 当前文档里找不到的编号跳过不写入，`quote` 找不到或出现多次的那条改为评论整段；
 - 实体创建、`confirmed` 初态、原文定位与单版本提交统一委托给 annotations feature 的 `createMarkdownAnnotations()` 用例，`meta` 与版本核对沿用审阅上下文；结果只报告逐项创建事实与需要说明的 `quote` 回退和跳过，不向 Workspace 工具层泄漏 Markdown repository。
 
-同一个 Annotation mutation 用例也由 Workspace `edit_file` / `write_file` 的 Markdown provider 调用：普通 `<!-- comment -->` 创建批注；稳定 ID 的 canonical envelope 内容变化会编辑批注；envelope 消失会删除批注。三者都直接提交文档版本，只有正文差异进入 pending revisions。
+同一个 Annotation mutation 用例也由 Workspace `edit_file` / `write_file` 的 Markdown provider 调用：普通 `<!-- comment -->` 创建批注；稳定 ID 的 canonical envelope 内容变化会编辑批注；段落保留而 envelope 消失会删除批注。能不能改、能不能删按[评论的统一规则](../../comments/README.md#谁能做什么)，无权的改动不保存，不能标为已解决。批注变化直接提交文档版本，只有正文差异进入 pending revisions。整段被删除时批注随段落等待确认，见 [Pending 与 Editor 提交](../README.md#pending-与-editor-提交)。
 
 ### `write_to_table`
 

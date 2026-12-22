@@ -50,12 +50,16 @@ import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
 import { startDraftConversation } from '@/domains/conversation/services/orchestration/startDraftConversation';
 import { useProjectKnowledgeBaseModalStore } from '@/domains/workspace/features/project-overview/store/projectKnowledgeBaseModalStore';
 
+/** 一次要换掉或离开当前文档的导航。同一时间只有最后一次有效。 */
 interface DocumentOpenIntent {
   controller: AbortController;
   restoring?: boolean;
+  /** 原文档已经开始关闭时的恢复点。没有值表示原文档还在编辑，取消时什么都不用恢复。 */
   previous?: DocumentRecoveryPoint;
   /** 结果表示目标是否真正打开；被后一次导航接管时为 false。 */
   opening?: Promise<boolean>;
+  /** 已被另一次换掉或离开文档的导航接管。 */
+  superseded?: boolean;
 }
 
 interface DocumentRecoveryPoint {
@@ -104,19 +108,31 @@ function runWithoutWorkspacePanePlacementTransition(action: () => void): void {
   }
 }
 
-function beginDocumentOpenIntent(): DocumentOpenIntent {
-  currentDocumentOpenIntent?.controller.abort();
-  const intent: DocumentOpenIntent = {
-    controller: new AbortController(),
-  };
+function supersedeDocumentOpenIntent(): DocumentOpenIntent | null {
+  const intent = currentDocumentOpenIntent;
+  currentDocumentOpenIntent = null;
+  if (intent) intent.superseded = true;
+  intent?.controller.abort();
+  return intent;
+}
+
+/** 登记最新的导航。前一次已经关闭原文档时，继承它的恢复点。 */
+function beginDocumentOpenIntent(previous = currentDocumentOpenIntent?.previous): DocumentOpenIntent {
+  supersedeDocumentOpenIntent();
+  const intent: DocumentOpenIntent = { controller: new AbortController(), previous };
   currentDocumentOpenIntent = intent;
   return intent;
 }
 
+/** 离开文档区的导航也登记，等待保存或页面准备期间同样会被后一次点击接管。 */
+function beginLeavingDocument(): DocumentOpenIntent {
+  const previous = currentDocumentOpenIntent?.previous;
+  cancelDocumentOpenIntent();
+  return beginDocumentOpenIntent(previous);
+}
+
 function cancelDocumentOpenIntent(): void {
-  const intent = currentDocumentOpenIntent;
-  currentDocumentOpenIntent = null;
-  intent?.controller.abort();
+  const intent = supersedeDocumentOpenIntent();
   // 离开文档区的导航自己接管布局，不能把未打开的文档留给旁路场景。
   if (intent?.opening) {
     const layout = useLayoutStore();
@@ -149,11 +165,21 @@ function readWorkspaceBase(current: WorkspaceReturnPoint): WorkspaceReturnPoint 
   return isFullPage(current.layout) ? useWorkspaceReturnStore().point ?? current : current;
 }
 
-/** 同项目聚焦或打开对话会保留文档区，须等被取消的打开恢复原会话。 */
-async function cancelAndRestoreDocument(): Promise<void> {
+/**
+ * 同项目聚焦或打开对话会保留文档区，先取消还没完成的导航。
+ * 原文档仍在编辑时立即返回，不等它保存；已经关闭时须等它恢复。
+ * 返回 false 表示等待期间又有新的导航，调用方不能继续。
+ */
+async function keepCurrentDocument(): Promise<boolean> {
   const intent = currentDocumentOpenIntent;
-  if (!intent?.restoring) intent?.controller.abort();
-  await intent?.opening;
+  if (!intent) return true;
+  if (!intent.previous) {
+    supersedeDocumentOpenIntent();
+    return true;
+  }
+  if (!intent.restoring) intent.controller.abort();
+  await intent.opening;
+  return !intent.superseded;
 }
 
 function isCurrentDocumentOpenIntent(intent: DocumentOpenIntent): boolean {
@@ -242,27 +268,108 @@ export function showEmptyProjectFilesAfterRemoval(projectId: string): void {
   useLayoutStore().openEmptyFilesWorkspace();
 }
 
-async function leaveDocumentRuntimeThen(action: () => void | Promise<void>): Promise<void> {
-  cancelDocumentOpenIntent();
-  await saveDeactivateThen(action);
-}
-
-/** 进入整页：先记下工作区原样，再保存并收起文档。整页之间切换时保留最初的返回点。 */
-async function enterFullPage(enter: () => void | Promise<void>): Promise<void> {
-  const { layout, scope } = readRecoveryPoint();
-  await leaveDocumentRuntimeThen(async () => {
-    if (!isFullPage(layout)) useWorkspaceReturnStore().remember({ layout, scope });
-    await enter();
+/**
+ * 保存并关闭当前文档。保存期间被后一次导航接管就保留会话：
+ * 后来的导航可能不离开这份文档，停用后再不切走会留下无法保存的编辑器。
+ */
+async function closeCurrentDocument(intent: DocumentOpenIntent, action: () => void): Promise<void> {
+  await saveDeactivateThen(action, {
+    signal: intent.controller.signal,
+    confirmLeave: () => {
+      if (!isCurrentDocumentOpenIntent(intent)) return false;
+      intent.previous = readRecoveryPoint();
+      return true;
+    },
   });
 }
 
+/** 执行一次换掉或离开文档的导航；没有完成且仍是最后一次时，恢复已经关闭的原文档。 */
+function runDocumentNavigation(
+  intent: DocumentOpenIntent,
+  navigate: () => Promise<boolean>,
+): Promise<boolean> {
+  const run = async () => {
+    let committed = false;
+    try {
+      committed = await navigate();
+    } catch (error) {
+      if (!intent.controller.signal.aborted) throw error;
+    } finally {
+      await finishDocumentNavigation(intent, committed);
+    }
+    return committed;
+  };
+  intent.opening = run();
+  return intent.opening;
+}
+
+async function finishDocumentNavigation(intent: DocumentOpenIntent, committed: boolean): Promise<void> {
+  // 后续点击已接管时，旧请求既不能回滚布局，也不能解除新目标的输入锁。
+  if (currentDocumentOpenIntent !== intent) return;
+  const layout = useLayoutStore();
+  try {
+    if (!committed && intent.previous) {
+      intent.restoring = true;
+      intent.controller = new AbortController();
+      layout.setDocumentOpening(true);
+      await restorePreviousDocument(intent, intent.previous);
+    }
+  } catch (error) {
+    // 原文档也无法再打开时，不让恢复失败的编辑器成为新的无会话表面。
+    if (currentDocumentOpenIntent === intent) {
+      layout.clearActiveDocument();
+      await deactivateFileSession();
+      throw error;
+    }
+  } finally {
+    if (currentDocumentOpenIntent === intent) {
+      currentDocumentOpenIntent = null;
+      if (intent.previous) layout.setDocumentOpening(false);
+    }
+  }
+}
+
+/** 保存并收起文档后执行 action。返回 false 表示等待期间已有后一次导航，action 没有执行。 */
+async function closeDocumentThen(intent: DocumentOpenIntent, action: () => void): Promise<boolean> {
+  let left = false;
+  await closeCurrentDocument(intent, () => {
+    if (!isCurrentDocumentOpenIntent(intent)) return;
+    // 从这里起界面已属于新位置，之后的导航不能再退回原文档。
+    currentDocumentOpenIntent = null;
+    action();
+    left = true;
+  });
+  return left;
+}
+
+function leaveDocumentRuntimeThen(action: () => void): Promise<boolean> {
+  const intent = beginLeavingDocument();
+  return runDocumentNavigation(intent, () => closeDocumentThen(intent, action));
+}
+
+/** 进入整页：先记下工作区原样，再保存并收起文档。整页之间切换时保留最初的返回点。 */
+function rememberWorkspaceThen(enter: () => void): () => void {
+  const { layout, scope } = readRecoveryPoint();
+  return () => {
+    if (!isFullPage(layout)) useWorkspaceReturnStore().remember({ layout, scope });
+    enter();
+  };
+}
+
+function enterFullPage(enter: () => void): Promise<boolean> {
+  return leaveDocumentRuntimeThen(rememberWorkspaceThen(enter));
+}
+
 async function saveCurrentSessionBeforeReplacingSurface(
+  intent: DocumentOpenIntent,
   nextSession: { documentId: string; type: string } | null
 ): Promise<void> {
   const activeSession = getActiveFileSession();
   if (!activeSession) return;
+  // 前一次导航已经开始关闭这份文档时不能复用它，排到关闭之后重新载入。
   if (
-    nextSession
+    !intent.previous
+    && nextSession
     && activeSession.documentId === nextSession.documentId
     && activeSession.type === nextSession.type
   ) {
@@ -272,7 +379,7 @@ async function saveCurrentSessionBeforeReplacingSurface(
   // 旧文档 surface 仍挂载时先完成保存和 deactivate。
   // 如果先切 layoutStore.activeDocument，MarkdownEditorPage 会被卸载，
   // 随后的 view-switch 保存就拿不到 editor runtime。
-  await saveDeactivateThen(async () => {});
+  await closeCurrentDocument(intent, () => {});
 }
 
 async function loadDocumentSurface(
@@ -349,10 +456,8 @@ function openWorkspaceDocument(
   const projectId = resolveDocumentProjectId(request);
   const documentType = resolveDocumentType(request.type);
   const layout = useLayoutStore();
-  const previous = readRecoveryPoint();
-  const base = readWorkspaceBase(previous);
+  const base = readWorkspaceBase(readRecoveryPoint());
   const intent = beginDocumentOpenIntent();
-  intent.previous = previous;
   const document = { id: request.documentId, projectId, type: request.type };
   const scope: NavigationScope = { kind: 'project', projectId };
   const plan = resolveDocumentNavigationPlan(
@@ -390,56 +495,22 @@ function openWorkspaceDocument(
     else layout.replaceDocumentInMainPane(document);
   };
 
-  async function finish(committed: boolean): Promise<void> {
-    // 后续点击已接管时，旧请求既不能回滚布局，也不能解除新目标的输入锁。
-    if (currentDocumentOpenIntent !== intent) return;
-    try {
-      if (!committed && layout.documentOpening) {
-        intent.restoring = true;
-        intent.controller = new AbortController();
-        await restorePreviousDocument(intent, previous);
-      }
-    } catch (error) {
-      // 原文档也无法再打开时，不让恢复失败的编辑器成为新的无会话表面。
-      if (currentDocumentOpenIntent === intent) {
-        layout.clearActiveDocument();
-        await deactivateFileSession();
-        throw error;
-      }
-    } finally {
-      if (currentDocumentOpenIntent === intent) {
-        currentDocumentOpenIntent = null;
-        layout.setDocumentOpening(false);
-      }
+  return runDocumentNavigation(intent, async () => {
+    await saveCurrentSessionBeforeReplacingSurface(intent, target ? null : session);
+    if (!isCurrentDocumentOpenIntent(intent)) return false;
+    // 原来没有会话时不经过关闭，从换画面起也要能恢复。
+    intent.previous ??= readRecoveryPoint();
+    layout.setDocumentOpening(true);
+    setWorkspaceView(scope);
+    if (!target && session && isFileSessionOpen(document.id, session.type)) {
+      mount();
+    } else {
+      await loadDocumentSurface(intent, document, documentType, session, loadRequest, mount);
     }
-  }
-
-  async function run(): Promise<boolean> {
-    let committed = false;
-    try {
-      await saveCurrentSessionBeforeReplacingSurface(target ? null : session);
-      if (currentDocumentOpenIntent !== intent) return false;
-      layout.setDocumentOpening(true);
-      if (!isCurrentDocumentOpenIntent(intent)) return false;
-      setWorkspaceView(scope);
-      if (!target && session && isFileSessionOpen(document.id, session.type)) {
-        mount();
-      } else {
-        await loadDocumentSurface(intent, document, documentType, session, loadRequest, mount);
-      }
-      if (!isCurrentDocumentOpenIntent(intent)) return false;
-      if (!target && !restoreLayout && plan.closeSecondaryPane) useAssistantStore().clearActiveConversation();
-      committed = true;
-    } catch (error) {
-      if (!intent.controller.signal.aborted) throw error;
-    } finally {
-      await finish(committed);
-    }
-    return committed;
-  }
-
-  intent.opening = run();
-  return intent.opening;
+    if (!isCurrentDocumentOpenIntent(intent)) return false;
+    if (!target && !restoreLayout && plan.closeSecondaryPane) useAssistantStore().clearActiveConversation();
+    return true;
+  });
 }
 
 /**
@@ -449,13 +520,14 @@ function openWorkspaceDocument(
  */
 async function restoreWorkspace(
   point: WorkspaceReturnPoint,
-  options: { readonly restoreSidebar: boolean },
+  options: { readonly restoreSidebar: boolean; readonly onEnter?: () => void },
 ): Promise<boolean> {
   const layout = useLayoutStore();
   const plan = readWorkspaceReturnPlan(point);
   const mount = (state: LayoutState) => {
     layout.restoreDocumentLayout(state);
     if (options.restoreSidebar) layout.setSidebarNav(point.layout.sidebarNav);
+    options.onEnter?.();
   };
   if (plan.document) {
     const { document, tab } = plan;
@@ -476,11 +548,10 @@ async function restoreWorkspace(
       }
     }
   }
-  await leaveDocumentRuntimeThen(() => {
+  return leaveDocumentRuntimeThen(() => {
     setWorkspaceView(point.scope);
     mount(plan.document ? openChatWorkspaceState(point.layout) : plan.layout);
   });
-  return true;
 }
 
 function placeConversation(plan: WorkspacePaneNavigationPlan): void {
@@ -494,45 +565,66 @@ function placeConversation(plan: WorkspacePaneNavigationPlan): void {
   });
 }
 
+/**
+ * 正在进行的导航何时落定；没有时返回 null。
+ * 失败由发起它的入口提示，这里只关心它不再改界面。
+ */
+export function pendingNavigationSettled(): Promise<void> | null {
+  if (!currentDocumentOpenIntent) return null;
+  return (async () => {
+    // 等待期间又被接管时，继续等最后那一次。
+    while (currentDocumentOpenIntent?.opening) await Promise.allSettled([currentDocumentOpenIntent.opening]);
+  })();
+}
+
+/**
+ * 进入工作区。返回 false 表示等待期间用户已经去了别处，调用方不能再开草稿或改侧栏。
+ * onEnter 与切换画面在同一步执行：从整页返回要等文档重新载入，换对话放到载入之后会先闪出旧对话。
+ */
+export async function enterWorkspace(
+  scope: WorkspaceNavigationScope,
+  onEnter?: () => void,
+): Promise<boolean> {
+  const layoutStore = useLayoutStore();
+  const current = readRecoveryPoint();
+  const returnPoint = useWorkspaceReturnStore().point;
+  if (isFullPage(current.layout) && returnPoint && areNavigationScopesEqual(returnPoint.scope, scope)) {
+    // 从整页回到同一个工作区，与在工作区里重复进入一样不重置正在看的对话和文件。
+    if (!await restoreWorkspace(returnPoint, { restoreSidebar: false, onEnter })) return false;
+    if (scope.kind === 'linnya-assistant') layoutStore.setSidebarNav('list');
+    return true;
+  }
+  const isSameScope = areNavigationScopesEqual(useNavigationScope().currentScope, scope);
+  // 从整页点开的文件还没就绪时界面已切到工作区，但取消打开会退回整页，不能算已经在工作区。
+  const isAlreadyInWorkspace = !isFullPage(current.layout);
+
+  if (isSameScope && isAlreadyInWorkspace) {
+    if (!await keepCurrentDocument()) return false;
+    // 中文说明：重复进入当前工作区只是聚焦项目壳，不能重置正在查看的对话或文件。
+    setWorkspaceView(scope);
+    if (scope.kind === 'linnya-assistant') {
+      layoutStore.setSidebarNav('list');
+    }
+    onEnter?.();
+    return true;
+  }
+
+  return leaveDocumentRuntimeThen(() => {
+    setWorkspaceView(scope);
+    layoutStore.openChatWorkspace();
+    if (scope.kind === 'linnya-assistant') {
+      layoutStore.setSidebarNav('list');
+    }
+    onEnter?.();
+  });
+}
+
 export function createWorkspaceNavigation(): WorkspaceNavigationPort {
   const port: WorkspaceNavigationPort = {
-    async openWorkspace(scope) {
-      const layoutStore = useLayoutStore();
-      const current = readRecoveryPoint();
-      const returnPoint = useWorkspaceReturnStore().point;
-      if (isFullPage(current.layout) && returnPoint && areNavigationScopesEqual(returnPoint.scope, scope)) {
-        // 从整页回到同一个工作区，与在工作区里重复进入一样不重置正在看的对话和文件。
-        if (await restoreWorkspace(returnPoint, { restoreSidebar: false }) && scope.kind === 'linnya-assistant') {
-          layoutStore.setSidebarNav('list');
-        }
-        return;
-      }
-      const navigationScope = useNavigationScope();
-      const isSameScope = areNavigationScopesEqual(navigationScope.currentScope, scope);
-      // 从整页点开的文件还没就绪时界面已切到工作区，但取消打开会退回整页，不能算已经在工作区。
-      const isAlreadyInWorkspace = !isFullPage(current.layout);
+    openWorkspace: scope => enterWorkspace(scope),
 
-      if (isSameScope && isAlreadyInWorkspace) {
-        if (currentDocumentOpenIntent) await cancelAndRestoreDocument();
-        // 中文说明：重复进入当前工作区只是聚焦项目壳，不能重置正在查看的对话或文件。
-        setWorkspaceView(scope);
-        if (scope.kind === 'linnya-assistant') {
-          layoutStore.setSidebarNav('list');
-        }
-        return;
-      }
-
-      await leaveDocumentRuntimeThen(() => {
-        setWorkspaceView(scope);
-        layoutStore.openChatWorkspace();
-        if (scope.kind === 'linnya-assistant') {
-          layoutStore.setSidebarNav('list');
-        }
-      });
-    },
-
-    async openEmptyProjectFiles(projectId) {
-      await leaveDocumentRuntimeThen(() => {
+    openEmptyProjectFiles(projectId) {
+      return leaveDocumentRuntimeThen(() => {
         setWorkspaceView({ kind: 'project', projectId });
         useLayoutStore().openEmptyFilesWorkspace();
       });
@@ -543,33 +635,27 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       const surface = getApplicationSurface('knowledge-base', enabled.enabledPluginIds);
       if (!surface) throw new Error('知识库插件当前不可用');
       // 首次打开要加载页面代码和数据，期间原文档仍可编辑，所以先准备好页面，再保存并收起文档。
-      const previous = currentDocumentOpenIntent?.previous;
-      cancelDocumentOpenIntent();
-      const intent = beginDocumentOpenIntent();
-      intent.previous = previous;
+      const intent = beginLeavingDocument();
       // 插件停用或换版后，旧的打开动作不能重新挂回已撤销的页面。
       const stop = watch([useRendererPluginRegistryRevision(), () => enabled.enabledPluginIds], () => {
         if (getApplicationSurface('knowledge-base', enabled.enabledPluginIds) !== surface) intent.controller.abort();
       }, { flush: 'sync' });
-      let prepared = false;
-      try {
-        await surface.contribution.prepare?.(intent.controller.signal);
-        prepared = isCurrentDocumentOpenIntent(intent);
-      } catch (error) {
-        if (!intent.controller.signal.aborted) throw error;
-      } finally {
-        stop();
-        if (!prepared && currentDocumentOpenIntent === intent) currentDocumentOpenIntent = null;
-      }
-      if (!prepared) return;
-      await enterFullPage(() => {
-        useProjectKnowledgeBaseModalStore().close();
-        useLayoutStore().openBypassView({ type: 'knowledge-base' });
+      return runDocumentNavigation(intent, async () => {
+        try {
+          await surface.contribution.prepare?.(intent.controller.signal);
+        } finally {
+          stop();
+        }
+        if (!isCurrentDocumentOpenIntent(intent)) return false;
+        return closeDocumentThen(intent, rememberWorkspaceThen(() => {
+          useProjectKnowledgeBaseModalStore().close();
+          useLayoutStore().openBypassView({ type: 'knowledge-base' });
+        }));
       });
     },
 
-    async openProjectOverview(projectId) {
-      await enterFullPage(() => {
+    openProjectOverview(projectId) {
+      return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
         setNavigationScope({ kind: 'project', projectId });
@@ -579,7 +665,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
     },
 
     async openScheduledTasks({ projectId, scheduledTaskId = null }) {
-      await enterFullPage(() => {
+      return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
         if (projectId) {
@@ -592,8 +678,8 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       });
     },
 
-    async openPluginStore() {
-      await enterFullPage(() => {
+    openPluginStore() {
+      return enterFullPage(() => {
         const layoutStore = useLayoutStore();
         useProjectKnowledgeBaseModalStore().close();
         layoutStore.setSidebarNav('list');
@@ -603,13 +689,10 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
 
     async returnToWorkspace() {
       const returnPoint = useWorkspaceReturnStore().point;
-      if (returnPoint) {
-        await restoreWorkspace(returnPoint, { restoreSidebar: true });
-        return;
-      }
+      if (returnPoint) return restoreWorkspace(returnPoint, { restoreSidebar: true });
       // 原来的项目已被删除，没有可以恢复的工作区。
-      await port.openWorkspace({ kind: 'linnya-assistant' });
-      startDraftConversation({ kind: 'linnya-assistant' });
+      const scope = { kind: 'linnya-assistant' } as const;
+      return enterWorkspace(scope, () => startDraftConversation(scope));
     },
 
     toggleWorkspacePanePlacement() {
@@ -633,7 +716,8 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       const activeDocumentProjectId = layoutStore.state.activeDocument?.projectId ?? null;
       cancelDocumentOpenIntent();
 
-      await saveDeactivateThen(async () => {
+      // 关闭文件不是去别处：保存期间改点本项目的对话，文件仍要关掉，所以不登记为可接管的导航。
+      await saveDeactivateThen(() => {
         layoutStore.closeDocument();
         if (activeDocumentProjectId) {
           setWorkspaceView({ kind: 'project', projectId: activeDocumentProjectId });
@@ -649,11 +733,11 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       const documentType = getDocumentTypeByNodeType(nodeType);
       if (!documentType) throw new Error(`[workspaceNavigation] unsupported document node type: ${nodeType}`);
       // 引用只知道持久nodeType；复用正式打开链，仍等待旧文档保存并核对插件可用性。
-      await port.openDocumentTarget({ ...request, type: documentType.activeDocumentType });
+      return port.openDocumentTarget({ ...request, type: documentType.activeDocumentType });
     },
 
     async openDocumentTarget(request) {
-      await openWorkspaceDocument(request, 'target');
+      return openWorkspaceDocument(request, 'target');
     },
 
     async openConversation(request) {
@@ -665,7 +749,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
         const returnPoint = useWorkspaceReturnStore().point;
         // 同一范围内先回到离开前的样子，再把点开的对话换进去；跨范围时由下面的规则关闭原来的文档。
         if (returnPoint && areNavigationScopesEqual(returnPoint.scope, request.scope)
-          && !await restoreWorkspace(returnPoint, { restoreSidebar: false })) return;
+          && !await restoreWorkspace(returnPoint, { restoreSidebar: false })) return false;
       }
       const base = readWorkspaceBase(readRecoveryPoint());
       const hasPreviousOpening = currentDocumentOpenIntent?.previous !== undefined;
@@ -692,13 +776,14 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       };
 
       if (plan.closeSecondaryPane && (layoutStore.state.activeDocument || hasPreviousOpening)) {
-        await leaveDocumentRuntimeThen(() => {
+        const left = await leaveDocumentRuntimeThen(() => {
           beginHistoryLoadingIntent();
           setWorkspaceView(request.scope);
           placeConversation(plan);
         });
+        if (!left) return false;
       } else {
-        if (currentDocumentOpenIntent) await cancelAndRestoreDocument();
+        if (!await keepCurrentDocument()) return false;
         beginHistoryLoadingIntent();
         setWorkspaceView(request.scope);
         placeConversation(plan);
@@ -714,20 +799,21 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       if (loadResult.status === 'committed') {
         navigationScope.rememberLastActiveConversation(request.scope, request.conversationId);
       }
+      // 读取失败时对话区仍停在这条对话并显示错误，只有被后来的对话或草稿换掉才算没有到达。
+      return loadResult.status !== 'stale';
     },
 
     async openDraftConversation(scope) {
-      startDraftConversation(scope);
-      await port.openWorkspace(scope);
-      const layout = useLayoutStore().state;
-      // 等待期间又点了别的内容或整页，以后点的为准。
-      if (isFullPage(layout) || currentDocumentOpenIntent) return;
+      if (!await enterWorkspace(scope, () => startDraftConversation(scope))) return false;
       // 与点开历史对话用同一条规则：对话栏原来收起时要展开，否则新对话已经建好却看不见。
-      placeConversation(resolveConversationNavigationPlan(layout, true, readWorkspaceStageAvailableWidth()));
+      placeConversation(resolveConversationNavigationPlan(
+        useLayoutStore().state, true, readWorkspaceStageAvailableWidth(),
+      ));
+      return true;
     },
 
     async openDocument(request) {
-      await openWorkspaceDocument(request, 'document');
+      return openWorkspaceDocument(request, 'document');
     },
   };
   return port;

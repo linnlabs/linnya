@@ -14,6 +14,7 @@ import type {
   SemanticRecordWriteFailure,
 } from '@plugin/backend/semanticRecords';
 import type {
+  BaseGridCellChunkInput,
   BaseGridCellInput,
   BaseGridChunkReceipt,
   BaseGridPasteReceipt,
@@ -21,15 +22,24 @@ import type {
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { createChangePreparation, InputFailure } from '../recordWrites/prepareChange';
 import { atomicRowLimit, writeRowBatch } from '../recordWrites/batch';
+import { resolveExpectedRevision } from './resolveExpectedRevision';
 
 type SetChange = Extract<SemanticRecordChange, { kind: 'set' }>;
 function groupPasteRows(cells: readonly BaseGridCellInput[]) {
   // 同一行的多个格子必须来自同一版快照，只交给记录事务一次 set。
-  const rows = new Map<string, { revision: number; values: Map<string, JsonValue> }>();
-  for (const { rowId, columnId, value, expectedVersion } of cells) {
+  const rows = new Map<
+    string,
+    {
+      revision: number;
+      values: Map<string, JsonValue>;
+      expectedValues: Map<string, JsonValue | undefined>;
+    }
+  >();
+  for (const { rowId, columnId, value, expectedVersion, expectedValue } of cells) {
     const row = rows.get(rowId) ?? {
       revision: expectedVersion,
       values: new Map<string, JsonValue>(),
+      expectedValues: new Map<string, JsonValue | undefined>(),
     };
     if (row.revision !== expectedVersion || row.values.has(columnId))
       return {
@@ -40,6 +50,7 @@ function groupPasteRows(cells: readonly BaseGridCellInput[]) {
         columnId,
       };
     row.values.set(columnId, value);
+    row.expectedValues.set(columnId, expectedValue);
     rows.set(rowId, row);
   }
   return {
@@ -49,6 +60,10 @@ function groupPasteRows(cells: readonly BaseGridCellInput[]) {
       rowId,
       revision: row.revision,
       cells: Object.fromEntries(row.values),
+      expectedValues: Array.from(row.expectedValues, ([columnId, expectedValue]) => ({
+        columnId,
+        expectedValue,
+      })),
     })),
   };
 }
@@ -56,12 +71,18 @@ function groupPasteRows(cells: readonly BaseGridCellInput[]) {
 export async function pasteCellChunks(
   runtime: ReturnType<BaseRowsFor>,
   table: string,
-  cells: readonly BaseGridCellInput[],
+  cells: readonly BaseGridCellChunkInput[],
   signal?: AbortSignal
 ): Promise<BaseGridChunkReceipt> {
   const grouped = groupPasteRows(cells);
   if (!grouped.ok) return { ...grouped, committedRows: 0 };
-  const batch = await writeRowBatch(runtime, table, grouped.rows, 'chunked', signal);
+  const batch = await writeRowBatch(
+    runtime,
+    table,
+    grouped.rows.map(({ op, rowId, revision, cells }) => ({ op, rowId, revision, cells })),
+    'chunked',
+    signal
+  );
   if (batch.ok) return { ok: true, result: { committedRows: batch.result.committed } };
   // 未确认的写入须重读；不能把当前批描述为已经回滚。
   if (batch.firstUncommitted === null) throw new Error(batch.message);
@@ -156,7 +177,17 @@ export function pasteCells(
       const changes: SetChange[] = [];
       for (const row of rows) {
         try {
-          const change = prepare(row);
+          const change = prepare({
+            op: row.op,
+            rowId: row.rowId,
+            revision: resolveExpectedRevision(
+              records,
+              row.rowId,
+              row.revision,
+              row.expectedValues
+            ),
+            cells: row.cells,
+          });
           if (change.kind !== 'set') throw new Error('编辑单元格须使用 set 操作。');
           changes.push(change);
         } catch (error) {

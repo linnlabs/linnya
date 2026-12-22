@@ -88,9 +88,6 @@ export const LAYOUT_MESSAGE_FALLBACKS = {
   'layout.shortcuts.save.saving': '正在保存，请稍候...',
   'layout.shortcuts.save.unexpectedError': '保存时发生意外错误',
   'layout.workspaceDocumentExport.noActiveProject': '当前未选择项目，无法创建文档',
-  'layout.workspaceDocumentExport.editorUnavailable': '编辑器实例不可用（文档打开失败）',
-  'layout.workspaceDocumentExport.markdownImportFailed': '回答 Markdown 解析失败，未能写入新文档',
-  'layout.workspaceDocumentExport.autoSaveFailed': '内容已插入编辑器，但自动保存失败（请手动保存）',
 } as const satisfies Readonly<Record<string, string>>;
 
 export type LayoutMessageKey = keyof typeof LAYOUT_MESSAGE_FALLBACKS;
@@ -187,9 +184,6 @@ export const LAYOUT_MESSAGE_CATALOG: MessageCatalogContribution = {
       'layout.shortcuts.save.saving': 'Saving. Please wait...',
       'layout.shortcuts.save.unexpectedError': 'Unexpected error while saving',
       'layout.workspaceDocumentExport.noActiveProject': 'No active project is available, so the document cannot be created',
-      'layout.workspaceDocumentExport.editorUnavailable': 'The editor instance is unavailable, so the document could not be opened',
-      'layout.workspaceDocumentExport.markdownImportFailed': 'Failed to import answer Markdown into the new document',
-      'layout.workspaceDocumentExport.autoSaveFailed': 'The content was inserted into the editor, but autosave failed. Please save manually.',
     },
   },
 };

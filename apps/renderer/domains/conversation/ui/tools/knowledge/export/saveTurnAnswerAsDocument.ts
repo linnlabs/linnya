@@ -6,11 +6,13 @@
  * - 以回答消息的原始 Markdown 为唯一正文来源，不再抽取对话渲染 DOM 的 HTML，
  *   避免把代码块角标、隐藏复制按钮文字、KaTeX 多份渲染文本及资源链接改写标题写进新文档；
  * - 复用 Citation domain 词法规则收集回答的完整来源快照，由工作区导入链物化为正式 CitationNode；
+ * - 回答里的图片由后端按所属对话收进文档，收不进来的留成文字或链接，这里只转告张数；
+ *   写错的图表等不合格的块由后端按原文留成代码块；
  * - conversation domain 只通过 workspaceDocumentExportPort 表达“把源 Markdown 另存为文档”的意图。
  */
 
 import MarkdownIt from 'markdown-it'
-import { formatAgentTimestamp, type ConversationCitation } from '@app/schemas'
+import { formatAgentTimestamp, normalizeWorkspaceNodeName, type ConversationCitation } from '@app/schemas'
 import { projectMarkdownCitationTokens } from '@linnya/citation-domain/markdown-reference'
 import {
   collectAnswerMarkdownCitationHydration,
@@ -25,10 +27,10 @@ import type { ConversationMessageResolver } from '../../../../definitions/conver
 export interface SaveTurnAnswerAsDocumentParams {
   /** 回答源 Markdown 片段（每条 final_answer 的原始内容及其 turnId） */
   readonly sources: readonly AnswerMarkdownCitationSource[]
+  /** 这条回答所属的对话；回答里的 `conversation:/` 图片只在它的工作目录里有意义 */
+  readonly conversationId: string
   /** 引用查找函数（注入以避免直接依赖 store） */
   readonly findCitationByRef: (turnId: string, ref: string) => ConversationCitation | null
-  /** 生成 citationId（每次导出生成新的 CitationNode 实例） */
-  readonly generateCitationId: () => string
   /** 对话域文案解析器（由 UI / 编排层按当前语言注入） */
   readonly conversationMessage: ConversationMessageResolver
 }
@@ -41,6 +43,8 @@ export interface SaveTurnAnswerAsDocumentResult {
   success: boolean
   /** 文档 ID（成功时返回） */
   documentId?: string
+  /** 没能带进文档的图片张数；全部带上时不出现 */
+  omittedImageCount?: number
   /** 错误信息（失败时返回） */
   error?: string
   /** 水合统计信息（用于调试） */
@@ -87,7 +91,7 @@ function extractDocumentTitle(
  *
  * 约束（中文）：
  * - 工作区树节点名称应是纯文本，不应包含 Markdown 语法（例如 `**bold**`、`[text](url)`）
- * - 需要剔除跨平台不安全的文件名字符（/ \\ : * ? " < > |）
+ * - 路径分隔符交给所有节点名共用的 normalizeWorkspaceNodeName；这里只另外剔除跨平台不安全的 : * ? " < > |
  */
 function sanitizeWorkspaceDocumentName(raw: string): string {
   const input = raw.trim()
@@ -112,13 +116,13 @@ function sanitizeWorkspaceDocumentName(raw: string): string {
   // 4) 轻量去 HTML 标签（避免标题里混入 <em> 等）
   s = s.replace(/<[^>]+>/g, '')
 
-  // 5) 剔除跨平台不安全字符，避免创建/展示异常
-  s = s.replace(/[\\/:*?"<>|]/g, ' ')
+  // 5) 剔除其余跨平台不安全字符，避免创建/展示异常
+  s = s.replace(/[:*?"<>|]/g, ' ')
 
   // 6) 合并空白
-  s = s.replace(/\s+/g, ' ').trim()
+  s = s.replace(/\s+/g, ' ')
 
-  return s
+  return normalizeWorkspaceNodeName(s)
 }
 
 /**
@@ -129,8 +133,8 @@ export async function saveTurnAnswerAsDocument(
 ): Promise<SaveTurnAnswerAsDocumentResult> {
   const {
     sources,
+    conversationId,
     findCitationByRef,
-    generateCitationId,
     conversationMessage,
   } = params
 
@@ -156,7 +160,7 @@ export async function saveTurnAnswerAsDocument(
     }
 
     // -------------------------------------------------------------------------
-    // 步骤 2：委托 workspace 导出端口，从源 Markdown 导入并保存为新文档
+    // 步骤 2：委托 workspace 导出端口，带着正文和引用来源一次建好文档
     // -------------------------------------------------------------------------
     // 文档名必须是纯文本（不带 Markdown 语法）
     const rawTitle = extractDocumentTitle(markdown, conversationMessage)
@@ -166,7 +170,7 @@ export async function saveTurnAnswerAsDocument(
       name: documentTitle,
       markdown,
       citationHydration,
-      generateCitationId,
+      answerConversationId: conversationId,
     })
 
     if (!saveResult.success) {
@@ -182,6 +186,7 @@ export async function saveTurnAnswerAsDocument(
     return {
       success: true,
       documentId: saveResult.documentId,
+      ...(saveResult.omittedImageCount ? { omittedImageCount: saveResult.omittedImageCount } : {}),
       hydrationStats: stats,
     }
   } catch (error) {

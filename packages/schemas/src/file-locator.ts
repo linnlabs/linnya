@@ -27,6 +27,11 @@ export type ParsedFileLocator =
       readonly url: string;
     };
 
+/**
+ * `workspace:` 与 `conversation:` 是逻辑路径，不是 URL：没有查询和片段，`#`、`?`、`%` 都是名称里的普通字符，
+ * 原样出现、不转义，让 Agent 看到的地址与文件名一致。只有 Markdown 链接的目标需要转义，由解析链接的一侧还原。
+ * `file:` 是真正的 URL，规则见 assertHostLocator。
+ */
 function assertNonAmbiguousSegments(pathValue: string, options: {
   readonly allowRoot: boolean;
   readonly label: string;
@@ -39,9 +44,6 @@ function assertNonAmbiguousSegments(pathValue: string, options: {
   }
   if (pathValue.includes('\\')) {
     throw new Error(`${options.label} locator must use / as separator.`);
-  }
-  if (pathValue.includes('?') || pathValue.includes('#')) {
-    throw new Error(`${options.label} locator must not contain query or fragment.`);
   }
   if (pathValue === '/') {
     if (!options.allowRoot) {
@@ -249,6 +251,42 @@ export function formatConversationFileLocator(relativePath: string): Conversatio
     throw new Error('Conversation relative path must not start with /.');
   }
   return ConversationFileLocatorSchema.parse(`conversation:/${relativePath}`);
+}
+
+function decodeMarkdownLogicalPathSegment(segment: string): string {
+  // 链接目标是 URL 语法：只还原一次 percent escape，字面 %20 文件名必须写成 %2520。
+  const decoded = decodeURIComponent(segment);
+  if (
+    decoded.length === 0
+    || decoded === '.'
+    || decoded === '..'
+    || decoded.includes('/')
+    || decoded.includes('\\')
+    || decoded.includes('\0')
+  ) {
+    throw new Error('Markdown file locator 包含歧义路径段。');
+  }
+  return decoded;
+}
+
+/**
+ * Markdown 链接目标里的 workspace:/conversation: 逻辑路径：按 Markdown 规则逐段还原 percent escape，
+ * 随后仍交由 parseFileLocator 做最终准入。工具参数里的原样 locator 不走这里。
+ * 解码后出现分隔符、`.`、`..`、空段或 NUL 都按歧义路径拒绝；`%zz` 这类非法编码由 decodeURIComponent 拒绝。
+ */
+export function normalizeMarkdownLogicalFileLocator(
+  value: string,
+  scheme: 'workspace:' | 'conversation:',
+): string {
+  const pathValue = value.slice(scheme.length);
+  if (!pathValue.startsWith('/')) return value;
+  if (pathValue === '/') return value;
+  const decodedPath = pathValue
+    .slice(1)
+    .split('/')
+    .map(decodeMarkdownLogicalPathSegment)
+    .join('/');
+  return `${scheme}/${decodedPath}`;
 }
 
 /** 只解释规范地址本身，跨平台展示原路径时不查询本机文件系统。 */

@@ -37,6 +37,7 @@ export { getDefaultContent } from './functions/defaultMarkdownDocument';
 export {
   attachCitationNodesToDocJson,
   buildCitationNodeAttrs,
+  isCitationNodeHydrationData,
   type CitationNodeHydrationData,
   type CitationLinkHydrationData,
 } from './citationNodeHydration';

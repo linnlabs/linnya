@@ -1,11 +1,16 @@
 <template>
-  <div class="conversation-reference-suggestion">
+  <SuggestionPopup
+    class="conversation-reference-suggestion"
+    :client-rect="clientRect"
+    @dismiss="emit('dismiss')"
+  >
     <CustomSelect
       v-if="items.length > 0"
       ref="selectRef"
       :model-value="null"
       :options="selectOptions"
       :manual-mode="true"
+      :auto-focus-option="false"
       :enable-keyboard-nav="true"
       :on-select="handleSelect"
       min-width="280px"
@@ -18,7 +23,7 @@
     >
       {{ conversationMessage('conversation.input.mention.empty') }}
     </div>
-  </div>
+  </SuggestionPopup>
 </template>
 
 <script setup lang="ts">
@@ -29,6 +34,7 @@ import type {
 } from '@tiptap/suggestion';
 import { CustomSelect } from '@linnya/renderer-ui';
 import type { CustomSelectOption } from '@linnya/renderer-ui';
+import { SuggestionPopup } from '@/shared/suggestion-popup';
 import type { ConversationReferenceSuggestionItem } from '../definitions/conversationReferenceSuggestion';
 import { useConversationLocalization } from '../../../ui/useConversationLocalization';
 
@@ -39,7 +45,9 @@ interface KeyboardNavigableSelect {
 const componentProps = defineProps<{
   items: ConversationReferenceSuggestionItem[];
   command: SuggestionProps<ConversationReferenceSuggestionItem>['command'];
+  clientRect?: SuggestionProps<ConversationReferenceSuggestionItem>['clientRect'];
 }>();
+const emit = defineEmits<{ dismiss: [] }>();
 
 const selectRef = ref<KeyboardNavigableSelect | null>(null);
 const { conversationMessage } = useConversationLocalization();

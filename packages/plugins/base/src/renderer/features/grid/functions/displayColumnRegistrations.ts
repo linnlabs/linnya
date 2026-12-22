@@ -153,6 +153,8 @@ export const ratingCellEditorRegistration: GridCellEditorRegistration = {
     const clicked = Number(star);
     return current === clicked ? null : clicked;
   },
+  // 超出上限的旧值按数字显示，没有星可点，仍可双击改。
+  offersClickValues: (value, column) => typeof value !== 'number' || isRatingValue(value, column.settings),
 };
 
 export const autonumberCellEditorRegistration: GridCellEditorRegistration = {

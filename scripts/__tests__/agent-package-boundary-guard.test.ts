@@ -122,7 +122,7 @@ describe('AGENT-GUARD-08-no-cross-submodule-deep-import', () => {
     expect(
       ruleIdsFor(
         'src/agent/runtime-kernel/graph-engine/tick-pipeline/middlewares/llmTelemetryMiddleware.ts',
-        "import { TokenCalculator } from '../../../shared/TokenCalculator';",
+        "import { classifyError } from '../../../shared/errorClassifier';",
       ),
     ).toEqual([]);
   });
@@ -133,7 +133,7 @@ describe('AGENT-GUARD-09-no-internal-only-import', () => {
     expect(
       ruleIdsFor(
         'src/app-hosts/linnya/adapters/tools/toolRegistry.ts',
-        "import { TokenCalculator } from 'src/agent/shared/TokenCalculator';",
+        "import { classifyError } from 'src/agent/shared/errorClassifier';",
       ),
     ).toContain('AGENT-GUARD-09-no-internal-only-import');
   });

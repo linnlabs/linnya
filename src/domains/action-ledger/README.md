@@ -111,6 +111,8 @@ Agent 通过 [Shell 内建命令](../../app-hosts/linnya/application/core-cli/RE
 `readVersionActors(documentId, versionRefs)` 给文档历史用：每个版本引用一项，同一版本有多条时先取细账、再取最后一条；
 没有记录的版本不在结果里。插件、对话身份的可见规则同上。
 
+[`readRecordLastEdits(db, ids)`](./infrastructure/sqlite/readRecordLastEdits.ts) 给语义层补“修改时间”“修改人”用：每行取最近一次改值的时刻、执行者种类和 Agent，移动、回收、恢复和领取不算；没有改过值的行取新建那一笔。
+
 ## 保留与删除
 
 每次登记在同一事务内复用文档历史的保留计划：按文档保留最早、最近和各时间桶中的代表。一次工具调用的多个部分整体保留或清理。因此时间查询列的是仍保留的改动，不能据此断言过去从未发生其他操作。文档移入回收站时保留，物理删除时按文档级联删除。原项目仅标识改动发生地，跨项目转移后删除原项目不会删除仍存文档的记录。

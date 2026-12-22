@@ -27,6 +27,7 @@ describe('generateAndPublishImages', () => {
     }).jpeg().toBuffer();
 
     const published = await generateAndPublishImages({
+      purpose: 'fixture.call',
       modelId: 'image-model',
       prompt: '蓝色封面',
       shape: { kind: 'size', size: '2048x2048' },

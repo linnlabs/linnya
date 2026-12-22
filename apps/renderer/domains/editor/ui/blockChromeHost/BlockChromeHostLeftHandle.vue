@@ -55,7 +55,7 @@ const dragHandleRef = ref<HTMLElement | null>(null);
 const fileStore = useFileStore();
 const currentBlockId = computed(() => props.blockId);
 const currentDocumentNodeId = computed(() => fileStore.currentFilePath || '');
-const versionSummary = useBlockVersionHandleSummary(currentBlockId);
+const versionSummary = useBlockVersionHandleSummary(currentDocumentNodeId, currentBlockId);
 const openMenuBlockId = useOpenBlockActionMenuRootBlockId();
 const isDragging = ref(false);
 const isHandleSelected = ref(false);

@@ -61,7 +61,12 @@ import {
   typePreview,
   stale,
 } from './typePreview';
-import { BASE_COLUMN_FORMAT_KEYS, supportsUniqueValues } from '../../../shared/definitions/columnTypes';
+import {
+  BASE_COLUMN_FORMAT_KEYS,
+  BASE_SYSTEM_COLUMN_KINDS,
+  isSystemColumn,
+  supportsUniqueValues,
+} from '../../../shared/definitions/columnTypes';
 import { isChoiceDisplayColumnType } from '../../../shared/definitions/columnOperations';
 
 /**
@@ -294,8 +299,8 @@ function mutate(
       name: request.name,
       targetTagId,
       valueType: baseColumnTypes[request.type].storage,
-      // 自动编号的号码由 Core 在新增行的同一写事务里分配；建列时已有的行按创建时间各编一个号。
-      ...(request.type === 'autonumber' && { generated: 'sequence' as const }),
+      // 系统列的值由 Core 在写行的同一事务里维护；建列时已有的行一并补值。
+      ...(isSystemColumn(request.type) && { generated: BASE_SYSTEM_COLUMN_KINDS[request.type] }),
       options: stored.options,
       allowSimilar: request.allowSimilar,
     });
@@ -434,7 +439,7 @@ function mutate(
   let options: ReturnType<typeof columnOptions> | undefined;
   let changeId: string,
     local = false;
-  let previousGeneration: BaseColumn['generation'];
+  let retyped: { generation: BaseColumn['generation'] } | undefined;
   switch (request.kind) {
     case 'rename':
       changeId = fields.rename(field.id, request.name, request.allowSimilar).changeId;
@@ -483,7 +488,7 @@ function mutate(
       }
       if (request.taskRole) next.taskRole = request.taskRole;
       if (presentedType(col, field) === type) break;
-      previousGeneration = activeGeneration(col, presentedType(col, field));
+      retyped = { generation: activeGeneration(col, presentedType(col, field)) };
       // 普通改型（即使改回旧类型）不能恢复旧指令；仅显式撤回读取这次操作的凭据。
       delete next.generation;
       // 正文保留原呈现格式及其关联目标；活动布局始终从当前字段投影目标。
@@ -501,7 +506,7 @@ function mutate(
     if (marked.length) next.unclaimableOptionIds = marked;
     else delete next.unclaimableOptionIds;
   }
-  rememberChange(db, table, changeId, col, tagId, next, local, request.kind, previousGeneration);
+  rememberChange(db, table, changeId, col, tagId, next, local, request.kind, retyped);
   return {
     layout: { ...layout, columns: layout.columns.map(c => (c === col ? next : c)) },
     result: {
@@ -582,6 +587,7 @@ export function applyColumnMutation(
             // 同存储的改型不进宿主改型流程。邮箱与普通文字切换时也要在同一事务重新判重。
             const active = projectManagedLayout(db, projectId, request.containerId, updated.layout);
             const column = active.columns.find(c => c.columnId === updated.result.columnId);
+            if (column && request.kind === 'confirm') updated.result = { ...updated.result, column };
             if (column?.taskRole === 'status' && request.kind === 'confirm') {
               const bindings = taskBindings(active);
               const strandedTasks =

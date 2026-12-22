@@ -229,7 +229,7 @@ export function useSidebarChatList(
 
     clearConversationSelection();
 
-    await navigation.openConversation({
+    const opened = await navigation.openConversation({
       conversationId: conversation.conversation_id,
       scope: props.scope,
       initialConversation: {
@@ -240,7 +240,7 @@ export function useSidebarChatList(
         projectId: conversation.project_id,
       },
     });
-    emit('selected', conversation);
+    if (opened) emit('selected', conversation);
   };
 
   const handleClickConversation = async (

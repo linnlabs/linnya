@@ -48,9 +48,13 @@ export const BASE_COLUMN_QUERY_CAPABILITIES: Readonly<
   rating: ordered,
   phone: text,
   email: text,
-  // 每行一个号码，按号码分组没有意义。
-  autonumber: { comparisons: ordered.comparisons, sortable: true, groupable: false },
   // 一格是一套配色：筛选只认“包含某个色值”和空值。不排序：按色值文字排出的次序（#0… 在 #F… 前）
   // 和颜色深浅、色相都对不上，给人看像是排了其实没意义。已保存的颜色排序在读视图时标成失效条件。
   color: { comparisons: [...empty, 'contains', 'not_contains'], sortable: false, groupable: false },
+  // 每行一个号码或时刻，按它们分组没有意义。
+  autonumber: { comparisons: ordered.comparisons, sortable: true, groupable: false },
+  created_time: { comparisons: ordered.comparisons, sortable: true, groupable: false },
+  modified_time: { comparisons: ordered.comparisons, sortable: true, groupable: false },
+  // 与人员列同一套能力。
+  modified_by: { comparisons: [...empty, 'actor_is'], sortable: false, groupable: false },
 };

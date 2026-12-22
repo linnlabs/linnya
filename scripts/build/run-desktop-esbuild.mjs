@@ -1,8 +1,11 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import { build, context, version } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { desktopEsbuildTargets } from './definitions/desktopEsbuildTargets.mjs';
 import { isBundleTraceEnabled, writeEsbuildBundleTrace } from './bundle-trace/functions/bundleBuildTrace.mjs';
 import { findDesktopMainBundleViolations } from './functions/desktopMainBundleBoundary.mjs';
+import { escapeWideRegExpLiterals } from './functions/escapeWideRegExpLiterals.ts';
+import { zodLocalePlugin } from './orchestration/zodLocalePlugin.ts';
 
 const [target, ...flags] = process.argv.slice(2);
 const options = desktopEsbuildTargets[target];
@@ -13,21 +16,29 @@ for (const flag of flags) {
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 const isWatch = flags.includes('--watch');
 const hasInlineSourcemap = flags.includes('--sourcemap=inline');
+const isDebugBuild = isWatch || hasInlineSourcemap;
 const configuration = {
   ...options,
   ...(target === 'main' ? { define: { LINNYA_DESKTOP_BUILD_TIME: String(Date.now()) } } : {}),
   bundle: true,
   sourcemap: hasInlineSourcemap ? 'inline' : false,
-  ...(!isWatch && !hasInlineSourcemap ? { minifyWhitespace: true, minifySyntax: true } : {}),
+  ...(isDebugBuild ? {} : { minifyWhitespace: true, minifySyntax: true }),
   // 主进程包的边界检查读 metafile 的逐模块贡献，所以 main 始终生成。
   metafile: isBundleTraceEnabled() || target === 'main',
-  plugins: [{
+  plugins: [zodLocalePlugin(), {
     name: 'desktop-build-completion',
     setup(builder) {
       builder.onEnd(result => {
         if (result.errors.length > 0) {
           process.send?.({ type: 'build-error' });
           return;
+        }
+        if (target === 'main' && !isDebugBuild) {
+          // Main 常驻整份源码。esbuild 已把文案转成 ASCII，正则里剩一个宽字符也会让 V8 改用双字节保存。
+          const code = escapeWideRegExpLiterals(readFileSync(options.outfile, 'utf8'));
+          writeFileSync(options.outfile, code);
+          // 打包追踪会核对元数据与文件大小。
+          result.metafile.outputs[options.outfile].bytes = Buffer.byteLength(code);
         }
         if (result.metafile && isBundleTraceEnabled()) {
           writeEsbuildBundleTrace({

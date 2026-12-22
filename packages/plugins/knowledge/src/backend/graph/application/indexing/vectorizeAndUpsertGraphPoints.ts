@@ -6,6 +6,7 @@ import type {
 } from '../../../infrastructure/qdrantRepository';
 import { resolveTargetSegmentCountByPointsCount } from '../../../infrastructure/qdrant-repository/segmentPolicy';
 import { textsToSparseVectors } from '../../../ingestion/utils/textToSparseVector';
+import { KNOWLEDGE_EMBEDDING_PURPOSES } from '../../../definitions/modelCallPurposes';
 
 function calculateBatchSize(totalTexts: number): number {
   if (totalTexts <= 10) return totalTexts;
@@ -60,6 +61,7 @@ export async function vectorizeAndUpsertGraphPoints(args: {
     const batchPoints = points.slice(i, batchEnd);
 
     const embeddingResult = await embedding.embed({
+      purpose: KNOWLEDGE_EMBEDDING_PURPOSES.graphImport,
       modelId: embeddingModelId,
       values: batchTexts,
       expectedSpaceId: args.expectedSpaceId,

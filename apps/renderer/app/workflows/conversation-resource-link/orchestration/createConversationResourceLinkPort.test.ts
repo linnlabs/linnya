@@ -93,6 +93,7 @@ describe('createConversationResourceLinkPort', () => {
       kind: 'conversation',
       locator: 'conversation:/renders/preview.png',
       file_name: 'preview.png',
+      image: null,
     });
     if (target.state !== 'ready' || target.kind !== 'conversation') {
       throw new Error('测试目标不是 Conversation 文件');

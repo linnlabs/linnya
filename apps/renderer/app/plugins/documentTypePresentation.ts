@@ -29,7 +29,7 @@ export function readDocumentTypeRecoveryAction(
   }
   return {
     label: resolveCurrentPluginContributionMessage('plugins.contribution.documentType.recovery.openStore'),
-    activate: () => getWorkspaceNavigationPort().openPluginStore(),
+    activate: async () => { await getWorkspaceNavigationPort().openPluginStore(); },
   };
 }
 export type { DocumentTypeRecoveryAction } from './definitions/documentTypePresentation';

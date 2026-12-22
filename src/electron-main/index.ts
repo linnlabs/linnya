@@ -1,5 +1,4 @@
 /** Electron Main 入口。先登记协议和取得实例锁，再加载会创建运行状态的模块。 */
-import 'v8-compile-cache';
 import { app } from 'electron';
 import path from 'node:path';
 import process from 'node:process';

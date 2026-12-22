@@ -1,5 +1,4 @@
 import type { DocumentCommentAuthor } from '@app/schemas';
-import type { StoredCommentThread } from '../definitions/commentStore';
 
 interface AuthoredComment {
   readonly author: DocumentCommentAuthor;
@@ -26,7 +25,10 @@ export function canDeleteReply(actor: DocumentCommentAuthor, reply: AuthoredComm
 }
 
 /** 删掉整条讨论会带走里面的回复，所以有别人的回复时，除用户外都不能删。 */
-export function canDeleteThread(actor: DocumentCommentAuthor, thread: StoredCommentThread): boolean {
+export function canDeleteThread(
+  actor: DocumentCommentAuthor,
+  thread: AuthoredComment & { readonly replies: readonly AuthoredComment[] },
+): boolean {
   return actor.kind === 'user'
     || (isOwnComment(actor, thread) && thread.replies.every(reply => isOwnComment(actor, reply)));
 }

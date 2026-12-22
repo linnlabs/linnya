@@ -1,13 +1,14 @@
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import type Database from 'better-sqlite3';
 import type {
   CustomCapabilityModelCommand,
   CustomCapabilityTestResult,
 } from '@app/schemas/custom-api-onboarding';
-import { createEmbeddingPort, createRerankingPort } from 'src/app-hosts/linnya/adapters/inference';
-import { createImageGenerationPort } from 'src/app-hosts/linnya/adapters/image-generation';
-import { createDocumentOcrPort } from 'src/app-hosts/linnya/adapters/document-ocr';
+import { createMeteredEmbeddingPort, createMeteredRerankingPort } from 'src/app-hosts/linnya/adapters/inference';
+import { createMeteredImageGenerationPort } from 'src/app-hosts/linnya/adapters/image-generation';
+import { createMeteredDocumentOcrPort } from 'src/app-hosts/linnya/adapters/document-ocr';
 import { EmbeddingFailure, RerankingFailure } from 'src/domains/model-inference';
 import { ImageGenerationFailure } from 'src/domains/image-generation';
 import { OcrProviderError } from 'src/domains/document-ocr';
@@ -18,10 +19,14 @@ import {
 } from '../definitions/modelConnectionTestDocument';
 import { CustomApiOnboardingError } from '../definitions/customApiOnboardingError';
 
+/** 用量表和日志里的用途。模型还没有保存，账上的模型是下面的临时 ID。 */
+const MODEL_CONNECTION_TEST_PURPOSE = 'model_connection_test';
+
 /** 连接测试走正式 Host port；临时目录不注册模型、不写凭据，也不改变用户的用途绑定。 */
 export async function testCustomCapabilityModel(
   command: CustomCapabilityModelCommand,
-  callerSignal: AbortSignal
+  callerSignal: AbortSignal,
+  db: Database.Database
 ): Promise<CustomCapabilityTestResult> {
   const { model } = buildCustomCapabilityRegistration(
     command,
@@ -33,11 +38,13 @@ export async function testCustomCapabilityModel(
     getModel: (id: string) => (id === model.id ? model : undefined),
     resolveCredential: () => command.api_key,
   };
+  const purpose = MODEL_CONNECTION_TEST_PURPOSE;
   const signal = AbortSignal.any([callerSignal, AbortSignal.timeout(120_000)]);
   let temporaryDirectory: string | undefined;
   try {
     if (model.embedding_route) {
-      const result = await createEmbeddingPort({ catalog }).embed({
+      const result = await createMeteredEmbeddingPort(db, { catalog }).embed({
+        purpose,
         modelId: model.id,
         values: ['Linnya model connection test'],
         signal,
@@ -45,7 +52,8 @@ export async function testCustomCapabilityModel(
       return { message: `调用成功，返回 ${result.vectors[0].length} 维向量。配置尚未保存。` };
     }
     if (model.reranking_route) {
-      const result = await createRerankingPort({ catalog }).rerank({
+      const result = await createMeteredRerankingPort(db, { catalog }).rerank({
+        purpose,
         modelId: model.id,
         query: 'apple fruit',
         documents: ['Apple is a fruit.', 'The train leaves at noon.'],
@@ -55,7 +63,7 @@ export async function testCustomCapabilityModel(
       return { message: `调用成功，返回 ${result.ranking.length} 条重排结果。配置尚未保存。` };
     }
     if (model.image_generation_route) {
-      const result = await createImageGenerationPort({
+      const result = await createMeteredImageGenerationPort(db, {
         catalog,
         credentialResolver: {
           async resolve() {
@@ -64,6 +72,7 @@ export async function testCustomCapabilityModel(
           },
         },
       }).generate({
+        purpose,
         modelId: model.id,
         prompt: 'A small green circle on a plain white background.',
         shape: { kind: 'size', size: command.image_sizes?.[0] ?? '1024x1024' },
@@ -85,7 +94,8 @@ export async function testCustomCapabilityModel(
             mimeType: 'image/png' as const,
             pageNumber: 1,
           };
-    const result = await createDocumentOcrPort({ catalog }).recognizeDocument({
+    const result = await createMeteredDocumentOcrPort(db, { catalog }).recognizeDocument({
+      purpose,
       modelId: model.id,
       input,
       options: { signal },

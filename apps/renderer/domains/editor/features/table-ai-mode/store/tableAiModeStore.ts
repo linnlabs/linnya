@@ -15,7 +15,6 @@ const idleExecution = () => ({
   isStreaming: false,
   error: null,
   controller: null,
-  completedSuccessfully: false,
 });
 
 export const useTableAiModeStore = defineStore('tableAiMode', () => {
@@ -98,7 +97,6 @@ export const useTableAiModeStore = defineStore('tableAiMode', () => {
         isStreaming: true,
         error: null,
         controller,
-        completedSuccessfully: false,
       },
     };
     return true;
@@ -113,7 +111,6 @@ export const useTableAiModeStore = defineStore('tableAiMode', () => {
         isStreaming: false,
         error: input.errorMessage,
         controller: null,
-        completedSuccessfully: input.completedSuccessfully,
       },
     };
     return true;

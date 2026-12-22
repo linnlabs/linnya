@@ -1,5 +1,6 @@
 import type { SemanticRecordCondition } from '@app/schemas/semantic-field-values';
 import {
+  dateStorageOf,
   isNumberStorageColumn,
   type BaseFilter,
   type BaseRelativeDateCondition,
@@ -105,12 +106,13 @@ export function createFilterDraftForColumn(
   nowMs = Date.now()
 ): GridFilterDraftRow {
   const kind = pickInitialOperatorForColumn(column);
+  const dateType = dateStorageOf(column.type);
   const dateSeed = defaultDateText(nowMs);
   const dateTimeSeed = defaultDateTimeText(nowMs);
   const textValue =
-    column.type === 'date'
+    dateType === 'date'
       ? dateSeed
-      : column.type === 'datetime' || column.type === 'recurrence'
+      : dateType === 'datetime' || column.type === 'recurrence'
         ? dateTimeSeed
         : '';
   return {
@@ -118,8 +120,8 @@ export function createFilterDraftForColumn(
     fieldId: column.id,
     kind,
     textValue,
-    minText: column.type === 'date' ? dateSeed : column.type === 'datetime' ? dateTimeSeed : '',
-    maxText: column.type === 'date' ? dateSeed : column.type === 'datetime' ? dateTimeSeed : '',
+    minText: dateType === 'date' ? dateSeed : dateType === 'datetime' ? dateTimeSeed : '',
+    maxText: dateType === 'date' ? dateSeed : dateType === 'datetime' ? dateTimeSeed : '',
     boolValue: true,
     optionIds: firstValidOptionId(column),
     targetKind: 'record',
@@ -140,15 +142,16 @@ export function relativeDateConditionToFilterDraft(
   draftId: string,
   nowMs = Date.now()
 ): GridFilterDraftRow {
+  const dateType = dateStorageOf(column?.type);
   const dateSeed = defaultDateText(nowMs);
   const dateTimeSeed = defaultDateTimeText(nowMs);
   return {
     id: draftId,
     fieldId: condition.fieldId,
     kind: toRelativeDateOperator(condition.period),
-    textValue: column?.type === 'datetime' ? dateTimeSeed : dateSeed,
-    minText: column?.type === 'datetime' ? dateTimeSeed : dateSeed,
-    maxText: column?.type === 'datetime' ? dateTimeSeed : dateSeed,
+    textValue: dateType === 'datetime' ? dateTimeSeed : dateSeed,
+    minText: dateType === 'datetime' ? dateTimeSeed : dateSeed,
+    maxText: dateType === 'datetime' ? dateTimeSeed : dateSeed,
     boolValue: true,
     optionIds: firstValidOptionId(column),
     targetKind: 'record',
@@ -169,6 +172,7 @@ export function conditionToFilterDraft(
   draftId: string,
   nowMs = Date.now()
 ): GridFilterDraftRow {
+  const dateType = dateStorageOf(column?.type);
   const dateSeed = defaultDateText(nowMs);
   const dateTimeSeed = defaultDateTimeText(nowMs);
   const base: GridFilterDraftRow = {
@@ -176,8 +180,8 @@ export function conditionToFilterDraft(
     fieldId: condition.fieldId,
     kind: condition.kind,
     textValue: '',
-    minText: column?.type === 'date' ? dateSeed : column?.type === 'datetime' ? dateTimeSeed : '',
-    maxText: column?.type === 'date' ? dateSeed : column?.type === 'datetime' ? dateTimeSeed : '',
+    minText: dateType === 'date' ? dateSeed : dateType === 'datetime' ? dateTimeSeed : '',
+    maxText: dateType === 'date' ? dateSeed : dateType === 'datetime' ? dateTimeSeed : '',
     boolValue: true,
     optionIds: firstValidOptionId(column),
     targetKind: 'record',
@@ -206,7 +210,7 @@ export function conditionToFilterDraft(
       ) {
         return { ...base, optionIds: [condition.value] };
       }
-      if (column?.type === 'datetime' && typeof condition.value === 'string') {
+      if (dateType === 'datetime' && typeof condition.value === 'string') {
         return { ...base, textValue: formatDateTimeDisplay(condition.value) };
       }
       return { ...base, textValue: conditionValueText(column, condition.value) };
@@ -219,7 +223,7 @@ export function conditionToFilterDraft(
           textValue: formatDateTimeDisplay(formatLocalIsoInstant(new Date(condition.value))),
         };
       }
-      if (column?.type === 'datetime' && typeof condition.value === 'string') {
+      if (dateType === 'datetime' && typeof condition.value === 'string') {
         return { ...base, textValue: formatDateTimeDisplay(condition.value) };
       }
       return { ...base, textValue: conditionValueText(column, condition.value) };
@@ -230,11 +234,11 @@ export function conditionToFilterDraft(
       return {
         ...base,
         minText:
-          column?.type === 'datetime' && typeof condition.min === 'string'
+          dateType === 'datetime' && typeof condition.min === 'string'
             ? formatDateTimeDisplay(condition.min)
             : conditionValueText(column, condition.min),
         maxText:
-          column?.type === 'datetime' && typeof condition.max === 'string'
+          dateType === 'datetime' && typeof condition.max === 'string'
             ? formatDateTimeDisplay(condition.max)
             : conditionValueText(column, condition.max),
       };
@@ -294,9 +298,9 @@ export function switchFilterDraftOperator(
   if (nextKind === 'between') {
     const fallback =
       draft.textValue.trim() ||
-      (column.type === 'date'
+      (dateStorageOf(column.type) === 'date'
         ? defaultDateText(nowMs)
-        : column.type === 'datetime'
+        : dateStorageOf(column.type) === 'datetime'
           ? defaultDateTimeText(nowMs)
           : '');
     return {

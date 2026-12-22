@@ -24,6 +24,7 @@ import {
   type GridOptionCategory,
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
+import { systemColumnHintKey } from '../functions/systemColumns';
 import { columnFormatOf, isDisplaySettingsColumnType } from '../functions/columnFormat';
 import { resolveOptionColorTokens } from '../functions/cellValueParsing';
 import {
@@ -198,6 +199,7 @@ const insertHintText = computed(() => {
 });
 
 const typeGroups = computed(() => listColumnTypeGroups(props.translate));
+const systemHintKey = computed(() => systemColumnHintKey(type.value));
 
 const displayError = computed(() => localError.value ?? (props.error || null));
 const canSubmit = computed(() => Boolean(name.value.trim()) && !props.busy);
@@ -517,6 +519,10 @@ defineExpose({
     data-new-col-file-hint="true"
   >
     {{ tGrid('base.grid.column.fileOrImageHint') }}
+  </p>
+
+  <p v-if="systemHintKey" class="base-grid__new-col-hint" data-new-col-system-hint="true">
+    {{ tGrid(systemHintKey) }}
   </p>
 
   <BaseGridDisplayTypeSettings

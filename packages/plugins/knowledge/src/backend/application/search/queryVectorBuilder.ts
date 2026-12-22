@@ -16,6 +16,7 @@ import { KnowledgeSearchEmbeddingError } from './knowledgeSearchEmbeddingError';
 import { KnowledgeBaseNotFoundError } from '../../definitions/knowledgeBaseErrors';
 
 import type { MetadataRepository } from '../../infrastructure/metadataRepository';
+import { KNOWLEDGE_EMBEDDING_PURPOSES } from '../../definitions/modelCallPurposes';
 
 export class QueryVectorBuilder {
   private readonly metadataRepository: MetadataRepository;
@@ -62,6 +63,7 @@ export class QueryVectorBuilder {
     const embeddingModelId = args.requestedEmbeddingModelId || identity.modelId;
     const result = await this.embedding
       .embed({
+        purpose: KNOWLEDGE_EMBEDDING_PURPOSES.query,
         modelId: embeddingModelId,
         values: [query],
         expectedSpaceId: identity.spaceId,

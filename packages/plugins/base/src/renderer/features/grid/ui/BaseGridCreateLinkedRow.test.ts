@@ -7,7 +7,7 @@ import type {
   BaseRowWindowSource,
   BaseWindowRow,
 } from '@plugin/base/shared';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
 import type {
   BaseGridColumn,
@@ -310,6 +310,14 @@ function createRelationGridHarness(options?: {
     },
   };
 }
+
+// 方向键和筛选会把高亮项滚到可见，jsdom 不实现滚动。
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+});
+afterAll(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+});
 
 describe('BaseGrid relation createLinkedRow', () => {
   const cleanups: Array<() => void> = [];

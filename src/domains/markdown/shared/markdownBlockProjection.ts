@@ -4,15 +4,13 @@
  */
 
 import { generateRefMapWithCollisionCheck } from 'src/shared/utils/refIdGenerator';
-import type { MarkdownAnnotation } from '@app/schemas';
 import {
-  appendAnnotationComments,
-  readRootBlockAnnotations,
   serializeRootBlockToMarkdown,
   type MarkdownInlineNodeProjector,
   type MarkdownInlineTextProjector,
 } from '../features/normalization/markdownJsonSerializer';
 import { isRecord } from '@linnya/foundation';
+import { MarkdownAnnotationsSchema, type MarkdownAnnotation } from '@app/schemas';
 import { createMarkdownListLayout, markdownListItem, type MarkdownListLayout } from './functions/markdownListLayout';
 
 export function isValidDocumentBlockId(value: unknown): value is string {
@@ -25,11 +23,11 @@ export interface FlattenedMarkdownBlock {
   readonly ref: string;
   readonly text: string;
   readonly html?: true;
-  /** 已经写在 `text` 末尾的批注。正文要换成待确认的文字时，靠它把批注接回去。 */
-  readonly annotations?: readonly MarkdownAnnotation[];
   readonly listItem?: MarkdownListLayout;
   /** 仅列表项携带；旧 JSON 无属性时按既有松散投影，不猜测原始空行。 */
   readonly listSeparatorBefore?: 'tight' | 'loose';
+  /** 该块上已接纳的批注，没有时省略。是否写进 text 仍由投影的 includeAnnotations 决定。 */
+  readonly annotations?: readonly MarkdownAnnotation[];
 }
 
 interface ProseMirrorNode {
@@ -87,15 +85,14 @@ export function flattenMarkdownDocumentBlocks(
     const child = asNode(getContent(node)[0]);
     const spacing = getAttrs(child).separatorBefore;
     const listItem = child?.type === 'listItemBlock' ? lists.next(markdownListItem(getAttrs(child))) : undefined;
-    const annotations = options.includeAnnotations === false ? [] : readRootBlockAnnotations(node);
-    const body = serializeRootBlockToMarkdown(node, { ...options, includeAnnotations: false, listLayout: listItem });
-    const text = appendAnnotationComments(body, annotations, listItem);
+    const text = serializeRootBlockToMarkdown(node, { ...options, listLayout: listItem });
+    const annotations = MarkdownAnnotationsSchema.parse(getAttrs(node).annotations ?? []);
     // 空占位块没有可见正文，不应打断父项与后面的子项。
     if (!listItem && text) lists.reset();
     tempBlocks.push({
       ...(listItem ? { listItem, listSeparatorBefore: spacing === 'tight' ? 'tight' : 'loose' } : {}),
-      ...(annotations.length ? { annotations } : {}),
       ...(child?.type === 'htmlBlock' ? { html: true as const } : {}),
+      ...(annotations.length > 0 ? { annotations } : {}),
       index,
       blockId,
       text,

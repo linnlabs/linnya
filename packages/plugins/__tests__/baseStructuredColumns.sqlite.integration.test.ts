@@ -32,6 +32,11 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     .spyOn(push, 'broadcastRendererPluginMessage')
     .mockImplementation(() => {});
   onTestFinished(() => notifications.mockRestore());
+  const directory = await import('@plugin/backend/projectReadRuntime');
+  const agents = vi
+    .spyOn(directory, 'listProjectAgents')
+    .mockReturnValue([{ id: 'default', displayName: '采购助理', assignable: true }]);
+  onTestFinished(() => agents.mockRestore());
   const p = await baseWorkspace();
   const { db, projectId, context } = p;
   try {
@@ -253,7 +258,7 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     expect(before.cells[cycle]).toMatchObject({ nextAt: expect.any(Number) });
     expect(before.presentation).toMatchObject({
       [image]: { text: `${asset}（选定）`, sortKey: null },
-      [owner]: { text: 'Agent default', sortKey: 'agent:default' },
+      [owner]: { text: '采购助理', sortKey: 'agent:default' },
       [cycle]: { text: expect.stringContaining('每天 09:00（下次'), sortKey: expect.any(Number) },
     });
     expect(before.cells[image]).toEqual(attachment);
@@ -338,7 +343,8 @@ it('projects project-scoped references, assets, actors and computed recurrence f
       { kind: 'document', id: dest, inTrash: true },
     ]);
     expect(after.presentation?.[link].text).toBe(
-      `记录 ${to}（已移入回收站）、文档 ${dest}（已移入回收站）`
+      // 整张表进了回收站，里面的记录读不到标题，只剩身份；文档名仍在。
+      `记录 ${to}（已移入回收站）、备选.base（已移入回收站）`
     );
     // 永久清除原表时布局随节点级联删除，副本的标签成员与列布局仍可读取。
     context.workspaceService.deleteNode(table);
@@ -487,7 +493,29 @@ it('reads the current project directory on each assignment without changing stor
     cells: { [field]: { value } },
   });
   assert(row.kind === 'written');
+  // 格子只存 ID：表格、命令行和文档预览显示当前名字，改名后下次读取就换，预览缓存也要跟着失效。
+  const shown = async () => {
+    const page = await createBaseRows()(p.db, p.projectId).source.readWindow({
+      containerId: p.tableId,
+      sorts: [],
+      columnIds: [field],
+      window: { kind: 'range', start: 0, limit: 1 },
+    });
+    const small = readSmallTable(p.hookDb, p.tableId, openBaseRecords);
+    expect(small.rows).toEqual([[page.rows[0].presentation?.[field]?.text]]);
+    return { text: small.rows[0][0], revisionKey: small.revisionKey };
+  };
+  const named = await shown();
+  expect(named.text).toBe('作者');
+  list.mockReturnValue([{ id: 'default', displayName: '责任编辑', assignable: true }]);
+  const renamed = await shown();
+  expect(renamed.text).toBe('责任编辑');
+  expect(renamed.revisionKey).not.toBe(named.revisionKey);
+  // 目录在名称和说明都空着时拿 ID 顶替；它和已移除的 Agent 一样没有名字，不能把 ID 当名字给人看。
+  list.mockReturnValue([{ id: 'default', displayName: 'default', assignable: true }]);
+  expect((await shown()).text).toBe('未知 Agent');
   list.mockReturnValue([]);
+  expect((await shown()).text).toBe('未知 Agent');
   expect(await candidates()).toEqual({ success: true, data: [] });
   expect(list).toHaveBeenLastCalledWith(p.projectId);
   expect(records.read(row.receipt.id)?.values[field]).toEqual(value);

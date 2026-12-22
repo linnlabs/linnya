@@ -4,10 +4,10 @@ import {
   EmptyResponseBodyError,
   InvalidResponseDataError,
   JSONParseError,
-  StreamProviderError,
   TypeValidationError,
   UnsupportedFunctionalityError,
-} from 'ai';
+} from '@ai-sdk/provider';
+import { AiSdkErrorMarker } from './aiSdkErrorMarker';
 
 import type {
   AiSdkFailureErrorShape,
@@ -38,7 +38,7 @@ function readSafeErrorShape(error: unknown): AiSdkFailureErrorShape {
     return 'unsupported_functionality_error';
   }
   if (error instanceof TypeError) return 'transport_type_error';
-  if (StreamProviderError.isInstance(error)) return 'stream_provider_error';
+  if (AiSdkErrorMarker.isStreamProviderError(error)) return 'stream_provider_error';
   if (AISDKError.isInstance(error)) return 'ai_sdk_error';
   if (typeof error === 'object' && error !== null && !(error instanceof Error)) {
     return 'decoded_provider_error';
@@ -48,7 +48,7 @@ function readSafeErrorShape(error: unknown): AiSdkFailureErrorShape {
 }
 
 function readSdkDetails(error: unknown): AiSdkFailureSdkDetails | undefined {
-  if (StreamProviderError.isInstance(error)) {
+  if (AiSdkErrorMarker.isStreamProviderError(error)) {
     return { sdk_retryable: error.isRetryable };
   }
   if (APICallError.isInstance(error)) {

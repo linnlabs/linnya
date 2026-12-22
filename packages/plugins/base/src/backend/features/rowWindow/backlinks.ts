@@ -6,7 +6,7 @@ import type { BaseRecordAccess } from '../../adapters/baseHost';
 import type { BaseColumn, BaseLayout } from '../baseDocument/layout';
 import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { createCellText } from './cellText';
-import { recordTitle, titleField } from './relationTitles';
+import { recordTitle, titleField, untitledRecordName } from './relationTitles';
 
 interface SourceTable {
   readonly name: string;
@@ -45,7 +45,7 @@ export function readBaseBacklinks(
   const targetChangedAt = rowId === undefined ? undefined : records.readValuesChangedAt([rowId]).get(rowId);
   const sourceChangedAt =
     targetChangedAt === undefined ? new Map<string, number>() : records.readValuesChangedAt(links.map(link => link.id));
-  const cells = createCellText(db, projectId, access);
+  const cells = createCellText(db, access);
   const tables = new Map<string, SourceTable | null>();
   function tableOf(containerId: string) {
     if (!tables.has(containerId)) {
@@ -101,7 +101,7 @@ export function readBaseBacklinks(
         containerId: row.containerId,
         rowId: row.id,
         tableName: source.name,
-        rowTitle: recordTitle(row, source.titleId) ?? '未命名记录',
+        rowTitle: recordTitle(row, source.titleId) ?? untitledRecordName,
         ...(side ? { side } : {}),
         staleSince:
           targetChangedAt !== undefined &&

@@ -21,6 +21,7 @@ import {
   publishRootBlockNodeViewUnmounted,
 } from '../../features/RenderVirtualization/state/nodeViewLifecycle';
 import {
+  ROOT_BLOCK_CONTENT_SHELL_CLASS,
   applyRootBlockContentAttributes,
   applyRootBlockSurfaceColorStyle,
 } from '../../shared/rootBlockDomContract';
@@ -101,7 +102,7 @@ function publishUnmounted(shell, node, owner) {
 export function createRootBlockShellView(node, options) {
   const lifecycleOwner = options.lifecycleOwner;
   const dom = document.createElement('div');
-  dom.className = 'root-block-outer';
+  dom.className = ROOT_BLOCK_CONTENT_SHELL_CLASS;
 
   const revisionHeaderEl = document.createElement('div');
   revisionHeaderEl.className = 'root-block-revision-header';

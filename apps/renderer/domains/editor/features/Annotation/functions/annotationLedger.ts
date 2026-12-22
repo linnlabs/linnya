@@ -57,7 +57,7 @@ export function updateAnnotationLedger(
 }
 
 /**
- * 同一份文档重装正文后接着用原来的账本：剪走还没粘贴的、随段落没了的那几条，新正文里读不出来。
+ * 同一份文档在别处更新后接着用原来的账本：剪走还没粘贴的、随段落没了的那几条，新正文里读不出来。
  * 段落还在、批注没了的，是别处删掉的，记成已删除。
  */
 export function carryAnnotationLedger(previous: AnnotationLedger, doc: ProseMirrorNode): AnnotationLedger {

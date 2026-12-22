@@ -1,4 +1,5 @@
 import type { TableCellWriteEditor } from '../../../blocks/TableBlock/ai/tableCellWriter.js';
+import type { TableAiUndoStep } from '../../../blocks/TableBlock/ai/tableAiUndoStep';
 
 export type TableFillWriteMode = 'replace' | 'append';
 
@@ -37,6 +38,8 @@ export interface BeginTableFillWriteSessionInput {
     rootBlockId: string;
   };
   units: readonly TableFillWriteUnitTarget[];
+  /** 本次填写的输出列是自动新增的：加列那一步撤销记录，首次写入并进去。 */
+  insertedColumnUndoStep?: TableAiUndoStep;
   signal?: AbortSignal;
 }
 

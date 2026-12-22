@@ -27,6 +27,7 @@ export interface DevelopmentDataPaths {
   readonly developmentRoot: string;
   readonly dataRoot: string;
   readonly stateFile: string;
+  readonly mainDatabaseFile: string;
   readonly retiredRoot: string;
 }
 

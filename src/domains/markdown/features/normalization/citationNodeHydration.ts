@@ -3,6 +3,7 @@
  * token 识别严格复用 Citation domain 的 canonical parser，避免 Markdown domain 自建正则协议。
  */
 import type { CitationSourceType } from '@app/schemas';
+import { isRecord } from '@linnya/foundation';
 import { normalizeCitationWebUrl, parseMarkdownCitationTokens } from '../../../citation';
 import { validateMarkdownDocJson } from './schemaLite';
 import type { MarkdownDocJson, ProseMirrorJsonNode } from './types';
@@ -23,6 +24,34 @@ export interface CitationNodeHydrationData {
 export interface CitationLinkHydrationData {
   readonly ref: string;
   readonly data: CitationNodeHydrationData;
+}
+
+/** 引用来源快照的唯一准入判断：Pending 接受与带引用建文档共用。 */
+export function isCitationNodeHydrationData(value: unknown): value is CitationNodeHydrationData {
+  if (!isRecord(value)) return false;
+  if (typeof value.title !== 'string') return false;
+  if (typeof value.snippet !== 'string') return false;
+  if (value.docId !== undefined && typeof value.docId !== 'string') return false;
+  if (value.blockId !== undefined && typeof value.blockId !== 'string') return false;
+  if (value.kbId !== undefined && typeof value.kbId !== 'string') return false;
+  if (
+    value.sourceType !== undefined &&
+    value.sourceType !== 'knowledge_base' &&
+    value.sourceType !== 'web' &&
+    value.sourceType !== 'manual'
+  ) {
+    return false;
+  }
+  if (value.url !== undefined && typeof value.url !== 'string') return false;
+  if (value.date !== undefined && typeof value.date !== 'string') return false;
+  if (value.containerTitle !== undefined && typeof value.containerTitle !== 'string') return false;
+  if (
+    value.authors !== undefined &&
+    (!Array.isArray(value.authors) || value.authors.some(author => typeof author !== 'string'))
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function generateCitationId(): string {

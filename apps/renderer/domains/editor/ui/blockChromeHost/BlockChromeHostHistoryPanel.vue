@@ -147,8 +147,8 @@ const showDeleteVersionDialog = ref(false)
 
 const currentDocumentNodeId = computed(() => fileStore.currentFilePath || '')
 const currentBlockId = computed(() => props.blockId)
-const historyUiState = computed(() => blockHistoryStore.getUiState(props.blockId))
-const versions = computed(() => blockHistoryStore.getVersions(props.blockId))
+const historyUiState = computed(() => blockHistoryStore.getUiState(currentDocumentNodeId.value, props.blockId))
+const versions = computed(() => blockHistoryStore.getVersions(currentDocumentNodeId.value, props.blockId))
 
 function readCurrentRootBlockNode(): ProseMirrorNode | null {
   const pos = props.getRootBlockPos()
@@ -184,7 +184,7 @@ const historyState = computed(() => {
   )
 
   return {
-    isInHistoryMode: blockHistoryStore.isInHistoryMode(props.blockId),
+    isInHistoryMode: blockHistoryStore.isInHistoryMode(currentDocumentNodeId.value, props.blockId),
     selectedVersion,
     currentVersionLabel: readCurrentBlockHistoryVersionLabel(
       currentContentJson.value,
@@ -233,7 +233,7 @@ watch(
 )
 
 function handleExitHistoryMode(): void {
-  blockHistoryStore.exitHistoryMode(props.blockId)
+  blockHistoryStore.exitHistoryMode(currentDocumentNodeId.value, props.blockId)
 }
 
 function handleVersionSelect(_versionId: string): void {

@@ -3,8 +3,8 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   assertEditedValueCanRevert, assertNewSemanticName, assertNotBuiltinFieldName, cleanNewSemanticPropertyName,
   cleanSemanticName, editSemanticOptions, findAvailableSemanticPropertyName, keepExistingOptions,
-  scheduleSemanticValue, validateRoleBindings, validateRelationTag, normalizeSemanticValue, planSemanticTypeChange, requireSupportedFieldStorage, SemanticLayerError, translateSchemaChangeValue,
-  type SemanticCreator, type SemanticNumberToText, type SemanticPropertyDefinition, type SemanticValue, type SemanticValueType,
+  scheduleSemanticValue, validateGeneratedField, validateRoleBindings, validateRelationTag, normalizeSemanticValue, planSemanticTypeChange, requireSupportedFieldStorage, SemanticLayerError, translateSchemaChangeValue,
+  type SemanticCreator, type SemanticGeneratedKind, type SemanticNumberToText, type SemanticPropertyDefinition, type SemanticValue, type SemanticValueType,
 } from '@app/schemas/semantic-field-values';
 import type { SemanticFieldPort } from '../semanticFields.ts';
 import type { SemanticRecord, SemanticRecordValue } from '../semanticRecords.ts';
@@ -17,7 +17,8 @@ interface Batch {
   before: FieldState; after: FieldState; cells: readonly CellChange[];
 }
 interface Rows {
-  initializeSequence(containerId: string, fieldId: string, last: number): void;
+  /** 登记系统列并给已有的行补值；编号按 order 排。 */
+  initializeGenerated(containerId: string, fieldId: string, kind: SemanticGeneratedKind, order: 'created' | 'position'): void;
   changed(cells: readonly CellChange[]): void;
   read(): Iterable<SemanticRecord>;
   visible(row: SemanticRecord): boolean;
@@ -132,17 +133,11 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], owne
         const valueType = requireSupportedFieldStorage(input.valueType);
         validateRelationTag(valueType,input.targetTagId,id => byTag.has(id));
         const container = byTag.get(tagId)?.values().next().value;
-        if (input.generated && (valueType !== 'number' || !container || !localTags.has(tagId)))
-          throw new SemanticLayerError('invalid_definition', '自动编号需要容器专属标签的数字字段');
+        validateGeneratedField(input.generated, valueType, container !== undefined && localTags.has(tagId));
         const property = { id, name, valueType, ...(input.generated ? {generated:input.generated} : {}), createdBy:creator,...(input.targetTagId ? {targetTagId:input.targetTagId} : {}), ownerPluginId: null, createdAt: Date.now(),
           options: editSemanticOptions(valueType, [], input.options ?? [], randomUUID) };
         fields.set(id, { tagId, property, deleted: false });
-        if (input.generated && container) {
-          const existing = [...rows.read()].filter(row => row.containerId === container);
-          const cells = existing.map((row,index) => ({ id:row.id, before:undefined, after:index+1 }));
-          rows.apply(id,cells);
-          rows.initializeSequence(container,id,cells.length);
-        }
+        if (input.generated && container) rows.initializeGenerated(container,id,input.generated,'created');
         revision++;
         for (const option of property.options) optionCreators.set(JSON.stringify([id,option.id]),creator);
         rows.changed([]);
@@ -270,12 +265,12 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], owne
   function textFields(container: string) {
     return [...byTag].flatMap(([id,containers]) => containers.has(container) ? port(id).list().filter(f => f.valueType === 'text' || f.valueType === 'url').map(f => f.id) : []);
   }
-  function markSequence(id: string) {
+  function markGenerated(id: string, kind: SemanticGeneratedKind) {
     const entry = fields.get(id);
-    if (!entry) throw new Error('复制的编号字段不存在');
-    fields.set(id,{...entry,property:{...entry.property,generated:'sequence'}});
+    if (!entry) throw new Error('复制的系统列不存在');
+    fields.set(id,{...entry,property:{...entry.property,generated:kind}});
   }
-  return { port, markSequence, assertName, copyTag, textFields, property: (id: string) => { const entry = fields.get(id); return entry && !entry.deleted ? entry.property : undefined; }, revision: () => revision, available,
+  return { port, markGenerated, assertName, copyTag, textFields, property: (id: string) => { const entry = fields.get(id); return entry && !entry.deleted ? entry.property : undefined; }, revision: () => revision, available,
     targetTag: (id: string) => fields.get(id)?.property.targetTagId,
     hasTag: (id: string,container: string) => byTag.get(id)?.has(container) === true || Array.from(copiedLayoutTags).some(([local,layout]) => layout === id && byTag.get(local)?.has(container)),
     normalize(id: string, value: SemanticRecordValue | null) {

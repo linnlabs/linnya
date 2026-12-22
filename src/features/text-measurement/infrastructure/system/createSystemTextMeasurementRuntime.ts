@@ -1,14 +1,10 @@
 import { Logger } from '../../../../shared/logger.js';
 import { defaultTextMeasureService, HeuristicMeasureAdapter } from '@linnya/text-measurement-core';
 import type {
-  FontFileLocator,
   TextMeasureClusterAdvanceProvider,
 } from '../../definitions/types.js';
-import {
-  collectRequiredGlyphCodePoints,
-  resolveFont,
-} from '../../../font-resolution/index.js';
 import { HarfBuzzClusterAdvanceProvider } from './HarfBuzzClusterAdvanceProvider.js';
+import { createFontFileLocator } from './createFontFileLocator.js';
 import { ensureHarfBuzzModule } from './harfbuzzModule.js';
 
 const logger = new Logger('SystemTextMeasurementRuntime');
@@ -78,26 +74,4 @@ async function createSystemHarfBuzzClusterAdvanceProvider(
   return new HarfBuzzClusterAdvanceProvider({
     fontFileLocator: createFontFileLocator(),
   });
-}
-
-function createFontFileLocator(): FontFileLocator {
-  return {
-    locate: (request) => {
-      const resolved = resolveFont({
-        family: request.family,
-        bold: request.bold,
-        italic: request.italic,
-        script: request.script,
-        requiredCodePoints: collectRequiredGlyphCodePoints(request.text),
-      });
-      if (!resolved.catalogReady || resolved.resolved == null) {
-        return undefined;
-      }
-      return {
-        filePath: resolved.resolved.filePath,
-        faceIndex: resolved.resolved.faceIndex,
-        postscriptName: resolved.resolved.postscriptName,
-      };
-    },
-  };
 }

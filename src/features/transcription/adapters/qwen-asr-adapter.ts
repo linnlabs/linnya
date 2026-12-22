@@ -10,6 +10,7 @@
 
 import { ASRAdapter, ResolvedTranscriptionModel } from './types';
 import type { TranscriptionOutput, TranscriptionParams } from '../definitions/transcriptionPort';
+import { TranscriptionProviderError } from '../definitions/transcriptionErrors';
 import { Logger } from '@shared/logger';
 import * as path from 'path';
 import { parseQwenAsrResponse } from '../functions/parseQwenAsrResponse';
@@ -43,7 +44,10 @@ export class QwenASRAdapter implements ASRAdapter {
     filename: string,
     params: TranscriptionParams
   ): Promise<TranscriptionOutput> {
-    logger.info(`[QwenASRAdapter] 开始转录: filename=${filename}, model=${this.config.route.endpoint_model_id}`);
+    logger.info('[QwenASRAdapter] 开始转录', {
+      modelId: this.config.route.endpoint_model_id,
+      bytes: audioData.length,
+    });
 
     return this.callQwenAPI(audioData, filename, params);
   }
@@ -135,7 +139,6 @@ export class QwenASRAdapter implements ASRAdapter {
 
     // 开发环境调试用（生产环境不输出）
     if (process.env.NODE_ENV === 'development') {
-      console.log(`[QwenASR] 调用 API: ${url}`);
       console.log(`[QwenASR] 音频大小: ${(audioBuffer.length / 1024).toFixed(2)} KB`);
     }
 
@@ -154,7 +157,10 @@ export class QwenASRAdapter implements ASRAdapter {
       logger.error(
         `Qwen ASR API 请求失败: status=${response.status}, bodyBytes=${errorText.length}`
       );
-      throw new Error(`Qwen ASR API 请求失败: ${response.status} ${response.statusText}`);
+      throw new TranscriptionProviderError(
+        `Qwen ASR API 请求失败: ${response.status} ${response.statusText}`,
+        response.status
+      );
     }
 
     const responseData: unknown = await response.json();

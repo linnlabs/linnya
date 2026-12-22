@@ -66,15 +66,15 @@
               class="project-overview__type-icon"
               :class="presentation.documentType(rows[item.index]!.nodeType).iconClass"
             />
-            <button
-              type="button"
+            <LinkButton
               tabindex="-1"
+              underline="hover"
               class="project-overview__name"
               @click.stop="openRow(rows[item.index])"
               @dblclick.stop
             >
               <MiddleTruncateText :text="rows[item.index]!.title" />
-            </button>
+            </LinkButton>
           </div>
           <div
             v-for="column in visibleColumns"
@@ -95,16 +95,18 @@
               />
             </span>
             <template v-else-if="column.id === 'conversation'">
-              <button
+              <LinkButton
                 v-if="rows[item.index]!.conversationId && rows[item.index]!.conversationTitle !== null"
-                type="button"
+                underline="hover"
                 class="project-overview__conversation"
                 :aria-label="`${workspaceMessage('workspace.projectOverview.openConversation')}：${rowText.conversationTitle(rows[item.index]!)}`"
                 @click.stop="emit('open-conversation', rows[item.index]!.conversationId!)"
               >
-                <span class="project-overview__conversation-text">{{ rowText.conversationText(rows[item.index]!) }}</span>
-                <ChatIcon class="project-overview__conversation-icon" />
-              </button>
+                {{ rowText.conversationText(rows[item.index]!) }}
+                <template #trailing>
+                  <ChatIcon class="project-overview__conversation-icon" />
+                </template>
+              </LinkButton>
             </template>
             <template v-else-if="column.id === 'modified'">
               <span class="project-overview__modified-time">{{ rowText.timeText(rows[item.index]!.lastModifiedAt) }}</span>
@@ -129,7 +131,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
-import { BaseButton, MiddleTruncateText, SkeletonRows, TagChip } from '@linnya/renderer-ui';
+import { BaseButton, LinkButton, MiddleTruncateText, SkeletonRows, TagChip } from '@linnya/renderer-ui';
 import { ChatIcon } from '@linnya/renderer-ui/icons';
 import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLocalization';
 import type {

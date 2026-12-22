@@ -22,7 +22,7 @@ import {
 } from '../base/src/shared/features/gridOperations/messages';
 import { pasteCells, pasteCellChunks } from '../base/src/backend/features/gridOperations/paste';
 import { setColumnValues } from '../base/src/backend/features/gridOperations/setColumnValues';
-import { changeResult } from '../base/src/shared/features/columnManagement/messages';
+import { changeResult } from '../base/src/shared/features/columnManagement/changeResult';
 import type { BaseColumnTypeId } from '../base/src/shared/definitions/columnTypes';
 
 async function inventory() {

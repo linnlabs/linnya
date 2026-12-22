@@ -105,7 +105,7 @@ function locateAnchor(anchor: AnnotationAnchor, doc: ProseMirrorNode, root: Root
   return { ...anchor, range: found?.range ?? null, intact: found?.intact ?? false }
 }
 
-/** 打开文档或整篇重装后按存着的原文逐条找回。 */
+/** 打开文档时按存着的原文逐条找回；别处的更新是事务，走 updateAnnotationAnchors。 */
 export function createAnnotationAnchors(doc: ProseMirrorNode): AnnotationAnchors {
   const anchors = new Map<string, AnnotationAnchor>()
   doc.forEach((node, position, index) => {

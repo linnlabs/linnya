@@ -84,6 +84,7 @@ describe('ConversationResourceLinkNode', () => {
       kind: 'conversation',
       locator: 'conversation:/renders/第 1 页.png',
       file_name: '第 1 页.png',
+      image: { width: 1600, height: 900, revision: '1' },
     });
     if (target.state !== 'ready' || target.kind !== 'conversation') {
       throw new Error('测试目标不是 Conversation 文件');
@@ -108,12 +109,12 @@ describe('ConversationResourceLinkNode', () => {
   });
 
   it.each([
-    { kind: 'conversation', locator: 'conversation:/report.md' },
-    { kind: 'file', locator: 'file:///tmp/report.md' },
-  ])('$kind 文件的不同标题写法使用同一后缀展示且均可打开', async ({ kind, locator }) => {
+    { locator: 'conversation:/report.md', facts: { kind: 'conversation', image: null } },
+    { locator: 'file:///tmp/report.md', facts: { kind: 'file' } },
+  ])('$facts.kind 文件的不同标题写法使用同一后缀展示且均可打开', async ({ locator, facts }) => {
     const target = ConversationFileLinkResolutionSchema.parse({
       state: 'ready',
-      kind,
+      ...facts,
       locator,
       file_name: 'report.md',
     });

@@ -116,7 +116,6 @@ async function createStore() {
   vi.spyOn(runtimeOwner, 'getServices').mockReturnValue({
     databaseService,
     get transcriptionService(): never { throw new Error('unused'); },
-    get documentOcr(): never { throw new Error('unused'); },
   });
   const registry = createBackendRendererRequestRegistry();
   let lastList: Promise<unknown> | undefined;

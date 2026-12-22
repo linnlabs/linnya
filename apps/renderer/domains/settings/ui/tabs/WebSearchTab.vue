@@ -33,15 +33,16 @@
             ? settingsMessage('settings.webSearch.apiKey.savedPlaceholder')
             : settingsMessage('settings.webSearch.apiKey.placeholder')"
         />
-        <button
+        <LinkButton
           v-if="apiKeyUrl"
-          type="button"
           class="settings-external-link"
+          tone="accent"
+          underline="hover"
           @click="openApiKeyPage"
         >
-          <LinkIcon class="settings-external-link-icon" />
-          <span>{{ settingsMessage('settings.webSearch.apiKey.obtain') }}: {{ apiKeyDisplayUrl }}</span>
-        </button>
+          <template #icon><LinkIcon class="settings-external-link-icon" /></template>
+          {{ settingsMessage('settings.webSearch.apiKey.obtain') }}: {{ apiKeyDisplayUrl }}
+        </LinkButton>
       </SettingsRow>
     </SettingsSection>
 
@@ -81,7 +82,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue';
-import { CustomTextInput, SecretInput } from '@linnya/renderer-ui';
+import { CustomTextInput, LinkButton, SecretInput } from '@linnya/renderer-ui';
 import { LinkIcon } from '@linnya/renderer-ui/icons';
 import { openExternalUrl } from '@/shared/utils/openExternalUrl';
 import type { SettingsChoiceOption, SettingsFeedbackKind } from '../../definitions/settingsKit';

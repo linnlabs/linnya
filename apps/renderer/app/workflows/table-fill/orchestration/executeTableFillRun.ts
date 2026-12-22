@@ -1,5 +1,4 @@
 import { PromptKeys } from '@app/schemas';
-import type { SSETransportEndEvent } from '@linnlabs/linnkit/contracts';
 import type {
   ExecuteTableFillRunDependencies,
   TableFillWorkflowInput,
@@ -23,14 +22,24 @@ export async function executeTableFillRun(
   input: TableFillWorkflowInput,
   dependencies: ExecuteTableFillRunDependencies,
 ): Promise<void> {
-  const controller = new AbortController();
-  dependencies.executionState.begin(controller);
+  // 表格写入权与后台运行是两件事：用户退出时写入权立即收回，后台要按运行编号另行取消，
+  // 期间连接保持打开（编号可能还没送到）。
+  const writeAccess = new AbortController();
+  const runController = new AbortController();
+  dependencies.executionState.begin(writeAccess);
 
   const sessionId = dependencies.createSessionId();
   const successfulWriteCounts = new Map<string, number>();
   let sessionStarted = false;
   let failure: Error | null = null;
-  let streamEnd: SSETransportEndEvent | undefined;
+  let finishLocally!: () => void;
+  const locallyFinished = new Promise<void>(resolve => { finishLocally = resolve; });
+  writeAccess.signal.addEventListener('abort', () => finishLocally(), { once: true });
+  /** 流程完整性失败：本次填写到此为止，不再等后台总结。 */
+  const failIntegrity = (error: unknown): void => {
+    failure = toError(error);
+    finishLocally();
+  };
 
   try {
     const rowPlans = dependencies.buildRowPlans({
@@ -48,7 +57,7 @@ export async function executeTableFillRun(
     }
 
     const prepared = await dependencies.prepareRunCommand({
-      signal: controller.signal,
+      signal: writeAccess.signal,
     });
     if (!prepared.ok) {
       if (prepared.reason === 'cancelled') throw createAbortError();
@@ -60,22 +69,34 @@ export async function executeTableFillRun(
     });
 
     await dependencies.requestSave();
+    await dependencies.foregroundRun.settlePrevious();
+    if (writeAccess.signal.aborted) throw createAbortError();
     dependencies.writeSessions.beginSession({
       sessionId,
       editor: input.editor,
       table: rowPlans.table,
       units: batch.writeTargets,
-      signal: controller.signal,
+      insertedColumnUndoStep: input.insertedColumnUndoStep,
+      signal: writeAccess.signal,
     });
     sessionStarted = true;
 
-    await dependencies.invokeAssistant(
-      {
+    const { conversationId } = prepared.run;
+    const acceptsResults = (): boolean => (
+      !failure
+      && !writeAccess.signal.aborted
+      && !dependencies.foregroundRun.isStopping(conversationId)
+    );
+
+    const run = dependencies.foregroundRun.invoke({
+      conversationId,
+      controller: runController,
+      params: {
         userMessage: { text: input.prompt },
         projectId: prepared.run.projectId,
         options: {
           promptKey: PromptKeys.SYSTEM_BATCH_SUMMARIZER,
-          conversationId: prepared.run.conversationId,
+          conversationId,
           messageId: prepared.run.messageId,
           projectMetadata: prepared.run.projectMetadata,
           activity: { runId: prepared.run.runId, feature: 'table_fill' },
@@ -94,11 +115,12 @@ export async function executeTableFillRun(
           },
         },
       },
-      {
+      callbacks: {
         onUserInputCommitted: (event) => {
           userInputAdmission.accept(event);
         },
         onSubRunTrace: async (event) => {
+          if (!acceptsResults()) return;
           try {
             const command = readTableFillWriteCommand({
               event,
@@ -112,12 +134,12 @@ export async function executeTableFillRun(
               (successfulWriteCounts.get(command.unitId) ?? 0) + 1,
             );
           } catch (error) {
-            failure = toError(error);
-            throw failure;
+            // 在途写入被用户退出打断属于取消，不是写入失败。
+            if (!writeAccess.signal.aborted) failIntegrity(error);
           }
         },
         onToolOutput: (event) => {
-          if (!('status' in event)) return;
+          if (!('status' in event) || !acceptsResults()) return;
           try {
             assertCompletedBatchUnitsWereWritten({
               event,
@@ -125,32 +147,27 @@ export async function executeTableFillRun(
               successfulWriteCounts,
             });
           } catch (error) {
-            failure = toError(error);
-            throw failure;
+            failIntegrity(error);
           }
         },
-        onError: (error) => {
-          if (error.name !== 'AbortError' && !failure) failure = error;
-        },
-        onTransportEnd: (event) => {
-          streamEnd = event;
-        },
       },
-      controller.signal,
-    );
+    });
 
-    if (controller.signal.aborted) throw createAbortError();
+    // 用户退出或本地写入失败后不等后台收口：表格和输入框立即可用，后台的停止与断线提示归 interactive-run。
+    const endedBy = await Promise.race([
+      run.then(() => 'run' as const),
+      locallyFinished.then(() => 'local' as const),
+    ]);
+    if (endedBy === 'local') dependencies.foregroundRun.cancel(conversationId, runController);
+    if (writeAccess.signal.aborted) throw createAbortError();
     if (failure) throw failure;
     if (!userInputAdmission.committedMessage) {
       throw new Error('Table fill completed without a durable user input commit');
     }
-    if (streamEnd?.reason && streamEnd.reason !== 'complete') {
-      throw new Error(streamEnd.reason_message || `Table fill ended with ${streamEnd.reason}`);
-    }
   } catch (error) {
     failure = toError(error);
   } finally {
-    const cancelled = controller.signal.aborted || failure?.name === 'AbortError';
+    const cancelled = writeAccess.signal.aborted || failure?.name === 'AbortError';
     if (sessionStarted) {
       if (cancelled) {
         try {
@@ -174,8 +191,7 @@ export async function executeTableFillRun(
     }
 
     dependencies.executionState.settle({
-      controller,
-      completedSuccessfully: !failure && !cancelled,
+      controller: writeAccess,
       errorMessage: failure && !cancelled
         ? dependencies.resolveProcessingFailureMessage()
         : null,

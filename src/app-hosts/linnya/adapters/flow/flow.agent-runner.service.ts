@@ -258,6 +258,7 @@ export class AgentRunnerService {
       conversationId,
       turnId,
       options,
+      signal,
       ...(userMessageId ? { userMessageId } : {}),
     });
     const steers = this.runtime.pendingUserInputs?.portFor(runHandle.runId);

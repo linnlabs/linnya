@@ -1,4 +1,8 @@
-import { SubagentPresentationArgsSchema, SubagentResultSchema } from '@app/schemas';
+import {
+  SubagentPresentationArgsSchema,
+  SubagentResultSchema,
+  TOOL_RUN_CANCELLED_ERROR_CODE,
+} from '@app/schemas';
 
 import {
   resolveToolExecutionActivity,
@@ -23,7 +27,9 @@ export function projectSubrunDetailFooterPresentation(params: {
     return { status: resolveToolExecutionActivity('loading', params.activity).state };
   }
   if (parentMessage.metadata.status === 'error') {
-    return { status: 'failed' };
+    return {
+      status: parentMessage.metadata.error_code === TOOL_RUN_CANCELLED_ERROR_CODE ? 'cancelled' : 'failed',
+    };
   }
 
   const result = SubagentResultSchema.parse({

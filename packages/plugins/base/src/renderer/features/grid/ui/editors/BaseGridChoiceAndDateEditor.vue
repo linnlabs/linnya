@@ -36,6 +36,7 @@ import {
   hasMatchingOptionName,
   pickNextOptionColor,
 } from '../../functions/gridColumnMenu';
+import { useOptionHighlight } from '../../orchestration/useOptionHighlight';
 import { groupStatusOptions, statusIconKind } from '../../functions/statusOptionGroups';
 import BaseStatusIcon from '../BaseStatusIcon.vue';
 
@@ -69,7 +70,7 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 
 const searchInputRef = ref<{ focus: () => void } | null>(null);
 const dateInputRef = ref<{ focus: () => void } | null>(null);
-const highlightedIndex = ref(0);
+const { highlightedIndex, optionListRef, moveHighlight, resetHighlight } = useOptionHighlight();
 
 const isChoiceMode = computed(
   () =>
@@ -162,6 +163,8 @@ watch([flatOrderedOptions, creatableOptionName], ([nextOptions, creatable]) => {
   }
 });
 
+watch(() => props.session.filterQuery, resetHighlight);
+
 // ---------- 日期与日期时间草稿与共享控件同步 ----------
 const currentCalendarDate = computed<Date | null>(() => {
   if (props.session.columnType === 'date') {
@@ -220,14 +223,12 @@ function onChoiceKeydown(event: KeyboardEvent): void {
   const total = totalNavigableCount.value;
   if (event.key === 'ArrowDown') {
     event.preventDefault();
-    if (total > 0) highlightedIndex.value = (highlightedIndex.value + 1) % total;
+    moveHighlight(1, total);
     return;
   }
   if (event.key === 'ArrowUp') {
     event.preventDefault();
-    if (total > 0) {
-      highlightedIndex.value = (highlightedIndex.value - 1 + total) % total;
-    }
+    moveHighlight(-1, total);
     return;
   }
   if (event.key === 'Enter') {
@@ -370,6 +371,7 @@ onMounted(() => {
 
     <div
       v-else
+      ref="optionListRef"
       class="base-grid__choice-scroll"
       role="listbox"
       :aria-multiselectable="session.columnType === 'multi_select' ? 'true' : undefined"
@@ -392,7 +394,7 @@ onMounted(() => {
             }"
             :aria-selected="isOptionSelected(entry.option.id) ? 'true' : 'false'"
             :data-option-id="entry.option.id"
-            @mouseenter="highlightedIndex = entry.flatIndex"
+            @mousemove="highlightedIndex = entry.flatIndex"
             @mousedown.prevent
             @click="selectOption(entry.option)"
           >
@@ -445,7 +447,7 @@ onMounted(() => {
             :disabled="isBusy"
             aria-selected="false"
             data-choice-create-option="true"
-            @mouseenter="highlightedIndex = flatOrderedOptions.length"
+            @mousemove="highlightedIndex = flatOrderedOptions.length"
             @mousedown.prevent
             @click="triggerCreateOption"
           >

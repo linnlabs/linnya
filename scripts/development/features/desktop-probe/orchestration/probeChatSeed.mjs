@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { startDeterministicOpenAiChatServer } from '../../../../e2e/shell-tool/harness/deterministicOpenAiChatServer.mjs';
+import { customModelExpression } from '../functions/customModelExpression.mjs';
 import { evaluate, waitFor } from '../infrastructure/cdpClient.mjs';
 import { performAction } from './probeActions.mjs';
 import { openWorkspaceObject } from './probeOpen.mjs';
@@ -23,13 +24,7 @@ export async function registerChatModel(cdp, server, key, update = false) {
     ...provider, endpoint_model_id: key, display_name: key,
     context_window_tokens: 64000, max_output_tokens: 8192, supports_image_input: true,
   };
-  await evaluate(cdp, `(async () => {
-    const { port, token } = await window.electronAPI.invoke('api:get-port');
-    const response = await fetch('http://127.0.0.1:' + port + '/api/v1/custom-api-onboarding/${update ? 'providers' : 'models'}', {
-      method: '${update ? 'PUT' : 'POST'}', headers: { 'content-type': 'application/json', 'x-api-token': token }, body: ${JSON.stringify(JSON.stringify(model))},
-    });
-    if (!response.ok) throw new Error('注册合成模型失败 ' + response.status);
-  })()`);
+  await evaluate(cdp, customModelExpression(model, { update }));
 }
 
 const rich = '### 潮位记录\n\n站点 | 水位\n---|---\n北岸 | 3\n南岸 | 5\n\n```js\nconst levels = [3, 5]\n```\n\n$$\n\\frac{3+5}{2}=4\n$$\n\n[打开手册](workspace:/潮位手册.md)\n\n读数来源';

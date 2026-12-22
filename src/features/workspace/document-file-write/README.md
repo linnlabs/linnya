@@ -42,7 +42,7 @@ provider 不存在或禁用时由本 feature 返回 `WORKSPACE_DOCUMENT_WRITE_PR
 
 文档 provider 可以通过 `locateAttachedText` 说明编辑文本里哪些范围只是跟着正文走的附带内容。
 Markdown 的批注就是：里面记着被评论的原话，同一句话会在全文里出现两次。`edit_file` 先只在正文里找旧文字，
-`replace_all` 也只换正文；正文一处都没有时才在附带内容里找，所以改批注内容仍然可以。旧文字只要有一部分在正文里就按正文算。
+`replace_all` 也只换正文；正文一处都没有时才在附带内容里找，所以改批注内容仍然可以，能不能存下由[评论的统一规则](../../../domains/comments/README.md#谁能做什么)决定。旧文字只要有一部分在正文里就按正文算。
 工具只按范围判断，不认识批注；没有声明的类型全文都是正文。
 
 文档 provider 可以通过 `resolveEquivalentEditText` 提供唯一且语义相同的旧文本拼写。

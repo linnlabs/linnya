@@ -3,8 +3,8 @@ import { stripRevisionProjection } from '../../Revision/functions/revisionProjec
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mark, Node, type JSONContent } from '@tiptap/core';
 import { Editor } from '@tiptap/vue-3';
-import { loadDocumentJsonAtomically, loadParsedDocumentAtomically } from '../../../services/editorDocumentStateLoader';
-import { createRenderVirtualizationPlugin, getRenderVirtualizationState, prepareInitialRenderVirtualizationState, renderVirtualizationPluginKey } from '../../RenderVirtualization/state/renderVirtualizationPlugin';
+import { loadParsedDocumentAtomically } from '../../../services/editorDocumentStateLoader';
+import { createRenderVirtualizationPlugin, getRenderVirtualizationState, prepareInitialRenderVirtualizationState } from '../../RenderVirtualization/state/renderVirtualizationPlugin';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
@@ -16,6 +16,7 @@ import { beginMarkdownDocumentSession, loadMarkdownDocumentSession, refreshMarkd
 import { setFlag } from '../../../ui/services/editorFeatureFlags';
 import { createMarkdownAnnotation, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { readOpenedComments } from '../../Annotation/runtime';
+import { useBlockHistoryState } from '../../BlockHistory/store/useBlockHistoryStore';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), edit: vi.fn(), dirty: vi.fn(), report: vi.fn(), recovered: vi.fn() }));
 vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: {
@@ -142,32 +143,73 @@ it('长文保存只传修改块，保留在途输入，跳过自己的通知并�
   const editor = createEditor();
   const lines = Array.from({ length: 1500 }, (_, i) => '原文' + i);
   const session = await open(editor, snapshot(lines, []));
+  editBlock(editor, 1499, '文末改动');
   editBlock(editor, 728, '提交稿');
+  const last = editor.state.doc.child(1499);
   const saved = editor.state.doc.child(728);
   mocks.edit.mockImplementationOnce(() => {
     editBlock(editor, 728, '在途输入');
-    return { success: true, data: { status: 'saved', versionNumber: 2, mutationId: 'own', root: saved.toJSON() } };
+    return { success: true, data: { status: 'saved', versionNumber: 2, mutationId: 'own', roots: [saved.toJSON(), last.toJSON()] } };
   });
   await saveMarkdownDocumentSession(editor, 'doc-a');
-  expect(mocks.edit).toHaveBeenCalledWith({ documentId: 'doc-a', expectedVersionNumber: 1, rootIndex: 728,
-    before: expect.objectContaining({ attrs: expect.objectContaining({ id: 'b728' }) }), after: saved.toJSON() });
+  expect(mocks.edit).toHaveBeenCalledOnce();
+  expect(mocks.edit).toHaveBeenCalledWith({ documentId: 'doc-a', expectedVersionNumber: 1, edits: [
+    { rootIndex: 728, before: expect.objectContaining({ attrs: expect.objectContaining({ id: 'b728' }) }), after: saved.toJSON() },
+    { rootIndex: 1499, before: expect.objectContaining({ attrs: expect.objectContaining({ id: 'b1499' }) }), after: last.toJSON() },
+  ] });
+  expect(session.snapshot?.baseline.child(1499)).toBe(last);
   expect(session.snapshot?.baseline.child(728).textContent).toBe('提交稿');
   expect(editor.state.doc.child(728).textContent).toBe('在途输入');
   expect(mocks.dirty).toHaveBeenLastCalledWith(true);
   await refreshMarkdownDocumentSession(editor, 'doc-a', 'own');
   expect(mocks.read).toHaveBeenCalledTimes(1);
   lines[728] = '提交稿';
+  lines[1499] = '文末改动';
   mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(lines, [], 2) });
   await refreshMarkdownDocumentSession(editor, 'doc-a', 'other');
   expect(mocks.read).toHaveBeenCalledTimes(2);
 });
 
-it('大根块保存改走完整合并，不把前后两份大块同时送入窄请求', async () => {
+it('原位保存核对回执顺序，规范化的两块一起推进且保留其他段的新输入', async () => {
   const editor = createEditor();
-  const session = await open(editor, snapshot(['原文', '另一段'], []));
-  const largeText = 'x'.repeat(140 * 1024);
-  editBlock(editor, 1, largeText);
-  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(['原文', '另一段'], [], 2) });
+  const lines = Array.from({ length: 1500 }, (_, i) => '原文' + i);
+  const session = await open(editor, snapshot(lines, []));
+  editBlock(editor, 0, '开头');
+  editBlock(editor, 1499, '结尾');
+  const first = editor.state.doc.child(0);
+  const last = editor.state.doc.child(1499);
+  const reply = { status: 'saved', versionNumber: 2, mutationId: 'save' };
+  mocks.edit.mockResolvedValueOnce({ success: true, data: { ...reply, roots: [last.toJSON(), first.toJSON()] } });
+  await expect(saveMarkdownDocumentSession(editor, 'doc-a')).rejects.toThrow('身份不匹配');
+  expect(session.snapshot?.versionNumber).toBe(1);
+  expect(mocks.commit).not.toHaveBeenCalled();
+  expect(editor.state.doc.child(0)).toBe(first);
+
+  const annotation = (id: string) => createMarkdownAnnotation({
+    id, content: '校对', author: '我', timestamp: '2026-12-01T00:00:00Z', meta: { source: 'manual' },
+  });
+  const normalized = (root: typeof first, id: string) => ({
+    ...root.toJSON(), attrs: { ...root.attrs, annotations: [annotation(id)] },
+  });
+  mocks.edit.mockImplementationOnce(() => {
+    editBlock(editor, 2, '在途');
+    return { success: true, data: { ...reply, roots: [normalized(first, 'a'), normalized(last, 'b')] } };
+  });
+  await saveMarkdownDocumentSession(editor, 'doc-a');
+  expect(session.snapshot?.baseline.child(0).attrs.annotations).toEqual([annotation('a')]);
+  expect(editor.state.doc.child(1499).attrs.annotations).toEqual([annotation('b')]);
+  expect(session.snapshot?.baseline.child(2).textContent).toBe('原文2');
+  expect(editor.state.doc.child(2).textContent).toBe('在途');
+  expect(mocks.dirty).toHaveBeenLastCalledWith(true);
+});
+
+it.each([1, 2])('长文修改 %i 处，累计超出请求预算时仍通过完整合并保存', async count => {
+  const editor = createEditor();
+  const lines = Array.from({ length: 1500 }, (_, i) => '原文' + i);
+  const session = await open(editor, snapshot(lines, []));
+  const largeText = 'x'.repeat(140 * 1024 / count);
+  for (let i = 1; i <= count; i++) editBlock(editor, i, largeText);
+  mocks.read.mockResolvedValueOnce({ success: true, data: snapshot(lines, [], 2) });
   mocks.commit.mockImplementationOnce((input: MarkdownRevisionCommit) => ({
     success: true,
     data: { versionNumber: 3, pendingRevisions: [], content: input.baseline },
@@ -178,7 +220,7 @@ it('大根块保存改走完整合并，不把前后两份大块同时送入窄�
   expect(mocks.edit).not.toHaveBeenCalled();
   expect(mocks.commit).toHaveBeenCalledTimes(1);
   expect(session.snapshot?.versionNumber).toBe(3);
-  expect(editor.state.doc.child(1).textContent).toBe(largeText);
+  for (let i = 1; i <= count; i++) expect(editor.state.doc.child(i).textContent).toBe(largeText);
 });
 
 it('长文提交失败不回退重写，明确过期才读取并合并远端改动', async () => {
@@ -458,6 +500,18 @@ it('关闭时清除 Pending，旧会话不能再保存到其他文件', async ()
   expect(mocks.commit).not.toHaveBeenCalled();
 });
 
+it('关闭文档会话时释放该文档的块历史状态，不影响其他文档', async () => {
+  const editor = createEditor();
+  const history = useBlockHistoryState();
+  history.setVersions('doc-a', 'b0', []);
+  history.setVersions('doc-b', 'b0', []);
+  await open(editor, snapshot(['baseline']));
+  await closeMarkdownDocumentSession(editor, 'doc-a');
+  expect(history.hasVersions('doc-a', 'b0')).toBe(false);
+  expect(history.hasVersions('doc-b', 'b0')).toBe(true);
+  history.clearDocumentBlockHistory('doc-b');
+});
+
 it('行内部分接受在提交前不改变可见文档，并携带剩余提议', async () => {
   const editor = createEditor();
   await open(editor, snapshot(['old'], pending('new')));
@@ -522,7 +576,7 @@ it('初次读取失败后解除会话，不能把上一份可见正文保存到�
   expect(editor.state.doc.textContent).toBe('original');
 });
 
-it('刷新和提交复用首开的虚拟化安装策略，大文档不会在新快照到达时全文水合', async () => {
+it('大文档收到新快照时沿用已有的虚拟化窗口，不会全文装入', async () => {
   const editor = createEditor();
   editor.registerPlugin(createRenderVirtualizationPlugin());
   const initial = snapshot(Array.from({ length: 1600 }, (_, index) => `block ${index}`), []);
@@ -539,23 +593,6 @@ it('刷新和提交复用首开的虚拟化安装策略，大文档不会在新�
   const virtual = getRenderVirtualizationState(editor.state);
   expect(virtual?.enabled).toBe(true);
   expect(virtual?.hydratedSet.size).toBe(8);
-});
-
-it('大文档重装后，视口附近和光标所在的段落仍是装入状态，不退回文首那一批', () => {
-  const editor = createEditor();
-  editor.registerPlugin(createRenderVirtualizationPlugin());
-  const texts = Array.from({ length: 80 }, (_, index) => `第${index}段`);
-  const load = (isReload: boolean) => loadDocumentJsonAtomically(editor, doc(texts), {
-    prepareState: (state, { previousState }) => prepareInitialRenderVirtualizationState(state, {
-      enabled: true, initialHydratedBlockCount: 2, ...(isReload ? { previousState } : {}) }),
-  });
-  load(false);
-  editor.view.dispatch(editor.state.tr.setMeta(renderVirtualizationPluginKey, {
-    dehydrate: ['b0', 'b1'], hydrate: ['b70', 'b71'], pin: ['b72'] }));
-  load(true);
-  const virtual = getRenderVirtualizationState(editor.state);
-  expect([...virtual?.hydratedSet ?? []]).toEqual(['b70', 'b71']);
-  expect([...virtual?.pinnedSet ?? []]).toEqual(['b72']);
 });
 
 function styledSnapshot(markdown: string): MarkdownRevisionSnapshot {

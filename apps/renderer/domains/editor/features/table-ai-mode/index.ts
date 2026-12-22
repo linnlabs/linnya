@@ -4,8 +4,6 @@ export {
   activateTableAiMode,
   deactivateTableAiMode,
   type ActivateTableAiModeInput,
-  type DeactivateTableAiModeDependencies,
-  type DeactivateTableAiModeInput,
 } from './orchestration/tableAiModeLifecycle';
 export {
   activateTableAiColumnReference,

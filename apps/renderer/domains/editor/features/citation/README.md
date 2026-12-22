@@ -54,9 +54,9 @@ ref，并跳过 fenced code、inline code 和 code mark。禁止再添加 `\w{6}
 ### Conversation 复制与另存
 
 复制与另存都只读回答源 Markdown 与当前消息的 dependency snapshot：经
-`collectAnswerMarkdownCitationHydration` 收集完整来源快照，再由 `importMarkdownToDocJson` 结合
-`hydrateMarkdownInlineProjectionCitations` 直接物化为正式 `citationNode`，保留 Web 的全部作者与刊名、
-Knowledge 的知识库 ID。另存把这份文档写进工作区；富复制用编辑器的无文档 schema 和块复制渲染把它变成
+`collectAnswerMarkdownCitationHydration` 收集完整来源快照，保留 Web 的全部作者与刊名、Knowledge 的知识库 ID。
+另存把 Markdown 和快照交给宿主建文档，由 `attachCitationNodesToDocJson` 物化为正式 `citationNode`，与节点同一事务落库；
+富复制由 `importMarkdownToDocJson` 结合 `hydrateMarkdownInlineProjectionCitations` 物化，再用编辑器的无文档 schema 和块复制渲染把它变成
 剪贴板 HTML（`features/document-export` 的 `renderMarkdownClipboardHtml`），公式按源码输出并带节点标记。
 两条路都不经过渲染 DOM，所以代码块角标、隐藏复制提示、KaTeX 多重文本和改写过的资源链接标题不会混进结果。
 边界文本是 canonical `[@ref]`，不是 Conversation 当时的 `[n]`。

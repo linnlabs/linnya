@@ -2,7 +2,7 @@ import { createRecordUniquePort } from '@plugin/backend/semanticFields';
 import type { SemanticRecordChange, SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import type { BaseLayout } from '../baseDocument/layout';
 import type { BaseRowsFor } from '../rowWindow/runtime';
-import { recordTitle, titleField } from '../rowWindow/relationTitles';
+import { recordTitle, titleField, untitledRecordName } from '../rowWindow/relationTitles';
 
 /** 占用这个值的记录；单格写入把它交给界面，由界面按语言写说明并提供打开入口。 */
 export function uniqueOccupant(
@@ -31,7 +31,7 @@ function occupiedMessage(
   { rowId: conflictId, title }: ReturnType<typeof uniqueOccupant>
 ) {
   const label = layout.columns.find(c => c.columnId === fieldId)?.label ?? fieldId;
-  return `该值已用于“${title ?? '未命名记录'}”（记录 ID ${conflictId}），列“${label}”不允许重复。`;
+  return `该值已用于“${title ?? untitledRecordName}”（记录 ID ${conflictId}），列“${label}”不允许重复。`;
 }
 
 export interface UniqueIssue {

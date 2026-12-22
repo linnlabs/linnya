@@ -60,9 +60,6 @@ function initializedServices(): InitializedServices {
     get databaseService(): never {
       throw new Error('unused database');
     },
-    get documentOcr(): never {
-      throw new Error('unused OCR');
-    },
   };
 }
 

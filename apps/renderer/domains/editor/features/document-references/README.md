@@ -5,7 +5,7 @@ atom，仅装配 Host
 NodeView 与 @ 候选。持久属性是 documentId、referenceId 和可选的 blockId（引用一节或一段时指向目标文档的根块，整篇为 null），复制的出现位置分配新 referenceId、保留 blockId；标题、路径与项目可用状态通过通用
 `@plugin/renderer/documentReferences` 查询，不复制到正文属性。
 
-@ 候选限定当前项目，代码/公式与输入法组合不触发提交；键盘上下选择、Enter 插入、Escape 关闭。引用支持 Tab/Enter 按稳定ID打开，目标删除/越界分别显示状态；插件不可用保留身份，点击时显示用户可主动触发的“启用插件”或“前往插件商店”动作。App 通过
+@ 候选限定当前项目，代码/公式与输入法组合不触发提交；键盘上下选择、Enter 插入、Escape 或点别处关闭；没有匹配时显示“没有匹配的文档”，Enter 照常换行。菜单的共同行为见 [`shared/suggestion-popup`](../../../../shared/suggestion-popup/README.md)。引用支持 Tab/Enter 按稳定ID打开，目标删除/越界分别显示状态；插件不可用保留身份，点击时显示用户可主动触发的“启用插件”或“前往插件商店”动作。App 通过
 `DocumentTypePresentationPort`
 注入现有插件生命周期与导航，Editor 不读取插件 store。候选图标取 document type
 contribution，排序复用 Workspace 的 last_opened_at/updated_at 正式事实。Workspace

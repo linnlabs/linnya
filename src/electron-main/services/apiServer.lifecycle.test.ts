@@ -42,10 +42,6 @@ function createRouteDependencies(): RouteDependencies {
     registerClaimRevocationCancel: vi.fn(),
     commandApprovalControl: createCommandApprovalHost(),
     externalCommandApproval: { read: () => ({ permitted: false, host: 'desktop' }) },
-    documentOcr: {
-      resolveModelProfile: async () => undefined,
-      recognizeDocument: async () => ({ pages: [] }),
-    },
     startupCapabilityFailures: [],
     backendBootstrap: {
       applicationVersion: '0.0.38',

@@ -595,14 +595,12 @@ export class BackendRuntimeOwner {
       return {
         transcriptionService: null,
         databaseService: null,
-        documentOcr: null,
       };
     }
 
     return {
       transcriptionService: this.services.transcriptionService,
       databaseService: this.services.databaseService,
-      documentOcr: this.services.documentOcr,
     };
   }
 

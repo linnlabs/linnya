@@ -20,7 +20,7 @@
     >
       <ConversationResourceLinkNode
         v-if="item.artifactPath"
-        :href="item.artifactPath"
+        :locator="item.artifactPath"
         :authored-title="localizedText(item.label)"
       />
       <SubrunTracePanel

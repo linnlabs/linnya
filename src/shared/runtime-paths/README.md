@@ -7,6 +7,8 @@
 
 `resolveDevelopmentInstancePaths` 统一解析源码运行的 `LINNYA_DEV_INSTANCE_ROOT`：默认保持 checkout，覆盖后同时移动 `_dev_data` 与 `_dev_electron`，源码身份不变。Desktop、CLI Runtime 与源码 CLI 连接解析共用该函数；显式 Workspace、profile 和连接文件覆盖保持优先。
 
+`resolveWorkspaceDataPaths` 统一解析 Workspace 根下的数据目录与主数据库位置；`pathManager`、`DatabaseService` 与开发数据准入共用这组定义，不各自拼接 `workspace/workspace.sqlite`。
+
 最外层 Host 是路径的唯一解析者。Desktop 读取 Electron 的 `userData` / `documents`、开发根目录和 `LINNYA_WORKSPACE_DIR`；源码 CLI Runtime 使用仓库 `_dev_data` 并接受显式 `--workspace`。两者都生成并冻结 `RuntimePathRoots`，再把纯数据事实传给 App Server 和 Queue Worker。App Server、Worker 与业务 domain 不得再次加载 Electron、读取自己的 `cwd` 或用用户 Home 目录猜另一套路径。
 
 正式版用户数据根由 `resolveProductionDataRoot` 按平台解析：macOS 为 `userData/Workspace`（`~/Library/Application Support/<应用>/Workspace`），Windows 为 `%LOCALAPPDATA%\<应用>\Workspace`，其他平台为 `$XDG_DATA_HOME/<应用>/Workspace`。正式版的 `appDataRoot` 与默认 `workspaceRoot` 都是这个目录，与开发态共用 `_dev_data` 的布局一致：数据库、受管文件、会话附件与工作目录、知识库和日志都在其中，可以作为一个文件夹备份或搬走。它不放在“文稿”目录（常被 iCloud“桌面与文稿”或 OneDrive 文件夹备份同步），Windows 也不放 Roaming（漫游配置文件会在登录、注销时整体同步）。浏览器 profile 与凭据仍在 Electron `userData`。

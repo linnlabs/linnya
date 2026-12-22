@@ -15,7 +15,6 @@ import {
 } from '../../shared/webAccessChallenge';
 import { assertAllowedWebUrl, WebUrlPolicyError } from '../../shared/urlPolicy';
 import type { WebDocumentWarning, WebPageResource } from '../../definitions/webDocument';
-import { extractArticle } from '../extraction/extractArticle';
 import { createWebReadResult } from '../functions/createWebReadResult';
 import { getWebPageRenderer } from '../ports/webPageRenderer';
 import type { WebReadParams, WebReadProvider, WebReadResult } from './types';
@@ -172,6 +171,7 @@ export class LocalRenderProvider implements WebReadProvider {
       );
     }
 
+    const { extractArticle } = await import('../extraction/extractArticle');
     const extracted = extractArticle(rendered.html, { url: rendered.finalUrl });
     if (extracted.accessBarrier) {
       throw new WebFailureError(

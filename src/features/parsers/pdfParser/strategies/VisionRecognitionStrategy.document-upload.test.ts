@@ -81,6 +81,7 @@ describe('processPdfPagesWithVisionDiagnostics document_upload 续跑', () => {
     expect(outcome.blocks[0].source_info?.page_number).toBe(7);
     expect(textGeneration.generate).not.toHaveBeenCalled();
     expect(recognizeDocument).toHaveBeenCalledWith({
+      purpose: 'pdf_ocr',
       modelId: 'PaddlePaddle/PaddleOCR-VL-1.5',
       input: {
         kind: 'image_base64',

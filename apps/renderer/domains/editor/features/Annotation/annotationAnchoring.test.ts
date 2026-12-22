@@ -427,6 +427,34 @@ describe('保存与重新打开', () => {
     expect(mocks.report).not.toHaveBeenCalled()
   })
 
+  it('合段并保存后别处改了另一段、有人回复：撤销合段时回复跟着评论回到原段，别处的改动不受影响', async () => {
+    const page = await openDocument(PLAN, { 1: [on('b', PLAN, 1, '北段先行')] })
+    const { editor, positionOf, cursor, save, sync } = page
+    cursor(positionOf('北段'))
+    press(editor, 'Backspace')
+    await save()
+    expect(blockOf(editor, 'b')).toEqual(['b0'])
+
+    const merged = editor.state.doc.child(0)
+    const annotations: MarkdownAnnotation[] = readAnnotationsFromDocument(editor.state.doc).map(({ blockId: _, ...annotation }) =>
+      ({ ...annotation, replies: [{ id: 'r', content: '收到', author: 'AI', createdAt: timestamp, meta: { source: 'agent' } }] }))
+    page.setSaved({ versionNumber: 9, content: { type: 'doc', content: [
+      { ...merged.toJSON(), attrs: { ...merged.attrs, annotations } },
+      ...documentOf(['工期改为四个月。'], {}).content!.map(root => ({ ...root, attrs: { ...root.attrs, id: 'b2' } })),
+    ] } })
+    await sync()
+
+    const replies = () => readAnnotationsFromDocument(editor.state.doc).map(({ id, blockId, replies: list }) => [id, blockId, list.length])
+    expect(replies()).toEqual([['b', 'b0', 1]])
+    editor.commands.undo()
+    expect(replies()).toEqual([['b', 'b1', 1]])
+    expect(pointed(editor, 'b')).toBe('北段先行')
+    expect(editor.state.doc.lastChild?.textContent).toBe('工期改为四个月。')
+    editor.commands.redo()
+    expect(replies()).toEqual([['b', 'b0', 1]])
+    expect(pointed(editor, 'b')).toBe('北段先行')
+  })
+
   it('改批注内容、标记已解决、重新打开都不丢原文；写批注期间正文改了，确认时按现在的字记下', async () => {
     const page = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元')] })
     const { editor, opened, comments, positionOf, type } = page
@@ -662,7 +690,7 @@ describe('编辑器提供的评论', () => {
     expect(await comments.restore('lost')).toEqual({ ok: false, code: 'part_not_found' })
   })
 
-  it('远端更新重装正文后，正在看的那一条和撤回仍可用', async () => {
+  it('正文在别处更新后，正在看的那一条和撤回仍可用', async () => {
     const page = await openDocument(PLAN, { 0: [on('a', PLAN, 0, '五十万元'), on('b', PLAN, 0, '市政')] })
     const comments = commentsOf()
     comments.activeThreadId.value = 'a'
@@ -711,7 +739,7 @@ describe('编辑器提供的评论', () => {
     expect(new Set(threads.flatMap(thread => [thread.id, thread.replies[0].id])).size).toBe(4)
   })
 
-  it('剪走以后别处改了正文、整篇重装，再粘贴仍是搬动：编号不变，列表里只有一条', async () => {
+  it('剪走以后别处改了正文，再粘贴仍是搬动：编号不变，列表里只有一条', async () => {
     const page = await openDocument(PLAN, { 0: [replied(on('a', PLAN, 0, '五十万元'), '甲')] })
     const { editor } = page
     const root = editor.state.doc.child(0)

@@ -48,7 +48,7 @@ export function useBlockVersionHandle(options: UseBlockVersionHandleOptions): Us
   /** 文档节点 ID */
   const documentNodeId = computed<string>(() => fileStore.currentFilePath || '');
 
-  const versionSummary = useBlockVersionHandleSummary(blockId);
+  const versionSummary = useBlockVersionHandleSummary(documentNodeId, blockId);
 
   /** 是否有历史版本 */
   const hasHistory = computed<boolean>(() => {

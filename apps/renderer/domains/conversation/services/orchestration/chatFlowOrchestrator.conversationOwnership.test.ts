@@ -61,8 +61,6 @@ const harness = vi.hoisted(() => {
     })),
     truncateProjectionStateAfterMessage: vi.fn(),
     updateMessageById: vi.fn(),
-    cancelCurrentStream: vi.fn(),
-    startExecution: vi.fn(),
     handleSseEvent: vi.fn(async () => ({ success: true })),
     setError: vi.fn(),
     setSelectedConversation: vi.fn(),
@@ -223,7 +221,6 @@ describe('chatFlowOrchestrator edit and resend', () => {
     harness.assistantStore.isStreaming = false;
     harness.assistantStore.isLoading = false;
     harness.invokeAssistantMock.mockClear();
-    harness.assistantStore.cancelCurrentStream.mockClear();
     vi.mocked(requestForegroundRunCancellation).mockReset().mockImplementation(async runId => ({
       success: true, run_id: runId, outcome: 'cancelled', terminal_status: 'cancelled',
     }));

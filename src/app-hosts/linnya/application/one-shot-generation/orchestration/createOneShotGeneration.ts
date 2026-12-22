@@ -1,25 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { OneShotGenerationRequestSchema, type OneShotGenerationRequest } from '@app/schemas';
+import { OneShotGenerationRequestSchema } from '@app/schemas';
 import type { TextGenerationResult } from 'src/domains/model-inference';
-import { getLogger } from 'src/shared/logger';
-import type { OneShotDependencies, OneShotFailure, OneShotGenerationUseCase, OneShotProgress, OneShotTerminal } from '../definitions/oneShotGeneration';
-import { classifyFailure, describeUnexpectedError, failure } from '../functions/oneShotFailure';
+import {
+  classifyTextGenerationFailure,
+  classifyTextGenerationReply,
+  logTextGenerationFailure,
+  settleTextGenerationAttempt,
+  type TextGenerationAttemptFailure,
+} from '../../../adapters/inference';
+import type { OneShotDependencies, OneShotGenerationUseCase, OneShotProgress, OneShotTerminal } from '../definitions/oneShotGeneration';
+import { failure, projectAttemptFailure } from '../functions/oneShotFailure';
 import { prepareGeneration } from '../functions/prepareGeneration';
 import { createVisibleAnswer } from '../functions/visibleAnswer';
 
-const logger = getLogger('OneShotGeneration');
 const MAX_RETRIES = 2;
-
-function report(event: OneShotFailure, startedAt: number, request?: OneShotGenerationRequest, error?: unknown) {
-  const unexpected = error === undefined ? undefined : describeUnexpectedError(error);
-  logger.warn('一次性生成失败', {
-    purpose: request?.purpose, modelId: request?.modelId, kind: event.kind, code: event.code,
-    durationMs: Date.now() - startedAt,
-    ...(unexpected ? { unexpected } : {}),
-  });
-  return event;
-}
 
 export function createOneShotGeneration({ text, getModelReasoning, record }: OneShotDependencies): OneShotGenerationUseCase {
   async function execute(
@@ -27,14 +22,20 @@ export function createOneShotGeneration({ text, getModelReasoning, record }: One
     signal?: AbortSignal,
     onProgress?: (event: OneShotProgress) => void,
   ): Promise<OneShotTerminal> {
-    const start = Date.now();
+    const startedAt = Date.now();
     const parsed = OneShotGenerationRequestSchema.safeParse(input);
     if (!parsed.success || !parsed.data.modelId.trim()) {
-      return report(failure('invalid_request', 'invalid_request'), start);
+      const event = failure('invalid_request', 'invalid_request');
+      logTextGenerationFailure({ startedAt }, event);
+      return event;
     }
     const request = parsed.data;
     const { purpose, modelId } = request;
-    if (!text) return report(failure('model_unavailable', 'catalog_unavailable'), start, request);
+    if (!text) {
+      const event = failure('model_unavailable', 'catalog_unavailable');
+      logTextGenerationFailure({ startedAt, purpose, modelId }, event);
+      return event;
+    }
     try {
       const traceId = randomUUID();
       const { generation, processResponse } = prepareGeneration(request, getModelReasoning(modelId), signal);
@@ -47,53 +48,40 @@ export function createOneShotGeneration({ text, getModelReasoning, record }: One
       };
       for (let retry = 0; ; retry++) {
         signal?.throwIfAborted();
-        const startedAt = Date.now();
+        const attemptStartedAt = Date.now();
         const visible = createVisibleAnswer();
         let usage: TextGenerationResult['usage'];
         let event: OneShotTerminal;
-        let retryable = false;
-        let cancelled = false;
-        let cause: unknown;
+        let failed: TextGenerationAttemptFailure | undefined;
         try {
           const reply = await text.stream(generation, {
             traceId,
             onUsage: value => { usage = value; },
             onAnswerDelta: chunk => deliver(visible.push(chunk)),
           });
-          signal?.throwIfAborted();
-          if (reply.finishReason === 'content_filter') {
-            event = failure('content_filter', 'content_filter');
+          failed = classifyTextGenerationReply(reply, signal);
+          if (failed) {
+            event = projectAttemptFailure(failed);
           } else {
             const { text: answer, tail } = visible.finish();
             deliver(tail);
             event = { type: 'result', text: processResponse(answer), truncated: reply.finishReason === 'length' };
           }
         } catch (error) {
-          cause = error;
-          ({ event, retryable, cancelled } = classifyFailure(error, signal));
+          failed = classifyTextGenerationFailure(error, signal);
+          event = projectAttemptFailure(failed);
         }
 
-        // 模型准入拒绝尚未发出请求。记账在重试判断之外，写账失败绝不能导致再次调用模型。
-        if (event.type === 'result' || event.kind !== 'model_unavailable') {
-          record({ startedAt, purpose, modelId, usage,
-            outcome: event.type === 'result' ? 'success' : cancelled ? 'cancelled' : 'failure' });
-        }
-        if (event.type === 'result' || cancelled) {
-          // 用量表只按天累计，单次调用的耗时与用量靠这一行日志查。失败另由 report 记录。
-          logger.info('一次性调用结束', {
-            purpose, modelId, outcome: cancelled ? 'cancelled' : 'success',
-            retries: retry, durationMs: Date.now() - startedAt,
-            inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens,
-          });
-          return event;
-        }
-        report(event, startedAt, request, cause);
-        if (delivered || !retryable || retry >= MAX_RETRIES) return event;
+        // 记账在重试判断之外，写账失败绝不能导致再次调用模型。
+        settleTextGenerationAttempt(record,
+          { purpose, modelId, startedAt: attemptStartedAt, usage, retries: retry }, failed);
+        if (!failed?.retryable || delivered || retry >= MAX_RETRIES) return event;
         await delay(250 * 2 ** retry, undefined, { signal });
       }
     } catch (error) {
-      const { event, cancelled } = classifyFailure(error, signal);
-      return cancelled ? event : report(event, start, request, error);
+      const failed = classifyTextGenerationFailure(error, signal);
+      if (!failed.cancelled) logTextGenerationFailure({ startedAt, purpose, modelId }, failed);
+      return projectAttemptFailure(failed);
     }
   }
 

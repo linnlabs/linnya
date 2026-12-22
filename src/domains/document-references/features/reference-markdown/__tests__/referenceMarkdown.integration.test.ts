@@ -62,6 +62,15 @@ describe('trusted Markdown document reference bindings', () => {
       const text = serializeMarkdownDocument(f.read().content); expect(text).toContain('Notes%20%28100%25%29.md'); expect(f.write(text).references[0]?.targetDocumentId).toBe('target');
     } finally { f.database.close(); }
   });
+  it.each(['50% 方案.md', 'C# 笔记.md', 'Why?.md'])('照抄 locator 写成的链接也能认出原来的引用：%s', name => {
+    const f = fixture();
+    try {
+      f.database.prepare('UPDATE workspace_nodes SET name = ? WHERE id = ?').run(name, 'target');
+      f.read();
+      const prepared = f.write(`[${name}](<workspace:/${name}>)`);
+      expect(prepared.references).toEqual([{ referenceId: 'ref-1', targetDocumentId: 'target', kind: 'inline' }]);
+    } finally { f.database.close(); }
+  });
   it('keeps Unicode paths readable while restoring legacy fully encoded workspace links', () => {
     const f = fixture();
     try {

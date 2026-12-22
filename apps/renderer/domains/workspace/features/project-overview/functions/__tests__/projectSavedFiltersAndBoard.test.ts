@@ -1,3 +1,4 @@
+import { effectScope, ref } from 'vue';
 import { describe, expect, it } from 'vitest';
 import type { ProjectOverviewField, ProjectSavedFilter } from '@app/schemas';
 import {
@@ -5,6 +6,7 @@ import {
   DEFAULT_PROJECT_OVERVIEW_VIEW,
   EMPTY_PROJECT_OVERVIEW_FILTERS,
   type ProjectOverviewRow,
+  type ProjectOverviewView,
 } from '../../definitions/projectOverview';
 import {
   PROJECT_OVERVIEW_FILTER_ALL,
@@ -16,11 +18,12 @@ import {
   pruneProjectOverviewFiltersForSchema,
 } from '../projectOverviewFilterFields';
 import {
+  availableBoardGroupFields,
   boardCardFieldsText,
   chooseBoardGroupFieldId,
   groupProjectOverviewBoard,
   isBoardGroupField,
-  resolveBoardLaneStage,
+  resolveBoardLaneStages,
 } from '../projectOverviewBoard';
 import {
   allFilesView,
@@ -33,6 +36,7 @@ import {
   savedFilterDefinitionFrom,
   type FieldConditionLabels,
 } from '../projectSavedFilters';
+import { useProjectOverviewBoardView } from '../../orchestration/useProjectOverviewBoardView';
 
 const status: ProjectOverviewField = {
   id: 'status', name: '状态', value_type: 'select', readonly: false,
@@ -41,6 +45,10 @@ const status: ProjectOverviewField = {
     { id: 'doing', name: '在读', category: 'doing' },
     { id: 'done', name: '读完', category: 'done' },
   ],
+};
+const priority: ProjectOverviewField = {
+  id: 'priority', name: '优先级', value_type: 'select', readonly: false,
+  options: ['P0', 'P1', 'P2', 'P3', 'P4'].map(name => ({ id: name, name, category: null })),
 };
 const author: ProjectOverviewField = { id: 'author', name: '作者', value_type: 'text', readonly: false, options: [] };
 const read: ProjectOverviewField = { id: 'read', name: '已读', value_type: 'checkbox', readonly: false, options: [] };
@@ -139,23 +147,57 @@ describe('看板', () => {
     expect(boardCardFieldsText(row('a', { author: 'Chen', read: false }), fields, 'status')).toBe('作者 Chen');
   });
 
-  it('看板列头解析阶段图标：未填列固定为 unset；没有类别的旧选项按名称和位置推断', () => {
-    expect(resolveBoardLaneStage({ key: null, name: '未填', category: null }, 3, 3)).toBe('unset');
-    expect(resolveBoardLaneStage({ key: '1', name: '待办', category: null }, 0, 3)).toBe('todo');
-    expect(resolveBoardLaneStage({ key: '2', name: '进行中', category: null }, 1, 3)).toBe('in-progress');
-    expect(resolveBoardLaneStage({ key: '3', name: '已完成', category: null }, 2, 3)).toBe('done');
-    expect(resolveBoardLaneStage({ key: 'a', name: '初稿', category: null }, 0, 3)).toBe('todo');
-    expect(resolveBoardLaneStage({ key: 'b', name: '复核', category: null }, 1, 3)).toBe('in-progress');
-    expect(resolveBoardLaneStage({ key: 'c', name: '定稿', category: null }, 2, 3)).toBe('done');
+  it('列头只给状态字段画图标：优先级这类字段所有列（包括未填）都没有图标', () => {
+    const board = groupProjectOverviewBoard([row('a', { priority: 'P0' }, ['priority'])], priority, '未填');
+    expect(resolveBoardLaneStages(board.lanes)).toEqual([null, null, null, null, null, null]);
+    const plain: ProjectOverviewField = {
+      ...priority,
+      id: 'stage', name: '阶段',
+      options: [
+        { id: 'draft', name: '初稿', category: null },
+        { id: 'check', name: '复核', category: null },
+        { id: 'final', name: '定稿', category: null },
+      ],
+    };
+    expect(resolveBoardLaneStages(groupProjectOverviewBoard([], plain, '未填').lanes)).toEqual([null, null, null, null]);
   });
 
-  it('列头图标以类别为准，名字和位置都不能盖过类别；词表外的名字也按类别', () => {
-    // 名字是“已完成”，类别是待办：按类别显示待办。
-    expect(resolveBoardLaneStage({ key: 'a', name: '已完成', category: 'todo' }, 2, 3)).toBe('todo');
-    expect(resolveBoardLaneStage({ key: 'b', name: '走查', category: 'review' }, 1, 3)).toBe('review');
-    expect(resolveBoardLaneStage({ key: 'c', name: '搁置', category: 'canceled' }, 2, 3)).toBe('canceled');
-    expect(resolveBoardLaneStage({ key: 'd', name: '写作中', category: 'doing' }, 0, 3)).toBe('in-progress');
-    expect(resolveBoardLaneStage({ key: 'e', name: '发布', category: 'done' }, 0, 3)).toBe('done');
+  it('带类别的状态字段照旧：类别优先于名字和位置，未填列为空圈', () => {
+    const categorized: ProjectOverviewField = {
+      ...status,
+      options: [
+        { id: 'todo', name: '已完成', category: 'todo' },
+        { id: 'review', name: '走查', category: 'review' },
+        { id: 'legacy', name: '待办', category: null },
+        { id: 'canceled', name: '搁置', category: 'canceled' },
+      ],
+    };
+    expect(resolveBoardLaneStages(groupProjectOverviewBoard([], categorized, '未填').lanes))
+      .toEqual(['todo', 'review', 'todo', 'canceled', 'unset']);
+  });
+
+  it('没有类别的旧状态字段照旧按名称、再按列位置推断，未填列为空圈', () => {
+    const legacy: ProjectOverviewField = {
+      ...status,
+      options: [
+        { id: 'todo', name: '待办', category: null },
+        { id: 'writing', name: '写作中', category: null },
+        { id: 'done', name: '已完成', category: null },
+      ],
+    };
+    expect(resolveBoardLaneStages(groupProjectOverviewBoard([], legacy, '未填').lanes))
+      .toEqual(['todo', 'in-progress', 'done', 'unset']);
+    // 只要有一列名称能对上状态词，整个字段仍按状态字段处理；其余列先按名称、再按位置推断。
+    const mixed: ProjectOverviewField = {
+      ...status,
+      options: [
+        { id: 'a', name: '待办', category: null },
+        { id: 'b', name: '复核', category: null },
+        { id: 'c', name: '定稿', category: null },
+      ],
+    };
+    expect(resolveBoardLaneStages(groupProjectOverviewBoard([], mixed, '未填').lanes))
+      .toEqual(['todo', 'in-progress', 'done', 'unset']);
   });
 
   it('看板列带上字段选项的类别，未填列为空', () => {
@@ -218,11 +260,61 @@ describe('文件页“筛选”弹层', () => {
 describe('切到看板时选哪个字段分列', () => {
   const stage: ProjectOverviewField = { ...status, id: 'stage', name: '阶段' };
 
-  it('已选的仍可分列就沿用；否则先选本页文档用到的，再退到第一个；没有可分列的字段为 null', () => {
+  it('已选的仍可分列就沿用；否则先选本项目文档用到的；都没有时为 null', () => {
     const rows = [row('a', {}, ['stage'])];
     expect(chooseBoardGroupFieldId([status, stage], 'status', rows)).toBe('status');
     expect(chooseBoardGroupFieldId([status, stage], 'deleted', rows)).toBe('stage');
-    expect(chooseBoardGroupFieldId([status, stage], null, [row('b', {}, [])])).toBe('status');
+    expect(chooseBoardGroupFieldId([status, stage], null, rows)).toBe('stage');
+    expect(chooseBoardGroupFieldId([status, stage], null, [row('b', {}, ['author'])])).toBeNull();
     expect(chooseBoardGroupFieldId([], null, rows)).toBeNull();
+  });
+});
+
+describe('看板“分列”菜单的字段', () => {
+  it('只列可写单选且本项目文档标签带有的字段；只读、其他类型和没文档用到的字段都不列', () => {
+    const locked: ProjectOverviewField = { ...status, id: 'locked', name: '只读状态', readonly: true };
+    const otherTableSelect: ProjectOverviewField = { ...status, id: 'other', name: '别的表格的字段' };
+    const fields = [status, priority, otherTableSelect, locked, author, read];
+    const rows = [row('a', { status: 'todo' }, ['status', 'locked', 'author', 'read'])];
+    expect(availableBoardGroupFields(fields, null, rows).map(field => field.id)).toEqual(['status']);
+    expect(availableBoardGroupFields(fields, null, []).map(field => field.id)).toEqual([]);
+  });
+
+  it('当前已选中的字段即使没有文档用到也保留，不自动换掉设置', () => {
+    const fields = [status, priority, author];
+    const rows = [row('a', {}, ['status', 'author'])];
+    expect(availableBoardGroupFields(fields, 'priority', rows).map(field => field.id)).toEqual(['status', 'priority']);
+  });
+
+  it('菜单按本项目全部文档决定，筛选把文档筛没时菜单和切到看板的默认字段都不变', () => {
+    const scope = effectScope();
+    try {
+      const projectId = ref('p');
+      const page = ref('files');
+      const view = ref<ProjectOverviewView>({ kind: 'table', groupBy: null });
+      const fields = ref<readonly ProjectOverviewField[]>([status, priority]);
+      const rows = ref<readonly ProjectOverviewRow[]>([]);
+      const rowsById = ref<ReadonlyMap<string, ProjectOverviewRow>>(new Map([['a', row('a', {}, ['status'])]]));
+      const boardView = scope.run(() => useProjectOverviewBoardView({
+        projectId,
+        page,
+        view,
+        fields,
+        rows,
+        rowsById,
+        refreshDocuments: async () => {},
+        notifications: { show: () => 1 },
+        messages: { unset: () => '未填', moveConflict: () => '冲突', moveFailed: (value, message) => `${value}: ${message}` },
+      }))!;
+      expect(boardView.groupFieldOptions.value).toEqual([{ value: 'status', text: '状态' }]);
+      boardView.setViewKind('board');
+      expect(view.value).toEqual({ kind: 'board', groupBy: 'status' });
+      expect(boardView.groupFieldOptions.value).toEqual([{ value: 'status', text: '状态' }]);
+      view.value = { kind: 'board', groupBy: 'priority' };
+      expect(boardView.groupFieldOptions.value.map(option => option.value)).toEqual(['status', 'priority']);
+      expect(boardView.boardField.value?.id).toBe('priority');
+    } finally {
+      scope.stop();
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { isRecord } from '@linnya/foundation';
-import { APICallError } from 'ai';
+import { APICallError } from '@ai-sdk/provider';
 
 /** 诊断里 Provider 拒绝原因的最大字符数；超出截断并加省略号。 */
 export const PROVIDER_ERROR_EXCERPT_MAX_CHARS = 300;

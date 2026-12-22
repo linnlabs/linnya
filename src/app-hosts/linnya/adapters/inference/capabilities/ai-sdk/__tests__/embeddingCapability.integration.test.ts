@@ -27,6 +27,7 @@ describe('AI SDK Embedding capability', () => {
         apiKey: 'fixture-secret',
       },
       {
+        purpose: 'fixture.call',
         modelId: 'local-model-id',
         values: ['first', 'second'],
       },
@@ -61,7 +62,7 @@ describe('AI SDK Embedding capability', () => {
         baseUrl: 'https://fixture.invalid/v1',
         apiKey: 'fixture-secret',
       },
-      { modelId: 'local-model-id', values: ['only'] },
+      { purpose: 'fixture.call', modelId: 'local-model-id', values: ['only'] },
       { fetch: fixtureFetch },
     )).rejects.toThrow(/upstream unavailable/u);
 

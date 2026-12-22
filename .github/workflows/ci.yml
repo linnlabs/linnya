@@ -101,6 +101,7 @@ jobs:
           pnpm --filter @linnya/markdown-document-core typecheck
           pnpm --filter @linnya/plugin-host-contract typecheck
           pnpm --filter @plugin/slides typecheck
+          pnpm --filter @plugin/base typecheck
       - name: Run workspace plugin tests
         run: pnpm run test:workspace-plugins:except-canvas
       # 与 Canvas 回归使用同一条命令。本机共用检出时复用结果；GitHub 的独立 runner 各自验证。

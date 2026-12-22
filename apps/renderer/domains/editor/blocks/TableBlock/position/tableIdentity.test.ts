@@ -110,4 +110,13 @@ describe('tableIdentity', () => {
     expect(findTableIdentityByRootBlockId(doc, null)).toBeNull();
     expect(refreshTableInfoSnapshot(doc, { pos: tablePos })?.node).toBe(doc.nodeAt(tablePos));
   });
+
+  it('记着的表格已不在文档里时，不把同一位置上的另一张表当成它', () => {
+    const oldDoc = schema.nodes.doc.create(null, [createRootBlock('target-table', 'target')]);
+    const otherDoc = schema.nodes.doc.create(null, [createRootBlock('another-table', 'another')]);
+    const samePos = findTablePosByRootBlockId(oldDoc, 'target-table');
+    expect(findTableIdentityAtPosition(otherDoc, samePos)).not.toBeNull();
+
+    expect(refreshTableInfoSnapshot(otherDoc, { pos: samePos, rootBlockId: 'target-table' })).toBeNull();
+  });
 });

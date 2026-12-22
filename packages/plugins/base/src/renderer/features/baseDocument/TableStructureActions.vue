@@ -14,7 +14,7 @@ const props = defineProps<{
   translate: (key: string) => string;
 }>();
 const taskHolders = computed(() => taskColumnHolders(props.columns));
-const emit = defineEmits<{ columnCreated: [columnId: string] }>();
+const emit = defineEmits<{ columnCreated: [columnId: string]; openRowDetail: [rowId: string] }>();
 const {
   open,
   busy,
@@ -35,7 +35,9 @@ const {
 } = useTableStructure(
   () => props.table,
   props.translate,
-  columnId => emit('columnCreated', columnId)
+  () => props.columns,
+  columnId => emit('columnCreated', columnId),
+  rowId => emit('openRowDetail', rowId)
 );
 defineExpose({ start, addRow, insertIndicator, addColumnActive });
 </script>

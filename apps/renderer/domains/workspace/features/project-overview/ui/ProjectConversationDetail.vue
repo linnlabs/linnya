@@ -87,19 +87,20 @@
         </h3>
         <ul class="project-conversations__docs">
           <li v-for="document in detail.changed_documents" :key="document.document_id">
-            <button
-              type="button"
+            <NavListItem
               class="project-conversations__doc"
               :disabled="document.deleted"
               @click="openDocument(document)"
             >
-              <component
-                :is="presentation.documentType(document.node_type).iconComponent"
-                class="project-overview__type-icon project-conversations__doc-icon"
-                :class="presentation.documentType(document.node_type).iconClass"
-              />
-              <span class="project-conversations__doc-name"><MiddleTruncateText :text="document.title" /></span>
-              <span class="project-conversations__doc-meta">
+              <template #icon>
+                <component
+                  :is="presentation.documentType(document.node_type).iconComponent"
+                  class="project-conversations__doc-icon"
+                  :class="presentation.documentType(document.node_type).iconClass"
+                />
+              </template>
+              <MiddleTruncateText :text="document.title" />
+              <template #trailing>
                 <template v-if="document.deleted">
                   {{ message('workspace.projectOverview.conversations.detail.documentDeleted') }}
                 </template>
@@ -110,8 +111,8 @@
                   <span v-if="(document.pending_revision_count ?? 0) > 0"> · </span>
                   {{ historyTime(document.last_changed_at) }}
                 </template>
-              </span>
-            </button>
+              </template>
+            </NavListItem>
           </li>
         </ul>
       </section>
@@ -147,13 +148,14 @@
             </template>
             <template v-else>
               {{ bytesText(storage.work_file_bytes) }}
-              <button
+              <LinkButton
                 v-if="canClear"
-                type="button"
                 class="project-conversations__link"
+                tone="secondary"
+                underline="always"
                 :disabled="clearing"
                 @click="clearWorkFiles"
-              >{{ message('workspace.projectOverview.conversations.detail.clear') }}</button>
+              >{{ message('workspace.projectOverview.conversations.detail.clear') }}</LinkButton>
             </template>
           </dd>
         </div>
@@ -161,10 +163,10 @@
     </section>
 
     <div class="project-conversations__foot">
-      <button type="button" class="project-conversations__open" @click="actions.open(row.conversation_id)">
-        <ChatIcon />
-        <span>{{ message('workspace.projectOverview.conversations.detail.open') }}</span>
-      </button>
+      <BaseButton variant="secondary" size="md" @click="actions.open(row.conversation_id)">
+        <template #icon><ChatIcon /></template>
+        {{ message('workspace.projectOverview.conversations.detail.open') }}
+      </BaseButton>
     </div>
   </aside>
 </template>
@@ -172,7 +174,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { formatStorageBytes, useHistoryTime } from '@app/localization';
-import { DETAIL_PANE_CLASSES, IconButton, InlineTextInput, MiddleTruncateText, type CustomSelectOption } from '@linnya/renderer-ui';
+import { BaseButton, DETAIL_PANE_CLASSES, IconButton, InlineTextInput, LinkButton, MiddleTruncateText, NavListItem, type CustomSelectOption } from '@linnya/renderer-ui';
 import { ChatIcon, ChevronIcon } from '@linnya/renderer-ui/icons';
 import type {
   ProjectConversationChangedDocument,

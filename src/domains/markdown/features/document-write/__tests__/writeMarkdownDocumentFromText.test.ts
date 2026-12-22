@@ -295,17 +295,17 @@ describe('writeMarkdownDocumentFromText', () => {
     ]);
   });
 
-  it('编辑或删除 canonical comment 会直接更新文档批注，不生成 Revision pending', async () => {
+  it('编辑或删除 Agent 批注的 canonical comment 会直接更新文档批注，不生成 Revision pending', async () => {
     const original: MarkdownAnnotation = {
       id: 'annotation-1',
       content: '原批注',
-      author: 'User',
+      author: 'AI',
       state: 'confirmed',
       createdAt: '2026-09-04T00:00:00.000Z',
       updatedAt: '2026-09-04T00:00:00.000Z',
       resolvedAt: null,
       replies: [],
-      meta: { source: 'manual' },
+      meta: { source: 'agent' },
     };
     const service = new FakeMarkdownService(markdownDocWithAnnotation(original));
     const touch = createTouchRecorder();

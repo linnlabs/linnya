@@ -14,7 +14,7 @@
 
 ## 二、列引用全链路
 
-1. `useTableAiActions` 从当前 `CellSelection` 提取可引用列、选区范围和输出列，必要时先插入输出列。
+1. `useTableAiActions` 先把表头行从当前 `CellSelection` 里去掉，再提取可引用列、选区范围和输出列，必要时先插入输出列。
 2. `activateTableAiMode` 建立带 `sessionId` 和稳定表身份的单一会话。
 3. app 层 table-fill Input Extension 将 `TableAiComposerContext` 和 `ColumnReferenceNode` 接入当前 Conversation composer。
 4. 点击列标签时，`activateTableAiColumnReference` 校验列坐标并写入 active refs；composer port 在当前光标位置插入 `columnReference` atom。
@@ -23,7 +23,7 @@
 7. `ColumnReferenceNode.renderText` 把 atom 按原位置序列化为 `{{refKey}}`。提交同步阶段先快照 active refs，宿主随后才清空 composer。
 8. table-fill workflow 为每一行替换模板中的引用，构造 prompt、row context 和预绑定的 `unit_id` 写入目标。
 9. forced `subrun_batch` 启动 child runs；`write_to_table` live trace 通过 `TableFillWritePort` 进入 Editor FIFO。
-10. 成功、失败和取消都由 workflow 收尾；退出模式统一清理 Decoration，并按业务结果决定是否撤销新增输出列。
+10. 成功、失败和取消都由 workflow 收尾；退出模式统一清理 Decoration；自动新增的输出列里有任何内容就保留，一格都没写才撤回。
 
 列引用必须保留为 inline prompt token。它在句子里有位置和重复次数，例如“根据 `{{A}}`，参考 `{{B}}`”；外置 Reference chip 不参与 prompt 句法，不能替代它。
 

@@ -63,7 +63,7 @@ async function studio(execute: GenerationExecution) {
   const layout = () => readLayout(p.db, containerId);
   function field(
     name: string,
-    type: 'text' | 'image' | 'relation' | 'file' | 'checkbox',
+    type: 'text' | 'image' | 'relation' | 'file' | 'checkbox' | 'modified_time' | 'modified_by',
     table = containerId,
     targetTableId?: string
   ) {
@@ -198,6 +198,10 @@ it('trials a row, confirms six rows, retries only the provider failure and regen
     assert(r.kind === 'written');
     return r.receipt.id;
   });
+  // 在界面里确认的生成记到用户名下；补这两列本身不影响依据是否过期。
+  const modified = s.field('修改时间', 'modified_time');
+  const editor = s.field('修改人', 'modified_by');
+  const untouched = s.records.read(rows[0])?.values[modified];
   const sample = { op: 'submit', columnId, scope: { kind: 'sample', limit: 1 } };
   expect(await s.invoke(sample)).toEqual({ status: 'user_interface_required' });
   expect(await s.cli(['generation', 'submit', s.tableId, columnId])).toMatchObject({
@@ -208,6 +212,9 @@ it('trials a row, confirms six rows, retries only the provider failure and regen
   const trial = await s.gesture(sample);
   assert(trial.status === 'started');
   expect((await s.finish(trial.batchId)).items).toHaveLength(1);
+  const generated = s.records.read(rows[0])?.values;
+  expect(generated?.[modified]).not.toBe(untouched);
+  expect(generated?.[editor]).toEqual({ kind: 'actor', actor: { kind: 'user', id: 'local' } });
   reject = true;
   const all = await s.gesture({ op: 'submit', columnId, scope: { kind: 'all' } });
   assert(all.status === 'started');

@@ -210,9 +210,9 @@ async function handleJumpToSource(sourceId: string) {
   sourceNavigation = controller;
   citationStore.closePopover();
   try {
-    await navigation.openKnowledgeBase();
-    if (controller.signal.aborted || applicationSurface.value !== surface
-      || layoutStore.state.scene.kind !== 'knowledge-base') return;
+    // 途中又点了别处（包括再次打开知识库）时，这次跳转不再改动页面。
+    if (!await navigation.openKnowledgeBase()) return;
+    if (controller.signal.aborted || applicationSurface.value !== surface) return;
     await surface.contribution.openSource(target, controller.signal);
   } catch (error) {
     if (!controller.signal.aborted) {

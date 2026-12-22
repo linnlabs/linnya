@@ -68,7 +68,11 @@ function syncRootBlockDom(shell: RootBlockDomShellElements, node: ProseMirrorNod
   setOptionalAttribute(shell.dom, ROOT_BLOCK_DOM_ATTRS.textColor, attrs.textColor)
 
   clearRootBlockContentClasses(shell.dom)
-  shell.dom.classList.add(ROOT_BLOCK_DOM_CLASSES.outer, ROOT_BLOCK_DOM_CLASSES.hydrated)
+  shell.dom.classList.add(
+    ROOT_BLOCK_DOM_CLASSES.outer,
+    ROOT_BLOCK_DOM_CLASSES.spaced,
+    ROOT_BLOCK_DOM_CLASSES.hydrated
+  )
   shell.dom.classList.remove(
     ROOT_BLOCK_DOM_CLASSES.placeholder,
     ROOT_BLOCK_DOM_CLASSES.virtualPlaceholder

@@ -5,9 +5,10 @@ import {
   type SavedGeneratedImageInfo,
 } from 'src/domains/assets/features/generated-image-publication';
 import type { ImageGenerationPort, ImageGenerationShape } from 'src/domains/image-generation';
-import { createImageGenerationPort } from '../../../adapters/image-generation';
 
 interface GenerationInput {
+  /** 谁为了什么生成图片，只用来记用量和写日志。 */
+  readonly purpose: string;
   readonly modelId: string;
   readonly prompt: string;
   readonly shape: ImageGenerationShape;
@@ -26,21 +27,21 @@ interface ProjectPublication<T> extends GenerationInput {
 }
 
 export interface ImageGenerationUseCaseDependencies {
-  readonly imageGeneration?: ImageGenerationPort;
+  readonly imageGeneration: ImageGenerationPort;
 }
 
 /**
  * 这是 Image Generation 与 Assets 的 app-level 协作边界：前者返回 Provider-neutral 字节，
  * 后者建立媒体身份并发布；任何一侧都不反向依赖另一 domain。
  */
-export function generateAndPublishImages(input: GenerateAndPublishImagesInput, dependencies?: ImageGenerationUseCaseDependencies): Promise<readonly SavedGeneratedImageInfo[]>;
-export function generateAndPublishImages<T>(input: ProjectPublication<T>, dependencies?: ImageGenerationUseCaseDependencies): Promise<T>;
+export function generateAndPublishImages(input: GenerateAndPublishImagesInput, dependencies: ImageGenerationUseCaseDependencies): Promise<readonly SavedGeneratedImageInfo[]>;
+export function generateAndPublishImages<T>(input: ProjectPublication<T>, dependencies: ImageGenerationUseCaseDependencies): Promise<T>;
 export async function generateAndPublishImages<T>(
   input: GenerateAndPublishImagesInput | ProjectPublication<T>,
-  dependencies: ImageGenerationUseCaseDependencies = {},
+  { imageGeneration }: ImageGenerationUseCaseDependencies,
 ): Promise<T | readonly SavedGeneratedImageInfo[]> {
-  const imageGeneration = dependencies.imageGeneration ?? createImageGenerationPort();
   const generated = await imageGeneration.generate({
+    purpose: input.purpose,
     modelId: input.modelId,
     prompt: input.prompt,
     shape: input.shape,

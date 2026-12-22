@@ -137,7 +137,12 @@ describe('useGridColumnMenu', () => {
         harness.setRevision(nextRev);
         return {
           ok: true,
-          result: { columnId: 'c2', revision: nextRev, changeId: 'chg_type' },
+          result: {
+            columnId: 'c2',
+            revision: nextRev,
+            changeId: 'chg_type',
+            ...(req.kind === 'confirm' && { column: { columnId: 'c2', type: req.type } }),
+          },
         };
       },
     });

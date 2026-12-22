@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
-import { defineDocumentRecordCopyContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
+import { afterEach, expect, it, vi } from 'vitest';
+import { defineDocumentRecordCopyContract, defineRecordSystemFieldContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
 import { DatabaseService } from 'src/electron-main/services/database';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
 import { createProjectLifecycle } from 'src/domains/projects';
@@ -15,7 +15,8 @@ import { createSemanticRecordPort } from 'src/plugin-sdk/backend/semanticRecords
 import { adaptDocumentTypeBackendDatabase } from '../../plugin-registry/documentTypeBackendDatabaseAdapter';
 import { duplicateWorkspaceDocument } from 'src/features/workspace/document-lifecycle/orchestration/duplicateWorkspaceDocument';
 import { createWorkspaceDocumentLifecycleProviderResolver } from './createWorkspaceDocumentLifecycleProviderResolver';
-import { createHostSemanticLayer } from '../../application/semantic-schema';
+import { withPluginRecordActor } from '../../application/semantic-records/orchestration/pluginRecordActor';
+import { createHostSemanticLayer, createRecordUniquePort } from '../../application/semantic-schema';
 import { createSqliteSavedFilterStore } from '../../adapters/persistence/saved-filters';
 import { PROJECT_SAVED_FILTER_DEFINITION_VERSION } from '@app/schemas';
 
@@ -101,6 +102,25 @@ defineDocumentRecordCopyContract('工作区 Host', () => {
   const sharedTag = createHostSemanticLayer(fixture.db).defineTag({ name: '普通样品' }).id;
   fixture.layoutTags.push(sharedTag);
   return { ...fixture, sharedTag };
+});
+
+defineRecordSystemFieldContract('工作区 Host 系统列', () => {
+  const fixture = arrange();
+  const conversation = fixture.db.prepare('INSERT INTO conversations(conversation_id,project_id,created_at,last_event_at) VALUES(?,?,1,1)');
+  const run = fixture.db.prepare("INSERT INTO runs(id,conversation_id,kind,status,start_ts,agent_spec_id) VALUES(?,?,'agent','running',1,?)");
+  for (const who of ['agent', 'external']) {
+    conversation.run(who, fixture.project);
+    run.run(`${who}-run`, who, who === 'agent' ? 'reviewer' : null);
+  }
+  return {
+    ...fixture,
+    containerId: fixture.original,
+    otherContainerId: fixture.external,
+    as(who, operation) {
+      const actor = { kind: 'run', runId: `${who}-run`, rootRunId: `${who}-run`, parentRunId: null, conversationId: who, toolCallId: 'call' } as const;
+      return withPluginRecordActor(who === 'agent' ? actor : { kind: 'external', run: actor }, operation);
+    },
+  };
 });
 
 it('旧全局字段绑定到专属标签后仍按工作区名称管理，新字段只占本标签的名字', () => {
@@ -273,6 +293,32 @@ it('原文档清空后，副本的附件归属、自关联默认值、空格来�
   );
   expect(reverted.values).toEqual({ [fieldIds[files]]: attachments });
   expect(db.pragma('foreign_key_check')).toEqual([]);
+});
+
+it('恢复旧版本不动创建时间、把修改时间记成现在，建列前的旧快照也一样；系统列不能设默认值或唯一约束', () => {
+  const { db, project, port, original, fields } = arrange();
+  const tag = port.readOwnedTagId(original);
+  assert(tag);
+  const text = fields(tag).create({ name: '品名', valueType: 'text' }).id;
+  const born = port.write({ kind: 'create', expectedRevision: 0, containerId: original, positionKey: 'a0', cells: { [text]: { value: '甲' } } });
+  assert(born.kind === 'written');
+  const { id } = born.receipt;
+  const created = fields(tag).create({ name: '创建时间', valueType: 'datetime', generated: 'created_time' }).id;
+  const modified = fields(tag).create({ name: '修改时间', valueType: 'datetime', generated: 'modified_time' }).id;
+  const before = port.read(id);
+  assert(before);
+  const edited = port.write({ kind: 'set', id, expectedRevision: before.revision, cells: { [text]: { value: '乙' } } });
+  assert(edited.kind === 'written');
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 });
+  close.push(() => vi.useRealTimers());
+  const layer = createHostSemanticLayer(db);
+  layer.restoreObject({ projectId: project, ref: { kind: 'record', id }, expectedRevision: edited.receipt.revision }, born.receipt.revision);
+  expect(port.read(id)?.values).toEqual({
+    [text]: '甲', [created]: before.values[created], [modified]: new Date().toISOString(),
+  });
+  expect(() => layer.setTagFields(tag, [{ propertyId: text }, { propertyId: modified, defaultValue: new Date().toISOString() }]))
+    .toThrow(expect.objectContaining({ code: 'invalid_definition' }));
+  expect(() => createRecordUniquePort(db, project, original).set(tag, modified, { ignoreCase: false })).toThrow();
 });
 
 it('一万行记录经磁盘工作区复制，首尾、来源和新版本可读', async () => {

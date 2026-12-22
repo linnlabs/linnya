@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import JSZip from 'jszip';
 
 import { PluginOperationError } from '../definitions/pluginOperationError';
 
@@ -33,6 +32,7 @@ export async function extractZipToDirectory(
   options: { readonly maxUnpackedBytes?: number } = {},
 ): Promise<{ readonly unpackedBytes: number }> {
   const limit = options.maxUnpackedBytes ?? DEFAULT_MAX_UNPACKED_BYTES;
+  const { default: JSZip } = await import('jszip');
   const zip = await JSZip.loadAsync(await fs.promises.readFile(zipPath));
   let total = 0;
 

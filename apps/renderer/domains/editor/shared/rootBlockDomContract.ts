@@ -68,6 +68,7 @@ export function formatRootBlockSurfaceColorStyleText(
 // 这些字符串必须集中维护，避免某条渲染路径悄悄漂移后只在大文档或小文档里回归。
 export const ROOT_BLOCK_DOM_CLASSES = {
   outer: 'root-block-outer',
+  spaced: 'root-block-spaced',
   body: 'root-block',
   content: 'content',
   chromeAnchor: 'root-block-chrome-anchor',
@@ -77,6 +78,10 @@ export const ROOT_BLOCK_DOM_CLASSES = {
   virtualPlaceholder: 'root-block-virtual-placeholder',
   selected: 'is-block-selected',
 } as const
+
+// 所有带正文的外壳使用相同的间距规则，空占位按内容决定是否参与。
+export const ROOT_BLOCK_CONTENT_SHELL_CLASS =
+  `${ROOT_BLOCK_DOM_CLASSES.outer} ${ROOT_BLOCK_DOM_CLASSES.spaced}`
 
 export const ROOT_BLOCK_DOM_ATTRS = {
   id: 'data-id',

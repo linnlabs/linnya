@@ -25,6 +25,7 @@ async function main() {
     if (job.filename) {
       if (!job.embeddingModelId || !job.filePath) throw new Error('Invalid ingestion fixture');
       const vectors = await inference.embedding.embed({
+        purpose: 'knowledge.import_embedding',
         modelId: job.embeddingModelId,
         values: [job.filename],
       });
@@ -46,6 +47,7 @@ async function main() {
       await rm(job.filePath);
     } else if (job.llmModelId) {
       await inference.textGeneration.generate({
+        purpose: 'knowledge.graph_extraction',
         modelId: job.llmModelId,
         messages: [{ role: 'system', content: job.docId }],
       });
@@ -54,7 +56,7 @@ async function main() {
         .run(job.kbId, job.docId, Date.now() / 1000);
     } else {
       if (!job.embeddingModelId) throw new Error('Invalid indexing fixture');
-      await inference.embedding.embed({ modelId: job.embeddingModelId, values: ['graph-vector'] });
+      await inference.embedding.embed({ purpose: 'knowledge.graph_embedding', modelId: job.embeddingModelId, values: ['graph-vector'] });
       database
         .prepare(
           "INSERT OR REPLACE INTO knowledge_graph_vector_doc_status VALUES (?,?,?,1,0,1,'completed',NULL,?)"

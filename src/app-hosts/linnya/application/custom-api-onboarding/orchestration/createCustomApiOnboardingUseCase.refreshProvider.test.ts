@@ -96,6 +96,7 @@ async function setup(fetchFn: typeof fetch, endpoints = [connection]) {
   ];
   let nextId = 0;
   const useCase = createCustomApiOnboardingUseCase({
+    readDb: () => { throw new Error('本组不做连接测试'); },
     modelCatalog: {
       getUserRevision: () => revision,
       getUnadmittedUserModels: () => [],

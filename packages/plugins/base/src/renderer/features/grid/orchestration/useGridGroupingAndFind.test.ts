@@ -360,7 +360,11 @@ describe('useGridGrouping and useGridFind', () => {
     for (let i = 0; i < 6; i += 1) await Promise.resolve();
     expect(groupsCalls).toBe(2);
 
+    // 变更刚到就离开：排着队的刷新不再发出。
+    for (const fn of listeners) fn({ containerId: 'tbl_g', rowId: 'r1', version: 4 });
     scope.stop();
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+    expect(groupsCalls).toBe(2);
   });
 
   it('passes raw relation group keys (target, unavailable, and null) back to readWindow without loss', async () => {

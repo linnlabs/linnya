@@ -91,11 +91,11 @@ beforeEach(() => {
   });
   useEnabledPluginsStore().seedFromRegisteredRendererPlugins();
   registerWorkspaceNavigationPort({
-    openWorkspace: async () => {}, openEmptyProjectFiles: async () => {}, openKnowledgeBase: async () => {},
-    openPluginStore: async () => {}, openProjectOverview: async () => {}, openScheduledTasks: async () => {}, openDocumentTarget: async () => {}, openDocumentByNodeType: async () => {},
-    openConversation: async () => {}, openDocument: async () => {}, closeWorkspaceDocument: async () => {},
+    openWorkspace: async () => true, openEmptyProjectFiles: async () => true, openKnowledgeBase: async () => true,
+    openPluginStore: async () => true, openProjectOverview: async () => true, openScheduledTasks: async () => true, openDocumentTarget: async () => true, openDocumentByNodeType: async () => true,
+    openConversation: async () => true, openDocument: async () => true, closeWorkspaceDocument: async () => {},
     toggleWorkspacePanePlacement: () => {}, toggleWorkspaceRightPaneVisibility: () => {},
-    returnToWorkspace: async () => {}, openDraftConversation: async () => {},
+    returnToWorkspace: async () => true, openDraftConversation: async () => true,
   });
 });
 afterEach(() => {

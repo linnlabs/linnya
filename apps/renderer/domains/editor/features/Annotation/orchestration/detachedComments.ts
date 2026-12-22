@@ -17,7 +17,7 @@ export interface DetachedComments {
   readonly has: (commentId: string) => boolean
   /** 正文里的讨论变了：没了段落的留下，回来的去掉。 */
   readonly follow: (placed: Threads) => void
-  /** 正文整篇装好：打开，或同一份文档重装。 */
+  /** 正文装好：打开，或同一份文档在别处更新。 */
   readonly install: (versionNumber: number) => void
   /** 编辑器跟上了一个正文版本；`own` 是自己存的。 */
   readonly followVersion: (versionNumber: number, own: boolean) => void

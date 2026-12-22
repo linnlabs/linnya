@@ -32,7 +32,7 @@ async function open() {
     import('../createProviderOnboardingUseCase'),
     import('@linnya/provider-catalog'),
     import('src/app-hosts/linnya/adapters/inference'),
-    import('src/app-hosts/linnya/adapters/image-generation'),
+    import('src/app-hosts/linnya/adapters/image-generation/orchestration/createImageGenerationPort'),
     import('src/app-hosts/linnya/adapters/model-request-auth'),
     import('src/app-hosts/linnya/adapters/image-generation/capabilities/ai-sdk/orchestration/generateImageWithAiSdk'),
   ]);
@@ -60,6 +60,7 @@ async function open() {
     },
     createPort(fetch: typeof globalThis.fetch) {
       return createImageGenerationPort({
+        recordUsage: () => undefined,
         catalog,
         credentialResolver: createDefaultModelRequestCredentialResolver({
           catalog,
@@ -156,6 +157,7 @@ describe('正式 Provider 生图模型接入', () => {
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }));
     const result = await port.generate({
+      purpose: 'fixture.call',
       modelId: first.model_id,
       prompt: '一张横幅',
       shape: { kind: 'aspect_ratio', aspectRatio: '16:9' },

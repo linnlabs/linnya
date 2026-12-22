@@ -7,8 +7,8 @@ import {
   closeOtherDocumentTabs,
   createDocumentTabsState,
   cycleRecentDocumentTab,
+  lastClosedDocumentTab,
   openDocumentTab,
-  popClosedDocumentTab,
   removeDocumentTabs,
 } from './documentTabsState';
 
@@ -74,14 +74,24 @@ describe('documentTabsState', () => {
     expect(right.nextActive?.id).toBe('b');
   });
 
-  it('reopens closed tabs newest first and skips ones already open again', () => {
+  it('reopens closed tabs newest first and forgets ones opened again from anywhere', () => {
     let state = closeDocumentTabs(openAll(['a', 'b', 'c']), ['a']).state;
     state = closeDocumentTabs(state, ['b']).state;
-    state = openDocumentTab(state, doc('b'));
+    expect(lastClosedDocumentTab(state)?.id).toBe('b');
 
-    const popped = popClosedDocumentTab(state);
-    expect(popped.tab?.id).toBe('a');
-    expect(popClosedDocumentTab(popped.state).tab).toBeNull();
+    state = openDocumentTab(state, doc('b'));
+    expect(lastClosedDocumentTab(state)?.id).toBe('a');
+
+    state = openDocumentTab(state, doc('a'));
+    expect(lastClosedDocumentTab(state)).toBeNull();
+  });
+
+  it('keeps the closed history for other tabs when the same one is closed and reopened repeatedly', () => {
+    let state = closeDocumentTabs(openAll(['a', 'b', 'c']), ['a']).state;
+    for (let round = 0; round < DOCUMENT_TABS_CLOSED_LIMIT; round += 1) {
+      state = openDocumentTab(closeDocumentTabs(state, ['b']).state, doc('b'));
+    }
+    expect(state.closed.map(tab => tab.id)).toEqual(['a']);
   });
 
   it('keeps a bounded closed history', () => {

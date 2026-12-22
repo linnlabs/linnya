@@ -5,7 +5,7 @@ import type {
   SemanticFieldDefinition,
   SemanticNumberToText,
 } from '@plugin/backend/semanticFields';
-import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
+import { isSystemColumn, type BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
 import type { BaseColumnPreview } from '../../../shared/definitions/columnOperations';
 import type { BaseColumn } from '../baseDocument/layout';
 import { baseColumnTypes } from '../columnTypes';
@@ -24,18 +24,18 @@ export function stale(): never {
   throw new ColumnFailure('preview_stale', '列设置或内容已更改，请重新预览后再确认。');
 }
 /**
- * 自动编号的号码只由 Core 在新增行时分配：既不能把编号改成别的类型（会丢掉水位和撤回删除时的原号），
- * 也不能把已有的数字改成编号（Core 没有接管已有值的入口，人填的数会和系统号撞）。
+ * 系统列的值只由 Core 写入：既不能改成别的类型（会丢掉编号水位和系统维护），
+ * 也不能把已有的列改成系统列（Core 没有接管已有值的入口，人填的数会和系统号撞）。
  */
 export function assertRetypable(
   col: BaseColumn,
   field: Pick<SemanticFieldDefinition, 'valueType' | 'generated'>,
   type: BaseColumnTypeId
 ) {
-  if (presentedType(col, field) === 'autonumber' || type === 'autonumber')
+  if (isSystemColumn(presentedType(col, field)) || isSystemColumn(type))
     throw new ColumnFailure(
       'invalid_definition',
-      '自动编号列不可与其他类型互相转换。如需自动编号，请新建自动编号列。'
+      '系统列（自动编号、创建时间、修改时间、修改人）不可与其他类型互相转换。如需此类列，请新建。'
     );
 }
 /** 共享字段只有一份值。按发起表的当前显示改写，不能沿用切换显示之前的旧格式。 */

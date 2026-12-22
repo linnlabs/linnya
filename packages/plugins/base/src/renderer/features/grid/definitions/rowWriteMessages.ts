@@ -27,6 +27,8 @@ export const ROW_WRITE_MESSAGES_ZH = {
   'base.grid.row.dragWithinGroup': '请在同一组内拖动记录以调整顺序。',
   'base.grid.row.dragTooMany': '单次最多拖动 {maxRows} 条记录，已选 {count} 条。请缩小选区。',
   'base.grid.row.insertUnavailable': '当前无法新建记录。',
+  'base.grid.row.newRecordHidden': '新记录不符合当前筛选，未在此视图显示。',
+  'base.grid.row.newRecordHiddenAction': '查看记录',
   'base.grid.row.deleteUnavailable': '当前无法将记录移入回收站。',
   'base.grid.row.deleteTooMany':
     '单次最多将 {maxRows} 条记录移入回收站，已选 {count} 条。请缩小选区。',
@@ -120,6 +122,9 @@ export const ROW_WRITE_MESSAGES_EN: Readonly<Record<keyof typeof ROW_WRITE_MESSA
   'base.grid.row.dragTooMany':
     'Up to {maxRows} records can be moved at once. {count} are selected. Select fewer records.',
   'base.grid.row.insertUnavailable': 'Record creation is unavailable here.',
+  'base.grid.row.newRecordHidden':
+    "The new record doesn't match the current filter, so it isn't shown in this view.",
+  'base.grid.row.newRecordHiddenAction': 'View record',
   'base.grid.row.deleteUnavailable': 'Records cannot be moved to the trash here.',
   'base.grid.row.deleteTooMany':
     'Up to {maxRows} records can be moved to the trash at once. {count} are selected. Select fewer records.',

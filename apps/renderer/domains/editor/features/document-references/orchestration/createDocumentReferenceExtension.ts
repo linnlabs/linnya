@@ -6,9 +6,10 @@ import type { DocumentReferenceSuggestion, DocumentReferenceUiPort } from '../de
 import { createDocumentReferenceUiPort } from '../adapters/createDocumentReferenceUiPort';
 import { formatDocumentReferenceMarkdown, readDocumentReferenceAttrs } from '../functions/documentReferenceMarkdown';
 import { createDocumentReferenceNodeView } from '../ui/createDocumentReferenceNodeView';
-import { createDocumentReferenceSuggestionView } from '../ui/createDocumentReferenceSuggestionView';
+import DocumentReferenceSuggestionMenu from '../ui/DocumentReferenceSuggestionMenu.vue';
 import { buildDocumentReferenceSuggestions, readSectionSource } from '../functions/buildDocumentReferenceSuggestions';
 import { createReferenceTargetHighlightPlugin } from './referenceTargetHighlight';
+import { createSuggestionPopupRenderer } from '@/shared/suggestion-popup';
 import type { RegisterEditorFocusPortal } from '@/domains/editor/shared/focus';
 import type { Editor } from '@tiptap/core';
 import '@linnya/markdown-document-core/style.css';
@@ -80,7 +81,7 @@ export function createDocumentReferenceExtension(
               { type: 'text', text: ' ' },
             ]).run();
           },
-          render: () => createDocumentReferenceSuggestionView(port),
+          render: createSuggestionPopupRenderer({ menu: DocumentReferenceSuggestionMenu, pluginKey: suggestionKey, menuProps: { readIcon: port.readIcon } }),
         }),
       ];
     },

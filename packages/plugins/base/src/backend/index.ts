@@ -30,6 +30,7 @@ import {
   baseDocumentMigration,
   columnDuplicationMigration,
   columnGenerationUndoMigration,
+  columnFormatUndoMigration,
   baseColumnChangeMigration,
 } from './features/baseDocument/migration';
 
@@ -90,6 +91,7 @@ export function createBaseBackendPlugin(
       upsertMigration,
       taskColumnsMigration,
       reviewAuthorMigration,
+      columnFormatUndoMigration,
     ],
     documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),

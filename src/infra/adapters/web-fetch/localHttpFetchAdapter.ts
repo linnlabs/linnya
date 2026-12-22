@@ -7,8 +7,7 @@
  */
 
 import { isIP } from 'node:net';
-import iconv from 'iconv-lite';
-import { Agent, buildConnector, type Dispatcher } from 'undici';
+import type { Dispatcher } from 'undici';
 import { Logger } from '../../../shared/logger';
 import {
   createWebUpstreamHttpError,
@@ -75,7 +74,8 @@ export interface LocalHttpFetchDependencies {
   sleep?: (delayMs: number, signal?: AbortSignal) => Promise<void>;
 }
 
-function createPinnedDispatcher(resolved: ResolvedWebHost): Dispatcher {
+async function createPinnedDispatcher(resolved: ResolvedWebHost): Promise<Dispatcher> {
+  const { Agent, buildConnector } = (await import('undici')).default;
   const connect = buildConnector({});
   let cursor = 0;
   return new Agent({
@@ -131,7 +131,7 @@ async function resolveWithinBudget(args: {
   });
 }
 
-function readCharset(contentType: string, bodyData: Uint8Array): string {
+function readCharset(contentType: string, bodyData: Uint8Array, iconv: typeof import('iconv-lite')): string {
   const headerMatch = /charset\s*=\s*["']?([^;"'\s]+)/i.exec(contentType);
   if (headerMatch?.[1] && iconv.encodingExists(headerMatch[1])) return headerMatch[1].toLowerCase();
 
@@ -142,9 +142,10 @@ function readCharset(contentType: string, bodyData: Uint8Array): string {
   return 'utf-8';
 }
 
-function decodeBody(response: WebHttpResponse): { bodyText: string; charset: string } {
+async function decodeBody(response: WebHttpResponse): Promise<{ bodyText: string; charset: string }> {
+  const { default: iconv } = await import('iconv-lite');
   const contentType = response.headers.get('content-type') ?? '';
-  const charset = readCharset(contentType, response.bodyData);
+  const charset = readCharset(contentType, response.bodyData, iconv);
   return {
     bodyText: iconv.decode(Buffer.from(response.bodyData), charset),
     charset,
@@ -269,7 +270,7 @@ export async function localHttpFetch(
       }
       throw error;
     }
-    const dispatcher = dispatcherFactory(resolved);
+    const dispatcher = await dispatcherFactory(resolved);
     let fetchOutcome: WebHttpResponse | WebHttpError;
     attemptCount += 1;
     try {
@@ -422,7 +423,7 @@ export async function localHttpFetch(
       });
     }
     const contentType = response.headers.get('content-type')?.trim() || sniffMissingContentType(response.bodyData);
-    const decoded = decodeBody(response);
+    const decoded = await decodeBody(response);
     const result: LocalHttpFetchResult = {
       notModified: false,
       status: response.status,

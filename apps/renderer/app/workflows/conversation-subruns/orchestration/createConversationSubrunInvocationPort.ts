@@ -1,7 +1,6 @@
 
 import { useConversationProjectionActions } from '@/domains/conversation/assistantActions';
 import { PromptKeys, type ConversationMessageExtension } from '@app/schemas';
-import type { SSETransportEndEvent } from '@linnlabs/linnkit/contracts';
 import type {
   RendererConversationSubrunInvocationPort,
   StartConversationSubrunsRequest,
@@ -10,10 +9,10 @@ import { generateMessageId } from '@shared/utils/idUtils';
 import { useNavigationScope } from '@/app/navigation';
 import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
 import { ensureHistoryWindowTailForBottom } from '@/domains/conversation/history';
-import { invokeAssistant } from '@/domains/conversation/services/assistantService';
+import { cancelInteractiveRunStartedBy } from '@/domains/conversation/features/interactive-run';
+import { invokeForegroundRun } from '@/domains/conversation/services/orchestration/invokeForegroundRun';
 import { requestSaveBeforeAssistantInvoke } from '@/domains/conversation/services/orchestration/helpers/requestSaveBeforeAssistantInvoke';
 import { resolveCurrentConversationMessage } from '@/domains/conversation/functions/resolveCurrentConversationMessage';
-import { registerContributedAssistantRunCancellation } from '@/domains/conversation/ports/contributedAssistantRunCancellationPort';
 import { prepareConversationSubrunRunCommand } from '@/domains/conversation/features/subrun-invocation';
 import { createConversationUserInputAdmission } from '@/domains/conversation/features/user-input-admission';
 import type { ConversationUserInputAdmission } from '@/domains/conversation/features/user-input-admission';
@@ -58,13 +57,14 @@ async function executeConversationSubruns(options: {
   readonly eventDispatcher: ReturnType<typeof useConversationProjectionActions>['handleSseEvent'];
   readonly userInputAdmission: ConversationUserInputAdmission;
 }): Promise<void> {
-  let failure: Error | null = null;
-  let streamEnd: SSETransportEndEvent | undefined;
-
-  await ensureHistoryWindowTailForBottom(options.run.conversationId);
-  await requestSaveBeforeAssistantInvoke();
-  await invokeAssistant(
-    {
+  await invokeForegroundRun({
+    conversationId: options.run.conversationId,
+    controller: options.controller,
+    prepare: async () => {
+      await ensureHistoryWindowTailForBottom(options.run.conversationId);
+      await requestSaveBeforeAssistantInvoke();
+    },
+    params: {
       userMessage: { text: options.request.prompt },
       userInputExtension: options.run.userInputExtension,
       projectId: options.run.projectId,
@@ -84,27 +84,14 @@ async function executeConversationSubruns(options: {
       },
       eventDispatcher: options.eventDispatcher,
     },
-    {
+    callbacks: {
       onUserInputCommitted: (event) => {
         options.userInputAdmission.accept(event);
       },
-      onError: (error) => {
-        if (error.name !== 'AbortError' && !failure) failure = error;
-      },
-      onTransportEnd: (event) => {
-        streamEnd = event;
-      },
     },
-    options.controller.signal,
-  );
-
-  if (options.controller.signal.aborted) throw createAbortError();
-  if (failure) throw failure;
+  });
   if (!options.userInputAdmission.committedMessage) {
     throw new Error('Subrun invocation completed without a durable user input commit');
-  }
-  if (streamEnd?.reason && streamEnd.reason !== 'complete') {
-    throw new Error(streamEnd.reason_message || `Subrun invocation ended with ${streamEnd.reason}`);
   }
 }
 
@@ -112,7 +99,7 @@ export function createConversationSubrunInvocationPort(): RendererConversationSu
   return {
     start(request) {
       const assistantStore = useAssistantStore();
-      if (assistantStore.isLoading || assistantStore.isBusy) {
+      if (assistantStore.isBusy) {
         throw new Error('[conversationSubrunInvocation] 当前已有 conversation run 正在执行');
       }
 
@@ -167,13 +154,7 @@ export function createConversationSubrunInvocationPort(): RendererConversationSu
         },
       });
 
-      assistantStore.startExecution(controller);
-      const unregisterCancellation = registerContributedAssistantRunCancellation(
-        () => controller.abort(),
-      );
-      // 收尾时记录本 run 是否仍是当前 controller 的拥有者：若已被后来者接管，
-      // 则既不清 loading/streaming，也不写 error，避免旧 run 的失败污染后来者执行态。
-      let ownedControllerAtSettle = false;
+      const { conversationId } = prepared.run;
       const completion = executeConversationSubruns({
         request,
         run: prepared.run,
@@ -181,18 +162,10 @@ export function createConversationSubrunInvocationPort(): RendererConversationSu
         controller,
         eventDispatcher: useConversationProjectionActions().handleSseEvent,
         userInputAdmission: admission,
-      }).finally(() => {
-        unregisterCancellation();
-        ownedControllerAtSettle = assistantStore.clearAbortControllerIfCurrent(controller);
-        if (ownedControllerAtSettle) {
-          assistantStore.setLoading(false);
-          assistantStore.setStreaming(false);
-        }
       });
 
       void completion.catch((error: unknown) => {
         if (error instanceof Error && error.name === 'AbortError') return;
-        if (!ownedControllerAtSettle) return;
         assistantStore.setError(resolveCurrentConversationMessage(
           'conversation.flow.subrun.executionFailed',
         ));
@@ -201,7 +174,12 @@ export function createConversationSubrunInvocationPort(): RendererConversationSu
       return {
         runId,
         completion,
-        cancel: () => controller.abort(),
+        cancel: () => {
+          // 失败提示和状态恢复已由 interactive-run 写入对话，与正文停止一致。
+          void cancelInteractiveRunStartedBy(conversationId, controller).catch((error: unknown) => {
+            console.error('[conversationSubrunInvocation] run cancellation failed', error);
+          });
+        },
       };
     },
   };

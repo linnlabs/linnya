@@ -145,6 +145,7 @@
                   :mark-selected-branches="semanticRole === 'listbox'"
                   @activate="activateOption"
                   @hover="handleOptionHover"
+                  @point="handleOptionPoint"
                   @open-submenu="handleOptionSubmenuOpen"
                   @update-inline-number="updateInlineNumberValueDirect"
                   @adjust-inline-number="adjustInlineNumber"
@@ -177,6 +178,7 @@
                 :mark-selected-branches="semanticRole === 'listbox'"
                 @activate="activateOption"
                 @hover="handleOptionHover"
+                @point="handleOptionPoint"
                 @open-submenu="handleOptionSubmenuOpen"
                 @update-inline-number="updateInlineNumberValueDirect"
                 @adjust-inline-number="adjustInlineNumber"
@@ -724,19 +726,17 @@ function activateSubmenuOption(option: CustomSelectOption<Value>, event: MouseEv
   selectOption(option);
 }
 
-// 处理选项悬停（结合键盘导航）
-const handleOptionHover = (option: CustomSelectOption<Value>, event: MouseEvent, index: number) => {
+const handleOptionHover = (option: CustomSelectOption<Value>, event: MouseEvent) => {
   if (option.disabled) {
     forceCloseSubmenu();
     return;
   }
-  // 处理子菜单
   submenuHandleOptionHover(option, event);
+};
 
-  // 更新键盘导航的选中索引
-  if (highlightNavigation && !option.isSeparator && !option.isGroup && !option.disabled) {
-    updateSelectedIndex(index);
-  }
+// 鼠标真的移动时才接管键盘高亮；为什么不看 mouseenter 见 CustomSelectOptionList 的 point 事件。
+const handleOptionPoint = (option: CustomSelectOption<Value>, index: number) => {
+  if (!option.disabled) updateSelectedIndex(index);
 };
 
 const handleOptionSubmenuOpen = (option: CustomSelectOption<Value>, event: KeyboardEvent) => {

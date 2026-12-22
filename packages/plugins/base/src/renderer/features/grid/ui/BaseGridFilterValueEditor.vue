@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isNumberStorageColumn } from '@plugin/base/shared';
+import { dateStorageOf, isNumberStorageColumn } from '@plugin/base/shared';
 import {
   CustomCheckbox,
   CustomNumberInput,
@@ -291,7 +291,7 @@ function applyPickedTime(field: 'textValue' | 'minText' | 'maxText', picked: Dat
 
     <!-- 日期列：单值与区间 -->
     <div
-      v-else-if="column?.type === 'date' && draft.kind === 'between'"
+      v-else-if="dateStorageOf(column?.type) === 'date' && draft.kind === 'between'"
       class="base-grid-toolbar__filter-range"
     >
       <div class="base-grid-toolbar__filter-date-cell">
@@ -324,7 +324,7 @@ function applyPickedTime(field: 'textValue' | 'minText' | 'maxText', picked: Dat
         />
       </div>
     </div>
-    <div v-else-if="column?.type === 'date'" class="base-grid-toolbar__filter-date-cell">
+    <div v-else-if="dateStorageOf(column?.type) === 'date'" class="base-grid-toolbar__filter-date-cell">
       <CustomTextInput
         class="base-grid-toolbar__filter-input"
         control-class="base-table-text-control"
@@ -341,7 +341,7 @@ function applyPickedTime(field: 'textValue' | 'minText' | 'maxText', picked: Dat
 
     <!-- 日期时间 / 周期列：单值与区间 -->
     <div
-      v-else-if="column?.type === 'datetime' && draft.kind === 'between'"
+      v-else-if="dateStorageOf(column?.type) === 'datetime' && draft.kind === 'between'"
       class="base-grid-toolbar__filter-range base-grid-toolbar__filter-range--stacked"
     >
       <div class="base-grid-toolbar__filter-date-cell">
@@ -384,7 +384,7 @@ function applyPickedTime(field: 'textValue' | 'minText' | 'maxText', picked: Dat
       </div>
     </div>
     <div
-      v-else-if="column?.type === 'datetime' || column?.type === 'recurrence'"
+      v-else-if="dateStorageOf(column?.type) === 'datetime' || column?.type === 'recurrence'"
       class="base-grid-toolbar__filter-date-cell"
     >
       <CustomTextInput

@@ -7,6 +7,7 @@ export function getWorkspaceNavigationPort(): Pick<WorkspaceNavigationPort, 'ope
       const target = new URLSearchParams({ documentId });
       if (typeof parameters?.rowId === 'string') target.set('rowId', parameters.rowId);
       location.hash = target.toString();
+      return true;
     },
   };
 }

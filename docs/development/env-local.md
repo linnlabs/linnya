@@ -53,8 +53,9 @@ LINNYA_KG_DUMP_JSON=1
 
 每个 clone/worktree 独立安装依赖后，在各自目录运行相同的 `pnpm run dev:electron` 即可并行启动。
 源码 Desktop 在申请单实例锁之前，把 Electron profile 与 session 存储隔离到当前真实目录的
-`_dev_electron/`；业务数据仍使用原来的 `_dev_data/`。两者分开，避免 profile 的创建让空业务目录
-被误判为缺少 epoch marker 的旧数据。首次使用独立 profile 时，浏览器本地偏好会重新初始化，
+`_dev_electron/`；业务数据仍使用原来的 `_dev_data/`。两者分开，浏览器 profile 不混入业务数据。
+`_dev_data/` 里有主数据库、却没有开发数据状态文件时，按旧数据拒绝启动；只有 CI 日志和探针证据时照常
+首次启动，这些文件保留。首次使用独立 profile 时，浏览器本地偏好会重新初始化，
 用户安装的插件也改用各自 profile 下的 `plugins/`；旧 profile 内的插件需在新实例重新安装。
 仓库内的官方插件仍从本工作目录加载。不复制旧的全局 Electron profile，不迁移或删除数据库、凭据与文档。
 

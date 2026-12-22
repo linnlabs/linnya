@@ -88,6 +88,7 @@ function createEditorFixture() {
       get state() {
         return state;
       },
+      isDestroyed: false,
       view: { editable: true, dispatch },
     },
     dispatch,

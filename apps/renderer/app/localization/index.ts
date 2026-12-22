@@ -22,6 +22,11 @@ export {
 } from './functions/normalizeLocale';
 export { resolveLocalizedText } from './functions/resolveLocalizedText';
 export {
+  resolveCurrentUserFacingMessage,
+  resolveErrorUserMessage,
+  type UserFacingMessageTextResolver,
+} from './functions/resolveErrorUserMessage';
+export {
   clearLocalizationRegistryForTest,
   registerMessageCatalogs,
   resolveRegisteredMessage,

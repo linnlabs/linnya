@@ -434,7 +434,7 @@ export class TranscriptionMerger {
             // 简单的文本对齐检查：如果当前句子不在前一个片段中，则添加
             if (!prevText.includes(sentence.text.trim())) {
               if (process.env.NODE_ENV === 'development') {
-                console.log(`[合并] 文本对齐兜底: 添加句子 "${sentence.text.slice(0, 20)}..."`);
+                console.log('[合并] 文本对齐兜底: 添加句子');
               }
               if (!addedSentenceIds.has(sentenceId)) {
                 mergedSentences.push({
@@ -801,15 +801,3 @@ export class TranscriptionMerger {
     return str1.slice(endIndex - maxLength, endIndex);
   }
 }
-
-/**
- * 便捷函数：使用默认配置合并
- */
-export async function mergeTranscriptions(
-  segments: TranscriptionSegment[],
-  overlapDurationS: number = 5
-): Promise<MergeResult> {
-  const merger = new TranscriptionMerger({ overlapDurationS });
-  return merger.merge(segments);
-}
-

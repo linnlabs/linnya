@@ -19,16 +19,17 @@ describe('TranscriptionService', () => {
       { language: 'zh', prompt: '产品评审' },
     );
 
-    expect(transcribe).toHaveBeenCalledWith(
-      undefined,
-      new Uint8Array([1, 2, 3]),
-      'meeting.webm',
-      {
+    expect(transcribe).toHaveBeenCalledWith({
+      purpose: 'audio_transcription',
+      modelId: undefined,
+      audio: new Uint8Array([1, 2, 3]),
+      filename: 'meeting.webm',
+      params: {
         language: 'zh',
         prompt: '产品评审',
         responseFormat: 'verbose_json',
       },
-    );
+    });
     expect(result.metadata).toEqual({
       language: 'zh',
       duration: 2.5,

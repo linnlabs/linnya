@@ -148,23 +148,7 @@
 }
 
 .knowledge-search-card .kb-download-link {
-  border: none;
-  background: transparent;
   font-size: var(--font-size-footnote);
-  color: var(--color-accent);
-  text-decoration: none;
-  padding: 0;
-  cursor: pointer;
-}
-
-.knowledge-search-card .kb-download-link:hover {
-  text-decoration: underline;
-}
-
-.knowledge-search-card .kb-download-link:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-  text-decoration: none;
 }
 
 .knowledge-search-card .kb-load-error {

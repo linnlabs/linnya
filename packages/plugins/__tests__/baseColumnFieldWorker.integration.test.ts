@@ -6,7 +6,8 @@ import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { expect, it } from 'vitest';
 import { createSchemaWorker } from 'src/app-hosts/linnya/adapters/semantic-schema-worker/schemaWorker';
-import { changeResult, previewResult } from '../base/src/shared/features/columnManagement/messages';
+import { changeResult } from '../base/src/shared/features/columnManagement/changeResult';
+import { previewResult } from '../base/src/shared/features/columnManagement/messages';
 import { taskTable } from './fixtures/baseTaskTable';
 
 it('loads the packaged column entry in a workspace thread and rechecks live claims before commit', async ({

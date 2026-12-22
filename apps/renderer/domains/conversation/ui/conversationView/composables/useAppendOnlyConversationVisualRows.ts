@@ -6,6 +6,8 @@ import type { EstimationRegistry } from '../utils/estimationRegistry';
 
 interface UseAppendOnlyConversationVisualRowsInput {
   readonly messages: Readonly<Ref<readonly BaseMessage[]>>;
+  /** 本次挂载的消息所属对话，挂载期间不变。 */
+  readonly conversationId: string;
   readonly resetKey: Readonly<Ref<string>>;
   readonly widthPx: Readonly<Ref<number | undefined>>;
   readonly estimationRegistry: EstimationRegistry;
@@ -23,6 +25,7 @@ export function useAppendOnlyConversationVisualRows(
     visualRows.value = builder.apply(input.messages.value, {
       estimationRegistry: input.estimationRegistry,
       widthPx: input.widthPx.value,
+      conversationId: input.conversationId,
     });
     // append-only builder 保持数组引用稳定；通知依赖方读取本次原地更新。
     triggerRef(visualRows);

@@ -18,6 +18,7 @@ import { resolveRootBlockRenderMode } from '../../features/RenderVirtualization/
 import { readRootBlockId } from '../../features/RenderVirtualization/functions/readRootBlockAttrs'
 import {
   ROOT_BLOCK_DOM_ATTRS,
+  ROOT_BLOCK_CONTENT_SHELL_CLASS,
   ROOT_BLOCK_DOM_CLASSES,
   ROOT_BLOCK_DOM_NODE_TYPES,
   ROOT_BLOCK_DOM_RENDER_MODES,
@@ -202,7 +203,7 @@ export const RootBlock = Node.create({
   // 提供一个简化的renderHTML方法，用于初始化和序列化
   renderHTML({ HTMLAttributes, node }) {
     return ['div', mergeAttributes({
-      class: ROOT_BLOCK_DOM_CLASSES.outer,
+      class: ROOT_BLOCK_CONTENT_SHELL_CLASS,
       [ROOT_BLOCK_DOM_ATTRS.nodeType]: ROOT_BLOCK_DOM_NODE_TYPES.outer,
       ...resolveRootBlockContentAttributes(node.firstChild),
     }, HTMLAttributes),

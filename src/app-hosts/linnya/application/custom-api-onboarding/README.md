@@ -127,6 +127,7 @@ Python 网关或知识库私有模型目录。模型名称不用于猜类型，�
 UI 在按钮旁明确提示。取消会中止本地请求、轮询与后续调用，保留草稿；Paddle Jobs 已受理任务没有本轮接入的远端撤销端口，不能承诺停止供应商处理或费用。成功仅证明这次协议调用可解码，不代表模型质量、额度或配置已保存。
 `PUT /capabilities/providers` 原子更新连接名称、地址和可选新 Key；改地址时按原 endpoint 规则重新绑定，
 同一连接内各个模型本地 ID 保持不变。该类模型不使用 `/models` 发现；刷新被明确拒绝，手填列表不被清空。
+测试请求与正式请求一样记用量，用途是 `model_connection_test`，模型记为临时 ID `connection-test`。
 
 名称/Key 变更不改变 embedding 向量空间；地址或上游模型 ID 变化由实际请求的 `spaceId` 识别，
 详见 [Embedding 合同](../../../../domains/model-inference/README.md)。设置页通过窄 metadata port 列出

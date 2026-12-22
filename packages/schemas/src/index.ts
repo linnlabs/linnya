@@ -120,6 +120,9 @@ export * from './document-comments';
 export * from './document-comment-agent-runs';
 export * from './markdown-annotation-comment';
 
+// ============ Workspace 节点名称规则（界面与后端共用） ============
+export * from './workspace-node-name';
+
 // ============ Agent 可见文件地址空间合同 ============
 export * from './file-locator';
 export * from './local-file-links';

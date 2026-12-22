@@ -13,6 +13,7 @@ export const SLIDES_AGENT_DEFINITION: AgentDefinition = {
   id: SLIDES_AGENT_ID,
   promptKey: SlidesPromptKeys.SLIDES_AGENT,
   defaultMode: 'agent',
+  displayName: '演示稿',
   description: 'PPT 场景专用 SlidesAgent',
   config: {
     contextPolicy: SLIDES_CONTEXT_POLICY,

@@ -39,6 +39,9 @@
       "@linnya/markdown-document-core": [
         "../../packages/markdown-document-core/src/index.ts"
       ],
+      "@linnya/markdown-document-core/block-event-admission": [
+        "../../packages/markdown-document-core/src/features/block-event-admission/index.ts"
+      ],
       "@linnya/markdown-document-core/block-text": [
         "../../packages/markdown-document-core/src/features/block-text/index.ts"
       ],

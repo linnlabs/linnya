@@ -1,5 +1,7 @@
 import type { JsonValue } from '@app/schemas';
 import type { BaseGridOperations } from '@plugin/base/shared';
+import { createTableRow } from '../orchestration/createTableRow';
+import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -19,11 +21,14 @@ export type ExecuteRecordRowActionResult =
  * 成功后统一写入该表的内存撤销栈，移入回收站会自动触发宿主撤销提示。
  */
 export async function executeRecordRowAction(input: {
+  readonly table: BaseGridTableSource;
+  readonly columns: readonly BaseGridColumn[];
   readonly containerId: string;
   readonly operations: BaseGridOperations | undefined;
   readonly record: { readonly rowId: string; readonly version: number };
   readonly action: GridRecordActionId;
   readonly insertCells?: Readonly<Record<string, JsonValue>>;
+  readonly openRowDetail?: (rowId: string) => void;
   readonly translate?: GridTranslateFn;
 }): Promise<ExecuteRecordRowActionResult> {
   const translate = input.translate ?? defaultGridMessageTranslate;
@@ -71,18 +76,17 @@ export async function executeRecordRowAction(input: {
           message: formatGridMessage(translate, unavailableKey),
         };
       }
-      const receipt = await ops.addRow({
-        containerId: input.containerId,
-        afterRowId: input.record.rowId,
-        ...(input.insertCells ? { cells: input.insertCells } : {}),
+      const receipt = await createTableRow({
+        table: input.table,
+        columns: input.columns,
+        place: { afterRowId: input.record.rowId },
+        cells: input.insertCells,
+        translate,
+        openRowDetail: input.openRowDetail,
       });
       if (!receipt.ok) {
         return { ok: false, message: formatGridWriteFailure(translate, receipt) };
       }
-      recordTableUndoStep(input.containerId, {
-        kind: 'addRows',
-        rows: [{ rowId: receipt.result.rowId, baseVersion: 0, version: receipt.result.version }],
-      });
       return { ok: true, createdRowId: receipt.result.rowId };
     }
 

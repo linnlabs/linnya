@@ -14,7 +14,6 @@ import type { DocumentReferencePresentation } from '@app/schemas';
 import { createDocumentReferenceExtension } from '../orchestration/createDocumentReferenceExtension';
 import { formatDocumentReferenceMarkdown } from '../functions/documentReferenceMarkdown';
 import { createDocumentReferenceNodeView } from '../ui/createDocumentReferenceNodeView';
-import { createDocumentReferenceSuggestionView } from '../ui/createDocumentReferenceSuggestionView';
 import type { DocumentReferenceUiPort } from '../definitions/documentReferenceUi';
 import { createEditorFocusBoundary } from '@/domains/editor/shared/focus';
 
@@ -188,23 +187,54 @@ describe('document reference interaction', () => {
     expect(document.querySelector('.document-reference-preview')).not.toBeNull();
     view.destroy();
   });
-  it('@ 候选用共享菜单显示：类型图标、根目录只显示名字、子目录显示所在文件夹，回车选中，关闭后移除', async () => {
-    const readIcon = vi.fn(() => defineComponent({ render: () => h('svg', { 'data-test-icon': 'slides' }) }));
-    const view = createDocumentReferenceSuggestionView({ readIcon });
-    const command = vi.fn();
+  describe('@ 候选菜单', () => {
     const atRoot = { documentId: 'slide', title: 'Slides.slides', nodeType: 'slides', path: 'workspace:/Slides.slides', projectId: 'project' };
     const nested = { documentId: 'notes', title: '纪要.md', nodeType: 'document', path: 'workspace:/资料/访谈/纪要.md', projectId: 'project' };
-    view.onStart({ items: [{ kind: 'document', candidate: atRoot }, { kind: 'document', candidate: nested }], command });
-    await nextTick();
-    const rows = [...document.querySelectorAll('.document-reference-menu .select-option')];
-    expect(rows.map(row => row.querySelector('.option-label')?.textContent)).toEqual(['Slides.slides', '纪要.md']);
-    expect(rows.map(row => row.querySelector('.option-shortcut')?.textContent ?? null)).toEqual([null, '资料/访谈']);
-    expect(readIcon).toHaveBeenCalledWith('slides');
-    expect(document.querySelector('[data-test-icon=slides]')).not.toBeNull();
-    view.onKeyDown({ event: new KeyboardEvent('keydown', { key: 'Enter' }) });
-    expect(command).toHaveBeenCalledWith({ kind: 'document', candidate: atRoot });
-    view.onExit();
-    expect(document.querySelector('.document-reference-menu')).toBeNull();
+    const menuRows = () => [...document.querySelectorAll('.document-reference-menu .select-option')];
+    const emptyHint = () => document.querySelector('.editor-suggestion-popup__empty');
+
+    function openEditor(query: DocumentReferenceUiPort['query']) {
+      const readIcon = vi.fn(() => defineComponent({ render: () => h('svg', { 'data-test-icon': 'slides' }) }));
+      const element = document.createElement('div');
+      document.body.append(element);
+      const editor = new Editor({
+        element,
+        extensions: createMarkdownDocumentExtensions([createDocumentReferenceExtension({ ...port().value, query, readIcon })]),
+      });
+      // jsdom 不排版，光标矩形由这里给出。
+      vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
+      return { editor, readIcon };
+    }
+    function pressEnter(editor: Editor): void {
+      const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      editor.view.someProp('handleKeyDown', handle => handle(editor.view, event));
+    }
+
+    it('显示类型图标、根目录只显示名字、子目录显示所在文件夹，回车插入第一项并关闭', async () => {
+      const { editor, readIcon } = openEditor(async () => [atRoot, nested]);
+      editor.commands.insertContent('@');
+      await vi.waitFor(() => expect(menuRows()).toHaveLength(2));
+      expect(menuRows().map(row => row.querySelector('.option-label')?.textContent)).toEqual(['Slides.slides', '纪要.md']);
+      expect(menuRows().map(row => row.querySelector('.option-shortcut')?.textContent ?? null)).toEqual([null, '资料/访谈']);
+      expect(readIcon).toHaveBeenCalledWith('slides');
+      expect(document.querySelector('[data-test-icon=slides]')).not.toBeNull();
+      pressEnter(editor);
+      expect(editor.getJSON().content?.[0]?.content?.[0]).toMatchObject({ type: 'documentReference', attrs: { documentId: 'slide' } });
+      expect(document.querySelector('.document-reference-menu')).toBeNull();
+      editor.destroy();
+    });
+
+    it('没有匹配时给出提示，回车照常换行，提示随之关闭', async () => {
+      const { editor } = openEditor(async () => []);
+      editor.commands.insertContent('@没有这篇');
+      await vi.waitFor(() => expect(emptyHint()?.textContent?.trim()).toBe('没有匹配的文档'));
+      expect(document.querySelector('.document-reference-menu')).toBeNull();
+      pressEnter(editor);
+      expect(editor.state.doc.childCount).toBe(2);
+      expect(editor.state.doc.firstChild?.textContent).toBe('@没有这篇');
+      expect(emptyHint()).toBeNull();
+      editor.destroy();
+    });
   });
   it('shared preview controls remain in the editor focus boundary and close releases the mount', async () => {
     vi.useFakeTimers();

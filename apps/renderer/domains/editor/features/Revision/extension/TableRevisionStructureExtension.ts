@@ -1,7 +1,6 @@
 import { Extension, type Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
-import { Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 import { EDITOR_EPHEMERAL_TRANSACTION_META } from '../../../core/transactions/editorTransactionMeta'
@@ -133,12 +132,11 @@ export const TableRevisionStructureExtension = Extension.create({
             if (tr.getMeta(TABLE_REVISION_STRUCTURE_REFRESH_META) || tr.getMeta('pendingRevisionApply')) {
               return buildDecorations(editor, newState.doc, false)
             }
-            // prosemirror-state 与 prosemirror-view 解析到不同的 prosemirror-transform 版本，按 view 的 Mapping 重建一次。
             if (!tr.docChanged) return decorations
             // setNodeMarkup 改属性（删批注、换背景色、调对齐）会重建节点并丢掉上面的装饰，
             // 锁也就跟着失效；只要有装饰丢失就按账本重建，不要求每个改属性的入口换写法。
             let lost = false
-            const mapped = decorations.map(new Mapping(tr.mapping.maps), tr.doc, { onRemove: () => { lost = true } })
+            const mapped = decorations.map(tr.mapping, tr.doc, { onRemove: () => { lost = true } })
             return lost ? buildDecorations(editor, newState.doc, false) : mapped
           },
         },

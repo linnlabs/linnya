@@ -101,8 +101,6 @@ export interface PrepareInitialRenderVirtualizationOptions {
   enabled: boolean
   initialHydratedBlockCount?: number
   initialBlockId?: string
-  /** 同一文档重装前的状态：沿用已装入的段落；切回时按 initialBlockId 规划首批窗口。 */
-  previousState?: EditorState
 }
 
 function createInitialState(doc: ProseMirrorNode): RenderVirtualizationState {
@@ -382,17 +380,23 @@ export function prepareInitialRenderVirtualizationState(
 
   const initialHydratedBlockCount =
     options.initialHydratedBlockCount ?? DEFAULT_INITIAL_HYDRATED_ROOT_BLOCK_COUNT
-  const previous = options.previousState ? getRenderVirtualizationState(options.previousState) : null
-  // 重装时若改从文首装入，视口和光标所在的段落会退回占位：滚动位置跳走，接着打的字也落不进正文。
-  const hydrate = previous?.enabled
-    ? [...previous.hydratedSet]
-    : initialWindow(state.doc, initialHydratedBlockCount, options.initialBlockId)
-
   return state.apply(
     state.tr.setMeta(renderVirtualizationPluginKey, {
       setEnabled: true,
-      hydrate,
-      pin: previous?.enabled ? [...previous.pinnedSet] : [],
+      hydrate: initialWindow(state.doc, initialHydratedBlockCount, options.initialBlockId),
     } satisfies RenderVirtualizationMeta)
   )
+}
+
+/**
+ * 已打开的文档在别处更新后，段落数可能跨过启用虚拟化的门槛（例如 Agent 往空文档里写入长文），
+ * 在同一个更新事务里切换，否则会先把整篇装进页面。没跨过门槛时已装入的窗口原样保留。
+ */
+export function switchRenderVirtualizationInUpdate(tr: Transaction, state: EditorState, enabled: boolean): void {
+  const current = getRenderVirtualizationState(state)
+  if (!current || current.enabled === enabled) return
+  tr.setMeta(renderVirtualizationPluginKey, (enabled
+    ? { setEnabled: true, hydrate: initialWindow(tr.doc, DEFAULT_INITIAL_HYDRATED_ROOT_BLOCK_COUNT,
+      findRootBlockIdAtSelection(tr.selection) ?? undefined) }
+    : { reset: true }) satisfies RenderVirtualizationMeta)
 }

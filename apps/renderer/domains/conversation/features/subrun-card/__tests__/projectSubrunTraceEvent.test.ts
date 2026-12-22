@@ -7,6 +7,7 @@ import {
   projectSubrunTraceEvent,
 } from '../functions/projectSubrunTraceEvent';
 import { ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
+import { TOOL_RUN_CANCELLED_ERROR_CODE } from '@app/schemas';
 
 function toolDecision(
   toolName: string,
@@ -43,6 +44,19 @@ function traceEvent(
 }
 
 describe('projectSubrunTraceEvent', () => {
+  it('子任务详情里被取消的工具保留取消码，供同一张工具卡区分取消与失败', () => {
+    const state = createSubrunMessageProjectionState();
+    const messages: BaseMessage[] = [];
+    projectSubrunTraceEvent(state, messages, toolDecision('test_tool', 'call-1', {}), 0);
+    projectSubrunTraceEvent(state, messages, traceEvent('tool_output', {
+      tool_name: 'test_tool',
+      tool_call_id: ToolCallIdSchema.parse('call-1'),
+      status: 'error',
+      output: { observation: 'aborted', error: 'aborted', error_code: TOOL_RUN_CANCELLED_ERROR_CODE },
+    }), 1);
+    expect(messages[0]?.metadata).toMatchObject({ status: 'error', error_code: TOOL_RUN_CANCELLED_ERROR_CODE });
+  });
+
   it('把同一 tool call 的执行与输出合并成一条可展开消息', () => {
     const state = createSubrunMessageProjectionState();
     const messages: BaseMessage[] = [];

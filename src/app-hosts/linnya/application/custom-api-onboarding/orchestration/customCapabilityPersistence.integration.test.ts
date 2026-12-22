@@ -35,6 +35,7 @@ async function open() {
   );
   await catalog.initialize();
   const useCase = createCustomApiOnboardingUseCase({
+    readDb: () => { throw new Error('本组不做连接测试'); },
     modelCatalog: catalog,
     providerMembership: { getByModelConfigId: () => undefined },
     modelPickerPreferences: { async removeModelPreferences() {}, async setModelVisibilities() {} },

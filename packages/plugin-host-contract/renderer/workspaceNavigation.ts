@@ -32,14 +32,18 @@ export interface WorkspaceConversationNavigationRequest {
   };
 }
 
+/**
+ * 打开动作返回是否真的到达目标。等待期间被用户的后一次点击接管时为 false，
+ * 调用方不再定位或修改界面；打开失败仍然抛错。
+ */
 export interface WorkspaceNavigationPort {
-  openWorkspace(scope: WorkspaceNavigationScope): Promise<void>;
-  openKnowledgeBase(): Promise<void>;
-  openPluginStore(): Promise<void>;
-  openDocumentTarget(request: WorkspaceDocumentNavigationRequest): Promise<void>;
-  openDocumentByNodeType(request: WorkspaceNodeDocumentNavigationRequest): Promise<void>;
-  openConversation(request: WorkspaceConversationNavigationRequest): Promise<void>;
-  openDocument(request: WorkspaceDocumentNavigationRequest): Promise<void>;
+  openWorkspace(scope: WorkspaceNavigationScope): Promise<boolean>;
+  openKnowledgeBase(): Promise<boolean>;
+  openPluginStore(): Promise<boolean>;
+  openDocumentTarget(request: WorkspaceDocumentNavigationRequest): Promise<boolean>;
+  openDocumentByNodeType(request: WorkspaceNodeDocumentNavigationRequest): Promise<boolean>;
+  openConversation(request: WorkspaceConversationNavigationRequest): Promise<boolean>;
+  openDocument(request: WorkspaceDocumentNavigationRequest): Promise<boolean>;
   toggleWorkspacePanePlacement(): void;
   toggleWorkspaceRightPaneVisibility(): void;
   closeWorkspaceDocument(): Promise<void>;

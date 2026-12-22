@@ -87,6 +87,30 @@ export function calculateCompactConversationImageResultBoxSize(
   };
 }
 
+/** line：独占一行；inline：与文字同行，或在表格单元格里。 */
+export type AnswerImagePlacement = 'line' | 'inline';
+
+/**
+ * 回答正文里的图片。独占一行时与生成图片同一上限；与文字同行时用减半的上限，
+ * 否则一张大图会占满整行，把一句话撑断成三行。小图按原尺寸显示，不放大。
+ */
+export function calculateAnswerImageBoxSize(
+  dimensions: ConversationImageDimensions | null,
+  placement: AnswerImagePlacement,
+  contentWidthPx: number,
+): ConversationImageBoxSize {
+  const calculateLimit = placement === 'line'
+    ? calculateConversationImageReservedBoxSize
+    : calculateCompactConversationImageResultBoxSize;
+  const limit = calculateLimit(dimensions, CONVERSATION_IMAGE_MAX_WIDTH_PX);
+  const widthPx = Math.min(limit.widthPx, resolveSafeContentWidth(contentWidthPx));
+  const naturalWidth = readPositiveFiniteNumber(dimensions?.width);
+  // 尺寸未知时高度固定：占位只为在知道真实尺寸之前不动，跟着宽度缩没有意义。
+  if (naturalWidth === null) return { widthPx, heightPx: limit.heightPx };
+  const scale = Math.min(widthPx, naturalWidth) / limit.widthPx;
+  return { widthPx: limit.widthPx * scale, heightPx: limit.heightPx * scale };
+}
+
 export function calculateImageGenerationGridLayout(
   imageCount: number,
   contentWidthPx: number,

@@ -13,9 +13,10 @@
 
 import { Router, Request, Response, NextFunction } from 'express';
 import busboy from 'busboy';
-import { TranscriptionService } from '../transcriptionService';
-import { LongAudioTranscriptionService } from '../longAudioTranscriptionService';
+import type { TranscriptionService } from '../transcriptionService';
+import type { LongAudioTranscriptionService } from '../longAudioTranscriptionService';
 import { Logger } from '@shared/logger';
+import { describeUnexpectedError } from 'src/shared/logging';
 import {
   TranscriptionAudioFileMissingError,
   TranscriptionServiceUnavailableError,
@@ -51,7 +52,7 @@ function sendTranscriptionProgress(
     publish({ stage, percent, message, timestamp: Date.now() });
   } catch (error: unknown) {
     // 进度 presentation 失败不能改写已经进行中的转录业务终态。
-    logger.warn('发送转录进度失败:', error);
+    logger.warn('发送转录进度失败', { error: describeUnexpectedError(error) });
   }
 }
 
@@ -59,22 +60,19 @@ function sendTranscriptionProgress(
  * 创建转录服务路由
  * 
  * @param transcriptionService 短音频转录服务实例
- * @param longAudioService 长音频转录服务实例（可选，默认创建新实例）
+ * @param longAudioService 长音频转录服务实例
  * @returns 配置好的Router实例
  */
 export function createTranscriptionRouter(
   transcriptionService: TranscriptionService,
   publishProgress: TranscriptionProgressPublisher,
-  longAudioService?: LongAudioTranscriptionService,
+  longAudioService: LongAudioTranscriptionService,
 ): Router {
   const router = Router();
   const uploadedFiles = new WeakMap<Request, UploadedAudioFile>();
   
   logger.info('初始化转录路由');
   
-  // 使用传入的长音频服务或创建新实例
-  const longAudioServiceInstance = longAudioService || new LongAudioTranscriptionService();
-
   /**
    * 统一错误处理
    */
@@ -84,7 +82,7 @@ export function createTranscriptionRouter(
     | 'transcription.transcribe';
 
   function handleError(error: unknown, res: Response, context: TranscriptionFailureContext) {
-    logger.error(`${context}错误: ${error instanceof Error ? error.message : String(error)}`);
+    logger.error(`${context}失败`, { error: describeUnexpectedError(error) });
     
     const statusCode = error instanceof Error && 'statusCode' in error 
       ? (error as Error & { statusCode: number }).statusCode 
@@ -147,8 +145,8 @@ export function createTranscriptionRouter(
       let uploadLimitExceeded = false;
 
       bb.on('file', (name, file, info) => {
-        const { filename, encoding, mimeType } = info;
-        logger.info(`Busboy: 收到文件流: ${filename}, mimetype=${mimeType}`);
+        const { filename } = info;
+        logger.info('Busboy: 收到文件流');
         
         const chunks: Buffer[] = [];
         let bytesWritten = 0;
@@ -157,7 +155,7 @@ export function createTranscriptionRouter(
         file.on('limit', () => {
           uploadLimitExceeded = true;
           fileSizeLimitReached = true;
-          logger.warn(`Busboy: 音频文件超过转录上传大小限制: ${filename}, limit=${TRANSCRIPTION_UPLOAD_LIMIT_BYTES} bytes`);
+          logger.warn('Busboy: 音频文件超过转录上传大小限制', { limitBytes: TRANSCRIPTION_UPLOAD_LIMIT_BYTES });
         });
         
         file.on('data', (chunk) => {
@@ -167,11 +165,11 @@ export function createTranscriptionRouter(
 
         file.on('end', () => {
           if (fileSizeLimitReached || file.truncated) {
-            logger.warn(`Busboy: 丢弃超限音频文件: ${filename}, received=${bytesWritten} bytes`);
+            logger.warn('Busboy: 丢弃超限音频文件', { bytes: bytesWritten });
             return;
           }
 
-          logger.info(`Busboy: 文件 ${filename} 已接收完毕, ${bytesWritten} 字节`);
+          logger.info('Busboy: 音频文件已接收完毕', { bytes: bytesWritten });
           fileInfo = {
             buffer: Buffer.concat(chunks),
             originalname: filename,
@@ -208,7 +206,6 @@ export function createTranscriptionRouter(
       });
 
       bb.on('error', (err: Error) => {
-        logger.error('Busboy 解析时发生错误:', err);
         return handleError(err, res, 'transcription.busboy');
       });
 
@@ -247,14 +244,19 @@ export function createTranscriptionRouter(
         // 后端自动判断使用哪个转录服务（基于时长和文件大小）
         const useLongAudio = shouldUseLongAudioService(duration, fileSizeMB);
 
-        logger.info(`转录: ${filename}, ${fileSizeMB.toFixed(2)}MB, ${duration.toFixed(1)}s, 长音频=${useLongAudio}, modelId=${modelId}`);
+        logger.info('转录请求', {
+          bytes: audioBuffer.length,
+          duration,
+          longAudio: useLongAudio,
+          modelId,
+        });
 
         if (useLongAudio) {
           // 发送开始信号
           sendTranscriptionProgress(publishProgress, 'start', 0, '开始处理长音频');
           
           // 长音频转录（带切分和合并）
-          const result = await longAudioServiceInstance.transcribeFromBuffer(
+          const result = await longAudioService.transcribeFromBuffer(
             Buffer.from(audioBuffer),
             filename,
             {

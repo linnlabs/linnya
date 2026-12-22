@@ -65,8 +65,7 @@
   background: var(--color-warning);
 }
 
-.subrun-detail-footer__surface[data-status='failed'] .subrun-detail-footer__status-dot,
-.subrun-detail-footer__surface[data-status='cancelled'] .subrun-detail-footer__status-dot {
+.subrun-detail-footer__surface[data-status='failed'] .subrun-detail-footer__status-dot {
   background: var(--color-error);
 }
 

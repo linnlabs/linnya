@@ -21,6 +21,7 @@ describe('ImageParser text generation boundary', () => {
     );
 
     expect(generate).toHaveBeenCalledWith({
+      purpose: 'image_description',
       modelId: 'vision-model',
       messages: [
         { role: 'system', content: expect.any(String) },

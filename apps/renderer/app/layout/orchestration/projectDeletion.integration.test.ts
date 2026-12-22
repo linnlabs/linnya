@@ -2,7 +2,6 @@
 
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { NavigationScope } from '@/app/navigation';
 import { useNavigationScope } from '@/app/navigation';
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store/WorkspaceProjectsStore';
 import { projectGateway } from '@/shared/ipc/projectGateway';
@@ -13,7 +12,6 @@ import { deleteProjectFromSidebar, handleProjectDeleted } from './projectDeletio
 const mocks = vi.hoisted(() => ({
   loadedProjectId: null as string | null,
   clearTree: vi.fn(),
-  openWorkspace: vi.fn<(scope: NavigationScope) => Promise<void>>(),
   deactivate: vi.fn<(documentId: string) => Promise<void>>(),
   assistant: {
     setSelectedConversation: vi.fn(),
@@ -26,12 +24,12 @@ vi.mock('@/shared/ipc/projectGateway', () => ({
 }));
 vi.mock('@/domains/workspace/services/file-manager', () => ({
   deactivateIfActiveDocument: mocks.deactivate,
+  getActiveFileSession: () => null,
+  saveDeactivateThen: async (action: () => void) => action(),
 }));
+vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: {} }));
 vi.mock('@/domains/conversation/store/assistantStore', () => ({
   useAssistantStore: () => mocks.assistant,
-}));
-vi.mock('@/shared/ports/workspaceNavigationPort', () => ({
-  getWorkspaceNavigationPort: () => ({ openWorkspace: mocks.openWorkspace }),
 }));
 vi.mock('@/domains/workspace/tree', () => ({
   useWorkspaceTree: () => ({
@@ -48,10 +46,6 @@ describe('Project deletion navigation', () => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
     mocks.loadedProjectId = 'selected';
-    mocks.openWorkspace.mockImplementation(async scope => {
-      useNavigationScope().enterScope(scope);
-      useLayoutStore().openChatWorkspace();
-    });
     vi.mocked(projectGateway.list).mockResolvedValue({ success: true, data: { projects: [] } });
     vi.mocked(projectGateway.delete).mockResolvedValue({ success: true });
   });
@@ -66,7 +60,6 @@ describe('Project deletion navigation', () => {
     reveal.requestReveal({ kind: 'linnya-assistant' });
     mocks.deactivate.mockImplementationOnce(async () => {
       expect(projectGateway.delete).toHaveBeenCalledWith('selected');
-      expect(mocks.openWorkspace).not.toHaveBeenCalled();
       expect(navigation.currentProjectId).toBe('selected');
     });
 
@@ -96,7 +89,6 @@ describe('Project deletion navigation', () => {
     expect(layout.state.activeDocument?.id).toBe('document');
     expect(projectGateway.list).not.toHaveBeenCalled();
     expect(mocks.deactivate).not.toHaveBeenCalled();
-    expect(mocks.openWorkspace).not.toHaveBeenCalled();
   });
   it('删除当前项目后退出失效导航、清空项目树，最后一个项目删除不会重建默认项目', async () => {
     const navigation = useNavigationScope();
@@ -125,7 +117,6 @@ describe('Project deletion navigation', () => {
     expect(navigation.currentProjectId).toBe('selected');
     expect(navigation.currentDraft).toEqual(draft);
     expect(projects.activeProjectId).toBe('selected');
-    expect(mocks.openWorkspace).not.toHaveBeenCalled();
     expect(mocks.deactivate).not.toHaveBeenCalled();
     expect(mocks.assistant.clearActiveConversation).not.toHaveBeenCalled();
     expect(mocks.clearTree).not.toHaveBeenCalled();

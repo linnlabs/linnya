@@ -22,6 +22,7 @@ function mountProjection(source: BaseMessage[], reset = 'conversation-a') {
     resetKey,
     ...useAppendOnlyConversationVisualRows({
       messages,
+      conversationId: reset,
       resetKey,
       widthPx: ref(680),
       estimationRegistry: defaultEstimationRegistry,

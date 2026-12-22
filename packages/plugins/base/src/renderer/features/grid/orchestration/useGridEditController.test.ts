@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { JsonValue } from '@app/schemas';
 import type { BaseCellWriteReceipt, BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
 import { ref } from 'vue';
@@ -610,5 +611,107 @@ describe('useGridEditController confirmation before write', () => {
     expect(await controller.commitEdit()).toBe(false);
     expect(controller.session.value).toBeNull();
     expect(mock.getState()).toEqual({ rowVersion: 1, cellValue: '初始值' });
+  });
+});
+
+describe('click-to-write cells pressed in quick succession', () => {
+  const done: BaseGridColumn = { id: 'c_done', label: '已审核', type: 'checkbox', width: 84 };
+  const score: BaseGridColumn = { id: 'c_score', label: '评分', type: 'rating', width: 140 };
+  const amount: BaseGridColumn = { id: 'c_amount', label: '金额', type: 'number', width: 140 };
+  const star = (value: number): Element => {
+    const element = document.createElement('span');
+    element.setAttribute('data-rating-star', String(value));
+    return element;
+  };
+
+  /** 与后端同一条规则：期望版本对不上就拒绝；每次写入都要过一会儿才有回执。 */
+  function setup(respond: () => Promise<void> = () => new Promise(resolve => setTimeout(resolve, 5))) {
+    const stored = { version: 1, cells: { c_done: false, c_score: 3, c_amount: 1 } as Record<string, JsonValue> };
+    let cached: BaseWindowRow = { rowId: 'r0', version: 1, cells: { ...stored.cells } };
+    const base = createConflictSource().source;
+    const source: BaseRowWindowSource = {
+      ...base,
+      async writeCell(req) {
+        await respond();
+        if (req.expectedVersion !== stored.version)
+          return { ok: false, code: 'version_conflict', message: '此记录已更改，请刷新后重试。' };
+        stored.version += 1;
+        stored.cells[req.columnId] = req.value;
+        return { ok: true, result: { rowId: 'r0', columnId: req.columnId, version: stored.version } };
+      },
+    };
+    const committed: JsonValue[][] = [];
+    const errors: (string | null)[] = [];
+    const controller = useGridEditController({
+      source: ref(source),
+      tableRows: ref(readRowsByQuery(source)),
+      containerId: ref('sample'),
+      registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+      getRow: () => cached,
+      applyConfirmedWrite: (_rowId, columnId, value, version) => {
+        cached = { ...cached, version, cells: { ...cached.cells, [columnId]: value } };
+      },
+      onDirectWriteResult: (_container, _row, _column, error) => errors.push(error),
+      onCellWriteCommitted: edit => committed.push([edit.columnId, edit.beforeValue, edit.afterValue]),
+      commitTimeoutMs: 200,
+    });
+    const click = (column: BaseGridColumn, value: number, clickCount = 1) =>
+      controller.clickCellValue({ rowIndex: 0, column, target: star(value), clickCount });
+    return { controller, click, stored, committed, errors };
+  }
+
+  it('writes every press in order, each on top of the one before it', async () => {
+    const t = setup();
+    expect(
+      await Promise.all([
+        t.click(score, 5),
+        t.click(score, 2),
+        t.controller.toggleCheckboxCell({ rowIndex: 0, column: done }),
+        t.controller.toggleCheckboxCell({ rowIndex: 0, column: done }),
+      ])
+    ).toEqual([true, true, true, true]);
+    expect(t.stored).toEqual({ version: 5, cells: { c_done: false, c_score: 2, c_amount: 1 } });
+    expect(t.errors).toEqual([null, null, null, null]);
+    // 每次点按各记一步撤销，起点是前一次写完后的值。
+    expect(t.committed).toEqual([
+      ['c_score', 3, 5],
+      ['c_score', 5, 2],
+      ['c_done', false, true],
+      ['c_done', true, false],
+    ]);
+  });
+
+  it('counts a double click on a star once, so the score stays set and a clear stays cleared', async () => {
+    const set = setup();
+    await Promise.all([set.click(score, 5), set.click(score, 5, 2)]);
+    expect(set.stored.cells.c_score).toBe(5);
+    const clear = setup();
+    await Promise.all([clear.click(score, 3), clear.click(score, 3, 2)]);
+    expect(clear.stored.cells.c_score).toBeNull();
+  });
+
+  it('waits for the editor that the press just closed in the same record', async () => {
+    const t = setup();
+    t.controller.startEdit({ rowIndex: 0, column: amount });
+    t.controller.setDraft('8');
+    const editing = t.controller.commitEdit();
+    const pressed = t.controller.toggleCheckboxCell({ rowIndex: 0, column: done });
+    expect(await Promise.all([editing, pressed])).toEqual([true, true]);
+    expect(t.stored.cells).toEqual({ c_done: true, c_score: 3, c_amount: 8 });
+    expect(t.controller.session.value).toBeNull();
+  });
+
+  it('keeps accepting presses after one write never came back', async () => {
+    let hang = true;
+    const t = setup(() => (hang ? new Promise<void>(() => {}) : Promise.resolve()));
+    const stuck = t.click(score, 5);
+    // 期间开始编辑别的格子，不能连带停掉这次写入的超时。
+    t.controller.startEdit({ rowIndex: 0, column: amount });
+    t.controller.cancelEdit();
+    const next = t.controller.toggleCheckboxCell({ rowIndex: 0, column: done });
+    void stuck?.then(() => (hang = false));
+    expect(await stuck).toBe(false);
+    expect(await next).toBe(true);
+    expect(t.stored.cells).toMatchObject({ c_score: 3, c_done: true });
   });
 });

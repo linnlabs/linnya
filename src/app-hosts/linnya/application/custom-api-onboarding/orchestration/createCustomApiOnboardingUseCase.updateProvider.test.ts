@@ -99,6 +99,7 @@ function setup(input: {
     }));
   const ids = input.ids ?? ['new-endpoint'];
   const useCase = createCustomApiOnboardingUseCase({
+    readDb: () => { throw new Error('本组不做连接测试'); },
     modelDiscovery: { discover: vi.fn() },
     modelCatalog: {
       getUserRevision: () => 0,

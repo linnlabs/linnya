@@ -110,7 +110,7 @@ it('appends linked targets atomically and keeps same-project document choices di
   ]);
 });
 
-it('rejects creating a linked row when the target table has no text column and shows record ids instead of select option ids', async ({
+it('rejects creating a linked row when the target table has no text column and never shows select option ids as a name', async ({
   onTestFinished,
 }) => {
   const p = await attachProjectCli(await baseWorkspace());
@@ -203,8 +203,8 @@ it('rejects creating a linked row when the target table has no text column and s
     window: { kind: 'range', start: 0, limit: 1 },
   });
   const relation = page.rows[0]?.presentation?.[linkId];
-  expect(relation?.text).toBe(`记录 ${target.receipt.id}`);
-  expect(relation?.relationItems?.[0]?.title).toBe(`记录 ${target.receipt.id}`);
+  expect(relation?.text).toBe('未命名记录');
+  expect(relation?.relationItems?.[0]?.title).toBe('未命名记录');
   expect(relation?.text).not.toContain(optionId);
 
   const candidates = relationCandidates(p.db, p.projectId, records, {
@@ -216,9 +216,95 @@ it('rejects creating a linked row when the target table has no text column and s
     {
       kind: 'record',
       id: target.receipt.id,
-      title: target.receipt.id,
+      title: '未命名记录',
       subtitle: '备选.base',
     },
   ]);
   expect(candidates[0]?.title).not.toBe(optionId);
+});
+
+it('calls an untitled record by the same name in the cell, the picker and the change history, and keeps the title of a trashed one', async ({
+  onTestFinished,
+}) => {
+  const p = await baseWorkspace();
+  onTestFinished(p.close);
+  const runtime = createBaseRows()(p.db, p.projectId);
+  const { records } = runtime.access;
+  const createColumn = (
+    containerId: string,
+    spec: { type: 'text'; name: string } | { type: 'relation'; name: string; targetTableId: string }
+  ) => {
+    const result = changeColumn(p.db, p.projectId, {
+      kind: 'create',
+      containerId,
+      ...spec,
+      viewId: null,
+      expectedLayoutRevision: runtime.layoutFor(containerId).revision,
+    });
+    assert(result.ok);
+    return result.result.columnId;
+  };
+  const titleId = createColumn(p.otherId, { type: 'text', name: '资料标题' });
+  const linkId = createColumn(p.tableId, {
+    type: 'relation',
+    name: '关联资料',
+    targetTableId: p.otherId,
+  });
+  const create = (containerId: string, positionKey: string, title?: string) => {
+    const result = records.write({
+      kind: 'create',
+      containerId,
+      expectedRevision: 0,
+      positionKey,
+      cells: title === undefined ? {} : { [titleId]: { value: title } },
+    });
+    assert(result.kind === 'written');
+    return result.receipt;
+  };
+  const untitled = create(p.otherId, 'a');
+  const named = create(p.otherId, 'b', '访谈提纲');
+  const source = create(p.tableId, 'a');
+  const linked = records.write({
+    kind: 'set',
+    id: source.id,
+    expectedRevision: source.revision,
+    cells: {
+      [linkId]: {
+        value: {
+          kind: 'relation',
+          targets: [untitled, named].map(({ id }) => ({ kind: 'record', id })),
+        },
+      },
+    },
+  });
+  assert(linked.kind === 'written');
+  const cellText = async () => {
+    const page = await runtime.source.readWindow({
+      containerId: p.tableId,
+      sorts: [],
+      columnIds: [linkId],
+      window: { kind: 'range', start: 0, limit: 1 },
+    });
+    return page.rows[0]?.presentation?.[linkId]?.text;
+  };
+  const historyText = async () => {
+    const history = await runtime.source.readHistory?.(p.tableId, source.id);
+    return history?.entries[0]?.changes?.[0]?.afterText;
+  };
+  const pickerTitles = () =>
+    relationCandidates(p.db, p.projectId, records, {
+      containerId: p.tableId,
+      columnId: linkId,
+      query: '',
+    }).map(item => item.title);
+
+  expect(await cellText()).toBe('未命名记录、访谈提纲');
+  expect(await historyText()).toBe('未命名记录、访谈提纲');
+  expect(pickerTitles()).toEqual(['未命名记录', '访谈提纲']);
+
+  const trashed = records.write({ kind: 'trash', id: named.id, expectedRevision: named.revision });
+  assert(trashed.kind === 'written');
+  expect(await cellText()).toBe('未命名记录、访谈提纲（已移入回收站）');
+  expect(await historyText()).toBe('未命名记录、访谈提纲');
+  expect(pickerTitles()).toEqual(['未命名记录']);
 });

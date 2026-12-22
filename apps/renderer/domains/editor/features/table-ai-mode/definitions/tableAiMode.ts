@@ -1,3 +1,5 @@
+import type { TableAiUndoStep } from '../../../blocks/TableBlock/ai/tableAiUndoStep';
+
 export type TableAiModePhase = 'off' | 'active' | 'closing';
 
 export interface TableAiModeRect {
@@ -40,14 +42,20 @@ export interface TableAiModeTableIdentity {
   readonly lastKnownPos: number;
 }
 
+export interface TableAiInsertedColumn {
+  readonly index: number;
+  /** 加列在撤销历史里的那一步；首次填写并进来，退出时据此撤回空列。 */
+  readonly undoStep: TableAiUndoStep;
+}
+
 export interface TableAiModeContext {
   readonly columnRefs: readonly TableAiModeColumnReference[];
   readonly selectionRange: string;
   readonly outputColumnRange: string;
   readonly activeColumnRefs: Readonly<Record<string, TableAiModeActiveColumnReference>>;
   readonly outputRect: TableAiModeRect | null;
-  readonly outputColumnAdded: boolean;
-  readonly insertedColumnIndex?: number;
+  /** 选区右侧没有列时自动新增的输出列。 */
+  readonly insertedColumn?: TableAiInsertedColumn;
 }
 
 export interface TableAiModeExecutionState {
@@ -55,7 +63,6 @@ export interface TableAiModeExecutionState {
   readonly isStreaming: boolean;
   readonly error: string | null;
   readonly controller: AbortController | null;
-  readonly completedSuccessfully: boolean;
 }
 
 export interface TableAiModeSession {
@@ -73,7 +80,6 @@ export interface StartTableAiModeSessionInput {
 
 export interface SettleTableAiModeExecutionInput {
   readonly controller: AbortController;
-  readonly completedSuccessfully: boolean;
   readonly errorMessage: string | null;
 }
 

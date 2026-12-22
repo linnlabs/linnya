@@ -28,12 +28,13 @@ export type GridColumnSettingCommitResult =
   | {
       readonly ok: true;
       readonly result: BaseColumnChangeResult;
-      readonly undoStep: TableUndoStep;
+      /** 后端判定与现有设置相同、没有写入时为 null，不能多记一步什么也没改的撤销。 */
+      readonly undoStep: TableUndoStep | null;
     }
   | { readonly ok: false; readonly message: string };
 
 /**
- * 列的显示设置（格式、单选显示方式）写入一次就记一步撤销：
+ * 列的显示设置（格式、单选显示方式）真正写入一次就记一步撤销：
  * 撤回前的值取自写入前这一列的设置，只含本类型认的键（见 columnFormatOf），
  * 这样以后给日期等类型加格式时，撤回发回去的设置也不会被后端拒绝。
  */
@@ -50,6 +51,14 @@ export function useGridColumnFormatCommit(options: GridColumnFormatCommitOptions
     };
   }
 
+  /** 写入才推进布局版本；版本没动就是后端判定没有变化。 */
+  function written(
+    target: { readonly expectedLayoutRevision: number },
+    result: BaseColumnChangeResult
+  ): boolean {
+    return result.revision !== target.expectedLayoutRevision;
+  }
+
   async function commitColumnFormat(
     column: BaseGridColumn,
     settings: BaseColumnFormat,
@@ -57,9 +66,10 @@ export function useGridColumnFormatCommit(options: GridColumnFormatCommitOptions
   ): Promise<GridColumnSettingCommitResult> {
     const beforeFormat = columnFormatOf(column.type, column.settings);
     const afterFormat = columnFormatOf(column.type, settings);
+    const target = targetOf(column);
     const receipt = await options.mutations.applyColumnMutation({
       kind: 'format',
-      ...targetOf(column),
+      ...target,
       settings: afterFormat,
     });
     if (!receipt.ok) return { ok: false, message: resolveGridText(getTranslate(), receipt.message) };
@@ -67,14 +77,16 @@ export function useGridColumnFormatCommit(options: GridColumnFormatCommitOptions
     return {
       ok: true,
       result: receipt.result,
-      undoStep: {
-        kind: 'columnFormat',
-        columnId: column.id,
-        columnLabel,
-        ...(column.tagId ? { tagId: column.tagId } : {}),
-        beforeFormat,
-        afterFormat,
-      },
+      undoStep: written(target, receipt.result)
+        ? {
+            kind: 'columnFormat',
+            columnId: column.id,
+            columnLabel,
+            ...(column.tagId ? { tagId: column.tagId } : {}),
+            beforeFormat,
+            afterFormat,
+          }
+        : null,
     };
   }
 
@@ -84,9 +96,10 @@ export function useGridColumnFormatCommit(options: GridColumnFormatCommitOptions
     columnLabel: string
   ): Promise<GridColumnSettingCommitResult> {
     const beforeDisplay = resolveColumnChoiceDisplay(column);
+    const target = targetOf(column);
     const receipt = await options.mutations.applyColumnMutation({
       kind: 'display',
-      ...targetOf(column),
+      ...target,
       choiceDisplay,
     });
     if (!receipt.ok) return { ok: false, message: resolveGridText(getTranslate(), receipt.message) };
@@ -94,14 +107,16 @@ export function useGridColumnFormatCommit(options: GridColumnFormatCommitOptions
     return {
       ok: true,
       result: receipt.result,
-      undoStep: {
-        kind: 'columnDisplay',
-        columnId: column.id,
-        columnLabel,
-        ...(column.tagId ? { tagId: column.tagId } : {}),
-        beforeDisplay,
-        afterDisplay: choiceDisplay,
-      },
+      undoStep: written(target, receipt.result)
+        ? {
+            kind: 'columnDisplay',
+            columnId: column.id,
+            columnLabel,
+            ...(column.tagId ? { tagId: column.tagId } : {}),
+            beforeDisplay,
+            afterDisplay: choiceDisplay,
+          }
+        : null,
     };
   }
 

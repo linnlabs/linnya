@@ -1,13 +1,13 @@
 import { isRecord } from '@linnya/foundation';
-import { CellSelection, selectedRect } from '@tiptap/pm/tables';
+import { CellSelection, selectedRect, TableMap } from '@tiptap/pm/tables';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { EditorState, Selection } from '@tiptap/pm/state';
-import type { ColumnRef, OutputRect, TableInfo, TableRect, TargetColumn } from './types/tableAiTypes';
+import type { ColumnRef, OutputRect, TableInfo, TableRect } from './types/tableAiTypes';
 import {
   findTableIdentityAtPosition,
   refreshTableInfoSnapshot,
 } from '../../position/tableIdentity';
-
+import { tableHeaderRowCount } from '../../structure/tableStructureCommands';
 
 export type TableAiContextSource = 'current-selection' | 'saved-context';
 
@@ -64,10 +64,7 @@ interface ExtractedColumnReference {
 interface ExtractedColumnReferenceContext {
   columnRefs: ExtractedColumnReference[];
   selectionRange: string;
-  targetColumn: TargetColumn;
 }
-
-
 
 export function isTableRect(value: unknown): value is TableRect {
   if (!isRecord(value)) return false;
@@ -98,11 +95,6 @@ function toPlainTableRect(rect: TableRect): TableRect {
   };
 }
 
-function isTargetColumn(value: unknown): value is TargetColumn {
-  if (!isRecord(value)) return false;
-  return typeof value.index === 'number' && typeof value.exists === 'boolean';
-}
-
 function isExtractedColumnReference(value: unknown): value is ExtractedColumnReference {
   if (!isRecord(value)) return false;
   return (
@@ -118,8 +110,7 @@ export function isExtractedColumnReferenceContext(value: unknown): value is Extr
   return (
     Array.isArray(value.columnRefs) &&
     value.columnRefs.every(isExtractedColumnReference) &&
-    typeof value.selectionRange === 'string' &&
-    isTargetColumn(value.targetColumn)
+    typeof value.selectionRange === 'string'
   );
 }
 
@@ -127,7 +118,8 @@ export function createOutputColumnConfig(
   rect: TableRect,
   tableNode: ProseMirrorNode,
 ): OutputColumnConfig {
-  const tableWidth = tableNode.firstChild?.childCount ?? 0;
+  // 首行可能有横向合并的表头，按单元格数算会把已有的列当成不存在。
+  const { width: tableWidth } = TableMap.get(tableNode);
   return {
     left: rect.right,
     right: rect.right + 1,
@@ -136,6 +128,29 @@ export function createOutputColumnConfig(
     isOutputColumn: true,
     needsNewColumn: rect.right >= tableWidth,
   };
+}
+
+/**
+ * 表头是列名不是数据，永远不参与填写。
+ *
+ * 在选区这一层去掉表头：填写目标、列引用、提示词里的行数据和高亮都从选区推出，不必各自再判断一次。
+ * 去掉后一行不剩时返回 null。
+ */
+export function excludeHeaderRowsFromSelection(selection: CellSelection): CellSelection | null {
+  const { $anchorCell, $headCell } = selection;
+  const table = $anchorCell.node(-1);
+  const tableStart = $anchorCell.start(-1);
+  const map = TableMap.get(table);
+  const rect = map.rectBetween($anchorCell.pos - tableStart, $headCell.pos - tableStart);
+  const top = Math.max(rect.top, tableHeaderRowCount(table));
+  if (top === rect.top) return selection;
+  if (top >= rect.bottom) return null;
+
+  const first = map.map[top * map.width + rect.left];
+  const last = map.map[(rect.bottom - 1) * map.width + rect.right - 1];
+  if (first === undefined || last === undefined) return null;
+  const { doc } = $anchorCell;
+  return new CellSelection(doc.resolve(tableStart + first), doc.resolve(tableStart + last));
 }
 
 function resolveCurrentCellSelectionContext(

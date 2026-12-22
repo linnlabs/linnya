@@ -87,6 +87,7 @@ function toSupportedMarks(marks: WasmMarkLike[] | null | undefined): Array<{
 }
 
 function buildInlineNodes(
+  nextBlockId: () => string,
   structured: WasmContentFragmentLike[] | null | undefined,
   rawFallback: string | null | undefined
 ): ProseMirrorJsonNode[] {
@@ -113,7 +114,7 @@ function buildInlineNodes(
           type: 'inlineLatex',
           ...(marks.length > 0 ? { marks } : {}),
           attrs: {
-            id: generateEditorBlockId(),
+            id: nextBlockId(),
             latexSource
           }
         });
@@ -136,17 +137,7 @@ function buildInlineNodes(
   return inlineNodes;
 }
 
-function buildRootBlock(inner: ProseMirrorJsonNode): ProseMirrorJsonNode {
-  return {
-    type: 'rootBlock',
-    attrs: {
-      id: generateEditorRootBlockId()
-    },
-    content: [inner]
-  };
-}
-
-function buildTableRowsFromModel(model: UnknownRecord): ProseMirrorJsonNode[] {
+function buildTableRowsFromModel(model: UnknownRecord, nextBlockId: () => string): ProseMirrorJsonNode[] {
   const rows: ProseMirrorJsonNode[] = [];
   const withHeaderRow = model.with_header_row === true;
   const header = readArray(model.header);
@@ -160,13 +151,14 @@ function buildTableRowsFromModel(model: UnknownRecord): ProseMirrorJsonNode[] {
   const buildCellContentBlock = (cellValue: unknown): ProseMirrorJsonNode | null => {
     if (!isRecord(cellValue)) return null;
     const inlineNodes = buildInlineNodes(
+      nextBlockId,
       Array.isArray(cellValue.content) ? (cellValue.content as WasmContentFragmentLike[]) : null,
       null
     );
     return {
       type: 'tableCellContentBlock',
       attrs: {
-        id: generateEditorBlockId(),
+        id: nextBlockId(),
         blockType: 'tableCellContent'
       },
       content: inlineNodes
@@ -243,6 +235,26 @@ export function convertBlockEventsToDocJson(
     return null;
   }
 
+  // 短 ID 在长文内可能重复。先保留引用身份，避免前面的新块占用后文图片的来源 ID。
+  const usedIds = new Set<string>();
+  for (const event of blockEvents) {
+    if (event?.block_type !== 'ImageBlock' || !isRecord(event.attrs) || typeof event.attrs.src !== 'string') continue;
+    const reference = readMarkdownImageReference(event.attrs.src);
+    if (reference) usedIds.add(reference);
+  }
+  const allocate = (generate: () => string): string => {
+    let id = generate();
+    while (usedIds.has(id)) id = generate();
+    usedIds.add(id);
+    return id;
+  };
+  const nextBlockId = () => allocate(generateEditorBlockId);
+  const buildRootBlock = (inner: ProseMirrorJsonNode): ProseMirrorJsonNode => ({
+    type: 'rootBlock',
+    attrs: { id: allocate(generateEditorRootBlockId) },
+    content: [inner],
+  });
+
   const rootBlocks: ProseMirrorJsonNode[] = [];
   const pendingLeadingAnnotations: MarkdownAnnotation[] = [];
   let chartOrdinal = 0;
@@ -251,7 +263,7 @@ export function convertBlockEventsToDocJson(
     buildRootBlock({
       type: 'baseBlock',
       attrs: {
-        id: generateEditorBlockId(),
+        id: nextBlockId(),
         blockType: 'base',
       },
       content: [],
@@ -278,7 +290,7 @@ export function convertBlockEventsToDocJson(
     if (image) {
       appendRootBlock(buildRootBlock({
         type: 'imageBlock',
-        attrs: { ...image, id: readMarkdownImageReference(image.src) ?? generateEditorBlockId(), blockType: 'image' },
+        attrs: { ...image, id: readMarkdownImageReference(image.src) ?? nextBlockId(), blockType: 'image' },
       }));
       continue;
     }
@@ -290,7 +302,7 @@ export function convertBlockEventsToDocJson(
       if (rawFallback === null) throw new Error('HTML 块缺少源码。');
       appendRootBlock(buildRootBlock({
         type: 'htmlBlock',
-        attrs: { id: generateEditorBlockId(), blockType: 'html', source: rawFallback },
+        attrs: { id: nextBlockId(), blockType: 'html', source: rawFallback },
       }));
       continue;
     }
@@ -320,13 +332,13 @@ export function convertBlockEventsToDocJson(
     }
 
     if (blockTypeName === 'TableBlock' && isRecord(event.attrs)) {
-      const tableRows = buildTableRowsFromModel(event.attrs);
+      const tableRows = buildTableRowsFromModel(event.attrs, nextBlockId);
       if (tableRows.length > 0) {
         appendRootBlock(
           buildRootBlock({
             type: 'table',
             attrs: {
-              id: generateEditorBlockId(),
+              id: nextBlockId(),
               blockType: 'table',
               withHeaderRow: event.attrs.with_header_row === true
             },
@@ -342,7 +354,7 @@ export function convertBlockEventsToDocJson(
         buildRootBlock({
           type: 'latexBlock',
           attrs: {
-            id: generateEditorBlockId(),
+            id: nextBlockId(),
             blockType: 'latex',
             latexSource: rawFallback ?? ''
           }
@@ -356,7 +368,7 @@ export function convertBlockEventsToDocJson(
         buildRootBlock({
           type: 'horizontalRuleBlock',
           attrs: {
-            id: generateEditorBlockId(),
+            id: nextBlockId(),
             blockType: 'horizontalRule'
           }
         })
@@ -378,7 +390,7 @@ export function convertBlockEventsToDocJson(
         buildRootBlock({
           type: 'chartBlock',
           attrs: {
-            id: generateEditorBlockId(),
+            id: nextBlockId(),
             blockType: 'chart',
             spec: admission.spec
           }
@@ -394,7 +406,7 @@ export function convertBlockEventsToDocJson(
         buildRootBlock({
           type: 'codeBlock',
           attrs: {
-            id: generateEditorBlockId(),
+            id: nextBlockId(),
             blockType: 'code',
             language: typeof event.language === 'string' ? event.language : ''
           },
@@ -404,7 +416,7 @@ export function convertBlockEventsToDocJson(
       continue;
     }
 
-    const inlineNodes = buildInlineNodes(event.structured_content ?? null, rawFallback);
+    const inlineNodes = buildInlineNodes(nextBlockId, event.structured_content ?? null, rawFallback);
 
     if (blockTypeName === 'HeadingBlock') {
       const level = readNumber(event.level);
@@ -412,7 +424,7 @@ export function convertBlockEventsToDocJson(
         buildRootBlock({
           type: 'headingBlock',
           attrs: {
-            id: generateEditorBlockId(),
+            id: nextBlockId(),
             blockType: 'heading',
             level: level && level > 0 ? level : 1
           },
@@ -427,7 +439,7 @@ export function convertBlockEventsToDocJson(
         buildRootBlock({
           type: 'quoteBlock',
           attrs: {
-            id: generateEditorBlockId(),
+            id: nextBlockId(),
             blockType: 'quote'
           },
           content: inlineNodes
@@ -442,7 +454,7 @@ export function convertBlockEventsToDocJson(
         buildRootBlock({
           type: 'listItemBlock',
           attrs: {
-            id: generateEditorBlockId(),
+            id: nextBlockId(),
             blockType: 'listItem',
             listType: typeof event.list_type === 'string' ? event.list_type : 'bullet',
             level: Math.max(0, level),
@@ -460,7 +472,7 @@ export function convertBlockEventsToDocJson(
       buildRootBlock({
         type: 'baseBlock',
         attrs: {
-          id: generateEditorBlockId(),
+          id: nextBlockId(),
           blockType: 'base'
         },
         content: inlineNodes

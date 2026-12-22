@@ -30,6 +30,7 @@ describe('AI SDK Reranking capability', () => {
         apiKey: 'fixture-secret',
       },
       {
+        purpose: 'fixture.call',
         modelId: 'local-model-id',
         query: 'target',
         documents: ['first', 'second'],
@@ -74,7 +75,7 @@ describe('AI SDK Reranking capability', () => {
         baseUrl: 'https://fixture.invalid/v1',
         apiKey: 'fixture-secret',
       },
-      { modelId: 'local-model-id', query: 'target', documents: ['first'] },
+      { purpose: 'fixture.call', modelId: 'local-model-id', query: 'target', documents: ['first'] },
       { fetch: fixtureFetch },
     )).rejects.toThrow(/upstream unavailable/u);
 

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   createMarkdownAnnotation,
   encodeMarkdownAnnotationComment,
+  type DocumentCommentAuthor,
   WorkspaceEditFileResultSchema,
 } from '@app/schemas';
 import { createWorkspaceDocumentCommentOperations } from 'src/app-hosts/linnya/adapters/document-comments/createWorkspaceDocumentCommentOperations';
@@ -31,7 +32,7 @@ function create(...content: object[]): void {
 }
 
 /** 用真实的评论入口写，注释里带着原文和前后文。 */
-async function comment(part: string, words: string): Promise<void> {
+async function comment(part: string, words: string, author: DocumentCommentAuthor = { kind: 'user' }): Promise<void> {
   const operations = createWorkspaceDocumentCommentOperations({
     databaseService: database,
     publisher: { publish: () => {} },
@@ -40,7 +41,7 @@ async function comment(part: string, words: string): Promise<void> {
   if (located.status !== 'located') throw new Error(`找不到原文：${located.status}`);
   const result = await operations.apply(documentId, {
     type: 'create', commentId: `c-${part}-${words}`, part, quote: located.quote, body: '这里再想想',
-  }, { kind: 'user' });
+  }, author);
   if (!result.success) throw new Error(result.code);
 }
 
@@ -104,9 +105,10 @@ describe('edit_file 修改被评论的文字', () => {
     expect(annotationCount(changed, '访谈三家')).toBe(1);
   });
 
-  it('连着段落和它的评论一起改，或只改评论内容，都照旧', async () => {
+  it('连着段落和自己写的评论一起改，或只改评论内容，都照旧', async () => {
     create(paragraph('p1', '先做访谈。'), paragraph('p2', '预算待定。'));
-    await comment('p1', '先做访谈');
+    // 与文件写入同一个身份；别人写的评论改不动，由批注保护的用例覆盖。
+    await comment('p1', '先做访谈', { kind: 'agent', agentId: null, name: 'AI', conversationId: null });
     await edit('这里再想想', '这里已经想好');
     const annotated = await text();
     expect(annotated).toContain('这里已经想好');

@@ -47,12 +47,12 @@ describe('createAiSdkLanguageModelRegistry', () => {
     );
   });
 
-  it('DeepSeek、MiniMax、Z.AI 与 Ollama 使用各自正式 Provider V4 factory', () => {
+  it('DeepSeek、MiniMax、Z.AI 与 Ollama 使用各自正式 Provider V4 factory', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>();
     const registry = createAiSdkLanguageModelRegistry(fetch);
 
-    const deepseek = registry.languageModel(factoryInput());
-    const minimax = registry.languageModel(
+    const deepseek = await registry.languageModel(factoryInput());
+    const minimax = await registry.languageModel(
       factoryInput({
         capability_id: AI_SDK_INFERENCE_CAPABILITY_IDS.MINIMAX_CHAT,
         surface: 'anthropic_messages',
@@ -62,7 +62,7 @@ describe('createAiSdkLanguageModelRegistry', () => {
         credential: { profile: 'api_key', secret: 'fixture-secret' },
       })
     );
-    const zai = registry.languageModel(
+    const zai = await registry.languageModel(
       factoryInput({
         capability_id: AI_SDK_INFERENCE_CAPABILITY_IDS.ZAI_CHAT,
         endpoint_id: 'zai',
@@ -70,7 +70,7 @@ describe('createAiSdkLanguageModelRegistry', () => {
         base_url: 'https://api.z.ai/api/paas/v4',
       })
     );
-    const ollama = registry.languageModel(
+    const ollama = await registry.languageModel(
       factoryInput({
         capability_id: AI_SDK_INFERENCE_CAPABILITY_IDS.OLLAMA_CHAT,
         surface: 'ollama_chat',
@@ -94,23 +94,23 @@ describe('createAiSdkLanguageModelRegistry', () => {
     expect(ollama.modelId).toBe('glm-5.3');
   });
 
-  it('在创建模型前拒绝 capability/surface 或 credential profile 错配', () => {
+  it('在创建模型前拒绝 capability/surface 或 credential profile 错配', async () => {
     const registry = createAiSdkLanguageModelRegistry();
 
-    expect(() =>
+    await expect(
       registry.languageModel(
         factoryInput({
           surface: 'anthropic_messages',
         })
       )
-    ).toThrow(/capability 与 anthropic_messages surface 不一致/);
+    ).rejects.toThrow(/capability 与 anthropic_messages surface 不一致/);
 
-    expect(() =>
+    await expect(
       registry.languageModel(
         factoryInput({
           credential: { profile: 'api_key', secret: 'fixture-secret' },
         })
       )
-    ).toThrow(/不接受 api_key 凭据/);
+    ).rejects.toThrow(/不接受 api_key 凭据/);
   });
 });

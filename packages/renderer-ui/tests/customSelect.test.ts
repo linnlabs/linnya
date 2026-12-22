@@ -1622,3 +1622,121 @@ describe('CustomSelect 选项图标', () => {
     host.remove();
   });
 });
+
+describe('CustomSelect 键盘高亮与鼠标', () => {
+  // 方向键会把高亮项滚到看得见，jsdom 不实现滚动。
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+  });
+
+  const LABELS = ['一级标题', '二级标题', '三级标题', '引用块'];
+
+  /** 编辑器候选那样的菜单：焦点不在菜单里，按键由外面转交。 */
+  async function openCandidates() {
+    const labels = ref(LABELS);
+    const onSelect = vi.fn();
+    const menu = ref<{ onKeyDown(input: { event: KeyboardEvent }): boolean } | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      setup: () => () => h(CustomSelect<string>, {
+        ref: menu,
+        manualMode: true,
+        autoFocusOption: false,
+        enableKeyboardNav: true,
+        options: labels.value.map(text => ({ value: text, text })),
+        onSelect,
+      }),
+    });
+    app.mount(host);
+    await flushRendering();
+    const row = (label: string): HTMLElement => {
+      const found = [...host.querySelectorAll<HTMLElement>('.select-option')].find(item => item.textContent?.trim() === label);
+      if (!found) throw new Error(`没有候选 ${label}`);
+      return found;
+    };
+    return {
+      labels, onSelect, row,
+      highlighted: () => host.querySelector('.linnya-ui-is-keyboard-selected')?.textContent?.trim(),
+      async press(key: string) {
+        menu.value?.onKeyDown({ event: new KeyboardEvent('keydown', { key }) });
+        await flushRendering();
+      },
+      unmount() { app.unmount(); host.remove(); },
+    };
+  }
+
+  /** 指针停着、它下面换成了这一项：Chromium 只补发 mouseover 和 mouseenter，没有 mousemove。 */
+  async function slideUnderRestingPointer(row: HTMLElement) {
+    row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    row.dispatchEvent(new MouseEvent('mouseenter'));
+    await flushRendering();
+  }
+
+  async function movePointerOnto(row: HTMLElement) {
+    await slideUnderRestingPointer(row);
+    row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+    await flushRendering();
+  }
+
+  it('菜单开在停着的鼠标下面：高亮仍是第一项，直接回车选中第一项', async () => {
+    const menu = await openCandidates();
+    await slideUnderRestingPointer(menu.row('三级标题'));
+    expect(menu.highlighted()).toBe('一级标题');
+    await menu.press('Enter');
+    expect(menu.onSelect).toHaveBeenCalledWith('一级标题');
+    menu.unmount();
+  });
+
+  it('方向键让列表从停着的鼠标下面滑过：高亮留在键盘选的那一项', async () => {
+    const menu = await openCandidates();
+    await menu.press('ArrowDown');
+    await slideUnderRestingPointer(menu.row('引用块'));
+    expect(menu.highlighted()).toBe('二级标题');
+    await menu.press('ArrowDown');
+    expect(menu.highlighted()).toBe('三级标题');
+    menu.unmount();
+  });
+
+  it('候选刷新后停着的鼠标下面换了一项：高亮是新列表的第一项', async () => {
+    const menu = await openCandidates();
+    menu.labels.value = ['引用块', '四级标题'];
+    await flushRendering();
+    await slideUnderRestingPointer(menu.row('四级标题'));
+    expect(menu.highlighted()).toBe('引用块');
+    menu.unmount();
+  });
+
+  it('先移到后面再筛选：高亮回到第一项，并滚到看得见', async () => {
+    const scrolledTo: (string | undefined)[] = [];
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: HTMLElement) { scrolledTo.push(this.textContent?.trim()); },
+    });
+    const menu = await openCandidates();
+    await menu.press('ArrowUp');
+    expect(scrolledTo[scrolledTo.length - 1]).toBe('引用块');
+    menu.labels.value = ['二级标题', '三级标题', '引用块'];
+    await flushRendering();
+    expect(menu.highlighted()).toBe('二级标题');
+    expect(scrolledTo[scrolledTo.length - 1]).toBe('二级标题');
+    menu.unmount();
+  });
+
+  it('鼠标真的移动时高亮立刻跟上；按过方向键后在同一项里再动一下也跟回来', async () => {
+    const menu = await openCandidates();
+    await movePointerOnto(menu.row('三级标题'));
+    expect(menu.highlighted()).toBe('三级标题');
+    await menu.press('ArrowDown');
+    expect(menu.highlighted()).toBe('引用块');
+    menu.row('三级标题').dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+    await flushRendering();
+    expect(menu.highlighted()).toBe('三级标题');
+    await menu.press('Enter');
+    expect(menu.onSelect).toHaveBeenCalledWith('三级标题');
+    menu.unmount();
+  });
+});

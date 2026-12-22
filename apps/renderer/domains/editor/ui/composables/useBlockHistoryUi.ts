@@ -97,14 +97,17 @@ export function useBlockHistoryUi(options: UseBlockHistoryUiOptions): UseBlockHi
   /** 当前块 ID */
   const currentBlockId = computed<string>(() => props.blockId.value ?? '');
 
+  /** 文档节点 ID */
+  const documentNodeId = computed<string>(() => fileStore.currentFilePath || '');
+
   /** 当前块的历史 UI 状态 */
   const historyUiState = computed<BlockHistoryUiState>(() => {
-    return blockHistoryStore.getUiState(currentBlockId.value);
+    return blockHistoryStore.getUiState(documentNodeId.value, currentBlockId.value);
   });
 
   /** 是否处于历史模式 */
   const isInHistoryMode = computed<boolean>(() => {
-    return blockHistoryStore.isInHistoryMode(currentBlockId.value);
+    return blockHistoryStore.isInHistoryMode(documentNodeId.value, currentBlockId.value);
   });
 
   const isHistoryUiEnabled = computed<boolean>(() => {
@@ -114,7 +117,7 @@ export function useBlockHistoryUi(options: UseBlockHistoryUiOptions): UseBlockHi
   /** 当前块的历史版本列表 */
   const versionsForCurrentBlock = computed<BlockVersion[]>(() => {
     if (!isHistoryUiEnabled.value) return [];
-    return blockHistoryStore.getVersions(currentBlockId.value);
+    return blockHistoryStore.getVersions(documentNodeId.value, currentBlockId.value);
   });
 
   /** 当前版本标签（左侧 header 文案） */
@@ -128,7 +131,7 @@ export function useBlockHistoryUi(options: UseBlockHistoryUiOptions): UseBlockHi
 
   /** 选中的历史版本（用于 Side-by-Side 头部显示） */
   const selectedHistoryVersion = computed<BlockVersion | null>(() => {
-    const uiState = blockHistoryStore.getUiState(currentBlockId.value);
+    const uiState = blockHistoryStore.getUiState(documentNodeId.value, currentBlockId.value);
     return findSelectedBlockHistoryVersion(versionsForCurrentBlock.value, uiState.selectedVersionId);
   });
 
@@ -147,9 +150,6 @@ export function useBlockHistoryUi(options: UseBlockHistoryUiOptions): UseBlockHi
     return props.currentContentJson.value;
   });
 
-  /** 文档节点 ID */
-  const documentNodeId = computed<string>(() => fileStore.currentFilePath || '');
-
   /** 是否显示“当前内容未创建版本”的确认对话框 */
   const showUnsavedVersionDialog = ref(false);
   /** 待恢复的历史版本 ID（由对话框确认后真正执行恢复） */
@@ -165,7 +165,7 @@ export function useBlockHistoryUi(options: UseBlockHistoryUiOptions): UseBlockHi
    * 退出历史模式
    */
   const handleExitHistoryMode = (): void => {
-    blockHistoryStore.exitHistoryMode(currentBlockId.value);
+    blockHistoryStore.exitHistoryMode(documentNodeId.value, currentBlockId.value);
   };
 
   /**

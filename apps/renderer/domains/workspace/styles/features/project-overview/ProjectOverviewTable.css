@@ -224,6 +224,12 @@ body.project-overview-is-resizing {
   text-overflow: ellipsis;
 }
 
+/* 这一格里的对话标题能用 Tab 走到，裁切时给它的焦点环留出位置。 */
+.project-overview__cell--conversation {
+  overflow: clip;
+  overflow-clip-margin: var(--space-1);
+}
+
 /* 文件名与其他列同为 body 字号（原来用 prose，比别的列大一号）。 */
 /* 只给行里的名称格：列头格也带 cell--name（按列取宽度），不限定会把表头名称列变成正文字号和主色。 */
 .project-overview__cell.project-overview__cell--name {
@@ -239,53 +245,10 @@ body.project-overview-is-resizing {
   color: var(--color-text-tertiary);
 }
 
-/* 文件名是打开文件的链接：悬停出下划线和手形光标。 */
-.project-overview__name {
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.project-overview__name:hover {
-  text-decoration: underline;
-  text-decoration-color: var(--color-border-hover);
-  text-underline-offset: 3px;
-}
-
 .project-overview__cell--location,
 .project-overview__cell--type,
 .project-overview__cell--created {
   color: var(--color-text-tertiary);
-}
-
-.project-overview__conversation {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.project-overview__conversation-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .project-overview__conversation-icon {
@@ -297,12 +260,6 @@ body.project-overview-is-resizing {
 
 .project-overview__row:hover .project-overview__conversation {
   color: var(--color-text-primary);
-}
-
-.project-overview__conversation:hover .project-overview__conversation-text {
-  text-decoration: underline;
-  text-decoration-color: var(--color-border-hover);
-  text-underline-offset: 3px;
 }
 
 .project-overview__row:hover .project-overview__conversation-icon,

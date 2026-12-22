@@ -253,6 +253,8 @@ onBeforeUnmount(async () => {
       destroyingEditor._tableBlockCleanup = null;
     }
     destroyingEditor.destroy()
+    // ProseMirror 会暂存最近的插件和状态。销毁视图后再解除 Tiptap 对挂载元素的引用。
+    destroyingEditor.setOptions({ element: null })
     if (typeof window !== 'undefined' && window.__TIPTAP_EDITOR__ === destroyingEditor) {
       window.__TIPTAP_EDITOR__ = null;
     }

@@ -209,6 +209,28 @@ describe('段落回来，评论跟着回到正文', () => {
     expect((await host.list(documentId))[0]?.replies.map(reply => reply.id)).toEqual(['r1', 'r2']);
   });
 
+  it('剪走段落后把文字连评论粘进另一段，与别段的改动一起原位保存：期间的新回复补上，回执和落库是同一份', async () => {
+    await comment('on-p1', 'p1');
+    const [cut] = body().content;
+    await commit(without(body(), 'p1'));
+    await host.apply(documentId, { type: 'reply', threadId: 'on-p1', commentId: 'r1', body: '段落不在时写的' }, AGENT);
+
+    const { content: before, versionNumber } = store().getEditorSnapshot(documentId);
+    const [p2, p3] = before.content;
+    if (!cut || !p2 || !p3) throw new Error('夹具段落不存在');
+    const pasted = { ...p2, attrs: { ...p2.attrs, annotations: cut.attrs?.annotations } };
+    const edited = paragraph('p3', '结论改过。');
+    const saved = await new PendingRevisionApplyService(store()).commitRootEdit({
+      documentId, expectedVersionNumber: versionNumber,
+      edits: [{ rootIndex: 0, before: { ...p2 }, after: pasted }, { rootIndex: 1, before: { ...p3 }, after: { ...edited } }],
+    }, () => {});
+
+    if (saved.status !== 'saved') throw new Error(saved.status);
+    expect(saved.roots).toEqual(body().content);
+    expect(await host.list(documentId)).toMatchObject([{ id: 'on-p1', anchor: 'current', target: { part: 'p2' }, replies: [{ id: 'r1' }] }]);
+    expect(storedInTable()).toEqual([]);
+  });
+
   it('列表里删掉的评论跟着撤销回来后，再删段落照样能转存', async () => {
     await comment('on-p1', 'p1');
     const before = body();

@@ -11,4 +11,7 @@ export type {
   TextGenerationResult,
 } from './definitions/textGeneration';
 export { TextGenerationFailure } from './definitions/textGeneration';
-export { validateTextGenerationRequest } from './functions/validateTextGenerationRequest';
+export {
+  INVALID_TEXT_GENERATION_REQUEST_CODE,
+  validateTextGenerationRequest,
+} from './functions/validateTextGenerationRequest';

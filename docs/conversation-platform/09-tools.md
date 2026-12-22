@@ -85,6 +85,18 @@ schema 强制两者一致，非法组合直接 parse 失败：
 
 **Host、投影器和 Renderer 禁止扫描 loading 行补终态。** 陈旧 live loading 由 window dominance 压过（[06 §3.3](./06-read-model.md)），不是靠前端伪造。
 
+### 4.1 取消与失败分开
+
+随运行停下的调用仍以 `status=error` 结算（它确实没有结果），但 `error_code` 固定为 `@app/schemas` 的 `TOOL_RUN_CANCELLED_ERROR_CODE`。
+Linnkit 结算时只写一句英文说明，不带错误码；Host 的 `RunLifecycleCoordinator` 同时拿着运行的停止信号和事件，在事件落库与推送之前补上，因此实时和重新打开对话读到同一个值。
+子运行内部的工具结果经父运行的 `subrun_trace` 交付，错误码放在它的 `output` 里。
+
+- 停止之前已经失败的调用、工具自己给出错误码的失败，都保留原样；暂停不算取消。
+- Renderer 只看这个错误码：工具卡写“{标题} · 已取消”，不用错误色，不展示内核说明；子任务步骤和详情底栏的状态点用中性色。禁止按英文说明、运行状态或 loading 行推断。
+- 标题在单行工具和保留专用内容的卡片里由工具自己写成“……失败”，所以取消时改取 `compactStep` 的开始标题。
+
+真源：[markToolOutputCancelledByRun](../../src/app-hosts/linnya/adapters/flow/agent-runner/functions/markToolOutputCancelledByRun.ts)、[resolveCancelledToolTitle](../../apps/renderer/domains/conversation/ui/message/toolCallsMessage/resolveCancelledToolTitle.ts)。
+
 ---
 
 ## 5. 结果只读正式 payload（[INV-17](./00-invariants.md#inv-17--strict-schema-必须在真实边界执行)）

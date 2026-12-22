@@ -7,7 +7,7 @@ import type {
 } from '@plugin/base/shared';
 import { computed, effectScope, ref } from 'vue';
 import { describe, expect, it } from 'vitest';
-import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import { DEFAULT_GRID_CELL_EDITOR_REGISTRY } from '../functions/cellEditors';
 import type { GridCellAddress, GridNormalizedBounds } from '../functions/gridSelection';
 import { useGridStructureOps } from './useGridStructureOps';
@@ -131,18 +131,33 @@ describe('useGridStructureOps', () => {
       },
     };
 
+    const sourceRef = ref(source);
+    const containerIdRef = ref('sample');
+    const filterRef = ref<BaseView['filter'] | undefined>(undefined);
     const sortsRef = ref<readonly BaseSort[]>(initialSorts);
+    const hiddenColumnsRef = computed<readonly BaseGridColumn[]>(() => [
+      { id: 'c3', label: '隐藏列', type: 'text', width: 120 },
+    ]);
+    const tableRef = computed<BaseGridTableSource>(() => ({
+      source: sourceRef.value,
+      containerId: containerIdRef.value,
+      columnIds: columns.map(column => column.id),
+      filter: filterRef.value,
+      sorts: sortsRef.value,
+      hiddenColumns: hiddenColumnsRef.value,
+    }));
     const scope = effectScope();
     const ops = scope.run(() =>
       useGridStructureOps({
-        source: ref(source),
-        containerId: ref('sample'),
-        filter: ref(undefined),
+        table: tableRef,
+        source: sourceRef,
+        containerId: containerIdRef,
+        filter: filterRef,
         sorts: sortsRef,
         rowCount: ref(rows.length),
         resolvedColumns: computed(() => columns),
         allColumnIds: computed(() => columns.map(c => c.id)),
-        hiddenColumns: computed(() => [{ id: 'c3', label: '隐藏列', type: 'text', width: 120 }]),
+        hiddenColumns: hiddenColumnsRef,
         editorRegistry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
         selectionBounds: computed<GridNormalizedBounds>(() => ({
           startRow: 0,
@@ -320,9 +335,16 @@ describe('useGridStructureOps', () => {
         return { ok: false, code: 'invalid_value', message: 'unused' };
       },
     };
+    const tableRef = computed<BaseGridTableSource>(() => ({
+      source,
+      containerId: 'sample',
+      columnIds: columns.map(column => column.id),
+      sorts: [],
+    }));
     const scope = effectScope();
     const ops = scope.run(() =>
       useGridStructureOps({
+        table: tableRef,
         source: ref(source),
         containerId: ref('sample'),
         filter: ref(undefined),

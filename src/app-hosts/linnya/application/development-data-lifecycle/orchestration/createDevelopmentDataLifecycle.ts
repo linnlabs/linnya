@@ -48,13 +48,12 @@ export function createDevelopmentDataLifecycle(input: {
   const lifecycle: DevelopmentDataLifecycle = {
     async ensureReady(params) {
       const paths = resolveDevelopmentDataPaths(params.developmentRoot);
-      const snapshot = await input.filesystem.inspectDirectory(paths.dataRoot);
       const stateSource = await input.filesystem.readTextIfExists(paths.stateFile);
       const observation: DevelopmentDataStateObservation =
         stateSource === null ? { kind: 'missing' } : parseDevelopmentDataState(stateSource);
+      const mainDatabaseExists = await input.filesystem.pathExists(paths.mainDatabaseFile);
       const decision = decideDevelopmentDataAdmission({
-        directoryExists: snapshot.exists,
-        topLevelEntryCount: snapshot.topLevelEntries.length,
+        mainDatabaseExists,
         observation,
         requiredEpoch: CURRENT_DEVELOPMENT_DATA_EPOCH,
       });

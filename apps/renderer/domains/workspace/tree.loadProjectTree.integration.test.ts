@@ -304,7 +304,7 @@ describe('WorkspaceTree.loadProjectTree', () => {
     projectsStore.markActiveProject('project-1');
     const store = useWorkspaceTree();
 
-    const documentId = await store.createDocument({
+    const { documentId } = await store.createDocument({
       name: '插件文档',
       parentId: 'folder-1',
       type: 'workspace-tree-store-test-plugin-doc',

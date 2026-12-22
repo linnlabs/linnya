@@ -1,9 +1,9 @@
-import { listProjectAgents, type ProjectAgentEntry } from '@plugin/backend/projectReadRuntime';
 import { readProjectConversationTitles } from '@plugin/backend/conversationProjection';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { SemanticRecord } from '@plugin/backend/semanticRecords';
 import { formatAgentTimestamp } from '@app/schemas';
 import { z } from 'zod';
+import { createAgentNames } from '../../adapters/agentNames';
 import { mainLine, type TaskCaller } from './functions/taskRules';
 import { createHolderReader } from './handoffs';
 
@@ -12,17 +12,9 @@ import { createHolderReader } from './handoffs';
  * 同一页里同一个对话、同一个 Agent 只查一次。
  */
 export function createHandlerNames(db: PluginSqliteDatabasePort, project: string) {
-  let agents: readonly ProjectAgentEntry[] | undefined;
   const titles = new Map<string, string | null>();
-  function agentName(agentId: string | null) {
-    if (!agentId) return null;
-    agents ??= listProjectAgents(project);
-    // 宿主目录在名称和说明均为空时展示 ID。它可供定位，但不能作为真实署名保存。
-    const name = agents.find(a => a.id === agentId)?.displayName;
-    return name && name !== agentId ? name : null;
-  }
   return {
-    agentName,
+    agentName: createAgentNames(project),
     title(conversationId: string) {
       if (!titles.has(conversationId))
         titles.set(

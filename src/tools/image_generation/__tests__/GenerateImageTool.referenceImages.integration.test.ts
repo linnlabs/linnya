@@ -2,13 +2,15 @@ import { promises as fsp } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildModelImageGenerationRoute, IMAGE_GENERATION_CAPABILITY_IDS } from '@app/schemas/model-inference';
+import Database from 'better-sqlite3';
 import { ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
 import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
 import { modelCatalog, type ModelConfig } from 'src/domains/model-catalog';
 import { createNodePhysicalFileReader } from 'src/app-hosts/linnya/adapters/file-read';
 import { generateAndPublishImages } from 'src/app-hosts/linnya/application/image-generation';
+import { getRunCostSchemaProviders } from 'src/app-hosts/linnya/adapters/token-accounting/schema-providers';
 import { GenerateImageTool } from '../GenerateImageTool';
 import type { ToolContext } from '../../types';
 
@@ -16,6 +18,10 @@ vi.mock('src/app-hosts/linnya/application/image-generation', async importOrigina
   ...(await importOriginal<typeof import('src/app-hosts/linnya/application/image-generation')>()),
   generateAndPublishImages: vi.fn(),
 }));
+
+const database = new Database(':memory:');
+for (const provider of getRunCostSchemaProviders()) for (const ddl of provider.getSchema()) database.exec(ddl);
+afterAll(() => database.close());
 
 const generateImages = vi.mocked(generateAndPublishImages);
 const conversationId = 'conversation-reference-images';
@@ -104,6 +110,7 @@ describe('GenerateImageTool 宽高比与参考图', () => {
   function context(modelId: string): ToolContext {
     return {
       conversationId,
+      databaseService: { getDb: () => database },
       parentToolCallId: ToolCallIdSchema.parse('call-generate-image-ref'),
       imageGenerationModelId: modelId,
       toolResultImagePolicy: { deliveryFor: () => 'metadata_only' },

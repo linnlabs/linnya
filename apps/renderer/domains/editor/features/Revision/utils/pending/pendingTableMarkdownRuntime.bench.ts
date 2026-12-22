@@ -14,6 +14,7 @@ import { bench, describe } from 'vitest'
 import { createRequire } from 'node:module'
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
 
+import type { MarkdownContentFragment } from '@linnya/markdown-document-core/block-event-admission'
 import { workspaceMarkdownSchemaLite } from 'src/domains/markdown'
 import {
   buildTableRowsFromTableModel,
@@ -130,7 +131,7 @@ async function parseMarkdownToBlockEventsByNodeWasm(markdown: string) {
   return [...a, ...b] as Array<{
     block_type: string
     attrs?: unknown
-    structured_content?: unknown
+    structured_content?: MarkdownContentFragment[] | null
     raw_content_fallback?: string | null
   }>
 }

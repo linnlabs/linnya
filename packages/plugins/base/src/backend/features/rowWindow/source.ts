@@ -1,6 +1,6 @@
 import { uniqueMessage, uniqueOccupant } from '../recordWrites/uniqueConflicts';
 import { viewStatistics } from '../recordQuery/statistics';
-import { isFindableColumn } from '../../../shared/definitions/columnTypes';
+import { dateStorageOf, isFindableColumn } from '../../../shared/definitions/columnTypes';
 import { calendarGroups, calendarCondition, withinDateGroup } from '../recordQuery/dateGroups';
 import { orderGroups } from '../recordQuery/groupOrder';
 import { firstDueTime } from '../../../shared/features/rowWindow/filter';
@@ -88,13 +88,14 @@ export function createRecordWindowSource(
     const column = requireColumn(layout, columnId);
     if (!canGroup(column)) throw new Error(`${column.label ?? '此列'}不支持分组。`);
     if (input.groupDateUnit && key !== null) {
-      if (column.type !== 'date' && column.type !== 'datetime')
+      const dateType = dateStorageOf(column.type);
+      if (!dateType)
         throw new Error('日期粒度仅用于日期或时刻列。');
       return {
         ...query,
         where: withinDateGroup(
           query.where,
-          calendarCondition(columnId, column.type, key, input.groupDateUnit)
+          calendarCondition(columnId, dateType, key, input.groupDateUnit)
         ),
       };
     }
@@ -183,9 +184,10 @@ export function createRecordWindowSource(
         { containerId: query.containerId, where: query.where },
         columnId
       );
+      const dateType = dateStorageOf(column.type);
       const groups =
-        input.groupDateUnit && (column.type === 'date' || column.type === 'datetime')
-          ? calendarGroups(result.groups, column.type, input.groupDateUnit)
+        input.groupDateUnit && dateType
+          ? calendarGroups(result.groups, dateType, input.groupDateUnit)
           : result.groups;
       const options = columnContext(access, column).options;
       return { ...result, groups: orderGroups(groups, column, options, input.groupOrder) };

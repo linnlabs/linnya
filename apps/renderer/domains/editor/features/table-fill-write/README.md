@@ -64,7 +64,9 @@ runtime factory、占位符替换和上述 TableBlock 原子能力均是 Editor 
 - 取消后的新写入同样以 `AbortError` 拒绝。
 - `cancelSession` 等待在途与排队 operation 全部结算；最终资源释放仍由 `endSession` 负责。
 
-这个规则与产品语义一致：取消保留已完成行，只阻止尚未开始的写入。撤销已插入输出列属于上层表格交互策略，不属于 write port。
+这个规则与产品语义一致：取消保留已完成行，只阻止尚未开始的写入。撤回自动新增的空列属于 table-ai-mode 的退出策略，不属于 write port。
+
+同一 session 的写入在撤销历史里是一步；启动参数带 `insertedColumnUndoStep` 且该列还空着时，写入并进加列那一步。规则见[表格 README](../../blocks/TableBlock/README.md) 的 AI 功能一节。
 
 ## 6. 安全约束
 

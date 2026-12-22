@@ -44,7 +44,7 @@ import { revealAnnotation } from './revealAnnotation'
 /** 打开着的一份文档的评论：对外的接口，加上只有编辑器自己用的草稿。 */
 export interface OpenedComments {
   readonly controller: DocumentCommentsController
-  /** 正在写的那条。跟着文档走，所以窗格变宽变窄、换显示方式、远端更新重装正文都不会丢。 */
+  /** 正在写的那条。跟着文档走，所以窗格变宽变窄、换显示方式、文档在别处更新都不会丢。 */
   readonly draft: Readonly<ShallowRef<CommentDraft | null>>
   startDraft(target: AnnotationTarget): string | null
   writeDraft(body: string): void
@@ -56,7 +56,7 @@ export interface OpenedComments {
    * 切换、关闭文档时传 `save: false`：离开流程接着就会保存，另外要求的保存会排到文档关闭之后，找不到文档而报错。
    */
   settleDraft(options?: { readonly save: boolean }): boolean
-  /** 正文整篇装好以后调用。 */
+  /** 打开或跟上别处的更新，正文装好以后调用。 */
   install(versionNumber: number): void
   /** 编辑器跟上了一个正文版本；`own` 是自己存的，不用为它请后端再读一遍评论。 */
   followVersion(versionNumber: number, own: boolean): void
@@ -221,8 +221,6 @@ function createEditorComments(editor: Editor, documentId: string, save?: SaveCom
       return cancelDraft()
     }
     if (blockId !== current.blockId) draft.value = { ...current, blockId }
-    // 正文整篇重装后位置跟踪从头开始，它只认得正文里的评论，正在写的要重新登记。
-    if (!anchor) trackDraft(current)
   }
 
   /** 段落被合掉或拆开后，跟着那几个字找到它现在的段落；整段的评论只认原来那一段。 */
@@ -342,7 +340,7 @@ function createEditorComments(editor: Editor, documentId: string, save?: SaveCom
         const comment = locateComment(editor.state.doc, commentId)
         if (!comment) return 'comment_not_found'
         const { annotation, annotations, position, reply } = comment
-        // 删掉以后正文还会改，按现在的样子记下原文，重装过正文也找得回来。
+        // 删掉以后正文还会改，按现在的样子记下原文，那一段整块换过也找得回来。
         const quote = readAnchoredQuote(editor.state, annotation.id)
         removed.set(commentId, describeRemovedComment(reply || !quote ? comment : {
           ...comment, annotation: { ...annotation, quote },
@@ -455,7 +453,7 @@ export function settleCommentDraft(editor: Editor): boolean {
   return readOpenedComments(editor)?.settleDraft({ save: false }) ?? true
 }
 
-/** 正文装好以后调用。同一份文档重装时沿用原来的接口，正在看的那一条和“撤回”都还在。 */
+/** 正文装好以后调用。同一份文档在别处更新后沿用原来的接口，正在看的那一条和“撤回”都还在。 */
 export function publishEditorComments(
   editor: Editor, documentId: string, options: { readonly versionNumber: number; readonly save?: SaveComments },
 ): void {
