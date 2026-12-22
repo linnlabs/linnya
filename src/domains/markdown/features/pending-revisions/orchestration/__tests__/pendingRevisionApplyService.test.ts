@@ -110,32 +110,32 @@ function readDoc(service: MarkdownDocumentService, documentId: string): Markdown
 }
 
 describe('PendingRevisionApplyService', () => {
-  it('单块保存检查旧块、版本和 Pending，容量或身份不合法时回滚，成功可重开', () => {
+  it('单块保存检查旧块、版本和 Pending，容量或身份不合法时回滚，成功可重开', async () => {
     const { db, markdownService, documentId, applyService } = setup(doc([rootBlock('a', '甲'), rootBlock('b', '乙')]));
     try {
       const initial = markdownService.getEditorSnapshot(documentId);
       const replacement = { rootIndex: 1, before: { ...initial.content.content[1] }, after: { ...rootBlock('b', '修改') } };
       const edit = { documentId, expectedVersionNumber: initial.versionNumber, edits: [replacement] };
       const check = () => {};
-      expect(applyService.commitRootEdit({ ...edit, edits: [{ ...replacement, rootIndex: 0 }] }, check)).toEqual({ status: 'stale' });
-      expect(() => applyService.commitRootEdit({ ...edit, edits: [{ ...replacement, after: { ...rootBlock('a', '重复') } }] }, check)).toThrow();
-      expect(() => applyService.commitRootEdit(edit, () => { throw new Error('超过容量'); })).toThrow('超过容量');
+      expect(await applyService.commitRootEdit({ ...edit, edits: [{ ...replacement, rootIndex: 0 }] }, check)).toEqual({ status: 'stale' });
+      await expect(applyService.commitRootEdit({ ...edit, edits: [{ ...replacement, after: { ...rootBlock('a', '重复') } }] }, check)).rejects.toThrow();
+      await expect(applyService.commitRootEdit(edit, () => { throw new Error('超过容量'); })).rejects.toThrow('超过容量');
       expect(markdownService.getEditorSnapshot(documentId)).toEqual(initial);
       const changes: number[][] = [];
-      const result = applyService.commitRootEdit(edit, check, (from, to) => changes.push([from, to]));
+      const result = await applyService.commitRootEdit(edit, check, (from, to) => changes.push([from, to]));
       expect(result.status).toBe('saved');
       expect(changes).toEqual([[1, 2]]);
       expect(new MarkdownDocumentService(db).getDocument(documentId).content.map(firstText)).toEqual(['甲', '修改']);
-      expect(applyService.commitRootEdit(edit, check)).toEqual({ status: 'stale' });
+      expect(await applyService.commitRootEdit(edit, check)).toEqual({ status: 'stale' });
       pending(markdownService, documentId, 'a', '待审', 'update');
       const fresh = markdownService.getEditorSnapshot(documentId);
-      expect(applyService.commitRootEdit({ ...edit, expectedVersionNumber: 2, edits: [{ ...replacement, before: { ...fresh.content.content[1] } }] }, check))
+      expect(await applyService.commitRootEdit({ ...edit, expectedVersionNumber: 2, edits: [{ ...replacement, before: { ...fresh.content.content[1] } }] }, check))
         .toEqual({ status: 'stale' });
       expect(markdownService.getPendingRevisions(documentId)).toHaveLength(1);
     } finally { db.close(); }
   });
 
-  it('单块保存不重复创建相同版本，不接受非法替换或同版本下损坏的其他块', () => {
+  it('单块保存不重复创建相同版本，不接受非法替换或同版本下损坏的其他块', async () => {
     const { db, markdownService, documentId, applyService } = setup(doc([rootBlock('a', '甲'), rootBlock('b', '乙')]));
     try {
       const initial = markdownService.getEditorSnapshot(documentId);
@@ -144,13 +144,83 @@ describe('PendingRevisionApplyService', () => {
         documentId, expectedVersionNumber: initial.versionNumber, edits: [{ rootIndex: 0, before, after }],
       });
       const check = () => {};
-      expect(applyService.commitRootEdit(edit(before), check)).toMatchObject({ status: 'saved', versionNumber: initial.versionNumber });
-      expect(() => applyService.commitRootEdit(edit({ ...before, content: [{ type: 'invalid' }] }), check)).toThrow();
+      expect(await applyService.commitRootEdit(edit(before), check)).toMatchObject({ status: 'saved', versionNumber: initial.versionNumber });
+      await expect(applyService.commitRootEdit(edit({ ...before, content: [{ type: 'invalid' }] }), check)).rejects.toThrow();
       expect(markdownService.getEditorSnapshot(documentId)).toEqual(initial);
       const broken = { type: 'doc', content: [before, { type: 'invalid' }] };
       db.prepare('UPDATE document_versions SET content_json = ? WHERE node_id = ?').run(JSON.stringify(broken), documentId);
-      expect(() => applyService.commitRootEdit(edit({ ...rootBlock('a', '新正文') }), check)).toThrow();
+      await expect(applyService.commitRootEdit(edit({ ...rootBlock('a', '新正文') }), check)).rejects.toThrow();
       expect(markdownService.getLatestVersion(documentId)?.version_number).toBe(initial.versionNumber);
+    } finally { db.close(); }
+  });
+
+  it('长文准备期间可并发读，不会覆盖同版本改动或新 Pending，取消时不落库', async () => {
+    const roots = Array.from({ length: 1200 }, (_, index) => rootBlock(String(index), '原文'));
+    const { db, markdownService, documentId, applyService } = setup(doc(roots));
+    try {
+      const initial = markdownService.getEditorSnapshot(documentId);
+      const edit = {
+        documentId, expectedVersionNumber: initial.versionNumber,
+        edits: [{ rootIndex: 0, before: { ...initial.content.content[0] }, after: { ...rootBlock('0', '编辑') } }],
+      };
+      const changes: number[] = [];
+      const save = (signal?: AbortSignal) =>
+        applyService.commitRootEdit(edit, () => {}, (_, to) => changes.push(to), signal);
+      const abort = new AbortController();
+      const cancelled = save(abort.signal);
+      abort.abort(new Error('取消保存'));
+      await expect(cancelled).rejects.toThrow('取消保存');
+
+      const concurrent = save();
+      expect(db.inTransaction).toBe(false);
+      const sameVersion = markdownService.getEditorSnapshot(documentId);
+      expect(sameVersion.versionNumber).toBe(initial.versionNumber);
+      // 只改末段文字，保留数据库原有的规范化属性，首段编辑仍可与新快照对齐。
+      const last = sameVersion.content.content[1199].content?.[0].content?.[0];
+      if (!last) throw new Error('缺少末段文字');
+      last.text = '外部改动';
+      db.prepare('UPDATE document_versions SET content_json = ? WHERE node_id = ?')
+        .run(JSON.stringify(sameVersion.content), documentId);
+      expect(await concurrent).toEqual({ status: 'stale' });
+      expect(firstText(markdownService.getDocument(documentId).content[1199])).toBe('外部改动');
+
+      const reviewing = save();
+      pending(markdownService, documentId, '1', '待审', 'update');
+      expect(await reviewing).toEqual({ status: 'stale' });
+      expect(markdownService.getPendingRevisions(documentId)).toHaveLength(1);
+      expect(changes).toEqual([]);
+      expect(markdownService.getLatestVersion(documentId)?.version_number).toBe(initial.versionNumber);
+
+      markdownService.clearPendingRevision(documentId, '1');
+      const results = await Promise.all([save(), save()]);
+      expect(results.map(result => result.status).sort()).toEqual(['saved', 'stale']);
+      expect(changes).toEqual([initial.versionNumber + 1]);
+      const final = markdownService.getDocument(documentId);
+      expect(firstText(final.content[0])).toBe('编辑');
+      expect(firstText(final.content[1199])).toBe('外部改动');
+    } finally { db.close(); }
+  });
+
+  it('连续原位替换按完整根块计数，忽略历史字数，跨样式英文和删除与全文重算一致', async () => {
+    const { db, markdownService, documentId, applyService } = setup(doc([
+      rootBlock('a', '旧'), rootBlock('b', '保留'), rootBlock('c', '第三段'),
+    ]));
+    try {
+      for (const text of ['first', 'second']) {
+        db.prepare('UPDATE document_versions SET char_count = 999 WHERE node_id = ?').run(documentId);
+        const snapshot = markdownService.getEditorSnapshot(documentId);
+        const first = rootBlock('a', text);
+        first.content?.[0].content?.push({ type: 'text', marks: [{ type: 'bold' }], text: 'Half 文' });
+        const third = rootBlock('c', text === 'first' ? '' : '还原');
+        const result = await applyService.commitRootEdit({
+          documentId, expectedVersionNumber: snapshot.versionNumber,
+          edits: [first, third].map((after, i) => ({
+            rootIndex: i * 2, before: { ...snapshot.content.content[i * 2] }, after: { ...after },
+          })),
+        }, () => {});
+        expect(result.status).toBe('saved');
+        expect(markdownService.getLatestVersion(documentId)?.char_count).toBe(text === 'first' ? 4 : 6);
+      }
     } finally { db.close(); }
   });
 

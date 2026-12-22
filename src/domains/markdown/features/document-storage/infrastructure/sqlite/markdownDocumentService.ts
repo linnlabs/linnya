@@ -12,6 +12,7 @@ import { getMarkdownDocumentReferences, assertMarkdownDocumentReferenceIdentitie
  * 它不关心工作区节点树的管理，那是 WorkspaceService 的职责。
  */
 
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import Database from 'better-sqlite3';
 import { assertMarkdownImagesMaterialized, collectImageAssetIds, getMarkdownImageOwnership } from '../../../image-content';
 import { generateEditorBlockId } from 'src/shared/utils/idUtils';
@@ -44,7 +45,7 @@ import type {
 } from '../../../document-write/definitions/markdownDocumentWrite';
 import { countDocumentTextUnits } from '@linnya/markdown-document-core/document-text-units';
 import type { MarkdownDocJson } from '../../../normalization/runtime';
-import { readStoredEditorContent, readStoredMarkdownContent, rememberSavedEditorContent } from './readStoredMarkdownContent';
+import { ROOTS_PER_TURN, readStoredEditorContent, readStoredMarkdownContent, rememberSavedEditorContent } from './readStoredMarkdownContent';
 import type { MarkdownRootEdit } from '@app/schemas';
 import { prepareDocumentVersion, prepareEditorRootEdit } from '../../functions/prepareDocumentVersion';
 
@@ -156,7 +157,9 @@ export class MarkdownDocumentService {
     return this.runInTransaction(() => {
       const { documentContent, normalizedContentJson } = prepared;
       assertMarkdownImagesMaterialized(documentContent);
-      const hasIncomingImageAssets = collectImageAssetIds(documentContent).length > 0;
+      // 正文刚由 JSON.stringify 生成，没有 assetId 键就无需遍历所有属性。
+      // 只用这个条件排除，有命中时仍以图片快照的正式字段规则为准。
+      const hasIncomingImageAssets = normalizedContentJson.includes('"assetId"') && collectImageAssetIds(documentContent).length > 0;
       if (hasIncomingImageAssets && !getMarkdownImageOwnership(this.db)) {
         throw new Error('Markdown image ownership port is not bound to this database.');
       }
@@ -167,7 +170,7 @@ export class MarkdownDocumentService {
       const saved = this.versionRepository.save({
         nodeId,
         contentJson: normalizedContentJson,
-        charCount: countDocumentTextUnits(documentContent),
+        charCount: prepared.charCount ?? countDocumentTextUnits(documentContent),
         authorId,
         createdAt: now,
       });
@@ -213,7 +216,7 @@ export class MarkdownDocumentService {
     if (!version) {
       throw new Error(`Document not found: ${documentNodeId}`);
     }
-    return readStoredMarkdownContent(version);
+    return readStoredMarkdownContent(version).content;
   }
 
   private readEditorRows(documentId: string) {
@@ -227,7 +230,7 @@ export class MarkdownDocumentService {
 
   getEditorSnapshot(documentId: string) {
     const { version, pendings } = this.readEditorRows(documentId);
-    return { content: readStoredMarkdownContent(version, this.db), versionNumber: version.version_number, pendings };
+    return { content: readStoredMarkdownContent(version, this.db).content, versionNumber: version.version_number, pendings };
   }
 
   async openEditorSnapshot(documentId: string) {
@@ -305,14 +308,39 @@ export class MarkdownDocumentService {
     });
   }
 
-  /** 旧正文只从同一写事务中的最新版本取，不能用调用方传入的其余块代替。 */
-  saveEditorRootEdit(edit: MarkdownRootEdit) {
+  /** 在读写事务之间完成解析和计数，只有该次准备产生的正文才可用于提交。 */
+  async saveEditorRootEdit(
+    edit: MarkdownRootEdit,
+    beforeCommit: (content: MarkdownDocJson, version: MarkdownDocumentVersion, changedFrom?: number) => void,
+    signal?: AbortSignal,
+  ) {
+    signal?.throwIfAborted();
+    const { documentId, expectedVersionNumber } = edit;
+    const { version, pendings } = this.readEditorRows(documentId);
+    if (version.version_number !== expectedVersionNumber || pendings.length) return null;
+    const { content, charCount } = readStoredMarkdownContent(version, this.db);
+    // 单次 setImmediate 可能仍在处理该 IPC 的同一轮执行。拆开解析、准备和写入，
+    // 让已经到达的其他请求有机会在长文写锁之前完成。
+    const large = content.content.length > ROOTS_PER_TURN;
+    if (large) {
+      await nextTurn();
+      signal?.throwIfAborted();
+    }
+    const prepared = prepareEditorRootEdit(content, edit, charCount);
+    if (!prepared) return null;
+    if (large) {
+      await nextTurn();
+      signal?.throwIfAborted();
+    }
+
+    // 不能只对照待替换块，否则会覆盖同版本下其他块的变化。
     return this.runInTransaction(() => {
-      const previous = this.getLatestVersion(edit.documentId);
-      if (!previous) throw new Error(`Document not found: ${edit.documentId}`);
-      if (previous.version_number !== edit.expectedVersionNumber || this.getPendingRevisions(edit.documentId).length) return null;
-      const prepared = prepareEditorRootEdit(readStoredMarkdownContent(previous, this.db), edit);
-      return prepared && this.persistEditorVersion(edit.documentId, previous, prepared);
+      const latest = this.getLatestVersion(documentId);
+      if (latest?.id !== version.id || latest.version_number !== version.version_number
+        || latest.content_json !== version.content_json || this.getPendingRevisions(documentId).length) return null;
+      const saved = this.persistEditorVersion(documentId, latest, prepared);
+      beforeCommit(saved.documentContent, saved.version, saved.changed ? latest.version_number : undefined);
+      return saved;
     });
   }
 
@@ -323,7 +351,7 @@ export class MarkdownDocumentService {
       return { version: previous, previous, changed: false, documentContent: prepared.documentContent };
     }
     const { version } = this.updateDocumentInternal(documentId, prepared);
-    rememberSavedEditorContent(this.db, prepared.normalizedContentJson);
+    rememberSavedEditorContent(this.db, version);
     return { version, previous, changed: true, documentContent: prepared.documentContent };
   }
 

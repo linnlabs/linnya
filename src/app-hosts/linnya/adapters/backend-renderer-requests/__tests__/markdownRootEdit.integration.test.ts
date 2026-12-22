@@ -16,6 +16,7 @@ import {
   checkMarkdownSnapshot,
   createBackendRendererRequestRegistry,
 } from '..';
+import { transferWorkspaceNode } from 'src/features/workspace/node-transfer/orchestration/transferWorkspaceNode';
 import { createPair } from './rendererRpcPair';
 
 // 缩小真实传输预算，避免每次回归都要在 SQLite 和 JS 堆中构建 80 MiB 正文。
@@ -23,7 +24,7 @@ vi.mock(import('../definitions/backendRendererRequestRpc'), async original => ({
   ...await original(), BACKEND_RENDERER_REQUEST_MAILBOX_CONTENT_MAX_BYTES: 1024 * 1024,
 }));
 
-it('单块保存超过可重开字节预算时回滚，恰好达到上限时能重新打开', async () => {
+it('原位编辑遇回收、跨项目移动或容量超限时回滚，恰好达到上限时能重新打开', async () => {
   const databaseService = new DatabaseService(':memory:');
   onTestFinished(() => { clearWorkspaceMutationPublisherForTesting(); databaseService.close(); });
   databaseService.initialize();
@@ -51,6 +52,23 @@ it('单块保存超过可重开字节预算时回滚，恰好达到上限时能�
     documentId, expectedVersionNumber: initial.versionNumber,
     edits: [{ rootIndex: 1, before: initial.content.content[1], after: paragraph(1, next) }],
   }]);
+
+  // 用户在长文准备期间把它移入回收站。晚到的保存必须回滚，不得发出文档更新。
+  const leaving = save('切换时编辑');
+  db.prepare('UPDATE workspace_nodes SET deleted_at = ? WHERE id = ?').run(Date.now(), documentId);
+  await expect(leaving).resolves.toMatchObject({ success: false });
+  expect(store.getLatestVersion(documentId)?.version_number).toBe(initial.versionNumber);
+  expect(notify).not.toHaveBeenCalled();
+  db.prepare('UPDATE workspace_nodes SET deleted_at = NULL WHERE id = ?').run(documentId);
+
+  // 跨项目移动保留节点和正文版本，不能把晚到的写入记在原项目。
+  const targetProjectId = createProjectLifecycle(db).create({ name: '其他项目' });
+  const moving = save('移动时编辑');
+  transferWorkspaceNode({ db, nodeId: documentId, targetProjectId });
+  await expect(moving).resolves.toMatchObject({ success: false });
+  expect(store.getLatestVersion(documentId)?.version_number).toBe(initial.versionNumber);
+  expect(notify).not.toHaveBeenCalled();
+  transferWorkspaceNode({ db, nodeId: documentId, targetProjectId: projectId });
 
   await expect(save(text + 'x')).resolves.toMatchObject({ success: false, error: expect.stringContaining('容量') });
   expect(notify).not.toHaveBeenCalled();
