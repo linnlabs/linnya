@@ -8,9 +8,9 @@ import DocumentBacklinksPanel from '../ui/DocumentBacklinksPanel.vue';
 
 const presentations = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('@plugin/renderer/documentReferences', () => ({ readDocumentReference: presentations.read }));
-const mutations = vi.hoisted(() => ({ notify: (): void => undefined }));
+const mutations = vi.hoisted(() => ({ notify: (_event: { readonly type: string }): void => undefined }));
 vi.mock('@shared/ipc/workspaceMutationSubscription', () => ({
-  subscribeToWorkspaceMutation(listener: () => void) {
+  subscribeToWorkspaceMutation(listener: (event: { readonly type: string }) => void) {
     mutations.notify = listener;
     return () => { mutations.notify = () => undefined; };
   },
@@ -148,7 +148,7 @@ it('设为引用：进行中按钮全部禁用，成功后重读列表；那处�
 
     occurrences.mockResolvedValue(listed);
     linkMention.mockResolvedValueOnce({ status: 'mention_changed' });
-    mutations.notify();
+    mutations.notify({ type: 'workspace.document.updated' });
     await vi.waitFor(() => expect(rowsOf('mentions')).toHaveLength(2));
     rowsOf('mentions')[0].querySelector<HTMLButtonElement>('.document-backlinks-action')?.click();
     await vi.waitFor(() => expect(text(document.querySelector('.document-backlinks-alert') ?? undefined)).toBe('该处文本已变更，列表已刷新。'));
