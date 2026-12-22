@@ -45,12 +45,11 @@
         </div>
         <ConversationImageAttachmentGallery :attachments="message.attachments ?? []" />
         <!--
-          ⚠️ 重要：不要在这里用 {{ }} 并保持缩进换行。
+          ⚠️ 重要：不要在这里插入缩进换行。
           原因：.message-bubble 使用了 white-space: pre-wrap，
-          模板里的缩进/换行会被编译为真实的文本节点，从而在内容前渲染出“一个空格/空白”。
-          这里用 v-text，避免产生多余的空白文本节点。
+          模板里的缩进/换行会被编译为真实的文本节点，从而在内容前渲染出多余空白。
         -->
-        <span class="message-content" v-text="message.content"></span>
+        <span class="message-content"><template v-for="(segment, index) in mentionSegments" :key="index"><UserAgentMentionChip v-if="segment.kind === 'mention'" :agent-id="segment.agentId" :name="segment.name" /><template v-else>{{ segment.text }}</template></template></span>
       </div>
       <div class="user-message-actions">
         <span
@@ -197,6 +196,7 @@ import { useConversationLocalization } from '../useConversationLocalization';
 import { applyTextareaAutoResize, IconButton, useCopyFeedback } from '@linnya/renderer-ui';
 import { buildUserMessageQuoteDisplay } from '../../functions/userMessageQuoteDisplay';
 import { readConversationReferenceIcon } from '../../features/composer-references';
+import { splitMentionText, UserAgentMentionChip } from '../../features/user-agents';
 import type {
   EditUserMessageCommand,
   RegenerateUserMessageCommand,
@@ -242,6 +242,10 @@ const quoteList = computed(() => {
 });
 const quoteTags = computed(() => quoteList.value.filter(quote => quote.icon !== null));
 const quoteBlocks = computed(() => quoteList.value.filter(quote => quote.icon === null));
+const mentionSegments = computed(() => splitMentionText(
+  props.message.content,
+  props.message.metadata?.mentioned_agents,
+));
 
 // 活动消息与运行中插话都不提供编辑和重新生成：二者都会连同整次运行一起删掉重来。
 const isActivityMessage = computed(() => {

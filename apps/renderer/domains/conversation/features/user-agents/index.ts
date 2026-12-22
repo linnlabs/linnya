@@ -7,6 +7,7 @@ export {
   type UserAgentLookup,
   type UserAgentProjectSummary,
 } from './definitions/userAgentDirectory';
+export { createUserAgentAvatarIcon } from './functions/createUserAgentAvatarIcon';
 export { findUserAgent } from './functions/findUserAgent';
 export {
   filterMentionedAgentsInText,
@@ -19,3 +20,4 @@ export {
   registerUserAgentDirectoryPort,
 } from './registry/userAgentDirectoryPort';
 export { default as UserAgentIdentity } from './ui/UserAgentIdentity.vue';
+export { default as UserAgentMentionChip } from './ui/UserAgentMentionChip.vue';

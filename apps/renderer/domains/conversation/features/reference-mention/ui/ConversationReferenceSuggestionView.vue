@@ -13,8 +13,13 @@
       :auto-focus-option="false"
       :enable-keyboard-nav="true"
       :on-select="handleSelect"
-      min-width="280px"
-      options-max-height="320px"
+      :class-names="{
+        options: 'conversation-mention-menu__options',
+        submenu: 'conversation-mention-menu__submenu',
+        option: 'conversation-mention-menu__option',
+      }"
+      min-width="360px"
+      options-max-height="min(420px, calc(100vh - 32px))"
       options-overflow="auto"
     />
     <div
@@ -34,7 +39,9 @@ import type {
 } from '@tiptap/suggestion';
 import { CustomSelect } from '@linnya/renderer-ui';
 import type { CustomSelectOption } from '@linnya/renderer-ui';
+import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { SuggestionPopup } from '@/shared/suggestion-popup';
+import { createUserAgentAvatarIcon } from '../../user-agents';
 import {
   findMentionEntryInNodes,
   type ConversationMentionEntry,
@@ -68,14 +75,20 @@ function mapMenuNodesToSelectOptions(nodes: readonly ConversationMentionMenuNode
       return {
         value: node.key,
         text: node.label,
+        iconComponent: FolderIcon,
         children: mapMenuNodesToSelectOptions(node.children),
       };
     }
     if (node.item.kind === 'agent') {
+      const hasRightText = node.item.rightText.length > 0;
       return {
         value: node.item.key,
         text: node.item.agent.name,
-        shortcut: node.item.rightText || undefined,
+        shortcut: hasRightText ? node.item.rightText : undefined,
+        iconComponent: createUserAgentAvatarIcon(node.item.agent.icon, node.item.agent.color, 20),
+        iconClassName: 'conversation-mention-menu__avatar',
+        labelClassName: hasRightText ? 'conversation-mention-menu__agent-name' : undefined,
+        shortcutClassName: hasRightText ? 'conversation-mention-menu__agent-desc' : undefined,
       };
     }
     return {

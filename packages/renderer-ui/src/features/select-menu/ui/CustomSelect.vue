@@ -256,6 +256,8 @@
               :options="hoveredOptionWithChildren.children"
               :model-value="modelValue"
               semantic-role="menu"
+              :enable-keyboard-nav="highlightNavigation && submenuKeyboardActive"
+              :selected-index="submenuSelectedIndex"
               :hovered-option-with-children="nestedHoveredOptionWithChildren"
               :submenu-panel-id="nestedSubmenuPanelId"
               :show-submenu-state="true"
@@ -266,6 +268,7 @@
             :mark-selected-branches="semanticRole === 'listbox'"
               @activate="activateSubmenuOption"
               @hover="handleNestedOptionHover"
+              @point="handleSubmenuOptionPoint"
               @open-submenu="handleNestedOptionSubmenuOpen"
               @update-inline-number="updateInlineNumberValueDirect"
               @adjust-inline-number="adjustInlineNumber"
@@ -576,10 +579,38 @@ useEscapeLayer({
   },
 });
 
+const submenuKeyboardActive = ref(false);
+const activeSubmenuOptions = computed<readonly CustomSelectOption<Value>[]>(() => (
+  hoveredOptionWithChildren.value?.children ?? []
+));
+
+const {
+  selectedIndex: submenuSelectedIndex,
+  onKeyDown: submenuOnKeyDown,
+  updateSelectedIndex: updateSubmenuSelectedIndex,
+  resetSelectedIndex: resetSubmenuSelectedIndex,
+} = useKeyboardNavigation({
+  options: activeSubmenuOptions,
+  optionsRef: submenuRef,
+  onSelect: selectOption,
+  enabled: highlightNavigation,
+  acceptTab: props.enableKeyboardNav && !props.searchable,
+});
+
+function openSubmenuForKeyboard(option: CustomSelectOption<Value>): boolean {
+  if (option.disabled || !option.children?.length || !optionsRef.value) return false;
+  const anchorEl = optionsRef.value.querySelector('.select-option.linnya-ui-is-keyboard-selected');
+  if (!(anchorEl instanceof HTMLElement)) return false;
+  submenuKeyboardActive.value = true;
+  void openSubmenu(option, anchorEl);
+  resetSubmenuSelectedIndex();
+  return true;
+}
+
 // 使用键盘导航逻辑
 const {
   selectedIndex,
-  onKeyDown,
+  onKeyDown: mainOnKeyDown,
   updateSelectedIndex,
   resetSelectedIndex,
 } = useKeyboardNavigation({
@@ -589,7 +620,27 @@ const {
   optionsRef,
   onSelect: selectOption,
   enabled: highlightNavigation,
+  acceptTab: props.enableKeyboardNav && !props.searchable,
+  onOpenSubmenu: openSubmenuForKeyboard,
+  onNavigate: () => {
+    submenuKeyboardActive.value = false;
+    forceCloseSubmenu();
+  },
 });
+
+function onKeyDown(input: { readonly event: KeyboardEvent }): boolean {
+  if (input.event.isComposing) return false;
+  if (submenuKeyboardActive.value && hoveredOptionWithChildren.value?.children?.length) {
+    if (input.event.key === 'ArrowLeft') {
+      input.event.preventDefault();
+      submenuKeyboardActive.value = false;
+      forceCloseSubmenu();
+      return true;
+    }
+    return submenuOnKeyDown(input);
+  }
+  return mainOnKeyDown(input);
+}
 
 const resolvedSearchPlaceholder = computed(() => (
   props.searchPlaceholder || sharedComponentMessage('shared.customSelect.searchPlaceholder')
@@ -736,7 +787,17 @@ const handleOptionHover = (option: CustomSelectOption<Value>, event: MouseEvent)
 
 // 鼠标真的移动时才接管键盘高亮；为什么不看 mouseenter 见 CustomSelectOptionList 的 point 事件。
 const handleOptionPoint = (option: CustomSelectOption<Value>, index: number) => {
-  if (!option.disabled) updateSelectedIndex(index);
+  if (!option.disabled) {
+    submenuKeyboardActive.value = false;
+    updateSelectedIndex(index);
+  }
+};
+
+const handleSubmenuOptionPoint = (option: CustomSelectOption<Value>, index: number) => {
+  if (!option.disabled && highlightNavigation) {
+    submenuKeyboardActive.value = true;
+    updateSubmenuSelectedIndex(index);
+  }
 };
 
 const handleOptionSubmenuOpen = (option: CustomSelectOption<Value>, event: KeyboardEvent) => {
@@ -826,9 +887,17 @@ watch(computedIsOpen, (newValue, oldValue) => {
   }
 }, { flush: 'sync' });
 
-watch(hoveredOptionWithChildren, () => {
+watch(hoveredOptionWithChildren, (next) => {
   forceCloseNestedSubmenu();
+  if (!next) submenuKeyboardActive.value = false;
 }, { flush: 'sync' });
+
+watch(visibleOptions, () => {
+  if (highlightNavigation) {
+    submenuKeyboardActive.value = false;
+    forceCloseSubmenu();
+  }
+});
 
 // 一级位置提交后，再更新二级锚点，避免读取仍在旧位置的父列表。
 watch(submenuPosition, repositionNestedSubmenu, { flush: 'post' });

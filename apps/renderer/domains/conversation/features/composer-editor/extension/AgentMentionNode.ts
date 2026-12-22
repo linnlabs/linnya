@@ -1,5 +1,7 @@
 import { Node, mergeAttributes, type Editor as TiptapCoreEditor } from '@tiptap/core';
+import { VueNodeViewRenderer } from '@tiptap/vue-3';
 import type { MentionedAgent } from '@app/schemas';
+import AgentMentionNodeView from '../ui/AgentMentionNodeView.vue';
 
 export const AGENT_MENTION_NODE_NAME = 'agentMention' as const;
 
@@ -52,6 +54,10 @@ export const AgentMentionNode = Node.create({
   renderText({ node }) {
     const name = String(node.attrs.name ?? '');
     return name ? `@${name}` : '';
+  },
+
+  addNodeView() {
+    return VueNodeViewRenderer(AgentMentionNodeView);
   },
 
   addKeyboardShortcuts() {

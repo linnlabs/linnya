@@ -141,6 +141,7 @@
   width: var(--conversation-input-action-menu-width);
   min-width: var(--conversation-input-action-menu-width);
   max-width: min(var(--conversation-input-action-menu-width), calc(100vw - var(--space-4)));
+  max-height: min(440px, calc(100vh - 32px));
 }
 
 .ai-assistant-input-footer__input-action-menu-wrapper .input-action-menu-submenu {
@@ -307,6 +308,11 @@
   transform: translate(-50%, -50%) scale(1);
   display: block;
   transition: opacity var(--duration-medium) var(--ease-standard), transform var(--duration-medium) var(--ease-standard);
+}
+
+.ai-assistant-input-footer .agent-choice-trigger-avatar {
+  width: 16px;
+  height: 16px;
 }
 
 .ai-assistant-input-footer .agent-choice-trigger-icon--default {
@@ -491,4 +497,16 @@
 
 .input-footer-command-permission-options .select-option.linnya-ui-is-caution .conversation-command-permission__option-icon {
   color: var(--color-warning-text);
+}
+
+/* “+”菜单里的用户 Agent 行使用 20px 头像。 */
+.input-action-menu-options .input-action-menu-option-avatar,
+.input-action-menu-submenu .input-action-menu-option-avatar {
+  width: 20px;
+  height: 20px;
+}
+
+.input-action-menu-options .input-action-menu-option,
+.input-action-menu-submenu .input-action-menu-option {
+  min-height: 30px;
 }

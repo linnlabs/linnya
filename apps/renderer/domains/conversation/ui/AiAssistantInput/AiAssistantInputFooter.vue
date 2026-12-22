@@ -48,6 +48,8 @@
                   :trigger-aria-label="conversationMessage('conversation.input.actionMenu.open')"
                   variant="minimal"
                   :bordered="false"
+                  options-max-height="min(420px, calc(100vh - 32px))"
+                  options-overflow="auto"
                   :class-names="{
                     options: 'input-action-menu-options',
                     submenu: 'input-action-menu-submenu',
@@ -91,9 +93,16 @@
               :aria-label="conversationMessage('conversation.input.agentChoice.closeCurrent')"
               :data-linnya-tooltip="conversationMessage('conversation.input.agentChoice.close')"
             >
+              <EntityAvatar
+                v-if="shownAgentChoice.avatar"
+                :icon="shownAgentChoice.avatar.icon"
+                :color="shownAgentChoice.avatar.color"
+                :size="16"
+                class="agent-choice-trigger-icon agent-choice-trigger-icon--default agent-choice-trigger-avatar"
+              />
               <component
                 :is="shownAgentChoice.icon"
-                v-if="shownAgentChoice.icon"
+                v-else-if="shownAgentChoice.icon"
                 class="agent-choice-trigger-icon agent-choice-trigger-icon--default"
               />
               <CloseIcon class="agent-choice-trigger-icon agent-choice-trigger-icon--hover" />
@@ -172,17 +181,24 @@
 import { computed, markRaw, ref, watch } from 'vue';
 import type { PropType, Component } from 'vue';
 import { CustomSelect, DropdownTransition, IconButton, useAnchoredPosition } from '@linnya/renderer-ui';
-import { ChevronIcon } from '@linnya/renderer-ui/icons';
+import { ChevronIcon, FolderIcon, SettingsIcon } from '@linnya/renderer-ui/icons';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { RunControlIcon } from '@linnya/renderer-ui/icons';
 import { ImageIcon } from '@linnya/renderer-ui/icons';
+import { EntityAvatar } from '@/domains/icon-library';
+import { useNavigationScope } from '@/app/navigation';
 import ContextWindowUsageDropdown from '../../features/context-window-usage/ui/ContextWindowUsageDropdown.vue';
 import {
   useUnifiedConversationAgentChoices,
+  type ConversationAgentChoiceAvatar,
   type ConversationAgentChoiceId,
   type FixedAgentModelState,
 } from '../../features/agent-choice';
+import {
+  createUserAgentAvatarIcon,
+  findUserAgentDirectoryPort,
+} from '../../features/user-agents';
 import type { ModelSelectOption } from '../../definitions/modelSelectOption';
 import { MANAGE_CONVERSATION_MODELS_VALUE } from '../../features/model-selection/definitions/conversationModelMenu';
 import type {
@@ -193,9 +209,12 @@ import { useConversationLocalization } from '../useConversationLocalization';
 import type { ComposerRunAction } from '../../features/interactive-run';
 import {
   CONVERSATION_IMAGE_ATTACHMENT_MENU_VALUE,
+  CONVERSATION_MANAGE_AGENTS_MENU_VALUE,
   buildConversationInputActionMenuOptions,
   readConversationAgentMenuValue,
+  type ConversationInputActionMenuAgent,
   type ConversationInputActionMenuOption,
+  type ConversationInputActionMenuProjectGroup,
 } from '../../features/input-action-menu';
 
 const props = defineProps({
@@ -261,12 +280,15 @@ const emit = defineEmits<{
   (e: 'update:agent-choice', value: ConversationAgentChoiceId | null): void;
   (e: 'update:primaryModelValue', value: string | null): void;
   (e: 'manage-models'): void;
+  (e: 'manage-agents'): void;
   (e: 'selector-interaction-change', value: boolean): void;
   (e: 'request-image-attachment'): void;
   (e: 'submit'): void;
 }>();
 
 const conversationAgentChoices = useUnifiedConversationAgentChoices();
+const userAgentDirectory = findUserAgentDirectoryPort();
+const navigationScope = useNavigationScope();
 const { conversationMessage } = useConversationLocalization();
 const isInputControlsDisabled = computed(() => props.disabled);
 const isModelLocked = computed(() => props.fixedModelState.locked);
@@ -278,12 +300,49 @@ const fixedModelTooltip = computed(() => (
 ));
 
 const inputActionMenuOptions = computed<ConversationInputActionMenuOption[]>(() => {
-  const agents = conversationAgentChoices.value.filter(agentChoice => !agentChoice.menuHidden).map(agentChoice => ({
-    id: agentChoice.id,
-    label: agentChoice.menuText,
-    disabled: agentChoice.disabled === true || props.activeAgentChoiceId === agentChoice.id,
-    iconComponent: agentChoice.iconComponent,
-  }));
+  const currentProjectId = navigationScope.currentProjectId;
+  const visibleChoices = conversationAgentChoices.value.filter(choice => !choice.menuHidden);
+
+  const toUserMenuAgent = (choice: (typeof visibleChoices)[number]): ConversationInputActionMenuAgent => ({
+    id: choice.id,
+    label: choice.menuText,
+    disabled: choice.disabled === true || props.activeAgentChoiceId === choice.id,
+    iconComponent: choice.avatar ? createUserAgentAvatarIcon(choice.avatar.icon, choice.avatar.color, 20) : undefined,
+    iconClassName: 'input-action-menu-option-avatar',
+  });
+
+  const userChoices = visibleChoices.filter(choice => choice.source === 'user');
+  const thisProjectUserAgents = currentProjectId !== null
+    ? userChoices.filter(choice => choice.projectIds?.includes(currentProjectId))
+    : [];
+  const allProjectsUserAgents = userChoices.filter(choice => (choice.projectIds?.length ?? 0) === 0);
+  const primaryUserAgents = [
+    ...thisProjectUserAgents,
+    ...allProjectsUserAgents,
+  ].map(toUserMenuAgent);
+
+  const builtinAgents: ConversationInputActionMenuAgent[] = visibleChoices
+    .filter(choice => choice.source === 'plugin')
+    .map(choice => ({
+      id: choice.id,
+      label: choice.menuText,
+      disabled: choice.disabled === true || props.activeAgentChoiceId === choice.id,
+      iconComponent: choice.iconComponent,
+    }));
+
+  const otherUserChoices = currentProjectId !== null
+    ? userChoices.filter(choice => (choice.projectIds?.length ?? 0) > 0 && !choice.projectIds?.includes(currentProjectId))
+    : userChoices.filter(choice => (choice.projectIds?.length ?? 0) > 0);
+  const otherProjectGroups: ConversationInputActionMenuProjectGroup[] = [];
+  for (const project of userAgentDirectory.projects.value) {
+    if (currentProjectId !== null && project.id === currentProjectId) continue;
+    const matched = otherUserChoices.filter(choice => choice.projectIds?.includes(project.id));
+    if (matched.length === 0) continue;
+    otherProjectGroups.push({
+      projectName: project.name,
+      agents: matched.map(toUserMenuAgent),
+    });
+  }
 
   return buildConversationInputActionMenuOptions({
     attachmentGroupLabel: conversationMessage('conversation.input.actionMenu.attachmentGroup'),
@@ -291,22 +350,34 @@ const inputActionMenuOptions = computed<ConversationInputActionMenuOption[]>(() 
     imageLabel: conversationMessage('conversation.input.image.menuItem'),
     imageIconComponent: ImageIcon,
     imageDisabled: props.isImageAttachmentDisabled,
-    agents,
+    primaryUserAgents,
+    builtinAgents,
+    otherProjectsSubmenuLabel: currentProjectId !== null
+      ? conversationMessage('conversation.input.actionMenu.otherProjectAgents')
+      : conversationMessage('conversation.input.actionMenu.projectAgents'),
+    otherProjectsIconComponent: FolderIcon,
+    otherProjectGroups,
+    manageAgentsLabel: conversationMessage('conversation.input.actionMenu.manageAgents'),
+    manageAgentsIconComponent: SettingsIcon,
   });
 });
 
-const activeAgentChoiceIconComponent = computed<Component | null>(() => {
+const activeAgentChoiceDescriptor = computed(() => {
   if (!props.activeAgentChoiceId) return null;
-  return (
-    conversationAgentChoices.value.find(agentChoice => agentChoice.id === props.activeAgentChoiceId)
-      ?.iconComponent ?? null
-  );
+  return conversationAgentChoices.value.find(agentChoice => agentChoice.id === props.activeAgentChoiceId) ?? null;
 });
+const activeAgentChoiceIconComponent = computed<Component | null>(() => (
+  activeAgentChoiceDescriptor.value?.iconComponent ?? null
+));
+const activeAgentChoiceAvatar = computed<ConversationAgentChoiceAvatar | null>(() => (
+  activeAgentChoiceDescriptor.value?.avatar ?? null
+));
 
 interface ShownAgentChoice {
   readonly text: string;
   readonly ariaLabel: string;
   readonly icon: Component | null;
+  readonly avatar: ConversationAgentChoiceAvatar | null;
   readonly unavailable: boolean;
 }
 
@@ -314,10 +385,16 @@ const hasAgentChoice = computed(() => Boolean(props.activeAgentChoicePillText &&
 /** 胶囊显示的内容：有 Agent 时跟随最新值；关闭后保留最后一次，让收起动画期间文字不消失。 */
 const shownAgentChoice = ref<ShownAgentChoice | null>(null);
 watch(
-  () => [props.activeAgentChoicePillText, props.activeAgentChoiceAriaLabel, activeAgentChoiceIconComponent.value, props.isActiveAgentChoiceUnavailable] as const,
-  ([text, ariaLabel, icon, unavailable]) => {
+  () => [
+    props.activeAgentChoicePillText,
+    props.activeAgentChoiceAriaLabel,
+    activeAgentChoiceIconComponent.value,
+    activeAgentChoiceAvatar.value,
+    props.isActiveAgentChoiceUnavailable,
+  ] as const,
+  ([text, ariaLabel, icon, avatar, unavailable]) => {
     if (!text || !ariaLabel) return;
-    shownAgentChoice.value = { text, ariaLabel, icon: icon ? markRaw(icon) : null, unavailable };
+    shownAgentChoice.value = { text, ariaLabel, icon: icon ? markRaw(icon) : null, avatar, unavailable };
   },
   { immediate: true },
 );
@@ -377,6 +454,11 @@ const handleInputActionMenuSelect = (value: string | null) => {
   }
   if (value === CONVERSATION_IMAGE_ATTACHMENT_MENU_VALUE) {
     emit('request-image-attachment');
+    showInputActionMenu.value = false;
+    return;
+  }
+  if (value === CONVERSATION_MANAGE_AGENTS_MENU_VALUE) {
+    emit('manage-agents');
     showInputActionMenu.value = false;
     return;
   }

@@ -93,6 +93,7 @@
           @update:agent-choice="handleAgentChoiceChange"
           @update:primary-model-value="handlePrimaryModelChange"
           @manage-models="openModelSettings"
+          @manage-agents="openCustomAgentsPage"
           @selector-interaction-change="handleSelectorInteractionChange"
           @request-image-attachment="openImageAttachmentPicker"
           @submit="handleSubmit"
@@ -482,6 +483,11 @@ const modelSelectOptions = conversationModelSelection.modelSelectOptions;
 const handlePrimaryModelChange = conversationModelSelection.selectPrimaryModelMenuValue;
 
 const openModelSettings = () => uiStore.openSettingsModal('model-management');
+const openCustomAgentsPage = () => {
+  void getWorkspaceNavigationPort().openCustomAgents({
+    projectId: navigationScope.currentProjectId,
+  });
+};
 const openModelSetup = (): void => {
   uiStore.openSettingsModal('model');
 };

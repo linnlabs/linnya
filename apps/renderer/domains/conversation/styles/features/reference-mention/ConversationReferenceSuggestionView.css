@@ -1,6 +1,45 @@
-/* 外壳按内容撑开；长文件名到这个宽度为止，名称在行内省略。 */
+/* 外壳按 360px 宽展示 Agent 名字与右侧说明，窄窗口下不超过视口宽度。 */
 .conversation-reference-suggestion {
-  max-width: 350px;
+  max-width: min(360px, calc(100vw - 16px));
+}
+
+.conversation-reference-suggestion .conversation-mention-menu__options {
+  width: min(360px, calc(100vw - 16px));
+  min-width: 0;
+  max-width: min(360px, calc(100vw - 16px));
+}
+
+.conversation-reference-suggestion .conversation-mention-menu__submenu {
+  min-width: 180px;
+  max-width: min(260px, calc(100vw - 16px));
+}
+
+.conversation-reference-suggestion .conversation-mention-menu__option {
+  height: 32px;
+}
+
+.conversation-reference-suggestion .conversation-mention-menu__avatar {
+  width: 20px;
+  height: 20px;
+}
+
+/* 名字优先完整显示；右侧灰色说明占剩余空间，放不下时单行省略。 */
+.conversation-reference-suggestion .conversation-mention-menu__agent-name {
+  flex: 0 1 auto;
+  max-width: 60%;
+}
+
+.conversation-reference-suggestion .conversation-mention-menu__agent-desc {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-inline-start: var(--space-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: var(--font-size-footnote);
+  color: var(--color-text-tertiary);
+  opacity: 1;
 }
 
 .conversation-reference-suggestion__empty {
