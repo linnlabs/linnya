@@ -54,6 +54,7 @@ import {
   admitConversationAgentChoice,
   resolveConversationAgentPromptKey,
 } from './functions/admitConversationAgentChoice';
+import { USER_PAUSE_REASON } from '../../application/run-resumption';
 import { RetiredAgentRunTerminatedError } from '../../agent-registry/assertAgentNewRunAvailable';
 import type { FlowCommand } from './definitions/flowCommand';
 import { createFlowRunExecutor } from './orchestration/createFlowRunExecutor';
@@ -284,7 +285,7 @@ export class FlowOrchestrator {
       if (!pending) throw new Error('Running Flow has no execution completion');
       await this.runtime.supervisor.pause(
         id,
-        'user_pause',
+        USER_PAUSE_REASON,
         ExecutionIdSchema.parse(expectedExecutionId)
       );
     }

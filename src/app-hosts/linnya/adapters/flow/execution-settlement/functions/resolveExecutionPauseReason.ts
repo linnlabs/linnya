@@ -1,4 +1,5 @@
 import { ENGINE_ERROR_CODES, graph } from '@linnlabs/linnkit/runtime-kernel';
+import { USER_PAUSE_REASON } from '../../../../application/run-resumption';
 
 const publicErrorCodes: ReadonlySet<string> = new Set(Object.values(ENGINE_ERROR_CODES));
 
@@ -8,7 +9,7 @@ export function resolveExecutionPauseReason(input: {
   readonly error: unknown;
   readonly failureFact?: graph.RuntimeFailureFact;
 }): string {
-  if (graph.isRunPauseSignal(input.signal)) return 'user_pause';
+  if (graph.isRunPauseSignal(input.signal)) return USER_PAUSE_REASON;
   const error = input.error;
   if (typeof error === 'object' && error !== null && 'code' in error
     && error.code === 'RUN_RECOVERY_BLOCKED') return 'tool_reconciliation_required';

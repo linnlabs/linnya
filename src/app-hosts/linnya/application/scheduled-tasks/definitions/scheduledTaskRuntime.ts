@@ -1,7 +1,8 @@
 import type { ScheduledTaskNotification, ScheduledTaskSettings, ScheduledTaskSettingsSetRequest } from '@app/schemas/scheduled-tasks';
+import type { RunExecutionState } from '../../conversation-activity';
 import type { ScheduledRunRecord, ScheduledTaskRecord, ScheduledTaskStore } from './scheduledTaskStore';
 
-export type ScheduledExecutionState = 'running' | 'awaiting_approval' | 'awaiting_answer' | 'completed' | 'failed' | 'interrupted' | 'missing';
+export type ScheduledExecutionState = RunExecutionState;
 
 export interface ScheduledExecutionFact {
   readonly state: ScheduledExecutionState;

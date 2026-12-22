@@ -2,7 +2,7 @@ import { generateConversationId } from '@linnlabs/linnkit/contracts';
 import { ConversationSelectedAgentIdSchema, PromptKeys, RESEARCH_AGENT_ID, ScheduledAgentIds } from '@app/schemas';
 import type { ConversationControlFlowPort } from '../../application/conversation-control';
 import type { ConversationCommandPermissions } from '../../application/conversation-command-permissions';
-import { readConversationActivities, type ConversationActivityPorts } from '../../application/conversation-activity';
+import { classifyRunExecution, readConversationActivities, type ConversationActivityPorts } from '../../application/conversation-activity';
 import type { ScheduledExecutionFact, ScheduledTaskExecutionPort } from '../../application/scheduled-tasks';
 import type { HistoryService } from 'src/features/conversation/history/history.service';
 
@@ -47,15 +47,7 @@ export function createScheduledTaskExecution(input: {
       return new Map<string, ScheduledExecutionFact>(runs.map(run => {
         const activity = run.conversation_id ? activities[run.conversation_id] : undefined;
         if (!activity?.run_id || (run.run_id && run.run_id !== activity.run_id)) return [run.id, { state: 'missing', runId: null }];
-        if (activity.run_status === 'completed' || activity.run_status === 'failed') return [run.id, { state: activity.run_status, runId: activity.run_id }];
-        // Flow 会保留可恢复的 Provider/工具错误给交互式会话；定时历史应把这次尝试记为失败。
-        const pauseReason = activity.pause?.reason;
-        if (activity.pause?.settled && (pauseReason?.startsWith('llm.') || pauseReason?.startsWith('tool.'))) {
-          return [run.id, { state: 'failed', runId: activity.run_id }];
-        }
-        const state = activity.state === 'awaiting_approval' || activity.state === 'awaiting_answer' || activity.state === 'interrupted'
-          ? activity.state : 'running';
-        return [run.id, { state, runId: activity.run_id }];
+        return [run.id, { state: classifyRunExecution(activity), runId: activity.run_id }];
       }));
     },
     async stop(conversationId, runId, reason) { await input.flow.stop(runId, conversationId, reason); },

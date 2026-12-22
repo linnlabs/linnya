@@ -49,11 +49,11 @@ import {
 } from '../functions/cliToolAccess';
 import {
   CLI_TOOL_SESSION_LOOKUP_LIMIT,
-  formatCliSendTitle,
   formatCliToolSessionTitle,
   listCliToolSessionCandidates,
   selectReusableCliToolSession,
 } from '../functions/cliToolSession';
+import { formatMessageTitle } from '../functions/formatMessageTitle';
 
 function firstIncomingEventId(acceptance: ConversationControlFlowAcceptance): string {
   const eventId = acceptance.incomingEventIds[0];
@@ -405,7 +405,7 @@ export function createConversationControlUseCase(
         await ports.history.materializeCliSendConversation({
           conversationId,
           projectId,
-          title: formatCliSendTitle(request.message),
+          title: formatMessageTitle(request.message),
         });
       }
       const selectedAgentId = request.selected_agent_id

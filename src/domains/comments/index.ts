@@ -11,4 +11,5 @@ export {
   resolveCommentQuoteText,
   type DocumentCommentQuoteTextResolution,
 } from './functions/resolveCommentQuoteText';
+export { describeCommentAnchor, describeCommentLabel } from './functions/describeCommentThread';
 export type { DocumentCommentStore, DocumentCommentTransaction, StoredCommentThread } from './definitions/commentStore';

@@ -1,9 +1,9 @@
 import {
   formatAgentTimestamp,
   type DocumentCommentAuthor,
-  type DocumentCommentLabel,
   type DocumentCommentThread,
 } from '@app/schemas';
+import { describeCommentAnchor, describeCommentLabel } from 'src/domains/comments';
 
 const EXCERPT_PREVIEW_LENGTH = 60;
 const LIST_NOTICE = (remaining: number) => `还有 ${remaining} 条未显示。`;
@@ -13,25 +13,15 @@ function clip(text: string, max = EXCERPT_PREVIEW_LENGTH): string {
   return chars.length <= max ? text : `${chars.slice(0, max).join('')}…`;
 }
 
-function labelText(label: DocumentCommentLabel): string {
-  return typeof label === 'string' ? label : label.fallback ?? label.key;
-}
-
 function whereText(thread: DocumentCommentThread): string {
-  const label = labelText(thread.target.label);
+  const label = describeCommentLabel(thread.target.label);
   const excerpt = thread.target.excerpt ?? thread.target.quote?.text ?? null;
   if (!excerpt) return label;
   return thread.target.quote ? `${label}「${clip(excerpt)}」` : `${label}：${clip(excerpt)}`;
 }
 
-function anchorText(thread: DocumentCommentThread): string | null {
-  if (thread.anchor === 'deleted') return '内容已删除';
-  if (thread.anchor === 'changed') return '原文已改动';
-  return null;
-}
-
 function statusSuffix(thread: DocumentCommentThread): string {
-  const anchor = anchorText(thread);
+  const anchor = describeCommentAnchor(thread.anchor);
   return anchor ? `  [${anchor}]` : '';
 }
 

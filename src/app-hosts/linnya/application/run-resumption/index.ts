@@ -1,5 +1,6 @@
 export { ChildRunLimitExceededError, assertChildRunAdmissionLimit } from './functions/childRunAdmissionLimit';
 export { RunDescriptorSchema } from './definitions/runDescriptor';
+export { APPLICATION_RESTART_PAUSE_REASON, USER_PAUSE_REASON } from './definitions/runPauseReasons';
 export { CommittedResumeInputsSchema } from './definitions/committedResumeInputs';
 export { restoreCheckpointInteraction } from './functions/restoreCheckpointInteraction';
 export type { RunDescriptor, RunDescriptorStore } from './definitions/runDescriptor';

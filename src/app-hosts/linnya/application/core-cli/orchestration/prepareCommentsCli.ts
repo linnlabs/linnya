@@ -7,10 +7,8 @@ import type {
   BackendPluginCliResult,
 } from '@linnya/plugin-host-contract/backend';
 import {
-  DEFAULT_PROMPT_KEY,
   DOCUMENT_COMMENT_BODY_MAX_LENGTH,
   DocumentCommentBodySchema,
-  toReadModelAgentId,
   type DocumentCommentAuthor,
   type DocumentCommentFailureCode,
   type DocumentCommentThread,
@@ -19,10 +17,9 @@ import { createRunAgentsReader, readStoredRunActor } from 'src/domains/action-le
 import { createWorkspaceMutationPublisher } from 'src/features/workspace/orchestration/workspaceMutationPublisherRegistry';
 import type { PhysicalFileReaderPort } from '../../file-read';
 import { PhysicalFileReadError, resolveConversationFilePath } from '../../file-read';
+import { createAgentCommentAuthor, createCommentAuthorFormatter } from '../../../adapters/document-comments/commentAuthors';
 import { createWorkspaceDocumentCommentOperations } from '../../../adapters/document-comments/createWorkspaceDocumentCommentOperations';
 import { resolveWorkspaceHistoryDocument } from '../../../adapters/document-history/resolveWorkspaceHistoryDocument';
-import { getAllRegisteredAgentDefinitionsForStaticCatalog } from '../../../plugin-registry/builtin';
-import { projectAgentEntries } from '../../project-agents/functions/projectAgentEntries';
 import { formatCommentShow, formatCommentsList } from '../functions/formatComments';
 import {
   COMMENTS_USAGE,
@@ -77,15 +74,9 @@ function failureMessage(code: DocumentCommentFailureCode, documentPath: string, 
   }
 }
 
-function agentDisplayNames(): Map<string, string> {
-  return new Map(projectAgentEntries(getAllRegisteredAgentDefinitionsForStaticCatalog())
-    .map(entry => [entry.id, entry.displayName]));
-}
-
 function commentAuthor(
   db: Database.Database,
   context: BackendPluginCliExecutionContext,
-  names: ReadonlyMap<string, string>,
 ): DocumentCommentAuthor {
   const conversationId = context.conversationId ?? null;
   if (context.externalSender) {
@@ -96,9 +87,7 @@ function commentAuthor(
   // 找不到运行记录时按没报名字的外部调用方处理：可以写，但不能删别人的。
   if (!actor) return { kind: 'external', name: null, conversationId };
   const agents = createRunAgentsReader(db)({ runId: actor.runId, rootRunId: actor.rootRunId });
-  const agentId = toReadModelAgentId(agents.rootAgentId);
-  const registeredId = agentId ?? DEFAULT_PROMPT_KEY;
-  return { kind: 'agent', agentId, name: names.get(registeredId) ?? registeredId, conversationId };
+  return createAgentCommentAuthor(agents.rootAgentId, conversationId);
 }
 
 async function readText(
@@ -127,15 +116,6 @@ async function readText(
     }
     throw error;
   }
-}
-
-function authorFormatter(names: ReadonlyMap<string, string>) {
-  return (author: DocumentCommentAuthor): string => {
-    if (author.kind === 'user') return '用户';
-    if (author.kind === 'external') return author.name ?? 'Linnya CLI';
-    if (author.agentId === null) return author.name;
-    return names.get(author.agentId) ?? author.name;
-  };
 }
 
 function findThread(threads: readonly DocumentCommentThread[], commentId: string): DocumentCommentThread | undefined {
@@ -186,9 +166,8 @@ export function prepareCommentsCli(input: {
           publisher: createWorkspaceMutationPublisher(),
           projectId,
         });
-        const names = agentDisplayNames();
-        const formatAuthor = authorFormatter(names);
-        const author = write ? commentAuthor(input.db, context, names) : { kind: 'user' as const };
+        const formatAuthor = createCommentAuthorFormatter();
+        const author = write ? commentAuthor(input.db, context) : { kind: 'user' as const };
 
         if (parsed.kind === 'list') {
           const result = await operations.list(node.id);

@@ -6,3 +6,5 @@ export type {
   ConversationActivityListPorts,
   ConversationActivityPorts,
 } from './definitions/conversationActivityPorts';
+export { createCoalescedCheck } from './orchestration/createCoalescedCheck';
+export { classifyRunExecution, type RunExecutionState } from './functions/classifyRunExecution';

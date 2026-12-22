@@ -1,8 +1,6 @@
+import { createCoalescedCheck } from '../../conversation-activity';
 import type { ExternalRunAttentionPorts } from '../definitions/externalRunAttention';
 import { selectWaitingEpisodes, waitingEpisodeKey } from '../functions/selectWaitingEpisodes';
-
-/** 运行状态与审批的变化常在几毫秒内连着来；合并成一次检查。 */
-const COALESCE_DELAY_MS = 50;
 
 /**
  * 外部入口发起的运行开始等用户时通知一次。`subscribe` 接运行状态与审批变化的失效信号（不带内容），
@@ -17,10 +15,6 @@ export function connectExternalRunAttention(input: {
   const { ports } = input;
   /** 对话 → 已处理的那段等待。用户自己发起的运行也记下，免得每次变化都重查发件人。 */
   let handled: ReadonlyMap<string, string> = new Map();
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let checking = false;
-  let pending = false;
-  let stopped = false;
 
   async function check(): Promise<void> {
     const waiting = selectWaitingEpisodes(await ports.listActivities());
@@ -42,36 +36,13 @@ export function connectExternalRunAttention(input: {
     handled = next;
   }
 
-  async function drain(): Promise<void> {
-    checking = true;
-    try {
-      do {
-        pending = false;
-        await check().catch(error => ports.logError('External run attention check failed', error));
-      } while (pending && !stopped);
-    } finally {
-      checking = false;
-    }
-  }
-
-  const unsubscribe = input.subscribe(() => {
-    // 检查进行中来的信号在结束后补查一次，不并发读取。
-    if (checking) {
-      pending = true;
-      return;
-    }
-    if (timer) return;
-    timer = setTimeout(() => {
-      timer = null;
-      void drain();
-    }, COALESCE_DELAY_MS);
-    timer.unref?.();
+  const checks = createCoalescedCheck({
+    check,
+    onFailure: error => ports.logError('External run attention check failed', error),
   });
-
+  const unsubscribe = input.subscribe(checks.request);
   return () => {
-    stopped = true;
     unsubscribe();
-    if (timer) clearTimeout(timer);
-    timer = null;
+    checks.stop();
   };
 }

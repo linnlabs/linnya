@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { ConversationHistoryListItem } from '@app/schemas';
 import {
   CLI_TOOL_SESSION_IDLE_MS,
-  formatCliSendTitle,
   formatCliToolSessionTitle,
   listCliToolSessionCandidates,
 } from './cliToolSession';
+import { formatMessageTitle } from './formatMessageTitle';
 
 function conversation(
   id: string,
@@ -56,8 +56,8 @@ describe('外部入口新建会话的标题', () => {
   });
 
   it('send：消息第一行的开头，过长截断，不把换行和连续空白带进标题', () => {
-    expect(formatCliSendTitle('做一份咖啡烘焙入门的演示稿')).toBe('做一份咖啡烘焙入门的演示稿');
-    expect(formatCliSendTitle('  调研  三家供应商\n要求：只看 2026 年的数据')).toBe('调研 三家供应商');
-    expect(formatCliSendTitle('字'.repeat(60))).toBe(`${'字'.repeat(40)}…`);
+    expect(formatMessageTitle('做一份咖啡烘焙入门的演示稿')).toBe('做一份咖啡烘焙入门的演示稿');
+    expect(formatMessageTitle('  调研  三家供应商\n要求：只看 2026 年的数据')).toBe('调研 三家供应商');
+    expect(formatMessageTitle('字'.repeat(60))).toBe(`${'字'.repeat(40)}…`);
   });
 });
