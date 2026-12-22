@@ -454,9 +454,6 @@ it('moves a selection across a page boundary and recycles up to 500 rows in one 
     }));
     const restore = (selection: typeof recycled) =>
       ops.restoreRows({ containerId, rows: selection });
-    expect(
-      await restore([...recycled.slice(0, -1), { ...recycled[499], expectedVersion: 99 }])
-    ).toMatchObject({ ok: false, code: 'version_conflict' });
     expect(await restore([recycled[0], rows[500]])).toMatchObject({
       ok: false,
       code: 'record_unavailable',
@@ -471,7 +468,9 @@ it('moves a selection across a page boundary and recycles up to 500 rows in one 
     });
     expect(await source.count(query)).toBe(2);
     expect(pushed).toHaveBeenCalledTimes(2);
-    expect(await restore(recycled)).toEqual({
+    // 回收站里的行按现在的版本恢复，提交时记着的旧版本不挡路。
+    const stale = [...recycled.slice(0, -1), { ...recycled[499], expectedVersion: 99 }];
+    expect(await restore(stale)).toEqual({
       ok: true,
       result: recycled.map(r => ({ rowId: r.rowId, version: r.expectedVersion + 1 })),
     });

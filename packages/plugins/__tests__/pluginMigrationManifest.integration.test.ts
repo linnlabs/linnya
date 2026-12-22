@@ -25,5 +25,6 @@ describe.each(Object.entries(backends))('%s 插件的数据清单', (pluginId, l
       (backend.pluginMigrations ?? []).map(({ version, description }) => ({ version, description })),
     );
     expect(manifest.ownedTables).toEqual(backend.ownedTables);
-  });
+    // 要整个加载插件后端，和别的用例一起跑时光加载就可能超过默认的 5 秒。
+  }, 60_000);
 });

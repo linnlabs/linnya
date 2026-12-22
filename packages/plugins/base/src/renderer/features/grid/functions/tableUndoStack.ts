@@ -191,6 +191,10 @@ export function syncRowVersionAcrossStacks(
   fromVersion: number,
   toVersion: number
 ): void {
+  // 回执版本正好比跟踪版本大一，说明中间没有别的写入，同行为同一版本的条目照旧一起推进。
+  // 大于一说明期间系统补过值或别人改过这一行；这时不推进这一行其他条目，
+  // 否则“新增一行 → 别人往这行填内容 → 撤销自己的改格 → 再撤销新增”会用新版本把别人填的内容一起删掉。
+  if (toVersion > fromVersion + 1) return;
   const history = state.rows.get(rowId);
   if (!history) return;
   if ('entries' in history) {

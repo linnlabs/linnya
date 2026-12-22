@@ -48,13 +48,15 @@ function rowChanges(runtime: ReturnType<BaseRowsFor>, msg: RowMessage): Semantic
     const row = records.read(id);
     if (!row || row.containerId !== containerId || (msg.op === 'deleteRows' && row.inTrash))
       throw new InputFailure('record_unavailable', '所选记录已不在本表中。');
-    if (msg.op === 'restoreRows' && !row.inTrash)
+    const restoring = msg.op === 'restoreRow' || msg.op === 'restoreRows';
+    if (restoring && !row.inTrash)
       throw new InputFailure('record_unavailable', '所选记录已不在回收站。');
     if (positions) return { kind: 'move', id, expectedRevision, positionKey: positions[i] };
     return {
-      kind: msg.op === 'restoreRow' || msg.op === 'restoreRows' ? 'restore' : 'trash',
+      kind: restoring ? 'restore' : 'trash',
       id,
-      expectedRevision,
+      // 回收站里的行内容不可能被人改，只可能被系统列补值，按这一行现在的版本恢复。
+      expectedRevision: restoring ? row.revision : expectedRevision,
     };
   });
 }

@@ -324,9 +324,6 @@ export function createAllTypesDevPreset(options: {
         if (!item) {
           return { ok: false, code: 'record_unavailable', message: '目标行已不在回收站。' };
         }
-        if (target.expectedVersion !== item.version) {
-          return { ok: false, code: 'version_conflict', message: '行版本已变化，无法恢复。' };
-        }
       }
       const order = ensureOrder();
       const restoredVersions = new Map<string, number>();
@@ -408,7 +405,13 @@ export function createAllTypesDevPreset(options: {
       }
       const snap = rowSnapshotById(req.rowId);
       if (req.expectedVersion !== snap.version) {
-        return { ok: false, code: 'version_conflict', message: '行版本已变化，请重新读取。' };
+        const current = snap.cells[req.columnId] ?? null;
+        const matchesExpected =
+          req.expectedValue !== undefined &&
+          JSON.stringify(current) === JSON.stringify(req.expectedValue);
+        if (!matchesExpected) {
+          return { ok: false, code: 'version_conflict', message: '行版本已变化，请重新读取。' };
+        }
       }
       const nextVer = snap.version + 1;
       dataRevision += 1;
@@ -476,6 +479,23 @@ export function createAllTypesDevPreset(options: {
           cells: [],
         };
       }
+      const cellsByRow = new Map<string, Array<(typeof request.cells)[number]>>();
+      for (const cell of request.cells) {
+        const rowCells = cellsByRow.get(cell.rowId);
+        if (rowCells) rowCells.push(cell);
+        else cellsByRow.set(cell.rowId, [cell]);
+      }
+      const expectedRewrite = new Set<string>();
+      for (const [rowId, rowCells] of cellsByRow) {
+        if (!rowExists(rowId)) continue;
+        const snap = rowSnapshotById(rowId);
+        if (rowCells.every(cell => cell.expectedVersion === snap.version)) continue;
+        const allExpectedMatch = rowCells.every(cell => {
+          if (cell.expectedValue === undefined || !columnIds.includes(cell.columnId)) return false;
+          return JSON.stringify(snap.cells[cell.columnId] ?? null) === JSON.stringify(cell.expectedValue);
+        });
+        if (allExpectedMatch) expectedRewrite.add(rowId);
+      }
       for (const cell of request.cells) {
         if (!rowExists(cell.rowId) || !columnIds.includes(cell.columnId)) {
           return {
@@ -490,7 +510,7 @@ export function createAllTypesDevPreset(options: {
           };
         }
         const curVersion = rowSnapshotById(cell.rowId).version;
-        if (cell.expectedVersion !== curVersion) {
+        if (cell.expectedVersion !== curVersion && !expectedRewrite.has(cell.rowId)) {
           return {
             ok: false,
             code: 'version_conflict',
