@@ -605,7 +605,7 @@ describe('CommentList', () => {
     // 切换英文文案与空态。
     useLocalizationStore(pinia).setCurrentLocale('en-US');
     await nextTick();
-    expect(host.querySelector('.comment-list__title')?.textContent).toBe('Comments');
+    expect(host.querySelector('.comment-list')?.getAttribute('aria-label')).toBe('Comments');
 
     tabButtons[1]!.click();
     threads.value = [];

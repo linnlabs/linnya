@@ -69,6 +69,13 @@ body:not([data-suppress-handle-hover]) .root-block-outer:hover .annotation-handl
   background-color: var(--annotation-entry-hover-bg);
 }
 
+/* 文档窗格说右侧留白被评论列表盖住时收起：列表里已有这些评论，留着会从卡片边上的缝里露出一角，还能被键盘选到。 */
+@container style(--document-pane-right-covered: 1) {
+  .annotation-handle {
+    visibility: hidden;
+  }
+}
+
 /* 两条及以上在图标旁显示条数：按钮向右加宽，左沿与单图标时一致。 */
 .annotation-handle.has-count {
   right: -38px;

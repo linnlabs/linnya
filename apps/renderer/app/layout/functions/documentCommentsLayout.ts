@@ -1,5 +1,5 @@
-/** 右侧评论列表固定宽度（与 DocumentPane.css 中的 `--document-comments-panel-width` 保持一致）。 */
-export const DOCUMENT_COMMENTS_PANEL_WIDTH = 344;
+/** 右侧评论列表这一列的宽度，含卡片右侧的 12px 间距（与 DocumentPane.css 中的 `--document-comments-panel-width` 保持一致）。 */
+export const DOCUMENT_COMMENTS_PANEL_WIDTH = 356;
 
 /** 并排摆放时正文区最少保留宽度，低于该值时列表改为浮层覆盖在右侧。 */
 export const DOCUMENT_COMMENTS_MIN_BODY_WIDTH = 480;
