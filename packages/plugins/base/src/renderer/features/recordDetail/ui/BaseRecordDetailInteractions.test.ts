@@ -637,7 +637,7 @@ describe('记录详情面板交互', () => {
         { rowId: 'r_taken', version: 1, cells: taken },
       ],
     });
-    const everyRow = { containerId: 'tbl_detail', columnIds: ['c0'], window: { kind: 'range', start: 0, limit: 9 } } as const;
+    const everyRow = { containerId: 'tbl_detail', columnIds: ['c0'], sorts: [], window: { kind: 'range', start: 0, limit: 9 } } as const;
     let removed = false;
     // 当前视图只筛出第一条；按全表读时两条都在。
     const inView = (query: { readonly filter?: unknown }) => query.filter !== undefined;
