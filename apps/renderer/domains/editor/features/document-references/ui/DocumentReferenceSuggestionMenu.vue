@@ -1,5 +1,5 @@
 <template>
-  <SuggestionPopup :client-rect="clientRect">
+  <SuggestionPopup class="editor-suggestion-popup" :client-rect="clientRect">
     <CustomSelect
       ref="customSelectRef"
       class="document-reference-menu"
@@ -23,7 +23,7 @@ import {
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { HeadingIcon } from '@linnya/renderer-ui/icons';
-import { SuggestionPopup } from '@/domains/editor/shared/suggestion-popup';
+import { SuggestionPopup } from '@/shared/suggestion-popup';
 import type { DocumentReferenceSuggestion } from '../definitions/documentReferenceUi';
 import {
   formatSectionSuggestionLabel,

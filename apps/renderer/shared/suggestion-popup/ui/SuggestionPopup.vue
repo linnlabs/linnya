@@ -1,5 +1,5 @@
 <template>
-  <div ref="floating" class="editor-suggestion-popup" :style="style">
+  <div ref="floating" :style="style">
     <slot />
   </div>
 </template>
@@ -9,10 +9,11 @@ import { computed, ref } from 'vue';
 import { useAnchoredPosition } from '@linnya/renderer-ui';
 
 /**
- * 编辑器里随输入弹出的建议菜单（斜杠菜单、@ 文档引用、文献引用）的定位外壳。
+ * 随输入弹出的建议菜单的定位外壳，编辑器（斜杠菜单、@ 文档引用、文献引用）与对话输入框（@ 引用）共用。
  * 定位走 renderer-ui 唯一入口 useAnchoredPosition：以光标矩形为虚拟锚点贴在下方，放不下翻到上方，
  * 跟随滚动与缩放。外壳上的定位样式带着按实际落点算出的 --linnya-popup-* 动效变量，
- * 插槽里 CustomSelect 自带的 DropdownTransition 读这些变量决定从哪个角长出来，这里不再另写动画。
+ * 插槽里 CustomSelect 自带的 DropdownTransition 读这些变量决定从哪个角长出来；外壳和调用方都不再另写动画，
+ * 两层一起播会叠成闪一下再弹出。宽度与列表高度由调用方决定。
  */
 const props = defineProps<{
   /** Tiptap Suggestion 给的光标矩形读取函数；没有时浮层不定位。 */

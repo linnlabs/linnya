@@ -52,7 +52,7 @@ export const linnyaReusePlugin = Object.freeze({
 export const TIPPY_IMPORT_MESSAGE = [
   '界面代码禁止导入 tippy.js：',
   '贴着锚点弹出的浮层请改用 @linnya/renderer-ui 的 useAnchoredPosition；',
-  '编辑器内随光标弹出的建议菜单请复用 SuggestionPopup 组合 CustomSelect。',
+  '编辑器与对话输入框里随光标弹出的建议菜单请复用 SuggestionPopup 组合 CustomSelect。',
 ].join('');
 
 export const FLOATING_UI_IMPORT_MESSAGE = [

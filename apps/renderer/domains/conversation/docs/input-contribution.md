@@ -203,6 +203,7 @@ startConversationSubruns({
 | 执行态接口粒度 | 窄接口 `idle | running` + `cancel`；更细状态属扩展私有，不进宿主契约 |
 | table 扩展适配器归属 | app 层（唯一能合法聚合 conversation 扩展契约 + editor `table-ai-mode` + app `table-fill` workflow 的交汇点） |
 | @ provider 形态 | 注册式多 provider，首版单 `platform:workspace-document`，registry 骨架一次到位。它的候选来自与正文行内 @ 相同的后端查询（`queryDocumentReferences`）：覆盖整个当前项目，空关键字按最近打开排序；不读侧栏文件树（按展开懒加载，没展开的文件夹里的文档会搜不到） |
+| @ 候选菜单 | 与编辑器的 @、斜杠菜单共用 [`shared/suggestion-popup`](../../../shared/suggestion-popup/README.md) 与 `CustomSelect`。焦点始终留在输入框；查询期间保持上一次的候选；没有匹配时不接管键盘，回车照常发送 |
 | @ 文件送达 | `reference.text` 内嵌稳定 VFS inode，Agent 通过 `read_file(inode=..., view="document")` 按需读取（见 §4） |
 | 结构化多引用 wire | 全局统一 `items[]`，删除旧顶层字段，无兼容 |
 
