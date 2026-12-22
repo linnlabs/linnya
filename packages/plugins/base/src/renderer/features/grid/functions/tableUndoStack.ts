@@ -1,5 +1,10 @@
 import type { JsonValue } from '@app/schemas';
-import type { BaseChoiceDisplay, BaseColumnFormat } from '@plugin/base/shared';
+import type {
+  BaseChoiceDisplay,
+  BaseColumnFormat,
+  BaseColumnTypeTarget,
+  BaseRelationTargetChoice,
+} from '@plugin/base/shared';
 import type { GridMessageKey } from '../definitions/gridMessages';
 
 export const TABLE_UNDO_MAX_STEPS = 100;
@@ -23,6 +28,22 @@ export interface TableUndoRowVersion {
   version: number;
   externalConflict?: boolean;
 }
+
+/** 改型时选的目标类型、任务用途和关联目标；重做时按同一目标重新预览并确认。 */
+export type TableUndoRetypeTarget = Pick<BaseColumnTypeTarget, 'type' | 'taskRole'> &
+  BaseRelationTargetChoice;
+
+export type TableUndoColumnChange = {
+  readonly kind: 'columnChange';
+  readonly columnId: string;
+  readonly columnLabel: string;
+  readonly tagId?: string;
+  /** 后端的撤回凭据只能用一次，重做改型后换成新的那份。 */
+  changeId: string;
+} & (
+  | { readonly operation: 'rename' | 'options' | 'duplicate' | 'remove' }
+  | { readonly operation: 'changeType'; readonly retype: TableUndoRetypeTarget }
+);
 
 export type TableUndoStep =
   | {
@@ -62,14 +83,7 @@ export type TableUndoStep =
       version: number;
       externalConflict?: boolean;
     }
-  | {
-      readonly kind: 'columnChange';
-      readonly columnId: string;
-      readonly columnLabel: string;
-      readonly tagId?: string;
-      readonly changeId: string;
-      readonly operation: 'rename' | 'options' | 'changeType' | 'duplicate' | 'remove';
-    }
+  | TableUndoColumnChange
   | {
       readonly kind: 'columnFormat';
       readonly columnId: string;

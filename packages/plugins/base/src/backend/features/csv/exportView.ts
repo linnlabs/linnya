@@ -67,7 +67,10 @@ export function openCsvExport(
       start: after ? { kind: 'after', cursor: after } : undefined,
     });
     if (page.kind !== 'page') throw new Error('表格在导出期间已更改，请重新导出。');
-    const title = relationTitles(db, records, page.hasNext || after ? checkTable : undefined);
+    const title = relationTitles(db, records, {
+      onRecordContainer: page.hasNext || after ? checkTable : undefined,
+      untitled: identity => identity,
+    });
     const assetIds = new Set<string>();
     const values = page.rows.map(row =>
       columns.map(c => {

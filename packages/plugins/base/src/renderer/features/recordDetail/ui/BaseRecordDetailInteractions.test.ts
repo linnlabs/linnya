@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { hideNotice, showNotice } from '../../../shared/testkit/workspaceNotifications';
 import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import type { JsonValue } from '@app/schemas';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
@@ -12,6 +13,9 @@ import { createApp, h, nextTick, ref } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BaseGridColumn, BaseGridTableSource, GridRecordActionId } from '../../grid';
 import BaseRecordDetailPanel from './BaseRecordDetailPanel.vue';
+
+const navigationPort = vi.hoisted(() => vi.fn());
+vi.mock('@plugin/renderer/workspaceNavigation', () => ({ getWorkspaceNavigationPort: navigationPort }));
 
 /**
  * 记录详情面板的核心交互：标题原位编辑、浮层与面板的 Esc 层级、点外部提交、
@@ -327,6 +331,28 @@ describe('记录详情面板交互', () => {
     });
   });
 
+  it('双击当前的星只清空一次，不会再落到“未填写”上打开编辑框', async () => {
+    const columns: readonly BaseGridColumn[] = [
+      MULTI_COLUMNS[0],
+      { id: 'c_score', label: '评分', type: 'rating', width: 140 },
+    ];
+    const { source, writes } = createSource({
+      rows: [{ rowId: 'r0', version: 1, cells: { c0: '章节审校', c_score: 3 } }],
+    });
+    const { host } = await mountPanel({ table: tableFor(source, columns), columns });
+    const field = () => host.querySelector<HTMLElement>('[data-detail-value-trigger="c_score"]')!;
+    host
+      .querySelector('[data-rating-star="3"]')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    await vi.waitFor(() => expect(field().querySelector('[data-detail-field-empty="true"]')).not.toBeNull());
+    field()
+      .querySelector('[data-detail-field-empty="true"]')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    await nextTick();
+    expect(field().querySelector('input')).toBeNull();
+    expect(writes).toEqual([{ rowId: 'r0', columnId: 'c_score', value: null }]);
+  });
+
   it('“更多”菜单执行与网格行菜单相同的记录动作，并打开新出现的记录', async () => {
     const operations: BaseGridOperations = {
       addRow: async () => ({ ok: true, result: { rowId: 'r_new', version: 1 } }),
@@ -525,6 +551,182 @@ describe('记录详情面板交互', () => {
       gates.get(order[2])?.();
       await vi.waitFor(() => expect(shown()).toBe(pages[to]));
     }
+  });
+
+  it('打不开来源记录或对话时说明原因；没有宿主的独立页面不响应', async () => {
+    const entry = {
+      entryId: 1,
+      at: Date.now(),
+      action: 'set_props',
+      actor: { kind: 'agent', name: '设定 Agent', conversationId: 'conv-1' },
+      columnIds: [],
+      changes: [],
+    } as const;
+    const { source } = createSource({
+      rows: MULTI_ROWS,
+      history: { projectId: 'p1', truncated: false, entries: [entry] },
+    });
+    const withBacklink: BaseRowWindowSource = {
+      ...source,
+      readBacklinks: async () => [
+        {
+          id: 'r_ext',
+          fieldId: 'c_rel',
+          fieldLabel: '依据',
+          source: {
+            projectId: 'p1',
+            containerId: 'tbl_src',
+            rowId: 'r_ext',
+            tableName: '分镜表',
+            rowTitle: '第 1 场',
+            staleSince: null,
+          },
+        },
+      ],
+    };
+    const { host } = await mountPanel({
+      table: tableFor(withBacklink, MULTI_COLUMNS),
+      columns: MULTI_COLUMNS,
+    });
+    const click = async (selector: string) => {
+      const el = await vi.waitFor(() => {
+        const found = host.querySelector<HTMLElement>(selector);
+        if (!found) throw new Error(selector);
+        return found;
+      });
+      el.click();
+      await nextTick();
+      await nextTick();
+    };
+    navigationPort.mockImplementation(() => {
+      throw new Error('port has not been registered');
+    });
+    await click('[data-detail-backlink-row="r_ext"]');
+    await click('[data-detail-history-conversation="true"]');
+    expect(showNotice).not.toHaveBeenCalled();
+
+    const reject = async () => {
+      throw new Error('文档已移入回收站');
+    };
+    navigationPort.mockReset();
+    navigationPort.mockReturnValue({ openDocumentTarget: reject, openConversation: reject });
+    await click('[data-detail-backlink-row="r_ext"]');
+    expect(showNotice).toHaveBeenLastCalledWith('打开来源记录失败：文档已移入回收站', 'error', expect.anything());
+    await click('[data-detail-history-conversation="true"]');
+    expect(showNotice).toHaveBeenLastCalledWith('打开对话失败：文档已移入回收站', 'error', expect.anything());
+    const failed = showNotice.mock.lastCall?.[2]?.recoveryKey;
+    navigationPort.mockReturnValue({ openDocumentTarget: reject, openConversation: async () => {} });
+    await click('[data-detail-history-conversation="true"]');
+    expect(hideNotice).toHaveBeenLastCalledWith(failed);
+  });
+
+  it.each([
+    { where: '标题', columnId: 'c0', typed: '样稿二' },
+    { where: '文字原位编辑', columnId: 'c_note', typed: 'A-02' },
+    { where: '日期浮层', columnId: 'c_date', typed: '2026-12-02' },
+  ])('$where 的值已被占用：打开筛选外的占用记录，改掉后回来接着提交原来的输入', async ({ columnId, typed }) => {
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '标题', type: 'text', width: 180 },
+      { id: 'c_note', label: '编号', type: 'text', width: 160 },
+      { id: 'c_date', label: '日期', type: 'date', width: 160 },
+    ];
+    const taken = { c0: '样稿二', c_note: 'A-02', c_date: '2026-12-02' };
+    const { source } = createSource({
+      rows: [
+        { rowId: 'r0', version: 1, cells: { c0: '章节审校', c_note: 'A-01', c_date: '2026-12-01' } },
+        { rowId: 'r_taken', version: 1, cells: taken },
+      ],
+    });
+    const everyRow = { containerId: 'tbl_detail', columnIds: ['c0'], sorts: [], window: { kind: 'range', start: 0, limit: 9 } } as const;
+    let removed = false;
+    // 当前视图只筛出第一条；按全表读时两条都在。
+    const inView = (query: { readonly filter?: unknown }) => query.filter !== undefined;
+    const guarded: BaseRowWindowSource = {
+      ...source,
+      count: async query => (inView(query) ? 1 : source.count(query)),
+      locate: async (query, rowId) =>
+        rowId === 'r_taken' && (removed || inView(query)) ? null : source.locate(query, rowId),
+      async writeCell(request) {
+        const { rows } = await source.readWindow(everyRow);
+        const holder = rows.find(r => r.rowId !== request.rowId && r.cells[request.columnId] === request.value);
+        return holder
+          ? {
+              ok: false,
+              code: 'unique_conflict',
+              message: '值重复',
+              conflict: { rowId: holder.rowId, title: '样稿二' },
+            }
+          : source.writeCell(request);
+      },
+    };
+    const { host, openRowId } = await mountPanel({
+      table: { ...tableFor(guarded, columns), filter: { kind: 'all', terms: [] } },
+      columns,
+    });
+    const find = (selector: string) =>
+      vi.waitFor(() => {
+        const el = document.querySelector<HTMLElement>(selector);
+        if (!el) throw new Error(selector);
+        return el;
+      });
+    const trigger =
+      columnId === 'c0' ? '[data-detail-title-trigger="true"]' : `[data-detail-value-trigger="${columnId}"]`;
+    const editor =
+      columnId === 'c_date'
+        ? '[data-detail-floating-editor="true"] input'
+        : columnId === 'c0'
+          ? '[data-detail-title-editor="true"]'
+          : `${trigger} input, ${trigger} textarea`;
+    const input = async () => {
+      const el = await find(editor);
+      if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) throw new Error('不是输入框');
+      return el;
+    };
+    const enter = async (value: string) => {
+      const el = await input();
+      el.value = value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    };
+
+    (await find(trigger)).click();
+    await enter(typed);
+    const open = () => find('[data-open-unique-conflict="true"]').then(el => el.click());
+
+    // 占用记录刚被移走：说明原因，留在原处，输入还在。
+    removed = true;
+    await open();
+    await vi.waitFor(() =>
+      expect(showNotice).toHaveBeenLastCalledWith(
+        '打开记录失败：未找到该记录，记录可能已删除。',
+        'error',
+        expect.anything()
+      )
+    );
+    expect(openRowId.value).toBe('r0');
+    expect((await input()).value).toBe(typed);
+
+    removed = false;
+    await open();
+    await vi.waitFor(() => expect(host.querySelector('[data-detail-title="true"]')?.textContent?.trim()).toBe('样稿二'));
+    expect(openRowId.value).toBe('r_taken');
+    expect(document.querySelector(editor)).toBeNull();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(host.querySelector('[data-record-detail-panel="true"]'))
+    );
+
+    // 在占用记录上换一个值，再回到原来那条。
+    (await find(trigger)).click();
+    await enter(columnId === 'c_date' ? '2026-12-09' : '改过的值');
+    await vi.waitFor(() => expect(document.querySelector(editor)).toBeNull());
+    openRowId.value = 'r0';
+    expect((await input()).value).toBe(typed);
+    expect(await find('[data-open-unique-conflict="true"]')).toBeTruthy();
+    (await input()).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await vi.waitFor(() => expect(document.querySelector(editor)).toBeNull());
+    const { rows } = await source.readWindow(everyRow);
+    expect(rows.map(r => r.cells[columnId])).toEqual([typed, columnId === 'c_date' ? '2026-12-09' : '改过的值']);
   });
 
   it('只有标题列的表：字段区说明下一步并提供“新建列”，只读来源只给说明', async () => {

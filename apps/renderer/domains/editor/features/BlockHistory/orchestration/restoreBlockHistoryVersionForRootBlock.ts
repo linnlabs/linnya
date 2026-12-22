@@ -104,7 +104,7 @@ export async function restoreBlockHistoryVersionForRootBlock(
   if (!versionId) return { ok: false, reason: 'missing-version-id' }
 
   const store = input.store ?? useBlockHistory()
-  const versions = store.getVersions(blockId)
+  const versions = store.getVersions(documentNodeId, blockId)
   const targetVersion = versions.find((version) => version.id === versionId) ?? null
   if (!targetVersion) return { ok: false, reason: 'missing-version' }
 
@@ -131,6 +131,6 @@ export async function restoreBlockHistoryVersionForRootBlock(
     ? applyResult
     : { ok: false, reason: applyResult.reason, error: applyResult.error }
 
-  store.exitHistoryMode(blockId)
+  store.exitHistoryMode(documentNodeId, blockId)
   return applyResult
 }

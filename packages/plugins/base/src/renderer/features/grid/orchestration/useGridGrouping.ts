@@ -578,6 +578,8 @@ export function useGridGrouping(options: GridGroupingOptions) {
 
   onScopeDispose(() => {
     groupsGeneration += 1;
+    // 排着队的行变更随界面一起作废，否则离开后还会再取一次分组。
+    pendingRowChanges = [];
     unsubscribe?.();
     unsubscribe = null;
     dispose(loading);

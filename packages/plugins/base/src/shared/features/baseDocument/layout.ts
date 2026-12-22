@@ -55,7 +55,7 @@ export const taskColumnSettings = z.strictObject({
   unclaimableOptionIds: z.array(id).min(1).optional(),
 });
 // 绑定已有字段只描述本表的呈现；选项名称和存储类型仍由字段所有者解释。
-const columnSchema = z
+export const columnSchema = z
   .strictObject({
     columnId: id,
     tagId: id.optional(),

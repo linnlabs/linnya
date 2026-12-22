@@ -338,7 +338,8 @@ it('projects project-scoped references, assets, actors and computed recurrence f
       { kind: 'document', id: dest, inTrash: true },
     ]);
     expect(after.presentation?.[link].text).toBe(
-      `记录 ${to}（已移入回收站）、文档 ${dest}（已移入回收站）`
+      // 整张表进了回收站，里面的记录读不到标题，只剩身份；文档名仍在。
+      `记录 ${to}（已移入回收站）、备选.base（已移入回收站）`
     );
     // 永久清除原表时布局随节点级联删除，副本的标签成员与列布局仍可读取。
     context.workspaceService.deleteNode(table);

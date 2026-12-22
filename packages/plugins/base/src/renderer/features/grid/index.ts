@@ -1,5 +1,6 @@
 export { BASE_GRID_HEADER_HEIGHT, BASE_GRID_ROW_HEIGHTS } from './definitions/gridTypes';
 export { BASE_GRID_DEFAULT_COLUMN_WIDTH, defaultColumnWidth } from './functions/defaultColumnWidth';
+export { gridColumnOf } from './functions/gridColumnOf';
 export {
   executeRecordRowAction,
   type ExecuteRecordRowActionResult,
@@ -618,6 +619,7 @@ export { groupFieldOptions } from './ui/groupFieldOptions';
 export { default as BaseGridColumnTypeIcon } from './ui/BaseGridColumnTypeIcon.vue';
 export { default as BaseGridColumnsPopover } from './ui/BaseGridColumnsPopover.vue';
 export { default as BaseGridEditorPopover } from './ui/BaseGridEditorPopover.vue';
+export { default as BaseGridOpenConflictButton } from './ui/BaseGridOpenConflictButton.vue';
 export { default as BaseGridRowMenu } from './ui/BaseGridRowMenu.vue';
 export type { GridRowMenuAnchor } from './ui/BaseGridRowMenu.vue';
 export { default as BaseGridNewColumnPopover } from './ui/BaseGridNewColumnPopover.vue';

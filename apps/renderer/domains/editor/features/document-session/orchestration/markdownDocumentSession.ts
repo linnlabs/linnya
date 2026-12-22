@@ -16,6 +16,7 @@ import { bindDocumentSession, getDocumentSession, unbindDocumentSession, setDocu
 import type { MarkdownDocumentSession, MarkdownDocumentSessionPorts, MarkdownSessionSnapshot } from '../definitions/documentSession';
 import { DocumentOperationFailedError } from '../definitions/documentOperationFailedError';
 import { readReadingPosition } from '../store/readingPositions';
+import { useBlockHistoryState } from '../../BlockHistory/store/useBlockHistoryStore';
 import { rememberReadingPosition } from './readingPosition';
 
 function isCurrent(editor: Editor, session: MarkdownDocumentSession): boolean {
@@ -247,6 +248,8 @@ export async function closeMarkdownDocumentSession(editor: Editor, documentId: s
   // 先记下阅读位置：关闭时屏幕上还是这篇，回到这篇时据此恢复。
   if (getDocumentSession(editor)?.documentId === documentId) rememberReadingPosition(editor, documentId);
   unbindDocumentSession(editor, documentId);
+  // 块历史的内存状态按文档保存，文档会话关闭时释放该文档这一份，避免跨文档一直累积。
+  useBlockHistoryState().clearDocumentBlockHistory(documentId);
   await serializeEditorMutation(editor, async () => {
     if (!getDocumentSession(editor)) useRevisionStore(editor).clearAllRevisions();
   });

@@ -4,6 +4,7 @@ import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
 import type { SemanticFieldTypePreview } from '@plugin/backend/semanticFields';
 import type { BaseColumnTypeId } from './columnTypes';
 import type { BaseCommandReceipt } from './view';
+import type { BaseColumn } from '../features/baseDocument/layout';
 
 export type BaseColumnOption = Omit<SemanticSelectOption, 'id' | 'category'> & {
   readonly id?: string;
@@ -195,6 +196,11 @@ export interface BaseColumnChangeResult {
   readonly changeId: string | null;
   /** 编辑中的格子需要立即取得宿主分配的稳定选项 ID。 */
   readonly options?: readonly SemanticSelectOption[];
+  /**
+   * 改型（confirm）成功后本表这一列的活动投影，其他操作不带。改型会换掉显示设置和选项，
+   * 换成什么由后端决定（例如改回原类型会恢复原来的格式），编辑列对话框据此接着编辑，不自己推算。
+   */
+  readonly column?: BaseColumn;
   readonly savedFiltersSkipped?: number;
   readonly skippedTaskRole?: BaseColumnRole;
   readonly message?: string;

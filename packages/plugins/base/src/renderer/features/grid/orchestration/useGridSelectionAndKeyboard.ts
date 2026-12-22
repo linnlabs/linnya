@@ -61,7 +61,9 @@ export interface GridSelectionEditAdapter {
     readonly rowIndex: number;
     readonly column: BaseGridColumn;
     readonly target: Element;
+    readonly clickCount: number;
   }): Promise<boolean> | null;
+  isClickWrittenCell(params: { readonly rowIndex: number; readonly column: BaseGridColumn }): boolean;
   resolveConflictUseMine(): Promise<boolean>;
   resolveConflictUseLatest(): boolean;
   isEditingCell(rowId: string | null, columnId: string): boolean;
@@ -191,6 +193,9 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     readonly endRow: number;
     readonly startCol: number;
     readonly endCol: number;
+    /** 已知端点是哪条记录时带上：那一行可能还没读到，窗口换新后要靠它跟着记录走。 */
+    readonly startRowId?: string;
+    readonly endRowId?: string;
   }): void {
     const count = options.rowCount.value;
     const cols = options.allColumnIds.value;
@@ -200,18 +205,25 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     const startCol = clamp(bounds.startCol, 0, cols.length - 1);
     const endCol = clamp(bounds.endCol, startCol, cols.length - 1);
     const anchor: GridCellAddress = {
-      rowId: options.resolveRowIdAt(startRow),
+      rowId: bounds.startRowId ?? options.resolveRowIdAt(startRow),
       columnId: cols[startCol],
       rowIndex: startRow,
       columnIndex: startCol,
     };
     const focus: GridCellAddress = {
-      rowId: options.resolveRowIdAt(endRow),
+      rowId: bounds.endRowId ?? options.resolveRowIdAt(endRow),
       columnId: cols[endCol],
       rowIndex: endRow,
       columnIndex: endCol,
     };
     selectionState.value = { active: anchor, anchor, focus };
+  }
+
+  /** 选中并滚到一片刚被改动的格子。焦点原来不在网格里（例如在记录详情）时不抢过来。 */
+  function revealRange(bounds: Parameters<typeof selectRangeBounds>[0]): void {
+    selectRangeBounds(bounds);
+    options.revealCell(bounds.startRow, bounds.startCol);
+    if (hadGridFocus) void focusActiveCellDom();
   }
 
   watch(options.windowRevision, () => {
@@ -337,6 +349,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
             rowIndex: hit.rowIndex,
             column: hit.column,
             target: eventTarget,
+            clickCount: event.detail,
           })
         : null;
     if (clicked) {
@@ -370,8 +383,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
   function onBodyDoubleClick(event: MouseEvent): void {
     const hit = resolveCellTargetFromEvent(event);
     if (!hit) return;
-    const reg = resolveCellEditorRegistration(options.editorRegistry.value, hit.column.type);
-    if (reg.interactionMode === 'checkbox-toggle') return;
+    if (options.editController.isClickWrittenCell({ rowIndex: hit.rowIndex, column: hit.column })) return;
     const target: GridCellAddress = {
       rowId: hit.rowId,
       columnId: hit.columnId,
@@ -818,6 +830,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     resetSelection,
     dismissCellSelection,
     selectRangeBounds,
+    revealRange,
     selectCellAt,
     selectRowForMenu,
     prepareWindowSelection,

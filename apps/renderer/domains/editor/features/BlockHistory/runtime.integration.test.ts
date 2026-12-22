@@ -1,7 +1,9 @@
+import { computed, ref } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BlockVersion } from '@/shared/ipc/blockHistoryGateway';
 import { ensureBlockHistoryLoadedForRootBlockId } from './orchestration/ensureBlockHistoryLoadedForRootBlockId';
 import { toggleBlockHistoryForRootBlockId } from './orchestration/toggleBlockHistoryForRootBlockId';
+import { useBlockVersionHandleSummary, useHistoryModeRootBlockIds } from './readModel';
 import { useBlockHistory } from './runtime';
 const gateway = vi.hoisted(() => ({
   listVersions: vi.fn(),
@@ -10,13 +12,18 @@ const gateway = vi.hoisted(() => ({
   deleteVersion: vi.fn(),
 }));
 vi.mock('@/shared/ipc/blockHistoryGateway', () => ({ createBlockHistoryGateway: () => gateway }));
-function version(id: string): BlockVersion {
+function version(
+  id: string,
+  documentNodeId = 'doc',
+  targetBlockId = 'block',
+  versionNumber = 1,
+): BlockVersion {
   return {
     id,
-    document_node_id: 'doc',
-    target_block_id: 'block',
+    document_node_id: documentNodeId,
+    target_block_id: targetBlockId,
     block_type: 'baseBlock',
-    version_number: 1,
+    version_number: versionNumber,
     content_json: '{}',
     origin_type: 'manual',
     origin_metadata: null,
@@ -26,7 +33,10 @@ function version(id: string): BlockVersion {
 describe('块历史共享状态和异步流程', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    useBlockHistory().clearBlockHistory('block');
+    const runtime = useBlockHistory();
+    for (const documentNodeId of ['doc', 'doc-a', 'doc-b']) {
+      runtime.clearDocumentBlockHistory(documentNodeId);
+    }
   });
   it('同一文档块并发加载只请求一次，所有消费者共享状态', async () => {
     let resolve: (response: { success: true; data: BlockVersion[] }) => void = () => {};
@@ -40,13 +50,13 @@ describe('块历史共享状态和异步流程', () => {
       second = useBlockHistory();
     const a = first.loadBlockHistory('doc', 'block'),
       b = second.loadBlockHistory('doc', 'block');
-    expect(first.getUiState('block').isLoading).toBe(true);
+    expect(first.getUiState('doc', 'block').isLoading).toBe(true);
     expect(gateway.listVersions).toHaveBeenCalledTimes(1);
     resolve({ success: true, data: [version('v1')] });
     await Promise.all([a, b]);
     expect(first).toBe(second);
-    expect(second.getVersions('block').map(v => v.id)).toEqual(['v1']);
-    expect(first.getUiState('block').isLoading).toBe(false);
+    expect(second.getVersions('doc', 'block').map(v => v.id)).toEqual(['v1']);
+    expect(first.getUiState('doc', 'block').isLoading).toBe(false);
   });
   it.each(['失败回执', '请求异常'])('预加载遇到%s后，再次进入块历史能看到最新版本', async failure => {
     const input = { documentNodeId: 'doc', blockId: 'block' };
@@ -63,7 +73,7 @@ describe('块历史共享状态和异步流程', () => {
     expect(opened).toEqual({ ok: true, action: 'opened', selectedVersionId: 'v1' });
     expect(preload).toMatchObject({ ok: false, reason: 'load-failed' });
     expect(gateway.listVersions).toHaveBeenCalledTimes(2);
-    expect(useBlockHistory().getUiState('block')).toMatchObject({
+    expect(useBlockHistory().getUiState('doc', 'block')).toMatchObject({
       mode: 'side-by-side', selectedVersionId: 'v1', isLoading: false,
     });
   });
@@ -84,17 +94,17 @@ describe('块历史共享状态和异步流程', () => {
     gateway.listVersions.mockResolvedValueOnce({ success: false, error: '刷新失败' });
 
     expect((await runtime.restoreVersion('doc', 'block', 'v1'))?.id).toBe('restored');
-    expect(runtime.getVersions('block').map(v => v.id)).toEqual(['v1']);
+    expect(runtime.getVersions('doc', 'block').map(v => v.id)).toEqual(['v1']);
   });
   it('创建前插、删除选中版本优先选择后一邻居，恢复后刷新版本事实', async () => {
     const runtime = useBlockHistory();
     gateway.listVersions.mockResolvedValue({ success: true, data: [version('v2'), version('v1')] });
     await runtime.loadBlockHistory('doc', 'block');
-    runtime.selectVersion('block', 'v2');
+    runtime.selectVersion('doc', 'block', 'v2');
     gateway.deleteVersion.mockResolvedValue({ success: true });
     await runtime.deleteVersion('v2');
-    expect(runtime.getVersions('block').map(v => v.id)).toEqual(['v1']);
-    expect(runtime.getUiState('block').selectedVersionId).toBe('v1');
+    expect(runtime.getVersions('doc', 'block').map(v => v.id)).toEqual(['v1']);
+    expect(runtime.getUiState('doc', 'block').selectedVersionId).toBe('v1');
     gateway.createVersion.mockResolvedValue({ success: true, data: version('v3') });
     await runtime.createVersion({
       documentNodeId: 'doc',
@@ -103,29 +113,203 @@ describe('块历史共享状态和异步流程', () => {
       contentJson: '{}',
       originType: 'manual',
     });
-    expect(runtime.getVersions('block').map(v => v.id)).toEqual(['v3', 'v1']);
-    runtime.selectVersion('block', 'v1');
+    expect(runtime.getVersions('doc', 'block').map(v => v.id)).toEqual(['v3', 'v1']);
+    runtime.selectVersion('doc', 'block', 'v1');
     await runtime.deleteVersion('v1');
-    expect(runtime.getUiState('block').selectedVersionId).toBe('v3');
+    expect(runtime.getUiState('doc', 'block').selectedVersionId).toBe('v3');
     gateway.restoreVersion.mockResolvedValue({ success: true, data: version('restored') });
     gateway.listVersions.mockResolvedValue({
       success: true,
       data: [version('restored'), version('v3')],
     });
     expect((await runtime.restoreVersion('doc', 'block', 'v3'))?.id).toBe('restored');
-    expect(runtime.getVersions('block')[0].id).toBe('restored');
+    expect(runtime.getVersions('doc', 'block')[0].id).toBe('restored');
   });
   it('删掉最后一个版本后退出历史视图，块回到普通状态', async () => {
     const runtime = useBlockHistory();
     gateway.listVersions.mockResolvedValue({ success: true, data: [version('only')] });
     await runtime.loadBlockHistory('doc', 'block');
-    runtime.setViewMode('block', 'side-by-side');
-    runtime.selectVersion('block', 'only');
-    expect(runtime.isInHistoryMode('block')).toBe(true);
+    runtime.setViewMode('doc', 'block', 'side-by-side');
+    runtime.selectVersion('doc', 'block', 'only');
+    expect(runtime.isInHistoryMode('doc', 'block')).toBe(true);
     gateway.deleteVersion.mockResolvedValue({ success: true });
     await runtime.deleteVersion('only');
-    expect(runtime.getVersions('block')).toEqual([]);
-    expect(runtime.isInHistoryMode('block')).toBe(false);
-    expect(runtime.getUiState('block').selectedVersionId).toBeUndefined();
+    expect(runtime.getVersions('doc', 'block')).toEqual([]);
+    expect(runtime.isInHistoryMode('doc', 'block')).toBe(false);
+    expect(runtime.getUiState('doc', 'block').selectedVersionId).toBeUndefined();
+  });
+  it('两篇文档共用段落 ID 时，列表、摘要、面板和选中版本互不影响', async () => {
+    const runtime = useBlockHistory();
+    gateway.listVersions.mockImplementation(async ({ documentNodeId }) => ({
+      success: true,
+      data: documentNodeId === 'doc-a'
+        ? [version('v-a2', 'doc-a', 'block', 2), version('v-a1', 'doc-a', 'block', 1)]
+        : [version('v-b1', 'doc-b', 'block', 1)],
+    }));
+    await runtime.loadBlockHistory('doc-a', 'block');
+    await runtime.loadBlockHistory('doc-b', 'block');
+
+    expect(runtime.getVersions('doc-a', 'block').map(v => v.id)).toEqual(['v-a2', 'v-a1']);
+    expect(runtime.getVersions('doc-b', 'block').map(v => v.id)).toEqual(['v-b1']);
+
+    const activeDocumentId = ref('doc-a');
+    const activeDocument = computed(() => activeDocumentId.value);
+    const activeSummary = useBlockVersionHandleSummary(activeDocument, computed(() => 'block'));
+    const activeHistoryModeIds = useHistoryModeRootBlockIds(activeDocument);
+    expect(activeSummary.value).toEqual({
+      hasHistory: true,
+      versionCount: 2,
+      latestVersionNumber: 2,
+    });
+    expect(activeHistoryModeIds.value).toEqual([]);
+
+    expect(await toggleBlockHistoryForRootBlockId({
+      documentNodeId: 'doc-a',
+      blockId: 'block',
+    })).toEqual({ ok: true, action: 'opened', selectedVersionId: 'v-a2' });
+    expect(runtime.isInHistoryMode('doc-a', 'block')).toBe(true);
+    expect(runtime.isInHistoryMode('doc-b', 'block')).toBe(false);
+    expect(activeHistoryModeIds.value).toEqual(['block']);
+
+    runtime.selectVersion('doc-a', 'block', 'v-a1');
+    activeDocumentId.value = 'doc-b';
+    expect(activeSummary.value).toEqual({
+      hasHistory: true,
+      versionCount: 1,
+      latestVersionNumber: 1,
+    });
+    expect(activeHistoryModeIds.value).toEqual([]);
+
+    expect(await toggleBlockHistoryForRootBlockId({
+      documentNodeId: 'doc-b',
+      blockId: 'block',
+    })).toEqual({ ok: true, action: 'opened', selectedVersionId: 'v-b1' });
+    expect(activeHistoryModeIds.value).toEqual(['block']);
+    runtime.selectVersion('doc-b', 'block', 'v-b1');
+    expect(runtime.getUiState('doc-a', 'block')).toMatchObject({
+      mode: 'side-by-side',
+      selectedVersionId: 'v-a1',
+    });
+    expect(runtime.getUiState('doc-b', 'block')).toMatchObject({
+      mode: 'side-by-side',
+      selectedVersionId: 'v-b1',
+    });
+
+    runtime.exitHistoryMode('doc-a', 'block');
+    expect(activeHistoryModeIds.value).toEqual(['block']);
+    activeDocumentId.value = 'doc-a';
+    expect(activeHistoryModeIds.value).toEqual([]);
+  });
+  it('一篇文档的同名段落已加载为空，不影响另一篇文档的列表和已加载状态', async () => {
+    const runtime = useBlockHistory();
+    gateway.listVersions.mockImplementation(async ({ documentNodeId }) => ({
+      success: true,
+      data: documentNodeId === 'doc-a' ? [version('v-a', 'doc-a')] : [],
+    }));
+
+    expect(await ensureBlockHistoryLoadedForRootBlockId({
+      documentNodeId: 'doc-a',
+      blockId: 'block',
+    })).toEqual({ ok: true, action: 'loaded' });
+    expect(await ensureBlockHistoryLoadedForRootBlockId({
+      documentNodeId: 'doc-b',
+      blockId: 'block',
+    })).toEqual({ ok: true, action: 'loaded' });
+    expect(await ensureBlockHistoryLoadedForRootBlockId({
+      documentNodeId: 'doc-b',
+      blockId: 'block',
+    })).toEqual({ ok: true, action: 'already-known' });
+
+    expect(gateway.listVersions).toHaveBeenCalledTimes(2);
+    expect(runtime.hasVersions('doc-a', 'block')).toBe(true);
+    expect(runtime.hasVersions('doc-b', 'block')).toBe(true);
+    expect(runtime.getVersions('doc-a', 'block').map(v => v.id)).toEqual(['v-a']);
+    expect(runtime.getVersions('doc-b', 'block')).toEqual([]);
+    expect(await toggleBlockHistoryForRootBlockId({
+      documentNodeId: 'doc-b',
+      blockId: 'block',
+    })).toEqual({ ok: true, action: 'skipped', reason: 'no-history-versions' });
+  });
+  it('切到另一篇文档后才返回的读取结果只写回原文档', async () => {
+    const runtime = useBlockHistory();
+    let resolveA: (response: { success: true; data: BlockVersion[] }) => void = () => {};
+    gateway.listVersions.mockImplementationOnce(
+      () => new Promise(done => { resolveA = done; })
+    );
+    const loadA = runtime.loadBlockHistory('doc-a', 'block');
+    expect(runtime.getUiState('doc-a', 'block').isLoading).toBe(true);
+    expect(runtime.getUiState('doc-b', 'block').isLoading).toBe(false);
+
+    gateway.listVersions.mockResolvedValueOnce({
+      success: true,
+      data: [version('v-b', 'doc-b')],
+    });
+    await runtime.loadBlockHistory('doc-b', 'block');
+    expect(runtime.getUiState('doc-a', 'block').isLoading).toBe(true);
+    expect(runtime.getUiState('doc-b', 'block').isLoading).toBe(false);
+    expect(runtime.getVersions('doc-b', 'block').map(v => v.id)).toEqual(['v-b']);
+    expect(runtime.getVersions('doc-a', 'block')).toEqual([]);
+
+    resolveA({ success: true, data: [version('v-a', 'doc-a')] });
+    await loadA;
+    expect(runtime.getVersions('doc-a', 'block').map(v => v.id)).toEqual(['v-a']);
+    expect(runtime.getVersions('doc-b', 'block').map(v => v.id)).toEqual(['v-b']);
+  });
+  it('文档关闭清理后才返回的读取不会重新写回该文档', async () => {
+    const runtime = useBlockHistory();
+    let resolveA: (response: { success: true; data: BlockVersion[] }) => void = () => {};
+    gateway.listVersions.mockImplementationOnce(
+      () => new Promise(done => { resolveA = done; })
+    );
+    const loadA = runtime.loadBlockHistory('doc-a', 'block');
+    runtime.clearDocumentBlockHistory('doc-a');
+    resolveA({ success: true, data: [version('v-a', 'doc-a')] });
+    await loadA;
+
+    expect(runtime.hasVersions('doc-a', 'block')).toBe(false);
+    expect(runtime.getVersions('doc-a', 'block')).toEqual([]);
+    expect(runtime.getUiState('doc-a', 'block').isLoading).toBe(false);
+  });
+  it('恢复和清理一篇文档的块历史不会改动另一篇文档', async () => {
+    const runtime = useBlockHistory();
+    gateway.listVersions.mockImplementation(async ({ documentNodeId }) => ({
+      success: true,
+      data: documentNodeId === 'doc-a'
+        ? [version('v-a', 'doc-a')]
+        : [version('v-b', 'doc-b')],
+    }));
+    await runtime.loadBlockHistory('doc-a', 'block');
+    await runtime.loadBlockHistory('doc-b', 'block');
+    runtime.setViewMode('doc-a', 'block', 'side-by-side');
+    runtime.setViewMode('doc-b', 'block', 'side-by-side');
+    runtime.selectVersion('doc-a', 'block', 'v-a');
+    runtime.selectVersion('doc-b', 'block', 'v-b');
+
+    gateway.restoreVersion.mockResolvedValueOnce({
+      success: true,
+      data: version('restored-b', 'doc-b', 'block', 2),
+    });
+    gateway.listVersions.mockResolvedValueOnce({
+      success: true,
+      data: [version('restored-b', 'doc-b', 'block', 2), version('v-b', 'doc-b')],
+    });
+    expect((await runtime.restoreVersion('doc-b', 'block', 'v-b'))?.id).toBe('restored-b');
+    expect(gateway.restoreVersion).toHaveBeenCalledWith({
+      documentNodeId: 'doc-b',
+      targetBlockId: 'block',
+      sourceVersionId: 'v-b',
+    });
+    expect(runtime.getVersions('doc-b', 'block').map(v => v.id)).toEqual(['restored-b', 'v-b']);
+    expect(runtime.getVersions('doc-a', 'block').map(v => v.id)).toEqual(['v-a']);
+    expect(runtime.getUiState('doc-a', 'block').selectedVersionId).toBe('v-a');
+
+    runtime.clearDocumentBlockHistory('doc-a');
+    expect(runtime.hasVersions('doc-a', 'block')).toBe(false);
+    expect(runtime.isInHistoryMode('doc-a', 'block')).toBe(false);
+    expect(runtime.getVersions('doc-b', 'block').map(v => v.id)).toEqual(['restored-b', 'v-b']);
+    expect(runtime.getUiState('doc-b', 'block')).toMatchObject({
+      mode: 'side-by-side',
+      selectedVersionId: 'v-b',
+    });
   });
 });

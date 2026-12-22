@@ -422,7 +422,7 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
 export const GRID_SHARED_MESSAGE_FALLBACKS = {
   'base.grid.filter.op.due': '已到期',
   'base.group.unavailable': '目标不可用',
-  'base.group.untitled': '未命名目标',
+  'base.group.untitled': '未命名记录',
 } as const;
 
 export type GridSharedFallbackKey = keyof typeof GRID_SHARED_MESSAGE_FALLBACKS;

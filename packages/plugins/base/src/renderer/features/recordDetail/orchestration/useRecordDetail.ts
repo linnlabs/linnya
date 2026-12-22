@@ -26,6 +26,7 @@ import {
   type BaseGridTableSource,
   type BaseQueryRowReader,
   type GridCellEditorRegistry,
+  type GridEditSession,
   type GridTranslateFn,
 } from '../../grid';
 import { formatRecordDetailMessage } from '../definitions/recordDetailMessages';
@@ -60,6 +61,8 @@ export interface UseRecordDetailOptions {
   readonly translate: ComputedRef<GridTranslateFn>;
   readonly preloaded?: ComputedRef<BaseRecordDetailPreload | null>;
   readonly onSelectRow: (rowId: string) => void;
+  /** 回到先前因唯一值冲突离开的记录、那次编辑又接上了；浮层类字段要重新找锚点。 */
+  readonly onEditResumed?: (columnId: string) => void;
 }
 
 /**
@@ -100,6 +103,9 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
   let pendingRefresh = false;
   let lastConsumedPreloadToken: number | null = null;
   let preloadedSwitch: BaseRecordDetailLoadResult | null = null;
+  // 网格里去看占用记录时编辑器留在原格，输入不丢。详情只有一块地方，换到占用记录就得收起编辑器，
+  // 所以把这次编辑按记录放下，换回来再接上。关掉详情等于放弃，与关面板时正在编辑一样。
+  const parkedEdits = new Map<string, GridEditSession>();
 
   const sourceRef = computed(() => options.table.value.source);
   const containerIdRef = computed(() => options.table.value.containerId);
@@ -310,6 +316,41 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     notFound.value = false;
     nav.value = result.nav;
     navResolved.value = true;
+    resumeParkedEdit(result.rowId);
+  }
+
+  function resumeParkedEdit(rowId: string): void {
+    const parked = parkedEdits.get(rowId);
+    if (!parked) return;
+    parkedEdits.delete(rowId);
+    const column = allFieldEntries.value.find(entry => entry.column.id === parked.columnId)?.column;
+    if (!column) return;
+    editController.resumeEdit({ ...parked, column });
+    options.onEditResumed?.(column.id);
+  }
+
+  /**
+   * 换到占用了这个唯一值的记录。先读到再换：它不在当前筛选结果里也能按全表读到；
+   * 真读不到就抛出原因，面板停在原处，输入的内容还在。返回是否换了过去。
+   */
+  async function openConflictRecord(): Promise<boolean> {
+    const editing = editController.session.value;
+    if (!editing?.uniqueConflict) return false;
+    const result = await readRecordDetail({
+      table: options.table.value,
+      tableRows: options.tableRows.value,
+      rowId: editing.uniqueConflict.rowId,
+      columnIds: allColumnIds.value,
+      // 读取期间又改了草稿、取消了或换了记录，就不再跳走。
+      isStale: () => editController.session.value !== editing,
+    });
+    if (!result) return false;
+    if (result.notFound)
+      throw new Error(formatRecordDetailMessage(options.translate.value, 'base.detail.notFound'));
+    parkedEdits.set(editing.rowId, editing);
+    preloadedSwitch = result;
+    options.onSelectRow(result.rowId);
+    return true;
   }
 
   function applyLoadFailure(error: unknown): void {
@@ -494,6 +535,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
       }
       reloadFrame.cancel();
       if (!nextRowId) {
+        parkedEdits.clear();
         loadGeneration += 1;
         backlinksGeneration += 1;
         record.value = null;
@@ -548,6 +590,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     backlinksAvailable,
     editController,
     applyConfirmedWrite,
+    openConflictRecord,
     goPrev: () => navigateBy(-1),
     goNext: () => navigateBy(1),
     reload: () => {

@@ -434,7 +434,7 @@ function mutate(
   let options: ReturnType<typeof columnOptions> | undefined;
   let changeId: string,
     local = false;
-  let previousGeneration: BaseColumn['generation'];
+  let retyped: { generation: BaseColumn['generation'] } | undefined;
   switch (request.kind) {
     case 'rename':
       changeId = fields.rename(field.id, request.name, request.allowSimilar).changeId;
@@ -483,7 +483,7 @@ function mutate(
       }
       if (request.taskRole) next.taskRole = request.taskRole;
       if (presentedType(col, field) === type) break;
-      previousGeneration = activeGeneration(col, presentedType(col, field));
+      retyped = { generation: activeGeneration(col, presentedType(col, field)) };
       // 普通改型（即使改回旧类型）不能恢复旧指令；仅显式撤回读取这次操作的凭据。
       delete next.generation;
       // 正文保留原呈现格式及其关联目标；活动布局始终从当前字段投影目标。
@@ -501,7 +501,7 @@ function mutate(
     if (marked.length) next.unclaimableOptionIds = marked;
     else delete next.unclaimableOptionIds;
   }
-  rememberChange(db, table, changeId, col, tagId, next, local, request.kind, previousGeneration);
+  rememberChange(db, table, changeId, col, tagId, next, local, request.kind, retyped);
   return {
     layout: { ...layout, columns: layout.columns.map(c => (c === col ? next : c)) },
     result: {
@@ -582,6 +582,7 @@ export function applyColumnMutation(
             // 同存储的改型不进宿主改型流程。邮箱与普通文字切换时也要在同一事务重新判重。
             const active = projectManagedLayout(db, projectId, request.containerId, updated.layout);
             const column = active.columns.find(c => c.columnId === updated.result.columnId);
+            if (column && request.kind === 'confirm') updated.result = { ...updated.result, column };
             if (column?.taskRole === 'status' && request.kind === 'confirm') {
               const bindings = taskBindings(active);
               const strandedTasks =

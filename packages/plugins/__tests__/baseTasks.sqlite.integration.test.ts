@@ -20,6 +20,7 @@ import { readLayout } from '../base/src/backend/features/baseDocument/content';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
 import { previewColumnType } from '../base/src/backend/features/columnManagement/manageColumns';
 
+import type { ViewChange } from '../base/src/shared/features/baseDocument/layout';
 import type { BaseColumnOption } from '../base/src/shared/definitions/columnOperations';
 import { createdRowsReceipt } from './fixtures/baseCsvImport';
 import { taskTable as tasks } from './fixtures/baseTaskTable';
@@ -674,6 +675,94 @@ it('compares output content with the latest submission, preserving replay and bo
   expect((await state())?.reviewOutputs?.changedDocumentIds).toEqual([docs[0].id]);
   expect(p.ui({ action: 'approve', table, rowId, revision: 10, key: 'ok' })).toMatchObject({ ok: true });
   expect((await state())?.reviewOutputs).toBeUndefined();
+});
+
+it('flags a delivered table for edited cells and columns, but not for how its views are arranged', async ({ onTestFinished }) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const { db, projectId, table, roles, cli } = p;
+  const output = p.otherId;
+  const layout = () => readLayout(db, output);
+  const change = (request: { kind: 'create'; name: string; type: 'number' | 'date' } | { kind: 'remove' | 'rename'; columnId: string; name?: string }) => {
+    const base = { containerId: output, expectedLayoutRevision: layout().revision };
+    const result = changeColumn(db, projectId,
+      request.kind === 'create' ? { ...base, viewId: null, ...request }
+      : request.kind === 'remove' ? { ...base, kind: 'remove', columnId: request.columnId }
+      : { ...base, kind: 'rename', columnId: request.columnId, name: request.name ?? '' });
+    assert(result.ok, JSON.stringify(result));
+    return result.result.columnId;
+  };
+  const amount = change({ kind: 'create', name: '金额', type: 'number' });
+  const day = change({ kind: 'create', name: '日期', type: 'date' });
+  const arrange = (edit: ViewChange) => editLayout(db, projectId, output, layout().revision, edit);
+  arrange({
+    kind: 'add',
+    view: { id: 'list', name: '清单', type: 'grid', visibleColumns: [{ columnId: amount }, { columnId: day }],
+      filter: { kind: 'all', terms: [] }, order: { hasSort: false, sorts: [] }, group: null, rowHeight: 36 },
+  });
+  const line = p.records.write({ kind: 'create', containerId: output, expectedRevision: 0, positionKey: 'a', cells: { [amount]: { value: 10 } } });
+  assert(line.kind === 'written');
+  const tag = layout().tableTagId;
+  assert(tag);
+  const ref = { kind: 'document', id: output } as const;
+  createHostSemanticLayer(db).tagObject({ projectId, ref, expectedRevision: 0 }, [tag]);
+
+  const rowId = p.seed({ [roles.status]: p.todo, [roles.outputs]: { kind: 'relation', targets: [ref] } });
+  let version = 1;
+  const run = async (action: 'claim' | 'submit', note?: string) => {
+    const reply = await cli(['task', action, table, rowId, String(version), `${action}-${version}`, ...(note ? [note] : [])]);
+    expect(reply).toMatchObject({ ok: true });
+    version = p.records.read(rowId)?.revision ?? 0;
+  };
+  const changed = async () => (await p.rowsFor(db, projectId, true).source.readWindow({
+    containerId: table, sorts: [], columnIds: [roles.status], window: { kind: 'range', start: 0, limit: 1 },
+  })).rows[0].task?.reviewOutputs?.changedDocumentIds;
+  /** 退回后重新交付，以当前内容为新的比较依据。 */
+  const redeliver = async () => {
+    expect(p.ui({ action: 'return', table, rowId, revision: version, key: `back-${version}`, note: '再看一遍' })).toMatchObject({ ok: true });
+    version = p.records.read(rowId)?.revision ?? 0;
+    await run('claim');
+    await run('submit', '已改好');
+    expect(await changed()).toEqual([]);
+  };
+  await run('claim');
+  await run('submit', '报价表已填好');
+  expect(await changed()).toEqual([]);
+
+  // 列宽、筛选、排序、分组、行高、隐藏列与新视图只影响怎么看，不算改稿。
+  const arrangements: readonly Extract<ViewChange, { kind: 'update' }>['patch'][] = [
+    { visibleColumns: [{ columnId: amount, width: 320 }, { columnId: day }] },
+    { filter: { kind: 'all', terms: [{ kind: 'gt', fieldId: amount, value: 5 }] } },
+    { order: { hasSort: true, sorts: [{ columnId: amount, direction: 'desc' }] } },
+    { group: { columnId: day, dateUnit: 'month' } },
+    { rowHeight: 56, visibleColumns: [{ columnId: amount }] },
+  ];
+  for (const patch of arrangements) {
+    arrange({ kind: 'update', id: 'list', patch });
+    expect(await changed()).toEqual([]);
+  }
+  arrange({ kind: 'duplicate', id: 'list', newId: 'copy', name: '清单副本' });
+  expect(await changed()).toEqual([]);
+
+  const written = p.records.write({ kind: 'set', id: line.receipt.id, expectedRevision: line.receipt.revision, cells: { [amount]: { value: 12 } } });
+  assert(written.kind === 'written');
+  expect(await changed()).toEqual([output]);
+  await redeliver();
+  const extra = change({ kind: 'create', name: '税额', type: 'number' });
+  expect(await changed()).toEqual([output]);
+  await redeliver();
+  change({ kind: 'remove', columnId: extra });
+  expect(await changed()).toEqual([output]);
+  await redeliver();
+  change({ kind: 'rename', columnId: amount, name: '含税金额' });
+  expect(await changed()).toEqual([output]);
+  await redeliver();
+  const target = { containerId: output, columnId: day, type: 'text' as const };
+  const preview = previewColumnType(db, projectId, target);
+  assert(preview.ok);
+  // 没有值的列改类型不会动单元格，仍要算改过。
+  expect(changeColumn(db, projectId, { kind: 'confirm', ...target, expectedLayoutRevision: layout().revision, confirmation: preview.result })).toMatchObject({ ok: true });
+  expect(await changed()).toEqual([output]);
 });
 
 it('explains why a claimed task blocks the entire paste, including preceding ordinary rows', async ({

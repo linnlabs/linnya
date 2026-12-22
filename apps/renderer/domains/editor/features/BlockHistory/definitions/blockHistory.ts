@@ -16,27 +16,29 @@ export interface BlockHistoryUiState {
 
 /** Store 返回类型 */
 export interface BlockHistoryStore {
-  // 状态
-  versionsByBlock: Ref<Record<string, BlockVersion[]>>;
-  uiStateByBlock: Ref<Record<string, BlockHistoryUiState>>;
+  // 状态：先按文档 ID 分份，再按段落 ID 保存，避免不同文档的同名段落共用一份状态。
+  versionsByDocument: Ref<Record<string, Record<string, BlockVersion[]>>>;
+  uiStateByDocument: Ref<Record<string, Record<string, BlockHistoryUiState>>>;
 
   // 计算属性
   hasAnyHistoryMode: ComputedRef<boolean>;
 
   // 方法
   loadBlockHistory: (documentNodeId: string, blockId: string) => Promise<void>;
-  getVersions: (blockId: string) => BlockVersion[];
-  getUiState: (blockId: string) => BlockHistoryUiState;
-  setViewMode: (blockId: string, mode: HistoryViewMode) => void;
-  selectVersion: (blockId: string, versionId: string) => void;
+  hasVersions: (documentNodeId: string, blockId: string) => boolean;
+  getVersions: (documentNodeId: string, blockId: string) => BlockVersion[];
+  getUiState: (documentNodeId: string, blockId: string) => BlockHistoryUiState;
+  setViewMode: (documentNodeId: string, blockId: string, mode: HistoryViewMode) => void;
+  selectVersion: (documentNodeId: string, blockId: string, versionId: string) => void;
   restoreVersion: (
     documentNodeId: string,
     blockId: string,
     versionId: string
   ) => Promise<BlockVersion | null>;
   createVersion: (params: CreateBlockVersionParams) => Promise<BlockVersion | null>;
-  exitHistoryMode: (blockId: string) => void;
-  clearBlockHistory: (blockId: string) => void;
-  isInHistoryMode: (blockId: string) => boolean;
+  exitHistoryMode: (documentNodeId: string, blockId: string) => void;
+  clearBlockHistory: (documentNodeId: string, blockId: string) => void;
+  clearDocumentBlockHistory: (documentNodeId: string) => void;
+  isInHistoryMode: (documentNodeId: string, blockId: string) => boolean;
   deleteVersion: (versionId: string) => Promise<void>;
 }

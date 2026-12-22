@@ -4,17 +4,18 @@ import { projectBlockHistoryAfterDeletion } from '../functions/projectBlockHisto
 
 export function createBlockHistoryActions(state: ReturnType<typeof useBlockHistoryState>) {
   const blockHistoryGateway = createBlockHistoryGateway();
-  const { versionsByBlock } = state;
-  const inFlightLoads = new Map<string, Promise<void>>();
+  const { versionsByDocument } = state;
+  const inFlightLoads = new Map<string, { generation: number; promise: Promise<void> }>();
   async function loadBlockHistory(documentNodeId: string, blockId: string): Promise<void> {
     const requestKey = `${documentNodeId}::${blockId}`;
+    const generation = state.getDocumentGeneration(documentNodeId);
     const existingLoad = inFlightLoads.get(requestKey);
-    if (existingLoad) {
-      return existingLoad;
+    if (existingLoad && existingLoad.generation === generation) {
+      return existingLoad.promise;
     }
 
     const loadPromise = (async () => {
-      state.setLoading(blockId, true);
+      state.setLoading(documentNodeId, blockId, true);
 
       try {
         const result = await blockHistoryGateway.listVersions({
@@ -24,14 +25,20 @@ export function createBlockHistoryActions(state: ReturnType<typeof useBlockHisto
 
         // 空数组会禁用历史入口，只有成功读取后才能把列表标为已知。
         if (!result.success) throw new Error(result.error);
-        state.setVersions(blockId, result.data);
+        // 文档已关闭清理时丢弃晚到的响应，不把该文档的状态重新写回来。
+        if (state.getDocumentGeneration(documentNodeId) !== generation) return;
+        state.setVersions(documentNodeId, blockId, result.data);
       } finally {
-        state.setLoading(blockId, false);
-        inFlightLoads.delete(requestKey);
+        if (state.getDocumentGeneration(documentNodeId) === generation) {
+          state.setLoading(documentNodeId, blockId, false);
+        }
+        if (inFlightLoads.get(requestKey)?.generation === generation) {
+          inFlightLoads.delete(requestKey);
+        }
       }
     })();
 
-    inFlightLoads.set(requestKey, loadPromise);
+    inFlightLoads.set(requestKey, { generation, promise: loadPromise });
     return loadPromise;
   }
 
@@ -73,9 +80,8 @@ export function createBlockHistoryActions(state: ReturnType<typeof useBlockHisto
       const result = await blockHistoryGateway.createVersion(params);
 
       if (result.success) {
-        // 更新本地缓存
-        const blockId = params.targetBlockId;
-        state.prependVersion(blockId, result.data);
+        // 更新本地缓存时写回创建请求所属的文档和段落，不依赖当前活动文档。
+        state.prependVersion(params.documentNodeId, params.targetBlockId, result.data);
         return result.data;
       } else {
         console.error('[BlockHistoryStore] 创建版本失败:', result.error);
@@ -88,20 +94,25 @@ export function createBlockHistoryActions(state: ReturnType<typeof useBlockHisto
   }
 
   async function deleteVersion(versionId: string): Promise<void> {
-    // 找到该版本所属的块以及在列表中的下标
+    // 找到该版本所属的文档、块以及在列表中的下标
+    let targetDocumentNodeId: string | null = null;
     let targetBlockId: string | null = null;
     let targetIndex = -1;
 
-    for (const [blockId, versions] of Object.entries(versionsByBlock.value)) {
-      const index = versions.findIndex(version => version.id === versionId);
-      if (index !== -1) {
-        targetBlockId = blockId;
-        targetIndex = index;
-        break;
+    for (const [documentNodeId, versionsByBlock] of Object.entries(versionsByDocument.value)) {
+      for (const [blockId, versions] of Object.entries(versionsByBlock)) {
+        const index = versions.findIndex(version => version.id === versionId);
+        if (index !== -1) {
+          targetDocumentNodeId = documentNodeId;
+          targetBlockId = blockId;
+          targetIndex = index;
+          break;
+        }
       }
+      if (targetBlockId !== null) break;
     }
 
-    if (!targetBlockId || targetIndex === -1) {
+    if (targetDocumentNodeId === null || targetBlockId === null || targetIndex === -1) {
       console.warn('[BlockHistoryStore] deleteVersion: 未在本地缓存中找到目标版本', versionId);
       // 依然尝试通知后端删除，以防只是本地状态缺失
       await blockHistoryGateway.deleteVersion({ versionId });
@@ -119,19 +130,19 @@ export function createBlockHistoryActions(state: ReturnType<typeof useBlockHisto
       return;
     }
 
-    const currentVersions = versionsByBlock.value[targetBlockId] ?? [];
+    const currentVersions = versionsByDocument.value[targetDocumentNodeId]?.[targetBlockId] ?? [];
     if (!currentVersions.length) {
       return;
     }
 
     const plan = projectBlockHistoryAfterDeletion(
       currentVersions,
-      state.getUiState(targetBlockId),
+      state.getUiState(targetDocumentNodeId, targetBlockId),
       targetIndex,
       versionId
     );
-    state.setVersions(targetBlockId, plan.versions);
-    state.setUiState(targetBlockId, plan.uiState);
+    state.setVersions(targetDocumentNodeId, targetBlockId, plan.versions);
+    state.setUiState(targetDocumentNodeId, targetBlockId, plan.uiState);
   }
   return { loadBlockHistory, restoreVersion, createVersion, deleteVersion };
 }

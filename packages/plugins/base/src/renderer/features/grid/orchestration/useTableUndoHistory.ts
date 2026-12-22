@@ -22,6 +22,7 @@ import {
   type TableUndoStep,
 } from '../functions/tableUndoStack';
 import { taskColumnChangeNotice } from '../functions/taskColumns';
+import { redoColumnTypeChange } from './redoColumnTypeChange';
 
 export interface GridUndoToolbarState {
   /** 外部改动使部分步骤被跳过，用户还需要在这张表里核对未回退的内容。 */
@@ -49,6 +50,12 @@ export interface TableUndoRunResult {
   readonly notice: string | null;
 }
 
+/** 撤销或重做后值变回来的格子；整行回到表里时没有具体的列。 */
+export interface TableUndoChangedCell {
+  readonly rowId: string;
+  readonly columnId: string | null;
+}
+
 export interface UseTableUndoHistoryOptions {
   readonly containerId: Ref<string>;
   readonly source: Ref<BaseRowWindowSource | undefined>;
@@ -66,6 +73,7 @@ export interface UseTableUndoHistoryOptions {
     readonly restoredDelete: boolean;
     readonly removedColumnIds: readonly string[];
     readonly restoredColumnIds: readonly string[];
+    readonly changedCells: readonly TableUndoChangedCell[];
   }) => void;
 }
 
@@ -214,7 +222,7 @@ interface ApplyOutcome {
   readonly conflictNotice?: string | null;
   /** 成功但要告诉人的结果，例如撤销删除时本表已有同类任务列，只恢复成普通列。 */
   readonly infoNotice?: string | null;
-  /** 后端一次性撤回（如列 changeId undo）不支持重做时不压入 redoStack。 */
+  /** 列改名、改选项、删除和复制用后端的一次性凭据撤回，没有重做，不压入 redoStack；改型可以重做。 */
   readonly pushToOppositeStack?: boolean;
   /** 永久冲突类错误（如 undo_conflict）不重新放回原栈，但展示错误提示。 */
   readonly discardOnFailure?: boolean;
@@ -321,7 +329,24 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     const expectedLayoutRevision = currentLayoutRevision();
 
     if (step.kind === 'columnChange') {
-      if (direction !== 'undo') {
+      if (direction === 'redo') {
+        if (step.operation === 'changeType') {
+          const receipt = await redoColumnTypeChange(ops, containerId, step);
+          if (!receipt.ok) {
+            return {
+              appliedCount: 0,
+              skippedCount: 0,
+              errorMessage: formatGridWriteFailure(translate, receipt),
+            };
+          }
+          options.updateLayoutRevision?.(receipt.result.revision);
+          return {
+            appliedCount: 1,
+            skippedCount: 0,
+            errorMessage: null,
+            infoNotice: taskColumnChangeNotice(translate, receipt.result),
+          };
+        }
         return { appliedCount: 0, skippedCount: 0, errorMessage: null, pushToOppositeStack: false };
       }
       const receipt = await ops.apply({
@@ -351,7 +376,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         skippedCount: 0,
         errorMessage: null,
         infoNotice: taskColumnChangeNotice(translate, receipt.result),
-        pushToOppositeStack: false,
+        pushToOppositeStack: step.operation === 'changeType',
         ...(step.operation === 'duplicate' ? { removedColumnIds: [step.columnId] } : {}),
         ...(step.operation === 'remove' ? { restoredColumnIds: [step.columnId] } : {}),
       };
@@ -1229,10 +1254,14 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     let discardOnFailure = false;
     let removedColumnIds: readonly string[] = [];
     let restoredColumnIds: readonly string[] = [];
+    const changedCells: TableUndoChangedCell[] = [];
+    const wholeRows = (rows: readonly TableUndoRowVersion[] = []) =>
+      rows.map(({ rowId }) => ({ rowId, columnId: null }));
 
     try {
       if (step.kind === 'cellWrites') {
         const res = await applyCellEntries(bucket, step.cells, direction);
+        changedCells.push(...(res.appliedEntries ?? []));
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
@@ -1261,6 +1290,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
               errorMessage = cellRes.errorMessage;
             } else {
               appliedCount = rowRes.appliedCount + cellRes.appliedCount;
+              changedCells.push(...(cellRes.appliedEntries ?? []));
               const skippedRows = new Set([
                 ...(rowRes.skippedRowIds ?? []),
                 ...(cellRes.skippedRowIds ?? []),
@@ -1298,6 +1328,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
               errorMessage = rowRes.errorMessage;
             } else {
               appliedCount = cellRes.appliedCount + rowRes.appliedCount;
+              changedCells.push(...(cellRes.appliedEntries ?? []), ...wholeRows(rowRes.appliedRows));
               const skippedRows = new Set([
                 ...(cellRes.skippedRowIds ?? []),
                 ...(rowRes.skippedRowIds ?? []),
@@ -1322,6 +1353,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
                 atomic: false,
                 rollbackOnBlockingError: true,
               });
+        if (direction === 'redo') changedCells.push(...wholeRows(res.appliedRows));
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
@@ -1336,6 +1368,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           direction === 'undo'
             ? await applyRestoreRows(bucket, step.rows)
             : await applyDeleteRows(bucket, step.rows);
+        if (direction === 'undo') changedCells.push(...wholeRows(res.appliedRows));
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
@@ -1350,6 +1383,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       } else if (step.kind === 'moveBoardCard') {
         structural = true;
         const res = await applyMoveBoardCard(bucket, step, direction);
+        if (res.appliedCount > 0) changedCells.push({ rowId: step.rowId, columnId: step.columnId });
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
@@ -1416,6 +1450,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           restoredDelete,
           removedColumnIds,
           restoredColumnIds,
+          changedCells,
         });
       }
 

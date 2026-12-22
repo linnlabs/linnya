@@ -1,4 +1,3 @@
-import { ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import {
   toggleBlockHistoryForRootBlockId,
@@ -14,35 +13,34 @@ function createStore(options: {
 } = {}): BlockHistoryToggleStore & {
   calls: string[];
 } {
-  const blockId = 'root-a';
   const calls: string[] = [];
   const versions = options.versions ?? [{ id: 'version-latest' }];
-  const versionsByBlock = ref<Record<string, unknown>>(options.known ? { [blockId]: versions } : {});
   const loadedVersionsByBlock = new Map<string, readonly BlockHistoryVersionForToggle[]>();
-  if (options.known) loadedVersionsByBlock.set(blockId, versions);
+  if (options.known) loadedVersionsByBlock.set('doc-a::root-a', versions);
 
   return {
     calls,
-    versionsByBlock,
-    loadBlockHistory: vi.fn(async (_documentNodeId: string, targetBlockId: string) => {
+    hasVersions: vi.fn((documentNodeId: string, targetBlockId: string) =>
+      options.known === true && documentNodeId === 'doc-a' && targetBlockId === 'root-a'
+    ),
+    loadBlockHistory: vi.fn(async (documentNodeId: string, targetBlockId: string) => {
       calls.push(`load:${targetBlockId}`);
       if (options.loadRejects) {
         throw new Error('load failed');
       }
-      versionsByBlock.value[targetBlockId] = versions;
-      loadedVersionsByBlock.set(targetBlockId, versions);
+      loadedVersionsByBlock.set(`${documentNodeId}::${targetBlockId}`, versions);
     }),
-    getVersions: vi.fn((targetBlockId: string) => {
-      return loadedVersionsByBlock.get(targetBlockId) ?? [];
+    getVersions: vi.fn((documentNodeId: string, targetBlockId: string) => {
+      return loadedVersionsByBlock.get(`${documentNodeId}::${targetBlockId}`) ?? [];
     }),
     isInHistoryMode: vi.fn(() => options.inHistoryMode ?? false),
-    exitHistoryMode: vi.fn((targetBlockId: string) => {
+    exitHistoryMode: vi.fn((_documentNodeId: string, targetBlockId: string) => {
       calls.push(`exit:${targetBlockId}`);
     }),
-    setViewMode: vi.fn((targetBlockId: string, mode: 'side-by-side') => {
+    setViewMode: vi.fn((_documentNodeId: string, targetBlockId: string, mode: 'side-by-side') => {
       calls.push(`mode:${targetBlockId}:${mode}`);
     }),
-    selectVersion: vi.fn((targetBlockId: string, versionId: string) => {
+    selectVersion: vi.fn((_documentNodeId: string, targetBlockId: string, versionId: string) => {
       calls.push(`select:${targetBlockId}:${versionId}`);
     }),
   };

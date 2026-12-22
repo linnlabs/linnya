@@ -59,14 +59,25 @@ function createEmptyUiState(): BlockHistoryUiState {
 }
 
 function createStore(versions: readonly BlockVersion[]): BlockHistoryStore {
+  const versionsByDocument = ref<Record<string, Record<string, BlockVersion[]>>>({
+    'doc-a': { 'root-a': [...versions] },
+  })
+  const uiStateByDocument = ref<Record<string, Record<string, BlockHistoryUiState>>>({
+    'doc-a': { 'root-a': createDefaultUiState() },
+  })
   return {
-    versionsByBlock: ref({ 'root-a': [...versions] }),
-    uiStateByBlock: ref({ 'root-a': createDefaultUiState() }),
+    versionsByDocument,
+    uiStateByDocument,
     hasAnyHistoryMode: computed(() => true),
     loadBlockHistory: vi.fn(async () => undefined),
-    getVersions: vi.fn((blockId: string) => (blockId === 'root-a' ? [...versions] : [])),
-    getUiState: vi.fn((blockId: string) =>
-      blockId === 'root-a' ? createDefaultUiState() : createEmptyUiState()
+    hasVersions: vi.fn((documentNodeId: string, blockId: string) =>
+      Object.prototype.hasOwnProperty.call(versionsByDocument.value[documentNodeId] ?? {}, blockId)
+    ),
+    getVersions: vi.fn((documentNodeId: string, blockId: string) =>
+      documentNodeId === 'doc-a' && blockId === 'root-a' ? [...versions] : []
+    ),
+    getUiState: vi.fn((documentNodeId: string, blockId: string) =>
+      documentNodeId === 'doc-a' && blockId === 'root-a' ? createDefaultUiState() : createEmptyUiState()
     ),
     setViewMode: vi.fn(),
     selectVersion: vi.fn(),
@@ -74,7 +85,10 @@ function createStore(versions: readonly BlockVersion[]): BlockHistoryStore {
     createVersion: vi.fn(async () => null),
     exitHistoryMode: vi.fn(),
     clearBlockHistory: vi.fn(),
-    isInHistoryMode: vi.fn((blockId: string) => blockId === 'root-a'),
+    clearDocumentBlockHistory: vi.fn(),
+    isInHistoryMode: vi.fn((documentNodeId: string, blockId: string) =>
+      documentNodeId === 'doc-a' && blockId === 'root-a'
+    ),
     deleteVersion: vi.fn(async () => undefined),
   }
 }

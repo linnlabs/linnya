@@ -16,6 +16,7 @@ import { beginMarkdownDocumentSession, loadMarkdownDocumentSession, refreshMarkd
 import { setFlag } from '../../../ui/services/editorFeatureFlags';
 import { createMarkdownAnnotation, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { useAnnotationStore } from '../../Annotation/useAnnotationStore.js';
+import { useBlockHistoryState } from '../../BlockHistory/store/useBlockHistoryStore';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn(), edit: vi.fn(), dirty: vi.fn(), report: vi.fn(), recovered: vi.fn() }));
 vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: {
@@ -454,6 +455,18 @@ it('关闭时清除 Pending，旧会话不能再保存到其他文件', async ()
   expect(useRevisionStore(editor).canonicalPendingBlockCount.value).toBe(0);
   await expect(saveMarkdownDocumentSession(editor, 'doc-a')).rejects.toThrow('会话不匹配');
   expect(mocks.commit).not.toHaveBeenCalled();
+});
+
+it('关闭文档会话时释放该文档的块历史状态，不影响其他文档', async () => {
+  const editor = createEditor();
+  const history = useBlockHistoryState();
+  history.setVersions('doc-a', 'b0', []);
+  history.setVersions('doc-b', 'b0', []);
+  await open(editor, snapshot(['baseline']));
+  await closeMarkdownDocumentSession(editor, 'doc-a');
+  expect(history.hasVersions('doc-a', 'b0')).toBe(false);
+  expect(history.hasVersions('doc-b', 'b0')).toBe(true);
+  history.clearDocumentBlockHistory('doc-b');
 });
 
 it('行内部分接受在提交前不改变可见文档，并携带剩余提议', async () => {

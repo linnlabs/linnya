@@ -261,14 +261,14 @@ const openBlockHistory = async (ctx: BlockMenuContext) => {
     await blockHistoryStore.loadBlockHistory(documentNodeId, blockId);
 
     // 加载后再次获取版本列表；如果依然为空则直接返回，避免后续 selectVersion 报错
-    const versions = blockHistoryStore.getVersions(blockId);
+    const versions = blockHistoryStore.getVersions(documentNodeId, blockId);
     if (!versions.length) {
       return;
     }
 
     // 打开分栏对比模式，并自动选中最新版本
-    blockHistoryStore.setViewMode(blockId, 'side-by-side');
-    blockHistoryStore.selectVersion(blockId, versions[0].id);
+    blockHistoryStore.setViewMode(documentNodeId, blockId, 'side-by-side');
+    blockHistoryStore.selectVersion(documentNodeId, blockId, versions[0].id);
 
     /**
      * 优化体验：打开「查看历史」后，不需要整块被 NodeSelection 高亮。
@@ -457,7 +457,7 @@ export const commonProvider: BlockMenuProvider = {
      * 实现思路：
      * - 在构建菜单时，如果当前文档 ID 和块 ID 都存在：
      *   1. 检查本地是否已经为该块加载过历史版本列表；
-     *   2. 如果已经加载过，根据 `getVersions(blockId)` 的结果判断：
+     *   2. 如果已经加载过，根据 `getVersions(documentNodeId, blockId)` 的结果判断：
      *      - `length === 0`  -> 明确没有历史版本，菜单项置为禁用；
      *      - `length > 0`   -> 存在历史版本，菜单项保持可点击。
      *
@@ -472,11 +472,8 @@ export const commonProvider: BlockMenuProvider = {
     let shouldDisableHistory = false;
 
     if (!isAtomic && blockId && documentNodeId) {
-      const versionsRecord = blockHistoryStore.versionsByBlock.value;
-      const hasKnownHistoryState = Object.prototype.hasOwnProperty.call(versionsRecord, blockId);
-
-      if (hasKnownHistoryState) {
-        const versions = blockHistoryStore.getVersions(blockId);
+      if (blockHistoryStore.hasVersions(documentNodeId, blockId)) {
+        const versions = blockHistoryStore.getVersions(documentNodeId, blockId);
         // 如果已经明确知道该块目前没有任何历史版本，则直接禁用菜单项。
         shouldDisableHistory = versions.length === 0;
       }

@@ -6,7 +6,7 @@ import type { BaseRecordAccess } from '../../adapters/baseHost';
 import type { BaseColumn, BaseLayout } from '../baseDocument/layout';
 import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { createCellText } from './cellText';
-import { recordTitle, titleField } from './relationTitles';
+import { recordTitle, titleField, untitledRecordName } from './relationTitles';
 
 interface SourceTable {
   readonly name: string;
@@ -101,7 +101,7 @@ export function readBaseBacklinks(
         containerId: row.containerId,
         rowId: row.id,
         tableName: source.name,
-        rowTitle: recordTitle(row, source.titleId) ?? '未命名记录',
+        rowTitle: recordTitle(row, source.titleId) ?? untitledRecordName,
         ...(side ? { side } : {}),
         staleSince:
           targetChangedAt !== undefined &&

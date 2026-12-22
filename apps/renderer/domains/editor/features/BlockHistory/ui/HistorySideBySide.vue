@@ -36,12 +36,12 @@ import type { BlockVersion } from '../../../../../shared/ipc/blockHistoryGateway
 // ==================== Props ====================
 
 const props = defineProps<{
+  /** 文档节点 ID：块历史状态按文档和段落隔离 */
+  documentNodeId: string
   /** 块 ID */
   blockId: string
   /** 当前块的内容（JSON 字符串或对象） */
   currentContent: string | object
-  /** 文档节点 ID（用于恢复操作） */
-  documentNodeId?: string
 }>()
 
 // ==================== Emits ====================
@@ -70,19 +70,19 @@ const historyEditor = useEditor(createHistoryEditorOptions())
 
 /** 是否激活（处于 side-by-side 模式） */
 const isActive = computed(() => {
-  const uiState = blockHistoryStore.getUiState(props.blockId)
+  const uiState = blockHistoryStore.getUiState(props.documentNodeId, props.blockId)
   return uiState.mode === 'side-by-side'
 })
 
 /** 选中的历史版本 ID */
 const selectedVersionId = computed(() => {
-  return blockHistoryStore.getUiState(props.blockId).selectedVersionId
+  return blockHistoryStore.getUiState(props.documentNodeId, props.blockId).selectedVersionId
 })
 
 /** 选中的历史版本 */
 const selectedVersion = computed<BlockVersion | null>(() => {
   if (!selectedVersionId.value) return null
-  const versions = blockHistoryStore.getVersions(props.blockId)
+  const versions = blockHistoryStore.getVersions(props.documentNodeId, props.blockId)
   return versions.find(v => v.id === selectedVersionId.value) || null
 })
 
@@ -124,7 +124,7 @@ watch([selectedVersion, historyEditor], ([version, editor]) => {
 
 /** 退出对比模式 */
 function handleExit() {
-  blockHistoryStore.exitHistoryMode(props.blockId)
+  blockHistoryStore.exitHistoryMode(props.documentNodeId, props.blockId)
   emit('exit')
 }
 

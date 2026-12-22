@@ -7,8 +7,8 @@ import {
   columnMessage,
   createManyResult,
   previewResult,
-  changeResult,
 } from '../../../shared/features/columnManagement/messages';
+import { changeResult } from '../../../shared/features/columnManagement/changeResult';
 import {
   layoutSchema,
   type ViewChange,

@@ -7,7 +7,6 @@ import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructur
 import { handleTaskRequest } from '../base/src/backend/adapters/taskIpc';
 import { readLayout, readStoredContent } from '../base/src/backend/features/baseDocument/content';
 import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
-import { taskColumnsMigration } from '../base/src/backend/features/baseDocument/taskColumnsMigration';
 import { executeColumnMessage } from '../base/src/backend/features/columnManagement/executeMessage';
 import {
   changeColumn,
@@ -20,9 +19,9 @@ import {
   columnMessage,
   confirmation,
   createManyResult,
-  changeResult,
   previewResult,
 } from '../base/src/shared/features/columnManagement/messages';
+import { changeResult } from '../base/src/shared/features/columnManagement/changeResult';
 import { TASK_COLUMN_TYPES } from '../base/src/shared/definitions/taskColumns';
 import { attachProjectCli } from './fixtures/baseCli';
 import { baseWorkspace } from './fixtures/baseProject';
@@ -511,7 +510,10 @@ it('upgrades both layouts sharing a tag once, preserving acceptance IDs, triage 
       id
     );
   }
-  db.transaction(() => taskColumnsMigration.up(adaptPluginMigrationDatabase(db))).immediate();
+  // 真实升级会接着跑完后面的版本，改型要写它们新增的列。
+  for (const migration of p.plugin.pluginMigrations ?? [])
+    if (migration.version > 12)
+      db.transaction(() => migration.up(adaptPluginMigrationDatabase(db))).immediate();
   expect(fields.bindings('base')).toEqual({});
   expect(fields.bindings('calendar')).toEqual({ end: due.id });
   expect(readStoredContent(p.hookDb, tableId)).not.toHaveProperty('approvalGate');

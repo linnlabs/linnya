@@ -13,7 +13,7 @@ import type {
   ManagementPage,
 } from '../../../shared/features/projectManagement/messages';
 import { readAt } from '../rowWindow/readAt';
-import { recordTitle } from '../rowWindow/relationTitles';
+import { recordTitle, untitledRecordName } from '../rowWindow/relationTitles';
 import type { TaskBindings } from '../tasks/functions/resolveTaskBindings';
 import {
   waitingForUser,
@@ -108,7 +108,7 @@ function tableTasks(
         tableId: id,
         table: name,
         rowId: row.id,
-        title: recordTitle(row, title) ?? row.id,
+        title: recordTitle(row, title) ?? untitledRecordName,
         status:
           fields.status.options?.find(o => o.id === row.values[fields.status.columnId])?.name ?? '',
         category,
