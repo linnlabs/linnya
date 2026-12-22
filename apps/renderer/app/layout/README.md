@@ -310,6 +310,8 @@ surface 或 DOM；返回行为仍归 `ConversationHost` 的精确消息锚点导
 
 几何计算优先使用 `WorkspaceStage` 的 `ResizeObserver` 实测宽度。侧栏展开、收起和拖拽过程中，Header 与内容 pane 必须逐帧消费这一个测量结果，不能分别使用目标 sidebar 宽度推算；左侧栏过渡期间由 `.content-area` 的 `margin-left` 提供唯一过渡源，右栏外框与 Header 不叠加二次宽度过渡。
 
+主 pane 的标题栏左缘跟着实测的侧栏宽度走，走到左侧按钮和更新入口右边就停住，收起和展开途中都不盖住入口。侧栏的目标宽度只作为这段让位的上限：展开后入口收在侧栏以内，不能把主 pane 推离侧栏。它不参与位置推算，规则在 `computeHeaderPaneGeometry`。
+
 `DocumentPane` 拥有文档窗格底部这块区域。Markdown 居中命令条与右下底栏（收起后的格式胶囊、字数）同贴底边；任一底部常驻控件显示时，`DocumentPane` 实测两者中的最大高度，在 `.document-pane__body` 上给出 `--document-pane-bottom-reserve`（贴底距离 + 底栏实测高度 + 间隔）。其它悬浮在窗格底部的条（如编辑器的文档级修订工具条、“回到来源”）至少离底这么多，叠在底栏上方，不能各自写死离底距离而互相遮挡按钮；不在文档窗格里时这个变量不存在，按各自默认距离。
 
 分割线属于 `WorkspaceStage`，不能再放回 `DocumentPane`、`ConversationSidePane` 或具体空态。真实文档、文件空态和右侧对话必须复用同一个拖拽入口和同一份宽度偏好。

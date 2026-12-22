@@ -258,6 +258,7 @@ import {
 } from '@/domains/conversation/features/subrun-detail/store/subrunDetailSurfaceStore';
 import { computeHeaderPaneGeometry } from '@/app/layout/functions/headerPaneGeometry';
 import { revealSidebarConversationHistory } from '@/app/layout/orchestration/revealSidebarConversationHistory';
+import { useSidebarLayoutWidth } from '@/app/layout/composables/useSidebarLayoutWidth';
 import { useDocumentHistoryPanel } from '@/app/layout/composables/useDocumentHistoryPanel';
 import { useDocumentVersionAuthorName } from '@/app/workflows/actor-names/useActorDisplayNames';
 import { useDocumentTabShortcuts } from '@/app/layout/composables/useDocumentTabShortcuts';
@@ -284,6 +285,7 @@ const {
   hasWorkspaceFileSurface,
   effectiveSidebarOccupiedWidth,
 } = useWorkspacePaneGeometry();
+const { sidebarOccupiedWidth: sidebarTargetWidth } = useSidebarLayoutWidth();
 const { layoutMessage } = useLayoutLocalization();
 const workspaceReturnLabel = useWorkspaceReturnLabel();
 useDocumentTabShortcuts();
@@ -405,6 +407,7 @@ const headerPaneGeometry = computed(() => computeHeaderPaneGeometry({
   isMac: props.isMac,
   isWindowMaximized: props.isWindowMaximized,
   sidebarOccupiedWidth: effectiveSidebarOccupiedWidth.value,
+  sidebarTargetWidth: sidebarTargetWidth.value,
   updateEntryWidth: props.updateEntryWidth,
   hasRecordingControl: props.hasRecordingControl,
   rightPaneWidth: rightPaneFrameWidth.value,
