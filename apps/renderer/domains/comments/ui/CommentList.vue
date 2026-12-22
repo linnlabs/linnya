@@ -1,4 +1,4 @@
-<!-- 右侧评论列表面板：未解决 / 已解决双页签、引用定位、内容已删除置底、批量解决 Agent 已回复。 -->
+<!-- 右侧评论列表面板：一行表头（未解决 / 已解决双页签、作者筛选、显示方式、关闭）、引用定位、内容已删除置底、批量解决 Agent 已回复。 -->
 <template>
   <aside
     ref="rootRef"
@@ -8,21 +8,8 @@
     @keydown.esc="handleEscape"
   >
     <header class="comment-list__header">
-      <h3 class="comment-list__title">{{ message('comments.list.title') }}</h3>
-      <slot name="header-actions" />
-      <IconButton
-        v-if="showClose"
-        size="sm"
-        :label="message('comments.action.close')"
-        @click="emit('close')"
-      >
-        <CloseIcon />
-      </IconButton>
-    </header>
-
-    <div class="comment-list__tabs">
       <SegmentedTabs
-        class="comment-list__tabs-nav"
+        class="comment-list__tabs"
         :model-value="tab"
         :tabs="tabs"
         :aria-label="message('comments.list.tabsAriaLabel')"
@@ -50,7 +37,18 @@
         }"
         @update:model-value="handleAuthorFilterChange"
       />
-    </div>
+      <div class="comment-list__actions">
+        <slot name="header-actions" />
+        <IconButton
+          v-if="showClose"
+          size="sm"
+          :label="message('comments.action.close')"
+          @click="emit('close')"
+        >
+          <CloseIcon />
+        </IconButton>
+      </div>
+    </header>
 
     <div ref="bodyRef" class="comment-list__body">
       <p v-if="currentThreads.length === 0" class="comment-list__empty">

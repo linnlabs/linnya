@@ -267,12 +267,12 @@ describe('顶栏评论入口与 DocumentPane 右侧评论列表集成', () => {
     const pane = host.querySelector<HTMLElement>('.document-pane')!;
     const commentsCol = host.querySelector<HTMLElement>('.document-pane__comments')!;
 
-    // 700px < 480 + 344 -> 浮层覆盖。
+    // 700px < 480 + 356 -> 浮层覆盖。
     setOffsetWidth(pane, 700);
     await nextTick();
     expect(commentsCol.classList.contains('document-pane__comments--overlay')).toBe(true);
 
-    // 960px >= 480 + 344 -> 回到并排。
+    // 960px >= 480 + 356 -> 回到并排。
     setOffsetWidth(pane, 960);
     await nextTick();
     expect(commentsCol.classList.contains('document-pane__comments--overlay')).toBe(false);

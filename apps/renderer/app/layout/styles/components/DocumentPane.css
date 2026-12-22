@@ -1,6 +1,6 @@
 .document-pane {
   /* 与 functions/documentCommentsLayout.ts 中的 DOCUMENT_COMMENTS_PANEL_WIDTH 保持一致。 */
-  --document-comments-panel-width: 344px;
+  --document-comments-panel-width: 356px;
 
   position: relative;
   height: 100%;
@@ -12,11 +12,11 @@
   overflow: hidden;
 }
 
-/* 命令条在文档底部居中，与右下字数同一底边；正文底部本来留有半屏空白，最后一行能滚到命令条上方。 */
+/* 命令条在文档底部居中（右侧盖着评论列表时在左边余宽里居中），与右下字数同一底边；正文底部本来留有半屏空白，最后一行能滚到命令条上方。 */
 .document-pane__command-bar {
   position: absolute;
   bottom: var(--document-pane-dock-inset);
-  left: 50%;
+  left: calc((100% - var(--document-pane-right-reserve)) / 2);
   z-index: 2;
   transform: translateX(-50%);
 }
@@ -39,6 +39,8 @@
    关闭离场期间立即归零，让浮条第一帧就回到满宽居中。 */
 .document-pane:has(> .document-pane__comments--overlay:not(.document-comments-panel-leave-active)) > .document-pane__body {
   --document-pane-right-reserve: min(var(--document-comments-panel-width), 100%);
+  /* 正文右侧留白被卡片盖住。留白里的入口据此收起，不从卡片右边的缝里露出来。 */
+  --document-pane-right-covered: 1;
 }
 
 /* 窗格底部存在命令条或右下底栏（收起胶囊、字数）时，其它底部浮条（如修订工具条）至少离底这么多，
@@ -61,23 +63,28 @@
   height: var(--control-height-md);
 }
 
+/* 右侧盖着评论列表时让到它左边。命令条展开时左边只放得下命令条，字数就留在原处被列表盖住，不叠到命令条上。 */
+.document-pane__body:not(:has(> .document-pane__command-bar)) > .document-pane__footer-end {
+  right: calc(16px + var(--document-pane-right-reserve));
+}
+
 .document-pane__footer-end .document-pane__character-count {
   position: static;
   right: auto;
   bottom: auto;
 }
 
-/* 右侧评论列表列：并排时固定宽度，正文一次排到位不做逐帧宽度过渡。 */
+/* 右侧评论列表是一张悬浮卡片，这一列只给它位置和四周的间距：并排时固定宽度，正文一次排到位不做逐帧宽度过渡。
+   排在正文之上，左侧的投影才不会被正文底色盖掉。 */
 .document-pane__comments {
+  position: relative;
+  z-index: 1;
   flex: 0 0 var(--document-comments-panel-width);
+  box-sizing: border-box;
   width: var(--document-comments-panel-width);
   height: 100%;
   min-height: 0;
-  overflow: hidden;
-}
-
-.document-pane__comments .comment-list {
-  width: 100%;
+  padding: var(--space-1) var(--space-3) var(--space-3) 0;
 }
 
 /* 窗格偏窄（并排后正文不足 480px）时改为浮层盖在正文右侧，不挤压正文。 */
@@ -88,12 +95,6 @@
   bottom: 0;
   z-index: var(--linnya-ui-layer-floating-panel);
   width: min(var(--document-comments-panel-width), 100%);
-  background: var(--color-bg-surface);
-  box-shadow: var(--shadow-floating-panel);
-}
-
-.document-pane__comments--overlay .comment-list {
-  border-left: 0;
 }
 
 /* 仅动画合成器属性（transform / opacity），减少动态效果时由时长 token 自动归零。 */
