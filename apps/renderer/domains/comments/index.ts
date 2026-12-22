@@ -10,6 +10,7 @@ export type {
   CommentAuthorNameResolver,
   CommentComposerMode,
   CommentDeleteEvent,
+  CommentDisplayMode,
   CommentEditSubmitEvent,
   CommentFailureCode,
   CommentListTab,
@@ -19,6 +20,11 @@ export type {
   CommentSubmitFeedback,
   CommentThreadSurface,
 } from './definitions/commentUi';
+export { COMMENT_AUTHOR_NAME_KEY } from './definitions/commentUi';
+
+export { registerDocumentComments, useDocumentComments } from './registry/openDocumentComments';
+export { useCommentsViewStore } from './store/commentsViewStore';
+export { useCommentThreadActions } from './orchestration/useCommentThreadActions';
 
 export { commentFailureMessageKey } from './functions/commentPresentation';
 export { useCommentsMessages, type CommentMessageKey } from './locales/commentMessages';

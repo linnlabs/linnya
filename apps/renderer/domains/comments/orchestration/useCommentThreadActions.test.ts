@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+import { computed, effectScope, ref } from 'vue';
+import { createPinia, setActivePinia } from 'pinia';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useNotificationStore } from '@/app/notification';
+import type {
+  DocumentCommentActionResult,
+  DocumentCommentsController,
+} from '../definitions/documentCommentsController';
+import { registerDocumentComments, useDocumentComments } from '../registry/openDocumentComments';
+import { useCommentThreadActions } from './useCommentThreadActions';
+
+const DONE: DocumentCommentActionResult = { ok: true };
+
+function makeController(
+  documentId: string,
+  overrides: Partial<DocumentCommentsController> = {},
+): DocumentCommentsController {
+  return {
+    documentId,
+    loadState: computed(() => 'ready'),
+    threads: computed(() => []),
+    activeThreadId: ref(null),
+    create: vi.fn(async () => DONE),
+    reply: vi.fn(async () => DONE),
+    edit: vi.fn(async () => DONE),
+    remove: vi.fn(async () => DONE),
+    restore: vi.fn(async () => DONE),
+    setResolved: vi.fn(async () => DONE),
+    reveal: vi.fn(async () => true),
+    ...overrides,
+  };
+}
+
+/** 打开一份文档并挂上界面；`closeView` 只收起界面，`closeDocument` 连文档一起关掉。 */
+function openDocument(controller: DocumentCommentsController) {
+  const unregister = registerDocumentComments(controller);
+  const scope = effectScope();
+  const actions = scope.run(() => useCommentThreadActions(controller));
+  if (!actions) throw new Error('actions were not created');
+  return {
+    actions,
+    closeView: () => scope.stop(),
+    closeDocument: () => {
+      unregister();
+      scope.stop();
+    },
+  };
+}
+
+describe('评论操作', () => {
+  beforeEach(() => setActivePinia(createPinia()));
+
+  it('删除后可以撤回；只收起列表时仍能撤回，文档关掉后不再给撤回', async () => {
+    const notifications = useNotificationStore();
+    const controller = makeController('doc-delete');
+    const first = openDocument(controller);
+    await first.actions.threadEvents.delete({ threadId: 't1', commentId: 'c1' });
+    first.closeView();
+    expect(notifications.visible).toHaveLength(1);
+    notifications.visible[0]?.action?.onClick();
+    expect(controller.restore).toHaveBeenCalledWith('c1');
+
+    const second = openDocument(makeController('doc-closed'));
+    await second.actions.threadEvents.delete({ threadId: 't2', commentId: 'c2' });
+    expect(notifications.visible).toHaveLength(2);
+    second.closeDocument();
+    expect(notifications.visible).toHaveLength(1);
+  });
+
+  it('回复失败把原因交回输入框，标为已解决失败才弹提示', async () => {
+    const notifications = useNotificationStore();
+    const failure: DocumentCommentActionResult = { ok: false, code: 'comment_not_found' };
+    const { actions } = openDocument(makeController('doc-failure', {
+      reply: async () => failure,
+      setResolved: async () => failure,
+    }));
+    const done = vi.fn();
+    await actions.threadEvents.reply({ threadId: 't1', body: '再核对一下', done });
+    expect(done).toHaveBeenCalledWith(failure);
+    expect(notifications.visible).toHaveLength(0);
+
+    await actions.threadEvents['set-resolved']({ threadId: 't1', resolved: true });
+    expect(notifications.visible.map(item => item.type)).toEqual(['error']);
+    await actions.resolveAgentReplied(['t1', 't2']);
+    expect(actions.resolvingAgentReplied.value).toBe(false);
+  });
+
+  it('同一份文档重新打开时，旧的注销晚到也不影响新的', () => {
+    const current = useDocumentComments('doc-reopen');
+    const closeOld = registerDocumentComments(makeController('doc-reopen'));
+    const reopened = makeController('doc-reopen');
+    const closeNew = registerDocumentComments(reopened);
+    closeOld();
+    expect(current.value).toBe(reopened);
+    closeNew();
+    expect(current.value).toBeNull();
+  });
+});

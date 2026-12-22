@@ -22,9 +22,16 @@
 - 颜色用专门的评论色，不借用警告色；它只出现在内容上的标记和原文引用的下划线上，卡片本身保持中性。
 - 用户只能用鼠标做到的，用键盘也要做得到：逐行移动、展开、回复、关闭，焦点回到打开它的地方。
 
+## 接入一种文档类型
+
+- **登记**：文档打开并能读到评论时用 [`registerDocumentComments`](./registry/openDocumentComments.ts) 登记它的评论接口，关闭时注销。没有登记的文档，顶栏和右侧都不出现评论入口。同一份文档只登记一份，列表、卡片和内容上的标记都经 `useDocumentComments(documentId)` 取它，`activeThreadId` 因此总是一致。
+- **怎么摆**：[`commentsViewStore`](./store/commentsViewStore.ts) 记右侧列表是否打开，以及内容旁边怎么显示（卡片、只留图标、全部隐藏）。列表打开时内容旁不再排卡片，点标记或图标是选中列表里的那一条。
+- **操作**：组件发出的事件统一交给 [`useCommentThreadActions`](./orchestration/useCommentThreadActions.ts)（`v-on="threadEvents"`），失败提示、删除后的“撤回”、打开对话都在那里，接入方不另写。
+- **作者名**：Host 在文档窗格上提供 `COMMENT_AUTHOR_NAME_KEY`，接入方取出来传给组件的 `nameAuthor`。
+
 ## 组件与公开入口
 
-对外公开入口为 [`index.ts`](./index.ts)，只导出四个组件、`useCommentsMessages`、`commentFailureMessageKey`、组件入参与事件类型以及控制器类型；样式聚合于 [`styles/index.css`](./styles/index.css)。组件只收数据、发事件，不直接调用接口；界面操作者始终为用户本人（自己写的能改、都能删、都能标为已解决和重新打开、已解决不能回复），完整权限校验由后端统一执行。
+对外公开入口为 [`index.ts`](./index.ts)，导出四个组件、上一节的登记与操作、文案，以及入参与事件类型；样式聚合于 [`styles/index.css`](./styles/index.css)。组件只收数据、发事件，不直接调用接口；界面操作者始终为用户本人（自己写的能改、都能删、都能标为已解决和重新打开、已解决不能回复），完整权限校验由后端统一执行。
 
 - **`CommentThread`**（一条讨论）：支持独立卡片（`surface="card"`）与嵌入列表/分组（`surface="inline"`）。展开态正文按需动态加载 `@linnya/markdown-document-core` 只读投影渲染，链接点击经 `openExternalUrl` 安全打开；收起态的摘要用 `@linnya/markdown-document-core/plain-text` 同步取看得见的文字，不加载编辑器和公式排版。未发送的回复草稿按讨论编号暂存在内存 Pinia store 中，切换讨论、换页或重挂后不丢失，发送成功或清空时删除；修改正文的草稿按“取消即放弃”留在局部状态。由卡片自身点开时将焦点移到展开容器（`tabindex="-1"`，不画焦点框），Esc 收起并把焦点还回触发器；由外部 prop 设 `open` 时不抢焦点。
   - 入参：`thread`、`open`、`surface`、`nameAuthor`、`compose`、`showTarget`（总是写明说的是哪里，列表用；默认只在原文对不上时写）。
@@ -44,7 +51,9 @@
 ## 目录分工
 
 - `definitions/`：`DocumentCommentsController` 与组件窄类型合同（[`commentUi.ts`](./definitions/commentUi.ts)）。
-- `store/`：仅存于内存的回复草稿暂存（[`commentDraftStore.ts`](./store/commentDraftStore.ts)）。
+- `registry/`：打开着的文档各自的评论接口。
+- `store/`：仅存于内存的回复草稿暂存（[`commentDraftStore.ts`](./store/commentDraftStore.ts)），以及列表开关与显示方式（只记住显示方式）。
+- `orchestration/`：组件事件到评论接口的落地。
 - `functions/`：纯业务规则——界面权限投影（[`commentPermissions.ts`](./functions/commentPermissions.ts)）、展示排序/摘要/收起（[`commentPresentation.ts`](./functions/commentPresentation.ts)）与按需 Markdown 只读投影（[`commentMarkdown.ts`](./functions/commentMarkdown.ts)）。
 - `locales/`：中英文文案表（[`commentMessages.ts`](./locales/commentMessages.ts)），时间统一经 `@app/localization` 的 `useHistoryTime()` 格式化。
 - `styles/`：评论域样式，全部消费 `@linnya/renderer-ui` 语义与功能 token（评论标记使用 `--color-comment*`）。

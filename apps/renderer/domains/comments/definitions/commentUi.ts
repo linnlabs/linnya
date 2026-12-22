@@ -1,3 +1,4 @@
+import type { InjectionKey, Ref } from 'vue';
 import type { DocumentCommentAuthor, DocumentCommentFailureCode, DocumentCommentThread } from '@app/schemas';
 import type { DocumentCommentActionResult } from './documentCommentsController';
 
@@ -8,6 +9,15 @@ import type { DocumentCommentActionResult } from './documentCommentsController';
 export type CommentAuthorNameResolver = (
   author: Exclude<DocumentCommentAuthor, { kind: 'user' }>,
 ) => string | null | undefined;
+
+/** 名字要读 Agent 注册表，由 Host 在文档窗格上提供；内容旁的卡片和右侧列表用同一份。 */
+export const COMMENT_AUTHOR_NAME_KEY: InjectionKey<Readonly<Ref<CommentAuthorNameResolver>>> = Symbol('comments:author-name');
+
+/**
+ * 内容旁边怎么显示评论：展开成卡片、只留图标（点开才看）、全部隐藏（只在列表里看）。
+ * 放不下卡片时仍按“只留图标”显示，不改用户的选择。
+ */
+export type CommentDisplayMode = 'cards' | 'icons' | 'hidden';
 
 /** 评论列表的页签：未解决 / 已解决。 */
 export type CommentListTab = 'unresolved' | 'resolved';
