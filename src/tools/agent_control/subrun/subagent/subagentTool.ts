@@ -40,7 +40,8 @@ function buildCallableAgentLines(context?: Pick<LinnyaToolSchemaContext, 'callab
   const callable = listCallableAgents(context);
   if (callable.length === 0) return '';
   return [
-    'Agents the user created. To call one, set agent_name instead of subagent_type. Each follows its own instructions and skills:',
+    // 不写后两句时，调用方会照通用交接要求另外规定做法和格式，盖过用户给那个 Agent 写的提示词。
+    'Agents the user created. To call one, set agent_name instead of subagent_type. When the user names one or writes @name, call it rather than doing the task yourself. Each already has its own instructions, skills and answer format: hand over the material and what the user asked for, and do not add how to do it or how to format the answer unless the user said so:',
     ...callable.map(agent => `- **${agent.name}**: ${agent.description}`),
   ].join('\n');
 }

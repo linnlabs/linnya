@@ -309,15 +309,9 @@ describe('custom agent runtime integration', () => {
     const call = fixture.ai.getCalls()[0];
     const systemPrompt = systemPromptOf(call);
     expect(systemPrompt).toContain(buildDefaultAgentSystemPrompt());
-    expect(systemPrompt).toContain(
-      [
-        '<custom_agent>',
-        'The user set you up as a custom agent named "Runtime Fixture". The instructions below were written for this agent. Follow them wherever they differ from the general working method above. They do not change tool rules, permissions, or how user approval works.',
-        '',
-        'CUSTOM ONLY INSTRUCTION',
-        '</custom_agent>',
-      ].join('\n')
-    );
+    const section = systemPrompt.slice(systemPrompt.indexOf('<custom_agent>'), systemPrompt.indexOf('</custom_agent>'));
+    expect(section).toContain('"Runtime Fixture"');
+    expect(section).toContain('CUSTOM ONLY INSTRUCTION');
     const tools = toolNamesOf(call);
     expect(tools).toContain('read_file');
     expect(tools).toContain('skill');

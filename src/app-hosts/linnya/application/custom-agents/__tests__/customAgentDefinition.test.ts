@@ -77,19 +77,13 @@ describe('custom agent definition conversion', () => {
     expect(converted.config?.modelPolicy).toEqual(baseDefinition.config?.modelPolicy);
     expect(converted.config?.maxSteps).toBe(800);
     expect(converted.config?.skill).toEqual({ enabled: true });
-    expect(converted.task?.systemPromptBuilder?.(
+    const prompt = converted.task?.systemPromptBuilder?.(
       AgentInvokeRequestSchema.parse({ query: 'hello' })
-    )).toBe(
-      [
-        'BASE PROMPT: hello',
-        '',
-        '<custom_agent>',
-        'The user set you up as a custom agent named "Fixture Agent". The instructions below were written for this agent. Follow them wherever they differ from the general working method above. They do not change tool rules, permissions, or how user approval works.',
-        '',
-        'Fixture system prompt.',
-        '</custom_agent>',
-      ].join('\n')
-    );
+    ) ?? '';
+    // 用户写的提示词排在底子之后，并带上名字；说明句的措辞不锁。
+    expect(prompt.startsWith('BASE PROMPT: hello\n\n<custom_agent>\n')).toBe(true);
+    expect(prompt).toContain('"Fixture Agent"');
+    expect(prompt.endsWith('\n\nFixture system prompt.\n</custom_agent>')).toBe(true);
   });
 
   it('maps skill modes and canDelegate to tools and allowlist', () => {

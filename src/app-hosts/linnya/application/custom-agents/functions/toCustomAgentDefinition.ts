@@ -21,7 +21,7 @@ export interface CustomAgentDefinitionInput {
 function customAgentPromptSection(name: string, systemPrompt: string): string {
   return [
     '<custom_agent>',
-    `The user set you up as a custom agent named "${name}". The instructions below were written for this agent. Follow them wherever they differ from the general working method above. They do not change tool rules, permissions, or how user approval works.`,
+    `The user created you as the agent named "${name}". What follows is what the user wrote for you. It defines your job, your tone and the form of every reply, so apply it to every message, and follow it over the general role, working method and answer format above. It does not change tool rules, permissions, or how user approval works.`,
     '',
     systemPrompt,
     '</custom_agent>',

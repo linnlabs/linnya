@@ -286,10 +286,8 @@ describe('SubagentTool contract', () => {
     }];
     const tool = new SubagentTool();
     const description = tool.getDescriptionForContext({ callableAgents });
-    expect(description).toContain(
-      '\n\nAgents the user created. To call one, set agent_name instead of subagent_type. Each follows its own instructions and skills:\n' +
-      '- **Researcher**: Reads papers and summarizes them.\n\nImportant:'
-    );
+    expect(description).toContain('agent_name');
+    expect(description).toContain('\n- **Researcher**: Reads papers and summarizes them.\n\nImportant:');
     expect(tool.getParametersForContext({ callableAgents }).properties?.agent_name).toMatchObject({
       type: 'string',
       enum: ['Researcher'],
