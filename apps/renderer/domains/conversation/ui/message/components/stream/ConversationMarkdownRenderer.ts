@@ -55,7 +55,13 @@ import { createConversationMarkdown } from './createConversationMarkdown'
 import { parseMarkdownWithBlockFallback } from './parseMarkdownWithBlockFallback'
 import ConversationResourceLinkNode from '../../../../features/resource-link/ui/ConversationResourceLinkNode.vue'
 import { isMarkdownFileLocatorCandidate } from '../../../../features/resource-link/functions/normalizeMarkdownFileLocatorHref'
-import { projectMarkdownImage, readMarkdownImageNode, readMarkdownImageText } from '../../../../functions/projectMarkdownImage'
+import ConversationFileImageNode from '../../../../features/resource-link/ui/ConversationFileImageNode.vue'
+import {
+  findStandaloneLineImages,
+  projectMarkdownImage,
+  readMarkdownImageNode,
+  readMarkdownImageText,
+} from '../../../../functions/projectMarkdownImage'
 import { CONVERSATION_RENDER_SCHEDULING_PORT_KEY } from '../../../../definitions/conversationRenderScheduling'
 
 type RecordLike = Record<string, unknown>
@@ -283,8 +289,11 @@ function renderNode(
       }
       return parts
     }
-    case 'paragraph':
-      return h('p', { class: 'md-paragraph' }, getChildren((node as RecordLike).children).map(child => renderNode(child, ctx)))
+    case 'paragraph': {
+      const children = getChildren((node as RecordLike).children)
+      const paragraphContext = { ...ctx, standaloneImages: findStandaloneLineImages(children) }
+      return h('p', { class: 'md-paragraph' }, children.map(child => renderNode(child, paragraphContext)))
+    }
     case 'heading': {
       const level = hasNumberProp(node, 'level') ? Number((node as RecordLike).level) : 1
       return h(`h${Math.min(6, Math.max(1, level))}`, { class: 'md-heading' }, getChildren((node as RecordLike).children).map(child => renderNode(child, ctx)))
@@ -377,6 +386,16 @@ function renderNode(
       const image = projectMarkdownImage({ ...readMarkdownImageNode(node), insideLink: ctx.insideLink === true })
       if (image.kind === 'pending') return null
       if (image.kind === 'text') return image.text
+      if (image.kind === 'conversation-image') {
+        return h(ConversationFileImageNode, {
+          key: image.href,
+          href: image.href,
+          locator: image.locator,
+          authoredTitle: image.title,
+          alt: image.alt,
+          placement: ctx.standaloneImages?.has(node) ? 'line' : 'inline',
+        })
+      }
       if (image.kind === 'file-link') {
         return h(ConversationResourceLinkNode, {
           key: image.href,

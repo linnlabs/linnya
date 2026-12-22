@@ -37,6 +37,19 @@ function isSupportedOperation(value: string): value is (typeof supportedOperatio
   return supportedOperations.some(operation => operation === value);
 }
 
+/**
+ * 需要按业务归属核对的图片由 App Server 读取：数据库和对话目录准入都只属于它，
+ * Main 只把解码后的内容转给固定端点，不解析、不当路径用，也不能初始化第二个数据库 owner。
+ */
+const backendImageEndpoints = {
+  'asset-image': (assetId: string) => `/api/v1/markdown/assets/images/${encodeURIComponent(assetId)}/content`,
+  'conversation-image': (request: string) => `/api/v1/conversation/file-images/content?request=${encodeURIComponent(request)}`,
+} as const;
+
+function isBackendImageOperation(value: string): value is keyof typeof backendImageEndpoints {
+  return value === 'asset-image' || value === 'conversation-image';
+}
+
 function buildFileFetchOptions(request: Pick<Request, 'headers'>): { headers?: Headers } {
   const rangeHeader = request.headers.get('range');
   if (!rangeHeader) {
@@ -70,17 +83,17 @@ export async function handleMediaProtocolRequest(request: Pick<Request, 'url' | 
   }
 
   const [operation, encodedPath] = pathSegments;
-  if (operation === 'asset-image') {
-    const assetId = decodeBase64Url(encodedPath);
-    if (!assetId) return textResponse('bad request', 400);
+  if (isBackendImageOperation(operation)) {
+    const reference = decodeBase64Url(encodedPath);
+    if (!reference) return textResponse('bad request', 400);
     try {
-      // 数据库与资产归属只属于 App Server。Main 只转发固定端点，不能初始化第二个数据库 owner。
-      return await net.fetch(`http://127.0.0.1:${backend.apiPort}/api/v1/markdown/assets/images/${encodeURIComponent(assetId)}/content`, {
+      return await net.fetch(`http://127.0.0.1:${backend.apiPort}${backendImageEndpoints[operation](reference)}`, {
         headers: { 'x-api-token': backend.rendererSessionToken },
         redirect: 'error',
       });
     } catch (error) {
-      logger.error('文档图片后端请求失败', { assetId, errorName: error instanceof Error ? error.name : typeof error });
+      // 不记引用内容：对话图片的引用里有用户的文件名。
+      logger.error('图片后端请求失败', { operation, errorName: error instanceof Error ? error.name : typeof error });
       return textResponse('image backend unavailable', 502);
     }
   }

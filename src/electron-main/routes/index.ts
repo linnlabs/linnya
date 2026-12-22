@@ -134,6 +134,7 @@ import {
   type ForegroundAgentRunActivityPort,
 } from '../../app-hosts/linnya/adapters/flow/interactive-run/orchestration/foregroundAgentRunActivity';
 import { createConversationFlowRouter } from '../../app-hosts/linnya/adapters/flow/flow.router';
+import { createConversationFileImageRouter } from './conversationFileImageRouter';
 import { createConversationImageAttachmentRouter } from './conversationImageAttachmentRouter';
 import { createWorkspaceImagePreviewRouter } from './workspaceImagePreviewRouter';
 import {
@@ -147,6 +148,7 @@ import {
 } from '../../app-hosts/linnya/adapters/tools/defaultPorts';
 import {
   createConversationFileLinkRuntime,
+  type ConversationFileLinkRuntimePort,
   registerConversationFileLinkRuntime,
 } from '../../app-hosts/linnya/application/file-link';
 
@@ -593,6 +595,7 @@ export async function configureRoutes(
   let imageIngress: ConversationImageIngressPort | null = null;
   let imagePreview: WorkspaceImagePreviewPort | null = null;
   let documentImagePreview: WorkspaceImagePreviewPort | null = null;
+  let fileLinkRuntime: ConversationFileLinkRuntimePort | null = null;
   let commandProductionScope: CommandProductionScope | null = null;
   let sandboxProductionScope: SandboxProductionScope | null = null;
   let storageSpaceUseCase: StorageSpaceUseCasePort | null = null;
@@ -759,14 +762,15 @@ export async function configureRoutes(
       storageRoot: appDataRoot,
       artifactsRoot: getConversationArtifactsV1Path(),
     });
-    registerConversationFileLinkRuntime(
-      createConversationFileLinkRuntime({
-        db,
-        conversationWorkDirectoryAdmission: conversationLifecycle.workDirectoryAdmission,
-      })
-    );
     const physicalFileReader =
       dependencies.agentToolEnvironment?.physicalFileReader ?? createNodePhysicalFileReader();
+    fileLinkRuntime = createConversationFileLinkRuntime({
+      db,
+      conversationWorkDirectoryAdmission: conversationLifecycle.workDirectoryAdmission,
+      physicalFileReader,
+      maxImagePixels: LINNYA_FLOW_IMAGE_INGRESS_POLICY.maxImagePixels,
+    });
+    registerConversationFileLinkRuntime(fileLinkRuntime);
     registerAvailableConversationImageAdmission(
       createAvailableConversationImageAdmission({
         db,
@@ -1106,6 +1110,7 @@ export async function configureRoutes(
     imageIngress &&
     imagePreview &&
     documentImagePreview &&
+    fileLinkRuntime &&
     commandProductionScope &&
     sandboxProductionScope &&
     storageSpaceUseCase &&
@@ -1124,6 +1129,7 @@ export async function configureRoutes(
           maxImageBytes: LINNYA_FLOW_IMAGE_INGRESS_POLICY.maxImageBytes,
         }),
         conversationImagePreview: createWorkspaceImagePreviewRouter({ imagePreview }),
+        conversationFileImages: createConversationFileImageRouter(fileLinkRuntime),
         workspaceImagePreview: createWorkspaceImagePreviewRouter({ imagePreview }),
         documentImagePreview: createWorkspaceImagePreviewRouter({ imagePreview: documentImagePreview }),
         clientNotices: createConversationClientNoticeRouter(createSqliteClientNoticeAdmission({
@@ -1148,6 +1154,7 @@ export async function configureRoutes(
 
     app.use('/api/v1/conversation', preparedRoutes.attachments);
     app.use('/api/v1/conversation', preparedRoutes.conversationImagePreview);
+    app.use('/api/v1/conversation', preparedRoutes.conversationFileImages);
     app.use('/api/v1/workspace', preparedRoutes.workspaceImagePreview);
     app.use('/api/v1/markdown', preparedRoutes.documentImagePreview);
     app.use('/api/v1/conversation', preparedRoutes.clientNotices);
@@ -1255,6 +1262,7 @@ export function getRouteSummary(
         'POST /api/v1/conversation/attachments/images',
         'DELETE /api/v1/conversation/attachments/images/:draftId',
         'GET /api/v1/conversation/assets/images/:assetId/content',
+        'GET /api/v1/conversation/file-images/content',
         'GET /api/v1/workspace/assets/images/:assetId/content',
         'GET /api/v1/markdown/assets/images/:assetId/content',
         'GET /api/v1/storage-space/overview',

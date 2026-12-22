@@ -14,6 +14,11 @@ import {
   type TableNode,
 } from 'stream-markdown-parser';
 import { readMarkdownImageText } from '../../../functions/projectMarkdownImage';
+import { readConversationFileImageFactsVersion } from '../../../features/resource-link/store/conversationFileImageFacts';
+import {
+  createAnswerImageEstimator,
+  type AnswerImageEstimator,
+} from './answerImageEstimation';
 import { createConversationMarkdown } from '../../message/components/stream/createConversationMarkdown';
 import { parseMarkdownWithBlockFallback } from '../../message/components/stream/parseMarkdownWithBlockFallback';
 import type { BaseMessage, ToolCallMessage } from '../../../types';
@@ -63,7 +68,11 @@ interface CachedContentHeight {
   content: string;
   height: number;
   containsTable: boolean;
+  /** 结果用到过图片尺寸时，记下当时的版本；尺寸变了就重算。没有用到时为 null。 */
+  imageFactsVersion: number | null;
 }
+
+type ContentAnalysis = Omit<CachedContentHeight, 'content'>;
 
 interface ContentHeightParts {
   estimated: number;
@@ -121,14 +130,18 @@ function getCachedContentAnalysis(
   message: BaseMessage,
   kind: ContentHeightKind,
   widthPx: number,
-  compute: (content: string) => Pick<CachedContentHeight, 'containsTable' | 'height'>,
+  compute: (content: string) => ContentAnalysis,
 ): CachedContentHeight {
   const content = String(message.content ?? '');
   const key = getContentHeightCacheKey(kind, widthPx);
   const messageCache = contentHeightCache.get(message);
   const cached = messageCache?.get(key);
 
-  if (cached && cached.content === content) {
+  if (
+    cached
+    && cached.content === content
+    && (cached.imageFactsVersion === null || cached.imageFactsVersion === readConversationFileImageFactsVersion())
+  ) {
     return cached;
   }
 
@@ -171,7 +184,8 @@ function getNodeChildren(node: ParsedNode): ParsedNode[] {
   return [];
 }
 
-function extractInlineText(nodes: ParsedNode[]): string {
+/** images 省略时（如链接文字里）图片一律按文字算，与渲染一致。 */
+function extractInlineText(nodes: readonly ParsedNode[], images?: AnswerImageEstimator): string {
   return nodes.map((node) => {
     switch (node.type) {
       case 'text':
@@ -191,7 +205,7 @@ function extractInlineText(nodes: ParsedNode[]): string {
       case 'list_item':
       case 'table_cell':
       case 'heading':
-        return extractInlineText(getNodeChildren(node));
+        return extractInlineText(getNodeChildren(node), images);
       case 'inline_code':
         return node.code;
       case 'math_inline':
@@ -200,7 +214,7 @@ function extractInlineText(nodes: ParsedNode[]): string {
       case 'hardbreak':
         return '\n';
       case 'image':
-        return readMarkdownImageText(node);
+        return images?.isDisplayed(node) ? '' : readMarkdownImageText(node);
       case 'reference':
         return `[${(node as ReferenceNode).id}]`;
       case 'emoji':
@@ -211,23 +225,41 @@ function extractInlineText(nodes: ParsedNode[]): string {
   }).join('');
 }
 
-function estimateHeadingHeight(node: HeadingNode, widthPx: number): number {
+/** 一段行内内容的高度：文字按原来的方式测，显示出来的图片按与渲染相同的几何另加。 */
+function estimateInlineHeight(
+  children: readonly ParsedNode[],
+  widthPx: number,
+  style: TextStyleSpec,
+  images: AnswerImageEstimator,
+): number {
+  // 首尾换行来自紧挨着的独占行图片，不是空行。
+  const text = extractInlineText(children, images).replace(/^\n|\n$/gu, '');
+  const textHeight = text.trim() ? measureTextBlockHeight(text, widthPx, style) : 0;
+  return textHeight + images.measureInlineExtra(children, widthPx, textHeight > 0 ? style.lineHeightPx : 0);
+}
+
+function estimateParagraphHeight(node: ParagraphNode, widthPx: number, images: AnswerImageEstimator): number {
+  return images.splitParagraph(node.children, widthPx).reduce((sum, segment) => sum + (
+    segment.kind === 'image'
+      ? segment.heightPx
+      : estimateInlineHeight(segment.nodes, widthPx, READING_STYLE, images)
+  ), readingEm(0.5));
+}
+
+function estimateHeadingHeight(node: HeadingNode, widthPx: number, images: AnswerImageEstimator): number {
   const fontSizePx = readingHeadingFontSizePx(node.level);
   const lineHeightPx = Math.round(fontSizePx * READING_HEADING_LINE_HEIGHT_RATIO);
   // 标题上 1.1em、下 0.4em（与相邻段落 0.5em 折叠，取较大者）。
   const marginPx = readingEm(1.1, fontSizePx) + Math.max(readingEm(0.4, fontSizePx), readingEm(0.5));
-  return measureTextBlockHeight(extractInlineText(node.children), widthPx, {
-    fontSizePx,
-    lineHeightPx,
-  }) + marginPx;
+  return estimateInlineHeight(node.children, widthPx, { fontSizePx, lineHeightPx }, images) + marginPx;
 }
 
-function estimateListItemHeight(node: ListItemNode, widthPx: number): number {
-  return estimateNodeCollectionHeight(node.children, Math.max(widthPx - readingEm(1.4), MIN_CONTENT_WIDTH_PX)) + readingEm(0.2);
+function estimateListItemHeight(node: ListItemNode, widthPx: number, images: AnswerImageEstimator): number {
+  return estimateNodeCollectionHeight(node.children, Math.max(widthPx - readingEm(1.4), MIN_CONTENT_WIDTH_PX), images) + readingEm(0.2);
 }
 
-function estimateListHeight(node: ListNode, widthPx: number): number {
-  return node.items.reduce((sum, item) => sum + estimateListItemHeight(item, widthPx), 0) + readingEm(0.5);
+function estimateListHeight(node: ListNode, widthPx: number, images: AnswerImageEstimator): number {
+  return node.items.reduce((sum, item) => sum + estimateListItemHeight(item, widthPx, images), 0) + readingEm(0.5);
 }
 
 function estimateCodeBlockHeight(node: CodeBlockNode, widthPx: number): number {
@@ -240,7 +272,7 @@ function estimateCodeBlockHeight(node: CodeBlockNode, widthPx: number): number {
   return Math.max(lines * 20, bodyHeight) + 28;
 }
 
-function estimateTableHeight(node: TableNode, widthPx: number): number {
+function estimateTableHeight(node: TableNode, widthPx: number, images: AnswerImageEstimator): number {
   const columnCount = Math.max(node.header.cells.length, 1);
   const innerWidth = Math.max(widthPx - 16, MIN_CONTENT_WIDTH_PX);
   const columnWidth = Math.max(innerWidth / columnCount, 80);
@@ -252,11 +284,11 @@ function estimateTableHeight(node: TableNode, widthPx: number): number {
   const cellChromePx = 14;
   const headerHeight = node.header.cells.reduce((max, cell) => Math.max(
     max,
-    measureTextBlockHeight(extractInlineText(cell.children), columnWidth, tableCellStyle),
+    estimateInlineHeight(cell.children, columnWidth, tableCellStyle, images),
   ), 0) + cellChromePx;
   const rowHeights = node.rows.map((row) => row.cells.reduce((max, cell) => Math.max(
     max,
-    measureTextBlockHeight(extractInlineText(cell.children), columnWidth, tableCellStyle),
+    estimateInlineHeight(cell.children, columnWidth, tableCellStyle, images),
   ), 0) + cellChromePx);
   return headerHeight + rowHeights.reduce((sum, height) => sum + height, 0) + readingEm(1);
 }
@@ -265,25 +297,20 @@ function estimateParagraphLikeHeight(text: string, widthPx: number, style: TextS
   return measureTextBlockHeight(text, widthPx, style) + gapPx;
 }
 
-function estimateNodeHeight(node: ParsedNode, widthPx: number): number {
+function estimateNodeHeight(node: ParsedNode, widthPx: number, images: AnswerImageEstimator): number {
   switch (node.type) {
     case 'heading':
-      return estimateHeadingHeight(node as HeadingNode, widthPx);
+      return estimateHeadingHeight(node as HeadingNode, widthPx, images);
     case 'paragraph':
-      return estimateParagraphLikeHeight(
-        extractInlineText((node as ParagraphNode).children),
-        widthPx,
-        READING_STYLE,
-        readingEm(0.5),
-      );
+      return estimateParagraphHeight(node as ParagraphNode, widthPx, images);
     case 'list':
-      return estimateListHeight(node as ListNode, widthPx);
+      return estimateListHeight(node as ListNode, widthPx, images);
     case 'code_block':
       return estimateCodeBlockHeight(node as CodeBlockNode, widthPx);
     case 'table':
-      return estimateTableHeight(node as TableNode, widthPx);
+      return estimateTableHeight(node as TableNode, widthPx, images);
     case 'blockquote':
-      return estimateNodeCollectionHeight(getNodeChildren(node), Math.max(widthPx - readingEm(1.4), MIN_CONTENT_WIDTH_PX)) + readingEm(0.8);
+      return estimateNodeCollectionHeight(getNodeChildren(node), Math.max(widthPx - readingEm(1.4), MIN_CONTENT_WIDTH_PX), images) + readingEm(0.8);
     case 'math_block':
       return estimateParagraphLikeHeight(String((node as { content?: unknown }).content ?? ''), widthPx, {
         fontSizePx: 16,
@@ -292,7 +319,7 @@ function estimateNodeHeight(node: ParsedNode, widthPx: number): number {
     case 'thematic_break':
       return 18;
     case 'image':
-      return estimateParagraphLikeHeight(extractInlineText([node]), widthPx, READING_STYLE, 0);
+      return estimateInlineHeight([node], widthPx, READING_STYLE, images);
     case 'html_block':
       return estimateParagraphLikeHeight(String((node as { content?: unknown }).content ?? ''), widthPx, READING_STYLE, readingEm(0.5));
     case 'definition_list':
@@ -304,7 +331,7 @@ function estimateNodeHeight(node: ParsedNode, widthPx: number): number {
     default: {
       const children = getNodeChildren(node);
       if (children.length > 0) {
-        return estimateNodeCollectionHeight(children, widthPx);
+        return estimateNodeCollectionHeight(children, widthPx, images);
       }
       const rawContent = (node as { content?: unknown }).content;
       if (typeof rawContent === 'string') {
@@ -315,13 +342,13 @@ function estimateNodeHeight(node: ParsedNode, widthPx: number): number {
   }
 }
 
-function estimateNodeCollectionHeight(nodes: ParsedNode[], widthPx: number): number {
-  return nodes.reduce((sum, node) => sum + estimateNodeHeight(node, widthPx), 0);
+function estimateNodeCollectionHeight(nodes: ParsedNode[], widthPx: number, images: AnswerImageEstimator): number {
+  return nodes.reduce((sum, node) => sum + estimateNodeHeight(node, widthPx, images), 0);
 }
 
-function estimateMarkdownContent(content: string, widthPx: number): Pick<CachedContentHeight, 'containsTable' | 'height'> {
+function estimateMarkdownContent(content: string, widthPx: number, conversationId: string | undefined): ContentAnalysis {
   if (content.trim().length === 0) {
-    return { height: 0, containsTable: false };
+    return { height: 0, containsTable: false, imageFactsVersion: null };
   }
   // 估高对应写完后的显示：不能按流式规则把 `a<b` 之后的内容或文末半成品标记当作未写完而裁掉。
   // 解析出错时与渲染器一样按块退回原文估高；错误日志由渲染器记录，这里不重复记。
@@ -330,15 +357,17 @@ function estimateMarkdownContent(content: string, widthPx: number): Pick<CachedC
     block => parseMarkdownToStructure(block, markdown, { final: true }),
     () => {},
   );
+  const images = createAnswerImageEstimator(conversationId);
   return {
-    height: estimateNodeCollectionHeight(nodes, widthPx),
+    height: estimateNodeCollectionHeight(nodes, widthPx, images),
     containsTable: nodes.some(node => node.type === 'table'),
+    imageFactsVersion: images.hasReadFacts() ? readConversationFileImageFactsVersion() : null,
   };
 }
 
-function estimatePlainUserInputContent(content: string, widthPx: number): Pick<CachedContentHeight, 'containsTable' | 'height'> {
+function estimatePlainUserInputContent(content: string, widthPx: number): ContentAnalysis {
   if (content.trim().length === 0) {
-    return { height: 0, containsTable: false };
+    return { height: 0, containsTable: false, imageFactsVersion: null };
   }
 
   /**
@@ -350,6 +379,7 @@ function estimatePlainUserInputContent(content: string, widthPx: number): Pick<C
   return {
     height: measureTextBlockHeight(content, widthPx, READING_STYLE),
     containsTable: false,
+    imageFactsVersion: null,
   };
 }
 
@@ -450,6 +480,7 @@ function estimateMessageContentHeightParts(
   message: BaseMessage,
   widthPx: number,
   registry: EstimationRegistry,
+  conversationId: string | undefined,
 ): ContentHeightParts {
   const textWidth = Math.max(widthPx - registry.message.horizontalPaddingPx, MIN_CONTENT_WIDTH_PX);
   switch (message.type) {
@@ -472,7 +503,7 @@ function estimateMessageContentHeightParts(
         message,
         'markdown',
         textWidth,
-        (content) => estimateMarkdownContent(content, textWidth),
+        (content) => estimateMarkdownContent(content, textWidth, conversationId),
       );
       return contentEstimated(analysis.height, analysis.containsTable);
     }
@@ -483,8 +514,10 @@ export function estimateConversationMessageLayout(
   message: BaseMessage,
   registry: EstimationRegistry,
   widthPx?: number,
+  /** 消息所属对话；同名图片在不同对话里是不同文件，已知尺寸按它区分。 */
+  conversationId?: string,
 ): ConversationMessageLayoutEstimate {
-  const components = estimateConversationMessageHeightComponents(message, registry, widthPx);
+  const components = estimateConversationMessageHeightComponents(message, registry, widthPx, conversationId);
   return {
     estimatedHeight: components.estimatedHeight + components.deterministicHeight,
     containsTable: components.containsTable,
@@ -495,6 +528,7 @@ function estimateConversationMessageHeightComponents(
   message: BaseMessage,
   registry: EstimationRegistry,
   widthPx?: number,
+  conversationId?: string,
 ): MessageHeightComponents {
   if (message.type === 'thought' && message.metadata.is_complete) {
     // 完成态 Thought 首次挂载必然折叠且正文不进入 DOM。这里必须与展示状态一致，
@@ -507,7 +541,7 @@ function estimateConversationMessageHeightComponents(
   }
 
   const resolvedWidth = normalizeWidth(widthPx);
-  const content = estimateMessageContentHeightParts(message, resolvedWidth, registry);
+  const content = estimateMessageContentHeightParts(message, resolvedWidth, registry, conversationId);
   return {
     estimatedHeight: clamp(
       registry.message.base

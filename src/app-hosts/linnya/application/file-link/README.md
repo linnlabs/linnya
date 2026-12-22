@@ -1,6 +1,6 @@
 # Conversation File Link Use Case
 
-该 app-host use case 拥有回答中文件 locator 的 metadata resolve 与物理文件 reveal 编排。共享 wire 合同位于
+该 app-host use case 拥有回答中文件 locator 的 metadata resolve、对话图片读取与物理文件 reveal 编排。共享 wire 合同位于
 `packages/schemas/src/conversation/file-link.ts`，文件地址格式继续由 `packages/schemas/src/file-locator.ts` 拥有。
 
 Workspace resolve 先按 `conversation_id` 读取持久化的 `project_id`，再在该项目 VFS 中精确解析 path；它不
@@ -11,6 +11,17 @@ Conversation/Host resolve 与 reveal 复用 `file-read` 的普通文件检查。
 work-directory admission 回调内完成 symlink 与 realpath containment 校验；Host 文件遵循操作系统 symlink
 语义，但最终目标仍必须是普通文件。绝对路径只在 backend 内流转，reveal 时 admission 必须覆盖
 `shell.showItemInFolder` 调用，避免目录清理与迟到 shell 操作竞态。
+
+## 对话图片
+
+resolve 命中对话目录里的图片时，`image` 顺带返回显示尺寸和文件版本，供回答预留位置。它只读文件头
+（[`inspectImageFileHeader`](../../../../shared/media/image-inspection/functions/inspectImageFileHeader.ts)），
+主体损坏的图片在这里仍算能显示。格式不支持、文件头损坏或超出产品统一的字节与像素上限时为 `null`。
+
+`readImage` 是像素的唯一出口：主进程的媒体协议把 `media://load/conversation-image/` 转到
+`GET /api/v1/conversation/file-images/content`（[路由](../../../../electron-main/routes/conversationFileImageRouter.ts)），
+每次读取都按请求里的对话重新做目录准入，再完整解码核对。越权、不存在、不是图片、超限和损坏对外是同一个 404，
+不返回也不记录文件名、路径和原因。
 
 该 use case 不启动默认应用，不接纳 Workspace folder/system view，也不提供从 `linnya://`、inode、
 documentId 或裸路径到 locator 的兼容转换。

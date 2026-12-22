@@ -237,6 +237,7 @@ const scheduleOverlayScrollUpdateIfNeeded = (): void => {
 
 const { visualRows } = useAppendOnlyConversationVisualRows({
   messages,
+  conversationId: props.conversationId,
   resetKey,
   widthPx: committedContentWidthPx,
   estimationRegistry,

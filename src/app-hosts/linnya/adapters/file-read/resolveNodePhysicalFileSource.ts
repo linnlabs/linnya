@@ -106,6 +106,7 @@ export async function inspectNodePhysicalRegularFile(input: {
   readonly resolvedPath: string;
   readonly fileName: string;
   readonly byteLength: number;
+  readonly modifiedAtMs: number;
 }> {
   const resolvedPath = await resolveNodePhysicalFileSource(input);
   try {
@@ -120,6 +121,7 @@ export async function inspectNodePhysicalRegularFile(input: {
       resolvedPath,
       fileName: path.basename(input.absolutePath),
       byteLength: stat.size,
+      modifiedAtMs: stat.mtimeMs,
     };
   } catch (error: unknown) {
     if (error instanceof PhysicalFileReadError) throw error;
