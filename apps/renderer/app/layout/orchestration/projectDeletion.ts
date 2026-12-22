@@ -1,4 +1,5 @@
 import { useNavigationScope } from '@/app/navigation';
+import { refreshCustomAgents } from '@/domains/custom-agents';
 import { useDocumentTabsStore } from '@/app/document-tabs';
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store/WorkspaceProjectsStore';
 import { useWorkspaceTree } from '@/domains/workspace/tree';
@@ -57,7 +58,8 @@ export async function handleProjectDeleted(projectId: string): Promise<void> {
     const closing = document?.projectId === projectId ? deactivateIfActiveDocument(document.id) : undefined;
     await Promise.all([closing, leaveDeletedProject(projectId)]);
   }
-  await refreshProjectCatalog();
+  // 删除项目时数据库会一并去掉 Agent 上的项目标签，Agent 列表要重读，@ 列表和管理页才会改到“所有项目”。
+  await Promise.all([refreshProjectCatalog(), refreshCustomAgents()]);
   const projects = useWorkspaceProjectsStore();
   if (projects.activeProjectId === projectId) projects.clearActiveProject();
   const tree = useWorkspaceTree();

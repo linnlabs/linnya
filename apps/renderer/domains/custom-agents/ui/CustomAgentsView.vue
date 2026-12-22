@@ -79,6 +79,7 @@
           @duplicate="handleDuplicateFromEditor"
           @request-delete="requestDeleteFromEditor"
           @request-draw-icon="handleRequestDrawIcon"
+          @request-try-chat="handleRequestTryChat"
         />
       </div>
     </div>
@@ -161,6 +162,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'request-draw-icon': [payload: { readonly prompt: string; readonly projectId: string | null }];
+  'request-try-chat': [payload: { readonly agentId: string; readonly projectId: string | null }];
 }>();
 
 const { customAgentMessage } = useCustomAgentLocalization();
@@ -314,6 +316,14 @@ function handleRequestDrawIcon(payload: { readonly prompt: string }): void {
     prompt: payload.prompt,
     projectId: props.entry.projectId,
   });
+}
+
+/** 试聊用的是已保存的版本，有改动先存；没存上就留在编辑页，由保存流程提示原因。 */
+async function handleRequestTryChat(): Promise<void> {
+  const agentId = editor.editingAgentId.value;
+  if (!agentId) return;
+  if (editor.isDirty.value && !await editor.save()) return;
+  emit('request-try-chat', { agentId, projectId: props.entry.projectId });
 }
 
 function retryList(): void {

@@ -263,4 +263,29 @@ describe('useCustomAgentEditorSession', () => {
 
     session.dispose();
   });
+
+  it('保存只在真的存上时返回 true，且此时列表已经是新内容；重名和版本冲突返回 false', async () => {
+    const saveWith = async (update: CustomAgentEditorClientPort['update']) => {
+      const applied: number[] = [];
+      const session = useCustomAgentEditorSession({
+        client: createStubClient({ update }),
+        message,
+        notify: vi.fn(),
+        applyAgent: agent => { applied.push(agent.version); },
+        refreshList: vi.fn(),
+      });
+      await session.openExisting('agent-1');
+      session.updateDraft({ ...session.draft.value!, description: '改了一句' });
+      const saved = await session.save();
+      session.dispose();
+      return { saved, applied };
+    };
+
+    expect(await saveWith(async () => ({ status: 'ok', agent: makeAgent(3) })))
+      .toEqual({ saved: true, applied: [3] });
+    expect(await saveWith(async () => ({ status: 'failed', code: 'name_conflict', name: '审稿' })))
+      .toEqual({ saved: false, applied: [] });
+    expect(await saveWith(async () => ({ status: 'failed', code: 'version_conflict', currentVersion: 3 })))
+      .toEqual({ saved: false, applied: [] });
+  });
 });

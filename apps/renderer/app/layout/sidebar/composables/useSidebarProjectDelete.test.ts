@@ -1,4 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { computed } from 'vue';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  registerUserAgentDirectoryPort,
+  type UserAgentDirectoryPort,
+} from '@/domains/conversation/features/user-agents';
 import type { Project } from '@/domains/workspace/definitions/project';
 import { useSidebarProjectDelete } from './useSidebarProjectDelete';
 
@@ -6,6 +11,28 @@ import { useSidebarProjectDelete } from './useSidebarProjectDelete';
 vi.mock('@/domains/workspace/ui/sidebar', () =>
   import('@/domains/workspace/ui/sidebar/functions/projectMenuModel')
 );
+
+afterEach(() => {
+  registerUserAgentDirectoryPort(null);
+});
+
+function registerAgents(projectIds: readonly (readonly string[])[]): void {
+  const directory: UserAgentDirectoryPort = {
+    agents: computed(() => projectIds.map((ids, index) => ({
+      agentId: `custom:agent-${index}`,
+      name: `Agent ${index}`,
+      description: '',
+      icon: { kind: 'text', text: 'A' },
+      color: 'blue',
+      projectIds: ids,
+      model: { kind: 'inherit' },
+    }))),
+    ready: computed(() => true),
+    projects: computed(() => []),
+    resolveDeletedAgentName: async () => null,
+  };
+  registerUserAgentDirectoryPort(directory);
+}
 
 describe('前端项目删除确认流程', () => {
   it('默认项目不可发起删除，普通项目取消无副作用，确认后才调用删除入口', async () => {
@@ -39,5 +66,30 @@ describe('前端项目删除确认流程', () => {
     await deletion.handleConfirmDeleteProject();
     expect(deleteProject).toHaveBeenCalledExactlyOnceWith(ordinary.id);
     expect(deletion.showDeleteProjectDialog.value).toBe(false);
+  });
+
+  it('只有仅属于待删项目的 Agent 才在说明后追加提醒，数量按当前名录计算', async () => {
+    const ordinary: Project = {
+      id: 'ordinary', name: 'Research', description: null, icon: null,
+      systemRole: null, canDelete: true, createdAt: 1, updatedAt: 1,
+    };
+    const deletion = useSidebarProjectDelete({
+      getProjects: () => [ordinary],
+      deleteProject: vi.fn(async () => undefined),
+      workspaceMessage: (key, params) => {
+        if (key === 'workspace.sidebar.project.delete.messageWithName') return `删除 ${params?.projectName}。`;
+        if (key === 'workspace.sidebar.project.delete.agentsOnlyInProject') return `有 ${params?.count} 个只用于这里。`;
+        return key;
+      },
+    });
+
+    registerAgents([['other']]);
+    await deletion.handleDeleteProject(ordinary.id);
+    expect(deletion.deleteDialogMessage.value).toBe('删除 Research。');
+
+    deletion.handleCancelDeleteProject();
+    registerAgents([['ordinary'], ['ordinary', 'other'], []]);
+    await deletion.handleDeleteProject(ordinary.id);
+    expect(deletion.deleteDialogMessage.value).toBe('删除 Research。有 1 个只用于这里。');
   });
 });

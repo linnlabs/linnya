@@ -219,8 +219,9 @@ export function useCustomAgentEditorSession(deps: CustomAgentEditorSessionDeps) 
     deps.notify(text, 'error');
   }
 
-  async function save(): Promise<void> {
-    if (!draft.value || saving.value) return;
+  /** 返回这次是否真的存上了；遇到冲突、校验不过或已删除都留给对应的提示处理，返回 false。 */
+  async function save(): Promise<boolean> {
+    if (!draft.value || saving.value) return false;
     let request: SaveCustomAgentRequest;
     if (mode.value === 'create') {
       request = {
@@ -235,7 +236,7 @@ export function useCustomAgentEditorSession(deps: CustomAgentEditorSessionDeps) 
         definition: draftToDefinition(draft.value),
       };
     } else {
-      return;
+      return false;
     }
 
     saving.value = true;
@@ -246,24 +247,26 @@ export function useCustomAgentEditorSession(deps: CustomAgentEditorSessionDeps) 
       if (outcome.status === 'saved') {
         applySavedResult(outcome.agent, outcome.detail);
         void deps.refreshList();
-        return;
+        return true;
       }
       if (outcome.status === 'version_conflict') {
         if (editingAgentId.value) {
           conflictState.value = { agentId: editingAgentId.value, currentVersion: outcome.currentVersion };
         }
-        return;
+        return false;
       }
       if (outcome.status === 'deleted') {
         deps.notify(deps.message('customAgents.error.deleted'), 'info');
         returnToListImmediately();
         void deps.refreshList();
-        return;
+        return false;
       }
       handleSaveFailure(outcome.failure);
+      return false;
     } catch (error: unknown) {
       console.warn('[custom-agents] 保存 Agent 失败', error);
       deps.notify(deps.message('customAgents.error.actionFailed'), 'error');
+      return false;
     } finally {
       saving.value = false;
       selfMutating = false;

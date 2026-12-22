@@ -79,6 +79,18 @@
           @select="handleMoreAction"
         />
         <BaseButton
+          v-if="!isNew"
+          variant="secondary"
+          size="lg"
+          type="button"
+          :disabled="saving"
+          data-testid="custom-agent-try-chat"
+          @click="handleTryChat"
+        >
+          <template #icon><ChatIcon /></template>
+          {{ isDirty ? customAgentMessage('customAgents.editor.saveAndTryChat') : customAgentMessage('customAgents.editor.tryChat') }}
+        </BaseButton>
+        <BaseButton
           variant="primary"
           size="lg"
           type="submit"
@@ -174,7 +186,7 @@ import {
   isModalOverlayOpen,
   LinkButton,
 } from '@linnya/renderer-ui';
-import { ChevronIcon } from '@linnya/renderer-ui/icons';
+import { ChatIcon, ChevronIcon } from '@linnya/renderer-ui/icons';
 import { EntityAvatar, EntityIconPicker } from '@/domains/icon-library';
 import { isMacPlatform } from '@/shared/utils/platform';
 import type { CustomAgentDraft, CustomAgentFieldErrors } from '../definitions/customAgentDraft';
@@ -210,6 +222,7 @@ const emit = defineEmits<{
   duplicate: [];
   'request-delete': [];
   'request-draw-icon': [payload: { readonly prompt: string }];
+  'request-try-chat': [];
 }>();
 
 const { customAgentMessage } = useCustomAgentLocalization();
@@ -285,6 +298,14 @@ function handleSave(): void {
   attempted.value = true;
   if (!canSave.value) return;
   emit('save');
+}
+
+function handleTryChat(): void {
+  if (props.isDirty) {
+    attempted.value = true;
+    if (!canSave.value) return;
+  }
+  emit('request-try-chat');
 }
 
 function handleMoreAction(action: CustomAgentMenuAction): void {
