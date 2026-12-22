@@ -6,12 +6,9 @@
       class="turn-work-fold-agents__item"
     >
       <EntityAvatar :icon="item.entry.icon" :color="item.entry.color" :size="16" />
-      <span class="turn-work-fold-agents__name">{{ item.entry.name }}</span>
+      <span>{{ item.entry.name }}</span>
     </span>
-    <span
-      v-if="summary.totalCount > summary.visible.length"
-      class="turn-work-fold-agents__more"
-    >{{ moreLabel }}</span>
+    <span v-if="summary.totalCount > summary.visible.length">{{ moreLabel }}</span>
   </span>
 </template>
 

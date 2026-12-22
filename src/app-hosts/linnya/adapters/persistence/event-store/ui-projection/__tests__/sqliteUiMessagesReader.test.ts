@@ -8,6 +8,7 @@ import {
   createToolOutputEvent,
   RunIdSchema,
   ToolCallIdSchema,
+  type SerializableJsonRecord,
 } from '@linnlabs/linnkit/contracts';
 import {
   conversationMessageIdFromToolIdentity,
@@ -24,6 +25,7 @@ import {
   readTail,
   readTurnIndex,
 } from '../sqliteUiMessagesReader';
+import { writeUiMessageRow } from '../sqliteUiMessageRow';
 import { SqliteSubrunTraceHistoryProjector } from '../../../subrun-trace-history/sqliteSubrunTraceHistoryProjector';
 import { SqliteConversationCitationFactIndex } from '../sqliteCitationFactIndex';
 
@@ -1018,19 +1020,30 @@ describe('收起轮次带回帮忙的用户 Agent', () => {
       .run(JSON.stringify(payload), messageId);
   }
 
+  /** 走真实写入：工具结果会从消息行里拆出去，只留在来源事件上。 */
   function seedTool(
     db: Database.Database,
     conversationId: string,
     messageId: string,
     sortSeq: number,
     toolName: string,
-    data: unknown,
+    data: SerializableJsonRecord,
   ): void {
-    seedMessage(db, conversationId, { messageId, sortSeq, messageType: 'tool_calls' });
-    setPayload(db, messageId, {
-      tool_call_id: `call-${messageId}`, tool_name: toolName, status: 'success', phase: 'complete',
-      data, started_at: sortSeq * 100 - 10, completed_at: sortSeq * 100,
-    });
+    const runId = `run-${conversationId}`;
+    const eventId = `event-${messageId}`;
+    db.prepare("INSERT OR IGNORE INTO runs (id, conversation_id, kind, status, start_ts) VALUES (?, ?, 'interactive', 'completed', 1)")
+      .run(runId, conversationId);
+    db.prepare("INSERT INTO events (id, run_id, type, payload, ts) VALUES (?, ?, 'tool_output', ?, ?)")
+      .run(eventId, runId, JSON.stringify({ tool_call_id: `call-${messageId}`, tool_name: toolName, data }), sortSeq * 100);
+    writeUiMessageRow(db, {
+      messageId, conversationId, runId, turnId: `turn-${messageId}`, role: 'assistant', messageType: 'tool_calls',
+      sortSeq, timestamp: sortSeq * 100, content: null, attachments: null, mergeKey: null, presentation: null,
+      dataEventId: eventId,
+      payload: {
+        tool_call_id: `call-${messageId}`, tool_name: toolName, status: 'success', phase: 'complete',
+        data, started_at: sortSeq * 100 - 10, completed_at: sortSeq * 100,
+      },
+    }, 'insert');
   }
 
   function seedConversationWithAgents(db: Database.Database, conversationId: string): void {

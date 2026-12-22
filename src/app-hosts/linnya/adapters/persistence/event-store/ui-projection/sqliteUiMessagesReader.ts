@@ -580,13 +580,13 @@ function buildWindowResult(
 
 interface SubagentAgentSqlRow {
   sort_seq: number;
-  agent_id: unknown;
-  agent_name: unknown;
+  agent_id: string;
+  agent_name: string;
 }
 
 /**
  * 一次查出这些轮次里真正派出去的用户 Agent，按轮次区间归属并按出现顺序去重。
- * 结果路径与 SubagentResultSchema / projectSingleSubrunPresentation 一致：工具 payload 的 data.agent。
+ * 工具结果不存在消息行里，只在它的来源事件上（写入时由 writeUiMessageRow 拆开），所以要按 data_event_id 去取。
  */
 function readTurnAgents(
   db: Database.Database,
@@ -594,38 +594,30 @@ function readTurnAgents(
   turns: readonly FoldableTurn[],
 ): readonly ConversationUiWindowTurnAgents[] {
   if (turns.length === 0) return [];
-  const rangeSql = turns.map(() => '(sort_seq > ? AND sort_seq < ?)').join(' OR ');
+  const rangeSql = turns.map(() => '(m.sort_seq > ? AND m.sort_seq < ?)').join(' OR ');
   const rows = db.prepare<unknown[], SubagentAgentSqlRow>(`
-    SELECT sort_seq,
-      json_extract(payload_json, '$.data.agent.id') AS agent_id,
-      json_extract(payload_json, '$.data.agent.name') AS agent_name
-    FROM conversation_ui_messages
-    WHERE conversation_id = ? AND ${VISIBLE_ROW_SQL}
-      AND message_type = 'tool_calls'
-      AND json_extract(payload_json, '$.tool_name') = 'subagent'
-      AND json_extract(payload_json, '$.data.agent.id') IS NOT NULL
-      AND json_extract(payload_json, '$.data.agent.name') IS NOT NULL
+    SELECT m.sort_seq,
+      e.payload ->> '$.data.agent.id' AS agent_id,
+      e.payload ->> '$.data.agent.name' AS agent_name
+    FROM conversation_ui_messages m
+    JOIN events e ON e.id = m.data_event_id AND e.run_id = m.run_id AND e.type = 'tool_output'
+    WHERE m.conversation_id = ? AND (m.presentation IS NULL OR m.presentation != 'hidden')
+      AND m.message_type = 'tool_calls'
+      AND m.payload_json ->> '$.tool_name' = 'subagent'
+      AND e.payload ->> '$.data.agent.id' IS NOT NULL
       AND (${rangeSql})
-    ORDER BY sort_seq ASC
+    ORDER BY m.sort_seq ASC
   `).all(
     conversationId,
     ...turns.flatMap(turn => [turn.afterSeq, turn.beforeSeq]),
   );
-  const agentsByTurn = new Map<string, { agent_id: string; name: string }[]>();
-  for (const turn of turns) agentsByTurn.set(turn.userMessageId, []);
-  for (const row of rows) {
-    const turn = turns.find(item => row.sort_seq > item.afterSeq && row.sort_seq < item.beforeSeq);
-    if (!turn) continue;
-    const agentId = typeof row.agent_id === 'string' ? row.agent_id.trim() : '';
-    const name = typeof row.agent_name === 'string' ? row.agent_name.trim() : '';
-    if (!agentId || !name) continue;
-    const agents = agentsByTurn.get(turn.userMessageId);
-    if (!agents || agents.some(agent => agent.agent_id === agentId)) continue;
-    agents.push({ agent_id: agentId, name });
-  }
   return turns.flatMap(turn => {
-    const agents = agentsByTurn.get(turn.userMessageId) ?? [];
-    return agents.length > 0 ? [{ user_message_id: turn.userMessageId, agents }] : [];
+    const agents = new Map<string, ConversationUiWindowTurnAgents['agents'][number]>();
+    for (const row of rows) {
+      if (row.sort_seq <= turn.afterSeq || row.sort_seq >= turn.beforeSeq || agents.has(row.agent_id)) continue;
+      agents.set(row.agent_id, { agent_id: row.agent_id, name: row.agent_name });
+    }
+    return agents.size > 0 ? [{ user_message_id: turn.userMessageId, agents: [...agents.values()] }] : [];
   });
 }
 
