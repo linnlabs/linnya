@@ -8,15 +8,15 @@
  * - [^      （footnote 风格）
  *
  * 设计说明：
- * - 复用 Tiptap Suggestion + VueRenderer + SlashMenuView（定位与动效来自共享的 SuggestionPopup，与 SlashMenu 一致）
+ * - 复用 Tiptap Suggestion + SlashMenuView，挂载与关闭走共享的 createSuggestionPopupRenderer，与 SlashMenu 一致
  * - 菜单项极简：只有“引用”一项，默认选中第一个
  * - 触发后删除用户输入的触发文本，再打开 CitationPanel
  */
 
 import { Extension } from '@tiptap/core'
 import Suggestion from '@tiptap/suggestion'
-import { VueRenderer } from '@tiptap/vue-3'
 import { PluginKey } from '@tiptap/pm/state'
+import { createSuggestionPopupRenderer } from '@/shared/suggestion-popup'
 
 // 复用 SlashMenu 的视图组件，保证菜单样式/键盘交互完全一致
 import SlashMenuView from '../../SlashMenu/ui/SlashMenuView.vue'
@@ -50,44 +50,10 @@ function createSingleItem(triggerKind: TriggerKind) {
   ]
 }
 
-function createRenderer() {
-  return () => {
-    let component: VueRenderer | null = null
-
-    function remove() {
-      component?.element?.remove()
-      component?.destroy()
-      component = null
-    }
-
-    return {
-      onStart: (props: any) => {
-        if (!props.clientRect) return
-
-        // 复用 SlashMenuView：样式、键盘交互、定位与进场动效都与斜杠菜单一致（共享的 SuggestionPopup）
-        component = new VueRenderer(SlashMenuView, {
-          props,
-          editor: props.editor,
-        })
-        if (component.element) document.body.append(component.element)
-      },
-      onUpdate(props: any) {
-        component?.updateProps(props)
-      },
-      onKeyDown(props: any) {
-        if (props.event.key === 'Escape') {
-          remove()
-          return true
-        }
-
-        const handled = component?.ref?.onKeyDown(props)
-        return handled ?? false
-      },
-      onExit() {
-        remove()
-      },
-    }
-  }
+// 复用 SlashMenuView：样式、键盘交互、定位、关闭与进场动效都与斜杠菜单一致。
+// 三种触发都由 allow 保证有且只有一项，继续输入就退出，不会走到“没有匹配”。
+function createRenderer(pluginKey: PluginKey) {
+  return createSuggestionPopupRenderer({ menu: SlashMenuView, pluginKey })
 }
 
 function getSuggestionMatchText(state: { doc: { textBetween: (from: number, to: number, blockSeparator?: string, leafText?: string) => string } }, range: { from: number; to: number }) {
@@ -114,8 +80,6 @@ export const CitationInlineTriggerExtension = Extension.create({
   name: 'citationInlineTrigger',
 
   addProseMirrorPlugins() {
-    const renderer = createRenderer()
-
     return [
       // 1) \cite 触发（char = '\', query = 'cite...'）
       Suggestion({
@@ -138,7 +102,7 @@ export const CitationInlineTriggerExtension = Extension.create({
           const ok = q === 'cite'
           return ok ? createSingleItem('latexCite') : []
         },
-        render: renderer,
+        render: createRenderer(citeSuggestionKey),
         command: ({ editor, range, props }: any) => {
           // 删除 \cite... 触发文本时不调用 focus()，避免 rAF 延迟聚焦把焦点从刚打开的引用面板抢回正文
           editor.chain().deleteRange(range).run()
@@ -169,7 +133,7 @@ export const CitationInlineTriggerExtension = Extension.create({
           if (q.length > 0) return []
           return createSingleItem('bracketAt')
         },
-        render: renderer,
+        render: createRenderer(bracketAtSuggestionKey),
         command: ({ editor, range, props }: any) => {
           // 删除 "[@"：range.from 指向 '@'，需要额外删掉前面的 '['；不调用 focus() 避免抢走引用面板焦点
           const from = Math.max(0, range.from - 1)
@@ -199,7 +163,7 @@ export const CitationInlineTriggerExtension = Extension.create({
           if (q.length > 0) return []
           return createSingleItem('footnote')
         },
-        render: renderer,
+        render: createRenderer(footnoteSuggestionKey),
         command: ({ editor, range, props }: any) => {
           // 不调用 focus()，避免鼠标点击建议项时 rAF 延迟聚焦把焦点从引用面板抢回正文
           const from = Math.max(0, range.from - 1)

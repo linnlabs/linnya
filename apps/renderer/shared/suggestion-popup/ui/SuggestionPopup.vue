@@ -6,6 +6,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { onClickOutside } from '@vueuse/core';
 import { useAnchoredPosition } from '@linnya/renderer-ui';
 
 /**
@@ -19,9 +20,15 @@ const props = defineProps<{
   /** Tiptap Suggestion 给的光标矩形读取函数；没有时浮层不定位。 */
   readonly clientRect?: (() => DOMRect | null) | null;
 }>();
+const emit = defineEmits<{
+  /** 点了菜单以外的地方，包括输入处的文字。 */
+  dismiss: [];
+}>();
 defineSlots<{ default(): unknown }>();
 
 const floating = ref<HTMLElement | null>(null);
+// 挂在外壳上而不是用 CustomSelect 的 close：没有匹配时里面没有 CustomSelect，也要能点别处关掉。
+onClickOutside(floating, () => emit('dismiss'));
 const anchor = computed(() => {
   const read = props.clientRect;
   if (!read) return null;

@@ -9,3 +9,16 @@
 .editor-suggestion-popup .custom-select__options {
   max-height: 336px;
 }
+
+.editor-suggestion-popup__empty {
+  min-width: 200px;
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-bg-surface);
+  box-shadow:
+    var(--shadow-lg),
+    0 0 0 1px color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-body);
+  text-align: center;
+}

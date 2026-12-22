@@ -1,6 +1,7 @@
 <template>
-  <SuggestionPopup class="editor-suggestion-popup" :client-rect="clientRect">
+  <SuggestionPopup class="editor-suggestion-popup" :client-rect="clientRect" @dismiss="emit('dismiss')">
     <CustomSelect
+      v-if="items.length > 0"
       ref="customSelectRef"
       class="document-reference-menu"
       :model-value="null"
@@ -12,6 +13,9 @@
       :min-width="hasSectionRows ? '320px' : '240px'"
       :on-select="handleSelect"
     />
+    <div v-else class="editor-suggestion-popup__empty">
+      {{ editorMessage('editor.documentReference.suggestion.empty') }}
+    </div>
   </SuggestionPopup>
 </template>
 
@@ -24,6 +28,7 @@ import {
 } from '@linnya/renderer-ui';
 import { HeadingIcon } from '@linnya/renderer-ui/icons';
 import { SuggestionPopup } from '@/shared/suggestion-popup';
+import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 import type { DocumentReferenceSuggestion } from '../definitions/documentReferenceUi';
 import {
   formatSectionSuggestionLabel,
@@ -41,6 +46,8 @@ const props = defineProps<{
   readonly readIcon: (nodeType: string) => Component;
   readonly clientRect?: (() => DOMRect | null) | null;
 }>();
+const emit = defineEmits<{ dismiss: [] }>();
+const { editorMessage } = useEditorLocalization();
 
 /** 共享菜单对外暴露的键盘入口；编辑器持有焦点，按键由 Suggestion 转交过来。 */
 const customSelectRef = ref<{ onKeyDown(input: CustomSelectKeyboardNavigationInput): boolean } | null>(null);

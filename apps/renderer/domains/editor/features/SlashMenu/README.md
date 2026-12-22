@@ -68,4 +68,6 @@ src/
 斜杠菜单、@ 文档引用菜单和文献引用（`[@`、`[^`、`\cite`）的小菜单与对话输入框的 @ 引用共用 [`shared/suggestion-popup`](../../../../shared/suggestion-popup/README.md) 的 `SuggestionPopup`：
 以光标矩形为虚拟锚点，经 renderer-ui 的 `useAnchoredPosition` 定位（下方优先、离光标 6px、放不下翻上方、跟随滚动）。定位样式带着按实际落点算出的
 `--linnya-popup-*` 动效变量，继承给菜单里的 `CustomSelect`，进场由它自带的 `DropdownTransition` 从贴着光标的那个角长出来；调用方不再传展开方向。不再使用 tippy，也不在菜单外层另写动画。
-编辑器三种菜单共同的宽度与列表高度在 `styles/components/SuggestionPopup.css`。
+编辑器三种菜单共同的宽度、列表高度和没有匹配时的提示外观在 `styles/components/SuggestionPopup.css`。
+
+挂载、筛选期间保持候选、没有匹配时放行回车、按 Esc 或点别处关闭都来自同一目录的 `createSuggestionPopupRenderer`，规则见其 README；这里只另外负责菜单打开期间不让所在的块被渲染虚拟化回收。

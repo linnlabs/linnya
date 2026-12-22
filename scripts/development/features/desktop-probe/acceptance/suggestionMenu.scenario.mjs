@@ -6,6 +6,11 @@ import { openFixtureReport } from './fixtureDocument.mjs';
 
 const COMPOSER = '.ai-assistant-tiptap-editor';
 const EDITOR = `.ProseMirror[contenteditable="true"]:not(${COMPOSER})`;
+const POPUP = '.editor-suggestion-popup, .conversation-reference-suggestion';
+/** 侧栏空白处：在编辑器和输入框以外，点它不会改动编辑器选区。 */
+const SIDEBAR_BLANK = ['--at', '130,700'];
+/** 三处候选都不会匹配的字母，用来看“没有匹配”。 */
+const NO_MATCH_KEYS = ['Z', 'X', 'Q'];
 const LAST_BLOCK = `${EDITOR} .root-block-outer:last-child .base-block`;
 
 /**
@@ -59,11 +64,34 @@ const startSampling = `(() => {
   return true;
 })()`;
 
+/** 接着敲字期间逐帧记录候选数量、菜单高度和透明度；与进场采样一样在动作之前启动。 */
+const startTypingSampling = `(() => {
+  const frames = [];
+  globalThis.__suggestionTyping = new Promise(resolve => {
+    const started = performance.now();
+    const frame = now => {
+      const popup = document.querySelector('${POPUP}');
+      const menu = popup?.querySelector('[role="listbox"]');
+      frames.push({
+        options: menu ? menu.querySelectorAll('[role="option"]').length : 0,
+        height: popup ? Math.round(popup.getBoundingClientRect().height) : 0,
+        opacity: menu ? Number(getComputedStyle(menu).opacity) : 0,
+      });
+      if (now - started > 1500) resolve(frames);
+      else requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+  return true;
+})()`;
+
 const menuState = input => `(() => {
-  const menu = [...document.querySelectorAll('[role="listbox"]')].find(element => element.checkVisibility({ visibilityProperty: true }));
-  const options = menu ? [...menu.querySelectorAll('[role="option"]')] : [];
+  const popup = document.querySelector('${POPUP}');
+  const shown = Boolean(popup?.checkVisibility({ visibilityProperty: true }));
+  const options = shown ? [...popup.querySelectorAll('[role="option"]')] : [];
   return {
-    open: Boolean(menu),
+    open: shown,
+    hint: shown && !options.length ? popup.innerText.trim() : null,
     options: options.map(option => option.innerText.split('\\n')[0]),
     highlighted: options.findIndex(option => option.classList.contains('linnya-ui-is-keyboard-selected')),
     inInput: Boolean(document.activeElement?.closest(${JSON.stringify(input)})),
@@ -72,7 +100,10 @@ const menuState = input => `(() => {
   };
 })()`;
 
-/** 三处入口。query 用真实按键逐个敲：insertText 直接写进文档选区，发现不了焦点被菜单拿走。 */
+/**
+ * 三处入口。query 用真实按键逐个敲：insertText 直接写进文档选区，发现不了焦点被菜单拿走；它的每个前缀都有匹配。
+ * outside 是点了应当关闭的几个地方。
+ */
 const editorSurface = {
   input: EDITOR,
   // 每次都另起一个空段落：上一项的文字、引用或块类型不影响这一项。
@@ -82,7 +113,11 @@ const editorSurface = {
     await run('press', 'Enter');
     await run('wait', '--settle');
   },
-  outside: ['--selector', `${EDITOR} .root-block-outer:first-child .content`],
+  outside: [
+    ['正文别的段落', '--selector', `${EDITOR} .root-block-outer:first-child .content`],
+    ['侧栏空白处', ...SIDEBAR_BLANK],
+  ],
+  blocks: `document.querySelectorAll('${EDITOR} .root-block-outer').length`,
 };
 const editorSurfaces = [
   {
@@ -90,7 +125,7 @@ const editorSurfaces = [
     picked: `document.querySelector('${EDITOR} .root-block-outer:last-child .markdown-document-reference')?.innerText.includes('演示稿') === true`,
   },
   {
-    ...editorSurface, name: '编辑器斜杠菜单', trigger: '/', query: ['Q', 'U', 'O'], match: '引用块',
+    ...editorSurface, name: '编辑器斜杠菜单', trigger: '/', query: ['Y', 'Y', 'K'], match: '引用块',
     picked: `Boolean(document.querySelector('${EDITOR} .root-block-outer:last-child .quote-block'))`,
   },
 ];
@@ -102,13 +137,14 @@ const conversationSurface = {
     await run('press', 'Backspace');
     await run('wait', '--settle');
   },
-  // 对话区空白处。
-  outside: ['--selector', '.conversation-chat-surface'],
+  outside: [['对话区空白处', '--selector', '.conversation-chat-surface']],
   picked: `[...document.querySelectorAll('.ai-assistant-quote-preview__pill')].some(pill => pill.innerText.includes('演示稿'))`,
 };
 
 async function openMenu(run, { input, trigger, prepare }) {
   await prepare(run);
+  // 菜单开在停着的指针下面时，高亮会落到指针下那一项（共享菜单现有的悬停规则）；这里验键盘，先把指针移开。
+  await run('hover', ...SIDEBAR_BLANK);
   await run('eval', startSampling);
   await run('type', trigger);
   const { value: sample } = await run('eval', 'globalThis.__suggestionSampling');
@@ -117,7 +153,7 @@ async function openMenu(run, { input, trigger, prepare }) {
 }
 
 async function checkSurface(run, evidence, surface) {
-  const { name, input, trigger, query, match, outside, picked } = surface;
+  const { name, input, trigger, query, match, outside, picked, blocks } = surface;
   const read = async () => (await run('eval', menuState(input))).value;
   const closed = () => run('wait', '--expr', `!(${menuState(input)}).open`);
 
@@ -155,11 +191,46 @@ async function checkSurface(run, evidence, surface) {
     assert.ok(after.text.endsWith(`${trigger}${query[0].toLowerCase()}`), `关闭后接着敲的字没有落在原处：${after.text}`);
     assert.equal(after.open, false, '关闭后接着敲字又弹出了菜单');
   });
-  await evidence.check(`${name}：点别处关闭`, async () => {
+  await evidence.check(`${name}：连续敲字时菜单不塌缩，也不重播进场`, async () => {
     await openMenu(run, surface);
-    await run('click', ...outside);
-    await closed();
+    await run('eval', startTypingSampling);
+    for (const key of query) await run('press', key);
+    const { value: frames } = await run('eval', 'globalThis.__suggestionTyping');
+    evidence.json(`${name}-连续敲字采样`, frames);
+    const final = frames.at(-1);
+    assert.equal(final.options, 1, `敲完后应只剩 ${match}`);
+    assert.ok(frames[0].options > 1, '采样开始时菜单还没有显示全部候选');
+    assert.equal(frames.filter(frame => frame.options === 0).length, 0, '敲字途中候选被清空过');
+    assert.ok(Math.min(...frames.map(frame => frame.height)) >= final.height - 1, '敲字途中菜单比最终结果还矮');
+    assert.ok(frames.every(frame => frame.opacity === 1), '敲字途中重播了进场');
+    await run('press', 'Escape');
   });
+  await evidence.check(`${name}：没有匹配时给出提示${blocks ? '，回车照常换行' : ''}`, async () => {
+    await openMenu(run, surface);
+    for (const key of NO_MATCH_KEYS) await run('press', key);
+    await run('wait', '--expr', `(${menuState(input)}).options.length === 0`);
+    await run('wait', '--settle');
+    const state = await read();
+    await run('shot');
+    assert.match(state.hint ?? '', /没有匹配/, '没有匹配时没有提示文字');
+    // 对话里回车会把消息发出去，由对话候选的集成用例检查。
+    if (blocks) {
+      const before = (await run('eval', blocks)).value;
+      await run('press', 'Enter');
+      await closed();
+      assert.equal((await run('eval', blocks)).value, before + 1, '回车没有换行');
+      assert.ok((await read()).text.includes(`${trigger}${NO_MATCH_KEYS.join('').toLowerCase()}`), '敲下的文字没有保留');
+    } else {
+      await run('press', 'Escape');
+    }
+  });
+  for (const [place, ...target] of outside) {
+    await evidence.check(`${name}：点${place}关闭`, async () => {
+      await openMenu(run, surface);
+      await run('click', ...target);
+      await closed();
+    });
+  }
 }
 
 /** 判定本身也要验：在外壳上叠一层淡入，必须判失败；否则“只有一层”通过说明不了什么。 */
@@ -180,6 +251,22 @@ async function checkSecondLayerIsCaught(run, evidence, surface) {
       await run('eval', `document.getElementById('probe-second-entrance').remove()`);
       await run('press', 'Escape');
     }
+  });
+}
+
+/** 文献引用的菜单只有一项，继续输入就退出，没有筛选和“没有匹配”；验它与斜杠菜单共用的进场和关闭。 */
+async function checkCitationTrigger(run, evidence, trigger) {
+  const surface = { ...editorSurface, trigger };
+  const closed = () => run('wait', '--expr', `!(${menuState(EDITOR)}).open`);
+  await evidence.check(`文献引用 ${trigger}：只有一层进场效果，继续输入、点编辑器以外都会关闭`, async () => {
+    const { sample, state } = await openMenu(run, surface);
+    assert.deepEqual(checkSuggestionEntrance(sample), []);
+    assert.equal(state.options.length, 1);
+    await run('press', 'X');
+    await closed();
+    await openMenu(run, surface);
+    await run('click', ...SIDEBAR_BLANK);
+    await closed();
   });
 }
 
@@ -209,4 +296,5 @@ export async function suggestionMenuScenario({ run }, evidence) {
     await checkSurface(run, evidence, surface);
     await checkSecondLayerIsCaught(run, evidence, surface);
   }
+  for (const trigger of ['[@', '[^', '\\cite']) await checkCitationTrigger(run, evidence, trigger);
 }

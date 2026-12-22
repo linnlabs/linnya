@@ -1,8 +1,8 @@
 <template>
   <SuggestionPopup
-    ref="popupRef"
     class="conversation-reference-suggestion"
     :client-rect="clientRect"
+    @dismiss="emit('dismiss')"
   >
     <CustomSelect
       v-if="items.length > 0"
@@ -28,7 +28,6 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { onClickOutside } from '@vueuse/core';
 import type {
   SuggestionKeyDownProps,
   SuggestionProps,
@@ -48,17 +47,10 @@ const componentProps = defineProps<{
   command: SuggestionProps<ConversationReferenceSuggestionItem>['command'];
   clientRect?: SuggestionProps<ConversationReferenceSuggestionItem>['clientRect'];
 }>();
-const emit = defineEmits<{
-  /** 点了菜单以外的地方，包括输入框里的文字。 */
-  dismiss: [];
-}>();
+const emit = defineEmits<{ dismiss: [] }>();
 
 const selectRef = ref<KeyboardNavigableSelect | null>(null);
-const popupRef = ref<InstanceType<typeof SuggestionPopup> | null>(null);
 const { conversationMessage } = useConversationLocalization();
-
-// 挂在外壳上而不是用 CustomSelect 的 close：没有匹配时里面没有 CustomSelect，也要能点别处关掉。
-onClickOutside(popupRef, () => emit('dismiss'));
 
 const selectOptions = computed<CustomSelectOption[]>(() => componentProps.items.map(item => ({
   value: item.key,

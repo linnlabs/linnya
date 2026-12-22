@@ -520,7 +520,7 @@
   },
   "apps/renderer/domains/editor/features/citation/extension/CitationInlineTriggerExtension.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 9
+      "count": 6
     }
   },
   "apps/renderer/domains/editor/features/citation/plugins/bibliographyAutoMaintain.ts": {
