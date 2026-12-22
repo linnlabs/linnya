@@ -20,6 +20,17 @@
 
     <NavListItem
       class="sidebar-entry"
+      :selected="isCustomAgentsActive"
+      data-testid="sidebar-custom-agents"
+      :aria-current="isCustomAgentsActive ? 'page' : undefined"
+      @click="$emit('custom-agents-click')"
+    >
+      <template #icon><PersonIcon /></template>
+      <span class="nav-label">{{ layoutMessage('layout.sidebar.nav.agents') }}</span>
+    </NavListItem>
+
+    <NavListItem
+      class="sidebar-entry"
       :selected="isPluginStoreActive"
       @click="$emit('plugin-store-click')"
     >
@@ -48,13 +59,14 @@
 <script setup lang="ts">
 import { useApplicationSurface } from '@/app/plugins/composables';
 import { useLocalization } from '@/app/localization';
-import { AppsIcon, ClockIcon } from '@linnya/renderer-ui/icons';
+import { AppsIcon, ClockIcon, PersonIcon } from '@linnya/renderer-ui/icons';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { NavListItem } from '@linnya/renderer-ui';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 
 defineProps<{
   activeScene: string;
+  isCustomAgentsActive: boolean;
   isPluginStoreActive: boolean;
   isScheduledTasksActive: boolean;
   /** 全部定时任务里完成后还没打开过的运行次数。 */
@@ -64,6 +76,7 @@ defineProps<{
 defineEmits<{
   'new-conversation': [];
   'knowledge-base-click': [];
+  'custom-agents-click': [];
   'plugin-store-click': [];
   'scheduled-tasks-click': [];
 }>();

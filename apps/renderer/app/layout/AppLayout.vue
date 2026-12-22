@@ -56,6 +56,8 @@
             'for-project-overview': isProjectOverviewScene,
             // 定时任务：列表页与详情页各自整页滚动
             'for-scheduled-tasks': isScheduledTasksScene,
+            // Agent 管理：列表页与编辑页各自整页滚动
+            'for-custom-agents': isCustomAgentsScene,
             // 对话居中工作台：全屏无留白，由对话主导页内部管理布局
             'for-chat-centric': isWorkspaceScene && !isWorkspaceDocumentActive,
             'for-workspace-stage': isWorkspaceStageActive,
@@ -140,6 +142,7 @@ const isKnowledgeBaseScene = computed(() => scene.value.kind === 'knowledge-base
 const isPluginStoreScene = computed(() => scene.value.kind === 'plugin-store');
 const isProjectOverviewScene = computed(() => scene.value.kind === 'project-overview');
 const isScheduledTasksScene = computed(() => scene.value.kind === 'scheduled-tasks');
+const isCustomAgentsScene = computed(() => scene.value.kind === 'custom-agents');
 const isWorkspaceStageActive = computed(() => isWorkspaceScene.value);
 const activeDocumentType = computed(() => layoutStore.state.activeDocument?.type ?? null);
 const isWorkspaceDocumentActive = computed(() => {

@@ -50,6 +50,17 @@
     </NavListItem>
 
     <NavListItem
+      class="sidebar-entry project-nav-custom-agents-entry"
+      :selected="customAgentsSelected"
+      data-testid="sidebar-project-custom-agents"
+      :aria-current="customAgentsSelected ? 'page' : undefined"
+      @click="$emit('open-custom-agents')"
+    >
+      <template #icon><PersonIcon /></template>
+      <span class="nav-label">{{ layoutMessage('layout.sidebar.nav.agents') }}</span>
+    </NavListItem>
+
+    <NavListItem
       class="sidebar-entry project-nav-scheduled-tasks-entry"
       :selected="scheduledTasksSelected"
       data-testid="sidebar-project-scheduled-tasks"
@@ -145,7 +156,7 @@ import { ChatIcon } from '@linnya/renderer-ui/icons';
 import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { SearchIcon } from '@linnya/renderer-ui/icons';
-import { ClockIcon, GlanceIcon } from '@linnya/renderer-ui/icons';
+import { ClockIcon, GlanceIcon, PersonIcon } from '@linnya/renderer-ui/icons';
 import { CustomSelect, DropdownTransition, HoverTooltip, IconButton, NavListItem, useAnchoredPosition, MiddleTruncateText, type NavListItemExposed } from '@linnya/renderer-ui';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 
@@ -162,6 +173,7 @@ const props = defineProps<{
   sidebarMode: WorkspaceSidebarMode;
   /** 当前正在看这个项目的概览页。 */
   overviewSelected: boolean;
+  customAgentsSelected: boolean;
   scheduledTasksSelected: boolean;
   /** 本项目定时任务里完成后还没打开过的运行次数。 */
   scheduledTasksUnread: number;
@@ -174,6 +186,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   back: [];
   'open-overview': [];
+  'open-custom-agents': [];
   'open-scheduled-tasks': [];
   'set-mode': [mode: WorkspaceSidebarMode];
   'new-conversation': [];

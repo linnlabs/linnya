@@ -25,7 +25,12 @@ export type WorkspaceScene =
    * 定时任务整页：从项目侧栏进来带项目（侧栏保持在该项目），从全局侧栏进来为 null。
    * visit 每次进入加一：已经在这一页时再次进入（点侧栏、点通知）去处可能和上次相同，页面靠它知道要重新定位。
    */
-  | { kind: 'scheduled-tasks'; projectId: string | null; scheduledTaskId: string | null; visit: number };
+  | { kind: 'scheduled-tasks'; projectId: string | null; scheduledTaskId: string | null; visit: number }
+  /**
+   * 自定义 Agent 管理整页：从项目侧栏进来带项目（新建默认带上该项目），从全局侧栏进来为 null。
+   * visit 每次进入加一：停在编辑页时再点侧栏（通过离开确认后）回到列表页。
+   */
+  | { kind: 'custom-agents'; projectId: string | null; visit: number };
 
 // 中文说明：ActiveDocumentType 已从闭合 union 改为插件贡献的动态 ID。
 // 具体合法值由 app/plugins/documentTypeRegistry 在注册时校验。
@@ -42,7 +47,8 @@ export type BypassView =
   | { type: 'knowledge-base' }
   | { type: 'plugin-store' }
   | { type: 'project-overview'; projectId: string }
-  | { type: 'scheduled-tasks'; projectId: string | null; scheduledTaskId: string | null };
+  | { type: 'scheduled-tasks'; projectId: string | null; scheduledTaskId: string | null }
+  | { type: 'custom-agents'; projectId: string | null };
 
 export interface DocumentPaneState {
   visible: boolean;

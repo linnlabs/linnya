@@ -12,6 +12,7 @@ const KnowledgeBasePage = defineAsyncComponent(() => import('./pages/KnowledgeBa
 const PluginStorePage = defineAsyncComponent(() => import('./pages/PluginStorePage/PluginStorePage.vue'));
 const ProjectOverviewPage = defineAsyncComponent(() => import('./pages/ProjectOverviewPage/ProjectOverviewPage.vue'));
 const ScheduledTasksPage = defineAsyncComponent(() => import('./pages/ScheduledTasksPage/ScheduledTasksPage.vue'));
+const CustomAgentsPage = defineAsyncComponent(() => import('./pages/CustomAgentsPage/CustomAgentsPage.vue'));
 
 // Stores
 import { useLayoutStore } from './layout/store/layoutStore';
@@ -134,6 +135,7 @@ const projectOverviewProjectId = computed(() => (
   scene.value.kind === 'project-overview' ? scene.value.projectId : null
 ));
 const scheduledTasksScene = computed(() => (scene.value.kind === 'scheduled-tasks' ? scene.value : null));
+const customAgentsScene = computed(() => (scene.value.kind === 'custom-agents' ? scene.value : null));
 // 浮动工具条仅服务于编辑器选区；在首次打开 Markdown 编辑器时再加载并常驻，避免首屏拉入编辑器依赖与 CSS。
 const shouldMountFloatingToolbar = ref(false);
 watch(
@@ -252,6 +254,10 @@ onUnmounted(() => {
     <ScheduledTasksPage
       v-else-if="scheduledTasksScene"
       :scene="scheduledTasksScene"
+    />
+    <CustomAgentsPage
+      v-else-if="customAgentsScene"
+      :scene="customAgentsScene"
     />
   </AppLayout>
   <FloatingToolbarContainer v-if="shouldMountFloatingToolbar" />
