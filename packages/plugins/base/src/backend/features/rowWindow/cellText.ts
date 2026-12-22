@@ -1,4 +1,3 @@
-import { listProjectAgents, type ProjectAgentEntry } from '@plugin/backend/projectReadRuntime';
 import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
 import type { SemanticRecordValue } from '@plugin/backend/semanticRecords';
 import { JsonValueSchema, type JsonValue } from '@app/schemas';
@@ -10,16 +9,11 @@ import { relationTitles } from './relationTitles';
 
 /**
  * 详情栏里不在网格窗口中的格子（改动记录的旧值、被引用来源行的摘要列）按这里换成一行文字。
- * 关系显示目标标题，图片显示张数，Agent 执行人显示当前名称；同一次读取内标题和 Agent 名只查一次。
+ * 关系显示目标标题，图片显示张数，其余按列类型的读法；同一次读取内标题只查一次。
  * 值不合当前列定义时（选项已删、列改过类型）不硬套显示规则（会抛错），交回 fits=false 由调用方说明。
  */
-export function createCellText(
-  db: DocumentTypeBackendReadDatabase,
-  projectId: string,
-  access: BaseRecordAccess
-) {
+export function createCellText(db: DocumentTypeBackendReadDatabase, access: BaseRecordAccess) {
   const title = relationTitles(db, access.records);
-  const agentName = createAgentNames(projectId);
   function text(value: SemanticRecordValue | null, col: BaseColumn): { text: string; fits: boolean } {
     if (value === null) return { text: '', fits: true };
     const json = JsonValueSchema.parse(value);
@@ -35,10 +29,6 @@ export function createCellText(
           fits: true,
         };
       if (value.kind === 'assets') return { text: `${value.assetIds.length} 张图片`, fits: true };
-      if (value.kind === 'actor' && value.actor.kind === 'agent') {
-        const name = agentName(value.actor.id);
-        if (name) return { text: name, fits: true };
-      }
     }
     return { text: label, fits: true };
   }
@@ -46,15 +36,5 @@ export function createCellText(
   function canRestore(value: JsonValue, col: BaseColumn) {
     return baseColumnTypes[col.type].validate(value, columnContext(access, col)).ok;
   }
-  return { text, agentName, canRestore };
-}
-
-/** Agent 名按项目目录取当前显示名，同一次读取只查一次。 */
-function createAgentNames(projectId: string) {
-  let agents: readonly ProjectAgentEntry[] | undefined;
-  return (id: string | null) => {
-    if (!id) return null;
-    agents ??= listProjectAgents(projectId);
-    return agents.find(agent => agent.id === id)?.displayName ?? null;
-  };
+  return { text, canRestore };
 }

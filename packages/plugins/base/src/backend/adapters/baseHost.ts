@@ -2,11 +2,14 @@ import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
 import { createSemanticRecordPort, type SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import type { BaseColumnContext } from '../../shared/definitions/columnTypes';
+import { createAgentNames, type AgentNames } from './agentNames';
 
 export interface BaseRecordAccess {
   records: SemanticRecordPort;
   /** 共享选项来自字段所有者。基础标量读写无须解析选项。 */
   optionsFor?(fieldId: string): BaseColumnContext['options'];
+  /** 执行者格子只存 Agent 的 ID，显示要按项目目录换成名字。 */
+  agentName: AgentNames;
 }
 /** 由组合根按可信项目和调用者绑定；生产包不能用测试工厂代替此入口。 */
 export type OpenBaseRecords = (scope: {
@@ -15,6 +18,7 @@ export type OpenBaseRecords = (scope: {
 }) => BaseRecordAccess;
 export const openBaseRecords: OpenBaseRecords = ({ db, projectId }) => ({
   records: createSemanticRecordPort(db, projectId),
+  agentName: createAgentNames(projectId),
 });
 export function baseDatabase(context: unknown): PluginSqliteDatabasePort {
   if (typeof context !== 'object' || !context || !('databaseService' in context))

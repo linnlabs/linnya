@@ -172,6 +172,8 @@ export interface BaseColumnContext {
   readonly options: readonly { readonly id: string; readonly label: string }[];
   /** 本表给这一列保存的显示设置，例如币种、评分上限、编号前缀。 */
   readonly settings?: BaseColumnFormat;
+  /** 执行者列用：按项目目录取 Agent 的显示名，没有名字时返回 null。 */
+  readonly agentName?: (agentId: string) => string | null;
 }
 
 export interface BaseColumnTypeDefinition<Id extends BaseColumnTypeId = BaseColumnTypeId> {

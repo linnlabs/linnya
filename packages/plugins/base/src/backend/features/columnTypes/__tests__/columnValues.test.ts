@@ -14,7 +14,12 @@ const options = [
   { id: 'z', label: '待审' },
   { id: 'a', label: '通过' },
 ];
-const column = (type: BaseColumnTypeId) => ({ columnId: 'field', type, options });
+const column = (type: BaseColumnTypeId) => ({
+  columnId: 'field',
+  type,
+  options,
+  agentName: (id: string) => (id === 'reviewer' ? '审稿助手' : null),
+});
 const recordsForTest = () =>
   createSemanticRecordTestRuntime({
     projectId: 'project',
@@ -62,7 +67,7 @@ const samples: Record<BaseColumnTypeId, Sample> = {
   },
   assignee: {
     value: { kind: 'actor', actor: { kind: 'agent', id: 'reviewer' } },
-    text: 'Agent reviewer',
+    text: '审稿助手',
     key: 'agent:reviewer',
   },
   recurrence: {

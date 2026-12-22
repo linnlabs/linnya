@@ -52,6 +52,9 @@ export const DEEP_SEARCH_AGENT_DEFINITION: AgentDefinition = {
   id: DEEP_SEARCH_PROMPT_KEY,
   promptKey: PromptKeys.DEEP_SEARCH,
   defaultMode: 'agent',
+  displayName: '知识库深度搜索',
+  // 只由别的运行派出，没有领取和交付任务的工具，不能作为负责人。
+  assignable: false,
   description: 'Deep Search Agent（知识库深度搜索）',
   config: {
     contextPolicy: {

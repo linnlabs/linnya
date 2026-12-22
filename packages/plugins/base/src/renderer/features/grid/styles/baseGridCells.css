@@ -517,6 +517,8 @@
   display: block;
   width: var(--space-4);
   height: var(--space-4);
+  /* Linnya 标识默认是品牌绿，候选列表里跟着文字走，只有选中项是绿的。 */
+  color: inherit;
 }
 
 .base-grid__picker-option-label {

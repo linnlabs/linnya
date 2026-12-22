@@ -34,7 +34,7 @@ export function readRowHistory(
   if (records.read(rowId)?.containerId !== containerId) throw new Error('此记录不在本表中。');
   const page = records.readHistory(rowId, { limit: ROW_HISTORY_LIMIT });
   const columns = new Map(layout.columns.map(col => [col.columnId, col]));
-  const cells = createCellText(db, projectId, access);
+  const cells = createCellText(db, access);
   const entries: BaseRowHistoryEntry[] = [];
   for (const entry of page.entries) {
     const shown = entry.fieldIds.filter(id => columns.has(id));
@@ -43,7 +43,7 @@ export function readRowHistory(
       entryId: entry.entryId,
       at: entry.at,
       action: entry.action,
-      actor: actorOf(entry.actor, cells.agentName),
+      actor: actorOf(entry.actor, access.agentName),
       columnIds: shown,
       changes: entry.changes && changesOf(entry.changes, columns, cells),
     });
@@ -75,7 +75,7 @@ function changesOf(
   });
 }
 
-function actorOf(who: SemanticRecordHistoryActor, agentName: CellText['agentName']): BaseRowHistoryActor {
+function actorOf(who: SemanticRecordHistoryActor, agentName: BaseRecordAccess['agentName']): BaseRowHistoryActor {
   switch (who.kind) {
     case 'user':
       return { kind: 'user', name: null, conversationId: null };

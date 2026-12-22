@@ -12,7 +12,6 @@ import {
 import {
   AddIcon,
   CheckmarkIcon,
-  DocumentPersonIcon,
   LinkIcon,
   SearchIcon,
 } from '@linnya/renderer-ui/icons';
@@ -47,6 +46,7 @@ import {
   type BaseRecurrenceDraft,
 } from '../../functions/cellValueParsing';
 import { useOptionHighlight } from '../../orchestration/useOptionHighlight';
+import { actorIcon } from '../../functions/actorIcon';
 import BaseGridImageEditor from './BaseGridImageEditor.vue';
 import { FileLinksEditor } from '../../../fileLinks';
 
@@ -619,7 +619,7 @@ onMounted(() => {
           @click="selectAssignee(candidate)"
         >
           <span class="base-grid__picker-option-icon" aria-hidden="true">
-            <DocumentPersonIcon />
+            <component :is="actorIcon(candidate.actor.kind)" />
           </span>
           <span class="base-grid__picker-option-label">{{ candidate.label }}</span>
           <span class="base-grid__picker-option-check" aria-hidden="true">
