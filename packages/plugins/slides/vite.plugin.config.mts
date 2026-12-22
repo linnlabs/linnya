@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { createViteBundleTracePlugin } from '../../../scripts/build/bundle-trace/adapters/viteBundleTracePlugin.mjs';
+import { rendererSourcePlugin } from '../../../scripts/build/orchestration/rendererSourcePlugin';
 import {
   isHostRendererExternal,
   resolveHostRendererExternalUrl,
@@ -26,6 +27,7 @@ export default defineConfig({
   plugins: [
     vue(),
     rendererStylesheetManifestPlugin({ entryPath: rendererEntry }),
+    rendererSourcePlugin(),
     slidesBrowserBundleGuard({ target: 'renderer' }),
     createViteBundleTracePlugin({ buildTarget: 'plugin-slides/renderer', repositoryRoot: repoRoot }),
   ],

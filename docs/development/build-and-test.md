@@ -205,6 +205,8 @@ Linnkit 仓修复并通过不含源码 alias 的产物类型门禁后发布，Li
 
 常驻的 App Server、Base、Canvas 和 Slides 后端入口在单次构建时使用 [后端源码转义](../../scripts/build/orchestration/backendSourcePlugin.ts)。少数宽字符会让 V8 用双字节保存整份源码。App Server 已压缩空白，只转义正则。三个插件在默认 ASCII 输出上保留行结构，额外转义普通前导注释里的宽字符、去掉前导 JSDoc 的说明文字。保留许可注释、模块路径和换行，便于用错误堆栈定位。正则转义使用全局构造器，入口及其依赖需保持 globalThis 可见且 RegExp 未被替换。监听构建、带源码映射的构建和同批生成的 CLI、Worker、Preload 不使用这一步。
 
+主界面、插件界面和 Canvas、Slides 的隐藏渲染页使用[界面脚本转义](../../scripts/build/orchestration/rendererSourcePlugin.ts)，原因相同：界面文案会让 V8 用双字节保存整个脚本。它在分块定稿后输出 ASCII，正则就地转义并保留字面量，因为界面会逐字反复执行正则。带标签模板的原文不能改写，不要把大段中文放进这类模板。新增界面构建入口时要加上这一步。监听构建和带源码映射的构建不使用。
+
 ### 公共 CI 的执行与缓存
 
 全量公共测试使用 Vitest 原生三路分片，保留完整发现范围、文件隔离和既有断言；

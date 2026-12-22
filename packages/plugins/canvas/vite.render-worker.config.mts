@@ -3,12 +3,13 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { createViteBundleTracePlugin } from '../../../scripts/build/bundle-trace/adapters/viteBundleTracePlugin.mjs';
+import { rendererSourcePlugin } from '../../../scripts/build/orchestration/rendererSourcePlugin';
 
 const packageRoot = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   root: path.join(packageRoot, 'src/renderer/hidden-render-worker'),
   base: './',
-  plugins: [vue(), createViteBundleTracePlugin({
+  plugins: [vue(), rendererSourcePlugin(), createViteBundleTracePlugin({
     buildTarget: 'plugin-canvas/render-worker', repositoryRoot: path.resolve(packageRoot, '../../..'),
   })],
   define: { 'process.env.NODE_ENV': JSON.stringify('production') },

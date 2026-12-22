@@ -3,6 +3,7 @@ import vue from '@vitejs/plugin-vue'
 import wasm from 'vite-plugin-wasm'
 
 import { createViteBundleTracePlugin } from './scripts/build/bundle-trace/adapters/viteBundleTracePlugin.mjs'
+import { rendererSourcePlugin } from './scripts/build/orchestration/rendererSourcePlugin.ts'
 import { RENDERER_MODULE_RESOLUTION_CATALOG } from './scripts/build/renderer-module-resolution/definitions/rendererModuleResolutionCatalog.ts'
 import { createPackageSideEffectsResolver } from './scripts/build/renderer-module-resolution/functions/createPackageSideEffectsResolver.ts'
 import { projectRendererViteAliases } from './scripts/build/renderer-module-resolution/functions/projectRendererViteAliases.ts'
@@ -142,6 +143,7 @@ export default defineConfig(async ({ command }) => {
     vue(sourceMarker ? { template: { compilerOptions: { nodeTransforms: [sourceMarker] } } } : undefined),
     wasm(),
     createRendererBootstrapHmrPlugin(import.meta.dirname),
+    rendererSourcePlugin(),
     createViteBundleTracePlugin({
       buildTarget: 'desktop/renderer',
       repositoryRoot: import.meta.dirname,
