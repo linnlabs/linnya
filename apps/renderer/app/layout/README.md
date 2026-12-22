@@ -44,6 +44,7 @@ app/layout/
 │   ├── index.vue
 │   ├── DevelopmentRecordingButton.vue
 │   ├── DocumentTabStrip.vue
+│   ├── HeaderCommentsButton.vue
 │   ├── HeaderLeftSection.vue
 │   ├── HeaderRightSection.vue
 │   ├── HeaderPane.vue
@@ -55,6 +56,7 @@ app/layout/
 ├── composables/
 │   ├── index.ts
 │   ├── useContentAreaStyle.ts
+│   ├── useDocumentCommentsHeader.ts
 │   ├── useDocumentHistoryPanel.ts
 │   ├── useGlobalKeyboardShortcuts.ts
 │   ├── useRightPaneResize.ts
@@ -71,9 +73,12 @@ app/layout/
 │   ├── layoutState.ts
 │   └── workspacePaneGeometry.ts
 ├── document/
+│   ├── CommentDisplayMenu.vue
+│   ├── DocumentCommentsPanel.vue
 │   ├── DocumentPane.vue
 │   └── DocumentSurface.vue
 ├── functions/
+│   ├── documentCommentsLayout.ts
 │   ├── documentSelectionPresentation.ts
 │   ├── headerPaneGeometry.ts
 │   ├── layoutStateTransitions.ts
@@ -81,6 +86,7 @@ app/layout/
 │   ├── themeClassManagement.ts
 │   └── workspaceVfsRuntimeContext.ts
 ├── orchestration/
+│   ├── commentListFocusBridge.ts
 │   ├── documentRuntime.ts
 │   ├── markdownDocumentEditorRuntime.ts
 │   ├── resolveCurrentOpenDocument.ts
@@ -275,6 +281,7 @@ workspace 视觉上是三栏：
 Header 也必须投影同样的三栏结构：
 
 文档操作统一使用一个 More 菜单，合并平台 Markdown 操作、可用的历史入口和插件 documentActionMenu。
+文档评论入口（`HeaderCommentsButton`）放在文档所在窗格的 More 菜单左侧，通过 `useDocumentCommentsHeader` 订阅当前文档在 `domains/comments` 登记的 `DocumentCommentsController` 与 `commentsViewStore`：只有当前文档已登记评论接口时才显示，展示未解决条数（`0` 不显示数字、超过 `99` 显示 `99+`），点击开关 `commentsViewStore.listOpen`。切换文档保留开关意图，切到未登记评论接口的文档时自动隐藏，切回支持评论的文档再显示。
 Header 只根据响应式文档类型贡献挂载 [历史面板](../../domains/document-history/README.md)，
 不实现版本选择、恢复或插件预览逻辑；切换文档与插件停用会卸载面板。
 `useDocumentHistoryPanel` 是菜单入口与对话改动清单请求的唯一打开入口：两者都在打开时冻结文档类型提供的
@@ -311,6 +318,12 @@ surface 或 DOM；返回行为仍归 `ConversationHost` 的精确消息锚点导
 几何计算优先使用 `WorkspaceStage` 的 `ResizeObserver` 实测宽度。侧栏展开、收起和拖拽过程中，Header 与内容 pane 必须逐帧消费这一个测量结果，不能分别使用目标 sidebar 宽度推算；左侧栏过渡期间由 `.content-area` 的 `margin-left` 提供唯一过渡源，右栏外框与 Header 不叠加二次宽度过渡。
 
 `DocumentPane` 拥有文档窗格底部这块区域。Markdown 居中命令条与右下底栏（收起后的格式胶囊、字数）同贴底边；任一底部常驻控件显示时，`DocumentPane` 实测两者中的最大高度，在 `.document-pane__body` 上给出 `--document-pane-bottom-reserve`（贴底距离 + 底栏实测高度 + 间隔）。其它悬浮在窗格底部的条（如编辑器的文档级修订工具条、“回到来源”）至少离底这么多，叠在底栏上方，不能各自写死离底距离而互相遮挡按钮；不在文档窗格里时这个变量不存在，按各自默认距离。
+
+`DocumentPane` 同时承载右侧文档评论列表（`DocumentCommentsPanel` + `CommentDisplayMenu`）：
+- 宽窗格时，`.document-pane__comments`（宽 `344px`）与 `.document-pane__body` 并排排布，正文、底栏和修订条一次性排在 `.document-pane__body` 目标宽度内；
+- 当 `paneWidth - 344 < 480`（规则见 `functions/documentCommentsLayout.ts`）时，评论列表改为绝对定位浮层盖在正文右侧（使用 `floating-panel` 层级与浮层阴影），窗格变宽后自动恢复并排；
+- 评论列表只做轻量平淡滑入/淡出（`transform` / `opacity`），不逐帧改宽；头部关闭钮左侧通过 `CommentList` 的 `#header-actions` 插槽放入“内容旁的显示方式”菜单（`CommentDisplayMenu`，读写 `commentsViewStore.display`）；
+- 顶栏按钮与列表的键盘焦点往返由 `orchestration/commentListFocusBridge.ts` 协调：键盘打开列表时焦点移入列表，无展开评论时按 Esc 关闭列表并把焦点交回顶栏评论按钮。
 
 分割线属于 `WorkspaceStage`，不能再放回 `DocumentPane`、`ConversationSidePane` 或具体空态。真实文档、文件空态和右侧对话必须复用同一个拖拽入口和同一份宽度偏好。
 

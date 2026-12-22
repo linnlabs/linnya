@@ -1,5 +1,5 @@
 <template>
-  <section class="document-pane" :class="`document-pane--${layoutState.layoutMode}`">
+  <section ref="paneRoot" class="document-pane" :class="`document-pane--${layoutState.layoutMode}`">
     <div ref="paneBody" class="document-pane__body" :style="bodyStyle">
       <div v-if="showCommandBar" ref="commandBarDock" class="document-pane__command-bar">
         <EditorCommandBar />
@@ -21,6 +21,19 @@
         />
       </div>
     </div>
+
+    <Transition name="document-comments-panel">
+      <div
+        v-if="showCommentsPanel && commentsController"
+        class="document-pane__comments"
+        :class="{ 'document-pane__comments--overlay': isCommentsOverlay }"
+      >
+        <DocumentCommentsPanel
+          :key="commentsController.documentId"
+          :controller="commentsController"
+        />
+      </div>
+    </Transition>
   </section>
 </template>
 
@@ -28,6 +41,7 @@
 import { computed, onBeforeUnmount, provide, ref, watch } from 'vue';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
 import { documentPaneFollowsSidebarTransition } from '@/app/layout/functions/workspacePaneGeometry';
+import { shouldOverlayDocumentCommentsPanel } from '@/app/layout/functions/documentCommentsLayout';
 import { observeElementHeight } from '@/shared/composables/observeElementHeight';
 import { useEditorDocumentSettingsStore } from '@/domains/editor/features/DocumentSettings';
 import EditorCommandBar from '@/domains/editor/ui/EditorCommandBar.vue';
@@ -36,18 +50,49 @@ import OutlineSidebar from '@/domains/editor/features/outline/OutlineSidebar.vue
 import OutlineToggleButton from '@/domains/editor/features/outline/OutlineToggleButton.vue';
 import { useCommandBarDockMorph } from '@/domains/editor/features/command-bar-dock';
 import { EDITOR_WIDTH_TRANSITION_ACTIVE_KEY } from '@/domains/editor/features/width-transition-layout';
-import { COMMENT_AUTHOR_NAME_KEY } from '@/domains/comments';
+import {
+  COMMENT_AUTHOR_NAME_KEY,
+  useCommentsViewStore,
+  useDocumentComments,
+} from '@/domains/comments';
 import { useCommentAuthorName } from '@/app/workflows/actor-names/useActorDisplayNames';
 import { CharacterCount } from '@linnya/renderer-ui';
+import DocumentCommentsPanel from './DocumentCommentsPanel.vue';
 import DocumentSurface from './DocumentSurface.vue';
 
 const layoutStore = useLayoutStore();
 const editorDocumentSettings = useEditorDocumentSettingsStore();
+const commentsView = useCommentsViewStore();
 
 const layoutState = computed(() => layoutStore.state);
 const activeDocument = computed(() => layoutState.value.activeDocument);
+const commentsController = useDocumentComments(() => activeDocument.value?.id ?? null);
+const showCommentsPanel = computed(
+  () => commentsView.listOpen && commentsController.value !== null,
+);
+
 // 作者名要读 Agent 注册表，内容旁的评论卡片和右侧评论列表共用这一份。
 provide(COMMENT_AUTHOR_NAME_KEY, useCommentAuthorName());
+
+/** 实测文档窗格自身宽度，用于判断右侧评论列表是并排摆放还是作为浮层盖在正文右侧。 */
+const paneRoot = ref<HTMLElement | null>(null);
+const paneWidth = ref(0);
+let paneWidthObserver: ResizeObserver | null = null;
+watch(paneRoot, element => {
+  paneWidthObserver?.disconnect();
+  paneWidthObserver = null;
+  paneWidth.value = 0;
+  if (!element) return;
+  paneWidth.value = element.offsetWidth;
+  if (typeof ResizeObserver === 'function') {
+    paneWidthObserver = new ResizeObserver(() => {
+      paneWidth.value = element.offsetWidth;
+    });
+    paneWidthObserver.observe(element);
+  }
+});
+const isCommentsOverlay = computed(() => shouldOverlayDocumentCommentsPanel(paneWidth.value));
+
 /** Markdown 文档的命令条悬浮在正文底部居中，不占一整行；设置里可关闭。 */
 const showCommandBar = computed(
   () => activeDocument.value?.type === 'editor' && editorDocumentSettings.menuBarVisible,
@@ -74,6 +119,8 @@ const stopCommandBarObserve = observeElementHeight(commandBarDock, commandBarHei
 const stopFooterEndObserve = observeElementHeight(footerEnd, footerEndHeight);
 
 onBeforeUnmount(() => {
+  paneWidthObserver?.disconnect();
+  paneWidthObserver = null;
   stopCommandBarObserve();
   stopFooterEndObserve();
   layoutStore.setDocumentPaneBottomDockHeight(0);
