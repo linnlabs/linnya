@@ -1,4 +1,4 @@
-import { alignMarkdownBlocks } from './alignMarkdownBlocks';
+import { alignMarkdownBlocks, type AlignableBlock } from './alignMarkdownBlocks';
 import { reindentMarkdownListItem } from '../../../shared/functions/markdownListLayout';
 import type { FlattenedMarkdownBlock } from '../../../shared';
 import type {
@@ -14,6 +14,14 @@ function comparisonKey(text: string, level: number | undefined): string {
 
 function blockKey(block: FlattenedMarkdownBlock): string {
   return comparisonKey(block.text, block.listItem?.level);
+}
+
+/** 列表标记不参与相似度：前面插入一项会让后面各项的编号全变，短条目会因此认错。 */
+function alignable(text: string, level: number | undefined): AlignableBlock {
+  return {
+    key: comparisonKey(text, level),
+    body: level === undefined ? text : text.trimStart().replace(/^(?:[-+*]|\d+[.)]) /, ''),
+  };
 }
 
 function planExistingBlock(
@@ -48,20 +56,15 @@ export function planMarkdownBlockWrites(input: {
   readonly identified: ReadonlyMap<number, number>;
 }): MarkdownBlockWriteStep[] {
   const { candidates, markdown } = input;
-  const comparison = input.comparison.map((text, index) => comparisonKey(text, input.listLevels[index]));
-  const matches = alignMarkdownBlocks(candidates.map(candidate => blockKey(candidate.current)), comparison, input.identified);
+  const targets = input.comparison.map((text, index) => alignable(text, input.listLevels[index]));
+  const matches = alignMarkdownBlocks(
+    candidates.map(({ current }) => alignable(current.text, current.listItem?.level)), targets, input.identified,
+  );
   const result: MarkdownBlockWriteStep[] = [];
   let source = 0;
   let target = 0;
 
   for (const match of [...matches, { source: candidates.length, target: markdown.length }]) {
-    while (source < match.source && target < match.target) {
-      const candidate = candidates[source++];
-      const text = markdown[target];
-      const normalized = comparison[target++];
-      if (!candidate || text === undefined || normalized === undefined) throw new Error('Invalid Markdown write plan');
-      result.push(planExistingBlock(candidate, text, normalized, target - 1, input.listSeparators[target - 1]));
-    }
     while (source < match.source) {
       const candidate = candidates[source++];
       if (candidate && candidate.pendingOperation !== 'delete') result.push({ kind: 'delete', candidate });
@@ -72,9 +75,9 @@ export function planMarkdownBlockWrites(input: {
     }
     const candidate = candidates[match.source];
     const text = markdown[match.target];
-    const normalized = comparison[match.target];
-    if (candidate && text !== undefined && normalized !== undefined) {
-      result.push(planExistingBlock(candidate, text, normalized, match.target, input.listSeparators[match.target]));
+    const normalized = targets[match.target];
+    if (candidate && text !== undefined && normalized) {
+      result.push(planExistingBlock(candidate, text, normalized.key, match.target, input.listSeparators[match.target]));
     }
     source = match.source + 1;
     target = match.target + 1;

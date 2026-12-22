@@ -113,3 +113,12 @@ export async function setupAnnotatedDocument(
     },
   };
 }
+
+/** 逐段列出待审提议，顺序与文档一致。原有段落用固定编号；新增段落编号随机，只看正文。 */
+export function proposals(doc: Awaited<ReturnType<typeof setupAnnotatedDocument>>): string[] {
+  const rows = new Map(doc.pending().map(row => [row[0], row]));
+  return doc.annotations().flatMap(([id]) => {
+    const row = typeof id === 'string' ? rows.get(id) : undefined;
+    return row ? [`${row[1] === 'insert' ? '新' : row[0]} ${row[1]} ${row[2]}`.trim()] : [];
+  });
+}

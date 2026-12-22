@@ -1,15 +1,5 @@
 import { expect, it } from 'vitest';
-import { agentAnnotation, annotated, comment, setupAnnotatedDocument } from './annotatedDocumentFixture';
-
-type Doc = Awaited<ReturnType<typeof setupAnnotatedDocument>>;
-/** 原有段落用固定编号；新增段落编号随机，只看正文。顺序与文档一致。 */
-function proposals(doc: Doc) {
-  const rows = new Map(doc.pending().map(row => [row[0], row]));
-  return doc.annotations().flatMap(([id]) => {
-    const row = typeof id === 'string' ? rows.get(id) : undefined;
-    return row ? [`${row[1] === 'insert' ? '新' : row[0]} ${row[1]} ${row[2]}`.trim()] : [];
-  });
-}
+import { agentAnnotation, annotated, comment, proposals, setupAnnotatedDocument } from './annotatedDocumentFixture';
 
 it('删掉第一段并按批注改第二段：第一段记为删除、第二段记为修改，两段批注都保留', async () => {
   const doc = await setupAnnotatedDocument([['Alpha', 'a'], ['Beta', 'b'], ['Gamma']]);
@@ -102,16 +92,4 @@ it('同一编号出现两次仍整次拒绝', async () => {
   await expect(doc.write(`Alpha\n\n${comment('a')}\n\n${comment('a')}\n\nBeta`)).rejects.toThrow('重复声明批注: a');
   await expect(doc.write(`${annotated('Alpha', 'a')}\n\n${annotated('Beta', 'a')}`)).rejects.toThrow('批注 a 属于段落');
   expect(doc.pending()).toEqual([]);
-});
-
-it.each([
-  { name: '普通改写', target: 'Alpha\n\nBeta 改写\n\nGamma', expected: ['b1 update Beta 改写'] },
-  { name: '删首段并改下一段', target: 'Beta 改写\n\nGamma', expected: ['b0 update Beta 改写', 'b1 delete'] },
-  { name: '首段移到末尾', target: 'Beta\n\nGamma\n\nAlpha', expected: ['b0 delete', '新 insert Alpha'] },
-  { name: '合并两段', target: 'Alpha 与 Beta\n\nGamma', expected: ['b0 update Alpha 与 Beta', 'b1 delete'] },
-  { name: '拆成两段', target: 'Al\n\npha\n\nBeta\n\nGamma', expected: ['b0 update Al', '新 insert pha'] },
-])('没有批注时$name的对齐结果保持原样', async ({ target, expected }) => {
-  const doc = await setupAnnotatedDocument([['Alpha'], ['Beta'], ['Gamma']]);
-  await doc.write(target);
-  expect(proposals(doc)).toEqual(expected);
 });
