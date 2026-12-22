@@ -1,9 +1,8 @@
 import type { MarkdownRevisionSnapshot } from '@app/schemas';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import type { Transaction } from '@tiptap/pm/state';
 
 export interface MarkdownBaselineLoadContext {
-  /** 同一会话内刷新或提交后重装快照；首次打开和切换文档为 false。 */
-  readonly isReload: boolean;
   /** 上次离开时停在的段落。只用来规划首批装入的正文，最终位置仍由阅读位置恢复。 */
   readonly initialBlockId?: string;
 }
@@ -13,7 +12,10 @@ export interface MarkdownDocumentSessionPorts {
   readonly reportError: (error: unknown, operation: 'commit' | 'refresh') => void;
   readonly onOperationSucceeded?: (operation: 'commit' | 'refresh' | 'save') => void;
   readonly onSnapshotInstalled?: () => void;
+  /** 首次打开和切换文档时整篇安装。 */
   readonly loadBaseline?: (document: ProseMirrorNode, context: MarkdownBaselineLoadContext) => void;
+  /** 同一会话的更新事务派发前调用，可附带视图状态（如段落数跨过门槛时切换虚拟化）。 */
+  readonly prepareUpdate?: (transaction: Transaction) => void;
 }
 
 // 会话持有经正式 schema 校验的不可变正文，版本与修订随它一次推进，无需再留一份传输 JSON。
@@ -29,5 +31,6 @@ export interface MarkdownDocumentSession {
   readonly onOperationSucceeded?: MarkdownDocumentSessionPorts['onOperationSucceeded'];
   readonly onSnapshotInstalled: () => void;
   readonly loadBaseline: (document: ProseMirrorNode, context: MarkdownBaselineLoadContext) => void;
+  readonly prepareUpdate: (transaction: Transaction) => void;
   snapshot: MarkdownSessionSnapshot | null;
 }

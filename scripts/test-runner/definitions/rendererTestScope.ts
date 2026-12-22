@@ -53,6 +53,7 @@ export const RENDERER_HOST_INTEGRATION_TESTS = [
   'packages/plugins/slides/src/renderer/__tests__/rendererContract.test.ts',
   'apps/renderer/domains/editor/features/document-session/__tests__/markdownDocumentSession.test.ts',
   'apps/renderer/domains/editor/features/document-session/__tests__/readingPosition.test.ts',
+  'apps/renderer/domains/editor/features/document-session/__tests__/remoteUpdateHistory.test.ts',
   'apps/renderer/domains/editor/features/Revision/utils/pending/__test__/horizontalRulePendingRevision.test.ts',
   'apps/renderer/domains/editor/features/Revision/utils/pending/__test__/imagePendingRevision.test.ts',
   'apps/renderer/domains/editor/features/Revision/utils/pending/__test__/latexPendingRevision.test.ts',

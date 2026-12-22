@@ -453,7 +453,7 @@ describe('AI 写作流式插入与并发编辑', () => {
   })
 })
 
-describe('AI 写作期间同一文档重装快照', () => {
+describe('AI 写作期间同一文档在别处更新', () => {
   it('写作两片后刷新安装远端修改，后续两片仍按原位置写入且四片顺序正确', async () => {
     const initial = [root('before', '前文'), root('anchor', '锚点'), root('after', '后文')]
     const editor = await createEditor(initial)
@@ -552,7 +552,7 @@ describe('AI 写作期间同一文档重装快照', () => {
     expect(blockTexts(editor)).toEqual(['新文档'])
   })
 
-  it('跟随光标时重装后继续跟随到接上的位置，结束后停在生成内容末尾', async () => {
+  it('跟随光标时收到更新，继续跟随到映射后的位置，结束后停在生成内容末尾', async () => {
     const initial = [root('before', '前文'), root('anchor', '锚点'), root('after', '后文')]
     const editor = await createEditor(initial)
     await openSession(editor, initial)
@@ -581,7 +581,7 @@ describe('AI 写作期间同一文档重装快照', () => {
     expect(editor.state.selection.to).toBe(endOfFourth)
   })
 
-  it('已经不跟随时重装不改用户选区，后续写入与结束也不移动选区', async () => {
+  it('已经不跟随时收到更新不改用户选区，后续写入与结束也不移动选区', async () => {
     const initial = [root('before', '前文'), root('anchor', '锚点'), root('after', '后文')]
     const editor = await createEditor(initial)
     await openSession(editor, initial)
@@ -608,7 +608,7 @@ describe('AI 写作期间同一文档重装快照', () => {
     expect(editor.state.selection.to).toBe(userSelection.to)
   })
 
-  it('保存提交触发重装后仍接上写作位置', async () => {
+  it('保存提交带回新正文后仍接上写作位置', async () => {
     const initial = [root('before', '前文'), root('anchor', '锚点'), root('after', '后文')]
     const editor = await createEditor(initial)
     await openSession(editor, initial)

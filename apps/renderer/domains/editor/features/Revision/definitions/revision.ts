@@ -1,5 +1,6 @@
 import type { MarkdownRevisionCommit } from '@app/schemas'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { Transaction } from '@tiptap/pm/state'
 /**
  * @file revision.ts
  * @description RevisionStore 的类型定义（与实现拆分，降低单文件复杂度）。
@@ -121,7 +122,16 @@ export type RevisionCommit = (decision?: MarkdownRevisionCommit['decision'], dra
 
 export interface RevisionStore {
   bindCommit: (commit: RevisionCommit) => void
+  /** 首次打开或切换文档：正文已整篇装好，登记并显示它的待处理修订。 */
   installPendingSnapshot: (pending: readonly WorkspacePendingRevisionDTO[]) => Promise<void>
+  /**
+   * 同一篇文档在别处更新后，把新正文和修订清单落到当前编辑器：只改不同的块，没变的修订显示原样留着。
+   * prepare 让调用方在同一个事务里附带视图状态。新修订随后由 projectPendingSnapshot 显示。
+   */
+  updateDocument: (document: ProseMirrorNode, pending: readonly WorkspacePendingRevisionDTO[],
+    prepare: (transaction: Transaction) => void) => void
+  /** 显示当前清单里还没展开的修订；大文档留给可见窗口按需展开。 */
+  projectPendingSnapshot: () => Promise<void>
   readBaseline: (document?: ProseMirrorNode) => ProseMirrorNode
   /** 某个块在投影前的原始根块（来自投影账本）；未投影或没有账本时为 null。仅供展示，不可用于提交。 */
   readProjectionBaseline: (blockId: string) => ProseMirrorNode | null
@@ -168,4 +178,6 @@ export interface RevisionProjectionEntry {
   projected: ProseMirrorNode
   /** 表格在原表内显示修订时的行列账本；没有行列增删时各列表为空，整表替换显示时没有账本。 */
   tableStructure?: TableRevisionStructure
+  /** 表格整张替换显示时，排在它前面、只作对照的旧表根块。 */
+  historyRootId?: string
 }

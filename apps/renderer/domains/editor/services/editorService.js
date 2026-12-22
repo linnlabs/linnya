@@ -26,11 +26,11 @@ import {
   LARGE_DOCUMENT_ROOT_BLOCK_THRESHOLD,
   loadParsedDocumentAtomically,
 } from './editorDocumentStateLoader';
-import { prepareEditorStateForDocumentReload } from './editorDocumentReloadState';
 import {
   prepareInitialRenderVirtualizationState,
   resetRenderVirtualizationBlockHeightCache,
   shouldEnableVirtualRootBlockRendering,
+  switchRenderVirtualizationInUpdate,
 } from '../features/RenderVirtualization/internal';
 import { resetOutlinePresence } from '../features/outline/store/useOutlineRuntimeState';
 
@@ -84,12 +84,9 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
       // 原子安装快照不触发输入 update；接受/拒绝修订和刷新也须同步展示字数。
       scheduleCharacterCount();
     },
-    // 每次完整快照都使用同一安装策略，刷新/提交后也不能瞬间水合整个大文档。
-    loadBaseline: (document, { isReload, initialBlockId }) => {
+    loadBaseline: (document, { initialBlockId }) => {
       const rootBlockCount = document.childCount;
-      const virtual = shouldEnableVirtualRootBlockRendering({ flagEnabled: getFlag('virtualRootBlockRendering'), rootBlockCount });
-      setLargeDocumentShellModeForOwner(editor, getFlag('autoRootBlockShellForLargeDocuments') && rootBlockCount >= LARGE_DOCUMENT_ROOT_BLOCK_THRESHOLD);
-      setVirtualRootBlockRenderingActiveForOwner(editor, virtual.enabled);
+      const enableVirtualRootBlockRendering = selectRootBlockRendering(editor, rootBlockCount);
       resetRenderVirtualizationBlockHeightCache(editor);
       // 中文说明：direct-state 原子换态会原地复用同 blockId 的 RootBlock NodeView（大文档裸 DOM 与小文档 Vue 视图皆然），
       // 它们的运行时句柄由各自创建/改 id/销毁生命周期维护，不能在换态前整表清空，否则复用块的 BlockChromeHost 无法找到挂载锚点。
@@ -98,11 +95,12 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
       loadEditorDocumentContent({
         editor,
         document,
-        enableVirtualRootBlockRendering: virtual.enabled,
-        preserveReloadState: isReload,
+        enableVirtualRootBlockRendering,
         initialBlockId,
       });
     },
+    // 刷新和提交后的更新沿用首开的策略，不能瞬间水合整个大文档。
+    prepareUpdate: tr => switchRenderVirtualizationInUpdate(tr, editor.state, selectRootBlockRendering(editor, tr.doc.childCount)),
   });
   resetOpenPerf();
   markPerf('load:start');
@@ -118,6 +116,14 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
   await restoreReadingPosition(editor, documentId);
 }
 
+/** 按段落数选择根块的渲染方式，返回是否启用虚拟化。 */
+function selectRootBlockRendering(editor, rootBlockCount) {
+  const { enabled } = shouldEnableVirtualRootBlockRendering({ flagEnabled: getFlag('virtualRootBlockRendering'), rootBlockCount });
+  setLargeDocumentShellModeForOwner(editor, getFlag('autoRootBlockShellForLargeDocuments') && rootBlockCount >= LARGE_DOCUMENT_ROOT_BLOCK_THRESHOLD);
+  setVirtualRootBlockRenderingActiveForOwner(editor, enabled);
+  return enabled;
+}
+
 /**
  * 首开文档内容加载入口。
  *
@@ -130,20 +136,12 @@ function loadEditorDocumentContent({
   editor,
   document,
   enableVirtualRootBlockRendering = false,
-  preserveReloadState = false,
   initialBlockId,
 }) {
   loadParsedDocumentAtomically(editor, document, {
-    keepFocus: preserveReloadState,
-    prepareState: (state, { previousState }) => {
-      const prepared = prepareInitialRenderVirtualizationState(state, {
-        enabled: enableVirtualRootBlockRendering,
-        initialBlockId,
-        ...(preserveReloadState ? { previousState } : {}),
-      });
-      return preserveReloadState
-        ? prepareEditorStateForDocumentReload(prepared, previousState)
-        : prepared;
-    },
+    prepareState: state => prepareInitialRenderVirtualizationState(state, {
+      enabled: enableVirtualRootBlockRendering,
+      initialBlockId,
+    }),
   });
 }
