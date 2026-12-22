@@ -4,6 +4,7 @@ import { useNotificationStore } from '@/app/notification';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import type {
   CommentAgentActionResult,
+  CommentAgentBatchEvent,
   CommentAgentDirectory,
   CommentAgentRetryEvent,
 } from '../definitions/commentAgents';
@@ -119,6 +120,18 @@ export function useCommentThreadActions(
     if (agents) reportAgentFailure(result, agents);
   }
 
+  /** 只有一条时和在评论里 @ 一样，不带说明；几条时同一个原因只提示一次。 */
+  async function handOver({ threadIds, agentId }: CommentAgentBatchEvent): Promise<void> {
+    const agents = toValue(agentsSource);
+    if (!agents) return;
+    const many = threadIds.length > 1;
+    const result = await readDocumentCommentAgentRuns(currentController()).start({
+      threadIds, agentId, model: agents.model,
+      message: many ? message('comments.agent.batch.message', { count: threadIds.length }) : null,
+    });
+    if (many) reportAgentFailure(result, agents);
+  }
+
   function openConversation({ conversationId }: CommentOpenConversationEvent): void {
     void getWorkspaceNavigationPort().openConversation({ conversationId, scope: navigationScope.currentScope });
   }
@@ -145,6 +158,7 @@ export function useCommentThreadActions(
       'retry-agent': retryAgent,
       'stop-agent': stopAgent,
     },
+    handOver,
     resolveAgentReplied,
     resolvingAgentReplied: readonly(resolvingAgentReplied),
   };

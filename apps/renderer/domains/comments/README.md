@@ -30,6 +30,7 @@
 - **交给谁只看正文。** 写新评论或回复时，发送那一刻正文里有“@名字”就交给它，手打的和从名单里选的一样；一条只交给一个，取最前面的。从名单里选了谁另外记着，只在两个 Agent 重名时用。修改旧评论不会启动 Agent；这条讨论正在处理时，再写一句只是普通回复。
 - **先存好再开始。** 后端按编号去读评论，所以先等 `DocumentCommentsController.whenSaved()`，存不上就不发请求。没能开始时评论照样留着，原因和“重试”写在那条评论上，不另弹提示。规则都在 [`handOverMentionedComment`](./orchestration/handOverMentionedComment.ts)，新评论由内容一侧写进去以后调用它，回复由 `useCommentThreadActions` 调用。
 - **处理状态每份打开的文档一份**（[`createDocumentCommentAgentRuns`](./orchestration/createDocumentCommentAgentRuns.ts)），随评论接口登记和关闭，用 `readDocumentCommentAgentRuns(controller)` 取。它按讨论编号跟踪，只有状态变了的那条会重画；关闭以后晚到的结果不写。与评论接口分开，因为它对所有文档类型都一样，接入方不用实现。
+- **一次交几条**：列表底部的按钮只数未解决、最后一句是用户说的、不在处理中的，最多取后端一次能收的条数。只有一条时和在评论里 @ 一样，不带说明；几条一起没能开始时只提示一次。
 - **名单和模型由 Host 提供**（`COMMENT_AGENT_DIRECTORY_KEY`），评论域不认识对话和模型设置。名字必须与作者名同源，正文里的“@名字”靠它认人。
 
 ## 接入一种文档类型
@@ -54,10 +55,10 @@
 - **`CommentComposer`**（共用输入框）：新建评论、回复与原位修改共用，复用 `CustomTextarea` 自动增高至约 8 行后内部滚动。Enter 提交、Shift+Enter 换行、输入法组字期间 Enter 不误发、Esc 取消；修改模式下无改动提交按取消处理；发送中禁止重复提交，焦点一直留在输入框，失败保留文字并显示原因。输入 @ 弹出 Agent 名单：↑↓ 移动，Enter 或 Tab 选中，Esc 只收起名单；正文里已经交给了一个时不再弹。名单挂在 `body` 上，靠输入框的 `aria-controls` 认主，判断“点在外面”的地方要用 `containsWithControlledPopups`。
   - 入参：`modelValue`、`mode`（`'new' | 'reply' | 'edit'`）、`placeholder`、`ariaLabel`、`initialValue`、`submitting`、`disabled`、`error`、`autofocus`、`maxLength`、`agents`（不传就没有 @）。
   - 事件：`update:modelValue`、`submit(body)`、`cancel()`、`pick-agent(agentId)`。
-- **`CommentList`**（右侧评论列表）：宽 344px，标题“评论”与“未解决 / 已解决”双页签（含条数）；每条先展示定位目标（原文、摘录或名称）再接 `CommentThread`，内容已删除的稳定排在最后且点击不发出 `reveal`；未解决页底部在存在“Agent 已回复”讨论时显示批量解决按钮；直接渲染即可在 500 条规模下满帧滚动，无需虚拟列表。从列表项点开时焦点移到展开容器、Esc 回到原条目；按 Esc 先收起眼前展开的那条，没有展开的再发出 `close`，由宿主收起列表并把焦点交回顶栏按钮；一条因解决、重新打开或删除从眼前移走时，焦点接回列表本身；`activeThreadId` 变化时切到对应页签并调用 `scrollIntoView({ block: 'nearest' })`（已在视口内不动，展开后超出底边时顺势滚入），外部选中不抢焦点。
+- **`CommentList`**（右侧评论列表）：宽 344px，标题“评论”与“未解决 / 已解决”双页签（含条数）；每条先展示定位目标（原文、摘录或名称）再接 `CommentThread`，内容已删除的稳定排在最后且点击不发出 `reveal`；未解决页底部在存在“Agent 已回复”讨论时显示批量解决按钮，它上方是“交给 Agent 处理 N 条”；直接渲染即可在 500 条规模下满帧滚动，无需虚拟列表。从列表项点开时焦点移到展开容器、Esc 回到原条目；按 Esc 先收起眼前展开的那条，没有展开的再发出 `close`，由宿主收起列表并把焦点交回顶栏按钮；一条因解决、重新打开或删除从眼前移走时，焦点接回列表本身；`activeThreadId` 变化时切到对应页签并调用 `scrollIntoView({ block: 'nearest' })`（已在视口内不动，展开后超出底边时顺势滚入），外部选中不抢焦点。
   - 入参：`threads`、`activeThreadId`、`tab`、`nameAuthor`、`agents`、`agentRuns`、`showClose`、`batchResolving`。
   - 插槽：`header-actions`（供接入方在关闭钮左侧放显示方式开关）。
-  - 事件：`update:activeThreadId`、`update:tab`、`reveal(threadId)`、`close()`、`resolve-agent-replied(threadIds)`，并透传 `CommentThread` 的全部业务操作事件。
+  - 事件：`update:activeThreadId`、`update:tab`、`reveal(threadId)`、`close()`、`resolve-agent-replied(threadIds)`、`hand-over({ threadIds, agentId })`，并透传 `CommentThread` 的全部业务操作事件。
   - 公开方法：`focusPanel()`。
 
 ## 目录分工
@@ -67,7 +68,7 @@
 - `store/`：仅存于内存的回复与修改草稿暂存（[`commentDraftStore.ts`](./store/commentDraftStore.ts)），以及列表开关与显示方式（只记住显示方式）。
 - `orchestration/`：组件事件到评论接口的落地；交给 Agent 的先后和处理状态的读取。
 - `infrastructure/`：处理状态的读取、开始、停止和变化通知。
-- `functions/`：纯业务规则——界面权限投影（[`commentPermissions.ts`](./functions/commentPermissions.ts)）、展示排序/摘要/收起（[`commentPresentation.ts`](./functions/commentPresentation.ts)）、认出正文里的“@名字”（[`commentAgentMention.ts`](./functions/commentAgentMention.ts)）、处理状态的文字（[`commentAgentRuns.ts`](./functions/commentAgentRuns.ts)）与按需 Markdown 只读投影（[`commentMarkdown.ts`](./functions/commentMarkdown.ts)）。
+- `functions/`：纯业务规则——界面权限投影（[`commentPermissions.ts`](./functions/commentPermissions.ts)）、展示排序/摘要/收起（[`commentPresentation.ts`](./functions/commentPresentation.ts)）、认出正文里的“@名字”（[`commentAgentMention.ts`](./functions/commentAgentMention.ts)）、处理状态的文字与批量条数（[`commentAgentRuns.ts`](./functions/commentAgentRuns.ts)）与按需 Markdown 只读投影（[`commentMarkdown.ts`](./functions/commentMarkdown.ts)）。
 - `locales/`：中英文文案表（[`commentMessages.ts`](./locales/commentMessages.ts)），时间统一经 `@app/localization` 的 `useHistoryTime()` 格式化。
 - `styles/`：评论域样式，全部消费 `@linnya/renderer-ui` 语义与功能 token（评论标记使用 `--color-comment*`）。
 - `ui/`：上述四个业务组件及内部辅助子组件（`CommentActionMenu`、`CommentMarkdownBody`、`CommentAgentMenu`、`CommentAgentStatus`、`CommentAgentMark`）。

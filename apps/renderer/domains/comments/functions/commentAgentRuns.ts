@@ -1,10 +1,12 @@
+import { DOCUMENT_COMMENT_AGENT_RUN_THREAD_LIMIT, type DocumentCommentThread } from '@app/schemas';
 import type {
   CommentAgentDirectory,
   CommentAgentRunState,
+  CommentAgentRunStates,
   CommentAgentStartFailure,
 } from '../definitions/commentAgents';
 import type { CommentMessageKey } from '../locales/commentMessages';
-import { commentFailureMessageKey } from './commentPresentation';
+import { commentFailureMessageKey, getLastCommentReply } from './commentPresentation';
 
 /** 小地方只分三种：正在处理、需要用户处理、没有得到回复。 */
 export type CommentAgentRunTone = 'running' | 'needs_user' | 'unfinished';
@@ -57,4 +59,15 @@ export function formatCommentAgentRun(
       reason: formatCommentAgentFailure(run.reason, agents, message),
     });
   }
+}
+
+/** 等着交给 Agent 的：未解决、最后一句是用户说的、不在处理中的，按内容先后，最多一次能交的条数。 */
+export function listThreadIdsForAgent(
+  threads: readonly DocumentCommentThread[], states: CommentAgentRunStates,
+): readonly string[] {
+  return threads.filter(thread => (
+    thread.resolvedAt === null
+    && (getLastCommentReply(thread) ?? thread).author.kind === 'user'
+    && !isCommentAgentRunUnderway(states.get(thread.id))
+  )).slice(0, DOCUMENT_COMMENT_AGENT_RUN_THREAD_LIMIT).map(thread => thread.id);
 }

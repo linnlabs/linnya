@@ -74,3 +74,8 @@ export interface CommentAgentRetryEvent {
   readonly threadId: string;
   readonly agentId: string;
 }
+
+export interface CommentAgentBatchEvent {
+  readonly threadIds: readonly string[];
+  readonly agentId: string;
+}

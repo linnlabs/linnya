@@ -11,6 +11,7 @@
     v-on="threadEvents"
     @reveal="handleReveal"
     @resolve-agent-replied="resolveAgentReplied"
+    @hand-over="handOver"
     @close="handleClose"
   >
     <template #header-actions>
@@ -44,7 +45,7 @@ const commentsView = useCommentsViewStore();
 const nameAuthor = inject(COMMENT_AUTHOR_NAME_KEY, undefined);
 const agents = inject(COMMENT_AGENT_DIRECTORY_KEY, undefined);
 const agentRuns = computed(() => readDocumentCommentAgentRuns(props.controller).states);
-const { threadEvents, resolveAgentReplied, resolvingAgentReplied } = useCommentThreadActions(
+const { threadEvents, resolveAgentReplied, resolvingAgentReplied, handOver } = useCommentThreadActions(
   () => props.controller,
   agents,
 );

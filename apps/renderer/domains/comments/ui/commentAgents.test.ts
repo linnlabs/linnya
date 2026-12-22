@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { createApp, h, nextTick, ref, type Component } from 'vue';
 import { createPinia } from 'pinia';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { DocumentCommentAgentRunSchema, type DocumentCommentThread } from '@app/schemas';
 import type { CommentAgentDirectory, CommentAgentRunState } from '../definitions/commentAgents';
 import CommentComposer from './CommentComposer.vue';
+import CommentList from './CommentList.vue';
 import CommentThread from './CommentThread.vue';
 
 // jsdom 没有排版，键盘移动时滚进视野的调用是空的。
@@ -169,4 +170,37 @@ it.each<[CommentAgentRunState, string, string[]]>([
   expect(events).toEqual(links.map(link => [link, effects[link]]));
   // 正在处理时只能普通回复；没得到回复时可以再 @ 一次。
   expect(host.querySelector('textarea')?.placeholder).toBe(links.includes('重试') ? '回复，或输入 @ 交给 Agent' : '回复评论');
+});
+
+it('列表底部只数未解决、最后一句是用户说的、不在处理中的，最多 50 条；没有时不出现', async () => {
+  const agent = { kind: 'agent', agentId: 'review', name: '审阅', conversationId: null } as const;
+  const threads = ref([
+    thread('waiting'),
+    thread('answered', { replies: [{ id: 'r', author: agent, body: '查过了', createdAt: 2 }] }),
+    thread('asked-again', { replies: [{ id: 'r1', author: agent, body: '查过了', createdAt: 2 }, { id: 'r2', author: { kind: 'user' }, body: '再看', createdAt: 3 }] }),
+    thread('done', { resolvedAt: 5 }),
+    thread('busy'),
+    thread('stopped'),
+  ]);
+  const runs = new Map<string, CommentAgentRunState>([
+    ['busy', run({ threadId: 'busy', status: 'running' })],
+    ['stopped', run({ threadId: 'stopped', status: 'stopped' })],
+  ]);
+  const handOver = vi.fn();
+  const host = mount(() => h(CommentList, {
+    threads: threads.value, loadState: 'ready', activeThreadId: null, agents: AGENTS, agentRuns: runs, onHandOver: handOver,
+  }));
+  const buttons = () => [...host.querySelectorAll<HTMLButtonElement>('.comment-list__footer button')];
+  expect(buttons().map(button => button.textContent?.trim())).toEqual(['交给 Agent 处理 3 条', expect.stringContaining('1')]);
+  buttons()[0].click();
+  await settle();
+  menuItems()[1].click();
+  expect(handOver).toHaveBeenCalledWith({ threadIds: ['waiting', 'asked-again', 'stopped'], agentId: 'review' });
+
+  threads.value = Array.from({ length: 60 }, (_, index) => thread(`t${index}`));
+  await settle();
+  expect(buttons().map(button => button.textContent?.trim())).toEqual(['交给 Agent 处理 50 条']);
+  threads.value = [thread('busy')];
+  await settle();
+  expect(host.querySelector('.comment-list__footer')).toBeNull();
 });

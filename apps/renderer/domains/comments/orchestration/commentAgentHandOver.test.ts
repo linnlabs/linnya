@@ -221,3 +221,20 @@ describe('处理状态', () => {
     expect(backend.listeners.size).toBe(1);
   });
 });
+
+it('一次交几条带一句说明，失败只提示一次；只剩一条时和在评论里 @ 一样', async () => {
+  const page = openDocument('doc');
+  await page.actions.handOver({ threadIds: ['t1', 't2'], agentId: 'review' });
+  expect(backend.start).toHaveBeenLastCalledWith({
+    documentId: 'doc', threadIds: ['t1', 't2'], agentId: 'review', ...MODEL, message: '处理这份文档里的 2 条评论。',
+  });
+
+  backend.list.mockResolvedValue({ success: true, runs: [running('t1')] });
+  backend.start.mockResolvedValueOnce({ success: false, code: 'start_failed' });
+  await page.actions.handOver({ threadIds: ['t3', 't4'], agentId: 'review' });
+  expect(page.states()).toEqual({ t1: 'running' });
+  expect(useNotificationStore().visible.map(item => item.type)).toEqual(['error']);
+
+  await page.actions.handOver({ threadIds: ['t5'], agentId: 'review' });
+  expect(backend.start).toHaveBeenLastCalledWith(expect.objectContaining({ threadIds: ['t5'], message: null }));
+});

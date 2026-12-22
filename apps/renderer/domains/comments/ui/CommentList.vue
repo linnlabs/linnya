@@ -61,9 +61,22 @@
     </div>
 
     <footer
-      v-if="tab === 'unresolved' && agentRepliedThreadIds.length > 0"
+      v-if="tab === 'unresolved' && (threadIdsForAgent.length > 0 || agentRepliedThreadIds.length > 0)"
       class="comment-list__footer"
     >
+      <div v-if="threadIdsForAgent.length > 0" ref="handOverRef">
+        <BaseButton
+          variant="secondary"
+          size="md"
+          block
+          aria-haspopup="menu"
+          :aria-expanded="agentMenuOpen"
+          :aria-controls="agentMenuOpen ? agentMenuId : undefined"
+          @click.stop="agentMenuOpen = !agentMenuOpen"
+        >
+          {{ handOverButtonText }}
+        </BaseButton>
+      </div>
       <BaseButton
         v-if="agentRepliedThreadIds.length > 0"
         variant="tint"
@@ -74,16 +87,28 @@
       >
         {{ batchResolveButtonText }}
       </BaseButton>
+      <CommentAgentMenu
+        v-if="agents"
+        :menu-id="agentMenuId"
+        :open="agentMenuOpen && threadIdsForAgent.length > 0"
+        :anchor="handOverButton"
+        :choices="agents.choices"
+        side="top"
+        take-focus
+        @select="emit('hand-over', { threadIds: threadIdsForAgent, agentId: $event })"
+        @close="agentMenuOpen = false"
+      />
     </footer>
   </aside>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
 import type { DocumentCommentThread } from '@app/schemas';
 import { BaseButton, IconButton, SegmentedTabs } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 import type {
+  CommentAgentBatchEvent,
   CommentAgentDirectory,
   CommentAgentRetryEvent,
   CommentAgentRunStates,
@@ -97,11 +122,13 @@ import type {
   CommentReplySubmitEvent,
   CommentSetResolvedEvent,
 } from '../definitions/commentUi';
+import { listThreadIdsForAgent } from '../functions/commentAgentRuns';
 import {
   listAgentRepliedThreadIds,
   partitionCommentThreads,
 } from '../functions/commentPresentation';
 import { useCommentsMessages } from '../locales/commentMessages';
+import CommentAgentMenu from './CommentAgentMenu.vue';
 import CommentThread from './CommentThread.vue';
 
 const activeThreadId = defineModel<string | null>('activeThreadId', { default: null });
@@ -136,6 +163,7 @@ const emit = defineEmits<{
   'resolve-agent-replied': [threadIds: readonly string[]];
   'retry-agent': [payload: CommentAgentRetryEvent];
   'stop-agent': [threadId: string];
+  'hand-over': [payload: CommentAgentBatchEvent];
 }>();
 
 const { message } = useCommentsMessages();
@@ -169,6 +197,19 @@ const emptyText = computed(() =>
 const agentRepliedThreadIds = computed(() =>
   listAgentRepliedThreadIds(partitioned.value.unresolved),
 );
+
+const threadIdsForAgent = computed(() => (
+  props.agents && props.agentRuns ? listThreadIdsForAgent(partitioned.value.unresolved, props.agentRuns) : []
+));
+const agentMenuId = `${useId()}-agents`;
+const agentMenuOpen = ref(false);
+const handOverRef = ref<HTMLElement | null>(null);
+const handOverButton = computed(() => handOverRef.value?.querySelector('button') ?? null);
+
+const handOverButtonText = computed(() => {
+  const count = threadIdsForAgent.value.length;
+  return message(count === 1 ? 'comments.agent.batch.one' : 'comments.agent.batch.many', { count });
+});
 
 const batchResolveButtonText = computed(() => {
   if (props.batchResolving) return message('comments.list.resolvingAgentReplied');
