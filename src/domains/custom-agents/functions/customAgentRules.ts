@@ -1,10 +1,5 @@
 import { CustomAgentDefinitionSchema, type CustomAgentDefinition } from '@app/schemas/custom-agents';
 
-/** 名称比较前统一折叠：去首尾空白、Unicode NFKC、小写。 */
-export function customAgentNameKey(name: string): string {
-  return name.normalize('NFKC').trim().toLowerCase();
-}
-
 export type CustomAgentField = keyof CustomAgentDefinition;
 
 /** 直接取合同里的字段，新增字段时不会漏比。 */

@@ -1,12 +1,10 @@
+import {
+  CUSTOM_AGENT_RESTORE_WINDOW_DAYS,
+  CUSTOM_AGENT_RESTORE_WINDOW_MS,
+} from '@app/schemas/custom-agents';
 import type { CustomAgentMessageResolver } from '../definitions/customAgentMessages';
 
-/**
- * 软删除恢复期与后端 `src/domains/custom-agents/definitions/customAgents.ts` 的
- * `CUSTOM_AGENT_RESTORE_WINDOW_MS`（30 天）保持一致；该常量目前尚未导出到 `@app/schemas/custom-agents`。
- */
-export const CUSTOM_AGENT_RESTORE_WINDOW_DAYS = 30;
 export const DAY_MS = 24 * 60 * 60 * 1000;
-export const CUSTOM_AGENT_RESTORE_WINDOW_MS = CUSTOM_AGENT_RESTORE_WINDOW_DAYS * DAY_MS;
 
 export interface DeletedAgentRetention {
   readonly expired: boolean;

@@ -1,7 +1,10 @@
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { CustomAgentChangeActor, CustomAgentIcon } from '@app/schemas/custom-agents';
-import { CUSTOM_AGENT_RESTORE_WINDOW_MS } from '..';
+import {
+  CUSTOM_AGENT_RESTORE_WINDOW_MS,
+  type CustomAgentChangeActor,
+  type CustomAgentIcon,
+} from '@app/schemas/custom-agents';
 import { definition, ok, setupCustomAgents } from './customAgentsFixture';
 
 const databases: Database.Database[] = [];

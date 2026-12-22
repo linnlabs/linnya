@@ -1,6 +1,6 @@
 <!--
   Agent 历史版本只读查看页：与编辑页同页切换，不弹窗、不另开页面。
-  头部显示所选版本头像、名称、“{谁} {时间} 保存”与“恢复这一版”/“返回编辑”；
+  顶部“‹ 返回编辑”与编辑页的“‹ Agent”在同一位置；头部显示所选版本头像、名称、“{谁} {时间} 保存”与“恢复这一版”；
   左栏只读展示说明和系统提示词，右栏 280px 放版本列表（最新在上）和只读设置行。
 -->
 <template>
@@ -25,7 +25,18 @@
     </div>
 
     <template v-else-if="selectedVersion">
-      <header class="custom-agent-editor__header custom-agent-history__header">
+      <LinkButton
+        class="custom-agent-editor__back"
+        tone="muted"
+        :disabled="restoring"
+        data-testid="custom-agent-history-back"
+        @click="emit('back-to-edit')"
+      >
+        <template #icon><ChevronIcon direction="left" class="custom-agent-editor__back-icon" /></template>
+        {{ customAgentMessage('customAgents.history.backToEdit') }}
+      </LinkButton>
+
+      <header class="custom-agent-editor__header">
         <EntityAvatar
           :icon="selectedVersion.definition.icon"
           :color="selectedVersion.definition.color"
@@ -51,15 +62,6 @@
             {{ restoring
               ? customAgentMessage('customAgents.history.restoring')
               : customAgentMessage('customAgents.history.restore') }}
-          </BaseButton>
-          <BaseButton
-            variant="secondary"
-            size="lg"
-            :disabled="restoring"
-            data-testid="custom-agent-history-back"
-            @click="emit('back-to-edit')"
-          >
-            {{ customAgentMessage('customAgents.history.backToEdit') }}
           </BaseButton>
         </div>
       </header>
@@ -143,7 +145,8 @@ import { computed, onBeforeUnmount, onMounted, shallowRef } from 'vue';
 import { useHistoryTime } from '@app/localization';
 import type { ManagedSkill } from '@app/schemas';
 import type { CustomAgentVersion } from '@app/schemas/custom-agents';
-import { BaseButton, SkeletonRows } from '@linnya/renderer-ui';
+import { BaseButton, LinkButton, SkeletonRows } from '@linnya/renderer-ui';
+import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { EntityAvatar } from '@/domains/icon-library';
 import {
   listConversationModelNames,

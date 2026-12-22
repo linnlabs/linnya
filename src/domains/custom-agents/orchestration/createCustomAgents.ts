@@ -1,31 +1,31 @@
 import { randomUUID } from 'node:crypto';
 import {
+  CUSTOM_AGENT_RESTORE_WINDOW_MS,
   CustomAgentChangeActorSchema,
   CustomAgentDefinitionSchema,
+  customAgentNameKey,
   type CustomAgent,
   type CustomAgentChangeActor,
   type CustomAgentDefinition,
 } from '@app/schemas/custom-agents';
-import {
-  CUSTOM_AGENT_RESTORE_WINDOW_MS,
-  type CustomAgents,
-  type CustomAgentsOptions,
-  type CustomAgentDetailReadResult,
-  type CustomAgentFailure,
-  type CustomAgentRunChange,
-  type CustomAgentRunChangeQuery,
-  type CustomAgentRunUndoResult,
-  type CustomAgentStorePort,
-  type CustomAgentTombstone,
-  type CustomAgentVersionListResult,
-  type CustomAgentReadResult,
-  type StoredCustomAgent,
-  type StoredCustomAgentVersion,
+import type {
+  CustomAgents,
+  CustomAgentsOptions,
+  CustomAgentDetailReadResult,
+  CustomAgentFailure,
+  CustomAgentRunChange,
+  CustomAgentRunChangeQuery,
+  CustomAgentRunUndoResult,
+  CustomAgentStorePort,
+  CustomAgentTombstone,
+  CustomAgentVersionListResult,
+  CustomAgentReadResult,
+  StoredCustomAgent,
+  StoredCustomAgentVersion,
 } from '../definitions/customAgents';
 import {
   canUndoRunEdit,
   changedCustomAgentFields,
-  customAgentNameKey,
 } from '../functions/customAgentRules';
 
 function failureNameConflict(name: string): CustomAgentFailure {

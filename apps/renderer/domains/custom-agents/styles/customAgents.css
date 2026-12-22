@@ -490,10 +490,6 @@
 
 /* ---------- 历史版本只读查看 ---------- */
 
-.custom-agent-history__header {
-  margin-top: 0;
-}
-
 .custom-agent-history__name {
   margin: 0;
   color: var(--color-text-primary);

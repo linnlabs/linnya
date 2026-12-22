@@ -1,14 +1,10 @@
 import {
   CUSTOM_AGENT_NAME_MAX_LENGTH,
+  customAgentNameKey,
   type CustomAgentDefinition,
 } from '@app/schemas/custom-agents';
 import type { CustomAgentDraft } from '../definitions/customAgentDraft';
 import { draftFromDefinition } from './customAgentDraft';
-
-/** 与后端 custom-agents domain 保持一致的名称折叠规则：NFKC + 去首尾空白 + 小写。 */
-export function normalizeCustomAgentNameKey(name: string): string {
-  return name.normalize('NFKC').trim().toLowerCase();
-}
 
 function fitNameWithSuffix(base: string, tail: string, maxLength: number): string {
   const allowedBaseLength = Math.max(1, maxLength - tail.length);
@@ -29,19 +25,19 @@ export function buildDuplicateAgentName(
   },
 ): string {
   const maxLength = options.maxLength ?? CUSTOM_AGENT_NAME_MAX_LENGTH;
-  const taken = new Set(existingNames.map(normalizeCustomAgentNameKey));
+  const taken = new Set(existingNames.map(customAgentNameKey));
   const base = sourceName.trim();
 
   const firstTail = ` ${options.suffix}`;
   const firstCandidate = fitNameWithSuffix(base, firstTail, maxLength);
-  if (!taken.has(normalizeCustomAgentNameKey(firstCandidate))) {
+  if (!taken.has(customAgentNameKey(firstCandidate))) {
     return firstCandidate;
   }
 
   for (let index = 2; index < 10_000; index += 1) {
     const tail = ` ${options.suffix} ${index}`;
     const candidate = fitNameWithSuffix(base, tail, maxLength);
-    if (!taken.has(normalizeCustomAgentNameKey(candidate))) {
+    if (!taken.has(customAgentNameKey(candidate))) {
       return candidate;
     }
   }
@@ -54,13 +50,13 @@ export function buildRenameRestoreSuggestion(
   existingNames: readonly string[],
   maxLength: number = CUSTOM_AGENT_NAME_MAX_LENGTH,
 ): string {
-  const taken = new Set(existingNames.map(normalizeCustomAgentNameKey));
+  const taken = new Set(existingNames.map(customAgentNameKey));
   const base = sourceName.trim();
 
   for (let index = 2; index < 10_000; index += 1) {
     const tail = ` ${index}`;
     const candidate = fitNameWithSuffix(base, tail, maxLength);
-    if (!taken.has(normalizeCustomAgentNameKey(candidate))) {
+    if (!taken.has(customAgentNameKey(candidate))) {
       return candidate;
     }
   }

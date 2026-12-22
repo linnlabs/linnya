@@ -1,6 +1,8 @@
-import { ref, shallowRef } from 'vue';
+import { getCurrentScope, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import type { CustomAgent, CustomAgentVersion } from '@app/schemas/custom-agents';
 import type {
+  CustomAgentGetRequest,
+  CustomAgentGetResult,
   CustomAgentMutationResult,
   CustomAgentRestoreVersionRequest,
   CustomAgentVersionRequest,
@@ -20,6 +22,7 @@ export interface CustomAgentVersionSummaryItem {
 }
 
 export interface CustomAgentVersionHistoryClientPort {
+  readonly get: (request: CustomAgentGetRequest) => Promise<CustomAgentGetResult>;
   readonly versions: (request: CustomAgentVersionsRequest) => Promise<CustomAgentVersionsResult>;
   readonly version: (request: CustomAgentVersionRequest) => Promise<CustomAgentVersionResult>;
   readonly restoreVersion: (request: CustomAgentRestoreVersionRequest) => Promise<CustomAgentMutationResult>;
@@ -33,6 +36,7 @@ export interface CustomAgentVersionHistoryDeps {
   readonly onRestored: (agent: CustomAgent) => Promise<void> | void;
   readonly onDeletedElsewhere: () => void;
   readonly refreshList: () => Promise<void> | void;
+  readonly getChangeSeq?: () => number;
 }
 
 /**
@@ -56,10 +60,12 @@ export function useCustomAgentVersionHistory(deps: CustomAgentVersionHistoryDeps
   const detailCache = new Map<number, CustomAgentVersion>();
   let listSeq = 0;
   let detailSeq = 0;
+  let syncSeq = 0;
 
   function reset(): void {
     listSeq += 1;
     detailSeq += 1;
+    syncSeq += 1;
     active.value = false;
     agentId.value = null;
     currentVersion.value = null;
@@ -75,6 +81,8 @@ export function useCustomAgentVersionHistory(deps: CustomAgentVersionHistoryDeps
 
   async function loadVersionDetail(targetAgentId: string, versionNumber: number): Promise<void> {
     selectedVersionNumber.value = versionNumber;
+    // 命中缓存也要递增序号，让前一个尚未返回的读取请求作废，避免回包把正在看的版本盖掉。
+    const seq = ++detailSeq;
     const cached = detailCache.get(versionNumber);
     if (cached) {
       selectedVersion.value = cached;
@@ -82,7 +90,6 @@ export function useCustomAgentVersionHistory(deps: CustomAgentVersionHistoryDeps
       return;
     }
 
-    const seq = ++detailSeq;
     detailLoading.value = true;
     try {
       const result = await client.version({ id: targetAgentId, version: versionNumber });
@@ -152,18 +159,20 @@ export function useCustomAgentVersionHistory(deps: CustomAgentVersionHistoryDeps
 
   async function selectVersion(versionNumber: number): Promise<void> {
     if (!active.value || !agentId.value) return;
-    if (selectedVersionNumber.value === versionNumber && selectedVersion.value) return;
+    if (selectedVersionNumber.value === versionNumber && selectedVersion.value && !detailLoading.value) return;
     await loadVersionDetail(agentId.value, versionNumber);
   }
 
   async function restoreSelected(): Promise<void> {
     if (!active.value || !agentId.value || currentVersion.value === null) return;
-    if (selectedVersionNumber.value === null || !selectedVersion.value) return;
-    if (selectedVersionNumber.value === currentVersion.value || restoring.value) return;
+    if (detailLoading.value || restoring.value) return;
+    const displayed = selectedVersion.value;
+    if (!displayed || displayed.version !== selectedVersionNumber.value) return;
+    if (displayed.version === currentVersion.value) return;
 
     const targetId = agentId.value;
-    const targetVersion = selectedVersionNumber.value;
-    const targetCreatedAt = selectedVersion.value.createdAt;
+    const targetVersion = displayed.version;
+    const targetCreatedAt = displayed.createdAt;
     restoring.value = true;
     try {
       const result = await client.restoreVersion({
@@ -200,8 +209,47 @@ export function useCustomAgentVersionHistory(deps: CustomAgentVersionHistoryDeps
     }
   }
 
+  async function syncFromRemoteChange(): Promise<void> {
+    if (!active.value || !agentId.value || restoring.value || listLoading.value) return;
+    const targetId = agentId.value;
+    const seq = ++syncSeq;
+    try {
+      const result = await client.get({ id: targetId });
+      if (seq !== syncSeq || !active.value || agentId.value !== targetId) return;
+      if (result.status !== 'ok') {
+        const deletedName = selectedVersion.value?.definition.name
+          ?? (result.status === 'deleted' ? result.agent.definition.name : undefined);
+        deps.notify(
+          deletedName
+            ? deps.message('customAgents.editor.deletedElsewhere', { name: deletedName })
+            : deps.message('customAgents.editor.deletedElsewhereUnnamed'),
+          'info',
+        );
+        reset();
+        deps.onDeletedElsewhere();
+      }
+    } catch (error: unknown) {
+      console.warn('[custom-agents] 校验历史版本所属 Agent 状态失败', error);
+    }
+  }
+
+  const stopChangeWatch = deps.getChangeSeq
+    ? watch(deps.getChangeSeq, () => {
+        void syncFromRemoteChange();
+      })
+    : null;
+
   function close(): void {
     reset();
+  }
+
+  function dispose(): void {
+    stopChangeWatch?.();
+    reset();
+  }
+
+  if (getCurrentScope()) {
+    onScopeDispose(dispose);
   }
 
   return {
@@ -220,5 +268,6 @@ export function useCustomAgentVersionHistory(deps: CustomAgentVersionHistoryDeps
     selectVersion,
     restoreSelected,
     close,
+    dispose,
   };
 }

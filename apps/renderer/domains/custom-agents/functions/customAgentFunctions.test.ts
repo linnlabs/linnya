@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CustomAgentDefinition } from '@app/schemas/custom-agents';
+import { CUSTOM_AGENT_RESTORE_WINDOW_MS, type CustomAgentDefinition } from '@app/schemas/custom-agents';
 import type { CustomAgentListItem } from '@app/schemas/custom-agent-requests';
 import { CUSTOM_AGENT_MESSAGE_CATALOG, CUSTOM_AGENT_MESSAGE_FALLBACKS } from '../definitions/customAgentMessageCatalog';
 import type { CustomAgentMessageResolver } from '../definitions/customAgentMessages';
@@ -35,7 +35,6 @@ import {
 } from './customAgentHistory';
 import {
   computeDeletedAgentRetention,
-  CUSTOM_AGENT_RESTORE_WINDOW_MS,
   DAY_MS,
   formatDeletedAgentRetention,
 } from './customAgentRetention';

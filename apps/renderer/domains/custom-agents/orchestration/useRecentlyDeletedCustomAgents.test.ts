@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CustomAgent } from '@app/schemas/custom-agents';
+import { CUSTOM_AGENT_RESTORE_WINDOW_MS, type CustomAgent } from '@app/schemas/custom-agents';
 import { CUSTOM_AGENT_MESSAGE_FALLBACKS } from '../definitions/customAgentMessageCatalog';
 import type { CustomAgentMessageResolver } from '../definitions/customAgentMessages';
-import { CUSTOM_AGENT_RESTORE_WINDOW_MS, DAY_MS } from '../functions/customAgentRetention';
+import { DAY_MS } from '../functions/customAgentRetention';
 import {
   useRecentlyDeletedCustomAgents,
   type CustomAgentDeletedItem,

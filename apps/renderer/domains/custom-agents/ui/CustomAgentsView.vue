@@ -235,6 +235,7 @@ const editor = useCustomAgentEditorSession({
   refreshList: () => refreshCustomAgents(),
   getChangeSeq: () => store.changeSeq,
   isSelfDeleting: agentId => deleteFlow.deletingAgentId.value === agentId,
+  isPaused: () => history.active.value,
 });
 
 const history = useCustomAgentVersionHistory({
@@ -249,6 +250,7 @@ const history = useCustomAgentVersionHistory({
     editor.returnToListImmediately();
   },
   refreshList: () => refreshCustomAgents(),
+  getChangeSeq: () => store.changeSeq,
 });
 
 async function handleOpenHistory(): Promise<void> {
@@ -262,8 +264,11 @@ async function handleOpenHistory(): Promise<void> {
 function handleBackFromHistory(): void {
   const targetId = history.agentId.value;
   history.close();
-  if (targetId && (editor.mode.value !== 'edit' || editor.editingAgentId.value !== targetId)) {
+  if (!targetId) return;
+  if (editor.mode.value !== 'edit' || editor.editingAgentId.value !== targetId) {
     void editor.openExisting(targetId);
+  } else {
+    void editor.syncFromRemoteChange();
   }
 }
 
@@ -337,6 +342,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   unregisterLeaveGuard?.();
   unregisterLeaveGuard = null;
+  history.dispose();
   editor.dispose();
   recentlyDeleted.dispose();
 });

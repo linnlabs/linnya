@@ -38,6 +38,8 @@ export interface CustomAgentEditorSessionDeps {
   readonly refreshList: () => Promise<void> | void;
   readonly getChangeSeq?: () => number;
   readonly isSelfDeleting?: (agentId: string) => boolean;
+  /** 正在看历史版本时暂停编辑会话的远端同步，避免与历史页重复提示。 */
+  readonly isPaused?: () => boolean;
 }
 
 /**
@@ -345,6 +347,7 @@ export function useCustomAgentEditorSession(deps: CustomAgentEditorSessionDeps) 
   }
 
   async function syncFromRemoteChange(): Promise<void> {
+    if (deps.isPaused?.()) return;
     if (mode.value !== 'edit' || !editingAgentId.value || editorLoading.value || selfMutating) return;
     const agentId = editingAgentId.value;
     if (deps.isSelfDeleting?.(agentId)) return;

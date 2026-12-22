@@ -7,9 +7,6 @@ import type {
   CustomAgentVersion,
 } from '@app/schemas/custom-agents';
 
-/** 软删除后可以恢复的窗口，也是过期清理的等待期。 */
-export const CUSTOM_AGENT_RESTORE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
-
 /** 清理后只留下还能供旧对话辨认身份的信息。 */
 export interface CustomAgentTombstone {
   readonly id: string;

@@ -21,7 +21,6 @@ export {
   buildDuplicateAgentName,
   buildRenameRestoreSuggestion,
   createDuplicateCustomAgentDraft,
-  normalizeCustomAgentNameKey,
 } from './functions/customAgentDuplicate';
 export {
   buildAddableProjectOptions,
@@ -40,8 +39,6 @@ export {
 } from './functions/customAgentHistory';
 export {
   computeDeletedAgentRetention,
-  CUSTOM_AGENT_RESTORE_WINDOW_DAYS,
-  CUSTOM_AGENT_RESTORE_WINDOW_MS,
   formatDeletedAgentRetention,
   type DeletedAgentRetention,
 } from './functions/customAgentRetention';

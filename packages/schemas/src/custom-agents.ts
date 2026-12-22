@@ -6,6 +6,14 @@ export const CUSTOM_AGENT_SYSTEM_PROMPT_MAX_LENGTH = 40_000;
 export const CUSTOM_AGENT_ICON_TEXT_MAX_GRAPHEMES = 2;
 export const CUSTOM_AGENT_MAX_SELECTED_SKILLS = 50;
 export const CUSTOM_AGENT_MAX_PROJECTS = 50;
+/** 软删除后可以恢复的窗口（天/毫秒），也是过期清理的等待期，前后端共用。 */
+export const CUSTOM_AGENT_RESTORE_WINDOW_DAYS = 30;
+export const CUSTOM_AGENT_RESTORE_WINDOW_MS = CUSTOM_AGENT_RESTORE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+
+/** 名称比较前统一折叠：Unicode NFKC、去首尾空白、转小写，前后端共用。 */
+export function customAgentNameKey(name: string): string {
+  return name.normalize('NFKC').trim().toLowerCase();
+}
 
 const IdSchema = z.string().trim().min(1);
 const CustomAgentNameSchema = z
