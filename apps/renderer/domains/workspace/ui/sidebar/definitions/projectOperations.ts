@@ -17,7 +17,8 @@ export interface ProjectEditData {
 
 /** app 组合层注入完整导航，Workspace 不自行切换跨域的文档/对话状态。 */
 export interface ProjectOperationsOptions {
-  openProjectWorkspace: (projectId: string) => Promise<void>;
+  /** 返回 false 表示等待旧文档保存期间用户已经去了别处。 */
+  openProjectWorkspace: (projectId: string) => Promise<boolean>;
   startProjectPlanning: (project: ProjectEditData) => Promise<boolean>;
   deleteProject: (projectId: string) => Promise<void>;
   /**

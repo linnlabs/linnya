@@ -12,6 +12,7 @@ import {
 import { ROOT_BLOCK_RENDER_MODE_SPEC_KEY } from '../../features/RenderVirtualization/view/rootBlockRenderMode'
 import {
   ROOT_BLOCK_DOM_ATTRS,
+  ROOT_BLOCK_CONTENT_SHELL_CLASS,
   ROOT_BLOCK_DOM_CLASSES,
   ROOT_BLOCK_DOM_NODE_TYPES,
 } from '../../shared/rootBlockDomContract'
@@ -110,7 +111,7 @@ describe('RootBlock parseHTML', () => {
     expect(spec).toEqual([
       'div',
       {
-        class: ROOT_BLOCK_DOM_CLASSES.outer,
+        class: ROOT_BLOCK_CONTENT_SHELL_CLASS,
         [ROOT_BLOCK_DOM_ATTRS.nodeType]: ROOT_BLOCK_DOM_NODE_TYPES.outer,
         [ROOT_BLOCK_DOM_ATTRS.id]: 'root-a',
       },

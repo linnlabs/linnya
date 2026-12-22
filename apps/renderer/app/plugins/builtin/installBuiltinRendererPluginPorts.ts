@@ -51,12 +51,11 @@ import { applyConversationAgentChoice } from '@/domains/conversation/features/ag
 import { useChatFlowOrchestrator } from '@/domains/conversation/services/orchestration/chatFlowOrchestrator';
 import { listConversationAgentChoices } from '@/app/plugins/registry';
 import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
-import { invokeAssistant } from '@/domains/conversation/services/assistantService';
+import { invokeForegroundRun } from '@/domains/conversation/services/orchestration/invokeForegroundRun';
 import { ensureHistoryWindowTailForBottom } from '@/domains/conversation/history';
 import { resolveCurrentConversationMessage } from '@/domains/conversation/functions/resolveCurrentConversationMessage';
 import { generateMessageId } from '@shared/utils/idUtils';
 import { useComposerReferences } from '@/domains/conversation/features/composer-references';
-import { registerContributedAssistantRunCancellation } from '@/domains/conversation/ports/contributedAssistantRunCancellationPort';
 import { registerToolPresentationProjectionPort } from '@/domains/conversation/ports/toolPresentationProjectionPort';
 import { registerToolCompactStepProjectionPort } from '@/domains/conversation/ports/toolCompactStepProjectionPort';
 import { createConversationSubrunInvocationPort } from '@/app/workflows/conversation-subruns';
@@ -161,28 +160,13 @@ async function startHistoryIsolatedRun(request: RendererAiHistoryIsolatedRunRequ
     },
   });
 
-  const controller = new AbortController();
-  assistantStore.startExecution(controller);
-  const unregisterCancellation = registerContributedAssistantRunCancellation(
-    () => controller.abort(),
-  );
-  let settled = false;
-  const settle = (errorMessage?: string): void => {
-    if (settled) return;
-    settled = true;
-    unregisterCancellation();
-
-    // 旧 run 失去 controller 所有权后，不得清理或改写后来者的执行态。
-    if (!assistantStore.clearAbortControllerIfCurrent(controller)) return;
-    assistantStore.setLoading(false);
-    assistantStore.setStreaming(false);
-    if (errorMessage) assistantStore.setError(errorMessage);
-  };
-
   try {
-    await ensureHistoryWindowTailForBottom(conversation.id);
-    await invokeAssistant(
-      {
+    // 端口不向插件交出取消句柄：停止与暂停都由对话的 interactive-run 按运行编号处理。
+    await invokeForegroundRun({
+      conversationId: conversation.id,
+      controller: new AbortController(),
+      prepare: () => ensureHistoryWindowTailForBottom(conversation.id),
+      params: {
         userMessage: { text: request.prompt },
         userInputExtension: request.messageExtension,
         projectId,
@@ -206,38 +190,19 @@ async function startHistoryIsolatedRun(request: RendererAiHistoryIsolatedRunRequ
         },
         eventDispatcher: useConversationProjectionActions().handleSseEvent,
       },
-      {
+      callbacks: {
         onUserInputCommitted: (event) => {
           userInputAdmission.accept(event);
         },
-        onStreamStart: () => {},
-        onTransportEnd: () => {
-          if (!userInputAdmission.committedMessage) {
-            throw new Error('History-isolated run completed without a durable user input commit');
-          }
-          settle();
-        },
-        onError: (error) => {
-          if (error.name === 'AbortError') {
-            settle();
-            return;
-          }
-          console.error('[installBuiltinRendererPluginPorts] History-isolated run stream failed:', error);
-          settle(resolveCurrentConversationMessage('conversation.flow.streamFailed'));
-        },
       },
-      controller.signal
-    );
-    if (!settled && !controller.signal.aborted && !userInputAdmission.committedMessage) {
+    });
+    if (!userInputAdmission.committedMessage) {
       throw new Error('History-isolated run completed without a durable user input commit');
     }
   } catch (err) {
-    if (!(err instanceof Error && err.name === 'AbortError')) {
-      console.error('[installBuiltinRendererPluginPorts] History-isolated run failed:', err);
-      settle(resolveCurrentConversationMessage('conversation.flow.pluginRun.executionFailed'));
-    }
-  } finally {
-    settle();
+    if (err instanceof Error && err.name === 'AbortError') return;
+    console.error('[installBuiltinRendererPluginPorts] History-isolated run failed:', err);
+    reportError(resolveCurrentConversationMessage('conversation.flow.pluginRun.executionFailed'));
   }
 }
 

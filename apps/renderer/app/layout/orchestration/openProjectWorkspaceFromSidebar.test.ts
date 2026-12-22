@@ -4,7 +4,7 @@ import type { NavigationScope } from '@/app/navigation';
 const mocks = vi.hoisted(() => ({
   currentScope: { kind: 'project', projectId: 'project-old' } as NavigationScope,
   calls: [] as string[],
-  openWorkspace: vi.fn(),
+  enterWorkspace: vi.fn(),
   markActiveProject: vi.fn(),
   startDraftConversation: vi.fn(),
   ensureProjectTreeLoaded: vi.fn(),
@@ -22,11 +22,7 @@ vi.mock('@/app/navigation', () => ({
   }),
 }));
 
-vi.mock('@/shared/ports/workspaceNavigationPort', () => ({
-  getWorkspaceNavigationPort: () => ({
-    openWorkspace: mocks.openWorkspace,
-  }),
-}));
+vi.mock('./workspaceNavigation', () => ({ enterWorkspace: mocks.enterWorkspace }));
 
 vi.mock('@/domains/workspace/store/WorkspaceProjectsStore', () => ({
   useWorkspaceProjectsStore: () => ({
@@ -50,12 +46,13 @@ describe('openProjectWorkspaceFromSidebar', () => {
   beforeEach(() => {
     mocks.currentScope = { kind: 'project', projectId: 'project-old' };
     mocks.calls = [];
-    mocks.openWorkspace.mockReset().mockImplementation(async (scope: NavigationScope) => {
+    mocks.enterWorkspace.mockReset().mockImplementation(async (scope: NavigationScope) => {
       const sourceScope = mocks.currentScope.kind === 'project'
         ? mocks.currentScope.projectId
         : 'assistant';
       mocks.calls.push(`navigate-from:${sourceScope}`);
       mocks.currentScope = scope;
+      return true;
     });
     mocks.markActiveProject.mockReset().mockImplementation((projectId: string) => {
       mocks.calls.push(`mark:${projectId}`);
@@ -71,7 +68,7 @@ describe('openProjectWorkspaceFromSidebar', () => {
   it('跨项目时先由统一导航关闭旧项目文档，再提交项目投影和草稿', async () => {
     await openProjectWorkspaceFromSidebar('project-new');
 
-    expect(mocks.openWorkspace).toHaveBeenCalledWith({ kind: 'project', projectId: 'project-new' });
+    expect(mocks.enterWorkspace).toHaveBeenCalledWith({ kind: 'project', projectId: 'project-new' });
     expect(mocks.calls).toEqual([
       'navigate-from:project-old',
       'mark:project-new',
@@ -85,7 +82,7 @@ describe('openProjectWorkspaceFromSidebar', () => {
 
     await openProjectWorkspaceFromSidebar('project-current');
 
-    expect(mocks.openWorkspace).toHaveBeenCalledWith({ kind: 'project', projectId: 'project-current' });
+    expect(mocks.enterWorkspace).toHaveBeenCalledWith({ kind: 'project', projectId: 'project-current' });
     expect(mocks.startDraftConversation).not.toHaveBeenCalled();
     expect(mocks.calls).toEqual([
       'navigate-from:project-current',
@@ -95,7 +92,7 @@ describe('openProjectWorkspaceFromSidebar', () => {
   });
 
   it('旧文档保存失败时不提前切换项目状态', async () => {
-    mocks.openWorkspace.mockRejectedValueOnce(new Error('save failed'));
+    mocks.enterWorkspace.mockRejectedValueOnce(new Error('save failed'));
 
     await expect(openProjectWorkspaceFromSidebar('project-new')).rejects.toThrow('save failed');
 

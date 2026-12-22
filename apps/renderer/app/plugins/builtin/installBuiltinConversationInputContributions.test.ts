@@ -105,7 +105,6 @@ describe('installBuiltinConversationInputContributions', () => {
         outputColumnRange: 'B1:B2',
         activeColumnRefs: {},
         outputRect: { top: 0, bottom: 2, left: 1, right: 2 },
-        outputColumnAdded: false,
       },
     });
 

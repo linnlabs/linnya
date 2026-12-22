@@ -29,6 +29,7 @@ import type { SavedGeneratedImageInfo } from '../../domains/assets/features/gene
 import { modelCatalog, type ModelConfig } from 'src/domains/model-catalog';
 import type { ImageGenerationShape } from 'src/domains/image-generation';
 import {
+  createMeteredImageGenerationPort,
   describeImageGenerationModel,
   generateAndPublishImages,
 } from 'src/app-hosts/linnya/application/image-generation';
@@ -43,6 +44,9 @@ import {
   resolveImageGenerationToolShape,
 } from './functions/resolveImageGenerationToolShape';
 import path from 'node:path';
+
+/** 用量表和日志里的用途，与插件生成的图片分开统计。 */
+const CONVERSATION_IMAGE_GENERATION_PURPOSE = 'conversation_image_generation';
 
 function buildImageMedia(savedImages: readonly SavedGeneratedImageInfo[]): ImageGenerationMedia[] {
   return savedImages.map(image => ({
@@ -139,9 +143,14 @@ async function generateImagesInConversationWorkspace(
   if (!conversationId || !admission) {
     throw new Error('generate_image requires a host-managed conversation work directory.');
   }
+  if (!context.databaseService) {
+    throw new Error('generate_image requires the host workspace database to record usage.');
+  }
+  const imageGeneration = createMeteredImageGenerationPort(context.databaseService.getDb());
   return admission.withAdmission({ conversationId }, async directory => ({
     rootPath: directory.absolutePath,
     images: await generateAndPublishImages({
+      purpose: CONVERSATION_IMAGE_GENERATION_PURPOSE,
       modelId,
       prompt,
       shape: options.shape,
@@ -157,7 +166,7 @@ async function generateImagesInConversationWorkspace(
         maxImagePixels: ASSET_IMAGE_MAX_PIXELS,
       },
       ...(context.abortSignal ? { signal: context.abortSignal } : {}),
-    }),
+    }, { imageGeneration }),
   }));
 }
 

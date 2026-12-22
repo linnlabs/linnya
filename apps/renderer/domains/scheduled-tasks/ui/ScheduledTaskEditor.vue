@@ -125,7 +125,7 @@ import {
 } from '@linnya/renderer-ui';
 import { requestConversationCommandPermission } from '@/app/workflows/command-permissions';
 import { PERMISSION_LEVEL_DESCRIPTION_KEYS, PERMISSION_LEVEL_LABEL_KEYS } from '../functions/permissionLevelMessages';
-import { buildConversationModelSelectOptions, useModelCatalogReadModel, useModelPickerReadModel } from '@/domains/model-configuration';
+import { buildConversationModelSelectOptions, listConversationModelNames, useModelCatalogReadModel, useModelPickerReadModel } from '@/domains/model-configuration';
 import { confirmPermissionLevelExpansion, useSettingsLocalization } from '@/domains/settings/public';
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store';
 import { scheduledTasksClient } from '../adapters/scheduledTasksClient';
@@ -232,11 +232,12 @@ const modelOptions = computed(() => {
       unavailable: settingsMessage('settings.modelPicker.runtimeUnavailable'),
     },
   });
-  const known = options.some(option => !('isGroup' in option && option.isGroup) && option.value === modelChoice.value);
+  // 正式供应商的模型在品牌的子菜单里，只查一级选项会把它们误判成“不在列表里”。
+  const known = listConversationModelNames(modelPicker.snapshot.value).has(modelChoice.value);
   return [
     { text: scheduledTaskMessage('scheduledTasks.model.default'), value: DEFAULT_MODEL },
     ...(modelChoice.value !== DEFAULT_MODEL && !known
-      // 选择器只列对话里显示的模型；被隐藏但仍在的模型照样显示名字，真删了才说“已删除”。
+      // 选择器里没有、但目录里仍在的模型照样显示名字，真删了才说“已删除”。
       ? [{ text: catalogModelName(modelChoice.value) ?? scheduledTaskMessage('scheduledTasks.model.unknown'), value: modelChoice.value, disabled: true }]
       : []),
     ...options,

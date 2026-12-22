@@ -1,25 +1,26 @@
-import { basename } from 'node:path';
-import { defineConfig } from 'tsup';
+import { defineConfig, type Options } from 'tsup';
 
 import { desktopAppServer } from './scripts/build/definitions/desktopDistOutputs.mjs';
 import { createTsupBundleTrace } from './scripts/build/bundle-trace/adapters/tsupBundleTracePlugin.mjs';
+import { backendCommonJsPlugin } from './scripts/build/orchestration/backendCommonJsPlugin';
+import { createBackendModuleInputs } from './scripts/build/orchestration/backendModuleInputs';
+import { backendSourcePlugin } from './scripts/build/orchestration/backendSourcePlugin';
+import { zodLocalePlugin } from './scripts/build/orchestration/zodLocalePlugin';
 
-const bundleTrace = createTsupBundleTrace({
+const backendTrace = createTsupBundleTrace({
   buildTarget: 'desktop/app-server',
   repositoryRoot: import.meta.dirname,
 });
+const hostTrace = createTsupBundleTrace({
+  buildTarget: 'desktop/app-server-hosts',
+  repositoryRoot: import.meta.dirname,
+});
 
-export default defineConfig({
+export const backendBuildOptions: Options = {
   outDir: desktopAppServer.outDir,
-  entry: {
-    ...desktopAppServer.entry,
-    'linnya-cli-runtime': 'src/app-hosts/linnya/cli-runtime/entry/cliRuntimeHostEntry.ts',
-  },
   format: ['cjs'],
   platform: 'node',
-  // Backend 产物由 Electron 主进程通过 CJS require 加载。linkedom 的 DOM 链和
-  // AI SDK 7/Provider packages 都含纯 ESM 入口，必须在这里完成 CJS bundle 转换，
-  // 不能把格式桥接责任推给 v8-compile-cache 或运行时动态加载。
+  // DOM 和模型 SDK 含纯 ESM 入口，必须在构建时内联并完成 CommonJS 转换。
   // App Server 由独立 Node 从 app.asar.unpacked 执行，不能像 Electron 一样解析 asar
   // 内的普通 node_modules。除原生/运行时加载模块外全部内联，生产依赖树统一解包供 Node 使用。
   noExternal: [
@@ -41,19 +42,39 @@ export default defineConfig({
     'pdfjs-dist',
     'canvas',
   ],
-  esbuildPlugins: bundleTrace.esbuildPlugins,
-  plugins: [{
-    name: 'backend-regexp-source',
-    async renderChunk(code, chunk) {
-      // 完整语法分析只用于单次构建，避免给每次增量重建增加一轮解析。调试映射保留原坐标。
-      if (this.options.watch || this.options.sourcemap || basename(chunk.path) !== 'app-server-backend.cjs') return;
-      const { encodeBackendRegExpLiterals } = await import('./scripts/build/functions/encodeBackendRegExpLiterals');
-      return { code: encodeBackendRegExpLiterals(code) };
-    },
-  }, ...bundleTrace.plugins],
   esbuildOptions(options) {
     // 压缩空白与语法但保留标识符，兼顾包体/V8 冷解析提速与崩溃堆栈可读性、边界守卫稳定。
     options.minifyWhitespace = true;
     options.minifySyntax = true;
   },
-});
+};
+
+const { 'app-server-backend': backend, ...hosts } = desktopAppServer.entry;
+
+export const backendBundleOptions = {
+  ...backendBuildOptions,
+  format: ['esm'],
+  splitting: true,
+  outExtension: () => ({ js: '.cjs' }),
+  plugins: [backendCommonJsPlugin(), backendSourcePlugin({ encodeLeadingComments: false })],
+} satisfies Options;
+
+const moduleInputs = createBackendModuleInputs();
+
+export default defineConfig([
+  {
+    ...backendBuildOptions,
+    entry: {
+      ...hosts,
+      'linnya-cli-runtime': 'src/app-hosts/linnya/cli-runtime/entry/cliRuntimeHostEntry.ts',
+    },
+    esbuildPlugins: [zodLocalePlugin(), ...hostTrace.esbuildPlugins],
+    plugins: hostTrace.plugins,
+  },
+  {
+    ...backendBundleOptions,
+    entry: { 'app-server-backend': backend },
+    esbuildPlugins: [zodLocalePlugin(), moduleInputs.capture, ...backendTrace.esbuildPlugins],
+    plugins: [...backendBundleOptions.plugins, moduleInputs.annotate, ...backendTrace.plugins],
+  },
+]);

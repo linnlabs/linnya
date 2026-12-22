@@ -2,32 +2,37 @@ import { build } from 'tsup';
 import path from 'node:path';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import backendConfig from '../../tsup.backend.config';
+import { backendBuildOptions, backendBundleOptions } from '../../tsup.backend.config';
 import { resolveQueueWorkerRuntime } from '../../src/infra/task-queue/functions/resolveQueueWorkerRuntime';
 
 const configFile = process.argv[2];
 if (!configFile || !path.isAbsolute(configFile))
   throw new Error('Pass an absolute runtime-config.json path');
-if (typeof backendConfig !== 'object' || Array.isArray(backendConfig))
-  throw new Error('Expected Backend build options');
 const hostRoot = path.join(path.dirname(configFile), 'host-root');
 const outDir = path.join(hostRoot, 'dist', 'main');
 await mkdir(outDir, { recursive: true });
+const historicalOptions = {
+  outDir,
+  config: false,
+  // 实验参数冻结在独立产物中；生产 bootstrap/env 白名单不认识预测参数。
+  define: { 'process.env.LINNYA_HISTORICAL_RUNTIME_CONFIG': JSON.stringify(configFile) },
+};
 await build({
-  ...backendConfig,
+  ...backendBuildOptions,
+  ...historicalOptions,
   entry: {
     'app-server-entry': 'src/app-hosts/linnya/app-server-runtime/entry/appServerProcessEntry.ts',
-    'app-server-backend':
-      'src/app-hosts/linnya/testkit/historical-runtime/entry/historicalBackendEntry.ts',
     'historical-launcher':
       'src/app-hosts/linnya/testkit/historical-runtime/entry/historicalLauncher.ts',
   },
-  outDir,
-  clean: false,
-  esbuildPlugins: [],
-  plugins: [],
-  // 实验参数冻结在独立产物中；生产 bootstrap/env 白名单不认识预测参数。
-  define: { 'process.env.LINNYA_HISTORICAL_RUNTIME_CONFIG': JSON.stringify(configFile) },
+});
+await build({
+  ...backendBundleOptions,
+  ...historicalOptions,
+  entry: {
+    'app-server-backend':
+      'src/app-hosts/linnya/testkit/historical-runtime/entry/historicalBackendEntry.ts',
+  },
 });
 for (const name of [
   'app-server-font-scan.cjs',

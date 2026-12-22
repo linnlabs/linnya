@@ -1,4 +1,4 @@
-import type { SemanticCreator, SemanticPropertyDefinition as FieldDefinition, SemanticSelectOption, SemanticValue, SemanticValueType } from '@app/schemas/semantic-field-values';
+import type { SemanticCreator, SemanticGeneratedKind, SemanticPropertyDefinition as FieldDefinition, SemanticSelectOption, SemanticValue, SemanticValueType } from '@app/schemas/semantic-field-values';
 export { SEMANTIC_VALUE_TYPES, SemanticLayerError } from '@app/schemas/semantic-field-values';
 export type { SemanticCreator, SemanticValueType, SemanticValue, SemanticSelectOption, SemanticLayerErrorCode } from '@app/schemas/semantic-field-values';
 
@@ -65,7 +65,7 @@ export interface SemanticDocumentPort {
 }
 
 export interface DefineSemanticPropertyInput {
-  readonly generated?: 'sequence';
+  readonly generated?: SemanticGeneratedKind;
   readonly name: string;
   readonly valueType: SemanticValueType;
   /** 单选、多选的选项名；ID 由语义层生成。 */

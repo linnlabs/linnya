@@ -14,7 +14,9 @@ import { createDuplicatedFieldPageWriter } from './storeDuplicatedFieldPage';
 import { isDocumentRecordTag } from './documentRecordTags';
 import { callingConversation, createRecordActivity } from './recordActivity';
 import { readSemanticValueRows } from './referenceValues';
-import { initializeRecordSequence } from './recordSequences';
+import { createSemanticActorReader } from '../semanticObjectStorage';
+import { readGeneratedFields } from './recordGeneratedFields';
+import { initializeGeneratedField, stampValues } from './recordSystemFields';
 
 export function createRecordFieldDuplicator(
   db: Database.Database,
@@ -55,10 +57,10 @@ export function createRecordFieldDuplicator(
         options: source.options.map(({ name, color, category }) => ({ name, color, category })),
         allowSimilar: true,
       });
-      // 编号由宿主分配，副本是一列新的编号：按表里的手动行序从 1 重编，不照抄原号码，
-      // 之后新增的行两列各自取下一个号。号码不是谁写的内容，所以不记行级改动。
+      // 系统列的值不照抄。编号副本按表里的手动行序从 1 重编，之后两列各自取下一个号；
+      // 时间和执行者按建列时的规则重新补。都不是谁写的内容，所以不记行级改动。
       if (source.generated) {
-        initializeRecordSequence(db, tagId, destination.id, Date.now(), 'position');
+        initializeGeneratedField(db, tagId, destination.id, source.generated, Date.now(), 'position');
         return destination.id;
       }
       const copy = duplicateFieldValue(source, destination);
@@ -86,12 +88,19 @@ export function createRecordFieldDuplicator(
       const activity = createRecordActivity(db);
       const ledger = createSqliteActionLedger(db);
       const at = Date.now();
+      // 副本给每行写了新内容，逐行入账，所以也算修改过这些行。
+      const stamp = stampValues(
+        readGeneratedFields(db, containerId),
+        { at, by: createSemanticActorReader(db)() },
+        false
+      );
       const storePage = createDuplicatedFieldPageWriter(
         db,
         destination.id,
         fieldId,
         source.valueType,
-        at
+        at,
+        stamp
       );
       for (let offset = 0; offset < ids.length; offset += 512) {
         const rows = page.all(JSON.stringify(ids.slice(offset, offset + 512).map(row => row.id)));
@@ -105,7 +114,7 @@ export function createRecordFieldDuplicator(
             revision: row.revision + 1,
             tags: row.tags,
             value,
-            values: { ...values, [destination.id]: value },
+            values: { ...values, ...stamp, [destination.id]: value },
           };
         });
         storePage(changes);

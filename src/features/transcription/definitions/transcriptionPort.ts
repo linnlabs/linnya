@@ -31,11 +31,25 @@ export interface TranscriptionResult extends TranscriptionOutput {
   modelId: string;
 }
 
-export interface TranscriptionPort {
-  transcribe(
-    modelId: string | undefined,
-    audioFile: Uint8Array,
-    filename: string,
-    params?: TranscriptionParams,
-  ): Promise<TranscriptionResult>;
+export interface TranscriptionCall {
+  /** 谁为了什么转写，格式与文字请求的用途相同。只用来记用量和写日志。 */
+  readonly purpose: string;
+  /** 留空时按转写模型策略选择。 */
+  readonly modelId?: string;
+  readonly audio: Uint8Array;
+  readonly filename: string;
+  readonly params?: TranscriptionParams;
 }
+
+export interface TranscriptionPort {
+  transcribe(call: TranscriptionCall): Promise<TranscriptionResult>;
+}
+
+/**
+ * Host 提供的记账入口。engine 选好模型、通过凭据检查后，把真正的供应商请求交给它执行一次，
+ * 因此请求发出之前的失败不会算成调用。
+ */
+export type TranscriptionCallMeter = <T>(
+  call: { readonly purpose: string; readonly modelId: string },
+  request: () => Promise<T>,
+) => Promise<T>;

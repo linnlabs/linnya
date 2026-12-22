@@ -4,7 +4,7 @@
     :class="[
       `conversation-answer-actions--${variant}`,
       variant === 'turn' ? 'turn-actions-row' : 'card-actions-row',
-      { 'is-disabled': disabled },
+      { 'is-disabled': disabled, 'is-kept-visible': keepVisible },
     ]"
     @mouseenter="$emit('mouseenter')"
   >
@@ -66,7 +66,9 @@ withDefaults(defineProps<{
   showSavedText: boolean;
   isSaving: boolean;
   disabled?: boolean;
-}>(), { disabled: false });
+  /** 操作行平时只在悬停时出现；用户必须看到的结果显示期间不随指针离开而隐藏。 */
+  keepVisible?: boolean;
+}>(), { disabled: false, keepVisible: false });
 
 defineEmits<{
   copy: [];

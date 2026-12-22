@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'esbuild';
+import { backendSourcePlugin } from '../../../scripts/build/orchestration/backendSourcePlugin';
 import { createTsupBundleTrace } from '../../../scripts/build/bundle-trace/adapters/tsupBundleTracePlugin.mjs';
 import { copySlidesTypeScriptRuntime } from './scripts/build/copyTypeScriptRuntime.mjs';
 import { copySlidesYogaRuntime } from './scripts/build/copyYogaRuntime.mjs';
@@ -110,17 +111,24 @@ export default defineConfig({
   treeshake: true,
   // 保留标识符和行结构供运行时诊断，只约简可证明等价的表达式。
   minifySyntax: true,
-  esbuildOptions(options) {
-    // Node 以 UTF-8 读取 CJS，保留中文原文可减少写稿提示和诊断在制品中的字节数。
-    options.charset = 'utf8';
-  },
   metafile: true,
   esbuildPlugins: [
     externalMathFormulaRuntimePlugin(),
     nodePptxGenEntryPlugin(),
     ...bundleTrace.esbuildPlugins,
   ],
-  plugins: bundleTrace.plugins,
+  // 常驻入口沿用默认 ASCII 输出并处理正则和注释，避免 V8 为整份脚本保留双字节源码。
+  plugins: [
+    backendSourcePlugin({ entry: 'index.cjs', encodeLeadingComments: true }),
+    {
+      // 监听构建不走上面的转义，也不去掉说明文字；保留 UTF-8，入口体积才能和发布产物用同一个上限。
+      name: 'slides-watch-charset',
+      esbuildOptions(options) {
+        if (this.options.watch) options.charset = 'utf8';
+      },
+    },
+    ...bundleTrace.plugins,
+  ],
   tsconfig: 'tsconfig.json',
   external: [
     'electron',

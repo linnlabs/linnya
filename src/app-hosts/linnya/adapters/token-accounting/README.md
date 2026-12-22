@@ -6,12 +6,12 @@ count surface、actual usage 校准样本和 run cost 聚合。
 
 ## 目录职责
 
-- `definitions/`：Host 内部 count surface、resolved request 与 capability 合同。
+- `definitions/`：Host 内部 count surface、resolved request 与 capability 合同，以及单次模型请求的结算事实。
 - `functions/`：Provider request/header/endpoint 投影和 response 严格校验。
 - `registry/`：`TokenRoute.capabilityId` 到已批准 count capability 的显式绑定。
-- `orchestration/`：实现 `TokenCounterPort`，以及 child-run cost
-  telemetry 的窄适配。
-- `collectors/`：actual usage 校准样本与 run/child-run token cost 聚合。
+- `orchestration/`：实现 `TokenCounterPort`、child-run cost
+  telemetry 的窄适配，以及非 Agent 模型请求共用的结算。
+- `collectors/`：actual usage 校准样本、run/child-run token cost 聚合与 `one_shot_usage` 写入。
 - `index.ts`：唯一公开入口；调用方不得导入内部文件。
 
 ## 负责与不负责
@@ -29,7 +29,15 @@ count surface、actual usage 校准样本和 run cost 聚合。
   checkpoint 提交前执行账本持久屏障；重启恢复累计用量，继续不重置。崩溃时未报告 usage
   的 LLM attempt 按 execution 身份只标记一次不确定性，不能补成 0 或伪造厂商费用。
 
-[一次性调用](../../application/one-shot-generation/README.md)由本模块的 schema provider 建立 `one_shot_usage`。按请求开始的本地日期、用途和模型原子累加成功、失败、取消、普通输入、输出、缓存读写与思考 token。每次重试独立计入。费用与运行账共用 `computeActualCostUsd`，只累计可计价的实际美元金额。未上报、估算或缺价的请求增加 `unpriced_calls`，全部未计价时 `known_cost_usd` 为空。表中不含正文、文档身份或逐条请求记录。
+不属于 Agent 运行的模型请求共用 `one_shot_usage`，由本模块的 schema provider 建立。写入方是[一次性调用](../../application/one-shot-generation/README.md)、[推理适配器](../inference/README.md)的文字、向量与重排端口，以及[图片](../image-generation/README.md)、[文档识别](../document-ocr/README.md)和[转写](../../../../features/transcription/README.md)的受管端口。用途是调用方报告的名称，`unspecified` 表示旧插件的请求没有带用途。按请求开始的本地日期、用途和模型原子累加成功、失败、取消、普通输入、输出、缓存读写与思考 token。每次重试独立计入。费用与运行账共用 `computeActualCostUsd`，只累计可计价的实际美元金额。未上报、估算或缺价的请求增加 `unpriced_calls`，全部未计价时 `known_cost_usd` 为空。表中不含正文、文档身份或逐条请求记录。
+
+这些请求共用一套结算，从外到内分三层，新增能力时选最外面合适的一层：
+
+- `runMeteredProviderCall`：向量、重排、图片和文档识别使用。出站诊断快照和用量在同一处开始和结束。适配器先完成模型、凭据和路由检查再调用它，因此走到这里就是一次实际请求，不需要再判断请求算不算发出。
+- `runMeteredModelCall`：受管文字端口和转写使用。负责计时、结算一次，写账失败时改为抛出该能力自己的不可重试错误。文字请求的诊断由推理端口自己写，转写没有出站诊断快照。
+- `createModelCallSettlement`：每次请求记一次用量并写一行日志。一次性调用自己负责重试，直接使用这一层。
+
+三层都不重试，也不接触提示词、输入文件或供应商响应。
 
 本模块不负责：
 

@@ -7,7 +7,7 @@ import {
   parseFileLinkPath,
 } from '../../../../shared/features/fileLinks/fileLinkPaths';
 import { LOCAL_USER_ACTOR } from '../../../../shared/definitions/columnTypes';
-import { defineColumnType } from './defineColumnType';
+import { defineColumnType, type ColumnRule } from './defineColumnType';
 
 const id = z.string().regex(/\S/u);
 const relation = z.strictObject({
@@ -64,7 +64,7 @@ const LOCAL_USER_TEXT = '本机用户';
 const EXTERNAL_TEXT = '外部 Agent';
 
 /**
- * 负责人可以直接写名称，读回时显示什么就能写什么。用户的编号由这里定，不采用调用方写的：
+ * 用户和外部 Agent 可以直接写名称，读回时显示什么就能写什么；具名 Agent 会改名、重名，仍要写编号。用户的编号由这里定，不采用调用方写的：
  * 命令行和 Agent 无从得知编号，各写各的会让同一个人变成几个执行者，按负责人筛选时漏行。
  */
 function actorInput(raw: unknown): unknown {
@@ -100,6 +100,25 @@ function recurrenceText({ schedule, nextAt }: z.infer<typeof recurrence>): strin
     : `${label}（下次 ${formatHistoryDateTime(nextAt, { locale: 'zh-CN' })}）`;
 }
 
+/** 执行者的读法，人员列和修改人共用。 */
+export const actorRule: ColumnRule<z.infer<typeof actor>> = {
+  schema: actor,
+  expected: '用户、Agent 或外部执行者',
+
+  // 已从项目里移除的 Agent 查不到名字，写“未知 Agent”；内部 ID 不是名字，要按 ID 找的读原值。
+  text: ({ actor }, column) =>
+    actor.kind === 'external'
+      ? EXTERNAL_TEXT
+      : actor.kind === 'agent'
+        ? (column.agentName?.(actor.id) ?? '未知 Agent')
+        : actor.id === LOCAL_USER_ACTOR.id
+          ? LOCAL_USER_TEXT
+          : `用户 ${actor.id}`,
+  // 负责人列不能在视图里排序（见列查询能力表）；这条规则只给行读回的 presentation.sortKey，
+  // 让命令行读者能把同一执行者的行排在一起。
+  sort: ({ actor }) => (actor.kind === 'external' ? 'external' : `${actor.kind}:${actor.id}`),
+};
+
 export const structuredColumns = {
   relation: defineColumnType('relation', {
     schema: relation,
@@ -134,19 +153,10 @@ export const structuredColumns = {
     sort: value => (value.locators[0] ? fileLinkName(value.locators[0]).normalize('NFKC').toLowerCase() : null),
   }),
   assignee: defineColumnType('assignee', {
-    schema: actor,
+    ...actorRule,
     expected:
       '“用户”、“外部 Agent”，或已登记的 Agent，例如 {"kind":"actor","actor":{"kind":"agent","id":"default"}}',
     input: actorInput,
-    text: ({ actor }) =>
-      actor.kind === 'external'
-        ? EXTERNAL_TEXT
-        : actor.kind === 'user' && actor.id === LOCAL_USER_ACTOR.id
-          ? LOCAL_USER_TEXT
-          : `${actor.kind === 'user' ? '用户' : 'Agent'} ${actor.id}`,
-    // 负责人列不能在视图里排序（见列查询能力表）；这条规则只给行读回的 presentation.sortKey，
-    // 让命令行读者能把同一执行者的行排在一起。
-    sort: ({ actor }) => (actor.kind === 'external' ? 'external' : `${actor.kind}:${actor.id}`),
   }),
   recurrence: defineColumnType('recurrence', {
     schema: recurrence,

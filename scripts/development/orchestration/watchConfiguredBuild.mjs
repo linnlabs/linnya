@@ -21,7 +21,7 @@ try {
   if (builder === 'tsup') {
     const { build } = await import('tsup');
     const { default: configuration } = await import(pathToFileURL(path.resolve(configPath)).href);
-    await watchTsupConfigurations({ configuration, build, afterBuild: runAfterBuildScripts, ready: () => process.send?.({ type: 'build-ready' }) });
+    await watchTsupConfigurations({ configuration, build, afterBuild: runAfterBuildScripts, ready: () => process.send?.({ type: 'build-ready' }), buildOnly: process.env.LINNYA_DEVELOPMENT_BUILD_ONLY === '1' });
   } else if (builder === 'vite') {
     const { build } = await import('vite');
     const watcher = await build({ configFile: configPath, build: { watch: {}, reportCompressedSize: false } });

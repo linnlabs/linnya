@@ -540,4 +540,353 @@ describe('useTableUndoHistory', () => {
       clearTableUndoHistory(fixture.containerId);
     }
   });
+
+  it('同一行两次改格之间有系统补值时两步都能撤销，也都能重做', async () => {
+    const fixture = createDevGridFixture({ rows: 2, columns: 3, delayMs: 0 });
+    const containerId = ref(fixture.containerId);
+    const source = ref(fixture.source);
+
+    async function readRow(rowId: string) {
+      const page = await fixture.source.readWindow({
+        containerId: fixture.containerId,
+        sorts: [],
+        columnIds: fixture.columnIds,
+        window: { kind: 'range', start: 0, limit: 1 },
+      });
+      return page.rows.find(row => row.rowId === rowId) ?? null;
+    }
+
+    const scope = effectScope();
+    const history = scope.run(() => useTableUndoHistory({ containerId, source }))!;
+    try {
+      const initial = (await readRow('r0'))!;
+      const first = await fixture.source.operations!.writeCells({
+        containerId: fixture.containerId,
+        cells: [
+          { rowId: 'r0', columnId: 'c0', expectedVersion: initial.version, value: '第一次修改' },
+        ],
+      });
+      expect(first.ok).toBe(true);
+      if (!first.ok) throw new Error('first edit failed');
+      history.recordStep({
+        kind: 'cellWrites',
+        cells: [
+          {
+            rowId: 'r0',
+            columnId: 'c0',
+            beforeValue: initial.cells.c0 ?? null,
+            afterValue: '第一次修改',
+            baseVersion: initial.version,
+            version: first.result[0].version,
+          },
+        ],
+      });
+
+      // 系统列补值改同一行另一列，行版本随之增加，但不进入撤销栈。
+      const backfill = await fixture.source.writeCell({
+        containerId: fixture.containerId,
+        rowId: 'r0',
+        columnId: 'c2',
+        expectedVersion: first.result[0].version,
+        value: '系统补值',
+      });
+      expect(backfill.ok).toBe(true);
+      if (!backfill.ok) throw new Error('backfill failed');
+
+      const beforeSecond = (await readRow('r0'))!;
+      const second = await fixture.source.operations!.writeCells({
+        containerId: fixture.containerId,
+        cells: [
+          {
+            rowId: 'r0',
+            columnId: 'c1',
+            expectedVersion: beforeSecond.version,
+            value: '第二次修改',
+          },
+        ],
+      });
+      expect(second.ok).toBe(true);
+      if (!second.ok) throw new Error('second edit failed');
+      history.recordStep({
+        kind: 'cellWrites',
+        cells: [
+          {
+            rowId: 'r0',
+            columnId: 'c1',
+            beforeValue: beforeSecond.cells.c1 ?? null,
+            afterValue: '第二次修改',
+            baseVersion: beforeSecond.version,
+            version: second.result[0].version,
+          },
+        ],
+      });
+
+      const undoSecond = await history.undo();
+      expect(undoSecond).toMatchObject({ appliedCount: 1, skippedCount: 0 });
+      expect((await readRow('r0'))?.cells.c1).toBe(beforeSecond.cells.c1);
+      const undoFirst = await history.undo();
+      expect(undoFirst).toMatchObject({ appliedCount: 1, skippedCount: 0 });
+      expect((await readRow('r0'))?.cells.c0).toBe(initial.cells.c0);
+      expect((await readRow('r0'))?.cells.c2).toBe('系统补值');
+
+      const redoFirst = await history.redo();
+      expect(redoFirst).toMatchObject({ appliedCount: 1, skippedCount: 0 });
+      expect((await readRow('r0'))?.cells.c0).toBe('第一次修改');
+      const redoSecond = await history.redo();
+      expect(redoSecond).toMatchObject({ appliedCount: 1, skippedCount: 0 });
+      expect((await readRow('r0'))?.cells.c1).toBe('第二次修改');
+    } finally {
+      scope.stop();
+      clearTableUndoHistory(fixture.containerId);
+    }
+  });
+
+  it('新增行后别人填了内容，撤销自己的改格成功，再撤销新增仍被拒绝且行还在', async () => {
+    const fixture = createDevGridFixture({ rows: 2, columns: 2, delayMs: 0 });
+    const containerId = ref(fixture.containerId);
+    const source = ref(fixture.source);
+
+    async function readRow(rowId: string) {
+      const idx = await fixture.source.locate({ containerId: fixture.containerId, sorts: [] }, rowId);
+      if (idx === null) return null;
+      const page = await fixture.source.readWindow({
+        containerId: fixture.containerId,
+        sorts: [],
+        columnIds: fixture.columnIds,
+        window: { kind: 'range', start: idx, limit: 1 },
+      });
+      return page.rows[0] ?? null;
+    }
+
+    const scope = effectScope();
+    const history = scope.run(() => useTableUndoHistory({ containerId, source }))!;
+    try {
+      const added = await fixture.source.operations!.addRow({
+        containerId: fixture.containerId,
+        afterRowId: null,
+      });
+      expect(added.ok).toBe(true);
+      if (!added.ok) throw new Error('add failed');
+      const rowId = added.result.rowId;
+      history.recordStep({
+        kind: 'addRows',
+        rows: [{ rowId, baseVersion: 0, version: added.result.version }],
+      });
+      const addedRow = (await readRow(rowId))!;
+      const ownEdit = await fixture.source.operations!.writeCells({
+        containerId: fixture.containerId,
+        cells: [
+          {
+            rowId,
+            columnId: 'c0',
+            expectedVersion: addedRow.version,
+            value: '我的改格',
+          },
+        ],
+      });
+      expect(ownEdit.ok).toBe(true);
+      if (!ownEdit.ok) throw new Error('own edit failed');
+      history.recordStep({
+        kind: 'cellWrites',
+        cells: [
+          {
+            rowId,
+            columnId: 'c0',
+            beforeValue: addedRow.cells.c0 ?? null,
+            afterValue: '我的改格',
+            baseVersion: addedRow.version,
+            version: ownEdit.result[0].version,
+          },
+        ],
+      });
+
+      const otherEdit = await fixture.source.operations!.writeCells({
+        containerId: fixture.containerId,
+        cells: [
+          {
+            rowId,
+            columnId: 'c1',
+            expectedVersion: ownEdit.result[0].version,
+            value: '别人填的内容',
+          },
+        ],
+      });
+      expect(otherEdit.ok).toBe(true);
+
+      const undoEdit = await history.undo();
+      expect(undoEdit).toMatchObject({ appliedCount: 1, skippedCount: 0 });
+      expect((await readRow(rowId))?.cells.c0).toBe(addedRow.cells.c0);
+      expect((await readRow(rowId))?.cells.c1).toBe('别人填的内容');
+
+      const undoAdd = await history.undo();
+      expect(undoAdd).toMatchObject({ appliedCount: 0, skippedCount: 1 });
+      expect(undoAdd.notice).toBe('有 1 条记录已被修改，未撤销。');
+      expect(await readRow(rowId)).not.toBeNull();
+    } finally {
+      scope.stop();
+      clearTableUndoHistory(fixture.containerId);
+    }
+  });
+
+  it('看板拖动后系统给这一行补值，撤销和重做仍按列值成功', async () => {
+    const fixture = createDevGridFixture({ rows: 3, columns: 2, delayMs: 0 });
+    const containerId = ref(fixture.containerId);
+    const source = ref(fixture.source);
+
+    async function readRow(rowId: string) {
+      const idx = await fixture.source.locate({ containerId: fixture.containerId, sorts: [] }, rowId);
+      if (idx === null) return null;
+      const page = await fixture.source.readWindow({
+        containerId: fixture.containerId,
+        sorts: [],
+        columnIds: fixture.columnIds,
+        window: { kind: 'range', start: idx, limit: 1 },
+      });
+      return page.rows[0] ?? null;
+    }
+
+    const scope = effectScope();
+    const history = scope.run(() => useTableUndoHistory({ containerId, source }))!;
+    try {
+      const initial = (await readRow('r0'))!;
+      const drag = await fixture.source.operations!.moveBoardCard!({
+        containerId: fixture.containerId,
+        rowId: 'r0',
+        columnId: 'c0',
+        expectedVersion: initial.version,
+        value: '拖到新列',
+        afterRowId: 'r2',
+      });
+      expect(drag.ok).toBe(true);
+      if (!drag.ok) throw new Error('drag failed');
+      history.recordStep({
+        kind: 'moveBoardCard',
+        rowId: 'r0',
+        columnId: 'c0',
+        beforeValue: initial.cells.c0 ?? null,
+        afterValue: '拖到新列',
+        previousAfterRowId: null,
+        nextAfterRowId: 'r2',
+        baseVersion: initial.version,
+        version: drag.result.version,
+      });
+
+      const backfill = await fixture.source.writeCell({
+        containerId: fixture.containerId,
+        rowId: 'r0',
+        columnId: 'c1',
+        expectedVersion: drag.result.version,
+        value: '系统补值',
+      });
+      expect(backfill.ok).toBe(true);
+
+      const undo = await history.undo();
+      expect(undo).toMatchObject({ appliedCount: 1, skippedCount: 0 });
+      expect((await readRow('r0'))?.cells.c0).toBe(initial.cells.c0);
+      const redo = await history.redo();
+      expect(redo).toMatchObject({ appliedCount: 1, skippedCount: 0 });
+      expect((await readRow('r0'))?.cells.c0).toBe('拖到新列');
+    } finally {
+      scope.stop();
+      clearTableUndoHistory(fixture.containerId);
+    }
+  });
+
+  it('整批任务状态撤销遇冲突时整批计入跳过并离开撤销栈，下一次撤销处理更早的步骤', async () => {
+    const fixture = createDevGridFixture({ rows: 4, columns: 2, delayMs: 0 });
+    const containerId = ref(fixture.containerId);
+    const source = ref({ ...fixture.source, taskStatusId: 'c0' });
+
+    async function readRow(rowId: string) {
+      const idx = await fixture.source.locate({ containerId: fixture.containerId, sorts: [] }, rowId);
+      if (idx === null) return null;
+      const page = await fixture.source.readWindow({
+        containerId: fixture.containerId,
+        sorts: [],
+        columnIds: fixture.columnIds,
+        window: { kind: 'range', start: idx, limit: 1 },
+      });
+      return page.rows[0] ?? null;
+    }
+
+    const scope = effectScope();
+    const history = scope.run(() => useTableUndoHistory({ containerId, source }))!;
+    try {
+      const r2 = (await readRow('r2'))!;
+      const earlier = await fixture.source.operations!.writeCells({
+        containerId: fixture.containerId,
+        cells: [
+          { rowId: 'r2', columnId: 'c1', expectedVersion: r2.version, value: '更早的修改' },
+        ],
+      });
+      expect(earlier.ok).toBe(true);
+      if (!earlier.ok) throw new Error('earlier edit failed');
+      history.recordStep({
+        kind: 'cellWrites',
+        cells: [
+          {
+            rowId: 'r2',
+            columnId: 'c1',
+            beforeValue: r2.cells.c1 ?? null,
+            afterValue: '更早的修改',
+            baseVersion: r2.version,
+            version: earlier.result[0].version,
+          },
+        ],
+      });
+
+      const rows = await Promise.all(['r0', 'r1', 'r2'].map(readRow));
+      const afterValues = ['完成 0', '完成 1', '完成 2'];
+      const batch = await fixture.source.operations!.writeCells({
+        containerId: fixture.containerId,
+        cells: rows.map((row, index) => ({
+          rowId: row!.rowId,
+          columnId: 'c0',
+          expectedVersion: row!.version,
+          value: afterValues[index],
+        })),
+      });
+      expect(batch.ok).toBe(true);
+      if (!batch.ok) throw new Error('status batch failed');
+      history.recordStep({
+        kind: 'cellWrites',
+        cells: batch.result.map((item, index) => ({
+          rowId: item.rowId,
+          columnId: 'c0',
+          beforeValue: rows[index]!.cells.c0 ?? null,
+          afterValue: afterValues[index],
+          baseVersion: rows[index]!.version,
+          version: item.version,
+        })),
+      });
+
+      const changedRow = (await readRow('r1'))!;
+      const otherEdit = await fixture.source.operations!.writeCells({
+        containerId: fixture.containerId,
+        cells: [
+          {
+            rowId: 'r1',
+            columnId: 'c0',
+            expectedVersion: changedRow.version,
+            value: '别人改的状态',
+          },
+        ],
+      });
+      expect(otherEdit.ok).toBe(true);
+
+      const undoBatch = await history.undo();
+      expect(undoBatch).toMatchObject({ appliedCount: 0, skippedCount: 3 });
+      expect(undoBatch.notice).toBe('有 3 个单元格已被修改，未撤销');
+      expect((await readRow('r0'))?.cells.c0).toBe(afterValues[0]);
+      expect((await readRow('r1'))?.cells.c0).toBe('别人改的状态');
+      expect((await readRow('r2'))?.cells.c0).toBe(afterValues[2]);
+
+      const undoEarlier = await history.undo();
+      expect(undoEarlier).toMatchObject({ appliedCount: 1, skippedCount: 0 });
+      expect((await readRow('r2'))?.cells.c1).toBe(r2.cells.c1);
+    } finally {
+      scope.stop();
+      clearTableUndoHistory(fixture.containerId);
+    }
+  });
 });

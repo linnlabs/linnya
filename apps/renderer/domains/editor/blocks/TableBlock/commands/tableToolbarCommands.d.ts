@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/core';
+import type { Transaction } from '@tiptap/pm/state';
 
 export type CommandExecutingSetter = (isExecuting: boolean) => void;
 
@@ -13,5 +14,6 @@ export function addColumnBefore(
 
 export function addColumnAfter(
   editor: Editor | null | undefined,
-  setCommandExecuting?: CommandExecutingSetter
+  setCommandExecuting?: CommandExecutingSetter,
+  prepareTransaction?: (tr: Transaction) => void
 ): boolean;

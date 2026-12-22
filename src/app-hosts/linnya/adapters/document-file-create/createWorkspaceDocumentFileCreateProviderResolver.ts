@@ -13,10 +13,11 @@ import {
   type DocumentTypeBackendHook,
 } from '@plugin/backend/documentTypeBackendHook';
 import {
+  agentAnnotationWriter,
   buildMarkdownDocumentFromText,
   buildMarkdownCitationReadProjection,
   countMarkdownTextCharacters,
-  markdownTextDocumentBuilder,
+  createMarkdownTextDocumentBuilder,
   prepareMarkdownImageInput,
 } from '../../../../domains/markdown';
 import {
@@ -121,7 +122,7 @@ function createMarkdownFileCreateProvider(params: {
       const built = await buildMarkdownDocumentFromText({
         markdown: imageInput.markdown,
         imageSources: imageInput.imageSources,
-        normalizer: markdownTextDocumentBuilder,
+        normalizer: createMarkdownTextDocumentBuilder(agentAnnotationWriter(params.context.runId)),
         resolveCitationSources: refs =>
           requireCitationSourceResolver(params.context).resolveSources(refs),
         resolveCitationSourcesByUrl: urls =>

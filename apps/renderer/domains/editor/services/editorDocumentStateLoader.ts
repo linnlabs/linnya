@@ -37,8 +37,6 @@ interface EditorViewForDocumentLoad {
   state?: EditorState
   domObserver?: ProseMirrorDomObserverLike
   dom?: HTMLElement
-  hasFocus?: () => boolean
-  focus?: () => void
 }
 
 export interface EditorForDocumentStateLoad {
@@ -64,8 +62,6 @@ export interface DirectDocumentLoadOptions {
   ) => EditorState
   /** 仅大文档首开需要临时摘下 DOM；普通严格装载保持在文档流内。 */
   detachDom?: boolean
-  /** 同一文档重装时，用户正在正文里就把焦点还回去；打开另一篇文档不抢焦点。 */
-  keepFocus?: boolean
 }
 
 interface ProseMirrorMutationObserverLike {
@@ -459,14 +455,11 @@ function installEditorDocument(
   const stateCreateMs = performance.now() - stateCreateStartedAt
 
   const viewUpdateStartedAt = performance.now()
-  // 大文档换状态时会先把编辑区摘下来，浏览器随之让它失焦，接着打的字就进不了正文。
-  const refocus = options.keepFocus === true && editor.view.hasFocus?.() === true
   const { diagnosticsBreakdown, domUpdateStats } = replaceEditorStateAtomically(
     editor,
     state,
     { detachDom: options.detachDom ?? true }
   )
-  if (refocus) editor.view.focus?.()
   const viewUpdateMs = performance.now() - viewUpdateStartedAt
 
   const totalMs = performance.now() - startedAt

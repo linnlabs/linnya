@@ -6,48 +6,49 @@
  */
 export const AI_CALL_RULE_IDS = {
   sdkImport: 'INFERENCE-04',
-  textGenerationPort: 'INFERENCE-28',
+  unmeteredPort: 'INFERENCE-28',
   uiGenerationRequest: 'INFERENCE-29',
   directProviderFetch: 'INFERENCE-30',
 } as const;
 
 export type AiCallBoundaryRuleId =
   | typeof AI_CALL_RULE_IDS.sdkImport
-  | typeof AI_CALL_RULE_IDS.textGenerationPort
+  | typeof AI_CALL_RULE_IDS.unmeteredPort
   | typeof AI_CALL_RULE_IDS.uiGenerationRequest
   | typeof AI_CALL_RULE_IDS.directProviderFetch;
 
 export type AiCallLegacyRuleId =
-  | typeof AI_CALL_RULE_IDS.textGenerationPort
+  | typeof AI_CALL_RULE_IDS.unmeteredPort
   | typeof AI_CALL_RULE_IDS.uiGenerationRequest
   | typeof AI_CALL_RULE_IDS.directProviderFetch;
 
-/** 取得或调用文字生成端口只允许出现在统一执行器、推理适配器，以及 Agent 运行时的装配处。 */
-export const TEXT_GENERATION_PORT_OWNERS = [
+/** 原始文字端口只允许在统一执行器、推理适配器，以及 Agent 运行时的装配处创建。 */
+const TEXT_GENERATION_PORT_OWNERS = [
   'src/app-hosts/linnya/application/one-shot-generation/',
   'src/app-hosts/linnya/adapters/inference/',
-  // 多轮 Agent 的 LlmCaller 在这里取得推理端口，这是 Agent 入口自己的装配，不是待迁移的一次性调用。
+  // 多轮 Agent 的 LlmCaller 在这里取得推理端口，用量由 Agent 运行账本记录。
   'src/app-hosts/linnya/adapters/runtime-assembly/graphRuntimeFactory.ts',
 ] as const;
 
-export const TEXT_GENERATION_PORT_FACTORY_NAMES: ReadonlySet<string> = new Set([
-  'createTextGenerationPort',
-  'createDefaultHostInferencePort',
-]);
+const RETRIEVAL_PORT_OWNERS = [
+  'src/app-hosts/linnya/adapters/inference/',
+  // 开发诊断命令只读被诊断的 Workspace，不能往它的用量表里写。它们不进产品构建。
+  'packages/plugins/knowledge/dev/diagnostics/',
+] as const;
 
-export const TEXT_GENERATION_PORT_TYPE_NAMES: ReadonlySet<string> = new Set([
-  'TextGenerationPort',
-  'StreamingTextGenerationPort',
+/**
+ * 自己不记用量的端口（工厂函数或类名）与允许创建它们的位置。
+ * 业务代码只使用宿主交给它的受管端口，对应的 createMetered… 函数不受限制。
+ */
+export const UNMETERED_PORT_OWNERS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['createTextGenerationPort', TEXT_GENERATION_PORT_OWNERS],
+  ['createDefaultHostInferencePort', TEXT_GENERATION_PORT_OWNERS],
+  ['createEmbeddingPort', RETRIEVAL_PORT_OWNERS],
+  ['createRerankingPort', RETRIEVAL_PORT_OWNERS],
+  ['createImageGenerationPort', ['src/app-hosts/linnya/adapters/image-generation/']],
+  ['createDocumentOcrPort', ['src/app-hosts/linnya/adapters/document-ocr/']],
+  ['TranscriptionEngine', ['src/app-hosts/linnya/adapters/transcription/']],
 ]);
-
-export const TEXT_GENERATION_PORT_METHOD_NAMES: ReadonlySet<string> = new Set([
-  'generate',
-  'stream',
-]);
-
-/** 插件推理合同里的组合端口本身不是文字端口，只有它的 textGeneration 成员是。 */
-export const PLUGIN_INFERENCE_PORT_TYPE_NAME = 'PluginInferencePort';
-export const PLUGIN_INFERENCE_TEXT_GENERATION_MEMBER = 'textGeneration';
 
 /** 界面端一次性生成接口只允许在 @app/model-inference 装配内发起。 */
 export const UI_ONE_SHOT_REQUEST_OWNER_DIRECTORY = 'apps/renderer/app/model-inference/';

@@ -57,6 +57,13 @@ import ConversationResourceLinkNode from '../../../../features/resource-link/ui/
 import { isMarkdownFileLocatorCandidate } from '../../../../features/resource-link/functions/normalizeMarkdownFileLocatorHref'
 import { openExternalUrl } from '@/shared/utils/openExternalUrl'
 import type { ConversationMarkdownImage } from '../../../../definitions/conversationMarkdownResources'
+import ConversationFileImageNode from '../../../../features/resource-link/ui/ConversationFileImageNode.vue'
+import {
+  findStandaloneLineImages,
+  projectMarkdownImage,
+  readMarkdownImageNode,
+  readMarkdownImageText,
+} from '../../../../functions/projectMarkdownImage'
 import { CONVERSATION_RENDER_SCHEDULING_PORT_KEY } from '../../../../definitions/conversationRenderScheduling'
 
 type RecordLike = Record<string, unknown>
@@ -98,6 +105,7 @@ function splitSoftbreaks(node: ParsedNode): ParsedNode[] {
 
 function readPlainText(nodes: ParsedNode[]): string {
   return nodes.map((node) => {
+    if (node.type === 'image') return readMarkdownImageText(node)
     if (node.type === 'text' && hasStringProp(node, 'content')) {
       return String((node as RecordLike).content)
     }
@@ -119,6 +127,22 @@ function readImage(node: ParsedNode): ConversationMarkdownImage {
 function readImagesOnly(nodes: ParsedNode[]): ConversationMarkdownImage[] | null {
   const content = nodes.filter(node => node.type !== 'hardbreak' && !(node.type === 'text' && readPlainText([node]).trim() === ''))
   return content.length > 0 && content.every(node => node.type === 'image') ? content.map(readImage) : null
+}
+
+/** 正文里的网页链接；图片换成的链接也用它，点开方式才一致。 */
+function webLinkProps(href: string) {
+  return {
+    href,
+    target: '_blank',
+    rel: 'noreferrer noopener',
+    class: 'md-link',
+    // 主窗口不放行新窗口，网页交给系统浏览器；页内锚点等其他地址保持默认行为。
+    onClick: (event: MouseEvent) => {
+      if (!/^https?:/i.test(href)) return
+      event.preventDefault()
+      void openExternalUrl(href)
+    },
+  }
 }
 
 function hasStringProp(node: ParsedNode, key: string): boolean {
@@ -297,9 +321,12 @@ function renderNode(
       return parts
     }
     case 'paragraph': {
-      const images = ctx.resources ? readImagesOnly(getChildren((node as RecordLike).children)) : null
-      if (ctx.resources && images) return h(ctx.resources.images, { images })
-      return h('p', { class: 'md-paragraph' }, getChildren((node as RecordLike).children).map(child => renderNode(child, ctx)))
+      const children = getChildren((node as RecordLike).children)
+      const { resources } = ctx
+      const images = resources ? readImagesOnly(children) : null
+      if (resources && images?.every(image => resources.ownsImage(image.src))) return h(resources.images, { images })
+      const paragraphContext = { ...ctx, standaloneImages: findStandaloneLineImages(children) }
+      return h('p', { class: 'md-paragraph' }, children.map(child => renderNode(child, paragraphContext)))
     }
     case 'heading': {
       const level = hasNumberProp(node, 'level') ? Number((node as RecordLike).level) : 1
@@ -364,10 +391,11 @@ function renderNode(
       const href = hasStringProp(node, 'href') ? String((node as RecordLike).href) : '#'
       const title = (node as RecordLike).title
       const children = getChildren((node as RecordLike).children)
+      const linkContext = { ...ctx, insideLink: true }
       // 渲染端自己再校验一次链接地址：上游只对 Markdown 链接语法做协议校验，
       // 正文里的原始 HTML `<a href="javascript:…">` 会原样变成链接节点。危险地址只显示链接文字。
       if (isUnsafeHtmlUrl(href, { tagName: 'a', attrName: 'href' })) {
-        return h('span', { class: 'md-link-blocked' }, children.map(child => renderNode(child, ctx)))
+        return h('span', { class: 'md-link-blocked' }, children.map(child => renderNode(child, linkContext)))
       }
       if (ctx.resources?.ownsLink(href)) {
         return h(ctx.resources.link, { key: href, href, title: readPlainText(children) })
@@ -382,29 +410,38 @@ function renderNode(
       return h(
         'a',
         {
-          href,
+          ...webLinkProps(href),
           title: typeof title === 'string' ? title : undefined,
-          target: '_blank',
-          rel: 'noreferrer noopener',
-          class: 'md-link',
-          // 主窗口不放行新窗口，网页交给系统浏览器；页内锚点等其他地址保持默认行为。
-          onClick: (event: MouseEvent) => {
-            if (!/^https?:/i.test(href)) return
-            event.preventDefault()
-            void openExternalUrl(href)
-          },
         },
-        children.map(child => renderNode(child, ctx)),
+        children.map(child => renderNode(child, linkContext)),
       )
     }
-    case 'image':
-      if (ctx.resources) return h(ctx.resources.images, { images: [readImage(node)] })
-      return h('img', {
-        src: hasStringProp(node, 'src') ? String((node as RecordLike).src) : '',
-        alt: hasStringProp(node, 'alt') ? String((node as RecordLike).alt) : '',
-        title: hasStringProp(node, 'title') ? String((node as RecordLike).title) : undefined,
-        class: 'md-image',
-      })
+    case 'image': {
+      // 决策卡显示提卡时的内容，图片由它自己取；对话消息按当前文件显示。
+      const ownedImage = readImage(node)
+      if (ctx.resources?.ownsImage(ownedImage.src)) return h(ctx.resources.images, { images: [ownedImage] })
+      const image = projectMarkdownImage({ ...readMarkdownImageNode(node), insideLink: ctx.insideLink === true })
+      if (image.kind === 'pending') return null
+      if (image.kind === 'text') return image.text
+      if (image.kind === 'conversation-image') {
+        return h(ConversationFileImageNode, {
+          key: image.href,
+          href: image.href,
+          locator: image.locator,
+          authoredTitle: image.title,
+          alt: image.alt,
+          placement: ctx.standaloneImages?.has(node) ? 'line' : 'inline',
+        })
+      }
+      if (image.kind === 'file-link') {
+        return h(ConversationResourceLinkNode, {
+          key: image.href,
+          href: image.href,
+          authoredTitle: image.title,
+        })
+      }
+      return h('a', webLinkProps(image.href), image.text)
+    }
     case 'thematic_break':
       return h('hr', { class: 'md-hr' })
     case 'table': {

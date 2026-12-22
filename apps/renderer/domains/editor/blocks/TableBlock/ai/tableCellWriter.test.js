@@ -3,6 +3,7 @@
 import { Schema } from 'prosemirror-model';
 import { EditorState } from 'prosemirror-state';
 import { describe, expect, it, vi } from 'vitest';
+import { createTableAiUndoStep } from './tableAiUndoStep';
 import { insertOrAppendTextInCell } from './tableCellWriter';
 
 const schema = new Schema({
@@ -154,7 +155,8 @@ describe('tableCellWriter', () => {
       1,
       0,
       'filled',
-      false
+      false,
+      createTableAiUndoStep('fill'),
     )).toBe(true);
 
     expect(readPhysicalRows(fixture.state.doc)).toEqual([

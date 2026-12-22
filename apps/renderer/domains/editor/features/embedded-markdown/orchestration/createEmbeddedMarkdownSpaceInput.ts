@@ -4,7 +4,6 @@ import { Mapping } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import type { EmbeddedMarkdownSpaceInput } from '../definitions/embeddedMarkdownSpaceInput';
 import { revertEmbeddedMarkdownSpaceInput } from '../functions/revertEmbeddedMarkdownSpaceInput';
-import { appendEmbeddedMarkdownMapping } from '../functions/appendEmbeddedMarkdownMapping';
 
 export function createEmbeddedMarkdownSpaceInput() {
   let held = false, consumed = false, awaiting: Node | null = null;
@@ -17,7 +16,7 @@ export function createEmbeddedMarkdownSpaceInput() {
     capture(view: EditorView, text: string) { awaiting = held && !view.composing && text === ' ' ? view.state.doc : null; return false; },
     record(transaction: Transaction) {
       if (!transaction.docChanged) return;
-      for (const input of inputs) appendEmbeddedMarkdownMapping(input.following, transaction.mapping);
+      for (const input of inputs) input.following.appendMapping(transaction.mapping);
       if (awaiting === transaction.before) inputs.push({ steps: [...transaction.steps], documents: [...transaction.docs], mapping: transaction.mapping, following: new Mapping() });
       awaiting = null;
     },

@@ -1,8 +1,15 @@
 /** 当前受管任务真正使用的固定操作名，不开放供应商、地址或凭据选择。 */
 export type PluginInferenceOperation = 'embed' | 'text' | 'ocr-profile' | 'ocr';
 
+/**
+ * 谁为了什么调用，由小写字母、数字、下划线和点组成，1 到 80 字。
+ * Host 只用它记用量和写日志，不影响模型、路由和权限。插件的用途带插件前缀，例如 `knowledge.graph_extraction`。
+ */
+export type ModelCallPurpose = string;
+
 /** 当前官方插件所需的模型操作。模型目录、路由、凭据与实际推理由 Host 持有。 */
 export interface EmbeddingRequest {
+  readonly purpose: ModelCallPurpose;
   readonly modelId: string;
   readonly values: readonly string[];
   readonly signal?: AbortSignal;
@@ -31,6 +38,7 @@ export interface EmbeddingPort {
 }
 
 export interface RerankingRequest {
+  readonly purpose: ModelCallPurpose;
   readonly modelId: string;
   readonly query: string;
   readonly documents: readonly string[];
@@ -77,6 +85,7 @@ export type TextGenerationMessage =
   | { readonly role: 'user'; readonly content: readonly TextGenerationContentBlock[] };
 
 export interface TextGenerationRequest {
+  readonly purpose: ModelCallPurpose;
   readonly modelId: string;
   readonly messages: readonly TextGenerationMessage[];
   readonly temperature?: number;
@@ -140,6 +149,7 @@ export interface OcrDocumentOptions {
 }
 
 export interface DocumentOcrRequest {
+  readonly purpose: ModelCallPurpose;
   readonly modelId: string;
   readonly input: OcrDocumentInput;
   readonly options?: OcrDocumentOptions;

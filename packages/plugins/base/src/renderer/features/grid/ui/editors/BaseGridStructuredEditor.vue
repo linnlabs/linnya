@@ -12,7 +12,6 @@ import {
 import {
   AddIcon,
   CheckmarkIcon,
-  DocumentPersonIcon,
   LinkIcon,
   SearchIcon,
 } from '@linnya/renderer-ui/icons';
@@ -46,6 +45,8 @@ import {
   parseRelationValue,
   type BaseRecurrenceDraft,
 } from '../../functions/cellValueParsing';
+import { useOptionHighlight } from '../../orchestration/useOptionHighlight';
+import { actorIcon } from '../../functions/actorIcon';
 import BaseGridImageEditor from './BaseGridImageEditor.vue';
 import { FileLinksEditor } from '../../../fileLinks';
 
@@ -76,7 +77,7 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 }
 
 const searchInputRef = ref<{ focus: () => void } | null>(null);
-const highlightedIndex = ref(0);
+const { highlightedIndex, optionListRef, moveHighlight, resetHighlight } = useOptionHighlight();
 
 // ---------- 关系列搜索与合法目标表解析 ----------
 const relationLoading = ref(false);
@@ -203,7 +204,7 @@ async function loadRelationCandidates(query: string): Promise<void> {
       nextCache[`${item.kind}:${item.id}`] = item;
     }
     relationTitleCache.value = nextCache;
-    highlightedIndex.value = 0;
+    resetHighlight();
   } catch (error) {
     if (myGen !== relationSearchGen) return;
     relationCandidates.value = [];
@@ -264,14 +265,12 @@ function onRelationKeydown(event: KeyboardEvent): void {
   const navigableCount = list.length > 0 ? list.length : creatableTables.length;
   if (event.key === 'ArrowDown') {
     event.preventDefault();
-    if (navigableCount > 0) highlightedIndex.value = (highlightedIndex.value + 1) % navigableCount;
+    moveHighlight(1, navigableCount);
     return;
   }
   if (event.key === 'ArrowUp') {
     event.preventDefault();
-    if (navigableCount > 0) {
-      highlightedIndex.value = (highlightedIndex.value - 1 + navigableCount) % navigableCount;
-    }
+    moveHighlight(-1, navigableCount);
     return;
   }
   if (event.key === 'Enter') {
@@ -325,7 +324,7 @@ async function loadAssigneeCandidates(): Promise<void> {
       { actor: { kind: 'external' }, label: tGrid('base.grid.assignee.external') },
     ];
   }
-  highlightedIndex.value = 0;
+  resetHighlight();
 }
 
 watch(
@@ -335,6 +334,8 @@ watch(
   },
   { immediate: true }
 );
+
+watch(assigneeFilter, resetHighlight);
 
 const filteredAssignees = computed(() => {
   const q = assigneeFilter.value.trim().toLowerCase();
@@ -358,14 +359,12 @@ function onAssigneeKeydown(event: KeyboardEvent): void {
   const list = filteredAssignees.value;
   if (event.key === 'ArrowDown') {
     event.preventDefault();
-    if (list.length > 0) highlightedIndex.value = (highlightedIndex.value + 1) % list.length;
+    moveHighlight(1, list.length);
     return;
   }
   if (event.key === 'ArrowUp') {
     event.preventDefault();
-    if (list.length > 0) {
-      highlightedIndex.value = (highlightedIndex.value - 1 + list.length) % list.length;
-    }
+    moveHighlight(-1, list.length);
     return;
   }
   if (event.key === 'Enter') {
@@ -472,6 +471,7 @@ onMounted(() => {
     </p>
     <div
       v-else-if="relationCandidates.length === 0 && creatableRelationTitle"
+      ref="optionListRef"
       class="base-grid__choice-scroll"
       data-linnya-scrollbar="small"
     >
@@ -488,7 +488,7 @@ onMounted(() => {
             aria-selected="false"
             data-relation-create-row="true"
             :data-relation-create-table-id="targetTable.id"
-            @mouseenter="highlightedIndex = index"
+            @mousemove="highlightedIndex = index"
             @mousedown.prevent
             @click="triggerCreateLinkedRow(targetTable)"
           >
@@ -507,7 +507,7 @@ onMounted(() => {
     <div v-else-if="relationCandidates.length === 0" class="base-grid__popover-empty">
       {{ tGrid('base.grid.relation.empty') }}
     </div>
-    <div v-else class="base-grid__choice-scroll" data-linnya-scrollbar="small">
+    <div v-else ref="optionListRef" class="base-grid__choice-scroll" data-linnya-scrollbar="small">
       <div class="base-grid__picker-list" role="listbox" aria-multiselectable="true">
         <button
           v-for="(candidate, index) in relationCandidates"
@@ -525,7 +525,7 @@ onMounted(() => {
           :aria-selected="isRelationTargetSelected(candidate.kind, candidate.id) ? 'true' : 'false'"
           :data-relation-candidate-id="candidate.id"
           :data-in-trash="candidate.inTrash ? 'true' : undefined"
-          @mouseenter="highlightedIndex = index"
+          @mousemove="highlightedIndex = index"
           @mousedown.prevent
           @click="toggleRelationTarget(candidate)"
         >
@@ -599,7 +599,7 @@ onMounted(() => {
     <div v-else-if="filteredAssignees.length === 0" class="base-grid__popover-empty">
       {{ tGrid('base.grid.assignee.empty') }}
     </div>
-    <div v-else class="base-grid__choice-scroll" data-linnya-scrollbar="small">
+    <div v-else ref="optionListRef" class="base-grid__choice-scroll" data-linnya-scrollbar="small">
       <div class="base-grid__picker-list" role="listbox">
         <button
           v-for="(candidate, index) in filteredAssignees"
@@ -616,11 +616,11 @@ onMounted(() => {
             actorIdentityKey(candidate.actor) === currentActorKey ? 'true' : 'false'
           "
           :data-assignee-key="actorIdentityKey(candidate.actor)"
-          @mouseenter="highlightedIndex = index"
+          @mousemove="highlightedIndex = index"
           @click="selectAssignee(candidate)"
         >
           <span class="base-grid__picker-option-icon" aria-hidden="true">
-            <DocumentPersonIcon />
+            <component :is="actorIcon(candidate.actor.kind)" />
           </span>
           <span class="base-grid__picker-option-label">{{ candidate.label }}</span>
           <span class="base-grid__picker-option-check" aria-hidden="true">

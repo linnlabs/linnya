@@ -23,8 +23,10 @@ export {
   BASE_COLUMN_FORMAT_KEYS,
   BASE_COLUMN_STORAGE,
   BASE_COLUMN_TYPE_IDS,
+  dateStorageOf,
   isFindableColumn,
   isNumberStorageColumn,
+  isSystemColumn,
   supportsUniqueValues,
 } from './definitions/columnTypes';
 export type * from './definitions/columnTypes';

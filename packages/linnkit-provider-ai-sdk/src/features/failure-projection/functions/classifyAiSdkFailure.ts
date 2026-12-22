@@ -5,10 +5,10 @@ import {
   EmptyResponseBodyError,
   InvalidResponseDataError,
   JSONParseError,
-  StreamProviderError,
   TypeValidationError,
   UnsupportedFunctionalityError,
-} from 'ai';
+} from '@ai-sdk/provider';
+import { AiSdkErrorMarker } from './aiSdkErrorMarker';
 import { AI_SDK_MODEL_ROUTABLE_FAILURE_CODES } from '../../../definitions/aiSdkCapabilityIds';
 import type {
   AiSdkFailurePhase,
@@ -269,7 +269,7 @@ function readStructuredProviderError(
       : undefined;
   }
 
-  if (StreamProviderError.isInstance(error)) {
+  if (AiSdkErrorMarker.isStreamProviderError(error)) {
     const code =
       typeof error.code === 'number'
         ? String(error.code)

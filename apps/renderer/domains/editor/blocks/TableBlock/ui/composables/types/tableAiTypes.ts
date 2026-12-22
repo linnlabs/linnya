@@ -15,20 +15,9 @@
 import type { ComputedRef } from 'vue';
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import type { TableAiInsertedColumn } from '../../../../../features/table-ai-mode';
 
 // === AI 状态相关类型 ===
-
-/** AI处理状态 */
-export interface AiProcessingState {
-  /** 是否显示AI输入框 */
-  showInput: boolean;
-  /** 是否正在处理AI请求 */
-  isProcessing: boolean;
-  /** 是否已添加输出列 */
-  outputColumnAdded: boolean;
-  /** 是否正在重试（防止无限递归） */
-  isRetrying: boolean;
-}
 
 /** AI输入位置 */
 export interface AiInputPosition {
@@ -52,11 +41,11 @@ export interface TableInfo {
    */
   rootBlockId?: string | null;
   /**
-   * （可选）本次 AI 流程中插入的列索引
+   * （可选）本次 AI 流程中自动新增的输出列
    * @description
-   * 用于“精确撤销列添加”等流程，避免在 store 中额外维护一份弱关联字段。
+   * 退出时据此撤回仍然空着的列；同一次填写的写入也并进它的撤销记录。
    */
-  insertedColumnIndex?: number;
+  insertedColumn?: TableAiInsertedColumn;
   /** anchor单元格位置 */
   anchorPos?: number;
   /** head单元格位置 */
@@ -105,16 +94,6 @@ export interface ActiveColumnRef {
 
 /** 活跃列引用集合 */
 export type ActiveColumnRefs = Record<string, ActiveColumnRef>;
-
-// === 目标列信息 ===
-
-/** 目标列信息 */
-export interface TargetColumn {
-  /** 列索引 */
-  index: number;
-  /** 是否存在 */
-  exists: boolean;
-}
 
 // === 编辑器相关类型 ===
 

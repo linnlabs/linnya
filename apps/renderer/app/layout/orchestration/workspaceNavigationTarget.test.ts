@@ -13,6 +13,8 @@ vi.mock('@/app/layout/store/layoutStore', () => ({ useLayoutStore: () => ({
   state: { scene: { kind: 'workspace' }, layoutMode: 'chat-centric', activeDocument: null, workspaceSplit: { preferredRightPaneWidth: 480 } },
   workspaceStageWidth: 1020,
   setDocumentOpening: vi.fn(),
+  clearActiveDocument: vi.fn(),
+  restoreDocumentLayout: vi.fn(),
   openDocument: () => state.events.push('mount'),
 }) }));
 vi.mock('@/app/layout/composables/useSidebarLayoutWidth', () => ({ useSidebarLayoutWidth: () => ({
@@ -29,6 +31,7 @@ vi.mock('@/shared/ports/documentSurfaceRuntimePort', () => ({ getDocumentSurface
 vi.mock('@/domains/workspace/services/file-manager', () => ({
   getActiveFileSession: () => ({ documentId: 'previous', type: 'editable' }),
   saveDeactivateThen: async (action: () => Promise<void>) => { await state.save(); state.events.push('deactivate'); await action(); },
+  deactivateFileSession: vi.fn(),
   activateFileSession: (session: FileSessionDescriptor) => state.open(session),
 }));
 vi.mock('@/app/plugins/registry', () => ({ getDocumentTypeByActiveType: (type: string) => type === 'editable' ? ({

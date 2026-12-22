@@ -84,15 +84,16 @@ export function findTableIdentityByRootBlockId(
  * 中文说明：
  * - `tablePos` 会随着表格前面的文档改动漂移，不能长期当作身份；
  * - rootBlock id 是块级稳定身份，优先用它在最新 doc 中重新定位 table；
- * - 没有 rootBlockId 的旧上下文继续走 pos 校验，保持兼容。
+ * - 记着 rootBlockId 却在文档里找不到，说明那张表已被删除或换了文档；同一位置上的是别的表，
+ *   不能按 pos 认领，否则迟到的 AI 结果会写进它。只有没有 rootBlockId 的上下文才按 pos 定位。
  */
 export function refreshTableInfoSnapshot<T extends TableInfoSnapshot>(
   doc: ProseMirrorNode,
   tableInfo: T
 ): (T & ResolvedTableIdentity) | null {
-  const resolved =
-    findTableIdentityByRootBlockId(doc, tableInfo.rootBlockId) ||
-    findTableIdentityAtPosition(doc, tableInfo.pos);
+  const resolved = tableInfo.rootBlockId
+    ? findTableIdentityByRootBlockId(doc, tableInfo.rootBlockId)
+    : findTableIdentityAtPosition(doc, tableInfo.pos);
 
   if (!resolved) return null;
 

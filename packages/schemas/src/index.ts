@@ -116,6 +116,9 @@ export * from './workspace-mutation-events';
 export * from './workspace-node-transfer';
 export * from './document-history';
 
+// ============ Workspace 节点名称规则（界面与后端共用） ============
+export * from './workspace-node-name';
+
 // ============ Agent 可见文件地址空间合同 ============
 export * from './file-locator';
 export * from './local-file-links';

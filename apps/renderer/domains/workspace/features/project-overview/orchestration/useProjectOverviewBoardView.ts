@@ -4,10 +4,10 @@ import type { ProjectOverviewField } from '@app/schemas';
 import type { CustomSelectOption } from '@linnya/renderer-ui';
 import type { ProjectOverviewRow, ProjectOverviewView, ProjectOverviewViewKind } from '../definitions/projectOverview';
 import {
+  availableBoardGroupFields,
   boardCardOptionId,
   chooseBoardGroupFieldId,
   groupProjectOverviewBoard,
-  isBoardGroupField,
   isProjectOverviewBoardEmpty,
 } from '../functions/projectOverviewBoard';
 import { setProjectField } from '../infrastructure/projectOverviewGateway';
@@ -37,11 +37,13 @@ export function useProjectOverviewBoardView(input: {
   readonly notifications: Pick<NotificationStore, 'show'>;
   readonly messages: ProjectOverviewBoardMessages;
 }) {
-  const groupFields = computed(() => input.fields.value.filter(isBoardGroupField));
+  const allRows = computed(() => [...input.rowsById.value.values()]);
+  // 分列菜单只列本项目文档用到（或当前已选）的可写单选字段，不受当前筛选影响。
+  const groupFields = computed(() => availableBoardGroupFields(input.fields.value, input.view.value.groupBy, allRows.value));
   const groupFieldOptions = computed<CustomSelectOption<string>[]>(() => groupFields.value.map(field => ({ value: field.id, text: field.name })));
   const boardField = computed(() => groupFields.value.find(field => field.id === input.view.value.groupBy) ?? null);
 
-  // 第一次切到看板时自动选一个本页文档用到的单选字段，见 chooseBoardGroupFieldId。
+  // 第一次切到看板时自动选一个本项目文档用到的单选字段，见 chooseBoardGroupFieldId。
   function setViewKind(next: ProjectOverviewViewKind): void {
     if (next === 'table') {
       input.view.value = { kind: 'table', groupBy: null };
@@ -49,7 +51,7 @@ export function useProjectOverviewBoardView(input: {
     }
     input.view.value = {
       kind: 'board',
-      groupBy: chooseBoardGroupFieldId(groupFields.value, input.view.value.groupBy, input.rows.value),
+      groupBy: chooseBoardGroupFieldId(groupFields.value, input.view.value.groupBy, allRows.value),
     };
   }
 

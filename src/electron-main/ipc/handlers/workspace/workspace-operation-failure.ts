@@ -12,6 +12,7 @@ import {
   WorkspaceFolderDuplicateUnsupportedError,
   WorkspaceNodeMissingProjectError,
   WorkspaceNodeMoveCycleError,
+  WorkspaceNodeNameEmptyError,
   WorkspaceNodeNotFoundError,
   WorkspaceNodeParentNotFolderError,
   WorkspaceNodeParentNotFoundError,
@@ -75,6 +76,10 @@ export function createWorkspaceOperationFailure(
     return failure(error, 'workspace.sidebar.node.nameConflict', {
       nodeName: error.nodeName,
     });
+  }
+
+  if (error instanceof WorkspaceNodeNameEmptyError) {
+    return failure(error, 'workspace.sidebar.node.renameEmpty');
   }
 
   if (error instanceof WorkspaceNodeNotFoundError) {

@@ -49,6 +49,7 @@ export const CSV_MESSAGES_ZH = {
   'base.csv.issueRowOnly': '第 {row} 行：{detail}',
   'base.csv.claimantConversation': '对话“{conversation}”',
   'base.csv.claimantAgentInConversation': '{agent}（对话“{conversation}”）',
+  'base.csv.claimantExternal': '外部 Agent',
   'base.csv.claimantGeneric': '其他对话',
 
   'base.csv.issue.invalidMatchValue': '{column}为空，无法匹配。',
@@ -154,6 +155,7 @@ export const CSV_MESSAGES_EN: Readonly<Record<CsvMessageKey, string>> = {
   'base.csv.issueRowOnly': 'Line {row}: {detail}',
   'base.csv.claimantConversation': 'conversation “{conversation}”',
   'base.csv.claimantAgentInConversation': '{agent} in conversation “{conversation}”',
+  'base.csv.claimantExternal': 'External Agent',
   'base.csv.claimantGeneric': 'another conversation',
 
   'base.csv.issue.invalidMatchValue': '{column} is empty and cannot be matched.',

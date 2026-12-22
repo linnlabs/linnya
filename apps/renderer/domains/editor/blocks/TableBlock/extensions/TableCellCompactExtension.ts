@@ -1,7 +1,6 @@
 import { Extension } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
-import { Mapping } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import {
   isCompactTableCellNode,
@@ -63,8 +62,7 @@ export function updateCompactDecorationSet(previous: DecorationSet, tr: Transact
       for (const [pos, table] of collectTables(doc, from, to)) touched.set(pos, table);
     });
   });
-  // prosemirror-state 与 prosemirror-view 解析到不同的 prosemirror-transform 版本，按 view 的 Mapping 重建一次。
-  let next = previous.map(new Mapping(tr.mapping.maps), doc);
+  let next = previous.map(tr.mapping, doc);
   for (const [pos, table] of touched) {
     next = next.remove(next.find(pos, pos + table.nodeSize));
     next = next.add(doc, buildTableCompactDecorations(table, pos));

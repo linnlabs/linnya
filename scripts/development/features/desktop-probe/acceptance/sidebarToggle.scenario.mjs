@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { rendererStore } from '../functions/rendererStore.mjs';
+import { openFixtureReport } from './fixtureDocument.mjs';
 
 /** 允许的边缘偏差（CSS 像素）：几何取整误差以内。 */
 const EDGE_TOLERANCE_PX = 1;
@@ -51,6 +52,65 @@ function assertEdgesTogether(samples) {
 }
 
 const TOGGLE = '.app-header-left .sidebar-toggle';
+/** 有更新入口时收放的侧栏宽度：最宽，和入口右边离侧栏只剩二十多像素的默认宽度。 */
+const UPDATE_ENTRY_SIDEBAR_WIDTHS = [500, 260];
+
+/**
+ * 一次收放期间每帧画完后读标题栏主窗格左缘与更新入口右缘。主窗格的位置来自 ResizeObserver，
+ * 它在 rAF 之后、绘制之前才回调；在 rAF 里读到的是还没画出来的中间值，所以等到绘制后的消息任务再读。
+ */
+const toggleAndSampleHeader = `(async () => {
+  const read = () => ({
+    pane: document.querySelector('.app-header-right .header-pane--main').getBoundingClientRect().left,
+    entry: document.querySelector('.app-header .app-update-entry').getBoundingClientRect().right,
+  });
+  const painted = () => new Promise(resolve => requestAnimationFrame(() => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => resolve();
+    channel.port2.postMessage(null);
+  }));
+  const samples = [{ t: 0, ...read() }];
+  const started = performance.now();
+  document.querySelector('.app-header-left .sidebar-toggle').click();
+  // 过渡 300ms；多看一段才知道停下以后有没有再动第二次。
+  while (performance.now() - started < 1000) {
+    await painted();
+    samples.push({ t: Math.round(performance.now() - started), ...read() });
+  }
+  return samples;
+})()`;
+
+/** 主窗格左缘全程不盖住更新入口，并且只朝一个方向走一次，中途不停下再走。 */
+function assertHeaderMovesOnce(samples, direction) {
+  for (const sample of samples) {
+    assert.ok(sample.pane >= sample.entry, `点击后 ${sample.t}ms 主窗格左缘 ${sample.pane}px 盖住了右缘在 ${sample.entry}px 的更新入口`);
+  }
+  const moves = samples.slice(1).map((sample, index) => sample.pane - samples[index].pane);
+  assert.ok(moves.every(move => move * direction >= -EDGE_TOLERANCE_PX), '主窗格走了回头路');
+  const moving = moves.flatMap((move, index) => (Math.abs(move) > EDGE_TOLERANCE_PX ? [index] : []));
+  assert.ok(moving.length > 0, '主窗格没有移动');
+  const stalled = moving.slice(1).some((frame, index) => frame - moving[index] > 5);
+  assert.equal(stalled, false, '主窗格停下后又动了第二次');
+}
+
+async function checkHeaderClearsUpdateEntry(run, evidence) {
+  await run('fixture', 'update-state', 'ready');
+  await run('wait', '--selector', '.app-header .app-update-entry', '--state', 'visible');
+  for (const width of UPDATE_ENTRY_SIDEBAR_WIDTHS) {
+    await run('eval', `(() => { const ui = ${rendererStore('ui')}; ui.setSidebarVisible(true); ui.setSidebarWidth(${width}); })()`);
+    await run('wait', '--settle');
+    for (const [name, direction] of [['收起', -1], ['展开', 1]]) {
+      await evidence.check(`有更新入口时${name} ${width}px 侧栏：标题栏主窗格不盖住入口，只移动一次`, async () => {
+        const { value: samples } = await run('eval', toggleAndSampleHeader);
+        evidence.json(`更新入口-${name}-${width}`, samples);
+        assertHeaderMovesOnce(samples, direction);
+      });
+      await run('wait', '--settle');
+    }
+  }
+  await run('fixture', 'update-state', 'idle');
+}
+
 // 夹具文档可能开在主栏，也可能开在右栏（取决于项目当前是否停在对话上），所以不限定栏位；此时页面上只有这一个编辑器。
 const EDITOR = '.ProseMirror[contenteditable="true"]';
 const PARAGRAPH = `${EDITOR} .root-block-outer:last-child .base-block`;
@@ -88,12 +148,7 @@ async function startWithSidebarShown(run) {
 }
 
 async function openMarkdownDocument(run) {
-  const fixture = await run('fixture', 'project-overview');
-  await run('open', fixture.projectId, '--overview');
-  await run('wait', '--expr', `document.querySelectorAll('.project-overview__row').length === ${fixture.documents}`);
-  const row = await run('eval', `[...document.querySelectorAll('.project-overview__row')].findIndex(row => row.innerText.includes('行业报告'))`);
-  assert.ok(row.value >= 0, '概览里没有夹具文档');
-  await run('click', '--selector', `.project-overview__row:nth-child(${row.value + 1}) .project-overview__name`);
+  await openFixtureReport(run, await run('fixture', 'project-overview'));
   await run('wait', '--selector', PARAGRAPH, '--state', 'visible');
   await run('wait', '--settle');
 }
@@ -166,7 +221,7 @@ async function checkEditorFocus(run, evidence) {
 
 /**
  * 左侧栏按钮收放：侧栏、标题栏里的侧栏延伸与正文同一帧起步、逐帧边缘重合，快速反向时也一样；
- * 再在 Markdown 文档里检查按钮与编辑焦点的关系。
+ * 有更新入口时标题栏主窗格让开它；再在 Markdown 文档里检查按钮与编辑焦点的关系。
  */
 export async function sidebarToggleScenario({ run }, evidence) {
   await run('wait', '--selector', '.sidebar-shell', '--state', 'visible');
@@ -186,5 +241,6 @@ export async function sidebarToggleScenario({ run }, evidence) {
     });
     await run('wait', '--settle');
   }
+  await checkHeaderClearsUpdateEntry(run, evidence);
   await checkEditorFocus(run, evidence);
 }

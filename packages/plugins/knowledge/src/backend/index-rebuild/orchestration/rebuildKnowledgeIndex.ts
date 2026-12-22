@@ -18,6 +18,7 @@ import { projectGraphVectorPoints } from '../../graph/application/indexing/proje
 import { projectChunkPayload } from '../../ingestion/functions/projectChunkVectorPoints';
 import { textsToSparseVectors } from '../../ingestion/utils/textToSparseVector';
 import type { KnowledgeIndexIdentity } from '../definitions/knowledgeIndex';
+import { KNOWLEDGE_EMBEDDING_PURPOSES } from '../../definitions/modelCallPurposes';
 
 interface IndexPoint {
   readonly id: string;
@@ -135,6 +136,7 @@ export async function rebuildKnowledgeIndex(args: {
   if (first.done) throw new Error('知识库没有可重建的原文内容');
   // 首批实际请求完成模型/路由/协议/维度验证，结果直接用于写入，不另行试调用。
   const firstEmbedding = await deps.embedding.embed({
+    purpose: KNOWLEDGE_EMBEDDING_PURPOSES.indexRebuild,
     modelId,
     values: first.value.points.map(point => point.payload.document),
     signal,
@@ -196,6 +198,7 @@ export async function rebuildKnowledgeIndex(args: {
   for await (const batch of batches) {
     signal.throwIfAborted();
     const result = await deps.embedding.embed({
+      purpose: KNOWLEDGE_EMBEDDING_PURPOSES.indexRebuild,
       modelId,
       values: batch.points.map(point => point.payload.document),
       expectedSpaceId: identity.spaceId,

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RunIdSchema } from '@linnlabs/linnkit/contracts';
 import type { ScriptedLlmCall, ScriptedLlmTurn } from '@linnlabs/linnkit/testkit';
 import type { ConversationNextRequest } from '@app/schemas';
-import { SubagentResultSchema } from '@app/schemas';
+import { SubagentResultSchema, TOOL_RUN_CANCELLED_ERROR_CODE } from '@app/schemas';
 import { resetAgentRuntimeSingletonsForTest } from 'src/electron-main/services/agentRuntimeSingletons';
 import { SubagentTool } from 'src/tools/agent_control/subrun/subagent/subagentTool';
 import { BaseTool, type ToolContext } from 'src/tools/types';
@@ -228,6 +228,25 @@ class SerialMarkerTool extends BaseTool {
   }
 }
 
+/** 子任务里正在执行、只有运行被停止才结束的工具。 */
+class StoppableReadTool extends BaseTool {
+  readonly name = 'read_file';
+  readonly description = 'Fixture tool that waits until the run is stopped.';
+  readonly parameters = { type: 'object' as const, properties: {}, additionalProperties: false };
+
+  constructor(private readonly started: () => void) {
+    super();
+  }
+
+  run(_args: Record<string, unknown>, context: ToolContext): Promise<string> {
+    const signal = context.abortSignal;
+    if (!signal) throw new Error('Expected execution abort signal');
+    this.started();
+    return new Promise((_resolve, reject) => signal.addEventListener('abort',
+      () => reject(new DOMException('Read cancelled', 'AbortError')), { once: true }));
+  }
+}
+
 /** 只替换工具查找；执行、参数校验、receipt 与错误分类仍经正式 ToolRegistry。 */
 function installTools(tools: readonly BaseTool[]): void {
   const getTool = ToolRegistry.prototype.getTool.bind(toolRegistry);
@@ -435,7 +454,53 @@ describe('一次回复里的多个 subagent 经 SQLite 并行执行', () => {
     const cards = window.messages.filter(message => message.message_type === 'tool_calls');
     expect(cards).toHaveLength(2);
     expect(cards.some(card => card.payload.status === 'loading')).toBe(false);
+    // 重开后仍分得清“被取消”和“执行失败”。
+    expect(cards.map(card => card.payload.error_code)).toEqual([
+      TOOL_RUN_CANCELLED_ERROR_CODE,
+      TOOL_RUN_CANCELLED_ERROR_CODE,
+    ]);
     expect((await reloaded.flow.getActiveForegroundRun(conversationId)).run).toBeNull();
+  });
+
+  it('子任务正在用工具时用户取消：重开后，父卡片和子任务过程里的那次工具都是已取消', async () => {
+    let started!: () => void;
+    const toolStarted = new Promise<void>(resolve => {
+      started = resolve;
+    });
+    const fixture = await open(async (call): Promise<ScriptedLlmTurn> => {
+      const route = classify(call, ['Alpha']);
+      return route.kind === 'root'
+        ? { toolCalls: [subagentCall('call-alpha', 'Alpha')] }
+        : { toolCalls: [{ id: 'child-read', name: 'read_file', arguments: {} }] };
+    });
+    const projectId = await project(fixture);
+    installTools([new ObservedSubagentTool(), new StoppableReadTool(started)]);
+
+    const running = fixture.flow.next(request(projectId), () => {});
+    await toolStarted;
+    const root = (await fixture.flow.getActiveForegroundRun(conversationId)).run;
+    if (!root) throw new Error('Missing running root');
+    const child = (await childRunsOf(fixture, root.run_id))[0];
+    if (!child) throw new Error('Missing child run');
+    await fixture.flow.cancelRun(root.run_id, conversationId, 'fixture user cancellation');
+    await running;
+
+    await close(fixture);
+    const reloaded = await open([]);
+    const window = readTail(reloaded.db, conversationId, 100);
+    if (window.status !== 'ready') throw new Error('Missing reload projection');
+    expect(window.messages.flatMap(message =>
+      message.message_type === 'tool_calls' ? [message.payload.error_code] : []
+    )).toEqual([TOOL_RUN_CANCELLED_ERROR_CODE]);
+    const trace = readSubrunTrace(reloaded.db, conversationId, 'call-alpha', child.run.runId);
+    if (trace.status !== 'ready') throw new Error('Missing child trace');
+    expect(trace.events.filter(event => event.kind === 'tool_output')).toEqual([
+      expect.objectContaining({
+        tool_call_id: 'child-read',
+        status: 'error',
+        output: expect.objectContaining({ error_code: TOOL_RUN_CANCELLED_ERROR_CODE }),
+      }),
+    ]);
   });
 
   it('一个子任务中断时保留已完成同伴，继续后只补未完成的那个', async () => {

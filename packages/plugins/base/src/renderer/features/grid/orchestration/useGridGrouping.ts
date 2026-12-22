@@ -50,6 +50,8 @@ export interface GridGroupingOptions {
   readonly onLocalLayoutChange?: (previous: readonly GridGroupSection[], next: readonly GridGroupSection[]) => void;
   readonly onPublish?: () => void;
   readonly deferRefresh?: () => boolean;
+  /** 显示着随行内改动一起变的系统列。 */
+  readonly showsEditStamp?: () => boolean;
 }
 
 interface GroupWindow {
@@ -519,7 +521,9 @@ export function useGridGrouping(options: GridGroupingOptions) {
     if (!isGrouped.value || batch.length === 0) return;
 
     const hasDynamicCriteria =
-      options.sorts.value.length > 0 || countFilterConditions(options.filter.value) > 0;
+      options.sorts.value.length > 0 ||
+      countFilterConditions(options.filter.value) > 0 ||
+      options.showsEditStamp?.() === true;
     const hasUnconfirmedChange = batch.some(change => {
       if (hasDynamicCriteria) return true;
       for (const cache of active.value?.caches.values() ?? []) {
@@ -578,6 +582,8 @@ export function useGridGrouping(options: GridGroupingOptions) {
 
   onScopeDispose(() => {
     groupsGeneration += 1;
+    // 排着队的行变更随界面一起作废，否则离开后还会再取一次分组。
+    pendingRowChanges = [];
     unsubscribe?.();
     unsubscribe = null;
     dispose(loading);

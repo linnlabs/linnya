@@ -133,41 +133,42 @@
 }
 
 /*
+ * 右侧只匹配需要留白的外壳，避免换窗时让整篇空占位参与兄弟样式重算。
  * 留白只归后一个 RootBlock，计入自身测量高度，避免相邻 margin 折叠。
  * data-* 来自内容节点，Vue、原生与离屏占位都具备，不查询会被虚拟化移除的子 DOM。
  */
-.root-block-outer + .root-block-outer {
+.root-block-outer + .root-block-spaced {
   padding-block-start: var(--editor-paragraph-gap);
 }
 
-.root-block-outer[data-list-type="bullet"] + .root-block-outer[data-list-type="bullet"],
-.root-block-outer[data-list-type="ordered"] + .root-block-outer[data-list-type="ordered"] {
+.root-block-outer[data-list-type="bullet"] + .root-block-spaced[data-list-type="bullet"],
+.root-block-outer[data-list-type="ordered"] + .root-block-spaced[data-list-type="ordered"] {
   padding-block-start: var(--editor-list-item-gap);
 }
 
-.root-block-outer[data-content-type="headingBlock"] + .root-block-outer {
+.root-block-outer[data-content-type="headingBlock"] + .root-block-spaced {
   padding-block-start: var(--editor-heading-after);
 }
 
-.root-block-outer + .root-block-outer[data-heading-level="1"] {
+.root-block-outer + .root-block-spaced[data-heading-level="1"] {
   padding-block-start: var(--editor-h1-before);
 }
-.root-block-outer + .root-block-outer[data-heading-level="2"] {
+.root-block-outer + .root-block-spaced[data-heading-level="2"] {
   padding-block-start: var(--editor-h2-before);
 }
-.root-block-outer + .root-block-outer[data-heading-level="3"] {
+.root-block-outer + .root-block-spaced[data-heading-level="3"] {
   padding-block-start: var(--editor-h3-before);
 }
-.root-block-outer + .root-block-outer[data-heading-level="4"] {
+.root-block-outer + .root-block-spaced[data-heading-level="4"] {
   padding-block-start: var(--editor-h4-before);
 }
-.root-block-outer + .root-block-outer[data-heading-level="5"],
-.root-block-outer + .root-block-outer[data-heading-level="6"] {
+.root-block-outer + .root-block-spaced[data-heading-level="5"],
+.root-block-outer + .root-block-spaced[data-heading-level="6"] {
   padding-block-start: var(--editor-subheading-before);
 }
 
 /* 连续标题属于同一章节入口，不重复叠加节前留白。 */
-.root-block-outer[data-content-type="headingBlock"] + .root-block-outer[data-content-type="headingBlock"] {
+.root-block-outer[data-content-type="headingBlock"] + .root-block-spaced[data-content-type="headingBlock"] {
   padding-block-start: var(--editor-heading-stack-gap);
 }
 

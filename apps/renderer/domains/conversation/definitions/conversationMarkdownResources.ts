@@ -14,6 +14,8 @@ export interface ConversationMarkdownResources {
   readonly images: Component;
   /** 接收 `href` 与 `title`。 */
   readonly link: Component;
+  /** 不归它管的图片按对话正文的规则显示。 */
+  ownsImage(src: string): boolean;
   ownsLink(href: string): boolean;
 }
 

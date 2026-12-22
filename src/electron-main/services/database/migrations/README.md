@@ -61,8 +61,6 @@ v86→v87 清除非引用字段的遗留关系目标标签，把有来源依据�
 
 v87→v88 为对象版本增加可空的改型批次标记，并重建记录水位与来源时钟触发器。既有版本立即可读。新批次的快照分段写入，随字段定义一次发布。字段差量按对象归属级联清理，撤回仍兼容旧版内联差量。
 
-v90→v91 给决策卡加可空的 `external_sender` 和 `answer_read_at`，记下外部 Agent 提的卡来自哪个入口、答复何时读到（见[决策卡存储](../../../../app-hosts/linnya/adapters/persistence/conversation-decisions/README.md)）。只加列，旧卡都由对话里的 Agent 提出，留空即可。
-
 [一次性调用用量](../../../../app-hosts/linnya/adapters/token-accounting/README.md)的 `one_shot_usage` 由 schema provider 在启动时补建空表。历史调用无需回填，不提升版本。
 
 [独立 Agent](../../../../app-hosts/linnya/adapters/flow/README.md#21-无对话的独立运行) 的控制表 `standalone_agent_runs` 和费用表 `standalone_agent_run_costs` 分别由 Conversation 和 Token Accounting 的 schema provider 补建空表。已有对话运行和费用外键不变，无回填或版本提升。
@@ -218,4 +216,10 @@ Schema provider 的静态合同由 `schema-provider-contract.test.ts` 检查；r
 
 v88→v89 由语义层建立记录唯一约束与键表，旧字段默认无约束，不扫描或改写旧记录。版本升级防止不维护唯一键的旧宿主继续写入。
 
-v89→v90 在原表内一次升级[决策卡](../../../../app-hosts/linnya/adapters/persistence/conversation-decisions/README.md)的提案 JSON。旧文字合并为 Markdown，材料改为按地址索引，原卡身份、原件版本和答复保持不变。事务失败整步回滚。新库直接使用现行格式，无需新表。
+v89→v90 由语义层建立记录系统字段登记表（创建时间、修改时间、修改人各属于哪个容器），不扫描或改写旧记录；用户建这类字段时才给已有行补值。版本升级防止不认识这些字段的旧宿主改了行却不更新修改时间。
+
+v90→v91 在原表内一次升级[决策卡](../../../../app-hosts/linnya/adapters/persistence/conversation-decisions/README.md)的提案 JSON。旧文字合并为 Markdown，材料改为按地址索引，原卡身份、原件版本和答复保持不变。事务失败整步回滚。新库直接使用现行格式，无需新表。
+
+v91→v92 给决策卡加可空的 `external_sender` 和 `answer_read_at`，记下外部 Agent 提的卡来自哪个入口、答复何时读到（见[决策卡存储](../../../../app-hosts/linnya/adapters/persistence/conversation-decisions/README.md)）。只加列，旧卡都由对话里的 Agent 提出，留空即可。
+
+两步都可重复执行：说明已是 Markdown 的卡不再改写，列已存在就不再添加。

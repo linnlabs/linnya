@@ -25,6 +25,7 @@ import { DatabaseService } from 'src/electron-main/services/database';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
 import { readWorkspaceEditorDocument } from 'src/features/workspace/document-editor/orchestration/readWorkspaceEditorDocument';
 import { createWorkspaceDocument } from 'src/features/workspace/document-lifecycle/orchestration/createWorkspaceDocument';
+import { readWorkspaceVfsNode } from 'src/features/workspace/vfs';
 import { duplicateWorkspaceDocument } from 'src/features/workspace/document-lifecycle/orchestration/duplicateWorkspaceDocument';
 import { readWorkspaceNodeTextSnapshot } from 'src/features/workspace/infrastructure/sqlite/node-text-snapshot/nodeTextSnapshot.service';
 import {
@@ -93,6 +94,16 @@ it('creates, opens, duplicates and trashes an empty base through Workspace', asy
     if (!created.success || !created.data) throw new Error('未能从项目概览创建表');
     const { documentId } = created.data;
     const { nodeId } = await copy(documentId);
+    // 表名里的“/”不能留在文件名里，否则这张表按路径会被当成两级目录、再也读不到。
+    const slashed = await createProjectTable(projectId, ' A/B 对比/');
+    if (!slashed.success || !slashed.data) throw new Error('未能创建带分隔符的表');
+    expect(
+      await readWorkspaceVfsNode({
+        db, projectId, path: '/A-B 对比.base', conversationId: null, instanceId: 'default',
+      })
+    ).toMatchObject({ ok: true, node: { inode: `workspace:${slashed.data.documentId}` } });
+    expect(() => createProjectTable(projectId, ' / ')).toThrow('请输入表名。');
+    workspace.deleteNode(slashed.data.documentId);
     // 只替换 IPC 传输，两端仍运行真实文件会话和 Workspace 的打开流程。
     vi.spyOn(workspaceRuntime, 'readWorkspaceDocument').mockImplementation(async target => ({
       success: true,

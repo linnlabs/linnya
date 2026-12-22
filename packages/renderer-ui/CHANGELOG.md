@@ -2,21 +2,33 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
-## 3.48.0 - 2026-12-21
+## 3.49.0 - 2026-12-22
 
 - `CustomSelect` 的选项新增 `keepOpen`：选中后菜单和焦点都留在原处，用于一次要勾几项的菜单（例如按标签筛选）。不带时行为不变。
 - 菜单开着时换了 `options`，已展开的子菜单按 `value` 换成新的父项，勾选和文字不再停在展开那一刻；父项已不在或没有子项时收起子菜单。
 - 新增 `SequenceIcon`（先后衔接：前一段的末端指向后一段）。
-- 用到 `keepOpen` 或 `SequenceIcon` 的插件（目前是 Base）把兼容范围提到 `^3.48.0`。
-
-## 3.47.0 - 2026-12-21
-
-- `SegmentedTabs` 新增 `size="page"`，页头用 14px 字号和主文字色标识当前页，指示线不变。`PageSectionHeader` 新增小号页头 `size="compact"` 和标题前的 `icon` 插槽。新增 `GaugeIcon`（仪表）。默认样式和交互不变，使用新选项的插件需声明最低版本 3.46.0。
+- 用到 `keepOpen` 或 `SequenceIcon` 的插件（目前是 Base）把兼容范围提到 `^3.49.0`。
+- `SegmentedTabs` 新增 `size="page"`，页头用 14px 字号和主文字色标识当前页，指示线不变。`PageSectionHeader` 新增小号页头 `size="compact"` 和标题前的 `icon` 插槽。新增 `GaugeIcon`（仪表）。默认样式和交互不变，使用新选项的插件需声明最低版本 3.49.0。
 - `MonthCalendar` 与 `SimpleDatePicker` 新增 `maxDate`，晚于这一天的日期淡显且不可选。`SimpleDatePicker` 新增 `trigger` 插槽和 `align`，触发器可以直接显示当前日期或范围，面板可左对齐。不传时外观与行为不变。
 - 新增 `CodePreview` 与 `canRunCodePreview`：在沙箱里运行 HTML、SVG 代码，不联网，可放大。
 - 共享提示服务新增 `data-linnya-tooltip-truncated-only`：带上它的元素只在自己或后代的文字被横向截断时才弹提示。不带时行为不变。
 - 撤回尚未随版本交付的整页卡片画布色，单列表沿用默认页面底色。
 - 新增 `CheckboxCheckedIcon`（待办勾选框）。
+
+## 3.47.0 - 2026-12-22
+
+- 包根新增 `LinkButton`（及类型 `LinkButtonProps`、`LinkButtonSlots`、`LinkButtonExposed`、`LinkButtonTone`、`LinkButtonUnderline`、`LinkButtonType`）：无内边距、无边框、透明底的行内文字按钮，字体、字号、行高与对齐随外层；支持 `inherit` / `secondary` / `muted` / `accent` 色调、`none` / `hover` / `always` 下划线（只划在文字下）、`icon` 与 `trailing` 图标插槽、单行截断与原生 `disabled`，并通过 `element` 暴露原生按钮。
+- 使用指南补充了“什么时候可以直接用原生 `<button>`”的边界与条件。
+
+## 3.46.2 - 2026-12-22
+
+- 修正 `CustomSelect` 的键盘高亮（`enableKeyboardNav` 与 `searchable`）在换了一批候选后可能看不见：先用方向键移到列表后面再输入筛选，高亮回到第一项，列表却停在原处。现在列表跟着回到第一项。
+- 方向键回到一组的第一项时，组标题一起露出来。鼠标改高亮仍然不滚动列表，插件不用改。
+
+## 3.46.1 - 2026-12-22
+
+- 修正 `CustomSelect` 的键盘高亮（`enableKeyboardNav` 与 `searchable`）会被停着的鼠标带走：菜单开在鼠标下面、方向键让列表滚动或候选刷新时，高亮落到鼠标下那一项，直接回车会选错。现在只有鼠标真的移动才改高亮。
+- 这类菜单只给高亮的一行画底色，停着的鼠标下面那一行不再另画悬停底色；鼠标一移动，底色和以前一样立刻跟上。用滚轮滚动而鼠标没动时，高亮留在原来那一行。没有键盘高亮的菜单、子菜单、点击和读屏语义不变，插件不用改。
 
 ## 3.46.0 - 2026-12-21
 

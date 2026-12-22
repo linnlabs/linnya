@@ -249,6 +249,13 @@ describe('对话里的决策卡', () => {
     expect(host.querySelectorAll('.decision-material')).toHaveLength(2);
   });
 
+  it('正文里没有固定的网络图片显示成链接，点开前不请求', async () => {
+    served = [card({ proposal: withBody('参考 ![线上截图](https://example.org/p.png) 的排版', []) })];
+    const { host } = await mountConversation('worker');
+    expect(host.querySelector('.decision-card__body img')).toBeNull();
+    expect(links(host).map(item => [item.textContent?.trim(), item.href])).toEqual([['线上截图', 'https://example.org/p.png']]);
+  });
+
   it('材料变过先退回重看，再次提交才算确认', async () => {
     const proposal = withBody('见[说明](workspace:/说明)。', [linkedDocument]);
     served = [card({ proposal, material_states: ['current'] })];

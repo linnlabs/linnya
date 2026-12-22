@@ -11,6 +11,13 @@ export type {
 } from './definitions/conversationModelSelectOptions';
 export { buildConversationModelSelectOptions } from './functions/buildConversationModelSelectOptions';
 export { buildPurposeModelSelectOptions } from './functions/buildConversationModelSelectOptions';
+export type {
+  PickerBrandModel,
+  PickerBrandModels,
+  PickerModelFilter,
+} from './definitions/pickerBrandModels';
+export { groupPickerModelsByBrand } from './functions/groupPickerModelsByBrand';
+export { listConversationModelNames } from './functions/listConversationModelNames';
 export { listPickerHiddenModelIds } from './functions/listPickerHiddenModelIds';
 export {
   activateModelPickerProviderModel,

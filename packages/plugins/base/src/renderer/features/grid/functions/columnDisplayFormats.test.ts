@@ -310,7 +310,7 @@ describe('number prefix and suffix', () => {
 });
 
 /**
- * 21 种列逐个复制再粘回同一列。写成按类型的完整表，新增列类型时编译就会要求在这里写明它属于哪一种：
+ * 每种列逐个复制再粘回同一列。写成按类型的完整表，新增列类型时编译就会要求在这里写明它属于哪一种：
  * 能读回原值、粘贴文字不收（结构化值要用编辑器选目标），或者只读。
  * 复制带上宿主给的显示文字（presentation），和网格复制时拿到的一样。
  */
@@ -420,6 +420,9 @@ describe('copy then paste back into the same column, for every column type', () 
       { kind: 'round_trip', col: column('color'), value: '#1F6FEB, #F2C94C' },
       { kind: 'round_trip', col: column('color', { colorDisplay: 'swatch' }), value: '#1F6FEB' },
     ],
+    created_time: [{ kind: 'read_only', col: column('created_time') }],
+    modified_time: [{ kind: 'read_only', col: column('modified_time') }],
+    modified_by: [{ kind: 'read_only', col: column('modified_by') }],
   };
 
   for (const locale of ['zh-CN', 'en-US']) {

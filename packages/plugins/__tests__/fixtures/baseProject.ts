@@ -93,7 +93,11 @@ export async function baseProject() {
     // 预览和文档钩子分别传入原连接和 Host 适配器，校验它们是否指向同一项目连接。
     const connection = documentHookConnection(scope.db) ?? scope.db;
     if (scope.projectId !== projectId || connection !== db) throw new Error('项目未绑定');
-    return { records, optionsFor: () => [{ id: 'open', label: '待核实' }] };
+    return {
+      records,
+      optionsFor: () => [{ id: 'open', label: '待核实' }],
+      agentName: () => null,
+    };
   };
   editLayout(db, projectId, tableId, 0, {
     kind: 'bind',

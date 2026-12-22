@@ -36,6 +36,8 @@ const receipt = z.object({
   agentId: z.string().optional(),
   /** 外部执行者自报的名称，只用于显示。外部命令由宿主会话代跑，按 agentId 取名会得到宿主 Agent 的名字。 */
   executorName: z.string().optional(),
+  /** 由外部入口执行。没有自报名称时靠它认出是外部 Agent，不会退回去找宿主 Agent 的名字。 */
+  external: z.literal(true).optional(),
   /** 执行这次交接的执行线（见 taskRules 的 executionLine）。2026-12-10 之前的回执没有，按主 Agent 算。 */
   line: z.string().optional(),
   rowId: z.string(),
@@ -112,16 +114,17 @@ export function lastHandoff(db: PluginSqliteDatabasePort, table: string, row: st
   return raw === undefined ? null : lastAction.parse(raw);
 }
 
-/** 一次交接由谁执行：受管 Agent 给登记 ID，外部执行者给自报名称。两项都空时界面只显示对话。 */
+/** 一次交接由谁执行：受管 Agent 给登记 ID，外部执行者给自报名称。都没有的是早期回执，界面只显示对话。 */
 const executor = z.object({
   agentId: z.string().nullable(),
   executorName: z.string().nullable(),
+  external: z.literal(1).nullable().transform(flag => flag !== null),
 });
 export type HandoffExecutor = z.infer<typeof executor>;
 /** 外部命令的 agentId 是代跑会话的宿主 Agent，不是干活的一方，不能存成执行者。 */
 export function handoffIdentity(caller: Exclude<TaskCaller, { kind: 'user' }>) {
   if (caller.kind === 'external')
-    return caller.executorName ? { executorName: caller.executorName } : {};
+    return { external: true as const, ...(caller.executorName ? { executorName: caller.executorName } : {}) };
   return caller.agentId ? { agentId: caller.agentId } : {};
 }
 const holderRow = executor.extend({
@@ -136,7 +139,8 @@ export function createHolderReader(db: PluginSqliteDatabasePort, table: string) 
   const statement = db.prepare(
     `SELECT coalesce(json_extract(receipt_json,'$.line'),'${mainLine}') AS line,
       json_extract(receipt_json,'$.agentId') AS agentId,
-      json_extract(receipt_json,'$.executorName') AS executorName, created_at AS at
+      json_extract(receipt_json,'$.executorName') AS executorName,
+      json_extract(receipt_json,'$.external') AS external, created_at AS at
     FROM base_task_handoffs WHERE table_id=? AND row_id=? AND conversation_id=? AND action IN ('claim','takeover')
     ORDER BY version DESC, rowid DESC LIMIT 1`
   );
@@ -147,7 +151,8 @@ export function createHolderReader(db: PluginSqliteDatabasePort, table: string) 
 }
 
 const executorOf = (alias: string) =>
-  `json_object('agentId',json_extract(${alias}.receipt_json,'$.agentId'),'executorName',json_extract(${alias}.receipt_json,'$.executorName'))`;
+  `json_object('agentId',json_extract(${alias}.receipt_json,'$.agentId'),'executorName',json_extract(${alias}.receipt_json,'$.executorName'),
+    'external',json_extract(${alias}.receipt_json,'$.external'))`;
 const storedExecutor = z.string().transform(value => executor.parse(JSON.parse(value)));
 const deliveryRow = z.object({
   outputs: z.string().transform(value => z.array(edge).parse(JSON.parse(value))),
@@ -175,7 +180,7 @@ export function createDeliveryReader(db: PluginSqliteDatabasePort, table: string
     const raw = statement.get(table, rowId);
     if (raw === undefined) return null;
     const { submitter, holder, ...delivery } = deliveryRow.parse(raw);
-    const recorded = submitter.agentId !== null || submitter.executorName !== null;
+    const recorded = submitter.agentId !== null || submitter.executorName !== null || submitter.external;
     return { ...delivery, executor: recorded ? submitter : holder };
   };
 }

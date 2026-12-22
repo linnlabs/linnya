@@ -37,12 +37,13 @@ export function createCanvasCardMediaPort(
       ),
     projectId: () => projectId,
     typeIcon: readDocumentPreviewTypeIcon,
-    openDocument: (documentId, nodeType, displayName) =>
-      getWorkspaceNavigationPort().openDocumentByNodeType({
+    openDocument: async (documentId, nodeType, displayName) => {
+      await getWorkspaceNavigationPort().openDocumentByNodeType({
         documentId,
         nodeType,
         displayName,
         projectId,
-      }),
+      });
+    },
   };
 }

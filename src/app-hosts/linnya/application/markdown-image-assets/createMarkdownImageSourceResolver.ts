@@ -1,8 +1,13 @@
 import path from 'node:path';
-import { parseFileLocator, MarkdownImageInvalidError } from '@app/schemas';
+import {
+  parseFileLocator,
+  normalizeMarkdownLogicalFileLocator,
+  MarkdownImageInvalidError,
+} from '@app/schemas';
 import type { ToolContext } from 'src/tools/types';
 import type { ResolveMarkdownImageSource } from 'src/domains/markdown';
 import { encodeMediaLocatorPath } from 'src/features/system/media/functions/docImageLocator';
+import { PhysicalFileReadError } from '../file-read';
 
 export type MarkdownImageSourceContext = Pick<
   ToolContext,
@@ -17,7 +22,23 @@ export function createMarkdownImageSourceResolver(
   context: MarkdownImageSourceContext
 ): ResolveMarkdownImageSource {
   return async locator => {
-    const parsed = parseFileLocator(locator);
+    // ResolveMarkdownImageSource 只在 Markdown 图片块入口调用，收到的是 Markdown 链接目标原样地址，
+    // 因而按 Markdown 规则逐段还原 percent escape；工具参数的 locator 不经过这里。
+    if (!locator.startsWith('conversation:')) {
+      throw new MarkdownImageInvalidError('新图片必须来自 conversation:/ 文件。');
+    }
+    let parsed: ReturnType<typeof parseFileLocator>;
+    try {
+      parsed = parseFileLocator(normalizeMarkdownLogicalFileLocator(locator, 'conversation:'));
+    } catch (error) {
+      // 非法编码（如 %zz）按找不到处理，与物理文件缺失共用现有错误，不把 URIError 原文抛给用户。
+      if (error instanceof URIError) {
+        throw new PhysicalFileReadError('READ_FILE_NOT_FOUND', '物理文件不存在。');
+      }
+      throw error instanceof MarkdownImageInvalidError
+        ? error
+        : new MarkdownImageInvalidError('新图片必须来自 conversation:/ 文件。');
+    }
     if (parsed.kind !== 'conversation')
       throw new MarkdownImageInvalidError('新图片必须来自 conversation:/ 文件。');
     const {

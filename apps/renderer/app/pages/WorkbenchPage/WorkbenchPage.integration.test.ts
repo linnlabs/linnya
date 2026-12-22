@@ -42,11 +42,11 @@ const source = vi.hoisted(() => {
 });
 
 const navigation = vi.hoisted(() => ({
-  openConversation: vi.fn(async (_request: unknown) => undefined),
-  openDraftConversation: vi.fn(async (_scope: unknown) => undefined),
-  openProjectOverview: vi.fn(async (_projectId: string) => undefined),
-  openScheduledTasks: vi.fn(async (_target: unknown) => undefined),
-  openPluginStore: vi.fn(async () => undefined),
+  openConversation: vi.fn(async (_request: unknown) => true),
+  openDraftConversation: vi.fn(async (_scope: unknown) => true),
+  openProjectOverview: vi.fn(async (_projectId: string) => true),
+  openScheduledTasks: vi.fn(async (_target: unknown) => true),
+  openPluginStore: vi.fn(async () => true),
 }));
 
 vi.mock('@/domains/workbench/adapters/workbenchClient', () => ({

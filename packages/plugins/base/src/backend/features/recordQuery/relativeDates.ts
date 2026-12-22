@@ -1,5 +1,6 @@
 import type { SemanticRecordCondition } from '@app/schemas/semantic-field-values';
 import type { BaseFilter, BaseRelativeDateCondition } from '../../../shared/definitions/view';
+import { dateStorageOf } from '../../../shared/definitions/columnTypes';
 import type { BaseColumn } from '../baseDocument/layout';
 
 type DateColumn = 'date' | 'datetime';
@@ -64,8 +65,8 @@ export function compileRelativeDates(
   asOf: number
 ) {
   const resolve = (rule: BaseRelativeDateCondition) => {
-    const type = columns.get(rule.fieldId)?.type;
-    if (type !== 'date' && type !== 'datetime') throw new Error('相对日期筛选需要日期或时刻列。');
+    const type = dateStorageOf(columns.get(rule.fieldId)?.type);
+    if (!type) throw new Error('相对日期筛选需要日期或时刻列。');
     return compileDate(rule, type, asOf);
   };
   return {

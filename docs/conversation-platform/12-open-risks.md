@@ -59,7 +59,6 @@
 | `types/` → `definitions/` 迁移（R-13） | 过宽出口及其调用方 | 禁止新增定义；按职责迁移后删除 |
 | Markdown `#ref` / 批注协议退役 | 历史只读兼容、上下文投影、新批注表达和 Skill 说明 | 不迁移成 node URI；等批注真实用例与历史兼容边界确定后单独实施 |
 | 冻结热路径优化 | 见 §3 | 无可复现 bug 不改；单变量 + 真机门禁 |
-| `store/executionState.ts` 归属收敛 | 尚未迁移的 application contributed use case 执行态 | 正文禁止写入；迁移后删除 |
 
 ---
 

@@ -7,6 +7,7 @@ import {
   type RuntimeEventId,
   type SerializableJsonRecord,
 } from '@linnlabs/linnkit/contracts';
+import { markToolOutputCancelledByRun } from './functions/markToolOutputCancelledByRun';
 import { withRuntimeEventMetadata } from './functions/withRuntimeEventMetadata';
 
 function buildBaseMappingMetadata(
@@ -38,6 +39,8 @@ export interface RunLifecycleCoordinatorOptions {
   userMessageId?: RuntimeEventId;
   /** 这次运行没有用户消息、由系统提醒叫醒时，开启它的那条提醒。与 userMessageId 只会有一个。 */
   openingNotificationId?: RuntimeEventId;
+  /** 本次运行的停止信号；用来区分工具是真的失败，还是随运行一起被取消。 */
+  signal: AbortSignal;
 }
 
 /**
@@ -65,7 +68,7 @@ export class RunLifecycleCoordinator {
     const isNotice = event.type === 'llm_retry' || event.type === 'error'
       || (event.type === 'subrun_trace' && (event.kind === 'llm_retry' || event.kind === 'error'));
     // 只为通知保存本次 Host execution 的展示归属。不能在重载时用当前 run 覆盖旧事实。
-    const enriched = withRuntimeEventMetadata(event, {
+    const enriched = withRuntimeEventMetadata(markToolOutputCancelledByRun(event, this.options.signal), {
       ...this.mappingContext.metadata,
       ...(isNotice ? { notice_execution_id: this.options.executionId } : {}),
       ...this.openingNotificationMetadata(event),

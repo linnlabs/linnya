@@ -9,6 +9,7 @@ export { parseMarkdownDocJson } from './functions/parseMarkdownDocJson';
 export { validateMarkdownDocJson, workspaceMarkdownSchemaLite } from './schemaLite';
 export {
   attachCitationNodesToDocJson,
+  isCitationNodeHydrationData,
   type CitationNodeHydrationData,
   type CitationLinkHydrationData,
 } from './citationNodeHydration';

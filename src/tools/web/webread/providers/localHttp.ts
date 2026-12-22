@@ -8,7 +8,6 @@ import {
 import type { WebHttpResponse } from '../../../../infra/adapters/web-http/webHttpFetch';
 import type { WebDocumentWarning } from '../../definitions/webDocument';
 import { WebFailureError, getWebDiagnosticMimeType } from '../../shared/webFailure';
-import { extractArticle } from '../extraction/extractArticle';
 import { createWebReadResult } from '../functions/createWebReadResult';
 import { resolveReadableWebUrl } from '../functions/resolveReadableWebUrl';
 import type { WebReadParams, WebReadProvider, WebReadResult } from './types';
@@ -107,6 +106,7 @@ export class LocalHttpProvider implements WebReadProvider {
     }
 
     if (HTML_MIME_TYPES.has(fetched.mimeType)) {
+      const { extractArticle } = await import('../extraction/extractArticle');
       const extracted = extractArticle(fetched.bodyText, { url: fetched.finalUrl });
       if (extracted.accessBarrier) {
         throw new WebFailureError(

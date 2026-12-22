@@ -1,5 +1,4 @@
 import { fromBuffer, type Entry } from 'yauzl';
-import { load } from 'cheerio';
 import { WebFailureError } from '../../../shared/webFailure';
 import type { WebFilePayload } from '../definitions/webFileAcquisition';
 import {
@@ -37,6 +36,7 @@ function invalidFile(): WebFailureError {
 
 /** 只检查 ZIP 目录及小型内容类型声明，不解压工作表、更不执行 Office 内容。 */
 async function validateXlsx(bytes: Uint8Array): Promise<void> {
+  const { load } = await import('cheerio');
   return new Promise<void>((resolve, reject) => {
     fromBuffer(
       Buffer.from(bytes),

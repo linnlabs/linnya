@@ -2,6 +2,7 @@ import type { PendingRevision, MarkdownRevisionProposal } from '../../pending-re
 import type { MarkdownRevisionBatch, MarkdownRevisionWrite, DocumentVersion } from '../../document-storage';
 import type { MarkdownDocJson } from '../../normalization/runtime';
 import type { TextCharacterMetrics } from '@app/schemas';
+import type { RetainedUserAnnotations } from '../../annotations';
 
 export type MarkdownFileWriteOperation = 'update' | 'insert' | 'delete';
 
@@ -36,6 +37,8 @@ export interface MarkdownFileWriteResult {
   readonly createdAnnotationIds: readonly string[];
   readonly updatedAnnotationIds: readonly string[];
   readonly deletedAnnotationIds: readonly string[];
+  /** 目标文本要删除或改动、但因是用户写的而原样保留的批注，不算本次变化。 */
+  readonly retainedUserAnnotations: RetainedUserAnnotations;
 }
 
 export type MarkdownFilePending = MarkdownRevisionProposal & Pick<PendingRevision, 'source'>;

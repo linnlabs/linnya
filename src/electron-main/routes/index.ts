@@ -9,7 +9,9 @@ import { skillManagement } from 'src/features/skills';
 import { createSkillManagementRouter } from 'src/features/skills/skillManagement.router';
 import {
   bindMarkdownDocumentImageOwnership,
+  createAvailableConversationImageAdmission,
   readDocumentImageAsset,
+  registerAvailableConversationImageAdmission,
 } from 'src/app-hosts/linnya/application/markdown-image-assets';
 import type { CommandApprovalControlEndpointPort } from 'src/domains/commands';
 import { createProviderModelDiscovery } from 'src/app-hosts/linnya/adapters/provider-model-discovery';
@@ -44,13 +46,12 @@ import {
 } from './modelOnboardingRouter';
 import { createModelPickerRouter } from './modelPickerRouter';
 import { createProviderAccountRouter } from './providerAccountRouter';
-import { createTranscriptionRouter } from '@transcription/index';
+import { createTranscriptionRouter, LongAudioTranscriptionService } from '@transcription/index';
 import { createStaticRouter } from './staticRouter';
 import { createHealthRouter, type ServiceStatus } from './healthRouter';
 import { createPluginMultipartUploadRouter } from './pluginMultipartUpload';
 import { listRegisteredBackendPluginUploadPlugins } from '../../app-hosts/linnya/plugin-registry/builtin';
 import { createHistoricalCitationSnapshotRouter } from './historicalCitationSnapshotRouter';
-import type { DocumentOcrPort } from 'src/domains/document-ocr';
 import { createProviderOutboundDebugRouter } from './providerOutboundDebugRouter';
 import { createScheduledTaskClockDebugRouter } from './scheduledTaskClockDebugRouter';
 import { createDesktopScheduledTaskClock } from 'src/app-hosts/linnya/adapters/scheduled-tasks/createDesktopScheduledTaskClock';
@@ -74,6 +75,7 @@ import {
   createProviderModelSynchronizationLifecycle,
   type ProviderModelSynchronizationLifecycle,
 } from 'src/app-hosts/linnya/application/provider-onboarding';
+import { createMeteredTranscriptionPort } from 'src/app-hosts/linnya/adapters/transcription';
 import { createCustomApiOnboardingUseCase } from 'src/app-hosts/linnya/application/custom-api-onboarding';
 import { createConfiguredModelRemovalUseCase } from 'src/app-hosts/linnya/application/configured-model-removal';
 import { createOllamaOnboardingUseCase } from 'src/app-hosts/linnya/application/ollama-onboarding';
@@ -134,6 +136,7 @@ import {
   type ForegroundAgentRunActivityPort,
 } from '../../app-hosts/linnya/adapters/flow/interactive-run/orchestration/foregroundAgentRunActivity';
 import { createConversationFlowRouter } from '../../app-hosts/linnya/adapters/flow/flow.router';
+import { createConversationFileImageRouter } from './conversationFileImageRouter';
 import { createConversationImageAttachmentRouter } from './conversationImageAttachmentRouter';
 import { createWorkspaceImagePreviewRouter } from './workspaceImagePreviewRouter';
 import {
@@ -147,6 +150,7 @@ import {
 } from '../../app-hosts/linnya/adapters/tools/defaultPorts';
 import {
   createConversationFileLinkRuntime,
+  type ConversationFileLinkRuntimePort,
   registerConversationFileLinkRuntime,
 } from '../../app-hosts/linnya/application/file-link';
 
@@ -299,7 +303,6 @@ export interface RouteDependencies {
   readonly commandApprovalControl: CommandApprovalControlEndpointPort;
   readonly externalCommandApproval: ExternalCommandApprovalPort;
   transcriptionService?: TranscriptionService;
-  documentOcr: DocumentOcrPort;
   /** 本次启动停掉的能力；对应入口返回不可用和原因，其余路由照常挂载。 */
   readonly startupCapabilityFailures: readonly StartupCapabilityFailure[];
   readonly backendBootstrap: BackendBootstrapFacts;
@@ -534,6 +537,7 @@ export async function configureRoutes(
   app.use('/api/v1/provider-onboarding', createProviderOnboardingRouter(providerOnboardingUseCase));
   logger.info('✅ Provider onboarding 路由已挂载: /api/v1/provider-onboarding');
   const customApiOnboardingUseCase = createCustomApiOnboardingUseCase({
+    readDb: () => getDatabaseService().getDb(),
     modelCatalog,
     modelDiscovery: new ModelDiscoveryService(),
     providerMembership: providerConfigurationRegistry,
@@ -588,7 +592,8 @@ export async function configureRoutes(
       '/api/v1/transcription',
       createTranscriptionRouter(
         dependencies.transcriptionService,
-        dependencies.rendererIntegration.publishTranscriptionProgress
+        dependencies.rendererIntegration.publishTranscriptionProgress,
+        new LongAudioTranscriptionService(createMeteredTranscriptionPort(getDatabaseService().getDb()))
       )
     );
     logger.info('✅ 转录服务路由已挂载: /api/v1/transcription');
@@ -617,6 +622,7 @@ export async function configureRoutes(
   let imageIngress: ConversationImageIngressPort | null = null;
   let imagePreview: WorkspaceImagePreviewPort | null = null;
   let documentImagePreview: WorkspaceImagePreviewPort | null = null;
+  let fileLinkRuntime: ConversationFileLinkRuntimePort | null = null;
   let commandProductionScope: CommandProductionScope | null = null;
   let sandboxProductionScope: SandboxProductionScope | null = null;
   let storageSpaceUseCase: StorageSpaceUseCasePort | null = null;
@@ -783,14 +789,23 @@ export async function configureRoutes(
       storageRoot: appDataRoot,
       artifactsRoot: getConversationArtifactsV1Path(),
     });
-    registerConversationFileLinkRuntime(
-      createConversationFileLinkRuntime({
-        db,
-        conversationWorkDirectoryAdmission: conversationLifecycle.workDirectoryAdmission,
-      })
-    );
     const physicalFileReader =
       dependencies.agentToolEnvironment?.physicalFileReader ?? createNodePhysicalFileReader();
+    fileLinkRuntime = createConversationFileLinkRuntime({
+      db,
+      conversationWorkDirectoryAdmission: conversationLifecycle.workDirectoryAdmission,
+      physicalFileReader,
+      maxImagePixels: LINNYA_FLOW_IMAGE_INGRESS_POLICY.maxImagePixels,
+    });
+    registerConversationFileLinkRuntime(fileLinkRuntime);
+    registerAvailableConversationImageAdmission(
+      createAvailableConversationImageAdmission({
+        db,
+        conversationWorkDirectoryAdmission: conversationLifecycle.workDirectoryAdmission,
+        physicalFileReader,
+        managedImageIngress,
+      })
+    );
     const executionRuntime = await dependencies.conversationExecutionRuntimeFactory.create({
       db,
       conversationAdmission: conversationLifecycle.workDirectoryAdmission,
@@ -1214,6 +1229,7 @@ export async function configureRoutes(
     imageIngress &&
     imagePreview &&
     documentImagePreview &&
+    fileLinkRuntime &&
     commandProductionScope &&
     sandboxProductionScope &&
     storageSpaceUseCase &&
@@ -1233,6 +1249,7 @@ export async function configureRoutes(
           maxImageBytes: LINNYA_FLOW_IMAGE_INGRESS_POLICY.maxImageBytes,
         }),
         conversationImagePreview: createWorkspaceImagePreviewRouter({ imagePreview }),
+        conversationFileImages: createConversationFileImageRouter(fileLinkRuntime),
         workspaceImagePreview: createWorkspaceImagePreviewRouter({ imagePreview }),
         documentImagePreview: createWorkspaceImagePreviewRouter({ imagePreview: documentImagePreview }),
         clientNotices: createConversationClientNoticeRouter(createSqliteClientNoticeAdmission({
@@ -1257,6 +1274,7 @@ export async function configureRoutes(
 
     app.use('/api/v1/conversation', preparedRoutes.attachments);
     app.use('/api/v1/conversation', preparedRoutes.conversationImagePreview);
+    app.use('/api/v1/conversation', preparedRoutes.conversationFileImages);
     app.use('/api/v1/workspace', preparedRoutes.workspaceImagePreview);
     app.use('/api/v1/markdown', preparedRoutes.documentImagePreview);
     app.use('/api/v1/conversation', preparedRoutes.clientNotices);
@@ -1365,6 +1383,7 @@ export function getRouteSummary(
         'POST /api/v1/conversation/attachments/images',
         'DELETE /api/v1/conversation/attachments/images/:draftId',
         'GET /api/v1/conversation/assets/images/:assetId/content',
+        'GET /api/v1/conversation/file-images/content',
         'GET /api/v1/workspace/assets/images/:assetId/content',
         'GET /api/v1/markdown/assets/images/:assetId/content',
         'GET /api/v1/storage-space/overview',

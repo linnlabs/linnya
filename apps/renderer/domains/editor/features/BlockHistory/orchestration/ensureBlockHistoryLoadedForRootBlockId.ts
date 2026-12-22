@@ -1,8 +1,7 @@
-import type { Ref } from 'vue';
 import { useBlockHistory } from '../runtime';
 
 export interface BlockHistoryLoadStore {
-  versionsByBlock: Ref<Record<string, unknown>>;
+  hasVersions: (documentNodeId: string, blockId: string) => boolean;
   loadBlockHistory: (documentNodeId: string, blockId: string) => Promise<void>;
 }
 
@@ -44,7 +43,7 @@ export async function ensureBlockHistoryLoadedForRootBlockId(
   if (!blockId) return { ok: false, reason: 'missing-block-id' };
 
   const store = input.store ?? useBlockHistory();
-  if (Object.prototype.hasOwnProperty.call(store.versionsByBlock.value, blockId)) {
+  if (store.hasVersions(documentNodeId, blockId)) {
     return { ok: true, action: 'already-known' };
   }
 

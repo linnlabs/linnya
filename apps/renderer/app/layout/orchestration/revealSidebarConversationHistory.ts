@@ -30,7 +30,7 @@ export async function revealSidebarConversationHistory(scope?: NavigationScope):
   const targetScope = cloneScope(scope ?? navigationScope.currentScope);
 
   uiStore.setSidebarVisible(true);
-  await navigation.openWorkspace(targetScope);
+  if (!await navigation.openWorkspace(targetScope)) return;
 
   if (targetScope.kind === 'project') {
     layoutStore.setSidebarNav('project');

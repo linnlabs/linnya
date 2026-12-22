@@ -94,7 +94,7 @@ File Manager 需要同时面对多个“并发入口”：
 3. **保存/自动保存**  
    - 根据 `activeSession.type` 找到对应 handler 执行 `save()`；保存前的业务收尾由文档 owner 负责
    - 窗口关闭、AI 调用和转移前使用 `saveBeforeAction`。它与切换时的 `saveDeactivateThen` 都在队列内判断是否需要保存。无会话且没有修改时直接继续，有会话时即使未标脏也执行保存钩子。
-   - 切换前保存被拒绝时，`saveDeactivateThen` 默认抛出 `FileSessionSaveFailedError`，保留原会话并中止后续动作。标签关闭流程据此保留标签，并优先展示文档处理器给出的失败原因。
+   - 切换前保存被拒绝时，`saveDeactivateThen` 默认抛出 `FileSessionSaveFailedError`，保留原会话并中止后续动作。轮到执行前已作废的离开用 `signal` 跳过，不再保存用户可能又在编辑的文档。保存期间用户可能已改去别处，导航用 `confirmLeave` 在关闭前确认，返回 `false` 时保留会话、不执行后续动作。标签关闭流程据此保留标签，并优先展示文档处理器给出的失败原因。
    - 自动保存由模块内部的统一定时器（基于 `fileStore.autoSaveInterval`）触发
 
 4. **标记脏状态**  
@@ -114,6 +114,8 @@ await getWorkspaceNavigationPort().openKnowledgeBase();
 ## 保存失败通知
 
 文档类型处理器优先报告具体失败原因。处理器静默拒绝、抛错或离开前仍有新输入时，由 file-manager 统一报告未保存，调用侧不再叠加通用错误。未保存的内容报错交给[全局通知区](../../../../app/notification/README.md)按 `documentSaveNotificationKey` 保留，手动、自动、切换、移动前等保存成功后只撤下对应文档的报错。静默拒绝的判断也只检查同一文档。无会话时根据是否还有本地修改决定是否保留，无法确定文档身份时由用户关闭。手动保存成功不另发通知。
+
+文档已随删除项目、删除文档或删除文件夹而不存在时，Markdown 保存根据后端错误码 `DOCUMENT_NOT_FOUND` 按取消收尾：清除该文档的未保存状态并撤下已有失败通知，不弹提示也不留常驻通知。其他保存失败仍提示：错误带 `userMessage` 时按产品文案显示具体原因（如引用不可保存，或本地编辑与远端修改重叠、文档并发重排且已保留本地内容），其余失败显示通用产品文案（如“保存出错”），不展示后端英文原文或内部编号。保存处理器和 Editor 的刷新/修订提示共用同一错误文案解析，保证同一冲突在两处显示同一句说明。
 
 ## 自动保存策略
 
@@ -140,4 +142,4 @@ handler 保存成功代表其快照已持久化，dirty 是否清除由 owner �
 
 导航调用 `isFileSessionOpen` 判断能否复用正文。打开过程中 `getActiveFileSession` 已能提供目标身份，供同一流程读取上下文。只有 handler 成功完成的会话才会让 `isFileSessionOpen` 返回真。
 
-Markdown 的主动保存和离开流程先通过文档会话的 `flushMarkdownSourceDraft` 提交原位源码，再检查 dirty。提交失败时沿用保存失败的离开拦截。定时保存不结束原位编辑。
+Markdown 的主动保存和离开流程先通过文档会话的 `flushMarkdownSourceDraft` 提交原位源码，再检查 dirty。提交失败时沿用保存失败的离开拦截。定时保存不结束原位编辑。文档节点或正文版本已被删除时，后端返回稳定错误码 `DOCUMENT_NOT_FOUND`，保存按取消收尾，不阻塞后续离开。

@@ -28,8 +28,10 @@ export interface BaseGridTaskActionState {
 
 export interface BaseGridTaskHandler {
   readonly kind: 'claimed' | 'delivered';
-  /** 项目目录里的 Agent 显示名；外部终端没有登记的 Agent 时为 null，界面只显示对话。 */
+  /** 受管 Agent 在项目目录里的显示名，或外部 Agent 自报的名称；都没有时为 null。 */
   readonly agentLabel: string | null;
+  /** 由外部 Agent 执行。没有自报名称时界面按当前语言写“外部 Agent”。 */
+  readonly external?: true;
   readonly conversationId: string;
   /** 对话标题；对话已删除或不在本项目时为 null，界面改用“对话”。 */
   readonly conversationTitle: string | null;
@@ -116,6 +118,6 @@ export interface BaseGridTaskPort {
   readonly executeAction?: (
     request: BaseGridTaskActionRequest
   ) => Promise<BaseGridTaskActionReceipt>;
-  /** 可选：打开领取或交付这条任务的对话（在表所属项目里打开）；未提供时界面只显示对话名。 */
-  readonly openConversation?: (conversationId: string) => Promise<void>;
+  /** 可选：打开领取或交付这条任务的对话（在表所属项目里打开），返回是否真的打开了；未提供时界面只显示对话名。 */
+  readonly openConversation?: (conversationId: string) => Promise<boolean>;
 }

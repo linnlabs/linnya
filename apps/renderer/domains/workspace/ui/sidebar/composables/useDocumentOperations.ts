@@ -19,6 +19,7 @@ import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
 import { useLocalization } from '@/app/localization';
 import type { WorkspaceMessageResolver } from '@/domains/workspace/definitions/workspaceMessages';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
+import { resolveWorkspaceOperationError } from '../../../functions/resolveWorkspaceOperationFailure';
 import { resolveWorkspaceNodeDisplayName } from '../../../functions/resolveWorkspaceNodeDisplayName';
 
 interface WorkspaceSidebarNode {
@@ -35,7 +36,7 @@ interface WorkspaceSidebarNode {
 interface WorkspaceTreeStorePort {
   flatProjectTree: WorkspaceSidebarNode[];
   findNodeById(nodeId: string): WorkspaceSidebarNode | null | undefined;
-  createDocument(options: { name: string; parentId: string | null; type: string }): Promise<string>;
+  createDocument(options: { name: string; parentId: string | null; type: string }): Promise<{ readonly documentId: string }>;
   createFolder(options: { name: string; parentId: string | null }): Promise<void>;
 }
 
@@ -105,13 +106,14 @@ export function useDocumentOperations(
       }
       const projectId = documentNode?.projectId ?? documentNode?.project_id ?? null;
       const displayName = documentNode ? getNodeDisplayName(documentNode, workspaceMessage) : fallbackName;
-      await navigation.openDocument({
+      const opened = await navigation.openDocument({
         documentId,
         type: documentType.activeDocumentType,
         projectId,
         displayName,
         parentId: documentNode?.parentId ?? null,
       });
+      if (!opened) return;
       selectionStore.selectSingle(documentId);
 
       console.log(`[useDocumentOperations] ${documentTypeText.label} ${documentId} 已打开`);
@@ -159,17 +161,22 @@ export function useDocumentOperations(
     try {
       const documentType = getDocumentTypeByCreateRequestType(type);
       if (!documentType) {
-        throw new Error(workspaceMessage('workspace.sidebar.node.unregisteredCreateType', { type }));
+        notificationStore.show(workspaceMessage('workspace.sidebar.node.unregisteredCreateType', { type }), 'error');
+        return;
       }
       if (!enabledPluginsStore.isPluginEnabled(documentType.pluginId)) {
         const documentTypeText = resolveDocumentTypeTextPresentation(documentType, t);
-        throw new Error(workspaceMessage('workspace.sidebar.node.pluginDisabled', { documentType: documentTypeText.label }));
+        notificationStore.show(
+          workspaceMessage('workspace.sidebar.node.pluginDisabled', { documentType: documentTypeText.label }),
+          'error',
+        );
+        return;
       }
       const documentTypeText = resolveDocumentTypeTextPresentation(documentType, t);
       const defaultName = documentTypeText.defaultName;
       
       // 调用 treeStore 的 createDocument，它会根据 type 自动调用正确的后端 API
-      const documentId = await treeStore.createDocument({ name: defaultName, parentId, type });
+      const { documentId } = await treeStore.createDocument({ name: defaultName, parentId, type });
       
       console.log('[useDocumentOperations] createDocument finished successfully.', { type, documentId });
       selectionStore.selectSingle(documentId);
@@ -179,7 +186,10 @@ export function useDocumentOperations(
 
     } catch (error) {
       console.error('[useDocumentOperations] createNewFile failed:', error);
-      notificationStore.show(workspaceMessage('workspace.sidebar.node.createFileFailed'), 'error');
+      notificationStore.show(
+        resolveWorkspaceOperationError(error, workspaceMessage, 'workspace.sidebar.node.createFileFailed'),
+        'error',
+      );
     }
   };
 
@@ -194,7 +204,10 @@ export function useDocumentOperations(
       console.log('[useDocumentOperations] createFolder finished successfully.');
     } catch (error) {
       console.error('[useDocumentOperations] createNewFolder failed:', error);
-      notificationStore.show(workspaceMessage('workspace.sidebar.node.createFolderFailed'), 'error');
+      notificationStore.show(
+        resolveWorkspaceOperationError(error, workspaceMessage, 'workspace.sidebar.node.createFolderFailed'),
+        'error',
+      );
     }
   };
 

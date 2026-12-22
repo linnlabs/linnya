@@ -167,7 +167,8 @@ export function createSqliteRecordUniquePort(
           .prepare<[string, string], { type: string }>(
             `SELECT p.value_type AS type FROM semantic_properties p JOIN semantic_tag_fields f ON f.property_id=p.id
         JOIN semantic_tags t ON f.tag_id=t.id WHERE t.id=? AND p.id=? AND t.deleted_at IS NULL AND p.deleted_at IS NULL
-        AND NOT EXISTS(SELECT 1 FROM semantic_record_sequences WHERE field_id=p.id)`
+        AND NOT EXISTS(SELECT 1 FROM semantic_record_sequences WHERE field_id=p.id)
+        AND NOT EXISTS(SELECT 1 FROM semantic_record_system_fields WHERE field_id=p.id)`
           )
           .get(tag, field);
         if (!property)

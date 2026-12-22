@@ -165,7 +165,7 @@ table (顶级表格节点, 假设其在文档中从 P_table 开始)
 
 ### 6.3. 按索引删除列：不能通过首行 `CellSelection` 中转
 
-Table AI 撤销输出列时会调用 `deleteColumnByIndex(editor, tablePos, columnIndex)`。这里的 `columnIndex` 是逻辑列索引，而不是第 0 行的物理 cell 索引。
+列菜单删除列，以及加列之后用户又改过别处时撤回 Table AI 的空输出列，都调用 `deleteColumnByIndex(editor, tablePos, columnIndex)`（加列仍是最近一步时直接走撤销历史）。这里的 `columnIndex` 是逻辑列索引，而不是第 0 行的物理 cell 索引。
 
 旧实现会先用 `map.positionAt(0, columnIndex, tableNode)` 找第 0 行对应位置，再创建 `CellSelection`，最后调用原生 `deleteColumn()`。这个做法在简单表格里能工作，但当第 0 行存在 `colspan` 时会出错：
 

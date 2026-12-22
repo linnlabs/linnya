@@ -1,4 +1,3 @@
-import { listProjectAgents } from '@plugin/backend/projectReadRuntime';
 import type {
   SemanticRecord,
   SemanticRecordPort,
@@ -12,8 +11,9 @@ import type {
   ManagementWindow,
   ManagementPage,
 } from '../../../shared/features/projectManagement/messages';
+import { createAgentNames } from '../../adapters/agentNames';
 import { readAt } from '../rowWindow/readAt';
-import { recordTitle } from '../rowWindow/relationTitles';
+import { recordTitle, untitledRecordName } from '../rowWindow/relationTitles';
 import type { TaskBindings } from '../tasks/functions/resolveTaskBindings';
 import {
   waitingForUser,
@@ -37,18 +37,14 @@ function resolveAssignees(
   rows: readonly TaskWithActor[]
 ): ManagementPage['tasks'] {
   // 一窗只查一次当前项目目录；已停用的执行者没有可见名字，不能把内部身份当姓名展示。
-  const agents = new Map(
-    rows.some(row => row.assignee?.kind === 'agent')
-      ? listProjectAgents(project).map(agent => [agent.id, agent.displayName] as const)
-      : []
-  );
+  const agentName = createAgentNames(project);
   return rows.map(row => {
     const actor = row.assignee;
     if (!actor) return { ...row, assignee: null };
     if (actor.kind === 'agent')
       return {
         ...row,
-        assignee: agents.get(actor.id) ?? { label: 'base.management.unknownAssignee' },
+        assignee: agentName(actor.id) ?? { label: 'base.management.unknownAssignee' },
       };
     return {
       ...row,
@@ -108,7 +104,7 @@ function tableTasks(
         tableId: id,
         table: name,
         rowId: row.id,
-        title: recordTitle(row, title) ?? row.id,
+        title: recordTitle(row, title) ?? untitledRecordName,
         status:
           fields.status.options?.find(o => o.id === row.values[fields.status.columnId])?.name ?? '',
         category,

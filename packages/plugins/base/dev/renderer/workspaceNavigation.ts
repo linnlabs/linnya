@@ -5,8 +5,9 @@ export function getWorkspaceNavigationPort(): Pick<WorkspaceNavigationPort, 'ope
   return {
     async openDocumentTarget({ documentId, parameters }) {
       const target = new URLSearchParams({ documentId });
-      if (typeof parameters?.rowId === 'string') target.set('rowId', parameters.rowId);
+      if (typeof parameters?.recordId === 'string') target.set('rowId', parameters.recordId);
       location.hash = target.toString();
+      return true;
     },
   };
 }

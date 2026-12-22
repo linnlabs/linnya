@@ -46,7 +46,7 @@
             :title="deckNavigatorMessage('slides.navigator.view.slide')"
             @click="uiStore.setDeckViewMode('slide')"
           >
-            <SingleSlideViewIcon class="deck-navigator__icon" />
+            <SlideIcon class="deck-navigator__icon" />
           </button>
           <button
             type="button"
@@ -57,7 +57,7 @@
             :title="deckNavigatorMessage('slides.navigator.view.grid')"
             @click="uiStore.setDeckViewMode('grid')"
           >
-            <SlideGridViewIcon class="deck-navigator__icon" />
+            <SlideGridIcon class="deck-navigator__icon" />
           </button>
         </div>
 
@@ -109,8 +109,8 @@ import { useSlidesStore } from '../../documentRuntime';
 import type { SlideContextMenuAnchor } from '../definitions/deckNavigatorTypes';
 import SlideContextMenu from './SlideContextMenu.vue';
 import DeckFilmstrip from './DeckFilmstrip.vue';
-import SingleSlideViewIcon from './icons/SingleSlideViewIcon.vue';
-import SlideGridViewIcon from './icons/SlideGridViewIcon.vue';
+import SlideGridIcon from '../../../icon/SlideGridIcon.vue';
+import SlideIcon from '../../../icon/SlideIcon.vue';
 
 const uiStore = useSlidesUiStore();
 const { deckViewMode, filmstripCollapsed } = storeToRefs(uiStore);

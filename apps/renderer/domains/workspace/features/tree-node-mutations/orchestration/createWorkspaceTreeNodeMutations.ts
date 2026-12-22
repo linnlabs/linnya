@@ -1,22 +1,14 @@
-import type { CreateWorkspaceTreeDocumentInput, WorkspaceTreeNodeMutations, WorkspaceTreeNodeMutationDependencies } from '../definitions/workspaceTreeNodeMutations';
+import type { CreatedWorkspaceTreeDocument, CreateWorkspaceTreeDocumentInput, WorkspaceTreeNodeMutations, WorkspaceTreeNodeMutationDependencies } from '../definitions/workspaceTreeNodeMutations';
 import { workspaceGateway } from '@/shared/ipc/workspaceGateway';
 import { getPluginDocumentCreationHandler } from '@plugin/renderer/pluginDocumentCreationPort';
 import { getDocumentTypeByCreateRequestType } from '@/app/plugins/registry';
 import type { WorkspaceOperationFailure } from '@/domains/workspace/definitions/workspaceOperationFailure';
-import { resolveCurrentWorkspaceMessage } from '@/domains/workspace/functions/resolveCurrentWorkspaceMessage';
-import { resolveWorkspaceOperationFailure } from '@/domains/workspace/functions/resolveWorkspaceOperationFailure';
+import { WorkspaceOperationError } from '@/domains/workspace/definitions/workspaceOperationError';
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store/WorkspaceProjectsStore';
 
 type CreateDocumentResult =
-  | { success: true; data?: { documentId: string } }
+  | { success: true; data?: CreatedWorkspaceTreeDocument }
   | WorkspaceOperationFailure & { success: false };
-
-function resolveOperationFailure(
-  failure: WorkspaceOperationFailure,
-  fallbackKey: Parameters<typeof resolveCurrentWorkspaceMessage>[0],
-): string {
-  return resolveWorkspaceOperationFailure(failure, resolveCurrentWorkspaceMessage, fallbackKey);
-}
 
 export function createWorkspaceTreeNodeMutations(
   dependencies: WorkspaceTreeNodeMutationDependencies,
@@ -51,20 +43,14 @@ export function createWorkspaceTreeNodeMutations(
       name: args.name,
       parentId: args.parentId,
     });
-    if (!result.success) {
-      dependencies.setError(resolveOperationFailure(
-        result,
-        'workspace.sidebar.node.createFolderFailed',
-      ));
-      throw new Error(result.error);
-    }
+    if (!result.success) throw new WorkspaceOperationError(result);
 
     await refreshParent(args.parentId);
     dependencies.setRenameRequestNodeId(result.data.folderId);
     return result.data.folderId;
   }
 
-  async function createDocument(args: CreateWorkspaceTreeDocumentInput): Promise<string> {
+  async function createDocument(args: CreateWorkspaceTreeDocumentInput): Promise<CreatedWorkspaceTreeDocument> {
     const createRequestType = args.type ?? 'document';
     const documentType = getDocumentTypeByCreateRequestType(createRequestType);
     if (!documentType) {
@@ -90,16 +76,13 @@ export function createWorkspaceTreeNodeMutations(
         name: args.name,
         parentId: args.parentId,
         type: documentType.createRequestType,
+        ...(args.markdown === undefined ? {} : { markdown: args.markdown }),
+        ...(args.citationHydration === undefined ? {} : { citationHydration: args.citationHydration }),
+        ...(args.answerConversationId === undefined ? {} : { answerConversationId: args.answerConversationId }),
       });
     }
 
-    if (!result.success) {
-      dependencies.setError(resolveOperationFailure(
-        result,
-        'workspace.sidebar.node.createFileFailed',
-      ));
-      throw new Error(result.error);
-    }
+    if (!result.success) throw new WorkspaceOperationError(result);
     if (!result.data) {
       throw new Error(
         `[WorkspaceTreeNodeMutations] 创建文档成功但缺少 documentId: ${documentType.createRequestType}`,
@@ -110,15 +93,12 @@ export function createWorkspaceTreeNodeMutations(
     const documentId = result.data.documentId;
     if (args.markAsNew === true) dependencies.markNodeAsNew(documentId);
     if (args.requestRename !== false) dependencies.setRenameRequestNodeId(documentId);
-    return documentId;
+    return result.data;
   }
 
   async function renameNode(nodeId: string, newName: string): Promise<void> {
     const result = await workspaceGateway['rename-node']({ nodeId, newName });
-    if (!result.success) {
-      dependencies.setError(resolveOperationFailure(result, 'workspace.sidebar.node.renameFailed'));
-      throw new Error(result.error);
-    }
+    if (!result.success) throw new WorkspaceOperationError(result);
 
     const node = dependencies.findNodeById(nodeId);
     if (node) dependencies.patchNode(node, { name: newName });
@@ -127,13 +107,7 @@ export function createWorkspaceTreeNodeMutations(
 
   async function duplicateNode(nodeId: string): Promise<string> {
     const result = await workspaceGateway['duplicate-node']({ nodeId });
-    if (!result.success) {
-      dependencies.setError(resolveOperationFailure(
-        result,
-        'workspace.sidebar.node.duplicateFailed',
-      ));
-      throw new Error(result.error);
-    }
+    if (!result.success) throw new WorkspaceOperationError(result);
 
     await refreshParent(dependencies.findNodeById(nodeId)?.parentId ?? null);
     return result.data.nodeId;
@@ -141,10 +115,7 @@ export function createWorkspaceTreeNodeMutations(
 
   async function deleteNode(nodeId: string, parentId: string | null): Promise<string[]> {
     const result = await workspaceGateway['delete-node']({ nodeId });
-    if (!result.success) {
-      dependencies.setError(resolveOperationFailure(result, 'workspace.sidebar.node.deleteFailed'));
-      throw new Error(result.error);
-    }
+    if (!result.success) throw new WorkspaceOperationError(result);
 
     await refreshParent(parentId);
     return result.data.deletedNodeIds;

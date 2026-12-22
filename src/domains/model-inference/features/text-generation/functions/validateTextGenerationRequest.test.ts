@@ -5,6 +5,7 @@ import { validateTextGenerationRequest } from './validateTextGenerationRequest';
 describe('validateTextGenerationRequest', () => {
   it('接受文本与图片组成的真实视觉请求', () => {
     expect(() => validateTextGenerationRequest({
+      purpose: 'image_description',
       modelId: 'vision-model',
       messages: [
         { role: 'system', content: 'Describe the image.' },
@@ -19,6 +20,7 @@ describe('validateTextGenerationRequest', () => {
 
   it('拒绝空图片和非法输出上限', () => {
     expect(() => validateTextGenerationRequest({
+      purpose: 'image_description',
       modelId: 'vision-model',
       messages: [{
         role: 'user',

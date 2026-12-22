@@ -14,6 +14,7 @@ export const SLIDES_AGENT_DEFINITION: AgentDefinition = {
   promptKey: SlidesPromptKeys.SLIDES_AGENT,
   defaultMode: 'agent',
   conversationSelectable: true,
+  displayName: '演示稿',
   description: 'PPT 场景专用 SlidesAgent',
   config: {
     contextPolicy: SLIDES_CONTEXT_POLICY,

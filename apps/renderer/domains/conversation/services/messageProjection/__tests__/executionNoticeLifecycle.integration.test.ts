@@ -94,7 +94,7 @@ function setup() {
     conversationId,
     turnId: 'turn-retry',
     executionId: 'execution-retry',
-    options: {},
+    signal: new AbortController().signal, options: {},
   });
   let count = 0;
   function append(original: RoutedRuntimeEvent) {

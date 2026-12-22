@@ -6,6 +6,7 @@ export interface WorkspaceNodeDeletionTarget {
 
 export interface WorkspaceNodeDeletionFailure {
   readonly nodeId: string;
+  /** 已按当前语言换成用户能看懂的原因，调用方直接显示。 */
   readonly message: string;
 }
 

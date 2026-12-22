@@ -56,6 +56,7 @@ export function gridTaskProjection(
         handler = {
           kind: 'claimed',
           agentLabel: names.executorLabel(holder),
+          ...(holder?.external ? { external: true } : {}),
           conversationId: owner,
           conversationTitle: names.title(owner),
           at: holder?.at ?? null,
@@ -76,6 +77,7 @@ export function gridTaskProjection(
           handler = {
             kind: 'delivered',
             agentLabel: names.executorLabel(delivery.executor),
+            ...(delivery.executor?.external ? { external: true } : {}),
             conversationId: delivery.conversationId,
             conversationTitle: names.title(delivery.conversationId),
             at: delivery.at,

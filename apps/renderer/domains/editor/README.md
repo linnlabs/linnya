@@ -232,7 +232,7 @@ apps/renderer/domains/editor/
 - 编辑器上下文提供者
 - 负责创建编辑器实例
 - 通过 provide/inject 提供编辑器和相关服务
-- 管理编辑器生命周期
+- 管理编辑器生命周期。最终卸载时解除滚动监听并释放容器引用，实例销毁后再解除 Tiptap 的挂载元素。ProseMirror 的历史和方向键处理会暂存最近的插件或状态，不能让这些引用继续连到已关闭的页面。会话内更新和 NodeView 重绑仍由现有渲染流程管理。
 
 #### `ui/EditorContent.vue`
 - 仅负责渲染编辑器内容
@@ -256,6 +256,7 @@ apps/renderer/domains/editor/
 
 #### `ui/BlockChrome.vue`（重型 UI）
 - 小文档 / 非虚拟化路径由 `BlockView` 延迟水合挂载，仅在块进入/靠近视口时创建；大文档裸 DOM 路径由 `BlockChromeHost` 接管轻量块级入口。
+- 小文档首屏按几何检查显式挂载。三个视口范围分批报告时，只有进入范围、选中或业务保活才触发挂载。离开某个范围时，不能把其他范围尚未更新的初值当成进入事件，否则屏外块也会发起历史预取。
 - 在旧 Vue 路径承载块级交互 UI：拖拽手柄、批注高亮、修订状态、历史面板入口
 - 运行所有重型 composable（`useBlockDragAndMenu`、`useBlockAnnotations`、`useBlockRevision`、`useBlockHistoryUi`、`useBlockActivation` 等）
 - 管理 `rootBlockOuterEl` 上的交互 CSS class（`is-dragging`、`is-block-selected` 等）
@@ -641,6 +642,9 @@ Vue NodeView、原生 NodeView、Shell、placeholder 与 HTML 序列化必须消
 
 块前留白使用 RootBlock 的 border-box 内 padding，因此测量高度已经包含留白，外边距为零。
 placeholder 的 `min-height` 直接消费测量结果，内部 body 不得再次继承该高度，否则会重复计算留白。
+相邻规则左侧匹配所有 RootBlock，右侧仅匹配需要计算段前留白的 `root-block-spaced`。
+Vue、原生正文、Shell、历史和序列化 HTML 都保留该类。空占位的例外见 [渲染虚拟化](features/RenderVirtualization/README.md)。
+移动、插入和删除后的相邻关系由 CSS 实时判定，不能按文档次序缓存上一块类型。
 验收需覆盖中文长段落、多行标题、嵌套列表、表格/代码、窄 pane，以及 hydrate/dehydrate 前后的几何一致性。
 
 ## ProseMirror 的位置（pos）心智模型（调试/写命令时很关键）
@@ -769,6 +773,7 @@ placeholder 的 `min-height` 直接消费测量结果，内部 body 不得再次
 - 加载文件内容到编辑器
 - 收集编辑器数据用于保存
 - 设置和管理自动保存
+- 刷新或修订提交失败经会话通知端口报告：错误带 `userMessage` 时按当前语言文案显示，没有时沿用错误原文
 
 #### `services/markdownConversion/` — Markdown ⇄ Tiptap 双向转换门面
 - **统一入口**：所有 Markdown ↔ Tiptap doc JSON 的转换需求均从此模块导入
@@ -783,7 +788,7 @@ placeholder 的 `min-height` 直接消费测量结果，内部 body 不得再次
 
 交付正文后不再自动重试。流中断时仍解析尾段，保留已写入的正文与用户修改，并通过全局通知显示一次失败原因。写入使用编辑器的撤销与重做机制。[StreamingMarkdown](./extensions/clipboard/markdown/StreamingMarkdown.js) 随文档事务映射插入位置、初始空块位置和写作开始时记录的跟随选区。首段仅在原段落仍为未填写的 `baseBlock` 时就地插入。已有内容时在该块之后插入，首块删除后映射至位置零时在文首插入。光标未移动且用户未打字时，后续插入继续聚焦新段落并滚动，结束后光标停在生成内容末尾；用户移开光标或在任何位置（含刚生成的段落）打字后清空跟随位置，本次写作后续插入与结束都不再改选区或滚动。
 
-同一文档会话在写作期间刷新或保存后重装快照时，写作状态按根块身份接到新文档，不按旧偏移猜测：插入位置接在旧位置前一个仍存在的根块之后，被远端删除就继续往前找，全部不在时写到文首；尚未写入首段的空块按自身根块 ID 重新定位，已删除则置空后按前一条定位；`isActiveStream` 与 `hasProcessedFirstEventYet` 原样保留。跟随与否保持不变，光标的接回规则见 [Markdown 文档会话](./features/document-session/README.md#本地草稿)。首次打开和切换到另一篇文档不接续旧文档的写作状态。
+同一文档在写作期间于别处更新或保存带回新正文时，更新是普通的文档事务，写作状态随它映射：插入位置所在的块被远端删除时落到删除处，尚未写入首段的空块被删除则置空。跟随与否保持不变，光标规则见 [Markdown 文档会话](./features/document-session/README.md#正文在别处更新时)。首次打开和切换到另一篇文档不接续旧文档的写作状态。
 
 ### `services/useMouseInteractions.ts`
 - 封装 MouseListener 的初始化与清理

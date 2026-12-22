@@ -159,18 +159,22 @@
     >
       <div class="plugin-store-release-header">
         <h2>{{ pluginStoreMessage('pluginStore.section.releaseNotes') }}</h2>
-        <button
+        <LinkButton
           v-if="hasHiddenReleaseNotes"
           class="plugin-store-release-toggle"
-          type="button"
+          tone="muted"
+          :aria-expanded="releaseNotesExpanded"
           @click="emit('toggleReleaseNotes')"
         >
-          <span>{{ releaseNotesToggleLabel }}</span>
-          <ChevronIcon
-            class="plugin-store-release-toggle-icon"
-            :direction="releaseNotesExpanded ? 'up' : 'down'"
-          />
-        </button>
+          {{ releaseNotesToggleLabel }}
+          <template #trailing>
+            <ChevronIcon
+              class="plugin-store-release-toggle-icon"
+              :direction="releaseNotesExpanded ? 'up' : 'down'"
+              aria-hidden="true"
+            />
+          </template>
+        </LinkButton>
       </div>
       <ol class="plugin-store-release-list">
         <li v-for="note in visibleReleaseNotes" :key="note.version">
@@ -190,7 +194,7 @@ import { computed, type Component } from 'vue';
 import type { PluginStoreDetail } from '@app/schemas';
 import { useLocalization } from '@app/localization';
 import { ChevronIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
-import { ActionButtons, TagChip } from '@linnya/renderer-ui';
+import { ActionButtons, LinkButton, TagChip } from '@linnya/renderer-ui';
 import {
   buildCapabilitySectionTitle,
   resolveRemoteInstallable,

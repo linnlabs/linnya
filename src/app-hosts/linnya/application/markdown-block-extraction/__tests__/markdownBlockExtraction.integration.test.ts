@@ -185,6 +185,7 @@ it('原文在预览后又被改过、名字重复、文件夹已删除时什么�
   f.workspace.createDocument(f.projectId, '背景', f.folderId);
   before.nodes += 1;
   expect(f.extract()).toEqual({ status: 'name_taken' });
+  expect(f.extract({ name: '/背景/' })).toEqual({ status: 'name_taken' });
   expect(f.extract({ parentFolderId: 'missing-folder' })).toEqual({ status: 'folder_unavailable' });
   expect(f.publisher.publish).not.toHaveBeenCalled();
   unchanged();
@@ -195,6 +196,13 @@ it('原文在预览后又被改过、名字重复、文件夹已删除时什么�
   // 要抽的段落里有修订。
   await f.agentEdit(f.source, '供应商访谈纪要', body => body.replace('访谈了三家供应商。', '访谈了四家供应商。'));
   expect(f.preview()).toEqual({ status: 'blocked', blocker: { reason: 'pending_revision' } });
+});
+
+it('名称带路径分隔符时换成“-”后建出笔记，不误报成重名', () => {
+  const f = fixture();
+  const result = f.extract({ name: '背景/对比' });
+  if (result.status !== 'extracted') throw new Error(`未抽出：${result.status}`);
+  expect(readWorkspaceDocumentIdentity(f.db, result.documentId)).toMatchObject({ name: '背景-对比' });
 });
 
 it('写到一半失败时整次回滚：不留新笔记，原文、别处引用和引用索引都是抽出前的样子', () => {

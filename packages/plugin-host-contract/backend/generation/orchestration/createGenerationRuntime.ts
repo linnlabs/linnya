@@ -25,7 +25,10 @@ export function createGenerationRuntime(takeScope: (event: unknown) => Generatio
     if (!parsed.success) return { status: 'invalid_request' };
     const request = parsed.data;
     const work: GenerationWork[] = request.kind === 'text'
-      ? request.items.map(item => ({ kind: 'text', item })) : request.items.map(item => ({ kind: 'image', item }));
+      ? request.items.map((item): GenerationWork => request.instructions === undefined
+          ? { kind: 'text', item }
+          : { kind: 'text', item, instructions: request.instructions })
+      : request.items.map(item => ({ kind: 'image', item }));
     const jobs = new Map<string, GenerationJob>(work.map(w => [w.item.id, { work: w, status: { id: w.item.id, state: 'not_started' } }]));
     // 排队只属于本轮；重试项尚未派发就被停止时，仍应保留上一次失败及其原因。
     const queued = new Set<GenerationJob>();

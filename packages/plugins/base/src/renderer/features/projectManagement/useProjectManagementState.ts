@@ -20,7 +20,7 @@ import {
   managementWindow,
   type ManagementWindow,
 } from '../../../shared/features/projectManagement/messages';
-import { baseFileType } from '../../../shared/manifest/basePlugin';
+import { projectTableFileName } from '../baseDocument/projectTableFileName';
 import { baseText } from '../localization/messages';
 import {
   countsFromTables,
@@ -284,12 +284,12 @@ export function useProjectManagementState(
     if (!options.createTable) {
       return { ok: false, message: '当前环境不支持新建表。' };
     }
-    const trimmed = rawName.trim();
-    if (!trimmed) {
+    const filename = projectTableFileName(rawName);
+    if (!filename) {
       return { ok: false, message: '请输入表名。' };
     }
     try {
-      const result = await options.createTable(trimmed);
+      const result = await options.createTable(rawName);
       if (!result.success) {
         const message = result.userMessage
           ? (options.resolveUserMessage?.(result.userMessage) ??
@@ -298,10 +298,7 @@ export function useProjectManagementState(
           : result.error;
         return { ok: false, message };
       }
-      const displayName = trimmed.endsWith(baseFileType.extension)
-        ? trimmed
-        : `${trimmed}${baseFileType.extension}`;
-      await open(result.data.documentId, displayName);
+      await open(result.data.documentId, filename);
       if (activeRefresh) void activeRefresh();
       return { ok: true, documentId: result.data.documentId };
     } catch (err) {

@@ -7,7 +7,6 @@ import {
   CheckmarkIcon,
   ClockIcon,
   CopyIcon,
-  DocumentPersonIcon,
   EllipseIcon,
   ExternalLinkIcon,
   ImageIcon,
@@ -24,6 +23,7 @@ import {
 } from '../../../../shared/features/displayColumns/displayValues';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
 import { useGridImagePreview } from '../orchestration/useGridImagePreview';
+import { actorIcon } from '../functions/actorIcon';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -33,6 +33,7 @@ import {
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   isSafeClickableUrl,
+  parseActorValue,
   parseAssetsValue,
   parseRelationValue,
   resolveOptionColorTokens,
@@ -115,6 +116,8 @@ const relationChips = computed<readonly BaseRelationItem[]>(() =>
   props.presentation?.relationItems ??
   parseRelationValue(props.value)?.targets.map(target => ({ ...target, title: target.id })) ?? []
 );
+
+const actor = computed(() => parseActorValue(props.value)?.actor ?? null);
 
 const assetsModel = computed(() => {
   const parsed = parseAssetsValue(props.value);
@@ -368,8 +371,8 @@ function onUrlClick(event: MouseEvent): void {
 
   <!-- 交给谁：小图标加宿主显示文字 -->
   <span v-else-if="displayKind === 'assignee'" class="base-grid__cell-meta" data-cell-kind="assignee">
-    <template v-if="formattedText">
-      <DocumentPersonIcon class="base-grid__meta-icon" />
+    <template v-if="actor">
+      <component :is="actorIcon(actor.kind)" class="base-grid__meta-icon" />
       <span class="base-grid__meta-text">{{ formattedText }}</span>
     </template>
   </span>

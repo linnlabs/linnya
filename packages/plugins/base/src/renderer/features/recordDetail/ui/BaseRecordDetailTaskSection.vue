@@ -5,7 +5,7 @@ import {
   DETAIL_PANE_CLASSES,
   IconButton,
 } from '@linnya/renderer-ui';
-import { ClockIcon, CloseIcon, DocumentPersonIcon } from '@linnya/renderer-ui/icons';
+import { ClockIcon, CloseIcon, LinnyaIcon } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, ref, watch } from 'vue';
 import { titlesOfChangedOutputs } from '../functions/changedOutputTitles';
 import BaseRecordDetailTaskNoteList from './BaseRecordDetailTaskNoteList.vue';
@@ -14,6 +14,7 @@ import {
   defaultTaskTranslate,
   formatTaskLastActivity,
   formatTaskMessage,
+  handlerAgentLabel,
   splitHandoffNotes,
   type BaseGridTaskNoteEntry,
   type BaseGridTaskRowState,
@@ -125,7 +126,7 @@ const handlerConversation = computed(() =>
     : ''
 );
 const handlerAgent = computed(() =>
-  agentLabelBesideConversation(handler.value?.agentLabel, handler.value?.conversationTitle)
+  agentLabelBesideConversation(handlerAgentLabel(handler.value, props.translate), handler.value?.conversationTitle)
 );
 const handlerTime = computed(() =>
   handler.value ? formatTaskLastActivity(handler.value.at, props.translate) : ''
@@ -258,7 +259,7 @@ function handleReturnKeydown(event: KeyboardEvent): void {
         <template v-if="handler">
           <div class="base-detail-task__fact-row">
             <span class="base-detail-task__fact-label">
-              <DocumentPersonIcon class="base-detail-task__fact-icon" aria-hidden="true" />
+              <LinnyaIcon class="base-detail-task__fact-icon" aria-hidden="true" />
               {{
                 handler.kind === 'claimed'
                   ? tTask('base.grid.task.claimantLabel')
@@ -299,7 +300,7 @@ function handleReturnKeydown(event: KeyboardEvent): void {
         </template>
         <div v-else class="base-detail-task__fact-row">
           <span class="base-detail-task__fact-label">
-            <DocumentPersonIcon class="base-detail-task__fact-icon" aria-hidden="true" />
+            <LinnyaIcon class="base-detail-task__fact-icon" aria-hidden="true" />
             {{ tTask('base.grid.task.claimantLabel') }}
           </span>
           <span class="base-detail-task__fact-value" data-detail-task-claimant="true">

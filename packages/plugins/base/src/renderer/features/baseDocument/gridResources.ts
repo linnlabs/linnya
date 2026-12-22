@@ -36,7 +36,7 @@ export function gridResources(
     async listAssigneeCandidates(containerId) {
       const agents = await readAssignableAgents(containerId);
       return [
-        { actor: LOCAL_USER_ACTOR, label: translate('base.document.localUser') },
+        { actor: LOCAL_USER_ACTOR, label: translate('base.grid.assignee.user') },
         ...agents.map(agent => ({
           actor: { kind: 'agent' as const, id: agent.id },
           label: agent.displayName,

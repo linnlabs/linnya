@@ -24,6 +24,28 @@ describe('ResearchDocumentSubmissionCard', () => {
     document.body.innerHTML = '';
   });
 
+  it('文章名称里有 % 时按原样地址解析，不当成转义', async () => {
+    const locator = WorkspaceFileLocatorSchema.parse('workspace:/research/50% 方案 A%20B.md');
+    const resolve = vi.fn<ConversationResourceLinkPort['resolve']>(async () => ({
+      state: 'missing', locator, issue_code: 'target_missing',
+    }));
+    registerConversationResourceLinkPort({ resolve, open: vi.fn<ConversationResourceLinkPort['open']>() });
+    const host = document.createElement('div');
+    document.body.append(host);
+    app = createApp(ResearchDocumentSubmissionCard, {
+      presentation: {
+        uiKey: 'submit_research_document', status: 'success', phase: 'complete',
+        data: { kind: 'saved', artifactPath: locator },
+      },
+    });
+    app.use(createPinia());
+    app.provide(CONVERSATION_RENDER_SCOPE_KEY, { conversationId: 'conversation-a' });
+    app.mount(host);
+    await settle();
+
+    expect(resolve).toHaveBeenCalledWith({ conversation_id: 'conversation-a', locator });
+  });
+
   it('opens only the saved Workspace artifact through the public resource link port', async () => {
     const open = vi.fn<ConversationResourceLinkPort['open']>();
     registerConversationResourceLinkPort({

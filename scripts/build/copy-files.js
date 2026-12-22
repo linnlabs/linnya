@@ -67,18 +67,10 @@ async function copyFiles() {
     await fs.writeJson(productionPackageLockPath, productionPackageLock, { spaces: 2 });
     console.log(`Copied verified production package lock to ${productionPackageLockPath}.`);
 
-    const packagedMainBytecode = path.join(distBuildDir, 'dist', 'main', 'main.jsc');
-    const packagedMainSource = path.join(distBuildDir, 'dist', 'main', 'main.cjs');
-    if (!(await fs.pathExists(packagedMainBytecode))) {
-      throw new Error(`生产主进程字节码不存在：${packagedMainBytecode}`);
-    }
     for (const name of Object.keys(desktopAppServer.entry)) {
       const file = path.join(distBuildDir, desktopAppServer.outDir, `${name}.cjs`);
       if (!(await fs.pathExists(file))) throw new Error(`生产 App Server 缺少运行文件：${file}`);
     }
-    // Main 仍使用 Electron 字节码；App Server 必须保留普通 CJS，交给固定 headless Node 执行。
-    await fs.remove(packagedMainSource);
-    console.log('Removed production main.cjs source artifact; preserved headless App Server CJS.');
 
     // 仅复制生产运行真正需要的本地包产物，避免 file: 依赖 symlink 指向整棵源码目录。
     const schemasSource = path.join(rootDir, 'packages', 'schemas');

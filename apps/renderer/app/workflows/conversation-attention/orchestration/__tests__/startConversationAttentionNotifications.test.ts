@@ -48,21 +48,22 @@ const sampleNotice = (
 
 function createStubNavigationPort(): WorkspaceNavigationPort {
   return {
-    openWorkspace: vi.fn(async () => undefined),
-    openEmptyProjectFiles: vi.fn(async () => undefined),
-    openKnowledgeBase: vi.fn(async () => undefined),
-    openPluginStore: vi.fn(async () => undefined),
-    openProjectOverview: vi.fn(async () => undefined),
-    openScheduledTasks: vi.fn(async () => undefined),
-    openWorkbench: vi.fn(async () => undefined),
-    returnToWorkspace: vi.fn(async () => undefined),
-    openDocumentTarget: vi.fn(async () => undefined),
-    openDocumentByNodeType: vi.fn(async () => undefined),
+    openWorkspace: vi.fn(async () => true),
+    openEmptyProjectFiles: vi.fn(async () => true),
+    openKnowledgeBase: vi.fn(async () => true),
+    openPluginStore: vi.fn(async () => true),
+    openProjectOverview: vi.fn(async () => true),
+    openScheduledTasks: vi.fn(async () => true),
+    openWorkbench: vi.fn(async () => true),
+    returnToWorkspace: vi.fn(async () => true),
+    openDocumentTarget: vi.fn(async () => true),
+    openDocumentByNodeType: vi.fn(async () => true),
     openConversation: vi.fn(async request => {
       openedConversations.push(request);
+      return true;
     }),
-    openDraftConversation: vi.fn(async () => undefined),
-    openDocument: vi.fn(async () => undefined),
+    openDraftConversation: vi.fn(async () => true),
+    openDocument: vi.fn(async () => true),
     toggleWorkspacePanePlacement: vi.fn(),
     toggleWorkspaceRightPaneVisibility: vi.fn(),
     closeWorkspaceDocument: vi.fn(async () => undefined),

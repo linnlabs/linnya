@@ -1,13 +1,9 @@
 import console from 'node:console';
-import fs from 'node:fs';
-import path from 'node:path';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
+import { readBackendBundle } from './functions/readBackendArtifacts.mjs';
 import { findExternalProviderRuntimeRequires } from './functions/findExternalProviderRuntimeRequires.mjs';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const backendBundlePath = path.join(repoRoot, 'dist', 'main', 'app-server-backend.cjs');
-const backendBundle = fs.readFileSync(backendBundlePath, 'utf8');
+const backendBundle = readBackendBundle();
 const externalProviderRuntimeRequires = findExternalProviderRuntimeRequires(backendBundle);
 
 if (externalProviderRuntimeRequires.length > 0) {

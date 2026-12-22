@@ -56,6 +56,7 @@ Core Header 自动提供统一 More 入口和面板。未启用或缺少贡献�
 ### 通用读写
 
 - **创建和写入必须走 enabled hook**。插件未启用或未安装时，宿主应报告「不支持/插件不可用」，不能保存错误格式。
+- **节点名称由 Host 统一处理。** `createNode` / `renameNode` 会把路径分隔符换成“-”，以返回的节点为准；插件自己的表单让用户填名称时，提交前用 `@app/schemas` 的 `normalizeWorkspaceNodeName` 判空，见[节点名称](../../../src/features/workspace/README.md#节点名称)。
 - **插件生命周期的原子性由 hook 自己负责。** Host 不会在 `better-sqlite3` 同步事务回调里 `await createDocument` / `duplicateDocument`；插件必须在 hook 内原子维护节点、私有内容和事实文本快照。永久内建 Markdown provider 则由 Host 在同步事务内同时提交节点和正文。
 - **读取入口不得在 hook 前写核心类型白名单**。`read_file(view="document")`、普通 `read_file`/grep/VFS、workspace metadata 和引用解析都必须先确认 workspace node 存在，再按核心 reader 或已注册 `DocumentTypeBackendHook` 分发；未知插件类型返回明确诊断，不能被 host 提前判成 `Document not found`。
 - **Editor 入口不能把 hook 缺失解释为 Markdown。** Host resolver 会先匹配永久内建 Markdown provider，再匹配插件 Editor hook；未知类型、插件禁用或缺少 `readEditorDocument` / `writeEditorDocument` 时必须明确拒绝，防止非 Markdown 节点误写 `document_versions`。

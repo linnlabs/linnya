@@ -6,57 +6,33 @@ export interface FontCatalogCacheEntry extends FontFileIdentity {
   readonly fonts: readonly FontMetadata[];
 }
 
-const CACHE_VERSION = 6;
+const CACHE_VERSION = 7;
 type Coverage = FontMetadata['glyphCodePointRanges'];
 
-/** 先按段数分组，再逐项比较，避免依赖不精确的哈希或为每个字面生成长字符串。 */
+/** 在扫描期间汇集相同的闭区间和整张表，索引只由本次扫描持有。 */
 export function createCoveragePool(): (font: FontMetadata) => FontMetadata {
   const groups = new Map<number, Coverage[]>();
+  const intervals = new Map<number, Coverage[number]>();
   return font => {
     const ranges = font.glyphCodePointRanges;
-    const group = groups.get(ranges.length);
-    if (!group) {
-      groups.set(ranges.length, [ranges]);
-      return font;
-    }
-    for (const shared of group) {
-      if (shared === ranges) return font;
-      if (shared.every(([start, end], i) => ranges[i]?.[0] === start && ranges[i]?.[1] === end)) {
-        return { ...font, glyphCodePointRanges: shared };
-      }
-    }
-    group.push(ranges);
-    return font;
-  };
-}
+    const group = groups.get(ranges.length) ?? [];
+    const shared = group.find(table => table === ranges || table.every(
+      ([start, end], i) => ranges[i]?.[0] === start && ranges[i]?.[1] === end,
+    ));
+    if (shared) return { ...font, glyphCodePointRanges: shared };
 
-/**
- * 两份不同的 CJK 覆盖表也会有大量相同的小区间。发布目录前仅遍历每份表一次，
- * 共享只读数对，不改写解析器的输入，也不让临时索引跟随目录常驻。
- */
-export function collectCatalogFonts(entries: Iterable<FontCatalogCacheEntry>): FontMetadata[] {
-  const tables = new Map<Coverage, Coverage>();
-  const intervals = new Map<number, Coverage[number]>();
-  const fonts: FontMetadata[] = [];
-  for (const entry of entries) {
-    for (const font of entry.fonts) {
-      const source = font.glyphCodePointRanges;
-      let ranges = tables.get(source);
-      if (!ranges) {
-        ranges = source.map(range => {
-          // 两个 Unicode 码点各占 21 位。用乘法保留完整 42 位，位运算会截断高位。
-          const key = range[0] * 0x200000 + range[1];
-          const shared = intervals.get(key);
-          if (shared) return shared;
-          intervals.set(key, range);
-          return range;
-        });
-        tables.set(source, ranges);
-      }
-      fonts.push({ ...font, glyphCodePointRanges: ranges });
-    }
-  }
-  return fonts;
+    const table = ranges.map(range => {
+      // 两个 Unicode 码点各占 21 位。用乘法保留完整 42 位，位运算会截断高位。
+      const key = range[0] * 0x200000 + range[1];
+      const existing = intervals.get(key);
+      if (existing) return existing;
+      intervals.set(key, range);
+      return range;
+    });
+    group.push(table);
+    groups.set(ranges.length, group);
+    return { ...font, glyphCodePointRanges: table };
+  };
 }
 
 export function serializeCacheFile(entries: readonly FontCatalogCacheEntry[]): string {
@@ -70,7 +46,18 @@ export function serializeCacheFile(entries: readonly FontCatalogCacheEntry[]): s
       return { ...font, coverageIndex };
     }),
   }));
-  return JSON.stringify({ version: CACHE_VERSION, coverage: [...indices.keys()], entries: files });
+  // 不同 CJK 字体的整张覆盖表不同，却常共享成千上万个小区间。
+  const intervals: number[] = [];
+  const ids = new Map<Coverage[number], number>();
+  const coverage = Array.from(indices.keys(), table => table.map(range => {
+    const existing = ids.get(range);
+    if (existing !== undefined) return existing;
+    const id = ids.size;
+    ids.set(range, id);
+    intervals.push(range[0], range[1]);
+    return id;
+  }));
+  return JSON.stringify({ version: CACHE_VERSION, intervals, coverage, entries: files });
 }
 
 export function parseCacheFile(raw: string): {
@@ -82,7 +69,10 @@ export function parseCacheFile(raw: string): {
     return { entries: new Map(), valid: false };
   }
 
-  const coverage = parsed.coverage.map(readCodePointRanges);
+  const intervals = readNumberArray(parsed.intervals);
+  if (!intervals || intervals.length % 2 !== 0) return { entries: new Map(), valid: false };
+  const pairs: Array<Coverage[number] | undefined> = [];
+  const coverage = parsed.coverage.map((row: unknown) => readCoverage(row, intervals, pairs));
   const entries = new Map<string, FontCatalogCacheEntry>();
   let allValid = true;
   for (const value of parsed.entries) {
@@ -230,34 +220,27 @@ function readNumberTuple4(value: unknown): readonly [number, number, number, num
   return [first, second, third, fourth];
 }
 
-function readCodePointRanges(value: unknown): Coverage | null {
-  return isCoverage(value) ? value : null;
-}
-
-function isCoverage(value: unknown): value is Coverage {
-  if (!Array.isArray(value)) return false;
-  const len = value.length;
+function readCoverage(
+  value: unknown,
+  intervals: readonly number[],
+  pairs: Array<Coverage[number] | undefined>,
+): Coverage | null {
+  const indices = readNumberArray(value);
+  if (!indices) return null;
+  // 只为被引用的区间创建数对。同一表要保持码点严格递增，损坏时只重扫引用这张表的文件。
+  const table = new Array<Coverage[number]>(indices.length);
   let previousEnd = -1;
-  for (let i = 0; i < len; i += 1) {
-    const item: unknown = value[i];
-    if (!Array.isArray(item) || item.length !== 2) return false;
-    const start: unknown = item[0];
-    const end: unknown = item[1];
-    if (
-      typeof start !== 'number'
-      || typeof end !== 'number'
-      || !Number.isInteger(start)
-      || !Number.isInteger(end)
-      || start < 0
-      || end > 0x10FFFF
-      || start > end
-      || start <= previousEnd
-    ) {
-      return false;
-    }
+  for (let i = 0; i < indices.length; i++) {
+    const id = indices[i];
+    if (!Number.isInteger(id) || id < 0 || id >= intervals.length / 2) return null;
+    const start = intervals[id * 2];
+    const end = intervals[id * 2 + 1];
+    if (!Number.isInteger(start) || !Number.isInteger(end)
+      || start <= previousEnd || end < start || end > 0x10FFFF) return null;
+    table[i] = pairs[id] ??= [start, end];
     previousEnd = end;
   }
-  return true;
+  return table;
 }
 
 function readOptionalNumberTuple2(value: unknown): readonly [number, number] | undefined | null {

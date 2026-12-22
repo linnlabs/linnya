@@ -29,6 +29,10 @@ Conversation 域是 Linnya 的前端对话投影与渲染边界。它消费 Linn
 
 ---
 
+## 首次模型配置提示
+
+`AiAssistantModelSetupOverlay` 盖住整个输入面，底栏、草稿、引用和插件输入配件都在按钮下方。入场时按钮做背景模糊，淡入结束后由按钮前面的静态内容承载相同滤镜，避免两条持续动画反复采样整个背景。文件选择控件和按钮之后的拖放提示不参与。按钮卸载时筛选关系自然解除，正常输入不保留滤镜。减少动态时不需要等待动画事件，按钮仍可直接进入模型配置。
+
 ## 目录结构
 
 ```text
@@ -56,7 +60,7 @@ apps/renderer/domains/conversation/
 │   ├── input-extensions/        # 输入扩展宿主边界（唯一 active 解析 + 执行态聚合）
 │   ├── interactive-run/         # conversation-scoped foreground run、HITL 恢复与取消控制面
 │   ├── decision-cards/          # 决策卡的显示、答复与插入位置；组件可被其他页面复用
-│   ├── model-selection/         # Host picker 快照到 Provider → 模型 → 思考强度菜单的纯投影与选择编排
+│   ├── model-selection/         # Host picker 快照到 Provider → 模型 → 思考强度菜单的纯投影与选择编排；品牌分组与同名后缀用 model-configuration 的规则
 │   ├── realtime-event-routing/  # 请求级 dispatcher、会话/turn/可见性门禁与事件去重
 │   ├── reference-mention/       # @ 候选宿主扩展
 │   ├── run-task-progress/       # 运行中输入框上方的任务进度托盘（读本次运行最新 task_write）
@@ -93,3 +97,5 @@ apps/renderer/domains/conversation/
 ```
 
 工具交互提交、批注运行和取消从 `../assistantActions.ts` 公共动作入口调用。聚合 assistantStore 只持有/投影状态并暴露同步 action，不反向实例化 tooling/annotation 编排；外部 Editor 和插件装配也不借聚合 store 转发这些流程。
+
+会话错误归一化只引用 `../features/image-attachments/functions/resolveImageAttachmentErrorMessage.ts` 的图片错误纯转换，不经该 feature 同时导出组件与编排的聚合入口。

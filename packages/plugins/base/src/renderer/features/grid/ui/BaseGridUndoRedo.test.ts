@@ -180,6 +180,91 @@ describe('BaseGrid 与 BaseBoardView 表内撤销与重做', () => {
     }
   });
 
+  it('撤销和重做后选区回到被改动的格子：单格、整片、恢复的行；已点到别处时不抢选区', async () => {
+    const fixture = createDevGridFixture({ rows: 60, columns: 2, delayMs: 0, containerId: 'tbl_undo_sel' });
+    const table: BaseGridTableSource = {
+      source: fixture.source,
+      containerId: fixture.containerId,
+      columnIds: fixture.columnIds,
+      sorts: [],
+    };
+    const gridRef = shallowRef<InstanceType<typeof BaseGrid> | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          ref: inst => {
+            gridRef.value = inst as InstanceType<typeof BaseGrid> | null;
+          },
+          table,
+          columns,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fallback) => fallback });
+    try {
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400);
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+      app.mount(host);
+      await flushUi();
+      const grid = gridRef.value!;
+      const selected = () => {
+        const bounds = grid.getSelectionBounds();
+        return bounds && [bounds.startRow, bounds.endRow, bounds.startCol, bounds.endCol];
+      };
+      const rowId = (index: number) =>
+        host.querySelector<HTMLElement>(`.base-grid__cell[data-row-index="${index}"]`)?.dataset.rowId;
+      const secondRow = rowId(1);
+
+      // 单格：改完选区已移到远处，撤销和重做都滚回并选中改过的那格。
+      await grid.writeCellValue(1, 'c1', 10);
+      grid.scrollToRow(50);
+      await flushUi();
+      expect(selected()).toEqual([50, 50, 0, 0]);
+      await grid.undo();
+      await flushUi();
+      expect(selected()).toEqual([1, 1, 1, 1]);
+      expect(grid.getSelectionState().active?.rowId).toBe(secondRow);
+      expect(rowId(1)).toBe(secondRow);
+      grid.scrollToRow(50);
+      await flushUi();
+      await grid.redo();
+      await flushUi();
+      expect(selected()).toEqual([1, 1, 1, 1]);
+
+      // 一次粘贴的整片一起选中。
+      await grid.focusCellById(rowId(2)!, 'c0');
+      await grid.pasteClipboardData({ text: '甲\t1\n乙\t2' });
+      grid.scrollToRow(50);
+      await flushUi();
+      await grid.undo();
+      await flushUi();
+      expect(selected()).toEqual([2, 3, 0, 1]);
+
+      // 恢复的行重新选中。
+      grid.scrollToRow(4);
+      await flushUi();
+      await grid.deleteRowAt(4);
+      grid.scrollToRow(50);
+      await flushUi();
+      await grid.undo();
+      await flushUi();
+      expect(selected()).toEqual([4, 4, 0, 0]);
+
+      // 撤销还在定位时用户已点到别的行，留在用户点的地方。
+      await grid.writeCellValue(1, 'c0', '改名');
+      await grid.undo();
+      grid.scrollToRow(7);
+      await flushUi();
+      expect(selected()).toEqual([7, 7, 0, 0]);
+    } finally {
+      app.unmount();
+      host.remove();
+      clearTableUndoHistory(fixture.containerId);
+      vi.restoreAllMocks();
+    }
+  });
+
   it('任务状态流转（通过/退回/收回）不进撤销栈', async () => {
     const fixture = createDevGridFixture({ rows: 3, columns: 2, delayMs: 0, containerId: 'tbl_task_excl' });
     const tasks = createDevTaskPort({ writeStatusCell: async () => 2 });

@@ -262,6 +262,7 @@ export class AgentRunnerService {
       conversationId,
       turnId,
       options,
+      signal,
       ...(userMessageId ? { userMessageId } : {}),
       ...(openingNotificationId ? { openingNotificationId } : {}),
     });

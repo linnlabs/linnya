@@ -73,7 +73,8 @@ export const BlockLifecycleExtension = Extension.create({
               // 中文说明：pending 投影、虚拟化 hydrate/dehydrate、citation 派生都是渲染层事务。
               // 它们可能替换局部内容或改变 mark，但不代表用户删除块；
               // 这里必须只刷新 ID 快照，不能触发 Revision/Annotation 的删除副作用。
-              warnSuppressedEphemeralDeletes(deleted);
+              // 别处删掉的块已经由数据库处理完，同样不算用户在这里删除，也不是异常。
+              if (tr.getMeta(EDITOR_EPHEMERAL_TRANSACTION_META) !== 'remote-document-update') warnSuppressedEphemeralDeletes(deleted);
               return { ids: newIds, deleted: [] };
             }
 

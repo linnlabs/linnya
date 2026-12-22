@@ -1,44 +1,24 @@
-import { parseFileLocator, type ParsedFileLocator } from '@app/schemas';
+import {
+  normalizeMarkdownLogicalFileLocator,
+  parseFileLocator,
+  type ParsedFileLocator,
+} from '@app/schemas';
 
-export type MarkdownFileLocatorNormalization =
+export type FileLocatorNormalization =
   | { readonly ok: true; readonly parsed: ParsedFileLocator }
   | { readonly ok: false; readonly reason: string };
+
+function invalidLocator(error: unknown): FileLocatorNormalization {
+  return {
+    ok: false,
+    reason: error instanceof Error ? error.message : '文件链接格式无效。',
+  };
+}
 
 function unwrapDestination(value: string): string {
   return value.startsWith('<') && value.endsWith('>')
     ? value.slice(1, -1)
     : value;
-}
-
-function decodePathSegment(segment: string): string {
-  const decoded = decodeURIComponent(segment);
-  if (
-    decoded.length === 0
-    || decoded === '.'
-    || decoded === '..'
-    || decoded.includes('/')
-    || decoded.includes('\\')
-    || decoded.includes('\0')
-  ) {
-    throw new Error('Markdown file locator 包含歧义路径段。');
-  }
-  return decoded;
-}
-
-function normalizeLogicalLocator(value: string, scheme: 'workspace:' | 'conversation:'): string {
-  const pathValue = value.slice(scheme.length);
-  if (!pathValue.startsWith('/')) {
-    return value;
-  }
-  if (pathValue === '/') {
-    return value;
-  }
-  const decodedPath = pathValue
-    .slice(1)
-    .split('/')
-    .map(decodePathSegment)
-    .join('/');
-  return `${scheme}/${decodedPath}`;
 }
 
 /**
@@ -48,15 +28,15 @@ function normalizeLogicalLocator(value: string, scheme: 'workspace:' | 'conversa
  */
 export function normalizeMarkdownFileLocatorHref(
   href: string,
-): MarkdownFileLocatorNormalization {
+): FileLocatorNormalization {
   try {
     const unwrapped = unwrapDestination(href);
     const normalized = (() => {
       if (unwrapped.startsWith('workspace:')) {
-        return normalizeLogicalLocator(unwrapped, 'workspace:');
+        return normalizeMarkdownLogicalFileLocator(unwrapped, 'workspace:');
       }
       if (unwrapped.startsWith('conversation:')) {
-        return normalizeLogicalLocator(unwrapped, 'conversation:');
+        return normalizeMarkdownLogicalFileLocator(unwrapped, 'conversation:');
       }
       if (unwrapped.startsWith('file:')) {
         if (/^file:\/\/localhost(?:\/|$)/u.test(unwrapped)) {
@@ -73,10 +53,16 @@ export function normalizeMarkdownFileLocatorHref(
     })();
     return { ok: true, parsed: parseFileLocator(normalized) };
   } catch (error: unknown) {
-    return {
-      ok: false,
-      reason: error instanceof Error ? error.message : '文件链接格式无效。',
-    };
+    return invalidLocator(error);
+  }
+}
+
+/** 工具结果里的地址没有经过 Markdown 转义，原样校验，不解码。 */
+export function readFileLocator(locator: string): FileLocatorNormalization {
+  try {
+    return { ok: true, parsed: parseFileLocator(locator) };
+  } catch (error: unknown) {
+    return invalidLocator(error);
   }
 }
 

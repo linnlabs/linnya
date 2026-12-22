@@ -20,7 +20,8 @@ import { generationInputs } from './inputs';
 type Target = BaseGenerationTarget & { viewId?: string };
 function inspect(db: PluginSqliteDatabasePort, project: string, target: Target) {
   const layout = readLayout(db, target.containerId);
-  const config = requireColumn(layout, target.columnId).generation;
+  const column = requireColumn(layout, target.columnId);
+  const config = column.generation;
   if (!config) throw new Error('此列没有生成设置。');
   checkSettings(db, project, layout, target.columnId, config.settings);
   const view = target.viewId ? viewProjection(layout, target.viewId).view : undefined;
@@ -40,7 +41,7 @@ function inspect(db: PluginSqliteDatabasePort, project: string, target: Target) 
         : []),
     ]),
   ];
-  return { config, query, fields, columns: layout.columns };
+  return { column, config, query, fields, columns: layout.columns };
 }
 function* windowRows(
   port: SemanticRecordPort,
@@ -101,7 +102,7 @@ export function planGeneration(
 ) {
   return db
     .transaction(() => {
-      const { config, query, fields, columns } = inspect(db, project, target);
+      const { column, config, query, fields, columns } = inspect(db, project, target);
       const { scope } = target;
       const items = new Map<
         string,
@@ -153,7 +154,7 @@ export function planGeneration(
             break;
         }
       }
-      return { config, items, skipped };
+      return { column, config, items, skipped };
     })
     .deferred();
 }

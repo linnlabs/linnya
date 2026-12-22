@@ -10,7 +10,7 @@
 
     <p v-if="loadFailed && runs.length === 0" class="scheduled-task-runs__empty">
       {{ scheduledTaskMessage('scheduledTasks.loadFailed') }}
-      <button type="button" class="scheduled-task-runs__link" @click="reload">{{ scheduledTaskMessage('scheduledTasks.retry') }}</button>
+      <LinkButton tone="accent" underline="hover" @click="reload">{{ scheduledTaskMessage('scheduledTasks.retry') }}</LinkButton>
     </p>
     <p v-else-if="loaded && runs.length === 0" class="scheduled-task-runs__empty">
       {{ scheduledTaskMessage('scheduledTasks.runs.empty') }}
@@ -33,13 +33,13 @@
       <ChevronIcon v-if="item.run.conversation_id" direction="right" class="scheduled-task-run__go" />
     </component>
 
-    <button
+    <LinkButton
       v-if="hasMore"
-      type="button"
       class="scheduled-task-runs__more"
+      tone="muted"
       :disabled="loadingMore"
       @click="loadMore"
-    >{{ scheduledTaskMessage('scheduledTasks.runs.loadMore') }}</button>
+    >{{ scheduledTaskMessage('scheduledTasks.runs.loadMore') }}</LinkButton>
   </section>
 </template>
 
@@ -48,6 +48,7 @@ import { computed, ref, watch } from 'vue';
 import { formatStorageBytes, useHistoryTime } from '@app/localization';
 import type { CommandPermissionLevel } from '@app/schemas/commands';
 import type { ScheduledTask, ScheduledTaskRun } from '@app/schemas/scheduled-tasks';
+import { LinkButton } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { useSettingsLocalization } from '@/domains/settings/public';
 import { scheduledTasksClient } from '../adapters/scheduledTasksClient';

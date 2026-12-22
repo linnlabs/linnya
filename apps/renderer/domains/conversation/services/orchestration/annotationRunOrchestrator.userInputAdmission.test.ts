@@ -1,3 +1,4 @@
+import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Conversation } from '../../types';
 
@@ -17,12 +18,6 @@ const harness = vi.hoisted(() => {
     invokeAssistant: vi.fn(),
     ensureMaterializedConversation: vi.fn(() => conversation),
     scheduleHistorySync: vi.fn(),
-    annotationExecutionState: {
-      setError: vi.fn(),
-      begin: vi.fn(),
-      settle: vi.fn(),
-      currentAbortController: null,
-    },
     assistantStore: {
       activeConversation: conversation,
       activeMessages: conversation.messages,
@@ -66,10 +61,6 @@ vi.mock('../../store/assistantStore', () => ({
   useAssistantStore: () => harness.assistantStore,
 }));
 
-vi.mock('../../features/annotation-run/store/annotationRunExecutionStore', () => ({
-  useAnnotationRunExecutionStore: () => harness.annotationExecutionState,
-}));
-
 vi.mock('@/app/navigation', () => ({
   useNavigationScope: () => ({
     currentProjectId: 'project-1',
@@ -107,12 +98,18 @@ vi.mock('../../features/conversation-title', () => ({
   useConversationTitleFeature: () => harness.conversationTitleFeature,
 }));
 
+import { createSSETransportEndEvent } from '@linnlabs/linnkit/contracts';
 import { useAnnotationRunOrchestrator } from './annotationRunOrchestrator';
+
+const transportEnd = createSSETransportEndEvent('end-1', 'conversation-annotation', 'turn-annotation', {
+  execution_id: 'execution-annotation', reason: 'complete',
+});
 
 describe('annotationRunOrchestrator user input admission', () => {
   beforeEach(() => {
     harness.conversation.messages.splice(0);
     vi.clearAllMocks();
+    setActivePinia(createPinia());
   });
 
   it('持久化 run 在 Host ack 前不创建消息，ack 后才提交标题与历史入口', async () => {
@@ -130,7 +127,7 @@ describe('annotationRunOrchestrator user input admission', () => {
         content: '润色当前段落',
         raw_content: '润色当前段落',
       });
-      await callbacks.onTransportEnd?.();
+      await callbacks.onTransportOutcome?.({ kind: 'ended', event: transportEnd });
     });
 
     await useAnnotationRunOrchestrator().executeAnnotationRun({
@@ -154,7 +151,7 @@ describe('annotationRunOrchestrator user input admission', () => {
       expect(params.options?.persist).toBe(false);
       expect(params.options?.messageId).toBeUndefined();
       expect(params.eventDispatcher).toBeUndefined();
-      await callbacks.onTransportEnd?.();
+      await callbacks.onTransportOutcome?.({ kind: 'ended', event: transportEnd });
     });
 
     await useAnnotationRunOrchestrator().executeAnnotationRun({

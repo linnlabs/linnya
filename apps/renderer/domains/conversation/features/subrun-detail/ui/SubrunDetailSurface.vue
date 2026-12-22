@@ -105,6 +105,7 @@ const detailCanvasResetKey = computed(() => (
 ));
 const { visualRows } = useAppendOnlyConversationVisualRows({
   messages: detailMessages,
+  conversationId: props.scope.conversationId,
   resetKey: detailCanvasResetKey,
   widthPx: detailCanvasWidthPx,
   estimationRegistry: cloneEstimationRegistry(),

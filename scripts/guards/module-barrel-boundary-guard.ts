@@ -26,6 +26,9 @@ const RUNTIME_QUERY_CONSUMERS = [
 // 经过依赖图与 owner 复核的窄读取：不能因读取状态/合同带入 UI 或持久化装配。
 const NARROW_READS: Readonly<Record<string, readonly string[]>> = {
   'apps/renderer/domains/conversation/shared/execution-presentation/composables/useExecutionActivity.ts': ['apps/renderer/domains/conversation/features/interactive-run'],
+  'apps/renderer/domains/conversation/store/assistantStore.ts': ['apps/renderer/domains/conversation/features/interactive-run'],
+  'apps/renderer/domains/conversation/store/selectors.ts': ['apps/renderer/domains/conversation/features/interactive-run'],
+  'apps/renderer/domains/conversation/services/errorNormalizer.ts': ['apps/renderer/domains/conversation/features/image-attachments'],
   'apps/renderer/domains/conversation/services/orchestration/reconcileTerminalConversationView.ts': ['apps/renderer/domains/conversation/features/subrun-trace'],
   'apps/renderer/domains/conversation/services/orchestration/refreshDetachedConversationView.ts': ['apps/renderer/domains/conversation/features/subrun-trace'],
   'apps/renderer/domains/conversation/features/subrun-card/ui/SubrunProgressCard.vue': ['apps/renderer/domains/conversation/features/subrun-detail'],

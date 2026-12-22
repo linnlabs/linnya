@@ -12,6 +12,7 @@ export function prepareGeneration(
   // 沿用的主模型档位可能超出目标模型能力。一次性调用不经过 LlmNode，在这里复用同一裁剪规则。
   const effort = resolveEffectiveEffort(request.reasoningEffort, reasoning);
   const generation: TextGenerationRequest = {
+    purpose: request.purpose,
     modelId: request.modelId,
     ...(effort === null ? {} : { reasoningEffort: effort === 'off' ? 'none' : effort }),
     messages: [

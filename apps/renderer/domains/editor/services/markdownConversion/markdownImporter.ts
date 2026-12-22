@@ -52,15 +52,18 @@ export async function importMarkdownToDocJson(params: {
   citationHydration?: Readonly<Record<string, CitationHydrationData>>
   /** 为每个 CitationNode 出现位置生成独立实例 ID。 */
   generateCitationId?: () => string
+  /** 严格转换之前改写解析结果；用户无从改正正文的入口（按内容复制）用它换掉收不进来的内容。 */
+  projectBlockEvents?: (events: readonly BlockEventLike[]) => BlockEventLike[]
 }): Promise<MarkdownImportResult> {
-  const { markdown, schema, citationHydration, generateCitationId } = params
+  const { markdown, schema, citationHydration, generateCitationId, projectBlockEvents } = params
 
   if (!markdown || !markdown.trim()) {
     return { docJson: null, blockEvents: [] }
   }
 
   // 阶段 1：WASM StreamingParser → BlockEvent[]（类型由 markdownService.d.ts 声明）
-  const blockEvents = await parseMarkdownToBlockEvents(markdown)
+  const parsedEvents = await parseMarkdownToBlockEvents(markdown)
+  const blockEvents = projectBlockEvents ? projectBlockEvents(parsedEvents) : parsedEvents
 
   if (blockEvents.length === 0) {
     console.warn('[markdownImporter] WASM 解析结果为空，无法生成 doc JSON')

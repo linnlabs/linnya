@@ -1,11 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-const DEFAULT_HOST_ARTIFACTS = [
-  'dist/main/main.cjs',
-  'dist/main/app-server-backend.cjs',
-];
+import { readBackendArtifacts } from './functions/readBackendArtifacts.mjs';
 
 const FORBIDDEN_HOST_ARTIFACT_FRAGMENTS = [
   'packages/plugins/sheet/src',
@@ -24,13 +20,17 @@ export function analyzePublicHostArtifact(relativePath, content) {
 }
 
 export function runPublicArtifactPrivatePluginBoundaryGuard(repoRoot = process.cwd()) {
-  return DEFAULT_HOST_ARTIFACTS.flatMap(relativePath => {
-    const absolutePath = path.join(repoRoot, relativePath);
-    if (!fs.existsSync(absolutePath)) {
+  const main = 'dist/main/main.cjs';
+  for (const relativePath of [main, 'dist/main/app-server-backend.cjs']) {
+    if (!fs.existsSync(path.join(repoRoot, relativePath))) {
       throw new Error(`公开 Host 产物边界门禁缺少构建产物: ${relativePath}`);
     }
-    return analyzePublicHostArtifact(relativePath, fs.readFileSync(absolutePath, 'utf8'));
-  });
+  }
+  return [
+    ...analyzePublicHostArtifact(main, fs.readFileSync(path.join(repoRoot, main), 'utf8')),
+    ...readBackendArtifacts(repoRoot).flatMap(({ name, content }) =>
+      analyzePublicHostArtifact(`dist/main/${name}`, content)),
+  ];
 }
 
 function main() {

@@ -215,6 +215,7 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
     // 独立页没有对话，把目标留在地址栏，方便核对点的是哪个对话。
     async openConversation(conversationId) {
       location.hash = new URLSearchParams({ conversationId }).toString();
+      return true;
     },
     async readNotes(_containerId, rowId) {
       return [...ensureSeedNotes(rowId)];

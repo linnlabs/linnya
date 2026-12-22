@@ -80,17 +80,19 @@
     </SettingsSection>
 
     <template v-else>
-      <button
-        type="button"
+      <LinkButton
         class="model-registration-back-button"
+        tone="secondary"
         @click="returnToQuickStart"
       >
-        <ChevronIcon
-          direction="left"
-          class="model-registration-back-icon"
-        />
+        <template #icon>
+          <ChevronIcon
+            direction="left"
+            class="model-registration-back-icon"
+          />
+        </template>
         {{ settingsMessage('settings.addModel.quick.back') }}
-      </button>
+      </LinkButton>
 
       <SettingsSection :title="settingsMessage('settings.addModel.provider.title')">
         <SettingsRow
@@ -155,7 +157,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import type { CustomCapabilityModelKind } from '@app/schemas/custom-api-onboarding';
 import type { CustomSelectClassNames, CustomSelectOption } from '@linnya/renderer-ui';
-import { CustomSelect } from '@linnya/renderer-ui';
+import { CustomSelect, LinkButton } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { useModelPickerReadModel } from '../features/model-picker';
 import {

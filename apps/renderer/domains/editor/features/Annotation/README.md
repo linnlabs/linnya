@@ -10,7 +10,7 @@
 - CommonMark 不保留空段落；带批注的空 `baseBlock` 会先序列化为不可见的 `linnya-annotation-anchor:v1 empty-block` HTML comment，再输出与其他块完全相同的 Annotation comment。导入时锚点恢复空 rootBlock，批注仍归属该块。
 - Markdown 导出把每条批注写成相邻的 `<!-- linnya-annotation:v1 ... -->`；普通 `<!-- comment -->` 导入时由 admission 边界补齐身份。
 - 所有持久化新建都调用 `createMarkdownAnnotation()`，统一生成 `confirmed` 初态；用户确认只是把本地 `creating` draft 提交为正式批注，不是 Revision pending。
-- Review 工具和 `edit_file` / `write_file` 最终都进入 Markdown Annotation 的统一 mutation 用例。普通 comment 创建批注；保持稳定 ID 修改 canonical comment 会编辑批注；删除 canonical comment 会删除批注；同次正文变化仍单独进入 Revision。
+- Review 工具和 `edit_file` / `write_file` 最终都进入 Markdown Annotation 的统一 mutation 用例。普通 comment 创建批注；保持稳定 ID 修改 canonical comment 会编辑批注；段落保留而删除 canonical comment 会删除批注。这两项不适用于用户写的批注（`meta.source` 为 `manual`）：文件写入只能给它追加回复、切换状态，内容和去留由用户在编辑器里决定。整段被删除时批注留在原段落上随删除提议一起等待用户决定；同次正文变化仍单独进入 Revision。
 - 后端写入的批注由[文档会话](../document-session/README.md)同步，本模块提供判断与追加函数。远端只多了批注时原地追加：事务标记为 `internal`，不触发自动保存，也不进入撤销历史，编辑中的批注草稿保留；所在段落已被删除时放弃该段批注。其他变更随正文快照一起安装。
 - 禁止恢复 annotations 表、Annotation CRUD IPC 或另存一份 sidecar 数组，否则正文版本与批注会再次产生双真相。
 - 复制粘贴：复制给外部应用的文字不带批注；Linnya 内部粘贴原样带上，`remapPastedAnnotations` 给每条批注和回复换新编号，避免同一编号同时出现在两个块上。规则见 `features/external-markdown/README.md`。

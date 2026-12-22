@@ -1,19 +1,22 @@
 import { createRevisionPendingPerfSession } from '../observability/revisionPendingPerf';
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import type { Transaction } from '@tiptap/pm/state';
 import { getRevisionState } from '../store/revisionState';
 import type { CanonicalPendingSession, RevisionStore, PendingProjectionResult, RevisionCommit } from '../definitions/revision';
 import { hasEditedInsertion, mergeEditedAcceptances, readRevisionBaseline, stripRevisionRoot } from '../functions/revisionProjectionBaseline';
 import { hasTableRevisionStructureChanges, isInsideStructuralTableCell } from '../functions/tableRevisionStructure';
 import { batchPendingDispatches } from './batchPendingProjection';
 import { serializeEditorMutation } from '../../../shared/orchestration/serializeEditorMutation';
-import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
+import { DocumentRebaseConflictError } from '../../../functions/rebaseEditorDocument';
 import { applyPendingRevisionsToEditor } from '../utils/pending/applyPendingRevisions';
 import { mapWorkspacePendingToProjection } from '../functions/projectPendingSnapshot';
 import { findRootBlockPosById } from '../utils/pending/pendingRevisionHelpers';
 import { getFlag } from '../../../ui/services/editorFeatureFlags';
 import { markdownSerializer } from '../../../services/markdownConversion';
-import { markCitationDerivationTransaction, markPendingRevisionProjectionTransaction } from '../../../core/transactions/editorTransactionMeta';
+import { alignEditorDocument } from '../../../functions/alignEditorDocument';
+import { keepCurrentProjections } from '../functions/keepCurrentProjections';
+import { markCitationDerivationTransaction, markPendingRevisionProjectionTransaction, markRemoteDocumentTransaction } from '../../../core/transactions/editorTransactionMeta';
 import { restorePendingPresentation } from '../functions/restorePendingPresentation';
 import { pendingListMayAffectCitationDerivation } from '../store/workspacePendingCitation';
 import { assertPendingDecisionPreview } from '../functions/assertPendingDecisionPreview';
@@ -27,9 +30,14 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
     throw new Error('当前编辑器尚未绑定文档会话');
   };
   const readBaseline = (document = editor.state.doc) => readRevisionBaseline(document, state.projections, state.projectionOnlyRoots);
-  const assertInsertionsUnedited: RevisionStore['assertInsertionsUnedited'] = decision => {
-    if (!hasEditedInsertion(editor.state.doc, state.projections, decision)) return;
-    throw new Error(resolveCurrentEditorMessage('editor.revision.conflict.editedInsertion'));
+  const keepShown = (document: ProseMirrorNode, pending: Parameters<RevisionStore['updateDocument']>[1]) => (
+    keepCurrentProjections({ document, pending, current: editor.state.doc, currentBaseline: readBaseline(),
+      sessions: state.canonicalPendingSessions.value, projections: state.projections })
+  );
+  const assertInsertionsUnedited: RevisionStore['assertInsertionsUnedited'] = (document, pending) => {
+    if (!hasEditedInsertion(editor.state.doc, state.projections, keepShown(document, pending).keptBlockIds)) return;
+    throw new DocumentRebaseConflictError('提议的新增文字里有本地编辑，无法换上更新后的建议。',
+      'workspace.fileManager.markdown.editedInsertionConflict');
   };
   const rootAt = (blockId: string) => {
     const position = findRootBlockPosById(editor, blockId);
@@ -66,12 +74,23 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
       const presentation = editor.state.tr;
       restorePendingPresentation(presentation, before);
       if (presentation.docChanged) editor.view.dispatch(markPendingRevisionProjectionTransaction(presentation));
+      // 只作对照的旧表插在它所属的表格前面。
+      const historyRootIds = new Map<unknown, string>();
+      let historyRootId: string | undefined;
       editor.state.doc.forEach(node => {
-        if (typeof node.attrs.id === 'string' && !beforeIds.has(node.attrs.id)) state.projectionOnlyRoots.set(node.attrs.id, node);
+        const id: unknown = node.attrs.id;
+        if (typeof id === 'string' && !beforeIds.has(id)) {
+          state.projectionOnlyRoots.set(id, node);
+          historyRootId = id;
+          return;
+        }
+        if (historyRootId) historyRootIds.set(id, historyRootId);
+        historyRootId = undefined;
       });
       for (const dto of dtos) {
         const baseline = before.get(dto.blockId), projected = rootAt(dto.blockId);
-        if (baseline && projected) state.recordProjection(dto.blockId, baseline, projected, failedIds.has(`${dto.id}-${dto.revision}`));
+        if (baseline && projected) state.recordProjection(dto.blockId, baseline, projected, failedIds.has(`${dto.id}-${dto.revision}`),
+          historyRootIds.get(dto.blockId));
         else state.markProjectionFailed(dto.blockId);
       }
     }, { onFlush: ms => { flushMs = ms; } });
@@ -92,8 +111,25 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
   async function installPendingSnapshot(pending: Parameters<RevisionStore['installPendingSnapshot']>[0]): Promise<void> {
     epoch++;
     state.replacePending(pending);
-    if (getFlag('deferPendingProjectionForLargeDocuments') && (editor.state.doc.childCount >= 1500 || pending.length >= 100)) return;
-    await project(pending.map(dto => dto.blockId));
+    await projectPendingSnapshot();
+  }
+
+  async function projectPendingSnapshot(): Promise<void> {
+    if (getFlag('deferPendingProjectionForLargeDocuments')
+      && (editor.state.doc.childCount >= 1500 || state.pendingDTOs.size >= 100)) return;
+    await project([...state.pendingDTOs.keys()]);
+  }
+
+  /** 先算好事务再动账本：算差失败时，屏幕、账本和快照都还是原来那份。 */
+  function updateDocument(document: ProseMirrorNode, pending: Parameters<RevisionStore['updateDocument']>[1],
+    prepare: (transaction: Transaction) => void): void {
+    const shown = keepShown(document, pending);
+    const transaction = alignEditorDocument(editor.state.tr, shown.document);
+    prepare(transaction);
+    epoch++;
+    state.replacePending(pending, shown.keptBlockIds);
+    // 表格结构插件按账本画行列底色，账本换了就要重建。
+    editor.view.dispatch(markRemoteDocumentTransaction(transaction.setMeta(TABLE_REVISION_STRUCTURE_REFRESH_META, true)));
   }
 
   async function projectPendingRevisionsForBlocks(blockIds: string[]): Promise<PendingProjectionResult> {
@@ -156,6 +192,8 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
     pendingProjectionDeferred: state.pendingProjectionDeferred,
     bindCommit: next => { commit = next; },
     installPendingSnapshot,
+    updateDocument,
+    projectPendingSnapshot,
     readBaseline,
     assertInsertionsUnedited,
     readProjectionBaseline: blockId => state.projections.get(blockId)?.baseline ?? null,

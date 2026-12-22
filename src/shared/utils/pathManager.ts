@@ -62,6 +62,7 @@ import path from 'path';
 import fs from 'fs';
 import { ConfigurationError } from '../errors';
 import {
+  WORKSPACE_DATA_DIRECTORY_NAME,
   createRuntimePathRoots,
   readInstalledRuntimePathRoots,
   resolveDevelopmentInstancePaths,
@@ -336,7 +337,7 @@ export function getPluginDataPath(pluginId: string): string {
  * @returns 工作区数据目录的绝对路径
  */
 export function getWorkspaceDataPath(options?: DirectoryPathOptions): string {
-  return getAndCreateWorkspaceSubDirectory('workspace', options);
+  return getAndCreateWorkspaceSubDirectory(WORKSPACE_DATA_DIRECTORY_NAME, options);
 }
 
 /**

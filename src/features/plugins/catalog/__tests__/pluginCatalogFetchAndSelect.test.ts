@@ -5,9 +5,11 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { PluginOperationError } from '../../install/definitions/pluginOperationError';
+import { resolvePluginCatalogUrl } from '../functions/resolvePluginCatalogUrl';
 import { selectCatalogPluginRelease } from '../functions/selectCatalogPluginRelease';
 import { verifyPluginCatalog } from '../functions/verifyPluginCatalog';
 import { createPluginCatalogStateStore, PLUGIN_CATALOG_STATE_FILE_NAME } from '../infrastructure/pluginCatalogStateStore';
+import { createCatalogPluginReleaseSource } from '../orchestration/createCatalogPluginReleaseSource';
 import { fetchVerifiedPluginCatalog, MAX_PLUGIN_CATALOG_BYTES } from '../orchestration/fetchVerifiedPluginCatalog';
 import { catalogPayload, catalogPlugin, catalogRuntime, createTestCatalogPublisher } from './catalogTestSupport';
 
@@ -98,6 +100,43 @@ describe('从已验签 catalog 选择可安装版本', () => {
     expect(selectCatalogPluginRelease({ catalog: verified(catalogPayload({ plugins: [catalogPlugin({ minApp: '9.0.0' })] })), ...host }))
       .toMatchObject({ status: 'incompatible', latestVersion: '0.2.0' });
     expect(selectCatalogPluginRelease({ catalog: verified(catalogPayload({ plugins: [] })), ...host })).toEqual({ status: 'not-listed' });
+  });
+});
+
+describe('正式渠道的签名目录选择', () => {
+  it('向固定的官方 stable 目录地址请求，并用本地签名夹具选出兼容版本', async () => {
+    const root = tempRoot();
+    const requests: string[] = [];
+    const catalogText = publisher.sign(catalogPayload({
+      plugins: [
+        catalogPlugin({ version: '0.2.0' }),
+        catalogPlugin({ version: '0.3.0', minApp: '9.0.0' }),
+      ],
+    }));
+    const releaseSource = createCatalogPluginReleaseSource({
+      catalogUrl: resolvePluginCatalogUrl('stable'),
+      channel: 'stable',
+      trustedKeys: publisher.trustedKeys,
+      stateStore: createPluginCatalogStateStore({ userPluginRoot: root }),
+      platform: 'darwin',
+      architecture: 'arm64',
+      now: () => NOW,
+    });
+    const release = await releaseSource.resolve({
+      pluginId: 'knowledge',
+      appVersion: '0.3.0',
+      rendererUiVersion: '3.6.0',
+      fetch: async input => {
+        requests.push(input instanceof Request ? input.url : String(input));
+        return new Response(catalogText);
+      },
+    });
+    expect(requests).toEqual(['https://download.linnya.com/plugins/catalog/stable.json']);
+    expect(release).toMatchObject({
+      version: '0.2.0',
+      url: 'https://download.linnya.com/plugins/artifacts/knowledge/0.2.0/knowledge-0.2.0.zip',
+      provenance: { keyId: publisher.keyId },
+    });
   });
 });
 

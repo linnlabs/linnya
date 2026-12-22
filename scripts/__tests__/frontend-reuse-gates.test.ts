@@ -302,7 +302,7 @@ describe('frontend shared-component reuse gates', () => {
     const realFilesToPass = [
       'apps/renderer/domains/conversation/ui/message/components/citation/ConversationCitationPopover.vue',
       'apps/renderer/domains/editor/features/document-references/ui/positionDocumentReferencePreview.ts',
-      'apps/renderer/domains/editor/shared/suggestion-popup/ui/SuggestionPopup.vue',
+      'apps/renderer/shared/suggestion-popup/ui/SuggestionPopup.vue',
       'apps/renderer/domains/editor/features/document-references/ui/DocumentReferenceSuggestionMenu.vue',
       'packages/renderer-ui/src/features/anchored-position/composables/useAnchoredPosition.ts',
     ];
@@ -446,7 +446,6 @@ describe('frontend shared-component reuse gates', () => {
     ) as Readonly<Record<string, Readonly<Record<string, { readonly count: number }>>>>;
     // 每处存量的上限：只减不增。存量换用共享组件后条目被 prune，这里的对应行随之删除。
     const frozen = new Map<string, number>([
-      ['apps/renderer/domains/conversation/features/reference-mention/extension/ConversationReferenceSuggestionExtension.ts linnya-reuse/no-tippy-import', 2],
       // “收起命令条”按钮：向下箭头表示收到底部，不是下拉；规则分不出来，单独留着。
       ['apps/renderer/domains/editor/ui/EditorCommandBar.vue linnya-reuse/no-toolbar-menu-chevron', 1],
     ]);

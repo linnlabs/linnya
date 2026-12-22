@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import type { MarkdownAnnotationMeta, MarkdownImageAttrs, MarkdownRevisionSettings, MarkdownRevisionSnapshot } from '@app/schemas';
+import type { MarkdownImageAttrs, MarkdownRevisionSettings, MarkdownRevisionSnapshot } from '@app/schemas';
 import { generateEditorBlockId } from '../../../../../shared/utils/idUtils';
 import { generateRefId } from '../../../../../shared/utils/refIdGenerator';
 import {
@@ -10,7 +10,9 @@ import { buildMarkdownCitationReadProjection } from '../../document-read';
 import { planMarkdownBlocks, type MarkdownDocJson } from '../../normalization';
 import { countMarkdownTextCharacters, serializeMarkdownBlocks, type FlattenedMarkdownBlock } from '../../../shared';
 import { normalizeMarkdownCitationTokenSpelling } from '../../../../citation';
+import { identifyBlocksByAnnotation } from '../functions/alignMarkdownBlocks';
 import { planMarkdownBlockWrites } from '../functions/planMarkdownBlockWrites';
+import { collectPendingDeletionBlockIds, collectWithdrawnBlockIds } from '../functions/collectPendingDeletionBlockIds';
 import { planMarkdownImageWrites } from '../functions/planMarkdownImageWrites';
 import { alignMarkdownAnnotationComments } from '../functions/alignMarkdownAnnotationComments';
 import { planMarkdownRevisionBatch } from '../functions/planMarkdownRevisionBatch';
@@ -21,6 +23,7 @@ import { MarkdownFileWriteConflictError } from '../definitions/markdownDocumentW
 import {
   prepareMarkdownAnnotationChanges,
   planMarkdownFileAnnotationChanges,
+  type MarkdownAnnotationWriter,
 } from '../../annotations';
 
 import type { MarkdownDocumentWriteStore, MarkdownFileWriteResult } from '../definitions/markdownDocumentWrite';
@@ -47,10 +50,7 @@ export async function writeMarkdownDocumentFromText(params: {
   readonly pendingMetaByTargetIndex?: ReadonlyMap<number, PendingRevisionMetadata>;
   readonly pendingMetaByMarkdown?: ReadonlyMap<string, PendingRevisionMetadata>;
   readonly imageSources?: ReadonlyMap<string, MarkdownImageAttrs>;
-  readonly annotationAdmission: {
-    readonly author: string;
-    readonly meta: MarkdownAnnotationMeta;
-  };
+  readonly annotationAdmission: MarkdownAnnotationWriter;
   readonly touchDocumentUpdatedAt: (documentId: string, updatedAt: number) => void;
   readonly checkSnapshot?: (snapshot: MarkdownRevisionSnapshot) => void;
   /** Host 的结果凭据必须与正文/pending 同事务；失败整体回滚，不传入任何运行时身份。 */
@@ -95,16 +95,18 @@ export async function writeMarkdownDocumentFromText(params: {
     pending.target_block_id, pending.operation ?? resolvePendingOperation(pending, parsePendingMetadata(pending.meta_json)),
   ]));
   const currentByBlock = new Map(currentBlocks.map(block => [block.blockId, block]));
+  const candidates = baseline.baseBlocks.map(block => ({
+    block,
+    current: currentByBlock.get(block.blockId) ?? block,
+    pendingOperation: pendingOperations.get(block.blockId),
+  }));
   const steps = planMarkdownBlockWrites({
-    candidates: baseline.baseBlocks.map(block => ({
-      block,
-      current: currentByBlock.get(block.blockId) ?? block,
-      pendingOperation: pendingOperations.get(block.blockId),
-    })),
+    candidates,
     markdown: targetBlocks,
     comparison: targetComparisonBlocks,
     listSeparators: planned.listSeparators,
     listLevels: planned.listLevels,
+    identified: identifyBlocksByAnnotation(baseline.baseBlocks, planned.annotationComments),
   });
 
   const imageWrites = planMarkdownImageWrites({
@@ -132,16 +134,29 @@ export async function writeMarkdownDocumentFromText(params: {
       meta: metadataForTarget(index),
     }),
   });
+  const deletedBlocks = steps.flatMap(step => step.kind === 'delete' ? [step.candidate.block] : []);
+  const withdrawnBlockIds = collectWithdrawnBlockIds(steps);
   // 直接写入时新增块也有正式身份，可以同时接纳该块的批注。待审模式仍按原基线定位。
-  const annotationChanges = planMarkdownFileAnnotationChanges({
+  const annotationChanges = planMarkdownFileAnnotationChanges(autoAccept ? {
     currentDocument: content,
-    // 被删除的块排在目标末尾，没有目标批注，已有批注随块删除并计入回执。
-    currentBlocks: autoAccept ? [...batch.targets, ...batch.edits.filter(edit => edit.operation === 'delete')] : baseline.baseBlocks,
-    annotationComments: autoAccept ? planned.annotationComments
-      : alignMarkdownAnnotationComments(steps, baseline.baseBlocks, planned.annotationComments),
+    // 被删除的块排在目标末尾，没有目标批注。它们当场移除，没有可拒绝的提议，已有批注随块删除并计入回执。
+    currentBlocks: [...batch.targets, ...deletedBlocks],
+    annotationComments: planned.annotationComments,
+    withdrawnBlockIds: new Set(deletedBlocks.map(block => block.blockId)),
+    // 写入前已待删、这次又写回的块仍要保护：Agent 读到的当前稿里没有它的批注。
+    pendingDeletionBlockIds: collectPendingDeletionBlockIds(candidates, []),
+  } : {
+    currentDocument: content,
+    currentBlocks: baseline.baseBlocks,
+    annotationComments: alignMarkdownAnnotationComments(steps, baseline.baseBlocks, planned.annotationComments),
+    withdrawnBlockIds,
+    pendingDeletionBlockIds: collectPendingDeletionBlockIds(candidates, steps),
   });
   const annotationMutation = prepareMarkdownAnnotationChanges(batch.document, {
-    ...annotationChanges, ...params.annotationAdmission,
+    ...annotationChanges,
+    // 撤掉的占位块已不在这份正文里，批注随它一起消失，只计入回执。
+    deletions: annotationChanges.deletions.filter(item => !withdrawnBlockIds.has(item.blockId)),
+    ...params.annotationAdmission,
   });
   const prepared = await prepareMarkdownRevisionBatch({
     store: params.documentStore, document: annotationMutation.document, pendings, batch, autoAccept,
@@ -194,7 +209,8 @@ export async function writeMarkdownDocumentFromText(params: {
       textMetrics: countMarkdownTextCharacters(committedProjection.viewBlocks),
       createdAnnotationIds: annotationMutation.created.map(item => item.annotation.id),
       updatedAnnotationIds: annotationMutation.updated.map(item => item.annotation.id),
-      deletedAnnotationIds: annotationMutation.deleted.map(item => item.annotationId),
+      deletedAnnotationIds: annotationChanges.deletions.map(item => item.annotationId),
+      retainedUserAnnotations: annotationChanges.retainedUserAnnotations,
     };
     params.commitResult?.(result);
     return result;

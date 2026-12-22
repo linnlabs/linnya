@@ -24,6 +24,7 @@ import { useRevisionStore } from '../features/Revision/runtime';
 import { refreshMarkdownDocumentSession } from '../features/document-session';
 import { resolveBlockChromeHostSurfaceTargets } from '../ui/blockChromeHost/functions/resolveBlockChromeHostSurfaceTargets';
 import { resolveBlockChromeRenderPlans } from '../ui/blockChromeHost/functions/resolveBlockChromeRenderPlans';
+import { ensureWorkspaceLocalizationRegistered } from '@/domains/workspace/orchestration/ensureWorkspaceLocalizationRegistered';
 import { loadDocumentFromDatabase } from './editorService';
 
 const editors: Editor[] = [];
@@ -175,4 +176,50 @@ it('同文档的刷新和修订提交分别恢复，读取成功不代替用户�
   gateway.commit.mockResolvedValueOnce({ success: true, data: snapshot('现在已经修订完成', 2) });
   await useRevisionStore(editor).acceptAllRevisionsInDocument();
   expect(notificationStore.visible).toEqual([]);
+});
+
+it('刷新遇到新增块身份冲突时显示同一句冲突文案，保留本地内容且不出现内部编号', async () => {
+  ensureWorkspaceLocalizationRegistered();
+  setActivePinia(createPinia());
+  const editor = new Editor({ extensions: getAllExtensions({ layoutManagerInstance: ref(null), findReplaceStore: null }), content: documentOf('初始') });
+  editors.push(editor);
+  const fileStore = useFileStore();
+  const notificationStore = useNotificationStore();
+  gateway.read.mockResolvedValueOnce({ success: true, data: snapshot('原文', 1) });
+  await loadDocumentFromDatabase({ editor, stores: { fileStore, notificationStore, annotationStore: ref(null) }, documentId: 'conflict-doc', documentName: 'conflict.md' });
+  const localAdded = editor.schema.nodeFromJSON({
+    type: 'rootBlock',
+    attrs: { id: 'shared-conflict-block' },
+    content: [{ type: 'baseBlock', attrs: { id: 'local-added-content', blockType: 'base' }, content: [{ type: 'text', text: '本地新增' }] }],
+  });
+  editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, localAdded));
+  fileStore.setDirty(true);
+  gateway.read.mockResolvedValueOnce({
+    success: true,
+    data: {
+      content: {
+        type: 'doc',
+        content: [
+          documentOf('原文').content?.[0],
+          {
+            type: 'rootBlock',
+            attrs: { id: 'shared-conflict-block' },
+            content: [{ type: 'baseBlock', attrs: { id: 'remote-added-content', blockType: 'base' }, content: [{ type: 'text', text: '远端新增' }] }],
+          },
+        ],
+      },
+      versionNumber: 2,
+      pendingRevisions: [],
+    } satisfies MarkdownRevisionSnapshot,
+  });
+
+  await refreshMarkdownDocumentSession(editor, 'conflict-doc');
+
+  expect(editor.state.doc.textContent).toContain('本地新增');
+  expect(editor.state.doc.textContent).not.toContain('远端新增');
+  expect(fileStore.isDirty).toBe(true);
+  expect(notificationStore.visible.map(item => item.message)).toContain(
+    '本地编辑与远端修改重叠，已保留本地内容，请先处理冲突。',
+  );
+  expect(notificationStore.visible.some(item => item.message.includes('shared-conflict-block'))).toBe(false);
 });

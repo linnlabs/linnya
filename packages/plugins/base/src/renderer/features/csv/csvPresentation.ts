@@ -242,7 +242,7 @@ function formatRecordTitles(records: BaseCsvIssue['records'], text: CsvTextFn): 
 }
 
 function formatClaimant(claim: BaseCsvIssue['claim'], text: CsvTextFn): string {
-  const agent = claim?.agentLabel?.trim() || '';
+  const agent = claim?.agentLabel?.trim() || (claim?.external ? text('base.csv.claimantExternal') : '');
   const conversation = claim?.conversationTitle?.trim() || '';
   if (agent && !conversation) return agent;
   const agentBeside = agentLabelBesideConversation(agent, conversation);

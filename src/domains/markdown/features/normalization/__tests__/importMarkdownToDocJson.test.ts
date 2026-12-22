@@ -1,9 +1,39 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as editorIds from 'src/shared/utils/idUtils';
 
 import { importMarkdownToDocJson } from '../importMarkdownToDocJson';
 import type { WasmBlockEventLike } from '../types';
 
 describe('importMarkdownToDocJson', () => {
+  it('同次导入避免根、正文、表格与公式重号，保留末尾引用的图片身份', async () => {
+    const events: WasmBlockEventLike[] = [
+      { block_type: 'HeadingBlock', level: 2, raw_content_fallback: '原题' },
+      { block_type: 'HeadingBlock', level: 2, raw_content_fallback: '另一题' },
+      { block_type: 'TableBlock', attrs: {
+        rows: [{ cells: [{ content: [{ type: 'inlineLatex', attrs: { latexSource: 'x' } }] }] }],
+      } },
+      { block_type: 'ImageBlock', attrs: { src: 'linnya-image://block-picture', caption: '' } },
+    ];
+    const root = vi.spyOn(editorIds, 'generateEditorRootBlockId');
+    const child = vi.spyOn(editorIds, 'generateEditorBlockId');
+    try {
+      for (const id of ['a', 'a', 'b', 'c', 'd']) root.mockReturnValueOnce(`root-${id}`);
+      for (const id of ['a', 'a', 'picture', 'b', 'a', 'c', 'c', 'd', 'd', 'e']) {
+        child.mockReturnValueOnce(`block-${id}`);
+      }
+      const { docJson } = await importMarkdownToDocJson('含图片引用的表格', async () => events);
+      const blocks = docJson?.content ?? [];
+      expect(blocks.map(block => block.attrs?.id)).toEqual(['root-a', 'root-b', 'root-c', 'root-d']);
+      expect(blocks.map(block => block.content?.[0].attrs?.id)).toEqual(['block-a', 'block-b', 'block-e', 'block-picture']);
+      const cell = blocks[2].content?.[0].content?.[0].content?.[0].content?.[0];
+      expect(cell?.attrs?.id).toBe('block-d');
+      expect(cell?.content?.[0].attrs?.id).toBe('block-c');
+    } finally {
+      root.mockRestore();
+      child.mockRestore();
+    }
+  });
+
   it('binds canonical and plain HTML comments to the preceding root block', async () => {
     const canonical = {
       id: 'annotation-existing',

@@ -11,7 +11,7 @@
 - 工具只负责以稳定 `[#ref]` 确定性解析目标 blockId；实体创建、`confirmed` 初态与单版本提交统一委托给 annotations feature 的 `createMarkdownAnnotations()` 用例；
 - 工具结果只报告逐项创建事实，不向 Workspace 工具层泄漏 Markdown repository。
 
-Workspace `edit_file` / `write_file` 与本工具共用批注准备逻辑。普通 HTML comment 创建批注，稳定 ID 的 canonical envelope 内容变化会编辑批注，envelope 消失会删除批注。批注直接进入正文版本。只有文件工具的 Markdown 正文写入受[改动修订设置](../README.md#pending-与-editor-提交)控制，本目录的批注与表格工具都不触发自动接受。
+Workspace `edit_file` / `write_file` 与本工具共用批注准备逻辑：普通 `<!-- comment -->` 创建批注；稳定 ID 的 canonical envelope 内容变化会编辑批注；段落保留而 envelope 消失会删除批注。编辑与删除只对 `agent`、`review` 来源生效，用户写的批注原样保留，只能追加回复和切换状态。批注直接进入正文版本。整段被删除时批注随段落等待确认，见 [Pending 与 Editor 提交](../README.md#pending-与-editor-提交)。只有文件工具的 Markdown 正文写入受[改动修订设置](../README.md#pending-与-editor-提交)控制，本目录的批注与表格工具都不触发自动接受。
 
 ### `write_to_table`
 

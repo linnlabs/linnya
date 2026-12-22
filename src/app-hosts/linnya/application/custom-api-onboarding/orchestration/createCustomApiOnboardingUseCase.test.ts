@@ -65,6 +65,7 @@ describe('createCustomApiOnboardingUseCase', () => {
     const ids = ['model-local-1', 'endpoint-local-1'];
     const setModelVisibilities = vi.fn();
     const useCase = createCustomApiOnboardingUseCase({
+      readDb: () => { throw new Error('本组不做连接测试'); },
       providerMembership: noProviderMembership,
       modelDiscovery: { discover: vi.fn() },
       modelCatalog: catalog,
@@ -124,6 +125,7 @@ describe('createCustomApiOnboardingUseCase', () => {
       },
     ];
     const useCase = createCustomApiOnboardingUseCase({
+      readDb: () => { throw new Error('本组不做连接测试'); },
       providerMembership: noProviderMembership,
       modelDiscovery: { discover: vi.fn() },
       modelCatalog: catalog,
@@ -151,6 +153,7 @@ describe('createCustomApiOnboardingUseCase', () => {
   it('OpenAI-compatible 模型可声明图片语义能力，但 route 只开放用户图片', async () => {
     const catalog = modelCatalog();
     const useCase = createCustomApiOnboardingUseCase({
+      readDb: () => { throw new Error('本组不做连接测试'); },
       providerMembership: noProviderMembership,
       modelDiscovery: { discover: vi.fn() },
       modelCatalog: catalog,
@@ -183,6 +186,7 @@ describe('createCustomApiOnboardingUseCase', () => {
     const catalog = modelCatalog();
     const ids = ['batch-model-1', 'batch-endpoint', 'batch-model-2'];
     const useCase = createCustomApiOnboardingUseCase({
+      readDb: () => { throw new Error('本组不做连接测试'); },
       providerMembership: noProviderMembership,
       modelDiscovery: { discover: vi.fn() },
       modelCatalog: catalog,
@@ -244,6 +248,7 @@ describe('createCustomApiOnboardingUseCase', () => {
     const models: ModelConfig[] = [];
     let nextId = 0;
     const useCase = createCustomApiOnboardingUseCase({
+      readDb: () => { throw new Error('本组不做连接测试'); },
       providerMembership: noProviderMembership,
       modelDiscovery: { discover: vi.fn() },
       modelCatalog: {
@@ -337,6 +342,7 @@ describe('createCustomApiOnboardingUseCase', () => {
       catalog.registerCustomApiModels.mockRejectedValueOnce(new Error('模型目录无法写入'));
     }
     const useCase = createCustomApiOnboardingUseCase({
+      readDb: () => { throw new Error('本组不做连接测试'); },
       providerMembership: noProviderMembership,
       modelDiscovery: { discover: vi.fn() },
       modelCatalog: catalog,

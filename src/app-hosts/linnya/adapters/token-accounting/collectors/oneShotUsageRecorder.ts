@@ -1,12 +1,12 @@
 import type Database from 'better-sqlite3';
-import type { OneShotAttempt } from '../definitions/oneShotAttempt';
+import type { OneShotUsageRecorder } from '../definitions/oneShotAttempt';
 import { computeActualCostUsd } from '../functions/computeActualCostUsd';
 import { defaultResolveTokenAccounting } from './resolveTokenAccounting';
 
 export function createOneShotUsageRecorder(
   db: Database.Database,
   resolve = defaultResolveTokenAccounting,
-): (attempt: OneShotAttempt) => void {
+): OneShotUsageRecorder {
   // 每次只做一次原子累加。全天都没有可计价请求时保持 NULL，部分缺价时只累计已知金额。
   const add = db.prepare(`INSERT INTO one_shot_usage (
     local_date, purpose, model_id, calls, successes, failures, cancellations,

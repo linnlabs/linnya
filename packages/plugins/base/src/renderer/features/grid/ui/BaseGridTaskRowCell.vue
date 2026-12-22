@@ -11,7 +11,7 @@ import type {
   BaseGridHumanTaskActionKind,
   BaseGridTaskRowState,
 } from '../definitions/taskTypes';
-import { agentLabelBesideConversation } from '../functions/taskAgentLabel';
+import { agentLabelBesideConversation, handlerAgentLabel } from '../functions/taskAgentLabel';
 import { formatTaskLastActivity } from '../orchestration/useGridTasks';
 
 const props = withDefaults(
@@ -44,11 +44,12 @@ const claimantText = computed(() => {
   // 只有一行宽度：进行中给“Agent · 对话标题”，交付后给“Agent 已交付”，时间放在右边。
   if (handler) {
     const conversation = handler.conversationTitle ?? tTask('base.grid.task.untitledConversation');
-    // 外部终端没有登记的 Agent 时只剩对话，交付后用“对话 已交付”。
+    const agentLabel = handlerAgentLabel(handler, props.translate);
+    // 早期交接没有执行者身份时只剩对话，交付后用“对话 已交付”。
     if (handler.kind === 'delivered') {
-      return tTask('base.grid.task.handlerDelivered', { agent: handler.agentLabel ?? conversation });
+      return tTask('base.grid.task.handlerDelivered', { agent: agentLabel ?? conversation });
     }
-    const agent = agentLabelBesideConversation(handler.agentLabel, handler.conversationTitle);
+    const agent = agentLabelBesideConversation(agentLabel, handler.conversationTitle);
     return agent
       ? tTask('base.grid.task.handlerInConversation', { agent, conversation })
       : conversation;

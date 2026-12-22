@@ -15,6 +15,16 @@ const LAZY_JIEBA_DICT_LOADER = [
   '',
 ].join('\n');
 
+/**
+ * Linnkit 加载时就引用 tiktoken/lite，首次计数再读取 Host 所用编码的 JSON 词表。
+ * 主入口的 WASM 内嵌全部词表，随包代码不加载它。Host 换用其他编码时要同步修改这里。
+ */
+const TIKTOKEN_RUNTIME_FILES = Object.freeze({
+  '.': ['package.json', 'README.md'],
+  lite: ['tiktoken.cjs', 'tiktoken_bg.cjs', 'tiktoken_bg.wasm'],
+  encoders: ['cl100k_base.json'],
+});
+
 function measureTreeBytes(targetPath) {
   if (!fs.existsSync(targetPath)) return { bytes: 0, files: 0 };
   const stat = fs.lstatSync(targetPath);
@@ -93,25 +103,11 @@ function prunePackagedNodeModules({ projectDirectory, opusTargetPrebuildDirName 
     removedFiles += delta.files;
   };
 
-  // 1. tiktoken：主入口直接读取 tiktoken_bg.wasm（已内嵌全部编码），不访问 encoders/ 与 lite/。
+  // 1. tiktoken：只留 lite 入口与所用词表，移除主入口、其余编码、ESM 变体和类型声明。
   const tiktokenRoot = path.join(nodeModulesRoot, 'tiktoken');
-  assertNonEmptyFile(tiktokenRoot, 'package.json', 'tiktoken');
-  for (const rel of ['encoders', 'lite']) {
-    accumulate(removeRelativePath(tiktokenRoot, rel));
-  }
-  accumulate(pruneFilesMatching(tiktokenRoot, name => name.endsWith('.d.ts')));
-  for (const required of [
-    'package.json',
-    'README.md',
-    'tiktoken.cjs',
-    'tiktoken.js',
-    'tiktoken_bg.cjs',
-    'tiktoken_bg.js',
-    'tiktoken_bg.wasm',
-    'model_to_encoding.json',
-    'registry.json',
-  ]) {
-    assertNonEmptyFile(tiktokenRoot, required, 'tiktoken');
+  for (const [directory, runtimeFiles] of Object.entries(TIKTOKEN_RUNTIME_FILES)) {
+    accumulate(pruneFilesMatching(path.join(tiktokenRoot, directory), name => !runtimeFiles.includes(name)));
+    for (const name of runtimeFiles) assertNonEmptyFile(tiktokenRoot, path.join(directory, name), 'tiktoken');
   }
 
   // 2. better-sqlite3：运行时只需 lib/ 与已收窄的 prebuilds/，移除 sqlite3.c 等编译源码。

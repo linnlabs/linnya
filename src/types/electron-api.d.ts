@@ -98,6 +98,7 @@ declare global {
     linnyaMedia: {
       buildImageUrl: (filePath: string) => string;
       buildGeneratedImageUrl: (imagePath: string) => string;
+      buildConversationImageUrl: (request: import('@app/schemas').ConversationFileImageRequest) => string;
       buildAudioUrl: (filePath: string) => string;
       getFileName: (filePath: string) => string;
     };

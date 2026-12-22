@@ -230,6 +230,7 @@ export function buildMarkdownCitationReadProjection(params: {
     viewBlocks: buildMarkdownPreviewBlocks({
       baseBlocks: citationAwareBaseBlocks,
       pendings: projectedPendings,
+      includeAnnotations: params.includeAnnotations,
     }),
   };
 }

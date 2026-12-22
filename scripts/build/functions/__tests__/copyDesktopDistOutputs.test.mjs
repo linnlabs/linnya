@@ -19,7 +19,7 @@ async function workspace() {
 
 /** 一次完整构建在 dist/ 里留下的 Desktop 产物。 */
 async function writeBuildOutputs(distDir) {
-  await fs.outputFile(path.join(distDir, 'main', 'main.jsc'), 'bytecode');
+  await fs.outputFile(path.join(distDir, 'main', 'main.cjs'), 'main');
   await fs.outputFile(path.join(distDir, 'main', 'app-server-backend.cjs'), 'backend');
   await fs.outputFile(path.join(distDir, 'renderer', 'index.html'), '<html></html>');
   await fs.outputFile(path.join(distDir, 'audio-processing.worker.cjs'), 'audio');
@@ -42,7 +42,7 @@ describe('打包只收 dist/ 里 Desktop 自己的构建产物', () => {
     expect((await fs.readdir(destinationDir)).sort()).toEqual(
       ['audio-processing.worker.cjs', 'main', 'plugin-runtime.worker.cjs', 'renderer', 'semantic-schema.worker.cjs'],
     );
-    expect(await fs.readFile(path.join(destinationDir, 'main', 'main.jsc'), 'utf8')).toBe('bytecode');
+    expect(await fs.readFile(path.join(destinationDir, 'main', 'main.cjs'), 'utf8')).toBe('main');
     expect(result.skipped).toEqual(['dev-plugin-catalog', 'ingestion.worker.cjs', 'runtime-components']);
     // 跳过了什么要说出来，打包的人能看到 dist/ 里还躺着什么。
     expect(logs).toEqual([expect.stringContaining('dev-plugin-catalog, ingestion.worker.cjs, runtime-components')]);

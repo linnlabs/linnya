@@ -99,7 +99,7 @@ describe('embedded Markdown surface', () => {
     cleanups.push(() => { editor.destroy(); element.remove(); });
     // 先把选区选中整个“第一段”，确保按坐标拖入不会误删选区文字。
     editor.commands.setTextSelection({ from: 1, to: 4 });
-    const posAtCoords = vi.spyOn(editor.view, 'posAtCoords').mockReturnValue({ pos: 9, inside: 5 });
+    const posAtCoords = vi.spyOn(editor.view, 'posAtCoords').mockReturnValue({ pos: 9, inside: 5, affinity: 0 });
     const release = vi.fn();
     const insertion = createEmbeddedMarkdownInsertion(editor, release, { clientX: 80, clientY: 60 });
     expect(posAtCoords).toHaveBeenCalledWith({ left: 80, top: 60 });

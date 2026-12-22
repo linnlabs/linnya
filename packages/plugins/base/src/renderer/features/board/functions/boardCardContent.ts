@@ -1,4 +1,4 @@
-import type { BaseWindowRow } from '@plugin/base/shared';
+import { isSystemColumn, type BaseWindowRow } from '@plugin/base/shared';
 import {
   resolveCellEditorRegistration,
   type BaseGridColumn,
@@ -28,7 +28,10 @@ export interface BoardCardFieldLayout {
   readonly tags: readonly BaseGridColumn[];
 }
 
-/** 卡片正文先逐行放普通字段，再把标签类字段合成一行；两组内部都保持视图里配置的顺序。 */
+/**
+ * 卡片正文先逐行放普通字段，再把标签类字段合成一行；两组内部都保持视图里配置的顺序。
+ * 修改人不进标签行：不写字段名的人名会被当成负责人。
+ */
 export function layoutBoardCardFields(
   columns: readonly BaseGridColumn[],
   editorRegistry: GridCellEditorRegistry
@@ -37,7 +40,7 @@ export function layoutBoardCardFields(
   const tags: BaseGridColumn[] = [];
   for (const column of columns) {
     const kind = resolveCellEditorRegistration(editorRegistry, column.type).displayKind ?? 'text';
-    if (TAG_KINDS.has(kind)) tags.push(column);
+    if (TAG_KINDS.has(kind) && !isSystemColumn(column.type)) tags.push(column);
     else lines.push({ column, showLabel: !SELF_EVIDENT_KINDS.has(kind) });
   }
   return { lines, tags };

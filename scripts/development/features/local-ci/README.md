@@ -54,6 +54,8 @@
 
 负载下偶发失败比慢更糟：某一步在并行下不稳定时把它改成 `loadSensitive` 或 `build`，不要加长超时。负载敏感步骤只在彼此并行时出问题的，先用 `--load-sensitive-concurrency 1` 复现，再决定是否调低默认值（取值依据写在 `definitions/localCiSchedule.ts`）。工作流新增的 `run` 步骤没有声明时按 `loadSensitive` 单独执行并在开头提示；`__tests__/localCiSchedule.test.ts` 对照真实工作流检查声明没有遗漏或过期。
 
+**开发构建排在正式构建之前**：两者写同一份 `dist`，GitHub 上在不同机器，本地共用一份检出。带 `dev:electron --build-only` 的任务排成第一条执行线（见 `LOCAL_CI_DEVELOPMENT_BUILD`），正式构建随后写入，真实 Runtime 等测试读到的才是正式产物；对话实跑用 `--no-build` 启动，在本地因此也跑在正式产物上，开发产物由 GitHub 覆盖。
+
 **测试分片合并**：同一任务的矩阵组合除 `vitest run ... --shard=K/N` 外完全一致、且分片正好覆盖 1..N 时，本地合并为一条执行线：相同的构建步骤只跑一次，分片步骤合并为去掉 `--shard`、`--maxWorkers` 换成本地 worker 数的一次运行（vitest 分片按文件划分，全部分片的并集就是不带 `--shard` 的同一条命令）。缺分片或其他步骤有差异时不合并，各组合照常执行。
 
 公共测试分为普通用例和真实进程用例（真实 CLI，以及同时开多个进程争写的用例）。两组使用同一份文件清单定向包含或排除，分别合并各自的分片；真实进程组由调度器独占，合并后仍使用一个 Vitest worker。独占范围是本次 CI 的步骤，其他工作目录独立调度。普通开发环境仍能直接按文件运行全部用例。

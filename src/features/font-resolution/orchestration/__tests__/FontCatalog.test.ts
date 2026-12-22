@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
+import { isRecord } from '@linnya/foundation';
 import { FontCatalogUnavailableError } from '../../definitions/fontCatalogQuery.js';
 import type { FontMetadata } from '../../definitions/types.js';
 import { FontCatalog } from '../FontCatalog.js';
@@ -103,6 +104,48 @@ describe('FontCatalog', () => {
     writeFileSync(b, 'updated single');
     await openCatalog();
     expect(parsed).toEqual([a, b, b]);
+  });
+
+  it('热启动在查询字形前剔除损坏的覆盖索引，只重读相关文件并保留 Unicode 边界', async () => {
+    const root = createTempDir();
+    const cacheFilePath = join(root, 'catalog.json');
+    const a = join(root, 'A.ttf');
+    const b = join(root, 'B.ttf');
+    writeFileSync(a, 'first');
+    writeFileSync(b, 'second');
+    const reads: string[] = [];
+    const scan = async () => {
+      const catalog = new FontCatalog({
+        scanRoots: [root],
+        cacheFilePath,
+        parseFontFileMetadata(filePath) {
+          reads.push(filePath);
+          return [makeMeta({ filePath, glyphCodePointRanges: filePath === a
+            ? [[0, 0], [0x10FFFF, 0x10FFFF]] : [[65, 90]] })];
+        },
+      });
+      await catalog.scan();
+      return catalog.allFonts();
+    };
+
+    await scan();
+    const saved: unknown = JSON.parse(readFileSync(cacheFilePath, 'utf8'));
+    if (!isRecord(saved) || !Array.isArray(saved.coverage)) {
+      throw new Error('缺少字体覆盖索引');
+    }
+    for (const invalid of [[0, 3], [1, 0], [0, 0], [0.5]]) {
+      saved.coverage[0] = invalid;
+      writeFileSync(cacheFilePath, JSON.stringify(saved));
+      reads.length = 0;
+      const fonts = await scan();
+      expect(reads).toEqual([a]);
+      expect(fonts[0]?.glyphCodePointRanges).toEqual([[0, 0], [0x10FFFF, 0x10FFFF]]);
+      expect(fonts[1]?.glyphCodePointRanges).toEqual([[65, 90]]);
+    }
+    reads.length = 0;
+    const fonts = await scan();
+    expect(reads).toEqual([]);
+    expect(fonts[0]?.glyphCodePointRanges).toEqual([[0, 0], [0x10FFFF, 0x10FFFF]]);
   });
 
   it('缓存命中且字体清单未变化时不重写紧凑缓存文件，删除字体时自动刷新缓存', async () => {

@@ -42,3 +42,12 @@ export const columnGenerationUndoMigration: PluginMigrationDefinition = {
     db.exec('ALTER TABLE base_column_changes ADD COLUMN before_generation TEXT');
   },
 };
+
+export const columnFormatUndoMigration: PluginMigrationDefinition = {
+  version: 15,
+  description: 'Retain the column format for explicit column conversion undo',
+  up(db) {
+    // 升级前的凭据没有这份记录，留空表示按原来的方式撤回，不用当前布局去猜当时的格式。
+    db.exec('ALTER TABLE base_column_changes ADD COLUMN before_format TEXT');
+  },
+};

@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import { MarkdownBlockExtractionCommitSchema, type MarkdownBlockExtractionResult } from '@app/schemas';
+import {
+  MarkdownBlockExtractionCommitSchema,
+  normalizeWorkspaceNodeName,
+  type MarkdownBlockExtractionResult,
+} from '@app/schemas';
 import { recordScopedDocumentAction } from 'src/domains/action-ledger';
 import {
   isMarkdownRevisionExpectationCurrent,
@@ -63,8 +67,8 @@ export function extractMarkdownBlocks(
     if (request.parentFolderId !== null && !workspace.listFolderIds(request.projectId).includes(request.parentFolderId)) {
       return { status: 'folder_unavailable' };
     }
-    // 名字是用户填的，重名时不自动加序号：让用户自己改。
-    const name = request.name;
+    // 名字是用户填的，重名时不自动加序号：让用户自己改。先换成最终名称再比较，否则“A/B”会被误报成重名。
+    const name = normalizeWorkspaceNodeName(request.name);
     if (workspace.createAvailableSiblingName({ projectId: request.projectId, parentId: request.parentFolderId, desiredName: name }) !== name) {
       return { status: 'name_taken' };
     }

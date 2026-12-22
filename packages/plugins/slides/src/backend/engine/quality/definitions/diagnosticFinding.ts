@@ -138,11 +138,18 @@ export type QualityDiagnosticDraft = {
   [C in DiagnosticCode]: QualityDiagnosticDraftEnvelope<C>
 }[DiagnosticCode];
 
+// 分支只定义随 code 变化的策略，避免为每条质量规则重复建立同一组字段。
+const identifier = z.string().trim().min(1);
+const targetNodeIds = z.array(identifier);
+const slideNumbers = z.array(z.number().int().positive()).min(1);
+const sourceReferences = z.array(DiagnosticSourceRefSchema).min(1);
+const rootCauseKey = identifier.optional();
+
 function remediationSchemaFor(code: DiagnosticCode) {
   const policy = DIAGNOSTIC_CODE_REGISTRY[code];
   return z.object({
     disposition: z.literal(policy.disposition),
-    targetNodeIds: z.array(z.string().trim().min(1)),
+    targetNodeIds,
     verifyWith: z.array(DiagnosticVerificationSchema).length(policy.verifyWith.length),
   }).strict().superRefine((remediation, context) => {
     if (remediation.verifyWith.some((value, index) => value !== policy.verifyWith[index])) {
@@ -158,7 +165,7 @@ function remediationSchemaFor(code: DiagnosticCode) {
 function findingBranch<C extends DiagnosticCode>(code: C) {
   const policy = DIAGNOSTIC_CODE_REGISTRY[code];
   return z.object({
-    findingId: z.string().trim().min(1),
+    findingId: identifier,
     code: z.literal(code),
     severity: z.enum(['warning', 'info']).refine(
       (severity) => policy.severities.includes(severity),
@@ -168,74 +175,72 @@ function findingBranch<C extends DiagnosticCode>(code: C) {
       (confidence) => policy.confidences.includes(confidence),
       `${code} confidence must match the registry policy`,
     ),
-    slides: z.array(z.number().int().positive()).min(1),
+    slides: slideNumbers,
     evidence: FINDING_EVIDENCE_SCHEMA_BY_CODE[code],
-    sourceRefs: z.array(DiagnosticSourceRefSchema).min(1),
-    rootCauseKey: z.string().trim().min(1).optional(),
+    sourceRefs: sourceReferences,
+    rootCauseKey,
     remediation: remediationSchemaFor(code),
   }).strict();
 }
 
-const DIAGNOSTIC_FINDING_BRANCHES = [
-  findingBranch('out_of_bounds'),
-  findingBranch('element_edge_margin'),
-  findingBranch('element_overlap'),
-  findingBranch('text_decoration_collision'),
-  findingBranch('origin_stacking'),
-  findingBranch('text_overflow_risk'),
-  findingBranch('short_numeric_text_wrapped'),
-  findingBranch('text_single_glyph_last_line'),
-  findingBranch('empty_slide'),
-  findingBranch('zero_sized_renderable'),
-  findingBranch('layout_constraint_compressed'),
-  findingBranch('descendant_outside_computed_parent'),
-  findingBranch('text_outside_container'),
-  findingBranch('font_size_below_floor'),
-  findingBranch('font_size_tier_overload'),
-  findingBranch('font_family_inconsistent'),
-  findingBranch('font_unresolved'),
-  findingBranch('font_family_substituted'),
-  findingBranch('font_style_substituted'),
-  findingBranch('font_not_deliverable'),
-  findingBranch('direction_background_off'),
-  findingBranch('direction_font_undeclared'),
-  findingBranch('direction_color_off_palette'),
-  findingBranch('direction_color_excluded_hue'),
-  findingBranch('direction_image_palette_missing'),
-  findingBranch('palette_too_diverse'),
-  findingBranch('primary_hue_drift'),
-  findingBranch('text_contrast_low'),
-  findingBranch('image_aspect_distorted'),
-  findingBranch('image_resolution_low'),
-  findingBranch('chart_identity_missing'),
-  findingBranch('chart_label_capacity_exceeded'),
-  findingBranch('text_too_dense'),
-  findingBranch('text_too_sparse'),
-  findingBranch('weak_hierarchy'),
-  findingBranch('unbalanced_whitespace'),
-  findingBranch('too_many_elements'),
-  findingBranch('content_area_underused'),
-  findingBranch('missing_visual_anchor'),
-  findingBranch('slide_repetition'),
-  findingBranch('probable_title_too_small'),
-  findingBranch('data_page_missing_source'),
-  findingBranch('paragraph_text_too_long'),
-  findingBranch('title_ends_with_question'),
-] as const;
-
-export const DiagnosticFindingSchema: z.ZodType<DiagnosticFinding> = z.discriminatedUnion(
-  'code',
-  DIAGNOSTIC_FINDING_BRANCHES,
-).superRefine((finding, context) => {
-  const slides = new Set(finding.slides);
-  if (slides.size !== finding.slides.length) {
-    context.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['slides'],
-      message: 'slides must not contain duplicates',
-    });
-  }
-});
+// 插件注册只需暴露准入入口。首次质检再构造完整联合，后续解析复用同一组判别分支。
+export const DiagnosticFindingSchema: z.ZodType<DiagnosticFinding> = z.lazy(() =>
+  z.discriminatedUnion('code', [
+    findingBranch('out_of_bounds'),
+    findingBranch('element_edge_margin'),
+    findingBranch('element_overlap'),
+    findingBranch('text_decoration_collision'),
+    findingBranch('origin_stacking'),
+    findingBranch('text_overflow_risk'),
+    findingBranch('short_numeric_text_wrapped'),
+    findingBranch('text_single_glyph_last_line'),
+    findingBranch('empty_slide'),
+    findingBranch('zero_sized_renderable'),
+    findingBranch('layout_constraint_compressed'),
+    findingBranch('descendant_outside_computed_parent'),
+    findingBranch('text_outside_container'),
+    findingBranch('font_size_below_floor'),
+    findingBranch('font_size_tier_overload'),
+    findingBranch('font_family_inconsistent'),
+    findingBranch('font_unresolved'),
+    findingBranch('font_family_substituted'),
+    findingBranch('font_style_substituted'),
+    findingBranch('font_not_deliverable'),
+    findingBranch('direction_background_off'),
+    findingBranch('direction_font_undeclared'),
+    findingBranch('direction_color_off_palette'),
+    findingBranch('direction_color_excluded_hue'),
+    findingBranch('direction_image_palette_missing'),
+    findingBranch('palette_too_diverse'),
+    findingBranch('primary_hue_drift'),
+    findingBranch('text_contrast_low'),
+    findingBranch('image_aspect_distorted'),
+    findingBranch('image_resolution_low'),
+    findingBranch('chart_identity_missing'),
+    findingBranch('chart_label_capacity_exceeded'),
+    findingBranch('text_too_dense'),
+    findingBranch('text_too_sparse'),
+    findingBranch('weak_hierarchy'),
+    findingBranch('unbalanced_whitespace'),
+    findingBranch('too_many_elements'),
+    findingBranch('content_area_underused'),
+    findingBranch('missing_visual_anchor'),
+    findingBranch('slide_repetition'),
+    findingBranch('probable_title_too_small'),
+    findingBranch('data_page_missing_source'),
+    findingBranch('paragraph_text_too_long'),
+    findingBranch('title_ends_with_question'),
+  ]).superRefine((finding, context) => {
+    const slides = new Set(finding.slides);
+    if (slides.size !== finding.slides.length) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['slides'],
+        message: 'slides must not contain duplicates',
+      });
+    }
+  }),
+);
 
 export function admitDiagnosticFinding(input: unknown): DiagnosticFinding {
   return DiagnosticFindingSchema.parse(input);

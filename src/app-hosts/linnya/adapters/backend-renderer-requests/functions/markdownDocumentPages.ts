@@ -13,7 +13,7 @@ export interface MarkdownPagePlan {
   readonly pages: readonly unknown[][];
 }
 
-/** 只对编辑器正式请求与带版本快照拆根块。其余通道、插件、单块请求和错误沿用原 codec。 */
+/** 只对编辑器正式请求与带版本快照拆根块。其余通道、插件、原位编辑请求和错误沿用原 codec。 */
 function markdownTransferFor(channel: string, direction: 'request' | 'response', value: unknown): MarkdownTransfer | undefined {
   if (!isPlainRecord(value)) return;
   if (direction === 'request') {
@@ -39,7 +39,7 @@ function separateRoots(value: unknown, transfer: MarkdownTransfer) {
   const header = transfer === 'snapshot' ? { ...value, data: fields } : fields;
   const headerNodes = createJsonNodeCounter()(header);
   if (headerNodes === null) return null;
-  return { header, roots, target, headerNodes };
+  return { header, roots, target, headerNodes, fields };
 }
 
 function paginate(value: unknown, transfer: MarkdownTransfer) {
@@ -82,7 +82,7 @@ export function planMarkdownTransfer(channel: string, direction: 'request' | 're
   return { channel, header, pages };
 }
 
-/** 只有单份纯 JSON 可以合成一个字节值。扩展值继续交由 tagged codec 判定。 */
+/** 小快照直接在 App Server 编码，超限快照先分片，扩展值交由 tagged codec 判定。 */
 export function canEncodeMarkdownBytes(response: unknown): boolean {
   if (!isPlainRecord(response) || !isPlainRecord(response.data)) return false;
   const doc = response.data.content;
@@ -111,7 +111,13 @@ export function restoreMarkdownHeader(channel: string, direction: 'request' | 'r
   const parts = separateRoots(header, transfer);
   if (!parts || parts.roots.length) throw new Error('Markdown 分片头不能包含正文');
   return {
-    value: parts.header,
+    // 在所有页都验完之后才编码。避免让每个正文节点再经 Electron 和 contextBridge 克隆。
+    finish(acceptJsonBytes = false) {
+      if (acceptJsonBytes && transfer === 'snapshot' && channel === 'workspace:read-document') {
+        return { ...parts.header, data: Buffer.from(JSON.stringify(parts.fields)) };
+      }
+      return parts.header;
+    },
     append(page: unknown) {
       if (!Array.isArray(page) || !page.length || page.length > ROOTS_PER_PAGE
         || createJsonNodeCounter()(page, transfer === 'snapshot' ? 3 : 2) === null) {

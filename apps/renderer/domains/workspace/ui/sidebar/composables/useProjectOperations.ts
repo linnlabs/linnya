@@ -6,8 +6,7 @@ import { projectGateway } from '@/shared/ipc/projectGateway';
 
 import { ref } from 'vue';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
-import { resolveWorkspaceOperationFailure } from '@/domains/workspace/functions/resolveWorkspaceOperationFailure';
-import { getWorkspaceOperationFailure } from '@/domains/workspace/definitions/workspaceOperationError';
+import { resolveWorkspaceOperationError, resolveWorkspaceOperationFailure } from '@/domains/workspace/functions/resolveWorkspaceOperationFailure';
 import { projectAssociationNotificationKey, type NotificationStore } from '@/app/notification';
 import type { useWorkspaceProjectsStore } from '../../../store/WorkspaceProjectsStore';
 import type { Project } from '../../../definitions/project';
@@ -164,15 +163,8 @@ export function useProjectOperations(
       closeProjectDialog();
     } catch (error) {
       console.error('[useProjectOperations] Failed to update project:', error);
-      const failure = getWorkspaceOperationFailure(error);
       notificationStore.show(
-        failure
-          ? resolveWorkspaceOperationFailure(
-            failure,
-            workspaceMessage,
-            'workspace.project.operation.updateFailed'
-          )
-          : workspaceMessage('workspace.project.operation.updateFailed'),
+        resolveWorkspaceOperationError(error, workspaceMessage, 'workspace.project.operation.updateFailed'),
         'error',
         { recoveryKey }
       );
@@ -215,15 +207,8 @@ export function useProjectOperations(
       await deleteProjectWorkspace(projectId);
     } catch (error) {
       console.error('[useProjectOperations] Failed to delete project:', error);
-      const failure = getWorkspaceOperationFailure(error);
       notificationStore.show(
-        failure
-          ? resolveWorkspaceOperationFailure(
-            failure,
-            workspaceMessage,
-            'workspace.project.operation.deleteFailed'
-          )
-          : workspaceMessage('workspace.project.operation.deleteFailed'),
+        resolveWorkspaceOperationError(error, workspaceMessage, 'workspace.project.operation.deleteFailed'),
         'error'
       );
     }

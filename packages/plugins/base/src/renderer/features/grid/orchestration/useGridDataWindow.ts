@@ -5,6 +5,7 @@ import type { GridRenderedRowItem, GridRuntimeOptions } from '../definitions/gri
 import { locateAfterGroupCollapse, type GridGroupSection } from '../functions/gridGrouping';
 import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import type { ViewportDemand } from '../functions/rowWindowCache';
+import { hasEditStampColumn } from '../functions/systemColumns';
 import { useGridColumnLayout } from './useGridColumnLayout';
 import { useGridGrouping } from './useGridGrouping';
 import { useGridViewportScroll } from './useGridViewportScroll';
@@ -101,6 +102,7 @@ export function useGridDataWindow(
         ?.firstDataFlatIndex,
     moveSelection: moveIndex => options.selection().moveSelectionRows(moveIndex),
   });
+  const showsEditStamp = () => hasEditStampColumn(columnLayout.resolvedColumns.value);
   const windowController = useRowWindowController({
     source: sourceRef,
     query: flatQuery,
@@ -111,6 +113,7 @@ export function useGridDataWindow(
     viewportFor,
     prepareSelection: window => options.selection().prepareWindowSelection(window),
     deferRefresh: optimisticMove.deferRefresh,
+    showsEditStamp,
     onPublish() {
       optimisticMove.acceptWindow();
       if (displayGrouped.value) grouping.release();
@@ -136,6 +139,7 @@ export function useGridDataWindow(
     viewportFor,
     prepareSelection: window => options.selection().prepareWindowSelection(window),
     deferRefresh: optimisticMove.deferRefresh,
+    showsEditStamp,
     onLocalLayoutChange(previous, next) {
       options
         .selection()

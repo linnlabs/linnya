@@ -3,15 +3,17 @@ import type { CitationHydrationData } from '@/shared/utils/citationHydration';
 export interface SaveWorkspaceMarkdownDocumentParams {
   readonly name: string;
   readonly markdown: string;
-  /** 已接纳的引用来源快照，在导入 Markdown 时把 `[@ref]` 物化为正式 CitationNode。 */
+  /** 已接纳的引用来源快照，建文档时把 `[@ref]` 物化为正式 CitationNode。 */
   readonly citationHydration?: Readonly<Record<string, CitationHydrationData>>;
-  /** 生成每个 CitationNode 实例 ID；省略时由导入链自动生成。 */
-  readonly generateCitationId?: () => string;
+  /** 正文是哪段对话里的回答；它的图片由后端收进文档，收不进来的图片和不合格的块留成文字。 */
+  readonly answerConversationId: string;
 }
 
 export interface SaveWorkspaceDocumentResult {
   success: boolean;
   documentId?: string;
+  /** 没能带进文档的图片张数；全部带上时不出现。 */
+  omittedImageCount?: number;
   error?: string;
 }
 

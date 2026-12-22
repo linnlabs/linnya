@@ -75,7 +75,7 @@ export function writeGenerationItem(
       // 评分上限等格式可在生成期间修改，写入必须使用事务内重读的列设置。
       const parsed = baseColumnTypes[column.type].parse(
         generatedValue(output, row.values[target.columnId]),
-        columnContext({ records }, column)
+        columnContext({}, column)
       );
       if (!parsed.ok)
         return { id, state: 'failed', reason: 'invalid_response', message: parsed.message };

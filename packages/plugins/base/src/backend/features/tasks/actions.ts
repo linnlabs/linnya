@@ -118,6 +118,7 @@ export function actOnTask(
             authorLabel: createHandlerNames(db, project).executorLabel({
               agentId: null,
               executorName: null,
+              external: false,
               ...handoffIdentity(caller),
             }),
             authorConversationId: caller.conversationId,

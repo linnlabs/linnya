@@ -408,7 +408,7 @@ it('keeps the open source cell readable when a referenced row is trashed in anot
     app.mount(node);
     const cell = () =>
       node.querySelector('.base-grid__cell[data-column-id="link"]')?.textContent?.trim();
-    await vi.waitFor(() => expect(cell()).toBe(`记录 ${id}`));
+    await vi.waitFor(() => expect(cell()).toBe('未命名记录'));
     const viewport = node.querySelector('[role="grid"]');
     expect(
       await transport.operations.deleteRow({
@@ -417,7 +417,7 @@ it('keeps the open source cell readable when a referenced row is trashed in anot
         expectedVersion: dest.receipt.revision,
       })
     ).toMatchObject({ ok: true });
-    await vi.waitFor(() => expect(cell()).toBe(`记录 ${id}（已移入回收站）`));
+    await vi.waitFor(() => expect(cell()).toBe('未命名记录（已移入回收站）'));
     expect(node.querySelector('[role="grid"]')).toBe(viewport);
   } finally {
     app.unmount();

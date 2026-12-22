@@ -25,7 +25,7 @@ Browser Pretext 的 IPC DTO 由 `infrastructure/browser-pretext/protocol.ts` 中
 - 依赖 Slides/PPT 类型的输入收集逻辑仍属于 Slides：generated DeckSpec、RenderModel 与 LintInfo 的 measurement input / prewarm 已迁到 `packages/plugins/slides/src/backend/engine/text/`。
 - BrowserWindow worker 托管仍归 `src/electron-main/measurement` 和 `HiddenWorkerHost`，其 Electron adapter 位于 `src/electron-main/desktop-capabilities/text-measurement-worker`；Backend 只能接收批量测量端口。
 - cache、prewarm、同步读取和 fallback 属于本 feature，不能迁入 Desktop adapter，否则 App Server cutover 会改变热路径与排版语义。
-- 系统字体文件、HarfBuzz shaping 与格式桥属于本 feature 的 headless 基础设施。
+- 系统字体文件、HarfBuzz shaping 与格式桥属于本 feature 的 headless 基础设施；系统字体定位规则由 `infrastructure/system/` 唯一持有，默认 Backend runtime 与 standalone system runtime 共用；两者的生命周期各自独立，standalone 入口不加载 `browser-pretext`。
 
 Slides 自动宽度 materialization 在 Backend 完成：预热与最终排版使用相同 cluster provider，Worker 的同步启发式只提供临时布局值。最终编译证据记录实际 advance source；不可用系统测量时保留 heuristic 标记。
 

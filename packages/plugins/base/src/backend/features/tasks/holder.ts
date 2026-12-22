@@ -1,9 +1,9 @@
-import { listProjectAgents, type ProjectAgentEntry } from '@plugin/backend/projectReadRuntime';
 import { readProjectConversationTitles } from '@plugin/backend/conversationProjection';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { SemanticRecord } from '@plugin/backend/semanticRecords';
 import { formatAgentTimestamp } from '@app/schemas';
 import { z } from 'zod';
+import { createAgentNames } from '../../adapters/agentNames';
 import { mainLine, type TaskCaller } from './functions/taskRules';
 import { createHolderReader, type HandoffExecutor } from './handoffs';
 
@@ -12,15 +12,8 @@ import { createHolderReader, type HandoffExecutor } from './handoffs';
  * 同一页里同一个对话、同一个 Agent 只查一次。
  */
 export function createHandlerNames(db: PluginSqliteDatabasePort, project: string) {
-  let agents: readonly ProjectAgentEntry[] | undefined;
+  const agentName = createAgentNames(project);
   const titles = new Map<string, string | null>();
-  function agentName(agentId: string | null) {
-    if (!agentId) return null;
-    agents ??= listProjectAgents(project);
-    // 宿主目录在名称和说明均为空时展示 ID。它可供定位，但不能作为真实署名保存。
-    const name = agents.find(a => a.id === agentId)?.displayName;
-    return name && name !== agentId ? name : null;
-  }
   return {
     agentName,
     /** 外部执行者用自报名称；受管 Agent 用项目目录里的当前显示名。 */
@@ -57,7 +50,7 @@ export function describeClaim(
   )
     return { message: '当前对话已领取此任务，可直接继续执行，无需重复领取。' };
   const agentLabel = names.executorLabel(holder);
-  const agent = agentLabel ?? holder?.agentId;
+  const agent = agentLabel ?? (holder?.external ? '外部 Agent' : holder?.agentId);
   const title = names.title(owner);
   const who = `对话${title ? `「${title}」` : ''}（${owner}）${agent ? `中的 ${agent} ` : ''}`;
   const claim = db
@@ -74,6 +67,7 @@ export function describeClaim(
       conversationId: owner,
       conversationTitle: title,
       agentLabel,
+      ...(holder?.external ? { external: true as const } : {}),
       at,
     },
   };

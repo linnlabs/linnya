@@ -7,6 +7,8 @@ export type ImageGenerationShape =
   | { readonly kind: 'aspect_ratio'; readonly aspectRatio: string };
 
 export interface ImageGenerationRequest {
+  /** 谁为了什么调用，格式与文字请求的用途相同。Host 只用它记用量和写日志。 */
+  readonly purpose: string;
   readonly modelId: string;
   readonly prompt: string;
   readonly shape: ImageGenerationShape;

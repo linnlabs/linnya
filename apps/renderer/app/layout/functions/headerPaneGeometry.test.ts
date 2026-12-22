@@ -27,6 +27,7 @@ describe('headerPaneGeometry', () => {
         isMac: true,
         isWindowMaximized: false,
         sidebarOccupiedWidth: 320,
+        sidebarTargetWidth: 320,
         rightPaneWidth: 512,
       }),
     ).toEqual({
@@ -42,6 +43,7 @@ describe('headerPaneGeometry', () => {
         isMac: false,
         isWindowMaximized: false,
         sidebarOccupiedWidth: 64,
+        sidebarTargetWidth: 64,
         rightPaneWidth: 480,
       }),
     ).toEqual({
@@ -59,6 +61,7 @@ describe('headerPaneGeometry', () => {
         isMac: false,
         isWindowMaximized: false,
         sidebarOccupiedWidth: 64,
+        sidebarTargetWidth: 64,
         rightPaneWidth: 0,
       }),
     ).toEqual({
@@ -98,7 +101,7 @@ describe('headerPaneGeometry', () => {
     const header = { isMac: true, isWindowMaximized: false, hasRecordingControl: true };
     const sidebarOccupiedWidth = computeHeaderSidebarMinWidth(header);
     expect(computeHeaderUpdateEntryAvailableWidth({ ...header, sidebarOccupiedWidth })).toBe(HEADER_LEFT_ACTIONS.buttonSize);
-    const geometry = computeHeaderPaneGeometry({ ...header, sidebarOccupiedWidth: 0, rightPaneWidth: 0, updateEntryWidth: 80 });
+    const geometry = computeHeaderPaneGeometry({ ...header, sidebarOccupiedWidth: 0, sidebarTargetWidth: 0, rightPaneWidth: 0, updateEntryWidth: 80 });
     expect(geometry.mainPaneLeft).toBe(computeHeaderUpdateEntryStart(header) + 80 + HEADER_LEFT_ACTIONS.paneGap);
     expect(computeHeaderUpdateEntryStart(header)).toBeGreaterThan(computeHeaderUpdateEntryStart({ ...header, hasRecordingControl: false }));
   });
@@ -118,6 +121,7 @@ describe('headerPaneGeometry', () => {
       isMac: true,
       isWindowMaximized: false,
       sidebarOccupiedWidth: 0,
+      sidebarTargetWidth: 0,
       rightPaneWidth: 0,
       updateEntryWidth: 80,
     }).mainPaneLeft).toBe(234);
@@ -126,8 +130,35 @@ describe('headerPaneGeometry', () => {
       isMac: true,
       isWindowMaximized: false,
       sidebarOccupiedWidth: 200,
+      sidebarTargetWidth: 200,
       rightPaneWidth: 0,
       updateEntryWidth: 24,
     }).mainPaneLeft).toBe(200);
+  });
+
+  it('侧栏收放途中主 pane 始终让开更新入口，左缘只朝一个方向走', () => {
+    const mainPaneLefts = (occupiedWidths: number[], sidebarTargetWidth: number) => occupiedWidths.map(sidebarOccupiedWidth => (
+      computeHeaderPaneGeometry({
+        isMac: true,
+        isWindowMaximized: false,
+        sidebarOccupiedWidth,
+        sidebarTargetWidth,
+        rightPaneWidth: 0,
+        updateEntryWidth: 80,
+      }).mainPaneLeft
+    ));
+    // 收起：跟着侧栏走到入口右边就停，不先盖过去再退回来。
+    expect(mainPaneLefts([500, 320, 180, 40, 0], 0)).toEqual([500, 320, 234, 234, 234]);
+    // 展开：侧栏越过入口之前停在原处，不先跳回去盖住入口。
+    expect(mainPaneLefts([0, 40, 180, 320, 500], 500)).toEqual([234, 234, 234, 320, 500]);
+  });
+
+  it('侧栏展开停稳时，入口后面的留白不会把主 pane 推出侧栏', () => {
+    // 侧栏 226 正好放得下完整的“重启更新”，加上收起时才需要的 12px 留白是 234。
+    const header = { isMac: true, isWindowMaximized: false };
+    expect(computeHeaderUpdateEntryAvailableWidth({ ...header, sidebarOccupiedWidth: 226 })).toBe(80);
+    expect(computeHeaderPaneGeometry({
+      ...header, sidebarOccupiedWidth: 226, sidebarTargetWidth: 226, rightPaneWidth: 0, updateEntryWidth: 80,
+    }).mainPaneLeft).toBe(226);
   });
 });

@@ -177,6 +177,7 @@ export function dispatchDrop(
   const posAtCoords = vi.spyOn(editor.view, 'posAtCoords').mockReturnValue({
     pos: targetPos,
     inside: -1,
+    affinity: 0,
   });
   const event = new Event('drop', { bubbles: true, cancelable: true });
   Object.defineProperty(event, 'dataTransfer', {

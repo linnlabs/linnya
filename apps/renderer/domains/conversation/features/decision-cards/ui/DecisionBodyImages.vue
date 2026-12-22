@@ -13,13 +13,14 @@
           :card-id="card.id" :name="image.alt" :image="image.pinned.image" :state="image.pinned.state" :port="port"
         />
       </figure>
-      <img v-else class="md-image" :src="image.src" :alt="image.alt">
+      <span v-else>{{ image.fallbackText }}</span>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, inject } from 'vue';
+import { describeUnavailableMarkdownImage } from '@linnya/markdown-document-core/block-event-admission';
 import type { ConversationMarkdownImage } from '../../../definitions/conversationMarkdownResources';
 import { DECISION_BODY_CONTEXT_KEY } from '../definitions/decisionBodyContext';
 import { findDecisionMaterial } from '../functions/findDecisionMaterial';
@@ -33,7 +34,9 @@ const { card, port } = context;
 
 const items = computed(() => props.images.map(({ src, alt }) => {
   const found = findDecisionMaterial(card.value, src);
-  return { src, alt, pinned: found?.material.kind === 'image' ? { image: found.material.image, state: found.state } : null };
+  // 卡片换成另一份说明时，正文重新解析之前可能短暂对不上材料，那一刻只显示文字，不请求没有固定过的地址。
+  const { text: fallbackText } = describeUnavailableMarkdownImage({ src, caption: alt });
+  return { src, alt, fallbackText, pinned: found?.material.kind === 'image' ? { image: found.material.image, state: found.state } : null };
 }));
 const comparison = computed(() => {
   if (items.value.length !== 2) return null;

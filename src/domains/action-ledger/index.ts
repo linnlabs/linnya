@@ -28,3 +28,4 @@ export {
   countRecentProjectOutputs, readRecentProjectOutputs, readRunOutputEntries, readWindowOutputEntries,
   type RecentProjectOutput, type RunOutputEntry,
 } from './infrastructure/sqlite/readRecentProjectOutputs';
+export { readRecordLastEdits } from './infrastructure/sqlite/readRecordLastEdits';

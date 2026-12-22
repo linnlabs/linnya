@@ -127,12 +127,12 @@ it('旧卡在启动时一次升级，保留前后图的原始摘要、转交和�
   app.db.prepare(`UPDATE conversation_decisions SET status='answered', answer_json=? WHERE id='answered'`)
     .run(JSON.stringify({ option_id: 'story', note: '已看过', answered_by: 'user', answered_at: 2 }));
   app.db.exec(`UPDATE conversation_decisions SET forward_conversation_id='lead', forward_run_id='lead-run',
-    forward_recommendation='建议紧凑', forwarded_at=2 WHERE id='pending'; PRAGMA user_version = 89`);
+    forward_recommendation='建议紧凑', forwarded_at=2 WHERE id='pending'; PRAGMA user_version = 90`);
   // 第二笔落库被拒时，第一笔和版本号也不能提前生效。
   app.db.exec(`CREATE TEMP TRIGGER reject_upgrade BEFORE UPDATE ON conversation_decisions WHEN OLD.id='answered'
     BEGIN SELECT RAISE(ABORT, 'stop'); END`);
-  expect(() => runMigrationStep(app.db, 89)).toThrow();
-  expect(app.db.pragma('user_version', { simple: true })).toBe(89);
+  expect(() => runMigrationStep(app.db, 90)).toThrow();
+  expect(app.db.pragma('user_version', { simple: true })).toBe(90);
   expect(app.db.prepare(`SELECT COUNT(*) AS n FROM conversation_decisions WHERE json_type(proposal_json, '$.change') IS NOT NULL`).get()).toEqual({ n: 2 });
   app.close();
   const upgraded = open();
@@ -144,6 +144,24 @@ it('旧卡在启动时一次升级，保留前后图的原始摘要、转交和�
     proposal: { materials: [{ kind: 'document', href: 'workspace:/说明.md', version: 'old-version' }] } });
   expect(await upgraded.decisions.listAwaitingUser()).toMatchObject([{ id: 'pending' }]);
   expect((await userAnswer('pending', choose('compact'), upgraded)).outcome).toBe('accepted');
+});
+
+// 升级编号调整过：有的库已是现行卡片结构，版本号却停在前两步。补跑时不能动已有的卡，也不能漏建后加的表。
+it.each([90, 91])('卡片已是现行结构、版本号停在 %i 的库，启动后补齐其余升级，卡片和答复不变', async version => {
+  const { runId } = await app.startRun('chat', 'run-1');
+  const waiting = await createCard('chat', runId);
+  const done = await createCard('chat', runId);
+  await userAnswer(done, choose('compact'));
+  app.db.prepare("UPDATE conversation_decisions SET external_sender = ?, answer_read_at = 5 WHERE id = ?")
+    .run(JSON.stringify({ entry: 'linnya_cli', name: 'Claude Code' }), done);
+  const rows = () => app.db.prepare('SELECT * FROM conversation_decisions ORDER BY id').all();
+  const before = rows();
+  app.db.exec(`DROP TABLE semantic_record_system_fields; PRAGMA user_version = ${version}`);
+  app.close();
+  const upgraded = open();
+  expect(upgraded.db.prepare('SELECT * FROM conversation_decisions ORDER BY id').all()).toEqual(before);
+  expect(upgraded.db.prepare("SELECT COUNT(*) AS n FROM sqlite_schema WHERE name = 'semantic_record_system_fields'").get()).toEqual({ n: 1 });
+  expect((await userAnswer(waiting, choose('story'), upgraded)).outcome).toBe('accepted');
 });
 
 describe('决策卡：材料', () => {

@@ -1,6 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { findRuntimePackageImports } from '../build/functions/findRuntimePackageImports.mjs';
+
+import { readBackendArtifacts } from './functions/readBackendArtifacts.mjs';
 
 const root = process.cwd();
 const entryPath = path.join(root, 'dist', 'main', 'app-server-entry.cjs');
@@ -8,7 +11,7 @@ const backendPath = path.join(root, 'dist', 'main', 'app-server-backend.cjs');
 const cliRuntimePath = path.join(root, 'dist', 'main', 'linnya-cli-runtime.cjs');
 const fontScanPath = path.join(root, 'dist', 'main', 'app-server-font-scan.cjs');
 const entry = fs.readFileSync(entryPath, 'utf8');
-const backend = fs.readFileSync(backendPath, 'utf8');
+const artifacts = readBackendArtifacts(root);
 const cliRuntime = fs.readFileSync(cliRuntimePath, 'utf8');
 
 if (Buffer.byteLength(entry, 'utf8') > 64 * 1024) {
@@ -23,7 +26,7 @@ const scanPackages = await findRuntimePackageImports(fontScanPath);
 if (scanPackages.length > 0) {
   throw new Error(`独立字体扫描必须只依赖随包 Node，发现外部包：${scanPackages.join(', ')}`);
 }
-if (/require\(["']electron["']\)/u.test(backend)) {
+if (artifacts.some(({ content }) => /require\(["']electron["']\)/u.test(content))) {
   throw new Error('App Server Backend bundle 不得加载 Electron runtime');
 }
 if (/ELECTRON_RUN_AS_NODE/u.test(entry)) {
@@ -45,9 +48,40 @@ for (const forbidden of [
     throw new Error(`CLI Runtime Host 不得内联 Backend 实现: ${forbidden}`);
   }
 }
-for (const bundle of [cliRuntime, backend]) {
+for (const bundle of [cliRuntime, ...artifacts.map(file => file.content)]) {
   if (/safeStorage|@napi-rs\/keyring|desktop\.credential_protection/u.test(bundle)) {
     throw new Error('产品运行时不得包含已退役的系统钥匙串凭据实现');
+  }
+}
+
+if (/^\/\/ backend-watch-build$/mu.test(artifacts[0].content)) {
+  console.log('[app-server-backend-boundary-guard] 监听构建是单文件，不检查启动时加载的模型 SDK。');
+  process.exit(0);
+}
+
+// 子进程只加载入口，不启动服务。独立管道返回实际读取的 CJS 文件，隔离模块初始化日志。
+const loaded = JSON.parse(execFileSync(process.execPath, ['-e', `
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const entry = process.argv[1];
+  console.log = console.info = console.error;
+  require(entry);
+  const files = Object.keys(require.cache).filter(file => path.dirname(file) === path.dirname(entry));
+  fs.writeFileSync(1, JSON.stringify(files.map(file => path.basename(file))));
+`, backendPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+
+// 模型准入同步查询 Anthropic 档位。工具 schema 同步读取这四个图片 SDK 的参考图声明。
+const synchronousInputs = [
+  /^@ai-sdk\/anthropic\/dist\/internal\//u,
+  /^@ai-sdk\/(?:provider|provider-utils|google|openai|openai-compatible|xai)\//u,
+];
+for (const { name, content } of artifacts) {
+  if (!loaded.includes(name)) continue;
+  const inputs = content.match(/^\/\/ backend-sdk-inputs (.+)$/mu);
+  if (!inputs) throw new Error(`缺少后端分块来源：${name}`);
+  const forbidden = JSON.parse(inputs[1]).filter(source => !synchronousInputs.some(rule => rule.test(source)));
+  if (forbidden.length) {
+    throw new Error(`App Server 启动时加载了模型 SDK：${name} → ${forbidden.join(', ')}`);
   }
 }
 

@@ -5,6 +5,7 @@ import type {
   SemanticRecordWriteReceipt,
 } from '@plugin/backend/semanticRecords';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import { createSemanticFieldPort } from '@plugin/backend/semanticFields';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { readLayout } from '../../baseDocument/content';
 import { recordTitle, titleField } from '../../rowWindow/relationTitles';
@@ -20,6 +21,7 @@ import type { AgentChangeRecorder } from './recordAgentChanges';
 
 export function reviewedRecordPort(
   db: PluginSqliteDatabasePort,
+  projectId: string,
   records: SemanticRecordPort,
   record: AgentChangeRecorder
 ): SemanticRecordPort {
@@ -89,6 +91,9 @@ export function reviewedRecordPort(
     duplicateField(input) {
       return createWorkspaceWriteTransaction(db, () => {
         const columnId = records.duplicateField(input);
+        // 系统列的副本由 Core 补值，不是 Agent 改了这些格。
+        const { list } = createSemanticFieldPort(db, projectId, input.tagId);
+        if (list().find(field => field.id === columnId)?.generated) return columnId;
         const title = titleField(readLayout(db, input.containerId).columns);
         const query = { containerId: input.containerId, sort: { kind: 'manual' as const } };
         const rows = scanRecords(records, query, title ? [columnId, title] : [columnId]);

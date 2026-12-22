@@ -264,7 +264,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
   function editableType(idOrName: string) {
     const property = editableProperty(idOrName);
     if (property.generated)
-      throw new SemanticLayerError('readonly_property', '自动编号字段不能改型');
+      throw new SemanticLayerError('readonly_property', '系统列不能改型');
     return property;
   }
 

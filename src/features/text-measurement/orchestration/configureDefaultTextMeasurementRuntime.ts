@@ -1,15 +1,11 @@
 import { Logger } from '../../../shared/logger.js';
 import { HeuristicMeasureAdapter } from '../adapters/HeuristicMeasureAdapter.js';
-import type { FontFileLocator } from '../definitions/types.js';
 import {
   configureDefaultTextMeasureService,
   resetDefaultTextMeasureService,
 } from './defaultTextMeasureService.js';
-import {
-  collectRequiredGlyphCodePoints,
-  resolveFont,
-} from '../../font-resolution/index.js';
 import { HarfBuzzClusterAdvanceProvider } from '../infrastructure/system/HarfBuzzClusterAdvanceProvider.js';
+import { createFontFileLocator } from '../infrastructure/system/createFontFileLocator.js';
 import { ensureHarfBuzzModule } from '../infrastructure/system/harfbuzzModule.js';
 import { MeasurementCache } from '../infrastructure/browser-pretext/MeasurementCache.js';
 import {
@@ -77,28 +73,6 @@ async function createHarfBuzzClusterAdvanceProvider(
   return new HarfBuzzClusterAdvanceProvider({
     fontFileLocator: createFontFileLocator(),
   });
-}
-
-function createFontFileLocator(): FontFileLocator {
-  return {
-    locate: (request) => {
-      const resolved = resolveFont({
-        family: request.family,
-        bold: request.bold,
-        italic: request.italic,
-        script: request.script,
-        requiredCodePoints: collectRequiredGlyphCodePoints(request.text),
-      });
-      if (!resolved.catalogReady || resolved.resolved == null) {
-        return undefined;
-      }
-      return {
-        filePath: resolved.resolved.filePath,
-        faceIndex: resolved.resolved.faceIndex,
-        postscriptName: resolved.resolved.postscriptName,
-      };
-    },
-  };
 }
 
 function logClusterAdvanceConfiguration(kind: string | null): void {

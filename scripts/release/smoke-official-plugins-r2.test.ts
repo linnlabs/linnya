@@ -33,11 +33,14 @@ function buildPluginEnvSuffix(pluginId: string): string {
     .replace(/^_+|_+$/g, '');
 }
 
-function resolveLatestManifestUrl(pluginId: string): string {
+function resolveLatestManifestUrl(
+  pluginId: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string {
   const suffix = buildPluginEnvSuffix(pluginId);
-  const explicit = process.env[`LINNYA_PLUGIN_${suffix}_LATEST_URL`];
+  const explicit = env[`LINNYA_PLUGIN_${suffix}_LATEST_URL`];
   if (explicit) return explicit;
-  const rootUrl = process.env.LINNYA_PLUGIN_DOWNLOAD_ROOT_URL ?? 'https://download.linnya.com/plugins';
+  const rootUrl = env.LINNYA_PLUGIN_DOWNLOAD_ROOT_URL ?? 'https://download.linnya.com/plugins';
   return `${rootUrl.replace(/\/+$/u, '')}/${pluginId}/latest.json`;
 }
 
@@ -115,6 +118,25 @@ function readSourceManifest(pluginId: string) {
   const manifestPath = path.join(process.cwd(), 'packages/plugins', pluginId, 'plugin.json');
   return parsePluginManifest(JSON.parse(fs.readFileSync(manifestPath, 'utf8')));
 }
+
+describe('开发与 R2 smoke 的 latest.json 地址', () => {
+  it('单插件 LATEST_URL 覆盖优先于下载根', () => {
+    expect(resolveLatestManifestUrl('slides', {
+      LINNYA_PLUGIN_SLIDES_LATEST_URL: 'https://example.test/custom.json',
+      LINNYA_PLUGIN_DOWNLOAD_ROOT_URL: 'https://example.test/root',
+    })).toBe('https://example.test/custom.json');
+  });
+
+  it('未覆盖时使用固定的 Linnya 官方下载根', () => {
+    expect(resolveLatestManifestUrl('mindmap', {})).toBe('https://download.linnya.com/plugins/mindmap/latest.json');
+  });
+
+  it('显式下载根去掉末尾斜杠后拼接单插件 latest.json 地址', () => {
+    expect(resolveLatestManifestUrl('slides', {
+      LINNYA_PLUGIN_DOWNLOAD_ROOT_URL: 'https://download.example.test/plugins/',
+    })).toBe('https://download.example.test/plugins/slides/latest.json');
+  });
+});
 
 describe('Official plugin R2 release smoke', () => {
   runSmoke.each(officialPluginReleaseTargets)(

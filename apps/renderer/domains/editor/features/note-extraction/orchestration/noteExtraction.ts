@@ -3,7 +3,11 @@ import type { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntim
 import type { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import type { MarkdownBlockExtractionPreview, MarkdownBlockExtractionResult } from '@app/schemas';
+import {
+  normalizeWorkspaceNodeName,
+  type MarkdownBlockExtractionPreview,
+  type MarkdownBlockExtractionResult,
+} from '@app/schemas';
 import type { EditorMessageResolver } from '../../../definitions/editorMessages';
 import type { NoteExtractionPort } from '../definitions/noteExtraction';
 import { readNoteExtractionBlocker } from '../functions/noteExtractionText';
@@ -121,7 +125,8 @@ export function createNoteExtraction(deps: NoteExtractionDependencies) {
       const preview = state.preview;
       // 抽出进行中再点（双击、回车连按）不发第二次：一次确认只产生一篇新笔记。
       if (!current || !preview || state.saving) return;
-      const name = state.name.trim();
+      // 与后端写入同一条规则：先得到最终名称，判空和完成提示才与实际建出的笔记一致。
+      const name = normalizeWorkspaceNodeName(state.name);
       if (!name) return failNoteExtraction(deps.message('editor.noteExtraction.nameRequired'));
       setNoteExtractionSaving(true);
       try {

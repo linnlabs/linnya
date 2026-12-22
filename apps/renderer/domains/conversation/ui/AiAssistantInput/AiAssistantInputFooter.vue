@@ -107,8 +107,10 @@
 
         <!-- 模型选择跟随输入能力放在左侧，较长名称在窄窗口中优先省略。 -->
         <div class="selector-group selector-group--model">
+          <!-- 菜单默认与触发器同宽，选中短名模型时供应商名会被截断。190px 容得下目录里最长的供应商名加三位数量。 -->
           <CustomSelect
             class="input-footer-model-select"
+            min-width="190px"
             :model-value="primaryModelValue"
             :options="modelSelectOptions"
             @update:modelValue="handlePrimaryModelChange"

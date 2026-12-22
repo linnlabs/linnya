@@ -68,23 +68,24 @@ const workbenchViewStore = useWorkbenchViewStore();
 const approvalStore = useCommandApprovalProjectionStore();
 
 const noopAsync = async () => undefined;
+const arrived = async () => true;
 registerWorkspaceNavigationPort({
-  openWorkspace: noopAsync,
-  openEmptyProjectFiles: noopAsync,
-  openKnowledgeBase: noopAsync,
-  openProjectOverview: noopAsync,
-  openScheduledTasks: noopAsync,
-  openWorkbench: noopAsync,
-  openPluginStore: noopAsync,
-  returnToWorkspace: noopAsync,
+  openWorkspace: arrived,
+  openEmptyProjectFiles: arrived,
+  openKnowledgeBase: arrived,
+  openProjectOverview: arrived,
+  openScheduledTasks: arrived,
+  openWorkbench: arrived,
+  openPluginStore: arrived,
+  returnToWorkspace: arrived,
   toggleWorkspacePanePlacement: () => undefined,
   toggleWorkspaceRightPaneVisibility: () => undefined,
   closeWorkspaceDocument: noopAsync,
-  openDocumentByNodeType: noopAsync,
-  openDocumentTarget: noopAsync,
-  openConversation: noopAsync,
-  openDraftConversation: noopAsync,
-  openDocument: noopAsync,
+  openDocumentByNodeType: arrived,
+  openDocumentTarget: arrived,
+  openConversation: arrived,
+  openDraftConversation: arrived,
+  openDocument: arrived,
 });
 
 const pricingCard = workbenchScenarios.decisionCard(FIXTURE_NOW, 'project-launch');

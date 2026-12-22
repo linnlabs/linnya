@@ -10,6 +10,7 @@ import {
   DocumentIcon,
   DocumentTextIcon,
   ExternalLinkIcon,
+  HistoryIcon,
   ImageIcon,
   LinkIcon,
   NumberSymbolIcon,
@@ -59,6 +60,9 @@ export const COLUMN_TYPE_ICONS: Readonly<Record<BaseColumnTypeId, Component>> = 
   rating: StarIcon,
   autonumber: NumberedListIcon,
   color: PaletteIcon,
+  created_time: ClockIcon,
+  modified_time: HistoryIcon,
+  modified_by: PersonIcon,
 };
 
 /**

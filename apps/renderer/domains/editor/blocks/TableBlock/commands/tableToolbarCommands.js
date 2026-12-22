@@ -69,9 +69,10 @@ export const addColumnBefore = (editor, setCommandExecuting) => {
  * 在右侧插入列
  * @param {Object} editor - 编辑器实例
  * @param {Function} [setCommandExecuting] - 设置命令执行状态的函数(可选)
+ * @param {(tr: import('@tiptap/pm/state').Transaction) => void} [prepareTransaction] - 提交前补充事务信息，例如撤销记录的归属
  * @returns {boolean} 是否成功执行
  */
-export const addColumnAfter = (editor, setCommandExecuting) => {
+export const addColumnAfter = (editor, setCommandExecuting, prepareTransaction) => {
   if (!editor || typeof editor.chain !== 'function') {
     return runTableCommandChain(
       editor,
@@ -88,7 +89,12 @@ export const addColumnAfter = (editor, setCommandExecuting) => {
     return runTableCommandChain(
       editor,
       'tableToolbarCommands:addColumnAfter',
-      (chain) => chain.addColumnAfter()
+      (chain) => {
+        const inserted = chain.addColumnAfter();
+        return prepareTransaction
+          ? inserted.command(({ tr }) => { prepareTransaction(tr); return true; })
+          : inserted;
+      }
     );
   } finally {
     if (typeof setCommandExecuting === 'function') {

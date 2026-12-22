@@ -1,6 +1,6 @@
+/* 外壳按内容撑开；长文件名到这个宽度为止，名称在行内省略。 */
 .conversation-reference-suggestion {
-  min-width: 280px;
-  animation: conversation-reference-suggestion-enter var(--duration-short) var(--ease-enter);
+  max-width: 350px;
 }
 
 .conversation-reference-suggestion__empty {
@@ -13,16 +13,4 @@
   color: var(--color-text-tertiary);
   font-size: var(--font-size-body);
   text-align: center;
-}
-
-@keyframes conversation-reference-suggestion-enter {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }

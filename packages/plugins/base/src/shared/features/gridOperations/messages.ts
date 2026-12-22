@@ -7,6 +7,7 @@ const id = z.string().min(1),
   container = z.strictObject({ containerId: id });
 const address = z.strictObject({ rowId: id, columnId: id });
 const cell = address.extend({ expectedVersion: version, value: JsonValueSchema });
+const expectedCell = cell.extend({ expectedValue: JsonValueSchema.optional() });
 const row = container.extend({ rowId: id, expectedVersion: version });
 const batch = container.extend({ rows: z.array(row.omit({ containerId: true })) });
 export const setColumnInput = z.strictObject({ rows: batch.shape.rows, value: JsonValueSchema });
@@ -19,7 +20,7 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
   }),
   z.strictObject({
     op: z.literal('moveBoardCard'),
-    request: container.extend({ ...cell.shape, afterRowId: id.nullable() }),
+    request: container.extend({ ...expectedCell.shape, afterRowId: id.nullable() }),
     claimEnd: claimEndOptions.optional(),
   }),
   z.strictObject({
@@ -59,7 +60,10 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
     op: z.literal('createLinkedRow'),
     request: row.extend({ columnId: id, targetTableId: id, title: z.string().trim().min(1) }),
   }),
-  z.strictObject({ op: z.literal('appendRow'), request: container }),
+  z.strictObject({
+    op: z.literal('appendRow'),
+    request: container.extend({ cells: z.record(id, JsonValueSchema).optional() }),
+  }),
   z.strictObject({
     op: z.literal('setColumnValues'),
     claimEnds,
@@ -79,7 +83,7 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('writeCells'),
     claimEnds,
-    request: paste,
+    request: container.extend({ cells: z.array(expectedCell) }),
   }),
   z.strictObject({
     op: z.literal('saveViewColumns'),

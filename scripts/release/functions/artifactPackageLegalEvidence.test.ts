@@ -124,7 +124,6 @@ function createBundleComponentMap(packageMap: ArtifactPackageMap): ArtifactBundl
     summary: {
       artifactOccurrenceCount: 0,
       buildTargetCount: 1,
-      intermediateOutputCount: 0,
       npmPackageComponentCount: 1,
       traceOutputCount: 1,
     },

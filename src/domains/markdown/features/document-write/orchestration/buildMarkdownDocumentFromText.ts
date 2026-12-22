@@ -1,6 +1,7 @@
 import { flattenMarkdownDocumentBlocks } from '../../../shared';
 import { hydrateMarkdownDocumentImages } from '../../image-content';
 import type { MarkdownImageAttrs } from '@app/schemas';
+import { admitWrittenAnnotationComment, type MarkdownAnnotationWriter } from '../../annotations';
 import {
   attachCitationNodesToDocJson,
   collectMarkdownLinkHrefs,
@@ -19,10 +20,21 @@ export interface MarkdownTextDocumentBuilder {
   readonly buildStructuredDocFromMarkdown: (markdown: string) => Promise<MarkdownDocJson | null>;
 }
 
-/** 正式导入链：经 parser-wasm 把 Markdown 编译成通过严格 schema 的 doc JSON。 */
-export const markdownTextDocumentBuilder: MarkdownTextDocumentBuilder = {
-  buildStructuredDocFromMarkdown: async markdown => (await importMarkdownToDocJson(markdown)).docJson,
-};
+/**
+ * 正式导入链：经 parser-wasm 把 Markdown 编译成通过严格 schema 的 doc JSON。
+ * 默认把批注注释记为用户写的，只适用于用户自己提交的正文；由 Agent 或命令行写出的正文必须传入写入者。
+ */
+export function createMarkdownTextDocumentBuilder(writer?: MarkdownAnnotationWriter): MarkdownTextDocumentBuilder {
+  const admitComment = writer
+    ? (comment: string) => admitWrittenAnnotationComment(comment, writer)
+    : undefined;
+  return {
+    buildStructuredDocFromMarkdown: async markdown =>
+      (await importMarkdownToDocJson(markdown, undefined, admitComment)).docJson,
+  };
+}
+
+export const markdownTextDocumentBuilder = createMarkdownTextDocumentBuilder();
 
 /** 把外部 Markdown 文本编译成带稳定 Block/Citation 身份的正式文档结构。 */
 export async function buildMarkdownDocumentFromText(params: {

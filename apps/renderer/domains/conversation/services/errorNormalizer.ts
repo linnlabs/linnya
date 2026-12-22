@@ -16,7 +16,7 @@ import { ConversationImageAttachmentErrorCodeSchema } from '@app/schemas';
 import { isModelQuotaFailureCode } from '@app/model-inference';
 import { CONVERSATION_MESSAGE_FALLBACKS } from '../definitions/conversationMessageCatalog';
 import type { ConversationMessageKey, ConversationMessageResolver } from '../definitions/conversationMessages';
-import { resolveImageAttachmentErrorMessage } from '../features/image-attachments';
+import { resolveImageAttachmentErrorMessage } from '../features/image-attachments/functions/resolveImageAttachmentErrorMessage';
 
 export interface NormalizedUserFacingError {
   /** 给用户看的简洁中文文案 */

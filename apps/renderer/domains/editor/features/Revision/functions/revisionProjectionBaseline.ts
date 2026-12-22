@@ -1,5 +1,4 @@
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model';
-import type { MarkdownRevisionCommit } from '@app/schemas';
 import { rebaseEditorNode } from '../../../functions/rebaseEditorDocument';
 
 import type { RevisionProjectionEntry } from '../definitions/revision';
@@ -46,19 +45,18 @@ function insertedText(root: ProseMirrorNode): Fragment {
 /**
  * 有没有哪处提议的新增文字被用户改过。在新增文字中间输入会继承 insert 标记，还原基线时随提议一起去掉，
  * 只留在屏幕上，接受这处修订时才由 mergeEditedAcceptances 写进正文。所以普通保存不受影响，
- * 但重装快照会换掉屏幕内容，之前必须先问这里。正在处理的块不算：它的输入随这次决定一起保存或放弃。
+ * 但安装新快照会换掉有变化的建议，之前必须先问这里。`keptBlockIds` 是会原样留在屏幕上的块，不算。
  */
 export function hasEditedInsertion(
   document: ProseMirrorNode,
   projections: ReadonlyMap<string, RevisionProjectionEntry>,
-  decision?: MarkdownRevisionCommit['decision'],
+  keptBlockIds: ReadonlySet<string>,
 ): boolean {
   let edited = false;
   document.forEach(root => {
     const id: unknown = root.attrs.id;
     const entry = typeof id === 'string' ? projections.get(id) : undefined;
-    if (edited || !entry || root.eq(entry.projected)) return;
-    if (decision && (!decision.blockId || decision.blockId === id)) return;
+    if (edited || !entry || keptBlockIds.has(root.attrs.id) || root.eq(entry.projected)) return;
     edited = !insertedText(root).eq(insertedText(entry.projected));
   });
   return edited;

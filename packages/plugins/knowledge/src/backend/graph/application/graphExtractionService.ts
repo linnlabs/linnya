@@ -22,7 +22,10 @@ import type {
   KnowledgeGraphEdgeUpsertInput,
   KnowledgeGraphNodeUpsertInput,
 } from '../infrastructure/knowledgeGraphRepository';
-import { buildKnowledgeGraphExtractionBatchMessages } from '../../agents/knowledge-graph-extraction/prompt';
+import {
+  KNOWLEDGE_GRAPH_EXTRACTION_PURPOSE,
+  buildKnowledgeGraphExtractionBatchMessages,
+} from '../../agents/knowledge-graph-extraction/prompt';
 import { dumpGraphExtractionBatchIfEnabled } from './graphExtractionDebugDump';
 import type { TextGenerationMessage, TextGenerationPort } from '@plugin/backend/inferenceRuntime';
 
@@ -267,6 +270,7 @@ export class GraphExtractionService {
     });
 
     const response = await this.textGeneration.generate({
+      purpose: KNOWLEDGE_GRAPH_EXTRACTION_PURPOSE,
       modelId,
       messages: messages.map<TextGenerationMessage>(message => {
         if (message.role === 'system') {

@@ -121,12 +121,13 @@ describe('preload file access boundary', () => {
     const source = readFileSync(mediaUrlPreloadPath, 'utf8');
 
     expect(source).toContain("const mediaLoadPrefix = 'media://load'");
-    expect(source).toContain('new TextEncoder().encode(filePath)');
+    expect(source).toContain('new TextEncoder().encode(');
     expect(source).toContain('btoa(binary)');
     expect(source).not.toContain('node:path');
     expect(source).not.toContain('Buffer.from');
     expect(source).toContain('buildImageUrl');
     expect(source).toContain('buildGeneratedImageUrl');
+    expect(source).toContain('buildConversationImageUrl');
     expect(source).toContain('buildAudioUrl');
   });
 });

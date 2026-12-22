@@ -57,6 +57,7 @@ export function recordSemanticObjectVersion(db: Database.Database, input: {
   readonly tagIds: readonly string[];
   readonly values: Readonly<Record<string, SemanticValue>>;
   readonly previous?: Readonly<Record<string, SemanticValue>>;
+  readonly systemFields?: ReadonlyMap<string, unknown>;
   readonly at: number;
 }): void {
   const current = storeReferenceCells(db, input, input.values, input.previous ?? {});
@@ -66,7 +67,7 @@ export function recordSemanticObjectVersion(db: Database.Database, input: {
   statements.snapshot.run(...columns, input.revision, JSON.stringify(input.tagIds), JSON.stringify(input.values), input.at);
   if (input.kind === 'record') {
     indexRecordValues(db, input.id, input.values);
-    if (input.previous) attributeChangedCells(db,input.id,input.previous,input.values,input.at);
+    if (input.previous) attributeChangedCells(db,input.id,input.previous,input.values,input.at,input.systemFields);
     statements.claim.run(input.revision,input.id);
     statements.pruneClaim.run(input.id,input.revision-KEPT_SEMANTIC_VERSIONS);
   }

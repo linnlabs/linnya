@@ -79,6 +79,13 @@ export const SEMANTIC_LAYER_SCHEMAS = [
   last_number INTEGER NOT NULL CHECK(last_number >= 0)
 ) WITHOUT ROWID`,
   'CREATE INDEX IF NOT EXISTS idx_semantic_sequences_container ON semantic_record_sequences(container_id)',
+  // 软删除字段保留登记，删列期间照常维护，撤回删列后值是对的。种类由应用层校验，以后加种类不用重建表。
+  `CREATE TABLE IF NOT EXISTS semantic_record_system_fields (
+  field_id TEXT PRIMARY KEY REFERENCES semantic_properties(id) ON DELETE CASCADE,
+  container_id TEXT NOT NULL REFERENCES workspace_nodes(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL
+) WITHOUT ROWID`,
+  'CREATE INDEX IF NOT EXISTS idx_semantic_system_fields_container ON semantic_record_system_fields(container_id)',
   ...referenceTables,
   ...containerWriteTimeSchema,
   ...documentRecordTagTables,

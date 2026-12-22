@@ -13,6 +13,7 @@ export {
 } from './functions/interactiveRunTransitions';
 export { useInteractiveRunStore } from './store/interactiveRunStore';
 export { cancelInteractiveRun } from './orchestration/cancelInteractiveRun';
+export { cancelInteractiveRunStartedBy } from './orchestration/cancelInteractiveRunStartedBy';
 export { pauseInteractiveRun } from './orchestration/pauseInteractiveRun';
 export { continueInteractiveRun } from './orchestration/continueInteractiveRun';
 export { restoreInteractiveRun } from './orchestration/restoreInteractiveRun';

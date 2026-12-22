@@ -3,6 +3,7 @@
 import { Schema, type Node as ProseMirrorNode } from 'prosemirror-model'
 import { DecorationSet, type Decoration } from 'prosemirror-view'
 import { describe, expect, it } from 'vitest'
+import { ROOT_BLOCK_DOM_CLASSES } from '../../../shared/rootBlockDomContract'
 import { getRootBlockNodeViewLifecycleEntry } from '../state/nodeViewLifecycle'
 import { createPlaceholderShellView } from './PlaceholderShellView'
 import { ROOT_BLOCK_RENDER_MODE_SPEC_KEY } from './rootBlockRenderMode'
@@ -47,10 +48,34 @@ describe('createPlaceholderShellView', () => {
     expect(view.update?.(annotated, [], DecorationSet.empty)).toBe(true)
     const anchor = dom.querySelector(':scope > .root-block')
     expect(anchor).not.toBeNull()
+    expect(dom.classList.contains(ROOT_BLOCK_DOM_CLASSES.spaced)).toBe(true)
     expect(view.update?.(annotated, [], DecorationSet.empty)).toBe(true)
     expect(dom.firstElementChild).toBe(anchor)
     expect(view.update?.(plain, [], DecorationSet.empty)).toBe(true)
     expect(dom.childElementCount).toBe(0)
+    expect(dom.classList.contains(ROOT_BLOCK_DOM_CLASSES.spaced)).toBe(false)
+    view.destroy?.()
+  })
+
+  it('复用同一离屏外壳时，标题与独立估高块保留间距，转回普通正文清除旧排版', () => {
+    const schema = new Schema({ nodes: {
+      doc: { content: 'rootBlock+' },
+      rootBlock: { content: 'baseBlock | headingBlock | imageBlock', attrs: { id: { default: null } } },
+      baseBlock: {},
+      headingBlock: { attrs: { level: { default: 1 } } },
+      imageBlock: { estimateBlockHeight: () => 12 },
+      text: {},
+    } })
+    const block = (type: string) => schema.node('rootBlock', { id: 'reused' }, schema.node(type))
+    const view = createPlaceholderShellView(block('baseBlock'), { runtimeRegistryOwner: owner })
+    const { dom } = view
+    if (!(dom instanceof HTMLElement)) throw new Error('根块必须提供元素')
+    for (const type of ['headingBlock', 'imageBlock', 'baseBlock']) {
+      expect(view.update?.(block(type), [], DecorationSet.empty)).toBe(true)
+      expect(dom.classList.contains(ROOT_BLOCK_DOM_CLASSES.spaced)).toBe(type !== 'baseBlock')
+      expect(dom.dataset.headingLevel).toBe(type === 'headingBlock' ? '1' : undefined)
+      expect(dom.style.minHeight).toBe(type === 'imageBlock' ? '12px' : '')
+    }
     view.destroy?.()
   })
 

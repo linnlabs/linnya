@@ -17,7 +17,9 @@ import {
 import {
   BASE_COLUMN_STORAGE,
   BASE_COLUMN_TYPE_IDS,
+  BASE_SYSTEM_COLUMN_KINDS,
   isNumberStorageColumn,
+  isSystemColumn,
   type BaseColumnTypeId,
 } from '../../../shared/definitions/columnTypes';
 
@@ -49,16 +51,19 @@ export function activeGeneration(col: BaseColumn, type: BaseColumnTypeId) {
 }
 /**
  * 按字段当前的存储决定这一列怎么显示。
- * 自动编号以 Core 的 `generated` 为准，不看本表记的类型：号码只认宿主分配。
+ * 系统列以 Core 的 `generated` 为准，不看本表记的类型：值只认宿主写入。
  * 本表选定的显示类型与存储相符时沿用它，否则（其他入口改了存储）取该存储的基础类型。
  */
 export function presentedType(
   col: BaseColumn,
   field: Pick<SemanticFieldDefinition, 'valueType' | 'generated'>
 ): BaseColumnTypeId {
-  if (field.generated === 'sequence') return 'autonumber';
+  const system = BASE_COLUMN_TYPE_IDS.find(
+    id => isSystemColumn(id) && BASE_SYSTEM_COLUMN_KINDS[id] === field.generated
+  );
+  if (system) return system;
   const chosen = chosenDisplayType(col);
-  if (BASE_COLUMN_STORAGE[chosen] === field.valueType && chosen !== 'autonumber') return chosen;
+  if (BASE_COLUMN_STORAGE[chosen] === field.valueType && !isSystemColumn(chosen)) return chosen;
   const type = BASE_COLUMN_TYPE_IDS.find(id => BASE_COLUMN_STORAGE[id] === field.valueType);
   if (!type) throw new Error(`未知的字段存储类型“${field.valueType}”。`);
   return type;

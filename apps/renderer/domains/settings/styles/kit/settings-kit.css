@@ -269,20 +269,12 @@
 /* --- 外链按钮（「去这里申请 API Key」） --- */
 
 .settings-external-link {
-  display: inline-flex;
   gap: var(--space-1-5);
-  align-items: center;
   align-self: flex-start;
-  padding: 0;
   margin-top: var(--space-2-5);
   font-size: var(--font-size-xs);
   line-height: var(--line-height-normal);
-  color: var(--color-accent);
   text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-  background: transparent;
-  border: none;
 }
 
 /* 放在说明区（SettingsRow 的 hint 插槽）里时独占一行，接在说明文字下面，不夹在行尾。 */
@@ -291,16 +283,7 @@
   margin-top: var(--space-1-5);
 }
 
-.settings-external-link:hover {
-  text-decoration: underline;
-}
-
-.settings-external-link:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
-.settings-external-link > .settings-external-link-icon {
+.settings-external-link .settings-external-link-icon {
   flex: none;
   width: 14px;
   height: 14px;

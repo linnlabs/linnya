@@ -26,6 +26,7 @@ import {
   formatTaskMessage,
   type TaskMessageKey,
 } from '../definitions/taskMessages';
+import { claimantName } from '../functions/taskAgentLabel';
 import type { PendingTaskReclaim, PendingTaskReturn } from '../orchestration/useGridTasks';
 
 const props = withDefaults(
@@ -71,7 +72,7 @@ watch(
 // 放回待办与取消任务共用一个确认框，只换文案；取消任务时“取消”按钮改叫“返回”，免得两个“取消”并列。
 const isCancelTask = computed(() => props.pendingReclaim?.action === 'cancel');
 const reclaimTitle = computed(() => {
-  const claimant = props.pendingReclaim?.state.claimantLabel;
+  const claimant = props.pendingReclaim && claimantName(props.pendingReclaim.state, props.translate);
   if (isCancelTask.value) {
     return claimant
       ? tTask('base.grid.task.cancelTaskTitleClaimed', { claimant })

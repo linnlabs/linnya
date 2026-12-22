@@ -8,12 +8,12 @@ import { resolveFilter } from '../../../shared/features/rowWindow/filter';
 import type { BaseView } from '../../../shared/definitions/view';
 import type { BaseColumn, ViewChange } from '../baseDocument/layout';
 import { baseColumnTypes } from '../columnTypes';
-import { isNumberStorageColumn } from '../../../shared/definitions/columnTypes';
+import { dateStorageOf, isNumberStorageColumn } from '../../../shared/definitions/columnTypes';
 
 export const canGroup = (col: BaseColumn) => BASE_COLUMN_QUERY_CAPABILITIES[col.type].groupable;
 export const canSort = (col: BaseColumn) => BASE_COLUMN_QUERY_CAPABILITIES[col.type].sortable;
 export function validGroup(col: BaseColumn, group: NonNullable<BaseView['group']>) {
-  return canGroup(col) && (!group.dateUnit || col.type === 'date' || col.type === 'datetime');
+  return canGroup(col) && (!group.dateUnit || dateStorageOf(col.type) !== null);
 }
 function usableCondition(column: BaseColumn, term: SemanticRecordCondition) {
   const definition = baseColumnTypes[column.type];
@@ -54,8 +54,7 @@ export function viewFilter(
     },
     invalid,
     term => {
-      const type = columns.get(term.fieldId)?.type;
-      if (type === 'date' || type === 'datetime') return true;
+      if (dateStorageOf(columns.get(term.fieldId)?.type)) return true;
       invalid(term.fieldId);
       return false;
     }

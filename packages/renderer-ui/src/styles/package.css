@@ -9,6 +9,7 @@
 @import './scroll/ScrollbarTiers.css';
 @import '../features/actions/styles/BaseButton.css';
 @import '../features/actions/styles/IconButton.css';
+@import '../features/actions/styles/LinkButton.css';
 @import '../features/actions/styles/ActionButtons.css';
 @import '../features/selection/styles/CustomCheckbox.css';
 @import '../features/selection/styles/CustomRadio.css';

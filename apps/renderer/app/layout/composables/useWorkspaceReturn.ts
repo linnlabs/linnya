@@ -11,7 +11,7 @@ import { useLayoutLocalization } from './useLayoutLocalization';
  * 标题栏左侧的返回入口；`label` 为 null 时不显示。
  * 从工作台点进别处后，工作区和整页上都先给“返回工作台”：用户正在逐项处理，下一步是回去接着看。
  */
-export function useHeaderReturn(): { readonly label: ComputedRef<string | null>; readonly goBack: () => Promise<void> } {
+export function useHeaderReturn(): { readonly label: ComputedRef<string | null>; readonly goBack: () => Promise<boolean> } {
   const layoutStore = useLayoutStore();
   const returnStore = useWorkspaceReturnStore();
   const workbenchReturnStore = useWorkbenchReturnStore();

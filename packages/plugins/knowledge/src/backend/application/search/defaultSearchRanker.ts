@@ -16,6 +16,7 @@ import { KnowledgeSearchRerankError } from './knowledgeSearchRerankError';
 const logger = new Logger('knowledge');
 import type { RankedRetrievedPoint, SearchRanker } from './types';
 import { applyIntelligentLayeredSorting, type LayeredRankingResult } from '../../utils/ranking';
+import { KNOWLEDGE_RERANKING_PURPOSE } from '../../definitions/modelCallPurposes';
 
 function toRankingRecord(p: RankedRetrievedPoint): LayeredRankingResult {
   return {
@@ -71,6 +72,7 @@ export class DefaultSearchRanker implements SearchRanker {
 
     try {
       const result = await reranking.rerank({
+        purpose: KNOWLEDGE_RERANKING_PURPOSE,
         modelId: rerankModelId,
         query,
         documents: searchResults.map(item => item.payload.document),

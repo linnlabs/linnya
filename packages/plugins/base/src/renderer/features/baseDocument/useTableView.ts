@@ -1,5 +1,5 @@
 import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
-import { DEFAULT_BLOCK_SIZE, DEFAULT_MAX_CACHED_BLOCKS } from '../grid';
+import { claimantName, DEFAULT_BLOCK_SIZE, DEFAULT_MAX_CACHED_BLOCKS } from '../grid';
 import { createTaskPort } from '../rowWindowTransport/tasks';
 import { readRowsByQuery } from '../rowWindowTransport/queryRowReader';
 import { useGenerationModels } from './generationModels';
@@ -116,10 +116,11 @@ export function useTableView() {
     async confirmCellWrite(request) {
       const doc = document.value;
       const target = doc?.documentId === request.containerId ? doc.layout.taskTarget : undefined;
-      const claimant =
+      const task =
         target?.statusId === request.columnId
-          ? taskContext.value?.connection.claimantAt(request.rowId, request.expectedVersion)
+          ? taskContext.value?.connection.taskAt(request.rowId, request.expectedVersion)
           : undefined;
+      const claimant = task && claimantName(task, key => t(gridMessage(key)));
       if (!claimant) return true;
       const option = statusOption(request);
       if (option?.category === 'doing') return true;

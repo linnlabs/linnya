@@ -53,9 +53,11 @@ export function useKeyboardNavigation<Value extends CustomSelectOptionValue>({
   const scrollToSelectedItem = () => {
     void nextTick(() => {
       if (!optionsRef.value || selectedIndex.value === -1) return;
-      optionsRef.value
-        .querySelector('.select-option.linnya-ui-is-keyboard-selected')
-        ?.scrollIntoView({ block: 'nearest' });
+      const option = optionsRef.value.querySelector('.select-option.linnya-ui-is-keyboard-selected');
+      // 一组的第一项连同上面的组标题一起露出；回到整张列表的第一项时就是回到顶部。
+      const groupTitle = option?.previousElementSibling;
+      if (groupTitle?.classList.contains('select-group-title')) groupTitle.scrollIntoView({ block: 'nearest' });
+      option?.scrollIntoView({ block: 'nearest' });
     });
   };
 
@@ -99,6 +101,11 @@ export function useKeyboardNavigation<Value extends CustomSelectOptionValue>({
     if (enabled) selectedIndex.value = findNextValidIndex(-1, 1);
   };
 
-  watch(getOptions, resetSelectedIndex, { immediate: true });
+  // 换了一批候选（筛选）时高亮回到第一项，列表也滚回去；否则先滚到后面再输入，高亮的第一项在可视区外。
+  resetSelectedIndex();
+  watch(getOptions, () => {
+    resetSelectedIndex();
+    scrollToSelectedItem();
+  });
   return { selectedIndex, onKeyDown, updateSelectedIndex, resetSelectedIndex };
 }

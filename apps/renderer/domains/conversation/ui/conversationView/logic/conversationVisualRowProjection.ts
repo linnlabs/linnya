@@ -27,6 +27,7 @@ export type EstimateVisualMessageLayout = (
   message: BaseMessage,
   registry: EstimationRegistry,
   widthPx?: number,
+  conversationId?: string,
 ) => ConversationMessageLayoutEstimate;
 
 interface MutableVisualTurnContext extends ConversationVisualTurnContext {
@@ -43,6 +44,7 @@ export interface VisualRowProjectionRuntime {
   readonly estimateMessageLayout: EstimateVisualMessageLayout;
   readonly registry: EstimationRegistry;
   readonly widthPx?: number;
+  readonly conversationId?: string;
 }
 
 export function shouldProjectConversationVisualMessage(message: BaseMessage): boolean {
@@ -112,6 +114,7 @@ export function createVisualRowDraft(input: {
     input.message,
     input.runtime.registry,
     input.runtime.widthPx,
+    input.runtime.conversationId,
   );
   const turnContext = input.assignments.turnContextById.get(input.visualTurnId);
   if (!turnContext) throw new Error(`Missing visual-row turn context: ${input.visualTurnId}`);
@@ -139,10 +142,12 @@ export function createVisualRowProjectionRuntime(input: {
   readonly estimateMessageLayout?: EstimateVisualMessageLayout;
   readonly estimationRegistry?: EstimationRegistry;
   readonly widthPx?: number;
+  readonly conversationId?: string;
 }): VisualRowProjectionRuntime {
   return {
     estimateMessageLayout: input.estimateMessageLayout ?? estimateConversationMessageLayout,
     registry: input.estimationRegistry ?? defaultEstimationRegistry,
     widthPx: input.widthPx,
+    conversationId: input.conversationId,
   };
 }

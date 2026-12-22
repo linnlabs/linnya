@@ -15,6 +15,7 @@ export type EditorEphemeralTransactionReason =
   | 'render-virtualization'
   | 'citation-derivation'
   | 'document-load-projection'
+  | 'remote-document-update'
 
 export function markEphemeralTransaction(
   tr: Transaction,
@@ -50,6 +51,15 @@ export function markCitationDerivationTransaction(tr: Transaction): Transaction 
 export function markDocumentLoadProjectionTransaction(tr: Transaction): Transaction {
   tr.setMeta('documentLoadProjection', true)
   return markEphemeralTransaction(tr, 'document-load-projection')
+}
+
+/**
+ * 文档在别处（Agent、CLI、修订提交）更新后落到当前编辑器的事务：内容已经在数据库里，
+ * 不标成未保存、不触发自动保存，也不能被用户撤销；用户自己的撤销步骤由历史插件按位置映射继续有效。
+ */
+export function markRemoteDocumentTransaction(tr: Transaction): Transaction {
+  tr.setMeta('internal', true)
+  return markEphemeralTransaction(tr, 'remote-document-update')
 }
 
 export function markRenderVirtualizationTransaction(tr: Transaction): Transaction {

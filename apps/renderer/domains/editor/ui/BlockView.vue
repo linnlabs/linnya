@@ -15,7 +15,7 @@
 <template>
   <node-view-wrapper
     ref="rootBlockOuterRef"
-    :class="[ROOT_BLOCK_DOM_CLASSES.outer, contentBlockClass]"
+    :class="[ROOT_BLOCK_CONTENT_SHELL_CLASS, contentBlockClass]"
     :data-node-type="ROOT_BLOCK_DOM_NODE_TYPES.outer"
     :data-id="currentBlockId || undefined"
     :data-background-color="currentBackgroundColor || undefined"
@@ -81,6 +81,7 @@ import { useBlockChromeMountState } from './composables/useBlockChromeMountState
 import { readRootBlockId } from '../features/RenderVirtualization/functions/readRootBlockAttrs';
 import {
   ROOT_BLOCK_DOM_ATTRS,
+  ROOT_BLOCK_CONTENT_SHELL_CLASS,
   ROOT_BLOCK_DOM_CLASSES,
   ROOT_BLOCK_DOM_NODE_TYPES,
   getRootBlockContentClass,

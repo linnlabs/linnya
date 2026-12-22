@@ -40,8 +40,10 @@
                 : conversationMessage('conversation.tool.knowledgeSearch.loadDetails')
             }}
           </BaseButton>
-          <button
+          <LinkButton
             class="kb-download-link"
+            tone="accent"
+            underline="hover"
             :disabled="isDownloadingSnapshot"
             @click="downloadSnapshot"
           >
@@ -50,7 +52,7 @@
                 ? conversationMessage('conversation.tool.knowledgeSearch.exportLoading')
                 : conversationMessage('conversation.tool.knowledgeSearch.exportJson')
             }}
-          </button>
+          </LinkButton>
           <span v-if="snapshotState.kind === 'error'" class="kb-load-error">
             {{ conversationMessage('conversation.tool.knowledgeSearch.loadFailedGeneric') }}
           </span>
@@ -98,7 +100,7 @@
 </template>
 
 <script setup lang="ts">
-import { BaseButton, MiddleTruncateText } from '@linnya/renderer-ui';
+import { BaseButton, LinkButton, MiddleTruncateText } from '@linnya/renderer-ui';
 import { computed } from 'vue';
 import { DocumentIcon } from '@linnya/renderer-ui/icons';
 import {

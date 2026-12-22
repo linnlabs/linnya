@@ -44,10 +44,5 @@ describe('resolveLayoutMessage', () => {
       'layout.workspaceDocumentExport.noActiveProject',
       (_key, fallback) => fallback,
     )).toBe('当前未选择项目，无法创建文档');
-
-    expect(resolveLayoutMessage(
-      'layout.workspaceDocumentExport.autoSaveFailed',
-      (_key, fallback) => fallback,
-    )).toBe('内容已插入编辑器，但自动保存失败（请手动保存）');
   });
 });

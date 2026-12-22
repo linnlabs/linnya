@@ -18,6 +18,7 @@ describe('RunLifecycleCoordinator execution-scoped 事件上下文', () => {
     const rootRunId = RunIdSchema.parse('run-root-title');
     const coordinator = new RunLifecycleCoordinator({
       executionId: 'execution-test',
+      signal: new AbortController().signal,
       conversationId,
       turnId,
       options: {
@@ -69,6 +70,7 @@ describe('RunLifecycleCoordinator execution-scoped 事件上下文', () => {
     const userMessageId = 'user-context-usage';
     const coordinator = new RunLifecycleCoordinator({
       executionId: 'execution-test',
+      signal: new AbortController().signal,
       conversationId,
       turnId,
       userMessageId,
@@ -109,7 +111,7 @@ describe('RunLifecycleCoordinator execution-scoped 事件上下文', () => {
     const turnId = 'turn-woken';
     const openingNotificationId = 'notification-opener';
     const coordinator = new RunLifecycleCoordinator({
-      executionId: 'execution-test', conversationId, turnId, openingNotificationId, options: {},
+      executionId: 'execution-test', signal: new AbortController().signal, conversationId, turnId, openingNotificationId, options: {},
     });
     const notification = (id: string) => createContextInjectionEvent(id, conversationId, turnId, {
       delivery: 'run_start', fence_kind: 'host-notification', content: '已交回结果。',
