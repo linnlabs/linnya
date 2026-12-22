@@ -364,15 +364,19 @@ function requestClose(): void {
   });
 }
 
-function activateField(column: BaseGridColumn, anchorEl: HTMLElement, target?: Element): void {
+function activateField(
+  column: BaseGridColumn,
+  anchorEl: HTMLElement,
+  press?: { readonly target: Element; readonly clickCount: number }
+): void {
   const rec = detail.record.value;
   if (!rec) return;
   const reg = resolveCellEditorRegistration(props.editorRegistry, column.type);
   if (!reg.editable || column.readonly) return;
 
   // 点中评分的星直接写分，和网格一致，不打开编辑框。
-  const clicked = target
-    ? detail.editController.clickCellValue({ rowIndex: 0, column, target })
+  const clicked = press
+    ? detail.editController.clickCellValue({ rowIndex: 0, column, ...press })
     : null;
   if (clicked) {
     void clicked;
@@ -1089,7 +1093,7 @@ useEscapeLayer({
               :expanded="isExpanded"
               :translate="translate"
               @opened="onReviewFieldOpened"
-              @activate="(anchor, target) => activateField(entry.column, anchor, target)"
+              @activate="(anchor, press) => activateField(entry.column, anchor, press)"
               @update:draft="detail.editController.setDraft"
               @commit="handleCommit"
               @cancel="handleCancelEdit"
@@ -1129,7 +1133,7 @@ useEscapeLayer({
                 :expanded="isExpanded"
                 :translate="translate"
                 @opened="onReviewFieldOpened"
-                @activate="(anchor, target) => activateField(entry.column, anchor, target)"
+                @activate="(anchor, press) => activateField(entry.column, anchor, press)"
                 @update:draft="detail.editController.setDraft"
                 @commit="handleCommit"
                 @cancel="handleCancelEdit"

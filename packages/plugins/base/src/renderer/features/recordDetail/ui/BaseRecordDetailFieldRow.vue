@@ -44,8 +44,8 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  /** target 是点中的元素，评分的星这类可直接取值的部件按它写值。键盘激活不带。 */
-  activate: [anchorEl: HTMLElement, target?: Element];
+  /** press 是鼠标点中的元素和连续第几下，评分的星这类可直接取值的部件按它写值。键盘激活不带。 */
+  activate: [anchorEl: HTMLElement, press?: { readonly target: Element; readonly clickCount: number }];
   opened: [columnId: string];
   'update:draft': [value: string];
   commit: [reason: GridEditCommitReason];
@@ -131,7 +131,12 @@ function onActivateClick(event: MouseEvent): void {
     return;
   }
   const host = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-  if (host) emit('activate', host, target instanceof Element ? target : undefined);
+  if (host)
+    emit(
+      'activate',
+      host,
+      target instanceof Element ? { target, clickCount: event.detail } : undefined
+    );
 }
 
 function onActivateKeydown(event: KeyboardEvent): void {

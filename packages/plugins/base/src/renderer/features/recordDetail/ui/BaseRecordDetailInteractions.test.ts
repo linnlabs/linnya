@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import '../../../shared/testkit/workspaceNotifications';
 import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import type { JsonValue } from '@app/schemas';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
@@ -325,6 +326,28 @@ describe('记录详情面板交互', () => {
     await vi.waitFor(() => {
       expect(openRowId.value).toBeNull();
     });
+  });
+
+  it('双击当前的星只清空一次，不会再落到“未填写”上打开编辑框', async () => {
+    const columns: readonly BaseGridColumn[] = [
+      MULTI_COLUMNS[0],
+      { id: 'c_score', label: '评分', type: 'rating', width: 140 },
+    ];
+    const { source, writes } = createSource({
+      rows: [{ rowId: 'r0', version: 1, cells: { c0: '章节审校', c_score: 3 } }],
+    });
+    const { host } = await mountPanel({ table: tableFor(source, columns), columns });
+    const field = () => host.querySelector<HTMLElement>('[data-detail-value-trigger="c_score"]')!;
+    host
+      .querySelector('[data-rating-star="3"]')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    await vi.waitFor(() => expect(field().querySelector('[data-detail-field-empty="true"]')).not.toBeNull());
+    field()
+      .querySelector('[data-detail-field-empty="true"]')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    await nextTick();
+    expect(field().querySelector('input')).toBeNull();
+    expect(writes).toEqual([{ rowId: 'r0', columnId: 'c_score', value: null }]);
   });
 
   it('“更多”菜单执行与网格行菜单相同的记录动作，并打开新出现的记录', async () => {

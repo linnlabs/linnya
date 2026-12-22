@@ -61,7 +61,9 @@ export interface GridSelectionEditAdapter {
     readonly rowIndex: number;
     readonly column: BaseGridColumn;
     readonly target: Element;
+    readonly clickCount: number;
   }): Promise<boolean> | null;
+  isClickWrittenCell(params: { readonly rowIndex: number; readonly column: BaseGridColumn }): boolean;
   resolveConflictUseMine(): Promise<boolean>;
   resolveConflictUseLatest(): boolean;
   isEditingCell(rowId: string | null, columnId: string): boolean;
@@ -337,6 +339,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
             rowIndex: hit.rowIndex,
             column: hit.column,
             target: eventTarget,
+            clickCount: event.detail,
           })
         : null;
     if (clicked) {
@@ -370,8 +373,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
   function onBodyDoubleClick(event: MouseEvent): void {
     const hit = resolveCellTargetFromEvent(event);
     if (!hit) return;
-    const reg = resolveCellEditorRegistration(options.editorRegistry.value, hit.column.type);
-    if (reg.interactionMode === 'checkbox-toggle') return;
+    if (options.editController.isClickWrittenCell({ rowIndex: hit.rowIndex, column: hit.column })) return;
     const target: GridCellAddress = {
       rowId: hit.rowId,
       columnId: hit.columnId,
