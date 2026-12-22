@@ -31,7 +31,7 @@
     <p v-if="creation.picker.error.value" class="canvas-panel-error" role="alert">
       {{ creation.picker.error.value }}
     </p>
-    <ol class="canvas-panel-list">
+    <ol ref="list" class="canvas-panel-list">
       <li
         v-for="(candidate, index) in creation.picker.candidates.value"
         :key="candidate.documentId"
@@ -62,6 +62,7 @@ import { canvasDocumentFolder } from '../functions/canvasDocumentFolder';
 import type { createCanvasCardCreation } from '../orchestration/createCanvasCardCreation';
 const props = defineProps<{ creation: ReturnType<typeof createCanvasCardCreation> }>();
 const emit = defineEmits<{ close: [] }>();
+const list = ref<HTMLElement | null>(null);
 // activeIndex 是回车会选的那一项。鼠标真的移动才改高亮：指针停着、列表自己打开或刷新时浏览器会补发 mouseenter，直接回车就选错。所以模板里用 mousemove。
 const input = ref<InstanceType<typeof CustomTextInput> | null>(null),
   text = ref(''),
@@ -90,7 +91,14 @@ const choose = async (documentId: string) => {
 const query = (value: string) => {
   text.value = value;
   activeIndex.value = 0;
+  if (list.value) list.value.scrollTop = 0;
   void props.creation.query(value);
+};
+/** 只在键盘移动时滚：鼠标改高亮时那一项本来就看得见。 */
+const moveHighlight = async (index: number) => {
+  activeIndex.value = index;
+  await nextTick();
+  list.value?.children[index]?.scrollIntoView({ block: 'nearest' });
 };
 const keydown = (event: KeyboardEvent) => {
   if (event.isComposing) return;
@@ -103,10 +111,10 @@ const keydown = (event: KeyboardEvent) => {
   if (!candidates.length) return;
   if (event.key === 'ArrowDown') {
     event.preventDefault();
-    activeIndex.value = (activeIndex.value + 1) % candidates.length;
+    void moveHighlight((activeIndex.value + 1) % candidates.length);
   } else if (event.key === 'ArrowUp') {
     event.preventDefault();
-    activeIndex.value = (activeIndex.value - 1 + candidates.length) % candidates.length;
+    void moveHighlight((activeIndex.value - 1 + candidates.length) % candidates.length);
   } else if (event.key === 'Enter') {
     event.preventDefault();
     const selected = candidates[activeIndex.value];

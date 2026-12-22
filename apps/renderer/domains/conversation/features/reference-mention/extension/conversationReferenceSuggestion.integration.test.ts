@@ -46,6 +46,8 @@ const labels = () => [...document.querySelectorAll('[role="option"]')].map(optio
 
 beforeEach(() => {
   setActivePinia(createPinia());
+  // 候选刷新后列表滚回高亮的第一项，jsdom 不实现滚动。
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
   pending = [];
   isOpen = false;
   select.mockReset();
@@ -73,6 +75,7 @@ beforeEach(() => {
   vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
 });
 afterEach(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
   editor.destroy();
   document.body.replaceChildren();
   vi.restoreAllMocks();

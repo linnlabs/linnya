@@ -558,3 +558,40 @@ it('文档列表开在停着的鼠标下面时回车仍放第一篇，鼠标真�
   app.unmount();
   host.remove();
 });
+it('文档很多时，方向键移动的高亮始终滚到可见，搜索后列表回到顶部', async () => {
+  const f = await fixture();
+  const scrolledTo: Element[] = [];
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+    configurable: true,
+    value(this: Element) { scrolledTo.push(this); },
+  });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const app = createApp({ render: () => h(CanvasDocumentPicker, { creation: f.creation }) });
+  app.mount(host);
+  f.creation.picker.show();
+  f.creation.picker.install(Array.from({ length: 40 }, (_, index) => ({
+    documentId: `d${index}`, title: `文档 ${index}`, nodeType: 'document', path: `workspace:/文档 ${index}`, projectId: 'project',
+  })));
+  await nextTick();
+  await nextTick();
+  const list = document.querySelector('.canvas-panel-list'),
+    input = document.querySelector<HTMLInputElement>('.canvas-document-picker input');
+  if (!list || !input) throw new Error('文档列表没有渲染');
+  const press = async (key: string) => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    await nextTick();
+    await nextTick();
+    return scrolledTo[scrolledTo.length - 1]?.textContent?.trim();
+  };
+  expect(await press('ArrowUp')).toBe('文档 39');
+  expect(await press('ArrowDown')).toBe('文档 0');
+  list.scrollTop = 900;
+  input.value = '文档';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await nextTick();
+  expect(list.scrollTop).toBe(0);
+  app.unmount();
+  host.remove();
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+});

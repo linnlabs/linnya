@@ -1710,6 +1710,22 @@ describe('CustomSelect 键盘高亮与鼠标', () => {
     menu.unmount();
   });
 
+  it('先移到后面再筛选：高亮回到第一项，并滚到看得见', async () => {
+    const scrolledTo: (string | undefined)[] = [];
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: HTMLElement) { scrolledTo.push(this.textContent?.trim()); },
+    });
+    const menu = await openCandidates();
+    await menu.press('ArrowUp');
+    expect(scrolledTo[scrolledTo.length - 1]).toBe('引用块');
+    menu.labels.value = ['二级标题', '三级标题', '引用块'];
+    await flushRendering();
+    expect(menu.highlighted()).toBe('二级标题');
+    expect(scrolledTo[scrolledTo.length - 1]).toBe('二级标题');
+    menu.unmount();
+  });
+
   it('鼠标真的移动时高亮立刻跟上；按过方向键后在同一项里再动一下也跟回来', async () => {
     const menu = await openCandidates();
     await movePointerOnto(menu.row('三级标题'));
