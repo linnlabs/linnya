@@ -102,6 +102,11 @@ export const RENDERER_MODULE_RESOLUTION_CATALOG = [
     'exact'
   ),
   browser(
+    '@linnya/markdown-document-core/block-text',
+    'packages/markdown-document-core/src/features/block-text/index.ts',
+    'exact'
+  ),
+  browser(
     '@linnya/markdown-document-core/document-text-units',
     'packages/markdown-document-core/src/features/document-text-units/index.ts',
     'exact'

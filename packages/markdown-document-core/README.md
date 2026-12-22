@@ -46,9 +46,18 @@ Tiptap 固定为 3.31.3，mathematics 的 peer 仅接受 KaTeX 0.16～0.18。本
 
 - 前后文（`readSentenceContext`）：取命中所在的一句（句号、问号、叹号、分号、换行，以及后跟空白的英文句点为界），同一句里命中前不足 8 个字时带上前一句，两侧各最多 60 字，截断处加省略号。行内引用、公式等节点按调用方给的文字（`InlineAtomText`）拼进句子。
 - 引用位置（`readReferenceOccurrences`）：按 referenceId 找到每个引用所在的根块与前后文。
-- 可能提及（`readMentionPhrase` / `findTextMentions` / `locateTextMention` / `linkTextMention`）：按文档名去掉 `.md` 找；含汉字的名字两个字起找，纯 ASCII 三个字起找，ASCII 只做大小写折叠并要求词边界。只找普通文字，代码和链接里的不算；写成“名字.md”时扩展名一并算进去。第几处（ordinal）在每个根块里从 0 数起，列表、跳转选中和设为引用都按同一个函数数，序号才对得上。放行内内容的块类型列在 `inlineText.ts`，schema 新增这类块时要同步加上。
+- 可能提及（`readMentionPhrase` / `findTextMentions` / `locateTextMention` / `linkTextMention`）：按文档名去掉 `.md` 找；含汉字的名字两个字起找，纯 ASCII 三个字起找，ASCII 只做大小写折叠并要求词边界。只找普通文字，代码和链接里的不算；写成“名字.md”时扩展名一并算进去。第几处（ordinal）在每个根块里从 0 数起，列表、跳转选中和设为引用都按同一个函数数，序号才对得上。放行内内容的块类型列在 `definitions/workspaceInlineBlocks.ts`，与评论的文字位置共用，schema 新增这类块时要同步加上。
 
 当前限制：名字被格式拆成几段文字（例如一半加粗）时认不出；只在基线正文里找，待审修订里的文字不算提及。
+
+## 评论的文字位置
+
+`./block-text` 的 `readBlockText` 给出一个根块里可以被选中评论的文字，评论定位（`@app/schemas` 的 `DocumentCommentQuote`）按它的 UTF-16 下标记位置。编辑器传 ProseMirror 节点，后端传 JSON，两边共用这一份，不另取 `textContent` 或 `textBetween`：
+
+- 文字原样，换行是 `\n`，行内引用、公式等其他行内节点各占一位 `DOCUMENT_COMMENT_INLINE_ATOM`。
+- 表格按单元格的出现顺序用 `\n` 连接，空单元格也占一行。
+- 代码、HTML、图片、图表、公式块没有可选的文字，返回 null；空段落返回空字符串。
+- 只看节点结构，不解释修订标记：编辑器正显示待审修订时，正文里同时有删除和新增的文字，调用方先还原成要比对的那一版再取。
 
 ## 文档字数口径
 
