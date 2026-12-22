@@ -27,6 +27,7 @@
           ref="triggerRef"
           type="button"
           class="comment-thread__trigger"
+          aria-expanded="false"
         >
           <span class="comment-thread__head">
             <span class="comment-thread__meta">

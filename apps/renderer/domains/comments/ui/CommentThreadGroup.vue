@@ -37,6 +37,7 @@
         type="button"
         class="comment-group__row"
         :class="{ 'is-highlighted': highlightedThreadIds?.has(thread.id) }"
+        aria-expanded="false"
         :data-thread-id="thread.id"
         @click.stop="selectThread(thread.id)"
         @mouseenter="emit('hover-thread', thread.id)"
@@ -62,6 +63,7 @@
       v-if="view.hiddenCount > 0"
       type="button"
       class="comment-group__fold"
+      aria-expanded="false"
       @click.stop="expandHidden"
     >
       {{ message('comments.group.moreCount', { count: view.hiddenCount }) }}

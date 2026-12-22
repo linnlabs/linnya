@@ -14,7 +14,7 @@
         v-if="showClose"
         size="sm"
         :label="message('comments.action.close')"
-        @click="emit('close', 'button')"
+        @click="emit('close')"
       >
         <CloseIcon />
       </IconButton>
@@ -113,7 +113,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   reveal: [threadId: string];
-  close: [source?: 'button' | 'escape'];
+  close: [];
   reply: [payload: CommentReplySubmitEvent];
   edit: [payload: CommentEditSubmitEvent];
   delete: [payload: CommentDeleteEvent];
@@ -198,13 +198,21 @@ function openThread(thread: DocumentCommentThread): void {
   if (thread.anchor !== 'deleted') emit('reveal', thread.id);
 }
 
+// 解决、重新打开、删除后，那一条从眼前的页签移走，焦点跟着没了。接回列表，键盘能接着往下走，按 Esc 也还能关。
+watch(currentThreads, async () => {
+  const heldFocus = rootRef.value?.contains(document.activeElement);
+  await nextTick();
+  if (heldFocus && document.activeElement === document.body) focusPanel();
+});
+
+/** 焦点在展开的那条里时，Esc 由它自己收起，不会走到这里。 */
 function handleEscape(event: KeyboardEvent): void {
   if (event.isComposing || event.keyCode === 229) return;
-  // 有展开的评论时由该条讨论接管 Esc，仅在全部收起时关闭整个列表。
-  if (activeThreadId.value !== null) return;
   event.preventDefault();
   event.stopPropagation();
-  emit('close', 'escape');
+  // 先收起眼前展开的，再关列表。展开的那条在另一个页签里时看不到，按 Esc 就是要关列表。
+  if (currentThreads.value.some(thread => thread.id === activeThreadId.value)) activeThreadId.value = null;
+  else emit('close');
 }
 
 function focusPanel(): void {

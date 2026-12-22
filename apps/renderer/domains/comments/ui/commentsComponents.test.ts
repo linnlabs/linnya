@@ -156,6 +156,16 @@ describe('CommentComposer', () => {
     host.querySelector<HTMLButtonElement>('.comment-composer__send')?.click();
     expect(submits).toEqual(['第一行']);
 
+    // 从发送到有结果，焦点都在输入框里：点按钮发送也一样，失败后能直接接着改。
+    submitting.value = false;
+    await nextTick();
+    host.querySelector<HTMLButtonElement>('.comment-composer__send')!.click();
+    expect(submits).toEqual(['第一行', '第一行']);
+    submitting.value = true;
+    await nextTick();
+    expect(document.activeElement).toBe(textarea);
+    expect([textarea.disabled, textarea.readOnly]).toEqual([false, true]);
+
     // 失败时文字保留并显示错误。
     submitting.value = false;
     error.value = '网络异常，请重试。';
@@ -609,10 +619,10 @@ describe('CommentList', () => {
     expect(host.querySelectorAll('.comment-list__item').length).toBe(200);
   });
 
-  it('无展开讨论时按 Esc 发出关闭事件，有展开讨论时由讨论自己处理而不关列表', async () => {
+  it('Esc 先收起眼前展开的，再关列表；展开的那条在另一个页签时直接关；一条被解决后焦点留在列表里', async () => {
     const activeId = ref<string | null>(null);
-    const closeTriggers: string[] = [];
-    const threads = ref<DocumentCommentThread[]>([makeThread('e1')]);
+    let closes = 0;
+    const threads = ref<DocumentCommentThread[]>([makeThread('e1'), makeThread('e2')]);
 
     const { host } = mountComponent({
       setup() {
@@ -623,29 +633,47 @@ describe('CommentList', () => {
             'onUpdate:activeThreadId': (id: string | null) => {
               activeId.value = id;
             },
-            onClose: (trigger: 'button' | 'escape') => {
-              closeTriggers.push(trigger);
+            onClose: () => {
+              closes += 1;
             },
           });
       },
     });
-
     const aside = host.querySelector<HTMLElement>('aside.comment-list')!;
-    aside.focus();
-    aside.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    await flush();
-    expect(closeTriggers).toEqual(['escape']);
+    const [unresolvedTab, resolvedTab] = host.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    const open = async (id: string) => {
+      host.querySelector<HTMLButtonElement>(`[data-thread-id="${id}"] .comment-thread__trigger`)!.click();
+      await flush();
+      expect(activeId.value).toBe(id);
+    };
+    const pressEscape = async (target: Element) => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await flush();
+    };
 
-    // 有讨论展开时，按 Esc 只收起讨论，不关闭列表。
-    closeTriggers.length = 0;
-    host.querySelector<HTMLButtonElement>('[data-thread-id="e1"] .comment-thread__trigger')!.click();
-    await flush();
-    expect(activeId.value).toBe('e1');
+    // 焦点在展开的那条里，或者已经移到别处（页签上），第一次 Esc 都只收起它。
+    for (const focus of [() => host.querySelector('[data-thread-id="e1"].is-open')!, () => unresolvedTab!]) {
+      await open('e1');
+      await pressEscape(focus());
+      expect([activeId.value, closes]).toEqual([null, 0]);
+    }
+    await pressEscape(aside);
+    expect(closes).toBe(1);
 
-    const openedArticle = host.querySelector<HTMLElement>('[data-thread-id="e1"].is-open')!;
-    openedArticle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    // 展开着一条就切到另一个页签：眼前没有可收起的，直接关列表。
+    await open('e1');
+    resolvedTab!.click();
     await flush();
-    expect(activeId.value).toBeNull();
-    expect(closeTriggers).toEqual([]);
+    await pressEscape(resolvedTab!);
+    expect(closes).toBe(2);
+
+    unresolvedTab!.click();
+    await flush();
+    const resolveButton = host.querySelector<HTMLButtonElement>('[data-thread-id="e1"] .comment-thread__tools button')!;
+    resolveButton.focus();
+    activeId.value = null;
+    threads.value = [makeThread('e1', { resolvedAt: NOW }), makeThread('e2')];
+    await flush();
+    expect(document.activeElement).toBe(aside);
   });
 });

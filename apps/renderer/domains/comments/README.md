@@ -26,7 +26,7 @@
 
 - **登记**：文档打开并能读到评论时用 [`registerDocumentComments`](./registry/openDocumentComments.ts) 登记它的评论接口，关闭时注销。没有登记的文档，顶栏和右侧都不出现评论入口。同一份文档只登记一份，列表、卡片和内容上的标记都经 `useDocumentComments(documentId)` 取它，`activeThreadId` 因此总是一致。
 - **怎么摆**：[`commentsViewStore`](./store/commentsViewStore.ts) 记右侧列表是否打开，以及内容旁边怎么显示（卡片、只留图标、全部隐藏）。列表打开时内容旁不再排卡片，点标记或图标是选中列表里的那一条。
-- **操作**：组件发出的事件统一交给 [`useCommentThreadActions`](./orchestration/useCommentThreadActions.ts)（`v-on="threadEvents"`），失败提示、删除后的“撤回”、打开对话都在那里，接入方不另写。
+- **操作**：组件发出的事件统一交给 [`useCommentThreadActions`](./orchestration/useCommentThreadActions.ts)（`v-on="threadEvents"`），失败提示、删除后的“撤回”、解决后不再算正在看、打开对话都在那里，接入方不另写。
 - **作者名**：Host 在文档窗格上提供 `COMMENT_AUTHOR_NAME_KEY`，接入方取出来传给组件的 `nameAuthor`。
 
 ## 组件与公开入口
@@ -40,13 +40,13 @@
 - **`CommentThreadGroup`**（同一处多条）：单行列表卡片，行高 28px，超过 4 条收起后部；选中项在收起部分里时自动全部展开；同一时刻只展开一条。从单行展开时将焦点移到展开容器，按 Esc 收起并把焦点还给原单行；外部设 `activeThreadId` 不抢焦点。
   - 入参：`threads`、`activeThreadId`、`nameAuthor`、`compose`。
   - 事件：`update:activeThreadId`、`hover-thread`，并透传 `CommentThread` 的全部业务操作事件。
-- **`CommentComposer`**（共用输入框）：新建评论、回复与原位修改共用，复用 `CustomTextarea` 自动增高至约 8 行后内部滚动。Enter 提交、Shift+Enter 换行、输入法组字期间 Enter 不误发、Esc 取消；修改模式下无改动提交按取消处理；发送中禁止重复提交，失败保留文字并显示原因。
+- **`CommentComposer`**（共用输入框）：新建评论、回复与原位修改共用，复用 `CustomTextarea` 自动增高至约 8 行后内部滚动。Enter 提交、Shift+Enter 换行、输入法组字期间 Enter 不误发、Esc 取消；修改模式下无改动提交按取消处理；发送中禁止重复提交，焦点一直留在输入框，失败保留文字并显示原因。
   - 入参：`modelValue`、`mode`（`'new' | 'reply' | 'edit'`）、`placeholder`、`ariaLabel`、`initialValue`、`submitting`、`disabled`、`error`、`autofocus`、`maxLength`。
   - 事件：`update:modelValue`、`submit(body)`、`cancel()`。
-- **`CommentList`**（右侧评论列表）：宽 344px，标题“评论”与“未解决 / 已解决”双页签（含条数）；每条先展示定位目标（原文、摘录或名称）再接 `CommentThread`，内容已删除的稳定排在最后且点击不发出 `reveal`；未解决页底部在存在“Agent 已回复”讨论时显示批量解决按钮；直接渲染即可在 500 条规模下满帧滚动，无需虚拟列表。从列表项点开时焦点移到展开容器、Esc 回到原条目；没有展开讨论时按 Esc 发出 `close('escape')` 供宿主收起列表并交回顶栏焦点；`activeThreadId` 变化时切到对应页签并调用 `scrollIntoView({ block: 'nearest' })`（已在视口内不动，展开后超出底边时顺势滚入），外部选中不抢焦点。
+- **`CommentList`**（右侧评论列表）：宽 344px，标题“评论”与“未解决 / 已解决”双页签（含条数）；每条先展示定位目标（原文、摘录或名称）再接 `CommentThread`，内容已删除的稳定排在最后且点击不发出 `reveal`；未解决页底部在存在“Agent 已回复”讨论时显示批量解决按钮；直接渲染即可在 500 条规模下满帧滚动，无需虚拟列表。从列表项点开时焦点移到展开容器、Esc 回到原条目；按 Esc 先收起眼前展开的那条，没有展开的再发出 `close`，由宿主收起列表并把焦点交回顶栏按钮；一条因解决、重新打开或删除从眼前移走时，焦点接回列表本身；`activeThreadId` 变化时切到对应页签并调用 `scrollIntoView({ block: 'nearest' })`（已在视口内不动，展开后超出底边时顺势滚入），外部选中不抢焦点。
   - 入参：`threads`、`activeThreadId`、`tab`、`nameAuthor`、`showClose`、`batchResolving`。
   - 插槽：`header-actions`（供接入方在关闭钮左侧放显示方式开关）。
-  - 事件：`update:activeThreadId`、`update:tab`、`reveal(threadId)`、`close(trigger)`、`resolve-agent-replied(threadIds)`，并透传 `CommentThread` 的全部业务操作事件。
+  - 事件：`update:activeThreadId`、`update:tab`、`reveal(threadId)`、`close()`、`resolve-agent-replied(threadIds)`，并透传 `CommentThread` 的全部业务操作事件。
   - 公开方法：`focusPanel()`。
 
 ## 目录分工

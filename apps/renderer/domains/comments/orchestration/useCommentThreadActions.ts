@@ -69,13 +69,22 @@ export function useCommentThreadActions(
     });
   }
 
+  async function changeResolved(threadIds: readonly string[], resolved: boolean): Promise<void> {
+    const controller = currentController();
+    const result = await controller.setResolved(threadIds, resolved);
+    reportFailure(result);
+    // 改完以后这条就从眼前移走了，不再是“正在看”，否则内容上会一直替它加深，却没有卡片可以收起。
+    const { activeThreadId } = controller;
+    if (result.ok && activeThreadId.value !== null && threadIds.includes(activeThreadId.value)) activeThreadId.value = null;
+  }
+
   async function setResolved({ threadId, resolved }: CommentSetResolvedEvent): Promise<void> {
-    reportFailure(await currentController().setResolved([threadId], resolved));
+    await changeResolved([threadId], resolved);
   }
 
   async function resolveAgentReplied(threadIds: readonly string[]): Promise<void> {
     resolvingAgentReplied.value = true;
-    reportFailure(await currentController().setResolved(threadIds, true));
+    await changeResolved(threadIds, true);
     resolvingAgentReplied.value = false;
   }
 
