@@ -1,6 +1,6 @@
 # Agent Shell 内建 CLI
 
-`linnya changes` 查询当前对话所属项目里保留的文档改动，`linnya conversations` 读同一项目里别的对话，`linnya palette` 出配色，`linnya image` 处理素材图片，`linnya schema`、`props`、`query`、`links` 读写标签与字段并按它们查文档。它与 `linnya-<插件>` 共用 Shell 的原生客户端、权限、取消和输出通道。Core 命令由 Host 注册，无需启用插件。项目由 Host 查询已授权对话的归属。
+`linnya changes` 查询当前对话所属项目里保留的文档改动，`linnya conversations` 读同一项目里别的对话，`linnya palette` 出配色，`linnya image` 处理素材图片，`linnya icons` 管理工作区共用的图标库，`linnya schema`、`props`、`query`、`links` 读写标签与字段并按它们查文档。它与 `linnya-<插件>` 共用 Shell 的原生客户端、权限、取消和输出通道。Core 命令由 Host 注册，无需启用插件。项目由 Host 查询已授权对话的归属。
 
 - `linnya changes --day yesterday` 按宿主当地日历列出昨天的记录。也接受 `today` 或具体日期。
 - `linnya changes --since 2026-11-01 --until 2026-11-06` 包含起日，不含终日。
@@ -68,6 +68,19 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 权限：都不读写内部数据（`internalDataAccess: none`）。`trim` 不带 `--save` 只读工作目录，其余子命令都要写，需要给 Shell 设 `requires_write_access`。
 
 退出码：0 成功；1 业务失败，stderr 是 `错误码 一句原因`；2 用法错误，stderr 附该子命令的用法。
+
+## 图标库
+
+`linnya icons` 管理整个工作区共用的图标库，规则与错误码归 [icon-library domain](../../../../domains/icon-library/README.md)，命令不需要对话有所属项目。
+
+- `linnya icons list [--json]`：每行 `编号 名称 单色|原色`，最新的在前；没有时输出一句说明。`--json` 输出条目数组。
+- `linnya icons add <文件> [--name 名称]`：文件是当前对话工作目录里的相对路径或 `conversation:/...`，边界与图片相同，接受 SVG、PNG、JPEG 和 WebP。不给 `--name` 时用文件名去掉扩展名，超过上限截断。成功后输出一行编号、名称和单色或原色；同样内容已在库里时返回已有的那条。
+- `linnya icons rename <编号> --name 名称`：改名，成功后同样输出编号、名称和单色或原色。
+- 没有移除命令，移除只由用户在图标选择器里做。
+
+权限：`list` 只读内部数据（`internalDataAccess: required`），`add` 和 `rename` 写内部数据（`internalDataAccess: write`）；`add` 还要读对话文件（`conversationFiles: read`）。位图上限沿用 `CONVERSATION_IMAGE_MAX_BYTES` 与 `ASSET_IMAGE_MAX_PIXELS`，SVG 上限归图标库。
+
+退出码：0 成功；1 业务失败，stderr 是 `错误码 一句原因`（`unsupported_format`、`too_large`、`too_many_pixels`、`unreadable`、`not_found`，上限写成 MB、KB 或万像素），读不到对话文件也是 1；2 用法错误，stderr 附用法。
 
 ## 标签、字段与查询
 

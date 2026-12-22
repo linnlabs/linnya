@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { formatConversationFileLocator } from '@app/schemas';
+import { CONVERSATION_IMAGE_MAX_BYTES } from '@app/schemas/conversation/attachment-ref';
 import { inspectNodePhysicalRegularFile } from '../../../adapters/file-read';
 import { ensureConversationSubdirectory } from '../../../adapters/conversation-subdirectory';
 import { PhysicalFileReadError, resolveConversationFilePath } from '../../file-read';
@@ -26,6 +27,37 @@ export async function readConversationFont(root: string, reference: string, sign
     return new Uint8Array(await readFile(inspected.resolvedPath, { signal }));
   } catch (error) {
     if (error instanceof PhysicalFileReadError) return null;
+    throw error;
+  }
+}
+
+export type ConversationIconFileReadResult =
+  | { readonly status: 'ok'; readonly bytes: Uint8Array; readonly fileName: string }
+  | { readonly status: 'too_large'; readonly limitBytes: number }
+  | { readonly status: 'unreadable' };
+
+/**
+ * 读对话工作目录里的图标源文件。位置检查与 readConversationFont 相同（不越界、符号链接不指出目录、普通文件）；
+ * 先按位图的统一字节上限守住，SVG 更小的上限由图标库按内容识别出的格式判断。
+ */
+export async function readConversationIconBytes(
+  root: string, reference: string, signal: AbortSignal,
+): Promise<ConversationIconFileReadResult> {
+  signal.throwIfAborted();
+  const absolutePath = resolveConversationFilePath(root, reference);
+  if (!absolutePath) return { status: 'unreadable' };
+  try {
+    const inspected = await inspectNodePhysicalRegularFile({ absolutePath, scope: { kind: 'conversation', rootPath: root } });
+    if (inspected.byteLength > CONVERSATION_IMAGE_MAX_BYTES) {
+      return { status: 'too_large', limitBytes: CONVERSATION_IMAGE_MAX_BYTES };
+    }
+    return {
+      status: 'ok',
+      bytes: new Uint8Array(await readFile(inspected.resolvedPath, { signal })),
+      fileName: inspected.fileName,
+    };
+  } catch (error) {
+    if (error instanceof PhysicalFileReadError) return { status: 'unreadable' };
     throw error;
   }
 }

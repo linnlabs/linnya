@@ -46,6 +46,7 @@ export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'links', environment: 'agent_shell', summary: 'Read references between documents' },
   { name: 'palette', environment: 'agent_shell', summary: 'Suggest, check and record colour palettes' },
   { name: 'image', environment: 'agent_shell', summary: 'Process images in the conversation directory' },
+  { name: 'icons', environment: 'agent_shell', summary: 'List, save and rename icons in the shared icon library' },
   { name: 'schedules', environment: 'agent_shell', summary: 'Manage scheduled tasks' },
 ];
 

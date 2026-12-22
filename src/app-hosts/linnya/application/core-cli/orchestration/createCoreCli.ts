@@ -15,17 +15,19 @@ import { formatDocumentChanges } from '../functions/formatDocumentChanges';
 import { CHANGES_USAGE, parseChangesCommand } from '../functions/parseChangesCommand';
 import { CONVERSATIONS_USAGE, parseConversationsCommand, type ConversationsCommand } from '../functions/parseConversationsCommand';
 import { IMAGE_USAGE } from '../functions/parseImageCommand';
+import { ICONS_USAGE } from '../functions/parseIconsCommand';
 import { PALETTE_USAGE } from '../functions/parsePaletteCommand';
 import type { PhysicalFileReaderPort } from '../../file-read';
 import type { ScheduledTasks } from '../../scheduled-tasks';
 import { prepareSchedulesCli, SCHEDULES_USAGE } from './prepareSchedulesCli';
 import { prepareImageCli } from './prepareImageCli';
+import { prepareIconsCli } from './prepareIconsCli';
 import { preparePaletteCli } from './preparePaletteCli';
 import { prepareSemanticCli, SEMANTIC_CLI_COMMANDS, SEMANTIC_USAGE } from './prepareSemanticCli';
 import { DIFF_USAGE, HISTORY_USAGE, RESTORE_USAGE } from '../functions/parseDocumentHistoryDiffCommand';
 import { prepareDiffCli, prepareHistoryCli, prepareRestoreCli } from './prepareDocumentHistoryDiffCli';
 
-const CORE_USAGE = `${CHANGES_USAGE}\n${HISTORY_USAGE}\n${DIFF_USAGE}\n${RESTORE_USAGE}\n${CONVERSATIONS_USAGE}\n${PALETTE_USAGE}\n${IMAGE_USAGE}\n${SEMANTIC_USAGE}\n${SCHEDULES_USAGE}`;
+const CORE_USAGE = `${CHANGES_USAGE}\n${HISTORY_USAGE}\n${DIFF_USAGE}\n${RESTORE_USAGE}\n${CONVERSATIONS_USAGE}\n${PALETTE_USAGE}\n${IMAGE_USAGE}\n${ICONS_USAGE}\n${SEMANTIC_USAGE}\n${SCHEDULES_USAGE}`;
 /** 完整帮助：本环境各命令的用法，加上与外部终端共用的命令总览。 */
 const CORE_HELP = `${CORE_USAGE}\n\n${formatLinnyaCommandOverview('agent_shell')}`;
 const INTERNAL_READ_ACCESS = {
@@ -52,6 +54,7 @@ export function createCoreCli(
       if (command === 'diff') return prepareDiffCli(db, args, conversationRoot);
       if (command === 'palette') return preparePaletteCli({ db, argv: args, conversationRoot, fileReader });
       if (command === 'image') return prepareImageCli({ argv: args, conversationRoot, fileReader, foregroundMask });
+      if (command === 'icons') return prepareIconsCli({ db, argv: args, conversationRoot });
       const semantic = SEMANTIC_CLI_COMMANDS.find(name => name === command);
       if (semantic) return prepareSemanticCli({ db, command: semantic, argv: args, maxOutputCharacters, schemaExecution });
       if (argv.length === 1 && command === '--help') {
