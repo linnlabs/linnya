@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ConversationSelectedAgentIdSchema } from '@app/schemas';
-import { mergeContextPolicy } from '@linnlabs/linnkit/context-manager';
 import { createUserInputEvent } from '@linnlabs/linnkit/contracts';
-import { llm } from '@linnlabs/linnkit/runtime-kernel';
 import { installRecoveryModelFixture } from 'src/app-hosts/linnya/adapters/flow/__test-helpers__/createDurableFlowHarness';
 import { RESEARCH_LEADER_PROMPT_V1 } from 'src/app-hosts/linnya/agent-registry/agents/research_v1/leaderPrompt';
-import { LINNYA_CONTEXT_POLICY_FALLBACK } from 'src/app-hosts/linnya/context-policies/defaultContextPolicy';
+import { defaultTokenizerPort } from 'src/app-hosts/linnya/adapters/runtime-assembly/defaultTokenizerPort';
 import { ensureBuiltinBackendPluginsRegistered } from 'src/app-hosts/linnya/plugin-registry/builtin';
 import {
   clearPluginRuntimeStateForTests,
@@ -88,7 +86,7 @@ describe('conversation context usage reader', () => {
     expect(reads).toBe(2);
   });
 
-  it('重新打开历史时只复用分词结果，不把另一会话的用量带回当前会话', async () => {
+  it('重新打开历史时不把另一会话的用量带回当前会话', async () => {
     const read = createConversationContextUsageReader({
       readMetadata: async id => ({ ...metadata(null), conversation_id: id, total_events: 1, user_message_count: 1 }),
       readHistory: async id => [createUserInputEvent(
@@ -104,15 +102,11 @@ describe('conversation context usage reader', () => {
   });
 
   it('estimates a research conversation before the first message has admitted a research scope', async () => {
-    const tokenizer = llm.createDefaultTokenizerPort(
-      mergeContextPolicy({ hostFallback: LINNYA_CONTEXT_POLICY_FALLBACK }).tokenEstimation,
-    );
-
     const usage = await readUsage(metadata('research_v1'));
 
     // 估算的是下一次运行的真实系统提示：至少包含主研究职责，而不是空提示或错误占位。
     expect(usage?.components.system_prompt_tokens).toBeGreaterThanOrEqual(
-      tokenizer.estimateText(RESEARCH_LEADER_PROMPT_V1, MODEL_ID),
+      defaultTokenizerPort.estimateText(RESEARCH_LEADER_PROMPT_V1, MODEL_ID),
     );
   });
 

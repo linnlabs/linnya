@@ -3,7 +3,7 @@ import { defineConfig, type Options } from 'tsup';
 import { desktopAppServer } from './scripts/build/definitions/desktopDistOutputs.mjs';
 import { createTsupBundleTrace } from './scripts/build/bundle-trace/adapters/tsupBundleTracePlugin.mjs';
 import { backendCommonJsPlugin } from './scripts/build/orchestration/backendCommonJsPlugin';
-import { createBackendModuleInputs } from './scripts/build/orchestration/backendModuleInputs';
+import { backendWatchMarkerPlugin, createBackendModuleInputs } from './scripts/build/orchestration/backendModuleInputs';
 import { backendSourcePlugin } from './scripts/build/orchestration/backendSourcePlugin';
 import { zodLocalePlugin } from './scripts/build/orchestration/zodLocalePlugin';
 
@@ -24,7 +24,7 @@ export const backendBuildOptions: Options = {
   // App Server 由独立 Node 从 app.asar.unpacked 执行，不能像 Electron 一样解析 asar
   // 内的普通 node_modules。除原生/运行时加载模块外全部内联，生产依赖树统一解包供 Node 使用。
   noExternal: [
-    /^(?!(?:electron|electron-store|better-sqlite3|yoga-layout|sharp|tiktoken|@node-rs\/jieba|@napi-rs\/canvas|pdfjs-dist|canvas)(?:$|\/)).*/,
+    /^(?!(?:electron|electron-store|better-sqlite3|yoga-layout|sharp|@node-rs\/jieba|@napi-rs\/canvas|pdfjs-dist|canvas)(?:$|\/)).*/,
   ],
   // sharp 是 N-API 原生模块（@img/* 预编译二进制），必须 external 从 node_modules 运行时解析，
   // 禁止打进 bundle（官方要求，与 better-sqlite3 同理；sharp 无需 electron-rebuild）。
@@ -34,8 +34,6 @@ export const backendBuildOptions: Options = {
     'better-sqlite3',
     'yoga-layout',
     'sharp',
-    // 分词器按自身 __dirname 加载 WASM；内联后只能偶然借到源码仓中的资源。
-    'tiktoken',
     '@node-rs/jieba',
     '@node-rs/jieba/dict',
     '@napi-rs/canvas',
@@ -49,7 +47,11 @@ export const backendBuildOptions: Options = {
   },
 };
 
-const { 'app-server-backend': backend, ...hosts } = desktopAppServer.entry;
+const { 'app-server-backend': backend, ...desktopHosts } = desktopAppServer.entry;
+const hosts = {
+  ...desktopHosts,
+  'linnya-cli-runtime': 'src/app-hosts/linnya/cli-runtime/entry/cliRuntimeHostEntry.ts',
+};
 
 export const backendBundleOptions = {
   ...backendBuildOptions,
@@ -61,13 +63,21 @@ export const backendBundleOptions = {
 
 const moduleInputs = createBackendModuleInputs();
 
-export default defineConfig([
+/**
+ * 监听构建不拆分，所有入口合成一份配置。tsup 会为每份配置各监听一遍整个仓库，先构建完的一份
+ * 挂上监听后，另一份写文件时可能已经没有可用的文件句柄（GitHub 的 macOS 机器上出现过）。
+ */
+const watchConfiguration: Options = {
+  ...backendBuildOptions,
+  entry: { ...hosts, 'app-server-backend': backend },
+  esbuildPlugins: [zodLocalePlugin()],
+  plugins: [backendWatchMarkerPlugin],
+};
+
+export default defineConfig(({ watch }) => watch ? watchConfiguration : [
   {
     ...backendBuildOptions,
-    entry: {
-      ...hosts,
-      'linnya-cli-runtime': 'src/app-hosts/linnya/cli-runtime/entry/cliRuntimeHostEntry.ts',
-    },
+    entry: hosts,
     esbuildPlugins: [zodLocalePlugin(), ...hostTrace.esbuildPlugins],
     plugins: hostTrace.plugins,
   },

@@ -183,9 +183,11 @@ describe('Ollama Provider package codec conformance', () => {
   it('取消原生 Chat 流时中止上游请求', async () => {
     const resolvedRoute = providerSurfaceRoute('ai-sdk:ollama', 'ollama_chat', 'bearer');
     const abortController = new AbortController();
-    let upstreamSignal: AbortSignal | null = null;
-    const fixtureFetch: typeof fetch = async (input, init) => {
-      const { signal } = new Request(input, init);
+    let upstreamSignal: AbortSignal | undefined;
+    const fixtureFetch: typeof fetch = async (_input, init) => {
+      // 不经 Request 转发：Node 只弱引用它，回收后 Request.signal 收不到取消。
+      const signal = init?.signal;
+      if (!signal) throw new Error('上游请求缺少取消信号');
       upstreamSignal = signal;
       return new Response(new ReadableStream({
         start(controller) {

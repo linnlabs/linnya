@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 // Token 估算由 runtime-assembly 注入的 TokenizerPort 提供
-// （src/app-hosts/linnya/adapters/runtime-assembly/cachedTokenizerPort.ts）。
+// （src/app-hosts/linnya/adapters/runtime-assembly/defaultTokenizerPort.ts）。
 // 测试需要替换分词行为时通过该端口注入，不 mock 框架或 Host 内部实现。
 vi.mock('@shared/utils/pathManager', () => {
   const stubPath = 'test-project/_test_data';

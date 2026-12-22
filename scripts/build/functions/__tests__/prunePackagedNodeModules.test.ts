@@ -1,10 +1,8 @@
 import { createRequire } from 'node:module';
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-
-import { getDefaultCachedTokenizerPort } from '../../../../src/app-hosts/linnya/adapters/runtime-assembly/defaultTokenizerPort';
 
 const require = createRequire(import.meta.url);
 const { prunePackagedNodeModules } = require('../prunePackagedNodeModules.cjs') as {
@@ -34,9 +32,6 @@ async function createMinimalPackagedNodeModules(opusTarget: string): Promise<str
   const projectDirectory = await mkdtemp(path.join(os.tmpdir(), 'linnya-prune-nm-'));
   tempRoots.push(projectDirectory);
   const nm = path.join(projectDirectory, 'node_modules');
-
-  // tiktoken 用真实安装包：精简清单要跟随 Linnkit 的实际加载方式，仿造的文件名单发现不了两者脱节。
-  await cp(path.dirname(require.resolve('tiktoken')), path.join(nm, 'tiktoken'), { recursive: true });
 
   // better-sqlite3
   for (const rel of [
@@ -134,9 +129,6 @@ describe('prunePackagedNodeModules', () => {
 
     // 被清理的非运行时路径不存在
     for (const removed of [
-      'tiktoken/tiktoken_bg.wasm',
-      'tiktoken/encoders/o200k_base.json',
-      'tiktoken/lite/tiktoken.js',
       'better-sqlite3/deps',
       'better-sqlite3/src',
       '@discordjs/opus/deps',
@@ -161,36 +153,16 @@ describe('prunePackagedNodeModules', () => {
     expect(() => jiebaDict.idf).toThrow();
   });
 
-  it('精简后的分词包仍能按 Linnkit 的方式加载，计数与 Host 默认估算一致', async () => {
-    const opusTarget = 'node-v137-napi-v3-darwin-arm64-unknown-unknown';
-    const projectDirectory = await createMinimalPackagedNodeModules(opusTarget);
-    prunePackagedNodeModules({ projectDirectory, opusTargetPrebuildDirName: opusTarget });
-
-    const encoders = path.join(projectDirectory, 'node_modules/tiktoken/encoders');
-    const packagedRequire = createRequire(path.join(projectDirectory, 'package.json'));
-    const { Tiktoken } = packagedRequire('tiktoken/lite') as typeof import('tiktoken/lite');
-    const vocabularies = await readdir(encoders);
-    expect(vocabularies).toHaveLength(1);
-    const vocabulary = JSON.parse(await readFile(path.join(encoders, vocabularies[0]), 'utf8')) as {
-      bpe_ranks: string;
-      special_tokens: Record<string, number>;
-      pat_str: string;
-    };
-    const encoder = new Tiktoken(vocabulary.bpe_ranks, vocabulary.special_tokens, vocabulary.pat_str);
-    const text = '上下文预算还剩 128 项，continue with the next step。';
-    expect(encoder.encode_ordinary(text)).toHaveLength(getDefaultCachedTokenizerPort().estimateText(text));
-  });
-
   it('关键运行时文件缺失时立即抛错，不静默放行损坏包', async () => {
     const opusTarget = 'node-v137-napi-v3-darwin-arm64-unknown-unknown';
     const projectDirectory = await createMinimalPackagedNodeModules(opusTarget);
-    await rm(path.join(projectDirectory, 'node_modules/tiktoken/lite/tiktoken_bg.wasm'));
+    await rm(path.join(projectDirectory, 'node_modules/better-sqlite3/lib/index.js'));
 
     expect(() =>
       prunePackagedNodeModules({
         projectDirectory,
         opusTargetPrebuildDirName: opusTarget,
       }),
-    ).toThrow(/tiktoken_bg\.wasm/u);
+    ).toThrow(/better-sqlite3 缺少运行时必需文件：lib\/index\.js/u);
   });
 });

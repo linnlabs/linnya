@@ -9,7 +9,7 @@ Vite 在自身依赖完成后启动并预热；Electron 等待所有本轮构建
 单独启动已构建的 Desktop 时，`start:electron` 用 [wait-on 配置](./definitions/electronStartup.mjs) 等待[与探针共用的 Desktop 产物](../../../build/definitions/desktopDistOutputs.mjs)，另等独立构建的插件文件与 Schema。CLI 的专用入口和其他平台的命令进程不参与本机启动。`dev:electron` 仍以本轮构建成功事件为准。
 
 同时进行的首轮构建不超过本机核数，等依赖的任务不占名额。整套 watcher 常驻约 12 GB；`--build-only`（探针与 CI 用它）不会再有编辑，
-每个 watcher 首轮成功后就退出、交还内存，名额在进程退出后才让给下一个构建。3 核 7 GB 的 GitHub macOS 机器因此峰值约 4 GB，
+tsup 构建按监听模式的写法生成产物但不打开文件监听，每个 watcher 首轮成功后就退出、交还内存，名额在进程退出后才让给下一个构建。3 核 7 GB 的 GitHub macOS 机器因此峰值约 4 GB，
 不再换页把单个插件拖到几分钟、让产物自检超时。日常 `dev:electron` 保留全部 watcher，小内存机器优先用探针。
 
 长期构建通过子进程 IPC 报告成功，不解析终端文案，不用旧文件存在充当 ready。首次构建失败立即阻断启动，后续编辑错误留在 watcher 中报告，修复后继续重建。
