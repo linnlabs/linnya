@@ -25,8 +25,8 @@ src/features/transcription/
 
 | 模块 | 负责 | 不负责 |
 |---|---|---|
-| `definitions/transcriptionPort` | vendor-neutral 输入、输出和 port | SDK 类型、凭据、HTTP 响应 |
-| `orchestration/transcriptionEngine` | 按用途策略选模、校验能力、创建 adapter、返回实际模型 ID | UI 状态、长音频切分、结果展示 |
+| `definitions/transcriptionPort` | vendor-neutral 输入、输出、port 和记账入口的合同 | SDK 类型、凭据、HTTP 响应、用量表 |
+| `orchestration/transcriptionEngine` | 按用途策略选模、校验能力、创建 adapter、把实际请求交给记账入口、返回实际模型 ID | UI 状态、长音频切分、结果展示 |
 | `adapters/` | 单一 ASR surface 的请求、响应校验和认证传输 | 猜测模型协议、默认选模、业务 fallback |
 | `transcriptionService` | 短音频请求参数和展示格式编排 | 读取 Model Catalog、识别 Provider |
 | `longAudioTranscriptionService` | 预处理、逐段调用 port、合并、进度和临时文件生命周期 | 供应商协议与默认选模 |
@@ -46,6 +46,17 @@ src/features/transcription/
 - Provider 合同变化时必须同步修改 parser、受控响应测试和本 README，不允许加入多格式 fallback。
 
 Qwen 与 OpenAI 当前协议依据分别见[阿里云 Qwen-ASR API](https://help.aliyun.com/zh/model-studio/qwen-asr-api-reference)和[OpenAI Audio API](https://platform.openai.com/docs/api-reference/audio/createTranscription)。
+
+## 用量
+
+`TranscriptionPort` 由宿主创建并注入，用量规则由宿主拥有，本 feature 不依赖宿主的实现。短音频和长音频服务都要求传入端口，路由要求传入两个服务。
+
+- 请求必须带用途：短音频是 `audio_transcription`，长音频是 `long_audio_transcription`。长音频的每段是一次请求，各记一次。
+- engine 完成选模和凭据检查后，才通过 `TranscriptionCallMeter` 发出请求，因此请求发出前的失败不计入。
+- 供应商拒绝请求时，adapter 抛出带 `providerStatus` 的 `TranscriptionProviderError`，宿主据此写错误码。
+- 转写端口没有取消信号，账上只有成功和失败。写账失败会结束整次转写，不再请求后面的片段。
+
+宿主实现是 [`createMeteredTranscriptionPort`](../../app-hosts/linnya/adapters/transcription/orchestration/createMeteredTranscriptionPort.ts)，记账规则见 [AI 调用规范](../../../docs/development/ai-calls.md#5-用量与诊断)。
 
 ## 长音频流程
 

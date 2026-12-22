@@ -17,6 +17,7 @@
 - 不按模型名、Provider 名或 URL 关键字猜协议，不接受旧 `paddleocr` 别名。
 - 不存储、记录或返回 request/response body、base64、API key 和本地文件路径。
 - `createDocumentOcrPort()` 在真实 capability 调用边界写入统一 `ProviderOutboundDiagnosticsPort`；只投影 OCR route、输入种类、状态与安全错误分类，不复用 LLM HTTP client。
+- 装配方使用 `createMeteredDocumentOcrPort(db)`，每次 `recognizeDocument` 按请求的用途记一次用量，job 的提交、轮询和下载不重复计。结算规则见 [Token Accounting](../token-accounting/README.md)，`createDocumentOcrPort()` 只在本目录创建。
 
 ## 测试要求
 

@@ -189,7 +189,7 @@ Paddle 已受理的远端 Job 不等于已远端撤单。历史引用证据始�
 *   **核心文档**: 详见 [SOFT_KNOWLEDGE_GRAPH.md](./SOFT_KNOWLEDGE_GRAPH.md)。
 *   **Ref 语义**: 在 Light/Full 模式下，`ref: in_rag` 的语义为 **“该证据块也在本次工具输出的列表中（可直接阅读）”**，**不再等同于** “RAG TopK”。
 *   **Text Generation**: 图谱抽取只依赖 `domains/model-inference` 的 `TextGenerationPort`。请求以用途 `knowledge.graph_extraction` 由 Host 记用量，接入规则见 [AI 调用规范](../../../../../docs/development/ai-calls.md#2-发起文字请求)。App Server 构造 Host adapter，Worker 只通过任务消息端口执行；抽取服务拥有 prompt、JSON/Zod 校验和图谱规则，不得依赖 `LlmCaller`、`AIEngine` 或 Provider SDK。
-*   **Embedding**: 摄入、查询向量、PDF 失败页续跑、Graph Discovery 与 Graph Indexing 只依赖 `domains/model-inference` 的 `EmbeddingPort`。App Server 构造 Host adapter，Worker 不加载 Model Catalog 或凭据；KB 拥有分批进度、sparse vector、Qdrant 写入、索引 provenance 与重建策略，不得读 Model Catalog 或导入 AI SDK。
+*   **Embedding**: 摄入、查询向量、PDF 失败页续跑、Graph Discovery 与 Graph Indexing 只依赖 `domains/model-inference` 的 `EmbeddingPort`。App Server 构造 Host adapter，Worker 不加载 Model Catalog 或凭据；KB 拥有分批进度、sparse vector、Qdrant 写入、索引 provenance 与重建策略，不得读 Model Catalog 或导入 AI SDK。导入、查询、图谱写入、图谱查询和重建索引各用自己的用途名，与重排的用途一起定义在 [`definitions/modelCallPurposes.ts`](./definitions/modelCallPurposes.ts)。
 *   **Reranking**: 搜索编排只依赖 `domains/model-inference` 的 `RerankingPort`。候选身份以 Provider 返回的 `originalIndex` 为准，禁止按文本反查；只有标记为 retryable 的上游可用性故障可保留已有 RRF/分层排序，配置、凭据、schema、Abort 与编程错误必须继续失败。KB 不读取 Model Catalog，也不导入 AI SDK。
 
 ### 2. 类型安全
