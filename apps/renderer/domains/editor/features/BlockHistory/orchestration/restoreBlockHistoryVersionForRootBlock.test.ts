@@ -101,44 +101,64 @@ function createDefaultUiState(): BlockHistoryUiState {
   }
 }
 
-function createStore(versions: readonly BlockVersion[]): BlockHistoryStore & {
+function createStore(
+  versions: readonly BlockVersion[],
+  extraVersionsByDocument: Readonly<Record<string, readonly BlockVersion[]>> = {},
+): BlockHistoryStore & {
   createVersionSpy: Mock<(params: CreateBlockVersionParams) => Promise<BlockVersion | null>>
-  exitHistoryModeSpy: Mock<(blockId: string) => void>
+  exitHistoryModeSpy: Mock<(documentNodeId: string, blockId: string) => void>
 } {
-  const versionsByBlock = ref<Record<string, BlockVersion[]>>({
-    'root-a': [...versions],
+  const versionsByDocument = ref<Record<string, Record<string, BlockVersion[]>>>({
+    'doc-a': { 'root-a': [...versions] },
+    ...Object.fromEntries(
+      Object.entries(extraVersionsByDocument).map(([documentNodeId, documentVersions]) => [
+        documentNodeId,
+        { 'root-a': [...documentVersions] },
+      ])
+    ),
   })
-  const uiStateByBlock = ref<Record<string, BlockHistoryUiState>>({})
+  const uiStateByDocument = ref<Record<string, Record<string, BlockHistoryUiState>>>({})
 
   const createVersionSpy = vi.fn(
     async (params: CreateBlockVersionParams): Promise<BlockVersion | null> => {
       const version = createVersion({
         id: 'created-current-version',
+        document_node_id: params.documentNodeId,
+        target_block_id: params.targetBlockId,
         content_json: params.contentJson,
         origin_type: params.originType,
       })
-      versionsByBlock.value[params.targetBlockId] = [
-        ...(versionsByBlock.value[params.targetBlockId] ?? []),
+      const documentVersions = versionsByDocument.value[params.documentNodeId] ??= {}
+      documentVersions[params.targetBlockId] = [
+        ...(documentVersions[params.targetBlockId] ?? []),
         version,
       ]
       return version
     }
   )
-  const exitHistoryModeSpy = vi.fn<(blockId: string) => void>()
+  const exitHistoryModeSpy = vi.fn<(documentNodeId: string, blockId: string) => void>()
 
   return {
-    versionsByBlock,
-    uiStateByBlock,
+    versionsByDocument,
+    uiStateByDocument,
     hasAnyHistoryMode: computed(() => false),
     loadBlockHistory: vi.fn(async () => undefined),
-    getVersions: vi.fn((blockId: string) => versionsByBlock.value[blockId] ?? []),
-    getUiState: vi.fn((blockId: string) => uiStateByBlock.value[blockId] ?? createDefaultUiState()),
+    hasVersions: vi.fn((documentNodeId: string, blockId: string) =>
+      Object.prototype.hasOwnProperty.call(versionsByDocument.value[documentNodeId] ?? {}, blockId)
+    ),
+    getVersions: vi.fn((documentNodeId: string, blockId: string) =>
+      versionsByDocument.value[documentNodeId]?.[blockId] ?? []
+    ),
+    getUiState: vi.fn((documentNodeId: string, blockId: string) =>
+      uiStateByDocument.value[documentNodeId]?.[blockId] ?? createDefaultUiState()
+    ),
     setViewMode: vi.fn(),
     selectVersion: vi.fn(),
     restoreVersion: vi.fn(async () => null),
     createVersion: createVersionSpy,
     exitHistoryMode: exitHistoryModeSpy,
     clearBlockHistory: vi.fn(),
+    clearDocumentBlockHistory: vi.fn(),
     isInHistoryMode: vi.fn(() => false),
     deleteVersion: vi.fn(async () => undefined),
     createVersionSpy,
@@ -172,7 +192,7 @@ describe('restoreBlockHistoryVersionForRootBlock', () => {
     expect(result).toEqual({ ok: true, appliedVersionId: 'version-a' })
     expect(editor.state.doc.firstChild?.textContent).toBe('restored content')
     expect(store.createVersionSpy).not.toHaveBeenCalled()
-    expect(store.exitHistoryModeSpy).toHaveBeenCalledWith('root-a')
+    expect(store.exitHistoryModeSpy).toHaveBeenCalledWith('doc-a', 'root-a')
   })
 
   it('用户选择保存当前内容时，先创建当前快照再恢复目标版本', async () => {
@@ -226,5 +246,37 @@ describe('restoreBlockHistoryVersionForRootBlock', () => {
       getRootBlockPos: () => null,
       store: createStore([createVersion()]),
     })).resolves.toEqual({ ok: false, reason: 'missing-root-block-position' })
+  })
+
+  it('两篇文档共用段落 ID 时按本文档的版本列表查找并只退出本文档的历史模式', async () => {
+    const editor = createEditor()
+    const store = createStore(
+      [createVersion({ id: 'version-a', document_node_id: 'doc-a', version_number: 1 })],
+      {
+        'doc-b': [
+          createVersion({
+            id: 'version-b',
+            document_node_id: 'doc-b',
+            version_number: 1,
+            content_json: createContentJson('doc b restored content'),
+          }),
+        ],
+      }
+    )
+
+    const result = await restoreBlockHistoryVersionForRootBlock({
+      editor,
+      documentNodeId: 'doc-b',
+      blockId: 'root-a',
+      versionId: 'version-b',
+      mode: 'discard-current',
+      currentContentJson: createContentJson('current content'),
+      getRootBlockPos: () => 0,
+      store,
+    })
+
+    expect(result).toEqual({ ok: true, appliedVersionId: 'version-b' })
+    expect(editor.state.doc.firstChild?.textContent).toBe('doc b restored content')
+    expect(store.exitHistoryModeSpy).toHaveBeenCalledWith('doc-b', 'root-a')
   })
 })

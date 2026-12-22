@@ -1,4 +1,3 @@
-import { ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import {
   ensureBlockHistoryLoadedForRootBlockId,
@@ -9,15 +8,12 @@ function createStore(options: {
   known?: boolean;
   rejects?: boolean;
 } = {}): BlockHistoryLoadStore {
-  const versionsByBlock = ref<Record<string, unknown>>(
-    options.known ? { 'root-a': [] } : {}
-  );
-
   return {
-    versionsByBlock,
-    loadBlockHistory: vi.fn(async (_documentNodeId: string, blockId: string) => {
+    hasVersions: vi.fn((documentNodeId: string, blockId: string) =>
+      options.known === true && documentNodeId === 'doc-a' && blockId === 'root-a'
+    ),
+    loadBlockHistory: vi.fn(async () => {
       if (options.rejects) throw new Error('load failed');
-      versionsByBlock.value[blockId] = [];
     }),
   };
 }

@@ -83,10 +83,10 @@ import { useHistoryTime } from '@app/localization'
 // ==================== Props ====================
 
 const props = defineProps<{
+  /** 文档节点 ID：块历史状态按文档和段落隔离 */
+  documentNodeId: string
   /** 块 ID */
   blockId: string
-  /** 文档节点 ID */
-  documentNodeId?: string
 }>()
 
 // ==================== Emits ====================
@@ -122,12 +122,12 @@ let handleUpListener: ((event: MouseEvent) => void) | null = null
 
 /** 是否激活时间轴 */
 const isActive = computed(() => {
-  return blockHistoryStore.isInHistoryMode(props.blockId)
+  return blockHistoryStore.isInHistoryMode(props.documentNodeId, props.blockId)
 })
 
 /** UI 状态 */
 const uiState = computed(() => {
-  return blockHistoryStore.getUiState(props.blockId)
+  return blockHistoryStore.getUiState(props.documentNodeId, props.blockId)
 })
 
 /** 是否加载中 */
@@ -142,7 +142,7 @@ const selectedVersionId = computed(() => {
 
 /** 原始版本列表（按后端返回顺序，一般为「最新在前」） */
 const rawVersions = computed<BlockVersion[]>(() => {
-  return blockHistoryStore.getVersions(props.blockId)
+  return blockHistoryStore.getVersions(props.documentNodeId, props.blockId)
 })
 
 /** 时间轴使用的版本列表（从左到右：最旧 -> 最新） */
@@ -305,13 +305,13 @@ function onHandleMouseDown(event: MouseEvent): void {
 
 /** 选择版本 */
 function selectVersion(versionId: string): void {
-  blockHistoryStore.selectVersion(props.blockId, versionId)
+  blockHistoryStore.selectVersion(props.documentNodeId, props.blockId, versionId)
   emit('version-select', versionId)
 }
 
 /** 退出时间轴 */
 function handleExit(): void {
-  blockHistoryStore.exitHistoryMode(props.blockId)
+  blockHistoryStore.exitHistoryMode(props.documentNodeId, props.blockId)
   emit('exit')
 }
 

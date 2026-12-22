@@ -4,88 +4,137 @@ import type { BlockHistoryUiState, HistoryViewMode } from '../definitions/blockH
 import { getDefaultUiState } from '../functions/createDefaultBlockHistoryUiState';
 
 function createBlockHistoryState() {
-  const versionsByBlock = ref<Record<string, BlockVersion[]>>({});
-  const uiStateByBlock = ref<Record<string, BlockHistoryUiState>>({});
+  // 整份状态先按文档分份，再按段落保存；两篇文档复制出相同段落 ID 时不会串历史和面板状态。
+  const versionsByDocument = ref<Record<string, Record<string, BlockVersion[]>>>({});
+  const uiStateByDocument = ref<Record<string, Record<string, BlockHistoryUiState>>>({});
+  // 文档会话关闭清理后递增，在途读取返回时据此丢弃，避免把已释放的状态重新写回来。
+  const documentGenerations = new Map<string, number>();
   const hasAnyHistoryMode = computed(() =>
-    Object.values(uiStateByBlock.value).some(s => s.mode !== 'none')
+    Object.values(uiStateByDocument.value).some(byBlock =>
+      Object.values(byBlock).some(s => s.mode !== 'none')
+    )
   );
-  function setVersions(blockId: string, versions: BlockVersion[]): void {
-    versionsByBlock.value[blockId] = versions;
-  }
-  function prependVersion(blockId: string, version: BlockVersion): void {
-    if (!versionsByBlock.value[blockId]) versionsByBlock.value[blockId] = [];
-    versionsByBlock.value[blockId].unshift(version);
-  }
-  function setUiState(blockId: string, state: BlockHistoryUiState): void {
-    uiStateByBlock.value[blockId] = state;
-  }
-  function setLoading(blockId: string, loading: boolean): void {
-    if (!uiStateByBlock.value[blockId]) uiStateByBlock.value[blockId] = getDefaultUiState();
-    uiStateByBlock.value[blockId].isLoading = loading;
-  }
-  function getVersions(blockId: string): BlockVersion[] {
-    return versionsByBlock.value[blockId] || [];
+
+  function ensureDocumentVersions(documentNodeId: string): Record<string, BlockVersion[]> {
+    const existing = versionsByDocument.value[documentNodeId];
+    if (existing) return existing;
+    const created: Record<string, BlockVersion[]> = {};
+    versionsByDocument.value[documentNodeId] = created;
+    return created;
   }
 
-  function getUiState(blockId: string): BlockHistoryUiState {
-    return uiStateByBlock.value[blockId] || getDefaultUiState();
+  function ensureDocumentUiState(documentNodeId: string): Record<string, BlockHistoryUiState> {
+    const existing = uiStateByDocument.value[documentNodeId];
+    if (existing) return existing;
+    const created: Record<string, BlockHistoryUiState> = {};
+    uiStateByDocument.value[documentNodeId] = created;
+    return created;
   }
 
-  function setViewMode(blockId: string, mode: HistoryViewMode): void {
-    if (!uiStateByBlock.value[blockId]) {
-      uiStateByBlock.value[blockId] = getDefaultUiState();
+  function ensureBlockUiState(documentNodeId: string, blockId: string): BlockHistoryUiState {
+    const documentUiState = ensureDocumentUiState(documentNodeId);
+    if (!documentUiState[blockId]) {
+      documentUiState[blockId] = getDefaultUiState();
     }
+    return documentUiState[blockId];
+  }
+
+  function setVersions(documentNodeId: string, blockId: string, versions: BlockVersion[]): void {
+    ensureDocumentVersions(documentNodeId)[blockId] = versions;
+  }
+
+  function prependVersion(documentNodeId: string, blockId: string, version: BlockVersion): void {
+    const documentVersions = ensureDocumentVersions(documentNodeId);
+    if (!documentVersions[blockId]) documentVersions[blockId] = [];
+    documentVersions[blockId].unshift(version);
+  }
+
+  function setUiState(documentNodeId: string, blockId: string, state: BlockHistoryUiState): void {
+    ensureDocumentUiState(documentNodeId)[blockId] = state;
+  }
+
+  function setLoading(documentNodeId: string, blockId: string, loading: boolean): void {
+    ensureBlockUiState(documentNodeId, blockId).isLoading = loading;
+  }
+
+  function hasVersions(documentNodeId: string, blockId: string): boolean {
+    const documentVersions = versionsByDocument.value[documentNodeId];
+    return Boolean(documentVersions) && Object.prototype.hasOwnProperty.call(documentVersions, blockId);
+  }
+
+  function getVersions(documentNodeId: string, blockId: string): BlockVersion[] {
+    return versionsByDocument.value[documentNodeId]?.[blockId] || [];
+  }
+
+  function getUiState(documentNodeId: string, blockId: string): BlockHistoryUiState {
+    return uiStateByDocument.value[documentNodeId]?.[blockId] || getDefaultUiState();
+  }
+
+  function setViewMode(documentNodeId: string, blockId: string, mode: HistoryViewMode): void {
+    const previous = ensureBlockUiState(documentNodeId, blockId);
     // 确保响应式更新
-    uiStateByBlock.value[blockId] = {
-      ...uiStateByBlock.value[blockId],
+    ensureDocumentUiState(documentNodeId)[blockId] = {
+      ...previous,
       mode,
     };
   }
 
-  function selectVersion(blockId: string, versionId: string): void {
-    if (!uiStateByBlock.value[blockId]) {
-      uiStateByBlock.value[blockId] = getDefaultUiState();
-    }
+  function selectVersion(documentNodeId: string, blockId: string, versionId: string): void {
+    const previous = ensureBlockUiState(documentNodeId, blockId);
     // 确保响应式更新
-    uiStateByBlock.value[blockId] = {
-      ...uiStateByBlock.value[blockId],
+    ensureDocumentUiState(documentNodeId)[blockId] = {
+      ...previous,
       selectedVersionId: versionId,
     };
   }
 
-  function exitHistoryMode(blockId: string): void {
-    if (uiStateByBlock.value[blockId]) {
-      uiStateByBlock.value[blockId] = {
-        ...uiStateByBlock.value[blockId],
+  function exitHistoryMode(documentNodeId: string, blockId: string): void {
+    const current = uiStateByDocument.value[documentNodeId]?.[blockId];
+    if (current) {
+      uiStateByDocument.value[documentNodeId][blockId] = {
+        ...current,
         mode: 'none',
         selectedVersionId: undefined,
       };
     }
   }
 
-  function clearBlockHistory(blockId: string): void {
-    delete versionsByBlock.value[blockId];
-    delete uiStateByBlock.value[blockId];
+  function clearBlockHistory(documentNodeId: string, blockId: string): void {
+    delete versionsByDocument.value[documentNodeId]?.[blockId];
+    delete uiStateByDocument.value[documentNodeId]?.[blockId];
   }
 
-  function isInHistoryMode(blockId: string): boolean {
-    const state = uiStateByBlock.value[blockId];
+  function getDocumentGeneration(documentNodeId: string): number {
+    return documentGenerations.get(documentNodeId) ?? 0;
+  }
+
+  function clearDocumentBlockHistory(documentNodeId: string): void {
+    documentGenerations.set(documentNodeId, getDocumentGeneration(documentNodeId) + 1);
+    delete versionsByDocument.value[documentNodeId];
+    delete uiStateByDocument.value[documentNodeId];
+  }
+
+  function isInHistoryMode(documentNodeId: string, blockId: string): boolean {
+    const state = uiStateByDocument.value[documentNodeId]?.[blockId];
     return state?.mode !== 'none' && state?.mode !== undefined;
   }
   return {
-    versionsByBlock,
-    uiStateByBlock,
+    versionsByDocument,
+    uiStateByDocument,
     hasAnyHistoryMode,
     setVersions,
     prependVersion,
     setUiState,
     setLoading,
+    hasVersions,
     getVersions,
     getUiState,
     setViewMode,
     selectVersion,
     exitHistoryMode,
     clearBlockHistory,
+    clearDocumentBlockHistory,
+    getDocumentGeneration,
     isInHistoryMode,
   };
 }

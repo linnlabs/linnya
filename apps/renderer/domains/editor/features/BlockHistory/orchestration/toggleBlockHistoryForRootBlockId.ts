@@ -10,11 +10,11 @@ export interface BlockHistoryVersionForToggle {
 }
 
 export interface BlockHistoryToggleStore extends BlockHistoryLoadStore {
-  getVersions: (blockId: string) => readonly BlockHistoryVersionForToggle[];
-  isInHistoryMode: (blockId: string) => boolean;
-  exitHistoryMode: (blockId: string) => void;
-  setViewMode: (blockId: string, mode: 'side-by-side') => void;
-  selectVersion: (blockId: string, versionId: string) => void;
+  getVersions: (documentNodeId: string, blockId: string) => readonly BlockHistoryVersionForToggle[];
+  isInHistoryMode: (documentNodeId: string, blockId: string) => boolean;
+  exitHistoryMode: (documentNodeId: string, blockId: string) => void;
+  setViewMode: (documentNodeId: string, blockId: string, mode: 'side-by-side') => void;
+  selectVersion: (documentNodeId: string, blockId: string, versionId: string) => void;
 }
 
 export type ToggleBlockHistoryFailureReason =
@@ -57,8 +57,8 @@ export async function toggleBlockHistoryForRootBlockId(
   if (!blockId) return { ok: false, reason: 'missing-block-id' };
 
   const store = input.store ?? useBlockHistory();
-  if (store.isInHistoryMode(blockId)) {
-    store.exitHistoryMode(blockId);
+  if (store.isInHistoryMode(documentNodeId, blockId)) {
+    store.exitHistoryMode(documentNodeId, blockId);
     return { ok: true, action: 'closed' };
   }
 
@@ -75,15 +75,15 @@ export async function toggleBlockHistoryForRootBlockId(
     };
   }
 
-  const versions = store.getVersions(blockId);
+  const versions = store.getVersions(documentNodeId, blockId);
   const latestVersion = versions[0];
   if (!latestVersion) {
     return { ok: true, action: 'skipped', reason: 'no-history-versions' };
   }
 
   try {
-    store.setViewMode(blockId, 'side-by-side');
-    store.selectVersion(blockId, latestVersion.id);
+    store.setViewMode(documentNodeId, blockId, 'side-by-side');
+    store.selectVersion(documentNodeId, blockId, latestVersion.id);
     return {
       ok: true,
       action: 'opened',
