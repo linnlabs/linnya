@@ -1,7 +1,6 @@
 export {
   createDocumentCommentOperations,
-  type DocumentCommentCreateFromTextInput,
-  type DocumentCommentCreateOutcome,
+  type DocumentCommentLocateOutcome,
   type DocumentCommentOperations,
 } from './orchestration/createDocumentCommentOperations';
 export { createSqliteCommentStore } from './infrastructure/sqlite/createSqliteCommentStore';

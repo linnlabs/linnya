@@ -37,25 +37,30 @@ function statusSuffix(thread: DocumentCommentThread): string {
 
 export type CommentAuthorFormatter = (author: DocumentCommentAuthor) => string;
 
+/** 正文可以有空行，甚至有一行和条目标题长得一样；缩进后才分得清哪里是下一条。 */
+function indent(body: string): string {
+  return `  ${body.split('\n').join('\n  ')}`;
+}
+
 function threadBlock(thread: DocumentCommentThread, author: CommentAuthorFormatter): string {
   const time = formatAgentTimestamp(thread.createdAt);
   return [
     `${thread.id}  ${whereText(thread)}${statusSuffix(thread)}  ${author(thread.author)}  ${time}`,
-    thread.body,
-    `${thread.replies.length} 条回复`,
+    indent(thread.body),
+    `  ${thread.replies.length} 条回复`,
   ].join('\n');
 }
 
 function threadDetail(thread: DocumentCommentThread, author: CommentAuthorFormatter): string {
   const lines = [
     `${thread.id}  ${whereText(thread)}${statusSuffix(thread)}  ${author(thread.author)}  ${formatAgentTimestamp(thread.createdAt)}  ${thread.resolvedAt === null ? '未解决' : '已解决'}`,
-    thread.body,
+    indent(thread.body),
     `回复（${thread.replies.length}）：`,
   ];
   if (thread.replies.length === 0) lines.push('无');
   for (const reply of thread.replies) {
     lines.push(`- ${reply.id}  ${author(reply.author)}  ${formatAgentTimestamp(reply.createdAt)}`);
-    lines.push(`  ${reply.body.split('\n').join('\n  ')}`);
+    lines.push(indent(reply.body));
   }
   return lines.join('\n');
 }

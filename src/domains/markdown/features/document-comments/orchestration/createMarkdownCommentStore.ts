@@ -102,28 +102,17 @@ export function createMarkdownCommentStore(params: {
       }));
     },
 
-    async resolvePart(part) {
-      const { content } = store.getEditorSnapshot(documentId);
-      const blockIds = content.content.flatMap(root => {
-        const id = root.attrs?.id;
-        return typeof id === 'string' ? [id] : [];
-      });
-      if (blockIds.includes(part)) return part;
-      const resolved = resolveBlockIdFromRef(part, blockIds);
-      if (resolved) return resolved;
-      throw new DocumentCommentError('part_not_found');
-    },
-
-    async resolveQuote(part, text) {
+    async locate(partOrRef, words) {
       const { content, pendings } = store.getEditorSnapshot(documentId);
-      const root = content.content.find(block => block.attrs?.id === part);
-      if (!root) throw new DocumentCommentError('part_not_found');
+      const blockIds = content.content.flatMap(root => typeof root.attrs?.id === 'string' ? [root.attrs.id] : []);
+      const part = blockIds.includes(partOrRef) ? partOrRef : resolveBlockIdFromRef(partOrRef, blockIds);
+      if (!part) throw new DocumentCommentError('part_not_found');
+      if (words === null) return { part, match: null };
       const texts = (await readTexts(content, pendings))(part);
-      const baseline = resolveCommentQuoteText(texts.baseline(0), text);
-      if (baseline.status === 'ok' || !texts.accepted) return baseline;
-      const accepted = resolveCommentQuoteText(texts.accepted(0), text);
-      if (accepted.status === 'ok') return accepted;
-      return baseline.status === 'ambiguous' ? baseline : accepted;
+      const baseline = resolveCommentQuoteText(texts.baseline(0), words);
+      if (baseline.status === 'ok' || !texts.accepted) return { part, match: baseline };
+      const accepted = resolveCommentQuoteText(texts.accepted(0), words);
+      return { part, match: accepted.status !== 'ok' && baseline.status === 'ambiguous' ? baseline : accepted };
     },
 
     async resolveTarget(part, quote) {

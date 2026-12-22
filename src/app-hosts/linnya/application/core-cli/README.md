@@ -107,7 +107,7 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 `linnya comments` 通过[评论 domain](../../../../domains/comments/README.md)读写当前项目文档上的评论；Markdown 存在正文批注里，其他文档类型存在共用评论表，命令行不区分。
 
-- `linnya comments list <workspace:/path> [--resolved | --all] [--json]`：默认只列未解决；`--resolved` 只列已解决，`--all` 列全部。紧凑文本每条一段，写编号、位置、指不指得到（内容已删除或原文已改动时写明）、作者、时间、正文和回复数。`--json` 输出合同里的讨论数据。超过输出预算时截断并写明还有几条未显示。
+- `linnya comments list <workspace:/path> [--resolved | --all] [--json]`：默认只列未解决；`--resolved` 只列已解决，`--all` 列全部。紧凑文本每条一段，写编号、位置、指不指得到（内容已删除或原文已改动时写明）、作者、时间、正文和回复数；正文缩进两格，里面有空行也看得出哪里是下一条。`--json` 输出合同里的讨论数据。超过输出预算时截断并写明还有几条未显示。
 - `linnya comments show <workspace:/path> <comment-id> [--json]`：显示一条讨论的正文和全部回复；编号可以是讨论编号或其中一条回复的编号。
 - `linnya comments reply <workspace:/path> <comment-id> --text <text>`：回复一条讨论。`--text` 支持多行；长文字可写进当前会话目录的 UTF-8 文件，用 `--text-file <path>` 传入。
 - `linnya comments add <workspace:/path> --at <part> [--quote <text>] --text <text>`：新增讨论。`--at` 在 Markdown 用 `read_file` 显示的块短编号（如 `#aZ3kP9`）或完整块编号，其他类型用该类型自己的编号。`--quote` 只评论这一部分里的几个字：在那一块的文字里找唯一一处并记下定位；找不到报 `quote_not_found`，出现多次时报错写明几处并提示把原文写长一点。文字口径与评论定位共用同一份块文字。

@@ -18,12 +18,13 @@ export interface DocumentCommentStore {
   /** 按内容先后列出讨论并算好 `anchor`；给出编号时只要这几条，已删除的不在结果里。 */
   readonly list: (threadIds?: readonly string[]) => Promise<readonly DocumentCommentThread[]>;
   /**
-   * 把调用方给的部分编号换成存放处认的完整编号（Markdown 支持块短引用）。
-   * 这一部分没有了抛 `part_not_found`。
+   * 把调用方给的部分编号换成完整编号（Markdown 支持块短引用），并在这一部分的文字里找原文。
+   * 没给原文时 `match` 为 null；这一部分没有了抛 `part_not_found`。
    */
-  readonly resolvePart: (part: string) => Promise<string>;
-  /** 在这一部分的文字里找原文；找不到、出现多次分别返回，由评论编排说明。部分没有了抛 `part_not_found`。 */
-  readonly resolveQuote: (part: string, text: string) => Promise<DocumentCommentQuoteTextResolution>;
+  readonly locate: (part: string, words: string | null) => Promise<{
+    readonly part: string;
+    readonly match: DocumentCommentQuoteTextResolution | null;
+  }>;
   /**
    * 写新评论前核对内容还在，并记下它现在叫什么、是什么文字。
    * 这一部分没有了抛 `part_not_found`，选中的文字没有了抛 `quote_not_found`。

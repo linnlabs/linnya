@@ -145,10 +145,14 @@ async function seedComment(input: {
   readonly author?: DocumentCommentAuthor;
   readonly document?: string;
 }) {
-  const result = await operations().createFromText(input.document ?? documentId, {
+  const target = input.document ?? documentId;
+  const located = await operations().locate(target, input.part, input.quoteText ?? null);
+  if (located.status !== 'located') throw new Error(`seed location failed: ${located.status}`);
+  const result = await operations().apply(target, {
+    type: 'create',
     commentId: input.commentId,
-    part: input.part,
-    quoteText: input.quoteText ?? null,
+    part: located.part,
+    quote: located.quote,
     body: input.body ?? `评论 ${input.commentId}`,
   }, input.author ?? { kind: 'user' });
   if (!result.success) throw new Error(`seed failed: ${result.code}`);
@@ -476,6 +480,17 @@ describe('Core CLI linnya comments', () => {
     const parsed = JSON.parse(json.stdout) as { threads: DocumentCommentThread[]; truncated?: boolean; notice?: string };
     expect(parsed.threads.length).toBeGreaterThan(0);
     expect(parsed).toMatchObject({ truncated: true, notice: expect.stringMatching(/还有 \d+ 条未显示/u) });
+  });
+
+  it('正文里有空行、有像条目标题的行时，仍看得出哪里是下一条', async () => {
+    const first = await seedComment({ commentId: 'first', part: 'p1', body: '看这里' });
+    const list = async () => (await runCore(['comments', 'list', 'workspace:/notes.md'])).stdout.split('\n');
+    const heading = (await list())[0]!;
+    expect(heading).toContain(first.id);
+    await seedComment({ commentId: 'second', part: 'p3', body: `上面说的是：\n\n${heading}\n看这里` });
+    const headings = (await list()).filter(line => line && !line.startsWith('  '));
+    expect(headings).toHaveLength(2);
+    expect(headings[1]).toContain('second');
   });
 
   it('默认只列未解决，--resolved 和 --all 分开；旧批注 AI 不算默认 Agent 自己写的', async () => {

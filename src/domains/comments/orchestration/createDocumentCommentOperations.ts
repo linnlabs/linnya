@@ -38,17 +38,12 @@ function assertUnusedId(transaction: DocumentCommentTransaction, commentId: stri
   if (transaction.exists(commentId)) throw new DocumentCommentError('comment_exists');
 }
 
-export interface DocumentCommentCreateFromTextInput {
-  readonly commentId: string;
-  readonly part: string;
-  /** 只评论其中几个字时给的原文；null 评论整个部分。 */
-  readonly quoteText: string | null;
-  readonly body: string;
-}
-
-export type DocumentCommentCreateOutcome =
-  | { readonly success: true; readonly threads: readonly DocumentCommentThread[] }
-  | { readonly success: false; readonly code: DocumentCommentFailureCode; readonly message?: string };
+/** 命令行只有部分编号和一段原文时，先定位成 `create` 要的 `part` 与 `quote`。 */
+export type DocumentCommentLocateOutcome =
+  | { readonly status: 'located'; readonly part: string; readonly quote: DocumentCommentQuote | null }
+  /** 原文在这一部分里出现多次，不猜是哪一处。 */
+  | { readonly status: 'quote_ambiguous'; readonly occurrences: number }
+  | { readonly status: 'failed'; readonly code: DocumentCommentFailureCode };
 
 /** 改已有的评论。返回受影响的讨论编号；没有实际变化时不写，也就不会多发通知、多出版本。 */
 function applyToExisting(
@@ -111,88 +106,54 @@ export function createDocumentCommentOperations(dependencies: {
 
   async function respond<Result>(
     read: () => Promise<Result>,
-    failure: (error: DocumentCommentError | null) => Result,
+    failure: (code: DocumentCommentFailureCode) => Result,
   ): Promise<Result> {
     try {
       return await read();
     } catch (error) {
-      if (error instanceof DocumentCommentError) return failure(error);
+      if (error instanceof DocumentCommentError) return failure(error.code);
       dependencies.reportFailure(error);
-      return failure(null);
+      return failure('comment_failed');
     }
   }
 
-  function threadFailure(error: DocumentCommentError | null): DocumentCommentThreadsResponse {
-    return { success: false, code: error?.code ?? 'comment_failed' };
-  }
-
-  function createOutcomeFailure(error: DocumentCommentError | null): DocumentCommentCreateOutcome {
-    if (!error) return { success: false, code: 'comment_failed' };
-    return {
-      success: false,
-      code: error.code,
-      ...(error.message === `Document comment: ${error.code}` ? {} : { message: error.message }),
-    };
-  }
+  const respondThreads = (read: () => Promise<readonly DocumentCommentThread[]>): Promise<DocumentCommentThreadsResponse> =>
+    respond<DocumentCommentThreadsResponse>(
+      async () => ({ success: true, threads: [...await read()] }),
+      code => ({ success: false, code }),
+    );
 
   return {
     list: (documentId: string): Promise<DocumentCommentThreadsResponse> =>
-      respond(async () => {
-        const threads = [...await dependencies.resolve(documentId).list()];
-        return { success: true as const, threads };
-      }, threadFailure),
+      respondThreads(async () => dependencies.resolve(documentId).list()),
+
+    /** 只读：按部分编号和原文找到位置，结果直接交给 `apply({ type: 'create' })`。 */
+    locate: (
+      documentId: string, part: string, words: string | null,
+    ): Promise<DocumentCommentLocateOutcome> => respond<DocumentCommentLocateOutcome>(async () => {
+      const located = await dependencies.resolve(documentId).locate(part, words);
+      if (located.match === null) return { status: 'located', part: located.part, quote: null };
+      if (located.match.status === 'not_found') throw new DocumentCommentError('quote_not_found');
+      return located.match.status === 'ambiguous'
+        ? { status: 'quote_ambiguous', occurrences: located.match.occurrences }
+        : { status: 'located', part: located.part, quote: located.match.quote };
+    }, code => ({ status: 'failed', code })),
 
     apply: (
       documentId: string, command: DocumentCommentCommand, author: DocumentCommentAuthor,
-    ): Promise<DocumentCommentThreadsResponse> => respond(async () => {
+    ): Promise<DocumentCommentThreadsResponse> => respondThreads(async () => {
       const store = dependencies.resolve(documentId);
       if (command.type !== 'create') {
         const affected = store.write(transaction => applyToExisting(transaction, command, author, now()));
-        return { success: true as const, threads: [...await store.list(affected)] };
+        return store.list(affected);
       }
       const target = await store.resolveTarget(command.part, command.quote);
       store.write(transaction => {
         assertUnusedId(transaction, command.commentId);
         transaction.insertThread({ id: command.commentId, author, body: command.body, createdAt: now(), target });
       });
-      return { success: true as const, threads: [...await store.list([command.commentId])] };
-    }, threadFailure),
-
-    /**
-     * 命令行新增评论：调用方只给原文文字，部分编号和文字定位都由存放处按同一份正文找出来。
-     * 找不到、出现多次时把说明带回调用方，权限与编号仍走和 `apply` 相同的规则。
-     */
-    createFromText: (
-      documentId: string, input: DocumentCommentCreateFromTextInput, author: DocumentCommentAuthor,
-    ): Promise<DocumentCommentCreateOutcome> => respond(async () => {
-      const store = dependencies.resolve(documentId);
-      const part = await store.resolvePart(input.part);
-      let quote: DocumentCommentQuote | null = null;
-      if (input.quoteText !== null) {
-        const resolution = await store.resolveQuote(part, input.quoteText);
-        if (resolution.status === 'not_found') {
-          throw new DocumentCommentError(
-            'quote_not_found',
-            `在所选位置里找不到原文“${input.quoteText}”。检查 --quote 是否与正文一致（跨行时保留换行）。`,
-          );
-        }
-        if (resolution.status === 'ambiguous') {
-          throw new DocumentCommentError(
-            'quote_not_found',
-            `原文出现 ${resolution.occurrences} 处，无法确定是哪一处。请把 --quote 写长一点，带上前后文。`,
-          );
-        }
-        quote = resolution.quote;
-      }
-      const target = await store.resolveTarget(part, quote);
-      store.write(transaction => {
-        assertUnusedId(transaction, input.commentId);
-        transaction.insertThread({
-          id: input.commentId, author, body: input.body, createdAt: now(), target,
-        });
-      });
-      return { success: true as const, threads: [...await store.list([input.commentId])] };
-    }, createOutcomeFailure),
+      return store.list([command.commentId]);
+    }),
   };
 }
 

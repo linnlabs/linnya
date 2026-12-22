@@ -7,6 +7,7 @@ import type {
   BackendPluginCliResult,
 } from '@linnya/plugin-host-contract/backend';
 import {
+  DEFAULT_PROMPT_KEY,
   DOCUMENT_COMMENT_BODY_MAX_LENGTH,
   DocumentCommentBodySchema,
   toReadModelAgentId,
@@ -84,6 +85,7 @@ function agentDisplayNames(): Map<string, string> {
 function commentAuthor(
   db: Database.Database,
   context: BackendPluginCliExecutionContext,
+  names: ReadonlyMap<string, string>,
 ): DocumentCommentAuthor {
   const conversationId = context.conversationId ?? null;
   if (context.externalSender) {
@@ -94,13 +96,9 @@ function commentAuthor(
   // 找不到运行记录时按没报名字的外部调用方处理：可以写，但不能删别人的。
   if (!actor) return { kind: 'external', name: null, conversationId };
   const agents = createRunAgentsReader(db)({ runId: actor.runId, rootRunId: actor.rootRunId });
-  const rawAgentId = agents.rootAgentId;
-  const agentId = toReadModelAgentId(rawAgentId);
-  const names = agentDisplayNames();
-  const name = rawAgentId === null
-    ? names.get('default') ?? 'default'
-    : names.get(rawAgentId) ?? rawAgentId;
-  return { kind: 'agent', agentId, name, conversationId };
+  const agentId = toReadModelAgentId(agents.rootAgentId);
+  const registeredId = agentId ?? DEFAULT_PROMPT_KEY;
+  return { kind: 'agent', agentId, name: names.get(registeredId) ?? registeredId, conversationId };
 }
 
 async function readText(
@@ -131,7 +129,7 @@ async function readText(
   }
 }
 
-function authorFormatter(names: Map<string, string>) {
+function authorFormatter(names: ReadonlyMap<string, string>) {
   return (author: DocumentCommentAuthor): string => {
     if (author.kind === 'user') return '用户';
     if (author.kind === 'external') return author.name ?? 'Linnya CLI';
@@ -190,7 +188,7 @@ export function prepareCommentsCli(input: {
         });
         const names = agentDisplayNames();
         const formatAuthor = authorFormatter(names);
-        const author = write ? commentAuthor(input.db, context) : { kind: 'user' as const };
+        const author = write ? commentAuthor(input.db, context, names) : { kind: 'user' as const };
 
         if (parsed.kind === 'list') {
           const result = await operations.list(node.id);
@@ -250,14 +248,19 @@ export function prepareCommentsCli(input: {
             }
             return { exitCode: 0, stdout: `已回复 ${replyId}\n`, stderr: '' };
           }
-          const commentId = `comment-${randomUUID()}`;
-          const result = await operations.createFromText(node.id, {
-            commentId, part: parsed.part, quoteText: parsed.quoteText, body: body.data,
-          }, author);
-          if (!result.success) {
-            return failJson(result.code, result.message
-              ?? failureMessage(result.code, parsed.documentPath, { part: parsed.part, quote: parsed.quoteText }));
+          const located = await operations.locate(node.id, parsed.part, parsed.quoteText);
+          if (located.status === 'quote_ambiguous') {
+            return failJson('quote_not_found',
+              `原文出现 ${located.occurrences} 处，无法确定是哪一处。请把 --quote 写长一点，带上前后文。`);
           }
+          const failAdd = (code: DocumentCommentFailureCode) =>
+            failJson(code, failureMessage(code, parsed.documentPath, { part: parsed.part, quote: parsed.quoteText }));
+          if (located.status === 'failed') return failAdd(located.code);
+          const commentId = `comment-${randomUUID()}`;
+          const result = await operations.apply(node.id, {
+            type: 'create', commentId, part: located.part, quote: located.quote, body: body.data,
+          }, author);
+          if (!result.success) return failAdd(result.code);
           return { exitCode: 0, stdout: `已添加 ${commentId}\n`, stderr: '' };
         }
 

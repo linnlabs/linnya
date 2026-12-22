@@ -98,14 +98,10 @@ export function createSqliteCommentStore(params: {
       return arrangeCommentThreads(threads, params.describeParts([...new Set(threads.map(thread => thread.target.part))]));
     },
 
-    async resolvePart(part) {
-      return part;
-    },
-
-    async resolveQuote(part, text) {
+    async locate(part, words) {
       const described = params.describeParts([part]).find(value => value.part === part);
       if (!described) throw new DocumentCommentError('part_not_found');
-      return resolveCommentQuoteText(described.text, text);
+      return { part, match: words === null ? null : resolveCommentQuoteText(described.text, words) };
     },
 
     async resolveTarget(part, quote) {
