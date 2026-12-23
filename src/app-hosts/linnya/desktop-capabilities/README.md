@@ -12,7 +12,7 @@
 凭据文件由 App Server 自己拥有，不属于 Desktop capability，不提供凭据加解密或插件凭据的 reverse RPC。
 文件合同见[文件凭据存储](../../../infra/adapters/credential-storage/file/README.md)。
 
-Backend renderer integration 只发布 Model Catalog、转录进度、Workspace mutation、Todo、自定义 Agent 与图标库的失效通知（不带内容）以及已校验的插件 push 事实，并拥有 Model Catalog 订阅的释放函数。Backend 不读取 BrowserWindow；App Server reverse RPC 经严格 DTO 到 Desktop adapter，再投影到既有 Renderer channel。Audio 的 `transcription:progress` 维持单主窗口行为，Workspace 和 `plugin:push` 保持多窗口广播。
+Backend renderer integration 只发布 Model Catalog、转录进度、Workspace mutation、Todo、自定义 Agent 的失效通知（不带内容）以及已校验的插件 push 事实，并拥有 Model Catalog 订阅的释放函数。Backend 不读取 BrowserWindow；App Server reverse RPC 经严格 DTO 到 Desktop adapter，再投影到既有 Renderer channel。Audio 的 `transcription:progress` 维持单主窗口行为，Workspace 和 `plugin:push` 保持多窗口广播。
 
 插件是否启用与 channel 声明仍由 Backend 校验。知识库的任务与图谱进度由插件正式 schema 生成后走同一 `plugin:push` envelope，Host 不再拥有知识库专属 RPC、任务字段映射或通知 channel。这些事实都通过单向 publish RPC 投影，Backend 不能提交任意 Renderer channel 名。
 

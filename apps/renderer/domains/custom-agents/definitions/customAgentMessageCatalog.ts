@@ -25,8 +25,6 @@ export const CUSTOM_AGENT_MESSAGE_FALLBACKS = {
 
   'customAgents.editor.back': 'Agent',
   'customAgents.editor.changeIcon': '更换图标',
-  'customAgents.editor.drawIconPromptNamed': '帮我给“{name}”画一个图标：',
-  'customAgents.editor.drawIconPromptDefault': '帮我画一个 Agent 图标：',
   'customAgents.editor.name': '名称',
   'customAgents.editor.namePlaceholder': 'Agent 名称',
   'customAgents.editor.description': '什么时候用它',
@@ -182,8 +180,6 @@ const EN: Readonly<Record<CustomAgentMessageKey, string>> = {
 
   'customAgents.editor.back': 'Agents',
   'customAgents.editor.changeIcon': 'Change icon',
-  'customAgents.editor.drawIconPromptNamed': 'Draw an icon for “{name}”: ',
-  'customAgents.editor.drawIconPromptDefault': 'Draw an Agent icon: ',
   'customAgents.editor.name': 'Name',
   'customAgents.editor.namePlaceholder': 'Agent name',
   'customAgents.editor.description': 'When to use it',

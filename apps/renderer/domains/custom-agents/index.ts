@@ -6,7 +6,6 @@ export type { CustomAgentMessageKey } from './definitions/customAgentMessageCata
 export type { CustomAgentMessageResolver } from './definitions/customAgentMessages';
 export { formatCustomAgentActorName, formatCustomAgentAttribution } from './functions/customAgentAttribution';
 export {
-  buildDrawAgentIconPrompt,
   createNewCustomAgentDraft,
   draftFromDefinition,
   draftToDefinition,

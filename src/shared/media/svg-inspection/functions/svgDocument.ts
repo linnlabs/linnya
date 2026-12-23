@@ -36,13 +36,13 @@ function looksLikeSvgDocument(text: string): boolean {
 }
 
 /** SVG 按内容识别：必须是合法 UTF-8，根节点（跳过声明、注释和 DOCTYPE）为 `<svg>`。 */
-export function isSvgDocumentBytes(bytes: Uint8Array): boolean {
+function isSvgDocumentBytes(bytes: Uint8Array): boolean {
   const text = decodeUtf8(bytes);
   return text !== null && looksLikeSvgDocument(text);
 }
 
 /**
- * 读出 SVG 的显示宽高。解析交给 sharp，写法和图标库渲染 SVG 时一致；
+ * 读出 SVG 的显示宽高。解析交给 sharp；
  * 不是 SVG 或 sharp 解析不了返回 null，调用方据此当成不能显示的图片。
  */
 export async function inspectSvgDocument(bytes: Uint8Array): Promise<SvgDocumentDimensions | null> {

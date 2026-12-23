@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { filterBuiltinIcons, ORDERED_BUILTIN_ICONS } from './iconSearch';
-import { normalizeIconImportName, truncateEntityIconText } from './iconTextGraphemes';
+import { truncateEntityIconText } from './iconTextGraphemes';
 
 describe('iconSearch', () => {
   it('按 AGENT_ICON_GROUPS 顺序平铺全部 107 个图标，支持中英文和编号搜索', () => {
@@ -22,13 +22,5 @@ describe('iconTextGraphemes', () => {
     expect(truncateEntityIconText('👋🏽e\u0301x')).toBe('👋🏽e\u0301');
     // 清空或仅空白/控制字符返回空串，表示恢复默认首字。
     expect(truncateEntityIconText('  \n\t  ')).toBe('');
-  });
-
-  it('导入文件名去掉扩展名并按 40 字符上限截断', () => {
-    expect(normalizeIconImportName('红笔稿纸.svg', '图标')).toBe('红笔稿纸');
-    expect(normalizeIconImportName('brand.logo.v2.png', '图标')).toBe('brand.logo.v2');
-    expect(normalizeIconImportName('.png', '图标')).toBe('图标');
-    const longName = `${'长'.repeat(50)}.webp`;
-    expect(normalizeIconImportName(longName, '图标')).toHaveLength(40);
   });
 });

@@ -45,7 +45,6 @@ UI read model 重建失败记录 `conversation_ui_projection_failures`（见 [UI
 
 自定义 Agent（`custom_agents`、`custom_agent_versions`、`custom_agent_projects`，见 [custom-agents domain](../../../../domains/custom-agents/README.md)）同样由 schema provider 建立，已有库启动时补建空表，不提升版本、没有迁移步骤。项目标签外键指向 `projects(id)` 并随项目删除级联清理。
 
-图标库（`icon_library_items`，见 [icon-library domain](../../../../domains/icon-library/README.md)）同样由 schema provider 建立，已有库启动时补建空表，不提升版本、没有迁移步骤。内容直接存 BLOB，不接入受管素材。
 
 v82→v83 扩展语义对象的标签、当前值与快照，以支持记录。升级在一个事务中保留三张原表（后缀 `_v82`），逐行原样复制身份、标签、版本与 JSONB。运行时只使用新表。原表保留所属文档、对话与标签的级联外键。新库的三张归档表为空。升级前按三张表及其索引、WAL 和可复用空闲页估算磁盘需求，空间不足时拒绝迁移。旧行的两个归属外键均为空且同种类、同 ID 的所属对象确已不存在时，升级把原行按来源表及原主键存入 `semantic_v82_quarantine`。清单独立保存原始字段与 BLOB，后续清空标签也能核查。同 ID 的所属对象仍存在或归属有歧义时，升级报告表与对象身份，回滚当前步骤，走已有启动错误提示。
 

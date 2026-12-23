@@ -157,7 +157,6 @@ describe('DatabaseService.initialize() — createTables-always invariants', () =
         'custom_agents', // 自定义 Agent 当前状态
         'custom_agent_versions',
         'custom_agent_projects',
-        'icon_library_items', // 用户图标库条目与内容
         'engine_checkpoints', // checkpointer（曾经的漏配 case）
         'engine_telemetry', // telemetry（曾经的漏配 case）
         'installed_plugins', // plugin lifecycle core state

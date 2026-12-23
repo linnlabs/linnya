@@ -103,7 +103,7 @@ describe('自定义 Agent 项目标签与过滤', () => {
 describe('自定义 Agent 删除窗口与清理', () => {
   it('30 天内可恢复；超过 30 天恢复返回过期；清理后保留身份并清掉提示词与历史', () => {
     const { service, db, setTime } = setup();
-    const icon: CustomAgentIcon = { kind: 'custom', iconId: 'icon-1' };
+    const icon: CustomAgentIcon = { kind: 'builtin', id: 'search' };
     const created = ok(service.create({
       definition: definition({
         name: 'Ghost',

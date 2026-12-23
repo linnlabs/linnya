@@ -20,7 +20,6 @@ function projectLabel(projectId: string, projectNames: ReadonlyMap<string, strin
 export function formatAgentIcon(icon: CustomAgentIcon): string {
   switch (icon.kind) {
     case 'builtin': return `builtin:${icon.id}`;
-    case 'custom': return `library:${icon.iconId}`;
     case 'text': return `text:${icon.text}`;
   }
 }

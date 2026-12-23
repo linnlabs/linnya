@@ -8,7 +8,7 @@ import.meta.hot?.dispose(() => {
   registered = false;
 });
 
-/** 按需注册图标库文案表，幂等；不进入首屏启动路径。 */
+/** 按需注册选图标浮层文案表，幂等；不进入首屏启动路径。 */
 export function ensureIconLibraryLocalizationRegistered(): void {
   if (registered) return;
   registerMessageCatalogs(ICON_LIBRARY_MESSAGE_CATALOG);

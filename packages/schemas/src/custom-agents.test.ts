@@ -27,9 +27,9 @@ function definition(overrides: Partial<CustomAgentDefinition> = {}): CustomAgent
 }
 
 describe('custom agent contract', () => {
-  it('图标是内置图标、图标库条目或一两个字，表情按一个字算', () => {
+  it('图标是内置图标或一两个字，表情按一个字算', () => {
     const accepts = (icon: unknown) => CustomAgentDefinitionSchema.safeParse({ ...definition(), icon }).success;
-    expect(accepts({ kind: 'custom', iconId: 'icon-1' })).toBe(true);
+    expect(accepts({ kind: 'custom', iconId: 'icon-1' })).toBe(false);
     expect(accepts({ kind: 'text', text: '审稿' })).toBe(true);
     expect(accepts({ kind: 'text', text: '👨‍👩‍👧审' })).toBe(true);
     expect(accepts({ kind: 'text', text: '审稿员' })).toBe(false);

@@ -16,7 +16,7 @@ export const AGENTS_USAGE = [
   'linnya agents create --name NAME --description TEXT --prompt-file FILE [options]',
   'linnya agents update <id> [--version N] [--name NAME] [--description TEXT] [--prompt-file FILE] [options]',
   'Options:',
-  '  --icon builtin:<id>|library:<id>|text:<one or two characters>',
+  '  --icon builtin:<id>|text:<one or two characters>',
   '  --color gray|teal|blue|violet|rose|orange|amber|olive',
   '  --skills all|none|name,name',
   '  --model follow|<model id>',
@@ -100,13 +100,13 @@ const SHARED_OPTIONS: SharedOptionDefs = {
 function parseIcon(raw: string): CustomAgentIcon {
   const value = raw.trim();
   const separator = value.indexOf(':');
-  if (separator < 1) throw new Error('--icon must be builtin:<id>, library:<id> or text:<one or two characters>');
+  if (separator < 1) throw new Error('--icon must be builtin:<id> or text:<one or two characters>');
   const kind = value.slice(0, separator);
   const payload = value.slice(separator + 1);
-  if (kind === 'builtin' || kind === 'library') {
+  if (kind === 'builtin') {
     const id = payload.trim();
-    if (!id) throw new Error(`--icon ${kind}: requires an id`);
-    return kind === 'builtin' ? { kind: 'builtin', id } : { kind: 'custom', iconId: id };
+    if (!id) throw new Error('--icon builtin: requires an id');
+    return { kind: 'builtin', id };
   }
   if (kind === 'text') {
     const parsed = CustomAgentIconSchema.safeParse({ kind: 'text', text: payload });
@@ -115,7 +115,7 @@ function parseIcon(raw: string): CustomAgentIcon {
     }
     return parsed.data;
   }
-  throw new Error('--icon must be builtin:<id>, library:<id> or text:<one or two characters>');
+  throw new Error('--icon must be builtin:<id> or text:<one or two characters>');
 }
 
 function parseColor(raw: string): CustomAgentColor {

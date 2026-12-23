@@ -7,14 +7,12 @@
   <CustomAgentsView
     :entry="scene"
     :count-scheduled-tasks="countScheduledTasks"
-    @request-draw-icon="drawIcon"
     @request-try-chat="tryChat"
   />
 </template>
 
 <script setup lang="ts">
 import { openDraftConversationWithAgent } from '@/app/workflows/conversation-draft/orchestration/openDraftConversationWithAgent';
-import { openDraftConversationWithText } from '@/app/workflows/conversation-draft/orchestration/openDraftConversationWithText';
 import { countScheduledTasksUsingAgent } from '@/app/workflows/user-agent-directory/functions/countScheduledTasksUsingAgent';
 import type { WorkspaceNavigationScope } from '@/shared/ports/workspaceNavigationPort';
 import { CustomAgentsView } from '@/domains/custom-agents';
@@ -32,10 +30,6 @@ function countScheduledTasks(agentId: string): number {
 
 function entryScope(projectId: string | null): WorkspaceNavigationScope {
   return projectId ? { kind: 'project', projectId } : { kind: 'linnya-assistant' };
-}
-
-function drawIcon(request: { readonly prompt: string; readonly projectId: string | null }): void {
-  void openDraftConversationWithText(entryScope(request.projectId), request.prompt);
 }
 
 function tryChat(request: { readonly agentId: string; readonly projectId: string | null }): void {

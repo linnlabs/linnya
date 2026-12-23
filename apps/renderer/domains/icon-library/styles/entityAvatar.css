@@ -1,8 +1,6 @@
 @import './tokens/avatar-colors.css';
 
 .entity-avatar {
-  --entity-avatar-mask-image: none;
-
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -53,37 +51,10 @@
   color: var(--entity-avatar-gray-fg);
 }
 
-.entity-avatar.is-full-bleed {
-  overflow: hidden;
-  background-color: transparent;
-}
-
 .entity-avatar__glyph {
   display: block;
   width: var(--entity-avatar-glyph-size);
   height: var(--entity-avatar-glyph-size);
-}
-
-.entity-avatar__mask {
-  display: block;
-  width: var(--entity-avatar-glyph-size);
-  height: var(--entity-avatar-glyph-size);
-  background-color: currentColor;
-  -webkit-mask-image: var(--entity-avatar-mask-image);
-  mask-image: var(--entity-avatar-mask-image);
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-position: center;
-  mask-position: center;
-  -webkit-mask-size: contain;
-  mask-size: contain;
-}
-
-.entity-avatar__image {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
 .entity-avatar__text {

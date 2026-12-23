@@ -10,7 +10,6 @@ import {
 } from '@app/schemas/custom-agents';
 import { createScheduledChatModelAvailability } from 'src/app-hosts/linnya/adapters/scheduled-tasks/readScheduledChatModel';
 import type { CustomAgents } from 'src/domains/custom-agents';
-import type { IconLibrary } from 'src/domains/icon-library';
 import { modelCatalog } from 'src/domains/model-catalog';
 import { providerAccountRegistry } from 'src/domains/provider-account';
 import { filterAvailableSkills } from 'src/features/skills/availability';
@@ -67,15 +66,9 @@ async function readPrompt(root: string, reference: string, signal: AbortSignal):
   return text;
 }
 
-function requireIcon(iconLibrary: IconLibrary, icon: CustomAgentIcon): CustomAgentIcon {
+function requireIcon(icon: CustomAgentIcon): CustomAgentIcon {
   if (icon.kind === 'builtin' && !isAgentIconId(icon.id)) {
-    throw new AgentsCommandInputError(`icon_not_found Unknown built-in icon "${icon.id}". Run \`linnya icons list --builtin\`.`);
-  }
-  if (icon.kind === 'custom') {
-    const found = iconLibrary.read(icon.iconId);
-    if (found.status !== 'ok' || found.item.removedAt !== null) {
-      throw new AgentsCommandInputError(`icon_not_found "${icon.iconId}" is not in the icon library. Run \`linnya icons list\`.`);
-    }
+    throw new AgentsCommandInputError(`icon_not_found Unknown built-in icon "${icon.id}". Run \`linnya icons list\`.`);
   }
   return icon;
 }
@@ -113,7 +106,6 @@ function toProjectIds(option: AgentsProjectsOption, currentProjectId: string | u
  * 所以某个技能后来被卸载了，仍能只改名字。项目是否存在由 domain 在写入时检查。
  */
 export async function resolveAgentChanges(input: {
-  readonly iconLibrary: IconLibrary;
   readonly conversationRoot: string;
   readonly currentProjectId: string | undefined;
   readonly fields: AgentsUpdateFields;
@@ -125,7 +117,7 @@ export async function resolveAgentChanges(input: {
     ...(fields.description === undefined ? {} : { description: fields.description }),
     ...(fields.promptFile === undefined
       ? {} : { systemPrompt: await readPrompt(input.conversationRoot, fields.promptFile, input.signal) }),
-    ...(fields.icon === undefined ? {} : { icon: requireIcon(input.iconLibrary, fields.icon) }),
+    ...(fields.icon === undefined ? {} : { icon: requireIcon(fields.icon) }),
     ...(fields.color === undefined ? {} : { color: fields.color }),
     ...(fields.skills === undefined ? {} : { skills: requireSkills(fields.skills) }),
     ...(fields.model === undefined ? {} : { model: requireModel(fields.model) }),

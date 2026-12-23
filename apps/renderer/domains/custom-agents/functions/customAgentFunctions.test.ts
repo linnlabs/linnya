@@ -5,7 +5,6 @@ import { CUSTOM_AGENT_MESSAGE_CATALOG, CUSTOM_AGENT_MESSAGE_FALLBACKS } from '..
 import type { CustomAgentMessageResolver } from '../definitions/customAgentMessages';
 import { formatCustomAgentAttribution } from './customAgentAttribution';
 import {
-  buildDrawAgentIconPrompt,
   createNewCustomAgentDraft,
   draftFromDefinition,
   draftToDefinition,
@@ -53,7 +52,7 @@ const fullDefinition: CustomAgentDefinition = {
   name: '审稿',
   description: '给文章挑毛病，逐处提修改意见。',
   systemPrompt: '你是一位严格的编辑。',
-  icon: { kind: 'custom', iconId: 'icon-custom-1' },
+  icon: { kind: 'builtin', id: 'pen' },
   color: 'rose',
   skills: { mode: 'selected', names: ['linnya-markdown', 'uninstalled-brand-guide'] },
   model: { kind: 'fixed', modelConfigId: 'deleted-model-999' },
@@ -76,7 +75,7 @@ describe('customAgentDraft', () => {
     const saved = draftToDefinition(edited);
     expect(saved.model).toEqual({ kind: 'fixed', modelConfigId: 'deleted-model-999' });
     expect(saved.skills).toEqual({ mode: 'selected', names: ['linnya-markdown', 'uninstalled-brand-guide'] });
-    expect(saved.icon).toEqual({ kind: 'custom', iconId: 'icon-custom-1' });
+    expect(saved.icon).toEqual({ kind: 'builtin', id: 'pen' });
   });
 
   it('新建草稿默认随名称派生首字图标，一旦明确选过图标就不再跟着名称变', () => {
@@ -109,11 +108,6 @@ describe('customAgentDraft', () => {
     // 清空图标（icon = null）后重新回到名称首字。
     const clearedIcon = { ...renamedAfterPick, icon: null };
     expect(resolveDraftPreviewIcon(clearedIcon)).toEqual({ kind: 'text', text: '终' });
-  });
-
-  it('生成“让 Linnya 画”预填提示词：有名称带上名称，空名称用默认句式', () => {
-    expect(buildDrawAgentIconPrompt('审稿', message)).toBe('帮我给“审稿”画一个图标：');
-    expect(buildDrawAgentIconPrompt('   ', message)).toBe('帮我画一个 Agent 图标：');
   });
 
   it('草稿与基准草稿比较：准确判断是否有未保存改动', () => {

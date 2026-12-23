@@ -70,7 +70,6 @@ function createRouteDependencies(): RouteDependencies {
       publishConversationActivityChanged: vi.fn(),
       publishScheduledTasksChanged: vi.fn(),
       publishCustomAgentsChanged: vi.fn(),
-      publishIconLibraryChanged: vi.fn(),
       publishPluginsChanged: () => undefined,
       publishPluginDataChanged: () => undefined,
       publishPluginInstallProgress: () => undefined,

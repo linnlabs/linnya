@@ -63,12 +63,10 @@ export function defaultCustomAgentColor(usedColors: readonly CustomAgentColor[])
 }
 
 /**
- * 只记“用哪个图标”，不存图形内容：`custom` 指向用户图标库里的条目。
- * 图标从库里移除后条目仍在，已经用着它的 Agent 照常显示。
+ * 只记“用哪个内置图标或一两个字”，不存图形内容。
  */
 export const CustomAgentIconSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('builtin'), id: IdSchema }),
-  z.strictObject({ kind: z.literal('custom'), iconId: IdSchema }),
   z.strictObject({
     kind: z.literal('text'),
     text: z.string().trim().min(1, { error: '图标文字不能为空' }).refine(

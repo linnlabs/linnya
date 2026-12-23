@@ -8,10 +8,6 @@ const agentsSkill = readFileSync(
   fileURLToPath(new URL('../builtin/skills/linnya-agents/SKILL.md', import.meta.url)),
   'utf8',
 );
-const iconSkill = readFileSync(
-  fileURLToPath(new URL('../builtin/skills/linnya-icon/SKILL.md', import.meta.url)),
-  'utf8',
-);
 
 function bashCommandLines(skill: string): string[] {
   return [...skill.matchAll(/```bash\n([\s\S]*?)```/gu)]
@@ -26,7 +22,7 @@ interface SkillCliCommand {
   readonly argv: readonly string[];
 }
 
-const commands: SkillCliCommand[] = [...bashCommandLines(agentsSkill), ...bashCommandLines(iconSkill)]
+const commands: SkillCliCommand[] = bashCommandLines(agentsSkill)
   .map(line => {
     const match = /^linnya\s+(agents|icons)(?:\s+(.*))?$/u.exec(line);
     const command = match?.[1];
@@ -49,8 +45,8 @@ function parseCommand(command: SkillCliCommand['command'], argv: readonly string
   return command === 'agents' ? PARSERS.agents(argv) : PARSERS.icons(argv);
 }
 
-describe('linnya-agents and linnya-icon Skill CLI examples', () => {
-  it('cover the agents and icons commands taught by both Skills', () => {
+describe('linnya-agents Skill CLI examples', () => {
+  it('cover the agents and icons commands taught by the Skill', () => {
     const agentsSubcommands = new Set(commands
       .filter(item => item.command === 'agents')
       .map(item => item.argv[0]));
@@ -58,7 +54,7 @@ describe('linnya-agents and linnya-icon Skill CLI examples', () => {
       .filter(item => item.command === 'icons')
       .map(item => item.argv[0]));
     expect(agentsSubcommands).toEqual(new Set(['list', 'show', 'create', 'update']));
-    expect(iconsSubcommands).toEqual(new Set(['add', 'preview']));
+    expect(iconsSubcommands).toEqual(new Set(['list']));
   });
 
   it.each(commands)('$line', ({ command, argv }) => {

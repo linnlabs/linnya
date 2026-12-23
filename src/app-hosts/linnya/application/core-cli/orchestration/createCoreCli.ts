@@ -51,7 +51,7 @@ export function createCoreCli(
 ): BackendPluginCliContribution {
   // 必须用路由配置处的同一份服务；悄悄另建一份会让界面收不到变化。
   const requireCustomizations = (): UserCustomizations => {
-    if (!readUserCustomizations) throw new Error('linnya agents / icons 需要传入用户自定义内容服务');
+    if (!readUserCustomizations) throw new Error('linnya agents 需要传入用户自定义内容服务');
     return readUserCustomizations();
   };
   return {
@@ -66,7 +66,7 @@ export function createCoreCli(
       if (command === 'palette') return preparePaletteCli({ db, argv: args, conversationRoot, fileReader });
       if (command === 'image') return prepareImageCli({ argv: args, conversationRoot, fileReader, foregroundMask });
       if (command === 'icons') {
-        return prepareIconsCli({ iconLibrary: requireCustomizations().iconLibrary, argv: args, conversationRoot });
+        return prepareIconsCli({ argv: args });
       }
       if (command === 'agents') {
         return prepareAgentsCli({ db, argv: args, conversationRoot, customizations: requireCustomizations() });

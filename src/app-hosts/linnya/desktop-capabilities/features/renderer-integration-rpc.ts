@@ -25,7 +25,6 @@ export const DESKTOP_RENDERER_CONVERSATION_ACTIVITY_CHANGED_RPC_METHOD =
 
 export const DESKTOP_RENDERER_SCHEDULED_TASKS_CHANGED_RPC_METHOD = 'desktop.renderer.scheduled_tasks_changed' as const;
 export const DESKTOP_RENDERER_CUSTOM_AGENTS_CHANGED_RPC_METHOD = 'desktop.renderer.custom_agents_changed' as const;
-export const DESKTOP_RENDERER_ICON_LIBRARY_CHANGED_RPC_METHOD = 'desktop.renderer.icon_library_changed' as const;
 
 export const RendererIntegrationVoidRpcSchema = z.null();
 export const RendererIntegrationPluginDataChangedRpcSchema = z.string().min(1);
@@ -112,7 +111,6 @@ export function createBackendRendererIntegrationRpcClient(input: {
     },
     publishScheduledTasksChanged() { publish(DESKTOP_RENDERER_SCHEDULED_TASKS_CHANGED_RPC_METHOD, null); },
     publishCustomAgentsChanged() { publish(DESKTOP_RENDERER_CUSTOM_AGENTS_CHANGED_RPC_METHOD, null); },
-    publishIconLibraryChanged() { publish(DESKTOP_RENDERER_ICON_LIBRARY_CHANGED_RPC_METHOD, null); },
     publishConversationActivityChanged() {
       publish(DESKTOP_RENDERER_CONVERSATION_ACTIVITY_CHANGED_RPC_METHOD, null);
     },
@@ -179,8 +177,6 @@ export function createDesktopRendererIntegrationRpcHandlers(
       RendererIntegrationVoidRpcSchema, () => port.publishScheduledTasksChanged()),
     notification(DESKTOP_RENDERER_CUSTOM_AGENTS_CHANGED_RPC_METHOD,
       RendererIntegrationVoidRpcSchema, () => port.publishCustomAgentsChanged()),
-    notification(DESKTOP_RENDERER_ICON_LIBRARY_CHANGED_RPC_METHOD,
-      RendererIntegrationVoidRpcSchema, () => port.publishIconLibraryChanged()),
     notification(DESKTOP_RENDERER_CONVERSATION_ACTIVITY_CHANGED_RPC_METHOD,
       RendererIntegrationVoidRpcSchema, () => port.publishConversationActivityChanged()),
   ]);

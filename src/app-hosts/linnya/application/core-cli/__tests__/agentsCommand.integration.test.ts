@@ -11,7 +11,6 @@ import { clearPluginRuntimeStateForTests, setPluginRuntimeStateForTests } from '
 import { createSqliteCustomAgents, getCustomAgentsSchemaProviders } from 'src/domains/custom-agents';
 import { modelCatalog, type ModelConfig } from 'src/domains/model-catalog';
 import { providerAccountRegistry } from 'src/domains/provider-account';
-import { getIconLibrarySchemaProviders } from 'src/domains/icon-library';
 import { createNodePhysicalFileReader } from '../../../adapters/file-read';
 import { createVisionForegroundMask } from '../../../adapters/foreground-mask';
 import { createUserCustomizations } from '../../user-customizations';
@@ -155,7 +154,7 @@ beforeEach(async () => {
   db.pragma('foreign_keys = ON');
   databases.push(db);
   db.exec('CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL)');
-  for (const provider of [...getCustomAgentsSchemaProviders(), ...getIconLibrarySchemaProviders()]) {
+  for (const provider of getCustomAgentsSchemaProviders()) {
     for (const statement of provider.getSchema()) db.exec(statement);
   }
   db.exec(`
@@ -169,20 +168,9 @@ beforeEach(async () => {
   `);
   db.prepare('INSERT INTO projects (id, name) VALUES (?, ?)').run('p1', 'Project One');
   db.prepare('INSERT INTO projects (id, name) VALUES (?, ?)').run('p2', 'Project Two');
-  db.prepare(`INSERT INTO icon_library_items
-    (id, name, media_type, tintable, content, content_sha256, created_at, removed_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(
-    'icon-1', 'Light', 'image/svg+xml', 1, Buffer.from('<svg></svg>'), 'a'.repeat(64), 1, null,
-  );
-  db.prepare(`INSERT INTO icon_library_items
-    (id, name, media_type, tintable, content, content_sha256, created_at, removed_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(
-    'icon-removed', 'Old', 'image/svg+xml', 1, Buffer.from('<svg></svg>'), 'b'.repeat(64), 1, 2,
-  );
   insertRun({ id: 'run-default' });
   const customizations = createUserCustomizations(db, {
     publishCustomAgentsChanged() {},
-    publishIconLibraryChanged() {},
   });
   cli = createCoreCli(db, 8000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity, undefined, undefined, () => customizations);
   root = await mkdtemp(path.join(os.tmpdir(), 'linnya-agents-cli-'));
@@ -231,7 +219,7 @@ describe('linnya agents create', () => {
     });
   });
 
-  it('accepts every option and all three icon sources', async () => {
+  it('accepts every option and built-in or text icon sources', async () => {
     installModels(['good-model']);
     await writePrompt('a.md', 'Prompt A');
     await writePrompt('b.md', 'Prompt B');
@@ -257,7 +245,6 @@ describe('linnya agents create', () => {
     });
 
     for (const [name, icon, expected] of [
-      ['Library Agent', 'library:icon-1', { kind: 'custom', iconId: 'icon-1' }],
       ['Text Agent', 'text:稿', { kind: 'text', text: '稿' }],
     ] as const) {
       const file = `${name}.md`;
@@ -317,7 +304,7 @@ describe('linnya agents create', () => {
     expect(builtin.stderr).toContain('name_conflict');
   });
 
-  it('rejects missing skills, models, built-in or library icons, and projects; skill and model errors list choices', async () => {
+  it('rejects missing skills, models, built-in icons, and projects; skill and model errors list choices', async () => {
     installModels(['good-model']);
     await writePrompt('v.md', 'Prompt');
     const base = [
@@ -339,14 +326,6 @@ describe('linnya agents create', () => {
     const builtinIcon = await run([...base, '--icon', 'builtin:no-such-icon'], context);
     expect(builtinIcon.exitCode).toBe(1);
     expect(builtinIcon.stderr).toContain('icon_not_found');
-
-    const missingLibrary = await run([...base, '--icon', 'library:missing'], context);
-    expect(missingLibrary.exitCode).toBe(1);
-    expect(missingLibrary.stderr).toContain('icon_not_found');
-
-    const removedLibrary = await run([...base, '--icon', 'library:icon-removed'], context);
-    expect(removedLibrary.exitCode).toBe(1);
-    expect(removedLibrary.stderr).toContain('icon_not_found');
 
     const project = await run([...base, '--projects', 'no-such-project'], context);
     expect(project.exitCode).toBe(1);

@@ -21,5 +21,4 @@ export interface BackendRendererIntegrationPort {
   publishConversationActivityChanged(): void;
   publishScheduledTasksChanged(): void;
   publishCustomAgentsChanged(): void;
-  publishIconLibraryChanged(): void;
 }

@@ -78,7 +78,6 @@
           @open-history="handleOpenHistory"
           @duplicate="handleDuplicateFromEditor"
           @request-delete="requestDeleteFromEditor"
-          @request-draw-icon="handleRequestDrawIcon"
           @request-try-chat="handleRequestTryChat"
         />
       </div>
@@ -164,7 +163,6 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  'request-draw-icon': [payload: { readonly prompt: string; readonly projectId: string | null }];
   'request-try-chat': [payload: { readonly agentId: string; readonly projectId: string | null }];
 }>();
 
@@ -318,13 +316,6 @@ function requestDeleteFromEditor(): void {
   if (!editor.editingAgentId.value) return;
   const name = editor.editingDetail.value?.definition.name ?? editor.draft.value?.name.trim() ?? '';
   deleteFlow.requestDelete({ id: editor.editingAgentId.value, name });
-}
-
-function handleRequestDrawIcon(payload: { readonly prompt: string }): void {
-  emit('request-draw-icon', {
-    prompt: payload.prompt,
-    projectId: props.entry.projectId,
-  });
 }
 
 /** 试聊用的是已保存的版本，有改动先存；没存上就留在编辑页，由保存流程提示原因。 */

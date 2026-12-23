@@ -42,7 +42,6 @@
         :color="draft.color"
         @update:icon="handleIconChange"
         @update:color="color => patchDraft({ color })"
-        @request-draw="handleRequestDrawIcon"
         @close="iconPickerOpen = false"
       />
       <div class="custom-agent-editor__identity">
@@ -192,7 +191,6 @@ import { isMacPlatform } from '@/shared/utils/platform';
 import type { CustomAgentDraft, CustomAgentFieldErrors } from '../definitions/customAgentDraft';
 import { formatCustomAgentAttribution } from '../functions/customAgentAttribution';
 import {
-  buildDrawAgentIconPrompt,
   hasCustomAgentFieldErrors,
   resolveDraftPreviewIcon,
   resolveVisibleCustomAgentFieldErrors,
@@ -221,7 +219,6 @@ const emit = defineEmits<{
   'open-history': [];
   duplicate: [];
   'request-delete': [];
-  'request-draw-icon': [payload: { readonly prompt: string }];
   'request-try-chat': [];
 }>();
 
@@ -255,12 +252,6 @@ function toggleIconPicker(): void {
 
 function handleIconChange(nextIcon: CustomAgentIcon | null): void {
   patchDraft({ icon: nextIcon });
-}
-
-function handleRequestDrawIcon(): void {
-  emit('request-draw-icon', {
-    prompt: buildDrawAgentIconPrompt(props.draft.name, customAgentMessage),
-  });
 }
 
 function touchField(field: keyof typeof touched): void {

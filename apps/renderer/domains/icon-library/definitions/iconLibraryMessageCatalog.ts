@@ -1,19 +1,16 @@
 import type { MessageCatalogContribution } from '@app/localization';
 
 /**
- * 图标库与选图标浮层界面文案（中英文）。
+ * 选图标浮层界面文案（中英文）。
  */
 export const ICON_LIBRARY_MESSAGE_FALLBACKS = {
   'iconLibrary.picker.ariaLabel': '选择图标',
   'iconLibrary.picker.sourceTabsAria': '图标来源',
-  'iconLibrary.picker.tab.builtin': '内置',
-  'iconLibrary.picker.tab.mine': '我的图标',
+  'iconLibrary.picker.tab.builtin': '图标',
   'iconLibrary.picker.tab.text': '文字',
   'iconLibrary.picker.searchPlaceholder': '搜索图标',
   'iconLibrary.picker.searchEmpty': '没有找到图标',
-  'iconLibrary.picker.builtinGridAria': '内置图标列表',
-  'iconLibrary.picker.mineGridAria': '我的图标列表',
-  'iconLibrary.picker.mineEmpty': '还没有自己的图标',
+  'iconLibrary.picker.builtinGridAria': '图标列表',
   'iconLibrary.picker.textLabel': '头像文字',
   'iconLibrary.picker.textPlaceholder': '输入 1–2 个字或表情',
   'iconLibrary.picker.colorsAria': '选择颜色',
@@ -25,27 +22,6 @@ export const ICON_LIBRARY_MESSAGE_FALLBACKS = {
   'iconLibrary.picker.color.amber': '琥珀',
   'iconLibrary.picker.color.olive': '橄榄绿',
   'iconLibrary.picker.color.gray': '灰色',
-  'iconLibrary.picker.import': '导入',
-  'iconLibrary.picker.importing': '导入中…',
-  'iconLibrary.picker.drawWithAssistant': '让 Linnya 画',
-  'iconLibrary.picker.dropHint': '松开即可导入图标',
-  'iconLibrary.picker.more': '更多',
-  'iconLibrary.picker.rename': '重命名',
-  'iconLibrary.picker.remove': '移除',
-  'iconLibrary.picker.defaultIconName': '图标',
-
-  'iconLibrary.error.unsupportedFormat': '格式不支持，请使用 SVG、PNG、JPG 或 WebP。',
-  'iconLibrary.error.tooLarge': '超过大小上限（最大 {limit}）。',
-  'iconLibrary.error.tooManyPixels': '图片像素过大（上限 {limit}）。',
-  'iconLibrary.error.unreadable': '文件无法读取或没有可见内容。',
-  'iconLibrary.error.notFound': '找不到该图标。',
-  'iconLibrary.error.readFileFailed': '无法读取所选文件。',
-  'iconLibrary.error.renameInvalid': '图标名称不能为空，且最多 {max} 个字符，不能包含换行。',
-  'iconLibrary.error.actionFailed': '操作未完成，请重试。',
-  'iconLibrary.error.batchItem': '{name}：{reason}',
-  'iconLibrary.error.pixelLimitWan': '{count} 万像素',
-  'iconLibrary.error.pixelLimitMillion': '{count} 百万像素',
-  'iconLibrary.error.pixelLimitExact': '{count} 像素',
 } as const;
 
 export type IconLibraryMessageKey = keyof typeof ICON_LIBRARY_MESSAGE_FALLBACKS;
@@ -53,14 +29,11 @@ export type IconLibraryMessageKey = keyof typeof ICON_LIBRARY_MESSAGE_FALLBACKS;
 const EN: Readonly<Record<IconLibraryMessageKey, string>> = {
   'iconLibrary.picker.ariaLabel': 'Choose icon',
   'iconLibrary.picker.sourceTabsAria': 'Icon source',
-  'iconLibrary.picker.tab.builtin': 'Built-in',
-  'iconLibrary.picker.tab.mine': 'My Icons',
+  'iconLibrary.picker.tab.builtin': 'Icons',
   'iconLibrary.picker.tab.text': 'Text',
   'iconLibrary.picker.searchPlaceholder': 'Search icons',
   'iconLibrary.picker.searchEmpty': 'No icons found',
-  'iconLibrary.picker.builtinGridAria': 'Built-in icons',
-  'iconLibrary.picker.mineGridAria': 'My icons',
-  'iconLibrary.picker.mineEmpty': 'No custom icons yet',
+  'iconLibrary.picker.builtinGridAria': 'Icons',
   'iconLibrary.picker.textLabel': 'Avatar text',
   'iconLibrary.picker.textPlaceholder': 'Enter 1–2 characters or emoji',
   'iconLibrary.picker.colorsAria': 'Choose color',
@@ -72,27 +45,6 @@ const EN: Readonly<Record<IconLibraryMessageKey, string>> = {
   'iconLibrary.picker.color.amber': 'Amber',
   'iconLibrary.picker.color.olive': 'Olive',
   'iconLibrary.picker.color.gray': 'Gray',
-  'iconLibrary.picker.import': 'Import',
-  'iconLibrary.picker.importing': 'Importing…',
-  'iconLibrary.picker.drawWithAssistant': 'Ask Linnya to draw',
-  'iconLibrary.picker.dropHint': 'Drop files to import icons',
-  'iconLibrary.picker.more': 'More',
-  'iconLibrary.picker.rename': 'Rename',
-  'iconLibrary.picker.remove': 'Remove',
-  'iconLibrary.picker.defaultIconName': 'Icon',
-
-  'iconLibrary.error.unsupportedFormat': 'Unsupported format. Use SVG, PNG, JPG, or WebP.',
-  'iconLibrary.error.tooLarge': 'Exceeds the size limit ({limit} max).',
-  'iconLibrary.error.tooManyPixels': 'Image resolution is too large ({limit} max).',
-  'iconLibrary.error.unreadable': 'Could not read the image or it has no visible content.',
-  'iconLibrary.error.notFound': 'Icon not found.',
-  'iconLibrary.error.readFileFailed': 'Could not read the selected file.',
-  'iconLibrary.error.renameInvalid': 'Name cannot be empty, contain line breaks, or exceed {max} characters.',
-  'iconLibrary.error.actionFailed': 'Could not complete the operation. Please try again.',
-  'iconLibrary.error.batchItem': '{name}: {reason}',
-  'iconLibrary.error.pixelLimitWan': '{count}0K pixels',
-  'iconLibrary.error.pixelLimitMillion': '{count}M pixels',
-  'iconLibrary.error.pixelLimitExact': '{count} pixels',
 };
 
 export const ICON_LIBRARY_MESSAGE_CATALOG: MessageCatalogContribution = {

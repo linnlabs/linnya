@@ -1,4 +1,4 @@
-/* 实体选图标浮层：尺寸与间距对齐设计稿 9-选图标 / 11-我的图标 / 12-文字头像。 */
+/* 实体选图标浮层：尺寸与间距对齐设计稿 9-选图标 / 12-文字头像。 */
 
 .entity-icon-picker {
   position: relative;
@@ -11,11 +11,6 @@
   padding: var(--space-3);
   border-radius: var(--radius-xl);
   overflow: visible;
-}
-
-.entity-icon-picker.is-drag-over {
-  outline: 2px dashed var(--color-accent);
-  outline-offset: -2px;
 }
 
 /* ---------- 内置页 ---------- */
@@ -70,110 +65,6 @@
   height: 20px;
 }
 
-/* ---------- 我的图标页 ---------- */
-
-.entity-icon-picker__mine-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.entity-icon-picker__mine {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-1);
-  max-height: 226px;
-  margin-right: calc(-1 * var(--space-1-5));
-  padding-right: var(--space-1-5);
-  overflow-y: auto;
-}
-
-.entity-icon-picker__tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  border-radius: var(--radius-lg);
-  transition: background-color var(--duration-micro) var(--ease-standard);
-}
-
-.entity-icon-picker__tile:hover,
-.entity-icon-picker__tile:focus-within,
-.entity-icon-picker__tile.is-selected {
-  background: var(--color-bg-subtle);
-}
-
-.entity-icon-picker__tile-button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-1-5);
-  width: 100%;
-  padding: var(--space-2) var(--space-0-5) var(--space-1-5);
-  border: 0;
-  border-radius: var(--radius-lg);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.entity-icon-picker__tile-name {
-  display: block;
-  max-width: 100%;
-  padding: 0 var(--space-0-5);
-  overflow: hidden;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.entity-icon-picker__rename-box {
-  width: 100%;
-  padding: 0 var(--space-1) var(--space-1-5);
-}
-
-.entity-icon-picker__tile-more {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--duration-micro) var(--ease-standard);
-}
-
-.entity-icon-picker__tile:hover .entity-icon-picker__tile-more,
-.entity-icon-picker__tile:focus-within .entity-icon-picker__tile-more,
-.entity-icon-picker__tile:has([aria-expanded='true']) .entity-icon-picker__tile-more {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.custom-select.entity-icon-picker__more-select {
-  width: auto;
-}
-
-.entity-icon-picker__more-select .entity-icon-picker__more-trigger.select-trigger {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  min-width: 22px;
-  height: 22px;
-  padding: 0;
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-elevated);
-  color: var(--color-text-secondary);
-}
-
-.entity-icon-picker__more-icon {
-  width: 13px;
-  height: 13px;
-}
-
 /* ---------- 颜色圆点 ---------- */
 
 .entity-icon-picker__colors {
@@ -201,17 +92,7 @@
   box-shadow: 0 0 0 2px var(--color-bg-surface), 0 0 0 3.5px currentColor;
 }
 
-/* ---------- 底部操作与空态/错误 ---------- */
-
-.entity-icon-picker__footer {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.entity-icon-picker__file-input {
-  display: none;
-}
+/* ---------- 空态 ---------- */
 
 .entity-icon-picker__empty {
   margin: 0;
@@ -220,28 +101,4 @@
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
   text-align: center;
-}
-
-.entity-icon-picker__error {
-  margin: 0;
-  padding: var(--space-1-5) var(--space-2);
-  border-radius: var(--radius-md);
-  background: var(--color-error-bg);
-  color: var(--color-error-text);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-  white-space: pre-line;
-}
-
-.entity-icon-picker__drop-overlay {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  border-radius: inherit;
-  background: color-mix(in srgb, var(--color-bg-elevated) 88%, transparent);
-  color: var(--color-accent);
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-medium);
-  pointer-events: none;
 }

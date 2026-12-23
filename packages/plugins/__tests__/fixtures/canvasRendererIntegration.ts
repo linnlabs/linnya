@@ -17,6 +17,5 @@ export function canvasRendererIntegration(
     publishPluginInstallProgress: vi.fn(),
     publishScheduledTasksChanged: vi.fn(),
   publishCustomAgentsChanged: vi.fn(),
-  publishIconLibraryChanged: vi.fn(),
   };
 }

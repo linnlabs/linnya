@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { formatConversationFileLocator } from '@app/schemas';
-import { CONVERSATION_IMAGE_MAX_BYTES } from '@app/schemas/conversation/attachment-ref';
 import { inspectNodePhysicalRegularFile } from '../../../adapters/file-read';
 import { ensureConversationSubdirectory } from '../../../adapters/conversation-subdirectory';
 import { PhysicalFileReadError, resolveConversationFilePath } from '../../file-read';
@@ -38,7 +37,7 @@ export type ConversationWorkFileBytesReadResult =
 
 /**
  * 读对话工作目录里的一个普通文件：不越界、符号链接不能指出目录、先守住字节上限。
- * 图标和 Agent 提示词共用这一份位置与大小检查。
+ * Agent 提示词用这一份位置与大小检查。
  */
 export async function readConversationWorkFileBytes(
   root: string, reference: string, signal: AbortSignal, maxBytes: number,
@@ -60,16 +59,6 @@ export async function readConversationWorkFileBytes(
     if (error instanceof PhysicalFileReadError) return { status: 'unreadable' };
     throw error;
   }
-}
-
-/**
- * 读对话工作目录里的图标源文件。位置检查与 readConversationFont 相同（不越界、符号链接不指出目录、普通文件）；
- * 先按位图的统一字节上限守住，SVG 更小的上限由图标库按内容识别出的格式判断。
- */
-export async function readConversationIconBytes(
-  root: string, reference: string, signal: AbortSignal,
-): Promise<ConversationWorkFileBytesReadResult> {
-  return readConversationWorkFileBytes(root, reference, signal, CONVERSATION_IMAGE_MAX_BYTES);
 }
 
 /** 文件名取原图名（只留字母、数字、下划线和连字符），加操作名和随机后缀，不会撞上已有文件。 */

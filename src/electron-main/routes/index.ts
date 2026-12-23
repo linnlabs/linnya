@@ -626,7 +626,6 @@ export async function configureRoutes(
         // 定时任务可能引用这个用户 Agent；删除、恢复或改模型后打开的定时任务页要重读。
         dependencies.rendererIntegration.publishScheduledTasksChanged();
       },
-      publishIconLibraryChanged: () => dependencies.rendererIntegration.publishIconLibraryChanged(),
     });
     dependencies.userCustomizationsRegistration.register(userCustomizations);
     app.use(createOneShotGenerationRouter(createWorkspaceOneShotGeneration(db, modelsFailure ? null : undefined)));

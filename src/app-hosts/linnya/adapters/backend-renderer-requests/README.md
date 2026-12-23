@@ -42,4 +42,4 @@ Electron Main 对同一个 WebContents 只注册一组导航、进程丢失和�
 定时任务 handler 使用 `@app/schemas/scheduled-tasks` 校验请求与结果。对话末尾的定时任务变更卡片从同一请求注册表读取，按会话和根运行身份关联。
 
 
-自定义 Agent 与图标库的界面请求由 `registerCustomAgentRequests`、`registerIconLibraryRequests` 注册到同一 registry，请求与结果使用 `@app/schemas/custom-agent-requests`、`@app/schemas/icon-library-requests`。写入的修改人固定由后端记为 `{ kind: 'user' }`，业务失败原样返回 domain 失败联合。两者与 `linnya agents`、`linnya icons` 共用[同一份服务](../../application/user-customizations/README.md)，任何一边改了都会通知界面。
+自定义 Agent 的界面请求由 `registerCustomAgentRequests` 注册到同一 registry，请求与结果使用 `@app/schemas/custom-agent-requests`。写入的修改人固定由后端记为 `{ kind: 'user' }`，业务失败原样返回 domain 失败联合。它与 `linnya agents` 共用[同一份服务](../../application/user-customizations/README.md)，任何一边改了都会通知界面。

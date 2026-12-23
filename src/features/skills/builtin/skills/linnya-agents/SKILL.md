@@ -51,13 +51,14 @@ metadata:
 ```bash
 linnya agents list
 linnya agents list --all
+linnya icons list
 linnya agents create --name 审稿 --description 检查文稿的论证和用词，按严重程度列出问题，不改原文。 --prompt-file review.md
 linnya agents create --name 起标题 --description 给一段内容起三个标题。 --prompt-file title.md --icon builtin:lightbulb --color amber --projects all
 ```
 
 | 选项 | 取值 | 不写时 |
 |---|---|---|
-| `--icon` | `builtin:<编号>`、`library:<编号>`、`text:<一两个字>` | 名称的第一个字 |
+| `--icon` | `builtin:<编号>`、`text:<一两个字>` | 名称的第一个字 |
 | `--color` | gray、teal、blue、violet、rose、orange、amber、olive | 自动挑一个用得少的 |
 | `--skills` | `all`、`none`，或用逗号分开的技能名（只能用这些） | `all` |
 | `--model` | `follow`（跟随对话），或模型编号 | `follow` |
@@ -67,7 +68,7 @@ linnya agents create --name 起标题 --description 给一段内容起三个标�
 | `--can-delegate` | `on`、`off`：它能不能再找别的 Agent | `off` |
 
 除了名称、说明和提示词，其余用默认值就好；只在用户提到，或明显需要时才改，例如只看不改的检查用 `read_only`。
-内置图标用 `linnya icons list --builtin` 查，用户自己的用 `linnya icons list` 查。用户想要专门画一个，读技能 `linnya-icon`。
+内置图标用 `linnya icons list` 查。
 用户点名某个模型时，先把说的名字填给 `--model`；对不上会列出可用模型的编号和名字，再用编号执行一次。
 
 ## 修改

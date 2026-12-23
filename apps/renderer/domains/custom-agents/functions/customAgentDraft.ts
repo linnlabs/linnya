@@ -105,7 +105,6 @@ function areStringArraysEqual(a: readonly string[], b: readonly string[]): boole
 function areIconsEqual(a: CustomAgentIcon, b: CustomAgentIcon): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'builtin' && b.kind === 'builtin') return a.id === b.id;
-  if (a.kind === 'custom' && b.kind === 'custom') return a.iconId === b.iconId;
   if (a.kind === 'text' && b.kind === 'text') return a.text === b.text;
   return false;
 }
@@ -145,17 +144,6 @@ export function isCustomAgentDraftDirty(
     || draft.canDelegate !== baseline.canDelegate
     || !areStringArraysEqual(draft.projectIds, baseline.projectIds)
   );
-}
-
-/** 生成“让 Linnya 画”预填提示词：有名称时带上名称，无名称时用通用句式。 */
-export function buildDrawAgentIconPrompt(
-  agentName: string,
-  message: CustomAgentMessageResolver,
-): string {
-  const trimmed = agentName.trim();
-  return trimmed
-    ? message('customAgents.editor.drawIconPromptNamed', { name: trimmed })
-    : message('customAgents.editor.drawIconPromptDefault');
 }
 
 /** 名称的校验提示，没有问题时返回空字符串；编辑页和改名恢复弹窗共用。 */

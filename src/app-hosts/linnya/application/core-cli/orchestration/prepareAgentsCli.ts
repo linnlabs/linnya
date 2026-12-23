@@ -84,7 +84,6 @@ async function executeWrite(input: {
   if (!authorization.ok) return failed(77, authorization.reason);
   const service = input.customizations.customAgents;
   const resolveChanges = () => resolveAgentChanges({
-    iconLibrary: input.customizations.iconLibrary,
     conversationRoot: input.conversationRoot, currentProjectId: context.projectId,
     fields: command.fields, signal: context.signal,
   });

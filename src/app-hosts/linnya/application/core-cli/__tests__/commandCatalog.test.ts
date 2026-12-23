@@ -8,7 +8,6 @@ import {
 import { createNodePhysicalFileReader } from '../../../adapters/file-read';
 import { createVisionForegroundMask } from '../../../adapters/foreground-mask';
 import { getCustomAgentsSchemaProviders } from 'src/domains/custom-agents';
-import { getIconLibrarySchemaProviders } from 'src/domains/icon-library';
 import { createUserCustomizations } from '../../user-customizations';
 import { createCoreCli } from '../orchestration/createCoreCli';
 
@@ -19,12 +18,11 @@ const activity = {
   approvals: { readControlPending: () => { throw new Error('unused'); } },
 };
 db.exec('CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL)');
-for (const provider of [...getCustomAgentsSchemaProviders(), ...getIconLibrarySchemaProviders()]) {
+for (const provider of getCustomAgentsSchemaProviders()) {
   for (const statement of provider.getSchema()) db.exec(statement);
 }
 const customizations = createUserCustomizations(db, {
   publishCustomAgentsChanged() {},
-  publishIconLibraryChanged() {},
 });
 const cli = createCoreCli(db, 4000, createNodePhysicalFileReader(), createVisionForegroundMask(), activity, undefined, undefined, () => customizations);
 afterAll(() => db.close());
