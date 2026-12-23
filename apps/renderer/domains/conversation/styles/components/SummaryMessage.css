@@ -39,11 +39,9 @@
 
 .summary-message .error-icon {
   color: var(--color-error-text);
-  width: 14px;
-  height: 14px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  /* 图标库 ErrorCircleIcon 留白较宽，取 16px 常用档以贴近原 14px 三角视觉体量，容器仍为 18px */
+  width: 16px;
+  height: 16px;
 }
 
 .summary-message .summary-text {

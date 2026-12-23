@@ -213,6 +213,15 @@
   pointer-events: auto;
 }
 
+/*
+ * 块级控件的挂载点夹在两段正文之间，而且不可编辑。它空着也参与排版时，浏览器按字扩选（Shift+←/→）
+ * 会停在它旁边，选区随后被还原，看起来就是选不到相邻段落。装进控件后恢复显示。
+ */
+.root-block-chrome-anchor:empty,
+[data-root-block-history-mount]:empty {
+  display: none;
+}
+
 /* 根块内容适应子元素（作为横向滚动容器） */
 .root-block > .content,
 .version-content > .content {

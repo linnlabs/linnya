@@ -68,7 +68,8 @@
 | Slides 插图 | 本地路径、data URI、`conversation:` 或 `file:` locator；网络图先下载 | 稳定 | 首次编译复制为 presentation-owned asset；Markdown 私有 `doc-image` 不自动跨文档复用 |
 
 证据：
-- 拖拽：`apps/renderer/domains/editor/blocks/ImageBlock/plugins/ImageDropPlugin.js` 调用 `blocks/ImageBlock/orchestration/embedAndInsertImage.ts`，不再 `readAsDataURL`。
+- 拖拽：`apps/renderer/domains/editor/blocks/ImageBlock/plugins/ImageDropPlugin.js` 调用 `blocks/ImageBlock/orchestration/embedAndInsertImage.ts`，不再 `readAsDataURL`。浏览器“复制图片”同时携带图片文件与裸 `<img>` HTML 时，同样优先嵌入剪贴板里的真实图片字节。
+- HTML 粘贴：`blocks/ImageBlock/orchestration/handlePastedHtmlDataImages.ts` 与 `blocks/ImageBlock/functions/pastedHtmlImages.ts` 复用同一 `embedImageBytesForCurrentDocument` 入口：可嵌入的 `data:image/*`（表格外）写入文档私有 `DocumentMedia`；远程 `http(s)` 图片不自动下载、转为可点链接（外层已有链接时保留外层链接）；本地 `file://`、空 `src`、无效 `data:` 与表格单元格内的图片只保留说明文字或文件名，不产生空 `imageBlock`。
 - 菜单：见第 1 节。
 - AI 生成 / Slides：`GenerateImageTool.ts`、`packages/plugins/slides/src/backend/features/presentationImageOwnership/`。
 
