@@ -33,7 +33,7 @@
 
 **窗口底色只由 `reset.css` 里的 `html, body` 铺。** 外壳、工作台和页面根容器与窗口同色时不要再声明背景。重复铺底看不出差别，却占显存：Chromium 按整窗宽度切图块，一条图块里只要有一处没铺满的填充，即使颜色相同，也要为整条分配显存；只剩铺满整窗的纯色时完全不占。下面几种情况才需要底色：
 
-- 自己滚动的容器，文字与底色要在同一个合成层里。文档正文的滚动区还要加 `background-clip: padding-box`，否则底色会在滚动内容之外再画一遍，多占一整屏图块；知识库、插件商店的外壳实测加不加都一样，不用加。
+- 自己滚动的容器，文字与底色要在同一个合成层里。文档正文的滚动区还要加 `background-clip: padding-box`，否则底色会在滚动内容之外再画一遍，多占一整屏图块；插件商店的外壳实测加不加都一样，不用加。
 - 会被单独成层、又直接承载文字的窗格，例如排在文档滚动区之后的右侧对话窗格。缺少同层的不透明底色时，Windows 低分屏上的文字会从次像素渲染退成灰度。
 - 需要遮住身后内容的表面，例如标题栏、吸顶表头、输入区背板、浮层和侧滑面板。标题栏横跨整窗又只占一条，要用常驻的 `will-change: opacity` 单独成层，它的底色才不会让窗口底层多占一条图块。
 - 颜色与窗口不同的表面。
@@ -271,7 +271,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 
 - 优先只动画 `opacity` 与 `transform`；需要动画高度时使用 grid `0fr → 1fr` 等不触发逐帧布局的方式。
 - `transition` 只列出状态变化时真正改变的属性，不写 `transition: all`：`all` 会让布局、字号和主题切换时的颜色一起被动画，切换主题时界面会出现不同步的渐变。
-- 非合成器动效棘轮（`MOTION-02-non-compositor-motion`，由 `pnpm run guard:renderer-style-scale` 强制只减不增）：禁止新增触发布局重排的 `transition`（`width`/`height`/`top`/`left`/`margin`/`padding`/`flex`/`gap`/`font-size`/`line-height`/`border-width` 等）与 `backdrop-filter` 过渡；禁止声明布局属性或模糊半径的 `will-change`（仅允许短时过渡类按需使用 `transform`/`opacity`，常驻的只有标题栏，原因见第 2.1 节）；循环（`infinite`）`@keyframes` 必须走合成器属性（`transform`/`opacity`），禁止驱动 `background-position`、`box-shadow`、`offset-distance`、`backdrop-filter` 或布局属性。存量项登记在 `.baseline/renderer-style-scale.txt` 中逐步清零，不得扩张。
+- 非合成器动效棘轮（`MOTION-02-non-compositor-motion`，由 `pnpm run guard:renderer-style-scale` 强制只减不增）：禁止新增触发布局重排的 `transition`（`width`/`height`/`top`/`left`/`margin`/`padding`/`flex`/`gap`/`font-size`/`line-height`/`border-width` 等）与 `backdrop-filter` 过渡；禁止声明布局属性或模糊半径的 `will-change`（仅允许短时过渡类按需使用 `transform`/`opacity`；常驻声明会让元素一直单独占一层显存，新增前先量占用，标题栏常驻的原因见第 2.1 节）；循环（`infinite`）`@keyframes` 必须走合成器属性（`transform`/`opacity`），禁止驱动 `background-position`、`box-shadow`、`offset-distance`、`backdrop-filter` 或布局属性。存量项登记在 `.baseline/renderer-style-scale.txt` 中逐步清零，不得扩张。
 - 动效必须可以被打断：快速重复触发时从当前状态继续，而不是跳回起点。
 - 延迟不是时长：防抖延迟（引用标记悬停的 60ms）、跑马灯的起始延迟、入场动画里文字比遮罩晚出现的错峰延迟、两道循环光束的相位差不套时长 token，在声明后写 `/* scale-exempt: 原因 */`；与淡出同步的 `visibility` 延迟则写成同一个 `--duration-*`，保证两者一起被“减少动态效果”归零。
 - 循环动画（`infinite`：旋转、脉冲、微光、跑马灯）的周期由动画本身决定，不套时长刻度，也不要求使用 `--ease-*`。
