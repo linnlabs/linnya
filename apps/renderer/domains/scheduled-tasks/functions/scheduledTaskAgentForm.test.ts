@@ -35,7 +35,7 @@ function makeAgent(overrides: Partial<UserAgentEntry> & Pick<UserAgentEntry, 'ag
   return {
     description: '说明',
     icon: { kind: 'text', text: overrides.name[0] ?? 'A' },
-    color: 'teal',
+    color: { background: 'teal', tone: 'soft', glyph: null },
     projectIds: [],
     model: { kind: 'inherit' },
     permissionCap: 'inherit',

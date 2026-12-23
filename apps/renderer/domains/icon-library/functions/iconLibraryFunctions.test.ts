@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { filterBuiltinIcons, ORDERED_BUILTIN_ICONS } from './iconSearch';
+import { filterBuiltinIconGroups } from './iconSearch';
 import { truncateEntityIconText } from './iconTextGraphemes';
 
 describe('iconSearch', () => {
-  it('按 AGENT_ICON_GROUPS 顺序平铺全部 107 个图标，支持中英文和编号搜索', () => {
-    expect(ORDERED_BUILTIN_ICONS).toHaveLength(107);
-    expect(filterBuiltinIcons('')).toHaveLength(107);
-    expect(filterBuiltinIcons('钢笔').map(item => item.id)).toContain('pen');
-    expect(filterBuiltinIcons('BRIEF').map(item => item.id)).toEqual(['briefcase']);
-    expect(filterBuiltinIcons('完全不存在的图标名')).toEqual([]);
+  it('按组返回内置图标，支持中英文和编号搜索，搜索时只留有结果的组', () => {
+    const all = filterBuiltinIconGroups('');
+    expect(all.length).toBeGreaterThan(1);
+    expect(all.every(group => group.title.length > 0 && group.icons.length > 0)).toBe(true);
+
+    const brief = filterBuiltinIconGroups('BRIEF');
+    expect(brief).toHaveLength(1);
+    expect(brief.flatMap(group => group.icons.map(item => item.id))).toEqual(['briefcase']);
+    expect(filterBuiltinIconGroups('graduation cap').flatMap(group => group.icons.map(item => item.id))).toEqual(['hat-graduation']);
+    expect(filterBuiltinIconGroups('厨师').flatMap(group => group.icons.map(item => item.id))).toContain('person-chef');
+    expect(filterBuiltinIconGroups('完全不存在的图标名')).toEqual([]);
   });
 });
 

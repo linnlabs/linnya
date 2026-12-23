@@ -55,7 +55,7 @@ export function buildScheduledTaskAgentOptions(
       disabled: true,
       ...(hasCustomAgents
         ? {
-            iconComponent: createUserAgentAvatarIcon(defaultCustomAgentIcon(deletedAgent.label), 'gray', 20),
+            iconComponent: createUserAgentAvatarIcon(defaultCustomAgentIcon(deletedAgent.label), { background: 'gray', tone: 'soft', glyph: null }, 20),
             iconClassName: icons.avatarClassName,
           }
         : {}),

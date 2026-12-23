@@ -37,29 +37,49 @@ export function defaultCustomAgentIcon(name: string): CustomAgentIcon {
   return { kind: 'text', text: first };
 }
 
-/** 彩色候选保持合同顺序，gray 只在用户明确选择时使用。 */
-const DEFAULT_COLOR_CANDIDATES = ['teal', 'blue', 'violet', 'rose', 'orange', 'amber', 'olive'] as const;
+/** 八种实体头像色相，顺序固定；合同只存色相不存色值，主题各自取值。 */
+export const CustomAgentHueSchema = z.enum(['gray', 'teal', 'blue', 'violet', 'rose', 'orange', 'amber', 'olive']);
+export type CustomAgentHue = z.infer<typeof CustomAgentHueSchema>;
+
+/** 背景的浅、深两档：soft 为浅色底，solid 为深色底。 */
+export const CustomAgentColorToneSchema = z.enum(['soft', 'solid']);
+export type CustomAgentColorTone = z.infer<typeof CustomAgentColorToneSchema>;
 
 /**
- * 从七种彩色里挑现有 Agent 用得最少的；并列取合同靠前的，不自动用 gray。
- * 传入的是所有现有自定义 Agent 的颜色，界面以后新建 Agent 时也复用这条规则。
+ * 实体头像配色：background 是背景色相，tone 是背景的浅、深两档；
+ * glyph 是图标或文字的颜色，null 表示跟随背景（浅底用同色，深底用白色）。
+ * 只存色相不存色值，这样浅色、深色主题各自取值，任何组合都看得清。
+ */
+export const CustomAgentColorSchema = z.strictObject({
+  background: CustomAgentHueSchema,
+  tone: CustomAgentColorToneSchema,
+  glyph: CustomAgentHueSchema.nullable(),
+});
+export type CustomAgentColor = z.infer<typeof CustomAgentColorSchema>;
+
+/** 彩色候选保持合同顺序，gray 只在用户明确选择时使用。 */
+const DEFAULT_COLOR_CANDIDATES: readonly CustomAgentHue[] = ['teal', 'blue', 'violet', 'rose', 'orange', 'amber', 'olive'];
+
+/**
+ * 按 background 计数，从七种彩色里挑现有 Agent 用得最少的；并列取合同靠前的，不自动用 gray。
+ * 传入的是所有现有自定义 Agent 的颜色，界面和 CLI 新建 Agent 时复用这条规则。
  */
 export function defaultCustomAgentColor(usedColors: readonly CustomAgentColor[]): CustomAgentColor {
-  const counts = new Map<CustomAgentColor, number>(DEFAULT_COLOR_CANDIDATES.map(color => [color, 0]));
+  const counts = new Map<CustomAgentHue, number>(DEFAULT_COLOR_CANDIDATES.map(hue => [hue, 0]));
   for (const color of usedColors) {
-    const count = counts.get(color);
-    if (count !== undefined) counts.set(color, count + 1);
+    const count = counts.get(color.background);
+    if (count !== undefined) counts.set(color.background, count + 1);
   }
-  let selected: CustomAgentColor = DEFAULT_COLOR_CANDIDATES[0];
+  let selected: CustomAgentHue = DEFAULT_COLOR_CANDIDATES[0];
   let selectedCount = counts.get(selected) ?? 0;
-  for (const color of DEFAULT_COLOR_CANDIDATES.slice(1)) {
-    const count = counts.get(color) ?? 0;
+  for (const hue of DEFAULT_COLOR_CANDIDATES.slice(1)) {
+    const count = counts.get(hue) ?? 0;
     if (count < selectedCount) {
-      selected = color;
+      selected = hue;
       selectedCount = count;
     }
   }
-  return selected;
+  return { background: selected, tone: 'soft', glyph: null };
 }
 
 /**
@@ -76,9 +96,6 @@ export const CustomAgentIconSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 export type CustomAgentIcon = z.infer<typeof CustomAgentIconSchema>;
-
-export const CustomAgentColorSchema = z.enum(['gray', 'teal', 'blue', 'violet', 'rose', 'orange', 'amber', 'olive']);
-export type CustomAgentColor = z.infer<typeof CustomAgentColorSchema>;
 
 const SkillNameSchema = z.string().min(1);
 

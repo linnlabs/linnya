@@ -1,6 +1,6 @@
 # Custom Agents Domain
 
-`custom-agents` 保存用户自定义的 Agent：定义、每次变化的版本、项目范围、软删除和过期清理。共享合同在 [`@app/schemas/custom-agents`](../../../packages/schemas/src/custom-agents.ts)，本 domain 只负责业务规则与工作区 SQLite 持久化。共享合同同时提供新建 Agent 的默认图标（名称首个用户可见字）与默认颜色（七种彩色里现有 Agent 用得最少的，并列取合同顺序，不自动用 gray）纯函数，界面与 CLI 共用。
+`custom-agents` 保存用户自定义的 Agent：定义、每次变化的版本、项目范围、软删除和过期清理。共享合同在 [`@app/schemas/custom-agents`](../../../packages/schemas/src/custom-agents.ts)，本 domain 只负责业务规则与工作区 SQLite 持久化。共享合同同时提供新建 Agent 的默认图标（名称首个用户可见字）与默认颜色（按背景色相统计七种彩色里现有 Agent 用得最少的，并列取合同顺序，不自动用 gray；返回浅色底、图标跟随背景）纯函数，界面与 CLI 共用。颜色只存背景色相、浅/深档与图标色相（或 null 跟随背景），不存色值。
 
 ## 负责与不负责
 
@@ -20,7 +20,7 @@
 
 三张表由自己的 schema provider 以幂等 create-only DDL 建立，不提升 `SCHEMA_VERSION`，没有迁移步骤。
 
-- `custom_agents`：当前状态。`id` 主键；`version` 当前版本号（从 1 起）；`name_key` 是 NFKC 加小写后的比较键；`name`、`icon_json`、`color` 供清理后展示；`definition_json` 保存当前完整定义，清理后为 NULL；`created_at`/`updated_at` 为毫秒时间；`deleted_at` 非空表示软删除。部分唯一索引只约束 `deleted_at IS NULL` 的 `name_key`，因此删除后名字立即释放。
+- `custom_agents`：当前状态。`id` 主键；`version` 当前版本号（从 1 起）；`name_key` 是 NFKC 加小写后的比较键；`name`、`icon_json`、`color`（存颜色对象的 JSON，读回按 schema 校验）供清理后展示；`definition_json` 保存当前完整定义，清理后为 NULL；`created_at`/`updated_at` 为毫秒时间；`deleted_at` 非空表示软删除。部分唯一索引只约束 `deleted_at IS NULL` 的 `name_key`，因此删除后名字立即释放。
 - `custom_agent_versions`：`agent_id, version` 主键，保存该版 `definition_json`、`changed_by_json`、`created_at` 和可空的 `restored_from`（恢复来源版本号，普通保存为空）。
 - `custom_agent_projects`：`agent_id, project_id` 主键和排列位置 `position`。`agent_id` 随 Agent 删除级联，`project_id` 外键指向 `projects(id)` 并随项目删除级联；项目删除只会去掉标签，不产生新版本。
 

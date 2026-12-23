@@ -348,7 +348,7 @@ describe('定时任务编辑表单', () => {
       name: '审稿',
       description: '挑毛病',
       icon: { kind: 'text', text: '审' },
-      color: 'rose',
+      color: { background: 'rose', tone: 'soft', glyph: null },
       projectIds: ['p1'],
       model: { kind: 'fixed', modelConfigId: 'm-agent' },
       permissionCap: 'read_only',

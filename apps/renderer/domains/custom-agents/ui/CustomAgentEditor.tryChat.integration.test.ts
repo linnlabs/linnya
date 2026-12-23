@@ -19,7 +19,7 @@ const validDraft: CustomAgentDraft = {
   description: '检查文稿',
   systemPrompt: '你是编辑',
   icon: { kind: 'text', text: '审' },
-  color: 'blue',
+  color: { background: 'blue', tone: 'soft', glyph: null },
   skillsMode: 'all',
   selectedSkills: [],
   model: { kind: 'inherit' },

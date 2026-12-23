@@ -210,7 +210,7 @@ it('uses real Flow admission to freeze the scheduled identity, model and permiss
     const customAgent = customAgents.create({
       definition: {
         name: 'Scheduled Writer', description: 'Writes scheduled notes.', systemPrompt: 'CLI CUSTOM PROMPT',
-        icon: { kind: 'text', text: 'S' }, color: 'blue', skills: { mode: 'all' },
+        icon: { kind: 'text', text: 'S' }, color: { background: 'blue', tone: 'soft', glyph: null }, skills: { mode: 'all' },
         model: { kind: 'inherit' }, permissionCap: 'inherit', invocable: true, canDelegate: false, projectIds: [],
       },
       changedBy: { kind: 'user' },
@@ -331,7 +331,7 @@ it('runs a user agent scheduled task with the unattended role, fixed model, lowe
     const createdAgent = customAgents.create({
       definition: {
         name: 'Nightly Reviewer', description: 'Reviews the day.', systemPrompt: 'USER SCHEDULED SYSTEM PROMPT',
-        icon: { kind: 'text', text: 'N' }, color: 'blue', skills: { mode: 'all' },
+        icon: { kind: 'text', text: 'N' }, color: { background: 'blue', tone: 'soft', glyph: null }, skills: { mode: 'all' },
         model: { kind: 'fixed', modelConfigId: fixedModelId }, permissionCap: 'read_only',
         invocable: true, canDelegate: false, projectIds: [],
       },

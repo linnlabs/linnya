@@ -1,33 +1,36 @@
+import type { LinnyaLocale } from '@app/localization';
 import { AGENT_ICON_GROUPS, type AgentIconId } from '@app/schemas/agent-icons';
-import type { CustomAgentColor } from '@app/schemas/custom-agents';
 
-export interface BuiltinIconEntry {
-  readonly id: AgentIconId;
+interface BilingualTitle {
   readonly title: string;
+  readonly titleEn: string;
 }
 
-/** 选图标浮层底部的 8 色排列顺序（与设计稿一致：7 种彩色 + 灰色）。 */
-export const ENTITY_AVATAR_COLOR_ORDER: readonly CustomAgentColor[] = [
-  'teal',
-  'blue',
-  'violet',
-  'rose',
-  'orange',
-  'amber',
-  'olive',
-  'gray',
-] as const;
+export interface BuiltinIconEntry extends BilingualTitle {
+  readonly id: AgentIconId;
+}
 
-/** 全部内置图标按 AGENT_ICON_GROUPS 顺序平铺，不加分组标题。 */
-export const ORDERED_BUILTIN_ICONS: readonly BuiltinIconEntry[] = AGENT_ICON_GROUPS.flatMap(group =>
-  group.icons.map(icon => ({ id: icon.id, title: icon.title })),
-);
+export interface BuiltinIconGroup extends BilingualTitle {
+  readonly id: string;
+  readonly icons: readonly BuiltinIconEntry[];
+}
 
-/** 按中文名或编号不区分大小写匹配内置图标；空白查询返回全部。 */
-export function filterBuiltinIcons(query: string): readonly BuiltinIconEntry[] {
+const GROUPED_BUILTIN_ICONS: readonly BuiltinIconGroup[] = AGENT_ICON_GROUPS;
+
+/** 图标和分组的名称随图形数据一起维护，按界面语言取，不进浮层文案表。 */
+export function builtinIconTitle(entry: BilingualTitle, locale: LinnyaLocale): string {
+  return locale === 'en-US' ? entry.titleEn : entry.title;
+}
+
+/** 按中英文名或编号不区分大小写匹配内置图标，保留分组和组内顺序，搜索时只留有结果的组；空白查询返回全部分组。 */
+export function filterBuiltinIconGroups(query: string): readonly BuiltinIconGroup[] {
   const normalized = query.trim().toLowerCase();
-  if (!normalized) return ORDERED_BUILTIN_ICONS;
-  return ORDERED_BUILTIN_ICONS.filter(
-    icon => icon.title.toLowerCase().includes(normalized) || icon.id.toLowerCase().includes(normalized),
-  );
+  if (!normalized) return GROUPED_BUILTIN_ICONS;
+  return GROUPED_BUILTIN_ICONS
+    .map(group => ({
+      ...group,
+      icons: group.icons.filter(icon =>
+        [icon.title, icon.titleEn, icon.id].some(text => text.toLowerCase().includes(normalized))),
+    }))
+    .filter(group => group.icons.length > 0);
 }

@@ -3,6 +3,7 @@
  * 属于用户选择的实体内容色，不进入全局 UI 语义色或 @linnya/renderer-ui 基础色板；
  * 仅在此 token 文件定义原始色值，组件样式只引用下列自定义属性。
  * 浅色与月白主题共用浅色套；深色主题底色为前景的 16% 透明度。
+ * -solid 与 -tint 是深底组合，在深色主题下也不变，保证深底头像始终保持深底浅字。
  */
 
 :root {
@@ -22,6 +23,23 @@
   --entity-avatar-olive-fg: #587329;
   --entity-avatar-gray-bg: #eff0f1;
   --entity-avatar-gray-fg: #575b60;
+
+  --entity-avatar-gray-solid: #5f656c;
+  --entity-avatar-gray-tint: #ffffff;
+  --entity-avatar-teal-solid: #33866a;
+  --entity-avatar-teal-tint: #d3f0e4;
+  --entity-avatar-blue-solid: #3f77b3;
+  --entity-avatar-blue-tint: #d9e8fb;
+  --entity-avatar-violet-solid: #7463b8;
+  --entity-avatar-violet-tint: #e6e0fc;
+  --entity-avatar-rose-solid: #bc5672;
+  --entity-avatar-rose-tint: #fcdde4;
+  --entity-avatar-orange-solid: #b96a30;
+  --entity-avatar-orange-tint: #fde0c8;
+  --entity-avatar-amber-solid: #8f7224;
+  --entity-avatar-amber-tint: #f8e7ac;
+  --entity-avatar-olive-solid: #648232;
+  --entity-avatar-olive-tint: #e1efc6;
 }
 
 [data-linnya-ui-theme='dark'] {

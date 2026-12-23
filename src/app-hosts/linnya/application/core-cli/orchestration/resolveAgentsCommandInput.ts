@@ -118,7 +118,6 @@ export async function resolveAgentChanges(input: {
     ...(fields.promptFile === undefined
       ? {} : { systemPrompt: await readPrompt(input.conversationRoot, fields.promptFile, input.signal) }),
     ...(fields.icon === undefined ? {} : { icon: requireIcon(fields.icon) }),
-    ...(fields.color === undefined ? {} : { color: fields.color }),
     ...(fields.skills === undefined ? {} : { skills: requireSkills(fields.skills) }),
     ...(fields.model === undefined ? {} : { model: requireModel(fields.model) }),
     ...(fields.permissionCap === undefined ? {} : { permissionCap: fields.permissionCap }),

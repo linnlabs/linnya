@@ -29,7 +29,7 @@ describe('useConversationReferenceSuggestion（插话与输入扩展期间不出
         name: '审稿',
         description: '给文章挑毛病',
         icon: { kind: 'text', text: '审' },
-        color: 'rose',
+        color: { background: 'rose', tone: 'soft', glyph: null },
         projectIds: [],
         model: { kind: 'inherit' },
         permissionCap: 'inherit',

@@ -17,8 +17,8 @@ function definition(overrides: Partial<CustomAgentDefinition> = {}): CustomAgent
     name: 'Researcher',
     description: '研究一个问题',
     systemPrompt: '请认真研究并给出依据。',
-    icon: { kind: 'builtin', id: 'search' },
-    color: 'blue',
+    icon: { kind: 'builtin', id: 'briefcase' },
+    color: { background: 'blue', tone: 'soft', glyph: null },
     skills: { mode: 'all' },
     model: { kind: 'inherit' },
     permissionCap: 'inherit',
@@ -89,8 +89,8 @@ describe('custom-agents request handlers', () => {
       version: 1,
       name: 'Researcher',
       description: '研究一个问题',
-      icon: { kind: 'builtin', id: 'search' },
-      color: 'blue',
+      icon: { kind: 'builtin', id: 'briefcase' },
+      color: { background: 'blue', tone: 'soft', glyph: null },
       project_ids: ['p1'],
       model: { kind: 'inherit' },
       permission_cap: 'inherit',
@@ -264,7 +264,7 @@ describe('custom-agents request handlers', () => {
     service.update({
       id: laterEdited.agent.id,
       expectedVersion: 2,
-      definition: definition({ name: 'Later Edited', description: '运行改过', color: 'rose' }),
+      definition: definition({ name: 'Later Edited', description: '运行改过', color: { background: 'rose', tone: 'soft', glyph: null } }),
       changedBy: user,
     });
 
@@ -284,7 +284,7 @@ describe('custom-agents request handlers', () => {
       contract.ConversationRunCustomAgentsUndoResultSchema, {
         ...request, agent_id: laterEdited.agent.id,
       })).toEqual({ status: 'failed', code: 'changed_later' });
-    expect(service.read(laterEdited.agent.id)).toMatchObject({ status: 'ok', agent: { version: 3, definition: { color: 'rose' } } });
+    expect(service.read(laterEdited.agent.id)).toMatchObject({ status: 'ok', agent: { version: 3, definition: { color: { background: 'rose', tone: 'soft', glyph: null } } } });
 
     const undoneCreate = await invoke(registry, contract.CONVERSATION_RUN_CUSTOM_AGENTS_UNDO_CHANNEL,
       contract.ConversationRunCustomAgentsUndoResultSchema, {

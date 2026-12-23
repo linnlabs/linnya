@@ -81,13 +81,13 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 ## 自定义 Agent
 
-`linnya agents` 让默认 Agent 在用户的对话里查看、新建和修改用户自定义 Agent；定义、版本、重名与项目范围规则归 [custom-agents domain](../../../../domains/custom-agents/README.md)，命令只解析参数、检查本次写出的值是否存在并输出。它和界面共用[同一份服务](../user-customizations/README.md)，改动会立即通知界面。名称首个可见字的默认图标和七种彩色里用得最少的默认颜色由 `@app/schemas/custom-agents` 的纯函数提供，界面以后也复用。
+`linnya agents` 让默认 Agent 在用户的对话里查看、新建和修改用户自定义 Agent；定义、版本、重名与项目范围规则归 [custom-agents domain](../../../../domains/custom-agents/README.md)，命令只解析参数、检查本次写出的值是否存在并输出。它和界面共用[同一份服务](../user-customizations/README.md)，改动会立即通知界面。名称首个可见字的默认图标和七种彩色里用得最少的默认浅色底由 `@app/schemas/custom-agents` 的纯函数提供，界面以后也复用。
 
 - `linnya agents list [--all] [--json]`：默认列本项目（含本项目标签）和不限项目的 Agent；没有项目的对话里只列不限项目的。`--all` 列全部，限定在其他项目的标出 `[other projects: …]`。每行是编号、名称和说明。
-- `linnya agents show <id> [--prompt] [--json]`：`<id>` 可写完整名字或至少 4 位编号前缀，唯一匹配才生效；多个匹配时列出候选。默认输出版本号、名称、说明、图标、颜色、技能、模型、权限、带项目名的项目范围和两个开关，提示词只显示字数；`--prompt` 只输出提示词正文，便于重定向；`--json` 输出对象。
-- `linnya agents create --name NAME --description TEXT --prompt-file FILE [选项]`：三项必填。默认图标取名称的第一个字（按用户看到的一个字，表情算一个）；默认颜色从七种彩色里挑现有 Agent 用得最少的，并列取合同靠前的，不自动用 `gray`；默认技能 `all`、模型 `follow`、权限 `follow`、`--callable on`、`--can-delegate off`；有项目的对话默认项目是本项目，否则不限项目。
+- `linnya agents show <id> [--prompt] [--json]`：`<id>` 可写完整名字或至少 4 位编号前缀，唯一匹配才生效；多个匹配时列出候选。默认输出版本号、名称、说明、图标、颜色（如 `color: teal-solid`，下一行 `icon color: follow`）、技能、模型、权限、带项目名的项目范围和两个开关，提示词只显示字数；`--prompt` 只输出提示词正文，便于重定向；`--json` 输出对象。
+- `linnya agents create --name NAME --description TEXT --prompt-file FILE [选项]`：三项必填。默认图标取名称的第一个字（按用户看到的一个字，表情算一个）；默认背景颜色自动挑一个用得少的浅色底（七种彩色里现有 Agent 用得最少的，并列取合同靠前的，不自动用 `gray`），图标颜色默认 `follow`；默认技能 `all`、模型 `follow`、权限 `follow`、`--callable on`、`--can-delegate off`；有项目的对话默认项目是本项目，否则不限项目。
 - `linnya agents update <id> [--version N] [--name ...] [--description ...] [--prompt-file ...] [选项]`：只改给出的项，其余保持不变。带 `--prompt-file` 是整份替换，必须同时给 `--version`；其他修改不给版本时用当前版本。版本不符报 `version_conflict` 并写出当前版本；没有任何变化时说明没有变化并退出 0。成功后输出一行 JSON：`id`、`name`、`version` 与 `created`（新建）或 `changed`（改动的字段名）。
-- 选项：`--icon builtin:<编号>|text:<一两个字>`、`--color gray|teal|blue|violet|rose|orange|amber|olive`、`--skills all|none|名称,名称`、`--model follow|<模型编号>`、`--permission follow|standard|read_only`、`--projects this|all|<项目编号>,<项目编号>`、`--callable on|off`、`--can-delegate on|off`。
+- 选项：`--icon builtin:<编号>|text:<一两个字>`、`--color`（背景颜色：gray、teal、blue、violet、rose、orange、amber、olive；加 `-solid` 是深色底，如 `teal-solid`；默认自动挑一个用得少的浅色底）、`--icon-color`（图标颜色：同上八种，或 `follow` 跟随背景；默认 `follow`）、`--skills all|none|名称,名称`、`--model follow|<模型编号>`、`--permission follow|standard|read_only`、`--projects this|all|<项目编号>,<项目编号>`、`--callable on|off`、`--can-delegate on|off`。
 - `--prompt-file` 是当前对话工作目录里的文件，复用对话文件的位置检查（不越界、不是符号链接、普通文件）；严格按 UTF-8 解码并去掉开头 BOM。空文件、超过 40000 字、非法 UTF-8 或读不到都给清楚的错误。
 - 本次命令明确写出的值必须存在：内置图标编号、技能名、可用的 chat 模型编号和项目编号。技能与模型报错列出可用的；模型校验沿用定时任务/发送的可用性规则。未修改的旧值不重新检查（例如旧技能已卸载时仍可改名）。Agent 的权限只会把对话权限往下收，不会放宽，所以不比较新 Agent 的权限和对话权限。
 - 权限：`list` / `show` 只读内部数据（`internalDataAccess: required`，`conversationFiles: none`）；`create` / `update` 写内部数据（`internalDataAccess: write`），带 `--prompt-file` 时另需读对话文件（`conversationFiles: read`），只读档沿用现有写入批准。写操作只接受用户对话里默认 Agent 自己执行的根运行（记为 `{ kind: 'agent', agentId: null, conversationId, runId: 根运行编号 }`），或外部 Agent 经 `linnya tools call core_cli` 的入口（记为 `{ kind: 'external', name }`，名称取运行记录里已记下的发件人，没有为 `null`）。执行者只从 Host 冻结的运行记录取，不信命令参数；定时运行、被找来帮忙的子运行、选中自定义 Agent 或其他内置 Agent 的运行一律拒绝，退出码 77，各给一句英文原因。

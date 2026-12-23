@@ -1,14 +1,18 @@
 import { parseArgs } from 'node:util';
 import {
-  CustomAgentColorSchema,
   CustomAgentIconSchema,
   CustomAgentSkillsSchema,
-  type CustomAgentColor,
+  type CustomAgentHue,
   type CustomAgentIcon,
   type CustomAgentModel,
   type CustomAgentPermissionCap,
   type CustomAgentSkills,
 } from '@app/schemas/custom-agents';
+import {
+  parseAgentBackgroundColor,
+  parseAgentIconColor,
+  type AgentColorBackground,
+} from './agentColors';
 
 export const AGENTS_USAGE = [
   'linnya agents list [--all] [--json]',
@@ -17,7 +21,8 @@ export const AGENTS_USAGE = [
   'linnya agents update <id> [--version N] [--name NAME] [--description TEXT] [--prompt-file FILE] [options]',
   'Options:',
   '  --icon builtin:<id>|text:<one or two characters>',
-  '  --color gray|teal|blue|violet|rose|orange|amber|olive',
+  '  --color gray|teal|blue|violet|rose|orange|amber|olive (add -solid for a dark background)',
+  '  --icon-color gray|teal|blue|violet|rose|orange|amber|olive|follow',
   '  --skills all|none|name,name',
   '  --model follow|<model id>',
   '  --permission follow|standard|read_only',
@@ -34,7 +39,8 @@ export type AgentsProjectsOption =
 
 export interface AgentsCommonFields {
   readonly icon?: CustomAgentIcon;
-  readonly color?: CustomAgentColor;
+  readonly color?: AgentColorBackground;
+  readonly iconColor?: CustomAgentHue | null;
   readonly skills?: CustomAgentSkills;
   readonly model?: CustomAgentModel;
   readonly permissionCap?: CustomAgentPermissionCap;
@@ -65,6 +71,7 @@ export type AgentsCommand =
 interface StringOptionValues {
   readonly icon?: string | undefined;
   readonly color?: string | undefined;
+  readonly 'icon-color'?: string | undefined;
   readonly skills?: string | undefined;
   readonly model?: string | undefined;
   readonly permission?: string | undefined;
@@ -77,6 +84,7 @@ interface SharedOptionDefs {
   readonly help: { readonly type: 'boolean'; readonly default: false };
   readonly icon: { readonly type: 'string' };
   readonly color: { readonly type: 'string' };
+  readonly 'icon-color': { readonly type: 'string' };
   readonly skills: { readonly type: 'string' };
   readonly model: { readonly type: 'string' };
   readonly permission: { readonly type: 'string' };
@@ -89,6 +97,7 @@ const SHARED_OPTIONS: SharedOptionDefs = {
   help: { type: 'boolean', default: false },
   icon: { type: 'string' },
   color: { type: 'string' },
+  'icon-color': { type: 'string' },
   skills: { type: 'string' },
   model: { type: 'string' },
   permission: { type: 'string' },
@@ -116,14 +125,6 @@ function parseIcon(raw: string): CustomAgentIcon {
     return parsed.data;
   }
   throw new Error('--icon must be builtin:<id> or text:<one or two characters>');
-}
-
-function parseColor(raw: string): CustomAgentColor {
-  const parsed = CustomAgentColorSchema.safeParse(raw.trim());
-  if (!parsed.success) {
-    throw new Error(`--color must be one of ${CustomAgentColorSchema.options.join(', ')}`);
-  }
-  return parsed.data;
 }
 
 function parseSkills(raw: string): CustomAgentSkills {
@@ -187,7 +188,8 @@ function parseVersion(raw: string): number {
 function commonFields(values: StringOptionValues): AgentsCommonFields {
   return {
     ...(values.icon === undefined ? {} : { icon: parseIcon(values.icon) }),
-    ...(values.color === undefined ? {} : { color: parseColor(values.color) }),
+    ...(values.color === undefined ? {} : { color: parseAgentBackgroundColor(values.color) }),
+    ...(values['icon-color'] === undefined ? {} : { iconColor: parseAgentIconColor(values['icon-color']) }),
     ...(values.skills === undefined ? {} : { skills: parseSkills(values.skills) }),
     ...(values.model === undefined ? {} : { model: parseModel(values.model) }),
     ...(values.permission === undefined ? {} : { permissionCap: parsePermission(values.permission) }),

@@ -47,14 +47,14 @@ describe('linnya icons list', () => {
       expect(text.stdout).toContain('work');
       expect(text.stdout).toContain('briefcase');
       expect(text.stdout).toContain('公文包');
-      expect(text.stdout).toContain('lightbulb');
-      expect(text.stdout).toContain('灯泡');
+      expect(text.stdout).toContain('person-chef');
+      expect(text.stdout).toContain('厨师');
 
       const json = await run(cli, ['list', '--json']);
       expect(json.exitCode).toBe(0);
       const groups = JSON.parse(json.stdout) as Array<{ id: string; title: string; icons: Array<{ id: string; title: string }> }>;
-      expect(groups.find(group => group.id === 'work')?.icons).toContainEqual({ id: 'briefcase', title: '公文包' });
-      expect(groups.find(group => group.id === 'study')?.icons).toContainEqual({ id: 'lightbulb', title: '灯泡' });
+      expect(groups.find(group => group.id === 'work')?.icons).toContainEqual({ id: 'briefcase', title: '公文包', titleEn: 'Briefcase' });
+      expect(groups.find(group => group.id === 'people')?.icons).toContainEqual({ id: 'person-chef', title: '厨师', titleEn: 'Chef' });
     } finally {
       db.close();
     }

@@ -103,13 +103,13 @@ describe('自定义 Agent 项目标签与过滤', () => {
 describe('自定义 Agent 删除窗口与清理', () => {
   it('30 天内可恢复；超过 30 天恢复返回过期；清理后保留身份并清掉提示词与历史', () => {
     const { service, db, setTime } = setup();
-    const icon: CustomAgentIcon = { kind: 'builtin', id: 'search' };
+    const icon: CustomAgentIcon = { kind: 'builtin', id: 'briefcase' };
     const created = ok(service.create({
       definition: definition({
         name: 'Ghost',
         systemPrompt: 'SECRET-SYSTEM-PROMPT',
         icon,
-        color: 'violet',
+        color: { background: 'violet', tone: 'soft', glyph: null },
         projectIds: ['p1'],
       }),
       changedBy: user,
@@ -137,10 +137,10 @@ describe('自定义 Agent 删除窗口与清理', () => {
     const purged = service.read(created.id);
     expect(purged).toEqual({
       status: 'purged',
-      agent: { id: created.id, name: 'Ghost', icon, color: 'violet', deletedAt: boundary },
+      agent: { id: created.id, name: 'Ghost', icon, color: { background: 'violet', tone: 'soft', glyph: null }, deletedAt: boundary },
     });
     expect(service.readVersion(created.id, 1)).toEqual({ status: 'purged', agent: {
-      id: created.id, name: 'Ghost', icon, color: 'violet', deletedAt: boundary,
+      id: created.id, name: 'Ghost', icon, color: { background: 'violet', tone: 'soft', glyph: null }, deletedAt: boundary,
     } });
     expect(service.update({
       id: created.id,

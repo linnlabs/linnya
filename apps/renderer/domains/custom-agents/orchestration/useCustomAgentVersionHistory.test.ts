@@ -24,7 +24,7 @@ const baseDefinition: CustomAgentDefinition = {
   description: '逐段检查文稿',
   systemPrompt: '你是编辑。',
   icon: { kind: 'text', text: '审' },
-  color: 'rose',
+  color: { background: 'rose', tone: 'soft', glyph: null },
   skills: { mode: 'all' },
   model: { kind: 'inherit' },
   permissionCap: 'inherit',

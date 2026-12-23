@@ -6,6 +6,7 @@ import type {
   CustomAgentSkills,
 } from '@app/schemas/custom-agents';
 import type { CustomAgentFailure } from 'src/domains/custom-agents';
+import { formatAgentBackgroundColor, formatAgentIconColor } from './agentColors';
 
 export interface AgentListEntry {
   readonly agent: CustomAgent;
@@ -75,7 +76,8 @@ export function formatAgentShow(
     `name: ${definition.name}`,
     `description: ${definition.description}`,
     `icon: ${formatAgentIcon(definition.icon)}`,
-    `color: ${definition.color}`,
+    `color: ${formatAgentBackgroundColor(definition.color)}`,
+    `icon color: ${formatAgentIconColor(definition.color.glyph)}`,
     `skills: ${formatAgentSkills(definition.skills)}`,
     `model: ${formatAgentModel(definition.model)}`,
     `permission: ${formatAgentPermission(definition.permissionCap)}`,

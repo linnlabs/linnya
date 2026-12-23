@@ -34,7 +34,7 @@ function makeAgent(
     name,
     description,
     icon: { kind: 'text', text: name[0] ?? 'A' },
-    color: 'rose',
+    color: { background: 'rose', tone: 'soft', glyph: null },
     projectIds,
     model: { kind: 'inherit' },
     permissionCap: 'inherit',

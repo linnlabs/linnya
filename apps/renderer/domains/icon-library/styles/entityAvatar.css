@@ -11,46 +11,6 @@
   vertical-align: middle;
 }
 
-.entity-avatar--teal {
-  background-color: var(--entity-avatar-teal-bg);
-  color: var(--entity-avatar-teal-fg);
-}
-
-.entity-avatar--blue {
-  background-color: var(--entity-avatar-blue-bg);
-  color: var(--entity-avatar-blue-fg);
-}
-
-.entity-avatar--violet {
-  background-color: var(--entity-avatar-violet-bg);
-  color: var(--entity-avatar-violet-fg);
-}
-
-.entity-avatar--rose {
-  background-color: var(--entity-avatar-rose-bg);
-  color: var(--entity-avatar-rose-fg);
-}
-
-.entity-avatar--orange {
-  background-color: var(--entity-avatar-orange-bg);
-  color: var(--entity-avatar-orange-fg);
-}
-
-.entity-avatar--amber {
-  background-color: var(--entity-avatar-amber-bg);
-  color: var(--entity-avatar-amber-fg);
-}
-
-.entity-avatar--olive {
-  background-color: var(--entity-avatar-olive-bg);
-  color: var(--entity-avatar-olive-fg);
-}
-
-.entity-avatar--gray {
-  background-color: var(--entity-avatar-gray-bg);
-  color: var(--entity-avatar-gray-fg);
-}
-
 .entity-avatar__glyph {
   display: block;
   width: var(--entity-avatar-glyph-size);

@@ -53,13 +53,14 @@ linnya agents list
 linnya agents list --all
 linnya icons list
 linnya agents create --name 审稿 --description 检查文稿的论证和用词，按严重程度列出问题，不改原文。 --prompt-file review.md
-linnya agents create --name 起标题 --description 给一段内容起三个标题。 --prompt-file title.md --icon builtin:lightbulb --color amber --projects all
+linnya agents create --name 起标题 --description 给一段内容起三个标题。 --prompt-file title.md --icon builtin:person-short --color amber --projects all
 ```
 
 | 选项 | 取值 | 不写时 |
 |---|---|---|
 | `--icon` | `builtin:<编号>`、`text:<一两个字>` | 名称的第一个字 |
-| `--color` | gray、teal、blue、violet、rose、orange、amber、olive | 自动挑一个用得少的 |
+| `--color` | 背景颜色：gray、teal、blue、violet、rose、orange、amber、olive；加 `-solid` 是深色底，如 `teal-solid` | 自动挑一个用得少的浅色底 |
+| `--icon-color` | 图标颜色：同上八种，或 `follow` 跟随背景 | `follow` |
 | `--skills` | `all`、`none`，或用逗号分开的技能名（只能用这些） | `all` |
 | `--model` | `follow`（跟随对话），或模型编号 | `follow` |
 | `--permission` | `follow`、`standard`、`read_only`；只会更严，不会超过对话的权限 | `follow` |

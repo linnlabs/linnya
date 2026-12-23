@@ -13,6 +13,7 @@ import {
 import { changedCustomAgentFields, type CustomAgents } from 'src/domains/custom-agents';
 import { authorizeAgentChange } from '../../custom-agents';
 import type { UserCustomizations } from '../../user-customizations';
+import { mergeAgentColorChanges } from '../functions/agentColors';
 import { AGENTS_USAGE, parseAgentsCommand, type AgentsCommand } from '../functions/parseAgentsCommand';
 import { formatAgentFailure, formatAgentList, formatAgentShow } from '../functions/formatAgents';
 import { AgentsCommandInputError, findAgentByReference, resolveAgentChanges } from './resolveAgentsCommandInput';
@@ -90,7 +91,8 @@ async function executeWrite(input: {
   // 不比较权限高低：Agent 上的权限只会把对话的权限往下收，建或改一个 Agent 不会放宽任何东西。
   if (command.kind === 'update') {
     const target = findAgentByReference(service, command.id);
-    const definition = parseDefinition({ ...target.definition, ...await resolveChanges() });
+    const color = mergeAgentColorChanges(target.definition.color, command.fields);
+    const definition = parseDefinition({ ...target.definition, ...await resolveChanges(), color });
     const outcome = service.update({
       id: target.id, expectedVersion: command.version ?? target.version, definition, changedBy: authorization.actor,
     });
@@ -99,9 +101,13 @@ async function executeWrite(input: {
     return succeeded(`${JSON.stringify({ id, name: definition.name, version, changed: changedCustomAgentFields(target.definition, definition) })}\n`);
   }
   const changes = await resolveChanges();
+  const color = mergeAgentColorChanges(
+    defaultCustomAgentColor(service.list({ scope: 'all' }).map(agent => agent.definition.color)),
+    command.fields,
+  );
   const definition = parseDefinition({
     icon: defaultCustomAgentIcon(command.fields.name),
-    color: defaultCustomAgentColor(service.list({ scope: 'all' }).map(agent => agent.definition.color)),
+    color,
     skills: { mode: 'all' },
     model: { kind: 'inherit' },
     permissionCap: 'inherit',

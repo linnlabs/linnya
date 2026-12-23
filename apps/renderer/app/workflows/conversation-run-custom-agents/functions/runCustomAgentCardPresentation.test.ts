@@ -26,7 +26,7 @@ const DEFINITION: CustomAgentDefinition = {
   description: '给文章挑毛病',
   systemPrompt: '逐处指出问题',
   icon: { kind: 'text', text: '审' },
-  color: 'rose',
+  color: { background: 'rose', tone: 'soft', glyph: null },
   skills: { mode: 'all' },
   model: { kind: 'inherit' },
   permissionCap: 'inherit',

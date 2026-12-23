@@ -14,8 +14,8 @@ function definition(overrides: Partial<CustomAgentDefinition> = {}): CustomAgent
     name: 'Researcher',
     description: '研究一个问题',
     systemPrompt: '请认真研究并给出依据。',
-    icon: { kind: 'builtin', id: 'search' },
-    color: 'blue',
+    icon: { kind: 'builtin', id: 'briefcase' },
+    color: { background: 'blue', tone: 'soft', glyph: null },
     skills: { mode: 'all' },
     model: { kind: 'inherit' },
     permissionCap: 'inherit',
@@ -61,7 +61,13 @@ describe('custom agent contract', () => {
     })).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ model: { kind: 'fixed', modelConfigId: 'model-1' } })).success).toBe(true);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ model: { kind: 'fixed' } })).success).toBe(false);
-    expect(CustomAgentDefinitionSchema.safeParse(definition({ color: 'red' })).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse(definition({ color: { background: 'red', tone: 'soft', glyph: null } })).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse(definition({ color: { background: 'teal', tone: 'solid', glyph: 'rose' } })).success).toBe(true);
+    expect(CustomAgentDefinitionSchema.safeParse(definition({ color: { background: 'teal', tone: 'solid', glyph: null } })).success).toBe(true);
+    expect(CustomAgentDefinitionSchema.safeParse(definition({ color: { background: 'teal', tone: 'medium', glyph: null } })).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse(definition({ color: { background: 'teal', tone: 'soft', glyph: 'red' } })).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse(definition({ color: { background: 'teal', tone: 'soft', glyph: null, extra: true } })).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), color: 'blue' }).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ permissionCap: 'read_only' })).success).toBe(true);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ permissionCap: 'full' })).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ invocable: 'yes' })).success).toBe(false);
@@ -70,17 +76,22 @@ describe('custom agent contract', () => {
       projectIds: Array.from({ length: 51 }, (_, index) => `p${index}`),
     })).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), extra: true }).success).toBe(false);
-    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), color: 'blue', model: { kind: 'inherit', modelConfigId: 'x' } }).success).toBe(false);
+    expect(CustomAgentDefinitionSchema.safeParse({ ...definition(), color: { background: 'blue', tone: 'soft', glyph: null }, model: { kind: 'inherit', modelConfigId: 'x' } }).success).toBe(false);
   });
 
   it('默认图标取名称首字（表情算一个），默认颜色取七种彩色中用得最少的', () => {
     expect(defaultCustomAgentIcon('审稿')).toEqual({ kind: 'text', text: '审' });
     expect(defaultCustomAgentIcon(' 审稿')).toEqual({ kind: 'text', text: '审' });
     expect(defaultCustomAgentIcon('👨‍👩‍👧审')).toEqual({ kind: 'text', text: '👨‍👩‍👧' });
-    expect(defaultCustomAgentColor([])).toBe('teal');
-    expect(defaultCustomAgentColor(['gray', 'gray'])).toBe('teal');
-    expect(defaultCustomAgentColor(['teal', 'teal', 'blue'])).toBe('violet');
-    expect(defaultCustomAgentColor(['teal', 'blue', 'violet', 'rose', 'orange', 'amber', 'olive'])).toBe('teal');
+    const color = (background: 'gray' | 'teal' | 'blue' | 'violet' | 'rose' | 'orange' | 'amber' | 'olive', tone: 'soft' | 'solid' = 'soft', glyph: typeof background | null = null) => ({ background, tone, glyph });
+    expect(defaultCustomAgentColor([])).toEqual({ background: 'teal', tone: 'soft', glyph: null });
+    expect(defaultCustomAgentColor([color('gray'), color('gray')])).toEqual({ background: 'teal', tone: 'soft', glyph: null });
+    expect(defaultCustomAgentColor([color('teal', 'solid', 'rose'), color('teal'), color('blue')])).toEqual({
+      background: 'violet', tone: 'soft', glyph: null,
+    });
+    expect(defaultCustomAgentColor([
+      color('teal'), color('blue'), color('violet'), color('rose'), color('orange'), color('amber'), color('olive'),
+    ])).toEqual({ background: 'teal', tone: 'soft', glyph: null });
   });
 
   it('持久实体与执行者联合严格匹配类型', () => {

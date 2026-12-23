@@ -23,7 +23,7 @@ function registerAgents(projectIds: readonly (readonly string[])[]): void {
       name: `Agent ${index}`,
       description: '',
       icon: { kind: 'text', text: 'A' },
-      color: 'blue',
+      color: { background: 'blue', tone: 'soft', glyph: null },
       projectIds: ids,
       model: { kind: 'inherit' },
       permissionCap: 'inherit',

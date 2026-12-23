@@ -45,7 +45,7 @@ export function draftFromDefinition(definition: CustomAgentDefinition): CustomAg
     description: definition.description,
     systemPrompt: definition.systemPrompt,
     icon: { ...definition.icon },
-    color: definition.color,
+    color: { ...definition.color },
     skillsMode: definition.skills.mode,
     selectedSkills: definition.skills.mode === 'selected' ? [...definition.skills.names] : [],
     model: definition.model.kind === 'fixed'
@@ -82,7 +82,7 @@ export function draftToDefinition(draft: CustomAgentDraft): CustomAgentDefinitio
     description: draft.description,
     systemPrompt: draft.systemPrompt,
     icon,
-    color: draft.color,
+    color: { ...draft.color },
     skills: buildSkillsFromDraft(draft),
     model: draft.model.kind === 'fixed'
       ? { kind: 'fixed', modelConfigId: draft.model.modelConfigId }
@@ -115,6 +115,10 @@ function areModelsEqual(a: CustomAgentModel, b: CustomAgentModel): boolean {
   return true;
 }
 
+function areColorsEqual(a: CustomAgentColor, b: CustomAgentColor): boolean {
+  return a.background === b.background && a.tone === b.tone && a.glyph === b.glyph;
+}
+
 function areSkillsEqual(a: CustomAgentSkills, b: CustomAgentSkills): boolean {
   if (a.mode !== b.mode) return false;
   if (a.mode === 'selected' && b.mode === 'selected') {
@@ -136,7 +140,7 @@ export function isCustomAgentDraftDirty(
     || draft.description !== baseline.description
     || draft.systemPrompt !== baseline.systemPrompt
     || !areIconsEqual(resolveDraftPreviewIcon(draft), resolveDraftPreviewIcon(baseline))
-    || draft.color !== baseline.color
+    || !areColorsEqual(draft.color, baseline.color)
     || !areSkillsEqual(buildSkillsFromDraft(draft), buildSkillsFromDraft(baseline))
     || !areModelsEqual(draft.model, baseline.model)
     || draft.permissionCap !== baseline.permissionCap

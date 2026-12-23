@@ -34,7 +34,7 @@ function registerAgentDirectory(): void {
       name: '审稿',
       description: '检查文稿',
       icon: { kind: 'text', text: '审' },
-      color: 'blue',
+      color: { background: 'blue', tone: 'soft', glyph: null },
       projectIds: [],
       model: { kind: 'inherit' },
       permissionCap: 'inherit',

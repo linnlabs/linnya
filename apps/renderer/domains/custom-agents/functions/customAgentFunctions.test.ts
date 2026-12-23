@@ -52,8 +52,8 @@ const fullDefinition: CustomAgentDefinition = {
   name: '审稿',
   description: '给文章挑毛病，逐处提修改意见。',
   systemPrompt: '你是一位严格的编辑。',
-  icon: { kind: 'builtin', id: 'pen' },
-  color: 'rose',
+  icon: { kind: 'builtin', id: 'briefcase' },
+  color: { background: 'rose', tone: 'soft', glyph: null },
   skills: { mode: 'selected', names: ['linnya-markdown', 'uninstalled-brand-guide'] },
   model: { kind: 'fixed', modelConfigId: 'deleted-model-999' },
   permissionCap: 'read_only',
@@ -75,16 +75,19 @@ describe('customAgentDraft', () => {
     const saved = draftToDefinition(edited);
     expect(saved.model).toEqual({ kind: 'fixed', modelConfigId: 'deleted-model-999' });
     expect(saved.skills).toEqual({ mode: 'selected', names: ['linnya-markdown', 'uninstalled-brand-guide'] });
-    expect(saved.icon).toEqual({ kind: 'builtin', id: 'pen' });
+    expect(saved.icon).toEqual({ kind: 'builtin', id: 'briefcase' });
   });
 
   it('新建草稿默认随名称派生首字图标，一旦明确选过图标就不再跟着名称变', () => {
     const initial = createNewCustomAgentDraft({
-      usedColors: ['teal', 'blue'],
+      usedColors: [
+        { background: 'teal', tone: 'soft', glyph: null },
+        { background: 'blue', tone: 'soft', glyph: null },
+      ],
       defaultProjectId: 'proj-alpha',
     });
 
-    expect(initial.color).toBe('violet');
+    expect(initial.color).toEqual({ background: 'violet', tone: 'soft', glyph: null });
     expect(initial.projectIds).toEqual(['proj-alpha']);
     expect(resolveDraftPreviewIcon(initial)).toEqual({ kind: 'text', text: '' });
     expect(isCustomAgentDraftDirty(initial, initial)).toBe(false);
@@ -96,14 +99,14 @@ describe('customAgentDraft', () => {
     const ready = { ...typed, description: '核对事实', systemPrompt: '逐条查证' };
     const definition = draftToDefinition(ready);
     expect(definition.icon).toEqual({ kind: 'text', text: '查' });
-    expect(definition.color).toBe('violet');
+    expect(definition.color).toEqual({ background: 'violet', tone: 'soft', glyph: null });
     expect(definition.projectIds).toEqual(['proj-alpha']);
 
     // 新建页明确选了内置图标后，再改名称不再退回首字图标。
-    const pickedBuiltin = { ...ready, icon: { kind: 'builtin' as const, id: 'pen' } };
+    const pickedBuiltin = { ...ready, icon: { kind: 'builtin' as const, id: 'briefcase' } };
     const renamedAfterPick = { ...pickedBuiltin, name: '终审编辑' };
-    expect(resolveDraftPreviewIcon(renamedAfterPick)).toEqual({ kind: 'builtin', id: 'pen' });
-    expect(draftToDefinition(renamedAfterPick).icon).toEqual({ kind: 'builtin', id: 'pen' });
+    expect(resolveDraftPreviewIcon(renamedAfterPick)).toEqual({ kind: 'builtin', id: 'briefcase' });
+    expect(draftToDefinition(renamedAfterPick).icon).toEqual({ kind: 'builtin', id: 'briefcase' });
 
     // 清空图标（icon = null）后重新回到名称首字。
     const clearedIcon = { ...renamedAfterPick, icon: null };
@@ -116,6 +119,9 @@ describe('customAgentDraft', () => {
 
     // 仅名称前后多空格不算实质改动。
     expect(isCustomAgentDraftDirty({ ...baseline, name: '  审稿  ' }, baseline)).toBe(false);
+    // 颜色对象按内容比较：字段相同的新对象不算改动，任一字段变化才算。
+    expect(isCustomAgentDraftDirty({ ...baseline, color: { ...baseline.color } }, baseline)).toBe(false);
+    expect(isCustomAgentDraftDirty({ ...baseline, color: { ...baseline.color, glyph: 'teal' } }, baseline)).toBe(true);
 
     // 任意核心字段变化都标为有改动。
     expect(isCustomAgentDraftDirty({ ...baseline, name: '终审' }, baseline)).toBe(true);
@@ -342,7 +348,7 @@ describe('customAgentFilters', () => {
       name: id,
       description: 'desc',
       icon: { kind: 'text', text: 'A' },
-      color: 'teal',
+      color: { background: 'teal', tone: 'soft', glyph: null },
       project_ids: projectIds,
       model: { kind: 'inherit' },
       permission_cap: 'inherit',
@@ -443,7 +449,7 @@ describe('customAgentDuplicate', () => {
     const duplicated = createDuplicateCustomAgentDraft(fullDefinition, '审稿 副本');
     expect(duplicated.name).toBe('审稿 副本');
     expect(duplicated.icon).toEqual(fullDefinition.icon);
-    expect(duplicated.color).toBe(fullDefinition.color);
+    expect(duplicated.color).toEqual(fullDefinition.color);
     expect(duplicated.selectedSkills).toEqual(['linnya-markdown', 'uninstalled-brand-guide']);
     expect(duplicated.projectIds).toEqual(['proj-1', 'proj-2']);
   });

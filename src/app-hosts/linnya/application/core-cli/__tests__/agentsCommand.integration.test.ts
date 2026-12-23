@@ -34,7 +34,7 @@ function definition(overrides: Partial<CustomAgentDefinition> = {}): CustomAgent
     description: 'Fixture description',
     systemPrompt: 'Fixture prompt',
     icon: { kind: 'text', text: 'F' },
-    color: 'blue',
+    color: { background: 'blue', tone: 'soft', glyph: null },
     skills: { mode: 'all' },
     model: { kind: 'inherit' },
     permissionCap: 'inherit',
@@ -186,7 +186,7 @@ afterEach(async () => {
 
 describe('linnya agents create', () => {
   it('applies defaults, strips a UTF-8 BOM, records the default-agent run and skips later-used colors', async () => {
-    seedAgent({ overrides: { name: 'Seed', color: 'teal' } });
+    seedAgent({ overrides: { name: 'Seed', color: { background: 'teal', tone: 'soft', glyph: null } } });
     await writePrompt('review.md', `\uFEFF检查论证和用词。`);
     const result = await run([
       'create', '--name', '审稿', '--description', '检查文稿的论证和用词。', '--prompt-file', 'review.md',
@@ -204,7 +204,7 @@ describe('linnya agents create', () => {
       description: '检查文稿的论证和用词。',
       systemPrompt: '检查论证和用词。',
       icon: { kind: 'text', text: '审' },
-      color: 'blue',
+      color: { background: 'blue', tone: 'soft', glyph: null },
       skills: { mode: 'all' },
       model: { kind: 'inherit' },
       permissionCap: 'inherit',
@@ -226,7 +226,7 @@ describe('linnya agents create', () => {
     await writePrompt('c.md', 'Prompt C');
     const builtin = await run([
       'create', '--name', 'Builtin Agent', '--description', 'Uses builtin options.', '--prompt-file', 'a.md',
-      '--icon', 'builtin:lightbulb', '--color', 'amber', '--skills', 'linnya-tags,deep-research',
+      '--icon', 'builtin:briefcase', '--color', 'amber', '--skills', 'linnya-tags,deep-research',
       '--model', 'good-model', '--permission', 'read_only', '--projects', 'p1,p2',
       '--callable', 'off', '--can-delegate', 'on',
     ], { conversationId: 'conv-1', agentRunId: 'run-default', projectId: 'p1' });
@@ -234,8 +234,8 @@ describe('linnya agents create', () => {
     const builtinAgent = createRuntimeCustomAgents(db).read(String(parseJson(builtin.stdout).id));
     if (builtinAgent.status !== 'ok') throw new Error('expected readable agent');
     expect(builtinAgent.agent.definition).toMatchObject({
-      icon: { kind: 'builtin', id: 'lightbulb' },
-      color: 'amber',
+      icon: { kind: 'builtin', id: 'briefcase' },
+      color: { background: 'amber', tone: 'soft', glyph: null },
       skills: { mode: 'selected', names: ['linnya-tags', 'deep-research'] },
       model: { kind: 'fixed', modelConfigId: 'good-model' },
       permissionCap: 'read_only',
@@ -362,7 +362,7 @@ describe('linnya agents update', () => {
     await writePrompt('base.md', 'Original prompt');
     const created = await run([
       'create', '--name', 'Base Agent', '--description', 'Original description.', '--prompt-file', 'base.md',
-      '--icon', 'builtin:pen', '--color', 'amber', '--skills', 'linnya-tags', '--projects', 'p1',
+      '--icon', 'builtin:person-chef', '--color', 'amber', '--skills', 'linnya-tags', '--projects', 'p1',
     ], { conversationId: 'conv-1', agentRunId: 'run-default', projectId: 'p1' });
     if (created.exitCode !== 0) throw new Error(created.stderr);
     return String(parseJson(created.stdout).id);
@@ -383,8 +383,8 @@ describe('linnya agents update', () => {
     expect(stored.agent.definition).toMatchObject({
       description: 'Changed description.',
       systemPrompt: 'Original prompt',
-      icon: { kind: 'builtin', id: 'pen' },
-      color: 'amber',
+      icon: { kind: 'builtin', id: 'person-chef' },
+      color: { background: 'amber', tone: 'soft', glyph: null },
       skills: { mode: 'selected', names: ['linnya-tags'] },
       model: { kind: 'inherit' },
       permissionCap: 'inherit',
@@ -585,8 +585,8 @@ describe('linnya agents list and show', () => {
       name: 'Shown Agent',
       description: 'Shows fields.',
       systemPrompt: 'SECRET PROMPT BODY',
-      icon: { kind: 'builtin', id: 'lightbulb' },
-      color: 'rose',
+      icon: { kind: 'builtin', id: 'briefcase' },
+      color: { background: 'rose', tone: 'soft', glyph: null },
       skills: { mode: 'selected', names: ['linnya-tags'] },
       model: { kind: 'fixed', modelConfigId: 'model-x' },
       permissionCap: 'read_only',
@@ -601,8 +601,9 @@ describe('linnya agents list and show', () => {
     expect(shown.stdout).toContain('version: 1');
     expect(shown.stdout).toContain('Shown Agent');
     expect(shown.stdout).toContain('Shows fields.');
-    expect(shown.stdout).toContain('builtin:lightbulb');
-    expect(shown.stdout).toContain('rose');
+    expect(shown.stdout).toContain('builtin:briefcase');
+    expect(shown.stdout).toContain('color: rose');
+    expect(shown.stdout).toContain('icon color: follow');
     expect(shown.stdout).toContain('linnya-tags');
     expect(shown.stdout).toContain('model-x');
     expect(shown.stdout).toContain('read_only');

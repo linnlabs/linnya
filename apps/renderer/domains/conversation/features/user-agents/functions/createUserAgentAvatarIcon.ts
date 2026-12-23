@@ -15,7 +15,7 @@ export function createUserAgentAvatarIcon(
   const iconKey = icon.kind === 'text'
     ? `text:${icon.text}`
     : `builtin:${icon.id}`;
-  const cacheKey = `${size}:${color}:${iconKey}`;
+  const cacheKey = `${size}:${color.background}:${color.tone}:${color.glyph ?? 'follow'}:${iconKey}`;
   const cached = avatarIconCache.get(cacheKey);
   if (cached) return cached;
 
