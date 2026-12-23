@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { desktopEsbuildTargets } from './definitions/desktopEsbuildTargets.mjs';
 import { isBundleTraceEnabled, writeEsbuildBundleTrace } from './bundle-trace/functions/bundleBuildTrace.mjs';
 import { findDesktopMainBundleViolations } from './functions/desktopMainBundleBoundary.mjs';
-import { escapeWideRegExpLiterals } from './functions/escapeWideRegExpLiterals.ts';
+import { escapeNonAsciiRegExpLiterals } from './functions/escapeNonAsciiRegExpLiterals.ts';
 import { zodLocalePlugin } from './orchestration/zodLocalePlugin.ts';
 
 const [target, ...flags] = process.argv.slice(2);
@@ -34,8 +34,8 @@ const configuration = {
           return;
         }
         if (target === 'main' && !isDebugBuild) {
-          // Main 常驻整份源码。esbuild 已把文案转成 ASCII，正则里剩一个宽字符也会让 V8 改用双字节保存。
-          const code = escapeWideRegExpLiterals(readFileSync(options.outfile, 'utf8'));
+          // esbuild 的 ASCII 输出仍保留正则里的原字符。
+          const code = escapeNonAsciiRegExpLiterals(readFileSync(options.outfile, 'utf8'));
           writeFileSync(options.outfile, code);
           // 打包追踪会核对元数据与文件大小。
           result.metafile.outputs[options.outfile].bytes = Buffer.byteLength(code);
@@ -68,7 +68,7 @@ if (flags.includes('--watch')) {
   const result = await build(configuration);
   if (target === 'main') {
     // watch 模式不拦：开发时先让应用起来，正式构建、CI 和打包都走这条非 watch 路径。
-    const violations = findDesktopMainBundleViolations(result.metafile.outputs[options.outfile]);
+    const violations = findDesktopMainBundleViolations(result.metafile, options.outfile);
     if (violations.length > 0) throw new Error(`Desktop 主进程包边界失败：\n${violations.join('\n')}`);
   }
 }

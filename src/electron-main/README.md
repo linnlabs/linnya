@@ -39,7 +39,7 @@ Main 不允许加载 `app-server-backend.cjs`、打开 `workspace.sqlite`，也�
 
 上述入口和 IPC 源文件参加根项目的严格 TypeScript 检查。开发与正式包都直接运行 `dist/main/main.cjs`，不编译字节码：实测字节码不会让启动更快，还会关掉 V8 的延迟编译，多占约 8 MB 常驻内存。
 
-主进程包（`dist/main/main.cjs`）也不得把 Backend 的装配代码内联进来：`build:main` 按 esbuild metafile 检查输入模块和代码体积（规则见 [`desktopMainBundleBoundary.mjs`](../../scripts/build/functions/desktopMainBundleBoundary.mjs)），发现只属于 App Server 的模块或超过上限即构建失败。Main 与 App Server 共用的模块如果有聚合入口，只属于 App Server 的转出要放进单独入口，例如 `backend-renderer-requests/app-server.ts`。
+主进程包（`dist/main/main.cjs`）也不得把 Backend 的装配代码内联进来：`build:main` 按 esbuild metafile 检查输入模块和代码体积（规则见 [`desktopMainBundleBoundary.mjs`](../../scripts/build/functions/desktopMainBundleBoundary.mjs)），发现只属于 App Server 的模块、Schemas 包根或超过体积上限即构建失败。桌面启动通过动态导入装配应用，从 `@app/schemas` 根入口取值会初始化整套合同。运行时值只从[公开子路径](../../packages/schemas/README.md#11-导入与公开出口)导入。Main 与 App Server 共用的模块如果有聚合入口，只属于 App Server 的转出要放进单独入口，例如 `backend-renderer-requests/app-server.ts`。
 
 需要核对归属的图片也遵守此边界：协议在 App Server ready 后注册，只把地址解码后转给当前实例认证的固定 HTTP 端点，归属和内容校验留在 Backend。不能在协议里调用数据库单例，也不能把这类地址当路径解析。`media://load/asset-image/` 是文档受管图片，见 [Markdown 图片资产编排](../app-hosts/linnya/application/markdown-image-assets/README.md)；`media://load/conversation-image/` 是回答里的对话图片，地址只含对话编号和 `conversation:` locator，见 [File Link Use Case](../app-hosts/linnya/application/file-link/README.md#对话图片)。
 
@@ -61,6 +61,8 @@ Main 不允许加载 `app-server-backend.cjs`、打开 `workspace.sqlite`，也�
 | 发行身份 | [`distribution`](./distribution/README.md) | 未打包固定为 `source`；未通过发行清单验签的包固定为 `community` |
 | 更新与安装交接 | `update-manager.js`、`update/` | 只有 `official` 可连接发行服务；安装必须复用统一 App shutdown owner |
 | Renderer 权限与窗口安全 | `security/`、`window-security-boundary.test.ts` | 默认拒绝未声明权限，不放宽任意导航或窗口创建 |
+
+网页渲染首次请求时才加载 Worker 和域名后缀表，加载完成再排队。取得槽位后同步创建 Worker，以便退出时统一回收。音频读写只在需要查询 MIME 表时加载 `mime-types`。
 
 跨进程 DTO 与 schema 统一归 [`packages/schemas`](../../packages/schemas/README.md)，不能在 Main 和 Renderer 各自复制 shape。
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { WebRenderFailureKindSchema } from '@app/schemas';
+import { WebRenderFailureKindSchema } from '@app/schemas/tools/web-common';
 import { WEB_ACCESS_CHALLENGE_HEADER_NAMES, type WebAccessChallengeHeaderName } from '../../../../tools/web/shared/webAccessChallenge';
 import { BROWSER_CAPTURE_WARNING_VALUES } from '../../../../tools/web/webread/render-capture/definitions/renderCaptureContract';
 import {

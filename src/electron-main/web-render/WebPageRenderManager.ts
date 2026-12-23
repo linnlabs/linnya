@@ -7,7 +7,6 @@ import {
 import type { WebPageRenderRuntime } from './definitions/webPageRenderRuntime';
 import { electronWebPageRenderRuntime } from './electronWebPageRenderRuntime';
 import { createSlotRenderSession, type SlotRenderSession } from './functions/createSlotRenderSession';
-import { WebPageRenderWorker } from './WebPageRenderWorker';
 
 const DEFAULT_MAX_CONCURRENCY = 1;
 const DEFAULT_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
@@ -54,9 +53,7 @@ export class WebPageRenderManager implements WebPageRenderer {
   private readonly maxConcurrency: number;
   private readonly idleTimeoutMs: number;
   private readonly runtime: WebPageRenderRuntime;
-  private readonly createWorkerFactory:
-    | ((context: WebPageRenderManagerWorkerContext) => WebPageRenderWorkerLike)
-    | undefined;
+  private createWorker?: (slot: WorkerSlot) => WebPageRenderWorkerLike;
   private readonly slots: WorkerSlot[];
   private readonly waiters: PendingAcquire[] = [];
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -66,7 +63,8 @@ export class WebPageRenderManager implements WebPageRenderer {
     this.maxConcurrency = Math.min(2, Math.max(1, options.maxConcurrency ?? DEFAULT_MAX_CONCURRENCY));
     this.idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
     this.runtime = options.runtime ?? electronWebPageRenderRuntime;
-    this.createWorkerFactory = options.createWorker;
+    const { createWorker } = options;
+    if (createWorker) this.createWorker = ({ slotIndex, partition }) => createWorker({ slotIndex, partition });
     const partitionPrefix = options.partitionPrefix ?? DEFAULT_PARTITION_PREFIX;
     this.slots = Array.from({ length: this.maxConcurrency }, (_, slotIndex) => ({
       slotIndex,
@@ -87,11 +85,23 @@ export class WebPageRenderManager implements WebPageRenderer {
   }
 
   async render(params: WebPageRenderParams): Promise<WebPageRenderResult> {
+    // 加载放在排队前，拿到槽位并确认未退出后必须同步建好 worker，避免 dispose 漏掉它。
+    if (!this.createWorker) {
+      const { WebPageRenderWorker } = await import('./WebPageRenderWorker');
+      this.createWorker = slot => {
+        slot.slotSession ??= createSlotRenderSession(this.runtime, slot.partition);
+        return new WebPageRenderWorker({
+          runtime: this.runtime,
+          partition: slot.partition,
+          session: slot.slotSession.borrow(),
+        });
+      };
+    }
     const slot = await this.acquire(params.signal);
     try {
       if (this.disposed) throw new WebPageRenderError('unavailable', '本地网页渲染 manager 已退出。');
       // 获取槽位后才创建 worker，创建失败也通过 finally 归还槽位并唤醒队首。
-      slot.worker ??= this.spawnWorker(slot);
+      slot.worker ??= this.createWorker(slot);
       return await slot.worker.render(params);
     } finally {
       this.release(slot);
@@ -122,23 +132,6 @@ export class WebPageRenderManager implements WebPageRenderer {
       slot.slotSession = null;
     }
     if (WebPageRenderManager.singleton === this) WebPageRenderManager.singleton = null;
-  }
-
-  private spawnWorker(slot: WorkerSlot): WebPageRenderWorkerLike {
-    if (this.createWorkerFactory) {
-      return this.createWorkerFactory({
-        slotIndex: slot.slotIndex,
-        partition: slot.partition,
-      });
-    }
-    if (!slot.slotSession) {
-      slot.slotSession = createSlotRenderSession(this.runtime, slot.partition);
-    }
-    return new WebPageRenderWorker({
-      runtime: this.runtime,
-      partition: slot.partition,
-      session: slot.slotSession.borrow(),
-    });
   }
 
   private acquire(signal?: AbortSignal): Promise<WorkerSlot> {

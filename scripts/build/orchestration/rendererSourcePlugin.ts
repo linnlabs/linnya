@@ -1,6 +1,6 @@
 import { transformWithEsbuild, type Plugin } from 'vite';
 
-import { escapeWideRegExpLiterals } from '../functions/escapeWideRegExpLiterals';
+import { escapeNonAsciiRegExpLiterals } from '../functions/escapeNonAsciiRegExpLiterals';
 
 /**
  * 界面脚本只要含一个宽字符，V8 就用双字节常驻整份源码，界面文案会让大脚本的内存翻倍。
@@ -25,7 +25,7 @@ export function rendererSourcePlugin(): Plugin {
           minifyWhitespace: true,
           sourcemap: false,
         });
-        return { code: escapeWideRegExpLiterals(printed.code), map: null };
+        return { code: escapeNonAsciiRegExpLiterals(printed.code), map: null };
       },
     },
   };

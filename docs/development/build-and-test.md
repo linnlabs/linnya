@@ -207,7 +207,9 @@ App Server 单次构建只拆分业务后端。esbuild 先按 ESM 拆分，再[�
 
 [启动边界门禁](../../scripts/guards/app-server-backend-boundary-guard.mjs)在子进程中加载后端入口。它按实际加载的文件核对构建时记录的 SDK 来源。工厂清单中的包名不能证明 SDK 已加载。同步能力查询的范围见 [App Server 运行时](../../src/app-hosts/linnya/app-server-runtime/README.md)。
 
-少数宽字符会让 V8 用双字节保存整份源码。单次构建对 App Server 业务入口和每个分块使用[后端源码转义](../../scripts/build/orchestration/backendSourcePlugin.ts)。它们已压缩空白，只转义正则。Base、Canvas 和 Slides 仍只处理各自的后端入口。在默认 ASCII 输出上保留行结构，额外转义普通前导注释里的宽字符、去掉前导 JSDoc 的说明文字。保留许可注释、模块路径和换行，便于用错误堆栈定位。正则转义使用全局构造器，入口及其依赖需保持 globalThis 可见且 RegExp 未被替换。监听构建、带源码映射的构建和同批生成的 CLI、Worker、Preload 不使用这一步。
+桌面主进程通过 `import()` 加载，单个非 ASCII 字符也会让 V8 用双字节保存整份源码。单次构建时，主进程与界面共用[正则字面量转义](../../scripts/build/functions/escapeNonAsciiRegExpLiterals.ts)，转义全部非 ASCII 字符，保留字面量的匹配语义。监听或带源码映射时跳过。
+
+App Server 业务入口和分块由 `require` 加载，Latin-1 仍可单字节保存，只需转义超过 U+00FF 的字符。单次构建对 App Server 业务入口和每个分块使用[后端源码转义](../../scripts/build/orchestration/backendSourcePlugin.ts)。它们已压缩空白，只转义正则。Base、Canvas 和 Slides 仍只处理各自的后端入口。在默认 ASCII 输出上保留行结构，额外转义普通前导注释里的宽字符、去掉前导 JSDoc 的说明文字。保留许可注释、模块路径和换行，便于用错误堆栈定位。正则转义使用全局构造器，入口及其依赖需保持 globalThis 可见且 RegExp 未被替换。监听构建、带源码映射的构建和同批生成的 CLI、Worker、Preload 不使用这一步。
 
 主界面、插件界面和 Canvas、Slides 的隐藏渲染页使用[界面脚本转义](../../scripts/build/orchestration/rendererSourcePlugin.ts)，原因相同：界面文案会让 V8 用双字节保存整个脚本。它在分块定稿后输出 ASCII，正则就地转义并保留字面量，因为界面会逐字反复执行正则。带标签模板的原文不能改写，不要把大段中文放进这类模板。新增界面构建入口时要加上这一步。监听构建和带源码映射的构建不使用。
 

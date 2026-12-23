@@ -51,11 +51,12 @@ describe('界面脚本重印', () => {
       const steps = [0, 1].map(() => { const step = /项/g; step.test('一项两项'); return step.lastIndex; });
       export default [
         labels, ${'`共 ${total} 项，“已完成”`'}, year.groups.年, nested[0], steps,
+        /^[À-ÿ]+$/u.test('Éñ'), /^\é\\ß$/.test('é\\ß'), /µ/i.test('µ'),
         /^[😀🎉]{2}$/u.test('😀🎉'), /^[😀]$/.test('😀'), /^\中\\文$/.test('中\\文'), 12 / Number(/中/.test('中')),
       ];
     `, kind);
     expect(actual).toEqual(expected);
-    expect(code).not.toMatch(/[\u0100-\uFFFF]/);
+    expect(code.replace('© Example authors', '')).not.toMatch(/[\u0080-\uFFFF]/);
     expect(code).toContain('© Example authors');
   });
 
