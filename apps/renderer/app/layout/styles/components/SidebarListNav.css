@@ -1,0 +1,41 @@
+/*
+ * 侧边栏列表态顶部导航入口的拖动排序、菜单开启驻留态及自定义面板外壳样式。
+ * 只修饰本模块自己的业务类，不触碰 @linnya/renderer-ui 的内部类。
+ */
+.sidebar-nav-entry {
+  position: relative;
+}
+
+.sidebar-nav-entry.is-menu-open {
+  background-color: var(--color-bg-hover);
+}
+
+.sidebar-nav-entry.is-dragging {
+  opacity: 0.45;
+}
+
+.sidebar-nav-entry.is-drop-before::before,
+.sidebar-nav-entry.is-drop-after::before {
+  content: '';
+  position: absolute;
+  left: var(--space-2);
+  right: var(--space-2);
+  height: 2px;
+  border-radius: var(--radius-xs);
+  background-color: var(--color-accent);
+  pointer-events: none;
+}
+
+/* 入口之间有 --space-1（4px）间隙，2px 提示线居中落在间隙中间。 */
+.sidebar-nav-entry.is-drop-before::before {
+  top: calc((var(--space-1) + 2px) / -2);
+}
+
+.sidebar-nav-entry.is-drop-after::before {
+  bottom: calc((var(--space-1) + 2px) / -2);
+}
+
+.sidebar-customize-panel {
+  background-color: var(--color-bg-elevated);
+  max-height: calc(100vh - var(--space-4));
+}

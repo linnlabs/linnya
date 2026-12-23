@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createApp, h, nextTick, reactive } from 'vue';
+import { createPinia, setActivePinia } from 'pinia';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/app/layout/composables/useLayoutLocalization', () => ({ useLayoutLocalization: () => ({ layoutMessage: (key: string) => key }) }));
@@ -19,7 +20,10 @@ describe('WorkspaceSidebarSurface', () => {
     const opened = vi.fn();
     const root = document.createElement('div');
     document.body.append(root);
+    const pinia = createPinia();
+    setActivePinia(pinia);
     const app = createApp({ render: () => h(SidebarListNav, { ...props, onPluginStoreClick: opened }) });
+    app.use(pinia);
     try {
       app.mount(root);
       const labels = [...root.querySelectorAll('.nav-label')].map(label => label.textContent);
