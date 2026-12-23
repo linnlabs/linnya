@@ -45,13 +45,15 @@ export function useFileTreeWindow(options: {
 
   // 行是绝对定位的，树变动时浏览器不会替我们对齐，也要到下一帧才通知滚动位置变了。
   // 在绘制前自己对齐，再立刻按新位置补齐要挂载的行，否则会跳一下或少画几行。
+  // 以更新前的真实位置为准：虚拟列表记的可能还差一帧，更新后再读又可能已经被变短的内容截断。
+  let scrollTopBeforeUpdate = 0;
+  watch(rows, () => { scrollTopBeforeUpdate = options.scrollElement.value?.scrollTop ?? 0; }, { flush: 'pre' });
   watch(rows, (next, previous) => {
     const element = options.scrollElement.value;
-    if (!element) return;
-    const before = virtualizer.value.scrollOffset ?? 0;
-    const target = scrollTopKeepingRowsInPlace(previous, next, before);
-    if (target !== before) element.scrollTop = target;
-    if (element.scrollTop !== before) element.dispatchEvent(new Event('scroll'));
+    // 藏着的面板滚动位置总是读成 0，不能拿来用；切回来时浏览器会恢复，内容变短了也会自己通知。
+    if (!element || element.clientHeight === 0) return;
+    element.scrollTop = scrollTopKeepingRowsInPlace(previous, next, scrollTopBeforeUpdate, element.clientHeight);
+    if (element.scrollTop !== virtualizer.value.scrollOffset) element.dispatchEvent(new Event('scroll'));
   }, { flush: 'post' });
 
   return {

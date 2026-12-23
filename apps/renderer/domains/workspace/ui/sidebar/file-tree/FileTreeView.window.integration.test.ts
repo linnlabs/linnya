@@ -22,8 +22,9 @@ vi.mock('@/shared/ipc/workspaceGateway', () => ({
 
 import FileTreeView from './FileTreeView.vue';
 
-/** 项目里有一个含 200 份子目录的“资料”，展开后远超一屏。jsdom 不排版，按默认的 720px 视口计算。 */
+/** 项目里有一个含 200 份文档的“资料”，展开后远超一屏。 */
 const CHILD_COUNT = 200;
+const VIEWPORT_HEIGHT = 720;
 let db: Database.Database;
 let workspace: WorkspaceService;
 let app: App | undefined;
@@ -31,6 +32,7 @@ let host: HTMLDivElement;
 let materialsId: string;
 let childIds: string[];
 let rootFileId: string;
+let panel: ReturnType<typeof simulatePanel>;
 
 beforeEach(async () => {
   setActivePinia(createPinia());
@@ -69,6 +71,7 @@ beforeEach(async () => {
     currentProjectName: '项目',
   })));
   app.mount(host);
+  panel = simulatePanel(host.querySelector<HTMLElement>('.tree-scroll-container')!);
   await tree.toggleExpand(materialsId);
   await vi.waitFor(() => expect(row(childIds[0]!)).not.toBeNull());
 });
@@ -80,12 +83,46 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/**
+ * jsdom 不排版，这里补上文件树要读的高度和滚动位置。
+ * 切到“对话”时面板只是藏起来，与浏览器一致：两者都读成 0，写滚动位置无效，再显示时位置还在。
+ */
+function simulatePanel(element: HTMLElement) {
+  let scrollTop = 0;
+  const visibility = { shown: true };
+  Object.defineProperties(element, {
+    clientHeight: { get: () => (visibility.shown ? VIEWPORT_HEIGHT : 0) },
+    scrollTop: {
+      get: () => (visibility.shown ? scrollTop : 0),
+      set: (top: number) => { if (visibility.shown) scrollTop = Math.max(0, top); },
+    },
+  });
+  return visibility;
+}
+
 const row = (nodeId: string) => host.querySelector<HTMLElement>(`[data-node-id="${nodeId}"]`);
 const mountedCount = () => host.querySelectorAll('[role="treeitem"]').length;
 
 async function press(nodeId: string, key: string): Promise<void> {
   row(nodeId)!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
   await nextTick();
+  await nextTick();
+}
+
+/** 此刻落在视野里的行；没挂载的行不会算进来，所以有空白时会变少。 */
+function rowsInView(): string[] {
+  const { scrollTop } = host.querySelector<HTMLElement>('.tree-scroll-container')!;
+  return [...host.querySelectorAll<HTMLElement>('[role="treeitem"]')].flatMap(element => {
+    const top = Number.parseFloat(element.style.top) - scrollTop;
+    return top >= 0 && top < VIEWPORT_HEIGHT ? [element.dataset.nodeId ?? ''] : [];
+  });
+}
+
+/** Agent 或别的窗口改了“资料”里的内容，侧栏随后重新读取。 */
+async function changeInBackground(change: () => void): Promise<void> {
+  const tree = useWorkspaceTree();
+  change();
+  await tree.loadNodeChildren(tree.findNodeById(materialsId)!);
   await nextTick();
 }
 
@@ -97,12 +134,13 @@ async function scrollTo(top: number): Promise<void> {
 }
 
 /** 拖动途中浏览器只给类型、读不到内容；放下时才读得到。 */
-function drag(type: 'dragover' | 'drop', nodeId: string, draggedId: string): Event {
+function drag(type: 'dragstart' | 'dragover' | 'drop', nodeId: string, draggedId: string): Event {
   const event = new Event(type, { bubbles: true, cancelable: true });
   Object.defineProperty(event, 'dataTransfer', {
     value: {
       types: [WORKSPACE_TREE_DRAG_TYPES.itemId],
       dropEffect: 'none',
+      setData: vi.fn(),
       getData: (key: string) => (type === 'drop' && key === WORKSPACE_TREE_DRAG_TYPES.itemId ? draggedId : ''),
     },
   });
@@ -135,26 +173,54 @@ it('焦点所在的行滚出可视范围后还在，方向键从它继续走', a
 });
 
 it('视野上方的目录多出一个文件时，正在看的行留在原处；停在最顶端时新文件照常出现', async () => {
-  const tree = useWorkspaceTree();
   const element = host.querySelector<HTMLElement>('.tree-scroll-container')!;
   const topOf = (nodeId: string) => Number.parseFloat(row(nodeId)!.style.top) - element.scrollTop;
   const reading = childIds[60]!;
   await scrollTo(2000);
   const before = topOf(reading);
-  const addFirstChild = async (name: string) => {
-    workspace.createFolder('p', name, materialsId);
-    await tree.loadNodeChildren(tree.findNodeById(materialsId)!);
-    await nextTick();
-  };
-
-  await addFirstChild('新目录');
+  await changeInBackground(() => workspace.createFolder('p', '新目录', materialsId));
   expect(row(reading)!.getAttribute('aria-posinset')).toBe('62');
   expect(topOf(reading)).toBe(before);
 
+  // 键盘跳转会立刻改滚动位置，滚动事件下一帧才来；这中间树变了，要以真实位置为准。
+  element.scrollTop = 5000;
+  await changeInBackground(() => workspace.createFolder('p', '再一个新目录', materialsId));
+  expect(element.scrollTop).toBe(5033);
+  expect(rowsInView()).toHaveLength(22);
+
   await scrollTo(0);
-  await addFirstChild('又一个新目录');
-  expect(row(childIds[0]!)!.getAttribute('aria-posinset')).toBe('3');
+  await changeInBackground(() => workspace.createFolder('p', '又一个新目录', materialsId));
+  expect(row(childIds[0]!)!.getAttribute('aria-posinset')).toBe('4');
   expect(element.scrollTop).toBe(0);
+});
+
+it('视野最上面的目录在别处被改名、带着子项排到后面时，下面正在看的行不动', async () => {
+  const tree = useWorkspaceTree();
+  let groupIds: string[] = [];
+  await changeInBackground(() => {
+    groupIds = [1, 2, 3, 4, 5, 6].map(index => workspace.createFolder('p', `${index} 组`, materialsId));
+    workspace.createFolder('p', '子目录', groupIds[3]);
+  });
+  const renamedId = groupIds[3]!;
+  const reading = groupIds[4]!;
+  await tree.toggleExpand(renamedId);
+  await vi.waitFor(() => expect(tree.findNodeById(renamedId)?.children).toHaveLength(1));
+  await scrollTo(Number.parseFloat(row(renamedId)!.style.top) + 6);
+  const topOf = () => Number.parseFloat(row(reading)!.style.top) - host.querySelector('.tree-scroll-container')!.scrollTop;
+  const before = topOf();
+
+  await changeInBackground(() => workspace.renameNode(renamedId, '9 组'));
+  expect(row(renamedId)!.getAttribute('aria-posinset')).toBe('6');
+  expect(topOf()).toBe(before);
+});
+
+it('切到“对话”期间多出文件，切回来时正在看的位置没有空白', async () => {
+  await scrollTo(5000);
+  const full = rowsInView().length;
+  panel.shown = false;
+  await changeInBackground(() => workspace.createFolder('p', '新目录', materialsId));
+  panel.shown = true;
+  expect(rowsInView()).toHaveLength(full);
 });
 
 it('改名请求落在没挂载的行上也会进入编辑，滚走再滚回来，没提交的名字还在', async () => {
@@ -171,8 +237,20 @@ it('改名请求落在没挂载的行上也会进入编辑，滚走再滚回来�
   await scrollTo(0);
   await scrollTo(5000);
   expect(row(target)!.querySelector('input')).toBe(input);
+  // 滚远之后才回车：这一行不能先被卸载，否则焦点回不来，键盘用户得从头找起。
+  await scrollTo(0);
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   await vi.waitFor(() => expect(workspace.getNode(target)?.name).toBe('访谈纪要'));
+  await vi.waitFor(() => expect(document.activeElement).toBe(row(target)));
+});
+
+it('按住后先滚动再拖，拖起的行没拿到过焦点；拖着它滚远后它还在，浏览器才能通知拖动结束', async () => {
+  const dragged = childIds[150]!;
+  row(materialsId)!.focus();
+  await scrollTo(5000);
+  drag('dragstart', dragged, dragged);
+  await scrollTo(0);
+  expect(row(dragged)).not.toBeNull();
 });
 
 it('拖到目录里的文件上，移进它所在的目录；拖到顶层文件上，留给项目根目录处理', async () => {

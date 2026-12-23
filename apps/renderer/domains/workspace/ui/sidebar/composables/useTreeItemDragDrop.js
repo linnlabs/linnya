@@ -13,6 +13,7 @@ import { useUIStore } from '../../../../../shared/stores/ui';
 import { useWorkspaceTree } from '../../../tree';
 import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
+import { useFileTreeKeyboardItem } from './useFileTreeKeyboard';
 import { resolveWorkspaceOperationFailure } from '@/domains/workspace/functions/resolveWorkspaceOperationFailure';
 import {
   WORKSPACE_TREE_DRAG_TYPES,
@@ -23,6 +24,7 @@ export function useTreeItemDragDrop(props, isRenaming, notificationStore) {
   const uiStore = useUIStore();
   const treeStore = useWorkspaceTree();
   const { workspaceMessage } = useWorkspaceLocalization();
+  const keyboard = useFileTreeKeyboardItem();
   
   // 从父组件注入的重置函数
   const resetDragStates = inject('resetDragStates', null);
@@ -43,6 +45,8 @@ export function useTreeItemDragDrop(props, isRenaming, notificationStore) {
     }
     
     isDragging.value = true;
+    // 按住后先滚动再拖，浏览器拖起的是指针下的另一行，它没拿到过焦点。登记后拖动途中不会被卸载，才收得到 dragend。
+    keyboard.noteFocused(props.node.id);
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData(WORKSPACE_TREE_DRAG_TYPES.itemId, props.node.id);
     event.dataTransfer.setData(WORKSPACE_TREE_ITEM_TYPE_DRAG_TYPE, props.node.type);
@@ -71,8 +75,8 @@ export function useTreeItemDragDrop(props, isRenaming, notificationStore) {
   
   /**
    * 拖动悬停
-   * 接收方是 dropFolder：目录行是它自己，文件行是所在的目录。
-   * 顶层文件没有，不处理，让事件冒泡到侧栏的项目根目录。
+   * 接收方是 dropFolder：离这一行最近的真实目录，含这一行自己。
+   * 没有时不处理，让事件冒泡到侧栏的项目根目录。
    */
   const handleDragOver = (event) => {
     const folder = props.dropFolder;

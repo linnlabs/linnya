@@ -433,6 +433,8 @@ const startRename = () => {
     // 编辑框挂载即聚焦并全选名称。
     isRenaming.value = true;
     renameValue.value = props.node.name;
+    // 改完名焦点会回到本行。开始时就登记，滚走或改名后排到别处也不会先把这一行卸载。
+    keyboard.noteFocused(props.node.id);
 };
 
 // 回车与失焦都由就地编辑框发出 commit；正在确认时不重复提交。

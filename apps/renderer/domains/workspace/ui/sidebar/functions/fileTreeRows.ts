@@ -30,17 +30,24 @@ export function fileTreeHeight(rows: readonly FileTreeRow[]): number {
 
 /**
  * 树变动后该滚动到哪里，才能让眼前的行留在原处：Agent 在上方的目录里新建文件时，正在看的内容不应该往下跳。
- * 停在最顶端时不处理，新条目照常把后面的推下去。
- * 比较视野里的前两行，取移动较小的：第一行自己因改名换了位置时，不跟着它跑。
+ * 停在最顶端时不处理，新条目照常把后面的推下去。超出范围的结果由浏览器截断。
+ * 视野里的第一行可能自己因改名换了位置，展开的子项也跟着它走；所以再看视野里第一个不属于它的行，
+ * 取移动较小的，一样大时以后者为准。整个视野都是它的子项时就跟着它走。
  */
 export function scrollTopKeepingRowsInPlace(
   previous: readonly FileTreeRow[],
   next: readonly FileTreeRow[],
   scrollTop: number,
+  viewportHeight: number,
 ): number {
   if (scrollTop <= 0) return scrollTop;
+  const visible = previous.filter(row => (
+    row.top + NESTED_ROW_HEIGHT > scrollTop && row.top < scrollTop + viewportHeight
+  ));
+  const firstDepth = visible[0]?.node.depth ?? 0;
+  const references = visible.filter((row, index) => index === 0 || row.node.depth <= firstDepth).slice(0, 2);
   const nextTops = new Map(next.map(row => [row.node.id, row.top]));
-  const shifts = previous.filter(row => row.top + NESTED_ROW_HEIGHT > scrollTop).slice(0, 2).flatMap(row => {
+  const shifts = references.reverse().flatMap(row => {
     const top = nextTops.get(row.node.id);
     return top === undefined ? [] : [top - row.top];
   });
