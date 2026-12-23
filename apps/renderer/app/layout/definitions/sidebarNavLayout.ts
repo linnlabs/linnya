@@ -25,11 +25,6 @@ export interface SidebarNavLayout {
   readonly entries: readonly SidebarNavEntryState[];
 }
 
-export type SidebarNavEntryEvent =
-  | 'knowledge-base-click'
-  | 'plugin-store-click'
-  | 'scheduled-tasks-click';
-
 /** 侧边栏一条可自定义入口的渲染描述。 */
 export interface SidebarNavEntryDescriptor {
   readonly id: SidebarNavEntryId;
@@ -37,7 +32,8 @@ export interface SidebarNavEntryDescriptor {
   readonly icon: Component;
   readonly selected: boolean;
   readonly unread?: number;
-  readonly event: SidebarNavEntryEvent;
+  /** 点入口或从“更多”里选它时打开对应页面。 */
+  readonly open: () => void;
   readonly testId?: string;
   readonly ariaCurrent?: 'page';
 }

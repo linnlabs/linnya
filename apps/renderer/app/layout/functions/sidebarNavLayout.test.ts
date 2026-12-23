@@ -25,7 +25,7 @@ function makeDescriptors(options: { includeKnowledgeBase?: boolean; scheduledUnr
       label: '知识库',
       icon: DummyIcon,
       selected: selectedId === 'knowledge-base',
-      event: 'knowledge-base-click',
+      open: () => {},
     });
   }
   list.push(
@@ -34,7 +34,7 @@ function makeDescriptors(options: { includeKnowledgeBase?: boolean; scheduledUnr
       label: '插件',
       icon: DummyIcon,
       selected: selectedId === 'plugins',
-      event: 'plugin-store-click',
+      open: () => {},
     },
     {
       id: 'scheduled-tasks',
@@ -42,7 +42,7 @@ function makeDescriptors(options: { includeKnowledgeBase?: boolean; scheduledUnr
       icon: DummyIcon,
       selected: selectedId === 'scheduled-tasks',
       unread: scheduledUnread,
-      event: 'scheduled-tasks-click',
+      open: () => {},
       testId: 'sidebar-scheduled-tasks',
     },
   );

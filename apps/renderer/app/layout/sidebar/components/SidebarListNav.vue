@@ -21,7 +21,7 @@
       :data-testid="entry.testId"
       :aria-current="entry.ariaCurrent"
       draggable="true"
-      @click="emitEntryEvent(entry.event)"
+      @click="entry.open()"
       @contextmenu.prevent="openContextMenu($event, entry.id, entry.id, entryElements.get(entry.id) ?? null)"
       @dragstart="handleDragStart($event, entry.id)"
       @dragover.prevent="handleDragOver(entry.id)"
@@ -63,7 +63,6 @@
       :hidden-entries="projected.hidden"
       @hide="handleHideEntry"
       @customize="openCustomizePanel"
-      @open-entry="handleOpenHiddenEntry"
       @close="closeOverlay"
     />
 
@@ -84,7 +83,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, shallowRef, toValue, watch, type ComponentPublicInstance } from 'vue';
+import { computed, ref, shallowRef, watch, type ComponentPublicInstance } from 'vue';
 import { isRecord } from '@linnya/foundation';
 import { createPointAnchor, NavListItem, type AnchoredAnchor } from '@linnya/renderer-ui';
 import { AddIcon, AppsIcon, ClockIcon, MoreIcon } from '@linnya/renderer-ui/icons';
@@ -94,7 +93,6 @@ import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocaliz
 import { useSidebarNavLayoutStore } from '@/app/layout/store/sidebarNavLayoutStore';
 import type {
   SidebarNavEntryDescriptor,
-  SidebarNavEntryEvent,
   SidebarNavEntryId,
   SidebarNavRowKey,
 } from '@/app/layout/definitions/sidebarNavLayout';
@@ -150,14 +148,14 @@ const dropTargetId = shallowRef<SidebarNavEntryId | null>(null);
 
 const availableEntries = computed<readonly SidebarNavEntryDescriptor[]>(() => {
   const entries: SidebarNavEntryDescriptor[] = [];
-  const surface = toValue(applicationSurface);
+  const surface = applicationSurface.value;
   if (surface) {
     entries.push({
       id: 'knowledge-base',
       label: t(surface.contribution.title),
       icon: surface.contribution.iconComponent,
       selected: props.activeScene === 'knowledge-base',
-      event: 'knowledge-base-click',
+      open: () => emit('knowledge-base-click'),
     });
   }
   entries.push(
@@ -166,7 +164,7 @@ const availableEntries = computed<readonly SidebarNavEntryDescriptor[]>(() => {
       label: layoutMessage('layout.sidebar.nav.plugins'),
       icon: AppsIcon,
       selected: props.isPluginStoreActive,
-      event: 'plugin-store-click',
+      open: () => emit('plugin-store-click'),
     },
     {
       id: 'scheduled-tasks',
@@ -174,7 +172,7 @@ const availableEntries = computed<readonly SidebarNavEntryDescriptor[]>(() => {
       icon: ClockIcon,
       selected: props.isScheduledTasksActive,
       unread: props.scheduledTasksUnread,
-      event: 'scheduled-tasks-click',
+      open: () => emit('scheduled-tasks-click'),
       testId: 'sidebar-scheduled-tasks',
       ariaCurrent: props.isScheduledTasksActive ? 'page' : undefined,
     },
@@ -250,12 +248,6 @@ function entryClasses(entry: SidebarNavEntryDescriptor): Record<string, boolean>
   return classes;
 }
 
-function emitEntryEvent(event: SidebarNavEntryEvent): void {
-  if (event === 'knowledge-base-click') emit('knowledge-base-click');
-  else if (event === 'plugin-store-click') emit('plugin-store-click');
-  else emit('scheduled-tasks-click');
-}
-
 function closeOverlay(): void {
   openOverlay.value = null;
 }
@@ -290,11 +282,6 @@ function handleHideEntry(id: SidebarNavEntryId): void {
 
 function openCustomizePanel(returnFocusEl: HTMLElement | null): void {
   openOverlay.value = { kind: 'customize', returnFocusEl };
-}
-
-function handleOpenHiddenEntry(event: SidebarNavEntryEvent): void {
-  openOverlay.value = null;
-  emitEntryEvent(event);
 }
 
 function handleDragStart(event: DragEvent, id: SidebarNavEntryId): void {

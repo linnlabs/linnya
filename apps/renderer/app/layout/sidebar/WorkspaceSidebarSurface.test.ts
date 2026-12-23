@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/app/layout/composables/useLayoutLocalization', () => ({ useLayoutLocalization: () => ({ layoutMessage: (key: string) => key }) }));
 vi.mock('@/app/localization', () => ({ useLocalization: () => ({ t: (value: unknown) => String(value) }) }));
-vi.mock('@/app/plugins/composables', () => ({ useApplicationSurface: () => null }));
+vi.mock('@/app/plugins/composables', () => ({ useApplicationSurface: () => ({ value: null }) }));
 
 import SidebarListNav from './components/SidebarListNav.vue';
 

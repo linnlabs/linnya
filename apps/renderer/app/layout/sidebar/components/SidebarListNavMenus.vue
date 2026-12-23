@@ -79,7 +79,6 @@ import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocaliz
 import type {
   SidebarNavContextAction,
   SidebarNavEntryDescriptor,
-  SidebarNavEntryEvent,
   SidebarNavEntryId,
 } from '@/app/layout/definitions/sidebarNavLayout';
 
@@ -102,7 +101,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   hide: [id: SidebarNavEntryId];
   customize: [returnFocusEl: HTMLElement | null];
-  'open-entry': [event: SidebarNavEntryEvent];
   close: [];
 }>();
 
@@ -194,10 +192,8 @@ function handleMoreSelect(value: MoreMenuValue | null): void {
     emit('customize', props.moreTriggerEl);
     return;
   }
-  const entry = props.hiddenEntries.find(item => item.id === value);
-  if (entry) {
-    emit('open-entry', entry.event);
-  }
+  emit('close');
+  props.hiddenEntries.find(item => item.id === value)?.open();
 }
 
 function handleMenuClose(): void {
