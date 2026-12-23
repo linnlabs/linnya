@@ -23,7 +23,6 @@ export {
 } from './functions/customAgentDuplicate';
 export {
   buildAddableProjectOptions,
-  buildAddableSkillOptions,
   buildCustomAgentModelOptions,
   EMPTY_OPTION_VALUE,
   INHERIT_MODEL_VALUE,

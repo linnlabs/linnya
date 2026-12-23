@@ -36,62 +36,23 @@
       />
     </div>
 
-    <div class="custom-agent-editor__field custom-agent-editor__field--stack">
-      <label class="custom-agent-editor__side-label is-heading">
+    <div class="custom-agent-editor__field">
+      <label class="custom-agent-editor__side-label">
         {{ customAgentMessage('customAgents.editor.skills') }}
       </label>
-      <SegmentedTabs
-        :model-value="draft.skillsMode"
-        :tabs="skillTabs"
-        :aria-label="customAgentMessage('customAgents.editor.skills')"
-        data-testid="custom-agent-skills-mode"
-        @update:model-value="updateSkillsMode"
+      <CustomAgentSkillsSelect
+        :skills="draft.skills"
+        @change="skills => emit('patch', { skills })"
       />
-      <template v-if="draft.skillsMode === 'selected'">
-        <div v-if="draft.selectedSkills.length > 0" class="custom-agent-editor__chips">
-          <TagChip
-            v-for="skillName in draft.selectedSkills"
-            :key="skillName"
-            :label="formatSkillChipLabel(skillName)"
-            closable
-            :class-names="skillChipClassNames(skillName)"
-            @close="removeSkill(skillName)"
-          />
-        </div>
-        <CustomSelect
-          class="custom-agent-editor__add-menu"
-          semantic-role="menu"
-          variant="minimal"
-          min-width="240px"
-          hide-arrow
-          searchable
-          use-portal-to-body
-          :bordered="false"
-          :model-value="null"
-          :options="addableSkillOptions"
-          :search-placeholder="customAgentMessage('customAgents.editor.searchSkills')"
-          :trigger-aria-label="customAgentMessage('customAgents.editor.addSkill')"
-          :class-names="{ trigger: 'custom-agent-editor__add-trigger' }"
-          data-testid="custom-agent-add-skill"
-          @update:model-value="addSkill"
-        >
-          <template #selected-value>
-            <span class="custom-agent-editor__add-label">
-              <AddIcon class="custom-agent-editor__add-icon" />
-              <span>{{ customAgentMessage('customAgents.editor.addSkill') }}</span>
-            </span>
-          </template>
-        </CustomSelect>
-      </template>
-      <p
-        v-if="skillsError"
-        class="custom-agent-editor__error"
-        role="alert"
-        data-testid="custom-agent-skills-error"
-      >
-        {{ skillsError }}
-      </p>
     </div>
+    <p
+      v-if="skillsError"
+      class="custom-agent-editor__error"
+      role="alert"
+      data-testid="custom-agent-skills-error"
+    >
+      {{ skillsError }}
+    </p>
 
     <div class="custom-agent-editor__field custom-agent-editor__field--stack">
       <label class="custom-agent-editor__side-label is-heading">
@@ -176,16 +137,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
-import type { ManagedSkill } from '@app/schemas';
+import { computed } from 'vue';
 import type { CustomAgentPermissionCap } from '@app/schemas/custom-agents';
 import {
   CustomSelect,
-  SegmentedTabs,
   Switch,
   TagChip,
   type CustomSelectOption,
-  type SegmentedTabItem,
   type TagChipClassNames,
 } from '@linnya/renderer-ui';
 import { AddIcon } from '@linnya/renderer-ui/icons';
@@ -196,15 +154,14 @@ import {
   useModelPickerReadModel,
 } from '@/domains/model-configuration';
 import { useSettingsLocalization } from '@/domains/settings/public';
-import { listAvailableSkills } from '@/domains/skills';
 import type { CustomAgentDraft } from '../definitions/customAgentDraft';
 import {
   buildAddableProjectOptions,
-  buildAddableSkillOptions,
   buildCustomAgentModelOptions,
   EMPTY_OPTION_VALUE,
   INHERIT_MODEL_VALUE,
 } from '../functions/customAgentEditorOptions';
+import CustomAgentSkillsSelect from './CustomAgentSkillsSelect.vue';
 import { useCustomAgentLocalization } from './useCustomAgentLocalization';
 
 const props = defineProps<{
@@ -216,8 +173,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   patch: [patch: Partial<CustomAgentDraft>];
-  'touch-skills': [];
-  'reset-skills-touch': [];
 }>();
 
 const { customAgentMessage } = useCustomAgentLocalization();
@@ -269,66 +224,10 @@ function updatePermission(value: CustomAgentPermissionCap | null): void {
   emit('patch', { permissionCap: value });
 }
 
-// ---- 技能选择 ----
-
-const availableSkills = shallowRef<readonly ManagedSkill[]>([]);
-const skillsLoaded = ref(false);
-
-const availableSkillNames = computed(() => new Set(availableSkills.value.map(skill => skill.name)));
-
-const skillTabs = computed<readonly SegmentedTabItem[]>(() => [
-  { id: 'all', label: customAgentMessage('customAgents.editor.skillsAll') },
-  { id: 'selected', label: customAgentMessage('customAgents.editor.skillsSelected') },
-  { id: 'none', label: customAgentMessage('customAgents.editor.skillsNone') },
-]);
-
-function updateSkillsMode(mode: string): void {
-  if (mode !== 'all' && mode !== 'selected' && mode !== 'none') return;
-  if (mode !== 'selected') emit('reset-skills-touch');
-  emit('patch', { skillsMode: mode });
-}
-
-const addableSkillOptions = computed(() => buildAddableSkillOptions({
-  availableSkills: availableSkills.value,
-  selectedSkills: props.draft.selectedSkills,
-  emptyLabel: customAgentMessage('customAgents.editor.noAddableSkills'),
-}));
-
-function addSkill(name: string | null): void {
-  if (!name || name === EMPTY_OPTION_VALUE) return;
-  if (props.draft.selectedSkills.includes(name)) return;
-  emit('touch-skills');
-  emit('patch', { selectedSkills: [...props.draft.selectedSkills, name] });
-}
-
-function removeSkill(name: string): void {
-  emit('touch-skills');
-  emit('patch', { selectedSkills: props.draft.selectedSkills.filter(item => item !== name) });
-}
-
-function isSkillUninstalled(name: string): boolean {
-  return skillsLoaded.value && !availableSkillNames.value.has(name);
-}
-
-function formatSkillChipLabel(name: string): string {
-  return isSkillUninstalled(name)
-    ? customAgentMessage('customAgents.editor.skillUninstalled', { name })
-    : name;
-}
-
 const neutralChipClassNames: TagChipClassNames = Object.freeze({
   root: 'custom-agent-chip',
   closeButton: 'custom-agent-chip__close',
 });
-
-const missingChipClassNames: TagChipClassNames = Object.freeze({
-  root: 'custom-agent-chip is-missing',
-  closeButton: 'custom-agent-chip__close',
-});
-
-function skillChipClassNames(name: string): TagChipClassNames {
-  return isSkillUninstalled(name) ? missingChipClassNames : neutralChipClassNames;
-}
 
 // ---- 项目标签 ----
 
@@ -353,21 +252,4 @@ function addProject(projectId: string | null): void {
 function removeProject(projectId: string): void {
   emit('patch', { projectIds: props.draft.projectIds.filter(id => id !== projectId) });
 }
-
-let mounted = true;
-onMounted(() => {
-  void listAvailableSkills()
-    .then((skills) => {
-      if (!mounted) return;
-      availableSkills.value = skills;
-      skillsLoaded.value = true;
-    })
-    .catch((error: unknown) => {
-      console.warn('[custom-agents] 读取技能列表失败', error);
-    });
-});
-
-onBeforeUnmount(() => {
-  mounted = false;
-});
 </script>

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CUSTOM_AGENT_RESTORE_WINDOW_MS, type CustomAgentDefinition } from '@app/schemas/custom-agents';
+import {
+  CUSTOM_AGENT_MAX_SELECTED_SKILLS,
+  CUSTOM_AGENT_RESTORE_WINDOW_MS,
+  type CustomAgentDefinition,
+} from '@app/schemas/custom-agents';
 import type { CustomAgentListItem } from '@app/schemas/custom-agent-requests';
 import { CUSTOM_AGENT_MESSAGE_CATALOG, CUSTOM_AGENT_MESSAGE_FALLBACKS } from '../definitions/customAgentMessageCatalog';
 import type { CustomAgentMessageResolver } from '../definitions/customAgentMessages';
@@ -21,7 +25,6 @@ import {
 } from './customAgentDuplicate';
 import {
   buildAddableProjectOptions,
-  buildAddableSkillOptions,
   buildCustomAgentModelOptions,
   EMPTY_OPTION_VALUE,
   INHERIT_MODEL_VALUE,
@@ -37,6 +40,11 @@ import {
   DAY_MS,
   formatDeletedAgentRetention,
 } from './customAgentRetention';
+import {
+  listCustomAgentSkillChoices,
+  toggleAllCustomAgentSkills,
+  toggleCustomAgentSkill,
+} from './customAgentSkillSelection';
 
 const message: CustomAgentMessageResolver = (key, params) => {
   let template: string = CUSTOM_AGENT_MESSAGE_FALLBACKS[key];
@@ -130,15 +138,17 @@ describe('customAgentDraft', () => {
     expect(isCustomAgentDraftDirty({ ...baseline, permissionCap: 'standard' }, baseline)).toBe(true);
     expect(isCustomAgentDraftDirty({ ...baseline, model: { kind: 'inherit' } }, baseline)).toBe(true);
     expect(isCustomAgentDraftDirty({ ...baseline, projectIds: ['proj-1'] }, baseline)).toBe(true);
-    expect(isCustomAgentDraftDirty({ ...baseline, skillsMode: 'none' }, baseline)).toBe(true);
+    expect(isCustomAgentDraftDirty({ ...baseline, skills: { mode: 'none' } }, baseline)).toBe(true);
 
-    // 切到“全部”再切回“指定”且名单未变时，仍视为未改动。
-    const toggledBack = { ...baseline, skillsMode: 'all' as const };
-    expect(isCustomAgentDraftDirty(toggledBack, baseline)).toBe(true);
-    expect(isCustomAgentDraftDirty({ ...toggledBack, skillsMode: 'selected' }, baseline)).toBe(false);
+    // 取消一项技能再勾回来，名单只是换了先后，不算改动。
+    const available = ['linnya-markdown', 'deep-research'];
+    const unchecked = toggleCustomAgentSkill(baseline.skills, 'linnya-markdown', available);
+    expect(isCustomAgentDraftDirty({ ...baseline, skills: unchecked }, baseline)).toBe(true);
+    const checkedAgain = toggleCustomAgentSkill(unchecked, 'linnya-markdown', available);
+    expect(isCustomAgentDraftDirty({ ...baseline, skills: checkedAgain }, baseline)).toBe(false);
   });
 
-  it('校验必填项、名称控制字符与“指定技能”非空约束', () => {
+  it('校验必填项、名称控制字符与技能数量上限', () => {
     const empty = createNewCustomAgentDraft({ usedColors: [], defaultProjectId: null });
     const errors = validateCustomAgentDraft(empty, message);
     expect(hasCustomAgentFieldErrors(errors)).toBe(true);
@@ -146,15 +156,14 @@ describe('customAgentDraft', () => {
     expect(errors.description).toBeTruthy();
     expect(errors.systemPrompt).toBeTruthy();
 
-    const withSelectedEmpty = {
+    const withTooManySkills = {
       ...empty,
       name: '带换行\n名',
       description: '说明',
       systemPrompt: '提示词',
-      skillsMode: 'selected' as const,
-      selectedSkills: [],
+      skills: { mode: 'selected' as const, names: Array.from({ length: CUSTOM_AGENT_MAX_SELECTED_SKILLS + 1 }, (_, index) => `skill-${index}`) },
     };
-    const nextErrors = validateCustomAgentDraft(withSelectedEmpty, message);
+    const nextErrors = validateCustomAgentDraft(withTooManySkills, message);
     expect(nextErrors.name).toContain('换行');
     expect(nextErrors.skills).toBeTruthy();
     expect(nextErrors.description).toBeUndefined();
@@ -164,7 +173,7 @@ describe('customAgentDraft', () => {
   it('决定当前显示的字段错误：空白未触碰不报红，服务端错误优先显示', () => {
     const empty = createNewCustomAgentDraft({ usedColors: [], defaultProjectId: null });
     const validationErrors = validateCustomAgentDraft(empty, message);
-    const untouched = { name: false, description: false, systemPrompt: false, skills: false };
+    const untouched = { name: false, description: false, systemPrompt: false };
 
     expect(resolveVisibleCustomAgentFieldErrors({
       draft: empty,
@@ -199,6 +208,38 @@ describe('customAgentDraft', () => {
   });
 });
 
+describe('customAgentSkillSelection', () => {
+  const available = ['deep-research', 'linnya-markdown', 'word'];
+
+  it('全选取消一项后记下其余名单，逐项勾满又回到全选，全部取消就是不用技能', () => {
+    const withoutWord = toggleCustomAgentSkill({ mode: 'all' }, 'word', available);
+    expect(withoutWord).toEqual({ mode: 'selected', names: ['deep-research', 'linnya-markdown'] });
+    expect(toggleCustomAgentSkill(withoutWord, 'word', available)).toEqual({ mode: 'all' });
+
+    const onlyWord = toggleCustomAgentSkill({ mode: 'none' }, 'word', available);
+    expect(onlyWord).toEqual({ mode: 'selected', names: ['word'] });
+    expect(toggleCustomAgentSkill(onlyWord, 'word', available)).toEqual({ mode: 'none' });
+
+    expect(toggleAllCustomAgentSkills(onlyWord)).toEqual({ mode: 'all' });
+    expect(toggleAllCustomAgentSkills({ mode: 'all' })).toEqual({ mode: 'none' });
+  });
+
+  it('已选但没有安装的技能仍列出并标注，改别的项时保留；列表没读到时不误标也不误判为全选', () => {
+    const saved = { mode: 'selected' as const, names: ['uninstalled-brand-guide', 'word'] };
+    expect(listCustomAgentSkillChoices(saved, available)).toEqual([
+      { name: 'deep-research', checked: false, missing: false },
+      { name: 'linnya-markdown', checked: false, missing: false },
+      { name: 'word', checked: true, missing: false },
+      { name: 'uninstalled-brand-guide', checked: true, missing: true },
+    ]);
+    expect(toggleCustomAgentSkill(saved, 'word', available)).toEqual({ mode: 'selected', names: ['uninstalled-brand-guide'] });
+
+    expect(listCustomAgentSkillChoices(saved, null).every(choice => !choice.missing)).toBe(true);
+    const dropped = toggleCustomAgentSkill(saved, 'word', null);
+    expect(toggleCustomAgentSkill(dropped, 'word', null)).toEqual(saved);
+  });
+});
+
 describe('customAgentEditorOptions', () => {
   it('模型选项保留已不存在的固定模型并标注不可用', () => {
     const options = buildCustomAgentModelOptions({
@@ -224,19 +265,7 @@ describe('customAgentEditorOptions', () => {
     expect(unknown[1]).toEqual({ value: 'missing-id', text: '未知模型（不可用）', disabled: true });
   });
 
-  it('可添加的技能和项目选项过滤已选项，为空时返回禁用占位项', () => {
-    expect(buildAddableSkillOptions({
-      availableSkills: [{ name: 's1' }, { name: 's2' }],
-      selectedSkills: ['s1'],
-      emptyLabel: '没有可添加的技能',
-    })).toEqual([{ value: 's2', text: 's2' }]);
-
-    expect(buildAddableSkillOptions({
-      availableSkills: [{ name: 's1' }],
-      selectedSkills: ['s1'],
-      emptyLabel: '没有可添加的技能',
-    })).toEqual([{ value: EMPTY_OPTION_VALUE, text: '没有可添加的技能', disabled: true }]);
-
+  it('可添加的项目选项过滤已选项，为空时返回禁用占位项', () => {
     expect(buildAddableProjectOptions({
       projects: [{ id: 'p1', name: '项目一' }, { id: 'p2', name: '项目二' }],
       selectedProjectIds: ['p2'],
@@ -450,7 +479,7 @@ describe('customAgentDuplicate', () => {
     expect(duplicated.name).toBe('审稿 副本');
     expect(duplicated.icon).toEqual(fullDefinition.icon);
     expect(duplicated.color).toEqual(fullDefinition.color);
-    expect(duplicated.selectedSkills).toEqual(['linnya-markdown', 'uninstalled-brand-guide']);
+    expect(duplicated.skills).toEqual({ mode: 'selected', names: ['linnya-markdown', 'uninstalled-brand-guide'] });
     expect(duplicated.projectIds).toEqual(['proj-1', 'proj-2']);
   });
 });

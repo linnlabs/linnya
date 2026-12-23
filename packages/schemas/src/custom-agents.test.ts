@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CUSTOM_AGENT_MAX_SELECTED_SKILLS,
   CustomAgentChangeActorSchema,
   CustomAgentDefinitionSchema,
   CustomAgentSchema,
@@ -57,7 +58,7 @@ describe('custom agent contract', () => {
     expect(CustomAgentDefinitionSchema.safeParse(definition({ skills: { mode: 'selected', names: [] } })).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ skills: { mode: 'selected', names: ['a', 'a'] } })).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse(definition({
-      skills: { mode: 'selected', names: Array.from({ length: 51 }, (_, index) => `s${index}`) },
+      skills: { mode: 'selected', names: Array.from({ length: CUSTOM_AGENT_MAX_SELECTED_SKILLS + 1 }, (_, index) => `s${index}`) },
     })).success).toBe(false);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ model: { kind: 'fixed', modelConfigId: 'model-1' } })).success).toBe(true);
     expect(CustomAgentDefinitionSchema.safeParse(definition({ model: { kind: 'fixed' } })).success).toBe(false);

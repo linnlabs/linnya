@@ -28,8 +28,7 @@ export function createNewCustomAgentDraft(options: {
     systemPrompt: '',
     icon: null,
     color: defaultCustomAgentColor(options.usedColors),
-    skillsMode: 'all',
-    selectedSkills: [],
+    skills: { mode: 'all' },
     model: { kind: 'inherit' },
     permissionCap: 'inherit',
     invocable: true,
@@ -46,8 +45,7 @@ export function draftFromDefinition(definition: CustomAgentDefinition): CustomAg
     systemPrompt: definition.systemPrompt,
     icon: { ...definition.icon },
     color: { ...definition.color },
-    skillsMode: definition.skills.mode,
-    selectedSkills: definition.skills.mode === 'selected' ? [...definition.skills.names] : [],
+    skills: copySkills(definition.skills),
     model: definition.model.kind === 'fixed'
       ? { kind: 'fixed', modelConfigId: definition.model.modelConfigId }
       : { kind: 'inherit' },
@@ -65,10 +63,8 @@ export function resolveDraftPreviewIcon(draft: CustomAgentDraft): CustomAgentIco
   return trimmed ? defaultCustomAgentIcon(trimmed) : { kind: 'text', text: '' };
 }
 
-function buildSkillsFromDraft(draft: CustomAgentDraft): CustomAgentSkills {
-  if (draft.skillsMode === 'all') return { mode: 'all' };
-  if (draft.skillsMode === 'none') return { mode: 'none' };
-  return { mode: 'selected', names: [...draft.selectedSkills] };
+function copySkills(skills: CustomAgentSkills): CustomAgentSkills {
+  return skills.mode === 'selected' ? { mode: 'selected', names: [...skills.names] } : { mode: skills.mode };
 }
 
 /** 草稿转合同定义；调用前须通过 validateCustomAgentDraft。选过图标就用所选，没选过才用名称首字。 */
@@ -83,7 +79,7 @@ export function draftToDefinition(draft: CustomAgentDraft): CustomAgentDefinitio
     systemPrompt: draft.systemPrompt,
     icon,
     color: { ...draft.color },
-    skills: buildSkillsFromDraft(draft),
+    skills: copySkills(draft.skills),
     model: draft.model.kind === 'fixed'
       ? { kind: 'fixed', modelConfigId: draft.model.modelConfigId }
       : { kind: 'inherit' },
@@ -122,7 +118,8 @@ function areColorsEqual(a: CustomAgentColor, b: CustomAgentColor): boolean {
 function areSkillsEqual(a: CustomAgentSkills, b: CustomAgentSkills): boolean {
   if (a.mode !== b.mode) return false;
   if (a.mode === 'selected' && b.mode === 'selected') {
-    return areStringArraysEqual(a.names, b.names);
+    // 勾选没有先后：取消再勾回来，名单顺序会变，但不算改动。
+    return areStringArraysEqual([...a.names].sort(), [...b.names].sort());
   }
   return true;
 }
@@ -141,7 +138,7 @@ export function isCustomAgentDraftDirty(
     || draft.systemPrompt !== baseline.systemPrompt
     || !areIconsEqual(resolveDraftPreviewIcon(draft), resolveDraftPreviewIcon(baseline))
     || !areColorsEqual(draft.color, baseline.color)
-    || !areSkillsEqual(buildSkillsFromDraft(draft), buildSkillsFromDraft(baseline))
+    || !areSkillsEqual(draft.skills, baseline.skills)
     || !areModelsEqual(draft.model, baseline.model)
     || draft.permissionCap !== baseline.permissionCap
     || draft.invocable !== baseline.invocable
@@ -188,12 +185,8 @@ export function validateCustomAgentDraft(
     errors.systemPrompt = message('customAgents.validation.systemPromptTooLong', { max: CUSTOM_AGENT_SYSTEM_PROMPT_MAX_LENGTH });
   }
 
-  if (draft.skillsMode === 'selected') {
-    if (draft.selectedSkills.length === 0) {
-      errors.skills = message('customAgents.validation.skillsRequired');
-    } else if (draft.selectedSkills.length > CUSTOM_AGENT_MAX_SELECTED_SKILLS) {
-      errors.skills = message('customAgents.validation.skillsTooMany', { max: CUSTOM_AGENT_MAX_SELECTED_SKILLS });
-    }
+  if (draft.skills.mode === 'selected' && draft.skills.names.length > CUSTOM_AGENT_MAX_SELECTED_SKILLS) {
+    errors.skills = message('customAgents.validation.skillsTooMany', { max: CUSTOM_AGENT_MAX_SELECTED_SKILLS });
   }
 
   if (draft.projectIds.length > CUSTOM_AGENT_MAX_PROJECTS) {
@@ -217,7 +210,6 @@ export interface CustomAgentFieldTouched {
   readonly name: boolean;
   readonly description: boolean;
   readonly systemPrompt: boolean;
-  readonly skills: boolean;
 }
 
 /**
@@ -241,16 +233,13 @@ export function resolveVisibleCustomAgentFieldErrors(params: {
   const showSystemPrompt = attempted
     || touched.systemPrompt
     || (draft.systemPrompt.trim().length > 0 && Boolean(validationErrors.systemPrompt));
-  const showSkills = attempted
-    || touched.skills
-    || (draft.skillsMode === 'selected' && draft.selectedSkills.length > 0 && Boolean(validationErrors.skills));
   const showProjects = Boolean(serverErrors.projectIds) || Boolean(validationErrors.projectIds);
 
   return {
     ...(showName ? { name: serverErrors.name ?? validationErrors.name } : {}),
     ...(showDescription ? { description: validationErrors.description } : {}),
     ...(showSystemPrompt ? { systemPrompt: validationErrors.systemPrompt } : {}),
-    ...(showSkills ? { skills: validationErrors.skills } : {}),
+    ...(validationErrors.skills ? { skills: validationErrors.skills } : {}),
     ...(showProjects ? { projectIds: serverErrors.projectIds ?? validationErrors.projectIds } : {}),
   };
 }

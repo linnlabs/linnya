@@ -46,25 +46,6 @@ export function buildCustomAgentModelOptions(params: {
   ];
 }
 
-/** 生成“添加技能”菜单候选项，排除已选技能；全部已选或无可用技能时返回禁用空项。 */
-export function buildAddableSkillOptions(params: {
-  readonly availableSkills: readonly { readonly name: string }[];
-  readonly selectedSkills: readonly string[];
-  readonly emptyLabel: string;
-}): CustomSelectOption<string>[] {
-  const selected = new Set(params.selectedSkills);
-  const candidates = params.availableSkills
-    .filter(skill => !selected.has(skill.name))
-    .map<CustomSelectOption<string>>(skill => ({
-      value: skill.name,
-      text: skill.name,
-    }));
-  if (candidates.length === 0) {
-    return [{ value: EMPTY_OPTION_VALUE, text: params.emptyLabel, disabled: true }];
-  }
-  return candidates;
-}
-
 /** 生成“添加项目”菜单候选项，排除已选项目；无可添加项时返回禁用空项。 */
 export function buildAddableProjectOptions(params: {
   readonly projects: readonly CustomAgentProjectOptionSummary[];

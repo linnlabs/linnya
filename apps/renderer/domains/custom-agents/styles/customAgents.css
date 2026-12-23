@@ -379,11 +379,6 @@
   line-height: var(--line-height-footnote);
 }
 
-.custom-agent-chip.is-missing {
-  background-color: var(--color-warning-bg);
-  color: var(--color-warning-text);
-}
-
 .custom-agent-chip .custom-agent-chip__close {
   color: var(--color-text-secondary);
   opacity: 1;
@@ -421,6 +416,75 @@
 .custom-agent-editor__add-icon {
   width: 14px;
   height: 14px;
+}
+
+/* 技能勾选列表：面板表面由 CustomSelect 提供，这里只排内容。 */
+.custom-agent-skills {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  /* 沿用下拉面板按窗口剩余空间算出的限高，只让列表滚动，搜索和“全选”固定在上方 */
+  max-height: inherit;
+  padding: var(--space-1-5);
+}
+
+.custom-agent-skills__search {
+  flex: none;
+  margin-bottom: var(--space-1);
+}
+
+.custom-agent-skills .custom-agent-skills__row {
+  flex: none;
+  align-items: stretch;
+}
+
+.custom-agent-skills .custom-agent-skills__item {
+  min-height: 30px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.custom-agent-skills .custom-agent-skills__item:hover {
+  background-color: var(--color-bg-hover);
+}
+
+/* 复选框本体以行为定位参照，行有内边距后要跟着右移，点击和焦点才对得上方框。 */
+.custom-agent-skills .custom-agent-skills__item input[type='checkbox'] {
+  left: var(--space-2);
+}
+
+.custom-agent-skills__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.custom-agent-skills__name.is-missing {
+  color: var(--color-warning-text);
+}
+
+.custom-agent-skills__divider {
+  flex: none;
+  height: 1px;
+  margin: var(--space-1) var(--space-2);
+  background-color: var(--color-border-light);
+}
+
+.custom-agent-skills__list {
+  min-height: 0;
+  /* 滚动条放进面板右侧留白，各行与“全选”等宽 */
+  margin-right: calc(-1 * var(--space-1-5));
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.custom-agent-skills__empty {
+  margin: 0;
+  padding: var(--space-2);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
 }
 
 .custom-agent-editor__error {

@@ -14,8 +14,7 @@ export interface CustomAgentDraft {
   readonly systemPrompt: string;
   readonly icon: CustomAgentIcon | null;
   readonly color: CustomAgentColor;
-  readonly skillsMode: CustomAgentSkills['mode'];
-  readonly selectedSkills: readonly string[];
+  readonly skills: CustomAgentSkills;
   readonly model: CustomAgentModel;
   readonly permissionCap: CustomAgentPermissionCap;
   readonly invocable: boolean;

@@ -166,8 +166,6 @@
         :skills-error="visibleErrors.skills"
         :projects-error="visibleErrors.projectIds"
         @patch="patchDraft"
-        @touch-skills="touchField('skills')"
-        @reset-skills-touch="touched.skills = false"
       />
     </div>
   </form>
@@ -233,7 +231,6 @@ const touched = reactive({
   name: false,
   description: false,
   systemPrompt: false,
-  skills: false,
 });
 
 // 切换到另一个 Agent 或新建态时重置字段触碰状态并收起图标浮层。
@@ -243,7 +240,6 @@ watch(() => [props.isNew, props.detail?.id] as const, () => {
   touched.name = false;
   touched.description = false;
   touched.systemPrompt = false;
-  touched.skills = false;
 });
 
 function toggleIconPicker(): void {

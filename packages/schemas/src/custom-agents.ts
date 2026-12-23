@@ -4,7 +4,8 @@ export const CUSTOM_AGENT_NAME_MAX_LENGTH = 40;
 export const CUSTOM_AGENT_DESCRIPTION_MAX_LENGTH = 200;
 export const CUSTOM_AGENT_SYSTEM_PROMPT_MAX_LENGTH = 40_000;
 export const CUSTOM_AGENT_ICON_TEXT_MAX_GRAPHEMES = 2;
-export const CUSTOM_AGENT_MAX_SELECTED_SKILLS = 50;
+/** 从“全选”里取消一项会存下其余全部名字，上限要高于用户可能安装的技能数。 */
+export const CUSTOM_AGENT_MAX_SELECTED_SKILLS = 200;
 export const CUSTOM_AGENT_MAX_PROJECTS = 50;
 /** 软删除后可以恢复的窗口（天/毫秒），也是过期清理的等待期，前后端共用。 */
 export const CUSTOM_AGENT_RESTORE_WINDOW_DAYS = 30;

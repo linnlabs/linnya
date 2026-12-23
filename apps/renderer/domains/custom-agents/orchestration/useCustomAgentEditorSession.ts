@@ -110,7 +110,6 @@ export function useCustomAgentEditorSession(deps: CustomAgentEditorSessionDeps) 
     baselineDraft.value = fresh;
     draft.value = {
       ...fresh,
-      selectedSkills: [...fresh.selectedSkills],
       projectIds: [...fresh.projectIds],
     };
   }
