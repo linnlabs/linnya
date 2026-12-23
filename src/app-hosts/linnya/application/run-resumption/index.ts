@@ -10,6 +10,7 @@ export type {
   ToolResultReceiptPort,
   ToolOwnerResultCommit,
 } from './definitions/toolResultReceipts';
+export { PROCESS_RESTART_PAUSE_REASON } from './definitions/processRestartPauseReason';
 export {
   isTerminalRun,
   selectRunTree,
