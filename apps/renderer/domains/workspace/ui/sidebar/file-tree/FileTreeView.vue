@@ -101,7 +101,7 @@
       </DropdownTransition>
     </Teleport>
 
-    <div class="tree-scroll-container">
+    <div ref="scrollElement" class="tree-scroll-container">
       <!-- WAI-ARIA 树视图：整棵树只有一个 Tab 停靠点，方向键在可见节点间移动，规则见 functions/fileTreeKeyboard.ts。 -->
       <div
         v-if="projectTree.length > 0"
@@ -111,14 +111,18 @@
         aria-multiselectable="true"
         :aria-label="workspaceMessage('workspace.sidebar.section.projectFiles')"
       >
-        <TreeItem 
-          v-for="(node, index) in projectTree" 
-          :key="node.id" 
-          :node="node" 
-          :position="index + 1"
-          :set-size="projectTree.length"
-          @item-click="handleItemClick"
-        />
+        <div class="file-tree-rows" role="none" :style="{ height: `${totalHeight}px` }">
+          <TreeItem
+            v-for="row in mountedRows"
+            :key="row.node.id"
+            :node="row.node"
+            :position="row.position"
+            :set-size="row.setSize"
+            :drop-folder="row.dropFolder"
+            :top="row.top"
+            @item-click="handleItemClick"
+          />
+        </div>
       </div>
 
       <div v-else-if="isFiltering" class="file-search-empty-state">
@@ -197,6 +201,7 @@ import { useLocalizedCreatableDocumentTypes } from '@/app/plugins/ui/useDocument
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
 import { useWorkspaceSelectionStore } from '../../../store/index.js';
 import { provideFileTreeKeyboard } from '../composables/useFileTreeKeyboard';
+import { useFileTreeWindow } from '../composables/useFileTreeWindow';
 
 const props = defineProps({
   projectTree: {
@@ -227,10 +232,18 @@ const isHeaderHovered = ref(false);
 const treeStore = useWorkspaceTree();
 const selectionStore = useWorkspaceSelectionStore();
 const treeElement = ref(null);
-provideFileTreeKeyboard({
+const scrollElement = ref(null);
+const projectTree = computed(() => props.projectTree);
+const { rovingNodeId } = provideFileTreeKeyboard({
   treeElement,
-  projectTree: computed(() => props.projectTree),
+  projectTree,
   selectedNodeIds: computed(() => selectionStore.selectedNodeIds),
+});
+const { mountedRows, totalHeight } = useFileTreeWindow({
+  scrollElement,
+  projectTree,
+  // 停靠行持有焦点、打开的菜单和正在拖动的行；待改名的行要挂载才会进入编辑。
+  retainedNodeIds: computed(() => new Set([rovingNodeId.value, treeStore.renameRequestNodeId])),
 });
 const notificationStore = useNotificationStore();
 const { workspaceMessage } = useWorkspaceLocalization();

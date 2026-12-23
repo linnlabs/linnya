@@ -2,7 +2,7 @@
 <template>
   <!--
     整行是 treeitem：树里只有停靠点那一行 tabindex=0，其余 -1（roving tabindex）。
-    DOM 上子级与本行是兄弟而不是嵌套，层级与位置用 aria-level / aria-setsize / aria-posinset 告诉读屏。
+    整棵树拍平成一列，只挂载可视范围附近的行；层级与位置用 aria-level / aria-setsize / aria-posinset 告诉读屏。
   -->
   <div 
     ref="rowElement"
@@ -16,8 +16,9 @@
     :aria-posinset="position"
     :aria-expanded="node.type === 'folder' ? node.isExpanded : undefined"
     :aria-selected="selectionStore.selectedNodeIds.has(node.id)"
-    :style="{ '--node-depth': node.depth }" 
+    :style="{ '--node-depth': node.depth, top: `${top}px` }"
     :class="{ 
+      'is-nested': node.depth > 0,
       'active-file': isActiveFile, 
       'is-renaming': isRenaming, 
       'drag-over': isDragOver,
@@ -31,13 +32,13 @@
     @contextmenu.prevent="handleContextMenu"
     @dragstart="handleDragStart"
     @dragend="handleDragEnd"
+    @dragover.prevent="handleDragOver"
+    @dragleave="handleDragLeave"
+    @drop.prevent="handleDrop"
   >
     <div 
       class="workspace-sidebar-row tree-item-content"
       :class="{ 'is-active': isActiveFile }"
-      @dragover.prevent="handleDragOver"
-      @dragleave="handleDragLeave"
-      @drop.prevent="handleDrop"
     >
       <span class="expand-icon" @click.stop="toggleExpansion" v-if="node.type === 'folder'">
         <ChevronIcon :direction="node.isExpanded ? 'down' : 'right'" class="svg-icon" />
@@ -87,11 +88,11 @@
         </IconButton>
       </span>
 
-      <!-- More 下拉菜单：菜单表面挂载时自己播入场，外层只补共享退场；原点按实际落点取角。 -->
-      <Teleport to="body">
-        <DropdownTransition leave-only>
+      <!-- More 下拉菜单：菜单表面挂载时自己播入场，外层只补共享退场；退场播完再卸掉 Teleport，平时每行不背这层壳。 -->
+      <Teleport v-if="moreMenuPresence.retained.value" to="body">
+        <DropdownTransition leave-only @after-leave="moreMenuPresence.onAfterLeave">
           <div
-            v-if="isMoreMenuOpen"
+            v-if="moreMenuPresence.visible.value"
             ref="dropdownRef"
             class="tree-item-menu-wrapper"
             :style="dropdownStyle"
@@ -115,24 +116,6 @@
 
     </div>
   </div>
-  <!-- Recursive rendering of children -->
-  <div 
-    v-if="node.type === 'folder' && node.isExpanded" 
-    class="children-container"
-    role="none"
-    @dragover.prevent="handleDragOver"
-    @dragleave="handleDragLeave"
-    @drop.prevent="handleDrop"
-  >
-    <TreeItem 
-      v-for="(childNode, index) in node.children" 
-      :key="childNode.id"
-      :node="childNode" 
-      :position="index + 1"
-      :set-size="node.children.length"
-      @item-click="(payload) => $emit('item-click', payload)"
-    />
-  </div>
 </template>
 
 <script setup>
@@ -147,7 +130,7 @@ import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { ImageIcon } from '@linnya/renderer-ui/icons';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
 import { DocumentErrorIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, DropdownTransition, IconButton, InlineTextInput, useAnchoredPosition, MiddleTruncateText } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, IconButton, InlineTextInput, useAnchoredPosition, useModalPresence, MiddleTruncateText } from '@linnya/renderer-ui';
 import { useTreeItemDragDrop } from '../composables/useTreeItemDragDrop.js';
 import { getNodeMenuOptions } from '../composables/useContextMenu.js';
 import { useDocumentTypeAvailabilityByNodeType, useRendererPluginEntriesSyncPending } from '@/app/plugins/composables';
@@ -175,6 +158,16 @@ const props = defineProps({
     type: Number,
     required: true,
   },
+  /** 拖到这一行上时由哪个目录接收；null 表示交给项目根目录。 */
+  dropFolder: {
+    type: Object,
+    default: null,
+  },
+  /** 在整棵树里的纵向位置。 */
+  top: {
+    type: Number,
+    required: true,
+  },
 });
 
 // Get Store instance
@@ -198,6 +191,7 @@ const isConfirmingRename = ref(false); // 新增：防止重复调用 confirmRen
 
 // More 下拉菜单：按钮锚点定位 + Teleport + 共享过渡
 const isMoreMenuOpen = ref(false);
+const moreMenuPresence = useModalPresence(() => (isMoreMenuOpen.value ? true : null));
 const menuTarget = ref(null);
 const moreButton = ref(null);
 const moreButtonRef = computed(() => moreButton.value?.element ?? null);
@@ -272,7 +266,7 @@ const {
   handleDragOver,
   handleDragLeave,
   handleDrop,
-} = useTreeItemDragDrop({ node: props.node, isRenaming }, notificationStore);
+} = useTreeItemDragDrop(props, isRenaming, notificationStore);
 
 // Logic for expansion
 const toggleExpansion = () => {
@@ -343,7 +337,11 @@ const toggleMoreMenu = (event) => {
     // 避免按钮默认行为影响焦点/拖拽
     event.preventDefault();
 
-    if (!isMoreMenuOpen.value) menuTarget.value = Object.freeze({ ...props.node });
+    if (!isMoreMenuOpen.value) {
+        menuTarget.value = Object.freeze({ ...props.node });
+        // 菜单收起后焦点会回到本行。打开时就登记，这一行滚出可视范围也不会连同菜单一起卸载。
+        keyboard.noteFocused(props.node.id);
+    }
     isMoreMenuOpen.value = !isMoreMenuOpen.value;
 };
 
