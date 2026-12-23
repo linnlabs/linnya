@@ -55,7 +55,7 @@ for (const bundle of [cliRuntime, ...artifacts.map(file => file.content)]) {
 }
 
 if (/^\/\/ backend-watch-build$/mu.test(artifacts[0].content)) {
-  console.log('[app-server-backend-boundary-guard] 监听构建是单文件，不检查启动时加载的模型 SDK 和 sharp。');
+  console.log('[app-server-backend-boundary-guard] 监听构建是单文件，不检查启动时加载的模型 SDK、网页解析库和 sharp。');
   process.exit(0);
 }
 
@@ -88,7 +88,7 @@ for (const { name, content } of artifacts) {
   if (!inputs) throw new Error(`缺少后端分块来源：${name}`);
   const forbidden = JSON.parse(inputs[1]).filter(source => !synchronousInputs.some(rule => rule.test(source)));
   if (forbidden.length) {
-    throw new Error(`App Server 启动时加载了模型 SDK：${name} → ${forbidden.join(', ')}`);
+    throw new Error(`App Server 启动时加载了模型 SDK 或网页解析库：${name} → ${forbidden.join(', ')}`);
   }
 }
 
