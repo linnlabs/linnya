@@ -1,4 +1,4 @@
-import { load } from 'cheerio';
+import { parseHtmlDocument } from 'src/shared/text/parseHtmlDocument';
 import type { ImageSearchCandidate } from '@app/schemas';
 import type { CommonsImageItem } from '../../../../infra/adapters/image-search/commonsImageSearchAdapter';
 import type { OpenverseImageItem } from '../../../../infra/adapters/image-search/openverseImageSearchAdapter';
@@ -15,7 +15,8 @@ const UNSUPPORTED_EXTENSION = /\.(?:gif|svg|svgz|tiff?|bmp|ico|heic|avif)(?:$|[?
 /** 元数据里的 HTML 片段只取可见文字，压成一行。 */
 export function cleanMetadataText(value: string | undefined, maxChars: number): string | undefined {
   if (!value) return undefined;
-  const text = load(`<div>${value}</div>`)('div').first().text()
+  const document = parseHtmlDocument(`<div>${value}</div>`, 'text');
+  const text = document.querySelector('div')?.textContent
     .replace(/[\u200b-\u200f\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
   if (!text) return undefined;
   return text.length > maxChars ? `${text.slice(0, maxChars - 1).trimEnd()}…` : text;
