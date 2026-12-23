@@ -107,7 +107,7 @@ app/layout/
 
 `AppLayout.vue` 的 `.app-scene-shell` 持有场景修饰类。工作台只把高度传给直属包装层，知识库和插件商店由场景容器负责纵向滚动。`styles/editor-shell.css` 保留两层共用的基础样式。Markdown 的 `.editor-shell` 位于各自的 `MarkdownDocumentSurface` 内，正文滚动与文末留白留在这里。插件的 `shellClass` 作用于外层，不能把场景高度套到嵌套的正文包装层。
 
-从 `.app-layout` 到工作台、文档窗格的容器都不铺底，直接露出 `html` 的窗口底色，规则与原因见[表面层级](../../../../packages/renderer-ui/docs/design.md#21-表面层级)。两处例外：标题栏要盖住滚到它下面的正文固定浮层，保留底色并单独成层；右侧对话窗格会被单独成层，文字需要同层的不透明底色。
+从 `.app-layout` 到工作台、文档窗格的容器都不铺底，直接露出窗口底色，规则与原因见[表面层级](../../../../packages/renderer-ui/docs/design.md#21-表面层级)。两处例外：标题栏要盖住滚到它下面的正文固定浮层，保留底色并单独成层；右侧对话窗格会被单独成层，文字需要同层的不透明底色。
 
 ## 分层职责
 
