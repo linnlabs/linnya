@@ -10,7 +10,8 @@
 
 <script setup lang="ts">
 import { BaseButton, SkeletonRows } from '@linnya/renderer-ui';
-import { DecisionCard, type DecisionCardPort } from '@/domains/conversation/features/decision-cards';
+import { DecisionCard } from '@/domains/conversation/features/decision-cards';
+import type { DecisionCardPort } from '@/domains/conversation/features/decision-cards/port';
 import { useWorkbenchLocalization } from '@/domains/workbench';
 import { useWorkbenchDecisionDetail } from './orchestration/useWorkbenchDecisionDetail';
 

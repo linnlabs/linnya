@@ -1,6 +1,6 @@
 import { ConversationFileLinkOpenRequestSchema } from '@app/schemas';
 import { readDocumentReference } from '@plugin/renderer/documentReferences';
-import { decisionCardGateway, type DecisionCardPort } from '@/domains/conversation/features/decision-cards';
+import { decisionCardGateway, type DecisionCardPort } from '@/domains/conversation/features/decision-cards/port';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 
 /**

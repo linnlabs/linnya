@@ -71,7 +71,7 @@ import { registerRunDocumentChangesPort } from '@/domains/conversation/features/
 import { createRunDocumentChangesPort } from './workflows/conversation-run-document-changes/orchestration/createRunDocumentChangesPort';
 import { registerRunScheduledTasksPort } from '@/domains/conversation/features/run-scheduled-tasks';
 import { createRunScheduledTasksPort } from './workflows/conversation-run-scheduled-tasks/orchestration/createRunScheduledTasksPort';
-import { registerDecisionCardPort } from '@/domains/conversation/features/decision-cards';
+import { registerDecisionCardPort } from '@/domains/conversation/features/decision-cards/port';
 import { createDecisionCardPort } from './workflows/conversation-decision-cards/orchestration/createDecisionCardPort';
 import { registerRunCustomAgentsPort } from '@/domains/conversation/features/run-custom-agents';
 import { createRunCustomAgentsPort } from './workflows/conversation-run-custom-agents/orchestration/createRunCustomAgentsPort';

@@ -33,7 +33,7 @@ import {
 import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
 import { DOCUMENT_PREVIEW_READ_PORTS_KEY } from '@/app/workflows/document-preview';
 import { useCommandApprovalProjectionStore } from '@/domains/conversation/features/command-approval';
-import { registerDecisionCardPort } from '@/domains/conversation/features/decision-cards';
+import { registerDecisionCardPort } from '@/domains/conversation/features/decision-cards/port';
 import {
   refreshWorkbench,
   startWorkbenchLifecycle,

@@ -1,6 +1,6 @@
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import type { DecisionCard } from '@app/schemas/conversation-decisions';
-import type { DecisionCardPort } from '@/domains/conversation/features/decision-cards';
+import type { DecisionCardPort } from '@/domains/conversation/features/decision-cards/port';
 
 /** 详情随卡号挂载，工具换步等引起的汇总刷新不重复打开材料。 */
 export function useWorkbenchDecisionDetail(

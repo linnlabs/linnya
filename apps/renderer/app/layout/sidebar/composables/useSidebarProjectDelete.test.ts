@@ -79,6 +79,7 @@ describe('前端项目删除确认流程', () => {
     const deletion = useSidebarProjectDelete({
       getProjects: () => [ordinary],
       deleteProject: vi.fn(async () => undefined),
+      countNeeds: () => 0,
       workspaceMessage: (key, params) => {
         if (key === 'workspace.sidebar.project.delete.messageWithName') return `删除 ${params?.projectName}。`;
         if (key === 'workspace.sidebar.project.delete.agentsOnlyInProject') return `有 ${params?.count} 个只用于这里。`;
