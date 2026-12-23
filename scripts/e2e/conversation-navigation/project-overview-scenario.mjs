@@ -73,15 +73,15 @@ export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, proje
   await waitFor(() => evaluate(cdp, `document.documentElement.getAttribute('data-linnya-ui-theme') === 'dark'`), '暗色主题');
   await screenshot('dark');
   await evaluate(cdp, `${columnsButton}.click()`);
-  await waitFor(() => evaluate(cdp, `document.querySelector('.project-overview-columns')?.getBoundingClientRect().height > 0`), '列设置');
+  await waitFor(() => evaluate(cdp, `document.querySelector('.visibility-order-panel')?.getBoundingClientRect().height > 0`), '列设置');
   await screenshot('columns');
   const originalOrder = await evaluate(cdp, `Array.from(document.querySelectorAll('.project-overview__header-cell'),el=>el.textContent.trim())`);
-  await evaluate(cdp, `(() => { const items=document.querySelectorAll('.project-overview-columns__item'); const transfer=new DataTransfer(); items[0].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:transfer})); items[1].dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:transfer})); })()`);
+  await evaluate(cdp, `(() => { const items=document.querySelectorAll('.visibility-order-panel__item'); const transfer=new DataTransfer(); items[0].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:transfer})); items[1].dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:transfer})); })()`);
   assert.deepEqual(await evaluate(cdp, `Array.from(document.querySelectorAll('.project-overview__header-cell'),el=>el.textContent.trim())`), [originalOrder[0], originalOrder[2], originalOrder[1], ...originalOrder.slice(3)]);
-  await evaluate(cdp, `document.querySelector('.project-overview-columns__reset').click()`);
+  await evaluate(cdp, `document.querySelector('.visibility-order-panel__reset').click()`);
   assert.deepEqual(await evaluate(cdp, `Array.from(document.querySelectorAll('.project-overview__header-cell'),el=>el.textContent.trim())`), originalOrder);
 
-  await evaluate(cdp, `document.querySelector('.project-overview-columns__item').click()`);
+  await evaluate(cdp, `document.querySelector('.visibility-order-panel__item').click()`);
   assert.equal(await evaluate(cdp, `document.querySelectorAll('.project-overview__header-cell').length`), 5);
   await evaluate(cdp, `${columnsButton}.click()`);
   await evaluate(cdp, `(() => { const input=document.querySelector('.project-overview__search-input'); input.value='行业'; input.dispatchEvent(new Event('input',{bubbles:true})); })()`);

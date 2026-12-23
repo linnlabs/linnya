@@ -24,7 +24,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
   const appScene = pilot === 'sidebar'
     ? document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia?._s.get('layout')?.state.scene.kind
     : undefined;
-  const floating = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],.asset-preview-backdrop,.project-overview-filter-button__panel,.project-overview-filter-panel,.project-overview-columns,.project-overview-suggestions,.project-overview-save,.context-menu-container';
+  const floating = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],.asset-preview-backdrop,.project-overview-filter-button__panel,.project-overview-filter-panel,.project-overview-columns,.visibility-order-panel,.project-overview-suggestions,.project-overview-save,.context-menu-container';
   const triggers = new Map();
   for (const trigger of root.querySelectorAll('[aria-controls][aria-expanded="true"]')) {
     for (const id of trigger.getAttribute('aria-controls').split(/\s+/u)) triggers.set(id, trigger);

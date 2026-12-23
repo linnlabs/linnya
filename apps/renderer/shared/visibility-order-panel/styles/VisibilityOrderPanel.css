@@ -1,0 +1,110 @@
+/*
+ * 可显隐、可拖动排序的紧凑清单面板：项目概览“显示的列”与侧边栏“自定义侧边栏”共用。
+ * 行高固定 30px，显示的条目支持拖动与 Alt+↑/↓ 换位，隐藏的条目灰显且不显示手柄。
+ */
+.visibility-order-panel {
+  box-sizing: border-box;
+  width: 236px;
+  padding: var(--space-1-5);
+  color: var(--color-text-secondary);
+}
+
+.visibility-order-panel__label {
+  padding: var(--space-1-5) var(--space-2) var(--space-1);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-tertiary);
+}
+
+.visibility-order-panel__item,
+.visibility-order-panel__reset {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 0 var(--space-2) 0 var(--space-0-5);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.visibility-order-panel__item:hover,
+.visibility-order-panel__reset:not(:disabled):hover {
+  background-color: var(--color-bg-hover);
+}
+
+.visibility-order-panel__item.is-hidden {
+  color: var(--color-text-tertiary);
+}
+
+.visibility-order-panel__item.is-dragging {
+  opacity: 0.5;
+}
+
+.visibility-order-panel__item.is-drop-before {
+  box-shadow: inset 0 2px 0 var(--color-accent);
+}
+
+.visibility-order-panel__item.is-drop-after {
+  box-shadow: inset 0 -2px 0 var(--color-accent);
+}
+
+.visibility-order-panel__drag {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin-right: var(--space-1);
+  color: var(--color-text-tertiary);
+  cursor: grab;
+}
+
+.visibility-order-panel__item.is-hidden .visibility-order-panel__drag {
+  visibility: hidden;
+}
+
+.visibility-order-panel__icon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-right: var(--space-2);
+}
+
+.visibility-order-panel__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.visibility-order-panel__check {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-primary);
+}
+
+.visibility-order-panel__divider {
+  height: 1px;
+  margin: var(--space-1) var(--space-2);
+  background-color: var(--color-border-light);
+}
+
+.visibility-order-panel__reset {
+  padding-left: var(--space-2);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-tertiary);
+}
+
+.visibility-order-panel__reset:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

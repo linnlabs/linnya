@@ -1,5 +1,5 @@
 /*
- * 项目概览的工具条（文件页、对话页）、“筛选”弹层与“显示的列”面板。
+ * 项目概览的工具条（文件页、对话页）与“筛选”弹层。
  * 工具条外观（4px 内边距、4px 按钮间距、底色、圆角、阴影）全部交给 CommandBar，这里只管位置、撑满与单行；
  * 不把 CommandBar 内边距清零（用户 2026-12-08 指出过按钮上下顶满的问题）。
  */
@@ -191,95 +191,6 @@
   display: flex;
   justify-content: flex-start;
   margin: 0 calc(-1 * var(--space-1));
-}
-
-/* “显示的列”面板：显示的列可拖动排序，点一下切换显示。 */
-.project-overview-columns {
-  box-sizing: border-box;
-  width: 236px;
-  padding: var(--space-1-5);
-  color: var(--color-text-secondary);
-}
-
-.project-overview-columns__label {
-  padding: var(--space-1-5) var(--space-2) var(--space-1);
-  font-size: var(--font-size-footnote);
-  color: var(--color-text-tertiary);
-}
-
-.project-overview-columns__item,
-.project-overview-columns__reset {
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  width: 100%;
-  height: 30px;
-  padding: 0 var(--space-2) 0 var(--space-0-5);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  font: inherit;
-  font-size: var(--font-size-body);
-  color: var(--color-text-secondary);
-  text-align: left;
-  cursor: pointer;
-}
-
-.project-overview-columns__item:hover,
-.project-overview-columns__reset:hover {
-  background-color: var(--color-bg-hover);
-}
-
-.project-overview-columns__item.is-hidden {
-  color: var(--color-text-tertiary);
-}
-
-.project-overview-columns__item.is-dragging {
-  opacity: 0.5;
-}
-
-.project-overview-columns__item.is-drop-target {
-  box-shadow: inset 0 2px 0 var(--color-accent);
-}
-
-.project-overview-columns__drag {
-  flex-shrink: 0;
-  width: 14px;
-  height: 14px;
-  margin-right: var(--space-1);
-  color: var(--color-text-tertiary);
-  cursor: grab;
-}
-
-.project-overview-columns__item.is-hidden .project-overview-columns__drag {
-  visibility: hidden;
-}
-
-.project-overview-columns__name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.project-overview-columns__check {
-  flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-  color: var(--color-text-primary);
-}
-
-.project-overview-columns__divider {
-  height: 1px;
-  margin: var(--space-1) var(--space-2);
-  background-color: var(--color-border-light);
-}
-
-.project-overview-columns__reset {
-  padding-left: var(--space-2);
-  font-size: var(--font-size-footnote);
-  color: var(--color-text-tertiary);
 }
 
 /* “筛选”按钮的外层只是定位锚点，排进工具条与其他按钮一样。 */
