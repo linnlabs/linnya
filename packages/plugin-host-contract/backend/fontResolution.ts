@@ -43,7 +43,6 @@ export interface PluginFontMetadata {
   readonly faceFingerprint?: string;
   readonly panose: readonly number[];
   readonly unicodeRanges: readonly [number, number, number, number];
-  readonly glyphCodePointRanges: readonly (readonly [number, number])[];
   readonly codePageRanges?: readonly [number, number];
   readonly isFixedPitch: boolean;
   readonly avgCharWidth: number;

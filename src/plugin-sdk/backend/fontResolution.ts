@@ -8,6 +8,10 @@
  *   `src/features/font-resolution` 内部路径。
  */
 
+import type * as Contract from '@linnya/plugin-host-contract/backend/fontResolution';
+import { resolveFont as resolveHostFont, resolveFontText as resolveHostFontText } from 'src/features/font-resolution';
+
+export type * from '@linnya/plugin-host-contract/backend/fontResolution';
 export {
   classifyDominantScript,
   collectRequiredGlyphCodePoints,
@@ -16,21 +20,8 @@ export {
   createSystemFontResolutionRuntime,
   FontCatalogUnavailableError,
   listFontFamilies,
-  resolveFont,
-  resolveFontText,
 } from 'src/features/font-resolution';
 
-export type {
-  FontMetadata as PluginFontMetadata,
-  FontFamilyCandidate as PluginFontFamilyCandidate,
-  FontFamilyCheckResult as PluginFontFamilyCheckResult,
-  FontFamilyListRequest as PluginFontFamilyListRequest,
-  FontFamilyListResult as PluginFontFamilyListResult,
-  FontFamilyStyle,
-  FontRequest as PluginFontRequest,
-  FontResolutionKind as PluginFontResolutionKind,
-  ResolvedFont as PluginResolvedFont,
-  ScriptClass,
-  SystemFontCatalogQueryRuntime as PluginSystemFontCatalogQueryRuntime,
-  SystemFontResolutionRuntime as PluginSystemFontResolutionRuntime,
-} from 'src/features/font-resolution';
+// 解析结果只公开插件合同承诺的字面信息，避免调用方依赖目录内部的 cmap 存储。
+export const resolveFont: typeof Contract.resolveFont = resolveHostFont;
+export const resolveFontText: typeof Contract.resolveFontText = resolveHostFontText;

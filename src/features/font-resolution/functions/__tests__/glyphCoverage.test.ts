@@ -16,17 +16,15 @@ describe('font cmap glyph coverage', () => {
       0x4E2E,
     ]));
 
-    expect(font.glyphCodePointRanges).toEqual([
-      [0x0041, 0x0042],
-      [0x3001, 0x3001],
-      [0x4E2D, 0x4E2E],
-    ]);
+    expect(font.glyphCoverage).toEqual(new Uint32Array([
+      0x0041, 0x0042, 0x3001, 0x3001, 0x4E2D, 0x4E2E,
+    ]));
     expect(hasRequiredGlyphCoverage(font, [0x0041, 0x3001, 0x4E2D])).toBe(true);
     expect(hasRequiredGlyphCoverage(font, [0x0041, 0xFF0C])).toBe(false);
   });
 
   it('升序和乱序 cmap 都去重、排除非法码点并保留 Unicode 边界', () => {
-    const ranges = [[0, 1], [0x10FFFF, 0x10FFFF]];
+    const ranges = new Uint32Array([0, 1, 0x10FFFF, 0x10FFFF]);
     expect(compressGlyphCodePointRanges([0, 0, 1, 0x10FFFF])).toEqual(ranges);
     expect(compressGlyphCodePointRanges([1, -1, 0x10FFFF, 0, NaN, 0.5, 1, 0x110000])).toEqual(ranges);
   });
@@ -41,7 +39,7 @@ describe('font cmap glyph coverage', () => {
 });
 
 function makeMeta(
-  glyphCodePointRanges: FontMetadata['glyphCodePointRanges'],
+  glyphCoverage: FontMetadata['glyphCoverage'],
 ): FontMetadata {
   return {
     family: 'Fixture Sans',
@@ -51,7 +49,7 @@ function makeMeta(
     faceIndex: 0,
     panose: [2, 11, 5, 3, 2, 2, 4, 2, 2, 4],
     unicodeRanges: [1, 0, 0, 0],
-    glyphCodePointRanges,
+    glyphCoverage,
     isFixedPitch: false,
     avgCharWidth: 0.5,
     winAscent: 0.9,

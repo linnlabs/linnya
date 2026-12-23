@@ -47,7 +47,7 @@ describe('parseFontMetadata', () => {
       expect(metadata.faceFingerprint).toMatch(/^[a-f0-9]{64}$/u);
       expect(metadata.panose).toHaveLength(10);
       expect(metadata.unicodeRanges).toHaveLength(4);
-      expect(metadata.glyphCodePointRanges.length).toBeGreaterThan(0);
+      expect(metadata.glyphCoverage.length).toBeGreaterThan(0);
       expect(metadata.avgCharWidth).toBeGreaterThan(0);
       expect(metadata.avgCharWidth).toBeLessThan(2);
       expect(metadata.winAscent).toBeGreaterThan(0);
@@ -93,7 +93,7 @@ describe('parseFontMetadata', () => {
         expect(metadata.postscriptName.length).toBeGreaterThan(0);
         expect(metadata.faceFingerprint).toMatch(/^[a-f0-9]{64}$/u);
         expect(metadata.panose).toHaveLength(10);
-        expect(metadata.glyphCodePointRanges.length).toBeGreaterThan(0);
+        expect(metadata.glyphCoverage.length).toBeGreaterThan(0);
       });
 
       const firstFace = metadataList[0];
